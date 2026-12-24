@@ -49,8 +49,16 @@ impl View {
         *soil = self.soil(soil.positions[0][1], 9.);
     }
 
-    pub(in crate::city) fn trim_roads(&self, cobbles: &mut MeshData, cut: &mut MeshData) {
-        super::land::part_roads(cobbles, cut, city::FLOOR_TEXTURE_SPAN_METERS);
-        self.lay([cobbles, cut], &NO_COBBLES);
+    /// Returns the stone of the banks of the Cut, see `part_roads`.
+    pub(in crate::city) fn trim_roads(
+        &self,
+        cobbles: &mut MeshData,
+        cut: &mut MeshData,
+    ) -> MeshData {
+        let mut banks = super::land::part_roads(cobbles, cut, city::FLOOR_TEXTURE_SPAN_METERS);
+        self.lay(cobbles, &NO_COBBLES);
+        self.lay(cut, &[]);
+        self.lay(&mut banks, &[]);
+        banks
     }
 }

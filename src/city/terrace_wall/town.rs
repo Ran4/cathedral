@@ -187,11 +187,15 @@ fn cross([a, b]: [DVec2; 2], [c, d]: [DVec2; 2]) -> bool {
     whole != 0.0 && shares.into_iter().all(|share| (0.0..=1.0).contains(&share))
 }
 
+/// The share of a straight part where it is nearest to a place.
+fn nearest(p: DVec2, a: DVec2, b: DVec2) -> f64 {
+    let along = b - a;
+    ((p - a).dot(along) / along.length_squared()).clamp(0.0, 1.0)
+}
+
 /// How far a place is from a straight part.
 fn away(p: DVec2, a: DVec2, b: DVec2) -> f64 {
-    let along = b - a;
-    let share = (p - a).dot(along) / along.length_squared();
-    p.distance(a + along * share.clamp(0.0, 1.0))
+    p.distance(a + (b - a) * nearest(p, a, b))
 }
 
 /// Each line as a wall that ends at the houses and at the other walls it runs up to.
@@ -669,9 +673,9 @@ fn plan(walls: &[TerraceWall], number: usize, legs: &[Leg], town: &Town) -> Vec<
     places
 }
 
-/// The highest top of the other walls that come so near a place. `from` is the way back
-/// along the wall that ends there. From its lower side a wall with a rail has only the low
-/// stone to end at.
+/// The highest of the other walls that come so near a place, each with its top as it is
+/// there. `from` is the way back along the wall that ends there. From its lower side a wall
+/// with a rail has only the low stone to end at.
 fn beside(
     pieces: &[Vec<Piece>],
     legs: &[Vec<Leg>],
@@ -687,7 +691,7 @@ fn beside(
             if away(at, a, b) < reach {
                 let below = from.dot(leg.way().perp()) < 0.0;
                 let [y, z] = if below { piece.coping } else { piece.top };
-                highest = highest.max(y).max(z);
+                highest = highest.max(y + (z - y) * nearest(at, a, b) as f32);
             }
         }
     }
@@ -793,6 +797,10 @@ fn measure(walls: &[TerraceWall], legs: &[Vec<Leg>], town: &Town) -> Vec<(Vec<Pi
                 piece.raise(place.over);
                 piece.course = false;
             }
+            // The rest of a wall beside a stair, with a kerb where the fall asks for more.
+            if kerb && places.len() == 1 && place.fall[1] >= FALL_M {
+                piece.alone();
+            }
             piece
         };
         let pieces: Vec<Piece> = places.iter().map(piece).collect();
@@ -824,6 +832,15 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
         even(pieces, legs);
     }
     let mut stone = Stone::default();
+    for (wall, (pieces, legs)) in walls.iter().zip(pieces.iter().zip(&legs)) {
+        let long: f64 = pieces.iter().map(|piece| piece.length(legs)).sum();
+        if long < NARROW_M && pieces.iter().all(|piece| piece.edge == Edge::Stone) {
+            let last = pieces.len() - 1;
+            let ends = [wall.line[0], wall.line[wall.line.len() - 1]].map(DVec2::from_array);
+            let tops = [pieces[0].top[0], pieces[last].top[1]];
+            stone.piers.extend(ends.into_iter().zip(tops));
+        }
+    }
     for (number, buttresses) in buttresses.into_iter().enumerate() {
         let free = [0, 1].map(|end| free(walls, &pieces, &legs, [number, end], town));
         let (wall, legs) = (&mut walls[number], &legs[number]);
@@ -846,7 +863,7 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
 }
 
 /// The walls of the terraced city. `ground` is its streets and squares, with the steps
-/// between the terraces.
+/// between the terraces. It gives the heads of the posts back, for the lanterns.
 pub(in crate::city) fn build(
     commands: &mut Commands,
     assets: &mut Assets<Mesh>,
@@ -854,7 +871,7 @@ pub(in crate::city) fn build(
     collision: &mut CollisionWorld,
     plan: &CityPlan,
     ground: Shared,
-) {
+) -> Vec<Vec3> {
     let houses = houses(plan);
     let mut walls = walls(terrain::walls(), &houses);
     let stairs = terrain::stairs();
@@ -878,5 +895,7 @@ pub(in crate::city) fn build(
         stone.floors.len(),
         stone.solids.len()
     );
+    let heads = stone.heads();
     stone.show(commands, assets, materials, "Terrace");
+    heads
 }

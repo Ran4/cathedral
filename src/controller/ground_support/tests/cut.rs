@@ -223,7 +223,7 @@ fn cut_stone_blocks_automatic_steps_but_keeps_clear_jump_flight_and_fall() {
     let mut at = start.at;
     let mut vy = controller::JUMP_SPEED;
     let mut landed = None;
-    for tick in 1..90 {
+    for _ in 1..90 {
         vy -= GRAVITY * DT;
         let mode = Mode::Fall(Some(ROAD));
         let out = airborne(&scene, at, vec3(-6., vy, 0.) * DT, mode);

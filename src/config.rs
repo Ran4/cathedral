@@ -125,7 +125,7 @@ impl Default for AppConfig {
             width: 1600,
             height: 900,
             resizable: true,
-            city: "level".into(),
+            city: "terraces".into(),
             weather: WeatherSettings::default(),
             vermin: VerminSettings::default(),
             smart_actors: SmartActorsConfig::default(),

@@ -39,6 +39,7 @@ use cathedral_backends::{
     BackendEvent, BackendRuntime, BackendsConfig, BackendsHandle, BackendsOptions, Environment,
     HttpCognition, LlmClient, LlmError, UsageLedger,
     config::{DEFAULT_DOTENV_PATH, DEFAULT_WORKERS_DIR},
+    save,
     world_data::load_world_seed_with_knowledge,
 };
 use cathedral_sim::{
@@ -214,7 +215,9 @@ struct Args {
     assets: PathBuf,
 
     /// which city's streets the cast walks, as `config.ron: city` chooses in the game
-    #[arg(long, value_enum, default_value_t = City::Level, value_name = "CITY")]
+    ///
+    /// The default is the one that the game opens in.
+    #[arg(long, value_enum, default_value_t = City::Terraces, value_name = "CITY")]
     city: City,
 
     /// directory holding characters/ and core_lore/; defaults beside assets/
@@ -367,7 +370,10 @@ struct Args {
     #[arg(long)]
     pollen_no_salience: bool,
 
-    /// continue from `saves/SLOT.save` instead of a fresh world
+    /// continue from the game's save SLOT instead of a fresh world
+    ///
+    /// Read from `saves/terraces/SLOT.save`, or from `saves/SLOT.save` with
+    /// `--city level`.
     ///
     /// Restored as the game's own load restores it: nothing is installed, and
     /// the run goes on from the save's time and weather. Save the slot at 1×:
@@ -599,7 +605,15 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
     let (engine, now) = match &args.load {
         Some(slot) => {
             let saves = args.city.below(Path::new("saves"));
-            let game = cathedral_backends::save::read_slot(&saves, slot)?;
+            let game = save::read_slot(&saves, slot).map_err(|error| {
+                // Here a flag chooses the city.
+                save::saved_elsewhere(&saves, slot).map_or(error, |other| {
+                    format!(
+                        "slot {slot} was saved in {}: add `--city {}`",
+                        other.told, other.name
+                    )
+                })
+            })?;
             let (now, label) = (game.checkpoint.now, game.checkpoint.label.clone());
             let engine = Engine::restore(
                 game.checkpoint,
@@ -2076,10 +2090,11 @@ mod tests {
         assert_eq!(assets.seed.characters.len(), in_seed + in_lore);
     }
 
-    /// `--city terraces` has the streets of the city that climbs. There is room on them
-    /// for a thousand generated citizens, and open ground near everybody's start.
+    /// A run that names no city has the streets of the one that climbs, as the game has.
+    /// There is room on them for a thousand generated citizens, and open ground near
+    /// everybody's start.
     #[test]
-    fn the_terraced_city_loads_by_its_name() {
+    fn the_city_that_climbs_is_the_default_and_the_level_one_loads_by_its_name() {
         let load = |city: &[&str]| {
             let shared = ["cathedral-headless", "--extra-ambient", "1000"];
             let args = Args::parse_from(shared.iter().chain(city));
@@ -2087,7 +2102,7 @@ mod tests {
             Assets::load(args.city, &assets, &lore, false, args.extra_ambient)
                 .expect("the shipped assets load")
         };
-        let [level, city] = [load(&[]), load(&["--city", "terraces"])];
+        let [level, city] = [load(&["--city", "level"]), load(&[])];
         let streets = |assets: &Assets| assets.nav.clone().expect("the city has streets");
         assert!(!streets(&level).is_terraced() && streets(&city).is_terraced());
 
@@ -2333,6 +2348,8 @@ mod tests {
         let args = Args::parse_from([
             "cathedral-headless",
             "--fake",
+            "--city",
+            "level",
             "--assets",
             "../../assets",
             "--cases",

@@ -18,7 +18,10 @@ mod terraces;
 mod tests;
 
 use terraces::Opening;
-pub(super) use {cut::build_cut, steps::build_steps};
+pub(super) use {
+    cut::{build_cut, hatches},
+    steps::build_steps,
+};
 
 use cathedral_sim::street_surface::{
     Boundary, CutRamp, EdgeKind, Margin, Pad, Platform, Profile, StreetInput, StreetSurface,

@@ -28,6 +28,7 @@ World <-> image transform (MUST stay in sync with `src/map.rs`):
     footprints and PRINTED — copy VX0/VX1/VY0/VY1 into `src/map.rs`.
 
 Run once and commit the PNG:  ./scripts/render_map_texture.py
+Then draw the one of the city that climbs on it: scripts/terrain/draw_terrace_map.py
 """
 
 from __future__ import annotations

@@ -3,13 +3,13 @@
 //! Bevy units are metres. The west entrance is at positive Z and the high altar
 //! is at negative Z, so the controller can spawn at Z=60 looking down -Z.
 
+mod glimpse;
 pub(crate) mod nave;
 mod veil;
 
 use std::f32::consts::PI;
 
 use bevy::{
-    camera::visibility::VisibilityRange,
     light::{
         Atmosphere, CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster,
         atmosphere::ScatteringMedium, light_consts::lux,
@@ -47,6 +47,7 @@ impl Plugin for CathedralPlugin {
                     nave::follow_sun,
                     add_fog_to_new_cameras,
                     gate_interior_shadow_lights,
+                    glimpse::leave_out_the_room,
                 ),
             )
             // Takes the fog as it was last drawn, after everybody who has a say in it.
@@ -159,6 +160,7 @@ struct CathedralMeshes {
 struct CathedralMaterials {
     floor: Handle<StandardMaterial>,
     stone: Handle<StandardMaterial>,
+    vault: Handle<StandardMaterial>,
     /// For the unit boxes and cylinders of the small columns. Their pictures run from 0 to 1
     /// whatever their size, and the stone would lie on them in miniature.
     pale_stone: Handle<StandardMaterial>,
@@ -190,9 +192,8 @@ fn build_cathedral(
     weather_rose: Option<ResMut<WeatherRoseWindow>>,
     trial: Option<Res<crate::city::terrain_trial::View>>,
 ) {
-    // Modest flat fill: the atmosphere environment map carries most sky light,
-    // and SSAO needs crevices it can actually darken — a strong constant term
-    // (this was 300 lux pre-SSAO) fills every reveal and alley mouth back in.
+    // Modest flat fill until the weather sets it, with the light of the shade in its
+    // colour: `weather::render::compose_environment`.
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.58, 0.66, 0.72),
         brightness: 110.0,
@@ -258,8 +259,9 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CathedralMeshes {
 
 /// A surface under the roof. The sky's environment map and the ambient light know of no
 /// roof and laid the blue of the sky on everything that faces up: a flat picture of
-/// occlusion lets an eighth of them in, and without reflectance the sky is not mirrored
-/// either. The city's fog stands outside, though the church is longer than its reach:
+/// occlusion lets a thirty-fourth of them in, and without reflectance the sky is not mirrored
+/// either. More would make the night blue in here, for the light by which one sees the streets
+/// then (`weather/render.rs`) is as strong as a lamp. The city's fog stands outside, though the church is longer than its reach:
 /// `veil.rs` hangs it in the west door.
 fn indoors(shade: &Handle<Image>, material: StandardMaterial) -> StandardMaterial {
     StandardMaterial {
@@ -277,6 +279,13 @@ fn create_materials(
     let limestone = crate::city::cathedral::limestone(asset_server);
     let picture = |path: &'static str| load_repeating_texture(asset_server, path);
     let shade = picture("textures/indoors_shade.png");
+    // Under a roof the stones are larger and more even than outside, and a wash of lime all
+    // but hides the joints of the vaults.
+    let within = |path: &'static str| StandardMaterial {
+        base_color_texture: Some(picture(path)),
+        ..limestone.clone()
+    };
+    let stone = within("textures/lanthorn_within.ktx2");
     let plain = |color: Color, perceptual_roughness: f32| {
         indoors(
             &shade,
@@ -314,23 +323,23 @@ fn create_materials(
                 ..default()
             },
         )),
-        // The stone of the front, inside and out.
-        stone: materials.add(indoors(&shade, limestone.clone())),
+        vault: materials.add(indoors(&shade, within("textures/lanthorn_vault.ktx2"))),
         pale_stone: materials.add(indoors(
             &shade,
             StandardMaterial {
                 base_color: Color::linear_rgb(0.76, 0.71, 0.63),
                 uv_transform: Affine2::from_scale(Vec2::new(0.17, 0.1)),
-                ..limestone.clone()
+                ..stone.clone()
             },
         )),
         shaft: materials.add(indoors(
             &shade,
             StandardMaterial {
                 uv_transform: Affine2::from_scale(Vec2::new(0.33, 1.2)),
-                ..limestone.clone()
+                ..stone.clone()
             },
         )),
+        stone: materials.add(indoors(&shade, stone)),
         dark_stone: materials.add(plain(Color::srgb(0.19, 0.17, 0.16), 0.84)),
         marble_light: materials.add(plain(Color::srgb(0.70, 0.66, 0.59), 0.7)),
         marble_dark: materials.add(plain(Color::srgb(0.30, 0.25, 0.21), 0.62)),
@@ -385,22 +394,17 @@ fn build_room(
             Mesh3d(meshes.add(batch)),
             MeshMaterial3d(match surface {
                 inside::Surface::Stone => material.stone.clone(),
+                inside::Surface::Vault => material.vault.clone(),
                 inside::Surface::Glass => material.window.clone(),
                 inside::Surface::Oak => material.oak.clone(),
                 inside::Surface::Floor => material.floor.clone(),
             }),
             Transform::IDENTITY,
             Fabric,
+            glimpse::Room,
         ));
         if !shadow {
-            // Vaults, floor and blind arches show through the west door at most, and not
-            // from the far side of the town.
-            let far = VisibilityRange {
-                start_margin: 0.0..0.0,
-                end_margin: 300.0..340.0,
-                use_aabb: false,
-            };
-            part.insert((NotShadowCaster, far));
+            part.insert(NotShadowCaster);
         }
     }
     for pane in inside::roses() {

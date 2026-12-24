@@ -24,6 +24,9 @@ cd "$(dirname "$0")/.." || exit 1
 export DISPLAY="${DISPLAY:-:0}"
 xset s off -dpms 2>/dev/null
 export BEVY_ASSET_ROOT="$PWD"
+# The findings were measured in the level city. CATHEDRAL_CITY=terraces measures the
+# one that the game opens in.
+export CATHEDRAL_CITY="${CATHEDRAL_CITY:-level}"
 
 # Deliberately the binary that produced the headless numbers being compared
 # against, not a fresh build: the working tree is mid-change, and rebuilding

@@ -5,8 +5,14 @@
 use serde::Serialize;
 
 use crate::{
-    PLACE_ARRIVE_RADIUS_M, WALK_SPEED_MPS, WALK_Y, character::Character, ids::PlaceId, math::Vec3,
-    nav::NavData, places::PlaceEntry, py_round, world::World,
+    PLACE_ARRIVE_RADIUS_M, WALK_SPEED_MPS, WALK_Y,
+    character::Character,
+    ids::PlaceId,
+    math::Vec3,
+    nav::{LANTHORN, NavData},
+    places::PlaceEntry,
+    py_round,
+    world::World,
 };
 
 use super::PromptStrings;
@@ -62,7 +68,8 @@ fn walking_estimate(
     let goal = nav.nearest_node(place.point.x, place.point.z)?;
     // Check reachability before calling even a nearby place "right here".
     let street_m = nav.cached_distance_m(start, goal)?;
-    if position.distance(place.point) <= PLACE_ARRIVE_RADIUS_M {
+    let inside = place.point == LANTHORN && nav.nave_door(position).is_some();
+    if inside || position.distance(place.point) <= PLACE_ARRIVE_RADIUS_M {
         return Some(WalkEstimate {
             distance_m: 0.0,
             minutes: 0.0,

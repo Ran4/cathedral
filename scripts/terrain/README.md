@@ -136,3 +136,6 @@ The streets of this city come last of all. Begin where the change is.
    to a stair. The rail on the open side of the stair at (−50.9, 121) is left out on
    purpose: it stands beside the treads and takes no room on them.
 9. `bake_terrace_navigation.py`.
+10. `uv run --script scripts/terrain/draw_terrace_map.py` draws the walls and the stairs on the
+    map of the game. It takes the houses from `city_map.png`, so after a change to them run
+    `scripts/render_map_texture.py` first.

@@ -44,8 +44,10 @@ mod rye;
 mod scold;
 mod shop_signs;
 mod shutters;
+mod sluice;
 mod smoke;
 mod spans;
+mod stair_lanterns;
 mod street_ground;
 mod surfaces;
 pub(crate) mod swallows;
@@ -190,6 +192,7 @@ impl Plugin for CityPlugin {
         post_mill::install(app);
         puppet_booth::install(app);
         scold::install(app);
+        stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
         treadwheel::install(app);
@@ -224,6 +227,12 @@ struct CityMeshes {
     curb_ring: Handle<Mesh>,
     stalls: market_stalls::StallMeshes,
 }
+
+/// How much glass and water mirror. They show the sky, but also the light in the shade
+/// (`weather/render.rs`), which comes from everywhere. With more than this an unlit window
+/// is blue at night and lighter than its wall, and the river is white by day.
+const GLASS_REFLECTANCE: f32 = 0.35;
+const WATER_REFLECTANCE: f32 = 0.25;
 
 #[derive(Clone)]
 struct CityMaterials {
@@ -540,6 +549,14 @@ fn build_city(
         &city_materials,
         trial,
     );
+    sluice::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        trial,
+    );
     build_named_details(
         &mut commands,
         &city_meshes,
@@ -666,13 +683,20 @@ fn build_city(
             &lift,
         );
         if view.profile == cathedral_sim::terrain::Profile::City {
-            terrace_wall::town::build(
+            let posts = terrace_wall::town::build(
                 &mut commands,
                 &mut meshes,
                 &city_materials,
                 &mut collision_world,
                 &plan,
                 &|at| ground(at) + view.bank(at),
+            );
+            stair_lanterns::spawn(
+                &mut commands,
+                &mut meshes,
+                &mut materials,
+                &city_materials,
+                &posts,
             );
         }
     } else {
@@ -772,6 +796,18 @@ fn create_materials(
             ..default()
         })
     };
+    // Tiles and straw are rough and stand in each other's shade. As one smooth plane a
+    // whole roof shone white against the sun, and by night against the moon.
+    let roof = |materials: &mut Assets<StandardMaterial>,
+                path: &'static str,
+                tint: Color,
+                roughness: f32| {
+        let handle = textured(materials, path, tint, roughness);
+        if let Some(mut roof) = materials.get_mut(&handle) {
+            roof.reflectance = 0.1;
+        }
+        handle
+    };
 
     let timber = textured(
         materials,
@@ -853,19 +889,19 @@ fn create_materials(
             Color::srgb(0.82, 0.78, 0.70),
             0.87,
         ),
-        terracotta: textured(
+        terracotta: roof(
             materials,
             "textures/ombreval_terracotta.png",
             Color::srgb(0.78, 0.70, 0.62),
             0.88,
         ),
-        slate: textured(
+        slate: roof(
             materials,
             "textures/ombreval_slate.png",
             Color::srgb(0.72, 0.75, 0.78),
             0.8,
         ),
-        thatch: textured(
+        thatch: roof(
             materials,
             "textures/ombreval_thatch.png",
             Color::srgb(0.72, 0.67, 0.55),
@@ -902,7 +938,7 @@ fn create_materials(
                 base_color: Color::srgb(0.08, 0.10, 0.115),
                 emissive: LinearRgba::rgb(0.018, 0.021, 0.024),
                 perceptual_roughness: 0.28,
-                reflectance: 0.62,
+                reflectance: GLASS_REFLECTANCE,
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,
                 cull_mode: None,
@@ -972,7 +1008,7 @@ fn create_materials(
             base_color: Color::srgba(0.12, 0.27, 0.30, 0.94),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             alpha_mode: AlphaMode::Blend,
             ..default()
         }),
@@ -980,7 +1016,7 @@ fn create_materials(
             base_color: Color::srgb(0.12, 0.27, 0.30),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
         well_shaft: materials.add(StandardMaterial {
@@ -998,7 +1034,7 @@ fn create_materials(
             emissive: LinearRgba::rgb(0.02, 0.05, 0.06),
             metallic: 0.15,
             perceptual_roughness: 0.08,
-            reflectance: 0.85,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
     }
@@ -1198,12 +1234,13 @@ fn build_sites_and_roads(
         };
         add_road_ribbon(target, road, 0.024);
     }
-    match trial {
+    let banks = match trial {
         Some(view) => view.trim_roads(&mut cobbles, &mut cut),
-        None => [&mut cobbles, &mut cut]
-            .into_iter()
-            .for_each(terrain_trial::hem_level),
-    }
+        None => {
+            terrain_trial::level_roads(&mut cobbles, &mut cut);
+            MeshData::default()
+        }
+    };
     spawn_batch(
         commands,
         meshes,
@@ -1212,6 +1249,13 @@ fn build_sites_and_roads(
         "The forty-eight streets of Ombreval",
     );
     spawn_batch(commands, meshes, &materials.dry_cut, cut, "The dry Cut");
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.cut_margin,
+        banks,
+        "The banks of the Cut",
+    );
 }
 
 /// The building → door-edge map baked into `navigation.json`. The renderer draws
@@ -1292,9 +1336,15 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        // The base is fieldstone, whatever the house is of.
         let cut = gaunt::cut(building, &openings);
-        foot.draw(&mut bases, cut.as_ref().unwrap_or(&openings), house_stone(tint));
+        let is_sluice = building.id == sluice::HOUSE;
+        if is_sluice {
+            sluice::keep_door(&mut openings);
+        } else {
+            // The base is fieldstone, whatever the house is of.
+            let openings = cut.as_ref().unwrap_or(&openings);
+            foot.draw(&mut bases, openings, house_stone(tint));
+        }
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -1318,6 +1368,8 @@ fn build_buildings(
                     .polygon
                     .clone()
             }
+            // Its walls and roofs are `sluice`'s own.
+            None if is_sluice => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1336,6 +1388,9 @@ fn build_buildings(
 
         // The Bellstand tower ends in an authored open belfry, not a gable.
         let roof_height = if building.id == "named_bellstand_tower" {
+            0.0
+        } else if is_sluice {
+            chimney_anchors.extend(sluice::chimneys(trial));
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1412,7 +1467,7 @@ fn build_buildings(
             ),
         }
         foot.settle_rooms(&mut rooms, first_room);
-        candles.record(building, base_y, &windows);
+        candles.record(building, base_y, lift(&building.id), &windows);
         // Keep local floor, opening, glazing and collider classification intact.
         // The solids are lifted by themselves below.
         if let Some(parcel) = parcel {
@@ -1431,14 +1486,18 @@ fn build_buildings(
             );
         }
         let solids = collision_world.trial_count();
-        let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
-        let rise = |at: Vec2| ground(at) - lift(&building.id);
-        let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
-        if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
-            add_footprint_colliders(collision_world, &building.polygon, bottom, top);
-        }
-        if let Some(view) = trial {
-            collision_world.trial_lift(solids, view.town_lift(&building.id));
+        if is_sluice {
+            sluice::stand(collision_world, trial);
+        } else {
+            let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
+            let rise = |at: Vec2| ground(at) - lift(&building.id);
+            let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+                add_footprint_colliders(collision_world, &building.polygon, bottom, top);
+            }
+            if let Some(view) = trial {
+                collision_world.trial_lift(solids, view.town_lift(&building.id));
+            }
         }
         rendered += 1;
 
@@ -2600,6 +2659,10 @@ fn add_face_member(
 /// A sloping piece of timber on the wall plate, from its front edge at `head` to the wall right
 /// under the tiles at `top`. It falls more steeply than any roof, so it stays below the tiles, and
 /// it leaves none of the plaster that would be a line of bright dots from the street.
+///
+/// Its normal looks down, so that it is as dark as the tiles are from below. The shadow of a
+/// point is asked for a little way out along the normal. With one that looked up that was over
+/// the tiles, and the noon sun made a bright line under every roof.
 fn add_eaves_fillet(
     timber: &mut MeshData,
     origin: Vec2,
@@ -2622,11 +2685,16 @@ fn add_eaves_fillet(
             at(along, 0.0, head),
         ]
     });
-    let outward = Vec3::new(normal2.x, 0.0, normal2.y) + Vec3::Y;
+    let outward = Vec3::new(normal2.x, 0.0, normal2.y);
     let along = Vec3::new(direction.x, 0.0, direction.y);
+    let uv = |p: Vec3| Vec2::new((p - near[0]).dot(along), p.y - head) / 3.5;
+    let mut front = [near[0], far[0], far[1], near[1]];
+    let turn = (front[1] - front[0]).cross(front[3] - front[0]);
+    if turn.dot(outward) < 0.0 {
+        front.swap(1, 3);
+    }
+    timber.quad(front, outward - Vec3::Y, front.map(uv));
     for (mut face, facing) in [
-        ([near[0], far[0], far[1]], outward),
-        ([near[0], far[1], near[1]], outward),
         (near, -along),
         (far, along),
         // The plate and the posts do not cover its underside at the corners.
@@ -2636,8 +2704,7 @@ fn add_eaves_fillet(
         if (face[1] - face[0]).cross(face[2] - face[0]).dot(facing) < 0.0 {
             face.swap(1, 2);
         }
-        let uvs = face.map(|p| Vec2::new((p - near[0]).dot(along), p.y - head) / 3.5);
-        timber.triangle(face, uvs, false);
+        timber.triangle(face, face.map(uv), false);
     }
 }
 
@@ -3519,7 +3586,6 @@ fn build_named_details(
     build_stone_house(commands, meshes, materials, collision_world, trial);
     build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_old_sluice_face(commands, meshes, materials, trial);
     build_charnel_and_ilvane_details(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
@@ -3803,7 +3869,8 @@ fn build_stone_house(
         Name::new("Stone House keeper's lamp glow"),
         PointLight {
             color: Color::srgb(1.0, 0.66, 0.32),
-            intensity: 26_000.0,
+            // Seen at daylight exposure. The sky lights little of the room at night.
+            intensity: 1_200_000.0,
             range: 13.0,
             radius: 0.12,
             shadow_maps_enabled: false,
@@ -4636,46 +4703,6 @@ fn build_parish_towers(
         collision_world.add_box(
             center + Vec3::new(-3.25, -6.7, -3.25),
             center + Vec3::new(3.25, 13.5, 3.25),
-        );
-    }
-}
-
-fn build_old_sluice_face(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    trial: Option<&terrain_trial::View>,
-) {
-    let at = Vec3::new;
-    let lift = trial.map_or(0., |view| view.town_lift("named_old_sluice"));
-    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
-    let face_z = -405.86;
-    for x in [-226.5, -200.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.iron,
-            at(x, 3.4, face_z),
-            Vec3::new(16.0, 6.2, 0.18),
-            "Blocked dry arch of the Old Sluice",
-        );
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 7.0, face_z + 0.1),
-            Vec3::new(18.0, 1.0, 0.75),
-            "Old Sluice arch lintel",
-        );
-    }
-    for x in [-237.5, -213.5, -189.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 3.5, face_z + 0.1),
-            Vec3::new(2.0, 7.0, 0.8),
-            "Old Sluice arch pier",
         );
     }
 }
@@ -6129,17 +6156,19 @@ fn add_kerbstone_run(mesh: &mut MeshData, run: CutKerbRun) {
 
 /// A marked stretch: the same line, flush. One block per `CUT_MARKER_PITCH_M`,
 /// snapped to the pitch so the two squares' markings share one grid and the
-/// line reads as continuous with the reaches either end of it.
+/// line reads as continuous with the reaches either end of it. The blocks are
+/// short, and a little darker than the sand round them. Long pale ones look
+/// like the dashes of a painted road.
 fn add_kerb_marking(mesh: &mut MeshData, run: CutKerbRun) {
     let first = (run.z0 / CUT_MARKER_PITCH_M).ceil() * CUT_MARKER_PITCH_M;
     let mut z = first;
     while z <= run.z1 - 0.9 {
         let seed = stable_hash(&format!("cut-mark-{:.1}-{z:.1}", run.x));
-        mesh.set_brush([0.84 + (seed % 11) as f32 * 0.01; 3]);
+        mesh.set_brush([0.40 + (seed % 11) as f32 * 0.01; 3]);
         add_dressed_stone(
             mesh,
             Vec3::new(run.x, CUT_MARKER_TOP_Y * 0.5, z + 0.45),
-            Vec3::new(CUT_KERB_WIDTH_M * 0.5, CUT_MARKER_TOP_Y * 0.5, 0.45),
+            Vec3::new(CUT_KERB_WIDTH_M * 0.5, CUT_MARKER_TOP_Y * 0.5, 0.21),
         );
         z += CUT_MARKER_PITCH_M;
     }
@@ -11662,11 +11691,20 @@ mod tests {
                             beams.push(y);
                         }
                         // From the front of the plate to the wall, up to the edge of the tiles.
-                        covered |= (0.5..0.9).contains(&facing)
-                            && normal.y > 0.5
+                        let [p, q, r] = points;
+                        let drawn = (q - p).cross(r - p).normalize();
+                        if (0.5..0.9).contains(&drawn.xz().dot(outward))
+                            && drawn.y > 0.5
                             && out[0].abs() < 0.001
                             && (0.0..0.0002).contains(&(eave_y - y[1]))
-                            && beams.iter().any(|beam| (beam[1] - y[0]).abs() < 0.001);
+                            && beams.iter().any(|beam| (beam[1] - y[0]).abs() < 0.001)
+                        {
+                            covered = true;
+                            // The noon sun stands 65 degrees up. It lights no face whose
+                            // normal looks so far down.
+                            let dark = facing > 0.0 && normal.y < -0.5;
+                            assert!(dark, "{}: the sun shines on the plate", house.id);
+                        }
                     }
                 }
                 assert!(!beams.is_empty(), "{}", house.id);

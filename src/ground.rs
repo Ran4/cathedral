@@ -15,11 +15,11 @@ use cathedral_sim::{
 
 /// The two cities have the same houses and streets on the same plan. A run plays in
 /// one of them from its first frame to its last, so ask this resource and keep no
-/// choice of your own.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// choice of your own. A test world without it is on level ground, as it is without
+/// [`Ground`].
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum City {
     /// The city on level ground, at Y = 0.
-    #[default]
     Level,
     /// The city that climbs from the river to the cathedral at 30 m.
     Terraces,
@@ -35,7 +35,8 @@ impl City {
     }
 
     /// The city of this run: the one that `CATHEDRAL_CITY` names, or else the one in
-    /// `config.ron`. A name that is neither is worth a word, and then it is not used.
+    /// `config.ron`, or else the one that climbs. A name that is neither is worth a word,
+    /// and then it is not used.
     pub fn for_this_run(file: &str, run: Option<&str>) -> Self {
         let known = |name: &str| {
             let city = Self::named(name);
@@ -46,7 +47,7 @@ impl City {
         };
         run.and_then(known)
             .or_else(|| known(file))
-            .unwrap_or_default()
+            .unwrap_or(Self::Terraces)
     }
 
     /// The ground that this city stands on.
@@ -382,10 +383,10 @@ mod tests {
     };
 
     #[test]
-    fn nobody_leaves_the_level_city_without_asking() {
+    fn a_player_who_has_not_chosen_gets_the_city_that_climbs() {
         let shipped = AppConfig::default().city;
-        assert_eq!(City::for_this_run(&shipped, None), City::Level);
-        assert_eq!(City::Level.profile(), Profile::Flat);
+        assert_eq!(City::for_this_run(&shipped, None), City::Terraces);
+        assert_eq!(City::Terraces.profile(), Profile::City);
         // A file from before there were two, and the one that is committed.
         let old: AppConfig = ron::from_str("(fullscreen: false)").unwrap();
         assert_eq!(old.city, shipped);
@@ -395,18 +396,31 @@ mod tests {
     }
 
     #[test]
+    fn the_level_city_is_there_for_who_asks_for_it() {
+        let asked: AppConfig = ron::from_str("(city: \"level\")").unwrap();
+        assert_eq!(City::for_this_run(&asked.city, None), City::Level);
+        let shipped = AppConfig::default().city;
+        assert_eq!(City::for_this_run(&shipped, Some("level")), City::Level);
+        assert_eq!(City::Level.profile(), Profile::Flat);
+        // A change of voice writes the whole file anew, and the city stays in it.
+        let written = ron::to_string(&asked).unwrap();
+        let read: AppConfig = ron::from_str(&written).unwrap();
+        assert_eq!(City::for_this_run(&read.city, None), City::Level);
+    }
+
+    #[test]
     fn the_run_has_the_last_word_and_a_wrong_name_has_none() {
         for (file, run, wanted) in [
             ("terraces", None, City::Terraces),
             ("level", Some("terraces"), City::Terraces),
             ("terraces", Some("level"), City::Level),
             ("terraces", Some("terrace"), City::Terraces),
-            ("hills", None, City::Level),
-            ("hills", Some(""), City::Level),
+            ("level", Some("terrace"), City::Level),
+            ("hills", None, City::Terraces),
+            ("hills", Some(""), City::Terraces),
         ] {
             assert_eq!(City::for_this_run(file, run), wanted, "{file:?} {run:?}");
         }
-        assert_eq!(City::Terraces.profile(), Profile::City);
     }
 
     /// One wrong word must not cost the player the rest of the file.
@@ -414,7 +428,7 @@ mod tests {
     fn a_wrong_name_leaves_the_other_settings_alone() {
         let config: AppConfig = ron::from_str("(width: 1280, city: \"hills\")").unwrap();
         assert_eq!(config.width, 1280);
-        assert_eq!(City::for_this_run(&config.city, None), City::Level);
+        assert_eq!(City::for_this_run(&config.city, None), City::Terraces);
     }
 
     fn streets() -> NavData {
