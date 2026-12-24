@@ -39,22 +39,26 @@ const MOVED: [(Rect, f32, Vec2); 2] = [
 
 /// The roofs that keep the rain off, with the height of each over the street.
 const ROOFS: [(Rect, f32); 6] = [
-    // The pound-house, both houses of the row with their awnings, the gate and the shed by it.
-    (area([-10.9, 230.7], [-0.3, 239.7]), 15.0),
-    (area([-35.6, 235.9], [-23.7, 245.2]), 13.5),
-    (area([-38.9, 245.6], [-26.9, 257.8]), 13.5),
-    (area([-22.7, 277.5], [-12.3, 284.8]), 9.0),
-    (area([-28.7, 269.6], [-23.2, 274.0]), 4.0),
-    (area([-37.0, 259.2], [-31.9, 262.6]), 3.6),
+    // The pound-house, both houses of the row with their awnings, the gate, the shed beside it,
+    // and the shelter over the kettle behind the row.
+    (area([-11.2, 230.4], [0.0, 239.8]), 15.5),
+    (area([-35.6, 235.9], [-23.5, 245.3]), 14.5),
+    (area([-39.0, 245.6], [-26.8, 258.2]), 14.5),
+    (area([-22.8, 277.0], [-12.2, 285.2]), 10.5),
+    (area([-28.7, 269.6], [-23.1, 274.1]), 4.0),
+    (area([-37.2, 258.9], [-31.7, 262.9]), 3.6),
 ];
 
-/// The hearths of these houses, for the smoke.
-const CHIMNEYS: [Vec3; 5] = [
+/// The hearths of these houses, for the smoke. The last two are holes in low roofs, over fires
+/// that burn on the square itself.
+const CHIMNEYS: [Vec3; 7] = [
     vec3(-4.3, 16.5, 232.9),
     vec3(-32.8, 15.2, 241.8),
     vec3(-34.0, 15.7, 250.2),
     vec3(-34.1, 15.4, 254.6),
     vec3(-20.6, 11.2, 282.6),
+    vec3(-26.8, 4.4, 272.2),
+    vec3(-35.2, 4.1, 260.9),
 ];
 
 static PACK: &[u8] = include_bytes!("../../assets/places/wickmarket.bin");
@@ -187,7 +191,10 @@ fn pack() -> Pack {
         fire: fire > 0.5,
     });
     let lights = lights.collect();
-    assert!(rest.0.is_empty(), "assets/places/wickmarket.bin is too long");
+    assert!(
+        rest.0.is_empty(),
+        "assets/places/wickmarket.bin is too long"
+    );
     Pack {
         batches,
         solids,
@@ -226,14 +233,15 @@ pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
 /// The hearths, for the smoke. Only a seed that four divides is lit.
 pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::ChimneyAnchor> {
     let level = trial.map_or(0.0, |view| view.ground(PLACE));
-    CHIMNEYS.into_iter().enumerate().map(move |(k, top)| {
-        smoke::ChimneyAnchor {
+    CHIMNEYS
+        .into_iter()
+        .enumerate()
+        .map(move |(k, top)| smoke::ChimneyAnchor {
             top: top + Vec3::Y * level,
             seed: super::stable_hash(&format!("smoke-wickmarket-{k}")) & !3,
             early: k > 0,
             cold: false,
-        }
-    })
+        })
 }
 
 /// The glass that the evening lights, and every lantern with how strong it is.

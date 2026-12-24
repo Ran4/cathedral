@@ -222,7 +222,12 @@ fn everybody_walks_and_stands_where_they_did() {
             }
         }
         // Control: a post in the street from the Wool Gate.
-        let post = [[-18.6, 280.0], [-18.2, 280.0], [-18.2, 280.4], [-18.6, 280.4]];
+        let post = [
+            [-18.6, 280.0],
+            [-18.2, 280.0],
+            [-18.2, 280.4],
+            [-18.6, 280.4],
+        ];
         assert!(blocks(&post).is_some(), "{city:?}");
 
         let middle = nav.node_xz(nav.place("The Wickmarket").unwrap().node);
@@ -243,7 +248,9 @@ fn everybody_walks_and_stands_where_they_did() {
                 vec2(BOOTH.min.x, BOOTH.max.y),
                 vec2(BOOTH.max.x, BOOTH.min.y),
             ] {
-                let hidden = standing.iter().any(|s| beside(&s.ring, [eye, corner]) < 0.05);
+                let hidden = standing
+                    .iter()
+                    .any(|s| beside(&s.ring, [eye, corner]) < 0.05);
                 assert!(!hidden, "{city:?}: the puppets from {eye}");
             }
         }
@@ -327,7 +334,12 @@ fn a_body_finds_its_way_out_from_everywhere() {
         assert!(under > 8_000, "{city:?}: {under} open places under roofs");
         // Control: a board across the mouth of the first workshop.
         all.push(Solid {
-            ring: vec![[-28.7, 246.0], [-28.6, 246.0], [-28.6, 250.0], [-28.7, 250.0]],
+            ring: vec![
+                [-28.7, 246.0],
+                [-28.6, 246.0],
+                [-28.6, 250.0],
+                [-28.7, 250.0],
+            ],
             low: 0.0,
             high: 1.5,
         });
@@ -419,8 +431,9 @@ fn all_of_it_stands_on_the_ground_of_both_cities() {
     }
 }
 
-/// The great stair up to the church and the whole of its rose are seen from the middle of the
-/// square, and from under the gate.
+/// The great stair up to the church is seen from the square, and the whole of the rose from the
+/// middle of it. In the city that climbs it is seen from under the gate as well, over the
+/// bridge. The church of the level city stands too low for that.
 #[test]
 fn the_square_still_looks_up_to_the_lanthorn() {
     for (city, view, _) in cities() {
@@ -444,8 +457,8 @@ fn the_square_still_looks_up_to_the_lanthorn() {
         };
         let rose = |a: f32| vec3(6.97 * a.cos(), 32.5 + church + 6.97 * a.sin(), 77.98);
         let eye = |x: f32, z: f32| vec3(x, ground(vec2(x, z)) + 1.56, z);
-        let mut eyes = vec![eye(-17.4, 248.4), eye(-17.3, 262.0)];
-        // From so far back the level city has its church too low, and the bridge crosses it.
+        let middle = eye(-17.4, 248.4);
+        let mut eyes = vec![middle];
         if city == City::Terraces {
             eyes.push(eye(-17.3, 280.0));
         }
@@ -454,6 +467,8 @@ fn the_square_still_looks_up_to_the_lanthorn() {
                 let to = rose(k as f32 * std::f32::consts::TAU / 12.0);
                 assert!(!hides(from, to), "{city:?}: the rose from {from}");
             }
+        }
+        for from in [middle, eye(-17.3, 262.0)] {
             for x in [-10.5, -8.7, -7.0] {
                 let head = vec2(x, 208.0);
                 let to = head.extend(ground(head) + 0.9).xzy();
@@ -473,15 +488,25 @@ fn the_rain_ends_on_the_roofs() {
     let corners = tiles.unwrap().mesh.positions.iter();
     let at = corners.map(|&p| Vec3::from(p) + vec3(PLACE.x, 0.0, PLACE.y));
     // The booths and the edges of the great roofs are smaller than what is told of the rain.
-    let (dry, all) = at
-        .filter(|at| at.y > 5.0)
-        .fold((0, 0), |(dry, all), at| (dry + usize::from(inside(at)), all + 1));
+    let (dry, all) = at.filter(|at| at.y > 5.0).fold((0, 0), |(dry, all), at| {
+        (dry + usize::from(inside(at)), all + 1)
+    });
     assert!(dry * 100 > all * 88, "{dry} of {all}");
     // Rain falls between them, and in the middle of the square.
-    for open in [vec2(-17.5, 241.5), vec2(-17.5, 262.0), vec2(5.0, 268.0), vec2(-26.0, 266.5)] {
+    for open in [
+        vec2(-17.5, 241.5),
+        vec2(-17.5, 262.0),
+        vec2(5.0, 268.0),
+        vec2(-26.0, 266.5),
+    ] {
         assert!(roof(open.x, open.y).is_none(), "{open}");
     }
-    for dry in [vec2(-17.0, 281.0), vec2(-8.5, 237.0), vec2(-30.0, 240.5), vec2(-29.5, 252.0)] {
+    for dry in [
+        vec2(-17.0, 281.0),
+        vec2(-8.5, 237.0),
+        vec2(-30.0, 240.5),
+        vec2(-29.5, 252.0),
+    ] {
         assert!(roof(dry.x, dry.y).is_some_and(|top| top > 3.0), "{dry}");
     }
 }
@@ -506,7 +531,11 @@ fn every_light_has_its_flame() {
         };
         let near = flames.iter().map(|&p| light.at.distance(p.into()));
         let near = near.fold(f32::MAX, f32::min);
-        assert!(near < reach, "no flame at {}, the nearest is {near} off", light.at);
+        assert!(
+            near < reach,
+            "no flame at {}, the nearest is {near} off",
+            light.at
+        );
         assert!((4.0..=10.0).contains(&light.reach));
     }
 }

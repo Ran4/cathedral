@@ -143,7 +143,8 @@ def corner(k):
     k.barrel(f.on(0.55, 0, 0.55), 0.3, 0.6, OAK, full=HONEY * 1.1)
     for i in range(9):
         k.pole(f.at(1.5 + 0.13 * (i % 5), 0.09 + 0.13 * (i // 5), 3.0), f.at(1.52 + 0.13 * (i % 5), 0.09 + 0.13 * (i // 5), 3.5), 0.066, BOARD * 0.6, n=7, thin=0.95)
-    k.basket(f.on(4.3, 0, 0.75), 0.3, 0.42, full="rope")
+    k.basket(f.on(3.4, 0, 0.75), 0.3, 0.42, full="rope")
+    k.drum(f.on(3.4, 0, 0.75), 0.3, (0, 0.42))
     k.lamp(f.on(3.4, 2.85, 0.25), 0.2)
 
 
@@ -153,6 +154,7 @@ def bench(k):
     r = k.r
     b = at(-21.42, 276.15, 90)  # Its X runs north, its front looks east.
     k.table(b, 2.3, 0.92, 0.9, OAK * 0.9)
+    k.solid(b, (-1.0, 0.3), (-0.46, 0.3), (0.9, 1.6))
     k.pan(b.on(-0.35, 0.9, 0.04), 0.40, 0.17, WAX * 1.04, n=22)
     # The tapers of the last dip hang from their rod over the pan.
     for z in (-0.12, 0.1):
@@ -175,6 +177,3 @@ def bench(k):
         k.pole(q, q - UP * 0.10, 0.006, IRON, k.iron, 4, 1.0, ends=False)
         k.taper(q - UP * 0.08, r.uniform(0.62, 0.8), 0.036, WAX * r.uniform(0.8, 1.0), 7)
 
-
-def on_the_ground(k):
-    k.basket(at(-22.35, 274.55), 0.34, 0.42, full="wax")

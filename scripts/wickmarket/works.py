@@ -401,7 +401,7 @@ class Works(Kit):
             if poles:
                 self.pole(f.at(x, 0, deep - 0.05), f.at(x, low + 0.05, deep - 0.02), 0.04, OAK, n=6, thin=0.9)
             else:
-                self.pole(f.at(x, low - 0.75, 0.0), f.at(x, low, deep - 0.04), 0.026, OAK, n=5, thin=1.0)
+                self.pole(f.at(x, low - 0.6, 0.0), f.at(x, low, deep - 0.04), 0.026, OAK, n=5, thin=1.0)
 
     # The trade.
 
