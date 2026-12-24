@@ -1,5 +1,6 @@
 //! Bounded weather presentation: one rain mesh, one impact mesh, one static
-//! puddle batch, a moon, two cloud sheets, and two broad fog volumes.
+//! puddle batch, a moon, two cloud sheets with the closed sky behind them, and two broad
+//! fog volumes.
 
 mod moon;
 
@@ -51,6 +52,10 @@ const CLOUD_TILE_M: f32 = 190.0;
 const CLOUD_SHEET_M: f32 = 1_900.0;
 const TERRACES_CLOUD_SHEET_M: f32 = 3_200.0;
 const CLOUD_CURTAIN_M: f32 = 240.0;
+/// How high the closed sky is, over both sheets, and how light it is straight overhead
+/// beside the haze at the horizon.
+const CEILING_M: f32 = 255.0;
+const CEILING_OVERHEAD: f32 = 0.65;
 /// From about this height one looks out over the terraced city.
 const TERRACES_EYE_M: f32 = 20.0;
 /// The volumetric fog/light passes are forced on (at near-zero density) for
@@ -76,6 +81,22 @@ pub(super) struct CloudLayer {
     /// Is this a tent, whose curtain shows an endless sheet to an eye in its middle?
     tent: bool,
 }
+
+/// The grey sky behind the two sheets, there when the clouds are closed. Through the holes
+/// in the sheets the sky was as blue in the rain as on a fine evening.
+#[derive(Component)]
+pub(super) struct CloudCeiling;
+
+type CeilingQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Transform,
+        &'static MeshMaterial3d<StandardMaterial>,
+        &'static mut Visibility,
+    ),
+    (With<CloudCeiling>, Without<CloudLayer>, Without<moon::Disc>),
+>;
 
 #[derive(Component)]
 pub(super) struct WeatherFogLayer {
@@ -250,6 +271,29 @@ pub(super) fn setup_weather_rendering(
             NotShadowCaster,
         ));
     }
+
+    commands.spawn((
+        Name::new("Weather cloud ceiling"),
+        CloudCeiling,
+        Mesh3d(meshes.add(cloud_ceiling_mesh(CEILING_M - TERRACES_EYE_M))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::NONE,
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            // It has the colour of the haze already, and keeps its own darker middle.
+            fog_enabled: false,
+            // Behind the sheets, also for who looks down, and before the moon. The centres of
+            // the sheets are never 160 m from its own. Much more would push its near squares
+            // out of the depth there is.
+            depth_bias: -400.0,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        })),
+        Transform::from_xyz(0.0, CEILING_M, 0.0),
+        Visibility::Hidden,
+        NotShadowCaster,
+    ));
 
     // A low city-wide bank and a denser Cut/Reed/canal bank. Density starts at
     // zero; distance fog remains the fallback at every quality.
@@ -568,6 +612,24 @@ fn cloud_tent_mesh(size: f32, drop: f32, over: f32) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
 }
 
+/// A tent of the haze that hides what is far away, a little darker overhead. Land and sky
+/// meet in it with no line between them.
+fn cloud_ceiling_mesh(over: f32) -> Mesh {
+    let mesh = cloud_tent_mesh(TERRACES_CLOUD_SHEET_M, CLOUD_CURTAIN_M + CEILING_M, over);
+    let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION);
+    let places = places.and_then(|places| places.as_float3());
+    let colors: Vec<[f32; 4]> = places
+        .unwrap_or_default()
+        .iter()
+        .map(|&[x, _, z]| {
+            let out = smoothstep(x.hypot(z) / (TERRACES_CLOUD_SHEET_M * 0.3));
+            let share = CEILING_OVERHEAD + (1.0 - CEILING_OVERHEAD) * out;
+            [share, share, share, 1.0]
+        })
+        .collect();
+    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+}
+
 fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
     let fx = x * cells as f32;
     let fy = y * cells as f32;
@@ -639,7 +701,7 @@ pub(super) fn compose_environment(
     settings: Res<WeatherSettings>,
     mut fog_layers: Query<(&WeatherFogLayer, &mut FogVolume, &mut Visibility)>,
     mut room: Local<Option<(Vec3, f32)>>,
-) -> Sky {
+) -> (Sky, Color) {
     let clock = clock.as_deref().copied().unwrap_or_default();
     let (fraction, brightness) = if clock.present {
         (clock.fraction as f32, clock.brightness as f32)
@@ -750,22 +812,23 @@ pub(super) fn compose_environment(
 
     let city = city.map_or(City::Level, |city| *city);
     let sight = clear_sight(city, &weather);
+    let haze = sky.tint(
+        Color::srgb(
+            0.67 - cloud * 0.13,
+            0.75 - cloud * 0.13,
+            0.79 - cloud * 0.11,
+        ),
+        Color::srgb(
+            0.15 + silver * 0.08,
+            0.19 + silver * 0.10,
+            0.24 + silver * 0.14 - cloud * 0.03,
+        ),
+    );
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
         let (local_fog, visibility) =
             fog_response(weather.fog, sight, transform.translation().y, sheltered);
-        fog.color = sky.tint(
-            Color::srgb(
-                0.67 - cloud * 0.13,
-                0.75 - cloud * 0.13,
-                0.79 - cloud * 0.11,
-            ),
-            Color::srgb(
-                0.15 + silver * 0.08,
-                0.19 + silver * 0.10,
-                0.24 + silver * 0.14 - cloud * 0.03,
-            ),
-        );
+        fog.color = haze;
         fog.directional_light_color = sky.tint(
             Color::srgba(0.92, 0.82, 0.68, 0.24 * (1.0 - cloud)),
             Color::srgba(0.59, 0.73, 0.95, 0.035 * (1.0 - cloud)),
@@ -836,7 +899,7 @@ pub(super) fn compose_environment(
             );
         }
     }
-    sky
+    (sky, haze)
 }
 
 /// How dense the two fog banks are in full fog. The sun loses its light over the whole
@@ -883,7 +946,8 @@ const NIGHT_SHADE: f32 = 5_000.0;
 /// them a wall was as dark in the rain at noon as at midnight.
 const CLOUD_SHADE: f32 = 12_000.0;
 /// What a room with lamps gets of that of the dark. Beside its lamps, whoever stands there
-/// would shine blue. By day it is as light as the street in the shade.
+/// would shine blue. On a clear day it is as light as the street in the shade. The light of
+/// the clouds stays outside.
 const INDOORS: f32 = 0.25;
 /// It goes down as slowly as this when one comes in, and at once for who is set down that
 /// far away between two frames.
@@ -963,7 +1027,7 @@ fn fog_response(fog: f32, visibility_m: f32, camera_y: f32, sheltered: bool) -> 
     reason = "the disc and both cloud sheets share a camera and clock sample"
 )]
 pub(super) fn animate_sky(
-    In(sky): In<Sky>,
+    In((sky, haze)): In<(Sky, Color)>,
     time: Res<Time>,
     weather: Res<SmoothedWeather>,
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -973,6 +1037,7 @@ pub(super) fn animate_sky(
         &MeshMaterial3d<StandardMaterial>,
         &mut Visibility,
     )>,
+    mut ceiling: CeilingQuery,
     mut disc: moon::DiscQuery,
     images: Option<ResMut<Assets<Image>>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -986,6 +1051,23 @@ pub(super) fn animate_sky(
             &mut materials,
             &mut images,
         );
+    }
+    let closed = smoothstep((weather.cloud_cover - 0.6) / 0.35);
+    for (mut transform, material_handle, mut visibility) in &mut ceiling {
+        let next_visibility = if closed > 0.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != next_visibility {
+            *visibility = next_visibility;
+        }
+        if next_visibility == Visibility::Hidden {
+            continue;
+        }
+        transform.translation.x = camera.translation().x;
+        transform.translation.z = camera.translation().z;
+        set_base_color_if_changed(&mut materials, &material_handle.0, haze.with_alpha(closed));
     }
     for (layer, mut transform, material_handle, mut visibility) in &mut layers {
         let cover = weather.cloud_cover;

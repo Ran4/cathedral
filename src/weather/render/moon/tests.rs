@@ -1,5 +1,5 @@
 use super::{
-    super::{CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, shade_light},
+    super::{CLOUD_SHADE, CloudCeiling, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, shade_light},
     *,
 };
 use crate::{
@@ -473,6 +473,51 @@ fn the_light_of_the_night_stays_in_the_street() {
         inside > NIGHT_SHADE && inside < 0.6 * outside,
         "{inside} {outside}"
     );
+}
+
+/// Behind the holes in the clouds there is no blue sky when it rains, but the haze in which
+/// the far houses stand. In fair weather there is nothing before the blue.
+#[test]
+fn a_closed_sky_is_as_grey_as_the_haze() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    let camera = app
+        .world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    app.insert_resource(clock(2, 12.0));
+    app.update();
+    let world = app.world_mut();
+    let ceiling = world
+        .query_filtered::<Entity, With<CloudCeiling>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(world.get::<Visibility>(ceiling), Some(&Visibility::Hidden));
+
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(overcast, 0.25);
+    for _ in 0..80 {
+        app.update();
+    }
+    let world = app.world();
+    assert_eq!(
+        world.get::<Visibility>(ceiling),
+        Some(&Visibility::Inherited)
+    );
+    let grey = material(world, ceiling);
+    assert!(grey.base_color.alpha() > 0.95 && grey.unlit && !grey.fog_enabled);
+    // It is drawn before the sheets, whichever way one looks, but after the moon.
+    assert!((-1_500.0..-200.0).contains(&grey.depth_bias));
+    let haze = world.get::<DistanceFog>(camera).unwrap().color;
+    assert_eq!(grey.base_color.with_alpha(1.0), haze.with_alpha(1.0));
 }
 
 #[test]
