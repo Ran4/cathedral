@@ -37,6 +37,7 @@ use bevy::{
 
 use crate::art_style::ArtStyle;
 use crate::map::MapState;
+use crate::opening;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
@@ -155,7 +156,11 @@ impl Plugin for ControllerPlugin {
             .add_systems(
                 RunFixedMainLoop,
                 (
-                    (collect_input, mouse_look, apply_teleports)
+                    (
+                        collect_input,
+                        mouse_look.run_if(not(opening::is_up)),
+                        apply_teleports,
+                    )
                         .chain()
                         .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
                     interpolate_player.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
@@ -724,6 +729,7 @@ fn collect_input(
     map: Res<MapState>,
     inventory: Option<Res<InventoryUiState>>,
     journal: Option<Res<crate::smart_actors::JournalUiState>>,
+    opening: Option<Res<opening::Opening>>,
     mut input: ResMut<ControllerInput>,
     mut controller: Single<&mut PlayerController>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
@@ -732,7 +738,10 @@ fn collect_input(
     // clicking; that overlay owns the cursor, and the player holds
     // still (movement, jump, the fly toggle, and click-to-recapture all pause).
     // Mouse-look already stops on its own once the cursor is unlocked.
-    if map.fullscreen_open
+    // Nor does anybody walk before the city is seen, not even who holds a key down
+    // while a load brings the opening picture back.
+    if opening::is_up(opening)
+        || map.fullscreen_open
         || inventory.is_some_and(|inventory| inventory.open)
         || journal.is_some_and(|journal| journal.open)
     {
@@ -2352,6 +2361,33 @@ mod tests {
             yaw != rest.yaw && pitch != rest.pitch,
             "and a window somebody is looking at must still turn: got {yaw}, {pitch}"
         );
+    }
+
+    #[test]
+    fn a_key_held_down_walks_nobody_behind_the_opening_picture() {
+        let mut app = App::new();
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::KeyW);
+        app.insert_resource(keys)
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ConfigMenuState>()
+            .init_resource::<MapState>()
+            .init_resource::<ControllerInput>()
+            .add_systems(Update, collect_input);
+        app.world_mut().spawn(PlayerController::default());
+        app.world_mut()
+            .spawn((PrimaryWindow, CursorOptions::default()));
+        for (picture, walks) in [
+            (opening::Opening::Gone, Vec2::Y),
+            (opening::Opening::default(), Vec2::ZERO),
+            (opening::Opening::Fading(0.5), Vec2::ZERO),
+            (opening::Opening::Gone, Vec2::Y),
+        ] {
+            app.insert_resource(picture);
+            app.update();
+            let input = app.world().resource::<ControllerInput>();
+            assert_eq!(input.movement, walks, "{picture:?}");
+        }
     }
 
     #[test]

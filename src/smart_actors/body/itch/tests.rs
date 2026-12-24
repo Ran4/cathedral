@@ -250,8 +250,14 @@ fn staggered_30s_and_120s_beats_rotate_sites_and_pinches() {
             hits[site] += 1;
             follow[site] += u32::from(beat.pinch);
         }
-        assert_eq!(hits, [count / 3; 3]);
-        assert_eq!(follow, [count / 15; 3]);
+        // Linen drawn under the chin leaves no way in at the nape: she takes to her crown instead.
+        let mut due = [1; 3];
+        if h.wrapped {
+            due[Target::Crown as usize] += 1;
+            due[Target::Nape as usize] = 0;
+        }
+        assert_eq!(hits, due.map(|n| n * count / 3));
+        assert_eq!(follow, due.map(|n| n * count / 15));
     }
     assert!(groups.iter().all(|phases| phases.len() > 5));
 }
@@ -485,7 +491,7 @@ fn ede_under_the_iron_brim_at_her_post_drawer_and_seated_worker() {
         let helmet = rig.headgear.unwrap();
         assert_eq!(
             w.get::<Mesh3d>(helmet).unwrap().0,
-            w.resource::<BodyAssets>().kettle_helm_mesh
+            *w.resource::<BodyAssets>().heads.hat(heads::Hat::Kettle, false)
         );
         let rim = vertices(mesh(w, helmet))
             .map(|v| point(w, rig.head, helmet, v).y)

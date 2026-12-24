@@ -95,7 +95,12 @@ Actions (each fires ~0.5 s after the previous):
   clock. It reads live state without moving actors. Image completion is
   asynchronous; these are request-time observations. A single speed/path/cause
   record does not establish displacement; compare positions across observations.
-- `wait-online` — block until the actor engine is ready (30 s timeout).
+- `wait-online` — block until the actor engine is ready and the opening picture
+  has gone (30 s timeout). The game opens behind that dark picture until every
+  material in the city can be drawn: a second or two, and longer the first time a
+  new version runs. The clock and the people stand still behind it, and the player
+  cannot move. Without `wait-online` first, a `shot` shows the picture. The
+  `[opening]` line in `logs.jsonl` says how long it was up.
 - `seed-fact <fact_id> [-> <ward>]` — tell the player an authored `facts.json`
   row so its receipt can be read without waiting for the city's next event.
   Without a ward it comes at one remove from a nearby mouth when one is
@@ -237,7 +242,8 @@ Actions (each fires ~0.5 s after the previous):
   quickload does (slot `quick`; the Esc menu's `click Load slot <slot>` is the
   third way). The save thread reads it, then the engines swap between two
   polls: the clock, the cast and the player go back to the save, and the HUD,
-  speech and puppets of the replaced world are dropped. Allow a few seconds;
+  speech and puppets of the replaced world are dropped. The opening picture
+  covers the change for a second or two. Allow a few seconds;
   the `[save] slot …: loaded …` line gives the read/decode and main-thread
   times. A missing or damaged slot toasts the reason and the city carries on. For
   a slot that only the other city has, the reason names the `CATHEDRAL_CITY` to
@@ -359,7 +365,7 @@ Example — hear four named places and both bells (`[soundscape] bed in: <area>`
 lines name whichever place bed is playing):
 
 ```sh
-CATHEDRAL_DRIVE='tp -214 3 140 0; sleep 3; tp -155 3 16 0; sleep 3; \
+CATHEDRAL_DRIVE='wait-online; tp -214 3 140 0; sleep 3; tp -155 3 16 0; sleep 3; \
   weather rain 0.7; tp 100 3 214 0; sleep 3; weather timeline; \
   bell knell 17; sleep 4; bell summons; sleep 3; quit' cargo run
 ```
@@ -587,7 +593,7 @@ CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_TIMEOUT=3000 \\
 ```
 
 `CATHEDRAL_SHOT=<name> cargo run` is shorthand for a single
-`sleep 2; shot <name>; quit` — pair it with `CATHEDRAL_HEADLESS=1` and one
+`wait-online; sleep 2; shot <name>; quit` — pair it with `CATHEDRAL_HEADLESS=1` and one
 command gets you a screenshot with nothing on screen at all. For runs without
 network/API keys set
 `smart_actors.fake_backend: true` in config.ron — or export

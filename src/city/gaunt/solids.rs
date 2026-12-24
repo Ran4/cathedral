@@ -39,11 +39,12 @@ const YARD_ARCH: [f32; 4] = [25.0, 27.2, 2.35, 0.78];
 /// The gate in the arch to the street.
 pub(super) const GATE_Z: [f32; 2] = [-15.55, -15.35];
 /// The posts: x, z and half their width.
-const POSTS: [[f32; 3]; 5] = [
-    [-156.10, -4.35, 0.16],
+const POSTS: [[f32; 3]; 6] = [
+    [-156.03, -4.30, 0.11],
     [-156.12, 2.05, 0.14],
     [-157.58, 26.32, 0.17],
     [-162.0, 26.30, 0.15],
+    [-161.21, -6.95, 0.15],
     [-161.20, -6.10, 0.16],
 ];
 const CART: Vec2 = vec2(-157.22, -6.75);
@@ -176,25 +177,23 @@ fn bellies() -> Vec<Solid> {
 /// The cart, the sacks and what else stands or hangs in the room.
 fn things(bottom: f32) -> Vec<Solid> {
     let cart = |low, high, top| turned(CART, CART_TURN.to_radians(), low, high, [bottom, top]);
-    let sack = |x, z, angle, half: Vec2, y| turned(vec2(x, z), angle, -half, half, y);
     let around =
         |x: f32, z: f32, half: f32, y| upright([x - half, x + half], [z - half, z + half], y);
     let mut things = vec![
         cart(vec2(-0.76, -1.43), vec2(0.76, 1.43), 1.62),
         // Its shafts, down on the setts.
-        cart(vec2(-0.46, -2.75), vec2(0.46, -1.43), 0.62),
-        sack(-156.52, -2.65, 1.95, vec2(0.58, 0.38), [bottom, 0.50]),
-        sack(-156.50, -2.75, 1.35, vec2(0.46, 0.30), [0.42, 0.82]),
-        sack(-156.95, -3.52, 0.35, vec2(0.40, 0.27), [bottom, 0.34]),
-        around(-156.72, -1.85, 0.32, [bottom, 0.48]),
-        around(-161.00, -7.00, 0.29, [bottom, 0.44]),
-        // The shovel and the plank by the post, and the braces of the post.
+        cart(vec2(-0.46, -2.75), vec2(0.46, -1.43), 0.76),
+        // Two sacks and two tubs.
+        around(-156.38, -3.12, 0.44, [bottom, 0.74]),
+        around(-156.98, -3.52, 0.26, [bottom, 0.44]),
+        around(-156.28, -2.10, 0.32, [bottom, 0.48]),
+        around(-161.02, -7.52, 0.29, [bottom, 0.44]),
+        // The shovel and the plank by the post, and the brace of the post.
         upright([-156.75, wall_x(-5.2)], [-5.5, -4.95], [bottom, 1.35]),
-        upright([-156.75, -156.1], [-4.47, -4.23], [2.1, BEAMS]),
-        upright([-156.22, -155.98], [-4.35, -3.5], [2.2, BEAMS]),
-        // The two lanterns on the walls.
-        around(-156.35, -3.05, 0.15, [1.78, 2.5]),
-        around(-160.72, -6.08, 0.11, [1.64, 2.3]),
+        upright([-156.75, -156.05], [-4.38, -4.22], [2.75, BEAMS]),
+        // The two lanterns, on the wall and on the post at the left.
+        around(-156.12, -3.25, 0.14, [1.76, 2.52]),
+        around(-160.94, -6.95, 0.11, [1.54, 2.18]),
         // The frame of the grate to the cellar.
         upright([-156.63, wall_x(10.1)], [9.25, 10.95], [0.55, 2.0]),
         // The gate, from jamb to jamb and up to the crown.

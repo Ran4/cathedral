@@ -98,9 +98,6 @@ const PROP: f32 = 0.12;
 pub(crate) struct Seat {
     job: Work,
     feet: [Entity; 2],
-    skirt: Entity,
-    standing: Handle<Mesh>,
-    cut: usize,
     kit: Option<Kit>,
     at: Option<Vec3>,
     // The stool stays on the stones when a walker starts to get up.
@@ -118,19 +115,10 @@ struct Kit {
 }
 
 impl Seat {
-    pub(super) fn new(
-        job: Work,
-        feet: [Entity; 2],
-        skirt: Entity,
-        standing: Handle<Mesh>,
-        outfit: OutfitClass,
-    ) -> Self {
+    pub(super) fn new(job: Work, feet: [Entity; 2]) -> Self {
         Self {
             job,
             feet,
-            skirt,
-            standing,
-            cut: garment_index(outfit),
             kit: None,
             at: None,
             planted: Transform::IDENTITY,
@@ -194,7 +182,6 @@ fn prepare(
     speech: Query<(), With<SpeechAnchor>>,
     mut parts: Query<&mut Transform, Without<ActorView>>,
     mut visible: Query<&mut Visibility>,
-    mut clothes: Query<&mut Mesh3d>,
 ) {
     let now = time.elapsed_secs_f64();
     let snap = loads.read().count() > 0;
@@ -254,22 +241,6 @@ fn prepare(
                     continue;
                 };
                 parts.get_mut(child).unwrap().translation = vec3(0., y - drop, SET_BACK * w);
-            }
-            let mut skirt = parts.get_mut(seat.skirt).unwrap();
-            let fold = smoothstep(0., 0.7, w);
-            skirt.scale.y = if w >= 0.7 {
-                1.0
-            } else {
-                1.0 - fold * (1.0 - 0.10 / -GARMENT_CUTS[seat.cut].hem_y)
-            };
-            let mesh = if w >= 0.7 {
-                &models.folded[seat.cut]
-            } else {
-                &seat.standing
-            };
-            let mut cloth = clothes.get_mut(seat.skirt).unwrap();
-            if &cloth.0 != mesh {
-                cloth.0.clone_from(mesh);
             }
             // Before L0 writes this frame's gait, release only the rotations
             // the seated pose owned. Never replace a shin, boot or prosthesis.

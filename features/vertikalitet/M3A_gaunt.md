@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Byggs på `vertical/t10-gaunt`. Formen, texturerna och koden finns, bygget och bilderna ur spelet återstår. Den äldre lösningen på `vertical/m3a-gaunt` är överspelad.
+Status: 2026-12-24 · Finns i develop (`75aeca7`), sedd i spelet och godkänd. Småfel rättas på `vertical/t10-gaunt`. Den äldre lösningen på `vertical/m3a-gaunt` är överspelad.
 
 # M3A · Gå genom salthusets mörka mitt
 

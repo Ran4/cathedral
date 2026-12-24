@@ -3,6 +3,7 @@
 //! at the wrist. The prop anchors stay fixed to the forearms.
 
 use super::*;
+use crate::smart_actors::SmartActorSet;
 use std::sync::LazyLock;
 
 #[cfg(test)]
@@ -10,6 +11,10 @@ mod tests;
 
 pub(super) const TOBIN: &str = "bt4hb";
 const WEIGHER: &str = "fe2tn";
+/// From an ordinary stance to folded hands.
+const FOLD_SECONDS: f32 = 1.9;
+/// How far the head goes down in prayer.
+const PRAYER_BOW_RAD: f32 = 0.24;
 const SERGEANTS: [&str; 3] = ["p00a3", "p009x", "p009z"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,9 +25,40 @@ enum Stance {
     Heart,
     Ribs,
     Sleeves,
+    /// Palm to palm before the breast. Nobody's habit: only for those at prayer.
+    Prayer,
 }
 
 use Stance::*;
+
+/// Who stands at prayer. Whoever knows it writes it down here, and their hands fold themselves
+/// as soon as they are empty.
+#[derive(Resource, Default, Debug)]
+pub(in crate::smart_actors) struct AtPrayer(pub(in crate::smart_actors) HashSet<ActorId>);
+
+pub(in crate::smart_actors) fn install(app: &mut App) {
+    app.init_resource::<AtPrayer>().add_systems(
+        PostUpdate,
+        hear_prayers
+            .before_ignore_deferred(animate_body_pose)
+            .in_set(SmartActorSet::Present),
+    );
+}
+
+fn hear_prayers(
+    at_prayer: Res<AtPrayer>,
+    mut people: Query<(&ActorId, &mut BodyPoseState)>,
+) {
+    if at_prayer.0.is_empty() && !at_prayer.is_changed() {
+        return;
+    }
+    for (id, mut state) in &mut people {
+        let praying = at_prayer.0.contains(id);
+        if state.idle_arms.praying != praying {
+            state.idle_arms.praying = praying;
+        }
+    }
+}
 
 /// One habitual stance, one alternative. The watch and the merchants
 /// have different silhouettes even across a square.
@@ -52,12 +88,16 @@ fn favourites(id: &str, class: OutfitClass, seed: u32) -> [Stance; 2] {
 pub(super) struct Habit {
     pair: [Stance; 2],
     build: Build,
+    stout: bool,
     period: f32,
     offset: f32,
     left_over: bool,
     // Wait for the first hand reconciliation. A newly made rig alone
     // says nothing about whether an item or a sale occupies either hand.
     pub(super) hands_free: bool,
+    praying: bool,
+    /// From the ordinary stance, over loose arms at a half, to folded hands.
+    prayer: f32,
     blend: f32,
 }
 
@@ -73,10 +113,13 @@ impl Habit {
         Self {
             pair,
             build: look.build,
+            stout: figures::is_stout(look),
             period: 53.0 + 14.0 * hash01(seed, 41),
             offset,
             left_over: hash01(seed, 44) < 0.5,
             hands_free: false,
+            praying: false,
+            prayer: 0.0,
             blend: 0.0,
         }
     }
@@ -106,6 +149,8 @@ impl Habit {
     ) {
         if self.active() {
             self.blend = 0.0;
+            // Hands let go hang loose, and that is halfway between a stance and a prayer.
+            self.prayer = self.prayer.min(0.5);
             for palm in [rig.left_palm, rig.right_palm] {
                 if let Ok(mut hand) = parts.get_mut(palm) {
                     hand.rotation = Quat::IDENTITY;
@@ -133,9 +178,66 @@ impl Habit {
             self.blend -= dt / GESTURE_RAMP_IN_S;
         }
 
-        let (stance, left_over, amount) = self.sample(now);
-        let reach = self.blend.min(amount);
-        Self::pose_pair(pose, rig, parts, stance.arms(self.build, left_over), reach);
+        let toward = if self.praying { 1.0 } else { 0.0 };
+        self.prayer = move_toward(self.prayer, toward, dt / FOLD_SECONDS);
+        let (mut stance, left_over, amount) = self.sample(now);
+        let mut reach = self.blend.min(amount).min(1.0 - 2.0 * self.prayer);
+        if self.prayer >= 0.5 {
+            stance = Prayer;
+            reach = self.prayer_weight();
+            Self::bow(pose, reach);
+        }
+        Self::pose_pair(pose, rig, parts, stance.arms(self.build, self.stout, left_over), reach);
+    }
+
+    /// Beyond the close slots nobody holds a stance but that of prayer, for a whole church sees
+    /// it. Says whether the hands moved.
+    pub(super) fn pray_far(
+        &mut self,
+        rig: &BodyRig,
+        parts: &mut Query<&mut Transform, Without<ActorView>>,
+        dt: f32,
+        still: bool,
+    ) -> bool {
+        let toward = if self.praying && self.hands_free && still {
+            1.0
+        } else {
+            0.0
+        };
+        let before = (self.prayer, self.blend);
+        self.prayer = move_toward(self.prayer, toward, dt / FOLD_SECONDS);
+        if self.prayer <= 0.5 || !self.hands_free {
+            self.release(rig, parts);
+        } else {
+            self.blend = 1.0;
+        }
+        let moved = (self.prayer, self.blend) != before;
+        if moved && self.active() {
+            let arms = Prayer.arms(self.build, self.stout, false);
+            Self::turn_palms(rig, parts, arms, self.prayer_weight());
+        }
+        moved
+    }
+
+    /// Lay the folded arms and the bowed head over a pose, as far as they have come.
+    pub(super) fn fold_far(&self, pose: &mut PoseDeltas) {
+        let reach = self.prayer_weight();
+        if reach > 0.0 {
+            Self::bow(pose, reach);
+            Self::lay_arms(pose, Prayer.arms(self.build, self.stout, false), reach);
+        }
+    }
+
+    /// How far the hands are folded in prayer.
+    pub(super) fn prayer_weight(&self) -> f32 {
+        self.blend.min(2.0 * self.prayer - 1.0).max(0.0)
+    }
+
+    /// The head goes down with the hands coming up.
+    fn bow(pose: &mut PoseDeltas, reach: f32) {
+        let bowed = Quat::from_rotation_x(-PRAYER_BOW_RAD) * pose.head.rotation;
+        pose.head
+            .blend_over(JointDelta::from_rotation(bowed), smoothstep(0.3, 1.0, reach));
     }
 
     /// Keep the same fold through the minute boundary while the shoulders
@@ -152,7 +254,7 @@ impl Habit {
             pose,
             rig,
             parts,
-            Ribs.arms(self.build, self.left_over),
+            Ribs.arms(self.build, self.stout, self.left_over),
             reach,
         );
     }
@@ -161,16 +263,35 @@ impl Habit {
         pose: &mut PoseDeltas,
         rig: &BodyRig,
         parts: &mut Query<&mut Transform, Without<ActorView>>,
-        [left, right]: [Arm; 2],
+        arms: [Arm; 2],
         reach: f32,
     ) {
+        Self::lay_arms(pose, arms, reach);
+        Self::turn_palms(rig, parts, arms, reach);
+    }
+
+    fn lay_arms(pose: &mut PoseDeltas, [left, right]: [Arm; 2], reach: f32) {
         // Swing clear first. Coming back out, open the elbows before
         // the shoulders close, so the fingers don't cut through the coat.
         let lift = smoothstep(0.0, 0.78, reach);
-        let fold = smoothstep(0.18, 1.0, reach);
-        let mut turn = |arm: Arm, upper: &mut JointDelta, fore: &mut JointDelta, palm| {
+        let fold = wrist_fold(reach);
+        for (arm, upper, fore) in [
+            (left, &mut pose.left_upper_arm, &mut pose.left_forearm),
+            (right, &mut pose.right_upper_arm, &mut pose.right_forearm),
+        ] {
             upper.blend_over(JointDelta::from_rotation(arm.upper), lift);
             fore.blend_over(JointDelta::from_rotation(arm.fore), fold);
+        }
+    }
+
+    fn turn_palms(
+        rig: &BodyRig,
+        parts: &mut Query<&mut Transform, Without<ActorView>>,
+        [left, right]: [Arm; 2],
+        reach: f32,
+    ) {
+        let fold = wrist_fold(reach);
+        for (arm, palm) in [(left, rig.left_palm), (right, rig.right_palm)] {
             if let Ok(mut hand) = parts.get_mut(palm) {
                 let angle = if fold == 1.0 {
                     arm.wrist
@@ -181,20 +302,13 @@ impl Habit {
                     hand.rotation = angle;
                 }
             }
-        };
-        turn(
-            left,
-            &mut pose.left_upper_arm,
-            &mut pose.left_forearm,
-            rig.left_palm,
-        );
-        turn(
-            right,
-            &mut pose.right_upper_arm,
-            &mut pose.right_forearm,
-            rig.right_palm,
-        );
+        }
     }
+}
+
+/// How far the elbows and the wrists have come at a reach. The shoulders go before them.
+fn wrist_fold(reach: f32) -> f32 {
+    smoothstep(0.18, 1.0, reach)
 }
 
 #[derive(Clone, Copy)]
@@ -217,23 +331,31 @@ pub(super) fn observe(id: &ActorId, root: &Transform, state: &BodyPoseState, now
 }
 
 impl Stance {
-    /// Torso-local metres, forward along −Z. Solve the six pairs only
-    /// once per build. The belt rides the hips, the chest the shoulders.
-    fn arms(self, build: Build, left_over: bool) -> [Arm; 2] {
+    /// Torso-local metres, forward along −Z. Solve the seven pairs only
+    /// once per build and girth. The belt rides the hips, the chest the shoulders.
+    fn arms(self, build: Build, stout: bool, left_over: bool) -> [Arm; 2] {
         type MirroredPair = [[Arm; 2]; 2];
-        static TABLE: LazyLock<[[MirroredPair; 6]; 2]> = LazyLock::new(|| {
-            [Build::Male, Build::Female].map(|build| {
-                let scales = build_scales(build);
-                let hip = scales.hip / scales.shoulder;
-                [Belt, Belly, Behind, Heart, Ribs, Sleeves].map(|pose| {
-                    [false, true].map(|over| [pose.arm(-1.0, over, hip), pose.arm(1.0, !over, hip)])
+        static TABLE: LazyLock<[[[MirroredPair; 7]; 2]; 2]> = LazyLock::new(|| {
+            [false, true].map(|stout| {
+                [Build::Male, Build::Female].map(|build| {
+                    let scales = build_scales(build);
+                    let hip = scales.hip / scales.shoulder;
+                    [Belt, Belly, Behind, Heart, Ribs, Sleeves, Prayer].map(|pose| {
+                        [false, true].map(|over| {
+                            [
+                                pose.arm(-1.0, over, hip, stout),
+                                pose.arm(1.0, !over, hip, stout),
+                            ]
+                        })
+                    })
                 })
             })
         });
-        TABLE[usize::from(build == Build::Female)][self as usize][usize::from(left_over)]
+        TABLE[usize::from(stout)][usize::from(build == Build::Female)][self as usize]
+            [usize::from(left_over)]
     }
 
-    fn arm(self, side: f32, over: bool, hip: f32) -> Arm {
+    fn arm(self, side: f32, over: bool, hip: f32, stout: bool) -> Arm {
         // Wrist, elbow pole depth, angle of the fingers in from vertical,
         // roll of the palm. Stagger the clasps by one hand's thickness.
         let (mut wrist, depth, inward, roll) = match (self, over) {
@@ -254,11 +376,31 @@ impl Stance {
             // forearm back into its sleeve.
             (Sleeves, false) => (vec3(-0.024, 0.055, -0.214), -0.18, 2.08, PI - 0.80),
             (Sleeves, true) => (vec3(-0.024, 0.115, -0.208), 0.06, 1.62, 0.80),
+            // The palm of a hand at rest already turns 24° in.
+            (Prayer, _) => (vec3(0.034, 0.120, -0.200), 0.10, 3.10, FRAC_PI_2 + 0.42),
         };
+        // A woman's skirts stand further out behind.
+        if self == Behind && hip > 1.0 {
+            wrist.z += 0.030;
+        }
+        if stout {
+            // How far the belly of `clothes.py` stands out over a lean one, by height.
+            let belly = 0.052 * (-((wrist.y + 0.010) / 0.080).powi(2)).exp() + 0.003;
+            if self == Behind {
+                wrist.z += 0.020;
+            } else {
+                wrist.z -= belly;
+            }
+            if matches!((self, over), (Belt, _) | (Heart, false)) {
+                wrist.x += 0.012;
+            }
+        }
         wrist.x *= side;
         let reach = wrist - vec3(side * SHOULDER_X, SHOULDER_Y, 0.0);
         let axis = reach.normalize();
-        let pole = vec3(side, 0.0, depth);
+        // Folded hands draw the elbows down to the ribs.
+        let drop = if self == Prayer { -1.6 } else { 0.0 };
+        let pole = vec3(side, drop, depth);
         let out = (pole - axis * pole.dot(axis)).normalize();
         let a = UPPER_ARM_LENGTH;
         let b = FOREARM_LENGTH;
@@ -271,7 +413,10 @@ impl Stance {
             (Sleeves, _) => 0.08,
             _ => 0.0,
         };
+        // The fingers of folded hands point up and away.
+        let away = if self == Prayer { -0.42 } else { 0.0 };
         let hand = Quat::from_rotation_y(side * wrap)
+            * Quat::from_rotation_x(away)
             * Quat::from_rotation_z(-side * inward)
             * Quat::from_rotation_y(-side * roll);
         Arm {
@@ -305,5 +450,6 @@ pub(super) fn long_sleeve() -> Mesh {
     let mut tints = vec![[1.0_f32; 4]; mesh.count_vertices()];
     tints[..(LIMB_SECTORS + 1) * 6].fill([0.44, 0.39, 0.35, 1.0]);
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, tints);
+    figures::in_sleeve_cloth(&mut mesh);
     mesh
 }

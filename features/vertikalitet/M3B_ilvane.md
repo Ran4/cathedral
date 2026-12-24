@@ -1,4 +1,4 @@
-Status: 2026-12-24 · byggd och sedd i spelet i bygge 36 (`e4715cf`), alla prov gröna. Fyra fel ur bilderna är rättade i `a90fac0`, som inte är sedd i spelet. Omarbetningen av stenen är sedd bara i Blender.
+Status: 2026-12-24 · Finns i develop (`75aeca7`), sedd i spelet och godkänd. Himmelsblå hål längs hällarna är rättade i `9df737a`, till bygge 37. Omarbetad sten och hela hällar är sedda bara i Blender och kommer därefter.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
@@ -48,6 +48,11 @@ Ingenting av detta tonas bort på avstånd. Spelets övertoning (`VisibilityRang
 nollpunkt, och här är den mitt i staden. I bygge 36 ritades därför varken korset, gallret,
 rummet, hällarna eller löven. Provet `whoever_stands_in_the_lane_sees_all_of_it` vaktar det.
 
+**Hällarna** läggs en och en ur tabellen `courses.rs`, som skriptet skriver tillsammans med bilden.
+Vid kanten finns en sten eller inte, men ingen är genomskinlig. Spelet ritar djupet före färgen,
+och det steget ser inte genomskinligheten i nätets hörn: i bygge 36 blev varje utelämnad sten ett
+hål ut i himlen. Pölarna speglar på dagen och nästan inte alls på natten (`mirror_by_day`).
+
 **Stenens ljushet** är mätt i spelets bilder mot loren (0–255): slät mur 71 mot 80, igenmurning
 54 mot 75. `carved` ljusar upp cellens murar för gränden, som har lite sol. Kapellets murar står
 i solen och är som texturen.
@@ -70,6 +75,7 @@ de 20 m som först var tänkta. Kupolen syns över taket.
 | `src/city/ilvane/cell.rs` | norrmuren, gluggen, rummet, timmervåningen, skjulet |
 | `src/city/ilvane/chapel.rs` | kapellet |
 | `src/city/ilvane/lane.rs` | hällar, löv, ogräs, klängväxter, korgen, solider vid muren |
+| `src/city/ilvane/courses.rs` | var varje häll ligger i bilden, skriven av skriptet |
 | `src/city/ilvane/stone.rs` | murarnas verktyg, ovanpå katedralens `carve.rs` |
 | `scripts/generate_ilvane_stone.py` | alla åtta texturerna, i LFS |
 
@@ -80,8 +86,6 @@ Cellen har den enda skorstenen.
 ## Kvar
 
 * Bygge och bilder av rättningarna och av den omarbetade stenen (integr, bild).
-* Hällarnas blänk på dagen: `reflectance` är 0,15 för att de inte ska lysa blått på natten.
-  `WeatherReactiveMaterials::mirror_by_day` kan ge dem mer på dagen när den finns i `develop`.
 * Farten: högst 0,2 ms mer per bildruta på platsen.
 * Regnkartan räknar fortfarande med det gamla lägre taket. Regnet syns inte inne i huset, men
   stänken på taket saknas.

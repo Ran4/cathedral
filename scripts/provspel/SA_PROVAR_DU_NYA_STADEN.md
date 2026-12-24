@@ -54,7 +54,7 @@ Staden börjar klockan 07:00. Tryck **T** en gång för tio gånger fortare tid,
 | **W A S D**, mus | gå och se dig om |
 | **Skift** / **mellanslag** | spring / hoppa |
 | **Ä** (till höger om Ö) | flyg av och på. Mellanslag stiger, Ctrl sjunker |
-| **M** | karta. I den nya staden är trapporna guld, ljusast där de är högst, och murarna grå |
+| **M** | karta. I den nya staden är trapporna guld, ljusast där de är högst, och murarna vita |
 | **T** | tidens fart: 1, 10 och 60 gånger |
 | **Enter** / **V** | skriv / mikrofon av och på |
 | **F5** | skärmbild, hamnar i `arbete/logs/latest_session/screenshots` |

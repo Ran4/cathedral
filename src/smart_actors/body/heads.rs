@@ -3,38 +3,45 @@
 //! `scripts/figures/build_heads.py` models one head after each painted sitter, in Blender, and
 //! packs every shape into `assets/figures/heads.bin`: bare and under a hat, near, middling and
 //! far. Hair and beard are part of the head, so a person needs no entity for them. All under one
-//! hat share the skull above the brow, which is how four hats fit everybody.
+//! hat share the skull above the brow, which is how six hats fit everybody.
 
 use super::*;
+use bevy::{
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
+    math::Affine3A,
+    mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+};
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/heads.bin");
 const MAGIC: &[u8] = b"HEADS\x01\0\0";
 /// Bare and covered, times the three details.
 const FORMS: usize = 6;
-const HATS: usize = 4;
+/// Every hat has a simpler form for those who stand far off.
+const HATS: usize = 6 * 2;
 const MARKS: usize = 5;
 
 /// The near form shows its lids and lips out to here, the middling one its nose and ears.
-const NEAR_M: f32 = 10.0;
-const MID_M: f32 = 32.0;
+pub(super) const NEAR_M: f32 = 10.0;
+pub(super) const MID_M: f32 = 32.0;
 /// A form holds on this much further than it came, so that nobody flickers on the line.
 const SLACK: f32 = 1.12;
-/// Each frame looks at one head in this many. Nobody walks a detail's width in six frames.
-const SHARE: usize = 6;
+/// Each frame looks at one person in this many. Nobody walks a detail's width in six frames.
+pub(super) const SHARE: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::smart_actors) enum Detail {
+pub(super) enum Detail {
     Near,
     Mid,
     Far,
 }
 
 impl Detail {
-    fn at(self, distance: f32) -> Self {
+    /// What to show at a distance, for something whose finer details end at `near` and `mid`.
+    pub(super) fn at(self, distance: f32, near: f32, mid: f32) -> Self {
         let edge = |metres: f32, inside: bool| metres * if inside { SLACK } else { 1.0 };
-        if distance < edge(NEAR_M, self == Self::Near) {
+        if distance < edge(near, self == Self::Near) {
             Self::Near
-        } else if distance < edge(MID_M, self != Self::Far) {
+        } else if distance < edge(mid, self != Self::Far) {
             Self::Mid
         } else {
             Self::Far
@@ -67,6 +74,8 @@ pub(super) struct Landmarks {
     pub(super) crown: f32,
     /// Behind it, the knot of a woman's hair included.
     pub(super) back: f32,
+    #[cfg(test)]
+    pub(super) chin: f32,
 }
 
 fn word(at: usize) -> usize {
@@ -80,18 +89,33 @@ pub(super) fn landmarks(portrait: usize) -> Landmarks {
     Landmarks {
         crown: metres(0),
         back: metres(1),
+        #[cfg(test)]
+        chin: metres(4),
     }
 }
 
-/// A shape out of the pack: counts, 18 bytes a vertex, then the triangles.
-fn unpack(block: usize) -> Mesh {
-    const STRIDE: usize = 18;
+/// Bytes to a vertex.
+const STRIDE: usize = 18;
+
+/// A shape out of the pack: its vertices, its triangles, and whether its picture repeats.
+fn shape(block: usize) -> (&'static [u8], &'static [u8], bool) {
     let table = MAGIC.len() + 8 + FACE_COUNT * MARKS * 4;
     let at = word(table + 4 * block);
     let (vertices, indices, repeats) = (word(at), word(at + 4), word(at + 8) != 0);
     let points = &PACK[at + 12..][..vertices * STRIDE];
     let corners = &PACK[at + 12 + vertices * STRIDE..][..indices * 2];
-    let short = |b: &[u8], k: usize| i16::from_le_bytes([b[k], b[k + 1]]);
+    (points, corners, repeats)
+}
+
+/// Where a vertex is. A head is kept to 1/100 mm, a hat, which may reach further, to 1/50.
+fn place(v: &[u8], hat: bool) -> Vec3 {
+    let step = if hat { 2e-5 } else { 1e-5 };
+    Vec3::from([0, 2, 4].map(|k| f32::from(i16::from_le_bytes([v[k], v[k + 1]])) * step))
+}
+
+fn unpack(block: usize) -> Mesh {
+    let (points, corners, repeats) = shape(block);
+    let vertices = points.len() / STRIDE;
     let part = |b: &[u8], k: usize| u16::from_le_bytes([b[k], b[k + 1]]);
     let mut positions = Vec::with_capacity(vertices);
     let mut normals = Vec::with_capacity(vertices);
@@ -99,10 +123,11 @@ fn unpack(block: usize) -> Mesh {
     // A hat's cloth repeats, a head's picture is used once.
     let tile = if repeats { 8192.0 } else { 65535.0 };
     for v in points.chunks_exact(STRIDE) {
-        positions.push([0, 2, 4].map(|k| f32::from(short(v, k)) * 1e-5));
+        positions.push(place(v, block >= FACE_COUNT * FORMS).to_array());
         let n = Vec3::from([6, 7, 8].map(|k| f32::from(v[k] as i8)));
         normals.push(n.normalize_or(Vec3::Y).to_array());
-        // Byte 9 marks the eyeballs and 14 to 17 hold how lids and jaw move. Nothing reads them yet.
+        // Byte 9 marks the eyeballs and 14 to 17 hold how lids and jaw move. Only a hat reads them
+        // yet, and it keeps other things there (`hat_mesh`).
         uvs.push([10, 12].map(|k| f32::from(part(v, k)) / tile));
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
@@ -117,55 +142,185 @@ fn unpack(block: usize) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
 }
 
-pub(super) struct Heads(Vec<Handle<Mesh>>);
+/// What covers a head. A man's linen is a cap, a woman's a kerchief: knotted at the nape, or
+/// drawn under the chin and thrown back over the shoulder.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hat {
+    Hood,
+    Coif,
+    Brim,
+    Kettle,
+    Knotted,
+    Wrapped,
+}
+
+impl Hat {
+    const ALL: [Self; HATS / 2] = [
+        Self::Hood,
+        Self::Coif,
+        Self::Brim,
+        Self::Kettle,
+        Self::Knotted,
+        Self::Wrapped,
+    ];
+
+    pub(super) fn of(look: &AppearanceSnapshot) -> Option<Self> {
+        Some(match look.headgear {
+            Headgear::None => return None,
+            Headgear::Hood => Self::Hood,
+            Headgear::Brim => Self::Brim,
+            Headgear::KettleHelm => Self::Kettle,
+            Headgear::Coif if look.build == Build::Male => Self::Coif,
+            // The sisters veil themselves, a girl ties hers back, the others wear it as they like.
+            Headgear::Coif => {
+                let covers = look.outfit == OutfitClass::Cleric || look.palette_seed & (1 << 21) != 0;
+                if covers && look.stature() >= 1.0 {
+                    Self::Wrapped
+                } else {
+                    Self::Knotted
+                }
+            }
+        })
+    }
+}
+
+fn hat_block(hat: Hat, far: bool) -> usize {
+    FACE_COUNT * FORMS + hat as usize * 2 + usize::from(far)
+}
+
+/// How much of the way each vertex of a hat goes with the shoulders and not with the head.
+fn on_shoulders(hat: Hat, far: bool) -> impl Iterator<Item = f32> {
+    shape(hat_block(hat, far))
+        .0
+        .chunks_exact(STRIDE)
+        .map(|v| f32::from(v[16]) / 127.0)
+}
+
+/// Worn about the middle of the head, [`HEAD_CENTER_ABOVE_NECK`].
+fn hat_mesh(hat: Hat, far: bool) -> Mesh {
+    let block = hat_block(hat, far);
+    let shade: Vec<_> = shape(block)
+        .0
+        .chunks_exact(STRIDE)
+        .map(|v| {
+            let light = 1.0 - f32::from(v[14]) / 127.0;
+            [light, light, light, 1.0]
+        })
+        .collect();
+    let mesh = unpack(block).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, shade);
+    if hat != Hat::Wrapped {
+        return mesh;
+    }
+    let weights: Vec<_> = on_shoulders(hat, far)
+        .map(|share| [1.0 - share, share, 0.0, 0.0])
+        .collect();
+    mesh.with_inserted_attribute(
+        Mesh::ATTRIBUTE_JOINT_INDEX,
+        VertexAttributeValues::Uint16x4(vec![[0, 1, 0, 0]; weights.len()]),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights)
+}
+
+/// From a hat to the head and to the chest it was draped on: a grown woman's, at rest.
+fn hat_binds() -> [Affine3A; 2] {
+    let worn = Affine3A::from_translation(Vec3::Y * HEAD_CENTER_ABOVE_NECK);
+    let head = rest_pose(&build_scales(Build::Female), 1.0).head;
+    [worn, head.compute_affine() * worn]
+}
+
+/// The linen that lies on the back of whoever wraps herself in it, from the joint of the chest.
+pub(super) fn linen_on_the_back() -> Vec<Vec3> {
+    let [_, chest] = hat_binds();
+    let (points, ..) = shape(hat_block(Hat::Wrapped, false));
+    points
+        .chunks_exact(STRIDE)
+        .zip(on_shoulders(Hat::Wrapped, false))
+        .filter(|(_, share)| *share > 0.98)
+        .map(|(v, _)| chest.transform_point3(place(v, true)))
+        .collect()
+}
+
+pub(super) struct Heads {
+    heads: Vec<Handle<Mesh>>,
+    hats: Vec<[Handle<Mesh>; 2]>,
+    binds: Handle<SkinnedMeshInverseBindposes>,
+}
 
 impl Heads {
-    pub(super) fn new(meshes: &mut Assets<Mesh>) -> Self {
+    pub(super) fn new(
+        meshes: &mut Assets<Mesh>,
+        poses: Option<&mut Assets<SkinnedMeshInverseBindposes>>,
+    ) -> Self {
         assert_eq!(&PACK[..MAGIC.len()], MAGIC, "assets/figures/heads.bin: git lfs pull?");
         assert_eq!(word(MAGIC.len()), FACE_COUNT);
         assert_eq!(word(MAGIC.len() + 4), FACE_COUNT * FORMS + HATS);
-        Self((0..FACE_COUNT * FORMS).map(|k| meshes.add(unpack(k))).collect())
+        Self {
+            heads: (0..FACE_COUNT * FORMS).map(|k| meshes.add(unpack(k))).collect(),
+            hats: Hat::ALL
+                .map(|hat| [false, true].map(|far| meshes.add(hat_mesh(hat, far))))
+                .to_vec(),
+            binds: poses.map_or_else(Handle::default, |poses| {
+                let binds: Vec<Mat4> = hat_binds().into_iter().map(Mat4::from).collect();
+                poses.add(SkinnedMeshInverseBindposes::from(binds))
+            }),
+        }
     }
 
     pub(super) fn mesh(&self, form: HeadForm) -> Handle<Mesh> {
         let k = form.portrait * FORMS + usize::from(form.covered) * 3 + form.detail as usize;
-        self.0[k].clone()
+        self.heads[k].clone()
+    }
+
+    pub(super) fn hat(&self, hat: Hat, far: bool) -> &Handle<Mesh> {
+        &self.hats[hat as usize][usize::from(far)]
+    }
+
+    /// What lies on the shoulders stays there when the head turns.
+    pub(super) fn drape(
+        &self,
+        hat: Hat,
+        head: Entity,
+        torso: Entity,
+    ) -> Option<impl Bundle + use<>> {
+        (hat == Hat::Wrapped).then(|| {
+            (
+                SkinnedMesh {
+                    inverse_bindposes: self.binds.clone(),
+                    joints: vec![head, torso],
+                },
+                // Bevy would turn a measured box with the head, away from the end on the back.
+                Aabb {
+                    center: Vec3::new(0.0, -0.18, 0.01).into(),
+                    half_extents: Vec3::new(0.28, 0.32, 0.30).into(),
+                },
+                NoAutoAabb,
+            )
+        })
     }
 }
 
-/// Worn about the middle of the head, [`HEAD_CENTER_ABOVE_NECK`].
-pub(super) fn hat(gear: Headgear) -> Mesh {
-    unpack(
-        FACE_COUNT * FORMS
-            + match gear {
-                Headgear::Hood => 0,
-                Headgear::Coif => 1,
-                Headgear::Brim => 2,
-                Headgear::KettleHelm => 3,
-                Headgear::None => unreachable!("a bare head wears nothing"),
-            },
-    )
-}
-
-/// Show each head as finely as its distance deserves.
-pub(in crate::smart_actors) fn pick_head_detail(
-    mut turn: Local<usize>,
-    assets: Option<Res<BodyAssets>>,
-    cameras: Query<&GlobalTransform, With<PlayerCamera>>,
-    mut heads: Query<(&GlobalTransform, &mut HeadForm, &mut Mesh3d)>,
-) {
-    let (Some(assets), Ok(camera)) = (assets, cameras.single()) else {
-        return;
-    };
-    let eye = camera.translation();
-    *turn = (*turn + 1) % SHARE;
-    for (at, mut form, mut mesh) in heads.iter_mut().skip(*turn).step_by(SHARE) {
-        let detail = form.detail.at(eye.distance(at.translation()));
-        if detail != form.detail {
-            form.detail = detail;
-            mesh.0 = assets.heads.mesh(*form);
+/// Where the finest form of a hat stands in the world, and how much of it is on the shoulders.
+#[cfg(test)]
+pub(super) fn worn(world: &World, hat: Entity) -> Vec<(f32, Vec3)> {
+    let kind = *world.get::<Hat>(hat).unwrap();
+    let at = |entity| world.get::<GlobalTransform>(entity).unwrap().affine();
+    let [head, chest] = match world.get::<SkinnedMesh>(hat) {
+        Some(skin) => {
+            let [head, chest] = hat_binds();
+            [at(skin.joints[0]) * head, at(skin.joints[1]) * chest]
         }
-    }
+        None => [at(hat); 2],
+    };
+    shape(hat_block(kind, false))
+        .0
+        .chunks_exact(STRIDE)
+        .zip(on_shoulders(kind, false))
+        .map(|(v, share)| {
+            let v = place(v, true);
+            let p = head.transform_point3(v) * (1.0 - share) + chest.transform_point3(v) * share;
+            (share, p)
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -145,6 +145,10 @@ cargo run --release
 
 The first build is large because Bevy and its renderer compile from source.
 
+The game opens behind a dark title until the whole city can be drawn. The first
+start of a new version takes the longest, since the graphics driver then builds its
+programs, and twenty seconds is the limit. Game time starts when the title is gone.
+
 ## Configuration
 
 The app starts in borderless fullscreen by default. Edit [config.ron](config.ron)

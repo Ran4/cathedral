@@ -242,7 +242,8 @@ fn portrait_and_exposed_skin_change_together_on_existing_rigs() {
                 original.insert(id.clone(), (rig.head, material(rig.head)));
             }
             assert_eq!(material(rig.head), portrait.face.id());
-            assert!(face.skin_parts().all(|e| material(e) == portrait.skin.id()));
+            assert_eq!(face.palms, [rig.left_palm, rig.right_palm]);
+            assert!(face.palms.iter().all(|&e| material(e) == portrait.skin.id()));
             // The shape follows the painting, and the hat stays on.
             let form = *world.get::<heads::HeadForm>(rig.head).unwrap();
             assert_eq!(form, heads::HeadForm::of(look));
@@ -251,16 +252,9 @@ fn portrait_and_exposed_skin_change_together_on_existing_rigs() {
                 world.get::<Mesh3d>(rig.head).unwrap().0,
                 assets.heads.mesh(form)
             );
-            let bare = id.0 == "c6pkl";
-            assert_eq!(face.skin_parts().count(), if bare { 5 } else { 3 });
-            for arm in [rig.left_forearm, rig.right_forearm] {
-                let expected = if bare {
-                    portrait.skin.id()
-                } else {
-                    assets.outfit_material(look).id()
-                };
-                assert_eq!(material(arm), expected);
-            }
+            // The neck and bare forearms are part of the body, which knows
+            // the sitter's skin by number.
+            assert_eq!(world.get::<MeshTag>(rig.body), Some(&assets.clothes(look).0));
         }
     }
 }

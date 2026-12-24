@@ -104,7 +104,7 @@ class Works:
         """What the rain has washed down from a ledge."""
         start = (u[0] * 0.37 + y[1] * 0.61) % 1.0
         m = self.soot
-        m.brush = (1.0, 1.0, 1.0, 1.9)
+        m.brush = (1.0, 1.0, 1.0, 1.5)
         m.face([wall.at(a, b, d + 0.03) for a, b in ((u[0], y[0]), (u[1], y[0]), (u[1], y[1]), (u[0], y[1]))], wall.out,
                [(start + (a - u[0]) / 7.0, b) for a, b in ((u[0], 1), (u[1], 1), (u[1], 0), (u[0], 0))])
 
@@ -139,6 +139,11 @@ def gatehouse(w):
     back = Wall.between((HEAD[2], BACK), (-HEAD[2], BACK))
     s.panel(back, (0, back.length), (4.0, EAVES), 0, cell=1.6, uneven=0, base=WARM)
     side = FOOT[2]
+    # A dark core behind it all, so that no crack between two pieces shows the sky.
+    s.rough.brush = HOLE * 0.5
+    plan = ring((4.2, 1.5, 8.9))
+    for wall in (*plan, Wall.between((8.9, BACK + 0.8), (-8.9, BACK + 0.8))):
+        s.rough.flat(wall, [(0, DEEP), (wall.length, DEEP), (wall.length, EAVES), (0, EAVES)])
     half, leg = FOOT[0], FOOT[2] - FOOT[0]
     w.solid([(-half, 0), (half, 0), (side, -leg), (side, BACK), (-side, BACK), (-side, -leg)], (DEEP, EAVES))
 
@@ -326,9 +331,9 @@ def bay(w, wall):
     # The filling: smaller stone, lime-washed once, and set back a hand's breadth.
     fill = d - 0.16
     s.rough.shift = vec(0.31, 0.47)
-    s.panel(wall, (-half, half), (DEEP, spring + rise), fill, base=PALE * 1.08, cell=0.3, uneven=0.025)
+    s.panel(wall, (-half, half), (DEEP, spring + rise), fill, base=PALE * 0.86, cell=0.3, uneven=0.025)
     s.rough.shift = np.zeros(2)
-    proud(w, wall, (-half + 0.1, half - 0.1), (0.4, 6.4), fill, 0.25, base=PALE * 0.98)
+    proud(w, wall, (-half + 0.1, half - 0.1), (0.4, 6.4), fill, 0.25, base=PALE * 0.8)
     w.lime.brush = vec(1.0, 0.985, 0.95)
     s.lime(w.lime, wall, (-half + 0.02, half - 0.02), (0.9, spring + rise), fill + 0.032,
            lambda u, y: 0.62 * max(0.0, min(1.0, 1.5 - (u / 2.6) ** 2 - ((y - 5.0) / 3.1) ** 2)))
@@ -357,6 +362,13 @@ def slots(w, wall):
         mid = side * (a + b) / 2
         low, high = mid - 0.17, mid + 0.17
         top = LEDGE - 0.24
+        # The end of the wall of the gate, up to the front below the slot and behind its post.
+        for y0, y1, out, tone in ((DEEP, foot, -0.03, WARM * 0.8), (foot, LEDGE, front - 0.18, DARK * 0.6)):
+            rows = np.linspace(y0, y1, max(1, round((y1 - y0) / 0.6)) + 1)
+            for a0, a1 in zip(rows, rows[1:]):
+                s.rough.brush = tone
+                s.rough.face([wall.at(side * a, a0, BAY_BACK - 0.1), wall.at(side * a, a0, out), wall.at(side * a, a1, out), wall.at(side * a, a1, BAY_BACK - 0.1)],
+                             wall.along * -side, [(0, -a0), (0.5, -a0), (0.5, -a1), (0, -a1)])
         for x in (low - 0.14, high + 0.14):
             j.beam(wall.at(x, foot, front - 0.13), wall.at(x + s.r.uniform(-0.02, 0.02), top + 0.1, front - 0.13), 0.27, 0.27, GREY_OAK * 0.75, up=wall.out, chip=0.03)
         # Within it is as good as black.
@@ -425,6 +437,13 @@ def roof_of_slate(w):
             s.face([c0 + UP * 0.04, c1 + UP * 0.04, c1 + rise + UP * 0.02, c0 + rise + UP * 0.02], UP - inward * 0.2, [(t0, 0), (t1, 0), (t1, -0.6), (t0, -0.6)])
             s.face([c0 - UP * 0.035, c1 - UP * 0.035, c1 + UP * 0.04, c0 + UP * 0.04], -inward, [(t0, 0), (t1, 0), (t1, -0.07), (t0, -0.07)])
             s.face([c0 - UP * 0.035, c1 - UP * 0.035, c1 + rise - UP * 0.05, c0 + rise - UP * 0.05], -UP, [(t0, 0), (t1, 0), (t1, -0.6), (t0, -0.6)])
+        # The two edges part at a corner, by as much as they turn.
+        if k > 1:
+            old = unit(a * vec(1, 0, 1) - (eave[k - 1] + p) / 2 * vec(1, 0, 1))
+            for up, way in ((0.03, UP), (-0.04, -UP)):
+                s.face([p + UP * up, p + old * 0.6 + UP * (up + 0.13), p + inward * 0.6 + UP * (up + 0.13)], way, [(0, 0), (0, -0.6), (0.4, -0.6)])
+            ends = [p - old * 0.045, p - inward * 0.045]
+            s.face([ends[0] - UP * 0.05, ends[1] - UP * 0.05, ends[1] + UP * 0.05, ends[0] + UP * 0.05], -old - inward, [(0, 0), (0.05, 0), (0.05, -0.1), (0, -0.1)])
         # Boards close the eaves from below.
         w.wood.brush = TAR * 0.8
         w.wood.face([p - UP * 0.08, q - UP * 0.08, q + inward * 0.7 - UP * 0.02, p + inward * 0.7 - UP * 0.02], -UP, [(0, 0), (0, -n), (0.7, -n), (0.7, 0)])
@@ -494,6 +513,11 @@ def boards(w, wall, u, y, d, base, wide=(0.17, 0.30), top=None):
         w.wood.shift = r.uniform(0, 1, 2)
         ha, hb = (top(a), top(b)) if top else (y[1], y[1])
         w.wood.flat(wall, [(a + 0.004, lo), (b - 0.004, lo), (b - 0.004, hb), (a + 0.004, ha)], out)
+        w.wood.face([wall.at(a, lo, d - 0.03), wall.at(b, lo, d - 0.03), wall.at(b, lo, out), wall.at(a, lo, out)], -UP, [(0, 0), (0, a - b), (0.05, a - b), (0.05, 0)])
+        # It is dark between two of them, for nobody looks through the house.
+        tone, w.wood.brush = w.wood.brush, TAR * 0.3
+        w.wood.flat(wall, [(a, lo), (b, lo), (b, hb), (a, ha)], d - 0.028)
+        w.wood.brush = tone
         for x, way in ((a + 0.004, -1), (b - 0.004, 1)):
             high = ha if way < 0 else hb
             w.wood.face([wall.at(x, lo, d - 0.03), wall.at(x, lo, out), wall.at(x, high, out), wall.at(x, high, d - 0.03)], wall.along * way,
@@ -594,11 +618,15 @@ def saddle(batch, x, z, eave, ridge, along, over=0.35, ends=0.25, wood=None, joi
             for r, way in ((run[0], -1), (run[1], 1)):
                 joiner.beam(at(r, edge, eave - drop - 0.09), at(r, mid, ridge - 0.09), 0.07, 0.22, OAK * 0.6)
     for k in range(n * 3):
-        r0, r1 = (run[0] + (run[1] - run[0]) * t / (n * 3) for t in (k, k + 0.96))
+        r0, r1 = (run[0] + (run[1] - run[0]) * t / (n * 3) for t in (k, k + 1))
         y = ridge - sag * sin(pi * (r0 - run[0]) / (run[1] - run[0]))
+        low = y - 0.17 * (ridge - eave) / half - 0.01
         for side in (-1, 1):
-            quad = [at(r0, mid, y + 0.10), at(r1, mid, y + 0.10), at(r1, mid + side * 0.17, y - 0.06), at(r0, mid + side * 0.17, y - 0.06)]
+            quad = [at(r0, mid, y + 0.10), at(r1, mid, y + 0.10), at(r1, mid + side * 0.17, low), at(r0, mid + side * 0.17, low)]
             batch.face(quad, UP + (at(0, side, 0) - at(0, 0, 0)), [(r0, 0), (r1, 0), (r1, 0.2), (r0, 0.2)])
+        for r, way in ((r0, -1), (r1, 1)):
+            if r in run:
+                batch.face([at(r, mid, y + 0.10), at(r, mid - 0.17, low), at(r, mid + 0.17, low)], at(way, 0, 0), [(0, 0), (0.2, 0.2), (0, 0.2)])
 
 
 def gable(batch, wall, u, eave, ridge, d, base):
@@ -695,6 +723,12 @@ def left(w):
     lean = [(SHED_X - 0.2, upper_top + 0.1, LEFT_Z + 0.5), (-8.8, upper_top + 0.1, LEFT_Z + 0.5), (-8.8, upper_top + 1.0, LEFT_BACK - 0.2), (SHED_X - 0.2, upper_top + 1.0, LEFT_BACK - 0.2)]
     w.slate.brush = vec(0.95, 0.93, 0.9)
     w.slate.quad(*lean)
+    under = [vec(*q) - UP * 0.09 for q in lean]
+    w.slate.face([under[0], under[1], vec(*lean[1]), vec(*lean[0])], front.out, [(0, 0.09), (7, 0.09), (7, 0), (0, 0)])
+    for (p, q), way in (((3, 0), -1), ((1, 2), 1)):
+        w.slate.face([under[p], under[q], vec(*lean[q]), vec(*lean[p])], front.along * way, [(0, 0.09), (3.4, 0.09), (3.4, 0), (0, 0)])
+    w.wood.brush = TAR * 0.6
+    w.wood.face(under, -UP, [(0, 0), (0, -7), (3.4, -7), (3.4, 0)])
     s.panel(inner, (0, inner.length), (upper_top, upper_top + 0.98), 0, cell=2, uneven=0, base=WARM * 0.85)
     # The solids. The grate is as shut as the wall it stands in.
     x0, x1 = mid - half, mid + half
@@ -733,7 +767,7 @@ def shed(w):
     # The range along the west lane goes on behind it, and closes the yard on two sides.
     west = Wall.between((-WIDE, REAR), (-WIDE, SHED_Z))
     n, turn = west.length, LEFT_BACK - REAR
-    s.panel(west, (0, n), (DEEP, 3.4), 0, holes=[slit(w, west, u, (1.6, 2.5)) for u in (5.0, 10.5, 16.0, 21.0)], base=WARM * 0.82, cell=0.7)
+    s.panel(west, (0, n), (DEEP, 3.4), 0, holes=[slit(w, west, u, (1.6, 2.5)) for u in (5.0, 10.5, 16.0, 21.0)], base=WARM * 0.9, cell=0.7, before=LONG + REAR)
     proud(w, west, (0.3, n - 0.6), (0.3, 3.0), 0, 0.3, [(u - 0.3, u + 0.3, 1.5, 2.6) for u in (5.0, 10.5, 16.0, 21.0)], WARM * 0.85)
     s.quoins(west.moved(n), front, (DEEP, 2.9), base=WARM * 0.88)
     boards(w, west, (0, turn), (3.4, 5.4), 0.02, GREY_OAK * 0.42)
@@ -897,7 +931,7 @@ def corner(w, lime):
     s.panel(side, (0, side.length), (DEEP, one), 0, base=WARM * 0.86)
     s.quoins(side.moved(side.length), front, (DEEP, one - 0.1), base=WARM * 0.92)
     lane = Wall.between((WIDE, CORNER_Z), (WIDE, -10.0))
-    s.panel(lane, (0, lane.length), (DEEP, one), 0, base=WARM * 0.86, cell=0.6, holes=[slit(w, lane, 5.0, (1.5, 2.2))])
+    s.panel(lane, (0, lane.length), (DEEP, one), 0, base=WARM * 0.9, cell=0.6, holes=[slit(w, lane, 5.0, (1.5, 2.2))])
     s.quoins(front.moved(n), lane, (DEEP, one - 0.1), base=WARM * 0.92)
     jetty(w, front, (0, n), one, 0, 0.40)
     framed(w, front, (0, n), (one + 0.05, eave), 0.40, (0.1, 1.4, 2.9, 5.1, 6.6, n - 0.1), lime * 1.02,
@@ -916,7 +950,7 @@ def corner(w, lime):
         wall = Wall.between((x, z0), (x, z1))
         k = wall.length
         near = k - 0.1 if x == RIGHT_X else 0.1
-        framed(w, wall, (0, k), (one + 0.05, eave), 0, (near, abs(near - 1.6), abs(near - 3.4), abs(near - 5.6), k - near), lime * 0.95,
+        framed(w, wall, (0, k), (one - 0.02, eave), 0, (near, abs(near - 1.6), abs(near - 3.4), abs(near - 5.6), k - near), lime * 0.95,
                [((k / 2 - 0.4, k / 2 + 0.4), (3.9, 4.9))] if x == WIDE else (), (), (one + 0.95,))
     saddle(w.tile, (RIGHT_X, WIDE - 0.36), (-10.0, CORNER_Z + face), eave, ridge, "z", over=0.36, ends=0.34, wood=w.wood, joiner=j, base=vec(0.88, 0.84, 0.8))
     w.box((RIGHT_X, WIDE), (-10.0, CORNER_Z), (DEEP, 7.2))
@@ -927,11 +961,8 @@ def ranges(w):
     s, j = w.mason, w.joiner
     lane = Wall.between((WIDE, -10.0), (WIDE, REAR))
     holes = [slit(w, lane, u, (1.7, 2.6)) for u in (2.5, 7.0, 12.5)]
-    s.panel(lane, (0, lane.length), (DEEP, 5.6), 0, holes=holes, base=WARM * 0.9, cell=0.7)
+    s.panel(lane, (0, lane.length), (DEEP, 5.6), 0, holes=holes, base=WARM * 0.9, cell=0.7, before=CORNER_Z + 10.0)
     proud(w, lane, (0.3, lane.length - 0.3), (0.2, 5.2), 0, 0.3, holes)
-    for u in (4.6, 10.2):
-        s.panel(lane, (u, u + 0.9), (DEEP, 3.6), 0.0, base=WARM * 0.95, uneven=0)
-        s.slope(lane, (u, u + 0.9), (4.0, 4.4), (0.0, 0.02), WARM)
     saddle(w.slate, (FOOT[2] - 0.6, WIDE - 0.36), (REAR, -10.0), 5.6, 9.0, "z", wood=w.wood, joiner=j, ends=0.02)
     w.box((FOOT[2], WIDE), (REAR, RIGHT_Z - 8.2), (DEEP, 7.4))
     w.box((RIGHT_X, WIDE), (RIGHT_Z - 8.2, -10.0), (DEEP, 7.2))
@@ -959,13 +990,14 @@ def rear(w):
         else:
             holes += [slit(w, wall, u, (1.7, 2.6)) for u in np.arange(2.6, n - 1, 4.4)]
             holes += [slit(w, wall, u, (4.3, 5.1), 0, 0.36) for u in np.arange(4.8, n - 1, 4.4)]
-        s.panel(wall, (0, n), (DEEP, eave), 0, holes=holes, base=WARM * 0.92, cell=0.6)
+        s.panel(wall, (0, n), (DEEP, eave), 0, holes=holes, base=WARM * 0.92, cell=0.6, before=WIDE - b)
         proud(w, wall, (0.3, n - 0.3), (0.2, eave - 0.4), 0, 0.35, holes + ([(b - 1.2, b + 1.2, DEEP, 3.0)] if a < 0 < b else []))
         saddle(roof, (a + (0.36 if a == -WIDE else 0), b - (0.36 if b == WIDE else 0)), (z, REAR), eave, ridge, "x", over=0.34, ends=0.05, wood=w.wood, joiner=j)
         for x, facing in ((a, -1), (b, 1)):
             side = Wall.between((x, z), (x, REAR)) if facing < 0 else Wall.between((x, REAR), (x, z))
             outer = abs(x) == WIDE
             s.panel(side, (0, side.length), (DEEP if outer else 5.5, eave), 0, base=WARM * 0.9, cell=0.7, uneven=0.02 if outer else 0,
+                    before=CORNER_Z - REAR if x == WIDE else 0.0,
                     holes=[slit(w, side, u, (1.7, 2.6)) for u in (4.0, 9.5)] if outer else ())
             s.rough.brush = WARM * 0.9
             s.rough.flat(side, [(0, eave), (side.length, eave), (side.length / 2, ridge - 0.04)], 0)
@@ -1030,7 +1062,7 @@ def goods(w):
         if h or x > 0:
             with w.thing(x, z, s.r.uniform(-0.3, 0.3)):
                 post(w, 0.95 + h, lean)
-    flakes(w)
+    flags(w)
 
 
 def ladders(w):
@@ -1062,32 +1094,45 @@ def post(w, high, lean):
     w.box((-r + min(lean, 0), r + max(lean, 0)), (-r, r), (DEEP, high))
 
 
-def flakes(w):
-    """Slabs of the old sill, sunk in the dust before the gate. They are too thin to stop a foot,
-    and lie on the ground wherever it is."""
-    m, r = w.flakes, np.random.default_rng(52)
-    taken = []
-    spots = [(r.uniform(-4.2, 4.2), 0.45 + 5.0 * r.random() ** 1.4) for _ in range(70)]
-    spots += [(r.uniform(-13.5, -9.5), r.uniform(-1.9, -0.4)) for _ in range(8)] + [(r.uniform(7.0, 15.0), r.uniform(-1.7, -0.3)) for _ in range(12)]
-    for x, z in spots:
-        size = r.uniform(0.24, 0.70)
-        if any(np.hypot(x - a, z - b) < 0.86 * (size + c) for a, b, c in taken):
-            continue
-        taken.append((x, z, size))
-        # Broken squares: long sides, and here and there a corner gone.
-        n, turn, flat = int(r.choice([4, 4, 5])), r.uniform(-0.35, 0.35), r.uniform(0.55, 0.9)
-        rim = [(size * r.uniform(0.72, 1.1) * cos(2 * pi * (k + 0.5) / n + r.uniform(-0.25, 0.25)), flat * size * r.uniform(0.72, 1.1) * sin(2 * pi * (k + 0.5) / n + r.uniform(-0.25, 0.25))) for k in range(n)]
-        rim = [(x + a * cos(turn) - b * sin(turn), z + a * sin(turn) + b * cos(turn)) for a, b in rim]
-        m.brush = WARM * r.uniform(1.15, 1.6)
-        m.shift = r.uniform(0, 1, 2)
-        top = r.uniform(0.046, 0.058)
-        inner = [vec(x + (a - x) * 0.93, top, z + (b - z) * 0.93) for a, b in rim]
-        m.face(inner, UP, [(p[0], p[2]) for p in inner])
-        for k in range(n):
-            a, b = rim[k], rim[(k + 1) % n]
-            c, d = inner[(k + 1) % n], inner[k]
-            out = vec((a[0] + b[0]) / 2 - x, 0.05, (a[1] + b[1]) / 2 - z)
-            m.face([vec(a[0], -0.03, a[1]), vec(b[0], -0.03, b[1]), c, d], out, [(0, 0), (0.4, 0), (0.4, 0.06), (0, 0.06)])
+def flags(w):
+    """What is left of the paving before the gate: worn flags in lanes along the street. At the
+    sill they lie close, and further out the dust has taken more and more of them. They are too
+    thin to stop a foot, and lie on the ground wherever it is."""
+    m, r, wide = w.flakes, np.random.default_rng(52), 4.6
+    a = -wide
+    while a < wide - 0.01:
+        b = a + r.uniform(0.60, 1.05)
+        if wide - b < 0.45:
+            b = wide
+        z = 0.06
+        while z < 8.0:
+            to = z + r.uniform(0.75, 1.55)
+            x, along = (a + b) / 2, (z + to) / 2
+            if 1.25 - along / 5.2 + 0.62 * float(noise(vec(0.42 * x, 0, 0.36 * along), 23)[0]) > 0.5:
+                flag(m, r, (a + 0.016, b - 0.016), (z + 0.016, to - 0.016))
+            z = to
+        a = b
+
+
+def flag(m, r, x, z):
+    """One of them, its edges worn down into the dust and now and then a corner gone."""
+    rim = [(x[0], z[0]), (x[1], z[0]), (x[1], z[1]), (x[0], z[1])]
+    rim = [vec(a + r.uniform(-0.018, 0.018), 0, b + r.uniform(-0.025, 0.025)) for a, b in rim]
+    if r.random() < 0.35:
+        k, cut = int(r.integers(4)), r.uniform(0.12, 0.32, 2)
+        ends = [rim[k] + (rim[(k + way) % 4] - rim[k]) * share for way, share in zip((-1, 1), cut)]
+        rim[k:k + 1] = ends
+    middle = sum(rim) / len(rim)
+    top, n = r.uniform(0.040, 0.050), len(rim)
+    m.shift = r.uniform(0, 1, 2)
+    inner = [p + unit(middle - p) * 0.085 + UP * top for p in rim]
+    m.brush = vec(0.74, 0.69, 0.59) * r.uniform(0.88, 1.12)
+    m.face(inner, UP, [(p[0], p[2]) for p in inner])
+    # The worn edge has the colour of the dust.
+    m.brush = vec(0.74, 0.69, 0.56)
+    for k in range(n):
+        p, q = rim[k] + UP * 0.012, rim[(k + 1) % n] + UP * 0.012
+        m.face([p, q, inner[(k + 1) % n], inner[k]], UP + unit((p + q) / 2 - middle) * 0.25, [(v[0], v[2]) for v in (p, q, inner[(k + 1) % n], inner[k])])
 
 
 def barrel(w, at, r, h):
@@ -1099,7 +1144,7 @@ def barrel(w, at, r, h):
     for t in (0.12, 0.33, 0.67, 0.88):
         k = 0.86 + 0.14 * (1 - (2 * t - 1) ** 2)
         w.smith.round(at + UP * (h * t - 0.025), at + UP * (h * t + 0.025), r * k + 0.012, n=14, base=RUST * 0.7)
-    j.round(at + UP * (h - 0.05), at + UP * (h - 0.03), r * 0.8, n=14, base=tint * 0.8)
+    j.round(at + UP * (h - 0.05), at + UP * (h + 0.003), r * 0.845, n=14, base=tint * 0.8)
 
 
 def basket(w, at, r, h, full):
@@ -1108,7 +1153,7 @@ def basket(w, at, r, h, full):
     for k in range(9):
         y0, y1 = h * k / 9, h * (k + 1) / 9
         j.round(at + UP * y0, at + UP * (y1 + 0.004), r * (0.78 + 0.22 * k / 9) + 0.012 * (k % 2), r * (0.80 + 0.22 * k / 9) + 0.012 * (k % 2), n=13, base=GREY_OAK * (0.85 if k % 2 else 0.6), ends=False)
-    j.round(at + UP * (h * 0.7), at + UP * (h * 0.72), r * 0.93, n=13, base=GREY_OAK * 0.4)
+    j.round(at, at + UP * (h * 0.985), r * 0.77, r * 0.97, n=13, base=GREY_OAK * 0.4)
     for k in range(16 if full else 0):
         t = 2.4 * k
         a = at + vec(0.6 * r * cos(t), h * 0.6, 0.6 * r * sin(t)) * (0.4 + 0.6 * (k % 3) / 2)
@@ -1168,7 +1213,7 @@ def cart(w):
 def weather(name, a):
     """Rain, soot and hands, painted into the corners of the stone and the plaster."""
     p, n, c = a["p"].astype(float), a["n"].astype(float), a["c"].astype(float)
-    if name not in ("rough", "cut", "plaster", "lime", "flakes"):
+    if name not in ("rough", "cut", "plaster", "lime"):
         return
     up = n[:, 1]
     cloud = noise(p * vec(0.13, 0.11, 0.13), 1)
@@ -1177,9 +1222,12 @@ def weather(name, a):
     side = np.abs(up) < 0.4
     soot = np.zeros(len(p))
     gate = np.hypot(p[:, 0], p[:, 2] + 8) < 14.5
+    # It lies thick round the two slots, and the rain has washed the open walls.
+    slot = (np.abs(np.abs(p[:, 0]) - sum(SLOT) / 2) < 0.95) & (p[:, 2] > -1.3)
+    much = np.where(slot, 1.0, 0.75)
     for ledge, long in ((EAVES, 4.4), (LEDGE, 3.0), (STEP, 1.5)):
         below = ledge - p[:, 1]
-        soot = np.maximum(soot, np.where((below > 0) & (below < long) & side & gate, (1 - below / long) * (0.46 + 1.15 * run), 0))
+        soot = np.maximum(soot, np.where((below > 0) & (below < long) & side & gate, (1 - below / long) * (0.46 + 1.15 * run) * much, 0))
     light = np.where(side, light + 0.08 * run, light)
     foot = np.where(p[:, 1] < 3.2, (1 - p[:, 1] / (2.9 + 0.8 * cloud)), 0).clip(0, 1)
     light -= 0.20 * foot + 0.26 * np.where(p[:, 1] < 1.7, 1 - p[:, 1] / 1.7, 0).clip(0, 1)

@@ -258,7 +258,15 @@ fn the_ring_stays_in_the_palm_and_the_wick_swings_clear_of_a_robe_and_a_childs_k
             assert!(global(lamp.spill).translation().distance(wick) < 1e-5);
             assert!((0.42..0.73).contains(&(wick.y / size)), "{wick:?}");
             let at = global(rig.pelvis).affine().inverse().transform_point3(wick);
-            assert!(at.x > body::ROBE.flare + 0.055, "wick at {at:?}");
+            // Clear of the cloth beside it, on whichever side of the stride.
+            let cloth = body::figures::worn(world, root)
+                .into_iter()
+                .filter(|(piece, _)| *piece == body::figures::Piece::Skirt)
+                .map(|(_, p)| global(rig.pelvis).affine().inverse().transform_point3(p))
+                .filter(|p| (p.y - at.y).abs() < 0.12 && (p.z - at.z).abs() < 0.10)
+                .map(|p| p.x)
+                .fold(0.0, f32::max);
+            assert!(at.x > cloth + 0.055, "wick at {at:?}, cloth at {cloth}");
             extremes[i].0 = extremes[i].0.min(at.z);
             extremes[i].1 = extremes[i].1.max(at.z);
             let light = world.get::<PointLight>(lamp.spill).unwrap();
