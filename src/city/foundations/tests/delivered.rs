@@ -162,11 +162,20 @@ fn every_house_stands_on_the_ground_of_the_whole_city() {
         check(lot, floor, &seat, &street)
     };
     assert!(result(floor, &|_| ()).is_ok());
-    // Half a metre lower the ground reaches a window.
-    let low = result(floor - 0.50, &|_| ());
+    // On a lower floor the ground comes too near a window before it is too high on a wall.
+    assert!(result(floor - 0.35, &|_| ()).is_ok());
+    let low = result(floor - 0.40, &|_| ());
     assert!(matches!(low, Err(Gap::TooHigh { .. })), "{low:?}");
     let sunk = result(floor, &|seat| seat.landing.world_y -= 0.05);
     assert!(matches!(sunk, Err(Gap::NotLevel { .. })), "{sunk:?}");
+    // Half a metre farther out the street has its own slope, though all of the edge that it
+    // shares with this landing is level.
+    let long = result(floor, &|seat| {
+        for p in &mut seat.landing.outline[2..] {
+            *p = offset(*p, lot.out(), 0.5);
+        }
+    });
+    assert!(matches!(long, Err(Gap::NotLevel { .. })), "{long:?}");
     // There is no street inside the house.
     let inside = result(floor, &|seat| {
         for p in &mut seat.landing.outline {

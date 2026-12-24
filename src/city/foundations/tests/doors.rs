@@ -23,6 +23,13 @@ fn ahead(lot: &Lot, landing: &Landing) -> [f64; 2] {
     [from(landing.outline[2]), from(lot.stop)]
 }
 
+/// Can whoever stands at the stop stand on the landing with both feet?
+fn carries(lot: &Lot, landing: &Landing) -> bool {
+    let person = body(lot.stop);
+    let on_it = area(&clip(&landing.outline, &person)).abs();
+    (on_it - area(&person).abs()).abs() < 1e-9
+}
+
 /// The bridges and the malt house stand over the street, the shop at the Tallage on the rooms
 /// under it. The Lanthorn and the towers of the Wool Gate have no street door.
 #[test]
@@ -86,9 +93,7 @@ fn the_walls_go_from_corner_to_corner_and_have_the_stations_of_the_door() {
         };
         assert!(inside(-0.2) && !inside(0.2), "{id}");
         assert!(ahead(&lot, &seat.landing)[0] >= 0.38, "{id}");
-        let person = body(lot.stop);
-        let on_it = area(&clip(&seat.landing.outline, &person)).abs();
-        close(on_it, area(&person).abs(), 1e-9);
+        assert!(carries(&lot, &seat.landing), "{id}");
         if city::plan::signed_area(ring) < 0. {
             turned.push(id.to_owned());
         }
@@ -194,6 +199,20 @@ fn a_landing_ends_at_the_house_across_the_lane_but_keeps_its_stone_and_stop() {
     assert_eq!(with(across(stop - 0.1)), Err(Fault::Obstructed));
 }
 
+/// No stop is so far aside today, but the bake of the navigation may put one there.
+#[test]
+fn a_landing_widens_for_a_stop_beside_the_door() {
+    let mut house = alone(lot("omb_f0082"));
+    let place = table::terraced()["omb_f0082"];
+    let narrow = house.landing(place).unwrap();
+    house.stop = house.before(0.45, 0.8);
+    assert!(!carries(&house, &narrow));
+    let seat = house.seat(place).unwrap();
+    assert!(carries(&house, &seat.landing));
+    // Two corners, two jambs, the two ends of the stone and those of the landing.
+    assert_eq!(seat.walls[house.door.edge].xz.len(), 8);
+}
+
 #[test]
 fn a_landing_that_the_door_or_the_wall_has_no_room_for_is_refused() {
     let house = alone(lot("omb_f0082"));
@@ -265,4 +284,22 @@ fn a_partly_hidden_wall_keeps_its_stations_and_never_hides_its_door() {
         assert_eq!(with(front, hidden), Err(Fault::HiddenDoor));
     }
     assert_eq!(with(front, vec![(front as u32, [a, b])]).unwrap(), whole);
+}
+
+/// The rooms at the Tallage have doors of their own, upstairs too. The leaf and what stops a
+/// body stand in the same place, over the floor of the room.
+#[test]
+fn the_doors_at_the_tallage_stand_on_the_floors_of_their_rooms() {
+    let mut count = 0;
+    for ((leaf, closed), (barrier, _, pose)) in city::dev_house::door_leaves() {
+        let door = &leaf.door;
+        if !door.id.starts_with("tallage_") {
+            continue;
+        }
+        count += 1;
+        assert_eq!(barrier.0, door.id);
+        assert_eq!(closed.translation, pose.translation, "{}", door.id);
+        close(f64::from(pose.translation.y) - door.floor_y, 1.1, 2e-6);
+    }
+    assert_eq!(count, 3);
 }
