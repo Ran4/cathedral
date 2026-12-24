@@ -36,44 +36,44 @@ TOP = 2250.0
 def lantern(fine=True):
     c, eighth = LANTERN, np.pi / 8
     parts = [
-        lathe([(1986, 16), (1992, 44), (1999, 57), (2005, 58), (2011, 40), (2017, 36), (2023, 48), (2026, 82), (2029, 85), (2036, 85), (2039, 80), (2041, 70)], 8, c, eighth),
-        lathe([(2184, 70), (2187, 79), (2191, 80), (2195, 86), (2200, 86), (2204, 78)], 8, c, eighth),
-        lathe([(2202, 78), (2209, 66), (2215, 50), (2220, 34), (2225, 20), (2229, 13), (2232, 16), (2235, 10)], 8, c, eighth),
+        lathe([(1978, 25), (1984, 30), (1992, 47), (2000, 58), (2006, 59), (2011, 46), (2015, 45), (2019, 60), (2022, 83), (2026, 86), (2046, 86), (2050, 81), (2053, 66)], 8, c, eighth),
+        lathe([(2162, 66), (2166, 80), (2172, 81), (2177, 87), (2184, 87), (2188, 80)], 8, c, eighth),
+        lathe([(2186, 80), (2196, 71), (2206, 57), (2215, 41), (2222, 25), (2227, 15), (2231, 17), (2235, 10)], 8, c, eighth),
     ]
     for k in range(8):
         a = eighth + k * np.pi / 4
         at = lambda y, r, a=a: (c[0] + np.sin(a) * r, y, c[1] + np.cos(a) * r)
-        parts.append(tube([at(2036, 75), (at(2110, 75)), at(2188, 75)], [5.6, 4.4, 5.6], 6))
+        parts.append(tube([at(2046, 74), (at(2110, 74)), at(2168, 74)], [7.2, 6.2, 7.2] if fine else [8.5] * 3, 6 if fine else 4))
         if not fine:
             continue
-        for y in (2042, 2110, 2181):
-            parts.append(lathe([(y - 4, 5), (y - 1.5, 8), (y + 1.5, 8), (y + 4, 5)], 6, (at(y, 75)[0], at(y, 75)[2])))
-        parts.append(ball(at(2209, 80), 6.0, 6))
+        for y in (2056, 2110, 2158):
+            parts.append(lathe([(y - 4, 6), (y - 1.5, 10), (y + 1.5, 10), (y + 4, 6)], 6, (at(y, 74)[0], at(y, 74)[2])))
+        parts.append(ball(at(2193, 82), 6.0, 6))
         # A pointed arch between each two posts, and a low rail.
         b = a + np.pi / 4
         p, q = np.array(at(0, 75)), np.array([c[0] + np.sin(b) * 75, 0, c[1] + np.cos(b) * 75])
         t = np.linspace(0, 1, 9)
-        rise = 2150 + 30 * (1 - np.abs(2 * t - 1) ** 1.7)
+        rise = 2134 + 27 * (1 - np.abs(2 * t - 1) ** 1.7)
         parts.append(tube(np.column_stack([p[0] + (q[0] - p[0]) * t, rise, p[2] + (q[2] - p[2]) * t]), np.full(9, 2.8), 5))
-        parts.append(tube([p + [0, 2060, 0], (p + q) / 2 + [0, 2060, 0], q + [0, 2060, 0]], [2.4, 2.4, 2.4], 5))
-        ribs = [(2203, 80), (2210, 68), (2216, 52), (2221, 36), (2227, 19)]
+        parts.append(tube([p + [0, 2069, 0], (p + q) / 2 + [0, 2069, 0], q + [0, 2069, 0]], [2.6, 2.6, 2.6], 5))
+        ribs = [(2187, 82), (2197, 73), (2207, 59), (2216, 43), (2225, 23)]
         parts.append(tube([at(y, r) for y, r in ribs], [3.4, 3.2, 3.0, 2.6, 2.0], 5))
     # The ring it once hung by. Its top is the top of the statue.
     parts.append(ring((c[0], TOP - 4.6 - 17.0, c[1]), 17.0, 4.6, (1, 0, 0), steps=25 if fine else 13, sides=7 if fine else 5))
     return join(parts)
 
 
-def flame(rows=15, sides=14):
-    """Blown back by the wind she walks into."""
-    c = LANTERN
-    r = curve([0, 0.10, 0.28, 0.45, 0.65, 0.82, 0.94, 1.0], [14, 38, 55, 52, 37, 21, 9, 1.5])
-    a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
-    P = []
-    for t in np.linspace(0, 1, rows):
-        turn = a + 1.7 * t
-        q = r(t) * (1 + 0.16 * np.cos(3 * turn) * smoothstep(0.1, 0.6, t) + 0.05 * np.cos(7 * turn))
-        P.append(np.column_stack([c[0] + np.sin(a) * q + 5 * np.sin(4 * t), np.full(sides, 2046 + 128 * t), c[1] + np.cos(a) * q - 12 * t**2]))
-    return skin(np.array(P))
+def flame(rows=14, sides=9):
+    """Three tongues twisted together, blown back by the wind she walks into."""
+    c, parts = LANTERN, []
+    r = curve([0, 0.10, 0.28, 0.45, 0.65, 0.82, 0.94, 1.0], [12, 23, 30, 27, 19, 11, 5, 1.0])
+    for k, (tall, wide) in enumerate(((104, 1.0), (86, 0.84), (74, 0.78))):
+        t = np.linspace(0, 1, rows)
+        turn = 2 * np.pi * k / 3 + 2.6 * t
+        out = 15 * np.sin(np.pi * np.clip(t * 0.9 + 0.12, 0, 1))
+        line = np.column_stack([c[0] + np.sin(turn) * out + 4 * np.sin(4 * t), 2054 + tall * t, c[1] + np.cos(turn) * out - 11 * t**2])
+        parts.append(tube(line, r(t) * wide, sides))
+    return join(parts)
 
 
 HALO = ((0.0, 1775.0, -44.0), 148.0)  # before the wings, so that it is seen from in front

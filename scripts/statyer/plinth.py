@@ -10,7 +10,7 @@ from field import smoothstep
 from wings import join
 
 DEEP = 0.911  # how much shallower than wide it is
-FOOT = -0.35  # goes on below the street
+FOOT = -0.80  # goes on below the street, which falls by half a metre round the Dawn Bearer
 # The courses from the ground up: height, half width, and how sharply the stone turns there (1 is an arris).
 COURSES = [
     [(FOOT, 4.50, 1), (0.10, 4.50, 0), (0.40, 4.50, 0), (0.575, 4.495, 0), (0.632, 4.46, 0), (0.650, 4.40, 0), (0.662, 4.22, 0), (0.668, 4.06, 1)],
@@ -66,7 +66,10 @@ def build(seed, inner=0.30):
     """Blocks, and what they are: a tint for each point, how worn it is, and the mortar behind."""
     r = np.random.default_rng(seed)
     noise = Noise(seed + 1)
-    parts, tints, worn = [], [], []
+    parts, tints, worn, fresh, lay = [], [], [], [], []
+    # Three or four stones to a plinth have cracked through, and a few corners are broken off.
+    cracked = {(level, int(k)) for level, n in ((0, 1), (2, 1), (3, 1), (4, 1)) for k in r.choice(12, n, replace=False)}
+    broken = {(level, int(k)) for level, n in ((0, 1), (4, 1), (5, 1)) for k in r.choice(12, n, replace=False)}
     for level, course in enumerate(COURSES):
         y, w, sharp = np.array(course, float).T
         run = np.concatenate([[0], np.cumsum(np.hypot(np.diff(y), np.diff(w)))])
@@ -81,8 +84,19 @@ def build(seed, inner=0.30):
             else:
                 joints.append(side + (0.33 if level == 1 else 0.62) + r.uniform(-0.08, 0.08))
         joints = np.array(joints)
-        for a, b in zip(joints, np.append(joints[1:], joints[0] + 12)):
-            wide = 2 * np.sin(np.pi / 12) * w.max()
+        wide = 2 * np.sin(np.pi / 12) * w.max()
+        pieces = []
+        for k, (a, b) in enumerate(zip(joints, np.append(joints[1:], joints[0] + 12))):
+            if (level, k) in cracked:
+                # Not on a corner of the twelve: somewhere in the longer flat part.
+                turns = [a, *range(int(np.ceil(a)), int(np.floor(b)) + 1), b]
+                j = int(np.argmax(np.diff(turns)))
+                m = turns[j] + (turns[j + 1] - turns[j]) * r.uniform(0.42, 0.58)
+                way = [r.uniform(0.035, 0.07), r.uniform(5, 8), r.uniform(0, 6), r.uniform(0.015, 0.03), r.uniform(17, 26), r.uniform(-0.12, 0.12)]
+                pieces += [(a, m, None, way, False), (m, b, way, None, False)]
+            else:
+                pieces.append((a, b, None, None, (level, k) in broken))
+        for a, b, jag_a, jag_b, broke in pieces:
             bevel = r.uniform(0.010, 0.020) * (2.0 if level == 0 else 1.0)
             s = lines((b - a) * wide - 2 * JOINT, inner, JOINT, bevel) / wide + a + JOINT / wide
             for k in range(int(np.ceil(a)), int(np.floor(b)) + 1):  # the corners of the twelve
@@ -93,6 +107,11 @@ def build(seed, inner=0.30):
             inside = run[1:-1]
             t = np.unique(np.concatenate([t[(np.abs(t[:, None] - inside[None]).min(1) > 0.014) | (t < JOINT + bevel * 1.01) | (t > run[-1] - JOINT - bevel * 1.01)], inside]))
             S, Tt = np.meshgrid(s, t, indexing="ij")
+            for jag, end in ((jag_a, a), (jag_b, b)):
+                if jag:  # the crack wanders, and the stone goes with it a hand's breadth
+                    g = jag[0] * np.sin(Tt * jag[1] + jag[2]) + jag[3] * np.sin(Tt * jag[4]) + jag[5] * (Tt - run[-1] / 2)
+                    near = 1 - smoothstep(0.0, 0.30, np.abs(S - end) * wide)
+                    S = S + (g + (0.004 if jag is jag_b else -0.004) * 0) / wide * near
             Y, W = np.interp(Tt, run, y), np.interp(Tt, run, w)
             xz = around(S, 1.0) * W[..., None]
             P = np.stack([xz[..., 0], Y, xz[..., 1]], -1)
@@ -114,6 +133,13 @@ def build(seed, inner=0.30):
             arris = np.clip(1 - np.abs(S - np.round(S)) * wide / 0.05, 0, 1) * (np.round(S) > a) * (np.round(S) < b)
             down += arris * (0.012 + 0.016 * np.clip(noise(P * 1.7 + 11), 0, 1) + (0.020 if level == 0 else 0))
             down += 0.007 * noise.rough(P * 2.1) + 0.0035 * noise.rough(P * 8.0)
+            bare = 0 * S
+            if broke:
+                at, size = r.choice([s[0], s[-1]]), r.uniform(0.24, 0.36)
+                far = np.abs(S - at) * wide + np.abs(Tt - (t[-1] if level in (0, 4) else t[0])) * 1.2 + 0.05 * noise(P * 7)
+                cut = np.clip(size - far, 0, None)
+                down += cut * 0.75
+                bare = smoothstep(0.0, 0.03, cut)
             # Chips out of the edges, a few to a stone.
             for _ in range(r.integers(2, 7)):
                 at = (r.uniform(s[0], s[-1]), r.choice([t[0], t[-1]])) if r.random() < 0.75 else (r.choice([s[0], s[-1]]), r.uniform(t[0], t[-1]))
@@ -126,17 +152,18 @@ def build(seed, inner=0.30):
                     d = np.abs((S - q + 6) % 12 - 6) * wide / reach
                     bow = np.exp(-(d**2)) * smoothstep(0.42, 0.62, Y)
                     use = np.maximum(use, bow)
-                down += use * (0.024 * np.exp(-(((W - 4.44) / 0.10) ** 2)) + 0.014)
+                down += use * (0.052 * np.exp(-(((W - 4.42) / 0.13) ** 2)) + 0.006)
             shift = r.uniform(-0.004, 0.004)
             V = P - N * (down + shift)[..., None]
             tilt = r.normal(0, 0.0016, 2)
             V[..., 1] += (S - a) * wide * tilt[0]
             # The sides of the block go in to the mortar.
-            wall = lambda q, n: q - n * 0.085
+            wall = lambda q, n: q - n * 0.15
             V = np.concatenate([wall(V[:1], N[:1]), V, wall(V[-1:], N[-1:])], 0)
             Nt = np.concatenate([N[:1], N, N[-1:]], 0)
             V = np.concatenate([wall(V[:, :1], Nt[:, :1]), V, wall(V[:, -1:], Nt[:, -1:])], 1)
             u = np.pad(use, 1, "edge")
+            fresh.append(np.pad(bare, 1, "edge").ravel())
             n, m = V.shape[:2]
             i = np.arange(n * m).reshape(n, m)
             p, q, g, h = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel()
@@ -145,12 +172,15 @@ def build(seed, inner=0.30):
             tone = r.normal(0, 1, 3) * [0.075, 0.03, 0.03]
             tints.append(np.tile(1 + tone[0] + np.array([1, 0, -1]) * tone[1] + np.array([0.4, -0.2, 0.2]) * tone[2], (n * m, 1)))
             worn.append(u.ravel())
+            # Every stone was dressed before it was laid: the picture is turned and moved on each.
+            lay.append(np.tile([r.choice([0, 90, 180, 270]) + r.uniform(-14, 14), r.uniform(0, 1), r.uniform(0, 1)], (n * m, 1)))
     V, T = join(parts)
-    mortar = core(0.036)
-    return {"stone": (V, T, np.concatenate(tints), np.concatenate(worn)), "mortar": mortar}
+    join_ = np.concatenate
+    return {"stone": (V, T, join_(tints), join_(worn), join_(fresh), join_(lay)), "mortar": core(0.105)}
 
 
-SEATS = [(2.6, 1.0), (4.35, 0.7), (7.7, 1.1), (9.2, 0.9), (10.6, 0.6), (0.4, 0.8)]
+# Where people sit, in sides along the twelve, and how far each reaches in metres.
+SEATS = [(2.62, 0.34), (2.95, 0.30), (4.35, 0.32), (7.66, 0.36), (8.05, 0.30), (9.2, 0.33), (10.6, 0.30), (0.4, 0.32)]
 
 
 def core(inward=0.0, courses=COURSES, per=None):
@@ -159,7 +189,7 @@ def core(inward=0.0, courses=COURSES, per=None):
     rows = []
     for y, w in line:
         p = corner(np.arange(12), w - inward)
-        rows.append(np.column_stack([p[:, 0], np.full(12, y - inward * (y > 0.6) * 0.5), p[:, 1]]))
+        rows.append(np.column_stack([p[:, 0], np.full(12, y - inward * (y > 0.6)), p[:, 1]]))
     P = np.array(rows)
     i = np.arange(len(P) * 12).reshape(len(P), 12)
     j = np.roll(i, -1, 1)

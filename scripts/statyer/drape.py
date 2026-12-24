@@ -1,6 +1,6 @@
 """Dresses the statues, one garment at a time. Slow, so each is kept in a file of its own.
 
-blender -b -t 2 --python scripts/statyer/drape.py -- FOLDER dawn gown cloak fall
+blender -b -t 2 --python scripts/statyer/drape.py -- FOLDER dawn gown cloak
 blender -b -t 2 --python scripts/statyer/drape.py -- FOLDER seraph gown sleeves veil
 """
 
@@ -52,15 +52,10 @@ def dawn(folder, wanted):
         room.keep("gown", cloth.drape("gown", G, Q, held, 50, mass=0.35, bend=3.0), Q)
     if "cloak" in wanted:
         room.dress("gown")
-        cloth.wind((-0.10, 0.05, -1), 5.5, 1.2, 4)
+        cloth.wind((-0.10, 0.0, -1), 3.6, 1.0, 4)
         top = [(100, 1384, 52), (114, 1424, -6), (80, 1444, -72), (0, 1440, -98), (-78, 1454, -74), (-106, 1452, -10), (-86, 1424, 58)]
         C, Q, held = dress.mantle(top, dress.reach_of(room.worn("gown")[0]), 176, 11, folds=12, hem=202.0, open_from=112.0, open_to=250.0)
-        room.keep("cloak", cloth.drape("cloak", C, Q, held, 55, mass=0.4, bend=4.0), Q)
-    if "fall" in wanted:
-        room.dress("gown", "cloak")
-        cloth.wind((-0.1, 0, -1), 2.5, 0.5, 2)
-        F, Q, held = dress.fall([(236, 1166, -58), (241, 1164, 20), (233, 1132, 110), (222, 1110, 186)], (1, 0, 0.1), 500.0, 60, 7, 3, 20.0, 0.30)
-        room.keep("fall", cloth.drape("fall", F, Q, held, 36, mass=0.4, bend=20.0, tension=30.0), Q)
+        room.keep("cloak", cloth.drape("cloak", C, Q, held, 55, mass=0.4, bend=4.0, longer=0.05), Q)
 
 
 def seraph(folder, wanted):
@@ -75,10 +70,11 @@ def seraph(folder, wanted):
         room.dress("gown")
         V, F = [], []
         for k, (arm, seed) in enumerate(((s.LEFT, 5), (s.RIGHT, 9))):
-            line = np.vstack([arm[0] + [0, 14, 0], arm[1], arm[1] * 0.12 + arm[2] * 0.88 + [0, 0, 4]])
-            S, Q, held = dress.sleeve(line, [60, 64, 66, 72, 88], 56, seed, 4, 0.94, 8.0)
+            # From well in under the veil, so that no edge is seen at the shoulder.
+            line = np.vstack([arm[0] * [0.62, 1, 1] + [0, 26, -6], arm[0] + [0, 6, 0], arm[1], arm[1] * 0.10 + arm[2] * 0.90 + [0, -8, 4]])
+            S, Q, held = dress.sleeve(line, [52, 60, 66, 76, 100, 126], 66, seed, 5, 1.0, 13.0)
             F.append(Q + sum(len(v) for v in V))
-            V.append(cloth.drape("sleeve", S, Q, held, 36, mass=0.4, bend=14.0, tension=30.0))
+            V.append(cloth.drape("sleeve", S, Q, held, 42, mass=0.45, bend=6.0))
         room.keep("sleeves", np.concatenate(V), np.concatenate(F))
     if "veil" in wanted:
         room.dress("gown", "sleeves")

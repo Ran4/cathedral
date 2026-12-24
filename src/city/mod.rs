@@ -759,6 +759,7 @@ fn build_city(
     build_approach_monuments(
         &mut commands,
         &mut meshes,
+        &asset_server,
         &mut materials,
         &mut collision_world,
         trial,

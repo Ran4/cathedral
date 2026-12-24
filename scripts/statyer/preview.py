@@ -164,7 +164,7 @@ def main(argv):
         mats = {
             "bronze": plain("b", (0.0130, 0.0331, 0.0242) if a.who == "dawn" else (0.0044, 0.0055, 0.0055), 0.88 if a.who == "dawn" else 0.82, 0.42 if a.who == "dawn" else 0.5),
             "gold": plain("g", (0.83, 0.30, 0.013), 0.95, 0.24), "stone": plain("s", (0.296, 0.243, 0.162)),
-            "light": plain("l", (1, 0.5, 0.1), 0, 0.5, (1.0, 0.42, 0.06, 9)),
+            "light": plain("l", (1, 0.5, 0.1), 0, 0.5, (1.0, 0.36, 0.05, 3.4)),
         }
         for k in z.files:
             who, kind = k.split("/")
@@ -176,7 +176,7 @@ def main(argv):
         mats = {
             "bronze": material("bronze", a.pictures, "statue_bronze", 0.22, 0.56), "gold": material("gold", a.pictures, None, 0.75, 0.38),
             "stone": material("stone", a.pictures, "statue_stone", 0.0, 0.88), "mortar": material("mortar", a.pictures, None, 0.0, 1.0),
-            "light": material("light", a.pictures, None, 0, 0.5, (1.0, 0.42, 0.06, 9)),
+            "light": material("light", a.pictures, None, 0, 0.5, (1.0, 0.36, 0.05, 3.4)),
         }
     for name in a.views:
         eye, aim, wide, size, level = VIEWS[name]

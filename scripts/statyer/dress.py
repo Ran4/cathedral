@@ -135,21 +135,35 @@ def mantle(top, reach, cols, seed, folds=17, foot=14.0, open_from=98.0, open_to=
     return P.reshape(-1, 3), cloth.sheet(rows, cols, False), held.ravel()
 
 
-def fall(top, out, long, cols, seed, folds=6, deep=20.0, slant=0.0):
-    """A gathered end of cloth that hangs from an arm."""
+def fall(top, out, long, inside, folds=5, seed=0, cols=81, rows=46):
+    """The end of a cloak laid over an arm, shaped by hand: it goes over from the side of the body
+    and hangs outside in a few long folds that widen downwards, to a hem in zigzag."""
     line, way = along(top, cols)
     u = np.linspace(0, 1, cols)
-    wave = cloth.pleats(folds, seed)(u * 0.9999)
+    r = np.random.default_rng(seed)
+    broad = 1 + 0.35 * r.uniform(-1, 1, folds)
+    at = np.concatenate([[0], np.cumsum(broad)]) / broad.sum()
+    phase = np.interp(u, at, np.arange(folds + 1))
+    ridge, side = np.cos(2 * np.pi * phase), np.sin(2 * np.pi * phase)
+    ridge = np.sign(ridge) * np.abs(ridge) ** 0.75
     out = np.asarray(out, float) / np.linalg.norm(out)
-    rows = int(long / 10.5)
-    P = np.empty((rows, cols, 3))
-    for k in range(rows):
-        t = k / (rows - 1)
-        y = -t * long * (1 + slant * (u - 0.5))
-        P[k] = line + np.column_stack([0 * u, y, 0 * u]) + out * (5 + (6 + deep * smoothstep(0, 0.4, t)) * (1 + wave))[:, None]
-    held = np.zeros((rows, cols))
-    held[0] = 1
-    return P.reshape(-1, 3), cloth.sheet(rows, cols, False), held.ravel()
+    up = np.array([0.0, 1.0, 0.0])
+    over = 44.0
+    bend = np.linspace(-np.pi / 2, np.pi / 2, 11)
+    P = []
+    for t in np.linspace(1, 0, int(rows * 0.45))[:-1]:  # up along the inner side
+        deep = 3 + 10 * smoothstep(0, 0.6, t)
+        P.append(line - out * (over + deep * (1 + ridge))[:, None] - up * (t * inside * (1 + 0.05 * ridge))[:, None])
+    for a in bend:
+        P.append(line + (out * np.sin(a) + up * np.cos(a)) * (over + 3 * (1 + ridge))[:, None])
+    for t in np.linspace(0, 1, rows)[1:]:
+        deep = 3 + 21 * smoothstep(0, 0.55, t)
+        turn = 0.24 * smoothstep(0.1, 0.8, t) * side / folds * np.linalg.norm(line[-1] - line[0])
+        gather = (0.5 - u) * 34 * t
+        sag = 7 * np.exp(-((t - 0.13) / 0.07) ** 2) * np.sin(np.pi * u) + 5 * np.exp(-((t - 0.27) / 0.08) ** 2) * np.sin(np.pi * u)
+        y = t * long * (1 + 0.24 * (0.5 - u) + 0.055 * ridge * smoothstep(0.3, 1, t))
+        P.append(line + out * (over + deep * (1 + ridge) + sag)[:, None] - up * y[:, None] + way * (turn + gather)[:, None] - np.array([0, 0, 1.0]) * 26 * t**2)
+    return np.array(P).reshape(-1, 3), cloth.sheet(len(P), cols, False)
 
 
 def sleeve(arm, radii, cols, seed, folds=7, long=1.0, deep=8.0):
@@ -172,22 +186,23 @@ def sleeve(arm, radii, cols, seed, folds=7, long=1.0, deep=8.0):
     return P.reshape(-1, 3), cloth.sheet(n, cols, True), held.ravel()
 
 
-def veil(body, reach, cols, seed, crown=1764.0, folds=13, front=1428.0, side=1335.0, back=1235.0, step=8.0):
+def veil(body, reach, cols, seed, crown=1764.0, folds=11, front=1428.0, side=1330.0, back=1200.0, step=8.0):
     """A thin cloth over the head, close to the face and in folds beside and behind it."""
     turns = np.linspace(0, 2 * np.pi, cols, endpoint=False)
     wave = cloth.pleats(folds, seed)(turns / (2 * np.pi))
     ahead = np.maximum(np.cos(turns), 0)
     calm = smoothstep(0.55, 0.90, np.cos(turns))  # no folds before the face
     end = np.where(np.cos(turns) > 0, side + (front - side) * smoothstep(0.35, 0.80, ahead), side + (back - side) * smoothstep(0, 0.8, -np.cos(turns)))
+    end = end + 34 * wave * smoothstep(0.2, -0.3, np.cos(turns))  # an uneven hem behind
     end = end - 42 * np.exp(-((np.sin(turns) / 0.26) ** 2)) * (np.cos(turns) > 0)
-    heights = np.arange(crown - 46, back - 8, -step)
+    heights = np.arange(crown - 46, back - 60, -step)
     still = lambda P: np.minimum(body.skull(P), body.torso(P))
     r = round_radius(still, heights, turns, (0.0, -6.0), 300.0)
     worn = np.array([reach(np.full(cols, y), turns) for y in heights])
     r = np.where(heights[:, None] < 1470, np.maximum(r, worn + 12), r)
     r = np.maximum.accumulate(r, axis=0)
     low = np.clip((crown - heights) / 330, 0, 1)[:, None]
-    deep = (3 + 19 * smoothstep(0.15, 0.9, low)) * (1 - 0.93 * calm)
+    deep = (3 + (19 + 15 * smoothstep(0.1, -0.5, np.cos(turns))) * smoothstep(0.15, 0.9, low)) * (1 - 0.93 * calm)
     r = r + 5 + deep * (1 + wave)
     rows = len(heights)
     q = np.linspace(0, 1, rows)[:, None]

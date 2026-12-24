@@ -51,7 +51,7 @@ def wind(way, strength, noise, seed=1):
     return w
 
 
-def drape(name, V, Q, held, frames, mass=0.25, bend=0.4, tension=20.0, quality=8, apart=0.004, air=1.5, moving=None):
+def drape(name, V, Q, held, frames, mass=0.25, bend=0.4, tension=20.0, quality=8, apart=0.004, air=1.5, moving=None, longer=0.0):
     """Lets the sheet fall for so many frames. `held` is 1 where it is pinned."""
     m = bpy.data.meshes.new(name)
     m.from_pydata(to_blender(V).tolist(), [], np.asarray(Q).tolist())
@@ -76,6 +76,7 @@ def drape(name, V, Q, held, frames, mass=0.25, bend=0.4, tension=20.0, quality=8
     s.shear_stiffness, s.bending_stiffness = tension * 0.4, bend
     s.tension_damping = s.compression_damping = s.shear_damping = 8.0
     s.vertex_group_mass, s.pin_stiffness = "held", 1.0
+    s.shrink_min = -longer  # the cloth gives by so much
     k.distance_min, k.collision_quality = apart, 3
     k.use_self_collision, k.self_distance_min = True, apart
     c.point_cache.frame_start, c.point_cache.frame_end = 1, frames

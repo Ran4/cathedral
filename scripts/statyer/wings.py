@@ -16,8 +16,10 @@ def unit(v):
 
 
 def join(parts):
-    base = np.cumsum([0] + [len(v) for v, _ in parts])
-    return np.concatenate([v for v, _ in parts]), np.concatenate([t + b for (_, t), b in zip(parts, base)])
+    """Puts meshes together: points, triangles, and for feathers what `feather` says of each point."""
+    base = np.cumsum([0] + [len(p[0]) for p in parts])
+    out = [np.concatenate([p[0] for p in parts]), np.concatenate([p[1] + b for p, b in zip(parts, base)])]
+    return (*out, *(np.concatenate([p[k] for p in parts]) for k in range(2, len(parts[0]))))
 
 
 def skin(P):
@@ -37,14 +39,17 @@ def skin(P):
     return V, T
 
 
-BROAD = curve([0, 0.06, 0.20, 0.42, 0.68, 0.84, 0.93, 0.98, 1.0], [0.16, 0.26, 0.72, 1.0, 0.96, 0.78, 0.52, 0.24, 0.02])
-SHORT = curve([0, 0.10, 0.30, 0.55, 0.75, 0.90, 0.97, 1.0], [0.35, 0.66, 0.97, 1.0, 0.92, 0.62, 0.30, 0.02])
+BROAD = curve([0, 0.06, 0.20, 0.42, 0.68, 0.82, 0.90, 0.955, 0.985, 1.0], [0.20, 0.30, 0.74, 1.0, 0.97, 0.86, 0.70, 0.49, 0.28, 0.0])
+SHORT = curve([0, 0.10, 0.30, 0.55, 0.75, 0.88, 0.95, 0.985, 1.0], [0.45, 0.72, 0.97, 1.0, 0.94, 0.75, 0.52, 0.29, 0.0])
+VANE = {7: [-1, -0.56, -0.13, 0, 0.13, 0.56, 1], 5: [-1, -0.16, 0, 0.16, 1], 4: [-1, -0.33, 0.33, 1], 3: [-1, 0, 1]}
 
 
-def feather(root, tip, width, up, rows=13, across=7, thick=5.0, bow=0.05, curl=0.05, roll=0.0, lead=1, notches=0, seed=0, short=False):
-    """One feather: a shaft with a vane on each side, bowed in its plane and curled out of it.
+def feather(root, tip, width, up, rows=12, across=7, thick=5.0, bow=0.05, curl=0.05, roll=0.0, lead=1, notches=0, seed=0, short=False, shell=False):
+    """One feather: a raised shaft with a vane on each side, bowed in its plane and curled out of it.
 
-    `up` is the way its face looks; `lead` is the side of the narrow vane."""
+    `up` is the way its face looks; `lead` is the side of the narrow vane. A shell has no back, for
+    feathers that lie on others. With each point goes how far it is across and along the feather,
+    in millimetres, and which feather it is."""
     root, tip = np.asarray(root, float), np.asarray(tip, float)
     along = tip - root
     long = np.linalg.norm(along)
@@ -53,27 +58,35 @@ def feather(root, tip, width, up, rows=13, across=7, thick=5.0, bow=0.05, curl=0
     x = np.cross(y, z)
     c, s = np.cos(np.radians(roll)), np.sin(np.radians(roll))
     x, z = x * c + z * s, z * c - x * s
-    t = 1 - (1 - np.linspace(0, 1, rows)) ** 1.25
-    q = np.linspace(-1, 1, across)
+    end = [0.88, 0.94, 0.975, 0.993, 1.0] if rows > 8 else [0.90, 0.97, 1.0] if rows > 5 else [0.93, 1.0]
+    t = np.concatenate([np.linspace(0, 0.80 if rows > 8 else 0.76, rows - len(end)), end])
+    q = np.array(VANE[across], float)
     r = np.random.default_rng(seed)
     half = (SHORT if short else BROAD)(t) * width / 2
-    left, right = half * (0.72 if lead < 0 else 1.18), half * (1.18 if lead < 0 else 0.72)
-    if notches:  # where the vane has parted
-        for _ in range(notches):
-            at, side = r.uniform(0.45, 0.88), r.random() < 0.7
-            cut = 1 - r.uniform(0.12, 0.30) * np.exp(-(((t - at) / 0.022) ** 2))
-            if side:
-                left = left * cut
-            else:
-                right = right * cut
+    left, right = half * (0.74 if lead < 0 else 1.16), half * (1.16 if lead < 0 else 0.74)
+    for _ in range(notches):  # where the vane has parted
+        k, side = r.integers(rows // 2 - 1, rows - 4), r.random() < 0.7
+        (left if side else right)[k] *= 1 - r.uniform(0.14, 0.30)
     out = np.where(q[None] < 0, q[None] * left[:, None], q[None] * right[:, None])
-    shaft = 0.055 * width * (1 - 0.75 * t)
-    lift = shaft[:, None] * np.exp(-((q / 0.16) ** 2))[None] - 0.09 * width * (np.abs(q) ** 1.8)[None] * smoothstep(0, 0.4, t)[:, None]
-    body = thick * (1 - 0.72 * np.abs(q) ** 1.5)[None] * (1 - 0.55 * t)[:, None] / 2
-    line = root + along * t[:, None] + x * (lead * bow * long * np.sin(np.pi * np.clip(t, 0, 1)) )[:, None] + z * (curl * long * t**2)[:, None]
+    shaft = 0.078 * width * (1 - 0.72 * t)
+    lift = shaft[:, None] * (np.abs(q) < 0.05)[None] - 0.10 * width * (np.abs(q) ** 1.8)[None] * smoothstep(0, 0.4, t)[:, None]
+    body = thick * (1 - 0.80 * np.abs(q) ** 1.5)[None] * (1 - 0.65 * t)[:, None] / 2
+    line = root + along * t[:, None] + x * (lead * bow * long * np.sin(np.pi * t))[:, None] + z * (curl * long * t**2)[:, None]
     face = line[:, None] + x * out[..., None] + z * (lift + body)[..., None]
-    back = line[:, None] + x * out[..., None] + z * (lift * np.where(np.abs(q) < 0.3, -0.7, 1.0) - body)[..., None]
-    return skin(np.concatenate([face, back[:, ::-1][:, 1:-1]], 1))
+    n = len(q)
+    if shell:
+        i = np.arange(rows * n).reshape(rows, n)
+        a, b, d, e = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel()
+        T = np.concatenate([np.column_stack([a, b, d]), np.column_stack([b, e, d])])
+        V, wide = face.reshape(-1, 3), out
+    else:
+        back = line[:, None] + x * out[..., None] + z * (np.where(np.abs(q) < 0.05, -shaft[:, None] * 0.8, lift) - body)[..., None]
+        V, T = skin(np.concatenate([face, back[:, ::-1][:, 1:-1]], 1))
+        wide = np.concatenate([out, out[:, ::-1][:, 1:-1]], 1)
+    L = np.column_stack([wide.ravel(), np.repeat(t * long, wide.shape[1]), np.full(wide.size, float(seed))])
+    if not shell:
+        L = np.concatenate([L, [[0, 0, seed], [0, long, seed]]])
+    return V, T, L
 
 
 def tube(path, radii, sides=8, squash=1.0, flat=(0, 0, 1)):
@@ -98,94 +111,101 @@ def mix(points, n):
     return np.column_stack([np.interp(q, t, p[:, k]) for k in range(p.shape[1])])
 
 
-def wing(arm, tips, width, cup=0.00036, seed=0, between=1, fine=1.0, turned=0.0):
+def limb(line, radii, sides, seed):
+    V, T = tube(line, radii, sides, 0.92)
+    step = np.repeat(np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]), sides)
+    L = np.column_stack([np.tile(np.arange(sides) * 12.0, len(line)), step, np.full(len(step), float(seed))])
+    return V, T, np.concatenate([L, [[0, 0, seed], [0, step[-1], seed]]])
+
+
+def wing(arm, tips, width, cup=0.00036, seed=0, level="near"):
     """A left wing. `arm` runs from the shoulder over the elbow and the wrist to the end of the hand,
-    `tips` from the feather beyond the hand to the one next to the body, both in x and y; `arm`
-    has its depth as well."""
+    `tips` from the feather beyond the hand to the one next to the body, in x and y."""
     arm = np.asarray(arm, float)
     root = arm[0]
     r = np.random.default_rng(seed)
+    near, mid = level == "near", level == "mid"
 
     def deep(P):  # the wing is cupped, away from the front
-        far = np.linalg.norm(P[..., :2] - root[:2], axis=-1)
-        return root[2] - cup * far**2 + turned * (P[..., 0] - root[0])
+        return root[2] - cup * np.linalg.norm(P[..., :2] - root[:2], axis=-1) ** 2
 
     great = []
     for k, tip in enumerate(tips):
-        great.append((tip, 1.0))
+        great.append((np.asarray(tip, float), 1.0))
         if k + 1 < len(tips):
-            for j in range(between):
-                q = (j + 1) / (between + 1)
-                a, b = np.asarray(tip, float), np.asarray(tips[k + 1], float)
-                m = a * (1 - q) + b * q
-                great.append((root[:2] + (m - root[:2]) * 1.0, 0.0))
+            m = (np.asarray(tip, float) + np.asarray(tips[k + 1], float)) / 2
+            great.append((root[:2] + (m - root[:2]) * r.uniform(0.965, 1.03), 0.0))
     n = len(great)
     base = mix(arm[::-1], 60)
     # The great feathers spring from the hand and the forearm, close at the hand.
-    where = np.linspace(0, 1, n) ** 1.25 * 0.86
+    where = np.linspace(0.10, 1, n) ** 1.2 * 0.88
     origin = base[(where * 59).astype(int)]
     parts, ends = [], []
-    rows, across = int(round(15 * fine)), 7 if fine > 0.8 else 5
+    rows, across = (12, 7) if near else (8, 5) if mid else (5, 3)
     for k, ((tip, full), at) in enumerate(zip(great, origin)):
         end = np.array([tip[0], tip[1], 0.0])
         end[2] = deep(end) - 2.0 * k
         start = at + [0, 0, -1.6 * k]
         ends.append(end)
-        parts.append(feather(start, end, width * (1.0 if full else 0.94), (0, 0.0, 1), rows, across, 6.5, 0.035, -0.05, 9, 1, 2 if fine > 0.8 else 0, seed * 97 + k))
+        broad = width * (1.0 if full else 0.93) * np.clip(np.linalg.norm(end - start) / 330, 0.62, 1.0)
+        parts.append(feather(start, end, broad, (0, 0, 1), rows, across, 6.0, 0.035, -0.05, 9, 1, r.integers(0, 3) if near else 0, seed * 97 + k))
     ends = np.array(ends)
 
-    def row(count, share, broad, off, long_seed, scatter, turn, start=0.0, stop=0.95, thick=4.5):
+    def row(count, share, broad, off, first, scatter, start, stop):
         for face in (1, -1):
-            q = np.linspace(start, stop, count)
-            for k, v in enumerate(q):
+            for k, v in enumerate(np.linspace(start, stop, count)):
                 a = base[int(v * 59)]
                 e = np.array([np.interp(v / 0.95 * (n - 1), np.arange(n), ends[:, j]) for j in range(3)])
                 go = (e - a) * share * r.uniform(1 - scatter, 1 + scatter)
                 lay = np.array([0, 0, face * off])
                 tip = a + go + lay * 0.55
                 tip[2] += (deep(tip) - deep(a)) * 0.6
-                parts.append(feather(a + lay, tip, broad * r.uniform(0.94, 1.06), (0, 0, face), max(5, int(round(9 * fine))), 5, thick, 0.03 * face, -0.03, 8 * face, face, 0, long_seed + k, True))
+                parts.append(feather(a + lay, tip, broad * r.uniform(0.94, 1.06), (0, 0, face), 7 if near else 5, 5 if near else 3, 4.5, 0.03 * face, -0.03, 8 * face, face, 0, first + k + 500 * (face < 0), True, True))
 
     count = int(round(1.25 * n))
-    row(count, 0.50, width * 0.76, 9.0, seed + 1000, 0.05, 0, 0.10, 0.97)
-    row(count + 1, 0.30, width * 0.66, 14.0, seed + 2000, 0.07, 0, 0.07, 0.98)
-    if fine > 0.6:
-        row(count + 3, 0.165, width * 0.52, 18.0, seed + 3000, 0.09, 0, 0.04, 1.0)
-    # The arm itself, with scales of small feathers over it.
-    steps = 16
+    if level != "far":
+        row(count, 0.50, width * 0.80, 9.0, seed * 97 + 1000, 0.05, 0.10, 0.97)
+        row(count + 1, 0.31, width * 0.70, 15.0, seed * 97 + 2000, 0.07, 0.07, 0.98)
+    if near:
+        row(count + 3, 0.17, width * 0.56, 20.0, seed * 97 + 3000, 0.09, 0.03, 1.0)
+    # The arm itself, with small feathers over it like the scales of a fish.
+    steps = 18 if near else 8
     line = mix(arm, steps)
     s = np.linspace(0, 1, steps)
-    parts.append(tube(line, ARM(s), 10, 0.92))
-    if fine > 0.7:
-        for ring in range(steps - 2):
-            p, w = line[ring + 1], unit(line[min(ring + 2, steps - 1)] - line[ring])
-            thick = ARM(s[ring + 1])
-            for j in range(7):
-                a = 2 * np.pi * (j + 0.5 * (ring % 2)) / 7
-                x = unit(np.cross(w, [0, 0, 1.0]))
-                z = np.cross(x, w)
-                o = x * np.cos(a) + z * np.sin(a) * 0.85
-                down = unit(w * 0.30 + unit(ends[n // 2] - p) * 0.9)
-                go = unit(down - o * (down @ o) * 0.8)
-                parts.append(feather(p + o * thick * 1.0 - go * thick * 0.4, p + o * thick * 0.96 + go * thick * 1.8, thick * 1.35, o, 6, 5, 3.0, 0, 0.0, 0, 1, 0, ring * 7 + j, True))
-    # The long feathers of the shoulder, over the place where the wing leaves the back.
-    inner = ends[-1]
-    for face in (1, -1):
-        for k in range(5):
-            q = k / 4
-            a = line[1] * (1 - q) + line[4] * q + [0, 0, face * 30]
-            go = unit(inner * (1 - 0.35 * q) + ends[n // 2] * 0.35 * q - a)
-            tip = a + go * (150 - 20 * abs(k - 2)) + [0, 0, -face * 14]
-            parts.append(feather(a, tip, width * 0.78, (0, 0, face), max(6, int(10 * fine)), 5, 5.0, 0.02 * face, -0.03, 6 * face, face, 0, seed + 4000 + k, True))
+    parts.append(limb(line, ARM(s) * (1.0 if near else 1.14), 10 if near else 7, seed * 97 + 90))
+    if near:
+        inner = ends[-1]
+        for ring in range(steps - 1):
+            p, w = line[ring], unit(line[ring + 1] - line[max(ring - 1, 0)])
+            thick = ARM(s[ring])
+            x = unit(np.cross(w, [0, 0, 1.0]))
+            z = np.cross(x, w)
+            sides = 8 if thick > 30 else 7
+            for j in range(sides):
+                a = 2 * np.pi * (j + 0.5 * (ring % 2)) / sides
+                o = x * np.cos(a) + z * np.sin(a) * 0.92
+                # Out along the wing near the hand, and down over the back near the body.
+                q = s[ring]
+                aim = unit(unit(ends[int((1 - q) * (n - 1))] - p) * 0.8 + w * 0.55 * q)
+                go = unit(aim - unit(o) * (aim @ unit(o)))
+                parts.append(feather(p + o * thick * 1.00 - go * 6, p + o * thick * 1.05 + go * max(thick * 1.75, 30), max(thick * 1.25, 22), o, 5, 4, 3.0, 0, -0.06, 0, 1, 0, seed * 97 + 4000 + ring * 9 + j, True, True))
+        # The long feathers of the shoulder, over the place where the wing leaves the back.
+        for face in (1, -1):
+            for k in range(7):
+                q = k / 6
+                a = line[1] * (1 - q) + line[6] * q + [0, 0, face * ARM(s[3]) * 0.9]
+                go = unit(inner * (1 - 0.35 * q) + ends[n // 2] * 0.35 * q - a)
+                tip = a + go * (165 - 14 * abs(k - 2)) + [0, 0, -face * 20]
+                parts.append(feather(a, tip, width * 0.80, (0, 0, face), 7, 5, 5.0, 0.02 * face, -0.03, 6 * face, face, 0, seed * 97 + 8000 + k + 20 * (face < 0), True, True))
     return join(parts)
 
 
-ARM = curve([0, 0.12, 0.3, 0.5, 0.65, 0.85, 1.0], [46, 43, 34, 27, 24, 17, 7])
+ARM = curve([0, 0.10, 0.26, 0.46, 0.65, 0.85, 1.0], [58, 53, 39, 29, 24, 17, 8])
 
 
 def mirrored(mesh):
-    V, T = mesh
-    return V * [-1, 1, 1], T[:, ::-1]
+    V, T, L = mesh
+    return V * [-1, 1, 1], T[:, ::-1], L + [0, 0, 20000]
 
 
 def spots(points):
@@ -193,19 +213,19 @@ def spots(points):
     return [(x / 0.012, (y - 3.0) / 0.012) for x, y in points]
 
 
-def dawn(fine=1.0):
+def dawn(level="near"):
     tips = spots([(2.5, 27.0), (3.55, 26.0), (4.35, 24.65), (4.80, 22.9), (4.52, 21.0), (3.9, 19.5)])
-    w = wing([(52, 1420, -78), (112, 1500, -112), (166, 1668, -104), (188, 1776, -96)], tips, 84, seed=3, fine=fine)
+    w = wing([(52, 1420, -78), (112, 1500, -112), (166, 1668, -104), (188, 1776, -96)], tips, 84, seed=3, level=level)
     return [w, mirrored(w)]
 
 
-def seraph(fine=1.0):
+def seraph(level="near"):
     upper = spots([(1.72, 29.8), (2.45, 29.2), (3.1, 28.35), (3.65, 27.2), (3.9, 25.9)])
     middle = spots([(4.15, 25.3), (4.72, 24.2), (4.95, 22.85), (4.78, 21.45), (4.35, 20.2)])
     lower = spots([(2.9, 8.3), (3.6, 10.15), (4.05, 12.2), (4.3, 14.4), (4.25, 16.4)])
     parts = [
-        wing([(44, 1470, -84), (100, 1580, -104), (126, 1780, -98), (138, 1930, -92)], upper, 86, seed=11, fine=fine, cup=0.00016),
-        wing([(54, 1400, -74), (130, 1430, -98), (214, 1560, -92), (262, 1660, -86)], middle, 84, seed=12, fine=fine, cup=0.00026),
-        wing([(56, 1345, -72), (112, 1250, -98), (164, 1040, -92), (186, 890, -84)], lower, 88, seed=13, fine=fine, cup=0.00010),
+        wing([(44, 1470, -84), (100, 1580, -104), (126, 1780, -98), (138, 1930, -92)], upper, 86, 0.00016, 11, level),
+        wing([(54, 1400, -74), (130, 1430, -98), (214, 1560, -92), (262, 1660, -86)], middle, 84, 0.00026, 12, level),
+        wing([(56, 1345, -72), (112, 1250, -98), (164, 1040, -92), (186, 890, -84)], lower, 88, 0.00010, 13, level),
     ]
     return parts + [mirrored(p) for p in parts]

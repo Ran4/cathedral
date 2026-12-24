@@ -12,6 +12,7 @@ assets/textures/gaunt_*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/places/*.bin filter=lfs diff=lfs merge=lfs -text
 assets/textures/sluice_*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/coswald_*.ktx2 filter=lfs diff=lfs merge=lfs -text
+assets/textures/statue_*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/city/old_sluice.bin filter=lfs diff=lfs merge=lfs -text
 assets/city/streets_*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/street_*.ktx2 filter=lfs diff=lfs merge=lfs -text
