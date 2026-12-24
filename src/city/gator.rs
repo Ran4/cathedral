@@ -50,9 +50,9 @@ const WASHES: [Choice; 9] = [
     ([0.160, 0.122, 0.080], 3.0), // dirty yellow
     ([0.115, 0.100, 0.083], 3.0), // smoke
     // Every fifth house or so has a colour that one remembers.
-    ([0.240, 0.158, 0.070], 2.4), // ochre
-    ([0.205, 0.112, 0.072], 1.6), // brick dust in the lime
-    ([0.138, 0.152, 0.090], 1.6), // green earth
+    ([0.235, 0.160, 0.078], 2.4), // ochre
+    ([0.200, 0.122, 0.082], 1.6), // brick dust in the lime
+    ([0.148, 0.151, 0.100], 1.6), // green earth
 ];
 /// What the material of the plaster gives back: its picture, on average, times its colour.
 const PLASTER: Colour = [0.370, 0.297, 0.178];
@@ -620,7 +620,8 @@ struct Paving {
     /// Only the meshes that begin with one of these, or all of them if there are none.
     only: &'static [&'static str],
     laid: Laid,
-    /// The colour it is seen in, times the pictures of the stones.
+    /// The colour it is seen in, times the pictures of the stones and what the shader makes of
+    /// them.
     colour: Colour,
     /// How much dirt lies there. On worked stone it is lichen.
     dirt: f32,
@@ -661,11 +662,9 @@ impl Paving {
 
 impl Sources {
     pub fn of(city: &CityMaterials) -> Self {
-        // As light on average as bare earth and cobbles were made in `create_materials`, or
-        // they are black in the shade.
-        let earth = [0.603, 0.571, 0.508];
-        let cobbles = [0.810, 0.800, 0.770];
-        let flags = [0.460, 0.450, 0.430];
+        // The picture of the ground says what lies where, over the edges of the meshes, so the
+        // shader has the colours too: STREET, YARD and SQUARE.
+        let asked = [1.0; 3];
         // Wash comes off plaster, and moss grows on a roof. The picture of the fieldstone is
         // redder than the stone of the city.
         let plaster = Vec4::new(1.0, 0.0, 0.0, 1.0);
@@ -691,13 +690,13 @@ impl Sources {
         };
         Self {
             streets: [
-                paving(&city.ground, Laid::Asked, earth, WetResponse::GROUND),
-                paving(&city.yard, Laid::Asked, earth, WetResponse::GROUND),
-                paving(&city.cobbles, Laid::Cobbles, cobbles, WetResponse::GROUND),
+                paving(&city.ground, Laid::Asked, asked, WetResponse::GROUND),
+                paving(&city.yard, Laid::Asked, asked, WetResponse::GROUND),
+                paving(&city.cobbles, Laid::Cobbles, asked, WetResponse::GROUND),
                 Paving {
                     only: &["Named paved places", "Old Sluice paving"],
                     dirt: 1.15,
-                    ..paving(&city.paving, Laid::Flags, flags, WetResponse::PAVING)
+                    ..paving(&city.paving, Laid::Flags, asked, WetResponse::PAVING)
                 },
                 Paving {
                     only: &["Terrace coping"],
@@ -718,7 +717,7 @@ impl Sources {
                 paving(
                     &city.paving,
                     Laid::Dressed,
-                    flags.map(|channel| channel * 1.6),
+                    [0.736, 0.720, 0.688],
                     WetResponse::PAVING,
                 ),
                 // The carts throw the dirt of the Cut over its banks.
@@ -727,7 +726,7 @@ impl Sources {
                     ..paving(
                         &city.cut_margin,
                         Laid::Flags,
-                        [0.420, 0.410, 0.385],
+                        [0.840, 0.838, 0.824],
                         WetResponse::PAVING,
                     )
                 },
