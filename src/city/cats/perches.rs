@@ -9,7 +9,7 @@ use bevy::{math::vec3, prelude::*};
 use super::{CAT_ROOF_ANCHORS, MeshData, Perches, model::Coat};
 use crate::city::{
     Building, CityPlan, OpeningKind, add_awning_batten, add_barrel, add_building_roof,
-    add_oriented_box, building_verticals, jetty_bands, plan, plan_facade_openings,
+    add_oriented_box, building_verticals, ilvane, jetty_bands, plan, plan_facade_openings,
 };
 
 #[derive(Clone, Copy)]
@@ -124,6 +124,10 @@ fn facade(b: &Building, edge: usize, along: Option<f32>) -> Transform {
 }
 
 fn roof(b: &Building, voice: Vec3) -> Transform {
+    if b.id == ilvane::CHAPEL {
+        let (tip, out) = ilvane::tip(b);
+        return frame(tip, out);
+    }
     let (base, eave) = building_verticals(b);
     if b.id == "named_gaunt_house" {
         // The voice is exactly above the inset passage wall. The flat

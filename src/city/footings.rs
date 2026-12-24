@@ -214,16 +214,17 @@ impl<'a> Foot<'a> {
             if length < 0.01 {
                 continue;
             }
-            let doorway = openings[edge]
+            let doorways: Vec<_> = openings[edge]
                 .iter()
                 .filter(|o| matches!(o.kind, OpeningKind::Door | OpeningKind::HomeDoor))
-                .find(|door| door.min_y() < 0.0)
+                .filter(|door| door.min_y() < 0.0)
                 .map(|door| {
                     let half = door.width * 0.5;
                     ([door.along - half, door.along + half], door.min_y())
-                });
+                })
+                .collect();
             let mut stations: Vec<f32> = lands.iter().map(|[along, _]| *along).collect();
-            stations.extend(doorway.iter().flat_map(|(sides, _)| *sides));
+            stations.extend(doorways.iter().flat_map(|(sides, _)| *sides));
             stations.sort_by(f32::total_cmp);
 
             // Wound like the wall above, so that both take the same light.
@@ -235,12 +236,10 @@ impl<'a> Foot<'a> {
                 let middle = (from + to) * 0.5;
                 // The wall itself goes on this far below the shell.
                 let under = -WALL_BELOW_FOOT_M;
-                let top = match doorway {
-                    Some(([left, right], sill)) if left < middle && middle < right => {
-                        sill.min(under)
-                    }
-                    _ => under,
-                };
+                let doorway = doorways
+                    .iter()
+                    .find(|([left, right], _)| *left < middle && middle < *right);
+                let top = doorway.map_or(under, |(_, sill)| sill.min(under));
                 let lands = [from, to].map(|along| self.land(edge, along));
                 let lowest = lands[0].min(lands[1]);
                 // The edge of a terrace can be anywhere between the two.

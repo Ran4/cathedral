@@ -21,7 +21,9 @@ mod footings;
 mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
+pub(crate) mod gaunt;
 pub(crate) mod home_doors;
+mod ilvane;
 mod laundry;
 mod market_stalls;
 mod marks;
@@ -130,7 +132,13 @@ impl Plugin for CityPlugin {
             // city build just populated.
             .add_systems(
                 Startup,
-                (build_city, vermin::spawn_vermin, marks::spawn_marks).chain(),
+                (
+                    build_city,
+                    ilvane::stand,
+                    vermin::spawn_vermin,
+                    marks::spawn_marks,
+                )
+                    .chain(),
             )
             .add_systems(
                 Update,
@@ -182,6 +190,7 @@ impl Plugin for CityPlugin {
         dev_house::add_door_sync(app);
         dung_heap::install(app);
         fishing_rod::install(app);
+        gaunt::install(app);
         laundry::install(app);
         missing_hen::install(app);
         morris::install(app);
@@ -546,6 +555,17 @@ fn build_city(
         &mut materials,
         &city_materials,
         trial,
+    );
+    ilvane::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &plan,
+        &mut collision_world,
+        &ground,
+        &lift,
     );
     sluice::spawn(
         &mut commands,
@@ -1326,6 +1346,12 @@ fn build_buildings(
             .copied()
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
+        gaunt::wall_up(building, &mut openings);
+        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
+        let carved = ilvane::carves(&building.id);
+        if carved {
+            openings.iter_mut().for_each(Vec::clear);
+        }
         let foot = footings::Foot::new(building, lift(&building.id), ground);
         foot.fit(&mut openings, landing(&building.id), |at| {
             cut_profile.ground_lift(at.x, at.y)
@@ -1333,12 +1359,14 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
+        let cut = gaunt::cut(building, &openings);
         let is_sluice = building.id == sluice::HOUSE;
         if is_sluice {
             sluice::keep_door(&mut openings);
-        } else {
+        } else if !carved {
             // The base is fieldstone, whatever the house is of.
-            foot.draw(&mut bases, &openings, house_stone(tint));
+            let openings = cut.as_ref().unwrap_or(&openings);
+            foot.draw(&mut bases, openings, house_stone(tint));
         }
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
@@ -1363,6 +1391,7 @@ fn build_buildings(
                     .polygon
                     .clone()
             }
+            None if carved => building.polygon.clone(),
             // Its walls and roofs are `sluice`'s own.
             None if is_sluice => building.polygon.clone(),
             None => {
@@ -1375,14 +1404,14 @@ fn build_buildings(
                     eave_y,
                     foot.plinth(),
                     tint,
-                    &openings,
+                    cut.as_ref().unwrap_or(&openings),
                 );
                 building.polygon.clone()
             }
         };
 
         // The Bellstand tower ends in an authored open belfry, not a gable.
-        let roof_height = if building.id == "named_bellstand_tower" {
+        let roof_height = if building.id == "named_bellstand_tower" || carved {
             0.0
         } else if is_sluice {
             chimney_anchors.extend(sluice::chimneys(trial));
@@ -1413,6 +1442,15 @@ fn build_buildings(
             }
             roof_height
         };
+        if building.id == ilvane::CELL {
+            let seed = stable_hash("smoke-named_anchorhold-0");
+            chimney_anchors.push(smoke::ChimneyAnchor {
+                top: ilvane::flue(building),
+                seed,
+                early: smoke::early_hearth(seed, &building.use_name),
+                cold: false,
+            });
+        }
         // The hole stays full height. Only the leaf and its ledge are low.
         if building.id == oven::BUILDING
             && let Some(edge) = door_edge
@@ -1484,12 +1522,12 @@ fn build_buildings(
         if is_sluice {
             sluice::stand(collision_world, trial);
         } else {
-            add_footprint_colliders(
-                collision_world,
-                &building.polygon,
-                base_y + foot.depth(),
-                eave_y + roof_height,
-            );
+            let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
+            let rise = |at: Vec2| ground(at) - lift(&building.id);
+            let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+                add_footprint_colliders(collision_world, &building.polygon, bottom, top);
+            }
             if let Some(view) = trial {
                 collision_world.trial_lift(solids, view.town_lift(&building.id));
             }
@@ -3581,7 +3619,7 @@ fn build_named_details(
     build_stone_house(commands, meshes, materials, collision_world, trial);
     build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_charnel_and_ilvane_details(commands, meshes, materials, trial);
+    build_charnel_door(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
         meshes,
@@ -4702,7 +4740,7 @@ fn build_parish_towers(
     }
 }
 
-fn build_charnel_and_ilvane_details(
+fn build_charnel_door(
     commands: &mut Commands,
     meshes: &CityMeshes,
     materials: &CityMaterials,
@@ -4710,27 +4748,12 @@ fn build_charnel_and_ilvane_details(
 ) {
     let door = Vec3::new(-189.58, 1.35, -248.6);
     let lintel = Vec3::new(-189.7, 2.95, -248.6);
-    let chapel_door = Vec3::new(122.0, 1.7, -38.85);
-    let squint = Vec3::new(145.86, 2.0, -64.4);
-    let shelf = Vec3::new(146.05, 1.05, -64.4);
-    let [door, lintel, chapel_door, squint, shelf] = {
-        let lift = |id: &str| Vec3::Y * trial.map_or(0., |view| view.town_lift(id));
-        let charnel = lift("named_charnel_house");
-        let chapel = lift("named_ilvane_chapel");
-        let cell = lift("named_anchorhold");
-        [
-            door + charnel,
-            lintel + charnel,
-            chapel_door + chapel,
-            squint + cell,
-            shelf + cell,
-        ]
-    };
+    let lift = Vec3::Y * trial.map_or(0., |view| view.town_lift("named_charnel_house"));
     spawn_box_named(
         commands,
         meshes,
         &materials.dark_wood,
-        door,
+        door + lift,
         Vec3::new(0.16, 2.7, 1.65),
         "Saint Maren's charnel door",
     );
@@ -4738,36 +4761,9 @@ fn build_charnel_and_ilvane_details(
         commands,
         meshes,
         &materials.limestone,
-        lintel,
+        lintel + lift,
         Vec3::new(0.5, 0.45, 2.4),
         "Saint Maren's worn charnel lintel",
-    );
-
-    // The chapel's public openings are visibly mortared; the occupied cell's
-    // tiny north-facing squint is the sole living aperture.
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.church_stone,
-        chapel_door,
-        Vec3::new(2.6, 3.4, 0.22),
-        "Mortared Ilvane Chapel door",
-    );
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.window,
-        squint,
-        Vec3::new(0.12, 0.65, 0.45),
-        "Ilvane anchorhold north squint",
-    );
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.timber,
-        shelf,
-        Vec3::new(0.55, 0.15, 1.2),
-        "Ilvane anchorhold alms shelf",
     );
 }
 
@@ -11517,15 +11513,14 @@ mod tests {
                 "modest bell tower",
                 "parish tower reserve",
                 "bell-stage",
-                "Mortared Ilvane Chapel",
             ];
             if church.iter().any(|part| name.contains(part)) {
                 assert!((red / walls - HOUSE_STONE).abs() < 0.001, "{name}");
                 parts += 1;
             }
         }
-        // Five towers with four posts and four rails each, and the chapel's walled door.
-        assert_eq!(parts, 5 * 9 + 1);
+        // Five towers with four posts and four rails each.
+        assert_eq!(parts, 5 * 9);
     }
 
     /// The highest face of a mesh over a place, if it has one there.
