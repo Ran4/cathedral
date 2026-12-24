@@ -20,8 +20,8 @@ use crate::{
 
 /// Where the room begins to give way to its dusk, and where it has gone, in metres.
 pub(super) const BEYOND: [f32; 2] = [138.0, 165.0];
-/// What an eye right before the door makes of the room at noon out there, and what the lamps add
-/// at any hour. It is darker than the room itself, or the door would look walled up.
+/// What an eye far off, straight before the door, makes of the room at noon, and what the lamps
+/// add at any hour. It is darker than the room itself, or the door would look walled up.
 const DUSK: LinearRgba = LinearRgba::rgb(0.1, 0.068, 0.041);
 const LAMPS: LinearRgba = LinearRgba::rgb(0.02, 0.009, 0.003);
 

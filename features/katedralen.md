@@ -45,13 +45,13 @@ Förlaga: `lore/inspiration_images/places/the_lanthorn/the_lanthorn_001.png` (ut
 
 ## Budget
 
-| Trianglar, räknade i en modell av koden | Antal | Tak i proven |
+| Trianglar, provloggen i bygge 34 och sista omgångens skillnad | Antal | Tak i proven |
 |---|---|---|
-| Ute | 536 336 | 540 000 |
-| Rummet | 432 079 | 450 000 |
-| Allt inne, med lampor och glas | 473 749 | 480 000 |
+| Ute | 536 356 | 540 000 |
+| Rummet | 436 331 | 450 000 |
+| Allt inne, med lampor och glas | 478 001 | 480 000 |
 
-Lägg inte till något ute utan att ta bort något annat.
+Lägg inte till något, ute eller inne, utan att ta bort något annat.
 
 ## Medvetet lämnat
 

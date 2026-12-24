@@ -809,7 +809,7 @@ fn main_portal(b: &mut Works) {
     round_light(b, w, vec2(0., 19.9), 0.8, PORCH - 0.05);
 }
 
-/// Under the feet of a saint against a shaft, down from its top.
+/// Under the feet of a saint against a shaft or a flat wall, down from its top.
 const BRACKET: [Span; 5] = [
     [0.08, -0.46],
     [0.2, -0.21],

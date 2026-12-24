@@ -104,8 +104,8 @@ pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f
 }
 
 /// A rounded limb. With each place along it go how thick it is there, how much further its
-/// underside hangs down and how bright it is to look at. The seam is on the side of the wall.
-/// Gives back its last ring.
+/// underside hangs down and how bright it is to look at. The seam of an arm is on the side of
+/// the wall. Gives back its last ring.
 fn tube(
     m: &mut Carving,
     f: &Figure,
@@ -138,13 +138,13 @@ fn sleeve(m: &mut Carving, f: &Figure, [shoulder, elbow, wrist, tip]: [Vec3; 4])
     let arm = [
         (shoulder, 0.055, 0., 0.9),
         (
-            shoulder.lerp(elbow, 0.5) + f.w.out * (0.012 * f.k),
-            0.064,
+            shoulder.lerp(elbow, 0.45) + f.w.out * (0.012 * f.k),
+            0.062,
             0.,
             1.,
         ),
-        (elbow - up * 0.004, 0.048, 0.2, 0.95),
-        (elbow.lerp(wrist, 0.7), 0.052, 0.8, 0.9),
+        (elbow - up * 0.004, 0.044, 0., 0.95),
+        (elbow.lerp(wrist, 0.75), 0.05, 0.7, 0.9),
         (wrist, 0.056, 1.7, 1.),
     ];
     let cuff = tube(m, f, 6, &arm);
