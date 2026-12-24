@@ -44,6 +44,17 @@ fn near(look: &AppearanceSnapshot, tailoring: Tailoring) -> BodyForm {
     }
 }
 
+/// All the ways somebody like this can be dressed, seen near by.
+fn dressed(look: &AppearanceSnapshot, tailoring: Tailoring) -> impl Iterator<Item = BodyForm> + use<> {
+    let form = near(look, tailoring);
+    (0..tailoring.cuts()).map(move |cut| BodyForm { cut, ..form })
+}
+
+/// Everybody on their feet, in all the ways there are.
+fn standing() -> impl Iterator<Item = (AppearanceSnapshot, BodyForm)> {
+    looks().flat_map(|look| dressed(&look, Tailoring::of(&look)).map(move |form| (look.clone(), form)))
+}
+
 /// The joints of a standing or walking figure, composed as the hierarchy does it.
 fn stand(rest: &RestPose, pose: &PoseDeltas) -> [Affine3A; 14] {
     let at = |delta: &JointDelta, rest: &Transform| delta.over(rest).compute_affine();
@@ -132,12 +143,10 @@ fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
             } else {
                 HEAD_CENTER_ABOVE_NECK - HEAD_HALF_HEIGHT
             };
-        for tailoring in cuts(&look) {
+        for standing in cuts(&look).into_iter().flat_map(|t| dressed(&look, t)) {
+            let tailoring = standing.tailoring;
             for detail in [Near, Mid, Far] {
-                let form = BodyForm {
-                    detail,
-                    ..BodyForm::of(&look, tailoring)
-                };
+                let form = BodyForm { detail, ..standing };
                 let (vertices, triangles) = tailor(form);
                 let sole = vertices.iter().map(|v| v.at.y).fold(f32::MAX, f32::min);
                 assert!((sole - GROUND_Y).abs() < 0.002, "{form:?} stands at {sole}");
@@ -174,11 +183,8 @@ fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
 fn no_part_of_a_body_or_a_hand_is_inside_out() {
     for look in looks() {
         let tailoring = Tailoring::of(&look);
-        for detail in [Near, Mid, Far] {
-            let form = BodyForm {
-                detail,
-                ..BodyForm::of(&look, tailoring)
-            };
+        for (form, detail) in dressed(&look, tailoring).flat_map(|f| [Near, Mid, Far].map(|d| (f, d))) {
+            let form = BodyForm { detail, ..form };
             let (vertices, triangles) = tailor(form);
             let at: Vec<_> = vertices.iter().map(|v| v.at).collect();
             let corners = triangles.iter().map(|&k| usize::from(k));
@@ -202,13 +208,13 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
                     piece => panic!("{form:?}: {piece:?} is inside out near {}", first.at),
                 }
             }
-            let wide = look.outfit == OutfitClass::Notable;
-            let apron = tailoring != Tailoring::Child
-                && match look.outfit {
-                    OutfitClass::Craftsman => true,
-                    OutfitClass::Merchant | OutfitClass::Laborer => look.build == Build::Female,
-                    _ => false,
-                };
+            let cut = Cut::of(form);
+            let wide = match look.outfit {
+                OutfitClass::Notable => cut.wears(SLEEVES),
+                OutfitClass::Cleric => cut.wears(OTHERS),
+                _ => false,
+            };
+            let apron = tailoring != Tailoring::Child && cut.wears(APRON);
             assert_eq!(linings, 2 * usize::from(wide), "{form:?}");
             assert_eq!(backs, usize::from(apron && detail != Far), "{form:?}");
         }
@@ -239,26 +245,21 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
 
 #[test]
 fn bodies_get_cheaper_with_distance_and_long_skirts_are_known() {
-    for look in looks() {
-        let count = |detail| {
-            let form = BodyForm {
-                detail,
-                ..BodyForm::of(&look, Tailoring::of(&look))
-            };
-            tailor(form).1.len() / 3
-        };
+    for (look, form) in standing() {
+        let count = |detail| tailor(BodyForm { detail, ..form }).1.len() / 3;
         let [fine, middling, coarse] = [Near, Mid, Far].map(count);
         assert!(
             fine < 8_000 && middling < 2_600 && coarse < 560,
-            "{look:?}: {fine} {middling} {coarse}"
+            "{form:?}: {fine} {middling} {coarse}"
         );
-        let hem = tailor(near(&look, Tailoring::of(&look)))
+        let hem = tailor(form)
             .0
             .iter()
             .filter(|v| v.piece() == Piece::Skirt && v.kind & 7 != PLAIN)
             .map(|v| v.at.y)
             .fold(f32::MAX, f32::min);
-        assert_eq!(is_long(&look), hem < -0.6, "{look:?}: {hem}");
+        assert_eq!(is_long(&look), hem < -0.6, "{form:?}: {hem}");
+        assert!(hem > GROUND_Y + 0.05, "{form:?}: {hem}");
     }
 }
 
@@ -266,8 +267,8 @@ fn bodies_get_cheaper_with_distance_and_long_skirts_are_known() {
 /// here and in clothes.py have come apart.
 #[test]
 fn sleeves_follow_the_arm_to_the_hand() {
-    for look in looks() {
-        let (vertices, _) = tailor(near(&look, Tailoring::of(&look)));
+    for (look, form) in standing() {
+        let (vertices, _) = tailor(form);
         let rest = rest_pose(&figure_scales(&look), 1.0);
         let mut pose = PoseDeltas::at_ease(&rest, 3);
         apply_offer(&mut pose, 1.0, 0.3, 0.1);
@@ -284,9 +285,9 @@ fn sleeves_follow_the_arm_to_the_hand() {
                 .collect();
             assert!(end.len() >= 8);
             let middle = end.iter().sum::<Vec3>() / end.len() as f32;
-            assert!(middle.xz().length() < 0.012, "{look:?} {piece:?}: {middle}");
+            assert!(middle.xz().length() < 0.012, "{form:?} {piece:?}: {middle}");
             let reach = end.iter().map(|p| p.y).fold(f32::MAX, f32::min);
-            assert!((reach - WRIST_Y).abs() < 0.03, "{look:?} {piece:?}: {reach}");
+            assert!((reach - WRIST_Y).abs() < 0.03, "{form:?} {piece:?}: {reach}");
         }
     }
 }
@@ -295,8 +296,8 @@ fn sleeves_follow_the_arm_to_the_hand() {
 /// covered stays covered.
 #[test]
 fn the_legs_stay_inside_the_cloth_through_a_stride() {
-    for look in looks() {
-        let (vertices, triangles) = tailor(near(&look, Tailoring::of(&look)));
+    for (look, form) in standing() {
+        let (vertices, triangles) = tailor(form);
         let hem = skirt(&vertices, &triangles);
         let rest = rest_pose(&figure_scales(&look), 1.0);
         for step in 0..8 {
@@ -322,7 +323,7 @@ fn the_legs_stay_inside_the_cloth_through_a_stride() {
                 if let Some(out) = cloth(&points, &hem, p) {
                     assert!(
                         out > p.xz().length() - 0.006,
-                        "{look:?} at {phase}: {p} outside {out}"
+                        "{form:?} at {phase}: {p} outside {out}"
                     );
                 }
             }
@@ -333,8 +334,8 @@ fn the_legs_stay_inside_the_cloth_through_a_stride() {
 /// Idle hands hang beside the skirts and not inside them.
 #[test]
 fn idle_hands_clear_the_skirts() {
-    for look in looks() {
-        let (vertices, triangles) = tailor(near(&look, Tailoring::of(&look)));
+    for (look, form) in standing() {
+        let (vertices, triangles) = tailor(form);
         let hem = skirt(&vertices, &triangles);
         let rest = rest_pose(&figure_scales(&look), 1.0);
         for seed in 0..6 {
@@ -379,9 +380,9 @@ fn a_seated_dress_goes_with_the_legs() {
 
 #[test]
 fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
-    assert!(FIRST_SKIN + FACE_COUNT <= COLOURS);
+    assert!(FIRST_FELT + FELT.len() <= COLOURS && COLOURS <= 256);
     let palette = Palette::default();
-    let shown = |tag: &MeshTag, which: u32| palette.colours[(tag.0 >> (7 * which) & 127) as usize];
+    let shown = |tag: &MeshTag, which: u32| palette.colours[(tag.0 >> (8 * which) & 255) as usize];
     let over = |r: f32, g: f32, b: f32| {
         let grey = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
         let c = Color::srgb(r, g, b).to_linear();
@@ -396,12 +397,14 @@ fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
             };
             let class = class_index(look.outfit);
             let tag = dyes(&look);
-            coats.insert((class, tag.0 & 127));
+            coats.insert((class, tag.0 & 255));
             let part = |[r, g, b]: Dye| over(r as f32 / 255., g as f32 / 255., b as f32 / 255.);
             let coat = part(COATS[class][tint_index(look.palette_seed)]);
             let legs = part(LEGS[class][hose_index(look.palette_seed)]);
-            let [r, g, b] = FACE_SKIN_TONES[face_index(&look)].map(|v| v * SKIN_SHADE);
-            for (which, expected) in [coat, legs, over(r, g, b)].into_iter().enumerate() {
+            let linen = part(LINEN[linen(&look) - FIRST_LINEN]);
+            let skin = undyed(bare_skin(face_index(&look))).to_linear();
+            let skin = Vec4::new(skin.red, skin.green, skin.blue, 1.0);
+            for (which, expected) in [coat, legs, skin, linen].into_iter().enumerate() {
                 let found = shown(&tag, which as u32);
                 assert!(found.distance(expected) < 1e-3, "{look:?} {which}: {found}");
             }
@@ -413,9 +416,85 @@ fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
             bespoke: Some(name.into()),
             ..default()
         })
-        .0 & 127
+        .0 & 255
     });
     assert_eq!(majors.map(|slot| slot as usize - FIRST_MAJOR), [0, 1, 2]);
+}
+
+/// Neighbours in one trade are not dressed alike, and nobody changes from one day to the next. All
+/// the ways of a class are worn by somebody, and those with a dress of their own keep the first.
+#[test]
+fn everybody_has_a_way_of_dressing_for_good() {
+    let meshes = CUTS + 1 + 1 + 2 * FEW;
+    let mut garments = HashSet::new();
+    for look in looks() {
+        for tailoring in cuts(&look) {
+            let mut worn = HashSet::new();
+            for seed in 0..300_u32 {
+                let look = AppearanceSnapshot {
+                    palette_seed: seed.wrapping_mul(0x9E37_79B9),
+                    ..look.clone()
+                };
+                let form = BodyForm::of(&look, tailoring);
+                assert_eq!(form, BodyForm::of(&look.clone(), tailoring));
+                worn.insert(form.cut);
+            }
+            assert_eq!(worn.len(), tailoring.cuts(), "{tailoring:?}");
+            let bespoke = AppearanceSnapshot {
+                bespoke: Some("ilse".into()),
+                ..look.clone()
+            };
+            assert_eq!(BodyForm::of(&bespoke, tailoring).cut, 0);
+            for form in dressed(&look, tailoring) {
+                for detail in [Near, Mid, Far] {
+                    garments.insert(BodyForm { detail, ..form }.garment());
+                }
+            }
+        }
+    }
+    // Each has a mesh of its own, and there is none that nobody could wear.
+    assert_eq!(garments.len(), meshes * BODIES);
+    assert_eq!(garments.into_iter().max(), Some(meshes * BODIES - 1));
+    // Every cut has one pair of sleeves and one thing round the waist.
+    for (_, form) in standing() {
+        let cut = Cut::of(form);
+        assert!(cut.wears(ALWAYS) && cut.wears(SLEEVES) != cut.wears(OTHERS), "{form:?}");
+        assert_eq!((6..9).filter(|&k| cut.wears(k)).count(), 1, "{form:?}");
+        assert!(!(cut.wears(CAPE) && cut.wears(COLLAR)), "{form:?}");
+        assert!((0.8..1.4).contains(&cut.length), "{form:?}");
+    }
+}
+
+/// Linen, wool and felt come in several colours, all of them worn. A helmet is left as painted.
+#[test]
+fn hats_have_dyes_of_their_own() {
+    let palette = Palette::default();
+    for hat in heads::Hat::ALL {
+        let (first, dyes): (usize, &[Dye]) = match hat {
+            heads::Hat::Hood | heads::Hat::Rolled => (FIRST_WOOL, &WOOL[..]),
+            heads::Hat::Brim => (FIRST_FELT, &FELT[..]),
+            heads::Hat::Kettle | heads::Hat::Straw => (0, &[]),
+            _ => (FIRST_LINEN, &LINEN[..]),
+        };
+        let worn: HashSet<u32> = (0..200_u32)
+            .map(|seed| {
+                let look = AppearanceSnapshot {
+                    palette_seed: seed.wrapping_mul(0x9E37_79B9),
+                    ..default()
+                };
+                assert_eq!(hat_dye(hat, &look), hat_dye(hat, &look.clone()));
+                hat_dye(hat, &look).0
+            })
+            .collect();
+        assert_eq!(worn.len(), dyes.len().max(1), "{hat:?}");
+        for (k, &[r, g, b]) in dyes.iter().enumerate() {
+            assert!(worn.contains(&((first + k) as u32)), "{hat:?} {k}");
+            let grey = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
+            let c = Color::srgb_u8(r, g, b).to_linear();
+            let expected = Vec4::new(c.red / grey, c.green / grey, c.blue / grey, 1.0);
+            assert!(palette.colours[first + k].distance(expected) < 1e-4, "{hat:?} {k}");
+        }
+    }
 }
 
 #[test]
@@ -558,4 +637,25 @@ fn a_few_take_a_new_shape_in_a_frame_and_the_nearest_go_first() {
         }
     }
     assert!(before.iter().all(|detail| *detail == Near));
+}
+
+/// The wick-priest's stole is shaped to lie on a cape (`stole` in spare_shadow/cloth.rs), and Tobin's
+/// long cuffs go over bare arms.
+#[test]
+fn renna_has_a_cape_and_tobin_rolled_sleeves() {
+    for (id, outfit, build, needs) in [
+        ("p004e", OutfitClass::Cleric, Build::Female, CAPE),
+        (idle_arms::TOBIN, OutfitClass::Craftsman, Build::Male, SLEEVES),
+    ] {
+        let id = cathedral_sim::ActorId::from_raw(id);
+        let look = AppearanceSnapshot {
+            outfit,
+            build,
+            palette_seed: cathedral_sim::palette_seed_of(&id),
+            ..default()
+        };
+        for tailoring in [Tailoring::Plain, Tailoring::Seated] {
+            assert!(Cut::of(BodyForm::of(&look, tailoring)).wears(needs), "{id} {tailoring:?}");
+        }
+    }
 }
