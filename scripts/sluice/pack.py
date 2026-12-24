@@ -3,9 +3,10 @@
     blender --background --threads 2 --python scripts/sluice/pack.py [-- --draft]
 
 Writes assets/city/old_sluice.bin, which src/city/sluice.rs and look.py read. `--draft` casts
-few rays, for a quick look.
+few rays, for a quick look. A house that one can see through is not packed.
 """
 import sys
+from collections import Counter
 from math import pi
 from pathlib import Path
 from struct import pack
@@ -74,6 +75,64 @@ def shade(meshes, n):
         a["c"][:, :3] *= (0.16 + 0.84 * light[back.reshape(-1)] ** 1.15)[:, None].astype(np.float32)
 
 
+def holes(meshes, solids):
+    """Where one sees through the house. The game draws no face from behind, so a ray from the
+    street that meets the back of one first goes on through it, and none may reach the inside of
+    a wall without meeting anything. A crack that one ray in a hundred thousand finds is thinner
+    than a line in the picture, so a hole is where three of them go through in one metre."""
+    corners, faces, own, first = [], [], [], 0
+    for name, a in meshes.items():
+        if name in ("rough", "cut", "wood", "plaster", "tile", "slate"):
+            corners.append(a["p"].astype(float))
+            faces.append(a["i"] + first)
+            own += [name] * len(a["i"])
+            first += len(a["p"])
+    corners.append(np.array([(-60, 0, 60), (60, 0, 60), (60, 0, -80), (-60, 0, -80)], float))
+    faces.append(np.array([(0, 1, 2), (0, 2, 3)]) + first)
+    corners, faces = np.concatenate(corners), np.concatenate(faces)
+    tree = BVHTree.FromPolygons(corners.tolist(), faces.tolist())
+    a, b, c = (corners[faces[:, k]] for k in range(3))
+    ways, middles, r = np.cross(b - a, c - a), (a + b + c) / 3, np.random.default_rng(3)
+    eyes = [(x, 1.6, z) for x in np.linspace(-34, 34, 18) for z in (1.2, 3, 6, 12, 24, 45)]
+    eyes += [(x, 1.6, z) for x in (-29, 29) for z in np.linspace(-46, 0, 10)]
+    eyes += [(x, 1.6, -46) for x in np.linspace(-29, 29, 12)]
+    deep = []
+    for plan, _, high, on in solids:
+        low, top = np.min(plan, 0), np.max(plan, 0)
+        if on > 1 or high < 4 or min(top - low) < 3.6:
+            continue
+        for x, z in r.uniform(low + 1.7, top - 1.7, (60, 2)):
+            sides = [((bx - ax) * (z - az) - (bz - az) * (x - ax)) / np.hypot(bx - ax, bz - az) for (ax, az), (bx, bz) in zip(plan, plan[1:] + plan[:1])]
+            if min(map(abs, sides)) > 1.7 and (min(sides) > 0 or max(sides) < 0):
+                deep.append((x, r.uniform(0.4, high - 1.2), z))
+    found = {}
+    for eye in map(Vector, eyes):
+        aims = [*middles[r.choice(len(middles) - 2, 2000, replace=False)], *deep]
+        for k, aim in enumerate(aims):
+            way = Vector(aim) - eye
+            # The city hangs its own door in the gap at the back.
+            share = (-form.LONG - eye.z) / way.z if way.z else 0
+            if 0 < share < 1 and abs(eye.x + share * way.x) < 0.7 and eye.y + share * way.y < 2.55:
+                continue
+            way.normalize()
+            hit, _, face, _ = tree.ray_cast(eye, way)
+            if hit is None:
+                if k >= 2000:
+                    found.setdefault(("nothing", *(round(v) for v in aim)), eye)
+            elif hit.y > 0 and Vector(ways[face]).dot(way) > 1e-9:
+                name = own[face]
+                # A crack or the rim of a barrel is no hole, as long as something is right behind.
+                start = hit.copy()
+                while face is not None and Vector(ways[face]).dot(way) > 0 and (hit - start).length < 1.6:
+                    hit, _, face, _ = tree.ray_cast(hit + way * 1e-3, way)
+                if face is None or (hit - start).length > 1.6:
+                    found.setdefault((name, *(round(v, 1) for v in start)), eye)
+    near = lambda at: (at[0], *(round(v) for v in at[1:]))
+    count = Counter(map(near, found))
+    print(len(found), "rays of", len(eyes) * (2000 + len(deep)), "found a crack")
+    return {at: eye for at, eye in found.items() if count[near(at)] > 2}
+
+
 def write(meshes, runs, stands, solids):
     out = [MAGIC, pack("<3I", len(meshes), len(stands), len(solids))]
     out += [pack("<2f", *(at or (0.0, 0.0))) for at in stands]
@@ -97,5 +156,10 @@ def write(meshes, runs, stands, solids):
 
 if __name__ == "__main__":
     meshes, runs, stands, solids = form.build()
+    found = holes(meshes, solids)
+    for at, eye in list(found.items())[:40]:
+        print("one sees through", *at, "from", *(round(v, 1) for v in eye))
+    if found:
+        sys.exit(f"{len(found)} rays go through the house")
     shade(meshes, 24 if "--draft" in sys.argv else 96)
     write(meshes, runs, stands, solids)

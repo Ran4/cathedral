@@ -162,7 +162,7 @@ pub(super) struct Stuff {
     stone: Handle<StandardMaterial>,
     tile: Handle<StandardMaterial>,
     lime: Handle<StandardMaterial>,
-    mud: Handle<StandardMaterial>,
+    pub(super) mud: Handle<StandardMaterial>,
 }
 
 impl Stuff {
@@ -201,11 +201,12 @@ impl Stuff {
                 reflectance: 0.2,
                 ..default()
             }),
-            // Water stands in its hollows, dry weather or not. It thins out over the paving.
+            // Water stands in its hollows, dry weather or not. It thins out over the paving. By
+            // night it mirrors no more than the river does (`mirror_by_day`).
             mud: materials.add(StandardMaterial {
                 metallic_roughness_texture: table("textures/coswald_mud_wet.ktx2"),
                 perceptual_roughness: 1.0,
-                reflectance: 0.5,
+                reflectance: 0.35,
                 alpha_mode: AlphaMode::Blend,
                 ..rough(
                     "textures/coswald_mud.ktx2",
@@ -220,7 +221,15 @@ impl Stuff {
         [
             (self.oak.clone(), WetResponse::TIMBER),
             (self.tile.clone(), WetResponse::ROOF),
-            (self.mud.clone(), WetResponse::GROUND),
+            // Its puddles are as smooth before the rain as in it.
+            (
+                self.mud.clone(),
+                WetResponse {
+                    darken: 0.16,
+                    smooth_to: 0.6,
+                    mirrors: None,
+                },
+            ),
         ]
     }
 }

@@ -1,11 +1,20 @@
 use super::*;
 use crate::{
-    city::{carved::Footprints, plan, point_in_polygon, segment_distance_squared},
+    city::{
+        carved::Footprints, create_materials, plan, point_in_polygon, reactive_materials,
+        segment_distance_squared,
+    },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
     ground::City,
+    smart_actors::WorldClockState,
+    weather::{WeatherPlugin, WeatherSettings},
 };
+use bevy::time::TimeUpdateStrategy;
 use cathedral_sim::NavData;
-use std::collections::{BTreeSet, VecDeque};
+use std::{
+    collections::{BTreeSet, VecDeque},
+    time::Duration,
+};
 
 /// Half the breadth of whoever plays, and how high a step they take.
 const BODY_M: f32 = 0.35;
@@ -144,6 +153,49 @@ fn a_relief_is_read_as_numbers() {
     assert!(settings.is_srgb, "nobody has to say it any more");
     numbers(&mut settings);
     assert!(!settings.is_srgb);
+}
+
+/// By night there is only the light of the shade to mirror, and with as much as by day the
+/// puddles shone blue.
+#[test]
+fn the_puddles_mirror_the_day_and_not_the_night() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .add_plugins(WeatherPlugin::new(WeatherSettings {
+            volumetric_fog: false,
+            quality: "low".into(),
+            ..default()
+        }));
+    let world = app.world_mut();
+    let mud = world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+        let server = world.resource::<AssetServer>();
+        let city = create_materials(server, &mut materials, &mut Assets::default());
+        let stuff = Stuff::new(server, &mut materials);
+        world.insert_resource(reactive_materials(&city, &stuff, &materials));
+        stuff.mud
+    });
+    let mut at = |hour: f64, brightness: f64| {
+        app.insert_resource(WorldClockState {
+            present: true,
+            fraction: hour / 24.0,
+            brightness,
+            ..default()
+        });
+        app.update();
+        let materials = app.world().resource::<Assets<StandardMaterial>>();
+        materials.get(&mud).unwrap().reflectance
+    };
+    let day = at(12.0, 1.0);
+    assert!((0.3..0.4).contains(&day), "{day}");
+    let night = at(22.0, 0.05);
+    assert!(night < 0.15, "{night}");
+    assert_eq!(at(36.0, 1.0), day);
 }
 
 /// The links of the street net near the yard, each with how much of its breadth has to be open.

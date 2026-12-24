@@ -5,6 +5,10 @@
 
 It reads the file that pack.py wrote, the same as the game. The houses around are plain boxes
 on the plan of the city. Give --ground FILE.npz with the heights of the terraced city.
+
+The light is that of the game: a sun with shadows, the sky as much on every face, no face from
+behind, and the same curve from light to picture. SUN and SKY were measured at noon in a picture
+from the game, on plaster in the sun and under the eaves.
 """
 import json
 import sys
@@ -26,7 +30,7 @@ VIEWS = {
     "s02": ((18.5, 26.0), (30, 8), 70), "wheel": ((-3.0, 6.5), (22, 42), 70), "arch": ((-9.5, 5.0), (18, 2), 70),
     "bend": ((6.5, 3.2), (-62, 8), 70), "near": ((0.4, 5.0), (0, 22), 70), "lane": ((25.7, -30.0), (178, 6), 70),
     "back": ((-9.0, -46.5), (222, 10), 70), "west": ((-31.5, 4.0), (-32, 8), 70), "over": ((-40.0, 42.0), (-40, -24), 60),
-    "house": ((13.0, 7.5), (-6, 22), 70),
+    "house": ((13.0, 7.5), (-6, 22), 70), "flags": ((1.5, 9.5), (8, -14), 70), "slot": ((1.9, 3.0), (38, 14), 70),
 }
 HIGH = {"over": 38.0}
 
@@ -47,6 +51,9 @@ def args():
     return out, opt, views
 
 
+# Light on a white wall that looks south, from the sun and from the sky, by the hour.
+SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42))
+SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78))
 OUT, OPT, NAMES = args()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -63,7 +70,7 @@ def material(name, tint, picture=None, relief=None, rough=0.9, alpha=False, glow
     n, l = m.node_tree.nodes, m.node_tree.links
     p = n["Principled BSDF"]
     p.inputs["Roughness"].default_value = rough
-    p.inputs["Specular IOR Level"].default_value = 0.25
+    p.inputs["Specular IOR Level"].default_value = 0.1
     mix = lambda a, b: _mix(n, l, a, b)
     colour = n.new("ShaderNodeRGB")
     colour.outputs[0].default_value = (*tint, 1)
@@ -89,6 +96,16 @@ def material(name, tint, picture=None, relief=None, rough=0.9, alpha=False, glow
         l.new(t.outputs[0], bump.inputs["Color"])
         l.new(bump.outputs[0], p.inputs["Normal"])
     l.new(last, p.inputs["Base Color"])
+    colour = n.new("ShaderNodeRGB")
+    colour.outputs[0].default_value = (*SKY[OPT["sun"]], 1)
+    l.new(mix(last, colour.outputs[0]), p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = 1
+    # Nothing is drawn from behind.
+    side, none, both = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
+    l.new(side.outputs["Backfacing"], both.inputs[0])
+    l.new(p.outputs[0], both.inputs[1])
+    l.new(none.outputs[0], both.inputs[2])
+    l.new(both.outputs[0], n["Material Output"].inputs[0])
     return m
 
 
@@ -130,15 +147,17 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png") for k, c in dict(
     timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), slate=(0.72, 0.75, 0.78),
     fieldstone=(0.72, 0.69, 0.65), paving=(0.78, 0.75, 0.69), dry_cut=(0.72, 0.68, 0.59), cobbles=(0.72, 0.70, 0.66),
     yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80), linen=(0.85, 0.8, 0.7), thatch=(0.72, 0.67, 0.55)).items()}
+# As in sluice.rs.
+STONE = (0.60, 0.58, 0.57)
 own = dict(
-    rough=material("rough", (0.86, 0.84, 0.80), RAW / "sluice_stone.png", RAW / "sluice_stone_relief.png"),
-    cut=material("cut", (0.86, 0.84, 0.80), RAW / "sluice_block.png"),
+    rough=material("rough", STONE, RAW / "sluice_stone.png", RAW / "sluice_stone_relief.png"),
+    cut=material("cut", STONE, RAW / "sluice_block.png"),
     wood=city["timber"], plaster=city["plaster"], tile=city["terracotta"], slate=city["slate"], cloth=city["linen"],
     iron=material("iron", linear((0.13, 0.125, 0.12)), rough=0.62),
 )
 own["flakes"] = own["cut"]
-own["glow"] = material("glow", (0.75, 0.55, 0.28))
-own["lime"] = material("lime", (0.86, 0.84, 0.80), RAW / "sluice_lime.png", alpha=True)
+own["glow"] = material("glow", linear((0.55, 0.47, 0.33)))
+own["lime"] = material("lime", STONE, RAW / "sluice_lime.png", alpha=True)
 soot = RAW / "soot.png"
 if soot.exists():
     own["soot"] = material("soot", (1, 1, 1), soot, alpha=True)
@@ -275,9 +294,10 @@ def sunlight(hour):
     return (-cos(decl) * sin(h), max(up, -0.15), (sin(lat) * up - sin(decl)) / cos(lat))
 
 
-hour, power, tone, sky = dict(morning=(9.5, 4.0, (1, 0.93, 0.84), 1.0), noon=(12.6, 4.6, (1, 0.96, 0.9), 1.0), evening=(17.6, 3.2, (1, 0.80, 0.58), 0.8))[OPT["sun"]]
+hour = dict(morning=8.0, noon=12.0, evening=17.5)[OPT["sun"]]
 lamp = bpy.data.lights.new("sun", "SUN")
-lamp.energy, lamp.color, lamp.angle = power, tone, 0.009
+# The noon sun stands so high that a wall gets no more than this share of it.
+lamp.energy, lamp.color, lamp.angle = pi / 0.416, SUN[OPT["sun"]], 0.009
 o = bpy.data.objects.new("sun", lamp)
 scene.collection.objects.link(o)
 o.rotation_euler = place(sunlight(hour)).to_track_quat("Z", "Y").to_euler()
@@ -285,11 +305,36 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 back = world.node_tree.nodes["Background"]
-back.inputs[0].default_value, back.inputs[1].default_value = (0.42, 0.56, 0.78, 1), 0.95 * sky
+# The sky itself lights nothing here, and is only seen.
+back.inputs[0].default_value = (*(0.62 * v for v in (0.52, 0.72, 0.88)), 1)
+seen = world.node_tree.nodes.new("ShaderNodeLightPath")
+world.node_tree.links.new(seen.outputs["Is Camera Ray"], back.inputs[1])
 scene.render.engine = "CYCLES"
-scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces = "CPU", 14, True, 3
-scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Medium High Contrast"
-scene.view_settings.exposure = 0.15
+scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces = "CPU", 16, False, 0
+scene.cycles.transparent_max_bounces = 64
+scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
+INTO = np.array([(0.59719, 0.35458, 0.04823), (0.07600, 0.90834, 0.01566), (0.02840, 0.13383, 0.83777)])
+FROM = np.array([(1.60475, -0.53108, -0.07367), (-0.10208, 1.10813, -0.00605), (-0.00327, -0.07276, 1.07602)])
+
+
+def develop(raw, out):
+    """From light to picture, as Bevy's `AcesFitted` does it."""
+    image = bpy.data.images.load(str(raw))
+    size = image.size[:]
+    light = np.empty(size[0] * size[1] * 4, np.float32)
+    image.pixels.foreach_get(light)
+    v = light.reshape(-1, 4)[:, :3] @ INTO.T
+    v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081)
+    v = np.clip(v @ FROM.T, 0, 1)
+    v = np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
+    picture = bpy.data.images.new("out", *size)
+    picture.colorspace_settings.name = "Non-Color"
+    picture.pixels.foreach_set(np.pad(v, ((0, 0), (0, 1)), constant_values=1).astype(np.float32).ravel())
+    picture.filepath_raw, picture.file_format = str(out), "PNG"
+    picture.save()
+    raw.unlink()
+
+
 for name in NAMES:
     (x, z), (yaw, pitch), angle = VIEWS[name]
     y = HIGH.get(name) or float(ground(x + CENTRE, z + FRONT)) - BASE + 1.62
@@ -304,6 +349,9 @@ for name in NAMES:
     size = (1152, 768) if name == "lore" else (1120, 630)
     scene.render.resolution_x, scene.render.resolution_y = size
     scene.render.resolution_percentage = 60 if OPT["half"] else 100
-    scene.render.filepath = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}.png")
+    out = OUT / f"{name}-{OPT['city']}-{OPT['sun']}.png"
+    raw = out.with_suffix(".exr")
+    scene.render.filepath = str(raw)
     bpy.ops.render.render(write_still=True)
-    print("drew", scene.render.filepath)
+    develop(raw, out)
+    print("drew", out)
