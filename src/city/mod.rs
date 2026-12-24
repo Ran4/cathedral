@@ -2050,6 +2050,10 @@ fn add_building_walls(
                 eave_y,
                 openings,
             );
+            let stone = walls.entry(WallKind::Fieldstone).or_default();
+            stone.set_brush(wall_tint(WallKind::Fieldstone, tint));
+            gator::add_course(stone, &building.polygon, plinth_top, openings);
+            stone.reset_brush();
         }
         _ => {
             // Elevated half-timber shells (the bridge upper storeys, the
@@ -11731,7 +11735,16 @@ mod tests {
                     if normal[1] != 0.0 {
                         continue;
                     }
-                    let wanted = brush * grime_shade(position[1], base_y);
+                    // So has the face of the course under the plaster (`gator::add_course`).
+                    let course = lighter
+                        && dominant == WallKind::Plaster
+                        && (0.58..0.64).contains(&position[1]);
+                    let shade = if course {
+                        0.95
+                    } else {
+                        grime_shade(position[1], base_y)
+                    };
+                    let wanted = brush * shade;
                     assert!(
                         color[..3].iter().all(|c| (c - wanted).abs() < 0.001),
                         "{}: {kind:?} is {color:?} and not {wanted}",
