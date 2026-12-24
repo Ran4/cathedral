@@ -1,9 +1,7 @@
 use super::*;
 
 // Model forward is -Z. A positive waist pitch lays the shoulders back.
-// These are the dimensions of the shoulder ring in torso_mesh.
 const PITCH: f32 = 0.305;
-const SHOULDER: Vec2 = Vec2::new(0.352, 0.096);
 
 #[derive(Clone, Copy, Default)]
 struct Leg {
@@ -26,6 +24,8 @@ pub(in crate::smart_actors::body) struct Frame {
     gear: Headgear,
     /// How far this head reaches behind the joint of its neck, hair and all.
     back: f32,
+    /// What meets the wall: height over the waist and depth, in the chest's own measure.
+    pub(super) shoulder: Vec2,
     leaving: bool,
     fold: f32,
     weight: f32,
@@ -49,6 +49,7 @@ impl Frame {
             duration: 1.12 + 0.23 * hash01(seed, 52),
             gear: look.headgear,
             back: heads::landmarks(face_index(look)).back,
+            shoulder: figures::shoulder(look, PITCH),
             leaving: false,
             fold: 0.,
             weight: 0.,
@@ -132,7 +133,8 @@ impl Frame {
         let chest = rest.torso.scale;
         let (sin, cos) = PITCH.sin_cos();
         // Scale occurs before the waist rotates and again at the hips.
-        let depth = hip * (SHOULDER.x * chest.y * sin + SHOULDER.y * chest.z * cos);
+        let depth =
+            hip * (self.shoulder.x * chest.y * sin + self.shoulder.y * chest.z * cos);
         let at = root
             .translation
             .xz()

@@ -1,17 +1,17 @@
 //! The articulated puppet (`features/npc_bodies.md` §2 M0, §4–§5 + §9 M1).
 //!
-//! Replaces the capsule+head+nose stand-in with a 11–12-part primitive rig:
-//! `root → pelvis → torso → head (→ headgear)`, `pelvis → thighs → shins`,
-//! `torso → upper arms → forearms (→ hand anchors)`. Joints are plain entity
-//! parenting; every shared mesh is authored with its pivot baked at the joint
-//! (a thigh capsule's origin is the hip, not its centre) so pose systems
-//! rotate part `Transform`s directly. The root stays the sim's — reconcile and
-//! `drive_npc_bodies` own its translation/yaw — and all pose lives on parts.
+//! The skeleton is plain entity parenting:
+//! `root → pelvis → torso → head (→ headgear)`, `pelvis → thighs → shins → feet`,
+//! `torso → upper arms → forearms (→ hands, hand anchors)`. Pose systems turn
+//! those joints' `Transform`s directly. The root stays the sim's — reconcile and
+//! `drive_npc_bodies` own its translation/yaw — and all pose lives on joints.
+//! The clothed body is one skinned mesh that hangs on them ([`figures`]). Only
+//! the head, the hat and the hands are meshes of their own.
 //!
-//! Everything visual is a **shared handle**: 7 outfit-class textures × a small
-//! quantized tint band, 3 bespoke-major tints, 38 modelled heads with their
-//! portraits and matching skin ([`heads`]) and 4 hats. The entire cast draws
-//! from that fixed set.
+//! Everything visual is a **shared handle**: 14 dressed bodies in three details,
+//! 38 modelled heads with their portraits and matching skin ([`heads`]), 4 hats
+//! and a pair of hands. The entire cast draws from that fixed set; the colours
+//! of a person's clothes are a number on the mesh.
 //!
 //! The pose pipeline (M1) lives at the bottom of this module:
 //! [`animate_body_pose`] evaluates layered joint deltas over the authored rest
@@ -29,7 +29,8 @@ use std::time::Instant;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::VisibilityRange;
 use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
-use bevy::mesh::{Indices, Mesh, PrimitiveTopology, VertexAttributeValues};
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+use bevy::mesh::{Indices, Mesh, MeshTag, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 use cathedral_sim::appearance::FaceAge;
 use cathedral_sim::{
@@ -37,7 +38,6 @@ use cathedral_sim::{
 };
 
 use crate::controller::PlayerCamera;
-use crate::materials::load_repeating_texture;
 
 use super::actors::{ActorOutfit, ActorView};
 use super::hands::CarryGrip;
@@ -45,6 +45,7 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 
 pub(super) mod averted_gaze;
 pub(super) mod awning;
+pub(super) mod figures;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
 mod idle_arms;
@@ -86,10 +87,6 @@ const PELVIS_WAIST_Y: f32 = 0.125;
 /// Waist joint, in the pelvis: where the torso pivots. The iliac crest sits at
 /// 0.60 of stature, i.e. 0.12 above a root that is itself at the hip joint.
 const TORSO_JOINT_Y: f32 = 0.12;
-/// Waist → collar rim, torso-local. Stops below the chin on purpose: a torso
-/// that runs up to the jaw is what made the old puppet read as a sack with a
-/// head balanced on it.
-const TORSO_HEIGHT: f32 = 0.435;
 /// Shoulder (glenohumeral) joint, torso-local. Its X is the half-span between
 /// the two arm sockets, not the outer shoulder width — the deltoid swells
 /// past it to the ≈0.45 m shoulder breadth of a 1.71 m figure.
@@ -138,6 +135,17 @@ pub(super) const SHOULDER_ROOT_Y: f32 = TORSO_JOINT_Y + SHOULDER_Y;
 const ARM_HANG_TILT_RAD: f32 = 0.10;
 const ELBOW_BEND_RAD: f32 = 0.16;
 const THIGH_SPLAY_RAD: f32 = 0.025;
+/// What an idle arm adds to that, in [`PoseDeltas::at_ease`]. A gesture that
+/// takes the arm over is still measured from the plain rest.
+/// The tilt is a woman's, then a man's.
+const EASE_TILT_RAD: [f32; 2] = [0.14, 0.06];
+const EASE_BACK_RAD: f32 = 0.04;
+const EASE_TWIST_RAD: f32 = 0.22;
+const EASE_ELBOW_RAD: f32 = 0.20;
+const EASE_ROLL_RAD: f32 = 0.85;
+/// How much of a full stride the legs take under a skirt that reaches the shins.
+/// The cloth goes with them, and the shoes barely show.
+const LONG_DRESS_STRIDE: f32 = 0.7;
 
 /// Physical metres one outfit-cloth texture tile covers. Part UVs are scaled
 /// by their physical size over this so the weave reads consistently at body
@@ -146,26 +154,15 @@ const THIGH_SPLAY_RAD: f32 = 0.025;
 /// and not as sacking rope.
 const CLOTH_TILE_M: f32 = 0.35;
 
-const OUTFIT_TINT_BAND: usize = 4;
+/// How many dyes each class of dress has for the coat, and for what is worn below.
+const OUTFIT_TINT_BAND: usize = 8;
+const HOSE_TINT_BAND: usize = 4;
 const FACE_COUNT: usize = 38;
 
-/// Hose are dyed separately from the tunic they are worn under, so the legs
-/// get their own small tint band over the same class weave. This is the single
-/// cheapest thing that stops a crowd reading as people in one-piece sacks: a
-/// tunic over contrasting hose, cinched at the belt, above dark shoes *is* the
-/// medieval silhouette, and it is legible from across a square.
-const HOSE_TINT_BAND: usize = 4;
-const HOSE_TINTS: [[f32; 3]; HOSE_TINT_BAND] = [
-    [0.52, 0.46, 0.39], // shadowed wool
-    [0.41, 0.44, 0.51], // slate
-    [0.60, 0.48, 0.32], // tan
-    [0.38, 0.41, 0.36], // moss
-];
-
 /// Skin tone of each painted face, sampled from the portrait's forehead,
-/// cheeks and chin by `scripts/generate_npc_surface_maps.py`. The neck and
-/// hands are untextured geometry, so they take their colour from here and
-/// match whichever face the actor drew — a mismatched hand is the single most
+/// cheeks and chin by `scripts/generate_npc_surface_maps.py`. The neck, the
+/// hands and bare forearms take their colour from here and match whichever face
+/// the actor drew — a mismatched hand is the single most
 /// obvious tell that a body is assembled from parts.
 const FACE_SKIN_TONES: [[f32; 3]; FACE_COUNT] = [
     [0.567, 0.451, 0.312],
@@ -239,22 +236,20 @@ pub(super) fn crowd_fade() -> VisibilityRange {
     }
 }
 
-/// The head owns the skin bindings. A changed portrait can repaint the exposed
-/// parts without querying every hand and neck on every revision.
+/// The painting already carries some shade. Bare skin takes the sun full on, so
+/// darken its sampled tone a little to keep the match.
+const SKIN_SHADE: f32 = 0.84;
+
+/// The head owns the skin bindings. A changed portrait can repaint the hands
+/// without querying every one of them on every revision. The neck and bare
+/// forearms belong to the body, which takes its skin from its own [`MeshTag`].
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActorFace {
     pub(super) actor: ActorId,
-    neck_and_palms: [Entity; 3],
-    bare_forearms: Option<[Entity; 2]>,
+    palms: [Entity; 2],
 }
 
 impl ActorFace {
-    fn skin_parts(&self) -> impl Iterator<Item = Entity> {
-        self.neck_and_palms
-            .into_iter()
-            .chain(self.bare_forearms.into_iter().flatten())
-    }
-
     pub(super) fn refresh(
         &self,
         commands: &mut Commands,
@@ -274,7 +269,7 @@ impl ActorFace {
         head.0 = portrait.face.clone();
         form.portrait = face_index(appearance);
         mesh.0 = assets.heads.mesh(*form);
-        for part in self.skin_parts() {
+        for part in self.palms {
             commands
                 .entity(part)
                 .insert(MeshMaterial3d(portrait.skin.clone()));
@@ -282,18 +277,13 @@ impl ActorFace {
     }
 }
 
-/// Marks a cloth part that wears the separately-dyed hose rather than the
-/// tunic. It still carries [`ActorOutfit`] — the hose is derived from the
-/// appearance, so an appearance swap must repaint it — and this only tells
-/// reconcile which of the two materials to resolve.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct HosePart;
-
 /// All part entities of one puppet, stored on the actor root so pose systems
 /// (M1+) never walk the hierarchy by name.
 #[derive(Component, Debug)]
 #[allow(dead_code, /* the pose pipeline (M1) and hands (M2) read the parts */)]
 pub struct BodyRig {
+    /// The skinned body in its clothes. The joints below move it.
+    body: Entity,
     pub pelvis: Entity,
     skirt: Entity,
     neck: Entity,
@@ -330,38 +320,18 @@ struct Portrait {
 pub(crate) struct BodyAssets {
     chapel: spare_shadow::ChapelAssets,
     wood: limps::Wood,
-    pelvis_mesh: Handle<Mesh>,
-    torso_mesh: Handle<Mesh>,
-    neck_mesh: Handle<Mesh>,
+    figures: figures::Figures,
     heads: heads::Heads,
-    upper_arm_mesh: Handle<Mesh>,
-    forearm_mesh: Handle<Mesh>,
     long_sleeve: Handle<Mesh>,
     left_hand_mesh: Handle<Mesh>,
     two_fingers_mesh: Handle<Mesh>,
     right_hand_mesh: Handle<Mesh>,
     itching: itch::Hands,
-    thigh_mesh: Handle<Mesh>,
-    shin_mesh: Handle<Mesh>,
-    foot_mesh: Handle<Mesh>,
-    belt_mesh: Handle<Mesh>,
-    mantle_mesh: Handle<Mesh>,
-    /// One per [`GarmentCut`]: robe, tunic, short tunic.
-    skirt_meshes: [Handle<Mesh>; 3],
     hood_mesh: Handle<Mesh>,
     coif_mesh: Handle<Mesh>,
     brim_mesh: Handle<Mesh>,
     kettle_helm_mesh: Handle<Mesh>,
-    /// `[class][tint]` — 7 textured cloth bands × the quantized tint band.
-    outfits: [[Handle<StandardMaterial>; OUTFIT_TINT_BAND]; 7],
-    /// The same weaves dyed for the legs, on their own tint band.
-    hose: [[Handle<StandardMaterial>; HOSE_TINT_BAND]; 7],
-    /// The named majors' legacy colors as tints over their class texture.
-    sven_outfit: Handle<StandardMaterial>,
-    conny_outfit: Handle<StandardMaterial>,
-    ilse_outfit: Handle<StandardMaterial>,
     portraits: [Portrait; FACE_COUNT],
-    leather_material: Handle<StandardMaterial>,
     hood_material: Handle<StandardMaterial>,
     coif_material: Handle<StandardMaterial>,
     felt_material: Handle<StandardMaterial>,
@@ -369,35 +339,19 @@ pub(crate) struct BodyAssets {
 }
 
 impl BodyAssets {
-    /// The outfit material every cloth part of this appearance wears.
-    pub(crate) fn outfit_material(
+    /// The cloth and the dyes of this appearance: what an [`ActorOutfit`] wears.
+    pub(super) fn clothes(
         &self,
         appearance: &AppearanceSnapshot,
-    ) -> Handle<StandardMaterial> {
-        match appearance.bespoke.as_deref() {
-            Some("sven") => return self.sven_outfit.clone(),
-            Some("conny") => return self.conny_outfit.clone(),
-            Some("ilse") => return self.ilse_outfit.clone(),
-            _ => {}
-        }
-        self.outfits[class_index(appearance.outfit)][tint_index(appearance.palette_seed)].clone()
+    ) -> (MeshTag, MeshMaterial3d<figures::ClothesMaterial>) {
+        (
+            figures::dyes(appearance),
+            MeshMaterial3d(self.figures.material(appearance)),
+        )
     }
 
     fn portrait(&self, appearance: &AppearanceSnapshot) -> &Portrait {
         &self.portraits[face_index(appearance)]
-    }
-
-    /// The hose material for this appearance's legs.
-    pub(crate) fn hose_material(
-        &self,
-        appearance: &AppearanceSnapshot,
-    ) -> Handle<StandardMaterial> {
-        self.hose[class_index(appearance.outfit)][hose_index(appearance.palette_seed)].clone()
-    }
-
-    /// The skirt mesh for this appearance's garment cut.
-    fn skirt_mesh(&self, appearance: &AppearanceSnapshot) -> Handle<Mesh> {
-        self.skirt_meshes[garment_index(appearance.outfit)].clone()
     }
 
     /// Mesh + material of the appearance's headgear, if any. The hood wears
@@ -431,7 +385,7 @@ fn class_index(class: OutfitClass) -> usize {
     }
 }
 
-/// Quantized tint pick. Bits 16–17: away from bit 7 (headgear variance in the
+/// Quantized tint pick. Bits 16–18: away from bit 7 (headgear variance in the
 /// sim) and the low bits, so tint, headgear and face stay uncorrelated.
 fn tint_index(palette_seed: u32) -> usize {
     ((palette_seed >> 16) & (OUTFIT_TINT_BAND as u32 - 1)) as usize
@@ -460,38 +414,11 @@ fn face_index(appearance: &AppearanceSnapshot) -> usize {
     choices[draw as usize % choices.len()]
 }
 
-/// Deterministic hose pick, on a fourth rehash — a tunic tint and a hose dye
-/// have nothing to do with each other, and correlating them would put the
-/// whole crowd in matching suits.
+/// Deterministic pick for the hose, skirt or cape, on a fourth rehash — it has
+/// nothing to do with the coat's dye, and correlating them would put the whole
+/// crowd in matching suits.
 fn hose_index(palette_seed: u32) -> usize {
     (palette_seed.wrapping_mul(0xC2B2_AE35) >> 19) as usize % HOSE_TINT_BAND
-}
-
-/// Which classes work with their sleeves pushed up. Bare forearms are a class
-/// cue at conversational range that costs nothing — the skin material is
-/// already loaded for the hands.
-fn bares_forearms(class: OutfitClass) -> bool {
-    matches!(class, OutfitClass::Laborer | OutfitClass::Craftsman)
-}
-
-/// Which garment cut an outfit class wears. The robe is the vestment/rank
-/// silhouette, the short tunic is cut to work in, and everything between is
-/// the city's ordinary tunic — occupation legible at 30 m from the outline
-/// alone (§1's readability target), before palette or headgear.
-fn garment_index(class: OutfitClass) -> usize {
-    match class {
-        OutfitClass::Cleric | OutfitClass::Notable => 0,
-        OutfitClass::Merchant | OutfitClass::Craftsman | OutfitClass::Watch | OutfitClass::Poor => 1,
-        OutfitClass::Laborer => 2,
-    }
-}
-
-/// The three cuts, indexed by [`garment_index`].
-const GARMENT_CUTS: [GarmentCut; 3] = [ROBE, TUNIC, SHORT_TUNIC];
-
-/// A mantle over the shoulders marks the two classes that wear rank.
-fn wears_mantle(class: OutfitClass) -> bool {
-    matches!(class, OutfitClass::Cleric | OutfitClass::Notable)
 }
 
 /// Builds the bounded mesh/material set shared by all actor puppets.
@@ -500,113 +427,16 @@ pub(crate) fn setup_body_assets(
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    clothes: Option<ResMut<Assets<figures::ClothesMaterial>>>,
+    poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
 ) {
-    // Cloth carries a normal map derived from its own weave
-    // (`scripts/generate_npc_surface_maps.py`): sunlight then rakes across the
-    // fabric instead of sliding over a flat decal, which is most of what
-    // separates a clothed body from a painted box at conversational range.
-    let cloth = |texture: Handle<Image>, normal: Handle<Image>, tint: Color| StandardMaterial {
-        base_color: tint,
-        base_color_texture: Some(texture),
-        normal_map_texture: Some(normal),
-        perceptual_roughness: 0.88,
-        reflectance: 0.24,
-        ..default()
-    };
-    // Subtle multipliers over the already-muted cloth artwork: as-authored,
-    // faded warm, cold-washed, sun-bleached.
-    let tint_band = [
-        Color::srgb(1.0, 1.0, 1.0),
-        Color::srgb(0.80, 0.77, 0.73),
-        Color::srgb(0.70, 0.74, 0.80),
-        Color::srgb(0.88, 0.82, 0.68),
-    ];
-    const OUTFIT_TEXTURES: [&str; 7] = [
-        "textures/npc/outfit_cleric.png",
-        "textures/npc/outfit_merchant.png",
-        "textures/npc/outfit_craftsman.png",
-        "textures/npc/outfit_laborer.png",
-        "textures/npc/outfit_watch.png",
-        "textures/npc/outfit_notable.png",
-        "textures/npc/outfit_poor.png",
-    ];
-    const OUTFIT_NORMALS: [&str; 7] = [
-        "textures/npc/outfit_cleric_normal.png",
-        "textures/npc/outfit_merchant_normal.png",
-        "textures/npc/outfit_craftsman_normal.png",
-        "textures/npc/outfit_laborer_normal.png",
-        "textures/npc/outfit_watch_normal.png",
-        "textures/npc/outfit_notable_normal.png",
-        "textures/npc/outfit_poor_normal.png",
-    ];
-    let textures: Vec<Handle<Image>> = OUTFIT_TEXTURES
-        .iter()
-        .map(|path| load_repeating_texture(&asset_server, path))
-        .collect();
-    // Normal maps must not be colour-managed — they carry vectors, not sRGB.
-    let normals: Vec<Handle<Image>> = OUTFIT_NORMALS
-        .iter()
-        .map(|path| load_linear_repeating_texture(&asset_server, path))
-        .collect();
-    let outfits = std::array::from_fn(|class| {
-        std::array::from_fn(|tint| {
-            materials.add(cloth(
-                textures[class].clone(),
-                normals[class].clone(),
-                tint_band[tint],
-            ))
-        })
-    });
-    let hose = std::array::from_fn(|class| {
-        std::array::from_fn(|tint| {
-            let [r, g, b] = HOSE_TINTS[tint];
-            materials.add(cloth(
-                textures[class].clone(),
-                normals[class].clone(),
-                Color::srgb(r, g, b),
-            ))
-        })
-    });
-
-    // The majors keep their legacy colors as tints over their composed class
-    // texture (sven: smith→craftsman, conny: fish trader→merchant, ilse:
-    // pilgrim→cleric). The flat legacy values were whole-body albedos; as
-    // multipliers over textured cloth they are lifted so the brightest channel
-    // lands at 0.85 — same hue, readable over the weave.
-    let lift = |color: Color| {
-        let linear = color.to_srgba();
-        let max = linear.red.max(linear.green).max(linear.blue).max(1e-3);
-        let scale = 0.85 / max;
-        Color::srgb(
-            (linear.red * scale).min(1.0),
-            (linear.green * scale).min(1.0),
-            (linear.blue * scale).min(1.0),
-        )
-    };
-    let bespoke = |class: OutfitClass, color: Color| {
-        let index = class_index(class);
-        cloth(
-            textures[index].clone(),
-            normals[index].clone(),
-            lift(color),
-        )
-    };
-    let sven_outfit =
-        materials.add(bespoke(OutfitClass::Craftsman, Color::srgb(0.19, 0.28, 0.36)));
-    let conny_outfit =
-        materials.add(bespoke(OutfitClass::Merchant, Color::srgb(0.16, 0.42, 0.49)));
-    let ilse_outfit = materials.add(bespoke(OutfitClass::Cleric, Color::srgb(0.50, 0.24, 0.18)));
-
     // One picture round each head: the painted portrait in front, the sitter's
     // own skin and hair behind it, and ears and eyes beneath.
     let portraits = std::array::from_fn(|index| {
-        let texture = load_head_texture(
+        let texture = load_figure_texture(
             &asset_server,
             format!("textures/npc/heads/head_{index:02}.ktx2"),
         );
-        // The painting already carries some shade. Bare skin takes the sun
-        // full on, so darken its sampled tone a little to keep the match.
-        const SKIN_SHADE: f32 = 0.84;
         let [r, g, b] = FACE_SKIN_TONES[index].map(|v| v * SKIN_SHADE);
         Portrait {
             face: materials.add(StandardMaterial {
@@ -634,42 +464,23 @@ pub(crate) fn setup_body_assets(
         ..default()
     };
 
+    let figures = figures::Figures::new(&asset_server, &mut meshes, clothes, poses);
+    let [left_hand_mesh, right_hand_mesh] = figures.hands[0].clone();
     commands.insert_resource(BodyAssets {
         chapel: spare_shadow::ChapelAssets::new(&mut meshes, &mut materials),
         wood: limps::Wood::new(&mut meshes, &mut materials),
-        pelvis_mesh: meshes.add(pelvis_mesh()),
-        torso_mesh: meshes.add(torso_mesh()),
-        neck_mesh: meshes.add(neck_mesh()),
+        figures,
         heads: heads::Heads::new(&mut meshes),
-        upper_arm_mesh: meshes.add(upper_arm_mesh()),
-        forearm_mesh: meshes.add(forearm_mesh()),
         long_sleeve: meshes.add(idle_arms::long_sleeve()),
-        left_hand_mesh: meshes.add(hand_mesh(BodySide::Left)),
+        left_hand_mesh,
         two_fingers_mesh: meshes.add(needle::two_fingers()),
-        right_hand_mesh: meshes.add(hand_mesh(BodySide::Right)),
+        right_hand_mesh,
         itching: itch::Hands::new(&mut meshes),
-        thigh_mesh: meshes.add(thigh_mesh()),
-        shin_mesh: meshes.add(shin_mesh()),
-        foot_mesh: meshes.add(foot_mesh()),
-        belt_mesh: meshes.add(belt_mesh()),
-        mantle_mesh: meshes.add(mantle_mesh()),
-        skirt_meshes: GARMENT_CUTS.map(|cut| meshes.add(skirt_mesh(cut))),
         hood_mesh: meshes.add(heads::hat(Headgear::Hood)),
         coif_mesh: meshes.add(heads::hat(Headgear::Coif)),
         brim_mesh: meshes.add(heads::hat(Headgear::Brim)),
         kettle_helm_mesh: meshes.add(heads::hat(Headgear::KettleHelm)),
-        outfits,
-        hose,
-        sven_outfit,
-        conny_outfit,
-        ilse_outfit,
         portraits,
-        leather_material: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.20, 0.145, 0.100),
-            perceptual_roughness: 0.62,
-            reflectance: 0.34,
-            ..default()
-        }),
         hood_material: materials.add(shell(Color::srgb(0.30, 0.27, 0.24), 0.92, 0.0)),
         coif_material: materials.add(shell(Color::srgb(0.78, 0.74, 0.66), 0.90, 0.0)),
         felt_material: materials.add(shell(Color::srgb(0.16, 0.15, 0.14), 0.85, 0.0)),
@@ -677,8 +488,8 @@ pub(crate) fn setup_body_assets(
     });
 }
 
-/// The heads bring their own mip chain, and nothing on the processor reads them.
-fn load_head_texture(asset_server: &AssetServer, path: String) -> Handle<Image> {
+/// Heads and clothes bring their own mip chain, and nothing on the processor reads them.
+fn load_figure_texture(asset_server: &AssetServer, path: String) -> Handle<Image> {
     asset_server
         .load_builder()
         .with_settings(|settings: &mut ImageLoaderSettings| {
@@ -688,26 +499,6 @@ fn load_head_texture(asset_server: &AssetServer, path: String) -> Handle<Image> 
                 .set_anisotropic_filter(4);
             settings.sampler = ImageSampler::Descriptor(sampler);
             settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-        })
-        .load(path)
-}
-
-/// Like [`load_repeating_texture`], but without sRGB decoding: a normal map's
-/// channels are a vector, and colour-managing them tilts every lighting
-/// calculation on the cloth.
-fn load_linear_repeating_texture(
-    asset_server: &AssetServer,
-    path: &'static str,
-) -> Handle<Image> {
-    asset_server
-        .load_builder()
-        .with_settings(|settings: &mut ImageLoaderSettings| {
-            settings.is_srgb = false;
-            let mut sampler = ImageSamplerDescriptor::linear();
-            sampler
-                .set_address_mode(ImageAddressMode::Repeat)
-                .set_anisotropic_filter(8);
-            settings.sampler = ImageSampler::Descriptor(sampler);
         })
         .load(path)
 }
@@ -820,14 +611,12 @@ fn rest_pose(scales: &BuildScales, stature: f32) -> RestPose {
 ///
 /// The caller (actors.rs) owns the root and its anchors; this owns everything
 /// below. Every mesh part carries the cloned `VisibilityRange` fade, and the
-/// parts whose colour is derived from the appearance carry [`ActorOutfit`] so
-/// the reconcile hot-swap reaches them — the legs additionally [`HosePart`],
-/// which sends reconcile to the hose material instead. Skin and leather
-/// carry neither: a hot-swap must not repaint a hand.
+/// clothed body carries [`ActorOutfit`] so the reconcile hot-swap reaches it.
+/// The hands do not: a change of clothes must not repaint a hand.
 ///
-/// Everything *structural* is spawn-time — headgear, the garment cut, the
-/// mantle, whether the forearms are sleeved — because an appearance never
-/// restructures after creation today (same rule the M0 rig shipped under).
+/// Everything *structural* is spawn-time — headgear, the class of dress, the
+/// cut for those who work sitting — because an appearance never restructures
+/// after creation today (same rule the M0 rig shipped under).
 /// The root also grows a [`BodyPoseState`] so [`animate_body_pose`] can drive
 /// the parts.
 pub(super) fn spawn_body(
@@ -840,91 +629,57 @@ pub(super) fn spawn_body(
 ) -> BodyRig {
     let scales = build_scales(appearance.build);
     let rest = rest_pose(&scales, appearance.stature());
-    let outfit = assets.outfit_material(appearance);
+    let mut state = BodyPoseState::new(actor_id, rest, appearance);
+    let ease = state.resting_pose();
     let Portrait { face, skin } = assets.portrait(appearance);
 
-    let hose = assets.hose_material(appearance);
-    let dressed_part = |name: &'static str,
-                        mesh: &Handle<Mesh>,
-                        material: &Handle<StandardMaterial>,
-                        transform: Transform| {
-        (
-            Name::new(name),
-            ActorOutfit(actor_id.clone()),
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material.clone()),
-            transform,
-            fade.clone(),
-        )
+    // A joint draws nothing. It moves the body, and carries what is held or worn there.
+    let mut joint = |name: &'static str, parent: Entity, transform: Transform| {
+        commands
+            .spawn((
+                Name::new(name),
+                transform,
+                Visibility::default(),
+                ChildOf(parent),
+            ))
+            .id()
     };
-    let cloth_part = |name: &'static str, mesh: &Handle<Mesh>, transform: Transform| {
-        dressed_part(name, mesh, &outfit, transform)
-    };
-    // Legs wear the separately-dyed hose, and reconcile has to know that: a
-    // `HosePart` still carries `ActorOutfit` (it is outfit-derived, so an
-    // appearance swap must repaint it) but resolves to a different material.
-    let hose_part = |name: &'static str, mesh: &Handle<Mesh>, transform: Transform| {
-        (dressed_part(name, mesh, &hose, transform), HosePart)
-    };
-    // Skin and leather carry no outfit tint. Only a change of portrait
-    // repaints the skin.
-    let fixed_part = |name: &'static str,
-                      mesh: &Handle<Mesh>,
-                      material: &Handle<StandardMaterial>,
-                      transform: Transform| {
-        (
-            Name::new(name),
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material.clone()),
-            transform,
-            fade.clone(),
-        )
-    };
-
-    let pelvis = commands
-        .spawn((
-            cloth_part("Body pelvis", &assets.pelvis_mesh, rest.pelvis),
-            ChildOf(root),
-        ))
-        .id();
+    let pelvis = joint("Body pelvis", root, rest.pelvis);
     // The garment hangs off the hips, not the ribs, so it rides the pelvis.
-    let skirt = commands
-        .spawn((
-            cloth_part(
-                "Body skirt",
-                &assets.skirt_mesh(appearance),
-                Transform::IDENTITY,
-            ),
-            ChildOf(pelvis),
-        ))
-        .id();
-    commands.spawn((
-        fixed_part(
-            "Body belt",
-            &assets.belt_mesh,
-            &assets.leather_material,
-            Transform::IDENTITY,
-        ),
-        ChildOf(pelvis),
-    ));
-    let torso = commands
-        .spawn((
-            cloth_part("Body torso", &assets.torso_mesh, rest.torso),
-            ChildOf(pelvis),
-        ))
-        .id();
-    if wears_mantle(appearance.outfit) {
-        commands.spawn((
-            cloth_part("Body mantle", &assets.mantle_mesh, Transform::IDENTITY),
-            ChildOf(torso),
-        ));
-    }
-    let neck = commands
-        .spawn((
-            fixed_part("Body neck", &assets.neck_mesh, skin, Transform::IDENTITY),
-            ChildOf(torso),
-        ))
-        .id();
+    let skirt = joint("Body skirt", pelvis, Transform::IDENTITY);
+    let torso = joint("Body torso", pelvis, rest.torso);
+    let neck = joint("Body neck", torso, Transform::IDENTITY);
+    let mut arm = |names: [&'static str; 2], upper: Transform, fore: Transform| {
+        let upper = joint(names[0], torso, upper);
+        (upper, joint(names[1], upper, fore))
+    };
+    let (left_upper_arm, left_forearm) = arm(
+        ["Left upper arm", "Left forearm"],
+        ease.left_upper_arm.over(&rest.left_upper_arm),
+        ease.left_forearm.over(&rest.left_forearm),
+    );
+    let (right_upper_arm, right_forearm) = arm(
+        ["Right upper arm", "Right forearm"],
+        ease.right_upper_arm.over(&rest.right_upper_arm),
+        ease.right_forearm.over(&rest.right_forearm),
+    );
+    let mut leg = |names: [&'static str; 3], thigh: Transform, shin: Transform| {
+        let thigh = joint(names[0], pelvis, thigh);
+        let shin = joint(names[1], thigh, shin);
+        let ankle = Transform::from_xyz(0.0, ANKLE_Y, 0.0);
+        (thigh, shin, joint(names[2], shin, ankle))
+    };
+    let (left_thigh, left_shin, left_foot) = leg(
+        ["Left thigh", "Left shin", "Left foot"],
+        rest.left_thigh,
+        rest.left_shin,
+    );
+    let (right_thigh, right_shin, right_foot) = leg(
+        ["Right thigh", "Right shin", "Right foot"],
+        rest.right_thigh,
+        rest.right_shin,
+    );
+
     let form = heads::HeadForm::of(appearance);
     let head = commands
         .spawn((
@@ -952,72 +707,39 @@ pub(super) fn spawn_body(
                 .id()
         });
 
-    let mut arm = |side: BodySide| {
-        let (upper_rest, fore_rest, upper_name, fore_name) = match side {
-            BodySide::Left => (
-                rest.left_upper_arm,
-                rest.left_forearm,
-                "Left upper arm",
-                "Left forearm",
-            ),
-            BodySide::Right => (
-                rest.right_upper_arm,
-                rest.right_forearm,
-                "Right upper arm",
-                "Right forearm",
-            ),
-        };
-        let upper = commands
-            .spawn((
-                cloth_part(upper_name, &assets.upper_arm_mesh, upper_rest),
-                ChildOf(torso),
-            ))
-            .id();
-        // Sleeves pushed up for the trades: the forearm is skin, not cloth.
-        let forearm = if bares_forearms(appearance.outfit) {
-            commands
-                .spawn((
-                    fixed_part(fore_name, &assets.forearm_mesh, skin, fore_rest),
-                    ChildOf(upper),
-                ))
-                .id()
-        } else {
-            commands
-                .spawn((
-                    cloth_part(fore_name, &assets.forearm_mesh, fore_rest),
-                    ChildOf(upper),
-                ))
-                .id()
-        };
-        // Tobin wears his sleeves down. Leave a strip of wrist visible
-        // between the two cuffs when his fingers are tucked inside.
-        if actor_id.0 == idle_arms::TOBIN {
+    // Tobin wears his sleeves down. Leave a strip of wrist visible
+    // between the two cuffs when his fingers are tucked inside.
+    if actor_id.0 == idle_arms::TOBIN {
+        for forearm in [left_forearm, right_forearm] {
             commands.spawn((
-                cloth_part("Tobin's sleeve", &assets.long_sleeve, Transform::IDENTITY),
+                Name::new("Tobin's sleeve"),
+                ActorOutfit(actor_id.clone()),
+                Mesh3d(assets.long_sleeve.clone()),
+                assets.clothes(appearance),
+                Transform::IDENTITY,
+                fade.clone(),
                 ChildOf(forearm),
             ));
         }
-        let (hand_mesh, hand_name) = match side {
-            BodySide::Left => (&assets.left_hand_mesh, "Left hand"),
-            BodySide::Right => (&assets.right_hand_mesh, "Right hand"),
+    }
+    let mut hand = |side: BodySide, forearm: Entity| {
+        let (mesh, name, anchor) = match side {
+            BodySide::Left => (&assets.left_hand_mesh, "Left hand", "Left hand anchor"),
+            BodySide::Right => (&assets.right_hand_mesh, "Right hand", "Right hand anchor"),
         };
         let palm = commands
             .spawn((
-                fixed_part(
-                    hand_name,
-                    hand_mesh,
-                    skin,
-                    Transform::from_xyz(0.0, WRIST_Y, 0.0),
-                ),
+                Name::new(name),
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(skin.clone()),
+                Transform::from_xyz(0.0, WRIST_Y, 0.0),
+                fade.clone(),
                 ChildOf(forearm),
             ))
             .id();
-        let hand = commands
+        let anchor = commands
             .spawn((
-                Name::new(match side {
-                    BodySide::Left => "Left hand anchor",
-                    BodySide::Right => "Right hand anchor",
-                }),
+                Name::new(anchor),
                 HandAnchor {
                     actor: actor_id.clone(),
                     side,
@@ -1027,63 +749,21 @@ pub(super) fn spawn_body(
                 ChildOf(forearm),
             ))
             .id();
-        (upper, forearm, hand, palm)
+        (anchor, palm)
     };
-    let (left_upper_arm, left_forearm, left_hand, left_palm) = arm(BodySide::Left);
-    let (right_upper_arm, right_forearm, right_hand, right_palm) = arm(BodySide::Right);
+    let (left_hand, left_palm) = hand(BodySide::Left, left_forearm);
+    let (right_hand, right_palm) = hand(BodySide::Right, right_forearm);
     commands.entity(head).insert(ActorFace {
         actor: actor_id.clone(),
-        neck_and_palms: [neck, left_palm, right_palm],
-        bare_forearms: bares_forearms(appearance.outfit).then_some([left_forearm, right_forearm]),
+        palms: [left_palm, right_palm],
     });
 
-    let mut leg = |side: BodySide| {
-        let (thigh_rest, shin_rest, thigh_name, shin_name) = match side {
-            BodySide::Left => (rest.left_thigh, rest.left_shin, "Left thigh", "Left shin"),
-            BodySide::Right => (
-                rest.right_thigh,
-                rest.right_shin,
-                "Right thigh",
-                "Right shin",
-            ),
-        };
-        let thigh = commands
-            .spawn((
-                hose_part(thigh_name, &assets.thigh_mesh, thigh_rest),
-                ChildOf(pelvis),
-            ))
-            .id();
-        let shin = commands
-            .spawn((
-                hose_part(shin_name, &assets.shin_mesh, shin_rest),
-                ChildOf(thigh),
-            ))
-            .id();
-        let foot = commands
-            .spawn((
-                fixed_part(
-                    match side {
-                        BodySide::Left => "Left foot",
-                        BodySide::Right => "Right foot",
-                    },
-                    &assets.foot_mesh,
-                    &assets.leather_material,
-                    Transform::from_xyz(0.0, ANKLE_Y, 0.0),
-                ),
-                ChildOf(shin),
-            ))
-            .id();
-        (thigh, shin, foot)
-    };
-    let (left_thigh, left_shin, left_foot) = leg(BodySide::Left);
-    let (right_thigh, right_shin, right_foot) = leg(BodySide::Right);
     if actor_id.0 == "b0nll" {
         commands
             .entity(root)
             .insert(Wheelman::new(left_foot, right_foot));
     }
 
-    let mut state = BodyPoseState::new(actor_id, rest, appearance);
     state.limp = appearance.limp.map(|gait| {
         limps::Walk::new(
             commands,
@@ -1098,6 +778,7 @@ pub(super) fn spawn_body(
     commands.entity(root).insert(state);
 
     let rig = BodyRig {
+        body: commands.spawn_empty().id(),
         pelvis,
         skirt,
         neck,
@@ -1118,26 +799,27 @@ pub(super) fn spawn_body(
         left_palm,
         right_palm,
     };
-    if let Some(job) = cathedral_sim::round::seated::Work::of(&actor_id.0) {
-        commands.entity(root).insert(seated::Seat::new(
-            job,
-            [left_foot, right_foot],
-            skirt,
-            assets.skirt_mesh(appearance),
-            appearance.outfit,
-        ));
+    let job = cathedral_sim::round::seated::Work::of(&actor_id.0);
+    let tailoring = match (job, appearance.limp) {
+        (_, Some(cathedral_sim::gait::Limp::Peg)) => figures::Tailoring::Peg,
+        (Some(_), _) => figures::Tailoring::Seated,
+        _ => figures::Tailoring::Plain,
+    };
+    commands.entity(rig.body).insert((
+        Name::new("Body in its clothes"),
+        ActorOutfit(actor_id.clone()),
+        assets.figures.body(tailoring, appearance, &rig),
+        Transform::IDENTITY,
+        fade.clone(),
+        ChildOf(root),
+    ));
+    if let Some(job) = job {
+        commands
+            .entity(root)
+            .insert(seated::Seat::new(job, [left_foot, right_foot]));
     }
     if cathedral_sim::round::spare_shadow::mother_index(&actor_id.0).is_some() {
-        spare_shadow::dress(
-            commands,
-            assets,
-            root,
-            &rig,
-            fade,
-            appearance,
-            skirt,
-            [left_palm, right_palm],
-        );
+        spare_shadow::dress(commands, assets, root, &rig, fade, appearance);
     }
     rig
 }
@@ -1555,6 +1237,15 @@ impl JointDelta {
         }
     }
 
+    /// Where a joint with this rest stands.
+    fn over(&self, rest: &Transform) -> Transform {
+        Transform {
+            translation: rest.translation + self.translation,
+            rotation: rest.rotation * self.rotation,
+            scale: rest.scale * self.scale,
+        }
+    }
+
     /// Blends `target` over the accumulated delta at `weight` — the layer
     /// override rule from §4: a layer at weight 1 owns the joint outright, a
     /// ramping layer drags the joint toward its pose.
@@ -1584,6 +1275,49 @@ struct PoseDeltas {
     right_thigh: JointDelta,
     left_shin: JointDelta,
     right_shin: JointDelta,
+}
+
+impl PoseDeltas {
+    /// Arms that nobody is using: clear of the skirts, the elbow a little bent and
+    /// the thumb turned forward. No two people hang them quite alike. Every other
+    /// layer blends over this one. `at_ease` in scripts/figures/clothes.py lays
+    /// the same turns in pictures.
+    fn at_ease(rest: &RestPose, seed: u32) -> Self {
+        // Narrow shoulders over wide hips: her arms hang further out than his.
+        let tilt = EASE_TILT_RAD[usize::from(rest.torso.scale.x > 1.0)];
+        let arm = |side: f32, salt: u32| {
+            let loose = 0.85 + 0.3 * hash01(seed, salt);
+            [
+                Quat::from_rotation_z(side * tilt)
+                    * Quat::from_rotation_x(-EASE_BACK_RAD)
+                    * Quat::from_rotation_y(side * EASE_TWIST_RAD * loose),
+                Quat::from_rotation_x(EASE_ELBOW_RAD * loose)
+                    * Quat::from_rotation_y(side * EASE_ROLL_RAD),
+            ]
+            .map(JointDelta::from_rotation)
+        };
+        let [left_upper_arm, left_forearm] = arm(-1.0, 61);
+        let [right_upper_arm, right_forearm] = arm(1.0, 62);
+        Self {
+            left_upper_arm,
+            right_upper_arm,
+            left_forearm,
+            right_forearm,
+            ..default()
+        }
+    }
+
+    /// The step of someone in a long skirt.
+    fn shorten_stride(&mut self) {
+        for leg in [
+            &mut self.left_thigh,
+            &mut self.right_thigh,
+            &mut self.left_shin,
+            &mut self.right_shin,
+        ] {
+            leg.rotation = Quat::IDENTITY.slerp(leg.rotation, LONG_DRESS_STRIDE);
+        }
+    }
 }
 
 /// The two 20 Hz samples the gait interpolates between — the same
@@ -1722,6 +1456,7 @@ pub(crate) struct BodyPoseState {
     /// than being derived inside `apply_locomotion` because a rate only becomes
     /// a phase by remembering the phase it has already produced.
     urgent_phase: f32,
+    long_dress: bool,
 }
 
 impl BodyPoseState {
@@ -1814,6 +1549,7 @@ impl BodyPoseState {
             gaze_pitch: 0.0,
             carriage: Carriage::default(),
             urgent_phase: 0.0,
+            long_dress: figures::is_long(appearance),
         }
     }
 
@@ -1832,7 +1568,7 @@ impl BodyPoseState {
 
     /// Distant stationary actors still need to support their visible loads.
     fn resting_pose(&self) -> PoseDeltas {
-        let mut pose = PoseDeltas::default();
+        let mut pose = PoseDeltas::at_ease(&self.rest, self.seed);
         if self.carry_target {
             apply_carry(&mut pose, 1.0, self.carry_grip);
         }
@@ -2470,14 +2206,14 @@ fn apply_locomotion(
         weary_arm_swing(ARM_SWING_RAD, carriage.weariness),
         carriage.urgency,
     );
-    pose.left_upper_arm.blend_over(
-        JointDelta::from_rotation(Quat::from_rotation_x(-arm_swing * swing)),
-        weight,
-    );
-    pose.right_upper_arm.blend_over(
-        JointDelta::from_rotation(Quat::from_rotation_x(arm_swing * swing)),
-        weight,
-    );
+    // The whole arm swings, as loosely as it hung.
+    for (arm, way) in [
+        (&mut pose.left_upper_arm, -1.0),
+        (&mut pose.right_upper_arm, 1.0),
+    ] {
+        let swung = Quat::from_rotation_x(way * arm_swing * swing) * arm.rotation;
+        arm.blend_over(JointDelta::from_rotation(swung), weight);
+    }
 
     // Highest as the legs pass, dipping when they spread; the roll shifts the
     // torso over the planted foot; the lean tips it into a turn. Carriage adds
@@ -2881,9 +2617,7 @@ fn write_pose(
 ) {
     let mut write = |entity: Entity, rest: &Transform, delta: &JointDelta| {
         if let Ok(mut transform) = parts.get_mut(entity) {
-            transform.translation = rest.translation + delta.translation;
-            transform.rotation = rest.rotation * delta.rotation;
-            transform.scale = rest.scale * delta.scale;
+            *transform = delta.over(rest);
         }
     };
     // The pelvis alone translates in the unscaled root's coordinates.
@@ -3236,7 +2970,16 @@ pub(crate) fn animate_body_pose(
             continue;
         }
 
-        let mut pose = PoseDeltas::default();
+        // The rail of the wheel and the ring of a lantern are measured from the plain rest.
+        let mut pose = if tread.is_some() {
+            PoseDeltas::default()
+        } else {
+            PoseDeltas::at_ease(&state.rest, state.seed)
+        };
+        if dark && lanterns::can_carry(state) {
+            pose.right_upper_arm = default();
+            pose.right_forearm = default();
+        }
         if locomotion_weight > 1e-3 {
             if tread.is_none() {
                 gait_phase += state.urgent_phase;
@@ -3250,6 +2993,9 @@ pub(crate) fn animate_body_pose(
                 now,
                 state.seed,
             );
+            if state.long_dress {
+                pose.shorten_stride();
+            }
             if let Some(walk) = &mut state.limp {
                 // The torso can stagger over a planted shoe or stick.
                 walk.stride(
@@ -3562,19 +3308,13 @@ pub(crate) fn animate_body_pose(
 // ---------------------------------------------------------------------------
 // Mesh builders
 //
-// Every part is a *loft*: a stack of cross-sections revolved into a surface.
-// That single primitive is what separates a body from a pile of sausages — a
-// calf can swell and taper to an ankle, a torso can have a waist and a
-// shoulder line, a boot can be a rounded box with a flat sole, and a garment
-// can be a closed tube of cloth with a visible hem. Capsules and cuboids can
-// do none of that.
+// Bodies, heads, hats and hands are modelled in Blender. The few things made
+// for one person or one gesture are *lofts*: a stack of cross-sections
+// revolved into a surface.
 // ---------------------------------------------------------------------------
 
-/// Sector counts. Limbs are seen in silhouette more than in the round, so they
-/// get fewer; the garments carry the read and get more.
+/// Sector count of a loft.
 const LIMB_SECTORS: usize = 12;
-const TORSO_SECTORS: usize = 20;
-const GARMENT_SECTORS: usize = 22;
 
 /// One cross-section of a lofted part: a superellipse of `half_width` (x) by
 /// `half_depth` (z), centred `offset_x`/`offset_z` off the part's axis, at
@@ -3802,334 +3542,6 @@ pub(super) fn merge_meshes(parts: impl IntoIterator<Item = Mesh>) -> Mesh {
     mesh_from_parts(positions, normals, uvs, indices)
 }
 
-// --- Trunk -----------------------------------------------------------------
-
-/// The pelvis: crotch to waist, flaring over the hip crests. Authored
-/// root-local (its joint transform is the identity apart from the build's hip
-/// scaling). Both ends are buried — the thighs plug the bottom, the torso the
-/// top — so it needs no caps.
-fn pelvis_mesh() -> Mesh {
-    loft(
-        &[
-            Ring::new(PELVIS_CROTCH_Y, 0.104, 0.094).boxy(2.4),
-            Ring::new(-0.055, 0.146, 0.113).boxy(2.6),
-            Ring::new(0.020, 0.157, 0.116).boxy(2.6),
-            Ring::new(PELVIS_WAIST_Y, 0.139, 0.101).boxy(2.4),
-        ],
-        TORSO_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-}
-
-/// The torso: waist, ribcage, shoulder line, and a rim that closes around the
-/// neck. The last two rings matter more than they look — without them the top
-/// of the torso is a flat plate with a head hovering over it, which is exactly
-/// how the old puppet read. Origin at the waist.
-fn torso_mesh() -> Mesh {
-    loft(
-        &[
-            Ring::new(0.000, 0.132, 0.096).boxy(2.4),
-            Ring::new(0.080, 0.148, 0.105).boxy(2.6),
-            Ring::new(0.170, 0.166, 0.113).boxy(2.9),
-            Ring::new(0.250, 0.181, 0.114).boxy(3.2),
-            Ring::new(0.310, 0.190, 0.106).boxy(3.4),
-            // The acromion shelf and the trapezius slope off it. Without
-            // these two the torso pinches straight in above the chest and the
-            // deltoids read as two balls stuck to a sack.
-            Ring::new(0.352, 0.186, 0.096).boxy(3.2),
-            Ring::new(0.392, 0.142, 0.080).boxy(2.6),
-            Ring::new(TORSO_HEIGHT, 0.078, 0.068).boxy(2.2),
-        ],
-        TORSO_SECTORS,
-        Caps::BOTTOM,
-        CLOTH_TILE_M,
-    )
-}
-
-/// The inside of the neck. A modelled head brings its own throat down to the
-/// collar, and this column stands within it: it fills the gap when the head
-/// nods far, and wall_rest stretches it. Static relative to the torso (the head
-/// pivots on top of it), so it is a plain child part. Origin at the torso's
-/// waist, like the torso itself. Necks lean forward, so it stands well back,
-/// and a small child's throat is only 66 mm deep, so it is thin.
-fn neck_mesh() -> Mesh {
-    loft(
-        &[
-            Ring::new(0.340, 0.050, 0.045).at(0.0, 0.018),
-            Ring::new(0.400, 0.032, 0.029).at(0.0, 0.017),
-            Ring::new(0.440, 0.029, 0.027).at(0.0, 0.015),
-            Ring::new(0.468, 0.027, 0.025).at(0.0, 0.012),
-        ],
-        LIMB_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-}
-
-// --- Limbs -----------------------------------------------------------------
-
-/// Upper arm: deltoid cap at the shoulder, tapering to the elbow. Origin at
-/// the shoulder joint, hanging down −Y — the pivot convention every part
-/// follows. Folding the arms exposes the outside of both joints. Round
-/// the ends over the pivots and trace the outside of each loft upwards.
-fn upper_arm_mesh() -> Mesh {
-    loft(
-        &[
-            Ring::new(ELBOW_Y - 0.042, 0.001, 0.001),
-            Ring::new(ELBOW_Y - 0.030, 0.030, 0.029),
-            Ring::new(ELBOW_Y, 0.042, 0.041),
-            Ring::new(-0.190, 0.047, 0.046),
-            Ring::new(-0.080, 0.053, 0.052),
-            // The top ring stays small so the arm continues the trapezius
-            // slope instead of budding off it: outer edge 0.19 under a torso
-            // that is 0.165 wide there, then 0.215 under a 0.187 chest.
-            Ring::new(-0.005, 0.055, 0.054),
-            Ring::new(0.030, 0.030, 0.030),
-            Ring::new(0.042, 0.001, 0.001),
-        ],
-        LIMB_SECTORS,
-        Caps::BOTH,
-        CLOTH_TILE_M,
-    )
-}
-
-/// Forearm: the flexor swell below the elbow, tapering hard into the wrist.
-fn forearm_mesh() -> Mesh {
-    loft(
-        &[
-            Ring::new(WRIST_Y - 0.027, 0.001, 0.001),
-            Ring::new(WRIST_Y - 0.019, 0.021, 0.019),
-            Ring::new(WRIST_Y, 0.029, 0.026),
-            Ring::new(-0.150, 0.037, 0.036),
-            Ring::new(-0.055, 0.047, 0.045),
-            Ring::new(0.0, 0.043, 0.042),
-            Ring::new(0.028, 0.030, 0.029),
-            Ring::new(0.042, 0.001, 0.001),
-        ],
-        LIMB_SECTORS,
-        Caps::BOTH,
-        CLOTH_TILE_M,
-    )
-}
-
-/// A hand: flattened palm, a finger block that tapers to the tips, and a thumb
-/// lobe set out to the side. Origin at the wrist, fingers hanging −Y.
-///
-/// `side` only moves the thumb; the rest is symmetric. At three metres the
-/// thumb is what makes a handover read as a hand receiving something rather
-/// than a stump touching it.
-fn hand_mesh(side: BodySide) -> Mesh {
-    let sign = match side {
-        BodySide::Left => -1.0,
-        BodySide::Right => 1.0,
-    };
-    let palm = loft(
-        &[
-            Ring::new(-0.170, 0.001, 0.001),
-            Ring::new(-0.168, 0.015, 0.009),
-            Ring::new(-0.152, 0.028, 0.015).boxy(2.6),
-            Ring::new(-0.120, 0.037, 0.020).boxy(3.0),
-            Ring::new(-0.075, 0.040, 0.023).boxy(3.2),
-            Ring::new(-0.030, 0.036, 0.025).boxy(3.0),
-            Ring::new(0.006, 0.029, 0.025).boxy(2.6),
-            Ring::new(0.022, 0.001, 0.001),
-        ],
-        LIMB_SECTORS,
-        Caps::BOTH,
-        CLOTH_TILE_M,
-    );
-    // The thumb leaves the palm forward and out, so it reads from the front.
-    let thumb = loft(
-        &[
-            Ring::new(-0.061, 0.001, 0.001),
-            Ring::new(-0.055, 0.011, 0.010),
-            Ring::new(-0.030, 0.015, 0.014),
-            Ring::new(0.000, 0.016, 0.015),
-        ],
-        8,
-        Caps::BOTH,
-        CLOTH_TILE_M,
-    )
-    .rotated_by(Quat::from_rotation_z(sign * 0.62) * Quat::from_rotation_x(-0.30))
-    .translated_by(Vec3::new(sign * 0.026, -0.026, -0.012));
-    merge_meshes([palm, thumb])
-}
-
-/// Thigh: hip to knee, thickest just below the hip.
-fn thigh_mesh() -> Mesh {
-    loft(
-        &[
-            Ring::new(0.035, 0.081, 0.084),
-            Ring::new(-0.055, 0.088, 0.092),
-            Ring::new(-0.200, 0.076, 0.080),
-            Ring::new(-0.340, 0.062, 0.064),
-            Ring::new(KNEE_Y, 0.055, 0.056),
-        ],
-        LIMB_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-}
-
-/// Shin: the calf swell, then a long taper to the ankle. The calf is the
-/// silhouette cue that a leg is a leg and not a dowel.
-fn shin_mesh() -> Mesh {
-    loft(
-        &[
-            Ring::new(0.020, 0.054, 0.055),
-            Ring::new(-0.065, 0.058, 0.064).at(0.0, -0.004),
-            Ring::new(-0.150, 0.050, 0.053),
-            Ring::new(-0.280, 0.040, 0.040),
-            Ring::new(ANKLE_Y, 0.034, 0.035),
-        ],
-        LIMB_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-}
-
-/// A turnshoe: heel, instep, toe, flat sole. Lofted along its own length and
-/// then laid down, so the cross-sections run across the foot the way a
-/// cobbler's would. Origin at the ankle, sole exactly on [`GROUND_Y`].
-fn foot_mesh() -> Mesh {
-    // Authored with +Y forward (toward the toe) and +Z up, then rotated so +Y
-    // becomes −Z (the facing direction) and +Z becomes up.
-    let sole = -FOOT_HEIGHT;
-    let section = |forward: f32, half_width: f32, top: f32| {
-        Ring::new(forward, half_width, (top - sole) * 0.5)
-            .at(0.0, (top + sole) * 0.5)
-            .boxy(3.4)
-    };
-    loft(
-        &[
-            section(-0.058, 0.030, 0.028),
-            section(-0.028, 0.040, 0.046),
-            section(0.018, 0.045, 0.026),
-            section(0.082, 0.044, 0.000),
-            section(0.136, 0.036, -0.022),
-            section(0.168, 0.019, -0.044),
-        ],
-        LIMB_SECTORS,
-        Caps::BOTH,
-        CLOTH_TILE_M,
-    )
-    .rotated_by(Quat::from_rotation_x(-FRAC_PI_2))
-}
-
-// --- Garments --------------------------------------------------------------
-
-/// How far below the waist a garment's hem falls, and how wide it flares
-/// there. The hem must clear the leg it covers: a thigh swings ±27° at a
-/// walk (`THIGH_SWING_RAD`), so the knee travels 0.19 m fore and aft, and a
-/// hem narrower than that would saw through the leg every stride. Every
-/// (drop, flare) pair below is checked against that in
-/// `garment_hems_clear_the_leg_swing`.
-#[derive(Debug, Clone, Copy)]
-struct GarmentCut {
-    /// Hem height, root-local.
-    hem_y: f32,
-    /// Hem half-width.
-    flare: f32,
-}
-
-/// Below-the-knee robe: clerics and notables. Wide enough that a full stride
-/// stays inside it, which is also simply what a habit looks like.
-const ROBE: GarmentCut = GarmentCut {
-    hem_y: -0.46,
-    flare: 0.356,
-};
-/// Mid-thigh tunic: the working city's default.
-const TUNIC: GarmentCut = GarmentCut {
-    hem_y: -0.220,
-    flare: 0.262,
-};
-/// Short tunic, cut for work: labourers.
-const SHORT_TUNIC: GarmentCut = GarmentCut {
-    hem_y: -0.168,
-    flare: 0.245,
-};
-
-/// A garment skirt as a *closed tube* of cloth: down the inside from the
-/// waist, round the hem, and back up the outside.
-///
-/// The point of the tube is that it needs no double-sided material — the
-/// player sees cloth from every angle, including a real thickness at the hem —
-/// and the loft's tangent-derived normals make the descending run come out
-/// correct on its own. Origin at the root (it parents to the pelvis), so the
-/// hips carry it.
-fn skirt_mesh(cut: GarmentCut) -> Mesh {
-    const THICKNESS: f32 = 0.012;
-    let top = PELVIS_WAIST_Y + 0.02;
-    let waist = 0.152;
-    // Cloth hangs off the hips and only swings out low down, so the middle
-    // ring sits well past halfway with barely any of the flare spent — the
-    // difference between a tunic and a bell.
-    let mid_y = top + (cut.hem_y - top) * 0.52;
-    let mid = waist + (cut.flare - waist) * 0.44;
-    loft(
-        &[
-            // Down the inside.
-            Ring::new(top, waist - THICKNESS, waist * 0.80 - THICKNESS),
-            Ring::new(mid_y, mid - THICKNESS, mid * 0.86 - THICKNESS),
-            Ring::new(cut.hem_y + 0.012, cut.flare - THICKNESS, cut.flare * 0.9 - THICKNESS),
-            // Round the hem.
-            Ring::new(cut.hem_y, cut.flare - THICKNESS * 0.4, cut.flare * 0.9 - THICKNESS * 0.4),
-            Ring::new(cut.hem_y - 0.004, cut.flare, cut.flare * 0.9),
-            // Up the outside.
-            Ring::new(cut.hem_y + 0.012, cut.flare, cut.flare * 0.9),
-            Ring::new(mid_y, mid, mid * 0.86),
-            Ring::new(top, waist, waist * 0.80),
-        ],
-        GARMENT_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-}
-
-/// A belt: a narrow band around the waist, sitting proud of the garment it
-/// cinches — hence radii a centimetre outside the skirt's at the same height,
-/// not the body's. Origin at the root, like the skirt.
-fn belt_mesh() -> Mesh {
-    let y = PELVIS_WAIST_Y - 0.080;
-    loft(
-        &[
-            Ring::new(y - 0.023, 0.168, 0.136).boxy(2.6),
-            Ring::new(y - 0.014, 0.176, 0.144).boxy(2.6),
-            Ring::new(y + 0.014, 0.176, 0.144).boxy(2.6),
-            Ring::new(y + 0.023, 0.168, 0.136).boxy(2.6),
-        ],
-        TORSO_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-}
-
-/// A shoulder mantle — the short cape a cleric or a notable wears. Same
-/// closed-tube construction as the skirt, hung from the torso, so rank reads
-/// as a distinct garment layer at 30 m. It stops above the elbow, so the arms
-/// clearly emerge from under it. Origin at the torso's waist.
-fn mantle_mesh() -> Mesh {
-    const THICKNESS: f32 = 0.011;
-    loft(
-        &[
-            // Up the inside, from the hem.
-            Ring::new(0.128, 0.203 - THICKNESS, 0.152 - THICKNESS).boxy(2.8),
-            Ring::new(0.250, 0.213 - THICKNESS, 0.150 - THICKNESS).boxy(3.0),
-            Ring::new(0.345, 0.194 - THICKNESS, 0.124 - THICKNESS).boxy(2.8),
-            Ring::new(0.388, 0.132, 0.090).boxy(2.4),
-            // Over the shoulder ridge and back down the outside.
-            Ring::new(0.396, 0.130, 0.088).boxy(2.4),
-            Ring::new(0.345, 0.194, 0.124).boxy(2.8),
-            Ring::new(0.250, 0.213, 0.150).boxy(3.0),
-            Ring::new(0.120, 0.203, 0.152).boxy(2.8),
-        ],
-        GARMENT_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4187,78 +3599,21 @@ mod tests {
         }
     }
 
-    /// A garment hem has to clear the leg it covers: the thigh swings
-    /// `THIGH_SWING_RAD` either way at a walk, so a hem narrower than the
-    /// knee's travel would saw through the leg every stride. This is the check
-    /// the (drop, flare) pairs in [`ROBE`] &c. are chosen against.
+    /// The whole point of authoring against real proportions: a standing puppet's
+    /// crown lands at the silhouette height the streets and doors were built for.
+    /// (`figures` checks the shoes and the collar of the clothed bodies.)
     #[test]
-    fn garment_hems_clear_the_leg_swing() {
-        for (name, cut) in [
-            ("robe", ROBE),
-            ("tunic", TUNIC),
-            ("short tunic", SHORT_TUNIC),
-        ] {
-            // How far down the leg the hem falls, and which bone is there.
-            let below_hip = HIP_Y - cut.hem_y;
-            let (along_bone, limb_radius) = if below_hip <= THIGH_LENGTH {
-                // Thigh: interpolate its authored taper at that depth.
-                let t = below_hip / THIGH_LENGTH;
-                (below_hip, 0.088 - 0.033 * t)
-            } else {
-                (below_hip, 0.060)
-            };
-            let swing = HIP_X + along_bone * THIGH_SWING_RAD.sin() + limb_radius;
-            assert!(
-                cut.flare >= swing,
-                "{name} hem {} is inside the leg's {swing:.3} m swing",
-                cut.flare
-            );
-            // …but not comically wider than it needs to be, or it reads as a
-            // crinoline rather than as clothing.
-            assert!(
-                cut.flare < swing + 0.05,
-                "{name} hem {} is a bell, not a garment (needs {swing:.3})",
-                cut.flare
-            );
-        }
-    }
-
-    /// The whole point of authoring against real proportions: a standing
-    /// puppet's soles land exactly on the ground, and its crown lands at the
-    /// silhouette height the streets and doors were built for.
-    #[test]
-    fn the_skeleton_stands_on_the_ground_at_the_authored_height() {
-        let ankle = HIP_Y + KNEE_Y + ANKLE_Y;
-        let (positions, _) = geometry(&foot_mesh());
-        let sole = positions
-            .iter()
-            .fold(f32::MAX, |lowest, point| lowest.min(point.y));
-        assert!(
-            (ankle + sole - GROUND_Y).abs() < 1e-4,
-            "sole lands at {}, not {GROUND_Y}",
-            ankle + sole
-        );
-
+    fn the_skeleton_stands_at_the_authored_height() {
         let head_top = TORSO_JOINT_Y + NECK_JOINT_Y + HEAD_CENTER_ABOVE_NECK + HEAD_HALF_HEIGHT;
         let stature = head_top - GROUND_Y;
         assert!(
             (1.69..=1.73).contains(&stature),
             "silhouette height drifted to {stature} m"
         );
-        // The chin has to clear the collar, or the head sits in the torso
-        // with no neck — how the first cut of this rig read.
-        let chin = TORSO_JOINT_Y + NECK_JOINT_Y + HEAD_CENTER_ABOVE_NECK - HEAD_HALF_HEIGHT;
-        let collar = TORSO_JOINT_Y + TORSO_HEIGHT;
-        assert!(
-            (0.005..=0.06).contains(&(chin - collar)),
-            "neck shows {} m of skin between collar and chin",
-            chin - collar
-        );
     }
 
     #[test]
     fn children_stand_on_the_same_ground_with_proportionally_larger_heads() {
-        let (boot, _) = geometry(&foot_mesh());
         for build in [Build::Female, Build::Male] {
             let scales = build_scales(build);
             for (stature, expected_height) in [(0.5, 0.92), (0.68, 1.20), (1.0, 1.71)] {
@@ -4266,10 +3621,7 @@ mod tests {
                 let ankle = rest.pelvis.compute_affine()
                     * rest.left_thigh.compute_affine()
                     * rest.left_shin.compute_affine();
-                let sole = boot
-                    .iter()
-                    .map(|p| ankle.transform_point3(*p + Vec3::Y * ANKLE_Y).y)
-                    .fold(f32::INFINITY, f32::min);
+                let sole = ankle.transform_point3(Vec3::Y * (ANKLE_Y - FOOT_HEIGHT)).y;
                 assert!((sole - GROUND_Y).abs() < 0.002, "sole at {sole}");
 
                 let head = rest.pelvis.compute_affine()
@@ -4288,8 +3640,8 @@ mod tests {
     /// Hands mirror: same shape, thumbs on opposite sides.
     #[test]
     fn hands_mirror_across_the_body() {
-        let (left, _) = geometry(&hand_mesh(BodySide::Left));
-        let (right, _) = geometry(&hand_mesh(BodySide::Right));
+        let (left, _) = geometry(&figures::hand_mesh(BodySide::Left, false));
+        let (right, _) = geometry(&figures::hand_mesh(BodySide::Right, false));
         assert_eq!(left.len(), right.len());
         let reach = |hand: &[Vec3]| {
             hand.iter()
@@ -4348,6 +3700,51 @@ mod tests {
         }
         // Bit 7 (the sim's headgear variance bit) never changes the tint.
         assert_eq!(tint_index(0x80), tint_index(0x00));
+    }
+
+    /// Idle arms hang bent and before the thighs, the same on both sides but for
+    /// how loose each is, and any layer that takes an arm over takes all of it.
+    #[test]
+    fn idle_arms_hang_with_the_hands_before_the_thighs() {
+        for (build, seed) in [
+            (Build::Male, 0),
+            (Build::Male, 0xDEAD_BEEF),
+            (Build::Female, 7),
+            (Build::Female, 0xDEAD_BEEF),
+        ] {
+            let rest = rest_pose(&build_scales(build), 1.0);
+            let ease = PoseDeltas::at_ease(&rest, seed);
+            let wrist = |upper: Transform, fore: Transform| {
+                (upper.compute_affine() * fore.compute_affine())
+                    .transform_point3(Vec3::Y * WRIST_Y)
+            };
+            for (side, upper, fore, home) in [
+                (
+                    -1.0,
+                    ease.left_upper_arm.over(&rest.left_upper_arm),
+                    ease.left_forearm.over(&rest.left_forearm),
+                    wrist(rest.left_upper_arm, rest.left_forearm),
+                ),
+                (
+                    1.0,
+                    ease.right_upper_arm.over(&rest.right_upper_arm),
+                    ease.right_forearm.over(&rest.right_forearm),
+                    wrist(rest.right_upper_arm, rest.right_forearm),
+                ),
+            ] {
+                let at = wrist(upper, fore);
+                assert!((-0.13..-0.03).contains(&at.z), "hand at {at}");
+                assert!(at.z < home.z, "{at} is not before {home}");
+                assert!((0.20..0.29).contains(&(side * at.x)), "hand at {at}");
+                assert!((at.y - home.y).abs() < 0.03, "{at} against {home}");
+            }
+            let mut taken = ease;
+            apply_carry(&mut taken, 1.0, CarryGrip::Palm);
+            let mut plain = PoseDeltas::default();
+            apply_carry(&mut plain, 1.0, CarryGrip::Palm);
+            assert_eq!(taken.left_upper_arm.rotation, plain.left_upper_arm.rotation);
+            assert_eq!(taken.left_forearm.rotation, plain.left_forearm.rotation);
+        }
     }
 
     /// §5's walk factor: settled is 0, a committed walk is 1, in between
@@ -5746,32 +5143,26 @@ mod tests {
 
         assert!(app.world().get_resource::<BodyAssets>().is_some());
         let materials = app.world().resource::<Assets<StandardMaterial>>();
-        // 7×4 outfit band + 7×4 hose band + 3 bespoke + a face and skin per portrait
-        // + 1 leather + 4 headgear + 1 for the swaddles and stole.
+        // A face and skin per portrait + 4 headgear + 1 for the swaddles and stole.
         // Gile's stick and Cobb's wooden leg share one vertex-colour material.
-        assert_eq!(materials.len(), 66 + 2 * FACE_COUNT);
+        assert_eq!(materials.len(), 6 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
-        // Each sitter's head, bare and under a hat, in three details. Then
-        // pelvis, torso, neck, upper arm, forearm, 2 hands,
-        // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
-        // swaddle, wimple, stole, carrying sleeve, forearm, 2 palms,
+        // Each sitter's head, bare and under a hat, and each class of dress for
+        // both builds, standing, sitting and on a peg: all in three details. Then
+        // 2 hands near and far, 4 headgear, swaddle, wimple, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + 33);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + 3 * 3 * 14 + 20);
 
-        // The bespoke majors and the band are all distinct shared handles.
+        // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();
         let sven = AppearanceSnapshot {
             bespoke: Some("sven".into()),
             ..Default::default()
         };
-        assert_eq!(
-            assets.outfit_material(&sven),
-            assets.outfit_material(&sven)
-        );
-        assert_ne!(
-            assets.outfit_material(&sven),
-            assets.outfit_material(&AppearanceSnapshot::default())
-        );
+        let plain = AppearanceSnapshot::default();
+        let dyes = |look: &AppearanceSnapshot| assets.clothes(look).0;
+        assert_eq!(dyes(&sven), dyes(&sven));
+        assert_ne!(dyes(&sven), dyes(&plain));
     }
 }

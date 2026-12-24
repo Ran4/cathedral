@@ -9,12 +9,14 @@
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
 
+use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use cathedral_sim::MOVEMENT_TICK_SECONDS;
 
 use crate::{controller::PlayerCamera, fonts::CathedralFonts, ground::Land};
 
 use super::body::averted_gaze::{LANTHORN, Visitors, clear_lanthorn_at};
+use super::body::figures::ClothesMaterial;
 use super::body::wall_rest::Idler;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::name_sight::{Between, NameSight};
@@ -142,18 +144,15 @@ fn label_layer(
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActorOutfit(pub(super) ActorId);
 
-/// Every dressed part of every body, and whether it wears hose rather than the
-/// tunic. Excludes the head, which carries its face instead — the two queries
-/// write the same component and so must stay disjoint.
+/// The clothes of every body: the cloth itself, and the number that dyes it.
 type OutfitParts<'w, 's> = Query<
     'w,
     's,
     (
         &'static ActorOutfit,
-        Has<super::body::HosePart>,
-        &'static mut MeshMaterial3d<StandardMaterial>,
+        &'static mut MeshTag,
+        &'static mut MeshMaterial3d<ClothesMaterial>,
     ),
-    Without<super::body::ActorFace>,
 >;
 
 /// Reconciles stationary NPC roots, primitive bodies, anchors, and name labels.
@@ -172,17 +171,14 @@ pub(crate) fn reconcile_actor_views(
     mut labels: Query<(Entity, &ActorNameLabel, &mut Text)>,
     indicators: Query<(Entity, &ThinkingIndicator)>,
     mut outfits: OutfitParts,
-    mut faces: Query<
+    mut faces: Query<(
+        &super::body::ActorFace,
         (
-            &super::body::ActorFace,
-            (
-                &mut MeshMaterial3d<StandardMaterial>,
-                &mut super::body::heads::HeadForm,
-                &mut Mesh3d,
-            ),
+            &mut MeshMaterial3d<StandardMaterial>,
+            &mut super::body::heads::HeadForm,
+            &mut Mesh3d,
         ),
-        Without<ActorOutfit>,
-    >,
+    )>,
     // The two UI layers the labels hang from. They are created on the frame
     // the first actor appears rather than at startup, because this module
     // owns no `Startup` system of its own; `Commands::spawn` reserves the
@@ -301,20 +297,15 @@ pub(crate) fn reconcile_actor_views(
         }
     }
 
-    // Appearance hot-swap: every cloth part of a body shares the actor's
-    // outfit material, except the legs, which share its hose; the head carries
-    // its face, and with it its shape. The other meshes (headgear, build) are
-    // spawn-time — appearances never restructure after creation today.
-    for (outfit, is_hose, mut material) in &mut outfits {
+    // Appearance hot-swap: the body in its clothes carries the actor's dyes;
+    // the head carries its face, and with it its shape. The other meshes
+    // (headgear, the class of dress, build) are spawn-time — appearances never
+    // restructure after creation today.
+    for (outfit, mut dyes, mut cloth) in &mut outfits {
         if let Some(actor) = desired_by_id.get(&outfit.0) {
-            let desired = if is_hose {
-                body_assets.hose_material(&actor.appearance)
-            } else {
-                body_assets.outfit_material(&actor.appearance)
-            };
-            if material.0 != desired {
-                material.0 = desired;
-            }
+            let desired = body_assets.clothes(&actor.appearance);
+            dyes.set_if_neq(desired.0);
+            cloth.set_if_neq(desired.1);
         }
     }
     for (face, head) in &mut faces {

@@ -337,12 +337,11 @@ fn check_cuffs(w: &World, rig: &BodyRig) {
             .find(|&e| w.get::<Mesh3d>(e).is_some_and(|mesh| &mesh.0 == sleeve))
             .unwrap();
         assert!(w.get::<ActorOutfit>(cuff).is_some());
-        assert_eq!(
-            w.get::<MeshMaterial3d<StandardMaterial>>(cuff).unwrap().0,
-            w.get::<MeshMaterial3d<StandardMaterial>>(rig.torso)
-                .unwrap()
-                .0
-        );
+        let cloth = |e| {
+            let material = w.get::<MeshMaterial3d<figures::ClothesMaterial>>(e).unwrap();
+            (material.0.clone(), w.get::<MeshTag>(e).unwrap().0)
+        };
+        assert_eq!(cloth(cuff), cloth(rig.body));
         // A strip of wrist still shows. The distal finger rings pass
         // through the other opening and fit inside the taper.
         let inside = |p| point(w, cuff, hand, p);
@@ -431,7 +430,6 @@ fn six_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs() {
     let w = app.world();
     let rig = w.get::<BodyRig>(father).unwrap();
     for arm in [rig.left_forearm, rig.right_forearm] {
-        assert!(w.get::<ActorOutfit>(arm).is_none());
         assert!(
             !w.get::<Children>(arm)
                 .unwrap()

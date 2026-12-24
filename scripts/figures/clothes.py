@@ -18,6 +18,9 @@ HIP = np.array([93.0, -20.0, 0.0])
 KNEE, ANKLE = -440.0, -830.0
 RAISED = 0.55  # how far out from the body the arms are modelled, radians
 BELT = 45.0
+# How an idle arm hangs, radians: tilt (a woman's, over wide skirts, and a man's), back, twist, elbow, roll.
+EASE_TILT = (0.14, 0.06)
+EASE = (0.04, 0.22, 0.20, 0.85)
 
 JOINTS = ("pelvis", "torso", "l_upper", "r_upper", "l_fore", "r_fore", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot", "skirt", "neck")
 J = {name: k for k, name in enumerate(JOINTS)}
@@ -97,9 +100,14 @@ def trunk(P, male):
         d = union(d, ellipsoid(P, (0, -5, 0), (170, 128, 121)), 70)
         d = union(d, ellipsoid(S, (60, 360, 60), (55, 56, 52)), 38)
     d = union(d, ellipsoid(S, (72, 415, -52), (66, 88, 47)), 45)
-    reach = 160 if male else 152
-    d = union(d, capsule(S, (90, 478, -10), (reach + 2, 455, -4), 46 if male else 43, 50 if male else 45), 45)
-    d = union(d, capsule(S, (0, 530, -18), (112, 480, -12), 36, 34), 45)
+    # The shoulders fall from the neck in one line and round off over the joint, as shoulders do in
+    # wool with nothing under it.
+    if male:
+        d = union(d, capsule(S, (84, 462, -10), (150, 428, -5), 46, 44), 45)
+        d = union(d, capsule(S, (0, 532, -18), (104, 466, -13), 36, 32), 45)
+    else:
+        d = union(d, capsule(S, (78, 460, -10), (138, 426, -6), 42, 39), 45)
+        d = union(d, capsule(S, (0, 530, -18), (96, 464, -13), 34, 30), 45)
     return union(d, capsule(P, (0, 500, -17), (0, 575, -16), 54 if male else 50), 30)
 
 
@@ -147,6 +155,7 @@ class Figure:
         c = self.cut
         r = 9.0 - 6.0 * smoothstep(500, 540, y)  # close round the neck
         r += 9.0 * np.exp(-(((y - 92) / 26) ** 2)) - 6.0 * np.exp(-(((y - BELT) / 20) ** 2))  # it sags over the belt
+        r -= (16.0 if c.male else 26.0) * smoothstep(BELT + 4, BELT - 26, y)  # and goes inside the skirt
         blouse = smoothstep(260, 90, y) * smoothstep(30, 70, y)
         r += 5.0 * blouse * waves(turn, c.seed + 1, (7, 11, 16))
         if c.quilt:  # sewn channels
@@ -162,7 +171,7 @@ class Figure:
         c = self.cut
         t = np.clip((BELT - y) / (BELT - c.hem), 0, 1)
         top = np.array([153.0, 121.0]) if c.male else np.array([146.0, 116.0])
-        hip = np.array([186.0, 158.0]) if c.male else np.array([196.0, 166.0])
+        hip = np.array([175.0, 151.0]) if c.male else np.array([186.0, 161.0])
         at_hip = np.clip((BELT + 60) / (BELT - c.hem), 0.05, 0.9)
         width = curve([0, at_hip, 1], [top[0], hip[0], max(c.flare, hip[0] + 6)])
         depth = curve([0, at_hip, 1], [top[1], hip[1], max(c.flare * 0.93, hip[1] + 6)])
@@ -287,12 +296,14 @@ class Figure:
 
     @staticmethod
     def skirt_weights(P, hem):
-        """Cloth is pushed by the thigh beneath it and hangs back from the belt."""
+        """Cloth is pushed by the thigh beneath it and hangs back from the belt. A long skirt is
+        carried along by the shins as well: whoever wears one takes shorter steps (`body.rs`)."""
         x, y = P[..., 0], P[..., 1]
         t = np.clip((BELT - y) / (BELT + 440), 0, 1)
-        pushed = 0.62 * smoothstep(0.0, 0.85, t)
+        long = hem < -600
+        pushed = (0.80 if long else 0.62) * smoothstep(0.0, 0.85, t)
         left = smoothstep(-95, 95, x)
-        low = smoothstep(KNEE + 60, KNEE - 260, y) * 0.45
+        low = smoothstep(KNEE + 60, KNEE - 200, y) * (0.72 if long else 0.45)
         return dict(
             skirt=1 - pushed,
             l_thigh=pushed * left * (1 - low), r_thigh=pushed * (1 - left) * (1 - low),
@@ -373,8 +384,7 @@ class Figure:
         s, k = np.sin(RAISED), np.cos(RAISED)
         down = np.array([side * s, -k, 0.0])
         out = np.array([side * k, s, 0.0])
-        root = SHOULDER * [side, 1, 1] - np.array([side * (4 if self.cut.male else 13), 5, 0])
-        return root, down, out
+        return SHOULDER * [side, 1, 1], down, out
 
     def sleeve_relief(self, turn, s):
         """Creases: rings at the crook of the elbow, slanting folds from the armpit."""
@@ -401,7 +411,9 @@ class Figure:
             """Rings along the arm; turn 0 is the front of it."""
             S = np.asarray(s, float)[:, None]
             R = np.asarray(r, float)[:, None] * slim + relief
-            return root + S[..., None] * down + (R * np.sin(turn))[..., None] * out + (R * np.cos(turn) * squash)[..., None] * np.array([0, 0, 1.0])
+            # The cloth sits a little inside the joint at the top, and is true to the bone at the elbow.
+            inside = np.array([side * (9 if c.male else 17), 26 if c.shirt else 7, 0]) * smoothstep(UPPER - 20, 0, S)[..., None]
+            return root - inside + S[..., None] * down + (R * np.sin(turn))[..., None] * out + (R * np.cos(turn) * squash)[..., None] * np.array([0, 0, 1.0])
 
         def weigh(P):
             s = (P - root) @ down
@@ -410,13 +422,13 @@ class Figure:
             return dict(torso=top, **{up: (1 - top) * (1 - low), fore: (1 - top) * low})
 
         end = 238.0 if rolled else 548.0
-        s = {"near": [-52, -40, -22, 0, 26, 56, 90, 128, 166, 202, 232, 254, 268, 282, 296, 310, 324, 340, 362, 392, 428, 466, 504, 532, 548],
-             "mid": [-50, -25, 10, 70, 150, 230, 280, 310, 350, 430, 510, 548], "far": [-48, 0, 150, 300, 430, 548]}[self.detail]
+        s = {"near": [-27, -21, -9, 8, 30, 58, 90, 128, 166, 202, 232, 254, 268, 282, 296, 310, 324, 340, 362, 392, 428, 466, 504, 532, 548],
+             "mid": [-26, -10, 16, 70, 150, 230, 280, 310, 350, 430, 510, 548], "far": [-25, 10, 150, 300, 430, 548]}[self.detail]
         s = np.array([v for v in s if v <= end] + ([end] if rolled else []), float)
-        wide = curve([-52, -40, -20, 5, 60, 150, 250, 300, 380, 470, 548],
-                     [10, 28, 41, 49, 55, 54, 49, 48, 45, 39, 35] if c.sleeves != "wide" else [10, 28, 42, 51, 59, 62, 62, 66, 78, 96, 112])
-        r = wide(s) - 9.0 * smoothstep(60, 10, s) * c.shirt  # a shirt lies inside the armhole
-        relief = self.sleeve_relief(turn[None], s[:, None]) * smoothstep(-52, 10, s)[:, None]
+        wide = curve([-27, -20, -8, 10, 60, 150, 250, 300, 380, 470, 548],
+                     [9, 24, 36, 45, 53, 53, 49, 48, 45, 39, 35] if c.sleeves != "wide" else [9, 24, 37, 47, 57, 62, 62, 66, 78, 96, 112])
+        r = wide(s) - 10.0 * smoothstep(80, 10, s) * c.shirt  # a shirt lies inside the armhole
+        relief = self.sleeve_relief(turn[None], s[:, None]) * smoothstep(20 if c.shirt else -27, 80 if c.shirt else 20, s)[:, None]
         P = tube(s, r, relief)
         if self.detail != "far":  # the edge of the cuff
             lip = tube([end + 2, end - 1, end - 26], [wide(end) - 3, wide(end) - 7, wide(end) - 8], 0 * turn[None])
@@ -454,8 +466,8 @@ class Figure:
             ys = [v for v in ys if v <= -380]
         y = np.array(ys, float)
         slim = 1.0 if c.male else 0.94
-        half = curve([-840, -790, -690, -560, -500, -440, -390, -280, -150, -40], [33, 34, 42, 53, 51, 50, 55, 68, 80, 83])(y) * slim
-        deep = curve([-840, -790, -690, -560, -500, -440, -390, -280, -150, -40], [36, 37, 47, 62, 58, 55, 60, 74, 88, 92])(y) * slim
+        half = curve([-840, -790, -690, -560, -500, -440, -390, -280, -150, -40], [33, 34, 42, 53, 51, 50, 55, 63, 66, 64])(y) * slim
+        deep = curve([-840, -790, -690, -560, -500, -440, -390, -280, -150, -40], [36, 37, 47, 62, 58, 55, 60, 72, 80, 80])(y) * slim
         back = curve([-840, -690, -560, -470, -430, -300, -40], [0, -6, -13, -4, 3, 4, 0])(y)
         knee = np.exp(-(((y + 432) / 30) ** 2))
         wrinkle = 1.7 * (np.exp(-(((y + 475) / 40) ** 2)) + np.exp(-(((y + 790) / 40) ** 2)))[:, None] * np.sin(y[:, None] / 7 + np.sin(turn) * 1.5)
@@ -558,6 +570,8 @@ class Figure:
         for n, v in t.items():
             weights[n] = weights.get(n, 0) + v * up
         self.sheet(P, uv, weights, "skirt", PLAIN)
+        if self.detail != "far":  # and its back, for it hangs lower than a tunic
+            self.sheet(P * [0.985, 1, 0.985], uv, weights, "skirt", PLAIN, flip=True)
 
     def cape(self):
         c = self.cut
@@ -572,13 +586,16 @@ class Figure:
             d = trunk(P, c.male) - 12
             for r, down, _ in root:
                 # Over arms that hang, not over the raised ones they are modelled with.
-                hang = np.array([np.sign(r[0]) * 0.20, -0.98, 0.0])
-                d = union(d, capsule(P, r, r + hang * 250, 64, 55), 34)
+                tilt = 0.10 + EASE_TILT[c.male]
+                hang = np.array([np.sign(r[0]) * np.sin(tilt), -np.cos(tilt), 0.0])
+                inside = r - [np.sign(r[0]) * (9 if c.male else 17), 16, 0]
+                more = 9 if c.sleeves == "wide" else 0
+                d = union(d, capsule(P, inside, inside + hang * 260, 57 + more, 70 + more), 40)
             return d
 
         # Laid along the slope of the shoulders: directions from the middle of the chest.
         high = np.array([0, 330.0, -6.0])
-        steep = np.radians(np.interp(k, [0, 0.25, 0.5, 1.0], [74, 52, 26, -14]))[:, None]
+        steep = np.radians(np.interp(k, [0, 0.25, 0.5, 1.0], [71.5, 51, 26, -14]))[:, None]
         steep = steep - np.radians(6) * np.cos(turn) * (k[:, None] > 0.8)
         D = np.stack([np.cos(steep) * np.sin(turn), np.sin(steep) + 0 * turn, np.cos(steep) * np.cos(turn)], -1)
         O = np.tile(high, (D.size // 3, 1))
@@ -598,6 +615,14 @@ class Figure:
         x, y = P[..., 0], P[..., 1]
         arm = 0.62 * smoothstep(105, 215, np.abs(x)) * smoothstep(520, 400, y)
         left, right = np.where(x > 0, arm, 0), np.where(x < 0, arm, 0)
+        # The cape lies over hanging arms, but the file holds everybody with raised ones: lift it with
+        # them, so that it comes down where it was laid.
+        for side, share in ((1, left), (-1, right)):
+            a = side * (RAISED - 0.10 - EASE_TILT[c.male])
+            lift = np.array([[np.cos(a), np.sin(a), 0], [-np.sin(a), np.cos(a), 0], [0, 0, 1]])  # lowers
+            S = SHOULDER * [side, 1, 1]
+            M = np.eye(3) + share[..., None, None] * (lift - np.eye(3))
+            P = np.where(share[..., None] > 0, np.linalg.solve(M, (P - S)[..., None])[..., 0] + S, P)
         self.sheet(P, self.picture("cape", u, np.broadcast_to(v[:, None], P.shape[:2])), dict(torso=1 - left - right, l_upper=left, r_upper=right), "trunk", DYE_B)
         if c.cape == "fur" and self.detail != "far":  # a roll of fur round the neck
             b = np.linspace(0, 2 * np.pi, self.pick(8, 5, 0))
@@ -634,16 +659,31 @@ def turned(x=0.0, y=0.0, z=0.0):
     return Rz @ Ry @ Rx
 
 
+def at_ease(male=True):
+    """Arms that nobody is using: out from the hips, the elbow a little bent, the thumb turned
+    forward. The game lays the same turns (`at_ease` in body.rs)."""
+    turns = {}
+    tilt = EASE_TILT[male]
+    back, twist, elbow, roll = EASE
+    for name, side in (("l", -1), ("r", 1)):
+        turns[f"{name}_upper"] = turned(z=side * tilt) @ turned(x=-back) @ turned(y=side * twist)
+        turns[f"{name}_fore"] = turned(x=elbow) @ turned(y=side * roll)
+    return turns
+
+
 def seat(P, w, kind):
     """The dress of someone who works sitting: all cloth below the belt goes with the legs, and lies
     on them. The game does the same when it reads the file (`figures.rs`)."""
     P, w = P.copy(), w.copy()
     cloth = kind // 8 == PIECES.index("skirt")
     y = P[:, 1]
-    deep = np.where(kind % 8 == PLAIN, 116.0, 106.0)
+    hem = y[cloth & (kind % 8 != PLAIN)].min() + 20
+    deep = np.where((kind % 8 == PLAIN) & (y > hem), 102.0, 88.0)  # the thighs are 80
     # Pressed flat, but in order: what lay outside stays outside.
     press = lambda v, edge, give: np.sign(v) * (np.minimum(np.abs(v), edge) + give * np.maximum(np.abs(v) - edge, 0))
-    near = press(P[:, 2], deep, 0.3)
+    # Over the outside of the thighs it falls away as they do; between them it spans.
+    out = np.clip((np.abs(P[:, 0]) - HIP[0]) / 85, 0, 1)
+    near = press(P[:, 2], deep * np.sqrt(1 - 0.93 * out**2), 0.12)
     P[:, 2] = np.where(cloth, P[:, 2] + (near - P[:, 2]) * smoothstep(BELT, BELT - 120, y), P[:, 2])
     P[:, 0] = np.where(cloth, P[:, 0] + (press(P[:, 0], 180, 0.3) - P[:, 0]) * smoothstep(BELT, BELT - 120, y), P[:, 0])
     t = smoothstep(BELT - 5, BELT - 90, y)

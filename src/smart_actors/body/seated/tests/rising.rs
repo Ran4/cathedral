@@ -187,7 +187,7 @@ fn rise(job: Work, gait: Limp, delay: i32) {
             assert_eq!(legs.next(), Some(shin), "lost the peg at {tick}");
             assert!(legs.next().is_none(), "second peg at {tick}");
             assert_eq!(w.get::<BodyRig>(root).unwrap().right_shin, shin);
-            assert!(w.get::<Mesh3d>(feet[1]).is_none());
+            assert!(!figures::worn(w, root).iter().any(|w| w.0 == figures::Piece::RightShin));
         }
         if seat.active() {
             assert!(!released, "{job:?} sat down again at {tick}");

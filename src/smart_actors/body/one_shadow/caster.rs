@@ -135,13 +135,7 @@ fn isolate(
         for part in children.iter_descendants::<Children>(root) {
             commands
                 .entity(part)
-                .remove::<(
-                    ActorOutfit,
-                    ActorFace,
-                    HosePart,
-                    HandAnchor,
-                    VisibilityRange,
-                )>()
+                .remove::<(ActorOutfit, ActorFace, HandAnchor, VisibilityRange)>()
                 .insert(RenderLayers::layer(LAYER));
         }
     }

@@ -10,10 +10,7 @@ use super::*;
 use bevy::{
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
-    mesh::{
-        MeshTag,
-        skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
-    },
+    mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
     pbr::{ExtendedMaterial, MaterialExtension},
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
@@ -28,6 +25,8 @@ const BLOCKS: usize = BODIES + 4;
 const METRES: f32 = 1e-3 / 30.0;
 /// How far out from the body the arms were modelled.
 const RAISED: f32 = 0.55;
+/// The region of a vertex, its low three bits, when its colour is as painted.
+const PLAIN: u8 = 0;
 
 /// A body shows its folds and its shoes out to here, and its shape out to there.
 const NEAR_M: f32 = 14.0;
@@ -79,7 +78,7 @@ pub(crate) struct BodyForm {
 }
 
 impl BodyForm {
-    pub(super) fn of(appearance: &AppearanceSnapshot, tailoring: Tailoring) -> Self {
+    fn of(appearance: &AppearanceSnapshot, tailoring: Tailoring) -> Self {
         Self {
             class: class_index(appearance.outfit),
             male: appearance.build == Build::Male,
@@ -90,6 +89,15 @@ impl BodyForm {
 
     fn block(self) -> usize {
         (self.class * 2 + usize::from(self.male)) * 3 + self.detail as usize
+    }
+}
+
+/// Whose skirts reach the shins. They take shorter steps.
+pub(super) fn is_long(appearance: &AppearanceSnapshot) -> bool {
+    match appearance.outfit {
+        OutfitClass::Cleric | OutfitClass::Notable => true,
+        OutfitClass::Watch => false,
+        _ => appearance.build == Build::Female,
     }
 }
 
@@ -259,7 +267,12 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
         .collect();
     let mut triangles = corners(&PACK[at + 8 + count * STRIDE..][..indices * 2]);
     if form.tailoring != Tailoring::Plain {
-        vertices.iter_mut().for_each(sit);
+        let hem = vertices
+            .iter()
+            .filter(|v| v.piece() == Piece::Skirt && v.kind & 7 != PLAIN)
+            .map(|v| v.at.y)
+            .fold(f32::MAX, f32::min);
+        vertices.iter_mut().for_each(|v| sit(v, hem));
     }
     if form.tailoring == Tailoring::Peg {
         triangles = triangles
@@ -272,20 +285,26 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
     (vertices, triangles)
 }
 
-/// Lay the cloth below the belt on the legs, as `seat` in clothes.py does.
-fn sit(v: &mut Vertex) {
+/// Lay the cloth below the belt on the legs, as `seat` in clothes.py does. An apron lies on the
+/// skirt, and on the thighs where that ends.
+fn sit(v: &mut Vertex, hem: f32) {
     const BELT: f32 = 0.045;
-    const PLAIN: u8 = 0;
     if v.piece() != Piece::Skirt {
         return;
     }
     let y = v.at.y;
-    let deep = if v.kind & 7 == PLAIN { 0.116 } else { 0.106 };
+    let over = v.kind & 7 == PLAIN && y > hem + 0.020;
+    let deep = if over { 0.102 } else { 0.088 };
+    // Over the outside of the thighs it falls away as they do; between them it spans.
+    let out = ((v.at.x.abs() - HIP_X) / 0.085).clamp(0.0, 1.0);
+    let deep = deep * (1.0 - 0.93 * out * out).sqrt();
     // Pressed flat, but in order: what lay outside stays outside.
-    let press = |v: f32, edge: f32| v.signum() * (v.abs().min(edge) + 0.3 * (v.abs() - edge).max(0.0));
+    let press = |v: f32, edge: f32, give: f32| {
+        v.signum() * (v.abs().min(edge) + give * (v.abs() - edge).max(0.0))
+    };
     let down = 1.0 - smoothstep(BELT - 0.120, BELT, y);
-    v.at.z += (press(v.at.z, deep) - v.at.z) * down;
-    v.at.x += (press(v.at.x, 0.180) - v.at.x) * down;
+    v.at.z += (press(v.at.z, deep, 0.12) - v.at.z) * down;
+    v.at.x += (press(v.at.x, 0.180, 0.3) - v.at.x) * down;
     let cloth = 1.0 - smoothstep(BELT - 0.090, BELT - 0.005, y);
     // The wearer's left is at -X.
     let left = 1.0 - smoothstep(-0.095, 0.095, v.at.x);
@@ -417,6 +436,24 @@ fn dress_mesh(form: BodyForm) -> Mesh {
         )
 }
 
+/// Lay a plain cuff in the cloth of the coat: its own picture coordinates run round and along
+/// it, and the sleeve's part of the picture is no larger than this.
+pub(super) fn in_sleeve_cloth(mesh: &mut Mesh) {
+    // `BOXES["sleeve"]` in clothes.py, a little inside its edges, over 1024.
+    const CORNER: Vec2 = Vec2::new(640.0, 560.0);
+    const SIZE: Vec2 = Vec2::new(200.0, 120.0);
+    let Some(VertexAttributeValues::Float32x2(uvs)) = mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+    else {
+        panic!("a cuff without picture coordinates")
+    };
+    let wide = uvs.iter().map(|uv| Vec2::from(*uv)).fold(Vec2::splat(1e-3), Vec2::max);
+    for uv in uvs.iter_mut() {
+        *uv = ((CORNER + Vec2::from(*uv) / wide * SIZE) / 1024.0).to_array();
+    }
+    let dyed = vec![[1.0_f32, 0.0]; mesh.count_vertices()];
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, dyed);
+}
+
 /// A hand at rest, with its fingers, and the shade between them as vertex colours.
 pub(super) fn hand_mesh(side: BodySide, far: bool) -> Mesh {
     const STRIDE: usize = 14;
@@ -532,21 +569,23 @@ impl Figures {
         self.meshes[form.tailoring as usize * BODIES + form.block()].clone()
     }
 
-    pub(super) fn material(&self, form: BodyForm) -> Handle<ClothesMaterial> {
-        self.materials[form.class * 2 + usize::from(form.male)].clone()
+    pub(super) fn material(&self, appearance: &AppearanceSnapshot) -> Handle<ClothesMaterial> {
+        let male = appearance.build == Build::Male;
+        self.materials[class_index(appearance.outfit) * 2 + usize::from(male)].clone()
     }
 
     /// Everything the clothed body itself needs, on an entity right under the root.
     pub(super) fn body(
         &self,
-        form: BodyForm,
+        tailoring: Tailoring,
         appearance: &AppearanceSnapshot,
         rig: &BodyRig,
     ) -> impl Bundle + use<> {
+        let form = BodyForm::of(appearance, tailoring);
         (
             form,
             Mesh3d(self.mesh(form)),
-            MeshMaterial3d(self.material(form)),
+            MeshMaterial3d(self.material(appearance)),
             dyes(appearance),
             SkinnedMesh {
                 inverse_bindposes: self.bind.clone(),
@@ -565,7 +604,7 @@ impl Figures {
 
 /// Which point of a clothed back meets a wall when the body leans on it: height over the waist
 /// and depth, for each class and build. Whatever lies furthest back once the chest is tipped.
-pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32, chest: Vec3) -> Vec2 {
+pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32) -> Vec2 {
     static BACKS: LazyLock<Vec<Vec<Vec2>>> = LazyLock::new(|| {
         (0..14)
             .map(|k| {
@@ -584,6 +623,7 @@ pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32, chest: Vec3)
             .collect()
     });
     let form = BodyForm::of(appearance, Tailoring::Plain);
+    let chest = rest_pose(&build_scales(appearance.build), 1.0).torso.scale;
     let (sin, cos) = pitch.sin_cos();
     let depth = |p: &Vec2| p.x * chest.y * sin + p.y * chest.z * cos;
     *BACKS[form.class * 2 + usize::from(form.male)]
@@ -606,7 +646,7 @@ pub(crate) fn pick_detail(
     mut turn: Local<usize>,
     assets: Option<Res<BodyAssets>>,
     cameras: Query<&GlobalTransform, With<PlayerCamera>>,
-    mut people: Query<(&GlobalTransform, &BodyRig)>,
+    people: Query<(&GlobalTransform, &BodyRig)>,
     mut bodies: Query<&mut BodyForm>,
     mut heads: Query<&mut heads::HeadForm>,
     mut meshes: Query<&mut Mesh3d>,
@@ -617,7 +657,7 @@ pub(crate) fn pick_detail(
     let eye = camera.translation();
     // Each frame looks at a sixth of the town. Nobody walks a detail's width in six frames.
     *turn = (*turn + 1) % heads::SHARE;
-    for (at, rig) in people.iter_mut().skip(*turn).step_by(heads::SHARE) {
+    for (at, rig) in people.iter().skip(*turn).step_by(heads::SHARE) {
         let distance = eye.distance(at.translation());
         if let Ok(mut form) = heads.get_mut(rig.head) {
             let detail = form.detail.at(distance, heads::NEAR_M, heads::MID_M);
@@ -630,12 +670,11 @@ pub(crate) fn pick_detail(
         }
         if let Ok(mut form) = bodies.get_mut(rig.body) {
             let detail = form.detail.at(distance, NEAR_M, MID_M);
-            if detail == form.detail {
-                continue;
-            }
-            form.detail = detail;
-            if let Ok(mut mesh) = meshes.get_mut(rig.body) {
-                mesh.0 = assets.figures.mesh(*form);
+            if detail != form.detail {
+                form.detail = detail;
+                if let Ok(mut mesh) = meshes.get_mut(rig.body) {
+                    mesh.0 = assets.figures.mesh(*form);
+                }
             }
             // A hand that is doing something has a shape of its own. Leave it.
             let far = usize::from(detail != heads::Detail::Near);
@@ -650,7 +689,25 @@ pub(crate) fn pick_detail(
     }
 }
 
-/// Where the vertices of a figure stand in the world, moved by its joints as the renderer does.
+/// The vertices of a body moved by its joints as the renderer moves them.
+#[cfg(test)]
+fn skin(vertices: &[Vertex], joints: [Affine3A; 14]) -> Vec<Vec3> {
+    let moved: Vec<_> = JOINTS
+        .iter()
+        .zip(joints)
+        .map(|(joint, at)| at * joint.bind().inverse())
+        .collect();
+    vertices
+        .iter()
+        .map(|v| {
+            (0..4)
+                .map(|k| v.weights[k] * moved[usize::from(v.joints[k])].transform_point3(v.at))
+                .sum()
+        })
+        .collect()
+}
+
+/// Where every part of a figure stands in the world, at its finest.
 #[cfg(test)]
 pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
     let rig = world.get::<BodyRig>(root).unwrap();
@@ -658,13 +715,8 @@ pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
         detail: heads::Detail::Near,
         ..*world.get::<BodyForm>(rig.body).unwrap()
     };
-    let joints = JOINTS.map(|joint| {
-        world
-            .get::<GlobalTransform>(joint.entity(rig))
-            .unwrap()
-            .affine()
-            * joint.bind().inverse()
-    });
+    let joints =
+        JOINTS.map(|joint| world.get::<GlobalTransform>(joint.entity(rig)).unwrap().affine());
     let (vertices, triangles) = tailor(form);
     let mut used = vec![false; vertices.len()];
     for &corner in &triangles {
@@ -672,14 +724,10 @@ pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
     }
     vertices
         .iter()
+        .zip(skin(&vertices, joints))
         .zip(used)
         .filter(|(_, used)| *used)
-        .map(|(v, _)| {
-            let at = (0..4)
-                .map(|k| v.weights[k] * joints[usize::from(v.joints[k])].transform_point3(v.at))
-                .sum();
-            (v.piece(), at)
-        })
+        .map(|((v, at), _)| (v.piece(), at))
         .collect()
 }
 

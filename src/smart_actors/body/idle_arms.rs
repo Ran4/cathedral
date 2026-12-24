@@ -305,5 +305,6 @@ pub(super) fn long_sleeve() -> Mesh {
     let mut tints = vec![[1.0_f32; 4]; mesh.count_vertices()];
     tints[..(LIMB_SECTORS + 1) * 6].fill([0.44, 0.39, 0.35, 1.0]);
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, tints);
+    figures::in_sleeve_cloth(&mut mesh);
     mesh
 }

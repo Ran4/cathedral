@@ -153,7 +153,7 @@ fn details_get_cheaper_and_change_without_flicker() {
     // Up to the face and away again: four changes, and none for a sway on the line.
     for step in (0..=400).rev().chain(0..=400) {
         for sway in [-0.2, 0.0, 0.2] {
-            let next = detail.at((step as f32 * 0.1 + sway).max(0.0));
+            let next = detail.at((step as f32 * 0.1 + sway).max(0.0), NEAR_M, MID_M);
             if next != detail {
                 seen.push(next);
                 detail = next;
@@ -162,43 +162,4 @@ fn details_get_cheaper_and_change_without_flicker() {
     }
     use Detail::*;
     assert_eq!(seen, [Far, Mid, Near, Mid, Far]);
-}
-
-#[test]
-fn a_head_follows_the_camera_through_its_details() {
-    let mut app = App::new();
-    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
-        .init_asset::<Mesh>()
-        .init_asset::<Image>()
-        .init_asset::<StandardMaterial>()
-        .add_systems(Startup, setup_body_assets)
-        .add_systems(Update, pick_head_detail);
-    app.update();
-    let look = AppearanceSnapshot::default();
-    let form = HeadForm::of(&look);
-    let mesh = app.world().resource::<BodyAssets>().heads.mesh(form);
-    let heads: Vec<_> = (0..20)
-        .map(|_| {
-            app.world_mut()
-                .spawn((GlobalTransform::IDENTITY, form, Mesh3d(mesh.clone())))
-                .id()
-        })
-        .collect();
-    let camera = app
-        .world_mut()
-        .spawn((PlayerCamera, GlobalTransform::IDENTITY))
-        .id();
-    for (metres, detail) in [(2.0, Detail::Near), (20.0, Detail::Mid), (60.0, Detail::Far)] {
-        *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() =
-            GlobalTransform::from_xyz(0.0, 0.0, metres);
-        for _ in 0..SHARE {
-            app.update();
-        }
-        let world = app.world();
-        let expected = world.resource::<BodyAssets>().heads.mesh(HeadForm { detail, ..form });
-        for &head in &heads {
-            assert_eq!(world.get::<HeadForm>(head).unwrap().detail, detail);
-            assert_eq!(world.get::<Mesh3d>(head).unwrap().0, expected);
-        }
-    }
 }

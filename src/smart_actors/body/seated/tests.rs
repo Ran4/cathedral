@@ -359,7 +359,8 @@ fn the_actual_eight_rigs_support_their_weight_and_work_then_release_their_joints
         for part in [kit.stool, kit.tool, kit.lap] {
             assert_eq!(w.get::<Visibility>(part), Some(&Visibility::Hidden));
         }
-        assert_eq!(w.get::<Mesh3d>(seat.skirt).unwrap().0, seat.standing);
+        let form = w.get::<figures::BodyForm>(rig.body).unwrap();
+        assert_ne!(form.tailoring, figures::Tailoring::Plain);
         for part in [seat.feet[0], seat.feet[1], rig.left_hand] {
             assert_eq!(w.get::<Transform>(part).unwrap().rotation, Quat::IDENTITY);
         }

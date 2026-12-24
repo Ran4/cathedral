@@ -15,26 +15,27 @@ const HATS: usize = 4;
 const MARKS: usize = 5;
 
 /// The near form shows its lids and lips out to here, the middling one its nose and ears.
-const NEAR_M: f32 = 10.0;
-const MID_M: f32 = 32.0;
+pub(super) const NEAR_M: f32 = 10.0;
+pub(super) const MID_M: f32 = 32.0;
 /// A form holds on this much further than it came, so that nobody flickers on the line.
 const SLACK: f32 = 1.12;
-/// Each frame looks at one head in this many. Nobody walks a detail's width in six frames.
-const SHARE: usize = 6;
+/// Each frame looks at one person in this many. Nobody walks a detail's width in six frames.
+pub(super) const SHARE: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::smart_actors) enum Detail {
+pub(super) enum Detail {
     Near,
     Mid,
     Far,
 }
 
 impl Detail {
-    fn at(self, distance: f32) -> Self {
+    /// What to show at a distance, for something whose finer details end at `near` and `mid`.
+    pub(super) fn at(self, distance: f32, near: f32, mid: f32) -> Self {
         let edge = |metres: f32, inside: bool| metres * if inside { SLACK } else { 1.0 };
-        if distance < edge(NEAR_M, self == Self::Near) {
+        if distance < edge(near, self == Self::Near) {
             Self::Near
-        } else if distance < edge(MID_M, self != Self::Far) {
+        } else if distance < edge(mid, self != Self::Far) {
             Self::Mid
         } else {
             Self::Far
@@ -145,27 +146,6 @@ pub(super) fn hat(gear: Headgear) -> Mesh {
                 Headgear::None => unreachable!("a bare head wears nothing"),
             },
     )
-}
-
-/// Show each head as finely as its distance deserves.
-pub(in crate::smart_actors) fn pick_head_detail(
-    mut turn: Local<usize>,
-    assets: Option<Res<BodyAssets>>,
-    cameras: Query<&GlobalTransform, With<PlayerCamera>>,
-    mut heads: Query<(&GlobalTransform, &mut HeadForm, &mut Mesh3d)>,
-) {
-    let (Some(assets), Ok(camera)) = (assets, cameras.single()) else {
-        return;
-    };
-    let eye = camera.translation();
-    *turn = (*turn + 1) % SHARE;
-    for (at, mut form, mut mesh) in heads.iter_mut().skip(*turn).step_by(SHARE) {
-        let detail = form.detail.at(eye.distance(at.translation()));
-        if detail != form.detail {
-            form.detail = detail;
-            mesh.0 = assets.heads.mesh(*form);
-        }
-    }
 }
 
 #[cfg(test)]

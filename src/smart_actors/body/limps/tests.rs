@@ -281,9 +281,12 @@ fn the_eleven_plant_real_soles_or_a_peg_and_only_nett_keeps_the_right_knee_locke
     let mesh = |e| app.world().get::<Mesh3d>(e).map(|m| &m.0);
     let wood = &app.world().resource::<BodyAssets>().wood;
     assert_eq!(mesh(cobb.right_shin), Some(&wood.peg));
-    assert!(app.world().get::<HosePart>(cobb.right_shin).is_none());
-    let feet = state(&app, actors[8]).limp.as_ref().unwrap().feet;
-    assert!(mesh(feet[0]).is_some() && mesh(feet[1]).is_none());
+    // His body is cut without the shin and the boot that the peg replaces.
+    let form = app.world().get::<figures::BodyForm>(cobb.body).unwrap();
+    assert_eq!(form.tailoring, figures::Tailoring::Peg);
+    let worn = figures::worn(app.world(), actors[8]);
+    let has = |piece| worn.iter().any(|&(p, _)| p == piece);
+    assert!(has(figures::Piece::LeftLeg) && !has(figures::Piece::RightShin));
 }
 
 #[test]
@@ -471,7 +474,7 @@ fn ordinary_stride_standing_arms_and_distant_rest_survive_the_transition() {
         let s = state(&app, plain);
         assert!(s.limp.is_none());
         let rig = app.world().get::<BodyRig>(plain).unwrap();
-        let mut ordinary = PoseDeltas::default();
+        let mut ordinary = PoseDeltas::at_ease(&s.rest, s.seed);
         apply_locomotion(
             &mut ordinary,
             1.,
