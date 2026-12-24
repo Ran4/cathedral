@@ -811,7 +811,7 @@ mod tests {
     fn transform_round_trips() {
         // Player spawn (controller.rs PLAYER_SPAWN), the cathedral origin, and a
         // point out toward the walls all recover exactly.
-        round_trip(0.0, 131.0);
+        round_trip(0.0, 140.0);
         round_trip(0.0, 0.0);
         round_trip(-300.0, 400.0);
     }
@@ -820,7 +820,7 @@ mod tests {
     fn spawn_lands_inside_the_image() {
         // The player spawn must fall within the baked crop, or the marker would
         // sit off the edge of the minimap.
-        let uv = world_to_uv(0.0, 131.0);
+        let uv = world_to_uv(0.0, 140.0);
         assert!((0.0..=1.0).contains(&uv.x), "u = {}", uv.x);
         assert!((0.0..=1.0).contains(&uv.y), "v = {}", uv.y);
     }

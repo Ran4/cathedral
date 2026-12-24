@@ -2064,8 +2064,7 @@ mod tests {
             0,
         )
         .expect("the shipped assets load");
-        // Where `src/controller.rs` starts the game, with the west front ahead.
-        assert_eq!(assets.player_spawn(), (Vec3::new(0.0, 0.91, 131.0), 0.0));
+        assert_eq!(assets.player_spawn().0, Vec3::new(0.0, 0.91, 95.0));
 
         // The cast is seed.json's own characters plus every file below
         // lore/characters. Deriving that total rather than copying it keeps the

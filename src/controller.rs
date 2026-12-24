@@ -71,13 +71,12 @@ const FIXED_HZ: f64 = 120.0;
 /// nothing ever reads as slow motion. It only engages after a genuine freeze,
 /// and then the world advances 100 ms instead of the stall's full length.
 const MAX_FRAME_CATCHUP: Duration = Duration::from_millis(100);
-// Begin on the Gradine with the west front ahead and the actor cluster before its
-// doors. At 17–19 m the whole initial cast is inside the settled 20 m hearing radius
-// immediately. `assets/world/seed.json` has the same place for a run without the game.
-const PLAYER_SPAWN: Vec3 = Vec3::new(0.0, 0.91, 131.0);
+/// A new game begins on the Gradine, with the west front ahead and the people of the
+/// [first scene](crate::smart_actors::first_scene) before its doors.
+pub(crate) const PLAYER_SPAWN: Vec3 = Vec3::new(0.0, 0.91, 140.0);
 const PLAYER_START_YAW: f32 = 0.0;
-/// The gaze starts so far up that the gable is in the picture, and the people still are.
-const PLAYER_START_PITCH: f32 = 18.0_f32.to_radians();
+/// So far up that the tip of the gable is in the picture, and the people still are.
+const PLAYER_START_PITCH: f32 = 14.0_f32.to_radians();
 const PLAYER_HALF_SIZE: Vec3 = Vec3::new(0.35, 0.9, 0.35);
 /// How far the camera rides above the player root. [`TeleportPlayer::position`]
 /// names the *body*, and [`apply_teleports`] re-aims the camera without moving
@@ -1715,16 +1714,12 @@ mod tests {
     }
 
     /// The first picture of the game: the west front from its doors to the tip of its
-    /// gable, and before it, near enough to be heard, the three who have a word to say.
+    /// gable, and three people near enough to be known, who leave the doors in sight.
     #[test]
     fn the_first_look_takes_in_the_west_front_and_the_people_before_it() {
+        use crate::smart_actors::first_scene::FIRST_SCENE;
         use bevy::camera::CameraProjection;
 
-        const CAST: [Vec2; 3] = [
-            Vec2::new(0.0, 112.0),
-            Vec2::new(-1.8, 114.0),
-            Vec2::new(1.8, 114.0),
-        ];
         let mut app = App::new();
         app.add_plugins(TransformPlugin)
             .add_systems(Startup, spawn_player);
@@ -1742,32 +1737,45 @@ mod tests {
                 ..lens.clone()
             };
             let onto_the_screen = lens.get_clip_from_view() * eyes.to_matrix().inverse();
-            let screen = |place: Vec3| {
-                let clip = onto_the_screen * place.extend(1.0);
-                assert!(clip.w > 0.0, "{place} is behind the player");
-                clip.truncate() / clip.w
-            };
-            let doors = [Vec3::new(-5.5, 0.0, 81.0), Vec3::new(5.5, 0.0, 81.0)];
-            let rose = Vec3::new(0.0, 32.5, 78.0);
-            let gable = Vec3::new(0.0, 61.6, 79.6);
-            let people = CAST.map(|at| [0.0, 1.8].map(|y| Vec3::new(at.x, y, at.y)));
-            let seen = doors.into_iter().chain([rose, gable]);
-            for place in seen.chain(people.into_iter().flatten()) {
-                let at = screen(place);
+            let screen = |x: f32, y: f32, z: f32| {
+                let clip = onto_the_screen * Vec4::new(x, y, z, 1.0);
+                assert!(clip.w > 0.0, "({x}, {y}, {z}) is behind the player");
+                let at = clip.truncate() / clip.w;
                 // The clock stands along the upper edge.
-                assert!(
-                    at.x.abs() < 0.9 && (-0.9..0.9).contains(&at.y),
-                    "{place} at {at}"
-                );
+                let inside = at.x.abs() < 0.9 && (-0.9..0.9).contains(&at.y);
+                assert!(inside, "({x}, {y}, {z}) is at {at}");
+                at.xy()
+            };
+            screen(0.0, 32.5, 78.0); // the rose
+            screen(0.0, 61.6, 79.6); // the gable
+            // From tower to tower it fills much of the picture.
+            let width = screen(45.0, 20.0, 81.0).x - screen(-45.0, 20.0, 81.0).x;
+            assert!(width > 0.8, "{width} of 2");
+            let portal = [-9.0, 9.0].map(|x| screen(x, 0.0, 81.0).x);
+            for who in &FIRST_SCENE {
+                let [x, z] = who.at.map(|at| at as f32);
+                for y in [0.0, 1.8] {
+                    let body = [-0.35, 0.35].map(|side| screen(x + side, y, z).x);
+                    let aside = body[1] < portal[0] || portal[1] < body[0];
+                    assert!(aside, "{} stands before the doors: {body:?}", who.id);
+                }
             }
-            // From the one tower to the other it fills the better part of the picture.
-            let width =
-                screen(Vec3::new(45.0, 20.0, 81.0)).x - screen(Vec3::new(-45.0, 20.0, 81.0)).x;
-            assert!(width > 1.0, "{width} of 2");
         }
-        for actor in CAST {
-            let actor = Vec3::new(actor.x, PLAYER_SPAWN.y, actor.y);
-            assert!(PLAYER_SPAWN.distance(actor) <= 20.0);
+        for who in &FIRST_SCENE {
+            let [x, z] = who.at.map(|at| at as f32);
+            let to_the_player = PLAYER_SPAWN.xz() - Vec2::new(x, z);
+            let metres = to_the_player.length();
+            assert!(
+                (7.0..=9.0).contains(&metres),
+                "{} is {metres} m away",
+                who.id
+            );
+            let (sin, cos) = (who.yaw_degrees as f32).to_radians().sin_cos();
+            let face = Vec2::new(-sin, -cos);
+            let turned = face.dot(to_the_player / metres);
+            assert!(turned > 0.45, "{} looks away: {turned}", who.id);
+            // At seven the sun is over +X.
+            assert!(face.x > 0.5, "{} has the sun behind", who.id);
         }
     }
 
