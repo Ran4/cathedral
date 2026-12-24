@@ -1,11 +1,12 @@
 """The Old Sluice: the eight-sided gatehouse that ends the Cut and what leans against it.
 
-`build()` gives the meshes by material and the solids. X = 0 is the middle of the Cut and
-Z = 0 the old building line at world Z -406, with the street at positive Z. Y counts from the
-street before the gate. Below `HEAD_M` nothing may pass Z = 0: a node of the walking net lies
-0.375 m before the wall. `REAR` is the part that stands on the floor of the house instead,
-for its door is there.
+X = 0 is the middle of the Cut and Z = 0 the old building line at world Z -406, with the street
+at positive Z. Y counts from the street before the gate. Below `HEAD_M` nothing may pass Z = 0
+but slabs too thin to stop a foot: a node of the walking net lies 0.375 m before the wall. The
+back stands on the floor of the house instead, for its door is there, and every loose thing on
+the ground where it was set down.
 """
+from contextlib import contextmanager
 from math import cos, pi, sin
 
 import numpy as np
@@ -57,10 +58,44 @@ class Works:
         self.joiner = Carpenter(self.wood, 1745)
         self.smith = Carpenter(self.iron, 1746)
         self.solids = []
+        self.glow, self.flakes = Batch(1.0), Batch(2.4)
+        # Where each part takes its height: the street before the gate, the floor of the house,
+        # and then the ground under every loose thing by itself.
+        self.stands, self.on = [(0.0, 0.05), None], 0
+        self.runs = []
+
+    def batches(self):
+        return {name: b for name, b in vars(self).items() if isinstance(b, Batch)}
+
+    @contextmanager
+    def stand(self, number):
+        """All that is made within stands on this one."""
+        before, counts = self.on, {name: len(b.p) for name, b in self.batches().items()}
+        self.on = number
+        yield
+        self.on = before
+        self.runs += [(name, counts[name], len(b.p), number) for name, b in self.batches().items() if len(b.p) > counts[name]]
+
+    @contextmanager
+    def thing(self, x, z, turn=0.0):
+        """Something loose, made round X = Z = 0 and then set down here, turned to the left."""
+        self.stands.append((float(x), float(z)))
+        counts = {name: len(b.p) for name, b in self.batches().items()}
+        solids = len(self.solids)
+        with self.stand(len(self.stands) - 1):
+            yield
+        c, s = cos(turn), sin(turn)
+        round_ = np.array([(c, 0, s), (0, 1, 0), (-s, 0, c)])
+        for name, b in self.batches().items():
+            for k in range(counts[name], len(b.p)):
+                b.p[k], b.n[k] = round_ @ b.p[k] + vec(x, 0, z), round_ @ b.n[k]
+        for k in range(solids, len(self.solids)):
+            plan, low, high, on = self.solids[k]
+            self.solids[k] = ([(c * a + s * b + x, -s * a + c * b + z) for a, b in plan], low, high, on)
 
     def solid(self, plan, y):
         """An upright prism that stops a body. The plan is convex."""
-        self.solids.append(([tuple(map(float, p)) for p in plan], *map(float, y)))
+        self.solids.append(([tuple(map(float, p)) for p in plan], *map(float, y), self.on))
 
     def box(self, x, z, y):
         self.solid([(x[0], z[0]), (x[1], z[0]), (x[1], z[1]), (x[0], z[1])], y)
@@ -819,28 +854,30 @@ def chimney(w, at, top):
 
 
 def lantern(w, front):
-    """A great iron cage on an arm of oak, a storey over the heads of people."""
+    """A great iron cage on an arm of oak, out from the corner of the tall house. Whoever comes
+    down the Cut sees it against the pale wall of the gate."""
     j, i = w.joiner, w.smith
-    out = 0.42
-    root, tip = front.at(0.55, 6.62, out - 0.9), front.at(0.35, 6.72, out + 1.72)
-    j.beam(root, tip, 0.21, 0.24, GREY_OAK * 0.8, chip=0.04)
-    j.beam(front.at(0.52, 5.35, out + 0.02), root + (tip - root) * 0.78, 0.15, 0.17, GREY_OAK * 0.65, chip=0.03)
-    top = root + (tip - root) * 0.93 - UP * 0.12
-    chain(i, w.iron, top, top - UP * 0.42, link=0.13, bar=0.014, base=RUST * 0.8)
-    c = top - UP * 0.42
+    root, tip = front.at(0.75, 7.45, -0.6), vec(6.55, 7.62, -0.22)
+    way = tip - root
+    j.beam(root, tip, 0.23, 0.27, GREY_OAK * 0.9, chip=0.045)
+    j.beam(front.at(0.12, 6.15, 0.30), root + way * 0.66 - UP * 0.1, 0.16, 0.18, GREY_OAK * 0.7, chip=0.03)
+    top = root + way * 0.93 - UP * 0.14
+    chain(i, w.iron, top, top - UP * 0.5, link=0.14, bar=0.016, base=RUST * 0.8)
+    c = top - UP * 0.5
     six = [vec(cos(pi * k / 3), 0, sin(pi * k / 3)) for k in range(7)]
-    hoops = ((0.13, -0.08), (0.30, -0.30), (0.26, -1.0), (0.12, -1.17))
+    hoops = ((0.15, -0.09), (0.35, -0.35), (0.30, -1.16), (0.14, -1.36))
     for r, y in hoops:
         for a, b in zip(six, six[1:]):
-            i.round(c + a * r + UP * y, c + b * r + UP * y, 0.021, n=5, base=RUST * 0.8)
+            i.round(c + a * r + UP * y, c + b * r + UP * y, 0.026, n=5, base=RUST * 0.8)
     for a in six[:6]:
         for (r0, y0), (r1, y1) in zip(hoops, hoops[1:]):
-            i.round(c + a * r0 + UP * y0, c + a * r1 + UP * y1, 0.017, n=5, base=RUST * 0.8)
+            i.round(c + a * r0 + UP * y0, c + a * r1 + UP * y1, 0.021, n=5, base=RUST * 0.8)
     for a, b in zip(six, six[1:]):
         w.iron.brush = RUST * 0.7
-        w.iron.face([c - UP * 0.02, c + a * 0.33 - UP * 0.29, c + b * 0.33 - UP * 0.29], UP * 0.3 + (a + b) / 2, [(0, 0)] * 3)
-    i.round(c, c - UP * 0.05, 0.06, n=6, base=RUST)
-    j.round(c - UP * 1.15, c - UP * 0.75, 0.045, n=7, base=vec(1.2, 1.12, 0.9), batch=w.plaster)
+        w.iron.face([c - UP * 0.02, c + a * 0.39 - UP * 0.34, c + b * 0.39 - UP * 0.34], UP * 0.3 + (a + b) / 2, [(0, 0)] * 3)
+        w.glow.face([c + a * 0.27 - UP * 1.14, c + b * 0.27 - UP * 1.14, c + b * 0.31 - UP * 0.38, c + a * 0.31 - UP * 0.38], a + b, [(0, 0)] * 4)
+    w.glow.face([c + a * 0.27 - UP * 1.14 for a in six[:6]], -UP, [(0, 0)] * 6)
+    i.round(c, c - UP * 0.06, 0.07, n=6, base=RUST)
 
 
 def corner(w, lime):
@@ -944,55 +981,119 @@ def rear(w):
 
 
 def goods(w):
-    """What people have set down in the two corners, where the wall leaves room."""
-    s, j, i = w.mason, w.joiner, w.smith
-    foot = ring(FOOT)
-    # Two ladders against the slanting wall on the left.
-    slant = foot[1]
-    for u, out, high, wide, lean in ((4.3, 1.35, 5.3, 0.50, 0.5), (5.25, 1.15, 4.2, 0.46, -0.05)):
+    """What people have set down in the two corners, where the wall leaves room, and as far
+    forward there as the old line of the wall lets it, for it is seen from the Cut."""
+    s, j = w.mason, w.joiner
+    ladders(w)
+    with w.thing(-8.05, -0.80, -0.10):
+        cart(w)
+    with w.thing(-9.95, -2.0, 0.06):
+        # Sawn timber that was never used.
+        for k in range(9):
+            row, x = k // 4, -0.36 + 0.23 * (k % 4) + 0.1 * (k // 4)
+            j.beam(vec(x, 0.10 + 0.17 * row, -0.6 + 0.06 * (k % 3)), vec(x + 0.05 * (k % 2), 0.11 + 0.17 * row, 0.55 - 0.09 * (k % 4)), 0.19, 0.15, GREY_OAK * 0.55, chip=0.015)
+        w.box((-0.48, 0.60), (-0.62, 0.58), (DEEP, 0.62))
+    # Squared stones left over from the filling of the arch.
+    with w.thing(-8.72, -2.22, 0.12):
+        for x, y, d, long, high in ((-0.36, 0.0, 0.26, 0.62, 0.30), (0.10, 0.0, 0.22, 0.44, 0.26), (-0.22, 0.29, 0.20, 0.55, 0.27)):
+            for side in (-1, 1):
+                s.block(Wall((0, 0, 0), (0, 0, side)), (x * side - (long if side < 0 else 0), x * side + (0 if side < 0 else long)), (y, y + high), (0, d), WARM * 1.05)
+        w.box((-0.42, 0.56), (-0.27, 0.27), (DEEP, 0.6))
+    # Wine for the keeper, and what the basket-maker has not yet fetched.
+    for x, z, r, h, turn in ((-15.05, -1.0, 0.38, 1.0, 0), (-14.25, -0.55, 0.35, 0.92, 0), (-14.95, -0.42, 0.31, 0.78, 0),
+                             (9.35, -0.55, 0.38, 1.02, 0), (10.2, -0.45, 0.34, 0.9, 0), (9.95, -1.2, 0.36, 0.96, 0),
+                             (16.5, -1.35, 0.36, 0.95, 0), (16.45, -0.6, 0.33, 0.86, 0)):
+        with w.thing(x, z, turn):
+            barrel(w, vec(0, 0, 0), r, h)
+            w.solid([(r * cos(pi * k / 4), r * sin(pi * k / 4)) for k in range(8)], (DEEP, h))
+    for x, z, r, h, full in ((8.6, -0.42, 0.33, 0.46, True), (15.65, -1.0, 0.33, 0.5, False), (15.75, -0.35, 0.27, 0.38, True)):
+        with w.thing(x, z):
+            basket(w, vec(0, 0, 0), r, h, full)
+            w.solid([(r * cos(pi * k / 4), r * sin(pi * k / 4)) for k in range(8)], (DEEP, h + (0.55 if full else 0.05)))
+    # Stakes in a bundle against the slanting wall, and firewood under the jetty.
+    side = ring(FOOT)[3]
+    with w.stand(0):
+        for k in range(15):
+            t = 0.95 + 0.055 * (k % 8) + s.r.uniform(-0.02, 0.02)
+            j.round(side.at(t, -0.25, 0.28 + 0.09 * (k // 8)), side.at(t + s.r.uniform(-0.08, 0.10), s.r.uniform(1.35, 1.9), 0.07 + 0.07 * (k // 8)),
+                    0.034, 0.018, n=6, base=GREY_OAK * s.r.uniform(0.4, 0.75))
+        w.solid([(p[0], p[2]) for p in (side.at(0.8, 0, 0.05), side.at(0.8, 0, 0.5), side.at(1.55, 0, 0.5), side.at(1.55, 0, 0.05))], (DEEP, 1.95))
+    with w.thing(12.7, -2.28):
+        for k in range(34):
+            row = k // 8
+            x = -0.62 + 0.17 * (k % 8) + 0.085 * (row % 2) + 0.03 * row
+            j.round(vec(x, 0.08 + 0.145 * row, -0.27), vec(x, 0.08 + 0.145 * row, 0.26 + s.r.uniform(-0.05, 0.05)), s.r.uniform(0.06, 0.085), n=7, base=GREY_OAK * s.r.uniform(0.35, 0.8))
+        w.box((-0.78, 0.82), (-0.31, 0.33), (DEEP, 0.75))
+    # Posts that keep the carts off the walls.
+    for x, z, h, lean in ((-15.2, -0.2, 0.0, 0.0), (-10.35, -0.24, 0.12, 0.04), (-5.95, -0.24, 0.06, -0.03), (6.5, -0.26, 0.1, 0.05),
+                          (11.6, -0.24, 0.0, -0.05), (13.9, -0.24, 0.14, 0.02), (17.35, -0.30, 0.05, 0.03), (21.0, -0.32, 0.1, -0.03), (24.6, -0.32, 0.0, 0.0)):
+        if h or x > 0:
+            with w.thing(x, z, s.r.uniform(-0.3, 0.3)):
+                post(w, 0.95 + h, lean)
+    flakes(w)
+
+
+def ladders(w):
+    """Two ladders against the slanting wall on the left."""
+    j, slant = w.joiner, ring(FOOT)[1]
+    for u, out, high, wide, lean in ((4.15, 0.98, 5.3, 0.50, 0.5), (5.2, 0.86, 4.2, 0.46, -0.05)):
         rails = []
         for side in (-1, 1):
-            a = slant.at(u + side * wide / 2, -0.1, out)
+            a = slant.at(u + side * wide / 2, -0.25, out)
             b = slant.at(u + lean + side * wide / 2 * 0.9, high, 0.10)
             rails.append((a, b))
             j.round(a, b, 0.058, 0.048, n=7, base=GREY_OAK * 0.7)
         for t in np.arange(0.07, 0.98, 0.31 / high):
             p, q = (a + (b - a) * t for a, b in rails)
             j.round(p, q, 0.027, n=6, base=GREY_OAK * 0.65)
-    a, b = slant.at(4.0, 0, 1.4), slant.at(5.55, 0, 1.4)
-    c, d = slant.at(5.55, 0, 0.0), slant.at(4.0, 0, 0.0)
-    w.solid([(p[0], p[2]) for p in (a, b, c, d)], (DEEP, 2.4))
-    cart(w)
-    # Sawn timber and a few squared stones that were never used.
-    for k in range(9):
-        y = 0.12 + 0.17 * (k // 4)
-        x = -10.35 + 0.23 * (k % 4) + 0.1 * (k // 4)
-        j.beam(vec(x, y, -2.6 + 0.06 * (k % 3)), vec(x + 0.05 * (k % 2), y + 0.01, -1.05 + 0.11 * (k % 4)), 0.19, 0.15, GREY_OAK * 0.55, chip=0.015)
-    w.box((-10.5, -9.35), (LEFT_Z, -0.68), (DEEP, 0.62))
-    # On the right: stakes in a bundle, barrels, a basket and firewood under the jetty.
-    side = foot[3]
-    for k in range(15):
-        t = 0.95 + 0.055 * (k % 8) + s.r.uniform(-0.02, 0.02)
-        base = side.at(t, -0.05, 0.28 + 0.09 * (k // 8))
-        j.round(base, side.at(t + s.r.uniform(-0.08, 0.10), s.r.uniform(1.35, 1.9), 0.07 + 0.07 * (k // 8)), 0.032, 0.018, n=6, base=GREY_OAK * s.r.uniform(0.4, 0.75))
-    a, b, c, d = side.at(0.8, 0, 0.05), side.at(0.8, 0, 0.5), side.at(1.55, 0, 0.5), side.at(1.55, 0, 0.05)
-    w.solid([(p[0], p[2]) for p in (a, b, c, d)], (DEEP, 1.95))
-    for x, z, r, h in ((16.35, -1.95, 0.36, 0.95), (15.5, -2.05, 0.34, 0.9), (16.45, -1.15, 0.33, 0.86)):
-        barrel(w, vec(x, 0, z), r, h)
-        w.box((x - r, x + r), (z - r, z + r), (DEEP, h))
-    basket(w, vec(14.75, 0, -2.15), 0.33, 0.5)
-    w.box((14.4, 15.1), (-2.55, -1.8), (DEEP, 0.55))
-    for k in range(34):
-        row = k // 8
-        x = 9.55 + 0.17 * (k % 8) + 0.085 * (row % 2) + 0.03 * row
-        j.round(vec(x, 0.08 + 0.145 * row, -2.55), vec(x, 0.08 + 0.145 * row, -2.02 + s.r.uniform(-0.05, 0.05)), s.r.uniform(0.06, 0.085), n=7, base=GREY_OAK * s.r.uniform(0.35, 0.8))
-    w.box((9.4, 11.0), (RIGHT_Z, -1.95), (DEEP, 0.75))
+    w.solid([(p[0], p[2]) for p in (slant.at(3.85, 0, 1.0), slant.at(5.5, 0, 1.0), slant.at(5.5, 0, 0.0), slant.at(3.85, 0, 0.0))], (DEEP, 2.4))
+
+
+def post(w, high, lean):
+    """A squared post with a pointed head and an iron band."""
+    j, m, r = w.joiner, w.wood, 0.115
+    foot, head = vec(0, -0.4, 0), vec(lean, high - 0.12, lean * 0.4)
+    j.beam(foot, head, 2 * r, 2 * r, GREY_OAK * 0.5, up=vec(0, 0, 1), chip=0.035)
+    rim = [head + vec(a * r * 0.86, 0, b * r * 0.86) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for a, b in zip(rim, rim[1:] + rim[:1]):
+        m.face([a, b, head + UP * 0.13], UP * 0.4 + (a + b) / 2 - head, [(0, 0), (0.2, 0), (0.1, -0.15)])
+    at = foot + (head - foot) * 0.84
+    w.smith.beam(at - UP * 0.03, at + UP * 0.03, 2 * r + 0.024, 2 * r + 0.024, RUST * 0.7, up=vec(0, 0, 1), chip=0.03)
+    w.box((-r + min(lean, 0), r + max(lean, 0)), (-r, r), (DEEP, high))
+
+
+def flakes(w):
+    """Slabs of the old sill, sunk in the dust before the gate. They are too thin to stop a foot,
+    and lie on the ground wherever it is."""
+    m, r = w.flakes, np.random.default_rng(52)
+    taken = []
+    spots = [(r.uniform(-4.2, 4.2), 0.45 + 5.0 * r.random() ** 1.4) for _ in range(70)]
+    spots += [(r.uniform(-13.5, -9.5), r.uniform(-1.9, -0.4)) for _ in range(8)] + [(r.uniform(7.0, 15.0), r.uniform(-1.7, -0.3)) for _ in range(12)]
+    for x, z in spots:
+        size = r.uniform(0.24, 0.70)
+        if any(np.hypot(x - a, z - b) < 0.86 * (size + c) for a, b, c in taken):
+            continue
+        taken.append((x, z, size))
+        # Broken squares: long sides, and here and there a corner gone.
+        n, turn, flat = int(r.choice([4, 4, 5])), r.uniform(-0.35, 0.35), r.uniform(0.55, 0.9)
+        rim = [(size * r.uniform(0.72, 1.1) * cos(2 * pi * (k + 0.5) / n + r.uniform(-0.25, 0.25)), flat * size * r.uniform(0.72, 1.1) * sin(2 * pi * (k + 0.5) / n + r.uniform(-0.25, 0.25))) for k in range(n)]
+        rim = [(x + a * cos(turn) - b * sin(turn), z + a * sin(turn) + b * cos(turn)) for a, b in rim]
+        m.brush = WARM * r.uniform(1.15, 1.6)
+        m.shift = r.uniform(0, 1, 2)
+        top = r.uniform(0.046, 0.058)
+        inner = [vec(x + (a - x) * 0.93, top, z + (b - z) * 0.93) for a, b in rim]
+        m.face(inner, UP, [(p[0], p[2]) for p in inner])
+        for k in range(n):
+            a, b = rim[k], rim[(k + 1) % n]
+            c, d = inner[(k + 1) % n], inner[k]
+            out = vec((a[0] + b[0]) / 2 - x, 0.05, (a[1] + b[1]) / 2 - z)
+            m.face([vec(a[0], -0.03, a[1]), vec(b[0], -0.03, b[1]), c, d], out, [(0, 0), (0.4, 0), (0.4, 0.06), (0, 0.06)])
 
 
 def barrel(w, at, r, h):
     j = w.joiner
     rows = [(0.0, 0.84), (0.25, 0.97), (0.5, 1.0), (0.75, 0.97), (1.0, 0.84)]
-    tint = OAK * w.mason.r.uniform(0.7, 1.0)
+    tint = OAK * w.mason.r.uniform(0.9, 1.3)
     for (a, p), (b, q) in zip(rows, rows[1:]):
         j.round(at + UP * h * a, at + UP * h * b, r * p, r * q, n=14, base=tint, ends=False)
     for t in (0.12, 0.33, 0.67, 0.88):
@@ -1001,64 +1102,73 @@ def barrel(w, at, r, h):
     j.round(at + UP * (h - 0.05), at + UP * (h - 0.03), r * 0.8, n=14, base=tint * 0.8)
 
 
-def basket(w, at, r, h):
+def basket(w, at, r, h, full):
+    """Wicker, and in some of them a heap of withies."""
     j = w.joiner
     for k in range(9):
         y0, y1 = h * k / 9, h * (k + 1) / 9
-        j.round(at + UP * y0, at + UP * (y1 + 0.004), r * (0.78 + 0.22 * k / 9) + 0.012 * (k % 2), r * (0.80 + 0.22 * k / 9) + 0.012 * (k % 2), n=13, base=GREY_OAK * (0.62 if k % 2 else 0.45), ends=False)
-    j.round(at + UP * (h * 0.7), at + UP * (h * 0.72), r * 0.93, n=13, base=GREY_OAK * 0.3)
+        j.round(at + UP * y0, at + UP * (y1 + 0.004), r * (0.78 + 0.22 * k / 9) + 0.012 * (k % 2), r * (0.80 + 0.22 * k / 9) + 0.012 * (k % 2), n=13, base=GREY_OAK * (0.85 if k % 2 else 0.6), ends=False)
+    j.round(at + UP * (h * 0.7), at + UP * (h * 0.72), r * 0.93, n=13, base=GREY_OAK * 0.4)
+    for k in range(16 if full else 0):
+        t = 2.4 * k
+        a = at + vec(0.6 * r * cos(t), h * 0.6, 0.6 * r * sin(t)) * (0.4 + 0.6 * (k % 3) / 2)
+        j.round(a, a + vec(0.16 * cos(t + 1), w.mason.r.uniform(0.4, 0.75), 0.16 * sin(t + 1)), 0.013, 0.007, n=5, base=GREY_OAK * w.mason.r.uniform(0.5, 0.9))
 
 
 def cart(w):
-    """A handcart with a full sack, pushed in out of the way of the others."""
+    """A handcart with a full sack, its shafts to the left, set down out of the way."""
     j, i = w.joiner, w.smith
-    x0, x1, z0, z1, bed = -15.22, -14.12, -2.45, -0.5, 0.72
-    for x in (x0 + 0.08, x1 - 0.08):
-        j.beam(vec(x, bed, z0), vec(x, bed - 0.02, z1 + 0.0), 0.09, 0.12, OAK * 0.8)
-        for z in np.linspace(z0 + 0.15, z1 - 0.45, 6):
-            j.beam(vec(x, bed, z), vec(x + (0.09 if x > -14.7 else -0.09), bed + 0.52, z), 0.045, 0.045, OAK * 0.8)
-        j.beam(vec(x + (0.09 if x > -14.7 else -0.09), bed + 0.52, z0), vec(x + (0.09 if x > -14.7 else -0.09), bed + 0.52, z1 - 0.35), 0.06, 0.06, OAK * 0.8)
-    for z in np.linspace(z0 + 0.1, z1 - 0.45, 7):
-        j.beam(vec(x0 + 0.05, bed + 0.07, z), vec(x1 - 0.05, bed + 0.07, z), 0.24, 0.03, OAK * 0.7)
-    axle = vec(0, 0.52, z0 + 0.72)
-    j.beam(vec(x0 - 0.16, axle[1], axle[2]), vec(x1 + 0.16, axle[1], axle[2]), 0.1, 0.1, OAK * 0.7)
-    for x in (x0 - 0.10, x1 + 0.10):
-        n, r = 16, 0.50
-        on = lambda t, q=r: vec(x, axle[1] + q * sin(t), axle[2] + q * cos(t))
+    x0, x1, half, bed = -0.95, 0.95, 0.44, 0.70
+    for z in (-half, half):
+        out = 0.10 if z > 0 else -0.10
+        # The shafts go on in front of the bed, and the ends of them rest on the ground.
+        j.beam(vec(x1, bed, z), vec(x0, bed, z), 0.08, 0.11, OAK * 1.15)
+        j.beam(vec(x0 + 0.1, bed, z), vec(x0 - 0.75, bed - 0.10, z * 0.8), 0.07, 0.08, OAK * 1.15)
+        for x in np.linspace(x0 + 0.08, x1 - 0.05, 9):
+            j.beam(vec(x, bed, z), vec(x, bed + 0.46, z + out), 0.045, 0.05, OAK * 1.2)
+        j.beam(vec(x0, bed + 0.46, z + out), vec(x1 + 0.03, bed + 0.46, z + out), 0.06, 0.07, OAK * 1.2)
+    for x in np.linspace(x0 + 0.1, x1 - 0.1, 8):
+        j.beam(vec(x, bed + 0.07, -half - 0.03), vec(x, bed + 0.07, half + 0.03), 0.225, 0.03, OAK)
+    j.beam(vec(x0 + 0.05, bed, -0.02), vec(x0 + 0.05, 0.02, 0.0), 0.07, 0.07, OAK)
+    axle = vec(0.18, 0.52, 0)
+    j.beam(axle - vec(0, 0, half + 0.10), axle + vec(0, 0, half + 0.10), 0.1, 0.1, OAK)
+    for z in (-half - 0.14, half + 0.14):
+        n, r = 16, 0.51
+        on = lambda t, q=r: vec(axle[0] + q * cos(t), axle[1] + q * sin(t), z)
         for k in range(n):
             t, u = 2 * pi * k / n, 2 * pi * (k + 1.05) / n
-            j.beam(on(t), on(u), 0.07, 0.08, OAK * 0.75, up=unit(on((t + u) / 2) - vec(x, axle[1], axle[2])))
+            j.beam(on(t), on(u), 0.07, 0.085, OAK * 1.1, up=unit(on((t + u) / 2) - vec(axle[0], axle[1], z)))
             if k % 2 == 0:
-                j.beam(on(t, 0.05), on(t, 0.47), 0.035, 0.045, OAK * 0.75, up=vec(1, 0, 0))
-        j.round(vec(x - 0.10, axle[1], axle[2]), vec(x + 0.10, axle[1], axle[2]), 0.085, n=10, base=OAK * 0.7)
-        i.round(vec(x - 0.12, axle[1], axle[2]), vec(x + 0.12, axle[1], axle[2]), 0.03, n=8, base=RUST)
-    # The sack sags over the slats.
+                j.beam(on(t, 0.05), on(t, 0.47), 0.035, 0.05, OAK * 1.15, up=vec(0, 0, 1))
+        j.round(vec(axle[0], axle[1], z - 0.09), vec(axle[0], axle[1], z + 0.09), 0.085, n=10, base=OAK)
+        i.round(vec(axle[0], axle[1], z - 0.11), vec(axle[0], axle[1], z + 0.11), 0.03, n=8, base=RUST)
+    # The sacks sag over the slats.
     m = w.cloth
-    m.brush = vec(0.72, 0.60, 0.42)
-    c, rows, around = vec(-14.7, bed + 0.36, z0 + 0.85), 7, 14
-    grid = []
-    for a in range(rows + 1):
-        f = pi * a / rows
-        line = []
-        for b in range(around + 1):
-            t = 2 * pi * (b % around) / around
-            p = vec(0.46 * sin(f) * cos(t), 0.33 * sin(f) * sin(t), 0.72 * cos(f))
-            p *= 1 + 0.10 * float(noise(p * 3.1, 3)[0])
-            p[1] = max(p[1], -0.26)
-            line.append(p)
-        grid.append(line)
-    for a in range(rows):
-        for b in range(around):
-            q = [grid[a][b], grid[a + 1][b], grid[a + 1][b + 1], grid[a][b + 1]]
-            mean = sum(q) / 4
-            m.face([c + p for p in q], mean, [(b * 0.2, a * 0.2), (b * 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2)])
-    w.box((x0 - 0.2, x1 + 0.2), (z0 - 0.2, z1 + 0.05), (DEEP, 1.3))
+    for c, size, tone in ((vec(0.15, bed + 0.40, 0.02), (0.74, 0.40, 0.46), 1.0), (vec(-0.52, bed + 0.30, -0.03), (0.40, 0.27, 0.42), 0.82)):
+        m.brush = vec(0.74, 0.64, 0.48) * tone
+        rows, around, grid = 7, 14, []
+        for a in range(rows + 1):
+            f = pi * a / rows
+            line = []
+            for b in range(around + 1):
+                t = 2 * pi * (b % around) / around
+                p = vec(size[0] * cos(f), size[1] * sin(f) * sin(t), size[2] * sin(f) * cos(t))
+                p *= 1 + 0.11 * float(noise(p * 3.1 + 7 * tone, 3)[0])
+                p[1] = max(p[1], -0.30)
+                line.append(p)
+            grid.append(line)
+        for a in range(rows):
+            for b in range(around):
+                q = [grid[a][b], grid[a + 1][b], grid[a + 1][b + 1], grid[a][b + 1]]
+                m.face([c + p for p in q], sum(q) / 4, [(b * 0.2, a * 0.2), (b * 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2)])
+    w.box((x0 - 0.05, x1 + 0.05), (-half - 0.2, half + 0.2), (DEEP, 1.45))
+    w.box((x0 - 0.75, x0 - 0.05), (-half, half), (DEEP, 0.78))
 
 
 def weather(name, a):
     """Rain, soot and hands, painted into the corners of the stone and the plaster."""
     p, n, c = a["p"].astype(float), a["n"].astype(float), a["c"].astype(float)
-    if name not in ("rough", "cut", "plaster", "lime"):
+    if name not in ("rough", "cut", "plaster", "lime", "flakes"):
         return
     up = n[:, 1]
     cloud = noise(p * vec(0.13, 0.11, 0.13), 1)
@@ -1084,28 +1194,23 @@ def weather(name, a):
 
 
 def build():
-    """The front parts, the rear ones, and the solids of both."""
+    """The meshes by material, the runs of corners in them that do not stand with the front, the
+    places that things stand on, and the solids with the number of their place."""
     w = Works()
     for part in (gatehouse, roof_of_slate, wheel, left, right, ranges, goods):
         part(w)
-    names = ("rough", "cut", "wood", "plaster", "tile", "slate", "iron", "cloth", "soot", "lime")
-    fronts = {k: (len(getattr(w, k).p), len(getattr(w, k).i)) for k in names}
-    solids = len(w.solids)
-    rear(w)
-    meshes = {k: getattr(w, k).arrays() for k in names}
+    with w.stand(1):
+        rear(w)
+    meshes = {name: b.arrays() for name, b in w.batches().items()}
     for name, a in meshes.items():
         weather(name, a)
-    return meshes, fronts, w.solids, solids
+    return meshes, w.runs, w.stands, w.solids
 
 
 if __name__ == "__main__":
-    meshes, fronts, solids, front_solids = build()
-    total = 0
-    for name, a in meshes.items():
-        print(f"{name:8} {len(a['p']):7} corners {len(a['i']):7} triangles, front {fronts[name]}")
-        total += len(a["i"])
-    print("triangles", total, "solids", len(solids), "of them in front", front_solids)
+    meshes, runs, stands, solids = build()
     for name, a in meshes.items():
         low = a["p"][a["p"][:, 1] < HEAD_M]
-        if len(low):
-            print(f"{name:8} below {HEAD_M} m: x {low[:, 0].min():.3f}..{low[:, 0].max():.3f} z {low[:, 2].min():.3f}..{low[:, 2].max():.3f}")
+        far = f"below {HEAD_M} m it reaches z {low[:, 2].max():.3f}" if len(low) else ""
+        print(f"{name:8} {len(a['p']):7} corners {len(a['i']):7} triangles", far)
+    print("triangles", sum(len(a["i"]) for a in meshes.values()), "solids", len(solids), "places", len(stands))

@@ -1,4 +1,5 @@
-Status: Under arbete 2026-12-24 på `vertical/t10-sluice` (`src/city/sluice.rs`). Inte byggd och inte sedd i spelet.
+Status: Koden och proven är skrivna 2026-12-24 på `vertical/t10-sluice` (`src/city/sluice.rs`). Inte byggda och inte
+sedda i spelet.
 
 # M4A · När den långa gatan tar slut
 
@@ -7,7 +8,7 @@ lagad sten som stänger gatan. Mitt fram sitter en stor igenmurad valvöppning m
 kedjor. Lyfthjulet hänger från en bjälke uppe till vänster. Springor i stället för fönster, ett lågt mörkt sidovalv
 till vänster, och till höger viker gatan av under utkragade hus.
 
-I dag är slutet på Cut en rak mur på 50 m med två svarta plana skivor.
+Förut var slutet på Cut en rak mur på 50 m med två svarta plana skivor.
 
 ## Vad som gäller (kontrollerat mot koden 2026-12-24)
 
@@ -25,19 +26,19 @@ bildmapparna under `/tmp`. `vertical/m4a-sluss` är en äldre rak front för den
 
 ## Vad som byggs
 
-1. **Slusshuset**, omkring 21 m brett vid foten och 14 m till takfoten, mitt i Cut. Tre murplan i höjdled med nötta
+1. **Slusshuset**, omkring 21 m brett vid foten och 15 m till takfoten, mitt i Cut. Tre murplan i höjdled med nötta
    avsatser, valv, lyftspår, nisch, springor, bjälkhuvuden, lågt skiffertak.
 2. **Lyfthjulet** på en bjälke från det övre vänstra hörnet, med kedjor som slutar över huvudhöjd.
 3. **Till vänster** ett lågt mörkt valv i en länga med plankad övervåning. Ett galler stänger det, och bakom gallret
    faller ljus in på en gård.
-4. **Till höger** två utkragade korsvirkeshus med en lykta på en arm.
+4. **Till höger** ett smalt hus nästan lika högt som porten, två lägre med utkragade våningar, och en lykta på en arm.
 5. **Sidorna och baksidan** i samma sten, med dörr 730 på sin plats.
 
 Slusshuset följer gatans höjd vid X −213,5. Baksidan följer husets golv, för där sitter dörren.
 
 ## Hörnen
 
-De sneda sidorna lämnar en ficka på var sida, högst 3,4 m djup, där det i dag är solitt. Spelaren kan gå in dit. Inget
+De sneda sidorna lämnar en ficka på var sida, högst 3 m djup, där det i dag är solitt. Spelaren kan gå in dit. Inget
 i gångnätet ändras: det som är fast ligger alltid inom husets gamla grund, och folk går där de alltid har gått.
 Ingen ska kunna stå så djupt att en vakt på gatan inte når (`CUSTODY_REACH_M`, 3 m), så kärra, stege och virke står
 längst in. I den klättrande staden har marken hål under husen, och där får fickorna egna golv.

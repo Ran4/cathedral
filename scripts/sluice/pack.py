@@ -20,7 +20,7 @@ sys.dont_write_bytecode = True
 import form  # noqa: E402
 
 OUT = HERE.parents[1] / "assets/city/old_sluice.bin"
-MAGIC = b"SLUICE1\0"
+MAGIC = b"SLUICE2\0"
 REACH = 4.0
 
 
@@ -34,7 +34,7 @@ def rays(n):
 def shade(meshes, n):
     """How much of the sky each corner sees, near things only. It is darker where walls meet,
     under the eaves and deep in a hole."""
-    solid = [a for name, a in meshes.items() if name not in ("soot", "lime")]
+    solid = [a for name, a in meshes.items() if name not in ("soot", "lime", "flakes")]
     corners, faces, first = [], [], 0
     for a in solid:
         corners.append(a["p"])
@@ -48,7 +48,7 @@ def shade(meshes, n):
     tree = BVHTree.FromPolygons(corners.tolist(), faces.tolist())
     fan = rays(n)
     for name, a in meshes.items():
-        if name == "soot":
+        if name in ("soot", "glow"):
             continue
         # Corners at one place with one normal get the same light.
         key = np.round(np.concatenate([a["p"] * 200, a["n"] * 20], 1)).astype(np.int64)
@@ -74,18 +74,21 @@ def shade(meshes, n):
         a["c"][:, :3] *= (0.16 + 0.84 * light[back.reshape(-1)] ** 1.15)[:, None].astype(np.float32)
 
 
-def write(meshes, fronts, solids, front_solids):
-    out = [MAGIC, pack("<3I", len(meshes), len(solids), front_solids)]
+def write(meshes, runs, stands, solids):
+    out = [MAGIC, pack("<3I", len(meshes), len(stands), len(solids))]
+    out += [pack("<2f", *(at or (0.0, 0.0))) for at in stands]
     for name, a in meshes.items():
+        own = [run[1:] for run in runs if run[0] == name]
         out.append(name.encode().ljust(8, b"\0"))
-        out.append(pack("<4I", len(a["p"]), a["i"].size, *(fronts[name][0], fronts[name][1] * 3)))
+        out.append(pack("<3I", len(a["p"]), a["i"].size, len(own)))
         out.append(a["p"].astype("<f4").tobytes())
         out.append(np.int16(np.round(np.pad(a["n"], ((0, 0), (0, 1))) * 32767)).astype("<i2").tobytes())
         out.append(a["uv"].astype("<f4").tobytes())
         out.append(a["c"].astype("<f4").tobytes())
         out.append(a["i"].astype("<u4").tobytes())
-    for plan, low, high in solids:
-        out.append(pack("<I2f", len(plan), low, high))
+        out += [pack("<3I", *run) for run in own]
+    for plan, low, high, on in solids:
+        out.append(pack("<2I2f", len(plan), on, low, high))
         out.append(np.array(plan, "<f4").tobytes())
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(b"".join(out))
@@ -93,6 +96,6 @@ def write(meshes, fronts, solids, front_solids):
 
 
 if __name__ == "__main__":
-    meshes, fronts, solids, front_solids = form.build()
+    meshes, runs, stands, solids = form.build()
     shade(meshes, 24 if "--draft" in sys.argv else 96)
-    write(meshes, fronts, solids, front_solids)
+    write(meshes, runs, stands, solids)

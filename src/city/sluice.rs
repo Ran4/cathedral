@@ -1,8 +1,9 @@
 //! The Old Sluice: the eight-sided gatehouse that ends the Cut, and what leans against it.
 //!
 //! `scripts/sluice` makes the form and packs it with its solids. Here it gets its stone and
-//! its height. All of it but the back stands on the street before the gate. The back stands on
-//! the floor of the house, for the city's own door is there.
+//! its height. The gate and the houses beside it stand on the street before it, and the back on
+//! the floor of the house, for the city's own door is there. A cart or a barrel stands on the
+//! ground where somebody left it.
 
 use super::{
     CityMaterials, CollisionWorld, FLOOR_TEXTURE_SPAN_METERS, FacadeOpening, MeshData, OpeningKind,
@@ -33,36 +34,44 @@ const YARD: [[f32; 4]; 2] = [
     [-227.1, -411.6, -224.2, -408.95],
     [-234.5, -421.0, -223.9, -411.6],
 ];
-/// The paving of these places, over the ground that a foot stands on.
-const PAVING_M: f32 = 0.012;
+/// The paving of these places, over the ground that a foot stands on. In the level city the dust
+/// of the Cut goes on under the house, a little lower.
+const PAVING_M: f32 = 0.028;
 /// The most of a side of one stone slab under it, where the city has no ground below a house.
 const SLAB_M: f32 = 1.0;
 /// The mouths of the two chimneys.
 const CHIMNEYS: [Vec3; 2] = [vec3(12.6, 14.36, -7.4), vec3(4.6, 13.56, -35.5)];
 
 static PACK: &[u8] = include_bytes!("../../assets/city/old_sluice.bin");
-const MAGIC: &[u8] = b"SLUICE1\0";
+const MAGIC: &[u8] = b"SLUICE2\0";
 
 /// An upright prism with a convex plan.
 struct Solid {
     ring: Vec<[f32; 2]>,
     low: f32,
     high: f32,
-    /// It stands with the back of the house.
-    rear: bool,
+    /// The number of its place.
+    on: usize,
 }
 
-/// The mesh of one material. The corners from `rear` on stand with the back of the house.
+/// The mesh of one material.
 struct Batch {
     name: &'static str,
     mesh: MeshData,
-    rear: usize,
+    /// First corner, the one after the last, and the number of their place. All other corners
+    /// stand with the front.
+    runs: Vec<[usize; 3]>,
 }
 
 struct Pack {
     batches: Vec<Batch>,
     solids: Vec<Solid>,
+    /// Where things stand, from [`PLACE`]: the front, the back, and then each loose thing.
+    places: Vec<Vec2>,
 }
+
+/// The back, among the places.
+const BACK: usize = 1;
 
 fn bytes(rest: &mut &'static [u8], count: usize) -> &'static [u8] {
     let (part, after) = rest.split_at(count);
@@ -86,10 +95,11 @@ fn pack() -> Pack {
     let rest = &mut &PACK[..];
     let magic = bytes(rest, MAGIC.len());
     assert_eq!(magic, MAGIC, "assets/city/old_sluice.bin: git lfs pull?");
-    let [batches, solids, front] = std::array::from_fn(|_| word(rest));
+    let [batches, places, solids] = std::array::from_fn(|_| word(rest));
+    let places = floats::<2>(rest, places);
     let batches = (0..batches).map(|_| {
         let name = std::str::from_utf8(bytes(rest, 8)).unwrap();
-        let [corners, indices, rear, _] = std::array::from_fn(|_| word(rest));
+        let [corners, indices, runs] = std::array::from_fn(|_| word(rest));
         let positions = floats(rest, corners);
         let normals = bytes(rest, corners * 8).chunks_exact(8).map(|n| {
             let part = |k: usize| f32::from(i16::from_le_bytes([n[2 * k], n[2 * k + 1]]));
@@ -103,33 +113,41 @@ fn pack() -> Pack {
             indices: (0..indices).map(|_| word(rest) as u32).collect(),
             ..default()
         };
+        let runs = (0..runs).map(|_| std::array::from_fn(|_| word(rest)));
         Batch {
             name: name.trim_end_matches('\0'),
             mesh,
-            rear,
+            runs: runs.collect(),
         }
     });
     let batches = batches.collect();
-    let solids = (0..solids).map(|number| {
-        let corners = word(rest);
+    let solids = (0..solids).map(|_| {
+        let [corners, on] = std::array::from_fn(|_| word(rest));
         let [low, high] = floats::<2>(rest, 1)[0];
         Solid {
             ring: floats(rest, corners),
             low,
             high,
-            rear: number >= front,
+            on,
         }
     });
     let solids = solids.collect();
     assert!(rest.is_empty(), "assets/city/old_sluice.bin is too long");
-    Pack { batches, solids }
+    Pack {
+        batches,
+        solids,
+        places: places.into_iter().map(Vec2::from).collect(),
+    }
 }
 
-/// How high the front and the back stand.
-fn levels(trial: Option<&View>) -> [f32; 2] {
-    trial.map_or([0.0; 2], |view| {
-        [view.ground(PLACE + vec2(0.0, 0.05)), view.town_lift(HOUSE)]
-    })
+/// How high each of the places is.
+fn levels(places: &[Vec2], trial: Option<&View>) -> Vec<f32> {
+    let level = |(number, at): (usize, &Vec2)| match trial {
+        None => 0.0,
+        Some(view) if number == BACK => view.town_lift(HOUSE),
+        Some(view) => view.ground(PLACE + *at),
+    };
+    places.iter().enumerate().map(level).collect()
 }
 
 /// The only opening that the city still makes in this house is its door.
@@ -141,14 +159,15 @@ pub(super) fn keep_door(openings: &mut [Vec<FacadeOpening>]) {
 
 /// The solids, in the place of the whole block.
 pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
-    let levels = levels(trial);
-    for solid in pack().solids {
+    let pack = pack();
+    let levels = levels(&pack.places, trial);
+    for solid in pack.solids {
         let ring: Vec<_> = solid
             .ring
             .iter()
             .map(|&[x, z]| [PLACE.x + x, PLACE.y + z])
             .collect();
-        let lift = levels[usize::from(solid.rear)];
+        let lift = levels[solid.on];
         world.add_convex_prism(&ring, solid.low + lift, solid.high + lift);
     }
     if let Some(view) = trial {
@@ -203,13 +222,14 @@ fn paving(ground: &dyn Fn(Vec2) -> f32) -> MeshData {
     mesh
 }
 
-/// The two hearths, for the smoke. The house they are counted with is lifted afterwards.
+/// The two hearths, for the smoke. The house they are counted with is lifted afterwards. Only
+/// a seed that four divides is lit.
 pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::ChimneyAnchor> {
-    let [front, back] = levels(trial);
-    let lifts = [front - back, 0.0];
+    let levels = levels(&pack().places, trial);
+    let lifts = [levels[0] - levels[BACK], 0.0];
     (0..2).map(move |k| smoke::ChimneyAnchor {
         top: CHIMNEYS[k] + vec3(PLACE.x, lifts[k], PLACE.y),
-        seed: super::stable_hash(&format!("smoke-{HOUSE}-{k}")),
+        seed: super::stable_hash(&format!("smoke-{HOUSE}-{k}")) & !3,
         early: false,
         cold: false,
     })
@@ -249,16 +269,27 @@ pub(super) fn spawn(
     let lime = own("textures/sluice_lime.ktx2", None, AlphaMode::Blend);
     let soot = own("textures/lanthorn_soot.ktx2", None, AlphaMode::Blend);
 
-    let [front, back] = levels(trial);
+    let ground = |at: Vec2| trial.map_or(0.0, |view| view.ground(at));
+    let pack = pack();
+    let levels = levels(&pack.places, trial);
+    let front = levels[0];
     let place = Transform::from_xyz(PLACE.x, front, PLACE.y);
     for Batch {
         name,
         mut mesh,
-        rear,
-    } in pack().batches
+        runs,
+    } in pack.batches
     {
-        for corner in &mut mesh.positions[rear..] {
-            corner[1] += back - front;
+        for [first, last, on] in runs {
+            for corner in &mut mesh.positions[first..last] {
+                corner[1] += levels[on] - front;
+            }
+        }
+        if name == "flakes" {
+            // Loose slabs lie on the ground with every corner.
+            for [x, y, z] in &mut mesh.positions {
+                *y += ground(PLACE + vec2(*x, *z)) - front;
+            }
         }
         let mut mesh = mesh.into_mesh();
         if name == "rough" {
@@ -275,6 +306,8 @@ pub(super) fn spawn(
             "slate" => (&city.slate, "Old Sluice slates", true),
             "cloth" => (&city.linen, "Old Sluice sack", true),
             "iron" => (&city.iron, "Old Sluice iron", false),
+            "glow" => (&city.lantern_glass, "Old Sluice lantern", false),
+            "flakes" => (&block, "Old Sluice loose slabs", false),
             "lime" => (&lime, "Old Sluice lime", false),
             "soot" => (&soot, "Old Sluice soot", false),
             other => panic!("no material for {other}"),
@@ -291,7 +324,7 @@ pub(super) fn spawn(
     }
     commands.spawn((
         Name::new("Old Sluice paving"),
-        Mesh3d(meshes.add(paving(&|at| trial.map_or(0.0, |view| view.ground(at))).into_mesh())),
+        Mesh3d(meshes.add(paving(&ground).into_mesh())),
         MeshMaterial3d(city.paving.clone()),
         Transform::default(),
         NotShadowCaster,

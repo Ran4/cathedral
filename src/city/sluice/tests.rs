@@ -31,12 +31,19 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     let names: Vec<_> = pack.batches.iter().map(|batch| batch.name).collect();
     let wanted = [
         "rough", "cut", "wood", "plaster", "tile", "slate", "iron", "cloth", "soot", "lime",
+        "glow", "flakes",
     ];
     assert_eq!(names, wanted);
     let mut faces = 0;
-    for Batch { name, mesh, rear } in &pack.batches {
+    for Batch { name, mesh, runs } in &pack.batches {
         let count = mesh.positions.len();
-        assert!(count > 0 && *rear <= count, "{name}");
+        assert!(count > 0, "{name}");
+        for &[first, last, on] in runs {
+            assert!(
+                first < last && last <= count && on < pack.places.len(),
+                "{name}"
+            );
+        }
         assert_eq!(
             [mesh.normals.len(), mesh.uvs.len(), mesh.colors.len()],
             [count; 3]
@@ -84,7 +91,13 @@ fn nothing_low_passes_the_old_line_of_the_wall() {
         }
     }
     for Batch { name, mesh, .. } in &pack.batches {
-        for &[x, y, z] in mesh.positions.iter().filter(|p| p[1] < HEAD_M) {
+        // No foot stops at a slab that lies so flat on the street.
+        let thin = |y: f32| *name == "flakes" && y < 0.065;
+        for &[x, y, z] in mesh
+            .positions
+            .iter()
+            .filter(|p| p[1] < HEAD_M && !thin(p[1]))
+        {
             let p = PLACE + vec2(x, z);
             let inside = p.cmpge(low - 0.07).all() && p.cmple(high + vec2(0.07, GRAIN_M)).all();
             assert!(inside, "{name} at {p}, {y} m up");
@@ -107,8 +120,8 @@ fn loose(pack: &Pack) -> Vec<(&'static str, Vec3)> {
                 })
     };
     let mut loose = Vec::new();
-    for Batch { name, mesh, rear } in &pack.batches {
-        for &corner in &mesh.positions[..*rear] {
+    for Batch { name, mesh, .. } in &pack.batches {
+        for &corner in &mesh.positions {
             let at = Vec3::from(corner);
             if (0.35..HEAD_M - 0.1).contains(&at.y)
                 && at.z > -3.2
@@ -130,7 +143,7 @@ fn whatever_stands_in_the_corners_is_solid() {
     let found = loose(&pack);
     assert!(found.is_empty(), "{found:?}");
     // Without its solid the cart would be only a picture of one.
-    let cart = vec2(-14.7, -1.5);
+    let cart = vec2(-8.05, -0.8);
     pack.solids
         .retain(|solid| !point_in_polygon(cart, &solid.ring));
     assert!(loose(&pack).iter().any(|(name, _)| *name == "cloth"));
@@ -193,9 +206,7 @@ impl Room {
         cells
             .filter(|(_, (free, _))| **free)
             .map(move |(cell, (_, reached))| (Self::at(cell / deep, cell % deep), *reached))
-            .filter(|(at, _)| {
-                at.y < PLACE.y - BODY_M - 0.01 && (at.x - PLACE.x).abs() < 25.0 + BODY_M - 0.01
-            })
+            .filter(|(at, _)| at.y < PLACE.y - BODY_M - 0.01 && (at.x - PLACE.x).abs() < 25.0)
     }
 }
 

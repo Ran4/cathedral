@@ -136,6 +136,8 @@ own = dict(
     wood=city["timber"], plaster=city["plaster"], tile=city["terracotta"], slate=city["slate"], cloth=city["linen"],
     iron=material("iron", linear((0.13, 0.125, 0.12)), rough=0.62),
 )
+own["flakes"] = own["cut"]
+own["glow"] = material("glow", (0.75, 0.55, 0.28))
 own["lime"] = material("lime", (0.86, 0.84, 0.80), RAW / "sluice_lime.png", alpha=True)
 soot = RAW / "soot.png"
 if soot.exists():
@@ -161,25 +163,31 @@ def ground(x, z):
 BASE = float(ground(CENTRE, FRONT + 0.05))
 FLOOR = float(LIFTS["named_old_sluice"]) if grid is not None else 0.0
 data = (ROOT / "assets/city/old_sluice.bin").read_bytes()
-batches, solids, _ = unpack_from("<3I", data, 8)
+batches, places, _ = unpack_from("<3I", data, 8)
 at = 20
+
+
+def take(kind, *shape):
+    global at
+    a = np.frombuffer(data, kind, int(np.prod(shape)), at).reshape(shape)
+    at += a.nbytes
+    return a
+
+
+# Each part stands at its own height, as in the game.
+stands = [float(ground(x + CENTRE, z + FRONT)) - BASE for x, z in take("<f4", places, 2)]
+stands[0], stands[1] = 0.0, FLOOR - BASE
 for _ in range(batches):
-    name = data[at:at + 8].rstrip(b"\0").decode()
-    count, corners, front, _ = unpack_from("<4I", data, at + 8)
-    at += 24
-
-    def take(kind, shape):
-        global at
-        n = int(np.prod(shape))
-        a = np.frombuffer(data, kind, n, at).reshape(shape)
-        at += a.nbytes
-        return a
-
-    p = take("<f4", (count, 3)).copy()
-    n = take("<i2", (count, 4))[:, :3] / 32767
-    uv, c = take("<f4", (count, 2)), take("<f4", (count, 4))
-    i = take("<u4", (corners // 3, 3))
-    p[front:, 1] += FLOOR - BASE
+    name = take("S8", 1)[0].decode()
+    count, corners, own_runs = take("<u4", 3)
+    p = take("<f4", count, 3).copy()
+    n = take("<i2", count, 4)[:, :3] / 32767
+    uv, c = take("<f4", count, 2), take("<f4", count, 4)
+    i = take("<u4", corners // 3, 3)
+    for first, last, number in take("<u4", own_runs, 3):
+        p[first:last, 1] += stands[number]
+    if name == "flakes":
+        p[:, 1] += ground(p[:, 0] + CENTRE, p[:, 2] + FRONT) - BASE
     if name in own and count:
         mesh(name, p, n, uv, c, i, own[name])
 
@@ -254,7 +262,7 @@ for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())[
 
 # People, for the scale of it.
 folk = material("folk", (0.10, 0.075, 0.055))
-for x, z in ((1.6, 3.4), (-1.9, 6.5), (8.6, 4.4), (9.5, 5.0), (12.0, 7.5), (15.0, 6.0), (-7.6, 1.1), (6.4, 1.1), (3.0, 14.0)):
+for x, z in ((3.4, 2.4), (-3.4, 9.5), (12.6, 4.4), (13.4, 5.0), (17.0, 7.5), (19.0, 3.0), (-5.9, 1.1), (6.9, 1.1), (4.4, 15.0)):
     y = float(ground(x + CENTRE, z + FRONT)) - BASE
     for r, h, up in ((0.23, 1.45, 0.72), (0.12, 0.26, 1.57)):
         bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=place((x, y + up, z)), vertices=12)
