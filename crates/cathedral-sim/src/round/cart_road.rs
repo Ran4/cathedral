@@ -29,12 +29,15 @@ const WOOL_LOFTS: &[Bend] = &[
     (237.25, 237.125),
     (238.625, 234.625),
 ];
-// The Stone Gate has two runs. On Lowmarket cross to the Cut and
-// approach the Tallage stall from the open end. At Lamplight turn out
+// The Stone Gate has two runs. On Lowmarket pass Coswald's Yard by the
+// street beside it, for the work fills the yard, and cross to the Cut.
+// Approach the Tallage stall from the open end. At Lamplight turn out
 // beside it instead of walking back through the waiting horse.
 const STONE_TALLAGE: &[Bend] = &[
-    (232., 99.5),
-    (215., 113.),
+    (254., 97.5),
+    (188., 97.5),
+    (174.5, 110.25),
+    (171., 111.75),
     (103., 111.),
     (74., 99.5),
     (66., 105.),
@@ -111,6 +114,7 @@ const TERRACED_STONE_TALLAGE: &[Bend] = &[
     (243.25, 92.25),
     (230.25, 93.25),
     (220.25, 93.25),
+    (206.5, 91.),
     (177.25, 80.5),
     (166., 76.5),
     (124., 71.5),
@@ -178,12 +182,10 @@ const TERRACED_DRAPERS_STONE: &[Bend] = &[
     (115., 211.25),
     (141.5, 191.5),
     (179., 166.5),
-    (182.75, 158.),
-    (189., 143.),
-    (190.5, 141.75),
-    (230.75, 121.25),
-    (239.75, 112.25),
-    (245.75, 109.75),
+    (198.25, 154.),
+    (210., 149.5),
+    (247.75, 120.5),
+    (266.5, 100.25),
     (271.25, 97.75),
     (301.75, 95.25),
 ];
@@ -228,25 +230,19 @@ const TALLAGE_STAND: Vec3 = Vec3::new(-214., WALK_Y, 68.);
 /// Half of the wagon and somebody beside it, from the middle of its way.
 const ROOM_M: f64 = 1.6;
 
-/// Whether somebody who stands at `p` is out of the way of both wagons, whatever the day:
-/// a place of one's own is the same all week.
-pub(super) fn leaves_room(nav: &NavData, p: Vec3) -> bool {
+fn point(&(x, z): &Bend) -> Vec3 {
+    Vec3::new(x, WALK_Y, z)
+}
+
+/// Every run of both wagons: from where, by which bends, and to where.
+fn ways(nav: &NavData) -> Option<[(Vec3, &'static [Bend], Vec3); 7]> {
     let place = |name| nav.place(name).map(|place| nav.node_point(place.node));
-    let stops = [
-        "The Wool Gate",
-        "The Stone Gate",
-        "Seven Lofts",
-        "The Draper's Reach",
-    ];
-    let [Some(wool), Some(stone), Some(lofts), Some(drapers)] = stops.map(place) else {
-        return true;
-    };
+    let [wool, stone] = [place("The Wool Gate")?, place("The Stone Gate")?];
+    let [lofts, drapers] = [place("Seven Lofts")?, place("The Draper's Reach")?];
     let runs = runs(nav);
-    let point = |&(x, z): &Bend| Vec3::new(x, WALK_Y, z);
     // From the turn at the Tallage the wagon goes back the way it came.
     let back = runs.stone_tallage.last().map_or(TALLAGE_STAND, point);
-    let p = Vec3 { y: WALK_Y, ..p };
-    [
+    Some([
         (wool, runs.wool_lofts, lofts),
         (stone, runs.stone_lofts, lofts),
         (stone, runs.stone_tallage, TALLAGE_STAND),
@@ -254,9 +250,15 @@ pub(super) fn leaves_room(nav: &NavData, p: Vec3) -> bool {
         (lofts, runs.lofts_drapers, drapers),
         (drapers, runs.drapers_wool, wool),
         (drapers, runs.drapers_stone, stone),
-    ]
-    .into_iter()
-    .all(|(from, bends, to)| {
+    ])
+}
+
+/// Whether somebody who stands at `p` is out of the way of both wagons, whatever the day:
+/// a place of one's own is the same all week.
+pub(super) fn leaves_room(nav: &NavData, p: Vec3) -> bool {
+    let p = Vec3 { y: WALK_Y, ..p };
+    let mut ways = ways(nav).into_iter().flatten();
+    ways.all(|(from, bends, to)| {
         let mut last = from;
         bends.iter().map(point).chain([to]).all(|next| {
             let way = [last, next];
@@ -264,6 +266,40 @@ pub(super) fn leaves_room(nav: &NavData, p: Vec3) -> bool {
             nearest(&way, p).is_none_or(|(_, at)| at.distance(p) > ROOM_M)
         })
     })
+}
+
+/// The merchants' walks through this city on their days, from the gate and home again:
+/// Brede's, Lantern Road's, and Lantern Road's on a Lowmarket. The streets here know nothing
+/// of what the game has set in them since they were baked, so its tests take these.
+pub fn days(nav: &NavData) -> Option<[Vec<Vec3>; 3]> {
+    let ways = ways(nav)?;
+    let walks: [Vec<Vec3>; 7] = ways.map(|(from, bends, to)| {
+        let bends = bends.iter().map(point);
+        [from].into_iter().chain(bends).chain([to]).collect()
+    });
+    let [
+        wool_lofts,
+        stone_lofts,
+        tallage,
+        turn,
+        lofts_drapers,
+        drapers_wool,
+        drapers_stone,
+    ] = &walks;
+    // The turn ends at the last bend.
+    let home: Vec<Vec3> = tallage.iter().rev().skip(2).copied().collect();
+    let day = |inward: Vec3, legs: [&Vec<Vec3>; 3]| {
+        let mut walk: Vec<Vec3> = legs.into_iter().flatten().copied().collect();
+        let first = walk[0] + inward;
+        walk.insert(1, first);
+        walk.dedup();
+        walk
+    };
+    Some([
+        day(Vec3::NEG_Z, [wool_lofts, lofts_drapers, drapers_wool]),
+        day(Vec3::NEG_X, [stone_lofts, lofts_drapers, drapers_stone]),
+        day(Vec3::NEG_X, [tallage, turn, &home]),
+    ])
 }
 
 /// Colin and Clement walk to the right of the head, Douce on the far
@@ -487,13 +523,12 @@ fn wagon_run(
         "lantern_stone_gate" if to == gate => (drapers, runs.drapers_stone, gate),
         _ => return None,
     };
-    let points = |bends: &'static [Bend]| bends.iter().map(|&(x, z)| Vec3::new(x, WALK_Y, z));
     let mut lane = vec![start];
-    lane.extend(points(bends));
+    lane.extend(bends.iter().map(point));
     lane.push(end);
     if end == stand && to == gate {
         lane.reverse();
-        lane.splice(1..1, points(runs.tallage_turn));
+        lane.splice(1..1, runs.tallage_turn.iter().map(point));
     }
 
     let offset = side(member);
