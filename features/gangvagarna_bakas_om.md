@@ -1,4 +1,5 @@
-Status: PLAN 2026-12-24. Inget är bakat. Väntar tills platserna i `features/vertikalitet/` är klara. Steg 0 kan göras redan nu.
+Status: PLAN 2026-12-24, besluten är tagna. Inget är bakat. Bakningen görs när Bellfoot, Eel Bridge, The Cut och Draper's
+Reach är inne, inte före. Steg 0a är skrivet, resten av steg 0 kan göras redan nu.
 
 # Baka om gångvägarna, en gång i båda städerna
 
@@ -41,7 +42,7 @@ Bellfoots andra öppning ligger 0,4 m fel. Talen blir därför inte exakt dessa.
 | 70 platser och 8 stadsdelar | `places.json`: `node` | `bake_places.py` |
 | 29 regnskydd | `shelters.json`: `route_node` | Inget skript finns. 27 hittar sin gamla punkt. `tallage_court_stair` (2,5 m bort) och `saint_marens_porch` (12,4 m) väljs för hand |
 | Invånarnas platser | i nätet, namngivna efter hus och vägg | Följer med. Antalen i `.claude/rules/THE_CROWD_KNOB.md` skrivs om |
-| Vagnarnas spår | `cart_road.rs`, koordinater | Följer inte med. **Två är redan blockerade**, se steg 0 |
+| Vagnarnas spår | `cart_road.rs`, koordinater | Följer inte med. Prövas mot hindren, se steg 0a |
 | Alibits poster | `alibi_in_stone.json` och `rooms.json`, koordinater | Alla går fortfarande att stå på. Tiderna prövas i spelet |
 | Tre länkar vid pantbanken | `LINKS` i `bake_navigation.py` | Anges med nodens exakta punkt. Flyttar noden stannar skriptet |
 | Stånd som står på en annan plats i den klättrande staden | `MOVED` i `bake_terrace_navigation.py` | Flyttar bara ståndets egen ruta. Wickmarket flyttar även det som står runt om |
@@ -59,11 +60,14 @@ Bellfoots andra öppning ligger 0,4 m fel. Talen blir därför inte exakt dessa.
 
 ## Beslut
 
-1. **Vilka rum får folk gå in i?** Bellfoot är beslutad (641). Förslag: även kyrkogården, så att vakter kan följa efter, och
-   passagen vid Bellstands torn. Hörnen vid Old Sluice och Gaunts rum förblir spelarens.
-2. **Var ligger platsen "Saint Maren's church"?** Med öppen kyrkogård hoppar den 33 m, in bland gravarna, och de som ska
-   till kyrkan med den. Förslag: håll kvar den vid dagens punkt, (−117,875; −257,125).
-3. **Ska gamla sparningar fortsätta att ladda?** Se nästa avsnitt. Förslag: ja.
+Tagna av orkestratorn 2026-12-24:
+
+1. **Folk får gå in** i Bellfoot, på kyrkogården, så att vakter kan följa efter, och i passagen vid Bellstands torn. Hörnen
+   vid Old Sluice och Gaunts rum förblir spelarens.
+2. **Platsen "Saint Maren's church" ligger kvar** vid dagens punkt, (−117,875; −257,125). Annars hoppar den 33 m, in bland
+   gravarna, och de som ska till kyrkan med den. Skriptet får en rad som håller den där.
+3. **Gamla sparningar ska fortsätta att ladda.** Kraven står i nästa avsnitt.
+4. **Bakningen väntar** på Bellfoot, Eel Bridge, The Cut och Draper's Reach.
 
 ## Gamla sparningar
 
@@ -72,25 +76,31 @@ klättrande staden även länkar och murar. Utan åtgärd **nekas alla äldre sp
 has been rebuilt since this save was made". Spelet går vidare utan att krascha.
 
 **De går troligen att rädda.** Läst i koden, inte provat: ingenting i en sparning är ett nodnummer. Folk, vägar, hem och
-stånd sparas som punkter. Undantaget är extra invånare (`extra_ambient_npcs` över 0), som sparas med radnummer. Förslag:
+stånd sparas som punkter. Undantaget är extra invånare (`extra_ambient_npcs` över 0), som sparas med radnummer.
 
-* Släpp in just de två avtrycken från 2026-12-24, som står i `navigation_the_saves_of_both_cities_still_load`.
-* När en sådan sparning laddas läggs alla pågående vägar om, och den som står där det nu är stängt flyttas till närmaste
-  öppna punkt. En sparning med extra invånare nekas som i dag.
-* Prov: en riktig sparning från varje stad (`fran37.save` finns för båda) går vidare ett dygn. Motfall: ett okänt avtryck
-  nekas fortfarande.
+**Krav.** Bakningen går inte in förrän alla fyra är uppfyllda, i båda städerna:
+
+| Krav | Prov | Motfall som måste falla |
+|---|---|---|
+| En sparning från före bakningen laddar. De två avtrycken från 2026-12-24 släpps in, inga andra | `fran37.save` från varje stad, som är en riktig sparning ur spelet | ett okänt avtryck nekas |
+| Ingen går genom något som har kommit till. Alla pågående vägar läggs om när en sådan sparning laddas | ingen går på stängd mark under det första dygnet efter laddningen | samma sparning med de gamla vägarna kvar |
+| Ingen står fast. Den som står där det nu är stängt flyttas till närmaste öppna punkt | alla kommer till sin nästa post, och `--coherence` är tyst i ett dygn | en person inne i en ny sten som inte flyttas |
+| En sparning med extra invånare laddar också, för platserna slås upp efter namn i stället för rad | 1 000 extra invånare står på en plats med samma namn som före | samma sparning läst efter radnummer |
+
+Går det sista inte att lösa nekas bara sådana sparningar, med samma ord som i dag, och det skrivs här.
 
 ## Ordning
 
 **0. Nu, utan att röra näten:**
 
-* **a. Vagnen vid Coswald's Yard.** Lantern Roads vagn kör redan genom det nya där. I den platta staden rakt igenom en
-  0,9 m hög sten vid (200; 113), på väg till The Tallage. I den klättrande 0,1 m från en sten vid (234; 118), på väg hem.
-  Inget prov ser det, för de frågar det frysta nätet. Nya spår, och ett prov som mäter mot platsernas hinder.
+* **a. Vagnen vid Coswald's Yard.** *Skrivet 2026-12-24, inte byggt.* Lantern Roads vagn körde genom det nya där, i båda
+  städerna, för spåren prövades bara mot det frysta nätet. Den kör nu på gatan bredvid gården.
+  `the_wagons_go_through_nothing_that_stands_in_the_streets` håller alla vagnsdagar mot hela den byggda staden, i båda
+  städerna, så att nästa plats inte gör om det.
 * **b.** Nodnumren i de nio provfilerna ersätts med punkter eller platsnamn.
 * **c.** Ett skript som sätter om `homes.json` och `shelters.json`. På dagens nät ska det ge dagens filer.
 * **d.** `bake_terrace_navigation.py` flyttar allt som Wickmarket flyttar.
-* **e.** Övergången för sparningarna, om svaret på beslut 3 är ja.
+* **e.** Övergången för sparningarna, med kraven ovan.
 
 **1. Lås platserna.** Alla grenar som ändrar något fast är inne. Därefter ändrar ingen ett hinder förrän steg 6 är klart.
 
@@ -122,7 +132,8 @@ Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 | `every_baked_nav_pin_still_resolves_to_the_point_it_was_baked_against` | Hem, platser och skydd med gamla nummer |
 | `the_door_you_see_is_the_door_you_walk_to` | Dörren i spelet och dörren i nätet är olika |
 | `the_terraced_city_keeps_every_number_of_the_level_one` | De två städerna numrerar olika |
-| `every_run_is_open_to_the_whole_team_in_both_cities` | Vagnarnas spår är stängda. **Faller vid bakningen om 0a inte är gjord** |
+| `every_run_is_open_to_the_whole_team_in_both_cities` | Vagnarnas spår är stängda i nätet |
+| `the_wagons_go_through_nothing_that_stands_in_the_streets` | En ny plats står i vagnarnas väg, även utan bakning |
 | `nobody_has_their_place_in_the_way_of_the_wagons` | Någon får sin plats i vagnens väg |
 | `navigation_the_saves_of_both_cities_still_load` | Avtrycket är nytt. Ska falla, och ändras med avsikt |
 

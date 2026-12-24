@@ -158,6 +158,15 @@ def outward(P, T, way):
     return T
 
 
+def turn_out(P, T, N):
+    """Turn each triangle the way its corners' normals point."""
+    n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    T = T.copy()
+    back = (n * N[T].sum(1)).sum(1) < 0
+    T[back] = T[back][:, ::-1]
+    return T
+
+
 def along(P):
     """How far it is along a line of points."""
     return np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])

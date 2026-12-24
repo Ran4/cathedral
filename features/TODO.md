@@ -26,12 +26,12 @@ features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [ett längre utkast finn
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [ett längre utkast finns på grenen vertical/m8a-drapers]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [ett längre utkast finns på grenen vertical/m8b-oxhallen]
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren är skriven till bygge 42, sedan Eel Bridge]
-features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klocktornet är i bygge 41, sedan Bellfoot-gången]
+features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klocktornet i develop, Bellfoot-gången är skriven till bygge 43]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10a-norrport]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
 features/jamnare_bildrutor.md ⟨solo⟩ [i develop, kvar: fartmätning]
-features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [steg 1 i develop, steg 2 i bygge 41]
-features/gangvagarna_bakas_om.md ⟨solo⟩ [plan, väntar tills platserna är klara, steg 0 kan göras nu]
+features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [steg 1 och 2 i develop, kvar: räkningen och fartmätning]
+features/gangvagarna_bakas_om.md ⟨solo⟩ [planerad, bakas när Bellfoot, Eel Bridge, The Cut och Draper's Reach är inne, steg 0a skrivet]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

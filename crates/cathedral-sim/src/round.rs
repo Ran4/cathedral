@@ -46,6 +46,10 @@ pub mod standing;
 mod wagon;
 mod waiting;
 
+/// For the tests of the game, which knows what stands in the streets.
+#[doc(hidden)]
+pub use {cart_road::days as wagon_days, wagon::drive as wagon_drive};
+
 use crate::{
     EAT_SECONDS, FOOD_QUEUE_SHORT, GO_TO_BUDGET_FACTOR, GO_TO_MIN_BUDGET_SECONDS, HEARING_RADIUS_M,
     HEARTH_REFILL_PER_GAME_SECOND, HUNGER_DECAY_PER_GAME_SECOND, HUNGER_FAMISHED, HUNGER_HUNGRY,

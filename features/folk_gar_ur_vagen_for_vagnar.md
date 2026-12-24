@@ -1,6 +1,6 @@
 # Folk går ur vägen för vagnar
 
-Status: steg 1 finns i develop sedan 2026-12-24 (40). Över sex dagar gick de som blir överkörda där de står från 15 till 2. Steg 2, att folk går runt vagnarna, är skrivet till bygge 41. Räkneverket finns (`--trace-carts` i
+Status: steg 1 finns i develop sedan 2026-12-24 (40). Över sex dagar gick de som blir överkörda där de står från 15 till 2. Steg 2, att folk går runt vagnarna, finns i develop sedan 41. Räkningen efter det är beställd. Räkneverket finns (`--trace-carts` i
 cathedral-headless). Siffrorna nedan kommer ur en modell. Räkningen före och efter steg 1 är gjord (leverans 638). Steg 3,
 att vagnen väntar, görs bara om räkningen efter steg 2 visar att det behövs.
 
@@ -91,6 +91,14 @@ Den som står stilla flyttas inte av steg 2. Det rör sju möten på sex dagar, 
 **3. Vagnen väntar om det inte går.** Köpmannen stannar när någon är kvar framför hästen, även spelaren, och
 medhjälparna med honom. Efter 10 s kör han vidare som i dag, så att en vagn aldrig blir stående. **Görs bara om räkningen
 efter steg 2 visar att det behövs,** eller för spelarens skull.
+
+## Vagnarna och det som byggs på gatorna
+
+Spåren ligger som punkter i `round/cart_road.rs`. När Coswald's Yard fylldes 2026-12-24 körde Lantern Roads vagn genom
+stenarna där, för spåren prövades bara mot gångnätet, som är äldre. Den kör nu på gatan bredvid gården i båda städerna, lika
+långt som förut. Provet `the_wagons_go_through_nothing_that_stands_in_the_streets` (`src/city/wagon_ways.rs`) kör båda
+vagnarna från port till port, alla deras dagar, mot allt fast i den byggda staden. Ting som ritas utan kropp ser det inte.
+Kranen på gården är ett sådant, och är inskriven för sig.
 
 ## Får inte hända
 

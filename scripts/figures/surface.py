@@ -6,6 +6,7 @@ Runs in Blender's Python, for its constrained Delaunay triangulation.
 import numpy as np
 from mathutils.geometry import delaunay_2d_cdt
 
+import hair
 from field import CUTS, Head, cast, gradient, smoothstep
 
 CORE = np.array([0.0, -18.0, 0.0])  # everything on the head and neck can be seen from here
@@ -347,8 +348,11 @@ def build(index, detail="near", covered=False):
             parts += eyeball(h, eye, raised, N, uv, move, ids)
         parts.append(mouth(h, raised, uv, move, s, low))
     parts += [ear(h, side, detail) for side in (-1, 1)]
-    if not covered and h.cut in ("parted", "back"):
-        parts.append(bun(h, detail))
+    if not covered:
+        if hair.has_knot(h):
+            parts.append(bun(h, detail))
+        for P, T, N, at in hair.locks(h, detail):
+            parts.append(Mesh(P, T, N, box_uv(HAIR_BOX, at[:, 0], at[:, 1])))
     return h, Mesh.join(parts)
 
 

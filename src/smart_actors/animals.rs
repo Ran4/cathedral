@@ -4,10 +4,11 @@
 //! The measures are in metres from the street, and they face -Z. A joint stands without any turn when
 //! the animal is at rest, so a pose is where the joints are and how far they have turned.
 
+use super::forms::picture;
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::NoAutoAabb},
-    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    image::ImageAddressMode,
     math::Affine2,
     mesh::{
         Indices, PrimitiveTopology, VertexAttributeValues,
@@ -132,27 +133,18 @@ impl Animal {
         server: Option<&AssetServer>,
     ) -> Self {
         let block = Block::of(kind);
-        let picture = server.map(|server| {
+        let coat = server.map(|server| {
             let name = match kind {
                 Kind::Horse => "horse",
                 Kind::Ox => "ox",
             };
-            server
-                .load_builder()
-                .with_settings(|settings: &mut ImageLoaderSettings| {
-                    let mut sampler = ImageSamplerDescriptor::linear();
-                    sampler
-                        .set_address_mode(ImageAddressMode::ClampToEdge)
-                        .set_anisotropic_filter(4);
-                    settings.sampler = ImageSampler::Descriptor(sampler);
-                    settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-                })
-                .load(format!("textures/npc/animals/{name}.ktx2"))
+            let path = format!("textures/npc/animals/{name}.ktx2");
+            picture(server, path, ImageAddressMode::ClampToEdge)
         });
         // The one coat is in the upper half of the picture and the other in the lower.
         let coats = [0.0, 0.5].map(|down| {
             materials.add(StandardMaterial {
-                base_color_texture: picture.clone(),
+                base_color_texture: coat.clone(),
                 uv_transform: Affine2::from_scale_angle_translation(
                     Vec2::new(1.0, 0.5),
                     0.0,

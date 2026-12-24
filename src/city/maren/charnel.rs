@@ -139,7 +139,9 @@ fn burnt(
     let other = [-span[1], -span[0]];
     walled(m, &back, [other, [0.6; 2], cell], 0., &[], |u| core(-u));
     if last {
-        cheek(m, w, span[1], [SOIL, core(span[1])], [-THICK, 0.], 1.);
+        // As far back as to the corner of the house, whose gable goes on in the same plane.
+        let corner = PLAN[0][0] - (HOUSE[0] - HOUSE_HALF);
+        cheek(m, w, span[1], [SOIL, core(span[1])], [corner, 0.], 1.);
     }
     m.brush([0.58, 0.59, 0.47]);
     for [a, z] in split(span, 0.45) {
@@ -446,7 +448,7 @@ fn house(b: &mut Batches, base: f32) {
     let m = &mut b.rubble;
     m.brush([0.96, 0.94, 0.90]);
     let parts = [
-        ([-HOUSE_HALF - 0.9, -1.4], Vec::new()),
+        ([-HOUSE_HALF, -1.4], Vec::new()),
         ([-1.4, 0.], cut(&arch, 1.5)),
         ([0., HOUSE_HALF], Vec::new()),
     ];

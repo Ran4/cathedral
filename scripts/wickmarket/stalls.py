@@ -1,5 +1,4 @@
 """The stalls of the Wickmarket, each where it always stood, and what lies between them."""
-import os
 from math import cos, pi, radians, sin
 
 import numpy as np
@@ -128,7 +127,7 @@ def shelter(k, f, wide, deep, tiles):
 
 
 def dipping(k, f, wide, deep, strong=1.2):
-    k.hearth(f.on(-0.75, 0, 0), 1.7, 1.35, 0.64, 0.52, WAX, solid=False, strong=strong)
+    k.hearth(f.on(-0.75, 0, 0), 1.7, 1.35, 0.64, 0.52, WAX, solid=False, strong=strong, smoke=0.62 if strong else 0.42)
     # The frame that the dipper turns: every arm carries a rod of tapers.
     k.pole(f.at(1.25, 0, 0), f.at(1.25, 2.0, 0), 0.06, OAK, n=8)
     for a in range(6):
@@ -235,12 +234,31 @@ def bothy(k, f, wide, deep, dye, ware="wax", tiles=None, solid=True, lit=False):
     if lit:
         k.lamp(f.on(wide * 0.3, high - 0.08, deep / 2 - 0.45), 0.17)
     # Behind the counter hangs a cloth against the draught, and a shelf stands on crates.
-    k.tint(k.cloth, dye * CANVAS * 0.9, 0.1)
-    for z, way in ((-deep / 2 + 0.05, 1), (-deep / 2 + 0.04, -1)):
-        k.cloth.quad(f.at(-wide / 2 + 0.07, 0.5, z), f.at(wide / 2 - 0.07, 0.5, z), f.at(wide / 2 - 0.07, high + 0.3, z), f.at(-wide / 2 + 0.07, high + 0.3, z), normal=f.z * way)
+    curtain(k, f.on(0, 0, -deep / 2 + 0.05), (-wide / 2 + 0.06, wide / 2 - 0.06), (0.42, high + 0.3), dye)
     k.barrel(f.on(-wide / 2 + 0.42, 0, -deep / 2 + 0.42), 0.27, 0.72, OAK, full=TALLOW * 0.85, solid=False)
     if solid:
         k.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, 1.9))
+
+
+def curtain(k, f, x, y, dye):
+    """A sheet of sacking that hangs from a line in folds, sewn of two widths. Its foot is dirty from the street."""
+    r, m = k.r, k.cloth
+    k.tint(m, dye * CANVAS * 1.35, 0.08)
+    wide, high = x[1] - x[0], y[1] - y[0]
+    n, seam, turn = max(8, round(wide / 0.14)), r.uniform(0.35, 0.65), r.uniform(0, 6)
+    fold = lambda s: sin(s * wide * 13 + turn + 1.3 * sin(s * wide * 3.1 + turn))
+    ts, tones = (0.0, 0.12, 0.55, 1.0), (0.80, 1.0, 1.0, 0.62)
+
+    def spot(s, t):
+        drop = 0.05 * abs(sin(pi * s * n / 4)) * (1 - t) + t * 0.05 * sin(s * wide * 4 + turn)
+        return f.at(x[0] + wide * s, y[1] - high * t - drop, -0.05 * fold(s) * (0.35 + 0.65 * t) - 0.05 * t)
+
+    for i in range(n):
+        a, b = i / n, (i + 1) / n
+        for (s, u), (t, v) in zip(zip(ts, tones), zip(ts[1:], tones[1:])):
+            q = [spot(a, s), spot(b, s), spot(b, t), spot(a, t)]
+            shade = lambda e: (1 + 0.22 * fold(e)) * (0.84 if a > seam else 1.0)
+            m.face(q, -f.z, [(a * wide, s * high), (b * wide, s * high), (b * wide, t * high), (a * wide, t * high)], tones=[shade(a) * u, shade(b) * u, shade(b) * v, shade(a) * v])
 
 
 def heap(k, places):
@@ -263,18 +281,15 @@ def between(k):
     # cistern, and one against the wall of the workshop at the gate.
     bothy(k, at(-24.9, 258.9, 8), 2.5, 1.7, CLOTHS[0], "wax", lit=True)
     bothy(k, at(-11.95, 266.9, -14), 2.1, 1.7, CLOTHS[1], "tapers", lit=True)
-    if "WICKMARKET_EAST" not in os.environ:  # east.py has counters there instead.
-        bothy(k, at(-7.3, 262.8, 4), 2.5, 1.6, CLOTHS[2], "wax", tiles=MOSS)
-        bothy(k, at(-0.6, 262.9, -5), 2.4, 1.6, CLOTHS[3], "tapers")
     bothy(k, at(-11.3, 277.1, 180), 1.6, 1.0, CLOTHS[0], "wax")
     k.cart(at(-24.4, 261.9, 197), "wax")
     for x, z, size in ((-15.6, 265.2, 5.2), (-16.2, 261.4, 4.2), (-19.8, 268.5, 2.8), (-26.0, 268.6, 4.2), (-26.9, 251.4, 4.0), (-27.0, 247.8, 3.2), (-35.0, 259.0, 4.4), (-24.6, 257.2, 3.6),
                        (-6.4, 239.9, 4.0), (-7.4, 264.4, 3.4), (-12.9, 257.3, 4.2), (-3.2, 258.8, 3.8), (11.6, 249.5, 3.6)):
         k.spilt(x, z, size, r.uniform(0, 360))
-    k.cart(at(-4.0, 263.75, 87), "sacks")
-    heap(k, ((-27.0, 259.1, 0.36, 0.95, "tub"), (-27.1, 260.0, 0.32, 0.8, "tub"), (-26.6, 263.0, 0.36, 0.44, "rope"), (-27.35, 262.7, 0.30, 0.38, "tapers"),
+    k.cart(at(-2.6, 263.45, 87), "sacks")  # In the open bay of the lower house, between its posts.
+    heap(k, ((-27.0, 259.1, 0.36, 0.95, "tub"), (-27.1, 260.0, 0.32, 0.8, "tub"), (-27.0, 263.5, 0.36, 0.44, "rope"), (-27.35, 262.7, 0.30, 0.38, "tapers"),
              (-22.6, 268.4, 0.34, 0.9, "tub"), (-23.3, 268.0, 0.30, 0.4, "wax"), (-23.2, 268.8, 0.32, 0.42, "rope"),
              (-14.6, 265.4, 0.36, 0.46, "rope"), (-13.85, 265.35, 0.30, 0.4, "wax"), (-15.5, 265.4, 0.36, 0.95, "tub"),
              (-7.15, 256.0, 0.36, 0.95, "tub"), (-6.98, 256.75, 0.32, 0.8, "tub"),
-             (-31.1, 246.6, 0.34, 0.44, "rope"), (0.3, 256.9, 0.34, 0.44, "tapers"), (4.75, 253.3, 0.36, 0.95, "tub"), (-39.4, 250.4, 0.36, 0.95, "tub"),
+             (-30.75, 246.6, 0.34, 0.44, "rope"), (0.3, 256.9, 0.34, 0.44, "tapers"), (4.75, 253.3, 0.36, 0.95, "tub"), (-39.4, 250.4, 0.36, 0.95, "tub"),
              (-33.1, 263.2, 0.36, 0.46, "rope"), (-6.9, 230.6, 0.34, 0.9, "tub")))

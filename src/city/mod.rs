@@ -68,6 +68,8 @@ mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
 mod vermin;
+#[cfg(test)]
+mod wagon_ways;
 mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;

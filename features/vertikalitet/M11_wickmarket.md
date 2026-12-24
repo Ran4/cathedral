@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Första omgången finns i develop (40) och är sedd i spelet. Kvar: torgets högra sida, småfel och fartmätning.
+Status: 2026-12-24 · Första omgången finns i develop (40) och är sedd i spelet. Andra omgången, med torgets högra sida, är levererad på vertical/t10-wickmarket men inte byggd eller sedd i spelet. Kvar: fartmätning.
 
 # M11 steg 4 · The Wickmarket, ljusstöparnas torg
 
@@ -37,7 +37,8 @@ arbetsplats, fri riktning mot Gradine, kvällsljus från arbetet och inte från 
 | Ljusstöparraden | norra huset X −35..−25, Z 237..244, öppet i botten. Södra huset X −38,5..−28,6, Z 246..257,4 |
 | Gångbron | mellan raden och våghuset, däcket på 6,5 m |
 | Stånden | dagens tolv och Osannes, samma fotavtryck och kollision, olika tak och varor |
-| Mellan stånden | fem bodar utan egen plats i planen, två vagnar, tunnor, korgar, och spillt vax och strå på stenen |
+| Husen till höger | två hus på stolpar över diskar, X −9,3..1,7, Z 260..265,9, med gavlarna mot porten. De sluter torget till höger om våghuset |
+| Mellan stånden | tre bodar utan egen plats i planen, två vagnar, tunnor, korgar, och spillt vax och strå på stenen |
 | Rök | skorstenarna, och ånga från fem grytor |
 
 Formen görs i `scripts/wickmarket` och ligger packad i `assets/places/wickmarket.bin`, med ljus och rökhål i
@@ -58,5 +59,5 @@ Formen görs i `scripts/wickmarket` och ligger packad i `assets/places/wickmarke
 
 ## Kvar
 
-* Markiser, bodar och burspråk på husen runt torget, när en bild ur spelet har visat hur de ser ut i dag.
-* Hunden Bracken går genom det nya tills hans hemplats i `dogs.rs` är flyttad.
+* Den andra omgången i spelet: ljuset på kvällen, ångan och de två husen till höger.
+* Torgets sten kastar bara tillbaka omkring 5 % av ljuset (mätt i kvällsbilderna ur 40f). Lorens blanka guldpölar är våt sten, och det hör till gatorna.

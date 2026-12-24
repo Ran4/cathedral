@@ -15,6 +15,7 @@ use bevy::{
     mesh::VertexAttributeValues,
     render::render_resource::TextureViewDimension,
 };
+use cathedral_sim::terrain;
 use std::path::Path;
 
 /// The street seen from a place on a wall, on level ground.
@@ -304,7 +305,7 @@ fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
 }
 
 /// Every wall of the city knows how high over its street it is.
-fn walls_know_their_street(mut app: App) {
+fn walls_know_their_street(mut app: App) -> App {
     app.update();
     let mut named = app.world_mut().query::<(&Name, &Mesh3d)>();
     let world = app.world();
@@ -342,6 +343,7 @@ fn walls_know_their_street(mut app: App) {
     assert!(corners > 50_000, "{corners}");
     assert!(low > 5_000, "{low}");
     assert!(wet > 5_000, "{wet}");
+    app
 }
 
 #[test]
@@ -354,12 +356,70 @@ fn every_wall_of_the_level_city_knows_how_high_it_is() {
         .init_asset::<WindowGlassMaterial>()
         .init_resource::<CollisionWorld>()
         .add_systems(Startup, build_city);
-    walls_know_their_street(app);
+    let _ = walls_know_their_street(app);
 }
 
 #[test]
 fn every_wall_of_the_climbing_city_knows_how_high_it_is() {
-    walls_know_their_street(built_terraces());
+    let mut app = walls_know_their_street(built_terraces());
+
+    // And the stones of its terraces know their edges: the left one of a tread is at the back.
+    let mut named = app.world_mut().query::<(&Name, &Mesh3d, &Transform)>();
+    let world = app.world();
+    let meshes = world.resource::<Assets<Mesh>>();
+    let (mut corners, mut half, mut treads) = (0, 0, 0);
+    for (name, mesh, place) in named.iter(world) {
+        let stairs = name.starts_with("Terrace stairs [");
+        if !stairs && !name.starts_with("Terrace coping") {
+            continue;
+        }
+        let mut mesh = meshes.get(&mesh.0).unwrap().clone();
+        edges(&mut mesh);
+        let [from, to] = [Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_UV_1].map(|attribute| {
+            let Some(VertexAttributeValues::Float32x2(all)) = mesh.attribute(attribute) else {
+                panic!("{name} has no edges");
+            };
+            all
+        });
+        corners += from.len();
+        half += from.iter().filter(|from| **from == [0.3; 2]).count();
+        let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("{name} is nowhere");
+        };
+        let faces: Vec<usize> = mesh.indices().unwrap().iter().collect();
+        for face in faces.chunks_exact(3).filter(|_| stairs) {
+            let at = [0, 1, 2].map(|k| Vec3::from_array(positions[face[k]]) + place.translation);
+            let upward = (at[1] - at[0]).cross(at[2] - at[0]).normalize_or_zero().y;
+            let deep = from[face[0]][0] + to[face[0]][0];
+            let middle = (at[0] + at[1] + at[2]) / 3.0;
+            let middle = [middle.x, middle.z].map(f64::from);
+            if upward <= 0.6 || deep >= 0.62 {
+                continue;
+            }
+            // Where the end of one stair lies on another a tread can be of either.
+            let mut all = terrain::stairs().iter().filter(|stair| stair.holds(middle));
+            let (Some(stair), None) = (all.next(), all.next()) else {
+                continue;
+            };
+            if stair.steps == 0 {
+                continue;
+            }
+            let up = |k: usize| stair.local([at[k].x, at[k].z].map(f64::from))[0];
+            let back = (0..3).filter(|&k| from[face[k]][0] == 0.0).map(up);
+            let front = (0..3).filter(|&k| to[face[k]][0] == 0.0).map(up);
+            let [back, front] = [
+                back.fold(f64::MAX, f64::min),
+                front.fold(f64::MIN, f64::max),
+            ];
+            assert!(back > front, "{name}: {back} {front}");
+            treads += 1;
+        }
+    }
+    eprintln!("GATOR_EDGES corners={corners} half={half} treads={treads}");
+    assert!(corners > 50_000 && treads > 2_000, "{corners} {treads}");
+    assert!(half * 100 < corners, "{half} of {corners}");
 }
 
 fn read(path: &str, colour: bool) -> Image {
@@ -532,7 +592,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 11], CityMaterials) {
+fn laid() -> (App, [Entity; 12], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -566,6 +626,7 @@ fn laid() -> (App, [Entity; 11], CityMaterials) {
         ("Stone House floor", &city.paving),
         ("Terrace coping [0,0]", &city.paving),
         ("Terrace wall [0,0]", &city.fieldstone),
+        ("Reed Cistern raised apron", &city.paving),
     ]
     .map(|(name, material)| {
         world
@@ -591,6 +652,7 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
         floor,
         coping,
         terrace,
+        plinth,
     ] = things;
     let world = app.world();
     let old = |entity| {
@@ -608,8 +670,9 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     assert_eq!(kind(soil), Some(Laid::Asked as u8 as f32));
     assert_eq!(kind(cut), Some(Laid::Cut as u8 as f32));
     assert_eq!(kind(square), Some(Laid::Flags as u8 as f32));
-    // No grass in the gaol.
-    assert_eq!(kind(floor), Some(Laid::Dressed as u8 as f32));
+    // No grass in the gaol, and no more light than its lamps give.
+    assert_eq!(kind(floor), Some(Laid::Indoors as u8 as f32));
+    assert_eq!(kind(plinth), Some(Laid::Dressed as u8 as f32));
     assert_eq!(kind(coping), Some(Laid::Worked as u8 as f32));
     assert!(old(tracks) && kind(tracks).is_none());
     let washed = |entity| {
@@ -757,6 +820,55 @@ fn every_stone_of_a_coping_has_a_shade_of_its_own() {
     assert_eq!(head, 1.0);
 }
 
+/// The side of a post, that of a coping on a street that falls, and a tread, each drawn from
+/// another corner. Of the last stone a tile has only one half.
+#[test]
+fn a_worked_stone_knows_its_edges() {
+    let mut stones = MeshData::default();
+    let post = [(0.0, 0.0), (0.6, 0.0), (0.6, 2.0), (0.0, 2.0)];
+    let post = post.map(|(x, y)| Vec3::new(x, y, 0.0));
+    let coping = [(1.2, 0.1), (1.2, 0.3), (0.0, 0.8), (0.0, 0.6)];
+    let coping = coping.map(|(x, y)| Vec3::new(x, y, 5.0));
+    let tread = [(0.4, 0.0), (0.0, 0.0), (0.0, 1.0), (0.4, 1.0)];
+    let tread = tread.map(|(x, z)| Vec3::new(x, 1.0, z));
+    let ways = [Vec3::Z, Vec3::Z, Vec3::Y, Vec3::Z];
+    for (ring, way) in [post, coping, tread, post].into_iter().zip(ways) {
+        stones.quad(ring, way, [Vec2::ZERO; 4]);
+    }
+    stones.indices.truncate(21);
+    let mut mesh = stones.into_mesh();
+    edges(&mut mesh);
+    let [from, to] = [Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_UV_1].map(|attribute| {
+        let Some(VertexAttributeValues::Float32x2(all)) = mesh.attribute(attribute) else {
+            panic!("no edges");
+        };
+        all.clone()
+    });
+    let long = 1.2_f32.hypot(0.5);
+    // Where each begins, and how long and how high it is.
+    for (first, begins, size) in [(0, 0, [0.6, 2.0]), (4, 3, [long, 0.2]), (8, 0, [0.4, 1.0])] {
+        for k in 0..4 {
+            let corner = first + (begins + k) % 4;
+            let wanted = [(0, 0), (1, 0), (1, 1), (0, 1)][k];
+            for (axis, there) in [wanted.0, wanted.1].into_iter().enumerate() {
+                let share = there as f32;
+                let near = from[corner][axis] - size[axis] * share;
+                let far = to[corner][axis] - size[axis] * (1.0 - share);
+                assert!(
+                    near.abs().max(far.abs()) < 1e-5,
+                    "{first} {k} {axis}: {near} {far}"
+                );
+            }
+        }
+    }
+    assert!(
+        from[12..]
+            .iter()
+            .chain(&to[12..])
+            .all(|edge| *edge == [0.3; 2])
+    );
+}
+
 /// The meshes of the houses are most of the city. The renderer goes over all of them again
 /// when a material of theirs is written, so the slow steps of the light must not do that.
 #[test]
@@ -793,6 +905,7 @@ fn the_shader_has_the_same_numbers() {
         ("CUT", Laid::Cut),
         ("DRESSED", Laid::Dressed),
         ("WORKED", Laid::Worked),
+        ("INDOORS", Laid::Indoors),
     ] {
         let line = format!("const {name} = {}u;", kind as u8);
         assert!(shader.contains(&line), "{line}");
