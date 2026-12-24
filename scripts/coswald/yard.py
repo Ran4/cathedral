@@ -11,6 +11,8 @@ from workshop import OAK, OLD, PALE, SOOTY, banker, capital, foil, rosette, stac
 # The corner of the workshop, and how it is turned.
 PLACE = (207.8, 118.3)
 TURN = 150.0
+# What the roof covers, along the gable and along the side. As ROOF in coswald.rs.
+ROOFED = ((-1.15, 14.65), (-0.85, 18.85))
 # What the trodden ground does to a stone that has lain on it for a year.
 DUSTY = vec(0.86, 0.74, 0.58)
 # The slab that the masons draw on lies a little over the yard.
@@ -59,6 +61,7 @@ def build(k):
         trestle(k, here(x, z, turn))
     half_done(k)
     offcuts(k)
+    litter(k)
     rubble(k)
     chips(k)
 
@@ -273,7 +276,10 @@ def screen(k, f):
 def half_done(k):
     """What the masons have between the crane and the bench: stone from the quarry, stone that is square, and
     stone that is half of what it is to be. One squeezes through between them."""
-    foot_stone(k, here(230.5, 113.35, turn=-40), 0.9)
+    foot_stone(k, here(230.25, 113.42, turn=-20), 0.9)
+    g = here(231.25, 113.5, turn=30)
+    k.block(g, (-0.4, 0.4), (-0.03, 0.46), (-0.3, 0.3), PALE * 0.86, 0.04, worn=0.3)
+    k.solid(g, (-0.4, 0.4), (-0.3, 0.3), (0, 0.46))
     banker(k, here(234.1, 115.95, turn=18), None, size=(1.05, 0.85), solid=False)
     foot_stone(k, here(234.1, 115.95, turn=18).on(y=0.72), 0.8, solid=False)
     k.solid(here(234.1, 115.95, turn=18), (-0.53, 0.53), (-0.43, 0.43), (0, 1.4))
@@ -287,9 +293,10 @@ def half_done(k):
     k.drum(here(236.5, 117.6), 0.42, (0, 0.93), n=10)
     k.drum(here(237.35, 118.3), 0.42, (0, 0.46), n=10)
     stack(k, here(233.35, 121.0, turn=14), (-1.15, 1.15), (-0.62, 0.62), 0.92, loose=2)
-    rough_heap(k, here(235.85, 120.6), 1.25, 0.8, 34)
+    rough_heap(k, here(235.75, 120.75), 1.25, 0.8, 34)
+    k.barrel(here(204.0, 126.35), 0.22, 0.45, OLD * 0.9)
     # On the other side of the way, where the carts are emptied.
-    rough_heap(k, here(197.2, 105.0), 1.35, 0.75, 34)
+    rough_heap(k, here(196.75, 105.35), 1.3, 0.75, 34)
 
 
 def foot_stone(k, f, long, solid=True):
@@ -324,6 +331,20 @@ def rough_heap(k, f, reach, high, count):
     k.drum(f, reach + 0.1, (0, 0.42), n=12)
     k.drum(f, reach * 0.72, (0, high * 0.75), n=12)
     k.drum(f, reach * 0.4, (0, high + 0.12), n=10)
+
+
+def litter(k):
+    """Broken boards and wedges, trodden into the dirt."""
+    r, taken = k.r, [ring for ring, low, _ in k.solids if low < 0.3]
+    for x, z, reach, count in ((229.6, 112.4, 2.4, 6), (234.0, 117.0, 2.8, 9), (206.6, 113.6, 3.2, 8), (199.4, 104.8, 3.0, 6), (208.6, 127.4, 3.4, 9), (192.6, 109.4, 3.0, 7),
+                               (238.6, 119.6, 2.4, 6), (212.4, 86.6, 4.4, 8)):
+        for _ in range(count):
+            a, d, long = r.uniform(0, 2 * pi), reach * r.power(1.4), r.uniform(0.25, 1.3)
+            g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360))
+            a, b = g.at(-long / 2, 0.03, 0), g.at(long / 2, 0.03 + r.uniform(0, 0.025), 0)
+            if any(inside(ring, q[0], q[2]) for ring in taken for q in (a, g.o, b)) or swept(g.o[0] + PLACE[0], g.o[2] + PLACE[1]) > -0.4:
+                continue
+            k.beam(a, b, r.uniform(0.05, 0.17), 0.028, OLD * DUSTY ** r.uniform(0, 0.6) * r.uniform(0.6, 1.05), chip=0)
 
 
 def inside(ring, x, z):
@@ -561,7 +582,8 @@ WORK = (
     (206.4, 116.6, 6.4, 0.8), (201.0, 113.6, 5.6, 0.7), (200.8, 107.6, 4.2, 0.4), (204.4, 126.0, 7.0, 0.4),
     (213.5, 114.6, 6.4, 0.3), (220.0, 117.4, 6.6, 0.3), (194.8, 109.0, 5.0, 0.4), (198.4, 119.6, 8.0, 0.4),
     (214.0, 122.0, 6.0, 0.15), (222.0, 123.0, 5.0, 0.15), (193.0, 124.0, 9.0, 0.2), (190.4, 114.0, 6.0, 0.2),
-    (232.6, 108.2, 4.6, 0.3), (226.4, 110.4, 5.4, 0.3), (196.0, 131.0, 8.0, 0.25), (204.6, 133.0, 5.0, 0.15), (187.0, 130.0, 5.0, 0.15),
+    (232.6, 108.2, 4.6, 0.3), (226.4, 110.4, 5.4, 0.3), (240.4, 118.6, 5.6, 0.35), (235.4, 123.4, 5.0, 0.25), (209.6, 129.4, 6.0, 0.25),
+    (210.6, 135.0, 4.6, 0.15), (191.0, 104.6, 5.4, 0.25), (228.0, 121.6, 5.0, 0.2), (196.0, 131.0, 8.0, 0.25), (204.6, 133.0, 5.0, 0.15), (187.0, 130.0, 5.0, 0.15),
 )
 
 
@@ -571,7 +593,7 @@ def chips(k):
     total = sum(w * reach**2 for _, _, reach, w in WORK)
     k.tint(k.fine, PALE, 0.0)
     for x, z, reach, w in WORK:
-        for _ in range(int(3400 * w * reach**2 / total)):
+        for _ in range(int(3500 * w * reach**2 / total)):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.4) * 0.95
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360))
             s = 0.02 + 0.09 * r.power(0.5)
@@ -590,7 +612,8 @@ def rubble(k):
     r = k.r
     for x, z, reach, count in ((229.6, 112.7, 2.6, 110), (233.4, 111.4, 2.4, 90), (232.6, 116.4, 2.4, 90), (227.2, 112.6, 2.2, 60), (206.9, 112.9, 3.0, 70),
                                (202.2, 110.2, 2.4, 50), (198.6, 106.0, 2.8, 50), (209.4, 108.8, 2.0, 36), (205.6, 119.6, 2.6, 44), (212.6, 118.0, 3.4, 40),
-                               (235.0, 118.6, 2.6, 80), (236.2, 110.2, 1.8, 30), (221.0, 114.6, 3.6, 40)):
+                               (235.0, 118.6, 2.6, 80), (236.2, 110.2, 1.8, 30), (221.0, 114.6, 3.6, 40), (208.8, 125.6, 2.8, 44), (210.4, 131.6, 3.0, 36),
+                               (240.4, 119.4, 2.8, 44), (192.4, 110.6, 2.8, 44), (228.6, 121.6, 2.6, 36), (216.6, 111.6, 3.0, 30), (190.4, 104.0, 2.4, 30)):
         for _ in range(count):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.2)
             s = 0.025 + 0.10 * r.power(0.6)
@@ -621,6 +644,34 @@ def swept(x, z):
     return 1.2 - hypot(dx, dz) / 1.1
 
 
+def roofed(x, z):
+    """How far in under the roof a place is, in metres. Under 0 it rains there."""
+    f = Frame(0, 0, TURN)
+    at = vec(x - PLACE[0], 0, z - PLACE[1])
+    return min(min(at @ way - a, b - at @ way) for way, (a, b) in zip((f.x, -f.z), ROOFED))
+
+
+def earth():
+    """The floor of the workshop. No rain comes there, so it is the same dirt without its water, and lies
+    whole. The mud laps over its edge."""
+    f = Frame(0, 0, TURN)
+    (x0, x1), (z0, z1) = ROOFED
+    xs, zs = np.linspace(x0, x1, 21), np.linspace(z0, z1, 26)
+    p = np.array([f.at(x, 0, -z) + UP * 0.031 for x in xs for z in zs], np.float32)
+    n = len(zs)
+    i = [q for a in range(len(xs) - 1) for b in range(n - 1) for q in ((a * n + b, a * n + b + 1, (a + 1) * n + b + 1), (a * n + b, (a + 1) * n + b + 1, (a + 1) * n + b))]
+    i = np.array(i, np.uint32)
+    if np.cross(p[i[0, 1]] - p[i[0, 0]], p[i[0, 2]] - p[i[0, 0]])[1] < 0:
+        i = i[:, ::-1].copy()
+    return dict(p=p, n=np.tile(np.array([0, 1, 0], np.float32), (len(p), 1)), uv=on_sheet(p), c=np.tile(np.array([1.45, 1.45, 1.45, 1], np.float32), (len(p), 1)), i=i)
+
+
+def on_sheet(p):
+    """Where a place lies in the picture of the mud. The tracks of the carts run along the picture, and the
+    carts come and go along X."""
+    return (np.stack([p[:, 2] + PLACE[1], p[:, 0] + PLACE[0]], 1) / 7.0).astype(np.float32)
+
+
 def mud():
     """The dirt over the paving, as two sheets: one on the yard and one on the masons' slab. Its fourth
     number says how thick it lies. The heights are over the ground."""
@@ -638,6 +689,8 @@ def mud():
                 corners = [(a, b), (a, b + 1), (a + 1, b + 1), (a + 1, b)]
                 if min(beyond(xs[m], zs[n]) for m, n in corners) > 1.1:
                     continue
+                if min(roofed(xs[m], zs[n]) for m, n in corners) > 1.4:
+                    continue
                 if not on_slab:
                     # The slab hides what lies under it.
                     if all(x0 + 0.05 < xs[m] < x1 - 0.05 and z0 + 0.05 < zs[n] < z1 - 0.05 for m, n in corners):
@@ -646,15 +699,14 @@ def mud():
                     if key not in first:
                         first[key] = len(p)
                         x, z = xs[key[0]], zs[key[1]]
-                        p.append((x - PLACE[0], (TRACING_TOP + 0.008) if on_slab else 0.036, z - PLACE[1]))
+                        p.append((x - PLACE[0], (TRACING_TOP + 0.008) if on_slab else 0.037, z - PLACE[1]))
                         tone = 1 + 0.10 * float(noise([(x / 3.1, 0, z / 3.1)], 21)[0])
                         # Never over 1: the camera of the game does not clip it.
-                        t = min(1.0, max(0.0, 1.25 - 1.15 * beyond(x, z)))
+                        t = min(1.0, max(0.0, 1.25 - 1.15 * beyond(x, z)), max(0.0, 1 - roofed(x, z) / 1.4))
                         c.append((tone, tone, tone, t * t * (3 - 2 * t)))
                 q = [first[key] for key in corners]
                 i += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
     p = np.array(p, np.float32)
-    # The tracks of the carts run along the sheet, and the carts come and go along X.
-    uv = np.stack([p[:, 2] + PLACE[1], p[:, 0] + PLACE[0]], 1) / 7.0
+    uv = on_sheet(p)
     n = np.tile(np.array([0, 1, 0], np.float32), (len(p), 1))
-    return dict(p=p, n=n, uv=uv.astype(np.float32), c=np.array(c, np.float32), i=np.array(i, np.uint32))
+    return dict(p=p, n=n, uv=uv, c=np.array(c, np.float32), i=np.array(i, np.uint32))

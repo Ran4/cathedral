@@ -22,6 +22,7 @@ def build():
     yard.build(k)
     meshes = {name: b.arrays() for name, b in k.batches.items() if b.i}
     meshes["mud"] = yard.mud()
+    meshes["earth"] = yard.earth()
     return meshes, k.solids
 
 

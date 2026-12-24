@@ -101,7 +101,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     let pack = pack();
     let names: Vec<_> = pack.batches.iter().map(|batch| batch.name).collect();
     let wanted = [
-        "oak", "stone", "fine", "tile", "rope", "iron", "glow", "cloth", "lime", "mud",
+        "oak", "stone", "fine", "tile", "rope", "iron", "glow", "cloth", "lime", "mud", "earth",
     ];
     assert_eq!(names, wanted);
     let (mut faces, mut shadows) = (0, 0);
@@ -195,10 +195,40 @@ fn the_puddles_mirror_the_day_and_not_the_night() {
         materials.get(&mud).unwrap().reflectance
     };
     let day = at(12.0, 1.0);
-    assert!((0.3..0.4).contains(&day), "{day}");
+    assert!((0.15..0.25).contains(&day), "{day}");
     let night = at(22.0, 0.05);
-    assert!(night < 0.15, "{night}");
+    assert!(night < 0.12, "{night}");
     assert_eq!(at(12.0, 1.0), day);
+}
+
+/// What a puddle mirrors is the light of the shade, and that knows of no roof: those under the loft
+/// looked like snow.
+#[test]
+fn no_water_stands_under_the_roof() {
+    // How far in from the edge of the roof the mud still laps over the earthen floor.
+    const LAP_M: f32 = 1.6;
+    let pack = pack();
+    let of = |wanted: &str| {
+        let found = pack.batches.iter().find(|batch| batch.name == wanted);
+        &found.unwrap().mesh
+    };
+    let deep = |[x, _, z]: [f32; 3]| {
+        let at = vec2(x, z);
+        let at = [at.dot(GABLE), at.dot(SIDE)];
+        let side = |k: usize| (at[k] - ROOF[k][0]).min(ROOF[k][1] - at[k]);
+        side(0).min(side(1))
+    };
+    let mud = of("mud");
+    let corners = || mud.positions.iter().zip(&mud.colors);
+    let wet = corners().filter(|(at, colour)| deep(**at) > LAP_M && colour[3] > 0.0);
+    assert_eq!(wet.count(), 0);
+    // Out in the yard it lies thick, and up to the drip of the eaves.
+    assert!(corners().filter(|(_, colour)| colour[3] > 0.9).count() > 500);
+    // The floor is whole, and covers all that the mud leaves.
+    let floor = &of("earth").positions;
+    let edges = floor.iter().map(|&at| deep(at));
+    assert!(edges.clone().all(|deep| deep > -0.02));
+    assert!(edges.filter(|deep| deep.abs() < 0.02).count() > 80);
 }
 
 /// The links of the street net near the yard, each with how much of its breadth has to be open.
@@ -473,7 +503,7 @@ fn nothing_low_is_only_a_picture() {
     let loose = |solids: &[Solid]| {
         let mut loose = Vec::new();
         for Batch { name, mesh, .. } in &pack.batches {
-            if ["rope", "mud", "glow"].contains(name) {
+            if ["rope", "mud", "earth", "glow"].contains(name) {
                 continue;
             }
             for &corner in &mesh.positions {

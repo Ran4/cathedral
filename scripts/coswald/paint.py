@@ -70,7 +70,7 @@ def oak():
     """Old timber out in the weather: silver on the ridges of the grain, brown in it, and cracks."""
     s = Sheet(1024, 2.0, 71)
     bend = 0.02 * s.noise(0.5, 1.1)
-    grain = s.noise(0.006, 0.55) * 0.8 + s.noise(0.016, 0.9) + s.noise(0.05, 1.4) * 0.7
+    grain = s.noise(0.006, 0.26) * 0.8 + s.noise(0.016, 0.42) + s.noise(0.05, 0.75) * 0.7
     # The grain wanders a little from side to side.
     shift = (bend * s.n / s.span * 0.6).astype(int)
     cols = (np.arange(s.n)[None, :] + shift) % s.n
@@ -85,11 +85,11 @@ def oak():
     rgb = mix(rgb, (78, 65, 53), step(-patch, 0.3, 2.0) * 0.5)
     high = 0.0009 * grain
     # Cracks that run along the grain and close at both ends.
-    crack = np.take_along_axis(s.noise(0.008, 0.45), cols, 1) + 0.5 * s.noise(0.3, 0.5)
+    crack = np.take_along_axis(s.noise(0.008, 0.28), cols, 1) + 0.5 * s.noise(0.3, 0.5)
     crack = step(crack, 1.75, 2.5)
     rgb = mix(rgb, (30, 23, 18), crack * 0.9)
     high -= 0.004 * crack
-    for x, y, size, own in s.dots(9, 0.014, 0.034):
+    for x, y, size, own in s.dots(17, 0.010, 0.032):
         at, dx, dy = s.stamp(x, y, size * 5)
         d = np.hypot(dx / size, dy / size / 1.7)
         ring = 0.5 + 0.5 * np.cos(d * 9 + own * 6)
@@ -206,15 +206,17 @@ def mud():
         rgb[at] = mix(rgb[at] * (1 - 0.35 * step(1.5 - d, 0, 0.5))[..., None], tone, on)
         high[at] = np.maximum(high[at], high[at] * (1 - on) + on * (high[k] + size * 0.28 + 0.12 * (u * np.cos(own * 5) + v * np.sin(own * 5))))
     # Where the water stands. It is level, dark, and has a wet edge.
-    depth = -0.0135 - (ground + 0.004 * small)
+    lie = ground + 0.004 * small
+    level = np.quantile(lie, 0.055)
+    depth = level - lie
     pool = step(depth, 0.0, 0.0022)
-    wet = step(depth, -0.012, 0.001)
+    wet = step(depth, -0.009, 0.001)
     rgb = mix(rgb, rgb * 0.62, wet)
-    rgb = mix(rgb, (58, 50, 41), pool * 0.7)
+    rgb = mix(rgb, (46, 39, 31), pool * 0.8)
     rgb *= (1 - 0.2 * deep)[..., None]
     rough = 0.95 - 0.42 * np.maximum(wet, 0.8 * deep)
     rough = rough * (1 - pool) + 0.045 * pool
-    high = high * (1 - pool) + (-0.0135) * pool
+    high = high * (1 - pool) + level * pool
     left = np.clip(0.84 + 0.2 * s.clouds(0.7, 0.3, 0.12, 0.05), 0.25, 1)
     return np.dstack([rgb, left * 255]), relief(high, s), np.dstack([np.full_like(rough, 255), rough * 255, np.zeros_like(rough)])
 
