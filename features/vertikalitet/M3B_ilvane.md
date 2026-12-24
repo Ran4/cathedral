@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop (`75aeca7`), sedd i spelet och godkänd. Himmelsblå hål längs hällarna är rättade i `9df737a`, till bygge 37. Omarbetad sten och hela hällar är sedda bara i Blender och kommer därefter.
+Status: 2026-12-24 · Finns i develop, sedd i spelet och godkänd. Den omarbetade stenen (`ca8a10a`) är sedd i bygge 38 och var för ljus. Den mörkare och varmare tonen och de slutna hällarna är sedda bara i Blender och går till bygge 39.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
@@ -53,9 +53,9 @@ Vid kanten finns en sten eller inte, men ingen är genomskinlig. Spelet ritar dj
 och det steget ser inte genomskinligheten i nätets hörn: i bygge 36 blev varje utelämnad sten ett
 hål ut i himlen. Pölarna speglar på dagen och nästan inte alls på natten (`mirror_by_day`).
 
-**Stenens ljushet** är mätt i spelets bilder mot loren (0–255): slät mur 71 mot 80, igenmurning
-54 mot 75. `carved` ljusar upp cellens murar för gränden, som har lite sol. Kapellets murar står
-i solen och är som texturen.
+**Stenens ljushet** är mätt i spelets bilder mot loren (0–255), i `I30`. I bygge 38 var den slät mur
+92 mot 80 och igenmurning 100 mot 75. Texturerna är därefter en dryg fjärdedel mörkare och något
+varmare, och det väntade är 80 och 75. Rött delat med blått ska bli omkring 1,36, mot lorens 1,30–1,42.
 
 Kapellet är mittskepp (16,5 m) och två sidoskepp (6,75 m under takfoten, som förut), murat
 på alla sidor. Västporten har fyra led och en manshög mur tvärs över. Sprickor, ankarjärn,

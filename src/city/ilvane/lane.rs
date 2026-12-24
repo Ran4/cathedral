@@ -10,6 +10,12 @@ use bevy::{math::vec2, prelude::*};
 const FLAGS_M: f32 = 5.6;
 /// The flags lie so far over the street, to be clear of the roads that are drawn on it.
 const OVER: f32 = 0.035;
+/// Out by the end of the paving they lie as low as they can and still show: the roads are
+/// drawn 2.4 cm over the street.
+const LOWEST: f32 = 0.028;
+/// Where the paving ends, as `beyond` counts it: 0.7 m outside `WAY`. There the stone of the
+/// streets begins, for `scripts/gator/mask.py` leaves out what lies nearer.
+const END: f32 = 1.15;
 /// How far the floor goes in under the walls that stand back. The street has a hole the
 /// size of each house.
 const UNDER: f32 = -1.5;
@@ -59,7 +65,7 @@ pub(super) fn build(cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) -> f32
     lane
 }
 
-/// How far a place is out of the paving: 0 well inside, 1 where the last stone is gone.
+/// How far a place is out of the paving: 0 well inside, 0.5 at the breadth that `WAY` gives.
 fn beyond(p: Vec2) -> f32 {
     let mut least = 9_f32;
     for pair in WAY.windows(2) {
@@ -110,17 +116,18 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
                     let out = beyond(middle);
                     let seed = row * 17 + j;
                     let place = i * 9 + k;
-                    if out > 0.70 + 0.42 * chance(seed, place) || hidden(middle) {
+                    if out > END + 0.12 * chance(seed, place) || hidden(middle) {
                         continue;
                     }
-                    // By the edge they have sunk, and carts have broken their corners.
-                    let loose = ((out - 0.3) / 0.45).clamp(0., 1.);
+                    // Towards the end they lie lower, and carts have broken their corners.
+                    let loose = ((out - 0.6) / 0.5).clamp(0., 1.);
                     let corners = [low, vec2(low.x, high.y), high, vec2(high.x, low.y)];
                     let corners = [0_usize, 1, 2, 3].map(|c| {
-                        let pull = 0.055 + 0.045 * chance(seed + 41 * c, place + 3);
+                        let pull = 0.030 + 0.025 * chance(seed + 41 * c, place + 3);
                         corners[c] + (middle - corners[c]).normalize() * pull * loose
                     });
-                    flag(m, corners, OVER - 0.015 * loose, out > 0., ground, &light);
+                    let over = OVER + (LOWEST - OVER) * loose;
+                    flag(m, corners, over, out > 0.45, ground, &light);
                 }
             }
         }
@@ -144,8 +151,9 @@ fn flag(
         for (i, way) in ways.into_iter().enumerate() {
             let (a, b) = (top[i], top[(i + 1) % 4]);
             let down = Vec3::Y * (over + 0.02);
-            // The corners of a stone in the picture are mud.
-            m.face([a, b, b - down, a - down], way, [corners[i]; 4]);
+            // Cut from the same stone as its face.
+            let middle = (corners[0] + corners[2]) / 2.;
+            m.face([a, b, b - down, a - down], way, [middle; 4]);
         }
     }
     let places = m.mesh.positions[first..].iter();
@@ -198,7 +206,16 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
             0.
         };
         let high = 0.036 - 0.026 * (-x * x - z * z).exp() - edge;
-        let p = w.at(u[0] + (u[1] - u[0]) * s, 0., d[0] + (d[1] - d[0]) * t);
+        // Its outline is no straighter than that of the others.
+        let ragged = |n: usize| {
+            if edge > 0. {
+                0.028 * chance(i + 5, k + n)
+            } else {
+                0.
+            }
+        };
+        let along = u[0] + (u[1] - u[0]) * s + ragged(0);
+        let p = w.at(along, 0., d[0] + (d[1] - d[0]) * t + ragged(7));
         p.with_y(ground(p.xz()) + OVER + high)
     };
     let first = m.mesh.positions.len();
@@ -230,9 +247,9 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
         }
     }
     for colour in &mut m.mesh.colors[first..] {
-        colour[0] = 1.15;
-        colour[1] = 1.12;
-        colour[2] = 1.05;
+        colour[0] = 0.92;
+        colour[1] = 0.89;
+        colour[2] = 0.83;
     }
 }
 
