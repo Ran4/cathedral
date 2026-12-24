@@ -120,3 +120,53 @@ def dawn(folder, step=3.0, fine=1.0):
         "gold": {"lantern": gold.lantern(fine > 0.6)},
         "light": {"flame": gold.flame()},
     }
+
+
+def depth_at(mesh, x, y, front=True):
+    """Where a line along f meets a mesh first, from before or from behind, and the way it looks there."""
+    V, T = mesh
+    a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    near = (np.minimum.reduce([a[:, 0], b[:, 0], c[:, 0]]) <= x) & (np.maximum.reduce([a[:, 0], b[:, 0], c[:, 0]]) >= x)
+    near &= (np.minimum.reduce([a[:, 1], b[:, 1], c[:, 1]]) <= y) & (np.maximum.reduce([a[:, 1], b[:, 1], c[:, 1]]) >= y)
+    a, b, c = a[near], b[near], c[near]
+    d = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    d = np.where(np.abs(d) < 1e-9, 1e-9, d)
+    u = ((x - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (y - a[:, 1])) / d
+    v = ((b[:, 0] - a[:, 0]) * (y - a[:, 1]) - (x - a[:, 0]) * (b[:, 1] - a[:, 1])) / d
+    on = (u >= 0) & (v >= 0) & (u + v <= 1)
+    if not on.any():
+        return None, None
+    f = (a[:, 2] + u * (b[:, 2] - a[:, 2]) + v * (c[:, 2] - a[:, 2]))[on]
+    k = f.argmax() if front else f.argmin()
+    n = np.cross(b[on][k] - a[on][k], c[on][k] - a[on][k])
+    n = n / np.linalg.norm(n)
+    s = 1 if front else -1
+    return f[k], n * np.sign(n[2] * s + 1e-9)
+
+
+def seraph(folder, step=3.0, fine=0.75):
+    s = body.Seraph()
+    hands = volume.mesh(s.bare, (-240, 1040, -110), (240, 1420, 240), step)
+    feet = volume.mesh(s.feet, (-180, -6, -200), (190, 150, 260), step * 1.5)
+    gown, _, sheet = cloths(folder, "seraph-gown")
+    sleeves = cloths(folder, "seraph-sleeves")[2]
+    veil = cloths(folder, "seraph-veil", 2, 3.5)[2]
+    flock = wings.seraph(fine)
+    eyes = []
+    for x, y in wings.spots(gold.EYES):
+        for side in (1, -1):
+            for front in (True, False):
+                at, n = depth_at(wings.join(flock), side * x, y, front)
+                if at is None:
+                    print("no feather under the eye at", side * x, y)
+                    continue
+                n = wings.unit(n * [0.5, 0.5, 1])
+                eyes.append(gold.eye(np.array([side * x, y, at]) + n * 2.0, n, (30.0, 13.5), side * (0.35 if y > 1450 else -0.75) * (1 if front else -1), fine > 0.6))
+    ys = np.linspace(1700, 1560, 15)
+    line = np.array([[0.0, y, (depth_at(veil, 0.01, y)[0] or 90.0) + 0.6] for y in ys])
+    line[:, 2] = np.convolve(np.pad(line[:, 2], 1, "edge"), [0.25, 0.5, 0.25], "valid")
+    seam = wings.tube(line, 4.6 * np.sin(np.linspace(0.12, np.pi - 0.12, 15)) ** 0.5, 6, 0.55, (0, 0, 1))
+    return {
+        "bronze": {"hands": hands, "feet": feet, "gown": sheet, "sleeves": sleeves, "veil": veil, "girdle": girdle(gown, dress.WAIST), "wings": wings.join(flock)},
+        "gold": {"halo": gold.halo(fine > 0.6), "eyes": wings.join(eyes), "seam": seam},
+    }
