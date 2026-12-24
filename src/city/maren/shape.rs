@@ -751,3 +751,10 @@ pub(in crate::city) fn hood(
         [1., 0.96, 0.88],
     );
 }
+
+/// A blade of grass from its foot, half as broad as `side`, up to its tip. It takes the sun as
+/// it leans. Were it lit as the ground is, one side of it would shine and the other be black.
+pub(super) fn grass_blade(m: &mut Carving, foot: Vec3, side: Vec3, tip: Vec3) {
+    let normal = side.cross(tip - foot).normalize();
+    m.face([foot - side, foot + side, tip], normal, [Vec2::ZERO; 3]);
+}
