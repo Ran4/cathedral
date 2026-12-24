@@ -8216,7 +8216,7 @@ fn add_drum(mesh: &mut MeshData, center: Vec3, radius: f32, height: f32, cap: bo
         let n0 = Vec3::new(a0.cos(), 0.0, a0.sin());
         let n1 = Vec3::new(a1.cos(), 0.0, a1.sin());
         let mid = ((n0 + n1) * 0.5).normalize_or(Vec3::X);
-        mesh.quad(
+        mesh.facing_quad(
             [
                 center + n0 * radius - Vec3::Y * half,
                 center + n1 * radius - Vec3::Y * half,
@@ -8254,7 +8254,7 @@ fn add_log(mesh: &mut MeshData, center: Vec3, radius: f32, length: f32, along: V
         let r0 = (side * a0.cos() + Vec3::Y * a0.sin()) * radius;
         let r1 = (side * a1.cos() + Vec3::Y * a1.sin()) * radius;
         let normal = ((r0 + r1) * 0.5).normalize_or(Vec3::Y);
-        mesh.quad(
+        mesh.facing_quad(
             [
                 center - half + r0,
                 center - half + r1,
@@ -8348,7 +8348,7 @@ fn add_sack(mesh: &mut MeshData, center: Vec3, radii: Vec3) {
                     )
             };
             let normal = (point(u0, v0) + point(u1, v1) - center * 2.0).normalize_or(Vec3::Y);
-            mesh.quad(
+            mesh.facing_quad(
                 [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)],
                 normal,
                 [
@@ -10255,6 +10255,32 @@ mod tests {
             inverted(&dressed),
             Vec::<usize>::new(),
             "add_dressed_stone emits inside-out triangles"
+        );
+
+        // What is round too. A barrel lit from behind is dark in the sun under a bright lid,
+        // and its hoops, whose iron has one side only, are not drawn.
+        let mut round = MeshData::default();
+        add_drum(&mut round, Vec3::new(4.0, 0.42, -2.5), 0.32, 0.84, true);
+        add_log(&mut round, Vec3::new(5.0, 0.14, -2.5), 0.115, 1.05, along);
+        for up in [0.33, -0.3] {
+            add_sack(
+                &mut round,
+                Vec3::new(6.0, 1.0, -2.5),
+                Vec3::new(0.24, up, 0.21),
+            );
+        }
+        // Half of the triangles at the tip of a sack are nothing but a line.
+        let mut inside_out = inverted(&round);
+        inside_out.retain(|face| {
+            let corner =
+                |k: usize| Vec3::from_array(round.positions[round.indices[face * 3 + k] as usize]);
+            let [a, b, c] = [0, 1, 2].map(corner);
+            (b - a).cross(c - a).length() > 1.0e-6
+        });
+        assert_eq!(
+            inside_out,
+            Vec::<usize>::new(),
+            "something round is inside out"
         );
 
         // The UVs must stay U-horizontal / V-vertical on the side faces — the
