@@ -1,0 +1,152 @@
+"""What the two statues wear."""
+
+import numpy as np
+
+import cloth
+from field import cast, smoothstep, union
+
+WAIST, ARMPIT = 1078.0, 1318.0
+
+
+def round_radius(field, y, turns, centre, far=420.0):
+    """How far out the body reaches at each height and turn, bridged over its hollows."""
+    Y, A = np.meshgrid(y, turns, indexing="ij")
+    way = np.column_stack([np.sin(A.ravel()), np.zeros(A.size), np.cos(A.ravel())])
+    at = np.column_stack([np.full(A.size, centre[0]), Y.ravel(), np.full(A.size, centre[1])])
+    r = cast(field, at, way, far, 0.0, 70, 10).reshape(Y.shape)
+    # The hull of each level: cloth does not follow the body in between two legs.
+    d = np.cos(turns[:, None] - turns[None])
+    hull = np.empty_like(r)
+    for k, row in enumerate(r):
+        reach = (row[None] * d).max(1)  # how far it goes each way
+        with np.errstate(divide="ignore"):
+            hull[k] = np.where(d > 0.05, reach[None] / np.maximum(d, 0.05), 1e9).min(1)
+    return hull
+
+
+def gown(body, cols, seed, pleat_count=25, hem=205.0, train=0.0):
+    """A sleeveless gown: gathered under a girdle, two sheets pinned over the shoulders."""
+    turns = np.linspace(0, 2 * np.pi, cols, endpoint=False)
+    u = turns / (2 * np.pi)
+    step = 2 * np.pi * hem * 1.75 / cols
+    down = np.linspace(WAIST, 2.0, int((WAIST) / step) + 1)
+    up = np.linspace(ARMPIT, WAIST, int((ARMPIT - WAIST) / step) + 1)[:-1]
+    top_rows = 11
+    fold = cloth.pleats(pleat_count, seed)
+    still = lambda P: union(body.torso(P), body.legs(P), 46)
+    y = np.concatenate([up, down])
+    r = round_radius(still, y, turns, (0.0, 0.0))
+    below = y <= WAIST
+    r[below] = np.maximum.accumulate(r[below], axis=0)
+    t = np.clip((WAIST - y) / WAIST, 0, 1)[:, None]
+    flare = 128 + (hem - 128) * t**0.75
+    r = np.where(below[:, None], np.maximum(r, flare * (1 - 0.07 * np.abs(np.cos(turns)))), r)
+    deep = np.where(below[:, None], 5 + 34 * smoothstep(0.0, 0.75, t), 5 + 9 * smoothstep(WAIST, WAIST + 90, y)[:, None])
+    r = r + 7 + deep + deep * fold(u)[None]
+    P = np.stack([np.sin(turns) * r, np.repeat(y[:, None], cols, 1), np.cos(turns) * r], -1)
+    # Over the arms the sheet parts: a front and a back that meet along the shoulders.
+    first = P[0]
+    side = np.abs(np.sin(turns)) > 0.93
+    front = np.cos(turns) > 0
+    x1 = first[:, 0] * 0.80
+    drop = np.where(front, 78.0, 34.0) * np.clip(1 - (np.abs(x1) / 66) ** 2.2, 0, 1)
+    over = np.column_stack([x1, np.full(cols, 1700.0), np.full(cols, -12.0)])
+    crest = 1700 - (300 * 1.0) + 0 * x1
+    top = cast(body.torso, np.column_stack([x1, np.full(cols, 1200.0), np.full(cols, -12.0)]), np.tile([0, 1.0, 0], (cols, 1)), 330.0, 0.0, 60, 10) + 1200
+    neck = np.abs(x1) < 66
+    top = np.where(neck, np.interp(np.abs(x1), [0, 66], [1412, 1424]), top) - drop
+    end = np.column_stack([x1, top + 6, np.full(cols, -12.0)])
+    s = np.where(front, 1.0, -1.0)
+    out = cast(body.torso, np.column_stack([x1, np.minimum(top, 1405), np.full(cols, -12.0)]), np.column_stack([0 * x1, 0 * x1, s]), 170.0, 0.0, 50, 10)
+    end[:, 2] = np.where(neck, -12 + s * (out + 8), -12 + s * 3)
+    rows = []
+    for k in range(top_rows, 0, -1):
+        q = k / top_rows
+        mid = first * (1 - q) + end * q
+        o = np.column_stack([mid[:, 0], np.minimum(mid[:, 1], 1400), np.full(cols, -12.0)])
+        reach = cast(body.torso, o, np.column_stack([0 * x1, 0 * x1, s]), 200.0, 0.0, 50, 10)
+        lie = -12 + s * (reach + 10 + 7 * fold(u) * (1 - q))
+        mid[:, 2] = np.where(s > 0, np.maximum(mid[:, 2], lie), np.minimum(mid[:, 2], lie)) if q < 0.8 else mid[:, 2]
+        rows.append(mid)
+    rows[0] = end
+    P = np.concatenate([np.stack(rows), P])
+    n = len(P)
+    Q = cloth.sheet(n, cols, True)
+    row, col = Q[:, 0] // cols, Q[:, 0] % cols
+    Q = Q[~((row < top_rows) & (side[col] | side[(col + 1) % cols]))]
+    held = np.zeros((n, cols))
+    held[0, ~side] = 1
+    waist = top_rows + len(up)
+    held[waist] = 1
+    used = np.zeros(n * cols, bool)
+    used[Q.ravel()] = True
+    number = np.cumsum(used) - 1
+    return P.reshape(-1, 3)[used], number[Q], held.ravel()[used], waist
+
+
+def along(points, n):
+    """Even steps along a smooth line through the points, and the way it goes there."""
+    p = np.asarray(points, float)
+    t = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    m = np.gradient(p, t, axis=0)
+    q = np.linspace(0, t[-1], n)
+    k = np.clip(np.searchsorted(t, q, side="right") - 1, 0, len(p) - 2)
+    h = (t[k + 1] - t[k])[:, None]
+    s = ((q - t[k]) / h[:, 0])[:, None]
+    out = (2 * s**3 - 3 * s**2 + 1) * p[k] + (s**3 - 2 * s**2 + s) * h * m[k] + (3 * s**2 - 2 * s**3) * p[k + 1] + (s**3 - s**2) * h * m[k + 1]
+    way = np.gradient(out, axis=0)
+    return out, way / np.linalg.norm(way, axis=1, keepdims=True)
+
+
+def reach_of(V, bins=72, level=30.0):
+    """How far a finished garment stands out, by height and turn, to lay the next one over it."""
+    a = np.floor((np.arctan2(V[:, 0], V[:, 2]) / (2 * np.pi) % 1.0) * bins).astype(int) % bins
+    y = np.clip((V[:, 1] / level).astype(int), 0, 79)
+    far = np.zeros((80, bins))
+    np.maximum.at(far, (y, a), np.hypot(V[:, 0], V[:, 2]))
+    for _ in range(2):
+        far = np.maximum.reduce([far, np.roll(far, 1, 1), np.roll(far, -1, 1), np.roll(far, 1, 0), np.roll(far, -1, 0)])
+    return lambda y, a: far[np.clip((np.asarray(y) / level).astype(int), 0, 79), np.floor((np.asarray(a) / (2 * np.pi) % 1.0) * bins).astype(int) % bins]
+
+
+def mantle(top, reach, cols, seed, folds=17, foot=14.0, open_from=98.0, open_to=262.0, hem=238.0):
+    """A cloak pinned along a line over the shoulders, falling open round the back."""
+    line, way = along(top, cols)
+    u = np.linspace(0, 1, cols)
+    turns = np.radians(open_from + (open_to - open_from) * u)
+    wave = cloth.pleats(folds, seed)(u * 0.9999)
+    step = 11.5
+    rows = int(1400 / step)
+    out = np.column_stack([line[:, 0], np.zeros(cols), line[:, 2] + 14])
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    P = np.empty((rows, cols, 3))
+    for k in range(rows):
+        t = k / (rows - 1)
+        y = line[:, 1] * (1 - t) + foot * t
+        s = smoothstep(0, 0.30, t)
+        r = np.maximum(hem * (0.62 + 0.38 * t), reach(y, turns) + 9) + 6
+        r = np.convolve(np.pad(r, 6, "edge"), np.ones(13) / 13, "valid")
+        low = np.column_stack([np.sin(turns) * r, y, np.cos(turns) * r])
+        at = np.column_stack([line[:, 0], y, line[:, 2]]) * (1 - s) + low * s
+        n = out * (1 - s) + np.column_stack([np.sin(turns), 0 * u, np.cos(turns)]) * s
+        P[k] = at + n * ((8 + 36 * smoothstep(0, 0.7, t)) * (1 + wave))[:, None]
+    held = np.zeros((rows, cols))
+    held[0] = 1
+    return P.reshape(-1, 3), cloth.sheet(rows, cols, False), held.ravel()
+
+
+def fall(top, out, long, cols, seed, folds=6, deep=20.0, slant=0.0):
+    """A gathered end of cloth that hangs from an arm."""
+    line, way = along(top, cols)
+    u = np.linspace(0, 1, cols)
+    wave = cloth.pleats(folds, seed)(u * 0.9999)
+    out = np.asarray(out, float) / np.linalg.norm(out)
+    rows = int(long / 10.5)
+    P = np.empty((rows, cols, 3))
+    for k in range(rows):
+        t = k / (rows - 1)
+        y = -t * long * (1 + slant * (u - 0.5))
+        P[k] = line + np.column_stack([0 * u, y, 0 * u]) + out * (5 + (6 + deep * smoothstep(0, 0.4, t)) * (1 + wave))[:, None]
+    held = np.zeros((rows, cols))
+    held[0] = 1
+    return P.reshape(-1, 3), cloth.sheet(rows, cols, False), held.ravel()
