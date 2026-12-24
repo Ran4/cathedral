@@ -101,7 +101,8 @@ fn capture(
             .transform_point(fingers::nail(-1.))
             .distance(right.transform_point(fingers::nail(1.)));
         let tip = right.transform_point(fingers::TIP);
-        debug!(target: "itch", actor = id.0.as_str(), shot, target = ?beat.target,
+        // In the log it says who it was: somebody close by may be the one under the crosshair.
+        info!(target: "itch", actor = id.0.as_str(), shot, target = ?beat.target,
             seconds = state.last_eval, age = beat.age, stroke = beat.stroke,
             day = clock.day, fraction = clock.fraction, scale = clock.scale, office = clock.office.label(),
             x = at.x, z = at.z, tip_x = tip.x, tip_y = tip.y, tip_z = tip.z, gap,

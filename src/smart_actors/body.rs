@@ -28,7 +28,7 @@ use std::time::Instant;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::VisibilityRange;
-use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::ImageAddressMode;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::mesh::{Indices, Mesh, MeshTag, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
@@ -40,6 +40,7 @@ use cathedral_sim::{
 use crate::controller::PlayerCamera;
 
 use super::actors::{ActorOutfit, ActorView};
+use super::forms::picture;
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
@@ -422,7 +423,7 @@ pub(crate) fn setup_body_assets(
     mut poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
 ) {
     // All hands share one picture, and each sitter's skin colours it.
-    let hands = load_figure_texture(
+    let hands = picture(
         &asset_server,
         "textures/npc/skin.ktx2".into(),
         ImageAddressMode::ClampToEdge,
@@ -430,7 +431,7 @@ pub(crate) fn setup_body_assets(
     // One picture round each head: the painted portrait in front, the sitter's
     // own skin and hair behind it, and ears and eyes beneath.
     let portraits = std::array::from_fn(|index| {
-        let texture = load_figure_texture(
+        let texture = picture(
             &asset_server,
             format!("textures/npc/heads/head_{index:02}.ktx2"),
             // It goes round the head, and past its own edge at the nape.
@@ -457,7 +458,7 @@ pub(crate) fn setup_body_assets(
     let figures = figures::Figures::new(&asset_server, &mut meshes, clothes, poses);
     let [left_hand_mesh, right_hand_mesh] = figures.hands[0].clone();
     commands.insert_resource(BodyAssets {
-        chapel: spare_shadow::ChapelAssets::new(&mut meshes, &mut materials),
+        chapel: spare_shadow::ChapelAssets::new(&asset_server, &mut meshes, &mut materials),
         wood: limps::Wood::new(&mut meshes, &mut materials),
         figures,
         heads,
@@ -468,25 +469,6 @@ pub(crate) fn setup_body_assets(
         itching: itch::Hands::new(&mut meshes),
         portraits,
     });
-}
-
-/// Heads, clothes and things bring their own mip chain, and nothing on the processor reads them.
-pub(super) fn load_figure_texture(
-    asset_server: &AssetServer,
-    path: String,
-    edges: ImageAddressMode,
-) -> Handle<Image> {
-    asset_server
-        .load_builder()
-        .with_settings(move |settings: &mut ImageLoaderSettings| {
-            let mut sampler = ImageSamplerDescriptor::linear();
-            sampler
-                .set_address_mode(edges)
-                .set_anisotropic_filter(4);
-            settings.sampler = ImageSampler::Descriptor(sampler);
-            settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-        })
-        .load(path)
 }
 
 // ---------------------------------------------------------------------------
@@ -3463,6 +3445,7 @@ pub(super) struct Caps {
 }
 
 impl Caps {
+    #[cfg(test)]
     pub(super) const NONE: Self = Self {
         bottom: false,
         top: false,
@@ -5224,17 +5207,17 @@ mod tests {
 
         assert!(app.world().get_resource::<BodyAssets>().is_some());
         let materials = app.world().resource::<Assets<StandardMaterial>>();
-        // A face and skin per portrait, the swaddles and stole, and the wimple.
+        // A face and skin per portrait, the swaddled child, and the stole.
         // Gile's stick and Cobb's wooden leg share one vertex-colour material.
         assert_eq!(materials.len(), 3 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // Each sitter's head, bare and under a hat, and each class of dress for
         // both builds: six cuts standing, one sitting, one on a peg, three for
         // a child and three for the stout, all in three details. Then
-        // 2 hands and 9 hats near and far, swaddle, wimple, stole, 2 palms,
+        // 2 hands and 9 hats near and far, swaddle, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 34);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 33);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

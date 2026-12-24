@@ -11,6 +11,7 @@ mod animals;
 pub mod body;
 pub mod bridge;
 pub mod dogs;
+mod forms;
 pub mod local_engine;
 pub mod model;
 pub(crate) mod pigs;

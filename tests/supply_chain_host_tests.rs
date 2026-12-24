@@ -48,15 +48,12 @@ mod actors {
 #[path = "../src/smart_actors/animals.rs"]
 #[allow(dead_code)]
 mod animals;
-#[path = "../src/smart_actors/dogs/geometry.rs"]
+#[path = "../src/smart_actors/forms.rs"]
 #[allow(dead_code)]
-pub(crate) mod geometry;
+mod forms;
 #[path = "../src/smart_actors/model.rs"]
 #[allow(dead_code)]
 mod model;
-mod dogs {
-    pub(super) use super::geometry;
-}
 #[path = "../src/smart_actors/road_carts.rs"]
 mod road_carts;
 
