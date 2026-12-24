@@ -20,7 +20,7 @@ use std::{
 };
 
 /// Half the breadth of whoever plays, and how high a step they take.
-const BODY_M: f32 = 0.35;
+pub(in crate::city) const BODY_M: f32 = 0.35;
 const STEP_UP_M: f32 = 0.22;
 /// Whoever works here wanders this far from the middle of the yard (`round.rs`: 0.1 m less than
 /// `ROUND_ARRIVE_RADIUS_M`).
@@ -28,7 +28,7 @@ const WANDER_M: f32 = 5.9;
 /// The heads of the tallest people.
 const HEAD_M: f32 = 1.9;
 
-fn cities() -> [(City, Option<View>, NavData); 2] {
+pub(in crate::city) fn cities() -> [(City, Option<View>, NavData); 2] {
     let level = NavData::from_parts(
         include_str!("../../../assets/world/navigation.json"),
         include_bytes!("../../../assets/world/navigation.bin"),
@@ -182,7 +182,8 @@ fn the_puddles_mirror_the_day_and_not_the_night() {
         let stuff = Stuff::new(server, &mut materials);
         let bridge = crate::city::tally::Stuff::new(server, &mut materials);
         let bells = bell_square::Stuff::new(server, &mut materials, &stuff);
-        let reactive = reactive_materials(&city, &stuff, &bridge, &bells, &materials);
+        let chandlery = crate::city::wickmarket::Stuff::new(server, &mut materials);
+        let reactive = reactive_materials(&city, &stuff, &bridge, &bells, &chandlery, &materials);
         world.insert_resource(reactive);
         stuff.mud
     });
@@ -384,7 +385,7 @@ fn the_stalls_and_the_treadwheel_keep_their_room() {
 }
 
 /// Does a body at a place meet a convex solid? It does unless some side keeps them apart.
-fn meets(ring: &[[f32; 2]], at: Vec2) -> bool {
+pub(in crate::city) fn meets(ring: &[[f32; 2]], at: Vec2) -> bool {
     let corners = || ring.iter().map(|&p| Vec2::from(p));
     let sides = corners().zip(corners().cycle().skip(1));
     let across = sides.map(|(a, b)| (b - a).perp().normalize());

@@ -504,7 +504,8 @@ fn laid() -> (App, [Entity; 9], CityMaterials) {
         let masonry = coswald::Stuff::new(server, &mut materials);
         let bridge = crate::city::tally::Stuff::new(server, &mut materials);
         let bells = crate::city::bell_square::Stuff::new(server, &mut materials, &masonry);
-        let reactive = reactive_materials(&city, &masonry, &bridge, &bells, &materials);
+        let chandlery = crate::city::wickmarket::Stuff::new(server, &mut materials);
+        let reactive = reactive_materials(&city, &masonry, &bridge, &bells, &chandlery, &materials);
         world.insert_resource(reactive);
         city
     });

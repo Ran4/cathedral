@@ -12,6 +12,7 @@ features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M4A_sluice.md ⟨par 31⟩ [i develop, kvar: småfel]
 features/vertikalitet/M4B_coswald.md ⟨par 31⟩ [i develop, andra omgången på väg]
+features/vertikalitet/M11_wickmarket.md [första omgången levererad, inte byggd]
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩
