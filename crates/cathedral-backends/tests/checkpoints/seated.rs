@@ -129,7 +129,8 @@ fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg(
         .as_ref()
         .unwrap();
     assert_eq!(delivery.path.last(), Some(&job.pitch()));
-    assert!(delivery.path.contains(&curb("The Great Rose and eye")));
+    let through_the_doors = |p: &Vec3| p.x.abs() <= 3.0 && (80.0..81.5).contains(&p.z);
+    assert!(delivery.path.iter().any(through_the_doors));
     city.step_until(400, "stitching after delivery", none, |c, _| {
         seated(c, job) == Some(job.pitch())
     });

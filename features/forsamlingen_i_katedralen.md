@@ -38,8 +38,8 @@ staden även länkar och murar. **Bitkartan ingår inte, och inte heller var kod
   mot altaret, och ingen går genom någon annan.
 - Vid z 71 slutar raderna, för portens öppna dörrblad står vid x ±5 mellan z 71,6 och 77,3.
 - De sju som vänder sig från varandra (`averted_gaze.rs`) står kvar i hörnet ute, för de ritas ut därifrån.
-- Mödrarnas stund vid z 32 och de två som sitter vid z 29,6 är orörda. Efter lyftet ställer sig mödrarna bland
-  de andra och går ut klockan 12.
+- Mödrarnas stund vid z 32 och de två som sitter vid z 29,6 är orörda. Efter lyftet ställer sig tre av
+  mödrarna bland de andra och går ut klockan 12. Den fjärde, prästen, går tillbaka till kapitelhuset.
 
 ## Det som följer med
 

@@ -9828,7 +9828,11 @@ fn route_path(nav: &NavData, id: &ActorId, from: Vec3, to: Vec3) -> Option<Vec<V
                     return None;
                 }
                 let mut points = connector.points;
-                points.extend(lane);
+                if nav.nave_door(from).is_some() {
+                    nav.out_to_the_street(&mut points, lane);
+                } else {
+                    points.extend(lane);
+                }
                 points.dedup();
                 path = points.into_iter().skip(1).collect();
             }

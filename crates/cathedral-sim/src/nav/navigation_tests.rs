@@ -92,7 +92,8 @@ fn navigation_the_nave_has_one_checked_way_out() {
         let sill = *walk.points.last().unwrap();
         assert!(sill.x.abs() <= 3.0 && sill.distance(gate) < 3.0);
         // By the gap behind the row, and then along the aisle.
-        let mut aisle = walk.points.iter().filter(|p| p.x != inside.x && p.z < 80.0);
+        let far = |p: &&Vec3| p.x != inside.x && (35.0..80.0).contains(&p.z);
+        let mut aisle = walk.points.iter().filter(far);
         assert!(aisle.all(|p| p.x.abs() <= 0.5), "{:?}", walk.points);
         assert_eq!(walk.expanded_cells, 0);
         for (start, end) in [(inside, side), (side, inside)] {

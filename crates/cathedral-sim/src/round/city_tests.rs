@@ -259,7 +259,8 @@ fn off_the_walk(p: Vec3, a: Vec3, b: Vec3) -> f64 {
 
 /// Everybody has a place in the nave of the Lanthorn, by the order of the whole cast. The
 /// aisle between them is two metres wide, nobody stands in a pier or by the leaves of the
-/// doors, and the way there leads through nobody and ends with a step towards the altar.
+/// doors, and the way there leads through nobody and ends with a step towards the altar. The
+/// two who sit nearer to it pass the four mothers on the runner by its edge.
 #[test]
 fn everybody_has_a_place_in_the_nave_and_a_way_to_it() {
     let sheets = sheets();
@@ -282,6 +283,13 @@ fn everybody_has_a_place_in_the_nave_and_a_way_to_it() {
     }
     for nav in [nav(), NavData::terraced().unwrap()] {
         let doors = nav.place("The Great Rose and eye").unwrap().node;
+        for seat in [-2.875, 2.875] {
+            let (_, way) = nav.nave_way(Vec3::new(seat, WALK_Y, 29.625)).unwrap();
+            for mother in [-2.22, -0.74, 0.74, 2.22].map(|x| Vec3::new(x, WALK_Y, 32.25)) {
+                let mut walks = way.points.windows(2);
+                assert!(walks.all(|walk| off_the_walk(mother, walk[0], walk[1]) >= 0.9));
+            }
+        }
         for at in &places {
             let (node, way) = nav.nave_way(*at).expect("a way out");
             assert_eq!(node, doors);
@@ -376,6 +384,7 @@ fn the_congregation_comes_in_from_the_corner_and_leaves_a_row_at_a_time() {
 
         // An hour of the game takes two and a half minutes, so the bell rings at 750 s.
         let mut out: BTreeMap<ActorId, (f64, f64)> = BTreeMap::new();
+        let mut before_the_doors = BTreeMap::new();
         for step in 1..=220 {
             let after = f64::from(step) * 0.5;
             half_a_second(&mut round, &mut world, 750.0 + after);
@@ -383,6 +392,9 @@ fn the_congregation_comes_in_from_the_corner_and_leaves_a_row_at_a_time() {
                 let at = world.characters[id].position_m();
                 if at.z > 80.5 {
                     out.entry(id.clone()).or_insert((after, at.x));
+                }
+                if at.z > 83.5 {
+                    before_the_doors.entry(id.clone()).or_insert(at.x);
                 }
             }
         }
@@ -398,7 +410,10 @@ fn the_congregation_comes_in_from_the_corner_and_leaves_a_row_at_a_time() {
         );
         assert!(latest(&doors) < first && first > 60.0, "{city}");
         assert!(latest(&altar) <= 110.0, "{city}");
+        // Abreast in the doors, and still outside them.
         assert!(out.values().any(|(_, x)| *x < -1.5) && out.values().any(|(_, x)| *x > 1.5));
+        let abreast = before_the_doors.values().map(|x| (*x * 2.0).round() as i64);
+        assert!(abreast.collect::<BTreeSet<_>>().len() >= 5, "{city}");
     }
 }
 

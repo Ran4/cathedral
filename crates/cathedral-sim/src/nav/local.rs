@@ -47,12 +47,17 @@ impl LocalRoute {
 pub(crate) const LANTHORN: Vec3 = Vec3::new(-44.375, WALK_Y, -6.625);
 /// Everybody who stands in its nave leaves this much free on either side of the axis.
 const AISLE_M: f64 = 1.0;
-/// The gaps between the rows there: the first, where the runner begins, the last, before the
-/// doors, and how far the next one lies from each.
-const GAPS_Z: [f64; 2] = [30.4, 71.0];
+/// The gaps between the rows there: the one before the first row, the one behind the last,
+/// and how far the next one lies from each.
+const GAPS_Z: [f64; 2] = [34.6, 71.0];
 const ROW_M: f64 = 1.4;
+/// Nearer the altar only the runner is open, and four mothers stand across it on a Bellday.
+/// Along here, at its edge, there is a way past them.
+const EDGE_M: f64 = 3.3;
 /// The leaves of the west doors begin here, and here is their sill.
 const DOORS_Z: [f64; 2] = [72.0, 81.25];
+/// So near the doors the street graph is a line as narrow as a body.
+const NARROW_M: f64 = 6.0;
 
 impl NavData {
     /// The nave of the Lanthorn is a cul-de-sac behind the open west doors: the
@@ -74,11 +79,17 @@ impl NavData {
     fn nave_aisle(point: Vec3) -> Vec<Vec3> {
         let at = |x: f64, z: f64| Vec3::new(x, WALK_Y, z);
         let mut way = vec![at(point.x, point.z)];
-        if point.x.abs() > AISLE_M && point.z < DOORS_Z[0] {
-            let row = ((point.z - GAPS_Z[0]) / ROW_M - 0.25).ceil().max(0.0);
-            let gap = (GAPS_Z[0] + row * ROW_M).min(GAPS_Z[1]);
-            way.extend([at(point.x, gap), at(0.5_f64.copysign(point.x), gap)]);
+        if point.x.abs() <= AISLE_M || point.z >= DOORS_Z[0] {
+            return way;
         }
+        let row = ((point.z - GAPS_Z[0]) / ROW_M - 0.25).ceil().max(0.0);
+        let gap = (GAPS_Z[0] + row * ROW_M).min(GAPS_Z[1]);
+        let mut side = point.x;
+        if point.z < 34.0 {
+            side = EDGE_M.copysign(point.x);
+            way.push(at(side, point.z));
+        }
+        way.extend([at(side, gap), at(0.5_f64.copysign(point.x), gap)]);
         way
     }
 
@@ -93,6 +104,18 @@ impl NavData {
         }
         way.push(at((point.x * 0.3).clamp(-3.0, 3.0), DOORS_Z[1]));
         Some((node, self.straight_through(way)?))
+    }
+
+    /// Joins the way `out` of the nave, which ends on the sill, with the walk along the
+    /// `street` that goes on from its node. Whoever can goes straight on to where that is
+    /// wide, and not in file through the line before it.
+    pub(crate) fn out_to_the_street(&self, out: &mut Vec<Vec3>, street: Vec<Vec3>) {
+        let doors = Vec3::new(0.0, WALK_Y, DOORS_Z[1]);
+        let line = street.iter().take_while(|at| at.distance(doors) < NARROW_M);
+        let line = line.count();
+        let wide = street.get(line).zip(out.last());
+        let open = wide.is_some_and(|(at, sill)| self.segment_walkable_exact(*sill, *at));
+        out.extend(street.into_iter().skip(if open { line } else { 0 }));
     }
 
     /// The walk along `points`, if every stretch of it is open.
@@ -199,7 +222,13 @@ impl NavData {
     pub fn connected_route(&self, from: Vec3, to: Vec3, lane: f64) -> Option<LocalRoute> {
         let inside = [from, to].map(|end| self.nave_door(end).is_some());
         if inside == [true, true] && from.distance(to) > 1.5 {
-            let [mut points, mut back] = [from, to].map(Self::nave_aisle);
+            let [mut points, mut back] = [(from, to), (to, from)].map(|(end, other)| {
+                let mut way = Self::nave_aisle(end);
+                if end.z >= DOORS_Z[0] && other.z < DOORS_Z[0] {
+                    way.push(Vec3::new(end.x.clamp(-0.5, 0.5), WALK_Y, DOORS_Z[0]));
+                }
+                way
+            });
             // Along one and the same gap nobody goes by the aisle.
             if points.len() == 3 && back.len() == 3 && points[1].z == back[1].z {
                 points.pop();
@@ -215,17 +244,28 @@ impl NavData {
             return Some(local);
         }
         let (start, mut first) = self.street_connector(from)?;
-        let (end, last) = self.street_connector(to)?;
+        let (end, mut last) = self.street_connector(to)?;
         let route = self.route_nodes(start, end)?;
-        let lane_path = self.offset_route(&route, lane);
-        let lane_start = *lane_path.first()?;
+        let mut street = self.offset_route(&route, lane);
+        let lane_start = *street.first()?;
         // The graph start may itself be shifted. This sideways connector is
         // checked independently, not assumed valid from the adjacent lane.
         if !self.segment_walkable_exact(self.node_point(start), lane_start) {
             return None;
         }
-        first.points.extend(lane_path);
-        first.points.extend(last.points.into_iter().rev());
+        if inside[1] {
+            street.reverse();
+            self.out_to_the_street(&mut last.points, street);
+            last.points.reverse();
+            street = last.points;
+        } else {
+            street.extend(last.points.into_iter().rev());
+        }
+        if inside[0] {
+            self.out_to_the_street(&mut first.points, street);
+        } else {
+            first.points.extend(street);
+        }
         first.points.dedup();
         if !first
             .points

@@ -1810,11 +1810,17 @@ fn reroute_avoiding(
     let route = nav.route_nodes_avoiding(snap(start)?, snap(goal)?, avoid)?;
     let mut points = nav.offset_route(&route, lane_fraction(id));
     let (&first, &last) = (points.first()?, points.last()?);
-    if nav.on_layer(start).is_none() {
+    // In and out of the nave of the Lanthorn the way is by its aisle.
+    let [from_nave, to_nave] = [start, goal].map(|end| nav.nave_way(end));
+    if let Some((_, out)) = from_nave {
+        points.splice(0..0, out.points.into_iter().skip(1));
+    } else if nav.on_layer(start).is_none() {
         let head = nav.local_route(start, first, crate::nav::LocalPathBudget::VISIT)?;
         points.splice(0..1, head.points.into_iter().skip(1));
     }
-    if nav.on_layer(goal).is_none() {
+    if let Some((_, back)) = to_nave {
+        points.extend(back.points.into_iter().rev());
+    } else if nav.on_layer(goal).is_none() {
         let tail = nav.local_route(last, goal, crate::nav::LocalPathBudget::VISIT)?;
         points.extend(tail.points.into_iter().skip(1));
     }
