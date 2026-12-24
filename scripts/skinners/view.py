@@ -15,11 +15,12 @@ from stage import *  # noqa: E402,F403
 
 VIEWS = {
     # Under the malt-house, at the mouth to the court: as the picture has it, only the other way round.
-    "lore": towards((138.9, 121.5), (112.0, 119.4), 9, 60),
+    "lore": towards((137.3, 121.4), (112.0, 118.9), 10, 62),
     "mouth": towards((136.3, 121.3), (112.0, 117.4), 12, 62),
     "in": towards((143.6, 121.4), (116.0, 118.6), 3, 58),
-    "malt": towards((160.4, 113.0), (143.0, 106.0), 0, 62),
-    "maltway": towards((153.6, 122.0), (146.0, 96.0), 0, 62),
+    "malt": towards((145.2, 99.4), (152.6, 91.0), 0, 62),
+    "sacks": towards((160.4, 112.4), (146.0, 101.0), 0, 62),
+    "maltway": towards((165.6, 117.4), (147.0, 117.6), 0, 60),
     # From the lodge, from the fields of the wagon, and from the way in off the Gradine.
     "lodge": towards((134.0, 134.4), (112.0, 112.0), 10, 62),
     "wagon": towards((133.2, 111.6), (108.0, 117.0), 9, 62),
