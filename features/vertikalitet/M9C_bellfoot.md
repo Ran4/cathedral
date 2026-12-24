@@ -1,4 +1,4 @@
-Status: FÖRHANDSMODELLEN KLAR 2026-12-24 · gren vertical/t10-bellfoot. Ingen Rustkod ännu. Den skrivs när spelbilderna av Bellstand är godkända. Till 42 eller 43.
+Status: RUST SKRIVET 2026-12-24 · gren vertical/t10-bellfoot, till 43. Läst av granskare, inte byggt och inte sett i spelet.
 
 # M9C · Bellfoot-gången, vägen under trappan till torget
 
@@ -29,44 +29,44 @@ att platsen inte döljer något. Därför finns ingen lucka, inget tecken och in
 | Öppningen mellan stolparna | norra muren, X 39,95–40,65, Z −171,26 till −167,86. 3,4 m bred, ekbjälke på 2,46 m |
 | Muren mot torget | sten som förut, 28 papper på de 7,4 m närmast tornet och vid mynningen |
 | Insidan | flagnande puts över grov sten, 88 små papper (37 till på sidan mot gården), brunt brädtak på bjälkar, småsten packad med torr jord, inget vatten |
-| Varorna | de två korgarna och lådan står kvar på sina ställen. Bänk längs norra muren, plankor i hörnet vid tornet |
+| Varorna | de två korgarna och lådan står kvar på sina ställen. Ett smalt bord med fem korgar längs muren mellan valvet och lådan, 34 cm djupt, X 35,15–35,49, Z −172,30 till −169,95. Plankor i hörnet vid tornet |
 | Giles läger | halm och filt under trappan, mot norra muren vid mynningen, (39,2; −165,4) |
 | Dörren i tornets vägg | samma plats som förut, nu med planklås, bom och stenram |
 
 Från gården ser man också en list med järntrissa och rep, som i loren. Lamporna hänger där de hängde. Inga nya ljus. Formen görs i `scripts/bellstand/porch.py` och ligger i samma fil som tornet,
-`assets/places/bellstand.bin`. Den växer från 62 260 till 92 099 trianglar, och skuggan från 56 768 till 73 939. **Farten är
+`assets/places/bellstand.bin`. Den växer från 62 260 till 93 570 trianglar, och skuggan från 56 768 till 74 591. **Farten är
 inte mätt.** Gränsen är 0,2 ms.
 
 Uppmätt mot loren på kvällen, av 255: golvet i skugga 47 mot 51, putsen 48 mot 44.
 
-## Att göra i Rust
+## Gjort i Rust
 
-* **`src/city/mod.rs`, `build_bellfoot_passage`:** ta bort golvet, murarna, brädtaket, dörren, papperen, lyktornas nät, korgarna
-  och lådan. Behåll ljusen och `walking_levels::bellfoot`. Murarnas kroppar kommer ur packen.
-* **Kollisionsexporten:** en hjälpare i provet sätter tillbaka de två hela murarna på samma plats i ordningen (326 och 327),
-  och tar bort bänken och plankorna. Den ska kräva att murarna är öppna bara i de två öppningarna. Samma hjälpare i
-  `export_collision_footprints`, annars öppnar nästa export gången av misstag.
-* **`bell_square/tests.rs`:** gränsen på 90 000 trianglar höjs, och `nothing_low_stands_outside_the_old_plan` får känna till de två
-  murarna, bänken och plankorna.
-* **`walking_levels/tests.rs`, `bell_geometry`:** bygger hela murar ur `PORCH`. Gångproven ska gå mot de riktiga kropparna.
-* **Kritan (`src/city/marks.rs`):** från platsens nod 562 når ingen av de åtta strålarna en vägg längre. Platsen får en egen
-  punkt att leta från, (35,875; −164,25). Då hamnar märket på muren mellan mynningen och valvet, X 35,15.
-* **Gile (`crates/cathedral-sim/src/round/hangman.rs`):** hans sovplats lottas ur hans namn och blir (36,04; −167,60), mitt för
-  valvet. Han får en fast plats, (39,2; −165,4), 3,75 m från noden och 4 m från valvet.
+* **`src/city/mod.rs`, `build_bellfoot_passage`:** bygger bara trappan, mynningen och ljusen. Resten kommer ur packen.
+* **Kollisionsexporten:** `bell_square::tests::before_the_arch` sätter tillbaka de två hela murarna på plats 326 och 327 i
+  listan och tar bort det som står där nu. Den går efter Tallys, för dess två stånd ligger tidigare i listan.
+  `export_collision_footprints` är orörd: **nästa bakning får med öppningarna**, som orkestratorn beslutat.
+* **`walking_levels/tests.rs`, `bell_geometry`:** gångproven går mot de riktiga murarna.
+* **Kritan (`src/city/marks.rs`, `OPENED`):** från platsens nod når ingen av de åtta strålarna en vägg längre. Märket söks från
+  (35,875; −164,25) och hamnar på muren mellan mynningen och valvet, X 35,15.
+* **Gile (`round/hangman.rs`, `BED`):** sover på (39,2; −165,4), 3,75 m från noden och 4 m från valvet. Förut lottades platsen
+  ur namnet och blev (36,04; −167,60), mitt för valvet. Den som stoppar Gile på vägen hindrar inte att Gile går hela
+  vägen till sängen.
+* **Virket (`bell_square::boards`, `pillory.rs`):** trappans bjälkar och straffstocken har plattformens ek, med ådringen längs
+  virket. Förut var de enfärgade.
 
-## Prov som ska finnas
+## Prov
 
 | Prov | Motfall som måste falla |
 |---|---|
 | Spelaren går från mynningen ut på torget genom valvet, och från gården genom båda öppningarna | samma väg med hela murar |
-| Allt fast under 2,5 m ligger i de gamla murarna, utom bänken och plankorna, och ingen gångbar ruta är i en kropp | en bänk 0,3 m längre ut |
+| Allt fast under 2,5 m ligger i de gamla murarna, utom bordet och plankorna, och ingen gångbar ruta är i en kropp | ett bord som är 0,65 m djupt |
 | Kritmärket ligger på en vägg, 6 mm framför den, och inte bakom putsen | leta från nod 562 |
-| Gile sover minst 1 m från båda öppningarna och 0,35 m från varje kropp, i båda näten | den lottade platsen |
+| Gile har en väg till sängen i båda näten, sover mer än 2 m från båda öppningarna, och går dit även från 2 m håll | platsens nod |
 | Ljuset över den låga muren: från gångens mitt är himlen fri mellan murens krön och trappan | en mur upp till trappan |
-| Regnet når inte in under taket, och de aderton platserna är lika torra som förut | – |
+| Regnet når inte in under taket, och de aderton platserna är lika torra som förut | proven från M1B, oförändrade |
 
 Räknat i Python på förhandsmodellen: vägarna är fria, 0 gångbara rutor ligger i en kropp i båda näten, och närmaste regnplats
-är 0,60 m från en kropp.
+är 0,65 m från en kropp.
 
 ## Kvar som det är
 

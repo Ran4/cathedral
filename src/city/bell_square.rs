@@ -246,15 +246,17 @@ pub(super) fn grain(mesh: &mut MeshData, corners: impl IntoIterator<Item = usize
 /// colours that brought out its edges.
 pub(super) fn boards(mut wood: MeshData) -> Mesh {
     const TAR: [f32; 3] = [5.6, 4.7, 3.8];
-    // The sides of a face follow each other, all from one corner. The grain goes with the longest.
-    let mut faces = wood.indices.clone().into_iter().peekable();
-    while let (Some(first), Some(second), Some(third)) = (faces.next(), faces.next(), faces.next())
-    {
-        let mut ring = vec![first as usize, second as usize, third as usize];
-        while faces.next_if_eq(&first).is_some() {
-            faces.next();
-            ring.extend(faces.next().map(|corner| corner as usize));
+    // The corners of a face stand together in the list, in order round it, and belong to no other.
+    // The grain goes with its longest side.
+    let corners = wood.indices.clone();
+    let mut triangles = corners.chunks_exact(3).peekable();
+    while let Some(triangle) = triangles.next() {
+        let first = triangle[0];
+        let mut last = triangle[1].max(triangle[2]);
+        while let Some(more) = triangles.next_if(|more| more.iter().any(|&k| k <= last)) {
+            last = more.iter().fold(last, |last, &k| last.max(k));
         }
+        let ring: Vec<usize> = (first as usize..=last as usize).collect();
         let at = |k: usize| Vec3::from(wood.positions[k]);
         let sides = ring.iter().zip(ring.iter().cycle().skip(1));
         let sides = sides.map(|(&a, &b)| at(b) - at(a));
