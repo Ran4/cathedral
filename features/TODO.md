@@ -1,16 +1,16 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
-features/katedralen.md [i develop, sista småfelen i bygge 37]
-features/figurerna.md [F1 och F2 i develop, F4 och sakerna i bygge 37, resten i bygge 38]
-features/forsamlingen_i_katedralen.md [i develop, kvar: knäppta händer]
+features/katedralen.md [klar i develop, kvar: fartmätning]
+features/figurerna.md [F1, F2 och F4 i develop, pågår: axlar, hattar och mer variation]
+features/forsamlingen_i_katedralen.md [klar i develop, kvar: fartmätning]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, platserna M3–M10 återstår]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M4A_sluice.md ⟨par 31⟩ [i develop, kvar: småfel]
-features/vertikalitet/M4B_coswald.md ⟨par 31⟩ [pågår, i bygge 37]
+features/vertikalitet/M4B_coswald.md ⟨par 31⟩ [i develop, andra omgången på väg]
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩
@@ -21,7 +21,7 @@ features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩
-features/vertikalitet/M9B_bellstand.md ⟨par 37⟩
+features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [pågår]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩
 features/jamnare_bildrutor.md ⟨solo⟩
