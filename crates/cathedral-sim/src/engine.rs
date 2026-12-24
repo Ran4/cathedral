@@ -797,7 +797,7 @@ pub struct LampView {
     pub lit: bool,
     /// The one of its square that is left dark tonight, for Saint Belwyn the Unlit. It is
     /// so from the Lamplight bell to the Kindling, before anybody has come with the taper.
-    pub belwyns: bool,
+    pub belwyn: bool,
     /// The square the post stands in, e.g. `"The Wickmarket"`.
     pub square: String,
 }
@@ -2375,7 +2375,7 @@ impl Engine {
                         .map(|(index, lamp)| LampView {
                             position_m: lamp.position,
                             lit: lamp.lit,
-                            belwyns: self.round.is_belwyns_lamp(index),
+                            belwyn: self.round.is_belwyns_lamp(index),
                             square: lamp.square.clone(),
                         })
                         .collect(),

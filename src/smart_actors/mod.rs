@@ -1644,14 +1644,14 @@ fn process_engine_message(
                 .map(|lamp| lamps::LampState {
                     position: model::vec3_from_sim(lamp.position_m),
                     lit: lamp.lit,
-                    belwyns: lamp.belwyns,
+                    belwyn: lamp.belwyn,
                     square: lamp.square,
                 })
                 .collect();
             city_lamps.revision += 1;
             let lamps = &city_lamps.lamps;
             let lit = lamps.iter().filter(|lamp| lamp.lit).count();
-            let dark = lamps.iter().filter(|lamp| lamp.belwyns).count();
+            let dark = lamps.iter().filter(|lamp| lamp.belwyn).count();
             crate::session_log::log_line(
                 "lamps",
                 "INFO",

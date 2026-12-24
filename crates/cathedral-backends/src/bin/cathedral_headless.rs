@@ -1405,7 +1405,7 @@ impl Runner {
             // of the ones left dark, each lighting on the dusk round, the dawn snuff.
             EngineMessage::Lamps { lamps } => {
                 let lit = lamps.iter().filter(|lamp| lamp.lit).count();
-                let dark = lamps.iter().filter(|lamp| lamp.belwyns).count();
+                let dark = lamps.iter().filter(|lamp| lamp.belwyn).count();
                 println!(
                     "[lamps] {lit}/{} lit, {dark} left dark for Belwyn",
                     lamps.len()

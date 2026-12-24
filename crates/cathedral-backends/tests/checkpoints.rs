@@ -7469,7 +7469,7 @@ fn the_lamps_left_dark_for_belwyn_are_told_and_kept_by_a_save() {
         }
         let set = sets.pop().expect("the lamps are told of");
         assert!(set.len() > 15 && set.iter().all(|lamp| !lamp.lit));
-        let dark = set.into_iter().filter(|lamp| lamp.belwyns);
+        let dark = set.into_iter().filter(|lamp| lamp.belwyn);
         dark.map(|lamp| (lamp.square, lamp.position_m)).collect()
     }
     let mut a = City::new(Office::Lamplight, FAR_CORNER);
