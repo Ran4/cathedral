@@ -137,7 +137,19 @@ def write(meshes, solids):
     print("packed", OUT.stat().st_size, "bytes,", sum(len(a["i"]) for a in meshes.values()), "triangles")
 
 
-if __name__ == "__main__" and "--cut" in sys.argv:
+if __name__ == "__main__" and "--market" in sys.argv:
+    import market
+
+    made = {}
+    for name, (goods, board) in market.build().items():
+        shade({name: goods, "board": board}, 12 if "--draft" in sys.argv else 72)
+        goods["c"][:, :3] *= market.LIGHTER
+        market.checks(name, goods)
+        made[name] = goods
+    file = OUT.with_name("market.bin")
+    file.write_bytes(b"".join([b"MARKET01", pack("<2I", len(made), 0), *batches(made)]))
+    print("packed", file.stat().st_size, "bytes,", {name: len(a["i"]) for name, a in made.items()}, "brightest", max(a["c"][:, :3].max() for a in made.values()))
+elif __name__ == "__main__" and "--cut" in sys.argv:
     import cut
 
     made = [piece for piece in cut.build() if piece[2]]
