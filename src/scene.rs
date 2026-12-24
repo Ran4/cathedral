@@ -245,7 +245,8 @@ fn build_cathedral(
 fn create_meshes(meshes: &mut Assets<Mesh>) -> CathedralMeshes {
     CathedralMeshes {
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        cylinder: meshes.add(Cylinder::new(1.0, 1.0)),
+        // For chains, pipes and slender columns: twenty sides are round enough.
+        cylinder: meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(20)),
         crown: nave::CrownMeshes::new(meshes),
         rose_disc: meshes.add(Circle::new(1.0).mesh().resolution(64)),
     }
