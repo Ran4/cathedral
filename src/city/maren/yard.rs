@@ -192,9 +192,9 @@ fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f3
     let places = m.mesh.positions[first..].iter();
     for (p, colour) in places.zip(&mut m.mesh.colors[first..]) {
         let dry = 0.5 + 0.5 * (p[0] * 0.55 + (p[2] * 0.4).sin() * 2.).sin();
-        colour[0] = 0.11 + 0.07 * dry;
-        colour[1] = 0.22 + 0.04 * dry;
-        colour[2] = 0.19 + 0.03 * dry;
+        colour[0] = 0.132 + 0.084 * dry;
+        colour[1] = 0.238 + 0.043 * dry;
+        colour[2] = 0.171 + 0.027 * dry;
     }
 }
 
@@ -625,6 +625,7 @@ fn gate(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
     let y = [foot + 0.98, foot + PIER_TOP];
     stone(m, &w, lid, y, [-2. * PIER_HALF - 0.05, 0.05], 141);
     // Flags on to the door, sunk in the grass.
+    let m = &mut b.path;
     let door = church::SOUTH_DOOR;
     let bend = vec2(door[0], GATE[1]);
     let line = [

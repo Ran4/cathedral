@@ -9,7 +9,7 @@ use bevy::{
     math::{vec2, vec3},
     prelude::*,
 };
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 /// The picture of old oak is as wide as this.
 const OAK_M: f32 = 2.;
@@ -248,6 +248,62 @@ pub(super) fn shingled(b: &mut Works, tint: [f32; 3], slope: &Slope, seed: usize
     }
 }
 
+/// A fish on its side: `way` is where its tail points, `roll` how far it leans, `long` its
+/// length. It is dark along the back and pale under the belly.
+fn herring(m: &mut Carving, middle: Vec3, way: Vec3, roll: f32, long: f32, tone: f32) {
+    // From the snout to the root of the tail: where, half as deep and half as thick.
+    const BODY: [[f32; 3]; 6] = [
+        [-0.50, 0.012, 0.010],
+        [-0.38, 0.066, 0.046],
+        [-0.14, 0.104, 0.066],
+        [0.12, 0.084, 0.050],
+        [0.32, 0.036, 0.021],
+        [0.40, 0.024, 0.010],
+    ];
+    const ROUND: usize = 8;
+    let (sin, cos) = roll.sin_cos();
+    let deep = Vec3::Y.cross(way) * cos + Vec3::Y * sin;
+    let thick = way.cross(deep);
+    let turn = |i: f32| (TAU * i / ROUND as f32).sin_cos();
+    let place = |k: usize, i: usize| {
+        let [along, half, flat] = BODY[k];
+        let (sin, cos) = turn(i as f32);
+        middle + (way * along + deep * (half * cos) + thick * (flat * sin)) * long
+    };
+    let normal = |i: usize| {
+        let (sin, cos) = turn(i as f32);
+        (deep * (cos * 0.6) + thick * sin).normalize()
+    };
+    for i in 0..ROUND {
+        let back = turn(i as f32 + 0.5).1;
+        let colour: [f32; 3] = if back > 0.5 {
+            [0.024, 0.029, 0.035]
+        } else if back > -0.5 {
+            [0.054, 0.060, 0.064]
+        } else {
+            [0.081, 0.083, 0.080]
+        };
+        m.brush(colour.map(|c| c * tone));
+        for k in 0..BODY.len() - 1 {
+            let corners = [
+                place(k, i),
+                place(k, i + 1),
+                place(k + 1, i + 1),
+                place(k + 1, i),
+            ];
+            let normals = [normal(i), normal(i + 1), normal(i + 1), normal(i)];
+            m.smooth(corners, normals, [Vec2::ZERO; 4]);
+        }
+    }
+    m.brush([0.030 * tone, 0.034 * tone, 0.038 * tone]);
+    let root = middle + way * (0.38 * long);
+    let notch = middle + way * (0.45 * long);
+    for side in [-1., 1.] {
+        let tip = middle + (way * 0.53 + deep * (0.10 * side)) * long;
+        m.face([root, tip, notch], thick, [Vec2::ZERO; 3]);
+    }
+}
+
 /// A basket of split willow with its foot at `at`: how wide and how tall it is, and whether
 /// there is fish in it.
 pub(super) fn basket(b: &mut Works, at: Vec3, [r, tall]: Span, fish: bool, seed: usize) {
@@ -268,7 +324,7 @@ pub(super) fn basket(b: &mut Works, at: Vec3, [r, tall]: Span, fish: bool, seed:
     lathe(m, at, &rings, 14);
     let m = &mut b.plain;
     let bed = if fish {
-        [0.10, 0.105, 0.11]
+        [0.018, 0.020, 0.022]
     } else {
         [0.022, 0.016, 0.010]
     };
@@ -282,17 +338,19 @@ pub(super) fn basket(b: &mut Works, at: Vec3, [r, tall]: Span, fish: bool, seed:
     if !fish {
         return;
     }
-    // Herring and roach, thrown in as they came.
-    for i in 0..9 {
-        let turn = PI * chance(seed + 3, i);
-        let way = vec3(turn.cos(), 0., turn.sin());
-        let place = r * 0.52;
-        let middle = at + vec3(place * chance(seed + 4, i), 0., place * chance(seed + 5, i));
-        let middle = middle + Vec3::Y * (tall * 0.90 + 0.022 + 0.018 * chance(seed + 6, i));
-        let pale = 1. + 0.45 * chance(seed + 7, i);
-        m.brush([0.30 * pale, 0.32 * pale, 0.34 * pale]);
-        limb(m, middle - way * 0.10, middle, [0.012, 0.028]);
-        limb(m, middle, middle + way * 0.12, [0.028, 0.004]);
+    // Herring and roach, thrown in as they came. They lie highest in the middle.
+    const MANY: usize = 15;
+    for i in 0..MANY {
+        let share = ((i as f32 + 0.5) / MANY as f32).sqrt();
+        let (sin, cos) = (2.4 * i as f32 + seed as f32).sin_cos();
+        let out = r * 0.52 * share;
+        let high = tall * 0.885 + 0.032 * (1. - share) + 0.011 * (i % 3) as f32;
+        let middle = at + vec3(cos * out, high, sin * out);
+        // The next one never lies like the last: they once lay spread like a fan.
+        let (sin, cos) = (1.9 * (i * i % 11) as f32 + 0.7 * i as f32).sin_cos();
+        let roll = 0.5 * chance(seed + 4, i);
+        let tone = 1. + 0.28 * chance(seed + 7, i);
+        herring(m, middle, vec3(cos, 0., sin), roll, r * 0.62, tone);
     }
 }
 

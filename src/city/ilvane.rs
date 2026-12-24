@@ -17,6 +17,7 @@ mod tests;
 use super::{
     Building, CityMaterials, MeshData,
     cathedral::carve::{Span, Wall, lathe, weather},
+    maren,
     plan::{self, CityPlan},
     terrain_trial,
 };
@@ -42,7 +43,7 @@ const FLAGS: &str = "Ilvane flags";
 const FLAGS_LIGHT: f32 = 1.3;
 /// And so many times more of the light in the shade do they give back by day. The streets do the
 /// same (`LIFT` in `street_ground.wgsl`), or one sees where they end.
-const FLAGS_LIFT: f32 = 1.8;
+const LIFTED: [(&str, f32); 1] = [(FLAGS, 1.8)];
 /// The pictures of its two kinds of masonry, each with its relief.
 pub(super) const ASHLAR: [&str; 2] = [
     "textures/ilvane_ashlar.ktx2",
@@ -300,7 +301,8 @@ pub(super) fn stand(
     }
 }
 
-/// The flags as they are drawn, with `ilvane_flags.wgsl` over the plain stone.
+/// The flags as they are drawn, with `ilvane_flags.wgsl` over the plain stone, and what lies in
+/// the shade elsewhere.
 type Flags = ExtendedMaterial<StandardMaterial, Shaded>;
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
@@ -325,8 +327,9 @@ pub(super) fn install(app: &mut App) {
         .add_systems(Update, mirror);
 }
 
-/// The flags are wet in any weather. By day the pools show the sky, and by night there is
-/// none for them to show.
+/// What would be black in the shade by day gets a material of its own: the flags here, and the
+/// churchyard of Saint Maren's. The flags are wet in any weather too. By day the pools show the
+/// sky, and by night there is none for them to show.
 pub(super) fn wet(
     mut commands: Commands,
     mut weather: ResMut<WeatherReactiveMaterials>,
@@ -335,17 +338,20 @@ pub(super) fn wet(
     batches: Query<(Entity, &Name, &MeshMaterial3d<StandardMaterial>)>,
 ) {
     for (batch, name, stone) in &batches {
-        if name.as_str() != FLAGS {
+        let mut lifted = LIFTED.iter().chain(&maren::LIFTED);
+        let Some((_, lift)) = lifted.find(|(lies, _)| name.as_str() == *lies) else {
             continue;
-        }
+        };
         let Some(base) = materials.get(&stone.0) else {
             continue;
         };
-        weather.mirror_by_day(&materials, &stone.0);
+        if name.as_str() == FLAGS {
+            weather.mirror_by_day(&materials, &stone.0);
+        }
         let own = flags.add(Flags {
             base: base.clone(),
             extension: Shaded {
-                lift: Vec4::splat(FLAGS_LIFT),
+                lift: Vec4::splat(*lift),
             },
         });
         commands
