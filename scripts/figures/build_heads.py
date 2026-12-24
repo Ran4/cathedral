@@ -47,8 +47,9 @@ def block(mesh, down=0.0, shade=None):
     out = np.zeros(v, dtype=[("p", "<i2", 3), ("n", "i1", 3), ("eye", "u1"), ("uv", "<u2", 2), ("move", "i1", 4)])
     out["p"] = np.round(P * fine)
     out["n"] = np.round(np.clip(N, -1, 1) * 127)
-    assert mesh.uv.min() > -0.01 and mesh.uv.max() < 1.01
-    out["uv"] = np.round(np.clip(mesh.uv, 0, 1) * 65535)
+    # The picture of a head goes round it, and the last strip at the nape lies past its edge.
+    assert mesh.uv.min() > -1e-3 and mesh.uv.max() < 2
+    out["uv"] = np.round(np.maximum(mesh.uv, 0) * 8192)
     # How a closing lid carries the vertex (1/8 mm down and forward), and how it follows the jaw.
     out["move"][:, 0] = np.round(np.clip(mesh.move[:, 0] * 8, -127, 127) if shade is None else shade * 127)
     out["move"][:, 1] = np.round(np.clip(mesh.move[:, 1] * 8, -127, 127))

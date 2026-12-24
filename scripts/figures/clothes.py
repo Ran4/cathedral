@@ -154,16 +154,17 @@ def first_exit(field, origin, direction, far, steps=46, halvings=12):
     return (lo + hi) / 2
 
 
-def sewn(T, V, ring, near):
-    """Triangles between a closed ring of new points and the hole round it in a mesh, whose edge is
-    looked for among the points `near`."""
-    # The edge of the hole: sides of triangles that no other triangle shares.
+def sewn(T, V, ring):
+    """Triangles between a closed ring of new points and the hole that was cut for it in a mesh."""
+    # The edges of the mesh: sides of triangles that no other triangle shares. The hole's is nearest.
     sides = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])
     known = {(a, b) for a, b in sides.tolist()}
-    after = {b: a for a, b in known if (b, a) not in known and near[a] and near[b]}
-    loop = [min(after)]
+    after = {b: a for a, b in known if (b, a) not in known}
+    rim = np.array(sorted(after))
+    loop = [int(rim[np.linalg.norm(V[rim][:, None] - V[ring][None], axis=2).min(1).argmin()])]
     while (step := after[loop[-1]]) != loop[0]:
         loop.append(step)
+        assert len(loop) <= len(rim)
     loop = np.array(loop)
     # Both the same way round, from the two points nearest to each other.
     middle = V[ring].mean(0)
@@ -345,14 +346,14 @@ class Figure:
         T = T[~(far[:, T] < 1.2).any(axis=(0, 2))]
         V = P.reshape(-1, 3)
         weights = {name: np.ravel(v) for name, v in self.trunk_weights(V).items()}
-        for k, side in enumerate((1, -1)):
+        for side in (1, -1):
             L, a, y = self.armhole(side)
             ring = np.arange(len(L)) + len(V)
             V = np.concatenate([V, L])
             uv = np.concatenate([uv, self.picture("trunk", (a / np.pi + 1) / 2, 1 - (y + 10) / 590)])
             on_seam = dict(pelvis=0, torso=1 - SEAM_SHARE, l_upper=SEAM_SHARE * (side > 0), r_upper=SEAM_SHARE * (side < 0))
             weights = {name: np.append(v, np.full(len(L), on_seam[name])) for name, v in weights.items()}
-            T = np.concatenate([T, sewn(T, V, ring, np.append(far[k], np.full(len(V) - len(far[k]), 9.0)) < 1.9)])
+            T = np.concatenate([T, sewn(T, V, ring)])
             self.seams[side] = (len(self.parts), ring)
         N = face_normals(V, T)
         n = N[: rows * cols].reshape(rows, cols, 3)
@@ -509,6 +510,22 @@ class Figure:
             r = 0.4 * r + 2.6 * np.abs(np.sin(s / 13)) ** 0.6
         return r
 
+    def turn_in(self, part, at, rings, side):
+        """Fold the edge `at` of a piece in, over further rings of points."""
+        V, T, N, uv, w, *rest = self.parts[part]
+        n, count = len(V), len(at)
+        rows = np.concatenate([at] + [n + k * count + np.arange(count) for k in range(len(rings))]).reshape(-1, count)
+        a, b = rows, np.roll(rows, -1, 1)
+        band = np.concatenate([np.stack([a[:-1], a[1:], b[:-1]], -1).reshape(-1, 3), np.stack([b[:-1], a[1:], b[1:]], -1).reshape(-1, 3)])
+        if side < 0:
+            band = band[:, ::-1]
+        new = np.concatenate(rings)
+        shade = face_normals(np.concatenate([V, new]), band)
+        N = np.concatenate([N, shade[n:]])
+        N[at] = (N[at] + shade[at]) / np.linalg.norm(N[at] + shade[at], axis=1, keepdims=True)
+        again = np.tile(at, len(rings))
+        self.parts[part] = (np.concatenate([V, new]), np.concatenate([T, band]), N, np.concatenate([uv, uv[again]]), np.concatenate([w, w[again]]), *rest)
+
     def arm(self, side):
         c = self.cut
         root, down, out = self.arm_frame(side)
@@ -547,10 +564,7 @@ class Figure:
             wider -= (wider * chest).sum(1, keepdims=True) * chest  # along the cloth, back under it
             wider /= np.linalg.norm(wider, axis=1, keepdims=True)
             if self.detail != "far":
-                edge = np.stack([L, L - 2.0 * chest - 2.0 * wider, L - 8 * chest + 6 * wider])
-                old = {name: self.parts[part][4][np.append(at, at[0]), J[name]] for name in ("torso", up)}
-                uv = np.broadcast_to(self.parts[part][3][np.append(at, at[0])], (3, cols, 2))
-                self.sheet(edge, uv, old, "trunk", DYE_A, flip=side < 0)
+                self.turn_in(part, at, [(L - 2.0 * chest - 2.0 * wider)[:-1], (L - 8 * chest + 6 * wider)[:-1]], side)
             L = L + 8 * wider - 7 * chest
         chord = np.linalg.norm(P[0] - L, axis=1, keepdims=True)
         along = down - (chest @ down)[:, None] * chest
@@ -809,8 +823,9 @@ class Figure:
         v = np.concatenate([k * 0.95, [0.98, 1.0, 1.0]])[: len(P)]
         if self.detail != "far":
             neck = np.stack([np.sin(turn), 0 * turn, np.cos(turn)], -1)
-            P = np.concatenate([(P[0] - 30 * neck - [0, 20, 0])[None], (P[0] - 5 * neck - [0, 0.5, 0])[None], P])
-            v = np.concatenate([[0.0, 0.0], v])
+            under_it = [P[0] - 30 * neck - [0, 20, 0], P[0] - 5 * neck - [0, 0.5, 0]][: 2 if self.near else 1]
+            P = np.concatenate([under_it, P])
+            v = np.concatenate([np.zeros(len(under_it)), v])
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         P, weights = self.laid_over(P)
         self.sheet(P, self.picture("cape", u, np.broadcast_to(v[:, None], P.shape[:2])), weights, "trunk", DYE_B)

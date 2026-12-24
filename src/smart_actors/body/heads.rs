@@ -132,7 +132,7 @@ fn unpack(block: usize) -> Mesh {
         normals.push(direction(v).to_array());
         // Byte 9 marks the eyeballs, and 14 to 17 hold how lids and jaw move (`expressions`). A
         // hat keeps other things there (`hat_mesh`).
-        uvs.push([10, 12].map(|k| f32::from(part(v, k)) / 65535.0));
+        uvs.push([10, 12].map(|k| f32::from(part(v, k)) / 8192.0));
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_indices(Indices::U16(

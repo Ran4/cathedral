@@ -432,7 +432,8 @@ pub(crate) fn setup_body_assets(
         let texture = load_figure_texture(
             &asset_server,
             format!("textures/npc/heads/head_{index:02}.ktx2"),
-            ImageAddressMode::ClampToEdge,
+            // It goes round the head, and past its own edge at the nape.
+            ImageAddressMode::Repeat,
         );
         Portrait {
             face: materials.add(StandardMaterial {
