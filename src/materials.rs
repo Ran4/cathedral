@@ -1,10 +1,16 @@
 //! Shared material helpers for world-scale, repeating surfaces.
 
 use bevy::{
-    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    image::{
+        ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
+        ImageSamplerDescriptor,
+    },
     pbr::{ExtendedMaterial, MaterialExtension},
     prelude::*,
-    render::{render_resource::AsBindGroup, storage::ShaderBuffer},
+    render::{
+        render_resource::{AsBindGroup, TextureFormat},
+        storage::ShaderBuffer,
+    },
     shader::ShaderRef,
 };
 
@@ -49,4 +55,178 @@ pub fn load_repeating_texture(asset_server: &AssetServer, path: &'static str) ->
             settings.sampler = ImageSampler::Descriptor(sampler);
         })
         .load(path)
+}
+
+/// Gives every repeating picture that came without them its smaller copies, in the frame it is
+/// loaded and before it goes to the graphics card. A pixel far off takes in whole stones, and
+/// without the copies it showed one grain of them picked at random: walls, roofs and timber
+/// were speckled, and they swarmed as one walked. It runs after `AssetEventSystems`.
+pub fn add_smaller_copies(
+    mut loaded: MessageReader<AssetEvent<Image>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for event in loaded.read() {
+        if let AssetEvent::Added { id } = event
+            && images.get(*id).is_some_and(repeats_in_one_size)
+            && let Some(image) = images.get_mut_untracked(*id)
+        {
+            *image = with_smaller_copies(std::mem::take(image));
+        }
+    }
+}
+
+fn repeats_in_one_size(image: &Image) -> bool {
+    let ImageSampler::Descriptor(sampler) = &image.sampler else {
+        return false;
+    };
+    let shape = &image.texture_descriptor;
+    let pixels = shape.size.width as usize * shape.size.height as usize;
+    matches!(sampler.address_mode_u, ImageAddressMode::Repeat)
+        && matches!(sampler.mipmap_filter, ImageFilterMode::Linear)
+        && matches!(
+            shape.format,
+            TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm
+        )
+        && shape.mip_level_count == 1
+        && image
+            .data
+            .as_ref()
+            .is_some_and(|data| data.len() == 4 * pixels)
+}
+
+/// Halves a picture of eight bits a channel again and again, down to one pixel of its mean.
+pub fn with_smaller_copies(mut image: Image) -> Image {
+    // The mean is one of light, and not of the numbers that stand for it.
+    let srgb = image.texture_descriptor.format.is_srgb();
+    let light: [f32; 256] = std::array::from_fn(|value| {
+        let value = value as f32 / 255.0;
+        if srgb {
+            Srgba::gamma_function(value)
+        } else {
+            value
+        }
+    });
+    const STEPS: usize = 4096;
+    let number: Vec<u8> = (0..=STEPS)
+        .map(|step| {
+            let light = step as f32 / STEPS as f32;
+            let value = if srgb {
+                Srgba::gamma_function_inverse(light)
+            } else {
+                light
+            };
+            (value * 255.0).round() as u8
+        })
+        .collect();
+    let mut all = image.data.take().unwrap_or_default();
+    let [mut width, mut height] = [image.width(), image.height()].map(|side| side as usize);
+    let (mut last, mut levels) = (0, 1);
+    while width > 1 || height > 1 {
+        let [wide, high] = [width, height].map(|side| (side / 2).max(1));
+        let (across, down) = (width / wide, height / high);
+        let share = 1.0 / (across * down) as f32;
+        let next = all.len();
+        all.reserve(4 * wide * high);
+        for y in 0..high {
+            for x in 0..wide {
+                let mut mean = [0.0; 4];
+                for row in y * down..(y + 1) * down {
+                    for column in x * across..(x + 1) * across {
+                        let at = last + 4 * (row * width + column);
+                        for (mean, value) in mean.iter_mut().zip(&all[at..at + 3]) {
+                            *mean += share * light[usize::from(*value)];
+                        }
+                        mean[3] += share * f32::from(all[at + 3]);
+                    }
+                }
+                let [red, green, blue] = [0, 1, 2]
+                    .map(|channel| number[(mean[channel] * STEPS as f32).round() as usize]);
+                all.extend([red, green, blue, mean[3].round() as u8]);
+            }
+        }
+        (width, height, last) = (wide, high, next);
+        levels += 1;
+    }
+    image.data = Some(all);
+    image.texture_descriptor.mip_level_count = levels;
+    if let ImageSampler::Descriptor(sampler) = &mut image.sampler {
+        sampler.mipmap_filter = ImageFilterMode::Linear;
+    }
+    image
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::{
+        asset::{AssetEventSystems, RenderAssetUsages},
+        render::render_resource::{Extent3d, TextureDimension},
+    };
+
+    fn picture(size: [u32; 2], address: ImageAddressMode, pixels: Vec<u8>) -> Image {
+        let mut image = Image::new(
+            Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            pixels,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        let mut sampler = ImageSamplerDescriptor::linear();
+        sampler.set_address_mode(address);
+        image.sampler = ImageSampler::Descriptor(sampler);
+        image
+    }
+
+    #[test]
+    fn a_wall_far_off_has_the_mean_light_of_its_stones() {
+        // Black and white by turns, six wide and four high.
+        let checks: Vec<u8> = (0..24)
+            .flat_map(|i| {
+                let value = if (i % 6 + i / 6) % 2 == 0 { 0 } else { 255 };
+                [value, value, value, 255]
+            })
+            .collect();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .add_systems(PostUpdate, add_smaller_copies.after(AssetEventSystems));
+        let [wall, sign] =
+            [ImageAddressMode::Repeat, ImageAddressMode::ClampToEdge].map(|address| {
+                let image = picture([6, 4], address, checks.clone());
+                app.world_mut().resource_mut::<Assets<Image>>().add(image)
+            });
+        for _ in 0..3 {
+            app.update();
+        }
+        let images = app.world().resource::<Assets<Image>>();
+        let wall = images.get(&wall).unwrap();
+        assert_eq!(wall.texture_descriptor.mip_level_count, 3);
+        let data = wall.data.as_ref().unwrap();
+        assert_eq!(data.len(), 4 * (6 * 4 + 3 * 2 + 1));
+        assert_eq!(data[..96], checks);
+        // Half the light, which is far more than half the number.
+        for pixel in data[96..].chunks_exact(4) {
+            assert_eq!(pixel, [188, 188, 188, 255]);
+        }
+        let sign = images.get(&sign).unwrap();
+        assert_eq!(sign.texture_descriptor.mip_level_count, 1);
+        assert_eq!(sign.data.as_ref().unwrap().len(), 96);
+    }
+
+    #[test]
+    fn a_plain_colour_stays_as_it_is() {
+        for value in 0..=255 {
+            let pixels = [value, 255 - value, 7, value].repeat(16);
+            let image = with_smaller_copies(picture([4, 4], ImageAddressMode::Repeat, pixels));
+            let data = image.data.unwrap();
+            assert_eq!(data.len(), 4 * (16 + 4 + 1));
+            for pixel in data.chunks_exact(4) {
+                assert_eq!(pixel, [value, 255 - value, 7, value]);
+            }
+        }
+    }
 }
