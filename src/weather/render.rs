@@ -614,11 +614,13 @@ fn cloud_tent_mesh(size: f32, drop: f32, over: f32) -> Mesh {
 /// between. The night sky is there only low over the roofs. What stands straight overhead in
 /// the glow is turned to the sun.
 fn veil_mesh(veil: Veil) -> Mesh {
-    const HEIGHTS_DEG: [f32; 11] = [
-        -8.0, 0.0, 3.0, 7.0, 12.0, 18.0, 26.0, 36.0, 50.0, 68.0, 90.0,
+    const HEIGHTS_DEG: [f32; 12] = [
+        -8.0, -0.15, 0.0, 3.0, 7.0, 12.0, 18.0, 26.0, 36.0, 50.0, 68.0, 90.0,
     ];
     /// Degrees from the sun.
-    const BESIDE_DEG: [f32; 11] = [54.0, 40.0, 30.0, 22.0, 16.0, 11.0, 7.0, 4.0, 2.0, 1.0, 0.0];
+    const BESIDE_DEG: [f32; 12] = [
+        54.0, 40.0, 30.0, 22.0, 16.0, 11.0, 7.0, 4.0, 2.5, 1.5, 0.7, 0.0,
+    ];
     const AROUND: u32 = 32;
     let glow = |beside: f32| {
         [(3.0, 1.5), (0.9, 6.0), (0.4, 18.0)]
@@ -639,7 +641,9 @@ fn veil_mesh(veil: Veil) -> Mesh {
                 let share = 0.65 + 0.35 * low;
                 [share, share, share, 1.0]
             }
-            Veil::Dark => [1.0, 1.0, 1.0, low],
+            // The land goes on far behind the domes, and with the blue added to its haze it lay
+            // as a light line along the horizon.
+            Veil::Dark => [1.0, 1.0, 1.0, if height < 0.0 { 0.0 } else { low }],
             Veil::Low => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 6.0)],
             Veil::Glow => {
                 let share = glow(90.0 - height) - glow(BESIDE_DEG[0]);

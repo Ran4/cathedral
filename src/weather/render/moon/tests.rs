@@ -13,6 +13,7 @@ use crate::{
 use bevy::{
     camera::Exposure,
     light::{SunDisk, light_consts::lux},
+    mesh::VertexAttributeValues,
     time::TimeUpdateStrategy,
 };
 use cathedral_sim::{
@@ -518,6 +519,17 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
             });
             assert!((low + high).abs() < 1.0, "{low} {high}");
         }
+    }
+    // And the blue is not laid over the land.
+    let dark = veil_mesh(Veil::Dark);
+    let [places, colors] = [Mesh::ATTRIBUTE_POSITION, Mesh::ATTRIBUTE_COLOR]
+        .map(|attribute| dark.attribute(attribute).unwrap());
+    let VertexAttributeValues::Float32x4(colors) = colors else {
+        panic!("{colors:?}");
+    };
+    for (place, color) in places.as_float3().unwrap().iter().zip(colors) {
+        let there = place[1] > -0.1 && place[1] < 1_300.0;
+        assert_eq!(color[3] > 0.0, there, "{place:?} {color:?}");
     }
     assert_eq!(shown(&mut app, 2, 12.0), [None, None]);
     assert_eq!(shown(&mut app, 2, 19.0), [None, None]);
