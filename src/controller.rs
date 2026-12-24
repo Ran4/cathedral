@@ -71,10 +71,13 @@ const FIXED_HZ: f64 = 120.0;
 /// nothing ever reads as slow motion. It only engages after a genuine freeze,
 /// and then the world advances 100 ms instead of the stall's full length.
 const MAX_FRAME_CATCHUP: Duration = Duration::from_millis(100);
-// Begin on the open west approach, facing the actor cluster. At 17–19 m the
-// whole initial cast is inside the settled 20 m hearing radius immediately.
-const PLAYER_SPAWN: Vec3 = Vec3::new(0.0, 0.91, 95.0);
-const PLAYER_START_YAW: f32 = PI;
+// Begin on the Gradine with the west front ahead and the actor cluster before its
+// doors. At 17–19 m the whole initial cast is inside the settled 20 m hearing radius
+// immediately. `assets/world/seed.json` has the same place for a run without the game.
+const PLAYER_SPAWN: Vec3 = Vec3::new(0.0, 0.91, 131.0);
+const PLAYER_START_YAW: f32 = 0.0;
+/// The gaze starts so far up that the gable is in the picture, and the people still are.
+const PLAYER_START_PITCH: f32 = 18.0_f32.to_radians();
 const PLAYER_HALF_SIZE: Vec3 = Vec3::new(0.35, 0.9, 0.35);
 /// How far the camera rides above the player root. [`TeleportPlayer::position`]
 /// names the *body*, and [`apply_teleports`] re-aims the camera without moving
@@ -203,12 +206,13 @@ impl PlayerController {
     }
 }
 
+/// Level, and turned towards +Z. [`spawn_player`] turns the player to the first view.
 impl Default for PlayerController {
     fn default() -> Self {
         Self {
             flying: false,
             velocity: Vec3::ZERO,
-            yaw: PLAYER_START_YAW,
+            yaw: PI,
             pitch: 0.0,
             grounded: false,
             coyote_remaining: 0.0,
@@ -588,7 +592,11 @@ fn spawn_player(mut commands: Commands, ground: Option<Res<crate::ground::Ground
         .spawn((
             Name::new("Player"),
             ActorId("player".into()),
-            PlayerController::default(),
+            PlayerController {
+                yaw: PLAYER_START_YAW,
+                pitch: PLAYER_START_PITCH,
+                ..default()
+            },
             PhysicalPosition {
                 previous: place,
                 current: place,
@@ -630,7 +638,8 @@ fn spawn_player(mut commands: Commands, ground: Option<Res<crate::ground::Ground
                 // Subtle energy bleed for the sky, sunlit plaster, and the rose
                 // window; NATURAL keeps it below music-video threshold.
                 Bloom::NATURAL,
-                Transform::from_xyz(0.0, EYE_OFFSET, 0.0),
+                Transform::from_xyz(0.0, EYE_OFFSET, 0.0)
+                    .with_rotation(Quat::from_rotation_x(PLAYER_START_PITCH)),
             ));
         });
 }
@@ -1705,17 +1714,60 @@ mod tests {
         assert_eq!(MAX_HORIZONTAL_SPEED, RUN_SPEED);
     }
 
+    /// The first picture of the game: the west front from its doors to the tip of its
+    /// gable, and before it, near enough to be heard, the three who have a word to say.
     #[test]
-    fn player_starts_on_the_west_approach_facing_the_actor_cluster() {
-        assert_eq!(PLAYER_SPAWN, Vec3::new(0.0, 0.91, 95.0));
-        let initial_forward = Quat::from_rotation_y(PLAYER_START_YAW) * Vec3::NEG_Z;
-        assert!(initial_forward.dot(Vec3::Z) > 0.999);
-        for actor_position in [
-            Vec3::new(0.0, 0.91, 112.0),
-            Vec3::new(-1.8, 0.91, 114.0),
-            Vec3::new(1.8, 0.91, 114.0),
-        ] {
-            assert!(PLAYER_SPAWN.distance(actor_position) <= 20.0);
+    fn the_first_look_takes_in_the_west_front_and_the_people_before_it() {
+        use bevy::camera::CameraProjection;
+
+        const CAST: [Vec2; 3] = [
+            Vec2::new(0.0, 112.0),
+            Vec2::new(-1.8, 114.0),
+            Vec2::new(1.8, 114.0),
+        ];
+        let mut app = App::new();
+        app.add_plugins(TransformPlugin)
+            .add_systems(Startup, spawn_player);
+        app.update();
+        let world = app.world_mut();
+        let mut eyes =
+            world.query_filtered::<(&GlobalTransform, &Projection), With<PlayerCamera>>();
+        let (eyes, projection) = eyes.single(world).expect("the player has eyes");
+        let Projection::Perspective(lens) = projection else {
+            panic!("the game is seen in perspective");
+        };
+        for aspect_ratio in [16.0 / 10.0, 16.0 / 9.0, 21.0 / 9.0] {
+            let lens = PerspectiveProjection {
+                aspect_ratio,
+                ..lens.clone()
+            };
+            let onto_the_screen = lens.get_clip_from_view() * eyes.to_matrix().inverse();
+            let screen = |place: Vec3| {
+                let clip = onto_the_screen * place.extend(1.0);
+                assert!(clip.w > 0.0, "{place} is behind the player");
+                clip.truncate() / clip.w
+            };
+            let doors = [Vec3::new(-5.5, 0.0, 81.0), Vec3::new(5.5, 0.0, 81.0)];
+            let rose = Vec3::new(0.0, 32.5, 78.0);
+            let gable = Vec3::new(0.0, 61.6, 79.6);
+            let people = CAST.map(|at| [0.0, 1.8].map(|y| Vec3::new(at.x, y, at.y)));
+            let seen = doors.into_iter().chain([rose, gable]);
+            for place in seen.chain(people.into_iter().flatten()) {
+                let at = screen(place);
+                // The clock stands along the upper edge.
+                assert!(
+                    at.x.abs() < 0.9 && (-0.9..0.9).contains(&at.y),
+                    "{place} at {at}"
+                );
+            }
+            // From the one tower to the other it fills the better part of the picture.
+            let width =
+                screen(Vec3::new(45.0, 20.0, 81.0)).x - screen(Vec3::new(-45.0, 20.0, 81.0)).x;
+            assert!(width > 1.0, "{width} of 2");
+        }
+        for actor in CAST {
+            let actor = Vec3::new(actor.x, PLAYER_SPAWN.y, actor.y);
+            assert!(PLAYER_SPAWN.distance(actor) <= 20.0);
         }
     }
 
