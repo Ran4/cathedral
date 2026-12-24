@@ -96,6 +96,9 @@ fn fragment(
         pbr_input.material.base_color =
             alpha_discard(pbr_input.material, pbr_input.material.base_color);
         pbr_input.material.emissive *= vec4<f32>(vec3<f32>(daylight), 1.0);
+        // The light in the shade comes from everywhere, and a pane would mirror it even from
+        // where the sky is black. By night only the sky and the lamps are seen in the glass.
+        pbr_input.diffuse_occlusion *= candles[0u];
         out.color = apply_pbr_lighting(pbr_input);
     }
     // Blend between two images of the same pool. Add it before fog and

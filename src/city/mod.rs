@@ -236,9 +236,9 @@ struct CityMeshes {
     stalls: market_stalls::StallMeshes,
 }
 
-/// How much glass and water mirror. Glass does as real glass. Both show the sky, but also the
-/// light in the shade (`weather/render.rs`), which comes from everywhere: with more than this
-/// the river is white by day.
+/// How much glass and water mirror by day. Glass does as real glass. Both show the sky, but
+/// also the light in the shade (`weather/render.rs`), which comes from everywhere: with more
+/// than this the river is white. By night see `weather/materials.rs` and `window_glass.wgsl`.
 const GLASS_REFLECTANCE: f32 = 0.5;
 const WATER_REFLECTANCE: f32 = 0.25;
 
@@ -467,23 +467,7 @@ fn build_city(
     let city_materials = create_materials(&asset_server, &mut materials, &mut glass_materials);
     let wet = materials.add(water::drips::wet_ground());
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
-    commands.insert_resource(WeatherReactiveMaterials::capture(
-        &materials,
-        [
-            (city_materials.ground.clone(), WetResponse::GROUND),
-            (city_materials.cobbles.clone(), WetResponse::GROUND),
-            (city_materials.paving.clone(), WetResponse::PAVING),
-            (city_materials.dry_cut.clone(), WetResponse::GROUND),
-            (city_materials.cut_margin.clone(), WetResponse::PAVING),
-            (city_materials.yard.clone(), WetResponse::GROUND),
-            (city_materials.terracotta.clone(), WetResponse::ROOF),
-            (city_materials.slate.clone(), WetResponse::ROOF),
-            (city_materials.thatch.clone(), WetResponse::TIMBER),
-            (city_materials.timber.clone(), WetResponse::TIMBER),
-            (city_materials.door_timber.clone(), WetResponse::TIMBER),
-            (city_materials.canvas.clone(), WetResponse::CANVAS),
-        ],
-    ));
+    commands.insert_resource(reactive_materials(&city_materials, &materials));
 
     build_ground_context(
         &mut commands,
@@ -808,6 +792,34 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
         curb_ring: meshes.add(water::curb_ring_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),
     }
+}
+
+/// What the rain and the night change.
+fn reactive_materials(
+    city: &CityMaterials,
+    materials: &Assets<StandardMaterial>,
+) -> WeatherReactiveMaterials {
+    let mut reactive = WeatherReactiveMaterials::capture(
+        materials,
+        [
+            (city.ground.clone(), WetResponse::GROUND),
+            (city.cobbles.clone(), WetResponse::GROUND),
+            (city.paving.clone(), WetResponse::PAVING),
+            (city.dry_cut.clone(), WetResponse::GROUND),
+            (city.cut_margin.clone(), WetResponse::PAVING),
+            (city.yard.clone(), WetResponse::GROUND),
+            (city.terracotta.clone(), WetResponse::ROOF),
+            (city.slate.clone(), WetResponse::ROOF),
+            (city.thatch.clone(), WetResponse::THATCH),
+            (city.timber.clone(), WetResponse::TIMBER),
+            (city.door_timber.clone(), WetResponse::TIMBER),
+            (city.canvas.clone(), WetResponse::CANVAS),
+        ],
+    );
+    for water in [&city.water, &city.river, &city.well_water] {
+        reactive.mirror_by_day(materials, water);
+    }
+    reactive
 }
 
 fn create_materials(
@@ -9206,13 +9218,17 @@ fn add_rotated_box_collider_at(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, time::Duration};
 
     use bevy::asset::{AssetApp, AssetPlugin};
     use bevy::mesh::VertexAttributeValues;
+    use bevy::time::TimeUpdateStrategy;
+    use cathedral_sim::WeatherSample;
 
     use super::*;
     use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
+    use crate::smart_actors::WorldClockState;
+    use crate::weather::{WeatherPlugin, WeatherSettings, WorldWeatherState};
 
     const NAV_JSON: &str = include_str!("../../assets/world/navigation.json");
     const NAV_BIN: &[u8] = include_bytes!("../../assets/world/navigation.bin");
@@ -11475,6 +11491,106 @@ mod tests {
             let low = walls.positions.iter().map(|p| p[1]).fold(9.0, f32::min);
             assert_eq!(low, bottom);
         }
+    }
+
+    /// What is smooth mirrors the light in the shade, which comes from everywhere. For that
+    /// the streets of a wet night were lighter than the walls, as if it had snowed.
+    #[test]
+    fn a_wet_street_is_darker_than_the_walls_along_it() {
+        // What the ambient light alone gives back towards an eye that sees the surface at so
+        // many degrees: `ambient_light` and `F_AB` of `bevy_pbr`. `picture` is the mean of
+        // the texture.
+        let seen = |material: &StandardMaterial, picture: f32, degrees: f32| {
+            let slope = degrees.to_radians().sin();
+            let mirror = |roughness: f32| {
+                let r = roughness * Vec4::new(-1.0, -0.0275, -0.572, 0.022)
+                    + Vec4::new(1.0, 0.0425, 1.04, -0.04);
+                let a = (r.x * r.x).min((-9.28 * slope).exp2()) * r.x + r.y;
+                (Vec2::new(-1.04, 1.04) * a + Vec2::new(r.z, r.w)).max(Vec2::splat(0.00005))
+            };
+            let colour = material.base_color.to_linear().luminance() * picture;
+            let metal = material.metallic;
+            let front = 0.16 * material.reflectance.powi(2) * (1.0 - metal) + colour * metal;
+            let (own, sheen) = (mirror(1.0), mirror(material.perceptual_roughness));
+            colour * (1.0 - metal) * own.x
+                + own.y
+                + (front * sheen.x + sheen.y) * (3.0 * 50.0 * 0.33 * front).min(1.0)
+        };
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)))
+            .init_asset::<Mesh>()
+            .init_asset::<Image>()
+            .init_asset::<StandardMaterial>()
+            .init_resource::<ClearColor>()
+            .init_resource::<GlobalAmbientLight>()
+            .add_plugins(WeatherPlugin::new(WeatherSettings {
+                volumetric_fog: false,
+                quality: "low".into(),
+                ..default()
+            }));
+        let world = app.world_mut();
+        let city = world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+            let server = world.resource::<AssetServer>();
+            let city = create_materials(server, &mut materials, &mut Assets::default());
+            world.insert_resource(reactive_materials(&city, &materials));
+            city
+        });
+        let grounds = [
+            ("the soil", &city.ground, 0.10),
+            ("a yard", &city.yard, 0.10),
+            ("the cobbles", &city.cobbles, 0.11),
+            ("the flags", &city.paving, 0.19),
+            ("the bank of the Cut", &city.cut_margin, 0.19),
+            ("the Cut", &city.dry_cut, 0.34),
+        ];
+        let look = |app: &App, handle: &Handle<StandardMaterial>, picture: f32| {
+            let materials = app.world().resource::<Assets<StandardMaterial>>();
+            let material = materials.get(handle).unwrap();
+            [2.0, 5.0, 10.0, 20.0, 45.0, 90.0].map(|degrees| seen(material, picture, degrees))
+        };
+        let dry = grounds.map(|(_, handle, picture)| look(&app, handle, picture));
+        let wall = look(&app, &city.plaster, 0.49)[5];
+
+        app.world_mut().resource_mut::<WorldWeatherState>().receive(
+            WeatherSample {
+                surface_wetness: 1.0,
+                ..WeatherSample::CLEAR
+            },
+            0.0,
+        );
+        let mut at = |hour: f64, brightness: f64| {
+            app.insert_resource(WorldClockState {
+                present: true,
+                fraction: hour / 24.0,
+                brightness,
+                ..default()
+            });
+            app.update();
+            let wet = grounds.map(|(_, handle, picture)| look(&app, handle, picture));
+            (wet, look(&app, &city.river, 1.0))
+        };
+        let (night, river) = at(22.0, 0.05);
+        for ((name, ..), (wet, dry)) in grounds.iter().zip(night.iter().zip(&dry)) {
+            for (wet, dry) in wet.iter().zip(dry) {
+                assert!(*wet < 0.5 * wall, "{name} at night: {wet}, a wall {wall}");
+                // It is not to be lost in the dark either.
+                assert!(
+                    (0.5..1.3).contains(&(wet / dry)),
+                    "{name}: {wet}, dry {dry}"
+                );
+            }
+        }
+        assert!(
+            river.iter().all(|seen| *seen < wall),
+            "the river: {river:?}"
+        );
+        let (rain, river) = at(12.0, 1.0);
+        for ((name, ..), wet) in grounds.iter().zip(&rain) {
+            assert!(wet.iter().all(|wet| *wet < wall), "{name} by day: {wet:?}");
+        }
+        assert!(river[0] > wall, "by day the river shows the sky");
     }
 
     /// The grime is laid on top of the brush, so a wall without it is the brush.
