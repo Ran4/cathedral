@@ -33,6 +33,10 @@ class Mason(kit.Kit):
         # Ledges that water runs from: how high, and how far down it stains.
         self.ledges = []
 
+    def beam(self, a, b, wide, high, base, up=UP, chip=0.014, **more):
+        """As in the yard, but nobody sees a broken edge from further than this."""
+        super().beam(a, b, wide, high, base, up, 0 if min(a[1], b[1]) > 3.0 else chip, **more)
+
     # Weather.
 
     def weather(self, p, n, wet=1.0):
