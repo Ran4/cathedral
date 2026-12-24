@@ -410,9 +410,9 @@ pub enum BridgeEvent {
     Disconnected(String),
     /// A load during play replaced the engine: everything the game projected
     /// from the old world is stale (`Ok`, with the HUD's words for it), or the
-    /// slot was refused and the old world runs on (`Err`, the reason). An `Ok`
-    /// is followed by [`Self::Restored`] and then the new engine's first
-    /// messages, all in the same drain.
+    /// slot was refused and the world runs on (`Err`, the reason, also for a slot
+    /// that the game was to start from). An `Ok` is followed by [`Self::Restored`]
+    /// and then the new engine's first messages, all in the same drain.
     Loaded(Result<String, String>),
     /// The engine started from a save slot (`CATHEDRAL_LOAD`, or a load during
     /// play) instead of a fresh world. Sent before its first message: the

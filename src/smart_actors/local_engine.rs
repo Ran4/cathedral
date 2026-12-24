@@ -360,9 +360,8 @@ struct EngineSeed {
     transcription: Box<dyn Transcription>,
     tts: Box<dyn Tts>,
     /// `CATHEDRAL_LOAD`'s slot, read and verified at build time — never in the
-    /// pump. `Hello` then restores it instead of building a fresh world, or tells
-    /// the player why it could not.
-    loaded: Option<Result<SaveGame, String>>,
+    /// pump. `Hello` then restores it instead of building a fresh world.
+    loaded: Option<SaveGame>,
 }
 
 /// The authority. A `NonSend` resource: `Engine` owns `Box<dyn Cognition>` and
@@ -396,6 +395,9 @@ pub struct LocalEngine {
     /// The one thread saves are written and read on; `None` if it could not
     /// start.
     saves: Option<SaveWriter>,
+    /// Why `CATHEDRAL_LOAD`'s slot was not loaded. The player hears it after the new
+    /// city's first messages, whose own words would take its place on the screen.
+    refusal: Option<String>,
     /// The ground under the drawn city. The sim is level, so every place it tells
     /// of is raised on the way out, and every place it is told lowered on the way
     /// in. Nothing else in the game does either.
@@ -539,16 +541,19 @@ pub fn spawn_in(
         saves: SaveWriter::spawn(saves.dir.clone())
             .inspect_err(|error| warn!("[save] {error}; saving is off"))
             .ok(),
+        refusal: None,
         ground: Ground::default(),
     };
     let mut guard = EngineGuard { _backends: None };
 
     match build(city, config, weather, session) {
         Ok((mut seed, backends, minter, prompt_log)) => {
-            seed.loaded = saves
-                .boot_slot
-                .as_deref()
-                .map(|slot| load_slot(&saves.dir, slot, &seed.config, &seed.areas));
+            if let Some(slot) = &saves.boot_slot {
+                match load_slot(&saves.dir, slot, &seed.config, &seed.areas) {
+                    Ok(game) => seed.loaded = Some(game),
+                    Err(refusal) => engine.refusal = Some(refusal),
+                }
+            }
             engine.completions = Some(backends.events().clone());
             engine.seed = Some(seed);
             engine.minter = Some(minter);
@@ -994,6 +999,9 @@ impl LocalEngine {
                 for message in messages {
                     self.emit(message);
                 }
+                if let Some(refusal) = self.refusal.take() {
+                    self.send(BridgeEvent::Loaded(Err(refusal)));
+                }
                 for (slot, host) in saves {
                     self.capture(slot, host, now);
                 }
@@ -1265,10 +1273,7 @@ impl LocalEngine {
             inner: tts,
             generation: self.generation.clone(),
         });
-        if let Some(Err(refusal)) = &loaded {
-            self.send(BridgeEvent::Loaded(Err(refusal.clone())));
-        }
-        if let Some(Ok(SaveGame { checkpoint, host })) = loaded {
+        if let Some(SaveGame { checkpoint, host }) = loaded {
             // The saved city, not a new one: no seeding, and the clock carries
             // on from where it stopped. `load_slot` verified it under this very
             // config and map, so nothing past here can refuse it.
@@ -2164,18 +2169,19 @@ mod tests {
             position_m: player_position(),
             spatial_seq: 0,
         });
-        let mut told = None;
-        harness.wait_for("the refusal", |event| {
-            if let BridgeEvent::Loaded(result) = event {
-                told = Some(result.clone().expect_err("another city"));
-            }
-            told.is_some()
-        });
+        // Last of all that the first pump says, so that nothing takes its place.
+        let told = harness.step().pop();
+        let Some(BridgeEvent::Loaded(Err(reason))) = told else {
+            panic!("no refusal, but {told:?}");
+        };
         assert_eq!(
-            told.unwrap(),
+            reason,
             "Could not load slot old: it was saved in the level city, so start the game with \
              CATHEDRAL_CITY=level to play it"
         );
+        // It is said once.
+        let said = |event: &BridgeEvent| matches!(event, BridgeEvent::Loaded(_));
+        assert!(!harness.step().iter().any(said));
         assert!(harness.engine.world().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
