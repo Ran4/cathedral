@@ -13,8 +13,11 @@ fn game() -> App {
         .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
         .init_resource::<SmartActorHudState>()
         .add_plugins((CathedralFontsPlugin, OpeningPlugin));
-    app.world_mut()
-        .spawn((PlayerCamera, AtmosphereEnvironmentMapLight::default()));
+    app.world_mut().spawn((
+        PlayerCamera,
+        Camera::default(),
+        AtmosphereEnvironmentMapLight::default(),
+    ));
     missing(&app, 0, 0);
     app
 }
@@ -130,16 +133,17 @@ fn in_the_dark_the_camera_takes_in_the_whole_city_and_shows_none_of_it() {
     let mut app = game();
     let eyes = |app: &mut App| {
         let world = app.world_mut();
-        let mut cameras = world.query::<(Has<NoCpuCulling>, &ColorGrading)>();
-        let (everywhere, grading) = cameras.single(world).unwrap();
-        (everywhere, grading.global.exposure)
+        let mut cameras = world.query::<(Has<NoCpuCulling>, &ColorGrading, &Camera)>();
+        let (everywhere, grading, camera) = cameras.single(world).unwrap();
+        let sky = matches!(camera.clear_color, ClearColorConfig::Default);
+        (everywhere, grading.global.exposure, sky)
     };
     frames(&mut app, 5);
-    assert_eq!(eyes(&mut app), (true, BLACK));
+    assert_eq!(eyes(&mut app), (true, BLACK, false));
     cast(&mut app, ConnectionUiState::Online);
     frames(&mut app, QUIET_FRAMES);
     assert!(!opening(&app).is_dark());
-    assert_eq!(eyes(&mut app), (false, 0.0));
+    assert_eq!(eyes(&mut app), (false, 0.0, true));
 }
 
 #[test]

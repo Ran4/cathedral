@@ -215,8 +215,9 @@ fn hang_the_picture(mut commands: Commands, fonts: Res<CathedralFonts>) {
                 row_gap: vh(2.6),
                 ..default()
             },
-            // Above the map, which is above everything else.
+            // Above the map, which is above everything else, and in nobody's way.
             GlobalZIndex(100),
+            Pickable::IGNORE,
             BackgroundColor(GROUND),
             Ink(GROUND),
         ))
@@ -256,10 +257,15 @@ fn hang_the_picture(mut commands: Commands, fonts: Res<CathedralFonts>) {
 
 /// Behind the picture the camera takes in the whole city, or else the first turn of the
 /// head would meet surfaces that nobody has asked to have built. The picture itself waits
-/// for a program too, and until it has one the camera shows black.
-fn look_everywhere_in_the_dark(mut commands: Commands, cameras: Query<Entity, With<PlayerCamera>>) {
-    for camera in &cameras {
-        commands.entity(camera).insert((
+/// for a program too. Until it has one the camera shows black, before its exposure can
+/// darken anything as well as after.
+fn look_everywhere_in_the_dark(
+    mut commands: Commands,
+    mut cameras: Query<(Entity, &mut Camera), With<PlayerCamera>>,
+) {
+    for (entity, mut camera) in &mut cameras {
+        camera.clear_color = ClearColorConfig::Custom(Color::BLACK);
+        commands.entity(entity).insert((
             NoCpuCulling,
             ColorGrading {
                 global: ColorGradingGlobal {
@@ -298,7 +304,7 @@ fn wait_and_fade(
     clock: Res<Time<Real>>,
     time: Res<Time>,
     city: City,
-    cameras: Query<Entity, With<PlayerCamera>>,
+    mut cameras: Query<(Entity, &mut Camera), With<PlayerCamera>>,
 ) {
     let whole = city.is_whole();
     let now = opening.after(whole, clock.delta(), time.delta_secs());
@@ -315,9 +321,10 @@ fn wait_and_fade(
                  and {programs} programs are not ready"
             );
         }
-        for camera in &cameras {
+        for (entity, mut camera) in &mut cameras {
+            camera.clear_color = ClearColorConfig::Default;
             commands
-                .entity(camera)
+                .entity(entity)
                 .remove::<NoCpuCulling>()
                 .insert(ColorGrading::default());
         }

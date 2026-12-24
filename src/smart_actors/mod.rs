@@ -926,6 +926,9 @@ impl Plugin for SmartActorsPlugin {
                     // commands mid-set. Anything added here that does defer must
                     // re-examine this line.
                     .chain_ignore_deferred()
+                    // Behind the opening picture nobody takes a command off the
+                    // bridge, and the glances alone would fill it.
+                    .run_if(not(opening::is_up))
                     .in_set(SmartActorSet::CollectInput),
             )
             .add_systems(
@@ -3840,6 +3843,13 @@ mod tests {
         }
         assert_eq!(clock(&app), before);
         assert_eq!(toast(&app).as_deref(), Some("read me"));
+        for _ in 0..bridge::COMMAND_QUEUE_CAPACITY {
+            app.update();
+        }
+        app.world()
+            .resource::<bridge::BridgeHandle>()
+            .try_send(bridge::BridgeCommand::PlayerAttention { actor_id: None })
+            .expect("the bridge has room for what happens next");
 
         app.insert_resource(opening::Opening::Gone);
         update_until(&mut app, "the clock", |app| clock(app) > before);
