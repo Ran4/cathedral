@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Provspela staden som klättrar, i ett vanligt fönster med ljud, mikrofon och riktiga svar.
 #   bash spela.sh          den nya staden
-#   bash spela.sh platt    dagens stad med samma program, för jämförelse
+#   bash spela.sh platt    den platta staden med samma program, för jämförelse
 #
 # byt_program.sh lägger skriptet i provspelets mapp bredvid programmet, och det är där det körs.
 #
@@ -65,7 +65,7 @@ if [[ ${PROVSPEL_DOLT:-} == 1 ]]; then
     export ALSA_CONFIG_PATH=/dev/null PULSE_SERVER="unix:$arbete/inget-ljud"
 fi
 
-echo "Provspel: $([[ $stad == terraces ]] && echo 'den nya staden' || echo 'dagens stad'), $(sed -n 's/^jobb=/jobb /p' "$program/INFO"), inlagt $(sed -n 's/^inlagt=//p' "$program/INFO"). Det tar omkring tio sekunder innan staden syns."
+echo "Provspel: $([[ $stad == terraces ]] && echo 'den nya staden' || echo 'den platta staden'), $(sed -n 's/^jobb=/jobb /p' "$program/INFO"), inlagt $(sed -n 's/^inlagt=//p' "$program/INFO"). Det tar omkring tio sekunder innan staden syns."
 rc=0
 env -u TMPDIR -u CATHEDRAL_LOAD BEVY_ASSET_ROOT="$plats" CATHEDRAL_CITY="$stad" RUST_BACKTRACE=1 \
     "${lada[@]}" "$program/cathedralbevy" || rc=$?

@@ -27,9 +27,16 @@ use crate::{
 use super::{
     PrecipitationOcclusionMap, SmoothedWeather, WeatherLightning, WeatherQuality,
     WeatherRoseWindow, WeatherSettings,
+    materials::{Mirrors, daylight_in_steps},
 };
 
 const NIGHT_FLOOR: f32 = 0.05;
+/// Lighter than the wet stone round them when seen along the street, and no lighter from
+/// above.
+const PUDDLES: Mirrors = Mirrors {
+    by_day: 0.5,
+    by_night: 0.12,
+};
 const NIGHT_AMBIENT: f32 = 14.0;
 const DAY_AMBIENT: f32 = 110.0;
 const SUN_LATITUDE_DEG: f32 = 48.0;
@@ -145,7 +152,7 @@ pub(super) fn setup_weather_rendering(
         alpha_mode: AlphaMode::Blend,
         metallic: 0.08,
         perceptual_roughness: 0.16,
-        reflectance: 0.72,
+        reflectance: PUDDLES.by_day,
         double_sided: true,
         cull_mode: None,
         ..default()
@@ -637,7 +644,7 @@ pub(super) fn compose_environment(
     } else {
         (17.0 / 24.0, 1.0)
     };
-    let lit = ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0);
+    let lit = daylight(brightness);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
     let sky = Sky {
@@ -721,6 +728,9 @@ pub(super) fn compose_environment(
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     if let Some(mut clear) = clear_color {
+        // The atmosphere is black as soon as the sun is well down. What is behind it keeps
+        // the blue of the dusk until the moon lights it, and some of it when there is none.
+        let glow = dusk(fraction * 24.0).max(MOONLESS_GLOW * (1.0 - silver)) * (1.0 - cloud * 0.4);
         clear.0 = sky.tint(
             Color::srgb(
                 0.52 - cloud * 0.28,
@@ -728,14 +738,14 @@ pub(super) fn compose_environment(
                 0.76 - cloud * 0.29,
             ),
             Color::srgb(
-                0.13 + silver * 0.04,
-                0.17 + silver * 0.06,
-                0.24 + silver * 0.09 - cloud * 0.04,
+                0.13 + silver * 0.04 + glow * 0.11,
+                0.17 + silver * 0.06 + glow * 0.16,
+                0.24 + silver * 0.09 + glow * 0.29 - cloud * 0.04,
             ),
         );
     }
 
-    let city = city.map_or_else(City::default, |city| *city);
+    let city = city.map_or(City::Level, |city| *city);
     let sight = clear_sight(city, &weather);
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
@@ -873,6 +883,8 @@ const INDOORS: f32 = 0.25;
 /// far away between two frames.
 const TO_COME_IN_SECONDS: f32 = 1.5;
 const SET_DOWN_M: f32 = 5.0;
+/// How much of the blue of the dusk is left behind the stars on a night with no moon.
+const MOONLESS_GLOW: f32 = 0.2;
 /// The colour of the light of the day and that of the dark. The luminance of each is one.
 const THROWN_BACK: LinearRgba = LinearRgba::rgb(1.121, 0.986, 0.762);
 const DARK_SIGHT: LinearRgba = LinearRgba::rgb(0.62, 1.02, 1.87);
@@ -1005,6 +1017,11 @@ pub(super) fn animate_sky(
             ),
         );
     }
+}
+
+/// 1 by day and 0 by night, of the brightness of the clock.
+pub(super) fn daylight(brightness: f32) -> f32 {
+    ((brightness - NIGHT_FLOOR) / (1.0 - NIGHT_FLOOR)).clamp(0.0, 1.0)
 }
 
 /// Writes a material's base color only when it actually differs:
@@ -1390,11 +1407,12 @@ fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
             if puddle_candidate(sample, hash) && puddle_location_is_clear(&nav, center) {
                 let half_x = 0.35 + unit(hash.rotate_left(9)) as f32 * 0.8;
                 let half_z = 0.22 + unit(hash.rotate_left(37)) as f32 * 0.55;
+                // Wound to face up. A puddle that faces down shines from every side.
                 let corners = [
-                    [center.x - half_x, center.y - half_z],
-                    [center.x + half_x, center.y - half_z],
-                    [center.x + half_x, center.y + half_z],
                     [center.x - half_x, center.y + half_z],
+                    [center.x + half_x, center.y + half_z],
+                    [center.x + half_x, center.y - half_z],
+                    [center.x - half_x, center.y - half_z],
                 ]
                 .map(|[x, z]| Vec3::new(x, cover.sample(x, z).ground_y + 0.018, z));
                 let heights = corners.map(|corner| corner.y);
@@ -1455,6 +1473,7 @@ fn puddle_location_is_clear(nav: &cathedral_sim::NavData, center: Vec2) -> bool 
 }
 
 pub(super) fn update_weather_materials(
+    clock: Option<Res<WorldClockState>>,
     weather: Res<SmoothedWeather>,
     state: Option<Res<WeatherMeshes>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -1466,6 +1485,14 @@ pub(super) fn update_weather_materials(
         &state.puddle_material,
         Color::srgba(0.10, 0.17, 0.20, weather.standing_water * 0.72),
     );
+    let mirrored = PUDDLES.at(daylight_in_steps(clock.as_deref()));
+    if materials
+        .get(&state.puddle_material)
+        .is_some_and(|puddle| puddle.reflectance != mirrored)
+        && let Some(mut puddle) = materials.get_mut(&state.puddle_material)
+    {
+        puddle.reflectance = mirrored;
+    }
     for mut visibility in &mut puddles {
         let next = if state.quality != WeatherQuality::Low && weather.standing_water > 0.015 {
             Visibility::Inherited
@@ -1677,8 +1704,10 @@ mod tests {
         let anchors = build_runoff_anchors(&cover);
         assert!(!anchors.is_empty());
         assert!(anchors.len() < 5_000, "{} runoff anchors", anchors.len());
-        let (_, puddles) = puddle_mesh(&cover);
+        let (mesh, puddles) = puddle_mesh(&cover);
         assert!(!puddles.is_empty());
+        let mut faces = mesh.triangles().unwrap();
+        assert!(faces.all(|face| face.normal().unwrap().y > 0.9));
         assert!(puddles.len() <= 720);
     }
 

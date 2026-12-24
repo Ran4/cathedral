@@ -9,8 +9,11 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
+#[cfg(test)]
+mod carved;
 pub(crate) mod cathedral;
 mod cats;
+pub(crate) mod coswald;
 mod crew;
 pub(crate) mod dev_house;
 pub(crate) mod dung_heap;
@@ -19,7 +22,9 @@ mod footings;
 mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
+pub(crate) mod gaunt;
 pub(crate) mod home_doors;
+mod ilvane;
 mod laundry;
 mod market_stalls;
 mod marks;
@@ -41,6 +46,7 @@ mod rye;
 mod scold;
 mod shop_signs;
 mod shutters;
+mod sluice;
 mod smoke;
 mod spans;
 mod stair_lanterns;
@@ -127,7 +133,13 @@ impl Plugin for CityPlugin {
             // city build just populated.
             .add_systems(
                 Startup,
-                (build_city, vermin::spawn_vermin, marks::spawn_marks).chain(),
+                (
+                    build_city,
+                    ilvane::stand,
+                    vermin::spawn_vermin,
+                    marks::spawn_marks,
+                )
+                    .chain(),
             )
             .add_systems(
                 Update,
@@ -179,6 +191,7 @@ impl Plugin for CityPlugin {
         dev_house::add_door_sync(app);
         dung_heap::install(app);
         fishing_rod::install(app);
+        gaunt::install(app);
         laundry::install(app);
         missing_hen::install(app);
         morris::install(app);
@@ -187,6 +200,7 @@ impl Plugin for CityPlugin {
         post_mill::install(app);
         puppet_booth::install(app);
         scold::install(app);
+        sluice::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -222,6 +236,12 @@ struct CityMeshes {
     curb_ring: Handle<Mesh>,
     stalls: market_stalls::StallMeshes,
 }
+
+/// How much glass and water mirror by day. Glass does as real glass. Both show the sky, but
+/// also the light in the shade (`weather/render.rs`), which comes from everywhere: with more
+/// than this the river is white. By night see `weather/materials.rs` and `window_glass.wgsl`.
+const GLASS_REFLECTANCE: f32 = 0.5;
+const WATER_REFLECTANCE: f32 = 0.25;
 
 #[derive(Clone)]
 struct CityMaterials {
@@ -362,6 +382,20 @@ impl MeshData {
             .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
     }
 
+    /// A quad wound to face its normal, whichever way round its corners go. The renderer
+    /// turns the normal of a two-sided material round on a back face. Then the face takes
+    /// its light from behind, and glass mirrors as if seen along the pane.
+    fn facing_quad(&mut self, points: [Vec3; 4], normal: Vec3, uvs: [Vec2; 4]) {
+        let first = self.indices.len();
+        self.quad(points, normal, uvs);
+        let [a, b, c, _] = points;
+        if (b - a).cross(c - a).dot(normal) < 0.0 {
+            for triangle in self.indices[first..].chunks_exact_mut(3) {
+                triangle.swap(1, 2);
+            }
+        }
+    }
+
     fn triangle(&mut self, mut points: [Vec3; 3], uvs: [Vec2; 3], upward: bool) {
         let mut normal = (points[1] - points[0]).cross(points[2] - points[0]);
         let mut uvs = uvs;
@@ -434,23 +468,8 @@ fn build_city(
     let city_materials = create_materials(&asset_server, &mut materials, &mut glass_materials);
     let wet = materials.add(water::drips::wet_ground());
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
-    commands.insert_resource(WeatherReactiveMaterials::capture(
-        &materials,
-        [
-            (city_materials.ground.clone(), WetResponse::GROUND),
-            (city_materials.cobbles.clone(), WetResponse::GROUND),
-            (city_materials.paving.clone(), WetResponse::PAVING),
-            (city_materials.dry_cut.clone(), WetResponse::GROUND),
-            (city_materials.cut_margin.clone(), WetResponse::PAVING),
-            (city_materials.yard.clone(), WetResponse::GROUND),
-            (city_materials.terracotta.clone(), WetResponse::ROOF),
-            (city_materials.slate.clone(), WetResponse::ROOF),
-            (city_materials.thatch.clone(), WetResponse::TIMBER),
-            (city_materials.timber.clone(), WetResponse::TIMBER),
-            (city_materials.door_timber.clone(), WetResponse::TIMBER),
-            (city_materials.canvas.clone(), WetResponse::CANVAS),
-        ],
-    ));
+    let masonry = coswald::Stuff::new(&asset_server, &mut materials);
+    commands.insert_resource(reactive_materials(&city_materials, &masonry, &materials));
 
     build_ground_context(
         &mut commands,
@@ -536,6 +555,33 @@ fn build_city(
         &asset_server,
         &mut materials,
         &city_materials,
+        trial,
+    );
+    ilvane::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &plan,
+        &mut collision_world,
+        &ground,
+        &lift,
+    );
+    sluice::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        trial,
+    );
+    coswald::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &masonry,
+        &mut collision_world,
         trial,
     );
     build_named_details(
@@ -758,6 +804,37 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
     }
 }
 
+/// What the rain and the night change.
+fn reactive_materials(
+    city: &CityMaterials,
+    masonry: &coswald::Stuff,
+    materials: &Assets<StandardMaterial>,
+) -> WeatherReactiveMaterials {
+    let mut reactive = WeatherReactiveMaterials::capture(
+        materials,
+        [
+            (city.ground.clone(), WetResponse::GROUND),
+            (city.cobbles.clone(), WetResponse::GROUND),
+            (city.paving.clone(), WetResponse::PAVING),
+            (city.dry_cut.clone(), WetResponse::GROUND),
+            (city.cut_margin.clone(), WetResponse::PAVING),
+            (city.yard.clone(), WetResponse::GROUND),
+            (city.terracotta.clone(), WetResponse::ROOF),
+            (city.slate.clone(), WetResponse::ROOF),
+            (city.thatch.clone(), WetResponse::THATCH),
+            (city.timber.clone(), WetResponse::TIMBER),
+            (city.door_timber.clone(), WetResponse::TIMBER),
+            (city.canvas.clone(), WetResponse::CANVAS),
+        ]
+        .into_iter()
+        .chain(masonry.wet()),
+    );
+    for water in [&city.water, &city.river, &city.well_water, &masonry.mud] {
+        reactive.mirror_by_day(materials, water);
+    }
+    reactive
+}
+
 fn create_materials(
     asset_server: &AssetServer,
     materials: &mut Assets<StandardMaterial>,
@@ -919,7 +996,7 @@ fn create_materials(
                 base_color: Color::srgb(0.08, 0.10, 0.115),
                 emissive: LinearRgba::rgb(0.018, 0.021, 0.024),
                 perceptual_roughness: 0.28,
-                reflectance: 0.62,
+                reflectance: GLASS_REFLECTANCE,
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,
                 cull_mode: None,
@@ -989,7 +1066,7 @@ fn create_materials(
             base_color: Color::srgba(0.12, 0.27, 0.30, 0.94),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             alpha_mode: AlphaMode::Blend,
             ..default()
         }),
@@ -997,7 +1074,7 @@ fn create_materials(
             base_color: Color::srgb(0.12, 0.27, 0.30),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
         well_shaft: materials.add(StandardMaterial {
@@ -1015,7 +1092,7 @@ fn create_materials(
             emissive: LinearRgba::rgb(0.02, 0.05, 0.06),
             metallic: 0.15,
             perceptual_roughness: 0.08,
-            reflectance: 0.85,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
     }
@@ -1309,6 +1386,12 @@ fn build_buildings(
             .copied()
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
+        gaunt::wall_up(building, &mut openings);
+        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
+        let carved = ilvane::carves(&building.id);
+        if carved {
+            openings.iter_mut().for_each(Vec::clear);
+        }
         let foot = footings::Foot::new(building, lift(&building.id), ground);
         foot.fit(&mut openings, landing(&building.id), |at| {
             cut_profile.ground_lift(at.x, at.y)
@@ -1316,8 +1399,15 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        // The base is fieldstone, whatever the house is of.
-        foot.draw(&mut bases, &openings, house_stone(tint));
+        let cut = gaunt::cut(building, &openings);
+        let is_sluice = building.id == sluice::HOUSE;
+        if is_sluice {
+            sluice::keep_door(&mut openings);
+        } else if !carved {
+            // The base is fieldstone, whatever the house is of.
+            let openings = cut.as_ref().unwrap_or(&openings);
+            foot.draw(&mut bases, openings, house_stone(tint));
+        }
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
             openings[edge].push(hatch);
@@ -1341,6 +1431,9 @@ fn build_buildings(
                     .polygon
                     .clone()
             }
+            None if carved => building.polygon.clone(),
+            // Its walls and roofs are `sluice`'s own.
+            None if is_sluice => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1351,14 +1444,17 @@ fn build_buildings(
                     eave_y,
                     foot.plinth(),
                     tint,
-                    &openings,
+                    cut.as_ref().unwrap_or(&openings),
                 );
                 building.polygon.clone()
             }
         };
 
         // The Bellstand tower ends in an authored open belfry, not a gable.
-        let roof_height = if building.id == "named_bellstand_tower" {
+        let roof_height = if building.id == "named_bellstand_tower" || carved {
+            0.0
+        } else if is_sluice {
+            chimney_anchors.extend(sluice::chimneys(trial));
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1386,6 +1482,15 @@ fn build_buildings(
             }
             roof_height
         };
+        if building.id == ilvane::CELL {
+            let seed = stable_hash("smoke-named_anchorhold-0");
+            chimney_anchors.push(smoke::ChimneyAnchor {
+                top: ilvane::flue(building),
+                seed,
+                early: smoke::early_hearth(seed, &building.use_name),
+                cold: false,
+            });
+        }
         // The hole stays full height. Only the leaf and its ledge are low.
         if building.id == oven::BUILDING
             && let Some(edge) = door_edge
@@ -1454,14 +1559,18 @@ fn build_buildings(
             );
         }
         let solids = collision_world.trial_count();
-        add_footprint_colliders(
-            collision_world,
-            &building.polygon,
-            base_y + foot.depth(),
-            eave_y + roof_height,
-        );
-        if let Some(view) = trial {
-            collision_world.trial_lift(solids, view.town_lift(&building.id));
+        if is_sluice {
+            sluice::stand(collision_world, trial);
+        } else {
+            let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
+            let rise = |at: Vec2| ground(at) - lift(&building.id);
+            let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+                add_footprint_colliders(collision_world, &building.polygon, bottom, top);
+            }
+            if let Some(view) = trial {
+                collision_world.trial_lift(solids, view.town_lift(&building.id));
+            }
         }
         rendered += 1;
 
@@ -1520,13 +1629,7 @@ fn build_buildings(
         rooms,
         "Ombreval window rooms",
     );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        doors,
-        "Ombreval doors",
-    );
+    spawn_batch(commands, meshes, &materials.timber, doors, "Ombreval doors");
     homes.spawn(commands, meshes, &materials.door_timber);
     shutters.spawn(commands, meshes, &materials.timber);
     spawn_batch(
@@ -3146,6 +3249,9 @@ fn add_door_module(
     if opening.kind == OpeningKind::HomeDoor {
         home_doors::recess(doors, seat, foot_y, normal, width, leaf_height);
     } else {
+        // Four or five planks to a door. As one dark board it looked like a slab.
+        const TIMBER_M: f32 = 2.0;
+        doors.set_brush([0.75; 3]);
         add_facade_panel(
             doors,
             seat,
@@ -3155,6 +3261,11 @@ fn add_door_module(
             width + 0.06,
             leaf_height + 0.04,
         );
+        doors.reset_brush();
+        for uv in doors.uvs.iter_mut().rev().take(4) {
+            uv[0] *= width / TIMBER_M;
+            uv[1] *= leaf_height / TIMBER_M;
+        }
     }
     add_reveal(
         frames,
@@ -3207,7 +3318,7 @@ fn add_reveal(
     for side in [-1.0, 1.0] {
         let outer_top = center + half_w * side + half_h;
         let outer_bottom = center + half_w * side - half_h;
-        frames.quad(
+        frames.facing_quad(
             [
                 outer_bottom,
                 outer_top,
@@ -3226,7 +3337,7 @@ fn add_reveal(
     // Head return faces down; sill return faces up.
     let head_a = center - half_w + half_h;
     let head_b = center + half_w + half_h;
-    frames.quad(
+    frames.facing_quad(
         [head_a, head_b, head_b + inward, head_a + inward],
         Vec3::NEG_Y,
         [
@@ -3239,7 +3350,7 @@ fn add_reveal(
     if !skip_bottom {
         let foot_a = center - half_w - half_h;
         let foot_b = center + half_w - half_h;
-        frames.quad(
+        frames.facing_quad(
             [foot_a, foot_b, foot_b + inward, foot_a + inward],
             Vec3::Y,
             [
@@ -3264,7 +3375,7 @@ fn add_facade_panel(
     let horizontal = Vec3::new(along.x, 0.0, along.y) * (width * 0.5);
     let vertical = Vec3::Y * (height * 0.5);
     let center = Vec3::new(center.x, center_y, center.y);
-    mesh.quad(
+    mesh.facing_quad(
         [
             center - horizontal - vertical,
             center + horizontal - vertical,
@@ -3550,8 +3661,7 @@ fn build_named_details(
     build_stone_house(commands, meshes, materials, collision_world, trial);
     build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_old_sluice_face(commands, meshes, materials, trial);
-    build_charnel_and_ilvane_details(commands, meshes, materials, trial);
+    build_charnel_door(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
         meshes,
@@ -4672,47 +4782,7 @@ fn build_parish_towers(
     }
 }
 
-fn build_old_sluice_face(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    trial: Option<&terrain_trial::View>,
-) {
-    let at = Vec3::new;
-    let lift = trial.map_or(0., |view| view.town_lift("named_old_sluice"));
-    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
-    let face_z = -405.86;
-    for x in [-226.5, -200.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.iron,
-            at(x, 3.4, face_z),
-            Vec3::new(16.0, 6.2, 0.18),
-            "Blocked dry arch of the Old Sluice",
-        );
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 7.0, face_z + 0.1),
-            Vec3::new(18.0, 1.0, 0.75),
-            "Old Sluice arch lintel",
-        );
-    }
-    for x in [-237.5, -213.5, -189.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 3.5, face_z + 0.1),
-            Vec3::new(2.0, 7.0, 0.8),
-            "Old Sluice arch pier",
-        );
-    }
-}
-
-fn build_charnel_and_ilvane_details(
+fn build_charnel_door(
     commands: &mut Commands,
     meshes: &CityMeshes,
     materials: &CityMaterials,
@@ -4720,27 +4790,12 @@ fn build_charnel_and_ilvane_details(
 ) {
     let door = Vec3::new(-189.58, 1.35, -248.6);
     let lintel = Vec3::new(-189.7, 2.95, -248.6);
-    let chapel_door = Vec3::new(122.0, 1.7, -38.85);
-    let squint = Vec3::new(145.86, 2.0, -64.4);
-    let shelf = Vec3::new(146.05, 1.05, -64.4);
-    let [door, lintel, chapel_door, squint, shelf] = {
-        let lift = |id: &str| Vec3::Y * trial.map_or(0., |view| view.town_lift(id));
-        let charnel = lift("named_charnel_house");
-        let chapel = lift("named_ilvane_chapel");
-        let cell = lift("named_anchorhold");
-        [
-            door + charnel,
-            lintel + charnel,
-            chapel_door + chapel,
-            squint + cell,
-            shelf + cell,
-        ]
-    };
+    let lift = Vec3::Y * trial.map_or(0., |view| view.town_lift("named_charnel_house"));
     spawn_box_named(
         commands,
         meshes,
         &materials.dark_wood,
-        door,
+        door + lift,
         Vec3::new(0.16, 2.7, 1.65),
         "Saint Maren's charnel door",
     );
@@ -4748,36 +4803,9 @@ fn build_charnel_and_ilvane_details(
         commands,
         meshes,
         &materials.limestone,
-        lintel,
+        lintel + lift,
         Vec3::new(0.5, 0.45, 2.4),
         "Saint Maren's worn charnel lintel",
-    );
-
-    // The chapel's public openings are visibly mortared; the occupied cell's
-    // tiny north-facing squint is the sole living aperture.
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.church_stone,
-        chapel_door,
-        Vec3::new(2.6, 3.4, 0.22),
-        "Mortared Ilvane Chapel door",
-    );
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.window,
-        squint,
-        Vec3::new(0.12, 0.65, 0.45),
-        "Ilvane anchorhold north squint",
-    );
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.timber,
-        shelf,
-        Vec3::new(0.55, 0.15, 1.2),
-        "Ilvane anchorhold alms shelf",
     );
 }
 
@@ -6731,6 +6759,11 @@ fn build_street_props_for(
             let lift = trial.map_or(lift, |view| view.ground(position2) + view.bank(position2));
             let position = Vec3::new(position2.x, lift, position2.y);
             perches.record_cluster(&building.id, position, normal, spot_hash % 4 == 0);
+            // Nobody sets anything down by a door that was walled up long ago. Its place is
+            // still counted, so that the hens and the people by the walls keep theirs.
+            if ilvane::carves(&building.id) {
+                continue;
+            }
             match spot_hash % 4 {
                 // A barrel, sometimes two.
                 0 => {
@@ -8196,7 +8229,7 @@ fn add_drum(mesh: &mut MeshData, center: Vec3, radius: f32, height: f32, cap: bo
         let n0 = Vec3::new(a0.cos(), 0.0, a0.sin());
         let n1 = Vec3::new(a1.cos(), 0.0, a1.sin());
         let mid = ((n0 + n1) * 0.5).normalize_or(Vec3::X);
-        mesh.quad(
+        mesh.facing_quad(
             [
                 center + n0 * radius - Vec3::Y * half,
                 center + n1 * radius - Vec3::Y * half,
@@ -8234,7 +8267,7 @@ fn add_log(mesh: &mut MeshData, center: Vec3, radius: f32, length: f32, along: V
         let r0 = (side * a0.cos() + Vec3::Y * a0.sin()) * radius;
         let r1 = (side * a1.cos() + Vec3::Y * a1.sin()) * radius;
         let normal = ((r0 + r1) * 0.5).normalize_or(Vec3::Y);
-        mesh.quad(
+        mesh.facing_quad(
             [
                 center - half + r0,
                 center - half + r1,
@@ -8328,7 +8361,7 @@ fn add_sack(mesh: &mut MeshData, center: Vec3, radii: Vec3) {
                     )
             };
             let normal = (point(u0, v0) + point(u1, v1) - center * 2.0).normalize_or(Vec3::Y);
-            mesh.quad(
+            mesh.facing_quad(
                 [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)],
                 normal,
                 [
@@ -9200,13 +9233,17 @@ fn add_rotated_box_collider_at(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, time::Duration};
 
     use bevy::asset::{AssetApp, AssetPlugin};
     use bevy::mesh::VertexAttributeValues;
+    use bevy::time::TimeUpdateStrategy;
+    use cathedral_sim::WeatherSample;
 
     use super::*;
     use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
+    use crate::smart_actors::WorldClockState;
+    use crate::weather::{WeatherPlugin, WeatherSettings, WorldWeatherState};
 
     const NAV_JSON: &str = include_str!("../../assets/world/navigation.json");
     const NAV_BIN: &[u8] = include_bytes!("../../assets/world/navigation.bin");
@@ -9288,6 +9325,9 @@ mod tests {
                 }
             }
         }
+        // The masons' yard was open ground when the streets were baked. What has been put there
+        // since stands clear of every way over it: `coswald::tests` holds it to that.
+        violations.retain(|&(x, z)| !coswald::tests::stands_at(x as f32, z as f32));
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9314,17 +9354,14 @@ mod tests {
     #[test]
     fn the_cut_collides_exactly_the_riser_and_the_bollards() {
         let collision = built_collision_world();
-        let built: Vec<Vec<[f32; 2]>> = collision
-            .solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI)
-            .into_iter()
-            .map(|poly| poly.into_iter().map(|point| [point.x, point.y]).collect())
-            .collect();
+        let built = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
         let committed: serde_json::Value =
             serde_json::from_str(include_str!("../../assets/world/collision_footprints.json"))
                 .expect("the committed collision export parses");
         let committed: Vec<Vec<[f32; 2]>> =
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
+        let built = coswald::tests::before_the_work(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),
@@ -10237,6 +10274,32 @@ mod tests {
             "add_dressed_stone emits inside-out triangles"
         );
 
+        // What is round too. A barrel lit from behind is dark in the sun under a bright lid,
+        // and its hoops, whose iron has one side only, are not drawn.
+        let mut round = MeshData::default();
+        add_drum(&mut round, Vec3::new(4.0, 0.42, -2.5), 0.32, 0.84, true);
+        add_log(&mut round, Vec3::new(5.0, 0.14, -2.5), 0.115, 1.05, along);
+        for up in [0.33, -0.3] {
+            add_sack(
+                &mut round,
+                Vec3::new(6.0, 1.0, -2.5),
+                Vec3::new(0.24, up, 0.21),
+            );
+        }
+        // Half of the triangles at the tip of a sack are nothing but a line.
+        let mut inside_out = inverted(&round);
+        inside_out.retain(|face| {
+            let corner =
+                |k: usize| Vec3::from_array(round.positions[round.indices[face * 3 + k] as usize]);
+            let [a, b, c] = [0, 1, 2].map(corner);
+            (b - a).cross(c - a).length() > 1.0e-6
+        });
+        assert_eq!(
+            inside_out,
+            Vec::<usize>::new(),
+            "something round is inside out"
+        );
+
         // The UVs must stay U-horizontal / V-vertical on the side faces — the
         // reason the ring is reversed rather than the side vectors swapped.
         let side = &oriented.uvs[..4];
@@ -10716,7 +10779,8 @@ mod tests {
     /// towers, gatehouses, buildings, fixtures, bridge piers, the ropewalk). The
     /// navigation bake subtracts these, so the walkable surface is the true
     /// complement of the collision world. Overhead structures (the bridges, the
-    /// malt-house) are absent because their collider starts above head height.
+    /// malt-house) are absent because their collider starts above head height. A
+    /// house in `carved::CARVED` is written whole.
     ///
     /// Run when scene collision changes:
     ///   cargo test export_collision_footprints -- --ignored --nocapture
@@ -10726,11 +10790,7 @@ mod tests {
     #[ignore = "writes an asset; run manually when scene collision changes"]
     fn export_collision_footprints() {
         let collision = built_collision_world();
-        let footprints: Vec<Vec<[f32; 2]>> = collision
-            .solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI)
-            .into_iter()
-            .map(|poly| poly.into_iter().map(|p| [p.x, p.y]).collect())
-            .collect();
+        let footprints = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
         let doc = serde_json::json!({
             "walk_band": [WALK_BAND_LO, WALK_BAND_HI],
             "note": "XZ footprints of colliders overlapping the standing player's \
@@ -11387,6 +11447,34 @@ mod tests {
             for (_, facing, along) in faces(&roof) {
                 assert!(along > 0.9 && facing.y > 0.0, "{id}: a roof faces down");
             }
+            // The glass, the door and what stands round them.
+            let mut openings = doors.clone();
+            for side in openings.iter_mut().filter(|side| !side.is_empty()) {
+                side.push(FacadeOpening {
+                    center_y: 4.0,
+                    height: 1.2,
+                    kind: OpeningKind::Window { shutters: false },
+                    ..side[0]
+                });
+            }
+            let [mut glass, mut rooms, mut leaves, mut frames] =
+                [(); 4].map(|_| MeshData::default());
+            add_facade_openings_on(
+                &mut glass,
+                &mut rooms,
+                &mut leaves,
+                &mut frames,
+                &mut shutters::Shutters::default(),
+                polygon,
+                &openings,
+                &CutMarginProfile::default(),
+            );
+            for (kind, mesh) in [("pane", &glass), ("door", &leaves), ("frame", &frames)] {
+                assert!(!mesh.indices.is_empty(), "{id}: no {kind}");
+                for (_, _, along) in faces(mesh) {
+                    assert!(along > 0.9, "{id}: a {kind} is wound against its normal");
+                }
+            }
             let foot = walls.positions.iter().map(|p| p[1]).fold(6.0, f32::min);
             assert!(foot < SOIL_Y, "{id}: the wall ends at {foot}");
 
@@ -11422,6 +11510,107 @@ mod tests {
             let low = walls.positions.iter().map(|p| p[1]).fold(9.0, f32::min);
             assert_eq!(low, bottom);
         }
+    }
+
+    /// What is smooth mirrors the light in the shade, which comes from everywhere. For that
+    /// the streets of a wet night were lighter than the walls, as if it had snowed.
+    #[test]
+    fn a_wet_street_is_darker_than_the_walls_along_it() {
+        // What the ambient light alone gives back towards an eye that sees the surface at so
+        // many degrees: `ambient_light` and `F_AB` of `bevy_pbr`. `picture` is the mean of
+        // the texture.
+        let seen = |material: &StandardMaterial, picture: f32, degrees: f32| {
+            let slope = degrees.to_radians().sin();
+            let mirror = |roughness: f32| {
+                let r = roughness * Vec4::new(-1.0, -0.0275, -0.572, 0.022)
+                    + Vec4::new(1.0, 0.0425, 1.04, -0.04);
+                let a = (r.x * r.x).min((-9.28 * slope).exp2()) * r.x + r.y;
+                (Vec2::new(-1.04, 1.04) * a + Vec2::new(r.z, r.w)).max(Vec2::splat(0.00005))
+            };
+            let colour = material.base_color.to_linear().luminance() * picture;
+            let metal = material.metallic;
+            let front = 0.16 * material.reflectance.powi(2) * (1.0 - metal) + colour * metal;
+            let (own, sheen) = (mirror(1.0), mirror(material.perceptual_roughness));
+            colour * (1.0 - metal) * own.x
+                + own.y
+                + (front * sheen.x + sheen.y) * (3.0 * 50.0 * 0.33 * front).min(1.0)
+        };
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)))
+            .init_asset::<Mesh>()
+            .init_asset::<Image>()
+            .init_asset::<StandardMaterial>()
+            .init_resource::<ClearColor>()
+            .init_resource::<GlobalAmbientLight>()
+            .add_plugins(WeatherPlugin::new(WeatherSettings {
+                volumetric_fog: false,
+                quality: "low".into(),
+                ..default()
+            }));
+        let world = app.world_mut();
+        let city = world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+            let server = world.resource::<AssetServer>();
+            let city = create_materials(server, &mut materials, &mut Assets::default());
+            let masonry = coswald::Stuff::new(server, &mut materials);
+            world.insert_resource(reactive_materials(&city, &masonry, &materials));
+            city
+        });
+        let grounds = [
+            ("the soil", &city.ground, 0.10),
+            ("a yard", &city.yard, 0.10),
+            ("the cobbles", &city.cobbles, 0.11),
+            ("the flags", &city.paving, 0.19),
+            ("the bank of the Cut", &city.cut_margin, 0.19),
+            ("the Cut", &city.dry_cut, 0.34),
+        ];
+        let look = |app: &App, handle: &Handle<StandardMaterial>, picture: f32| {
+            let materials = app.world().resource::<Assets<StandardMaterial>>();
+            let material = materials.get(handle).unwrap();
+            [2.0, 5.0, 10.0, 20.0, 45.0, 90.0].map(|degrees| seen(material, picture, degrees))
+        };
+        let dry = grounds.map(|(_, handle, picture)| look(&app, handle, picture));
+        let wall = look(&app, &city.plaster, 0.49)[5];
+
+        app.world_mut().resource_mut::<WorldWeatherState>().receive(
+            WeatherSample {
+                surface_wetness: 1.0,
+                ..WeatherSample::CLEAR
+            },
+            0.0,
+        );
+        let mut at = |hour: f64, brightness: f64| {
+            app.insert_resource(WorldClockState {
+                present: true,
+                fraction: hour / 24.0,
+                brightness,
+                ..default()
+            });
+            app.update();
+            let wet = grounds.map(|(_, handle, picture)| look(&app, handle, picture));
+            (wet, look(&app, &city.river, 1.0))
+        };
+        let (night, river) = at(22.0, 0.05);
+        for ((name, ..), (wet, dry)) in grounds.iter().zip(night.iter().zip(&dry)) {
+            for (wet, dry) in wet.iter().zip(dry) {
+                assert!(*wet < 0.5 * wall, "{name} at night: {wet}, a wall {wall}");
+                // It is not to be lost in the dark either.
+                assert!(
+                    (0.5..1.3).contains(&(wet / dry)),
+                    "{name}: {wet}, dry {dry}"
+                );
+            }
+        }
+        assert!(
+            river.iter().all(|seen| *seen < wall),
+            "the river: {river:?}"
+        );
+        let (rain, river) = at(12.0, 1.0);
+        for ((name, ..), wet) in grounds.iter().zip(&rain) {
+            assert!(wet.iter().all(|wet| *wet < wall), "{name} by day: {wet:?}");
+        }
+        assert!(river[0] > wall, "by day the river shows the sky");
     }
 
     /// The grime is laid on top of the brush, so a wall without it is the brush.
@@ -11534,15 +11723,14 @@ mod tests {
                 "modest bell tower",
                 "parish tower reserve",
                 "bell-stage",
-                "Mortared Ilvane Chapel",
             ];
             if church.iter().any(|part| name.contains(part)) {
                 assert!((red / walls - HOUSE_STONE).abs() < 0.001, "{name}");
                 parts += 1;
             }
         }
-        // Five towers with four posts and four rails each, and the chapel's walled door.
-        assert_eq!(parts, 5 * 9 + 1);
+        // Five towers with four posts and four rails each.
+        assert_eq!(parts, 5 * 9);
     }
 
     /// The highest face of a mesh over a place, if it has one there.

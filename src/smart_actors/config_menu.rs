@@ -6,12 +6,14 @@
 //!
 //! Below them, one row per save slot with a Load button (D06). The list is
 //! read from the slots' header lines each time the menu opens, and scrolls
-//! under the settings, which stay on screen however many slots there are.
+//! under the settings, which stay on screen however many slots there are. It ends
+//! with how to come to the saves of the other city, if there are any.
 
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use cathedral_backends::save;
 
 use crate::config::PersistedConfig;
 use crate::fonts::CathedralFonts;
@@ -351,13 +353,14 @@ pub(super) fn refresh_save_slots(
             .with_child(note("Saving needs the actor engine, which config.ron disables."));
         return;
     };
-    let found = cathedral_backends::save::list_slots(&slots.dir);
+    let found = save::list_slots(&slots.dir);
     if found.is_empty() {
         commands
             .entity(list)
             .with_child(note("No saved cities yet. F6 saves this one; F9 loads it back."));
-        return;
     }
+    let other = save::other_city(&slots.dir);
+    let elsewhere = save::list_slots(&other.saves).len();
     commands.entity(list).with_children(|list| {
         for (slot, header) in found {
             list.spawn(Node {
@@ -402,6 +405,12 @@ pub(super) fn refresh_save_slots(
                     TextColor(hud::TEXT),
                 ));
             });
+        }
+        if elsewhere > 0 {
+            list.spawn(note(&format!(
+                "Saved in {}: {elsewhere}. To play there, start the game with CATHEDRAL_CITY={}.",
+                other.told, other.name
+            )));
         }
     });
 }
@@ -765,6 +774,58 @@ mod tests {
         assert_eq!(scrolled(&app), 246.0 * 36.0 - 600.0);
         turn(&mut app, 1000.0);
         assert_eq!(scrolled(&app), 0.0);
+    }
+
+    #[test]
+    fn the_menu_tells_how_to_come_to_the_saves_of_the_other_city() {
+        let level = std::env::temp_dir().join(format!("cathedral-menu-{}", std::process::id()));
+        let climbs = level.join("terraces");
+        std::fs::create_dir_all(&climbs).unwrap();
+        // The list reads no more of a slot than its first line.
+        let header = save::SlotHeader {
+            version: cathedral_sim::CHECKPOINT_VERSION,
+            label: cathedral_sim::CheckpointLabel {
+                day: 2,
+                office: cathedral_sim::Office::Dayspring,
+                area: None,
+            },
+            saved_at_unix: 0,
+        };
+        let line = serde_json::to_string(&header).unwrap() + "\n";
+        let told = |dir: &std::path::Path| -> Vec<String> {
+            let mut app = App::new();
+            app.insert_resource(ConfigMenuState { open: true })
+                .insert_resource(SaveSlots { dir: dir.into() })
+                .add_systems(Startup, spawn_config_menu)
+                .add_systems(Update, refresh_save_slots);
+            app.update();
+            let world = app.world_mut();
+            let rows = world
+                .query_filtered::<&Children, With<SaveSlotList>>()
+                .single(world)
+                .unwrap();
+            let texts = rows.into_iter().filter_map(|row| world.get::<Text>(*row));
+            texts.map(|text| text.0.clone()).collect()
+        };
+        let none = "No saved cities yet. F6 saves this one; F9 loads it back.";
+        assert_eq!(told(&climbs), [none]);
+        assert_eq!(told(&level), [none]);
+
+        for slot in ["quick", "evening"] {
+            std::fs::write(level.join(format!("{slot}.save")), &line).unwrap();
+        }
+        let level_ones = "Saved in the level city: 2. To play there, start the game with \
+                          CATHEDRAL_CITY=level.";
+        assert_eq!(told(&climbs), [none, level_ones]);
+        // Two rows with their buttons, and no word of another city.
+        assert!(told(&level).is_empty());
+
+        std::fs::write(climbs.join("quick.save"), &line).unwrap();
+        assert_eq!(told(&climbs), [level_ones]);
+        let climbing_one = "Saved in the city that climbs: 1. To play there, start the game with \
+                            CATHEDRAL_CITY=terraces.";
+        assert_eq!(told(&level), [climbing_one]);
+        let _ = std::fs::remove_dir_all(&level);
     }
 
     #[test]

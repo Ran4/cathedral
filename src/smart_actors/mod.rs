@@ -23,6 +23,7 @@ mod chat;
 mod clock;
 mod config_menu;
 pub mod custody;
+pub(crate) mod first_scene;
 mod hands;
 pub(crate) mod home_doors;
 mod hud;
@@ -54,6 +55,7 @@ use crate::{
     city::water::drips,
     config::WeatherSettings,
     ground::{City, Ground},
+    opening,
     weather::{WeatherLightning, WorldWeatherState},
 };
 
@@ -61,6 +63,7 @@ pub use area_debug::AreaDebugState;
 pub use chat::{ChatInputSet, ChatInputState};
 pub use clock::WorldClockState;
 pub use config_menu::ConfigMenuState;
+pub(crate) use hud::{ConnectionUiState, SmartActorHudState};
 pub use inventory_ui::InventoryUiState;
 pub use journal_ui::JournalUiState;
 pub use targeting::ActorFocus;
@@ -429,7 +432,7 @@ impl SmartActorsConfig {
 }
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum SmartActorSet {
+pub(crate) enum SmartActorSet {
     DrainBridge,
     ReconcileMirror,
     UpdateFocus,
@@ -441,6 +444,8 @@ pub struct SmartActorsPlugin {
     config: SmartActorsConfig,
     weather: WeatherSettings,
     saves: local_engine::SaveSettings,
+    /// Who stands somewhere else than on their sheet when a new city opens.
+    scene: &'static [first_scene::Standing],
 }
 
 /// Read-only signal for audio systems that should yield while dialogue is active.
@@ -527,6 +532,7 @@ impl SmartActorsPlugin {
             config,
             weather: WeatherSettings::default(),
             saves: local_engine::SaveSettings::default(),
+            scene: &[],
         }
     }
 
@@ -535,7 +541,14 @@ impl SmartActorsPlugin {
             config,
             weather,
             saves: local_engine::SaveSettings::default(),
+            scene: &[],
         }
+    }
+
+    /// Open a new city on this scene. Only the real game does, whose player begins before it.
+    pub fn opening_on(mut self, scene: &'static [first_scene::Standing]) -> Self {
+        self.scene = scene;
+        self
     }
 
     /// Start from this save slot instead of a fresh world (`CATHEDRAL_LOAD`,
@@ -665,13 +678,14 @@ impl Plugin for SmartActorsPlugin {
         }
 
         let city = app.world().get_resource::<City>().copied();
-        let city = city.unwrap_or_default();
+        let city = city.unwrap_or(City::Level);
         let saves = self.saves.clone().in_city(city);
         let (handle, inbox, worker, mut engine) =
             local_engine::spawn_in(city, &self.config, &self.weather, &saves);
         if let Some(ground) = app.world().get_resource::<Ground>() {
             engine.stand_on(ground.clone());
         }
+        engine.open_on(self.scene);
         app.insert_non_send(engine);
         home_doors::install(app);
         app.insert_resource(saving::SaveSlots { dir: saves.dir });
@@ -932,6 +946,9 @@ impl Plugin for SmartActorsPlugin {
                     // commands mid-set. Anything added here that does defer must
                     // re-examine this line.
                     .chain_ignore_deferred()
+                    // Behind the opening picture nobody takes a command off the
+                    // bridge, and the glances alone would fill it.
+                    .run_if(not(opening::is_up))
                     .in_set(SmartActorSet::CollectInput),
             )
             .add_systems(
@@ -1017,7 +1034,8 @@ impl Plugin for SmartActorsPlugin {
                         area_debug::update_actor_status_visibility,
                         actor_sheet::update_actor_sheet,
                         chat::update_chat_input_ui,
-                        hud::update_smart_actor_hud,
+                        // A word to the player keeps until it can be read.
+                        hud::update_smart_actor_hud.run_if(not(opening::is_dark)),
                     )
                         // The readers, in order, and again with no barrier
                         // between them: a sound effect is spawned already at its
@@ -1073,6 +1091,7 @@ impl Plugin for SmartActorsPlugin {
             (
                 hands::follow_hangman,
                 hands::follow_ox,
+                hands::follow_nave,
                 drips::follow.run_if(resource_exists::<drips::Drips>),
             )
                 .before_ignore_deferred(hands::reconcile_hand_props)
@@ -1341,7 +1360,10 @@ fn drain_bridge_messages(
                 spatial.await_restored_position(position, hot.time.elapsed_secs_f64());
             }
             bridge::BridgeEvent::Saved(Ok(message) | Err(message)) => hud.toast(message),
-            bridge::BridgeEvent::Loaded(Err(reason)) => hud.toast(truncate_owned(reason, 300)),
+            // It may tell how to start the city that has the save.
+            bridge::BridgeEvent::Loaded(Err(reason)) => {
+                hud.notice(truncate_owned(reason, 300), 10);
+            }
             bridge::BridgeEvent::Loaded(Ok(message)) => {
                 // A load replaced the engine (D06). The new world's first
                 // messages follow in this same drain and rebuild the mirror,
@@ -3797,7 +3819,6 @@ mod tests {
         app.world()
             .resource::<hud::SmartActorHudState>()
             .transient_text()
-            .map(str::to_string)
     }
 
     fn sim_player(app: &App) -> cathedral_sim::Vec3 {
@@ -3823,6 +3844,41 @@ mod tests {
             .query_filtered::<&model::ActorId, With<actors::ActorView>>()
             .iter(world)
             .any(|actor| actor.0 == id)
+    }
+
+    /// Neither the clock nor a word to the player passes behind the opening picture.
+    #[test]
+    fn nothing_begins_behind_the_opening_picture() {
+        let mut app = ready_fake_plugin_app();
+        let clock = |app: &App| {
+            let clock = app.world().resource::<clock::WorldClockState>();
+            (clock.day, clock.fraction)
+        };
+        app.insert_resource(opening::Opening::default());
+        app.update();
+        app.world_mut()
+            .resource_mut::<hud::SmartActorHudState>()
+            .notice("read me", 1);
+        let before = clock(&app);
+        for _ in 0..30 {
+            thread::sleep(Duration::from_millis(50));
+            app.update();
+        }
+        assert_eq!(clock(&app), before);
+        assert_eq!(toast(&app).as_deref(), Some("read me"));
+        for _ in 0..bridge::COMMAND_QUEUE_CAPACITY {
+            app.update();
+        }
+        app.world()
+            .resource::<bridge::BridgeHandle>()
+            .try_send(bridge::BridgeCommand::PlayerAttention { actor_id: None })
+            .expect("the bridge has room for what happens next");
+
+        app.insert_resource(opening::Opening::Gone);
+        update_until(&mut app, "the clock", |app| clock(app) > before);
+        update_until(&mut app, "the word to go", |app| {
+            toast(app).as_deref() != Some("read me")
+        });
     }
 
     /// R3 (D06, D08 Q5): save, keep playing, load — inside the running game.

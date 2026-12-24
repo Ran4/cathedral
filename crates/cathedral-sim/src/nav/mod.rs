@@ -35,7 +35,8 @@ mod local;
 pub(crate) mod local_tests;
 pub mod residents;
 pub(crate) mod terraces;
-pub use local::{LocalPathBudget, LocalRoute};
+pub(crate) use local::LANTHORN;
+pub use local::{LocalPathBudget, LocalRoute, in_the_nave};
 pub use residents::{ResidentPatch, ResidentPlaces, StandingSpot};
 
 /// The height every NPC walks at: `PLAYER_SPAWN.y` in `controller.rs`. Baked
@@ -663,6 +664,10 @@ impl NavData {
     /// smallest `(distance², index)` pair, which is exactly what a sweep in
     /// index order with a strict `<` picks.
     pub fn nearest_node(&self, x: f64, z: f64) -> Option<usize> {
+        // From the nave of the Lanthorn any other lies across a wall.
+        if let Some(door) = self.nave_door(Vec3::new(x, WALK_Y, z)) {
+            return Some(door);
+        }
         if let Some(index) = &self.node_index
             && let Some(node) = index.nearest(&self.nodes, x, z)
         {

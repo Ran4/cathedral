@@ -414,7 +414,7 @@ pub(super) fn update_journal_ui(
     for (mut node, mut text) in &mut notices {
         let line = hud_state.transient_text().unwrap_or_default();
         if text.0 != line {
-            text.0 = line.to_string();
+            text.0.clone_from(&line);
         }
         show(&mut node, !line.is_empty());
     }

@@ -118,21 +118,7 @@ fn material(world: &World, entity: Entity) -> &StandardMaterial {
 /// extracts, including the occlusion and exposure settings.
 #[test]
 fn compositor_tracks_clouds_camera_and_phase_then_restores_the_sun() {
-    let mut app = App::new();
-    app.add_plugins(MinimalPlugins)
-        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-            250,
-        )))
-        .init_resource::<Assets<Mesh>>()
-        .init_resource::<Assets<Image>>()
-        .init_resource::<Assets<StandardMaterial>>()
-        .init_resource::<ClearColor>()
-        .init_resource::<GlobalAmbientLight>()
-        .add_plugins(WeatherPlugin::new(WeatherSettings {
-            volumetric_fog: false,
-            quality: "low".into(),
-            ..default()
-        }));
+    let mut app = under_the_sky(Duration::from_millis(250));
     let key = app
         .world_mut()
         .spawn((
@@ -308,18 +294,11 @@ fn compositor_tracks_clouds_camera_and_phase_then_restores_the_sun() {
     assert!(ray.distance(noon.rotation * Vec3::NEG_Z) < 0.00001);
 }
 
-/// What the ambient light alone gives a grey wall in full shade, in candela per square
-/// metre, and its colour.
-fn in_the_shade(app: &App) -> LinearRgba {
-    let ambient = app.world().resource::<GlobalAmbientLight>();
-    ambient.color.to_linear() * ambient.brightness
-}
-
-#[test]
-fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
+/// The weather and its light alone, with so much time from one frame to the next.
+fn under_the_sky(frame: Duration) -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
-        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(60)))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(frame))
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<Image>>()
         .init_resource::<Assets<StandardMaterial>>()
@@ -330,6 +309,19 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
             quality: "low".into(),
             ..default()
         }));
+    app
+}
+
+/// What the ambient light alone gives a grey wall in full shade, in candela per square
+/// metre, and its colour.
+fn in_the_shade(app: &App) -> LinearRgba {
+    let ambient = app.world().resource::<GlobalAmbientLight>();
+    ambient.color.to_linear() * ambient.brightness
+}
+
+#[test]
+fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
+    let mut app = under_the_sky(Duration::from_secs(60));
     let overcast = WeatherTimeline::new(WeatherConfig {
         mode: WeatherMode::Forced(WeatherKind::Overcast),
         ..default()
@@ -400,25 +392,38 @@ fn the_dusk_is_no_darker_than_the_night_after_it() {
     }
 }
 
+/// Behind the atmosphere it is never darker than under the full moon at ten, from the sunset
+/// until then. Nor is it much darker on a night with no moon.
+#[test]
+fn the_sky_does_not_go_black_before_the_moon_is_up() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let sky = |app: &mut App, day: i64, hour: f64| {
+        app.insert_resource(clock(day, hour));
+        app.update();
+        app.world()
+            .resource::<ClearColor>()
+            .0
+            .to_linear()
+            .luminance()
+    };
+    let night = sky(&mut app, 2, 22.0);
+    for quarter in 0..12 {
+        let hour = 19.0 + f64::from(quarter) / 4.0;
+        let level = sky(&mut app, 2, hour);
+        assert!(level > night, "{hour}: {level}");
+    }
+    let moonless = sky(&mut app, 16, 22.0);
+    assert!(moonless > night * 0.75, "{moonless} and {night}");
+}
+
 /// Beside the lamps of a room, whoever stands there would shine blue. The light goes slowly
 /// for who walks in through the west door, and at once for who is set down inside.
 #[test]
 fn the_light_of_the_night_stays_in_the_street() {
-    let mut app = App::new();
-    app.add_plugins(MinimalPlugins)
-        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-            250,
-        )))
-        .init_resource::<Assets<Mesh>>()
-        .init_resource::<Assets<Image>>()
-        .init_resource::<Assets<StandardMaterial>>()
-        .init_resource::<ClearColor>()
-        .init_resource::<GlobalAmbientLight>()
-        .add_plugins(WeatherPlugin::new(WeatherSettings {
-            volumetric_fog: false,
-            quality: "low".into(),
-            ..default()
-        }));
+    let mut app = under_the_sky(Duration::from_millis(250));
     let camera = app
         .world_mut()
         .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()))
@@ -457,21 +462,7 @@ fn the_light_of_the_night_stays_in_the_street() {
 
 #[test]
 fn the_sun_is_not_seen_through_a_closed_sky() {
-    let mut app = App::new();
-    app.add_plugins(MinimalPlugins)
-        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-            250,
-        )))
-        .init_resource::<Assets<Mesh>>()
-        .init_resource::<Assets<Image>>()
-        .init_resource::<Assets<StandardMaterial>>()
-        .init_resource::<ClearColor>()
-        .init_resource::<GlobalAmbientLight>()
-        .add_plugins(WeatherPlugin::new(WeatherSettings {
-            volumetric_fog: false,
-            quality: "low".into(),
-            ..default()
-        }));
+    let mut app = under_the_sky(Duration::from_millis(250));
     let key = app
         .world_mut()
         .spawn((Sun, DirectionalLight::default()))
