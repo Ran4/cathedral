@@ -710,7 +710,7 @@ impl Sources {
                     ..paving(
                         &city.paving,
                         Laid::Worked,
-                        [0.72, 0.71, 0.70],
+                        [0.75, 0.70, 0.62],
                         WetResponse::PAVING,
                     )
                 },

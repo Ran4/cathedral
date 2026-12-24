@@ -283,7 +283,7 @@ class Artist:
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, worked=5)
         if self.new and name in kinds:
-            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), worked=(0.876, 0.871, 0.866)).get(name, (1, 1, 1))
+            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), worked=(0.881, 0.855, 0.809)).get(name, (1, 1, 1))
             dirt = self.muck * dict(paving=1.15, margin=1.35).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},
