@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
+from terraces import Terraces  # noqa: E402
 from town import Town  # noqa: E402
 
 # Eye in the plan, yaw and pitch in degrees, and how high the eye is if not a man's.
@@ -32,8 +33,6 @@ VIEWS = {
     "T08": ((26, 239.3), (-70.24, 2)), "T14": ((-213.5, 215), (0, 3)), "T09": ((-251, 32), (-112.4, 1)),
     "wick": ((17, 273), (59.2, 1)), "maren": ((-178, -221), (45.7, 2)), "over": ((-20, 330), (0, -22), 40),
     "down": ((26, 239.3), (-70.24, -32)),
-    # A stair beside the wall of a terrace, put before the eye. The level city has none.
-    "steps": ((17, 273), (59.2, -9)),
 }
 
 
@@ -220,7 +219,7 @@ def look_to(eye, way, up=(0, 1, 0)):
 
 
 class Artist:
-    def __init__(self, tex, new, wet, hour, muck, night=False):
+    def __init__(self, tex, new, wet, hour, muck, night=False, city="terraces"):
         self.night = night
         self.device = wgpu.gpu.request_adapter_sync(power_preference="low-power", force_fallback_adapter=True).request_device_sync(
             required_features=["float32-filterable"] if False else [], required_limits={})
@@ -239,7 +238,7 @@ class Artist:
             self.stone = self.texture([Image.open(tex / f"street_stone_{k}.png") for k in range(3)], True)
             self.relief = self.texture([Image.open(tex / f"street_relief_{k}.png") for k in range(3)], False)
             self.weather = self.texture([Image.open(tex / "wall_weather_0.png")], False)
-            self.streets = self.texture([np.load(tex / "streets_level.npy")], False)
+            self.streets = self.texture([np.load(tex / f"streets_{city}.npy")], False)
         self.shadow = d.create_texture(size=(4096, 4096), format="depth32float", usage="RENDER_ATTACHMENT|TEXTURE_BINDING")
         self.frame = d.create_buffer(size=16 * 14, usage="UNIFORM|COPY_DST")
 
@@ -277,14 +276,15 @@ class Artist:
                    plaster=("plaster", (0.86, 0.81, 0.70), 0.9), fieldstone=("fieldstone", (0.72, 0.69, 0.65), 0.91), limestone=("limestone", (0.90, 0.87, 0.80), 0.82),
                    terracotta=("terracotta", (0.78, 0.70, 0.62), 0.88), slate=("slate", (0.72, 0.75, 0.78), 0.8), sills=("timber", (0.72, 0.65, 0.56), 0.88),
                    framing=(None, (0.075, 0.045, 0.028), 0.86), doors=(None, (0.075, 0.045, 0.028), 0.86), glass=(None, (0.08, 0.10, 0.115), 0.28))
+        old |= dict(coping=old["paving"], stairs=old["paving"], church=old["limestone"], terrace=old["fieldstone"], rail=old["sills"])
         picture, tint, rough = old.get(name, old["limestone"])
         if self.new and name == "framing":
             picture, tint, rough = old["sills"]
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
-        kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, worked=5)
+        kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, coping=5, stairs=5)
         if self.new and name in kinds:
-            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), worked=(0.881, 0.855, 0.809)).get(name, (1, 1, 1))
-            dirt = self.muck * dict(paving=1.15, margin=1.35).get(name, 1)
+            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), stairs=(0.881, 0.855, 0.809)).get(name, (1, 1, 1))
+            dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
@@ -294,10 +294,8 @@ class Artist:
             picture, tint, rough = old["limestone"]
             if self.new:
                 tint = [v * f for v, f in zip(tint, (0.70, 0.69, 0.67))]
-        if name == "rail":
-            picture, tint, rough = old["sills"]
-        if self.new and name in ("plaster", "fieldstone", "limestone", "kerb", "terracotta", "slate", "rail"):
-            keeps = 0.66 if name in ("fieldstone", "limestone", "kerb") else 1.0
+        if self.new and name in ("plaster", "fieldstone", "terrace", "limestone", "kerb", "terracotta", "slate", "rail"):
+            keeps = 0.66 if name in ("fieldstone", "terrace", "limestone", "kerb") else 1.0
             own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), self.wet, keeps))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
             return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, 0), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []
@@ -327,7 +325,8 @@ class Artist:
         layout = [{"array_stride": 56, "attributes": [{"format": f"float32x{n}", "offset": o * 4, "shader_location": k}
                                                        for k, (n, o) in enumerate(((3, 0), (3, 3), (2, 6), (2, 8), (4, 10)))]}]
         shadow_layout = [{"array_stride": 56, "attributes": [{"format": "float32x3", "offset": 0, "shader_location": 0}]}]
-        batches = [(name, mesh.array()) for name, mesh in town.m.items() if mesh.rows]
+        batches = [(name, mesh.array()) for name, mesh in town.m.items()]
+        batches = [(name, rows) for name, rows in batches if len(rows)]
         batches = [(name, d.create_buffer_with_data(data=v.tobytes(), usage="VERTEX"), len(v)) for name, v in batches]
         scale = 2
         colour = d.create_texture(size=(w * scale, h * scale), format="rgba16float", usage="RENDER_ATTACHMENT|COPY_SRC")
@@ -377,17 +376,18 @@ def main():
     p.add_argument("--night", action="store_true", help="in the light that the game has by night, without lamps")
     p.add_argument("--muck", type=float, default=1.0)
     p.add_argument("--size", default="1280x720")
+    p.add_argument("--city", default="terraces", choices=("terraces", "level"))
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night)
+    land = Terraces(a.tex / "terraces.npz") if a.city == "terraces" else None
+    artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night, a.city)
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
-        town = Town((x, z), 40 if name == "steps" else 170, not a.old)
-        if name == "steps":
-            town.terrace((x, z), yaw)
-        path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}{'-natt' if a.night else ''}.png"
-        artist.draw(town, (x, high[0] if high else 1.65, z), yaw, pitch, tuple(map(int, a.size.split("x"))), path)
-        print(path, {k: len(m.rows) // 3 for k, m in town.m.items()}, flush=True)
+        town = Town((x, z), 170, not a.old, land)
+        street = land.ground(complex(x, z)) if land else 0.0
+        path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}{'-natt' if a.night else ''}{'' if land else '-platt'}.png"
+        artist.draw(town, (x, street + (high[0] if high else 1.65), z), yaw, pitch, tuple(map(int, a.size.split("x"))), path)
+        print(path, {k: len(m.array()) // 3 for k, m in town.m.items()}, flush=True)
 
 
 if __name__ == "__main__":
