@@ -41,7 +41,12 @@ pub(super) fn build(cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) -> f32
         growth: Carving::new(4.),
     };
     paving(&mut lane.flags, cell, chapel, ground);
-    for (w, long) in [(&chapel[0], 34.), (&chapel[1], 51.), (&chapel[2], 34.), (&chapel[3], 51.)] {
+    for (w, long) in [
+        (&chapel[0], 34.),
+        (&chapel[1], 51.),
+        (&chapel[2], 34.),
+        (&chapel[3], 51.),
+    ] {
         threshold(&mut lane.flags, w, long, ground);
     }
     for (w, long) in [(&cell[0], 8.), (&cell[1], 19.), (&cell[2], 8.)] {
@@ -96,7 +101,10 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
             // Under the floor of a house nobody sees it.
             let middle = (corners[0] + corners[2]) / 2.;
             let within = |w: &Wall| (middle - w.at(0., 0., 0.).xz()).dot(w.out.xz()) < -0.6;
-            if near > 1.05 || within(&chapel[1]) || (within(&cell[0]) && within(&cell[1]) && within(&cell[2])) {
+            if near > 1.05
+                || within(&chapel[1])
+                || (within(&cell[0]) && within(&cell[1]) && within(&cell[2]))
+            {
                 continue;
             }
             let first = m.mesh.positions.len();
@@ -146,8 +154,8 @@ fn threshold(m: &mut Carving, w: &Wall, long: f32, ground: &dyn Fn(Vec2) -> f32)
 /// hollowed it.
 fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
     const PARTS: [usize; 2] = [8, 4];
-    let (u, d) = ([7.95, 9.85], [0.12, 0.86]);
-    let middle = ground(w.at(8.9, 0., 0.5).xz()) + OVER;
+    let (u, d) = ([9.35, 11.2], [0.12, 0.86]);
+    let middle = ground(w.at(10.3, 0., 0.5).xz()) + OVER;
     let at = |i: usize, k: usize| {
         let (s, t) = (i as f32 / PARTS[0] as f32, k as f32 / PARTS[1] as f32);
         let (x, z) = ((s - 0.5) / 0.3, (t - 0.55) / 0.35);
@@ -157,7 +165,11 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
             0.
         };
         let high = 0.036 - 0.026 * (-x * x - z * z).exp() - edge;
-        w.at(u[0] + (u[1] - u[0]) * s, middle + high, d[0] + (d[1] - d[0]) * t)
+        w.at(
+            u[0] + (u[1] - u[0]) * s,
+            middle + high,
+            d[0] + (d[1] - d[0]) * t,
+        )
     };
     let first = m.mesh.positions.len();
     for i in 0..PARTS[0] {
@@ -166,22 +178,44 @@ fn worn_stone(m: &mut Carving, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
             let normal = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
             let normal = if normal.y < 0. { -normal } else { normal };
             // Inside one large stone of the picture.
-            m.face(corners, normal, corners.map(|p| {
-                let q = p - w.at(8.9, 0., 0.5);
-                vec2(4.55, 1.03) + vec2(q.dot(w.along), q.dot(w.out)) * 0.4
-            }));
+            m.face(
+                corners,
+                normal,
+                corners.map(|p| {
+                    let q = p - w.at(10.3, 0., 0.5);
+                    vec2(4.55, 1.03) + vec2(q.dot(w.along), q.dot(w.out)) * 0.4
+                }),
+            );
         }
     }
     let rim = |i: usize, k: usize| at(i, k) - Vec3::Y * 0.06;
     for i in 0..PARTS[0] {
         let end = PARTS[1];
         let corners = [at(i, end), at(i + 1, end), rim(i + 1, end), rim(i, end)];
-        m.face(corners, w.out, [vec2(4.5, 1.), vec2(4.6, 1.), vec2(4.6, 1.02), vec2(4.5, 1.02)]);
+        m.face(
+            corners,
+            w.out,
+            [
+                vec2(4.5, 1.),
+                vec2(4.6, 1.),
+                vec2(4.6, 1.02),
+                vec2(4.5, 1.02),
+            ],
+        );
     }
     for (i, side) in [(0, -1.), (PARTS[0], 1.)] {
         for k in 0..PARTS[1] {
             let corners = [at(i, k), at(i, k + 1), rim(i, k + 1), rim(i, k)];
-            m.face(corners, w.along * side, [vec2(4.5, 1.), vec2(4.6, 1.), vec2(4.6, 1.02), vec2(4.5, 1.02)]);
+            m.face(
+                corners,
+                w.along * side,
+                [
+                    vec2(4.5, 1.),
+                    vec2(4.6, 1.),
+                    vec2(4.6, 1.02),
+                    vec2(4.5, 1.02),
+                ],
+            );
         }
     }
     for colour in &mut m.mesh.colors[first..] {
@@ -208,8 +242,8 @@ fn card(m: &mut Carving, corners: [Vec3; 4], normal: Vec3, corner: Vec2, size: V
 fn leaves(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) -> f32) {
     m.brush([1., 1., 1.]);
     let runs: [(&Wall, Span, f32, f32); 6] = [
-        (&cell[1], [0., 11.], 0., 0.95),
-        (&cell[1], [11., 19.], -0.4, 1.35),
+        (&cell[1], [0., 12.3], 0., 0.95),
+        (&cell[1], [12.3, 19.], -0.4, 1.35),
         (&cell[2], [2., 8.], 0., 1.1),
         (&cell[0], [0., 6.], 0., 0.9),
         (&chapel[1], [0., 16.5], -0.42, 1.2),
@@ -223,7 +257,12 @@ fn leaves(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
                 p.with_y(ground(w.at(u, 0., d.max(0.08)).xz()) + OVER + 0.010)
             };
             let half = if chance(r, i) > 0. { 0. } else { 1. };
-            let corners = [at(a, near + reach), at(b, near + reach), at(b, near), at(a, near)];
+            let corners = [
+                at(a, near + reach),
+                at(b, near + reach),
+                at(b, near),
+                at(a, near),
+            ];
             card(m, corners, Vec3::Y, vec2(2. + half, 0.), vec2(b - a, 2.));
         }
     }
@@ -249,11 +288,11 @@ fn weeds(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) 
         }
     };
     let low = [
-        (&cell[1], 11.95, -0.2, 0.62),
-        (&cell[1], 13.2, -0.28, 0.48),
-        (&cell[1], 16.4, -0.22, 0.72),
+        (&cell[1], 13.25, -0.2, 0.62),
+        (&cell[1], 14.5, -0.28, 0.48),
+        (&cell[1], 17.3, -0.22, 0.72),
         (&cell[1], 18.7, -0.2, 0.55),
-        (&cell[1], 2.75, 0.1, 0.4),
+        (&cell[1], 2.62, 0.1, 0.4),
         (&cell[2], 2.3, 0.12, 0.6),
         (&cell[0], 5.7, 0.12, 0.7),
         (&chapel[1], 1.6, -0.25, 0.5),
@@ -268,7 +307,12 @@ fn weeds(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2) 
     ];
     for (i, (w, u, d, high)) in low.into_iter().enumerate() {
         let p = w.at(u, 0., d);
-        tuft(p.with_y(ground(w.at(u, 0., 0.08).xz()) + OVER), w.along, high, i);
+        tuft(
+            p.with_y(ground(w.at(u, 0., 0.08).xz()) + OVER),
+            w.along,
+            high,
+            i,
+        );
     }
 }
 
@@ -289,7 +333,12 @@ fn creepers(m: &mut Carving, chapel: &[Wall]) {
     for (i, (side, u, top, wide, long)) in hung.into_iter().enumerate() {
         let w = &chapel[side];
         let at = |u: f32, y: f32| w.at(u, y, -0.41);
-        let corners = [at(u, top - long), at(u + wide, top - long), at(u + wide, top), at(u, top)];
+        let corners = [
+            at(u, top - long),
+            at(u + wide, top - long),
+            at(u + wide, top),
+            at(u, top),
+        ];
         let (from, step) = if i % 2 == 0 { (0., 2.) } else { (2., -2.) };
         card(m, corners, w.out, vec2(from, 0.), vec2(step, 4.));
     }
@@ -297,7 +346,7 @@ fn creepers(m: &mut Carving, chapel: &[Wall]) {
 
 /// A basket of alms by the wall, under the shelf.
 pub(super) fn basket(b: &mut Works, w: &Wall) {
-    let at = w.at(8.50, 0.05, 0.19);
+    let at = w.at(9.98, 0.05, 0.19);
     let m = &mut b.wood;
     m.brush([2.6, 2.3, 1.9]);
     let mut rings: Vec<Span> = Vec::new();
@@ -314,20 +363,43 @@ pub(super) fn basket(b: &mut Works, w: &Wall) {
     // The handle, in one hoop.
     let hoop = Wall::new(at + Vec3::Y * 0.22, w.out);
     let path = half_ring(Vec2::ZERO, 0.165, 10);
-    sweep(m, &hoop, &path, &[vec2(-0.012, -0.01), vec2(-0.012, 0.01), vec2(0.012, 0.01), vec2(0.012, -0.01), vec2(-0.012, -0.01)]);
+    sweep(
+        m,
+        &hoop,
+        &path,
+        &[
+            vec2(-0.012, -0.01),
+            vec2(-0.012, 0.01),
+            vec2(0.012, 0.01),
+            vec2(0.012, -0.01),
+            vec2(-0.012, -0.01),
+        ],
+    );
     // A cloth over whatever is in it.
     let m = &mut b.plaster;
     m.brush([0.55, 0.52, 0.47]);
-    lathe(m, at + Vec3::Y * 0.17, &[[0.142, 0.], [0.12, 0.045], [0.07, 0.085], [0.0, 0.10]], 9);
+    lathe(
+        m,
+        at + Vec3::Y * 0.17,
+        &[[0.142, 0.], [0.12, 0.045], [0.07, 0.085], [0.0, 0.10]],
+        9,
+    );
 }
 
 /// What stands in front of the walls below a man's height, as solids: along the wall, up
-/// from the floor and out of it.
+/// from the floor and out of it. All of it is within the quarter of a metre by the wall
+/// where nobody walks.
 pub(super) const LOW_SOLIDS: [[Span; 3]; 6] = [
-    [[7.2, 7.7], [SOIL, 3.8], [-0.1, 0.12]],
-    [cell::SHELF[0], [1.14, cell::SHELF[1][1]], [-0.1, cell::SHELF[2][1]]],
-    [[8.32, 8.68], [SOIL, 0.32], [-0.1, 0.36]],
-    [[2.88, 3.72], [SOIL, 2.1], [-0.1, 0.24]],
-    [[10.44, 14.95], [SOIL, 3.1], [-0.1, 0.19]],
-    [[17.2, 18.75], [SOIL, 3.], [-0.1, 0.15]],
+    [[7.73, 8.23], [SOIL, 3.8], [-0.1, 0.12]],
+    [
+        cell::SHELF[0],
+        [1.14, cell::SHELF[1][1]],
+        [-0.1, cell::SHELF[2][1]],
+    ],
+    [[9.80, 10.16], [SOIL, 0.32], [-0.1, 0.36]],
+    [[2.62, 3.46], [SOIL, 2.1], [-0.1, 0.24]],
+    [[11.74, 15.9], [SOIL, 3.1], [-0.1, 0.19]],
+    [[17.5, 18.9], [SOIL, 3.], [-0.1, 0.15]],
 ];
+/// The same on the short wall to the east.
+pub(super) const EAST_SOLIDS: [[Span; 3]; 1] = [[[2.4, 5.7], [SOIL, 3.5], [-0.1, 0.21]]];

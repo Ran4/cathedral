@@ -260,10 +260,8 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
         "Blocked dry arch of the Old Sluice",
         &on_house("named_old_sluice"),
     );
-    follow(
-        "Mortared Ilvane Chapel door",
-        &on_house("named_ilvane_chapel"),
-    );
+    follow("Ilvane ashlar", &on_house("named_ilvane_chapel"));
+    follow("Ilvane candle", &on_house("named_anchorhold"));
     eprintln!("M2_TOWN City names={}", raised.len());
 }
 

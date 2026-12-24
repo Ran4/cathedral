@@ -37,7 +37,7 @@ pub(super) const ARCH: [f32; 3] = [1.16, 1.18, 1.2];
 pub(super) const FILL: [f32; 3] = [0.98, 0.98, 0.97];
 pub(super) const ROUGH: [f32; 3] = [0.80, 0.79, 0.78];
 /// Oak that has stood out in the rain.
-pub(super) const WEATHERED: [f32; 3] = [1.9, 2.05, 2.25];
+pub(super) const WEATHERED: [f32; 3] = [2.1, 2.4, 2.8];
 pub(super) const TARRED: [f32; 3] = [0.85, 0.85, 0.85];
 
 /// Everything under the chisel, one batch to a material.
@@ -48,6 +48,8 @@ pub(super) struct Works {
     pub(super) plaster: Carving,
     pub(super) slate: Carving,
     pub(super) iron: Carving,
+    /// The inside of the cell, which has a material of its own.
+    pub(super) room: Carving,
 }
 
 impl Works {
@@ -59,7 +61,20 @@ impl Works {
             plaster: Carving::new(PLASTER_M),
             slate: Carving::new(SLATE_M),
             iron: Carving::new(1.),
+            room: Carving::new(RUBBLE_M),
         }
+    }
+
+    pub(super) fn batches(&mut self) -> [&mut Carving; 7] {
+        [
+            &mut self.ashlar,
+            &mut self.rubble,
+            &mut self.wood,
+            &mut self.plaster,
+            &mut self.slate,
+            &mut self.iron,
+            &mut self.room,
+        ]
     }
 }
 
@@ -224,12 +239,7 @@ pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, se
                 w.at(a.x, a.y, edge),
             ],
             w.out + out,
-            [
-                picture(face[i]),
-                picture(face[j]),
-                picture(b),
-                picture(a),
-            ],
+            [picture(face[i]), picture(face[j]), picture(b), picture(a)],
         );
         let back = (edge - d[0]).min(0.3);
         let inward = vec2(0., back * 0.5);
@@ -295,7 +305,11 @@ pub(super) fn voussoirs(
     let n = (long / each).round().max(3.) as usize;
     let places = paces(path, n);
     // What shows in the joints.
-    let bed = [vec2(0.012, d[0]), vec2(0.012, d[1] - 0.05), vec2(wide, d[1] - 0.05)];
+    let bed = [
+        vec2(0.012, d[0]),
+        vec2(0.012, d[1] - 0.05),
+        vec2(wide, d[1] - 0.05),
+    ];
     let before = m.mesh.brush;
     m.brush([0.32, 0.31, 0.29]);
     sweep(m, w, path, &bed);
@@ -306,7 +320,13 @@ pub(super) fn voussoirs(
         let far = wide * (1. + 0.09 * chance(seed, i));
         let out = d[1] + 0.012 * chance(seed + 7, i);
         let (a, b) = (a + joint, b - joint);
-        dressed(m, w, [a, b, b + y * far, a + x * far], [d[0], out], seed + i);
+        dressed(
+            m,
+            w,
+            [a, b, b + y * far, a + x * far],
+            [d[0], out],
+            seed + i,
+        );
     }
 }
 
@@ -364,7 +384,12 @@ pub(super) fn beam(m: &mut Carving, [a, b]: [Vec3; 2], half: Span, face: Vec3, s
         let middle = a.lerp(b, share) + (over + side * 0.6) * (bow * 4. * share * (1. - share));
         let thick = 1. + 0.07 * chance(seed + k, 2);
         let (x, z) = (side * half[0] * thick, over * half[1] * thick);
-        [middle - x + z, middle + x + z, middle + x - z, middle - x - z]
+        [
+            middle - x + z,
+            middle + x + z,
+            middle + x - z,
+            middle - x - z,
+        ]
     };
     let start = vec2(0.19 + 0.39 * (seed % 9) as f32, 0.37 * (seed % 7) as f32);
     let wide = [half[0], half[1], half[0], half[1]].map(|h| 2. * h);
@@ -458,7 +483,13 @@ pub(super) fn mended(
     }
     for share in [0.22, 0.78] {
         let at = corner + up * (tall * share) + out * 0.105;
-        beam(m, [at, at + along * (0.26 * n as f32)], [0.05, 0.02], out, seed + 3);
+        beam(
+            m,
+            [at, at + along * (0.26 * n as f32)],
+            [0.05, 0.02],
+            out,
+            seed + 3,
+        );
     }
 }
 
