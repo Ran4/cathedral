@@ -50,7 +50,7 @@ fn weathered(plain: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f3
     // goes in a few places at a time: low down where the street splashes, and where water runs.
     let torn = 0.44 * near.r + 0.42 * far.r + 0.05 * (near.g - 0.5) + 0.24 * run
         + 0.30 * (1.0 - smoothstep(0.2, 2.4, high));
-    let hole = mix(1.16, 0.78, age);
+    let hole = mix(1.12, 0.64, age);
     let gone = washed * smoothstep(hole, hole + 0.014, torn);
     let lip = washed * smoothstep(hole - 0.045, hole, torn) * (1.0 - gone);
     let daub = plain * vec3(0.66, 0.575, 0.475) * (0.72 + 0.56 * near.a);
@@ -85,8 +85,8 @@ fn mossy(plain: vec3<f32>, at: vec2<f32>, age: f32) -> vec3<f32> {
     let thread = smoothstep(0.35, 0.80, near.g);
     colour *= 1.0 - (0.18 + 0.34 * age) * thread * far.a;
     // Moss grows in patches, thickest on an old roof.
-    let grown = smoothstep(0.0, 0.10, 0.5 * near.r + 0.5 * far.r - mix(0.98, 0.56, age));
-    colour = mix(colour, vec3(0.046, 0.050, 0.022) * (0.6 + 0.9 * near.a), 0.72 * grown);
+    let grown = smoothstep(0.0, 0.22, 0.45 * near.r + 0.40 * far.r + 0.15 * near.a - mix(0.94, 0.55, age));
+    colour = mix(colour, vec3(0.040, 0.039, 0.021) * (0.55 + 0.9 * near.a), 0.72 * grown);
     // Here and there new tiles have been laid among the old.
     let mend = 1.0 - smoothstep(0.10, 0.12, 0.45 * near.r + 0.55 * far.r);
     return mix(colour, plain * vec3(1.55, 1.30, 1.10), 0.65 * mend);

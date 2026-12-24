@@ -327,14 +327,16 @@ impl Before {
         wall(bases, self.base, WallKind::Fieldstone);
         for (kind, mesh) in roofs.iter_mut() {
             let from = self.roofs.get(kind).copied().unwrap_or(0);
-            // Slate and straw have one colour, lighter here and darker there.
+            // Slate and straw have one colour, lighter here and darker there. The slate is
+            // greyer than it was made.
             let dim = look.stone[1] / super::HOUSE_STONE;
             times(
                 mesh,
                 from,
                 match kind {
                     RoofKind::Terracotta => look.roof,
-                    RoofKind::Slate | RoofKind::Thatch => [dim; 3],
+                    RoofKind::Slate => [dim * 1.40, dim * 1.10, dim * 0.80],
+                    RoofKind::Thatch => [dim; 3],
                 },
             );
             for (colour, picture) in mesh.colors.iter_mut().zip(&mut mesh.uvs).skip(from) {
@@ -516,14 +518,14 @@ impl Sources {
                     ..paving(
                         &city.paving,
                         Laid::Flags,
-                        [0.603, 0.553, 0.477],
+                        [0.580, 0.553, 0.505],
                         WetResponse::PAVING,
                     )
                 },
                 paving(
                     &city.cut_margin,
                     Laid::Flags,
-                    [0.477, 0.434, 0.367],
+                    [0.460, 0.434, 0.390],
                     WetResponse::PAVING,
                 ),
                 Paving {
@@ -531,7 +533,7 @@ impl Sources {
                     ..paving(
                         &city.dry_cut,
                         Laid::Cut,
-                        [0.620, 0.554, 0.441],
+                        [0.540, 0.505, 0.440],
                         WetResponse::GROUND,
                     )
                 },

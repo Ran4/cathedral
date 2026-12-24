@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Pågår på `vertical/t10-gator`. Inget är byggt eller sett i spelet.
+Status: 2026-12-24 · Skrivet på `vertical/t10-gator`, med prov. Inget är byggt eller sett i spelet.
 
 # M12 · Gator och puts
 
@@ -26,22 +26,27 @@ görs av `scripts/gator/mask.py` ur planen, dörrarna och terrassernas murar:
 |---|---|
 | Gator och gränder, ut till husen längs dem | grov gatsten |
 | Framför portar, längs bodar och krogar, runt torgen, The Cuts bankar | hällar |
-| The Cut | stora hällar med lera och hjulspår, i stället för ljus sand |
+| The Cut | packad lera över gammal sten, med fyra hjulspår, i stället för ljus sand |
+| Gångvägarna mellan husen, inne i kvarteren | gatsten, smalare än längs gatorna |
 | Gårdar mer än 5,5–9 m från en gata, utanför stadsmuren | jord |
 | Gatorna innanför stadsmuren | sten i mitten, jord på sidorna |
 
-Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor. Pölar står i rännstenen
+Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
+väggfoten. Pölar står i rännstenen
 och blir fler när det regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
 samma värden som `weather/materials.rs` räknar fram för dagens gatsten och hällar.
 
 ## Putsen och timret
 
 * **En ton per hus** ur husets id: gammal vit kalk, grädde, ockra, grå kalk, umbra, tegeldamm, sot
-  och grön jord. Listan står i `src/city/gator.rs`.
+  och grön jord. Listan står i `src/city/gator.rs`. Ungefär var tredje hus är omskött: ljusare
+  och nästan helt.
 * **Väder på väggen** (`assets/shaders/walls.wgsl`): puts som släppt eller lagats, rinnmärken under
-  fönster och takfot, stänk från gatan. Hur mycket beror på husets ålder, också ur dess id.
+  fönster och takfot, stänk från gatan. Putsen släpper mest nedtill och där vatten rinner. Hur
+  mycket beror på husets ålder, också ur dess id.
 * **Timret** får träets ådring och fyra åldrar, från tjärat till silvergrått. I dag är det helt svart.
-* **Taken** får fem toner.
+* **Taken** får sex toner, sot, mossa på de gamla och nylagda pannor här och där. Skiffern är
+  gråare än förut.
 
 ## Gränser
 
@@ -58,4 +63,6 @@ städerna. Inga nya ritanrop per hus, och högst 0,3 ms mer per bildruta i hela 
 
 ## Prov
 
-Skrivs i samma steg som koden, i `src/city/gator/tests.rs`.
+`src/city/gator/tests.rs`: grannar skiljer sig, regnet rinner under varje fönster utan att väggen
+får hål, varje vägg i båda städerna vet sin höjd över gatan, ådringen följer virket, kartorna
+stämmer med gator, dörrar och hus, och materialen följer regn och natt.

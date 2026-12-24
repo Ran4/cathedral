@@ -278,7 +278,7 @@ class Artist:
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3)
         if self.new and name in kinds:
-            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.935, 0.920, 0.885), paving=(0.80, 0.77, 0.72), margin=(0.72, 0.69, 0.64), cut=(0.81, 0.77, 0.695))[name]
+            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.935, 0.920, 0.885), paving=(0.785, 0.77, 0.74), margin=(0.71, 0.69, 0.66), cut=(0.76, 0.74, 0.695))[name]
             tint = wet(tone, 0.155 if self.night else 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.3, self.muck))}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
