@@ -162,50 +162,49 @@ const OUTFIT_TINT_BAND: usize = 8;
 const HOSE_TINT_BAND: usize = 4;
 const FACE_COUNT: usize = 38;
 
-/// Skin tone of each painted face, sampled from the portrait's forehead,
-/// cheeks and chin by `scripts/generate_npc_surface_maps.py`. The neck, the
-/// hands and bare forearms take their colour from here and match whichever face
-/// the actor drew — a mismatched hand is the single most
+/// Skin tone of each painted head (`tone` in scripts/figures/paint.py). The neck,
+/// the hands and bare forearms take their colour from here and match whichever
+/// face the actor drew — a mismatched hand is the single most
 /// obvious tell that a body is assembled from parts.
 const FACE_SKIN_TONES: [[f32; 3]; FACE_COUNT] = [
-    [0.567, 0.451, 0.312],
-    [0.524, 0.417, 0.308],
-    [0.684, 0.558, 0.402],
-    [0.645, 0.508, 0.344],
-    [0.539, 0.414, 0.284],
-    [0.661, 0.513, 0.347],
-    [0.652, 0.535, 0.392],
-    [0.727, 0.580, 0.427],
-    [0.644, 0.518, 0.364],
-    [0.621, 0.492, 0.358],
-    [0.663, 0.512, 0.373],
-    [0.691, 0.543, 0.369],
-    [0.664, 0.490, 0.308],
-    [0.656, 0.524, 0.331],
-    [0.707, 0.539, 0.372],
-    [0.667, 0.534, 0.375],
-    [0.645, 0.522, 0.369],
-    [0.547, 0.433, 0.306],
-    [0.633, 0.450, 0.320],
-    [0.590, 0.482, 0.353],
-    [0.683, 0.568, 0.413],
-    [0.655, 0.492, 0.319],
-    [0.588, 0.471, 0.338],
-    [0.425, 0.337, 0.229],
-    [0.582, 0.448, 0.319],
-    [0.564, 0.425, 0.298],
-    [0.561, 0.428, 0.298],
-    [0.613, 0.477, 0.361],
-    [0.606, 0.443, 0.320],
-    [0.645, 0.514, 0.375],
-    [0.575, 0.428, 0.298],
-    [0.583, 0.465, 0.345],
-    [0.548, 0.436, 0.311],
-    [0.602, 0.481, 0.352],
-    [0.597, 0.479, 0.315],
-    [0.654, 0.520, 0.359],
-    [0.625, 0.506, 0.358],
-    [0.673, 0.527, 0.359],
+    [0.533, 0.418, 0.288],
+    [0.578, 0.456, 0.331],
+    [0.599, 0.469, 0.327],
+    [0.557, 0.443, 0.309],
+    [0.594, 0.465, 0.331],
+    [0.582, 0.452, 0.309],
+    [0.594, 0.469, 0.336],
+    [0.640, 0.499, 0.357],
+    [0.537, 0.426, 0.305],
+    [0.603, 0.473, 0.340],
+    [0.586, 0.452, 0.327],
+    [0.632, 0.499, 0.349],
+    [0.537, 0.401, 0.257],
+    [0.561, 0.443, 0.296],
+    [0.561, 0.435, 0.296],
+    [0.561, 0.439, 0.305],
+    [0.594, 0.465, 0.322],
+    [0.578, 0.452, 0.322],
+    [0.533, 0.401, 0.279],
+    [0.594, 0.469, 0.331],
+    [0.619, 0.490, 0.344],
+    [0.533, 0.396, 0.257],
+    [0.545, 0.431, 0.309],
+    [0.594, 0.473, 0.340],
+    [0.623, 0.486, 0.344],
+    [0.640, 0.494, 0.349],
+    [0.632, 0.490, 0.344],
+    [0.636, 0.494, 0.357],
+    [0.632, 0.490, 0.349],
+    [0.640, 0.499, 0.357],
+    [0.627, 0.490, 0.344],
+    [0.603, 0.473, 0.340],
+    [0.590, 0.460, 0.327],
+    [0.619, 0.482, 0.340],
+    [0.566, 0.443, 0.301],
+    [0.553, 0.426, 0.292],
+    [0.574, 0.448, 0.314],
+    [0.553, 0.422, 0.283],
 ];
 
 // ---------------------------------------------------------------------------
@@ -239,9 +238,13 @@ pub(super) fn crowd_fade() -> VisibilityRange {
     }
 }
 
-/// The painting already carries some shade. Bare skin takes the sun full on, so
-/// darken its sampled tone a little to keep the match.
-const SKIN_SHADE: f32 = 0.84;
+/// Hands and arms see more sun and more work than a face: a little darker, and a little greyer.
+fn bare_skin(portrait: usize) -> Color {
+    let tone = FACE_SKIN_TONES[portrait];
+    let grey = tone[0] * 0.30 + tone[1] * 0.59 + tone[2] * 0.11;
+    let [r, g, b] = tone.map(|v| (v + (grey - v) * 0.08) * 0.90);
+    Color::srgb(r, g, b)
+}
 
 /// The head owns the skin bindings. A changed portrait can repaint the hands
 /// without querying every one of them on every revision. The neck and bare
@@ -417,6 +420,12 @@ pub(crate) fn setup_body_assets(
     clothes: Option<ResMut<Assets<figures::ClothesMaterial>>>,
     mut poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
 ) {
+    // All hands share one picture, and each sitter's skin colours it.
+    let hands = load_figure_texture(
+        &asset_server,
+        "textures/npc/skin.ktx2".into(),
+        ImageAddressMode::ClampToEdge,
+    );
     // One picture round each head: the painted portrait in front, the sitter's
     // own skin and hair behind it, and ears and eyes beneath.
     let portraits = std::array::from_fn(|index| {
@@ -425,7 +434,6 @@ pub(crate) fn setup_body_assets(
             format!("textures/npc/heads/head_{index:02}.ktx2"),
             ImageAddressMode::ClampToEdge,
         );
-        let [r, g, b] = FACE_SKIN_TONES[index].map(|v| v * SKIN_SHADE);
         Portrait {
             face: materials.add(StandardMaterial {
                 base_color_texture: Some(texture),
@@ -434,7 +442,8 @@ pub(crate) fn setup_body_assets(
                 ..default()
             }),
             skin: materials.add(StandardMaterial {
-                base_color: Color::srgb(r, g, b),
+                base_color: figures::undyed(bare_skin(index)),
+                base_color_texture: Some(hands.clone()),
                 perceptual_roughness: 0.70,
                 reflectance: 0.22,
                 ..default()

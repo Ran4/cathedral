@@ -21,7 +21,7 @@ use bevy::{
 use std::sync::LazyLock;
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/bodies.bin");
-const MAGIC: &[u8] = b"BODIES\x01\0";
+const MAGIC: &[u8] = b"BODIES\x02\0";
 /// Two builds of seven classes in three details, for each of the three shapes. Then the two hands
 /// in two details, and the two doing each thing in [`Doing`].
 const BODIES: usize = 7 * 2 * 3;
@@ -244,12 +244,18 @@ struct Palette {
     colours: [Vec4; COLOURS],
 }
 
+/// What to lay over the neutral grey of a picture for this colour to come out.
+pub(super) fn undyed(colour: Color) -> Color {
+    let neutral = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
+    let c = colour.to_linear();
+    Color::linear_rgb(c.red / neutral, c.green / neutral, c.blue / neutral)
+}
+
 impl Default for Palette {
     fn default() -> Self {
-        let neutral = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
         let over = |colour: Color| {
-            let c = colour.to_linear();
-            Vec4::new(c.red / neutral, c.green / neutral, c.blue / neutral, 1.0)
+            let c = undyed(colour).to_linear();
+            Vec4::new(c.red, c.green, c.blue, 1.0)
         };
         let dye = |[r, g, b]: Dye| over(Color::srgb_u8(r, g, b));
         let mut colours = [Vec4::ONE; COLOURS];
@@ -261,9 +267,8 @@ impl Default for Palette {
         for (slot, &colour) in colours.iter_mut().zip(cloth) {
             *slot = dye(colour);
         }
-        for (slot, tone) in colours[FIRST_SKIN..].iter_mut().zip(FACE_SKIN_TONES) {
-            let [r, g, b] = tone.map(|v| v * SKIN_SHADE);
-            *slot = over(Color::srgb(r, g, b));
+        for (portrait, slot) in colours[FIRST_SKIN..][..FACE_COUNT].iter_mut().enumerate() {
+            *slot = over(bare_skin(portrait));
         }
         let hats = LINEN.iter().chain(&WOOL).chain(&FELT);
         for (slot, &colour) in colours[FIRST_LINEN..].iter_mut().zip(hats) {
@@ -563,7 +568,7 @@ pub(super) fn busy_hand(doing: Doing, side: BodySide) -> Mesh {
 /// A hand with its fingers, and the shade between them as vertex colours. The back of it looks
 /// along +Z, and the thumb stands on the outside.
 fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
-    const STRIDE: usize = 14;
+    const STRIDE: usize = 18;
     let at = at_block(SHAPES * BODIES + shape * 2 + usize::from(side == BodySide::Right));
     let (count, indices) = (word(at), word(at + 4));
     let points = &PACK[at + 8..][..count * STRIDE];
@@ -584,7 +589,12 @@ fn shaped_hand(shape: usize, side: BodySide) -> Mesh {
             Mesh::ATTRIBUTE_NORMAL,
             each.clone().map(|b| direction(b).to_array()).collect::<Vec<_>>(),
         )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0_f32; 2]; count])
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_UV_0,
+            each.clone()
+                .map(|b| [14, 16].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0))
+                .collect::<Vec<_>>(),
+        )
         .with_inserted_attribute(
             Mesh::ATTRIBUTE_COLOR,
             each.map(|b| [10, 11, 12, 13].map(|k| f32::from(b[k]) / 127.0))

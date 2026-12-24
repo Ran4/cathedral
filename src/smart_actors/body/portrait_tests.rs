@@ -138,45 +138,34 @@ fn portraits_follow_the_real_families_and_generated_households_into_the_mirror()
 }
 
 #[test]
-fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
+fn portrait_textures_decode_and_the_heads_have_the_skin_of_their_hands() {
     use bevy::image::{CompressedImageFormats, ImageType};
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/textures/npc");
+    let open = |name: String, kind| {
+        let file = dir.join(name);
+        let bytes = std::fs::read(&file).unwrap();
+        let formats = CompressedImageFormats::NONE;
+        Image::from_buffer(&bytes, ImageType::Extension(kind), formats, true, default(), default())
+            .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+    };
     let mut paintings = HashSet::new();
     for (index, tone) in FACE_SKIN_TONES.iter().enumerate() {
-        let file = dir.join(format!("face_{index:02}.png"));
-        let image = Image::from_buffer(
-            &std::fs::read(&file).unwrap(),
-            ImageType::Extension("png"),
-            CompressedImageFormats::NONE,
-            true,
-            default(),
-            default(),
-        )
-        .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        assert_eq!(image.size(), UVec2::splat(256));
-        // Same four 14 × 14 px patches as generate_npc_surface_maps.py.
-        // Work in sRGB bytes, before the shader's lighting adjustments.
-        for (channel, &expected) in tone.iter().enumerate() {
-            let mut medians =
-                [(128_u32, 67_u32), (87, 141), (169, 141), (128, 195)].map(|(x, y)| {
-                    let mut patch = Vec::new();
-                    for v in y - 7..y + 7 {
-                        for u in x - 7..x + 7 {
-                            patch.push(image.pixel_bytes(UVec3::new(u, v, 0)).unwrap()[channel]);
-                        }
-                    }
-                    patch.sort_unstable();
-                    (f32::from(patch[97]) + f32::from(patch[98])) * 0.5
-                });
-            medians.sort_by(f32::total_cmp);
-            let sampled = (medians[1] + medians[2]) / 510.0;
-            assert!(
-                (sampled - expected).abs() <= 0.00051,
-                "{file:?} channel {channel}"
-            );
+        let portrait = open(format!("face_{index:02}.png"), "png");
+        assert_eq!(portrait.size(), UVec2::splat(256));
+        assert!(paintings.insert(portrait.data.unwrap()), "duplicate face_{index:02}");
+        // The patch of plain skin under the ears (`PLAIN_BOX` in scripts/figures/surface.py) has
+        // the sitter's tone, a shade darker, in sRGB bytes.
+        let head = open(format!("heads/head_{index:02}.ktx2"), "ktx2");
+        for (channel, (&expected, shade)) in tone.iter().zip([0.95, 0.92, 0.90]).enumerate() {
+            let mut patch: Vec<u8> = (470..506)
+                .flat_map(|y| (360..504).map(move |x| UVec3::new(x, y, 0)))
+                .map(|at| head.pixel_bytes(at).unwrap()[channel])
+                .collect();
+            patch.sort_unstable();
+            let sampled = f32::from(patch[patch.len() / 2]) / 255.0 / shade;
+            assert!((sampled - expected).abs() < 0.006, "head_{index:02} channel {channel}: {sampled}");
         }
-        assert!(paintings.insert(image.data.unwrap()), "duplicate {file:?}");
     }
 }
 

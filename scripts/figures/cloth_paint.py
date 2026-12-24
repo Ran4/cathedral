@@ -7,6 +7,7 @@ light and dark lie where the cloth goes out and in.
 
 import numpy as np
 
+import skin_paint
 from clothes import BELT, BOXES, Cut, Figure, SIZE, UPPER, waves
 from field import smoothstep
 from paint import blur, grain, resize
@@ -181,17 +182,8 @@ class Cloth:
     def limbs(self):
         c = self.cut
         u, v = self.frame("forearm")
-        turn = (u * 2 - 1) * np.pi
-        h, w = u.shape
-        cord = np.exp(-(((np.abs(turn) - 0.5) / 0.12) ** 2)) * smoothstep(0.5, 0.95, v)
-        vein = np.exp(-(((turn - 1.9 - 0.5 * np.sin(v * 7)) / 0.10) ** 2)) * smoothstep(0.35, 0.6, v)
-        k = 1 + 0.05 * cord - 0.05 * vein + 0.022 * grain(self.r, h, w, 1.2) + 0.03 * grain(self.r, h, w, 6)
-        k *= 1 - 0.16 * smoothstep(0.12, 0.0, v)
-        picture = k[..., None] * NEUTRAL * (1 + np.array([0.03, -0.03, -0.05]) * (smoothstep(0.7, 1, v) + np.exp(-(((v - 0.24) / 0.08) ** 2)) * (np.cos(turn) < -0.2))[..., None])
-        if c.male:  # hair on the back of the arm
-            hair = self.r.random((h, w)) < 0.05 * smoothstep(0.15, 0.4, v) * (np.sin(turn) > 0.1)
-            picture *= (1 - 0.22 * blur(hair.astype(float), 0.7))[..., None]
-        self.put("forearm", picture * self.dirt(u.shape, 0.10 + 0 * u))
+        work = {"laborer": 1.0, "craftsman": 0.9, "poor": 1.0, "watch": 0.5}.get(c.name, 0.2)
+        self.put("forearm", skin_paint.forearm(self.r, u, v, c.male, work))
 
         u, v = self.frame("leg")
         turn, y = (u * 2 - 1) * np.pi, -40 - v * 790

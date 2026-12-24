@@ -400,8 +400,9 @@ fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
             let part = |[r, g, b]: Dye| over(r as f32 / 255., g as f32 / 255., b as f32 / 255.);
             let coat = part(COATS[class][tint_index(look.palette_seed)]);
             let legs = part(LEGS[class][hose_index(look.palette_seed)]);
-            let [r, g, b] = FACE_SKIN_TONES[face_index(&look)].map(|v| v * SKIN_SHADE);
-            for (which, expected) in [coat, legs, over(r, g, b)].into_iter().enumerate() {
+            let skin = undyed(bare_skin(face_index(&look))).to_linear();
+            let skin = Vec4::new(skin.red, skin.green, skin.blue, 1.0);
+            for (which, expected) in [coat, legs, skin].into_iter().enumerate() {
                 let found = shown(&tag, which as u32);
                 assert!(found.distance(expected) < 1e-3, "{look:?} {which}: {found}");
             }

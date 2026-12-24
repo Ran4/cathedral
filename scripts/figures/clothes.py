@@ -312,7 +312,7 @@ class Figure:
         P = np.stack([np.stack([h * np.sin(turn), np.full(cols, float(y)), f + d * np.cos(turn)], -1) for y, h, d, f in rings])
         P[:, 0] = P[:, -1]
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
-        self.sheet(P, self.picture("forearm", u, np.full(P.shape[:2], 0.5)), dict(neck=1.0), "trunk", SKIN, flip=True)
+        self.sheet(P, self.picture("forearm", u, np.full(P.shape[:2], 0.02)), dict(neck=1.0), "trunk", SKIN, flip=True)
 
     @staticmethod
     def trunk_weights(P):
@@ -494,10 +494,11 @@ class Figure:
                 u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
                 v = np.broadcast_to(np.linspace(0, 1, len(b))[:, None], P.shape[:2])
                 self.sheet(P, self.picture("roll", u, v), weigh(P), piece, PLAIN, flip=side < 0)
-            s = np.array({"near": [215, 250, 280, 305, 330, 360, 400, 450, 500, 540, 566, 578], "mid": [215, 290, 340, 430, 540, 575], "far": [215, 320, 560]}[self.detail], float)
+            s = np.array({"near": [215, 250, 280, 305, 330, 360, 400, 450, 500, 530, 552, 576], "mid": [215, 290, 340, 430, 545, 575], "far": [215, 320, 560]}[self.detail], float)
             # Bare: the swell of the muscle under the elbow, then lean to the wrist.
-            r = curve([215, 280, 300, 345, 400, 480, 545, 578], [43, 41, 42, 46, 43, 33, 28, 26])(s)
-            flat = 3.0 * smoothstep(420, 540, s)[:, None] * np.abs(np.sin(turn[None])) + 2.0 * np.exp(-(((s - 300) / 22) ** 2))[:, None] * np.maximum(-np.cos(turn[None]), 0)
+            # Flat at the wrist as the hand is, and it sinks into the hand so that no edge shows there.
+            r = curve([215, 280, 300, 345, 400, 480, 520, 546, 562, 576], [43, 41, 42, 46, 43, 32, 26.5, 21.5, 19, 17])(s)
+            flat = 6.5 * smoothstep(420, 545, s)[:, None] * np.abs(np.sin(turn[None])) ** 1.3 + 2.0 * np.exp(-(((s - 300) / 22) ** 2))[:, None] * np.maximum(-np.cos(turn[None]), 0)
             P = tube(s, r, flat, 0.93)
             u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
             v = np.broadcast_to(((s - 215) / 365)[:, None], P.shape[:2])
