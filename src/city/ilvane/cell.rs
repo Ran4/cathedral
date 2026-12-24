@@ -245,15 +245,17 @@ fn doorway(b: &mut Works, w: &Wall) {
     sealed(&mut b.rubble, w, &WICKET, SOIL, WICKET_D, 0.36);
 }
 
-/// Long and short stones at a corner, worn round. `side` is 1 where the wall ends to the
-/// right and -1 where it ends to the left.
-fn corner(m: &mut Carving, w: &Wall, at: f32, y: Span, d: Span, side: f32, seed: usize) {
+/// Long and short stones at a corner, worn round. The wall ends at `u[0]`, and the long
+/// ones reach in to `u[1]`.
+fn corner(m: &mut Carving, w: &Wall, u: Span, y: Span, d: Span, seed: usize) {
+    let at = u[0];
+    let side = (u[0] - u[1]).signum();
     let mut low = y[0];
     let mut i = 0;
     while low < y[1] - 0.1 {
         let high = (0.285 + 0.04 * chance(seed, i)).min(y[1] - low);
-        let long = if i % 2 == 0 { 0.54 } else { 0.30 };
-        let long = long + 0.06 * chance(seed + 2, i);
+        let long = (u[0] - u[1]).abs() * if i % 2 == 0 { 0.9 } else { 0.5 };
+        let long = long * (1. + 0.1 * chance(seed + 2, i));
         let out = d[1] + 0.006 * chance(seed + 1, i);
         // The corner of each has worn away by its own measure, and some have broken.
         let worn = 0.018 + 0.016 * chance(seed + 3, i);
@@ -302,7 +304,8 @@ fn last_wall(b: &mut Works, w: &Wall) {
     m.shift = Vec2::ZERO;
     cheek(m, w, LAST[0], [SOIL, LAST_TOP], [GREAT_D, 0.], -1.);
     torn(m, w, LAST, LAST_TOP, [GREAT_D, 0.01], 31);
-    corner(m, w, LAST[1], [SOIL, LAST_TOP], [SHED_D, 0.010], 1., 77);
+    let u = [LAST[1], LAST[1] - 0.6];
+    corner(m, w, u, [SOIL, LAST_TOP], [SHED_D, 0.010], 77);
     // The window of the loft. The boards in it are as black as what is behind them.
     let [u, y] = LOFT;
     m.brush([0.5, 0.49, 0.47]);
@@ -401,7 +404,7 @@ fn squint(b: &mut Works, w: &Wall) {
             w,
             corners,
             0.,
-            0.004 + 0.002 * (i % 2) as f32,
+            0.009 + 0.002 * (i % 2) as f32,
             [1, 6, 3, 9][i],
         );
     }
@@ -615,15 +618,10 @@ fn low_wall(b: &mut Works, w: &Wall) {
             7,
         );
     }
-    corner(
-        m,
-        w,
-        LOW[0],
-        [SOIL, STOREY[0] - 0.2],
-        [-0.5, WING_D + 0.012],
-        -1.,
-        57,
-    );
+    // The arch leaves little room beside it.
+    let u = [LOW[0], LOW[0] + 0.37];
+    let y = [SOIL, STOREY[0] - 0.2];
+    corner(m, w, u, y, [-0.5, WING_D + 0.012], 57);
     b.rubble.brush(FILL);
     b.rubble.shift = vec2(0.52, 0.05);
     sealed(&mut b.rubble, w, &GATE, SOIL, GATE_D, 0.36);
@@ -711,7 +709,7 @@ fn shed(b: &mut Works, w: &Wall) {
     panel(m, w, u, [SOIL, 3.1], -0.1, 0.5);
     cheek(m, w, u[1], [SOIL, 3.1], [SHED_D, -0.1], 1.);
     m.shift = Vec2::ZERO;
-    corner(m, w, u[1], [SOIL, 3.], [SHED_D, -0.09], 1., 87);
+    corner(m, w, [u[1], u[1] - 0.6], [SOIL, 3.], [SHED_D, -0.09], 87);
     // Two heavy slabs keep the rain off it. The upper one has slid.
     m.brush([0.60, 0.59, 0.50]);
     let plate = |[a, z]: Span, [low, high]: Span, [out, back]: Span| {
@@ -955,15 +953,8 @@ fn ends(b: &mut Works, east: &Wall, west: &Wall) {
         0.55 + 0.45 * ((STOREY[0] - p.y) / 1.2).clamp(0., 1.)
     });
     m.shift = Vec2::ZERO;
-    corner(
-        m,
-        west,
-        8.,
-        [SOIL, STOREY[0] - 0.2],
-        [-0.5, WING_D + 0.012],
-        1.,
-        58,
-    );
+    let y = [SOIL, STOREY[0] - 0.2];
+    corner(m, west, [8., 7.4], y, [-0.5, WING_D + 0.012], 58);
     m.brush(ARCH);
     voussoirs(m, west, &BLIND.curve(0., 9), 0.2, [-0.24, 0.02], 0.27, 17);
     for side in [-1., 1.] {
@@ -1100,24 +1091,12 @@ fn roofs(b: &mut Works, w: &Wall) {
         panel(m, &wall, span, [foot, EAVES - 0.05], 0., 1.6);
     }
     m.shift = Vec2::ZERO;
-    corner(
-        m,
-        w,
-        WING[1],
-        [LAST_TOP + 0.2, EAVES - 0.5],
-        [-0.5, WING_D + 0.012],
-        1.,
-        59,
-    );
-    corner(
-        m,
-        w,
-        WING[0],
-        [STOREY[1] + 1., EAVES - 0.5],
-        [-0.5, WING_D + 0.012],
-        -1.,
-        61,
-    );
+    let u = [WING[1], WING[1] - 0.6];
+    let y = [LAST_TOP + 0.2, EAVES - 0.5];
+    corner(m, w, u, y, [-0.5, WING_D + 0.012], 59);
+    let u = [WING[0], WING[0] + 0.6];
+    let y = [STOREY[1] + 1., EAVES - 0.5];
+    corner(m, w, u, y, [-0.5, WING_D + 0.012], 61);
     // Coping up the gable, and the stones it started from.
     m.brush([0.95, 0.95, 0.92]);
     for side in [-1., 1.] {

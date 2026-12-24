@@ -290,8 +290,8 @@ pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, se
 pub(super) fn bedded(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: f32, out: f32, seed: usize) {
     let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
     let brush = m.mesh.brush;
-    m.mesh.brush = brush.map(|c| c * 0.5);
-    let joint = corners.map(|p| p + (p - middle).signum() * 0.007);
+    m.mesh.brush = brush.map(|c| c * 0.6);
+    let joint = corners.map(|p| p + (p - middle).signum() * 0.004);
     m.flat(w, joint, d + 0.002);
     m.mesh.brush = brush;
     dressed(m, w, corners, [d - 0.05, d + out], seed);
