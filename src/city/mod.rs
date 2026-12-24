@@ -223,6 +223,12 @@ struct CityMeshes {
     stalls: market_stalls::StallMeshes,
 }
 
+/// How much glass and water mirror. They show the sky, but also the light in the shade
+/// (`weather/render.rs`), which comes from everywhere. With more than this an unlit window
+/// is blue at night and lighter than its wall, and the river is white by day.
+const GLASS_REFLECTANCE: f32 = 0.35;
+const WATER_REFLECTANCE: f32 = 0.25;
+
 #[derive(Clone)]
 struct CityMaterials {
     ground: Handle<StandardMaterial>,
@@ -919,7 +925,7 @@ fn create_materials(
                 base_color: Color::srgb(0.08, 0.10, 0.115),
                 emissive: LinearRgba::rgb(0.018, 0.021, 0.024),
                 perceptual_roughness: 0.28,
-                reflectance: 0.62,
+                reflectance: GLASS_REFLECTANCE,
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,
                 cull_mode: None,
@@ -989,7 +995,7 @@ fn create_materials(
             base_color: Color::srgba(0.12, 0.27, 0.30, 0.94),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             alpha_mode: AlphaMode::Blend,
             ..default()
         }),
@@ -997,7 +1003,7 @@ fn create_materials(
             base_color: Color::srgb(0.12, 0.27, 0.30),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
         well_shaft: materials.add(StandardMaterial {
@@ -1015,7 +1021,7 @@ fn create_materials(
             emissive: LinearRgba::rgb(0.02, 0.05, 0.06),
             metallic: 0.15,
             perceptual_roughness: 0.08,
-            reflectance: 0.85,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
     }
