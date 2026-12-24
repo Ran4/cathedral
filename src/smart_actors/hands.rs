@@ -22,6 +22,7 @@ use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
 use cathedral_sim::nav::in_the_nave;
 
+use super::body::idle_arms::AtPrayer;
 use super::body::pillory;
 use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
 use super::custody::PlayerCustodyState;
@@ -66,15 +67,12 @@ pub(super) fn follow_ox(
     guests.set_if_neq(OxDrinkers(here));
 }
 
-/// Who is in the nave of the Lanthorn. They have put away what they carry until they are
-/// outside again, but not what they hold out to somebody.
-#[derive(Resource, Default)]
-pub(crate) struct InTheNave(HashSet<ActorId>);
-
+/// Whoever is in the nave of the Lanthorn is at prayer. They have put away what they carry
+/// until they are outside again, but not what they hold out to somebody.
 pub(super) fn follow_nave(
     mirror: Res<WorldMirror>,
     inbox: Res<MovementInbox>,
-    mut nave: ResMut<InTheNave>,
+    mut at_prayer: ResMut<AtPrayer>,
 ) {
     if !mirror.is_changed() && !inbox.is_changed() {
         return;
@@ -82,13 +80,15 @@ pub(super) fn follow_nave(
     for actor in mirror.actors() {
         // A walker's place in the snapshot is old. By that alone their things would come and
         // go on the threshold.
-        let walked = inbox.0.get(&actor.id).map(|sample| sample.position);
-        let at = walked.unwrap_or_else(|| actor.position_m.into());
-        let inside = in_the_nave(at.x.into(), at.z.into());
-        if inside && !nave.0.contains(&actor.id) {
-            nave.0.insert(actor.id.clone());
-        } else if !inside && nave.0.contains(&actor.id) {
-            nave.0.remove(&actor.id);
+        let walked = inbox.0.get(&actor.id);
+        let at: Vec3 = walked.map_or_else(|| actor.position_m.into(), |sample| sample.position);
+        // The mothers have their arms full while they lift their children to the light.
+        let lifts = walked.is_some_and(|sample| sample.swaddle_lift.is_some());
+        let prays = !lifts && in_the_nave(at.x.into(), at.z.into());
+        if prays && !at_prayer.0.contains(&actor.id) {
+            at_prayer.0.insert(actor.id.clone());
+        } else if !prays && at_prayer.0.contains(&actor.id) {
+            at_prayer.0.remove(&actor.id);
         }
     }
 }
@@ -1388,12 +1388,12 @@ pub(crate) fn reconcile_hand_props(
         Option<Res<HangmanAle>>,
         Option<Res<OxDrinkers>>,
         Option<Res<pie_basket::Trade>>,
-        Option<Res<InTheNave>>,
+        Option<Res<AtPrayer>>,
     ),
     pails: Option<Res<Pails>>,
     duty: Option<Res<pillory::Duty>>,
 ) {
-    let (ale, guests, pies, nave) = visits;
+    let (ale, guests, pies, at_prayer) = visits;
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
     let mut cradles = 0u8;
@@ -1410,7 +1410,7 @@ pub(crate) fn reconcile_hand_props(
     // Apart from the round's temporary props and the doors of the Lanthorn,
     // hand contents only change with a snapshot, handover flight or landing.
     if !changed
-        && !nave.as_ref().is_some_and(|n| n.is_changed())
+        && !at_prayer.as_ref().is_some_and(|a| a.is_changed())
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !guests.as_ref().is_some_and(|g| g.is_changed())
@@ -1452,7 +1452,7 @@ pub(crate) fn reconcile_hand_props(
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
         // It is theirs still. What they hold out to somebody is in the other hand.
-        if nave.as_ref().is_some_and(|n| n.0.contains(actor_id)) {
+        if at_prayer.as_ref().is_some_and(|a| a.0.contains(actor_id)) {
             left = None;
         }
         let at_ox = left.is_none()
@@ -2774,7 +2774,7 @@ mod tests {
         // As it was while nobody asked where they are.
         let all = ["blanket", "candle", "fish", "loaf", "sticks"];
         assert_eq!(held(&mut app), all);
-        app.init_resource::<InTheNave>()
+        app.init_resource::<AtPrayer>()
             .add_systems(Update, follow_nave.before(reconcile_hand_props));
         for (x, z, inside) in [
             (0.0, 90.0, false),
@@ -2805,11 +2805,24 @@ mod tests {
                 }
                 app.world_mut().resource_mut::<WorldMirror>().set_changed();
             }
-            let inside = &app.world().resource::<InTheNave>().0;
-            assert!(inside.contains(&ActorId("verger".into())));
+            let praying = &app.world().resource::<AtPrayer>().0;
+            assert!(praying.contains(&ActorId("verger".into())));
+            assert_eq!(praying.len(), if inside { 4 } else { 1 });
             let mirror = app.world().resource::<WorldMirror>();
             let ilse = mirror.actor(&ActorId("ilse".into())).unwrap();
             assert_eq!(ilse.holds, [ItemId("fish".into())]);
+        }
+
+        // With a child in her arms she has no hands to fold, and has them again after.
+        let ilse = ActorId("ilse".into());
+        for lift in [Some(0.0), Some(1.0), None] {
+            let mut inbox = app.world_mut().resource_mut::<MovementInbox>();
+            let sample = inbox.0.get_mut(&ilse).unwrap();
+            sample.position = Vec3::new(1.0, 0.91, 32.0);
+            sample.swaddle_lift = lift;
+            app.update();
+            let praying = &app.world().resource::<AtPrayer>().0;
+            assert_eq!(praying.contains(&ilse), lift.is_none(), "{lift:?}");
         }
     }
 

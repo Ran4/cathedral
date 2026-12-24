@@ -524,6 +524,42 @@ fn those_at_prayer_fold_their_empty_hands_and_let_go_afterwards() {
     assert!(!arms.praying && arms.prayer == 0. && arms.blend == 1.);
 }
 
+/// The list is of whoever is in the nave of the Lanthorn. A load of wood is put away at its
+/// doors, the empty hands fold, and outside the wood is on the shoulder again.
+#[test]
+fn a_load_is_put_away_in_the_nave_and_the_empty_hands_fold() {
+    let mut app = present(&scene(&["p0036"]));
+    app.init_resource::<AtPrayer>().add_systems(
+        Update,
+        (hands::follow_nave, hear_prayers)
+            .chain()
+            .before(hands::reconcile_hand_props),
+    );
+    let e = root(&mut app, "p0036");
+    let stand = |app: &mut App, z: f32| {
+        app.world_mut().resource_mut::<MovementInbox>().0.insert(
+            ActorId("p0036".into()),
+            MotionSample {
+                position: vec3(3., 0.91, z),
+                ..default()
+            },
+        );
+        frames(app, 60);
+    };
+    for _ in 0..2 {
+        stand(&mut app, 90.);
+        check_load(&mut app, "p0036", "firewood", CarryGrip::Shoulder);
+        stand(&mut app, 50.);
+        let world = app.world_mut();
+        assert_eq!(world.query::<&HeldProp>().iter(world).count(), 0);
+        assert_eq!(state(&app, e).idle_arms.prayer_weight(), 1.);
+        let rig = app.world().get::<BodyRig>(e).unwrap();
+        for palm in [rig.left_palm, rig.right_palm] {
+            assert!(rotation(app.world(), palm).angle_between(Quat::IDENTITY) > 0.5);
+        }
+    }
+}
+
 // Skip only the middle of a long hold. The real 50 ms presentation
 // updates immediately on either side of each change still run.
 fn seek(app: &mut App, seconds: f64) {
