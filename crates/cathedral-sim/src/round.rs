@@ -43,6 +43,7 @@ pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
 pub mod standing;
+mod wagon;
 mod waiting;
 
 use crate::{
@@ -713,6 +714,10 @@ struct RoadParty {
     /// Cleared by [`Round::begin_road_return`], so every trip's return starts
     /// with the courtesy owed afresh.
     departure_excuses: BTreeMap<ActorId, f64>,
+    /// The horse and the wagon behind the merchant, while they are in the city. A save from
+    /// before them has none, and they are there again after one step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wagon: Option<wagon::Wagon>,
 }
 
 fn road_cart_is_visible(party: &RoadParty, world: &World) -> bool {
@@ -1841,6 +1846,7 @@ impl Round {
                     },
                     last_trigger_day: None,
                     departure_excuses: BTreeMap::new(),
+                    wagon: None,
                 },
             );
         }

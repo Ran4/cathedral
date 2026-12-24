@@ -7452,6 +7452,24 @@ fn a_reflection_out_at_the_save_happens_once_and_nobody_reflects_twice() {
     assert_eq!(a.engine.night().totals().0, c.engine.night().totals().0);
 }
 
+// ------------------------------------------------- the wagon in the street
+
+/// People who walk wait for the wagon that comes in on a Highmarket, and go round it. So
+/// where it is belongs to the city: a save on its way in goes on as the city does.
+#[test]
+fn the_wagon_in_the_street_is_the_same_after_a_save() {
+    let mut config = config(Office::Dayspring);
+    config.clock = WorldClock::new(3600.0, Office::Dayspring, 2, 0.05);
+    let mut a = City::build(config, &assets().seed, FAR_CORNER);
+    a.step_seconds = WALK_STEP;
+    for _ in 0..60 {
+        a.step(Vec::new());
+    }
+    let saved = String::from_utf8(a.capture()).expect("json");
+    assert!(saved.contains("\"wagon\":{\"walk\":"), "no wagon in the save");
+    Twins::split(a).steps(200, none);
+}
+
 // -------------------------------------------------------------- an older save
 
 /// A save holds where each dog belongs. One that has been given another place since, or

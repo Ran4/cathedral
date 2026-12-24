@@ -4167,6 +4167,7 @@ impl Engine {
             ) {
                 moved_ids.insert(id);
             }
+            self.round.pull_wagons(&self.world, MOVEMENT_TICK_SECONDS);
             dogs_moved |= crate::dogs::step_with_carrier(
                 &mut self.world.dogs,
                 MOVEMENT_TICK_SECONDS,
