@@ -90,7 +90,7 @@ def place(p):
 
 
 SUNS = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05), rain=(0.0, 0.0, 0.0), dusk=(0.0, 0.0, 0.0))
-SKIES = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2), rain=(0.80, 0.86, 0.95), dusk=(0.17, 0.235, 0.38))
+SKIES = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2), rain=(1.05, 1.13, 1.25), dusk=(0.17, 0.235, 0.38))
 SUN, SKY = SUNS[OPT["sun"]], SKIES[OPT["sun"]]
 
 
@@ -200,17 +200,18 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
 GLOWS = {"noon": 0.10, "morning": 0.14, "grey": 0.16, "rain": 0.35, "evening": 0.7, "dusk": 5.0}[OPT["sun"]]
 # As the game has them, and the wool as it will.
 own = dict(
-    oak=material("oak", (2.10, 1.96, 1.80), raw("coswald_oak"), raw("coswald_oak_relief")),
+    oak=material("oak", (1, 1, 1), raw("drapers_oak"), raw("drapers_oak_relief")),
+    wicker=material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker")),
     stone=material("stone", (0.56, 0.555, 0.57), raw("coswald_stone"), raw("coswald_stone_relief")),
     rubble=material("rubble", (0.80, 0.80, 0.82), raw("ilvane_rubble"), raw("ilvane_rubble_relief")),
     plaster=material("own plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief")),
     tile=material("tile", (0.86, 0.88, 0.92), raw("wickmarket_tile"), raw("wickmarket_tile_relief")),
-    flags=material("flags", (1.0, 1.0, 1.0), raw("ilvane_flags"), raw("ilvane_flags_relief"), raw("ilvane_flags_wet")),
+    flags=material("flags", (1.0, 1.0, 1.0), raw("drapers_flags"), raw("drapers_flags_relief"), raw("drapers_flags_wet")),
     wool=material("wool", (1, 1, 1), raw("drapers_wool"), raw("drapers_wool_relief"), rough=0.95, both=True, shine=0.1),
     roll=material("roll", (1.25, 1.25, 1.25), raw("drapers_roll"), rough=0.95, shine=0.1),
     rope=city["linen"], iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.5, shine=0.4),
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25),
-    lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("rain", "evening", "dusk") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
+    lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("evening", "dusk") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
 )
 soil = material("street", (2.5, 2.3, 2.05), raw("street_stone_0"), raw("street_relief_0"), both=True)
 bank = material("bank", (0.7, 0.7, 0.7), raw("ilvane_rubble"), both=True)
@@ -415,13 +416,13 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 back = world.node_tree.nodes["Background"]
-back.inputs[0].default_value = (*(0.62 * v for v in dict(grey=(0.9, 0.95, 1.0), rain=(0.62, 0.66, 0.70), dusk=(0.075, 0.115, 0.20)).get(OPT["sun"], (0.52, 0.72, 0.88))), 1)
+back.inputs[0].default_value = (*(0.62 * v for v in dict(grey=(0.9, 0.95, 1.0), rain=(1.15, 1.22, 1.30), dusk=(0.075, 0.115, 0.20)).get(OPT["sun"], (0.52, 0.72, 0.88))), 1)
 world.cycles_visibility.diffuse = False
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", int(OPT["samples"]), True
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 8
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
-if OPT["sun"] in ("dusk", "evening", "rain") and not OPT["today"]:
+if OPT["sun"] in ("dusk", "evening") and not OPT["today"]:
     for n, h in HALLS.items():
         lift = (h.lift - BASE) if CLIMBS else 0.0
         for x, y, z, far, strong, fire in made[f"{n}/lights"]:

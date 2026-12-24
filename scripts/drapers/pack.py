@@ -36,10 +36,9 @@ if __name__ == "__main__":
         for name, a in meshes.items():
             if name in tools.SHINE:
                 continue
-            # What the light does again after it has met a wall or the street, which is a good deal in a
-            # room that is open along one side.
+            # It is dark in under the roof and light by the open side: that is what draws one along the hall.
             share = np.clip((a["c"][:, :3].sum(1) / np.maximum(plain[name][:, :3].sum(1), 1e-6) - 0.15) / 0.85, 0, 1)
-            a["c"][:, :3] = plain[name][:, :3] * (0.22 + 0.78 * share ** 0.80)[:, None].astype(np.float32)
+            a["c"][:, :3] = plain[name][:, :3] * (0.10 + 0.98 * share ** 1.10)[:, None].astype(np.float32)
         for name, a in meshes.items():
             for key, v in a.items():
                 made[f"{n}/{name}/{key}"] = v

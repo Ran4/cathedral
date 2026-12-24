@@ -10,15 +10,23 @@ import reach  # noqa: F401  (puts the other kits on the path)
 from kit import UP, Batch, Frame, noise, unit, vec
 from works import HEMP, IRON, STONE, Works
 
-# The oak of the Reach is brown under its roof, and grey where the rain comes in.
-OAK, GREYED, BOARD = vec(0.53, 0.445, 0.36), vec(0.55, 0.495, 0.43), vec(0.68, 0.585, 0.48)
-DARK = vec(0.35, 0.295, 0.235)
+# Tints over the picture of the oak, which is pale. It is black with smoke under the roofs, and has gone grey
+# where the rain comes in.
+OAK, GREYED, BOARD = vec(0.68, 0.585, 0.485), vec(0.92, 0.84, 0.745), vec(1.02, 0.865, 0.69)
+DARK = vec(0.44, 0.375, 0.31)
+
+
+def aged(r, g, b):
+    """A dye that has hung in the dust and the light: some of it has gone to a grey brown."""
+    return vec(r, g, b) * 0.74 + vec(0.30, 0.255, 0.20) * 0.26
+
+
 # Tints over the picture of the cloth, which is a pale grey.
-OCHRE, GOLD = vec(0.78, 0.41, 0.090), vec(0.92, 0.55, 0.15)
-MADDER, WINE = vec(0.29, 0.092, 0.072), vec(0.205, 0.068, 0.076)
-WOAD, NAVY = vec(0.088, 0.135, 0.235), vec(0.056, 0.078, 0.130)
-CREAM, OAT, GREY = vec(0.96, 0.82, 0.58), vec(0.72, 0.56, 0.36), vec(0.50, 0.47, 0.42)
-RUSSET, MOSS = vec(0.36, 0.20, 0.11), vec(0.150, 0.155, 0.085)
+OCHRE, GOLD = aged(0.78, 0.42, 0.075), aged(0.90, 0.56, 0.14)
+MADDER, WINE = aged(0.31, 0.070, 0.045), aged(0.18, 0.035, 0.045)
+WOAD, NAVY = aged(0.045, 0.095, 0.24), aged(0.0, 0.015, 0.075)
+CREAM, OAT, GREY = vec(0.94, 0.80, 0.58), vec(0.68, 0.545, 0.37), vec(0.48, 0.45, 0.40)
+RUSSET, MOSS = aged(0.36, 0.17, 0.075), aged(0.10, 0.125, 0.03)
 DYES = (OCHRE, MADDER, WOAD, CREAM, OAT, WINE, NAVY, GOLD, RUSSET, GREY, MOSS)
 
 
@@ -39,12 +47,14 @@ class Raised(Batch):
 
 
 class Drapers(Works):
-    TILES = dict(Works.TILES, flags=5.6, wool=1.1, roll=1.0)
+    TILES = dict(Works.TILES, oak=2.6, flags=1.0, wool=1.1, roll=1.0)
 
     def __init__(self, seed, hall):
         super().__init__(seed)
         self.hall = hall
         self.rise = lambda p: 0.0
+        # The timbers that the other kits make are as dark as the rest.
+        self.wood = 0.60
         self.batches = {name: Raised(tile, self) for name, tile in self.TILES.items()}
 
     # What goes with the street, and what with the house.
@@ -84,6 +94,26 @@ class Drapers(Works):
         middle = np.mean(ring, 0)
         self.solids[-1] = (ring, low, high, self.rise(vec(middle[0], max(low, 0.0), middle[1])))
 
+    def beam(self, a, b, wide, high, base, up=UP, chip=0.014, m=None, ends=True, **more):
+        """As theirs, but a cut end does not show the grain of the side."""
+        super().beam(a, b, wide, high, base, up, chip, m=m, ends=False, **more)
+        if not ends:
+            return
+        m = m or self.oak
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        axis = unit(b - a)
+        across = np.cross(axis, up)
+        across = unit(across if np.linalg.norm(across) > 1e-3 else np.cross(axis, vec(0, 0, 1)))
+        over = np.cross(across, axis)
+        w, h = wide / 2, high / 2
+        c = min(chip, wide / 5, high / 5)
+        ring = [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)] if c > 0 else [(-w, -h), (w, -h), (w, h), (-w, h)]
+        old = m.brush
+        m.brush = old * 0.8
+        for e, way in ((a, -axis), (b, axis)):
+            m.face([e + across * x + over * y for x, y in ring], way, [(0.10 * x, 0.10 * y) for x, y in ring])
+        m.brush = old
+
     # Cloth.
 
     def dye(self, base, spread=0.10):
@@ -102,30 +132,72 @@ class Drapers(Works):
                 nn = [n[k] for k in c]
                 self.wool.face([g[k] for k in c], sum(nn), [uv[a][b] for a, b in c], nn, None if tones is None else [tones[a][b] for a, b in c])
 
-    def hanging(self, f, wide, top, foot, base, fold=0.17, deep=0.055, rows=6):
-        """A length of cloth that hangs in folds from a rail along f.x, both sides seen. The folds
-        begin at the rail and run together on the way down."""
+    def hanging(self, f, wide, top, foot, base, kind="hooks", rows=7):
+        """A length of cloth that hangs from a pole along f.x, both sides seen. From hooks its folds begin
+        close together and open on the way down. One that is thrown over the pole has a tail behind it,
+        and a rag is short and torn."""
         r = self.r
         self.dye(base, 0.08)
         self.wool.shift = r.uniform(0, 1, 2)
-        n = max(8, ceil(wide / fold * 5))
         seed = int(r.integers(1 << 30))
-        phase, lean = r.uniform(0, 6), r.uniform(-0.05, 0.05)
-        us, ts = np.linspace(0, 1, n + 1), np.linspace(0, 1, rows + 1)
+        folds = wide / r.uniform(0.15, 0.24) if kind != "thrown" else wide / 0.42
+        hooks = max(1, round(wide / 0.34))
+        deep = dict(hooks=0.060, thrown=0.030, rag=0.045)[kind] * r.uniform(0.85, 1.25)
+        n = max(7, ceil(folds * 5))
+        phase, lean, tilt = r.uniform(0, 6), r.uniform(-0.07, 0.07), r.uniform(-0.13, 0.13)
+        wander = lambda *p, s=0: float(noise([p], seed + s)[0])
+        us, ts = np.linspace(0, 1, n + 1), np.linspace(0, 1, rows + 1) ** 1.15
+        for tail in (False, True) if kind == "thrown" else (False,):
+            end = foot if not tail else top - (top - foot) * r.uniform(0.35, 0.8)
+            grid, uv, tone = [], [], []
+            for u in us:
+                line, flat, shade = [], [], []
+                for t in ts:
+                    bunch = (1 - t) ** 1.4 if kind == "hooks" else 0.0
+                    bend = 2 * pi * folds * u + phase + 1.5 * bunch * sin(2 * pi * hooks * u) + 2.4 * wander(u * wide * 1.4, t * 0.8, 0.3)
+                    size = deep * (0.30 + 0.90 * t ** 0.7) * (0.90 + 0.75 * wander(u * wide * 2.4, 5.0, t * 0.9, s=1))
+                    # It draws in where the folds are deep, and no edge is straight.
+                    x = wide * (0.5 + (u - 0.5) * (1 - 0.10 * t + 0.05 * wander(t * 2.1, 3.0, 0.0 if u < 0.5 else 8.0, s=2))) + lean * t ** 1.5 + 0.018 * sin(2 * bend) * t
+                    y = top + (end - top) * t
+                    if kind == "hooks":
+                        y -= 0.085 * abs(sin(pi * hooks * u)) ** 0.8 * (1 - t) ** 3
+                    if t == 1:
+                        y += tilt * (u - 0.5) * 2 + (0.05 if kind != "rag" else 0.17) * wander(u * wide * (2.0 if kind != "rag" else 9.0), 9.0, 0.0)
+                    z = size * sin(bend) + 0.04 * t * wander(u * 2, 1.0, 4.0, s=3)
+                    if kind == "thrown":
+                        z = z * min(1, 3 * t) + (0.045 if not tail else -0.045) * min(1, 6 * t)
+                        y += 0.035 * (1 - min(1, 6 * t))
+                    line.append(f.at(x, y, z))
+                    flat.append((wide * u * 1.25, (top - end) * t))
+                    shade.append((0.62 + 0.46 * (0.5 + 0.5 * sin(bend)) ** 0.8) * (1.10 - 0.16 * t) if kind != "thrown" else 0.86 + 0.14 * sin(bend))
+                grid.append(line), uv.append(flat), tone.append(shade)
+            self.sheet(grid, uv, tone)
+
+    def rumple(self, f, wide, deep, high, base, over=0.0):
+        """Cloth that was thrown down on a table, in f.x and f.z. With `over` it hangs that far down in front."""
+        r = self.r
+        self.dye(base, 0.08)
+        seed = int(r.integers(1 << 30))
+        us = np.linspace(-0.5, 0.5, max(6, ceil(wide / 0.10)) + 1)
+        vs = np.linspace(-0.5, 0.5, max(5, ceil(deep / 0.10)) + 1)
+        hang = [0.35, 0.7, 1.0] if over else []
         grid, uv, tone = [], [], []
         for u in us:
             line, flat, shade = [], [], []
-            for t in ts:
-                y = top + (foot - top) * t
-                # Folds of all breadths, and none that goes straight down.
-                bend = 2 * pi * wide * u / fold + phase + 3.4 * float(noise([(u * wide * 1.5, t * 0.9, 0.3)], seed)[0])
-                size = deep * (0.30 + 0.95 * t) * (0.95 + 0.85 * float(noise([(u * wide * 2.6, 5.0, t * 0.8)], seed + 1)[0]))
-                x = wide * (u + 0.018 * sin(2 * bend) * t) * (1 - 0.05 * t) + lean * t
-                # It sags between the hooks, and its hem was never straight.
-                edge = -0.05 * abs(sin(pi * u * wide / 0.31)) * (1 - t) ** 4 + 0.07 * t * float(noise([(u * wide * 1.3, 9.0, 0.0)], seed)[0])
-                line.append(f.at(x, y + edge, size * sin(bend) + 0.03 * t * sin(3 * u + phase)))
-                flat.append((wide * u * 1.25, (top - foot) * t))
-                shade.append(0.80 + 0.26 * (0.5 + 0.5 * sin(bend)) - 0.10 * t ** 3)
+            for v in [*vs, *(0.5 + q for q in hang)]:
+                x, z = u * wide, min(v, 0.5) * deep
+                edge = min(1.0, 4 * (0.5 - abs(u)), 4 * (min(v, 0.5) + 0.5), 1.0 if over else 4 * (0.5 - min(v, 0.5)))
+                ridge = 1 - abs(float(noise([(x * 4.2, z * 5.0, 0.5)], seed)[0]))
+                y = high * max(0.0, edge) * (0.25 + 0.75 * ridge ** 2) + 0.012
+                fall = max(0.0, v - 0.5)
+                if fall:
+                    wave = float(noise([(x * 6.0, fall * 0.8, 2.0)], seed + 1)[0])
+                    y, z = 0.012 - over * fall * (1 + 0.16 * float(noise([(x * 3, 0, 5)], seed)[0])), deep / 2 + 0.035 + 0.045 * wave * fall
+                    ridge = 0.6 + 0.4 * wave
+                x += 0.05 * float(noise([(x * 2.5, z * 2.5, 9.0)], seed + 2)[0])
+                line.append(f.at(x, y, z))
+                flat.append((x, z if not fall else deep / 2 + over * fall))
+                shade.append(0.70 + 0.36 * ridge)
             grid.append(line), uv.append(flat), tone.append(shade)
         self.sheet(grid, uv, tone)
 
@@ -152,12 +224,12 @@ class Drapers(Works):
             grid.append(line), uv.append(flat), tone.append(shade)
         self.sheet(grid, uv, tone)
 
-    def bolt(self, f, long, r, base, n=12, flap=True):
+    def bolt(self, f, long, r, base, n=14, flap=True):
         """A roll of cloth along f.x, lying on y = 0. Its ends show how it is wound."""
         rnd = self.r
         self.dye(base, 0.10)
         brush = self.wool.brush.copy()
-        flat, turn = rnd.uniform(0.90, 0.97), rnd.uniform(0, 2 * pi)
+        flat, turn = rnd.uniform(0.88, 0.95), rnd.uniform(0, 2 * pi)
         ring = [(r * cos(2 * pi * k / n + turn), r * flat * (1 + sin(2 * pi * k / n + turn))) for k in range(n)]
         out = [f.way(0, sin(2 * pi * k / n + turn), cos(2 * pi * k / n + turn)) for k in range(n)]
         slack = rnd.uniform(-0.01, 0.01, 2)
@@ -166,14 +238,15 @@ class Drapers(Works):
             u0, u1 = 2 * pi * r * k / n, 2 * pi * r * (k + 1) / n
             a, b = out[k], out[(k + 1) % n]
             mid = 1.03
-            for x0, x1, s0, s1 in ((-long / 2, 0, 1.0, mid), (0, long / 2, mid, 1.0)):
-                p = [f.at(x, y, z * s) for x, y, z, s in ((x0, y0, z0, s0), (x1, y0, z0, s1), (x1, y1, z1, s1), (x0, y1, z1, s0))]
+            # It is thinner towards its ends, and sags a little.
+            for x0, x1, s0, s1 in ((-long / 2, 0, 0.965, mid - 0.03), (0, long / 2, mid - 0.03, 0.965)):
+                p = [f.at(x, y * s, z * s) for x, y, z, s in ((x0, y0, z0, s0), (x1, y0, z0, s1), (x1, y1, z1, s1), (x0, y1, z1, s0))]
                 self.wool.face(p, a + b, [(x0, u0), (x1, u0), (x1, u1), (x0, u1)], [a, a, b, b])
         m = self.roll
         m.shift, m.brush = np.zeros(2), brush * rnd.uniform(0.85, 1.05)
         way = 1 if rnd.random() < 0.5 else -1
         for s in (-1, 1):
-            at = [f.at(s * (long / 2 + slack[(s + 1) // 2] * 0.3), y, z) for z, y in ring]
+            at = [f.at(s * (long / 2 + slack[(s + 1) // 2] * 0.3), y * 0.965, z * 0.965) for z, y in ring]
             m.face(at, f.x * s, [(0.5 + 0.5 * way * z / r, 0.5 - 0.5 * (y / (r * flat) - 1)) for z, y in ring])
         if flap:
             # The end of the cloth is not wound in.
@@ -192,9 +265,9 @@ class Drapers(Works):
         for row in range(count):
             n = count - row
             for k in range(n):
-                z = (k - (n - 1) / 2) * r * 2.02
-                own = f.on(rnd.uniform(-0.09, 0.09), row * r * 1.66, z + rnd.uniform(-0.01, 0.01), turn=rnd.uniform(-1.6, 1.6))
-                self.bolt(own, long * rnd.uniform(0.94, 1.04), r * rnd.uniform(0.93, 1.03), dyes[int(rnd.integers(len(dyes)))])
+                z = (k - (n - 1) / 2) * r * 2.06
+                own = f.on(rnd.uniform(-0.12, 0.12), row * r * 1.70, z, turn=rnd.uniform(-0.8, 0.8))
+                self.bolt(own, long * rnd.uniform(0.86, 1.06), r * rnd.uniform(0.95, 1.0), dyes[(3 * row + 2 * k + row * k) % len(dyes)])
             rows += 1
         if wedge:
             for s in (-1, 1):
@@ -266,13 +339,40 @@ class Drapers(Works):
                 self.beam(f.at(x, 0, z * 0.33), f.at(x, high - 0.17, z * 0.11), 0.13, 0.12, base, chip=0.014)
             self.beam(f.at(x, 0.24, -0.33), f.at(x, 0.24, 0.33), 0.09, 0.12, base, chip=0.01)
         self.beam(f.at(-long / 2 + 0.28, 0.42, 0), f.at(long / 2 - 0.28, 0.42, 0), 0.07, 0.13, base, chip=0.01)
-        iron = vec(1.6, 1.5, 1.45)
-        self.beam(f.at(-0.98, high + 0.012, 0.13), f.at(0.98, high + 0.012, 0.13), 0.055, 0.030, iron, m=self.iron, chip=0.006)
+        iron = vec(3.4, 3.2, 3.0)
+        self.beam(f.at(-0.98, high + 0.050, 0.12), f.at(0.98, high + 0.050, 0.12), 0.040, 0.022, iron, m=self.iron, chip=0.005)
         for x in (-0.98, 0.98):
-            self.beam(f.at(x, high - 0.05, 0.13), f.at(x, high + 0.085, 0.13), 0.05, 0.075, iron, up=f.z, m=self.iron, chip=0.008)
-        for x in np.linspace(-0.98, 0.98, 9)[1:-1]:
-            self.beam(f.at(x, high + 0.02, 0.13), f.at(x, high + 0.040, 0.13), 0.06, 0.008, iron, up=f.z, m=self.iron, chip=0, ends=True)
+            # A small forged cleat on the beam at either end: here an ell begins, and there it ends.
+            self.beam(f.at(x, high - 0.004, 0.12), f.at(x, high + 0.088, 0.12), 0.034, 0.055, iron, up=f.z, m=self.iron, chip=0.006)
+            self.beam(f.at(x - 0.05, high + 0.004, 0.12), f.at(x + 0.05, high + 0.004, 0.12), 0.07, 0.012, iron, m=self.iron, chip=0)
         self.solid(f, (-long / 2, long / 2), (-0.4, 0.4), (0, high))
+
+    def board(self, f, wide, deep, high, base=None, solid=False, foot=0.0):
+        """Planks on trestles, with the grain along them."""
+        base = BOARD * 0.62 if base is None else base
+        n = max(2, round(deep / 0.27))
+        for k in range(n):
+            z = -deep / 2 + deep * (k + 0.5) / n
+            a, b = self.r.uniform(-0.05, 0.03), self.r.uniform(-0.03, 0.05)
+            self.beam(f.at(-wide / 2 + a, high - 0.035, z), f.at(wide / 2 + b, high - 0.035 + self.r.uniform(-0.006, 0.004), z), deep / n - 0.008, 0.07, base, chip=0.010, spread=0.2)
+        for x in (-wide / 2 + 0.24, wide / 2 - 0.24):
+            for s in (-1, 1):
+                self.beam(f.at(x, foot, s * deep * 0.46), f.at(x, high - 0.07, s * deep * 0.32), 0.09, 0.09, base * 0.85, chip=0.010, spread=0.1)
+            self.beam(f.at(x, high * 0.42, -deep * 0.42), f.at(x, high * 0.42, deep * 0.42), 0.06, 0.09, base * 0.85, chip=0)
+        if solid:
+            self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, high))
+
+    def chest(self, f, wide=0.95, deep=0.5, high=0.5, solid=True):
+        """An oak chest with iron bands."""
+        base = OAK * 1.05
+        for k in range(2):
+            self.beam(f.at(-wide / 2, high * (0.25 + 0.42 * k), 0), f.at(wide / 2, high * (0.25 + 0.42 * k), 0), deep, high * 0.41, base, chip=0.012, spread=0.1)
+        self.beam(f.at(-wide / 2 - 0.02, high * 0.93, 0), f.at(wide / 2 + 0.02, high * 0.93, 0), deep + 0.04, high * 0.13, base * 1.15, chip=0.018)
+        for x in (-wide * 0.33, wide * 0.33):
+            self.beam(f.at(x, 0.02, deep / 2 + 0.004), f.at(x, high * 0.98, deep / 2 + 0.026), 0.05, 0.012, IRON * 1.2, up=f.z, m=self.iron, chip=0)
+            self.beam(f.at(x, high + 0.002, -deep / 2), f.at(x, high + 0.002, deep / 2 + 0.03), 0.05, 0.010, IRON * 1.2, m=self.iron, chip=0)
+        if solid:
+            self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, high))
 
     def small_wheel(self, f, r, base, spokes=6):
         n = 14
@@ -378,8 +478,31 @@ class Drapers(Works):
         m.brush = old * 0.8
         for wanted, j, sign in ((ends[0], 0, -1), (ends[1], -1, 1)):
             if wanted:
-                m.face(rows[j], way[j] * sign, ring)
+                m.face(rows[j], way[j] * sign, [(0.10 * x, 0.10 * y) for x, y in ring])
         m.brush = old
+
+    def swelling(self, points, sizes, base, up, chip=0.035, spread=0.10):
+        """A squared timber in one piece that is broader in some places than in others."""
+        m = self.oak
+        self.tint(m, base, spread)
+        p = np.array(points, float)
+        axis = unit(p[-1] - p[0])
+        across = unit(np.cross(axis, up))
+        over = np.cross(across, axis)
+        rows = []
+        for q, size in zip(p, sizes):
+            w, c = size / 2, chip
+            ring = [(-w + c, -w), (w - c, -w), (w, -w + c), (w, w - c), (w - c, w), (-w + c, w), (-w, w - c), (-w, -w + c)]
+            rows.append([q + across * x + over * y for x, y in ring])
+        run = [float(np.linalg.norm(q - p[0])) for q in p]
+        side = 0.0
+        for k in range(8):
+            step = float(np.linalg.norm(rows[0][(k + 1) % 8] - rows[0][k]))
+            mean = unit((rows[0][k] + rows[0][(k + 1) % 8]) / 2 - p[0])
+            for j in range(len(p) - 1):
+                m.face([rows[j][k], rows[j][(k + 1) % 8], rows[j + 1][(k + 1) % 8], rows[j + 1][k]], mean,
+                       [(side, -run[j]), (side + step, -run[j]), (side + step, -run[j + 1]), (side, -run[j + 1])])
+            side += step
 
     def strut(self, a, b, wide, high, base, bow=0.17, parts=5, **more):
         """A crooked brace from `a` up to `b`, with its belly towards the corner."""
