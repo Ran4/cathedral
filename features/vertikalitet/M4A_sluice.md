@@ -1,5 +1,5 @@
-Status: Koden och proven är skrivna 2026-12-24 på `vertical/t10-sluice` (`src/city/sluice.rs`). Inte byggda och inte
-sedda i spelet.
+Status: Byggt och sett i spelet 2026-12-24 i den klättrande staden (bygge 35), `src/city/sluice.rs`. Rättelserna
+efter bilderna är skrivna samma dag och inte byggda. Den platta staden, skymningen och farten är inte sedda.
 
 # M4A · När den långa gatan tar slut
 
@@ -32,6 +32,7 @@ bildmapparna under `/tmp`. `vertical/m4a-sluss` är en äldre rak front för den
 3. **Till vänster** ett lågt mörkt valv i en länga med plankad övervåning. Ett galler stänger det, och bakom gallret
    faller ljus in på en gård.
 4. **Till höger** ett smalt hus nästan lika högt som porten, två lägre med utkragade våningar, och en lykta på en arm.
+   Den tänds när dagsljuset går, som lyktorna vid de stora trapporna.
 5. **Sidorna och baksidan** i samma sten, med dörr 730 på sin plats.
 
 Slusshuset följer gatans höjd vid X −213,5. Baksidan följer husets golv, för där sitter dörren.
@@ -55,5 +56,16 @@ läser. Se `scripts/sluice/README.md`.
 - Kollisionen stämmer med `collision_footprints.json` överallt utom där hus har huggits ur efter bakningen.
 - Farten: högst 0,2 ms mer per bildruta framför porten.
 
-Kameror: från Cut på 38, 18 och 9 m, snett från höger och vänster, uppåt mot hjulet, längs gränden i öster, baksidan
-med dörren. Båda städerna, dag och kväll.
+- Reliefen läses som tal och inte som färg. Annars får murarna ingen sol.
+- `pack.py` packar inget hus som man ser rakt igenom från gatan.
+
+Kameror: från Cut på 38, 60 och 90 m, lorens vinkel, snett från höger och vänster, uppåt mot hjulet, hällarna, vänstra
+lyftspåret, längs gränden i öster, baksidan med dörren. Båda städerna, dag, kväll och skymning.
+
+## Rättat efter de första bilderna
+
+- Stenen var mörk och varje kant lyste vit: reliefen laddades som färg, så varje sten lutade nedåt.
+- Man såg himlen genom vänstra lyftspåret. Spelet ritar inga baksidor, och det gjorde förhandsbilderna.
+- Plattorna framför porten såg ut som utspridda diamanter. Nu ligger slitna hällar i gatans riktning.
+- Stången tvärs över porten är kanten på en gatubro som staden alltid har lagt inne i det gamla solida huset. Den
+  rättas i `src/city/spans/galleries.rs`.

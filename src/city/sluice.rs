@@ -38,11 +38,13 @@ const YARD: [[f32; 4]; 2] = [
 /// The paving of these places, over the ground that a foot stands on. In the level city the dust
 /// of the Cut goes on under the house, a little lower.
 const PAVING_M: f32 = 0.028;
+/// How far down its edge at the street is closed. The street is drawn a little lower there.
+const EDGE_M: f32 = 0.3;
 /// The most of a side of one stone slab under it, where the city has no ground below a house.
 const SLAB_M: f32 = 1.0;
-/// The lantern at the corner of the tall house, as bright as those on the great stairs
-/// (`stair_lanterns`).
-const LUMENS: f32 = 1_500_000.0;
+/// The lantern at the corner of the tall house. The wall of the gate is less than a metre from it
+/// and would be white with more than this.
+const LUMENS: f32 = 900_000.0;
 const RANGE_M: f32 = 12.0;
 const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
 /// The mouths of the two chimneys.
@@ -224,6 +226,15 @@ fn paving(ground: &dyn Fn(Vec2) -> f32) -> MeshData {
                 );
             }
         }
+        for i in 0..count.x {
+            let [a, b] = [i, i + 1].map(|i| at(i, count.y));
+            let ring = [a - Vec3::Y * EDGE_M, b - Vec3::Y * EDGE_M, b, a];
+            mesh.quad(
+                ring,
+                Vec3::Z,
+                ring.map(|p| p.xy() / FLOOR_TEXTURE_SPAN_METERS),
+            );
+        }
     }
     mesh
 }
@@ -252,9 +263,10 @@ fn relief(settings: &mut ImageLoaderSettings) {
     settings.is_srgb = false;
 }
 
-/// The panes of the lantern, and the light of it.
+/// The light of the lantern, with the glass that glows round it. It is not in one piece with the
+/// panes, or it would go out as soon as they are out of the picture.
 #[derive(Component)]
-struct Lantern;
+struct Lantern(Handle<StandardMaterial>);
 
 pub(super) fn install(app: &mut App) {
     app.add_systems(Update, burn);
@@ -272,7 +284,7 @@ fn flame(clock: Option<&WorldClockState>) -> f32 {
 fn burn(
     clock: Option<Res<WorldClockState>>,
     palette: Option<ResMut<Assets<StandardMaterial>>>,
-    mut lanterns: Query<(&mut PointLight, &MeshMaterial3d<StandardMaterial>), With<Lantern>>,
+    mut lanterns: Query<(&Lantern, &mut PointLight)>,
     mut last: Local<Option<f32>>,
 ) {
     let Some(mut palette) = palette else {
@@ -282,9 +294,9 @@ fn burn(
     if *last == Some(flame) {
         return;
     }
-    for (mut light, glass) in &mut lanterns {
+    for (Lantern(glass), mut light) in &mut lanterns {
         light.intensity = LUMENS * flame;
-        if let Some(mut glass) = palette.get_mut(&glass.0) {
+        if let Some(mut glass) = palette.get_mut(glass) {
             glass.emissive = GLOW * flame;
         }
         *last = Some(flame);
@@ -354,15 +366,22 @@ pub(super) fn spawn(
                 *y += ground(PLACE + vec2(*x, *z)) - front;
             }
         }
-        let mut here = place;
         if name == "glow" {
-            // The light comes from the middle of the panes.
             let sum: Vec3 = mesh.positions.iter().map(|&p| Vec3::from(p)).sum();
-            let middle = sum / mesh.positions.len() as f32;
-            for corner in &mut mesh.positions {
-                *corner = (Vec3::from(*corner) - middle).into();
-            }
-            here.translation += middle;
+            let middle = place.translation + sum / mesh.positions.len() as f32;
+            commands.spawn((
+                Name::new("Old Sluice lantern light"),
+                Lantern(glass.clone()),
+                PointLight {
+                    color: Color::srgb(1.0, 0.62, 0.28),
+                    intensity: 0.0,
+                    range: RANGE_M,
+                    radius: 0.15,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(middle),
+            ));
         }
         let mut mesh = mesh.into_mesh();
         if name == "rough" {
@@ -389,21 +408,10 @@ pub(super) fn spawn(
             Name::new(title),
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.clone()),
-            here,
+            place,
         ));
         if !shadow {
             batch.insert(NotShadowCaster);
-        }
-        if name == "glow" {
-            let light = PointLight {
-                color: Color::srgb(1.0, 0.62, 0.28),
-                intensity: 0.0,
-                range: RANGE_M,
-                radius: 0.15,
-                shadow_maps_enabled: false,
-                ..default()
-            };
-            batch.insert((Lantern, light));
         }
     }
     commands.spawn((
