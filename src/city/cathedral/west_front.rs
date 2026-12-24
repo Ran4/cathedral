@@ -534,8 +534,11 @@ impl Buttress<'_> {
             for x in shafts {
                 // The foot of a shaft is wider than the shaft and may not reach the walkers.
                 let foot = w.at(x, 0., (d + 0.03).min(OUT - 0.3));
-                let sunk = if low == BASE { low - 0.3 } else { low };
-                colonnette(&mut b.thin, foot, 0.15, [sunk, high], 5);
+                if low == BASE {
+                    colonnette(&mut b.thin, foot, 0.15, [low - 0.3, high], 5);
+                } else {
+                    hanging(&mut b.thin, foot, 0.15, [low + 0.4, high], 5);
+                }
             }
             let run = (high - low - 0.6).min(6.5);
             stain(&mut b.soot, w, u, [high - run, high], d);
@@ -1252,7 +1255,7 @@ fn great_gable(b: &mut Works) {
             let u = beside(0., side, [x - 0.55, x + 0.55]);
             framed(b, w, u, [low, top], FIELD, false);
             let foot = w.at(side * (x + 0.6), 0., FIELD + 0.06);
-            colonnette(&mut b.thin, foot, 0.1, [low, top - 1.3], 5);
+            hanging(&mut b.thin, foot, 0.1, [low + 0.3, top - 1.3], 5);
         }
     }
     tabernacle(b, w, vec2(0., 52.7), FIELD, 7, 2.9);

@@ -641,6 +641,20 @@ pub(in crate::city) fn colonnette(m: &mut Carving, at: Vec3, r: f32, [lo, hi]: S
     lathe(m, at, &rings.map(|[wide, y]| [wide * r, y]), sides);
 }
 
+/// A slender column that begins half way up a wall, on a corbel.
+pub(in crate::city) fn hanging(m: &mut Carving, at: Vec3, r: f32, y: Span, sides: usize) {
+    let corbel = [
+        [0., -4.4],
+        [0.75, -3.2],
+        [1.05, -1.8],
+        [1.75, -0.4],
+        [1.75, 0.],
+    ];
+    let foot = at + Vec3::Y * y[0];
+    lathe(m, foot, &corbel.map(|[wide, y]| [wide * r, y * r]), sides);
+    colonnette(m, at, r, y, sides);
+}
+
 /// A crocket: a knob of leaves on a short stem that leans `out` and curls up.
 pub(in crate::city) fn bud(m: &mut Carving, at: Vec3, out: Vec3, size: f32) {
     let out = out.normalize();
