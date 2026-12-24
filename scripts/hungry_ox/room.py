@@ -22,6 +22,7 @@ U0, U1, V0, V1, CEIL = 8.9, 19.55, 1.6, 10.9, 3.10
 WALL = 0.45
 PASSAGE = (9.35, 10.65, 0.0, 2.20)  # From the painted ox.
 HALL = (9.02, 10.98)  # How wide the way in from there is, behind its door.
+PALE = vec(1.0, 0.97, 0.90)
 CUT = (4.90, 6.30, 0.0, 2.32)  # To the Cut, along the eastern side.
 HATCH = (11.7, 13.3, 1.02, 1.95)  # To the kitchen.
 SIDE_WINDOWS = (8.35, 10.05)
@@ -385,7 +386,7 @@ def furniture(k):
     ware(k, d, 2.5, 0.74, 2, 5)
     # Nearest to the eye: the jug, the mug, the cloth and the candle in its dish.
     top = 0.76
-    k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.21, 0.075, 0.032))
+    k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.13, 0.046, 0.02))
     k.mug(b.on(0.58, top, 0.03), 0.048, 0.135, vec(0.10, 0.075, 0.055))
     k.dip(b.on(-0.34, top, -0.06), 0.12, 0.022)
     rag(k, b.on(0.02, top + 0.004, -0.08))
@@ -432,7 +433,10 @@ def furniture(k):
     k.tint(k.clay, vec(0.12, 0.075, 0.035), 0.05)
     k.lathe(k.clay, p.on(0, 0.34, 0), [(0.29, 0.33), (0.0, 0.34)], 14)
     k.pole(p.at(0.1, 0.62, 0.0), p.at(0.34, 1.12, -0.1), 0.014, WORN * 0.7, n=6)
-    k.fire(p, 0.4, 0.4, 0.08, 14)
+    k.fire(p, 0.42, 0.42, 0.05, 9)
+    for _ in range(14):
+        a, far = r.uniform(0, 2 * pi), r.uniform(0.02, 0.17)
+        tongue(k, p.on(far * cos(a), r.uniform(0.02, 0.06), far * sin(a)), r.uniform(0.02, 0.04), r.uniform(0.12, 0.27))
     k.light(p.at(0, 0.16, 0), 0.10, 300_000, True)
     k.drum(p, 0.36, (0, 0.78))
 
@@ -566,20 +570,42 @@ def passage(k, drop):
     door(k, f.on(PASSAGE[0], -drop, v0), (0.0, PASSAGE[1] - PASSAGE[0], 0, 2.26), 96, side=-1, deep=0.03)
 
 
-def threshold(k, drop):
-    """The yard before the Cut lies a step over the floor in the city that climbs."""
+def threshold(k, drop, ground):
+    """Before the door to the Cut: pale flags, worn hollow, that hold what is left of the day, and a lantern high on
+    the wall. The yard lies a step over the floor in the city that climbs. `ground` tells how high it lies."""
+    f, r = HOUSE, k.r
     if drop:
-        k.block(HOUSE, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)
+        k.block(f, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)
+    far = 24.3 if drop else 21.45
+    rows = 16
+    for j in range(rows):
+        z0, z1 = (3.7 + 6.1 * (j + e) / rows for e in (0, 1))
+        cuts = [20.03]
+        while cuts[-1] < far - 0.3:
+            cuts.append(min(far, cuts[-1] + r.uniform(0.38, 0.95)))
+        # Its edge is where the stones ran out.
+        if len(cuts) > 3 and r.random() < 0.6:
+            cuts.pop()
+        for a, b in zip(cuts, cuts[1:]):
+            q = [(a + 0.012, z0 + 0.012), (b - 0.012, z0 + 0.012), (b - 0.012, z1 - 0.012), (a + 0.012, z1 - 0.012)]
+            k.tint(k.apron, PALE, 0.16)
+            k.apron.shift = r.uniform(0, 1, 2)
+            low = r.uniform(0.018, 0.030)
+            k.apron.quad(*(f.at(u, ground(u, v) + low, v) for u, v in q), normal=UP)
+    k.beam(f.at(20.0, 3.22, 7.0), f.at(20.62, 3.22, 7.0), 0.05, 0.06, TIMBER * 0.6, chip=0)
+    k.pole(f.at(20.02, 2.92, 7.0), f.at(20.42, 3.2, 7.0), 0.016, IRON, k.iron, 6, 1.0)
+    k.lamp(f.on(20.55, 3.19, 7.0), 0.15, strong=0)
+    k.light(f.at(20.55, 2.79, 7.0), 0.04, 1_000_000, True)
 
 
-def build(k, drop=0.0):
+def build(k, drop=0.0, ground=lambda u, v: 0.0):
     shell(k)
     hearth(k)
     furniture(k)
     lane(k)
     passage(k, drop)
-    threshold(k, drop)
+    threshold(k, drop, ground)
     # A lantern on a hook in the reveal of the door, against the farther post, for those who come from the Cut.
     k.lamp(HOUSE.on(U1 + 0.24, 2.27, CUT[1] - 0.17), 0.11, strong=0)
-    k.light(HOUSE.at(U1 + 0.24, 1.96, CUT[1] - 0.17), 0.03, 350_000, True)
+    k.light(HOUSE.at(U1 + 0.24, 1.80, CUT[1] - 0.17), 0.03, 350_000, True)
     door(k, HOUSE.on(U1, 0, V0, turn=-90), (CUT[0] - V0, CUT[1] - V0, 0, CUT[3]), 128, side=-1, deep=0.06)

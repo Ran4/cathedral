@@ -18,8 +18,18 @@ from tools import Inn  # noqa: E402
 
 # How far the room lies over the floor of the house, to meet the lane behind it.
 DROP = dict(level=0.0, terraces=0.60)
+
+
+def yard(city):
+    """How high the ground before the door to the Cut lies over the floor of the room. It follows the ground of
+    the city that climbs to within a centimetre and a half."""
+    if city == "level":
+        return lambda u, v: 0.0
+    return lambda u, v: 0.1583 + 0.0555 * (u - 20) + 0.0056 * (v - 5.6) - 0.0014 * (u - 20) ** 2 - 0.0011 * (u - 20) * (v - 5.6)
+
+
 # The light lies in the corners of the meshes, so no side may be longer than this.
-FINE = dict(stone=0.30, plaster=0.34, oak=0.50, cloth=0.3)
+FINE = dict(stone=0.30, plaster=0.34, oak=0.50, cloth=0.3, apron=0.6)
 
 
 def divide(a, most):
@@ -48,7 +58,7 @@ def divide(a, most):
 def build(city="level"):
     """The meshes by material, the solids as (corners in the plan, foot, top), the lights and the flues."""
     k = Inn(1887)
-    room.build(k, DROP[city])
+    room.build(k, DROP[city], yard(city))
     meshes = {name: b.arrays() for name, b in k.batches.items() if b.i}
     for name, most in FINE.items():
         divide(meshes[name], most)

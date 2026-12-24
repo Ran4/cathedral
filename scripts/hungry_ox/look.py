@@ -74,6 +74,7 @@ own = dict(
     wicker=material("in wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker")),
     rope=material("in rope", linear((0.93, 0.92, 0.88)), T / "ombreval_linen.png", both=True),
     cloth=material("in cloth", linear((0.92, 0.90, 0.86)), T / "ombreval_canvas.png", both=True),
+    apron=material("apron", (0.80, 0.80, 0.82), raw("coswald_stone"), raw("coswald_stone_relief"), rough=0.5),
     clay=material("clay", (1.0, 1.0, 1.0), rough=0.35), straw=material("straw", (1.0, 1.0, 1.0), rough=0.8, both=True),
     wax=material("wax", (0.80, 0.80, 0.80), rough=0.42), iron=material("iron", (0.016, 0.0125, 0.010), rough=0.6),
     pane=material("pane", (0.05, 0.075, 0.12), rough=0.2) if OPT["sun"] != "dusk" else material("pane", (0.10, 0.16, 0.28), glow=0.30),
@@ -100,14 +101,15 @@ plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 exec(part("def box(", "# What the city has in the square"))
 line = lambda a, b, s: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
 if grid is not None:
-    # The street comes to the walls of the house and no farther.
-    keep = lambda x, z: None
-    for xs, zs in ((line(-262, -249.2, 0.5), line(-372, -304, 0.5)), (line(-249.2, -225.4, 0.4), line(-372, -353.6, 0.4)), (line(-225.4, -181, 0.5), line(-372, -353.6, 0.5)), (line(-249.2, -228.0, 0.4), line(-323.6, -304, 0.4))):
-        sheet("street", xs, zs, 0.0, city["cobbles"], tint=(0.62, 0.60, 0.58))
-    # Along the side to the Cut, that stands five degrees askew.
-    for z in np.arange(-353.6, -304.0, 1.0):
-        x = max(float(HOUSE.at(20, 0, 0)[0] + PLACE[0] + (z + e - HOUSE.at(20, 0, 0)[2] - PLACE[1]) * 0.0875) for e in (0, 1)) + 0.01
-        sheet("street", np.concatenate([[x], np.arange(np.floor(x) + 1.0, -181, 0.5)]), np.array([z, z + 0.5, z + 1.0]), 0.0, city["cobbles"], tint=(0.62, 0.60, 0.58))
+    # The street comes to the walls of the house and no farther. Within them it falls away.
+    xs, zs = line(-262, -181, 0.4), line(-372, -304, 0.4)
+    gx, gz = np.meshgrid(xs, zs, indexing="ij")
+    q = np.stack([gx - PLACE[0], np.zeros_like(gx), gz - PLACE[1]], -1) - HOUSE.o
+    u, v = q @ HOUSE.x, q @ HOUSE.z + INTO
+    deep = np.minimum(np.minimum(u, 20 - u), np.minimum(v, 28 - v))
+    p = np.stack([gx - PLACE[0], ground(gx, gz) - BASE - 2.5 * (deep > 0.02), gz - PLACE[1]], -1).reshape(-1, 3)
+    i = [t for a in range(len(xs) - 1) for b in range(len(zs) - 1) for k in [a * len(zs) + b] for t in ((k, k + 1, k + len(zs)), (k + len(zs), k + 1, k + len(zs) + 1))]
+    mesh("street", p, None, np.stack([gx, gz], -1).reshape(-1, 2) / 3, np.tile(np.array((0.62, 0.60, 0.58)), (len(p), 1)), np.array(i), city["cobbles"])
 else:
     sheet("street", line(-300, -150, 2), line(-420, -260, 2), -0.03, city["cobbles"], tint=(0.62, 0.60, 0.58))
 source = part("def house(b):", "for b in plan").replace('"named_lanthorn"', '"named_hungry_ox"').replace("(0, -40)", "(0, 0)").replace("> 190", "> 110")
@@ -236,6 +238,17 @@ for s, n in FOLK:
     doll(u, w, to if s != 5.59 else 180, coat, np.array([0.42, 0.27, 0.19]), some.uniform(0.94, 1.05))
 
 exec(part("def sunlight(hour):", "# The lights beside the pack"))
+# The lamps in the lane and by the doors are real ones in the game too, for those who stand there.
+for x, y, z, size, lumens, _ in lights:
+    q = np.array([x, y, z]) - HOUSE.o
+    if OPT["sun"] == "dusk" and lumens < 2_000_000 and (q @ HOUSE.z > END - 1.2 or q @ HOUSE.x > 20):
+        lamp = bpy.data.lights.new("lamp", "POINT")
+        lamp.energy, lamp.color, lamp.shadow_soft_size = lumens * EXPOSED, WARM, size
+        # As in the game: no shadow, and an end to how far it reaches.
+        lamp.use_shadow, lamp.use_custom_distance, lamp.cutoff_distance = False, True, 6.0
+        o = bpy.data.objects.new("lamp", lamp)
+        o.location = place((x, y, z))
+        scene.collection.objects.link(o)
 scene.cycles.samples = int(MORE["samples"])
 if OPT["sun"] == "dusk":
     back.inputs[0].default_value = (0.10, 0.14, 0.175, 1)

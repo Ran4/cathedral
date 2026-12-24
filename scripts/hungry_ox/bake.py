@@ -35,7 +35,7 @@ HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.
 # The evening in the door: where it shines from, how strongly, and its colour.
 BLUE, BLUE_LUMENS, BLUE_COLOUR = (20.3, 1.75, 5.6), 1_600_000, (0.40, 0.62, 1.0)
 # What the materials give back on the whole, with the picture that lies on them.
-ALBEDO = dict(oak=(0.32, 0.25, 0.18), stone=(0.17, 0.165, 0.16), plaster=(0.42, 0.39, 0.34), cloth=(0.32, 0.28, 0.2), wicker=(0.3, 0.22, 0.14), rope=(0.4, 0.35, 0.28))
+ALBEDO = dict(apron=(0.38, 0.36, 0.32), oak=(0.32, 0.25, 0.18), stone=(0.17, 0.165, 0.16), plaster=(0.42, 0.39, 0.34), cloth=(0.32, 0.28, 0.2), wicker=(0.3, 0.22, 0.14), rope=(0.4, 0.35, 0.28))
 
 for old in list(bpy.data.objects):
     bpy.data.objects.remove(old)
@@ -129,6 +129,56 @@ add("above", [f.at(0, 3.4, end), f.at(20, 3.4, end), f.at(20, 10, end), f.at(0, 
 add("street", [f.at(*q) for q in ((-8, -0.03, end), (20, -0.03, end), (60, -0.03, end), (60, -0.03, 60), (-8, -0.03, 60), (20, -0.03, -40), (60, -0.03, -40))], [(0, 2, 3, 4), (5, 6, 2, 1)], dull("ground", (0.12, 0.11, 0.10)))
 add("cut", [f.at(*q) for q in ((46, 0, -40), (46, 0, 60), (46, 8, 60), (46, 8, -40))], [(0, 1, 2, 3)], wall)
 
+# What stands inside a rail or a post has no light of its own. It takes that of its neighbours, or the plaster
+# beside every timber would run out in dark teeth.
+from mathutils import Vector  # noqa: E402
+from mathutils.bvhtree import BVHTree  # noqa: E402
+
+P, I = [], []
+for name, a in meshes.items():
+    if name not in ("glow", "pane", "wax", "straw", "apron"):
+        I.extend((a["i"].astype(int) + sum(len(p) for p in P)).tolist())
+        P.append(a["p"].astype(float))
+tree = BVHTree.FromPolygons(np.concatenate(P).tolist(), I)
+
+
+def covered(q, n):
+    out = np.zeros(len(q), bool)
+    for k, (p, d) in enumerate(zip(q, n)):
+        way = Vector(d)
+        hit = tree.ray_cast(Vector(p), way, 0.35)
+        out[k] = hit[0] is not None and hit[1].dot(way) > 0.05
+    return out
+
+
+def spread(a, hidden, light):
+    """The light of the covered corners, from those that they share a side or a place with."""
+    _, same = np.unique(a["p"].round(3), axis=0, return_inverse=True)
+    same = same.ravel()
+    i = same[a["i"].astype(int)]
+    e = np.concatenate([i[:, (0, 1)], i[:, (1, 2)], i[:, (2, 0)]])
+    e = np.concatenate([e, e[:, ::-1]])
+    n = same.max() + 1
+    know, got = np.zeros(n), np.zeros((n, light.shape[1]))
+    np.add.at(know, same[~hidden], 1)
+    np.add.at(got, same[~hidden], light[~hidden])
+    got /= np.maximum(know, 1)[:, None]
+    know = know > 0
+    for _ in range(12):
+        many, much = np.zeros(n), np.zeros_like(got)
+        k = know[e[:, 0]]
+        np.add.at(many, e[k, 1], 1)
+        np.add.at(much, e[k, 1], got[e[k, 0]])
+        new = ~know & (many > 0)
+        got[new] = much[new] / many[new][:, None]
+        know |= new
+        if not new.any():
+            break
+    light = light.copy()
+    light[hidden] = got[same[hidden]]
+    return light
+
+
 # The probes: a leaf of a millimetre before every corner, a little in on its triangle.
 where, face, count = [], [], {}
 for name, a in meshes.items():
@@ -179,7 +229,6 @@ evening.energy, evening.color, evening.shadow_soft_size, evening.spot_size, even
 o = blue_lamp = bpy.data.objects.new("evening", evening)
 a, b = HOUSE.at(*BLUE), HOUSE.at(16.8, 0.0, 5.3)
 o.location = (a[0], -a[2], a[1])
-from mathutils import Vector  # noqa: E402
 o.rotation_euler = Vector((b[0] - a[0], -(b[2] - a[2]), b[1] - a[1])).to_track_quat("-Z", "Y").to_euler()
 scene.collection.objects.link(o)
 world = bpy.data.worlds.new("sky")
@@ -220,7 +269,12 @@ day = bake()
 OUT.parent.mkdir(parents=True, exist_ok=True)
 at, keep = 0, {}
 for name, size in count.items():
-    keep["warm_" + name], keep["day_" + name], keep["blue_" + name] = warm[at:at + size], day[at:at + size], blue[at:at + size]
+    lit = np.concatenate([warm[at:at + size], day[at:at + size], blue[at:at + size]], 1)
+    if name in ("oak", "plaster", "stone"):
+        hidden = covered(q[at:at + size], n[at:at + size])
+        lit = spread(meshes[name], hidden, lit)
+        print(name, "covered", int(hidden.sum()), "of", size, flush=True)
+    keep["warm_" + name], keep["day_" + name], keep["blue_" + name] = lit[:, :3], lit[:, 3:6], lit[:, 6:]
     print(f"{name:8} warm median {np.median(warm[at:at + size], 0).round(3)} upper tenth {np.percentile(warm[at:at + size], 90, 0).round(2)}", flush=True)
     at += size
 np.savez_compressed(OUT, **keep)

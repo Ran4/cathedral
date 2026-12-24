@@ -31,7 +31,7 @@ CANDLE = 70_000
 
 
 class Inn(Works):
-    TILES = dict(Works.TILES, clay=1.0, straw=1.0)
+    TILES = dict(Works.TILES, clay=1.0, straw=1.0, apron=Works.TILES["stone"])
 
     def jug(self, f, r=0.09, high=0.24, base=CLAY, handle=True):
         """A jug of glazed clay with a wide belly and a lip."""
