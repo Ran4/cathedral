@@ -100,7 +100,7 @@ Den som står stilla flyttas inte av steg 2. Det rör sju möten på sex dagar, 
 spelaren styr sina egna fötter, och vagnen har ingen kropp, så den körde rakt igenom den som stod i vägen. Nu stannar
 köpmannen och medhjälparna när spelaren är inom 1,5 m från köpmannen eller hästen, fram till där vagnen börjar. De går vidare
 så snart spelaren har gått undan, och efter 10 s även om hen står kvar, så att en vagn aldrig blir stängd inne. Står spelaren
-vid sidan om vagnens väg, eller flyger, händer ingenting. Går spelaren ur vägen och in i den igen börjar tiden om. Tiden
+vid sidan om vagnens väg, eller mer än en meter upp, händer ingenting. Går spelaren ur vägen och in i den igen börjar tiden om. Tiden
 finns i en sparning bara medan spelaren står i vägen.
 
 ## Vagnarna och det som byggs på gatorna
