@@ -271,8 +271,8 @@ fn corner(m: &mut Carving, w: &Wall, u: Span, y: Span, d: Span, seed: usize) {
         ];
         // The mortar beside it and under it, and the stone.
         let brush = m.mesh.brush;
-        m.mesh.brush = brush.map(|c| c * 0.5);
-        let end = at - side * (long + 0.008);
+        m.mesh.brush = brush.map(|c| c * 0.62);
+        let end = at - side * (long + 0.005);
         let joint = [
             vec2(end, low - 0.005),
             vec2(edge, low - 0.005),
@@ -436,10 +436,10 @@ fn worn_shelf(m: &mut Carving, w: &Wall) {
     const PARTS: usize = 14;
     const EDGE: usize = 8;
     let [u, y, d] = SHELF;
-    m.brush([1.16, 1.15, 1.11]);
+    let (bed, even) = block(9);
+    m.brush([0.92, 0.91, 0.88].map(|c| c * even));
     let shift = m.shift;
     m.shift = Vec2::ZERO;
-    let bed = vec2(1.83, 4.27);
     let at = |i: usize, k: usize| {
         let s = i as f32 / PARTS as f32;
         let x = (s - 0.5) / 0.27;
@@ -1065,7 +1065,7 @@ fn roofs(b: &mut Works, w: &Wall) {
     }
     // The flue, of the same field stones.
     let m = &mut b.rubble;
-    m.brush([0.50, 0.49, 0.48]);
+    m.brush([0.90, 0.88, 0.86]);
     let [u, y, d] = STACK;
     let at = w.at((u[0] + u[1]) / 2., 0., (d[0] + d[1]) / 2.);
     let half = (u[1] - u[0]) / 2.;
