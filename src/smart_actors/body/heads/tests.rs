@@ -290,9 +290,31 @@ fn everybody_has_a_hat_of_their_own() {
     assert_eq!(wear(woman, OutfitClass::Laborer, linen, None), [Knotted, Wrapped, Veil]);
     assert_eq!(wear(man, OutfitClass::Notable, brim, None), [Brim, Rolled]);
     assert_eq!(wear(woman, OutfitClass::Merchant, brim, None), [Brim, Wrapped, Veil]);
+    assert_eq!(wear(woman, OutfitClass::Merchant, brim, Some(70)), [Brim, Knotted]);
     assert_eq!(wear(man, OutfitClass::Craftsman, brim, None), [Brim, Straw]);
     assert_eq!(wear(man, OutfitClass::Watch, Headgear::KettleHelm, None), [Kettle]);
     assert_eq!(wear(woman, OutfitClass::Poor, Headgear::Hood, None), [Hood]);
+}
+
+/// A helmet shines as iron does. Nothing else that is worn on a head has any metal in it.
+#[test]
+fn only_the_helmet_is_iron() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<figures::ClothesMaterial>()
+        .add_systems(Startup, setup_body_assets);
+    app.update();
+    let assets = app.world().resource::<BodyAssets>();
+    let materials = app.world().resource::<Assets<figures::ClothesMaterial>>();
+    for hat in Hat::ALL {
+        let base = &materials.get(&assets.figures.hat_material(hat)).unwrap().base;
+        let iron = hat == Hat::Kettle;
+        assert_eq!(base.metallic > 0.2, iron, "{hat:?}");
+        assert_eq!(base.perceptual_roughness < 0.7, iron, "{hat:?}");
+    }
 }
 
 #[test]

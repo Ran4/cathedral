@@ -138,6 +138,11 @@ impl Habit {
         }
     }
 
+    /// A man has his hat off in church (`hear_prayers`).
+    pub(super) fn bareheaded(&self) -> bool {
+        self.praying && self.build == Build::Male
+    }
+
     fn sample(&self, now: f64) -> (Stance, bool, f32) {
         let cycles = now / f64::from(self.period) + f64::from(self.offset);
         let second = cycles as u64 % 2 == 1;

@@ -198,6 +198,12 @@ pub(super) fn is_long(appearance: &AppearanceSnapshot) -> bool {
     BodyForm::of(appearance, Tailoring::Plain).is_long()
 }
 
+/// Which of the six ways in which a grown person of their class dresses is theirs.
+pub(super) fn cut(appearance: &AppearanceSnapshot) -> Option<usize> {
+    let tailoring = Tailoring::of(appearance);
+    (tailoring == Tailoring::Plain).then(|| BodyForm::of(appearance, tailoring).cut)
+}
+
 /// Whether a cape or a broad collar lies over their shoulders, on top of what hangs from the head.
 pub(super) fn covers_shoulders(appearance: &AppearanceSnapshot) -> bool {
     let cut = Cut::of(BodyForm::of(appearance, Tailoring::of(appearance)));
@@ -671,7 +677,8 @@ impl Joint {
 fn dress_mesh(form: BodyForm) -> Mesh {
     let (vertices, triangles) = tailor(form);
     let joints: Vec<[u16; 4]> = vertices.iter().map(|v| v.joints).collect();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+    // Nobody reads these again once the card has them, and there are many.
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_indices(Indices::U16(triangles))
         .with_inserted_attribute(
             Mesh::ATTRIBUTE_POSITION,

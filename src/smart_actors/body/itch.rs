@@ -127,9 +127,12 @@ impl Habit {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn apply(
         &mut self,
         beat: Beat,
+        // Their hat is off, as in church.
+        bare: bool,
         pose: &mut PoseDeltas,
         rest: &RestPose,
         rig: &BodyRig,
@@ -146,7 +149,8 @@ impl Habit {
         let lower = DRAW + if beat.pinch { PINCH } else { 0. };
         let lift = smoothstep(UNFOLD, CONTACT, beat.age)
             * (1. - smoothstep(lower, lower + LOWER, beat.age));
-        let (bow, right) = beat.scratch(rest, self.gear, self.crown);
+        let gear = if bare { Headgear::None } else { self.gear };
+        let (bow, right) = beat.scratch(rest, gear, self.crown);
         let head = bow.slerp(Quat::from_rotation_x(-0.67 - 0.06 * close), gather);
         pose.head.blend_over(JointDelta::from_rotation(head), lift);
 
