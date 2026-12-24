@@ -6,22 +6,14 @@ import numpy as np
 
 from mason import UP, Frame, noise, unit, vec
 from tower import OAK, PALE, WEST
-from watch import FRONT, RUBBLE, TILE, pitch
+from watch import FRONT, RUBBLE, TILE, WALK, gable, pitch
 
 # The corner of the watch-house and the corner of the house over the road (omb_i0217). The way goes from one to
 # the other, and nothing of it comes down into the street.
 FROM, TO = (34.9, -201.5), (27.57, -212.06)
 BREADTH = 2.9
-SPRING, RISE = 2.75, 3.75
-DECK, HEAD, EAVES = 7.35, 9.85, 10.3
-
-
-# The houses round the square stand higher than in the old plan of the city: how many storeys they have. Those by
-# the mouth of the south lane (f0199, f0200) do not, for the tower is seen from far down it.
-STOREYS = dict(
-    omb_i0217=5, omb_f0213=5, omb_f0212=4, omb_f0197=5, omb_f0196=4, omb_i0215=5, omb_i0180=3, omb_i0061=5,
-    omb_i0176=4, omb_f0097=4, omb_i0350=4, omb_i0377=4, omb_i0104=4, omb_i0055=4,
-)
+SPRING, RISE = 2.75, 2.95
+DECK, HEAD, EAVES = WALK, 8.75, 9.2
 
 
 def build(k):
@@ -35,11 +27,10 @@ def build(k):
 # Galleries of oak on the houses, as the left side of the picture has them: the wall they hang on, by two corners
 # of the plan with the house at the right hand, from where to where along it, and the floor.
 GALLERIES = [
-    dict(a=(11.34, -216.45), b=(27.57, -212.06), span=(0.8, 14.6), y=6.35, deep=1.35, bays=6, out=0.70, roof=False),
-    dict(a=(11.34, -216.45), b=(27.57, -212.06), span=(0.8, 14.6), y=9.05, deep=1.35, bays=6, out=0.70),
-    dict(a=(11.34, -216.45), b=(27.57, -212.06), span=(3.2, 8.4), y=12.75, deep=1.0, bays=2, out=0.70),
-    dict(a=(-0.36, -199.01), b=(6.70, -212.36), span=(3.0, 11.0), y=6.55, deep=1.30, bays=4, out=0.02),
-    dict(a=(-0.63, -155.40), b=(-6.33, -170.22), span=(2.4, 11.6), y=6.55, deep=1.25, bays=4, out=0.70),
+    dict(a=(11.34, -216.45), b=(27.57, -212.06), span=(0.8, 13.6), y=5.75, deep=1.45, bays=6, out=0.40),
+    dict(a=(-0.36, -199.01), b=(6.70, -212.36), span=(2.0, 13.4), y=6.55, deep=1.35, bays=5, out=0.02),
+    dict(a=(-0.63, -155.40), b=(-6.33, -170.22), span=(2.0, 13.8), y=5.9, deep=1.35, bays=5, out=0.40),
+    dict(a=(-10.95, -177.44), b=(-16.52, -191.93), span=(1.6, 13.4), y=5.8, deep=1.35, bays=5, out=0.40),
 ]
 
 
@@ -130,7 +121,13 @@ def covered(k, f, half, w, bays, sides, past):
             x = -half + (i + 0.5) * 2 * half / count
             k.beam(g.at(x, DECK + 0.2, 0.035), g.at(x, DECK + 0.94, 0.035), 0.195, 0.03, oak * k.r.uniform(0.75, 1.2), up=g.z, chip=0)
     a, b = f.at(-far, 0, 0), f.at(far, 0, 0)
-    pitch(k, (a[0], a[2]), (b[0], b[2]), w, EAVES, 1.75, over=0.42, ends=(0, 0), base=np.array(TILE) * (0.9, 0.86, 0.84), seed=9)
+    pitch(k, (a[0], a[2]), (b[0], b[2]), w, EAVES, 1.6, over=0.42, ends=(0, 0), base=np.array(TILE) * (0.9, 0.86, 0.84), seed=9)
+
+
+def closed(k, f, w):
+    """Boards in the end of a covered way, where its roof stands over that of the house it comes to."""
+    k.slab(k.oak, f.at(-w, EAVES - 0.6, 0), f.at(w, EAVES - 0.6, 0), f.at(w, EAVES, 0), f.at(-w, EAVES, 0), f.z, np.array(OAK) * 0.5, 1.5, None)
+    gable(k, k.oak, f, w, EAVES, 1.55, np.array(OAK) * 0.5)
 
 
 def way(k):
@@ -170,10 +167,13 @@ def way(k):
         g = f.on(z=w) if s > 0 else f.on(z=-w, turn=180)
         for x in np.arange(-half + 0.4, half, 2 * half / 6):
             k.beam(g.at(x, DECK - 0.55, 0.05), g.at(x, DECK + 0.05, 0.30), 0.14, 0.14, np.array(OAK) * 0.65)
+    far = b if (f.at(half, 0, 0) - b) @ (f.at(half, 0, 0) - b) < 1 else a
+    end = f.on(x=half + 1.0, turn=90) if far is b else f.on(x=-half - 1.0, turn=-90)
+    closed(k, end, w)
     # It turns at the corner and goes on along the front of the watch-house, to the tower.
     z0, z1 = FROM[1], -190.25
     front = Frame((FROM[0] + FRONT) / 2, (z0 + z1) / 2, WEST)
-    covered(k, front, (z1 - z0) / 2, (FRONT - FROM[0]) / 2, 5, (1,), 0.0)
+    covered(k, front, (z1 - z0) / 2, (FRONT - FROM[0]) / 2, 5, (1,), 0.75)
     # A lantern under the crown of the arch, for the road.
     k.lantern(f.on(y=SPRING + RISE + 0.02), 0.3)
     ring = lambda x0, x1, z0, z1: [f.at(x, 0, z)[[0, 2]] for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]

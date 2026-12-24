@@ -268,7 +268,6 @@ for _ in range(batches):
 
 
 # ---------------------------------------------------------------- the town, by scripts/gator
-import square  # noqa: E402
 import town as gators  # noqa: E402
 
 MIDDLE = np.mean([VIEWS[n][0] for n in NAMES], axis=0) * 0.5 + np.array((36.0, -183.0)) * 0.5
@@ -279,8 +278,6 @@ class Town(gators.Town):
     def house(self, house):
         if house["id"] == "named_bellstand_tower":
             return
-        # The houses round the square are higher than in the old plan.
-        house = dict(house, levels=square.STOREYS.get(house["id"], house["levels"]))
         first = {k: len(m.rows) for k, m in self.m.items()}
         super().house(house)
         lift = LIFTS.get(house["id"], 0.0) if grid is not None else 0.0

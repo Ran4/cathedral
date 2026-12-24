@@ -11,7 +11,7 @@ TILE = (0.50, 0.55, 0.58)
 # street net knows, so it stands where the city has it.
 LONG = dict(x=(34.9, 55.8), z=(-201.5, -190.25), eaves=10.4, rise=6.2)
 # Along its front to the square the covered way from the arch goes on to the tower, on top of this wall.
-FRONT, WALK = 37.7, 7.35
+FRONT, WALK = 37.7, 6.45
 # The short one behind the tower, with its gable to the north.
 SHORT = dict(x=(46.5, 55.8), z=(-190.25, -177.1), eaves=7.4, rise=6.2)
 DOOR = 44.8
@@ -159,7 +159,7 @@ def long_range(k):
     # The front to the square is one high wall of stone, and the covered way goes along the top of it.
     f = side(x0, mid, WEST)
     gate = arch(1.55, 2.2, 1.3, 12)
-    windows = [(-4.3, -3.2, 4.6, 6.0), (-0.65, 0.65, 4.6, 6.0), (3.1, 4.2, 4.6, 6.0)]
+    windows = [(-4.3, -3.2, 4.3, 5.6), (-0.65, 0.65, 4.3, 5.6), (3.1, 4.2, 4.3, 5.6)]
     # The old gate of the yard, walled up long ago.
     k.wall(k.rubble, f, (-half, half), (-0.3, 4.05), RUBBLE, hole=(-1.2, gate, -0.3))
     k.reveal(k.rubble, f, -1.2, gate, -0.3, 0.32, RUBBLE, floor=False)
@@ -190,7 +190,7 @@ def long_range(k):
     small = [(-8.6, -7.8, 1.6, 2.4), (-5.2, -4.4, 1.6, 2.4), (6.6, 7.4, 1.6, 2.4)]
     k.wall(k.rubble, f, (-span, d - 1.2), (-0.3, 3.4), RUBBLE, holes=[w for w in small if w[1] < d - 1.2])
     k.wall(k.rubble, f, (d + 1.2, span), (-0.3, 3.4), RUBBLE, holes=[w for w in small if w[0] > d + 1.2])
-    tall = [(x - 0.55, x + 0.55, 4.5, 5.9) for x in (-8.0, -4.2, 0.2, 4.4)]
+    tall = [(x - 0.55, x + 0.55, 4.3, 5.6) for x in (-8.0, -4.2, 0.2, 4.4)]
     top = [(x - 0.5, x + 0.5, 7.9, 9.1) for x in (-8.2, -3.0, 2.6)]
     k.wall(k.rubble, f, (-span, span), (3.4, WALK), RUBBLE, holes=tall)
     # Over the wall the end of the covered way is open to the south, where the arch comes in.
