@@ -1,11 +1,13 @@
 //! The market as seen from the street. These displays are static scenery.
+//! Those of the Wickmarket are drawn by `wickmarket.rs`.
+//! `scripts/tally/market.py` makes the fruit, the cheeses and the wax.
 //! In particular the baker's pitch and her stock belong to the simulation.
 
 use std::{collections::BTreeMap, f32::consts::TAU};
 
 use bevy::{camera::visibility::VisibilityRange, prelude::*};
 
-use super::{CityMaterials, MeshData, add_oriented_box, spawn_mesh_named, stable_hash};
+use super::{CityMaterials, MeshData, add_oriented_box, pack, spawn_mesh_named, stable_hash};
 
 pub(crate) mod bread_awning;
 
@@ -18,9 +20,25 @@ const POST_HEIGHT: f32 = 2.80;
 const EAVE: f32 = 2.69;
 const CLOTH_HALF: Vec2 = Vec2::new(2.48, 1.37);
 
+static PACK: &[u8] = include_bytes!("../../assets/places/market.bin");
+/// How many times lighter the colours are in the pack, which has them in steps of 1/64.
+const LIGHTER: f32 = 5.0;
+
+/// The goods called `name` in the pack.
+fn laid(name: &str) -> MeshData {
+    let pack = pack::read(PACK, b"MARKET01", "market.bin");
+    let batch = pack.batches.into_iter().find(|batch| batch.name == name);
+    let mut mesh = batch.expect("a kind of goods").mesh;
+    for [r, g, b, _] in &mut mesh.colors {
+        for part in [r, g, b] {
+            *part /= LIGHTER;
+        }
+    }
+    mesh
+}
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Goods {
-    Wick,
     Wax,
     Apples,
     Provisions,
@@ -32,8 +50,6 @@ fn display(id: &str) -> Goods {
     use Goods::*;
     let pick = stable_hash(id) as usize;
     match id.split_once('_').map(|(square, _)| square) {
-        Some("wick") => [Apples, Wax, Wick][pick % 3],
-        Some("osanne") => Wax,
         Some("maren" | "coswald") => [Herring, Eels][pick % 2],
         Some("gradine") => [Wax, Apples][pick % 2],
         _ => Provisions,
@@ -44,17 +60,14 @@ fn display(id: &str) -> Goods {
 /// moves. The collider in spawn_market_stall still uses the full plot.
 fn stand_pose(id: &str, position: Vec3, size: Vec2, yaw: f32) -> Transform {
     let (axis, low, high) = match id {
-        // Four pairs share part of their plots. Keep each outer edge fixed.
-        "wick_fixture_05" => (Vec2::Y, 1.28, 0.0),
-        "wick_fixture_09" => (Vec2::Y, 0.0, 1.28),
+        // Three pairs share part of their plots. Keep each outer edge fixed.
         "tallage_fixture_04" => (Vec2::X, 0.0, 1.12),
         "tallage_fixture_06" => (Vec2::X, 1.12, 0.0),
         "gradine_fixture_02" => (Vec2::X, 1.35, 0.0),
         "gradine_fixture_06" => (Vec2::X, 0.0, 1.35),
         "gradine_fixture_05" => (Vec2::Y, 0.70, 0.0),
         "gradine_fixture_08" => (Vec2::Y, 0.0, 0.70),
-        // The cistern drain and roof post, toll house arcade and smoke rack.
-        "wick_fixture_10" | "wick_fixture_11" => (Vec2::Y, 0.0, 0.44),
+        // The toll house arcade and the smoke rack.
         "tallage_fixture_02" => (Vec2::Y, 0.0, 0.32),
         "maren_fixture_08" => (Vec2::Y, 0.55, 0.0),
         // One board fits between the Moorings wall and its arcade posts.
@@ -80,7 +93,7 @@ fn stand_pose(id: &str, position: Vec3, size: Vec2, yaw: f32) -> Transform {
     }
 }
 
-/// One frame, three dyes and six complete displays shared across the city.
+/// One frame, three dyes and five complete displays shared across the city.
 #[derive(Clone)]
 pub(super) struct StallMeshes {
     frame: Handle<Mesh>,
@@ -93,9 +106,9 @@ impl StallMeshes {
         use Goods::*;
         Self {
             frame: meshes.add(frame().into_mesh()),
-            cloth: [[0.83, 0.21, 0.18], [0.36, 0.68, 0.86], [1.1, 0.74, 0.31]]
+            cloth: [[0.46, 0.20, 0.17], [0.33, 0.43, 0.42], [0.56, 0.47, 0.37]]
                 .map(|dye| meshes.add(canopy(dye).into_mesh())),
-            goods: [Wick, Wax, Apples, Provisions, Herring, Eels]
+            goods: [Wax, Apples, Provisions, Herring, Eels]
                 .map(|kind| (kind, meshes.add(wares(kind).into_mesh())))
                 .into(),
         }
@@ -165,7 +178,7 @@ fn frame() -> MeshData {
     for side in [-1.0, 1.0] {
         let post = POST_X * side;
         let leg = 1.68 * side;
-        wood.set_brush([2.35, 2.10, 1.80]);
+        wood.set_brush([2.20, 2.05, 1.85]);
         for end in [-1.0, 1.0] {
             block(
                 &mut wood,
@@ -200,7 +213,7 @@ fn frame() -> MeshData {
     for i in 0..8 {
         // Scrubbed planks catch more light than the weathered uprights.
         let tint = 3.8 + (i * 3 % 5) as f32 * 0.32;
-        wood.set_brush([tint, tint * 0.88, tint * 0.73]);
+        wood.set_brush([tint * 0.95, tint * 0.88, tint * 0.79]);
         block(
             &mut wood,
             Vec3::new(0.0, BOARD - 0.04, (i as f32 - 3.5) * 0.27),
@@ -256,8 +269,14 @@ fn canopy(dye: [f32; 3]) -> MeshData {
 
 fn wares(kind: Goods) -> MeshData {
     use Goods::*;
+    match kind {
+        Wax => return laid("wax"),
+        Apples => return laid("apples"),
+        Provisions => return laid("provis"),
+        Herring | Eels => {}
+    }
     let mut mesh = MeshData::default();
-    if matches!(kind, Wick | Wax | Eels) {
+    if kind == Eels {
         mesh.set_brush([0.24, 0.13, 0.048]);
         block(
             &mut mesh,
@@ -265,31 +284,9 @@ fn wares(kind: Goods) -> MeshData {
             Vec3::new(POST_X * 2.0, 0.046, 0.046),
         );
     }
-    let (left, right) = (-1.04, 1.04);
-    match kind {
-        Wick | Provisions => {
-            combs(&mut mesh, left);
-            apples(&mut mesh, right);
-            if kind == Wick {
-                tapers(&mut mesh, left);
-            }
-        }
-        Wax => {
-            for x in [left, right] {
-                combs(&mut mesh, x);
-                tapers(&mut mesh, x);
-            }
-        }
-        Apples => {
-            apples(&mut mesh, left);
-            apples(&mut mesh, right);
-        }
-        Herring | Eels => {
-            fish_boards(&mut mesh);
-            if kind == Eels {
-                eels(&mut mesh);
-            }
-        }
+    fish_boards(&mut mesh);
+    if kind == Eels {
+        eels(&mut mesh);
     }
     mesh
 }
@@ -332,122 +329,6 @@ fn loft(
                 let pb = Vec3::from_array(mesh.positions[b as usize]);
                 let cap = if i == 0 { [tip, pb, pa] } else { [tip, pa, pb] };
                 mesh.triangle(cap, [Vec2::ZERO; 3], false);
-            }
-        }
-    }
-}
-
-fn tapers(mesh: &mut MeshData, x: f32) {
-    for pair in 0..7 {
-        let hook = Vec3::new(x + (pair as f32 - 3.0) * 0.27, RAIL + 0.026, 0.0);
-        let wax = if pair % 3 == 0 {
-            [0.96, 0.63, 0.20]
-        } else {
-            [1.0, 0.88, 0.58]
-        };
-        for side in [-1.0, 1.0] {
-            // Dip a length of wick in pairs, then sling its middle over the rail.
-            let top = hook + Vec3::new(side * 0.055, -0.15, side * 0.028);
-            let length = 0.39 + 0.023 * (pair * 3 % 5) as f32;
-            mesh.set_brush([0.12, 0.064, 0.02]);
-            spar(mesh, hook, top, 0.012);
-            loft(
-                mesh,
-                &[
-                    (top - Vec3::Y * length, 0.041),
-                    (top - Vec3::Y * 0.026, 0.031),
-                    (top, 0.016),
-                ],
-                Vec3::X,
-                Vec3::NEG_Z,
-                8,
-                |_| wax,
-            );
-        }
-    }
-}
-
-fn combs(mesh: &mut MeshData, x: f32) {
-    // Thick cut combs, staggered like the cells on the two open faces.
-    for (i, (dx, dz)) in [(-0.49, -0.26), (0.0, 0.23), (0.52, -0.16)]
-        .into_iter()
-        .enumerate()
-    {
-        let base = Vec3::new(x + dx, BOARD, dz);
-        let rows = if i == 0 { 5 } else { 4 };
-        let height = 0.041 + rows as f32 * 0.0825;
-        mesh.set_brush([0.54, 0.195, 0.014]);
-        block(
-            mesh,
-            base + Vec3::Y * (height * 0.5),
-            Vec3::new(0.70, height, 0.155),
-        );
-        for row in 0..rows {
-            let n = 7 - row % 2;
-            for col in 0..n {
-                let cell = base
-                    + Vec3::new(
-                        (col as f32 - (n - 1) as f32 * 0.5) * 0.0953,
-                        0.061 + row as f32 * 0.0825,
-                        0.0,
-                    );
-                let amber = 0.38 + 0.057 * ((col + 2 * row) % 4) as f32;
-                mesh.set_brush([1.0, amber, 0.033]);
-                for side in [-1.0, 1.0] {
-                    let center = cell + Vec3::Z * (side * 0.080);
-                    let corner = |k| {
-                        let (s, c) = (TAU * k as f32 / 6.0).sin_cos();
-                        center + Vec3::new(-s * side, c, 0.0) * 0.048
-                    };
-                    for k in 1..5 {
-                        mesh.triangle(
-                            [corner(0), corner(k), corner(k + 1)],
-                            [Vec2::ZERO; 3],
-                            false,
-                        );
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn apples(mesh: &mut MeshData, x: f32) {
-    // Four offset courses. Each fruit above the bottom rests in the hollow
-    // left by four below it. Only exposed fruit needs a stalk.
-    for layer in 0..4 {
-        for row in 0..4 - layer {
-            for col in 0..8 - layer {
-                let center = Vec3::new(
-                    x + (col as f32 - (7 - layer) as f32 * 0.5) * 0.18,
-                    BOARD + 0.082 + layer as f32 * 0.113,
-                    (row as f32 - (3 - layer) as f32 * 0.5) * 0.18 + 0.15,
-                );
-                let pick = (layer + row * 3 + col * 7) % 11;
-                let skin = match pick {
-                    0 | 4 => [0.88, 0.28, 0.036],
-                    1 | 7 => [0.39, 0.47, 0.058],
-                    _ if x < 0.0 => [0.59, 0.55, 0.055],
-                    _ => [0.78, 0.042, 0.022],
-                };
-                let apple = [
-                    (-0.082, 0.032),
-                    (-0.045, 0.074),
-                    (0.018, 0.091),
-                    (0.069, 0.060),
-                    (0.079, 0.027),
-                ]
-                .map(|(h, r)| (center + Vec3::Y * h, r));
-                loft(mesh, &apple, Vec3::X, Vec3::NEG_Z, 8, |_| skin);
-                if row == 0 || row == 3 - layer || col == 0 || col == 7 - layer {
-                    mesh.set_brush([0.098, 0.049, 0.014]);
-                    spar(
-                        mesh,
-                        center + Vec3::Y * 0.07,
-                        center + Vec3::new(0.018, 0.115, 0.0),
-                        0.011,
-                    );
-                }
             }
         }
     }
@@ -590,6 +471,7 @@ mod tests {
     use crate::city::{
         CityMeshes, ROOM_DEPTH, build_fixtures, build_osanne_stall, build_square_arcades,
         building_verticals, create_materials, create_meshes, door_edges, plan, point_in_polygon,
+        tally, wickmarket,
     };
     use crate::controller::CollisionWorld;
     use std::collections::BTreeSet;
@@ -624,11 +506,14 @@ mod tests {
         (app, assets, meshes, materials)
     }
 
+    /// Thirteen of them are drawn by the Wickmarket, and have only a name and a solid here.
     #[test]
-    fn all_45_stands_share_meshes_and_keep_the_baked_obstacles() {
+    fn all_43_stands_share_meshes_and_keep_the_baked_obstacles() {
         let mut fixtures = plan::load().fixtures;
         fixtures.retain(|f| f.kind == "stall");
         assert_eq!(fixtures.len(), 44);
+        // Two have given way to the Tally Bridge.
+        fixtures.retain(|f| !tally::STANDS.contains(&f.id.as_str()));
 
         let (mut app, mut assets, meshes, materials) = scene();
         let world = app.world_mut();
@@ -659,8 +544,8 @@ mod tests {
             serde_json::from_str(include_str!("../../assets/world/collision_footprints.json"))
                 .unwrap();
         let footprints = solids.solid_footprints_in_band(0.0, 0.0);
-        assert_eq!(solids.len(), 45);
-        assert_eq!(footprints.len(), 45);
+        assert_eq!(solids.len(), 43);
+        assert_eq!(footprints.len(), 43);
         assert_eq!(footprints, solids.solid_footprints_in_band(1.35, 1.35));
         assert!(solids.solid_footprints_in_band(1.351, 3.0).is_empty());
         for polygon in &footprints {
@@ -685,10 +570,9 @@ mod tests {
                 (name.as_str().to_owned(), *pose, mesh.0.id(), mat.0.id())
             })
             .collect();
-        assert_eq!(parts.len(), 45 * 3);
-        // The bread counter has a sheet of its own outside the 45 plots.
+        assert_eq!(parts.len(), 30 * 3);
+        // The bread counter has a sheet of its own outside the 43 plots.
         let mut roofs = vec![("Averil's bread awning", bread_awning::cloth_pose())];
-        let mut wick = BTreeSet::new();
         let mut maren = BTreeSet::new();
         let plots = fixtures
             .iter()
@@ -699,11 +583,10 @@ mod tests {
                 center.distance((footprint[0] + footprint[2]) * 0.5) < 0.001,
                 "{id}"
             );
-            let name = if id == "osanne_vells_stall" {
-                "Osanne Vell's stall".to_owned()
-            } else {
-                format!("stall [{id}]")
-            };
+            if wickmarket::draws(id) {
+                continue;
+            }
+            let name = format!("stall [{id}]");
             let &(_, pose, frame_mesh, _) = parts
                 .iter()
                 .find(|p| p.0 == name)
@@ -753,20 +636,10 @@ mod tests {
                 .iter()
                 .find(|(_, h)| h.id() == goods)
                 .unwrap();
-            if id.starts_with("wick_") {
-                wick.insert(kind);
-            }
             if id.starts_with("maren_") {
                 maren.insert(kind);
             }
-            if id.starts_with("osanne_") {
-                assert_eq!(kind, Goods::Wax);
-            }
         }
-        assert_eq!(
-            wick,
-            BTreeSet::from([Goods::Wick, Goods::Wax, Goods::Apples])
-        );
         assert_eq!(maren, BTreeSet::from([Goods::Herring, Goods::Eels]));
     }
 
@@ -815,7 +688,7 @@ mod tests {
             .filter(|(_, _, mesh)| mesh.0 == meshes.stalls.frame)
             .map(|(name, pose, _)| (name.as_str(), *pose))
             .collect();
-        assert_eq!(stands.len(), 45);
+        assert_eq!(stands.len(), 30);
         stands.push(("Averil's bread awning", bread_awning::cloth_pose()));
 
         // Three old Tallage plots fall inside closed shells. No stand may
@@ -898,7 +771,7 @@ mod tests {
     #[test]
     fn goods_sit_on_the_planks_and_only_hanging_displays_reach_the_rail() {
         use Goods::*;
-        for kind in [Wick, Wax, Apples, Provisions, Herring, Eels] {
+        for kind in [Wax, Apples, Provisions, Herring, Eels] {
             let mesh = wares(kind);
             assert!(
                 mesh.positions.iter().all(|&[x, y, z]| {
@@ -911,7 +784,7 @@ mod tests {
                 "{kind:?}"
             );
             let hanging = mesh.positions.iter().any(|p| p[1] > 1.9);
-            assert_eq!(hanging, matches!(kind, Wick | Wax | Eels), "{kind:?}");
+            assert_eq!(hanging, matches!(kind, Wax | Eels), "{kind:?}");
             // The wares material culls back faces. A reversed section would
             // turn transparent from outside even with correct vertex normals.
             for tri in mesh.indices.chunks_exact(3) {

@@ -1,7 +1,7 @@
-Status: 2026-12-24 · Marken, putsen, timret och taken är byggda och sedda i spelet i version 39 och 40.
+Status: 2026-12-24 · I develop sedan 39, med rättningar i 40. Sett i spelet i båda städerna.
 Terrassernas sten, den ljusare marken i skugga, stenarna som griper in i varandra vid gatans kant och de
 starkare färgerna på vart femte hus är skrivna till 42, med prov, och sedda i ritaren men inte byggda.
-Farten är inte mätt.
+Farten mäts natten till 2026-12-25.
 
 # M12 · Gator och puts
 

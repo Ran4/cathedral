@@ -9,8 +9,8 @@
 //! the head, the hat and the hands are meshes of their own.
 //!
 //! Everything visual is a **shared handle**: 14 dressed bodies in three shapes and details,
-//! 38 modelled heads with their portraits and matching skin ([`heads`]), 6 hats
-//! and a pair of hands. The entire cast draws from that fixed set; the colours
+//! each in up to six cuts, 38 modelled heads with their portraits and matching skin
+//! ([`heads`]), 9 hats and a pair of hands. The entire cast draws from that fixed set; the colours
 //! of a person's clothes are a number on the mesh.
 //!
 //! The pose pipeline (M1) lives at the bottom of this module:
@@ -28,7 +28,7 @@ use std::time::Instant;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::VisibilityRange;
-use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::ImageAddressMode;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::mesh::{Indices, Mesh, MeshTag, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
@@ -40,6 +40,7 @@ use cathedral_sim::{
 use crate::controller::PlayerCamera;
 
 use super::actors::{ActorOutfit, ActorView};
+use super::forms::picture;
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
@@ -162,50 +163,49 @@ const OUTFIT_TINT_BAND: usize = 8;
 const HOSE_TINT_BAND: usize = 4;
 const FACE_COUNT: usize = 38;
 
-/// Skin tone of each painted face, sampled from the portrait's forehead,
-/// cheeks and chin by `scripts/generate_npc_surface_maps.py`. The neck, the
-/// hands and bare forearms take their colour from here and match whichever face
-/// the actor drew — a mismatched hand is the single most
-/// obvious tell that a body is assembled from parts.
+/// The skin of each painted face as it reads in the game's own picture of the head: the middle two of
+/// four patches, on the brow, down the nose and under the eyes (portrait_tests.rs). The neck, the
+/// hands and bare forearms take their colour from here and match whichever face the actor drew — a
+/// mismatched hand is the single most obvious tell that a body is assembled from parts.
 const FACE_SKIN_TONES: [[f32; 3]; FACE_COUNT] = [
-    [0.567, 0.451, 0.312],
-    [0.524, 0.417, 0.308],
-    [0.684, 0.558, 0.402],
-    [0.645, 0.508, 0.344],
-    [0.539, 0.414, 0.284],
-    [0.661, 0.513, 0.347],
-    [0.652, 0.535, 0.392],
-    [0.727, 0.580, 0.427],
-    [0.644, 0.518, 0.364],
-    [0.621, 0.492, 0.358],
-    [0.663, 0.512, 0.373],
-    [0.691, 0.543, 0.369],
-    [0.664, 0.490, 0.308],
-    [0.656, 0.524, 0.331],
-    [0.707, 0.539, 0.372],
-    [0.667, 0.534, 0.375],
-    [0.645, 0.522, 0.369],
-    [0.547, 0.433, 0.306],
-    [0.633, 0.450, 0.320],
-    [0.590, 0.482, 0.353],
-    [0.683, 0.568, 0.413],
-    [0.655, 0.492, 0.319],
-    [0.588, 0.471, 0.338],
-    [0.425, 0.337, 0.229],
-    [0.582, 0.448, 0.319],
-    [0.564, 0.425, 0.298],
-    [0.561, 0.428, 0.298],
-    [0.613, 0.477, 0.361],
-    [0.606, 0.443, 0.320],
-    [0.645, 0.514, 0.375],
-    [0.575, 0.428, 0.298],
-    [0.583, 0.465, 0.345],
-    [0.548, 0.436, 0.311],
-    [0.602, 0.481, 0.352],
-    [0.597, 0.479, 0.315],
-    [0.654, 0.520, 0.359],
-    [0.625, 0.506, 0.358],
-    [0.673, 0.527, 0.359],
+    [0.624, 0.496, 0.363],
+    [0.663, 0.535, 0.404],
+    [0.682, 0.550, 0.404],
+    [0.633, 0.514, 0.382],
+    [0.679, 0.543, 0.400],
+    [0.676, 0.537, 0.394],
+    [0.645, 0.509, 0.371],
+    [0.712, 0.591, 0.446],
+    [0.655, 0.543, 0.406],
+    [0.674, 0.548, 0.410],
+    [0.651, 0.511, 0.382],
+    [0.688, 0.551, 0.394],
+    [0.645, 0.511, 0.372],
+    [0.677, 0.551, 0.394],
+    [0.666, 0.531, 0.410],
+    [0.647, 0.527, 0.388],
+    [0.660, 0.528, 0.385],
+    [0.669, 0.545, 0.406],
+    [0.606, 0.455, 0.318],
+    [0.667, 0.535, 0.394],
+    [0.710, 0.578, 0.427],
+    [0.616, 0.476, 0.350],
+    [0.606, 0.488, 0.361],
+    [0.686, 0.563, 0.422],
+    [0.732, 0.576, 0.419],
+    [0.751, 0.587, 0.425],
+    [0.751, 0.598, 0.433],
+    [0.724, 0.569, 0.422],
+    [0.722, 0.569, 0.418],
+    [0.713, 0.567, 0.415],
+    [0.742, 0.594, 0.433],
+    [0.708, 0.563, 0.420],
+    [0.690, 0.555, 0.414],
+    [0.694, 0.553, 0.420],
+    [0.698, 0.565, 0.414],
+    [0.648, 0.514, 0.376],
+    [0.665, 0.537, 0.395],
+    [0.657, 0.529, 0.392],
 ];
 
 // ---------------------------------------------------------------------------
@@ -239,9 +239,14 @@ pub(super) fn crowd_fade() -> VisibilityRange {
     }
 }
 
-/// The painting already carries some shade. Bare skin takes the sun full on, so
-/// darken its sampled tone a little to keep the match.
-const SKIN_SHADE: f32 = 0.84;
+/// Hands and arms see more sun and more work than a face, and no painter has put light on them: a fifth
+/// darker, and a little greyer.
+fn bare_skin(portrait: usize) -> Color {
+    let tone = FACE_SKIN_TONES[portrait];
+    let grey = tone[0] * 0.30 + tone[1] * 0.59 + tone[2] * 0.11;
+    let [r, g, b] = tone.map(|v| (v + (grey - v) * 0.08) * 0.82);
+    Color::srgb(r, g, b)
+}
 
 /// The head owns the skin bindings. A changed portrait can repaint the hands
 /// without querying every one of them on every revision. The neck and bare
@@ -331,10 +336,6 @@ pub(crate) struct BodyAssets {
     right_hand_mesh: Handle<Mesh>,
     itching: itch::Hands,
     portraits: [Portrait; FACE_COUNT],
-    hood_material: Handle<StandardMaterial>,
-    coif_material: Handle<StandardMaterial>,
-    felt_material: Handle<StandardMaterial>,
-    iron_material: Handle<StandardMaterial>,
 }
 
 impl BodyAssets {
@@ -353,22 +354,14 @@ impl BodyAssets {
         &self.portraits[face_index(appearance)]
     }
 
-    /// Shape + material of the appearance's headgear, if any. The hood wears
-    /// its own neutral cloth (not the outfit band): the shell is open-bottomed
-    /// and needs a double-sided material.
+    /// Shape, dye and material of the appearance's headgear, if any. Its dye is
+    /// its own and not the outfit band's.
     fn headgear_visual(
         &self,
         appearance: &AppearanceSnapshot,
-    ) -> Option<(heads::Hat, Handle<StandardMaterial>)> {
-        use heads::Hat::*;
+    ) -> Option<(heads::Hat, MeshTag, Handle<figures::ClothesMaterial>)> {
         let hat = heads::Hat::of(appearance)?;
-        let material = match hat {
-            Hood => &self.hood_material,
-            Coif | Knotted | Wrapped => &self.coif_material,
-            Brim => &self.felt_material,
-            Kettle => &self.iron_material,
-        };
-        Some((hat, material.clone()))
+        Some((hat, figures::hat_dye(hat, appearance), self.figures.hat_material(hat)))
     }
 }
 
@@ -429,15 +422,21 @@ pub(crate) fn setup_body_assets(
     clothes: Option<ResMut<Assets<figures::ClothesMaterial>>>,
     mut poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
 ) {
+    // All hands share one picture, and each sitter's skin colours it.
+    let hands = picture(
+        &asset_server,
+        "textures/npc/skin.ktx2".into(),
+        ImageAddressMode::ClampToEdge,
+    );
     // One picture round each head: the painted portrait in front, the sitter's
     // own skin and hair behind it, and ears and eyes beneath.
     let portraits = std::array::from_fn(|index| {
-        let texture = load_figure_texture(
+        let texture = picture(
             &asset_server,
             format!("textures/npc/heads/head_{index:02}.ktx2"),
-            ImageAddressMode::ClampToEdge,
+            // It goes round the head, and past its own edge at the nape.
+            ImageAddressMode::Repeat,
         );
-        let [r, g, b] = FACE_SKIN_TONES[index].map(|v| v * SKIN_SHADE);
         Portrait {
             face: materials.add(StandardMaterial {
                 base_color_texture: Some(texture),
@@ -446,7 +445,8 @@ pub(crate) fn setup_body_assets(
                 ..default()
             }),
             skin: materials.add(StandardMaterial {
-                base_color: Color::srgb(r, g, b),
+                base_color: figures::undyed(bare_skin(index)),
+                base_color_texture: Some(hands.clone()),
                 perceptual_roughness: 0.70,
                 reflectance: 0.22,
                 ..default()
@@ -454,21 +454,11 @@ pub(crate) fn setup_body_assets(
         }
     });
 
-    // Open shells (caps, brims) need both faces drawn.
-    let shell = |color: Color, roughness: f32, metallic: f32| StandardMaterial {
-        base_color: color,
-        perceptual_roughness: roughness,
-        metallic,
-        double_sided: true,
-        cull_mode: None,
-        ..default()
-    };
-
     let heads = heads::Heads::new(&mut meshes, poses.as_deref_mut());
     let figures = figures::Figures::new(&asset_server, &mut meshes, clothes, poses);
     let [left_hand_mesh, right_hand_mesh] = figures.hands[0].clone();
     commands.insert_resource(BodyAssets {
-        chapel: spare_shadow::ChapelAssets::new(&mut meshes, &mut materials),
+        chapel: spare_shadow::ChapelAssets::new(&asset_server, &mut meshes, &mut materials),
         wood: limps::Wood::new(&mut meshes, &mut materials),
         figures,
         heads,
@@ -478,30 +468,7 @@ pub(crate) fn setup_body_assets(
         right_hand_mesh,
         itching: itch::Hands::new(&mut meshes),
         portraits,
-        hood_material: materials.add(shell(Color::srgb(0.30, 0.27, 0.24), 0.92, 0.0)),
-        coif_material: materials.add(shell(Color::srgb(0.62, 0.58, 0.50), 0.90, 0.0)),
-        felt_material: materials.add(shell(Color::srgb(0.16, 0.15, 0.14), 0.85, 0.0)),
-        iron_material: materials.add(shell(Color::srgb(0.33, 0.335, 0.345), 0.52, 0.32)),
     });
-}
-
-/// Heads, clothes and things bring their own mip chain, and nothing on the processor reads them.
-pub(super) fn load_figure_texture(
-    asset_server: &AssetServer,
-    path: String,
-    edges: ImageAddressMode,
-) -> Handle<Image> {
-    asset_server
-        .load_builder()
-        .with_settings(move |settings: &mut ImageLoaderSettings| {
-            let mut sampler = ImageSamplerDescriptor::linear();
-            sampler
-                .set_address_mode(edges)
-                .set_anisotropic_filter(4);
-            settings.sampler = ImageSampler::Descriptor(sampler);
-            settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-        })
-        .load(path)
 }
 
 // ---------------------------------------------------------------------------
@@ -708,13 +675,16 @@ pub(super) fn spawn_body(
         .id();
     let headgear = assets
         .headgear_visual(appearance)
-        .map(|(hat, material)| {
+        .map(|(hat, dye, material)| {
             let mut worn = commands.spawn((
                 Name::new("Body headgear"),
                 hat,
                 Mesh3d(assets.heads.hat(hat, false).clone()),
                 MeshMaterial3d(material),
+                dye,
                 Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
+                // It comes off in church.
+                Visibility::default(),
                 fade.clone(),
                 ChildOf(head),
             ));
@@ -847,9 +817,11 @@ pub(super) fn spawn_body(
 
 /// Set `CATHEDRAL_BODY_LINEUP=1` to stand four ranks of puppets on the paving
 /// north of the cathedral's doors, for eyeballing the models themselves: every
-/// (outfit class × build), then all 38 heads bare in two ranks, then the hats.
+/// (outfit class × build), then all 38 heads bare in two ranks, then two of each hat.
 /// The clothes face the doors (`tp 0 0.95 96.6 180`), the heads and hats the noon
 /// sun (`tp <x> 0.95 <z + 1.8> 0`). `tp` sets the body; the eyes are 0.65 m higher.
+/// A higher number, up to 6, stands more ranks of clothes behind the first, 4 m
+/// apart, for the ways in which people of one class dress.
 pub const BODY_LINEUP_ENV: &str = "CATHEDRAL_BODY_LINEUP";
 /// Where the clothes stand: on the open paving before the west doors, so a
 /// `tp 0 0.95 <z> 180` looks straight down it. Root y matches the sim's walk
@@ -876,7 +848,9 @@ const LINEUP_CLASSES: [OutfitClass; 7] = [
 /// These puppets carry no [`ActorView`], so reconcile never sees them and the
 /// pose pipeline never animates them: they hold the authored rest pose, which
 /// is exactly what a model review wants. Nothing about them reaches the sim.
-fn lineup_cast() -> Vec<AppearanceSnapshot> {
+///
+/// Everybody in one rank wears the same cut of their class.
+fn lineup_cast(rank: u32) -> Vec<AppearanceSnapshot> {
     const HEADGEAR: [Headgear; 5] = [
         Headgear::Hood,
         Headgear::None,
@@ -887,7 +861,9 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
     let mut cast = Vec::new();
     for (index, class) in LINEUP_CLASSES.into_iter().enumerate() {
         for (build_index, build) in [Build::Female, Build::Male].into_iter().enumerate() {
-            cast.push(AppearanceSnapshot {
+            // Spread over the tint band and the face set deterministically.
+            let nth = index as u32 * 2 + build_index as u32;
+            let mut looks = (rank..).map(|k| AppearanceSnapshot {
                 build,
                 outfit: class,
                 // A cleric's cap, and the kerchiefs of the women who trade and work.
@@ -896,12 +872,11 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
                 } else {
                     HEADGEAR[(index * 2 + build_index) % HEADGEAR.len()]
                 },
-                // Spread over the tint band and the face set deterministically.
-                palette_seed: (index as u32 * 2 + build_index as u32)
-                    .wrapping_mul(0x27D4_EB2D)
-                    .wrapping_add(0x1234_5678),
+                palette_seed: (nth + 14 * k).wrapping_mul(0x27D4_EB2D).wrapping_add(0x1234_5678),
                 ..Default::default()
             });
+            let of_this_cut = |look: &AppearanceSnapshot| figures::cut(look) == Some(rank as usize);
+            cast.extend(looks.find(of_this_cut));
         }
     }
     cast
@@ -930,30 +905,56 @@ fn lineup_sitter(portrait: usize, headgear: Headgear) -> AppearanceSnapshot {
     unreachable!("nobody has face_{portrait:02}")
 }
 
+/// Two people who chose this hat, with faces of their own.
+fn lineup_wearers(hat: heads::Hat) -> Vec<AppearanceSnapshot> {
+    use Headgear::{Brim, Coif, Hood, KettleHelm};
+    let mut found: Vec<AppearanceSnapshot> = Vec::new();
+    for outfit in LINEUP_CLASSES {
+        for (build, headgear) in [Build::Female, Build::Male]
+            .into_iter()
+            .flat_map(|build| [Hood, Coif, Brim, KettleHelm].map(|gear| (build, gear)))
+        {
+            for seed in 0..64_u32 {
+                let look = AppearanceSnapshot {
+                    outfit,
+                    build,
+                    headgear,
+                    palette_seed: seed.wrapping_mul(0x9E37_79B1),
+                    ..Default::default()
+                };
+                if found.len() < 2
+                    && heads::Hat::of(&look) == Some(hat)
+                    && found.iter().all(|other| face_index(other) != face_index(&look))
+                {
+                    found.push(look);
+                }
+            }
+        }
+    }
+    found
+}
+
 /// Each rank: how far north it stands, how close together, and who is in it.
-fn lineup_ranks() -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
+fn lineup_ranks(clothes: u32) -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
     let bare = |portraits: std::ops::Range<usize>| {
         portraits.map(|p| lineup_sitter(p, Headgear::None)).collect()
     };
-    let hats = [
-        Headgear::Hood,
-        Headgear::Coif,
-        Headgear::Brim,
-        Headgear::KettleHelm,
-    ];
     let half = FACE_COUNT / 2;
-    vec![
-        (LINEUP_CENTER.z, LINEUP_SPACING_M, lineup_cast()),
+    let mut ranks = vec![
+        (LINEUP_CENTER.z, LINEUP_SPACING_M, lineup_cast(0)),
         (LINEUP_HEADS_Z[0], LINEUP_HEAD_SPACING_M, bare(0..half)),
         (LINEUP_HEADS_Z[1], LINEUP_HEAD_SPACING_M, bare(half..FACE_COUNT)),
         (
             LINEUP_HATS_Z,
             LINEUP_HEAD_SPACING_M,
-            hats.into_iter()
-                .flat_map(|hat| [22, 12, 5, 4].map(|p| lineup_sitter(p, hat)))
-                .collect(),
+            heads::Hat::ALL.into_iter().flat_map(lineup_wearers).collect(),
         ),
-    ]
+    ];
+    ranks.extend((1..clothes).map(|k| {
+        let z = LINEUP_CENTER.z + 4.0 * k as f32;
+        (z, LINEUP_SPACING_M, lineup_cast(k))
+    }));
+    ranks
 }
 
 /// Spawns the lineup when its env var is set; a no-op otherwise (and always in
@@ -966,14 +967,16 @@ pub(crate) fn spawn_body_lineup(
     let Some(assets) = assets else {
         return;
     };
-    if std::env::var(BODY_LINEUP_ENV).is_err() {
+    let Ok(clothes) = std::env::var(BODY_LINEUP_ENV) else {
         return;
-    }
+    };
+    let clothes = clothes.parse::<u32>().unwrap_or(1).min(6);
     let fade = crowd_fade();
-    for (rank, (z, spacing, cast)) in lineup_ranks().into_iter().enumerate() {
+    for (rank, (z, spacing, cast)) in lineup_ranks(clothes).into_iter().enumerate() {
         let span = (cast.len() as f32 - 1.0) * spacing;
         // The clothes have always faced the doors. A face wants the sun on it.
-        let (turn, from, yaw) = if rank == 0 { (0.0, -3.4, 180) } else { (PI, 1.8, 0) };
+        let clothes = spacing == LINEUP_SPACING_M;
+        let (turn, from, yaw) = if clothes { (0.0, -3.4, 180) } else { (PI, 1.8, 0) };
         for (index, appearance) in cast.iter().enumerate() {
             let x = LINEUP_CENTER.x - span * 0.5 + index as f32 * spacing;
             let actor_id = ActorId(format!("lineup{rank}{index:02}"));
@@ -3142,9 +3145,10 @@ pub(crate) fn animate_body_pose(
                     .idle_arms
                     .apply(&mut pose, rig, &mut parts, now, dt, rest);
                 if let Some(beat) = scratch {
+                    let bare = state.idle_arms.bareheaded();
                     state
                         .itch
-                        .apply(beat, &mut pose, &state.rest, rig, &mut palms, &mut parts);
+                        .apply(beat, bare, &mut pose, &state.rest, rig, &mut palms, &mut parts);
                 }
             }
             let offer_at = state.right_arm_target(now);
@@ -3441,6 +3445,7 @@ pub(super) struct Caps {
 }
 
 impl Caps {
+    #[cfg(test)]
     pub(super) const NONE: Self = Self {
         bottom: false,
         top: false,
@@ -3713,7 +3718,7 @@ mod tests {
     /// The lineup shows every head once and every hat, and nobody twice.
     #[test]
     fn the_lineup_has_every_sitter_and_every_hat() {
-        let ranks = lineup_ranks();
+        let ranks = lineup_ranks(6);
         let faces: Vec<_> = ranks[1..3]
             .iter()
             .flat_map(|(_, _, cast)| cast)
@@ -3721,15 +3726,20 @@ mod tests {
             .map(face_index)
             .collect();
         assert_eq!(faces, (0..FACE_COUNT).collect::<Vec<_>>());
-        for hat in [
-            Headgear::Hood,
-            Headgear::Coif,
-            Headgear::Brim,
-            Headgear::KettleHelm,
-        ] {
-            assert_eq!(ranks[3].2.iter().filter(|look| look.headgear == hat).count(), 4);
+        for hat in heads::Hat::ALL {
+            let wearers = ranks[3].2.iter().filter(|look| heads::Hat::of(look) == Some(hat));
+            assert_eq!(wearers.count(), 2, "{hat:?}");
         }
         assert_eq!(ranks[0].2.len(), 14);
+        // Every class shows all its cuts, and nobody has a twin.
+        let clothes = [&ranks[..1], &ranks[4..]].concat();
+        assert_eq!(clothes.len(), 6);
+        for (rank, (_, _, cast)) in clothes.iter().enumerate() {
+            assert_eq!(cast.len(), 14);
+            assert!(cast.iter().all(|look| figures::cut(look) == Some(rank)));
+        }
+        let seeds: HashSet<_> = clothes.iter().flat_map(|(_, _, cast)| cast).map(|l| l.palette_seed).collect();
+        assert_eq!(seeds.len(), 6 * 14);
     }
 
     /// The variety axes are deterministic and bounded: every seed lands in
@@ -5197,17 +5207,17 @@ mod tests {
 
         assert!(app.world().get_resource::<BodyAssets>().is_some());
         let materials = app.world().resource::<Assets<StandardMaterial>>();
-        // A face and skin per portrait + 4 headgear + 1 for the swaddles and stole.
+        // A face and skin per portrait, the swaddled child, and the stole.
         // Gile's stick and Cobb's wooden leg share one vertex-colour material.
-        assert_eq!(materials.len(), 6 + 2 * FACE_COUNT);
+        assert_eq!(materials.len(), 3 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
         // Each sitter's head, bare and under a hat, and each class of dress for
-        // both builds, standing, sitting, on a peg, for a child and for the
-        // stout: all in three details. Then
-        // 2 hands and 6 hats near and far, swaddle, wimple, stole, 2 palms,
+        // both builds: six cuts standing, one sitting, one on a peg, three for
+        // a child and three for the stout, all in three details. Then
+        // 2 hands and 9 hats near and far, swaddle, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + 5 * 3 * 14 + 28);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 33);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

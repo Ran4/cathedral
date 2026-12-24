@@ -1,0 +1,481 @@
+"""Draw the Tally Bridge and the square before it, with the pack that the game reads.
+
+    blender --background --threads 2 --python scripts/tally/look.py -- OUT lore west [--city terraces]
+        [--sun morning|noon|evening|grey] [--half] [--tex DIRECTORY] [--ground FILE.npz]
+
+`--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
+and h in rows along X. The houses are boxes and the people are posts: only the place itself is as in
+the game. The light is about that of the game: a sky that no roof keeps out, but for the shade that
+pack.py put in the corners, no light from one thing to another, no face from behind, and the tone
+curve of the game.
+"""
+import json
+import sys
+from math import cos, pi, radians, sin
+from pathlib import Path
+from struct import unpack_from
+
+import bpy
+import numpy as np
+from mathutils import Vector
+
+ROOT = Path(__file__).resolve().parents[2]
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", half=False)
+NAMES = []
+while ARGS:
+    word = ARGS.pop(0)
+    if word == "--half":
+        OPT["half"] = True
+    elif word.startswith("--"):
+        OPT[word[2:]] = ARGS.pop(0)
+    else:
+        NAMES.append(word)
+OUT = Path(NAMES.pop(0))
+ON_CUT = any(name.startswith("cut-") for name in NAMES)
+OUT.mkdir(parents=True, exist_ok=True)
+PLACE = (-213.5, 73.5)
+# Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
+VIEWS = {
+    "lore": ((-218.8, 52.8), (177.0, 14.0), 62),
+    "wide": ((-213.2, 45.5), (180.0, 13.0), 52),
+    "near": ((-214.6, 56.5), (180.0, 20.0), 70),
+    "square": ((-207.0, 32.0), (170.0, 7.0), 60),
+    "tallage": ((-225.4, 26.4), (178.0, 5.0), 50),
+    "street": ((-215.6, 23.6), (182.0, 5.0), 55),
+    "balance": ((-225.6, 35.6), (184.0, 3.0), 62),
+    "booth": ((-224.9, 31.0), (225.0, 4.0), 55),
+    "goods": ((-225.6, 27.4), (150.0, -4.0), 55),
+    "yoke": ((-226.6, 35.2), (-42.0, -5.0), 50),
+    "west": ((-213.5, 101.0), (0.0, 8.0), 60),
+    "d03": ((-213.5, 96.0), (0.0, 6.0), 70),
+    "cut": ((-213.5, 179.0), (0.0, 4.0), 55),
+    "under": ((-210.0, 71.6), (-60.0, 6.0), 70),
+    "pier": ((-214.0, 62.5), (150.0, 12.0), 65),
+    "tower": ((-207.5, 58.0), (205.0, 22.0), 70),
+    "hall": ((-196.0, 60.0), (182.0, 4.0), 65),
+    "lofts": ((-222.0, 52.0), (128.0, 22.0), 70),
+    "corner": ((-226.0, 95.0), (-30.0, 12.0), 65),
+    "over": ((-200.0, 30.0), (165.0, -18.0), 60, 34.0),
+    "stall": ((-217.4, 47.75), (180.0, -16.0), 62),
+    # The rest of the Cut.
+    "cut-lore": ((-215.5, -166.0), (180.0, 7.0), 50),
+    "cut-back": ((-212.0, -4.0), (0.0, 6.0), 50),
+    "cut-bank": ((-206.0, -132.0), (163.0, 15.0), 65),
+    "cut-mid": ((-216.0, -78.0), (20.0, 14.0), 65),
+    "cut-shop": ((-210.5, -139.5), (-118.0, 9.0), 65),
+}
+
+for old in list(bpy.data.objects):
+    bpy.data.objects.remove(old)
+scene = bpy.context.scene
+
+
+def place(p):
+    return Vector((p[0], -p[2], p[1]))
+
+
+# The light of the sun on a wall that looks south at noon, and of the sky on any wall. Both were
+# measured in a picture from the game (scripts/sluice/look.py).
+SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05))[OPT["sun"]]
+SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2))[OPT["sun"]]
+
+
+def curve(x):
+    """The tone curve that the game draws with (ACES), to sRGB."""
+    a = np.array([[0.59719, 0.35458, 0.04823], [0.07600, 0.90834, 0.01566], [0.02840, 0.13383, 0.83777]])
+    c = np.array([[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]])
+    v = x @ a.T
+    v = np.clip((v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081) @ c.T, 0, 1)
+    return np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
+
+
+def linear(c):
+    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
+
+
+def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    p = n["Principled BSDF"]
+    p.inputs["Roughness"].default_value = rough
+    p.inputs["Specular IOR Level"].default_value = 0.5 if wet else 0.2
+    colour = n.new("ShaderNodeRGB")
+    colour.outputs[0].default_value = (*tint, 1)
+    corner = n.new("ShaderNodeVertexColor")
+    corner.layer_name = "Col"
+
+    def times(a, b):
+        x = n.new("ShaderNodeMix")
+        x.data_type, x.blend_type = "RGBA", "MULTIPLY"
+        x.inputs["Factor"].default_value = 1
+        x.clamp_result = False
+        l.new(a, x.inputs["A"])
+        l.new(b, x.inputs["B"])
+        return x.outputs["Result"]
+
+    def image(path, plain=False):
+        t = n.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(str(path), check_existing=True)
+        if plain:
+            t.image.colorspace_settings.name = "Non-Color"
+        return t
+
+    last = times(colour.outputs[0], corner.outputs[0])
+    if picture:
+        t = image(picture)
+        last = times(last, t.outputs[0])
+        if alpha:
+            seen = n.new("ShaderNodeMath")
+            seen.operation = "MULTIPLY"
+            l.new(t.outputs["Alpha"], seen.inputs[0])
+            l.new(corner.outputs["Alpha"], seen.inputs[1])
+            l.new(seen.outputs[0], p.inputs["Alpha"])
+    if relief:
+        bump = n.new("ShaderNodeNormalMap")
+        l.new(image(relief, True).outputs[0], bump.inputs["Color"])
+        l.new(bump.outputs[0], p.inputs["Normal"])
+    if wet:
+        part = n.new("ShaderNodeSeparateColor")
+        l.new(image(wet, True).outputs[0], part.inputs[0])
+        l.new(part.outputs[1], p.inputs["Roughness"])
+    l.new(last, p.inputs["Base Color"])
+    sky = n.new("ShaderNodeRGB")
+    sky.outputs[0].default_value = (*((glow,) * 3 if glow else SKY), 1)
+    l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = 1
+    if not both:
+        # The game leaves out the backs of faces.
+        side, none, pick = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
+        l.new(side.outputs["Backfacing"], pick.inputs[0])
+        l.new(p.outputs[0], pick.inputs[1])
+        l.new(none.outputs[0], pick.inputs[2])
+        l.new(pick.outputs[0], n["Material Output"].inputs[0])
+    return m
+
+
+def mesh(name, p, n, uv, c, i, m):
+    me = bpy.data.meshes.new(name)
+    v = np.stack([p[:, 0], -p[:, 2], p[:, 1]], 1)
+    me.vertices.add(len(v))
+    me.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    me.loops.add(i.size)
+    me.loops.foreach_set("vertex_index", i.astype(np.int32).ravel())
+    me.polygons.add(len(i))
+    me.polygons.foreach_set("loop_start", np.arange(0, i.size, 3, dtype=np.int32))
+    me.update(calc_edges=True)
+    t = uv[i.ravel()].astype(np.float32).copy()
+    t[:, 1] = 1 - t[:, 1]
+    me.uv_layers.new(name="UV").data.foreach_set("uv", t.ravel())
+    col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    col.data.foreach_set("color", (c if c.shape[1] == 4 else np.pad(c, ((0, 0), (0, 1)), constant_values=1)).astype(np.float32).ravel())
+    if n is not None:
+        me.normals_split_custom_set_from_vertices(np.stack([n[:, 0], -n[:, 2], n[:, 1]], 1).tolist())
+    o = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(o)
+    me.materials.append(m)
+    return o
+
+
+T = ROOT / "assets/textures"
+RAW = Path(OPT["tex"] or OUT.parent / "tex")
+city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c in dict(
+    timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
+    paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80),
+    linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
+# As in tally.rs.
+STONE = (0.62, 0.60, 0.57)
+own = dict(
+    wall=material("wall", STONE, T / "ombreval_limestone.png"),
+    cut=material("cut", STONE, RAW / "coswald_stone.png", RAW / "coswald_stone_relief.png"),
+    pier=material("pier", STONE, RAW / "coswald_stone.png", RAW / "coswald_stone_relief.png"),
+    oak=material("oak", (0.78, 0.82, 0.90), RAW / "coswald_oak.png", RAW / "coswald_oak_relief.png"),
+    tile=material("tile", (0.46, 0.56, 0.66), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
+    plaster=city["plaster"], rope=city["linen"], cloth=city["canvas"],
+    sack=material("sack", (0.95, 0.95, 0.95), RAW / "tally_sacking.png", RAW / "tally_sacking_relief.png"),
+    iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
+    dark=material("dark", (0.08, 0.07, 0.06)),
+    clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
+)
+# Where the arm of the balance hangs.
+PIVOT = np.float32((-11.5, 3.28, -30.9))
+
+grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
+LIFTS = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
+
+
+def ground(x, z):
+    """World height at a point of the plan, as many at a time as wanted."""
+    x, z = np.asarray(x, float), np.asarray(z, float)
+    if grid is None:
+        return np.zeros(np.broadcast(x, z).shape)
+    h = grid["h"]
+    u = np.clip((x - grid["x0"]) / grid["step"], 0, h.shape[0] - 1.001)
+    v = np.clip((z - grid["z0"]) / grid["step"], 0, h.shape[1] - 1.001)
+    i, j = u.astype(int), v.astype(int)
+    a, b = u - i, v - j
+    return (h[i, j] * (1 - a) + h[i + 1, j] * a) * (1 - b) + (h[i, j + 1] * (1 - a) + h[i + 1, j + 1] * a) * b
+
+
+BASE = float(ground(*PLACE))
+data = (ROOT / "assets/places/tally.bin").read_bytes()
+batches, _ = unpack_from("<2I", data, 8)
+at = 16
+
+
+def take(kind, *shape):
+    global at
+    a = np.frombuffer(data, kind, int(np.prod(shape)), at).reshape(shape)
+    at += a.nbytes
+    return a
+
+
+for _ in range(batches):
+    name = take("S8", 1)[0].decode()
+    count, corners = take("<u4", 2)
+    p = take("<f4", count, 3).copy()
+    n = take("i1", count, 4)[:, :3] / 127
+    take("i1", count, 4)
+    uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
+    i = take("<u4", corners // 3, 3)
+    if name.startswith("a_"):
+        name, p = name[2:], p + PIVOT
+    elif name.startswith("h_"):
+        name = name[2:]
+        if grid is not None:
+            p[:, 1] += float(LIFTS["named_bonded_warehouse"]) - BASE
+    mesh(name, p, n, uv, c, i, own[name])
+
+
+fronts = ROOT / "assets/places/the_cut.bin"
+if ON_CUT and fronts.exists():
+    data, at = fronts.read_bytes(), 12
+    for _ in range(unpack_from("<I", data, 8)[0]):
+        house_id = take("S16", 1)[0].decode()
+        cities, parts = take("<u4", 2)
+        for _ in range(parts):
+            name = take("S8", 1)[0].decode()
+            count, corners = take("<u4", 2)
+            p = take("<f4", count, 3).copy()
+            n = take("i1", count, 4)[:, :3] / 127
+            take("i1", count, 4)
+            uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
+            i = take("<u4", corners // 3, 3)
+            if cities & (1 if grid is None else 2):
+                p += np.float32((0, 0.0 if grid is None else float(LIFTS[house_id]) - BASE, -PLACE[1]))
+                mesh(house_id, p, n, uv, c, i, own[name])
+
+
+def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1)):
+    """A piece of level or climbing ground, by the plan."""
+    X, Z = np.meshgrid(xs, zs, indexing="ij")
+    p = np.stack([X - PLACE[0], ground(X, Z) - BASE + lift, Z - PLACE[1]], -1).reshape(-1, 3)
+    k = np.arange(len(xs) * len(zs)).reshape(len(xs), len(zs))
+    a, b, c, d = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel(), k[:-1, 1:].ravel()
+    i = np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)])
+    mesh(name, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile, np.ones_like(p) * tint, i, m)
+
+
+def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
+    ring = np.array(ring, float)
+    p = np.stack([ring[:, 0] - PLACE[0], ground(ring[:, 0], ring[:, 1]) - BASE + lift, ring[:, 1] - PLACE[1]], 1)
+    i = np.array([(0, k + 1, k) for k in range(1, len(ring) - 1)])
+    mesh(name, p, None, ring / tile, np.ones_like(p) * tint, i, m)
+
+
+plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
+line = lambda a, b, s=2.0: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
+sheet("soil", line(-290, -140), line(-260, 330), -0.03, city["yard_ground"])
+polygon("square", next(s["polygon"] for s in plan["sites"] if s["id"] == "tallage"), 0.012, city["paving"])
+for z0 in np.arange(-260, 325, 5.0):
+    polygon("cut", [(-218.5, z0), (-208.5, z0), (-208.5, z0 + 5), (-218.5, z0 + 5)], 0.024, city["yard_ground"], tint=(1.5, 1.45, 1.35))
+
+
+def box(x, y, z, m, turn=0.0, about=(0, 0), tint=(1, 1, 1), tile=7.0):
+    """An upright box by the plan, turned about its place."""
+    a = radians(turn)
+    base = float(ground(*about)) - BASE
+    out, uv, idx = [], [], []
+    turned = lambda u, v: (about[0] + u * cos(a) + v * sin(a) - PLACE[0], about[1] - u * sin(a) + v * cos(a) - PLACE[1])
+    c = [(x[i], y[j], z[k]) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        first = len(out)
+        for v in f:
+            u, h, w = c[v]
+            X, Z = turned(u, w)
+            out.append((X, h + base, Z))
+            uv.append(((u + w) / tile, -h / tile if f not in ((2, 3, 7, 6), (0, 4, 5, 1)) else w / tile))
+        idx += [(first, first + 1, first + 2), (first, first + 2, first + 3)]
+    p = np.array(out)
+    mesh("box", p, None, np.array(uv), np.ones_like(p) * tint, np.array(idx), m)
+
+
+def stable(text):
+    """As stable_hash in src/city/mod.rs."""
+    h = 2166136261
+    for c in text.encode():
+        h = ((h ^ c) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+# The goods and the dyes of the common stalls, as in market_stalls.rs.
+DYES = ((0.46, 0.20, 0.17), (0.33, 0.43, 0.42), (0.56, 0.47, 0.37))
+WARES = {}
+stock = ROOT / "assets/places/market.bin"
+if stock.exists():
+    data, at = stock.read_bytes(), 16
+    for _ in range(unpack_from("<I", data, 8)[0]):
+        name = take("S8", 1)[0].decode()
+        count, corners = take("<u4", 2)
+        p, n = take("<f4", count, 3).copy(), take("i1", count, 4)[:, :3] / 127
+        take("i1", count, 4)
+        WARES[name] = p, n, take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0, take("<u4", corners // 3, 3)
+goods = material("goods", (0.2, 0.2, 0.2), rough=0.62)
+
+
+def lay(ware, about, turn):
+    if ware is None:
+        return
+    (p, n, uv, c, i), a = ware, radians(turn)
+    spin = np.array([[cos(a), 0, sin(a)], [0, 1, 0], [-sin(a), 0, cos(a)]])
+    mesh("goods", p @ spin.T + (about[0] - PLACE[0], float(ground(*about)) - BASE, about[1] - PLACE[1]), n @ spin.T, uv, c, i, goods)
+
+
+# What the city has here already: the balance, the stone, the stalls, the posts and the lamps.
+GONE = ("tallage_fixture_01", "tallage_fixture_07")
+for f in plan["fixtures"]:
+    if not f["id"].startswith("tallage_") or f["id"] in GONE:
+        continue
+    (w, d), at_ = f["size"], f["position"]
+    if f["kind"] == "stone":
+        box((-1.3, 1.3), (0, 1.1), (-1.3, 1.3), city["fieldstone"], about=at_)
+    elif f["kind"] == "stall":
+        for x in (-2.3, 2.3):
+            for z in (-1.2, 1.2):
+                box((x - 0.06, x + 0.06), (0, 2.8), (z - 0.06, z + 0.06), city["timber"], f["angle_deg"], at_, tint=(2.2, 2.05, 1.85))
+        box((-2.22, 2.22), (0.94, 1.02), (-1.08, 1.08), city["timber"], f["angle_deg"], at_, tint=(4.2, 3.9, 3.5))
+        box((-2.48, 2.48), (2.5, 2.52), (-1.37, 1.37), city["canvas"], f["angle_deg"], at_, tint=DYES[(stable(f["id"]) >> 16) % 3])
+        lay(WARES.get(OPT["ware"]), at_, f["angle_deg"])
+for x in (-218.5, -208.5):
+    for z in (22.4, 64.5, 82.5, 106.0):
+        box((-0.21, 0.21), (0, 0.87), (-0.21, 0.21), city["limestone"], about=(x, z))
+for x, z in ((-219.752, 68.752), (-206.847, 71.403), (-222.403, 55.847), (-206.847, 55.847)):
+    box((-0.055, 0.055), (0, 3.1), (-0.055, 0.055), city["timber"], about=(x, z), tint=(0.1, 0.1, 0.1))
+    box((-0.15, 0.15), (3.1, 3.46), (-0.15, 0.15), city["canvas"], about=(x, z), tint=(0.3, 0.3, 0.3))
+# The posts and the hood that the city sets before the two houses, but not where the tower is.
+for x, way, runs in ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1, [(53.5, 66.8), (80.0, 93.5)])):
+    for z0, z1 in runs:
+        for z in np.linspace(z0 + 0.8, z1 - 0.8, max(2, int((z1 - z0) / 2.4))):
+            box((-0.09, 0.09), (0, 3.24), (-0.09, 0.09), city["timber"], about=(x + 1.35 * way, z), tint=(0.25, 0.25, 0.25))
+        box((-0.8, 0.8), (3.4, 3.55), (z0 - (z0 + z1) / 2, z1 - (z0 + z1) / 2), city["terracotta"], about=(x + 0.8 * way, (z0 + z1) / 2), tint=(0.3, 0.35, 0.45))
+
+
+def house(b):
+    q = np.array(b["polygon"]) - PLACE
+    if b["id"] in ("named_lanthorn", "named_tally_bridge") or np.abs(q.mean(0) - (0, -175 if ON_CUT else -10)).max() > (190 if ON_CUT else 170):
+        return
+    low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
+    area = sum(q[k][0] * q[(k + 1) % len(q)][1] - q[(k + 1) % len(q)][0] * q[k][1] for k in range(len(q)))
+    if area > 0:
+        q = q[::-1]
+    top = low + b["levels"] * 3.15 + 0.45
+    kinds = {"half_timber": ("fieldstone", "plaster"), "stone_timber": ("fieldstone", "plaster"), "plaster": ("plaster", "plaster")}
+    under, over = kinds.get(b["material"], (b["material"], b["material"]))
+    for y0, y1, kind in ((low - 3, low + 2.9, under), (low + 2.9, top, over)):
+        if y1 <= y0:
+            continue
+        k = 3.5 if kind == "fieldstone" else 1.0
+        p, uv = [], []
+        for a, e in zip(q, np.roll(q, -1, 0)):
+            n = np.linalg.norm(e - a)
+            p += [(a[0], y0, a[1]), (e[0], y0, e[1]), (e[0], y1, e[1]), (a[0], y1, a[1])]
+            uv += [(0, -y0), (n, -y0), (n, -y1), (0, -y1)]
+        r = np.arange(len(q)) * 4
+        i = np.concatenate([np.stack([r, r + 1, r + 2], 1), np.stack([r, r + 2, r + 3], 1)])
+        mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.full((len(p), 3), k), i, city.get(kind, city["plaster"]))
+    if len(q) == 4:
+        a, b2, c, d = q if np.linalg.norm(q[1] - q[0]) <= np.linalg.norm(q[2] - q[1]) else np.roll(q, -1, 0)
+        rise = min(max(np.linalg.norm(b2 - a) * 0.32 + 0.65, 1.25), 4.2)
+        r0, r1 = (a + b2) / 2, (c + d) / 2
+        p = [(a[0], top, a[1]), (d[0], top, d[1]), (r1[0], top + rise, r1[1]), (r0[0], top + rise, r0[1]),
+             (b2[0], top, b2[1]), (c[0], top, c[1]), (r1[0], top + rise, r1[1]), (r0[0], top + rise, r0[1])]
+        n, w = np.linalg.norm(d - a), np.linalg.norm(b2 - a) / 2 + rise * 0.3
+        mesh(b["id"] + " roof", np.array(p), None, np.array([(0, 0), (n, 0), (n, -w), (0, -w)] * 2) / 7, np.ones((8, 3)),
+             np.array([(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)]), city["terracotta"])
+        mesh(b["id"] + " gables", np.array([p[0], p[4], p[3], p[1], p[5], p[2]]), None, np.array([(0, 0), (1, 0), (0.5, -0.5)] * 2),
+             np.ones((6, 3)), np.array([(0, 1, 2), (3, 4, 5)]), city[over] if over in ("plaster",) else city["plaster"])
+
+
+for b in plan["buildings"]:
+    house(b)
+
+
+# People, for the scale of it.
+folk = material("folk", (0.10, 0.075, 0.055))
+for x, z in ((-213.4, 73.6), (-216.2, 69.5), (-211.0, 60.0), (-209.8, 68.0), (-215.6, 88.0), (-194.5, 78.5), (-193.7, 75.9), (-196.5, 66.0), (-214.6, 63.6),
+             *(((-216.0, -140.0), (-211.5, -120.0), (-214.0, -96.0), (-205.0, -112.0), (-203.8, -84.0), (-214.5, -60.0), (-222.0, -128.0)) if ON_CUT else ()),
+             (-226.0, 71.0), (-227.4, 74.5), (-231.1, 59.6), (-231.1, 61.6), (-205.0, 47.0), (-217.6, 52.5), (-212.0, 101.0), (-216.4, 110.0)):
+    y = float(ground(x, z)) - BASE
+    for r, h, up in ((0.21, 1.38, 0.69), (0.115, 0.25, 1.52)):
+        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=place((x - PLACE[0], y + up, z - PLACE[1])), vertices=12)
+        bpy.context.object.data.materials.append(folk)
+
+
+def sunlight(hour):
+    lat, decl, h = radians(48), radians(23.44), (hour / 24 - 0.5) * 2 * pi
+    up = sin(lat) * sin(decl) + cos(lat) * cos(decl) * cos(h)
+    return (-cos(decl) * sin(h), max(up, -0.15), (sin(lat) * up - sin(decl)) / cos(lat))
+
+
+hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5)[OPT["sun"]]
+# The lanterns of tally.rs, by eye: only the clerks' burns by day.
+for at, power in (((-6.7, 1.85, -38.6), 30), *((((12.0, 2.55, 0.1), 60), ((-16.45, 3.85, -5.3), 45)) if OPT["sun"] == "evening" else ())):
+    flame = bpy.data.lights.new("flame", "POINT")
+    flame.energy, flame.color, flame.shadow_soft_size = power, (1.0, 0.45, 0.13), 0.1
+    held = bpy.data.objects.new("flame", flame)
+    held.location = place(at)
+    scene.collection.objects.link(held)
+lamp = bpy.data.lights.new("sun", "SUN")
+# The noon sun stands so high that a wall gets no more than this share of it.
+lamp.energy, lamp.color, lamp.angle = pi / 0.416, SUN, 0.009 if OPT["sun"] != "grey" else 0.3
+o = bpy.data.objects.new("sun", lamp)
+scene.collection.objects.link(o)
+o.rotation_euler = place(sunlight(hour)).to_track_quat("Z", "Y").to_euler()
+world = bpy.data.worlds.new("sky")
+scene.world = world
+world.use_nodes = True
+back = world.node_tree.nodes["Background"]
+back.inputs[0].default_value = (*(0.62 * v for v in ((0.52, 0.72, 0.88) if OPT["sun"] != "grey" else (0.9, 0.95, 1.0))), 1)
+world.cycles_visibility.diffuse = False
+scene.render.engine = "CYCLES"
+scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True
+scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 6
+scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
+for name in NAMES:
+    (x, z), (yaw, pitch), angle, *high = VIEWS[name]
+    y = high[0] if high else float(ground(x, z)) - BASE + 1.55
+    a, b = radians(yaw), radians(pitch)
+    gaze = (-sin(a) * cos(b), sin(b), -cos(a) * cos(b))
+    cam = bpy.data.cameras.new(name)
+    o = bpy.data.objects.new(name, cam)
+    scene.collection.objects.link(o)
+    scene.camera = o
+    o.location, o.rotation_euler = place((x - PLACE[0], y, z - PLACE[1])), place(gaze).to_track_quat("-Z", "Y").to_euler()
+    cam.sensor_fit, cam.angle, cam.clip_end = "VERTICAL", radians(angle), 2000
+    scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name in ("lore", "tallage") else (1120, 630)
+    scene.render.resolution_percentage = 60 if OPT["half"] else 100
+    path = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}")
+    scene.render.filepath = path + ".exr"
+    bpy.ops.render.render(write_still=True)
+    raw_ = bpy.data.images.load(path + ".exr")
+    w, h = raw_.size
+    light = np.empty(w * h * 4, np.float32)
+    raw_.pixels.foreach_get(light)
+    done = bpy.data.images.new(name, w, h)
+    done.colorspace_settings.name = "Non-Color"
+    done.pixels.foreach_set(np.concatenate([curve(light.reshape(-1, 4)[:, :3].astype(float)), np.ones((w * h, 1))], 1).ravel().astype(np.float32))
+    done.filepath_raw, done.file_format = path + ".png", "PNG"
+    done.save()
+    Path(path + ".exr").unlink()
+    print("drew", path + ".png")

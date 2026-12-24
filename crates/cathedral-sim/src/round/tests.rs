@@ -4760,6 +4760,10 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
         round.lamps().iter().all(|lamp| lamp.keeper.is_some()),
         "every square is on an authored beat"
     );
+    let belwyns = |round: &Round| -> Vec<usize> {
+        (0..total).filter(|&index| round.is_belwyns_lamp(index)).collect()
+    };
+    assert!(belwyns(&round).is_empty(), "none before the bell");
     let squares: BTreeSet<String> = round
         .lamps()
         .iter()
@@ -4802,7 +4806,12 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
             1,
             "{square} keeps exactly one dark lamp — Belwyn's"
         );
+        assert!(
+            round.is_belwyns_lamp(unlit[0]),
+            "{square}: it is the one that the game is told of"
+        );
     }
+    assert_eq!(belwyns(&round).len(), squares.len());
     assert!(round.lamp_revision() > revision_dark);
     // Each keeper remembers the act in their own words, so the player who
     // stops one can ask what they are doing (the M3 drawer's pattern).
@@ -4826,6 +4835,7 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
         round.lamps().iter().all(|lamp| !lamp.lit),
         "the Kindling snuffs every lamp"
     );
+    assert!(belwyns(&round).is_empty(), "by day none is Belwyn's");
 }
 
 /// Delay a lamplighter with conversation and their whole quarter stays dark
@@ -6289,6 +6299,80 @@ fn exact_office_bootstrap_stages_and_enters_only_the_scheduled_party_once() {
         "exact-Kindling bootstrap stages once"
     );
     assert_eq!(round.party_state(&party).unwrap().trip_number, 1);
+}
+
+/// Brede's wagon on its way to Seven Lofts, where fourteen people go to and fro over the wall
+/// road. They let it by and go on, and without the rule it drives through them. A save keeps
+/// the wagon as it is, and after an older one it is there again in one step.
+#[test]
+fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
+    let party = PartyId::from_raw("brede_wool_gate");
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        let drive = |rule: bool| {
+            let mut world = road_party_world();
+            let mut round = Round::new();
+            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
+            let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
+            for id in round.road_parties[&party].members.clone() {
+                let actor = &world.characters[&id];
+                let team = &round.road_parties[&party];
+                let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
+                set_route(&mut world, &id, run.expect("the run is open"));
+            }
+            let walkers: Vec<ActorId> = (0..14)
+                .map(|n| ActorId::from_raw(format!("wlk{n:02}")))
+                .collect();
+            for (n, id) in walkers.iter().enumerate() {
+                let x = 25.6 + (n / 2) as f64 * 2.0;
+                let [north, south] = [310.2, 321.7].map(|z| Vec3::new(x, WALK_Y, z));
+                assert!(nav.segment_walkable_exact(north, south), "{city} {x}");
+                let [from, to] = if n % 2 == 0 {
+                    [north, south]
+                } else {
+                    [south, north]
+                };
+                world.add_character(person(id.as_str(), from, None, Significance::Ambient));
+                set_route(&mut world, id, [to, from].repeat(10));
+            }
+            let (mut hit, mut waited) = (0, 0);
+            for _ in 0..1000 {
+                world.step_movement_with_round(0.05, &nav, None, rule.then_some(&round));
+                round.pull_wagons(&world, 0.05);
+                let wagon = round.road_parties[&party].wagon.as_ref();
+                let body = wagon.expect("it is in the city").outline(0.25);
+                for walker in walkers.iter().map(|id| &world.characters[id]) {
+                    let at = walker.position_m();
+                    hit += usize::from(wagon::crosses(&body, at, at));
+                    waited += usize::from(walker.speed() == 0.0);
+                }
+            }
+            let mut walkers = walkers.iter().map(|id| &world.characters[id]);
+            assert!(walkers.all(|walker| walker.speed() > 0.0), "they all go on");
+            (hit, waited, world, round)
+        };
+        let (blind, ..) = drive(false);
+        let (hit, waited, world, mut round) = drive(true);
+        // A trace, which no save has.
+        round.drain_food_log();
+        println!("WAGON_CITY {city} blind={blind} hit={hit} waited={waited}");
+        assert!(blind > 20 && hit == 0 && waited > 0, "{city} {blind} {hit} {waited}");
+
+        // As the engine loads it: a save leaves out the places before the bread board.
+        let load = |saved: serde_json::Value| {
+            let mut loaded: Round = serde_json::from_value(saved).unwrap();
+            loaded.lay_bread_line(&nav);
+            loaded
+        };
+        let mut saved = serde_json::to_value(&round).unwrap();
+        assert!(load(saved.clone()) == round);
+        let old = saved["road_parties"][party.as_str()].as_object_mut();
+        assert!(old.unwrap().remove("wagon").is_some());
+        let mut loaded = load(saved);
+        assert!(loaded != round, "a wagon that a save loses is missed");
+        assert!(loaded.road_parties[&party].wagon.is_none());
+        loaded.pull_wagons(&world, 0.05);
+        assert!(loaded.road_parties[&party].wagon.is_some());
+    }
 }
 
 /// M8: the Lantern Road party also comes in on the Lowmarket, the Tallage's

@@ -606,7 +606,11 @@ fn laid() -> (App, [Entity; 12], CityMaterials) {
         let server = world.resource::<AssetServer>();
         let city = create_materials(server, &mut materials, &mut Assets::default());
         let masonry = coswald::Stuff::new(server, &mut materials);
-        world.insert_resource(reactive_materials(&city, &masonry, &materials));
+        let bridge = crate::city::tally::Stuff::new(server, &mut materials);
+        let bells = crate::city::bell_square::Stuff::new(server, &mut materials, &masonry);
+        let chandlery = crate::city::wickmarket::Stuff::new(server, &mut materials);
+        let reactive = reactive_materials(&city, &masonry, &bridge, &bells, &chandlery, &materials);
+        world.insert_resource(reactive);
         city
     });
     world.insert_resource(Sources::of(&city));

@@ -108,7 +108,7 @@ fn each_existing_loop_descends_with_its_flock_ducks_and_fades_in_heavy_rain() {
     for (court, eye) in [
         Vec3::new(-125.4, 1.6, 166.4),
         Vec3::new(124.5, 1.6, 196.),
-        Vec3::new(31.7, 1.6, -208.3),
+        Vec3::new(26., 1.6, -200.),
     ]
     .into_iter()
     .enumerate()

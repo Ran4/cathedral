@@ -22,6 +22,31 @@ const SQUARE: [Vec3; 2] = [
     Vec3::new(8.125, EYE, -158.875),
 ];
 
+/// Every corner of the casting and the ball of her clapper, all the way from one throw to the other.
+pub(in crate::city) fn the_whole_swing() -> impl Iterator<Item = Vec3> {
+    let shell = casting();
+    let ball = Vec3::NEG_Y * (HINGE + ARM);
+    let corners: Vec<_> = shell
+        .positions
+        .iter()
+        .map(|&p| Vec3::from(p))
+        .chain([ball])
+        .collect();
+    (-12..=12).flat_map(move |k| {
+        let turn = Quat::from_rotation_z(THROW * k as f32 / 12.);
+        let swung: Vec<_> = corners.iter().map(|&p| AXLE + turn * p).collect();
+        swung
+    })
+}
+
+/// What is heard comes from the bell that is seen.
+#[test]
+fn she_sounds_where_she_hangs() {
+    let at = crate::soundscape::SCOLD_TOWER;
+    assert_eq!(at.xz(), AXLE.xz());
+    assert!((0.8..2.4).contains(&(AXLE.y - at.y)), "{at}");
+}
+
 fn muted() -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, TransformPlugin, SoundscapePlugin));

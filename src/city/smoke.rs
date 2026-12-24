@@ -47,6 +47,8 @@ pub(super) struct ChimneyAnchor {
     pub early: bool,
     /// Warehouses get a stack but never a fire; the smoking census skips them.
     pub cold: bool,
+    /// How large the plume is: 1 over a chimney, and less where only steam comes off a kettle.
+    pub size: f32,
 }
 
 /// The whole city's smoke: one entity, one mesh rebuilt per frame.
@@ -67,6 +69,7 @@ struct Plume {
     tint: [f32; 3],
     /// Lights at the Watch instead of the Kindling.
     early: bool,
+    size: f32,
 }
 
 /// A uniform draw from the higher bits of a stack's hash.
@@ -147,6 +150,7 @@ pub(super) fn build_chimney_smoke(
                 wind_speed_factor: 0.72 + 0.56 * unit(seed, 7),
                 tint: [0.88 - 0.14 * cool, 0.86 - 0.10 * cool, 0.84 - 0.04 * cool],
                 early: anchor.early,
+                size: anchor.size,
             }
         })
         .collect();
@@ -243,9 +247,11 @@ pub(super) fn animate_chimney_smoke(
                 .clamp(0.0, 1.0);
             let drift = plume_drift(weather_wind, weather_gust, elapsed, plume);
             let across = drift.perp().normalize_or_zero();
+            // The puffs of a small plume are gone sooner, so that they still make one veil.
+            let life = PUFF_LIFE_S * plume.size;
             for index in 0..PUFFS_PER_PLUME {
-                let slot = index as f32 * (PUFF_LIFE_S / PUFFS_PER_PLUME as f32);
-                let age = (elapsed + plume.phase + slot).rem_euclid(PUFF_LIFE_S);
+                let slot = index as f32 * (life / PUFFS_PER_PLUME as f32);
+                let age = (elapsed + plume.phase + slot).rem_euclid(life);
                 // Heat is sampled when the puff left the flue, not now: a
                 // doused fire doesn't delete its airborne smoke, the plume
                 // runs out bottom-up as the last puffs live out their nine
@@ -261,30 +267,34 @@ pub(super) fn animate_chimney_smoke(
                 if heat <= 0.0 {
                     continue;
                 }
-                let f = age / PUFF_LIFE_S;
+                let f = age / life;
                 // Straight up out of the flue, then the wind takes it: the
                 // climb eases as the drift grows quadratically into a bend.
-                let rise = RISE_M_PER_S * age * (1.0 - 0.22 * f);
-                let bend = drift * (age * f);
+                let rise = RISE_M_PER_S * age * (1.0 - 0.22 * f) * plume.size.sqrt();
+                let bend = drift * (age * f * plume.size);
                 let sway = across
                     * ((elapsed * (0.7 + weather_gust * 1.4)
                         + plume.phase * 3.1
                         + index as f32 * 1.9)
                         .sin()
                         * (0.35 + weather_gust * 0.42)
-                        * f);
+                        * f
+                        * plume.size);
                 let center =
                     plume.top + Vec3::Y * rise + Vec3::new(bend.x + sway.x, 0.0, bend.y + sway.y);
                 let fade_in = (f / 0.12).min(1.0);
                 let fade_out = (1.0 - f) * (1.0 - f).sqrt();
                 let diameter = (PUFF_START_DIAMETER_M
                     + (PUFF_END_DIAMETER_M - PUFF_START_DIAMETER_M) * f.powf(0.7))
-                    * (1.0 + weather_gust * 0.32 * f);
+                    * (1.0 + weather_gust * 0.32 * f)
+                    * plume.size;
                 let cell_index = (plume.seed >> (2 * index as u32)) & 3;
                 puffs.push(Puff {
                     center,
                     half: diameter * 0.5,
+                    // Steam is thinner than smoke.
                     alpha: PUFF_PEAK_ALPHA
+                        * plume.size.sqrt()
                         * fade_in
                         * fade_out
                         * heat

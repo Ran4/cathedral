@@ -262,8 +262,8 @@ fn staggered_30s_and_120s_beats_rotate_sites_and_pinches() {
     assert!(groups.iter().all(|phases| phases.len() > 5));
 }
 
-// Measure the mounted mesh. The middle of a thumbnail is the outermost of
-// the pale points. The fingertip is the lowest one.
+// Measure the mounted mesh. The middle of a thumbnail is the outermost of the
+// points with a nail painted on them. The fingertip is the lowest one.
 fn finger(w: &World, frame: Entity, palm: Entity) -> Vec3 {
     let v = vertices(mesh(w, palm))
         .min_by(|a, b| a.y.total_cmp(&b.y))
@@ -275,13 +275,14 @@ fn finger(w: &World, frame: Entity, palm: Entity) -> Vec3 {
 fn nails(w: &World, rig: &BodyRig) -> f32 {
     let nail = |palm, side: f32| {
         let hand = mesh(w, palm);
-        let Some(VertexAttributeValues::Float32x4(colors)) = hand.attribute(Mesh::ATTRIBUTE_COLOR)
+        let Some(VertexAttributeValues::Float32x2(uvs)) = hand.attribute(Mesh::ATTRIBUTE_UV_0)
         else {
             panic!("no thumbnail")
         };
+        // On the picture of a finger, `FINGER` in hand.py and `finger` in skin_paint.py.
         let (v, _) = vertices(hand)
-            .zip(colors)
-            .filter(|(_, color)| color[0] > 1.1)
+            .zip(uvs)
+            .filter(|(_, [u, v])| (0.73..0.85).contains(u) && (0.89..0.97).contains(v))
             .max_by(|(a, _), (b, _)| (side * a.x).total_cmp(&(side * b.x)))
             .unwrap();
         assert!(v.distance(fingers::nail(side)) < 0.001);

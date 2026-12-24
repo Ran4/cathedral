@@ -91,6 +91,9 @@ fn no_part_of_a_head_or_a_hat_is_inside_out() {
         (Hat::Kettle, 0, 1),
         (Hat::Knotted, 2, 2),
         (Hat::Wrapped, 1, 0),
+        (Hat::Straw, 0, 0),
+        (Hat::Rolled, 1, 1),
+        (Hat::Veil, 0, 0),
     ] {
         assert_eq!(turned(&hat_mesh(hat, false)), near, "{hat:?}");
         assert_eq!(turned(&hat_mesh(hat, true)), far, "{hat:?} further off");
@@ -136,11 +139,12 @@ fn the_portrait_is_upright_unmirrored_and_shaded_from_outside() {
     }
 }
 
-/// Under a hat everybody has the same skull, and all six hats cover it, near and far.
+/// Under a hat everybody has the same skull, and all hats cover it, near and far.
 #[test]
-fn six_hats_cover_every_covered_head() {
+fn the_hats_cover_every_covered_head() {
     for hat in Hat::ALL {
-        let above = if matches!(hat, Hat::Brim | Hat::Kettle) { 0.072 } else { 0.070 };
+        let on_top = matches!(hat, Hat::Brim | Hat::Kettle | Hat::Straw | Hat::Rolled);
+        let above = if on_top { 0.072 } else { 0.070 };
         for far in [false, true] {
             let mesh = hat_mesh(hat, far);
             let mut cloth = points(&mesh, Mesh::ATTRIBUTE_POSITION);
@@ -250,30 +254,67 @@ fn a_face_can_blink_and_speak() {
     }
 }
 
-/// Who wears what: men caps, the sisters veils, and girls never the long one.
+/// Who wears what: men caps and hats, the sisters veils, and girls never the long linen. Of each kind
+/// people have what they like best, and keep it.
 #[test]
-fn a_womans_linen_is_a_kerchief() {
-    let wears = |build, outfit, age: Option<u8>, palette_seed| {
-        Hat::of(&AppearanceSnapshot {
-            build,
-            outfit,
-            stature_pct: age,
-            headgear: Headgear::Coif,
-            palette_seed,
-            ..Default::default()
-        })
-        .unwrap()
+fn everybody_has_a_hat_of_their_own() {
+    use Hat::*;
+    let wear = |build, outfit, headgear, stature_pct: Option<u8>| -> Vec<Hat> {
+        let mut worn = Vec::new();
+        for seed in 0..64_u32 {
+            let look = AppearanceSnapshot {
+                build,
+                outfit,
+                stature_pct,
+                headgear,
+                palette_seed: seed.wrapping_mul(0x9E37_79B1),
+                ..Default::default()
+            };
+            let hat = Hat::of(&look).unwrap();
+            assert_eq!(Hat::of(&look.clone()), Some(hat));
+            assert!(hat != Veil || !figures::covers_shoulders(&look));
+            worn.push(hat);
+        }
+        // No choice is only somebody's.
+        for hat in &worn {
+            assert!(worn.iter().filter(|other| *other == hat).count() >= 10, "{hat:?}");
+        }
+        Hat::ALL.into_iter().filter(|hat| worn.contains(hat)).collect()
     };
-    let mut seen = vec![];
-    for seed in (0..64_u32).map(|k| k.wrapping_mul(0x9E37_79B1)) {
-        assert_eq!(wears(Build::Male, OutfitClass::Merchant, None, seed), Hat::Coif);
-        assert_eq!(wears(Build::Female, OutfitClass::Cleric, None, seed), Hat::Wrapped);
-        assert_eq!(wears(Build::Female, OutfitClass::Cleric, Some(70), seed), Hat::Knotted);
-        seen.push(wears(Build::Female, OutfitClass::Laborer, None, seed));
+    let (man, woman) = (Build::Male, Build::Female);
+    let (linen, brim) = (Headgear::Coif, Headgear::Brim);
+    assert_eq!(wear(man, OutfitClass::Merchant, linen, None), [Coif]);
+    assert_eq!(wear(man, OutfitClass::Laborer, linen, None), [Coif, Straw]);
+    assert_eq!(wear(woman, OutfitClass::Cleric, linen, None), [Wrapped]);
+    assert_eq!(wear(woman, OutfitClass::Cleric, linen, Some(70)), [Knotted]);
+    assert_eq!(wear(woman, OutfitClass::Laborer, linen, None), [Knotted, Wrapped, Veil]);
+    assert_eq!(wear(man, OutfitClass::Notable, brim, None), [Brim, Rolled]);
+    assert_eq!(wear(woman, OutfitClass::Merchant, brim, None), [Brim, Wrapped, Veil]);
+    assert_eq!(wear(woman, OutfitClass::Merchant, brim, Some(70)), [Brim, Knotted]);
+    assert_eq!(wear(man, OutfitClass::Craftsman, brim, None), [Brim, Straw]);
+    assert_eq!(wear(man, OutfitClass::Watch, Headgear::KettleHelm, None), [Kettle]);
+    assert_eq!(wear(woman, OutfitClass::Poor, Headgear::Hood, None), [Hood]);
+}
+
+/// A helmet shines as iron does. Nothing else that is worn on a head has any metal in it.
+#[test]
+fn only_the_helmet_is_iron() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<figures::ClothesMaterial>()
+        .add_systems(Startup, setup_body_assets);
+    app.update();
+    let assets = app.world().resource::<BodyAssets>();
+    let materials = app.world().resource::<Assets<figures::ClothesMaterial>>();
+    for hat in Hat::ALL {
+        let base = &materials.get(&assets.figures.hat_material(hat)).unwrap().base;
+        let iron = hat == Hat::Kettle;
+        assert_eq!(base.metallic > 0.2, iron, "{hat:?}");
+        assert_eq!(base.perceptual_roughness < 0.7, iron, "{hat:?}");
     }
-    let wrapped = seen.iter().filter(|hat| **hat == Hat::Wrapped).count();
-    assert!((16..48).contains(&wrapped), "{wrapped} of 64");
-    assert!(seen.iter().all(|hat| matches!(hat, Hat::Wrapped | Hat::Knotted)));
 }
 
 #[test]
@@ -281,7 +322,8 @@ fn details_get_cheaper_and_change_without_flicker() {
     for portrait in 0..FACE_COUNT {
         let count = |detail| block(portrait, false, detail).indices().unwrap().len() / 3;
         let [near, mid, far] = [Detail::Near, Detail::Mid, Detail::Far].map(count);
-        assert!(near < 4500 && mid < 1200 && far < 450, "{near} {mid} {far}");
+        // Half of the finest is hair: some two hundred locks, or a plait.
+        assert!(near < 8600 && mid < 1700 && far < 450, "{near} {mid} {far}");
     }
     let mut detail = Detail::Far;
     let mut seen = vec![detail];

@@ -1,6 +1,6 @@
 //! What the private picture host and the tests need around the city on either
 //! terrain: its gate, a clock without an engine and the builders.
-use super::{Profile, Terrain, View, navigation, w};
+use super::{Profile, View, navigation, w};
 use crate::{
     city::{gates, plan},
     controller::DynamicBarrier,
@@ -9,12 +9,6 @@ use crate::{
 };
 use bevy::{prelude::*, transform::TransformSystems};
 use cathedral_sim::{Office, WorldClock};
-
-/// The barrier of River Gate on the level city.
-pub(crate) fn original_barrier(closed: bool) -> (DynamicBarrier, Transform) {
-    let field = Terrain::new(Profile::Flat).unwrap();
-    barrier(closed, w::stand::river(&plan::load(), &field).gate)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GateState {
@@ -261,6 +255,9 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
     follow("Old Sluice walls", &|_| gate);
     follow("Ilvane ashlar", &on_house("named_ilvane_chapel"));
     follow("Ilvane candle", &on_house("named_anchorhold"));
+    follow("Tally Bridge walls", &on_house("named_tally_bridge"));
+    follow("Bellstand ashlar", &on_house("named_bellstand_tower"));
+    follow("Tallage balance mechanism", &on_house("named_tally_bridge"));
     eprintln!("M2_TOWN City names={}", raised.len());
 }
 

@@ -204,9 +204,11 @@ const PACK: &[DogSeedRow] = &[
         description: "a rangy brindle dog",
         coat: DogCoat::Brindle,
         build: 1.0,
-        x: -43.4,
-        z: 248.5,
-        leash_m: 30.0,
+        // In the open middle of the square. The street net does not know the houses and the
+        // stalls round it, and a longer leash leads through them.
+        x: -14.0,
+        z: 245.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_tallage",
@@ -215,8 +217,10 @@ const PACK: &[DogSeedRow] = &[
         coat: DogCoat::Black,
         build: 1.12,
         x: -222.6,
-        z: 63.0,
-        leash_m: 28.0,
+        // The street net does not know the bridge's pier, the balance or the goods. This much
+        // of the square is clear of them.
+        z: 58.0,
+        leash_m: 9.0,
     },
     DogSeedRow {
         id: "dog_coswald",

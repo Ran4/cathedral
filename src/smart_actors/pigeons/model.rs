@@ -5,10 +5,11 @@ use super::{BatchScratch, Bird};
 use bevy::{math::vec3, prelude::*};
 use std::f32::consts::{FRAC_1_SQRT_2 as D, FRAC_PI_2, PI, TAU};
 
-const INK: Vec3 = vec3(0.026, 0.031, 0.048);
-const SLATE: Vec3 = vec3(0.092, 0.116, 0.158);
-const TEAL: Vec3 = vec3(0.035, 0.21, 0.169);
-const RED: Vec3 = vec3(0.59, 0.081, 0.044);
+// The greys of a rock dove, which the sun must not bleach: it is brighter here than on a photograph.
+const INK: Vec3 = vec3(0.026, 0.028, 0.034);
+const SLATE: Vec3 = vec3(0.085, 0.098, 0.122);
+const TEAL: Vec3 = vec3(0.040, 0.112, 0.088);
+const RED: Vec3 = vec3(0.30, 0.105, 0.085);
 const OCTAGON: [(f32, f32); 8] = [
     (1., 0.),
     (D, D),
@@ -96,7 +97,7 @@ impl Paint<'_> {
                     * Quat::from_rotation_x(side * FRAC_PI_2 * (1. - open)),
             );
         let length = 0.232 + 0.081 * open;
-        let light = mantle * 1.28;
+        let light = mantle * 1.2;
         self.shape(
             wing,
             vec3(length, 0.019, 0.057 + 0.044 * open),
@@ -173,9 +174,10 @@ impl Paint<'_> {
 pub(super) fn draw(batch: &mut BatchScratch, bird: &Bird, feet: Vec3, close: bool) {
     let mut paint = Paint(batch);
     let mantle = if bird.bold {
-        vec3(0.068, 0.169, 0.34)
+        // Darker than all the others, and larger, with a crest.
+        vec3(0.046, 0.060, 0.086)
     } else {
-        vec3(0.31, 0.33, 0.37) * bird.shade
+        vec3(0.158, 0.166, 0.182) * bird.shade
     };
     let frame = Transform::from_translation(feet)
         .with_rotation(Quat::from_rotation_y(-bird.facing.to_angle()))

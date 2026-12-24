@@ -43,7 +43,12 @@ pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
 pub mod standing;
+mod wagon;
 mod waiting;
+
+/// For the tests of the game, which knows what stands in the streets.
+#[doc(hidden)]
+pub use {cart_road::days as wagon_days, wagon::drive as wagon_drive};
 
 use crate::{
     EAT_SECONDS, FOOD_QUEUE_SHORT, GO_TO_BUDGET_FACTOR, GO_TO_MIN_BUDGET_SECONDS, HEARING_RADIUS_M,
@@ -665,11 +670,15 @@ pub enum CartLoadKind {
     ClothBolts,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RoadCart {
     pub party_id: PartyId,
     pub leader_id: ActorId,
     pub load: Vec<CartLoadKind>,
+    /// The merchant's walk, the newest point first. A wagon that is first drawn in the middle
+    /// of it, as after a load, comes along behind him where the city has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub walk: Vec<Vec3>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -713,6 +722,10 @@ struct RoadParty {
     /// Cleared by [`Round::begin_road_return`], so every trip's return starts
     /// with the courtesy owed afresh.
     departure_excuses: BTreeMap<ActorId, f64>,
+    /// The horse and the wagon behind the merchant, while they are in the city. A save from
+    /// before them has none, and they are there again after one step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wagon: Option<wagon::Wagon>,
 }
 
 fn road_cart_is_visible(party: &RoadParty, world: &World) -> bool {
@@ -1424,6 +1437,12 @@ impl Round {
         &self.lamps
     }
 
+    /// Whether the lamp at `index` is the one that its square leaves dark tonight, for
+    /// Saint Belwyn. There is one from the Lamplight bell to the Kindling, and none by day.
+    pub fn is_belwyns_lamp(&self, index: usize) -> bool {
+        self.belwyn.values().any(|&dark| dark == index)
+    }
+
     /// Bumped on any lamp change; the engine republishes when it moves.
     pub fn lamp_revision(&self) -> u64 {
         self.lamp_revision
@@ -1453,6 +1472,7 @@ impl Round {
                 party_id: party.id.clone(),
                 leader_id: party.leader.clone(),
                 load: road_cart_load(party, world),
+                walk: party.wagon.as_ref().map_or_else(Vec::new, wagon::Wagon::told),
             })
             .collect()
     }
@@ -1841,6 +1861,7 @@ impl Round {
                     },
                     last_trigger_day: None,
                     departure_excuses: BTreeMap::new(),
+                    wagon: None,
                 },
             );
         }
@@ -3645,14 +3666,6 @@ impl Round {
     /// The food stalls, for the census and tests.
     pub fn stalls(&self) -> &[FoodStall] {
         &self.stalls
-    }
-
-    /// The current queue at a named stall, front first — for tests/tracing.
-    pub fn stall_queue(&self, name: &str) -> Option<&[ActorId]> {
-        self.stalls
-            .iter()
-            .find(|stall| stall.name == name)
-            .map(|stall| stall.queue.as_slice())
     }
 
     /// Drain the `--trace-food` log the round has buffered since the last poll:
@@ -6250,7 +6263,7 @@ fn update_weather_shelter_intents(round: &mut Round, world: &mut World, game_day
 
 /// The offices a lit lamp belongs to: dusk through the small hours. The
 /// Kindling snuffs the whole set at once — first light does the honest work,
-/// and nobody is on the street to watch a snuffing round at 6 a.m.
+/// and nobody is on the street to watch a snuffing round at 5 a.m.
 fn lamp_window(office: Office) -> bool {
     matches!(office, Office::Lamplight | Office::Snuffing | Office::Watch)
 }
@@ -6266,7 +6279,8 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
     let time = clock.at(now);
     if !lamp_window(time.office) {
         round.lamp_targets.clear();
-        if round.lamps.iter().any(|lamp| lamp.lit) {
+        if !round.belwyn.is_empty() || round.lamps.iter().any(|lamp| lamp.lit) {
+            round.belwyn.clear();
             for lamp in &mut round.lamps {
                 lamp.lit = false;
             }
@@ -6301,6 +6315,7 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
             let pick = indices[(roll * indices.len() as f64) as usize % indices.len()];
             round.belwyn.insert(square, pick);
         }
+        round.lamp_revision += 1;
     }
 }
 

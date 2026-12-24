@@ -7,7 +7,7 @@ use crate::city::{
     CityMaterials, CityMeshes, MeshData, add_facade_panel, add_mouth_arch, add_oriented_box,
     add_rotated_box_collider_at, building_tint, building_verticals,
     plan::{Building, CityPlan},
-    point_in_polygon, spawn_batch, spawn_rotated_box_named, stable_hash,
+    point_in_polygon, spawn_batch, spawn_rotated_box_named, stable_hash, tally,
 };
 use crate::controller::CollisionWorld;
 use bevy::prelude::*;
@@ -177,7 +177,7 @@ pub(super) fn doorstep(
 }
 
 /// Dress the underside of every space a road-goer crosses beneath a building —
-/// the three bridge upper storeys and the malt-house over Malt Passage — after
+/// two bridge upper storeys and the malt-house over Malt Passage — after
 /// `bellfoot_passage_001.png`: a boarded ceiling with joists, a fascia over
 /// each mouth, hanging lanterns that burn day and night, posted notices on the
 /// spine piers, and a worn stone doorstep strip at each end.
@@ -195,7 +195,8 @@ pub(in crate::city) fn build_covered_passages(
     let mut notices = MeshData::default();
     let mut steps = MeshData::default();
 
-    for shell in shells(plan) {
+    // The Tally Bridge has arches of its own.
+    for shell in shells(plan).filter(|shell| shell.building.id != tally::HOUSE) {
         let Shell {
             building,
             corners: p,
