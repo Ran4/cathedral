@@ -1,11 +1,9 @@
 //! The table of the terraced city against the ground that it was made for.
 
-use super::{
-    city_street::{Lot, terraced_ground},
-    whole_city::LOTS,
-    *,
-};
-use std::collections::{BTreeMap, BTreeSet};
+use super::*;
+use bevy::math::Vec2;
+use city::terrain_trial::View;
+use std::collections::BTreeSet;
 
 pub(super) fn terraced() -> BTreeMap<String, Place> {
     let floors = column(TERRACED, "floor", FLOORS);
@@ -25,15 +23,13 @@ fn every_landing_of_the_terraced_city_lies_on_its_ground() {
     assert!(places.keys().map(String::as_str).eq(ids));
 
     let street = terraced_ground();
-    let terrain = Terrain::new(GroundProfile::City).unwrap();
+    let terrain = Terrain::new(Profile::City).unwrap();
     let off = |aside: f64| {
         let far = |lot: &&Lot| {
-            let place = places[&lot.building.id];
-            let p = lot.seated(place, terrain).unwrap_or_else(|e| panic!("{e}"));
-            let [x, z] = p.pads[0].door.unwrap().probe;
+            let [x, z] = lot.before(0., 0.3);
             let at = [x + aside, z];
             let y = terrain.sample(at).unwrap()[0] + street.bank_y(at);
-            (place.landing_y() - y).abs() > REGRADED_M
+            (places[&lot.building.id].landing_y() - y).abs() > REGRADED_M
         };
         LOTS.iter().filter(far).count()
     };
@@ -43,6 +39,24 @@ fn every_landing_of_the_terraced_city_lies_on_its_ground() {
     for (id, place) in &places {
         assert!(place.landing.abs() <= TRAVEL_M + 1e-6, "{id} {place:?}");
     }
+}
+
+/// The floor of the shop at the Tallage was given by hand. Its street door and its goods door
+/// have no landing, so the street has to come to them by itself.
+#[test]
+fn the_shop_at_the_tallage_is_level_with_the_street_at_both_its_doors() {
+    let town = View::town(Profile::City, false);
+    let floor = terraced()["named_copp_shop"].floor;
+    let off = |[x, z]: Xz| {
+        let at = Vec2::new(x as f32, z as f32);
+        (f64::from(town.ground(at) + town.bank(at)) - floor).abs()
+    };
+    let goods = NAV.node_xz(NAV.door("named_copp_shop").unwrap().node);
+    for door in [[-198.2, 35.], goods] {
+        assert!(off(door) < 0.01, "{door:?} {}", off(door));
+    }
+    // Control: the court behind it lies higher.
+    assert!(off([-180.55, 25.]) > 0.2);
 }
 
 #[test]
