@@ -26,19 +26,19 @@ pub(super) const PLACE: Vec2 = vec2(-248.5, -256.8);
 pub(super) const LONG: f32 = 14.7;
 pub(super) const HALF: f32 = 2.2;
 /// It runs a little way into the wall, which stands askew.
-const ROOT: f32 = -0.45;
+pub(super) const ROOT: f32 = -0.45;
 /// The walking floor, the rail, the plate under the roof, and the ridge.
 pub(super) const FLOOR: f32 = 4.25;
 pub(super) const RAIL: f32 = 5.32;
-const PLATE: f32 = 6.62;
-const RIDGE: f32 = 8.3;
-const OVER: f32 = 0.62;
+pub(super) const PLATE: f32 = 6.62;
+pub(super) const RIDGE: f32 = 8.3;
+pub(super) const OVER: f32 = 0.62;
 /// The sill that the posts stand on: its top, and how far it stands out from the boards.
 /// The rod is lashed to it.
 const SILL: Span = [4.08, 4.36];
 pub(super) const SILL_OUT: f32 = 0.13;
 /// The posts of both sides. The rod leans on the fifth.
-const POSTS: [f32; 7] = [0.1, 2.45, 4.85, 7.25, 9.64, 12.1, 14.55];
+pub(super) const POSTS: [f32; 7] = [0.1, 2.45, 4.85, 7.25, 9.64, 12.1, 14.55];
 /// The pier under the outer end: its middle, and half its side.
 const PIER_S: f32 = 14.1;
 const PIER_HALF: f32 = 0.625;
@@ -52,6 +52,16 @@ pub(super) const STEPS: usize = 20;
 const BOOMS: [f32; 3] = [0.5, 3.5, 6.5];
 pub(super) const REACH: f32 = 6.;
 const BOOM_Y: Span = [3.86, 3.62];
+/// Where the fishing rod is lashed to the sill, by the fifth post.
+pub(super) const ROD: Vec3 = vec3(PLACE.x + HALF, 4.34, PLACE.y + 9.64);
+/// Baskets by the pier and under the stair: across, along, half as wide and as tall.
+pub(super) const BASKETS: [[f32; 4]; 5] = [
+    [-1.55, 16.75, 0.36, 0.5],
+    [-1.2, 17.5, 0.33, 0.62],
+    [-1.75, 18.2, 0.3, 0.4],
+    [-1.15, 13.0, 0.34, 0.55],
+    [-1.2, 12.25, 0.3, 0.42],
+];
 /// The lantern over the lane: across, up to its ring, and along.
 pub(super) const LANTERN: [f32; 3] = [0.7, 3.62, 9.1];
 
@@ -123,6 +133,16 @@ const SIDES: [(f32, [Bay; 6]); 2] = [
         ],
     ),
 ];
+
+/// The bays of a side that one cannot look or climb out of: from where to where.
+pub(super) fn walled(side: f32) -> Vec<Span> {
+    let bays = if side > 0. { SIDES[0].1 } else { SIDES[1].1 };
+    let shut = |i: &usize| bays[*i].closed;
+    (0..6)
+        .filter(shut)
+        .map(|i| [POSTS[i], POSTS[i + 1]])
+        .collect()
+}
 
 /// A place on the bridge, in the plan of the city.
 pub(super) fn at(x: f32, y: f32, s: f32) -> Vec3 {
@@ -428,7 +448,7 @@ fn roof(b: &mut Works) {
             sag: 0.15,
             seed: 151 + i,
         };
-        m.brush([0.92, 0.88, 0.82]);
+        m.brush(SHINGLES);
         shingled(m, &slope, 153 + 40 * i);
         // The board that hides their feet.
         m.brush(TARRED);
@@ -731,31 +751,22 @@ fn sails(b: &mut Works) {
 
 /// What waits by the pier and under the stair, and the fish that hangs over the stall.
 fn wares(b: &mut Works) {
-    for (i, [x, s, r, tall]) in [
-        [-1.55, 16.75, 0.36, 0.5],
-        [-1.2, 17.5, 0.33, 0.62],
-        [-1.75, 18.2, 0.3, 0.4],
-        [-1.15, 13.4, 0.34, 0.55],
-        [-1.2, 14.15, 0.3, 0.42],
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (i, [x, s, r, tall]) in BASKETS.into_iter().enumerate() {
         basket(b, at(x, 0., s), [r, tall], i % 2 == 0, 241 + i);
     }
     // One on top of another.
-    basket(b, at(-1.16, 0.56, 13.42), [0.31, 0.45], false, 247);
+    basket(b, at(-1.16, 0.56, 13.02), [0.31, 0.45], false, 247);
     let m = &mut b.plain;
-    let pole = [at(HALF + 0.35, 3.18, 0.62), at(REACH - 0.45, 3.1, 0.62)];
+    let pole = [at(HALF + 0.35, 3.42, 0.62), at(REACH - 0.45, 3.36, 0.62)];
     rope(
         m,
-        [at(HALF + 0.6, 3.75, 0.55), at(HALF + 0.6, 3.18, 0.62)],
+        [at(HALF + 0.6, 3.75, 0.55), at(HALF + 0.6, 3.42, 0.62)],
         0.,
         0.012,
     );
     rope(
         m,
-        [at(REACH - 0.7, 3.65, 0.55), at(REACH - 0.7, 3.1, 0.62)],
+        [at(REACH - 0.7, 3.65, 0.55), at(REACH - 0.7, 3.36, 0.62)],
         0.,
         0.012,
     );

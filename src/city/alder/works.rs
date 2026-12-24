@@ -18,9 +18,12 @@ const CLOTH_M: f32 = 2.2;
 const WICKER_M: f32 = 0.8;
 
 /// Tarred oak, new oak where one has been replaced, and wood that only the sun has seen.
-pub(super) const TARRED: [f32; 3] = [0.50, 0.49, 0.50];
-pub(super) const OAK: [f32; 3] = [1.02, 0.98, 0.94];
-pub(super) const GREY: [f32; 3] = [1.20, 1.22, 1.26];
+pub(super) const TARRED: [f32; 3] = [0.40, 0.44, 0.54];
+pub(super) const OAK: [f32; 3] = [0.81, 0.88, 1.02];
+pub(super) const GREY: [f32; 3] = [0.955, 1.10, 1.365];
+/// Shingles of all ages, and the redder ones of the loft.
+pub(super) const SHINGLES: [f32; 3] = [0.73, 0.79, 0.89];
+pub(super) const RED: [f32; 3] = [0.78, 0.775, 0.80];
 /// Lime that is not very white any more.
 pub(super) const DAUB: [f32; 3] = [1.24, 1.25, 1.32];
 pub(super) const ROPE: [f32; 3] = [0.235, 0.175, 0.095];

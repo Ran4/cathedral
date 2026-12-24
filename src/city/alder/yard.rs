@@ -23,25 +23,25 @@ use std::f32::consts::{PI, TAU};
 const CORNER: Vec2 = vec2(-284.564, -317.235);
 const WAY: Vec2 = vec2(-0.0349, 0.99939);
 /// From the first warehouse to the second.
-const ACROSS: f32 = 13.17;
+pub(super) const ACROSS: f32 = 13.17;
 
 /// The gatehouse: where it lies along the lane, and the pier between its two arches.
 pub(super) const GATE: Span = [7.9, 11.2];
 pub(super) const PIER: Span = [4.95, 6.35];
 /// The arches: the middle, half the breadth, where they spring and how much they rise. The
 /// second goes over the upper lane.
-const ARCHES: [[f32; 4]; 2] = [[2.5, 2.45, 1.95, 2.45], [9.74, 3.39, 3.35, 1.65]];
+pub(super) const ARCHES: [[f32; 4]; 2] = [[2.5, 2.45, 1.95, 2.45], [9.74, 3.39, 3.35, 1.65]];
 /// The top of its stone, the plate of the timber floor over it, and the ridge.
-const STONE_TOP: f32 = 5.55;
-const GATE_PLATE: f32 = 7.85;
-const GATE_RIDGE: f32 = 9.35;
+pub(super) const STONE_TOP: f32 = 5.55;
+pub(super) const GATE_PLATE: f32 = 7.85;
+pub(super) const GATE_RIDGE: f32 = 9.35;
 
 /// The loading gallery: its ends, how far out its posts stand and its floor reaches, and the
 /// height of that floor.
 pub(super) const DECK: Span = [12.3, 28.1];
 pub(super) const POST_V: f32 = 2.65;
-const DECK_V: Span = [0.4, 2.95];
-const DECK_Y: f32 = 3.95;
+pub(super) const DECK_V: Span = [-0.05, 2.95];
+pub(super) const DECK_Y: f32 = 3.95;
 pub(super) const POSTS: [f32; 5] = [12.7, 16.4, 20.1, 23.8, 27.6];
 /// The posts that go on up and carry the sail or the hoist.
 const TALL: f32 = 6.75;
@@ -49,11 +49,11 @@ const HOIST_S: f32 = 23.8;
 
 /// The loft: the middle of its foot on the wall of the fourth warehouse, the way that looks
 /// out, half its breadth, how far it leans out, and its heights over the floor of that house.
-const LOFT: Vec2 = vec2(-281., -262.797);
+const LOFT: Vec2 = vec2(-282.134, -262.836);
 const LOFT_OUT: Vec2 = vec2(0.0349, -0.99939);
-const LOFT_HALF: f32 = 3.1;
-const LOFT_REACH: f32 = 1.75;
-const LOFT_Y: [f32; 4] = [3.35, 6.35, 9.0, 12.7];
+pub(super) const LOFT_HALF: f32 = 3.1;
+pub(super) const LOFT_REACH: f32 = 1.75;
+pub(super) const LOFT_Y: [f32; 4] = [3.35, 6.35, 9.0, 12.7];
 
 /// How high things are in one of the two cities: the floors of the first and of the fourth
 /// warehouse.
@@ -68,13 +68,13 @@ pub(super) fn spot(v: f32, s: f32) -> Vec2 {
     CORNER + WAY * s + vec2(WAY.y, -WAY.x) * v
 }
 
-fn at(v: f32, y: f32, s: f32) -> Vec3 {
+pub(super) fn at(v: f32, y: f32, s: f32) -> Vec3 {
     let p = spot(v, s);
     vec3(p.x, y, p.y)
 }
 
 /// The two ways of these places in space: along the wall, and out from it.
-fn ways() -> [Vec3; 2] {
+pub(super) fn ways() -> [Vec3; 2] {
     [vec3(WAY.x, 0., WAY.y), vec3(WAY.y, 0., -WAY.x)]
 }
 
@@ -329,7 +329,7 @@ fn upper_floor(b: &mut Works) {
             sag: 0.12,
             seed: 141 + k,
         };
-        m.brush([0.92, 0.88, 0.82]);
+        m.brush(SHINGLES);
         shingled(m, &slope, 143 + 40 * k);
         m.brush(TARRED);
         for i in 0..14 {
@@ -546,6 +546,23 @@ fn gallery(b: &mut Works) {
             );
         }
     }
+    // The door from the upper floor of the warehouse.
+    let wall = &pier_face(0.16, 1.);
+    let hinges = beside(0., 1., [21.9, 23.1]);
+    m.brush(GREY.map(|c| c * 0.5));
+    let door = [hinges, [DECK_Y, DECK_Y + 1.95]];
+    boarded(m, wall, door, 0., WHOLE, 273);
+    m.brush(TARRED);
+    for s in hinges {
+        let ends = [wall.at(s, DECK_Y, 0.02), wall.at(s, DECK_Y + 2., 0.02)];
+        beam(m, ends, [0.07, 0.07], wall.out, 274);
+    }
+    let y = DECK_Y + 2.02;
+    let ends = [
+        wall.at(hinges[0] - 0.12, y, 0.02),
+        wall.at(hinges[1] + 0.12, y, 0.02),
+    ];
+    beam(m, ends, [0.08, 0.08], wall.out, 275);
     // The sail, from the wall down to a boom between the tall posts.
     let boom = [
         at(POST_V + 0.12, TALL - 0.75, d0 + 0.1),
@@ -554,7 +571,7 @@ fn gallery(b: &mut Works) {
     m.brush(GREY.map(|c| c * 0.6));
     beam(m, boom, [0.06, 0.06], out, 281);
     b.cloth.brush([0.86, 0.98, 1.50]);
-    let high = [at(0.6, TALL + 0.35, d0 + 0.2), at(0.6, TALL + 0.35, 20.3)];
+    let high = [at(0.14, TALL + 0.35, d0 + 0.2), at(0.14, TALL + 0.35, 20.3)];
     let low = [
         at(POST_V + 0.35, TALL - 0.72, d0 + 0.2),
         at(POST_V + 0.35, TALL - 0.62, 20.3),
@@ -623,7 +640,7 @@ fn hoist(b: &mut Works) {
     let s = HOIST_S;
     beam(
         m,
-        [at(0.3, TALL + 0.1, s), at(5.0, TALL + 0.22, s)],
+        [at(-0.1, TALL + 0.1, s), at(5.0, TALL + 0.22, s)],
         [0.11, 0.13],
         way,
         311,
@@ -801,6 +818,11 @@ fn window(b: &mut Works, w: &Wall, [u, y]: [Span; 2], seed: usize) {
     );
 }
 
+/// The wall that the loft hangs on, with `u` = 0 in its middle.
+pub(super) fn loft_wall() -> Wall {
+    Wall::new(vec3(LOFT.x, 0., LOFT.y), vec3(LOFT_OUT.x, 0., LOFT_OUT.y))
+}
+
 /// Two floors of plaster and timber under a gable, held up over the yard by great knees.
 fn loft(b: &mut Works) {
     let out = vec3(LOFT_OUT.x, 0., LOFT_OUT.y);
@@ -937,7 +959,7 @@ fn loft(b: &mut Works) {
             seed: 371 + i,
         };
         let m = &mut b.wood;
-        m.brush([0.98, 0.86, 0.74]);
+        m.brush(RED);
         shingled(m, &slope, 373 + 40 * i);
     }
     let hook = w.at(0., ridge - 0.62, 1.1);
@@ -955,14 +977,14 @@ fn loft(b: &mut Works) {
 /// How a load stands: its place in the plan, the height of the ground, and the way its longer
 /// side goes.
 #[derive(Clone, Copy)]
-struct Stand {
+pub(super) struct Stand {
     foot: Vec3,
     long: Vec3,
     wide: Vec3,
 }
 
 impl Stand {
-    fn new(p: Vec2, turn: f32, ground: &dyn Fn(Vec2) -> f32) -> Self {
+    pub(super) fn new(p: Vec2, turn: f32, ground: &dyn Fn(Vec2) -> f32) -> Self {
         let (sin, cos) = turn.sin_cos();
         Self {
             foot: vec3(p.x, ground(p), p.y),
@@ -971,7 +993,7 @@ impl Stand {
         }
     }
 
-    fn at(&self, a: f32, y: f32, c: f32) -> Vec3 {
+    pub(super) fn at(&self, a: f32, y: f32, c: f32) -> Vec3 {
         self.foot + self.long * a + self.wide * c + Vec3::Y * y
     }
 }
@@ -1273,30 +1295,41 @@ fn coil(m: &mut Carving, at: Vec3, r: f32, seed: usize) {
     }
 }
 
-/// A place for goods in the plan, and half their length and breadth. They stand where nobody
-/// walks, in either city.
-pub(super) const LOADS: [([f32; 2], f32, [f32; 2]); 11] = [
+/// A load: its place in the plan, which way its longer side goes, from where to where that is,
+/// and half its breadth and its height.
+type Load = ([f32; 2], f32, Span, Span);
+
+/// The way along the first warehouse, as a turn.
+const ALONG: f32 = PI / 2. + 0.035;
+
+/// They stand where nobody walks, in either city.
+pub(super) const LOADS: [Load; 11] = [
     // The handcart with the great bale, and the one by the lower wall.
-    ([-277.4, -293.0], 0.75, [1.05, 0.72]),
-    ([-272.3, -279.3], 2.55, [1.05, 0.72]),
+    ([-277.4, -293.0], 0.75, [-1., 1.75], [0.72, 1.4]),
+    ([-272.3, -279.3], 2.55, [-1., 1.75], [0.72, 1.2]),
     // The table by the lane.
-    ([-280.55, -302.4], PI / 2. + 0.035, [0.95, 0.42]),
+    ([-280.55, -302.4], ALONG, [-0.95, 0.95], [0.42, 0.85]),
     // Under the gallery: bales, boxes, and more bales.
-    ([-283.0, -299.0], PI / 2. + 0.035, [1.05, 0.5]),
-    ([-283.05, -295.6], PI / 2. + 0.035, [0.95, 0.5]),
+    ([-283.0, -299.0], ALONG, [-1.05, 1.05], [0.5, 1.1]),
+    ([-283.05, -295.6], ALONG, [-0.95, 0.95], [0.5, 1.07]),
     // On the upper ground.
-    ([-270.2, -297.6], 0.3, [1.35, 1.0]),
-    ([-274.6, -300.2], 1.9, [0.8, 0.55]),
+    ([-270.2, -297.6], 0.3, [-1.35, 1.35], [1.0, 1.16]),
+    ([-274.6, -300.2], 1.9, [-0.55, 0.55], [0.4, 0.8]),
     // Baskets at the pier, and by the lower wall.
-    ([-280.15, -307.6], PI / 2. + 0.035, [1.3, 0.38]),
-    ([-275.0, -276.6], 2.3, [1.1, 0.45]),
+    ([-280.62, -307.6], ALONG, [-1.3, 1.55], [0.36, 0.55]),
+    ([-275.0, -276.6], 2.3, [-1.15, 1.1], [0.42, 0.5]),
     // Boxes by the upper wall, and a stack of poles on end.
-    ([-266.6, -296.4], 1.45, [1.0, 0.75]),
-    ([-267.6, -300.0], 0.2, [0.8, 0.8]),
+    ([-266.6, -296.4], 1.45, [-0.95, 0.95], [0.75, 1.12]),
+    ([-267.6, -300.0], 0.2, [-0.75, 0.75], [0.75, 2.5]),
 ];
 
+/// The ladder and the poles that lean on the gallery, as [from, to] along it, [from, to] out
+/// from the wall, and as high as people are.
+pub(super) const LEANING: [[Span; 2]; 2] =
+    [[[26.1, 26.6], [3.2, 3.8]], [[15.1, 16.4], [2.85, 3.5]]];
+
 fn goods(b: &mut Works, floor: f32, ground: &dyn Fn(Vec2) -> f32) {
-    let stands = LOADS.map(|(p, turn, _)| Stand::new(p.into(), turn, ground));
+    let stands = LOADS.map(|(p, turn, _, _)| Stand::new(p.into(), turn, ground));
     handcart(b, &stands[0], 421);
     bale(b, &stands[0], [-0.12, 0.66, 0.], [1.45, 0.72, 0.92], 423);
     handcart(b, &stands[1], 431);
