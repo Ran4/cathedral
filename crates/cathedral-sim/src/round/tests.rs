@@ -6357,12 +6357,18 @@ fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
         println!("WAGON_CITY {city} blind={blind} hit={hit} waited={waited}");
         assert!(blind > 20 && hit == 0 && waited > 0, "{city} {blind} {hit} {waited}");
 
+        // As the engine loads it: a save leaves out the places before the bread board.
+        let load = |saved: serde_json::Value| {
+            let mut loaded: Round = serde_json::from_value(saved).unwrap();
+            loaded.lay_bread_line(&nav);
+            loaded
+        };
         let mut saved = serde_json::to_value(&round).unwrap();
-        let loaded: Round = serde_json::from_value(saved.clone()).unwrap();
-        assert!(loaded == round);
+        assert!(load(saved.clone()) == round);
         let old = saved["road_parties"][party.as_str()].as_object_mut();
         assert!(old.unwrap().remove("wagon").is_some());
-        let mut loaded: Round = serde_json::from_value(saved).unwrap();
+        let mut loaded = load(saved);
+        assert!(loaded != round, "a wagon that a save loses is missed");
         assert!(loaded.road_parties[&party].wagon.is_none());
         loaded.pull_wagons(&world, 0.05);
         assert!(loaded.road_parties[&party].wagon.is_some());
