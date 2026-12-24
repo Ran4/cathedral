@@ -18,7 +18,8 @@ features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩
 features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩
-features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [pågår: Tally Bridge]
+features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [levererad till bygge 40]
+features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [pågår: specen är skriven]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩
