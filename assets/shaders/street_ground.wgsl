@@ -47,6 +47,9 @@ const SPAN = 6.0;
 // The slabs of the Cut are larger.
 const SLABS = 6.6;
 const CUT_X = -213.5;
+// How low the ground has to be for water to stand there, in dry weather and right after rain.
+const DRY_POOLS = 0.98;
+const WET_POOLS = 0.82;
 // EARTH in scripts/gator/mask.py.
 const EARTH = 0.2;
 
@@ -76,8 +79,9 @@ fn clouds(p: vec2<f32>, layer: i32) -> f32 {
 }
 
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
-// kerb a place on that side. `flat_` is 1 on the ground and 0 on a side.
-fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32) -> Laid {
+// kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
+// where water would not run off.
+fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f32, muck: f32) -> Laid {
     let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
@@ -101,6 +105,8 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
         way = OTHER_WAY;
     }
     // Only what is to be seen at a place is read from the pictures there.
+    // How many metres of the ground one pixel takes, the long way.
+    let coarse = max(length(dpdx(p)), length(dpdy(p)));
     let size = select(SPAN, SLABS, kind == CUT);
     let dx = way * dpdx(face) / size;
     let dy = way * dpdy(face) / size;
@@ -208,11 +214,13 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered);
 
     // In dry weather water stands in the deepest ruts and gutters only, on less than one part in
-    // a hundred of the streets. Right after rain it is one part in twenty.
-    let low = 0.55 * middle + 0.35 * broad + 0.20 * fine + 0.34 * gutter + 0.30 * rut + 0.10 * track + 0.06 * foot
-        - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
-    out.pool = smoothstep(0.0, 0.08, low - mix(0.96, 0.80, wet)) * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
-        * mix(1.0, wet, f32(kind == DRESSED));
+    // a hundred of the streets. Right after rain it is one part in twenty. Those lines are thin.
+    // Far away their water would be a row of dashes, all as long, and only the mud is seen.
+    let thin = 1.0 - smoothstep(0.12, 0.45, coarse);
+    let low = 0.55 * middle + 0.45 * broad + 0.10 * fine + thin * (0.34 * gutter + 0.30 * rut + 0.10 * track)
+        + 0.06 * foot - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
+    out.pool = smoothstep(0.0, 0.08, low - mix(DRY_POOLS, WET_POOLS, wet)) * (1.0 - 0.6 * covered) * (1.0 - calm)
+        * (1.0 - indoors) * mix(1.0, wet, f32(kind == DRESSED)) * level;
     let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)));
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
@@ -238,7 +246,9 @@ fn fragment(
     let flat_ = step(0.6, abs(up.y));
     let along = normalize(vec2(-up.z, up.x) + vec2(1e-4, 0.0));
     let face = mix(vec2(dot(p.xz, along), -p.y), p.xz, flat_);
-    let laid = lay(p.xz, face, flat_, u32(ground.now.x), wet, ground.now.w);
+    // From eight in a hundred it runs off, and on fourteen none is left.
+    let level = smoothstep(0.990, 0.997, up.y);
+    let laid = lay(p.xz, face, flat_, level, u32(ground.now.x), wet, ground.now.w);
     pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * laid.colour, 1.0);
     // The weather makes the whole material smoother. The dirt stays rougher than the stone.
     pbr_input.material.perceptual_roughness = clamp(
@@ -246,7 +256,9 @@ fn fragment(
     pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool);
     let right = mix(vec3(along.x, 0.0, along.y), vec3(1.0, 0.0, 0.0), flat_);
     let down = mix(vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), flat_);
-    pbr_input.N = normalize(up + right * laid.lean.x + down * laid.lean.y);
+    // Water lies level, whatever is under it.
+    let lies = mix(up, vec3(0.0, 1.0, 0.0), laid.pool);
+    pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
     pbr_input.diffuse_occlusion *= laid.open;
     pbr_input.specular_occlusion *= laid.open;
 
