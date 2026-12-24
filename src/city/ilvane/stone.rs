@@ -3,7 +3,6 @@
 
 use crate::city::{MeshData, cathedral::carve::*};
 use bevy::{math::vec2, prelude::*};
-use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// Metres of surface in one tile of each picture.
 const ASHLAR_M: f32 = 5.4;
@@ -18,32 +17,28 @@ pub(super) const SOIL: f32 = -1.;
 
 /// The middles of the largest stones in the picture of the ashlar, in metres. The script
 /// that makes the picture prints them.
-const BLOCKS: [Vec2; 12] = [
-    vec2(1.83, 4.27),
-    vec2(2.09, 3.43),
-    vec2(4.65, 1.43),
-    vec2(2.99, 2.41),
-    vec2(4.91, 3.75),
-    vec2(4.85, 4.74),
-    vec2(4.32, 2.41),
-    vec2(3.40, 3.13),
-    vec2(0.52, 0.32),
-    vec2(1.46, 1.59),
-    vec2(1.65, 2.69),
-    vec2(1.23, 4.90),
+const BLOCKS: [Vec2; 10] = [
+    vec2(0.80, 5.25),
+    vec2(1.17, 2.03),
+    vec2(3.67, 4.09),
+    vec2(3.95, 2.50),
+    vec2(0.54, 2.03),
+    vec2(1.80, 2.03),
+    vec2(3.40, 2.03),
+    vec2(0.98, 4.10),
+    vec2(2.58, 4.09),
+    vec2(4.24, 4.09),
 ];
 
 /// Old stone, and the paler one of the arches.
 pub(super) const OLD: [f32; 3] = [1., 1., 1.];
-pub(super) const ARCH: [f32; 3] = [1.03, 1.04, 1.05];
+pub(super) const ARCH: [f32; 3] = [1.16, 1.18, 1.2];
 /// The rubble in the arches, and the darker one of the low walls.
-pub(super) const FILL: [f32; 3] = [1.06, 1.06, 1.05];
+pub(super) const FILL: [f32; 3] = [0.98, 0.98, 0.97];
 pub(super) const ROUGH: [f32; 3] = [0.80, 0.79, 0.78];
 /// Oak that has stood out in the rain.
 pub(super) const WEATHERED: [f32; 3] = [2.3, 2.9, 3.7];
 pub(super) const TARRED: [f32; 3] = [0.85, 0.85, 0.85];
-/// Slates gone brown.
-pub(super) const SLATES: [f32; 3] = [1.18, 1.10, 0.98];
 
 /// Everything under the chisel, one batch to a material.
 pub(super) struct Works {
@@ -222,10 +217,10 @@ pub(super) fn sealed(m: &mut Carving, w: &Wall, arch: &Arch, foot: f32, d: f32, 
 /// One dressed stone. The corners stand in the plane of the wall. Its face is `d[1]` out,
 /// its edge is worn and its sides go back to `d[0]`.
 pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, seed: usize) {
-    const WORN: f32 = 0.013;
+    const WORN: f32 = 0.017;
     let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
     let face = corners.map(|p| p + (middle - p).normalize_or_zero() * WORN * 1.4);
-    let bed = BLOCKS[seed % 12];
+    let bed = BLOCKS[seed % 10];
     let picture = |p: Vec2| bed + (p - middle) * vec2(1., -1.);
     let before = m.shift;
     m.shift = Vec2::ZERO;
@@ -245,7 +240,7 @@ pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, se
         let edge = d[1] - WORN;
         // Worn pale where the weather and shoulders reach it.
         let brush = m.mesh.brush;
-        m.mesh.brush = brush.map(|c| c * 1.12);
+        m.mesh.brush = brush.map(|c| c * 1.24);
         m.face(
             [
                 w.at(face[i].x, face[i].y, d[1]),
@@ -432,391 +427,80 @@ pub(super) fn beam(m: &mut Carving, [a, b]: [Vec3; 2], half: Span, face: Vec3, s
     }
 }
 
-/// Rows of squares up one side of a roof.
-const ROWS: usize = 5;
-
-/// One side of a roof, from the eaves up to a ridge that has sunk by `sag` in the middle.
-/// Both run the same way.
-#[derive(Clone, Copy)]
-pub(super) struct Slope {
-    pub(super) eaves: [Vec3; 2],
-    pub(super) ridge: [Vec3; 2],
-    pub(super) sag: f32,
-    pub(super) seed: usize,
-}
-
-impl Slope {
-    fn parts(&self) -> usize {
-        (self.eaves[0].distance(self.eaves[1]) / 1.7).ceil() as usize
-    }
-
-    fn knot(&self, i: usize, k: usize) -> Vec3 {
-        let n = self.parts();
-        let (s, t) = (i as f32 / n as f32, k as f32 / ROWS as f32);
-        let low = self.eaves[0].lerp(self.eaves[1], s);
-        let sunk = self.sag * 4. * s * (1. - s);
-        let high = self.ridge[0].lerp(self.ridge[1], s) - Vec3::Y * sunk;
-        let hollow = (sunk * 0.5 + 0.03) * 4. * t * (1. - t);
-        let loose = if i == 0 || i == n { 0.015 } else { 0.05 };
-        low.lerp(high, t) - Vec3::Y * (hollow + loose * chance(self.seed + k, i))
-    }
-
-    /// A place on it: `s` of the way along and `t` of the way up.
-    pub(super) fn at(&self, s: f32, t: f32) -> Vec3 {
-        let (x, y) = (s * self.parts() as f32, t * ROWS as f32);
-        let i = (x as usize).min(self.parts() - 1);
-        let k = (y as usize).min(ROWS - 1);
-        let (x, y) = (x - i as f32, y - k as f32);
-        let low = self.knot(i, k).lerp(self.knot(i + 1, k), x);
-        low.lerp(self.knot(i, k + 1).lerp(self.knot(i + 1, k + 1), x), y)
-    }
-
-    /// Straight up out of the slates.
-    fn out(&self) -> Vec3 {
-        let across = self.eaves[1] - self.eaves[0];
-        let out = across.cross(self.ridge[0] - self.eaves[0]).normalize();
-        if out.y < 0. { -out } else { out }
-    }
-
-    /// The slates, brown with moss where the wet stays longest.
-    pub(super) fn lay(&self, m: &mut Carving) {
-        let long = self.eaves[0].distance(self.eaves[1]);
-        let tall = self.eaves[0].distance(self.ridge[0]);
-        let n = self.parts();
-        let out = self.out();
-        let brush = m.mesh.brush;
-        for i in 0..n {
-            for k in 0..ROWS {
-                let corners = [
-                    self.knot(i, k),
-                    self.knot(i + 1, k),
-                    self.knot(i + 1, k + 1),
-                    self.knot(i, k + 1),
-                ];
-                let normal = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
-                let normal = if normal.dot(out) < 0. {
-                    -normal
-                } else {
-                    normal
-                };
-                let tone = 1. + 0.10 * chance(self.seed + 13 * k, i);
-                let moss = if k < 2 {
-                    0.5 + 0.5 * chance(self.seed + 3, i + k)
-                } else {
-                    0.
-                };
-                m.mesh.brush = [
-                    brush[0] * tone * (1. - 0.14 * moss),
-                    brush[1] * tone,
-                    brush[2] * tone * (1. - 0.34 * moss),
-                    1.,
-                ];
-                let uv = |i: usize, k: usize| {
-                    let along = i as f32 / n as f32 * long;
-                    vec2(along, -(k as f32 / ROWS as f32) * tall)
-                };
-                let uv = [uv(i, k), uv(i + 1, k), uv(i + 1, k + 1), uv(i, k + 1)];
-                m.face(corners, normal, uv);
-            }
-        }
-        m.mesh.brush = brush;
-    }
-
-    /// Slates have slid away in `n` places, and the dark shows between the laths.
-    pub(super) fn gaps(&self, m: &mut Carving, n: usize) {
-        let brush = m.mesh.brush;
-        m.brush([0.10, 0.095, 0.09]);
-        let long = self.eaves[0].distance(self.eaves[1]);
-        let tall = self.eaves[0].distance(self.ridge[0]);
-        for i in 0..n {
-            let s = 0.5 + 0.47 * chance(self.seed + 31, i);
-            let t = 0.45 + 0.38 * chance(self.seed + 37, i);
-            // A few slates wide and two or three high, all with their own edge.
-            for row in 0..3 {
-                let wide = (0.34 + 0.22 * chance(self.seed + row, i)) / long;
-                let t = t + 0.22 * row as f32 / tall;
-                let s = s + 0.12 * chance(self.seed + 41, i + row) / long;
-                let up = 0.225 / tall;
-                let lift = self.out() * 0.012;
-                let corners = [
-                    self.at(s, t) + lift,
-                    self.at(s + wide, t) + lift,
-                    self.at(s + wide, t + up) + lift,
-                    self.at(s, t + up) + lift,
-                ];
-                m.face(corners, self.out(), [Vec2::ZERO; 4]);
-            }
-        }
-        m.mesh.brush = brush;
-    }
-
-    /// Boards nailed flat over a hole, from `s` and `t` on. One of them has slid down.
-    pub(super) fn mend(&self, m: &mut Carving, [s, t]: Span, [wide, tall]: Span, seed: usize) {
-        let long = self.eaves[0].distance(self.eaves[1]);
-        let high = self.eaves[0].distance(self.ridge[0]);
-        let out = self.out();
-        let n = (wide / 0.24) as usize;
-        for i in 0..n {
-            let s = s + 0.24 * (i as f32 + 0.5) / long;
-            let slip = if i == seed % n {
-                -0.34
-            } else {
-                0.09 * chance(seed, i)
+/// One slope of a roof: from the eaves up to the ridge, which has sunk by `sag` in the
+/// middle. Both run the same way.
+pub(super) fn pitch(m: &mut Carving, eaves: [Vec3; 2], ridge: [Vec3; 2], sag: f32, seed: usize) {
+    const ROWS: usize = 4;
+    let long = eaves[0].distance(eaves[1]);
+    let parts = (long / 2.2).ceil() as usize;
+    let at = |i: usize, k: usize| {
+        let (s, t) = (i as f32 / parts as f32, k as f32 / ROWS as f32);
+        let low = eaves[0].lerp(eaves[1], s);
+        let high = ridge[0].lerp(ridge[1], s) - Vec3::Y * (sag * 4. * s * (1. - s));
+        let hollow = (sag * 0.7 + 0.03) * 4. * t * (1. - t);
+        let wave = if k == 0 || i == 0 || i == parts {
+            0.02
+        } else {
+            0.05
+        };
+        low.lerp(high, t) - Vec3::Y * (hollow * s * (1. - s) * 4. + wave * chance(seed + k, i))
+    };
+    let slope = (eaves[0] + eaves[1]).distance(ridge[0] + ridge[1]) / 2.;
+    let across = (eaves[1] - eaves[0]).cross(ridge[0] - eaves[0]);
+    let up = if across.y < 0. { -across } else { across };
+    for i in 0..parts {
+        for k in 0..ROWS {
+            let corners = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
+            let normal = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
+            let normal = if normal.dot(up) < 0. { -normal } else { normal };
+            let uv = |i: usize, k: usize| {
+                vec2(
+                    i as f32 / parts as f32 * long,
+                    -(k as f32 / ROWS as f32) * slope,
+                )
             };
-            let from = t + slip / high;
-            let to = from + tall * (1. + 0.14 * chance(seed + 2, i)) / high;
-            let lift = out * (0.030 + 0.012 * (i % 2) as f32);
-            let ends = [
-                self.at(s, from.max(0.)) + lift,
-                self.at(s, to.min(1.)) + lift,
-            ];
-            beam(m, ends, [0.112, 0.011], out, seed + i);
+            m.face(
+                corners,
+                normal,
+                [uv(i, k), uv(i + 1, k), uv(i + 1, k + 1), uv(i, k + 1)],
+            );
         }
-        let s1 = s + 0.24 * n as f32 / long;
-        let t = t + 0.7 * tall / high;
-        let lift = out * 0.062;
-        let ends = [self.at(s, t) + lift, self.at(s1, t) + lift];
-        beam(m, ends, [0.045, 0.014], out, seed + 3);
     }
 }
 
-/// Draws a profile along an arch and its legs as `sweep` does, but in drums about `each`
-/// long. Every one was cut from another block, and hardly differs from the next.
-pub(super) fn drums(
+/// Boards nailed over a hole in a roof. `corner` lies at the eaves' end of it, `along` and
+/// `up` go along the roof and up its slope.
+pub(super) fn mended(
     m: &mut Carving,
-    w: &Wall,
-    path: &[Vec2],
-    profile: &[Vec2],
-    each: f32,
+    corner: Vec3,
+    [along, up]: [Vec3; 2],
+    [wide, tall]: Span,
     seed: usize,
 ) {
-    let n = path.len();
-    let away: Vec<Vec2> = (0..n)
-        .map(|i| {
-            let (i, j) = (i.max(1), (i + 1).min(n - 1));
-            let before = (path[i] - path[i - 1]).perp().normalize();
-            let after = (path[j] - path[j - 1]).perp().normalize();
-            let middle = (before + after).normalize_or(before);
-            middle / middle.dot(before).max(0.35)
-        })
-        .collect();
-    let (shift, brush) = (m.shift, m.mesh.brush);
-    m.shift = Vec2::ZERO;
-    let mut run = 0.;
-    for i in 0..n - 1 {
-        let piece = path[i].distance(path[i + 1]);
-        for [s, t] in split([0., 1.], each / piece) {
-            let k = ((run + piece * (s + t) / 2.) / each) as usize;
-            let bed = BLOCKS[(seed + k) % 12];
-            m.mesh.brush = brush.map(|c| c * (1. + 0.05 * chance(seed, k)));
-            let side = |s: f32| away[i].lerp(away[i + 1], s);
-            let at = |s: f32, r: Vec2| {
-                let on = path[i].lerp(path[i + 1], s) + side(s) * r.x;
-                w.at(on.x, on.y, r.y)
-            };
-            let half = piece * (t - s) / 2.;
-            for edge in profile.windows(2) {
-                let (p, q) = (edge[0], edge[1]);
-                let lean = (q - p).normalize_or_zero();
-                let normal = |s: f32| {
-                    let side = side(s).normalize();
-                    (w.along * side.x + w.up * side.y) * -lean.y + w.out * lean.x
-                };
-                let wide = p.distance(q) / 2.;
-                m.smooth(
-                    [at(s, p), at(t, p), at(t, q), at(s, q)],
-                    [normal(s), normal(t), normal(t), normal(s)],
-                    [
-                        bed + vec2(-half, -wide),
-                        bed + vec2(half, -wide),
-                        bed + vec2(half, wide),
-                        bed + vec2(-half, wide),
-                    ],
-                );
-            }
-        }
-        run += piece;
-    }
-    m.shift = shift;
-    m.mesh.brush = brush;
-}
-
-/// A trunk with its bark off, as thick as `r[0]` at the foot and `r[1]` at the head.
-pub(super) fn trunk(m: &mut Carving, [a, b]: [Vec3; 2], r: Span, seed: usize) {
-    const SIDES: usize = 9;
-    let axis = (b - a).normalize();
-    let across = axis.any_orthonormal_vector();
-    let over = axis.cross(across);
-    let long = a.distance(b);
-    let parts = (long / 0.55).ceil() as usize;
-    let way = |i: usize| {
-        let (sin, cos) = (TAU * i as f32 / SIDES as f32).sin_cos();
-        across * cos + over * sin
-    };
-    let ring = |k: usize| {
-        let share = k as f32 / parts as f32;
-        let sway = across * (0.02 * chance(seed, k));
-        let thick = (r[0] + (r[1] - r[0]) * share) * (1. + 0.05 * chance(seed + 1, k));
-        (a.lerp(b, share) + sway, thick)
-    };
-    let start = vec2(0.21 + 0.39 * (seed % 8) as f32, 0.31 * (seed % 5) as f32);
-    for k in 0..parts {
-        let ((low, thick), (high, thin)) = (ring(k), ring(k + 1));
-        let v = [k, k + 1].map(|k| k as f32 / parts as f32 * long);
-        for i in 0..SIDES {
-            // Not quite round.
-            let knob = |i: usize| 1. + 0.07 * chance(seed + 2, i % SIDES);
-            let (p, q) = (way(i), way(i + 1));
-            let (g, h) = (knob(i), knob(i + 1));
-            let u = [i, i + 1].map(|i| i as f32 * 0.045);
-            m.smooth(
-                [
-                    low + p * (thick * g),
-                    low + q * (thick * h),
-                    high + q * (thin * h),
-                    high + p * (thin * g),
-                ],
-                [p, q, q, p],
-                [
-                    start + vec2(u[0], v[0]),
-                    start + vec2(u[1], v[0]),
-                    start + vec2(u[1], v[1]),
-                    start + vec2(u[0], v[1]),
-                ],
-            );
-            if k + 1 == parts {
-                let rim = [high + p * (thin * g), high + q * (thin * h)];
-                m.face([high, rim[0], rim[1]], axis, [start; 3]);
-            }
-        }
-    }
-}
-
-/// A field stone half sunk in the ground, `size` along the wall, up and out.
-pub(super) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, seed: usize) {
-    const SIDES: usize = 8;
-    const TIERS: usize = 4;
-    let knot = |i: usize, k: usize| {
-        let turn = TAU * (i % SIDES) as f32 / SIDES as f32;
-        let rise = 1.75 * k as f32 / TIERS as f32 - 0.25;
-        let bump = if k == TIERS {
-            1.
-        } else {
-            1. + 0.13 * chance(seed + k, i % SIDES)
-        };
-        let level = rise.min(FRAC_PI_2).cos() * bump;
-        let way = w.along * (turn.cos() * level * size.x)
-            + w.out * (turn.sin() * level * size.z)
-            + w.up * (rise.sin() * size.y * bump);
-        at + way
-    };
-    let shift = m.shift;
-    m.shift = Vec2::ZERO;
-    let bed = BLOCKS[seed % 12];
-    for i in 0..SIDES {
-        for k in 0..TIERS {
-            let corners = [
-                knot(i, k),
-                knot(i + 1, k),
-                knot(i + 1, k + 1),
-                knot(i, k + 1),
-            ];
-            let normals = corners.map(|p| {
-                let out = p - at;
-                let [x, y, z] = [out.dot(w.along), out.dot(w.up), out.dot(w.out)];
-                let [x, y, z] = [
-                    x / (size.x * size.x),
-                    y / (size.y * size.y),
-                    z / (size.z * size.z),
-                ];
-                (w.along * x + w.up * y + w.out * z).normalize_or(Vec3::Y)
-            });
-            let uv =
-                |i: usize, k: usize| bed + vec2(0.07 * i as f32 - 0.28, 0.06 * k as f32 - 0.12);
-            let uv = [uv(i, k), uv(i + 1, k), uv(i + 1, k + 1), uv(i, k + 1)];
-            m.smooth(corners, normals, uv);
-        }
-    }
-    m.shift = shift;
-}
-
-/// One thick slab that lies askew: the corners of its upper side, in either turn.
-pub(super) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: usize) {
-    let out = (top[2] - top[0]).cross(top[3] - top[1]).normalize();
+    let out = up.cross(along).normalize();
     let out = if out.y < 0. { -out } else { out };
-    let middle = (top[0] + top[1] + top[2] + top[3]) / 4.;
-    let shift = m.shift;
-    m.shift = Vec2::ZERO;
-    let bed = BLOCKS[seed % 12];
-    let along = (top[1] - top[0]).normalize();
-    let up = along.cross(out);
-    let uv = top.map(|p| bed + vec2((p - middle).dot(along), (p - middle).dot(up)) * 0.8);
-    m.face(top, out, uv);
-    for i in 0..4 {
-        let (a, b) = (top[i], top[(i + 1) % 4]);
-        let mut side = (b - a).cross(out).normalize();
-        if side.dot(a - middle) < 0. {
-            side = -side;
-        }
-        let half = a.distance(b) / 2.;
-        let under = out * thick;
-        m.face(
-            [a, b, b - under, a - under],
-            side,
-            [
-                bed + vec2(-half, 0.),
-                bed + vec2(half, 0.),
-                bed + vec2(half, thick),
-                bed + vec2(-half, thick),
-            ],
+    let n = (wide / 0.26) as usize;
+    for i in 0..n {
+        let at = corner + along * (0.26 * (i as f32 + 0.5)) + out * 0.07;
+        let slip = 0.16 * chance(seed, i);
+        let long = tall * (1. + 0.12 * chance(seed + 2, i));
+        beam(
+            m,
+            [at + up * slip, at + up * (slip + long)],
+            [0.122, 0.016],
+            out,
+            seed + i,
         );
     }
-    m.shift = shift;
-}
-
-/// What the rain has washed down from a ledge: thin black runs of all lengths. They fade
-/// to either side. The picture of the soot fades downwards.
-pub(super) fn runs(m: &mut Carving, w: &Wall, u: Span, y: f32, long: f32, d: f32, seed: usize) {
-    let mut at = u[0];
-    let mut i = 0;
-    while at < u[1] - 0.08 {
-        let wide = (0.34 + 0.24 * chance(seed, i)).min(u[1] - at);
-        if chance(seed + 2, i) > -0.45 {
-            let foot = y - long * (0.62 + 0.38 * chance(seed + 1, i));
-            streak(m, w, [at, at + wide], [foot, y], d, seed + i);
-        }
-        at += wide * 0.75 + 0.12 + 0.12 * chance(seed + 3, i);
-        i += 1;
-    }
-}
-
-/// One such run.
-pub(super) fn streak(m: &mut Carving, w: &Wall, u: Span, y: Span, d: f32, seed: usize) {
-    const PICTURE: f32 = 7.;
-    let start = 0.5 + 0.49 * chance(seed, 17);
-    let middle = (u[0] + u[1]) / 2.;
-    for (outer, side) in [(u[0], -1.), (u[1], 1.)] {
-        let first = m.mesh.positions.len();
-        let points = [
-            vec2(outer, y[0]),
-            vec2(middle, y[0]),
-            vec2(middle, y[1]),
-            vec2(outer, y[1]),
-        ];
-        m.face(
-            points.map(|p| w.at(p.x, p.y, d + 0.004)),
-            w.out,
-            points.map(|p| {
-                let across = start + (p.x - middle) / PICTURE;
-                vec2(across, (y[1] - p.y) / (y[1] - y[0]))
-            }),
+    for share in [0.22, 0.78] {
+        let at = corner + up * (tall * share) + out * 0.105;
+        beam(
+            m,
+            [at, at + along * (0.26 * n as f32)],
+            [0.05, 0.02],
+            out,
+            seed + 3,
         );
-        let foot = w.at(middle, 0., 0.);
-        let places = m.mesh.positions[first..].iter();
-        for (place, colour) in places.zip(&mut m.mesh.colors[first..]) {
-            let from = (Vec3::from_array(*place) - foot).dot(w.along) * side;
-            colour[3] = if from > 0.01 { 0. } else { 1.15 };
-        }
     }
 }
 
@@ -876,24 +560,11 @@ pub(super) fn tie(m: &mut Carving, w: &Wall, at: Vec2, d: f32, lean: f32) {
 /// Holes where the masons' scaffold went into the wall. Nobody filled them.
 pub(super) fn putlogs(m: &mut Carving, w: &Wall, places: &[[f32; 2]], d: f32) {
     let before = m.mesh.brush;
+    m.brush([0.07, 0.066, 0.06]);
     for (i, [u, y]) in places.iter().enumerate() {
-        let corner = |k: usize, x: f32, z: f32| {
-            let half = 0.055 + 0.012 * chance(i + 3, k);
-            vec2(u + x * half, y + z * half)
-        };
-        let ring = [
-            corner(0, -1., -1.),
-            corner(1, 1., -1.),
-            corner(2, 1., 1.),
-            corner(3, -1., 1.),
-        ];
-        m.brush([0.13, 0.12, 0.11]);
-        m.flat(w, ring, d);
-        // The floor of the hole takes a little light.
-        m.brush([0.42, 0.40, 0.37]);
-        let low = ring[0].lerp(ring[3], 0.22);
-        let to = ring[1].lerp(ring[2], 0.2);
-        m.flat(w, [ring[0], ring[1], to, low], d + 0.001);
+        let half = 0.075 + 0.012 * chance(3, i);
+        let u = [u - half, u + half];
+        panel(m, w, u, [y - half, y + half * 0.8], d, 1.);
     }
     m.mesh.brush = before;
 }
