@@ -776,6 +776,59 @@ impl World {
         self.event_sequence
     }
 
+    /// Runs `deal` as a whole or not at all: if it fails, the world is as it was. It may
+    /// change nothing but what the `parties` to it carry or have in the making, and what
+    /// it announces, for only that is set aside. A copy of the whole world would do for any
+    /// deal, but it takes everybody along: two for every loaf sold made a long frame of each
+    /// (`features/jamnare_bildrutor.md`).
+    pub(crate) fn all_or_nothing<T, E>(
+        &mut self,
+        parties: &[&ActorId],
+        deal: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut carried = Vec::new();
+        let mut items = Vec::new();
+        let mut shares = Vec::new();
+        let mut jobs = Vec::new();
+        for &party in parties {
+            let Some(character) = self.characters.get(party) else {
+                continue;
+            };
+            for id in character.holds() {
+                items.extend(self.items.get(id).cloned());
+                let share = self.legacy_restock_shares.get(id);
+                shares.extend(share.map(|share| (id.clone(), share.clone())));
+            }
+            carried.push((party.clone(), character.holds().to_vec()));
+            jobs.extend(self.transform_jobs.get(party).cloned());
+        }
+        let revision = self.world_revision;
+        let (sequence, events) = (self.event_sequence, self.events.len());
+
+        let done = deal(self);
+        if done.is_err() {
+            for (party, holds) in carried {
+                let character = self.characters.get_mut(&party);
+                let now = &mut character.expect("nobody leaves in a deal").state.holds;
+                for id in std::mem::replace(now, holds) {
+                    self.items.remove(&id);
+                    self.legacy_restock_shares.remove(&id);
+                }
+            }
+            for item in items {
+                self.items.insert(item.id.clone(), item);
+            }
+            self.legacy_restock_shares.extend(shares);
+            for job in jobs {
+                self.transform_jobs.insert(job.producer.clone(), job);
+            }
+            self.world_revision = revision;
+            self.event_sequence = sequence;
+            self.events.truncate(events);
+        }
+        done
+    }
+
     /// Hand the buffered events to the host. Nothing is ever dropped or
     /// filtered by the sim.
     pub fn drain_events(&mut self) -> Vec<DomainEvent> {

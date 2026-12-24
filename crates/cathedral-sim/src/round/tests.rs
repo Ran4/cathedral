@@ -7,6 +7,7 @@ use crate::{
     event::EventType,
     lore::{LoreProfile, PlanningWard},
     sounds::SoundCatalog,
+    work::Work,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -5389,7 +5390,10 @@ fn a_purchase_is_an_atomic_swap_that_conserves_the_board() {
     let (mut world, mut round, vendor, buyer, stock_id) = bread_stall_world();
     let before = world.wallet_sparks(&buyer) + world.wallet_sparks(&vendor);
 
+    let work = Work::done();
     let sale = try_purchase(&mut round, &mut world, 0, &buyer).expect("the buyer affords a loaf");
+    let copies = Work::since(work).world_copies;
+    assert_eq!(copies, 0, "nobody else has to come along for a loaf");
     assert_eq!(sale.price, 2, "the loaf is list price");
     assert_eq!(sale.item_display, "loaf");
     assert_eq!(
@@ -5503,6 +5507,13 @@ fn the_pot_conjures_a_bowl_per_serving() {
         .state
         .holds
         .retain(|id| id != &stock);
+
+    // Without room for the coin there is no sale, and no bowl is left on the board.
+    let mut full = world.clone();
+    set_wallet(&mut full, &vendor, u32::MAX);
+    let before = full.clone();
+    assert!(try_purchase(&mut round, &mut full, 0, &buyer).is_none());
+    assert!(full == before, "a sale that fell through left a trace");
 
     let sale = try_purchase(&mut round, &mut world, 0, &buyer).expect("a bowl of stew");
     assert_eq!(sale.item_display, "bowl of stew");

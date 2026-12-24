@@ -767,9 +767,9 @@ pub struct LearnedHow {
 /// Lives on [`World`] beside `notices` and `marks`, and like them it is **prompt
 /// state, never carriage state**: it never calls `touch_public_state` and never
 /// enters `PublicSnapshot`, whose 160 KiB bound has little headroom left.
-/// `holdings` is behind an [`Arc`] because `World::market_sale` does
-/// `let mut staged = self.clone()` on **every** catalog sale, so a bare map would
-/// deep-copy the whole store per transaction. Write through `Arc::make_mut`.
+/// `holdings` is behind an [`Arc`] because a save copies the world between two
+/// polls, on the main thread, and a bare map would be deep-copied with it. Write
+/// through `Arc::make_mut`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Knowledge {
     live: BTreeMap<FactKey, Fact>,
@@ -778,9 +778,7 @@ pub struct Knowledge {
     next_sequence: i64,
     holdings: Arc<BTreeMap<ActorId, Vec<Holding>>>,
     /// What each ward is saying. Behind an [`Arc`] for the same reason `holdings`
-    /// is: `World::market_sale` does `let mut staged = self.clone()` on **every**
-    /// catalog sale, and a bare map would deep-copy the city's whole gossip per
-    /// transaction. Write through `Arc::make_mut`.
+    /// is. Write through `Arc::make_mut`.
     ///
     /// The key is `(PlanningWard, FactKey)` and both halves are `Copy + Ord`, so
     /// one ward's air is a `BTreeMap::range` and not a filter.
@@ -1408,7 +1406,7 @@ impl Knowledge {
     }
 
     /// One `Arc::make_mut` for a whole pass, not one per row: a per-row `get_mut`
-    /// would deep-copy the map on every call while any staged `World` clone is
+    /// would deep-copy the map on every call while any copy of the `World` is
     /// alive. [`pollen::sweep`] is the production caller.
     pub(crate) fn air_mut(&mut self) -> &mut BTreeMap<(PlanningWard, FactKey), Drift> {
         Arc::make_mut(&mut self.air)

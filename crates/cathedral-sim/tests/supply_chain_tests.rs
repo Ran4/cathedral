@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cathedral_sim::{
     ActorId, Character, CharacterSheet, Control, EconomicClass, InventoryErrorCode, ItemMatcher,
     LoreCharacterSheet, MarketRequestLine, Offer, Presence, ReservedInput, Round, StockSpec,
-    TransformJob, Vec3, World, apply_action,
+    TransformJob, Vec3, World, apply_action, work::Work,
 };
 use serde_json::json;
 
@@ -318,6 +318,102 @@ fn catalog_sale_is_atomic_conserving_and_respects_offers() {
     assert_eq!(world.items[&generic].quantity, 1);
     assert_eq!(world.world_revision, revision);
     world.assert_invariants();
+}
+
+/// Every deal in goods is done as a whole or not at all, and none of them copies the city to
+/// manage that. A stall serves somebody every four seconds, and with two copies of everybody
+/// for each loaf that was a long frame every time (`features/jamnare_bildrutor.md`).
+#[test]
+fn a_deal_that_falls_through_leaves_no_trace_and_none_copies_the_world() {
+    fn without_a_copy<T>(deal: impl FnOnce() -> T) -> T {
+        let before = Work::done();
+        let done = deal();
+        assert_eq!(Work::since(before).world_copies, 0, "the world was copied");
+        done
+    }
+    let line = |kind: &str| MarketRequestLine {
+        matcher: ItemMatcher::new(kind),
+        quantity: 1,
+    };
+    let mut world = World::new();
+    let buyer = add_actor(&mut world, "buyer", EconomicClass::Resident);
+    let seller = add_actor(&mut world, "seller", EconomicClass::Resident);
+    world.credit_sparks(&buyer, 20, "deal:purse").unwrap();
+    world.credit_sparks(&seller, 1, "deal:till").unwrap();
+    world
+        .add_stock(&seller, &stock("grain", 6), "deal:grain")
+        .unwrap();
+    // One herring, so that it changes hands by its own id, and with the mark of its source.
+    world
+        .add_legacy_restock(&seller, "deal:source", &stock("herring", 1), "deal:herring")
+        .unwrap();
+    let both = [line("herring"), line("grain")];
+
+    // No room for the coin, after the buyer has paid.
+    let mut full = world.clone();
+    let room = u32::MAX - full.wallet_sparks(&seller);
+    full.credit_sparks(&seller, room, "deal:full-till").unwrap();
+    let before = full.clone();
+    let error = without_a_copy(|| full.market_sale(&buyer, &seller, &both, 20, "deal:coin"));
+    let error = error.unwrap_err();
+    assert_eq!(error.code, InventoryErrorCode::ArithmeticOverflow);
+    assert!(
+        full == before,
+        "a sale without room for the coin left a trace"
+    );
+
+    // No room for the grain, after the coin and the herring have changed hands.
+    let mut full = world.clone();
+    full.add_stock(&buyer, &stock("grain", u32::MAX), "deal:full-loft")
+        .unwrap();
+    let before = full.clone();
+    let error = without_a_copy(|| full.market_sale(&buyer, &seller, &both, 20, "deal:grain"));
+    let error = error.unwrap_err();
+    assert_eq!(error.code, InventoryErrorCode::ArithmeticOverflow);
+    assert!(
+        full == before,
+        "a sale without room for the grain left a trace"
+    );
+    full.assert_invariants();
+
+    without_a_copy(|| world.market_sale(&buyer, &seller, &both, 20, "deal:kept")).unwrap();
+    assert_eq!(world.wallet_sparks(&seller), 5);
+
+    // A day's work that comes to nothing in its last step keeps its grain and stays on.
+    let grain = &world.characters[&seller].holds().to_vec();
+    let grain = grain
+        .iter()
+        .find(|id| world.items[*id].kind.as_str() == "grain");
+    let grain = grain.expect("the seller has grain left").clone();
+    let work = |world: &mut World, job: &str, day: i64| {
+        let inputs = vec![ReservedInput {
+            item_id: grain.clone(),
+            quantity: 1,
+        }];
+        world.start_transform_job(TransformJob {
+            job_id: job.into(),
+            spec_id: "mill_grain".into(),
+            producer: seller.clone(),
+            production_day: day,
+            start_slot: 0,
+            inputs,
+            outputs: vec![stock("flour", 2)],
+            progress_work_minutes: 45.0,
+        })
+    };
+    work(&mut world, "deal:first", 1).unwrap();
+    without_a_copy(|| world.complete_transform_job(&seller, 1)).unwrap();
+    work(&mut world, "deal:second", 9).unwrap();
+    let job = world.active_transform_job_mut(&seller).unwrap();
+    job.outputs[0].quantity = 0;
+    let before = world.clone();
+    let error = without_a_copy(|| world.complete_transform_job(&seller, 9)).unwrap_err();
+    assert_eq!(error.code, InventoryErrorCode::BadQuantity);
+    assert!(world == before, "work that came to nothing left a trace");
+    assert_eq!(world.completed_transforms().count(), 1);
+
+    without_a_copy(|| world.sweep_legacy_restock("deal:source")).unwrap();
+    without_a_copy(|| Round::new().settle_households(&mut world, 9)).unwrap();
 }
 
 /// A coin that has been in a cheek comes back stamped `condition=wet`
