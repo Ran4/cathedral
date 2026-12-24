@@ -76,6 +76,8 @@ pub(crate) const VEIL: [Vec3; 2] = [vec3(-5.7, -0.1, 78.02), vec3(5.7, 8.5, 78.0
 const GILT: [f32; 3] = [1.75, 1.28, 0.58];
 const NIGHT: [f32; 3] = [0.20, 0.31, 0.78];
 const OXBLOOD: [f32; 3] = [0.72, 0.20, 0.13];
+/// No sun falls on the saints in here, so theirs is a paler stone than the walls.
+const STATUE: [f32; 3] = [1.8, 1.77, 1.71];
 
 /// The room, and the floor apart from it, for that has a picture of its own.
 pub(super) struct Room {
@@ -566,7 +568,9 @@ fn painted_bay(b: &mut Works, w: &Wall, u: Span, c: f32, half: f32, seed: usize)
         [0., 0.3],
     ];
     lathe(g, w.at(c, light.sill, 0.1), &bracket, 10);
+    g.brush(STATUE);
     saint(g, w, vec2(c, light.sill + 0.3), 0.1, 3.3, seed);
+    g.brush(WARM);
     moulding(g, w, u, [0., 0.5], 0., 0.25, STRING);
     moulding(g, w, u, [4.1, 4.45], 0., 0.2, STRING);
     for cell in split([u[0] + 0.3, u[1] - 0.3], 2.1) {
@@ -893,6 +897,10 @@ fn stars(g: &mut Carving, a: &[Vec3], b: &[Vec3], seed: usize) {
             let climb = 0.25 + odd as f32 * 0.045;
             let low = a[i].lerp(b[i], across);
             let at = low.lerp(a[i + 1].lerp(b[i + 1], across), climb);
+            // Where the ribs run together under the crown there is no room for them.
+            if at.with_y(0.).distance(MIDDLE) < 3.6 {
+                continue;
+            }
             let side = (b[i] - a[i]).normalize();
             let up = (a[i + 1] - a[i]).normalize();
             let normal = side.cross(up);
@@ -1066,7 +1074,9 @@ fn chapel(b: &mut Works, side: f32, z: f32, seed: usize) {
         }
         g.brush(WARM);
     }
+    b.fine.brush(STATUE);
     saint(&mut b.fine, w, vec2(u, 2.42), 0.36, 2.3, seed);
+    b.fine.brush(WARM);
 }
 
 /// One leaf of the great door, folded back along the wall of the nave.
