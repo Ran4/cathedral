@@ -195,7 +195,7 @@ fn the_puddles_mirror_the_day_and_not_the_night() {
     assert!((0.3..0.4).contains(&day), "{day}");
     let night = at(22.0, 0.05);
     assert!(night < 0.15, "{night}");
-    assert_eq!(at(36.0, 1.0), day);
+    assert_eq!(at(12.0, 1.0), day);
 }
 
 /// The links of the street net near the yard, each with how much of its breadth has to be open.

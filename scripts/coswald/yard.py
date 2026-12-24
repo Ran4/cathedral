@@ -490,6 +490,8 @@ def chips(k):
             k.fine.brush = PALE * r.uniform(0.72, 1.1)
             tip = g.at(r.uniform(-0.3, 0.3) * s, s * r.uniform(0.35, 0.8), r.uniform(-0.3, 0.3) * s)
             n = r.integers(3, 5)
+            if swept(g.o[0] + PLACE[0], g.o[2] + PLACE[1]) > 0.4:
+                continue
             ring = [g.at(s * r.uniform(0.7, 1.25) * cos(t), 0.004, s * r.uniform(0.6, 1.0) * sin(t)) for t in np.arange(n) * 2 * pi / n]
             for p, q in zip(ring, ring[1:] + ring[:1]):
                 k.fine.face([p, q, tip], (p + q) / 2 - g.o + UP * 0.02, [(0, 0), (s, 0), (s / 2, -s)])
@@ -503,6 +505,8 @@ def rubble(k):
         for _ in range(count):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.2)
             s = 0.03 + 0.10 * r.power(0.5)
+            if swept(x + d * cos(a), z + d * sin(a)) > 0.2:
+                continue
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360)).on(pitch=r.uniform(-16, 16), roll=r.uniform(-16, 16))
             k.tint(k.fine, PALE * r.uniform(0.6, 1.05), 0.08)
             high = s * r.uniform(0.45, 0.9)
@@ -519,7 +523,13 @@ def beyond(x, z):
     least = 9.0
     for a, b, reach, _ in WORK:
         least = min(least, hypot(x - a, z - b) - reach * 1.02)
-    return least / 2.2 + 0.5
+    return max(least / 2.2 + 0.5, swept(x, z))
+
+
+def swept(x, z):
+    """The masons keep the slab clean where the next window is drawn: over 1 there, and 0 a step away."""
+    dx, dz = max(212.3 - x, 0, x - 220.5), max(118.2 - z, 0, z - 127.4)
+    return 1.2 - hypot(dx, dz) / 1.1
 
 
 def mud():
