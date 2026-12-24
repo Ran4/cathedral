@@ -117,6 +117,6 @@ grå markiser mitt över bodarna, och färre luckor och kryss.
 * **Huset längst fram i lorens utsnitt,** `f0047`, har flagnad puts och två luckor på gaveln åt söder.
 * **Lyktor är inte med.** Ljuset på kvällen kommer ur fönstren.
 * **Ingen front har kollision.** Under 2,6 m är allt inom 16 cm från väggen. Den som flyger kan alltså flyga igenom dem.
-* **Markiserna stoppar inte regnet,** det gör bara taken.
+* **Markiserna stoppar inte regnet,** det gör bara taken och brons däck.
 
 Det som går att gå vidare med: Z 106 till 180, lyktor vid bodarna, och varor och folk under markiserna.
