@@ -1,36 +1,51 @@
-Status: Köad 2026-12-19 · ⟨par 37⟩ · endast karta, bildkritik och före-vyer. Ingen spelkod eller måttlåsning före M1A, berörda gränser och M2:s klartecken.
+Status: ARBETAR 2026-12-24 · gren `vertical/t10-maren` · Saint Marens kyrka och kyrkogård först, därefter Maren's Green. **Eel Bridge ingår inte längre**, den tas senare. Steg 1 är skrivet i Rust men inte byggt än.
 
-# M9A · Eel Bridge via Maren's Green till Saint Maren
+# M9A · Saint Marens kyrka, sedan Maren's Green
 
-**Första leverans.** Lämna här en gemensam karta över gång, arbete och sikt
-genom bro, marknad och kyrkogård. Jämför ögonhöjd i `/tmp/cathedral-vertical-20261219-smRFIY/dev` med
+Specen skrevs 2026-12-19, före terrasserna, och är omskriven 2026-12-24.
 
-* `/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/the_eel_bridge/the_eel_bridge_001.png`
-* `/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/marens_green/marens_green_001.png`
-* `/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/saint_marens_church/saint_marens_church_001.png`
+**Facit**
 
-Läs den diagonala trappan mot ljuset under bron, övergången från fiskrök
-och stånd till kyrkans tak och hur den låga muren leder blicken till
-benhusdörren. Ange hus, nollbaserade kanter, intervall från första hörnet,
-XZ, golv, fria höjder, ståytor och svep för last. Mät i tre tvärsnitt och
-följ vägen åt båda håll. Ange vad som redan fungerar och var rummet tappar djup.
+* `lore/inspiration_images/places/saint_marens_church/saint_marens_church_001.png`
+* `lore/inspiration_images/places/marens_green/marens_green_001.png`
 
-* Följ 527 → 480 → 524 → 525 och dörr 670 på `named_charnel_house` kant 1.
-  Kontrollera verkliga anslutningar till kyrkan 386 och dörr 731 på kant 9.
-  Kartlägg M6B:s planöverlapp på cirka 191,69 m² mellan `named_eel_bridge`
-  och `named_moorings_3`, särskilt kant 2 och dörr 728. Redovisa höjder
-  och genomgång vid stånd 07 och 10. Skydda #091, spöet, mittstödet,
-  fiskeplats, ålrök, försäljning, procession, Smallvoice och laglig trappa.
-* Bevara M7A:s sikt längs X −215 från Z −169 till −269 och följ den smala
-  3,88 m breda vägen. Stäm av gräns mot M3B vid kyrkogården i båda riktningar.
-  Lämna grannarnas kanter, dörrdata, stånd, rutter och egna prov orörda.
-* Behåll E02_1/E03 som ljuskontroll. Följ E04/E05, M02–M05 och R01/R03/R04.
-  Ersätt missarna M01, R02 och R05 med mätbara ansatser. Föreslå M2 egna
-  startlägen, kropps-Y, blick, steg och tid. Låt oberoende läsare välja
-  retur vid E06, första kyrkoglimten, R06 snett och återblick efter skymning.
+## Vad som gäller
 
-**Senare ansvar.** Ägaren följer hela stråket till verifiering. Efter beslut
-får ägaren använda `/home/ran/src/rust/cathedralbevy/src/city/eel_crossing.rs`,
-`/home/ran/src/rust/cathedralbevy/src/city/green_landing.rs` och `/home/ran/src/rust/cathedralbevy/src/city/maren_close.rs`
-med lokala modeller och prov. M2 samordnar varje inkoppling, riktiga
-landningar, sikt, regn, dörrar, kollision, sparningar, LOD och kostnad.
+* **Marken.** Torget ligger på 9,0 m i den klättrande staden, kyrkans golv på 9,358 och benhusets på 9,433. Marken stiger åt nordväst till 10,1 m vid kyrkans västra hörn. I den platta staden är allt 0.
+* **Fryst:** båda husens grundplan, dörr 670 (benhuset, kant 1) och 731 (kyrkan, kant 9), noderna 386, 480, 524, 525 och 527, ståplatser, stånd, processionens väg och M7A:s sikt längs X −215 från Z −169 till −269.
+* **Klockan hördes inte där den syntes.** Tornet stod vid (−158,5, −285,6), men Maren Smallvoice ringer från (−140,5, 17, −275,6). Ljudets plats ligger kvar och klockan flyttas dit.
+* **Regnskyddet `saint_marens_porch`** (tio platser vid nod 386) hade inget tak i spelet.
+
+## Steg 1 · Kyrkan och kyrkogården
+
+Grundplanen är 45 × 62 m, för stor för en låg sockenkyrka. Därför står en mindre korskyrka i den, och kyrkogårdens mur följer den frysta linjen. Gångnätet går redan runt den, så ingen går genom gravarna.
+
+| Del | Plats | Mått |
+|---|---|---|
+| Långhus | X −147,7 till −133,3, Z −236,75 till −275 | takfot 5,3 m, nock 13,6 m |
+| Södra armen, gaveln mot torget | gavel vid X −175,5, Z −269,4 till −254,7 | takfot 5,0 m, nock 13,4 m |
+| Norra armen med taket över regnskyddet | gavel vid X −106,65, taket vid (−115,5, −254) | takfot 5,0 m, nock 11,7 m |
+| Kor | Z −275 till −298,45 | takfot 4,6 m, nock 10,9 m |
+| Klockstapel | (−140,5, −275,6), klockan på ljudets höjd | 3,4 m bred, korset vid 23 m |
+| Stiglucka | X −176, Z −271,75 | skiffertak på fyra stolpar |
+| Kyrkogård | allt inom de gamla väggarna som inte är kyrka | 84 gravar, mur 0,46 m, järnstaket till 1,2 m |
+| Benhus | sin gamla plan | raserad mur mot torget, upp till 8,2 m, med dörr, lykta, skiffertavla och kvast |
+
+* **Dörr 731** sitter i gaveln på sin gamla plats. Den som går in försvinner i ett 1,7 m djupt mörker bakom dörrbladet, så dörren måste ha en vägg runt sig.
+* **Klockan svänger** med slagen när hon ringer för de döda (`bell knell` i drive).
+* **Kyrkogården** kan spelaren gå in på genom stigluckan. Ingen annan går dit.
+* **Solider:** kyrkan räknas som urholkad i `src/city/carved.rs`. Grindens och förstukvistens stolpar står utanför planen och ställs dit efter att gångnätet är räknat, som i `ilvane::stand`.
+* **Två gallerier** som låg osynliga inne i det gamla huset byggs inte längre.
+* **Regnet** faller på kyrkogården och inte på dem som står vid norra porten eller i stigluckan (`src/weather/cover.rs`, leverans 625 och 635). Ändras kyrkans rutor, porten eller grinden måste samma tal ändras där.
+* **Kod:** `src/city/maren.rs` och `src/city/maren/`. Stenen är Ilvanes och teglet stadens, så inga nya texturer behövs.
+
+## Steg 2 · Maren's Green
+
+Fiskröken, torkställningarna, de utkragade husen till vänster, den täckta bron med trappan, den öppna ladan och varorna. Stånden står där de står. Planeras när steg 1 är levererat.
+
+## Vad som skulle fälla det
+
+* Något fast under 2,5 m som stänger en gånglinje eller en plats där någon står, i någon av städerna.
+* Klockan man ser och ljudet på olika platser.
+* Mer än 0,2 ms per bildruta på platsen.
+* Pölar som speglar sig ljusblå. De ska vara få och mörka.

@@ -4,7 +4,7 @@
 
 use super::{Ground, Lift};
 use crate::city::{
-    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind,
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, maren,
     plan::{self, Building, CityPlan},
     point_in_polygon, sluice, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
 };
@@ -115,11 +115,13 @@ pub(super) fn plan_galleries(plan: &CityPlan) -> Vec<GallerySpan<'_>> {
 }
 
 /// Those that are built. One inside a solid house is never seen, but the Old Sluice is cut back
-/// at the front now, and the hood of the one inside it lay across the gate like a bar.
+/// at the front now, and the hood of the one inside it lay across the gate like a bar. Two more
+/// would hang in the air over the churchyard of Saint Maren's.
 pub(super) fn standing<'a>(plan: &'a CityPlan, ground: Ground, lift: Lift) -> Vec<GallerySpan<'a>> {
     let mut galleries = plan_galleries(plan);
+    let open = [sluice::HOUSE, maren::CHURCH].map(|house| [house; 2]);
     galleries.retain(|gallery| {
-        gallery.headroom(ground, lift) >= HEADROOM && gallery.homes != [sluice::HOUSE; 2]
+        gallery.headroom(ground, lift) >= HEADROOM && !open.contains(&gallery.homes)
     });
     galleries
 }

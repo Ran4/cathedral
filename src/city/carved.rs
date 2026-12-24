@@ -40,7 +40,22 @@ pub(super) const CARVED: &[Carved] = &[
         house: super::bell_square::HOUSE,
         free: &super::bell_square::OPEN,
     },
+    Carved {
+        house: super::maren::CHURCH,
+        // The churchyard round the smaller church.
+        free: &super::maren::GARTHS,
+    },
 ];
+
+/// A tower that the bake had in one of these houses as well, with the box that comes after it
+/// in the export: the old one of Saint Maren's, and then the first of the parish towers.
+const GONE: &[(&str, [[f32; 4]; 2])] = &[(
+    super::maren::CHURCH,
+    [
+        [-162.75, -289.85, -154.25, -281.35],
+        [70.25, 297.75, 76.75, 304.25],
+    ],
+)];
 
 /// The solids that a standing body meets, as the export writes them.
 pub(super) type Footprints = Vec<Vec<[f32; 2]>>;
@@ -81,6 +96,12 @@ pub(super) fn as_baked(built: &CollisionWorld, carved: &[Carved]) -> Result<Foot
         });
         let after = after.ok_or_else(|| format!("no house stands before {name}"))?;
         drop(all.splice(after..after, whole));
+        for &(_, [tower, next]) in GONE.iter().filter(|(house, _)| *house == name) {
+            let ring = |[x0, z0, x1, z1]: [f32; 4]| vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+            let next = all.iter().position(|solid| *solid == ring(next));
+            let next = next.ok_or_else(|| format!("nothing comes after the tower of {name}"))?;
+            all.insert(next, ring(tower));
+        }
     }
     Ok(all)
 }

@@ -10,7 +10,7 @@ mod cell;
 mod chapel;
 mod courses;
 mod lane;
-mod stone;
+pub(super) mod stone;
 #[cfg(test)]
 mod tests;
 
@@ -34,6 +34,15 @@ use stone::{Works, join, moss};
 pub(super) const CHAPEL: &str = "named_ilvane_chapel";
 pub(super) const CELL: &str = "named_anchorhold";
 const FLAGS: &str = "Ilvane flags";
+/// The pictures of its two kinds of masonry, each with its relief.
+pub(super) const ASHLAR: [&str; 2] = [
+    "textures/ilvane_ashlar.ktx2",
+    "textures/ilvane_ashlar_relief.ktx2",
+];
+pub(super) const RUBBLE: [&str; 2] = [
+    "textures/ilvane_rubble.ktx2",
+    "textures/ilvane_rubble_relief.ktx2",
+];
 
 /// These two are carved here. The builder of the ordinary houses leaves out their walls,
 /// windows, doors and roofs, and still gives them their names and their solids.
@@ -102,7 +111,7 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
     all
 }
 
-fn brighten(mesh: &mut MeshData, by: [f32; 3]) {
+pub(super) fn brighten(mesh: &mut MeshData, by: [f32; 3]) {
     for colour in &mut mesh.colors {
         for (value, by) in colour.iter_mut().zip(by) {
             *value *= by;
@@ -111,10 +120,10 @@ fn brighten(mesh: &mut MeshData, by: [f32; 3]) {
 }
 
 /// One solid: its corners in the plan, and from where to where it stands.
-type Solid = ([[f32; 2]; 4], Span);
+pub(super) type Solid = ([[f32; 2]; 4], Span);
 
 /// A box in front of a wall or behind it: along the wall, up and out of it.
-fn solid(w: &Wall, [u, y, d]: [Span; 3]) -> Solid {
+pub(super) fn solid(w: &Wall, [u, y, d]: [Span; 3]) -> Solid {
     let corner = |u: f32, d: f32| w.at(u, 0., d).xz().to_array();
     let ring = [
         corner(u[0], d[0]),
@@ -203,27 +212,25 @@ fn table(assets: &AssetServer, path: &'static str) -> Option<Handle<Image>> {
     Some(load.load(path))
 }
 
+/// Old stone with a relief.
+pub(super) fn masonry(assets: &AssetServer, [face, relief]: [&'static str; 2]) -> StandardMaterial {
+    StandardMaterial {
+        base_color_texture: Some(load_repeating_texture(assets, face)),
+        normal_map_texture: table(assets, relief),
+        perceptual_roughness: 0.94,
+        reflectance: 0.2,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    }
+}
+
 impl Stuff {
     fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
         let picture = |path: &'static str| Some(load_repeating_texture(assets, path));
-        let stone = |face: &'static str, relief: &'static str| StandardMaterial {
-            base_color_texture: picture(face),
-            normal_map_texture: table(assets, relief),
-            perceptual_roughness: 0.94,
-            reflectance: 0.2,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        };
-        let rubble = stone(
-            "textures/ilvane_rubble.ktx2",
-            "textures/ilvane_rubble_relief.ktx2",
-        );
+        let rubble = masonry(assets, RUBBLE);
         Self {
-            ashlar: materials.add(stone(
-                "textures/ilvane_ashlar.ktx2",
-                "textures/ilvane_ashlar_relief.ktx2",
-            )),
+            ashlar: materials.add(masonry(assets, ASHLAR)),
             // As in the Lanthorn: the light of the sky knows of no roof.
             room: materials.add(StandardMaterial {
                 occlusion_texture: picture("textures/indoors_shade.png"),
@@ -235,9 +242,12 @@ impl Stuff {
                 perceptual_roughness: 1.,
                 metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
                 reflectance: 0.15,
-                ..stone(
-                    "textures/ilvane_flags.ktx2",
-                    "textures/ilvane_flags_relief.ktx2",
+                ..masonry(
+                    assets,
+                    [
+                        "textures/ilvane_flags.ktx2",
+                        "textures/ilvane_flags_relief.ktx2",
+                    ],
                 )
             }),
             growth: materials.add(StandardMaterial {
@@ -263,7 +273,7 @@ impl Stuff {
 }
 
 /// A mesh for a material with a relief.
-fn embossed(data: MeshData) -> Mesh {
+pub(super) fn embossed(data: MeshData) -> Mesh {
     let mesh = data.into_mesh().with_generated_tangents();
     mesh.expect("every corner has its place on the picture")
 }

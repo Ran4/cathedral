@@ -9,8 +9,8 @@ use super::{
     yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
 use crate::city::{
-    FacadeOpening, OpeningKind, building_verticals, door_edges, home_doors::tests::NAV, plan,
-    plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared, sluice,
+    FacadeOpening, OpeningKind, building_verticals, door_edges, home_doors::tests::NAV, maren,
+    plan, plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared, sluice,
     stable_hash, terrain_trial::View,
 };
 use bevy::prelude::*;
@@ -133,19 +133,25 @@ fn only_a_gallery_inside_its_own_house_is_left_out() {
     }
 }
 
-/// It used to lie unseen inside the solid block. All the others are built as before.
+/// They used to lie unseen inside the solid blocks of the Old Sluice and Saint Maren's. All
+/// the others are built as before.
 #[test]
-fn no_gallery_lies_across_the_gate_at_the_end_of_the_cut() {
+fn no_gallery_lies_across_the_gate_at_the_end_of_the_cut_or_over_the_graves() {
     let plan = plan::load();
-    let through = |galleries: &[GallerySpan]| {
-        let inside = |gallery: &&GallerySpan| gallery.homes == [sluice::HOUSE; 2];
+    let within = |galleries: &[GallerySpan], house: &str| {
+        let inside = |gallery: &&GallerySpan| gallery.homes == [house; 2];
         galleries.iter().filter(inside).count()
     };
     let planned = plan_galleries(&plan);
     let built = standing(&plan, &|_| 0.0, &|_| 0.0);
-    assert!(through(&planned) > 0, "the plan has none there any more");
-    assert_eq!(through(&built), 0);
-    assert_eq!(built.len(), planned.len() - through(&planned));
+    let mut left = 0;
+    for house in [sluice::HOUSE, maren::CHURCH] {
+        let out = within(&planned, house);
+        assert!(out > 0, "the plan has none in {house} any more");
+        assert_eq!(within(&built, house), 0);
+        left += out;
+    }
+    assert_eq!(built.len(), planned.len() - left);
 }
 
 /// The floor is walked from one house to the other: no gap, no step higher
