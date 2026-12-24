@@ -1340,7 +1340,7 @@ fn drain_bridge_messages(
             bridge::BridgeEvent::Saved(Ok(message) | Err(message)) => hud.toast(message),
             // It may tell how to start the city that has the save.
             bridge::BridgeEvent::Loaded(Err(reason)) => {
-                hud.toast_for(truncate_owned(reason, 300), 10);
+                hud.notice(truncate_owned(reason, 300), 10);
             }
             bridge::BridgeEvent::Loaded(Ok(message)) => {
                 // A load replaced the engine (D06). The new world's first
@@ -3797,7 +3797,6 @@ mod tests {
         app.world()
             .resource::<hud::SmartActorHudState>()
             .transient_text()
-            .map(str::to_string)
     }
 
     fn sim_player(app: &App) -> cathedral_sim::Vec3 {
@@ -3837,7 +3836,7 @@ mod tests {
         app.update();
         app.world_mut()
             .resource_mut::<hud::SmartActorHudState>()
-            .toast_for("read me", 1);
+            .notice("read me", 1);
         let before = clock(&app);
         for _ in 0..30 {
             thread::sleep(Duration::from_millis(50));
