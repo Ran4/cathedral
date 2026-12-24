@@ -240,7 +240,8 @@ class Dawn:
         """Bare, for whoever stands under the hem."""
         d = None
         for s, leg, out in zip((-1, 1), self.LEGS, (12, 16)):
-            Q = (P - leg[2] * [1, 0, 1]) @ turn("y", s * out)
+            back = 26.0 if leg[2][2] > 0 else 0.0  # the foot in front keeps to the plate
+            Q = (P - leg[2] * [1, 0, 1] + [0, 0, back]) @ turn("y", s * out)
             e = union(ellipsoid(Q, (0, 34, -28), (31, 36, 40)), chain(Q, [(0, 88, -6), (0, 52, 40), (4 * s, 26, 104)], [36, 34, 27], 16), 18)
             e = union(e, ellipsoid(Q, (3 * s, 20, 108), (44, 19, 36)), 14)
             for k, (r, at, long) in enumerate(((13.0, -27, 176), (9.6, -9, 180), (9.0, 7, 173), (8.4, 21, 163), (8.0, 33, 150))):

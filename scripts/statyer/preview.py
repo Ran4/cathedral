@@ -110,14 +110,16 @@ def box(name, lo, hi, mat):
     solid(name, V, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], mat)
 
 
-def person(x, z, tall, mat):
-    """Somebody to measure by."""
-    a = np.linspace(0, 2 * np.pi, 12, endpoint=False)
-    rows = [(0, 0.24), (0.45, 0.20), (0.62, 0.15), (0.80, 0.20), (0.84, 0.07), (0.87, 0.07), (0.93, 0.10), (1.0, 0.03)]
-    V = np.array([np.column_stack([x + np.cos(a) * r * tall / 1.7, np.full(12, h * tall), z + np.sin(a) * r * tall / 1.7 * 0.7]) for h, r in rows]).reshape(-1, 3)
-    i = np.arange(96).reshape(8, 12)
-    j = np.roll(i, -1, 1)
-    solid("person", V, np.concatenate([np.stack([i[:-1], i[1:], j[1:], j[:-1]], -1).reshape(-1, 4)]), mat)
+def person(folder, x, z, tall, turn, mats):
+    """Somebody to measure by: the Seraph's gown and veil, at the size they were sewn."""
+    c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
+    for name, mat in zip(("gown", "sleeves", "veil"), mats):
+        q = np.load(folder / f"seraph-{name}.npz")
+        V = q["V"] * tall / 1754
+        P = np.column_stack([x + V[:, 0] * c + V[:, 2] * s, V[:, 1], z + V[:, 2] * c - V[:, 0] * s])
+        solid(name, P, q["Q"], mat)
+        o = bpy.context.collection.objects[-1]
+        o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
 
 
 def main(argv):
@@ -145,12 +147,13 @@ def main(argv):
     sun.matrix_world = SUN.to_track_quat("Z", "Y").to_matrix().to_4x4()
     bpy.context.collection.objects.link(sun)
     solid("street", [(-900, 0, -900), (900, 0, -900), (900, 0, 900), (-900, 0, 900)], [(0, 3, 2, 1)], plain("street", (0.17, 0.14, 0.105)))
-    wall, roof, cloth = plain("wall", (0.50, 0.43, 0.30)), plain("roof", (0.20, 0.09, 0.06)), plain("cloth", (0.16, 0.10, 0.07))
+    wall, roof = plain("wall", (0.50, 0.43, 0.30)), plain("roof", (0.20, 0.09, 0.06))
     for x, z, w_, d in ((-19, -9, 9, 13), (18.5, 4, 8, 15), (-17, 17, 9, 10), (16, -19, 10, 9)):
         box("house", (x - w_ / 2, 0, z - d / 2), (x + w_ / 2, 8.6, z + d / 2), wall)
         box("eaves", (x - w_ / 2 - 0.4, 8.6, z - d / 2 - 0.4), (x + w_ / 2 + 0.4, 9.2, z + d / 2 + 0.4), roof)
-    for x, z, tall in ((-4.2, -6.4, 1.68), (4.9, -5.6, 1.75), (5.9, 4.8, 1.62), (-5.6, 6.0, 1.70), (1.6, -5.2, 1.18)):
-        person(x, z, tall, cloth)
+    dyed = [plain(f"dyed {k}", c) for k, c in enumerate([(0.16, 0.10, 0.07), (0.10, 0.13, 0.10), (0.28, 0.20, 0.11), (0.42, 0.37, 0.28), (0.20, 0.07, 0.05)])]
+    for k, (x, z, tall, turn) in enumerate(((-4.4, -6.3, 1.66, 150), (4.9, -5.7, 1.72, 20), (5.9, 4.8, 1.62, 200), (-5.4, 6.2, 1.70, 70), (-3.4, -6.9, 1.22, 200))):
+        person(a.models, x, z, tall, turn, (dyed[k % 3], dyed[k % 3], dyed[3 + k % 2]))
     cam = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))
     cam.data.clip_end = 3000
     bpy.context.collection.objects.link(cam)
