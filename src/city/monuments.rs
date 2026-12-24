@@ -168,23 +168,26 @@ fn material_of(name: &str, assets: &AssetServer) -> StandardMaterial {
         Some(load.load(path))
     };
     match name {
-        // Under its green crust it is hardly a metal any more, to look at.
+        // Under its green crust it is no metal any more, to look at. Whoever stands in the street
+        // looks up past it at the sun, and with only a little more to mirror than this every
+        // fold and feather that lay flat to them was white.
         "bronze" => StandardMaterial {
             base_color_texture: Some(load_repeating_texture(
                 assets,
                 "textures/statue_bronze.ktx2",
             )),
             normal_map_texture: relief("textures/statue_bronze_relief.ktx2"),
-            metallic: 0.12,
-            perceptual_roughness: 0.6,
-            reflectance: 0.35,
+            perceptual_roughness: 0.75,
+            reflectance: 0.14,
             // The small feathers have no backs of their own, and from afar the thin cloth shows
             // its lining here and there. Without this there were holes in both.
             double_sided: true,
             cull_mode: None,
             ..default()
         },
+        // Old gold: as it was the haze and the sky made it a pale yellow.
         "gold" => StandardMaterial {
+            base_color: Color::linear_rgb(0.72, 0.54, 0.32),
             emissive: LinearRgba::rgb(0.10, 0.04, 0.004),
             metallic: 0.6,
             perceptual_roughness: 0.36,
