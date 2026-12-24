@@ -1,8 +1,8 @@
 # Jämnare bildrutor: simuleringens tick och hacket i den klättrande staden
 
 Status: pågår. Punkt 1 till 3 är skrivna 2026-12-24 men inte provade i spelet. Att rättningen av hacket ger
-samma stad är visat i cathedral-headless. Att det är köpen som var hacket i mätningen är inte visat än. Hittad
-samma dag i integrs fartmätning
+samma stad är visat i cathedral-headless. **Att det var köpen som var hacket i mätningen är inte visat:** en
+förutsägelse om det höll inte, och natten till 2026-12-25 avgör. Hittad samma dag i integrs fartmätning
 `measure-1d-f2-36e`, när figurernas nya kroppar mättes. Allt gäller spelet både med och utan dem.
 
 ## Hackets orsak
@@ -12,17 +12,28 @@ Ett köp ska gå igenom helt eller inte alls, och därför gjordes det på en ko
 världen: en gång i `try_purchase` och en gång till i `World::market_sale`. En kund betjänas på 4,0 s.
 
 * **Läst i loggarna:** hacken börjar klockan 12:08 i spelet och kommer sedan oftast med 4,0 s mellanrum i alla
-  fyra varven. I varje hack skickas också en ny ögonblicksbild av staden, som efter ett köp.
+  fyra varven. I 26 av de 27 hacken skickas också en ny ögonblicksbild av staden, som efter ett köp.
 * **Räknat i cathedral-headless** (100 s, 1 000 extra invånare, Bellday): nio köp i den klättrande staden, det
   första 12:14, oftast med 4,05 s mellanrum. De nio stegen är de enda med kopior av världen, två i varje, och de
   tyngsta av 2 002: 244 000 minnestilldelningar mot som mest 42 000 i något annat. Efter rättningen är det noll
   kopior och 28 000 tilldelningar, som i varje steg med en ögonblicksbild, och hela staden är densamma.
-* **Inte visat:** att just de köpen är hacken i mätningen. Mätningen gick på dag 2 med ärendet i sten, och
-  körningen på dag 0 utan. En ny körning med rätt dag ska ge köp vid 44,7, 51,0, 55,0, 59,0, 63,0, 67,0 och 71,1 s.
+* **Prövat, men inte visat:** att just köpen är hacken i mätningen. Den körningen var på dag 0, mätningen på
+  dag 2 med ärendet i sten. En körning med rätt dag skulle ge köp inom en halv sekund från hacken i ett av
+  varven. Det gjorde den inte:
+
+  | Förutsagt | 44,7 | 51,0 | 55,0 | 59,0 | 63,0 | 67,0 | 71,1 |
+  |---|---|---|---|---|---|---|---|
+  | Köp | 43,75 | 49,95 | inget | 58,45 | 62,50 | 66,55 | 70,60 |
+
+  Två saker sågs först efteråt och räknas därför inte som bevis. Tiderna var omräknade en sekund fel, för staden
+  står still tills startbilden har tonat bort (`FADE_SECONDS` i `src/opening.rs`). Med det rättat ligger alla sex
+  köpen inom 0,4 s från de sex hacken i ett annat av varven, `nya-med-2`, som inte heller har något vid 55.
+* **Avgörs i natt, i spelet,** med samma manus före (`ba834f0`) och efter (`4c17b33`). Visat om hacken på över
+  25 ms finns i den klättrande staden före och är borta efter. Finns de kvar är orsaken en annan.
 * **Läst i koden:** samma kopia gjordes vid varuköp, färdigt arbete, hushållens avräkning, vagnarnas last och
   avtalens betalning, och vid lagerpåfyllningen klockan 5 en gång per stånd i samma bildruta.
-* **Den platta staden är inte fri från det.** Under samma 100 s såldes ingenting där, och då finns inga kopior.
-  Men koden är densamma, så varje köp där borde ge samma hack.
+* **Den platta staden är inte fri från det.** Under samma 100 s såldes ingenting där, varken på dag 0 eller dag 2,
+  och då finns inga kopior. Men koden är densamma, så varje köp där borde ge samma hack.
 * **Uteslutet:** gissningen om misslyckade vägsökningar. Hundarna, som vilar just 4 s efter en, är räknade mot
   de riktiga näten: de söker högst 1 100 rutor åt gången de första 90 sekunderna.
 
