@@ -360,6 +360,66 @@ impl Before {
     }
 }
 
+/// How far away the walls lose the runs below their sills, if they do.
+pub(super) const FAR_M: f32 = 190.0;
+
+/// The walls of a tile as they are seen from far away: without the runs below the sills, which
+/// take half of all their triangles. It covers exactly what the tile does. Only with
+/// CATHEDRAL_FAR_WALLS, until it is known whether the runs cost anything there.
+pub(super) fn from_afar(name: &str, near: &MeshData) -> Option<MeshData> {
+    let wall = name.ends_with(" buildings") || name == "House footings";
+    (wall && std::env::var_os("CATHEDRAL_FAR_WALLS").is_some()).then(|| without_runs(near))
+}
+
+/// Joins the pieces that stand side by side in one wall.
+fn without_runs(near: &MeshData) -> MeshData {
+    let joined = |a: u32, b: u32| {
+        let [a, b] = [a, b].map(|corner| corner as usize);
+        let place = |corner: usize| Vec3::from_array(near.positions[corner]);
+        let picture = |corner: usize| Vec2::from_array(near.uvs[corner]);
+        near.normals[a] == near.normals[b]
+            && near.colors[a] == near.colors[b]
+            && place(a).distance_squared(place(b)) < 1e-6
+            && picture(a).distance_squared(picture(b)) < 1e-6
+    };
+    let (mut pieces, mut rest) = (Vec::<[u32; 4]>::new(), Vec::new());
+    let mut left = near.indices.as_slice();
+    while let &[a, b, c, ref after @ ..] = left {
+        left = after;
+        if let &[d, e, f, ref after @ ..] = after
+            && [d, e] == [a, c]
+        {
+            left = after;
+            match pieces.last_mut() {
+                Some(last) if joined(last[1], a) && joined(last[2], f) => {
+                    [last[1], last[2]] = [b, c];
+                }
+                _ => pieces.push([a, b, c, f]),
+            }
+        } else {
+            rest.extend([a, b, c]);
+        }
+    }
+    let mut far = MeshData::default();
+    let mut places = BTreeMap::new();
+    let pieces = pieces
+        .into_iter()
+        .flat_map(|[a, b, c, d]| [a, b, c, a, c, d]);
+    for corner in pieces.chain(rest) {
+        let own = *places.entry(corner).or_insert_with(|| {
+            let from = corner as usize;
+            far.positions.push(near.positions[from]);
+            far.normals.push(near.normals[from]);
+            far.uvs.push(near.uvs[from]);
+            far.uvs_b.push(near.uvs_b[from]);
+            far.colors.push(near.colors[from]);
+            far.positions.len() as u32 - 1
+        });
+        far.indices.push(own);
+    }
+    far
+}
+
 /// The picture of the timber has its grain upright. Turn it on every piece so that the grain
 /// goes the long way, and begin at another plank on each.
 fn along_the_grain(timber: &mut MeshData, from: usize) {
