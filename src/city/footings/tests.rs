@@ -1,7 +1,7 @@
 use super::*;
 use crate::city::{
     WallKind, add_building_walls, add_window_room, cut_margin_profile, door_edges, home_doors,
-    plan_facade_openings, polygon_center, terrain_trial::View, wall_kind,
+    plan_facade_openings, polygon_center, spans, terrain_trial::View, wall_kind,
 };
 use cathedral_sim::terrain::Profile;
 use std::{collections::HashMap, sync::LazyLock};
@@ -139,6 +139,7 @@ fn every_house_in_the_city_goes_into_its_ground() {
     let view = View::town(Profile::City, false);
     let ground = |at: Vec2| view.ground(at);
     let (mut depths, mut open) = (Vec::new(), Vec::new());
+    let (mut lowered, mut blocked) = (0, Vec::new());
     for building in &plan.buildings {
         // The church has a builder of its own.
         if building.id == "named_lanthorn" || building_verticals(building).0 > 0.1 {
@@ -153,6 +154,15 @@ fn every_house_in_the_city_goes_into_its_ground() {
         let mut stone = MeshData::default();
         foot.draw(&mut stone, &openings, [1.0; 3]);
         depths.push((least_depth(&foot, &stone), id));
+        for (edge, row) in openings.iter().enumerate() {
+            let mut doors = row.iter().filter(|o| o.kind == OpeningKind::Door);
+            if let Some(door) = doors.find(|door| door.min_y() < 0.0) {
+                lowered += 1;
+                if !lets_its_door_through(&foot, &stone, edge, door) {
+                    blocked.push(id);
+                }
+            }
+        }
         // The shell alone must fail, or the measure says nothing.
         if least_depth(&foot, &MeshData::default()) < 0.1 {
             open.push(id);
@@ -172,6 +182,95 @@ fn every_house_in_the_city_goes_into_its_ground() {
     }
     let shallow: Vec<_> = depths.iter().filter(|(depth, _)| *depth < 0.1).collect();
     assert!(shallow.is_empty(), "{shallow:?}");
+    assert!(lowered > 20, "{lowered} doors go below their shell");
+    assert!(blocked.is_empty(), "{blocked:?}");
+}
+
+/// Is the base open from jamb to jamb of a street door that goes below the shell, and closed
+/// right beside them, where the stone before the door ends?
+fn lets_its_door_through(foot: &Foot, stone: &MeshData, edge: usize, door: &FacadeOpening) -> bool {
+    let (start, direction, _) = foot.wall(edge);
+    let top = |across: f32| {
+        let at = start + direction * (door.along + across);
+        stone_at(stone, at).map(|[top, _]| top - foot.lift)
+    };
+    let jamb = door.width * 0.5;
+    let open = [0.02 - jamb, -0.3, 0.0, 0.3, jamb - 0.02].map(top);
+    let shut = [-0.025 - jamb, jamb + 0.025].map(top);
+    open.iter()
+        .all(|top| top.is_none_or(|y| y < door.min_y() + 0.002))
+        && shut
+            .iter()
+            .all(|top| top.is_some_and(|y| close(y, -WALL_BELOW_FOOT_M)))
+}
+
+#[test]
+fn a_base_across_a_lowered_door_or_missing_beside_it_is_found() {
+    let plan = plan::load();
+    let building = plan.buildings.iter().find(|b| b.id == "omb_f0082").unwrap();
+    let ground = |_: Vec2| 4.8;
+    let foot = Foot::new(building, 5.0, &ground);
+    let mut openings = cuts(building);
+    foot.fit(&mut openings, Some(-0.2), |_| 0.0);
+    let edge = DOORS["omb_f0082"];
+    let row = &openings[edge];
+    let at = row
+        .iter()
+        .position(|o| o.kind == OpeningKind::Door)
+        .unwrap();
+    let door = row[at];
+    let drawn = |change: &dyn Fn(&mut Vec<FacadeOpening>)| {
+        let mut openings = openings.clone();
+        change(&mut openings[edge]);
+        let mut stone = MeshData::default();
+        foot.draw(&mut stone, &openings, [1.0; 3]);
+        lets_its_door_through(&foot, &stone, edge, &door)
+    };
+    assert!(drawn(&|_| ()));
+    assert!(!drawn(&|row| {
+        row.remove(at);
+    }));
+    assert!(!drawn(&|row| row[at].width += 0.1));
+}
+
+/// Six cats sit on window sills, by the windows of the plan. Neither the ground nor a gallery
+/// may wall one of them up, or the cat sits on a bare wall.
+#[test]
+fn every_window_with_a_cat_on_its_sill_stays_open_in_the_city() {
+    let plan = plan::load();
+    let margin = cut_margin_profile(&plan);
+    let view = View::town(Profile::City, false);
+    let junctions = spans::junctions(&plan, &|at| view.ground(at), &|id| view.town_lift(id));
+    for (id, edge, index) in [
+        ("omb_f0170", 2, 1),
+        ("omb_f0136", 0, 0),
+        ("omb_i0396", 2, 1),
+        ("omb_f0164", 0, 1),
+        ("omb_f0220", 2, 1),
+        ("named_gaunt_house", 2, 2),
+    ] {
+        let building = plan.buildings.iter().find(|b| b.id == id).unwrap();
+        let planned = cuts(building);
+        let low = planned[edge].iter().filter(|o| {
+            o.min_y() < GROUND_FLOOR && o.kind == OpeningKind::Window { shutters: false }
+        });
+        let sill = low.clone().nth(index).unwrap();
+        let open = |higher: f32| {
+            let ground = |at: Vec2| view.ground(at) + higher;
+            let mut openings = planned.clone();
+            let foot = Foot::new(building, view.town_lift(id), &ground);
+            foot.fit(&mut openings, view.town_landing(id), |at| {
+                margin.ground_lift(at.x, at.y)
+            });
+            for junction in junctions.iter().filter(|j| j.house == id) {
+                junction.clear(&mut openings);
+            }
+            openings[edge].iter().any(|o| o.hash == sill.hash)
+        };
+        assert!(open(0.0), "{id}");
+        // Control: with the street three metres higher it is gone.
+        assert!(!open(3.0), "{id}");
+    }
 }
 
 /// The counter-case for the measure above. A base that only goes as deep as the terrace
