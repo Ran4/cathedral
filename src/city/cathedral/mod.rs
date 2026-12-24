@@ -8,6 +8,7 @@ pub(super) mod carve;
 mod crossing;
 pub(crate) mod inside;
 mod rose;
+mod saint;
 mod south_tower;
 mod vault;
 mod west_front;

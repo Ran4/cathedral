@@ -10,6 +10,9 @@ use bevy::{
 };
 use std::f32::consts::{PI, TAU};
 
+/// Cut in a file of its own, and a tool like the rest.
+pub(in crate::city) use super::saint::saint;
+
 /// From, to.
 pub(in crate::city) type Span = [f32; 2];
 
@@ -50,7 +53,7 @@ pub(in crate::city) struct Carving {
     /// Metres of surface that the picture covers.
     tile: f32,
     /// Cut from a single block: no joint runs across it.
-    single: bool,
+    pub(in crate::city) single: bool,
     /// How far the sides of a moulding are lit as the wall it lies on. A roll of a hand's
     /// breadth is thinner than a pixel from the square, and a dark side would break up
     /// into dashes.
@@ -669,7 +672,14 @@ pub(in crate::city) fn bud(m: &mut Carving, at: Vec3, out: Vec3, size: f32) {
 }
 
 /// A four-sided spire with crockets up its edges and a finial.
-pub(in crate::city) fn spire(m: &mut Carving, at: Vec3, half: f32, y: Span, buds: usize, size: f32) {
+pub(in crate::city) fn spire(
+    m: &mut Carving,
+    at: Vec3,
+    half: f32,
+    y: Span,
+    buds: usize,
+    size: f32,
+) {
     let foot = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)]
         .map(|(x, z)| at + vec3(x * half, y[0], z * half));
     let tip = at + Vec3::Y * y[1];
@@ -710,7 +720,15 @@ pub(in crate::city) fn spire(m: &mut Carving, at: Vec3, half: f32, y: Span, buds
 }
 
 /// A small gable that stands `out` from `d`: `half` wide, from `y[0]` to its tip.
-pub(in crate::city) fn gablet(m: &mut Carving, w: &Wall, u: f32, half: f32, y: Span, d: f32, out: f32) {
+pub(in crate::city) fn gablet(
+    m: &mut Carving,
+    w: &Wall,
+    u: f32,
+    half: f32,
+    y: Span,
+    d: f32,
+    out: f32,
+) {
     let tip = vec2(u, y[1]);
     let feet = [vec2(u - half, y[0]), vec2(u + half, y[0])];
     m.flat(w, [feet[0], feet[1], tip], d + out);
@@ -773,7 +791,7 @@ pub(in crate::city) fn bar(m: &mut Carving, w: &Wall, a: Vec2, b: Vec2, half: f3
 
 /// A round stick between two points, as thick as `r[0]` at one end and `r[1]` at the other:
 /// a sleeve, a staff, a beard.
-fn limb(m: &mut Carving, a: Vec3, b: Vec3, r: Span) {
+pub(in crate::city) fn limb(m: &mut Carving, a: Vec3, b: Vec3, r: Span) {
     let axis = (b - a).normalize();
     let across = axis.any_orthonormal_vector();
     let over = axis.cross(across);
@@ -793,7 +811,7 @@ fn limb(m: &mut Carving, a: Vec3, b: Vec3, r: Span) {
 }
 
 /// Closed rings of corners, one above the other, joined into a body.
-fn loft(m: &mut Carving, rings: &[Vec<Vec3>], round: bool) {
+pub(in crate::city) fn loft(m: &mut Carving, rings: &[Vec<Vec3>], round: bool) {
     for pair in rings.windows(2) {
         let (low, high) = (&pair[0], &pair[1]);
         let n = low.len();
@@ -820,142 +838,38 @@ fn loft(m: &mut Carving, rings: &[Vec<Vec3>], round: bool) {
     }
 }
 
-/// A saint `h` high, cut from one block: a robe in deep folds over the feet, the weight on
-/// one hip, sleeves to the breast. A large one has a mantle over the shoulders and a halo.
-/// `seed` tells one from the next.
-pub(in crate::city) fn saint(m: &mut Carving, w: &Wall, foot: Vec2, d: f32, h: f32, seed: usize) {
-    let before = m.mesh.brush;
-    m.brush(WARM);
-    m.single = true;
-    let k = h / 1.92;
-    let large = h > 1.7;
-    // Those high up are seen from far below.
-    let sides = if large && foot.y < 12. { 16 } else { 10 };
-    let hip = ((seed * 37) % 11) as f32 * 0.014 - 0.07;
-    let fat = 0.94 + ((seed * 53) % 7) as f32 * 0.02;
-    let sway = |y: f32| hip * (y * PI / 1.92).sin();
-    let at = |x: f32, y: f32, z: f32| w.at(foot.x + (sway(y) + x) * k, foot.y + y * k, d + z * k);
-    // Half the width, the height, half the depth, and how deep the folds are.
-    let rim = |[wide, y, deep, fold]: [f32; 4]| -> Vec<Vec3> {
-        (0..sides)
-            .map(|i| {
-                let (sin, cos) = (TAU * i as f32 / sides as f32).sin_cos();
-                let r = if i % 2 == 0 { 1. - fold } else { 1. + fold };
-                at(cos * wide * fat * r, y, sin * deep * r)
-            })
-            .collect()
-    };
-    let robe = [
-        [0.29, 0.03, 0.22, 0.15],
-        [0.265, 0.24, 0.205, 0.15],
-        [0.235, 0.6, 0.18, 0.13],
-        [0.215, 0.92, 0.16, 0.10],
-        [0.195, 1.08, 0.145, 0.06],
-        [0.225, 1.25, 0.16, 0.03],
-        [0.235, 1.4, 0.145, 0.],
-        [0.18, 1.49, 0.115, 0.],
-        [0.075, 1.54, 0.08, 0.],
-        [0.058, 1.6, 0.062, 0.],
-    ];
-    loft(m, &robe.map(rim), true);
-    let head = [
-        [0.045, 1.575, 0.055, 0.],
-        [0.078, 1.63, 0.09, 0.],
-        [0.094, 1.71, 0.11, 0.],
-        [0.098, 1.79, 0.115, 0.],
-        [0.074, 1.875, 0.088, 0.],
-        [0.008, 1.915, 0.01, 0.],
-    ];
-    loft(m, &head.map(rim), true);
-    if seed.is_multiple_of(3) {
-        let crown = [[0.1, 1.81, 0.117, 0.], [0.122, 1.95, 0.14, 0.12]];
-        loft(m, &crown.map(rim), true);
-    }
-    let hand = if seed % 2 == 0 { 0.05 } else { -0.05 };
-    for side in [-1., 1.] {
-        let shoulder = at(side * 0.2, 1.42, 0.);
-        let elbow = at(side * 0.275, 1.1, 0.06);
-        let wrist = at(hand + side * 0.055, 1.17 + side * 0.03, 0.235);
-        limb(m, shoulder, elbow, [0.072 * k, 0.078 * k]);
-        limb(m, elbow, wrist, [0.074 * k, 0.05 * k]);
-        limb(m, wrist, at(hand, 1.25, 0.285), [0.034 * k, 0.018 * k]);
-    }
-    if large {
-        // The mantle hangs open in front: from one breast round the back to the other.
-        let fall = [
-            [0.215, 1.49, 0.135],
-            [0.275, 1.38, 0.18],
-            [0.295, 1.1, 0.205],
-            [0.30, 0.72, 0.215],
-            [0.32, 0.36, 0.235],
-        ];
-        let mantle = fall.map(|[wide, y, deep]| -> Vec<Vec3> {
-            (0..13)
-                .map(|i| {
-                    let (sin, cos) = (PI * 0.79 + PI * 1.42 * i as f32 / 12.).sin_cos();
-                    let fold = if y > 1.3 { 0. } else { 0.055 };
-                    let r = if i % 2 == 0 { 1. + fold } else { 1. - fold };
-                    let hem = if y < 0.5 { 0.012 * (i % 5) as f32 } else { 0. };
-                    at(cos * wide * fat * r, y + hem, sin * deep * r)
-                })
-                .collect()
-        });
-        loft(m, &mantle, false);
-        // The halo is a plain disc behind the head.
-        let middle = vec2(foot.x + sway(1.78) * k, foot.y + 1.77 * k);
-        let halo = ring(middle, 0.225 * k, 14);
-        for i in 0..14 {
-            m.flat(w, [middle, halo[i], halo[(i + 1) % 14]], d - 0.05 * k);
-        }
-        let edge = [
-            vec2(-0.02 * k, d - 0.05 * k),
-            vec2(0., d - 0.01 * k),
-            vec2(0.02 * k, d - 0.05 * k),
-            vec2(0.02 * k, d - 0.12 * k),
-        ];
-        hoop(m, w, &halo, &edge);
-        for side in [-1., 1.] {
-            let x = foot.x + side * 0.085 * k;
-            let toes = [d + 0.1 * k, d + 0.29 * k];
-            block(
-                m,
-                w,
-                [x - 0.05 * k, x + 0.05 * k],
-                [foot.y, foot.y + 0.075 * k],
-                toes,
-            );
-        }
-        if seed % 2 == 1 {
-            limb(
-                m,
-                at(0., 1.655, 0.085),
-                at(0., 1.47, 0.135),
-                [0.062 * k, 0.012 * k],
-            );
+/// A rounded surface through rows of corners: a row runs from left to right as one faces it,
+/// and the next one lies above. With each corner goes how bright it is to look at, up to 1.
+pub(in crate::city) fn skin(m: &mut Carving, rows: &[Vec<(Vec3, f32)>]) {
+    let first = m.mesh.positions.len() as u32;
+    let wide = rows[0].len();
+    for (j, row) in rows.iter().enumerate() {
+        let (below, above) = (
+            &rows[j.saturating_sub(1)],
+            &rows[(j + 1).min(rows.len() - 1)],
+        );
+        for (i, &(at, light)) in row.iter().enumerate() {
+            let along = row[(i + 1).min(wide - 1)].0 - row[i.saturating_sub(1)].0;
+            let up = above[i].0 - below[i].0;
+            let uv = m.picture(vec2(i as f32 * 0.05, -(j as f32) * 0.08));
+            m.mesh.vertex_shaded(at, along.cross(up), uv, light * light);
         }
     }
-    match seed % 4 {
-        1 => limb(
-            m,
-            at(0.3, 0., 0.2),
-            at(0.3, 2.02, 0.2),
-            [0.02 * k, 0.02 * k],
-        ),
-        2 => {
-            let x = foot.x + (sway(1.2) + 0.03) * k;
-            let book = [foot.y + 1.14 * k, foot.y + 1.4 * k];
-            block(
-                m,
-                w,
-                [x - 0.1 * k, x + 0.1 * k],
-                book,
-                [d + 0.2 * k, d + 0.27 * k],
-            );
+    for j in 0..rows.len() - 1 {
+        for i in 0..wide - 1 {
+            let a = first + (j * wide + i) as u32;
+            let b = a + wide as u32;
+            // Split along the shorter way, so that the two halves of a face are alike.
+            let rise = rows[j][i].0.distance_squared(rows[j + 1][i + 1].0);
+            let fall = rows[j][i + 1].0.distance_squared(rows[j + 1][i].0);
+            let two = if rise <= fall {
+                [a, a + 1, b + 1, a, b + 1, b]
+            } else {
+                [a, a + 1, b, a + 1, b + 1, b]
+            };
+            m.mesh.indices.extend_from_slice(&two);
         }
-        _ => {}
     }
-    m.single = false;
-    m.mesh.brush = before;
 }
 
 /// Points along the left half of an arch, `step` apart, each with the way up the arch.
