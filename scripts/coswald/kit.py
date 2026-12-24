@@ -109,7 +109,7 @@ class Batch:
 class Kit:
     """Everything that is made, by material, with the solids that stop a body."""
 
-    TILES = dict(oak=2.0, stone=1.6, tile=2.4, rope=0.6, iron=1.0, glow=1.0, cloth=2.0, lime=1.6)
+    TILES = dict(oak=2.0, stone=1.6, fine=1.6, tile=2.4, rope=0.6, iron=1.0, glow=1.0, cloth=2.0, lime=1.6)
 
     def __init__(self, seed):
         self.r = np.random.default_rng(seed)
@@ -343,13 +343,15 @@ class Kit:
         for i in range(rings):
             for k in range(n):
                 q = [point[i, k], point[i, (k + 1) % n], point[i + 1, (k + 1) % n], point[i + 1, k]]
-                nn = [vec(p[0] / wide[0] ** 2, 0.55 / max(wide) + p[1], p[2] / wide[1] ** 2) for p in q]
-                m.face([f.at(*p) for p in q], f.way(*sum(nn)), [(p[0], p[2]) for p in q], [f.way(*v) for v in nn])
+                flat = unit(np.cross(q[2] - q[0], q[3] - q[1]))
+                flat = flat if flat[1] > 0 else -flat
+                nn = [unit(vec(p[0] / wide[0] ** 2, 0.55 / max(wide) + p[1], p[2] / wide[1] ** 2)) + flat for p in q]
+                m.face([f.at(*p) for p in q], f.way(*flat), [(p[0], p[2]) for p in q], [f.way(*v) for v in nn])
 
     def carved(self, f, size, count, high, holds=lambda u, v: True, deep=0.1, base=(1, 1, 1), m=None):
         """A face cut in relief: `high(u, v)` is its height over the plane z = 0 of the frame, `u` and
         `v` from the middle. Where `holds` says no there is no stone, and the edge goes back `deep`."""
-        m = m or self.stone
+        m = m or self.fine
         self.tint(m, base, 0.03)
         us, vs = (np.linspace(-s / 2, s / 2, n + 1) for s, n in zip(size, count))
         h = np.array([[high(u, v) for v in vs] for u in us])
@@ -373,7 +375,7 @@ class Kit:
     def carved_round(self, f, edge, high, rings, spokes, deep, base=(1, 1, 1), m=None):
         """The same on a round piece. `edge(a)` is how far it reaches at an angle, and `high(u, v)` the
         height of its face."""
-        m = m or self.stone
+        m = m or self.fine
         self.tint(m, base, 0.02)
         way = [2 * pi * k / spokes for k in range(spokes + 1)]
         share = np.linspace(0, 1, rings + 1)

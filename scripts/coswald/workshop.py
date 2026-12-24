@@ -10,7 +10,7 @@ import numpy as np
 from kit import UP, noise, unit, vec
 
 WIDE, LONG = 13.5, 18.0
-POSTS_X = (0.18, 4.5, 9.0, 13.32)
+POSTS_X = (0.18, 4.5, 9.25, 13.32)
 POSTS_Z = (-0.18, -4.5, -9.0, -13.5, -17.82)
 FLOOR = 3.55
 PLATE = 7.45
@@ -418,8 +418,9 @@ def tiles(k, f):
         z = q
 
 
-def banker(k, f, stone, high=0.72, size=(1.0, 0.8), solid=True):
-    """A mason's bench: a slab on two trestles of stone, and what lies on it."""
+def banker(k, f, stone, high=0.72, size=(1.0, 0.8), solid=True, top=0.0):
+    """A mason's bench: a slab on two trestles of stone, and what lies on it, or `top` metres of
+    something else."""
     w, d = size[0] / 2, size[1] / 2
     for s in (-1, 1):
         k.block(f, (s * w * 0.62 - 0.12, s * w * 0.62 + 0.12), (-0.05, high - 0.13), (-d * 0.85, d * 0.85), PALE * 0.72, 0.03)
@@ -428,7 +429,7 @@ def banker(k, f, stone, high=0.72, size=(1.0, 0.8), solid=True):
         x, y, z = stone
         k.block(f, (-x / 2, x / 2), (high, high + y), (-z / 2, z / 2), PALE, 0.012)
     if solid:
-        k.solid(f, (-w, w), (-d, d), (0, high + (stone[1] if stone else 0)))
+        k.solid(f, (-w, w), (-d, d), (0, high + (stone[1] if stone else top)))
 
 
 def stack(k, f, x, z, high, course=(0.28, 0.42), long=(0.5, 1.0), base=PALE, solid=True, loose=2, proud=0.02):
@@ -496,7 +497,7 @@ def work_below(k, f):
         x += w
     # Bankers in the near bay and the one behind it, away from the way through.
     banker(k, f.on(2.3, 0, -2.6, turn=6), (0.7, 0.5, 0.55))
-    banker(k, f.on(2.1, 0, -6.6, turn=-5), None)
+    banker(k, f.on(2.1, 0, -6.6, turn=-5), None, top=0.6)
     capital(k, f.on(2.1, 0.72, -6.6, turn=20), 0.6)
     k.barrel(f.on(3.55, 0, -7.9), 0.33, 0.74, OLD, full=(0.45, 0.42, 0.36))
     banker(k, f.on(6.4, 0, -6.4, turn=3), (0.62, 0.42, 0.6))
@@ -667,13 +668,11 @@ def tracery_model(k, f, size):
 
 def mould(k, f, long, i):
     """A thin board cut to a profile, on a nail."""
-    n = 9
     k.tint(k.oak, vec(1.25, 1.15, 0.98), 0.12)
-    ring = [(0.02, 0.0)]
-    ring += [(0.10 + 0.035 * sin(t * (5 + i % 4) + i) + 0.02 * sin(t * 13), -long * t) for t in np.linspace(0, 1, n)]
-    ring += [(0.0, -long), (0.0, 0.0)]
-    for z in (-0.006, 0.006):
-        k.oak.face([f.at(x, y, z) for x, y in ring], f.z * np.sign(z), ring)
+    edge = [(0.10 + 0.035 * sin(t * (5 + i % 4) + i) + 0.02 * sin(t * 13), -long * t) for t in np.linspace(0, 1, 9)]
+    for (x0, y0), (x1, y1) in zip(edge, edge[1:]):
+        for z in (-0.006, 0.006):
+            k.oak.quad(f.at(0, y0, z), f.at(x0, y0, z), f.at(x1, y1, z), f.at(0, y1, z), normal=f.z * np.sign(z))
 
 
 def scaffolds(k, f):

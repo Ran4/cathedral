@@ -2,7 +2,7 @@
 
     blender --background --threads 2 --python scripts/coswald/pack.py [-- --draft]
 
-Writes assets/city/coswald.bin, which src/city/coswald.rs and look.py read. `--draft` casts few
+Writes assets/places/coswald.bin, which src/city/coswald.rs and look.py read. `--draft` casts few
 rays, for a quick look.
 """
 import sys
@@ -19,8 +19,8 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
 
-OUT = HERE.parents[1] / "assets/city/coswald.bin"
-MAGIC = b"COSWALD1"
+OUT = HERE.parents[1] / "assets/places/coswald.bin"
+MAGIC = b"COSWALD2"
 # Shade comes from what is this near, and from the ground only at the foot of things.
 REACH, GROUND_REACH = 7.0, 1.2
 # The largest colour that a corner can have.
@@ -79,13 +79,36 @@ def shade(meshes, n):
         a["c"][:, :3] *= (0.16 + 0.84 * light[back.reshape(-1)] ** 1.1)[:, None].astype(np.float32)
 
 
+def tangents(a):
+    """Which way the picture runs over each corner, for its relief. The fourth number is the hand of it
+    as the game has it, with the green of a relief towards the top of the picture."""
+    p, uv, i = a["p"].astype(float), a["uv"].astype(float), a["i"]
+    e1, e2 = p[i[:, 1]] - p[i[:, 0]], p[i[:, 2]] - p[i[:, 0]]
+    d1, d2 = uv[i[:, 1]] - uv[i[:, 0]], uv[i[:, 2]] - uv[i[:, 0]]
+    turn = np.sign(d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1])[:, None]
+    along = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) * turn
+    down = (e2 * d1[:, :1] - e1 * d2[:, :1]) * turn
+    t, b = np.zeros_like(p), np.zeros_like(p)
+    for k in range(3):
+        np.add.at(t, i[:, k], along)
+        np.add.at(b, i[:, k], down)
+    n = a["n"].astype(float)
+    t -= n * (t * n).sum(1, keepdims=True)
+    long = np.linalg.norm(t, axis=1, keepdims=True)
+    side = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.9, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)))
+    t = np.where(long > 1e-9, t / np.maximum(long, 1e-9), side / np.linalg.norm(side, axis=1, keepdims=True))
+    hand = np.where((np.cross(n, t) * b).sum(1) > 0, -1.0, 1.0)
+    return np.concatenate([t, hand[:, None]], 1)
+
+
 def write(meshes, solids):
     out = [MAGIC, pack("<2I", len(meshes), len(solids))]
     for name, a in meshes.items():
         out.append(name.encode().ljust(8, b"\0"))
         out.append(pack("<2I", len(a["p"]), a["i"].size))
         out.append(a["p"].astype("<f4").tobytes())
-        out.append(np.int8(np.round(np.pad(a["n"], ((0, 0), (0, 1))) * 127)).tobytes())
+        for way in (np.pad(a["n"], ((0, 0), (0, 1))), tangents(a)):
+            out.append(np.int8(np.round(way * 127)).tobytes())
         out.append(a["uv"].astype("<f4").tobytes())
         out.append(np.uint8(np.clip(a["c"] / BRIGHT * 255 + 0.5, 0, 255)).tobytes())
         out.append(a["i"].astype("<u4").tobytes())

@@ -166,8 +166,9 @@ own = dict(
     tile=material("tile", (1, 1, 1), raw("tile"), raw("tile_relief")),
     mud=material("mud", (1, 1, 1), raw("mud"), raw("mud_relief"), raw("mud_wet"), alpha=True),
     rope=city["linen"], cloth=city["canvas"], lime=material("lime", (0.62, 0.60, 0.56)),
-    iron=material("iron", linear((0.13, 0.125, 0.12)), rough=0.6), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
+    iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
 )
+own["fine"] = own["stone"]
 
 grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
 LIFTS = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
@@ -187,7 +188,7 @@ def ground(x, z):
 
 
 BASE = float(ground(*PLACE))
-data = (ROOT / "assets/city/coswald.bin").read_bytes()
+data = (ROOT / "assets/places/coswald.bin").read_bytes()
 batches, _ = unpack_from("<2I", data, 8)
 at = 16
 
@@ -204,6 +205,7 @@ for _ in range(batches):
     count, corners = take("<u4", 2)
     p = take("<f4", count, 3).copy()
     n = take("i1", count, 4)[:, :3] / 127
+    take("i1", count, 4)
     uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
     i = take("<u4", corners // 3, 3)
     if name == "mud":

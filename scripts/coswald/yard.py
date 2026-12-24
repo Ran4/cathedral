@@ -32,15 +32,16 @@ def here(x, z, turn=0.0, y=None):
 
 
 def build(k):
-    crane(k, here(227.6, 113.7, turn=-23))
+    crane(k, here(228.4, 114.1, turn=10))
     bench(k, here(235.6, 112.4, turn=150))
     trolley(k, here(231.4, 111.4, turn=-68))
-    screen(k, here(231.7, 114.1, turn=112))
+    screen(k, here(231.9, 114.75, turn=118))
     lime_pit(k)
     cart(k, here(200.6, 107.2, turn=-9))
     stage(k)
     for name, (x, z, turn) in STACKS.items():
-        heap_of_stone(k, here(x, z, turn, y=0.0), top=name != "03")
+        # The capital of the week lies on 03, and a stall stands half in 05.
+        heap_of_stone(k, here(x, z, turn, y=0.0), top=name not in ("03", "05"))
     # Odd ones, along the way that the stones take.
     for x, z, turn, size in ((209.3, 112.3, 20, (0.9, 0.42, 0.5)), (204.0, 112.0, -30, (0.7, 0.36, 0.45)), (230.4, 120.6, 40, (0.8, 0.4, 0.5)),
                              (233.6, 117.6, -20, (0.75, 0.38, 0.5))):
@@ -48,6 +49,8 @@ def build(k):
         k.block(g, (-size[0] / 2, size[0] / 2), (-0.03, size[1]), (-size[2] / 2, size[2] / 2), PALE * 0.95, 0.025)
         k.solid(g, (-size[0] / 2, size[0] / 2), (-size[2] / 2, size[2] / 2), (0, size[1]))
     timber_pile(k, here(202.35, 129.85, turn=240), 6.2, 1.0, 2)
+    # Short ends fill the corner between the crane and the stones. Nobody could turn round there.
+    timber_pile(k, here(230.0, 114.75, turn=7), 1.5, 0.8, 3, thick=0.2)
     for x, z, turn in ((209.4, 110.4, 12), (207.0, 105.9, -8)):
         trestle(k, here(x, z, turn))
     chips(k)
@@ -71,7 +74,7 @@ def trestle(k, f):
 def crane(k, f):
     """A post on crossed sills with a jib that four braces hold up. X runs out under the jib."""
     r = k.r
-    for turn, long in ((0, 1.15), (90, 1.15)):
+    for turn, long in ((0, 0.98), (90, 0.98)):
         g = f.on(turn=turn)
         k.beam(g.at(-long, 0.10, 0), g.at(long, 0.10 + 0.001 * turn, 0), 0.26, 0.24, OLD, chip=0.03, cut=1.2)
         k.solid(g, (-long, long), (-0.13, 0.13), (0, 0.24))
@@ -280,7 +283,7 @@ def lime_pit(k):
     k.barrel(here(205.0, 111.2), 0.42, 0.66, OLD, full=(1.2, 1.2, 1.18))
     k.barrel(here(207.9, 109.75), 0.24, 0.42, OLD, full=(1.25, 1.25, 1.22))
     # The hoe lies over the rim.
-    k.pole(f.at(-0.1, 0.16, 0.25), f.at(1.6, 0.95, 0.95), 0.02, OAK, n=6, thin=1.0)
+    k.pole(f.at(-0.1, 0.14, 0.25), f.at(1.85, 0.36, 1.0), 0.02, OAK, n=6, thin=1.0)
     k.beam(f.at(-0.24, 0.12, 0.1), f.at(-0.04, 0.12, 0.42), 0.18, 0.02, (1.6, 1.4, 1.2), chip=0, m=k.iron)
     for i, (x, z) in enumerate(((203.6, 110.4), (203.35, 109.85), (203.75, 110.0))):
         g = here(x, z, turn=40 * i, y=0.012 + (0.24 if i == 2 else 0))
@@ -370,6 +373,8 @@ def heap_of_stone(k, f, top):
         for z0, z1 in ((-z, -z / 3), (-z / 3, z / 3), (z / 3, z)):
             if r.random() < 0.72:
                 h = r.uniform(0.02, 0.05) if r.random() < 0.5 else r.uniform(0.26, 0.34)
+                if h > 0.2:
+                    k.solid(f, (a, b), (z0, z1), (high - 0.05, high + h))
                 k.block(f.on(turn=r.uniform(-1.5, 1.5)), (a + 0.008, b - 0.008), (high - 0.02, high + h), (z0 + 0.008, z1 - 0.008), PALE * r.uniform(0.86, 1.06), 0.018)
             else:
                 k.block(f, (a + 0.008, b - 0.008), (high - 0.02, high + 0.012), (z0 + 0.008, z1 - 0.008), PALE * 0.9, 0.018)
@@ -387,21 +392,21 @@ WORK = (
 
 
 def chips(k):
-    """Flakes from the chisels, thickest where most is cut."""
+    """Flakes from the chisels, thickest where most is cut. They are too small for the shadow map."""
     r = k.r
     total = sum(w * reach**2 for _, _, reach, w in WORK)
-    k.tint(k.stone, PALE, 0.0)
+    k.tint(k.fine, PALE, 0.0)
     for x, z, reach, w in WORK:
         for _ in range(int(1500 * w * reach**2 / total)):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.4) * 0.95
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360))
             s = 0.02 + 0.075 * r.power(0.45)
-            k.stone.brush = PALE * r.uniform(0.72, 1.1)
+            k.fine.brush = PALE * r.uniform(0.72, 1.1)
             tip = g.at(r.uniform(-0.3, 0.3) * s, s * r.uniform(0.35, 0.8), r.uniform(-0.3, 0.3) * s)
             n = r.integers(3, 5)
             ring = [g.at(s * r.uniform(0.7, 1.25) * cos(t), 0.004, s * r.uniform(0.6, 1.0) * sin(t)) for t in np.arange(n) * 2 * pi / n]
             for p, q in zip(ring, ring[1:] + ring[:1]):
-                k.stone.face([p, q, tip], (p + q) / 2 - g.o + UP * 0.02, [(0, 0), (s, 0), (s / 2, -s)])
+                k.fine.face([p, q, tip], (p + q) / 2 - g.o + UP * 0.02, [(0, 0), (s, 0), (s / 2, -s)])
 
 
 def beyond(x, z):
