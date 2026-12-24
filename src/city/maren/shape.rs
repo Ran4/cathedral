@@ -501,18 +501,21 @@ fn pans(m: &mut Carving, slope: &Slope, seed: usize) {
         .normalize();
     let out = if out.y < 0. { -out } else { out };
     let brush = m.mesh.brush;
-    // Boards below them, or one would see through where two do not meet.
+    // Boards below them, or one would see through where two do not meet. They sink with the
+    // roof.
     m.mesh.brush = brush.map(|c| c * 0.3);
-    for i in 0..n {
-        let [s, z] = [i, i + 1].map(|i| i as f32 / n as f32);
-        let down = out * 0.012;
-        let points = [
-            slope.at(s, 0.) - down,
-            slope.at(z, 0.) - down,
-            slope.at(z, 1.) - down,
-            slope.at(s, 1.) - down,
-        ];
-        m.face(points, out, [Vec2::ZERO; 4]);
+    for [t, u] in split([0., 1.], 0.17) {
+        for i in 0..n {
+            let [s, z] = [i, i + 1].map(|i| i as f32 / n as f32);
+            let down = out * 0.03;
+            let points = [
+                slope.at(s, t) - down,
+                slope.at(z, t) - down,
+                slope.at(z, u) - down,
+                slope.at(s, u) - down,
+            ];
+            m.face(points, out, [Vec2::ZERO; 4]);
+        }
     }
     for k in 0..rows {
         for i in 0..n {
@@ -661,18 +664,18 @@ pub(super) fn hood(
     }
     let ends = [0.42, -deep - 0.3];
     for (i, side) in [-1_f32, 1.].into_iter().enumerate() {
-        let plate = ends.map(|d| w.at(side * half, low + 0.08, d));
+        let plate = ends.map(|d| w.at(side * half, low + 0.02, d));
         beam(m, plate, [0.12, 0.11], w.along, seed + 11 + i);
     }
     // A truss at each end, and one between.
     let line = |u: f32| ridge - (ridge - low - 0.16) / (half + 0.1) * u.abs();
     for (i, d) in [0.2, -deep / 2., -deep - 0.1].into_iter().enumerate() {
         let at = |u: f32, y: f32| w.at(u, y, d);
-        let tie = [at(-half - 0.42, low + 0.26), at(half + 0.42, low + 0.26)];
+        let tie = [at(-half, low + 0.05), at(half, low + 0.05)];
         beam(m, tie, [0.12, 0.09], w.out, seed + 21 + i);
         beam(
             m,
-            [at(0., low + 0.3), at(0., ridge - 0.2)],
+            [at(0., low + 0.1), at(0., ridge - 0.2)],
             [0.09, 0.08],
             w.out,
             seed + 24 + i,
@@ -682,7 +685,7 @@ pub(super) fn hood(
             let rafter = [at(foot, line(foot) - 0.22), at(0., ridge - 0.22)];
             beam(m, rafter, [0.085, 0.075], w.out, seed + 27 + i);
             let strut = side * half * 0.52;
-            let brace = [at(0., low + 0.42), at(strut, line(strut) - 0.14)];
+            let brace = [at(0., low + 0.25), at(strut, line(strut) - 0.26)];
             beam(m, brace, [0.065, 0.055], w.out, seed + 30 + i);
         }
     }
