@@ -21,7 +21,6 @@ const PASSABLE: [&str; 4] = [
 ];
 /// The church floor belongs to its own support.
 const CHURCH: &str = "named_lanthorn";
-const SPACING: f64 = 2.;
 /// Review figure for streets, in metres per metre. It forbids no walking.
 const REVIEW: f64 = 0.12;
 /// Largest accepted distance from the regional ground, at the centre of a face.
@@ -313,7 +312,7 @@ fn build_all(
 ) -> StreetSurface {
     let mut out = BTreeSet::new();
     loop {
-        let result = ground.with_input(SPACING, &[], &[], |all| {
+        let result = paved(ground, &[], |all| {
             let mut patches = all.patches.to_vec();
             patches.retain(|p| !out.contains(&p.id));
             let mut owners: BTreeMap<u32, usize> = BTreeMap::new();
@@ -334,7 +333,7 @@ fn build_all(
                 edges: &edges,
                 ..Default::default()
             };
-            StreetSurface::build_even(&input, &sample)
+            StreetSurface::build(&input, &sample)
         });
         let err = match result {
             Ok(mesh) => return mesh,
@@ -366,7 +365,7 @@ fn whole_city_divides_between_whole_houses_in_any_order() {
     let mut houses = solid(&all);
     assert_eq!((all.len(), houses.len()), (1_108, 1_104));
     let start = Instant::now();
-    let ground = city::divide(STREET, LIMITS, &houses).unwrap();
+    let ground = divide(LIMITS, &houses);
     let took = start.elapsed();
     let count = |kind| ground.lines().iter().filter(|l| l.kind == kind).count();
     let area: f64 = ground.areas().iter().map(|a| a.area_m2).sum();
@@ -412,7 +411,7 @@ fn whole_city_divides_between_whole_houses_in_any_order() {
         }
     }
     houses.reverse();
-    let again = city::divide(STREET, LIMITS, &houses).unwrap();
+    let again = divide(LIMITS, &houses);
     assert!(ground == again, "the order of the houses shows");
 }
 
@@ -466,7 +465,7 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
     let houses = solid(&all);
     let church = &all.iter().find(|b| b.name == CHURCH).unwrap().xz;
     let walk = Walk::load();
-    let ground = city::divide(STREET, LIMITS, &houses).unwrap();
+    let ground = divide(LIMITS, &houses);
     let mut total = Vec::new();
     let mut plan: Option<StreetSurface> = None;
     let mut walked = BTreeSet::new();
@@ -634,12 +633,12 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
 const SMALL: [Xz; 2] = [[-80., -40.], [80., 40.]];
 
 fn small(houses: &[House<'_>]) -> CityGround {
-    city::divide(STREET, SMALL, houses).unwrap()
+    divide(SMALL, houses)
 }
 
 /// Give the second owner of a seam a line of its own.
 fn torn(ground: &CityGround, seam: u32, own: &[Xz]) -> Result<StreetSurface, SurfaceError> {
-    ground.with_input(SPACING, &[], &[], |all| {
+    paved(ground, &[], |all| {
         let owner = all
             .patches
             .iter()
@@ -662,7 +661,7 @@ fn torn(ground: &CityGround, seam: u32, own: &[Xz]) -> Result<StreetSurface, Sur
             }
         }
         edges.push(border(1, own, EdgeKind::Limit));
-        StreetSurface::build_even(
+        StreetSurface::build(
             &StreetInput {
                 patches: &patches,
                 edges: &edges,
@@ -682,8 +681,8 @@ fn a_torn_seam_never_passes_as_continuous_ground() {
         .iter()
         .find(|l| l.kind == EdgeKind::Seam && l.xz.len() == 2)
         .unwrap();
-    let whole = ground.with_input(SPACING, &[], &[], |all| {
-        StreetSurface::build_even(all, slope).unwrap()
+    let whole = paved(&ground, &[], |all| {
+        StreetSurface::build(all, slope).unwrap()
     });
     certify(&whole);
     let mut refused = Vec::new();
@@ -727,8 +726,8 @@ fn a_torn_seam_never_passes_as_continuous_ground() {
 #[test]
 fn a_missing_patch_and_a_second_top_are_listed_where_they_are() {
     let ground = small(&[]);
-    let mesh = ground.with_input(SPACING, &[], &[], |all| {
-        StreetSurface::build_even(all, slope).unwrap()
+    let mesh = paved(&ground, &[], |all| {
+        StreetSurface::build(all, slope).unwrap()
     });
     let walk = Walk::small();
     let taken = ground.areas()[0].id;
@@ -761,19 +760,19 @@ fn a_missing_patch_and_a_second_top_are_listed_where_they_are() {
 #[test]
 fn a_step_between_two_patches_is_refused() {
     let ground = small(&[]);
-    let err = ground
-        .with_input(SPACING, &[], &[], |all| {
-            let mut patches = all.patches.to_vec();
-            patches[0].profile = Profile::Offset { rise_m: 0.25 };
-            StreetSurface::build_even(
-                &StreetInput {
-                    patches: &patches,
-                    ..*all
-                },
-                slope,
-            )
-        })
-        .unwrap_err();
+    let raised = Margin::new(0.25, 1., &[[[-200.; 2], [200.; 2]]], &[]).unwrap();
+    let err = paved(&ground, &[], |all| {
+        let mut patches = all.patches.to_vec();
+        patches[0].profile = Profile::Raised { margin: &raised };
+        StreetSurface::build(
+            &StreetInput {
+                patches: &patches,
+                ..*all
+            },
+            slope,
+        )
+    })
+    .unwrap_err();
     assert_eq!(err.kind, ErrorKind::ConflictingHeight);
 }
 
@@ -822,8 +821,8 @@ fn door_plates_keep_their_level_across_walls_and_seams() {
         pad(1, &door[..], level(door[0])),
         pad(2, &open[..], level([x, z])),
     ];
-    let mesh = ground.with_input(SPACING, &pads, &[], |all| {
-        StreetSurface::build_even(all, slope).unwrap()
+    let mesh = paved(&ground, &pads, |all| {
+        StreetSurface::build(all, slope).unwrap()
     });
     certify(&mesh);
     let mut refused = Vec::new();
@@ -863,8 +862,8 @@ fn a_wall_takes_the_stations_of_its_foundation() {
     let [a, b] = [house[0], house[1]];
     let good = [a, lerp(a, b, 0.3), lerp(a, b, 0.7), b];
     ground.refine_wall(id, &good).unwrap();
-    let mesh = ground.with_input(SPACING, &[], &[], |all| {
-        StreetSurface::build_even(all, slope).unwrap()
+    let mesh = paved(&ground, &[], |all| {
+        StreetSurface::build(all, slope).unwrap()
     });
     certify(&mesh);
     let parts = &mesh.boundary(STREET, id).unwrap().parts;

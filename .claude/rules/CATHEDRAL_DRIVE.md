@@ -26,7 +26,13 @@ What headless changes, and why:
   exactly as they do windowed. That lasts until an overlay has been open: the
   journal releases the cursor, the recapture on closing it is refused, and
   bevy_winit then leaves `grab_mode` released, so `Enter` no longer opens the
-  chat box. A headless script does its typing before it opens the journal.
+  chat box, and `mouse Right`, the brackets and the keys U, H, O, L, Y, N, R and
+  F do nothing for the rest of the run, without a word. The pockets that `KeyU`
+  opens on a piece of furniture are such an overlay; its refusal, a toast, is
+  not. A headless script does its typing, its doors, its offers and its asking of
+  leave before it opens the first one. The overlays' own keys (I, J, M, Escape)
+  go on working, and `key KeyI` before a piece the hand may open shows what lies
+  in it as well.
 - Winit's X11 backend reports *raw* mouse motion to unfocused clients too, so
   `mouse_look` ignores motion while the window is hidden. Without that, the
   camera would be swung around by whatever the real mouse is doing in another
@@ -581,7 +587,8 @@ the top of this file) and its `CATHEDRAL_HEADLESS_AUDIO=1` companion,
 `CATHEDRAL_PERF=1` (frame-time recording +
 vsync off; see `features/performance_improvements/findings.md`),
 `CATHEDRAL_CITY=terraces` (the city that climbs to the cathedral, in place of the
-level one; `config.ron: city` for one run, with its saves in `saves/terraces`),
+level one; `config.ron: city` for one run, with its saves in `saves/terraces`;
+`scripts/provspel/prova.sh` takes a built game up and down its great stair on foot),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
@@ -594,9 +601,13 @@ at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 36 at 5000 and
 204 at 20000, where the engine pump — the sim, not the puppets — is 179 ms of
 it. `cathedral-headless --extra-ambient n` is the same knob with no renderer in
 the way),
-`CATHEDRAL_BODY_LINEUP=1` (stand a rank of 14 puppets — 7 outfit classes × 2
-builds, every headgear — on the open paving at (0, 100), in the authored rest
-pose and untouched by the sim, for A/B-ing the NPC model itself; view it with
-`tp 0 1.35 96.6 180`, or from behind with `tp 0 1.35 103.4 0`). NOTE: drive scripts exercise
+`CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving
+before the west front, in the authored rest pose and untouched by the sim, for
+A/B-ing the NPC models themselves: 14 for the clothes at z 100, 7 outfit
+classes × 2 builds, viewed with `tp 0 1.35 96.6 180` or from behind with
+`tp 0 1.35 103.4 0`; the 38 heads bare at z 93 (`face_00`–`18`) and 89.5
+(`19`–`37`), 0.62 m apart from x −5.58, and the four hats on four heads each at
+z 86. Heads and hats face the noon sun, so stand at z + 1.8 with yaw 0:
+`tp -4.34 1.6 94.6 0` has the first five). NOTE: drive scripts exercise
 the real handlers, so e.g. clicking a backend pill persists to config.ron —
 back it up first if that matters.

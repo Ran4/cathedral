@@ -57,50 +57,8 @@ pub(crate) struct Solid {
     pub lid: Lid,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Anchor {
-    /// The common datum of the walls, roof, cap and sockets.
-    Shed(u8),
-    Roof(u8),
-    Post(u8, u8),
-    /// At the foot of the mast on its own pier, outside the deck.
-    Crane(u8),
-    ChainEnd(u8),
-    Gulls,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Fixture {
-    pub anchor: Anchor,
-    pub owner: SolidId,
-    /// World height of the bearing part before the local mount offset.
-    pub datum_y: f32,
-    /// Final world point. Do not apply the datum a second time.
-    pub at: [f32; 3],
-    /// Present only on an actual walk surface. The gull source has a
-    /// deck-relative offset, whereas the crane has a foundation of its own.
-    pub support: Option<SupportId>,
-}
-
 fn crane_rotation() -> Quat {
     Quat::from_rotation_y(FRAC_PI_2 - 0.2)
-}
-
-impl Fixture {
-    /// Local +X of the sheds and booms, up a post or down the chain.
-    /// The original ambient sound has no directional axis.
-    pub fn direction(&self) -> Option<[f32; 3]> {
-        Some(
-            match self.anchor {
-                Anchor::Shed(_) | Anchor::Roof(_) => Vec3::X,
-                Anchor::Crane(_) => crane_rotation() * Vec3::X,
-                Anchor::Post(..) => Vec3::Y,
-                Anchor::ChainEnd(_) => Vec3::NEG_Y,
-                Anchor::Gulls => return None,
-            }
-            .to_array(),
-        )
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -127,22 +85,8 @@ impl Member {
     }
 }
 
-fn clear(p: &Plate, part: Part, rect: Rect) -> Result<(), QuayFault> {
-    for h in &p.openings {
-        if rect.intersects(h.bounds) {
-            return Err(QuayFault::BlockedOpening {
-                boundary: h.boundary,
-                part,
-            });
-        }
-    }
-    Ok(())
-}
-
-fn frame(p: &Plate, out: &mut Vec<Member>) -> Result<(), QuayFault> {
-    for &(part, panel) in &p.panels {
-        out.push(Member::block(part, panel));
-    }
+fn frame(p: &Plate, out: &mut Vec<Member>) {
+    out.push(Member::block(Part::Slab(p.platform), p.bounds));
 
     // Transverse stringers on rows of piles, leaving the space between
     // them genuinely open. The last row is inset from the land connection.
@@ -159,9 +103,7 @@ fn frame(p: &Plate, out: &mut Vec<Member>) -> Result<(), QuayFault> {
         let rect = Rect {
             min: at(s - 0.18, l + 0.06),
             max: at(s + 0.18, r - 0.06),
-        }
-        .rounded();
-        clear(p, beam, rect)?;
+        };
         out.push(Member::block(beam, rect));
         for j in 0..=across {
             let v = l + 0.45 + (r - l - 0.9) * f64::from(j) / f64::from(across);
@@ -175,26 +117,14 @@ fn frame(p: &Plate, out: &mut Vec<Member>) -> Result<(), QuayFault> {
         let rect = Rect {
             min: [BANK_X - 0.30, p.bounds.min[1]],
             max: p.bounds.max,
-        }
-        .rounded();
-        let part = Part::Abutment(reach);
-        clear(p, part, rect)?;
-        out.push(Member::block(part, rect));
+        };
+        out.push(Member::block(Part::Abutment(reach), rect));
     }
 
     if let Platform::Deck(n) = p.platform {
         let x = p.bounds.min[0];
         for (end, offset) in [(0, -12.), (1, 12.)] {
             let z = deck_z(n) + offset;
-            let part = Part::Post(n, end);
-            clear(
-                p,
-                part,
-                Rect {
-                    min: [x - 0.35, z - 0.35],
-                    max: [x + 0.35, z + 0.35],
-                },
-            )?;
             let points = (0..16)
                 .map(|j| {
                     let (s, c) = (j as f32 * TAU / 16.).sin_cos();
@@ -202,12 +132,11 @@ fn frame(p: &Plate, out: &mut Vec<Member>) -> Result<(), QuayFault> {
                 })
                 .collect();
             out.push(Member {
-                part,
+                part: Part::Post(n, end),
                 footprint: Footprint::Prism(points),
             });
         }
     }
-    Ok(())
 }
 
 fn crane(i: u8, z: f32, out: &mut Vec<Member>) {
@@ -234,7 +163,7 @@ fn crane(i: u8, z: f32, out: &mut Vec<Member>) {
 pub(super) fn members(plan: &QuayPlan) -> Result<Vec<Member>, QuayFault> {
     let mut out = Vec::new();
     for plate in &plan.plates {
-        frame(plate, &mut out)?;
+        frame(plate, &mut out);
     }
     for line in &plan.lines {
         if let Some(Owner::Fixed(part)) = line.owner {
@@ -277,10 +206,6 @@ pub(super) fn members(plan: &QuayPlan) -> Result<Vec<Member>, QuayFault> {
     Ok(out)
 }
 
-fn centre(r: Rect) -> [f32; 2] {
-    [0, 1].map(|i| ((r.min[i] + r.max[i]) * 0.5) as f32)
-}
-
 /// One rigid shift per shed. The highest *delivered* dry contact seats a
 /// horizontal sill, and the stone below it goes down to the footing.
 pub(super) fn place(
@@ -296,21 +221,8 @@ pub(super) fn place(
     for m in &plan.members {
         let part = m.part;
         let id = plan.solids[&part];
-        let centre_xz = || match &m.footprint {
-            Footprint::Box(r) => centre(*r),
-            Footprint::Prism(_) => unreachable!("expected a rectangular mount"),
-        };
-        let mut fixture = |anchor, datum_y, at, support| {
-            fit.fixtures.push(Fixture {
-                anchor,
-                datum_y,
-                at,
-                support,
-                owner: id,
-            })
-        };
         let (bottom_y, top_y, lid) = match part {
-            Part::Slab(platform, _) => {
+            Part::Slab(platform) => {
                 let p = plan.plate(platform);
                 (
                     underside,
@@ -326,10 +238,7 @@ pub(super) fn place(
             Part::Abutment(_) => (bottom, underside, Lid::Solid),
             Part::Bank(..) => (bottom, top, Lid::Bank(plan.landings[0].keys.land)),
             Part::Shed(n) => {
-                let [x, z] = centre_xz();
                 let base = sheds.get(&n).copied().ok_or(QuayFault::Obstruction(part))?;
-                fixture(Anchor::Shed(n), base, [x, base, z], None);
-                fixture(Anchor::Roof(n), base, [x, base + 7.3, z], None);
                 // Keep the original coarse 8.5 m collision cap. The actual
                 // roof falls to all four sides, not the top of this box.
                 (bottom, base + 8.5, Lid::Solid)
@@ -347,12 +256,6 @@ pub(super) fn place(
                     return Err(QuayFault::Obstruction(part));
                 }
                 let base = top - 0.355;
-                fixture(
-                    Anchor::Post(n, end),
-                    top,
-                    [x as f32, base + 1.5, z as f32],
-                    Some(p.support),
-                );
                 (base, base + 3., Lid::Solid)
             }
             Part::CraneBase(i) => {
@@ -360,18 +263,9 @@ pub(super) fn place(
                 let deck = plan.plate(Platform::Deck(n));
                 (bottom, top, Lid::Pier(deck.support))
             }
-            Part::Mast(i) => {
-                let [x, z] = centre_xz();
-                fixture(Anchor::Crane(i), top, [x, top, z], None);
-                (top, top + 9., Lid::Solid)
-            }
+            Part::Mast(_) => (top, top + 9., Lid::Solid),
             Part::Arm(_) => (top + 8. - 0.275, top + 8. + 0.275, Lid::Solid),
-            Part::Chain(i) => {
-                let [x, z] = centre_xz();
-                let end = top + 6.3 - 1.7;
-                fixture(Anchor::ChainEnd(i), top, [x, end, z], None);
-                (end, top + 6.3 + 1.7, Lid::Solid)
-            }
+            Part::Chain(_) => (top + 6.3 - 1.7, top + 6.3 + 1.7, Lid::Solid),
         };
         if !bottom_y.is_finite() || !top_y.is_finite() || bottom_y >= top_y {
             return Err(QuayFault::Obstruction(part));
@@ -385,38 +279,5 @@ pub(super) fn place(
             lid,
         });
     }
-    // Preserve the actual fish-wharf emitter. It is not on the axis of its
-    // crane and must not be lifted a second time with the dry city.
-    if let Some(p) = plan
-        .plates
-        .iter()
-        .find(|p| p.platform == Platform::Deck(10))
-    {
-        let xz = [-415.8_f32, -282.8].map(f64::from);
-        let missing = QuayFault::UnsupportedFixture {
-            anchor: Anchor::Gulls,
-            support: p.support,
-            xz,
-        };
-        let hit = surface
-            .point_on(p.support, xz)
-            .filter(|h| h.world_y as f32 == top)
-            .ok_or(missing)?;
-        let part = p
-            .panels
-            .iter()
-            .find(|(_, r)| r.covers(xz))
-            .ok_or(missing)?
-            .0;
-        fit.fixtures.push(Fixture {
-            anchor: Anchor::Gulls,
-            owner: plan.solids[&part],
-            datum_y: hit.world_y as f32,
-            at: [xz[0] as f32, hit.world_y as f32 + 12.645, xz[1] as f32],
-            support: Some(p.support),
-        });
-    }
-    fit.fixtures.sort_by_key(|f| f.anchor);
-    fit.stats.solid_count = fit.solids.len();
     Ok(())
 }

@@ -7,33 +7,10 @@ fn tallage() -> Fixture {
         world.add_box(min, max);
     }
     let mut f = Fixture::new(StreetSurface::default(), world);
+    // The ground and the house are one support, as in the game.
     for i in 0..f.world.boxes.len() {
-        f.bind(
-            Collider::Box(i),
-            i as u32,
-            Some(if i == 0 { ROAD } else { DECK }),
-        );
+        f.bind(Collider::Box(i), i as u32, Some(ROAD));
     }
-    f.bindings
-        .connect(&[
-            Passage {
-                id: LinkId(1),
-                from: ROAD,
-                to: DECK,
-                kind: EdgeKind::Threshold,
-                a: vec2(-196.3, 35.6),
-                b: vec2(-196.3, 34.4),
-            },
-            Passage {
-                id: LinkId(2),
-                from: ROAD,
-                to: DECK,
-                kind: EdgeKind::Stair,
-                a: vec2(-181.3, 26.13),
-                b: vec2(-179.8, 26.13),
-            },
-        ])
-        .unwrap();
     f
 }
 
@@ -43,16 +20,13 @@ fn court_full_footprint_and_the_legacy_parallel_boundary() {
     let scene = f.scene();
     let q = vec2(-180.55, 26.45);
     let at = centre(q, 0.175 * 3. + expansion().y);
-    let s = probe(&scene, at, Some(DECK), &mut Scratch::default())
+    let s = probe(&scene, at, ROAD, &mut Scratch::default())
         .unwrap()
         .unwrap();
-    near(s.ground_y, 0.525, 0.000001);
-    near(s.ceiling.unwrap().0, 2.60, 0.000002);
-    near(
-        s.ceiling.unwrap().0 - s.body_y - expansion().y,
-        0.271,
-        0.000002,
-    );
+    near(s.body_y - expansion().y, 0.525, 0.000001);
+    let room = headroom(&scene, centre(q, s.body_y)).unwrap();
+    near(room + expansion().y, 2.60, 0.000002);
+    near(room - s.body_y, 0.271, 0.000002);
     let centre_top = f
         .world
         .boxes
@@ -73,7 +47,7 @@ fn court_full_footprint_and_the_legacy_parallel_boundary() {
     ] {
         let q = vec2(-180.55, f32::from_bits(bits));
         let ground = centre(q, expansion().y);
-        let standing = probe(&scene, ground, None, &mut Scratch::default());
+        let standing = probe(&scene, ground, ROAD, &mut Scratch::default());
         assert_eq!(
             matches!(standing, Err(Fault::Occupied(_))),
             strict,
@@ -118,11 +92,11 @@ fn court_full_footprint_and_the_legacy_parallel_boundary() {
 fn both_stairs_climb_the_real_treads_and_descend_by_gravity() {
     let f = tallage();
     let scene = f.scene();
-    for (q, foot, top, support) in [
-        (vec2(-180.55, 25.), 0., vec2(-180.55, 31.9), ROAD),
-        (vec2(-189.75, 42.2), 0.175, vec2(-189.75, 35.8), DECK),
+    for (q, foot, top) in [
+        (vec2(-180.55, 25.), 0., vec2(-180.55, 31.9)),
+        (vec2(-189.75, 42.2), 0.175, vec2(-189.75, 35.8)),
     ] {
-        let start = Pose::at(&scene, centre(q, foot + expansion().y), support);
+        let start = Pose::at(&scene, centre(q, foot + expansion().y), ROAD);
         let (up, air) = walk_leg(&scene, start, top, controller::WALK_SPEED);
         assert_eq!(air, 0);
         near(up.at.y, 3.325 + expansion().y, 0.000002);
@@ -131,7 +105,6 @@ fn both_stairs_climb_the_real_treads_and_descend_by_gravity() {
         let (back, air) = walk_leg(&scene, up, q, 2.);
         assert!(air > 0);
         assert_eq!(back.at, start.at);
-        assert_eq!(back.foot.support, start.foot.support);
     }
 }
 
@@ -155,7 +128,7 @@ fn shop_leaf_one_ulp_behind_the_floor_blocks_entry_and_reopens() {
         active: &active,
         ..f.scene()
     };
-    let street = Pose::on(&closed, vec2(-196.7, 35.), ROAD);
+    let street = Pose::at(&closed, vec3(-196.7, expansion().y, 35.), ROAD);
     let d = vec3(0.10, GRAVITY_STEP, 0.);
     let old = legacy(&closed, street.at, d, true);
     let shut = street.walk(&closed, d.xz(), &mut Scratch::default());
@@ -169,25 +142,25 @@ fn shop_leaf_one_ulp_behind_the_floor_blocks_entry_and_reopens() {
         })
     ));
     assert!(shut.movement.contacts.blocked_x);
-    let here = Pose::at(&closed, shut.movement.position, DECK);
+    let here = Pose::at(&closed, shut.movement.position, ROAD);
     let blocked = here.walk(&closed, Vec2::X * 0.05, &mut Scratch::default());
     assert_eq!(blocked.movement.position, here.at);
-    f.bindings.clear_active();
+    // The barrier keeps its key while the door is open.
     let open = f.scene();
     let (inside, air) = walk_leg(
         &open,
-        Pose::on(&open, vec2(-198.2, 35.), ROAD),
+        Pose::at(&open, vec3(-198.2, expansion().y, 35.), ROAD),
         vec2(-195.4, 35.),
         controller::WALK_SPEED,
     );
     assert_eq!(air, 0);
     near(inside.at.y, 0.175 + expansion().y, 0.000001);
     let (back, _) = walk_leg(&open, inside, vec2(-198.2, 35.), controller::WALK_SPEED);
-    assert_eq!(back.foot.support, ROAD);
+    assert_eq!(back.at.y, expansion().y);
 }
 
 #[test]
-fn first_court_pair_keeps_two_obstacles_a_single_tread_and_a_named_approach() {
+fn first_court_pair_keeps_two_obstacles_and_a_single_tread() {
     // Identify the physical pair by its local extents. Export contours
     // 292/293 are not indices into the controller's collider vectors.
     let mut pair = CollisionWorld::default();
@@ -221,46 +194,24 @@ fn first_court_pair_keeps_two_obstacles_a_single_tread_and_a_named_approach() {
         near(hit.movement.position.y, bottom - expansion().y, 0.000001);
     }
     let mut world = isolated.world;
-    let approach = SupportId(80);
     world.add_box(vec3(-181.3, -1., 25.2), vec3(-179.8, 0., nose.min.z));
     world.add_box(vec3(-181.3, -1., 24.), vec3(-179.8, 0., 25.2));
     let mut f = Fixture::new(StreetSurface::default(), world);
-    for (i, s) in [DECK, DECK, approach, ROAD].into_iter().enumerate() {
-        f.bind(Collider::Box(i), 90 + i as u32, Some(s));
+    for i in 0..4 {
+        f.bind(Collider::Box(i), 90 + i as u32, Some(ROAD));
     }
-    let join = |id, from, to, z, inward, kind| {
-        let (a, b) = if inward {
-            (-181.3, -179.8)
-        } else {
-            (-179.8, -181.3)
-        };
-        Passage {
-            id: LinkId(id),
-            from,
-            to,
-            kind,
-            a: vec2(a, z),
-            b: vec2(b, z),
-        }
-    };
-    f.bindings
-        .connect(&[
-            join(1, ROAD, approach, 25.2, true, EdgeKind::Threshold),
-            join(2, approach, ROAD, 25.2, false, EdgeKind::Threshold),
-            join(3, approach, DECK, nose.min.z, true, EdgeKind::Stair),
-            join(4, DECK, approach, nose.min.z, false, EdgeKind::Stair),
-        ])
-        .unwrap();
     let scene = f.scene();
     let street = Pose::on(&scene, vec2(-180.55, 24.7), ROAD);
     let pad = street.to(&scene, vec2(-180.55, 25.62));
-    assert_eq!(pad.foot.support, approach);
+    assert_eq!(pad.at.y, street.at.y);
     let step = pad.to(&scene, vec2(-180.55, 25.9));
-    assert_eq!(step.foot.support, DECK);
-    assert_eq!(step.foot.bearing, Face::SolidTop(SolidId(91)));
-    assert_eq!(step.foot.via, Some(LinkId(3)));
+    near(step.at.y - pad.at.y, nose.max.y, 0.000001);
+    assert!(matches!(
+        step.foot.bearing,
+        Face::SolidTop(SolidId(90 | 91))
+    ));
     let (returned, air) = walk_leg(&scene, step, pad.at.xz(), 2.);
     assert!(air > 0);
-    assert_eq!(returned.foot.support, approach);
-    assert_eq!(returned.to(&scene, street.at.xz()).foot.support, ROAD);
+    assert_eq!(returned.at, pad.at);
+    assert_eq!(returned.to(&scene, street.at.xz()).at, street.at);
 }

@@ -20,9 +20,6 @@
 //!
 //! `town` takes the lines of all the terraces and picks what each stone needs.
 
-// A wall that is raised by itself is only there to test.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use bevy::math::DVec2;
 use bevy::prelude::*;
 use cathedral_sim::street_surface::Xz;
@@ -139,8 +136,6 @@ enum End {
     Post,
     /// Cut square so far on past the end of the line.
     On(f64),
-    /// Where the two grounds have met.
-    Open,
 }
 
 #[derive(Clone, Debug)]
@@ -152,9 +147,6 @@ struct TerraceWall {
     /// The straight part each of them stands at, on the lower side, and how far
     /// along it. A body that gets up on one still has the parapet above it.
     buttresses: Vec<(usize, f64)>,
-    /// The straight parts with an open rail. No jump from the lower street may
-    /// reach the stone there, nor a buttress, which is a step on the way to it.
-    open: Vec<usize>,
 }
 
 /// Where a post stands at the end of a piece.
@@ -478,34 +470,6 @@ impl TerraceWall {
         legs
     }
 
-    /// Build the stone on the ground as it is with the wall in it.
-    fn raise(&self, ground: Ground) -> Stone {
-        let legs = self.legs();
-        let mut pieces: Vec<Piece> = Vec::new();
-        for (i, leg) in legs.iter().enumerate() {
-            let open = self.open.contains(&i);
-            let edge = if open { Edge::Rail } else { Edge::Stone };
-            let spans = divide(i, leg, &[]).into_iter();
-            pieces.extend(spans.map(|span| Piece::new(i, leg, span, edge, PARAPET_M, [ground; 2])));
-            if open {
-                let step = if self.buttresses.iter().any(|&(at, _)| at == i) {
-                    BUTTRESS_CAP_M * 0.5 - BUTTRESS_HEAD_M
-                } else {
-                    PLINTH_M
-                };
-                clear_of_jumps(leg, step, ground);
-            }
-        }
-        let mut stone = Stone::default();
-        even(&mut pieces, &legs);
-        let free = self.ends.map(|end| matches!(end, End::Post));
-        self.build(&mut stone, &legs, &pieces, free);
-        for &(leg, along) in &self.buttresses {
-            stone.buttress(&legs[leg], along, BUTTRESS_M, ground);
-        }
-        stone
-    }
-
     /// Add those pieces of the whole length to `stone`. They meet as `even` has them. An
     /// end that is free has nothing beside it as high as the wall.
     fn build(&self, stone: &mut Stone, legs: &[Leg], pieces: &[Piece], free: [bool; 2]) {
@@ -702,22 +666,6 @@ fn samples(length: f64, [s, t]: [f64; 2]) -> Vec<f64> {
     let count = ((t - s) * length / SAMPLE_M).ceil().max(1.0) as usize;
     let inner = (0..count).map(|i| s + (t - s) * i as f64 / count as f64);
     inner.chain([t]).collect()
-}
-
-/// The first that a body could stand on below a rail lies `step` metres over the
-/// upper street, and out of reach from the lower one.
-fn clear_of_jumps(leg: &Leg, step: f32, ground: Ground) {
-    for share in samples(leg.length(), [0.0, 1.0]) {
-        let [low, up] = [-1.0, 1.0].map(|side| {
-            let beside = leg.beside(share, side, ground);
-            beside.into_iter().fold(f32::MIN, f32::max)
-        });
-        assert!(
-            up + step - low >= PARAPET_M,
-            "a jump from {low} gets up on the open part at {:?}",
-            leg.at(share, 0.0)
-        );
-    }
 }
 
 /// One leg in coping stones, each from one share of it to another. At each of the

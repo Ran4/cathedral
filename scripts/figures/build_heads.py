@@ -1,0 +1,109 @@
+"""Model, paint and pack the 38 heads and the four hats of the town.
+
+    nice blender --background --threads 4 --python scripts/figures/build_heads.py
+    nice blender --background --threads 4 --python scripts/figures/build_heads.py -- --only 4,7 --no-pack
+
+Writes assets/figures/heads.bin (all shapes, see `pack`) and assets/textures/npc/heads/head_XX.ktx2 (one
+painting per sitter with its mip chain). The shapes follow scripts/figures/measures.json, which
+trace_portraits.py takes from assets/textures/npc/face_XX.png. Run that first if a portrait changes.
+Every run gives the same bytes.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+from struct import pack as struct_pack
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+
+import hats  # noqa: E402
+import paint  # noqa: E402
+import surface  # noqa: E402
+from field import COUNT  # noqa: E402
+from generate_lanthorn_limestone import ktx2  # noqa: E402
+
+ROOT = HERE.parents[1]
+MAGIC = b"HEADS\x01\0\0"
+DETAILS = ("near", "mid", "far")
+# The game counts from the neck joint, in metres, with -Z forward and the sitter's right at +X.
+EYE_Y, MIDDLE_F = 124.0, -3.0
+
+
+def block(mesh, down=0.0):
+    """One mesh: counts, then positions (1/100 mm), normals, picture, movement and triangles."""
+    P = np.column_stack([-mesh.P[:, 0], mesh.P[:, 1] + EYE_Y - down, MIDDLE_F - mesh.P[:, 2]])
+    N = np.column_stack([-mesh.N[:, 0], mesh.N[:, 1], -mesh.N[:, 2]])
+    v = len(P)
+    assert v < 65536 and np.abs(P).max() < 327
+    out = np.zeros(v, dtype=[("p", "<i2", 3), ("n", "i1", 3), ("eye", "u1"), ("uv", "<u2", 2), ("move", "i1", 4)])
+    out["p"] = np.round(P * 100)
+    out["n"] = np.round(np.clip(N, -1, 1) * 127)
+    # A hat's cloth repeats, so its picture coordinates are kept to 1/8192 over 0..8.
+    wrap = mesh.uv.min() < -1e-6 or mesh.uv.max() > 1 + 1e-6
+    uv = mesh.uv - np.floor(mesh.uv.min(0)) if wrap else mesh.uv
+    assert uv.max() < 8
+    out["uv"] = np.round(uv * (8192 if wrap else 65535))
+    # How a closing lid carries the vertex (1/8 mm down and forward), and how it follows the jaw.
+    out["move"][:, 0] = np.round(np.clip(mesh.move[:, 0] * 8, -127, 127))
+    out["move"][:, 1] = np.round(np.clip(mesh.move[:, 1] * 8, -127, 127))
+    out["move"][:, 2] = np.round(np.clip(mesh.move[:, 2], 0, 1) * 127)
+    out["eye"] = mesh.move[:, 3] > 0.5
+    # Handedness: x and f both turned, so the winding stands.
+    T = mesh.T.astype("<u2")
+    return struct_pack("<III", v, T.size, int(wrap)) + out.tobytes() + T.tobytes() + b"\0" * (-(T.size * 2 + v * 18) % 4)
+
+
+def landmarks(h, bare):
+    """What poses and hands need to know of each head, in the game's metres: the crown over the
+    hair, the back of the head, the nape, the reach of the ears, the chin."""
+    top = bare.P[np.abs(bare.P[:, 0]) < 25, 1].max()
+    back = bare.P[:, 2].min()
+    nape = bare.P[(np.abs(bare.P[:, 1] + 100) < 14) & (np.abs(bare.P[:, 0]) < 25), 2].min()
+    side = np.abs(bare.P[:, 0]).max()
+    y = lambda v: (v + EYE_Y) / 1000
+    return struct_pack("<5f", y(top), (MIDDLE_F - back) / 1000, (MIDDLE_F - nape) / 1000, side / 1000, y(h.chin))
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--only", help="numbers of the portraits to paint")
+    p.add_argument("--no-paint", action="store_true")
+    p.add_argument("--no-pack", action="store_true")
+    a = p.parse_args(argv)
+    chosen = [int(v) for v in a.only.split(",")] if a.only else range(COUNT)
+    if not a.no_paint:
+        out = ROOT / "assets/textures/npc/heads"
+        out.mkdir(parents=True, exist_ok=True)
+        for index in chosen:
+            picture, _ = paint.paint(index, ROOT / "assets/textures/npc")
+            (out / f"head_{index:02}.ktx2").write_bytes(ktx2(picture))
+            print("painted", index, flush=True)
+    if a.no_pack:
+        return
+    marks, blocks = [], []
+    for index in range(COUNT):
+        for covered in (False, True):
+            for detail in DETAILS:
+                h, mesh = surface.build(index, detail, covered)
+                blocks.append(block(mesh))
+                if detail == "near" and not covered:
+                    marks.append(landmarks(h, mesh))
+        print("modelled", index, flush=True)
+    for name in ("hood", "coif", "brim", "kettle"):
+        blocks.append(block(hats.HATS[name](), down=119.0))
+    at = len(MAGIC) + 8 + 20 * COUNT + 4 * (len(blocks) + 1)
+    offsets = [at]
+    for b in blocks:
+        offsets.append(offsets[-1] + len(b))
+    data = MAGIC + struct_pack("<II", COUNT, len(blocks)) + b"".join(marks)
+    data += struct_pack(f"<{len(offsets)}I", *offsets) + b"".join(blocks)
+    target = ROOT / "assets/figures/heads.bin"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    print("wrote", target, len(data), "bytes")
+
+
+main(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])

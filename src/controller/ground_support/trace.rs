@@ -94,9 +94,8 @@ impl Scratch {
         self.panels.sort_unstable();
         for i in 0..self.panels.len() {
             let id = self.panels[i];
-            let face = &scene.street.triangles()[id as usize];
             if let Some(band) = scene.street_band(id, q, d) {
-                band.emit(face.support, &mut self.pieces);
+                band.emit(scene.street_footing(id), &mut self.pieces);
                 self.bands.push(band);
             }
             if let Some(exits) = scene.bindings.street.exits.get(&id) {
@@ -104,14 +103,6 @@ impl Scratch {
                     self.add_exit(exit, q, d);
                 }
             }
-        }
-        scene.bindings.passage_index.query(bounds, &mut self.slots);
-        for i in 0..self.slots.len() {
-            self.add_exit(
-                Exit::Open(scene.bindings.passages[self.slots[i] as usize]),
-                q,
-                d,
-            );
         }
         scene.collect_solids(at, delta, self);
         for &key in &self.solids {
@@ -127,8 +118,6 @@ impl Scratch {
                 self.pieces.push(Piece { time, line, owner });
             }
         }
-        self.stats.candidate_triangles += self.panels.len();
-        self.stats.face_pieces += self.pieces.len();
         self.stationary.clear();
         if delta == Vec3::ZERO {
             self.collect_spans(scene, at.xz());
@@ -250,18 +239,6 @@ impl Scratch {
         winner
     }
 
-    pub fn measure(&mut self, scene: &Scene<'_>, owner: Footing) {
-        if let Face::Triangle(id) = owner.bearing
-            && let Some(band) = self.bands.iter().find(|b| b.source == Source::Surface(id))
-        {
-            let grade = band.grade;
-            let ramp = scene.bindings.street.ramp[id as usize];
-            self.stats.max_grade = self.stats.max_grade.max(grade);
-            self.stats.ramp_over_016 |= ramp && grade > 0.16;
-            self.stats.street_over_012 |= !ramp && grade > 0.12;
-        }
-    }
-
     /// An adjacent, coplanar solid is not a free change of support.
     /// A lower level remains a real fall. A higher one is hit by the sweep.
     fn unlinked(
@@ -286,13 +263,7 @@ impl Scratch {
                     .solids
                     .iter()
                     .copied()
-                    .find(|&k| scene.owner(k).is_some_and(|o| o.id == id))
-                    .or_else(|| {
-                        self.bands.iter().find_map(|band| match band.source {
-                            Source::Solid(key, Some(solid)) if solid == id => Some(key),
-                            _ => None,
-                        })
-                    })?;
+                    .find(|&k| scene.owner(k).is_some_and(|o| o.id == id))?;
                 scene.source(key)
             }
         };
@@ -309,6 +280,26 @@ impl Scratch {
     }
 }
 
+impl Scene<'_> {
+    pub(super) fn street_band(&self, id: u32, q: DVec2, d: DVec2) -> Option<Band> {
+        let face = &self.street.triangles()[id as usize];
+        let panel = Panel::new(face.corners.map(|i| self.street.vertices()[i as usize]));
+        let mut band = panel.band(id, q, d)?;
+        if self.bindings.below[id as usize] == Below::Solid {
+            band.to_bedrock();
+        }
+        Some(band)
+    }
+
+    pub(super) fn street_footing(&self, id: u32) -> Footing {
+        Footing {
+            support: self.street.triangles()[id as usize].support,
+            bearing: Face::Triangle(id),
+            via: None,
+        }
+    }
+}
+
 fn rank(f: Footing) -> (u32, u8, u32) {
     match f.bearing {
         Face::Triangle(i) => (f.support.0, 0, i),
@@ -320,7 +311,7 @@ fn rank(f: Footing) -> (u32, u8, u32) {
 /// affine interval. Collider times are relative to this piece.
 fn first_hit(
     scene: &Scene<'_>,
-    scratch: &mut Scratch,
+    scratch: &Scratch,
     interval: (f64, f64),
     from: Vec3,
     to: Vec3,
@@ -336,9 +327,6 @@ fn first_hit(
         first = None;
     }
     for band in &scratch.bands {
-        if matches!(band.source, Source::Solid(..)) {
-            scratch.stats.solid_sweeps += 1;
-        }
         if let Some(hit) = band.hit(a, b, y0, y1) {
             // Merely reaching the next upward facet at this partition is
             // resolved by the next bearing. It cannot consume a slide plane.
@@ -366,7 +354,7 @@ pub(super) struct Leg {
     pub end: End,
 }
 
-pub(super) fn air(scene: &Scene<'_>, at: Vec3, delta: Vec3, scratch: &mut Scratch) -> Leg {
+pub(super) fn air(scene: &Scene<'_>, at: Vec3, delta: Vec3, scratch: &Scratch) -> Leg {
     let to = at + delta;
     let heights = (f64::from(at.y), f64::from(to.y));
     if let Some(hit) = first_hit(scene, scratch, (0., 1.), at, to, heights, None) {
@@ -413,7 +401,6 @@ pub(super) fn walk(
     for k in 1..scratch.events.len() {
         let a = scratch.events[k - 1];
         let b = scratch.events[k];
-        scratch.stats.travel_intervals += 1;
         if let Some(stop) = scratch
             .stops
             .iter()
@@ -459,7 +446,6 @@ pub(super) fn walk(
                 end: End::Release(last),
             };
         };
-        scratch.measure(scene, p.owner);
         let y0 = p.line.at(a);
         let y1 = p.line.at(b);
         let from = position(a, y0);

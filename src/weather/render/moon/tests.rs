@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    super::{DAY_SHADE, NIGHT_SHADE},
+    *,
+};
 use crate::{
     controller::PlayerCamera,
     scene::Sun,
@@ -303,4 +306,116 @@ fn compositor_tracks_clouds_camera_and_phase_then_restores_the_sun() {
     assert!(noon.translation.distance(position) < 0.001);
     let ray = (Vec3::Z * 40.0 - position).normalize();
     assert!(ray.distance(noon.rotation * Vec3::NEG_Z) < 0.00001);
+}
+
+/// What the ambient light alone gives a grey wall in full shade, in candela per square
+/// metre, and its colour.
+fn in_the_shade(app: &App) -> LinearRgba {
+    let ambient = app.world().resource::<GlobalAmbientLight>();
+    ambient.color.to_linear() * ambient.brightness
+}
+
+#[test]
+fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(60)))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .add_plugins(WeatherPlugin::new(WeatherSettings {
+            volumetric_fog: false,
+            quality: "low".into(),
+            ..default()
+        }));
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    for (name, weather) in [("clear", WeatherSample::CLEAR), ("overcast", overcast)] {
+        app.world_mut()
+            .resource_mut::<WorldWeatherState>()
+            .receive(weather, 0.0);
+        let mut last = f32::INFINITY;
+        // Day 16 has no moon at all.
+        for quarter in 0..=96 {
+            let hour = f64::from(quarter) / 4.0;
+            app.insert_resource(clock(16, hour));
+            app.update();
+            let light = in_the_shade(&app);
+            let level = light.luminance();
+            assert!(level > 0.99 * NIGHT_SHADE, "{name} {hour}: {level}");
+            let dark = !(5.0..20.0).contains(&hour);
+            assert!(
+                !dark || light.blue > 2.0 * light.red,
+                "{name} {hour}: {light:?}"
+            );
+            assert!(
+                hour != 12.0 || light.blue < 1.3 * light.red,
+                "{name}: {light:?}"
+            );
+            let sky = app.world().resource::<GlobalAmbientLight>().brightness;
+            assert!(sky <= 110.0, "others read this as the sky, {hour}: {sky}");
+            if name == "clear" {
+                assert!(level < 1.1 * DAY_SHADE, "{hour}: {level}");
+                // From noon on it only gets darker, and never at one stroke.
+                if hour > 12.0 {
+                    assert!(level < last + 1.0 && level > 0.8 * last, "{hour}: {level}");
+                }
+                last = level;
+            }
+        }
+    }
+}
+
+#[test]
+fn the_sun_is_not_seen_through_a_closed_sky() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            250,
+        )))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .add_plugins(WeatherPlugin::new(WeatherSettings {
+            volumetric_fog: false,
+            quality: "low".into(),
+            ..default()
+        }));
+    let key = app
+        .world_mut()
+        .spawn((Sun, DirectionalLight::default()))
+        .id();
+    let rain = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    app.insert_resource(clock(2, 18.5));
+    app.update();
+    assert!(app.world().get::<SunDisk>(key).is_none());
+
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(rain, 0.25);
+    // The sky closes over ten seconds, and the disc fades with it.
+    let mut last = 1.0;
+    for _ in 0..60 {
+        app.update();
+        let disc = app.world().get::<SunDisk>(key).map_or(1.0, |d| d.intensity);
+        assert!(disc <= last);
+        last = disc;
+    }
+    assert_eq!(last, 0.0);
+    let light = app.world().get::<DirectionalLight>(key).unwrap();
+    assert!(light.illuminance > 0.0, "the day itself goes on");
 }

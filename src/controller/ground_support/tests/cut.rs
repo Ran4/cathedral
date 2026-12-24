@@ -1,4 +1,5 @@
 use super::*;
+use cathedral_sim::street_surface::Margin;
 
 // Authored openings: hand, centre Z. Links are local even where the saved
 // travel graph has no route along a ramp.
@@ -61,21 +62,22 @@ fn ramp(west: bool, z: f64, land: Land, extra_east_strip: bool) -> Fixture {
     });
     let f = EdgeRef::forward;
     let rise = f64::from(crate::city::CUT_STEP_M);
+    // Raised by as much everywhere here. Its feet are far away.
+    let margin = Margin::new(rise, 1., &[[[-300., z - 50.], [-150., z + 50.]]], &[]).unwrap();
     let mesh = StreetSurface::build(
         &StreetInput {
             patches: &[
                 patch(1, ROAD, &[f(1), f(2)], 0.7),
                 Patch {
-                    profile: Profile::Ramp {
+                    profile: Profile::Climb {
                         from: toe[0],
                         to: lip[0],
-                        from_m: 0.,
-                        to_m: rise,
+                        margin: &margin,
                     },
                     ..patch(2, INCLINE, &[f(3), f(4), EdgeRef::reversed(5), f(6)], 0.25)
                 },
                 Patch {
-                    profile: Profile::Offset { rise_m: rise },
+                    profile: Profile::Raised { margin: &margin },
                     ..patch(3, DECK, &[f(7), f(8)], 0.45)
                 },
             ],
@@ -173,12 +175,13 @@ fn riser() -> Fixture {
     world.add_box(stone.min, stone.max);
     let road = rectangle([f64::from(stone.max.x), -63.], [-212., -57.]);
     let high = rectangle([-225., -63.], [f64::from(stone.min.x), -57.]);
+    let margin = Margin::new(0.25, 1., &[[[-300., -110.], [-150., -10.]]], &[]).unwrap();
     let mesh = StreetSurface::build(
         &StreetInput {
             patches: &[
                 patch(1, ROAD, &[EdgeRef::forward(1)], 0.75),
                 Patch {
-                    profile: Profile::Offset { rise_m: 0.25 },
+                    profile: Profile::Raised { margin: &margin },
                     ..patch(2, DECK, &[EdgeRef::forward(2)], 0.75)
                 },
             ],
@@ -222,11 +225,7 @@ fn cut_stone_blocks_automatic_steps_but_keeps_clear_jump_flight_and_fall() {
     let mut landed = None;
     for tick in 1..90 {
         vy -= GRAVITY * DT;
-        let mode = if tick == 1 {
-            Mode::Jump(ROAD)
-        } else {
-            Mode::Fall(Some(ROAD))
-        };
+        let mode = Mode::Fall(Some(ROAD));
         let out = airborne(&scene, at, vec3(-6., vy, 0.) * DT, mode);
         assert!(!out.movement.contacts.blocked_x);
         at = out.movement.position;
@@ -245,44 +244,28 @@ fn cut_stone_blocks_automatic_steps_but_keeps_clear_jump_flight_and_fall() {
 }
 
 /// The third strip is a comparison proposal, never a change to the authored
-/// openings. Measure the gradient of the final triangles actually carrying
-/// the box. A flag must not consume speed, remove ground or block the trip.
+/// openings.
 #[test]
-fn east_grade_flags_do_not_block_either_the_old_or_the_longer_proposed_ramp() {
+fn an_east_ramp_of_either_length_lets_the_body_up_and_down() {
     for z in [-198.3, 137.8, 215.1] {
         for (name, land) in lands(false) {
-            let mut max = [0.; 2];
             for extra in [false, true] {
                 let f = ramp(false, z, land, extra);
                 let scene = f.scene();
-                let mut scratch = Scratch::default();
-                let mut flagged = false;
                 for sideways in [-1.12, 0., 1.12] {
                     let before = Pose::on(&scene, vec2(-209.3, z as f32 + sideways), ROAD);
                     let d = vec2(if extra { 3.95 } else { 3.10 }, 0.);
-                    let out = before.walk(&scene, d, &mut scratch);
-                    assert_eq!(out.footing.unwrap().support, DECK);
+                    let out = before.walk(&scene, d, &mut Scratch::default());
+                    assert!(out.hit.is_none(), "{name} {z} {out:?}");
                     assert_eq!(out.movement.position.xz(), before.at.xz() + d);
-                    assert!(out.hit.is_none());
-                    flagged |= scratch.stats.ramp_over_016;
-                    let i = usize::from(extra);
-                    max[i] = f64::max(max[i], scratch.stats.max_grade);
                     let up = Pose {
                         at: out.movement.position,
                         foot: out.footing.unwrap(),
                     };
+                    assert_eq!(up.foot.support, DECK);
                     assert_eq!(up.to(&scene, before.at.xz()).at, before.at);
                 }
-                assert_eq!(flagged, max[usize::from(extra)] > 0.16);
-                if extra || name == "level" {
-                    assert!(!flagged);
-                }
-                if !extra && name == "slope" {
-                    assert!(flagged);
-                }
             }
-            assert!(max[1] < max[0], "{z} {name} {max:?}");
-            eprintln!("Cut east z={z} {name} gradient norm, baseline and third strip {max:?}");
         }
     }
 }

@@ -9,8 +9,9 @@ use super::{
     yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
 use crate::city::{
-    FacadeOpening, OpeningKind, building_verticals, door_edges, plan, plan_facade_openings,
-    polygon_center, segment_distance_squared, stable_hash, terrain_trial::View,
+    FacadeOpening, OpeningKind, building_verticals, door_edges, home_doors::tests::NAV, plan,
+    plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared, stable_hash,
+    terrain_trial::View,
 };
 use bevy::prelude::*;
 use cathedral_sim::terrain::{Profile, walls};
@@ -329,6 +330,85 @@ fn every_yard_stair_climbs_from_its_own_ground() {
             assert!(along > 0.5, "{id} starts past the corner of its house");
         }
     }
+}
+
+/// A yard stair keeps off the door of its own house, but its neighbour's can be round the
+/// corner. Nothing of it or of an arcade stands where somebody comes out.
+#[test]
+fn no_post_or_tread_stands_before_a_street_door_of_the_city() {
+    /// Half a body and half a tread, with a hand between them.
+    const CLEAR_M: f32 = 0.352 + 0.19 + 0.10;
+    let (plan, doors) = (plan::load(), door_edges());
+    let town = View::town(Profile::City, false);
+    let ground = |at: Vec2| town.ground(at);
+    let lift = |id: &str| town.town_lift(id);
+    let stops: Vec<Vec2> = NAV
+        .doors()
+        .iter()
+        .map(|door| NAV.node_xz(door.node).map(|v| v as f32).into())
+        .collect();
+    let nearest = |at: Vec2| {
+        let far = stops.iter().map(|stop| (at - stop).abs().max_element());
+        far.fold(f32::INFINITY, f32::min)
+    };
+    let mut least = [f32::INFINITY; 2];
+    for stair in plan_yard_stairs(&plan, &doors) {
+        let flight = stair.flight(&ground, lift(&stair.building.id));
+        let treads = (0..flight.treads).flat_map(|down| {
+            let (along, _) = flight.tread(down);
+            [0.1, 0.8, 1.5].map(|out| stair.at(along, out))
+        });
+        let feet = treads.chain(stair.posts(&ground, flight.shift));
+        least[0] = feet.map(nearest).fold(least[0], f32::min);
+    }
+    for [foot, _] in square_arcades(&plan, &doors, &ground, &lift).posts {
+        least[1] = least[1].min(nearest(foot.xz()));
+    }
+    eprintln!(
+        "T2B_DOORS stairs and posts {:.3}, arcades {:.3}",
+        least[0], least[1]
+    );
+    assert!(least.iter().all(|&far| far > CLEAR_M), "{least:?}");
+    // The measure sees them: neither is far off.
+    assert!(least.iter().all(|&far| far < 4.0), "{least:?}");
+}
+
+/// Under the three bridges and the malt house people walk on the street. The fascia boards
+/// hang below the shell there, and the lanterns lower still.
+#[test]
+fn everybody_walks_upright_under_the_bridges_of_the_city() {
+    const BODY_M: f32 = 1.804;
+    /// The iron under a lantern, from the shell.
+    const LANTERN_M: f32 = 0.78 + 0.13 + 0.025;
+    let plan = plan::load();
+    let town = View::town(Profile::City, false);
+    let over_a_street =
+        |b: &&plan::Building| building_verticals(b).0 > 0.1 && b.id != "named_copp_shop";
+    let mut rooms = Vec::new();
+    for bridge in plan.buildings.iter().filter(over_a_street) {
+        let shell = town.town_lift(&bridge.id) + building_verticals(bridge).0;
+        let corners = bridge.polygon.iter().map(|&p| Vec2::from_array(p));
+        let low = corners.clone().fold(Vec2::INFINITY, Vec2::min);
+        let size = corners.fold(Vec2::NEG_INFINITY, Vec2::max) - low;
+        let (mut asked, mut least) = (0, f32::INFINITY);
+        for i in 0..=(size.x * 2.0) as usize {
+            for j in 0..=(size.y * 2.0) as usize {
+                let at = low + Vec2::new(i as f32, j as f32) * 0.5;
+                if !point_in_polygon(at, &bridge.polygon) {
+                    continue;
+                }
+                if let Some(street) = town.height(at) {
+                    asked += 1;
+                    least = least.min(shell - LANTERN_M - street);
+                }
+            }
+        }
+        assert!(asked > 500, "{} {asked}", bridge.id);
+        rooms.push((least, bridge.id.as_str()));
+    }
+    eprintln!("T2B_BRIDGES {rooms:.3?}");
+    assert_eq!(rooms.len(), 4);
+    assert!(rooms.iter().all(|&(least, _)| least > BODY_M), "{rooms:?}");
 }
 
 /// A flight on a wall with no room to spare gets shorter treads, and one on

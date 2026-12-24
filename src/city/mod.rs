@@ -768,6 +768,18 @@ fn create_materials(
             ..default()
         })
     };
+    // Tiles and straw are rough and stand in each other's shade. As one smooth plane a
+    // whole roof shone white against the sun, and by night against the moon.
+    let roof = |materials: &mut Assets<StandardMaterial>,
+                path: &'static str,
+                tint: Color,
+                roughness: f32| {
+        let handle = textured(materials, path, tint, roughness);
+        if let Some(mut roof) = materials.get_mut(&handle) {
+            roof.reflectance = 0.1;
+        }
+        handle
+    };
 
     let timber = textured(
         materials,
@@ -849,19 +861,19 @@ fn create_materials(
             Color::srgb(0.82, 0.78, 0.70),
             0.87,
         ),
-        terracotta: textured(
+        terracotta: roof(
             materials,
             "textures/ombreval_terracotta.png",
             Color::srgb(0.78, 0.70, 0.62),
             0.88,
         ),
-        slate: textured(
+        slate: roof(
             materials,
             "textures/ombreval_slate.png",
             Color::srgb(0.72, 0.75, 0.78),
             0.8,
         ),
-        thatch: textured(
+        thatch: roof(
             materials,
             "textures/ombreval_thatch.png",
             Color::srgb(0.72, 0.67, 0.55),
@@ -1406,7 +1418,7 @@ fn build_buildings(
             ),
         }
         foot.settle_rooms(&mut rooms, first_room);
-        candles.record(building, base_y, &windows);
+        candles.record(building, base_y, lift(&building.id), &windows);
         // Keep local floor, opening, glazing and collider classification intact.
         // The solids are lifted by themselves below.
         if let Some(parcel) = parcel {

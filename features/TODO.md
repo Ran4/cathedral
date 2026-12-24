@@ -1,13 +1,13 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
-features/katedralen.md [pågår: insidan]
-features/figurerna.md [pågår]
+features/katedralen.md [pågår: småfelen, K4]
+features/figurerna.md [pågår: kropparna, F2]
 features/vertikalitet.md ⟨par 34⟩ [pågår: den klättrande staden]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
-features/vertikalitet/M3A_gaunt.md ⟨par 30⟩
-features/vertikalitet/M3B_ilvane.md ⟨par 30⟩
+features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [pågår]
+features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [pågår]
 features/vertikalitet/M4A_sluice.md ⟨par 31⟩
 features/vertikalitet/M4B_coswald.md ⟨par 31⟩
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩

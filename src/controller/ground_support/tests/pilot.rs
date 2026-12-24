@@ -83,9 +83,11 @@ fn both_cities_follow_the_real_28_29_30_31_line_and_return() {
                 } else {
                     from.lerp(goal, step as f32 / count as f32)
                 };
-                let out = pose.walk(&scene, q - pose.at.xz(), &mut scratch);
+                let d = q - pose.at.xz();
+                scratch.prepare(&scene, pose.at, centre(d, 0.));
+                max_candidates = max_candidates.max(scratch.panels.len());
+                let out = pose.walk(&scene, d, &mut scratch);
                 ticks += 1;
-                max_candidates = max_candidates.max(scratch.stats.candidate_triangles);
                 let actual = out.movement.position;
                 let expected = footprint::oracle(&f.street, ROAD, q).unwrap();
                 assert!(

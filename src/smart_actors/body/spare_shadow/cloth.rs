@@ -29,10 +29,11 @@ fn oval(at: Vec3, radii: Vec3) -> Mesh {
 }
 
 pub(super) fn wimple() -> Mesh {
-    // Fit the crown over the full hair shell before the cloth falls to
-    // the shoulder blades. Shearing from the very top exposes the nape.
-    // Each ring gives radius, height over the brow and drop at the back.
+    // Fit the crown over the head and its knot of hair before the cloth
+    // falls to the shoulder blades. Shearing from the very top exposes the
+    // nape. Each ring gives radius, height over the brow and drop at the back.
     const SECTORS: usize = 32;
+    const KNOT: f32 = 1.12;
     let profile = [
         (0.145, 0.048, 0.280),
         (0.138, 0.056, 0.220),
@@ -56,11 +57,13 @@ pub(super) fn wimple() -> Mesh {
         unreachable!()
     };
     for (ring, (radius, _, drop)) in points.chunks_exact_mut(SECTORS + 1).zip(profile) {
-        if drop == 0.0 {
-            break;
-        }
         for [_, y, z] in ring {
-            *y -= drop * 0.5 * (1.0 + *z / radius);
+            if radius > 0.0 {
+                *y -= drop * 0.5 * (1.0 + *z / radius);
+            }
+            if *z > 0.0 {
+                *z *= KNOT;
+            }
         }
     }
     veil.with_computed_area_weighted_normals()

@@ -40,17 +40,15 @@ use crate::map::MapState;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
-// Its tests ask it more than the game does.
-#[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod ground_support;
 mod solid_list;
 mod street;
-#[cfg(test)]
-pub(crate) mod terrain_trial;
 
 #[cfg(test)]
 pub(crate) use solid_list::tests::compare_and_time;
 use solid_list::{Footprint, Near, SolidList};
+#[cfg(test)]
+pub(crate) use street::game::{Game, Met, Step};
 
 const FIXED_HZ: f64 = 120.0;
 /// The most wall-clock time one frame may hand to the fixed-step accumulator.
@@ -823,7 +821,6 @@ fn fixed_player_movement(
     player: Single<(&mut PlayerController, &mut PhysicalPosition)>,
     mut dynamic_boxes: Local<Vec<SolidBox>>,
     streets: Option<ResMut<street::Streets>>,
-    #[cfg(test)] trial: Option<ResMut<terrain_trial::Trial>>,
 ) {
     let _span = crate::perf::span(crate::perf::Probe::Controller);
     let dt = fixed_time.delta_secs();
@@ -874,33 +871,22 @@ fn fixed_player_movement(
         controller.velocity * dt,
         custody.tether(controller.flying),
     );
-    let movement = 'sweep: {
-        #[cfg(test)]
-        if let Some(mut trial) = trial {
-            break 'sweep trial.advance(
-                &collision_world,
-                &dynamic_boxes,
-                physical_position.current,
-                delta,
-                &controller,
-            );
-        }
-        if let Some(mut streets) = streets {
-            break 'sweep streets.step(
-                &collision_world,
-                &dynamic_boxes,
-                physical_position.current,
-                delta,
-                &controller,
-            );
-        }
-        level_step(
+    let current = physical_position.current;
+    let movement = match streets {
+        Some(mut streets) => streets.step(
             &collision_world,
             &dynamic_boxes,
-            physical_position.current,
+            current,
             delta,
             &controller,
-        )
+        ),
+        None => level_step(
+            &collision_world,
+            &dynamic_boxes,
+            current,
+            delta,
+            &controller,
+        ),
     };
     physical_position.current = movement.position;
 
@@ -1653,6 +1639,37 @@ mod tests {
         // And the ceiling stays clear of frames the player really sees, so a
         // slow frame is never turned into slow motion.
         assert!(MAX_FRAME_CATCHUP >= Duration::from_millis(60));
+    }
+
+    /// The eyes ride from the last step but one to the last, by the time that no
+    /// step has used yet.
+    #[test]
+    fn the_camera_rides_between_the_last_two_steps() {
+        let [previous, current] = [
+            Vec3::new(-419.6, 1.257, -85.5),
+            Vec3::new(-419.5, 1.3, -85.4),
+        ];
+        for share in [0.0, 0.25] {
+            let mut fixed = Time::<Fixed>::from_hz(FIXED_HZ);
+            fixed.accumulate_overstep(fixed.timestep().mul_f32(share));
+            let mut app = App::new();
+            app.add_plugins(TransformPlugin)
+                .insert_resource(fixed)
+                .add_systems(Startup, spawn_player)
+                .add_systems(
+                    PostUpdate,
+                    interpolate_player.before(TransformSystems::Propagate),
+                );
+            app.world_mut().run_schedule(Startup);
+            let world = app.world_mut();
+            let mut body = world.query::<&mut PhysicalPosition>();
+            *body.single_mut(world).unwrap() = PhysicalPosition { previous, current };
+            world.run_schedule(PostUpdate);
+            let mut eyes = world.query_filtered::<&GlobalTransform, With<PlayerCamera>>();
+            let eyes = eyes.single(world).unwrap().translation();
+            let wanted = previous.lerp(current, share) + Vec3::Y * EYE_OFFSET;
+            assert!(eyes.distance(wanted) < 1.0e-4, "{eyes}, not {wanted}");
+        }
     }
 
     #[test]

@@ -15,8 +15,8 @@ use super::cdt::{Fault, Net};
 use super::fill::NEAR;
 use super::geometry::*;
 use super::{
-    Boundary, EdgeKind, EdgeRef, ErrorKind, Link, Pad, Patch, Profile, StreetInput, SupportId,
-    SurfaceError, Xz,
+    Boundary, EdgeKind, EdgeRef, ErrorKind, Patch, Profile, StreetInput, SupportId, SurfaceError,
+    Xz,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -159,26 +159,8 @@ impl CityGround {
         &self.cuts
     }
 
-    /// The builder's input, with ordinary ground on every patch. Build it with
-    /// `StreetSurface::build_even`: the sweep needs coarser patches and leaves
-    /// unequal stations on some seams.
-    pub fn with_input<T>(
-        &self,
-        spacing_m: f64,
-        pads: &[Pad<'_>],
-        links: &[Link],
-        consume: impl FnOnce(&StreetInput<'_>) -> T,
-    ) -> T {
-        let parts = StreetInput {
-            pads,
-            links,
-            ..Default::default()
-        };
-        self.with_parts(spacing_m, Profile::Ground, &parts, consume)
-    }
-
-    /// The same with another profile, for ground with a margin, and together
-    /// with the patches and edges of others: the ramps, or a wharf.
+    /// The builder's input, with one profile on every patch, together with the
+    /// patches and edges of others: the ramps, or a wharf.
     pub fn with_parts<T>(
         &self,
         spacing_m: f64,
@@ -695,24 +677,12 @@ impl Lines {
     }
 }
 
-/// Divide the rectangle between two corners, without the houses in it.
+/// Divide the rectangle between two corners, without the houses, kerbs and
+/// ramps in it, and with a shore.
 ///
 /// A house must lie inside the rectangle and have a simple outline. Houses
 /// may touch or overlap. Two outlines closer than one f32 step can cross
 /// after rounding. That gives PrecisionLoss at the place.
-pub fn divide(
-    support: SupportId,
-    bounds: [Xz; 2],
-    houses: &[House<'_>],
-) -> std::result::Result<CityGround, SurfaceError> {
-    let input = CityInput {
-        houses,
-        ..Default::default()
-    };
-    divide_city(support, bounds, &input)
-}
-
-/// The same with kerbs, ramps and a shore.
 ///
 /// A shore edge keeps its two corners, and one patch has the whole of it. No
 /// seam can end partway along, and no house or cut may touch it there.

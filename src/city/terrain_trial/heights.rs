@@ -165,7 +165,7 @@ impl View {
     /// What a foot stands on: the street with its landings and level places, the bank
     /// of the Cut with its kerb and its ramps, the treads of the stairs, and the floor
     /// of the church. `None` in every other house, in a wall and beyond the plan.
-    #[allow(dead_code)] // The game asks when it stands on the terraces.
+    #[cfg(test)]
     pub(crate) fn height(&self, at: Vec2) -> Option<f32> {
         let stone = match self.profile {
             Profile::City => cathedral_sim::terrain::stone(at.to_array().map(f64::from)),
