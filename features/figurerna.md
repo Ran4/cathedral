@@ -1,4 +1,5 @@
-Status: 2026-12-23 · Köad. Inget är påbörjat.
+Status: 2026-12-24 · Pågår på grenen `vertical/t9-figurer`, arbetskopia `~/tmp/cathedralbevy/vertikalitet/t9-figurer`.
+Inget i develop än.
 
 # Figurerna ska se ut som människor
 
