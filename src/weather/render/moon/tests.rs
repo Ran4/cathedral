@@ -514,8 +514,8 @@ fn a_closed_sky_is_as_grey_as_the_haze() {
     );
     let grey = material(world, ceiling);
     assert!(grey.base_color.alpha() > 0.95 && grey.unlit && !grey.fog_enabled);
-    // It is drawn before the sheets, whichever way one looks.
-    assert!(grey.depth_bias < -2_000.0);
+    // It is drawn before the sheets, whichever way one looks, but after the moon.
+    assert!((-1_500.0..-200.0).contains(&grey.depth_bias));
     let haze = world.get::<DistanceFog>(camera).unwrap().color;
     assert_eq!(grey.base_color.with_alpha(1.0), haze.with_alpha(1.0));
 }

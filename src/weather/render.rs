@@ -1,5 +1,6 @@
 //! Bounded weather presentation: one rain mesh, one impact mesh, one static
-//! puddle batch, a moon, two cloud sheets, and two broad fog volumes.
+//! puddle batch, a moon, two cloud sheets with the closed sky behind them, and two broad
+//! fog volumes.
 
 mod moon;
 
@@ -281,8 +282,10 @@ pub(super) fn setup_weather_rendering(
             unlit: true,
             // It has the colour of the haze already, and keeps its own darker middle.
             fog_enabled: false,
-            // Always behind the sheets, also for who looks down.
-            depth_bias: -5_000.0,
+            // Behind the sheets, also for who looks down, and before the moon. The centres of
+            // the sheets are never 160 m from its own. Much more would push its near squares
+            // out of the depth there is.
+            depth_bias: -400.0,
             double_sided: true,
             cull_mode: None,
             ..default()
@@ -943,7 +946,8 @@ const NIGHT_SHADE: f32 = 5_000.0;
 /// them a wall was as dark in the rain at noon as at midnight.
 const CLOUD_SHADE: f32 = 12_000.0;
 /// What a room with lamps gets of that of the dark. Beside its lamps, whoever stands there
-/// would shine blue. By day it is as light as the street in the shade.
+/// would shine blue. On a clear day it is as light as the street in the shade. The light of
+/// the clouds stays outside.
 const INDOORS: f32 = 0.25;
 /// It goes down as slowly as this when one comes in, and at once for who is set down that
 /// far away between two frames.
