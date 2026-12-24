@@ -93,9 +93,9 @@ fn carved(street: &dyn Fn(Vec2) -> f32, base: f32) -> Batches {
 fn dull(mesh: &mut MeshData) {
     for (n, colour) in mesh.normals.iter().zip(&mut mesh.colors) {
         let level = ((n[1] - 0.35) / 0.4).clamp(0., 1.);
-        colour[0] *= 1. - 0.38 * level;
-        colour[1] *= 1. - 0.35 * level;
-        colour[2] *= 1. - 0.18 * level;
+        colour[0] *= 1. - 0.52 * level;
+        colour[1] *= 1. - 0.48 * level;
+        colour[2] *= 1. - 0.32 * level;
     }
 }
 
