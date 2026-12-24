@@ -63,7 +63,7 @@ fn fragment(
     let seen = in.uv_b.x;
     let sky = seen * mix(mix(0.3, 1.0, seen * seen), 1.0, roofed.day.w);
     pbr_input.diffuse_occlusion *= sky;
-    pbr_input.specular_occlusion *= min(1.0, 1.6 * sky);
+    pbr_input.specular_occlusion *= 0.7 * sky + 0.3 * seen * seen * sky;
 #endif
 #ifdef VERTEX_COLORS
     // In a lantern the flame shines and the panes only glimmer.

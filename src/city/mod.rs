@@ -890,16 +890,17 @@ fn create_materials(
         candles: default(), // Bound once the last pane has its index.
     };
     CityMaterials {
+        // Dry earth and cobbles. A third darker, they were black in every shade of the day.
         ground: textured(
             materials,
             "textures/ombreval_yard_ground.png",
-            Color::srgb(0.62, 0.60, 0.54),
+            Color::srgb(0.73, 0.705, 0.635),
             0.97,
         ),
         cobbles: textured(
             materials,
             "textures/ombreval_cobbles.png",
-            Color::srgb(0.72, 0.70, 0.66),
+            Color::srgb(0.84, 0.815, 0.77),
             0.9,
         ),
         paving: textured(
@@ -923,7 +924,7 @@ fn create_materials(
         yard: textured(
             materials,
             "textures/ombreval_yard_ground.png",
-            Color::srgb(0.62, 0.58, 0.50),
+            Color::srgb(0.73, 0.683, 0.59),
             0.97,
         ),
         limestone: textured(

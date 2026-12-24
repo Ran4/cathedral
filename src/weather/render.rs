@@ -3,6 +3,8 @@
 
 mod moon;
 
+use std::f32::consts::TAU;
+
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -860,7 +862,7 @@ fn solar_direction(fraction: f32) -> Vec3 {
     let decl = SUN_DECLINATION_DEG.to_radians();
     let (sin_lat, cos_lat) = lat.sin_cos();
     let (sin_decl, cos_decl) = decl.sin_cos();
-    let hour_angle = (fraction - 0.5) * std::f32::consts::TAU;
+    let hour_angle = (fraction - 0.5) * TAU;
     let (sin_h, cos_h) = hour_angle.sin_cos();
     let up = sin_lat * sin_decl + cos_lat * cos_decl * cos_h;
     let east = -cos_decl * sin_h;
@@ -1173,7 +1175,7 @@ pub(super) fn animate_precipitation(
         // reaches its lower endpoint downwind of its upper endpoint, matching
         // cloud and chimney-smoke drift instead of leaning against them.
         let bottom = Vec3::new(x, bottom_y, z) + slant;
-        let half_width = 0.006 + intensity * 0.010;
+        let half_width = streak_half_width(camera_position.distance(bottom), intensity);
         push_quad(
             &mut rain.positions,
             &mut rain.normals,
@@ -1194,20 +1196,16 @@ pub(super) fn animate_precipitation(
             let radius = 0.035 + intensity * 0.10;
             // Over the stone around a well too, which is a little higher than the street.
             let center = Vec3::new(x, impact + 0.04, z);
-            push_quad(
+            push_round(
                 &mut splash.positions,
                 &mut splash.normals,
                 &mut splash.uvs,
                 &mut splash.colors,
                 &mut splash.indices,
-                [
-                    center + Vec3::new(-radius, 0.0, -radius),
-                    center + Vec3::new(radius, 0.0, -radius),
-                    center + Vec3::new(radius, 0.0, radius),
-                    center + Vec3::new(-radius, 0.0, radius),
-                ],
+                center,
+                &ring(center, radius),
                 [0.68, 0.80, 0.88, 0.22 + intensity * 0.30],
-                Vec3::Y,
+                0.0,
             );
         }
     }
@@ -1293,20 +1291,16 @@ fn append_weather_aftereffects(
             }
             let radius = 0.04 + phase * (0.34 + weather.standing_water * 0.34);
             let alpha = (1.0 - phase / 0.42) * weather.standing_water * 0.34;
-            push_quad(
+            push_round(
                 positions,
                 normals,
                 uvs,
                 colors,
                 indices,
-                [
-                    *center + Vec3::new(-radius, 0.0, -radius),
-                    *center + Vec3::new(radius, 0.0, -radius),
-                    *center + Vec3::new(radius, 0.0, radius),
-                    *center + Vec3::new(-radius, 0.0, radius),
-                ],
+                *center,
+                &ring(*center, radius),
                 [0.68, 0.80, 0.86, alpha],
-                Vec3::Y,
+                0.0,
             );
         }
     }
@@ -1375,9 +1369,62 @@ fn push_quad(
     indices.extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
 }
 
+/// A drop is a pixel or two wide on the screen, and thinner far away. A drop with a breadth
+/// of its own was a rod in front of the eye.
+fn streak_half_width(away: f32, intensity: f32) -> f32 {
+    (away * 0.0011).clamp(0.0016, 0.006 + intensity * 0.010)
+}
+
+/// The points of a level circle.
+fn ring(center: Vec3, radius: f32) -> [Vec3; 10] {
+    std::array::from_fn(|k| {
+        let (z, x) = (TAU * k as f32 / 10.0).sin_cos();
+        center + Vec3::new(x, 0.0, z) * radius
+    })
+}
+
+/// A level patch of water that thins out to nothing at `shore`, whose points go round from
+/// X to Z. The middle has `middle` of the alpha: 1 for a pool, and 0 for the ring of a drop.
+#[allow(clippy::too_many_arguments)]
+fn push_round(
+    positions: &mut Vec<[f32; 3]>,
+    normals: &mut Vec<[f32; 3]>,
+    uvs: &mut Vec<[f32; 2]>,
+    colors: &mut Vec<[f32; 4]>,
+    indices: &mut Vec<u32>,
+    center: Vec3,
+    shore: &[Vec3],
+    color: [f32; 4],
+    middle: f32,
+) {
+    /// How far out the water is as deep as it gets.
+    const DEEP: f32 = 0.72;
+    let first = positions.len() as u32;
+    let around = shore.len() as u32;
+    let deep = shore.iter().map(|point| center.lerp(*point, DEEP));
+    let corners = std::iter::once((center, middle))
+        .chain(deep.map(|point| (point, 1.0)))
+        .chain(shore.iter().map(|point| (*point, 0.0)));
+    for (point, share) in corners {
+        positions.push(point.to_array());
+        normals.push([0.0, 1.0, 0.0]);
+        uvs.push([0.5, 0.5]);
+        colors.push([color[0], color[1], color[2], color[3] * share]);
+    }
+    for k in 0..around {
+        let next = (k + 1) % around;
+        let [deep, deep_next] = [k, next].map(|k| first + 1 + k);
+        let [edge, edge_next] = [deep, deep_next].map(|point| point + around);
+        indices.extend_from_slice(&[first, deep_next, deep]);
+        indices.extend_from_slice(&[edge_next, edge, deep, edge_next, deep, deep_next]);
+    }
+}
+
 /// Water lies still, so a puddle needs ground that falls no more than this from one
 /// corner of it to another.
 const PUDDLE_FALL_M: f32 = 0.05;
+/// How many points the shore of a puddle has.
+const PUDDLE_SHORE: usize = 14;
 
 fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
     let nav = cathedral_sim::NavData::from_parts(
@@ -1394,9 +1441,9 @@ fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
     let mut centers = Vec::new();
     let mut index = 0_u64;
     let mut z = min.y + 8.0;
-    while z < max.y - 8.0 && positions.len() / 4 < 720 {
+    while z < max.y - 8.0 && centers.len() < 720 {
         let mut x = min.x + 8.0;
-        while x < max.x - 8.0 && positions.len() / 4 < 720 {
+        while x < max.x - 8.0 && centers.len() < 720 {
             let hash = mix64(index ^ 0xa21c_7f9d);
             let center = Vec2::new(
                 x + signed_unit(hash) * 5.0,
@@ -1407,29 +1454,41 @@ fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
             if puddle_candidate(sample, hash) && puddle_location_is_clear(&nav, center) {
                 let half_x = 0.35 + unit(hash.rotate_left(9)) as f32 * 0.8;
                 let half_z = 0.22 + unit(hash.rotate_left(37)) as f32 * 0.55;
-                // Wound to face up. A puddle that faces down shines from every side.
-                let corners = [
-                    [center.x - half_x, center.y + half_z],
-                    [center.x + half_x, center.y + half_z],
-                    [center.x + half_x, center.y - half_z],
-                    [center.x - half_x, center.y - half_z],
-                ]
-                .map(|[x, z]| Vec3::new(x, cover.sample(x, z).ground_y + 0.018, z));
-                let heights = corners.map(|corner| corner.y);
+                // The ground at the corners of the plot it lies in.
+                let heights = [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]].map(|[x, z]| {
+                    let corner = center + Vec2::new(x * half_x, z * half_z);
+                    cover.sample(corner.x, corner.y).ground_y + 0.018
+                });
                 let low = heights.into_iter().fold(f32::INFINITY, f32::min);
                 let high = heights.into_iter().fold(f32::NEG_INFINITY, f32::max);
                 if high - low <= PUDDLE_FALL_M {
                     let y = sample.ground_y + 0.018;
                     centers.push(Vec3::new(center.x, y + 0.004, center.y));
-                    push_quad(
+                    let lies = |x: f32, z: f32| {
+                        let across = |row: usize| {
+                            heights[row] + (heights[row + 1] - heights[row]) * (x + 1.0) * 0.5
+                        };
+                        let y = across(0) + (across(2) - across(0)) * (z + 1.0) * 0.5;
+                        Vec3::new(center.x + x * half_x, y, center.y + z * half_z)
+                    };
+                    let [bend, lobe] = [13, 45].map(|k| unit(hash.rotate_left(k)) as f32 * TAU);
+                    let shore: [Vec3; PUDDLE_SHORE] = std::array::from_fn(|k| {
+                        let turn = TAU * k as f32 / PUDDLE_SHORE as f32;
+                        let reach = 0.80
+                            + 0.12 * (2.0 * turn + bend).sin()
+                            + 0.08 * (3.0 * turn + lobe).sin();
+                        lies(turn.cos() * reach, turn.sin() * reach)
+                    });
+                    push_round(
                         &mut positions,
                         &mut normals,
                         &mut uvs,
                         &mut colors,
                         &mut indices,
-                        corners,
-                        [1.0, 1.0, 1.0, 1.0],
-                        Vec3::Y,
+                        lies(0.0, 0.0),
+                        &shore,
+                        [1.0; 4],
+                        1.0,
                     );
                 }
             }
@@ -1485,7 +1544,8 @@ pub(super) fn update_weather_materials(
         &state.puddle_material,
         Color::srgba(0.10, 0.17, 0.20, weather.standing_water * 0.72),
     );
-    let mirrored = PUDDLES.at(daylight_in_steps(clock.as_deref()));
+    let lit = daylight_in_steps(clock.as_deref());
+    let mirrored = PUDDLES.at(lit);
     if materials
         .get(&state.puddle_material)
         .is_some_and(|puddle| puddle.reflectance != mirrored)
@@ -1503,15 +1563,28 @@ pub(super) fn update_weather_materials(
             *visibility = next;
         }
     }
+    // Nothing lights the rain. In the dark it would shine by itself. Half the colour is a
+    // fifth of the light.
+    let seen = 0.5 + 0.5 * lit;
     set_base_color_if_changed(
         &mut materials,
         &state.rain_material,
-        Color::srgba(0.70, 0.82, 0.92, 0.64 + weather.precipitation * 0.22),
+        Color::srgba(
+            0.70 * seen,
+            0.82 * seen,
+            0.92 * seen,
+            0.64 + weather.precipitation * 0.22,
+        ),
     );
     set_base_color_if_changed(
         &mut materials,
         &state.impact_material,
-        Color::srgba(0.67, 0.78, 0.86, 0.28 + weather.precipitation * 0.30),
+        Color::srgba(
+            0.67 * seen,
+            0.78 * seen,
+            0.86 * seen,
+            0.28 + weather.precipitation * 0.30,
+        ),
     );
     // Touch cloud handles here so asset loss is diagnosed by absence rather
     // than a stale resource; color itself is updated by `animate_sky`.
@@ -1647,6 +1720,7 @@ fn signed_unit(hash: u64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::mesh::VertexAttributeValues;
     use cathedral_sim::{WeatherConfig, WeatherKind, WeatherMode, WeatherTimeline};
 
     #[test]
@@ -1709,6 +1783,74 @@ mod tests {
         let mut faces = mesh.triangles().unwrap();
         assert!(faces.all(|face| face.normal().unwrap().y > 0.9));
         assert!(puddles.len() <= 720);
+
+        // The water ends in a shore with no corner to it, and none of it is outside the plot
+        // that was found clear.
+        let Some(VertexAttributeValues::Float32x4(colors)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
+            panic!("puddles without colours")
+        };
+        let Some(VertexAttributeValues::Float32x3(places)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("puddles without places")
+        };
+        const EACH: usize = 1 + 2 * PUDDLE_SHORE;
+        assert_eq!(places.len(), EACH * puddles.len());
+        for (puddle, center) in puddles.iter().enumerate() {
+            let of = puddle * EACH..(puddle + 1) * EACH;
+            for (k, (color, place)) in colors[of.clone()].iter().zip(&places[of]).enumerate() {
+                let out = k > PUDDLE_SHORE;
+                assert_eq!(color[3], if out { 0.0 } else { 1.0 });
+                let [x, y, z] = (Vec3::from(*place) - *center).abs().to_array();
+                assert!(x <= 1.15 && z <= 0.77 && y <= PUDDLE_FALL_M, "{place:?}");
+            }
+        }
+    }
+
+    /// The breadth of a drop as the eye sees it: a rod up close would be many times the
+    /// others, and it is never thinner than a millimetre and a half.
+    #[test]
+    fn a_drop_before_the_eye_is_no_rod() {
+        let seen = |away: f32| streak_half_width(away, 1.0) / away;
+        for away in [1.5, 3.0, 6.0, 12.0] {
+            assert!((0.8..1.2).contains(&(seen(away) / seen(9.0))), "{away} m");
+        }
+        assert!(0.016 / 1.5 > 5.0 * seen(9.0), "as it was");
+        assert!((streak_half_width(30.0, 1.0) - 0.016).abs() < 1e-6);
+        assert!(streak_half_width(0.1, 0.0) > 0.0015);
+    }
+
+    /// The ring of a drop faces up, is clear in the middle and ends in nothing.
+    #[test]
+    fn a_drop_leaves_a_ring() {
+        let (mut positions, mut normals, mut uvs) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut colors, mut indices) = (Vec::new(), Vec::new());
+        let around = ring(Vec3::Y, 0.2);
+        push_round(
+            &mut positions,
+            &mut normals,
+            &mut uvs,
+            &mut colors,
+            &mut indices,
+            Vec3::Y,
+            &around,
+            [1.0, 1.0, 1.0, 0.5],
+            0.0,
+        );
+        assert_eq!(positions.len(), 21);
+        assert_eq!([colors[0][3], colors[1][3], colors[11][3]], [0.0, 0.5, 0.0]);
+        let at = |k: u32| Vec3::from(positions[k as usize]);
+        let mut whole = 0.0;
+        for face in indices.chunks(3) {
+            let [a, b, c] = [at(face[0]), at(face[1]), at(face[2])];
+            let up = (b - a).cross(c - a).y * 0.5;
+            assert!(up > 0.0, "{face:?}");
+            whole += up;
+        }
+        // Nothing of the circle is left out and nothing is covered twice.
+        let circle = 0.5 * 10.0 * 0.04 * (TAU / 10.0).sin();
+        assert!((whole - circle).abs() < 1e-4, "{whole} of {circle}");
     }
 
     /// Water stands on the level streets and squares of the terraces, on their paving,

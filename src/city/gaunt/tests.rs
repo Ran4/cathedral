@@ -423,7 +423,7 @@ fn the_pack_is_whole_and_of_a_size_for_the_street() {
             );
             assert!((0.0..=1.0).contains(&light.x), "{name} at {place}");
             assert!((0.0..=1e5).contains(&light.y) && (0.0..=1e5).contains(&day));
-            let (low, high) = (vec3(-167.1, -0.8, -16.3), vec3(-155.1, 4.6, 29.9));
+            let (low, high) = (vec3(-167.1, -0.8, -16.3), vec3(-155.1, 4.6, 27.7));
             assert!(
                 place.cmpge(low).all() && place.cmple(high).all(),
                 "{name} at {place}"

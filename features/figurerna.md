@@ -1,4 +1,4 @@
-Status: 2026-12-24 · F1 och F2 finns i develop (36). F4, sakerna i händerna och hundarna ligger i 37. Händerna som gör något,
+Status: 2026-12-24 · F1 (`a8945d1`) och F2 (`75aeca7`) finns i develop. F4, sakerna i händerna och hundarna ligger i 37. Händerna som gör något,
 bönen och taket på formbyten är levererade till 38 och inte byggda än. Därefter är specen färdig. Det som medvetet
 lämnas, och det som ser sämst ut, står sist.
 

@@ -225,7 +225,10 @@ impl Stuff {
                 ..rubble.clone()
             }),
             rubble: materials.add(rubble),
+            // The pass that draws depth first knows nothing of the alpha in the corners. By this
+            // it leaves all the flags out, and those that are missing leave no hole.
             flags: materials.add(StandardMaterial {
+                base_color: Color::WHITE.with_alpha(lane::FAINT),
                 perceptual_roughness: 1.,
                 metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
                 reflectance: 0.15,
