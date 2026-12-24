@@ -196,4 +196,84 @@ def kettle():
     return Mesh(V, T, face_normals(V, T), np.column_stack([np.append(np.tile(turn, n), 0) * 0.3, np.append(np.repeat(np.arange(n), 32), n) * 0.08]))
 
 
-HATS = dict(hood=hood, coif=coif, brim=brimmed, kettle=kettle)
+def kerchief():
+    """A woman's linen: a square laid over the head, crossed under the chin and thrown back over the shoulders."""
+    n = 35
+    levels = np.arange(-184.0, 78.0, 4.0)
+    turn = np.linspace(0, 2 * np.pi, 73)[:-1]
+    D = np.column_stack([np.sin(turn), 0 * turn, np.cos(turn)])
+    # How far out the broadest heads and their hair stand, level by level.
+    solid = np.array([
+        cast(lambda P: union(block(P, 4.5), ellipsoid(P, (0, -4, -64), (50, 54, 44)), 26), np.tile([0, y, AXIS_F - 6.0], (72, 1)), D, 200, 5, 60)
+        for y in levels
+    ])
+    # Linen bridges what is hollow: from every point that holds it, it falls inwards only slowly.
+    gap = levels[:, None] - levels[None]  # how far the row lies over each other row
+    droop = np.where(gap <= 0, 0.36 * -gap, 1.6 * gap)
+    cloth = np.max(solid[None] - droop[..., None], axis=1)
+    k = np.exp(-0.5 * (gap / 7.0) ** 2)
+    cloth = (k / k.sum(1, keepdims=True)) @ cloth
+    wide = np.exp(-0.5 * (np.arange(-6, 7) / 1.6) ** 2)
+    cloth = sum(w * np.roll(cloth, s, 1) for w, s in zip(wide / wide.sum(), range(-6, 7)))
+
+    def reach(a, y):
+        """The cloth in a direction and at a height, folds and all."""
+        side = np.abs((a + np.pi) % (2 * np.pi) - np.pi)
+        j = np.interp(y, levels, np.arange(len(levels)))
+        j0 = np.minimum(j.astype(int), len(levels) - 2)
+        q = (a % (2 * np.pi)) / (2 * np.pi) * 72
+        q0 = q.astype(int) % 72
+        row = lambda r: cloth[r, q0] * (1 - q % 1) + cloth[r, (q0 + 1) % 72] * (q % 1)
+        r = row(j0) * (1 - (j - j0)) + row(j0 + 1) * (j - j0)
+        # Folds run from the temples down to where the ends cross, then lie round the neck.
+        drawn = np.sin(side * 6.5 - y * 0.05 + 0.6 * np.sin(y * 0.028)) + 0.5 * np.sin(side * 12 - y * 0.034 + 1.2)
+        r = r + 2.6 * drawn * smoothstep(0.80, 1.6, side) * smoothstep(48, -30, y) * smoothstep(-128, -96, y)
+        s = (a + np.pi) % (2 * np.pi) - np.pi
+        for level, thick, slant in ((-117, 6.0, 9), (-137, 9.0, -7), (-158, 8.0, 5)):
+            lie = level + slant * np.sin(s + 0.4) + 5 * np.sin(s * 2 + level) - 8 * np.cos(s / 2) ** 2
+            r = r + thick * np.exp(-(((y - lie) / 8.5) ** 2))
+        # Below them it spreads over the shoulders.
+        return r + smoothstep(-128, -184, y) * (16 + 3.0 * np.sin(s * 8 + 1.0) + 2 * np.sin(s * 13))
+
+    rows = [(-182, 0), (-173, 0), (-165, 0), (-157, 0), (-149, 0), (-141, 0), (-133, 0), (-125, 0), (-117, 0.34), (-107, 0.62), (-92, 0.82),
+            (-70, 0.95), (-46, 1.01), (-20, 1.03), (6, 1.00), (28, 0.90), (46, 0.72), (59, 0.48), (66, 0.26), (69, 0.0)]
+    t = np.linspace(0, 1, n)
+    P = []
+    for y, open_ in rows:
+        a = open_ + t * (2 * np.pi - 2 * open_)
+        level = np.full(n, float(y))
+        r = reach(a, level)
+        level = level - 20 * float(smoothstep(-150, -182, y)) * ((1 - np.cos(a)) / 2) ** 3  # a corner behind
+        P.append(np.column_stack([r * np.sin(a), level, AXIS_F - 6.0 + r * np.cos(a)]))
+
+    def crown(P):
+        x, y, f = P.T
+        return block(P, 5.2) - 0.7 * np.exp(-((x / 2.6) ** 2)) * smoothstep(66, 92, y)
+
+    a = t * 2 * np.pi
+    for lift in (0.70, 0.88, 1.08, 1.30, 1.45):
+        D = np.column_stack([np.cos(lift) * np.sin(a), np.full(n, np.sin(lift)), np.cos(lift) * np.cos(a)])
+        P.append(np.array([0, 20.0, AXIS_F]) + D * cast(crown, np.tile([0, 20.0, AXIS_F], (n, 1)), D, 200, 5, 80)[:, None])
+    tip = P[-1].mean(0) + [0, 0.5, 0]
+    V = np.concatenate(P + [tip[None]])
+    m = len(P)
+    T = np.concatenate([grid(m, n), [[(m - 1) * n + i, m * n, (m - 1) * n + i + 1] for i in range(n - 1)]])
+    parts = [finish(V, T)]
+    # The first and the last column are one seam under the chin: shade them as one.
+    N = parts[0].N[: m * n].reshape(m, n, 3)
+    shut = [k for k, (_, open_) in enumerate(rows) if open_ == 0] + list(range(len(rows), m))
+    N[shut, 0] = N[shut, -1] = (N[shut, 0] + N[shut, -1]) / np.linalg.norm(N[shut, 0] + N[shut, -1], axis=1, keepdims=True)
+    # The edge turned in, round the face and along the hem.
+    open_rows = [k for k, (_, open_) in enumerate(rows) if open_ > 0]
+    face = [open_rows[0] * n - n] + [k * n for k in open_rows] + [(open_rows[-1] + 1) * n] + [k * n + n - 1 for k in reversed(open_rows)]
+    for ids, turned, up in ((face, 9.0, 0.0), (list(range(n - 1)), 5.0, 5.0)):
+        edge = V[ids]
+        inner = edge.copy()
+        out = np.hypot(edge[:, 0], edge[:, 2] - AXIS_F)
+        inner[:, [0, 2]] = [0, AXIS_F] + (edge[:, [0, 2]] - [0, AXIS_F]) * (1 - turned / out)[:, None]
+        inner[:, 1] += up
+        parts.append(finish(np.concatenate([edge, inner]), grid(2, len(ids), wrap=True)))
+    return Mesh.join(parts)
+
+
+HATS = dict(hood=hood, coif=coif, brim=brimmed, kettle=kettle, kerchief=kerchief)
