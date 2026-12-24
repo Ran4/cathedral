@@ -726,7 +726,8 @@ pub(super) fn compose_environment(
         );
         // Others read the brightness as that of the sky, so it goes into the colour.
         let sun = lit * direct_light_transmission(cloud, storm);
-        let shade = shade_light(fraction, lit, sun, indoors) / ambient.brightness;
+        let clouds = smoothstep((cloud - 0.34) / (0.92 - 0.34)) * (1.0 - storm * 0.35);
+        let shade = shade_light(fraction, lit, sun, clouds, indoors) / ambient.brightness;
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     if let Some(mut clear) = clear_color {
@@ -878,6 +879,9 @@ fn solar_direction(fraction: f32) -> Vec3 {
 const DAY_SHADE: f32 = 6_400.0;
 const DUSK_SHADE: f32 = 8_000.0;
 const NIGHT_SHADE: f32 = 5_000.0;
+/// Under a closed sky by day it is the clouds that shine, from every side alike. Without
+/// them a wall was as dark in the rain at noon as at midnight.
+const CLOUD_SHADE: f32 = 12_000.0;
 /// What a room with lamps gets of that of the dark. Beside its lamps, whoever stands there
 /// would shine blue. By day it is as light as the street in the shade.
 const INDOORS: f32 = 0.25;
@@ -899,15 +903,19 @@ fn dusk(hour: f32) -> f32 {
 }
 
 /// The one gives way to the other as the sun goes down or the clouds close, so that the
-/// shade never grows darker than by night. Under the clouds of the day it is grey.
-fn shade_light(fraction: f32, lit: f32, sun: f32, indoors: f32) -> LinearRgba {
+/// shade never grows darker than by night. What the clouds keep of the `sun` they give back
+/// grey, as far as they are closed: `clouds` is 1 under a sky that is, and less in a storm.
+fn shade_light(fraction: f32, lit: f32, sun: f32, clouds: f32, indoors: f32) -> LinearRgba {
     let up = |hour: f32| solar_direction(hour / 24.0).y;
     let high = smoothstep((solar_direction(fraction).y - up(20.0)) / (up(17.0) - up(20.0)));
     let day = high * sun;
     let sight = DARK_SIGHT.mix(&LinearRgba::WHITE, lit);
     let sky = NIGHT_SHADE + (DUSK_SHADE - NIGHT_SHADE) * dusk(fraction * 24.0);
     let left = 1.0 - (1.0 - INDOORS) * indoors * (1.0 - lit);
-    THROWN_BACK * (DAY_SHADE * day) + sight * (sky * left * (1.0 - day))
+    let kept = high * (lit - sun).max(0.0) * clouds * (1.0 - indoors);
+    THROWN_BACK * (DAY_SHADE * day)
+        + sight * (sky * left * (1.0 - day))
+        + LinearRgba::WHITE * ((CLOUD_SHADE - sky) * kept)
 }
 
 fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {
