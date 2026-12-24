@@ -20,8 +20,9 @@ use crate::{
 
 /// Where the room begins to give way to its dusk, and where it has gone, in metres.
 pub(super) const BEYOND: [f32; 2] = [138.0, 165.0];
-/// What an eye out there makes of the room at noon, and what the lamps add at any hour.
-const DUSK: LinearRgba = LinearRgba::rgb(0.17, 0.115, 0.07);
+/// What an eye right before the door makes of the room at noon out there, and what the lamps add
+/// at any hour. It is darker than the room itself, or the door would look walled up.
+const DUSK: LinearRgba = LinearRgba::rgb(0.1, 0.068, 0.041);
 const LAMPS: LinearRgba = LinearRgba::rgb(0.02, 0.009, 0.003);
 
 #[derive(Component)]
@@ -84,8 +85,10 @@ pub(super) fn follow_fog(
     } else {
         Visibility::Hidden
     });
+    // From before the door one sees the bright floor, from beside only the dark piers.
+    let ahead = (eye.z / eye.length()).max(0.0);
     // The shader lays the fog over this once more. What is left of the dusk then is right.
-    let dusk = DUSK * day_share(clock.as_deref()) + LAMPS;
+    let dusk = DUSK * (day_share(clock.as_deref()) * ahead) + LAMPS;
     let mist = fog.color.to_linear() * (fogged * (1.0 - gone));
     let color = Color::from((mist + dusk * gone) * (1.0 / cover.max(1e-6)));
     let [r, g, b, _] = color.to_srgba().to_u8_array();
@@ -173,6 +176,10 @@ mod tests {
             let dusk = veil_from(vec3(-20.0, 26.0, 330.0), 700.0, lift).unwrap();
             assert!(dusk.alpha > 0.995 && dusk.red < 0.5, "{dusk:?}");
             assert!(dusk.red > dusk.green && dusk.green > dusk.blue, "{dusk:?}");
+            // From over the roofs beside the church the door is darker still.
+            let beside = veil_from(vec3(-190.0, 22.0, 150.0), 700.0, lift).unwrap();
+            assert!(beside.alpha > 0.995, "{beside:?}");
+            assert!(beside.red < 0.8 * dusk.red, "{beside:?} {dusk:?}");
             // It thins out towards the door and is not there within.
             let near = veil_from(vec3(2.0, 1.6, VEIL[1].z + 6.0), RAIN, lift);
             assert!(near.is_none_or(|veil| veil.alpha < 0.02), "{near:?}");
