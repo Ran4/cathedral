@@ -83,6 +83,23 @@ fn a_flight_below_a_street_needs_an_opening_there() {
     clearance(&flat.scene(), at, &mut scratch).unwrap();
 }
 
+/// A level flight meets a sloping street from above and from below.
+#[test]
+fn a_level_flight_hits_a_sloping_street_mid_leg() {
+    let h = Host::new(tile(Vec2::ZERO, 8.5, 0.25), CollisionWorld::default());
+    let scene = h.scene();
+    let e = expansion();
+    for way in [1., -1.] {
+        let at = vec3(-1.5 * way, 8.5 + e.y * way, 0.);
+        let out = go(&scene, at, Vec3::X * (3. * way), Mode::Fly);
+        let hit = out.hit.unwrap();
+        near(hit.time, (1.5 - e.x) / 3., 0.000003);
+        let normal = hit.normal * way;
+        assert!(normal.y > 0.95 && normal.x < -0.24, "{hit:?}");
+        assert!(out.footing.is_none());
+    }
+}
+
 #[test]
 fn mass_occupies_even_one_bit_at_the_corner_only() {
     // XZ triangle clipping widens the delivered f32 coordinates to f64.

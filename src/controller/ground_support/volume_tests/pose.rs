@@ -190,6 +190,27 @@ fn identified_contact_does_not_exempt_another_solid_at_the_same_level() {
     ));
 }
 
+/// Two floors that only lie side by side are not one. It takes a link to go on.
+#[test]
+fn a_level_neighbour_of_another_support_stops_the_walk() {
+    let h = Host::boxes(&[
+        (vec3(-2., -1., -2.), vec3(0., 0., 2.), Some(ROAD)),
+        (vec3(0., -1., -2.), vec3(2., 0., 2.), Some(DECK)),
+    ]);
+    let scene = h.scene();
+    for (support, x, other) in [(ROAD, -1., 1), (DECK, 1., 0)] {
+        let foot = rest(&scene, vec2(x, 0.), support).footing;
+        let at = vec3(x, expansion().y, 0.);
+        let out = go(&scene, at, vec3(-2. * x, -0.002, 0.), Mode::Walk(foot));
+        assert_eq!(
+            out.hit.unwrap().source,
+            Source::Solid(Collider::Box(other), Some(SolidId(other as u32)))
+        );
+        assert_eq!(out.footing.unwrap().support, support);
+        assert!(out.movement.position.x.abs() < expansion().x);
+    }
+}
+
 #[test]
 fn spawn_has_real_air_before_contact_even_when_both_y_values_are_low() {
     use crate::controller::{FIXED_HZ, GRAVITY, PLAYER_SPAWN};
@@ -242,5 +263,29 @@ fn door_read_never_recovers_the_pose_and_keeps_its_physical_identity() {
             Err(Fault::Occupied(blocked))
         );
         clearance(&h.scene(), at, &mut scratch).unwrap();
+    }
+}
+
+/// A gate that shuts on a walking body pushes it aside, and it stays on its feet.
+#[test]
+fn a_gate_that_shuts_on_a_walking_body_leaves_it_on_its_feet() {
+    let mut h = Host::boxes(&[(vec3(-2., -1., -2.), vec3(2., 0., 2.), Some(ROAD))]);
+    h.bind(Collider::Active(0), 1002, None);
+    let gate = [SolidBox {
+        min: vec3(-0.1, 0., -1.),
+        max: vec3(0.1, 4., 1.),
+    }];
+    let foot = rest(&h.scene(), vec2(0.125, 0.), ROAD).footing;
+    let shut = Scene {
+        active: &gate,
+        ..h.scene()
+    };
+    for (y, stands) in [(expansion().y, true), (2.4, false)] {
+        let out = go(&shut, vec3(0.125, y, 0.), Vec3::ZERO, Mode::Walk(foot));
+        let at = out.movement.position;
+        near(at.x, 0.1 + expansion().x, 0.000002);
+        assert_eq!(at.y, y);
+        assert_eq!(out.footing.is_some(), stands);
+        clearance(&shut, at, &mut Scratch::default()).unwrap();
     }
 }
