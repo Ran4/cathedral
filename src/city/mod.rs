@@ -8634,7 +8634,7 @@ const BATCH_TILE_M: f32 = 128.0;
 /// margins are generous because a 128 m tile's AABB center can sit ~90 m
 /// behind its nearest corner.
 fn detail_fade_range(name: &str) -> Option<VisibilityRange> {
-    const FINE: [&str; 12] = [
+    const FINE: [&str; 11] = [
         "Street props",
         "Laundry",
         "strung ",
