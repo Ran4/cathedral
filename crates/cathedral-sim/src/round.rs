@@ -8505,8 +8505,8 @@ fn choose_weather_shelter(
                             .is_none_or(|actor| !shelter.contains(actor.position_m()))
                 })
                 .count();
-            let taken = occupants_here + occupants_en_route + usize::from(kept);
-            if !hers && taken >= shelter.capacity {
+            let taken = occupants_here + occupants_en_route + usize::from(kept && !hers);
+            if taken >= shelter.capacity {
                 continue;
             }
         }

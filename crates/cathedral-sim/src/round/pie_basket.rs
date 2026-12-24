@@ -212,13 +212,17 @@ impl Round {
     }
 
     /// Whether `shelter` keeps a place for her: the bread awning, while she is out with the
-    /// basket and has not come in yet. All her pitches are farther from it than the market
-    /// folk stand, and they fill it in the first second of the rain.
+    /// basket in rain that she would come in from, and has not come in yet. All her pitches
+    /// are farther from it than the market folk stand, and they fill it in the first second.
     pub(super) fn keeps_dry(&self, world: &World, shelter: &str) -> bool {
+        let comes_in = |seller: &Character| {
+            let weather = world.current_weather;
+            !world.is_sheltered(seller.position_m())
+                && weather_shelter_threshold(seller, seller.id(), weather).is_some()
+        };
         let out = |time| {
-            let seller = self.peddling(world, time);
             self.pies.is_some_and(|visit| visit.current(time))
-                && seller.is_some_and(|seller| !world.is_sheltered(seller.position_m()))
+                && self.peddling(world, time).is_some_and(comes_in)
         };
         shelter == AWNING && world.current_time.is_some_and(out)
     }
@@ -356,9 +360,10 @@ mod tests {
         assert!(!visit.current(WorldTime::at_office(3, Office::Dayspring)));
     }
 
-    /// Nine of the market stand at the edge of the bread awning when the rain comes, and
-    /// they decide before her. Four of them get in, and the fifth place is hers. Without the
-    /// basket nothing is kept, and they take all five.
+    /// Nine merchants stand at the edge of the bread awning when the rain comes, and they
+    /// decide before her. Four of them get in, and the fifth place is hers. They take all
+    /// five without the basket, and in a drizzle that she does not mind. When they were there
+    /// before the basket, she does not come in as the sixth.
     #[test]
     fn the_bread_awning_keeps_a_place_while_the_basket_is_out() {
         let shelters = include_str!("../../../../assets/world/shelters.json");
@@ -368,23 +373,28 @@ mod tests {
         let time = clock.at(0.0);
         let seller = ActorId::from_raw(IDONEA);
         for nav in [nav(), NavData::terraced().unwrap()] {
-            let under_it = |basket_is_out: bool| {
+            let under_it = |kind, precipitation, basket_is_out: [bool; 2]| {
                 let mut world = World::new();
                 world.shelters = shelters.clone();
                 world.current_time = Some(time);
-                world.current_weather = Some(test_weather(WeatherKind::Downpour, 0.9));
+                world.current_weather = Some(test_weather(kind, precipitation));
                 let mut round = Round::default();
                 let edge = nav.node_point(631);
                 let market = (0..9).map(|n| (format!("wet{n}"), edge));
                 for (id, at) in market.chain([(IDONEA.to_owned(), Corner::Mouth.at())]) {
                     assert!(!world.shelters.is_sheltered(at), "{id}");
-                    world.add_character(person(&id, at, Some("baker"), Significance::Minor));
+                    let trade = if id == IDONEA {
+                        "market_seller"
+                    } else {
+                        "merchant"
+                    };
+                    world.add_character(person(&id, at, Some(trade), Significance::Minor));
                     round
                         .people
                         .insert(ActorId::from_raw(id), weather_person(at));
                 }
                 round.people.get_mut(&seller).unwrap().next_decision = 1.0;
-                round.pies = basket_is_out.then_some(Visit {
+                let visit = Visit {
                     day: time.day,
                     office: time.office,
                     basket: Basket {
@@ -392,10 +402,11 @@ mod tests {
                         stage: Stage::Selling,
                     },
                     since: 0.0,
-                });
+                };
                 let held = BTreeSet::new();
                 let mut nudges = Vec::new();
-                for now in [0.0, 1.0] {
+                for (now, out) in [0.0, 1.0].into_iter().zip(basket_is_out) {
+                    round.pies = out.then_some(visit);
                     run_ladder(
                         &mut round,
                         &mut world,
@@ -410,8 +421,11 @@ mod tests {
                 let others = round.people.keys().filter(|id| **id != seller);
                 (dry(&seller), others.filter(|id| dry(id)).count())
             };
-            assert_eq!(under_it(true), (true, 4));
-            assert_eq!(under_it(false), (false, 5));
+            let (rain, drizzle) = (WeatherKind::Downpour, WeatherKind::Drizzle);
+            assert_eq!(under_it(rain, 0.9, [true, true]), (true, 4));
+            assert_eq!(under_it(rain, 0.9, [false, false]), (false, 5));
+            assert_eq!(under_it(drizzle, 0.15, [true, true]), (false, 5));
+            assert_eq!(under_it(rain, 0.9, [false, true]), (false, 5));
         }
     }
 
