@@ -18,7 +18,7 @@ LEATHER = np.array([92, 74, 58.0])
 DARK_LEATHER = np.array([62, 50, 41.0])
 LINEN = np.array([156, 146, 127.0])
 ROPE = np.array([150, 126, 88.0])
-FUR = np.array([150, 134, 112.0])
+FUR = np.array([112, 95, 76.0])
 MUD = np.array([0.62, 0.53, 0.42])
 
 

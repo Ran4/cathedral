@@ -564,7 +564,7 @@ class Figure:
         for shift in shifts:
             y = BELT + 6 - long * (1 - shift / 60) * k
             turn = np.arctan2(x + shift, front)
-            mid = self.skirt_point(np.full(6, turn), np.maximum(y, c.hem + 20), 14.0 if c.apron else 9.0)
+            mid = self.skirt_point(np.full(6, turn), np.maximum(y, c.hem + 20), 14.0 if c.apron else 12.0)
             mid[:, 1] = y
             if kind == "sash":  # it leaves the knot narrow and falls apart in folds
                 breadth = wide * (0.45 + 0.75 * k**0.7)[:, None]
