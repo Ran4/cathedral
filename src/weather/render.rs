@@ -1369,8 +1369,8 @@ fn push_quad(
     indices.extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
 }
 
-/// A drop is a streak as wide as two pixels of the screen, wherever it falls. A drop with
-/// a breadth of its own was a rod in front of the eye.
+/// A drop is a pixel or two wide on the screen, and thinner far away. A drop with a breadth
+/// of its own was a rod in front of the eye.
 fn streak_half_width(away: f32, intensity: f32) -> f32 {
     (away * 0.0011).clamp(0.0016, 0.006 + intensity * 0.010)
 }
@@ -1563,8 +1563,9 @@ pub(super) fn update_weather_materials(
             *visibility = next;
         }
     }
-    // Nothing lights the rain. In the dark it would shine by itself.
-    let seen = 0.4 + 0.6 * lit;
+    // Nothing lights the rain. In the dark it would shine by itself. Half the colour is a
+    // fifth of the light.
+    let seen = 0.5 + 0.5 * lit;
     set_base_color_if_changed(
         &mut materials,
         &state.rain_material,
