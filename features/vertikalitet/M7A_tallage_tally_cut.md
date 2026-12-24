@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Del 1–7 finns i develop (40) och är sedda i spelet. Kvar: magasinets gavel (42) och fartmätning.
+Status: 2026-12-24 · Del 1–7 finns i develop (40) och är sedda i spelet. Magasinets gavel kom i 42. Kvar: fartmätning.
 
 # M7A · Tally Bridge och Tallage
 

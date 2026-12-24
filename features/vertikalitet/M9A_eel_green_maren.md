@@ -1,4 +1,4 @@
-Status: ARBETAR 2026-12-24 · gren `vertical/t10-maren` · Saint Marens kyrka och kyrkogård först, därefter Maren's Green. **Eel Bridge ingår inte längre**, den tas senare. Steg 1 är skrivet i Rust men inte byggt än.
+Status: 2026-12-24 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42) och är sedda i spelet. Eel Bridge är skriven till bygge 43 (`vertical/t10-alder`). Kvar: Maren's Green och fartmätning.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 

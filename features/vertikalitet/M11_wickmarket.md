@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Första omgången finns i develop (40) och är sedd i spelet. Andra omgången, med torgets högra sida, är levererad på vertical/t10-wickmarket men inte byggd eller sedd i spelet. Kvar: fartmätning.
+Status: 2026-12-24 · Båda omgångarna finns i develop (40 och 42) och är sedda i spelet. Kvar: fartmätning.
 
 # M11 steg 4 · The Wickmarket, ljusstöparnas torg
 
