@@ -29,12 +29,14 @@ const PLACE: Vec2 = vec2(-17.5, 248.5);
 /// Candles, ropes and irons are gone where nobody can tell them any more.
 const FAR_M: std::ops::Range<f32> = 95.0..110.0;
 
-/// What stands elsewhere in the city that climbs: from where, how high, and how far away. The
-/// stall before the great stair goes with its solid (`terrain_trial/stalls.rs`), and the bench
-/// under the gate stands in from the rail along the edge of the street.
-const MOVED: [(Rect, f32, Vec2); 2] = [
+/// What stands elsewhere in the city that climbs: from where, how high, and how far away. It
+/// goes up or down with the street there. The stall before the great stair goes with its solid
+/// (`terrain_trial/stalls.rs`), the bench under the gate and its fire stand in from the rail
+/// along the edge of the street, and the booth at the gate only goes down with the street.
+const MOVED: [(Rect, f32, Vec2); 3] = [
     (area([-14.2, 224.2], [-6.9, 229.6]), 3.6, vec2(5.972, 0.016)),
-    (area([-22.2, 274.2], [-20.6, 277.72]), 1.75, vec2(1.05, 0.0)),
+    (area([-22.2, 274.2], [-20.6, 277.68]), 1.75, vec2(1.05, 0.0)),
+    (area([-12.38, 276.1], [-10.22, 277.78]), 3.6, Vec2::ZERO),
 ];
 
 /// A roof that keeps the rain off: its middle, half its size, how it is turned about Y in

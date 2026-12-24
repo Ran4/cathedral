@@ -27,8 +27,9 @@ def build(k):
     # Two piers on the edge of the street, and between them a beam that bears the rest.
     for z0, z1 in ((277.75, 278.45), (283.6, 284.35)):
         g_ = at(PIER, (z0 + z1) / 2)
-        k.pier(g_, 0.84, z1 - z0, (-1.5, 3.2), STONE * 0.62, soot=0.55)
-        k.solid(g_, (-0.42, 0.42), (-(z1 - z0) / 2, (z1 - z0) / 2), (-1.5, 3.2))
+        # The foot goes down past the terrace wall that the street has here in the city that climbs.
+        k.pier(g_, 0.84, z1 - z0, (-2.4, 3.2), STONE * 0.62, soot=0.55)
+        k.solid(g_, (-0.42, 0.42), (-(z1 - z0) / 2, (z1 - z0) / 2), (-2.4, 3.2))
     k.beam(p(PIER, 3.36, 277.8), p(PIER, 3.36, 284.45), 0.4, 0.34, OAK, chip=0.03, cut=1.6)
     # Corbels in the wall across the street, and a beam on them.
     for z in (278.4, 280.4, 282.4, 284.1):
@@ -170,8 +171,8 @@ def bench(k):
     rail here, and `wickmarket.rs` moves what stands on the ground a metre in."""
     r = k.r
     pentice(k)
-    b = at(-21.5, 276.7, 90)  # Its X runs north, its front looks east.
-    k.table(b, 1.9, 1.02, 0.9, OAK * 0.9)
+    b = at(-21.5, 276.68, 90)  # Its X runs north, its front looks east.
+    k.table(b, 1.84, 1.02, 0.9, OAK * 0.9, foot=-0.15)
     k.solid(b, (-0.9, 0.9), (-0.5, 0.35), (0.9, 1.6))
     k.pan(b.on(-0.32, 0.9, 0.06), 0.42, 0.17, WAX * 1.04, n=22)
     # The tapers of the last dip hang from their rods over the pan.
@@ -216,5 +217,6 @@ def pentice(k):
     k.beam(f.at(x0, 3.1, 275.8), f.at(x1, 3.1, 275.8), 0.13, 0.15, BLACK * 1.2, chip=0.012, cut=1.2)
     for x in (x0 + 0.3, x1 - 0.3):
         k.pole(f.at(x, 4.6, z1 - 0.05), f.at(x, low + 0.1, z0 + 0.35), 0.016, IRON, k.iron, 5, 1.0, ends=False)
+    k.solid(f, (x0, x1), (z0, z1), (low - 0.2, high))
     for z, y, n, long, thick in ((274.25, 2.72, 22, 0.62, 0.024), (274.95, 2.78, 20, 0.5, 0.019), (275.75, 2.9, 22, 0.66, 0.026), (276.5, 3.0, 20, 0.6, 0.02)):
         k.broach(f.at(x0 + 0.15, y, z), f.at(-20.35, y, z), n, long, thick, WAX * r.uniform(0.85, 1.1))

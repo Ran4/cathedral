@@ -585,7 +585,7 @@ class Works(Kit):
             for a, b in zip(ring, ring[1:]):
                 self.pole(a, b, thick, base, self.rope_batch, 5, 1.0, ends=False, spread=0.05)
 
-    def table(self, f, wide, deep, high, base=OAK, solid=True, drips=True, legs=True):
+    def table(self, f, wide, deep, high, base=OAK, solid=True, drips=True, legs=True, foot=0.0):
         """Heavy planks on trestles, with what has run over the edge for years."""
         r = self.r
         n = max(2, round(deep / 0.26))
@@ -595,12 +595,12 @@ class Works(Kit):
         if legs:
             for x in (-wide / 2 + 0.22, wide / 2 - 0.22):
                 for s in (-1, 1):
-                    self.beam(f.at(x, 0, s * deep * 0.46), f.at(x, high - 0.07, s * deep * 0.34), 0.1, 0.1, base, chip=0.01)
+                    self.beam(f.at(x, foot, s * deep * 0.46), f.at(x, high - 0.07, s * deep * 0.34), 0.1, 0.1, base, chip=0.01)
                 self.beam(f.at(x, high * 0.42, -deep * 0.42), f.at(x, high * 0.42, deep * 0.42), 0.07, 0.09, base, chip=0)
         if drips:
             self.drips(f, wide, high, deep / 2 + 0.005)
         if solid:
-            self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, high))
+            self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, high))
 
     def drips(self, f, wide, high, z, base=TALLOW, share=0.6):
         """Runs of wax down a front edge."""

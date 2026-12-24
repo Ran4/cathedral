@@ -394,27 +394,34 @@ fn nothing_low_is_only_a_picture() {
 /// can reach has the ground under it.
 #[test]
 fn all_of_it_stands_on_the_ground_of_both_cities() {
+    let pack = pack();
     for (city, view, _) in cities() {
         let trial = view.as_ref();
         let level = trial.map_or(0.0, |view| view.ground(PLACE));
-        let ground = |x: f32, z: f32| trial.map_or(0.0, |view| view.ground(vec2(x, z))) - level;
-        for solid in solids(trial).iter().filter(|s| s.low < 0.3) {
+        for solid in pack.solids.iter().filter(|s| s.low < 0.3) {
             let count = solid.ring.len() as f32;
             let middle = solid.ring.iter().map(|&p| Vec2::from(p)).sum::<Vec2>() / count;
-            let from = solids(None);
-            let home = from.iter().any(|s| s.ring == solid.ring);
-            let lift = if home || trial.is_none() {
-                0.0
-            } else {
-                ground(middle.x, middle.y)
-            };
-            // The piers of the gate go deep, for the street falls away beside them.
-            let rise = ground(middle.x, middle.y) - lift;
+            let by = moved(trial, middle.x, solid.low, middle.y);
+            let at = PLACE + middle + by.xz();
+            let ground = trial.map_or(0.0, |view| view.ground(at)) - level;
+            // How far the street is over the foot of it. Stones and posts go a little into it.
+            let over = ground - (solid.low + by.y);
             assert!(
-                rise < 0.06 && rise > solid.low.min(-0.2) - 0.05,
-                "{city:?}: {rise} at {middle} under {}",
-                solid.low
+                (-0.06..0.12).contains(&over) || solid.low < -0.1 && over > -0.05,
+                "{city:?}: {over} at {at}"
             );
+        }
+        // Whatever is moved is moved whole.
+        for Batch { name, mesh, .. } in &pack.batches {
+            let by = |k: u32| {
+                let [x, y, z] = mesh.positions[k as usize];
+                moved(trial, x, y, z)
+            };
+            let torn = mesh.indices.chunks_exact(3).find(|face| {
+                let by = [by(face[0]), by(face[1]), by(face[2])];
+                by[0] != by[1] || by[0] != by[2]
+            });
+            assert!(torn.is_none(), "{city:?}: {name} is torn at {torn:?}");
         }
         let Some(view) = trial else {
             continue;
