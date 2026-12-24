@@ -652,6 +652,11 @@ def left(w):
     s.panel(inner, (0, inner.length), (crown, upper_top), 0, cell=1.2, uneven=0, base=WARM * 0.85)
     for a, b in ((0, end - mid - half), (end - mid + half, inner.length)):
         s.panel(inner, (a, b), (DEEP, crown), 0, cell=1.2, uneven=0, base=WARM * 0.85)
+    # Its west end stands clear of the shed.
+    gap = Wall.between((SHED_X, LEFT_BACK), (SHED_X, LEFT_Z + 0.2))
+    s.panel(gap, (0, gap.length), (3.0, upper_top + 0.1), 0, base=WARM * 0.84, cell=0.6)
+    s.rough.flat(gap, [(0, upper_top + 0.1), (gap.length, upper_top + 0.1), (0, upper_top + 1.0)], 0)
+    boards(w, gap.moved(d=0.02), (gap.length - 0.45, gap.length + 0.16), (top + 0.1, loft), 0, GREY_OAK * 0.55)
     lean = [(SHED_X - 0.2, upper_top + 0.1, LEFT_Z + 0.5), (-8.8, upper_top + 0.1, LEFT_Z + 0.5), (-8.8, upper_top + 1.0, LEFT_BACK - 0.2), (SHED_X - 0.2, upper_top + 1.0, LEFT_BACK - 0.2)]
     w.slate.brush = vec(0.95, 0.93, 0.9)
     w.slate.quad(*lean)
@@ -963,15 +968,15 @@ def goods(w):
         y = 0.12 + 0.17 * (k // 4)
         x = -10.35 + 0.23 * (k % 4) + 0.1 * (k // 4)
         j.beam(vec(x, y, -2.6 + 0.06 * (k % 3)), vec(x + 0.05 * (k % 2), y + 0.01, -1.05 + 0.11 * (k % 4)), 0.19, 0.15, GREY_OAK * 0.55, chip=0.015)
-    w.box((-10.5, -9.35), (LEFT_Z, -0.85), (DEEP, 0.62))
+    w.box((-10.5, -9.35), (LEFT_Z, -0.68), (DEEP, 0.62))
     # On the right: stakes in a bundle, barrels, a basket and firewood under the jetty.
     side = foot[3]
     for k in range(15):
-        t = 0.55 + 0.055 * (k % 8) + s.r.uniform(-0.02, 0.02)
+        t = 0.95 + 0.055 * (k % 8) + s.r.uniform(-0.02, 0.02)
         base = side.at(t, -0.05, 0.28 + 0.09 * (k // 8))
         j.round(base, side.at(t + s.r.uniform(-0.08, 0.10), s.r.uniform(1.35, 1.9), 0.07 + 0.07 * (k // 8)), 0.032, 0.018, n=6, base=GREY_OAK * s.r.uniform(0.4, 0.75))
-    a, b, c, d = side.at(0.4, 0, 0.05), side.at(0.4, 0, 0.5), side.at(1.15, 0, 0.5), side.at(1.15, 0, 0.05)
-    w.solid([(p[0], p[2]) for p in (a, b, c, d)], (DEEP, 1.7))
+    a, b, c, d = side.at(0.8, 0, 0.05), side.at(0.8, 0, 0.5), side.at(1.55, 0, 0.5), side.at(1.55, 0, 0.05)
+    w.solid([(p[0], p[2]) for p in (a, b, c, d)], (DEEP, 1.95))
     for x, z, r, h in ((16.35, -1.95, 0.36, 0.95), (15.5, -2.05, 0.34, 0.9), (16.45, -1.15, 0.33, 0.86)):
         barrel(w, vec(x, 0, z), r, h)
         w.box((x - r, x + r), (z - r, z + r), (DEEP, h))

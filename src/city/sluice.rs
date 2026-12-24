@@ -128,10 +128,7 @@ fn pack() -> Pack {
 /// How high the front and the back stand.
 fn levels(trial: Option<&View>) -> [f32; 2] {
     trial.map_or([0.0; 2], |view| {
-        [
-            view.ground(PLACE + vec2(0.0, 0.05)),
-            view.town_lift(HOUSE),
-        ]
+        [view.ground(PLACE + vec2(0.0, 0.05)), view.town_lift(HOUSE)]
     })
 }
 
@@ -156,10 +153,7 @@ pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     }
     if let Some(view) = trial {
         for ([from, to], top) in slabs(&|at| view.ground(at)) {
-            world.add_box(
-                vec3(from.x, top - 1.0, from.y),
-                vec3(to.x, top, to.y),
-            );
+            world.add_box(vec3(from.x, top - 1.0, from.y), vec3(to.x, top, to.y));
         }
     }
 }
@@ -198,7 +192,11 @@ fn paving(ground: &dyn Fn(Vec2) -> f32) -> MeshData {
             for j in 0..count.y {
                 let ring = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
                 let normal = (ring[1] - ring[0]).cross(ring[3] - ring[0]);
-                mesh.quad(ring, normal, ring.map(|p| p.xz() / FLOOR_TEXTURE_SPAN_METERS));
+                mesh.quad(
+                    ring,
+                    normal,
+                    ring.map(|p| p.xz() / FLOOR_TEXTURE_SPAN_METERS),
+                );
             }
         }
     }

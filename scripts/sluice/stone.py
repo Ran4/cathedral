@@ -96,12 +96,16 @@ class Batch:
         self.face([a, b, c, d], np.cross(b - a, d - a), flat)
 
     def arrays(self):
+        p, i = np.array(self.p).reshape(-1, 3), np.array(self.i, int).reshape(-1, 3)
+        # Pieces that a curve left without any area.
+        a, b, c = (p[i[:, k]] for k in range(3))
+        i = i[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-6]
         return dict(
             p=np.array(self.p, np.float32).reshape(-1, 3),
             n=np.array(self.n, np.float32).reshape(-1, 3),
             uv=np.array(self.uv, np.float32).reshape(-1, 2),
             c=np.array([(*c, 1.0)[:4] for c in self.c], np.float32).reshape(-1, 4),
-            i=np.array(self.i, np.uint32).reshape(-1, 3),
+            i=i.astype(np.uint32),
         )
 
 
@@ -399,8 +403,8 @@ def chain(smith, iron, a, b, link=0.13, bar=0.016, base=(1, 1, 1)):
         mid = a + (b - a) * (k + 0.5) / n
         side = (x if k % 2 else y) * link * 0.27
         half = axis * link * 0.5
-        ring = [mid - half + side * 0.5, mid - half * 0.5 + side, mid + half * 0.5 + side, mid + half + side * 0.5,
-                mid + half - side * 0.5, mid + half * 0.5 - side, mid - half * 0.5 - side, mid - half - side * 0.5]
+        ring = [mid - half, mid - half * 0.55 + side, mid + half * 0.55 + side,
+                mid + half, mid + half * 0.55 - side, mid - half * 0.55 - side]
         for p, q in zip(ring, ring[1:] + ring[:1]):
             smith.round(p, q, bar, n=4, base=base, batch=iron, ends=False)
 
