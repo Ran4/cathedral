@@ -14,8 +14,9 @@ use bevy::prelude::*;
 use crate::ground::Land;
 
 /// Lamp glow reaches this far; well under the chandelier's 23 m so the light
-/// budget stays sane with four posts to a square.
-const LAMP_LIGHT_RANGE_M: f32 = 18.0;
+/// budget stays sane with four posts to a square, and hardly to the far side of
+/// a house: no wall holds it back.
+const LAMP_LIGHT_RANGE_M: f32 = 10.0;
 /// A burning wick behind horn panes, seen at daylight exposure: from three metres up it
 /// takes this much to lay a pool of warmth four metres wide on the paving. The squares
 /// stay dark between the posts.

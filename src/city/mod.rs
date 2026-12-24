@@ -1406,7 +1406,7 @@ fn build_buildings(
             ),
         }
         foot.settle_rooms(&mut rooms, first_room);
-        candles.record(building, base_y, &windows);
+        candles.record(building, base_y, lift(&building.id), &windows);
         // Keep local floor, opening, glazing and collider classification intact.
         // The solids are lifted by themselves below.
         if let Some(parcel) = parcel {

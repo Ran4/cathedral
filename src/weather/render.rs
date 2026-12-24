@@ -698,7 +698,7 @@ pub(super) fn compose_environment(
         );
         // Others read the brightness as that of the sky, so it goes into the colour.
         let sun = lit * direct_light_transmission(cloud, storm);
-        let shade = shade_light(fraction, sun) / ambient.brightness;
+        let shade = shade_light(fraction, lit, sun) / ambient.brightness;
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     if let Some(mut clear) = clear_color {
@@ -850,12 +850,13 @@ const THROWN_BACK: LinearRgba = LinearRgba::rgb(1.121, 0.986, 0.762);
 const DARK_SIGHT: LinearRgba = LinearRgba::rgb(0.62, 1.02, 1.87);
 
 /// The one gives way to the other as the sun goes down or the clouds close, so that the
-/// shade never grows darker than by night.
-fn shade_light(fraction: f32, sun: f32) -> LinearRgba {
+/// shade never grows darker than by night. Under the clouds of the day it is grey.
+fn shade_light(fraction: f32, lit: f32, sun: f32) -> LinearRgba {
     let up = |hour: f32| solar_direction(hour / 24.0).y;
     let high = smoothstep((solar_direction(fraction).y - up(20.0)) / (up(17.0) - up(20.0)));
     let day = high * sun;
-    THROWN_BACK * (DAY_SHADE * day) + DARK_SIGHT * (NIGHT_SHADE * (1.0 - day))
+    let sight = DARK_SIGHT.mix(&LinearRgba::WHITE, lit);
+    THROWN_BACK * (DAY_SHADE * day) + sight * (NIGHT_SHADE * (1.0 - day))
 }
 
 fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {

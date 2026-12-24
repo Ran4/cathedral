@@ -349,7 +349,16 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
             let level = light.luminance();
             assert!(level > 0.99 * NIGHT_SHADE, "{name} {hour}: {level}");
             let dark = !(5.0..20.0).contains(&hour);
-            assert!(!dark || light.blue > light.red, "{name} {hour}: {light:?}");
+            assert!(
+                !dark || light.blue > 2.0 * light.red,
+                "{name} {hour}: {light:?}"
+            );
+            assert!(
+                hour != 12.0 || light.blue < 1.3 * light.red,
+                "{name}: {light:?}"
+            );
+            let sky = app.world().resource::<GlobalAmbientLight>().brightness;
+            assert!(sky <= 110.0, "others read this as the sky, {hour}: {sky}");
             if name == "clear" {
                 assert!(level < 1.1 * DAY_SHADE, "{hour}: {level}");
                 // From noon on it only gets darker, and never at one stroke.
@@ -360,6 +369,4 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
             }
         }
     }
-    let ambient = app.world().resource::<GlobalAmbientLight>();
-    assert!(ambient.brightness < 110.0, "others read this as the sky");
 }
