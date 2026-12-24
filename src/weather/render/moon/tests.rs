@@ -418,4 +418,23 @@ fn the_sun_is_not_seen_through_a_closed_sky() {
     assert_eq!(last, 0.0);
     let light = app.world().get::<DirectionalLight>(key).unwrap();
     assert!(light.illuminance > 0.0, "the day itself goes on");
+
+    // Half of it shines through broken clouds in the evening. None of it is left in the moon.
+    let broken = WeatherSample {
+        cloud_cover: 0.48,
+        ..WeatherSample::CLEAR
+    };
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(broken, 15.25);
+    app.insert_resource(clock(2, 20.9));
+    for _ in 0..200 {
+        app.update();
+    }
+    let disc = |app: &App| app.world().get::<SunDisk>(key).map(|disk| disk.intensity);
+    let evening = disc(&app).expect("clouds before the sun");
+    assert!((0.2..0.8).contains(&evening), "{evening}");
+    app.insert_resource(clock(2, 22.0));
+    app.update();
+    assert_eq!(disc(&app), Some(0.0));
 }
