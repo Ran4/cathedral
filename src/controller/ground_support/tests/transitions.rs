@@ -247,10 +247,6 @@ fn coplanar_one_way_link_does_not_imply_return_or_vertical_teleportation() {
     );
     assert_eq!(up.movement.position, b.at);
     let at = centre(Vec2::ZERO, b.at.y);
-    assert!(matches!(
-        probe(&scene, at, None, &mut Scratch::default()),
-        Err(Fault::Ambiguous(..))
-    ));
     assert_eq!(Pose::at(&scene, at, ROAD).foot.support, ROAD);
     assert_eq!(Pose::at(&scene, at, DECK).foot.support, DECK);
 }
@@ -371,7 +367,7 @@ fn the_rear_edge_exactly_tangent_at_tick_end_hands_over_with_direction() {
 }
 
 #[test]
-fn the_street_grade_mark_is_diagnostic_and_the_tether_still_precedes_the_wall() {
+fn the_tether_still_precedes_the_wall_on_a_steep_street() {
     let mut world = CollisionWorld::default();
     world.add_box(vec3(0., 3., -4.), vec3(0.01, 12., 4.));
     let f = Fixture::new(
@@ -396,7 +392,6 @@ fn the_street_grade_mark_is_diagnostic_and_the_tether_still_precedes_the_wall() 
     );
     assert!(out.hit.is_none() && out.movement.contacts.ground);
     assert_eq!(out.movement.position.xz(), (start.at + delta).xz());
-    assert!(scratch.stats.street_over_012 && !scratch.stats.ramp_over_016);
     let pulled =
         controller::tethered_delta(start.at, Vec3::ZERO, Some((start.at + Vec3::X * 6., 1.)));
     let out = checked(
@@ -412,33 +407,29 @@ fn the_street_grade_mark_is_diagnostic_and_the_tether_still_precedes_the_wall() 
     assert!(out.movement.contacts.blocked_x);
 }
 
+/// The deck and the stone before it are one support, level with each other. The
+/// link leads up to the deck, a metre and a half behind the front of the stone.
 #[test]
 fn a_link_later_in_the_sweep_cannot_authorize_an_unrelated_earlier_riser() {
-    let mut world = CollisionWorld::default();
-    world.add_box(vec3(0., 0., -2.), vec3(4., 0.175, 2.));
-    let mut f = Fixture::new(plane(0.), world);
-    f.bind(Collider::Box(0), 100, Some(DECK));
-    for (x, allowed) in [(0.8, false), (0., true)] {
-        f.bindings
-            .connect(&[Passage {
-                id: LinkId(1),
-                from: ROAD,
-                to: DECK,
-                kind: EdgeKind::Stair,
-                a: vec2(x, 1.),
-                b: vec2(x, -1.),
-            }])
-            .unwrap();
+    for stone in [true, false] {
+        let mut world = CollisionWorld::default();
+        if stone {
+            world.add_box(vec3(-1.5, 0., -2.), vec3(0., 0.175, 2.));
+        }
+        let mut f = Fixture::new(joined(EdgeKind::Stair, 0.175, true, 0.), world);
+        if stone {
+            f.bind(Collider::Box(0), 100, Some(DECK));
+        }
         let scene = f.scene();
-        let start = Pose::on(&scene, vec2(-1., 0.25), ROAD);
-        let out = start.walk(&scene, Vec2::X * 2., &mut Scratch::default());
+        let start = Pose::on(&scene, vec2(-2.5, 0.25), ROAD);
+        let out = start.walk(&scene, Vec2::X * 2.6, &mut Scratch::default());
         assert_eq!(
             out.footing.unwrap().support,
-            if allowed { DECK } else { ROAD }
+            if stone { ROAD } else { DECK }
         );
         near(
             out.movement.position.x,
-            if allowed { 1. } else { -expansion().x },
+            if stone { -1.5 - expansion().x } else { 0.1 },
             0.000001,
         );
     }

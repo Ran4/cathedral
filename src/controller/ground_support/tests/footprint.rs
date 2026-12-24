@@ -72,7 +72,12 @@ fn moving_face_extrema_match_clipped_polygons_including_edge_only_overlap() {
         ] {
             let band = p.band(0, start, d).unwrap();
             let mut pieces = vec![];
-            band.emit(ROAD, &mut pieces);
+            let owner = Footing {
+                support: ROAD,
+                bearing: Face::Triangle(0),
+                via: None,
+            };
+            band.emit(owner, &mut pieces);
             for k in 0..=127 {
                 let t = f64::from(k) / 127.;
                 let q = start + d * t;
@@ -103,7 +108,6 @@ fn height_point_footprint_eye_and_head_are_distinct() {
         .unwrap()
         .unwrap();
     near(sample.world_y as f32, 3.24, 0.000001);
-    near(s.ground_y, 3.26112, 0.000001);
     near(s.body_y, 4.16312, 0.000001);
     near(s.body_y + EYE_OFFSET, 4.81312, 0.000001);
     near(s.body_y + expansion().y, 5.06512, 0.000001);

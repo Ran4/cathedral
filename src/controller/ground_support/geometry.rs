@@ -139,10 +139,6 @@ impl Panel {
     }
 
     pub fn band(&self, id: u32, q: DVec2, d: DVec2) -> Option<Band> {
-        self.clip(Source::Surface(id), q, d)
-    }
-
-    pub fn clip(&self, source: Source, q: DVec2, d: DVec2) -> Option<Band> {
         let mut time = Interval::FULL;
         let r = f64::from(expansion().x);
         let Bounds { lo, hi } = self.bounds;
@@ -161,10 +157,8 @@ impl Panel {
         }
 
         let mut band = Band {
-            source,
-            can_bear: true,
+            id,
             time,
-            grade: self.gradient.length(),
             top: [Line::default(); 8],
             bottom: [Line::default(); 8],
             count: 0,
@@ -215,12 +209,9 @@ impl Panel {
 
 #[derive(Debug)]
 pub(super) struct Band {
-    pub source: Source,
-    // The part of a clipped wall outside its walk cannot acquire the
-    // walk's permission just because both volumes have the same solid id.
-    pub can_bear: bool,
+    /// The triangle.
+    pub id: u32,
     pub time: Interval,
-    pub grade: f64,
     top: [Line; 8],
     bottom: [Line; 8],
     count: usize,
@@ -232,41 +223,8 @@ impl Band {
         self.bottom_count = 0;
     }
 
-    pub fn with_underside(mut self, bottom: Self) -> Self {
-        self.bottom = bottom.bottom;
-        self.bottom_count = bottom.bottom_count;
-        self
-    }
-
-    pub fn wall(source: Source, time: Interval, bottom: f32, top: &[Line]) -> Self {
-        let mut band = Self {
-            source,
-            can_bear: false,
-            time,
-            grade: 0.,
-            top: [Line::default(); 8],
-            bottom: [Line::default(); 8],
-            count: top.len(),
-            bottom_count: 1,
-        };
-        band.top[..top.len()].copy_from_slice(top);
-        band.bottom[0].y = f64::from(bottom);
-        band
-    }
-
-    pub fn footing(&self, scene: &Scene<'_>) -> Option<Footing> {
-        if !self.can_bear {
-            return None;
-        }
-        match self.source {
-            Source::Surface(id) => Some(Footing {
-                support: scene.street.triangles()[id as usize].support,
-                bearing: Face::Triangle(id),
-                via: None,
-            }),
-            Source::Solid(key, _) => scene.solid_footing(key),
-            Source::Edge(_) => None,
-        }
+    pub fn source(&self) -> Source {
+        Source::Surface(self.id)
     }
 
     pub fn upper(&self, t: f64) -> f64 {
@@ -283,17 +241,7 @@ impl Band {
             .fold(f64::NEG_INFINITY, f64::max)
     }
 
-    pub fn emit(&self, support: SupportId, out: &mut Vec<Piece>) {
-        let bearing = match self.source {
-            Source::Surface(id) => Face::Triangle(id),
-            Source::Solid(_, Some(id)) if self.can_bear => Face::SolidTop(id),
-            _ => return,
-        };
-        let owner = Footing {
-            support,
-            bearing,
-            via: None,
-        };
+    pub fn emit(&self, owner: Footing, out: &mut Vec<Piece>) {
         let top = &self.top[..self.count];
         for &line in top {
             let mut time = self.time;
@@ -426,9 +374,8 @@ pub(super) enum Exit {
 }
 
 impl Street {
-    /// Build once. The flag callback identifies ramp *triangle indices*. It is
-    /// solely for diagnostics. Never ask a raw terrain function for height.
-    pub fn new(street: &StreetSurface, is_ramp: impl Fn(u32) -> bool) -> Result<Self, Fault> {
+    /// Build once. Never ask a raw terrain function for height.
+    pub fn new(street: &StreetSurface) -> Result<Self, Fault> {
         let vertices = street.vertices();
         let triangles = street.triangles();
         let mut result = Self::default();
@@ -445,7 +392,6 @@ impl Street {
             if !panel.upward || !panel.gradient.is_finite() {
                 return Err(Fault::InvalidTriangle(id));
             }
-            result.ramp.push(is_ramp(id));
             bounds
                 .entry((face.support, face.patch))
                 .and_modify(|b: &mut Bounds| {
@@ -462,7 +408,7 @@ impl Street {
                         return Err(Fault::InvalidLink(link));
                     }
                     // No opposite face: a real end. The caller supplies any
-                    // physical wall and explicit passage to an existing solid.
+                    // physical wall.
                     continue;
                 };
                 let opposite = triangles
@@ -525,26 +471,6 @@ impl Street {
 }
 
 impl Band {
-    /// At a fixed centre height, intersect an axis recovery ray with this
-    /// same band. A parallel tangent is not an interval of penetration.
-    pub fn occupied_until(&self, y: f32) -> Option<f64> {
-        let mut time = self.time;
-        for (sign, planes) in [
-            (1., &self.top[..self.count]),
-            (-1., &self.bottom[..self.bottom_count]),
-        ] {
-            for line in planes {
-                let margin = sign * (line.y - f64::from(y));
-                if (line.dy == 0. && line.y as f32 == y)
-                    || !time.clip(margin, sign * line.dy, DVec2::ZERO)
-                {
-                    return None;
-                }
-            }
-        }
-        Some(time.hi)
-    }
-
     /// Clip a linear piece of centre motion to the expanded face. Time on
     /// return is local to [a,b]. Resting or sliding on the boundary is free.
     pub fn hit(&self, a: f64, b: f64, start_y: f64, end_y: f64) -> Option<Contact> {
@@ -600,7 +526,7 @@ impl Band {
         Some(Contact {
             time: enter as f32,
             normal,
-            source: self.source,
+            source: self.source(),
         })
     }
 }
