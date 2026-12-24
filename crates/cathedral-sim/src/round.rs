@@ -4973,6 +4973,21 @@ impl Round {
                 *deadline += now - began;
             }
             let binding = self.source_binding(world, &plan.source, time);
+            // The wagon goes wherever its merchant does. The shortest way to a counter has
+            // steps on it, and on a Lowmarket it leads across the city from the stand of the
+            // team. So the party's round brings the merchant to a counter, and nothing else.
+            // A trade before the wagon has stopped would hold it short of its stand.
+            let mut parties = self.road_parties.values();
+            if parties.any(|party| party.leader == plan.buyer)
+                && let Some(binding) = &binding
+            {
+                let counter = &self.counters[&binding.counter_id];
+                let merchant = &world.characters[&plan.buyer];
+                let away = merchant.position_m().distance(counter.pitch) > counter.radius_m;
+                if away || merchant.is_walking() {
+                    continue;
+                }
+            }
             if !self.market_errands.contains_key(&plan.buyer) {
                 let Some(binding) = binding.clone() else {
                     continue;

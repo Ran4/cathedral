@@ -100,6 +100,12 @@ långt som förut. Provet `the_wagons_go_through_nothing_that_stands_in_the_stre
 vagnarna från port till port, alla deras dagar, mot allt fast i den byggda staden. Ting som ritas utan kropp ser det inte.
 Kranen på gården är ett sådant, och är inskriven för sig.
 
+**Köpmannen går inte på egna inköp med vagnen.** Vagnen följer sin köpman vart hen än går. Lantern Road köper kläde på
+Draper's Reach, och på en Lowmarket, när vagnen står vid The Tallage, gick köpmannen dit därifrån. I den klättrande staden
+är det 438 m på gångvägarna, nedför trappor med 4, 11 och 34 steg och genom hörnen på elva ting. Räkneverket visade det: 1 807
+och 1 998 m körda på en dag som är 1 323 m, och 25 av dagens 70 möten låg utanför spåret. Nu handlar köpmannen bara där
+vagnen har stannat. Ber någon köpmannen att gå någonstans följer vagnen med som förut, men aldrig i trappor.
+
 ## Får inte hända
 
 * **Köer och stånd löses inte upp.** Steg 2 rör inte den som köar, handlar, äter vid ett stånd, säljer, hämtar vatten,
