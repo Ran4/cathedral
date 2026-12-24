@@ -56,7 +56,7 @@ use cathedral_backends::{
 use cathedral_sim::{
     ActorId as SimActorId, AreaMap, Capabilities, Cognition, CognitionBusy, Engine, EngineCommand,
     EngineConfig, EngineMessage, FakeCognition, ItemId as SimItemId, NavData, NullSight, Office,
-    PromptEnv, RequestId, ShelterMap, SoundCatalog, SpatialActorUpdate, SpeechEventId,
+    PollPart, PromptEnv, RequestId, ShelterMap, SoundCatalog, SpatialActorUpdate, SpeechEventId,
     SttBackendKind, SttSubmitError, Transcription, TranscriptionJobId, TranscriptionOutcome, Tts,
     TtsBackendKind, TtsOutcome, TtsRequest, TtsSubmitError, Vec3 as SimVec3,
     WeatherConfig as SimWeatherConfig, WeatherMode, WorldClock, WorldSeed,
@@ -77,6 +77,7 @@ use crate::{
     ground::{City, Ground},
     nav_overlay::streets,
     opening::{Opening, is_up},
+    perf::{self, Probe},
 };
 
 /// The asset half of the sim's authored data. Assets and lore ship with the
@@ -898,7 +899,7 @@ pub fn pump_local_engine(
     mut engine: NonSendMut<LocalEngine>,
     mut timer: Local<PumpTimer>,
 ) {
-    let _span = crate::perf::span(crate::perf::Probe::EnginePump);
+    let _span = perf::span(Probe::EnginePump);
     if is_up(opening) && engine.engine.is_some() {
         engine.stand_still(time.delta_secs_f64());
         return;
@@ -1014,11 +1015,15 @@ impl LocalEngine {
             return;
         };
 
-        match panic::catch_unwind(AssertUnwindSafe(|| engine.poll(now, commands))) {
+        let mut laps = perf::laps();
+        let mut done = |part| laps.done(probe_of(part));
+        let poll = || engine.poll_in_parts(now, commands, &mut done);
+        match panic::catch_unwind(AssertUnwindSafe(poll)) {
             Ok(messages) => {
                 for message in messages {
                     self.emit(message);
                 }
+                laps.done(Probe::PumpHandOver);
                 if let Some(refusal) = self.refusal.take() {
                     self.send(BridgeEvent::Loaded(Err(refusal)));
                 }
@@ -1396,6 +1401,17 @@ impl LocalEngine {
         self.dead = true;
         crate::session_log::log_line("engine", "ERROR", &reason);
         self.send(BridgeEvent::Disconnected(reason));
+    }
+}
+
+fn probe_of(part: PollPart) -> Probe {
+    match part {
+        PollPart::Movement => Probe::PumpMovement,
+        PollPart::Law => Probe::PumpLaw,
+        PollPart::Rumours => Probe::PumpRumours,
+        PollPart::Round => Probe::PumpRound,
+        PollPart::Turns => Probe::PumpTurns,
+        PollPart::Publishing => Probe::PumpPublishing,
     }
 }
 

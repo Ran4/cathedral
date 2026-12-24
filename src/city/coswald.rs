@@ -163,6 +163,7 @@ pub(super) struct Stuff {
     tile: Handle<StandardMaterial>,
     lime: Handle<StandardMaterial>,
     pub(super) mud: Handle<StandardMaterial>,
+    earth: Handle<StandardMaterial>,
 }
 
 impl Stuff {
@@ -184,7 +185,7 @@ impl Stuff {
             oak: materials.add(rough(
                 "textures/coswald_oak.ktx2",
                 "textures/coswald_oak_relief.ktx2",
-                [0.78, 0.82, 0.90],
+                [0.98, 0.91, 0.83],
             )),
             stone: materials.add(rough(
                 "textures/coswald_stone.ktx2",
@@ -201,17 +202,28 @@ impl Stuff {
                 )
             }),
             lime: materials.add(StandardMaterial {
-                base_color: Color::linear_rgb(0.50, 0.49, 0.47),
+                base_color: Color::linear_rgb(0.40, 0.385, 0.36),
                 perceptual_roughness: 0.95,
                 reflectance: 0.2,
                 ..default()
+            }),
+            // The floor of the workshop. The light that a puddle mirrors knows of no roof, so there
+            // is no water here.
+            earth: materials.add(StandardMaterial {
+                perceptual_roughness: 0.95,
+                reflectance: 0.1,
+                ..rough(
+                    "textures/coswald_mud.ktx2",
+                    "textures/coswald_mud_relief.ktx2",
+                    [0.80, 0.89, 1.0],
+                )
             }),
             // Water stands in its hollows, dry weather or not. It thins out over the paving. By
             // night it mirrors no more than the river does (`mirror_by_day`).
             mud: materials.add(StandardMaterial {
                 metallic_roughness_texture: table("textures/coswald_mud_wet.ktx2"),
                 perceptual_roughness: 1.0,
-                reflectance: 0.35,
+                reflectance: 0.2,
                 alpha_mode: AlphaMode::Blend,
                 ..rough(
                     "textures/coswald_mud.ktx2",
@@ -276,7 +288,7 @@ pub(super) fn spawn(
         tangents,
     } in batches
     {
-        if name == "mud" {
+        if ["mud", "earth"].contains(&name) {
             for [x, y, z] in &mut mesh.positions {
                 *y += ground(PLACE + vec2(*x, *z)) - level;
             }
@@ -294,6 +306,7 @@ pub(super) fn spawn(
             "cloth" => (&city.canvas, "Coswald cloths", true, false),
             "lime" => (&stuff.lime, "Coswald lime", false, false),
             "mud" => (&stuff.mud, "Coswald mud", false, false),
+            "earth" => (&stuff.earth, "Coswald earthen floor", false, false),
             other => panic!("no material for {other}"),
         };
         let mesh = mesh.into_mesh();

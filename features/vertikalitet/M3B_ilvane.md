@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop (`75aeca7`), sedd i spelet och godkänd. Himmelsblå hål längs hällarna rättas i bygge 37 på `vertical/t10-ilvane`.
+Status: 2026-12-24 · Finns i develop (`75aeca7`), sedd i spelet och godkänd. Himmelsblå hål längs hällarna är rättade i `9df737a`, till bygge 37. Omarbetad sten och hela hällar är sedda bara i Blender och kommer därefter.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
@@ -35,14 +35,27 @@ Allt mäts på norrmuren från väster, som man ser den: 0 vid hörnet mot kapel
 
 | Plats | Vad |
 |---|---|
-| 0–3 m | Gammal mur med en liten igenmurad båge. På den en timmervåning som kragar ut 36 cm på konsoler, 4,7 m över gatan |
-| 3–11,75 m | Gaveln på en gammal flygel, 13,4 m hög, med en jättebåge i tre led. I den en igenmurad port, och i porten en igenmurad dörr |
+| 0–3 m | Gammal mur med en liten igenmurad båge under ett brädtak. På den en timmervåning som kragar ut 36 cm på krokiga konsoler, 5,2 m över gatan |
+| 3–11,75 m | Gaveln på en gammal flygel, 13,4 m hög, med en jättebåge i fyra led. I den en igenmurad port, och i porten en igenmurad dörr |
 | 8,15–11,75 m | Den sista muren, slät, med korset, loftets förbommade fönster och gluggen på 10,3 m. Den ligger i solidens plan, för där kritar man |
 | 11,75–19 m | Ett lågt skjul av fältsten, 42 cm indraget, med strävor och ett lutande stöd på en stolpe |
 
 Bakom gluggen finns ett riktigt rum med ett ljus. Dame Aldith står 3,5 m in, där hon alltid
 har stått, och syns genom gallret för den som står rätt. Rummets sten vet att det finns ett
 tak, och ljusets räckvidd slutar innanför muren.
+
+Ingenting av detta tonas bort på avstånd. Spelets övertoning (`VisibilityRange`) mäter till nätets
+nollpunkt, och här är den mitt i staden. I bygge 36 ritades därför varken korset, gallret,
+rummet, hällarna eller löven. Provet `whoever_stands_in_the_lane_sees_all_of_it` vaktar det.
+
+**Hällarna** läggs en och en ur tabellen `courses.rs`, som skriptet skriver tillsammans med bilden.
+Vid kanten finns en sten eller inte, men ingen är genomskinlig. Spelet ritar djupet före färgen,
+och det steget ser inte genomskinligheten i nätets hörn: i bygge 36 blev varje utelämnad sten ett
+hål ut i himlen. Pölarna speglar på dagen och nästan inte alls på natten (`mirror_by_day`).
+
+**Stenens ljushet** är mätt i spelets bilder mot loren (0–255): slät mur 71 mot 80, igenmurning
+54 mot 75. `carved` ljusar upp cellens murar för gränden, som har lite sol. Kapellets murar står
+i solen och är som texturen.
 
 Kapellet är mittskepp (16,5 m) och två sidoskepp (6,75 m under takfoten, som förut), murat
 på alla sidor. Västporten har fyra led och en manshög mur tvärs över. Sprickor, ankarjärn,
@@ -62,6 +75,7 @@ de 20 m som först var tänkta. Kupolen syns över taket.
 | `src/city/ilvane/cell.rs` | norrmuren, gluggen, rummet, timmervåningen, skjulet |
 | `src/city/ilvane/chapel.rs` | kapellet |
 | `src/city/ilvane/lane.rs` | hällar, löv, ogräs, klängväxter, korgen, solider vid muren |
+| `src/city/ilvane/courses.rs` | var varje häll ligger i bilden, skriven av skriptet |
 | `src/city/ilvane/stone.rs` | murarnas verktyg, ovanpå katedralens `carve.rs` |
 | `scripts/generate_ilvane_stone.py` | alla åtta texturerna, i LFS |
 
@@ -71,7 +85,7 @@ Cellen har den enda skorstenen.
 
 ## Kvar
 
-* Bygge, hela sviten och bilder ur spelet i bägge städerna (integr, bild).
+* Bygge och bilder av rättningarna och av den omarbetade stenen (integr, bild).
 * Farten: högst 0,2 ms mer per bildruta på platsen.
 * Regnkartan räknar fortfarande med det gamla lägre taket. Regnet syns inte inne i huset, men
   stänken på taket saknas.

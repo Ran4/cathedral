@@ -1,7 +1,7 @@
 //! Exact local routes. Separate from the street graph: no snapped endpoints,
 //! unvalidated final stride, widening search, or fallback city journey.
 use super::{HeapEntry, NavData, WALK_Y};
-use crate::{Movement, math::Vec3};
+use crate::{Movement, math::Vec3, work};
 use std::collections::BinaryHeap;
 
 #[derive(Debug, Clone, Copy)]
@@ -345,6 +345,25 @@ impl NavData {
     /// budget includes both exact endpoint connectors. Failure is ordinary;
     /// callers retain their current spot and back off before another attempt.
     pub fn local_route(&self, from: Vec3, to: Vec3, budget: LocalPathBudget) -> Option<LocalRoute> {
+        let mut expanded = 0;
+        let route = self.search_surface(from, to, budget, &mut expanded);
+        if expanded > 0 {
+            work::count(|work| {
+                work.walks += 1;
+                work.walks_lost += u64::from(route.is_none());
+                work.cells += expanded as u64;
+            });
+        }
+        route
+    }
+
+    fn search_surface(
+        &self,
+        from: Vec3,
+        to: Vec3,
+        budget: LocalPathBudget,
+        expanded: &mut usize,
+    ) -> Option<LocalRoute> {
         let limit = budget.max_distance_m;
         // Public callers cannot accidentally request a city-sized grid search.
         if !limit.is_finite()
@@ -407,15 +426,14 @@ impl NavData {
             cost: costs[s] + start.distance(to),
             node: s,
         });
-        let mut expanded = 0;
         while let Some(HeapEntry { node, .. }) = open.pop() {
             if closed[node] {
                 continue;
             }
-            if expanded == budget.max_expansions {
+            if *expanded == budget.max_expansions {
                 return None;
             }
-            expanded += 1;
+            *expanded += 1;
             closed[node] = true;
             let (r, c) = cell(node);
             if node == goal {
@@ -447,7 +465,7 @@ impl NavData {
                 return (length_m <= limit).then_some(LocalRoute {
                     points,
                     length_m,
-                    expanded_cells: expanded,
+                    expanded_cells: *expanded,
                 });
             }
             for (dr, dc) in [

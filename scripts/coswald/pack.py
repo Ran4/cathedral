@@ -39,7 +39,7 @@ def shade(meshes, n):
     under a roof and far in on a loft, so the shade there has to be in the colours."""
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
-        if name in ("mud", "glow"):
+        if name in ("mud", "earth", "glow"):
             continue
         corners.append(a["p"])
         faces.append(a["i"] + first)
@@ -70,13 +70,13 @@ def shade(meshes, n):
             for d in way:
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
                 own = 0.0 if far is None else (1 - far / REACH) ** 0.45
-                if d[1] < -1e-3 and name != "mud":
+                if d[1] < -1e-3 and name not in ("mud", "earth"):
                     down = (p[1] + 0.01) / -d[1]
                     if down < GROUND_REACH and (far is None or down < far):
                         own = 0.75 * (1 - down / GROUND_REACH) ** 0.7
                 dark += own
             light[k] = max(0.0, 1 - dark / n)
-        a["c"][:, :3] *= (0.11 + 0.89 * light[back.reshape(-1)] ** 1.3)[:, None].astype(np.float32)
+        a["c"][:, :3] *= (0.17 + 0.83 * light[back.reshape(-1)] ** 1.2)[:, None].astype(np.float32)
 
 
 def tangents(a):
