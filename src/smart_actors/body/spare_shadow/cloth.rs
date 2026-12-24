@@ -69,38 +69,14 @@ pub(super) fn wimple() -> Mesh {
     veil.with_computed_area_weighted_normals()
 }
 
-// The carrying pose shows the hands from every side. Round the ends and
-// trace the loft from low to high so back-face culling keeps the side
-// closest to the viewer.
-fn rounded_limb(rings: &[Ring]) -> Mesh {
-    let mut mesh = loft(rings, LIMB_SECTORS, Caps::NONE, CLOTH_TILE_M);
-    // At a closed end the ring has no tangent. The upper end already
-    // gets loft's +Y fallback, the lower one must face down.
-    if let Some(VertexAttributeValues::Float32x3(normals)) =
-        mesh.attribute_mut(Mesh::ATTRIBUTE_NORMAL)
-    {
-        normals[..=LIMB_SECTORS].fill(Vec3::NEG_Y.to_array());
-    }
-    mesh
-}
-
+/// A hand that lies flat along the cloth.
 pub(super) fn palm(side: f32) -> Mesh {
-    // Local +Z is the back of the hand. Keep the curl shallow because
-    // the lower hand runs lengthwise along the cloth half-way up.
-    let hand = rounded_limb(&[
-        Ring::new(-0.162, 0.0, 0.0).at(0.0, -0.012),
-        Ring::new(-0.151, 0.025, 0.013).at(0.0, -0.008),
-        Ring::new(-0.120, 0.037, 0.020).boxy(3.0).at(0.0, -0.003),
-        Ring::new(-0.075, 0.040, 0.023).boxy(3.2),
-        Ring::new(-0.030, 0.036, 0.025).boxy(3.0),
-        Ring::new(0.000, 0.029, 0.025).boxy(2.6),
-        Ring::new(0.018, 0.021, 0.018),
-        Ring::new(0.026, 0.0, 0.0),
-    ]);
-    let thumb = oval(Vec3::ZERO, Vec3::new(0.015, 0.034, 0.014))
-        .rotated_by(Quat::from_rotation_z(side * 0.62) * Quat::from_rotation_x(-0.30))
-        .translated_by(Vec3::new(side * 0.042, -0.049, -0.005));
-    merge_meshes([hand, thumb])
+    let side = if side < 0.0 {
+        BodySide::Left
+    } else {
+        BodySide::Right
+    };
+    figures::busy_hand(figures::Doing::Holding, side)
 }
 
 const WRAP: [Ring; 9] = [

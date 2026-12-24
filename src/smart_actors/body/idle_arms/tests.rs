@@ -524,6 +524,47 @@ fn those_at_prayer_fold_their_empty_hands_and_let_go_afterwards() {
     assert!(!arms.praying && arms.prayer == 0. && arms.blend == 1.);
 }
 
+/// A sergeant clasps his hands behind him. On their way to a prayer they do not go there first.
+#[test]
+fn whoever_comes_in_to_pray_brings_the_hands_straight_to_the_breast() {
+    let mut app = present(&scene(&["p009x"]));
+    app.init_resource::<AtPrayer>()
+        .add_systems(Update, hear_prayers.before(animate_body_pose));
+    let e = root(&mut app, "p009x");
+    let id = ActorId("p009x".into());
+    // How far behind the breast the two hands are, taken together.
+    let behind = |app: &App| {
+        let w = app.world();
+        let rig = w.get::<BodyRig>(e).unwrap();
+        let [l, r] = [rig.left_palm, rig.right_palm]
+            .map(|hand| point(w, rig.torso, hand, Vec3::NEG_Y * 0.08));
+        (l.z + r.z) / 2.
+    };
+    assert!(behind(&app) > 0.15);
+    for seq in 1..=6 {
+        app.world_mut().resource_mut::<MovementInbox>().0.insert(
+            id.clone(),
+            MotionSample {
+                speed: 1.1,
+                gait_phase: seq as f32 * 0.1,
+                seq,
+                ..default()
+            },
+        );
+        app.update();
+    }
+    free_wrists(&app, e);
+    app.world_mut().resource_mut::<AtPrayer>().0.insert(id);
+    app.world_mut().resource_mut::<MovementInbox>().0.clear();
+    for frame in 0..40 {
+        app.update();
+        let z = behind(&app);
+        assert!(z < -0.05, "{z} in frame {frame}");
+    }
+    let arms = &state(&app, e).idle_arms;
+    assert_eq!((arms.prayer, arms.blend), (1., 1.));
+}
+
 /// The list is of whoever is in the nave of the Lanthorn. A load of wood is put away at its
 /// doors, the empty hands fold, and outside the wood is on the shoulder again.
 #[test]

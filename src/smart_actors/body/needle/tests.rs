@@ -126,6 +126,7 @@ fn plain_hand(app: &App, root: Entity) {
     );
 }
 
+// The palm looks down the hand's -Z, and it is the palm that goes to the face.
 // Invert the propagated head, including the step's roll, build and bow.
 // The two eye centres on the face texture are at about u = 0.37 and 0.63.
 fn contact(app: &App, root: Entity, mason: bool) {
@@ -142,14 +143,14 @@ fn contact(app: &App, root: Entity, mason: bool) {
             let eye = head.transform_point(Vec3::new(x, 0.124, -0.085));
             let p = hand.affine().inverse().transform_point3(eye);
             assert!(
-                p.x.abs() < 0.02 && (-0.12..-0.045).contains(&p.y) && (0.02..0.05).contains(&p.z),
+                p.x.abs() < 0.02 && (-0.12..-0.045).contains(&p.y) && (-0.05..-0.02).contains(&p.z),
                 "{p:?}"
             );
         }
     } else {
         assert_eq!(mesh, &assets.two_fingers_mesh);
         for x in [-0.029, -0.007] {
-            let pad = hand.transform_point(Vec3::new(x, -0.139, 0.009));
+            let pad = hand.transform_point(Vec3::new(x, -0.139, -0.009));
             let p = head.affine().inverse().transform_point3(pad);
             assert!(
                 p.distance(Vec3::new(-0.030, 0.124, -0.085)) < 0.020,

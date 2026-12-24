@@ -8,6 +8,7 @@
 
 mod cell;
 mod chapel;
+mod courses;
 mod lane;
 mod stone;
 #[cfg(test)]
@@ -19,7 +20,10 @@ use super::{
     plan::{self, CityPlan},
     terrain_trial,
 };
-use crate::{controller::CollisionWorld, materials::load_repeating_texture};
+use crate::{
+    controller::CollisionWorld, materials::load_repeating_texture,
+    weather::WeatherReactiveMaterials,
+};
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
@@ -29,6 +33,7 @@ use stone::{Works, join, moss};
 
 pub(super) const CHAPEL: &str = "named_ilvane_chapel";
 pub(super) const CELL: &str = "named_anchorhold";
+const FLAGS: &str = "Ilvane flags";
 
 /// These two are carved here. The builder of the ordinary houses leaves out their walls,
 /// windows, doors and roofs, and still gives them their names and their solids.
@@ -78,9 +83,10 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
     chapel::build(&mut all, &at_chapel);
     let mut low = Works::new();
     cell::build(&mut low, &at_cell);
-    // The lane has little sun, and in the picture its walls are as pale as the porch.
-    brighten(&mut low.ashlar.mesh, [1.30, 1.32, 1.50]);
-    brighten(&mut low.rubble.mesh, [1.45, 1.47, 1.65]);
+    // The lane has little sun. With this the walls in it come out as light as those in the
+    // picture of the lore, measured in pictures from the game.
+    brighten(&mut low.ashlar.mesh, [1.40, 1.43, 1.54]);
+    brighten(&mut low.rubble.mesh, [1.18, 1.20, 1.28]);
     // Rain runs black from the eaves.
     for stone in [&mut all.ashlar, &mut all.rubble] {
         weather(&mut stone.mesh, &[chapel::LOW_EAVES, chapel::EAVES]);
@@ -225,14 +231,10 @@ impl Stuff {
                 ..rubble.clone()
             }),
             rubble: materials.add(rubble),
-            // The pass that draws depth first knows nothing of the alpha in the corners. By this
-            // it leaves all the flags out, and those that are missing leave no hole.
             flags: materials.add(StandardMaterial {
-                base_color: Color::WHITE.with_alpha(lane::FAINT),
                 perceptual_roughness: 1.,
                 metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
                 reflectance: 0.15,
-                alpha_mode: AlphaMode::Mask(0.5),
                 ..stone(
                     "textures/ilvane_flags.ktx2",
                     "textures/ilvane_flags_relief.ktx2",
@@ -275,6 +277,18 @@ pub(super) fn stand(
     let floor = trial.map_or(0., |view| view.town_lift(CELL));
     for (ring, y) in low_solids(&plan::load()) {
         collision_world.add_convex_prism(&ring, y[0] + floor, y[1] + floor);
+    }
+}
+
+/// The flags are wet in any weather. By day the pools show the sky, and by night there is
+/// none for them to show.
+pub(super) fn wet(
+    mut weather: ResMut<WeatherReactiveMaterials>,
+    materials: Res<Assets<StandardMaterial>>,
+    batches: Query<(&Name, &MeshMaterial3d<StandardMaterial>)>,
+) {
+    for (_, flags) in batches.iter().filter(|(name, _)| name.as_str() == FLAGS) {
+        weather.mirror_by_day(&materials, &flags.0);
     }
 }
 
@@ -328,7 +342,7 @@ pub(super) fn spawn(
         (plain(works.slate.mesh), &city.slate, "Ilvane slates", true),
         (plain(works.iron.mesh), &city.iron, "Ilvane ironwork", false),
         (relief(works.room.mesh), &stuff.room, "Ilvane cell", false),
-        (relief(lane.flags.mesh), &stuff.flags, "Ilvane flags", false),
+        (relief(lane.flags.mesh), &stuff.flags, FLAGS, false),
         (
             plain(lane.growth.mesh),
             &stuff.growth,

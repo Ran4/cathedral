@@ -1099,10 +1099,15 @@ impl World {
     /// Remove the uncommitted portion of one legacy source while preserving
     /// real returned stock and commitments. Returns the quantity swept.
     pub fn sweep_legacy_restock(&mut self, source_id: &str) -> Result<u32, InventoryError> {
-        let mut staged = self.clone();
-        let swept = staged.sweep_legacy_restock_inner(source_id)?;
-        *self = staged;
-        Ok(swept)
+        let shares = self.legacy_restock_shares.values().flatten();
+        let vendors: BTreeSet<ActorId> = shares
+            .filter(|share| share.source_id == source_id)
+            .map(|share| share.original_vendor.clone())
+            .collect();
+        let vendors: Vec<&ActorId> = vendors.iter().collect();
+        self.all_or_nothing(&vendors, |world| {
+            world.sweep_legacy_restock_inner(source_id)
+        })
     }
 
     fn sweep_legacy_restock_inner(&mut self, source_id: &str) -> Result<u32, InventoryError> {
@@ -1316,19 +1321,23 @@ impl World {
 
     /// Finish exactly once by the full logical job key. Replays inside the
     /// current-and-previous-day receipt window return the original receipt
-    /// without consuming or producing anything again. The clone makes even a
-    /// late content/capacity failure an atomic no-op.
+    /// without consuming or producing anything again. Even a late content or
+    /// capacity failure changes nothing.
     pub fn complete_transform_job_by_id(
         &mut self,
         producer: &ActorId,
         job_id: &str,
         current_day: i64,
     ) -> Result<TransformReceipt, InventoryError> {
-        let mut staged = self.clone();
-        staged.prune_completed_transforms(current_day);
-        let receipt = staged.complete_transform_job_inner(producer, job_id, current_day)?;
-        *self = staged;
-        Ok(receipt)
+        let completed = self.completed_transform_jobs.clone();
+        let receipt = self.all_or_nothing(&[producer], |world| {
+            world.prune_completed_transforms(current_day);
+            world.complete_transform_job_inner(producer, job_id, current_day)
+        });
+        if receipt.is_err() {
+            self.completed_transform_jobs = completed;
+        }
+        receipt
     }
 
     fn complete_transform_job_inner(
@@ -1478,39 +1487,43 @@ impl World {
         max_spend_sparks: u32,
         operation_key: &str,
     ) -> Result<SaleReceipt, InventoryError> {
-        // Staging on a clone makes the composite debit/credit/multi-line move
-        // genuinely atomic. Sales are sparse; correctness is worth copying the
-        // pure in-memory world, and commit retains exactly one public revision.
-        let mut staged = self.clone();
-        let receipt =
-            staged.market_sale_inner(buyer, seller, requested, max_spend_sparks, operation_key)?;
-        let item_id = receipt
-            .lines
-            .first()
-            .map(|line| line.destination_item_id.clone());
-        let quantity = receipt
-            .lines
-            .iter()
-            .try_fold(0u32, |sum, line| sum.checked_add(line.quantity))
-            .ok_or_else(|| {
-                InventoryError::new(
-                    InventoryErrorCode::ArithmeticOverflow,
-                    "sale quantity overflow",
-                )
-            })?;
-        let position = staged.characters[seller].position_m();
-        staged.emit(DomainEvent::world_event(
-            "sale",
-            seller.clone(),
-            Some(buyer.clone()),
-            item_id,
-            quantity,
-            position,
-            Vec::new(),
-        ));
-        staged.touch_public_state();
-        *self = staged;
-        Ok(receipt)
+        // The debit, the credit and every line of the move, or none of them, with
+        // exactly one public revision.
+        self.all_or_nothing(&[buyer, seller], |world| {
+            let receipt = world.market_sale_inner(
+                buyer,
+                seller,
+                requested,
+                max_spend_sparks,
+                operation_key,
+            )?;
+            let item_id = receipt
+                .lines
+                .first()
+                .map(|line| line.destination_item_id.clone());
+            let quantity = receipt
+                .lines
+                .iter()
+                .try_fold(0u32, |sum, line| sum.checked_add(line.quantity))
+                .ok_or_else(|| {
+                    InventoryError::new(
+                        InventoryErrorCode::ArithmeticOverflow,
+                        "sale quantity overflow",
+                    )
+                })?;
+            let position = world.characters[seller].position_m();
+            world.emit(DomainEvent::world_event(
+                "sale",
+                seller.clone(),
+                Some(buyer.clone()),
+                item_id,
+                quantity,
+                position,
+                Vec::new(),
+            ));
+            world.touch_public_state();
+            Ok(receipt)
+        })
     }
 
     fn market_sale_inner(

@@ -217,6 +217,55 @@ const TERRACED: Runs = Runs {
     ..LEVEL
 };
 
+fn runs(nav: &NavData) -> &'static Runs {
+    if nav.is_terraced() { &TERRACED } else { &LEVEL }
+}
+
+/// The Tallage node itself abuts a stall. This last point is well
+/// within the existing six-metre post, on the near side of the stall.
+const TALLAGE_STAND: Vec3 = Vec3::new(-214., WALK_Y, 68.);
+
+/// Half of the wagon and somebody beside it, from the middle of its way.
+const ROOM_M: f64 = 1.6;
+
+/// Whether somebody who stands at `p` is out of the way of both wagons, whatever the day:
+/// a place of one's own is the same all week.
+pub(super) fn leaves_room(nav: &NavData, p: Vec3) -> bool {
+    let place = |name| nav.place(name).map(|place| nav.node_point(place.node));
+    let stops = [
+        "The Wool Gate",
+        "The Stone Gate",
+        "Seven Lofts",
+        "The Draper's Reach",
+    ];
+    let [Some(wool), Some(stone), Some(lofts), Some(drapers)] = stops.map(place) else {
+        return true;
+    };
+    let runs = runs(nav);
+    let point = |&(x, z): &Bend| Vec3::new(x, WALK_Y, z);
+    // From the turn at the Tallage the wagon goes back the way it came.
+    let back = runs.stone_tallage.last().map_or(TALLAGE_STAND, point);
+    let p = Vec3 { y: WALK_Y, ..p };
+    [
+        (wool, runs.wool_lofts, lofts),
+        (stone, runs.stone_lofts, lofts),
+        (stone, runs.stone_tallage, TALLAGE_STAND),
+        (TALLAGE_STAND, runs.tallage_turn, back),
+        (lofts, runs.lofts_drapers, drapers),
+        (drapers, runs.drapers_wool, wool),
+        (drapers, runs.drapers_stone, stone),
+    ]
+    .into_iter()
+    .all(|(from, bends, to)| {
+        let mut last = from;
+        bends.iter().map(point).chain([to]).all(|next| {
+            let way = [last, next];
+            last = next;
+            nearest(&way, p).is_none_or(|(_, at)| at.distance(p) > ROOM_M)
+        })
+    })
+}
+
 /// Colin and Clement walk to the right of the head, Douce on the far
 /// side. Their paths are offset from the same bends, so no change of
 /// formation needs to move a body by fiat or override a conversation.
@@ -298,7 +347,7 @@ pub(super) fn path(
 ) -> Option<Vec<Vec3>> {
     let from = actor.position_m();
     let errand = actor.state.intent.is_some();
-    let runs = if nav.is_terraced() { &TERRACED } else { &LEVEL };
+    let runs = runs(nav);
     let gate = party.gate_point;
     let name = party.id.as_str();
     let run_to = |to| wagon_run(nav, runs, name, gate, actor.id(), to, day);
@@ -423,9 +472,7 @@ fn wagon_run(
     let lofts = place("Seven Lofts")?;
     let drapers = place("The Draper's Reach")?;
     let tallage = place("The Tallage")?;
-    // The Tallage node itself abuts a stall. This last point is well
-    // within the existing six-metre post, on the near side of the stall.
-    let stand = Vec3::new(-214., WALK_Y, 68.);
+    let stand = TALLAGE_STAND;
     let (start, bends, end) = match party {
         "brede_wool_gate" if to == lofts => (gate, runs.wool_lofts, lofts),
         "lantern_stone_gate" if to == lofts => (gate, runs.stone_lofts, lofts),

@@ -21,8 +21,8 @@ GALLERY = 1.25
 # The room of stone at the back of the ground floor. It is shut.
 STORE = ((4.35, 13.4), (-17.9, -9.0))
 
-OAK = vec(1.30, 1.22, 1.10)
-OLD = vec(1.04, 0.97, 0.88)
+OAK = vec(0.98, 0.95, 0.90)
+OLD = vec(0.90, 0.87, 0.82)
 DARK = vec(0.62, 0.56, 0.50)
 # Boards that the sun and the rain have had for forty years.
 SILVER = vec(3.10, 2.92, 2.62)

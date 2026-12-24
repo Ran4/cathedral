@@ -218,6 +218,22 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
             let (at, parts) = inside_out::parts_of(&hand_mesh(side, far));
             assert!(parts.iter().all(|part| !inside_out::faces_in(&at, part)));
         }
+        for doing in [
+            Doing::Scratching,
+            Doing::Pinching,
+            Doing::Blessing,
+            Doing::Holding,
+        ] {
+            let (at, parts) = inside_out::parts_of(&busy_hand(doing, side));
+            // A palm, four fingers and a thumb.
+            assert_eq!(parts.len(), 6, "{doing:?}");
+            assert!(parts.iter().all(|part| !inside_out::faces_in(&at, part)));
+            // The finger that reaches furthest is one of the two next to the thumb, which is on
+            // the outside, and it bends towards the palm.
+            let tip = at.iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+            let sign = if side == BodySide::Left { -1.0 } else { 1.0 };
+            assert!(sign * tip.x > 0.005 && tip.z < -0.004, "{doing:?} {tip}");
+        }
     }
 }
 
@@ -469,4 +485,77 @@ fn a_person_follows_the_camera_through_the_details() {
             }
         }
     }
+}
+
+/// People in ordinary clothes, one at each place.
+fn townspeople(app: &mut App, look: &AppearanceSnapshot, places: &[Vec3]) -> Vec<Entity> {
+    let (look, places) = (look.clone(), places.to_vec());
+    app.world_mut()
+        .run_system_once(move |mut commands: Commands, assets: Res<BodyAssets>| {
+            places
+                .iter()
+                .enumerate()
+                .map(|(k, at)| {
+                    let at = Transform::from_translation(*at);
+                    let root = commands
+                        .spawn((at, GlobalTransform::from(at), Visibility::default()))
+                        .id();
+                    let id = ActorId(format!("person{k}"));
+                    let rig = spawn_body(&mut commands, root, &assets, &id, &look, &crowd_fade());
+                    commands.entity(root).insert(rig);
+                    root
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap()
+}
+
+/// After a leap across the city everybody is due for a new shape. They do not all get it at once.
+#[test]
+fn a_few_take_a_new_shape_in_a_frame_and_the_nearest_go_first() {
+    const PEOPLE: usize = 120;
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .add_systems(Startup, setup_body_assets)
+        .add_systems(Update, pick_detail);
+    app.update();
+    let places: Vec<_> = (0..PEOPLE)
+        .map(|k| Vec3::new(0.0, 0.0, 0.1 * k as f32))
+        .collect();
+    let people = townspeople(&mut app, &AppearanceSnapshot::default(), &places);
+    let camera = app
+        .world_mut()
+        .spawn((PlayerCamera, GlobalTransform::from_xyz(0.0, 0.0, 500.0)))
+        .id();
+    let shapes = |app: &App| -> Vec<_> {
+        let world = app.world();
+        let form = |person: &Entity| {
+            let rig = world.get::<BodyRig>(*person).unwrap();
+            world.get::<BodyForm>(rig.body).unwrap().detail
+        };
+        people.iter().map(form).collect()
+    };
+    let settle = PEOPLE.div_ceil(AT_ONCE * heads::SHARE) * heads::SHARE;
+    for _ in 0..settle {
+        app.update();
+    }
+    let mut before = shapes(&app);
+    assert!(before.iter().all(|detail| *detail == Far));
+    *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() = GlobalTransform::IDENTITY;
+    for frame in 1..=settle {
+        app.update();
+        let after = shapes(&app);
+        let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+        assert!(changed <= AT_ONCE, "{changed} in frame {frame}");
+        before = after;
+        // By now everybody has had a turn, and the nearest were let in at theirs.
+        if frame == heads::SHARE {
+            assert!(before[..AT_ONCE].iter().all(|detail| *detail == Near));
+            assert!(before.contains(&Far));
+        }
+    }
+    assert!(before.iter().all(|detail| *detail == Near));
 }

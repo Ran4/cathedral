@@ -21,24 +21,31 @@ const TRIPS: [(&str, &str, &str, Weekday); 8] = {
     ]
 };
 
-/// The way of one member of the team, as the round would lay it.
-fn way(nav: &NavData, runs: &Runs, trip: usize, member: &str) -> Option<Vec<Vec3>> {
-    let (party, from, to, day) = TRIPS[trip];
-    let place = |name| nav.node_point(nav.place(name).unwrap().node);
-    let gate = place(if party == BREDE {
+fn place(nav: &NavData, name: &str) -> Vec3 {
+    nav.node_point(nav.place(name).unwrap().node)
+}
+
+/// The whole run of one member of the team.
+fn run(nav: &NavData, runs: &Runs, trip: usize, member: &str) -> Option<Vec<Vec3>> {
+    let (party, _, to, day) = TRIPS[trip];
+    let gate = if party == BREDE {
         "The Wool Gate"
     } else {
         "The Stone Gate"
-    });
-    // Its merchant stops at the near side of the stall there.
-    let from = if from == "The Tallage" {
-        Vec3::new(-214.0, WALK_Y, 69.5)
-    } else {
-        place(from)
     };
     let member = ActorId::from_raw(member);
-    let run = wagon_run(nav, runs, party, gate, &member, place(to), day)?;
-    let mut way = rejoin(nav, run, from)?;
+    let [gate, to] = [gate, to].map(|name| place(nav, name));
+    wagon_run(nav, runs, party, gate, &member, to, day)
+}
+
+/// The way of one member of the team, as the round would lay it.
+fn way(nav: &NavData, runs: &Runs, trip: usize, member: &str) -> Option<Vec<Vec3>> {
+    // Its merchant stops at the near side of the stall there.
+    let from = match TRIPS[trip].1 {
+        "The Tallage" => Vec3::new(-214.0, WALK_Y, 69.5),
+        name => place(nav, name),
+    };
+    let mut way = rejoin(nav, run(nav, runs, trip, member)?, from)?;
     way.insert(0, from);
     Some(way)
 }
@@ -73,6 +80,42 @@ fn every_run_is_open_to_the_whole_team_in_both_cities() {
     let shut = |trip| way(&climbs, &LEVEL, trip, crew(trip)[0]).is_none();
     let shut: Vec<_> = (0..TRIPS.len()).filter(|&trip| shut(trip)).collect();
     assert_eq!(shut, [2, 5, 6, 7]);
+}
+
+/// Nobody may stand where a wagon comes, on any of its runs, and a step beside it they may.
+/// It is tried round every stop, and at Coswald's Yard, which the wagon crosses on the plain.
+#[test]
+fn the_room_that_is_kept_for_the_wagons_follows_their_runs() {
+    let level = crate::round::tests::nav();
+    let climbs = NavData::terraced().unwrap();
+    for (name, nav, runs) in [("level", &level, &LEVEL), ("terraced", &climbs, &TERRACED)] {
+        let lead = |trip| run(nav, runs, trip, crew(trip)[0]).expect("a run");
+        let ways: Vec<_> = (0..TRIPS.len()).map(lead).collect();
+        for at in ways.iter().flatten() {
+            assert!(!leaves_room(nav, *at), "{name}: {at:?}");
+        }
+        let mut seen = [0, 0];
+        let stops = TRIPS.map(|(_, from, ..)| from);
+        for stop in stops.into_iter().chain(["Coswald's Yard"]) {
+            for step in 0..33 * 33 {
+                let [x, z] = [step % 33, step / 33].map(|k| f64::from(k) * 0.5 - 8.0);
+                let p = place(nav, stop) + Vec3::new(x, 0.0, z);
+                let off = ways
+                    .iter()
+                    .map(|way| nearest(way, p).unwrap().1.distance(p));
+                let off = off.fold(f64::INFINITY, f64::min);
+                let clear = off > ROOM_M;
+                assert_eq!(
+                    leaves_room(nav, p),
+                    clear,
+                    "{name}, {stop}: {off} m at {p:?}"
+                );
+                seen[usize::from(clear)] += 1;
+            }
+        }
+        println!("CART_ROOM {name} shut={} open={}", seen[0], seen[1]);
+        assert!(seen.iter().all(|points| *points > 1000), "{name}: {seen:?}");
+    }
 }
 
 /// No pair of axles climbs more than one in seven, and the wagon leans by less than
