@@ -3,10 +3,12 @@
 
 use super::{
     bridge::{self, BASKETS, FLOOR, HALF, LANDING, LONG, PLATE, RAIL, RIDGE, ROOT, STAIR, STAIR_X},
-    yard::{self, DECK, DECK_V, DECK_Y, Floors, GATE, LOFT_HALF, LOFT_REACH, LOFT_Y, PIER, Stand},
+    goods::{LEANING, LOADS, Stand},
+    walls::LOFTS,
+    yard::{self, DECK, DECK_V, DECK_Y, Floors, GATE, PIER, TURN, TURN_V},
 };
 use crate::city::{
-    cathedral::carve::{Span, Wall},
+    cathedral::carve::{Span, Wall, split},
     ilvane::{Solid, solid},
 };
 use bevy::prelude::*;
@@ -131,7 +133,7 @@ pub(super) fn stair() -> Vec<Solid> {
 
 /// What stands on the ground of the yard. `ground` is the height of the street over the floor
 /// of the first warehouse.
-pub(super) fn goods(ground: &dyn Fn(Vec2) -> f32) -> Vec<Solid> {
+pub(super) fn goods(floors: Floors, ground: &dyn Fn(Vec2) -> f32) -> Vec<Solid> {
     let [_, out] = yard::ways();
     let w = &Wall::new(yard::at(0., 0., 0.), out);
     // Along this wall one counts the other way.
@@ -145,17 +147,29 @@ pub(super) fn goods(ground: &dyn Fn(Vec2) -> f32) -> Vec<Solid> {
         let y = [foot(s, yard::POST_V) - 0.4, DECK_Y];
         all.push(post(w, [-s, yard::POST_V], 0.17, y));
     }
-    for [s, v] in yard::LEANING {
+    for [s, v] in LEANING {
         let low = foot(s[0], v[1]);
         all.push(solid(w, [run(s), [low - 0.3, low + 2.5], v]));
     }
-    for (p, turn, [a, z], [half, high]) in yard::LOADS {
+    for (p, turn, [a, z], [half, high], _) in LOADS {
         let stand = Stand::new(p.into(), turn, ground);
         let corners = [[a, -half], [z, -half], [z, half], [a, half]];
         let ring = corners.map(|[a, c]| stand.at(a, 0., c).xz().to_array());
         let feet = ring.map(|p| ground(p.into()));
         let low = feet.into_iter().fold(f32::MAX, f32::min);
         all.push((ring, [low - 0.3, stand.foot.y + high]));
+    }
+    // The masts, and the posts at the corner before the great loft.
+    for ([x, z], top) in yard::MASTS.into_iter().zip(yard::MAST_TOP) {
+        let p = Vec2::new(x, z);
+        let mast = &Wall::new(Vec3::new(x, 0., z), Vec3::Z);
+        all.push(post(mast, [0., 0.], 0.09, [ground(p) - 0.3, top]));
+    }
+    let loft = &LOFTS[0].wall();
+    for at in yard::CORNER_POSTS {
+        let foot = ground(loft.at(at[0], 0., at[1]).xz());
+        let y = [foot - 0.3, floors.deck(TURN[1]) - 0.3];
+        all.push(post(loft, at, 0.15, y));
     }
     all
 }
@@ -204,18 +218,38 @@ pub(super) fn overhead(floors: Floors) -> Vec<Solid> {
             }
         }
     }
-    let loft = &yard::loft_wall();
-    let up = floors.fourth - floors.first;
-    let [low, _, eaves, ridge] = LOFT_Y.map(|y| y + up);
-    let half = LOFT_HALF;
+    // The gallery that goes on, in pieces that climb with it, and its turn round the corner.
+    for [from, to] in split(TURN, 2.) {
+        let (low, high) = (floors.deck(from), floors.deck(to));
+        all.push(solid(w, [run([from, to]), [low - 0.45, high], TURN_V]));
+        let rail = [TURN_V[1] - 0.14, TURN_V[1] - 0.02];
+        all.push(solid(w, [run([from, to]), [low, high + 1.03], rail]));
+    }
+    let floor = floors.deck(TURN[1]);
+    let loft = &LOFTS[0].wall();
+    let (u, d) = (yard::CORNER_U, yard::CORNER_D);
+    all.push(solid(loft, [u, [floor - 0.45, floor], d]));
     all.push(solid(
         loft,
-        [[-half, half], [low - 0.2, eaves], [0., LOFT_REACH]],
+        [u, [floor, floor + 1.03], [d[1] - 0.14, d[1] - 0.02]],
     ));
-    for (share, reach) in [(0.5, 0.6), (0.95, 0.2)] {
-        let y = [eaves, eaves + (ridge - eaves) * share];
-        let u = [-half * reach, half * reach];
-        all.push(solid(loft, [u, y, [-4., LOFT_REACH]]));
+    for (i, loft) in LOFTS.iter().enumerate() {
+        let up = if i < 2 {
+            floors.fourth - floors.first
+        } else {
+            0.
+        };
+        let [low, _, eaves, ridge] = loft.y.map(|y| y + up);
+        let (wall, half) = (&loft.wall(), loft.half);
+        all.push(solid(
+            wall,
+            [[-half, half], [low - 0.2, eaves], [0., loft.reach]],
+        ));
+        for (share, part) in [(0.5, 0.6), (0.95, 0.2)] {
+            let y = [eaves, eaves + (ridge - eaves) * share];
+            let u = [-half * part, half * part];
+            all.push(solid(wall, [u, y, [-4., loft.reach]]));
+        }
     }
     all
 }

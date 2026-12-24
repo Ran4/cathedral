@@ -42,7 +42,7 @@ fn raised(solids: Vec<Solid>, by: f32) -> impl Iterator<Item = Solid> {
 /// All that stands on the ground, in the heights of the city.
 fn standing(street: &dyn Fn(Vec2) -> f32, heights: &Heights) -> Vec<Solid> {
     let floor = heights.yard.first;
-    let goods = solids::goods(&|at| street(at) - floor);
+    let goods = solids::goods(heights.yard, &|at| street(at) - floor);
     raised(solids::stair(), heights.bridge)
         .chain(raised(goods, floor))
         .collect()
@@ -99,7 +99,7 @@ fn every_face_is_sound_and_turned_the_way_it_is_lit() {
             }
         }
         println!("ALDER {city} triangles={all}");
-        assert!((45_000..80_000).contains(&all), "{city}: {all}");
+        assert!((100_000..160_000).contains(&all), "{city}: {all}");
     });
 }
 
@@ -120,7 +120,7 @@ fn what_one_sees_is_what_stops_one() {
         }
         for p in &drawn {
             let bridge = (-254.6..-242.4).contains(&p.x) && (-257.4..-234.9).contains(&p.z);
-            let yard = (-286.4..-264.8).contains(&p.x) && (-310.3..-257.6).contains(&p.z);
+            let yard = (-291.2..-257.).contains(&p.x) && (-310.3..-257.4).contains(&p.z);
             assert!(bridge || yard, "{city}: something is drawn at {p}");
             let over = p.y - street(p.xz());
             assert!(
@@ -302,7 +302,7 @@ fn the_sails_and_the_bridge_cover_those_who_wait_out_the_rain() {
 fn no_window_is_left_behind_a_wall() {
     let city = plan::load();
     let doors = crate::city::door_edges();
-    for (house, edge, [from, to], above) in HIDDEN {
+    for (house, edge, along, y) in HIDDEN {
         let building = city.buildings.iter().find(|b| b.id == house).unwrap();
         let (base, eaves) = crate::city::building_verticals(building);
         let door = doors.get(house).copied();
@@ -318,8 +318,7 @@ fn no_window_is_left_behind_a_wall() {
         let is_door = |o: &FacadeOpening| !matches!(o.kind, OpeningKind::Window { .. });
         assert_eq!(openings.iter().flatten().filter(|o| is_door(o)).count(), 1);
         for o in openings[edge].iter().filter(|o| !is_door(o)) {
-            let behind = from < o.along && o.along < to && o.max_y() > above;
-            assert!(!behind, "{house}: a window at {}", o.along);
+            assert!(!behind(o, along, y), "{house}: a window at {}", o.along);
         }
     }
 }
@@ -357,8 +356,8 @@ fn whoever_stands_at_either_end_sees_all_of_it() {
         }
         names.push(name.as_str().to_owned());
     }
-    assert_eq!((names.len(), fading), (9, 3));
+    assert_eq!((names.len(), fading), (10, 3));
     // It hangs over the lane, and nobody walks into it.
-    let lantern = bridge::LANTERN[1] - 0.6;
+    let lantern = bridge::LANTERN[1] - works::CAGE;
     assert!(lantern > WALK_BAND_HI + WALK_BAND_LO + 1., "{lantern}");
 }

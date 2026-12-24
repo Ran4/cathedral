@@ -63,7 +63,7 @@ pub(super) const BASKETS: [[f32; 4]; 5] = [
     [-1.2, 12.25, 0.3, 0.42],
 ];
 /// The lantern over the lane: across, up to its ring, and along.
-pub(super) const LANTERN: [f32; 3] = [0.7, 3.62, 9.1];
+pub(super) const LANTERN: [f32; 3] = [1.55, 3.74, 8.3];
 
 /// What fills the frame between two posts.
 #[derive(Clone, Copy)]
@@ -120,16 +120,13 @@ const SIDES: [(f32, [Bay; 6]); 2] = [
         [
             BOARDS,
             OPEN,
-            DAUBED,
+            OPEN,
             Bay {
-                hole: [0.8, 5.3, 1.5, 6.1],
+                hole: [0.5, 5.3, 1.7, 6.3],
                 ..BOARDS
             },
             OPEN,
-            Bay {
-                hole: [0.6, 5.35, 1.2, 6.],
-                ..BOARDS
-            },
+            OPEN,
         ],
     ),
 ];
@@ -166,7 +163,7 @@ pub(super) fn build(b: &mut Works) {
     sails(b);
     cage(
         &mut b.iron,
-        at(LANTERN[0], 3.8, LANTERN[2]),
+        at(LANTERN[0], 3.95, LANTERN[2]),
         at(LANTERN[0], LANTERN[1], LANTERN[2]),
     );
     wares(b);
@@ -282,12 +279,31 @@ fn frame(b: &mut Works, side: f32, bays: &[Bay; 6]) {
         let window = beside(0., -side, [run[0] + from, run[0] + to]);
         let hole = [window[0], low, window[1], high];
         let area = [across, [SILL[1], top - 0.1]];
-        boarded(m, w, area, d, hole, seed + 31 + i);
+        gappy(m, w, area, d, hole, seed + 31 + i);
         if to > from {
             m.brush(TARRED);
             for y in [low, high] {
                 let ends = [w.at(window[0] - 0.12, y, 0.), w.at(window[1] + 0.12, y, 0.)];
                 beam(m, ends, [0.04, 0.05], w.out, seed + 41 + i);
+            }
+        }
+        // Lime that somebody once put on the breast, and that has nearly all come off.
+        let face = Wall::new(w.at(0., 0., d + 0.014), w.out);
+        let breast = [SILL[1] + 0.04, RAIL - 0.13];
+        let inside = |p: Vec2| {
+            let along = across[0] < p.x && p.x < across[1];
+            along && breast[0] < p.y && p.y < breast[1]
+        };
+        b.lime.brush(DAUB.map(|c| c * 0.86));
+        // Broad scabs of it, which the sill and the rail cut off.
+        for k in 0..2 {
+            let spot = 0.28 + 0.44 * k as f32 + 0.12 * chance(seed + 61 + k, i);
+            let u = across[0] + (across[1] - across[0]) * spot;
+            let y = breast[0] + 0.40 + 0.22 * chance(seed + 63 + k, i);
+            let wide = 0.52 + 0.20 * chance(seed + 65 + k, i);
+            if chance(seed + 69 + k, i) > -0.35 {
+                let patch = [u, y, wide, 0.44];
+                limed(&mut b.lime, &face, patch, inside, seed + 67 + 2 * i + k);
             }
         }
     }
@@ -448,9 +464,9 @@ fn roof(b: &mut Works) {
             sag: 0.15,
             seed: 151 + i,
         };
-        m.brush(SHINGLES);
-        shingled(m, &slope, 153 + 40 * i);
+        shingled(b, SHINGLES, &slope, 153 + 40 * i);
         // The board that hides their feet.
+        let m = &mut b.wood;
         m.brush(TARRED);
         for (k, [a, z]) in [[run[0], 7.2], [7.2, run[1]]].into_iter().enumerate() {
             let y = line(over) - 0.09;
@@ -468,6 +484,7 @@ fn roof(b: &mut Works) {
         beam(m, edge, [0.09, 0.022], Vec3::Z, 157 + i);
     }
     // Two boards along the ridge.
+    let m = &mut b.wood;
     m.brush(GREY.map(|c| c * 0.7));
     for side in [-1_f32, 1.] {
         for (k, [a, z]) in [[run[0], 4.], [4., 9.5], [9.5, run[1]]]

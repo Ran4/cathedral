@@ -4,16 +4,15 @@
 //! Places are counted from the corner of the first warehouse where the lane comes in: `s`
 //! along its wall into the yard and `v` out from it. Heights here are over its floor.
 
-use super::works::*;
+use super::{
+    goods::goods,
+    walls::{LOFTS, gabled, warehouses},
+    works::*,
+};
 use crate::city::{
-    cathedral::carve::{
-        Carving, Span, Wall, below, beside, footed, lathe, limb, panel, shelf, split,
-    },
-    ilvane::stone::{self, Slope, beam, chance, shade, slab, voussoirs},
-    maren::{
-        shape::{Courses, laid, strips},
-        worn::limed,
-    },
+    cathedral::carve::{Carving, Span, Wall, below, beside, footed, limb, panel, split},
+    ilvane::stone::{self, Slope, beam, chance, shade, voussoirs},
+    maren::shape::{Courses, laid, strips},
 };
 use bevy::{
     math::{vec2, vec3},
@@ -49,20 +48,43 @@ pub(super) const POSTS: [f32; 5] = [12.7, 16.4, 20.1, 23.8, 27.6];
 const TALL: f32 = 6.75;
 const HOIST_S: f32 = 23.8;
 
-/// The loft: the middle of its foot on the wall of the fourth warehouse, the way that looks
-/// out, half its breadth, how far it leans out, and its heights over the floor of that house.
-const LOFT: Vec2 = vec2(-282.134, -262.836);
-const LOFT_OUT: Vec2 = vec2(0.0349, -0.99939);
-pub(super) const LOFT_HALF: f32 = 3.1;
-pub(super) const LOFT_REACH: f32 = 1.75;
-pub(super) const LOFT_Y: [f32; 4] = [3.35, 6.35, 9.0, 12.7];
+/// From there a narrower gallery goes on along the wall on knees, and climbs to the height of
+/// the lofts: its ends, how far out it reaches, and where it climbs.
+pub(super) const TURN: Span = [28.1, 51.35];
+pub(super) const TURN_V: Span = [-0.05, 1.75];
+const CLIMB: Span = [32.6, 45.];
+/// It turns the corner before the loft, on two posts: from where to where across the front of
+/// that and out from the wall, and where the posts stand.
+pub(super) const CORNER_U: Span = [-3.1, 4.25];
+pub(super) const CORNER_D: Span = [1.45, 3.1];
+pub(super) const CORNER_POSTS: [Span; 2] = [[-0.6, 2.95], [2.2, 2.95]];
 
-/// How high things are in one of the two cities: the floors of the first and of the fourth
-/// warehouse.
+/// Two masts at the edge of the upper ground, and two before the second warehouse, for the
+/// sails. Then how high they are.
+pub(super) const MASTS: [[f32; 2]; 4] = [
+    [-277.72, -302.59],
+    [-277.88, -297.99],
+    [-271.2, -300.9],
+    [-265.9, -300.6],
+];
+pub(super) const MAST_TOP: [f32; 4] = [5.75, 5.8, 6.1, 6.1];
+
+/// How high things are in one of the two cities: the floors of the first, the second and the
+/// fourth warehouse.
 #[derive(Clone, Copy)]
 pub(super) struct Floors {
     pub(super) first: f32,
+    pub(super) second: f32,
     pub(super) fourth: f32,
+}
+
+impl Floors {
+    /// The floor of the gallery at a place along the first warehouse. The lofts of the fourth
+    /// are higher up where the city climbs.
+    pub(super) fn deck(&self, s: f32) -> f32 {
+        let share = ((s - CLIMB[0]) / (CLIMB[1] - CLIMB[0])).clamp(0., 1.);
+        DECK_Y + (self.fourth - self.first) * share
+    }
 }
 
 /// A place in the plan.
@@ -85,19 +107,27 @@ pub(super) fn ways() -> [Vec3; 2] {
 pub(super) fn build(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
     gatehouse(b);
     gallery(b);
+    turn(b, floors, ground);
     hoist(b);
-    let first = lengths(b);
-    loft(b);
-    raise(b, first, floors.fourth - floors.first);
+    aloft(b, floors, ground);
+    warehouses(b, floors);
+    for (i, spec) in LOFTS.iter().enumerate() {
+        let first = lengths(b);
+        gabled(b, spec, 331 + 200 * i);
+        // The last hangs on the first warehouse, and the others on the fourth.
+        if i < 2 {
+            raise(b, first, floors.fourth - floors.first);
+        }
+    }
     goods(b, ground);
 }
 
 /// How much there is of everything, so that what comes after can be moved.
-fn lengths(b: &mut Works) -> [usize; 8] {
+fn lengths(b: &mut Works) -> [usize; 9] {
     b.batches().map(|m| m.mesh.positions.len())
 }
 
-fn raise(b: &mut Works, first: [usize; 8], lift: f32) {
+fn raise(b: &mut Works, first: [usize; 9], lift: f32) {
     for (m, first) in b.batches().into_iter().zip(first) {
         for p in &mut m.mesh.positions[first..] {
             p[1] += lift;
@@ -330,8 +360,8 @@ fn upper_floor(b: &mut Works) {
             sag: 0.12,
             seed: 141 + k,
         };
-        m.brush(SHINGLES);
-        shingled(m, &slope, 143 + 40 * k);
+        shingled(b, SHINGLES, &slope, 143 + 40 * k);
+        let m = &mut b.wood;
         m.brush(TARRED);
         for i in 0..14 {
             let v = run[0] + 0.1 + (run[1] - run[0] - 0.2) * i as f32 / 13.;
@@ -693,7 +723,7 @@ fn hoist(b: &mut Works) {
 }
 
 /// Two cheeks of elm and the wheel between them, hung at `at`.
-fn pulley(b: &mut Works, at: Vec3, axis: Vec3) {
+pub(super) fn pulley(b: &mut Works, at: Vec3, axis: Vec3) {
     let m = &mut b.wood;
     m.brush(OAK.map(|c| c * 0.55));
     for side in [-0.055, 0.055] {
@@ -711,7 +741,7 @@ fn pulley(b: &mut Works, at: Vec3, axis: Vec3) {
 }
 
 /// A hank of rope over a peg: a few loops, not quite in one another.
-fn hank(m: &mut Carving, at: Vec3, along: Vec3, r: f32, seed: usize) {
+pub(super) fn hank(m: &mut Carving, at: Vec3, along: Vec3, r: f32, seed: usize) {
     const N: usize = 13;
     m.brush(ROPE);
     for k in 0..3 {
@@ -729,684 +759,304 @@ fn hank(m: &mut Carving, at: Vec3, along: Vec3, r: f32, seed: usize) {
     }
 }
 
-/// Plaster between timbers: `u` and `y` are the edges of the wall, `lines` where the studs
-/// stand. The plaster has fallen off and been put on again.
-fn timbered(b: &mut Works, w: &Wall, [u, y]: [Span; 2], lines: &[f32], seed: usize) {
-    b.lime.brush(DAUB.map(|c| c * 0.92));
-    let corners = [
-        vec2(u[0], y[0]),
-        vec2(u[1], y[0]),
-        vec2(u[1], y[1]),
-        vec2(u[0], y[1]),
-    ];
-    b.lime
-        .face(corners.map(|p| w.at(p.x, p.y, -0.04)), w.out, corners);
-    let face = Wall::new(w.at(0., 0., -0.038), w.out);
-    b.lime.brush(DAUB.map(|c| c * 1.25));
-    let inside = |p: Vec2| u[0] < p.x && p.x < u[1] && y[0] < p.y && p.y < y[1];
-    let tall = y[1] - y[0];
-    for (i, [a, z]) in split(u, 1.7).into_iter().enumerate() {
-        let level = y[0] + tall * (0.5 + 0.2 * chance(seed, i));
-        let size = [(z - a) * 0.62, tall * (0.42 + 0.1 * chance(seed + 1, i))];
-        let patch = [(a + z) / 2., level, size[0], size[1]];
-        limed(&mut b.lime, &face, patch, inside, seed + 3 + i);
-    }
+/// The gallery that goes on to the lofts: boards and a rail along the wall, and round the
+/// corner before the great loft.
+fn turn(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
+    let [way, out] = ways();
+    let [v0, v1] = TURN_V;
+    let y = |s: f32| floors.deck(s);
     let m = &mut b.wood;
-    m.brush(TARRED);
-    for (i, line) in lines.iter().enumerate() {
-        beam(
-            m,
-            [w.at(*line, y[0], 0.), w.at(*line, y[1], 0.)],
-            [0.09, 0.06],
-            w.out,
-            seed + 11 + i,
-        );
-    }
-    for (i, y) in y.into_iter().enumerate() {
-        beam(
-            m,
-            [w.at(u[0], y, 0.01), w.at(u[1], y, 0.01)],
-            [0.11, 0.08],
-            w.out,
-            seed + 21 + i,
-        );
-    }
-}
-
-/// A window with its frame and a cross in it. What is behind it is dark.
-fn window(b: &mut Works, w: &Wall, [u, y]: [Span; 2], seed: usize) {
-    let m = &mut b.plain;
-    m.brush([0.008, 0.009, 0.011]);
-    let corners = [
-        vec2(u[0], y[0]),
-        vec2(u[1], y[0]),
-        vec2(u[1], y[1]),
-        vec2(u[0], y[1]),
-    ];
-    m.face(corners.map(|p| w.at(p.x, p.y, 0.012)), w.out, corners);
-    let m = &mut b.wood;
-    m.brush(TARRED.map(|c| c * 1.15));
-    for line in u {
-        beam(
-            m,
-            [w.at(line, y[0], 0.03), w.at(line, y[1], 0.03)],
-            [0.05, 0.05],
-            w.out,
-            seed,
-        );
-    }
-    for (i, level) in y.into_iter().enumerate() {
-        let ends = [
-            w.at(u[0] - 0.09, level, 0.04),
-            w.at(u[1] + 0.09, level, 0.04),
-        ];
-        beam(m, ends, [0.05, 0.07], w.out, seed + 1 + i);
-    }
-    let (middle, level) = ((u[0] + u[1]) / 2., y[0] + (y[1] - y[0]) * 0.6);
-    beam(
-        m,
-        [w.at(middle, y[0], 0.02), w.at(middle, y[1], 0.02)],
-        [0.02, 0.02],
-        w.out,
-        seed + 3,
-    );
-    beam(
-        m,
-        [w.at(u[0], level, 0.02), w.at(u[1], level, 0.02)],
-        [0.02, 0.02],
-        w.out,
-        seed + 4,
-    );
-}
-
-/// The wall that the loft hangs on, with `u` = 0 in its middle.
-pub(super) fn loft_wall() -> Wall {
-    Wall::new(vec3(LOFT.x, 0., LOFT.y), vec3(LOFT_OUT.x, 0., LOFT_OUT.y))
-}
-
-/// Two floors of plaster and timber under a gable, held up over the yard by great knees.
-fn loft(b: &mut Works) {
-    let out = vec3(LOFT_OUT.x, 0., LOFT_OUT.y);
-    let foot = vec3(LOFT.x, 0., LOFT.y);
-    let half = LOFT_HALF;
-    let [low, middle, eaves, ridge] = LOFT_Y;
-    // The upper floor leans out a little further than the lower one.
-    let fronts = [LOFT_REACH - 0.35, LOFT_REACH].map(|d| Wall::new(foot + out * d, out));
-    for (i, (w, y)) in fronts
-        .iter()
-        .zip([[low, middle], [middle, eaves]])
-        .enumerate()
-    {
-        let lines = [-half, -half * 0.36, half * 0.36, half];
-        timbered(b, w, [[-half, half], y], &lines, 331 + 30 * i);
-        let side = if i == 0 { 1. } else { 0. };
-        let u = half * 0.68 * side;
-        window(
-            b,
-            w,
-            [[u - 0.42, u + 0.42], [y[0] + 0.95, y[0] + 1.95]],
-            345 + i,
-        );
-        let m = &mut b.wood;
+    let mut from = TURN[0];
+    let mut i = 0;
+    for to in [CLIMB[0], (CLIMB[0] + CLIMB[1]) / 2., CLIMB[1], TURN[1]] {
+        for (k, [a, z]) in split(TURN_V, 0.27).into_iter().enumerate() {
+            let tone = 0.62 * (1. + 0.2 * chance(901 + i, k));
+            m.shift = vec2(0.31 * k as f32, 0.4 * i as f32);
+            let corners = [
+                (a + 0.005, from),
+                (z - 0.005, from),
+                (z - 0.005, to),
+                (a + 0.005, to),
+            ];
+            let uv = corners.map(|(v, s)| vec2(v, s));
+            m.brush(GREY.map(|c| c * tone));
+            m.face(corners.map(|(v, s)| at(v, y(s), s)), Vec3::Y, uv);
+            m.brush(GREY.map(|c| c * tone * 0.7));
+            m.face(corners.map(|(v, s)| at(v, y(s) - 0.05, s)), Vec3::NEG_Y, uv);
+        }
+        m.shift = Vec2::ZERO;
         m.brush(TARRED);
-        for side in [-1_f32, 1.] {
-            let from = w.at(side * half * 0.94, y[0] + 0.1, 0.02);
-            beam(
-                m,
-                [from, w.at(side * half * 0.42, y[1] - 0.1, 0.02)],
-                [0.08, 0.05],
-                w.out,
-                347 + i,
-            );
-        }
-        let deep = LOFT_REACH - 0.35 * (1 - i) as f32;
-        for side in [-1_f32, 1.] {
-            let flank = Wall::new(w.at(side * half, 0., 0.), w.along * side);
-            // Along the flank a place counts back from the front, by the turn of its side.
-            let back = beside(0., side, [0., deep]);
-            timbered(b, &flank, [back, y], &[side * deep * 0.55], 351 + i);
-        }
-        let m = &mut b.wood;
-        m.brush(TARRED.map(|c| c * 0.8));
-        shelf(m, w, [-half, half], y[0] - 0.1, [-deep, 0.], -1.);
-        for k in 0..7 {
-            let u = -half + 0.12 + (2. * half - 0.24) * k as f32 / 6.;
-            m.brush(TARRED);
-            beam(
-                m,
-                [w.at(u, y[0] - 0.12, -deep), w.at(u, y[0] - 0.12, 0.2)],
-                [0.08, 0.09],
-                Vec3::Y,
-                353 + k,
-            );
-        }
-    }
-    let m = &mut b.wood;
-    for u in [-half + 0.12, 0., half - 0.12] {
-        m.brush(TARRED);
-        let w = &fronts[0];
-        let wall = -(LOFT_REACH - 0.35) + 0.08;
-        beam(
-            m,
-            [w.at(u, low - 1.0, wall), w.at(u, low - 0.2, -0.1)],
-            [0.1, 0.12],
-            w.along,
-            361,
-        );
-    }
-    // The gable, and the hatch in it under a beam with a wheel.
-    let w = &fronts[1];
-    let top = |u: f32| ridge - 0.12 - (ridge - eaves) / (half + 0.05) * u.abs();
-    let m = &mut b.lime;
-    m.brush(DAUB.map(|c| c * 1.05));
-    for [a, z] in split([-half, half], 0.44) {
-        let corners = [
-            vec2(a, eaves),
-            vec2(z, eaves),
-            vec2(z, top(z).max(eaves)),
-            vec2(a, top(a).max(eaves)),
-        ];
-        let points = corners.map(|p| w.at(p.x, p.y, -0.04));
-        let [p, q, r, s] = points;
-        let uv = corners;
-        if corners[2].y > corners[3].y {
-            m.face([p, q, r], w.out, [uv[0], uv[1], uv[2]]);
-            m.face([p, r, s], w.out, [uv[0], uv[2], uv[3]]);
-        } else {
-            m.face([p, q, s], w.out, [uv[0], uv[1], uv[3]]);
-            m.face([q, r, s], w.out, [uv[1], uv[2], uv[3]]);
-        }
-    }
-    window(b, w, [[-0.5, 0.5], [eaves + 0.35, eaves + 1.6]], 363);
-    let m = &mut b.wood;
-    m.brush(TARRED);
-    beam(
-        m,
-        [w.at(0., ridge - 0.55, -0.6), w.at(0., ridge - 0.5, 1.25)],
-        [0.1, 0.12],
-        Vec3::Y,
-        365,
-    );
-    for side in [-1_f32, 1.] {
         beam(
             m,
             [
-                w.at(side * 1.25, eaves, 0.),
-                w.at(side * 1.25, top(1.25), 0.),
+                at(v1 - 0.12, y(from) - 0.36, from),
+                at(v1 - 0.12, y(to) - 0.36, to),
             ],
-            [0.08, 0.05],
-            w.out,
-            366,
+            [0.1, 0.12],
+            out,
+            903 + i,
         );
-        // The board along the edge of the roof.
-        let ends = [
-            w.at(side * (half + 0.34), top(half + 0.34), 0.42),
-            w.at(0., ridge + 0.02, 0.42),
-        ];
-        beam(m, ends, [0.1, 0.025], w.out, 367);
-    }
-    let along = w.along;
-    let back = 5.;
-    for (i, side) in [-1_f32, 1.].into_iter().enumerate() {
-        let edge = |u: f32, y: f32, d: f32| w.at(side * u, y, d);
-        let wide = half + 0.38;
-        let slope = Slope {
-            eaves: [
-                edge(wide, top(wide) + 0.1, 0.45),
-                edge(wide, top(wide) + 0.1, -back),
-            ],
-            ridge: [edge(0., ridge, 0.45), edge(0., ridge, -back)],
-            sag: 0.1,
-            seed: 371 + i,
-        };
-        let m = &mut b.wood;
-        m.brush(RED);
-        shingled(m, &slope, 373 + 40 * i);
-    }
-    let hook = w.at(0., ridge - 0.62, 1.1);
-    pulley(b, hook - Vec3::Y * 0.3, along);
-    rope(
-        &mut b.plain,
-        [hook - Vec3::Y * 0.4, hook - Vec3::Y * 6.2],
-        0.,
-        0.016,
-    );
-    b.plain.brush(ROPE);
-    hank(&mut b.plain, hook - Vec3::Y * 6.1, along, 0.16, 379);
-}
-
-/// How a load stands: its place in the plan, the height of the ground, and the way its longer
-/// side goes.
-#[derive(Clone, Copy)]
-pub(super) struct Stand {
-    pub(super) foot: Vec3,
-    long: Vec3,
-    wide: Vec3,
-}
-
-impl Stand {
-    pub(super) fn new(p: Vec2, turn: f32, ground: &dyn Fn(Vec2) -> f32) -> Self {
-        let (sin, cos) = turn.sin_cos();
-        Self {
-            foot: vec3(p.x, ground(p), p.y),
-            long: vec3(cos, 0., sin),
-            wide: vec3(-sin, 0., cos),
-        }
-    }
-
-    pub(super) fn at(&self, a: f32, y: f32, c: f32) -> Vec3 {
-        self.foot + self.long * a + self.wide * c + Vec3::Y * y
-    }
-}
-
-/// A bale of wool or cloth in sacking, corded twice each way. `low` is what it stands on.
-fn bale(
-    b: &mut Works,
-    stand: &Stand,
-    [a, low, c]: [f32; 3],
-    [long, tall, wide]: [f32; 3],
-    seed: usize,
-) {
-    const N: usize = 16;
-    let m = &mut b.cloth;
-    let tone = 1. + 0.16 * chance(seed, 1);
-    m.brush([0.47 * tone, 0.54 * tone, 0.86 * tone]);
-    // Its sides are full and its corners are round.
-    let levels = [
-        [0., 0.80],
-        [0.10, 0.95],
-        [0.38, 1.03],
-        [0.70, 1.02],
-        [0.92, 0.92],
-        [1., 0.70],
-    ];
-    let place = |[share, size]: Span, i: usize| {
-        let (sin, cos) = (TAU * (i as f32 + 0.5) / N as f32).sin_cos();
-        let square = |x: f32| x.signum() * x.abs().powf(0.42);
-        let lump = 1. + 0.03 * (cos * 2.1 + share * 5. + seed as f32).sin();
-        let (x, z) = (square(cos) * long / 2., square(sin) * wide / 2.);
-        stand.at(a + x * size * lump, low + tall * share, c + z * size * lump)
-    };
-    let middle = stand.at(a, low + tall * 0.5, c);
-    for pair in levels.windows(2) {
-        for i in 0..N {
-            let j = (i + 1) % N;
-            let points = [
-                place(pair[0], i),
-                place(pair[0], j),
-                place(pair[1], j),
-                place(pair[1], i),
+        m.brush(GREY.map(|c| c * 0.62));
+        for (k, up) in [0.5, 1.].into_iter().enumerate() {
+            let ends = [
+                at(v1 - 0.08, y(from) + up, from),
+                at(v1 - 0.08, y(to) + up, to),
             ];
-            let normals = points.map(|p| {
-                let away = p - middle;
-                (away * vec3(1., 0.8, 1.)).normalize()
-            });
-            let uv = [
-                vec2(i as f32 * 0.2, pair[0][0] * tall),
-                vec2((i + 1) as f32 * 0.2, pair[0][0] * tall),
-                vec2((i + 1) as f32 * 0.2, pair[1][0] * tall),
-                vec2(i as f32 * 0.2, pair[1][0] * tall),
-            ];
-            m.smooth(points, normals, uv);
+            beam(m, ends, [0.035, 0.055], out, 907 + i + 4 * k);
         }
+        from = to;
+        i += 1;
     }
-    let top = stand.at(a, low + tall + 0.012, c);
-    for i in 0..N {
-        let rim = [place(levels[5], i), place(levels[5], (i + 1) % N)];
-        let uv = [vec2(0.5, 0.5), vec2(0.1, 0.1), vec2(0.3, 0.1)];
-        m.face([top, rim[0], rim[1]], Vec3::Y, uv);
-    }
-    let m = &mut b.plain;
-    m.brush(ROPE.map(|c| c * 0.8));
-    let cord = 0.014;
-    for side in [-0.27_f32, 0.27] {
-        let x = a + side * long;
-        let ring = [[0.02, 0.41], [0.38, 0.525], [0.9, 0.475], [1.012, 0.36]];
-        for end in [-1_f32, 1.] {
-            for pair in ring.windows(2) {
-                let points = [pair[0], pair[1]]
-                    .map(|[share, out]| stand.at(x, low + tall * share, c + end * out * wide));
-                limb(m, points[0], points[1], [cord, cord]);
-            }
-        }
-        let over = [-1_f32, 1.].map(|end| stand.at(x, low + tall * 1.012, c + end * 0.36 * wide));
-        limb(m, over[0], over[1], [cord, cord]);
-    }
-    let over = [-1_f32, 1.].map(|end| stand.at(a + end * 0.36 * long, low + tall * 1.02, c));
-    limb(m, over[0], over[1], [cord, cord]);
-    for end in [-1_f32, 1.] {
-        let points = [[1.02, 0.36], [0.9, 0.475], [0.38, 0.525], [0.02, 0.41]]
-            .map(|[share, out]| stand.at(a + end * out * long, low + tall * share, c));
-        for pair in points.windows(2) {
-            limb(m, pair[0], pair[1], [cord, cord]);
-        }
-    }
-}
-
-/// A box of rough boards with battens round it.
-fn crate_box(
-    b: &mut Works,
-    stand: &Stand,
-    [a, low, c]: [f32; 3],
-    [long, tall, wide]: [f32; 3],
-    seed: usize,
-) {
-    let m = &mut b.wood;
-    let tone = 0.60 * (1. + 0.25 * chance(seed, 1));
-    let half = [long / 2., wide / 2.];
-    let faces = [
-        (stand.long, half[0], half[1]),
-        (stand.wide, half[1], half[0]),
-        (-stand.long, half[0], half[1]),
-        (-stand.wide, half[1], half[0]),
-    ];
-    let heart = stand.at(a, low, c);
-    for (i, (out, far, half)) in faces.into_iter().enumerate() {
-        let w = &Wall::new(heart + out * far, out);
-        m.brush(GREY.map(|c| c * tone));
-        boarded(m, w, [[-half, half], [0.02, tall]], 0., WHOLE, seed + i);
-        m.brush(GREY.map(|c| c * tone * 0.75));
-        for y in [0.07, tall - 0.07] {
+    for (k, [a, z]) in split(TURN, 0.78).into_iter().enumerate() {
+        let s = (a + z) / 2.;
+        m.brush(TARRED.map(|c| c * (1. + 0.2 * chance(911, k))));
+        let ends = [at(v0, y(s) - 0.15, s), at(v1 + 0.12, y(s) - 0.15, s)];
+        beam(m, ends, [0.065, 0.09], Vec3::Y, 912 + k);
+        if k % 2 == 0 {
+            m.brush(GREY.map(|c| c * 0.6));
             beam(
                 m,
-                [w.at(-half - 0.02, y, 0.02), w.at(half + 0.02, y, 0.02)],
-                [0.045, 0.014],
-                w.out,
-                seed + 5,
+                [at(v1 - 0.08, y(s) - 0.1, s), at(v1 - 0.08, y(s) + 1.04, s)],
+                [0.05, 0.05],
+                out,
+                913,
+            );
+        }
+        // Every third joist has a knee under it.
+        if k % 3 == 1 {
+            m.brush(TARRED);
+            beam(
+                m,
+                [at(0.07, y(s) - 1.7, s), at(0.07, y(s) - 0.2, s)],
+                [0.08, 0.08],
+                out,
+                914 + k,
+            );
+            beam(
+                m,
+                [at(0.1, y(s) - 1.45, s), at(v1 - 0.2, y(s) - 0.32, s)],
+                [0.08, 0.1],
+                way,
+                915 + k,
             );
         }
     }
-    let lid = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)];
-    m.brush(GREY.map(|c| c * tone * 1.1));
-    let uv = lid.map(|(p, q)| vec2(q * half[1], p * half[0]));
-    m.face(
-        lid.map(|(p, q)| stand.at(a + p * half[0], low + tall, c + q * half[1])),
-        Vec3::Y,
-        uv,
-    );
-}
-
-/// A handcart on two wheels, with its shafts on the ground before it. The load lies on it.
-fn handcart(b: &mut Works, stand: &Stand, seed: usize) {
-    const R: f32 = 0.42;
-    let m = &mut b.wood;
-    m.brush(GREY.map(|c| c * 0.62));
-    for c in [-0.40_f32, 0.40] {
-        let ends = [stand.at(-0.95, 0.60, c), stand.at(1.75, 0.42, c * 0.85)];
-        beam(m, ends, [0.045, 0.05], stand.wide, seed);
+    // The step in the rail where the broad gallery ends.
+    m.brush(GREY.map(|c| c * 0.6));
+    for up in [0.42, 0.98] {
+        let ends = [
+            at(v1 - 0.08, DECK_Y + up, DECK[1]),
+            at(POST_V, DECK_Y + up, DECK[1] - 0.5),
+        ];
+        beam(m, ends, [0.035, 0.055], way, 921);
     }
-    for i in 0..9 {
-        let a = -0.92 + 0.21 * i as f32;
-        let y = 0.645 - 0.066 * (a + 0.95);
-        m.brush(GREY.map(|c| c * 0.58 * (1. + 0.2 * chance(seed + 1, i))));
-        beam(
-            m,
-            [stand.at(a, y, -0.52), stand.at(a, y, 0.52)],
-            [0.095, 0.018],
-            Vec3::Y,
-            seed + i,
+    // Round the corner.
+    let w = &LOFTS[0].wall();
+    let floor = y(TURN[1]);
+    let [u0, u1] = CORNER_U;
+    let [d0, d1] = CORNER_D;
+    for (k, [a, z]) in split(CORNER_D, 0.27).into_iter().enumerate() {
+        let tone = 0.62 * (1. + 0.2 * chance(923, k));
+        m.shift = vec2(0.31 * k as f32, 0.7);
+        let corners = [
+            (u0, a + 0.005),
+            (u1, a + 0.005),
+            (u1, z - 0.005),
+            (u0, z - 0.005),
+        ];
+        let uv = corners.map(|(u, d)| vec2(d, u));
+        m.brush(GREY.map(|c| c * tone));
+        m.face(corners.map(|(u, d)| w.at(u, floor + 0.01, d)), Vec3::Y, uv);
+        m.brush(GREY.map(|c| c * tone * 0.7));
+        m.face(
+            corners.map(|(u, d)| w.at(u, floor - 0.05, d)),
+            Vec3::NEG_Y,
+            uv,
         );
+    }
+    m.shift = Vec2::ZERO;
+    for (k, [a, z]) in split(CORNER_U, 0.75).into_iter().enumerate() {
+        m.brush(TARRED);
+        let u = (a + z) / 2.;
+        let ends = [
+            w.at(u, floor - 0.15, d0 - 0.1),
+            w.at(u, floor - 0.15, d1 + 0.12),
+        ];
+        beam(m, ends, [0.065, 0.09], Vec3::Y, 925 + k);
     }
     m.brush(TARRED);
+    let front = d1 - 0.15;
     beam(
         m,
-        [stand.at(-0.1, R, -0.66), stand.at(-0.1, R, 0.66)],
-        [0.045, 0.045],
-        Vec3::Y,
-        seed + 2,
+        [w.at(u0, floor - 0.36, front), w.at(u1, floor - 0.36, front)],
+        [0.12, 0.12],
+        w.out,
+        931,
     );
-    beam(
-        m,
-        [stand.at(1.05, 0., 0.), stand.at(1.05, 0.52, 0.)],
-        [0.035, 0.035],
-        stand.long,
-        seed + 3,
-    );
-    beam(
-        m,
-        [stand.at(1.05, 0.5, -0.4), stand.at(1.05, 0.5, 0.4)],
-        [0.04, 0.035],
-        Vec3::Y,
-        seed + 4,
-    );
-    for c in [-0.62_f32, 0.62] {
-        let hub = stand.at(-0.1, R, c);
-        let rim = |i: usize, r: f32| {
-            let (sin, cos) = (TAU * i as f32 / 12.).sin_cos();
-            hub + stand.long * (cos * r) + Vec3::Y * (sin * r)
-        };
-        m.brush(TARRED.map(|c| c * 1.2));
-        for i in 0..12 {
-            beam(
-                m,
-                [rim(i, R - 0.035), rim(i + 1, R - 0.035)],
-                [0.035, 0.035],
-                stand.wide,
-                1,
-            );
-            if i % 2 == 0 {
-                beam(m, [hub, rim(i, R - 0.05)], [0.022, 0.018], stand.wide, 1);
-            }
-        }
-        limb(
-            m,
-            hub - stand.wide * 0.09,
-            hub + stand.wide * 0.09,
-            [0.075, 0.075],
-        );
-    }
-}
-
-/// The table where everything is written down: a book, loose sheets, a candle and two stools.
-fn desk(b: &mut Works, stand: &Stand) {
-    let m = &mut b.wood;
-    m.brush(GREY.map(|c| c * 0.64));
-    for (i, c) in [-0.28, 0., 0.28].into_iter().enumerate() {
+    m.brush(GREY.map(|c| c * 0.6));
+    for up in [0.5, 1.] {
+        // The way in from the wall of the first warehouse stays open.
         beam(
             m,
-            [stand.at(-0.9, 0.80, c), stand.at(0.9, 0.80, c)],
-            [0.135, 0.03],
-            Vec3::Y,
-            401 + i,
+            [
+                w.at(u0, floor + up, d1 - 0.08),
+                w.at(u1, floor + up, d1 - 0.08),
+            ],
+            [0.055, 0.035],
+            w.out,
+            932,
         );
-    }
-    m.brush(TARRED.map(|c| c * 1.2));
-    for a in [-0.68_f32, 0.68] {
-        for c in [-0.32, 0.32] {
-            beam(
-                m,
-                [stand.at(a * 1.08, 0., c * 1.1), stand.at(a, 0.78, c * 0.8)],
-                [0.05, 0.05],
-                stand.long,
-                405,
-            );
-        }
         beam(
             m,
-            [stand.at(a, 0.72, -0.36), stand.at(a, 0.72, 0.36)],
-            [0.04, 0.05],
-            Vec3::Y,
-            406,
+            [
+                w.at(u0 + 0.05, floor + up, d0),
+                w.at(u0 + 0.05, floor + up, d1 - 0.08),
+            ],
+            [0.035, 0.055],
+            w.along,
+            933,
         );
     }
-    for (i, [a, c]) in [[-0.35, -0.85], [0.55, -0.78]].into_iter().enumerate() {
-        m.brush(GREY.map(|c| c * 0.55));
+    for [a, _] in split([u0 + 0.05, u1], 1.2) {
         beam(
             m,
-            [stand.at(a - 0.18, 0.45, c), stand.at(a + 0.18, 0.45, c)],
-            [0.15, 0.025],
-            Vec3::Y,
-            407 + i,
+            [
+                w.at(a, floor - 0.1, d1 - 0.08),
+                w.at(a, floor + 1.04, d1 - 0.08),
+            ],
+            [0.05, 0.05],
+            w.out,
+            934,
         );
-        for (p, q) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+    }
+    for (k, [u, d]) in CORNER_POSTS.into_iter().enumerate() {
+        m.brush(if k == 0 {
+            OAK.map(|c| c * 0.75)
+        } else {
+            TARRED
+        });
+        let foot = ground(w.at(u, 0., d).xz());
+        beam(
+            m,
+            [w.at(u, foot - 0.3, d), w.at(u, floor - 0.45, d)],
+            [0.13, 0.13],
+            w.out,
+            935 + k,
+        );
+        for side in [-1_f32, 1.] {
             let ends = [
-                stand.at(a + 0.17 * p, 0., c + 0.13 * q),
-                stand.at(a + 0.12 * p, 0.44, c + 0.09 * q),
+                w.at(u + side * 0.1, floor - 1.3, d),
+                w.at(u + side * 0.95, floor - 0.44, d),
             ];
-            beam(m, ends, [0.022, 0.022], stand.long, 409);
+            beam(m, ends, [0.075, 0.08], w.out, 937 + k);
+        }
+        hank(
+            &mut b.plain,
+            w.at(u, foot + 2.3, d + 0.2),
+            w.along,
+            0.25,
+            939 + k,
+        );
+    }
+    // The door of the loft.
+    let face = &Wall::new(w.at(0., floor, d0 + 0.02), w.out);
+    let leaf = [-2.0, -0.95];
+    m.brush(GREY.map(|c| c * 0.5));
+    boarded(m, face, [leaf, [0., 1.9]], 0., WHOLE, 941);
+    m.brush(TARRED);
+    for u in leaf {
+        beam(
+            m,
+            [face.at(u, 0., 0.02), face.at(u, 1.95, 0.02)],
+            [0.07, 0.06],
+            face.out,
+            942,
+        );
+    }
+    beam(
+        m,
+        [
+            face.at(leaf[0] - 0.1, 1.97, 0.02),
+            face.at(leaf[1] + 0.1, 1.97, 0.02),
+        ],
+        [0.07, 0.07],
+        face.out,
+        943,
+    );
+}
+
+/// What hangs over the yard: a sail over the lane and one before the second warehouse, ropes
+/// from wall to wall, and on them blocks, hanks and old canvas.
+fn aloft(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
+    let [way, out] = ways();
+    let up = floors.fourth - floors.first;
+    let heads = [0, 1, 2, 3].map(|i| vec3(MASTS[i][0], MAST_TOP[i], MASTS[i][1]));
+    for (i, head) in heads.into_iter().enumerate() {
+        b.wood.brush(GREY.map(|c| c * (0.6 + 0.1 * chance(951, i))));
+        let foot = head.with_y(ground(head.xz()) - 0.4);
+        limb(&mut b.wood, foot, head + Vec3::Y * 0.3, [0.085, 0.06]);
+        hank(
+            &mut b.plain,
+            head - Vec3::Y * 1.6 + out * 0.09,
+            way,
+            0.2,
+            953 + i,
+        );
+    }
+    let tall = [
+        at(POST_V + 0.1, TALL - 0.25, 13.2),
+        at(POST_V + 0.1, TALL - 0.2, 19.9),
+    ];
+    b.cloth.brush([0.82, 0.94, 1.42]);
+    sail(
+        &mut b.cloth,
+        [tall, [heads[0], heads[1]]],
+        [0.1, 4.4],
+        0.34,
+        957,
+    );
+    let eave = [vec3(-271.2, 7.7, -305.25), vec3(-265.7, 7.7, -305.05)];
+    b.cloth.brush([0.70, 0.84, 1.34]);
+    sail(
+        &mut b.cloth,
+        [eave, [heads[2], heads[3]]],
+        [0.1, 5.1],
+        0.42,
+        961,
+    );
+    let ropes = [
+        ([at(0., 9.3, 17.), vec3(-268.2, 9.3, -305.3)], 0.7),
+        ([at(0., 9.4, 22.5), vec3(-262.4, 9.5, -305.1)], 1.0),
+        ([at(0., 9.2, 29.6), vec3(-257.3, 9.0, -279.)], 1.3),
+        (
+            [at(POST_V, TALL - 0.1, 23.8), vec3(-268.8, 8.6 + up, -263.5)],
+            1.1,
+        ),
+        ([at(1.1, 8.9, 34.), vec3(-265.9, 8.8 + up, -263.6)], 0.8),
+        ([heads[1], vec3(-257.3, 8.2, -284.)], 0.9),
+    ];
+    for (i, (ends, sag)) in ropes.into_iter().enumerate() {
+        rope(&mut b.plain, ends, sag, 0.017);
+        let place =
+            |share: f32| ends[0].lerp(ends[1], share) - Vec3::Y * (4. * sag * share * (1. - share));
+        let along = (ends[1] - ends[0]).with_y(0.).normalize();
+        // A block with its fall on most of them, and canvas that hangs to dry on the others.
+        if i % 3 != 2 {
+            let top = place(0.36 + 0.06 * chance(963, i)) - Vec3::Y * 0.3;
+            pulley(b, top, along);
+            let fall = top - Vec3::Y * (1.5 + 0.4 * chance(964, i));
+            rope(&mut b.plain, [top - Vec3::Y * 0.15, fall], 0., 0.014);
+            hank(&mut b.plain, fall + Vec3::Y * 0.08, along, 0.17, 965 + i);
+        }
+        if i % 2 == 0 {
+            // The wind is in it, and one corner has come loose.
+            let share = 0.52 + 0.05 * chance(967, i);
+            let high = [place(share), place(share + 0.10)];
+            let blown = along.cross(Vec3::Y) * (0.5 + 0.2 * chance(968, i));
+            let drop = Vec3::Y * (1.25 + 0.3 * chance(970, i)) - blown;
+            let low = [high[0] - drop, high[1] - drop * 0.72 + along * 0.18];
+            b.cloth.brush([0.66, 0.78, 1.26]);
+            sail(&mut b.cloth, [high, low], [0.3, 1.1], 0.22, 969 + i);
         }
     }
-    let m = &mut b.plain;
-    let sheet = |a: f32, c: f32, size: [f32; 2], turn: f32| {
-        let (sin, cos) = turn.sin_cos();
-        [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)].map(|(p, q)| {
-            let (p, q) = (p * size[0], q * size[1]);
-            stand.at(a + p * cos - q * sin, 0.835, c + p * sin + q * cos)
-        })
-    };
-    for (i, [a, c, turn]) in [[-0.12, -0.08, 0.1], [0.22, 0.05, -0.25], [0.5, -0.12, 0.35]]
-        .into_iter()
-        .enumerate()
-    {
-        m.brush([0.46, 0.38, 0.25].map(|c| c * (1. - 0.12 * i as f32)));
-        let lift = Vec3::Y * (0.004 * i as f32);
-        m.face(
-            sheet(a, c, [0.15, 0.11], turn).map(|p| p + lift),
-            Vec3::Y,
-            [Vec2::ZERO; 4],
-        );
-    }
-    m.brush([0.075, 0.035, 0.018]);
-    let book = sheet(-0.55, 0.1, [0.17, 0.13], 0.15).map(|p| p + Vec3::Y * 0.07);
-    slab(m, book, 0.07, 411);
-    m.brush([0.55, 0.47, 0.32]);
-    lathe(
-        m,
-        stand.at(0.72, 0.83, 0.16),
-        &[[0.028, 0.], [0.026, 0.15], [0., 0.155]],
-        7,
-    );
-}
-
-/// A coil of rope that lies on the ground.
-fn coil(m: &mut Carving, at: Vec3, r: f32, seed: usize) {
-    m.brush(ROPE);
-    for k in 0..4 {
-        let (wide, y) = (r * (1. - 0.05 * k as f32), 0.03 + 0.05 * k as f32);
-        let aside = vec3(chance(seed, k), 0., chance(seed + 1, k)) * 0.03;
-        let ring = [
-            [wide - 0.03, y - 0.026],
-            [wide + 0.012, y - 0.022],
-            [wide + 0.028, y],
-            [wide + 0.012, y + 0.022],
-            [wide - 0.03, y + 0.028],
-            [wide - 0.06, y],
-        ];
-        lathe(m, at + aside, &ring, 14);
-    }
-}
-
-/// A load: its place in the plan, which way its longer side goes, from where to where that is,
-/// and half its breadth and its height.
-type Load = ([f32; 2], f32, Span, Span);
-
-/// The way along the first warehouse, as a turn.
-const ALONG: f32 = PI / 2. + 0.035;
-
-/// They stand where nobody walks, in either city.
-pub(super) const LOADS: [Load; 11] = [
-    // The handcart with the great bale, and the one by the lower wall.
-    ([-277.4, -293.0], 0.75, [-1., 1.75], [0.72, 1.4]),
-    ([-272.3, -279.3], 2.55, [-1., 1.75], [0.72, 1.2]),
-    // The table by the lane.
-    ([-280.55, -302.4], ALONG, [-0.95, 0.95], [0.42, 0.85]),
-    // Under the gallery: bales, boxes, and more bales.
-    ([-283.0, -299.0], ALONG, [-1.05, 1.05], [0.5, 1.1]),
-    ([-283.05, -295.6], ALONG, [-0.95, 0.95], [0.5, 1.07]),
-    // On the upper ground.
-    ([-270.2, -297.6], 0.3, [-1.35, 1.35], [1.0, 1.16]),
-    ([-274.6, -300.2], 1.9, [-0.55, 0.55], [0.4, 0.8]),
-    // Baskets at the pier, and by the lower wall.
-    ([-280.62, -307.6], ALONG, [-1.3, 1.55], [0.36, 0.55]),
-    ([-275.0, -276.6], 2.3, [-1.15, 1.1], [0.42, 0.5]),
-    // Boxes by the upper wall, and a stack of poles on end.
-    ([-266.6, -296.4], 1.45, [-0.95, 0.95], [0.75, 1.12]),
-    ([-267.6, -300.0], 0.2, [-0.75, 0.75], [0.75, 2.5]),
-];
-
-/// The ladder and the poles that lean on the gallery, as [from, to] along it, [from, to] out
-/// from the wall, and as high as people are.
-pub(super) const LEANING: [[Span; 2]; 2] =
-    [[[26.1, 26.6], [3.2, 3.8]], [[15.1, 16.4], [2.85, 3.5]]];
-
-fn goods(b: &mut Works, ground: &dyn Fn(Vec2) -> f32) {
-    let stands = LOADS.map(|(p, turn, _, _)| Stand::new(p.into(), turn, ground));
-    handcart(b, &stands[0], 421);
-    bale(b, &stands[0], [-0.12, 0.66, 0.], [1.45, 0.72, 0.92], 423);
-    handcart(b, &stands[1], 431);
-    bale(b, &stands[1], [-0.45, 0.66, 0.], [0.8, 0.55, 0.85], 433);
-    bale(b, &stands[1], [0.38, 0.62, 0.02], [0.75, 0.5, 0.82], 434);
-    desk(b, &stands[2]);
-    bale(b, &stands[3], [-0.5, 0., 0.], [0.95, 0.6, 0.85], 441);
-    bale(b, &stands[3], [0.52, 0., 0.04], [0.95, 0.56, 0.82], 442);
-    bale(b, &stands[3], [-0.05, 0.58, 0.], [1.0, 0.52, 0.8], 443);
-    crate_box(b, &stands[4], [-0.45, 0., 0.], [0.85, 0.62, 0.8], 445);
-    crate_box(b, &stands[4], [0.48, 0., 0.05], [0.8, 0.5, 0.7], 451);
-    crate_box(b, &stands[4], [-0.4, 0.62, 0.02], [0.7, 0.45, 0.62], 457);
-    for (i, [a, low, c]) in [
-        [-0.85, 0., -0.45],
-        [0.2, 0., -0.5],
-        [-0.75, 0., 0.5],
-        [0.3, 0., 0.45],
-        [-0.3, 0.58, 0.],
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        bale(b, &stands[5], [a, low, c], [0.98, 0.58, 0.84], 461 + i);
-    }
-    coil(&mut b.plain, stands[5].at(1.05, 0., 0.1), 0.34, 467);
-    crate_box(b, &stands[6], [0., 0., 0.], [1.1, 0.66, 0.8], 471);
-    coil(&mut b.plain, stands[6].at(0., 0.66, 0.), 0.3, 477);
-    for (i, a) in [-0.95, -0.2, 0.6, 1.25].into_iter().enumerate() {
-        let at = stands[7].at(a, 0., 0.05 * chance(481, i));
-        basket(
-            b,
-            at,
-            [0.34 - 0.02 * i as f32, 0.55 - 0.05 * i as f32],
-            i < 2,
-            482 + i,
-        );
-    }
-    coil(&mut b.plain, stands[7].at(1.25, 0.36, 0.), 0.24, 487);
-    for (i, a) in [-0.8, 0., 0.75].into_iter().enumerate() {
-        let at = stands[8].at(a, 0., 0.08 * chance(491, i));
-        basket(b, at, [0.36, 0.5], i != 1, 492 + i);
-    }
-    let boxes = [
-        [-0.5, 0., -0.3, 0.9, 0.62, 0.7],
-        [0.5, 0., -0.28, 0.85, 0.55, 0.7],
-        [-0.45, 0., 0.42, 0.85, 0.5, 0.62],
-        [-0.42, 0.62, -0.28, 0.75, 0.5, 0.6],
-    ];
-    for (i, [a, low, c, long, tall, wide]) in boxes.into_iter().enumerate() {
-        crate_box(b, &stands[9], [a, low, c], [long, tall, wide], 511 + 7 * i);
-    }
-    coil(&mut b.plain, stands[9].at(0.5, 0.55, -0.28), 0.3, 541);
-    for i in 0..9 {
-        let turn = TAU * (i as f32 + 0.3 * chance(543, i)) / 9.;
-        let (sin, cos) = turn.sin_cos();
-        let tall = 4.3 + 0.7 * chance(544, i);
-        let foot = stands[10].at(0.72 * cos, 0., 0.72 * sin);
-        let head = stands[10].at(-0.16 * cos, tall, -0.16 * sin);
-        b.wood
-            .brush(GREY.map(|c| c * (0.66 + 0.14 * chance(545, i))));
-        limb(&mut b.wood, foot, head, [0.052, 0.032]);
-    }
-    hank(
-        &mut b.plain,
-        stands[10].at(0.42, 2.0, 0.42),
-        stands[10].long,
-        0.24,
-        547,
-    );
-    // What stands on the gallery.
-    let deck = Stand {
-        foot: at(1.25, DECK_Y, 25.2),
-        long: ways()[0],
-        wide: -ways()[1],
-    };
-    bale(b, &deck, [0., 0., 0.], [0.95, 0.6, 0.8], 501);
-    bale(b, &deck, [1.05, 0., 0.05], [0.95, 0.56, 0.8], 502);
-    crate_box(b, &deck, [2.0, 0., 0.], [0.7, 0.7, 0.7], 503);
 }

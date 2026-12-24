@@ -33,6 +33,8 @@ pub(super) struct Works {
     pub(super) stone: Carving,
     pub(super) rubble: Carving,
     pub(super) wood: Carving,
+    /// Shingles. The boards under them throw the shadow.
+    pub(super) roof: Carving,
     pub(super) lime: Carving,
     pub(super) iron: Carving,
     pub(super) cloth: Carving,
@@ -47,6 +49,7 @@ impl Works {
             stone: Carving::new(ASHLAR_M),
             rubble: Carving::new(RUBBLE_M),
             wood: Carving::new(OAK_M),
+            roof: Carving::new(OAK_M),
             lime: Carving::new(LIME_M),
             iron: Carving::new(1.),
             cloth: Carving::new(CLOTH_M),
@@ -55,11 +58,12 @@ impl Works {
         }
     }
 
-    pub(super) fn batches(&mut self) -> [&mut Carving; 8] {
+    pub(super) fn batches(&mut self) -> [&mut Carving; 9] {
         [
             &mut self.stone,
             &mut self.rubble,
             &mut self.wood,
+            &mut self.roof,
             &mut self.lime,
             &mut self.iron,
             &mut self.cloth,
@@ -77,9 +81,34 @@ pub(super) const WHOLE: [f32; 4] = [0.; 4];
 pub(super) fn boarded(
     m: &mut Carving,
     w: &Wall,
+    area: [Span; 2],
+    d: f32,
+    hole: [f32; 4],
+    seed: usize,
+) {
+    planks(m, w, area, d, hole, false, seed);
+}
+
+/// The same, older: they have shrunk from one another, and some are broken, so that the day
+/// shows through.
+pub(super) fn gappy(
+    m: &mut Carving,
+    w: &Wall,
+    area: [Span; 2],
+    d: f32,
+    hole: [f32; 4],
+    seed: usize,
+) {
+    planks(m, w, area, d, hole, true, seed);
+}
+
+fn planks(
+    m: &mut Carving,
+    w: &Wall,
     [u, y]: [Span; 2],
     d: f32,
     [u0, y0, u1, y1]: [f32; 4],
+    old: bool,
     seed: usize,
 ) {
     let brush = m.mesh.brush;
@@ -104,16 +133,29 @@ pub(super) fn boarded(
         // The feet have rotted off at different heights.
         let foot = y[0] + 0.03 * chance(seed + 4, i).max(0.);
         let middle = (a + z) / 2.;
-        let pieces: [Span; 2] = if u0 < middle && middle < u1 {
-            [[foot, y0], [y1, y[1]]]
+        let mut pieces = if u0 < middle && middle < u1 {
+            vec![[foot, y0], [y1, y[1]]]
         } else {
-            [[foot, y[1]], [0., 0.]]
+            vec![[foot, y[1]]]
+        };
+        if old && chance(seed + 6, i) > 0.45 {
+            // Broken out between two nails, below the rail.
+            let level = y[0] + 0.45 + 0.22 * chance(seed + 7, i);
+            let half = 0.07 + 0.05 * chance(seed + 8, i);
+            let top = pieces[0][1];
+            pieces[0] = [foot, level - half];
+            pieces.push([level + half, top]);
+        }
+        let shrunk = if old {
+            0.012 + 0.012 * chance(seed + 5, i)
+        } else {
+            0.006
         };
         for [low, high] in pieces {
             if high - low < 0.02 {
                 continue;
             }
-            let (a, z) = (a + 0.006, z - 0.006);
+            let (a, z) = (a + 0.006, z - shrunk);
             for (side, out) in [(1., out), (-1., out - 0.03)] {
                 let points = [(a, low), (z, low), (z, high), (a, high)];
                 m.face(
@@ -131,7 +173,7 @@ pub(super) fn boarded(
 }
 
 /// Split shingles in rows, brown at first and grey after forty winters, with moss below.
-pub(super) fn shingled(m: &mut Carving, slope: &Slope, seed: usize) {
+pub(super) fn shingled(b: &mut Works, tint: [f32; 3], slope: &Slope, seed: usize) {
     const ROW: f32 = 0.25;
     let long = slope.eaves[0].distance(slope.eaves[1]);
     let tall = slope.eaves[0].distance(slope.ridge[0]);
@@ -140,11 +182,10 @@ pub(super) fn shingled(m: &mut Carving, slope: &Slope, seed: usize) {
         .cross(slope.ridge[0] - slope.eaves[0])
         .normalize();
     let out = if out.y < 0. { -out } else { out };
-    let brush = m.mesh.brush;
-    let shift = m.shift;
-    m.shift = Vec2::ZERO;
     // Boards under them, which sink with the roof.
-    m.mesh.brush = brush.map(|c| c * 0.28);
+    let m = &mut b.wood;
+    m.shift = Vec2::ZERO;
+    m.brush(tint.map(|c| c * 0.28));
     for [t, u] in split([0., 1.], 0.2) {
         for [s, z] in split([0., 1.], 0.12) {
             let points = [
@@ -157,6 +198,7 @@ pub(super) fn shingled(m: &mut Carving, slope: &Slope, seed: usize) {
             m.face(points.map(|p| p - out * 0.06), -out, [Vec2::ZERO; 4]);
         }
     }
+    let m = &mut b.roof;
     for k in 0..rows {
         // Every other row starts half a shingle in.
         let half = if k % 2 == 0 { 0. } else { 0.5 };
@@ -184,12 +226,11 @@ pub(super) fn shingled(m: &mut Carving, slope: &Slope, seed: usize) {
             let tone = 1. + 0.30 * chance(seed + 11 * k, i);
             let grey = 0.5 + 0.5 * chance(seed + 13 * k, i + 2);
             let wet = (0.75 - high * 1.6).max(0.) * (0.5 + 0.5 * chance(seed + 9, i / 3 + k));
-            m.mesh.brush = [
-                brush[0] * tone * (1. - 0.20 * grey - 0.20 * wet),
-                brush[1] * tone * (1. - 0.06 * grey),
-                brush[2] * tone * (1. + 0.12 * grey - 0.34 * wet),
-                1.,
-            ];
+            m.brush([
+                tint[0] * tone * (1. - 0.20 * grey - 0.20 * wet),
+                tint[1] * tone * (1. - 0.06 * grey),
+                tint[2] * tone * (1. + 0.12 * grey - 0.34 * wet),
+            ]);
             let from = vec2(0.23 * i as f32, 0.41 * k as f32 + 0.13 * i as f32);
             let wide = (z - s) * long;
             let uv = [
@@ -199,14 +240,12 @@ pub(super) fn shingled(m: &mut Carving, slope: &Slope, seed: usize) {
                 from + vec2(0., ROW * 1.2),
             ];
             m.face(corners, out, uv);
-            m.mesh.brush = brush.map(|c| c * 0.30);
+            m.brush(tint.map(|c| c * 0.30));
             let under = [corners[0], corners[1]].map(|p| p - out * (lift - 0.004));
             let edge = [corners[0], corners[1], under[1], under[0]];
             m.face(edge, slope.eaves[0] - slope.ridge[0], [uv[0]; 4]);
         }
     }
-    m.shift = shift;
-    m.mesh.brush = brush;
 }
 
 /// A basket of split willow with its foot at `at`: how wide and how tall it is, and whether
@@ -316,41 +355,35 @@ pub(super) fn sail(
     m.mesh.brush = brush;
 }
 
-/// An iron cage for a flame, on a chain from `hook` down to its top at `at`.
+/// An iron cage for a flame, on a chain from `hook` down to its ring at `at`. Its floor is
+/// [`CAGE`] below that.
 pub(super) fn cage(m: &mut Carving, hook: Vec3, at: Vec3) {
     m.brush([1., 1., 1.]);
-    limb(m, hook, at, [0.012, 0.012]);
-    let half = 0.13;
+    limb(m, hook, at, [0.014, 0.014]);
+    let half = 0.18;
     for (a, c) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
         let place = |r: f32, y: f32| at + vec3(a * r, y, c * r);
-        beam(
-            m,
-            [place(half, -0.55), place(half, -0.14)],
-            [0.012, 0.012],
-            Vec3::Z,
-            1,
-        );
-        beam(
-            m,
-            [place(half + 0.02, -0.14), place(0.01, 0.)],
-            [0.03, 0.012],
-            Vec3::Z,
-            1,
-        );
+        let bar = [place(half, -0.82), place(half, -0.2)];
+        beam(m, bar, [0.014, 0.014], Vec3::Z, 1);
+        let brow = [place(half + 0.03, -0.2), place(0.012, 0.)];
+        beam(m, brow, [0.045, 0.014], Vec3::Z, 1);
     }
-    for y in [-0.56, -0.35, -0.14] {
+    for y in [-0.83, -0.51, -0.2] {
         for turn in 0..4 {
             let way = [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z][turn];
             let next = [Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::X][turn];
             let middle = at + way * half + Vec3::Y * y;
             let ends = [middle - next * half, middle + next * half];
-            beam(m, ends, [0.011, 0.014], way, 1);
+            beam(m, ends, [0.013, 0.017], way, 1);
         }
     }
     let foot = Wall::new(at, Vec3::Z);
     let flat = [-half - 0.02, half + 0.02];
-    carve::block(m, &foot, flat, [-0.6, -0.56], flat);
+    carve::block(m, &foot, flat, [-CAGE, -0.83], flat);
 }
+
+/// From the ring of a lantern to its floor.
+pub(super) const CAGE: f32 = 0.88;
 
 /// Smoked eels and split fish on one string from `at` down.
 pub(super) fn string_of_fish(m: &mut Carving, at: Vec3, seed: usize) {

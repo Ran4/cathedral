@@ -6,9 +6,11 @@
 //! nobody walks, in either city, and the bridge keeps the pier that the net goes round.
 
 mod bridge;
+mod goods;
 mod solids;
 #[cfg(test)]
 mod tests;
+mod walls;
 mod works;
 mod yard;
 
@@ -37,22 +39,30 @@ const FOURTH: &str = "named_moorings_4";
 const HEART: Vec3 = Vec3::new(-264., 0., -274.);
 
 /// Windows that something is built before now: the house, which of its walls, from where to
-/// where along that, and from what height.
-const HIDDEN: [(&str, usize, [f32; 2], f32); 5] = [
-    (FIRST, 1, [7.0, 12.2], 4.),
-    (FIRST, 1, [21.2, 23.8], 4.),
-    (SECOND, 3, [0., 4.7], 4.),
-    (THIRD, 2, [7.2, 13.8], 4.),
-    (FOURTH, 0, [5.6, 13.6], 3.2),
+/// where along that, and between what heights.
+const HIDDEN: [(&str, usize, [f32; 2], [f32; 2]); 8] = [
+    // The gatehouse, the door on the gallery, where that climbs, and the loft over the yard.
+    (FIRST, 1, [7.0, 12.2], [4., 10.]),
+    (FIRST, 1, [21.2, 23.8], [4., 7.]),
+    (FIRST, 1, [40.0, 54.0], [4., 7.]),
+    (FIRST, 1, [32.4, 38.6], [6., 10.]),
+    (SECOND, 3, [0., 4.7], [4., 10.]),
+    (THIRD, 2, [7.2, 13.8], [4., 10.]),
+    // The two lofts of the fourth.
+    (FOURTH, 0, [5.6, 13.6], [3.2, 10.]),
+    (FOURTH, 0, [21.0, 27.6], [6.5, 10.]),
 ];
+
+fn behind(opening: &FacadeOpening, along: [f32; 2], y: [f32; 2]) -> bool {
+    (along[0]..along[1]).contains(&opening.along) && (y[0]..y[1]).contains(&opening.center_y)
+}
 
 /// Takes these windows away before anything is built from them.
 pub(super) fn wall_up(building: &Building, openings: &mut [Vec<FacadeOpening>]) {
-    for (house, edge, [from, to], above) in HIDDEN {
+    for (house, edge, along, y) in HIDDEN {
         if building.id == house {
             openings[edge].retain(|opening| {
-                let behind = from < opening.along && opening.along < to && opening.max_y() > above;
-                !behind || !matches!(opening.kind, OpeningKind::Window { .. })
+                !behind(opening, along, y) || !matches!(opening.kind, OpeningKind::Window { .. })
             });
         }
     }
@@ -86,6 +96,7 @@ impl Heights {
             bridge: lift(BRIDGE),
             yard: Floors {
                 first: lift(FIRST),
+                second: lift(SECOND),
                 fourth: lift(FOURTH),
             },
         }
@@ -104,7 +115,7 @@ pub(super) fn stand(
     let street = |at: Vec2| view.map_or(0., |view| view.ground(at)) - floor;
     let world = &mut *collision_world;
     add(world, solids::stair(), heights.bridge);
-    add(world, solids::goods(&street), floor);
+    add(world, solids::goods(heights.yard, &street), floor);
     add(world, solids::overhead(heights.yard), floor);
 }
 
@@ -168,11 +179,12 @@ pub(super) fn spawn(
         use_aabb: false,
     };
     let [shadow, bare] = [true, false];
-    // The first three have a relief.
+    // The first four have a relief.
     let looks = [
         (&ashlar, "Alder Moorings stone", shadow, true),
         (&rubble, "Alder Moorings rubble", shadow, true),
         (&masonry.oak, "Eel Bridge oak", shadow, true),
+        (&masonry.oak, "Alder Moorings shingles", bare, true),
         (&city.plaster, "Alder Moorings plaster", shadow, true),
         (&city.iron, "Alder Moorings ironwork", bare, false),
         (&city.canvas, "Alder Moorings sails", shadow, true),
@@ -187,7 +199,7 @@ pub(super) fn spawn(
         for p in &mut mesh.positions {
             *p = (Vec3::from_array(*p) - HEART).to_array();
         }
-        let mesh = if i < 3 {
+        let mesh = if i < 4 {
             embossed(mesh)
         } else {
             mesh.into_mesh()
@@ -213,11 +225,11 @@ pub(super) fn spawn(
 fn lantern(commands: &mut Commands, meshes: &mut Assets<Mesh>, city: &CityMaterials, ring: Vec3) {
     let mut flame = Carving::new(1.);
     let middle = Wall::new(Vec3::ZERO, Vec3::X);
-    let half = [-0.06, 0.06];
-    let y = [-0.13, 0.1];
+    let half = [-0.09, 0.09];
+    let y = [-0.2, 0.14];
     block(&mut flame, &middle, half, y, half);
     let behind = Wall::new(Vec3::ZERO, Vec3::NEG_X);
-    panel(&mut flame, &behind, half, y, 0.06, 1.);
+    panel(&mut flame, &behind, half, y, 0.09, 1.);
     commands.spawn((
         Name::new("The lantern of the Eel Bridge"),
         Mesh3d(meshes.add(flame.mesh.into_mesh())),
@@ -232,6 +244,6 @@ fn lantern(commands: &mut Commands, meshes: &mut Assets<Mesh>, city: &CityMateri
             contact_shadows_enabled: false,
             ..default()
         },
-        Transform::from_translation(ring - Vec3::Y * 0.38),
+        Transform::from_translation(ring - Vec3::Y * 0.55),
     ));
 }
