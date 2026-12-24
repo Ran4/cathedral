@@ -15,8 +15,9 @@ PLACE = (-213.5, 73.5)
 # The wood here lies in the open and is seen close by: brown, and duller than that of the bridge.
 OAK = vec(1.08, 1.02, 0.92)
 OLD = vec(1.16, 1.07, 0.94)
-SACKING = vec(0.33, 0.235, 0.155)
-LINEN = vec(0.48, 0.365, 0.265)
+SACKING = vec(0.43, 0.30, 0.185)
+LINEN = vec(0.66, 0.54, 0.39)
+CORD = vec(0.17, 0.115, 0.075)
 TARRED = vec(0.105, 0.080, 0.060)
 IRON = (1.4, 1.25, 1.1)
 SHINGLE = vec(1.30, 1.22, 1.10)
@@ -60,7 +61,7 @@ def chain(k, a, b, r=0.016, link=0.11, base=IRON, m=None):
         w = side if i % 2 else other
         half = long / n * 0.62
         for s in (-1, 1):
-            k.pole(mid - axis * half * 0.8 + w * s * r * 1.7, mid + axis * half * 0.8 + w * s * r * 1.7, r * 0.75, base, m, 4, 1.0, ends=False, spread=0.05)
+            k.pole(mid - axis * half * 0.8 + w * s * r * 1.7, mid + axis * half * 0.8 + w * s * r * 1.7, r * 0.75, base, m, 4 if r >= 0.02 else 3, 1.0, ends=False, spread=0.05)
             if r >= 0.02:
                 k.pole(mid + axis * half * s * 0.9 - w * r * 2.1, mid + axis * half * s * 0.9 + w * r * 2.1, r * 0.75, base, m, 4, 1.0, ends=False, spread=0.05)
 
@@ -100,12 +101,12 @@ def frame(k, wood):
 def weight(k, f, r, h, base=(0.9, 0.8, 0.7)):
     """A cast weight with a ring on top."""
     k.tint(k.iron, base, 0.1)
-    k.lathe(k.iron, f, [(0.0, 0.0), (r * 0.94, 0.0), (r, h * 0.08), (r, h * 0.72), (r * 0.82, h * 0.86), (r * 0.36, h * 0.94), (0.0, h * 0.95)], 12)
-    n = 8
+    k.lathe(k.iron, f, [(0.0, 0.0), (r * 0.94, 0.0), (r, h * 0.08), (r, h * 0.72), (r * 0.82, h * 0.86), (r * 0.36, h * 0.94), (0.0, h * 0.95)], 10)
+    n = 7
     for i in range(n):
         a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n
         c = h * 0.95 + r * 0.42
-        k.pole(f.at(r * 0.42 * cos(a), c + r * 0.42 * sin(a), 0), f.at(r * 0.42 * cos(b), c + r * 0.42 * sin(b), 0), r * 0.10, base, k.iron, 5, 1.0, ends=False)
+        k.pole(f.at(r * 0.42 * cos(a), c + r * 0.42 * sin(a), 0), f.at(r * 0.42 * cos(b), c + r * 0.42 * sin(b), 0), r * 0.10, base, k.iron, 4, 1.0, ends=False)
 
 
 def balance(k):
@@ -269,102 +270,150 @@ def plinth(k, f):
 # Goods.
 
 
-def bundle(k, f, size, base=SACKING, seed=1, cords=(2, 2), soft=0.07, m=None, n=8):
+def lines(cords, n):
+    """Where the corners of a side lie, from -1 to 1: at its cords, and close to its edges."""
+    if n < 8:
+        inner = (1 / 3,) if cords == 2 else (0.42,)
+        half = [*inner, 0.84, 1.0]
+    else:
+        half = [1 / 3 if cords == 2 else 0.30, 0.62, 0.89, 1.0]
+    return np.array([-v for v in reversed(half)] + [0.0] + half)
+
+
+def bundle(k, f, size, base=SACKING, seed=1, cords=(2, 1), soft=0.085, m=None, n=8):
     """A bale: cloth or wool sewn into canvas and corded hard, so that it swells between the cords. Its
     ends are folded in like those of a parcel."""
     m = m or k.sack
-    w, h, d = size
-    k.tint(m, base, 0.08)
-    faces = [((1, 0, 0), (0, 0, 1)), ((-1, 0, 0), (0, 0, 1)), ((0, 0, 1), (1, 0, 0)), ((0, 0, -1), (1, 0, 0)), ((0, 1, 0), (1, 0, 0))]
-    across = [w * (i + 1) / (cords[0] + 1) - w / 2 for i in range(cords[0])]
-    deep = [d * (i + 1) / (cords[1] + 1) - d / 2 for i in range(cords[1])]
+    keep, k.r = k.r, np.random.default_rng(seed)
+    half = np.array(size) / 2
+    k.tint(m, base, 0.10)
+    across = [half[0] * (2 * (i + 1) / (cords[0] + 1) - 1) for i in range(cords[0])]
+    deep = [half[2] * (2 * (i + 1) / (cords[1] + 1) - 1) for i in range(cords[1])]
+    shift = k.r.uniform(-9, 9, 3)
+    squeeze = lambda at, places: np.max([np.exp(-(((at - c) / 0.085) ** 2)) for c in places], axis=0)
 
     def skin(p):
-        """A place on the box, rounded, swollen, and drawn in under the cords."""
-        q = np.array(p, float)
-        s = np.array([q[0] * 2 / w, (q[1] - h / 2) * 2 / h, q[2] * 2 / d])
-        r = np.sum(np.abs(s) ** 9) ** (1 / 9)
-        s = s / max(r, 1e-6)
-        fold = 0.025 * float(noise([(q[0] * 5, q[1] * 5, q[2] * 5)], seed)[0]) + 0.035 * float(noise([(q[0] * 1.7, q[1] * 1.7, q[2] * 1.7)], seed + 1)[0])
-        tight = max([np.exp(-(((q[0] - c) / 0.07) ** 2)) for c in across] + [np.exp(-(((q[2] - c) / 0.07) ** 2)) for c in deep])
-        fat = 1 + fold + soft * 0.35 - soft * 0.55 * tight
-        out = np.array([s[0] * w / 2 * fat, h / 2 + s[1] * h / 2 * (1 + (fat - 1) * (0.6 if s[1] > 0 else 0)), s[2] * d / 2 * fat])
-        return f.at(*out)
+        """Places on the box, from its middle: rounded, swollen, and drawn in under the cords."""
+        s = p / half
+        s = s / (np.abs(s) ** 7).sum(1, keepdims=True) ** (1 / 7)
+        t = s * half
+        lump = 0.040 * noise(t * 2.1 + shift, seed) + 0.026 * noise(t * 5.0 + shift, seed + 1)
+        tight = np.maximum(squeeze(t[:, 0], across), squeeze(t[:, 2], deep))
+        belt = np.exp(-((t[:, 1] / 0.08) ** 2)) * (np.maximum(np.abs(s[:, 0]), np.abs(s[:, 2])) > 0.9)
+        # The ends are folded in from their corners.
+        fold = np.exp(-(((np.abs(s[:, 1]) - np.abs(s[:, 2])) / 0.13) ** 2)) * (np.abs(s[:, 0]) > 0.93) * (np.abs(s[:, 1]) > 0.25)
+        fat = 1 + lump + soft * (0.45 - 0.95 * np.maximum(tight, belt)) - 0.035 * fold
+        # It has settled: broad at the foot, and nothing goes down into what it lies on.
+        out = t * fat[:, None]
+        out[:, 1] = np.maximum(out[:, 1], -half[1])
+        dark = (1 - 0.30 * np.maximum(tight, belt)) * (1 - 0.40 * fold) * (0.66 + 0.34 * np.clip((s[:, 1] + 1) / 0.8, 0, 1)) * (1 + 0.16 * noise(t * 1.6 - shift, seed + 2))
+        return out, dark
 
-    def crease(out, i, j):
-        """The folds of the ends, and the seam on the top."""
-        if out[0]:
-            return 0.62 if i == j or i == n - j else 1.0
-        return 0.78 if out[1] and j == n // 2 else 1.0
-
-    mid = f.at(0, h * 0.45, 0)
-    for out, along in faces:
+    place = lambda q: f.at(q[0], q[1] + half[1], q[2])
+    for out, along, counts in (((1, 0, 0), (0, 0, 1), (cords[1], 1)), ((-1, 0, 0), (0, 0, 1), (cords[1], 1)), ((0, 0, 1), (1, 0, 0), (cords[0], 1)), ((0, 0, -1), (1, 0, 0), (cords[0], 1)), ((0, 1, 0), (1, 0, 0), (cords[0], cords[1]))):
         out, along = np.array(out, float), np.array(along, float)
         up = np.cross(out, along)
-        half = np.array([w, h, d]) / 2
-        grid = [[None] * (n + 1) for _ in range(n + 1)]
-        for i in range(n + 1):
-            for j in range(n + 1):
-                u, v = -1 + 2 * i / n, -1 + 2 * j / n
-                grid[i][j] = skin((out + along * u + up * v) * half + np.array([0, h / 2, 0]))
+        up = up if up.sum() > 0 else -up
+        us, vs = lines(counts[0], n), lines(counts[1], n)
         lu, lv = float(np.abs(along) @ half), float(np.abs(up) @ half)
-        for i in range(n):
-            for j in range(n):
-                q = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+        flat = np.array([out * half + along * u * lu + up * v * lv for u in us for v in vs])
+        p, dark = skin(flat)
+        e = 0.03
+        side = np.cross(skin(flat + along * e)[0] - skin(flat - along * e)[0], skin(flat + up * e)[0] - skin(flat - up * e)[0])
+        side *= np.sign(side @ out)[:, None]
+        at = lambda i, j: i * len(vs) + j
+        for i in range(len(us) - 1):
+            for j in range(len(vs) - 1):
+                c = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
+                q = [place(p[a]) for a in c]
                 way = np.cross(q[2] - q[0], q[3] - q[1])
-                c = sum(q) / 4
-                way = way if way @ (c - mid) > 0 else -way
                 if np.linalg.norm(way) < 1e-9:
                     continue
-                nn = [unit(unit(p - mid) * 0.35 + unit(way)) for p in q]
-                m.face(q, way, [((i + a) / n * 2 * lu, -(j + b) / n * 2 * lv) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))], nn,
-                       [crease(out, i + a, j + b) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))])
-    for x in across:
-        ring = [(x, 0.02, -d / 2), (x, h / 2, -d / 2), (x, h, -d / 2), (x, h, 0), (x, h, d / 2), (x, h / 2, d / 2), (x, 0.02, d / 2)]
-        cord(k, [skin(p) for p in ring], mid)
-    for z in deep:
-        ring = [(-w / 2, 0.02, z), (-w / 2, h / 2, z), (-w / 2, h, z), (0, h, z), (w / 2, h, z), (w / 2, h / 2, z), (w / 2, 0.02, z)]
-        cord(k, [skin(p) for p in ring], mid)
+                way = way if way @ f.way(*side[c].sum(0)) > 0 else -way
+                m.face(q, way, [(us[i + a] * lu, -vs[j + b] * lv) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))], [f.way(*side[a]) for a in c], [dark[a] for a in c])
+    rise, top = ((-0.96, -0.4, 0.1, 0.6, 0.93), (-0.9, -0.45, 0.0, 0.45, 0.9)) if n >= 8 else ((-0.96, 0.0, 0.8), (-0.8, 0.0, 0.8))
+    x, y, z = half
+    for c in across:
+        path = [(c, v * y, -z) for v in rise] + [(c, y, v * z) for v in top] + [(c, v * y, z) for v in reversed(rise)]
+        cord(k, f, skin(np.array(path))[0], half[1])
+    for c in deep:
+        path = [(-x, v * y, c) for v in rise] + [(v * x, y, c) for v in top] + [(x, v * y, c) for v in reversed(rise)]
+        cord(k, f, skin(np.array(path))[0], half[1])
+    turn = (-0.9, -0.3, 0.3, 0.9) if n >= 8 else (-0.8, 0.0, 0.8)
+    path = [(v * x, 0, -z) for v in turn] + [(x, 0, v * z) for v in turn] + [(-v * x, 0, z) for v in turn] + [(-x, 0, -v * z) for v in turn]
+    path = np.array([*path, path[0]])
+    cord(k, f, skin(path)[0], half[1])
+    # The knot, where they meet, and its loose ends.
+    c = across[0] if across else 0.0
+    knot = skin(np.array([(c, y, deep[0] if deep else 0.0)]))[0][0]
+    k.plain(k.rope_batch, f.on(knot[0], knot[1] + half[1] + 0.005, knot[2], turn=35), (-0.045, 0.045), (0, 0.045), (-0.035, 0.035), CORD, skip="d")
+    for way in (-1, 1):
+        a = k.r.uniform(0.2, 0.9) * way
+        ends = [(c, y, knot[2]), (c + 0.10 * a, y, knot[2] + 0.12 * way), (c + 0.22 * a, y, knot[2] + 0.2 * way)]
+        cord(k, f, skin(np.array(ends))[0], half[1], 0.012)
+    k.r = keep
 
 
-def cord(k, way, mid, r=0.015):
-    k.rope([p + unit(p - mid) * 0.012 for p in way], r, (0.22, 0.15, 0.09), 4)
+def cord(k, f, way, lift, r=0.019):
+    """A rope that lies tight on a bale: a ridge of two faces."""
+    m = k.rope_batch
+    k.tint(m, CORD, 0.12)
+    out = way / np.linalg.norm(way * (1.0, 1.4, 1.0), axis=1, keepdims=True)
+    run = 0.0
+    side = np.array([unit(np.cross(way[min(i + 1, len(way) - 1)] - way[max(i - 1, 0)], out[i])) for i in range(len(way))])
+    at = lambda i, s, h: f.at(*(way[i] + side[i] * s * r + out[i] * h + (0, lift, 0)))
+    for i in range(len(way) - 1):
+        step = float(np.linalg.norm(way[i + 1] - way[i]))
+        for s in (-1, 1):
+            q = [at(i, s, -0.008), at(i + 1, s, -0.008), at(i + 1, 0, r * 1.25), at(i, 0, r * 1.25)]
+            normals = [f.way(*(side[j] * s * a + out[j] * b)) for j, a, b in ((i, 1, 0.3), (i + 1, 1, 0.3), (i + 1, 0, 1), (i, 0, 1))]
+            m.face(q, sum(normals), [(0, -run), (0, -run - step), (0.035, -run - step), (0.035, -run)], normals)
+        run += step
 
 
 def sack(k, f, r, h, base=LINEN, seed=3):
     """A full sack, tied at the neck."""
-    n, rings = 14, 10
-    k.tint(k.sack, base, 0.1)
-    grid = []
-    for i in range(rings + 1):
-        t = i / rings
-        # It sags at the foot, draws in slowly under the cord, and the mouth stands out like a frill.
-        if t < 0.5:
-            fat = 1.06 - 0.5 * (t - 0.22) ** 2 - (0.12 if i == 0 else 0)
-        elif t < 0.86:
-            fat = 1.02 - 0.76 * ((t - 0.5) / 0.36) ** 1.3
-        else:
-            fat = 0.26 + (t - 0.86) * 2.1
-        folds = 0.16 * min(max((t - 0.4) / 0.4, 0), 1)
-        ring = [(r * fat * cos(a), h * t, r * 0.84 * fat * sin(a)) for a in (2 * pi * j / n for j in range(n))]
-        bump = [1 + folds * (-1) ** j + 0.20 * float(noise([(x * 5, y * 4, z * 5)], seed)[0]) for j, (x, y, z) in enumerate(ring)]
-        lean = r * 0.45 * t**2.5
-        way = 2.4 * seed
-        grid.append([f.at(x * b + lean * cos(way), y, z * b + lean * sin(way)) for (x, y, z), b in zip(ring, bump)])
-    mid = f.at(0, h * 0.4, 0)
+    n, rings = 18, 11
+    keep, k.r = k.r, np.random.default_rng(seed + 500)
+    k.tint(k.sack, base, 0.12)
+    shift, phase = k.r.uniform(-9, 9, 3), k.r.uniform(0, 6, 3)
+    way = 2.4 * seed
+    slump = k.r.uniform(0.35, 0.75)
+
+    def skin(a, t):
+        """The angle round it, and how far up: it sags at the foot, draws in slowly under the cord, and
+        the mouth stands out like a frill."""
+        body = 1.05 - 0.55 * np.maximum(0.24 - t, 0) ** 1.2 * 2.2 - 0.30 * np.maximum(t - 0.24, 0) ** 2
+        neck = np.clip((t - 0.52) / 0.33, 0, 1)
+        fat = body * (1 - neck**1.7 * 0.70) + np.clip((t - 0.86) / 0.14, 0, 1) * 0.24
+        pleat = np.clip((t - 0.45) / 0.35, 0, 1)
+        fat = fat * (1 + pleat * (0.13 * np.cos(6 * a + phase[0]) + 0.07 * np.cos(4 * a + phase[1])))
+        x, y, z = np.cos(a), t, np.sin(a)
+        q = np.stack([x * 1.1, y * 2.6, z * 1.1], 1)
+        fat = fat * (1 + (0.16 * noise(q + shift, seed) + 0.07 * noise(q * 2.7 + shift, seed + 1)) * (1 - 0.7 * neck))
+        lean = r * slump * t**2.2
+        high = h * (t - 0.06 * np.clip(1 - np.abs(t - 0.45) / 0.45, 0, 1) * np.cos(a - way))
+        return np.stack([r * fat * x + lean * np.cos(way), high, r * 0.86 * fat * z + lean * np.sin(way)], 1)
+
+    ts = np.array([0, 0.06, 0.17, 0.30, 0.43, 0.55, 0.66, 0.76, 0.84, 0.88, 0.94, 1.0])
+    a, t = (v.ravel() for v in np.meshgrid(2 * pi * np.arange(n + 1) / n, ts))
+    p = skin(a, t)
+    side = np.cross(skin(a, np.minimum(t + 0.015, 1)) - skin(a, np.maximum(t - 0.015, 0)), skin(a + 0.08, t) - skin(a - 0.08, t))
+    side *= np.sign((side * np.stack([np.cos(a), 0 * a, np.sin(a)], 1)).sum(1) + 1e-9)[:, None]
+    dark = (0.62 + 0.38 * np.clip(t / 0.28, 0, 1)) * (1 - 0.35 * np.exp(-(((t - 0.85) / 0.05) ** 2))) * (1 + 0.14 * noise(p * 3 + shift, seed + 2))
     for i in range(rings):
         for j in range(n):
-            q = [grid[i][j], grid[i][(j + 1) % n], grid[i + 1][(j + 1) % n], grid[i + 1][j]]
-            way = np.cross(q[2] - q[0], q[3] - q[1])
-            if np.linalg.norm(way) < 1e-9:
+            c = [i * (n + 1) + j, i * (n + 1) + j + 1, (i + 1) * (n + 1) + j + 1, (i + 1) * (n + 1) + j]
+            q = [f.at(*p[v]) for v in c]
+            way_ = np.cross(q[2] - q[0], q[3] - q[1])
+            if np.linalg.norm(way_) < 1e-9:
                 continue
-            c = sum(q) / 4 - mid
-            c = c - UP * (c @ UP) * 0.7
-            way = way if way @ c > 0 else -way
-            k.sack.face(q, way, [(j * 0.15, -i * h / rings), (j * 0.15 + 0.15, -i * h / rings), (j * 0.15 + 0.15, -(i + 1) * h / rings), (j * 0.15, -(i + 1) * h / rings)],
-                        [unit(unit(p - mid) * 0.5 + unit(way)) for p in q])
-    neck = r * 0.45 * 0.86**2.5
-    k.lashing(f.at(neck * cos(2.4 * seed), h * 0.86, neck * sin(2.4 * seed)), UP, r * 0.33, 0.045)
+            nn = [f.way(*side[v]) for v in c]
+            way_ = way_ if way_ @ sum(unit(v) for v in nn) > 0 else -way_
+            k.sack.face(q, way_, [(a[v] * r, -t[v] * h) for v in c], nn, [dark[v] for v in c])
+    neck = r * slump * 0.86**2.2
+    k.lashing(f.at(neck * cos(way), h * 0.86, neck * sin(way)), UP, r * 0.34, 0.05, CORD * 1.3)
+    k.r = keep
 
 
 def crate(k, f, size, base=OLD, lid=True, irons=True):
@@ -444,15 +493,16 @@ def cart(k, f, base=OLD):
     k.solid(f, (1.4, 3.05), (-0.6, 0.6), (0, 0.7))
 
 
-def pile(k, f, seed, base=(SACKING, LINEN, LINEN), high=(0.75, 0.70, 0.62)):
+def pile(k, f, seed, base=(SACKING, LINEN, LINEN), high=(0.75, 0.70, 0.62), n=8):
     """Two bales and one on top of them."""
-    bundle(k, f.on(-0.62, 0, 0), (1.15, high[0], 1.0), base[0], seed)
-    bundle(k, f.on(0.62, 0, 0.05, turn=5), (1.1, high[1], 1.05), base[1] * 0.9, seed + 1)
-    bundle(k, f.on(0.0, max(high[:2]) - 0.02, 0.0, turn=-7), (1.25, high[2], 0.95), base[2], seed + 2)
+    bundle(k, f.on(-0.62, 0, 0), (1.15, high[0], 1.0), base[0], seed, n=n)
+    bundle(k, f.on(0.62, 0, 0.05, turn=5), (1.1, high[1], 1.05), base[1] * 0.9, seed + 1, n=n)
+    bundle(k, f.on(0.0, max(high[:2]) - 0.02, 0.0, turn=-7), (1.25, high[2], 0.95), base[2], seed + 2, n=n)
     k.solid(f, (-1.25, 1.25), (-0.6, 0.65), (0, max(high[:2]) + high[2]))
 
 
 def goods(k):
+    """What is far from where people stop has bales with fewer corners."""
     r = k.r
     brown = vec(0.20, 0.135, 0.080)
     # What frames the balance for whoever comes in from the east: the great heap before the warehouse.
@@ -527,33 +577,33 @@ def goods(k):
     c = here(-228.3, 68.3, 8)
     cart(k, c, OLD * 0.9)
     for x, y, z, turn in ((-1.0, 0.92, -0.32, 2), (-1.0, 0.92, 0.33, -3), (-0.15, 0.90, -0.33, 1), (-0.15, 0.90, 0.32, 4), (0.70, 0.88, -0.32, -4), (0.70, 0.88, 0.33, 2), (-0.62, 1.30, -0.05, 9), (0.28, 1.29, 0.06, -7), (-0.2, 1.67, 0.0, 14)):
-        bundle(k, c.on(x, y, z, turn=turn), (0.80, 0.40, 0.60), LINEN * r.uniform(1.15, 1.45), int(100 + 10 * x + 7 * z + 20 * y), cords=(2, 1))
+        bundle(k, c.on(x, y, z, turn=turn), (0.80, 0.40, 0.60), LINEN * r.uniform(1.15, 1.45), int(100 + 10 * x + 7 * z + 20 * y), cords=(2, 1), n=6)
     for x, z in ((-230.9, 66.3), (-230.15, 65.95)):
         k.barrel(here(x, z), 0.36, 0.92, OLD * 0.9)
     # North of the street: a loaded cart, and what has come off the last one.
     c = here(-208.1, 29.6, -90)
     cart(k, c)
-    bundle(k, c.on(-0.85, 0.92, 0.0, turn=2), (1.1, 0.70, 1.08), SACKING * 1.1, 31)
-    bundle(k, c.on(0.42, 0.88, 0.02, turn=-3), (1.05, 0.66, 1.05), LINEN * 0.95, 32)
-    bundle(k, c.on(-0.35, 1.58, 0.0, turn=8), (1.3, 0.55, 1.0), LINEN, 33)
+    bundle(k, c.on(-0.85, 0.92, 0.0, turn=2), (1.1, 0.70, 1.08), SACKING * 1.1, 31, n=6)
+    bundle(k, c.on(0.42, 0.88, 0.02, turn=-3), (1.05, 0.66, 1.05), LINEN * 0.95, 32, n=6)
+    bundle(k, c.on(-0.35, 1.58, 0.0, turn=8), (1.3, 0.55, 1.0), LINEN, 33, n=6)
     basket(k, here(-205.6, 32.2), 0.42, 0.82)
     k.drum(here(-205.6, 32.2), 0.44, (0, 0.85))
-    pile(k, here(-204.6, 30.6, -8), 81, (SACKING, brown, LINEN))
+    pile(k, here(-204.6, 30.6, -8), 81, (SACKING, brown, LINEN), n=6)
     g = here(-207.5, 33.6, 10)
     crate(k, g.on(-0.72, 0, 0), (1.35, 0.72, 0.95), OLD * 0.9)
-    bundle(k, g.on(0.72, 0, 0.04, turn=4), (1.2, 0.72, 1.0), SACKING, 84)
-    bundle(k, g.on(-0.62, 0.77, 0, turn=6), (1.15, 0.5, 0.82), LINEN * 0.95, 85)
+    bundle(k, g.on(0.72, 0, 0.04, turn=4), (1.2, 0.72, 1.0), SACKING, 84, n=6)
+    bundle(k, g.on(-0.62, 0.77, 0, turn=6), (1.15, 0.5, 0.82), LINEN * 0.95, 85, n=6)
     k.solid(g, (-1.42, 1.36), (-0.52, 0.6), (0, 1.28))
     c = here(-205.0, 61.4, 96)
     cart(k, c, OLD * 0.85)
-    bundle(k, c.on(-0.85, 0.92, 0.0, turn=-2), (1.1, 0.62, 1.05), LINEN, 98)
-    bundle(k, c.on(0.40, 0.88, 0.0, turn=3), (1.1, 0.66, 1.05), LINEN * 0.92, 99)
-    bundle(k, c.on(-0.25, 1.50, 0.0, turn=-6), (1.35, 0.5, 0.95), LINEN * 1.05, 100)
+    bundle(k, c.on(-0.85, 0.92, 0.0, turn=-2), (1.1, 0.62, 1.05), LINEN, 98, n=6)
+    bundle(k, c.on(0.40, 0.88, 0.0, turn=3), (1.1, 0.66, 1.05), LINEN * 0.92, 99, n=6)
+    bundle(k, c.on(-0.25, 1.50, 0.0, turn=-6), (1.35, 0.5, 0.95), LINEN * 1.05, 100, n=6)
     # Beside the great stone.
     s = here(-204.0, 55.6, 15)
     crate(k, s, (1.2, 0.7, 0.8), OLD * 0.9)
-    bundle(k, s.on(1.35, 0, 0.1, turn=12), (1.1, 0.68, 0.95), SACKING, 87)
-    bundle(k, s.on(0.1, 0.74, 0, turn=-9), (1.0, 0.5, 0.7), LINEN * 0.92, 88)
+    bundle(k, s.on(1.35, 0, 0.1, turn=12), (1.1, 0.68, 0.95), SACKING, 87, n=6)
+    bundle(k, s.on(0.1, 0.74, 0, turn=-9), (1.0, 0.5, 0.7), LINEN * 0.92, 88, n=6)
     k.solid(s, (-0.65, 1.95), (-0.45, 0.62), (0, 1.22))
 
 
