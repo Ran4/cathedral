@@ -183,6 +183,10 @@ impl PrecipitationOcclusionMap {
             if building.id == "named_tally_bridge" {
                 continue;
             }
+            // The most of its plan is a churchyard now. The roofs of the church come below.
+            if building.id == "named_saint_marens" {
+                continue;
+            }
             let material = roof_material(&building.material);
             let impact_y = if building.id == "named_lanthorn" {
                 84.0
@@ -251,6 +255,27 @@ impl PrecipitationOcclusionMap {
                 CoverMaterial::Slate,
                 true,
             );
+        }
+
+        // Saint Maren's: the nave, its two arms and the chancel (`BLOCKS` in
+        // `city/maren/church.rs`), each as high as the middle of its slopes.
+        for ([x0, z0, x1, z1], height) in [
+            ([-147.7, -275.0, -133.3, -236.6], 9.5),
+            ([-175.5, -269.4, -147.7, -254.6], 9.2),
+            ([-133.3, -269.1, -106.5, -257.6], 8.4),
+            ([-146.1, -298.6, -134.9, -275.0], 7.8),
+        ] {
+            let (min, max) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
+            map.rasterize_rect(min, max, height, CoverMaterial::Tile, false);
+        }
+        // The roof on posts at its north door, where people wait out the rain, and that of the
+        // gate to its yard.
+        for ([x0, z0, x1, z1], height) in [
+            ([-119.07, -257.7, -111.93, -250.98], 3.6),
+            ([-176.62, -273.69, -172.85, -269.81], 3.6),
+        ] {
+            let (min, max) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
+            map.rasterize_rect(min, max, height, CoverMaterial::Slate, true);
         }
 
         // Social market roofs. Only their small pitch is covered; the square
@@ -585,7 +610,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 18] = [
+    const COVERED: [(&str, Vec3); 20] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -602,6 +627,8 @@ mod tests {
         ("Tally Bridge", Vec3::new(-213.4, 1.5, 73.6)),
         ("the hall of the toll", Vec3::new(-194.5, 1.5, 78.5)),
         ("the arch at the Bellstand", Vec3::new(31.2, 1.5, -206.8)),
+        ("Saint Maren's north door", Vec3::new(-115.4, 1.5, -254.0)),
+        ("the gate of her yard", Vec3::new(-174.6, 1.5, -271.8)),
         ("the Wax Gate", Vec3::new(-17.0, 1.5, 281.0)),
         ("the chandlers' pound-house", Vec3::new(-8.5, 1.5, 237.0)),
     ];
@@ -671,6 +698,35 @@ mod tests {
         }
         assert!(wet > 3, "the old roofs cover all but {wet} of them up there too");
         assert!(!terraces.is_sheltered(ground.over(Vec3::new(-17.5, 1.5, 241.5))));
+    }
+
+    /// The plan has the church and its yard as one house. It rains on the graves, and not in
+    /// the air over them.
+    #[test]
+    fn the_churchyard_of_saint_maren_lies_under_the_open_sky() {
+        for city in [City::Level, City::Terraces] {
+            let map = PrecipitationOcclusionMap::of(city, Ground::of(city));
+            for (x, z) in [
+                (-150.0, -290.0),
+                (-160.0, -280.0),
+                (-125.0, -285.0),
+                (-160.0, -245.0),
+            ] {
+                let sample = map.sample(x, z);
+                assert_eq!(sample.material, CoverMaterial::Open, "{x}, {z}");
+                assert_eq!(sample.impact_y, sample.ground_y);
+            }
+            for (x, z) in [
+                (-140.5, -250.0),
+                (-160.0, -262.0),
+                (-120.0, -263.0),
+                (-140.0, -290.0),
+            ] {
+                let sample = map.sample(x, z);
+                assert_eq!(sample.material, CoverMaterial::Tile, "{x}, {z}");
+                assert!(sample.impact_y > sample.ground_y + 6.0, "{sample:?}");
+            }
+        }
     }
 
     /// The Stone House from wall to wall, and the rooms of the dev building. Outside the
