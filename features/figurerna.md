@@ -78,6 +78,9 @@ kroppen är stela delar i leder, och händerna är klossar.
   ihåliga i det första bygget fast bilderna såg rätt ut. Provet `no_part_of_a_body_or_a_hand_is_inside_out` räknar
   volymen på varje del, och det finns ett likadant för huvuden och hattar.
 
+- **Högst åtta personer byter form i samma bildruta**, de närmaste först (`figures::pick_detail`). Efter en förflyttning
+  tvärs över staden ska alla byta på en gång, och renderaren får titta om på var och en.
+
 ## Sakerna i händerna och hundarna
 
 - **Allt som bärs delar en grå bild**, `assets/textures/npc/things.ktx2`, med tre band: vävt ylle, ådrat trä och resten.

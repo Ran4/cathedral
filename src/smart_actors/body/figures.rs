@@ -38,6 +38,8 @@ const PLAIN: u8 = 0;
 /// A body shows its folds and its shoes out to here, and its shape out to there.
 const NEAR_M: f32 = 14.0;
 const MID_M: f32 = 40.0;
+/// How many may take a new shape in one frame.
+const AT_ONCE: usize = 8;
 
 /// Parts of a mesh, in the order of `PIECES` in clothes.py.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -720,11 +722,22 @@ pub(crate) fn pick_detail(
     let eye = camera.translation();
     // Each frame looks at a sixth of the town. Nobody walks a detail's width in six frames.
     *turn = (*turn + 1) % heads::SHARE;
-    for (at, rig) in people.iter().skip(*turn).step_by(heads::SHARE) {
-        let distance = eye.distance(at.translation());
+    let mut share: Vec<_> = people
+        .iter()
+        .skip(*turn)
+        .step_by(heads::SHARE)
+        .map(|(at, rig)| (eye.distance(at.translation()), rig))
+        .collect();
+    // The renderer has to look again at whoever takes a new shape. After a leap across the city
+    // that is everybody, so the nearest go first and the rest wait for their next turn.
+    share.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut left = AT_ONCE;
+    for (distance, rig) in share {
+        let mut changed = false;
         if let Ok(mut form) = heads.get_mut(rig.head) {
             let detail = form.detail.at(distance, heads::NEAR_M, heads::MID_M);
-            if detail != form.detail {
+            if detail != form.detail && left > 0 {
+                changed = true;
                 form.detail = detail;
                 if let Ok(mut mesh) = meshes.get_mut(rig.head) {
                     mesh.0 = assets.heads.mesh(*form);
@@ -740,13 +753,14 @@ pub(crate) fn pick_detail(
         }
         if let Ok(mut form) = bodies.get_mut(rig.body) {
             let detail = form.detail.at(distance, NEAR_M, MID_M);
-            if detail != form.detail {
+            if detail != form.detail && left > 0 {
+                changed = true;
                 form.detail = detail;
                 if let Ok(mut mesh) = meshes.get_mut(rig.body) {
                     mesh.0 = assets.figures.mesh(*form);
                 }
             }
-            let far = detail != heads::Detail::Near;
+            let far = form.detail != heads::Detail::Near;
             if let Some(hat) = rig.headgear
                 && let (Ok(kind), Ok(mut mesh)) = (hats.get(hat), meshes.get_mut(hat))
             {
@@ -762,6 +776,7 @@ pub(crate) fn pick_detail(
                 }
             }
         }
+        left -= usize::from(changed);
     }
 }
 
