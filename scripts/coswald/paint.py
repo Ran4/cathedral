@@ -123,7 +123,7 @@ def stone():
     pits = step(s.noise(0.011), 2.3, 3.2)
     high -= 0.003 * pits
     rgb = mix(rgb, (126, 113, 94), pits * 0.7)
-    rgb *= (1 - 0.10 * worn * (high < high.mean()))[..., None]
+    rgb *= (1 - 0.10 * worn * step(high.mean() - high, -0.0004, 0.0004))[..., None]
     veins = step(1 - np.abs(s.clouds(0.5, 0.2)) * 7, 0.2, 1) * step(s.noise(0.5), 0.2, 1.2)
     rgb = mix(rgb, (150, 132, 104), veins * 0.35)
     return rgb, relief(high, s), None
@@ -158,7 +158,7 @@ def tile():
 
 def mud():
     """Trodden earth with lime and chips in it, and water in the hollows. The third picture says how rough
-    each spot is, and the fourth number of the first where the dirt goes first."""
+    each spot is, and the fourth number of the first where the paving shows through."""
     s = Sheet(2048, 7.0, 74)
     lumps, small, fine = s.clouds(1.1, 0.5, 0.2), s.clouds(0.11, 0.05), s.clouds(0.02, 0.008)
     ruts = s.noise(0.9, 5.0)
@@ -203,7 +203,7 @@ def mud():
     rough = 0.95 - 0.36 * wet
     rough = rough * (1 - pool) + 0.045 * pool
     high = high * (1 - pool) + (-0.0135) * pool
-    left = np.clip(0.5 + 0.17 * s.clouds(0.7, 0.3, 0.12, 0.05) - 0.12 * step(drift, 0.5, 2), 0.02, 0.98)
+    left = np.clip(0.84 + 0.2 * s.clouds(0.7, 0.3, 0.12, 0.05), 0.25, 1)
     return np.dstack([rgb, left * 255]), relief(high, s), np.dstack([np.full_like(rough, 255), rough * 255, np.zeros_like(rough)])
 
 

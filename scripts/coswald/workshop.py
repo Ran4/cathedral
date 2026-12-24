@@ -21,10 +21,12 @@ GALLERY = 1.25
 # The room of stone at the back of the ground floor. It is shut.
 STORE = ((4.35, 13.4), (-17.9, -9.0))
 
-OAK = vec(0.92, 0.88, 0.82)
-OLD = vec(0.78, 0.74, 0.70)
-DARK = vec(0.50, 0.46, 0.42)
-PALE = vec(1.05, 1.02, 0.96)
+OAK = vec(1.30, 1.22, 1.10)
+OLD = vec(1.04, 0.97, 0.88)
+DARK = vec(0.62, 0.56, 0.50)
+# Boards that the sun and the rain have had for forty years.
+SILVER = vec(1.62, 1.55, 1.42)
+PALE = vec(1.0, 0.97, 0.91)
 SOOTY = vec(0.52, 0.50, 0.47)
 HOLE = vec(0.05, 0.045, 0.04)
 
@@ -270,7 +272,7 @@ def gable(k, f):
                 spans = [q for s in spans for q in ((s[0], min(s[1], lo)), (max(s[0], hi), s[1])) if q[1] - q[0] > 0.05]
         out = z + r.uniform(0, 0.018)
         for lo, hi in spans:
-            tone = (OAK if r.random() < 0.7 else OLD) * r.uniform(0.85, 1.05)
+            tone = SILVER * r.uniform(0.82, 1.1)
             k.tint(k.oak, tone, 0.08)
             cuts = np.linspace(lo, hi, max(1, round((hi - lo) / 1.5)) + 1)
             for y0, y1 in zip(cuts, cuts[1:]):
@@ -312,8 +314,9 @@ def gable(k, f):
     # A wheel under the end of the ridge beam, and its rope down to the gallery.
     k.pulley(f.on(WIDE / 2, RIDGE - 0.55, VERGE + 0.38, turn=90), 0.17)
     top = f.at(WIDE / 2, RIDGE - 0.8, VERGE + 0.38)
-    k.rope([top + f.z * 0.14, f.at(WIDE / 2 + 0.5, FLOOR + 1.0, GALLERY - 0.1)], 0.018)
-    k.rope([top - f.z * 0.14, f.at(WIDE / 2 - 0.1, 5.2, VERGE + 0.2)], 0.018)
+    k.rope([top + f.z * 0.14, f.at(WIDE / 2, 4.9, VERGE + 0.52)], 0.016)
+    k.rope([top - f.z * 0.14, f.at(WIDE / 2 + 0.05, 5.6, VERGE + 0.24), f.at(POSTS_X[2] - 0.1, FLOOR + 1.1, 0.1)], 0.016)
+    k.pole(f.at(WIDE / 2, 4.92, VERGE + 0.52), f.at(WIDE / 2, 4.66, VERGE + 0.52), 0.02, (1.5, 1.3, 1.1), k.iron, 6)
 
 
 def hood(k, f, bay, z):
@@ -343,7 +346,7 @@ def hood(k, f, bay, z):
         k.beam(f.at(x, lo + 0.75, out), f.at(x, y1 - 0.02, z1 - 0.12), 0.09, 0.1, OLD, chip=0)
 
 
-def slab(k, f, x, top, foot, rows, base=(1, 1, 1), sag=0.0, wide=0.65, seed=3, m=None, under=True):
+def slab(k, f, x, top, foot, rows, base=(0.98, 0.97, 0.94), sag=0.0, wide=0.65, seed=3, m=None, under=True):
     """Courses of tiles on a slope from `top` to `foot`, both (y, z). Each lies over the next one down."""
     m = m or k.tile
     r = k.r
@@ -377,9 +380,13 @@ def slab(k, f, x, top, foot, rows, base=(1, 1, 1), sag=0.0, wide=0.65, seed=3, m
             m.face([q[3], q[2], q[2] - drop, q[3] - drop], f.way(0, down[0], down[1]), [uv[3], uv[2], (uv[2][0], uv[2][1] + 0.05), (uv[3][0], uv[3][1] + 0.05)])
     if under:
         k.tint(k.oak, DARK, 0.0)
+        hung = lambda u, share: sag * sin(pi * (u - x[0]) / (x[1] - x[0])) * (1 - 0.6 * share)
         for a, b in zip(us[::2], [*us[2::2], us[-1]]):
-            if b > a:
-                k.oak.quad(f.at(a, y0 - 0.03, z0), f.at(b, y0 - 0.03, z0), f.at(b, y1 - 0.03, z1), f.at(a, y1 - 0.03, z1), normal=f.way(0, -up[0], -up[1]))
+            for i in range(4 if sag else 1):
+                s, t = (i / 4, (i + 1) / 4) if sag else (0, 1)
+                at = lambda u, share: f.at(u, y0 + (y1 - y0) * share - 0.04 - hung(u, share), z0 + (z1 - z0) * share)
+                if b > a:
+                    k.oak.quad(at(a, s), at(b, s), at(b, t), at(a, t), normal=f.way(0, -up[0], -up[1]))
 
 
 def tiles(k, f):
@@ -389,7 +396,7 @@ def tiles(k, f):
         g = f.on(WIDE / 2, 0, 0, turn=-90 if s == 0 else 90)
         a, b = (-18.85, VERGE) if s == 0 else (-VERGE, 18.85)
         low = WIDE / 2 + EAVES
-        slab(k, g, (a, b), (RIDGE, 0.0), (RIDGE - SLOPE * low, low), 30, base=(1, 1, 1), sag=0.13, seed=11 + s)
+        slab(k, g, (a, b), (RIDGE, 0.0), (RIDGE - SLOPE * low, low), 30, sag=0.13, seed=11 + s)
         for z in np.arange(-18.6, 0.75, 0.62):
             q = z if s == 0 else -z
             k.beam(g.at(q, roof(0.9) - 0.13, WIDE / 2 - 0.9), g.at(q, roof(-EAVES) - 0.10, low - 0.06), 0.1, 0.13, OLD, chip=0)
@@ -470,17 +477,18 @@ def timber_pile(k, f, long, wide, rows, thick=0.24, base=OAK):
 def work_below(k, f):
     """The ground floor. Whoever comes in at the middle of the gable can go out at the far side."""
     r = k.r
-    # Before the near bay: ashlar waiting under the gallery, and a stone in work under a lean-to.
-    stack(k, f.on(2.15, 0, 0.95), (-1.65, 1.65), (-0.55, 0.45), 0.98, loose=0)
-    capital(k, f.on(1.35, 0.98, 0.93, turn=12), 0.62)
-    k.block(f.on(2.75, 0.98, 0.9, turn=-7), (-0.42, 0.42), (0, 0.38), (-0.28, 0.28), PALE, 0.016)
-    k.solid(f.on(2.15, 0, 0.95), (-1.2, 1.1), (-0.4, 0.35), (0.9, 1.62))
-    y0, y1, z0, z1 = 3.02, 2.62, 1.35, 2.75
+    # Before the near bay: ashlar waiting under the gallery, a stone in work, and an awning of boards
+    # on struts, for people pass just outside it.
+    stack(k, f.on(1.85, 0, 0.45), (-1.3, 1.2), (-0.42, 0.42), 0.98, loose=0)
+    capital(k, f.on(1.15, 0.98, 0.45, turn=12), 0.62)
+    k.block(f.on(2.35, 0.98, 0.42, turn=-7), (-0.42, 0.42), (0, 0.38), (-0.28, 0.28), PALE, 0.016)
+    k.solid(f.on(1.85, 0, 0.45), (-1.0, 0.95), (-0.35, 0.35), (0.9, 1.62))
+    y0, y1, z0, z1 = 3.02, 2.66, 1.35, 2.6
     for x in (0.35, 3.95):
-        k.pole(f.at(x, -0.2, 2.6), f.at(x + 0.03, 2.66, 2.6), 0.06, OLD, n=7)
-        k.solid(f, (x - 0.09, x + 0.09), (2.51, 2.69), (-0.2, 2.6))
+        k.beam(f.at(x + (0.13 if x > 1 else -0.13), 2.02, 0.05), f.at(x, 2.68, 2.4), 0.09, 0.11, OLD, chip=0.008)
+        k.solid(f, (x - 0.08, x + 0.08), (0.05, 2.4), (2.0, 2.7))
         k.beam(f.at(x, y0 - 0.06, z0), f.at(x, y1 - 0.06, z1), 0.09, 0.1, OLD, chip=0.008)
-    k.beam(f.at(0.1, 2.66, 2.6), f.at(4.2, 2.66, 2.6), 0.09, 0.1, OLD, chip=0.01, cut=1.4)
+    k.beam(f.at(0.1, 2.70, 2.42), f.at(4.2, 2.70, 2.42), 0.09, 0.1, OLD, chip=0.01, cut=1.4)
     x = 0.0
     while x < 4.25:
         w = r.uniform(0.2, 0.3)
@@ -503,6 +511,15 @@ def work_below(k, f):
     # Ladders: outside at the gable, and inside by the long side.
     k.ladder(f.at(11.6, 0, GALLERY + 0.95), f.at(11.6, FLOOR + 1.0, GALLERY + 0.06), 0.46, OAK)
     k.solid(f, (11.33, 11.87), (GALLERY + 0.1, GALLERY + 1.0), (0, 2.9))
+    # Flagstones on edge and offcuts lean by the right bay, with a tub and a sledge of planks.
+    for i in range(5):
+        g = f.on(9.7 + 0.14 * i, 0, 0.42 + 0.02 * i, turn=88 + r.uniform(-4, 4), roll=0, pitch=0)
+        k.block(g.on(0, 0, 0, roll=0, pitch=11), (-0.42, 0.40), (0, r.uniform(0.62, 0.9)), (-0.045, 0.045), PALE * 0.9, 0.012)
+    k.solid(f, (9.6, 10.45), (0.0, 0.88), (0, 0.9))
+    k.barrel(f.on(10.85, 0, 0.75), 0.3, 0.62, OLD, full=(0.45, 0.42, 0.36))
+    for i in range(7):
+        k.beam(f.at(12.55 + 0.1 * i, 0.03, 1.55 - 0.1 * i), f.at(12.65 + 0.09 * i, 2.9 + r.uniform(-0.25, 0.5), 0.35 + 0.02 * i), 0.2, 0.03, OAK * r.uniform(0.85, 1.1), chip=0)
+    k.solid(f, (12.4, 13.35), (0.3, 1.6), (0, 2.9))
     k.ladder(f.at(-0.95, 0, -10.6), f.at(-0.5, FLOOR + 0.95, -10.6), 0.44, OAK)
     k.solid(f, (-1.0, -0.45), (-10.86, -10.34), (0, 2.9))
     # Rough stones along the long side, half in the light.
@@ -616,6 +633,35 @@ def foil(u, v, n, ring, r):
     return max(r - hypot(u - ring * cos(t), v - ring * sin(t)) for t in a)
 
 
+def daggers(size):
+    """The height and the edge of the stone on the bench: three curved daggers that chase each other
+    round a flower, inside a moulded rim. Its edge goes out a little where a dagger turns."""
+    s = size / 2
+    beads = []
+    for lobe in range(3):
+        for t in np.linspace(0, 1, 15):
+            a = 2 * pi * lobe / 3 + 0.4 + 2.05 * t
+            beads.append((s * (0.50 + 0.15 * t) * cos(a), s * (0.50 + 0.15 * t) * sin(a), s * (0.03 + 0.255 * (1 - t) ** 0.85)))
+    beads = np.array(beads)
+    edge = lambda a: s * (0.95 + 0.05 * cos(3 * a - 1.4))
+
+    def high(u, v):
+        d = hypot(u, v)
+        h = 0.05 + 0.014 * max(0.0, 1 - ((d - s * 0.86) / (s * 0.08)) ** 2)
+        if d > s * 0.93:
+            h -= 0.10 * (d - s * 0.93)
+        deep = float(np.max(beads[:, 2] - np.hypot(u - beads[:, 0], v - beads[:, 1])))
+        if deep > 0:
+            h -= min(0.052, 0.012 + 0.9 * deep)
+        h += 0.013 * max(0.0, 1 - ((deep + s * 0.045) / (s * 0.05)) ** 2)
+        if d < s * 0.2:
+            t = d / (s * 0.2)
+            h += 0.022 * (1 - t * t) * (0.65 + 0.35 * cos(5 * np.arctan2(v, u)))
+        return h
+
+    return edge, high
+
+
 def rosette(size):
     """The height and the outline of a carved round: a moulded rim, six lobes with an eye in each,
     and a flower."""
@@ -664,7 +710,7 @@ def scaffolds(k, f):
     lattice(k, f, "z", far, (14.35, 16.05), tops, seed=4, planks=((1, 4.35), (2, 4.35), (4, 8.3), (3, 8.3), (2, 12.2), (3, 12.2), (5, 6.3), (6, 6.3)))
     back = [0.6, 2.7, 4.8, 6.9, 9.0, 11.1, 13.2]
     tops = [14.2, 15.9, 16.6, 16.9, 16.3, 15.4, 13.8]
-    lattice(k, f, "x", back, (-18.75, -20.55), tops, seed=9, planks=((0, 6.3), (1, 6.3), (4, 8.3), (2, 14.2), (3, 14.2), (1, 10.3), (5, 10.3)))
+    lattice(k, f, "x", back, (-18.6, -19.85), tops, seed=9, planks=((0, 6.3), (1, 6.3), (4, 8.3), (2, 14.2), (3, 14.2), (1, 10.3), (5, 10.3)))
 
 
 def lattice(k, f, axis, marks, rows, tops, seed, planks):
@@ -734,7 +780,7 @@ def lattice(k, f, axis, marks, rows, tops, seed, planks):
 def trial_window(k, f):
     """Behind the house a window is put together on trial, before its stones go to the north tower."""
     r = k.r
-    g = f.on(WIDE / 2 + 0.15, 0, -19.95, turn=180)
+    g = f.on(WIDE / 2 + 0.15, 0, -19.27, turn=180)
     half, sill, spring, thick = 2.6, 2.7, 7.4, 0.62
     w = 4.4
     apex = spring + half * 1.55
@@ -802,5 +848,10 @@ def trial_window(k, f):
         k.beam(g.at(-half + 0.2, spring - 0.3, z * 2.2), g.at(0, apex - 0.6, z * 2.2), 0.1, 0.16, OAK, chip=0.01, cut=1.5)
         k.beam(g.at(half - 0.2, spring - 0.3, z * 2.2), g.at(0, apex - 0.6, z * 2.2), 0.1, 0.16, OAK, chip=0.01, cut=1.5)
     k.solid(g, (-w, w), (-thick / 2, thick / 2), (-0.4, sill))
+    # Between it and the house there is only room for boards.
+    k.solid(f, (WIDE / 2 - w, WIDE / 2 + w), (-18.98, -17.9), (-0.4, 2.2))
+    for i in range(16):
+        x = 2.5 + i * 0.55 + r.uniform(-0.1, 0.1)
+        k.beam(f.at(x, 0, -18.55 + 0.12 * (i % 3)), f.at(x + r.uniform(-0.12, 0.12), 2.2 + r.uniform(-0.5, 0.4), -18.05), 0.24, 0.035, OLD, chip=0)
     for s in (-1, 1):
         k.solid(g, tuple(sorted((s * half, s * w))), (-thick / 2, thick / 2), (-0.4, 13.0))

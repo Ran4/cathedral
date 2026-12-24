@@ -250,8 +250,9 @@ class Kit:
 
     # Stone.
 
-    def block(self, f, x, y, z, base=(1, 1, 1), chip=0.018, m=None, spread=0.10, worn=0.08):
-        """A dressed stone with broken edges. Now and then a corner has gone."""
+    def block(self, f, x, y, z, base=(1, 1, 1), chip=0.018, m=None, spread=0.10, worn=0.08, skip=""):
+        """A dressed stone with broken edges. Now and then a corner has gone. `skip` leaves out sides
+        that nobody can see, by the letters of `plain`."""
         m = m or self.stone
         r = self.r
         self.tint(m, base, spread)
@@ -279,9 +280,13 @@ class Kit:
 
         m.shift = shift
         out = lambda p: f.at(*p)
+        gone = {("ldb" "ruf").index(c) for c in skip}
+        gone = {(i % 3, i // 3) for i in gone}
         for axis in range(3):
             u, v = [k for k in range(3) if k != axis]
             for end in (0, 1):
+                if (axis, end) in gone:
+                    continue
                 ring = []
                 for a, b in ((0, 0), (1, 0), (1, 1), (0, 1)):
                     s = [0, 0, 0]
@@ -295,6 +300,8 @@ class Kit:
             u, v = [k for k in range(3) if k != axis]
             for a in (0, 1):
                 for b in (0, 1):
+                    if (u, a) in gone or (v, b) in gone:
+                        continue
                     ends = []
                     for e in (0, 1):
                         s = [0, 0, 0]
@@ -305,6 +312,8 @@ class Kit:
                     p = [at(ends[0], u), at(ends[1], u), at(ends[1], v), at(ends[0], v)]
                     m.face([out(q) for q in p], f.way(*way), [flat(q, u) for q in p])
         for i in range(8):
+            if any((k, sign[i][k]) in gone for k in range(3)):
+                continue
             p = [at(i, k) for k in range(3)]
             m.face([out(q) for q in p], f.way(*(1 if s else -1 for s in sign[i])), [flat(q, 0) for q in p])
 
@@ -360,6 +369,27 @@ class Kit:
                     p, q = k[a], k[b]
                     ends = [f.at(us[c], vs[d], h[c, d]) for c, d in (p, q)] + [f.at(us[c], vs[d], -deep) for c, d in (q, p)]
                     m.quad(*ends, normal=way)
+
+    def carved_round(self, f, edge, high, rings, spokes, deep, base=(1, 1, 1), m=None):
+        """The same on a round piece. `edge(a)` is how far it reaches at an angle, and `high(u, v)` the
+        height of its face."""
+        m = m or self.stone
+        self.tint(m, base, 0.02)
+        way = [2 * pi * k / spokes for k in range(spokes + 1)]
+        share = np.linspace(0, 1, rings + 1)
+        at = [[(edge(a) * t * cos(a), edge(a) * t * sin(a)) for a in way] for t in share]
+        h = [[high(u, v) for u, v in ring] for ring in at]
+        e = 0.004
+        slope = lambda u, v: f.way((high(u - e, v) - high(u + e, v)) / (2 * e), (high(u, v - e) - high(u, v + e)) / (2 * e), 1)
+        n = [[slope(u, v) for u, v in ring] for ring in at]
+        for i in range(rings):
+            for k in range(spokes):
+                c = [(i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)] if i else [(0, 0), (1, k), (1, k + 1)]
+                m.face([f.at(*at[a][b], h[a][b]) for a, b in c], f.z, [(at[a][b][0], -at[a][b][1]) for a, b in c], [n[a][b] for a, b in c])
+        for k in range(spokes):
+            p, q = at[rings][k], at[rings][k + 1]
+            out = f.way(p[0] + q[0], p[1] + q[1], 0)
+            m.quad(f.at(*p, h[rings][k]), f.at(*q, h[rings][k + 1]), f.at(*q, -deep), f.at(*p, -deep), normal=out)
 
     # Things.
 

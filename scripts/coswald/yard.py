@@ -6,7 +6,7 @@ from math import cos, hypot, pi, sin
 import numpy as np
 
 from kit import UP, Frame, noise, unit, vec
-from workshop import OAK, OLD, PALE, SOOTY, banker, capital, foil, rosette, stack, timber_pile
+from workshop import OAK, OLD, PALE, SOOTY, capital, daggers, foil, stack, timber_pile
 
 # The corner of the workshop, and how it is turned.
 PLACE = (207.8, 118.3)
@@ -32,23 +32,40 @@ def here(x, z, turn=0.0, y=None):
 
 
 def build(k):
-    crane(k, here(227.6, 113.7, turn=-37))
-    bench(k, here(232.6, 114.2, turn=150))
-    trolley(k, here(229.95, 112.75, turn=122))
-    screen(k, here(231.75, 116.35, turn=8, y=TRACING_TOP))
+    crane(k, here(227.6, 113.7, turn=-23))
+    bench(k, here(235.6, 112.4, turn=150))
+    trolley(k, here(231.4, 111.4, turn=-68))
+    screen(k, here(231.7, 114.1, turn=112))
     lime_pit(k)
     cart(k, here(200.6, 107.2, turn=-9))
     stage(k)
     for name, (x, z, turn) in STACKS.items():
         heap_of_stone(k, here(x, z, turn, y=0.0), top=name != "03")
     # Odd ones, along the way that the stones take.
-    for x, z, turn, size in ((210.9, 112.9, 20, (0.9, 0.42, 0.5)), (204.0, 112.2, -30, (0.7, 0.36, 0.45)), (224.7, 120.6, 40, (0.8, 0.4, 0.5)),
-                             (233.3, 117.5, -20, (0.75, 0.38, 0.5)), (197.2, 110.9, 12, (0.8, 0.44, 0.5))):
+    for x, z, turn, size in ((209.3, 112.3, 20, (0.9, 0.42, 0.5)), (204.0, 112.0, -30, (0.7, 0.36, 0.45)), (230.4, 120.6, 40, (0.8, 0.4, 0.5)),
+                             (233.6, 117.6, -20, (0.75, 0.38, 0.5))):
         g = here(x, z, turn)
         k.block(g, (-size[0] / 2, size[0] / 2), (-0.03, size[1]), (-size[2] / 2, size[2] / 2), PALE * 0.95, 0.025)
         k.solid(g, (-size[0] / 2, size[0] / 2), (-size[2] / 2, size[2] / 2), (0, size[1]))
-    timber_pile(k, here(204.7, 128.6, turn=-62), 6.2, 1.0, 2)
+    timber_pile(k, here(202.35, 129.85, turn=240), 6.2, 1.0, 2)
+    for x, z, turn in ((209.4, 110.4, 12), (207.0, 105.9, -8)):
+        trestle(k, here(x, z, turn))
     chips(k)
+
+
+def trestle(k, f):
+    """A low stand with stones in a row, that somebody has counted."""
+    for x in (-0.6, 0.6):
+        for s in (-1, 1):
+            k.beam(f.at(x, 0, s * 0.36), f.at(x, 0.5, s * 0.22), 0.09, 0.09, OLD, up=f.x, chip=0.01)
+    for z in (-0.24, 0.0, 0.24):
+        k.beam(f.at(-0.85, 0.54, z), f.at(0.85, 0.54, z), 0.225, 0.07, OLD, chip=0.01)
+    a = -0.8
+    while a < 0.55:
+        b = a + k.r.uniform(0.26, 0.4)
+        k.block(f, (a, b), (0.575, 0.575 + k.r.uniform(0.18, 0.27)), (-0.22, 0.2), PALE * 1.04, 0.012, skip="d")
+        a = b + 0.03
+    k.solid(f, (-0.85, 0.85), (-0.38, 0.38), (0, 0.82))
 
 
 def crane(k, f):
@@ -132,11 +149,11 @@ def bench(k, f):
         k.beam(f.at(x, 0.3, -wide / 2 + 0.05), f.at(x, 0.3, wide / 2 - 0.05), 0.08, 0.12, OLD, chip=0.01)
     k.solid(f, (-long / 2, long / 2), (-wide / 2, wide / 2), (0, high))
     # The round leans on a chip, towards whoever stands before the bench.
-    size = 0.66
-    high_at, holds = rosette(size)
-    g = f.on(0.35, high + 0.115, 0.03, turn=-14, pitch=-80, roll=9)
-    k.carved(g, (size, size), (56, 56), high_at, holds, deep=0.045, base=PALE * 1.05)
-    k.block(f.on(0.52, high, -0.18, turn=30), (-0.1, 0.1), (0, 0.06), (-0.07, 0.07), PALE, 0.012)
+    size = 0.72
+    edge, height = daggers(size)
+    g = f.on(0.25, high + 0.175, 0.0, turn=62, pitch=-66)
+    k.carved_round(g, edge, height, 34, 84, 0.05, PALE * 1.08)
+    k.block(f.on(0.02, high, -0.13, turn=62), (-0.2, 0.2), (0, 0.19), (-0.08, 0.08), PALE, 0.014)
     k.solid(f, (-0.05, 0.75), (-0.34, 0.38), (high, high + 0.22))
     tools(k, f.on(0, high, 0))
     # A mould of the same round, cut out of a thin board, and a cup.
@@ -254,12 +271,12 @@ def lime_pit(k):
         a = 2 * pi * i / n
         g = f.on(1.22 * cos(a), 0, 1.22 * sin(a), turn=-a * 180 / pi + 90 + r.uniform(-7, 7))
         k.block(g, (-0.29, 0.29), (-0.05, 0.2 + r.uniform(-0.03, 0.07)), (-0.17, 0.17), PALE * vec(1.1, 1.1, 1.12), 0.03)
-    k.tint(k.lime, (1.35, 1.35, 1.33), 0.0)
+    k.tint(k.lime, (1.12, 1.12, 1.10), 0.0)
     k.lathe(k.lime, f, [(1.12, 0.10), (0.7, 0.115), (0.3, 0.105), (0.0, 0.11)], 18)
     k.drum(f, 1.42, (0, 0.24), n=12)
-    k.heap(k.lime, here(204.35, 109.0), (0.95, 0.75), 0.55, (1.3, 1.3, 1.28), seed=5)
+    k.heap(k.lime, here(204.35, 109.0), (0.95, 0.75), 0.55, (1.1, 1.1, 1.07), seed=5)
     k.drum(here(204.35, 109.0), 0.72, (0, 0.5))
-    k.heap(k.lime, here(207.6, 108.5), (0.55, 0.45), 0.2, (1.22, 1.22, 1.2), seed=8)
+    k.heap(k.lime, here(207.6, 108.5), (0.55, 0.45), 0.2, (1.05, 1.05, 1.02), seed=8)
     k.barrel(here(205.0, 111.2), 0.42, 0.66, OLD, full=(1.2, 1.2, 1.18))
     k.barrel(here(207.9, 109.75), 0.24, 0.42, OLD, full=(1.25, 1.25, 1.22))
     # The hoe lies over the rim.
@@ -294,7 +311,7 @@ def cart(k, f):
 def stage(k):
     """The loading stage beside the gable, as high as a cart with its load, with a post to lift by."""
     r = k.r
-    f = Frame(0, 0, TURN, 0.012).on(16.5, 0, 2.6)
+    f = Frame(0, 0, TURN, 0.012).on(15.8, 0, 2.55)
     w, d, high = 1.85, 1.35, 2.15
     for x in (-w, 0, w):
         for z in (-d, d):
@@ -323,8 +340,9 @@ def stage(k):
     k.pulley(f.on(0.55, 5.9, 1.65, turn=90), 0.15, OLD * 0.8)
     k.rope([f.at(0.55, 5.6, 1.78), f.at(0.55, 3.0, 1.78)], 0.018)
     k.rope([f.at(0.55, 5.6, 1.52), f.at(0.62, 2.5, -0.5)], 0.018, slack=0.12, parts=5)
-    k.ladder(f.at(w + 0.95, 0, 0.6), f.at(w + 0.2, high + 0.9, 0.6), 0.44, OAK)
-    k.solid(f, (w + 0.15, w + 1.0), (0.35, 0.85), (0, 2.0))
+    # Two planks come down to it from the gallery.
+    for z in (-1.02, -0.72):
+        k.beam(f.at(-1.2, high + 0.07, z + 0.35), f.at(-1.95, 3.62, z - 0.85), 0.28, 0.05, OAK, chip=0)
 
 
 def heap_of_stone(k, f, top):
@@ -341,7 +359,7 @@ def heap_of_stone(k, f, top):
                 if half - b < 0.4:
                     b = half
                 out = r.uniform(0.012, 0.05)
-                k.block(g, (a + 0.005, b - 0.005), (y0 + 0.004 - (0.03 if i == 0 else 0), y1 - 0.003), (deep - 0.3, deep + out), PALE * r.uniform(0.82, 1.04), 0.018)
+                k.block(g, (a + 0.005, b - 0.005), (y0 + 0.004 - (0.03 if i == 0 else 0), y1 - 0.003), (deep - 0.3, deep + out), PALE * r.uniform(0.82, 1.04), 0.018, skip="b" if i == 3 else "bu")
                 a = b
     if not top:
         return
@@ -360,9 +378,11 @@ def heap_of_stone(k, f, top):
 
 # Where the work leaves its mark: a place, how far it reaches, and how thick the chips lie.
 WORK = (
-    (227.8, 114.3, 5.2, 1.0), (232.0, 114.0, 3.6, 1.0), (229.9, 112.6, 3.0, 0.7), (206.1, 109.8, 4.2, 0.35),
-    (205.4, 116.6, 5.0, 0.8), (201.0, 113.6, 4.6, 0.7), (200.8, 107.6, 3.4, 0.4), (203.4, 126.0, 5.0, 0.5),
-    (213.5, 113.6, 4.4, 0.3), (220.0, 116.4, 4.2, 0.35), (194.8, 109.0, 4.0, 0.4), (198.4, 119.6, 6.0, 0.5),
+    (227.8, 115.0, 6.4, 1.0), (235.6, 114.4, 4.6, 1.0), (231.2, 113.2, 3.6, 0.9), (206.1, 109.8, 5.2, 0.35),
+    (206.4, 116.6, 6.4, 0.8), (201.0, 113.6, 5.6, 0.7), (200.8, 107.6, 4.2, 0.4), (204.4, 126.0, 7.0, 0.4),
+    (213.5, 114.6, 6.4, 0.3), (220.0, 117.4, 6.6, 0.3), (194.8, 109.0, 5.0, 0.4), (198.4, 119.6, 8.0, 0.4),
+    (214.0, 122.0, 6.0, 0.15), (222.0, 123.0, 5.0, 0.15), (193.0, 124.0, 9.0, 0.2), (190.4, 114.0, 6.0, 0.2),
+    (196.0, 131.0, 8.0, 0.25), (204.6, 133.0, 5.0, 0.15), (187.0, 130.0, 5.0, 0.15),
 )
 
 
@@ -394,20 +414,20 @@ def beyond(x, z):
 
 def mud():
     """The dirt over the paving, as two sheets: one on the yard and one on the masons' slab. Its fourth
-    number says how much of it is left. The heights are over the ground."""
+    number says how thick it lies. The heights are over the ground."""
     x0, z0, x1, z1 = TRACING
     p, c, i = [], [], []
     step = 0.8
     for on_slab in (False, True):
-        xs = np.arange(186.4, 238.5, step)
-        zs = np.arange(103.6, 133.0, step)
+        xs = np.arange(181.2, 243.8, step)
+        zs = np.arange(100.4, 141.0, step)
         if on_slab:
             xs, zs = np.linspace(x0, x1, 41), np.linspace(z0, z1, 27)
         first = {}
         for a in range(len(xs) - 1):
             for b in range(len(zs) - 1):
                 corners = [(a, b), (a, b + 1), (a + 1, b + 1), (a + 1, b)]
-                if min(beyond(xs[m], zs[n]) for m, n in corners) > 1.0:
+                if min(beyond(xs[m], zs[n]) for m, n in corners) > 1.1:
                     continue
                 if not on_slab:
                     # The slab hides what lies under it.
@@ -419,7 +439,8 @@ def mud():
                         x, z = xs[key[0]], zs[key[1]]
                         p.append((x - PLACE[0], (TRACING_TOP + 0.008) if on_slab else 0.036, z - PLACE[1]))
                         tone = 1 + 0.10 * float(noise([(x / 3.1, 0, z / 3.1)], 21)[0])
-                        c.append((tone, tone, tone, float(np.clip(0.5 / max(beyond(x, z), 0.01), 0, 1.2 / 1.0 * 4))))
+                        t = np.clip(1.1 - beyond(x, z), 0, 1)
+                        c.append((tone, tone, tone, 1.2 * float(t * t * (3 - 2 * t))))
                 q = [first[key] for key in corners]
                 i += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
     p = np.array(p, np.float32)
