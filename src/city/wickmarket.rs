@@ -374,6 +374,12 @@ impl Stuff {
         }
     }
 
+    /// They show the sky by day. By night there is only the light of the shade, and they would
+    /// be blue.
+    pub(super) fn glass(&self) -> [&Handle<StandardMaterial>; 2] {
+        [&self.pane, &self.lit]
+    }
+
     /// What the rain does to them.
     pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 2] {
         [

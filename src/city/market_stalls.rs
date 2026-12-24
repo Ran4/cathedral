@@ -1,4 +1,5 @@
 //! The market as seen from the street. These displays are static scenery.
+//! Those of the Wickmarket are drawn by `wickmarket.rs`.
 //! In particular the baker's pitch and her stock belong to the simulation.
 
 use std::{collections::BTreeMap, f32::consts::TAU};
@@ -20,7 +21,6 @@ const CLOTH_HALF: Vec2 = Vec2::new(2.48, 1.37);
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Goods {
-    Wick,
     Wax,
     Apples,
     Provisions,
@@ -32,8 +32,6 @@ fn display(id: &str) -> Goods {
     use Goods::*;
     let pick = stable_hash(id) as usize;
     match id.split_once('_').map(|(square, _)| square) {
-        Some("wick") => [Apples, Wax, Wick][pick % 3],
-        Some("osanne") => Wax,
         Some("maren" | "coswald") => [Herring, Eels][pick % 2],
         Some("gradine") => [Wax, Apples][pick % 2],
         _ => Provisions,
@@ -44,17 +42,14 @@ fn display(id: &str) -> Goods {
 /// moves. The collider in spawn_market_stall still uses the full plot.
 fn stand_pose(id: &str, position: Vec3, size: Vec2, yaw: f32) -> Transform {
     let (axis, low, high) = match id {
-        // Four pairs share part of their plots. Keep each outer edge fixed.
-        "wick_fixture_05" => (Vec2::Y, 1.28, 0.0),
-        "wick_fixture_09" => (Vec2::Y, 0.0, 1.28),
+        // Three pairs share part of their plots. Keep each outer edge fixed.
         "tallage_fixture_04" => (Vec2::X, 0.0, 1.12),
         "tallage_fixture_06" => (Vec2::X, 1.12, 0.0),
         "gradine_fixture_02" => (Vec2::X, 1.35, 0.0),
         "gradine_fixture_06" => (Vec2::X, 0.0, 1.35),
         "gradine_fixture_05" => (Vec2::Y, 0.70, 0.0),
         "gradine_fixture_08" => (Vec2::Y, 0.0, 0.70),
-        // The cistern drain and roof post, toll house arcade and smoke rack.
-        "wick_fixture_10" | "wick_fixture_11" => (Vec2::Y, 0.0, 0.44),
+        // The toll house arcade and the smoke rack.
         "tallage_fixture_02" => (Vec2::Y, 0.0, 0.32),
         "maren_fixture_08" => (Vec2::Y, 0.55, 0.0),
         // One board fits between the Moorings wall and its arcade posts.
@@ -80,7 +75,7 @@ fn stand_pose(id: &str, position: Vec3, size: Vec2, yaw: f32) -> Transform {
     }
 }
 
-/// One frame, three dyes and six complete displays shared across the city.
+/// One frame, three dyes and five complete displays shared across the city.
 #[derive(Clone)]
 pub(super) struct StallMeshes {
     frame: Handle<Mesh>,
@@ -95,7 +90,7 @@ impl StallMeshes {
             frame: meshes.add(frame().into_mesh()),
             cloth: [[0.83, 0.21, 0.18], [0.36, 0.68, 0.86], [1.1, 0.74, 0.31]]
                 .map(|dye| meshes.add(canopy(dye).into_mesh())),
-            goods: [Wick, Wax, Apples, Provisions, Herring, Eels]
+            goods: [Wax, Apples, Provisions, Herring, Eels]
                 .map(|kind| (kind, meshes.add(wares(kind).into_mesh())))
                 .into(),
         }
@@ -257,7 +252,7 @@ fn canopy(dye: [f32; 3]) -> MeshData {
 fn wares(kind: Goods) -> MeshData {
     use Goods::*;
     let mut mesh = MeshData::default();
-    if matches!(kind, Wick | Wax | Eels) {
+    if matches!(kind, Wax | Eels) {
         mesh.set_brush([0.24, 0.13, 0.048]);
         block(
             &mut mesh,
@@ -267,12 +262,9 @@ fn wares(kind: Goods) -> MeshData {
     }
     let (left, right) = (-1.04, 1.04);
     match kind {
-        Wick | Provisions => {
+        Provisions => {
             combs(&mut mesh, left);
             apples(&mut mesh, right);
-            if kind == Wick {
-                tapers(&mut mesh, left);
-            }
         }
         Wax => {
             for x in [left, right] {
@@ -590,6 +582,7 @@ mod tests {
     use crate::city::{
         CityMeshes, ROOM_DEPTH, build_fixtures, build_osanne_stall, build_square_arcades,
         building_verticals, create_materials, create_meshes, door_edges, plan, point_in_polygon,
+        wickmarket,
     };
     use crate::controller::CollisionWorld;
     use std::collections::BTreeSet;
@@ -624,6 +617,7 @@ mod tests {
         (app, assets, meshes, materials)
     }
 
+    /// Thirteen of them are drawn by the Wickmarket, and have only a name and a solid here.
     #[test]
     fn all_45_stands_share_meshes_and_keep_the_baked_obstacles() {
         let mut fixtures = plan::load().fixtures;
@@ -685,10 +679,9 @@ mod tests {
                 (name.as_str().to_owned(), *pose, mesh.0.id(), mat.0.id())
             })
             .collect();
-        assert_eq!(parts.len(), 45 * 3);
+        assert_eq!(parts.len(), 32 * 3);
         // The bread counter has a sheet of its own outside the 45 plots.
         let mut roofs = vec![("Averil's bread awning", bread_awning::cloth_pose())];
-        let mut wick = BTreeSet::new();
         let mut maren = BTreeSet::new();
         let plots = fixtures
             .iter()
@@ -699,11 +692,10 @@ mod tests {
                 center.distance((footprint[0] + footprint[2]) * 0.5) < 0.001,
                 "{id}"
             );
-            let name = if id == "osanne_vells_stall" {
-                "Osanne Vell's stall".to_owned()
-            } else {
-                format!("stall [{id}]")
-            };
+            if wickmarket::draws(id) {
+                continue;
+            }
+            let name = format!("stall [{id}]");
             let &(_, pose, frame_mesh, _) = parts
                 .iter()
                 .find(|p| p.0 == name)
@@ -753,20 +745,10 @@ mod tests {
                 .iter()
                 .find(|(_, h)| h.id() == goods)
                 .unwrap();
-            if id.starts_with("wick_") {
-                wick.insert(kind);
-            }
             if id.starts_with("maren_") {
                 maren.insert(kind);
             }
-            if id.starts_with("osanne_") {
-                assert_eq!(kind, Goods::Wax);
-            }
         }
-        assert_eq!(
-            wick,
-            BTreeSet::from([Goods::Wick, Goods::Wax, Goods::Apples])
-        );
         assert_eq!(maren, BTreeSet::from([Goods::Herring, Goods::Eels]));
     }
 
@@ -815,7 +797,7 @@ mod tests {
             .filter(|(_, _, mesh)| mesh.0 == meshes.stalls.frame)
             .map(|(name, pose, _)| (name.as_str(), *pose))
             .collect();
-        assert_eq!(stands.len(), 45);
+        assert_eq!(stands.len(), 32);
         stands.push(("Averil's bread awning", bread_awning::cloth_pose()));
 
         // Three old Tallage plots fall inside closed shells. No stand may
@@ -898,7 +880,7 @@ mod tests {
     #[test]
     fn goods_sit_on_the_planks_and_only_hanging_displays_reach_the_rail() {
         use Goods::*;
-        for kind in [Wick, Wax, Apples, Provisions, Herring, Eels] {
+        for kind in [Wax, Apples, Provisions, Herring, Eels] {
             let mesh = wares(kind);
             assert!(
                 mesh.positions.iter().all(|&[x, y, z]| {
@@ -911,7 +893,7 @@ mod tests {
                 "{kind:?}"
             );
             let hanging = mesh.positions.iter().any(|p| p[1] > 1.9);
-            assert_eq!(hanging, matches!(kind, Wick | Wax | Eels), "{kind:?}");
+            assert_eq!(hanging, matches!(kind, Wax | Eels), "{kind:?}");
             // The wares material culls back faces. A reversed section would
             // turn transparent from outside even with correct vertex normals.
             for tri in mesh.indices.chunks_exact(3) {

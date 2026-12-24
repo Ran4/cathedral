@@ -65,6 +65,7 @@ mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
 pub mod water;
+pub(crate) mod wickmarket;
 mod willow;
 mod window_candles;
 mod yard_capital;
@@ -205,6 +206,7 @@ impl Plugin for CityPlugin {
         swallows::install(app);
         tobin::install(app);
         treadwheel::install(app);
+        wickmarket::install(app);
         window_candles::install(app);
         yard_capital::install(app);
     }
@@ -469,7 +471,13 @@ fn build_city(
     let wet = materials.add(water::drips::wet_ground());
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     let masonry = coswald::Stuff::new(&asset_server, &mut materials);
-    commands.insert_resource(reactive_materials(&city_materials, &masonry, &materials));
+    let chandlery = wickmarket::Stuff::new(&asset_server, &mut materials);
+    commands.insert_resource(reactive_materials(
+        &city_materials,
+        &masonry,
+        &chandlery,
+        &materials,
+    ));
 
     build_ground_context(
         &mut commands,
@@ -490,7 +498,7 @@ fn build_city(
     let city_nav = engine.as_ref().and_then(|engine| engine.navigation());
     #[cfg(test)]
     let city_nav = city_nav.or(trial.and_then(|view| view.nav.as_ref()));
-    let (rendered_plan_buildings, chimney_anchors, windows) = build_buildings(
+    let (rendered_plan_buildings, mut chimney_anchors, windows) = build_buildings(
         &mut commands,
         &mut meshes,
         &city_materials,
@@ -513,6 +521,7 @@ fn build_city(
             &city_materials,
         );
     }
+    chimney_anchors.extend(wickmarket::chimneys(trial));
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
         &mut meshes,
@@ -581,6 +590,14 @@ fn build_city(
         &mut meshes,
         &city_materials,
         &masonry,
+        &mut collision_world,
+        trial,
+    );
+    wickmarket::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &chandlery,
         &mut collision_world,
         trial,
     );
@@ -808,6 +825,7 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
 fn reactive_materials(
     city: &CityMaterials,
     masonry: &coswald::Stuff,
+    chandlery: &wickmarket::Stuff,
     materials: &Assets<StandardMaterial>,
 ) -> WeatherReactiveMaterials {
     let mut reactive = WeatherReactiveMaterials::capture(
@@ -827,10 +845,12 @@ fn reactive_materials(
             (city.canvas.clone(), WetResponse::CANVAS),
         ]
         .into_iter()
-        .chain(masonry.wet()),
+        .chain(masonry.wet())
+        .chain(chandlery.wet()),
     );
-    for water in [&city.water, &city.river, &city.well_water, &masonry.mud] {
-        reactive.mirror_by_day(materials, water);
+    let waters = [&city.water, &city.river, &city.well_water, &masonry.mud];
+    for smooth in waters.into_iter().chain(chandlery.glass()) {
+        reactive.mirror_by_day(materials, smooth);
     }
     reactive
 }
@@ -3542,9 +3562,14 @@ fn spawn_market_stall(
     id: &str,
     name: String,
 ) {
-    meshes
-        .stalls
-        .spawn(commands, materials, position, size, angle, id, name);
+    if wickmarket::draws(id) {
+        let place = Transform::from_translation(position);
+        commands.spawn((Name::new(name), place, Visibility::default()));
+    } else {
+        meshes
+            .stalls
+            .spawn(commands, materials, position, size, angle, id, name);
+    }
     add_rotated_box_collider(collision_world, position, size, angle, 1.35);
 }
 
@@ -9327,7 +9352,11 @@ mod tests {
         }
         // The masons' yard was open ground when the streets were baked. What has been put there
         // since stands clear of every way over it: `coswald::tests` holds it to that.
-        violations.retain(|&(x, z)| !coswald::tests::stands_at(x as f32, z as f32));
+        // So was the Wickmarket (`wickmarket::tests`).
+        violations.retain(|&(x, z)| {
+            let [x, z] = [x as f32, z as f32];
+            !coswald::tests::stands_at(x, z) && !wickmarket::tests::stands_at(x, z)
+        });
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9362,6 +9391,7 @@ mod tests {
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
         let built = coswald::tests::before_the_work(built, &committed);
+        let built = wickmarket::tests::before_the_work(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),
@@ -11554,7 +11584,8 @@ mod tests {
             let server = world.resource::<AssetServer>();
             let city = create_materials(server, &mut materials, &mut Assets::default());
             let masonry = coswald::Stuff::new(server, &mut materials);
-            world.insert_resource(reactive_materials(&city, &masonry, &materials));
+            let chandlery = wickmarket::Stuff::new(server, &mut materials);
+            world.insert_resource(reactive_materials(&city, &masonry, &chandlery, &materials));
             city
         });
         let grounds = [

@@ -65,7 +65,7 @@ def place(p):
 # The light of the sun on a wall that looks south at noon, and of the sky on any wall. Both were
 # measured in a picture from the game (scripts/sluice/look.py).
 SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05), dusk=(0.0, 0.0, 0.0))[OPT["sun"]]
-SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2), dusk=(0.070, 0.098, 0.165))[OPT["sun"]]
+SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2), dusk=(0.17, 0.235, 0.38))[OPT["sun"]]
 
 
 def curve(x):
@@ -387,7 +387,7 @@ for k in range(lights):
     if not fire and OPT["sun"] not in ("dusk", "evening"):
         continue
     lamp = bpy.data.lights.new("lamp", "POINT")
-    lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = strong * 60, (1.0, 0.56, 0.24), 0.08, False
+    lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = strong * 520, (1.0, 0.56, 0.24), 0.08, False
     lamp.use_custom_distance, lamp.cutoff_distance = True, reach
     o = bpy.data.objects.new("lamp", lamp)
     scene.collection.objects.link(o)

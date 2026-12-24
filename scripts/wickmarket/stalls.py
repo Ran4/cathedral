@@ -36,6 +36,12 @@ def posts(k, f, wide, deep, high, back=None, r=0.13):
             k.post(f, x, z, (0, back if back and z < 0 else high), r, OAK, lean=0.03, chip=0.012, cut=1.5)
 
 
+def cover(k, f, wide, deep, low, high):
+    """Nobody who stands below sees the sky through it, and nobody flies through. The counters have the
+    solids of the plan."""
+    k.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (low, high))
+
+
 def booth(k, f, wide, deep, tiles=MOSS, ware="tapers", ridge=1.15, high=2.45):
     """A little house of boards with a steep roof, open to the front over its counter."""
     r = k.r
@@ -57,6 +63,7 @@ def booth(k, f, wide, deep, tiles=MOSS, ware="tapers", ridge=1.15, high=2.45):
     for e in (-1, 1):
         k.slope(s, None, (e * half, high - 0.18), (0, high + ridge), (-wide / 2 - 0.3, wide / 2 + 0.3), tiles, 0.05, step=0.9, thick=0.06)
     k.ridge(s, 0, high + ridge, (-wide / 2 - 0.32, wide / 2 + 0.32), sag=0.05)
+    cover(k, f, wide, deep, high, high + ridge * 0.6)
     for x, way in ((x0, -1), (x1, 1)):
         q = [(-deep / 2, high), (deep / 2, high), (0, high + ridge - 0.1)]
         for off, side in ((0, way), (-0.03 * way, -way)):
@@ -82,6 +89,7 @@ def sheet(k, f, wide, deep, dye, ware="wax", front=2.62, back=3.15, low=False):
     posts(k, f, wide, deep, front, back, 0.10)
     g = f.on(-wide / 2, 0, -deep / 2 + 0.1)
     k.awning(g, wide, deep + 0.25, back, front, dye, poles=False, torn=0.12, sag=0.24)
+    cover(k, f, wide, deep, front, back)
     for x in (-wide / 2 + 0.12, wide / 2 - 0.12):
         k.rope([f.at(x, front - 0.05, deep / 2 - 0.1), f.at(x * 1.0, 1.0, deep / 2 - 0.12)], 0.011, HEMP)
     t = f.on(0, 0, deep / 2 - 0.62)
@@ -106,6 +114,7 @@ def shelter(k, f, wide, deep, tiles):
     for e in (-1, 1):
         k.slope(s, None, (e * (deep / 2 + 0.3), 2.62), (0, 3.85), (-wide / 2 - 0.05, wide / 2 + 0.05), tiles, 0.05, step=0.9, thick=0.06)
     k.ridge(s, 0, 3.85, (-wide / 2 - 0.08, wide / 2 + 0.08), sag=0.05)
+    cover(k, f, wide, deep, 2.7, 3.4)
     for z in (-deep / 2 + 0.12, deep / 2 - 0.12):
         k.beam(f.at(-wide / 2, 2.78, z), f.at(wide / 2, 2.78, z), 0.14, 0.16, OAK, chip=0.012)
     for x in (-wide * 0.46 + 0.12, wide * 0.46 - 0.12):
@@ -153,6 +162,7 @@ def fruit(k, f, wide, deep, dye):
     r = k.r
     posts(k, f, wide, deep, 2.62, 3.1, 0.10)
     k.awning(f.on(-wide / 2, 0, -deep / 2 + 0.1), wide, deep + 0.2, 3.1, 2.62, dye, poles=False, torn=0.12, sag=0.24)
+    cover(k, f, wide, deep, 2.62, 3.1)
     t = f.on(0, 0, 0.35)
     k.table(t, wide - 0.4, 1.3, 0.72, solid=False, drips=False)
     for i in range(7):

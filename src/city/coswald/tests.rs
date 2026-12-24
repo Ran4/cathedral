@@ -17,7 +17,7 @@ use std::{
 };
 
 /// Half the breadth of whoever plays, and how high a step they take.
-const BODY_M: f32 = 0.35;
+pub(in crate::city) const BODY_M: f32 = 0.35;
 const STEP_UP_M: f32 = 0.22;
 /// Whoever works here wanders this far from the middle of the yard (`round.rs`: 0.1 m less than
 /// `ROUND_ARRIVE_RADIUS_M`).
@@ -25,7 +25,7 @@ const WANDER_M: f32 = 5.9;
 /// The heads of the tallest people.
 const HEAD_M: f32 = 1.9;
 
-fn cities() -> [(City, Option<View>, NavData); 2] {
+pub(in crate::city) fn cities() -> [(City, Option<View>, NavData); 2] {
     let level = NavData::from_parts(
         include_str!("../../../assets/world/navigation.json"),
         include_bytes!("../../../assets/world/navigation.bin"),
@@ -77,7 +77,7 @@ pub(in crate::city) fn before_the_work(mut built: Footprints, baked: &Footprints
 }
 
 /// How far a place is from a convex plan.
-fn away(ring: &[[f32; 2]], at: Vec2) -> f32 {
+pub(in crate::city) fn away(ring: &[[f32; 2]], at: Vec2) -> f32 {
     if point_in_polygon(at, ring) {
         return 0.0;
     }
@@ -87,7 +87,7 @@ fn away(ring: &[[f32; 2]], at: Vec2) -> f32 {
 }
 
 /// How near a way comes to a plan.
-fn beside(ring: &[[f32; 2]], [a, b]: [Vec2; 2]) -> f32 {
+pub(in crate::city) fn beside(ring: &[[f32; 2]], [a, b]: [Vec2; 2]) -> f32 {
     let steps = (a.distance(b) / 0.05).ceil().max(1.0) as usize;
     let places = (0..=steps).map(|k| a.lerp(b, k as f32 / steps as f32));
     places.map(|at| away(ring, at)).fold(f32::MAX, f32::min)
@@ -177,7 +177,8 @@ fn the_puddles_mirror_the_day_and_not_the_night() {
         let server = world.resource::<AssetServer>();
         let city = create_materials(server, &mut materials, &mut Assets::default());
         let stuff = Stuff::new(server, &mut materials);
-        world.insert_resource(reactive_materials(&city, &stuff, &materials));
+        let chandlery = crate::city::wickmarket::Stuff::new(server, &mut materials);
+        world.insert_resource(reactive_materials(&city, &stuff, &chandlery, &materials));
         stuff.mud
     });
     let mut at = |hour: f64, brightness: f64| {
@@ -324,7 +325,7 @@ fn the_stalls_and_the_treadwheel_keep_their_room() {
 }
 
 /// Does a body at a place meet a convex solid? It does unless some side keeps them apart.
-fn meets(ring: &[[f32; 2]], at: Vec2) -> bool {
+pub(in crate::city) fn meets(ring: &[[f32; 2]], at: Vec2) -> bool {
     let corners = || ring.iter().map(|&p| Vec2::from(p));
     let sides = corners().zip(corners().cycle().skip(1));
     let across = sides.map(|(a, b)| (b - a).perp().normalize());
