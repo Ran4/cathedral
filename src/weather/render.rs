@@ -145,7 +145,9 @@ pub(super) fn setup_weather_rendering(
         alpha_mode: AlphaMode::Blend,
         metallic: 0.08,
         perceptual_roughness: 0.16,
-        reflectance: 0.72,
+        // As much as the panes (`GLASS_REFLECTANCE` in `city/mod.rs`): lighter than the wet
+        // stone when seen along the street, and no lighter from above.
+        reflectance: 0.5,
         double_sided: true,
         cull_mode: None,
         ..default()
@@ -611,7 +613,7 @@ pub(super) fn compose_environment(
             &mut Transform,
             &mut DirectionalLight,
             Has<VolumetricLight>,
-            Has<SunDisk>,
+            Option<&SunDisk>,
         ),
         With<Sun>,
     >,
@@ -629,6 +631,7 @@ pub(super) fn compose_environment(
     clear_color: Option<ResMut<ClearColor>>,
     settings: Res<WeatherSettings>,
     mut fog_layers: Query<(&WeatherFogLayer, &mut FogVolume, &mut Visibility)>,
+    mut room: Local<Option<(Vec3, f32)>>,
 ) -> Sky {
     let clock = clock.as_deref().copied().unwrap_or_default();
     let (fraction, brightness) = if clock.present {
@@ -645,17 +648,15 @@ pub(super) fn compose_environment(
     };
     let silver = sky.moon.map_or(0.0, |moon| moon.strength);
 
-    if let Ok((sun_entity, mut transform, mut light, volumetric, has_disk_override)) =
-        sun.single_mut()
-    {
+    if let Ok((sun_entity, mut transform, mut light, volumetric, disk)) = sun.single_mut() {
         if let Some(moon) = sky.moon {
             *transform = Transform::from_translation(moon.direction * 500.0)
                 .looking_to(-moon.direction, Vec3::Y);
             light.illuminance = moon::FULL_MOON_LUX * moon.strength;
             light.color = Color::srgb(0.65, 0.80, 1.0);
             // Otherwise the physical atmosphere draws a small, white sun
-            // through the unlit half of the moon.
-            if !has_disk_override {
+            // through the unlit half of the moon. Clouds can have left a faint one.
+            if disk.is_none_or(|disk| disk.intensity > 0.0) {
                 commands.entity(sun_entity).insert(SunDisk::OFF);
             }
         } else {
@@ -671,7 +672,7 @@ pub(super) fn compose_environment(
                     intensity: open,
                     ..SunDisk::EARTH
                 });
-            } else if has_disk_override {
+            } else if disk.is_some() {
                 commands.entity(sun_entity).remove::<SunDisk>();
             }
         }
@@ -693,6 +694,19 @@ pub(super) fn compose_environment(
         }
     }
 
+    let eye = cameras.iter().next().map(|(_, at, ..)| at.translation());
+    let indoors = eye.map_or(0.0, |eye| {
+        let inside = f32::from(cover.is_indoors(eye));
+        let share = match *room {
+            Some((last, share)) if last.distance(eye) < SET_DOWN_M => {
+                let step = time.delta_secs() / TO_COME_IN_SECONDS;
+                share + (inside - share).clamp(-step, step)
+            }
+            _ => inside,
+        };
+        *room = Some((eye, share));
+        smoothstep(share)
+    });
     if let Some(mut ambient) = ambient {
         let day_fill = NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * lit.sqrt();
         // Cloud cools and weakens daylight, but never lifts the night floor.
@@ -705,10 +719,13 @@ pub(super) fn compose_environment(
         );
         // Others read the brightness as that of the sky, so it goes into the colour.
         let sun = lit * direct_light_transmission(cloud, storm);
-        let shade = shade_light(fraction, lit, sun) / ambient.brightness;
+        let shade = shade_light(fraction, lit, sun, indoors) / ambient.brightness;
         ambient.color = (sky_fill.to_linear() + shade).with_alpha(1.0).into();
     }
     if let Some(mut clear) = clear_color {
+        // The atmosphere is black as soon as the sun is well down. What is behind it keeps
+        // the blue of the dusk until the moon lights it, and some of it when there is none.
+        let glow = dusk(fraction * 24.0).max(MOONLESS_GLOW * (1.0 - silver)) * (1.0 - cloud * 0.4);
         clear.0 = sky.tint(
             Color::srgb(
                 0.52 - cloud * 0.28,
@@ -716,14 +733,14 @@ pub(super) fn compose_environment(
                 0.76 - cloud * 0.29,
             ),
             Color::srgb(
-                0.13 + silver * 0.04,
-                0.17 + silver * 0.06,
-                0.24 + silver * 0.09 - cloud * 0.04,
+                0.13 + silver * 0.04 + glow * 0.11,
+                0.17 + silver * 0.06 + glow * 0.16,
+                0.24 + silver * 0.09 + glow * 0.29 - cloud * 0.04,
             ),
         );
     }
 
-    let city = city.map_or_else(City::default, |city| *city);
+    let city = city.map_or(City::Level, |city| *city);
     let sight = clear_sight(city, &weather);
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
@@ -849,21 +866,41 @@ fn solar_direction(fraction: f32) -> Vec3 {
 /// What lights the shade beside the sky, in candela per square metre: by day what sunlit
 /// walls and streets throw back into it, warm, and in the dark what an eye makes out that
 /// has grown used to it. The camera stays at daylight exposure, where a street under the
-/// evening sky is as black as a cellar and its stairs are not seen.
+/// evening sky is as black as a cellar and its stairs are not seen. In between the sky
+/// still glows, and as no moon is up yet its glow has to do for one.
 const DAY_SHADE: f32 = 6_400.0;
+const DUSK_SHADE: f32 = 8_000.0;
 const NIGHT_SHADE: f32 = 5_000.0;
-/// The colours of the two. The luminance of each is one.
+/// What a room with lamps gets of that of the dark. Beside its lamps, whoever stands there
+/// would shine blue. By day it is as light as the street in the shade.
+const INDOORS: f32 = 0.25;
+/// It goes down as slowly as this when one comes in, and at once for who is set down that
+/// far away between two frames.
+const TO_COME_IN_SECONDS: f32 = 1.5;
+const SET_DOWN_M: f32 = 5.0;
+/// How much of the blue of the dusk is left behind the stars on a night with no moon.
+const MOONLESS_GLOW: f32 = 0.2;
+/// The colour of the light of the day and that of the dark. The luminance of each is one.
 const THROWN_BACK: LinearRgba = LinearRgba::rgb(1.121, 0.986, 0.762);
 const DARK_SIGHT: LinearRgba = LinearRgba::rgb(0.62, 1.02, 1.87);
 
+/// How much there is of the dusk. It comes as the sun leaves the streets and outlasts it,
+/// until the moon has come up. The dawn is there before the moon goes.
+fn dusk(hour: f32) -> f32 {
+    let gone = |from: f32, to: f32| smoothstep((hour - from) / (to - from));
+    gone(3.75, 5.25) - gone(6.0, 8.0) + gone(17.0, 19.0) - gone(20.75, 22.0)
+}
+
 /// The one gives way to the other as the sun goes down or the clouds close, so that the
 /// shade never grows darker than by night. Under the clouds of the day it is grey.
-fn shade_light(fraction: f32, lit: f32, sun: f32) -> LinearRgba {
+fn shade_light(fraction: f32, lit: f32, sun: f32, indoors: f32) -> LinearRgba {
     let up = |hour: f32| solar_direction(hour / 24.0).y;
     let high = smoothstep((solar_direction(fraction).y - up(20.0)) / (up(17.0) - up(20.0)));
     let day = high * sun;
     let sight = DARK_SIGHT.mix(&LinearRgba::WHITE, lit);
-    THROWN_BACK * (DAY_SHADE * day) + sight * (NIGHT_SHADE * (1.0 - day))
+    let sky = NIGHT_SHADE + (DUSK_SHADE - NIGHT_SHADE) * dusk(fraction * 24.0);
+    let left = 1.0 - (1.0 - INDOORS) * indoors * (1.0 - lit);
+    THROWN_BACK * (DAY_SHADE * day) + sight * (sky * left * (1.0 - day))
 }
 
 fn direct_light_transmission(cloud: f32, storm: f32) -> f32 {
@@ -1360,11 +1397,12 @@ fn puddle_mesh(cover: &PrecipitationOcclusionMap) -> (Mesh, Vec<Vec3>) {
             if puddle_candidate(sample, hash) && puddle_location_is_clear(&nav, center) {
                 let half_x = 0.35 + unit(hash.rotate_left(9)) as f32 * 0.8;
                 let half_z = 0.22 + unit(hash.rotate_left(37)) as f32 * 0.55;
+                // Wound to face up. A puddle that faces down shines from every side.
                 let corners = [
-                    [center.x - half_x, center.y - half_z],
-                    [center.x + half_x, center.y - half_z],
-                    [center.x + half_x, center.y + half_z],
                     [center.x - half_x, center.y + half_z],
+                    [center.x + half_x, center.y + half_z],
+                    [center.x + half_x, center.y - half_z],
+                    [center.x - half_x, center.y - half_z],
                 ]
                 .map(|[x, z]| Vec3::new(x, cover.sample(x, z).ground_y + 0.018, z));
                 let heights = corners.map(|corner| corner.y);
@@ -1647,8 +1685,10 @@ mod tests {
         let anchors = build_runoff_anchors(&cover);
         assert!(!anchors.is_empty());
         assert!(anchors.len() < 5_000, "{} runoff anchors", anchors.len());
-        let (_, puddles) = puddle_mesh(&cover);
+        let (mesh, puddles) = puddle_mesh(&cover);
         assert!(!puddles.is_empty());
+        let mut faces = mesh.triangles().unwrap();
+        assert!(faces.all(|face| face.normal().unwrap().y > 0.9));
         assert!(puddles.len() <= 720);
     }
 

@@ -24,6 +24,21 @@ const MAX_X: f32 = 550.0;
 const MAX_Z: f32 = 520.0;
 /// The paving over the ground. The rain ends on it.
 const PAVING_M: f32 = 0.024;
+/// The rooms that one can walk into and that have lamps of their own, from wall to wall as
+/// `[x0, z0, x1, z1]`, and how high over the floor they are.
+const ROOMS: [([f32; 4], f32); 4] = [
+    // The nave, the choir and their aisles, and the two arms.
+    ([-44.0, -95.5, 44.0, 78.6], LANTHORN_M),
+    ([-67.0, -39.0, 67.0, -7.0], LANTHORN_M),
+    // The pawnshop on the Tallage and the Stone House.
+    ([-196.2, 29.8, -181.4, 46.5], 6.5),
+    ([38.75, -210.6, 49.5, -203.8], 4.4),
+];
+/// The ambulatory goes round behind the high altar.
+const LANTHORN_APSE: Vec2 = Vec2::new(0.0, -82.0);
+const LANTHORN_APSE_M: f32 = 23.0;
+/// Whoever flies any higher can be over the roofs of its aisles.
+const LANTHORN_M: f32 = 17.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CoverMaterial {
@@ -123,7 +138,8 @@ impl PrecipitationOcclusionMap {
         if world.contains_resource::<Self>() {
             return;
         }
-        let city = world.get_resource::<City>().copied().unwrap_or_default();
+        let city = world.get_resource::<City>().copied();
+        let city = city.unwrap_or(City::Level);
         let ground = world.get_resource::<Ground>().cloned().unwrap_or_default();
         world.insert_resource(Self::of(city, ground));
     }
@@ -328,6 +344,12 @@ impl PrecipitationOcclusionMap {
             sample.material = material;
             sample.sheltered_listener = material != CoverMaterial::Open;
         }
+        // The lane between the Gaunt house and Ferrant's is narrower than a cell.
+        if let Some(y) = crate::city::gaunt::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = CoverMaterial::Slate;
+            sample.sheltered_listener = true;
+        }
         // Here the two-metre cells used to leave the last 1.2 m of the
         // bread awning wet. Clip the rain and the listener to the same hem.
         if let Some(y) = crate::city::bread_awning::height(x, z) {
@@ -341,6 +363,18 @@ impl PrecipitationOcclusionMap {
     pub fn is_sheltered(&self, position: Vec3) -> bool {
         let sample = self.sample(position.x, position.z);
         sample.sheltered_listener && position.y < sample.impact_y - 0.15
+    }
+
+    /// Is this a room with walls round it? Not an awning, a well house or the vault of a gate,
+    /// where the light of the street comes in from the sides.
+    pub fn is_indoors(&self, position: Vec3) -> bool {
+        let at = position.xz();
+        let over = self.ground.level(position).y;
+        let within = |&([x0, z0, x1, z1], top): &([f32; 4], f32)| {
+            over < top && Rect::new(x0, z0, x1, z1).contains(at)
+        };
+        let apse = at.distance(LANTHORN_APSE) < LANTHORN_APSE_M;
+        (apse && over < LANTHORN_M) || ROOMS.iter().any(within)
     }
 
     pub fn bounds(&self) -> (Vec2, Vec2) {
@@ -534,7 +568,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 9] = [
+    const COVERED: [(&str, Vec3); 11] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -544,6 +578,8 @@ mod tests {
         ("Tallage court landing", Vec3::new(-180.55, 4.9, 32.4)),
         ("Stone House", Vec3::new(44.5, 1.5, -207.2)),
         ("dev hall", Vec3::new(178.0, 4.65, -456.0)),
+        ("Gaunt Passage", Vec3::new(-158.4, 1.5, 15.0)),
+        ("Gaunt salt hall", Vec3::new(-159.0, 1.5, -10.0)),
     ];
 
     #[test]
@@ -674,6 +710,38 @@ mod tests {
         }
         assert_eq!(map.sample(39.1, -170.0).material, Stone);
         assert!(crate::city::walk_rain_surface(-31.0, 161.0).is_none());
+    }
+
+    #[test]
+    fn a_room_has_walls_and_an_awning_has_none() {
+        for city in [City::Level, City::Terraces] {
+            let ground = Ground::of(city);
+            let map = PrecipitationOcclusionMap::of(city, ground.clone());
+            let there = |at: Vec3| ground.raise(at.as_dvec3()).as_vec3();
+            for (name, point) in COVERED {
+                let room = ["Lanthorn nave", "Stone House"].contains(&name);
+                assert_eq!(map.is_indoors(there(point)), room, "{name}");
+            }
+            for (name, point) in [
+                ("the south aisle", Vec3::new(-41.0, 1.5, 40.0)),
+                ("an arm of the Lanthorn", Vec3::new(60.0, 1.5, -23.0)),
+                ("the ambulatory", Vec3::new(12.0, 1.5, -97.0)),
+                ("the pawnshop", Vec3::new(-192.4, 1.75, 44.3)),
+                ("its loft", Vec3::new(-190.0, 4.9, 33.2)),
+                ("by the wall to its yard", Vec3::new(-181.96, 4.9, 36.0)),
+            ] {
+                assert!(map.is_indoors(there(point)), "{name}");
+            }
+            for (name, point) in [
+                ("before the west door", Vec3::new(0.0, 1.5, 84.0)),
+                ("beside the apse", Vec3::new(35.0, 1.5, -100.0)),
+                ("before the pawnshop", Vec3::new(-197.9, 1.5, 35.0)),
+                ("over the roof of an aisle", Vec3::new(30.0, 25.0, 40.0)),
+                ("over the dome", Vec3::new(0.0, 90.0, -23.0)),
+            ] {
+                assert!(!map.is_indoors(there(point)), "{name}");
+            }
+        }
     }
 
     #[test]

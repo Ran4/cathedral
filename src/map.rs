@@ -2,7 +2,8 @@
 //! and an `M`-toggled fullscreen map. Both draw the baked
 //! `assets/textures/city_map.png` — rendered from the authoritative cadastral
 //! SVG by `scripts/render_map_texture.py` — with a "you are here" marker that
-//! tracks the player's position and facing.
+//! tracks the player's position and facing. The city that climbs has a picture of
+//! its own, the same with its walls and stairs on it.
 //!
 //! In "debug mode" (the `B` area overlay), clicking the fullscreen map teleports
 //! the player. The target is snapped onto the baked walkable surface, so a click
@@ -40,7 +41,7 @@ use cathedral_sim::WALK_Y;
 
 use crate::controller::{PlayerController, TeleportPlayer};
 use crate::fonts::CathedralFonts;
-use crate::ground::Land;
+use crate::ground::{City, Land};
 use crate::nav_overlay::Navigation;
 use crate::smart_actors::{
     AreaDebugState, ChatInputState, ConfigMenuState, InventoryUiState, JournalUiState,
@@ -177,10 +178,28 @@ pub(crate) fn add_overlay_input_for_tests(app: &mut App) {
         .add_systems(Update, (toggle_fullscreen_map, sync_map_state).chain());
 }
 
-fn setup_map(mut commands: Commands, asset_server: Res<AssetServer>, fonts: Res<CathedralFonts>) {
-    let image = asset_server.load("textures/city_map.png");
+/// The picture of a city, and the words for what is marked on it.
+/// `scripts/terrain/draw_terrace_map.py` draws the one of the city that climbs.
+fn picture(city: City) -> (&'static str, &'static str) {
+    match city {
+        City::Level => ("textures/city_map.png", ""),
+        City::Terraces => (
+            "textures/city_map_terraces.png",
+            "gold: stairs, bright at the top    ·    white: walls    ·    ",
+        ),
+    }
+}
+
+fn setup_map(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    fonts: Res<CathedralFonts>,
+    city: Option<Res<City>>,
+) {
+    let (path, key) = picture(city.map_or(City::Level, |city| *city));
+    let image = asset_server.load(path);
     spawn_minimap(&mut commands, image.clone());
-    spawn_fullscreen_map(&mut commands, image, &fonts);
+    spawn_fullscreen_map(&mut commands, image, key, &fonts);
 }
 
 /// The always-on minimap, framed in the bottom-right corner.
@@ -210,7 +229,12 @@ fn spawn_minimap(commands: &mut Commands, image: Handle<Image>) {
 
 /// The fullscreen map: a dimmed backdrop with a centered, framed map and a
 /// short caption. Hidden until `M` is pressed.
-fn spawn_fullscreen_map(commands: &mut Commands, image: Handle<Image>, fonts: &CathedralFonts) {
+fn spawn_fullscreen_map(
+    commands: &mut Commands,
+    image: Handle<Image>,
+    key: &str,
+    fonts: &CathedralFonts,
+) {
     commands
         .spawn((
             Name::new("Fullscreen map"),
@@ -247,7 +271,9 @@ fn spawn_fullscreen_map(commands: &mut Commands, image: Handle<Image>, fonts: &C
             });
 
             root.spawn((
-                Text::new("M  close map    ·    B debug mode: click a place to travel"),
+                Text::new(format!(
+                    "{key}M  close map    ·    B debug mode: click a place to travel"
+                )),
                 TextFont {
                     font: fonts.body(),
                     font_size: FontSize::Px(13.0),
@@ -708,6 +734,63 @@ mod tests {
             dots.iter(app.world())
                 .all(|(_, _, v, _)| *v == Visibility::Hidden)
         );
+    }
+
+    /// The picture of the city that climbs is drawn from the tables of its walls and
+    /// stairs. After a change to them it has to be drawn anew.
+    #[test]
+    fn the_map_of_the_climbing_city_shows_its_walls_and_which_way_the_stairs_go_up() {
+        use bevy::image::{CompressedImageFormats, ImageType};
+        use cathedral_sim::terrain::{stairs, walls};
+
+        let [level, climbing] = [City::Level, City::Terraces].map(|city| {
+            let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+            Image::from_buffer(
+                &std::fs::read(assets.join(picture(city).0)).unwrap(),
+                ImageType::Extension("png"),
+                CompressedImageFormats::NONE,
+                true,
+                default(),
+                default(),
+            )
+            .expect("decode the map (check Git LFS if missing)")
+        });
+        assert_eq!(level.size(), climbing.size());
+        let colour = |map: &Image, [x, z]: [f64; 2]| {
+            let at = (world_to_uv(x as f32, z as f32) * map.size_f32()).as_uvec2();
+            let bytes = map.pixel_bytes(at.extend(0)).expect("a place on the map");
+            [bytes[0], bytes[1], bytes[2]].map(i32::from)
+        };
+
+        let gold = |[r, _, b]: [i32; 3]| r - b > 110;
+        for stair in stairs() {
+            let on = |share: f64| {
+                let [left, right] = stair.reach(share);
+                stair.place(stair.length() * share, (left + right) / 2.0)
+            };
+            assert!(
+                gold(colour(&climbing, on(0.5))),
+                "no stair at {:?}",
+                on(0.5)
+            );
+            assert!(!gold(colour(&level, on(0.5))));
+            let [_, low, _] = colour(&climbing, on(0.2));
+            let [_, high, _] = colour(&climbing, on(0.8));
+            assert!(stair.steps == 0 || high > low, "{:?} goes down", on(0.5));
+        }
+
+        let grey =
+            |[r, g, b]: [i32; 3]| r.min(g).min(b) > 150 && r.max(g).max(b) - r.min(g).min(b) < 12;
+        let long = walls()
+            .iter()
+            .flat_map(|wall| wall.windows(2))
+            .filter(|part| (part[1][0] - part[0][0]).hypot(part[1][1] - part[0][1]) > 12.0);
+        let middles = long.map(|part| [0, 1].map(|k| (part[0][k] + part[1][k]) / 2.0));
+        let middles: Vec<[f64; 2]> = middles.collect();
+        let shown = |map: &Image| middles.iter().filter(|&&at| grey(colour(map, at))).count();
+        // One of them is under the edge of a stair.
+        assert!(middles.len() > 100 && shown(&climbing) + 2 >= middles.len());
+        assert_eq!(shown(&level), 0);
     }
 
     const NAV_JSON: &str = include_str!("../assets/world/navigation.json");

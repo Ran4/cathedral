@@ -1149,11 +1149,11 @@ pub(super) fn spawn_body(
 /// Set `CATHEDRAL_BODY_LINEUP=1` to stand four ranks of puppets on the paving
 /// north of the cathedral's doors, for eyeballing the models themselves: every
 /// (outfit class × build), then all 38 heads bare in two ranks, then the hats.
-/// The clothes face the doors (`tp 0 1.5 96.6 180`), the heads and hats the noon
-/// sun (`tp <x> 1.5 <z + 1.8> 0`).
+/// The clothes face the doors (`tp 0 0.95 96.6 180`), the heads and hats the noon
+/// sun (`tp <x> 0.95 <z + 1.8> 0`). `tp` sets the body; the eyes are 0.65 m higher.
 pub const BODY_LINEUP_ENV: &str = "CATHEDRAL_BODY_LINEUP";
 /// Where the clothes stand: on the open paving north of the player spawn
-/// (`PLAYER_SPAWN` = (0, 0.91, 95)), so a `tp 0 1.5 <z> 180` looks straight
+/// (`PLAYER_SPAWN` = (0, 0.91, 95)), so a `tp 0 0.95 <z> 180` looks straight
 /// down it. Root y matches the sim's walk plane so the feet land on the ground.
 const LINEUP_CENTER: Vec3 = Vec3::new(0.0, 0.91, 100.0);
 const LINEUP_SPACING_M: f32 = 1.25;
@@ -1293,7 +1293,7 @@ pub(crate) fn spawn_body_lineup(
             commands.entity(root).insert(rig);
         }
         info!(
-            "[body lineup] rank {rank}: {} puppets from x {:.2} every {spacing} m at z {z} — tp {:.2} 1.5 {} {yaw} to view",
+            "[body lineup] rank {rank}: {} puppets from x {:.2} every {spacing} m at z {z} — tp {:.2} 0.95 {} {yaw} to view",
             cast.len(),
             LINEUP_CENTER.x - span * 0.5,
             LINEUP_CENTER.x,
@@ -3851,14 +3851,15 @@ fn torso_mesh() -> Mesh {
 /// collar, and this column stands within it: it fills the gap when the head
 /// nods far, and wall_rest stretches it. Static relative to the torso (the head
 /// pivots on top of it), so it is a plain child part. Origin at the torso's
-/// waist, like the torso itself. Necks lean forward, so it stands well back.
+/// waist, like the torso itself. Necks lean forward, so it stands well back,
+/// and a small child's throat is only 66 mm deep, so it is thin.
 fn neck_mesh() -> Mesh {
     loft(
         &[
-            Ring::new(0.340, 0.062, 0.056).at(0.0, 0.018),
-            Ring::new(0.400, 0.046, 0.042).at(0.0, 0.018),
-            Ring::new(0.440, 0.041, 0.038).at(0.0, 0.015),
-            Ring::new(0.468, 0.038, 0.036).at(0.0, 0.012),
+            Ring::new(0.340, 0.050, 0.045).at(0.0, 0.018),
+            Ring::new(0.400, 0.032, 0.029).at(0.0, 0.017),
+            Ring::new(0.440, 0.029, 0.027).at(0.0, 0.015),
+            Ring::new(0.468, 0.027, 0.025).at(0.0, 0.012),
         ],
         LIMB_SECTORS,
         Caps::NONE,

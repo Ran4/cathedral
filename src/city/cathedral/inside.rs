@@ -70,7 +70,7 @@ pub(crate) const CHAPELS: [f32; 5] = [64., 32., 0.5, -46.5, -62.];
 
 /// Where the fog of the town ends in the west door, from corner to corner: before all of the
 /// room and behind the edge of the stone round the door. `scene/veil.rs` hangs there.
-pub(crate) const VEIL: [Vec3; 2] = [vec3(-5.7, -0.1, 78.), vec3(5.7, 8.5, 78.)];
+pub(crate) const VEIL: [Vec3; 2] = [vec3(-5.7, -0.1, 78.02), vec3(5.7, 8.5, 78.02)];
 
 /// Gold leaf and blue paint, laid on the stone.
 const GILT: [f32; 3] = [1.75, 1.28, 0.58];
@@ -104,6 +104,7 @@ pub(super) fn cut() -> Room {
     wear(&mut works.stone.mesh);
     wear(&mut works.fine.mesh);
     wear(&mut works.thin.mesh);
+    wear(&mut works.webs.mesh);
     let mut floor = Carving::new(FLOOR_TEXTURE_SPAN_METERS);
     pave(&mut floor);
     wear(&mut floor.mesh);
@@ -289,8 +290,9 @@ fn respond(b: &mut Works, w: &Wall, c: f32, foot: f32) {
         footed(m, w, [c - 1.05, c + 1.05], [0., 0.85], [0., 1.08]);
         low = 0.85;
     }
+    let shaft = if foot > 0. { hanging } else { colonnette };
     for (x, d, r) in [(-0.56, 0.5, 0.17), (0., 0.6, 0.3), (0.56, 0.5, 0.17)] {
-        colonnette(&mut b.stone, w.at(c + x, 0., d), r, [low, SPRING - 0.3], 8);
+        shaft(&mut b.stone, w.at(c + x, 0., d), r, [low, SPRING - 0.3], 8);
     }
     let g = &mut b.fine;
     let lip = [c - 0.8, c + 0.8];
@@ -335,7 +337,7 @@ fn gallery(b: &mut Works, w: &Wall, u: Span, piers: &[f32]) {
                     4,
                 );
             }
-            colonnette(g, w.at(cell[0], 0., 0.04), 0.13, [18.2, 22.8], 5);
+            colonnette(g, w.at(cell[0], 0., 0.04), 0.13, [TOP + 0.6, 22.8], 5);
             sweep(&mut b.thin, w, &shape, &roll(-0.02, 0.2, -0.02, 0.14));
         }
     }
@@ -375,10 +377,11 @@ fn long_side(b: &mut Works, side: f32) {
 }
 
 fn high_vaults(b: &mut Works) {
-    let g = &mut b.fine;
+    let (webs, g) = (&mut b.webs, &mut b.fine);
     for bays in [&NAVE_BAYS[..], &CHOIR_BAYS[..]] {
         for pair in bays.windows(2) {
-            bay(g, [-NAVE, NAVE], [pair[1], pair[0]], [SPRING, CROWN], 0.2);
+            let z = [pair[1], pair[0]];
+            bay(webs, g, [-NAVE, NAVE], z, [SPRING, CROWN], 0.2);
         }
         for &z in &bays[1..] {
             cord(g, &across([-NAVE, NAVE], z), 0.36);
@@ -389,7 +392,7 @@ fn high_vaults(b: &mut Works) {
         let z = [MIDDLE.z - ARM, MIDDLE.z + ARM];
         for pair in ends.windows(2) {
             let x = [pair[0].min(pair[1]), pair[0].max(pair[1])];
-            bay(g, x, z, [SPRING, CROWN], 0.2);
+            bay(webs, g, x, z, [SPRING, CROWN], 0.2);
         }
         for &x in &ends[1..4] {
             let feet = z.map(|z| vec3(x, SPRING, z));
@@ -456,11 +459,11 @@ fn aisles(b: &mut Works, side: f32) {
                 false,
             );
         }
-        let g = &mut b.fine;
+        let (webs, g) = (&mut b.webs, &mut b.fine);
         for pair in bays.windows(2) {
             let z = [pair[1], pair[0]];
             for x in cells {
-                bay(g, x, z, AISLE, 0.15);
+                bay(webs, g, x, z, AISLE, 0.15);
             }
             let feet = z.map(|z| vec3(side * ROW, AISLE[0], z));
             let crown = vec3(side * ROW, AISLE[1], (z[0] + z[1]) / 2.);
@@ -659,7 +662,7 @@ fn west_wall(b: &mut Works) {
     let door = DOOR.curve(0., 12);
     let m = &mut b.stone;
     pierced(m, w, [wide, [0., TOP]], 0., &below(&door, 0.));
-    sweep(m, w, &stilted(&door, 0.), &[vec2(0., -0.55), vec2(0., 0.)]);
+    sweep(m, w, &stilted(&door, 0.), &[vec2(0., -0.6), vec2(0., 0.)]);
     sweep(
         &mut b.fine,
         w,
@@ -671,7 +674,7 @@ fn west_wall(b: &mut Works) {
     let outer = DOOR.curve(0., 16);
     let right = HEAD.curve(0., 8);
     let left = Arch::new(-HEAD.u, HEAD.half, HEAD.spring, HEAD.rise).curve(0., 8);
-    let d = -0.48;
+    let d = -0.58;
     for head in [&left, &right] {
         for pair in head.windows(2) {
             let (p, q) = (pair[0], pair[1]);
@@ -731,8 +734,8 @@ fn crossing_and_dome(b: &mut Works) {
             let m = &mut b.stone;
             // A little wider than its solid, to hide the ends of the ceilings over the aisles.
             panel(m, w, [-2.25, 2.25], [0., SPRING + 0.6], 2.25, 1.8);
-            panel(m, w, [-2.65, 2.65], [0., 0.9], 2.65, 1.7);
-            shelf(m, w, [-2.65, 2.65], 0.9, [2.25, 2.65], 1.);
+            panel(m, w, [-2.75, 2.75], [0., 0.9], 2.75, 1.7);
+            shelf(m, w, [-2.75, 2.75], 0.9, [2.25, 2.75], 1.);
             for (u, r) in [
                 (-1.55, 0.24),
                 (-0.8, 0.18),
@@ -740,7 +743,9 @@ fn crossing_and_dome(b: &mut Works) {
                 (0.8, 0.18),
                 (1.55, 0.24),
             ] {
-                colonnette(m, w.at(u, 0., 2.27), r, [0.9, SPRING - 0.3], 8);
+                // Its base, wider than the shaft, stays on the plinth.
+                let d = 2.27_f32.min(2.72 - 1.75 * r);
+                colonnette(m, w.at(u, 0., d), r, [0.9, SPRING - 0.3], 8);
             }
             let g = &mut b.fine;
             moulding(
@@ -799,12 +804,12 @@ fn crossing_and_dome(b: &mut Works) {
             })
             .collect()
     };
-    let g = &mut b.fine;
     for corner in 0..4 {
         for [s, t] in split([0., 1.], 0.125) {
-            web(g, &column(corner, s), &column(corner, t), eye);
+            web(&mut b.webs, &column(corner, s), &column(corner, t), eye);
         }
     }
+    let g = &mut b.fine;
     g.brush(GILT);
     cord(g, &circle(MIDDLE.with_y(RING), SQUARE - 0.05, 64), 0.3);
     g.brush(WARM);
@@ -839,7 +844,7 @@ fn crossing_and_dome(b: &mut Works) {
         let g = &mut b.fine;
         moulding(g, w, [-half, half], [45.6, 46.2], 0., 0.3, STRING);
         let shaft = MIDDLE + way(2 * i) * (corner - 0.12);
-        colonnette(g, shaft, 0.27, [46.2, DRUM_TOP - 0.2], 8);
+        hanging(g, shaft, 0.27, [46.6, DRUM_TOP - 0.2], 8);
         moulding(
             g,
             w,
@@ -850,8 +855,9 @@ fn crossing_and_dome(b: &mut Works) {
             CORNICE,
         );
         let [a, c] = [2 * i, 2 * i + 2].map(|i| leap(foot + way(i) * corner, crown));
-        g.brush(NIGHT);
-        web(g, &a, &c, foot);
+        b.webs.brush(NIGHT);
+        web(&mut b.webs, &a, &c, foot);
+        b.webs.brush(WARM);
         g.brush(GILT);
         cord(g, &a, 0.2);
         stars(g, &a, &c, i);
@@ -940,7 +946,7 @@ fn apse(b: &mut Works) {
         for end in u {
             let corner = w.at(end, SPRING, 0.);
             let rib = leap(corner, key);
-            web(g, &rib, &leap(corner, head), eye);
+            web(&mut b.webs, &rib, &leap(corner, head), eye);
             if end < 0. {
                 cord(g, &rib, 0.24);
             }
@@ -960,8 +966,10 @@ fn apse(b: &mut Works) {
         }
         let back = centre + out * ((NAVE + THICK) / (step / 2.).cos());
         colonnette(&mut b.stone, back, 0.3, [0.75, WALK[0]], 8);
-        let foot = [[0.95, 0.], [0.95, 0.6], [0.8, 0.75], [0., 0.75]];
-        lathe(&mut b.stone, at + out * 0.3, &foot, 10);
+        for (at, wide) in [(at + out * 0.2, 1.1), (back, 0.62)] {
+            let foot = [[wide, 0.], [wide, 0.6], [wide - 0.1, 0.75], [0., 0.75]];
+            lathe(&mut b.stone, at, &foot, 10);
+        }
     }
 
     // The ambulatory: a round tunnel with a rib at every column along its outer wall.
@@ -971,7 +979,7 @@ fn apse(b: &mut Works) {
         let [a, c] = [i, i + 1].map(|i| walk_way(PI * i as f32 / PARTS as f32));
         let eye = ((a[2] + c[2]) / 2.).with_y(WALK[0]);
         for k in 0..2 {
-            web(g, &leap(a[k], a[2]), &leap(c[k], c[2]), eye);
+            web(&mut b.webs, &leap(a[k], a[2]), &leap(c[k], c[2]), eye);
         }
         if i % 2 == 0 && i > 0 {
             cord(g, &arch(a[0], a[1], a[2]), 0.18);
@@ -1282,6 +1290,7 @@ fn pave(m: &mut Carving) {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Surface {
     Stone,
+    Vault,
     Glass,
     Oak,
     Floor,
@@ -1299,7 +1308,8 @@ pub(crate) fn batches() -> (Vec<Batch>, Vec<(Vec3, Vec2, Vec3)>) {
     };
     let batches = vec![
         batch("Lanthorn piers", works.stone, Surface::Stone, true),
-        batch("Lanthorn vaults", works.fine, Surface::Stone, false),
+        batch("Lanthorn carving within", works.fine, Surface::Stone, false),
+        batch("Lanthorn vaults", works.webs, Surface::Vault, false),
         batch("Lanthorn wall arches", works.thin, Surface::Stone, false),
         batch(
             "Lanthorn windows within",

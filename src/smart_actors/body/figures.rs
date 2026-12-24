@@ -1,0 +1,687 @@
+//! The bodies of the town in their clothes (`features/figurerna.md` F2 and F3).
+//!
+//! `scripts/figures/build_bodies.py` models seven classes of dress for women and men, in three
+//! details, and packs them into `assets/figures/bodies.bin`. One skinned mesh per person hangs on
+//! the joints of [`BodyRig`], which are the entities the limbs used to be: everything that poses a
+//! figure still turns the same transforms. A person's own colours are a number, read by
+//! `shaders/clothes.wgsl`, so the whole town shares fourteen materials.
+
+use super::*;
+use bevy::{
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
+    math::Affine3A,
+    mesh::{
+        MeshTag,
+        skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    },
+    pbr::{ExtendedMaterial, MaterialExtension},
+    render::render_resource::{AsBindGroup, ShaderType},
+    shader::ShaderRef,
+};
+use std::sync::LazyLock;
+
+static PACK: &[u8] = include_bytes!("../../../assets/figures/bodies.bin");
+const MAGIC: &[u8] = b"BODIES\x01\0";
+/// Two builds of seven classes in three details, then the two hands in two.
+const BODIES: usize = 7 * 2 * 3;
+const BLOCKS: usize = BODIES + 4;
+const METRES: f32 = 1e-3 / 30.0;
+/// How far out from the body the arms were modelled.
+const RAISED: f32 = 0.55;
+
+/// A body shows its folds and its shoes out to here, and its shape out to there.
+const NEAR_M: f32 = 14.0;
+const MID_M: f32 = 40.0;
+
+/// Parts of a mesh, in the order of `PIECES` in clothes.py.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Piece {
+    Trunk,
+    LeftArm,
+    RightArm,
+    Skirt,
+    LeftLeg,
+    RightLeg,
+    RightShin,
+}
+
+impl Piece {
+    fn of(kind: u8) -> Self {
+        match kind >> 3 {
+            0 => Self::Trunk,
+            1 => Self::LeftArm,
+            2 => Self::RightArm,
+            3 => Self::Skirt,
+            4 => Self::LeftLeg,
+            5 => Self::RightLeg,
+            _ => Self::RightShin,
+        }
+    }
+}
+
+/// The few who are not dressed like the rest of their class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tailoring {
+    Plain,
+    /// Works sitting: the cloth below the belt goes with the legs and lies on them.
+    Seated,
+    /// Sits too, and has a peg below the right knee.
+    Peg,
+}
+
+/// Which of the bodies a person has.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BodyForm {
+    class: usize,
+    male: bool,
+    pub(super) tailoring: Tailoring,
+    pub(super) detail: heads::Detail,
+}
+
+impl BodyForm {
+    pub(super) fn of(appearance: &AppearanceSnapshot, tailoring: Tailoring) -> Self {
+        Self {
+            class: class_index(appearance.outfit),
+            male: appearance.build == Build::Male,
+            tailoring,
+            detail: heads::Detail::Mid,
+        }
+    }
+
+    fn block(self) -> usize {
+        (self.class * 2 + usize::from(self.male)) * 3 + self.detail as usize
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dyes
+// ---------------------------------------------------------------------------
+
+/// Cloth in the colours of madder, woad, weld, walnut and undyed wool. The first of a pair is the
+/// tunic or bodice, the second the hose, the skirt or the cape.
+type Dye = [u8; 3];
+const COATS: [[Dye; 8]; 7] = [
+    // Cleric
+    [[54, 49, 46], [66, 58, 50], [46, 47, 52], [78, 70, 60], [58, 44, 38], [50, 52, 48], [70, 62, 58], [42, 40, 40]],
+    // Merchant
+    [[104, 60, 48], [70, 82, 94], [112, 88, 50], [84, 92, 66], [92, 52, 56], [62, 78, 80], [118, 94, 70], [80, 64, 78]],
+    // Craftsman
+    [[96, 84, 60], [80, 86, 74], [104, 78, 56], [74, 80, 88], [112, 98, 74], [90, 70, 58], [70, 76, 66], [100, 90, 80]],
+    // Laborer
+    [[102, 86, 64], [88, 84, 74], [112, 96, 72], [82, 78, 66], [94, 76, 58], [78, 84, 84], [118, 104, 84], [86, 72, 60]],
+    // Watch
+    [[82, 88, 100], [76, 82, 92], [90, 94, 104], [84, 86, 90], [78, 86, 102], [88, 90, 96], [74, 80, 94], [92, 92, 98]],
+    // Notable
+    [[90, 48, 48], [48, 58, 78], [74, 52, 66], [56, 70, 60], [104, 74, 44], [60, 44, 50], [44, 64, 74], [84, 60, 48]],
+    // Poor
+    [[92, 82, 68], [80, 74, 66], [100, 88, 70], [74, 70, 60], [86, 74, 62], [96, 90, 82], [70, 64, 56], [88, 80, 72]],
+];
+const LEGS: [[Dye; 4]; 7] = [
+    [[84, 74, 62], [70, 66, 60], [92, 84, 72], [62, 58, 56]],
+    [[68, 78, 90], [74, 66, 56], [58, 64, 62], [96, 74, 58]],
+    [[72, 68, 62], [62, 70, 78], [84, 74, 60], [58, 56, 54]],
+    [[84, 86, 84], [74, 68, 60], [66, 72, 80], [92, 82, 66]],
+    [[66, 60, 54], [58, 60, 64], [72, 66, 58], [54, 52, 52]],
+    [[52, 54, 64], [66, 48, 48], [48, 50, 48], [74, 64, 54]],
+    [[74, 66, 56], [66, 64, 58], [82, 74, 62], [60, 56, 52]],
+];
+/// The three majors keep the colours they have always worn.
+const SVEN: Dye = [60, 80, 98];
+const CONNY: Dye = [54, 104, 116];
+const ILSE: Dye = [122, 66, 52];
+
+const COLOURS: usize = 128;
+const FIRST_LEGS: usize = 7 * 8;
+const FIRST_MAJOR: usize = FIRST_LEGS + 7 * 4;
+const FIRST_SKIN: usize = FIRST_MAJOR + 3;
+/// The grey that stands for undyed cloth in the pictures (`NEUTRAL` in cloth_paint.py).
+const NEUTRAL: u8 = 182;
+
+/// Coat, legs and skin of one person, seven bits each.
+pub(super) fn dyes(appearance: &AppearanceSnapshot) -> MeshTag {
+    let class = class_index(appearance.outfit);
+    let coat = match appearance.bespoke.as_deref() {
+        Some("sven") => FIRST_MAJOR,
+        Some("conny") => FIRST_MAJOR + 1,
+        Some("ilse") => FIRST_MAJOR + 2,
+        _ => class * 8 + tint_index(appearance.palette_seed),
+    };
+    let legs = FIRST_LEGS + class * 4 + hose_index(appearance.palette_seed);
+    let skin = FIRST_SKIN + face_index(appearance);
+    MeshTag((coat | legs << 7 | skin << 14) as u32)
+}
+
+/// Every dye and every sitter's skin, over the neutral grey they are painted on.
+#[derive(ShaderType, Reflect, Debug, Clone)]
+struct Palette {
+    colours: [Vec4; COLOURS],
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        let neutral = Color::srgb_u8(NEUTRAL, NEUTRAL, NEUTRAL).to_linear().red;
+        let over = |colour: Color| {
+            let c = colour.to_linear();
+            Vec4::new(c.red / neutral, c.green / neutral, c.blue / neutral, 1.0)
+        };
+        let dye = |[r, g, b]: Dye| over(Color::srgb_u8(r, g, b));
+        let mut colours = [Vec4::ONE; COLOURS];
+        let cloth = COATS
+            .as_flattened()
+            .iter()
+            .chain(LEGS.as_flattened())
+            .chain([&SVEN, &CONNY, &ILSE]);
+        for (slot, &colour) in colours.iter_mut().zip(cloth) {
+            *slot = dye(colour);
+        }
+        for (slot, tone) in colours[FIRST_SKIN..].iter_mut().zip(FACE_SKIN_TONES) {
+            let [r, g, b] = tone.map(|v| v * SKIN_SHADE);
+            *slot = over(Color::srgb(r, g, b));
+        }
+        Self { colours }
+    }
+}
+
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+pub(crate) struct Dyed {
+    #[uniform(100)]
+    palette: Palette,
+}
+
+impl MaterialExtension for Dyed {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/clothes.wgsl".into()
+    }
+}
+
+pub(crate) type ClothesMaterial = ExtendedMaterial<StandardMaterial, Dyed>;
+
+// ---------------------------------------------------------------------------
+// The pack
+// ---------------------------------------------------------------------------
+
+fn word(at: usize) -> usize {
+    u32::from_le_bytes(PACK[at..at + 4].try_into().unwrap()) as usize
+}
+
+fn at_block(block: usize) -> usize {
+    word(MAGIC.len() + 4 + 4 * block)
+}
+
+/// One vertex of a clothed body, in metres from the root of the figure.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Vertex {
+    pub(super) at: Vec3,
+    normal: Vec3,
+    kind: u8,
+    uv: Vec2,
+    joints: [u16; 4],
+    pub(super) weights: [f32; 4],
+}
+
+impl Vertex {
+    pub(super) fn piece(&self) -> Piece {
+        Piece::of(self.kind)
+    }
+}
+
+fn corners(bytes: &[u8]) -> Vec<u16> {
+    bytes
+        .chunks_exact(2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .collect()
+}
+
+fn point(b: &[u8]) -> Vec3 {
+    Vec3::from([0, 2, 4].map(|k| f32::from(i16::from_le_bytes([b[k], b[k + 1]])) * METRES))
+}
+
+fn direction(b: &[u8]) -> Vec3 {
+    Vec3::from([6, 7, 8].map(|k| f32::from(b[k] as i8))).normalize_or(Vec3::Y)
+}
+
+/// The vertices and triangles of a body, cut for whoever wears it.
+pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
+    const STRIDE: usize = 22;
+    let at = at_block(form.block());
+    let (count, indices) = (word(at), word(at + 4));
+    let points = &PACK[at + 8..][..count * STRIDE];
+    let mut vertices: Vec<_> = points
+        .chunks_exact(STRIDE)
+        .map(|b| Vertex {
+            at: point(b),
+            normal: direction(b),
+            kind: b[9],
+            uv: Vec2::from([10, 12].map(|k| f32::from(u16::from_le_bytes([b[k], b[k + 1]])) / 65535.0)),
+            joints: [14, 15, 16, 17].map(|k| u16::from(b[k])),
+            weights: [18, 19, 20, 21].map(|k| f32::from(b[k]) / 255.0),
+        })
+        .collect();
+    let mut triangles = corners(&PACK[at + 8 + count * STRIDE..][..indices * 2]);
+    if form.tailoring != Tailoring::Plain {
+        vertices.iter_mut().for_each(sit);
+    }
+    if form.tailoring == Tailoring::Peg {
+        triangles = triangles
+            .chunks_exact(3)
+            .filter(|t| vertices[usize::from(t[0])].piece() != Piece::RightShin)
+            .flatten()
+            .copied()
+            .collect();
+    }
+    (vertices, triangles)
+}
+
+/// Lay the cloth below the belt on the legs, as `seat` in clothes.py does.
+fn sit(v: &mut Vertex) {
+    const BELT: f32 = 0.045;
+    const PLAIN: u8 = 0;
+    if v.piece() != Piece::Skirt {
+        return;
+    }
+    let y = v.at.y;
+    let deep = if v.kind & 7 == PLAIN { 0.116 } else { 0.106 };
+    // Pressed flat, but in order: what lay outside stays outside.
+    let press = |v: f32, edge: f32| v.signum() * (v.abs().min(edge) + 0.3 * (v.abs() - edge).max(0.0));
+    let down = 1.0 - smoothstep(BELT - 0.120, BELT, y);
+    v.at.z += (press(v.at.z, deep) - v.at.z) * down;
+    v.at.x += (press(v.at.x, 0.180) - v.at.x) * down;
+    let cloth = 1.0 - smoothstep(BELT - 0.090, BELT - 0.005, y);
+    // The wearer's left is at -X.
+    let left = 1.0 - smoothstep(-0.095, 0.095, v.at.x);
+    let knee = HIP_Y + KNEE_Y;
+    let low = 1.0 - smoothstep(knee - 0.060, knee + 0.060, y);
+    let mut parts = [
+        (Joint::Skirt, 1.0 - cloth),
+        (Joint::LeftThigh, cloth * left * (1.0 - low)),
+        (Joint::RightThigh, cloth * (1.0 - left) * (1.0 - low)),
+        (Joint::LeftShin, cloth * left * low),
+        (Joint::RightShin, cloth * (1.0 - left) * low),
+    ];
+    parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let sum: f32 = parts[..4].iter().map(|p| p.1).sum();
+    for k in 0..4 {
+        v.joints[k] = parts[k].0 as u16;
+        v.weights[k] = parts[k].1 / sum;
+    }
+}
+
+/// The joints a body hangs on, in the order of `JOINTS` in clothes.py.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Joint {
+    Pelvis,
+    Torso,
+    LeftUpperArm,
+    RightUpperArm,
+    LeftForearm,
+    RightForearm,
+    LeftThigh,
+    RightThigh,
+    LeftShin,
+    RightShin,
+    LeftFoot,
+    RightFoot,
+    Skirt,
+    Neck,
+}
+
+const JOINTS: [Joint; 14] = [
+    Joint::Pelvis,
+    Joint::Torso,
+    Joint::LeftUpperArm,
+    Joint::RightUpperArm,
+    Joint::LeftForearm,
+    Joint::RightForearm,
+    Joint::LeftThigh,
+    Joint::RightThigh,
+    Joint::LeftShin,
+    Joint::RightShin,
+    Joint::LeftFoot,
+    Joint::RightFoot,
+    Joint::Skirt,
+    Joint::Neck,
+];
+
+impl Joint {
+    fn entity(self, rig: &BodyRig) -> Entity {
+        match self {
+            Self::Pelvis => rig.pelvis,
+            Self::Torso => rig.torso,
+            Self::LeftUpperArm => rig.left_upper_arm,
+            Self::RightUpperArm => rig.right_upper_arm,
+            Self::LeftForearm => rig.left_forearm,
+            Self::RightForearm => rig.right_forearm,
+            Self::LeftThigh => rig.left_thigh,
+            Self::RightThigh => rig.right_thigh,
+            Self::LeftShin => rig.left_shin,
+            Self::RightShin => rig.right_shin,
+            Self::LeftFoot => rig.feet[0],
+            Self::RightFoot => rig.feet[1],
+            Self::Skirt => rig.skirt,
+            Self::Neck => rig.neck,
+        }
+    }
+
+    /// Where the joint stood when the body was modelled: the limbs straight, the arms raised.
+    fn bind(self) -> Affine3A {
+        let at = |x: f32, y: f32| Affine3A::from_translation(Vec3::new(x, y, 0.0));
+        let arm = |side: f32| {
+            at(side * SHOULDER_X, SHOULDER_ROOT_Y) * Affine3A::from_rotation_z(side * RAISED)
+        };
+        match self {
+            Self::Pelvis | Self::Skirt => Affine3A::IDENTITY,
+            Self::Torso | Self::Neck => at(0.0, TORSO_JOINT_Y),
+            Self::LeftUpperArm => arm(-1.0),
+            Self::RightUpperArm => arm(1.0),
+            Self::LeftForearm => arm(-1.0) * at(0.0, ELBOW_Y),
+            Self::RightForearm => arm(1.0) * at(0.0, ELBOW_Y),
+            Self::LeftThigh => at(-HIP_X, HIP_Y),
+            Self::RightThigh => at(HIP_X, HIP_Y),
+            Self::LeftShin => at(-HIP_X, HIP_Y + KNEE_Y),
+            Self::RightShin => at(HIP_X, HIP_Y + KNEE_Y),
+            Self::LeftFoot => at(-HIP_X, HIP_Y + KNEE_Y + ANKLE_Y),
+            Self::RightFoot => at(HIP_X, HIP_Y + KNEE_Y + ANKLE_Y),
+        }
+    }
+}
+
+fn dress_mesh(form: BodyForm) -> Mesh {
+    let (vertices, triangles) = tailor(form);
+    let joints: Vec<[u16; 4]> = vertices.iter().map(|v| v.joints).collect();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_indices(Indices::U16(triangles))
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            vertices.iter().map(|v| v.at.to_array()).collect::<Vec<_>>(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_NORMAL,
+            vertices.iter().map(|v| v.normal.to_array()).collect::<Vec<_>>(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_UV_0,
+            vertices.iter().map(|v| v.uv.to_array()).collect::<Vec<_>>(),
+        )
+        // Which dye: none, the coat's, the legs' or the skin's.
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_UV_1,
+            vertices.iter().map(|v| [f32::from(v.kind & 7), 0.0]).collect::<Vec<_>>(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_INDEX,
+            VertexAttributeValues::Uint16x4(joints),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_WEIGHT,
+            vertices.iter().map(|v| v.weights).collect::<Vec<_>>(),
+        )
+}
+
+/// A hand at rest, with its fingers, and the shade between them as vertex colours.
+pub(super) fn hand_mesh(side: BodySide, far: bool) -> Mesh {
+    const STRIDE: usize = 14;
+    let at = at_block(BODIES + usize::from(far) * 2 + usize::from(side == BodySide::Right));
+    let (count, indices) = (word(at), word(at + 4));
+    let points = &PACK[at + 8..][..count * STRIDE];
+    let each = points.chunks_exact(STRIDE);
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        // Joined to other models by `merge_meshes`, which takes wide indices.
+        .with_inserted_indices(Indices::U32(
+            corners(&PACK[at + 8 + count * STRIDE..][..indices * 2])
+                .into_iter()
+                .map(u32::from)
+                .collect(),
+        ))
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            each.clone().map(|b| point(b).to_array()).collect::<Vec<_>>(),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_NORMAL,
+            each.clone().map(|b| direction(b).to_array()).collect::<Vec<_>>(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0_f32; 2]; count])
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_COLOR,
+            each.map(|b| [10, 11, 12, 13].map(|k| f32::from(b[k]) / 127.0))
+                .collect::<Vec<_>>(),
+        )
+}
+
+// ---------------------------------------------------------------------------
+// Shared assets
+// ---------------------------------------------------------------------------
+
+/// The bodies, their pictures and the pose they were modelled in.
+pub(super) struct Figures {
+    meshes: Vec<Handle<Mesh>>,
+    materials: Vec<Handle<ClothesMaterial>>,
+    bind: Handle<SkinnedMeshInverseBindposes>,
+    /// Near and further off, left and right.
+    pub(super) hands: [[Handle<Mesh>; 2]; 2],
+}
+
+impl Figures {
+    pub(super) fn new(
+        assets: &AssetServer,
+        meshes: &mut Assets<Mesh>,
+        // A bare test has no renderer, and then nobody asks what the clothes look like.
+        clothes: Option<ResMut<Assets<ClothesMaterial>>>,
+        poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
+    ) -> Self {
+        assert_eq!(&PACK[..MAGIC.len()], MAGIC, "assets/figures/bodies.bin: git lfs pull?");
+        assert_eq!(word(MAGIC.len()), BLOCKS);
+        const CLASSES: [&str; 7] = [
+            "cleric", "merchant", "craftsman", "laborer", "watch", "notable", "poor",
+        ];
+        const DETAILS: [heads::Detail; 3] =
+            [heads::Detail::Near, heads::Detail::Mid, heads::Detail::Far];
+        let mut bodies = Vec::new();
+        for tailoring in [Tailoring::Plain, Tailoring::Seated, Tailoring::Peg] {
+            for class in 0..CLASSES.len() {
+                for male in [false, true] {
+                    for detail in DETAILS {
+                        bodies.push(meshes.add(dress_mesh(BodyForm {
+                            class,
+                            male,
+                            tailoring,
+                            detail,
+                        })));
+                    }
+                }
+            }
+        }
+        let materials = clothes.map_or_else(
+            || vec![Handle::default(); CLASSES.len() * 2],
+            |mut clothes| {
+                CLASSES
+                    .iter()
+                    .flat_map(|class| ["f", "m"].map(|build| (class, build)))
+                    .map(|(class, build)| {
+                        clothes.add(ExtendedMaterial {
+                            base: StandardMaterial {
+                                base_color_texture: Some(load_figure_texture(
+                                    assets,
+                                    format!("textures/npc/clothes/{class}_{build}.ktx2"),
+                                )),
+                                perceptual_roughness: 0.88,
+                                reflectance: 0.24,
+                                ..default()
+                            },
+                            extension: Dyed::default(),
+                        })
+                    })
+                    .collect()
+            },
+        );
+        let bind = poses.map_or_else(Handle::default, |mut poses| {
+            let matrices: Vec<Mat4> = JOINTS.iter().map(|j| Mat4::from(j.bind().inverse())).collect();
+            poses.add(SkinnedMeshInverseBindposes::from(matrices))
+        });
+        Self {
+            meshes: bodies,
+            materials,
+            bind,
+            hands: [false, true].map(|far| {
+                [BodySide::Left, BodySide::Right].map(|side| meshes.add(hand_mesh(side, far)))
+            }),
+        }
+    }
+
+    pub(super) fn mesh(&self, form: BodyForm) -> Handle<Mesh> {
+        self.meshes[form.tailoring as usize * BODIES + form.block()].clone()
+    }
+
+    pub(super) fn material(&self, form: BodyForm) -> Handle<ClothesMaterial> {
+        self.materials[form.class * 2 + usize::from(form.male)].clone()
+    }
+
+    /// Everything the clothed body itself needs, on an entity right under the root.
+    pub(super) fn body(
+        &self,
+        form: BodyForm,
+        appearance: &AppearanceSnapshot,
+        rig: &BodyRig,
+    ) -> impl Bundle + use<> {
+        (
+            form,
+            Mesh3d(self.mesh(form)),
+            MeshMaterial3d(self.material(form)),
+            dyes(appearance),
+            SkinnedMesh {
+                inverse_bindposes: self.bind.clone(),
+                joints: JOINTS.iter().map(|joint| joint.entity(rig)).collect(),
+            },
+            // Bevy would measure the mesh as modelled. This box holds whoever waves, sits, bows
+            // or leans on a wall, and costs nothing.
+            Aabb {
+                center: Vec3::ZERO.into(),
+                half_extents: Vec3::new(1.15, 1.25, 1.15).into(),
+            },
+            NoAutoAabb,
+        )
+    }
+}
+
+/// Which point of a clothed back meets a wall when the body leans on it: height over the waist
+/// and depth, for each class and build. Whatever lies furthest back once the chest is tipped.
+pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32, chest: Vec3) -> Vec2 {
+    static BACKS: LazyLock<Vec<Vec<Vec2>>> = LazyLock::new(|| {
+        (0..14)
+            .map(|k| {
+                let (vertices, _) = tailor(BodyForm {
+                    class: k / 2,
+                    male: k % 2 == 1,
+                    tailoring: Tailoring::Plain,
+                    detail: heads::Detail::Near,
+                });
+                vertices
+                    .iter()
+                    .filter(|v| v.at.z > 0.05 && v.share(Joint::Torso) > 0.98)
+                    .map(|v| Vec2::new(v.at.y - TORSO_JOINT_Y, v.at.z))
+                    .collect()
+            })
+            .collect()
+    });
+    let form = BodyForm::of(appearance, Tailoring::Plain);
+    let (sin, cos) = pitch.sin_cos();
+    let depth = |p: &Vec2| p.x * chest.y * sin + p.y * chest.z * cos;
+    *BACKS[form.class * 2 + usize::from(form.male)]
+        .iter()
+        .max_by(|a, b| depth(a).total_cmp(&depth(b)))
+        .unwrap()
+}
+
+impl Vertex {
+    fn share(&self, joint: Joint) -> f32 {
+        (0..4)
+            .filter(|&k| self.joints[k] == joint as u16)
+            .map(|k| self.weights[k])
+            .sum()
+    }
+}
+
+/// Show each person as finely as their distance deserves: body, head and hands together.
+pub(crate) fn pick_detail(
+    mut turn: Local<usize>,
+    assets: Option<Res<BodyAssets>>,
+    cameras: Query<&GlobalTransform, With<PlayerCamera>>,
+    mut people: Query<(&GlobalTransform, &BodyRig)>,
+    mut bodies: Query<&mut BodyForm>,
+    mut heads: Query<&mut heads::HeadForm>,
+    mut meshes: Query<&mut Mesh3d>,
+) {
+    let (Some(assets), Ok(camera)) = (assets, cameras.single()) else {
+        return;
+    };
+    let eye = camera.translation();
+    // Each frame looks at a sixth of the town. Nobody walks a detail's width in six frames.
+    *turn = (*turn + 1) % heads::SHARE;
+    for (at, rig) in people.iter_mut().skip(*turn).step_by(heads::SHARE) {
+        let distance = eye.distance(at.translation());
+        if let Ok(mut form) = heads.get_mut(rig.head) {
+            let detail = form.detail.at(distance, heads::NEAR_M, heads::MID_M);
+            if detail != form.detail {
+                form.detail = detail;
+                if let Ok(mut mesh) = meshes.get_mut(rig.head) {
+                    mesh.0 = assets.heads.mesh(*form);
+                }
+            }
+        }
+        if let Ok(mut form) = bodies.get_mut(rig.body) {
+            let detail = form.detail.at(distance, NEAR_M, MID_M);
+            if detail == form.detail {
+                continue;
+            }
+            form.detail = detail;
+            if let Ok(mut mesh) = meshes.get_mut(rig.body) {
+                mesh.0 = assets.figures.mesh(*form);
+            }
+            // A hand that is doing something has a shape of its own. Leave it.
+            let far = usize::from(detail != heads::Detail::Near);
+            for (side, palm) in [rig.left_palm, rig.right_palm].into_iter().enumerate() {
+                if let Ok(mut mesh) = meshes.get_mut(palm)
+                    && mesh.0 == assets.figures.hands[1 - far][side]
+                {
+                    mesh.0 = assets.figures.hands[far][side].clone();
+                }
+            }
+        }
+    }
+}
+
+/// Where the vertices of a figure stand in the world, moved by its joints as the renderer does.
+#[cfg(test)]
+pub(super) fn worn(world: &World, root: Entity) -> Vec<(Piece, Vec3)> {
+    let rig = world.get::<BodyRig>(root).unwrap();
+    let form = BodyForm {
+        detail: heads::Detail::Near,
+        ..*world.get::<BodyForm>(rig.body).unwrap()
+    };
+    let joints = JOINTS.map(|joint| {
+        world
+            .get::<GlobalTransform>(joint.entity(rig))
+            .unwrap()
+            .affine()
+            * joint.bind().inverse()
+    });
+    let (vertices, triangles) = tailor(form);
+    let mut used = vec![false; vertices.len()];
+    for &corner in &triangles {
+        used[usize::from(corner)] = true;
+    }
+    vertices
+        .iter()
+        .zip(used)
+        .filter(|(_, used)| *used)
+        .map(|(v, _)| {
+            let at = (0..4)
+                .map(|k| v.weights[k] * joints[usize::from(v.joints[k])].transform_point3(v.at))
+                .sum();
+            (v.piece(), at)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

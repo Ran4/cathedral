@@ -3,13 +3,26 @@
 //! takes the colour of the fog and covers as much as the fog does on the way there. It is
 //! seen from the street alone and is gone before anybody reaches it.
 //!
+//! Shadows of the sun are drawn within 320 m of the eye (`build_lighting`). Further off its light
+//! fell through roof and vault, and floor and altar shone white in the door. The apse ends 175 m
+//! behind it. So from [`BEYOND`] on the veil hides the room and shows its dusk instead, and
+//! nothing of it is drawn: `glimpse.rs`.
+//!
 //! The banks of morning fog (`weather/render.rs`) do not stop at it but go on through the nave,
 //! so in them the door is still a little darker than the front.
 
 use bevy::{light::NotShadowCaster, prelude::*};
 
-use super::Fabric;
-use crate::{city::cathedral::inside::VEIL, controller::PlayerCamera};
+use super::{Fabric, day_share};
+use crate::{
+    city::cathedral::inside::VEIL, controller::PlayerCamera, smart_actors::WorldClockState,
+};
+
+/// Where the room begins to give way to its dusk, and where it has gone, in metres.
+pub(super) const BEYOND: [f32; 2] = [138.0, 165.0];
+/// What an eye out there makes of the room at noon, and what the lamps add at any hour.
+const DUSK: LinearRgba = LinearRgba::rgb(0.17, 0.115, 0.07);
+const LAMPS: LinearRgba = LinearRgba::rgb(0.02, 0.009, 0.003);
 
 #[derive(Component)]
 pub(super) struct Veil;
@@ -40,6 +53,7 @@ pub(super) fn hang_veil(
 }
 
 pub(super) fn follow_fog(
+    clock: Option<Res<WorldClockState>>,
     camera: Single<(&GlobalTransform, &DistanceFog), With<PlayerCamera>>,
     veil: Single<
         (
@@ -55,19 +69,26 @@ pub(super) fn follow_fog(
     let (pose, material, mut seen) = veil.into_inner();
     let eye = eye.translation() - pose.translation();
     let half = (VEIL[1] - VEIL[0]) / 2.0;
-    let share = if eye.z > 0.0 {
-        cover(fog, eye.distance(eye.clamp(-half, half)))
+    let far = eye.distance(eye.clamp(-half, half));
+    let (fogged, gone) = if eye.z > 0.0 {
+        let share = (far - BEYOND[0]) / (BEYOND[1] - BEYOND[0]);
+        (cover(fog, far), share.clamp(0.0, 1.0))
     } else {
-        0.0
+        (0.0, 0.0)
     };
+    let cover = fogged + (1.0 - fogged) * gone;
     // In steps too small to see, so that the material rests while nothing moves.
-    let alpha = (share * 255.0).round() as u8;
+    let alpha = (cover * 255.0).round() as u8;
     seen.set_if_neq(if alpha > 0 {
         Visibility::Inherited
     } else {
         Visibility::Hidden
     });
-    let [r, g, b, _] = fog.color.to_srgba().to_u8_array();
+    // The shader lays the fog over this once more. What is left of the dusk then is right.
+    let dusk = DUSK * day_share(clock.as_deref()) + LAMPS;
+    let mist = fog.color.to_linear() * (fogged * (1.0 - gone));
+    let color = Color::from((mist + dusk * gone) * (1.0 / cover.max(1e-6)));
+    let [r, g, b, _] = color.to_srgba().to_u8_array();
     let color = Color::srgba_u8(r, g, b, alpha);
     if alpha > 0
         && materials
@@ -92,7 +113,8 @@ fn cover(fog: &DistanceFog, far: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// How the veil looks from here, if it is seen at all, with the church this much higher.
+    /// How the veil looks at noon from here, if it is seen at all, with the church this much
+    /// higher.
     fn veil_from(eye: Vec3, sight: f32, lift: f32) -> Option<Srgba> {
         let mut app = App::new();
         app.insert_resource(Assets::<Mesh>::default())
@@ -147,6 +169,10 @@ mod tests {
             // On a clear day the open door is seen from the Gradine.
             let clear = veil_from(vec3(0.0, 1.6, 118.0), 500.0, lift).unwrap();
             assert!(clear.alpha < 0.03, "{clear:?}");
+            // From the roofs of the Wickmarket on a clear day it is closed, and dusky.
+            let dusk = veil_from(vec3(-20.0, 26.0, 330.0), 700.0, lift).unwrap();
+            assert!(dusk.alpha > 0.995 && dusk.red < 0.5, "{dusk:?}");
+            assert!(dusk.red > dusk.green && dusk.green > dusk.blue, "{dusk:?}");
             // It thins out towards the door and is not there within.
             let near = veil_from(vec3(2.0, 1.6, VEIL[1].z + 6.0), RAIN, lift);
             assert!(near.is_none_or(|veil| veil.alpha < 0.02), "{near:?}");

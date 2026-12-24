@@ -103,7 +103,8 @@ The streets of this city come last of all. Begin where the change is.
 **A house, or something else that stops a body, in both cities:**
 
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
-   `collision_footprints.json`.
+   `collision_footprints.json`. A house that a room was cut out of has a row in
+   `src/city/carved.rs` and is written whole, for that room is not on the streets.
 2. `uv run scripts/bake_navigation.py` makes the streets of the level city. That costs the
    saves of the level city too.
 3. `uv run scripts/bake_places.py`. Then set `route_node` in `shelters.json` by hand, for no
@@ -135,3 +136,6 @@ The streets of this city come last of all. Begin where the change is.
    to a stair. The rail on the open side of the stair at (−50.9, 121) is left out on
    purpose: it stands beside the treads and takes no room on them.
 9. `bake_terrace_navigation.py`.
+10. `uv run --script scripts/terrain/draw_terrace_map.py` draws the walls and the stairs on the
+    map of the game. It takes the houses from `city_map.png`, so after a change to them run
+    `scripts/render_map_texture.py` first.
