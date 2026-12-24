@@ -1,19 +1,21 @@
 //! The Tally Bridge over the Cut, with the toll tower at its north end and the lofts on the face
-//! of the bonded warehouse.
+//! of the bonded warehouse, and the great balance of the Tallage with its house and the goods
+//! that wait for it.
 //!
 //! `scripts/tally` makes the form and packs it with its solids. The ground under all of it is
 //! level in both cities, so it stands on one height.
 //!
 //! The streets were baked when the bridge was a floor in the air, and they stay as they were.
-//! The pier stands where a stall was, and the tower where nobody walks (`tests.rs`). The way
-//! along the toll-house goes through under it, and so does the one from the bridge to its door.
+//! The pier stands where a stall was, and the tower and the goods where nobody walks
+//! (`tests.rs`). The way along the toll-house goes through under the tower, and so does the one
+//! from the bridge to its door.
 
 #[cfg(test)]
 pub(super) mod tests;
 
 use super::{
     Building, CityMaterials, CollisionWorld, FacadeOpening, MeshData, OpeningKind, smoke,
-    stable_hash, terrain_trial::View,
+    stable_hash, terrain_trial::View, trade_props,
 };
 use crate::{materials::load_repeating_texture, smart_actors::WorldClockState};
 use bevy::{
@@ -52,10 +54,20 @@ const CHIMNEYS: [Vec3; 3] = [
     vec3(3.4, 18.8, -2.125),
     vec3(13.8, 21.9, 3.8),
 ];
-/// The lantern in the hall under the tower.
-const LANTERN: Vec3 = vec3(12.0, 2.55, 0.1);
-const LUMENS: f32 = 900_000.0;
+/// The lanterns that give light: in the hall under the tower, in the house of the balance, and on
+/// the corner of the lofts. How bright each is, in lumens.
+const LANTERNS: [(Vec3, f32); 3] = [
+    (vec3(12.0, 2.55, 0.1), 900_000.0),
+    (vec3(7.0, 1.85, -40.15), 500_000.0),
+    (vec3(-16.45, 3.85, -5.3), 700_000.0),
+];
 const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
+/// The balance of the plan stands in the way over the square. This one is a few steps from there,
+/// and its arm hangs here, from [`PLACE`]. It still swings for what is weighed at the old place.
+const BALANCE: Vec3 = vec3(-214.2, 0.0, 45.5);
+const PIVOT: Vec3 = vec3(-0.4, 4.55, -32.5);
+/// What the names of the parts that swing begin with.
+const SWINGS: &str = "a_";
 /// Small things are gone where the haze has them.
 const FAR_M: std::ops::Range<f32> = 190.0..220.0;
 
@@ -247,7 +259,10 @@ fn numbers(settings: &mut ImageLoaderSettings) {
 
 /// A light of the evening, with the glass that glows round it.
 #[derive(Component)]
-pub(super) struct Lantern(Handle<StandardMaterial>);
+struct Lantern {
+    glass: Handle<StandardMaterial>,
+    lumens: f32,
+}
 
 pub(super) fn install(app: &mut App) {
     app.add_systems(Update, burn);
@@ -276,9 +291,9 @@ fn burn(
     if *last == Some(flame) {
         return;
     }
-    for (Lantern(glass), mut light) in &mut lanterns {
-        light.intensity = LUMENS * flame;
-        if let Some(mut glass) = palette.get_mut(glass) {
+    for (lantern, mut light) in &mut lanterns {
+        light.intensity = lantern.lumens * flame;
+        if let Some(mut glass) = palette.get_mut(&lantern.glass) {
             glass.emissive = GLOW * flame;
         }
         *last = Some(flame);
@@ -340,6 +355,19 @@ pub(super) fn spawn(
         reflectance: 0.0,
         ..default()
     });
+    // Hides, horn and burnt clay: the colour is in the corners.
+    let plain = materials.add(StandardMaterial {
+        perceptual_roughness: 0.75,
+        reflectance: 0.25,
+        ..default()
+    });
+    let level = level(trial);
+    let balance = commands
+        .spawn(trade_props::balance(
+            BALANCE + Vec3::Y * level,
+            place * PIVOT,
+        ))
+        .id();
     let small = VisibilityRange {
         start_margin: 0.0..0.0,
         end_margin: FAR_M,
@@ -353,12 +381,15 @@ pub(super) fn spawn(
     } in pack().batches
     {
         // Whether it throws a shadow, and whether it is seen from far away.
-        let (material, title, shadow, far) = match name {
+        let swings = name.strip_prefix(SWINGS);
+        let (material, title, shadow, far) = match swings.unwrap_or(name) {
             "wall" => (&wall, "Tally Bridge walls", true, true),
             "cut" => (&cut, "Tally Bridge cut stones", true, true),
             "oak" => (&oak, "Tally Bridge oak", true, true),
             "plaster" => (&city.plaster, "Tally Bridge plaster", true, true),
             "tile" => (&tile, "Tally Bridge tiles", true, true),
+            "slate" => (&city.slate, "Tallage slates", true, true),
+            "plain" => (&plain, "Tallage oxen and jars", true, false),
             "sack" => (&city.linen, "Tally Bridge sacking", true, false),
             "cloth" => (&city.canvas, "Tally Bridge awning", true, false),
             "rope" => (&city.linen, "Tally Bridge ropes", false, false),
@@ -372,8 +403,15 @@ pub(super) fn spawn(
             Name::new(title),
             Mesh3d(meshes.add(mesh.with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents))),
             MeshMaterial3d(material.clone()),
-            place,
+            if swings.is_some() {
+                Transform::default()
+            } else {
+                place
+            },
         ));
+        if swings.is_some() {
+            batch.insert(ChildOf(balance));
+        }
         if !shadow {
             batch.insert(NotShadowCaster);
         }
@@ -381,17 +419,22 @@ pub(super) fn spawn(
             batch.insert(small.clone());
         }
     }
-    commands.spawn((
-        Name::new("Light of the toll"),
-        Lantern(glass),
-        PointLight {
-            color: Color::srgb(1.0, 0.62, 0.28),
-            intensity: 0.0,
-            range: 11.0,
-            radius: 0.1,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        place * Transform::from_translation(LANTERN),
-    ));
+    for (at, lumens) in LANTERNS {
+        commands.spawn((
+            Name::new("Lantern of the Tallage"),
+            Lantern {
+                glass: glass.clone(),
+                lumens,
+            },
+            PointLight {
+                color: Color::srgb(1.0, 0.62, 0.28),
+                intensity: 0.0,
+                range: 11.0,
+                radius: 0.1,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            place * Transform::from_translation(at),
+        ));
+    }
 }

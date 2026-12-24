@@ -413,14 +413,20 @@ fn the_rain_ends_on_the_tiles() {
     assert!(roof(-213.5, 77.0).is_none() && roof(-213.5, 67.0).is_none());
 }
 
-/// The lantern that gives light hangs where the light comes from.
+/// The lanterns that give light hang where the light comes from.
 #[test]
-fn the_light_has_its_lantern() {
+fn every_light_has_its_lantern() {
     let pack = pack();
     let glow = pack.batches.iter().find(|batch| batch.name == "glow");
     let glass = &glow.unwrap().mesh.positions;
-    let near = glass.iter().map(|&p| LANTERN.distance(p.into()));
-    assert!(near.fold(f32::MAX, f32::min) < 0.35);
+    for (lamp, _) in LANTERNS {
+        let near = glass.iter().map(|&p| lamp.distance(p.into()));
+        let near = near.fold(f32::MAX, f32::min);
+        assert!(
+            near < 0.35,
+            "no lantern at {lamp}, the nearest is {near} off"
+        );
+    }
 }
 
 #[test]

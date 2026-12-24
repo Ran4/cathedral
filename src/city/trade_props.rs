@@ -146,11 +146,7 @@ struct CargoPose {
 }
 
 /// What the handoffs are made of.
-pub(super) fn keep_assets(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-) {
+pub(super) fn keep_assets(commands: &mut Commands, meshes: &CityMeshes, materials: &CityMaterials) {
     commands.insert_resource(TradePropAssets::from_city(meshes, materials));
 }
 
