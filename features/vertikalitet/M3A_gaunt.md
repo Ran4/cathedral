@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop (`75aeca7`), sedd i spelet och godkänd. Småfel rättas på `vertical/t10-gaunt`. Den äldre lösningen på `vertical/m3a-gaunt` är överspelad.
+Status: 2026-12-24 · Klar och i develop sedan bygge 36, med rättelser i 37. De två sista småfelen, strecken i taket och grindens kedja, är rättade på `vertical/t10-gaunt` till bygge 39 och ännu inte sedda i spelet. Farten är inte mätt. Den äldre lösningen på `vertical/m3a-gaunt` är överspelad.
 
 # M3A · Gå genom salthusets mörka mitt
 
@@ -25,6 +25,25 @@ gatsten och det ljusa valvet i andra änden. Loren om platsen står i
 * **En avvikelse från loren:** genom den ljusa bågen ser man in i salthallen, som i bilden. Gazetteern vill
   att mitten inte syns från mynningarna. Gallret till källaren och västra mynningen är fortfarande dolda.
 
+* **Ljuset.** Fyra lyktor brinner dygnet runt. Kallt dagsljus faller in genom valvet i öster och följer
+  klockan. Det studsade ljuset är bakat i modellens hörn, för spelets himmelsljus vet inte om att det finns
+  ett tak. På natten når mindre av himlen den våta stenen vid mynningarna.
+* **Taket** har tre lager som måste ligga i den här ordningen: brädorna (högst 3,760 m), en mörk skiva
+  (3,766 m) och golven i de målade rummen bakom fönstren en våning upp (3,775 m). Ligger skivan ovanför
+  rummen lyser de genom springorna. Skivan hör till stenens nät för att den ska kasta skugga, annars
+  kommer solen in under takfoten och ritar en strimma på golvet.
+
+## Vad som är klart
+
+| Vad | Hur det är visat |
+|---|---|
+| Rummet som i loren: bjälkar, sex bukter, saltrinningar, hängande säckar, kärra, lyktor, våta hällar, ljust valv | Bilder ur spelet i båda städerna mitt på dagen (36 och 37), och kvällen i den klättrande staden (36) |
+| Ingen fastnar och ingen kommer förbi grinden, i någon av städerna | `nobody_is_caught_in_the_room_or_gets_out_by_the_gate`, och en gång till fots i den klättrande staden (36) |
+| Gränden är lika fri som förut för alla som går där | `the_way_through_the_lane_is_as_free_as_it_was` |
+| Alibits platser ser varandra som förut, och hallen ser inte gatan i öster. Nytt är att knäet längst ner i gränden syns från skrivarens plats på gården | `the_case_next_door_sees_and_hears_what_it_did` |
+| Regnet slutar vid taket över gränden | `the_lane_is_dry_under_its_roof_and_nowhere_else` |
+| Spara och ladda i båda städerna | `prova.sh` på bygge 37. En sparning från före hallen är inte prövad, men det som sparningen jämför mot (nät, rum, områden och regnskydd) är inte ändrat |
+
 ## Var allt finns
 
 | Vad | Var |
@@ -36,7 +55,8 @@ gatsten och det ljusa valvet i andra änden. Loren om platsen står i
 | Mått, form, texturer, bakat ljus | `scripts/gaunt` (`plan.py`, `build_gaunt.py`, `shapes.py`, `paint.py`, `lamps.py`) |
 | Förhandsbild och hålprov i Blender | `scripts/gaunt/preview.py`, `scripts/gaunt/holes.py` |
 
-Så görs modellen om, i den här ordningen. Kör inget av det medan ett bygge kompilerar:
+Så görs modellen om, i den här ordningen. Kör inget av det under en fartmätning, och checka in `.ktx2` och
+`.bin` först när de ska levereras, för varje version laddas upp:
 
 ```sh
 uv run --script scripts/gaunt/paint.py --png UTKORG
@@ -50,8 +70,10 @@ blender -b -t 2 --python scripts/gaunt/preview.py -- BILDER UTKORG lore
 Dörrarna 681 och 683, noderna 332 och 522, tunnan och hönan (−158,375 / 13,625), katten, råttorna, regnskyddet
 med tolv platser, saltbäraren Cobb Hobbe och hörseln på 20 m.
 
-## Återstår
+## Kvar
 
-1. Bygget och proven, i båda städerna.
-2. Bilderna ur spelet bredvid loren, dag och kväll, och farten (högst 0,2 ms).
-3. Rättelser efter bilderna.
+1. **Farten.** 107 000 trianglar i tio nät, varav tre kastar skugga, och fem ljus utan skugga. Gränsen är
+   0,2 ms per bildruta på platsen. Är det för dyrt är säckarna det första att förenkla.
+2. **Se strecken och kedjan i spelet:** `G02` och `G07` i bygge 39.
+3. **Om någon vill närmare loren:** saltmuren och golvet vid valvet är mörkare än i bilden. Ett starkare
+   dagsljus i bakningen är provat och gav nästan ingenting.
