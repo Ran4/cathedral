@@ -1,0 +1,353 @@
+//! What carpenters, basket makers and sailors have made at the Alder Moorings and the Eel
+//! Bridge: planks, shingles, wicker, rope and old sails.
+
+use crate::city::{
+    cathedral::carve::{self, Carving, Span, Wall, lathe, limb, split},
+    ilvane::stone::{ASHLAR_M, RUBBLE_M, Slope, TIMBER_M, beam, chance},
+};
+use bevy::{
+    math::{vec2, vec3},
+    prelude::*,
+};
+use std::f32::consts::TAU;
+
+const LIME_M: f32 = 4.;
+const CLOTH_M: f32 = 2.2;
+
+/// Tarred oak, new oak where one has been replaced, and wood that only the sun has seen.
+pub(super) const TARRED: [f32; 3] = [1.02, 1.04, 1.12];
+pub(super) const OAK: [f32; 3] = [1.75, 1.72, 1.70];
+pub(super) const GREY: [f32; 3] = [2.30, 2.45, 2.75];
+/// Lime that is not very white any more.
+pub(super) const DAUB: [f32; 3] = [0.92, 0.92, 0.98];
+pub(super) const ROPE: [f32; 3] = [0.235, 0.175, 0.095];
+const WICKER: [f32; 3] = [0.215, 0.150, 0.078];
+
+/// One batch to a material.
+pub(super) struct Works {
+    pub(super) stone: Carving,
+    pub(super) rubble: Carving,
+    pub(super) wood: Carving,
+    pub(super) lime: Carving,
+    pub(super) iron: Carving,
+    pub(super) cloth: Carving,
+    /// Wicker, rope and fish, which have a colour and no picture.
+    pub(super) plain: Carving,
+}
+
+impl Works {
+    pub(super) fn new() -> Self {
+        Self {
+            stone: Carving::new(ASHLAR_M),
+            rubble: Carving::new(RUBBLE_M),
+            wood: Carving::new(TIMBER_M),
+            lime: Carving::new(LIME_M),
+            iron: Carving::new(1.),
+            cloth: Carving::new(CLOTH_M),
+            plain: Carving::new(1.),
+        }
+    }
+}
+
+/// No window in a wall of planks.
+pub(super) const WHOLE: [f32; 4] = [0.; 4];
+
+/// Upright planks side by side on a wall, none as wide or as dark as the next. What `hole`
+/// [u0, y0, u1, y1] takes is left open.
+pub(super) fn boarded(
+    m: &mut Carving,
+    w: &Wall,
+    [u, y]: [Span; 2],
+    d: f32,
+    [u0, y0, u1, y1]: [f32; 4],
+    seed: usize,
+) {
+    let brush = m.mesh.brush;
+    let shift = m.shift;
+    let mut a = u[0];
+    let mut i = 0;
+    while a < u[1] - 0.02 {
+        let mut z = a + 0.21 + 0.055 * chance(seed, i);
+        if u[1] - z < 0.1 {
+            z = u[1];
+        }
+        let tone = 1. + 0.24 * chance(seed + 1, i);
+        let warm = 0.06 * chance(seed + 2, i);
+        m.mesh.brush = [
+            brush[0] * tone * (1. + warm),
+            brush[1] * tone,
+            brush[2] * tone * (1. - warm),
+            1.,
+        ];
+        m.shift = vec2(0.17 * i as f32, 0.31 * i as f32 + 0.07 * seed as f32);
+        let out = d + 0.012 * chance(seed + 3, i);
+        // The feet have rotted off at different heights.
+        let foot = y[0] + 0.03 * chance(seed + 4, i).max(0.);
+        let middle = (a + z) / 2.;
+        let pieces: [Span; 2] = if u0 < middle && middle < u1 {
+            [[foot, y0], [y1, y[1]]]
+        } else {
+            [[foot, y[1]], [0., 0.]]
+        };
+        for [low, high] in pieces {
+            if high - low < 0.02 {
+                continue;
+            }
+            let (a, z) = (a + 0.006, z - 0.006);
+            for (side, out) in [(1., out), (-1., out - 0.03)] {
+                let points = [(a, low), (z, low), (z, high), (a, high)];
+                m.face(
+                    points.map(|(u, y)| w.at(u, y, out)),
+                    w.out * side,
+                    points.map(|(u, y)| vec2(u, y)),
+                );
+            }
+        }
+        a = z;
+        i += 1;
+    }
+    m.shift = shift;
+    m.mesh.brush = brush;
+}
+
+/// Split shingles in rows, brown at first and grey after forty winters, with moss below.
+pub(super) fn shingled(m: &mut Carving, slope: &Slope, seed: usize) {
+    const ROW: f32 = 0.25;
+    let long = slope.eaves[0].distance(slope.eaves[1]);
+    let tall = slope.eaves[0].distance(slope.ridge[0]);
+    let (n, rows) = ((long / 0.34).ceil() as usize, (tall / ROW).ceil() as usize);
+    let out = (slope.eaves[1] - slope.eaves[0])
+        .cross(slope.ridge[0] - slope.eaves[0])
+        .normalize();
+    let out = if out.y < 0. { -out } else { out };
+    let brush = m.mesh.brush;
+    let shift = m.shift;
+    m.shift = Vec2::ZERO;
+    // Boards under them, which sink with the roof.
+    m.mesh.brush = brush.map(|c| c * 0.28);
+    for [t, u] in split([0., 1.], 0.2) {
+        for [s, z] in split([0., 1.], 0.12) {
+            let points = [
+                slope.at(s, t),
+                slope.at(z, t),
+                slope.at(z, u),
+                slope.at(s, u),
+            ];
+            m.face(points.map(|p| p - out * 0.02), out, [Vec2::ZERO; 4]);
+            m.face(points.map(|p| p - out * 0.06), -out, [Vec2::ZERO; 4]);
+        }
+    }
+    for k in 0..rows {
+        // Every other row starts half a shingle in.
+        let half = if k % 2 == 0 { 0. } else { 0.5 };
+        for i in 0..=n {
+            let edge = |i: usize| {
+                let askew = 0.16 * chance(seed + 3 * k, i);
+                ((i as f32 - half + askew) / n as f32).clamp(0., 1.)
+            };
+            let (s, z) = (edge(i), edge(i + 1));
+            // A few have blown away.
+            if z - s < 0.2 / n as f32 || chance(seed + 5 * k, i) > 0.975 {
+                continue;
+            }
+            let slip = 0.16 * chance(seed + 7 * k, i);
+            let low = ((k as f32 - 0.1 + slip) / rows as f32).max(-0.012);
+            let high = (k as f32 + 1.1) / rows as f32;
+            let lift = 0.030 + 0.016 * chance(seed + 2 * k, i + 5);
+            let gap = 0.004 / long;
+            let corners = [
+                slope.at(s + gap, low) + out * lift,
+                slope.at(z - gap, low) + out * (lift + 0.008 * chance(k, i)),
+                slope.at(z - gap, high.min(1.)) + out * 0.006,
+                slope.at(s + gap, high.min(1.)) + out * 0.006,
+            ];
+            let tone = 1. + 0.30 * chance(seed + 11 * k, i);
+            let grey = 0.5 + 0.5 * chance(seed + 13 * k, i + 2);
+            let wet = (0.75 - high * 1.6).max(0.) * (0.5 + 0.5 * chance(seed + 9, i / 3 + k));
+            m.mesh.brush = [
+                brush[0] * tone * (1. - 0.20 * grey - 0.20 * wet),
+                brush[1] * tone * (1. - 0.06 * grey),
+                brush[2] * tone * (1. + 0.12 * grey - 0.34 * wet),
+                1.,
+            ];
+            let from = vec2(0.23 * i as f32, 0.41 * k as f32 + 0.13 * i as f32);
+            let wide = (z - s) * long;
+            let uv = [
+                from,
+                from + vec2(wide, 0.),
+                from + vec2(wide, ROW * 1.2),
+                from + vec2(0., ROW * 1.2),
+            ];
+            m.face(corners, out, uv);
+            m.mesh.brush = brush.map(|c| c * 0.30);
+            let under = [corners[0], corners[1]].map(|p| p - out * (lift - 0.004));
+            let edge = [corners[0], corners[1], under[1], under[0]];
+            m.face(edge, slope.eaves[0] - slope.ridge[0], [uv[0]; 4]);
+        }
+    }
+    m.shift = shift;
+    m.mesh.brush = brush;
+}
+
+/// A basket of split willow with its foot at `at`, and what is in it up to the rim.
+pub(super) fn basket(m: &mut Carving, at: Vec3, [r, tall]: Span, full: [f32; 3], seed: usize) {
+    let tone = 1. + 0.22 * chance(seed, 1);
+    let straw = WICKER.map(|c| c * tone);
+    let belly = 1.12 + 0.06 * chance(seed, 2);
+    let swell = |share: f32| {
+        if share < 0.55 {
+            0.78 + (belly - 0.78) * share / 0.55
+        } else {
+            belly + (1. - belly) * (share - 0.55) / 0.45
+        }
+    };
+    // The weave: over one stake and under the next, the other way round in the next row.
+    const STAKES: usize = 16;
+    let rows = (tall / 0.055) as usize;
+    let place = |k: usize, i: usize, out: f32| {
+        let share = k as f32 / rows as f32;
+        let (sin, cos) = (TAU * i as f32 / STAKES as f32).sin_cos();
+        let far = r * swell(share) + out;
+        at + vec3(cos * far, tall * share, sin * far)
+    };
+    for k in 0..rows {
+        for i in 0..STAKES {
+            let over = (i + k) % 2 == 0;
+            let uneven = 1. + 0.2 * chance(seed + k, i);
+            m.brush(straw.map(|c| c * uneven * if over { 1.35 } else { 0.42 }));
+            let out = if over { 0.010 } else { 0. };
+            let points = [
+                place(k, i, out),
+                place(k, i + 1, out),
+                place(k + 1, i + 1, out),
+                place(k + 1, i, out),
+            ];
+            let (sin, cos) = (TAU * (i as f32 + 0.5) / STAKES as f32).sin_cos();
+            m.face(points, vec3(cos, 0.1, sin), [Vec2::ZERO; 4]);
+        }
+    }
+    // The rim, and the inside of it.
+    m.brush(straw.map(|c| c * 1.15));
+    let rim = [
+        [r + 0.004, tall - 0.03],
+        [r + 0.022, tall],
+        [r * 0.92, tall + 0.008],
+        [r * 0.86, tall * 0.82],
+    ];
+    lathe(m, at, &rim, 14);
+    m.brush(full);
+    let heap = [
+        [r * 0.88, tall * 0.80],
+        [r * 0.5, tall * 0.93],
+        [0., tall * 0.97],
+    ];
+    lathe(m, at, &heap, 9);
+}
+
+/// A rope from place to place, which hangs by `sag` between them.
+pub(super) fn rope(m: &mut Carving, [a, z]: [Vec3; 2], sag: f32, thick: f32) {
+    m.brush(ROPE);
+    let parts = if sag > 0.01 { 6 } else { 1 };
+    let at = |k: usize| {
+        let share = k as f32 / parts as f32;
+        a.lerp(z, share) - Vec3::Y * (4. * sag * share * (1. - share))
+    };
+    for k in 0..parts {
+        limb(m, at(k), at(k + 1), [thick, thick]);
+    }
+}
+
+/// An old sail made fast along its two long edges, from `high` to `low`. It hangs in a belly
+/// between them, and has been mended with what there was.
+pub(super) fn sail(m: &mut Carving, high: [Vec3; 2], low: [Vec3; 2], sag: f32, seed: usize) {
+    let long = high[0].distance(high[1]);
+    let deep = high[0].distance(low[0]);
+    let (n, rows) = ((long / 0.45).ceil() as usize, (deep / 0.45).ceil() as usize);
+    let brush = m.mesh.brush;
+    let at = |i: usize, k: usize| {
+        let (s, t) = (i as f32 / n as f32, k as f32 / rows as f32);
+        let over = high[0].lerp(high[1], s);
+        let under = low[0].lerp(low[1], s);
+        let belly = sag * (t * (1. - t) * 4.) * (0.55 + 0.45 * (s * (1. - s) * 4.));
+        // Between the places where it is tied the edge hangs a little.
+        let slack = 0.07 * (TAU * s * (long / 1.1).round()).cos().max(-0.6) * t * t;
+        over.lerp(under, t) - Vec3::Y * (belly - slack)
+    };
+    for i in 0..n {
+        for k in 0..rows {
+            let points = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
+            let normal = (points[1] - points[0]).cross(points[3] - points[0]);
+            let normal = (normal * normal.y.signum()).normalize();
+            // One strip of the cloth is as wide as the loom was.
+            let strip = 1. + 0.10 * chance(seed, i / 2);
+            let patch = if chance(seed + 1, i / 2 + 7 * (k / 2)) > 0.86 {
+                0.74
+            } else {
+                1.
+            };
+            let dirt = 1. - 0.22 * (k as f32 / rows as f32);
+            m.mesh.brush = brush.map(|c| c * strip * patch * dirt);
+            let uv = [(i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)]
+                .map(|(i, k)| vec2(i as f32 * 0.45, k as f32 * 0.45));
+            m.face(points, normal, uv);
+        }
+    }
+    m.mesh.brush = brush;
+}
+
+/// An iron cage for a flame, on a chain from `hook` down to its top at `at`.
+pub(super) fn cage(m: &mut Carving, hook: Vec3, at: Vec3) {
+    m.brush([1., 1., 1.]);
+    limb(m, hook, at, [0.012, 0.012]);
+    let half = 0.13;
+    for (a, c) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+        let place = |r: f32, y: f32| at + vec3(a * r, y, c * r);
+        beam(
+            m,
+            [place(half, -0.55), place(half, -0.14)],
+            [0.012, 0.012],
+            Vec3::Z,
+            1,
+        );
+        beam(
+            m,
+            [place(half + 0.02, -0.14), place(0.01, 0.)],
+            [0.03, 0.012],
+            Vec3::Z,
+            1,
+        );
+    }
+    for y in [-0.56, -0.35, -0.14] {
+        for turn in 0..4 {
+            let way = [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z][turn];
+            let next = [Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::X][turn];
+            let middle = at + way * half + Vec3::Y * y;
+            let ends = [middle - next * half, middle + next * half];
+            beam(m, ends, [0.011, 0.014], way, 1);
+        }
+    }
+    let foot = Wall::new(at, Vec3::Z);
+    let flat = [-half - 0.02, half + 0.02];
+    carve::block(m, &foot, flat, [-0.6, -0.56], flat);
+}
+
+/// Smoked eels and split fish on one string from `at` down.
+pub(super) fn string_of_fish(m: &mut Carving, at: Vec3, seed: usize) {
+    for i in 0..3 {
+        let turn = 2.1 * chance(seed, i);
+        let side = vec3(turn.cos(), 0., turn.sin());
+        let long = 0.55 + 0.18 * chance(seed + 1, i);
+        let from = at + side * 0.05 - Vec3::Y * 0.02;
+        let bent = from - Vec3::Y * (long * 0.55) + side * 0.03;
+        let tip = from - Vec3::Y * long + side * (0.05 * chance(seed + 2, i));
+        let tone = 1. + 0.4 * chance(seed + 3, i);
+        let skin = if chance(seed + 4, i) > 0. {
+            [0.12, 0.065, 0.028]
+        } else {
+            [0.17, 0.105, 0.05]
+        };
+        m.brush(skin.map(|c| c * tone));
+        limb(m, from, bent, [0.021, 0.034]);
+        limb(m, bent, tip, [0.034, 0.007]);
+    }
+}
