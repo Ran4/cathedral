@@ -569,9 +569,15 @@ fn the_sun_goes_down_in_gold() {
         .world_mut()
         .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()))
         .id();
+    let key = app
+        .world_mut()
+        .spawn((Sun, DirectionalLight::default()))
+        .id();
     app.world_mut()
         .resource_mut::<WorldWeatherState>()
         .receive(WeatherSample::CLEAR, 0.0);
+    // Bevy draws the disc where the light comes from.
+    let disc = |app: &App| app.world().get::<Transform>(key).unwrap().back().as_vec3();
     let shown = |app: &mut App, kind: Veil, hour: f64| {
         app.insert_resource(clock(2, hour));
         app.update();
@@ -587,9 +593,10 @@ fn the_sun_goes_down_in_gold() {
         there.then_some((overhead, color))
     };
     let (toward, noon) = shown(&mut app, Veil::Glow, 12.0).unwrap();
-    assert!(toward.distance(solar_direction(0.5)) < 0.001);
+    assert!(toward.distance(disc(&app)) < 0.001, "{toward}");
     let (toward, evening) = shown(&mut app, Veil::Glow, 18.5).unwrap();
-    assert!(toward.distance(solar_direction(18.5 / 24.0)) < 0.001);
+    assert!(toward.distance(disc(&app)) < 0.001, "{toward}");
+    assert!(toward.distance(solar_direction(18.5 / 24.0)) < 0.09);
     let [noon, evening] = [noon, evening].map(|color| color.to_linear());
     assert!(noon.blue > 0.7 * noon.red, "{noon:?}");
     assert!(evening.blue < 0.4 * evening.red, "{evening:?}");
