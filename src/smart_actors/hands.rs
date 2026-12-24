@@ -20,6 +20,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
+use cathedral_sim::nav::in_the_nave;
 
 use super::body::pillory;
 use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
@@ -1370,9 +1371,26 @@ pub(crate) fn reconcile_hand_props(
         }
     }
     let changed = std::mem::replace(&mut *last_cradles, cradles) != cradles;
+    // Whoever comes into the nave of the Lanthorn puts away what they carry, until they are
+    // outside again. A walker's place in the snapshot is old, so the movement channel goes first.
+    let mut crossed = false;
+    if mirror.is_changed() || inbox.as_ref().is_some_and(|inbox| inbox.is_changed()) {
+        for (_, id, _, mut pose, ..) in &mut poses {
+            let walked = inbox.as_ref().and_then(|inbox| inbox.0.get(id));
+            let at: Option<Vec3> = walked
+                .map(|sample| sample.position)
+                .or_else(|| mirror.actor(id).map(|actor| actor.position_m.into()));
+            let prays = at.is_some_and(|at| in_the_nave(at.x.into(), at.z.into()));
+            if pose.prays() != prays {
+                pose.set_praying(prays);
+                crossed = true;
+            }
+        }
+    }
     // Apart from the round's temporary props, hand contents only change
     // with a snapshot, handover flight or landing.
     if !changed
+        && !crossed
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !guests.as_ref().is_some_and(|g| g.is_changed())
@@ -1413,6 +1431,10 @@ pub(crate) fn reconcile_hand_props(
         };
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
+        // It is theirs still. What they hold out to somebody is in the other hand.
+        if pose.prays() {
+            left = None;
+        }
         let at_ox = left.is_none()
             && guests.as_ref().and_then(|g| g.index(actor_id)).is_some()
             && !pails
@@ -2687,6 +2709,87 @@ mod tests {
             Some((ItemId("herrings".into()), "fish".into())),
             "one of two herrings is still in the open"
         );
+    }
+
+    /// At the doors of the Lanthorn they put away what they carry. It is theirs all the while,
+    /// and in their hands again outside. Whoever holds something out goes on doing so.
+    #[test]
+    fn nobody_carries_fish_to_the_prayers() {
+        use crate::smart_actors::model::{MotionSample, MovementInbox};
+
+        let mut people = vec![
+            actor("ilse", &["fish"]),
+            actor("hodge", &["sticks"]),
+            actor("gude", &["blanket", "loaf"]),
+            actor("verger", &["candle"]),
+        ];
+        // This one has not taken a step since the city was loaded.
+        people[3].position_m = Position::new(3.0, 0.91, 60.0).unwrap();
+        let mut app = prop_app(mirror_with(
+            people,
+            vec![
+                item("fish", "herring", "fish"),
+                item("sticks", "firewood", "firewood"),
+                item("blanket", "blanket", "blanket"),
+                item("loaf", "loaf", "loaf"),
+                item("candle", "candle", "candle"),
+            ],
+            vec![OfferSnapshot {
+                item_id: ItemId("loaf".into()),
+                giver_id: ActorId("gude".into()),
+                target_id: None,
+                created_seq: 1,
+            }],
+        ));
+        let held = |app: &mut App| {
+            let world = app.world_mut();
+            let mut props = world.query::<&HeldProp>();
+            let mut held: Vec<String> = props
+                .iter(world)
+                .map(|prop| prop.item_id.0.clone())
+                .collect();
+            held.sort();
+            held
+        };
+        assert_eq!(held(&mut app), ["blanket", "fish", "loaf", "sticks"]);
+        for (x, z, inside) in [
+            (0.0, 90.0, false),
+            (2.0, 80.0, true),
+            (-8.0, 50.0, true),
+            // Beside the church, as far from the altar.
+            (50.0, 50.0, false),
+            (8.0, 60.0, true),
+            (0.0, 82.0, false),
+        ] {
+            for id in ["ilse", "hodge", "gude"] {
+                app.world_mut().resource_mut::<MovementInbox>().0.insert(
+                    ActorId(id.into()),
+                    MotionSample {
+                        position: Vec3::new(x, 0.91, z),
+                        ..default()
+                    },
+                );
+            }
+            // The second time with a snapshot that has them where they set out.
+            for _ in 0..2 {
+                app.update();
+                if inside {
+                    assert_eq!(held(&mut app), ["loaf"], "{x} {z}");
+                } else {
+                    let all = ["blanket", "fish", "loaf", "sticks"];
+                    assert_eq!(held(&mut app), all, "{x} {z}");
+                }
+                app.world_mut().resource_mut::<WorldMirror>().set_changed();
+            }
+            let world = app.world_mut();
+            let mut poses = world.query::<(&ActorId, &BodyPoseState)>();
+            for (id, pose) in poses.iter(world) {
+                assert_eq!(pose.prays(), inside || id.0 == "verger", "{}", id.0);
+            }
+            let mirror = world.resource::<WorldMirror>();
+            let ilse = mirror.actor(&ActorId("ilse".into())).unwrap();
+            assert_eq!(ilse.holds, [ItemId("fish".into())]);
+        }
     }
 
     /// The whole cast holds a spark wallet; it must never render as carry.
