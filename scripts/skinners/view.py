@@ -10,22 +10,29 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "bellstand")]
 from build import PLACE  # noqa: E402
+from court import COURT, DECK  # noqa: E402
 from stage import *  # noqa: E402,F403
 
 VIEWS = {
     # Under the malt-house, at the mouth to the court: as the picture has it, only the other way round.
-    "lore": towards((143.6, 121.4), (116.0, 113.6), 9, 52),
-    "mouth": towards((137.6, 121.4), (112.0, 114.0), 11, 62),
-    "in": towards((165.0, 120.6), (134.0, 121.4), 2, 58),
+    "lore": towards((138.9, 121.5), (112.0, 119.4), 9, 60),
+    "mouth": towards((136.3, 121.3), (112.0, 117.4), 12, 62),
+    "in": towards((143.6, 121.4), (116.0, 118.6), 3, 58),
+    "malt": towards((160.4, 113.0), (143.0, 106.0), 0, 62),
+    "maltway": towards((153.6, 122.0), (146.0, 96.0), 0, 62),
     # From the lodge, from the fields of the wagon, and from the way in off the Gradine.
     "lodge": towards((134.0, 134.4), (112.0, 112.0), 10, 62),
-    "wagon": towards((133.2, 111.6), (108.0, 116.0), 9, 62),
+    "wagon": towards((133.2, 111.6), (108.0, 117.0), 9, 62),
     "gradine": towards((86.5, 106.6), (120.0, 122.0), 8, 58),
-    "heart": towards((108.1, 122.1), (134.0, 121.0), 8, 66),
+    "heart": towards((109.4, 120.4), (134.0, 121.0), 8, 66),
     "back": towards((117.0, 146.0), (122.0, 118.0), 8, 62),
     "south": towards((112.6, 93.6), (121.0, 124.0), 8, 62),
-    "over": towards((92.0, 146.0), (120.0, 118.0), -22, 58, 24.0),
+    "gallery": towards((129.6, 120.2), (124.0, 127.6), 18, 66),
+    "over": towards((99.0, 146.0), (121.0, 118.0), -24, 58, 24.0),
 }
+
+own["flags"] = material("flags", (1, 1, 1), raw("ilvane_flags"), raw("ilvane_flags_relief"), raw("ilvane_flags_wet"), mirror=0.15)
+own["dry"] = material("dry", (1, 1, 1), raw("ilvane_flags"), raw("ilvane_flags_relief"), mirror=0.1)
 
 if OPT["pack"]:
     rows = [row.split("\t") for row in Path(OPT["pack"]).with_suffix(".tsv").read_text().splitlines()]
@@ -35,8 +42,11 @@ if OPT["pack"]:
         up, column = np.zeros(len(p)), rows[0].index(name)
         for row in rows[1:]:
             if row[column]:
-                first_, last = map(int, row[column].split(","))
-                up[first_:last] = float(ground(*map(float, row[0].split(",")))) if "," in row[0] else lifted(row[0])
+                a, b = map(int, row[column].split(","))
+                if row[0] == "ground":
+                    up[a:b] = ground(p[a:b, 0], p[a:b, 2])
+                else:
+                    up[a:b] = float(ground(*map(float, row[0].split(",")))) if "," in row[0] else lifted(row[0])
         return up
 
     read_pack(PLACE, height, own)
@@ -44,6 +54,10 @@ soil((-60, 240), (-90, 230), 1.0, ((66, 186), (66, 176)))
 soil((66, 186), (66, 176), 0.5)
 terraces((40, 200), (40, 200))
 houses((112.0, 112.0), 150.0)
+# The boards over the open ground floor of the malt-house, which the game has.
+ring = next(b["polygon"] for b in gators.PLAN["buildings"] if b["id"] == "named_malt_house")
+boards = np.array([(x, 3.77 + lifted("named_malt_house"), z) for x, z in ring])
+mesh("boards", boards, None, boards[:, [0, 2]] / 2, np.full_like(boards, 0.20), np.array([(0, 1, 2), (0, 2, 3)]), own["oak"])
 church()
-people([(108.4, 121.6), (110.2, 123.4), (104.0, 118.2), (119.0, 135.4), (98.0, 112.6), (126.4, 122.0), (150.0, 117.6)])
+people([(105.4, 121.0), (110.2, 124.6), (104.0, 118.2), (119.0, 135.4), (98.0, 112.6), (126.6, 121.9), (125.0, 117.6), (128.6, 123.4), (152.0, 112.6), *((x, z, DECK + float(ground(*COURT) - ground(x, z))) for x, z in ((123.0, 116.2), (127.0, 126.2)))])
 shoot(VIEWS)

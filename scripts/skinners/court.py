@@ -4,7 +4,9 @@ one side, a tower of rough stone on the other, and between them a covered way wi
 By the plan of the city: X, Y over the street, Z. In the city that climbs the court falls three metres from end to end.
 So every part names the place it goes up with, and what stands on the ground there goes down below its own floor.
 """
-from math import atan2, cos, degrees, hypot, pi, sin
+import re
+from math import atan2, cos, degrees, hypot, pi, radians, sin
+from pathlib import Path
 
 import numpy as np
 
@@ -13,17 +15,28 @@ from porch import WICKER, basket, crate, flaked, straw, washed
 from tower import OAK, PALE, STONE
 from watch import LIME, RUBBLE, TILE, casement, framing, gable, pitch
 
-RUBBLE, LIME, TILE, OAK = (np.array(v) for v in (RUBBLE, LIME, TILE, OAK))
+RUBBLE, LIME, TILE = np.array(RUBBLE), np.array(LIME) * (0.97, 1.0, 1.08), np.array(TILE) * (0.80, 0.90, 0.95)
+WICKER = WICKER * (0.70, 0.70, 0.74)
+# Old oak that has never seen paint: greyer and lighter than at the Bellstand.
+OAK = np.array(OAK) * (1.50, 1.58, 1.68)
+# The clay under the lime, and lime that a hundred years of smoke and lye have been at.
+CLAY = np.array((0.36, 0.29, 0.22))
+OLD = LIME * (0.80, 0.78, 0.77)
 # How far down the ground lies at most under what stands on one floor.
 DEEP = -1.7
+# What goes up with this name has the height of the street under every corner of its own.
+GROUND = "ground"
 # The great piece of joinery, all on one level: the loft, the corner house, the covered way, the stair and the tower.
 COURT = (124.0, 122.0)
-LOFT = dict(x=(122.0, 131.6), z=(126.0, 132.4))
-CORNER = dict(x=(115.6, 122.0), z=(124.6, 132.4))
+# The loft is built square to the city and then turned about its corner by the corner house, so that its front looks to
+# the way in.
+LOFT = dict(x=(122.0, 131.2), z=(125.4, 130.0))
+LOFT_TURN = -14.0
+CORNER = dict(x=(115.6, 122.0), z=(124.6, 132.0))
 TOWER = dict(x=(118.4, 122.6), z=(103.7, 108.4))
-DECK, UPPER, EAVES, RISE = 4.0, 6.75, 9.4, 3.3
+DECK, UPPER, EAVES, RISE = 4.0, 6.75, 9.4, 3.0
 WAY = dict(x=(118.5, 121.3), eaves=6.25, rise=0.95)
-LANDING = dict(x=(121.3, 123.6), z=(113.7, 116.3))
+LANDING = dict(x=(121.3, 123.6), z=(114.6, 117.2))
 # The long side of the malt-house to the court, from its corner by the lodge, and where one goes in under it.
 MALT = (134.590, 125.238, -95.0)
 MOUTH = (-6.8, -1.0)
@@ -35,6 +48,8 @@ SOUTH, NORTH, EAST, WEST = 180.0, 0.0, 90.0, -90.0
 class Court(Mason):
     """The mason's tools, and a list of what goes up with which place."""
 
+    TILES = dict(Mason.TILES, flags=5.6, dry=5.6)
+
     def __init__(self):
         super().__init__(35)
         self.parts = []
@@ -42,6 +57,19 @@ class Court(Mason):
     def part(self, where):
         """What is made from here on goes up with one place of the plan, or with a house by its name."""
         self.parts.append((where, {name: len(b.p) for name, b in self.batches.items()}, len(self.solids)))
+
+    def turned(self, piece, pivot, turn):
+        """Make a piece square to the city, and then turn all of it about a place of the plan."""
+        first, solids = {name: len(b.p) for name, b in self.batches.items()}, len(self.solids)
+        piece(self)
+        c, s = cos(radians(turn)), sin(radians(turn))
+        m, o = np.array(((c, 0, s), (0, 1, 0), (-s, 0, c))), vec(pivot[0], 0, pivot[1])
+        for name, b in self.batches.items():
+            for i in range(first[name], len(b.p)):
+                b.p[i], b.n[i] = m @ (np.asarray(b.p[i]) - o) + o, m @ np.asarray(b.n[i])
+        for i in range(solids, len(self.solids)):
+            ring, low, high = self.solids[i]
+            self.solids[i] = ([(m @ (vec(q[0], 0, q[-1]) - o) + o)[[0, 2]] for q in ring], low, high)
 
     def stand(self, x, z, low, high):
         """An upright box that stops a body."""
@@ -61,7 +89,7 @@ def stained(seed, dark=0.5):
     return tone
 
 
-def window(k, f, u, v, cols=2, rows=3, deep=0.17, tone=0.6, shut=False):
+def window(k, f, u, v, cols=2, rows=3, deep=0.17, tone=0.6, shut=False, lit=False):
     """A window in a wall of timber and lime: a frame of oak, a sill and small panes in lead."""
     (a, b), (c, d) = u, v
     oak = OAK * tone
@@ -72,6 +100,11 @@ def window(k, f, u, v, cols=2, rows=3, deep=0.17, tone=0.6, shut=False):
     k.beam(f.at(a - 0.16, c - 0.12, 0.05), f.at(b + 0.16, c - 0.12, 0.05), 0.24, 0.07, oak * 1.1, chip=0.006)
     k.tint(k.glass, (1, 1, 1), 0)
     k.glass.face([f.at(x, y, -deep + 0.03) for x, y in ((a, c), (b, c), (b, d), (a, d))], f.z, [(0, 0), (1, 0), (1, 1), (0, 1)])
+    if lit:
+        # Somebody has a candle there, and half a curtain.
+        k.tint(k.glow, (0.20, 0.17, 0.13), 0)
+        m, y = (a + b) / 2, c + (d - c) * 0.62
+        k.glow.face([f.at(*p, -deep + 0.04) for p in ((m, c), (b, c), (b, y), (m, y))], f.z, [(0, 0), (1, 0), (1, 1), (0, 1)], tones=[0.8, 1.2, 0.7, 0.35])
     for i in range(1, cols):
         x = a + (b - a) * i / cols
         k.beam(f.at(x, c, -deep + 0.07), f.at(x, d, -deep + 0.07), 0.055, 0.05, oak * 0.9, up=f.z, chip=0, ends=False)
@@ -87,9 +120,22 @@ def window(k, f, u, v, cols=2, rows=3, deep=0.17, tone=0.6, shut=False):
                 k.beam(f.at(z, c - 0.02, 0.06), f.at(z, d + 0.02, 0.06), wide / 3 - 0.012, 0.03, oak * k.r.uniform(0.75, 1.2), up=f.z, chip=0)
 
 
-def lath(k, f, u, v, seed, holes=(), base=LIME, dark=0.5):
-    """A wall of lime on lath."""
-    k.wall(k.lime, f, u, v, base, holes, step=0.55, wet=0.7, tone=stained(seed, dark))
+def lath(k, f, u, v, seed, holes=(), base=OLD, dark=0.5, worn=0.0):
+    """A wall of lime on lath. With `worn` it has fallen off in places and one sees the clay."""
+    if not worn:
+        k.wall(k.lime, f, u, v, base, holes, step=0.55, wet=0.7, tone=stained(seed, dark))
+        return
+    k.wall(k.lime, f, u, v, CLAY, holes, step=0.8, wet=0.7, tone=stained(seed + 1, 0.3))
+
+    def keep(a, b):
+        """Off where a window is, and first by its sill and by the foot of the wall."""
+        hold = np.full(np.shape(a), 1.0 - worn) - 0.5 * np.exp(-(b - v[0]) / 0.35)
+        for a0, a1, b0, b1 in holes:
+            hold = np.where((a > a0 + 0.02) & (a < a1 - 0.02) & (b > b0 + 0.02) & (b < b1 - 0.02), -9.0, hold)
+            hold = hold - 0.45 * np.where((a > a0 - 0.2) & (a < a1 + 0.2) & (b < b0), np.exp(-(b0 - b) / 0.45), 0)
+        return hold
+
+    flaked(k, f, u, v, keep, base, seed, 0.17, 0.022)
 
 
 def stones(k, f, u, v, holes=(), tone=1.0, seed=3):
@@ -97,7 +143,7 @@ def stones(k, f, u, v, holes=(), tone=1.0, seed=3):
     k.wall(k.rubble, f, u, v, RUBBLE * tone, holes, step=0.6, tone=washed(seed, 1.2))
 
 
-def studs(k, f, u, v, step=1.15, tone=0.55, brace=True):
+def studs(k, f, u, v, step=1.6, tone=0.55, brace=True):
     """The timbers of such a wall, with a brace at either end."""
     n = max(2, round((u[1] - u[0]) / step))
     half, middle = (u[1] - u[0]) / 2, (u[0] + u[1]) / 2
@@ -189,7 +235,7 @@ def loft(k):
     for e, g in ((0, f.on(turn=-90)), (1, f.on(x=long, turn=90))):
         side = (0, deep) if e == 0 else (-deep, 0)
         stones(k, g.on(z=-0.02), side, (DEEP, DECK - 0.3), tone=0.7)
-    posts = [0.25, 3.05, 6.05, 9.2]
+    posts = [0.25, 3.05, 6.05, long - 0.4]
     for u in posts:
         g = f.on(x=u, z=-0.28)
         for y0, y1, w in ((DEEP, 0.35, 0.34), (0.35, 2.35, 0.26), (2.35, 2.62, 0.33)):
@@ -211,14 +257,14 @@ def loft(k):
     hall = f.on(z=-room)
     lights = [(1.0, 2.0), (5.2, 6.4)]
     way = (3.3, 4.2)
-    lath(k, hall, (0, long), (DECK, UPPER - 0.2), 21, [(a, b, 5.0, 6.15) for a, b in lights] + [(*way, DECK, 6.05)], LIME * 0.8)
+    lath(k, hall, (0, long), (DECK, UPPER - 0.2), 21, [(a, b, 5.0, 6.15) for a, b in lights] + [(*way, DECK, 6.05)], OLD * 0.8)
     for a, b in lights:
         window(k, hall, (a, b), (5.0, 6.15), 2, 3)
     k.slab(k.oak, hall.at(way[0], DECK, -0.12), hall.at(way[1], DECK, -0.12), hall.at(way[1], 6.05, -0.12), hall.at(way[0], 6.05, -0.12), hall.z, OAK * 0.3, 2, None)
     for x in way:
         k.beam(hall.at(x, DECK, 0.02), hall.at(x, 6.1, 0.02), 0.14, 0.16, OAK * 0.6, up=hall.z)
     studs(k, hall, (0, long), (DECK, UPPER - 0.2), 1.9, 0.5, False)
-    top = [0.12, 2.45, 4.85, 7.2, 9.48]
+    top = [0.12, 2.35, 4.6, 6.85, long - 0.12]
     for i, u in enumerate(top):
         k.beam(f.at(u, DECK, out - 0.14), f.at(u, UPPER - 0.28, out - 0.14), 0.20, 0.20, OAK * 0.68 * k.r.uniform(0.9, 1.1), up=f.z)
         # A carved head, and braces to both sides.
@@ -236,27 +282,27 @@ def loft(k):
     joists(k, (x0 + 0.1, x1 - 0.1), (z0 - out - 0.24, z0 + room), UPPER - 0.02, 0.62, "z", 0.62, 0.18)
     k.slab(k.oak, vec(x0, UPPER + 0.06, z0 - out), vec(x1, UPPER + 0.06, z0 - out), vec(x1, UPPER + 0.06, z0 + room), vec(x0, UPPER + 0.06, z0 + room), -UP, OAK * 0.35, 2, None)
     tall = [(0.95, 1.85), (3.05, 4.15), (5.45, 6.55), (7.75, 8.65)]
-    lath(k, up, (0, long), (UPPER, EAVES), 22, [(a, b, 7.35, 8.85) for a, b in tall])
-    studs(k, up, (0, long), (UPPER, EAVES), 1.2, 0.55)
-    for a, b in tall:
-        window(k, up, (a, b), (7.35, 8.85), 2, 4)
+    lath(k, up, (0, long), (UPPER, EAVES), 22, [(a, b, 7.35, 8.85) for a, b in tall], worn=0.62)
+    studs(k, up, (0, long), (UPPER, EAVES), 2.4, 0.62)
+    for i, (a, b) in enumerate(tall):
+        window(k, up, (a, b), (7.35, 8.85), 2, 4, lit=i == 2)
     # The end to the malt-house, which one sees first.
-    stones(k, end, (0, wide), (DEEP, DECK - 0.1), [(3.9, 4.7, 1.5, 2.45)], 0.92, 5)
-    casement(k, end, (3.9, 4.7), (1.5, 2.45), base=RUBBLE * 0.8, bars=True)
+    stones(k, end, (0, wide), (DEEP, DECK - 0.1), [(2.9, 3.7, 1.5, 2.45)], 0.92, 5)
+    casement(k, end, (2.9, 3.7), (1.5, 2.45), base=RUBBLE * 0.8, bars=True)
     k.beam(end.at(-0.05, DECK - 0.05, 0.05), end.at(wide + 0.05, DECK - 0.05, 0.05), 0.24, 0.26, OAK * 0.6, up=end.z)
     # Up there the gallery is open to this side too.
-    lath(k, end, (0, wide - room), (DECK, UPPER), 23, [(1.6, 2.7, 4.95, 6.2)])
-    studs(k, end, (0, wide - room), (DECK, UPPER), 1.2, 0.55)
+    lath(k, end, (0, wide - room), (DECK, UPPER), 23, [(1.6, 2.7, 4.95, 6.2)], worn=0.7)
+    studs(k, end, (0, wide - room), (DECK, UPPER), 2.1, 0.62, False)
     window(k, end, (1.6, 2.7), (4.95, 6.2), 3, 3)
     high = end.on(x=(out + 0.12) / 2)
     half = (wide + out + 0.12) / 2
     middle = high.on(x=wide / 2)
-    lath(k, high, (-(out + 0.12) / 2, wide + (out + 0.12) / 2), (UPPER, EAVES), 24, [(1.2, 2.2, 7.4, 8.7), (4.6, 5.6, 7.4, 8.7)])
-    window(k, high, (1.2, 2.2), (7.4, 8.7), 2, 4)
-    window(k, high, (4.6, 5.6), (7.4, 8.7), 2, 4, shut=True)
-    gable(k, k.lime, middle, half, EAVES, RISE, LIME * 0.92)
-    n = 6
-    framing(k, middle, half, UPPER, EAVES, [-half + 0.12 + (2 * half - 0.24) * i / n for i in range(n + 1)], RISE, 0.55)
+    lath(k, high, (-(out + 0.12) / 2, wide + (out + 0.12) / 2), (UPPER, EAVES), 24, [(0.7, 1.6, 7.4, 8.7), (3.2, 4.1, 7.4, 8.7)], worn=0.66)
+    window(k, high, (0.7, 1.6), (7.4, 8.7), 2, 4)
+    window(k, high, (3.2, 4.1), (7.4, 8.7), 2, 4)
+    gable(k, k.lime, middle, half, EAVES, RISE, OLD * 0.9)
+    n = 4
+    framing(k, middle, half, UPPER, EAVES, [-half + 0.12 + (2 * half - 0.24) * i / n for i in range(n + 1)], RISE, 0.62)
     ridge = (z0 - out - 0.12 + z1) / 2
     pitch(k, (x0 - 3.0, ridge), (x1, ridge), half, EAVES, RISE, 0.5, (0.0, 0.4), TILE * (1.0, 0.92, 0.88), 5)
     # The back, to the lane behind.
@@ -264,11 +310,11 @@ def loft(k):
     for a in (2.0, 6.6):
         casement(k, back, (a, a + 0.8), (1.6, 2.5), base=RUBBLE * 0.8, bars=True)
     rows = [(a, a + 0.95, y, y + 1.2) for a in (1.4, 4.4, 7.3) for y in (4.8, 7.5)]
-    lath(k, back, (0, long), (DECK - 0.1, EAVES), 25, rows)
+    lath(k, back, (0, long), (DECK - 0.1, EAVES), 25, rows, worn=0.6)
     for a, b, y0, y1 in rows:
         window(k, back, (a, b), (y0, y1), 2, 3, shut=y0 < 6)
-    studs(k, back, (0, long), (DECK - 0.1, UPPER), 1.2, 0.5)
-    studs(k, back, (0, long), (UPPER, EAVES), 1.2, 0.5)
+    studs(k, back, (0, long), (DECK - 0.1, UPPER), 1.6, 0.6)
+    studs(k, back, (0, long), (UPPER, EAVES), 1.6, 0.6)
     # What stops a body.
     k.stand((x0, x1), (z0 + deep, z1), DEEP, EAVES + 1.4)
     k.stand((x0, x1), (z0 - out - 0.05, z0 + deep), DECK - 0.26, DECK)
@@ -305,8 +351,8 @@ def corner(k):
     over = 0.32
     for g, w, seed, holes in ((f.on(z=over), wide, 31, [(1.1, 2.1, 7.7, 9.1), (4.1, 5.1, 7.7, 9.1)]), (west.on(z=over), long, 32, [(1.5, 2.5, 7.7, 9.1), (4.9, 5.9, 7.7, 9.1)]),
                               (back.on(z=over), wide, 33, [(2.6, 3.6, 7.7, 9.1)]), (facing(x1, z1, EAST).on(z=over), long, 34, [(6.35, 7.25, 7.7, 9.0)])):
-        lath(k, g, (-over, w + over), (high, eaves), seed, holes, LIME * 0.98)
-        studs(k, g, (-over, w + over), (high, eaves), 1.15, 0.55)
+        lath(k, g, (-over, w + over), (high, eaves), seed, holes, OLD, worn=0.58)
+        studs(k, g, (-over, w + over), (high, eaves), 1.75, 0.62)
         for a, b, c, d in holes:
             window(k, g, (a, b), (c, d), 2, 4, shut=seed == 32)
         for u in np.arange(0.2, w, 0.62):
@@ -315,9 +361,9 @@ def corner(k):
     middle = (x0 + x1) / 2
     half = wide / 2 + over
     for g in (facing(middle, z0 - over, SOUTH), facing(middle, z1 + over, NORTH)):
-        gable(k, k.lime, g, half, eaves, rise, LIME * 0.95)
-        framing(k, g, half, high, eaves, [-half + 0.1, half - 0.1], rise, 0.55)
-        for u in (-1.3, 0.0, 1.3):
+        gable(k, k.lime, g, half, eaves, rise, OLD * 0.95)
+        framing(k, g, half, high, eaves, [-half + 0.1, half - 0.1], rise, 0.62)
+        for u in (0.0,):
             k.beam(g.at(u, eaves, 0.03), g.at(u, eaves + rise * (1 - abs(u) / half) - 0.2, 0.03), 0.17, 0.09, OAK * 0.55, up=g.z, chip=0)
     pitch(k, (middle, z0 - over), (middle, z1 + over), half, eaves, rise, 0.45, (0.42, 0.42), TILE * (0.95, 0.88, 0.85), 8)
     k.stand((x0, x1), (z0, z1), DEEP, eaves + 1.6)
@@ -389,7 +435,7 @@ def way(k):
         k.beam(vec(x, DECK - 0.14, z0 - 0.3), vec(x, DECK - 0.14, z1 + 0.3), 0.28, 0.26, OAK * 0.58, cut=3.0)
     joists(k, (x0 - 0.08, x1 + 0.08), (z0 + 0.3, z1 - 0.3), DECK - 0.09, 0.8, "x", 0.5, 0.14)
     k.slab(k.oak, vec(x0, DECK - 0.03, z0), vec(x1, DECK - 0.03, z0), vec(x1, DECK - 0.03, z1), vec(x0, DECK - 0.03, z1), -UP, OAK * 0.32, 2, None)
-    for turn, x, holes in ((EAST, x1, ((113.9, 115.2, DECK, 5.95), (118.6, 119.5, 5.0, 5.7), (121.4, 122.3, 5.0, 5.7), (110.4, 111.3, 5.0, 5.7))),
+    for turn, x, holes in ((EAST, x1, ((114.8, 116.1, DECK, 5.95), (118.6, 119.5, 5.0, 5.7), (121.4, 122.3, 5.0, 5.7), (110.4, 111.3, 5.0, 5.7))),
                            (WEST, x0, ((110.4, 111.3, 5.0, 5.7), (115.0, 115.9, 5.0, 5.7), (119.8, 120.7, 5.0, 5.7)))):
         f = facing(x, 0, turn)
         s = -1 if turn == EAST else 1
@@ -451,8 +497,8 @@ def stair(k):
     balusters(k, (x1 - 0.12, z1 - 0.1), (x0 + wide - 0.06, z1 - 0.1), DECK)
     balusters(k, (x0 + 0.05, z0 + 0.1), (x1 - 0.1, z0 + 0.1), DECK)
     # The flight. It goes on below the ground, for that lies lower in the other city.
-    go, up, a, b = 0.28, 0.2, z0 + 0.1, z0 + 1.65
-    count = 19 + 4
+    go, up, a, b = 0.25, 0.21, z0 + 0.1, z0 + 1.65
+    count = 19 + 5
     for i in range(count):
         x, y = x1 + go * i, DECK - up * (i + 1)
         k.beam(vec(x + go / 2, y - 0.03, a - 0.04), vec(x + go / 2, y - 0.03, b + 0.04), go + 0.05, 0.06, OAK * 0.95 * k.r.uniform(0.75, 1.15), chip=0.008)
@@ -531,10 +577,10 @@ def mouth(k):
     stones(k, far.on(z=0.02), (0.0, INWARD), (DEEP, roof), (), 0.8, 66)
     # The posts and the lintel that frame the court.
     for u, s in ((u0, 1), (u1, -1)):
-        k.beam(f.at(u + 0.17 * s, DEEP, 0.10), f.at(u + 0.17 * s, 3.1, 0.10), 0.34, 0.34, OAK * 0.42, up=f.z, chip=0.02)
-        knee(k, f, u + 0.34 * s, 3.05, 0.10, 1.0 * s, 1.0, 0.24, 0.42)
+        k.beam(f.at(u + 0.17 * s, DEEP, 0.10), f.at(u + 0.17 * s, 3.2, 0.10), 0.34, 0.34, OAK * 0.42, up=f.z, chip=0.02)
+        knee(k, f, u + 0.34 * s, 3.14, 0.10, 1.0 * s, 1.0, 0.24, 0.42)
         k.stand(*sided(f, (u, u + 0.34 * s), (-0.07, 0.27)), DEEP, 3.1)
-    k.beam(f.at(u0 - 0.4, 3.27, 0.10), f.at(u1 + 0.4, 3.27, 0.10), 0.40, 0.42, OAK * 0.42, up=f.z, chip=0.025, cut=3.0)
+    k.beam(f.at(u0 - 0.4, 3.36, 0.10), f.at(u1 + 0.4, 3.36, 0.10), 0.40, 0.36, OAK * 0.42, up=f.z, chip=0.025, cut=3.0)
     k.beam(f.at(store, 3.70, 0.05), f.at(0.0, 3.70, 0.05), 0.36, 0.24, OAK * 0.5, up=f.z, cut=3.0)
     # More beams than the malt-house shows, for the floor over it bears wet grain.
     for z in (-1.7, -3.9, -6.1, -8.3):
@@ -657,7 +703,7 @@ def beamhouse(k, x, z, turn, seed=0):
     k.pole(a, b, 0.24, OAK * 0.62, n=9, thin=1.0)
     for s in (-1, 1):
         k.beam(f.at(0.10 * s, 0.95, -0.62), f.at(0.36 * s, -0.3, -0.75), 0.10, 0.10, OAK * 0.6, chip=0.006)
-    k.tint(k.paper, (0.62, 0.46, 0.34), 0.03)
+    k.tint(k.paper, (0.40, 0.29, 0.21), 0.03)
     axis = unit(b - a)
     up = np.cross(f.x, axis)
     up = up if up[1] > 0 else -up
@@ -665,8 +711,10 @@ def beamhouse(k, x, z, turn, seed=0):
     at = lambda t, e: a + (b - a) * t + (f.x * sin(e) + up * cos(e)) * (0.262 + 0.01 * sin(9 * t + 5 * e)) - UP * max(0, abs(e) - 1.5) * 0.16
     for i in range(5):
         for j in range(n):
-            t0, t1 = 0.12 + 0.13 * i, 0.12 + 0.13 * (i + 1)
-            e0, e1 = -2.1 + 4.2 * j / n, -2.1 + 4.2 * (j + 1) / n
+            t0, t1 = 0.20 + 0.12 * i, 0.20 + 0.12 * (i + 1)
+            # The hide is no roll: it hangs further down on one side and is narrow at its neck.
+            reach = lambda t: 1.25 + 0.45 * sin(3.4 * (t - 0.12)) + 0.10 * sin(23 * t + seed)
+            e0, e1 = ((-reach(t0) - 0.25 + 2 * reach(t0) * (j + d) / n) for d in (0, 1))
             m = (e0 + e1) / 2
             for s in (1, -1):
                 k.paper.face([at(t0, e0), at(t1, e0), at(t1, e1), at(t0, e1)], (f.x * sin(m) + up * cos(m)) * s, [(0, 0)] * 4, tones=[0.8 + 0.45 * cos(e) ** 2 for e in (e0, e0, e1, e1)])
@@ -729,8 +777,8 @@ def yard(k):
     pelts(k, 129.9, 118.3, 8)
     # Two wash the hides at the way in.
     k.part((130.4, 124.0))
-    f = Frame(130.4, 124.0)
-    k.barrel(f, 0.56, 0.52, OAK * 0.85, (0.34, 0.33, 0.30), 18)
+    f = Frame(130.4, 124.0, 0, -0.07)
+    k.barrel(f, 0.56, 0.58, OAK * 0.85, (0.34, 0.33, 0.30), 18)
     k.barrel(Frame(129.3, 124.55), 0.26, 0.42, OAK * 0.7, (0.30, 0.29, 0.26), 12)
     table(k, 125.9, 119.4, 100, seed=1)
     table(k, 116.6, 118.6, 82, 2.5, seed=2)
@@ -741,11 +789,11 @@ def yard(k):
     # Vats of lye by the tower, and the ash that goes into them.
     for x, z, r, h, c in ((123.9, 107.4, 0.62, 0.95, (0.30, 0.30, 0.27)), (124.0, 105.9, 0.55, 0.85, (0.36, 0.32, 0.24))):
         k.part((x, z))
-        k.barrel(Frame(x, z), r, h, OAK * 0.75, c, 18)
+        k.barrel(Frame(x, z, 0, -0.07), r, h + 0.07, OAK * 0.75, c, 18)
     k.part((125.6, 106.6))
     k.heap(k.lime, Frame(125.6, 106.6), (0.75, 0.6), 0.42, (0.42, 0.42, 0.44), seed=9)
     # Under the stair, where nobody can stand.
-    for x, z, s in ((124.6, 114.6, 0.7), (125.5, 114.7, 0.55)):
+    for x, z, s in ((124.6, 115.4, 0.7), (125.5, 115.5, 0.55)):
         k.part((x, z))
         crate(k, Frame(x, z), (-s / 2, s / 2), (0.0, s), (-s / 2, s / 2), OAK * 0.7)
         k.solid(Frame(x, z), (-s / 2, s / 2), (-s / 2, s / 2), (-0.5, s))
@@ -757,34 +805,249 @@ def yard(k):
 
 def lines(k):
     """The washing, and hides that dry over the heads of everybody."""
-    linen, grey, brown, wine = (0.80, 0.74, 0.62), (0.52, 0.52, 0.50), (0.60, 0.48, 0.34), (0.30, 0.10, 0.10)
-    line(k, (123.5, 3.95, 114.2), (131.2, 3.75, 125.5), [(0.20, 1.0, 1.05, brown), (0.33, 0.7, 0.85, linen), (0.43, 0.55, 0.7, linen), (0.55, 0.62, 0.95, linen), (0.68, 0.42, 0.6, grey), (0.76, 0.5, 0.8, wine), (0.88, 0.9, 1.0, brown)], 0.30, 5)
+    linen, grey, brown, wine = (0.66, 0.62, 0.57), (0.42, 0.42, 0.43), (0.42, 0.33, 0.25), (0.20, 0.06, 0.065)
+    line(k, (123.5, 4.0, 114.9), (130.7, 3.85, 127.0), [(0.20, 1.0, 1.05, brown), (0.33, 0.7, 0.85, linen), (0.43, 0.55, 0.7, linen), (0.55, 0.62, 0.95, linen), (0.68, 0.42, 0.6, grey), (0.76, 0.5, 0.8, wine), (0.88, 0.9, 1.0, brown)], 0.30, 5)
     line(k, (122.5, DECK + 2.0, 120.0), (122.4, DECK + 2.0, 125.2), [(0.3, 0.8, 0.8, linen), (0.6, 0.6, 0.7, grey)], 0.12, 6)
 
 
-def drain(k):
-    """The gutter down the middle of the court, each stone on the ground where it lies."""
-    points = [(133.6, 121.9), (127.2, 121.0), (121.4, 119.0), (113.6, 116.8)]
-    for (x0, z0), (x1, z1) in zip(points, points[1:]):
-        long = hypot(x1 - x0, z1 - z0)
-        n = round(long / 1.05)
-        turn = degrees(atan2(-(z1 - z0), x1 - x0))
-        for i in range(n):
-            t = (i + 0.5) / n
-            x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
-            k.part((x, z))
-            f = Frame(x, z, turn + k.r.uniform(-1.5, 1.5))
-            half = long / n / 2 - 0.01
-            for v0, v1, y, tone in ((-0.36, -0.13, 0.035, 0.62), (0.13, 0.36, 0.035, 0.62), (-0.13, 0.13, 0.006, 0.26)):
-                k.brick(f, (-half, half), (-0.12, y + k.r.uniform(-0.008, 0.008)), (v0, v1), STONE * np.array(tone * k.r.uniform(0.85, 1.12)), skip="d")
+# ---------------------------------------------------------------- the floor
+def courses():
+    """The stones in the picture of the wet flags, as src/city/ilvane/courses.rs has them: (from, to, where each begins)."""
+    text = (Path(__file__).resolve().parents[2] / "src/city/ilvane/courses.rs").read_text()
+    text = text[text.index("COURSES"):]
+    rows = re.findall(r"\(\s*\[([\d.]+), ([\d.]+)\],\s*&\[([^\]]*)\]", text)
+    return [(float(a), float(b), [float(v) for v in s.split(",") if v.strip()]) for a, b, s in rows]
+
+
+FLAGS_M = 5.6
+# The water goes down this way: from the terraces, across the court and in under the malt-house.
+GUTTER = ((107.6, 115.4), (113.6, 116.9), (121.4, 119.2), (127.2, 121.1), (133.6, 121.9), (139.4, 122.0), (144.9, 121.6))
+# Where the floor ends in the dirt.
+PAVED = ((146.2, 116.4), (134.0, 116.6), (133.6, 109.4), (128.6, 104.4), (118.2, 102.6), (111.0, 104.6), (105.6, 109.6), (102.6, 116.4), (103.0, 124.4), (107.4, 131.6), (113.4, 133.6),
+         (124.0, 133.4), (133.2, 132.6), (134.4, 126.6), (145.6, 127.4))
+
+
+def to_line(p, line):
+    """How far each point is from a line of corners."""
+    best = np.full(len(p), 1e9)
+    for a, b in zip(line, line[1:]):
+        a, b = np.array(a), np.array(b)
+        t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+        best = np.minimum(best, np.linalg.norm(p - a - t[:, None] * (b - a), axis=1))
+    return best
+
+
+def within(p, ring):
+    out = np.zeros(len(p), bool)
+    for (x0, z0), (x1, z1) in zip(ring, ring[1:] + ring[:1]):
+        out ^= ((z0 > p[:, 1]) != (z1 > p[:, 1])) & (p[:, 0] < (x1 - x0) * (p[:, 1] - z0) / ((z1 - z0) or 1e-9) + x0)
+    return out
+
+
+def paving(k):
+    """Wet flags that end raggedly in the dirt, with the gutter through them. Where a roof is, the flags are dry."""
+    r = np.random.default_rng(77)
+    mouth_ = Frame(*MALT)
+    # The courses lie across the way in.
+    turn = np.array(((mouth_.z[0], mouth_.z[2]), (mouth_.x[0], mouth_.x[2])))
+    middle = np.array((122.0, 119.0))
+    out = lambda q: (np.asarray(q, float) @ turn) + middle
+    c, s_ = cos(radians(LOFT_TURN)), sin(radians(LOFT_TURN))
+    o = (LOFT["x"][0], LOFT["z"][0])
+    houses = [[(b["x"][0] + 0.25, b["z"][0] + e), (b["x"][1] - 0.25, b["z"][0] + e), (b["x"][1] - 0.25, b["z"][1] - 0.25), (b["x"][0] + 0.25, b["z"][1] - 0.25)] for b, e in ((LOFT, 2.6), (CORNER, 0.25), (TOWER, 0.25))]
+    houses[0] = [(o[0] + c * (x - o[0]) + s_ * (z - o[1]), o[1] - s_ * (x - o[0]) + c * (z - o[1])) for x, z in houses[0]]
+    malt_ = [tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((-14, 0.0), (0.0, 0.0), (0.0, -14), (-14, -14))]
+    sides = [[tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((a, -0.2), (b, -0.2), (b, -INWARD), (a, -INWARD))] for a, b in ((MOUTH[0] - 4.2, MOUTH[0] - 0.25), (MOUTH[1] + 0.25, 0.0))]
+    ragged = lambda p: noise(np.stack([p[:, 0] * 0.35, p[:, 0] * 0, p[:, 1] * 0.35], 1), 61) * 1.4 + r.uniform(-0.25, 0.25, len(p))
+    for band in range(-4, 4):
+        shift = r.uniform(0, FLAGS_M)
+        for v0, v1, starts in courses():
+            cuts = np.concatenate([np.array(starts) + FLAGS_M * n for n in range(-5, 6)])
+            low, high = band * FLAGS_M + v0, band * FLAGS_M + v1
+            ends = np.append(cuts[1:], cuts[0] + 11 * FLAGS_M)
+            centre = out(np.stack([(cuts + ends) / 2 - shift, np.full(len(cuts), (low + high) / 2)], 1))
+            edge = to_line(centre, PAVED + PAVED[:1]) * np.where(within(centre, list(PAVED)), 1, -1) + ragged(centre)
+            there = (edge > 0) & (to_line(centre, GUTTER) > 0.36)
+            for ring in houses + sides:
+                there &= ~within(centre, ring)
+            roofed = within(centre, malt_)
+            # Stones that lie side by side go in one piece.
+            i = 0
+            while i < len(cuts):
+                if not there[i]:
+                    i += 1
+                    continue
+                j = i
+                while j + 1 < len(cuts) and there[j + 1] and roofed[j + 1] == roofed[i] and ends[j + 1] - cuts[i] < 1.7:
+                    j += 1
+                corners = np.array([(cuts[i], low), (ends[j], low), (ends[j], high), (cuts[i], high)])
+                at = out(corners - (shift, 0))
+                loose = min(edge[i:j + 1]) < 0.7
+                over = 0.028 if loose else 0.036
+                m = k.dry if roofed[i] else k.flags
+                m.brush, m.shift = np.array((1.25, 1.22, 1.18)) * (0.9 if loose else 1.0), np.zeros(2)
+                tones = 1 + 0.16 * noise(np.stack([at[:, 0] * 0.5, at[:, 0] * 0, at[:, 1] * 0.5], 1), 63)
+                uv = [(c[0], c[1] - band * FLAGS_M) for c in corners]
+                m.face([vec(p[0], over, p[1]) for p in at], UP, uv, tones=list(tones))
+                i = j + 1
+
+
+def gutter(k):
+    """Two rows of raised stones with the water between them. A stone is one of those in the picture."""
+    r = np.random.default_rng(78)
+    rows = [c for c in courses() if c[1] - c[0] > 0.24]
+    path = np.array(GUTTER)
+    long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    at = lambda s: np.array([np.interp(s, long, path[:, i]) for i in (0, 1)])
+    side = lambda s: (lambda d: np.array((-d[1], d[0])) / np.linalg.norm(d))(at(min(s + 0.6, long[-1])) - at(max(s - 0.6, 0)))
+    mouth_ = Frame(*MALT)
+    for e in (-1, 1):
+        s = 0.0
+        while s < long[-1] - 0.2:
+            v0, v1, starts = rows[r.integers(len(rows))]
+            n = r.integers(len(starts) - 1)
+            u0, u1 = starts[n], starts[n + 1]
+            t = min(s + max(0.4, u1 - u0) * r.uniform(1.0, 1.25), long[-1])
+            inner, outer = 0.13 + r.uniform(-0.012, 0.012), 0.40 + r.uniform(-0.02, 0.03)
+            q = [at(s + 0.008) + side(s) * e * inner, at(t - 0.008) + side(t) * e * inner, at(t - 0.008) + side(t) * e * outer, at(s + 0.008) + side(s) * e * outer]
+            under = (q[0] + q[2]) / 2 @ np.array((1, 0)) > mouth_.at(-3, 0, 0)[0]
+            m = k.dry if under else k.flags
+            m.brush, m.shift = np.array((1.35, 1.32, 1.28)) * r.uniform(0.8, 1.1), np.zeros(2)
+            high = 0.075 + r.uniform(-0.008, 0.01)
+            uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+            top = [vec(p[0], high - (0.018 if i > 1 else 0), p[1]) for i, p in enumerate(q)]
+            m.face(top, UP, uv)
+            for a, b, dark in ((0, 1, 0.42), (1, 2, 0.5), (2, 3, 0.7), (3, 0, 0.5)):
+                p, w = top[a], top[b]
+                way = np.cross(w - p, UP)
+                way = way if way @ ((p + w) / 2 - sum(top) / 4) > 0 else -way
+                m.face([p, w, w * (1, 0, 1), p * (1, 0, 1)], way, [(u0 + 0.05, v0 + 0.05), (u1 - 0.05, v0 + 0.05), (u1 - 0.05, v0 + 0.1), (u0 + 0.05, v0 + 0.1)], tones=[dark] * 4)
+            s = t
+    # The bed: stones that are always wet, and the water that stands on them here and there.
+    n = round(long[-1] / 0.45)
+    wet = np.array([0.5 + 1.1 * sin(0.9 * i) * sin(0.37 * i + 1) + r.uniform(-0.3, 0.3) for i in range(n + 1)])
+    for i in range(n):
+        s, t = long[-1] * i / n, long[-1] * (i + 1) / n
+        a, b, da, db = at(s), at(t), side(s), side(t)
+        m = k.dry if a[0] > mouth_.at(-3, 0, 0)[0] else k.flags
+        v0, v1, starts = rows[r.integers(len(rows))]
+        u0 = starts[r.integers(len(starts) - 1)]
+        m.brush, m.shift = np.array((0.80, 0.78, 0.74)) * r.uniform(0.75, 1.0), np.zeros(2)
+        m.face([vec(p[0], 0.022, p[1]) for p in (a - da * 0.17, b - db * 0.17, b + db * 0.17, a + da * 0.17)], UP, [(u0, v0), (u0 + 0.4, v0), (u0 + 0.4, v1), (u0, v1)])
+        w0, w1 = (np.clip(w, 0, 1) * 0.115 for w in (wet[i], wet[i + 1]))
+        if m is k.dry or max(w0, w1) < 0.02:
+            continue
+        # A pool of the picture is as smooth all over.
+        m.brush = np.array((0.62, 0.64, 0.64))
+        c = r.uniform(-0.03, 0.03, 2) + (0.99, 4.42)
+        off = 0.03 * sin(1.7 * i), 0.03 * sin(1.7 * (i + 1))
+        m.face([vec(p[0], 0.030, p[1]) for p in (a + da * (off[0] - w0), b + db * (off[1] - w1), b + db * (off[1] + w1), a + da * (off[0] + w0 + 1e-3))], UP,
+               [(c[0] - 0.08, c[1] - 0.05), (c[0] + 0.08, c[1] - 0.05), (c[0] + 0.08, c[1] + 0.05), (c[0] - 0.08, c[1] + 0.05)])
+
+
+# ---------------------------------------------------------------- under the malt-house
+def sack(k, f, r=0.27, high=0.62, base=(0.52, 0.42, 0.29), tied=True):
+    """A sack of barley that has sunk together, with its neck tied."""
+    k.tint(k.rope_batch, np.array(base), 0.10)
+    rings = [(r * 0.85, 0.0), (r * 1.06, high * 0.14), (r * 1.03, high * 0.42), (r * 0.88, high * 0.68), (r * 0.48, high * 0.86)]
+    k.lathe(k.rope_batch, f, rings + ([(0.055, high * 0.92), (0.05, high * 0.96), (0.11, high * 1.08), (0.0, high * 1.05)] if tied else [(0.0, high * 0.9)]), 11)
+
+
+def lying(k, x, z, y, turn, base=(0.50, 0.40, 0.28)):
+    """A full sack on its side."""
+    f = Frame(x, z, turn, y).on(y=0.19, pitch=90).on(y=-0.36)
+    k.tint(k.rope_batch, np.array(base), 0.12)
+    k.lathe(k.rope_batch, f, [(0.0, -0.01), (0.14, 0.0), (0.21, 0.10), (0.225, 0.36), (0.19, 0.60), (0.08, 0.70), (0.05, 0.73), (0.10, 0.80), (0.0, 0.79)], 10)
+
+
+def workbench(k):
+    """Somebody has a bench inside, by the wall, out of the rain."""
+    f = Frame(*MALT)
+    g = f.on(x=MOUTH[0] + 0.62, z=-5.4, turn=90)
+    p = g.o[[0, 2]]
+    table(k, p[0], p[1], degrees(atan2(-g.x[2], g.x[0])), 2.3, 0.8, 4)
+    for u, w, r, h, full in ((-1.75, 0.10, 0.36, 0.62, (0.42, 0.33, 0.22)), (1.7, 0.0, 0.30, 0.42, None)):
+        q = g.at(u, 0, w)[[0, 2]]
+        k.part(tuple(q))
+        basket(k, q[0], q[1], r, h, y=0.0, base=WICKER, full=full)
+        k.drum(Frame(*q), r, (-0.4, h))
+    # The stool that goes with it.
+    q = g.at(0.1, 0, 0.92)[[0, 2]]
+    k.part(tuple(q))
+    s = Frame(*q, 12)
+    k.beam(s.at(-0.42, 0.46, 0), s.at(0.42, 0.46, 0), 0.30, 0.06, OAK * 0.6)
+    for a in (-0.32, 0.32):
+        for b in (-0.1, 0.1):
+            k.beam(s.at(a, -0.2, b * 1.5), s.at(a, 0.44, b), 0.055, 0.055, OAK * 0.55, chip=0)
+    k.solid(s, (-0.42, 0.42), (-0.16, 0.16), (-0.4, 0.5))
+
+
+POSTS = ((143.0, 86.6), (142.2, 104.6), (150.4, 87.4), (149.6, 105.2), (148.7, 117.4), (157.6, 88.2), (156.8, 105.8), (156.0, 117.9))
+
+
+def malt(k):
+    """Malt Passage: the posts that bear the floors, warm sacks, and the hatch that they go up through."""
+    for i, (x, z) in enumerate(POSTS):
+        k.part("named_malt_house")
+        f = Frame(x, z, -5)
+        k.block(f, (-0.30, 0.30), (-1.2, 0.0), (-0.30, 0.30), np.array(PALE) * 0.5, chip=0.03, m=k.fine)
+        k.block(f, (-0.26, 0.26), (0.0, 0.42), (-0.26, 0.26), np.array(PALE) * 0.52, chip=0.03, m=k.fine)
+        k.beam(f.at(0, 0.42, 0), f.at(0, 3.30, 0), 0.30, 0.30, OAK * 0.42 * k.r.uniform(0.9, 1.1), up=f.x, chip=0.02)
+        for s in (-1, 1):
+            knee(k, f, 0.13 * s, 3.36, 0, 0.85 * s, 0.85, 0.17, 0.42)
+            knee(k, f.on(turn=90), 0.13 * s, 3.36, 0, 0.85 * s, 0.85, 0.17, 0.42)
+        k.solid(f, (-0.30, 0.30), (-0.30, 0.30), (-1.2, 3.4))
+    k.part("named_malt_house")
+    for row in ((0, 2, 5), (1, 3, 6), (4, 7)):
+        a, b = (np.array(POSTS[row[n]]) for n in (0, -1))
+        d = (b - a) / np.linalg.norm(b - a)
+        a, b = a - d * 1.6, b + d * 1.6
+        k.beam(vec(a[0], 3.47, a[1]), vec(b[0], 3.47, b[1]), 0.30, 0.28, OAK * 0.42, cut=2.8)
+    # The hatch, with a sack on its way up.
+    x, z = 146.2, 101.6
+    for s in (-1, 1):
+        k.beam(vec(x - 0.75, 3.55, z + 0.62 * s), vec(x + 0.75, 3.55, z + 0.62 * s), 0.14, 0.16, OAK * 0.6)
+        k.beam(vec(x + 0.62 * s, 3.55, z - 0.75), vec(x + 0.62 * s, 3.55, z + 0.75), 0.14, 0.16, OAK * 0.6)
+    k.rope([vec(x, 3.7, z), vec(x, 2.92, z)], 0.018)
+    sack(k, Frame(x, z, 30, 2.28), 0.24, 0.62)
+    # Lanterns, which make the grain look warmer than it is.
+    for x, z in ((149.6, 104.8), (148.7, 117.0)):
+        k.lantern(Frame(x - 0.35, z - 0.1, 10, 2.75), 0.2)
+        k.beam(vec(x, 2.78, z), vec(x - 0.42, 2.78, z - 0.1), 0.05, 0.06, OAK * 0.5, chip=0)
+    # Heaps of sacks against the posts.
+    for i, (x, z, turn) in enumerate(((143.6, 103.5, -5), (150.9, 104.1, 85), (150.0, 118.7, 0), (144.2, 87.8, -5), (157.8, 119.0, 20))):
+        k.part((x, z))
+        f = Frame(x, z, turn)
+        rows = ((-0.55, 0.0), (0.0, 0.0), (0.55, 0.0), (-0.28, 0.36), (0.28, 0.36), (0.0, 0.72))
+        for n, (a, y) in enumerate(rows if i != 3 else rows[:3]):
+            p = f.at(a + k.r.uniform(-0.04, 0.04), 0, k.r.uniform(-0.05, 0.05))
+            lying(k, p[0], p[2], y, turn + k.r.uniform(-7, 7) + (180 if n % 2 else 0), np.array((0.50, 0.40, 0.28)) * k.r.uniform(0.75, 1.1))
+        k.solid(f, (-0.80, 0.80), (-0.42, 0.42), (-0.5, 0.9))
+        for a, b in ((1.12, 0.12), (1.05, -0.45)):
+            p = f.at(a, 0, b)[[0, 2]]
+            k.part(tuple(p))
+            sack(k, Frame(*p, k.r.uniform(0, 90)), 0.25, 0.60, tied=b > 0)
+            k.drum(Frame(*p), 0.25, (-0.5, 0.55))
+    # Barley that has been turned, and what it is measured in.
+    x, z = 153.4, 101.4
+    k.part((x, z))
+    k.heap(k.lime, Frame(x, z, 15), (1.35, 0.95), 0.40, (0.62, 0.42, 0.20), seed=19)
+    k.barrel(Frame(x - 1.65, z + 0.3), 0.27, 0.34, OAK * 0.8, (0.62, 0.42, 0.20), 16)
+    k.beam(vec(x + 0.4, 0.3, z), vec(x + 1.3, 1.25, z + 0.5), 0.04, 0.04, OAK * 0.8, chip=0)
+    k.solids.append(([vec(x + a, z + b) for a, b in ((-1.1, -0.7), (1.1, -0.7), (1.1, 0.7), (-1.1, 0.7))], -0.4, 0.4))
 
 
 def build(k):
     k.part(COURT)
-    for piece in (loft, corner, tower, way, stair, lines):
+    k.turned(loft, (LOFT["x"][0], LOFT["z"][0]), LOFT_TURN)
+    for piece in (corner, tower, way, stair, lines):
         piece(k)
     k.part("named_malt_house")
     mouth(k)
     malting(k)
+    malt(k)
     yard(k)
-    drain(k)
+    workbench(k)
+    k.part(GROUND)
+    paving(k)
+    gutter(k)
