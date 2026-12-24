@@ -284,13 +284,14 @@ impl Frame {
 /// room behind the head than bare hair does, and among the bare heads a woman's knot of
 /// hair needs the most.
 fn chin(look: &AppearanceSnapshot) -> f32 {
-    match (look.headgear, look.build) {
-        (Headgear::Brim | Headgear::KettleHelm, _) => 0.146,
-        (Headgear::Hood, _) => 0.116,
-        (Headgear::Coif, Build::Female) => 0.110,
-        (Headgear::Coif, Build::Male) => 0.087,
+    use heads::Hat::*;
+    match heads::Hat::of(look) {
+        Some(Brim | Kettle) => 0.146,
+        Some(Knotted | Wrapped) => 0.130,
+        Some(Hood) => 0.116,
+        Some(Coif) => 0.087,
         // How far this head reaches behind the joint of its neck, hair and all.
-        (Headgear::None, _) => (heads::landmarks(face_index(look)).back - 0.026).max(0.087),
+        None => (heads::landmarks(face_index(look)).back - 0.026).max(0.087),
     }
 }
 

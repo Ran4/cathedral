@@ -9,7 +9,7 @@
 //! the head, the hat and the hands are meshes of their own.
 //!
 //! Everything visual is a **shared handle**: 14 dressed bodies in three details,
-//! 38 modelled heads with their portraits and matching skin ([`heads`]), 5 hats
+//! 38 modelled heads with their portraits and matching skin ([`heads`]), 6 hats
 //! and a pair of hands. The entire cast draws from that fixed set; the colours
 //! of a person's clothes are a number on the mesh.
 //!
@@ -327,11 +327,6 @@ pub(crate) struct BodyAssets {
     two_fingers_mesh: Handle<Mesh>,
     right_hand_mesh: Handle<Mesh>,
     itching: itch::Hands,
-    hood_mesh: Handle<Mesh>,
-    coif_mesh: Handle<Mesh>,
-    kerchief_mesh: Handle<Mesh>,
-    brim_mesh: Handle<Mesh>,
-    kettle_helm_mesh: Handle<Mesh>,
     portraits: [Portrait; FACE_COUNT],
     hood_material: Handle<StandardMaterial>,
     coif_material: Handle<StandardMaterial>,
@@ -355,28 +350,22 @@ impl BodyAssets {
         &self.portraits[face_index(appearance)]
     }
 
-    /// Mesh + material of the appearance's headgear, if any. The hood wears
+    /// Shape + material of the appearance's headgear, if any. The hood wears
     /// its own neutral cloth (not the outfit band): the shell is open-bottomed
     /// and needs a double-sided material.
     fn headgear_visual(
         &self,
         appearance: &AppearanceSnapshot,
-    ) -> Option<(Handle<Mesh>, Handle<StandardMaterial>)> {
-        match appearance.headgear {
-            Headgear::None => None,
-            Headgear::Hood => Some((self.hood_mesh.clone(), self.hood_material.clone())),
-            Headgear::Coif => {
-                let linen = match appearance.build {
-                    Build::Male => &self.coif_mesh,
-                    Build::Female => &self.kerchief_mesh,
-                };
-                Some((linen.clone(), self.coif_material.clone()))
-            }
-            Headgear::Brim => Some((self.brim_mesh.clone(), self.felt_material.clone())),
-            Headgear::KettleHelm => {
-                Some((self.kettle_helm_mesh.clone(), self.iron_material.clone()))
-            }
-        }
+    ) -> Option<(heads::Hat, Handle<StandardMaterial>)> {
+        use heads::Hat::*;
+        let hat = heads::Hat::of(appearance)?;
+        let material = match hat {
+            Hood => &self.hood_material,
+            Coif | Knotted | Wrapped => &self.coif_material,
+            Brim => &self.felt_material,
+            Kettle => &self.iron_material,
+        };
+        Some((hat, material.clone()))
     }
 }
 
@@ -435,7 +424,7 @@ pub(crate) fn setup_body_assets(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     clothes: Option<ResMut<Assets<figures::ClothesMaterial>>>,
-    poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
+    mut poses: Option<ResMut<Assets<SkinnedMeshInverseBindposes>>>,
 ) {
     // One picture round each head: the painted portrait in front, the sitter's
     // own skin and hair behind it, and ears and eyes beneath.
@@ -471,23 +460,19 @@ pub(crate) fn setup_body_assets(
         ..default()
     };
 
+    let heads = heads::Heads::new(&mut meshes, poses.as_deref_mut());
     let figures = figures::Figures::new(&asset_server, &mut meshes, clothes, poses);
     let [left_hand_mesh, right_hand_mesh] = figures.hands[0].clone();
     commands.insert_resource(BodyAssets {
         chapel: spare_shadow::ChapelAssets::new(&mut meshes, &mut materials),
         wood: limps::Wood::new(&mut meshes, &mut materials),
         figures,
-        heads: heads::Heads::new(&mut meshes),
+        heads,
         long_sleeve: meshes.add(idle_arms::long_sleeve()),
         left_hand_mesh,
         two_fingers_mesh: meshes.add(needle::two_fingers()),
         right_hand_mesh,
         itching: itch::Hands::new(&mut meshes),
-        hood_mesh: meshes.add(heads::hat(Headgear::Hood, Build::Male)),
-        coif_mesh: meshes.add(heads::hat(Headgear::Coif, Build::Male)),
-        kerchief_mesh: meshes.add(heads::hat(Headgear::Coif, Build::Female)),
-        brim_mesh: meshes.add(heads::hat(Headgear::Brim, Build::Male)),
-        kettle_helm_mesh: meshes.add(heads::hat(Headgear::KettleHelm, Build::Male)),
         portraits,
         hood_material: materials.add(shell(Color::srgb(0.30, 0.27, 0.24), 0.92, 0.0)),
         coif_material: materials.add(shell(Color::srgb(0.78, 0.74, 0.66), 0.90, 0.0)),
@@ -702,17 +687,20 @@ pub(super) fn spawn_body(
         .id();
     let headgear = assets
         .headgear_visual(appearance)
-        .map(|(mesh, material)| {
-            commands
-                .spawn((
-                    Name::new("Body headgear"),
-                    Mesh3d(mesh),
-                    MeshMaterial3d(material),
-                    Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
-                    fade.clone(),
-                    ChildOf(head),
-                ))
-                .id()
+        .map(|(hat, material)| {
+            let mut worn = commands.spawn((
+                Name::new("Body headgear"),
+                hat,
+                Mesh3d(assets.heads.hat(hat, false).clone()),
+                MeshMaterial3d(material),
+                Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
+                fade.clone(),
+                ChildOf(head),
+            ));
+            if let Some(skin) = assets.heads.drape(hat, head, torso) {
+                worn.insert(skin);
+            }
+            worn.id()
         });
 
     // Tobin wears his sleeves down. Leave a strip of wrist visible
@@ -5168,10 +5156,10 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         // Each sitter's head, bare and under a hat, and each class of dress for
         // both builds, standing, sitting and on a peg: all in three details. Then
-        // 2 hands near and far, 5 headgear, swaddle, wimple, stole, 2 palms,
+        // 2 hands and 6 hats near and far, swaddle, wimple, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + 3 * 3 * 14 + 21);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + 3 * 3 * 14 + 28);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

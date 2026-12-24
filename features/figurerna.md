@@ -32,11 +32,11 @@ kroppen är stela delar i leder, och händerna är klossar.
 ## Så är F1 gjord
 
 - `scripts/figures/trace_portraits.py` mäter de 38 målningarna (ögon, näsa, mun, öron, hårfäste, käklinje) och skriver
-  `measures.json`. `field.py` gör formen av måtten, `surface.py` nätet, `hats.py` de fem huvudbonaderna och
+  `measures.json`. `field.py` gör formen av måtten, `surface.py` nätet, `hats.py` de sex huvudbonaderna och
   `paint.py` bilden runt huvudet. `build_heads.py` kör alltihop i Blender och skriver `assets/figures/heads.bin` och
   `assets/textures/npc/heads/head_XX.ktx2`. Målningarna `face_XX.png` är fortfarande källan.
 - Varje huvud finns barhuvat och under hatt, i tre detaljnivåer (byts vid 10 och 32 m). Alla under hatt har samma
-  skalle ovanför brynen, så att fem hattar passar alla.
+  skalle ovanför brynen, så att sex hattar passar alla.
 - Hår och skägg hör till huvudet. Hårfärgen är målningens egen och lottas inte längre.
 - Ögonen är egna ytor. Filen har redan med hur lock och käke rör sig, men inget i spelet läser det förrän i F4.
 - `src/smart_actors/body/heads.rs` läser filen och väljer detaljnivå.
@@ -60,7 +60,10 @@ kroppen är stela delar i leder, och händerna är klossar.
 - **Axlarna är sänkta och rundade och armarna hänger lite böjda**, olika löst för olika personer
   (`PoseDeltas::at_ease`). Allt som tar över en arm börjar och slutar i den hållningen. Den som bär långt tar kortare
   steg.
-- **Kvinnor med linne på huvudet bär duk** som i lorebilden från Wickmarket. Männen har kvar mössan.
+- **Kvinnor med linne på huvudet bär duk**, i två varianter efter lorebilderna: knuten i nacken (Ilvanekapellet), eller
+  löst svept under hakan med en ände över axeln och ner på ryggen (Wickmarket). Den svepta ligger kvar på axlarna när
+  huvudet vrids. Prästinnor bär alltid den svepta, flickor alltid den knutna. Männen har kvar mössan.
+- **Alla huvudbonader har en enkel form** för den som står mer än 14 m bort, och skuggan i vecken följer med som färg.
 - De som sitter har en egen kropp där kjolen ligger över låren, och Cobb en där höger smalben saknas.
 - Kvar: egna proportioner för barn, gamla och kraftiga. Några särskilda handformer (nålen, kliandet, mödrarnas händer)
   är fortfarande de gamla.

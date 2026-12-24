@@ -1,4 +1,4 @@
-"""Model, paint and pack the 38 heads and the five hats of the town.
+"""Model, paint and pack the 38 heads and the six hats of the town.
 
     nice blender --background --threads 4 --python scripts/figures/build_heads.py
     nice blender --background --threads 4 --python scripts/figures/build_heads.py -- --only 4,7 --no-pack
@@ -32,14 +32,19 @@ DETAILS = ("near", "mid", "far")
 EYE_Y, MIDDLE_F = 124.0, -3.0
 
 
-def block(mesh, down=0.0):
-    """One mesh: counts, then positions (1/100 mm), normals, picture, movement and triangles."""
+def block(mesh, down=0.0, shade=None):
+    """One mesh: counts, then positions (1/100 mm), normals, picture, movement and triangles.
+
+    A hat has no lids to move. It keeps the shade in its folds there, and in the jaw's place how
+    much of the way it goes with the shoulders. Its linen may hang far down the back, so its
+    positions are kept to 1/50 mm."""
+    fine = 100 if shade is None else 50
     P = np.column_stack([-mesh.P[:, 0], mesh.P[:, 1] + EYE_Y - down, MIDDLE_F - mesh.P[:, 2]])
     N = np.column_stack([-mesh.N[:, 0], mesh.N[:, 1], -mesh.N[:, 2]])
     v = len(P)
-    assert v < 65536 and np.abs(P).max() < 327
+    assert v < 65536 and np.abs(P).max() * fine < 32700
     out = np.zeros(v, dtype=[("p", "<i2", 3), ("n", "i1", 3), ("eye", "u1"), ("uv", "<u2", 2), ("move", "i1", 4)])
-    out["p"] = np.round(P * 100)
+    out["p"] = np.round(P * fine)
     out["n"] = np.round(np.clip(N, -1, 1) * 127)
     # A hat's cloth repeats, so its picture coordinates are kept to 1/8192 over 0..8.
     wrap = mesh.uv.min() < -1e-6 or mesh.uv.max() > 1 + 1e-6
@@ -47,7 +52,7 @@ def block(mesh, down=0.0):
     assert uv.max() < 8
     out["uv"] = np.round(uv * (8192 if wrap else 65535))
     # How a closing lid carries the vertex (1/8 mm down and forward), and how it follows the jaw.
-    out["move"][:, 0] = np.round(np.clip(mesh.move[:, 0] * 8, -127, 127))
+    out["move"][:, 0] = np.round(np.clip(mesh.move[:, 0] * 8, -127, 127) if shade is None else shade * 127)
     out["move"][:, 1] = np.round(np.clip(mesh.move[:, 1] * 8, -127, 127))
     out["move"][:, 2] = np.round(np.clip(mesh.move[:, 2], 0, 1) * 127)
     out["eye"] = mesh.move[:, 3] > 0.5
@@ -92,8 +97,11 @@ def main(argv):
                 if detail == "near" and not covered:
                     marks.append(landmarks(h, mesh))
         print("modelled", index, flush=True)
-    for name in ("hood", "coif", "brim", "kettle", "kerchief"):
-        blocks.append(block(hats.HATS[name](), down=119.0))
+    for name in ("hood", "coif", "brim", "kettle", "knotted", "wrapped"):
+        near = hats.HATS[name]()
+        for mesh in (near, hats.simpler(near, 420 if name == "wrapped" else 260)):
+            blocks.append(block(mesh, 119.0, hats.hollows(mesh)))
+            print(name, len(mesh.P), "vertices", len(mesh.T), "triangles", flush=True)
     at = len(MAGIC) + 8 + 20 * COUNT + 4 * (len(blocks) + 1)
     offsets = [at]
     for b in blocks:

@@ -626,8 +626,16 @@ pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32) -> Vec2 {
     let chest = rest_pose(&build_scales(appearance.build), 1.0).torso.scale;
     let (sin, cos) = pitch.sin_cos();
     let depth = |p: &Vec2| p.x * chest.y * sin + p.y * chest.z * cos;
+    // The end of a linen thrown over the shoulder comes between.
+    static LINEN: LazyLock<Vec<Vec2>> =
+        LazyLock::new(|| heads::linen_on_the_back().iter().map(|p| p.yz()).collect());
+    let linen: &[Vec2] = match heads::Hat::of(appearance) {
+        Some(heads::Hat::Wrapped) => &LINEN,
+        _ => &[],
+    };
     *BACKS[form.class * 2 + usize::from(form.male)]
         .iter()
+        .chain(linen)
         .max_by(|a, b| depth(a).total_cmp(&depth(b)))
         .unwrap()
 }
@@ -649,6 +657,7 @@ pub(crate) fn pick_detail(
     people: Query<(&GlobalTransform, &BodyRig)>,
     mut bodies: Query<&mut BodyForm>,
     mut heads: Query<&mut heads::HeadForm>,
+    hats: Query<&heads::Hat>,
     mut meshes: Query<&mut Mesh3d>,
 ) {
     let (Some(assets), Ok(camera)) = (assets, cameras.single()) else {
@@ -676,8 +685,14 @@ pub(crate) fn pick_detail(
                     mesh.0 = assets.figures.mesh(*form);
                 }
             }
+            let far = detail != heads::Detail::Near;
+            if let Some(hat) = rig.headgear
+                && let (Ok(kind), Ok(mut mesh)) = (hats.get(hat), meshes.get_mut(hat))
+            {
+                mesh.set_if_neq(Mesh3d(assets.heads.hat(*kind, far).clone()));
+            }
             // A hand that is doing something has a shape of its own. Leave it.
-            let far = usize::from(detail != heads::Detail::Near);
+            let far = usize::from(far);
             for (side, palm) in [rig.left_palm, rig.right_palm].into_iter().enumerate() {
                 if let Ok(mut mesh) = meshes.get_mut(palm)
                     && mesh.0 == assets.figures.hands[1 - far][side]

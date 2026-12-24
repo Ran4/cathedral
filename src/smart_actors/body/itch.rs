@@ -30,6 +30,8 @@ enum Target {
 #[derive(Debug)]
 pub(super) struct Habit {
     gear: Headgear,
+    /// In linen that leaves no way in at the nape.
+    wrapped: bool,
     /// Over the hair of this head, from the joint of the neck.
     crown: f32,
     poor: bool,
@@ -51,6 +53,7 @@ impl Habit {
     pub(super) fn new(look: &AppearanceSnapshot, seed: u32) -> Self {
         Self {
             gear: look.headgear,
+            wrapped: heads::Hat::of(look) == Some(heads::Hat::Wrapped),
             crown: heads::landmarks(face_index(look)).crown,
             poor: look.outfit == OutfitClass::Poor,
             phase: hash01(seed, 93),
@@ -82,6 +85,11 @@ impl Habit {
         }
         let target =
             [Target::Armpit, Target::Crown, Target::Nape][((cycle + (seed >> 24)) % 3) as usize];
+        let target = if self.wrapped && target == Target::Nape {
+            Target::Crown
+        } else {
+            target
+        };
         let t = (age - CONTACT).clamp(0., RUB);
         let rate = 3.88 + 0.24 * hash01(seed ^ cycle, 94);
         let stroke = (t * TAU * rate).sin() * smoothstep(0., 0.10, t.min(RUB - t));

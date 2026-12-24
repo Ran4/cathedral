@@ -272,8 +272,15 @@ fn contact(w: &World, e: Entity) {
             .collect()
     };
     let nearest = |points: Vec<Vec3>| points.into_iter().map(gap).fold(f32::INFINITY, f32::min);
-    let back = nearest(part(figures::Piece::Trunk));
+    // Whoever wraps herself in linen has it between her back and the wall.
+    let linen = rig.headgear.map_or(vec![], |hat| heads::worn(w, hat));
+    let back = part(figures::Piece::Trunk)
+        .into_iter()
+        .chain(linen.iter().filter(|(share, _)| *share > 0.98).map(|&(_, p)| p));
+    let back = nearest(back.collect());
     assert!(back.abs() < 0.001, "the back is {back} m off the wall");
+    let linen = nearest(linen.into_iter().map(|(_, p)| p).collect());
+    assert!(linen >= -0.002, "the hat cuts through by {} m", -linen);
     for of in [
         figures::Piece::LeftArm,
         figures::Piece::RightArm,
@@ -282,10 +289,8 @@ fn contact(w: &World, e: Entity) {
         let clear = nearest(part(of));
         assert!(clear >= -0.002, "{of:?} cuts through by {} m", -clear);
     }
-    for entity in std::iter::once(rig.head).chain(rig.headgear) {
-        let clear = nearest(vertices(w, entity).collect());
-        assert!(clear >= -0.002, "{entity:?} cuts through by {} m", -clear);
-    }
+    let clear = nearest(vertices(w, rig.head).collect());
+    assert!(clear >= -0.002, "the head cuts through by {} m", -clear);
     // The left boot belongs to the left leg, the right one to the shin that a peg replaces.
     let boots = [figures::Piece::LeftLeg, figures::Piece::RightShin];
     for (i, foot) in rig.feet.into_iter().enumerate() {
