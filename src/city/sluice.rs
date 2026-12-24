@@ -249,6 +249,7 @@ pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::Chim
         seed: super::stable_hash(&format!("smoke-{HOUSE}-{k}")) & !3,
         early: false,
         cold: false,
+        size: 1.0,
     })
 }
 

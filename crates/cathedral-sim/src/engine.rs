@@ -795,6 +795,9 @@ pub struct ActorMotion {
 pub struct LampView {
     pub position_m: Vec3,
     pub lit: bool,
+    /// The one of its square that is left dark tonight, for Saint Belwyn the Unlit. It is
+    /// so from the Lamplight bell to the Kindling, before anybody has come with the taper.
+    pub belwyn: bool,
     /// The square the post stands in, e.g. `"The Wickmarket"`.
     pub square: String,
 }
@@ -1696,6 +1699,7 @@ impl Engine {
         world.nav = config.nav.clone();
         if let Some(nav) = &world.nav {
             round.lay_bread_line(nav);
+            crate::dogs::rehome(&mut world.dogs, nav);
         }
         world.shelters = config.shelters.clone();
         world.places.reindex();
@@ -2358,7 +2362,8 @@ impl Engine {
                 self.conversation.forget(&departed);
             }
             // The lamp channel (M7): republish the set exactly when a lamp
-            // changed — the seed, a lighting, the dawn snuff.
+            // changed — the seed, the dusk's choice of the dark ones, a lighting,
+            // the dawn snuff.
             if self.round.lamp_revision() != self.lamp_revision_sent {
                 self.lamp_revision_sent = self.round.lamp_revision();
                 out.push(EngineMessage::Lamps {
@@ -2366,9 +2371,11 @@ impl Engine {
                         .round
                         .lamps()
                         .iter()
-                        .map(|lamp| LampView {
+                        .enumerate()
+                        .map(|(index, lamp)| LampView {
                             position_m: lamp.position,
                             lit: lamp.lit,
+                            belwyn: self.round.is_belwyns_lamp(index),
                             square: lamp.square.clone(),
                         })
                         .collect(),

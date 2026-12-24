@@ -7452,6 +7452,77 @@ fn a_reflection_out_at_the_save_happens_once_and_nobody_reflects_twice() {
     assert_eq!(a.engine.night().totals().0, c.engine.night().totals().0);
 }
 
+// -------------------------------------------------------------- Belwyn's lamp
+
+/// The game is told which lamp of each square stays dark tonight as soon as the bell has
+/// opened the night, before any other is lit, and a save keeps it.
+#[test]
+fn the_lamps_left_dark_for_belwyn_are_told_and_kept_by_a_save() {
+    fn dark(city: &mut City) -> Vec<(String, Vec3)> {
+        let mut sets = Vec::new();
+        for _ in 0..3 {
+            for message in city.step(Vec::new()) {
+                if let EngineMessage::Lamps { lamps } = message {
+                    sets.push(lamps);
+                }
+            }
+        }
+        let set = sets.pop().expect("the lamps are told of");
+        assert!(set.len() > 15 && set.iter().all(|lamp| !lamp.lit));
+        let dark = set.into_iter().filter(|lamp| lamp.belwyn);
+        dark.map(|lamp| (lamp.square, lamp.position_m)).collect()
+    }
+    let mut a = City::new(Office::Lamplight, FAR_CORNER);
+    let told = dark(&mut a);
+    let squares: BTreeSet<&String> = told.iter().map(|(square, _)| square).collect();
+    assert_eq!((told.len(), squares.len()), (5, 5), "{told:?}");
+    let mut c = City::restored(&a.capture(), a.spatial_seq).expect("restores");
+    assert_eq!(dark(&mut c), told);
+    // By day all of them are alike.
+    let mut morning = City::new(Office::Dayspring, FAR_CORNER);
+    assert!(dark(&mut morning).is_empty());
+}
+
+// -------------------------------------------------------------- an older save
+
+/// A save holds where each dog belongs. One that has been given another place since, or
+/// another leash, is there as soon as the save is loaded, wherever in its old streets it
+/// was, and takes its walks from there. The rest of the pack goes on from where it was.
+#[test]
+fn a_dog_from_an_old_save_belongs_where_the_pack_has_it_now() {
+    fn is_sedge(dog: &cathedral_sim::dogs::Dog) -> bool {
+        dog.id.as_str() == "dog_coswald"
+    }
+    let pack = cathedral_sim::dogs::seed_pack(&assets().nav);
+    let home = pack.iter().find(|dog| is_sedge(dog)).expect("the wolfhound");
+    let mut a = City::beside_ilse();
+    let dogs = &mut a.engine.world_mut().dogs;
+    let sedge = dogs.iter_mut().find(|dog| is_sedge(dog)).expect("the wolfhound");
+    // As it was in the saves until 2026-12-24.
+    sedge.base = Vec3::new(249.4, home.base.y, 129.5);
+    sedge.leash_m = 32.0;
+    a.step_seconds = WALK_STEP;
+    for _ in 0..150 {
+        a.step(Vec::new());
+    }
+    let dogs = &a.engine.world().dogs;
+    assert!(dogs.iter().any(|dog| !is_sedge(dog) && dog.position_m != dog.base));
+
+    let mut c = City::restored(&a.capture(), a.spatial_seq).expect("restores");
+    assert_eq!(c.engine.world().dogs.len(), dogs.len());
+    for (old, now) in dogs.iter().zip(&c.engine.world().dogs) {
+        assert_eq!(now, if is_sedge(old) { home } else { old });
+    }
+    c.step_seconds = WALK_STEP;
+    let mut farthest: f64 = 0.0;
+    for _ in 0..300 {
+        c.step(Vec::new());
+        let sedge = c.engine.world().dogs.iter().find(|dog| is_sedge(dog));
+        farthest = farthest.max(sedge.expect("the wolfhound").position_m.distance(home.base));
+    }
+    assert!(farthest > 1.0, "it never set off");
+}
+
 // ------------------------------------------------------------------ refusals
 
 #[test]

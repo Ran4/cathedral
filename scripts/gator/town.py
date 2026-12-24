@@ -172,6 +172,8 @@ class Town:
             elif material == "plaster" and base < 0.1:
                 self.wall("fieldstone", ring, base, 0.65, holes, paint, eave, False)
                 self.wall("plaster", ring, 0.65, eave, holes, paint, eave, True)
+                if self.new:
+                    self.course(ring, 0.65, holes, paint)
             else:
                 self.wall("plaster" if timbered else material, ring, base, eave, holes, paint, eave, True)
                 if timbered:
@@ -222,6 +224,20 @@ class Town:
                           [(x / 7 + shift[0], y / 7 + shift[1]) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))],
                           (1,) * 4 if self.new else [grime(y) for y in (y0, y0, y1, y1)],
                           list(zip((y0, y0, y1, y1), runs)))
+
+    def course(self, ring, top, holes, paint):
+        """`add_course` of gator.rs, without the ends beside a door."""
+        mesh = self.mesh("fieldstone")
+        profile, shades = [(0.0, -0.085), (0.045, -0.065), (0.045, -0.015), (0.0, 0.02)], (0.45, 0.95, 1.05)
+        for e, a, d, n, long in self.edges(ring):
+            gaps = sorted((o["at"] - o["w"] / 2, o["at"] + o["w"] / 2) for o in holes[e] if o["y"] - o["h"] / 2 < top < o["y"] + o["h"] / 2)
+            for (_, x0), (x1, _) in zip([(0, 0.0)] + gaps, gaps + [(long, 0)]):
+                for (p, y0), (q, y1), shade in zip(profile, profile[1:], shades):
+                    mesh.colour = (*(shade * v for v in paint["fieldstone"][:3]), paint["fieldstone"][3])
+                    pts = [a + d * (x0 - p) + n * p, a + d * (x1 + p) + n * p, a + d * (x1 + q) + n * q, a + d * (x0 - q) + n * q]
+                    high = [top + y0, top + y0, top + y1, top + y1]
+                    mesh.quad([(v[0], y, v[1]) for v, y in zip(pts, high)], (n[0] * (y1 - y0), p - q, n[1] * (y1 - y0)),
+                              [(x / 7, y / 7) for x, y in zip((x0, x1, x1, x0), high)], (1,) * 4, [(y, 0) for y in high])
 
     def soffit(self, inner, outer, y, paint):
         mesh = self.mesh("plaster")

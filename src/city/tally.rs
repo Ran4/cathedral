@@ -109,6 +109,7 @@ pub(super) fn chimneys() -> impl Iterator<Item = smoke::ChimneyAnchor> {
             seed: stable_hash(&format!("smoke-{HOUSE}-{k}")) & !3,
             early: false,
             cold: false,
+            size: 1.0,
         })
 }
 

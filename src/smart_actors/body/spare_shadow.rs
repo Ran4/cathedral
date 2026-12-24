@@ -36,6 +36,7 @@ pub(super) struct ChapelAssets {
     stole: Handle<Mesh>,
     palms: [Handle<Mesh>; 2],
     linen: Handle<StandardMaterial>,
+    veil: Handle<StandardMaterial>,
 }
 
 impl ChapelAssets {
@@ -48,6 +49,13 @@ impl ChapelAssets {
             linen: materials.add(StandardMaterial {
                 perceptual_roughness: 0.91,
                 reflectance: 0.22,
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            }),
+            veil: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.62, 0.58, 0.50),
+                perceptual_roughness: 0.90,
                 double_sided: true,
                 cull_mode: None,
                 ..default()
@@ -104,7 +112,7 @@ pub(super) fn dress(
     let wimple = part(
         "Linen wimple",
         &kit.wimple,
-        &assets.coif_material,
+        &kit.veil,
         Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
         rig.head,
     );
