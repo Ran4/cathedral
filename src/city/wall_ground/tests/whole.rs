@@ -1,12 +1,13 @@
 //! One pass over the whole ring. Every fault is listed with its place, its
 //! measure and its limits, and only then does the test fail.
 
-use super::{Rect, *};
+use super::{Rect, mechanisms::Works, *};
 use crate::{
     city::{self, WindowGlassMaterial, gates::GateLeaf},
     controller::CollisionWorld,
 };
 use bevy::prelude::*;
+use cathedral_sim::Office;
 use std::fmt::Debug;
 
 /// The slope the footing solver counts as too steep for a street.
@@ -162,6 +163,14 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
             f64::from(eave - walk),
             [3., 9.5],
         );
+        let shaft = fit
+            .skirts
+            .iter()
+            .filter(|wall| wall.face.part == tower.part);
+        for [_, y, _] in shaft.flat_map(|wall| wall.top) {
+            let at = (tower.part, center);
+            out.check("shaft to its lid", at, f64::from(y - eave), [0.; 2]);
+        }
     }
 
     for (gate, seat) in fit.gates.iter().zip(&plan.gates) {
@@ -234,15 +243,12 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
         for [x, y, z] in gear.hinges().map(|p| p.map(f64::from)) {
             out.check("threshold", (id, x, z), y - land(x, z), [-0.01, 0.01]);
         }
-        for travel in [Travel::IntoCity, Travel::OutOfCity] {
-            let wagon = load(line);
-            let open = gate.crossing(wagon, travel, OPEN).unwrap();
-            let least = open.side_m.min(open.leaf_m).min(open.overhead_m);
-            out.check("open gate", (id, travel), least, [0.1, 20.]);
-            let shut = gate.crossing(wagon, travel, SHUT).unwrap();
-            let holds = !shut.fits_pose() && shut.barrier_active;
-            out.check("shut gate", (id, travel), holds.into(), [1.; 2]);
+        let [mut open, mut shut] = [Office::Dayspring, Office::Kindling].map(Works::at);
+        for load in [wagon(line), timber(line)] {
+            out.check("open gate", (id, load), open.clear(gear, load), [0.1, 20.]);
         }
+        let holds = shut.clear(gear, foot(line)) < 0. && shut.barred(gear) && !open.barred(gear);
+        out.check("shut gate", id, holds.into(), [1.; 2]);
     }
     out
 }
@@ -272,12 +278,24 @@ fn the_whole_ring_stands_and_every_fault_is_listed() {
         let [mut stone, mut walk] = [(); 2].map(|()| city::MeshData::default());
         fit.append_mesh(&mut stone, &mut walk);
         // Each of the 24 towers has a stone lid of two triangles.
+        let ends = |cap: &WalkCap| cap.ends.iter().filter(|&&end| end).count();
+        let walks: usize = fit.caps.iter().map(|cap| 8 + 2 * ends(cap)).sum();
         for (what, mesh, triangles) in [
-            ("drawn stone", &stone, fit.stats.skirt_triangles + 48),
-            ("drawn walk", &walk, fit.stats.cap_triangles - 48),
+            ("drawn stone", &stone, 2 * fit.skirts.len() + 48),
+            ("drawn walk", &walk, walks),
         ] {
             let drawn = mesh.indices.len() as f64 / 3.;
             result.check(what, "ring", drawn, [triangles as f64; 2]);
+        }
+        // The lids come last.
+        let first = stone.positions.len() - 24 * 6;
+        let corners = stone.positions[first..].iter().zip(&stone.normals[first..]);
+        let towers = fit.solids.iter();
+        let towers = towers.filter(|solid| matches!(solid.part, Part::Tower(_)));
+        for (tower, (at, normal)) in towers.flat_map(|tower| [tower; 6]).zip(corners) {
+            let over = f64::from(at[1] - tower.eave_y.unwrap());
+            result.check("lid on its shaft", tower.part, over, [0.; 2]);
+            result.check("lid looks up", tower.part, (normal[1] > 0.).into(), [1.; 2]);
         }
         for (what, [low, high]) in &result.range {
             eprintln!(

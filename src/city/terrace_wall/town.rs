@@ -201,7 +201,6 @@ pub(super) fn walls(lines: &[Vec<Xz>], houses: &[Vec<Xz>]) -> Vec<TerraceWall> {
         line: line.clone(),
         ends: [true, false].map(|first| meets(lines, number, first, houses)),
         buttresses: Vec::new(),
-        open: Vec::new(),
     };
     lines.iter().enumerate().map(wall).collect()
 }
@@ -749,7 +748,6 @@ fn free(
     let piece = &own[if end == 0 { 0 } else { own.len() - 1 }];
     match walls[number].ends[end] {
         End::Post => true,
-        End::Open => false,
         End::House(_) if piece.edge != Edge::Rail => false,
         End::House(_) | End::On(_) => {
             let leg = &legs[number][piece.leg];

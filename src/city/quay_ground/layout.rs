@@ -16,37 +16,6 @@ pub(crate) struct Landing {
     pub cut: [Xz; 2],
 }
 
-impl Landing {
-    /// Reservation centreline to the outside of the host's gate seat.
-    /// No graph edge, route permission, collision decision or new NPC goal.
-    pub fn approach(&self, deck: u8, outside: [Xz; 2]) -> Result<Vec<Xz>, QuayFault> {
-        let reach = self.keys.reach;
-        let [[x, z0], [_, z1]] = outside;
-        let landing_z = reach.landing_z();
-        let back = SHED_X + 12.;
-        // Check the agreed River section. In particular its inside seat
-        // and Stone's outside can both be four metres wide as well.
-        if !reach.decks().contains(&deck) || outside != [[-366., -96.625], [-366., -92.625]] {
-            return Err(QuayFault::InvalidLanding(reach));
-        }
-        let mut path = vec![
-            [DECK_X, deck_z(deck)],
-            [DECK_X, landing_z],
-            [BANK_X, landing_z],
-        ];
-        let z = (z0 + z1) * 0.5;
-        let direct = Reach::FiveSix.landing_z();
-        if reach == Reach::FiveSix {
-            path.push([back, landing_z]);
-        } else {
-            path.push([-383., landing_z]);
-            path.push([-383., direct + (z - direct) * (-383. - back) / (x - back)]);
-        }
-        path.push([x, z]);
-        Ok(path)
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Owner {
     Timber(Platform),
@@ -68,10 +37,7 @@ pub(super) struct Plate {
     pub patch: u32,
     pub support: SupportId,
     pub bounds: Rect,
-    pub panels: Vec<(Part, Rect)>,
     pub outer: Vec<EdgeRef>,
-    pub holes: Vec<[EdgeRef; 1]>,
-    pub openings: Vec<Opening>,
 }
 
 #[derive(Clone, Debug)]
@@ -89,45 +55,6 @@ pub(crate) struct QuayPlan {
 }
 
 impl QuayPlan {
-    /// Vector capacities only, excluding BTreeMap nodes, allocator metadata
-    /// and all buffers borrowed from the host or StreetSurface.
-    pub fn buffer_bytes(&self) -> usize {
-        self.plates.capacity() * size_of::<Plate>()
-            + self.lines.capacity() * size_of::<Line>()
-            + self.landings.capacity() * size_of::<Landing>()
-            + self.links.capacity() * size_of::<Link>()
-            + self.members.capacity() * size_of::<structure::Member>()
-            + self.seats.capacity() * size_of::<(Reach, [Xz; 4])>()
-            + self
-                .lines
-                .iter()
-                .map(|e| e.points.capacity() * size_of::<Xz>())
-                .sum::<usize>()
-            + self
-                .plates
-                .iter()
-                .map(|p| {
-                    p.panels.capacity() * size_of::<(Part, Rect)>()
-                        + p.outer.capacity() * size_of::<EdgeRef>()
-                        + p.holes.capacity() * size_of::<[EdgeRef; 1]>()
-                        + p.openings.capacity() * size_of::<Opening>()
-                })
-                .sum::<usize>()
-            + self
-                .landings
-                .iter()
-                .map(|r| r.shore.capacity() * size_of::<EdgeRef>())
-                .sum::<usize>()
-            + self
-                .members
-                .iter()
-                .map(|m| match &m.footprint {
-                    Footprint::Box(_) => 0,
-                    Footprint::Prism(p) => p.capacity() * size_of::<[f32; 2]>(),
-                })
-                .sum::<usize>()
-    }
-
     pub fn landings(&self) -> &[Landing] {
         &self.landings
     }
@@ -154,22 +81,15 @@ impl QuayPlan {
 
     /// All wood patches, both ends of each link, and the dry bank outlines.
     /// The host adds the actual forecourt and street before calling build.
-    /// The short-lived slice-of-slices for holes never borrows itself.
     pub fn with_input<T>(&self, consume: impl FnOnce(StreetInput<'_>) -> T) -> T {
-        let rings: Vec<Vec<&[EdgeRef]>> = self
-            .plates
-            .iter()
-            .map(|p| p.holes.iter().map(|r| r.as_slice()).collect())
-            .collect();
         let patches: Vec<_> = self
             .plates
             .iter()
-            .zip(&rings)
-            .map(|(p, holes)| Patch {
+            .map(|p| Patch {
                 id: p.patch,
                 support: p.support,
                 outer: &p.outer,
-                holes,
+                holes: &[],
                 profile: Profile::Level {
                     world_y: self.water.deck_y(),
                 },
@@ -207,7 +127,6 @@ struct Builder<'a> {
     patch_ids: BTreeSet<u32>,
     edge_ids: BTreeSet<u32>,
     link_ids: BTreeSet<LinkId>,
-    openings: BTreeMap<Platform, Vec<Opening>>,
 }
 
 impl Builder<'_> {
@@ -260,49 +179,12 @@ impl Builder<'_> {
         if !self.patch_ids.insert(patch) {
             return Err(QuayFault::DuplicatePatch(patch));
         }
-        let openings = self.openings.remove(&platform).unwrap_or_default();
-        let mut holes = Vec::new();
-        for (i, h) in openings.iter().enumerate() {
-            if !h.bounds.valid()
-                || !h.bounds.inside(bounds)
-                || openings[..i].iter().any(|other| {
-                    (0..2).all(|k| {
-                        h.bounds.min[k] <= other.bounds.max[k]
-                            && other.bounds.min[k] <= h.bounds.max[k]
-                    })
-                })
-            {
-                return Err(QuayFault::InvalidOpening(h.boundary));
-            }
-            let [a, b, c, d] = h.bounds.corners();
-            let edge = self.line(
-                h.boundary,
-                support,
-                EdgeKind::Hole,
-                vec![a, d, c, b, a],
-                Some(Owner::Timber(platform)),
-            )?;
-            holes.push([edge]);
-        }
-        let panels = panels(platform, bounds, &openings);
-        // Every fascia interval stays on a single physical box, even when
-        // an opening elsewhere on the plate introduced another X column.
-        if !holes.is_empty() {
-            for line in &mut self.plan.lines {
-                if matches!(line.owner, Some(Owner::Timber(p)) if p==platform) {
-                    subdivide(&mut line.points, &panels);
-                }
-            }
-        }
         self.plan.plates.push(Plate {
             platform,
             patch,
             support,
             bounds,
-            panels,
             outer,
-            holes,
-            openings,
         });
         Ok(())
     }
@@ -485,75 +367,6 @@ impl Builder<'_> {
     }
 }
 
-// Rectangular subtraction is for the volume, never a second triangulation
-// of the top. An opening in the wood also cuts the soffit and the collision
-// boxes. Distinct slots remain stable when host input order changes.
-fn panels(platform: Platform, bounds: Rect, holes: &[Opening]) -> Vec<(Part, Rect)> {
-    let mut xs = vec![(bounds.min[0], None), (bounds.max[0], None)];
-    for h in holes {
-        xs.push((h.bounds.min[0], Some((h.boundary, false))));
-        xs.push((h.bounds.max[0], Some((h.boundary, true))));
-    }
-    xs.sort_by(|a, b| a.0.total_cmp(&b.0));
-    xs.dedup_by(|a, b| a.0 == b.0);
-    let mut panels = Vec::new();
-    for x in xs.windows(2) {
-        let ((lo, start_x), (hi, _)) = (x[0], x[1]);
-        let mut cuts: Vec<_> = holes
-            .iter()
-            .filter(|h| h.bounds.min[0] < hi && h.bounds.max[0] > lo)
-            .collect();
-        cuts.sort_by(|a, b| a.bounds.min[1].total_cmp(&b.bounds.min[1]));
-        let make = |z, t, after_z| {
-            (
-                Part::Slab(platform, Panel { start_x, after_z }),
-                Rect {
-                    min: [lo, z],
-                    max: [hi, t],
-                },
-            )
-        };
-        let mut z = bounds.min[1];
-        let mut after = None;
-        for h in cuts {
-            panels.push(make(z, h.bounds.min[1], after));
-            z = h.bounds.max[1];
-            after = Some(h.boundary);
-        }
-        panels.push(make(z, bounds.max[1], after));
-    }
-    panels
-}
-
-fn subdivide(points: &mut Vec<Xz>, panels: &[(Part, Rect)]) {
-    let mut out = Vec::new();
-    for w in points.windows(2) {
-        let [a, b] = [w[0], w[1]];
-        let k = usize::from(a[0] == b[0]);
-        let mut cuts = Vec::new();
-        for &(_, r) in panels {
-            for s in [r.min[k], r.max[k]] {
-                if a[k].min(b[k]) < s && s < a[k].max(b[k]) {
-                    cuts.push(s);
-                }
-            }
-        }
-        cuts.sort_by(f64::total_cmp);
-        cuts.dedup();
-        if a[k] > b[k] {
-            cuts.reverse();
-        }
-        out.push(a);
-        for s in cuts {
-            let mut p = a;
-            p[k] = s;
-            out.push(p);
-        }
-    }
-    out.push(*points.last().unwrap());
-    *points = out;
-}
-
 pub(crate) fn plan(input: &QuayInput<'_>) -> Result<QuayPlan, QuayFault> {
     let water = input.water;
     let top = water.deck_y() as f32;
@@ -589,15 +402,7 @@ pub(crate) fn plan(input: &QuayInput<'_>) -> Result<QuayPlan, QuayFault> {
         patch_ids: BTreeSet::new(),
         edge_ids: BTreeSet::new(),
         link_ids: BTreeSet::new(),
-        openings: BTreeMap::new(),
     };
-    for mut h in input.openings.iter().copied() {
-        h.bounds = h.bounds.rounded();
-        builder.openings.entry(h.platform).or_default().push(h);
-    }
-    for v in builder.openings.values_mut() {
-        v.sort_by_key(|h| h.boundary);
-    }
     let mut ordered = BTreeMap::new();
     let mut wood = BTreeSet::new();
     for &keys in input.landings {
@@ -618,9 +423,6 @@ pub(crate) fn plan(input: &QuayInput<'_>) -> Result<QuayPlan, QuayFault> {
         {
             return Err(QuayFault::InvalidLanding(keys.reach));
         }
-    }
-    if let Some(h) = builder.openings.values().flatten().next() {
-        return Err(QuayFault::InvalidOpening(h.boundary));
     }
     let mut plan = builder.plan;
     plan.plates.sort_by_key(|p| p.patch);

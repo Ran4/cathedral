@@ -1,15 +1,15 @@
 //! Serle wharves. The timber, the dry forecourt and the river are distinct.
 //!
-//! 1. `plan` owns the wood rings, the notched shoreline and the openings.
+//! 1. `plan` owns the wood rings and the notched shoreline.
 //!    `QuayPlan::with_input` lends them to the host for its ONE street build.
 //!    Walk the selected `Landing::shore` chains along increasing Z as part
 //!    of the dry outer ring. The host supplies the rest of that ring, the
 //!    ground profiles, and the gate approach on the same street support.
 //! 2. Assign exposed intervals from `QuayPlan::sides` in the host ledger.
 //!    `fit` checks these assignments and the two directions of each crossing
-//!    against the delivered mesh. It returns material batches, physical
-//!    volumes and the original local fixtures. Do not retain the old floor
-//!    under the river, draw a second deck or register an extra walking lid.
+//!    against the delivered mesh. It returns material batches and physical
+//!    volumes. Do not retain the old floor under the river, draw a second
+//!    deck or register an extra walking lid.
 //!
 //! 3. `Bed` adds the river bed and the open shore on either side to the
 //!    same build. Without it a fall from the wharf has no end.
@@ -20,7 +20,7 @@
 //! There is no update system. A wet column is neither a solid nor a rule
 //! for resolving a fall. The player solver owns movement and actual contact.
 
-// The tests measure much more than the city draws: every fixture, owner and count.
+// The tests measure more than the city draws: every owner and lid.
 #![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
 mod bed;
@@ -47,10 +47,10 @@ pub(crate) use bed::{Bed, BedKeys};
 pub(crate) use fit::{Side, SurfaceView, fit};
 pub(crate) use layout::{Landing, QuayPlan, plan};
 pub(super) use mesh::Batches;
-#[allow(unused_imports)] // For the land beyond the city in the private host.
+#[cfg(test)]
 pub(super) use outland::is_river_country;
 pub(crate) use serle::Serle;
-pub(crate) use structure::{Anchor, Fixture, Footprint, Lid, Solid};
+pub(crate) use structure::{Footprint, Lid, Solid};
 
 /// One member of a permanent group, never the offset in the set selected
 /// for a particular build. 11 uses the gap towards 10, without a join to 10.
@@ -132,16 +132,8 @@ impl Rect {
         })
     }
 
-    fn inside(self, outer: Rect) -> bool {
-        (0..2).all(|k| outer.min[k] < self.min[k] && self.max[k] < outer.max[k])
-    }
-
     fn covers(self, p: Xz) -> bool {
         (0..2).all(|k| self.min[k] <= p[k] && p[k] <= self.max[k])
-    }
-
-    fn intersects(self, b: Self) -> bool {
-        (0..2).all(|k| self.min[k] < b.max[k] && b.min[k] < self.max[k])
     }
 
     fn area(self) -> f64 {
@@ -166,13 +158,6 @@ impl WaterRef {
         },
         world_y: 0.025,
     };
-
-    pub fn at(self, xz: Xz) -> Option<f32> {
-        self.bounds
-            .rounded()
-            .covers(xz)
-            .then_some(self.world_y as f32)
-    }
 
     pub fn deck_y(self) -> f64 {
         self.world_y + FREEBOARD
@@ -200,20 +185,9 @@ pub(crate) enum Border {
     Shed(u8, u8),
 }
 
-/// A small rectangular opening may divide a slab into several disjoint
-/// physical boxes. The T1B top is still a single patch with real holes.
-/// Identify each box by the two cuts starting its X strip and Z run.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct Panel {
-    /// None is the original riverward end. Otherwise (hole boundary, far end).
-    pub start_x: Option<(u32, bool)>,
-    /// None is the original low-Z end, otherwise the preceding hole.
-    pub after_z: Option<u32>,
-}
-
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Part {
-    Slab(Platform, Panel),
+    Slab(Platform),
     Beam(Platform, u8),
     Pile(Platform, u8, u8),
     Abutment(Reach),
@@ -240,59 +214,27 @@ pub(crate) struct LandingKeys {
     pub aboard: LinkId,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Opening {
-    pub platform: Platform,
-    pub boundary: u32,
-    pub bounds: Rect,
-}
-
 pub(crate) struct QuayInput<'a> {
     pub water: WaterRef,
     /// Lower end of the piers and revetments. Never a riverbed collider.
     pub footing_y: f32,
     pub landings: &'a [LandingKeys],
-    pub openings: &'a [Opening],
     pub spacing_m: f64,
     pub patch_id: &'a dyn Fn(Platform) -> Option<u32>,
     pub edge_id: &'a dyn Fn(Border) -> Option<u32>,
     pub solid_id: &'a dyn Fn(Part) -> Option<SolidId>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Stats {
-    pub wood_m2: f64,
-    pub rim_m: f64,
-    pub top_triangles: usize,
-    pub underside_triangles: usize,
-    pub side_intervals: usize,
-    /// Each matched interval counted once, with both permissions checked.
-    pub landing_intervals: usize,
-    pub solid_count: usize,
-    pub vertices: usize,
-    pub indices: usize,
-    pub groups: usize,
-    pub mesh_bytes: usize,
-    pub buffer_bytes: usize,
-}
-
 pub(crate) struct QuayFit {
     pub water: WaterRef,
     pub solids: Vec<Solid>,
-    pub fixtures: Vec<Fixture>,
     pub(super) batches: Batches,
-    pub stats: Stats,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum QuayFault {
     InvalidInput,
     InvalidLanding(Reach),
-    InvalidOpening(u32),
-    BlockedOpening {
-        boundary: u32,
-        part: Part,
-    },
     MissingPatch(Platform),
     MissingBorder(Border),
     MissingSolid(Part),
@@ -345,11 +287,6 @@ pub(crate) enum QuayFault {
         reach: Reach,
     },
     Obstruction(Part),
-    UnsupportedFixture {
-        anchor: Anchor,
-        support: SupportId,
-        xz: Xz,
-    },
     Capacity,
 }
 

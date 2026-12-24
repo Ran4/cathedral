@@ -132,7 +132,7 @@ const CHAIN_WELL: Vec3 = Vec3::new(-123.8, -2.5, 63.1);
 pub(crate) const NORTH_TOWER_NESTS: Vec3 = Vec3::new(34.0, 46.0, 75.0);
 // The fish landing sits at the eastern end of the built outer-wharf strip,
 // close to the Reed Postern but some 200 m from the dry Cut.
-const OUTER_FISH_WHARF: Vec3 = Vec3::new(-415.8, 13.0, -282.8);
+pub(crate) const OUTER_FISH_WHARF: Vec3 = Vec3::new(-415.8, 13.0, -282.8);
 const SPARR_FURNACE_YARD: Vec3 = Vec3::new(-112.0, 2.0, 270.0);
 const SAINT_MARENS_CHURCH: Vec3 = Vec3::new(-140.5, 3.0, -275.6);
 /// Maren Smallvoice hangs in Saint Maren's own small tower, lifted to the

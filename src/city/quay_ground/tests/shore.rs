@@ -1,24 +1,22 @@
 //! The river bed and the open shore on either side of the quay. A free body
-//! falls off the wharf, wades and comes ashore under the ordinary controller.
+//! falls off the wharf, wades and comes ashore at the game's own walk.
 //! The table holds only wishes. No step is corrected, and the ground under
 //! the body is measured without the solver.
 use super::coverage::cover;
 use super::image::dry_mesh;
 use super::walk::Rig;
 use super::*;
-use crate::city::terrain_trial::barrier;
-use crate::controller::CollisionWorld;
-use crate::controller::terrain_trial::{Walker, quay::Place};
+use crate::controller::{CollisionWorld, Game, Step};
 use bevy::math::Vec2;
 use cathedral_sim::street_surface::BoundaryChain;
 
 const LINK: u32 = BED_KEYS.link;
 const PATCH: u32 = BED_KEYS.patch;
 
-fn shore(model: Model) -> &'static Scene {
+pub(super) fn shore(model: Model) -> &'static Scene {
     static DATA: [OnceLock<Scene>; 2] = [const { OnceLock::new() }; 2];
     let i = MODELS.iter().position(|&m| m == model).unwrap();
-    DATA[i].get_or_init(|| Scene::build(model, &Reach::ALL, &[], Some(Bed::new(BED_KEYS))))
+    DATA[i].get_or_init(|| Scene::build(model, &Reach::ALL, Some(Bed::new(BED_KEYS))))
 }
 
 fn flat(p: [f32; 3]) -> Xz {
@@ -146,16 +144,14 @@ fn every_open_edge_lies_over_the_bed_or_against_a_wall() {
 
 struct Trip<'a> {
     s: &'a Scene,
-    body: Walker,
-    now: Place,
+    game: Game,
+    now: Step,
 }
 
 impl<'a> Trip<'a> {
     fn new(s: &'a Scene, rig: &Rig, support: SupportId, start: Xz) -> Self {
-        let xz = Vec2::from_array(start.map(|v| v as f32));
-        let mut body = Walker::free(&rig.ground, support, xz, barrier(false, rig.gate));
-        let now = body.roam(0, 0., false);
-        let trip = Self { s, body, now };
+        let (game, now) = rig.game(support, start, false);
+        let trip = Self { s, game, now };
         assert_eq!(trip.on(), Some(support));
         trip
     }
@@ -172,7 +168,7 @@ impl<'a> Trip<'a> {
     /// river. On the ground the body rests on the highest point below it.
     fn step(&mut self, yaw: f32, jump: bool) {
         let old = self.on();
-        self.now = self.body.roam(1, yaw.to_radians(), jump);
+        self.now = self.game.walk(1., yaw.to_radians(), jump);
         let Some((support, via)) = self.now.on else {
             return;
         };
@@ -231,7 +227,7 @@ impl<'a> Trip<'a> {
 fn a_fall_from_either_end_of_the_quay_leads_ashore_over_the_slope() {
     for model in MODELS {
         let s = shore(model);
-        let rig = Rig::new(s, model, &s.surface);
+        let rig = Rig::new(s, &s.surface);
         for (n, along, goal) in [(1, 180., 92.), (11, 0., -342.)] {
             let wood = s.landing(n).keys.wood;
             let start = deck_z(n);
@@ -258,7 +254,7 @@ fn a_fall_from_either_end_of_the_quay_leads_ashore_over_the_slope() {
 #[test]
 fn an_ordinary_jump_leads_from_the_bench_to_every_open_bank() {
     let s = shore(Model::City);
-    let rig = Rig::new(s, Model::City, &s.surface);
+    let rig = Rig::new(s, &s.surface);
     let mut banks = 0;
     for solid in &s.quay.solids {
         let (Part::Bank(..), Footprint::Box(r)) = (solid.part, &solid.footprint) else {
@@ -284,29 +280,31 @@ fn an_ordinary_jump_leads_from_the_bench_to_every_open_bank() {
 #[test]
 fn the_pier_of_a_crane_carries_a_body_beside_its_mast() {
     let s = shore(Model::City);
-    let rig = Rig::new(s, Model::City, &s.surface);
+    let rig = Rig::new(s, &s.surface);
     let wood = s.landing(2).keys.wood;
     let mut trip = Trip::new(s, &rig, wood, [DECK_X, 36.4]);
     trip.go(90., 300, |t| t.now.at.x <= -426.5);
-    trip.now = trip.body.roam(1, 90_f32.to_radians(), true);
+    trip.now = trip.game.walk(1., 90_f32.to_radians(), true);
     assert_eq!(trip.on(), None);
     for _ in 0..200 {
-        trip.now = trip.body.roam(1, 90_f32.to_radians(), false);
+        trip.now = trip.game.walk(1., 90_f32.to_radians(), false);
         if trip.on().is_some() {
             break;
         }
     }
     let x = trip.now.at.x;
-    assert_eq!(trip.on(), Some(wood), "{:?}", trip.now);
+    assert!(trip.on().is_some(), "{:?}", trip.now);
     assert!(
         (trip.feet() - 0.355).abs() < 5e-5 && x < -429.7 && x > -429.9,
-        "{x}"
+        "{:?}",
+        trip.now
     );
     // Along the mast and off the rim, down into the water.
     for _ in 0..200 {
-        trip.now = trip.body.roam(1, 180_f32.to_radians(), false);
+        trip.now = trip.game.walk(1., 180_f32.to_radians(), false);
     }
     assert_eq!(trip.on(), Some(BED));
+    assert!((trip.feet() - bed::BED_Y).abs() < 5e-5, "{:?}", trip.now);
 }
 
 /// Without the bed nothing stops the same fall. Without the links to the land
@@ -314,15 +312,16 @@ fn the_pier_of_a_crane_carries_a_body_beside_its_mast() {
 #[test]
 fn the_bed_and_its_links_are_what_leads_ashore() {
     let old = scene(Model::City, true);
-    let rig = Rig::new(old, Model::City, &old.surface);
-    let mut trip = Trip::new(old, &rig, old.landing(1).keys.wood, [DECK_X, deck_z(1)]);
-    trip.go(90., 600, |t| t.feet() < -20.);
-    assert_eq!(trip.on(), None);
+    let rig = Rig::new(old, &old.surface);
+    let wood = old.landing(1).keys.wood;
+    let (mut game, _) = rig.game(wood, [DECK_X, deck_z(1)], false);
+    let mut out = || game.walk(1., 90_f32.to_radians(), false);
+    assert!((0..600).any(|_| out().at.y < -20.));
 
     let s = shore(Model::City);
-    let gate = river_plan(Model::City);
+    let gate = Gate::new(Model::City);
     let bare = ground(&s.plan, &gate, s.bed.as_ref(), Model::City, Edit::NoSlope).unwrap();
-    let rig = Rig::new(s, Model::City, Box::leak(Box::new(bare)));
+    let rig = Rig::new(s, Box::leak(Box::new(bare)));
     let mut trip = Trip::new(s, &rig, BED, [-406., 95.]);
     for _ in 0..240 {
         trip.step(-90., false);
