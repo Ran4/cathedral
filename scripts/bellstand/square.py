@@ -328,16 +328,16 @@ def platform(k):
     solid((20.3, 21.5), (-169.55, -168.85), h, h + 0.58)
 
 
-def sheet(k, f, x, y, w, h, tilt=0.0, layer=0.0):
+def sheet(k, f, x, y, w, h, tilt=0.0, layer=0.0, small=False):
     """A posted edict: old paper, a little loose at a corner, with rows that nobody can read from here."""
     r = k.r
     tone = np.array([(1.0, 0.95, 0.84), (0.80, 0.71, 0.56), (0.92, 0.84, 0.68), (0.62, 0.52, 0.39), (0.72, 0.63, 0.49)][r.integers(5)]) * r.uniform(0.82, 1.05)
     k.tint(k.paper, tone, 0)
     c, s = cos(tilt), sin(tilt)
-    curl = r.uniform(0.01, 0.07, 4) * (r.random(4) < 0.6)
-    nu, nv = 4, 5
+    curl = r.uniform(0.01, 0.07, 4) * (r.random(4) < 0.6) * (0.35 if small else 1)
+    nu, nv = (3, 3) if small else (4, 5)
     # Wind and hands have torn the edges, and now and then a corner is gone.
-    tear = r.uniform(0, 0.035, (nu + 1, nv + 1, 2))
+    tear = r.uniform(0, 0.06 if small else 0.035, (nu + 1, nv + 1, 2))
     lost = r.integers(0, 4) if r.random() < 0.35 else -1
 
     def at(u, v, off=0.0):
@@ -365,17 +365,24 @@ def sheet(k, f, x, y, w, h, tilt=0.0, layer=0.0):
             k.paper.brush = old
     ink = np.array((0.16, 0.13, 0.10))
     k.tint(k.paper, tone * 0.30 + ink, 0)
-    rows = int(h / 0.075)
+    rows = int(h / (0.034 if small else 0.075))
     for j in range(1, rows):
         v = 1 - (j + 0.4) / (rows + 0.6)
         if j == 2:
             continue
         end = r.uniform(0.6, 0.9) if j in (1, rows - 1) else 0.9
-        thick = 0.016 if j > 1 else 0.036
+        thick = (0.016 if j > 1 else 0.036) * (0.42 if small else 1)
         for u0, u1 in ((0.1, (0.1 + end) / 2), ((0.1 + end) / 2, end)):
             a, b = at(u0, v, 0.004), at(u1, v, 0.004)
             up = f.y * thick
+            if small and r.random() < 0.10:
+                continue
             k.paper.quad(a, b, b + up, a + up, normal=f.z)
+    if small:
+        # Its nail.
+        k.tint(k.paper, (0.12, 0.10, 0.09), 0)
+        n = at(0.5, 0.94, 0.006)
+        k.paper.quad(n - f.x * 0.008, n + f.x * 0.008, n + f.x * 0.008 + f.y * 0.016, n - f.x * 0.008 + f.y * 0.016, normal=f.z)
 
 
 def posted(k):
@@ -385,8 +392,6 @@ def posted(k):
     k.ledges.append((3.95, 0.9))
     hole = porch.along(f, porch.MID)
     k.wall(k.rubble, f, ends, (-0.2, 3.95), np.array(RUBBLE) * 0.92, hole=(hole, porch.ARCH, -0.2), step=0.5)
-    k.voussoirs(f, hole, porch.ARCH, 0.36, 0.05, np.array(PALE) * 0.92, jambs=0.0)
-    k.reveal(k.stone, f, hole, porch.ARCH, -0.2, 0.76, np.array(PALE) * 0.78, floor=False)
     k.brick(f, (ends[1] - 0.001, ends[1]), (0, 3.95), (-0.05, 0.0), RUBBLE)
     # Its cap is broken, a stone here and a stone there.
     x = ends[0]
