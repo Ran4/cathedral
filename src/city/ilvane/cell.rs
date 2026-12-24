@@ -99,7 +99,6 @@ pub(super) fn build(b: &mut Works, walls: &[Wall]) {
     ends(b, &east, &west);
     roofs(b, w);
     age(b, w, &east, &west);
-    super::lane::basket(b, w);
 }
 
 fn wing(b: &mut Works, w: &Wall) {

@@ -344,9 +344,10 @@ fn creepers(m: &mut Carving, chapel: &[Wall]) {
     }
 }
 
-/// A basket of alms by the wall, under the shelf.
-pub(super) fn basket(b: &mut Works, w: &Wall) {
-    let at = w.at(9.98, 0.05, 0.19);
+/// A basket of alms by the wall, under the shelf. It stands on the edge of the worn stone.
+pub(super) fn basket(b: &mut Works, w: &Wall, ground: &dyn Fn(Vec2) -> f32) {
+    let at = w.at(9.98, 0., 0.19);
+    let at = at.with_y(ground(at.xz()) + OVER + 0.025);
     let m = &mut b.wood;
     m.brush([2.6, 2.3, 1.9]);
     let mut rings: Vec<Span> = Vec::new();
