@@ -565,8 +565,9 @@ fn pans(m: &mut Carving, slope: &Slope, seed: usize) {
                 vec2(s * long, -high * tall),
             ];
             m.face(corners, out, uv);
-            // The dark edge of the row, over the one below.
-            m.mesh.brush = brush.map(|c| c * 0.34);
+            // The edge of the row, over the one below. From far away it is thinner than a dot of
+            // the screen, and much darker than the tiles it made specks all over the roof.
+            m.mesh.brush = brush.map(|c| c * 0.52);
             let under = [corners[0], corners[1]].map(|p| p - out * (lift - 0.002));
             let edge = [corners[0], corners[1], under[1], under[0]];
             m.face(edge, slope.eaves[0] - slope.ridge[0], [uv[0]; 4]);
