@@ -197,7 +197,7 @@ def goods(k, f, wide, deep, high, kind="tapers", lit=0):
             tone = (WAX if r.random() < 0.5 else TALLOW) * r.uniform(0.85, 1.05)
             for j in range(9):
                 a, y = (j % 5 - 2) * 0.032 + (0.016 if j > 4 else 0), 0.02 + 0.03 * (j > 4)
-                k.pole(f.at(x + a, high + y, -deep * 0.33 + r.uniform(0, 0.04)), f.at(x + a, high + y, deep * 0.3), 0.017, tone, k.wax, 5, 0.85, spread=0.05)
+                k.pole(f.at(x + a, high + y, -deep * 0.33 + r.uniform(0, 0.04)), f.at(x + a, high + y, deep * 0.3), 0.017, tone, k.wax, 4, 0.85, spread=0.05)
             x += 0.24
 
 
@@ -282,7 +282,7 @@ def row_south(k):
             x = x0 + 0.18
             while x < x1 - 0.15:
                 if r.random() < 0.55:
-                    k.candle(f.on(x, y + 0.022, back + 0.17), r.uniform(0.03, 0.055), r.uniform(0.16, 0.36))
+                    k.candle(f.on(x, y + 0.022, back + 0.17), r.uniform(0.03, 0.055), r.uniform(0.16, 0.36), n=5, wick=False)
                     x += 0.13
                 else:
                     rr = r.uniform(0.09, 0.13)

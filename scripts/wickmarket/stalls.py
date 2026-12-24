@@ -1,5 +1,4 @@
 """The stalls of the Wickmarket, each where it always stood, and what lies between them."""
-import os
 from math import cos, pi, radians, sin
 
 import numpy as np
@@ -128,7 +127,7 @@ def shelter(k, f, wide, deep, tiles):
 
 
 def dipping(k, f, wide, deep, strong=1.2):
-    k.hearth(f.on(-0.75, 0, 0), 1.7, 1.35, 0.64, 0.52, WAX, solid=False, strong=strong)
+    k.hearth(f.on(-0.75, 0, 0), 1.7, 1.35, 0.64, 0.52, WAX, solid=False, strong=strong, smoke=0.62 if strong else 0.42)
     # The frame that the dipper turns: every arm carries a rod of tapers.
     k.pole(f.at(1.25, 0, 0), f.at(1.25, 2.0, 0), 0.06, OAK, n=8)
     for a in range(6):
@@ -263,9 +262,6 @@ def between(k):
     # cistern, and one against the wall of the workshop at the gate.
     bothy(k, at(-24.9, 258.9, 8), 2.5, 1.7, CLOTHS[0], "wax", lit=True)
     bothy(k, at(-11.95, 266.9, -14), 2.1, 1.7, CLOTHS[1], "tapers", lit=True)
-    if "WICKMARKET_EAST" not in os.environ:  # east.py has counters there instead.
-        bothy(k, at(-7.3, 262.8, 4), 2.5, 1.6, CLOTHS[2], "wax", tiles=MOSS)
-        bothy(k, at(-0.6, 262.9, -5), 2.4, 1.6, CLOTHS[3], "tapers")
     bothy(k, at(-11.3, 277.1, 180), 1.6, 1.0, CLOTHS[0], "wax")
     k.cart(at(-24.4, 261.9, 197), "wax")
     for x, z, size in ((-15.6, 265.2, 5.2), (-16.2, 261.4, 4.2), (-19.8, 268.5, 2.8), (-26.0, 268.6, 4.2), (-26.9, 251.4, 4.0), (-27.0, 247.8, 3.2), (-35.0, 259.0, 4.4), (-24.6, 257.2, 3.6),

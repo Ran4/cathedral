@@ -67,9 +67,14 @@ const LIGHTS: &str = include_str!("../../assets/places/wickmarket.tsv");
 
 /// The glass of the windows and the lanterns when the candles behind it burn.
 const GLOW: LinearRgba = LinearRgba::rgb(3.4, 1.6, 0.46);
-/// A lantern, and a fire of embers under a kettle.
-const LANTERN: f32 = 900_000.0;
+/// A lantern, and a fire of embers under a kettle. By night the fires are fed, and give this
+/// many times as much on top.
+const LANTERN: f32 = 3_000_000.0;
 const FIRE: f32 = 420_000.0;
+const FED: f32 = 2.2;
+/// The light of wax. On the stone of the street it is the gold of the old picture. A redder one
+/// makes that stone look like copper.
+const WAXLIGHT: Color = Color::srgb(1.0, 0.78, 0.47);
 
 const fn area(min: [f32; 2], max: [f32; 2]) -> Rect {
     Rect {
@@ -163,12 +168,13 @@ pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::Chim
     })
 }
 
-/// The glass that the evening lights, and every lantern with how strong it is.
+/// The glass that the evening lights.
 #[derive(Resource)]
 struct Glass(Handle<StandardMaterial>);
 
+/// A light with how strong it is, by day and by night.
 #[derive(Component)]
-struct Lantern(f32);
+struct Flame([f32; 2]);
 
 pub(super) fn install(app: &mut App) {
     app.add_systems(Update, burn);
@@ -189,7 +195,7 @@ fn burn(
     clock: Option<Res<WorldClockState>>,
     glass: Option<Res<Glass>>,
     palette: Option<ResMut<Assets<StandardMaterial>>>,
-    mut lanterns: Query<(&Lantern, &mut PointLight)>,
+    mut flames: Query<(&Flame, &mut PointLight)>,
     mut last: Local<Option<f32>>,
 ) {
     let (Some(glass), Some(mut palette)) = (glass, palette) else {
@@ -203,8 +209,8 @@ fn burn(
         return;
     };
     glass.emissive = GLOW * flame;
-    for (Lantern(strong), mut light) in &mut lanterns {
-        light.intensity = LANTERN * strong * flame;
+    for (Flame([day, night]), mut light) in &mut flames {
+        light.intensity = day + (night - day) * flame;
     }
     *last = Some(flame);
 }
@@ -369,6 +375,8 @@ pub(super) fn spawn(
             "lit" => (&stuff.lit, "Wickmarket windows and lanterns", false, true),
             "glow" => (&stuff.ember, "Wickmarket embers", false, false),
             "spill" => (&stuff.spill, "Wickmarket spilt wax", false, false),
+            // The stone that the houses round the square stand on.
+            "field" => (&city.church_stone, "Wickmarket piers", true, true),
             other => panic!("no material for {other}"),
         };
         let mesh = mesh.into_mesh();
@@ -388,15 +396,18 @@ pub(super) fn spawn(
     }
     commands.insert_resource(Glass(stuff.lit.clone()));
     for light in lights() {
-        let mut lamp = commands.spawn((
-            Name::new(if light.fire {
-                "Wickmarket fire"
-            } else {
-                "Wickmarket lantern light"
-            }),
+        let (name, by) = if light.fire {
+            let day = FIRE * light.strong;
+            ("Wickmarket fire", [day, day * (1.0 + FED)])
+        } else {
+            ("Wickmarket lantern light", [0.0, LANTERN * light.strong])
+        };
+        commands.spawn((
+            Name::new(name),
+            Flame(by),
             PointLight {
-                color: Color::srgb(1.0, 0.62, 0.28),
-                intensity: if light.fire { FIRE * light.strong } else { 0.0 },
+                color: WAXLIGHT,
+                intensity: by[0],
                 range: light.reach,
                 radius: 0.1,
                 shadow_maps_enabled: false,
@@ -407,8 +418,5 @@ pub(super) fn spawn(
                 place.translation + light.at + moved(trial, light.at.x, light.at.y, light.at.z),
             ),
         ));
-        if !light.fire {
-            lamp.insert(Lantern(light.strong));
-        }
     }
 }
