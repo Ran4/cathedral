@@ -170,15 +170,17 @@ def paint(index, folder):
     ys, ws = h.outline
     edge = np.interp(y, ys, ws, left=0, right=0)
     edge = np.where((y < h.ear_top + 5) & (y > h.ear_foot - 5), np.minimum(edge, h.cheek + 1), edge)
-    known = smoothstep(0.30, 0.72, facing) * smoothstep(3.0, 9.0, edge - np.abs(x)) * (Q[..., 2] > 0)
-    known *= smoothstep(h.chin - 4, h.chin + 5, y)
+    within = smoothstep(3.0, 9.0, edge - np.abs(x)) * (Q[..., 2] > 0) * smoothstep(h.chin - 4, h.chin + 5, y)
+    known = smoothstep(0.30, 0.72, facing) * within
+    # Skin painted at a slant is all shadow, but slanting hair is still the sitter's colour.
+    locks = smoothstep(0.14, 0.40, facing) * within
     nose = (np.abs(x - h.nose_x) < h.nose_w + 3) & (y < 4) & (y > h.nose_foot - 3) & (Q[..., 2] > 70)
     known = np.where(nose, 1.0, known)
 
     # What the rest is made of.
     ragged = (0.5 if h.cut in ("parted", "back") else 1.3) * streaks(r, SKIN_ROWS, SIZE, 3.0, 10)  # no hairline is drawn with a ruler
     hairy = smoothstep(-2.0, 3.5, depth + ragged)
-    src = lambda m: spread_colour(shown, known * m)
+    src = lambda m, seen=known: spread_colour(shown, seen * m)
     skin = src((depth < -4) * (beard < 0.15) * 1.0)
     cheeks = (known > 0.9) & (depth < -4) & (beard < 0.1) & (np.abs(x) > 22) & (y < -10)
     tone = np.median(shown[cheeks], axis=0) * 0.6 + np.average(shown[(known > 0.9) & (depth < -4) & (beard < 0.1)], axis=0) * 0.4
@@ -189,10 +191,10 @@ def paint(index, folder):
     mottle = grain(r, SKIN_ROWS, SIZE, 1.1) * 0.020 + grain(r, SKIN_ROWS, SIZE, 5) * 0.018
     skin = skin * (1 + mottle)[..., None]
 
-    strands = shown[(known > 0.9) & (depth > 4)]
+    strands = shown[(locks > 0.9) & (depth > 4)]
     grey = strands.mean(1)
     dark, mid, light = (strands[np.abs(grey - q) <= max(1.5, np.ptp(grey) * 0.03)].mean(0) for q in np.percentile(grey, (8, 50, 90)))
-    hair = src((depth > 3) * 1.0)
+    hair = src((depth > 3) * 1.0, locks)
     hair = hair * 0.45 + mid * 0.55
     if h.cut in ("parted", "back"):  # drawn back from the face to the knot
         turned = streaks(r, SIZE, SKIN_ROWS, 2.6, 90, wrap=False).T

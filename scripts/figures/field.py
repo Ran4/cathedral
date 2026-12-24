@@ -265,7 +265,7 @@ class Head:
         d = union(self._skull(P), self._neck(P), 9 + 12 * max(full, 0))
         d = union(d, ellipsoid(P, (0, 0.95 * self.chin, 38), (24, 11, 30)), 14)  # the floor of the mouth
         if full > 0.3 and not self.child:
-            d = union(d, ellipsoid(P, (0, self.chin + 2, 42), (40 + 8 * full, 15 + 6 * full, 40)), 16)
+            d = union(d, ellipsoid(P, (0, self.chin + 2, 42), (40 + 8 * full, 15 + 6 * full, 40)), 26)
         for s in (-1, 1):
             d = union(d, ellipsoid(P, (s * 43, -21, 54), (18, 12, 14.5)), 24)
             if full >= 0:
@@ -291,12 +291,18 @@ class Head:
             d = self._nose(P, d)
         d = d - self._lips(P)
         for s, wing, corner in zip((-1, 1), self.wings, self.corners):
-            # The fold from the nose past the corner of the mouth, deeper with the years.
-            p0 = (wing + s * 3.0, self.wing_y + 4, 87.5)
-            p1 = (corner[0] + s * 5, 0.55 * (self.wing_y + corner[1]), 83.0)
-            p2 = (corner[0] + s * 7.5, corner[1] - 3, 75.0)
-            fold = np.minimum(capsule(P, p0, p1, 0.8, 0.9), capsule(P, p1, p2, 0.9, 0.4))
-            d = carve(d, fold - 0.3 - 1.7 * a, 5)
+            # The fold from the nose past the corner of the mouth, deeper with the years. It is laid
+            # into the skin wherever that is, or it would cut a slit through a full cheek.
+            line = np.array([
+                (wing + s * 3.0, self.wing_y + 4), (corner[0] + s * 5, 0.55 * (self.wing_y + corner[1])),
+                (corner[0] + s * 7.5, corner[1] - 3),
+            ])
+            off = np.full(len(P), 1e3)
+            for p, q in zip(line, line[1:]):
+                t = np.clip((P[:, :2] - p) @ (q - p) / ((q - p) @ (q - p)), 0, 1)
+                off = np.minimum(off, np.linalg.norm(P[:, :2] - p - t[:, None] * (q - p), axis=1))
+            ends = smoothstep(line[2, 1] - 5, line[2, 1] + 5, P[:, 1])
+            d = d + (0.7 + 1.9 * a) * np.exp(-((off / (3.2 + 1.3 * a)) ** 2)) * ends * smoothstep(55, 70, P[:, 2])
         if a > 0.6:  # the jowls of the old
             for s in (-1, 1):
                 d = union(d, ellipsoid(P, (s * 33, 0.80 * self.chin, 56), (9, 11, 12)), 14)

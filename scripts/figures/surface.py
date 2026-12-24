@@ -329,7 +329,12 @@ def build(index, detail="near", covered=False):
     # Hair has its own shading; bare skin takes the normal of the field itself.
     smooth = face_normals(raised, T)
     hairy = np.concatenate([lift, lift[s.slit[1:-1]]]) if len(lift) < len(P) else lift
-    w = smoothstep(0.2, 1.5, hairy)[:, None]
+    w = smoothstep(0.2, 1.5, hairy)
+    # A crease finer than the net must not leave one dark corner: there the net's own normal holds.
+    # The nose and the lips have points enough of their own.
+    x, y, f = raised.T
+    rough = smoothstep(0.93, 0.72, (N * smooth).sum(1))
+    w = np.maximum(w, rough * np.where((np.abs(x) < 24) & (y > h.lip_foot - 4) & (f > 72), 0, 1))[:, None]
     N = N * (1 - w) + smooth * w
     N /= np.linalg.norm(N, axis=1, keepdims=True)
     if detail == "near":
