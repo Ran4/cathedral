@@ -160,7 +160,7 @@ type OutfitParts<'w, 's> = Query<
 ///
 /// Player-controlled records are represented by the controller's existing root
 /// and therefore never get a duplicate primitive body here.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn reconcile_actor_views(
     mut commands: Commands,
     mirror: Res<WorldMirror>,

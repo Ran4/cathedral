@@ -44,7 +44,7 @@ impl Detail {
 
 /// Which of the shapes a head shows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::smart_actors) struct HeadForm {
+pub(crate) struct HeadForm {
     pub(super) portrait: usize,
     pub(super) covered: bool,
     pub(super) detail: Detail,

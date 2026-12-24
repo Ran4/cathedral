@@ -1149,7 +1149,8 @@ pub(super) fn spawn_body(
 /// Set `CATHEDRAL_BODY_LINEUP=1` to stand four ranks of puppets on the paving
 /// north of the cathedral's doors, for eyeballing the models themselves: every
 /// (outfit class × build), then all 38 heads bare in two ranks, then the hats.
-/// They face the doors, so `tp <x> 1.5 <z - 1.8> 180` looks at them.
+/// The clothes face the doors (`tp 0 1.5 96.6 180`), the heads and hats the noon
+/// sun (`tp <x> 1.5 <z + 1.8> 0`).
 pub const BODY_LINEUP_ENV: &str = "CATHEDRAL_BODY_LINEUP";
 /// Where the clothes stand: on the open paving north of the player spawn
 /// (`PLAYER_SPAWN` = (0, 0.91, 95)), so a `tp 0 1.5 <z> 180` looks straight
@@ -1229,7 +1230,7 @@ fn lineup_sitter(portrait: usize, headgear: Headgear) -> AppearanceSnapshot {
     unreachable!("nobody has face_{portrait:02}")
 }
 
-/// Each rank: how far north it stands, how close, and who is in it.
+/// Each rank: how far north it stands, how close together, and who is in it.
 fn lineup_ranks() -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
     let bare = |portraits: std::ops::Range<usize>| {
         portraits.map(|p| lineup_sitter(p, Headgear::None)).collect()
@@ -1271,6 +1272,8 @@ pub(crate) fn spawn_body_lineup(
     let fade = crowd_fade();
     for (rank, (z, spacing, cast)) in lineup_ranks().into_iter().enumerate() {
         let span = (cast.len() as f32 - 1.0) * spacing;
+        // The clothes have always faced the doors. A face wants the sun on it.
+        let (turn, from, yaw) = if rank == 0 { (0.0, -3.4, 180) } else { (PI, 1.8, 0) };
         for (index, appearance) in cast.iter().enumerate() {
             let x = LINEUP_CENTER.x - span * 0.5 + index as f32 * spacing;
             let actor_id = ActorId(format!("lineup{rank}{index:02}"));
@@ -1281,7 +1284,8 @@ pub(crate) fn spawn_body_lineup(
                         appearance.outfit,
                         face_index(appearance)
                     )),
-                    Transform::from_translation(land.over(Vec3::new(x, LINEUP_CENTER.y, z))),
+                    Transform::from_translation(land.over(Vec3::new(x, LINEUP_CENTER.y, z)))
+                        .with_rotation(Quat::from_rotation_y(turn)),
                     Visibility::default(),
                 ))
                 .id();
@@ -1289,11 +1293,11 @@ pub(crate) fn spawn_body_lineup(
             commands.entity(root).insert(rig);
         }
         info!(
-            "[body lineup] rank {rank}: {} puppets from x {:.2} every {spacing} m at z {z} — tp {:.2} 1.5 {} 180 to view",
+            "[body lineup] rank {rank}: {} puppets from x {:.2} every {spacing} m at z {z} — tp {:.2} 1.5 {} {yaw} to view",
             cast.len(),
             LINEUP_CENTER.x - span * 0.5,
             LINEUP_CENTER.x,
-            z - 1.8
+            z + from
         );
     }
 }

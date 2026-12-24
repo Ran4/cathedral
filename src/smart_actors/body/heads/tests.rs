@@ -84,7 +84,7 @@ fn the_portrait_is_upright_unmirrored_and_shaded_from_outside() {
             };
             let mut inward = 0;
             for t in corners.chunks_exact(3) {
-                let [a, b, c] = [t[0], t[1], t[2]].map(|k| usize::from(k));
+                let [a, b, c] = [t[0], t[1], t[2]].map(usize::from);
                 let face = (p[b] - p[a]).cross(p[c] - p[a]);
                 inward += usize::from(face.dot(n[a] + n[b] + n[c]) < 0.0 && face.length() > 1e-6);
             }
@@ -113,6 +113,10 @@ fn four_hats_cover_every_covered_head() {
         // The furthest of the hat in each of 24 directions round the skull, level by level.
         let bin = |v: &Vec3| (((v.x.atan2(v.z) / TAU + 0.5) * 24.0) as usize).min(23);
         let top = hat.iter().map(|v| v.y).fold(f32::MIN, f32::max);
+        let mut round = vec![vec![]; 24];
+        for h in &hat {
+            round[bin(h)].push(*h);
+        }
         for portrait in 0..FACE_COUNT {
             for detail in [Detail::Near, Detail::Mid, Detail::Far] {
                 let head = block(portrait, true, detail);
@@ -122,9 +126,9 @@ fn four_hats_cover_every_covered_head() {
                         continue;
                     }
                     assert!(v.y < top, "face_{portrait:02} stands out of the {gear:?} at {v:?}");
-                    let wide = hat
+                    let wide = round[bin(&v)]
                         .iter()
-                        .filter(|h| bin(h) == bin(&v) && (h.y - v.y).abs() < 0.030)
+                        .filter(|h| (h.y - v.y).abs() < 0.030)
                         .map(|h| h.xz().length())
                         .fold(0.0, f32::max);
                     assert!(
