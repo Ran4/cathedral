@@ -79,8 +79,8 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
     let mut low = Works::new();
     cell::build(&mut low, &at_cell);
     // The lane has little sun, and in the picture its walls are as pale as the porch.
-    brighten(&mut low.ashlar.mesh, [1.40, 1.44, 1.60]);
-    brighten(&mut low.rubble.mesh, [1.65, 1.68, 1.86]);
+    brighten(&mut low.ashlar.mesh, [1.30, 1.32, 1.50]);
+    brighten(&mut low.rubble.mesh, [1.45, 1.47, 1.65]);
     // Rain runs black from the eaves.
     for stone in [&mut all.ashlar, &mut all.rubble] {
         weather(&mut stone.mesh, &[chapel::LOW_EAVES, chapel::EAVES]);
@@ -225,7 +225,10 @@ impl Stuff {
                 ..rubble.clone()
             }),
             rubble: materials.add(rubble),
+            // The pass that draws depth first knows nothing of the alpha in the corners. By this
+            // it leaves all the flags out, and those that are missing leave no hole.
             flags: materials.add(StandardMaterial {
+                base_color: Color::WHITE.with_alpha(lane::FAINT),
                 perceptual_roughness: 1.,
                 metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
                 reflectance: 0.15,
