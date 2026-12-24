@@ -717,7 +717,7 @@ impl Sources {
                 paving(
                     &city.paving,
                     Laid::Dressed,
-                    [0.736, 0.720, 0.688],
+                    [0.500, 0.489, 0.467],
                     WetResponse::PAVING,
                 ),
                 // The carts throw the dirt of the Cut over its banks.
