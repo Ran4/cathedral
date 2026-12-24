@@ -1,5 +1,5 @@
-Status: Byggt och sett i spelet 2026-12-24 i den klättrande staden (bygge 35), `src/city/sluice.rs`. Rättelserna
-efter bilderna är skrivna samma dag och inte byggda. Den platta staden, skymningen och farten är inte sedda.
+Status: 2026-12-24 · Finns i develop (`cff0df0`), sedd i spelet i båda städerna och godkänd. Rättelserna efter de första
+bilderna ligger på `vertical/t10-sluice` och är inte byggda. Skymningen och farten är inte sedda.
 
 # M4A · När den långa gatan tar slut
 

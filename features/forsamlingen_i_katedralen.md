@@ -1,4 +1,5 @@
-Status: 2026-12-24 · F1–F4 är skrivna på grenen `vertical/t3c-langhuset`, lästa men inte byggda. F5 återstår.
+Status: 2026-12-24 · Finns i develop (`cff0df0`), i båda städerna, och sparningar från bygge 29 går att spela vidare.
+Kvar: tomma, knäppta händer, skyltarna i bildkanten och farten inne i långhuset (F5).
 
 # Församlingen i katedralen
 
