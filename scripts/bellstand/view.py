@@ -20,7 +20,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", half=False, pack=str(ROOT / "assets/places/bellstand.bin"), town=str(ROOT / "scripts/gator"))
+OPT = dict(axle="36.9,29.55,-183.375", city="level", sun="noon", tex="", ground="", church="", half=False, pack=str(ROOT / "assets/places/bellstand.bin"), town=str(ROOT / "scripts/gator"))
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -213,8 +213,8 @@ dark = dict(doors=material("doors", linear((0.075, 0.045, 0.028)), both=True), g
 raw = lambda name: RAW / f"{name}.png"
 # As in bell_square.rs.
 own = dict(
-    stone=material("stone", (1, 1, 1), raw("ilvane_ashlar"), raw("ilvane_ashlar_relief")),
-    rubble=material("rubble", (1, 1, 1), raw("ilvane_rubble"), raw("ilvane_rubble_relief")),
+    stone=material("stone", (1, 1, 1), raw("bellstand_stone"), raw("bellstand_stone_relief")),
+    rubble=material("rubble", (1, 1, 1), raw("gaunt_stone"), raw("gaunt_stone_relief")),
     fine=material("fine", (0.56, 0.555, 0.57), raw("coswald_stone"), raw("coswald_stone_relief")),
     oak=material("oak", (0.98, 0.91, 0.83), raw("coswald_oak"), raw("coswald_oak_relief")),
     slate=material("slate", (1, 1, 1), raw("lanthorn_slate"), mirror=0.1),
@@ -362,8 +362,8 @@ def box(x, y, z, m, tint=(1, 1, 1), tile=5.0, lift=None):
 
 # What the city has here already: the porch with the stairs of the watch (src/city/walking_levels), Colm's
 # stone, the gaol and the pillory.
-PORCH = material("porch", (1, 1, 1), raw("ilvane_ashlar"), raw("ilvane_ashlar_relief"), both=True)
-grey = (1.7, 1.6, 1.45)
+PORCH = material("porch", (1, 1, 1), raw("bellstand_stone"), raw("bellstand_stone_relief"), both=True)
+grey = (0.50, 0.47, 0.45)
 for x, y, z in (((34.45, 35.15), (0, 3.95), (-176.5, -163.5)), ((39.95, 40.65), (0, 2.45), (-176.5, -163.5)), ((34.45, 38.72), (3.8, 4.5), (-163.7, -163.32)),
                 ((32.15, 42.05), (8.41, 8.71), (-176.5, -174.72))):
     box(x, y, z, PORCH, grey)
@@ -383,14 +383,14 @@ for side in (32.2, 34.4, 39.0, 42.0):
     for k_ in range(0, 21, 3):
         y, z = 4.20 + 0.205 * (k_ + 1), -168.16 - 0.32 * k_
         box((side - 0.05, side + 0.05), (y, y + 1.05), (z - 0.05, z + 0.05), wood, (0.6, 0.57, 0.53), 2.0)
-box((39.0, 50.0), (0, 4.2), (-211.2, -203.2), PORCH, (1.4, 1.35, 1.25))
+box((39.0, 50.0), (0, 4.2), (-211.2, -203.2), PORCH, (0.4, 0.38, 0.36))
 box((31.8, 33.8), (0, 0.5), (-178.0, -176.0), PORCH, grey)
-box((32.3, 33.3), (0.5, 2.6), (-177.5, -176.5), PORCH, (2, 1.9, 1.7))
+box((32.3, 33.3), (0.5, 2.6), (-177.5, -176.5), PORCH, (0.6, 0.57, 0.54))
 box((24.3, 24.6), (0, 1.7), (-172.0, -170.2), wood, (0.6, 0.55, 0.5), 2.0)
 
 # The Scold, by src/city/scold.rs: her profile, and where she hangs.
-AXLE = tuple(float(v) for v in OPT.get("axle", "36.9,29.55,-183.375").split(","))
-bronze = material("bronze", linear((0.42, 0.34, 0.20)), rough=0.5, both=True)
+AXLE = tuple(float(v) for v in OPT["axle"].split(","))
+bronze = material("bronze", linear((0.27, 0.235, 0.165)), rough=0.5, both=True)
 profile = [(0.32, 0.20), (0.32, 0.41), (0.73, 0.53), (0.88, 0.73), (0.92, 0.86), (0.89, 0.89), (0.92, 1.50), (1.01, 2.03), (1.08, 2.14), (1.20, 2.47), (1.43, 2.69), (1.46, 2.80),
            (1.40, 2.85), (1.10, 2.76), (1.10, 2.46), (0.79, 1.60), (0.72, 0.85), (0.08, 0.62)]
 v, idx = [], []

@@ -26,7 +26,7 @@ def arch(half, spring, rise, n=14):
 
 
 class Mason(kit.Kit):
-    TILES = dict(stone=6.2, rubble=5.2, fine=1.6, lime=3.4, oak=2.0, slate=4.6, tile=2.4, iron=1.0, glass=1.0, glow=1.0, paper=1.0, rope=0.6)
+    TILES = dict(stone=6.4, rubble=5.0, fine=1.6, lime=3.4, oak=2.0, slate=4.6, tile=2.4, iron=1.0, glass=1.0, glow=1.0, paper=1.0, rope=0.6)
 
     def __init__(self, seed=12):
         super().__init__(seed)
@@ -40,17 +40,18 @@ class Mason(kit.Kit):
         p, n = np.atleast_2d(p), np.atleast_2d(n)
         along = p[:, 0] * np.abs(n[:, 2]) + p[:, 2] * np.abs(n[:, 0]) + 0.37 * (p[:, 0] + p[:, 2])
         y = p[:, 1]
-        broad = noise(p * 0.16, 3) * 0.6 + noise(p * 0.41, 4) * 0.4
-        run = noise(np.stack([along * 1.15, y * 0.09, along * 0], 1), 5) * 0.6 + noise(np.stack([along * 2.9, y * 0.16, along * 0 + 7], 1), 6) * 0.4
-        dark = 0.30 * np.clip(1 - y / 11.0, 0, 1) ** 1.3 + 0.10 * np.clip(broad * 1.8, -0.4, 1)
+        broad = noise(p * vec(0.16, 0.10, 0.16), 3)
+        streak = lambda wide, tall, own: noise(np.stack([along * wide, y * tall, along * 0 + own], 1), 5)
+        run = streak(0.9, 0.05, 0) * 0.55 + streak(2.1, 0.07, 7) * 0.45
+        # The foot is dark with what the street throws up and what comes down the wall.
+        dark = 0.46 * np.clip(1 - y / 8.5, 0, 1) ** 1.1 + 0.05 * broad
         for high, far in self.ledges:
-            under = np.where(y < high + 0.02, np.exp(-np.clip(high - y, 0, None) / far), 0)
-            dark = dark + 0.42 * under * np.clip(run * 1.5 + 0.35, 0, 1) * wet
-        dark = np.clip(dark + 0.10 * np.clip(run * 1.4, 0, 1) * wet, 0, 0.72)
-        pale = 1 + 0.10 * np.clip(-broad * 1.6, 0, 1)
-        tone = (pale * (1 - dark))[:, None] * np.ones(3)
-        # Soot is cold, and near the ground there is a green in it.
-        cold = dark[:, None] * vec(-0.06, 0.0, 0.07) + (np.clip(1 - y / 4.5, 0, 1) * np.clip(0.5 + broad, 0, 1))[:, None] * vec(-0.05, 0.015, -0.05)
+            under = np.where(y < high + 0.02, np.exp(-np.clip(high - y, 0, None) / (far * 1.7)), 0)
+            dark = dark + 0.62 * under * np.clip(run * 1.9 + 0.12, 0, 1) * wet
+        dark = np.clip(dark + 0.13 * np.clip(run * 1.8, 0, 1) * wet, 0, 0.74)
+        tone = (1 - dark)[:, None] * np.ones(3)
+        # Soot takes the yellow out of the stone, and near the ground there is a green in it.
+        cold = dark[:, None] * vec(-0.03, 0.0, 0.04) + (np.clip(1 - y / 3.5, 0, 1) * np.clip(0.4 + broad, 0, 1))[:, None] * vec(-0.05, 0.01, -0.06)
         return tone * (1 + cold)
 
     # Surfaces.

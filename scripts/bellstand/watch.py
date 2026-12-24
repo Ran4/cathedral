@@ -4,12 +4,14 @@ import numpy as np
 from mason import UP, Frame, arch, noise, vec
 from tower import EAST, NORTH, OAK, PALE, SOUTH, STONE, WEST
 
-RUBBLE = (1.75, 1.66, 1.54)
+RUBBLE = (2.15, 2.30, 2.50)
 LIME = (0.80, 0.76, 0.70)
 TILE = (0.50, 0.55, 0.58)
 # The long range by the south: its walls, its eaves and its ridge along X. Its south wall has the door that the
 # street net knows, so it stands where the city has it.
-LONG = dict(x=(34.9, 55.8), z=(-201.5, -190.25), eaves=10.4, rise=6.6)
+LONG = dict(x=(34.9, 55.8), z=(-201.5, -190.25), eaves=10.4, rise=6.2)
+# Along its front to the square the covered way from the arch goes on to the tower, on top of this wall.
+FRONT, WALK = 37.7, 7.35
 # The short one behind the tower, with its gable to the north.
 SHORT = dict(x=(46.5, 55.8), z=(-190.25, -177.1), eaves=7.4, rise=6.2)
 DOOR = 44.8
@@ -98,6 +100,33 @@ def pitch(k, a, b, half, eaves, rise, over=0.45, ends=(0.35, 0.35), base=TILE, s
         k.pole(p + UP * (eaves + rise - 0.01), q + UP * (eaves + rise + 0.015), 0.13, np.array(base) * k.r.uniform(0.8, 1.05), m=k.tile, n=6, thin=0.92, ends=True)
 
 
+def hipped(k, a, b, half, eaves, rise):
+    """The roof of the long range: a gable at its far end, and to the square a slope as steep as the sides."""
+    run = 4.6
+    pitch(k, (a[0] + run, a[1]), b, half, eaves, rise, ends=(0.0, 0.3))
+    slope, over = rise / half, 0.45
+    low = eaves - slope * over
+    long = np.hypot(half + over, slope * (half + over))
+    sag = lambda p: 1 + 0.18 * noise(p * 0.45, 31) - 0.34 * np.clip(noise(p * vec(0.8, 0.5, 0.8), 33), 0, 1)
+    top = vec(a[0] + run, eaves + rise, a[1])
+    for s in (-1, 1):
+        foot = vec(a[0] - 0.3, low, a[1] + s * (half + over))
+        back = vec(a[0] + run, low, a[1] + s * (half + over))
+        n = 7
+        for i in range(n):
+            q = [foot + (top - foot) * i / n, back + (top - back) * i / n, back + (top - back) * (i + 1) / n, foot + (top - foot) * (i + 1) / n]
+            uv = [(v[0] - a[0], -long * t) for v, t in zip(q, (i / n, i / n, (i + 1) / n, (i + 1) / n))]
+            k.grid(k.tile, q, vec(0, half + over, s * slope * (half + over)), (max(1, 5 - i), 1), uv, np.array(TILE), None, sag, 0.0)
+        k.pole(foot + UP * 0.02, top + UP * 0.02, 0.13, np.array(TILE) * 0.9, m=k.tile, n=6, thin=1.0, ends=False)
+    left, right = (vec(a[0] - 0.3, low, a[1] + s * (half + over)) for s in (-1, 1))
+    n = 7
+    for i in range(n):
+        q = [left + (top - left) * i / n, right + (top - right) * i / n, right + (top - right) * (i + 1) / n, left + (top - left) * (i + 1) / n]
+        fall = np.hypot(run + 0.3, eaves + rise - low)
+        uv = [(v[2] - a[1], -fall * t) for v, t in zip(q, (i / n, i / n, (i + 1) / n, (i + 1) / n))]
+        k.grid(k.tile, q, vec(-(eaves + rise - low), run + 0.3, 0), (max(1, 9 - i), 1), uv, np.array(TILE), None, sag, 0.0)
+
+
 def gable(k, m, f, half, eaves, rise, base, low=None):
     """The triangle of a wall under its roof, in steps so that the weather shows."""
     low = eaves if low is None else low
@@ -127,11 +156,10 @@ def framing(k, f, half, y0, y1, posts, rise=0.0, tone=0.62):
 def long_range(k):
     (x0, x1), (z0, z1), eaves, rise = LONG["x"], LONG["z"], LONG["eaves"], LONG["rise"]
     mid, half = (z0 + z1) / 2, (z1 - z0) / 2
-    # The gable to the square: stone below, and over it a storey of oak and lime that leans out a little.
+    # The front to the square is one high wall of stone, and the covered way goes along the top of it.
     f = side(x0, mid, WEST)
-    low = 6.9
     gate = arch(1.55, 2.2, 1.3, 12)
-    windows = [(-4.3, -3.2, 4.5, 5.9), (-0.65, 0.65, 4.5, 5.9), (3.1, 4.2, 4.5, 5.9)]
+    windows = [(-4.3, -3.2, 4.6, 6.0), (-0.65, 0.65, 4.6, 6.0), (3.1, 4.2, 4.6, 6.0)]
     # The old gate of the yard, walled up long ago.
     k.wall(k.rubble, f, (-half, half), (-0.3, 4.05), RUBBLE, hole=(-1.2, gate, -0.3))
     k.reveal(k.rubble, f, -1.2, gate, -0.3, 0.32, RUBBLE, floor=False)
@@ -139,23 +167,11 @@ def long_range(k):
     g = f.on(z=-0.32)
     k.wall(k.rubble, g, (-2.75, 0.35), (-0.3, 3.5), np.array(RUBBLE) * 0.86, holes=[(-1.75, -0.65, 1.5, 2.2)])
     casement(k, g, (-1.75, -0.65), (1.5, 2.2), deep=0.3, lights=1, bars=True, base=np.array(RUBBLE) * 0.86)
-    k.wall(k.rubble, f, (-half, half), (4.05, low), RUBBLE, holes=windows)
+    k.wall(k.rubble, f, (-half, half), (4.05, WALK), RUBBLE, holes=windows)
     for w in windows:
         casement(k, f, w[:2], w[2:], bars=w[0] < -2)
-    upper = f.on(z=0.32)
-    lights = [(-3.3, -2.0, 8.2, 9.6), (2.0, 3.3, 8.2, 9.6)]
-    k.wall(k.lime, upper, (-half - 0.05, half + 0.05), (low + 0.12, eaves), LIME, holes=lights, step=0.5)
-    gable(k, k.lime, upper, half, eaves, rise, LIME)
-    for w in lights:
-        casement(k, upper, w[:2], w[2:], m=k.lime, deep=0.2, base=LIME, shut=1)
-    framing(k, upper, half, low, eaves, [-5.5, -3.75, -1.5, 0.0, 1.5, 3.75, 5.5], rise)
-    k.slab(k.oak, f.at(-half, low + 0.02, 0), f.at(half, low + 0.02, 0), f.at(half, low + 0.02, 0.34), f.at(-half, low + 0.02, 0.34), -UP, np.array(OAK) * 0.45, 3, None)
-    for z in np.arange(-half + 0.3, half, 0.72):
-        k.beam(f.at(z, low - 0.04, -0.2), f.at(z, low - 0.04, 0.42), 0.17, 0.2, np.array(OAK) * 0.7)
-    # A hatch with a beam and a tackle, high in the gable.
-    k.slab(k.oak, upper.at(-0.7, 11.2, 0.05), upper.at(0.7, 11.2, 0.05), upper.at(0.7, 12.9, 0.05), upper.at(-0.7, 12.9, 0.05), f.z, np.array(OAK) * 0.4, 3, None)
-    k.beam(upper.at(0, 13.35, -0.5), upper.at(0, 13.35, 1.5), 0.2, 0.24, np.array(OAK) * 0.8)
-    k.rope([upper.at(0, 13.25, 1.3), upper.at(0, 9.4, 1.28)], 0.016)
+    # Behind the way the house goes up another storey.
+    k.wall(k.lime, side(FRONT, mid, WEST), (-half, half), (WALK, eaves), np.array(LIME) * 0.6, step=1.0)
     # The long walls. The door is where the street net has it.
     f = side((x0 + x1) / 2, z0, SOUTH)
     c = (x0 + x1) / 2
@@ -176,7 +192,9 @@ def long_range(k):
     k.wall(k.rubble, f, (d + 1.2, span), (-0.3, 3.4), RUBBLE, holes=[w for w in small if w[0] > d + 1.2])
     tall = [(x - 0.55, x + 0.55, 4.5, 5.9) for x in (-8.0, -4.2, 0.2, 4.4)]
     top = [(x - 0.5, x + 0.5, 7.9, 9.1) for x in (-8.2, -3.0, 2.6)]
-    k.wall(k.rubble, f, (-span, span), (3.4, eaves), RUBBLE, holes=tall + top)
+    k.wall(k.rubble, f, (-span, span), (3.4, WALK), RUBBLE, holes=tall)
+    # Over the wall the end of the covered way is open to the south, where the arch comes in.
+    k.wall(k.rubble, f, (-span, c - FRONT), (WALK, eaves), RUBBLE, holes=top)
     for w in small:
         casement(k, f, w[:2], w[2:], bars=True, lights=1)
     for w in tall + top:
@@ -192,7 +210,7 @@ def long_range(k):
     gable(k, k.rubble, f, half, eaves, rise, RUBBLE)
     for w in back:
         casement(k, f, w[:2], w[2:])
-    pitch(k, (x0, mid), (x1, mid), half, eaves, rise, ends=(0.75, 0.3))
+    hipped(k, (FRONT, mid), (x1, mid), half, eaves, rise)
 
 
 def short_range(k):
@@ -225,7 +243,7 @@ def short_range(k):
     pitch(k, (mid, z1), (mid, z0), half, eaves, rise, ends=(0.72, 0.0), base=np.array(TILE) * (0.92, 0.98, 1.02), seed=4)
 
 
-CHIMNEYS = [(41.5, -197.2, 18.6), (52.6, -194.4, 19.2), (53.2, -183.2, 14.6)]
+CHIMNEYS = [(44.0, -197.6, 18.4), (52.6, -194.4, 19.2), (53.2, -183.2, 14.6)]
 
 
 def chimneys(k):
@@ -248,11 +266,12 @@ def solids(k):
         k.solids.append(([vec(x0, z0), vec(x1, z0), vec(x1, z1), vec(x0, z1)], y0, y1))
 
     (x0, x1), (z0, z1), eaves, rise = LONG["x"], LONG["z"], LONG["eaves"], LONG["rise"]
-    box(x0, x1, z0, z1, 0, eaves)
+    box(x0, x1, z0, z1, 0, WALK)
+    box(FRONT, x1, z0, z1, WALK, eaves)
     mid, half = (z0 + z1) / 2, (z1 - z0) / 2
     for i in range(4):
         w = half * (1 - (i + 0.35) / 4)
-        box(x0, x1, mid - w, mid + w, eaves + rise * i / 4, eaves + rise * (i + 1) / 4)
+        box(FRONT + 4.6 * (i + 0.35) / 4, x1, mid - w, mid + w, eaves + rise * i / 4, eaves + rise * (i + 1) / 4)
     (x0, x1), (z0, z1), eaves, rise = SHORT["x"], SHORT["z"], SHORT["eaves"], SHORT["rise"]
     box(x0, x1, z0, z1, 0, eaves)
     mid, half = (x0 + x1) / 2, (x1 - x0) / 2

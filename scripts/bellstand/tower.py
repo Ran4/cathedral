@@ -14,15 +14,16 @@ from mason import UP, Frame, arch, noise, vec
 TX, TZ = 40.4, -183.375
 # The ways that its walls look, as one walks round it with the wall at the right: the turn of a frame.
 WEST, NORTH, EAST, SOUTH = -90, 0, 90, 180
-STONE = (1.72, 1.58, 1.36)
-PALE = (1.92, 1.78, 1.55)
+STONE = (0.80, 0.76, 0.74)
+PALE = (0.90, 0.86, 0.84)
 OAK = (0.78, 0.74, 0.70)
 # Half the breadth of the bay between the buttresses, and where these end.
 BAY, SIDE = 2.45, 3.75
 # From the middle to the wall, to the face of the buttresses and to the bay between them: west, north, east, south.
-FOOT = ((6.1, 6.6, 5.3), (6.875,) * 3, (6.1,) * 3, (6.875,) * 3)
-BODY = ((5.55, 6.05, 5.3), (5.95, 6.4, 5.35), (5.55, 6.0, 4.95), (5.95, 6.4, 5.35))
-BELL = ((4.95, 5.22, 4.95),) * 4
+FOOT = ((6.0, 6.6, 5.1), (6.875,) * 3, (6.1,) * 3, (6.875,) * 3)
+BODY = ((5.55, 6.3, 5.1), (5.95, 6.6, 5.2), (5.55, 6.0, 4.95), (5.95, 6.6, 5.2))
+BELL = ((4.95, 5.28, 4.95),) * 4
+BACK = FOOT[0][2]
 STEPS = [11.2, 12.4, 20.3, 21.4, 33.1]
 FLOOR, SILL = 24.0, 24.4
 EAVES = 33.7
@@ -96,7 +97,7 @@ def stages(k, foot, body, bell):
 
 def windows(k):
     # To the square.
-    f = Frame(TX, TZ, WEST).on(z=5.3)
+    f = Frame(TX, TZ, WEST).on(z=BACK)
     great = arch(1.45, 16.7, 2.75, 16)
     k.wall(k.stone, f, (-BAY, BAY), (-0.3, STEPS[3]), STONE, hole=(0, great, 12.6))
     k.reveal(k.stone, f, 0, great, 12.6, 0.62, STONE, slope=0.35)
@@ -169,8 +170,8 @@ def tracery(k, f, points, sill, half):
 
 
 def foot_of_the_square(k):
-    """What stands low down on the west: the plinth, a row of blind arches and a saint that lost its head."""
-    f = Frame(TX, TZ, WEST).on(z=5.3)
+    """What stands low down on the west: the plinth and a row of blind arches."""
+    f = Frame(TX, TZ, WEST).on(z=BACK)
     for y, out in ((0.75, 0.14), (5.6, 0.12)):
         k.band([(f.at(-BAY, 0, 0)[0], f.at(-BAY, 0, 0)[2]), (f.at(BAY, 0, 0)[0], f.at(BAY, 0, 0)[2])], y,
                [(0, -0.1), (out, 0), (out, 0.08), (0, 0.2)], PALE, closed=False)
@@ -181,41 +182,37 @@ def foot_of_the_square(k):
         k.voussoirs(f, c, small, 0.11, 0.12, PALE)
         for s in (-0.52, 0.52):
             k.pole(f.at(c + s, 0.95, 0.07), f.at(c + s, 4.1, 0.07), 0.055, PALE, m=k.stone, n=6, thin=1.0, ends=False, spread=0.06)
-    # A niche with a figure, high on the southern buttress.
-    f = Frame(TX, TZ, WEST).on(z=6.05)
-    for side in (-1, 1):
-        g = f.on(x=side * (BAY + SIDE) / 2)
-        if side < 0:
-            k.lathe(k.stone, g.on(y=13.4, z=0.10), [(0.30, 0.0), (0.33, 0.10), (0.10, 0.12)], 10)
-            k.lathe(k.stone, g.on(y=13.0, z=0.06), [(0.05, 0.0), (0.26, 0.40)], 10)
-            k.lathe(k.stone, g.on(y=13.5, z=0.16), [(0.24, 0.0), (0.20, 0.5), (0.22, 0.95), (0.13, 1.22), (0.06, 1.28), (0.095, 1.36), (0.09, 1.5), (0.0, 1.55)], 9)
-            k.lathe(k.stone, g.on(y=15.4, z=0.10), [(0.34, 0.0), (0.36, 0.1), (0.20, 0.5), (0.0, 1.05)], 8)
 
 
 def hoarding(k):
-    """The boarded gallery under the bell, where the watch cries the hour from."""
-    f = Frame(TX, TZ, WEST).on(z=5.3)
-    half, out = 2.42, 1.42
+    """The gallery under the bell, where the watch cries the hour from: a thin deck on corbels, an open rail,
+    and below it a boarded front with a hatch."""
+    f = Frame(TX, TZ, WEST).on(z=BACK)
+    half, out = 2.42, 1.75
+    dark = np.array(OAK) * 0.62
+    deck = 22.75
     for s in (-2.05, -0.7, 0.7, 2.05):
         g = f.on(x=s)
-        k.brick(g, (-0.16, 0.16), (20.05, 20.55), (-0.1, 0.42), PALE)
-        k.brick(g, (-0.16, 0.16), (20.5, 21.0), (-0.1, 0.80), PALE)
-        k.beam(g.at(0, 21.12, -0.2), g.at(0, 21.12, out + 0.12), 0.17, 0.22, OAK)
+        k.brick(g, (-0.17, 0.17), (21.25, 21.80), (-0.1, 0.45), PALE)
+        k.brick(g, (-0.17, 0.17), (21.75, 22.30), (-0.1, 0.92), PALE)
+        k.beam(g.at(0, deck - 0.33, -0.2), g.at(0, deck - 0.33, out + 0.15), 0.18, 0.24, dark)
     for z in np.arange(0.14, out, 0.24):
-        k.beam(f.at(-half, 21.27, z), f.at(half, 21.27, z), 0.23, 0.07, OAK, chip=0.008)
-    for s in np.linspace(-half + 0.08, half - 0.08, 6):
-        k.beam(f.at(s, 21.0, out), f.at(s, 23.05, out), 0.12, 0.12, OAK, up=f.z)
-    for y in (21.45, 22.95):
-        k.beam(f.at(-half, y, out + 0.02), f.at(half, y, out + 0.02), 0.13, 0.12, OAK)
-    n = 21
+        k.beam(f.at(-half, deck - 0.17, z), f.at(half, deck - 0.17, z), 0.23, 0.08, dark, chip=0.008)
+    k.beam(f.at(-half, deck - 0.24, out + 0.06), f.at(half, deck - 0.24, out + 0.06), 0.10, 0.30, dark * 1.1)
+    for s in np.linspace(-half + 0.08, half - 0.08, 5):
+        k.beam(f.at(s, deck - 0.2, out), f.at(s, deck + 1.0, out), 0.12, 0.12, dark, up=f.z)
+    k.beam(f.at(-half, deck + 0.98, out), f.at(half, deck + 0.98, out), 0.15, 0.10, dark * 1.15)
+    for i in range(23):
+        s = -half + 0.12 + i * (2 * half - 0.24) / 22
+        k.beam(f.at(s, deck - 0.1, out), f.at(s, deck + 0.94, out), 0.045, 0.045, dark * k.r.uniform(0.8, 1.2), up=f.z, chip=0)
+    # The boards below it, with a hatch that is shut.
+    n = 17
     for i in range(n):
         s = -half + (i + 0.5) * 2 * half / n
-        if i in (6,):
-            continue
-        k.beam(f.at(s, 21.36, out + 0.07), f.at(s, 22.98 - 0.05 * (i % 4 == 1), out + 0.07), 2 * half / n - 0.015, 0.035, np.array(OAK) * k.r.uniform(0.8, 1.15), up=f.z, chip=0)
-    # A roof of boards against the wall, for the one who stands there.
-    for s in (-half, 0, half):
-        k.beam(f.at(s * 0.98, 23.0, out), f.at(s * 0.98, 24.15, 0.15), 0.1, 0.1, np.array(OAK) * 0.9)
+        k.beam(f.at(s, 19.95, 0.05), f.at(s, 21.95, 0.05), 2 * half / n - 0.012, 0.05, dark * k.r.uniform(0.75, 1.15), up=f.z, chip=0)
+    for y in (20.1, 21.75):
+        k.beam(f.at(-half, y, 0.10), f.at(half, y, 0.10), 0.15, 0.10, dark, up=f.z, chip=0.006)
+    k.beam(f.at(-0.45, 20.95, 0.10), f.at(0.45, 20.95, 0.10), 1.25, 0.05, dark * 0.55, up=f.z, chip=0)
 
 
 def chamber(k):
@@ -250,7 +247,7 @@ def chamber(k):
 def roof(k):
     """A steep hood of slate that spreads at the eaves, with a small gabled louvre to each side."""
     rings = [(5.72, EAVES + 0.05), (4.95, EAVES + 1.02), (4.36, EAVES + 2.55), (3.80, EAVES + 4.2), (0.22, EAVES + 14.6)]
-    tone = (1.25, 1.22, 1.20)
+    tone = (1.75, 1.42, 1.08)
     for turn in (WEST, NORTH, EAST, SOUTH):
         f = Frame(TX, TZ, turn)
         run = 0.0
@@ -266,7 +263,7 @@ def roof(k):
         k.beam(f.at(-h0, y0 - 0.03, h0), f.at(h0, y0 - 0.03, h0), 0.07, 0.10, np.array(OAK) * 0.7, chip=0)
         # Lead along the hips.
         for (h0, y0), (h1, y1) in zip(rings, rings[1:]):
-            k.pole(f.at(h0, y0 + 0.03, h0), f.at(h1, y1 + 0.03, h1), 0.10, (2.0, 2.0, 2.1), m=k.slate, n=6, thin=1.0, ends=False, spread=0.04)
+            k.pole(f.at(h0, y0 + 0.03, h0), f.at(h1, y1 + 0.03, h1), 0.10, (1.9, 1.7, 1.5), m=k.slate, n=6, thin=1.0, ends=False, spread=0.04)
         louvre(k, f.on(y=EAVES + 3.0, z=3.25))
     top = EAVES + 14.6
     f = Frame(TX, TZ)
@@ -287,9 +284,9 @@ def louvre(k, f):
     k.slab(k.oak, f.at(-w, 0, 0.95), f.at(w, 0, 0.95), f.at(w, h, 0.95), f.at(-w, h, 0.95), f.z, np.array(OAK) * 0.35, 3, None)
     k.oak.face([f.at(-w, h, 0.95), f.at(w, h, 0.95), f.at(0, h + 0.85, 0.95)], f.z, [(-w, 0), (w, 0), (0, -0.85)])
     for s in (-1, 1):
-        k.slab(k.slate, f.at(s * w, -0.3, 0.95), f.at(s * w, -0.3, 0.95 - deep), f.at(s * w, h, 0.95 - deep), f.at(s * w, h, 0.95), f.x * s, (1.0, 1.0, 1.0), 3, None)
+        k.slab(k.slate, f.at(s * w, -0.3, 0.95), f.at(s * w, -0.3, 0.95 - deep), f.at(s * w, h, 0.95 - deep), f.at(s * w, h, 0.95), f.x * s, (1.4, 1.15, 0.9), 3, None)
         k.slab(k.slate, f.at(s * (w + 0.18), h - 0.2, 1.12), f.at(s * (w + 0.18), h - 0.2, 0.95 - deep), f.at(0, h + 0.88, 0.95 - deep), f.at(0, h + 0.88, 1.12),
-               f.way(s * 1.0, 0.8, 0), (1.25, 1.22, 1.2), 3, None)
+               f.way(s * 1.0, 0.8, 0), (1.75, 1.42, 1.08), 3, None)
         k.beam(f.at(s * w, 0, 0.98), f.at(s * w, h, 0.98), 0.11, 0.09, OAK, up=f.z, chip=0)
         k.beam(f.at(s * (w + 0.14), h - 0.18, 1.08), f.at(0, h + 0.85, 1.08), 0.09, 0.08, OAK, up=f.z, chip=0)
     for i in range(5):
@@ -308,16 +305,21 @@ def solids(k):
         box(min(a[0], b[0]), max(a[0], b[0]), min(a[2], b[2]), max(a[2], b[2]), y0, y1)
 
     # The foot, with its recess to the square.
-    box(TX - 5.3, TX + 6.1, TZ - 6.875, TZ + 6.875, 0, STEPS[0])
+    box(TX - BACK, TX + 6.1, TZ - 6.875, TZ + 6.875, 0, STEPS[0])
     for s in (-1, 1):
         a, b = sorted((s * BAY, s * SIDE))
-        west(a, b, 5.3, 6.6, 0, STEPS[1])
+        west(a, b, BACK, 6.6, 0, STEPS[1])
         a, b = sorted((s * SIDE, s * 6.875))
-        west(a, b, 5.3, 6.1, 0, STEPS[0])
-    box(TX - 5.55, TX + 5.55, TZ - 5.95, TZ + 5.95, STEPS[0], STEPS[2])
+        west(a, b, BACK, 6.0, 0, STEPS[0])
+    box(TX - BACK, TX + 5.55, TZ - 5.95, TZ + 5.95, STEPS[0], STEPS[2])
+    for s in (-1, 1):
+        a, b = sorted((s * BAY, s * SIDE))
+        west(a, b, BACK, 6.3, STEPS[1], STEPS[2])
+        a, b = sorted((s * SIDE, s * 5.95))
+        west(a, b, BACK, 5.55, STEPS[0], STEPS[2])
     box(TX - 4.95, TX + 4.95, TZ - 4.95, TZ + 4.95, STEPS[2], FLOOR)
-    west(-2.45, 2.45, 5.3, 6.8, 21.0, 21.31)
-    west(-2.45, 2.45, 6.65, 6.8, 21.31, 23.0)
+    west(-2.45, 2.45, BACK, BACK + 1.9, 22.2, 22.75)
+    west(-2.45, 2.45, BACK + 1.68, BACK + 1.82, 22.75, 23.78)
     # The stage: its piers, the low walls and what is over the arches.
     for turn, half, crown in ((WEST, 2.35, 31.5), (NORTH, 1.55, 31.3), (EAST, 1.55, 31.3), (SOUTH, 1.55, 31.3)):
         g = Frame(TX, TZ, turn)
