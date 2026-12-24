@@ -56,10 +56,10 @@ pub(crate) const COURTS: [Court; 3] = [
         along: vec2(0.8, -0.6),
         radii: vec2(7.7, 2.8),
     },
-    // From Step Cistern's vault head past the Stone House to the Bellstand.
+    // Over the Bellstand, and down before the arch by the watch-house.
     Court {
-        sky: vec3(35.8, ROOFS, -219.),
-        lane: vec2(31.7, -208.3),
+        sky: vec3(24., ROOFS, -196.),
+        lane: vec2(26., -200.),
         along: Vec2::Y,
         radii: vec2(5.5, 2.35),
     },

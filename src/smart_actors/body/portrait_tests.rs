@@ -137,46 +137,100 @@ fn portraits_follow_the_real_families_and_generated_households_into_the_mirror()
     }
 }
 
+/// The median of a patch of 14 × 14 dots, in sRGB bytes.
+fn patch(image: &Image, (x, y): (u32, u32)) -> [f32; 3] {
+    std::array::from_fn(|channel| {
+        let mut patch = Vec::new();
+        for v in y - 7..y + 7 {
+            for u in x - 7..x + 7 {
+                patch.push(image.pixel_bytes(UVec3::new(u, v, 0)).unwrap()[channel]);
+            }
+        }
+        patch.sort_unstable();
+        (f32::from(patch[97]) + f32::from(patch[98])) * 0.5
+    })
+}
+
+/// The middle two of four patches, in sRGB from 0 to 1.
+fn skin_in(image: &Image, patches: [(u32, u32); 4]) -> [f32; 3] {
+    let patches = patches.map(|at| patch(image, at));
+    std::array::from_fn(|channel| {
+        let mut medians = patches.map(|colour| colour[channel]);
+        medians.sort_by(f32::total_cmp);
+        (medians[1] + medians[2]) / 510.0
+    })
+}
+
+/// Measured on the faces and the hands themselves, in the pictures that the game shows.
 #[test]
 fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
     use bevy::image::{CompressedImageFormats, ImageType};
 
+    // Before beards and hair begin: the brow, the bridge of the nose and under both eyes.
+    const FACE: [(u32, u32); 4] = [(256, 140), (256, 196), (212, 216), (300, 216)];
+    // The back of the hand, the palm, and the back of a finger, below its first joint and its last.
+    const HAND: [(u32, u32); 4] = [(74, 72), (22, 120), (202, 60), (202, 165)];
+    // Each of them for itself. The back is the darkest and the palm the lightest, so that neither of
+    // the two would show among the middle ones.
+    const PAINTED: [[f32; 3]; 4] = [
+        [163.0, 166.5, 166.0],
+        [193.0, 188.0, 187.0],
+        [177.0, 175.0, 174.0],
+        [175.0, 177.0, 177.0],
+    ];
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/textures/npc");
+    let open = |name: String, kind| {
+        let file = dir.join(name);
+        let bytes = std::fs::read(&file).unwrap();
+        let formats = CompressedImageFormats::NONE;
+        Image::from_buffer(&bytes, ImageType::Extension(kind), formats, true, default(), default())
+            .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+    };
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .add_systems(Startup, setup_body_assets);
+    app.update();
+    let assets = app.world().resource::<BodyAssets>();
+    let materials = app.world().resource::<Assets<StandardMaterial>>();
+
+    let hand = open("skin.ktx2".into(), "ktx2");
+    assert_eq!(hand.size(), UVec2::splat(256));
+    for (at, painted) in HAND.into_iter().zip(PAINTED) {
+        let seen = patch(&hand, at);
+        let off = seen.iter().zip(painted).map(|(s, p)| (s - p).abs()).fold(0.0, f32::max);
+        assert!(off <= 0.5, "the hand at {at:?}: {seen:?}");
+    }
+    let [r, g, b] = skin_in(&hand, HAND);
+    let hand = Color::srgb(r, g, b).to_linear();
     let mut paintings = HashSet::new();
     for (index, tone) in FACE_SKIN_TONES.iter().enumerate() {
-        let file = dir.join(format!("face_{index:02}.png"));
-        let image = Image::from_buffer(
-            &std::fs::read(&file).unwrap(),
-            ImageType::Extension("png"),
-            CompressedImageFormats::NONE,
-            true,
-            default(),
-            default(),
-        )
-        .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        assert_eq!(image.size(), UVec2::splat(256));
-        // Same four 14 × 14 px patches as generate_npc_surface_maps.py.
-        // Work in sRGB bytes, before the shader's lighting adjustments.
-        for (channel, &expected) in tone.iter().enumerate() {
-            let mut medians =
-                [(128_u32, 67_u32), (87, 141), (169, 141), (128, 195)].map(|(x, y)| {
-                    let mut patch = Vec::new();
-                    for v in y - 7..y + 7 {
-                        for u in x - 7..x + 7 {
-                            patch.push(image.pixel_bytes(UVec3::new(u, v, 0)).unwrap()[channel]);
-                        }
-                    }
-                    patch.sort_unstable();
-                    (f32::from(patch[97]) + f32::from(patch[98])) * 0.5
-                });
-            medians.sort_by(f32::total_cmp);
-            let sampled = (medians[1] + medians[2]) / 510.0;
+        let portrait = open(format!("face_{index:02}.png"), "png");
+        assert_eq!(portrait.size(), UVec2::splat(256));
+        assert!(paintings.insert(portrait.data.unwrap()), "duplicate face_{index:02}");
+
+        let head = open(format!("heads/head_{index:02}.ktx2"), "ktx2");
+        assert_eq!(head.size(), UVec2::splat(512));
+        let face = skin_in(&head, FACE);
+        for (channel, (sampled, expected)) in face.iter().zip(tone).enumerate() {
             assert!(
                 (sampled - expected).abs() <= 0.00051,
-                "{file:?} channel {channel}"
+                "head_{index:02} channel {channel}: {sampled}"
             );
         }
-        assert!(paintings.insert(image.data.unwrap()), "duplicate {file:?}");
+
+        // The hand as it is drawn: its picture under the colour of this sitter. It is as much darker
+        // and greyer than the face on every one of them.
+        let dye = materials.get(&assets.portraits[index].skin).unwrap().base_color.to_linear();
+        let drawn = LinearRgba::rgb(hand.red * dye.red, hand.green * dye.green, hand.blue * dye.blue);
+        let drawn = Srgba::from(drawn);
+        let grey = face[0] * 0.30 + face[1] * 0.59 + face[2] * 0.11;
+        for (seen, face) in [drawn.red, drawn.green, drawn.blue].into_iter().zip(face) {
+            let expected = 0.791 * (face + (grey - face) * 0.08);
+            assert!((seen - expected).abs() < 0.003, "hands of face_{index:02}: {drawn:?}");
+        }
     }
 }
 

@@ -140,8 +140,9 @@ const SAINT_MARENS_CHURCH: Vec3 = Vec3::new(-140.5, 3.0, -275.6);
 /// doorway at street level (`saint_marens_church` in `areas.json`).
 pub(crate) const SMALLVOICE_TOWER: Vec3 = Vec3::new(-140.5, 17.0, -275.6);
 /// The Scold hangs in the Bellstand's watch-bell tower — the civic bell, east
-/// of the Lanthorn (`bellstand_tower`, whose box rises to y = 30).
-const SCOLD_TOWER: Vec3 = Vec3::new(44.8, 24.0, -189.0);
+/// of the Lanthorn (`bellstand_tower`, whose box rises to y = 30). The middle of
+/// her waist, under the axle in `city/scold.rs`.
+pub(crate) const SCOLD_TOWER: Vec3 = Vec3::new(36.4, 28.0, -183.375);
 /// Clemence Skep's honey pitch: the north-row Wickmarket stall beside her
 /// husband's family wax stand (`lore/families/family_vell.md` — the wax-house
 /// married the honey-seller), one stall east of Osanne Vell's.

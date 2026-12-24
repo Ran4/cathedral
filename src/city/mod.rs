@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+pub(crate) mod bell_square;
 mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
@@ -36,6 +37,7 @@ mod monuments;
 mod morris;
 mod north_tower;
 mod oven;
+mod pack;
 pub(crate) mod pillory;
 mod plan;
 mod post_mill;
@@ -56,6 +58,7 @@ mod street_ground;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
+pub(crate) mod tally;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
@@ -67,6 +70,7 @@ mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
 pub mod water;
+pub(crate) mod wickmarket;
 mod willow;
 mod window_candles;
 mod yard_capital;
@@ -207,10 +211,12 @@ impl Plugin for CityPlugin {
         puppet_booth::install(app);
         scold::install(app);
         sluice::install(app);
+        tally::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
         treadwheel::install(app);
+        wickmarket::install(app);
         window_candles::install(app);
         yard_capital::install(app);
     }
@@ -475,7 +481,18 @@ fn build_city(
     let wet = materials.add(water::drips::wet_ground());
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     let masonry = coswald::Stuff::new(&asset_server, &mut materials);
-    commands.insert_resource(reactive_materials(&city_materials, &masonry, &materials));
+    let bridge = tally::Stuff::new(&asset_server, &mut materials);
+    let bells = bell_square::Stuff::new(&asset_server, &mut materials, &masonry);
+    let chandlery = wickmarket::Stuff::new(&asset_server, &mut materials);
+    let reactive = reactive_materials(
+        &city_materials,
+        &masonry,
+        &bridge,
+        &bells,
+        &chandlery,
+        &materials,
+    );
+    commands.insert_resource(reactive);
     commands.insert_resource(gator::Sources::of(&city_materials));
 
     build_ground_context(
@@ -497,7 +514,7 @@ fn build_city(
     let city_nav = engine.as_ref().and_then(|engine| engine.navigation());
     #[cfg(test)]
     let city_nav = city_nav.or(trial.and_then(|view| view.nav.as_ref()));
-    let (rendered_plan_buildings, chimney_anchors, windows) = build_buildings(
+    let (rendered_plan_buildings, mut chimney_anchors, windows) = build_buildings(
         &mut commands,
         &mut meshes,
         &city_materials,
@@ -520,6 +537,7 @@ fn build_city(
             &city_materials,
         );
     }
+    chimney_anchors.extend(wickmarket::chimneys(trial));
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
         &mut meshes,
@@ -601,6 +619,24 @@ fn build_city(
         &mut collision_world,
         trial,
     );
+    wickmarket::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &chandlery,
+        &mut collision_world,
+        trial,
+    );
+    tally::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &bridge,
+        trial,
+    );
+    bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
     build_named_details(
         &mut commands,
         &city_meshes,
@@ -643,6 +679,7 @@ fn build_city(
         &mut meshes,
         &city_meshes,
         &city_materials,
+        &bells,
         &mut collision_world,
         trial,
     );
@@ -825,6 +862,9 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
 fn reactive_materials(
     city: &CityMaterials,
     masonry: &coswald::Stuff,
+    bridge: &tally::Stuff,
+    bells: &bell_square::Stuff,
+    chandlery: &wickmarket::Stuff,
     materials: &Assets<StandardMaterial>,
 ) -> WeatherReactiveMaterials {
     let mut reactive = WeatherReactiveMaterials::capture(
@@ -844,10 +884,14 @@ fn reactive_materials(
             (city.canvas.clone(), WetResponse::CANVAS),
         ]
         .into_iter()
-        .chain(masonry.wet()),
+        .chain(masonry.wet())
+        .chain(bridge.wet())
+        .chain(bells.wet())
+        .chain(chandlery.wet()),
     );
-    for water in [&city.water, &city.river, &city.well_water, &masonry.mud] {
-        reactive.mirror_by_day(materials, water);
+    let waters = [&city.water, &city.river, &city.well_water, &masonry.mud];
+    for smooth in waters.into_iter().chain(chandlery.glass()) {
+        reactive.mirror_by_day(materials, smooth);
     }
     reactive
 }
@@ -1406,6 +1450,7 @@ fn build_buildings(
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
+        tally::wall_up(building, &mut openings);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
         let carved = ilvane::carves(&building.id);
         if carved {
@@ -1420,9 +1465,11 @@ fn build_buildings(
         }
         let cut = gaunt::cut(building, &openings);
         let is_sluice = building.id == sluice::HOUSE;
+        let is_tally = building.id == tally::HOUSE;
+        let is_tower = building.id == bell_square::HOUSE;
         // Saint Maren's and its charnel house are `maren`'s own, but for their doors.
         let at_marens = maren::carves(&building.id);
-        if is_sluice || at_marens {
+        if is_sluice || is_tower || at_marens {
             sluice::keep_door(&mut openings);
         } else if !carved {
             // The base is fieldstone, whatever the house is of.
@@ -1453,8 +1500,8 @@ fn build_buildings(
                     .clone()
             }
             None if carved || at_marens => building.polygon.clone(),
-            // Its walls and roofs are `sluice`'s own.
-            None if is_sluice => building.polygon.clone(),
+            // Their walls and roofs are `sluice`'s, `tally`'s and `bell_square`'s own.
+            None if is_sluice || is_tally || is_tower => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1471,11 +1518,16 @@ fn build_buildings(
             }
         };
 
-        // The Bellstand tower ends in an authored open belfry, not a gable.
-        let roof_height = if building.id == "named_bellstand_tower" || carved || at_marens {
+        let roof_height = if carved || at_marens {
+            0.0
+        } else if is_tower {
+            chimney_anchors.extend(bell_square::chimneys());
             0.0
         } else if is_sluice {
             chimney_anchors.extend(sluice::chimneys(trial));
+            0.0
+        } else if is_tally {
+            chimney_anchors.extend(tally::chimneys());
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1508,6 +1560,7 @@ fn build_buildings(
                 seed,
                 early: smoke::early_hearth(seed, &building.use_name),
                 cold: false,
+                size: 1.0,
             });
         }
         // The hole stays full height. Only the leaf and its ledge are low.
@@ -1592,6 +1645,10 @@ fn build_buildings(
         let solids = collision_world.trial_count();
         if is_sluice {
             sluice::stand(collision_world, trial);
+        } else if is_tally {
+            tally::stand(collision_world, trial);
+        } else if is_tower {
+            bell_square::stand(collision_world, trial);
         } else if building.id == maren::CHURCH {
             maren::wall_in(collision_world, ground, lift(&building.id), trial.is_some());
         } else {
@@ -2028,6 +2085,10 @@ fn add_building_walls(
                 eave_y,
                 openings,
             );
+            let stone = walls.entry(WallKind::Fieldstone).or_default();
+            stone.set_brush(wall_tint(WallKind::Fieldstone, tint));
+            gator::add_course(stone, &building.polygon, plinth_top, openings);
+            stone.reset_brush();
         }
         _ => {
             // Elevated half-timber shells (the bridge upper storeys, the
@@ -2167,9 +2228,8 @@ fn building_verticals(building: &Building) -> (f32, f32) {
     }
 
     let eave = match building.id.as_str() {
-        // The stone shaft only: the open belfry, bell, and spire that crown it
-        // are authored in `build_bellstand_belfry`.
-        "named_bellstand_tower" => 23.5,
+        // The block of the plan, up to the floor of the bell. `bell_square` builds the tower.
+        bell_square::HOUSE => 23.5,
         "named_old_sluice" => 12.5,
         "named_saint_marens" => 11.2,
         id if id.starts_with("gate_") => {
@@ -2624,6 +2684,7 @@ fn add_chimneys(
             seed,
             early: smoke::early_hearth(seed, &building.use_name),
             cold: building.use_name == "storage",
+            size: 1.0,
         });
     }
 }
@@ -3472,7 +3533,7 @@ fn build_fixtures(
     trial: Option<&terrain_trial::View>,
 ) {
     for fixture in fixtures {
-        if fixture.kind == "statue" {
+        if fixture.kind == "statue" || tally::STANDS.contains(&fixture.id.as_str()) {
             continue;
         }
         let position = Vec3::new(fixture.position[0], 0.0, fixture.position[1]);
@@ -3546,25 +3607,16 @@ fn build_fixtures(
                     1.2,
                 );
             }
-            "platform" => {
-                spawn_rotated_box_named(
-                    commands,
-                    meshes,
-                    &materials.limestone,
-                    position + Vec3::Y * 0.4,
-                    Vec3::new(fixture.size[0], 0.8, fixture.size[1]),
-                    angle,
-                    name,
-                );
-                add_rotated_box_collider(
-                    collision_world,
-                    position,
-                    Vec2::from_array(fixture.size),
-                    angle,
-                    0.8,
-                );
-            }
-            "weighbeam" => spawn_weighbeam(commands, meshes, materials, position, angle, &name),
+            // The platform of the crier. Its boards and the rest of its solids are `bell_square`'s.
+            "platform" => add_rotated_box_collider(
+                collision_world,
+                position,
+                Vec2::from_array(fixture.size),
+                angle,
+                bell_square::STEP_M,
+            ),
+            // `tally` builds it, a few steps from its place in the plan.
+            "weighbeam" => trade_props::keep_assets(commands, meshes, materials),
             "tracing" => spawn_rotated_box_named(
                 commands,
                 meshes,
@@ -3596,9 +3648,14 @@ fn spawn_market_stall(
     id: &str,
     name: String,
 ) {
-    meshes
-        .stalls
-        .spawn(commands, materials, position, size, angle, id, name);
+    if wickmarket::draws(id) {
+        let place = Transform::from_translation(position);
+        commands.spawn((Name::new(name), place, Visibility::default()));
+    } else {
+        meshes
+            .stalls
+            .spawn(commands, materials, position, size, angle, id, name);
+    }
     add_rotated_box_collider(collision_world, position, size, angle, 1.35);
 }
 
@@ -3630,37 +3687,6 @@ fn spawn_smoke_rack(
         angle,
         "Smoke rack beam",
     );
-}
-
-fn spawn_weighbeam(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    position: Vec3,
-    angle: f32,
-    name: &str,
-) {
-    let right = Quat::from_rotation_y(angle) * Vec3::X;
-    for side in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.timber,
-            position + right * side * 5.8 + Vec3::Y * 2.6,
-            Vec3::new(0.45, 5.2, 0.45),
-            name,
-        );
-    }
-    spawn_rotated_box_named(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        position + Vec3::Y * 5.0,
-        Vec3::new(14.0, 0.5, 0.5),
-        angle,
-        "Tallage weighing beam",
-    );
-    trade_props::spawn_weighbeam_rig(commands, meshes, materials, position, angle);
 }
 
 fn spawn_yard_crane(
@@ -3711,7 +3737,6 @@ fn build_named_details(
     trial: Option<&terrain_trial::View>,
 ) {
     north_tower::spawn(commands, mesh_assets, materials, trial);
-    build_bellstand_belfry(commands, meshes, materials, collision_world, trial);
     build_stone_house(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
     build_bridge_supports(
@@ -4088,194 +4113,6 @@ fn spawn_bell(
     );
 }
 
-/// The open bell stage crowning the Bellstand tower: piers, parapet,
-/// entablature, corner pinnacles and a slate spire — the silhouette
-/// `the_bellstand_001.png` promises. The stage floor is walkable.
-/// The swinging bell and its lantern are fitted by `scold::spawn`.
-fn build_bellstand_belfry(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    collision_world: &mut CollisionWorld,
-    trial: Option<&terrain_trial::View>,
-) {
-    let center = Vec2::new(44.8, -189.0);
-    let (half_x, half_z) = (11.0, 12.5);
-    let floor_y = 23.5;
-    let stage_top = 31.2;
-    let [floor_y, stage_top] = {
-        let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
-        [floor_y + lift, stage_top + lift]
-    };
-
-    // Stage floor caps the shaft; you can land and stand on it.
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.limestone,
-        Vec3::new(center.x, floor_y + 0.25, center.y),
-        Vec3::new(half_x * 2.0, 0.5, half_z * 2.0),
-        "Bellstand stage floor",
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y - half_z),
-        Vec3::new(center.x + half_x, floor_y + 0.5, center.y + half_z),
-    );
-
-    // Corner and mid-face piers carry the entablature.
-    let pier_height = stage_top - floor_y;
-    let pier_y = floor_y + pier_height * 0.5;
-    let corner_inset = 1.1;
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            let position = Vec3::new(
-                center.x + sx * (half_x - corner_inset),
-                pier_y,
-                center.y + sz * (half_z - corner_inset),
-            );
-            spawn_box_named(
-                commands,
-                meshes,
-                &materials.limestone,
-                position,
-                Vec3::new(1.8, pier_height, 1.8),
-                "Bellstand corner pier",
-            );
-            collision_world.add_box(
-                position - Vec3::new(0.9, pier_height * 0.5, 0.9),
-                position + Vec3::new(0.9, pier_height * 0.5, 0.9),
-            );
-        }
-    }
-    for sz in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x, pier_y, center.y + sz * (half_z - 0.8)),
-            Vec3::new(1.5, pier_height, 1.6),
-            "Bellstand mid pier",
-        );
-    }
-    for sx in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x + sx * (half_x - 0.8), pier_y, center.y),
-            Vec3::new(1.6, pier_height, 1.5),
-            "Bellstand mid pier",
-        );
-    }
-
-    // Waist-high parapet between the piers.
-    for sz in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x, floor_y + 1.0, center.y + sz * (half_z - 0.55)),
-            Vec3::new(half_x * 2.0 - 1.4, 1.1, 0.5),
-            "Bellstand parapet",
-        );
-    }
-    for sx in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x + sx * (half_x - 0.55), floor_y + 1.0, center.y),
-            Vec3::new(0.5, 1.1, half_z * 2.0 - 1.4),
-            "Bellstand parapet",
-        );
-    }
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y - half_z),
-        Vec3::new(center.x + half_x, floor_y + 1.55, center.y - half_z + 0.6),
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y + half_z - 0.6),
-        Vec3::new(center.x + half_x, floor_y + 1.55, center.y + half_z),
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y - half_z),
-        Vec3::new(center.x - half_x + 0.6, floor_y + 1.55, center.y + half_z),
-    );
-    collision_world.add_box(
-        Vec3::new(center.x + half_x - 0.6, floor_y, center.y - half_z),
-        Vec3::new(center.x + half_x, floor_y + 1.55, center.y + half_z),
-    );
-
-    // Entablature ring above the arcade.
-    for sz in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x, stage_top + 0.5, center.y + sz * (half_z - 0.7)),
-            Vec3::new(half_x * 2.0 + 0.7, 1.0, 1.7),
-            "Bellstand entablature",
-        );
-    }
-    for sx in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x + sx * (half_x - 0.7), stage_top + 0.5, center.y),
-            Vec3::new(1.7, 1.0, half_z * 2.0 + 0.7),
-            "Bellstand entablature",
-        );
-    }
-    // Corner pinnacles for the skyline.
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            spawn_mesh_named(
-                commands,
-                &meshes.pyramid,
-                &materials.slate,
-                Transform::from_xyz(
-                    center.x + sx * (half_x - corner_inset),
-                    stage_top + 1.9,
-                    center.y + sz * (half_z - corner_inset),
-                )
-                .with_scale(Vec3::new(1.5, 1.8, 1.5)),
-                "Bellstand pinnacle",
-            );
-        }
-    }
-
-    // Slate spire and finial. The spire closes the ring from inside and leaves
-    // the corners to the pinnacles.
-    spawn_mesh_named(
-        commands,
-        &meshes.pyramid,
-        &materials.slate,
-        Transform::from_xyz(center.x, stage_top + 1.0 + 4.5, center.y)
-            .with_scale(Vec3::new(13.6, 9.0, 15.7)),
-        "Bellstand spire",
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - 7.0, stage_top + 1.0, center.y - 8.0),
-        Vec3::new(center.x + 7.0, stage_top + 8.0, center.y + 8.0),
-    );
-    spawn_cylinder(
-        commands,
-        meshes,
-        &materials.bronze,
-        Vec3::new(center.x, stage_top + 10.6, center.y),
-        0.07,
-        2.6,
-    );
-    spawn_mesh_named(
-        commands,
-        &meshes.sphere,
-        &materials.bronze,
-        Transform::from_xyz(center.x, stage_top + 12.0, center.y).with_scale(Vec3::splat(0.38)),
-        "Bellstand finial",
-    );
-}
-
 /// Only opaque decks and return treads hide a projected name.
 /// Keep this separate from interaction, focus and the weather raster.
 pub(crate) fn walk_hides_name(eye: Vec3, anchor: Vec3) -> bool {
@@ -4303,6 +4140,7 @@ fn build_bellfoot_passage(
     meshes: &mut Assets<Mesh>,
     city_meshes: &CityMeshes,
     materials: &CityMaterials,
+    bells: &bell_square::Stuff,
     collision_world: &mut CollisionWorld,
     trial: Option<&terrain_trial::View>,
 ) {
@@ -4637,11 +4475,6 @@ fn build_bellfoot_passage(
         "Bellfoot crate",
     );
 
-    // --- Tower-base plinth: heavy civic masonry on the north face --------
-    stone.set_brush([0.80, 0.78, 0.73]);
-    ab(&mut stone, 33.4, 56.2, 0.0, 1.2, face_z, face_z + 0.5);
-    stone.reset_brush();
-
     {
         for batch in [&mut stone, &mut boards, &mut iron, &mut glass, &mut notices] {
             terrain_trial::parcels::shift(batch, 0, lift);
@@ -4650,13 +4483,12 @@ fn build_bellfoot_passage(
     }
 
     // --- Commit the batches ----------------------------------------------
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.limestone,
-        stone,
-        "Bellfoot masonry",
-    );
+    commands.spawn((
+        Name::new("Bellfoot masonry"),
+        Mesh3d(meshes.add(bell_square::porch(stone))),
+        MeshMaterial3d(bells.stone.clone()),
+        Transform::default(),
+    ));
     spawn_batch(
         commands,
         meshes,
@@ -6673,8 +6505,7 @@ fn build_street_props_for(
     let mut perches = missing_hen::Perches::new(plan, &mut timber, &mut iron, trial);
     let mut dark_wood = MeshData::default();
     let mut paint = MeshData::default();
-    let mut ochre = MeshData::default();
-    let mut russet = MeshData::default();
+    let mut sacks = MeshData::default();
     let mut placed = 0;
     let mut clutter = Vec::new();
     let cut_profile = cut_margin_profile(plan);
@@ -6742,7 +6573,7 @@ fn build_street_props_for(
             if trial.is_some_and(|view| terrain_trial::props::in_a_wall(view, position2)) {
                 continue;
             }
-            let starts = [&timber, &iron, &dark_wood, &ochre, &russet].map(|b| b.positions.len());
+            let starts = [&timber, &iron, &dark_wood, &sacks].map(|b| b.positions.len());
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             let lift = trial.map_or(lift, |view| view.ground(position2) + view.bank(position2));
@@ -6786,12 +6617,8 @@ fn build_street_props_for(
                 }
                 // Sacks slumped against the wall.
                 2 => {
-                    let cloth = if spot_hash % 2 == 0 {
-                        &mut ochre
-                    } else {
-                        &mut russet
-                    };
-                    add_sack_pair(cloth, position, direction, normal);
+                    sacks.set_brush(SACKING[(spot_hash / 4) as usize % 2]);
+                    add_sack_pair(&mut sacks, position, direction, normal);
                 }
                 // A firewood rick: split logs against the plinth.
                 _ => add_firewood(&mut dark_wood, position, direction, normal),
@@ -6799,13 +6626,7 @@ fn build_street_props_for(
             if let Some(view) = trial {
                 let ground = |at: Vec2| view.ground(at);
                 let slope = terrain_trial::props::slope(&ground, position2, direction, normal);
-                let batches = [
-                    &mut timber,
-                    &mut iron,
-                    &mut dark_wood,
-                    &mut ochre,
-                    &mut russet,
-                ];
+                let batches = [&mut timber, &mut iron, &mut dark_wood, &mut sacks];
                 for (batch, start) in batches.into_iter().zip(starts) {
                     terrain_trial::props::lean(batch, start, position2, slope);
                 }
@@ -6845,16 +6666,9 @@ fn build_street_props_for(
     spawn_batch(
         commands,
         meshes,
-        &materials.cloth_ochre,
-        ochre,
+        &materials.canvas,
+        sacks,
         "Street props: sacks",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cloth_russet,
-        russet,
-        "Street props: more sacks",
     );
     commands.insert_resource(perches);
     info!("scattered {placed} doorway prop clusters");
@@ -8094,6 +7908,7 @@ fn add_hoist_load(
     iron: &mut MeshData,
     ochre: &mut MeshData,
     russet: &mut MeshData,
+    sacks: &mut MeshData,
     drop2: Vec2,
     rope_top: f32,
     bottom_y: f32,
@@ -8111,12 +7926,12 @@ fn add_hoist_load(
     };
     let center = |y: f32| Vec3::new(drop2.x, y, drop2.y);
     match variant {
-        // A grain sack roped at the neck: an `add_sack` dome and its mirror.
+        // A grain sack roped at the neck.
         0 => {
-            let cloth = if (hash >> 8) % 2 == 0 { ochre } else { russet };
             rope(dark_wood, bottom_y + 0.55);
-            add_sack(cloth, center(bottom_y + 0.30), Vec3::new(0.24, 0.33, 0.21));
-            add_sack(cloth, center(bottom_y + 0.30), Vec3::new(0.24, -0.30, 0.21));
+            sacks.set_brush(SACKING[(hash >> 8) as usize % 2]);
+            let (foot, turn) = (center(bottom_y + 0.04), (hash % 628) as f32 * 0.01);
+            add_sack(sacks, foot, Vec3::new(0.21, 0.50, 0.19), turn, true);
         }
         // A corded bale: cloth block with dark straps crossing it.
         1 => {
@@ -8318,53 +8133,89 @@ fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) 
     }
 }
 
-/// Two sacks beside each other against the wall. Each is the upper half of an
-/// egg, with its flat side on the ground.
+/// Two sacks beside each other against the wall.
 fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) {
-    for (offset, squash) in [(Vec2::ZERO, 0.24), (Vec2::new(0.42, 0.06), 0.19)] {
-        let sack2 = base.xz() + direction * offset.x + normal * offset.y;
-        add_sack(
-            cloth,
-            Vec3::new(sack2.x, base.y - SETTLED_M, sack2.y),
-            Vec3::new(0.30, squash, 0.27),
-        );
+    // No two pairs have sunk the same way.
+    let turn = base.x * 3.7 + base.z * 2.3;
+    for (offset, size, turn) in [
+        (Vec2::ZERO, Vec3::new(0.27, 0.46, 0.25), turn),
+        (
+            Vec2::new(0.42, 0.06),
+            Vec3::new(0.23, 0.37, 0.22),
+            turn + 2.1,
+        ),
+    ] {
+        let at = base.xz() + direction * offset.x + normal * offset.y;
+        let foot = Vec3::new(at.x, base.y - SETTLED_M, at.y);
+        add_sack(cloth, foot, size, turn, false);
     }
 }
 
-/// A slumped sack: a low-resolution squashed dome, batched.
-fn add_sack(mesh: &mut MeshData, center: Vec3, radii: Vec3) {
-    const SECTORS: usize = 8;
-    const RINGS: usize = 4;
-    for ring in 0..RINGS {
-        let v0 = ring as f32 / RINGS as f32 * FRAC_PI_2_SACK;
-        let v1 = (ring + 1) as f32 / RINGS as f32 * FRAC_PI_2_SACK;
-        for sector in 0..SECTORS {
-            let u0 = sector as f32 / SECTORS as f32 * (PI * 2.0);
-            let u1 = (sector + 1) as f32 / SECTORS as f32 * (PI * 2.0);
-            let point = |u: f32, v: f32| {
-                center
-                    + Vec3::new(
-                        radii.x * v.cos() * u.cos(),
-                        radii.y * v.sin(),
-                        radii.z * v.cos() * u.sin(),
-                    )
-            };
-            let normal = (point(u0, v0) + point(u1, v1) - center * 2.0).normalize_or(Vec3::Y);
-            mesh.facing_quad(
-                [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)],
-                normal,
-                [
-                    Vec2::ZERO,
-                    Vec2::new(0.05, 0.0),
-                    Vec2::new(0.05, 0.05),
-                    Vec2::new(0.0, 0.05),
-                ],
-            );
+/// How much of a sack one picture of the canvas covers. Its threads are 4 mm thick then.
+const SACKING_M: f32 = 0.6;
+/// What makes sacking of the canvas: brown jute, and hemp that has gone grey.
+const SACKING: [[f32; 3]; 2] = [[0.45, 0.47, 0.67], [0.56, 0.66, 1.10]];
+
+/// A full sack on its foot, for the canvas. The cloth is drawn together in folds under the
+/// cord, which goes round it at the height of `size`, and the mouth stands open over that.
+/// One that hangs is closed below too.
+fn add_sack(mesh: &mut MeshData, foot: Vec3, size: Vec3, turn: f32, hangs: bool) {
+    const SIDES: usize = 10;
+    // Every ring by its height and width, how deep its folds are, and its shade.
+    const BODY: [[f32; 4]; 6] = [
+        [-0.08, 0.0, 0.0, 0.50],
+        [0.0, 0.84, 0.0, 0.50],
+        [0.16, 1.0, 0.02, 0.86],
+        [0.52, 0.93, 0.07, 1.0],
+        [0.80, 0.60, 0.20, 0.96],
+        [0.96, 0.21, 0.28, 0.55],
+    ];
+    const CORD: [[f32; 4]; 2] = [[0.93, 0.26, 0.0, 0.30], [1.0, 0.26, 0.0, 0.36]];
+    // Shut across the neck, or one would see the street through a sack from above.
+    const MOUTH: [[f32; 4]; 3] = [
+        [0.98, 0.0, 0.0, 0.30],
+        [0.98, 0.20, 0.20, 0.55],
+        [1.17, 0.45, 0.30, 1.0],
+    ];
+    let body = &BODY[usize::from(!hangs)..];
+    let girth = PI * (size.x + size.z) / SACKING_M;
+    let strips: [&[[f32; 4]]; 3] = [body, &CORD, &MOUTH];
+    for rings in strips {
+        let folded = |ring: usize, side: usize| if side % 2 == 1 { rings[ring][2] } else { 0.0 };
+        let at = |ring: usize, side: usize| {
+            let ring = ring.min(rings.len() - 1);
+            let [high, wide, ..] = rings[ring];
+            let out = Vec2::from_angle(side as f32 / SIDES as f32 * (PI * 2.0) + turn);
+            // The top has sunk to one side.
+            let lean = Vec2::from_angle(turn) * (0.16 * high.max(0.0).powi(2));
+            let flat = out * wide * (1.0 - folded(ring, side)) + lean;
+            foot + size * Vec3::new(flat.x, high, flat.y)
+        };
+        let first = mesh.positions.len() as u32;
+        let mut run = 0.0;
+        for ring in 0..rings.len() {
+            let below = ring.saturating_sub(1);
+            run += at(ring, 0).distance(at(below, 0)) / SACKING_M;
+            for side in 0..=SIDES {
+                let up = at(ring + 1, side) - at(below, side);
+                let round = at(ring, side + 1) - at(ring, side + SIDES - 1);
+                let share = side as f32 / SIDES as f32;
+                mesh.vertex_shaded(
+                    at(ring, side),
+                    up.cross(round).normalize_or(Vec3::NEG_Y),
+                    Vec2::new(share * girth + turn, run),
+                    rings[ring][3] * (1.0 - 2.2 * folded(ring, side)),
+                );
+                if ring > 0 && side > 0 {
+                    let b = first + (ring * (SIDES + 1) + side) as u32;
+                    let a = b - SIDES as u32 - 1;
+                    mesh.indices
+                        .extend_from_slice(&[a - 1, b - 1, b, a - 1, b, a]);
+                }
+            }
         }
     }
 }
-
-const FRAC_PI_2_SACK: f32 = PI * 0.5;
 
 fn point_in_polygon(point: Vec2, polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
@@ -9324,9 +9175,15 @@ mod tests {
                 }
             }
         }
-        // The masons' yard was open ground when the streets were baked. What has been put there
-        // since stands clear of every way over it: `coswald::tests` holds it to that.
-        violations.retain(|&(x, z)| !coswald::tests::stands_at(x as f32, z as f32));
+        // The masons' yard, the Tallage and the Wickmarket were open ground when the streets
+        // were baked. What has been put there since stands clear of every way over them:
+        // `coswald::tests`, `tally::tests` and `wickmarket::tests` hold it to that.
+        violations.retain(|&(x, z)| {
+            let (x, z) = (x as f32, z as f32);
+            !coswald::tests::stands_at(x, z)
+                && !tally::tests::stands_at(x, z)
+                && !wickmarket::tests::stands_at(x, z)
+        });
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9361,6 +9218,10 @@ mod tests {
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
         let built = coswald::tests::before_the_work(built, &committed);
+        // The Tallage comes last: it puts two stands back where they were in the list.
+        let built = wickmarket::tests::before_the_work(built, &committed);
+        let built = tally::tests::before_the_bridge(built, &committed);
+        let built = bell_square::tests::before_the_crier(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),
@@ -10278,14 +10139,12 @@ mod tests {
         let mut round = MeshData::default();
         add_drum(&mut round, Vec3::new(4.0, 0.42, -2.5), 0.32, 0.84, true);
         add_log(&mut round, Vec3::new(5.0, 0.14, -2.5), 0.115, 1.05, along);
-        for up in [0.33, -0.3] {
-            add_sack(
-                &mut round,
-                Vec3::new(6.0, 1.0, -2.5),
-                Vec3::new(0.24, up, 0.21),
-            );
+        for hangs in [false, true] {
+            let size = Vec3::new(0.27, 0.46, 0.25);
+            add_sack(&mut round, Vec3::new(6.0, 1.0, -2.5), size, 0.7, hangs);
         }
-        // Half of the triangles at the tip of a sack are nothing but a line.
+        // Half of the triangles across the neck of a sack, and at the foot of one that hangs, are
+        // nothing but a line.
         let mut inside_out = inverted(&round);
         inside_out.retain(|face| {
             let corner =
@@ -11553,7 +11412,12 @@ mod tests {
             let server = world.resource::<AssetServer>();
             let city = create_materials(server, &mut materials, &mut Assets::default());
             let masonry = coswald::Stuff::new(server, &mut materials);
-            world.insert_resource(reactive_materials(&city, &masonry, &materials));
+            let bridge = tally::Stuff::new(server, &mut materials);
+            let bells = bell_square::Stuff::new(server, &mut materials, &masonry);
+            let chandlery = wickmarket::Stuff::new(server, &mut materials);
+            let reactive =
+                reactive_materials(&city, &masonry, &bridge, &bells, &chandlery, &materials);
+            world.insert_resource(reactive);
             city
         });
         let grounds = [
@@ -11655,7 +11519,16 @@ mod tests {
                     if normal[1] != 0.0 {
                         continue;
                     }
-                    let wanted = brush * grime_shade(position[1], base_y);
+                    // So has the face of the course under the plaster (`gator::add_course`).
+                    let course = lighter
+                        && dominant == WallKind::Plaster
+                        && (0.58..0.64).contains(&position[1]);
+                    let shade = if course {
+                        0.95
+                    } else {
+                        grime_shade(position[1], base_y)
+                    };
+                    let wanted = brush * shade;
                     assert!(
                         color[..3].iter().all(|c| (c - wanted).abs() < 0.001),
                         "{}: {kind:?} is {color:?} and not {wanted}",

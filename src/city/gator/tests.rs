@@ -174,6 +174,41 @@ fn the_rain_runs_from_every_sill_and_leaves_the_wall_whole() {
 }
 
 #[test]
+fn a_course_of_stone_lies_under_the_plaster_and_stops_at_the_door() {
+    let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 8.0], [0.0, 8.0]];
+    let mut turned = square;
+    turned.reverse();
+    for ring in [square, turned] {
+        let mut stone = MeshData::default();
+        add_course(&mut stone, &ring, 0.65, &[facade(), vec![], vec![], vec![]]);
+        for t in stone.indices.chunks_exact(3) {
+            let [a, b, c] =
+                [t[0], t[1], t[2]].map(|corner| Vec3::from_array(stone.positions[corner as usize]));
+            let normal = Vec3::from_array(stone.normals[t[0] as usize]);
+            assert!((b - a).cross(c - a).normalize().dot(normal) > 0.99);
+        }
+        // The first wall of the ring has the door in its middle, two thirds of a metre to
+        // either side. Round the corners the pieces meet.
+        let door = ring[0][1];
+        let mut round = [0, 0];
+        for [x, y, z] in &stone.positions {
+            let (dx, dz) = (-x.min(10.0 - x), -z.min(8.0 - z));
+            assert!(dx.max(dz) > -1e-4 && dx.max(dz) < 0.0451, "{x} {z}");
+            assert!((0.56..0.68).contains(y), "{y}");
+            assert!(
+                (z - door).abs() > 0.05 || (x - 5.0).abs() > 0.674,
+                "{x} {z}"
+            );
+            round[0] += usize::from(dx > 0.04 && dz > 0.04);
+            round[1] += usize::from((x - 5.0).abs() < 0.676 && (z - door).abs() < 0.05);
+        }
+        // Two pieces with two corners and two faces each at every corner of the house, and
+        // at each side of the door the three faces and the end.
+        assert_eq!(round, [4 * 2 * 4, 2 * (6 + 4)]);
+    }
+}
+
+#[test]
 fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
     let plan = plan::load();
     let jettied = |b: &&Building| {
@@ -371,6 +406,8 @@ struct Said {
     wall: f32,
     street: f32,
     stone: f32,
+    /// Another place has its own ground there.
+    theirs: bool,
     flags: f32,
 }
 
@@ -382,7 +419,8 @@ fn said(picture: &Image, at: Vec2) -> Said {
     Said {
         wall: share(0) * 4.0,
         street: share(1) * 8.0 - 4.0,
-        stone: share(2),
+        stone: ((share(2) - 0.2) / 0.8).clamp(0.0, 1.0),
+        theirs: share(2) < 0.04,
         flags: share(3) * 4.0 - 2.0,
     }
 }
@@ -457,9 +495,14 @@ fn the_pictures_of_the_streets_fit_the_plan() {
             );
         }
         // Two places have their own ground over this one: Ilvane Chapel its flags and Coswald's
-        // Yard its mud. There it is bare.
+        // Yard its mud. The land outside the walls is bare but belongs to nobody, or the
+        // street out of the Wool Gate is swept clean.
         for at in [Vec2::new(147.0, -60.0), Vec2::new(147.3, -68.0)] {
-            assert!(said(&picture, at).stone < 0.1, "{path}: {at}");
+            assert!(said(&picture, at).theirs, "{path}: {at}");
+        }
+        for z in [345.0, 350.0, 355.0] {
+            let there = said(&picture, Vec2::new(-24.0, z));
+            assert!(!there.theirs && there.street < 0.0, "{path}: {z}");
         }
         let own_ground = |at: Vec2| {
             at.distance(Vec2::new(145.0, -60.0)) < 25.0
@@ -473,6 +516,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
                     let there = said(&picture, at);
                     stone += usize::from(there.stone > 0.9);
                     earth += usize::from(there.stone < 0.1);
+                    assert!(!there.theirs || own_ground(at), "{path}: {at}");
                     let laid = there.street > -0.5 || there.stone > 0.5 || own_ground(at);
                     assert!(laid, "{path}: {at}");
                 }
@@ -502,7 +546,11 @@ fn laid() -> (App, [Entity; 9], CityMaterials) {
         let server = world.resource::<AssetServer>();
         let city = create_materials(server, &mut materials, &mut Assets::default());
         let masonry = coswald::Stuff::new(server, &mut materials);
-        world.insert_resource(reactive_materials(&city, &masonry, &materials));
+        let bridge = crate::city::tally::Stuff::new(server, &mut materials);
+        let bells = crate::city::bell_square::Stuff::new(server, &mut materials, &masonry);
+        let chandlery = crate::city::wickmarket::Stuff::new(server, &mut materials);
+        let reactive = reactive_materials(&city, &masonry, &bridge, &bells, &chandlery, &materials);
+        world.insert_resource(reactive);
         city
     });
     world.insert_resource(Sources::of(&city));
@@ -607,6 +655,32 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
 }
 
+/// The meshes of the houses are most of the city. The renderer goes over all of them again
+/// when a material of theirs is written, so the slow steps of the light must not do that.
+#[test]
+fn a_step_of_the_light_writes_only_what_is_seen_of_it() {
+    fn written<M: Asset>(app: &mut App) -> usize {
+        let mut events = app.world_mut().resource_mut::<Messages<AssetEvent<M>>>();
+        let modified = |event: &AssetEvent<M>| matches!(event, AssetEvent::Modified { .. });
+        events.drain().filter(modified).count()
+    }
+    let (mut app, ..) = laid();
+    app.update();
+    let puddle = app.world().resource::<Streets>().puddle.clone();
+    let streets = app.world().resource::<Streets>().laid.len();
+    // One small step of the sky, then a sky that is really darker, then a small one again.
+    for (mirrors, wanted) in [(0.199, 0), (0.15, streets), (0.151, 0)] {
+        written::<Ground>(&mut app);
+        written::<Walls>(&mut app);
+        let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        materials.get_mut(&puddle).unwrap().reflectance = mirrors;
+        app.update();
+        app.update();
+        assert_eq!(written::<Ground>(&mut app), wanted, "{mirrors}");
+        assert_eq!(written::<Walls>(&mut app), 0, "{mirrors}");
+    }
+}
+
 /// The shader counts the kinds of ground as [`Laid`] does.
 #[test]
 fn the_shader_has_the_same_numbers() {
@@ -620,5 +694,8 @@ fn the_shader_has_the_same_numbers() {
         let line = format!("const {name} = {}u;", kind as u8);
         assert!(shader.contains(&line), "{line}");
     }
+    // What `said` counts with.
+    let mask = include_str!("../../../scripts/gator/mask.py");
+    assert!(shader.contains("const EARTH = 0.2;") && mask.contains("\nEARTH = 0.2\n"));
     assert_eq!(Laid::Asked as u8, 0);
 }

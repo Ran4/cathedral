@@ -24,7 +24,7 @@ use bevy::prelude::*;
 use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
 use super::{
-    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, add_hoist_beam,
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, SACKING, add_hoist_beam,
     add_oriented_box, add_rope_ribbons, add_sack, add_timber_framing, building_tint, grime_shade,
     house_stone, plan::CityPlan, spawn_batch, spawn_mesh_named, stable_hash,
 };
@@ -50,10 +50,15 @@ const GOING_M: f32 = 0.28;
 const COURT_FOOT_Z: f32 = 26.16;
 const LANDING_Z: f32 = COURT_FOOT_Z + GOING_M * TREADS as f32;
 /// How far the stair's parapet stands over the highest tread beside it, which
-/// is more than a jump, and its roof over every tread. Nobody stands upright
-/// between the two, so there is no way off the stair but its foot.
+/// is more than a jump, and its roof over every tread and over the landing.
+/// Whoever walks down leaves the treads for a moment and needs more room than
+/// they would standing. Nobody stands upright between the parapet and the roof,
+/// so there is no way off the stair but its foot.
 const PARAPET_M: f32 = 1.3;
-const STAIR_ROOF_M: f32 = 2.6;
+const STAIR_ROOF_M: f32 = 3.3;
+const HOOD_M: f32 = 3.0;
+/// Where the raked roof meets the level hood, two treads before the landing.
+const HOOD_Z: f32 = LANDING_Z - (STAIR_ROOF_M - HOOD_M) * GOING_M / RISE_M;
 const TREADS_PER_PARAPET_STEP: usize = 3;
 pub(crate) const STAIR_ROOF_X: [f32; 2] = [-181.3, -179.35];
 /// Where the court stair's roof runs, from the rake's foot to the hood's
@@ -414,27 +419,26 @@ fn wall_the_court_stair(blocks: &mut Vec<Block>) {
     ));
 
     // The posts its roof stands on, and the hood over the landing.
-    let hood_y = UPPER_FLOOR_Y + STAIR_ROOF_M;
-    let eaves_y = |z: f32| nosing_y(z) + STAIR_ROOF_M;
-    for (z, foot, head) in [
-        (26.3, parapet_top(26.3), eaves_y(26.3)),
-        (28.75, parapet_top(28.75), eaves_y(28.75)),
-        (31.1, parapet_top(31.1), eaves_y(31.1)),
-        (32.75, landing_top, hood_y),
+    for (z, foot) in [
+        (26.3, parapet_top(26.3)),
+        (28.75, parapet_top(28.75)),
+        (31.1, parapet_top(31.1)),
+        (32.75, landing_top),
     ] {
         blocks.push((
             Timber,
             [-179.72, -179.58],
-            [foot + 0.07, head],
+            [foot + 0.07, court_stair_roof_y(z)],
             [z - 0.07, z + 0.07],
         ));
     }
+    let hood_y = UPPER_FLOOR_Y + HOOD_M;
     for (stuff, y) in [(Timber, 0.0), (Slate, 0.06)] {
         blocks.push((
             stuff,
             STAIR_ROOF_X,
             [hood_y + y, hood_y + y + 0.06],
-            [LANDING_Z - 0.04, COURT_STAIR_ROOF_Z[1]],
+            [HOOD_Z - 0.04, COURT_STAIR_ROOF_Z[1]],
         ));
     }
 }
@@ -447,7 +451,7 @@ fn nosing_y(z: f32) -> f32 {
 /// The underside of the court stair's roof at `z`: raked over the treads,
 /// level over the landing.
 pub(crate) fn court_stair_roof_y(z: f32) -> f32 {
-    nosing_y(z.min(LANDING_Z)) + STAIR_ROOF_M
+    (nosing_y(z) + STAIR_ROOF_M).min(UPPER_FLOOR_Y + HOOD_M)
 }
 
 /// What stops a head under the court stair's raked roof: a box over each
@@ -455,10 +459,10 @@ pub(crate) fn court_stair_roof_y(z: f32) -> f32 {
 fn stair_roof_boxes() -> impl Iterator<Item = (Vec3, Vec3)> {
     (0..=TREADS).map(|tread| {
         let z = COURT_FOOT_Z + GOING_M * (tread as f32 - 1.0);
-        let y = nosing_y(z) + STAIR_ROOF_M;
+        let end = z + GOING_M;
         (
-            Vec3::new(STAIR_ROOF_X[0], y, z),
-            Vec3::new(STAIR_ROOF_X[1], y + RISE_M + 0.12, z + GOING_M),
+            Vec3::new(STAIR_ROOF_X[0], court_stair_roof_y(z), z),
+            Vec3::new(STAIR_ROOF_X[1], court_stair_roof_y(end) + 0.12, end),
         )
     })
 }
@@ -575,7 +579,7 @@ pub(super) fn build_tallage(
             free.push((block.0, first..mesh.positions.len(), ground));
         }
     }
-    let rake = [COURT_STAIR_ROOF_Z[0], LANDING_Z];
+    let rake = [COURT_STAIR_ROOF_Z[0], HOOD_Z];
     for (stuff, x, up, thickness) in [
         (Timber, STAIR_ROOF_X, STAIR_ROOF_M, 0.06),
         (Slate, STAIR_ROOF_X, STAIR_ROOF_M + 0.06, 0.06),
@@ -697,17 +701,15 @@ pub(super) fn build_tallage(
         ));
     }
 
-    // The cloth pledged on the rack's upper ledge.
+    // Two small sacks pledged on the rack's upper ledge.
     let mut sacks = MeshData::default();
-    for (z, length) in [(38.55, 0.22), (39.1, 0.18)] {
-        add_sack(
-            &mut sacks,
-            Vec3::new(-195.33, 4.54, z),
-            Vec3::new(0.11, 0.09, length),
-        );
+    sacks.set_brush(SACKING[0]);
+    for (z, high) in [(38.55, 0.18), (39.1, 0.15)] {
+        let foot = Vec3::new(-195.33, 4.54, z);
+        add_sack(&mut sacks, foot, Vec3::new(0.10, high, 0.12), z, false);
     }
     super::terrain_trial::parcels::shift(&mut sacks, 0, lift);
-    spawn_batch(commands, mesh_assets, &materials.cloth_ochre, sacks, "Pawnshop goods");
+    spawn_batch(commands, mesh_assets, &materials.canvas, sacks, "Pawnshop goods");
 
     for lamp in LAMPS {
         for (stuff, half, up) in [
@@ -1108,6 +1110,40 @@ mod tests {
             let highest = way.iter().map(|&stand| self.stands[stand].1).fold(0.0, f32::max);
             (points.join(" "), highest)
         }
+    }
+
+    /// Whoever walks off the edge of a tread, or of the landing, falls beside
+    /// the stair for a moment and has their head higher than the treads say.
+    #[test]
+    fn whoever_walks_down_the_court_stair_keeps_their_head_clear() {
+        // As `controller` moves a player who does not run.
+        const WALK_MPS: f32 = 8.0;
+        const GRAVITY: f32 = 22.0;
+        let boxes: Vec<_> = stair_roof_boxes().collect();
+        let room = |lower: f32| {
+            let mut least = f32::INFINITY;
+            for tread in 0..=TREADS {
+                let edge = COURT_FOOT_Z + GOING_M * tread as f32;
+                for step in 0..100 {
+                    let t = step as f32 * 0.005;
+                    let feet = nosing_y(edge) - 0.5 * GRAVITY * t * t;
+                    let z = edge - HALF_WIDTH_M - WALK_MPS * t;
+                    let landed = feet < nosing_y(z + HALF_WIDTH_M) - RISE_M;
+                    if landed || z < COURT_FOOT_Z - HALF_WIDTH_M {
+                        break;
+                    }
+                    for (min, max) in &boxes {
+                        if min.z < z + HALF_WIDTH_M && max.z > z - HALF_WIDTH_M {
+                            least = least.min(min.y - lower - feet - BODY_M);
+                        }
+                    }
+                }
+            }
+            least
+        };
+        assert!(room(0.0) > 0.0, "{} m over the head", room(0.0));
+        // Control: the roof as low as it once was.
+        assert!(room(STAIR_ROOF_M - 2.6) < 0.0);
     }
 
     /// M8's go/no-go, and its check 2. While the hoist's load goes up the

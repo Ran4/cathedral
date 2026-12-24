@@ -1638,22 +1638,28 @@ fn process_engine_message(
             // flips their glow from this resource. One `logs.jsonl` line per
             // change (the clock's pattern), so a drive script can assert on
             // the lighting in text instead of reading a screenshot.
-            let lit = set.iter().filter(|lamp| lamp.lit).count();
-            crate::session_log::log_line(
-                "lamps",
-                "INFO",
-                &format!("[lamps] {lit}/{} lit", set.len()),
-            );
             let city_lamps = &mut **city_lamps;
             city_lamps.lamps = set
                 .into_iter()
                 .map(|lamp| lamps::LampState {
                     position: model::vec3_from_sim(lamp.position_m),
                     lit: lamp.lit,
+                    belwyn: lamp.belwyn,
                     square: lamp.square,
                 })
                 .collect();
             city_lamps.revision += 1;
+            let lamps = &city_lamps.lamps;
+            let lit = lamps.iter().filter(|lamp| lamp.lit).count();
+            let dark = lamps.iter().filter(|lamp| lamp.belwyn).count();
+            crate::session_log::log_line(
+                "lamps",
+                "INFO",
+                &format!(
+                    "[lamps] {lit}/{} lit, {dark} left dark for Belwyn",
+                    lamps.len()
+                ),
+            );
         }
         EngineMessage::Dogs { dogs: pack } => {
             // The dog channel, like `Movement`: whole-pack poses at 20 Hz, no

@@ -43,6 +43,7 @@ pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
 pub mod standing;
+mod wagon;
 mod waiting;
 
 use crate::{
@@ -665,11 +666,15 @@ pub enum CartLoadKind {
     ClothBolts,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RoadCart {
     pub party_id: PartyId,
     pub leader_id: ActorId,
     pub load: Vec<CartLoadKind>,
+    /// The merchant's walk, the newest point first. A wagon that is first drawn in the middle
+    /// of it, as after a load, comes along behind him where the city has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub walk: Vec<Vec3>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -713,6 +718,10 @@ struct RoadParty {
     /// Cleared by [`Round::begin_road_return`], so every trip's return starts
     /// with the courtesy owed afresh.
     departure_excuses: BTreeMap<ActorId, f64>,
+    /// The horse and the wagon behind the merchant, while they are in the city. A save from
+    /// before them has none, and they are there again after one step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wagon: Option<wagon::Wagon>,
 }
 
 fn road_cart_is_visible(party: &RoadParty, world: &World) -> bool {
@@ -1424,6 +1433,12 @@ impl Round {
         &self.lamps
     }
 
+    /// Whether the lamp at `index` is the one that its square leaves dark tonight, for
+    /// Saint Belwyn. There is one from the Lamplight bell to the Kindling, and none by day.
+    pub fn is_belwyns_lamp(&self, index: usize) -> bool {
+        self.belwyn.values().any(|&dark| dark == index)
+    }
+
     /// Bumped on any lamp change; the engine republishes when it moves.
     pub fn lamp_revision(&self) -> u64 {
         self.lamp_revision
@@ -1453,6 +1468,7 @@ impl Round {
                 party_id: party.id.clone(),
                 leader_id: party.leader.clone(),
                 load: road_cart_load(party, world),
+                walk: party.wagon.as_ref().map_or_else(Vec::new, wagon::Wagon::told),
             })
             .collect()
     }
@@ -1841,6 +1857,7 @@ impl Round {
                     },
                     last_trigger_day: None,
                     departure_excuses: BTreeMap::new(),
+                    wagon: None,
                 },
             );
         }
@@ -6266,7 +6283,8 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
     let time = clock.at(now);
     if !lamp_window(time.office) {
         round.lamp_targets.clear();
-        if round.lamps.iter().any(|lamp| lamp.lit) {
+        if !round.belwyn.is_empty() || round.lamps.iter().any(|lamp| lamp.lit) {
+            round.belwyn.clear();
             for lamp in &mut round.lamps {
                 lamp.lit = false;
             }
@@ -6301,6 +6319,7 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
             let pick = indices[(roll * indices.len() as f64) as usize % indices.len()];
             round.belwyn.insert(square, pick);
         }
+        round.lamp_revision += 1;
     }
 }
 
@@ -9231,7 +9250,7 @@ fn decide_with_clock(
     let apart = leg.is_some_and(|leg| round.stands_apart(nav, id, leg.at));
     let allowed = |target| {
         let open = |space: hangman::Space| space.allows(nav, position, target);
-        local(target).is_none_or(open) && (!apart || round.is_free(world, id, target))
+        local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))
     };
     // Whoever goes to the very point stays near enough not to be called back at once.
     let reach = match apart {

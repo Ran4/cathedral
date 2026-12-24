@@ -3,6 +3,7 @@
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
 features/katedralen.md [klar i develop, kvar: fartmätning]
 features/figurerna.md [F1, F2 och F4 i develop, pågår: axlar, hattar och mer variation]
+features/djuren.md [pågår: hästen, oxarna och duvorna]
 features/forsamlingen_i_katedralen.md [klar i develop, kvar: fartmätning]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, platserna M3–M10 återstår]
 features/vertikalitet/M12_gator_och_puts.md [pågår på vertical/t10-gator]
@@ -12,12 +13,14 @@ features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M4A_sluice.md ⟨par 31⟩ [i develop, kvar: småfel]
 features/vertikalitet/M4B_coswald.md ⟨par 31⟩ [i develop, andra omgången på väg]
+features/vertikalitet/M11_wickmarket.md [första omgången levererad, inte byggd]
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩
 features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩
-features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [pågår: Tally Bridge]
+features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [levererad till bygge 40]
+features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [pågår: specen är skriven]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩
@@ -26,6 +29,7 @@ features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [pågår]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩
 features/jamnare_bildrutor.md ⟨solo⟩
+features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
