@@ -338,9 +338,10 @@ def cut_up(animal, P, T):
         mine = T[chart == name]
         at = uv[name][mine]
         if name.endswith("leg"):
-            # A triangle that crosses the seam takes the strip past the edge.
+            # A triangle that crosses the seam lies between the last of the skin and the edge of its box.
             over = at[:, :, 1].max(1) - at[:, :, 1].min(1) > 0.5
             at[over] += np.where(at[over][:, :, 1:] < 0.5, [0, 1.0], [0, 0.0])
+        at = np.clip(at, 0, 1)
         flat = np.column_stack([mine.reshape(-1), np.round(at.reshape(-1, 2) * 1e5)])
         _, first, back = np.unique(flat, axis=0, return_index=True, return_inverse=True)
         base = sum(len(p) for p in out_P)

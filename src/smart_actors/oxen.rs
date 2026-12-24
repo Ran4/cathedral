@@ -60,10 +60,12 @@ impl Ox {
         let clock = clock + self.ahead;
         let sinks = self.nod + 0.025 * (clock * 0.31).sin();
         let looks = self.look + 0.05 * (clock * 0.17).sin();
-        // Its neck lies under the yoke, so most of it is in the head.
-        let turned = |part: f32| Quat::from_rotation_y(looks * part) * Quat::from_rotation_x(-sinks * part);
-        pose.turn(NECK, BODY, turned(0.4));
-        pose.turn(HEAD, NECK, turned(0.6));
+        // Its neck stays up under the yoke, so the head does nearly all of the bowing.
+        let turned = |look: f32, bow: f32| {
+            Quat::from_rotation_y(looks * look) * Quat::from_rotation_x(-sinks * bow)
+        };
+        pose.turn(NECK, BODY, turned(0.3, 0.1));
+        pose.turn(HEAD, NECK, turned(0.7, 0.9));
         // Round and round to one side, and now and then it swallows and waits for the next.
         let chews = 1.0 - now_and_then(clock / 41.0, 0.12);
         let round = clock * TAU * 0.95;
