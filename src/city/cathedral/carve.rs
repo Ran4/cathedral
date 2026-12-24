@@ -17,6 +17,8 @@ pub(super) const WARM: [f32; 3] = [1.0, 0.985, 0.955];
 pub(super) const PALE: [f32; 3] = [1.12, 1.11, 1.08];
 pub(super) const DEEP: [f32; 3] = [0.68, 0.66, 0.63];
 pub(super) const SHADE: [f32; 3] = [0.40, 0.385, 0.37];
+/// The paving round the church, worn darker than the walls.
+pub(super) const FLAGS: [f32; 3] = [0.46, 0.44, 0.415];
 
 /// Side views of two mouldings, from the bottom up: the share of the reach, the share
 /// of the height.
@@ -1042,11 +1044,17 @@ pub(in crate::city) fn weather(mesh: &mut MeshData, ledges: &[f32]) {
             soot *= 0.42;
         }
         // Damp and dirt climb the lowest metres, unevenly.
-        let foot = (1. - p.y / (6.5 + 2.5 * cloud)).clamp(0., 1.);
+        // Not the flags: they are swept.
+        let flags = up > 0.4 && p.y < 0.1;
+        let foot = if flags {
+            0.
+        } else {
+            (1. - p.y / (6.5 + 2.5 * cloud)).clamp(0., 1.)
+        };
         light -= 0.34 * foot;
         if up > 0.4 {
             light -= 0.20 + 0.10 * run;
-            moss = 0.07;
+            moss = if flags { 0. } else { 0.07 };
         } else if up < -0.5 {
             light -= 0.30;
         }

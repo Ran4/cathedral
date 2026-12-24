@@ -729,7 +729,7 @@ fn main_portal(b: &mut Works) {
 
     // Flags from every door to the edge of the soil, two fingers above the floor within.
     let m = &mut b.stone;
-    m.brush(DEEP);
+    m.brush(FLAGS);
     shelf(m, w, [-8.5, 8.5], 0.015, [FLOOR_END, 81.], 1.);
     for side in [-1., 1.] {
         shelf(m, w, beside(0., side, AISLE), 0.015, [FLOOR_END, 81.], 1.);
@@ -741,6 +741,7 @@ fn main_portal(b: &mut Works) {
     for side in [-1., 1.] {
         cheek(m, w, side * 43., [GROUND, 0.015], [81., 84.6], side);
     }
+    m.brush(DEEP);
 
     // The gable, the roof of the porch behind it and the piers under its feet.
     let (tip, half) = (23.7, 8.3);

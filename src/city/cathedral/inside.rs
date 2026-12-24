@@ -1204,9 +1204,12 @@ fn pave(m: &mut Carving) {
         ([3.5, 43.2], plain),
     ];
     for (x, colour) in bands {
-        m.brush(colour);
         for u in split(x, 3.) {
             for z in split([APSE, FLOOR_END], 3.) {
+                // The noon sun reaches as far in as this. The stone there is as dark as the
+                // flags outside, or it would blaze white in the door.
+                let door = z[0] > 74. && (u[0] + u[1]).abs() < 14.;
+                m.brush(if door { [0.40, 0.355, 0.30] } else { colour });
                 shelf(m, flat, u, 0., z, 1.);
             }
         }

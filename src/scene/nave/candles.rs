@@ -132,33 +132,44 @@ impl Lamp {
         }
     }
 
-    /// Along the way from the west door, one pair to every other bay: a pool of light, and
-    /// then the dark before the next.
-    const fn way(x: f32, z: f32) -> Self {
+    /// Along the nave and the choir and in the arms: a pool of light at every pier, and
+    /// then the dark before the next. None of it may reach the street through the walls.
+    const fn way(x: f32, z: f32, vault: f32, lumens: f32, range: f32) -> Self {
         Self {
             at: Vec3::new(x, 4.9, z),
-            vault: 36.7,
-            lumens: 2_400_000.0,
-            range: 26.0,
+            vault,
+            lumens,
+            range,
         }
+    }
+
+    const fn pier(x: f32, z: f32) -> Self {
+        Self::way(x, z, 36.7, 2_800_000.0, 19.0)
     }
 }
 
-/// Three before the high altar, for two alone would be a scandal here, and eight along the
-/// nave and before the choir. Nobody puts these out: after the last stroke they and the
-/// altar candle are all the light in the church, enough to find the way by.
-pub(in crate::scene) const LAMPS: [Lamp; 11] = [
+/// Three before the high altar, for two alone would be a scandal here, a pair under the
+/// organ inside the door, five along the nave and the choir and one lamp in either arm.
+/// Nobody puts these out: after the last stroke they and the altar candle are all the light
+/// in the church, enough to find the way by.
+pub(in crate::scene) const LAMPS: [Lamp; 17] = [
     Lamp::sanctuary(-6.2, 7.4, -74.0),
     Lamp::sanctuary(0.0, 8.8, -70.4),
     Lamp::sanctuary(6.2, 7.4, -74.0),
-    Lamp::way(-9.5, 68.0),
-    Lamp::way(9.5, 68.0),
-    Lamp::way(-9.5, 40.0),
-    Lamp::way(9.5, 40.0),
-    Lamp::way(-9.5, 12.0),
-    Lamp::way(9.5, 12.0),
-    Lamp::way(-9.5, -46.0),
-    Lamp::way(9.5, -46.0),
+    Lamp::way(-9.0, 74.4, 14.5, 900_000.0, 8.5),
+    Lamp::way(9.0, 74.4, 14.5, 900_000.0, 8.5),
+    Lamp::pier(-9.5, 56.0),
+    Lamp::pier(9.5, 56.0),
+    Lamp::pier(-9.5, 40.0),
+    Lamp::pier(9.5, 40.0),
+    Lamp::pier(-9.5, 24.0),
+    Lamp::pier(9.5, 24.0),
+    Lamp::pier(-9.5, 8.0),
+    Lamp::pier(9.5, 8.0),
+    Lamp::pier(-9.5, -54.0),
+    Lamp::pier(9.5, -54.0),
+    Lamp::way(-27.0, -23.0, 40.6, 3_000_000.0, 24.0),
+    Lamp::way(27.0, -23.0, 40.6, 3_000_000.0, 24.0),
 ];
 
 pub(in crate::scene) fn hang_lamp(

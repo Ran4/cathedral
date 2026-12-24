@@ -40,7 +40,7 @@ fn yard(b: &mut Works) {
     const EDGE: f32 = 104.7;
     let w = &Wall::new(Vec3::ZERO, Vec3::NEG_Z);
     let m = &mut b.stone;
-    m.brush(DEEP);
+    m.brush(FLAGS);
     // From the straight walls, and round the ring of the ambulatory.
     let near = |u: f32| {
         let ring = (23.6_f32 * 23.6 - u * u).max(0.).sqrt() - CHOIR[1];
