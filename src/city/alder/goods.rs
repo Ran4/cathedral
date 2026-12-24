@@ -26,10 +26,15 @@ pub(super) struct Stand {
 impl Stand {
     pub(super) fn new(p: Vec2, turn: f32, ground: &dyn Fn(Vec2) -> f32) -> Self {
         let (sin, cos) = turn.sin_cos();
+        // It lies as the ground slopes, but not over the edge of a wall.
+        let along = |way: Vec2| {
+            let rise = (ground(p + way * 0.7) - ground(p - way * 0.7)) / 1.4;
+            vec3(way.x, rise.clamp(-0.13, 0.13), way.y)
+        };
         Self {
-            foot: vec3(p.x, ground(p), p.y),
-            long: vec3(cos, 0., sin),
-            wide: vec3(-sin, 0., cos),
+            foot: vec3(p.x, ground(p) - 0.02, p.y),
+            long: along(vec2(cos, sin)),
+            wide: along(vec2(-sin, cos)),
         }
     }
 
@@ -141,7 +146,7 @@ fn crate_box(
     ];
     let heart = stand.at(a, low, c);
     for (i, (out, far, half)) in faces.into_iter().enumerate() {
-        let w = &Wall::new(heart + out * far, out);
+        let w = &Wall::new(heart + out * far, out.with_y(0.).normalize());
         m.brush(GREY.map(|c| c * tone));
         boarded(m, w, [[-half, half], [0.02, tall]], 0., WHOLE, seed + i);
         m.brush(GREY.map(|c| c * tone * 0.75));

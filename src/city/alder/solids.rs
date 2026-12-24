@@ -229,10 +229,9 @@ pub(super) fn overhead(floors: Floors) -> Vec<Solid> {
     let loft = &LOFTS[0].wall();
     let (u, d) = (yard::CORNER_U, yard::CORNER_D);
     all.push(solid(loft, [u, [floor - 0.45, floor], d]));
-    all.push(solid(
-        loft,
-        [u, [floor, floor + 1.03], [d[1] - 0.14, d[1] - 0.02]],
-    ));
+    let rail = [u[0], u[1] - yard::CORNER_WAY];
+    let y = [floor, floor + 1.03];
+    all.push(solid(loft, [rail, y, [d[1] - 0.14, d[1] - 0.02]]));
     for (i, loft) in LOFTS.iter().enumerate() {
         let up = if i < 2 {
             floors.fourth - floors.first

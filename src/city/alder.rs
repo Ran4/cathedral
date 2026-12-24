@@ -40,17 +40,18 @@ const HEART: Vec3 = Vec3::new(-264., 0., -274.);
 
 /// Windows that something is built before now: the house, which of its walls, from where to
 /// where along that, and between what heights.
-const HIDDEN: [(&str, usize, [f32; 2], [f32; 2]); 8] = [
+const HIDDEN: [(&str, usize, [f32; 2], [f32; 2]); 9] = [
     // The gatehouse, the door on the gallery, where that climbs, and the loft over the yard.
     (FIRST, 1, [7.0, 12.2], [4., 10.]),
     (FIRST, 1, [21.2, 23.8], [4., 7.]),
-    (FIRST, 1, [40.0, 54.0], [4., 7.]),
+    (FIRST, 1, [40.0, 54.0], [1.5, 7.]),
     (FIRST, 1, [32.4, 38.6], [6., 10.]),
     (SECOND, 3, [0., 4.7], [4., 10.]),
     (THIRD, 2, [7.2, 13.8], [4., 10.]),
     // The two lofts of the fourth.
     (FOURTH, 0, [5.6, 13.6], [3.2, 10.]),
-    (FOURTH, 0, [21.0, 27.6], [6.5, 10.]),
+    (FOURTH, 0, [5.6, 7.2], [1.5, 3.2]),
+    (FOURTH, 0, [21.0, 27.6], [4., 10.]),
 ];
 
 fn behind(opening: &FacadeOpening, along: [f32; 2], y: [f32; 2]) -> bool {
@@ -221,7 +222,7 @@ pub(super) fn spawn(
     lantern(commands, meshes, city, bridge::at(x, y + heights.bridge, s));
 }
 
-/// It burns under the bridge by day and by night, as the old ones did.
+/// It burns on the bridge by day and by night, as the old ones did.
 fn lantern(commands: &mut Commands, meshes: &mut Assets<Mesh>, city: &CityMaterials, ring: Vec3) {
     let mut flame = Carving::new(1.);
     let middle = Wall::new(Vec3::ZERO, Vec3::X);

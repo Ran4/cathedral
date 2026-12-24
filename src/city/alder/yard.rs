@@ -49,14 +49,16 @@ const TALL: f32 = 6.75;
 const HOIST_S: f32 = 23.8;
 
 /// From there a narrower gallery goes on along the wall on knees, and climbs to the height of
-/// the lofts: its ends, how far out it reaches, and where it climbs.
+/// the lofts: its ends, how far out it reaches, and where it climbs, past the loft over it.
 pub(super) const TURN: Span = [28.1, 51.35];
 pub(super) const TURN_V: Span = [-0.05, 1.75];
-const CLIMB: Span = [32.6, 45.];
+const CLIMB: Span = [38.3, 45.];
 /// It turns the corner before the loft, on two posts: from where to where across the front of
 /// that and out from the wall, and where the posts stand.
 pub(super) const CORNER_U: Span = [-3.1, 4.25];
 pub(super) const CORNER_D: Span = [1.45, 3.1];
+/// How much of that front the gallery comes in through.
+pub(super) const CORNER_WAY: f32 = 1.6;
 pub(super) const CORNER_POSTS: [Span; 2] = [[-0.6, 2.95], [2.2, 2.95]];
 
 /// Two masts at the edge of the upper ground, and two before the second warehouse, for the
@@ -218,11 +220,13 @@ fn gatehouse(b: &mut Works) {
         shade(m, w, first, |p| 0.66 + 0.34 * (p.y / 1.4).clamp(0., 1.));
         m.brush([1.12, 1.10, 1.05]);
         for (i, curve) in [&near, &far].into_iter().enumerate() {
-            voussoirs(m, w, curve, RING, [-0.3, 0.05], 0.36, 81 + 3 * k + i);
+            voussoirs(m, w, curve, RING, [-0.3, 0.06], 0.36, 81 + 3 * k + i);
         }
     }
     // Under the arches: the vault, and the sides of the pier.
-    let deep = GATE[1] - GATE[0];
+    // It begins behind the stones of the two faces.
+    let vault = [GATE[0] + 0.29, GATE[1] - 0.29];
+    let deep = vault[1] - vault[0];
     for (i, curve) in curves.iter().enumerate() {
         let m = &mut b.stone;
         m.brush([0.74, 0.72, 0.68]);
@@ -232,7 +236,7 @@ fn gatehouse(b: &mut Works) {
             let next = run + a.distance(z);
             let middle = vec2(ARCHES[i][0], ARCHES[i][2]);
             let corners = [(a, 0), (z, 0), (z, 1), (a, 1)];
-            let points = corners.map(|(p, k)| at(p.x, p.y, GATE[k]));
+            let points = corners.map(|(p, k)| at(p.x, p.y, vault[k]));
             let [_, out] = ways();
             let normals = corners.map(|(p, _)| {
                 let into = (middle - p).normalize();
@@ -767,8 +771,8 @@ fn turn(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
     let y = |s: f32| floors.deck(s);
     let m = &mut b.wood;
     let mut from = TURN[0];
-    let mut i = 0;
-    for to in [CLIMB[0], (CLIMB[0] + CLIMB[1]) / 2., CLIMB[1], TURN[1]] {
+    let stops = [CLIMB[0], (CLIMB[0] + CLIMB[1]) / 2., CLIMB[1], TURN[1]];
+    for (i, to) in stops.into_iter().enumerate() {
         for (k, [a, z]) in split(TURN_V, 0.27).into_iter().enumerate() {
             let tone = 0.62 * (1. + 0.2 * chance(901 + i, k));
             m.shift = vec2(0.31 * k as f32, 0.4 * i as f32);
@@ -805,7 +809,6 @@ fn turn(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
             beam(m, ends, [0.035, 0.055], out, 907 + i + 4 * k);
         }
         from = to;
-        i += 1;
     }
     for (k, [a, z]) in split(TURN, 0.78).into_iter().enumerate() {
         let s = (a + z) / 2.;
@@ -869,7 +872,7 @@ fn turn(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
         m.face(corners.map(|(u, d)| w.at(u, floor + 0.01, d)), Vec3::Y, uv);
         m.brush(GREY.map(|c| c * tone * 0.7));
         m.face(
-            corners.map(|(u, d)| w.at(u, floor - 0.05, d)),
+            corners.map(|(u, d)| w.at(u, floor - 0.06, d)),
             Vec3::NEG_Y,
             uv,
         );
@@ -894,13 +897,14 @@ fn turn(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
         931,
     );
     m.brush(GREY.map(|c| c * 0.6));
+    let open = u1 - CORNER_WAY;
     for up in [0.5, 1.] {
         // The way in from the wall of the first warehouse stays open.
         beam(
             m,
             [
                 w.at(u0, floor + up, d1 - 0.08),
-                w.at(u1, floor + up, d1 - 0.08),
+                w.at(open, floor + up, d1 - 0.08),
             ],
             [0.055, 0.035],
             w.out,
@@ -917,7 +921,7 @@ fn turn(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
             933,
         );
     }
-    for [a, _] in split([u0 + 0.05, u1], 1.2) {
+    for [a, _] in split([u0 + 0.05, open], 1.2) {
         beam(
             m,
             [
@@ -1032,8 +1036,8 @@ fn aloft(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
             [at(POST_V, TALL - 0.1, 23.8), vec3(-268.8, 8.6 + up, -263.5)],
             1.1,
         ),
-        ([at(1.1, 8.9, 34.), vec3(-265.9, 8.8 + up, -263.6)], 0.8),
-        ([heads[1], vec3(-257.3, 8.2, -284.)], 0.9),
+        ([at(1.1, 8.9, 34.), vec3(-265.9, 8.8 + up, -263.42)], 0.8),
+        ([heads[1], vec3(-257.1, 8.2, -284.)], 0.9),
     ];
     for (i, (ends, sag)) in ropes.into_iter().enumerate() {
         rope(&mut b.plain, ends, sag, 0.017);
@@ -1051,7 +1055,7 @@ fn aloft(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
         if i % 2 == 0 {
             // The wind is in it, and one corner has come loose.
             let share = 0.52 + 0.05 * chance(967, i);
-            let high = [place(share), place(share + 0.10)];
+            let high = [place(share), place(share + 0.075)];
             let blown = along.cross(Vec3::Y) * (0.5 + 0.2 * chance(968, i));
             let drop = Vec3::Y * (1.25 + 0.3 * chance(970, i)) - blown;
             let low = [high[0] - drop, high[1] - drop * 0.72 + along * 0.18];

@@ -62,8 +62,8 @@ pub(super) const BASKETS: [[f32; 4]; 5] = [
     [-1.15, 13.0, 0.34, 0.55],
     [-1.2, 12.25, 0.3, 0.42],
 ];
-/// The lantern over the lane: across, up to its ring, and along.
-pub(super) const LANTERN: [f32; 3] = [1.55, 3.74, 8.3];
+/// The lantern on the side to the Green, on an iron arm: across, up to its ring, and along.
+pub(super) const LANTERN: [f32; 3] = [2.6, 3.74, 8.3];
 
 /// What fills the frame between two posts.
 #[derive(Clone, Copy)]
@@ -161,11 +161,12 @@ pub(super) fn build(b: &mut Works) {
     pier(b);
     stair(b);
     sails(b);
-    cage(
-        &mut b.iron,
-        at(LANTERN[0], 3.95, LANTERN[2]),
-        at(LANTERN[0], LANTERN[1], LANTERN[2]),
-    );
+    let [x, y, s] = LANTERN;
+    cage(&mut b.iron, at(x, 3.98, s), at(x, y, s));
+    let arm = [at(HALF - 0.1, 3.99, s), at(x + 0.07, 3.99, s)];
+    beam(&mut b.iron, arm, [0.022, 0.022], Vec3::Y, 1);
+    let stay = [at(HALF - 0.02, 3.62, s), at(x - 0.12, 3.97, s)];
+    beam(&mut b.iron, stay, [0.016, 0.016], Vec3::Z, 1);
     wares(b);
 }
 
@@ -294,17 +295,15 @@ fn frame(b: &mut Works, side: f32, bays: &[Bay; 6]) {
             let along = across[0] < p.x && p.x < across[1];
             along && breast[0] < p.y && p.y < breast[1]
         };
-        b.lime.brush(DAUB.map(|c| c * 0.86));
-        // Broad scabs of it, which the sill and the rail cut off.
-        for k in 0..2 {
-            let spot = 0.28 + 0.44 * k as f32 + 0.12 * chance(seed + 61 + k, i);
+        b.lime.brush(DAUB.map(|c| c * 0.56));
+        // One broad scab of it to a bay, which the sill or the rail cuts off.
+        if chance(seed + 69, i) > -0.55 {
+            let spot = 0.5 + 0.34 * chance(seed + 61, i);
             let u = across[0] + (across[1] - across[0]) * spot;
-            let y = breast[0] + 0.40 + 0.22 * chance(seed + 63 + k, i);
-            let wide = 0.52 + 0.20 * chance(seed + 65 + k, i);
-            if chance(seed + 69 + k, i) > -0.35 {
-                let patch = [u, y, wide, 0.44];
-                limed(&mut b.lime, &face, patch, inside, seed + 67 + 2 * i + k);
-            }
+            let y = breast[0] + 0.36 + 0.34 * chance(seed + 63, i);
+            let wide = 0.50 + 0.22 * chance(seed + 65, i);
+            let patch = [u, y, wide, 0.40];
+            limed(&mut b.lime, &face, patch, inside, seed + 67 + i);
         }
     }
 }

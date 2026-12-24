@@ -201,7 +201,7 @@ pub(super) fn gabled(b: &mut Works, spec: &Loft, seed: usize) {
         m.brush(TARRED.map(|c| c * 0.8));
         shelf(m, w, [-half, half], y[0] - 0.1, [-deep, 0.], -1.);
         for k in 0..7 {
-            let u = -half + 0.12 + (2. * half - 0.24) * k as f32 / 6.;
+            let u = -half + 0.14 + (2. * half - 0.28) * k as f32 / 6.;
             m.brush(TARRED);
             let ends = [w.at(u, y[0] - 0.12, -deep), w.at(u, y[0] - 0.12, 0.2)];
             beam(m, ends, [0.08, 0.09], Vec3::Y, seed + 22 + k);
@@ -368,7 +368,7 @@ pub(super) fn warehouses(b: &mut Works, floors: Floors) {
     // Along the first a place is `-s`.
     let first = &Wall::new(at(0., 0., 0.), out);
     let hatches = [
-        [-14.6, DECK_Y, 1.5, 1.95],
+        [-14.6, DECK_Y + 0.02, 1.5, 1.93],
         [-18.4, 7.15, 1.1, 1.5],
         [-28.9, 7.15, 1.1, 1.5],
         [-18.2, 0.02, 1.9, 2.45],
@@ -390,7 +390,7 @@ pub(super) fn warehouses(b: &mut Works, floors: Floors) {
         [-19.7, 3.6, 1.2, 1.7],
         [-29.4, 3.6, 1.2, 1.7],
         [-30.2, 6.9, 1.0, 1.4],
-        [-23.6, 0.05, 1.8, 2.4],
+        [-23.6, 0.65, 1.8, 1.8],
     ];
     let braces = [
         [-21.6, 6.4, -17.8, 9.6],

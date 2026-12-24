@@ -24,13 +24,13 @@ Specen skrevs 2026-12-19, före terrasserna. Den här delen är ny 2026-12-24.
 |---|---|
 | Gången | 14,7 m lång, 4,4 m bred, golv 4,25 m över gatan, nock 8,3 m |
 | Fri höjd under | 3,5 m, så att en lastad vagn går fri |
-| Sidorna | öppna räcken ytterst, bräder med gluggar i mitten, putsade fack mot magasinet |
+| Sidorna | öppna räcken ytterst, bräder med gluggar i mitten, putsade fack mot magasinet. Bräderna är glesa och några är brutna, så att dagen syns igenom. |
 | Yttertrappan | 20 steg om 0,21 m mot torget. Spelaren kan gå upp på bron. |
 | Seglen | två gamla segel på bommar, över dem som väntar ut regnet |
 
 * **Bron är smalare än sin grundplan.** Planens hus är 12 m brett och till hälften inne i magasin 3. Skyddet under den är lika brett som planen, och därför hänger seglen där.
 * **Metspöet** är surrat vid den nya sulan, 3,8 m längre in än förut. Kroken hänger fortfarande över gränden.
-* **Borttaget:** det gamla husets valv, innertak, anslag, trösklar, tre lyktor och vindspel. En lykta hänger där i stället och brinner dygnet runt.
+* **Borttaget:** det gamla husets valv, innertak, anslag, trösklar, tre lyktor och vindspel. En lykta på en järnarm mot torget brinner där dygnet runt.
 
 ### Gården
 
@@ -38,8 +38,11 @@ Specen skrevs 2026-12-19, före terrasserna. Den här delen är ny 2026-12-24.
 |---|---|---|
 | Porthuset | mellan magasin 1 och 2, Z −309 till −306 | rundvalv 4,9 m över gränden, flackt valv 6,8 m över övre vägen, timmervåning ovanpå |
 | Lastgalleriet | längs magasin 1, Z −305 till −289 | golv på 3,95 m, fem stolpar, segel, lyftbom med block, dörr till magasinet |
-| Loftet | på magasin 4 vid X −282 | två utkragade våningar i puts och korsvirke under en gavel |
-| Lasten | där ingen går | två handkärror, balar, lådor, korgar, rep, stänger och ett skrivbord |
+| Galleriet runt hörnet | vidare längs magasin 1 till Z −266 och framför det stora loftet | 1,8 m brett på konsoler. I den klättrande staden stiger det 2 m, för loftet hänger på magasin 4 som ligger högre. |
+| Tre loft | två på magasin 4 (X −282 och −267) och ett på magasin 1 (Z −282) | puts och korsvirke under en gavel med hisshjul |
+| Väggarna | magasin 1, 2 och 4 mot gården | luckor med järnband och långa strävor mellan de få fönstren |
+| I luften | tvärs över gården | två segel på master, sex rep med block, rephärvor och dukar på tork |
+| Lasten | mot väggarna och runt stolparna, aldrig där någon går | 33 högar: balar, lådor, tunnor, fiskkorgar, rep, virke, rullade segel, två handkärror och ett skrivbord med papper |
 
 * **Lorens vy** får man från det övre valvet, vid (−273,7, −310,6).
 * **Fönster** som hamnade bakom bron, porthuset eller loftet är igenmurade.
