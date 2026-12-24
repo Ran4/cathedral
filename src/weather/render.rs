@@ -1024,15 +1024,16 @@ fn solar_direction(fraction: f32) -> Vec3 {
 /// has grown used to it. The camera stays at daylight exposure, where a street under the
 /// evening sky is as black as a cellar and its stairs are not seen. In between the sky
 /// still glows, and as no moon is up yet its glow has to do for one.
-const DAY_SHADE: f32 = 6_400.0;
+const DAY_SHADE: f32 = 9_600.0;
+/// The rooms with lamps keep a deeper shade by day. Their windows and candles are set against it.
+const DAY_SHADE_INDOORS: f32 = 6_400.0;
 const DUSK_SHADE: f32 = 8_000.0;
 const NIGHT_SHADE: f32 = 5_000.0;
 /// Under a closed sky by day it is the clouds that shine, from every side alike. Without
 /// them a wall was as dark in the rain at noon as at midnight.
 const CLOUD_SHADE: f32 = 12_000.0;
 /// What a room with lamps gets of that of the dark. Beside its lamps, whoever stands there
-/// would shine blue. On a clear day it is as light as the street in the shade. The light of
-/// the clouds stays outside.
+/// would shine blue. The light of the clouds stays outside.
 const INDOORS: f32 = 0.25;
 /// It goes down as slowly as this when one comes in, and at once for who is set down that
 /// far away between two frames.
@@ -1062,7 +1063,8 @@ fn shade_light(fraction: f32, lit: f32, sun: f32, clouds: f32, indoors: f32) -> 
     let sky = NIGHT_SHADE + (DUSK_SHADE - NIGHT_SHADE) * dusk(fraction * 24.0);
     let left = 1.0 - (1.0 - INDOORS) * indoors * (1.0 - lit);
     let kept = high * (lit - sun).max(0.0) * clouds * (1.0 - indoors);
-    THROWN_BACK * (DAY_SHADE * day)
+    let thrown = DAY_SHADE + (DAY_SHADE_INDOORS - DAY_SHADE) * indoors;
+    THROWN_BACK * (thrown * day)
         + sight * (sky * left * (1.0 - day))
         + LinearRgba::WHITE * ((CLOUD_SHADE - sky) * kept)
 }

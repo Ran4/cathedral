@@ -1,6 +1,7 @@
 use super::{
     super::{
-        CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil, shade_light, veil_mesh,
+        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil,
+        shade_light, veil_mesh,
     },
     *,
 };
@@ -363,8 +364,8 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
                 let evening = !(5.0..20.0).contains(&hour);
                 assert!(!evening || level < 1.02 * DUSK_SHADE, "{hour}: {level}");
             } else {
-                assert!(level < 1.02 * DUSK_SHADE, "{hour}: {level}");
-                assert!(!day || level < 1.05 * DAY_SHADE, "{hour}: {level}");
+                assert!(!dark || level < 1.02 * DUSK_SHADE, "{hour}: {level}");
+                assert!(level < 1.05 * DAY_SHADE, "{hour}: {level}");
                 // It never comes or goes at one stroke.
                 let change = level / last;
                 let slow = (0.85..1.15).contains(&change);
@@ -463,10 +464,11 @@ fn the_light_of_the_night_stays_in_the_street() {
     let back = at(&mut app, 60.0);
     assert!(alike(back, room), "{back}");
 
-    // By day a room is as light as the shade in the street.
+    // By day the shade of the street is the lighter one, and a room keeps its own.
     app.insert_resource(clock(17, 12.0));
     let [inside, outside] = [60.0, 200.0].map(|z| at(&mut app, z));
-    assert!(alike(inside, outside), "{inside} {outside}");
+    assert!(alike(inside, DAY_SHADE_INDOORS), "{inside}");
+    assert!((1.4..1.55).contains(&(outside / inside)), "{outside}");
     // But the clouds do not shine through its roof.
     let [inside, outside] = [1.0, 0.0].map(|indoors| {
         let sun = 0.19;
