@@ -65,7 +65,7 @@ def build(k):
             k.plaster.quad(p(*q[0], z0 - 0.03), p(*q[1], z0 - 0.03), p(*q[1], z1 + 0.03), p(*q[0], z1 + 0.03), normal=-UP)
             for z, way in ((z0 - 0.03, -1), (z1 + 0.03, 1)):
                 k.tint(k.stone, STONE * r.uniform(0.20, 0.34) * vec(1.12, 0.94, 0.8), 0.08)
-                k.stone.quad(p(q[0][0] + 0.008, q[0][1], z), p(q[1][0] - 0.008, q[1][1], z), p(b - 0.008, arch(b) + 0.22, z), p(a + 0.008, arch(a) + 0.22, z), normal=vec(0, 0, way))
+                k.stone.quad(p(*q[0], z), p(*q[1], z), p(b, arch(b) + 0.22, z), p(a, arch(a) + 0.22, z), normal=vec(0, 0, way))
     # The room above the street, and its roof along the square with a gable to it.
     wide, deep = EAST - WEST, SOUTH - NORTH
     n = at(EAST, NORTH - 0.55, 180)

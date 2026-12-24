@@ -31,7 +31,7 @@ def tall(k):
     w, d = 4.7, 3.0
     on_posts(k, f, w, d, (0.2, w - 0.2), (-0.2, -d + 0.2), OAK)
     none, one, two = (0, 0, 0, 0), (0.45, 0.0, 0.55, 0.6), (0.7, 0.0, 0.95, 1.1)
-    storey(k, f, w, d, 3.55, 2.6, one, none, UMBER * 1.05, lit=0.5, skip=("right",))
+    storey(k, f, w, d, 3.55, 2.6, one, none, UMBER * 1.05, lit=0.5)
     storey(k, f, w, d, 6.35, 2.45, two, one, UMBER, lit=0.45)
     for out, y, back, drop in ((one, 3.44, 0.7, 0.95), (two, 6.24, 0.5, 0.8)):
         brackets(k, sides(f, w, d, out)["front"][0], (0.3, 2.5, 4.9), y, back, drop=drop)
@@ -59,7 +59,7 @@ def low(k):
     w, d = 4.9, 2.9
     on_posts(k, f, w, d, (2.5, w - 0.2), (-0.2, -d + 0.2), OAK * 0.95)
     none, one = (0, 0, 0, 0), (0.0, 0.45, 0.55, 0.55)
-    storey(k, f, w, d, 3.55, 2.55, one, none, ASH, lit=0.5, skip=("left",))
+    storey(k, f, w, d, 3.55, 2.55, one, none, ASH, lit=0.5)
     brackets(k, sides(f, w, d, one)["front"][0], (0.5, 2.6, 5.0), 3.44, 0.65)
     brackets(k, sides(f, w, d, one)["right"][0], (0.3, 2.1, 4.0), 3.44, 0.5)
     eave, rise = 6.1, 3.9

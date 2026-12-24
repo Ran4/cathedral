@@ -35,7 +35,7 @@ def sides(f, w, d, out):
     )
 
 
-def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, skip=(), lit=0.4, stud=1.05, shutters=0.25, grime=1.0, joist=0.19):
+def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, lit=0.4, stud=1.05, shutters=0.25, grime=1.0, joist=0.19):
     """Four walls of oak and plaster on the ends of the beams of the floor below."""
     shut(k, f, w, d, y, below, out)
     for n, (name, (wall, long)) in enumerate(sides(f, w, d, out).items()):
@@ -43,8 +43,6 @@ def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, skip=(
         g = wall.on(0, y, 0)
         if past > 0.05:
             k.joists(g, (0.12, long - 0.12), 0.0, -joist / 2, past, base)
-        if name in skip:
-            continue
         k.frame_wall(g, long, high, (windows or {}).get(name, lights(k, long, high)), base, wash, stud=stud, lit=lit, shutters=shutters, grime=grime)
 
 
