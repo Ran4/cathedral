@@ -26,11 +26,13 @@ What headless changes, and why:
   exactly as they do windowed. That lasts until an overlay has been open: the
   journal releases the cursor, the recapture on closing it is refused, and
   bevy_winit then leaves `grab_mode` released, so `Enter` no longer opens the
-  chat box, and `KeyU`, `KeyH`, `KeyO`, `KeyL` and `mouse Right` do nothing for
-  the rest of the run, without a word. The pockets that `KeyU` opens on a piece
-  of furniture are such an overlay; its refusal, a toast, is not. A headless
-  script does its typing, its doors and its asking of leave before it opens the
-  journal, and looks in one piece of furniture a run.
+  chat box, and `mouse Right`, the brackets and the keys U, H, O, L, Y, N, R and
+  F do nothing for the rest of the run, without a word. The pockets that `KeyU`
+  opens on a piece of furniture are such an overlay; its refusal, a toast, is
+  not. A headless script does its typing, its doors, its offers and its asking of
+  leave before it opens the first one. The overlays' own keys (I, J, M, Escape)
+  go on working, and `key KeyI` before a piece the hand may open shows what lies
+  in it as well.
 - Winit's X11 backend reports *raw* mouse motion to unfocused clients too, so
   `mouse_look` ignores motion while the window is hidden. Without that, the
   camera would be swung around by whatever the real mouse is doing in another
