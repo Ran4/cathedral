@@ -1,0 +1,122 @@
+"""The numbers of src/city/gator.rs, for the pictures of look.py. Rust has the last word."""
+
+# What a plastered wall gives back, in linear light, and how many of ten houses have it.
+WASHES = [
+    ((0.330, 0.285, 0.215), 5),     # old white lime
+    ((0.265, 0.210, 0.135), 6),     # cream, yellowed
+    ((0.235, 0.160, 0.078), 4),     # ochre
+    ((0.170, 0.112, 0.056), 4),     # dark ochre
+    ((0.205, 0.188, 0.155), 4),     # grey lime
+    ((0.150, 0.110, 0.070), 4),     # umber
+    ((0.200, 0.122, 0.082), 2),     # brick dust in the lime
+    ((0.115, 0.098, 0.078), 3),     # smoke
+    ((0.155, 0.150, 0.105), 2),     # green earth
+]
+# The plaster as it is, its picture times its colour.
+PLASTER = (0.370, 0.297, 0.178)
+OAKS = [((0.034, 0.024, 0.017), 4), ((0.062, 0.040, 0.025), 5), ((0.098, 0.080, 0.062), 5), ((0.135, 0.120, 0.100), 3)]
+TIMBER = (0.0270, 0.0160, 0.0090)
+# Times the tiles as they are.
+ROOFS = [((1.20, 1.05, 0.95), 4), ((0.95, 1.25, 1.45), 4), ((0.72, 1.05, 1.15), 3), ((0.62, 0.72, 0.85), 3), ((1.55, 1.35, 1.15), 2)]
+U32 = 0xFFFFFFFF
+
+
+def stable(text):
+    h = 2166136261
+    for b in text.encode():
+        h = ((h ^ b) * 16777619) & U32
+    return h
+
+
+def share(h, salt):
+    """A number from 0 to 1 out of a hash, another for every salt."""
+    v = (h ^ (salt * 0x9E3779B9 & U32)) & U32
+    v = ((v ^ (v >> 15)) * 0x85EBCA6B) & U32
+    v = ((v ^ (v >> 13)) * 0xC2B2AE35) & U32
+    return ((v ^ (v >> 16)) & 0xFFFF) / 65536
+
+
+def pick(table, u):
+    u *= sum(weight for _, weight in table)
+    for value, weight in table:
+        if u < weight:
+            return value
+        u -= weight
+    return table[-1][0]
+
+
+def look(house):
+    h = stable(house["id"])
+    light = 0.86 + 0.28 * share(h, 2)
+    wash = pick(WASHES, share(h, 1))
+    oak = pick(OAKS, share(h, 3))
+    stone, warm = 0.66 + 0.36 * share(h, 5), 0.94 + 0.12 * share(h, 6)
+    roof, dim = pick(ROOFS, share(h, 7)), 0.85 + 0.35 * share(h, 8)
+    age = 0.12 + 0.72 * share(h, 4) + (0.14 if house["use"] in ("storage", "workshop", "industrial") else 0)
+    return dict(
+        wash=tuple(light * w / p for w, p in zip(wash, PLASTER)),
+        oak=tuple((0.85 + 0.3 * share(h, 9)) * o / t for o, t in zip(oak, TIMBER)),
+        stone=(stone * 1.10 * warm, stone, stone * 0.86 / warm),
+        roof=tuple(dim * r for r in roof),
+        age=age)
+
+
+# How far down the water runs from the eaves and from a sill, and how far beside it.
+EAVES_RUN, SILL_RUN, BESIDE = 1.1, 1.7, 0.12
+
+
+def shift(a, d):
+    return (a[0] * 0.137 + a[1] * 0.291) % 1.0, (a[0] * 0.219 - a[1] * 0.173) % 1.0
+
+
+def rows(low, high, cuts, more=()):
+    levels = sorted({low, high, *(min(high, max(low, y)) for y in more), *(y for c in cuts for y in c[2:4])})
+    out = [levels[0]]
+    for y in levels[1:]:
+        if y - out[-1] >= 0.005:
+            out.append(y)
+    return list(zip(out, out[1:]))
+
+
+def plain_pieces(long, low, high, cuts):
+    if not cuts:
+        knee = min(low + 2.8, high)
+        spans = [(low, knee), (knee, high)]
+        return [((0, long, a, b), (0,) * 4) for a, b in spans if b - a > 0.005]
+    out = []
+    for a, b in rows(low, high, cuts):
+        x = 0.0
+        for c in sorted(c for c in cuts if c[2] <= (a + b) / 2 <= c[3]):
+            if c[0] - x > 0.005:
+                out.append(((x, c[0], a, b), (0,) * 4))
+            x = max(x, c[1])
+        if long - x > 0.005:
+            out.append(((x, long, a, b), (0,) * 4))
+    return out
+
+
+def wall_pieces(long, low, high, cuts, last):
+    sills = [c for c in cuts if c[4] == "window" and c[2] > low + 0.05]
+
+    def run(x, y):
+        wet = 0.75 * min(1, max(0, 1 - (high - y) / EAVES_RUN)) if last else 0.0
+        for x0, x1, sill, _, _ in sills:
+            if y < sill + 0.01:
+                side = min(1, max(0, 1 - max(x0 - x, x - x1) / BESIDE))
+                wet = max(wet, 0.95 * side * max(0, 1 - (sill - y) / SILL_RUN))
+        return wet
+
+    out = []
+    for a, b in rows(low, high, cuts, [c[2] - SILL_RUN for c in sills] + ([high - EAVES_RUN] if last else [])):
+        middle = (a + b) / 2
+        here = sorted(c for c in cuts if c[2] <= middle <= c[3])
+        marks = {0.0, long, *(x for c in here for x in c[:2])}
+        for x0, x1, sill, _, _ in sills:
+            if sill - SILL_RUN < middle < sill:
+                marks |= {min(long, max(0.0, x)) for x in (x0 - BESIDE, x0, x1, x1 + BESIDE)}
+        marks = sorted(marks)
+        for x0, x1 in zip(marks, marks[1:]):
+            if x1 - x0 < 0.005 or any(c[0] - 1e-4 <= x0 and x1 <= c[1] + 1e-4 for c in here):
+                continue
+            out.append(((x0, x1, a, b), (run(x0, a), run(x1, a), run(x1, b), run(x0, b))))
+    return out

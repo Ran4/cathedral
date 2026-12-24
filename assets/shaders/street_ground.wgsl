@@ -1,0 +1,179 @@
+// What the city stands on: cobbles, flags and trodden earth as one surface, worn, dirty and
+// wet. `street_stone.ktx2` has the three as layers, and `streets_*.ktx2` says for every half
+// metre how far it is to a wall and to the edge of the street, whether the ground is laid with
+// stone, and with which (scripts/gator/mask.py). So a street goes on to its houses, and the
+// edge of its mesh cannot be seen.
+//
+// Everything counts in metres of the plan, so the ground looks the same however it is cut up.
+
+#import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
+
+#ifdef PREPASS_PIPELINE
+#import bevy_pbr::{
+    prepass_io::{VertexOutput, FragmentOutput},
+    pbr_deferred_functions::deferred_output,
+}
+#else
+#import bevy_pbr::{
+    forward_io::{VertexOutput, FragmentOutput},
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+}
+#endif
+
+struct StreetGround {
+    // The corner of the picture of the streets, and one over its size.
+    streets: vec4<f32>,
+    // Which stone the mesh is laid with, or none if the picture says it. How wet the city is.
+    // How much a puddle mirrors now. The last is how much mud there is.
+    now: vec4<f32>,
+}
+
+const COBBLES = 1u;
+const FLAGS = 2u;
+const CUT = 3u;
+
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ground: StreetGround;
+@group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(102) var streets_sampler: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(103) var stone: texture_2d_array<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(104) var stone_sampler: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(105) var relief: texture_2d_array<f32>;
+
+// The sides of the squares that the pictures cover.
+const SPAN = 6.0;
+// The slabs of the Cut are larger.
+const SLABS = 7.8;
+const CUT_X = -213.5;
+
+const MUD = vec3<f32>(0.060, 0.041, 0.026);
+const STRAW = vec3<f32>(0.36, 0.25, 0.105);
+
+struct Laid {
+    colour: vec3<f32>,
+    // How far the ground leans, towards X and towards Z.
+    lean: vec2<f32>,
+    rough: f32,
+    // How much of the sky it sees.
+    open: f32,
+    // How much of it is under water.
+    pool: f32,
+}
+
+fn clouds(p: vec2<f32>, layer: i32) -> f32 {
+    return textureSample(relief, stone_sampler, p, layer).a;
+}
+
+fn lay(p: vec2<f32>, kind: u32, wet: f32, muck: f32) -> Laid {
+    let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
+    let wall = near.r * 4.0;
+    let side = near.g * 8.0 - 4.0;
+    // Of the pictures of the stones, the opacity of the reliefs is for noise.
+    let broad = clouds(p / 47.0, 0);
+    let middle = clouds(p.yx / 13.0, 1);
+    let fine = clouds(p / 3.7, 0);
+
+    let at = select(p / SPAN, p / SLABS, kind == CUT);
+    let cobble = textureSample(stone, stone_sampler, at, 0);
+    let cobble_relief = textureSample(relief, stone_sampler, at, 0);
+    let flag = textureSample(stone, stone_sampler, at, 1);
+    let flag_relief = textureSample(relief, stone_sampler, at, 1);
+    let earth = textureSample(stone, stone_sampler, at, 2);
+    let earth_relief = textureSample(relief, stone_sampler, at, 2);
+    let chaff = textureSample(relief, stone_sampler, vec2(p.x + 0.6 * p.y, p.y - 0.6 * p.x) / 5.3, 2).a;
+
+    // Which stone. A joint full of earth runs between the two.
+    let joint = near.a * 4.0 - 2.0;
+    var flags = 1.0 - smoothstep(-0.02, 0.02, joint);
+    var seam = 1.0 - smoothstep(0.03, 0.09, abs(joint));
+    if kind == COBBLES {
+        flags = 0.0;
+        seam = 0.0;
+    } else if kind >= FLAGS {
+        flags = 1.0;
+        seam = 0.0;
+    }
+    var laid = mix(cobble, flag, flags);
+    var bumps = mix(cobble_relief.rgb, flag_relief.rgb, flags);
+    laid = vec4(mix(laid.rgb, MUD, 0.8 * seam), laid.a * (1.0 - 0.8 * seam));
+
+    // Where the stone ends the earth first fills its joints and then closes over it.
+    var bare = 0.0;
+    if kind == 0u {
+        bare = 1.0 - near.b;
+        bare = clamp(bare + (0.55 * middle + 0.45 * fine - 0.5) * 4.0 * bare * (1.0 - bare), 0.0, 1.0);
+    }
+    let covered = smoothstep(-0.12, 0.12, bare * 1.3 - 0.15 - laid.a * 0.9);
+
+    // Dirt gathers along the walls, in the gutter at the edge of the street and in hollows, and
+    // wheels keep the middle of the street clean.
+    let foot = 1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall);
+    var gutter = exp(-pow((side - 0.12) / 0.26, 2.0));
+    var filth = 0.10 + 0.62 * foot + 0.75 * gutter + 1.1 * (broad - 0.5) + 0.8 * (middle - 0.5) + 0.35 * (fine - 0.5);
+    if kind == CUT {
+        gutter = 0.0;
+        // Mud lies in long tongues between the tracks of the carts.
+        let tongue = clouds(vec2(p.x / 9.0, p.y / 71.0), 1);
+        let across = abs(p.x - CUT_X);
+        let track = exp(-pow((across - 1.05) / 0.30, 2.0)) + exp(-pow((across - 2.75) / 0.34, 2.0));
+        filth = 0.30 + 1.5 * (tongue - 0.5) + 0.9 * (middle - 0.5) + 0.4 * (fine - 0.5) - 0.22 * track
+            + 0.35 * smoothstep(3.6, 4.8, across);
+    } else if kind == FLAGS {
+        gutter = 0.0;
+        filth -= 0.06;
+    }
+    filth = clamp(filth * muck, 0.0, 0.92);
+    let mud = smoothstep(-0.16, 0.20, filth - laid.a * 0.85) * (0.35 + 0.65 * filth);
+
+    var out: Laid;
+    out.colour = mix(laid.rgb * (0.80 + 0.40 * middle), MUD * (0.75 + 0.7 * fine), mud);
+    out.colour = mix(out.colour, earth.rgb * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
+    let littered = max(mud, 0.7 * covered) * smoothstep(0.42, 0.72, middle + 0.25 * foot) * chaff;
+    out.colour = mix(out.colour, STRAW, 0.75 * littered);
+    bumps = mix(bumps, earth_relief.rgb, max(covered, 0.55 * mud));
+    out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud);
+    out.open = bumps.b * mix(0.62, 1.0, smoothstep(0.0, 0.8, wall));
+    // The tops of the stones are rubbed smooth.
+    out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered);
+
+    // Slops stand in the gutter in any weather, and the rain fills the hollows.
+    let low = 0.55 * middle + 0.35 * broad + 0.20 * fine + 0.34 * gutter + 0.06 * foot
+        - 0.16 * mix(laid.a, 0.4, max(mud, covered));
+    out.pool = smoothstep(0.0, 0.05, low - mix(0.90, 0.58, wet)) * (1.0 - 0.6 * covered);
+    let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.50, wet)));
+    out.colour *= 1.0 - 0.45 * damp;
+    out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
+    out.lean *= 1.0 - 0.94 * out.pool;
+    out.open = mix(out.open, 1.0, 0.7 * out.pool);
+    return out;
+}
+
+@fragment
+fn fragment(
+    in: VertexOutput,
+    @builtin(front_facing) is_front: bool,
+) -> FragmentOutput {
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+
+#ifdef PREPASS_PIPELINE
+    let out = deferred_output(in, pbr_input);
+#else
+    let wet = ground.now.y;
+    let laid = lay(in.world_position.xz, u32(ground.now.x), wet, ground.now.w);
+    pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * laid.colour, 1.0);
+    // The weather makes the whole material smoother. The dirt stays rougher than the stone.
+    pbr_input.material.perceptual_roughness = clamp(
+        laid.rough * mix(1.0, pbr_input.material.perceptual_roughness, step(laid.pool, 0.5)), 0.09, 1.0);
+    pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool);
+    // On a slope the relief leans with the ground.
+    let up = normalize(pbr_input.world_normal);
+    pbr_input.N = normalize(up + vec3(laid.lean.x, 0.0, laid.lean.y) * abs(up.y));
+    pbr_input.diffuse_occlusion *= laid.open;
+    pbr_input.specular_occlusion *= laid.open;
+
+    var out: FragmentOutput;
+    out.color = apply_pbr_lighting(pbr_input);
+    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+#endif
+
+    return out;
+}

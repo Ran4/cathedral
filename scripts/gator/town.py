@@ -1,0 +1,427 @@
+"""The streets and houses of the city round a place, as src/city builds them, for look.py.
+
+It follows `plan_facade_openings`, `jetty_bands`, `add_extruded_walls`, `add_timber_framing`
+and `add_building_roof` in src/city/mod.rs, and src/city/gator.rs for what is new. Small
+things that do not show from the street are left out."""
+import json
+from math import ceil, floor, hypot
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+PLAN = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
+DOORS = {d["building"]: d["edge"] for d in json.loads((ROOT / "assets/world/navigation.json").read_text())["doors"]}
+FLOOR, JETTY, RAIL, UNDER_ROOF, PLATE = 3.15, 0.34, 0.075, 0.13, 0.13
+U32 = 0xFFFFFFFF
+
+
+def stable(text):
+    h = 2166136261
+    for b in text.encode():
+        h = ((h ^ b) * 16777619) & U32
+    return h
+
+
+class Mesh:
+    """Corners with place, normal, picture, second picture and colour."""
+
+    def __init__(self):
+        self.rows, self.colour = [], (1, 1, 1, 1)
+
+    def quad(self, points, normal, uvs, shades=(1, 1, 1, 1), seconds=((3, 0),) * 4):
+        rows = [(*p, *normal, *uv, *b, *(c * s for c in self.colour[:3]), self.colour[3])
+                for p, uv, s, b in zip(points, uvs, shades, seconds)]
+        self.rows += [rows[k] for k in (0, 1, 2, 0, 2, 3)]
+
+    def triangle(self, points, normal, uvs, seconds=((3, 0),) * 3):
+        self.rows += [(*p, *normal, *uv, *b, *self.colour) for p, uv, b in zip(points, uvs, seconds)]
+
+    def box(self, centre, half, along, tile=3.5):
+        """add_oriented_box: `along` is the way of its length in the plan."""
+        c, ax, az, ay = np.array(centre), np.array([along[0], 0, along[1]]), np.array([-along[1], 0, along[0]]), np.array([0, 1.0, 0])
+        for n, r, u, hn, hr, hu in ((ax, az, ay, half[0], half[2], half[1]), (-ax, -az, ay, half[0], half[2], half[1]),
+                                    (az, -ax, ay, half[2], half[0], half[1]), (-az, ax, ay, half[2], half[0], half[1]),
+                                    (ay, ax, az, half[1], half[0], half[2]), (-ay, -ax, az, half[1], half[0], half[2])):
+            f = c + n * hn
+            self.quad([f - r * hr + u * hu, f + r * hr + u * hu, f + r * hr - u * hu, f - r * hr - u * hu], n,
+                      [(0, hu / tile), (hr / tile, hu / tile), (hr / tile, 0), (0, 0)])
+
+    def array(self):
+        return np.array(self.rows, np.float32).reshape(-1, 14)
+
+
+def area(ring):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) / 2
+
+
+def convex(ring):
+    n, w = len(ring), np.sign(area(ring))
+    cross = lambda a, b, c: (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    return all(cross(ring[i], ring[(i + 1) % n], ring[(i + 2) % n]) * w >= -0.001 for i in range(n))
+
+
+def offset(ring, far):
+    n, w = len(ring), np.sign(area(ring))
+    out, more = [], []
+    unit = lambda v: v / max(np.hypot(*v), 1e-9)
+    for i in range(n):
+        a, b, c = (np.array(ring[k % n], float) for k in (i - 1, i, i + 1))
+        din, dout = unit(b - a), unit(c - b)
+        nin, nout = np.array([din[1], -din[0]]) * w, np.array([dout[1], -dout[0]]) * w
+        m = unit(nin + nout)
+        d = m @ nout
+        if d < 0.4:
+            return None
+        out.append(tuple(b + m * far / d))
+        more.append(-(m * far / d) @ dout)
+    return out, more
+
+
+def openings(house, door, eave):
+    ring, h = house["polygon"], stable(house["id"])
+    rows = [[] for _ in ring]
+    if house["use"] == "bridge" or house["id"] == "named_malt_house":
+        return rows
+    shut = house["material"] in ("plaster", "half_timber", "stone_timber")
+    for e, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
+        long = hypot(b[0] - a[0], b[1] - a[1])
+        if long < 3.2:
+            continue
+        if door == e:
+            rows[e].append(dict(at=long / 2, y=1.25, w=1.35, h=2.5, kind="door", shut=False))
+        count = int(min(4, max(1, floor((long - 1) / 4.2))))
+        for f in range(int(min(4, max(1, floor(eave / FLOOR))))):
+            y = 2.05 + f * FLOOR
+            if y + 0.75 >= eave:
+                continue
+            for i in range(count):
+                o = h ^ (e * 0x9E3779B9 & U32) ^ (f * 0x85EBCA6B & U32) ^ (i * 0xC2B2AE35 & U32)
+                if o % 9 == 0:
+                    continue
+                at = min(long - 0.9, max(0.9, long * (i + 1) / (count + 1) + ((o >> 4) % 61 / 60 - 0.5) * 0.7))
+                w, high = (0.78, 1.02) if f == 0 else (1.0, 1.35)
+                if door == e and f == 0 and abs(at - long / 2) < (1.35 + w) / 2 + 0.3:
+                    continue
+                rows[e].append(dict(at=at, y=y, w=w, h=high, kind="window", shut=shut and f <= 1 and o % 100 < 42))
+    return rows
+
+
+class Town:
+    """Everything within `far` of a place. `new` is with the work of gator.rs."""
+
+    def __init__(self, middle, far, new):
+        self.m, self.new = {}, new
+        for house in PLAN["buildings"]:
+            c = np.mean(house["polygon"], 0)
+            size = np.max(np.hypot(*(np.array(house["polygon"]) - c).T))
+            if np.hypot(*(c - middle)) < far + size and house["id"] != "named_lanthorn":
+                self.house(house)
+        self.streets(middle, far + 60)
+
+    def mesh(self, name):
+        return self.m.setdefault(name, Mesh())
+
+    # ------------------------------------------------------------ houses
+    def house(self, house):
+        import gator
+        ring = [tuple(p) for p in house["polygon"]]
+        h, material = stable(house["id"]), house["material"]
+        bridge = house["use"] == "bridge"
+        eave = 9.0 if bridge else house["levels"] * FLOOR + 0.45
+        base = 4.25 if bridge else 0.0
+        if house["id"] == "named_malt_house":
+            base, eave = 3.8, 11.2
+        eave = {"named_bellstand_tower": 23.5, "named_old_sluice": 12.5, "named_saint_marens": 11.2}.get(house["id"], eave)
+        value = 0.86 + h % 61 / 60 * 0.20
+        warm = 0.965 + (h >> 8) % 41 / 40 * 0.07
+        old = (value * warm, value, value / warm)
+        look = gator.look(house) if self.new else None
+        paint = dict(
+            plaster=(*look["wash"], look["age"]) if look else (*old, 0.5),
+            fieldstone=tuple(3.5 * v for v in (look["stone"] if look else old)) + (look["age"] if look else 0.5,),
+            limestone=(*(look["stone"] if look else old), look["age"] if look else 0.5),
+            timber=(*look["oak"], 1) if look else (*old, 1),
+            roof=(*look["roof"], 1) if look else (*old, 1))
+        holes = openings(house, DOORS.get(house["id"]) if base < 0.1 else None, eave)
+        timbered = material in ("half_timber", "stone_timber")
+        bands = None
+        if timbered and base < 0.1 and not house["named"] and len(ring) == 4 and convex(ring) and house["levels"] >= 2 and h % 10 < 8:
+            bands = self.bands(ring, eave)
+        top = ring
+        if bands:
+            for i, (poly, low, high, out, more) in enumerate(bands):
+                scoped = [[dict(o, at=o["at"] + more[e]) for o in row if low < o["y"] < high] for e, row in enumerate(holes)]
+                self.wall("fieldstone" if i == 0 else "plaster", poly, low, high, scoped, paint, eave, i + 1 == len(bands))
+                self.fittings(poly, scoped, look)
+                if i:
+                    stepped = out > bands[i - 1][3] + 0.01
+                    self.framing(poly, low, high, scoped, (h + i) & U32, paint, not stepped, i + 1 == len(bands))
+                    if stepped:
+                        self.soffit(bands[i - 1][0], poly, low, paint)
+            top = bands[-1][0]
+        else:
+            if timbered and base < 0.1:
+                cut = min(3.0, eave)
+                self.wall("fieldstone", ring, base, cut, holes, paint, eave, False)
+                if cut < eave:
+                    self.wall("plaster", ring, cut, eave, holes, paint, eave, True)
+                    self.framing(ring, cut, eave, holes, h, paint, True, True)
+            elif material == "plaster" and base < 0.1:
+                self.wall("fieldstone", ring, base, 0.65, holes, paint, eave, False)
+                self.wall("plaster", ring, 0.65, eave, holes, paint, eave, True)
+            else:
+                self.wall("plaster" if timbered else material, ring, base, eave, holes, paint, eave, True)
+                if timbered:
+                    self.framing(ring, base, eave, holes, h, paint, True, True)
+            self.fittings(ring, holes, look)
+        slate = house["use"] in ("ecclesiastical", "fortification", "civic", "guild", "bridge") or material == "limestone"
+        self.roof(top, eave, "slate" if slate else "terracotta", "plaster" if timbered else material, paint)
+
+    def bands(self, ring, eave):
+        out, low, storey = [], 0.0, 0
+        while low < eave - 0.05:
+            high = min(low + FLOOR, eave)
+            if storey >= 2 and eave - high < 0.5:
+                high = eave
+            far = JETTY * min(storey, 2)
+            poly, more = (ring, [0.0] * len(ring)) if far == 0 else (offset(ring, far) or (None, None))
+            if poly is None:
+                return None
+            out.append((poly, low, high, far, more))
+            low, storey = high, storey + 1
+        return out if len(out) >= 2 else None
+
+    def edges(self, ring):
+        w = np.sign(area(ring))
+        for e, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
+            a, b = np.array(a, float), np.array(b, float)
+            long = np.hypot(*(b - a))
+            if long < 0.01:
+                continue
+            d = (b - a) / long
+            yield e, a, d, np.array([d[1], -d[0]]) * w, long
+
+    def wall(self, kind, ring, low, high, holes, paint, eave, last):
+        import gator
+        mesh = self.mesh(kind)
+        mesh.colour = paint[kind]
+        foot = low - 0.05 if low == 0 else low
+        for e, a, d, n, long in self.edges(ring):
+            cuts = [(o["at"] - o["w"] / 2, o["at"] + o["w"] / 2, max(foot, o["y"] - o["h"] / 2), min(high, o["y"] + o["h"] / 2), o["kind"])
+                    for o in holes[e] if o["y"] + o["h"] / 2 > low + 0.01 and o["y"] - o["h"] / 2 < high - 0.01]
+            if self.new:
+                pieces, shift = gator.wall_pieces(long, foot, high, cuts, last), gator.shift(a, d)
+            else:
+                pieces, shift = gator.plain_pieces(long, foot, high, cuts), (0.0, 0.0)
+            for (x0, x1, y0, y1), runs in pieces:
+                pts = [(*(a + d * x), y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+                grime = lambda y: 0.74 + 0.26 * min(1, max(0, y / 2.8))
+                mesh.quad([(p[0], p[2], p[1]) for p in pts], (n[0], 0, n[1]),
+                          [(x / 7 + shift[0], y / 7 + shift[1]) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))],
+                          (1,) * 4 if self.new else [grime(y) for y in (y0, y0, y1, y1)],
+                          list(zip((y0, y0, y1, y1), runs)))
+
+    def soffit(self, inner, outer, y, paint):
+        mesh = self.mesh("plaster")
+        c = paint["plaster"]
+        mesh.colour = (c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, c[3])
+        beam = self.mesh("sills")
+        beam.colour = paint["timber"] if self.new else (1, 1, 1, 1)
+        for i in range(len(inner)):
+            j = (i + 1) % len(inner)
+            pts = [(outer[i][0], y, outer[i][1]), (outer[j][0], y, outer[j][1]), (inner[j][0], y, inner[j][1]), (inner[i][0], y, inner[i][1])]
+            mesh.quad(pts, (0, -1, 0), [(p[0] / 7, p[2] / 7) for p in pts], seconds=((y, 0),) * 4)
+            a, b = np.array(outer[i]), np.array(outer[j])
+            long = np.hypot(*(b - a))
+            if long > 0.4:
+                m = (a + b) / 2
+                beam.box((m[0], y + 0.09, m[1]), (long / 2, 0.1, 0.085), (b - a) / long)
+
+    def member(self, mesh, o, d, n, a, b, half, proud, ends):
+        at = lambda p: np.array([o[0] + d[0] * p[0], p[1], o[1] + d[1] * p[0]])
+        N = np.array([n[0], 0, n[1]])
+        axis = at(b) - at(a)
+        long = np.linalg.norm(axis)
+        axis /= long
+        across = np.cross(N, axis)
+        deep = (proud + 0.04) / 2
+        s, e = at(a) + N * (proud - deep), at(b) + N * (proud - deep)
+        w, t = across * half, N * deep
+        # The grain goes along the piece: the picture has it upright.
+        seed = (a[0] * 1.37 + a[1] * 0.71 + o[0] * 0.13) % 1.0
+        def face(points, normal):
+            u, v = np.linalg.norm(points[1] - points[0]) / 3.5, np.linalg.norm(points[2] - points[1]) / 3.5
+            uv = [(seed, 0), (seed, u), (seed + v, u), (seed + v, 0)] if self.new else [(0, 0), (u, 0), (u, v), (0, v)]
+            mesh.quad(points, normal, uv)
+        face([s - w + t, e - w + t, e + w + t, s + w + t], N)
+        face([s - w - t, e - w - t, e - w + t, s - w + t], -across)
+        face([s + w + t, e + w + t, e + w - t, s + w - t], across)
+        if ends:
+            face([s - w - t, s - w + t, s + w + t, s + w - t], -axis)
+            face([e - w - t, e + w - t, e + w + t, e - w + t], axis)
+
+    def framing(self, ring, low, high, holes, h, paint, rail, last):
+        tall = high - low
+        if tall < 0.4:
+            return
+        mesh = self.mesh("framing")
+        mesh.colour = paint["timber"]
+        head = high - (UNDER_ROOF if last else 0)
+        for e, a, d, n, long in self.edges(ring):
+            if long < 0.6:
+                continue
+            eh = h ^ (e * 0x9E3779B9 & U32)
+            foot = low + (RAIL - 0.01 - RAIL if rail else 0)
+            mesh.box((a[0], (foot + head) / 2, a[1]), (0.11, (head - foot) / 2, 0.11), d)
+            cuts = [o for o in holes[e] if o["y"] + o["h"] / 2 > low + 0.05 and o["y"] - o["h"] / 2 < high - 0.05]
+            ys = [low + RAIL - 0.01] if rail else []
+            line = (floor(low / FLOOR) + 1) * FLOOR
+            while line < head - 0.45:
+                if line > low + 0.45:
+                    ys.append(line)
+                line += FLOOR
+            if last:
+                ys.append(head - RAIL)
+            for y in ys:
+                self.member(mesh, a, d, n, (0.1, y), (long - 0.1, y), RAIL, PLATE, False)
+            if tall < 1.1:
+                continue
+            at, k = 0.85 + eh % 37 / 60, 0
+            while at < long - 0.7:
+                if all(abs(at - o["at"]) > o["w"] / 2 + 0.17 for o in cuts):
+                    self.member(mesh, a, d, n, (at, low + 0.06), (at, head - (0.06 if last else 0)), 0.055, 0.12, False)
+                at += 1.2 + (eh ^ (k * 0x85EBCA6B & U32)) % 61 / 100
+                k += 1
+            rise = min(tall - 0.3, 2.35)
+            run = rise * 0.55 + 0.35
+            pick = (eh >> 6) % 3
+            for v, (x0, x1) in enumerate(((0.16, 0.16 + run), (long - 0.16, long - 0.16 - run))):
+                lo, hi = min(x0, x1), max(x0, x1)
+                if pick in (2, v) and lo > 0.1 and hi < long - 0.1 and all(o["at"] + o["w"] / 2 + 0.15 < lo or o["at"] - o["w"] / 2 - 0.15 > hi for o in cuts):
+                    self.member(mesh, a, d, n, (x0, low + 0.12), (x1, low + 0.12 + rise), 0.065, 0.115, True)
+
+    def fittings(self, ring, holes, look):
+        glass, sills, doors = self.mesh("glass"), self.mesh("sills"), self.mesh("doors")
+        sills.colour = (*look["oak"], 1) if look else (1, 1, 1, 1)
+        for e, a, d, n, long in self.edges(ring):
+            N = (n[0], 0, n[1])
+            for o in holes[e]:
+                p = a + d * o["at"]
+                def panel(mesh, back, w, h, y=o["y"]):
+                    q = p - n * back
+                    s = [(q[0] + d[0] * x, y + v, q[1] + d[1] * x) for x, v in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))]
+                    mesh.quad(s, N, [(0, h / 3.5), (w / 3.5, h / 3.5), (w / 3.5, 0), (0, 0)])
+                if o["kind"] == "door":
+                    panel(doors, 0.10, o["w"], o["h"])
+                else:
+                    panel(glass, 0.15, o["w"] + 0.06, o["h"] + 0.06)
+                    panel(sills, 0.12, 0.055, o["h"] - 0.08)
+                    panel(sills, 0.12, o["w"] - 0.08, 0.055)
+                    low = o["y"] - o["h"] / 2 - 0.04
+                    sills.box((p[0] + n[0] * 0.05, low, p[1] + n[1] * 0.05), (o["w"] / 2 + 0.08, 0.045, 0.09), d)
+                for side in (-1, 1):
+                    q = p + d * side * o["w"] / 2 - n * 0.075
+                    sills.box((q[0], o["y"], q[1]), (0.01, o["h"] / 2, 0.075), d)
+                    if o["shut"]:
+                        q = p + d * side * (o["w"] * 0.75 + 0.03) + n * 0.03
+                        sills.box((q[0], o["y"], q[1]), (o["w"] / 4, o["h"] / 2, 0.02), d)
+                sills.box((p[0] + n[0] * 0.03, o["y"] + o["h"] / 2 + 0.05, p[1] + n[1] * 0.03), (o["w"] / 2 + 0.06, 0.055, 0.07), d)
+
+    def roof(self, ring, eave, kind, wall, paint):
+        roof, gable = self.mesh(kind), self.mesh(wall)
+        roof.colour = paint["roof"]
+        if len(ring) != 4:
+            return
+        p = [np.array(v, float) for v in ring]
+        s, t = np.hypot(*(p[1] - p[0])), np.hypot(*(p[2] - p[1]))
+        rise = min(4.2, max(1.25, min(s, t) * 0.32 + 0.65))
+        if s <= t:
+            ra, rb, pairs, gables = (p[0] + p[1]) / 2, (p[2] + p[3]) / 2, [(p[0], p[3]), (p[1], p[2])], [(p[0], p[1], 0), (p[2], p[3], 1)]
+        else:
+            ra, rb, pairs, gables = (p[1] + p[2]) / 2, (p[3] + p[0]) / 2, [(p[1], p[0]), (p[2], p[3])], [(p[1], p[2], 0), (p[3], p[0], 1)]
+        way = (rb - ra) / np.hypot(*(rb - ra))
+        for near, far in pairs:
+            out = (near + far) / 2 - (ra + rb) / 2
+            half = max(np.hypot(*out), 0.05)
+            out /= half
+            drop = 0.55 * rise / half
+            en, ef = near + out * 0.55 - way * 0.32, far + out * 0.55 + way * 0.32
+            rn, rf = ra - way * 0.32, rb + way * 0.32
+            pts = [np.array(v) for v in ((en[0], eave - drop, en[1]), (ef[0], eave - drop, ef[1]), (rf[0], eave + rise, rf[1]), (rn[0], eave + rise, rn[1]))]
+            n = np.cross(pts[1] - pts[0], pts[3] - pts[0])
+            n /= np.linalg.norm(n) * (1 if n[1] > 0 else -1)
+            slope, ed = hypot(half + 0.55, rise + drop), (ef - en) / np.hypot(*(ef - en))
+            u = lambda q: (q - en) @ ed / 7
+            roof.quad(pts, n, [(u(en), 0), (u(ef), 0), (u(rf), -slope / 7), (u(rn), -slope / 7)])
+        gable.colour = paint[wall]
+        w = np.sign(area(list(ring)))
+        for a, b, k in gables:
+            r = (ra, rb)[k]
+            d = (b - a) / np.hypot(*(b - a))
+            pts = [(a[0], eave, a[1]), (b[0], eave, b[1]), (r[0], eave + rise, r[1])]
+            gable.triangle(pts, (d[1] * w, 0, -d[0] * w), [(0, eave / 7), (np.hypot(*(b - a)) / 7, eave / 7), (np.hypot(*(r - a)) / 7, (eave + rise) / 7)],
+                           [(q[1], 0.0) for q in pts])
+
+    # ------------------------------------------------------------ the ground
+    def streets(self, middle, far):
+        flat = lambda name, pts, y, tile=6.0: self.mesh(name).triangle([(p[0], y, p[1]) for p in pts], (0, 1, 0), [(p[0] / tile, p[1] / tile) for p in pts])
+        x0, x1, z0, z1 = middle[0] - far, middle[0] + far, middle[1] - far, middle[1] + far
+        for tri in (((x0, z0), (x0, z1), (x1, z1)), ((x0, z0), (x1, z1), (x1, z0))):
+            flat("soil", tri, -0.035, 9.0)
+        for site in PLAN["sites"]:
+            ring = [tuple(q) for q in site["polygon"]]
+            if site["id"] == "lanthorn_precinct" or min(hypot(q[0] - middle[0], q[1] - middle[1]) for q in ring) > far:
+                continue
+            name = "paving" if site["kind"] in ("square", "monument", "precinct") else "yard"
+            for i, j, k in ears(ring):
+                flat(name, (ring[i], ring[j], ring[k]), 0.012)
+        for road in PLAN["roads"]:
+            name = "cut" if road["tier"] == "cut" else "cobbles"
+            half, y = road["width_m"] / 2, 0.026 if name == "cut" else 0.024
+            for a, b in zip(road["points"], road["points"][1:]):
+                a, b = np.array(a, float), np.array(b, float)
+                d = (b - a) / np.hypot(*(b - a))
+                s = np.array([-d[1], d[0]]) * half
+                for tri in ((a - s, a + s, b + s), (a - s, b + s, b - s)):
+                    flat(name, tri, y)
+            for q in road["points"]:
+                for k in range(12):
+                    t0, t1 = k * np.pi / 6, (k + 1) * np.pi / 6
+                    flat(name, (q, (q[0] + half * np.cos(t0), q[1] + half * np.sin(t0)), (q[0] + half * np.cos(t1), q[1] + half * np.sin(t1))), y + 0.0002)
+        # The raised banks of the Cut and its kerbs, without their openings.
+        if abs(middle[0] + 213.5) < far:
+            kerb = self.mesh("limestone")
+            for lo, hi in ((105.0, 325.5), (-216.3, 23.8), (-422.0, -294.7)):
+                for bank, line, wall in ((-1, -218.5, -225.2), (1, -208.5, -201.8)):
+                    a, b = sorted((line + bank * 0.15, wall))
+                    for tri in (((a, lo), (a, hi), (b, hi)), ((a, lo), (b, hi), (b, lo))):
+                        flat("margin", tri, 0.28)
+                    kerb.colour = (1, 1, 1, 0.5)
+                    z = lo
+                    while z < hi:
+                        long = 1.0 + 0.6 * ((z * 7.31) % 1)
+                        kerb.colour = (*(np.array([1, 1, 1]) * (0.72 + 0.3 * ((z * 3.17) % 1))), 0.7)
+                        kerb.box((line, 0.10, z + long / 2), (0.15, 0.20, long / 2 - 0.008), (1, 0), 7)
+                        z += long
+
+
+def ears(ring):
+    """The triangles of a ring, by its corners."""
+    left = list(range(len(ring))) if area(ring) > 0 else list(range(len(ring)))[::-1]
+    cross = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    out = []
+    while len(left) > 3:
+        for k in range(len(left)):
+            i, j, l = left[k - 1], left[k], left[(k + 1) % len(left)]
+            a, b, c = ring[i], ring[j], ring[l]
+            if cross(a, b, c) <= 1e-4:
+                continue
+            if any(min(cross(a, b, ring[q]), cross(b, c, ring[q]), cross(c, a, ring[q])) >= -1e-4 for q in left if q not in (i, j, l)):
+                continue
+            out.append((i, j, l))
+            left.pop(k)
+            break
+        else:
+            break
+    return out + [tuple(left[:3])]

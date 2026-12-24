@@ -5,6 +5,7 @@ features/katedralen.md [pågår: småfelen, K4]
 features/figurerna.md [pågår: kropparna, F2]
 features/forsamlingen_i_katedralen.md [i develop, kvar: knäppta händer]
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, platserna M3–M10 återstår]
+features/vertikalitet/M12_gator_och_puts.md [pågår på vertical/t10-gator]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [pågår]

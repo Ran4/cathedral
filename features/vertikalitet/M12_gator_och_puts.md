@@ -1,0 +1,61 @@
+Status: 2026-12-24 · Pågår på `vertical/t10-gator`. Inget är byggt eller sett i spelet.
+
+# M12 · Gator och puts
+
+Bilds genomgång (leverans 508) säger att två saker drar ned hela staden mer än någon enskild plats:
+
+1. **Marken mellan gata och hus är bar brun jord.** I loren går stenen ända fram till väggarna,
+   sliten och ojämn, med rännsten, skräp, halm och pölar.
+2. **Putsen är för ren och för lika.** Samma ljusa beige på nästan varje hus. I loren är den
+   mörkare, fläckig och lagad, och inget hus har samma ton som grannen.
+
+Facit: `the_cut_001.png`, `cinder_row_001.png` och `the_tallage_001.png` under
+`lore/inspiration_images/places`. Portar, bodar, skärmtak och skyltar är nästa steg, inte det här.
+
+## Marken
+
+Jorden, gatstenen, torgens hällar och The Cut ritas som förut av samma nät på samma höjder. Det nya
+är ett gemensamt material (`assets/shaders/street_ground.wgsl`) som för varje bildpunkt frågar en
+karta över staden vad som ligger där. En gata går då i ett med marken bredvid sig, och kanten på
+hennes nät syns inte.
+
+Kartan (`assets/city/streets_level.ktx2` och `streets_terraces.ktx2`, en bildpunkt per halvmeter)
+görs av `scripts/gator/mask.py` ur planen, dörrarna och terrassernas murar:
+
+| Var | Vad som ligger där |
+|---|---|
+| Gator och gränder, ut till husen längs dem | grov gatsten |
+| Framför portar, längs bodar och krogar, runt torgen, The Cuts bankar | hällar |
+| The Cut | stora hällar med lera och hjulspår, i stället för ljus sand |
+| Gårdar mer än 5,5–9 m från en gata, utanför stadsmuren | jord |
+| Gatorna innanför stadsmuren | sten i mitten, jord på sidorna |
+
+Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor. Pölar står i rännstenen
+och blir fler när det regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
+samma värden som `weather/materials.rs` räknar fram för dagens gatsten och hällar.
+
+## Putsen och timret
+
+* **En ton per hus** ur husets id: gammal vit kalk, grädde, ockra, grå kalk, umbra, tegeldamm, sot
+  och grön jord. Listan står i `src/city/gator.rs`.
+* **Väder på väggen** (`assets/shaders/walls.wgsl`): puts som släppt eller lagats, rinnmärken under
+  fönster och takfot, stänk från gatan. Hur mycket beror på husets ålder, också ur dess id.
+* **Timret** får träets ådring och fyra åldrar, från tjärat till silvergrått. I dag är det helt svart.
+* **Taken** får fem toner.
+
+## Gränser
+
+Inga höjder, noder, dörrar, kollisioner eller personer ändras, och `navigation.json` rörs inte. Båda
+städerna. Inga nya ritanrop per hus, och högst 0,3 ms mer per bildruta i hela staden.
+
+## Att se på det utan att bygga
+
+`scripts/gator/look.py` ritar en gata med spelets två shaderfiler, utan fönster och grafikkort.
+
+    uv run --script scripts/gator/paint.py --png KATALOG
+    uv run --script scripts/gator/mask.py --png KATALOG
+    LP_NUM_THREADS=2 uv run --script scripts/gator/look.py UT --tex KATALOG T08 T14
+
+## Prov
+
+Skrivs i samma steg som koden, i `src/city/gator/tests.rs`.
