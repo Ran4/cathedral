@@ -178,7 +178,9 @@ fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f3
     // Its edge where the wall has a gap, down into the soil.
     if x0 == THRESHOLD {
         let deep = Vec3::Y * 0.4;
-        for [e, g] in split([z0, z1], 1.2) {
+        // The wall ends where the gate begins.
+        let from = WALLS[0][0][1] + 0.2;
+        for [e, g] in split([from, z1], 1.2) {
             let (a, c) = (at(x0, e), at(x0, g));
             let points = [a, c, c - deep, a - deep];
             m.face(points, Vec3::NEG_X, points.map(|p| vec2(p.z, p.y)));
@@ -297,13 +299,11 @@ fn low_wall(b: &mut Batches, [from, to]: [Vec2; 2], ground: &dyn Fn(Vec2) -> f32
             let low = ground(from + way * s).min(ground(from + way * t)) - 0.4;
             let face = Wall::new(w.at(0., 0., d), w.out);
             b.rubble.brush([0.58, 0.565, 0.54]);
-            let points = [
-                vec2(s * turn, low),
-                vec2(t * turn, low),
-                vec2(t * turn, head(t)),
-                vec2(s * turn, head(s)),
-            ];
-            b.rubble.flat(&face, points, 0.);
+            // One piece goes on from the other, however the wall bends.
+            let corners = [(s, low), (t, low), (t, head(t)), (s, head(s))];
+            let points = corners.map(|(s, y)| w.at(s * turn, y, bend(s) * side));
+            let uv = corners.map(|(s, y)| vec2(s * turn, y));
+            b.rubble.face(points, w.out, uv);
             let u = beside(0., turn, [s, t]);
             let y = [low + 0.3, head(s).min(head(t))];
             let tone = 0.62 * (1. + 0.18 * chance(seed + 23, i));
