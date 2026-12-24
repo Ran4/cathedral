@@ -207,6 +207,7 @@ impl Plugin for CityPlugin {
         fishing_rod::install(app);
         gator::install(app);
         gaunt::install(app);
+        ilvane::install(app);
         laundry::install(app);
         maren::install(app);
         missing_hen::install(app);
