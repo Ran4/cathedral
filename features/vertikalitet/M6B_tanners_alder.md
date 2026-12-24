@@ -1,4 +1,4 @@
-Status: ARBETAR 2026-12-24 · gren `vertical/t10-alder` · Eel Bridge och Alder Moorings är skrivna i Rust men inte byggda än. Tanners' Slip är inte påbörjad.
+Status: 2026-12-24 · Eel Bridge och Alder Moorings finns i develop (43) och är sedda i spelet. Tanners' Slip är inte påbörjad.
 
 # M6B · Eel Bridge, Alder Moorings och Tanners' Slip
 

@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Skulpterade, packade och inkopplade på `vertical/t10-statyer`. Formen är godkänd på förhandsbilderna. Inte byggd, inte körd och inte sedd i spelet än.
+Status: 2026-12-24 · Finns i develop (42) och är sedda i spelet. Kvar: fartmätning.
 
 # Statyerna · The Dawn Bearer och The Seraph
 

@@ -248,7 +248,7 @@ def cloth():
     f = Form(30)
     dyes = [(0.22, 0.26, 0.32), (0.42, 0.355, 0.23), (0.30, 0.185, 0.165), (0.50, 0.45, 0.36), (0.245, 0.275, 0.225)]
     f.beam((-0.44, 0.756, -1.42), (-0.44, 0.756, -0.18), 0.80, 0.016, colour=CANVAS * 0.8, band=CLOTH, pieces=4, warp=0.004)
-    pile = [(-0.79 + 0.216 * k + 0.108 * row, 0.874 + 0.187 * row) for row in range(3) for k in range(4 - row)]
+    pile = [(-0.78 + 0.216 * k + 0.108 * row, 0.874 + 0.187 * row) for row in range(3) for k in range(4 - row)]
     for k, (x, y) in enumerate(pile):
         r, long = 0.108 + f.r.uniform(-0.004, 0.002), f.r.uniform(1.02, 1.16)
         dye = np.array(dyes[(k * 3 + k // 4) % 5]) * f.r.uniform(0.88, 1.12)

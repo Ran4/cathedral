@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Djuren är levererade till 42, och vagnen därefter. Räknat och läst, inte byggt eller sett i spelet.
+Status: 2026-12-24 · Hästen, oxarna, duvorna och vagnen finns i develop (42) och är sedda i spelet. Kvar: fartmätning.
 
 # Djuren ska se ut som djur
 

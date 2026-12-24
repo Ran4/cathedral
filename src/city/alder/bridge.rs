@@ -11,7 +11,7 @@ use crate::city::{
     ilvane::stone::{Slope, beam, chance, shade},
     maren::{
         shape::{Courses, laid},
-        worn::limed,
+        worn::flaked,
     },
 };
 use bevy::{
@@ -303,7 +303,7 @@ fn frame(b: &mut Works, side: f32, bays: &[Bay; 6]) {
             let y = breast[0] + 0.36 + 0.34 * chance(seed + 63, i);
             let wide = 0.50 + 0.22 * chance(seed + 65, i);
             let patch = [u, y, wide, 0.40];
-            limed(&mut b.lime, &face, patch, inside, seed + 67 + i);
+            flaked(&mut b.lime, &face, patch, inside, seed + 67 + i);
         }
     }
 }
@@ -336,7 +336,7 @@ fn daub(b: &mut Works, side: f32, run: Span, brace: bool, seed: usize) {
         // A later coat, which has begun to fall off the first.
         let face = Wall::new(w.at(0., 0., -0.058), w.out);
         b.lime.brush(DAUB);
-        limed(&mut b.lime, &face, patch, inside, seed + i);
+        flaked(&mut b.lime, &face, patch, inside, seed + i);
         b.lime.brush(DAUB.map(|c| c * 0.80));
     }
     let m = &mut b.wood;

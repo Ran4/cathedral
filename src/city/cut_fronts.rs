@@ -40,6 +40,9 @@ const TERRACES: u32 = 2;
 const UPSTAIRS_M: f32 = 3.2;
 /// The sill and the shutters of a window reach this far beside it.
 const BESIDE_M: f32 = 0.15;
+/// The course of stone under the plaster ends this far inside what a gate or a stall covers of the
+/// wall, so that their frames hide its ends.
+const COURSE_IN_M: f32 = 0.25;
 /// One mesh of each material for so much of the street.
 const STRETCH_M: f32 = 60.0;
 /// The picture of these tiles is lighter than that of the roofs of the city. Times this and the
@@ -109,9 +112,54 @@ pub(super) fn over_the_street(id: &str, at: Vec2) -> bool {
     (at.x - MIDDLE_X).abs() < 12.0 && fronted(id)
 }
 
+/// The houses with a front, in the order they stand in on each side of the street.
+pub(super) fn rows() -> [Vec<&'static str>; 2] {
+    [-1.0, 1.0].map(|way| {
+        let mut row: Vec<_> = FRONTS.iter().filter(|front| front.way() == way).collect();
+        row.sort_by(|a, b| b.middle.total_cmp(&a.middle));
+        row.dedup_by_key(|front| front.house);
+        row.into_iter().map(|front| front.house).collect()
+    })
+}
+
 /// Would the sign of the house hang in its front?
 pub(super) fn hides_the_sign(building: &Building) -> bool {
     building.id == SIGNLESS
+}
+
+/// The wall of a house that its front hangs on: which it is, its first corner and the way along it.
+fn wall(building: &Building) -> Option<(usize, Vec2, Vec2)> {
+    let ring = &building.polygon;
+    let edge = (0..ring.len()).find(|&edge| on_street(building, edge))?;
+    let [corner, next] = [0, 1].map(|k| Vec2::from_array(ring[(edge + k) % ring.len()]));
+    Some((edge, corner, (next - corner).normalize()))
+}
+
+/// What the course of stone under the plaster of a house does not cross: its openings, and the gates
+/// and the stalls before its wall.
+pub(super) fn stops(
+    building: &Building,
+    openings: &[Vec<FacadeOpening>],
+    trial: Option<&View>,
+) -> Vec<Vec<FacadeOpening>> {
+    let mut stops = openings.to_vec();
+    let Some((edge, corner, on)) = wall(building) else {
+        return stops;
+    };
+    let city = city(trial);
+    for front in of(&building.id).filter(|front| front.cities & city != 0) {
+        for &[from, to, low, high] in &front.covered {
+            stops[edge].push(FacadeOpening {
+                along: (front.place((from + to) * 0.5, 0.0) - corner).dot(on),
+                center_y: (low + high) * 0.5,
+                width: to - from - 2.0 * COURSE_IN_M,
+                height: high - low,
+                hash: 0,
+                kind: OpeningKind::Door,
+            });
+        }
+    }
+    stops
 }
 
 /// Take away the windows that nobody sees behind a front, a gate or a stall, and set those of the
@@ -121,13 +169,10 @@ pub(super) fn wall_up(
     openings: &mut [Vec<FacadeOpening>],
     trial: Option<&View>,
 ) {
-    let Some(edge) = (0..openings.len()).find(|&edge| on_street(building, edge)) else {
+    let Some((edge, corner, on)) = wall(building) else {
         return;
     };
     let city = city(trial);
-    let corner = Vec2::from_array(building.polygon[edge]);
-    let next = Vec2::from_array(building.polygon[(edge + 1) % building.polygon.len()]);
-    let on = (next - corner).normalize();
     let row = &mut openings[edge];
     for front in of(&building.id).filter(|front| front.cities & city != 0) {
         row.retain(|opening| {

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    city::{build_city, plan, point_in_polygon},
+    city::{build_city, coswald, create_materials, plan, point_in_polygon, terrain_trial::View},
     controller::{CollisionWorld, EYE_OFFSET, WALK_BAND_HI, WALK_BAND_LO},
     materials::WindowGlassMaterial,
 };
@@ -8,7 +8,7 @@ use bevy::{
     asset::AssetPlugin,
     camera::visibility::VisibilityPlugin,
     ecs::system::SystemState,
-    math::vec3,
+    math::{vec2, vec3},
     mesh::skinning::SkinnedMeshInverseBindposes,
     picking::mesh_picking::ray_cast::{MeshRayCast, MeshRayCastSettings, RayCastVisibility},
 };
@@ -237,5 +237,81 @@ fn saddle_bites_the_real_sill_and_walkers_see_the_line_and_hook_from_both_sides(
             );
         }
         first(eye, under.with_y(2.66), "Eel Bridge catch");
+    }
+}
+
+/// Where a line along X through this height and this Z goes through the triangles.
+fn crossings(all: &[[Vec3; 3]], y: f32, z: f32) -> Vec<f32> {
+    let through = |[a, b, c]: &[Vec3; 3]| {
+        let flat = |p: &Vec3| vec2(p.z, p.y);
+        let (to_b, to_c) = (flat(b) - flat(a), flat(c) - flat(a));
+        let at = vec2(z, y) - flat(a);
+        let area = to_b.perp_dot(to_c);
+        let (s, t) = (at.perp_dot(to_c) / area, to_b.perp_dot(at) / area);
+        let within = s >= 0. && t >= 0. && s + t <= 1.;
+        within.then(|| a.x + s * (b.x - a.x) + t * (c.x - a.x))
+    };
+    all.iter().filter_map(through).collect()
+}
+
+/// The bridge was once built anew and narrower, and it may be again. Wherever it stands, the
+/// saddle of the rod is let into its sill, on the street and on the terraces.
+#[test]
+fn the_saddle_is_let_into_the_sill_in_both_cities() {
+    for view in [None, Some(View::terraces())] {
+        let mut app = scene();
+        let world = app.world_mut();
+        let assets = world.resource::<AssetServer>().clone();
+        let city = create_materials(&assets, &mut Assets::default(), &mut Assets::default());
+        let masonry = coswald::Stuff::new(&assets, &mut Assets::default());
+        let mut meshes = Assets::<Mesh>::default();
+        alder::spawn(
+            &mut world.commands(),
+            &mut meshes,
+            &assets,
+            &mut Assets::default(),
+            &city,
+            &masonry,
+            &|at: Vec2| view.as_ref().map_or(0., |view| view.ground(at)),
+            &|id: &str| view.as_ref().map_or(0., |view| view.town_lift(id)),
+        );
+        spawn(
+            &mut world.commands(),
+            &mut meshes,
+            &default(),
+            view.as_ref(),
+        );
+        world.flush();
+
+        let (mut oak, mut rod) = (Vec::new(), Vec::new());
+        let mut seat = Vec3::ZERO;
+        let mut parts = world.query::<(&Name, &Transform, &Mesh3d)>();
+        for (name, place, handle) in parts.iter(world) {
+            let all = match name.as_str() {
+                "Eel Bridge oak" => &mut oak,
+                "Eel Bridge fishing rod" => &mut rod,
+                _ => continue,
+            };
+            if name.as_str() == "Eel Bridge fishing rod" {
+                seat = place.translation;
+            }
+            let mesh = meshes.get(&handle.0).unwrap();
+            let triangles = mesh.triangles().unwrap();
+            all.extend(triangles.map(|t| t.vertices.map(|p| place.transform_point(p))));
+        }
+        for z in [-0.23, -0.1, 0.1, 0.23] {
+            let (y, z) = (seat.y - 0.06, seat.z + z);
+            let near = |x: &f32| (x - seat.x).abs() < 0.5;
+            let sill = crossings(&oak, y, z).into_iter().filter(near);
+            let sill = sill.fold(f32::MIN, f32::max);
+            let saddle = crossings(&rod, y, z);
+            let back = saddle.iter().copied().fold(f32::MAX, f32::min);
+            let front = saddle.iter().copied().fold(f32::MIN, f32::max);
+            let climbs = view.is_some();
+            assert!(
+                back + 0.05 < sill && sill + 0.1 < front,
+                "climbs={climbs}: the saddle from {back} to {front}, the sill at {sill}"
+            );
+        }
     }
 }

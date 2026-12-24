@@ -1144,12 +1144,15 @@ impl World {
 
                 // Round a wagon that stands in the street, and by the side of one that
                 // drives until it has gone by. An exact local walk keeps to its points.
-                if !movement.exact_local
-                    && character.state.economic_class != EconomicClass::RoadParty
-                    && wagons
-                        .iter()
-                        .any(|wagon| wagon.holds_up(nav, start, &mut movement.path))
-                {
+                // Those who come with the wagon wait only for the player.
+                let waits = if character.state.economic_class == EconomicClass::RoadParty {
+                    round.is_some_and(|round| round.waits_for_player(id))
+                } else {
+                    let path = &mut movement.path;
+                    let mut wagons = wagons.iter();
+                    !movement.exact_local && wagons.any(|wagon| wagon.holds_up(nav, start, path))
+                };
+                if waits {
                     // The game hears of the stop at once.
                     if movement.speed != 0.0 {
                         movement.speed = 0.0;

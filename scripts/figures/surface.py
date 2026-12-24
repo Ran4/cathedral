@@ -50,6 +50,29 @@ def skin_uv(P, around=None):
     return np.stack([1 + u * (SIZE - 2), np.clip(row, 0.5, SKIN_ROWS - 0.5)], 1) / SIZE
 
 
+def past_edge(P, around):
+    """The same past the right edge of the picture, for what lies just over the seam at the nape."""
+    uv = skin_uv(P, around + 2 * np.pi)
+    uv[:, 0] = (1 + (1.5 - 0.5 * spread(np.clip(np.abs(around) / np.pi, 0, 1))) * (SIZE - 2)) / SIZE
+    return uv
+
+
+def uv_across(P, T):
+    """The picture under places in loose pieces. A piece that crosses the nape goes past the edge."""
+    around, _ = unroll(P)
+    piece = np.arange(len(P))
+    while (piece[T].min(1) < piece[T].max(1)).any():
+        np.minimum.at(piece, T, piece[T].min(1)[:, None])
+    low, high, ahead = np.full(len(P), 9.0), np.full(len(P), -9.0), np.full(len(P), -999.0)
+    np.minimum.at(low, piece, around)
+    np.maximum.at(high, piece, around)
+    np.maximum.at(ahead, piece, P[:, 2])
+    over = ((high - low)[piece] > np.pi) & (around < 0) & (ahead[piece] < AXIS_F)
+    uv = skin_uv(P)
+    uv[over] = past_edge(P[over], around[over])
+    return uv
+
+
 def box_uv(box, u, v):
     x0, y0, x1, y1 = box
     return np.stack([x0 + np.clip(u, 0, 1) * (x1 - x0), y0 + np.clip(v, 0, 1) * (y1 - y0)], 1) / SIZE
@@ -351,8 +374,10 @@ def build(index, detail="near", covered=False):
     if not covered:
         if hair.has_knot(h):
             parts.append(bun(h, detail))
-        for P, T, N, at in hair.locks(h, detail):
+        for P, T, N, at in hair.plaits(h, detail):
             parts.append(Mesh(P, T, N, box_uv(HAIR_BOX, at[:, 0], at[:, 1])))
+        for P, T, N, place in hair.locks(h, detail):
+            parts.append(Mesh(P, T, N, uv_across(place, T)))
     return h, Mesh.join(parts)
 
 
@@ -372,9 +397,7 @@ def seam(P, uv, raised, N, move, T):
     if not extra:
         return uv, raised, N, move, T
     ids = np.array(list(extra))
-    more = skin_uv(P[ids], around[ids] + 2 * np.pi)
-    u = 0.5 + 0.5 * (2 - spread(np.clip(np.abs(around[ids]) / np.pi, 0, 1)))
-    more[:, 0] = (1 + u * (SIZE - 2)) / SIZE
+    more = past_edge(P[ids], around[ids])
     return (
         np.concatenate([uv, more]), np.concatenate([raised, raised[ids]]), np.concatenate([N, N[ids]]),
         np.concatenate([move, move[ids]]), T,

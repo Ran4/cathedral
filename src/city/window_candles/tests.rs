@@ -11,6 +11,7 @@ use crate::{
 use bevy::{asset::AssetPlugin, mesh::VertexAttributeValues, time::TimeUpdateStrategy};
 use cathedral_sim::{EngineMessage, round::home_doors::HomeRest};
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -40,10 +41,11 @@ fn each_evening_has_a_dark_stair_interval_and_a_gentle_snuff() {
     }
 }
 
-/// The windows over the Cut stand in pairs. One of a pair is lit at dusk, and the other at bedtime.
+/// The windows over the Cut stand in pairs. One of a pair is lit at dusk, and the other at bedtime,
+/// and every storey has a bright one.
 #[test]
 fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
-    let mut pairs = 0;
+    let (mut pairs, mut high) = (0, 0);
     for house in &crate::city::plan::load().buildings {
         let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
         cut_fronts::glaze(&mut windows, &mut rooms, house);
@@ -55,13 +57,23 @@ fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
         let candles = bays.iter().flat_map(|bay| [bay.downstairs, bay.upstairs]);
         let mut candles: Vec<_> = candles.flatten().collect();
         candles.sort_unstable();
-        let mut panes: Vec<_> = layout.street.iter().map(|pane| pane.slot).collect();
-        panes.sort_unstable();
+        let panes: Vec<_> = (1..=windows.positions.len() / 4).collect();
         assert_eq!(candles, panes, "{}", house.id);
+        let middles = windows.positions.chunks_exact(4);
+        let middles = middles.map(|pane| (pane[0][1] + pane[2][1]) * 0.5);
+        let storeys: BTreeSet<_> = middles
+            .map(|y| (y / BUILDING_FLOOR_HEIGHT).floor() as i32)
+            .collect();
+        let bright = bays.iter().filter(|bay| bay.gain == 1.0).count();
+        assert_eq!(bright, storeys.len(), "{}", house.id);
+        high += usize::from(storeys.len() > 1);
+        // Only from the lowest row does the light reach the street.
+        let low = |pane: &Pane| pane.at.y < 2.0 * BUILDING_FLOOR_HEIGHT;
+        assert!(layout.street.iter().all(low), "{}", house.id);
         assert!(bays.iter().all(|bay| bay.downstairs.is_some()));
         pairs += bays.iter().filter(|bay| bay.upstairs.is_some()).count();
     }
-    assert!(pairs > 30, "{pairs} pairs");
+    assert!(pairs > 60 && high > 10, "{pairs} pairs, {high} high fronts");
 }
 
 // Use the local host with its ordinary clock, cast, case, movement slices
@@ -515,6 +527,7 @@ fn fabric_way_on_the_shipped_clock() {
                 let occupied = candles
                     .households
                     .iter()
+                    .chain(&candles.clerks)
                     .flat_map(|h| &h.rooms)
                     .filter_map(|b| b.downstairs)
                     .collect::<Vec<_>>();
@@ -523,6 +536,26 @@ fn fabric_way_on_the_shipped_clock() {
                     candles.samples[1..].iter().filter(|&&s| s > 0.).count(),
                     occupied.len()
                 );
+                // Somebody lives in ten of the 26 houses with a front over the Cut, and somebody
+                // sits late in three more. Each of them has a light over the street, and one above
+                // the lowest row as well, but for a front with a single storey.
+                let homes = &candles.layout.buildings;
+                let burns = |id: &str, above: f32| {
+                    let panes = homes[id].iter().filter_map(|bay| bay.downstairs);
+                    let mut panes = panes.filter(|&i| candles.samples[i] > 0.5);
+                    panes.any(|i| {
+                        let at = centres[i];
+                        at.y > above && cut_fronts::over_the_street(id, at.xz())
+                    })
+                };
+                assert_eq!(candles.clerks.len(), 3);
+                let rows = cut_fronts::rows();
+                let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT]
+                    .map(|above| rows.iter().flatten().filter(|id| burns(id, above)).count());
+                assert_eq!(lit, [13, 12]);
+                for three in rows.iter().flat_map(|row| row.windows(3)) {
+                    assert!(three.iter().any(|id| burns(id, 0.0)), "{three:?} are dark");
+                }
                 take_upload(&mut app, &buffer);
             }
             1169 => assert!(down > 0.89 && sample(wick)[1] > 0.89),
@@ -531,7 +564,12 @@ fn fabric_way_on_the_shipped_clock() {
                 assert!(arrival.is_some());
                 stairs = take_upload(&mut app, &buffer);
             }
-            1313 => assert!(up > 0.89),            // 21:30
+            1313 => {
+                assert!(up > 0.89); // 21:30
+                let late = candles.clerks.iter().flat_map(|clerk| &clerk.rooms);
+                let mut late = late.filter_map(|bay| bay.downstairs);
+                assert!(late.all(|i| candles.samples[i] == 0.), "they are not home");
+            }
             1413 => assert!(up > 0. && up < 0.89), // 21:46
             1594 => {
                 assert_eq!(clock.brightness, 0.05);

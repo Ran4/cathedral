@@ -6337,7 +6337,7 @@ fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
             let (mut hit, mut waited) = (0, 0);
             for _ in 0..1000 {
                 world.step_movement_with_round(0.05, &nav, None, rule.then_some(&round));
-                round.pull_wagons(&world, 0.05);
+                round.pull_wagons(&world, None, 0.05);
                 let wagon = round.road_parties[&party].wagon.as_ref();
                 let body = wagon.expect("it is in the city").outline(0.25);
                 for walker in walkers.iter().map(|id| &world.characters[id]) {
@@ -6370,8 +6370,65 @@ fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
         let mut loaded = load(saved);
         assert!(loaded != round, "a wagon that a save loses is missed");
         assert!(loaded.road_parties[&party].wagon.is_none());
-        loaded.pull_wagons(&world, 0.05);
+        loaded.pull_wagons(&world, None, 0.05);
         assert!(loaded.road_parties[&party].wagon.is_some());
+    }
+}
+
+/// Brede and both of his people stop for the player who stands before the horse. They go on
+/// as soon as the player is gone, and after ten seconds past one who stays. Beside the way of
+/// the wagon or up in the air the player does not stop them.
+#[test]
+fn a_team_waits_for_the_player_before_the_horse_and_goes_on_after_ten_seconds() {
+    let party = PartyId::from_raw("brede_wool_gate");
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        // Where the player is when the team has stood for so many steps. How many it stands in
+        // all, how near the merchant is then, and where he is after three quarters of a minute.
+        let drive = |player: &dyn Fn(usize) -> Option<Vec3>| {
+            let mut world = road_party_world();
+            let mut round = Round::new();
+            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
+            let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
+            let team = &round.road_parties[&party];
+            let (merchant, members) = (team.leader.clone(), team.members.clone());
+            for id in &members {
+                let actor = &world.characters[id];
+                let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
+                set_route(&mut world, id, run.expect("the run is open"));
+            }
+            let (mut stood, mut near) = (0, f64::INFINITY);
+            for _ in 0..900 {
+                let player = player(stood);
+                world.step_movement_with_round(0.05, &nav, None, Some(&round));
+                round.pull_wagons(&world, player, 0.05);
+                let mut team = members.iter().map(|id| &world.characters[id]);
+                if team.all(|member| member.speed() == 0.0) {
+                    stood += 1;
+                    let at = world.characters[&merchant].position_m();
+                    near = near.min(player.map_or(f64::INFINITY, |player| player.distance(at)));
+                }
+            }
+            (stood, near, world.characters[&merchant].position_m().x)
+        };
+        // On the wall road, some twenty seconds from the gate.
+        let before = Vec3::new(0.0, WALK_Y, 315.6);
+        let (stood, _, free) = drive(&|_| None);
+        assert!(stood == 0 && free > 40.0, "{city} {stood} {free}");
+        for off in [Vec3::Z * 1.8, Vec3::Y * 4.0] {
+            let (stood, _, x) = drive(&|_| Some(before + off));
+            assert!(stood == 0 && x == free, "{city} {off:?} {stood} {x}");
+        }
+
+        let (stood, near, x) = drive(&|_| Some(before));
+        println!("WAGON_WAITS {city} steps={stood} near={near:.2} x={x:.1} free={free:.1}");
+        assert!((195..=205).contains(&stood), "{city} {stood}");
+        assert!(near > 1.3 && near < 1.5, "{city} {near}");
+        // Past the player, and ten seconds behind.
+        assert!(x > 15.0 && x < free - 15.0, "{city} {x} {free}");
+
+        let (stood, _, x) = drive(&|stood| (stood < 60).then_some(before));
+        assert!((60..=62).contains(&stood), "{city} {stood}");
+        assert!(x < free - 3.0, "{city} {x} {free}");
     }
 }
 

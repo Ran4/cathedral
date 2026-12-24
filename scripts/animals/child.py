@@ -9,9 +9,9 @@ from form import CLOTH, PLAIN, REPEAT, Form, unit
 from skin import face_normals, noise, sheet, turn_out
 
 # Height, breadth and depth of half the bundle.
-RINGS = np.array([(-0.261, 0.004, 0.004), (-0.249, 0.048, 0.042), (-0.215, 0.073, 0.064), (-0.138, 0.089, 0.079), (-0.045, 0.101, 0.088), (0.045, 0.104, 0.091), (0.100, 0.098, 0.087), (0.127, 0.081, 0.075), (0.138, 0.056, 0.052)])
+RINGS = np.array([(-0.261, 0.0003, 0.0003), (-0.259, 0.022, 0.019), (-0.249, 0.048, 0.042), (-0.215, 0.073, 0.064), (-0.138, 0.089, 0.079), (-0.045, 0.101, 0.088), (0.045, 0.104, 0.091), (0.100, 0.098, 0.087), (0.127, 0.081, 0.075), (0.138, 0.056, 0.052), (0.149, 0.032, 0.030), (0.154, 0.0003, 0.0003)])
 LINEN, BAND, WOOL = np.array([0.60, 0.55, 0.46]), np.array([0.50, 0.43, 0.33]), np.array([0.325, 0.23, 0.20])
-SKIN, CHEEK, LIP = np.array([0.69, 0.53, 0.43]), np.array([0.70, 0.46, 0.38]), np.array([0.57, 0.35, 0.31])
+SKIN, CHEEK, LIP = np.array([0.655, 0.520, 0.395]), np.array([0.655, 0.460, 0.355]), np.array([0.545, 0.360, 0.295])
 LID = np.array([0.36, 0.24, 0.20])
 HEAD, SIZE = np.array([0.0, 0.170, -0.030]), np.array([0.058, 0.066, 0.064])
 
@@ -43,7 +43,7 @@ def grid(f, P, U, colour, band=CLOTH, inside=None):
 
 
 def cloth(f):
-    y = np.concatenate([np.linspace(-0.261, -0.215, 7), np.linspace(-0.200, 0.100, 21), np.linspace(0.109, 0.138, 5)])
+    y = np.concatenate([[-0.261, -0.260], np.linspace(-0.258, -0.215, 7), np.linspace(-0.200, 0.100, 21), np.linspace(0.109, 0.138, 5), [0.144, 0.149, 0.152, 0.154]])
     a = np.linspace(0, 2 * np.pi, 41)
     Y, A = np.meshgrid(y, a, indexing="ij")
     # Turned a little about the child as it was wound.
@@ -144,10 +144,10 @@ def cap(f):
 
 
 def shawl(f):
-    """Wool about the neck, where the bundle ends and the head begins."""
+    """Wool about the neck, where the bundle ends and the head begins. It lies clear of the linen."""
     a = np.linspace(0, 2 * np.pi, 41)
-    for y, r, thick, turn in ((0.108, (0.082, 0.074), 0.0165, 0.0), (0.124, (0.071, 0.066), 0.0150, 1.7)):
-        line = np.stack([r[0] * np.cos(a), y + 0.007 * np.sin(a + turn) - 0.010 * np.exp(-((np.sin(a) + 1) / 0.25) ** 2), r[1] * np.sin(a) - 0.004], -1)
+    for y, r, thick, turn in ((0.105, (0.086, 0.078), 0.0175, 0.0), (0.122, (0.077, 0.071), 0.0165, 1.7), (0.137, (0.061, 0.057), 0.0150, 3.1)):
+        line = np.stack([r[0] * np.cos(a), y + 0.004 * np.sin(a + turn) - 0.010 * np.exp(-((np.sin(a) + 1) / 0.25) ** 2), r[1] * np.sin(a) - 0.004], -1)
         f.cord(line, thick * (1 + 0.12 * np.sin(4 * a + turn)), WOOL, CLOTH, 9, closed=True, tone=0.03, squash=0.85)
 
 

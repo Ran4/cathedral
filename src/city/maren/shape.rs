@@ -41,6 +41,8 @@ pub(in crate::city) struct Batches {
     pub(in crate::city) stone: Carving,
     /// The faces of the large blocks. The wall behind them throws the shadow.
     pub(in crate::city) blocks: Carving,
+    /// The flags through the churchyard.
+    pub(in crate::city) path: Carving,
     pub(in crate::city) rubble: Carving,
     /// What is left of the plaster.
     pub(in crate::city) lime: Carving,
@@ -60,6 +62,7 @@ impl Batches {
             wall: Carving::new(WALL_M),
             stone: Carving::new(ASHLAR_M),
             blocks: Carving::new(ASHLAR_M),
+            path: Carving::new(ASHLAR_M),
             rubble: Carving::new(RUBBLE_M),
             lime: Carving::new(LIME_M),
             wood: Carving::new(TIMBER_M),

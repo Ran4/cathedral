@@ -306,6 +306,14 @@ fn a_wagon_is_the_same_when_it_is_read_back() {
     }
     let saved = serde_json::to_string(&led.wagon).unwrap();
     assert_eq!(serde_json::from_str::<Wagon>(&saved).unwrap(), led.wagon);
+    // A save knows of the player only while they are in its way.
+    assert!(!saved.contains("held"), "{saved}");
+    led.wagon.wait_for(Some(led.merchant + Vec3::X), STEP);
+    let saved = serde_json::to_string(&led.wagon).unwrap();
+    assert!(led.wagon.waits() && saved.contains("held"), "{saved}");
+    assert_eq!(serde_json::from_str::<Wagon>(&saved).unwrap(), led.wagon);
+    led.wagon.wait_for(None, STEP);
+    assert!(!led.wagon.waits());
     // A leap is not a walk: the wagon is straight behind him again.
     led.wagon.follow(at(-20.0, -20.0), 0.0, STEP);
     assert_eq!(led.wagon, Wagon::new(at(-20.0, -20.0), 0.0));

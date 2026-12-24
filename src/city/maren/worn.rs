@@ -61,8 +61,51 @@ pub(in crate::city) fn limed(
         }
         rim.push(p * far);
     }
-    let rings = (wide.max(tall) / 0.3).ceil() as usize;
-    let place = |k: usize, i: usize| middle + rim[i % SIDES] * (1. - k as f32 / rings as f32);
+    scab(m, w, middle, &rim, wide.max(tall));
+}
+
+/// As `limed`, but as a thin coat comes off boards: in broad round flakes.
+pub(in crate::city) fn flaked(
+    m: &mut Carving,
+    w: &Wall,
+    [u, y, wide, tall]: [f32; 4],
+    inside: impl Fn(Vec2) -> bool,
+    seed: usize,
+) {
+    const SIDES: usize = 60;
+    let middle = vec2(u, y);
+    let [a, b, c] = [1, 2, 3].map(|k| TAU * chance(seed + 5, k));
+    let mut rim: Vec<Vec2> = Vec::new();
+    for i in 0..SIDES {
+        let turn = TAU * i as f32 / SIDES as f32;
+        let (sin, cos) = turn.sin_cos();
+        let wave = 0.14 * (2. * turn + a).sin() + 0.08 * (3. * turn + b).sin();
+        // Five bulges, and a notch between each two.
+        let far = 0.80 + wave + 0.12 * (2.5 * turn + c).sin().abs();
+        let p = vec2(cos * wide, sin * tall);
+        // Where it would go too far it ends right at the edge, or it would be ragged there.
+        let (mut low, mut high) = (0., far);
+        if inside(middle + p * far) {
+            low = far;
+        }
+        for _ in 0..12 {
+            let half = (low + high) / 2.;
+            if inside(middle + p * half) {
+                low = half;
+            } else {
+                high = half;
+            }
+        }
+        rim.push(p * low);
+    }
+    scab(m, w, middle, &rim, wide.max(tall));
+}
+
+/// A thin coat round `middle` out to `rim`, which is counted from there.
+fn scab(m: &mut Carving, w: &Wall, middle: Vec2, rim: &[Vec2], size: f32) {
+    let sides = rim.len();
+    let rings = (size / 0.3).ceil() as usize;
+    let place = |k: usize, i: usize| middle + rim[i % sides] * (1. - k as f32 / rings as f32);
     // Thick enough in the middle to hide the stones, and nothing at its edge.
     let deep = |k: usize, p: Vec2| {
         if k == 0 {
@@ -82,7 +125,7 @@ pub(in crate::city) fn limed(
     };
     let brush = m.mesh.brush;
     for k in 0..rings {
-        for i in 0..SIDES {
+        for i in 0..sides {
             let corners = [(k, i), (k, i + 1), (k + 1, i + 1), (k + 1, i)];
             let p = corners.map(|(k, i)| place(k, i));
             let tone = 1. + 0.09 * rough(p[0] * 0.8) - if k == 0 { 0.14 } else { 0. };

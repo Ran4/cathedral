@@ -71,9 +71,16 @@ const SQUARE = vec3<f32>(0.500, 0.489, 0.467);
 // from the walls round it. Where it is damp it needs more, and a stair has edges to go by.
 const LIFT = 2.0;
 const LIFT_DAMP = 0.9;
-// In the dark only earth and mud need it. A street in the shade of the moon can be seen.
-const LIFT_DARK = 2.2;
 const LIFT_STAIR = 1.4;
+// In the dark the moon leaves earth and mud in the shade as black as pitch, and the old bed of the
+// Cut nearly so. There they give back as much of the light as if they were so light, in green,
+// whatever colour they have, and more where they are damp. Other stone can be seen as it is.
+const DARK_EARTH = 0.100;
+const DARK_SLABS = 0.073;
+const DARK_DAMP = 0.5;
+const DARK_MOST = 6.0;
+// The green of the pictures of cobbles, flags and earth, on the whole.
+const PICTURES = vec3<f32>(0.0705, 0.1018, 0.0801);
 // That much of the light on an open square is the same, in the sun and under a closed sky. There
 // the stones are darker again by what they get more of it, so that a square stays as it is.
 const SHADE_IN_SUN = 0.13;
@@ -292,7 +299,7 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
-fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f32, muck: f32) -> Laid {
+fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
     let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw, 0);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
@@ -454,11 +461,11 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     let shade = (0.80 + 0.40 * middle) * (1.0 + 0.10 * trod) * (1.0 - 0.24 * track);
     out.colour = laid.rgb * shade * tone;
     let soiled = max(max(covered, 0.9 * mud), weeds);
+    // Mud is the same earth, trodden wet and dark. On the Cut coal and dung have gone into it.
+    let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.40, 0.42, 0.46), kind == CUT) * (1.0 - 0.10 * foul);
     if soiled > 0.02 {
         let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb * soil;
         let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
-        // Mud is the same earth, trodden wet and dark. On the Cut coal and dung have gone into it.
-        let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.40, 0.42, 0.46), kind == CUT) * (1.0 - 0.10 * foul);
         out.colour = mix(out.colour, earth * trodden * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
@@ -496,7 +503,15 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     // Water shows the sky as it is.
     let lifted = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - out.pool);
     out.lift = mix(1.0, LIFT + LIFT_DAMP * max(damp, wet), lifted);
-    out.lift_dark = mix(1.0, LIFT_DARK, lifted * max(mud, covered));
+    // How light the ground is here without its grain, and how light it shall seem in the dark.
+    let stones = tint * mix(PICTURES.x, PICTURES.y, flags) * tone.g;
+    let earthen = tint * PICTURES.z * soil.g;
+    let own = mix(mix(stones, earthen * trodden.g, mud), earthen, covered);
+    let bed = f32(kind == CUT);
+    let earthy = max(mud, covered);
+    let asked = mix(max(stones, bed * DARK_SLABS), DARK_EARTH, earthy);
+    let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
+    out.lift_dark = mix(1.0, clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper, lifted);
     return out;
 }
 
@@ -531,10 +546,10 @@ fn fragment(
 #endif
         laid = worked(p.xz, face, flat_, smoothstep(0.975, 0.990, up.y), edges, wet, ground.now.w);
     } else {
-        laid = lay(p.xz, face, flat_, level, kind, wet, ground.now.w);
+        laid = lay(p.xz, face, flat_, level, kind, pbr_input.material.base_color.g, wet, ground.now.w);
     }
-    // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and
-    // there is hardly any other.
+    // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
+    // colour stays what it is, or the lanterns would light the ground less.
     let warm = lights.ambient_color.r / max(lights.ambient_color.b, 1e-6);
     let day = smoothstep(0.5, 1.0, warm);
     let lift = mix(laid.lift_dark, laid.lift, day);
