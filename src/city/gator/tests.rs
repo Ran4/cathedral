@@ -356,7 +356,7 @@ fn every_wall_of_the_level_city_knows_how_high_it_is() {
         .init_asset::<WindowGlassMaterial>()
         .init_resource::<CollisionWorld>()
         .add_systems(Startup, build_city);
-    walls_know_their_street(app);
+    let _ = walls_know_their_street(app);
 }
 
 #[test]
@@ -592,7 +592,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 11], CityMaterials) {
+fn laid() -> (App, [Entity; 12], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -622,6 +622,7 @@ fn laid() -> (App, [Entity; 11], CityMaterials) {
         ("Stone House floor", &city.paving),
         ("Terrace coping [0,0]", &city.paving),
         ("Terrace wall [0,0]", &city.fieldstone),
+        ("Reed Cistern raised apron", &city.paving),
     ]
     .map(|(name, material)| {
         world
@@ -647,6 +648,7 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
         floor,
         coping,
         terrace,
+        plinth,
     ] = things;
     let world = app.world();
     let old = |entity| {
@@ -664,8 +666,9 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     assert_eq!(kind(soil), Some(Laid::Asked as u8 as f32));
     assert_eq!(kind(cut), Some(Laid::Cut as u8 as f32));
     assert_eq!(kind(square), Some(Laid::Flags as u8 as f32));
-    // No grass in the gaol.
-    assert_eq!(kind(floor), Some(Laid::Dressed as u8 as f32));
+    // No grass in the gaol, and no more light than its lamps give.
+    assert_eq!(kind(floor), Some(Laid::Indoors as u8 as f32));
+    assert_eq!(kind(plinth), Some(Laid::Dressed as u8 as f32));
     assert_eq!(kind(coping), Some(Laid::Worked as u8 as f32));
     assert!(old(tracks) && kind(tracks).is_none());
     let washed = |entity| {
@@ -898,6 +901,7 @@ fn the_shader_has_the_same_numbers() {
         ("CUT", Laid::Cut),
         ("DRESSED", Laid::Dressed),
         ("WORKED", Laid::Worked),
+        ("INDOORS", Laid::Indoors),
     ] {
         let line = format!("const {name} = {}u;", kind as u8);
         assert!(shader.contains(&line), "{line}");

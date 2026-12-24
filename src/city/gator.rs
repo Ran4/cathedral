@@ -597,11 +597,13 @@ enum Laid {
     Cobbles = 1,
     Flags = 2,
     Cut = 3,
-    /// Flags that are no floor of a street: the walk on the city wall, the plinths of the wells
-    /// and the drains, and floors indoors.
+    /// Flags that are no floor of a street: the walk on the city wall and the plinths of the
+    /// wells and the drains.
     Dressed = 4,
     /// Stones cut one by one, that know their [`edges`].
     Worked = 5,
+    /// The same flags in a room, which has its own light.
+    Indoors = 6,
 }
 
 /// The corner of the pictures of the streets and their size, in metres of the plan. CORNER,
@@ -635,7 +637,7 @@ struct Paving {
 #[derive(Resource)]
 pub(super) struct Sources {
     /// The first that a mesh fits is its own.
-    streets: [Paving; 9],
+    streets: [Paving; 10],
     houses: [Face; 13],
 }
 
@@ -665,6 +667,8 @@ impl Sources {
         // The picture of the ground says what lies where, over the edges of the meshes, so the
         // shader has the colours too: STREET, YARD and SQUARE.
         let asked = [1.0; 3];
+        // Dressed stone has the tone of the squares that it stands on, SQUARE there.
+        let square = [0.500, 0.489, 0.467];
         // Wash comes off plaster, and moss grows on a roof. The picture of the fieldstone is
         // redder than the stone of the city.
         let plaster = Vec4::new(1.0, 0.0, 0.0, 1.0);
@@ -714,12 +718,11 @@ impl Sources {
                         WetResponse::PAVING,
                     )
                 },
-                paving(
-                    &city.paving,
-                    Laid::Dressed,
-                    [0.500, 0.489, 0.467],
-                    WetResponse::PAVING,
-                ),
+                Paving {
+                    only: &["Stone House floor"],
+                    ..paving(&city.paving, Laid::Indoors, square, WetResponse::PAVING)
+                },
+                paving(&city.paving, Laid::Dressed, square, WetResponse::PAVING),
                 // The carts throw the dirt of the Cut over its banks.
                 Paving {
                     dirt: 1.35,

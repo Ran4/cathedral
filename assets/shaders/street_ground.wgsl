@@ -32,12 +32,13 @@ struct StreetGround {
 const COBBLES = 1u;
 const FLAGS = 2u;
 const CUT = 3u;
-// The walk on the city wall, plinths and floors indoors. Nothing grows there, and no street
-// ends there.
+// The walk on the city wall and plinths. Nothing grows there, and no street ends there.
 const DRESSED = 4u;
 // Stones that the mason cut one by one: the copings and the steps of the terraces. The mesh has
 // their joints and gives each its shade.
 const WORKED = 5u;
+// As dressed stone, but it has the light of its room.
+const INDOORS = 6u;
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ground: StreetGround;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d<f32>;
@@ -69,11 +70,12 @@ const SQUARE = vec3<f32>(0.500, 0.489, 0.467);
 // by night. So many times more does the ground give back of the light there, that from the sky and
 // from the walls round it. Where it is damp it needs more, and a stair has edges to go by.
 const LIFT = 2.0;
-const LIFT_DAMP = 0.5;
+const LIFT_DAMP = 0.9;
 const LIFT_STAIR = 1.4;
-// That much of the light on the ground in the sun is the same. There the stones are darker again
-// by what they get more of it, so that a square in the sun stays as it is.
+// That much of the light on an open square is the same, in the sun and under a closed sky. There
+// the stones are darker again by what they get more of it, so that a square stays as it is.
 const SHADE_IN_SUN = 0.13;
+const SHADE_IN_CLOUDS = 0.40;
 // So far do the stones of a street and of a square reach in between each other.
 const TEETH = 0.30;
 
@@ -167,9 +169,10 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
         }
         shade = 0.80 + 0.38 * fract(sin(number * 12.9898) * 437.58);
     }
-    // At its ends lies the next one. The corners of a post are free.
+    // At its ends lies the next one. The corners of a post are free, and so is the front of a tread.
+    let tread = stair * flat_ * step(size.x, TREAD);
     if size.x > TALL || stair > 0.5 {
-        joint = min(joint, min(edges.x, edges.z));
+        joint = min(joint, select(min(edges.x, edges.z), min(edges.y, edges.w), tread > 0.5));
     }
 
     let broad = clouds(face / 6.7, 0);
@@ -205,8 +208,8 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
         let up = given.y - UNDER_TREAD;
         let back = given.x - UNDER_NEXT;
         let riser = stands * (1.0 - smoothstep(0.0, 0.15, up + 2.0 * ragged));
-        let tread = flat_ * step(size.x, TREAD) * (1.0 - smoothstep(0.0, 0.13, back + 2.0 * ragged));
-        corner = mix(max(riser, tread), 0.45, smoothstep(0.08, 0.30, pixel));
+        let behind = tread * (1.0 - smoothstep(0.0, 0.13, back + 2.0 * ragged));
+        corner = mix(max(riser, behind), 0.45, smoothstep(0.08, 0.30, pixel));
         out.colour *= 1.0 - 0.62 * corner;
     }
 
@@ -357,7 +360,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
         // Their sides are steep.
         rut_lean = sign(off) * dot(ruts * to_rut, vec2(-6.0));
         filth = 0.98 + 0.95 * (tongue - 0.5) + 0.75 * (middle - 0.5) + 0.35 * (fine - 0.5) + 0.35 * rut;
-    } else if kind == DRESSED {
+    } else if kind >= DRESSED {
         gutter = 0.0;
         filth = 0.12 + 0.5 * (broad - 0.5) + 0.4 * (middle - 0.5);
     }
@@ -402,14 +405,14 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, wet: f3
     let lower = low + 0.34 * gutter + 0.30 * rut + 0.10 * track;
     let water = mix(water_on(low, wet), water_on(lower, wet), 1.0 - smoothstep(0.12, 0.45, coarse));
     out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
-        * mix(1.0, wet, f32(kind == DRESSED)) * level;
+        * mix(1.0, wet, f32(kind >= DRESSED)) * level;
     let damp = max(out.pool, 0.8 * water.y);
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
     out.lean *= 1.0 - 0.94 * out.pool;
     out.open = mix(out.open, 1.0, 0.7 * out.pool);
-    // A floor has the lamps of its room.
-    out.lift = mix(1.0, LIFT + LIFT_DAMP * damp, f32(kind != DRESSED) * (1.0 - indoors));
+    // Water shows the sky as it is.
+    out.lift = mix(1.0, LIFT + LIFT_DAMP * max(damp, wet), f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - out.pool));
     return out;
 }
 
@@ -448,21 +451,24 @@ fn fragment(
     }
     // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
     // ground stays as dark as the night is meant to be.
-    let day = smoothstep(0.5, 1.0, lights.ambient_color.r / max(lights.ambient_color.b, 1e-6));
-    let lift = mix(1.0, laid.lift, day);
-    let colour = laid.colour / (1.0 + SHADE_IN_SUN * (lift - 1.0));
+    let warm = lights.ambient_color.r / max(lights.ambient_color.b, 1e-6);
+    let lift = mix(1.0, laid.lift, smoothstep(0.5, 1.0, warm));
+    let share = mix(SHADE_IN_CLOUDS, SHADE_IN_SUN, smoothstep(1.08, 1.35, warm));
+    let colour = laid.colour / (1.0 + share * (lift - 1.0));
     pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * colour, 1.0);
     // The weather makes the whole material smoother. The dirt stays rougher than the stone.
     pbr_input.material.perceptual_roughness = clamp(
         laid.rough * mix(pbr_input.material.perceptual_roughness, 1.0, laid.pool), 0.09, 1.0);
-    pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool);
+    // The same light is mirrored too, and that shall be no more than before: a wet street is darker
+    // than its walls.
+    pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool) / sqrt(lift);
     let right = mix(vec3(along.x, 0.0, along.y), vec3(1.0, 0.0, 0.0), flat_);
     let down = mix(vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), flat_);
     // Water lies level, whatever is under it.
     let lies = mix(up, vec3(0.0, 1.0, 0.0), laid.pool);
     pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
     pbr_input.diffuse_occlusion *= laid.open * lift;
-    pbr_input.specular_occlusion *= laid.open;
+    pbr_input.specular_occlusion *= laid.open * lift;
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);

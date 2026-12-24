@@ -149,7 +149,8 @@ fn apply_pbr_lighting(i: PbrInput) -> vec4<f32> {
     let a = min(c.x * c.x, exp2(-9.28 * nv)) * c.x + c.y;
     let ab = vec2(-1.04, 1.04) * a + c.zw;
     let mirror = reflect(-i.V, i.N);
-    out += (f0 * ab.x + ab.y * clamp(50.0 * f0.y, 0.0, 1.0)) * i.specular_occlusion * (skylight(mix(mirror, i.N, rough)) + view.shade.rgb);
+    out += (f0 * ab.x + ab.y * clamp(50.0 * f0.y, 0.0, 1.0)) 
+        * (i.specular_occlusion * skylight(mix(mirror, i.N, rough)) + i.diffuse_occlusion * view.shade.rgb);
     return vec4(out, 1.0);
 }
 const PI = 3.14159265;
