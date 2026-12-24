@@ -6,11 +6,13 @@ from math import cos, hypot, pi, sin
 import numpy as np
 
 from kit import UP, Frame, noise, unit, vec
-from workshop import OAK, OLD, PALE, SOOTY, capital, foil, rosette, stack, timber_pile
+from workshop import OAK, OLD, PALE, SOOTY, banker, capital, foil, rosette, stack, timber_pile
 
 # The corner of the workshop, and how it is turned.
 PLACE = (207.8, 118.3)
 TURN = 150.0
+# What the trodden ground does to a stone that has lain on it for a year.
+DUSTY = vec(0.86, 0.74, 0.58)
 # The slab that the masons draw on lies a little over the yard.
 TRACING = (209.6, 107.1, 241.6, 128.1)
 TRACING_TOP = 0.105
@@ -55,6 +57,8 @@ def build(k):
     timber_pile(k, here(230.0, 114.75, turn=7), 1.5, 0.8, 3, thick=0.2)
     for x, z, turn in ((209.4, 110.4, 12), (207.0, 105.9, -8)):
         trestle(k, here(x, z, turn))
+    half_done(k)
+    offcuts(k)
     rubble(k)
     chips(k)
 
@@ -95,12 +99,12 @@ def crane(k, f):
     for y in (2.72, 2.79, 2.86, 2.93, 3.32, 3.39):
         ring = [(-0.235, -0.235), (0.235, -0.235), (0.235, 0.235), (-0.235, 0.235)]
         for a, b in zip(ring, ring[1:] + ring[:1]):
-            k.pole(f.at(a[0], y, a[1]), f.at(b[0], y + 0.015, b[1]), 0.034, (0.55, 0.43, 0.29), k.rope_batch, 5, 1.0, ends=False)
+            k.pole(f.at(a[0], y, a[1]), f.at(b[0], y + 0.015, b[1]), 0.034, (0.38, 0.33, 0.26), k.rope_batch, 5, 1.0, ends=False)
     for t in (0.36, 0.40):
         c = along(t)
         for a, b in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
             up = unit(np.cross(tip - back, f.z)) * -1
-            k.pole(c + f.z * 0.155 * a[0] + up * 0.185 * a[1], c + f.z * 0.155 * b[0] + up * 0.185 * b[1], 0.03, (0.55, 0.43, 0.29), k.rope_batch, 5, 1.0, ends=False)
+            k.pole(c + f.z * 0.155 * a[0] + up * 0.185 * a[1], c + f.z * 0.155 * b[0] + up * 0.185 * b[1], 0.03, (0.38, 0.33, 0.26), k.rope_batch, 5, 1.0, ends=False)
     # The tackle: a block with its wheel under the jib, and one that carries the stone.
     reach = 2.1
     hook = f.at(reach, 5.96, 0)
@@ -117,7 +121,7 @@ def crane(k, f):
     k.rope([over.at(-0.18, -0.2, 0), along(0.42) + UP * 0.02 - f.z * 0.2, f.at(-0.05, 1.32, -0.42)], 0.02)
     k.pole(f.at(-0.05, 1.3, -0.24), f.at(-0.05, 1.3, -0.72), 0.11, OLD, n=10, thin=1.0)
     for i in range(5):
-        k.pole(f.at(-0.05, 1.3, -0.34 - i * 0.05), f.at(-0.05, 1.3, -0.385 - i * 0.05), 0.135, (0.6, 0.47, 0.31), k.rope_batch, 9, 1.0)
+        k.pole(f.at(-0.05, 1.3, -0.34 - i * 0.05), f.at(-0.05, 1.3, -0.385 - i * 0.05), 0.135, (0.42, 0.36, 0.28), k.rope_batch, 9, 1.0)
     for a in (0.4, 2.0):
         k.pole(f.at(-0.05 - 0.5 * cos(a), 1.3 - 0.5 * sin(a), -0.66), f.at(-0.05 + 0.5 * cos(a), 1.3 + 0.5 * sin(a), -0.66), 0.024, OAK, n=6, thin=1.0)
     k.solid(f, (-0.5, 0.4), (-0.74, -0.2), (0.75, 1.8))
@@ -172,7 +176,7 @@ def bench(k, f):
         for j in range(n):
             a, b = 2 * pi * j / n + i, 2 * pi * (j + 1) / n + i
             y = 0.80 + 0.021 * i
-            k.pole(c.at(ring * cos(a), y, ring * sin(a)), c.at(ring * cos(b), y + 0.002, ring * sin(b)), 0.021, vec(0.60, 0.46, 0.29), k.rope_batch, 5, 1.0, ends=False, spread=0.06)
+            k.pole(c.at(ring * cos(a), y, ring * sin(a)), c.at(ring * cos(b), y + 0.002, ring * sin(b)), 0.021, vec(0.44, 0.38, 0.29), k.rope_batch, 5, 1.0, ends=False, spread=0.06)
 
 
 def tools(k, f):
@@ -208,6 +212,7 @@ def trolley(k, f):
     for x in (-0.6, 0.6):
         k.pole(f.at(x, 0.17, -0.55), f.at(x, 0.17, 0.55), 0.04, OLD, n=8, thin=1.0)
         for z in (-0.50, 0.50):
+            k.tint(k.oak, OLD * 0.7)
             k.lathe(k.oak, f.on(x, 0.17, z, pitch=90), [(0, -0.05), (0.15, -0.05), (0.17, -0.035), (0.17, 0.035), (0.15, 0.05), (0, 0.05)], 14)
             k.tint(k.iron, (1.5, 1.2, 1.0), 0.05)
             k.lathe(k.iron, f.on(x, 0.17, z, pitch=90), [(0.174, -0.036), (0.174, 0.036)], 14)
@@ -263,6 +268,89 @@ def screen(k, f):
         x = -w / 2 + 0.1 + i * 0.175
         k.block(f.on(x, h - 0.02, k.r.uniform(-0.12, 0.12), turn=k.r.uniform(-40, 40)), (-0.11, 0.11), (0, k.r.uniform(0.04, 0.1)), (-0.13, 0.13), PALE, 0.03)
     k.solid(f, (-w / 2, w / 2), (-d / 2, d / 2 + 0.02), (0, h + 0.05))
+
+
+def half_done(k):
+    """What the masons have between the crane and the bench: stone from the quarry, stone that is square, and
+    stone that is half of what it is to be. One squeezes through between them."""
+    foot_stone(k, here(230.5, 113.35, turn=-40), 0.9)
+    banker(k, here(234.1, 115.95, turn=18), None, size=(1.05, 0.85), solid=False)
+    foot_stone(k, here(234.1, 115.95, turn=18).on(y=0.72), 0.8, solid=False)
+    k.solid(here(234.1, 115.95, turn=18), (-0.53, 0.53), (-0.43, 0.43), (0, 1.4))
+    k.block(here(226.75, 114.98, turn=24), (-0.36, 0.36), (-0.03, 0.58), (-0.28, 0.28), PALE * 0.9, 0.045, worn=0.3)
+    k.solid(here(226.75, 114.98, turn=24), (-0.36, 0.36), (-0.28, 0.28), (0, 0.58))
+    # Drums for a pier, two on each other.
+    for x, z, y, size, tone in ((236.5, 117.6, 0.0, 0.42, 0.95), (236.53, 117.57, 0.47, 0.41, 1.04), (237.35, 118.3, 0.0, 0.42, 0.9)):
+        g = here(x, z, turn=40 * x).on(y=y)
+        k.tint(k.stone, PALE * tone, 0.04)
+        k.lathe(k.stone, g, [(0.0, 0.0), (size - 0.02, 0.0), (size, 0.02), (size, 0.44), (size - 0.02, 0.46), (0.0, 0.46)], 16)
+    k.drum(here(236.5, 117.6), 0.42, (0, 0.93), n=10)
+    k.drum(here(237.35, 118.3), 0.42, (0, 0.46), n=10)
+    stack(k, here(233.35, 121.0, turn=14), (-1.15, 1.15), (-0.62, 0.62), 0.92, loose=2)
+    rough_heap(k, here(235.85, 120.6), 1.25, 0.8, 34)
+    # On the other side of the way, where the carts are emptied.
+    rough_heap(k, here(197.2, 105.0), 1.35, 0.75, 34)
+
+
+def foot_stone(k, f, long, solid=True):
+    """A stone for the foot of a pier. One half has its rolls, and the other is still square."""
+    r, top, back = k.r, 0.62, -0.3
+    edge = [(0.36, 0.0), (0.36, 0.13), (0.335, 0.15), (0.355, 0.19), (0.355, 0.23), (0.33, 0.27), (0.27, 0.29), (0.25, 0.32), (0.26, 0.35),
+            (0.29, 0.37), (0.30, 0.40), (0.28, 0.44), (0.21, 0.46), (0.20, top)]
+    k.tint(k.stone, PALE * 1.05, 0.03)
+    left = -long / 2
+    for (d0, y0), (d1, y1) in zip(edge, edge[1:]):
+        k.stone.quad(f.at(left, y0, d0), f.at(0, y0, d0), f.at(0, y1, d1), f.at(left, y1, d1), normal=f.way(0, d0 - d1, y1 - y0))
+    ring = [(back, top / 2), (back, 0.0), *edge, (back, top)]
+    k.stone.face([f.at(left, y, d) for d, y in ring], -f.x, ring)
+    k.stone.quad(f.at(left, top, back), f.at(0, top, back), f.at(0, top, 0.2), f.at(left, top, 0.2), normal=f.y)
+    k.stone.quad(f.at(left, 0, back), f.at(0, 0, back), f.at(0, top, back), f.at(left, top, back), normal=-f.z)
+    k.block(f, (0, long / 2), (-0.02, top + 0.02), (back - 0.01, 0.385), PALE * 0.94, 0.03, worn=0.25)
+    # The strokes of the chisel have come this far.
+    for i in range(3):
+        k.block(f, (-0.07 * (i + 1), -0.07 * i), (0.0, 0.29 - 0.08 * i), (0.2, 0.378 - 0.006 * i), PALE * 0.98, 0.008)
+    if solid:
+        k.solid(f, (left, long / 2), (back, 0.38), (0, top))
+
+
+def rough_heap(k, f, reach, high, count):
+    """Stone as it comes from the quarry, tipped off a cart."""
+    r = k.r
+    for i in range(count):
+        a, t = 2.4 * i + r.uniform(-0.4, 0.4), ((i + 0.5) / count) ** 0.5
+        s = r.uniform(0.20, 0.34) * (1.15 - 0.4 * t)
+        g = f.on(reach * t * cos(a), max(0.4 * s, high * (1 - t) ** 0.8 - 0.3 * s), reach * t * sin(a), turn=r.uniform(0, 360), pitch=r.uniform(-24, 24), roll=r.uniform(-24, 24))
+        k.block(g, (-s * r.uniform(0.7, 1.2), s), (-s * 0.6, s * r.uniform(0.5, 0.8)), (-s * r.uniform(0.6, 0.9), s * 0.8), PALE * r.uniform(0.62, 0.94), 0.05, worn=0.35)
+    k.drum(f, reach + 0.1, (0, 0.42), n=12)
+    k.drum(f, reach * 0.72, (0, high * 0.75), n=12)
+    k.drum(f, reach * 0.4, (0, high + 0.12), n=10)
+
+
+def inside(ring, x, z):
+    """Is a place in the plan of a solid?"""
+    turns = [(b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) for a, b in zip(ring, [*ring[1:], ring[0]])]
+    return min(turns) >= 0 or max(turns) <= 0
+
+
+# Where offcuts lie, off every way that somebody walks: a place, how far they reach and how many.
+OFFCUTS = (
+    (229.8, 112.9, 1.7, 22), (232.7, 113.0, 1.3, 18), (234.4, 114.5, 1.7, 26), (231.7, 117.0, 1.9, 30), (235.2, 118.4, 2.0, 26), (233.2, 122.4, 1.6, 16),
+    (206.4, 111.9, 1.5, 12), (202.5, 110.4, 1.6, 14), (198.0, 106.6, 2.0, 18), (191.9, 107.4, 1.8, 14), (222.4, 91.6, 2.2, 14), (243.4, 107.4, 1.6, 10),
+)
+
+
+def offcuts(k):
+    """Corners and ends that nobody needs, from a fist to a loaf of bread for ten. The largest is as high as a
+    step, so nobody is stopped by one."""
+    r, taken = k.r, [ring for ring, low, _ in k.solids if low < 0.3]
+    for x, z, reach, count in OFFCUTS:
+        for _ in range(count):
+            a, d = r.uniform(0, 2 * pi), reach * r.power(1.5)
+            s, tone = r.uniform(0.05, 0.15), r.uniform(0.5, 1.02)
+            g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360)).on(pitch=r.uniform(-9, 9), roll=r.uniform(-9, 9))
+            if any(inside(ring, g.o[0], g.o[2]) for ring in taken) or swept(g.o[0] + PLACE[0], g.o[2] + PLACE[1]) > 0.2:
+                continue
+            k.block(g, (-s * r.uniform(0.8, 1.5), s), (-0.03, s * r.uniform(0.7, 1.25)), (-s * 0.9, s * r.uniform(0.5, 0.9)), PALE * DUSTY ** r.uniform(0, 1) * tone, 0.018, m=k.fine, worn=0.3, skip="d")
 
 
 def lime_pit(k):
@@ -473,7 +561,7 @@ WORK = (
     (206.4, 116.6, 6.4, 0.8), (201.0, 113.6, 5.6, 0.7), (200.8, 107.6, 4.2, 0.4), (204.4, 126.0, 7.0, 0.4),
     (213.5, 114.6, 6.4, 0.3), (220.0, 117.4, 6.6, 0.3), (194.8, 109.0, 5.0, 0.4), (198.4, 119.6, 8.0, 0.4),
     (214.0, 122.0, 6.0, 0.15), (222.0, 123.0, 5.0, 0.15), (193.0, 124.0, 9.0, 0.2), (190.4, 114.0, 6.0, 0.2),
-    (196.0, 131.0, 8.0, 0.25), (204.6, 133.0, 5.0, 0.15), (187.0, 130.0, 5.0, 0.15),
+    (232.6, 108.2, 4.6, 0.3), (226.4, 110.4, 5.4, 0.3), (196.0, 131.0, 8.0, 0.25), (204.6, 133.0, 5.0, 0.15), (187.0, 130.0, 5.0, 0.15),
 )
 
 
@@ -483,10 +571,10 @@ def chips(k):
     total = sum(w * reach**2 for _, _, reach, w in WORK)
     k.tint(k.fine, PALE, 0.0)
     for x, z, reach, w in WORK:
-        for _ in range(int(1500 * w * reach**2 / total)):
+        for _ in range(int(3400 * w * reach**2 / total)):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.4) * 0.95
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360))
-            s = 0.02 + 0.075 * r.power(0.45)
+            s = 0.02 + 0.09 * r.power(0.5)
             k.fine.brush = PALE * r.uniform(0.72, 1.1)
             tip = g.at(r.uniform(-0.3, 0.3) * s, s * r.uniform(0.35, 0.8), r.uniform(-0.3, 0.3) * s)
             n = r.integers(3, 5)
@@ -500,15 +588,16 @@ def chips(k):
 def rubble(k):
     """Broken pieces as large as a fist or a loaf, in drifts beside the stones that they came from."""
     r = k.r
-    for x, z, reach, count in ((229.6, 112.7, 2.4, 46), (233.4, 111.4, 2.0, 34), (232.6, 116.4, 1.6, 26), (227.2, 112.6, 1.8, 24), (206.9, 112.9, 2.6, 34),
-                               (202.2, 110.2, 2.0, 24), (198.6, 106.0, 2.4, 18), (209.4, 108.8, 1.6, 18), (205.6, 119.6, 2.2, 22), (212.6, 118.0, 3.0, 14)):
+    for x, z, reach, count in ((229.6, 112.7, 2.6, 110), (233.4, 111.4, 2.4, 90), (232.6, 116.4, 2.4, 90), (227.2, 112.6, 2.2, 60), (206.9, 112.9, 3.0, 70),
+                               (202.2, 110.2, 2.4, 50), (198.6, 106.0, 2.8, 50), (209.4, 108.8, 2.0, 36), (205.6, 119.6, 2.6, 44), (212.6, 118.0, 3.4, 40),
+                               (235.0, 118.6, 2.6, 80), (236.2, 110.2, 1.8, 30), (221.0, 114.6, 3.6, 40)):
         for _ in range(count):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.2)
-            s = 0.03 + 0.10 * r.power(0.5)
+            s = 0.025 + 0.10 * r.power(0.6)
             if swept(x + d * cos(a), z + d * sin(a)) > 0.2:
                 continue
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360)).on(pitch=r.uniform(-16, 16), roll=r.uniform(-16, 16))
-            k.tint(k.fine, PALE * r.uniform(0.6, 1.05), 0.08)
+            k.tint(k.fine, PALE * DUSTY ** r.uniform(0, 1) * r.uniform(0.45, 1.0), 0.08)
             high = s * r.uniform(0.45, 0.9)
             low = [g.at(p * s * r.uniform(0.75, 1.2), -0.02, q * s * r.uniform(0.6, 1.0)) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             top = [g.at(p * s * r.uniform(0.3, 0.95), high * r.uniform(0.7, 1.1), q * s * r.uniform(0.3, 0.85)) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
@@ -565,6 +654,7 @@ def mud():
                 q = [first[key] for key in corners]
                 i += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
     p = np.array(p, np.float32)
-    uv = np.stack([p[:, 0] + PLACE[0], p[:, 2] + PLACE[1]], 1) / 7.0
+    # The tracks of the carts run along the sheet, and the carts come and go along X.
+    uv = np.stack([p[:, 2] + PLACE[1], p[:, 0] + PLACE[0]], 1) / 7.0
     n = np.tile(np.array([0, 1, 0], np.float32), (len(p), 1))
     return dict(p=p, n=n, uv=uv.astype(np.float32), c=np.array(c, np.float32), i=np.array(i, np.uint32))

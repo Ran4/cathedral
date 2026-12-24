@@ -76,7 +76,7 @@ def shade(meshes, n):
                         own = 0.75 * (1 - down / GROUND_REACH) ** 0.7
                 dark += own
             light[k] = max(0.0, 1 - dark / n)
-        a["c"][:, :3] *= (0.11 + 0.89 * light[back.reshape(-1)] ** 1.3)[:, None].astype(np.float32)
+        a["c"][:, :3] *= (0.17 + 0.83 * light[back.reshape(-1)] ** 1.2)[:, None].astype(np.float32)
 
 
 def tangents(a):

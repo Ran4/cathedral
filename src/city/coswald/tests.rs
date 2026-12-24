@@ -10,7 +10,10 @@ use crate::{
     weather::{WeatherPlugin, WeatherSettings},
 };
 use bevy::time::TimeUpdateStrategy;
-use cathedral_sim::NavData;
+use cathedral_sim::{
+    Dog, NavData,
+    dogs::{seed_pack, step_dogs},
+};
 use std::{
     collections::{BTreeSet, VecDeque},
     time::Duration,
@@ -143,7 +146,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     }
     // The place may cost a fifth of a millisecond.
     println!("COSWALD triangles={faces} shadows={shadows}");
-    assert!((60_000..135_000).contains(&faces), "{faces} triangles");
+    assert!((60_000..160_000).contains(&faces), "{faces} triangles");
     assert!(shadows < 105_000, "{shadows} in the shadow map");
 }
 
@@ -289,6 +292,30 @@ fn everybody_walks_where_they_did() {
                     .all(|s| beside(&s.ring, [from, seat]) > BODY_M + 0.2)
             );
         }
+    }
+}
+
+/// A dog goes wherever the street net is open, and it was baked when the yard was empty.
+#[test]
+fn the_dog_of_the_yard_goes_through_nothing() {
+    let standing: Vec<_> = solids().into_iter().filter(|s| s.low < 1.0).collect();
+    for (city, _, nav) in cities() {
+        // The way of some hundred strolls.
+        let through = |dog: Dog| {
+            let mut dog = [dog];
+            (0..80_000).any(|_| {
+                step_dogs(&mut dog, 0.25, &nav);
+                let at = dog[0].position_m;
+                let at = vec2(at.x as f32, at.z as f32);
+                dog[0].is_moving() && standing.iter().any(|s| away(&s.ring, at) == 0.0)
+            })
+        };
+        let mut pack = seed_pack(&nav).into_iter();
+        let mut dog = pack.find(|dog| dog.id.as_str() == "dog_coswald").unwrap();
+        assert!(!through(dog.clone()), "{city:?}");
+        // Control: the leash it had before.
+        dog.leash_m = 32.0;
+        assert!(through(dog), "{city:?}");
     }
 }
 

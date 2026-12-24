@@ -173,11 +173,11 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
 raw = lambda name: RAW / f"coswald_{name}.png"
 # As in coswald.rs.
 own = dict(
-    oak=material("oak", (0.78, 0.82, 0.90), raw("oak"), raw("oak_relief")),
+    oak=material("oak", (0.98, 0.91, 0.83), raw("oak"), raw("oak_relief")),
     stone=material("stone", (0.56, 0.555, 0.57), raw("stone"), raw("stone_relief")),
     tile=material("tile", (0.62, 0.72, 0.82), raw("tile"), raw("tile_relief")),
     mud=material("mud", (0.80, 0.89, 1.0), raw("mud"), raw("mud_relief"), raw("mud_wet"), alpha=True),
-    rope=city["linen"], cloth=city["canvas"], lime=material("lime", (0.50, 0.49, 0.47)),
+    rope=city["linen"], cloth=city["canvas"], lime=material("lime", (0.40, 0.385, 0.36)),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
 )
 own["fine"] = own["stone"]

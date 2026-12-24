@@ -38,13 +38,15 @@ torn i kilen till höger.
 | Den huggna parapeten | (231,9; 114,8) |
 | Kalkgropen | (206,1; 109,7) |
 | Stenkärran | (200,6; 107,2) |
+| Halvhuggna stenar, trummor, stapel och högar | mellan handkranen och (237,5; 121,5), och en hög vid stenkärran |
 | Virkesskjulet | (212,5; 83,0), norr om Fabric Way |
 | Nästa fönster, ritat i full storlek | på ritgolvet vid (216,4; 122,6), utan höjd |
 
 * Bottenvåningen är öppen. Återvändslinjen går genom mittfacket i gaveln och ut genom första facket i bortre långsidan.
 * Trampkranen, kapitälen, stånden och ritgolvet är stadens egna och rörs inte. Upplagens släta lådor får ett skal av
   riktiga block.
-* Marken har lera, flis, stenskrot och pölar där arbetet pågår. Pölarna speglar himlen på dagen och nästan inget på natten.
+* Marken har lera, flis, stenskrot, småblock och blöta hjulspår där arbetet pågår. Småblocken är lägre än ett trappsteg och
+  stoppar ingen. Pölarna speglar himlen på dagen och nästan inget på natten.
 
 Formen görs i `scripts/coswald` (se dess README) och ligger packad i `assets/places/coswald.bin`. `src/city/coswald.rs`
 läser den.
@@ -60,10 +62,10 @@ läser den.
 
 ## Vad nätet inte vet
 
-Näten är bakade när gården var tom och är frysta. Den som går längs gatorna går fri, men **den som väljer en slumpad
-gångbar punkt kan gå rakt genom en ny sak**. Det gäller i dag hunden på gården (`dog_coswald`, koppel 32 m runt
-(249,4; 129,5)), som kan gå genom bänken och handkranen. Vid nästa bakning ska gårdens solider med. Då försvinner
-felet, och undantagen för gården i `no_walkable_cell_is_solid` och `before_the_work` kan tas bort.
+Näten är bakade när gården var tom och är frysta. Den som går längs gatorna går fri, men den som väljer en slumpad
+gångbar punkt kan gå rakt genom en ny sak. Det gjorde hunden på gården (`dog_coswald`). Den har nu sin plats i gårdens
+fria hörn, (252,4; 128,5), med 12 m koppel. En gammal sparning har kvar hundens gamla plats. Vid nästa bakning ska
+gårdens solider med. Då kan undantagen för gården i `no_walkable_cell_is_solid` och `before_the_work` tas bort.
 
 ## Prov
 

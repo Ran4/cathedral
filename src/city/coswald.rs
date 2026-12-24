@@ -184,7 +184,7 @@ impl Stuff {
             oak: materials.add(rough(
                 "textures/coswald_oak.ktx2",
                 "textures/coswald_oak_relief.ktx2",
-                [0.78, 0.82, 0.90],
+                [0.98, 0.91, 0.83],
             )),
             stone: materials.add(rough(
                 "textures/coswald_stone.ktx2",
@@ -201,7 +201,7 @@ impl Stuff {
                 )
             }),
             lime: materials.add(StandardMaterial {
-                base_color: Color::linear_rgb(0.50, 0.49, 0.47),
+                base_color: Color::linear_rgb(0.40, 0.385, 0.36),
                 perceptual_roughness: 0.95,
                 reflectance: 0.2,
                 ..default()
