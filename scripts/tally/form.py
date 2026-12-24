@@ -21,10 +21,11 @@ PIVOT = (square.PIVOT[0] - square.PLACE[0], square.PIVOT[1], square.PIVOT[2] - s
 
 def build():
     """The meshes by material, and the solids as (corners in the plan, foot, top)."""
-    k = Kit(1247)
-    bridge.build(k)
+    k, hung = Kit(1247), Kit(1277)
+    bridge.build(k, hung)
     square.build(k)
-    return arrays(k), k.solids
+    # What goes up and down with the warehouse has names of its own.
+    return arrays(k) | {"h_" + name: a for name, a in arrays(hung).items()}, k.solids
 
 
 def swinging():

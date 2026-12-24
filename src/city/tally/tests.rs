@@ -145,7 +145,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
         );
         faces += mesh.indices.len() / 3;
         let flat = ["cut", "rope", "iron", "dark", "glow", "plain"];
-        if !flat.contains(&name.strip_prefix(SWINGS).unwrap_or(name)) {
+        if !flat.contains(&stands(name, None).1) {
             shadows += mesh.indices.len() / 3;
         }
     }
@@ -499,6 +499,71 @@ fn the_lantern_burns_in_the_evening() {
     assert_eq!(at(0.05), 1.0);
     assert!((0.0..1.0).contains(&at(0.6)));
     assert_eq!(flame(None), 0.0);
+}
+
+/// What frames the windows of the warehouse towards the square goes round them, and nothing stands
+/// before the glass: also where the house is lower than the square.
+#[test]
+fn the_frames_on_the_warehouse_fit_its_windows_in_both_cities() {
+    let plan = plan::load();
+    let house = plan.buildings.iter().find(|house| house.id == WAREHOUSE);
+    let house = house.unwrap();
+    let (base, eaves) = building_verticals(house);
+    let [[x0, z], [x1, end]] = [house.polygon[0], house.polygon[1]];
+    assert!(z == end && x0 < x1);
+    let pack = pack();
+    // The parts on the wall as (left, foot, right, top), with the stones by themselves.
+    let parts = |lifted: &dyn Fn(&str) -> f32| {
+        let (mut all, mut stones) = (Vec::new(), Vec::new());
+        for Batch { name, mesh, .. } in &pack.batches {
+            let place = vec3(PLACE.x, lifted(name), PLACE.y);
+            for face in mesh.indices.chunks_exact(3) {
+                let corners =
+                    [0, 1, 2].map(|k| place + Vec3::from(mesh.positions[face[k] as usize]));
+                let near = |at: &Vec3| (z - 0.45..z + 0.05).contains(&at.z);
+                if name.starts_with(SWINGS) || !corners.iter().all(near) {
+                    continue;
+                }
+                let [a, b, c] = corners.map(|at| at.xy());
+                let part = (a.min(b).min(c), a.max(b).max(c));
+                if name.starts_with(HANGS) && name.ends_with("cut") {
+                    stones.push(part);
+                }
+                all.push(part);
+            }
+        }
+        (all, stones)
+    };
+    let misfits = |lift: f32, (all, stones): (Vec<(Vec2, Vec2)>, Vec<(Vec2, Vec2)>)| {
+        let rows = plan_facade_openings(house, None, base + lift, eaves + lift);
+        assert_eq!(rows[0].len(), 12);
+        let bad = rows[0].iter().filter(|pane| {
+            let at = vec2(x0 + pane.along, pane.center_y);
+            let half = vec2(pane.width, pane.height) * 0.5;
+            let over = |low: Vec2, high: Vec2| {
+                let meets = |&(a, b): &(Vec2, Vec2)| a.cmplt(high).all() && b.cmpgt(low).all();
+                (all.iter().any(meets), stones.iter().any(meets))
+            };
+            let covered = over(at - half + 0.03, at + half - 0.03).0;
+            // A hand's breadth of stone on each side.
+            let sides = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].map(|way| {
+                let beside = at + way * (half + 0.06);
+                over(beside - 0.03, beside + 0.03).1
+            });
+            covered || sides.contains(&false)
+        });
+        bad.count()
+    };
+    let view = View::terraces();
+    for (city, trial) in [("level", None), ("terraces", Some(&view))] {
+        let lift = trial.map_or(0.0, |view| view.town_lift(WAREHOUSE));
+        let bad = misfits(lift, parts(&|name| stands(name, trial).0));
+        assert_eq!(bad, 0, "{city}");
+    }
+    // Control: at the height of the square they stood across every one of them.
+    let lift = view.town_lift(WAREHOUSE);
+    let bad = misfits(lift, parts(&|_| level(Some(&view))));
+    assert_eq!(bad, 12);
 }
 
 /// The lofts hide windows of the warehouse, and the tower a part of the arcade of the toll-house.

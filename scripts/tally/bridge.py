@@ -36,7 +36,8 @@ S = Side((0, 0, SOUTH), (1, 0, 0), (0, 0, -1))
 N = Side((0, 0, NORTH), (1, 0, 0), (0, 0, 1))
 
 
-def build(k):
+def build(k, hung):
+    """`hung` gets what goes with the warehouse: in the city that climbs its floor lies 0.68 m under the square."""
     mason = Mason(k)
     wood = Carpenter(k, mason)
     arches(k, mason)
@@ -49,8 +50,7 @@ def build(k):
     tower(k, mason, wood)
     lofts(k, mason, wood)
     passage(k, mason)
-    # `gable` waits until src/city/tally.rs can lift it with the warehouse. In the city that climbs its
-    # windows lie 0.68 m lower against the bridge than here.
+    gable(k, hung)
 
 
 def arches(k, mason):
@@ -501,19 +501,25 @@ CORNERS = (-61.0, WAREHOUSE)
 PANES = [(-52.44, 2.05), (-44.33, 2.05), (-35.93, 2.05), (-52.36, 5.2), (-35.5, 5.2), (-27.3, 5.2), (-52.34, 8.35), (-44.49, 8.35), (-35.54, 8.35), (-27.45, 8.35), (-44.28, 11.5), (-35.64, 11.5)]
 
 
-def gable(k, mason, wood):
+def gable(square, k):
     """What the long side to the square has on its bare wall: strips of cut stone, a gate, hatches one
     over the other under a beam, frames round the windows and the irons that hold the floors. People
-    stand along it, so what is lower than 2.5 m lies within 16 cm of the wall."""
-    keep, k.r = k.r, np.random.default_rng(1277)
-    r = k.r
+    stand along it, so what is lower than 2.5 m lies within 16 cm of the wall.
+
+    The gate and its roof stand at the height of the `square`. All else counts from the floor of the
+    warehouse, in `k`: its strips go down to the street behind, which lies 1.2 m lower there."""
+    r = np.random.default_rng(1277)
+    keep, square.r, k.r = square.r, r, r
+    wood = Carpenter(square, Mason(square))
+    mason = Mason(k)
     s = Side((0, 0, GABLE_Z), (1, 0, 0), (0, 0, -1))
     f = s.frame()
+    c = -31.5
     tone = CUT * 0.62
     stone = lambda x, y, d, base=tone: k.plain(k.cut, f, x, y, (-0.02, d), base * r.uniform(0.82, 1.12), skip="b", spread=0.08)
     # Strips that carry the wall, stone by stone, between the windows.
     for u in (-59.9, -48.4, -40.0, -23.4):
-        y = 0.0
+        y = -1.35
         while y < 12.6:
             h = min(r.uniform(0.5, 0.72), 12.7 - y)
             w = (0.62 if len(k.cut.i) % 4 else 0.54) + r.uniform(-0.05, 0.05)
@@ -525,6 +531,13 @@ def gable(k, mason, wood):
         x = CORNERS[0] + 0.1
         while x < CORNERS[1] - 0.2:
             to = min(x + r.uniform(1.2, 2.1), CORNERS[1] - 0.1)
+            # The arch of the gate comes up through the lower one where the square lies higher.
+            if y < 5 and x < c + 2.2 and to > c - 2.2:
+                if x < c - 2.2 - 0.3:
+                    to = c - 2.2
+                else:
+                    x = c + 2.2
+                    continue
             stone((x + 0.004, to - 0.004), (y, y + high), deep + r.uniform(-0.01, 0.01), tone * 0.88)
             x = to
     for u, y in PANES:
@@ -536,13 +549,12 @@ def gable(k, mason, wood):
                 x = sorted((u + way * w, u + way * (w + (0.24 if i % 2 else 0.15))))
                 stone(x, (y - h + 2 * h * i / 3 + 0.004, y - h + 2 * h * (i + 1) / 3 - 0.004), 0.07)
     # The gate, with a roof of tiles over it, and the hatches.
-    c = -31.5
-    gate(k, mason, s, c, r, (1.45, 1.75, 1.35), tone)
+    gate(square, Mason(square), s, c, r, (1.45, 1.75, 1.35), tone)
     for x in (c - 2.0, c + 2.0):
         wood.knee(s, x, 4.12, 1.0, 0.72, OLD * 0.8)
     wood.rail(s, (c - 2.2, c + 2.2), 4.2, 0.16, 0.16, OLD * 0.8, 1.02)
     wood.slope(s.at(c - 2.4, 4.24, 1.3), s.at(c + 2.4, 4.24, 1.3), s.at(c + 2.4, 5.0, 0.0), s.at(c - 2.4, 5.0, 0.0), sag=0.03, seed=91, verge="lr")
-    for y, h, shut in ((5.55, 1.9, True), (8.1, 1.75, False)):
+    for y, h, shut in ((6.05, 1.6, True), (8.35, 1.38, False)):
         k.plain(k.dark, f, (c - 0.8, c + 0.8), (y, y + h), (0.0, 0.012), (0.25, 0.22, 0.19), skip="lrdub")
         for way in (-1, 1):
             leaf = f.on(c + way * 0.8, y, 0.02, turn=0 if shut else way * 128)
@@ -559,7 +571,7 @@ def gable(k, mason, wood):
     k.beam(s.at(c, 11.55, -0.3), s.at(c, 11.75, 1.95), 0.24, 0.28, OLD * 0.8, chip=0.02)
     k.beam(s.at(c, 10.45, 0.02), s.at(c, 11.6, 1.2), 0.16, 0.18, OLD * 0.75, chip=0.015)
     k.pulley(s.frame(c, 11.6, 1.75), 0.15, OLD * 0.7)
-    k.rope([s.at(c, 11.45, 1.75), s.at(c + 0.5, 6.2, 0.16)], 0.02, slack=0.35, parts=6)
+    k.rope([s.at(c, 11.45, 1.75), s.at(c + 0.5, 6.5, 0.16)], 0.02, slack=0.35, parts=6)
     # A small arched light in the gable itself, shut, with a slit on either side.
     top = -40.0
     stone((top - 0.95, top + 0.95), (13.2, 13.42), 0.16, tone * 0.9)
@@ -575,7 +587,7 @@ def gable(k, mason, wood):
             for way in (-1, 1):
                 a, b = s.at(u - 0.15, y - 0.24 * way, 0.035), s.at(u + 0.15, y + 0.24 * way, 0.035)
                 k.beam(a, b, 0.045, 0.03, (2.2, 1.5, 1.1), up=s.out, chip=0, m=k.iron, ends=False)
-    k.r = keep
+    square.r = keep
 
 
 def gate(k, mason, s, u, r, size=(1.05, 1.55, 1.02), base=CUT):
