@@ -426,6 +426,8 @@ pub struct MicrophoneInputState {
     pub stt_backend: TranscriptionBackend,
     worker_enabled: bool,
     recording: Option<RecordingContext>,
+    /// V has been pressed for a microphone, and nothing has been heard through it yet.
+    asked: bool,
     /// Last streaming gate acknowledged by the capture worker. `None` forces
     /// a resend, covering worker (re)spawn after connect/disconnect.
     streaming_sync: Option<bool>,
@@ -438,6 +440,7 @@ impl Default for MicrophoneInputState {
             stt_backend: TranscriptionBackend::Cloud,
             worker_enabled: false,
             recording: None,
+            asked: false,
             streaming_sync: None,
         }
     }
@@ -1094,6 +1097,7 @@ pub fn update_microphone_toggle(
 
     if keyboard.just_pressed(KeyCode::KeyV) {
         state.enabled = !state.enabled;
+        state.asked = state.enabled;
         if state.enabled {
             if microphone.is_none() && !hud.microphone_unavailable {
                 hud.microphone_available = false;
@@ -1177,6 +1181,7 @@ pub fn poll_microphone(
                 hud.listening = false;
                 if !hud.microphone_unavailable {
                     hud.microphone_unavailable = true;
+                    hud.microphone_problem = "its worker has stopped".into();
                     hud.connection_detail = "Microphone worker is unavailable".into();
                     hud.toast("Microphone worker stopped");
                 }
@@ -1187,6 +1192,7 @@ pub fn poll_microphone(
             MicrophoneEvent::Available => {
                 hud.microphone_available = true;
                 hud.microphone_unavailable = false;
+                hud.microphone_problem.clear();
                 if hud.connection_detail.starts_with("Microphone unavailable:") {
                     hud.connection_detail = "Microphone ready; speak openly".into();
                 }
@@ -1203,7 +1209,12 @@ pub fn poll_microphone(
                     "Microphone unavailable: {} · [V] retry",
                     message.chars().take(220).collect::<String>()
                 );
-                hud.toast(message);
+                // The voice panel tells it. Only whoever has just asked for the microphone
+                // has the answer where "Microphone on" stands.
+                if std::mem::take(&mut microphone_input.asked) {
+                    hud.toast(message.clone());
+                }
+                hud.microphone_problem = message;
                 hud.microphone_available = false;
                 hud.microphone_unavailable = true;
                 hud.listening = false;
@@ -1216,6 +1227,7 @@ pub fn poll_microphone(
                     hud.toast(error);
                     continue;
                 }
+                microphone_input.asked = false;
                 microphone_input.recording = Some(RecordingContext {
                     wav_basename,
                     stt_backend: microphone_input.stt_backend,
@@ -1312,6 +1324,7 @@ pub fn poll_microphone(
                 microphone_input.worker_enabled = false;
                 hud.microphone_available = false;
                 hud.microphone_unavailable = true;
+                hud.microphone_problem = message.clone();
                 hud.listening = false;
                 hud.toast(message);
             }

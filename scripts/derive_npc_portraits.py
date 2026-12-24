@@ -6,7 +6,7 @@
 """Derive the town's younger faces and three intermediate ages offline.
 
 Run with uv after changes to the first 24 framed paintings, then sample
-the full palette with generate_npc_surface_maps.py --skin. Each new face
+the full palette with generate_npc_surface_maps.py. Each new face
 has its own layout for the front hemisphere of the existing head. Use a
 thin plate spline to bring two paintings into register, keep the first
 sitter's features and blend the modelling of the cheeks and brow.

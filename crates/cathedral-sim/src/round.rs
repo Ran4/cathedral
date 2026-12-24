@@ -4492,9 +4492,8 @@ impl Round {
     }
 
     /// Deterministic resident-only redistribution followed by only the exact
-    /// residual wages/alms mint. Applying it to a cloned world gives the whole
-    /// multi-purse plan atomic rollback semantics. What agreements paid a
-    /// resident is never shared out.
+    /// residual wages/alms mint, for every purse of the plan or for none. What
+    /// agreements paid a resident is never shared out.
     pub fn settle_households(
         &self,
         world: &mut World,
@@ -4532,68 +4531,71 @@ impl Round {
         needs.sort_by(|left, right| left.0.cmp(&right.0));
         donors.sort_by(|left, right| left.0.cmp(&right.0));
 
-        let mut staged = world.clone();
-        let mut transfers = Vec::new();
-        let mut donor_index = 0usize;
-        for (recipient, need) in &mut needs {
-            while *need > 0 && donor_index < donors.len() {
-                let (donor, available) = &mut donors[donor_index];
-                if *available == 0 {
-                    donor_index += 1;
-                    continue;
+        let parties = needs.iter().chain(&donors).map(|(id, _)| id.clone());
+        let parties: Vec<ActorId> = parties.collect();
+        let parties: Vec<&ActorId> = parties.iter().collect();
+        world.all_or_nothing(&parties, |world| {
+            let mut transfers = Vec::new();
+            let mut donor_index = 0usize;
+            for (recipient, need) in &mut needs {
+                while *need > 0 && donor_index < donors.len() {
+                    let (donor, available) = &mut donors[donor_index];
+                    if *available == 0 {
+                        donor_index += 1;
+                        continue;
+                    }
+                    let amount = (*need).min(*available);
+                    world.debit_sparks(donor, amount)?;
+                    world.credit_sparks(
+                        recipient,
+                        amount,
+                        &format!("settlement:{day}:{donor}:{recipient}"),
+                    )?;
+                    transfers.push(HouseholdTransfer {
+                        donor: donor.clone(),
+                        recipient: recipient.clone(),
+                        sparks: amount,
+                    });
+                    *need -= amount;
+                    *available -= amount;
                 }
-                let amount = (*need).min(*available);
-                staged.debit_sparks(donor, amount)?;
-                staged.credit_sparks(
-                    recipient,
-                    amount,
-                    &format!("settlement:{day}:{donor}:{recipient}"),
-                )?;
-                transfers.push(HouseholdTransfer {
-                    donor: donor.clone(),
-                    recipient: recipient.clone(),
-                    sparks: amount,
-                });
-                *need -= amount;
-                *available -= amount;
             }
-        }
-        let payroll = needs
-            .iter()
-            .try_fold(0u32, |sum, (_, need)| sum.checked_add(*need))
-            .ok_or_else(|| {
-                crate::InventoryError::new(
-                    crate::InventoryErrorCode::ArithmeticOverflow,
-                    "household payroll total overflow",
-                )
-            })?;
-        for (recipient, need) in &needs {
-            if *need > 0 {
-                staged.credit_sparks(
-                    recipient,
-                    *need,
-                    &format!("settlement:{day}:payroll:{recipient}"),
-                )?;
+            let payroll = needs
+                .iter()
+                .try_fold(0u32, |sum, (_, need)| sum.checked_add(*need))
+                .ok_or_else(|| {
+                    crate::InventoryError::new(
+                        crate::InventoryErrorCode::ArithmeticOverflow,
+                        "household payroll total overflow",
+                    )
+                })?;
+            for (recipient, need) in &needs {
+                if *need > 0 {
+                    world.credit_sparks(
+                        recipient,
+                        *need,
+                        &format!("settlement:{day}:payroll:{recipient}"),
+                    )?;
+                }
             }
-        }
-        let relief = before
-            .iter()
-            .filter(|(_, amount)| **amount < 4)
-            .map(|(actor, amount)| HouseholdRelief {
-                actor: actor.clone(),
-                before_spendable: *amount,
-                after_spendable: staged.spendable_sparks(actor),
+            let relief = before
+                .iter()
+                .filter(|(_, amount)| **amount < 4)
+                .map(|(actor, amount)| HouseholdRelief {
+                    actor: actor.clone(),
+                    before_spendable: *amount,
+                    after_spendable: world.spendable_sparks(actor),
+                })
+                .collect::<Vec<_>>();
+            if !transfers.is_empty() || payroll > 0 {
+                world.touch_public_state();
+            }
+            Ok(HouseholdSettlementReceipt {
+                day,
+                transfers,
+                relief,
+                institutional_payroll_sparks: payroll,
             })
-            .collect::<Vec<_>>();
-        if !transfers.is_empty() || payroll > 0 {
-            staged.touch_public_state();
-        }
-        *world = staged;
-        Ok(HouseholdSettlementReceipt {
-            day,
-            transfers,
-            relief,
-            institutional_payroll_sparks: payroll,
         })
     }
 
@@ -5727,17 +5729,29 @@ fn boundary_exchange(
             "road trip number overflow",
         )
     })?;
-    let mut staged = world.clone();
+    let parties: Vec<&ActorId> = party.members.iter().chain([&party.leader]).collect();
+    let receipt =
+        world.all_or_nothing(&parties, |world| exchange_cargo(party, world, next_trip))?;
+    party.state.trip_number = next_trip;
+    party.state.phase = PartyPhase::StagedOutsideGate;
+    Ok(receipt)
+}
+
+fn exchange_cargo(
+    party: &RoadParty,
+    world: &mut World,
+    next_trip: u64,
+) -> Result<BoundaryExchangeReceipt, crate::InventoryError> {
     let mut lines = Vec::new();
     let mut cash_in_sparks = 0u64;
     let mut cash_out_sparks = 0u64;
 
     // Member order and item-id order make the off-map delivery deterministic.
     for member in &party.members {
-        let mut ids = staged.characters[member].holds().to_vec();
+        let mut ids = world.characters[member].holds().to_vec();
         ids.sort();
         for item_id in ids {
-            let Some(item) = staged.items.get(&item_id).cloned() else {
+            let Some(item) = world.items.get(&item_id).cloned() else {
                 continue;
             };
             if !party
@@ -5747,7 +5761,7 @@ fn boundary_exchange(
             {
                 continue;
             }
-            staged.consume_item_quantity(member, &item_id, item.quantity)?;
+            world.consume_item_quantity(member, &item_id, item.quantity)?;
             lines.push(format!(
                 "boundary_unload: party {}, trip {next_trip}, owner {member}, item {item_id}, kind {}, quantity {}",
                 party.id, item.kind, item.quantity
@@ -5756,7 +5770,7 @@ fn boundary_exchange(
     }
     for member in &party.members {
         let target = party.wallet_floats[member];
-        let (cash_in, cash_out) = staged.settle_wallet_exact(
+        let (cash_in, cash_out) = world.settle_wallet_exact(
             member,
             target,
             &format!("road:{}:{next_trip}:wallet:{member}", party.id),
@@ -5781,7 +5795,7 @@ fn boundary_exchange(
         }
     }
     for (slot, stock) in party.manifest.iter().enumerate() {
-        let item_id = staged.add_stock(
+        let item_id = world.add_stock(
             &party.leader,
             stock,
             &format!("road:{}:{next_trip}:manifest:{slot}", party.id),
@@ -5791,10 +5805,7 @@ fn boundary_exchange(
             party.id, party.leader, stock.kind, stock.quantity
         ));
     }
-    staged.touch_public_state();
-    *world = staged;
-    party.state.trip_number = next_trip;
-    party.state.phase = PartyPhase::StagedOutsideGate;
+    world.touch_public_state();
     Ok(BoundaryExchangeReceipt {
         lines,
         cash_in_sparks,
@@ -7481,10 +7492,10 @@ fn try_purchase(round: &mut Round, world: &mut World, s: usize, buyer: &ActorId)
         buyer,
         world.event_sequence + 1
     );
-    let mut staged = world.clone();
-    if conjure {
-        staged
-            .add_stock(
+    // No bowl is left on the board if the sale of it falls through.
+    let sale = world.all_or_nothing(&[buyer, &vendor], |world| {
+        if conjure {
+            world.add_stock(
                 &vendor,
                 &StockSpec {
                     kind: matcher.kind.clone(),
@@ -7492,11 +7503,9 @@ fn try_purchase(round: &mut Round, world: &mut World, s: usize, buyer: &ActorId)
                     quantity: 1,
                 },
                 &format!("{operation}:pot"),
-            )
-            .ok()?;
-    }
-    let receipt = staged
-        .market_sale(
+            )?;
+        }
+        world.market_sale(
             buyer,
             &vendor,
             &[MarketRequestLine {
@@ -7506,9 +7515,9 @@ fn try_purchase(round: &mut Round, world: &mut World, s: usize, buyer: &ActorId)
             price,
             &operation,
         )
-        .ok()?;
+    });
+    let receipt = sale.ok()?;
     let bought_id = receipt.lines.first()?.destination_item_id.clone();
-    *world = staged;
 
     let stock_left: u32 = trade
         .listings
@@ -9222,7 +9231,7 @@ fn decide_with_clock(
     let apart = leg.is_some_and(|leg| round.stands_apart(nav, id, leg.at));
     let allowed = |target| {
         let open = |space: hangman::Space| space.allows(nav, position, target);
-        local(target).is_none_or(open) && (!apart || round.is_free(world, id, target))
+        local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))
     };
     // Whoever goes to the very point stays near enough not to be called back at once.
     let reach = match apart {

@@ -120,7 +120,7 @@ pub(crate) struct RoofedExtension {
     /// The colour of the light of the lanterns.
     #[uniform(100)]
     pub lanterns: Vec4,
-    /// The colour of the day in the arch, as much of it as there is now.
+    /// The colour of the day in the arch, as much of it as there is now, and how much that is.
     #[uniform(100)]
     pub day: Vec4,
 }
@@ -138,21 +138,22 @@ const MIDDLE: Vec3 = vec3(-158.0, 0.0, 5.0);
 /// Up to here a thing stands on the ground, and from there on it hangs in the house.
 const STANDS: [f32; 2] = [1.0, 2.3];
 
-const LANTERN: LinearRgba = LinearRgba::rgb(1.0, 0.70, 0.40);
-const DAY: LinearRgba = LinearRgba::rgb(0.70, 0.85, 1.0);
+const LANTERN: LinearRgba = LinearRgba::rgb(1.0, 0.78, 0.54);
+const DAY: LinearRgba = LinearRgba::rgb(0.74, 0.87, 1.0);
 /// Where a lantern burns, its lumens and its reach. `scripts/gaunt/lamps.py` has the same,
 /// for the light that is thrown back. The camera is set for the street at noon.
 const LANTERNS: [(Vec3, f32, f32); 4] = [
-    (vec3(-156.52, 2.02, -3.05), 900_000.0, 9.0),
-    (vec3(-160.52, 1.84, -6.00), 550_000.0, 7.0),
+    (vec3(-156.36, 1.98, -3.42), 380_000.0, 9.0),
+    (vec3(-160.70, 1.72, -6.86), 420_000.0, 7.0),
     (vec3(-157.42, 2.62, 8.2), 1_600_000.0, 10.0),
     (vec3(-157.62, 2.62, 25.2), 1_200_000.0, 8.0),
 ];
-/// The day that falls in through the arch: from where, to where, and its lumens at noon.
+/// The day that falls in through the arch: from where, to where, and its lumens at noon. It
+/// is low, so that the wet floor shines near the arch and not at the feet of who comes.
 const DAYLIGHT: (Vec3, Vec3, f32) = (
-    vec3(-160.05, 2.7, -15.2),
-    vec3(-158.9, 0.0, -6.5),
-    5_500_000.0,
+    vec3(-160.05, 1.10, -15.2),
+    vec3(-158.9, 0.0, -9.5),
+    2_000_000.0,
 );
 
 pub(super) fn install(app: &mut App) {
@@ -346,12 +347,24 @@ fn surface(assets: &AssetServer, name: &str) -> (StandardMaterial, &'static str)
             },
             "Gaunt Passage masonry",
         ),
+        // The wall of the house goes on round the arches, so this is as `create_materials`
+        // has its stone. The corners have the colour of the house.
+        "field" => (
+            StandardMaterial {
+                base_color: Color::srgb(0.72, 0.69, 0.65),
+                base_color_texture: colours("textures/ombreval_fieldstone.png"),
+                ..plain(0.91, 0.28)
+            },
+            "Gaunt Passage outer wall",
+        ),
         "floor" => (
             StandardMaterial {
                 base_color_texture: colours("textures/gaunt_floor.ktx2"),
                 normal_map_texture: relief("textures/gaunt_floor_relief.ktx2"),
                 metallic_roughness_texture: relief("textures/gaunt_floor_wet.ktx2"),
-                ..plain(1.0, 0.5)
+                // By the openings it has the blue of the sky.
+                base_color: Color::linear_rgb(1.0, 0.94, 0.85),
+                ..plain(1.0, 0.4)
             },
             "Gaunt Passage setts",
         ),
@@ -378,12 +391,12 @@ fn surface(assets: &AssetServer, name: &str) -> (StandardMaterial, &'static str)
             "Gaunt Passage sacks",
         ),
         "plain" => (plain(0.55, 0.4), "Gaunt Passage salt"),
-        "iron" => (plain(0.5, 0.5), "Gaunt Passage ironwork"),
+        "iron" => (plain(0.75, 0.4), "Gaunt Passage ironwork"),
         "glass" => (
             StandardMaterial {
-                base_color: Color::linear_rgb(0.3, 0.2, 0.1),
+                base_color: Color::linear_rgb(0.02, 0.015, 0.01),
                 emissive: LinearRgba::rgb(9.0, 4.4, 1.3),
-                ..plain(0.3, 0.4)
+                ..plain(0.4, 0.1)
             },
             "Gaunt Passage lantern glass",
         ),
@@ -404,11 +417,14 @@ fn furnish(
     for batch in unpack() {
         let (base, name) = surface(&assets, batch.name);
         // The walls and the roof keep the sun out. All else is in their shade.
-        let casts = matches!(batch.name, "stone" | "slate");
+        let casts = matches!(batch.name, "stone" | "field" | "slate");
         let far = if casts { 420.0 } else { 150.0 };
+        // The wall of the house is lifted as one, and this goes on in it.
+        let bends = batch.name != "field";
+        let rise = rise.as_ref().filter(|_| bends);
         let mut part = commands.spawn((
             Name::new(name),
-            Mesh3d(meshes.add(batch.mesh(|at| rise.as_ref().map_or(0.0, |rise| rise.at(at))))),
+            Mesh3d(meshes.add(batch.mesh(|at| rise.map_or(0.0, |rise| rise.at(at))))),
             MeshMaterial3d(materials.add(Roofed {
                 base,
                 extension: RoofedExtension {
@@ -449,10 +465,10 @@ fn furnish(
         SpotLight {
             color: DAY.into(),
             intensity: lumens,
-            range: 24.0,
+            range: 20.0,
             radius: 0.3,
             inner_angle: 0.35,
-            outer_angle: 0.75,
+            outer_angle: 0.85,
             shadow_maps_enabled: false,
             contact_shadows_enabled: false,
             ..default()

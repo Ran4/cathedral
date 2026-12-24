@@ -70,6 +70,22 @@ fn sound(name: &str, mesh: &crate::city::MeshData) {
     }
 }
 
+/// The orders of the main door are narrower than the saints in them. What does not fit has to
+/// end in the wall beside the outermost, not come out through its face.
+#[test]
+fn the_saints_of_the_main_door_do_not_come_through_the_wall_beside_it() {
+    let works = carved();
+    let edge = DOOR.half + ORDERS as f32 * ORDER.x;
+    let mut within = 0;
+    for &[x, y, z] in &works.fine.mesh.positions {
+        if (edge..edge + 0.8).contains(&x.abs()) && (2.15..4.6).contains(&y) && z > 80.6 {
+            assert!(z < PORCH - 0.02, "through the wall at {x} {y} {z}");
+            within += 1;
+        }
+    }
+    assert!(within > 50, "{within}");
+}
+
 /// How far out from the axis the church may stand at the height of people: the old faces
 /// of its walls and a hand's breadth or two more.
 fn reach(z: f32) -> f32 {

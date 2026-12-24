@@ -1,9 +1,7 @@
 use super::*;
 
 // Model forward is -Z. A positive waist pitch lays the shoulders back.
-// These are the dimensions of the shoulder ring in torso_mesh.
 const PITCH: f32 = 0.305;
-const SHOULDER: Vec2 = Vec2::new(0.352, 0.096);
 
 #[derive(Clone, Copy, Default)]
 struct Leg {
@@ -23,9 +21,10 @@ pub(in crate::smart_actors::body) struct Frame {
     check_at: f64,
     pub(super) right: bool,
     duration: f32,
-    gear: Headgear,
-    /// How far this head reaches behind the joint of its neck, hair and all.
-    back: f32,
+    /// How far the chin comes forward for what is behind the head.
+    chin: f32,
+    /// What meets the wall: height over the waist and depth, in the chest's own measure.
+    pub(super) shoulder: Vec2,
     leaving: bool,
     fold: f32,
     weight: f32,
@@ -47,8 +46,8 @@ impl Frame {
             check_at: 0.,
             right: hash01(seed, 51) < 0.5,
             duration: 1.12 + 0.23 * hash01(seed, 52),
-            gear: look.headgear,
-            back: heads::landmarks(face_index(look)).back,
+            chin: chin(look),
+            shoulder: figures::shoulder(look, PITCH),
             leaving: false,
             fold: 0.,
             weight: 0.,
@@ -132,7 +131,8 @@ impl Frame {
         let chest = rest.torso.scale;
         let (sin, cos) = PITCH.sin_cos();
         // Scale occurs before the waist rotates and again at the hips.
-        let depth = hip * (SHOULDER.x * chest.y * sin + SHOULDER.y * chest.z * cos);
+        let depth =
+            hip * (self.shoulder.x * chest.y * sin + self.shoulder.y * chest.z * cos);
         let at = root
             .translation
             .xz()
@@ -187,16 +187,7 @@ impl Frame {
         let floor = (root.translation.y + GROUND_Y).lerp(ground, back);
         self.body.translation = vec3(at.x, floor - GROUND_Y + (height + GROUND_Y) * stature, at.y);
 
-        // The chin comes forward over the collar. A felt brim and a hood
-        // both need more room behind the head than bare hair does, and
-        // among the bare heads a woman's knot of hair needs the most.
-        let chin = match self.gear {
-            Headgear::Brim | Headgear::KettleHelm => 0.146,
-            Headgear::Hood => 0.116,
-            Headgear::Coif => 0.087,
-            Headgear::None => (self.back - 0.026).max(0.087),
-        };
-        self.head = vec3(0., -0.035, -chin) * self.brace;
+        self.head = vec3(0., -0.035, -self.chin) * self.brace;
         let neck = rest.head.translation + self.head;
         let shift = rest.pelvis.scale
             * (Quat::from_rotation_x(PITCH * self.brace) * (neck * chest)
@@ -286,6 +277,21 @@ impl Frame {
                     .with_scale(vec3(1., stretch, 1.)),
             );
         }
+    }
+}
+
+/// The chin comes forward over the collar. A felt brim and loose cloth both need more
+/// room behind the head than bare hair does, and among the bare heads a woman's knot of
+/// hair needs the most.
+fn chin(look: &AppearanceSnapshot) -> f32 {
+    use heads::Hat::*;
+    match heads::Hat::of(look) {
+        Some(Brim | Kettle) => 0.146,
+        Some(Knotted | Wrapped) => 0.105,
+        Some(Hood) => 0.116,
+        Some(Coif) => 0.087,
+        // How far this head reaches behind the joint of its neck, hair and all.
+        None => (heads::landmarks(face_index(look)).back - 0.026).max(0.087),
     }
 }
 

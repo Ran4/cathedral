@@ -483,8 +483,8 @@ fn the_level_city_walks_as_it_did() {
     assert!(game.app.world().get_resource::<Streets>().is_none());
     assert_eq!(game.at(), PLAYER_SPAWN);
     let shut = SolidBox {
-        min: Vec3::new(-6.0, 0.0, 99.0),
-        max: Vec3::new(6.0, 2.5, 99.5),
+        min: Vec3::new(-6.0, 0.0, PLAYER_SPAWN.z + 4.0),
+        max: Vec3::new(6.0, 2.5, PLAYER_SPAWN.z + 4.5),
     };
     game.app.world_mut().spawn((
         DynamicBarrier {

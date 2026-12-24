@@ -229,7 +229,7 @@ def main() -> None:
     if len(options.sessions) > 2:
         parser.error("one session, or two to compare")
 
-    stages, systems = [], []
+    stages, between, systems = [], [], []
     for session in options.sessions:
         table, windows = read(session, options.place)
         if not windows:
@@ -253,6 +253,10 @@ def main() -> None:
         stages.append(
             mean([(w["frames"], {k: [ms] for k, ms in w["stages"].items()}) for w in windows])
         )
+        if all("between" in window for window in windows):
+            between.append(
+                mean([(w["frames"], {k: [ms] for k, ms in w["between"].items()}) for w in windows])
+            )
         if table:
             who = labels(table, options.program)
             systems.append(
@@ -261,6 +265,8 @@ def main() -> None:
     if systems and len(systems) < len(options.sessions):
         print("Only one of them timed its systems, which costs a little: do not compare.")
     show("ms a frame by schedule", stages, 0, options.rows)
+    if len(between) == len(options.sessions):
+        show("of that between frames", between, 0, options.rows)
     if len(systems) == len(options.sessions):
         columns = "wall, its own processor, runs"
         show(f"ms a frame by system ({columns}), by the wall clock", systems, 0, options.rows)

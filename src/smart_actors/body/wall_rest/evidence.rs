@@ -60,7 +60,7 @@ fn capture(
             let gap = |p: Vec3| (p.xz() - f.wall.point).dot(f.wall.out);
             let sole = |i: usize, z| point(rig.feet[i], vec3(0., -FOOT_HEIGHT, z));
             [
-                gap(point(rig.torso, vec3(0., 0.352, 0.096))),
+                gap(point(rig.torso, f.shoulder.extend(0.).zxy())),
                 gap(sole(up, 0.058)),
                 gap(sole(up, -0.168)),
                 sole(down, 0.).y - f.wall.ground,

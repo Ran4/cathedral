@@ -69,64 +69,14 @@ pub(super) fn wimple() -> Mesh {
     veil.with_computed_area_weighted_normals()
 }
 
-// The carrying pose exposes the outsides of both bent joints. Round
-// the ends about the actual pivots and trace the lofts from low to high
-// so back-face culling keeps the side closest to the viewer.
-fn rounded_limb(rings: &[Ring]) -> Mesh {
-    let mut mesh = loft(rings, LIMB_SECTORS, Caps::NONE, CLOTH_TILE_M);
-    // At a closed end the ring has no tangent. The upper end already
-    // gets loft's +Y fallback, the lower one must face down.
-    if let Some(VertexAttributeValues::Float32x3(normals)) =
-        mesh.attribute_mut(Mesh::ATTRIBUTE_NORMAL)
-    {
-        normals[..=LIMB_SECTORS].fill(Vec3::NEG_Y.to_array());
-    }
-    mesh
-}
-
-pub(super) fn sleeve() -> Mesh {
-    rounded_limb(&[
-        Ring::new(ELBOW_Y - 0.042, 0.0, 0.0),
-        Ring::new(ELBOW_Y - 0.030, 0.030, 0.029),
-        Ring::new(ELBOW_Y, 0.042, 0.041),
-        Ring::new(-0.190, 0.047, 0.046),
-        Ring::new(-0.080, 0.053, 0.052),
-        Ring::new(-0.005, 0.055, 0.054),
-        Ring::new(0.030, 0.036, 0.036),
-        Ring::new(0.044, 0.0, 0.0),
-    ])
-}
-
-pub(super) fn forearm() -> Mesh {
-    rounded_limb(&[
-        Ring::new(WRIST_Y - 0.027, 0.0, 0.0),
-        Ring::new(WRIST_Y - 0.019, 0.021, 0.019),
-        Ring::new(WRIST_Y, 0.029, 0.026),
-        Ring::new(-0.150, 0.037, 0.036),
-        Ring::new(-0.055, 0.047, 0.045),
-        Ring::new(0.000, 0.043, 0.042),
-        Ring::new(0.030, 0.030, 0.029),
-        Ring::new(0.042, 0.0, 0.0),
-    ])
-}
-
+/// A hand that lies flat along the cloth.
 pub(super) fn palm(side: f32) -> Mesh {
-    // Local +Z is the back of the hand. Keep the curl shallow because
-    // the lower hand runs lengthwise along the cloth half-way up.
-    let hand = rounded_limb(&[
-        Ring::new(-0.162, 0.0, 0.0).at(0.0, -0.012),
-        Ring::new(-0.151, 0.025, 0.013).at(0.0, -0.008),
-        Ring::new(-0.120, 0.037, 0.020).boxy(3.0).at(0.0, -0.003),
-        Ring::new(-0.075, 0.040, 0.023).boxy(3.2),
-        Ring::new(-0.030, 0.036, 0.025).boxy(3.0),
-        Ring::new(0.000, 0.029, 0.025).boxy(2.6),
-        Ring::new(0.018, 0.021, 0.018),
-        Ring::new(0.026, 0.0, 0.0),
-    ]);
-    let thumb = oval(Vec3::ZERO, Vec3::new(0.015, 0.034, 0.014))
-        .rotated_by(Quat::from_rotation_z(side * 0.62) * Quat::from_rotation_x(-0.30))
-        .translated_by(Vec3::new(side * 0.042, -0.049, -0.005));
-    merge_meshes([hand, thumb])
+    let side = if side < 0.0 {
+        BodySide::Left
+    } else {
+        BodySide::Right
+    };
+    figures::busy_hand(figures::Doing::Holding, side)
 }
 
 const WRAP: [Ring; 9] = [
@@ -230,35 +180,47 @@ pub(super) fn swaddle() -> Mesh {
 /// is worked into each end. The matching back makes her office legible
 /// from behind the group as well as from the west doors.
 pub(super) fn stole() -> Mesh {
+    // Height over the waist, then how far out her cape stands before and
+    // behind. The panels hang straight where it ends.
+    const DRAPE: [(f32, f32, f32); 9] = [
+        (0.020, 0.108, 0.100),
+        (0.125, 0.114, 0.108),
+        (0.195, 0.124, 0.122),
+        (0.248, 0.131, 0.127),
+        (0.300, 0.110, 0.122),
+        (0.345, 0.082, 0.110),
+        (0.385, 0.046, 0.090),
+        (0.415, 0.012, 0.052),
+        (0.428, -0.014, 0.018),
+    ];
     let mut pieces = vec![];
     for side in [-1.0, 1.0] {
         for face in [-1.0, 1.0] {
             let strip = |width: f32, offset: f32| {
-                let section = |y, x: f32, z: f32| {
+                let rings = DRAPE.map(|(y, front, back)| {
+                    let z = if face < 0.0 { front } else { back };
                     Ring::new(y, width, 0.005)
                         .boxy(5.0)
-                        .at(side * x, face * (z + offset))
+                        .at(side * 0.087, face * (z + offset))
+                });
+                let mut strip = loft(&rings, 12, Caps::BOTH, 0.2);
+                // Across the shoulder it slopes as the shoulder does.
+                let Some(VertexAttributeValues::Float32x3(points)) =
+                    strip.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+                else {
+                    unreachable!()
                 };
-                loft(
-                    &[
-                        section(0.020, 0.085, 0.178),
-                        section(0.125, 0.092, 0.154),
-                        section(0.248, 0.094, 0.151),
-                        section(0.345, 0.090, 0.124),
-                        section(0.395, 0.085, 0.073),
-                        section(0.404, 0.085, 0.000),
-                    ],
-                    12,
-                    Caps::BOTH,
-                    0.2,
-                )
+                for [x, y, _] in points {
+                    *y -= 0.8 * (x.abs() - 0.087) * smoothstep(0.25, 0.40, *y);
+                }
+                strip.with_computed_area_weighted_normals()
             };
             pieces.push(([220, 158, 66], strip(0.037, 0.0)));
             pieces.push(([44, 77, 82], strip(0.026, 0.003)));
             pieces.push((
                 FLAX,
                 oval(
-                    Vec3::new(side * 0.087, 0.063, face * 0.177),
+                    Vec3::new(side * 0.087, 0.063, face * if face < 0.0 { 0.116 } else { 0.109 }),
                     Vec3::new(0.010, 0.025, 0.006),
                 ),
             ));

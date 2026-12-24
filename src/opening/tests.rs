@@ -1,4 +1,4 @@
-use bevy::time::TimeUpdateStrategy;
+use bevy::{core_pipeline::blit::BlitPlugin, shader::ShaderLoader, time::TimeUpdateStrategy};
 
 use super::*;
 use crate::fonts::CathedralFontsPlugin;
@@ -144,6 +144,29 @@ fn in_the_dark_the_camera_takes_in_the_whole_city_and_shows_none_of_it() {
     frames(&mut app, QUIET_FRAMES);
     assert!(!opening(&app).is_dark());
     assert_eq!(eyes(&mut app), (false, 0.0, true));
+}
+
+/// The path is the renderer's own. If it moved, the title would come late again, and only
+/// the first start of a new version would show it.
+#[test]
+fn what_lays_the_first_frame_on_the_window_is_read_before_it() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Shader>()
+        .init_asset_loader::<ShaderLoader>()
+        .add_plugins(BlitPlugin);
+    let shader = read_early(app.world().resource::<AssetServer>()).0;
+    let started = Instant::now();
+    while app
+        .world()
+        .resource::<Assets<Shader>>()
+        .get(&shader)
+        .is_none()
+    {
+        assert!(started.elapsed() < Duration::from_secs(20), "{shader:?}");
+        std::thread::sleep(Duration::from_millis(5));
+        app.update();
+    }
 }
 
 #[test]

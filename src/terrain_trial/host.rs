@@ -14,6 +14,7 @@ use super::{
 };
 use crate::{
     city::{
+        gator,
         gaunt::Roofed,
         terrain_trial::{self as city, View},
     },
@@ -427,7 +428,13 @@ fn textures(world: &World) -> bool {
     let plain = world.resource::<Assets<StandardMaterial>>().iter();
     let glass = world.resource::<Assets<WindowGlassMaterial>>().iter();
     let roofed = world.resource::<Assets<Roofed>>().iter();
-    plain
+    let loaded = |image: &Handle<Image>| match server.get_load_state(image.id()) {
+        // Pictures made in memory have no load to wait for.
+        None | Some(LoadState::Loaded) => true,
+        Some(LoadState::Failed(error)) => panic!("{:?}: {error}", image.path()),
+        Some(_) => false,
+    };
+    let standard = plain
         .map(|(_, material)| material)
         .chain(glass.map(|(_, material)| &material.base))
         .chain(roofed.map(|(_, material)| &material.base))
@@ -441,13 +448,9 @@ fn textures(world: &World) -> bool {
             ]
             .into_iter()
             .flatten()
-            .all(|image| match server.get_load_state(image.id()) {
-                // Pictures made in memory have no load to wait for.
-                None | Some(LoadState::Loaded) => true,
-                Some(LoadState::Failed(error)) => panic!("{:?}: {error}", image.path()),
-                Some(_) => false,
-            })
-        })
+            .all(loaded)
+        });
+    standard && gator::pictures(world).iter().all(loaded)
 }
 
 /// Never shown, never focused, and never holding anybody's pointer.

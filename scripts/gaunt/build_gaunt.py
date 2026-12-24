@@ -18,16 +18,29 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import plan as P  # noqa: E402
-from lamps import DAYLIGHT, FILL, LAMPS  # noqa: E402
+from lamps import DAYLIGHT, DAY_FILL, FILL, LAMPS  # noqa: E402
 from shapes import Batch, unit  # noqa: E402
 
 OUT = HERE.parents[1] / "assets/places/gaunt.bin"
 FOOT = -0.45                # walls go down so far, for the ground is not level everywhere
-OAK, DARK = (0.62, 0.52, 0.42), (0.40, 0.33, 0.27)
-GREY = np.array([2.7, 2.75, 2.75])      # wood that has stood in salt and weather
+OAK, DARK = (1.20, 1.22, 1.26), (0.62, 0.61, 0.62)
+GREY = np.array([2.6, 3.0, 3.6])      # wood that has stood in salt and weather
 IRON = (0.050, 0.048, 0.046)
+SOOT = (0.012, 0.011, 0.010)            # the iron of a lantern
+
+
+def house_tint(name):
+    """The colour of the stone of a house, as `building_tint` and `house_stone` have it."""
+    code = 2166136261
+    for c in name.encode():
+        code = (code ^ c) * 16777619 & 0xffffffff
+    value, warmth = 0.86 + code % 61 / 60 * 0.20, 0.965 + (code >> 8) % 41 / 40 * 0.07
+    return 3.5 * np.array([value * warmth, value, value / warmth])
+
+
+HOUSE_TINT = house_tint("named_gaunt_house")
 UP = np.array([0.0, 1, 0])
-b = {name: Batch(name) for name in ("salt", "stone", "floor", "timber", "slate", "cloth", "plain", "iron", "glass")}
+b = {name: Batch(name) for name in ("salt", "stone", "field", "floor", "timber", "slate", "cloth", "plain", "iron", "glass")}
 rng = np.random.default_rng(77)
 
 
@@ -60,40 +73,52 @@ def semicircle(half, rise, n=22):
     return np.stack([radius * np.sin(turn), radius * np.cos(turn) - (radius - rise)], 1), radius, rise - radius
 
 
-def arch(middle, along, half, spring, rise, faces, sides, y_top, ring=0.36, legs=(True, True), seed=0, stones=17):
+def arch(middle, along, half, spring, rise, faces, sides, y_top, ring=0.36, legs=(True, True), seed=0, stones=17, street=None):
     """A wall with an arch in it. `middle` (x, z) of the opening, `along` a unit vector;
-    `faces` two offsets across the wall; `sides` how far the wall goes from the middle."""
+    `faces` two offsets across the wall; `sides` how far the wall goes from the middle.
+    `street` is the face that goes on in the wall of the house: which one, how far it goes to
+    each side, and where along the wall of the plan a place is."""
     along = unit((along[0], 0, along[1]))
     through = np.cross(along, UP)
     mid = np.array([middle[0], 0, middle[1]], float)
     curve, radius, centre = semicircle(half, rise)
     r = np.random.default_rng(seed)
     at = lambda u, y, d: mid + along * u + UP * y + through * d
+    def sheet(uu, yy, d, sign, outer):
+        p = at(uu[..., None], yy[..., None], d)
+        if outer:       # as `add_wall_face_with_holes` and `grime_shade` have it in src/city/mod.rs
+            shade = 0.74 + 0.26 * np.clip(yy / 2.8, 0, 1)
+            b["field"].grid(p, np.stack([street[2](p) / 7, yy / 7], -1), through * sign, shade[..., None] * HOUSE_TINT)
+        else:
+            b["stone"].grid(p, np.stack([uu / 5, -yy / 5], -1), through * sign)
     for d, sign in zip(faces, (-1, 1)):
-        for u0, u1 in ((-sides[0], -half), (half, sides[1])):
+        outer = street is not None and sign == street[0]
+        reach = street[1] if outer else sides
+        for u0, u1 in ((-reach[0], -half), (half, reach[1])):
             if u1 - u0 > 0.02:
                 n = max(2, int((u1 - u0) / 0.25) + 1)
                 uu, yy = np.meshgrid(np.linspace(u0, u1, n), np.linspace(FOOT, y_top, 18), indexing="ij")
-                b["stone"].grid(at(uu[..., None], yy[..., None], d), np.stack([uu / 5, -yy / 5], -1), through * sign)
+                sheet(uu, yy, d, sign, outer)
         lo = spring + curve[:, 1]
         k = np.linspace(0, 1, 5)
         yy = lo[:, None] + (y_top - lo)[:, None] * k
         uu = np.repeat(curve[:, :1], 5, 1)
-        b["stone"].grid(at(uu[..., None], yy[..., None], d), np.stack([uu / 5, -yy / 5], -1), through * sign)
+        sheet(uu, yy, d, sign, outer)
+        cool = np.array([0.92, 1.0, 1.16]) if outer else 1.0        # among grey stone, greyer
         # The ring of cut stones stands a little out from the rubble.
-        proud = d + sign * 0.045
+        proud = d + sign * 0.022
         end = np.arcsin(min(1.0, half / radius)) if rise <= half else np.pi / 2
         cuts = np.linspace(-end, end, stones + 1)
         for i in range(stones):
             t0, t1 = cuts[i] + 0.006 / radius, cuts[i + 1] - 0.006 / radius
             deep = ring * (1.12 if i == stones // 2 else r.uniform(0.90, 1.05))
-            tint = r.uniform(0.80, 1.12) * np.array([1.05, 1.0, 0.92])
+            tint = r.uniform(0.80, 1.12) * np.array([1.05, 1.0, 0.92]) * cool
             q = [(np.sin(t) * w, spring + centre + np.cos(t) * w) for t, w in ((t0, radius - 0.012), (t1, radius - 0.012), (t1, radius + deep), (t0, radius + deep))]
             push = proud + sign * r.uniform(-0.008, 0.012)
             front = [at(u, y, push) for u, y in q]
             back = [at(u, y, d - sign * 0.05) for u, y in q]
             shift = r.uniform(0, 1, 2)
-            uv = [(u / 5 * 0.35 + shift[0], -y / 5 * 0.35 + shift[1]) for u, y in q]
+            uv = [(u / 14 + shift[0], -y / 14 + shift[1]) for u, y in q]
             b["stone"].facet(front, through * sign, uv, tint)
             core = np.mean(front, 0)
             for j in range(4):
@@ -104,9 +129,9 @@ def arch(middle, along, half, spring, rise, faces, sides, y_top, ring=0.36, legs
             while leg and y0 < spring - 0.05:
                 high = min(r.uniform(0.24, 0.36), spring - y0)
                 wide = 0.42 if i % 2 else 0.27
-                tint = r.uniform(0.80, 1.10) * np.array([1.04, 1.0, 0.93])
+                tint = r.uniform(0.80, 1.10) * np.array([1.04, 1.0, 0.93]) * cool
                 b["stone"].block(at(u * (half - 0.012 + wide / 2), y0 + high / 2, d + sign * 0.0), (along, UP, through),
-                                 (wide / 2, high / 2 - 0.006, 0.045 + r.uniform(0, 0.01)), 14.0, tint, 0.012, 0.004, int(r.integers(1e6)))
+                                 (wide / 2, high / 2 - 0.006, 0.016 + r.uniform(0, 0.01)), 14.0, tint, 0.012, 0.004, int(r.integers(1e6)))
                 y0, i = y0 + high, i + 1
     # Inside the opening.
     path = np.concatenate([[(-half, FOOT)], [(-half, spring * 0.5)], np.stack([curve[:, 0], curve[:, 1] + spring], 1),
@@ -115,7 +140,7 @@ def arch(middle, along, half, spring, rise, faces, sides, y_top, ring=0.36, legs
     d = np.linspace(faces[0], faces[1], 6)
     p = np.array([[at(u, y, k) for k in d] for u, y in path])
     n_up = np.array([0, spring * 0.6, 0]) + mid
-    uv = np.stack(np.meshgrid(run / 5, d / 5, indexing="ij"), -1)
+    uv = np.stack(np.meshgrid(run / 5, d / 5, indexing="ij")[::-1], -1)       # its courses go in under the arch
     for i in range(len(path) - 1):
         q = [p[i], p[i + 1]]
         inward = np.array(n_up + through * np.mean(faces)) - (p[i][2] + p[i + 1][2]) / 2
@@ -131,7 +156,7 @@ def walls():
     b["salt"].grid(p, np.stack([np.repeat(u[:, None], 50, 1), 1 - up / P.SALT_ARC], -1), (-1, 0, 0))
     z = np.linspace(P.SALT[1], P.BACK_Z, 170)
     p, up = P.right_wall(z, 26)
-    b["stone"].grid(p, np.stack([np.repeat(z[:, None] / 3.3, 26, 1), -up / 3.3], -1), (-1, 0, 0))
+    b["stone"].grid(p, np.stack([np.repeat(z[:, None] / 3.0, 26, 1), -up / 3.0], -1), (-1, 0, 0))
     # The wing on the left, with a cellar door, and the pier that joins it to the next house.
     top = P.HOUSE
     door = (5.35, 6.45, FOOT, 1.98)
@@ -157,6 +182,7 @@ def walls():
         w = (z1 - z0) / 5
         b["timber"].block((back + 0.02, (FOOT + door[3]) / 2, z0 + w * (i + 0.5)), np.eye(3), (0.03, (door[3] - FOOT) / 2, w / 2 - 0.004), 2.4,
                           np.array(OAK) * rng.uniform(0.75, 1.0), 0.008, 0.002, 40 + i)
+    b["timber"].facet([(back - 0.02, FOOT, z0), (back - 0.02, FOOT, z1), (back - 0.02, door[3], z1), (back - 0.02, door[3], z0)], (1, 0, 0), [(0, 0)] * 4, (0.1, 0.1, 0.1))
     for y in (0.35, 1.10, 1.70):
         b["iron"].block((back + 0.055, y, (z0 + z1) / 2 - 0.08), np.eye(3), (0.008, 0.028, (z1 - z0) / 2 - 0.12), 1, IRON, 0.003)
     b["iron"].rope([(back + 0.07 + 0.03 * np.sin(t), 1.02 - 0.07 * np.cos(t), z1 - 0.2 + 0.07 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 13)], 0.009, 1, IRON, 5, True)
@@ -164,10 +190,11 @@ def walls():
     b["timber"].beam((P.LEFT + 0.02, door[3] + 0.10, z0 - 0.28), (P.LEFT + 0.02, door[3] + 0.10, z1 + 0.28), 0.16, 0.24, colour=OAK, seed=9)
     # The arch to the street, and the one from the yard.
     middle, half, spring = P.ARCH
-    arch((middle, 0), (1, 0), half, spring, half, (P.STREET_Z - 0.03, P.ARCH_Z), (middle + 162.0, P.RIGHT - middle), P.HOUSE, seed=21)
+    arch((middle, 0), (1, 0), half, spring, half, (P.STREET_Z, P.ARCH_Z), (middle + 162.0, P.RIGHT - middle), P.HOUSE, seed=21,
+         street=(-1, (middle - P.YARD_X - 4.9, P.YARD_X + 8.6 - middle), lambda p: p[..., 0] - P.YARD_X))
     z0, z1 = float(P.ferrant_z(P.YARD_X)) + 0.02, 27.20
-    arch((0, (z0 + z1) / 2), (0, 1), (z1 - z0) / 2, 2.35, 0.78, (-P.GATE_X, 0.03 - P.YARD_X), ((z1 - z0) / 2, P.BACK_Z + 0.06 - (z0 + z1) / 2), P.HOUSE,
-         ring=0.32, legs=(False, True), seed=22, stones=13)
+    arch((0, (z0 + z1) / 2), (0, 1), (z1 - z0) / 2, 2.35, 0.78, (-P.GATE_X, -P.YARD_X), ((z1 - z0) / 2, P.BACK_Z + 0.06 - (z0 + z1) / 2), P.HOUSE,
+         ring=0.32, legs=(False, True), seed=22, stones=13, street=(1, ((z1 - z0) / 2, 27.28 - (z0 + z1) / 2), lambda p: 32.1 - p[..., 2]))
     b["slate"].facet([(P.YARD_X - 0.12, 3.96, z0 - 0.06), (P.GATE_X + 0.12, 3.96, z0 - 0.06), (P.GATE_X + 0.12, 3.96, P.BLOCK_Z), (P.YARD_X - 0.12, 3.96, P.BLOCK_Z)],
                      UP, [(0, 0), (0.3, 0), (0.3, 0.3), (0, 0.3)])
     for x, out in ((P.YARD_X - 0.12, -1), (P.GATE_X + 0.12, 1)):
@@ -221,9 +248,14 @@ def timber():
     boards(P.LEFT - 0.6, float(P.right_x(0)) + 0.1, P.ARCH_Z - 0.02, P.COVER_Z, 60)
     boards(P.GAUNT_X, -156.6, P.COVER_Z, P.BACK_Z, 61)
     boards(P.GATE_X - 0.05, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z, 62)
-    # The house above is a shell without a floor.
+    # The house above is a shell without a floor, and the sun comes in under its eaves. These are
+    # of the stone, for the boards throw no shadow. The rooms that are painted behind the windows
+    # up there begin at 3.775, and between the boards one would see them shine.
     for x0, x1, z0, z1 in ((-162.1, P.GAUNT_X, P.STREET_Z, P.WING_Z), (P.GAUNT_X, -155.4, P.STREET_Z, P.BACK_Z + 0.2), (P.YARD_X, P.GAUNT_X, P.BLOCK_Z, P.BACK_Z + 0.2)):
-        t.facet([(x0, 3.88, z0), (x1, 3.88, z0), (x1, 3.88, z1), (x0, 3.88, z1)], -UP, [(0, 0), (1, 0), (1, 1), (0, 1)], np.array(DARK) * 0.5)
+        b["stone"].facet([(x0, SHEET, z0), (x1, SHEET, z0), (x1, SHEET, z1), (x0, SHEET, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
+    # Under the slates it is dark, or the day would show between the boards.
+    z0, z1 = P.WING_Z, P.COVER_Z + 0.15
+    b["stone"].facet([(float(P.ferrant_x(z0)) - 1.1, SHEET, z0), (P.GAUNT_X, SHEET, z0), (P.GAUNT_X, SHEET, z1), (float(P.ferrant_x(z1)) - 0.02, SHEET, z1)], -UP, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)], (0.02, 0.02, 0.02))
     # What carries the wall of the house over the room.
     t.beam((P.GAUNT_X + 0.17, 3.62, P.ARCH_Z), (P.GAUNT_X + 0.17, 3.62, 26.45), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=70, wane=0.016)
     t.beam((P.GAUNT_X + 0.34, 3.62, P.BLOCK_Z + 0.17), (P.GATE_X - 0.1, 3.62, P.BLOCK_Z + 0.17), 0.34, 0.50, colour=np.array(OAK) * 0.9, seed=71, wane=0.016)
@@ -232,8 +264,7 @@ def timber():
         t.beam((x, FOOT, z), (x, 3.45, z), 2 * half, 2 * half, colour=np.array(OAK) * rng.uniform(0.85, 1.0), up=(0, 0, 1), seed=80 + i, wane=0.010)
         b["stone"].block((x, -0.05, z), np.eye(3), (half + 0.07, 0.17, half + 0.07), 14, (0.8, 0.78, 0.72), 0.02, 0.006, 90 + i)
     x, z, _ = POSTS[0]
-    t.beam((x - 0.05, 2.15, z), (x - 1.15, P.BEAMS + 0.02, z), 0.20, 0.22, colour=OAK, seed=95, ends=False)
-    t.beam((x, 2.25, z + 0.05), (x + 0.02, P.BEAMS + 0.1, z + 1.05), 0.16, 0.18, colour=OAK, seed=96, ends=False)
+    t.beam((x - 0.04, 2.80, z), (x - 0.72, P.BEAMS + 0.02, z), 0.14, 0.16, colour=OAK, seed=95, ends=False)
     x, z, _ = POSTS[2]
     t.beam((x, 2.55, z - 0.05), (x, P.BEAMS + 0.02, z - 1.0), 0.16, 0.18, colour=OAK, seed=97, ends=False)
     t.beam((x - 0.05, 2.55, z), (x - 1.0, P.BEAMS + 0.02, z), 0.16, 0.18, colour=OAK, seed=98, ends=False)
@@ -248,8 +279,10 @@ def timber():
 
 
 BOARDS_TO_BEAM = P.BOARDS - P.BEAMS
-# x, z, half the width: by the bellies, at the end of the painted salt, at the corner, along the arcade.
-POSTS = [(-156.10, -4.35, 0.16), (-156.12, 2.05, 0.14), (-157.58, 26.32, 0.17), (-162.0, 26.30, 0.15), (-161.20, -6.10, 0.16)]
+SHEET = P.BOARDS + 0.016    # just over the highest of the boards
+# x, z, half the width: by the bellies, in the lane, at the corner, along the arcade, on the
+# left, and where the wing meets the next house.
+POSTS = [(-156.03, -4.30, 0.11), (-156.12, 2.05, 0.14), (-157.58, 26.32, 0.17), (-162.0, 26.30, 0.15), (-161.21, -6.95, 0.15), (-161.20, -6.10, 0.16)]
 
 
 # ---------------------------------------------------------------- things
@@ -258,18 +291,18 @@ def lantern(at, size, hook):
     """An iron lantern with its flame at `at`, hung from `hook`."""
     at = np.asarray(at, float)
     s, iron = size, b["iron"]
-    turn = np.linspace(0, 2 * np.pi, 7)
-    b["glass"].turned(at - UP * 0.30 * s, UP, [(0.0, 0.0), (0.115 * s, 0.0), (0.155 * s, 0.50 * s), (0.0, 0.50 * s)], 6, colour=(0.030, 0.026, 0.022))
-    b["glass"].turned(at - UP * 0.20 * s, UP, [(0.0, 0.0), (0.020 * s, 0.03 * s), (0.026 * s, 0.07 * s), (0.012 * s, 0.13 * s), (0.0, 0.17 * s)], 8, colour=(1, 1, 1))
-    b["plain"].turned(at - UP * 0.31 * s, UP, [(0.030 * s, 0.0), (0.030 * s, 0.10 * s), (0.0, 0.11 * s)], 8, colour=(0.75, 0.68, 0.52))
-    for y, r in ((-0.33, 0.150), (0.0, 0.158), (0.21, 0.185)):
+    turn = np.linspace(0, 2 * np.pi, 13)
+    # The flame alone: panes would hide it, for nothing here is seen through.
+    b["glass"].turned(at - UP * 0.115, UP, [(0.0, 0.0), (0.012, 0.012), (0.017, 0.032), (0.009, 0.066), (0.0, 0.092)], 8, colour=(1.6, 1.6, 1.6))
+    b["plain"].turned(at - UP * 0.33 * s, UP, [(0.022, 0.0), (0.022, 0.33 * s - 0.122), (0.0, 0.33 * s - 0.117)], 8, colour=(0.75, 0.68, 0.52))
+    for y, r in ((-0.33, 0.150), (-0.15, 0.160), (0.03, 0.172), (0.21, 0.185)):
         ring = [at + UP * y * s + s * r * np.array([np.cos(t), 0, np.sin(t)]) for t in turn]
-        iron.rope(ring, 0.012 * s, 1, IRON, 5, True)
+        iron.rope(ring, 0.011 * s, 1, SOOT, 5, True)
     for t in turn[:-1]:
         way = np.array([np.cos(t), 0, np.sin(t)])
-        iron.rope([at + way * 0.140 * s - UP * 0.33 * s, at + way * 0.180 * s + UP * 0.21 * s], 0.010 * s, 1, IRON, 4)
-    iron.turned(at + UP * 0.20 * s, UP, [(0.215 * s, 0.0), (0.205 * s, 0.03 * s), (0.10 * s, 0.13 * s), (0.055 * s, 0.17 * s), (0.055 * s, 0.22 * s), (0.02 * s, 0.25 * s)], 6, colour=IRON)
-    iron.turned(at - UP * 0.36 * s, UP, [(0.0, -0.02 * s), (0.10 * s, 0.0), (0.165 * s, 0.02 * s), (0.165 * s, 0.045 * s), (0.0, 0.05 * s)], 6, colour=IRON)
+        iron.rope([at + way * 0.140 * s - UP * 0.33 * s, at + way * 0.180 * s + UP * 0.21 * s], 0.009 * s, 1, SOOT, 4)
+    iron.turned(at + UP * 0.20 * s, UP, [(0.215 * s, 0.0), (0.205 * s, 0.03 * s), (0.10 * s, 0.13 * s), (0.055 * s, 0.17 * s), (0.055 * s, 0.22 * s), (0.02 * s, 0.25 * s)], 6, colour=SOOT)
+    iron.turned(at - UP * 0.36 * s, UP, [(0.0, -0.02 * s), (0.10 * s, 0.0), (0.165 * s, 0.02 * s), (0.165 * s, 0.045 * s), (0.0, 0.05 * s)], 6, colour=SOOT)
     hook = np.asarray(hook, float)
     top = at + UP * 0.45 * s
     n = max(3, int(np.linalg.norm(hook - top) / 0.05))
@@ -280,73 +313,109 @@ def lantern(at, size, hook):
         iron.rope([mid + way * 0.62 * np.cos(t) + side * 0.014 * np.sin(t) for t in np.linspace(0, 2 * np.pi, 9)], 0.004, 1, IRON, 4, True)
 
 
-def bracket(root, out, reach):
-    """A scrolled arm on a wall. Gives the point that a lantern hangs from."""
-    root, out = np.asarray(root, float), unit(out)
-    b["iron"].block(root + out * 0.015, (out, UP, np.cross(out, UP)), (0.012, 0.16, 0.035), 1, IRON, 0.004)
-    b["iron"].rope([root + UP * 0.10, root + UP * 0.12 + out * reach * 0.6, root + UP * 0.09 + out * reach], 0.013, 1, IRON, 6)
-    s = np.linspace(0, 1, 12)
-    b["iron"].rope([root - UP * 0.12 + out * reach * 0.85 * k + UP * (0.21 * k + 0.06 * np.sin(np.pi * k)) for k in s], 0.009, 1, IRON, 5)
-    c = root + UP * 0.02 + out * reach * 0.28
-    b["iron"].rope([c + (0.055 - 0.040 * k) * (np.cos(9 * k) * out + np.sin(9 * k) * UP) for k in np.linspace(0, 1, 18)], 0.007, 1, IRON, 5)
-    return root + UP * 0.08 + out * reach
-
-
-SALTED = np.array([1.20, 1.35, 1.75])       # the canvas is yellow, and salt is not
-HIDE = np.array([0.20, 0.19, 0.20])
+SALTED = np.array([1.05, 1.42, 2.85])       # the canvas is yellow, and salt is not
+HIDE = np.array([0.17, 0.18, 0.29])
 
 
 def hanging(x, z, bottom, long, wide, seed):
-    """A bag hung by its tail to drain: the brine drips from its mouth and hardens."""
+    """A hide hung by its tail to drain. It has a rolled hem and is choked with salt, and the
+    brine runs from the middle of it in threads."""
     r = np.random.default_rng(seed)
     tie = bottom + long
-    share = np.array([0, 0.03, 0.07, 0.10, 0.16, 0.30, 0.46, 0.62, 0.76, 0.87, 0.94, 0.97, 1.0, 1.05, 1.12])
-    radius = np.array([0.80, 0.97, 1.02, 0.95, 0.93, 0.96, 0.90, 0.74, 0.53, 0.33, 0.20, 0.155, 0.17, 0.26, 0.30]) * wide
-    phase, folds = r.uniform(0, 6.28, 3), int(r.integers(7, 10))
+    share = np.array([0, 0.02, 0.045, 0.06, 0.10, 0.20, 0.32, 0.46, 0.60, 0.73, 0.84, 0.92, 0.97, 1.0, 1.05, 1.12])
+    radius = np.array([0.93, 1.05, 1.05, 0.95, 0.93, 1.0, 0.99, 0.89, 0.73, 0.54, 0.36, 0.22, 0.155, 0.17, 0.27, 0.31]) * wide
+    phase, folds = r.uniform(0, 6.28, 4), int(r.integers(6, 9))
 
     def dent(t, s):
         high = s * 1.12
-        fold = np.clip((high - 0.35) / 0.5, 0, 1) * 0.16 * np.sin(folds * t + phase[0]) + 0.05 * np.sin(3 * t + phase[1] + 4 * high)
-        return 1 + fold + 0.035 * np.sin(5 * t + 9 * high + phase[2])
-    tone = HIDE * r.uniform(0.8, 1.25)
-    salt = np.clip(1 - share / 0.34, 0, 1)[:, None]**1.3
-    colour = tone * (1 - 0.72 * salt) + SALTED * 0.62 * 0.72 * salt
-    profile = np.stack([radius, share * long], 1)
-    b["cloth"].turned((x, bottom, z), unit((r.uniform(-0.04, 0.04), 1, r.uniform(-0.04, 0.04))), profile, 26, 1.1, colour, dent)
-    b["cloth"].turned((x, bottom + 0.045, z), UP, [(0.0, 0.0), (0.80 * wide, 0.0)], 18, 1.1, SALTED * 0.7)
-    for k in range(3):
-        b["cloth"].rope([np.array([x, tie - 0.03 + 0.016 * k, z]) + 0.175 * wide * np.array([np.cos(t), 0, np.sin(t)]) for t in np.linspace(0, 2 * np.pi, 13)], 0.010, 0.25, (0.42, 0.33, 0.21), 5, True)
-    b["cloth"].rope([(x, tie, z), (x + r.uniform(-0.02, 0.02), (tie + P.BOARDS) / 2, z), (x, P.BOARDS, z)], 0.013, 0.25, (0.42, 0.33, 0.21), 6)
-    for k in range(int(r.integers(9, 14))):
+        deep = 0.05 + 0.20 * np.clip((high - 0.08) / 0.55, 0, 1)
+        fold = -deep * np.abs(np.sin(0.5 * folds * t + phase[0] + 0.7 * high)) + 0.5 * deep
+        return 1 + fold + 0.07 * np.sin(2 * t + phase[1] + 3 * high) + 0.05 * np.sin(4 * t + 8 * high + phase[2])
+    tone = HIDE * r.uniform(0.85, 1.3)
+    salt = np.clip(1 - share / 0.42, 0, 1)[:, None]**1.2
+    colour = tone * (1 - 0.6 * salt) + SALTED * 0.26 * salt
+    lean = unit((r.uniform(-0.20, 0.20), 1, r.uniform(-0.20, 0.20)))
+    foot = np.array([x, tie, z]) - lean * long
+    b["cloth"].turned(foot, lean, np.stack([radius, share * long], 1), 32, 0.5, colour, dent)
+    # The lump of salt in its mouth.
+    deep = r.uniform(0.035, 0.06)
+    lump = [(0.0, -deep), (0.22 * wide, -0.95 * deep), (0.45 * wide, -0.80 * deep), (0.68 * wide, -0.25 * deep), (0.84 * wide, 0.0), (0.90 * wide, 0.03)]
+    grey = np.array([0.40, 0.385, 0.35]) * r.uniform(0.85, 1.1)
+    b["plain"].turned(foot, lean, lump, 26, 1, grey, lambda t, s: 1 + 0.22 * np.sin(3 * t + phase[3]) * np.sin(3.1 * s) + 0.14 * np.sin(7 * t + 9 * s) + 0.09 * np.sin(13 * t + 5 * s))
+    for _ in range(5):      # knobs of it round the hem
         t, w = r.uniform(0, 6.28), wide * r.uniform(0.35, 0.98)
-        length = r.uniform(0.05, 0.30) * (1.3 if k < 3 else 0.7)
-        top = np.array([x + w * np.cos(t), bottom + 0.03, z + w * np.sin(t)])
-        b["plain"].turned(top - UP * length, UP, [(0.001, 0.0), (0.0035, 0.35 * length), (0.007, 0.8 * length), (0.016, length)], 6, 1, (0.80, 0.79, 0.74))
+        k = r.uniform(0.010, 0.024)
+        b["plain"].turned(foot + np.array([w * np.cos(t), -1.4 * k, w * np.sin(t)]), UP, [(0.0, 0.0), (0.7 * k, 0.5 * k), (k, 1.4 * k), (0.7 * k, 2.4 * k)], 6, 1, grey * r.uniform(0.9, 1.3))
+    for k in range(3):
+        b["cloth"].rope([np.array([x, tie - 0.03 + 0.016 * k, z]) + 0.175 * wide * np.array([np.cos(t), 0, np.sin(t)]) for t in np.linspace(0, 2 * np.pi, 13)], 0.010, 0.25, (0.32, 0.30, 0.32), 5, True)
+    b["cloth"].rope([(x, tie, z), (x + r.uniform(-0.02, 0.02), (tie + P.BOARDS) / 2, z), (x, P.BOARDS, z)], 0.013, 0.25, (0.32, 0.30, 0.32), 6)
+    for k in range(int(r.integers(5, 8))):
+        t, w = r.uniform(0, 6.28), 0.45 * wide * r.random()**0.5
+        q = foot - lean * deep * (1 - 1.1 * w / wide) + np.array([w * np.cos(t), 0.02, w * np.sin(t)])
+        length = r.uniform(0.30, 0.52)
+        b["plain"].turned(q - UP * length, UP, [(0.0008, 0.0), (0.0016, 0.35 * length), (0.0022, 0.8 * length), (0.005, length)], 5, 1, (0.78, 0.77, 0.73))
+        for _ in range(3):      # and it falls in drops
+            length += r.uniform(0.03, 0.10)
+            b["plain"].turned(q - UP * length, UP, [(0.0, 0.0), (0.0028, 0.004), (0.0, 0.013)], 5, 1, (0.78, 0.77, 0.73))
 
 
-def sack(at, half, turn, seed, colour=(0.62, 0.54, 0.42), lie=0.0, tile=0.9):
-    """A full sack lying down, slumped, sewn flat at both ends with the corners sticking out."""
+LINEN = np.array([1.08, 1.42, 2.75])        # so the canvas is bleached and dirty, not yellow
+
+
+def sack(at, half, turn, seed, colour=LINEN * 0.6, tile=0.9, fine=(27, 25)):
+    """A full sack lying down. It sags to the sides, has creases and is drawn together at both
+    ends, so that nothing sticks out."""
     r = np.random.default_rng(seed)
-    a, s = np.meshgrid(np.linspace(0, 2 * np.pi, 27), np.linspace(-1, 1, 25), indexing="ij")
-    phase = r.uniform(0, 6.28, 5)
-    high = (1 - np.abs(s)**3.2)**0.62 + 0.03
-    wide = 0.80 + 0.20 * np.sqrt(np.clip(1 - s**2, 0, 1)) + 0.10 * np.clip(np.abs(s) - 0.82, 0, 1) / 0.18
+    a, s = np.meshgrid(np.linspace(0, 2 * np.pi, fine[0]), np.linspace(-1, 1, fine[1]), indexing="ij")
+    ph = r.uniform(0, 6.28, 8)
+    girth = np.clip(1 - np.abs(s)**2.7, 0, 1)**0.55 + 0.02
     power = lambda v, e: np.sign(v) * np.abs(v)**e
-    up, out = power(np.sin(a), 0.85) * high, power(np.cos(a), 0.80) * wide
-    fold = 0.030 * np.sin(9 * a + phase[0]) * np.clip(np.abs(s) * 1.6 - 0.6, 0, 1) + 0.05 * np.sin(2 * a + 3 * s + phase[1]) + 0.035 * np.sin(5 * s + 3 * a + phase[2])
-    up, out = up * (1 + fold), out * (1 + fold)
-    up = np.where(up < 0, up * 0.72, up) + lie * s
-    bend = 0.06 * np.sin(2.2 * s + phase[3])
-    x, y, z = s * half[0] * (1 + 0.03 * np.cos(a)), (0.72 + up) * half[1], (out + bend) * half[2]
-    y -= 0.10 * half[1] * np.clip(np.abs(s) - 0.5, 0, 1)
+    up, out = power(np.sin(a), 0.92) * girth, power(np.cos(a), 0.86) * girth
+    # The salt has gone to one end and to the sides, and the cloth hangs in folds between.
+    slump = 1 + 0.10 * s * np.sin(ph[0]) - 0.13 * np.clip(np.sin(a), 0, 1) * np.cos(1.7 * s + ph[1])**2
+    groove = lambda v, w: np.exp(-(np.sin(v) / w)**2)
+    folds = groove(2.1 * s + 0.9 * np.cos(a) + ph[2], 0.16) + 0.8 * groove(3.3 * s - 1.3 * np.sin(a) + ph[3], 0.13) + 0.6 * groove(1.5 * a + 2.6 * s + ph[4], 0.12)
+    crease = -0.075 * np.minimum(folds, 1.4) + 0.045 * np.sin(3 * a + 2.2 * s + ph[3])
+    pleat = 0.050 * np.sin(11 * a + ph[4]) * np.clip(np.abs(s) * 2.2 - 1.2, 0, 1)
+    dent = slump * (1 + crease + pleat)
+    up, out = up * dent, out * dent
+    up = np.where(up < 0, up * 0.62, up)
+    x = s * half[0] * (1 + 0.05 * np.cos(a + ph[5]))
+    y = (0.62 + up) * half[1] - 0.16 * half[1] * np.abs(s)**2
+    z = (out + 0.09 * np.sin(2.4 * s + ph[6])) * half[2]
     cos, sin = np.cos(turn), np.sin(turn)
     p = np.stack([at[0] + x * cos + z * sin, at[1] + np.maximum(y, 0.0), at[2] - x * sin + z * cos], -1)
     uv = np.stack([a / (2 * np.pi) * max(1, round(2.6 * (half[1] + half[2]) / tile)), s * half[0] / tile], -1)
-    dust = np.clip(up, 0, 1)[..., None] * 0.22
-    middle = np.stack([at[0] + x * cos, np.full_like(x, at[1] + 0.72 * half[1]), at[2] - x * sin], -1)
-    b["cloth"].grid(p, uv, middle, np.asarray(colour) * (1 + dust), close=True)
-    for e in (0, -1):       # the sewn ends
-        b["cloth"].facet(p[:-1, e], (p[:, e] - middle[:, 12]).mean(0), uv[:-1, e], np.asarray(colour) * 0.8)
+    # Dirt below and in the folds.
+    tone = 0.62 + 0.42 * np.clip(up, 0, 1) - 0.34 * np.minimum(folds, 1.3) + 0.10 * np.sin(5 * s + 2 * a + ph[7]) + 0.07 * np.sin(9 * s - 5 * a + ph[5])
+    middle = np.stack([at[0] + x * cos, np.full_like(x, at[1] + 0.62 * half[1]), at[2] - x * sin], -1)
+    b["cloth"].grid(p, uv, middle, np.asarray(colour) * np.clip(tone, 0.22, 1.15)[..., None], close=True)
+    for e in (0, -1):
+        b["cloth"].facet(p[:-1, e], (p[:, e] - middle[:, fine[1] // 2]).mean(0), uv[:-1, e], np.asarray(colour) * 0.6)
+
+
+def slumped(at, radius, high, seed, colour, lean=(0, 0)):
+    """A big sack that has sunk down on its own foot, with its mouth twisted shut."""
+    r = np.random.default_rng(seed)
+    ph = r.uniform(0, 6.28, 6)
+    rough = np.array([(0.0, 0.0), (0.80, 0.0), (0.96, 0.06), (1.03, 0.17), (1.04, 0.32), (0.98, 0.48), (0.86, 0.64), (0.70, 0.79), (0.50, 0.90), (0.31, 0.96), (0.17, 0.985), (0.09, 0.98), (0.0, 0.95)])
+    fine = np.linspace(0, len(rough) - 1, 2 * len(rough) - 1)
+    profile = np.stack([np.interp(fine, np.arange(len(rough)), rough[:, k]) for k in (0, 1)], 1)
+
+    turn, k = np.meshgrid(np.linspace(0, 2 * np.pi, 41), np.linspace(0, 1, len(profile)), indexing="ij")
+    # Pleats that fan out from the mouth, and creases where it has folded under its weight.
+    pleat = np.sin(10 * turn + ph[0] + 1.6 * np.sin(2 * turn + ph[4])) * np.clip((k - 0.50) / 0.4, 0, 1)
+    groove = lambda v, w: np.exp(-(np.sin(v) / w)**2)
+    folds = groove(3.6 * k + 1.1 * np.sin(turn + ph[1]), 0.15) * np.clip(k * 5, 0, 1) + 0.8 * groove(2.6 * k + 1.5 * np.sin(2 * turn + ph[4]), 0.12) * np.clip(k * 5, 0, 1)
+    size = 1 + 0.13 * pleat - 0.075 * np.minimum(folds, 1.3) + 0.09 * np.sin(turn + ph[5] + 2.2 * k) + 0.07 * np.sin(2 * turn + ph[2] + 1.5 * k)
+    size[-1] = size[0]
+    wide, up = profile[None, :, 0] * radius * size, profile[:, 1] * high
+    axis = np.asarray(at, float) + unit((lean[0], 1, lean[1])) * up[:, None]
+    p = axis + np.stack([wide * np.cos(turn), 0 * wide, wide * np.sin(turn)], -1)
+    tone = np.clip(0.60 + 0.55 * profile[None, :, 1], 0, 1.0) + 0.22 * pleat - 0.30 * np.minimum(folds, 1.3) + 0.07 * np.sin(5 * turn + 9 * k + ph[3])
+    run = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(profile * np.array([radius, high]), axis=0).T))])
+    uv = np.stack([turn / (2 * np.pi) * 3, np.broadcast_to(run / 0.9, turn.shape)], -1)
+    b["cloth"].grid(p, uv, np.asarray(at, float) + UP * 0.45 * high, np.asarray(colour) * np.clip(tone, 0.2, 1.2)[..., None], close=True)
 
 
 def wheel(at, radius, seed):
@@ -354,7 +423,7 @@ def wheel(at, radius, seed):
     t, axis = b["timber"], np.array([1.0, 0, 0])
     tone = GREY * 0.85
     turn = np.linspace(0, 2 * np.pi, 29)
-    for lo, hi, half, batch, c in ((radius - 0.085, radius - 0.008, 0.032, t, tone), (radius - 0.010, radius, 0.034, b["iron"], np.array(IRON) * 1.3)):
+    for lo, hi, half, batch, c in ((radius - 0.100, radius - 0.008, 0.034, t, tone), (radius - 0.010, radius, 0.034, b["iron"], np.array(IRON) * 1.3)):
         ring = [(lo, -half), (hi, -half), (hi, half), (lo, half), (lo, -half)]
         for (r0, d0), (r1, d1) in zip(ring, ring[1:]):
             p = np.array([[at + axis * d + r * (np.cos(a) * UP + np.sin(a) * np.array([0, 0, 1])) for r, d in ((r0, d0), (r1, d1))] for a in turn])
@@ -363,11 +432,11 @@ def wheel(at, radius, seed):
                 a = (turn[i] + turn[i + 1]) / 2
                 out = axis * m[1] + m[0] * (np.cos(a) * UP + np.sin(a) * np.array([0, 0, 1]))
                 batch.grid(p[i:i + 2], [[(0.02 * i, 0), (0.02 * i, 0.03)], [(0.02 * i + 0.02, 0), (0.02 * i + 0.02, 0.03)]], out, c)
-    t.turned(at - axis * 0.13, axis, [(0.0, 0.0), (0.055, 0.0), (0.06, 0.05), (0.085, 0.07), (0.085, 0.19), (0.06, 0.21), (0.055, 0.26), (0.0, 0.26)], 12, 2.4, tone)
+    t.turned(at - axis * 0.13, axis, [(0.0, 0.0), (0.065, 0.0), (0.075, 0.05), (0.115, 0.07), (0.115, 0.19), (0.075, 0.21), (0.065, 0.26), (0.0, 0.26)], 14, 2.4, tone)
     for k in range(10):
         a = 2 * np.pi * k / 10 + seed
         way = np.cos(a) * UP + np.sin(a) * np.array([0, 0, 1])
-        t.beam(at + way * 0.07, at + way * (radius - 0.07), 0.045, 0.035, colour=tone * rng.uniform(0.85, 1.1), up=axis, seed=200 + k, wane=0.002, ends=False)
+        t.beam(at + way * 0.09, at + way * (radius - 0.08), 0.052, 0.040, colour=tone * rng.uniform(0.85, 1.1), up=axis, seed=200 + k, wane=0.002, ends=False)
 
 
 CART = (-157.22, -6.75)      # its middle; src/city/gaunt/solids.rs has its solid
@@ -384,43 +453,47 @@ def cart():
 
 def cart_parts(x, z):
     t, iron = b["timber"], b["iron"]
-    for k, zz in enumerate((z - 0.86, z + 0.82)):
+    lo, long, wide = 0.82, 1.34, 0.60
+    for k, (zz, radius) in enumerate(((z - 0.84, 0.52), (z + 0.80, 0.61))):
         for s in (-1, 1):
-            wheel((x + s * 0.70, 0.45, zz), 0.45, 0.2 * k + 0.3 * s)
-        t.beam((x - 0.68, 0.45, zz), (x + 0.68, 0.45, zz), 0.09, 0.10, colour=GREY * 0.7, seed=210 + k)
-        t.block((x, 0.58, zz), np.eye(3), (0.52, 0.07, 0.07), 2.4, GREY * 0.75, 0.01, 0.003, 212 + k)
-    lo, long, wide = 0.68, 1.34, 0.60
+            wheel((x + s * 0.70, radius, zz), radius, 0.2 * k + 0.3 * s)
+        t.beam((x - 0.68, radius, zz), (x + 0.68, radius, zz), 0.10, 0.11, colour=GREY * 0.7, seed=210 + k)
+        t.block((x, (radius + lo) / 2, zz), np.eye(3), (0.50, (lo - radius) / 2, 0.07), 2.4, GREY * 0.75, 0.01, 0.003, 212 + k)
     for s in (-0.42, 0.42):
         t.beam((x + s, lo - 0.02, z - long - 0.05), (x + s, lo - 0.02, z + long + 0.05), 0.08, 0.10, colour=GREY * 0.8, seed=215)
     for i in range(6):
         t.block((x - 0.5 + 0.2 * i, lo + 0.05, z), np.eye(3), (0.098, 0.015, long), 2.4, GREY * rng.uniform(0.7, 0.95), 0.004, 0.002, 220 + i)
+    # Two boards to a side, with a gap between them and edges that were never straight.
     for j in range(2):
-        y = lo + 0.20 + 0.27 * j
+        y = lo + 0.155 + 0.225 * j
         for s in (-1, 1):
-            t.block((x + s * wide, y, z), np.eye(3), (0.022, 0.128, long), 2.4, GREY * rng.uniform(0.85, 1.15), 0.008, 0.004, 230 + j)
-            t.block((x, y, z + s * long), np.eye(3), (wide, 0.128, 0.022), 2.4, GREY * rng.uniform(0.85, 1.15), 0.008, 0.004, 234 + j)
+            t.beam((x + s * wide, y + rng.uniform(-0.01, 0.01), z - long), (x + s * wide, y + rng.uniform(-0.01, 0.012), z + long), 0.044, 0.205, colour=GREY * rng.uniform(0.85, 1.15), seed=230 + 2 * j + s, wane=0.007)
+            t.beam((x - wide, y + rng.uniform(-0.01, 0.01), z + s * long), (x + wide, y + rng.uniform(-0.01, 0.012), z + s * long), 0.044, 0.205, colour=GREY * rng.uniform(0.9, 1.2), seed=236 + 2 * j + s, wane=0.007)
     for s in (-1, 1):
-        for k in (-1, -0.33, 0.33, 1):
-            t.block((x + s * (wide + 0.05), lo + 0.30, z + k * (long - 0.05)), np.eye(3), (0.035, 0.36, 0.045), 2.4, GREY * 0.95, 0.01, 0.004, int(240 + 5 * k + s))
         for k in (-1, 1):
-            t.block((x + k * (wide - 0.09), lo + 0.30, z + s * (long + 0.05)), np.eye(3), (0.045, 0.36, 0.035), 2.4, GREY * 0.95, 0.01, 0.004, int(260 + 5 * k + s))
-        iron.rope([(x - 0.2, lo + 0.26, z + s * (long + 0.055)), (x + 0.2, lo + 0.26, z + s * (long + 0.055))], 0.010, 1, IRON, 5)
-        for k in (-0.33, 0.33):
-            for j in (0.15, 0.45):
-                iron.block((x + s * (wide + 0.09), lo + j, z + k * (long - 0.05)), np.eye(3), (0.006, 0.014, 0.014), 1, IRON, 0.003)
-    # Sacks of salt, heaped higher than the sides.
-    pale = np.array([0.78, 0.98, 1.45])      # linen, bleached: the canvas itself is yellow
-    heap = [(-0.29, 0.10, -0.98, 1.55), (0.29, 0.10, -0.94, 1.60), (-0.29, 0.10, -0.12, 1.60), (0.29, 0.10, -0.08, 1.52), (-0.28, 0.10, 0.78, 1.54), (0.28, 0.10, 0.80, 1.62),
-            (-0.02, 0.36, -0.92, 0.10), (0.05, 0.37, -0.42, -0.14), (-0.06, 0.36, 0.10, 0.12), (0.03, 0.37, 0.60, -0.08), (-0.03, 0.33, 1.02, 0.05),
-            (-0.10, 0.60, -0.62, 1.35), (0.12, 0.60, 0.02, 1.80), (0.0, 0.58, 0.55, 0.35)]
+            t.block((x + s * (wide + 0.045), lo + 0.24, z + k * (long - 0.04)), np.eye(3), (0.032, 0.27, 0.045), 2.4, GREY * 0.95, 0.01, 0.005, int(240 + 5 * k + s))
+            t.block((x + k * (wide - 0.10), lo + 0.23, z + s * (long + 0.045)), np.eye(3), (0.045, 0.25, 0.030), 2.4, GREY * 0.95, 0.01, 0.005, int(260 + 5 * k + s))
+        t.block((x + s * (wide + 0.040), lo + 0.20, z), np.eye(3), (0.026, 0.22, 0.040), 2.4, GREY * 0.9, 0.01, 0.005, 280 + s)
+        for j in (0.155, 0.38):
+            for k in (-1, 1):
+                iron.block((x + s * (wide + 0.080), lo + j, z + k * (long - 0.04)), np.eye(3), (0.006, 0.013, 0.013), 1, IRON, 0.003)
+    # Sacks of salt that have sunk into each other, highest towards the front.
+    heap = [(-0.27, 0.10, -0.86, 1.55), (0.27, 0.10, -0.84, 1.60), (-0.27, 0.10, 0.02, 1.60), (0.27, 0.10, 0.04, 1.54), (-0.27, 0.10, 0.82, 1.58), (0.27, 0.10, 0.82, 1.55),
+            (-0.14, 0.34, -0.92, 0.50), (0.12, 0.36, -0.52, -0.42), (-0.12, 0.35, -0.10, 0.36), (0.10, 0.33, 0.32, -0.30), (-0.08, 0.31, 0.72, 0.22), (0.20, 0.52, -0.80, 1.20), (-0.14, 0.54, -0.36, 1.75)]
     for i, (dx, dy, dz, a) in enumerate(heap):
-        flat = i < 6
-        sack((x + dx, lo + dy, z + dz), (0.50 if flat else 0.54, 0.19, 0.27 if flat else 0.29), a, 270 + i, pale * rng.uniform(0.86, 1.08))
-    coil = [np.array([x + 0.36 + (0.15 + 0.012 * np.sin(5 * a)) * np.cos(a), lo + 0.72 + 0.010 * a / 6.28 * 2.2 + 0.012 * np.sin(3.3 * a), z + 1.10 + 0.15 * np.sin(a)]) for a in np.linspace(0, 6.28 * 5, 90)]
-    b["cloth"].rope(coil, 0.018, 0.25, (0.58, 0.46, 0.29), 6)
-    b["cloth"].rope([coil[-1], (x + 0.45, lo + 0.64, z + 1.34), (x + 0.47, lo + 0.42, z + 1.40), (x + 0.44, lo + 0.12, z + 1.40)], 0.018, 0.25, (0.58, 0.46, 0.29), 6)
+        half = (0.46, 0.21, 0.27) if i < 6 else (0.45, 0.17, 0.27)
+        sack((x + dx, lo + dy, z + dz), half, a, 270 + i, LINEN * rng.uniform(0.92, 1.12), fine=(17, 15) if i < 6 else (27, 25))
+    coil = [np.array([x + 0.30 + (0.17 + 0.014 * np.sin(5 * a)) * np.cos(a), lo + 0.50 + 0.012 * a / 6.28 * 2.2 + 0.014 * np.sin(3.3 * a), z + 1.10 + 0.17 * np.sin(a)]) for a in np.linspace(0, 6.28 * 5, 90)]
+    hemp = (0.62, 0.62, 0.70)
+    b["cloth"].rope(coil, 0.019, 0.25, hemp, 6)
+    b["cloth"].rope([coil[-1], (x + 0.45, lo + 0.53, z + 1.33), (x + 0.47, lo + 0.34, z + 1.40), (x + 0.44, lo + 0.05, z + 1.40)], 0.019, 0.25, hemp, 6)
+    r = np.random.default_rng(299)
+    for _ in range(70):     # straw over the tail
+        at = np.array([x + r.uniform(-0.5, 0.5), lo + r.uniform(0.44, 0.50), z + r.uniform(1.0, 1.36)])
+        way = unit(r.normal(0, 1, 3) * (1, 0.45, 1)) * r.uniform(0.06, 0.13)
+        b["cloth"].rope([at - way, at + way], 0.0025, 0.25, (0.8, 0.8, 0.8), 3)
     for s in (-1, 1):       # the shafts, down on the setts
-        t.beam((x + s * 0.40, 0.62, z - long), (x + s * 0.30, 0.10, z - long - 1.35), 0.07, 0.08, colour=GREY * 0.9, seed=290 + s)
+        t.beam((x + s * 0.40, lo - 0.06, z - long), (x + s * 0.30, 0.10, z - long - 1.35), 0.07, 0.08, colour=GREY * 0.9, seed=290 + s)
 
 
 def tub(at, radius, high, seed):
@@ -463,13 +536,13 @@ def drift():
     """The salt that has run down the wall lies along its foot."""
     z, s = np.linspace(P.ARCH_Z + 0.05, -4.65, 230), np.linspace(0, 1, 18)
     zz, ss = np.meshgrid(z, s, indexing="ij")
-    wide = 0.75 + 0.22 * P.lumps(zz, 0 * zz, 51)
+    wide = 0.62 + 0.20 * P.lumps(zz, 0 * zz, 51) + 0.10 * P.lumps(5 * zz, 0 * zz, 57)
     under = np.max([np.exp(-((zz - c) / (0.9 * a))**2) for c, _, a, _, d in P.BELLIES[:5]], 0)
-    high = (0.03 + 0.10 * under) * (1 + 0.55 * P.lumps(2 * zz, ss, 52))
-    y = high * (1 - ss)**1.9 + 0.020 * P.lumps(6 * zz, 6 * wide * ss, 53) * (0.4 + ss) + 0.008 * P.lumps(17 * zz, 17 * wide * ss, 55) + 0.006 - 0.050 * ss**1.6
+    high = (0.018 + 0.040 * under) * (1 + 0.55 * P.lumps(2 * zz, ss, 52))
+    y = high * (1 - ss)**1.9 + 0.016 * P.lumps(6 * zz, 6 * wide * ss, 53) * (0.3 + ss) + 0.009 * P.lumps(17 * zz, 17 * wide * ss, 55) + 0.002 - 0.034 * ss**1.4
     x = P.right_x(zz) - 0.02 - wide * ss
     # White by the wall, trodden and dirty farther out.
-    tone = 0.56 - 0.26 * ss + 0.12 * P.lumps(3 * zz, 3 * wide * ss, 54) + 0.08 * P.lumps(11 * zz, 11 * wide * ss, 56)
+    tone = 0.44 - 0.27 * ss + 0.12 * P.lumps(3 * zz, 3 * wide * ss, 54) + 0.08 * P.lumps(11 * zz, 11 * wide * ss, 56)
     warm = np.stack([np.ones_like(ss), 0.97 - 0.05 * ss, 0.90 - 0.14 * ss], -1)
     b["plain"].grid(np.stack([x, y, zz], -1), np.zeros((*zz.shape, 2)), UP, np.clip(tone, 0.12, 0.7)[..., None] * warm)
 
@@ -496,41 +569,63 @@ def gate():
             iron.block((middle + s * half / 2, y, GATE_Z), np.eye(3), (half / 2 - 0.015, 0.016, 0.012), 1, tone, 0.003)
     a = np.linspace(0, np.pi, 25)
     iron.rope([(middle + (half - 0.02) * np.cos(t), spring + (half - 0.02) * np.sin(t), GATE_Z) for t in a], 0.014, 1, tone, 5)
-    iron.block((middle + 0.07, 1.06, GATE_Z + 0.03), np.eye(3), (0.055, 0.075, 0.022), 1, tone * 1.3, 0.005)
-    for k in range(9):      # the chain of the toll-house over the lock
-        t = k / 8
-        q = np.array([middle - 0.16 + 0.32 * t, 1.17 - 0.09 * np.sin(np.pi * t), GATE_Z + 0.035])
-        side = np.array([0, 0, 1.0]) if k % 2 else UP
-        iron.rope([q + np.array([0.027 * np.cos(c), 0, 0]) + side * 0.013 * np.sin(c) for c in np.linspace(0, 2 * np.pi, 9)], 0.004, 1, tone * 1.4, 4, True)
+    # The chain of the toll-house, round a bar on each side, and a lock that hangs in it.
+    span, sag = 2 * half / n, 0.075
+    path = lambda k: np.array([middle + span * k, 1.20 - sag * (1 - k * k), GATE_Z + 0.030 - 0.012 * k**4])
+    fine = np.array([path(k) for k in np.linspace(-1, 1, 400)])
+    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(fine, axis=0), axis=1))])
+    count = round(run[-1] / 0.030)
+    at = np.stack([np.interp(np.linspace(0, run[-1], count + 1), run, fine[:, k]) for k in range(3)], 1)
+    turn = np.linspace(0, 2 * np.pi, 11)
+    for k in range(count):      # each goes through the next, a quarter turn from it
+        way = unit(at[k + 1] - at[k])
+        flat = np.cross(way, (0, 0, 1.0))
+        side = flat if k % 2 else np.array([0, 0, 1.0])
+        mid = (at[k] + at[k + 1]) / 2
+        iron.rope([mid + way * 0.0225 * np.cos(c) + side * 0.0115 * np.sin(c) for c in turn], 0.0040, 1, tone * 1.4, 4, True)
+    for s in (-1, 1):
+        iron.rope([(middle + s * span + 0.021 * np.cos(c), 1.20 + 0.006 * np.sin(c), GATE_Z + 0.021 * np.sin(c)) for c in turn], 0.0045, 1, tone * 1.4, 5, True)
+    low = path(0)
+    iron.rope([low + (x, y, 0.004) for x, y in ((-0.022, -0.075), (-0.022, -0.022), (-0.012, -0.004), (0.012, -0.004), (0.022, -0.022), (0.022, -0.075))], 0.0055, 1, tone * 1.3, 6)
+    iron.block(low + (0, -0.115, 0.004), np.eye(3), (0.044, 0.050, 0.017), 1, tone * 1.3, 0.006)
+    iron.block(low + (0, -0.122, 0.022), np.eye(3), (0.007, 0.015, 0.003), 1, tone * 0.4, 0.002)
 
 
 # Their lamps, in lamps.py, burn a hand beside them, or the iron would stand in their light.
-LANTERNS = [(-156.35, 2.06, -3.05), (-160.72, 1.86, -6.08), (-157.15, 2.80, 8.2), (-157.35, 2.80, 25.2)]
+LANTERNS = [(-156.12, 2.00, -3.25), (-160.94, 1.74, -6.95), (-157.15, 2.80, 8.2), (-157.35, 2.80, 25.2)]
 
 
 def things():
     lamp = [np.array(v) for v in LANTERNS]
-    hang = bracket((float(P.right_x(-3.05)), 2.56, -3.05), (-1, 0, 0), abs(lamp[0][0] - float(P.right_x(-3.05))))
-    lantern(lamp[0], 0.70, hang)
-    hang = bracket((-161.04, 2.22, -6.08), (1, 0, 0), lamp[1][0] + 161.04)
-    lantern(lamp[1], 0.52, hang)
+    # One on a hook in the wall, one roped to the post on the left.
+    x, y, z = lamp[0]
+    hook = [(P.RIGHT + 0.02, y + 0.46, z), (x + 0.05, y + 0.50, z), (x - 0.01, y + 0.47, z), (x, y + 0.42, z), (x + 0.03, y + 0.44, z)]
+    b["iron"].rope(hook, 0.011, 1, SOOT, 6)
+    b["iron"].block((P.RIGHT - 0.012, y + 0.44, z), np.eye(3), (0.012, 0.09, 0.03), 1, SOOT, 0.004)
+    lantern(lamp[0], 0.60, (x, y + 0.42, z))
+    x, y, z = lamp[1]
+    lantern(lamp[1], 0.50, (x - 0.09, y + 0.42, z))
+    px, pz, half = POSTS[4]
+    for k in range(4):
+        w = half + 0.012
+        ring = [(px + sx * w, y + 0.40 + 0.022 * k + 0.012 * sx * sz, pz + sz * w) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        b["cloth"].rope(ring + ring[:1], 0.011, 0.25, (0.45, 0.42, 0.44), 5)
     lantern(lamp[2], 0.75, (lamp[2][0], P.BOARDS, lamp[2][2]))
     lantern(lamp[3], 0.75, (lamp[3][0], P.BOARDS, lamp[3][2]))
-    for i, (x, z, low, long, wide) in enumerate(((-157.36, -8.25, 2.52, 0.82, 0.18), (-157.12, -7.15, 2.72, 0.72, 0.19), (-157.50, -7.05, 2.54, 0.80, 0.19),
-                                                 (-157.22, -5.05, 2.74, 0.66, 0.20), (-157.55, -9.95, 2.55, 0.80, 0.18), (-157.25, 5.6, 2.62, 0.74, 0.19))):
+    for i, (x, z, low, long, wide) in enumerate(((-157.32, -3.00, 2.76, 0.72, 0.14), (-157.30, -4.10, 2.72, 0.76, 0.16), (-157.58, -3.90, 2.88, 0.66, 0.14),
+                                                 (-157.62, -5.35, 2.70, 0.78, 0.15), (-157.45, -7.70, 2.66, 0.80, 0.16), (-157.25, 5.6, 2.62, 0.74, 0.17))):
         hanging(x, z, low, long, wide, 320 + i)
     cart()
     # By the post: full sacks, a shovel and a plank against the wall, a tub.
-    sack((-156.52, 0.0, -2.65), (0.62, 0.30, 0.40), 1.95, 340, (0.52, 0.64, 0.92))
-    sack((-156.95, 0.0, -3.52), (0.42, 0.20, 0.29), 0.35, 341, (0.56, 0.69, 0.98))
-    sack((-156.50, 0.42, -2.75), (0.50, 0.22, 0.33), 1.35, 342, (0.50, 0.62, 0.88))
-    tub((-156.72, 0.0, -1.85), 0.30, 0.46, 5)
-    tub((-161.00, 0.0, -7.0), 0.27, 0.42, 6)
+    slumped((-156.38, 0.0, -3.12), 0.44, 0.62, 340, np.array([0.40, 0.45, 0.76]), (-0.16, 0.20))
+    slumped((-156.98, 0.0, -3.52), 0.27, 0.38, 341, np.array([0.44, 0.50, 0.86]), (-0.22, -0.16))
+    tub((-156.28, 0.0, -2.10), 0.30, 0.46, 5)
+    tub((-161.02, 0.0, -7.52), 0.27, 0.42, 6)
     t = b["timber"]
     t.block((-156.22, 0.62, -5.05), (unit((0.24, 1, 0.06)), (0, 0, 1), unit((1, -0.24, 0))), (0.66, 0.085, 0.014), 2.4, np.array(OAK) * 1.05, 0.005, 0.003, 350)
     t.beam((-156.62, 0.12, -5.42), (-156.08, 1.42, -5.28), 0.035, 0.035, colour=np.array(OAK) * 1.3, seed=351, wane=0.002)
     b["iron"].block((-156.66, 0.13, -5.43), (unit((0.38, 1, 0.1)), (0, 0, 1), unit((1, -0.38, 0))), (0.17, 0.11, 0.006), 1, np.array(IRON) * 2.0, 0.003)
-    b["cloth"].rope([(left_x(-4.4) + 0.12 + 0.05 * np.sin(a * 2.1), 3.0 + 0.16 * np.cos(a), -4.4 + 0.10 * np.sin(a)) for a in np.linspace(0, 6.28 * 4, 60)], 0.012, 0.25, (0.45, 0.35, 0.22), 5)
+    b["cloth"].rope([(left_x(-4.4) + 0.12 + 0.05 * np.sin(a * 2.1), 3.0 + 0.16 * np.cos(a), -4.4 + 0.10 * np.sin(a)) for a in np.linspace(0, 6.28 * 4, 60)], 0.012, 0.25, (0.45, 0.42, 0.44), 5)
     drift()
     grate()
     gate()
@@ -553,7 +648,7 @@ def floor():
     zs = np.stack([north + (P.BACK_Z + 0.05 - north) * k for k in np.linspace(0, 1, 9)], 1)
     xx = np.repeat(x[:, None], 9, 1)
     y = -0.006 - 0.004 * (1 + P.lumps(xx, zs, 31)) / 2
-    b["floor"].grid(np.stack([xx, y, zs], -1), np.stack([-xx / 20 + 0.3, (P.BACK_Z - zs) / 5.6 + 0.28], -1), UP)
+    b["floor"].grid(np.stack([xx, y, zs], -1), np.stack([-xx / 20 + 0.3, (P.BACK_Z - zs) / 5.6 + 0.36], -1), UP)
     x = np.linspace(P.GAUNT_X, -156.65, 5)
     z = np.linspace(P.BLOCK_Z, P.BACK_Z + 0.05, 6)
     xx, zz = np.meshgrid(x, z, indexing="ij")
@@ -580,7 +675,7 @@ def light(batches, samples):
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs[0].default_value = (1, 1, 1, 1)
     world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
-    tones = {"salt": 0.36, "stone": 0.26, "floor": 0.20, "timber": 0.10, "slate": 0.1, "cloth": 0.35, "plain": 0.6, "iron": 0.05, "glass": 0.5, "house": 0.35, "ground": 0.25}
+    tones = {"salt": 0.36, "stone": 0.26, "field": 0.2, "floor": 0.20, "timber": 0.10, "slate": 0.1, "cloth": 0.35, "plain": 0.6, "iron": 0.05, "glass": 0.5, "house": 0.35, "ground": 0.25}
 
     def mesh(name, p, t, tone):
         m = bpy.data.meshes.new(name)
@@ -615,7 +710,7 @@ def light(batches, samples):
     result = {name: [] for name in objects}
     # The lanterns themselves shine in the game. The fill is only ever here.
     both = {"DIRECT", "INDIRECT"}
-    for what, parts, lamps, soft in (("sky", both, [], 0), ("glow", {"INDIRECT"}, [v[:2] for v in LAMPS], 0.06), ("fill", both, FILL, 0.6), ("day", both, DAYLIGHT, 0)):
+    for what, parts, lamps, soft in (("sky", both, [], 0), ("glow", {"INDIRECT"}, [v[:2] for v in LAMPS], 0.06), ("fill", both, FILL, 0.6), ("day", both, DAYLIGHT, 0), ("sky in the day", both, DAY_FILL, 0.6)):
         if what != "sky":
             world.node_tree.nodes["Background"].inputs[1].default_value = 0.0
         for old in [o for o in scene.objects if o.type == "LIGHT"]:
@@ -640,9 +735,13 @@ def light(batches, samples):
             o.data.color_attributes["sky"].data.foreach_get("color", data)
             value = data.reshape(-1, 4)[:, :3].mean(1)
             # The eye gets used to the dark in there, and the game's camera does not.
-            result[name].append(np.clip(value, 0, 1)**0.7 if what == "sky" else np.clip(value, 0, 6000))
+            # Right by the arch it is brighter than a picture can show.
+            most = 50000 if what == "day" else 6000
+            result[name].append(np.clip(value, 0, 1)**0.7 if what == "sky" else value * most / (most + value) if what == "day" else np.clip(value, 0, most))
             print(what, name, len(value), "mean", round(float(value.mean()), 3), "most", round(float(value.max()), 2), flush=True)
-    return {name: np.stack([sky, glow + fill, day], 1) for name, (sky, glow, fill, day) in result.items()}
+    return {name: np.stack([sky, glow + fill, day + more], 1) for name, (sky, glow, fill, day, more) in result.items()} | {
+        # It goes on in the wall of the house, which has all of the sky.
+        "field": np.tile([1.0, 0.0, 0.0], (len(result["field"][0]), 1))}
 
 
 def surroundings():

@@ -1,24 +1,19 @@
 //! Three draws per worker, even where a tray holds a dozen small things.
 use super::*;
 use cathedral_sim::round::seated::WORKERS;
-use hands::models::{block, hoop, oval, painted, rod};
+use hands::models::{
+    BARK as DARK, BLUE, Dye, IRON, LINEN, OAK, PINE as WOOD, RED, block, hoop, oval, painted, rod,
+};
 
-type Dye = [u8; 3];
 type Pieces = Vec<(Dye, Mesh)>;
-const DARK: Dye = [89, 49, 28];
-const OAK: Dye = [165, 104, 57];
-const WOOD: Dye = [195, 139, 77];
-const IRON: Dye = [45, 50, 51];
 const LEAD: Dye = [150, 164, 170];
 const GOLD: Dye = [221, 163, 72];
-const LINEN: Dye = [238, 222, 181];
+/// Paper, dough and quills: as pale as linen, but not woven.
+const PALE: Dye = [238, 222, 181];
 const WAX: Dye = [232, 190, 103];
-const RED: Dye = [159, 45, 27];
-const BLUE: Dye = [45, 84, 105];
 
 #[derive(Resource)]
 pub(super) struct Furniture {
-    pub(super) folded: [Handle<Mesh>; 3],
     pub(super) jobs: [Job; 8],
 }
 
@@ -51,29 +46,7 @@ pub(super) fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
             tool: meshes.add(painted(tool)),
         }
     });
-    let folded = [0.423, 0.254, 0.186].map(|hem| meshes.add(folded_skirt(hem)));
-    commands.insert_resource(Furniture { folded, jobs });
-}
-
-// Cloth over both knees, with a returned hem. The folds inherit the
-// existing skirt dye. The original tube would hang through the seat.
-fn folded_skirt(hem: f32) -> Mesh {
-    let section =
-        |z: f32, width, depth| Ring::new(z, width, depth).at(0., 0.02 - z * 0.11).boxy(3.);
-    loft(
-        &[
-            section(0.073, 0.146, 0.081),
-            section(-hem, 0.194, 0.068),
-            section(-hem - 0.005, 0.206, 0.078),
-            section(-hem * 0.5, 0.194, 0.095),
-            section(0., 0.168, 0.103),
-            section(0.073, 0.158, 0.092),
-        ],
-        GARMENT_SECTORS,
-        Caps::NONE,
-        CLOTH_TILE_M,
-    )
-    .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+    commands.insert_resource(Furniture { jobs });
 }
 
 fn stool(footrest: bool) -> Mesh {
@@ -136,7 +109,7 @@ fn letter() -> (Pieces, Pieces) {
     // The customer's letter is on the right. The left of the board is
     // reserved for the real, transferable counterfoil, if he still has it.
     p.push((
-        LINEN,
+        PALE,
         block(vec3(0.217, 0.005, 0.29), vec3(0.091, 0.003, 0.)),
     ));
     for (i, length) in [0.122, 0.169, 0.152, 0.161, 0.107].into_iter().enumerate() {
@@ -162,7 +135,7 @@ fn letter() -> (Pieces, Pieces) {
         let width = 0.014 + 0.017 * (s * PI).sin();
         for sign in [-1., 1.] {
             let edge = mid + vec3(0.014 + width * sign, 0.037 - 0.012 * sign, 0.013);
-            quill.push((LINEN, rod(mid, edge, 0.008)));
+            quill.push((PALE, rod(mid, edge, 0.008)));
         }
     }
     (p, quill)
@@ -191,7 +164,7 @@ fn stone() -> (Pieces, Pieces) {
     for i in 0..5 {
         let a = TAU * i as f32 / 5.;
         p.push((
-            LINEN,
+            PALE,
             hoop(0.037, 0.012).translated_by(vec3(-0.064 + 0.06 * a.cos(), 0.094, 0.06 * a.sin())),
         ));
     }
@@ -257,7 +230,7 @@ fn badge(p: &mut Pieces, at: Vec3) {
     p.push((LEAD, rod(at, at + Vec3::Y * 0.012, 0.031)));
     p.push((IRON, hoop(0.022, 0.003).translated_by(at + Vec3::Y * 0.012)));
     p.push((
-        LINEN,
+        PALE,
         block(vec3(0.009, 0.006, 0.031), at + Vec3::Y * 0.014),
     ));
     p.push((
@@ -291,7 +264,7 @@ fn oven() -> (Pieces, Pieces) {
             ),
         ),
         (
-            LINEN,
+            PALE,
             oval(vec3(0.106, 0.066, 0.111), vec3(-0.07, 0.027, 0.)),
         ),
         (
@@ -301,7 +274,7 @@ fn oven() -> (Pieces, Pieces) {
     ];
     (
         p,
-        vec![(LINEN, oval(vec3(0.066, 0.048, 0.056), Vec3::ZERO))],
+        vec![(PALE, oval(vec3(0.066, 0.048, 0.056), Vec3::ZERO))],
     )
 }
 

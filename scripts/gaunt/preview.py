@@ -28,6 +28,8 @@ CAMERAS = {      # eye, turn from -Z to the left and up in degrees, height of th
     "garden": ((-170.6, 1.55, 27.6), -74, 2, 50),
     "gatan": ((-160.2, 1.55, -20.6), 176, 1, 50),
     "bakat": ((-160.2, 1.55, -13.2), 170, 0, 55),
+    "kedjan": ((-159.85, 1.50, -14.35), 8, -19, 34),
+    "arkaden": ((-165.2, 1.55, 26.5), -88, 1, 50),
     "karran": ((-160.2, 1.55, -6.1), -42, -2, 55),
 }
 
@@ -155,7 +157,7 @@ def aces(x):
 def town(png, night):
     """The street outside as the player sees it past the gate, in boxes."""
     tex = ROOT / "assets/textures"
-    sky = (0.02, 0.025, 0.04) if night else (1.25, 1.5, 1.95)
+    sky = (0.38, 0.62, 1.13) if night else (2.09, 2.24, 2.52)
     half = material("half", tex / "city_half_timber.png", (0.62, 0.58, 0.50), 0.9, 0.2, sky=sky)
     field = material("field", tex / "ombreval_fieldstone.png", (1.6, 1.55, 1.45), 0.9, 0.2, sky=sky)
     plaster = material("plaster", tex / "ombreval_plaster.png", (0.70, 0.62, 0.45), 0.9, 0.2, sky=sky)
@@ -218,22 +220,23 @@ def main(options):
     world.use_nodes = True
     back = world.node_tree.nodes["Background"]
     night = options.night
-    SKY_NOW[0] = np.array((0.02, 0.025, 0.04) if night else (1.25, 1.5, 1.95))
+    SKY_NOW[0] = np.array((0.38, 0.62, 1.13) if night else (2.09, 2.24, 2.52))
     back.inputs[0].default_value = (0.02, 0.03, 0.06, 1) if night else (0.62, 0.86, 1.25, 1)
     world.cycles_visibility.diffuse = world.cycles_visibility.glossy = False
     png = options.png
     tex = ROOT / "assets/textures"
-    sky = (0.02, 0.025, 0.04) if night else (1.25, 1.5, 1.95)
+    sky = (0.38, 0.62, 1.13) if night else (2.09, 2.24, 2.52)
     mats = {
         "salt": material("salt", png / "gaunt_salt_wall.png", (1, 1, 1), 0.93, 0.2, relief=png / "gaunt_salt_wall_relief.png", sky=sky),
         "stone": material("stone", png / "gaunt_stone.png", (1, 1, 1), 0.92, 0.2, relief=png / "gaunt_stone_relief.png", sky=sky),
+        "field": material("field2", tex / "ombreval_fieldstone.png", (0.477, 0.434, 0.381), 0.91, 0.28, sky=sky),
         "floor": material("floor", png / "gaunt_floor.png", (1, 1, 1), 0.5, 0.5, relief=png / "gaunt_floor_relief.png", wet=png / "gaunt_floor_wet.png", sky=sky),
         "timber": material("timber", tex / "ombreval_timber.png", (1, 1, 1), 0.85, 0.25, sky=sky),
         "slate": material("slate", tex / "ombreval_slate.png", (0.48, 0.52, 0.57), 0.8, 0.28, sky=sky),
         "cloth": material("cloth2", tex / "ombreval_canvas.png", (1, 1, 1), 0.95, 0.15, sky=sky),
         "plain": material("plain", None, (1, 1, 1), 0.55, 0.4, sky=sky),
-        "iron": material("iron", None, (1, 1, 1), 0.5, 0.5, sky=sky),
-        "glass": material("glass", None, (1.0, 0.7, 0.35), 0.3, 0.3, glow=(9.0, 4.4, 1.3)),
+        "iron": material("iron", None, (1, 1, 1), 0.75, 0.4, sky=sky),
+        "glass": material("glass", None, (0.02, 0.015, 0.01), 0.4, 0.1, glow=(9.0, 4.4, 1.3)),
     }
     for name, rows, tri in unpack(ROOT / "assets/places/gaunt.bin"):
         o = mesh(name, rows[:, :3], tri, rows[:, 10:12], rows[:, 12:15], rows[:, 15], mats[name], rows[:, 3:6], rows[:, 16], rows[:, 17] * (0.0 if night else 1.0))

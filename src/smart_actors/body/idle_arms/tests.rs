@@ -337,12 +337,11 @@ fn check_cuffs(w: &World, rig: &BodyRig) {
             .find(|&e| w.get::<Mesh3d>(e).is_some_and(|mesh| &mesh.0 == sleeve))
             .unwrap();
         assert!(w.get::<ActorOutfit>(cuff).is_some());
-        assert_eq!(
-            w.get::<MeshMaterial3d<StandardMaterial>>(cuff).unwrap().0,
-            w.get::<MeshMaterial3d<StandardMaterial>>(rig.torso)
-                .unwrap()
-                .0
-        );
+        let cloth = |e| {
+            let material = w.get::<MeshMaterial3d<figures::ClothesMaterial>>(e).unwrap();
+            (material.0.clone(), w.get::<MeshTag>(e).unwrap().0)
+        };
+        assert_eq!(cloth(cuff), cloth(rig.body));
         // A strip of wrist still shows. The distal finger rings pass
         // through the other opening and fit inside the taper.
         let inside = |p| point(w, cuff, hand, p);
@@ -425,19 +424,180 @@ fn six_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs() {
                 assert!(l.y.min(r.y) > 0.05 && (l.y - r.y).abs() > 0.12);
             }
             Sleeves => check_cuffs(w, rig),
+            Prayer => unreachable!("nobody's habit"),
         }
     }
     let father = root(&mut app, "bd7hb");
     let w = app.world();
     let rig = w.get::<BodyRig>(father).unwrap();
     for arm in [rig.left_forearm, rig.right_forearm] {
-        assert!(w.get::<ActorOutfit>(arm).is_none());
         assert!(
             !w.get::<Children>(arm)
                 .unwrap()
                 .iter()
                 .any(|e| w.get::<ActorOutfit>(e).is_some())
         );
+    }
+}
+
+#[test]
+fn those_at_prayer_fold_their_empty_hands_and_let_go_afterwards() {
+    let mut app = present(&scene(&["p0017", TOBIN]));
+    app.init_resource::<AtPrayer>()
+        .add_systems(Update, hear_prayers.before(animate_body_pose));
+    let e = root(&mut app, "p0017");
+    let tobin = root(&mut app, TOBIN);
+    let upright = app.world().get::<BodyRig>(e).unwrap().head;
+    let upright = app.world().get::<Transform>(upright).unwrap().rotation;
+    app.world_mut()
+        .resource_mut::<AtPrayer>()
+        .0
+        .insert(ActorId("p0017".into()));
+    frames(&mut app, 60);
+    let w = app.world();
+    let rig = w.get::<BodyRig>(e).unwrap();
+    let pressed = [rig.left_palm, rig.right_palm].map(|palm| rotation(w, palm));
+    let elbows = [rig.left_forearm, rig.right_forearm].map(|arm| rotation(w, arm));
+    for (hand, side) in [(rig.left_palm, -1.), (rig.right_palm, 1.)] {
+        let wrist = point(w, rig.torso, hand, Vec3::ZERO);
+        let tips = point(w, rig.torso, hand, Vec3::NEG_Y * 0.15);
+        assert!((0.02..0.05).contains(&(side * wrist.x)) && tips.x.abs() < 0.05, "{wrist} {tips}");
+        assert!(tips.y > wrist.y + 0.12 && tips.z < wrist.z - 0.03, "{wrist} {tips}");
+        assert!(wrist.y > 0.08 && wrist.z < -0.17, "{wrist}");
+    }
+    // The palms face each other: their thumbs are both towards the breast.
+    for (hand, side) in [(rig.left_palm, -1.), (rig.right_palm, 1.)] {
+        let thumb = point(w, rig.torso, hand, vec3(side * 0.045, -0.075, 0.));
+        let middle = point(w, rig.torso, hand, vec3(0., -0.075, 0.));
+        assert!(thumb.z > middle.z + 0.02, "{thumb} {middle}");
+    }
+    let bowed = w.get::<Transform>(rig.head).unwrap().rotation;
+    assert!((bowed * Vec3::NEG_Z).y < (upright * Vec3::NEG_Z).y - 0.12);
+    check_cuffs(w, w.get::<BodyRig>(tobin).unwrap());
+
+    // From the other end of the church the same hands are seen, and nobody else's stance.
+    let w = app.world_mut();
+    let camera = w
+        .query_filtered::<Entity, With<PlayerCamera>>()
+        .single(w)
+        .unwrap();
+    let step = |app: &mut App, z: f32| {
+        app.world_mut()
+            .get_mut::<Transform>(camera)
+            .unwrap()
+            .translation
+            .z = z;
+        frames(app, 3);
+    };
+    let folded = |app: &App| {
+        let w = app.world();
+        let rig = w.get::<BodyRig>(e).unwrap();
+        [rig.left_palm, rig.right_palm].map(|palm| rotation(w, palm)) == pressed
+            && [rig.left_forearm, rig.right_forearm]
+                .into_iter()
+                .zip(elbows)
+                .all(|(arm, near)| rotation(w, arm).abs_diff_eq(near, 1e-4))
+    };
+    for z in [-60., -150., -60.] {
+        step(&mut app, z);
+        assert!(folded(&app), "at {z} m");
+        assert!(state(&app, e).at_rest, "laid down once at {z} m");
+        free_wrists(&app, tobin);
+    }
+    // Whoever comes to pray over there folds them without being near.
+    app.world_mut().resource_mut::<AtPrayer>().0.clear();
+    frames(&mut app, 60);
+    free_wrists(&app, e);
+    assert!(!folded(&app));
+    app.world_mut()
+        .resource_mut::<AtPrayer>()
+        .0
+        .insert(ActorId("p0017".into()));
+    frames(&mut app, 60);
+    assert!(folded(&app));
+
+    step(&mut app, -3.);
+    assert!(folded(&app));
+    app.world_mut().resource_mut::<AtPrayer>().0.clear();
+    frames(&mut app, 60);
+    let arms = &state(&app, e).idle_arms;
+    assert!(!arms.praying && arms.prayer == 0. && arms.blend == 1.);
+}
+
+/// A sergeant clasps his hands behind him. On their way to a prayer they do not go there first.
+#[test]
+fn whoever_comes_in_to_pray_brings_the_hands_straight_to_the_breast() {
+    let mut app = present(&scene(&["p009x"]));
+    app.init_resource::<AtPrayer>()
+        .add_systems(Update, hear_prayers.before(animate_body_pose));
+    let e = root(&mut app, "p009x");
+    let id = ActorId("p009x".into());
+    // How far behind the breast the two hands are, taken together.
+    let behind = |app: &App| {
+        let w = app.world();
+        let rig = w.get::<BodyRig>(e).unwrap();
+        let [l, r] = [rig.left_palm, rig.right_palm]
+            .map(|hand| point(w, rig.torso, hand, Vec3::NEG_Y * 0.08));
+        (l.z + r.z) / 2.
+    };
+    assert!(behind(&app) > 0.15);
+    for seq in 1..=6 {
+        app.world_mut().resource_mut::<MovementInbox>().0.insert(
+            id.clone(),
+            MotionSample {
+                speed: 1.1,
+                gait_phase: seq as f32 * 0.1,
+                seq,
+                ..default()
+            },
+        );
+        app.update();
+    }
+    free_wrists(&app, e);
+    app.world_mut().resource_mut::<AtPrayer>().0.insert(id);
+    app.world_mut().resource_mut::<MovementInbox>().0.clear();
+    for frame in 0..40 {
+        app.update();
+        let z = behind(&app);
+        assert!(z < -0.05, "{z} in frame {frame}");
+    }
+    let arms = &state(&app, e).idle_arms;
+    assert_eq!((arms.prayer, arms.blend), (1., 1.));
+}
+
+/// The list is of whoever is in the nave of the Lanthorn. A load of wood is put away at its
+/// doors, the empty hands fold, and outside the wood is on the shoulder again.
+#[test]
+fn a_load_is_put_away_in_the_nave_and_the_empty_hands_fold() {
+    let mut app = present(&scene(&["p0036"]));
+    app.init_resource::<AtPrayer>().add_systems(
+        Update,
+        (hands::follow_nave, hear_prayers)
+            .chain()
+            .before(hands::reconcile_hand_props),
+    );
+    let e = root(&mut app, "p0036");
+    let stand = |app: &mut App, z: f32| {
+        app.world_mut().resource_mut::<MovementInbox>().0.insert(
+            ActorId("p0036".into()),
+            MotionSample {
+                position: vec3(3., 0.91, z),
+                ..default()
+            },
+        );
+        frames(app, 60);
+    };
+    for _ in 0..2 {
+        stand(&mut app, 90.);
+        check_load(&mut app, "p0036", "firewood", CarryGrip::Shoulder);
+        stand(&mut app, 50.);
+        let world = app.world_mut();
+        assert_eq!(world.query::<&HeldProp>().iter(world).count(), 0);
+        assert_eq!(state(&app, e).idle_arms.prayer_weight(), 1.);
+        let rig = app.world().get::<BodyRig>(e).unwrap();
+        for palm in [rig.left_palm, rig.right_palm] {
+            assert!(rotation(app.world(), palm).angle_between(Quat::IDENTITY) > 0.5);
+        }
     }
 }
 
@@ -520,13 +680,17 @@ fn check_load(app: &mut App, id: &str, key: &str, grip: CarryGrip) -> Entity {
     let (prop, held, parent) = props.iter(w).find(|(_, p, _)| p.actor.0 == id).unwrap();
     assert_eq!((held.side, held.visual_key.as_str()), (BodySide::Left, key));
     let rig = w.get::<BodyRig>(e).unwrap();
-    let rest = &w.get::<BodyPoseState>(e).unwrap().rest;
+    let state = w.get::<BodyPoseState>(e).unwrap();
+    let (rest, ease) = (&state.rest, state.resting_pose());
     let (upper, fore) = carry_arm(grip);
     assert!(
         rotation(w, rig.left_upper_arm).abs_diff_eq(rest.left_upper_arm.rotation * upper, 1e-5)
     );
     assert!(rotation(w, rig.left_forearm).abs_diff_eq(rest.left_forearm.rotation * fore, 1e-5));
-    assert_eq!(rotation(w, rig.right_forearm), rest.right_forearm.rotation);
+    assert_eq!(
+        rotation(w, rig.right_forearm),
+        ease.right_forearm.over(&rest.right_forearm).rotation
+    );
     if grip == CarryGrip::Shoulder {
         assert_eq!(parent.parent(), rig.torso);
         let at = point(w, prop, rig.left_hand, Vec3::Y * hands::PROP_IN_HAND_Y);
@@ -761,14 +925,15 @@ fn the_stamping_pair_the_ox_and_the_distance_cut_leave_no_twisted_wrists() {
         frames(&mut app, 2);
         free_wrists(&app, tobin);
         let rig = app.world().get::<BodyRig>(tobin).unwrap();
-        let rest = &state(&app, tobin).rest;
+        let state = state(&app, tobin);
+        let (rest, ease) = (&state.rest, state.resting_pose());
         assert_eq!(
             rotation(app.world(), rig.left_upper_arm),
-            rest.left_upper_arm.rotation
+            ease.left_upper_arm.over(&rest.left_upper_arm).rotation
         );
         assert_eq!(
             rotation(app.world(), rig.right_forearm),
-            rest.right_forearm.rotation
+            ease.right_forearm.over(&rest.right_forearm).rotation
         );
         app.world_mut()
             .get_mut::<Transform>(camera)

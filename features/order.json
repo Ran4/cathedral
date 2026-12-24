@@ -13,6 +13,9 @@
             "path": "features/vertikalitet.md"
         },
         {
+            "path": "features/vertikalitet/M12_gator_och_puts.md"
+        },
+        {
             "path": "features/vertikalitet/M1A_husformer.md"
         },
         {
@@ -68,6 +71,12 @@
         },
         {
             "path": "features/vertikalitet/M10B_vastra_handelsgardar.md"
+        },
+        {
+            "path": "features/jamnare_bildrutor.md"
+        },
+        {
+            "path": "features/folk_gar_ur_vagen_for_vagnar.md"
         },
         {
             "path": "features/the_cut_improvements/"
