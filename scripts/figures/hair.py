@@ -10,6 +10,7 @@ import numpy as np
 from field import cast, gradient, smoothstep
 
 CORE = np.array([0.0, -18.0, 0.0])
+REACH = 94.0  # a doorpost and a hat count with no more to either side
 
 # The way it lies, how long a lock is at the brow, over the crown, at the sides and down the nape
 # (mm), how far the ends stand off, and how much they curl.
@@ -69,20 +70,26 @@ def flow(h, way, P):
     return unit(v)
 
 
-def strips(h, roots, way, long, lift, curl, wide, rows, rng, tip=0.10):
-    """Locks from these places along the way they are combed."""
+def strips(h, roots, way, long, lift, curl, wide, rows, rng, free=1.0):
+    """Locks from these places along the way they are combed.
+
+    A lock grows out of the hair. One that is `free` ends in a point that stands off, and the others go
+    back into the hair, so that only their backs show."""
     n = len(roots)
-    P, N, _ = scalp(h, unit(roots - CORE))
+    free = np.broadcast_to(free, n).astype(float)[:, None]
+    P, N, skin = scalp(h, unit(roots - CORE))
+    thick = np.linalg.norm(P - skin, axis=1)
     lines, outs = [P], [N]
-    aside = rng.normal(0, 0.22, n)
+    aside = rng.normal(0, 0.20, n)
     for k in range(1, rows):
         d = flow(h, way, P)
         d = unit(d - N * (d * N).sum(1, keepdims=True))
         d = unit(d + np.cross(N, d) * aside[:, None])
-        Q = P + d * (long / (rows - 1))[:, None]
-        # Over the scalp it follows the skull. Past the edge of the hair it hangs from it.
-        on, out, _ = scalp(h, unit(Q - CORE))
-        P, N = on, out
+        step = long / (rows - 1)
+        P, N, skin = scalp(h, unit(P + d * step[:, None] - CORE))
+        # Where the hair ends the lock does not fall in under its edge, but goes on over it.
+        thick = np.maximum(np.linalg.norm(P - skin, axis=1), thick - 0.13 * step)
+        P = skin + N * thick[:, None]
         lines.append(P)
         outs.append(N)
     L, O = np.stack(lines, 1), np.stack(outs, 1)
@@ -92,45 +99,97 @@ def strips(h, roots, way, long, lift, curl, wide, rows, rng, tip=0.10):
     phase, hand = rng.uniform(0, 6.28, n)[:, None], np.sign(rng.normal(0, 1, n))[:, None]
     wave = curl * np.sin(phase + s[None] * 5.0) * s[None] * hand
     L = L + side * (wave * long[:, None] * 0.16)[..., None]
-    rise = 0.6 + lift[:, None] * s[None] ** 1.6 + curl * 1.6 * (1 - np.cos(s[None] * 4.4 + phase * 0.3)) * s[None]
-    L = L + O * rise[..., None]
-    shape = np.interp(s, [0, 0.25, 0.6, 0.85, 1], [0.55, 1.0, 0.92, 0.55, tip])
-    w = wide[:, None] * shape[None] / 2
-    left, right = L - side * w[..., None] - O * 1.6, L + side * w[..., None] - O * 1.6
-    mid = L + O * (0.10 * wide[:, None] * shape[None])[..., None]
+    high = 0.10 * wide[:, None]
+    rooted = np.interp(s, [0, 0.30, 1], [-1.0, 0.25, 0.25])[None] * high
+    sunk = np.interp(s, [0, 0.35, 0.65, 1], [-1.0, 0.35, 0.35, -1.0])[None] * high
+    stands = rooted + lift[:, None] * s[None] ** 1.6 + curl * 1.6 * (1 - np.cos(s[None] * 4.4 + phase * 0.3)) * s[None]
+    L = L + O * (free * stands + (1 - free) * sunk)[..., None]
+    point = np.interp(s, [0, 0.25, 0.6, 0.85, 1], [0.75, 1.0, 0.90, 0.52, 0.06])
+    plain = np.interp(s, [0, 0.3, 0.7, 1], [0.6, 1.0, 1.0, 0.6])
+    w = wide[:, None] * (free * point[None] + (1 - free) * plain[None])
+    low = 0.5 * high * (free * np.interp(s, [0, 0.7, 1], [1, 0.8, 0])[None] + (1 - free))
+    left, right = (L + side * (sign * w / 2)[..., None] - O * low[..., None] for sign in (-1, 1))
+    mid = L + O * (high * np.interp(s, [0, 0.6, 1], [1, 0.8, 0.1])[None])[..., None]
     V = np.stack([left, mid, right], 2)  # lock, row, across
-    NV = unit(np.stack([O - side * 0.75, O, O + side * 0.75], 2))
-    band, start = rng.uniform(0.05, 0.85, n), rng.uniform(0.0, 0.55, n)
-    U = np.stack(np.broadcast_arrays(start[:, None, None] + 0.42 * s[None, :, None], band[:, None, None] + np.array([0, 0.05, 0.10])[None, None]), -1)
+    # Soft, so that it is hair and not feathers: the strands in the picture do the rest.
+    NV = unit(np.stack([O - side * 0.36, O, O + side * 0.36], 2))
+    band, start = rng.uniform(0.02, 0.86, n), rng.uniform(0.0, 0.55, n)
+    U = np.stack(np.broadcast_arrays(start[:, None, None] + 0.42 * s[None, :, None], band[:, None, None] + np.array([0, 0.06, 0.12])[None, None]), -1)
     i = np.arange(n * rows * 3).reshape(n, rows, 3)
-    a, b, c, d = i[:, :-1, :-1], i[:, :-1, 1:], i[:, 1:, :-1], i[:, 1:, 1:]
-    T = np.concatenate([np.stack([a, b, c], -1).reshape(-1, 3), np.stack([b, d, c], -1).reshape(-1, 3)])
-    return V.reshape(-1, 3), T, NV.reshape(-1, 3), U.reshape(-1, 2)
+    strip = lambda i, j: np.concatenate([np.stack([i[:, :-1], j[:, :-1], i[:, 1:]], -1).reshape(-1, 3), np.stack([j[:, :-1], j[:, 1:], i[:, 1:]], -1).reshape(-1, 3)])
+    V, NV, U = V.reshape(-1, 3), NV.reshape(-1, 3), U.reshape(-1, 2)
+    T = np.concatenate([strip(i[..., 0], i[..., 1]), strip(i[..., 1], i[..., 2])])
+    # The free ones are seen from below as well.
+    hangs = np.where(free[:, 0] > 0.5)[0]
+    edges = i[hangs][..., [0, 2]]
+    j = len(V) + np.arange(edges.size).reshape(edges.shape)
+    beneath = -np.repeat(O[hangs], 2, 1).reshape(-1, 3)
+    V, U = np.concatenate([V, V[edges.ravel()]]), np.concatenate([U, U[edges.ravel()]])
+    NV = np.concatenate([NV, beneath])
+    j[:, -1, 0] = edges[:, -1, 0]  # held at the tip, so that a lock is one thing
+    T = np.concatenate([T, strip(j[..., 0], j[..., 1])])
+    V[:, 0] = np.clip(V[:, 0], -REACH, REACH)
+    # A child's nose is short, and still nothing goes before it.
+    ahead = np.array([0.0, 0.0, 1.0])[None]
+    nose = cast(h.field, np.array([[h.nose_x, h.tip[1], 0.0]]), ahead, 130, 2, 65)[0]
+    V[:, 2] = np.minimum(V[:, 2], nose - 6.0)
+    T = turned_right(V, T, NV)
+    # A few have twisted themselves inside out. Leave them.
+    lock = np.concatenate([np.repeat(np.arange(n), rows * 3), np.repeat(hangs, rows * 2)])[T[:, 1]]
+    X = V[T] - (np.stack([np.bincount(lock, V[T][:, :, k].mean(1), minlength=n) for k in range(3)], 1) / np.bincount(lock, minlength=n)[:, None])[lock][:, None]
+    holds = np.bincount(lock, (X[:, 0] * np.cross(X[:, 1], X[:, 2])).sum(1) / 6, minlength=n)
+    size = np.bincount(lock, np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]), axis=1) / 2, minlength=n)
+    T = T[(holds > -0.002 * size**1.5)[lock]]
+    used, T = np.unique(T, return_inverse=True)
+    return V[used], T.reshape(-1, 3), NV[used], U[used]
 
 
-def plait(line, out, thick, rows, rng, taper=True):
-    """Three strands laid over each other along a line. `out` is the way it faces."""
-    s = np.linspace(0, 1, rows)
-    keep = np.linspace(0, len(line) - 1, rows)
-    P = np.column_stack([np.interp(keep, np.arange(len(line)), line[:, k]) for k in range(3)])
-    O = unit(np.column_stack([np.interp(keep, np.arange(len(out)), out[:, k]) for k in range(3)]))
+def cord(P, O, r, cols, u0=0.0, v0=0.0, broad=0.33):
+    """A round cord along a line."""
+    rows = len(P)
     along = unit(np.gradient(P, axis=0))
     side = unit(np.cross(O, along))
     O = np.cross(along, side)
-    cols = 8
     A = np.linspace(0, 2 * np.pi, cols + 1)
-    length = np.linalg.norm(np.diff(P, axis=0), axis=1).sum()
-    turns = length / (thick * 1.5)
-    fat = thick / 2 * (np.interp(s, [0, 0.85, 1], [1.0, 0.72, 0.25]) if taper else np.ones(rows))
-    # The strands swell on the left and on the right by turns.
-    swell = 1 + 0.26 * np.cos(2 * np.pi * turns * s[:, None] + np.sign(np.cos(A))[None] * np.pi / 2) * np.abs(np.cos(A))[None]
-    V = P[:, None] + side[:, None] * (np.cos(A)[None] * fat[:, None] * swell)[..., None] * 1.15 + O[:, None] * (np.sin(A)[None] * fat[:, None])[..., None] * 0.85
-    N = unit(side[:, None] * np.cos(A)[None, :, None] + O[:, None] * np.sin(A)[None, :, None])
+    N = side[:, None] * np.cos(A)[None, :, None] + O[:, None] * np.sin(A)[None, :, None]
+    V = P[:, None] + N * np.broadcast_to(r, rows)[:, None, None]
     i = np.arange(rows * (cols + 1)).reshape(rows, cols + 1)
     a, b, c, d = i[:-1, :-1], i[:-1, 1:], i[1:, :-1], i[1:, 1:]
     T = np.concatenate([np.stack([a, b, c], -1).reshape(-1, 3), np.stack([b, d, c], -1).reshape(-1, 3)])
-    U = np.stack(np.broadcast_arrays((s[:, None] * turns * 0.23) % 1.0 * 0.0 + s[:, None], np.linspace(0, 1, cols + 1)[None]), -1)
-    return V.reshape(-1, 3), T, N.reshape(-1, 3), U.reshape(-1, 2)
+    s = np.linspace(0, 1, rows)
+    U = np.stack(np.broadcast_arrays(np.abs((u0 + 3.0 * s[:, None]) % 2 - 1), v0 + broad * A[None] / (2 * np.pi)), -1)
+    V, N = V.reshape(-1, 3), N.reshape(-1, 3)
+    V[:, 0] = np.clip(V[:, 0], -REACH, REACH)
+    return V, turned_right(V, T, N), N, U.reshape(-1, 2)
+
+
+def plait(line, out, thick, near, closed=False):
+    """Three strands laid over each other along a line. `out` is the way it faces."""
+    step = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    long = step[-1]
+    if closed:  # whole turns, so that the ends meet
+        turns = max(2, round(long / (thick * 2.6)))
+    else:
+        turns = long / (thick * 2.6)
+    rows = int(turns * (6 if near else 3)) + 1
+    s = np.linspace(0, 1, rows)
+    at = lambda M: np.column_stack([np.interp(s * long, step, M[:, k]) for k in range(3)])
+    P, O = at(line), unit(at(out))
+    along = unit(np.gradient(P, axis=0))
+    if closed:
+        along[0] = along[-1] = unit(along[0] + along[-1])
+    side = unit(np.cross(O, along))
+    fat = thick * (np.ones(rows) if closed else np.interp(s, [0, 0.75, 1], [1.0, 0.8, 0.45]))
+    if not near:  # from ten metres it is a cord with knots
+        swell = 0.43 * fat * (1 + 0.16 * np.cos(2 * np.pi * np.arange(rows) / 3))
+        return cord(P, O, swell, 5)
+    parts = []
+    for k in range(3):
+        t = 2 * np.pi * (turns * s + k / 3)
+        Q = P + side * (0.30 * fat * np.sin(t))[:, None] + O * (0.17 * fat * np.sin(2 * t))[:, None]
+        parts.append(cord(Q, O, 0.27 * fat, 5, u0=0.3 * k, v0=0.33 * k))
+    base = np.cumsum([0] + [len(p[0]) for p in parts])
+    return tuple(np.concatenate([p[j] + (base[i] if j == 1 else 0) for i, p in enumerate(parts)]) for j in range(4))
 
 
 def turned_right(P, T, N):
@@ -145,6 +204,12 @@ def has_knot(h):
     return not h.male and WOMEN[h.index][0] == "knot"
 
 
+def few(pick, order, most):
+    """No more than so many of those picked, the ones first in order."""
+    rank = np.where(pick, order, np.inf)
+    return pick & (rank <= np.sort(rank)[min(most, len(rank)) - 1])
+
+
 def locks(h, detail):
     """Everything that lies on the hair of a bare head, as (places, triangles, normals, picture) in the
     box of the hair."""
@@ -152,56 +217,56 @@ def locks(h, detail):
         return []
     rng = np.random.default_rng(4000 + h.index)
     near = detail == "near"
-    rows = 5 if near else 3
-    parts = []
-    D = even(1500 if near else 420, 77 + h.index)
+    rows, much, most = (4, 1.15, 210) if near else (3, 2.0, 46)
+    parts = []  # the locks first, then what is plaited
+    D = even(1100 if near else 300, 77 + h.index)
     P, N, skin = scalp(h, D)
     depth = h.hair_depth(skin)
     x, y, f = P.T
     zone = np.where((y > 35) & (f > 25), 0, np.where(y > 45, 1, np.where(f < -45, 3, 2)))  # brow, crown, side, nape
+    chance = rng.uniform(0, 1, len(D))
     if h.male:
         way, brow, crown, side, nape, stands, curl = MEN[h.index]
         long = np.array([brow, crown, side, nape], float)[zone]
-        # Thick along the edge, thinner over the crown, where only the outline needs them.
-        edge = smoothstep(26, 4, depth)
-        share = np.where(zone == 1, 0.22, 0.10 + 0.75 * edge)
+        # The ends of those along the edge are free. Over the rest only the backs of the locks show, but
+        # for some that stand off.
+        edge = smoothstep(1.35 * long + 1, 0.5 * long, depth)
+        share = np.where(zone == 1, 0.34, 0.30) * (1 - edge) + 0.80 * edge
         if way == "wisps":
-            share = np.where(zone == 0, 0, np.where(zone == 1, 0.05, 0.75 * smoothstep(34, 8, depth)))
+            share = np.where(zone == 0, 0, np.where(zone == 1, 0.07, 0.85 * smoothstep(34, 8, depth)))
         if way == "curls":
-            share = np.where(zone == 1, 0.42, 0.30 + 0.45 * edge)
-        pick = (depth > 1.5) & (long > 0) & (rng.uniform(0, 1, len(D)) < share)
-        long = (long * rng.uniform(0.70, 1.25, len(D)))[pick]
-        wide = np.clip(long * 0.42, 5.0, 11.0) * rng.uniform(0.75, 1.2, len(long)) * (1.0 if near else 1.7)
-        lift = stands * rng.gamma(1.6, 0.6, len(long))
-        parts.append(strips(h, P[pick], way, long, lift, curl, wide, rows, rng))
+            share = 0.50 + 0.30 * edge
+        # Down the nape and at the ears they begin where the hair is thick, and hang over its edge.
+        begins = np.select([zone == 3, zone == 2], [6.5, 4.0], 1.5)
+        pick = few((depth > begins) & (long > 0) & (chance < share), 0.5 * chance + np.clip(depth, 0, 60) / 60, most)
+        free = np.where((edge > 0.35) | (way in ("curls", "wisps")), 1.0, rng.uniform(0, 1, len(D)) < 0.05 + 0.03 * stands)[pick]
+        long = (long * rng.uniform(0.70, 1.25, len(D)))[pick] * np.where(free > 0, 1.0, 1.35)
+        wide = np.clip(long * 0.34, 4.0, 10.0) * rng.uniform(0.6, 1.3, len(long)) * much * np.where(free > 0, 1.0, 1.6)
+        # Nobody has it in the eyes.
+        ahead = smoothstep(5, 35, f[pick])
+        long = long * (1 - ahead) + np.minimum(long, np.maximum(1.05 * (y[pick] - 20), 7)) * ahead
+        lift = stands * rng.gamma(1.6, 0.6, len(long)) * np.where(zone[pick] == 1, 0.6, 0.35 if way == "back" else 1.0)
+        parts.append(strips(h, P[pick], way, long, lift, curl, wide, rows, rng, free))
         return parts
     how, loose = WOMEN[h.index]
     # Broad smooth locks along the way it is drawn, and a few that have come loose at the edge.
-    pick = (depth > 5) & (rng.uniform(0, 1, len(D)) < np.where(y > 30, 0.16, 0.24))
+    pick = few((depth > 6) & (chance < 0.30), chance, most // 2)
     n = int(pick.sum())
-    parts.append(strips(h, P[pick], how, rng.uniform(26, 46, n), 0.5 * rng.gamma(1.5, 0.5, n), 0.05, rng.uniform(8, 13, n) * (1 if near else 1.6), rows, rng, tip=0.3))
-    stray = (depth > 0.5) & (depth < 11) & (rng.uniform(0, 1, len(D)) < 0.16 * loose)
+    parts.append(strips(h, P[pick], how, rng.uniform(44, 72, n), np.zeros(n), 0.05, rng.uniform(9, 15, n) * much, rows, rng, 0.0))
+    stray = few((depth > 0.5) & (depth < 11) & (chance < 0.22 * loose), chance, most // 6)
     n = int(stray.sum())
     if n:
-        parts.append(strips(h, P[stray], "forward", rng.uniform(12, 30, n), loose * rng.gamma(1.5, 1.4, n), 0.8, rng.uniform(1.8, 3.6, n), rows, rng))
+        parts.append(strips(h, P[stray], "forward", rng.uniform(12, 32, n), loose * rng.gamma(1.5, 1.2, n), 0.8, rng.uniform(1.8, 3.8, n) * much, rows, rng))
     if how == "wreath":
-        # A plait from behind the one ear over the crown to the other, and one round the back.
+        # A plait from behind the ears up over the crown, all the way round.
         a = np.linspace(0, 2 * np.pi, 90)
-        ring = unit(np.column_stack([np.sin(a), 0.86 + 0.26 * np.cos(a) * 0 + 0.10 * np.cos(a), 0.78 * np.cos(a) - 0.22]))
-        L, O, _ = scalp(h, ring)
-        parts.append(plait(L + O * 5.0, O, 17.0, 60 if near else 26, rng, taper=False))
+        L, O, _ = scalp(h, unit(np.column_stack([np.sin(a), 0.62 + 0.50 * np.cos(a), -0.25 + 0.75 * np.cos(a)])))
+        parts.append(plait(L + O * 3.5, O, 20.0, near, closed=True))
     if how == "plaits":
         for sign in (-1, 1):
             a = np.linspace(0, 1, 40)
-            start = unit(np.array([[sign * 0.80, -0.02, -0.62]]))
-            L, O, _ = scalp(h, start)
-            fall = np.column_stack([L[0, 0] + sign * (3 + 3 * a) - sign * 12 * smoothstep(0.35, 0.9, a), L[0, 1] - 118 * a, L[0, 2] + 4 + 12 * a**2])
-            parts.append(plait(fall, np.tile(unit(np.array([sign * 0.75, 0, -0.65])), (40, 1)), 17.0, 30 if near else 14, rng))
+            L, O, _ = scalp(h, unit(np.array([[sign * 0.62, -0.16, -0.66]])))
+            top = L[0] - O[0] * 4
+            fall = np.column_stack([top[0] + sign * 7 * np.sin(np.pi * a) - sign * 6 * a, top[1] + 6 - 92 * a, top[2] - 5 * np.sin(np.pi * a) + 10 * a])
+            parts.append(plait(fall, np.tile(unit(np.array([sign * 0.8, 0, -0.6])), (40, 1)), 17.0, near))
     return parts
-
-
-def mesh_parts(h, detail):
-    out = []
-    for P, T, N, U in locks(h, detail):
-        out.append((P, turned_right(P, T, N), N, U))
-    return out

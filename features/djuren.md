@@ -36,4 +36,6 @@ Så är det i dag:
 ## Efter det här
 
 - **Vagnen är fortfarande lådor och bollar:** flak, sidor, säckar och balar. Den syns tydligare bredvid en riktig häst.
+  Orkestratorn 2026-12-24: den görs härnäst efter håret, med bräder, järnskodda hjul med ekrar, dragskaklar och en packning
+  med rep. **Samma mått och samma spår,** för folk rundar den efter dem.
 - Hundarna är redan omgjorda. Grisar, katter, råttor, höna, korpar och svalor är inte granskade.
