@@ -97,7 +97,8 @@ efter steg 2 visar att det behövs,** eller för spelarens skull.
 Spåren ligger som punkter i `round/cart_road.rs`. När Coswald's Yard fylldes 2026-12-24 körde Lantern Roads vagn genom
 stenarna där, för spåren prövades bara mot gångnätet, som är äldre. Den kör nu på gatan bredvid gården i båda städerna, lika
 långt som förut. Provet `the_wagons_go_through_nothing_that_stands_in_the_streets` (`src/city/wagon_ways.rs`) kör båda
-vagnarna från port till port, alla deras dagar, mot allt fast i den byggda staden.
+vagnarna från port till port, alla deras dagar, mot allt fast i den byggda staden. Ting som ritas utan kropp ser det inte.
+Kranen på gården är ett sådant, och är inskriven för sig.
 
 ## Får inte hända
 

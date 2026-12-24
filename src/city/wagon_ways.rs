@@ -3,8 +3,9 @@
 //! what a place has set in them since.
 
 use super::{
-    built_collision_world, built_terraces,
+    built_collision_world, built_terraces, plan,
     terrain_trial::{self, View},
+    treadwheel::Crane,
 };
 use crate::controller::{CollisionWorld, WALK_BAND_HI};
 use bevy::{math::vec2, prelude::*};
@@ -87,7 +88,8 @@ fn met(solids: &[Solid], ground: &dyn Fn(Vec2) -> f32, walk: &[DVec3]) -> Vec<St
 }
 
 /// On none of its days does a wagon go into anything between the gate and home again. A place
-/// that sets something in its way has to move it, or the run in `round/cart_road.rs`.
+/// that sets something in its way has to move it, or the run in `round/cart_road.rs`. Whatever
+/// is drawn and has no solid must be named here, as the crane in Coswald's Yard is.
 #[test]
 fn the_wagons_go_through_nothing_that_stands_in_the_streets() {
     let mut terraces = built_terraces();
@@ -101,7 +103,16 @@ fn the_wagons_go_through_nothing_that_stands_in_the_streets() {
             view.ground(at)
         }),
     ];
+    let mut fixtures = plan::load().fixtures.into_iter();
+    let crane = fixtures.find(|fixture| fixture.id == "coswald_crane");
+    let crane = crane.expect("the crane of the masons");
+    let [x, z] = crane.position;
+    let crane = Crane::new(Vec3::new(x, 0.0, z), crane.angle_deg.to_radians()).plans();
     for (city, nav, mut solids, ground) in cities {
+        solids.extend(crane.map(|plan| {
+            let street = ground(plan[0]);
+            (plan.to_vec(), street, street + 3.0)
+        }));
         let days = wagon_days(&nav).expect("both gates and every stand");
         for (day, walk) in days.iter().enumerate() {
             let metres: f64 = walk.windows(2).map(|leg| leg[0].distance(leg[1])).sum();
@@ -126,11 +137,15 @@ fn the_wagons_go_through_nothing_that_stands_in_the_streets() {
                 solids.pop();
             }
         }
-        // Control: where Lantern Road drove to the Tallage while Coswald's Yard was empty.
-        let before = [(232.0, 99.5), (215.0, 113.0), (103.0, 111.0)];
-        let before = before.map(|(x, z)| DVec3::new(x, WALK_Y, z));
-        let hit = met(&solids, ground, &before).len();
-        println!("WAGON_WAYS {city} through the yard: {hit}");
-        assert!(hit > 5, "{city}: {hit}");
+        // Controls: where Lantern Road drove to the Tallage while Coswald's Yard was empty, and
+        // through the wheel of the crane.
+        let yard = [(232.0, 99.5), (215.0, 113.0), (103.0, 111.0)];
+        let wheel = [(254.0, 97.5), (230.0, 97.5)];
+        for (way, least) in [(&yard[..], 6), (&wheel[..], 1)] {
+            let way = way.iter().map(|&(x, z)| DVec3::new(x, WALK_Y, z));
+            let hit = met(&solids, ground, &way.collect::<Vec<_>>());
+            println!("WAGON_WAYS {city} control: {} of {least}", hit.len());
+            assert!(hit.len() >= least, "{city}: {hit:#?}");
+        }
     }
 }

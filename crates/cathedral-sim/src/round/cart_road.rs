@@ -30,12 +30,14 @@ const WOOL_LOFTS: &[Bend] = &[
     (238.625, 234.625),
 ];
 // The Stone Gate has two runs. On Lowmarket pass Coswald's Yard by the
-// street beside it, for the work fills the yard, and cross to the Cut.
+// street beside it, for the work fills the yard. Keep off the treadwheel
+// of its crane, and cross to the Cut.
 // Approach the Tallage stall from the open end. At Lamplight turn out
 // beside it instead of walking back through the waiting horse.
 const STONE_TALLAGE: &[Bend] = &[
-    (254., 97.5),
-    (188., 97.5),
+    (275., 97.25),
+    (239., 93.75),
+    (189., 95.75),
     (174.5, 110.25),
     (171., 111.75),
     (103., 111.),
