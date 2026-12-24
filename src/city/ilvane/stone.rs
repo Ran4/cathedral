@@ -601,7 +601,8 @@ impl Slope {
 }
 
 /// Draws a profile along an arch and its legs as `sweep` does, but in drums about `each`
-/// long. Every one was cut from another block, and hardly differs from the next.
+/// long, one hardly paler than the next. The picture lies on it as on the wall beside it: its
+/// courses go through from shaft to shaft, and the rain has run down along them.
 pub(super) fn drums(
     m: &mut Carving,
     w: &Wall,
@@ -621,20 +622,20 @@ pub(super) fn drums(
         })
         .collect();
     let (shift, brush) = (m.shift, m.mesh.brush);
-    m.shift = Vec2::ZERO;
+    m.shift = vec2(0.11 * seed as f32, 0.07 * seed as f32);
     let mut run = 0.;
     for i in 0..n - 1 {
         let piece = path[i].distance(path[i + 1]);
         for [s, t] in split([0., 1.], each / piece) {
             let k = ((run + piece * (s + t) / 2.) / each) as usize;
-            let (bed, even) = block(seed + k);
-            m.mesh.brush = brush.map(|c| c * even * (1. + 0.05 * chance(seed, k)));
+            m.mesh.brush = brush.map(|c| c * (1. + 0.05 * chance(seed, k)));
             let side = |s: f32| away[i].lerp(away[i + 1], s);
             let at = |s: f32, r: Vec2| {
                 let on = path[i].lerp(path[i + 1], s) + side(s) * r.x;
                 w.at(on.x, on.y, r.y)
             };
-            let half = piece * (t - s) / 2.;
+            let up = [s, t].map(|s| -(run + piece * s));
+            let mut across = 0.;
             for edge in profile.windows(2) {
                 let (p, q) = (edge[0], edge[1]);
                 let lean = (q - p).normalize_or_zero();
@@ -642,17 +643,18 @@ pub(super) fn drums(
                     let side = side(s).normalize();
                     (w.along * side.x + w.up * side.y) * -lean.y + w.out * lean.x
                 };
-                let wide = p.distance(q) / 2.;
+                let next = across + p.distance(q);
                 m.smooth(
                     [at(s, p), at(t, p), at(t, q), at(s, q)],
                     [normal(s), normal(t), normal(t), normal(s)],
                     [
-                        bed + vec2(-half, -wide),
-                        bed + vec2(half, -wide),
-                        bed + vec2(half, wide),
-                        bed + vec2(-half, wide),
+                        vec2(across, up[0]),
+                        vec2(across, up[1]),
+                        vec2(next, up[1]),
+                        vec2(next, up[0]),
                     ],
                 );
+                across = next;
             }
         }
         run += piece;
