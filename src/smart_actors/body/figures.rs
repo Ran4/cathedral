@@ -395,6 +395,18 @@ impl Vertex {
         }
     }
 
+    /// Under a cape the upper arm is thinner than it would be, where no one sees it, so that it does
+    /// not come through when it moves (`slimmer` in clothes.py).
+    fn slim(&mut self) {
+        let side = self.at.x.signum();
+        let root = Vec3::new(side * SHOULDER_X, SHOULDER_ROOT_Y, 0.0);
+        let down = Vec3::new(side * RAISED.sin(), -RAISED.cos(), 0.0);
+        let s = (self.at - root).dot(down);
+        let axis = root + s * down;
+        let hidden = smoothstep(0.0, 0.070, s) * (1.0 - smoothstep(0.190, 0.290, s));
+        self.at = axis + (self.at - axis) * (1.0 - 0.30 * hidden);
+    }
+
     /// How the cloth of a skirt goes with the legs beneath it (`skirt_weights` in clothes.py).
     fn swing(&mut self, long: bool) {
         let Vec3 { x, y, .. } = self.at;
@@ -473,6 +485,12 @@ impl Cut {
                 as_painted => as_painted,
             };
             v.kind = v.kind & !7 | region;
+        }
+        if matches!(option, SLEEVES | OTHERS)
+            && self.wears(CAPE)
+            && matches!(v.piece(), Piece::LeftArm | Piece::RightArm)
+        {
+            v.slim();
         }
         if matches!(option, ALWAYS | APRON) && v.piece() == Piece::Skirt && v.at.y < BELT_Y {
             v.at.y = BELT_Y + (v.at.y - BELT_Y) * self.length;
@@ -913,7 +931,7 @@ pub(super) fn shoulder(appearance: &AppearanceSnapshot, pitch: f32) -> Vec2 {
         let (vertices, _) = tailor(form);
         vertices
             .iter()
-            .filter(|v| v.at.z > 0.05 && v.share(Joint::Torso) > 0.98)
+            .filter(|v| v.at.z > 0.05 && v.share(Joint::Torso) > 0.90)
             .map(|v| Vec2::new(v.at.y - TORSO_JOINT_Y, v.at.z))
             .collect()
     });

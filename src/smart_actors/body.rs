@@ -700,6 +700,8 @@ pub(super) fn spawn_body(
                 MeshMaterial3d(material),
                 dye,
                 Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
+                // It comes off in church.
+                Visibility::default(),
                 fade.clone(),
                 ChildOf(head),
             ));

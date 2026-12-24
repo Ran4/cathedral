@@ -968,6 +968,19 @@ class Figure:
         return P, T[whole][order], N, uv, w / w.sum(1, keepdims=True), kind, np.bincount(option[whole], minlength=len(OPTIONS))
 
 
+def slimmer(P, those):
+    """Under a cape the upper arm is thinner than it would be, where no one sees it, so that it does not
+    come through when it moves. It has its own size again at the elbow and at the seam."""
+    P = P.copy()
+    for side in (1, -1):
+        mine = those & (P[:, 0] * side > 0)
+        root, down = SHOULDER * [side, 1, 1], np.array([side * np.sin(RAISED), -np.cos(RAISED), 0])
+        s = (P[mine] - root) @ down
+        axis = root + s[:, None] * down
+        P[mine] = axis + (P[mine] - axis) * (1 - 0.30 * smoothstep(0, 70, s) * smoothstep(290, 190, s))[:, None]
+    return P
+
+
 def tailor(mesh, name, male, k=0):
     """Take off what cut k does not have, as `tailor` in figures.rs does it: for pictures and checks."""
     P, T, N, uv, w, kind, counts = mesh
@@ -989,6 +1002,8 @@ def tailor(mesh, name, male, k=0):
         }.get(option, np.zeros(len(P), bool))
         turn = mine & turn & np.isin(kind % 8, [DYE_A, DYE_B])
         kind[turn] = kind[turn] // 8 * 8 + (DYE_A + DYE_B - kind[turn] % 8)
+        if option in ("sleeves", "others") and "cape" in worn:
+            P = slimmer(P, mine & sleeve)
         if option == "collar" and "collar" in swapped:
             kind[mine] = kind[mine] // 8 * 8 + DYE_B
         if option in ("always", "apron") and length != 1:

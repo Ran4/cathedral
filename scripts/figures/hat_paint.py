@@ -134,7 +134,7 @@ def felt(r, p, band_at, edge_at):
 def iron(r, p, brim):
     """Beaten, not polished: dents from the hammer, rust where the rain stands, rivets round the band."""
     dents = blur(clouds(r, p, 11), 0.8)
-    k = 1 + 0.16 * np.clip(dents - blur(dents, 4), -0.7, 0.7) + 0.07 * clouds(r, p, 24) + 0.02 * r.normal(0, 1, p.u.shape)
+    k = 1 + 0.07 * np.clip(dents - blur(dents, 4), -0.7, 0.7) + 0.05 * clouds(r, p, 40) + 0.012 * r.normal(0, 1, p.u.shape)
     c = k[..., None] * IRON
     old = np.clip(clouds(r, p, 7) * 0.8 + clouds(r, p, 24) * 0.5 - 0.75, 0, 0.8) + 0.35 * smoothstep(7, 0, np.abs(p.up - brim)) * np.clip(clouds(r, p, 9) + 0.3, 0, 1)
     c = c * (1 - old[..., None] * 0.7 * (1 - RUST))
