@@ -153,17 +153,19 @@ def strips(h, roots, way, long, lift, curl, wide, rows, rng):
     V = np.stack([left, mid, right], 2)  # lock, row, across
     # Soft, so that it is hair and not feathers: the strands in the picture do the rest.
     NV = unit(np.stack([O - side * 0.36, O, O + side * 0.36], 2))
-    # The picture beyond the hairline is skin. So the lock has the strands behind it, in from the edge,
-    # or those before it, where the hair is combed away from the edge.
+    # The picture beyond the hairline is skin. So the lock has the strands behind it, in from the edge.
     P, _, skin = scalp(h, unit(roots - CORE))
-    behind, before = (h.hair_depth(follow(h, P, way, np.full(n, k * 12.0), 2)[2][:, 1]) for k in (-1, 1))
-    turn = np.where((behind > before) | (behind > 8), -1.0, 1.0)
-    inside, _, _ = follow(h, P, way, turn * np.clip(11.0 - h.hair_depth(skin), 0.1, 11.0), 2)
-    _, up, place = follow(h, inside[:, 1], way, turn * long / (rows - 1), rows)
-    beside = unit(np.cross(up, turn[:, None, None] * unit(np.gradient(place, axis=1)))) * w[..., None] / 2
+    inside, _, _ = follow(h, P, way, -np.clip(11.0 - h.hair_depth(skin), 0.1, 11.0), 2)
+    _, up, place = follow(h, inside[:, 1], way, -long / (rows - 1), rows)
+    beside = unit(np.cross(up, unit(-np.gradient(place, axis=1)))) * w[..., None] / 2
     place = np.stack([place - beside, place, place + beside], 2)
     i = np.arange(n * rows * 3).reshape(n, rows, 3)
     V, NV, place = (a.reshape(-1, 3) for a in (V, NV, place))
+    # Where that is skin as well, for some comb it back from the brow, the nearest place well inside will do.
+    _, _, deep = scalp(h, even(900, 5))
+    deep = deep[h.hair_depth(deep) > 11]
+    out = np.where(h.hair_depth(place) < 7)[0]
+    place[out] = deep[np.linalg.norm(place[out, None] - deep[None], axis=2).argmin(1)]
     T = np.concatenate([ribbon(i[..., 0], i[..., 1]), ribbon(i[..., 1], i[..., 2])])
     # They are seen from below as well, and some light comes through them.
     edges = i[..., [0, 2]]
