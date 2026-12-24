@@ -49,23 +49,24 @@ fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f
     // A slow change of tone, as no wall is of one colour.
     var colour = plain * (0.74 + 0.52 * mix(near.a, far.a, 0.5));
 
-    // Where the wash is gone there is brown daub, a little darker at the edge of the hole. It
-    // goes in a few places at a time: low down where the street splashes, and where water runs.
+    // Where the wash is gone there is brown daub, with a sharp edge that the wash throws a line
+    // of shadow over. It goes in a few places at a time: low down where the street splashes, and
+    // where water runs.
     let torn = 0.44 * near.r + 0.42 * far.r + 0.05 * (near.g - 0.5) + 0.24 * run
         + 0.30 * (1.0 - smoothstep(0.2, 2.4, high));
     let hole = mix(1.12, 0.64, age);
-    let gone = washed * smoothstep(hole, hole + 0.014, torn);
-    let lip = washed * smoothstep(hole - 0.045, hole, torn) * (1.0 - gone);
-    let daub = plain * vec3(0.66, 0.575, 0.475) * (0.72 + 0.56 * near.a);
+    let gone = washed * smoothstep(hole, hole + 0.007, torn);
+    let lip = washed * smoothstep(hole - 0.030, hole, torn) * (1.0 - gone);
+    // Straw and pebbles show in it.
+    let daub = plain * vec3(0.70, 0.585, 0.455) * (0.50 + 1.0 * near.a) * (1.0 - 0.35 * near.b);
     colour = mix(colour, daub, gone);
-    colour *= 1.0 - 0.20 * lip;
-    // Mended with new lime, paler and greyer than the old.
+    colour *= 1.0 - 0.38 * lip;
+    // Mended with new lime. It is the same lime, only cleaner, and lies a little proud of the old.
     let fresh = 0.40 * near.r + 0.60 * far.r - 0.13 - 0.10 * age;
-    let mend = 1.0 - smoothstep(0.0, 0.02, fresh);
-    // Its edge stands out from the old and throws a line of shadow.
-    colour *= 1.0 - 0.30 * washed * (1.0 - mend) * (1.0 - smoothstep(0.02, 0.05, fresh));
-    let pale = dot(plain, vec3(0.30, 0.59, 0.11)) * vec3(1.24, 1.08, 0.86);
-    colour = mix(colour, pale, 0.55 * washed * mend);
+    let mend = washed * (1.0 - smoothstep(0.0, 0.010, fresh));
+    colour *= 1.0 - 0.34 * (washed - mend) * (1.0 - smoothstep(0.010, 0.030, fresh));
+    let pale = mix(vec3(dot(plain, vec3(0.30, 0.59, 0.11))), plain, 0.62) * vec3(1.20, 1.13, 1.02);
+    colour = mix(colour, pale * (0.86 + 0.28 * near.a), 0.75 * mend);
     colour *= 1.0 - 0.45 * near.b * (0.35 + 0.65 * washed);
 
     // Rain: thin runs everywhere on an old wall, and dark ones below an edge that drips.
