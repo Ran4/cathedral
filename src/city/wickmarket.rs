@@ -74,7 +74,7 @@ const GLOW: LinearRgba = LinearRgba::rgb(3.4, 1.6, 0.46);
 /// many times as much on top.
 const LANTERN: f32 = 3_000_000.0;
 const FIRE: f32 = 420_000.0;
-const FED: f32 = 2.2;
+const FED: f32 = 3.5;
 /// The light of wax. On the stone of the street it is the gold of the old picture. A redder one
 /// makes that stone look like copper.
 const WAXLIGHT: Color = Color::srgb(1.0, 0.78, 0.47);

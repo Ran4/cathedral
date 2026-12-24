@@ -349,7 +349,7 @@ if OPT["church"]:
             mesh("church " + name, p, None, a["uv"], np.ones_like(p), a["idx"], material("church " + name, c))
 
 # People, for the scale of it.
-folk = material("folk", (0.10, 0.075, 0.055))
+folk, skin = material("folk", (0.10, 0.075, 0.055)), material("skin", (0.42, 0.27, 0.19))
 crowd = np.random.default_rng(9)
 stand = [(-20.4, 246.2), (-19.2, 243.9), (-16.9, 244.6), (-15.6, 246.1), (-14.2, 245.2), (-21.0, 251.2), (-18.4, 250.6), (-17.3, 252.0), (-22.6, 253.9), (-24.4, 251.8), (-19.2, 255.4), (-15.4, 254.2),
          (-13.1, 249.9), (-12.2, 249.5), (-11.3, 249.9), (-10.4, 249.5), (-9.5, 249.8), (12.6, 242.8), (8.1, 261.0), (-16.6, 268.8), (-19.4, 262.5), (-25.6, 247.0), (-26.4, 244.2), (-12.8, 243.0), (-5.2, 241.0),
@@ -357,9 +357,11 @@ stand = [(-20.4, 246.2), (-19.2, 243.9), (-16.9, 244.6), (-15.6, 246.1), (-14.2,
 for x, z in stand:
     y = float(ground(x, z)) - BASE
     tall = crowd.uniform(0.94, 1.05)
-    for r, h, up in ((0.21, 1.38, 0.69), (0.115, 0.25, 1.52)):
+    for r, h, up, m in ((0.21, 1.38, 0.69, folk), (0.115, 0.25, 1.52, skin)):
         bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h * tall, location=place((x - PLACE[0], y + up * tall, z - PLACE[1])), vertices=12)
-        bpy.context.object.data.materials.append(folk)
+        one = bpy.context.object.data
+        one.materials.append(m)
+        one.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.ones(4 * len(one.vertices), np.float32))
 
 
 def sunlight(hour):
@@ -387,7 +389,7 @@ scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_boun
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 # The lights beside the pack: where, how far, how strong, and whether it is a fire that burns by day too.
 # As in wickmarket.rs, in lumens, and brought here by the exposure of the game.
-LANTERN, FIRE, FED, EXPOSED = 3_000_000, 420_000, 2.2, 1 / (1.2 * 2 ** 12.8)
+LANTERN, FIRE, FED, EXPOSED = 3_000_000, 420_000, 3.5, 1 / (1.2 * 2 ** 12.8)
 for row in PACK.with_suffix(".tsv").read_text().splitlines():
     if not row.startswith("light"):
         continue

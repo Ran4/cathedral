@@ -685,9 +685,9 @@ class Works(Kit):
                             m.face([spot(s, a, c), spot(s, a, d), spot(t, b, d), spot(t, b, c)], f.z, [(0, 0)] * 4, o)
                 else:
                     o = 0.018
-                    q = [(x, 0, 0), (x + w * 0.24, long * 0.5, 0.7 * o), (mid - w * 0.17, long, o), (mid + w * 0.17, long, o), (x + w * 0.76, long * 0.5, 0.7 * o), (x + w, 0, 0)]
+                    q = [(x + w * 0.24, long * 0.5, 0.7 * o), (mid - w * 0.17, long, o), (mid + w * 0.17, long, o), (x + w * 0.76, long * 0.5, 0.7 * o), (x + w, 0, 0), (x, 0, 0)]
                     m.face([f.at(a, high - b, z + c) for a, b, c in q], f.z, [(0, 0)] * 6,
-                           [f.way(-0.6, 0.1, 1), f.way(-0.7, 0, 1), f.way(-0.3, -0.5, 1), f.way(0.3, -0.5, 1), f.way(0.7, 0, 1), f.way(0.6, 0.1, 1)])
+                           [f.way(-0.7, 0, 1), f.way(-0.3, -0.5, 1), f.way(0.3, -0.5, 1), f.way(0.7, 0, 1), f.way(0.6, 0.1, 1), f.way(-0.6, 0.1, 1)])
             x += w * r.uniform(0.7, 1.2)
 
     def cart(self, f, load="wax", solid=True, base=OAK * 1.1):

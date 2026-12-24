@@ -95,8 +95,9 @@ def build(k):
     k.chimney(at(-20.6, 282.6), 0, 0, (eave + 1.0, eave + rise + 0.8))
     k.solid(at(WEST, SOUTH), (0, wide), (-deep - 0.5, 0.3), (3.6, eave + 1.2))
     # Lanterns: two under the vault and one on a long iron arm at the corner, with its ladder.
-    k.lamp(at(-20.0, 280.3, y=3.45), 0.24)
-    k.lamp(at(-13.7, 282.4, y=3.45), 0.24)
+    # Those that hang high shine stronger. The low ones would bleach the faces beside them.
+    k.lamp(at(-20.0, 280.3, y=3.45), 0.24, strong=2.2)
+    k.lamp(at(-13.7, 282.4, y=3.45), 0.24, strong=2.2)
     arm = at(-12.75, 277.9)
     k.pole(arm.at(0, 4.6, 0.1), arm.at(0, 4.75, -1.35), 0.026, IRON, k.iron, 6, 1.0)
     k.pole(arm.at(0, 3.8, 0.1), arm.at(0, 4.68, -0.9), 0.018, IRON, k.iron, 6, 1.0)
@@ -104,7 +105,7 @@ def build(k):
         a, b = t, t + 1.5 * pi / 8
         q = lambda v: arm.at(0, 4.42 + (0.24 - 0.03 * v) * sin(v), -0.42 + (0.24 - 0.03 * v) * cos(v))
         k.pole(q(a), q(b), 0.014, IRON, k.iron, 5, 1.0, ends=False)
-    k.lamp(arm.on(0, 4.74, -1.3), 0.34)
+    k.lamp(arm.on(0, 4.74, -1.3), 0.34, strong=3.5)
     k.ladder(at(-13.45, 276.75).o - UP * 0.15, at(-12.5, 277.75).o + UP * 4.75, 0.46, OAK * 1.35, 0.3, 0.034)
     k.solid(at(-13.2, 277.0, 45), (-0.27, 0.27), (-0.28, 0.42), (-0.2, 2.5))
     corner(k)

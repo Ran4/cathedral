@@ -176,7 +176,7 @@ def pound_house(k):
         k.barrel(f.on(x, 0, z), rr, 0.86, OAK * 1.1, full=TALLOW * 0.9 if rr < 0.33 else None)
     k.sign(f.on(4.6, 4.7, 0.76))
     for x in (2.4, w - 0.2):
-        k.lamp(f.on(x, 3.0, 0.35), 0.2)
+        k.lamp(f.on(x, 3.0, 0.35), 0.2, strong=1.4)
     # A flight for the player and the cameras: the storeys stop them too.
     k.solid(f, (-0.55, w + 0.6), (-d - 0.2, 0.7), (3.5, 6.5))
     k.solid(f, (-1.0, w + 1.2), (-d - 0.4, 1.5), (6.5, eave + 1.0))
@@ -253,7 +253,7 @@ def row_north(k):
     # Candles hang to dry between the posts, over the heads of those who pass.
     for z in (-1.4, -2.2, -4.6, -5.4):
         k.broach(f.at(0.5, 2.95, z), f.at(w - 0.5, 2.95, z), 26, 0.42)
-    k.lamp(f.on(2.5, 2.95, 0.3), 0.2)
+    k.lamp(f.on(2.5, 2.95, 0.3), 0.2, strong=1.4)
     k.awning(f.on(0.1, 0, 0.0), 2.3, 1.5, 3.0, 2.64, vec(0.58, 0.58, 0.60), poles=False)
     k.sign(f.on(4.8, 4.5, 0.62))
 
@@ -345,7 +345,7 @@ def row_south(k):
     k.solid(f, (0, w), (-d, 0.75), (3.4, 6.4))
     k.solid(f, (-0.35, w + 0.35), (-d, 1.4), (6.4, eave + 1.0))
     k.sign(f.on(3.9, 5.2, 0.86))
-    k.lamp(f.on(7.5, 3.1, 0.35), 0.2)
+    k.lamp(f.on(7.5, 3.1, 0.35), 0.2, strong=1.4)
 
 
 def bridge(k):
@@ -388,7 +388,7 @@ def bridge(k):
     k.solid(f, (0, long), (-half - 0.1, half + 0.1), (y - 0.4, y + 0.03))
     for s in (-half, half):
         k.solid(f, (0, long), (s - 0.08, s + 0.08), (y, y + 1.2))
-    k.lamp(f.on(8.6, y - 0.35, 0.95), 0.2)
+    k.lamp(f.on(8.6, y - 0.35, 0.95), 0.2, strong=0)  # Too high to light the street.
     # Skeins of wicking hang over the rail to dry.
     for u, wide in ((5.2, 0.5), (6.3, 0.35), (9.6, 0.6)):
         for i in range(int(wide / 0.045)):

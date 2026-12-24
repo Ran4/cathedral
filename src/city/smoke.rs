@@ -292,7 +292,9 @@ pub(super) fn animate_chimney_smoke(
                 puffs.push(Puff {
                     center,
                     half: diameter * 0.5,
+                    // Steam is thinner than smoke.
                     alpha: PUFF_PEAK_ALPHA
+                        * plume.size.sqrt()
                         * fade_in
                         * fade_out
                         * heat
