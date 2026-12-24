@@ -190,7 +190,7 @@ fn willow() -> MeshData {
         joint(3.85, 3.59, 2.37, 0.054),
         joint(4.28, 3.19, 2.28, 0.025),
     ];
-    mesh.set_brush([0.57, 0.34, 0.17]);
+    mesh.set_brush([0.44, 0.32, 0.22]);
     sweep(&mut mesh, &bow, 14);
     for (i, pair) in bow[3..].windows(2).enumerate() {
         for j in 0..7 {
@@ -219,7 +219,7 @@ fn willow() -> MeshData {
         let t = i as f32;
         let root = Vec3::new(x, 0.018, z);
         let (s, c) = (t * 2.41).sin_cos();
-        mesh.set_brush([1.76, 1.08 + s * 0.26, 0.087]);
+        mesh.set_brush([1.10, 0.80 + s * 0.16, 0.26]);
         leaf(
             &mut mesh,
             root,
@@ -245,7 +245,7 @@ fn trail(mesh: &mut MeshData, base: Vec3, seed: f32) {
         (middle, 0.009),
         (tip, 0.004),
     ];
-    mesh.set_brush([0.24, 0.32, 0.10]);
+    mesh.set_brush([0.24, 0.31, 0.14]);
     sweep(mesh, &shoot, 5);
     let mut angle = seed;
     for pair in shoot.windows(2) {
@@ -258,10 +258,11 @@ fn trail(mesh: &mut MeshData, base: Vec3, seed: f32) {
             let out = Vec3::new(c, 0.0, s);
             let fall = 0.175 + 0.04 * (angle * 1.47).sin();
             let light = (angle * 0.71).cos();
+            // Dull and a little grey, as the leaves of a willow are.
             mesh.set_brush([
-                0.26 + 0.13 * light,
-                0.74 + 0.26 * light,
-                0.089 + 0.035 * light,
+                0.26 + 0.09 * light,
+                0.43 + 0.13 * light,
+                0.15 + 0.04 * light,
             ]);
             leaf(
                 mesh,
