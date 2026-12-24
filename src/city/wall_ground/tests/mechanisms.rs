@@ -372,6 +372,26 @@ fn straight_clearance_does_not_authorise_the_actual_turn_or_six_metre_stop() {
     }
 }
 
+/// The level ground at a gate is laid by this measure, and not by the leaves themselves.
+#[test]
+fn the_leaves_swing_just_as_far_as_the_level_ground_is_measured_for() {
+    for gate in [Gate::River, Gate::Stone].map(gear) {
+        let mut works = Works::at(Office::Kindling);
+        let [mut low, mut high] = [f64::INFINITY, f64::NEG_INFINITY];
+        for _ in 0..=200 {
+            let pieces = works.pieces(gate);
+            for [x, _] in pieces.iter().filter(|p| p.plank).flat_map(|p| p.plan) {
+                (low, high) = (low.min(x), high.max(x));
+            }
+            works.advance(Office::Dayspring, 50);
+        }
+        close(works.pose(gate).openness, 1.);
+        let floor = gate.floor();
+        let off = (low - floor.min[0]).abs().max((high - floor.max[0]).abs());
+        assert!(off < 0.001, "{low}..{high}, not {floor:?}");
+    }
+}
+
 /// Every place where people shelter in the vault of River Gate lies in the swing of its
 /// leaves.
 #[test]

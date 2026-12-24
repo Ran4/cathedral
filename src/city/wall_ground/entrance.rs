@@ -197,8 +197,8 @@ pub(super) fn prepare(
             bounds.min[1] = 337.0;
         }
         if matches!(gate, Gate::River | Gate::Stone) {
+            bind(Part::Barrier(gate))?;
             let gear = Barrier {
-                solid: bind(Part::Barrier(gate))?,
                 x: center[0] as f32,
                 z: throat.map(|v| v as f32),
                 inward: if gate == Gate::River { 1.0 } else { -1.0 },

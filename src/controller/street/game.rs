@@ -150,8 +150,10 @@ impl Game {
             let now = self.walk(0.0, 0.0, false);
             if now.on.is_some() {
                 assert_eq!(now.at.xz(), feet.xz());
+                // It rests on the highest corner of its foot. On the steepest ground there
+                // is, the bed of the river beside the quay, that is 0.11 m over the middle.
                 let up = now.at.y - standing() - feet.y;
-                assert!(up.abs() < 0.1, "{up} over {feet}");
+                assert!(up.abs() < 0.12, "{up} over {feet}");
                 return now;
             }
         }

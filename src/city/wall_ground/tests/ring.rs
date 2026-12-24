@@ -148,6 +148,7 @@ fn tower_contact_and_lost_trail_are_not_a_height_error() {
             -0.102,
         );
     }
+    assert!(nav().is_walkable(353.24, 94.625) && !nav().is_walkable(353.26, 94.625));
     assert!(nav().is_walkable(-24.375, 337.725));
     for z in [342.275, 344.275] {
         assert!(!nav().is_walkable(-24.375, z));

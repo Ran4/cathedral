@@ -163,6 +163,14 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
             f64::from(eave - walk),
             [3., 9.5],
         );
+        let shaft = fit
+            .skirts
+            .iter()
+            .filter(|wall| wall.face.part == tower.part);
+        for [_, y, _] in shaft.flat_map(|wall| wall.top) {
+            let at = (tower.part, center);
+            out.check("shaft to its lid", at, f64::from(y - eave), [0.; 2]);
+        }
     }
 
     for (gate, seat) in fit.gates.iter().zip(&plan.gates) {
@@ -278,6 +286,16 @@ fn the_whole_ring_stands_and_every_fault_is_listed() {
         ] {
             let drawn = mesh.indices.len() as f64 / 3.;
             result.check(what, "ring", drawn, [triangles as f64; 2]);
+        }
+        // The lids come last.
+        let first = stone.positions.len() - 24 * 6;
+        let corners = stone.positions[first..].iter().zip(&stone.normals[first..]);
+        let towers = fit.solids.iter();
+        let towers = towers.filter(|solid| matches!(solid.part, Part::Tower(_)));
+        for (tower, (at, normal)) in towers.flat_map(|tower| [tower; 6]).zip(corners) {
+            let over = f64::from(at[1] - tower.eave_y.unwrap());
+            result.check("lid on its shaft", tower.part, over, [0.; 2]);
+            result.check("lid looks up", tower.part, (normal[1] > 0.).into(), [1.; 2]);
         }
         for (what, [low, high]) in &result.range {
             eprintln!(

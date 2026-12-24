@@ -1,6 +1,6 @@
 //! The way through a gate, and the leaves of the two that can be shut.
 
-use super::{Gate, Part, SolidFit, SolidId, Xz};
+use super::{Gate, Part, SolidFit, Xz};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rect {
@@ -61,7 +61,6 @@ pub(crate) struct Opening {
 /// must retain the gate shift on subsequent frames.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Barrier {
-    pub solid: SolidId,
     pub x: f32,
     pub z: [f32; 2],
     pub inward: f32,
