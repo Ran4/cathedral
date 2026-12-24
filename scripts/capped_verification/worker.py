@@ -27,6 +27,17 @@ MAX_PENDING = 256
 POLL_S = 2
 
 
+def entries(directory):
+    """What lies in a queue folder, without the .claude folder of a sandbox.
+
+    Claude Code puts an empty .claude in the folder its shell stands in. It is no
+    job and never becomes one, since a run name may not begin with a dot. Anything
+    else that does not belong is still refused where it is read.
+    """
+    return [entry for entry in directory.iterdir()
+            if entry.name != ".claude" or entry.is_symlink() or not entry.is_dir()]
+
+
 def lane_of(name):
     """A job's name chooses its lane.
 
@@ -171,7 +182,7 @@ def submit(root, job):
         name = job["run_name"]
         if any((queue / state / name).exists() for state in ("staging", "pending", "claimed")):
             raise ValueError("Run name already reserved; never reuse it")
-        if sum(1 for _ in (queue / "pending").iterdir()) >= MAX_PENDING:
+        if len(entries(queue / "pending")) >= MAX_PENDING:
             raise ValueError("Queue full")
         staging = queue / "staging" / name
         staging.mkdir(mode=0o700)
@@ -287,10 +298,10 @@ def claim_next(queue, lane=None, running=()):
         return None
     with lock(queue / "queue.lock"):
         # Refuse ambiguity before considering any fresh work, including after restart.
-        for prior in (queue / "claimed").iterdir():
+        for prior in entries(queue / "claimed"):
             if prior.name not in running and terminal_receipt(queue.parents[1], prior) is None:
                 raise ValueError(f"Unfinished/invalid claimed job requires manual review: {prior}")
-        candidates = sorted((queue / "pending").iterdir(), key=lambda p: p.name)
+        candidates = sorted(entries(queue / "pending"), key=lambda p: p.name)
         for candidate in candidates:
             if candidate.is_symlink() or not candidate.is_dir() or not NAME_PATTERN.fullmatch(candidate.name):
                 raise ValueError(f"Invalid pending queue entry: {candidate}")
@@ -323,7 +334,7 @@ def should_stop(queue):
     # An empty claim poll is only a snapshot. Submission may have won the lock
     # before STOP was written, so decide drain completion under that same lock.
     with lock(queue / "queue.lock"):
-        return (queue / "STOP").exists() and not any((queue / "pending").iterdir())
+        return (queue / "STOP").exists() and not entries(queue / "pending")
 
 
 def execute(root, directory, worker_hash, cap_reader=require_cap):
