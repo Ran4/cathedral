@@ -413,6 +413,24 @@ fn a_deal_that_falls_through_leaves_no_trace_and_none_copies_the_world() {
     assert_eq!(world.completed_transforms().count(), 1);
 
     without_a_copy(|| world.sweep_legacy_restock("deal:source")).unwrap();
+    // What one source has left at two stalls goes from both or from neither. The lot that has
+    // strayed from its stall is the first or the second to be looked at.
+    for (loser, finder) in [(&seller, &buyer), (&buyer, &seller)] {
+        let mut strayed = world.clone();
+        for vendor in [&buyer, &seller] {
+            let key = format!("deal:old:{vendor}");
+            strayed
+                .add_legacy_restock(vendor, "deal:old", &stock("loaf", 2), &key)
+                .unwrap();
+        }
+        let holds = &mut strayed.characters.get_mut(loser).unwrap().state.holds;
+        let loaf = holds.pop().expect("the loaves came last");
+        let finds = &mut strayed.characters.get_mut(finder).unwrap().state.holds;
+        finds.push(loaf);
+        let before = strayed.clone();
+        without_a_copy(|| strayed.sweep_legacy_restock("deal:old")).unwrap_err();
+        assert!(strayed == before, "half a sweep left a trace");
+    }
     without_a_copy(|| Round::new().settle_households(&mut world, 9)).unwrap();
 }
 

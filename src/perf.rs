@@ -638,11 +638,16 @@ mod tests {
         std::thread::sleep(pause);
         laps.done(Probe::PumpLaw);
         laps.done(Probe::PumpRumours);
-        let of = |probe: Probe| PROBE_NS[probe as usize].load(Ordering::Relaxed);
-        assert!(of(Probe::PumpLaw) >= pause.as_nanos() as u64);
-        assert!(of(Probe::PumpRumours) < of(Probe::PumpLaw));
-        let hits = &PROBE_HITS[Probe::PumpRumours as usize];
-        assert_eq!(hits.load(Ordering::Relaxed), 1);
+        // Another test can have a pump going, which only adds to them.
+        let of = |probe: Probe| {
+            let slot = probe as usize;
+            [&PROBE_NS[slot], &PROBE_HITS[slot]].map(|total| total.load(Ordering::Relaxed))
+        };
+        let [law, rumours] = [Probe::PumpLaw, Probe::PumpRumours].map(of);
+        assert!(law[0] >= pause.as_nanos() as u64 && law[1] >= 1);
+        assert!(rumours[1] >= 1);
+        // The pause is in the part that it was in, and not in the next one too.
+        assert!(laps.0.is_some_and(|started| started.elapsed() < pause));
     }
 
     /// The slots are process-wide, so this test owns `Probe::Water` alone —

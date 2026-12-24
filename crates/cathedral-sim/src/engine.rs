@@ -2154,8 +2154,9 @@ impl Engine {
             }
         }
 
-        // How often this host polls.
-        let since_last_poll = now - self.last_clock_now;
+        // Whether this host polls so often that no other step is due in the next poll.
+        let last_poll = self.last_clock_now;
+        let polls_often = now - last_poll < MOVEMENT_TICK_SECONDS * 0.5;
 
         // Ring the offices before commands, so a `CycleTimeScale` this same poll
         // cannot retroactively move the bell span already tested here. The clock
@@ -2304,15 +2305,16 @@ impl Engine {
         // skipped poll costs no simulated time, only a re-evaluation.
         //
         // The movement has the same rate on a clock of its own, and in one poll the two
-        // make a long frame. A host that polls so often that the next poll has no slice
-        // gets the round there. One that polls once a slice or less, as the headless
-        // runner does, has both in every poll as before.
-        let poll_after = stepped && since_last_poll < MOVEMENT_TICK_SECONDS * 0.5;
+        // make a long frame. After a step the round waits for the next poll, and the one
+        // after it comes when it would have come without the wait. A host that polls once
+        // a slice or less, as the headless runner does, has both in a poll as before.
         if now >= self.next_round_tick_at
-            && !poll_after
+            && !(stepped && polls_often)
             && let Some(nav) = self.config.nav.clone()
         {
-            self.next_round_tick_at = now + MOVEMENT_TICK_SECONDS;
+            let waited = polls_often && self.next_round_tick_at <= last_poll;
+            let was_due = if waited { last_poll } else { now };
+            self.next_round_tick_at = was_due + MOVEMENT_TICK_SECONDS;
             // Everyone in a warm exchange (each pair warm for the same 30 s the
             // stage reserves the player's partner a seat) keeps their round on
             // hold: no new errand walks them away mid-exchange.

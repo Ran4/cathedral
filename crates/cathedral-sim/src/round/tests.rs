@@ -6599,8 +6599,10 @@ fn boundary_failure_and_missed_trip_leave_the_trip_and_manifest_unchanged() {
         },
     );
     let revision = world.world_revision;
+    let before = world.clone();
     let trip = round.party_state(&party_id).unwrap().trip_number;
     round.trigger_road_stage(&mut world, &party_id, 3);
+    assert!(world == before, "a trip that failed left a trace");
     assert_eq!(
         round.party_state(&party_id).unwrap().phase,
         PartyPhase::BeyondTheWalls

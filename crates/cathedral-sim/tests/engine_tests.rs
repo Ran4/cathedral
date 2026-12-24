@@ -842,9 +842,9 @@ fn round_engine_on(nav: Arc<NavData>) -> Engine {
 }
 
 /// Everybody steps twenty times a second and the round runs twenty times a second, and in one
-/// frame the two make a long one. A game that draws forty frames or more has them in different
-/// ones, and the round runs as often as before. A host that polls once a slice has room for
-/// both nowhere else.
+/// frame the two make a long one. A game that draws more than forty frames a second has them
+/// in different ones, and the round comes as often as it did when it never waited. A host that
+/// polls once a slice has room for both nowhere else.
 #[test]
 fn a_host_that_polls_often_never_has_the_round_in_the_poll_of_a_step() {
     let four_seconds = |rate: u32| {
@@ -869,14 +869,15 @@ fn a_host_that_polls_often_never_has_the_round_in_the_poll_of_a_step() {
         }
         [steps, rounds, both]
     };
-    for rate in [60, 116, 144] {
+    // So many rounds each had without a wait. One can still be due at the end.
+    for (rate, wanted) in [(45, 60), (60, 74), (116, 77), (144, 72)] {
         let [steps, rounds, both] = four_seconds(rate);
         assert_eq!(both, 0, "at {rate} polls a second");
         assert!((78..=80).contains(&steps), "{steps} steps at {rate}");
-        assert!((68..=80).contains(&rounds), "{rounds} rounds at {rate}");
+        assert!((wanted - 1..=wanted).contains(&rounds), "{rounds} at {rate}");
     }
     let [_, rounds, both] = four_seconds(20);
-    assert!(rounds >= 68 && both == rounds, "{both} of {rounds} at 20");
+    assert!(rounds >= 70 && both == rounds, "{both} of {rounds} at 20");
 }
 
 /// M5: a `go_to` ending — here a lapse — hands the walker the scheduler's
