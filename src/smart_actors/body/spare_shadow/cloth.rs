@@ -3,11 +3,12 @@
 use super::*;
 
 type Dye = [u8; 3];
-const MADDER: Dye = [178, 57, 40];
-const HEM: Dye = [126, 40, 35];
-const FLAX: Dye = [248, 219, 167];
-const LINING: Dye = [224, 172, 110];
-const SKIN: Dye = [230, 170, 127];
+// Washed as often as what is carried (`worn` in hands.rs): the light of the game draws colours out.
+const MADDER: Dye = [122, 60, 48];
+const HEM: Dye = [84, 44, 38];
+const FLAX: Dye = [168, 155, 129];
+const LINING: Dye = [138, 114, 84];
+const SKIN: Dye = [205, 154, 118];
 const LID: Dye = [83, 45, 37];
 
 fn painted(pieces: impl IntoIterator<Item = (Dye, Mesh)>) -> Mesh {
@@ -180,47 +181,56 @@ pub(super) fn swaddle() -> Mesh {
 /// is worked into each end. The matching back makes her office legible
 /// from behind the group as well as from the west doors.
 pub(super) fn stole() -> Mesh {
-    // Height over the waist, then how far out her cape stands before and
-    // behind. The panels hang straight where it ends.
-    const DRAPE: [(f32, f32, f32); 9] = [
-        (0.020, 0.108, 0.100),
-        (0.125, 0.114, 0.108),
-        (0.195, 0.124, 0.122),
-        (0.248, 0.131, 0.127),
-        (0.300, 0.110, 0.122),
-        (0.345, 0.082, 0.110),
-        (0.385, 0.046, 0.090),
-        (0.415, 0.012, 0.052),
-        (0.428, -0.014, 0.018),
+    // Height over the waist, then how far out her cape stands before and behind, by the inner edge
+    // of a panel and by the outer. The panels hang straight where it ends.
+    const DRAPE: [(f32, [f32; 2], [f32; 2]); 10] = [
+        (0.020, [0.120, 0.104], [0.116, 0.096]),
+        (0.125, [0.127, 0.115], [0.126, 0.099]),
+        (0.195, [0.132, 0.121], [0.132, 0.104]),
+        (0.248, [0.134, 0.123], [0.135, 0.115]),
+        (0.300, [0.115, 0.103], [0.127, 0.116]),
+        (0.345, [0.084, 0.075], [0.115, 0.107]),
+        (0.385, [0.064, 0.058], [0.096, 0.089]),
+        (0.404, [0.044, 0.046], [0.082, 0.072]),
+        (0.414, [0.022, 0.026], [0.058, 0.050]),
+        (0.421, [-0.024, -0.024], [0.018, 0.018]),
     ];
     let mut pieces = vec![];
     for side in [-1.0, 1.0] {
         for face in [-1.0, 1.0] {
             let strip = |width: f32, offset: f32| {
-                let rings = DRAPE.map(|(y, front, back)| {
-                    let z = if face < 0.0 { front } else { back };
+                let hang = DRAPE.map(|(y, front, back)| (y, if face < 0.0 { front } else { back }));
+                let rings = hang.map(|(y, [inner, outer])| {
                     Ring::new(y, width, 0.005)
                         .boxy(5.0)
-                        .at(side * 0.087, face * (z + offset))
+                        .at(side * 0.087, face * ((inner + outer) / 2.0 + offset))
                 });
                 let mut strip = loft(&rings, 12, Caps::BOTH, 0.2);
-                // Across the shoulder it slopes as the shoulder does.
+                let lean = |y: f32| {
+                    let k = hang.iter().rposition(|row| row.0 <= y).unwrap_or(0).min(hang.len() - 2);
+                    let t = ((y - hang[k].0) / (hang[k + 1].0 - hang[k].0)).clamp(0.0, 1.0);
+                    let [low, high] = [hang[k].1, hang[k + 1].1].map(|[inner, outer]| outer - inner);
+                    low + (high - low) * t
+                };
+                // It leans as the cape does, and slopes across the shoulder.
                 let Some(VertexAttributeValues::Float32x3(points)) =
                     strip.attribute_mut(Mesh::ATTRIBUTE_POSITION)
                 else {
                     unreachable!()
                 };
-                for [x, y, _] in points {
-                    *y -= 0.8 * (x.abs() - 0.087) * smoothstep(0.25, 0.40, *y);
+                for [x, y, z] in points {
+                    let across = x.abs() - 0.087;
+                    *z += face * lean(*y) * across / 0.064;
+                    *y -= 0.4 * across * smoothstep(0.25, 0.40, *y);
                 }
                 strip.with_computed_area_weighted_normals()
             };
-            pieces.push(([220, 158, 66], strip(0.037, 0.0)));
-            pieces.push(([44, 77, 82], strip(0.026, 0.003)));
+            pieces.push(([148, 113, 62], strip(0.037, 0.0)));
+            pieces.push(([47, 66, 68], strip(0.026, 0.003)));
             pieces.push((
                 FLAX,
                 oval(
-                    Vec3::new(side * 0.087, 0.063, face * if face < 0.0 { 0.116 } else { 0.109 }),
+                    Vec3::new(side * 0.087, 0.063, face * if face < 0.0 { 0.124 } else { 0.115 }),
                     Vec3::new(0.010, 0.025, 0.006),
                 ),
             ));

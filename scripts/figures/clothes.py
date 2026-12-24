@@ -66,7 +66,9 @@ WORN = {
         (cut(1.0, "sleeves cape rope"), cut(0.98, "others rope"), cut(1.0, "sleeves collar belt"),
          cut(1.0, "sleeves cape belt", "cape"), cut(0.96, "others cape rope"), cut(0.98, "sleeves rope")),
         (cut(1.0, "sleeves cape rope"), cut(0.97, "sleeves collar rope"), cut(1.0, "others belt"),
-         cut(0.98, "sleeves cape belt", "cape"), cut(1.0, "others cape rope"), cut(0.96, "sleeves rope")),
+         cut(0.96, "sleeves rope"), cut(1.0, "others cape rope"),
+         # Renna, who wears the stole that is cut to lie on a cape (spare_shadow/cloth.rs).
+         cut(0.98, "sleeves cape belt", "cape")),
     ),
     "merchant": (
         (cut(1.0, "sleeves belt pouch"), cut(1.22, "sleeves cape belt pouch"), cut(0.88, "others belt pouch"),

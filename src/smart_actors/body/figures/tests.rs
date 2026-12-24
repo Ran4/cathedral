@@ -638,3 +638,18 @@ fn a_few_take_a_new_shape_in_a_frame_and_the_nearest_go_first() {
     }
     assert!(before.iter().all(|detail| *detail == Near));
 }
+
+/// The stole of the wick-priest is shaped to lie on a cape (`stole` in spare_shadow/cloth.rs).
+#[test]
+fn renna_wears_a_cape_under_her_stole() {
+    let renna = cathedral_sim::ActorId::from_raw("p004e");
+    let look = AppearanceSnapshot {
+        outfit: OutfitClass::Cleric,
+        build: Build::Female,
+        palette_seed: cathedral_sim::palette_seed_of(&renna),
+        ..default()
+    };
+    for tailoring in [Tailoring::Plain, Tailoring::Seated, Tailoring::Peg] {
+        assert!(Cut::of(BodyForm::of(&look, tailoring)).wears(CAPE), "{tailoring:?}");
+    }
+}
