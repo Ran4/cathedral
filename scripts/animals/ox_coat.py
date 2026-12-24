@@ -29,7 +29,8 @@ class Coat:
             at = uv[:, ::-1] if name == "tuft" else uv
             s = locks(at, 46 if name == "tuft" else 40, seed + 60)
             if name == "curls":
-                s = 0.6 * s + 0.4 * np.sin(at[:, 1] * 22 + 5 * noise(at * [9, 2], seed + 63))
+                bend = noise(at * [7, 3], seed + 63)
+                s = 0.45 * s + 0.35 * noise(np.column_stack([at[:, 0] * 26 + 2.2 * bend, at[:, 1] * 5 + 1.5 * bend]), seed + 64) + 0.2 * bend
             c = mix(self.tuft, tuple(min(1.5 * v + 12, 255) for v in self.tuft), np.clip(0.35 + 0.7 * s, 0, 1))
             return c * (1 + 0.40 * s)[:, None]
         x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
@@ -49,9 +50,11 @@ class Coat:
             c = np.where((wet > 0)[:, None], mix(c, np.array(self.nose) * (1 + 0.16 * pores)[:, None], wet), c)
             c = mix(c, self.ring, 0.6 * ss(0.42, 0.46, f) * ss(-0.070, -0.095, v))
             near = np.linalg.norm(A - EYE, axis=1)
-            c = mix(c, self.ring, 0.35 * ss(0.075, 0.050, near) * ss(0.030, 0.045, near))
-            c = mix(c, (30, 25, 23), 0.85 * ss(0.044, 0.028, near))
-            c = mix(c, (18, 14, 14), ss(0.030, 0.012, np.linalg.norm((A - NOSTRIL - [0.012, 0.002, -0.022]) / [1.0, 0.8, 1.2], axis=1)))
+            c = mix(c, self.ring, 0.30 * ss(0.066, 0.044, near) * ss(0.026, 0.038, near))
+            c = mix(c, (30, 25, 23), 0.85 * ss(0.034, 0.024, near))
+            c = mix(c, (12, 9, 9), ss(0.034, 0.018, np.linalg.norm((A - NOSTRIL - [0.012, 0.002, -0.022]) / [1.0, 0.8, 1.2], axis=1)))
+            mouth = np.abs(v + 0.052 - 0.16 * (f - 0.40)) + 0.5 * np.maximum(0, 0.385 - f)
+            c = mix(c, (26, 21, 20), 0.8 * ss(0.007, 0.002, mouth) * ss(0.030, 0.060, x))
         if name == "ear":
             pale = ss(0.16, 0.02, np.abs(uv[:, 1] - 0.75) - 0.10)
             c = np.where((uv[:, 1] > 0.5)[:, None], mix(self.dark, self.ring, 0.75 * pale * (0.8 + 0.4 * noise(uv * [8, 60], seed + 5))), c)

@@ -7,6 +7,7 @@
 //! into HUD toasts, speech bubbles and sound effects.
 
 pub mod actors;
+mod animals;
 pub mod body;
 pub mod bridge;
 pub mod dogs;
@@ -33,6 +34,7 @@ mod journal_ui;
 mod lamps;
 mod microphone;
 mod name_sight;
+mod oxen;
 mod pigeons;
 mod sound;
 mod speech;
@@ -1096,6 +1098,7 @@ impl Plugin for SmartActorsPlugin {
                 .before_ignore_deferred(hands::reconcile_hand_props)
                 .in_set(SmartActorSet::ReconcileMirror),
         );
+        oxen::install(app);
         pigeons::install(app);
         pigs::install(app);
         if app.is_plugin_added::<bevy::gizmos::GizmoPlugin>() {

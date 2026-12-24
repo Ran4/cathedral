@@ -51,12 +51,13 @@ def leg(animal, name, phase, walk, rise):
     step = p - DUTY / 2 if p < DUTY else DUTY * (0.5 - smooth(t))
     sweep = STRIDE * step * walk
     up = np.sin(np.pi * t) ** 2 * walk
-    lift = (0.115 if rear else 0.135) * up
+    high = (0.115 if rear else 0.135) * up
     # The foot tips over its toe as it leaves the ground, and reaches flat for the next step.
     tip = -walk * (1.05 * np.sin(np.pi * min(t / 0.70, 1)) ** 2 - 0.14 * np.sin(np.pi * max((t - 0.70) / 0.30, 0)))
     # A hind foot reaches further in under the belly than it is left behind.
     ground = sole + [0, sweep - (0.10 * walk if rear else 0)]
-    hoof = ground + [lift, 0]
+    # It rolls over the toe, which stays on the street until all of it is off.
+    hoof = ground + [max(high, 0.115 * np.sin(max(-tip, 0))), 0]
     # Under the load the fetlock sinks a little.
     load = np.sin(np.pi * min(p / DUTY, 1)) * walk * (p < DUTY)
     pastern = fet - sole
