@@ -76,7 +76,7 @@ def flame(rows=15, sides=14):
     return skin(np.array(P))
 
 
-HALO = ((0.0, 1775.0, -122.0), 148.0)
+HALO = ((0.0, 1775.0, -44.0), 148.0)  # before the wings, so that it is seen from in front
 
 
 def halo(fine=True):
