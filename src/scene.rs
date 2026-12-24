@@ -3,6 +3,7 @@
 //! Bevy units are metres. The west entrance is at positive Z and the high altar
 //! is at negative Z, so the controller can spawn at Z=60 looking down -Z.
 
+mod glimpse;
 pub(crate) mod nave;
 mod veil;
 
@@ -47,6 +48,7 @@ impl Plugin for CathedralPlugin {
                     nave::follow_sun,
                     add_fog_to_new_cameras,
                     gate_interior_shadow_lights,
+                    glimpse::leave_out_the_room,
                 ),
             )
             // Takes the fog as it was last drawn, after everybody who has a say in it.
@@ -391,6 +393,7 @@ fn build_room(
             }),
             Transform::IDENTITY,
             Fabric,
+            glimpse::Room,
         ));
         if !shadow {
             // Vaults, floor and blind arches show through the west door at most, and not
