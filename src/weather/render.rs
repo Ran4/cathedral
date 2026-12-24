@@ -22,6 +22,7 @@ use bevy::{
 use crate::{
     controller::PlayerCamera,
     ground::{City, Land},
+    materials::with_smaller_copies,
     mesh_batch::{BatchScratch, batch_mesh, idle_batch_mesh, write_batch_mesh_reusing},
     scene::Sun,
     smart_actors::WorldClockState,
@@ -90,6 +91,12 @@ pub(super) enum Veil {
     /// The blue behind the night, low over the roofs. The air lets none of it through there,
     /// and until the moon is up the houses would stand before a black wall.
     Dark,
+    /// The haze over the edge of the land. Beyond it lay a brown strip of the atmosphere's own
+    /// ground, and the sky began at a line.
+    Low,
+    /// The glow round the sun, which was a small white disc like a moon. Low in the evening it
+    /// is broad and golden, and it lingers when the sun has set.
+    Glow,
 }
 
 type VeilQuery<'w, 's> = Query<
@@ -97,6 +104,7 @@ type VeilQuery<'w, 's> = Query<
     's,
     (
         &'static Veil,
+        &'static mut Mesh3d,
         &'static mut Transform,
         &'static MeshMaterial3d<StandardMaterial>,
         &'static mut Visibility,
@@ -191,6 +199,8 @@ pub(super) fn setup_weather_rendering(
             moon::spawn_disc(&mut commands, &mut meshes, &mut materials);
             let clouds = [0x41c6, 0xa92d].map(cloud_noise_image);
             let clouds = if wide {
+                // A wide sheet is seen so flat towards its edge that a pixel there takes in
+                // whole clouds, and it would flicker.
                 clouds.map(with_smaller_copies)
             } else {
                 clouds
@@ -278,28 +288,33 @@ pub(super) fn setup_weather_rendering(
         ));
     }
 
-    for veil in [Veil::Closed, Veil::Dark] {
+    for veil in [Veil::Closed, Veil::Dark, Veil::Low, Veil::Glow] {
         commands.spawn((
             Name::new(match veil {
                 Veil::Closed => "Weather closed sky",
                 Veil::Dark => "Weather night sky over the roofs",
+                Veil::Low => "Weather haze over the horizon",
+                Veil::Glow => "Weather glow round the sun",
             }),
             veil,
             Mesh3d(meshes.add(veil_mesh(veil))),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: Color::NONE,
                 alpha_mode: match veil {
-                    Veil::Closed => AlphaMode::Blend,
-                    Veil::Dark => AlphaMode::Add,
+                    Veil::Closed | Veil::Low => AlphaMode::Blend,
+                    Veil::Dark | Veil::Glow => AlphaMode::Add,
                 },
                 unlit: true,
-                // It is all behind the haze, and has its colours without it.
-                fog_enabled: false,
-                // Drawn before the sheets, the rain and the smoke. Bevy keeps the place it had
-                // when its colour last changed, so the bias is to reach across the city.
+                // It is all behind the haze, and has its colours without it. Only over the
+                // land the haze is to be as golden towards the sun as in front of it.
+                fog_enabled: veil == Veil::Low,
+                // Drawn before the sheets, the rain and the smoke. Bevy keeps the place they had
+                // when their colour last changed, so the bias is to reach across the city.
                 depth_bias: match veil {
                     Veil::Closed => -1_400.0,
                     Veil::Dark => -1_410.0,
+                    Veil::Low => -1_390.0,
+                    Veil::Glow => -1_380.0,
                 },
                 double_sided: true,
                 cull_mode: None,
@@ -450,40 +465,6 @@ fn cloud_noise_image(seed: u64) -> Image {
     image
 }
 
-/// Halve the clouds again and again, down to one pixel of their mean. A wide sheet is
-/// seen so flat towards its edge that a pixel there takes in whole clouds, and without
-/// the smaller copies it would flicker. The noise has one colour, so only its alpha counts.
-fn with_smaller_copies(mut image: Image) -> Image {
-    let mut side = image.width() as usize;
-    let mut last = image.data.take().unwrap_or_default();
-    let mut all = last.clone();
-    let mut levels = 1;
-    while side > 1 {
-        let next = side / 2;
-        let step = side / next;
-        let alpha = |x: usize, y: usize| {
-            let inside = (0..step * step).map(|i| {
-                let at = (y * step + i / step) * side + x * step + i % step;
-                f32::from(last[4 * at + 3])
-            });
-            (inside.sum::<f32>() / (step * step) as f32).round() as u8
-        };
-        let smaller = (0..next * next)
-            .flat_map(|i| [last[0], last[1], last[2], alpha(i % next, i / next)])
-            .collect();
-        last = smaller;
-        all.extend(&last);
-        side = next;
-        levels += 1;
-    }
-    image.data = Some(all);
-    image.texture_descriptor.mip_level_count = levels;
-    if let ImageSampler::Descriptor(sampler) = &mut image.sampler {
-        sampler.mipmap_filter = ImageFilterMode::Linear;
-    }
-    image
-}
-
 /// Small repeating 3D density field for the broad fog banks. Keeping the
 /// texture coarse is intentional: trilinear sampling and two octaves make it
 /// read as slow variation rather than voxel detail, at only 32 KiB.
@@ -630,14 +611,29 @@ fn cloud_tent_mesh(size: f32, drop: f32, over: f32) -> Mesh {
 
 /// From under the horizon to straight overhead. The closed sky is a little darker there, so
 /// that the sheets are seen before it, and it meets the haze over the land with no line
-/// between. The night sky is there only low over the roofs.
+/// between. The night sky is there only low over the roofs. What stands straight overhead in
+/// the glow is turned to the sun.
 fn veil_mesh(veil: Veil) -> Mesh {
-    const HEIGHTS_DEG: [f32; 11] = [
-        -8.0, 0.0, 3.0, 7.0, 12.0, 18.0, 26.0, 36.0, 50.0, 68.0, 90.0,
+    const HEIGHTS_DEG: [f32; 12] = [
+        -8.0, -0.15, 0.0, 3.0, 7.0, 12.0, 18.0, 26.0, 36.0, 50.0, 68.0, 90.0,
+    ];
+    /// Degrees from the sun.
+    const BESIDE_DEG: [f32; 12] = [
+        54.0, 40.0, 30.0, 22.0, 16.0, 11.0, 7.0, 4.0, 2.5, 1.5, 0.7, 0.0,
     ];
     const AROUND: u32 = 32;
+    let glow = |beside: f32| {
+        [(3.0, 1.5), (0.9, 6.0), (0.4, 18.0)]
+            .map(|(light, reach)| light * (-beside / reach).exp())
+            .into_iter()
+            .sum::<f32>()
+    };
+    let heights = match veil {
+        Veil::Glow => BESIDE_DEG.map(|beside| 90.0 - beside),
+        _ => HEIGHTS_DEG,
+    };
     let (mut positions, mut colors) = (Vec::new(), Vec::new());
-    for height in HEIGHTS_DEG {
+    for height in heights {
         let (up, out) = height.to_radians().sin_cos();
         let low = 1.0 - smoothstep(height / 36.0);
         let color = match veil {
@@ -645,7 +641,14 @@ fn veil_mesh(veil: Veil) -> Mesh {
                 let share = 0.65 + 0.35 * low;
                 [share, share, share, 1.0]
             }
-            Veil::Dark => [1.0, 1.0, 1.0, low],
+            // The land goes on far behind the domes, and with the blue added to its haze it lay
+            // as a light line along the horizon.
+            Veil::Dark => [1.0, 1.0, 1.0, if height < 0.0 { 0.0 } else { low }],
+            Veil::Low => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 6.0)],
+            Veil::Glow => {
+                let share = glow(90.0 - height) - glow(BESIDE_DEG[0]);
+                [share, share, share, 1.0]
+            }
         };
         for step in 0..=AROUND {
             let (z, x) = (TAU * step as f32 / AROUND as f32).sin_cos();
@@ -658,7 +661,7 @@ fn veil_mesh(veil: Veil) -> Mesh {
     positions.push([0.0, -VEIL_M, 0.0]);
     colors.push([0.0; 4]);
     let row = AROUND + 1;
-    let indices = (0..HEIGHTS_DEG.len() as u32 - 1).flat_map(|height| {
+    let indices = (0..heights.len() as u32 - 1).flat_map(|height| {
         (0..AROUND).flat_map(move |step| {
             let at = height * row + step;
             [at, at + 1, at + row, at + 1, at + row + 1, at + row]
@@ -703,8 +706,10 @@ fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
 pub(super) struct Sky {
     night: f32,
     moon: Option<moon::Moon>,
-    /// The colours of the closed sky and of the dark one. No alpha: it is not there.
-    veils: [Color; 2],
+    /// Where the sun is.
+    sun: Vec3,
+    /// The colours of the domes, in the order of `Veil`. No alpha: it is not there.
+    veils: [Color; 4],
 }
 
 impl Sky {
@@ -763,8 +768,11 @@ pub(super) fn compose_environment(
     let mut sky = Sky {
         night: 1.0 - smoothstep(lit / 0.4),
         moon: moon::Moon::at(clock, &weather),
-        veils: [Color::NONE; 2],
+        sun: solar_direction(fraction),
+        veils: [Color::NONE; 4],
     };
+    // A closed sky hides the sun, as it does the moon.
+    let open = 1.0 - smoothstep((cloud - 0.34) / (0.62 - 0.34));
     let silver = sky.moon.map_or(0.0, |moon| moon.strength);
 
     if let Ok((sun_entity, mut transform, mut light, volumetric, disk)) = sun.single_mut() {
@@ -779,13 +787,10 @@ pub(super) fn compose_environment(
                 commands.entity(sun_entity).insert(SunDisk::OFF);
             }
         } else {
-            let direction = solar_direction(fraction);
-            *transform = Transform::from_translation(direction * 500.0)
+            *transform = Transform::from_translation(sky.sun * 500.0)
                 .looking_at(Vec3::new(0.0, 0.0, 40.0), Vec3::Y);
             light.illuminance = lux::RAW_SUNLIGHT * lit * direct_light_transmission(cloud, storm);
             light.color = Color::srgb(1.0 - 0.18 * cloud, 1.0 - 0.12 * cloud, 1.0 - 0.03 * cloud);
-            // A closed sky hides the sun, as it does the moon.
-            let open = 1.0 - smoothstep((cloud - 0.34) / (0.62 - 0.34));
             if open < 1.0 {
                 commands.entity(sun_entity).insert(SunDisk {
                     intensity: open,
@@ -880,14 +885,37 @@ pub(super) fn compose_environment(
     let closed = smoothstep((cloud - 0.6) / 0.35).max(smoothstep(mist / 0.45));
     // The moon lights the low sky itself.
     let dark = smoothstep((sky.night - 0.1) / 0.7) * (1.0 - silver) * (1.0 - closed);
-    sky.veils = [haze.with_alpha(closed), night_sky.with_alpha(dark)];
+    // The lower the sun, the more gold is in its light. In steps, for each of them touches the
+    // material of the glow.
+    let step = |share: f32| (share * 32.0).round() / 32.0;
+    let gold = step(smoothstep((0.5 - sky.sun.y) / 0.4));
+    let shining = if sky.moon.is_some() {
+        0.0
+    } else {
+        let set = smoothstep((sky.sun.y + 0.15) / 0.15) * smoothstep(lit / 0.2);
+        step(open * (1.0 - closed) * set)
+    };
+    let noon = LinearRgba::rgb(1.0, 0.93, 0.80);
+    let glow = noon.mix(&LinearRgba::rgb(1.0, 0.56, 0.18), gold) * (0.25 + 0.75 * gold);
+    sky.veils = [
+        haze.with_alpha(closed),
+        night_sky.with_alpha(dark),
+        // The blue of the night begins under the horizon itself, and is lighter than the haze.
+        haze.with_alpha(1.0 - dark),
+        Color::from(glow).with_alpha(shining),
+    ];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
         let (local_fog, visibility) =
             fog_response(weather.fog, sight, transform.translation().y, sheltered);
         fog.color = haze;
         fog.directional_light_color = sky.tint(
-            Color::srgba(0.92, 0.82, 0.68, 0.24 * (1.0 - cloud)),
+            Color::srgba(
+                0.92,
+                0.82 - 0.16 * gold,
+                0.68 - 0.30 * gold,
+                0.24 * (1.0 - cloud),
+            ),
             Color::srgba(0.59, 0.73, 0.95, 0.035 * (1.0 - cloud)),
         );
         fog.directional_light_exponent = 20.0;
@@ -1113,7 +1141,7 @@ pub(super) fn animate_sky(
             &mut images,
         );
     }
-    for (veil, mut transform, material_handle, mut visibility) in &mut veils {
+    for (veil, mut mesh, mut transform, material_handle, mut visibility) in &mut veils {
         let color = sky.veils[*veil as usize];
         let next_visibility = if color.alpha() > 0.0 {
             Visibility::Inherited
@@ -1127,6 +1155,12 @@ pub(super) fn animate_sky(
             continue;
         }
         transform.translation = camera.translation();
+        // Bevy sorts by where a mesh was when it or its material last changed. The domes lie so
+        // close that they would trade places as one walks.
+        mesh.set_changed();
+        if *veil == Veil::Glow {
+            transform.rotation = Quat::from_rotation_arc(Vec3::Y, sky.sun);
+        }
         set_base_color_if_changed(&mut materials, &material_handle.0, color);
     }
     for (layer, mut transform, material_handle, mut visibility) in &mut layers {

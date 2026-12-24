@@ -436,7 +436,7 @@ fn worn_shelf(m: &mut Carving, w: &Wall) {
     const PARTS: usize = 14;
     const EDGE: usize = 8;
     let [u, y, d] = SHELF;
-    let (bed, even) = block(9);
+    let (bed, even) = super::stone::block(9);
     m.brush([0.92, 0.91, 0.88].map(|c| c * even));
     let shift = m.shift;
     m.shift = Vec2::ZERO;
