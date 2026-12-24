@@ -28,7 +28,7 @@ def build(k):
     for z0, z1 in ((277.75, 278.45), (283.6, 284.35)):
         g_ = at(PIER, (z0 + z1) / 2)
         # The foot goes down past the terrace wall that the street has here in the city that climbs.
-        k.pier(g_, 0.84, z1 - z0, (-2.4, 3.2), STONE * 0.58, soot=0.45)
+        k.pier(g_, 0.84, z1 - z0, (-2.4, 3.2), vec(0.95, 0.93, 0.90), soot=0.45)
         k.solid(g_, (-0.42, 0.42), (-(z1 - z0) / 2, (z1 - z0) / 2), (-2.4, 3.2))
     k.beam(p(PIER, 3.36, 277.8), p(PIER, 3.36, 284.45), 0.4, 0.34, OAK, chip=0.03, cut=1.6)
     # Corbels in the wall across the street, and a beam on them.
@@ -65,7 +65,7 @@ def build(k):
             k.plaster.quad(p(*q[0], z0 - 0.03), p(*q[1], z0 - 0.03), p(*q[1], z1 + 0.03), p(*q[0], z1 + 0.03), normal=-UP)
             for z, way in ((z0 - 0.03, -1), (z1 + 0.03, 1)):
                 k.tint(k.stone, STONE * r.uniform(0.20, 0.34) * vec(1.12, 0.94, 0.8), 0.08)
-                k.stone.quad(p(q[0][0] + 0.008, q[0][1], z), p(q[1][0] - 0.008, q[1][1], z), p(b - 0.008, arch(b) + 0.22, z), p(a + 0.008, arch(a) + 0.22, z), normal=vec(0, 0, way))
+                k.stone.quad(p(*q[0], z), p(*q[1], z), p(b, arch(b) + 0.22, z), p(a, arch(a) + 0.22, z), normal=vec(0, 0, way))
     # The room above the street, and its roof along the square with a gable to it.
     wide, deep = EAST - WEST, SOUTH - NORTH
     n = at(EAST, NORTH - 0.55, 180)
@@ -81,8 +81,9 @@ def build(k):
     span = z1 - z0
     k.gable_roof(side.on(0, 0, wide), (0, span), (-wide, 0), eave, rise, 0.42, 0.10, MOSS, barge=False)
     top = lambda x: max(0.0, rise * (1 - abs(x - span / 2) / (span / 2)))
-    k.panel(side.on(0, eave, wide), span, rise, (), UMBER * 0.95, top)
-    k.panel(side.on(span, eave, 0, turn=180), span, rise, (), UMBER * 0.95, top)
+    for end in (side.on(0, 0, wide), side.on(span, 0, 0, turn=180)):
+        k.panel(end.on(0, y, 0), span, high, (), UMBER * 0.95)
+        k.panel(end.on(0, eave, 0), span, rise, (), UMBER * 0.95, top)
     # The gable over the arch, with the great candle of the guild.
     c = n.on(wide / 2 - 2.2, eave, 0.02)
     k.frame_wall(c, 4.4, 1.5, [(2.2, 1.7, 0.3, 1.3)], OAK, CREAM * 0.9, lit=1.0, shutters=0)
@@ -95,8 +96,9 @@ def build(k):
     k.chimney(at(-20.6, 282.6), 0, 0, (eave + 1.0, eave + rise + 0.8))
     k.solid(at(WEST, SOUTH), (0, wide), (-deep - 0.5, 0.3), (3.6, eave + 1.2))
     # Lanterns: two under the vault and one on a long iron arm at the corner, with its ladder.
-    k.lamp(at(-20.0, 280.3, y=3.45), 0.24)
-    k.lamp(at(-13.7, 282.4, y=3.45), 0.24)
+    # Those that hang high shine stronger. The low ones would bleach the faces beside them.
+    k.lamp(at(-20.0, 280.3, y=3.45), 0.24, strong=1.5)
+    k.lamp(at(-13.7, 282.4, y=3.45), 0.24, strong=1.5)
     arm = at(-12.75, 277.9)
     k.pole(arm.at(0, 4.6, 0.1), arm.at(0, 4.75, -1.35), 0.026, IRON, k.iron, 6, 1.0)
     k.pole(arm.at(0, 3.8, 0.1), arm.at(0, 4.68, -0.9), 0.018, IRON, k.iron, 6, 1.0)
@@ -104,7 +106,7 @@ def build(k):
         a, b = t, t + 1.5 * pi / 8
         q = lambda v: arm.at(0, 4.42 + (0.24 - 0.03 * v) * sin(v), -0.42 + (0.24 - 0.03 * v) * cos(v))
         k.pole(q(a), q(b), 0.014, IRON, k.iron, 5, 1.0, ends=False)
-    k.lamp(arm.on(0, 4.74, -1.3), 0.34)
+    k.lamp(arm.on(0, 4.74, -1.3), 0.34, strong=2.0)
     k.ladder(at(-13.45, 276.75).o - UP * 0.15, at(-12.5, 277.75).o + UP * 4.75, 0.46, OAK * 1.35, 0.3, 0.034)
     k.solid(at(-13.2, 277.0, 45), (-0.27, 0.27), (-0.28, 0.42), (-0.2, 2.5))
     corner(k)
@@ -157,9 +159,9 @@ def corner(k):
         x += b
     k.solid(wall, (0, d), (-0.06, 0.05), (0, 3))
     k.hearth(f.on(3.1, 0, -1.9), 1.7, 1.25, 0.62, 0.5, WAX, base=STONE * 0.5)
-    k.broach(f.at(0.2, 2.86, 0.22), f.at(w - 0.2, 2.86, 0.22), 30, 0.78, 0.024)
-    k.broach(f.at(0.2, 2.9, -0.6), f.at(w - 0.2, 2.9, -0.6), 26, 0.6, 0.019)
-    k.broach(f.at(-0.18, 2.86, -0.3), f.at(-0.18, 2.86, -d + 0.4), 20, 0.78, 0.024)
+    k.broach(f.at(0.2, 2.86, 0.22), f.at(w - 0.2, 2.86, 0.22), 30, 0.78, 0.024, fine=True)
+    k.broach(f.at(0.2, 2.9, -0.6), f.at(w - 0.2, 2.9, -0.6), 26, 0.6, 0.019, fine=True)
+    k.broach(f.at(-0.18, 2.86, -0.3), f.at(-0.18, 2.86, -d + 0.4), 20, 0.78, 0.024, fine=True)
     table = f.on(0.55, 0, -2.75, turn=90)
     k.table(table, 1.6, 0.7, 0.84)
     goods(k, table, 1.6, 0.7, 0.84, "wax")
@@ -177,12 +179,12 @@ def bench(k):
     r = k.r
     pentice(k)
     b = at(-21.5, 276.68, 90)  # Its X runs north, its front looks east.
-    k.table(b, 1.84, 1.02, 0.9, OAK * 0.9, foot=-0.15)
+    k.table(b, 1.84, 1.02, 0.9, OAK * 0.9, foot=-0.15, fine=True)
     k.solid(b, (-0.9, 0.9), (-0.5, 0.35), (0.9, 1.6))
     k.pan(b.on(-0.32, 0.9, 0.06), 0.42, 0.17, WAX * 1.04, n=22)
     # The tapers of the last dip hang from their rods over the pan.
     for z in (-0.14, 0.04, 0.22):
-        k.broach(b.at(-0.76, 1.47, z), b.at(0.12, 1.47, z), 8, 0.40, 0.018, WAX * r.uniform(0.9, 1.1))
+        k.broach(b.at(-0.76, 1.47, z), b.at(0.12, 1.47, z), 8, 0.40, 0.018, WAX * r.uniform(0.9, 1.1), fine=True)
     for x in (-0.8, 0.16):
         k.beam(b.at(x, 0.9, -0.34), b.at(x, 1.5, -0.34), 0.05, 0.05, OAK, chip=0)
         k.beam(b.at(x, 1.47, -0.36), b.at(x, 1.47, 0.30), 0.04, 0.05, OAK, chip=0)
@@ -205,7 +207,7 @@ def bench(k):
     for t in (*np.arange(0.05, 0.34, 0.026), *np.arange(0.62, 0.86, 0.03)):
         q = bar[0].o + along * (t + r.uniform(-0.006, 0.006))
         k.pole(q, q - UP * 0.10, 0.006, IRON, k.iron, 4, 1.0, ends=False)
-        k.taper(q - UP * 0.08, r.uniform(0.58, 0.8), r.uniform(0.028, 0.040), WAX * r.uniform(0.75, 1.0), 6)
+        k.taper(q - UP * 0.08, r.uniform(0.58, 0.8), r.uniform(0.026, 0.036), WAX * r.uniform(0.75, 1.0), fine=True)
 
 
 def pentice(k):
@@ -223,5 +225,6 @@ def pentice(k):
     for x in (x0 + 0.3, x1 - 0.3):
         k.pole(f.at(x, 4.6, z1 - 0.05), f.at(x, low + 0.1, z0 + 0.35), 0.016, IRON, k.iron, 5, 1.0, ends=False)
     k.solid(f, (x0, x1), (z0, z1), (low - 0.2, high))
-    for z, y, n, long, thick in ((274.25, 2.72, 22, 0.62, 0.024), (274.95, 2.78, 20, 0.5, 0.019), (275.75, 2.9, 22, 0.66, 0.026), (276.5, 3.0, 20, 0.6, 0.02)):
-        k.broach(f.at(x0 + 0.15, y, z), f.at(-20.35, y, z), n, long, thick, WAX * r.uniform(0.85, 1.1))
+    # They end where people walk, for they hang lower than heads.
+    for z, y, n, long, thick in ((274.25, 2.72, 17, 0.62, 0.024), (274.95, 2.78, 16, 0.5, 0.019), (275.75, 2.9, 17, 0.66, 0.026), (276.5, 3.0, 16, 0.6, 0.02)):
+        k.broach(f.at(x0 + 0.15, y, z), f.at(-20.97, y, z), n, long, thick, WAX * r.uniform(0.85, 1.1), fine=True)

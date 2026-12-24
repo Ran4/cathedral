@@ -152,7 +152,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     let names: Vec<_> = pack.batches.iter().map(|batch| batch.name).collect();
     let wanted = [
         "oak", "plaster", "stone", "rubble", "tile", "cloth", "wicker", "wax", "rope", "iron",
-        "pane", "lit", "glow", "spill",
+        "pane", "lit", "glow", "spill", "field",
     ];
     assert_eq!(names, wanted);
     let (mut faces, mut shadows) = (0, 0);
@@ -183,7 +183,11 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             "{name}: {turned} turned"
         );
         faces += mesh.indices.len() / 3;
-        if ["oak", "plaster", "stone", "rubble", "tile", "cloth"].contains(name) {
+        if [
+            "oak", "plaster", "stone", "rubble", "tile", "cloth", "field",
+        ]
+        .contains(name)
+        {
             shadows += mesh.indices.len() / 3;
         }
     }
@@ -572,7 +576,7 @@ fn every_light_has_its_flame() {
             "no flame at {}, the nearest is {near} off",
             light.at
         );
-        assert!((4.0..=10.0).contains(&light.reach));
+        assert!((4.0..=12.0).contains(&light.reach));
     }
 }
 
