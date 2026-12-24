@@ -119,6 +119,11 @@ def even_light(portrait, head):
     low = blur(grey * skin, 20) / np.maximum(blur(skin, 20), 1e-3)
     level = np.median(low[skin > 0])
     out = out * (1 + 0.6 * soft * (np.clip(level / np.maximum(low, 1), 0.7, 1.6) - 1))[..., None]
+    # Out towards the ears the painter's shadow is all there is. The game makes it black, so lift it.
+    beside = soft * smoothstep(34, 52, np.abs(x - head.cx)) * (y > head.ey + 4)
+    grey = out.mean(2)
+    near = blur(grey * skin, 8) / np.maximum(blur(skin, 8), 1e-3)
+    out = out * (1 + 0.8 * beside * (np.clip(level / np.maximum(near, 1), 0.85, 1.9) - 1))[..., None]
     # Bring sallow and flushed sitters halfway to the common skin, and quiet the children's rouge.
     tone = np.median(out[skin > 0], axis=0)
     shift = (SKIN / tone) ** 0.5
@@ -165,7 +170,7 @@ def paint(index, folder):
     ys, ws = h.outline
     edge = np.interp(y, ys, ws, left=0, right=0)
     edge = np.where((y < h.ear_top + 5) & (y > h.ear_foot - 5), np.minimum(edge, h.cheek + 1), edge)
-    known = smoothstep(0.22, 0.62, facing) * smoothstep(3.0, 9.0, edge - np.abs(x)) * (Q[..., 2] > 0)
+    known = smoothstep(0.30, 0.72, facing) * smoothstep(3.0, 9.0, edge - np.abs(x)) * (Q[..., 2] > 0)
     known *= smoothstep(h.chin - 4, h.chin + 5, y)
     nose = (np.abs(x - h.nose_x) < h.nose_w + 3) & (y < 4) & (y > h.nose_foot - 3) & (Q[..., 2] > 70)
     known = np.where(nose, 1.0, known)
@@ -178,7 +183,7 @@ def paint(index, folder):
     cheeks = (known > 0.9) & (depth < -4) & (beard < 0.1) & (np.abs(x) > 22) & (y < -10)
     tone = np.median(shown[cheeks], axis=0) * 0.6 + np.average(shown[(known > 0.9) & (depth < -4) & (beard < 0.1)], axis=0) * 0.4
     # Away from the face the skin settles to the sitter's own tone, a shade darker in the neck.
-    far = smoothstep(55, 95, 70 * np.abs(np.arctan2(P[..., 0], P[..., 2] + 5))) * 0.5
+    far = smoothstep(45, 80, 70 * np.abs(np.arctan2(P[..., 0], P[..., 2] + 5))) * (0.8 - 0.3 * bool(h.beard))
     far = np.maximum(far, 0.8 * smoothstep(h.chin + 12, h.chin - 25, P[..., 1]))
     skin = skin * (1 - far[..., None]) + tone * [0.93, 0.925, 0.92] * far[..., None]
     mottle = grain(r, SKIN_ROWS, SIZE, 1.1) * 0.020 + grain(r, SKIN_ROWS, SIZE, 5) * 0.018

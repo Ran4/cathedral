@@ -272,7 +272,8 @@ class Head:
                 r = (20 + 4 * full, 20 + 4 * full, 20 + 5 * full)
                 d = union(d, ellipsoid(P, (s * 38, 0.42 * self.chin, 50 + 4 * full), r), 18)
             elif full < -0.25:
-                d = carve(d, ellipsoid(P, (s * 51, 0.52 * self.chin, 73), (15, 19, 17)), 20)
+                # Hollow, but not ill: the thinnest have the least flesh over the jaw.
+                d = carve(d, ellipsoid(P, (s * 51, 0.52 * self.chin, 81 + 6 * full), (15, 19, 17)), 20)
         d = union(d, ellipsoid(P, (self.mouth_x, self.gap + 3, 61), (31, 23, 29.5)), 13)
         return union(d, ellipsoid(P, (0, 0.885 * self.chin, 73), (15 + 3 * male, 11, 16)), 10)
 

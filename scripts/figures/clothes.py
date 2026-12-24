@@ -19,7 +19,7 @@ KNEE, ANKLE = -440.0, -830.0
 RAISED = 0.55  # how far out from the body the arms are modelled, radians
 BELT = 45.0
 
-JOINTS = ("pelvis", "torso", "l_upper", "r_upper", "l_fore", "r_fore", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot", "skirt")
+JOINTS = ("pelvis", "torso", "l_upper", "r_upper", "l_fore", "r_fore", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot", "skirt", "neck")
 J = {name: k for k, name in enumerate(JOINTS)}
 # What a part of the mesh is, so that the game can leave it out for the few who need their own.
 PIECES = ("trunk", "l_arm", "r_arm", "skirt", "l_leg", "r_leg", "r_shin")
@@ -100,7 +100,7 @@ def trunk(P, male):
     reach = 160 if male else 152
     d = union(d, capsule(S, (90, 478, -10), (reach + 2, 455, -4), 46 if male else 43, 50 if male else 45), 45)
     d = union(d, capsule(S, (0, 530, -18), (112, 480, -12), 36, 34), 45)
-    return union(d, capsule(P, (0, 500, -16), (0, 575, -14), 58), 30)
+    return union(d, capsule(P, (0, 500, -17), (0, 575, -16), 54 if male else 50), 30)
 
 
 def first_exit(field, origin, direction, far, steps=46, halvings=12):
@@ -145,7 +145,7 @@ class Figure:
 
     def trunk_relief(self, turn, y):
         c = self.cut
-        r = 9.0 + 0 * y
+        r = 9.0 - 6.0 * smoothstep(500, 540, y)  # close round the neck
         r += 9.0 * np.exp(-(((y - 92) / 26) ** 2)) - 6.0 * np.exp(-(((y - BELT) / 20) ** 2))  # it sags over the belt
         blouse = smoothstep(260, 90, y) * smoothstep(30, 70, y)
         r += 5.0 * blouse * waves(turn, c.seed + 1, (7, 11, 16))
@@ -222,6 +222,7 @@ class Figure:
     def body(self):
         c = self.cut
         self.trunk()
+        self.neck()
         self.skirt()
         self.belt()
         for side in (1, -1):
@@ -261,6 +262,19 @@ class Figure:
         v = 1 - np.clip((np.concatenate([Y] + [np.full((1, cols), 548.0 + k) for k in (12, 18, 24)][: len(rows) - 1]) + 10) / 590, 0, 1)
         u = np.broadcast_to((turn / np.pi + 1) / 2, v.shape)
         self.sheet(P, self.picture("trunk", u, v), self.trunk_weights(P), "trunk", DYE_A, flip=True)
+
+    def neck(self):
+        """What shows between the collar and the head when it nods far or leans on a wall."""
+        cols = self.pick(13, 9, 0)
+        if not cols:
+            return
+        turn = np.linspace(-np.pi, np.pi, cols)
+        # Slender enough for a child's neck, whose head brings a thinner one down to the collar.
+        rings = [(462, 48, 44, -18), (520, 35, 32, -18), (560, 32, 29, -15), (588, 30, 28, -12)]
+        P = np.stack([np.stack([h * np.sin(turn), np.full(cols, float(y)), f + d * np.cos(turn)], -1) for y, h, d, f in rings])
+        P[:, 0] = P[:, -1]
+        u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
+        self.sheet(P, self.picture("forearm", u, np.full(P.shape[:2], 0.5)), dict(neck=1.0), "trunk", SKIN, flip=True)
 
     @staticmethod
     def trunk_weights(P):
@@ -401,7 +415,7 @@ class Figure:
         s = np.array([v for v in s if v <= end] + ([end] if rolled else []), float)
         wide = curve([-52, -40, -20, 5, 60, 150, 250, 300, 380, 470, 548],
                      [10, 28, 41, 49, 55, 54, 49, 48, 45, 39, 35] if c.sleeves != "wide" else [10, 28, 42, 51, 59, 62, 62, 66, 78, 96, 112])
-        r = wide(s)
+        r = wide(s) - 9.0 * smoothstep(60, 10, s) * c.shirt  # a shirt lies inside the armhole
         relief = self.sleeve_relief(turn[None], s[:, None]) * smoothstep(-52, 10, s)[:, None]
         P = tube(s, r, relief)
         if self.detail != "far":  # the edge of the cuff
@@ -609,28 +623,80 @@ class Figure:
         return P, T, N, uv, w / w.sum(1, keepdims=True), kind
 
 
-def pose(P, N, w, lower=RAISED - 0.10, bend=0.16):
-    """Hang the arms as the game does at rest: for pictures and checks, never for the file."""
-    out, turn_ = np.zeros_like(P), np.zeros_like(N)
+def turned(x=0.0, y=0.0, z=0.0):
+    """Turns about the game's axes, in its own order Rz Ry Rx, for a picture's coordinates."""
+    # The game's x and z point the other way from ours, so those two turns change sign.
+    x, z = -x, -z
+    a, b, c, d, e, f = np.cos(x), np.sin(x), np.cos(y), np.sin(y), np.cos(z), np.sin(z)
+    Rx = np.array([[1, 0, 0], [0, a, -b], [0, b, a]])
+    Ry = np.array([[c, 0, d], [0, 1, 0], [-d, 0, c]])
+    Rz = np.array([[e, -f, 0], [f, e, 0], [0, 0, 1]])
+    return Rz @ Ry @ Rx
+
+
+def seat(P, w, kind):
+    """The dress of someone who works sitting: all cloth below the belt goes with the legs, and lies
+    on them. The game does the same when it reads the file (`figures.rs`)."""
+    P, w = P.copy(), w.copy()
+    cloth = kind // 8 == PIECES.index("skirt")
+    y = P[:, 1]
+    deep = np.where(kind % 8 == PLAIN, 116.0, 106.0)
+    # Pressed flat, but in order: what lay outside stays outside.
+    press = lambda v, edge, give: np.sign(v) * (np.minimum(np.abs(v), edge) + give * np.maximum(np.abs(v) - edge, 0))
+    near = press(P[:, 2], deep, 0.3)
+    P[:, 2] = np.where(cloth, P[:, 2] + (near - P[:, 2]) * smoothstep(BELT, BELT - 120, y), P[:, 2])
+    P[:, 0] = np.where(cloth, P[:, 0] + (press(P[:, 0], 180, 0.3) - P[:, 0]) * smoothstep(BELT, BELT - 120, y), P[:, 0])
+    t = smoothstep(BELT - 5, BELT - 90, y)
+    left = smoothstep(-95, 95, P[:, 0])
+    low = smoothstep(KNEE + 60, KNEE - 60, y)
+    new = np.zeros_like(w)
+    new[:, J["skirt"]] = 1 - t
+    new[:, J["l_thigh"]], new[:, J["r_thigh"]] = t * left * (1 - low), t * (1 - left) * (1 - low)
+    new[:, J["l_shin"]], new[:, J["r_shin"]] = t * left * low, t * (1 - left) * low
+    w[cloth] = new[cloth]
+    return P, w
+
+
+def pose(P, N, w, **turns):
+    """Move the mesh as the game does: for pictures and checks, never for the file.
+
+    Each turn is a matrix from `turned`, laid on the joint's rest as the rig does.
+    """
+    parent = dict(pelvis=None, torso="pelvis", skirt="pelvis", neck="torso")
+    at = dict(pelvis=np.zeros(3), torso=np.array([0, WAIST, 0]), skirt=np.zeros(3), neck=np.array([0, WAIST, 0]))
+    rest = {k: np.eye(3) for k in at}
+    bind = {k: np.eye(3) for k in at}
+    spot = dict(at)
+    for name, side in (("l", 1), ("r", -1)):
+        S = SHOULDER * [side, 1, 1]
+        out = np.array([side * np.sin(RAISED), -np.cos(RAISED), 0])
+        parent.update({f"{name}_upper": "torso", f"{name}_fore": f"{name}_upper", f"{name}_thigh": "pelvis", f"{name}_shin": f"{name}_thigh", f"{name}_foot": f"{name}_shin"})
+        at.update({f"{name}_upper": S, f"{name}_fore": S - [0, UPPER, 0], f"{name}_thigh": HIP * [side, 1, 1], f"{name}_shin": np.array([side * HIP[0], KNEE, 0]), f"{name}_foot": np.array([side * HIP[0], ANKLE, 0])})
+        rest.update({f"{name}_upper": turned(z=-side * 0.10), f"{name}_fore": turned(x=0.16), f"{name}_thigh": turned(z=-side * 0.025), f"{name}_shin": np.eye(3), f"{name}_foot": np.eye(3)})
+        a = side * RAISED
+        lift = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
+        bind.update({f"{name}_upper": lift, f"{name}_fore": lift, f"{name}_thigh": np.eye(3), f"{name}_shin": np.eye(3), f"{name}_foot": np.eye(3)})
+        spot.update({f"{name}_upper": S, f"{name}_fore": S + out * UPPER, f"{name}_thigh": at[f"{name}_thigh"], f"{name}_shin": at[f"{name}_shin"], f"{name}_foot": at[f"{name}_foot"]})
+    world = {}
+
+    def place(name):
+        if name not in world:
+            R = rest[name] @ turns.get(name, np.eye(3))
+            if parent[name] is None:
+                world[name] = (R, turns.get("move", np.zeros(3)))
+            else:
+                Q, base = place(parent[name])
+                world[name] = (Q @ R, base + Q @ (at[name] - at[parent[name]]))
+        return world[name]
+
+    out, shade = np.zeros_like(P), np.zeros_like(N)
     for name, k in J.items():
-        R, at, move = np.eye(3), np.zeros(3), np.zeros(3)
-        if name[2:] in ("upper", "fore"):
-            side = 1 if name[0] == "l" else -1
-            q = -side * lower
-            Rz = np.array([[np.cos(q), -np.sin(q), 0], [np.sin(q), np.cos(q), 0], [0, 0, 1]])
-            root = SHOULDER * [side, 1, 1]
-            R, at, move = Rz, root, root
-            if name[2:] == "fore":
-                d = np.array([side * np.sin(RAISED), -np.cos(RAISED), 0])
-                elbow = root + d * UPPER
-                axis = Rz @ np.array([side * np.cos(RAISED), np.sin(RAISED), 0]) * side
-                c, s = np.cos(-bend), np.sin(-bend)
-                K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
-                Rx = np.eye(3) + s * K + (1 - c) * K @ K
-                R, at, move = Rx @ Rz, elbow, root + Rz @ (elbow - root)
-        out += w[:, k : k + 1] * ((P - at) @ R.T + move)
-        turn_ += w[:, k : k + 1] * (N @ R.T)
-    return out, turn_ / np.maximum(np.linalg.norm(turn_, axis=1, keepdims=True), 1e-9)
+        R, base = place(name)
+        M = R @ bind[name].T
+        out += w[:, k : k + 1] * ((P - spot[name]) @ M.T + base)
+        shade += w[:, k : k + 1] * (N @ M.T)
+    head = place("torso")
+    return out, shade / np.maximum(np.linalg.norm(shade, axis=1, keepdims=True), 1e-9), (head[0], head[1] + head[0] @ np.array([0, 445.0, 0]))
 
 
 def build(name, male, detail):
