@@ -1,20 +1,19 @@
 //! Separate filter for the volume addition. These fixtures use delivered
 //! geometry, exact historical f32 coordinates and small analytical controls.
+use super::probe::Standing;
+use super::probe::ask::{bearing, headroom, probe};
 use super::*;
 use bevy::math::{vec2, vec3};
 use cathedral_sim::street_surface::{Boundary, EdgeRef, Patch, Profile, StreetInput};
 
-mod caps;
 mod corner;
 mod lean;
 mod pose;
-mod ring;
 mod slide;
 mod terrain;
 
 const ROAD: SupportId = SupportId(10);
 const DECK: SupportId = SupportId(11);
-const WALL: SupportId = SupportId(12);
 
 struct Host {
     street: StreetSurface,
@@ -24,7 +23,7 @@ struct Host {
 
 impl Host {
     fn new(street: StreetSurface, world: CollisionWorld) -> Self {
-        let bindings = Bindings::new(&street, &world, |_| false).unwrap();
+        let bindings = Bindings::new(&street, &world, |_| Below::Open).unwrap();
         Self {
             street,
             world,
@@ -56,6 +55,11 @@ impl Host {
             .unwrap();
     }
 
+    fn classify(&mut self, below: impl Fn(SupportId) -> Below) {
+        let faces = self.street.triangles().iter();
+        self.bindings.below = faces.map(|face| below(face.support)).collect();
+    }
+
     fn scene(&self) -> Scene<'_> {
         Scene {
             street: &self.street,
@@ -85,9 +89,14 @@ fn go(scene: &Scene<'_>, at: Vec3, delta: Vec3, mode: Mode) -> Outcome {
 }
 
 #[track_caller]
-fn contact(scene: &Scene<'_>, at: Vec3, support: Option<SupportId>) -> Column {
-    match locate(scene, at, support, &mut Scratch::default()).unwrap() {
-        Location::Contact(c) => c,
-        other => panic!("expected contact at {at:?}, got {other:?}"),
-    }
+fn contact(scene: &Scene<'_>, at: Vec3, support: SupportId) -> Standing {
+    let found = probe(scene, at, support, &mut Scratch::default()).unwrap();
+    found.unwrap_or_else(|| panic!("no contact with {support:?} at {at:?}"))
+}
+
+/// Where a body rests on one support, whatever its height.
+#[track_caller]
+fn rest(scene: &Scene<'_>, xz: Vec2, support: SupportId) -> Standing {
+    let found = bearing(scene, xz, support, &mut Scratch::default()).unwrap();
+    found.unwrap_or_else(|| panic!("no {support:?} at {xz:?}"))
 }

@@ -40,8 +40,6 @@ use crate::map::MapState;
 use crate::smart_actors::model::ActorId;
 use crate::smart_actors::{ConfigMenuState, InventoryUiState};
 
-// Its tests ask it more than the game does.
-#[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod ground_support;
 mod solid_list;
 mod street;

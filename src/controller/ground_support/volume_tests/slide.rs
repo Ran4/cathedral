@@ -61,7 +61,7 @@ fn street() -> StreetSurface {
 
 fn stand(street: StreetSurface, world: CollisionWorld) -> Host {
     let mut host = Host::new(street, world);
-    host.bindings.classify(|_| Below::Solid);
+    host.classify(|_| Below::Solid);
     for i in 0..host.world.convex_prisms.len() {
         host.bind(Collider::Prism(i), i as u32, None);
     }
@@ -71,15 +71,14 @@ fn stand(street: StreetSurface, world: CollisionWorld) -> Host {
 /// Each stone rises `height` over the highest ground beside it.
 fn walled(open: &Host, height: f32) -> Host {
     let mut world = CollisionWorld::default();
-    let mut scratch = Scratch::default();
     let count = (WALL_M / STONE_M).round() as usize;
     for i in 0..count {
         let [a, b] = [i, i + 1].map(|k| k as f64 * STONE_M);
         let mut ground = f32::MIN;
         for s in [a, (a + b) * 0.5, b] {
             for q in [-0.6, 0., 0.6] {
-                let under = column(&open.scene(), place(s, q), ROAD, &mut scratch).unwrap();
-                ground = ground.max(under.standing.ground_y);
+                let under = rest(&open.scene(), place(s, q), ROAD);
+                ground = ground.max(under.body_y - expansion().y);
             }
         }
         let corners = [(a, -HALF_M), (b, -HALF_M), (b, HALF_M), (a, HALF_M)];
@@ -108,7 +107,7 @@ fn walk(host: &Host, open: &Host, side: f64, way: f64, degrees: f64) -> Result<P
     let bare = open.scene();
     let mut scratch = Scratch::default();
     let from = place(if way > 0. { 1. } else { WALL_M - 1. }, side * 0.8);
-    let first = column(&scene, from, ROAD, &mut scratch).unwrap().standing;
+    let first = rest(&scene, from, ROAD);
     let mut at = centre(from, first.body_y);
     let mut foot = first.footing;
     let mut path = Path {
@@ -124,8 +123,8 @@ fn walk(host: &Host, open: &Host, side: f64, way: f64, degrees: f64) -> Result<P
             .footing
             .filter(|f| f.support == ROAD)
             .ok_or_else(|| format!("tick {tick} at {at:?}: {:?}", out.footing))?;
-        let ground = column(&bare, at.xz(), ROAD, &mut scratch).unwrap();
-        let lift = at.y - ground.standing.body_y;
+        let ground = rest(&bare, at.xz(), ROAD);
+        let lift = at.y - ground.body_y;
         if lift.abs() > 0.001 {
             return Err(format!("tick {tick} at {at:?}: {lift} over the street"));
         }

@@ -29,33 +29,16 @@ fn depth(side: &super::super::PrismPlane, at: Vec2) -> f32 {
 impl Bindings {
     /// Rebuild together with the immutable world. Index the controller's
     /// expanded f32 bounds so that a broad-phase reject never erases one ULP.
+    /// `below` tells what is under each triangle of the street.
     pub fn new(
         street: &StreetSurface,
         world: &CollisionWorld,
-        is_ramp: impl Fn(u32) -> bool,
+        below: impl FnMut(u32) -> Below,
     ) -> Result<Self, Fault> {
-        let caps = volume::Caps::new();
-        Ok(Self {
-            stamp: Stamp::new(street, world),
-            street: Street::new(street, is_ramp)?,
-            index: Self::static_index(world, &caps),
-            owners: Default::default(),
-            below: Vec::new(),
-            caps,
-            passages: Vec::new(),
-            passage_index: Index::default(),
-        })
-    }
-
-    pub(super) fn static_index(world: &CollisionWorld, caps: &volume::Caps) -> Index {
         let half = expansion();
-        let boxes = world.boxes.iter().enumerate().map(|(i, s)| {
-            let body = Bounds {
-                lo: (s.min - half).xz().as_dvec2(),
-                hi: (s.max + half).xz().as_dvec2(),
-            };
-            caps.get(&Collider::Box(i))
-                .map_or(body, |cap| body.union(cap.bounds()))
+        let boxes = world.boxes.iter().map(|s| Bounds {
+            lo: (s.min - half).xz().as_dvec2(),
+            hi: (s.max + half).xz().as_dvec2(),
         });
         let prisms = world.convex_prisms.iter().map(|s| {
             let p = &s.planes;
@@ -64,7 +47,13 @@ impl Bindings {
                 hi: Vec2::new(p[0].offset + half.x, p[2].offset + half.z).as_dvec2(),
             }
         });
-        Index::build(boxes.chain(prisms))
+        Ok(Self {
+            stamp: Stamp::new(street, world),
+            street: Street::new(street)?,
+            index: Index::build(boxes.chain(prisms)),
+            owners: Default::default(),
+            below: (0..street.triangles().len() as u32).map(below).collect(),
+        })
     }
 }
 
@@ -128,24 +117,11 @@ impl Scene<'_> {
         );
         let count = self.world.boxes.len();
         let split = scratch.slots.partition_point(|&i| (i as usize) < count);
-        for &i in &scratch.slots[..split] {
-            let key = Collider::Box(i as usize);
-            if let Some(cap) = self.bindings.caps.get(&key) {
-                // This collider now exists only as the union of clipped
-                // volumes. Never also send its old lid to a box sweep.
-                let q = start.as_dvec2();
-                let d = end.as_dvec2() - q;
-                let owner = self.solid_footing(key);
-                cap.visit(&self.world.boxes[i as usize], q, d, |band| {
-                    if let Some(foot) = owner {
-                        band.emit(foot.support, &mut scratch.pieces);
-                    }
-                    scratch.bands.push(band);
-                });
-            } else {
-                out.push(key);
-            }
-        }
+        out.extend(
+            scratch.slots[..split]
+                .iter()
+                .map(|&i| Collider::Box(i as usize)),
+        );
         for (i, solid) in self.active.iter().enumerate() {
             if (solid.min - half).xz().cmple(hi).all() && (solid.max + half).xz().cmpge(lo).all() {
                 out.push(Collider::Active(i));
@@ -164,12 +140,11 @@ impl Scene<'_> {
         at: Vec3,
         delta: Vec3,
         way: Vec2,
-        scratch: &mut Scratch,
+        scratch: &Scratch,
     ) -> Option<Contact> {
         let mut first: Option<Contact> = None;
         let e = expansion();
         for &key in &scratch.solids {
-            scratch.stats.solid_sweeps += 1;
             let solid = self.solid(key);
             let hit = match solid {
                 Solid::Box(s) => sweep_point_box(at, delta, s.min - e, s.max + e),
@@ -348,16 +323,12 @@ impl Solid<'_> {
         Some(super::super::SweepHit { time, normal })
     }
 
-    pub fn caps(self) -> (f32, f32) {
-        match self {
-            Solid::Box(s) => (s.min.y, s.max.y),
-            Solid::Prism(s) => (s.min_y, s.max_y),
-        }
-    }
-
     pub fn vertical(self) -> (f32, f32) {
         let e = expansion().y;
-        let (lo, hi) = self.caps();
+        let (lo, hi) = match self {
+            Solid::Box(s) => (s.min.y, s.max.y),
+            Solid::Prism(s) => (s.min_y, s.max_y),
+        };
         (lo - e, hi + e)
     }
 

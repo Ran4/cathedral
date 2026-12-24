@@ -92,14 +92,13 @@ impl Floor {
         let main = *main.ok_or(g::Fault::MissingSupport)?.0;
         let supports: Vec<SupportId> = faces.into_keys().collect();
         let decks = decks(street, &supports);
-        let mut bindings = g::Bindings::new(street, world, |_| false)?;
-        bindings.classify(|id| {
+        let bindings = g::Bindings::new(street, world, |id| {
             if decks.contains(&street.triangles()[id as usize].support) {
                 g::Below::Open
             } else {
                 g::Below::Solid
             }
-        });
+        })?;
         let mut floor = Self {
             street,
             reach,
