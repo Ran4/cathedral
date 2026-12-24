@@ -86,6 +86,31 @@ fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f
     return colour;
 }
 
+// What one sees of a wall within a few steps of it, where the picture of the stone has no more
+// to show: grit and pits a few millimetres wide. The first is a shade, the others how the
+// surface leans along the wall and up it. `pixel` is how many metres one pixel takes.
+fn grit(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel: f32) -> vec3<f32> {
+    let seen = 1.0 - smoothstep(0.0012, 0.0050, pixel);
+    if seen <= 0.0 {
+        return vec3(1.0, 0.0, 0.0);
+    }
+    // The picture of the weather again, over one metre and over a third of one.
+    let step_ = max(pixel, 0.0015);
+    let here = grain(at, dx, dy);
+    let along = grain(at + vec2(step_, 0.0), dx, dy);
+    let up = grain(at + vec2(0.0, step_), dx, dy);
+    // So many metres high is the coarsest of it: stone is rougher than plaster.
+    let rise = mix(0.0040, 0.0014, walls.washed.x);
+    let lean = clamp(vec2(along - here, up - here) * rise / step_, vec2(-0.7), vec2(0.7));
+    return vec3(1.0 + (here - 0.5) * mix(0.75, 0.30, walls.washed.x) * seen, lean * seen);
+}
+
+fn grain(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let coarse = textureSampleGrad(weather, weather_sampler, at / 1.10, dx / 1.10, dy / 1.10).r;
+    let fine = textureSampleGrad(weather, weather_sampler, at.yx / 0.31, dx.yx / 0.31, dy.yx / 0.31).r;
+    return 0.6 * coarse + 0.4 * fine;
+}
+
 // The same for a roof. `at` is a place on it in metres, along the eaves and down the slope.
 fn mossy(plain: vec3<f32>, at: vec2<f32>, age: f32) -> vec3<f32> {
     let near = textureSample(weather, weather_sampler, at / SPAN);
@@ -126,6 +151,9 @@ fn fragment(
 #endif
     // Along the wall. Under a floor that juts out it is any way at all.
     let way = normalize(vec2(-face.z, face.x) + vec2(1e-4, 0.0));
+    let at = vec2(dot(p.xz, way), p.y);
+    let dx = dpdx(at);
+    let dy = dpdy(at);
     let plain = pbr_input.material.base_color.rgb;
     var colour = plain;
 #ifdef VERTEX_UVS_A
@@ -134,6 +162,9 @@ fn fragment(
         colour = mossy(plain, in.uv * 7.0, age);
     } else {
         colour = weathered(plain, dot(p.xz, way), p.y, age, high, run);
+        let gritty = grit(at, dx, dy, max(length(dx), length(dy)));
+        colour *= gritty.x;
+        pbr_input.N = normalize(pbr_input.N - vec3(way.x, 0.0, way.y) * gritty.y - vec3(0.0, 1.0, 0.0) * gritty.z);
     }
 #endif
     pbr_input.material.base_color = vec4(colour, 1.0);
