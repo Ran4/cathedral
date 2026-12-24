@@ -2,6 +2,9 @@
 //! `scene.rs`), so from afar the open door would hang in the fog as a brown box. A veil in it
 //! takes the colour of the fog and covers as much as the fog does on the way there. It is
 //! seen from the street alone and is gone before anybody reaches it.
+//!
+//! The banks of morning fog (`weather/render.rs`) do not stop at it but go on through the nave,
+//! so in them the door is still a little darker than the front.
 
 use bevy::{light::NotShadowCaster, prelude::*};
 

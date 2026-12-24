@@ -362,10 +362,13 @@ fn from_the_town_the_room_is_seen_behind_the_veil_in_the_west_door_alone() {
         vec3(13., 1.6, 84.),
         vec3(-5., 14., 90.),
     ] {
-        for i in 0..LOOKS {
-            // Over the door and the stone round it.
+        // Over the door and the stone round it, and up into the points of its two heads.
+        let spread = (0..LOOKS).map(|i| {
             let x = (i as f32 * 0.618_034).fract() * 15. - 7.5;
-            let y = (i as f32 + 0.5) / LOOKS as f32 * 9.6;
+            (x, (i as f32 + 0.5) / LOOKS as f32 * 9.6)
+        });
+        let points = [(-2.75, 7.6), (-2.75, 7.9), (2.75, 7.6), (2.75, 7.9)];
+        for (x, y) in spread.chain(points) {
             let at = vec3(x, y, low.z);
             let Some((name, far)) = meet(&within, eye, at - eye) else {
                 continue;
@@ -376,14 +379,17 @@ fn from_the_town_the_room_is_seen_behind_the_veil_in_the_west_door_alone() {
             }
         }
     }
-    let bare = |edge: f32| {
-        let past = |p: &&Vec3| p.x.abs() > high.x - edge || p.y > high.y - edge;
-        seen.iter().filter(past).count()
-    };
+    let beside = |edge: f32| seen.iter().filter(|p| p.x.abs() > high.x - edge).count();
+    let over = |edge: f32| seen.iter().filter(|p| p.y > high.y - edge).count();
     assert!(seen.len() > 40, "{}", seen.len());
-    assert_eq!(bare(0.), 0, "{seen:?}");
-    // A veil a metre smaller would leave a brown rim in the fog.
-    assert!(bare(1.) > 4, "{}", bare(1.));
+    assert_eq!((beside(0.), over(0.)), (0, 0), "{seen:?}");
+    // A veil a metre narrower or lower would leave a brown rim in the fog.
+    assert!(
+        beside(1.) > 4 && over(1.) > 2,
+        "{} {}",
+        beside(1.),
+        over(1.)
+    );
 }
 
 #[test]

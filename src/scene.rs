@@ -47,9 +47,10 @@ impl Plugin for CathedralPlugin {
                     nave::follow_sun,
                     add_fog_to_new_cameras,
                     gate_interior_shadow_lights,
-                    veil::follow_fog,
                 ),
-            );
+            )
+            // Takes the fog as it was last drawn, after everybody who has a say in it.
+            .add_systems(PreUpdate, veil::follow_fog);
     }
 }
 
