@@ -306,6 +306,36 @@ fn the_porch_covers_those_who_wait_out_the_rain() {
     });
 }
 
+/// The streets of the city that climbs end at the old line of the walls, and the soil under
+/// the houses lies deeper. A wall a hand behind that line would have a ditch at its foot.
+#[test]
+fn no_wall_stands_behind_the_edge_of_the_street() {
+    let lines = [
+        church::halls()[0].front.at(0., 0., 0.).z + 236.6,
+        church::halls()[1].front.at(0., 0., 0.).x + 175.5,
+        church::halls()[1].flank(1.).at(0., 0., 0.).z + 254.6,
+        church::halls()[2].front.at(0., 0., 0.).x + 106.5,
+        church::halls()[2].flank(-1.).at(0., 0., 0.).z + 257.6,
+        church::halls()[3].front.at(0., 0., 0.).z + 298.6,
+        charnel::hall(0.).front.at(0., 0., 0.).z + 239.6,
+        charnel::hall(0.).flank(1.).at(0., 0., 0.).x + 177.5,
+        charnel::face().at(0., 0., 0.).x + 189.5,
+    ];
+    for (i, off) in lines.into_iter().enumerate() {
+        assert!(off.abs() < 0.002, "wall {i} is {off} m off the line");
+    }
+    // The grass comes in from the street without a step.
+    in_both(|city, street, base| {
+        let b = carved(street, base);
+        let gate = yard::GATE[1];
+        for p in b.turf.mesh.positions.iter().map(|p| Vec3::from_array(*p)) {
+            let at_gate = (p.x + 175.5).abs() < 0.01 && (p.z - gate).abs() < 1.9;
+            let over = p.y - street(p.xz());
+            assert!(!at_gate || over < 0.01, "{city}: {p} floats {over} m");
+        }
+    });
+}
+
 /// No grave stands on another, on the way to the door or against a wall.
 #[test]
 fn every_grave_has_its_place() {

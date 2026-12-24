@@ -16,8 +16,8 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 pub(in crate::city) const GARTHS: [[f32; 4]; 6] = [
     [-175.5, -280.6, -147.7, -269.4],
     [-163.5, -298.6, -146.1, -275.],
-    [-163.5, -254.7, -147.7, -236.6],
-    [-133.3, -257.7, -118.5, -236.6],
+    [-163.5, -254.6, -147.7, -236.6],
+    [-133.3, -257.6, -118.5, -236.6],
     [-134.9, -298.6, -118.5, -269.1],
     [-118.5, -276.6, -106.5, -269.1],
 ];
@@ -37,9 +37,9 @@ pub(super) const WALLS: [&[[f32; 2]]; 5] = [
         [-106.78, -276.32],
         [-106.78, -269.1],
     ],
-    &[[-118.78, -257.7], [-118.78, -236.88], [-133.3, -236.88]],
+    &[[-118.78, -257.6], [-118.78, -236.88], [-133.3, -236.88]],
     &[[-147.7, -236.88], [-163.22, -236.88]],
-    &[[-163.22, -236.88], [-163.22, -254.7]],
+    &[[-163.22, -236.88], [-163.22, -254.6]],
 ];
 /// Half as thick as the wall is, how high it is over the street, and how high the fence.
 pub(super) const WALL_HALF: f32 = 0.26;
@@ -47,6 +47,8 @@ pub(super) const WALL_TOP: f32 = 0.46;
 pub(super) const FENCE_TOP: f32 = 1.20;
 /// The grass lies over whatever the city draws below it.
 const TURF: f32 = 0.07;
+/// The old line of the wall where the gate goes through it.
+const THRESHOLD: f32 = -175.5;
 
 /// The gate: the middle of its outer gable in the plan, half its breadth and its depth. The
 /// lanes that people walk in pass half a metre from the outer posts.
@@ -150,18 +152,36 @@ fn swell(p: Vec2) -> f32 {
     0.045 * (p.x * 1.7).sin() * (p.y * 1.3 + 0.6).sin() + 0.03 * (p.x * 0.6 - p.y * 0.9).sin()
 }
 
+/// How much of its height the grass has at a place: at the gate it runs out to the level of
+/// the street.
+fn raised(p: Vec2) -> f32 {
+    let within = (p.x - THRESHOLD) / 1.7;
+    let beside = ((p.y - GATE[1]).abs() - 1.95) / 0.8;
+    within.max(beside).clamp(0., 1.)
+}
+
 fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f32) {
     let m = &mut b.turf;
     let first = m.mesh.positions.len();
     m.brush([1., 1., 1.]);
     let at = |x: f32, z: f32| {
         let p = vec2(x, z);
-        vec3(x, ground(p) + TURF + 0.04 + swell(p), z)
+        let lies = (TURF + 0.04 + swell(p)) * raised(p);
+        vec3(x, ground(p) + lies, z)
     };
     for [a, c] in split([x0, x1], 1.2) {
         for [e, g] in split([z0, z1], 1.2) {
             let points = [at(a, e), at(c, e), at(c, g), at(a, g)];
             m.face(points, Vec3::Y, points.map(|p| p.xz()));
+        }
+    }
+    // Its edge where the wall has a gap, down into the soil.
+    if x0 == THRESHOLD {
+        let deep = Vec3::Y * 0.4;
+        for [e, g] in split([z0, z1], 1.2) {
+            let (a, c) = (at(x0, e), at(x0, g));
+            let points = [a, c, c - deep, a - deep];
+            m.face(points, Vec3::NEG_X, points.map(|p| vec2(p.z, p.y)));
         }
     }
     // Greenest where nobody walks, and trodden brown in patches.
@@ -205,7 +225,7 @@ fn tufts(
         let stones = graves.iter().map(|g| p.distance(vec2(g[0], g[1])));
         let near = stones.fold(rim, f32::min);
         let tall = 0.21 + 0.25 * scatter(i, 2) + 0.24 * (1. - near / 0.7).clamp(0., 1.);
-        let foot = vec3(p.x, ground(p) + TURF + swell(p), p.y);
+        let foot = vec3(p.x, ground(p) + (TURF + swell(p)) * raised(p), p.y);
         let dry = scatter(i, 3);
         let colour = [0.15 + 0.14 * dry, 0.18 + 0.07 * dry, 0.065 + 0.045 * dry];
         for blade in 0..4 {
@@ -611,7 +631,8 @@ fn gate(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
             let way = turn.rotate(way);
             let corner = |a: f32, c: f32| {
                 let p = middle + way * (a * long) + way.perp() * (c * wide);
-                vec3(p.x, ground(p) + TURF + 0.055 + 0.012 * chance(153, i), p.y)
+                let lies = (TURF + 0.04) * raised(p) + 0.015 + 0.012 * chance(153, i);
+                vec3(p.x, ground(p) + lies, p.y)
             };
             let top = [
                 corner(-1., -1.),
