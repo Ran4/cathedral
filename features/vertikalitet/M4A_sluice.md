@@ -67,5 +67,5 @@ lyftspåret, längs gränden i öster, baksidan med dörren. Båda städerna, da
 - Stenen var mörk och varje kant lyste vit: reliefen laddades som färg, så varje sten lutade nedåt.
 - Man såg himlen genom vänstra lyftspåret. Spelet ritar inga baksidor, och det gjorde förhandsbilderna.
 - Plattorna framför porten såg ut som utspridda diamanter. Nu ligger slitna hällar i gatans riktning.
-- Stången tvärs över porten är kanten på en gatubro som staden alltid har lagt inne i det gamla solida huset. Den
-  rättas i `src/city/spans/galleries.rs`.
+- Stången tvärs över porten var kanten på en gatubro som staden alltid har lagt inne i det gamla solida huset. Den
+  byggs inte längre (`standing` i `src/city/spans/galleries.rs`).
