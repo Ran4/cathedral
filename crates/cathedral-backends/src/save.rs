@@ -73,6 +73,33 @@ pub fn slot_path(dir: &Path, slot: &str) -> Result<PathBuf, String> {
     Ok(dir.join(format!("{slot}.save")))
 }
 
+/// The other of the two cities, for a player who looks for a save of it.
+pub struct OtherCity {
+    /// As `CATHEDRAL_CITY` names it.
+    pub name: &'static str,
+    /// As the player is told of it.
+    pub told: &'static str,
+    pub saves: PathBuf,
+}
+
+/// The city that does not keep its slots in `dir`. The one that climbs has its own in
+/// `terraces`, below those of the level one.
+pub fn other_city(dir: &Path) -> OtherCity {
+    if dir.ends_with("terraces") {
+        OtherCity {
+            name: "level",
+            told: "the level city",
+            saves: dir.parent().unwrap_or(dir).to_path_buf(),
+        }
+    } else {
+        OtherCity {
+            name: "terraces",
+            told: "the city that climbs",
+            saves: dir.join("terraces"),
+        }
+    }
+}
+
 /// Encode, check and atomically write one slot.
 pub fn write_slot(dir: &Path, slot: &str, game: &SaveGame) -> Result<SlotWrite, String> {
     let path = slot_path(dir, slot)?;
@@ -115,15 +142,36 @@ pub fn write_slot(dir: &Path, slot: &str, game: &SaveGame) -> Result<SlotWrite, 
     })
 }
 
-/// Read and decode one slot. A save of another format version is refused on
-/// its header, before the city is decoded.
-pub fn read_slot(dir: &Path, slot: &str) -> Result<SaveGame, String> {
-    let mut path = slot_path(dir, slot)?;
+/// The file that a slot is read from.
+fn slot_file(dir: &Path, slot: &str) -> Result<PathBuf, String> {
+    let path = slot_path(dir, slot)?;
     // A crash between `write_slot`'s two renames leaves only the previous save.
-    if !path.exists() && path.with_extension("bak").exists() {
-        path = path.with_extension("bak");
-    }
-    let file = File::open(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let previous = path.with_extension("bak");
+    Ok(if !path.exists() && previous.exists() {
+        previous
+    } else {
+        path
+    })
+}
+
+/// The other city, if it has this slot and the one with its slots in `dir` has not.
+pub fn saved_elsewhere(dir: &Path, slot: &str) -> Option<OtherCity> {
+    let other = other_city(dir);
+    let has = |dir: &Path| slot_file(dir, slot).is_ok_and(|path| path.exists());
+    (!has(dir) && has(&other.saves)).then_some(other)
+}
+
+/// Read and decode one slot. A save of another format version is refused on
+/// its header, before the city is decoded. A slot that only the other city has is
+/// refused with how to play there.
+pub fn read_slot(dir: &Path, slot: &str) -> Result<SaveGame, String> {
+    let path = slot_file(dir, slot)?;
+    let file = File::open(&path).map_err(|error| match saved_elsewhere(dir, slot) {
+        Some(OtherCity { name, told, .. }) => format!(
+            "it was saved in {told}, so start the game with CATHEDRAL_CITY={name} to play it"
+        ),
+        None => format!("{}: {error}", path.display()),
+    })?;
     let mut reader = BufReader::new(file);
     let header = read_header(&mut reader)?;
     if header.version != CHECKPOINT_VERSION {

@@ -661,7 +661,7 @@ impl Plugin for SmartActorsPlugin {
         }
 
         let city = app.world().get_resource::<City>().copied();
-        let city = city.unwrap_or_default();
+        let city = city.unwrap_or(City::Level);
         let saves = self.saves.clone().in_city(city);
         let (handle, inbox, worker, mut engine) =
             local_engine::spawn_in(city, &self.config, &self.weather, &saves);
@@ -1330,7 +1330,10 @@ fn drain_bridge_messages(
                 spatial.await_restored_position(position, hot.time.elapsed_secs_f64());
             }
             bridge::BridgeEvent::Saved(Ok(message) | Err(message)) => hud.toast(message),
-            bridge::BridgeEvent::Loaded(Err(reason)) => hud.toast(truncate_owned(reason, 300)),
+            // It may tell how to start the city that has the save.
+            bridge::BridgeEvent::Loaded(Err(reason)) => {
+                hud.toast_for(truncate_owned(reason, 300), 10);
+            }
             bridge::BridgeEvent::Loaded(Ok(message)) => {
                 // A load replaced the engine (D06). The new world's first
                 // messages follow in this same drain and rebuild the mirror,

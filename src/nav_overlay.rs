@@ -44,7 +44,7 @@ pub struct NavDebugPlugin;
 impl Plugin for NavDebugPlugin {
     fn build(&self, app: &mut App) {
         let city = app.world().get_resource::<City>().copied();
-        match streets(city.unwrap_or_default()) {
+        match streets(city.unwrap_or(City::Level)) {
             Ok(nav) => {
                 app.insert_resource(Navigation(nav));
             }

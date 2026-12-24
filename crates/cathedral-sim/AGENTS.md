@@ -313,11 +313,11 @@ production stay paused by talk on purpose.
 
 ## Two cities, one plane (`nav/terraces.rs`, `terrain.rs`)
 
-The game has the city twice, on level ground and on terraces that climb 30 m to the
-cathedral. **The simulation is flat in both.** A position's `y` is the height over the
-street at that point, `WALK_Y` for whoever stands in it, and on the rooms layer the
-height over the floor of the house. No rule here knows how high a street lies, and
-distances, hearing and routes are those of the plane.
+The game has the city twice, on terraces that climb 30 m to the cathedral, which is
+the default, and on level ground. **The simulation is flat in both.** A position's
+`y` is the height over the street at that point, `WALK_Y` for whoever stands in it,
+and on the rooms layer the height over the floor of the house. No rule here knows how
+high a street lies, and distances, hearing and routes are those of the plane.
 
 The host adds the height when it draws, and takes it off what it sends here. Both pass
 through `src/ground.rs`, by way of `src/smart_actors/local_engine.rs`. A new message goes
@@ -328,7 +328,8 @@ for that.
 What differs is the street graph. `NavData::terraced()` is baked by itself
 (`scripts/terrain/README.md`) and is closed at the walls and open at the stairs. Every
 node of the level city keeps its number, so homes, places and shelters are shared.
-`cathedral-headless --city terraces` runs it.
+`cathedral-headless` runs it, and `--city level` the other. A test loads one of them by
+name, and most still load the level one: pass a change of walking through both.
 
 **A wall between two terraces stops hands and not voices.** `World::wall_between(a, b)` is
 asked in plan, wherever the ground falls a metre or more between the two, and is always
@@ -339,7 +340,9 @@ at a person. Speech and sounds do not: one hears and is heard over the wall. A n
 that takes a hand has to ask as well.
 
 A checkpoint carries `terraced`, and `RestoreError::City` refuses it in the other city.
-The walls are part of its geometry fingerprint, as the graph is.
+The walls are part of its geometry fingerprint, as the graph is. The host keeps the
+saves of the two apart, and tells who asks for one of the other's how to start that city
+(`cathedral_backends::save`).
 
 ## Rooms (`rooms.rs`)
 

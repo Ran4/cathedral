@@ -520,7 +520,7 @@ fn private_street_host() {
     assert_eq!(
         app.world().contains_resource::<View>(),
         profile == Some(Profile::City),
-        "CATHEDRAL_CITY=terraces belongs to C-stad and to no other"
+        "C-stad wants CATHEDRAL_CITY=terraces, and the others CATHEDRAL_CITY=level"
     );
     match profile {
         None => _ = app.insert_resource(city::clock_at(closed, None)),
