@@ -153,14 +153,16 @@ impl Lamp {
     }
 }
 
-/// Three before the high altar, for two alone would be a scandal here, a pair under the
-/// organ inside the door, one at every pier along the way to the altar, and two in either
-/// arm. Nobody puts these out: after the last stroke they and the altar candle are all the
-/// light in the church, enough to find the way by. The aisles stay dark.
-pub(in crate::scene) const LAMPS: [Lamp; 23] = [
+/// Three before the high altar, for two alone would be a scandal here, one over those who
+/// come in and a pair under the organ behind them, one at every pier along the way to the
+/// altar, and two in either arm. Nobody puts these out: after the last stroke they and the
+/// altar candle are all the light in the church, enough to find the way by. The aisles stay
+/// dark.
+pub(in crate::scene) const LAMPS: [Lamp; 24] = [
     Lamp::sanctuary(-6.2, 7.4, -74.0),
     Lamp::sanctuary(0.0, 8.8, -70.4),
     Lamp::sanctuary(6.2, 7.4, -74.0),
+    Lamp::way(0.0, 8.0, 68.0, 40.9, 5_000_000.0, 15.0),
     Lamp::way(-8.6, 4.9, 74.4, 15.1, 1_600_000.0, 8.5),
     Lamp::way(8.6, 4.9, 74.4, 15.1, 1_600_000.0, 8.5),
     Lamp::pier(-8.0, 56.0),
