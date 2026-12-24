@@ -3,10 +3,10 @@
 import bpy
 import numpy as np
 
-from field import HAT_SKULL, Head, cast, gradient, smoothstep
+from field import Head, cast, gradient, smoothstep
 from surface import (
-    AXIS_F, EAR, EAR_BOX, EAR_MIDDLE, EAR_RINGS, EYE_BOX, HAIR_BOX, MOUTH_BOX, NECK_Y, PLAIN_BOX, SIZE, SKIN_ROWS,
-    V_FOOT, V_TOP, gather,
+    AXIS_F, EAR_BOX, EYE_BOX, HAIR_BOX, MOUTH_BOX, NECK_Y, PLAIN_BOX, SIZE, SKIN_ROWS,
+    V_FOOT, V_TOP, ear_relief, gather,
 )
 
 
@@ -93,18 +93,42 @@ def grain(r, h, w, size):
     return blur(r.normal(0, 1, (h, w)), size, wrap=True) * size * 3.5
 
 
+# The people of the city, on the whole: the skin the sitters are drawn towards, and the colours
+# of eyes among them, for every painting has the same grey-brown.
+SKIN = np.array([150.0, 117.0, 84.0])
+EYES = [(92, 70, 46), (84, 88, 84), (104, 84, 52), (70, 86, 100), (72, 54, 38), (98, 96, 70)]
+
+
 def even_light(portrait, head):
-    """The painter's light came from the left. Take most of it out, for the game has its own sun."""
+    """Take out most of the painter's own light and shade, for the game has a sun of its own."""
     y, x = np.mgrid[:256, :256]
-    left, right = np.full(256, 128.0), np.full(256, 128.0)
     ys, ws = head.outline
     half = np.interp(head.Y(np.arange(256)), ys, ws, left=0, right=0) / head.sx
     inside = (np.abs(x - head.cx) < half[:, None] - 6).astype(float)
     grey = portrait.mean(2)
     low = blur(grey * inside, 13) / np.maximum(blur(inside, 13), 1e-3)
     mirror = sample(low, 2 * head.cx - x, y.astype(float))
-    ratio = np.clip((0.5 * (low + mirror)) / np.maximum(low, 1), 0.7, 1.5)
-    return np.clip(portrait * (1 + 0.8 * (ratio - 1))[..., None], 0, 255)
+    out = portrait * (1 + 0.85 * (np.clip(0.5 * (low + mirror) / np.maximum(low, 1), 0.7, 1.5) - 1))[..., None]
+    # Then the shading that is the same on both sides, over the bare skin alone.
+    line = np.interp(head.Y(np.arange(256)), head.hairline[::-1, 1], head.hairline[::-1, 0], left=head.hairline[-1, 0], right=0) / head.sx
+    skin = inside * (np.abs(x - head.cx) < np.minimum(line, half - 8)[:, None])
+    if head.beard:
+        skin = skin * (y < head.ey - (head.nose_foot + 4) / head.sy)
+    soft = blur(skin, 5) * skin
+    grey = out.mean(2)
+    low = blur(grey * skin, 20) / np.maximum(blur(skin, 20), 1e-3)
+    level = np.median(low[skin > 0])
+    out = out * (1 + 0.6 * soft * (np.clip(level / np.maximum(low, 1), 0.7, 1.6) - 1))[..., None]
+    # Bring sallow and flushed sitters halfway to the common skin, and quiet the children's rouge.
+    tone = np.median(out[skin > 0], axis=0)
+    shift = (SKIN / tone) ** 0.5
+    out = out * (1 + (shift / (shift @ [0.3, 0.6, 0.1]) - 1) * inside[..., None])
+    if head.child:
+        chroma = out / np.maximum(out.mean(2, keepdims=True), 1)
+        wide = blur(chroma * skin[..., None], 9) / np.maximum(blur(skin, 9), 1e-3)[..., None]
+        calm = np.median(chroma[skin > 0], axis=0)
+        out = out * (1 + 0.6 * soft[..., None] * (calm / np.maximum(wide, 0.2) - 1))
+    return np.clip(0.6 * out + 0.4 * blur(out, 0.8), 0, 255)
 
 
 def paint(index, folder):
@@ -141,7 +165,7 @@ def paint(index, folder):
     ys, ws = h.outline
     edge = np.interp(y, ys, ws, left=0, right=0)
     edge = np.where((y < h.ear_top + 5) & (y > h.ear_foot - 5), np.minimum(edge, h.cheek + 1), edge)
-    known = smoothstep(0.10, 0.45, facing) * smoothstep(3.0, 9.0, edge - np.abs(x)) * (Q[..., 2] > 0)
+    known = smoothstep(0.22, 0.62, facing) * smoothstep(3.0, 9.0, edge - np.abs(x)) * (Q[..., 2] > 0)
     known *= smoothstep(h.chin - 4, h.chin + 5, y)
     nose = (np.abs(x - h.nose_x) < h.nose_w + 3) & (y < 4) & (y > h.nose_foot - 3) & (Q[..., 2] > 70)
     known = np.where(nose, 1.0, known)
@@ -166,14 +190,14 @@ def paint(index, folder):
     hair = src((depth > 3) * 1.0)
     hair = hair * 0.45 + mid * 0.55
     if h.cut in ("parted", "back"):  # drawn back from the face to the knot
-        turned = streaks(r, SIZE, SKIN_ROWS, 7, 200, wrap=False).T
+        turned = streaks(r, SIZE, SKIN_ROWS, 2.6, 90, wrap=False).T
         yy, xx = np.mgrid[:SKIN_ROWS, :SIZE]
         bend = 26 * np.sin(np.abs(xx / SIZE - 0.5) * 2 * np.pi) - 5 * np.sin(xx / SIZE * 34)
         lines = sample(turned, xx.astype(float), np.clip(yy + bend, 0, SKIN_ROWS - 1))
     else:
         lines = streaks(r, SKIN_ROWS, SIZE, 2.8, 9 if h.cut == "cropped" else 20)
     tint = np.where(lines[..., None] < 0, (dark - mid) * -np.clip(lines, -1.6, 0)[..., None], (light - mid) * np.clip(lines, 0, 1.6)[..., None])
-    hair = hair + tint * (0.8 if h.cut in ("parted", "back") else 0.6)
+    hair = hair + tint * (0.42 if h.cut in ("parted", "back") else 0.5)
 
     fill = skin * (1 - hairy[..., None]) + hair * hairy[..., None]
     if h.beard:
@@ -206,21 +230,17 @@ def paint(index, folder):
         return np.clip(u, 0, 1), np.clip(v, 0, 1), put
 
     u, v, put = patch(HAIR_BOX)
-    lines = streaks(r, u.shape[1], u.shape[0], 5, 120, wrap=False).T
+    lines = 0.6 * streaks(r, u.shape[1], u.shape[0], 2.6, 90, wrap=False).T
     tint = np.where(lines[..., None] < 0, (dark - mid) * -np.clip(lines, -1.6, 0)[..., None], (light - mid) * np.clip(lines, 0, 1.6)[..., None])
     put((mid + tint) * (1 - 0.18 * np.cos(v * 2 * np.pi * 3))[..., None])
 
     u, v, put = patch(EAR_BOX)
-    q = np.stack([(u - 0.03) * 0.70, (1 - v - 0.03) / 0.94], -1) - EAR_MIDDLE
-    rim = EAR - EAR_MIDDLE
-    angle = np.arctan2(rim[:, 1], rim[:, 0])
-    order = np.argsort(angle)
-    reach = np.interp(np.arctan2(q[..., 1], q[..., 0]), angle[order], np.hypot(*rim.T)[order], period=2 * np.pi)
-    t = np.hypot(q[..., 0], q[..., 1]) / reach
-    rt, _, rd = np.array(EAR_RINGS)[::-1].T
-    shade = blur(np.interp(t, rt, rd), 1.6)
-    ear = tone * [1.0, 0.94, 0.90]
-    put(ear * shade[..., None] ** [0.62, 0.78, 0.84] * (1 + 0.02 * r.normal(0, 1, shade.shape))[..., None])
+    p = np.stack([(u - 0.03) * 0.70, (1 - v - 0.03) / 0.94], -1)
+    high, t = ear_relief(p)
+    # Hollows are darker than what stands out, and the bowl darkest of all.
+    shade = 1 + 0.055 * np.clip(blur(high, 1.2) - blur(high, 7), -5, 3) + 0.03 * np.clip(high, -8, 0)
+    ear = tone * [0.985, 0.94, 0.91]
+    put(ear * np.clip(shade, 0.35, 1.12)[..., None] ** [0.8, 1.0, 1.05] * (1 + 0.02 * r.normal(0, 1, shade.shape))[..., None])
 
     # The eye: white, iris, pupil and one small light, in the portrait's own colours.
     cx, cy, ir = zip(*[(h.cx + e["centre"][0] / h.sx, h.ey - e["centre"][1] / h.sy, e["iris"] / h.sx) for e in h.eyes])
@@ -228,6 +248,7 @@ def paint(index, folder):
         [sample(portrait, np.array([cx[k] + ir[k] * q * np.cos(w)]), np.array([cy[k] + ir[k] * q * np.sin(w)]))[0]
          for q in np.linspace(a, b, 4) for w in np.radians(np.linspace(lo, hi, 9))], axis=0)
     iris = np.mean([ring(k, 0.45, 0.75, 20, 160) for k in (0, 1)], axis=0)
+    iris = 0.4 * iris + 0.6 * np.array(EYES[(index * 7 + 3) % len(EYES)], float)
     white = np.max([ring(0, 1.35, 1.7, 160, 185), ring(1, 1.35, 1.7, -5, 20)], axis=0)
     white = 0.4 * white + 0.6 * np.array([186, 172, 150.0])
     u, v, put = patch(EYE_BOX)
@@ -244,7 +265,7 @@ def paint(index, folder):
     c = c * (1 - 0.35 * np.exp(-(((d - 0.98) / 0.09) ** 2)))[..., None]
     c = c + (np.array([22, 18, 16.0]) - c) * smoothstep(0.46, 0.34, d)[..., None]
     c = c * (1 - 0.35 * smoothstep(1.0, 6.5, ey) * (d < 1.05))[..., None]  # the shadow of the lid
-    spark = np.exp(-(((ex + 1.7) / 0.85) ** 2) - ((ey - 1.9) / 0.85) ** 2)
+    spark = np.exp(-(((ex + 1.6) / 1.0) ** 2) - ((ey - 1.7) / 1.0) ** 2)
     put(c + (np.array([225, 222, 214.0]) - c) * 0.75 * spark[..., None])
 
     u, v, put = patch(MOUTH_BOX)

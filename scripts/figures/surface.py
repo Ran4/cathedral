@@ -6,7 +6,7 @@ Runs in Blender's Python, for its constrained Delaunay triangulation.
 import numpy as np
 from mathutils.geometry import delaunay_2d_cdt
 
-from field import CUTS, Head, cast, ellipsoid, gradient, smoothstep
+from field import CUTS, Head, cast, gradient, smoothstep
 
 CORE = np.array([0.0, -18.0, 0.0])  # everything on the head and neck can be seen from here
 NECK_Y = -172.0
@@ -250,7 +250,7 @@ class Skin:
                 for side in (-1, 1):
                     self.edge_points(side * p[:, 0] / 70, p[:, 1])
         # The skull and the neck, by rings of directions from the core.
-        space = 13.5 if near else 21.0 if mid else 33.0
+        space = 11.5 if near else 21.0 if mid else 33.0
         D, polar = [], 0.03
         while polar < np.pi * 0.93:
             m = max(5, int(2 * np.pi * 95 * np.sin(polar) / space))
@@ -478,48 +478,74 @@ def mouth(h, P, uv, move, s, low):
 
 # The rim, from the front of the lobe up behind and over to the front again; the height is 1.
 EAR = np.array(
-    [(0.10, 0.30), (0.12, 0.17), (0.17, 0.05), (0.30, 0.00), (0.42, 0.07), (0.50, 0.21), (0.57, 0.36), (0.62, 0.53),
-     (0.63, 0.70), (0.58, 0.85), (0.46, 0.96), (0.30, 1.00), (0.16, 0.94), (0.09, 0.82), (0.07, 0.68), (0.07, 0.55), (0.09, 0.42)]
+    [(0.09, 0.30), (0.10, 0.18), (0.15, 0.06), (0.26, 0.00), (0.38, 0.05), (0.46, 0.18), (0.54, 0.35), (0.60, 0.53),
+     (0.61, 0.70), (0.56, 0.85), (0.44, 0.96), (0.29, 1.00), (0.16, 0.95), (0.08, 0.83), (0.06, 0.69), (0.06, 0.55), (0.07, 0.42)]
 )
-# Rings in from the rim: how far towards the middle, how high over the ear's plane (mm), how dark.
-EAR_RINGS = ((1.0, 0.0, 0.95), (0.93, 3.2, 1.05), (0.80, 1.4, 0.86), (0.70, -1.0, 0.70), (0.56, 1.8, 0.95), (0.42, -1.5, 0.66), (0.22, -8.0, 0.36), (0.0, -9.5, 0.28))
-EAR_MIDDLE = np.array([0.29, 0.52])
+EAR_MIDDLE = np.array([0.27, 0.50])
+EAR_RINGS = (1.0, 0.94, 0.84, 0.72, 0.58, 0.42, 0.22, 0.0)
+
+
+def ear_relief(p):
+    """Height over the plane of the ear in mm: rim, inner ridge with its fork, bowl, the flap before it."""
+    u, v = p[..., 0], p[..., 1]
+    q = p - EAR_MIDDLE
+    rim = EAR - EAR_MIDDLE
+    angle = np.arctan2(rim[:, 1], rim[:, 0])
+    order = np.argsort(angle)
+    t = np.hypot(q[..., 0], q[..., 1]) / np.interp(np.arctan2(q[..., 1], q[..., 0]), angle[order], np.hypot(*rim.T)[order], period=2 * np.pi)
+    lobe = smoothstep(0.27, 0.12, v)
+    before = smoothstep(0.17, 0.07, u) * (1 - lobe)
+
+    def stroke(points, wide, high):
+        best = np.full(u.shape, 9.0)
+        for a, b in zip(np.array(points), np.array(points[1:])):
+            ab = b - a
+            k = np.clip(((p - a) @ ab) / (ab @ ab), 0, 1)
+            best = np.minimum(best, np.linalg.norm(p - (a + k[..., None] * ab), axis=-1))
+        return high * np.exp(-((best / wide) ** 2))
+
+    h = 3.4 * np.exp(-(((t - 0.93) / 0.085) ** 2)) * (1 - lobe) * (1 - 0.8 * before)
+    h += stroke([(0.27, 0.22), (0.40, 0.32), (0.45, 0.50), (0.38, 0.68)], 0.055, 3.2)
+    h += stroke([(0.38, 0.68), (0.27, 0.85)], 0.045, 2.0) + stroke([(0.38, 0.68), (0.16, 0.70)], 0.045, 2.2)
+    h -= 8.5 * np.exp(-(((u - 0.25) / 0.115) ** 2) - ((v - 0.45) / 0.15) ** 2) + 3.0 * np.exp(-(((u - 0.20) / 0.09) ** 2) - ((v - 0.61) / 0.06) ** 2)
+    h += 4.6 * np.exp(-(((u - 0.10) / 0.055) ** 2) - ((v - 0.44) / 0.075) ** 2) + 2.0 * np.exp(-(((u - 0.22) / 0.05) ** 2) - ((v - 0.24) / 0.05) ** 2)
+    return h + 1.4 * lobe * smoothstep(1.0, 0.6, t), t
 
 
 def ear(h, side, detail):
     tall = h.ear_top - h.ear_foot
     # Hang it between the skull at its top and the jaw at its lobe.
     y = np.array([h.ear_top - 4, h.ear_foot + 8])
-    O = np.column_stack([np.zeros(2), y, [-9.0, -3.0]])
+    O = np.column_stack([np.zeros(2), y, [-12.0, -5.0]])
     halves = cast(h.field, O, np.tile([1.0, 0, 0], (2, 1)), 100, 5, 60)
-    reach = np.clip(h.ear_reach - h.half(np.array([(h.ear_top + h.ear_foot) / 2]))[0], 8, 16)
-    if h.cut in ("parted", "back"):
-        reach = min(reach, 13.0)
+    reach = np.clip(h.ear_reach - h.half(np.array([(h.ear_top + h.ear_foot) / 2]))[0], 8, 14)
+    if not h.male:
+        reach = min(reach, 11.0)
     if h.covered:
-        reach *= 0.55
-    wide = 0.56 * tall
-    out = np.clip(reach / wide, 0.15, 0.75)
+        reach *= 0.45
+    wide = 0.55 * tall
+    out = np.clip(reach / wide, 0.12, 0.6)
     back = np.array([out, 0, -np.sqrt(1 - out**2)])
-    top, foot = np.array([halves[0], h.ear_top, -7.0]), np.array([halves[1], h.ear_foot, 0.0])
+    top, foot = np.array([halves[0], h.ear_top, -11.0]), np.array([halves[1], h.ear_foot, -1.0])
     up = top - foot
     up /= np.linalg.norm(up)
     face = np.cross(back, up)
-    face *= np.sign(face[0])
-    pick = slice(None) if detail == "near" else slice(None, None, 2) if detail == "mid" else slice(None, None, 4)
-    rim = EAR[pick]
-    rings = EAR_RINGS if detail == "near" else (EAR_RINGS[0], EAR_RINGS[1], EAR_RINGS[3], EAR_RINGS[6]) if detail == "mid" else (EAR_RINGS[0], EAR_RINGS[3])
+    face *= np.sign(face[0]) / np.linalg.norm(face)
+    rim = EAR[:: 1 if detail == "near" else 2 if detail == "mid" else 4]
+    rings = EAR_RINGS if detail == "near" else (1.0, 0.92, 0.6, 0.2) if detail == "mid" else (1.0, 0.5)
+    lobe = smoothstep(0.27, 0.12, rim[:, 1])[:, None]
+    before = smoothstep(0.16, 0.08, rim[:, 0])[:, None]
+    at = lambda p: foot + back * (p[:, :1] * wide / 0.61) + up * (p[:, 1:] * tall) - np.array([2.6, 0, 0])
     V, U = [], []
-    lobe = smoothstep(0.24, 0.06, rim[:, 1])
-    front = smoothstep(0.16, 0.08, rim[:, 0]) * (1 - lobe)
-    for t, high, _ in rings:
+    for t in rings:
         p = EAR_MIDDLE + (rim - EAR_MIDDLE) * t
-        lift = high * (1 - 0.8 * lobe * (t > 0.4)) * (1 - 0.7 * front * (high > 0)) + 3.0 * front * (0.6 < t < 0.95)
-        V.append(foot + back * (p[:, :1] * wide / 0.63) + up * (p[:, 1:] * tall) + face * lift[:, None] - np.array([3.0, 0, 0]))
+        lift = ear_relief(p)[0][:, None] * tall / 60
+        # Its front edge does not stand off: it runs into the cheek.
+        V.append(at(p) + face * (lift - 4.0 * before * (t > 0.95)))
         U.append(p)
-    # Its back, in to the skull.
     for t, high in ((0.95, -2.5), (0.55, -15.0)) if detail != "far" else ((0.6, -13.0),):
         p = EAR_MIDDLE + (rim - EAR_MIDDLE) * t
-        V.insert(0, foot + back * (p[:, :1] * wide / 0.63) + up * (p[:, 1:] * tall) + face * high * (1 - 0.6 * lobe[:, None]))
+        V.insert(0, at(p) + face * high * (1 - 0.6 * lobe))
         U.insert(0, EAR_MIDDLE + (rim - EAR_MIDDLE) * 0.99)
     k = len(rim)
     P = np.concatenate(V)
@@ -556,3 +582,12 @@ def bun(h, detail):
     N = face_normals(P, T) * 0.7 + N * 0.3
     N /= np.linalg.norm(N, axis=1, keepdims=True)
     return Mesh(P, T, N, box_uv(HAIR_BOX, (A * 1.0 / (2 * np.pi)).ravel(), np.repeat(np.linspace(0, 1, rows), cols + 1)))
+
+
+def folds(mesh):
+    """How many triangles face away from their own shading, which is how a fold shows itself."""
+    a, b, c = (mesh.P[mesh.T[:, k]] for k in range(3))
+    n = np.cross(b - a, c - a)
+    size = np.linalg.norm(n, axis=1)
+    lit = (n * mesh.N[mesh.T].mean(1)).sum(1) / np.maximum(size, 1e-9)
+    return int(((lit < 0.1) & (size > 0.4)).sum())
