@@ -2060,8 +2060,9 @@ mod tests {
         );
     }
 
-    /// F6 in one city leaves the slots of the other alone. A slot that is carried over
-    /// by hand is refused by the name of its city, and the city that is played goes on.
+    /// F6 in one city leaves the slots of the other alone. F9 for a slot that only the
+    /// other one has says how to play there. A slot that is carried over by hand is
+    /// refused by the name of its city, and the city that is played goes on.
     #[test]
     fn neither_city_writes_over_or_loads_the_saves_of_the_other() {
         let dir =
@@ -2093,12 +2094,8 @@ mod tests {
         assert_eq!(slot(&dir, "quick.save"), saved[0]);
         assert!(!dir.join("quick.bak").exists());
 
-        for (i, (harness, dir)) in played.iter_mut().enumerate() {
-            assert_eq!(save::list_slots(dir).len(), 1);
-            std::fs::write(dir.join("carried.save"), &saved[1 - i]).unwrap();
-            harness.send(BridgeCommand::Load {
-                slot: "carried".into(),
-            });
+        let refusal = |harness: &mut Harness, slot: &str| {
+            harness.send(BridgeCommand::Load { slot: slot.into() });
             let mut reason = None;
             harness.wait_for("the refusal", |event| {
                 if let BridgeEvent::Loaded(result) = event {
@@ -2106,8 +2103,30 @@ mod tests {
                 }
                 reason.is_some()
             });
+            reason.unwrap()
+        };
+        let dirs = [0, 1].map(|i| played[i].1.clone());
+        for (i, (harness, dir)) in played.iter_mut().enumerate() {
+            assert_eq!(save::list_slots(dir).len(), 1);
             let theirs = ["in the city that climbs", "in the level city"][i];
-            let reason = reason.unwrap();
+
+            let there = dirs[1 - i].join("there.save");
+            std::fs::write(&there, &saved[1 - i]).unwrap();
+            let name = ["terraces", "level"][i];
+            assert_eq!(
+                refusal(harness, "there"),
+                format!(
+                    "Could not load slot there: it was saved {theirs}, so start the game with \
+                     CATHEDRAL_CITY={name} to play it"
+                )
+            );
+            std::fs::remove_file(there).unwrap();
+            // What neither city has is just not there.
+            let reason = refusal(harness, "nowhere");
+            assert!(!reason.contains("CATHEDRAL_CITY"), "{reason}");
+
+            std::fs::write(dir.join("carried.save"), &saved[1 - i]).unwrap();
+            let reason = refusal(harness, "carried");
             assert!(reason.contains(&format!("saved {theirs}")), "{reason}");
             assert_eq!(slot(dir, "carried.save"), saved[1 - i]);
             assert!(harness.engine.world().is_some());
