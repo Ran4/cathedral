@@ -33,12 +33,13 @@ fn in_both(check: impl Fn(&str, &dyn Fn(Vec2) -> f32, f32)) {
     check("terraces", &|at| view.ground(at) - floor, base);
 }
 
-fn batches(b: &Batches) -> [(&'static str, &MeshData); 11] {
+fn batches(b: &Batches) -> [(&'static str, &MeshData); 12] {
     [
         ("wall", &b.wall.mesh),
         ("stone", &b.stone.mesh),
         ("blocks", &b.blocks.mesh),
         ("rubble", &b.rubble.mesh),
+        ("lime", &b.lime.mesh),
         ("wood", &b.wood.mesh),
         ("tile", &b.tile.mesh),
         ("slate", &b.slate.mesh),
@@ -135,7 +136,7 @@ fn every_face_is_sound_and_turned_the_way_it_is_lit() {
             all += mesh.indices.len() / 3;
         }
         println!("MAREN {city} triangles={all}");
-        assert!((120_000..230_000).contains(&all), "{city}: {all}");
+        assert!((150_000..260_000).contains(&all), "{city}: {all}");
     });
 }
 

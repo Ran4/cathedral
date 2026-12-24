@@ -2,7 +2,7 @@
 //! nave for its one bell. Heights are counted from its floor, and places in the plan are
 //! those of the city.
 
-use super::shape::*;
+use super::{shape::*, worn::*};
 use crate::city::{cathedral::carve::*, ilvane::stone::*};
 use bevy::{
     math::{vec2, vec3},
@@ -62,7 +62,9 @@ pub(super) const PIERS: [(usize, f32, f32, &[f32]); 8] = [
     (3, 1., 1., &[CORNER, 7.6, 14.6]),
     (3, -1., 1., &[CORNER, 7.6, 14.6]),
 ];
-/// Half as broad as each is.
+/// The plaster has gone the colour of cream.
+const LIMED: [f32; 3] = [1.30, 1.30, 1.44];
+/// Half as broad as each buttress is.
 pub(super) const PIER_HALF: f32 = 0.55;
 
 /// The nave, the south arm, the north arm and the chancel.
@@ -115,6 +117,18 @@ pub(super) fn build(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
     }
     nave_end(b, &nave, &chancel);
     turret(b);
+    // Lime from old coats lies on all of it, and most on the great gable. The large stones at
+    // its corners stand clear.
+    let much = |p: Vec3| {
+        let corner = (south.half - (p.z - SOUTH[1]).abs()) / 1.7;
+        if p.x < SOUTH[0] + 0.1 {
+            0.28 + 0.52 * (corner - 0.25).clamp(0., 1.)
+        } else {
+            0.36
+        }
+    };
+    washed(&mut b.wall.mesh, much);
+    washed(&mut b.blocks.mesh, much);
 }
 
 /// The end of the nave: a strip on either side of the narrower chancel, and over its roof the
@@ -186,6 +200,42 @@ fn south_gable(b: &mut Batches, hall: &Hall) {
     let u = [GREEN_DOOR - half - 0.38, GREEN_DOOR + half + 0.38];
     let y = [GREEN_DOOR_HEAD, GREEN_DOOR_HEAD + 0.42];
     stone(m, w, u, y, [-0.3, out + 0.02], 66);
+    // What is left of the plaster, over the ledge and under it.
+    let ledge = hall.eaves;
+    let clear = |p: Vec2| {
+        let near = |u: f32, wide: f32, y: Span| (p.x - u).abs() < wide && y[0] < p.y && p.y < y[1];
+        p.y < hall.roof(p.x) - 0.3
+            && p.x.abs() < hall.half - 0.8
+            && !near(great.u, 0.86, [6.9, 10.3])
+            && !near(small.u, 0.66, [6.6, 8.5])
+            && !near(GREEN_DOOR, 1.15, [SOIL, 3.05])
+    };
+    b.lime.brush(LIMED);
+    for (i, patch) in [
+        [-3., 6.8, 2., 1.4],
+        [-1.9, 9.3, 0.9, 1.1],
+        [0.2, 11.6, 0.9, 1.],
+        [4.3, 6.3, 1.5, 0.9],
+        [1.7, 9.4, 0.9, 0.9],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let over = |p: Vec2| clear(p) && p.y > ledge + 0.14;
+        limed(&mut b.lime, w, patch, over, 311 + i);
+    }
+    for (i, patch) in [
+        [-2.3, 3.4, 2.3, 1.4],
+        [2.7, 3.5, 2.6, 1.3],
+        [0.7, 1.2, 1.7, 0.7],
+        [5., 1.9, 1.3, 1.],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let under = |p: Vec2| clear(p) && p.y < ledge - 0.14 && p.y > 0.35;
+        limed(&mut b.lime, w, patch, under, 321 + i);
+    }
     age(b, w, &[vec2(4.9, 6.6), vec2(-3.1, 8.4)], 3);
 }
 
@@ -222,6 +272,15 @@ fn west_front(b: &mut Batches, hall: &Hall, ground: &dyn Fn(Vec2) -> f32) {
     light(b, w, &pair[1], sill, 77);
     light(b, w, &eye, 9.95, 83);
     door(b, w, &entry, foot, 5);
+    b.lime.brush(LIMED);
+    let clear =
+        |p: Vec2| p.y < hall.roof(p.x) - 0.3 && p.y > foot + 0.4 && p.x.abs() < hall.half - 0.8;
+    for (i, patch) in [[-4.3, 3., 1.7, 1.2], [4.4, 6.3, 1.1, 0.9]]
+        .into_iter()
+        .enumerate()
+    {
+        limed(&mut b.lime, w, patch, clear, 331 + i);
+    }
     age(b, w, &[vec2(-4.8, 6.3), vec2(5.1, 4.4)], 8);
 }
 

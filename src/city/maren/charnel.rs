@@ -2,7 +2,7 @@
 //! of an older one. The burnt wall still looks out on the Green, and the door in it is where
 //! the sexton chalks the name of whoever was buried last.
 
-use super::shape::*;
+use super::{shape::*, worn::*};
 use crate::city::{
     cathedral::carve::{self, *},
     ilvane::stone::*,
@@ -80,47 +80,43 @@ pub(super) fn build(b: &mut Batches, foot: f32, base: f32) {
     let [[_, z], [x, _]] = PLAN;
     let end = Wall::new(vec3(x - HOUSE_HALF, 0., z), Vec3::NEG_Z);
     burnt(b, &end, &END, base, &Vec::new(), false, 11);
+    // What the fire and the rain have left of the plaster.
+    let edge = |p: Vec2| p.y < foot + crest(&TORN, p.x) - 0.45 && p.y > foot + 0.25;
+    let clear = |p: Vec2| edge(p) && (p.x.abs() > 1.2 || p.y > foot + 3.35);
+    b.lime.brush([0.80, 0.80, 0.90]);
+    for (i, patch) in [
+        [-5.9, 2.2, 1.5, 1.2],
+        [-3.1, 3.6, 0.9, 1.1],
+        [-4.9, 5.6, 0.8, 0.7],
+        [2.3, 1.3, 0.8, 0.7],
+        [-8.1, 1.1, 0.7, 0.7],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let patch = [patch[0], patch[1] + foot, patch[2], patch[3]];
+        limed(&mut b.lime, w, patch, clear, 301 + i);
+    }
     doorway_to_the_dead(b, w, foot);
     lantern(b, w, foot);
     tools(b, w, foot);
     house(b, base);
 }
 
-/// The broken edge of a wall as single steps: from where to where, and how high. Over the
-/// door the wall is one piece.
-fn steps(line: &[[f32; 2]], seed: usize) -> Vec<[f32; 3]> {
-    const WHOLE: f32 = 0.75;
-    let last = line[line.len() - 1][0];
-    let mut steps = Vec::new();
-    let mut a = line[0][0];
-    let mut i = 0;
-    while a < last - 0.01 {
-        let mut z = a + 0.46 + 0.26 * chance(seed, i);
-        if last - z < 0.3 {
-            z = last;
+/// How high a burnt wall still stands at a place. No storm has left its edge even.
+fn crest(line: &[[f32; 2]], u: f32) -> f32 {
+    let mut high = line[0][1];
+    for pair in line.windows(2) {
+        let ([u0, y0], [u1, y1]) = (pair[0], pair[1]);
+        if u >= u0 {
+            high = y0 + (y1 - y0) * ((u - u0) / (u1 - u0)).min(1.);
         }
-        if a < -WHOLE - 0.01 && z > -WHOLE {
-            z = -WHOLE;
-        } else if (a + WHOLE).abs() < 0.01 {
-            z = WHOLE;
-        }
-        let middle = (a + z) / 2.;
-        let mut high = line[0][1];
-        for pair in line.windows(2) {
-            let ([u0, y0], [u1, y1]) = (pair[0], pair[1]);
-            if middle >= u0 {
-                high = y0 + (y1 - y0) * ((middle - u0) / (u1 - u0)).min(1.);
-            }
-        }
-        steps.push([a, z, high + 0.26 * chance(seed + 1, i)]);
-        a = z;
-        i += 1;
     }
-    steps
+    high + 0.13 * (u * 3.1 + 1.).sin() + 0.09 * (u * 7.3).sin() + 0.05 * (u * 15.7 + 2.).sin()
 }
 
-/// What the fire left of a wall. Its top is broken into steps, with loose stones and grass on
-/// them.
+/// What the fire left of a wall: a core of small stones and mortar, field stones on the side
+/// that is seen, loose ones along its broken top, and what has taken root in it.
 ///
 /// `last` is whether its right end is seen: the other three ends stand against a wall.
 fn burnt(
@@ -132,74 +128,97 @@ fn burnt(
     last: bool,
     seed: usize,
 ) {
-    let steps = steps(line, seed);
-    let depth = [-THICK, 0.];
-    // Large blocks up to the broken edge, as in the church, but black with smoke and rain.
-    let edge = |u: f32| {
-        let mut high = 0.;
-        for step in &steps {
-            if u >= step[0] - 0.01 {
-                high = step[2];
-            }
-        }
-        foot + high
-    };
+    let span = [line[0][0], line[line.len() - 1][0]];
+    let edge = |u: f32| foot + crest(line, u);
+    let core = |u: f32| edge(u) - 0.16;
+    let m = &mut b.rubble;
+    m.brush([0.60, 0.585, 0.55]);
+    let cell = [0.45, 0.8];
+    walled(m, w, [span, [SOIL; 2], cell], 0., gap, core);
+    let back = Wall::new(w.at(0., 0., -THICK), -w.out);
+    let other = [-span[1], -span[0]];
+    walled(m, &back, [other, [0.6; 2], cell], 0., &[], |u| core(-u));
+    if last {
+        cheek(m, w, span[1], [SOIL, core(span[1])], [-THICK, 0.], 1.);
+    }
+    m.brush([0.58, 0.59, 0.47]);
+    for [a, z] in split(span, 0.45) {
+        let points = [
+            w.at(a, core(a), 0.),
+            w.at(z, core(z), 0.),
+            w.at(z, core(z), -THICK),
+            w.at(a, core(a), -THICK),
+        ];
+        m.face(points, Vec3::Y, points.map(|p| p.xz()));
+    }
     let door = [-1.12, SOIL, 1.12, foot + 3.24];
     let gaps: &[[f32; 4]] = if gap.is_empty() { &[] } else { &[door] };
-    let span = [line[0][0], line[line.len() - 1][0]];
-    b.blocks.brush([0.70, 0.68, 0.64]);
-    let how = Courses {
-        size: 0.78,
-        rows: 31,
-        seed: seed * 11,
-    };
-    laid(&mut b.blocks, w, [span, [SOIL, foot + 9.]], gaps, edge, how);
-    let back = Wall::new(w.at(0., 0., -THICK), -w.out);
-    for (i, [a, z, high]) in steps.iter().enumerate() {
-        let (u, y) = ([*a, *z], foot + high);
-        let m = &mut b.rubble;
-        m.brush([0.66, 0.645, 0.61]);
-        let hole = if *a < 0. && *z > 0. {
-            gap.clone()
-        } else {
-            Vec::new()
-        };
-        // No two stones on the edge are as high.
-        let jag = |u: f32| y + 0.05 * (u * 9.).sin();
-        walled(m, w, [u, [SOIL, SOIL], [0.7, 0.7]], 0., &hole, jag);
-        walled(m, &back, [[-*z, -*a], [0.6, 0.6], [1., 1.]], 0., &[], |u| {
-            jag(-u)
-        });
-        // Where it stands higher than what is beside it.
-        let left = if i > 0 { foot + steps[i - 1][2] } else { y };
-        let right = if i + 1 < steps.len() {
-            foot + steps[i + 1][2]
-        } else if last {
-            SOIL
-        } else {
-            y
-        };
-        for (u, side, low) in [(*a, -1., left), (*z, 1., right)] {
-            if low < y {
-                cheek(m, w, u, [low - 0.1, y], depth, side);
-            }
-        }
-        m.brush([0.72, 0.72, 0.62]);
-        shelf(m, w, u, y, depth, 1.);
-        b.stone.brush([0.60, 0.59, 0.54]);
-        torn(&mut b.stone, w, u, y, [-THICK + 0.1, 0.02], seed + 13 * i);
-        // Weeds have taken root up there.
-        for k in 0..((z - a) * 9.) as usize {
-            let s = 0.5 + 0.48 * chance(seed + i * 5, k + 3);
-            let d = -THICK * (0.5 + 0.42 * chance(seed + i * 7 + 1, k));
-            let at = w.at(a + (z - a) * s, y + 0.02, d);
-            weed(
-                &mut b.plain,
-                at,
-                0.2 + 0.1 * chance(seed + i, k),
-                seed + i * 17 + k,
+    b.blocks.brush([0.72, 0.715, 0.72]);
+    let area = [span, [foot - 0.35, foot + 9.]];
+    piled(&mut b.blocks, w, area, gaps, |u| edge(u) - 0.06, seed * 11);
+    // Loose stones over the whole thickness of it, and moss on every other.
+    for (row, d) in [-0.18, -0.52, -0.88].into_iter().enumerate() {
+        let mut u = span[0] + 0.1 + 0.13 * row as f32;
+        let mut i = 0;
+        while u < span[1] - 0.12 {
+            let k = seed * 7 + row * 31 + i;
+            let half = vec3(
+                0.27 + 0.08 * chance(k, 1),
+                0.15 + 0.045 * chance(k, 2),
+                0.24 + 0.05 * chance(k, 3),
             );
+            let tone = 0.62 * (1. + 0.2 * chance(k, 4));
+            let brush = if chance(k, 5) > 0.1 {
+                [0.60 * tone, 0.66 * tone, 0.38 * tone]
+            } else {
+                [tone, 0.98 * tone, 0.92 * tone]
+            };
+            b.stone.brush(brush);
+            let at = w.at(u, core(u) + 0.03, d + 0.05 * chance(k, 6));
+            lump(&mut b.stone, at, half, chance(k, 7), k);
+            u += 0.40 + 0.10 * chance(k, 8);
+            i += 1;
         }
+    }
+    // Weeds along the top, and in the joints wherever a seed has fallen.
+    let long = span[1] - span[0];
+    for i in 0..(long * 5.) as usize {
+        let u = span[0] + long * (0.5 + 0.49 * chance(seed + 3, i));
+        let d = -THICK * (0.5 + 0.44 * chance(seed + 7, i));
+        let at = w.at(u, core(u) + 0.08, d);
+        weed(&mut b.plain, at, 0.24 + 0.1 * chance(seed, i), seed + i);
+    }
+    for i in 0..(long * 3.5) as usize {
+        let u = span[0] + long * (0.5 + 0.49 * chance(seed + 13, i));
+        let high = core(u) - foot;
+        let y = foot + high * (0.52 + 0.46 * chance(seed + 17, i));
+        let in_gap = gaps
+            .iter()
+            .any(|g| u > g[0] - 0.2 && u < g[2] + 0.2 && y < g[3] + 0.1);
+        if !in_gap {
+            sprig(&mut b.plain, w, vec2(u, y), seed + i);
+        }
+    }
+}
+
+/// A small green thing in a joint, with its leaves hanging out over the stones.
+fn sprig(m: &mut Carving, w: &Wall, at: Vec2, seed: usize) {
+    for leaf in 0..12 {
+        let turn = 1.5 * chance(seed + 1, leaf);
+        let long = 0.085 + 0.05 * chance(seed + 2, leaf);
+        let way = w.along * turn.sin() - w.up * (0.2 + 0.7 * turn.cos()) + w.out * 0.45;
+        let way = way.normalize() * long;
+        let from = w.at(
+            at.x + 0.10 * chance(seed + 3, leaf),
+            at.y - 0.07 * chance(seed + 5, leaf),
+            0.045,
+        );
+        let side = way.cross(w.out).normalize_or_zero() * (long * 0.2);
+        let bright = 1. + 0.35 * chance(seed + 4, leaf);
+        m.brush([0.062, 0.072, 0.030].map(|c| c * bright));
+        let middle = from + way * 0.5;
+        let points = [from, middle - side, from + way, middle + side];
+        m.face(points, w.out + Vec3::Y * 0.6, [Vec2::ZERO; 4]);
     }
 }
 

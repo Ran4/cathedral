@@ -13,6 +13,7 @@ mod church;
 mod shape;
 #[cfg(test)]
 mod tests;
+mod worn;
 mod yard;
 
 use super::{
@@ -78,6 +79,7 @@ fn carved(street: &dyn Fn(Vec2) -> f32, base: f32) -> Batches {
     }
     brighten(&mut b.rubble.mesh, [1.30, 1.33, 1.44]);
     // Rain runs black from the eaves of the church and from those of the turret.
+    weather(&mut b.lime.mesh, &[5.2, 13.6]);
     for stone in [&mut b.wall, &mut b.stone, &mut b.blocks, &mut b.rubble] {
         weather(&mut stone.mesh, &[5.2, 13.6]);
         moss(&mut stone.mesh);
@@ -340,6 +342,13 @@ pub(super) fn spawn(
             &rubble,
             "Saint Maren's rubble",
             shadow,
+            true,
+        ),
+        (
+            flat(b.lime.mesh),
+            &city.plaster,
+            "Saint Maren's plaster",
+            bare,
             true,
         ),
         (
