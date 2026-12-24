@@ -184,7 +184,7 @@ def kettle():
     low = np.array([0, 48.0, -4])
     ridge = 4.0 * np.exp(-((np.sin(turn) / 0.16) ** 2))
     rows = [low + ring * a * [k, 0, k] + np.column_stack([0 * turn, h + ridge * (h > 5), 0 * turn]) for k, h in bowl]
-    slope = lambda k: low + ring * (a + [46 * k, 0, 42 * k]) * [1, 0, 1] + np.array([0, -24 * k - 3 * np.sin(np.pi * k), 0])
+    slope = lambda k: low + ring * (a + [46 * k, 0, 42 * k]) * [1, 0, 1] + np.array([0, -20 * k - 3 * np.sin(np.pi * k), 0])
     brim = [slope(1.0), slope(0.95) + [0, 1.6, 0], slope(0.5) + [0, 1.6, 0], slope(0.08) + [0, 1.6, 0]]
     under = [slope(0.0) - [0, 1, 0], slope(0.5) - [0, 1, 0], slope(0.97) - [0, 1.2, 0]]
     V = np.concatenate(under + brim + rows + [[[0, 48 + 87, -4.0]]])

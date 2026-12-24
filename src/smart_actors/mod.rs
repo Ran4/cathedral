@@ -953,6 +953,8 @@ impl Plugin for SmartActorsPlugin {
                         (
                             body::track_reflex_signals,
                             body::animate_body_pose,
+                            // A finer head for whoever comes close.
+                            body::heads::pick_head_detail,
                             // The dogs' trot/wag — same cosmetics-only contract.
                             dogs::animate_dog_gait,
                         )

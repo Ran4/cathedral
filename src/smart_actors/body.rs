@@ -9,8 +9,9 @@
 //! `drive_npc_bodies` own its translation/yaw — and all pose lives on parts.
 //!
 //! Everything visual is a **shared handle**: 7 outfit-class textures × a small
-//! quantized tint band, 3 bespoke-major tints, painted portraits with matching
-//! skin and 4 headgear looks. The entire cast draws from that fixed set.
+//! quantized tint band, 3 bespoke-major tints, 38 modelled heads with their
+//! portraits and matching skin ([`heads`]) and 4 hats. The entire cast draws
+//! from that fixed set.
 //!
 //! The pose pipeline (M1) lives at the bottom of this module:
 //! [`animate_body_pose`] evaluates layered joint deltas over the authored rest
@@ -45,6 +46,7 @@ use super::model::{ActorId, MovementInbox, WorldMirror};
 pub(super) mod averted_gaze;
 pub(super) mod awning;
 pub(super) mod hammer_weather;
+pub(super) mod heads;
 mod idle_arms;
 pub(super) mod itch;
 pub(super) mod lanterns;
@@ -97,13 +99,11 @@ const SHOULDER_Y: f32 = 0.345;
 pub(super) const LEFT_SHOULDER: Vec3 = Vec3::new(-SHOULDER_X, SHOULDER_Y, 0.0);
 /// Neck pivot (torso-local): the head nods around this, not its centre.
 const NECK_JOINT_Y: f32 = 0.445;
-/// Head centre above the neck pivot (baked into the head mesh).
+/// Middle of the head above the neck pivot. Hats hang here, and the pupils of
+/// every modelled head sit 5 mm above it.
 const HEAD_CENTER_ABOVE_NECK: f32 = 0.119;
-/// The head ovoid's three half-axes: narrow across, deeper front-to-back,
-/// tallest of all. (A sphere reads as a ball; these are a skull.) Sized from
-/// head breadth 0.152 m / length 0.195 m / height 0.224 m at this stature.
-const HEAD_HALF_WIDTH: f32 = 0.077;
-const HEAD_HALF_DEPTH: f32 = 0.096;
+/// From there to the crown and to the chin, on average. Each sitter's own
+/// measures are in [`heads::landmarks`].
 const HEAD_HALF_HEIGHT: f32 = 0.112;
 
 const UPPER_ARM_LENGTH: f32 = 0.30;
@@ -145,15 +145,6 @@ const THIGH_SPLAY_RAD: f32 = 0.025;
 /// cloth, so the span has to be small enough that a thread reads as a thread
 /// and not as sacking rope.
 const CLOTH_TILE_M: f32 = 0.35;
-
-/// The face image spans the front hemisphere: its frame edge lands this many
-/// radians away from the front pole (−Z) of the head sphere.
-const FACE_EDGE_ANGLE_RAD: f32 = FRAC_PI_2;
-/// UV radius cap for the rear of the head. Kept > √2 so triangle chords near
-/// the back pole can never cut back into the [0,1]² face frame, while the
-/// clamp-to-edge sampler paints everything out there in the image's uniform
-/// skin-tone edge pixels.
-const FACE_UV_RHO_MAX: f32 = 1.8;
 
 const OUTFIT_TINT_BAND: usize = 4;
 const FACE_COUNT: usize = 38;
@@ -217,19 +208,6 @@ const FACE_SKIN_TONES: [[f32; 3]; FACE_COUNT] = [
     [0.673, 0.527, 0.359],
 ];
 
-/// Hair colours, in the engraving's muted register. Uncovered heads used to
-/// read bald from behind (the clamped face texture paints the whole rear cap
-/// in flat skin); a hair shell fixes that and gives the crowd another cheap
-/// axis of variety.
-const HAIR_COLORS: [[f32; 3]; 6] = [
-    [0.062, 0.052, 0.046], // black
-    [0.118, 0.084, 0.058], // dark brown
-    [0.198, 0.136, 0.084], // brown
-    [0.268, 0.160, 0.086], // auburn
-    [0.352, 0.288, 0.216], // ash blond
-    [0.402, 0.388, 0.362], // grey
-];
-
 // ---------------------------------------------------------------------------
 // Components
 // ---------------------------------------------------------------------------
@@ -261,12 +239,11 @@ pub(super) fn crowd_fade() -> VisibilityRange {
     }
 }
 
-/// The head owns the skin and hair bindings. A changed portrait can repaint
-/// the exposed parts without querying every hand and neck on every revision.
+/// The head owns the skin bindings. A changed portrait can repaint the exposed
+/// parts without querying every hand and neck on every revision.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActorFace {
     pub(super) actor: ActorId,
-    hair: Option<Entity>,
     neck_and_palms: [Entity; 3],
     bare_forearms: Option<[Entity; 2]>,
 }
@@ -281,7 +258,11 @@ impl ActorFace {
     pub(super) fn refresh(
         &self,
         commands: &mut Commands,
-        mut head: Mut<MeshMaterial3d<StandardMaterial>>,
+        (mut head, mut form, mut mesh): (
+            Mut<MeshMaterial3d<StandardMaterial>>,
+            Mut<heads::HeadForm>,
+            Mut<Mesh3d>,
+        ),
         assets: &BodyAssets,
         appearance: &AppearanceSnapshot,
     ) {
@@ -289,15 +270,14 @@ impl ActorFace {
         if head.0 == portrait.face {
             return;
         }
+        // Another sitter is another shape. The hat stays on.
         head.0 = portrait.face.clone();
+        form.portrait = face_index(appearance);
+        mesh.0 = assets.heads.mesh(*form);
         for part in self.skin_parts() {
             commands
                 .entity(part)
                 .insert(MeshMaterial3d(portrait.skin.clone()));
-        }
-        if let Some(hair) = self.hair {
-            let material = assets.hair[hair_index(appearance)].clone();
-            commands.entity(hair).insert(MeshMaterial3d(material));
         }
     }
 }
@@ -353,8 +333,7 @@ pub(crate) struct BodyAssets {
     pelvis_mesh: Handle<Mesh>,
     torso_mesh: Handle<Mesh>,
     neck_mesh: Handle<Mesh>,
-    head_mesh: Handle<Mesh>,
-    hair_mesh: Handle<Mesh>,
+    heads: heads::Heads,
     upper_arm_mesh: Handle<Mesh>,
     forearm_mesh: Handle<Mesh>,
     long_sleeve: Handle<Mesh>,
@@ -382,7 +361,6 @@ pub(crate) struct BodyAssets {
     conny_outfit: Handle<StandardMaterial>,
     ilse_outfit: Handle<StandardMaterial>,
     portraits: [Portrait; FACE_COUNT],
-    hair: Vec<Handle<StandardMaterial>>,
     leather_material: Handle<StandardMaterial>,
     hood_material: Handle<StandardMaterial>,
     coif_material: Handle<StandardMaterial>,
@@ -415,22 +393,6 @@ impl BodyAssets {
         appearance: &AppearanceSnapshot,
     ) -> Handle<StandardMaterial> {
         self.hose[class_index(appearance.outfit)][hose_index(appearance.palette_seed)].clone()
-    }
-
-    /// Mesh + material for this appearance's hair, or `None` when the
-    /// headgear covers the scalp anyway (a hood, a coif, a helm) — the shell
-    /// would only ever be geometry inside a hat.
-    fn hair_visual(
-        &self,
-        appearance: &AppearanceSnapshot,
-    ) -> Option<(Handle<Mesh>, Handle<StandardMaterial>)> {
-        match appearance.headgear {
-            Headgear::None | Headgear::Brim => Some((
-                self.hair_mesh.clone(),
-                self.hair[hair_index(appearance)].clone(),
-            )),
-            Headgear::Hood | Headgear::Coif | Headgear::KettleHelm => None,
-        }
     }
 
     /// The skirt mesh for this appearance's garment cut.
@@ -496,20 +458,6 @@ fn face_index(appearance: &AppearanceSnapshot) -> usize {
     // Take the high half after mixing, away from the raw clothing tint bits.
     let draw = appearance.palette_seed.wrapping_mul(0x9E37_79B1) >> 16;
     choices[draw as usize % choices.len()]
-}
-
-/// Keep the existing variation where the shell meets the painted hairline.
-/// The last two swatches are ash and grey.
-fn hair_index(appearance: &AppearanceSnapshot) -> usize {
-    let draw = (appearance.palette_seed.wrapping_mul(0x85EB_CA6B) >> 13) as usize;
-    let original = draw % HAIR_COLORS.len();
-    let grey = HAIR_COLORS.len() - 1;
-    match appearance.face_age {
-        FaceAge::Older | FaceAge::Elder => grey - 1 + draw % 2,
-        FaceAge::MiddleAged => original,
-        _ if original == grey => (draw / HAIR_COLORS.len()) % grey,
-        _ => original,
-    }
 }
 
 /// Deterministic hose pick, on a fourth rehash — a tunic tint and a hose dye
@@ -649,12 +597,13 @@ pub(crate) fn setup_body_assets(
         materials.add(bespoke(OutfitClass::Merchant, Color::srgb(0.16, 0.42, 0.49)));
     let ilse_outfit = materials.add(bespoke(OutfitClass::Cleric, Color::srgb(0.50, 0.24, 0.18)));
 
-    // Painted faces, clamp-to-edge: the head mesh sends everything outside the
-    // front hemisphere past [0,1], where the sampler holds the image's uniform
-    // skin-tone border.
+    // One picture round each head: the painted portrait in front, the sitter's
+    // own skin and hair behind it, and ears and eyes beneath.
     let portraits = std::array::from_fn(|index| {
-        let texture =
-            load_clamped_texture(&asset_server, format!("textures/npc/face_{index:02}.png"));
+        let texture = load_head_texture(
+            &asset_server,
+            format!("textures/npc/heads/head_{index:02}.ktx2"),
+        );
         // The painting already carries some shade. Bare skin takes the sun
         // full on, so darken its sampled tone a little to keep the match.
         const SKIN_SHADE: f32 = 0.84;
@@ -674,17 +623,6 @@ pub(crate) fn setup_body_assets(
             }),
         }
     });
-    let hair = HAIR_COLORS
-        .iter()
-        .map(|[r, g, b]| {
-            materials.add(StandardMaterial {
-                base_color: Color::srgb(*r, *g, *b),
-                perceptual_roughness: 0.80,
-                reflectance: 0.20,
-                ..default()
-            })
-        })
-        .collect();
 
     // Open shells (caps, brims) need both faces drawn.
     let shell = |color: Color, roughness: f32, metallic: f32| StandardMaterial {
@@ -702,8 +640,7 @@ pub(crate) fn setup_body_assets(
         pelvis_mesh: meshes.add(pelvis_mesh()),
         torso_mesh: meshes.add(torso_mesh()),
         neck_mesh: meshes.add(neck_mesh()),
-        head_mesh: meshes.add(head_mesh()),
-        hair_mesh: meshes.add(hair_mesh()),
+        heads: heads::Heads::new(&mut meshes),
         upper_arm_mesh: meshes.add(upper_arm_mesh()),
         forearm_mesh: meshes.add(forearm_mesh()),
         long_sleeve: meshes.add(idle_arms::long_sleeve()),
@@ -717,17 +654,16 @@ pub(crate) fn setup_body_assets(
         belt_mesh: meshes.add(belt_mesh()),
         mantle_mesh: meshes.add(mantle_mesh()),
         skirt_meshes: GARMENT_CUTS.map(|cut| meshes.add(skirt_mesh(cut))),
-        hood_mesh: meshes.add(hood_mesh()),
-        coif_mesh: meshes.add(coif_mesh()),
-        brim_mesh: meshes.add(brim_mesh()),
-        kettle_helm_mesh: meshes.add(kettle_helm_mesh()),
+        hood_mesh: meshes.add(heads::hat(Headgear::Hood)),
+        coif_mesh: meshes.add(heads::hat(Headgear::Coif)),
+        brim_mesh: meshes.add(heads::hat(Headgear::Brim)),
+        kettle_helm_mesh: meshes.add(heads::hat(Headgear::KettleHelm)),
         outfits,
         hose,
         sven_outfit,
         conny_outfit,
         ilse_outfit,
         portraits,
-        hair,
         leather_material: materials.add(StandardMaterial {
             base_color: Color::srgb(0.20, 0.145, 0.100),
             perceptual_roughness: 0.62,
@@ -741,13 +677,17 @@ pub(crate) fn setup_body_assets(
     });
 }
 
-fn load_clamped_texture(asset_server: &AssetServer, path: String) -> Handle<Image> {
+/// The heads bring their own mip chain, and nothing on the processor reads them.
+fn load_head_texture(asset_server: &AssetServer, path: String) -> Handle<Image> {
     asset_server
         .load_builder()
         .with_settings(|settings: &mut ImageLoaderSettings| {
             let mut sampler = ImageSamplerDescriptor::linear();
-            sampler.set_address_mode(ImageAddressMode::ClampToEdge);
+            sampler
+                .set_address_mode(ImageAddressMode::ClampToEdge)
+                .set_anisotropic_filter(4);
             settings.sampler = ImageSampler::Descriptor(sampler);
+            settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
         })
         .load(path)
 }
@@ -823,7 +763,7 @@ pub(crate) struct RestPose {
 }
 
 /// The head grows more slowly than the limbs. At half stature it retains
-/// 80% of its adult size, including the hair and headgear parented to it.
+/// 80% of its adult size, including the headgear parented to it.
 fn head_scale(stature: f32) -> f32 {
     1.0 - 0.4 * (1.0 - stature)
 }
@@ -857,8 +797,14 @@ fn rest_pose(scales: &BuildScales, stature: f32) -> RestPose {
             scales.height,
             scales.shoulder / scales.hip,
         )),
-        head: Transform::from_xyz(0.0, NECK_JOINT_Y, 0.0)
-            .with_scale(Vec3::splat(head_scale(stature) / stature)),
+        // Shoulders and stature stretch the chest. A face keeps its proportions.
+        head: Transform::from_xyz(0.0, NECK_JOINT_Y, 0.0).with_scale(
+            Vec3::new(
+                scales.height / scales.shoulder,
+                1.0,
+                scales.height / scales.shoulder,
+            ) * (head_scale(stature) / stature),
+        ),
         left_upper_arm: arm(-1.0),
         right_upper_arm: arm(1.0),
         left_forearm: forearm,
@@ -876,10 +822,10 @@ fn rest_pose(scales: &BuildScales, stature: f32) -> RestPose {
 /// below. Every mesh part carries the cloned `VisibilityRange` fade, and the
 /// parts whose colour is derived from the appearance carry [`ActorOutfit`] so
 /// the reconcile hot-swap reaches them — the legs additionally [`HosePart`],
-/// which sends reconcile to the hose material instead. Skin, hair and leather
+/// which sends reconcile to the hose material instead. Skin and leather
 /// carry neither: a hot-swap must not repaint a hand.
 ///
-/// Everything *structural* is spawn-time — headgear, hair, the garment cut, the
+/// Everything *structural* is spawn-time — headgear, the garment cut, the
 /// mantle, whether the forearms are sleeved — because an appearance never
 /// restructures after creation today (same rule the M0 rig shipped under).
 /// The root also grows a [`BodyPoseState`] so [`animate_body_pose`] can drive
@@ -920,8 +866,8 @@ pub(super) fn spawn_body(
     let hose_part = |name: &'static str, mesh: &Handle<Mesh>, transform: Transform| {
         (dressed_part(name, mesh, &hose, transform), HosePart)
     };
-    // Skin, leather and hair carry no outfit tint. Only a change of
-    // portrait repaints the skin and hair.
+    // Skin and leather carry no outfit tint. Only a change of portrait
+    // repaints the skin.
     let fixed_part = |name: &'static str,
                       mesh: &Handle<Mesh>,
                       material: &Handle<StandardMaterial>,
@@ -979,24 +925,18 @@ pub(super) fn spawn_body(
             ChildOf(torso),
         ))
         .id();
+    let form = heads::HeadForm::of(appearance);
     let head = commands
         .spawn((
             Name::new("Body head"),
-            Mesh3d(assets.head_mesh.clone()),
+            Mesh3d(assets.heads.mesh(form)),
             MeshMaterial3d(face.clone()),
+            form,
             rest.head,
             fade.clone(),
             ChildOf(torso),
         ))
         .id();
-    let hair = assets.hair_visual(appearance).map(|(mesh, material)| {
-        commands
-            .spawn((
-                fixed_part("Body hair", &mesh, &material, Transform::IDENTITY),
-                ChildOf(head),
-            ))
-            .id()
-    });
     let headgear = assets
         .headgear_visual(appearance)
         .map(|(mesh, material)| {
@@ -1093,7 +1033,6 @@ pub(super) fn spawn_body(
     let (right_upper_arm, right_forearm, right_hand, right_palm) = arm(BodySide::Right);
     commands.entity(head).insert(ActorFace {
         actor: actor_id.clone(),
-        hair,
         neck_and_palms: [neck, left_palm, right_palm],
         bare_forearms: bares_forearms(appearance.outfit).then_some([left_forearm, right_forearm]),
     });
@@ -1207,14 +1146,29 @@ pub(super) fn spawn_body(
 // The body lineup (dev only)
 // ---------------------------------------------------------------------------
 
-/// Set `CATHEDRAL_BODY_LINEUP=1` to stand a rank of puppets on the western
-/// approach, one per (outfit class × build), for eyeballing the model itself.
+/// Set `CATHEDRAL_BODY_LINEUP=1` to stand four ranks of puppets on the paving
+/// north of the cathedral's doors, for eyeballing the models themselves: every
+/// (outfit class × build), then all 38 heads bare in two ranks, then the hats.
+/// They face the doors, so `tp <x> 1.5 <z - 1.8> 180` looks at them.
 pub const BODY_LINEUP_ENV: &str = "CATHEDRAL_BODY_LINEUP";
-/// Where the rank stands: on the open paving north of the player spawn
+/// Where the clothes stand: on the open paving north of the player spawn
 /// (`PLAYER_SPAWN` = (0, 0.91, 95)), so a `tp 0 1.5 <z> 180` looks straight
 /// down it. Root y matches the sim's walk plane so the feet land on the ground.
 const LINEUP_CENTER: Vec3 = Vec3::new(0.0, 0.91, 100.0);
 const LINEUP_SPACING_M: f32 = 1.25;
+/// The heads stand closer, between the spawn and the doors.
+const LINEUP_HEADS_Z: [f32; 2] = [93.0, 89.5];
+const LINEUP_HATS_Z: f32 = 86.0;
+const LINEUP_HEAD_SPACING_M: f32 = 0.62;
+const LINEUP_CLASSES: [OutfitClass; 7] = [
+    OutfitClass::Cleric,
+    OutfitClass::Merchant,
+    OutfitClass::Craftsman,
+    OutfitClass::Laborer,
+    OutfitClass::Watch,
+    OutfitClass::Notable,
+    OutfitClass::Poor,
+];
 
 /// A fixed cast of appearances covering every outfit class, both builds and
 /// every headgear — the comparison rig for body work.
@@ -1223,15 +1177,6 @@ const LINEUP_SPACING_M: f32 = 1.25;
 /// pose pipeline never animates them: they hold the authored rest pose, which
 /// is exactly what a model review wants. Nothing about them reaches the sim.
 fn lineup_cast() -> Vec<AppearanceSnapshot> {
-    const CLASSES: [OutfitClass; 7] = [
-        OutfitClass::Cleric,
-        OutfitClass::Merchant,
-        OutfitClass::Craftsman,
-        OutfitClass::Laborer,
-        OutfitClass::Watch,
-        OutfitClass::Notable,
-        OutfitClass::Poor,
-    ];
     const HEADGEAR: [Headgear; 5] = [
         Headgear::Hood,
         Headgear::None,
@@ -1240,7 +1185,7 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
         Headgear::KettleHelm,
     ];
     let mut cast = Vec::new();
-    for (index, class) in CLASSES.into_iter().enumerate() {
+    for (index, class) in LINEUP_CLASSES.into_iter().enumerate() {
         for (build_index, build) in [Build::Female, Build::Male].into_iter().enumerate() {
             cast.push(AppearanceSnapshot {
                 build,
@@ -1261,6 +1206,55 @@ fn lineup_cast() -> Vec<AppearanceSnapshot> {
     cast
 }
 
+/// Somebody who draws this portrait, full grown so that all heads are level.
+fn lineup_sitter(portrait: usize, headgear: Headgear) -> AppearanceSnapshot {
+    use FaceAge::*;
+    let mut look = AppearanceSnapshot {
+        outfit: LINEUP_CLASSES[portrait % LINEUP_CLASSES.len()],
+        headgear,
+        ..Default::default()
+    };
+    for face_age in [
+        SmallChild, Child, Adolescent, YoungAdult, Adult, Mature, MiddleAged, Older, Elder,
+    ] {
+        for build in [Build::Female, Build::Male] {
+            for palette_seed in 0..64 {
+                (look.face_age, look.build, look.palette_seed) = (face_age, build, palette_seed);
+                if face_index(&look) == portrait {
+                    return look;
+                }
+            }
+        }
+    }
+    unreachable!("nobody has face_{portrait:02}")
+}
+
+/// Each rank: how far north it stands, how close, and who is in it.
+fn lineup_ranks() -> Vec<(f32, f32, Vec<AppearanceSnapshot>)> {
+    let bare = |portraits: std::ops::Range<usize>| {
+        portraits.map(|p| lineup_sitter(p, Headgear::None)).collect()
+    };
+    let hats = [
+        Headgear::Hood,
+        Headgear::Coif,
+        Headgear::Brim,
+        Headgear::KettleHelm,
+    ];
+    let half = FACE_COUNT / 2;
+    vec![
+        (LINEUP_CENTER.z, LINEUP_SPACING_M, lineup_cast()),
+        (LINEUP_HEADS_Z[0], LINEUP_HEAD_SPACING_M, bare(0..half)),
+        (LINEUP_HEADS_Z[1], LINEUP_HEAD_SPACING_M, bare(half..FACE_COUNT)),
+        (
+            LINEUP_HATS_Z,
+            LINEUP_HEAD_SPACING_M,
+            hats.into_iter()
+                .flat_map(|hat| [22, 12, 5, 4].map(|p| lineup_sitter(p, hat)))
+                .collect(),
+        ),
+    ]
+}
+
 /// Spawns the lineup when its env var is set; a no-op otherwise (and always in
 /// a normal run, so there is zero cost or behavior change without the flag).
 pub(crate) fn spawn_body_lineup(
@@ -1274,29 +1268,34 @@ pub(crate) fn spawn_body_lineup(
     if std::env::var(BODY_LINEUP_ENV).is_err() {
         return;
     }
-    let cast = lineup_cast();
     let fade = crowd_fade();
-    let span = (cast.len() as f32 - 1.0) * LINEUP_SPACING_M;
-    for (index, appearance) in cast.iter().enumerate() {
-        let x = LINEUP_CENTER.x - span * 0.5 + index as f32 * LINEUP_SPACING_M;
-        let actor_id = ActorId(format!("lineup{index:02}"));
-        let root = commands
-            .spawn((
-                Name::new(format!("Body lineup {index:02}: {:?}", appearance.outfit)),
-                Transform::from_translation(land.over(LINEUP_CENTER.with_x(x))),
-                Visibility::default(),
-            ))
-            .id();
-        let rig = spawn_body(&mut commands, root, &assets, &actor_id, appearance, &fade);
-        commands.entity(root).insert(rig);
+    for (rank, (z, spacing, cast)) in lineup_ranks().into_iter().enumerate() {
+        let span = (cast.len() as f32 - 1.0) * spacing;
+        for (index, appearance) in cast.iter().enumerate() {
+            let x = LINEUP_CENTER.x - span * 0.5 + index as f32 * spacing;
+            let actor_id = ActorId(format!("lineup{rank}{index:02}"));
+            let root = commands
+                .spawn((
+                    Name::new(format!(
+                        "Body lineup {rank}/{index:02}: {:?} face_{:02}",
+                        appearance.outfit,
+                        face_index(appearance)
+                    )),
+                    Transform::from_translation(land.over(Vec3::new(x, LINEUP_CENTER.y, z))),
+                    Visibility::default(),
+                ))
+                .id();
+            let rig = spawn_body(&mut commands, root, &assets, &actor_id, appearance, &fade);
+            commands.entity(root).insert(rig);
+        }
+        info!(
+            "[body lineup] rank {rank}: {} puppets from x {:.2} every {spacing} m at z {z} — tp {:.2} 1.5 {} 180 to view",
+            cast.len(),
+            LINEUP_CENTER.x - span * 0.5,
+            LINEUP_CENTER.x,
+            z - 1.8
+        );
     }
-    info!(
-        "[body lineup] {} puppets at ({}, {}) — tp 0 1.5 {} 180 to view",
-        cast.len(),
-        LINEUP_CENTER.x,
-        LINEUP_CENTER.z,
-        LINEUP_CENTER.z - 4.0
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -3568,12 +3567,10 @@ pub(crate) fn animate_body_pose(
 // ---------------------------------------------------------------------------
 
 /// Sector counts. Limbs are seen in silhouette more than in the round, so they
-/// get fewer; the head and the garments carry the read and get more.
+/// get fewer; the garments carry the read and get more.
 const LIMB_SECTORS: usize = 12;
 const TORSO_SECTORS: usize = 20;
 const GARMENT_SECTORS: usize = 22;
-const HEAD_SECTORS: usize = 26;
-const HEAD_STACKS: usize = 20;
 
 /// One cross-section of a lofted part: a superellipse of `half_width` (x) by
 /// `half_depth` (z), centred `offset_x`/`offset_z` off the part's axis, at
@@ -3846,19 +3843,18 @@ fn torso_mesh() -> Mesh {
     )
 }
 
-/// The neck — bare skin between the collar rim and the jaw. Static relative to
-/// the torso (the head pivots on top of it), so it is a plain child part.
-/// Origin at the torso's waist, like the torso itself; its base starts inside
-/// the collar so no gap can open at the seam.
+/// The inside of the neck. A modelled head brings its own throat down to the
+/// collar, and this column stands within it: it fills the gap when the head
+/// nods far, and wall_rest stretches it. Static relative to the torso (the head
+/// pivots on top of it), so it is a plain child part. Origin at the torso's
+/// waist, like the torso itself. Necks lean forward, so it stands well back.
 fn neck_mesh() -> Mesh {
     loft(
         &[
-            Ring::new(0.340, 0.070, 0.066),
-            Ring::new(0.400, 0.056, 0.053),
-            Ring::new(0.440, 0.051, 0.050),
-            // Stops under the jaw: run it any higher and the column shows in
-            // front of the chin instead of behind it.
-            Ring::new(0.468, 0.049, 0.051),
+            Ring::new(0.340, 0.062, 0.056).at(0.0, 0.018),
+            Ring::new(0.400, 0.046, 0.042).at(0.0, 0.018),
+            Ring::new(0.440, 0.041, 0.038).at(0.0, 0.015),
+            Ring::new(0.468, 0.038, 0.036).at(0.0, 0.012),
         ],
         LIMB_SECTORS,
         Caps::NONE,
@@ -4016,334 +4012,6 @@ fn foot_mesh() -> Mesh {
     .rotated_by(Quat::from_rotation_x(-FRAC_PI_2))
 }
 
-// --- Head ------------------------------------------------------------------
-
-/// Azimuthal face projection: maps a unit direction on the head ovoid into the
-/// face image. The front pole (−Z) is the image centre; the frame edge lands
-/// [`FACE_EDGE_ANGLE_RAD`] away; everything beyond runs off past [0,1] where
-/// the clamped sampler paints the image's uniform skin-tone border.
-///
-/// Deliberately a function of the *undeformed* sphere direction: the head's
-/// features (§ [`head_mesh`]) move vertex positions only, so the portrait
-/// stays registered on the face however the skull is shaped, and the nose
-/// geometry lands under the painted nose.
-fn face_uv(direction: Vec3) -> Vec2 {
-    let theta = (-direction.z).clamp(-1.0, 1.0).acos();
-    let rho = (theta / FACE_EDGE_ANGLE_RAD).min(FACE_UV_RHO_MAX);
-    let phi = direction.y.atan2(direction.x);
-    Vec2::new(0.5 - 0.5 * rho * phi.cos(), 0.5 - 0.5 * rho * phi.sin())
-}
-
-/// Where the painted nose sits on the portrait, as an angle below the front
-/// pole: the generated faces are cropped tight and centred, so the nose tip
-/// lands a little under the image centre for all of them.
-const NOSE_POLAR_RAD: f32 = 0.19;
-/// Nose relief, and the angular half-widths of the ridge (narrow across, long
-/// down the face).
-const NOSE_PROJECTION_M: f32 = 0.023;
-const NOSE_SPREAD_X_RAD: f32 = 0.24;
-const NOSE_SPREAD_Y_RAD: f32 = 0.30;
-/// The brow shelf: a wide, shallow ridge that catches the sun and puts the
-/// eyes in shadow.
-const BROW_POLAR_RAD: f32 = -0.30;
-const BROW_PROJECTION_M: f32 = 0.008;
-/// The chin, well below the front pole where the jaw taper has already pulled
-/// the skull in.
-const CHIN_POLAR_RAD: f32 = 0.86;
-const CHIN_PROJECTION_M: f32 = 0.011;
-/// Ears, at the sides just behind the widest point of the skull.
-const EAR_PROJECTION_M: f32 = 0.013;
-
-/// A sphere reads as a ball, not a head, so the ovoid is shaped on four axes:
-/// tapered below the cheeks to a chin, its crown a touch narrower than the
-/// temples, the face plane flattened and the occiput filled out behind. The
-/// width tapers all sit below the head centre, where no headgear rides, so
-/// hats and hoods keep their authored fit.
-const HEAD_JAW_TAPER: f32 = 0.21;
-const HEAD_CROWN_TAPER: f32 = 0.08;
-const HEAD_FACE_FLATTEN: f32 = 0.94;
-const HEAD_OCCIPUT_BULGE: f32 = 1.05;
-
-/// The head: a shaped ovoid with the painted face projected onto its front
-/// hemisphere and real relief for the nose, brow, chin and ears.
-///
-/// Origin at the neck joint; the shape is centred [`HEAD_CENTER_ABOVE_NECK`]
-/// above it so the head pivots at the neck. Only vertex *positions* are
-/// shaped — face UVs come from the unit `direction`, so the projection (and
-/// its orientation contract) is independent of the shape, and the relief lands
-/// under the painted feature rather than beside it. Normals are recomputed
-/// from the shaped geometry so the warp still shades smoothly.
-fn head_mesh() -> Mesh {
-    let mut positions = Vec::new();
-    let mut uvs = Vec::new();
-    let mut indices = Vec::new();
-
-    for stack in 0..=HEAD_STACKS {
-        let polar = stack as f32 / HEAD_STACKS as f32 * PI;
-        let (ring_r, y) = (polar.sin(), polar.cos());
-        for sector in 0..=HEAD_SECTORS {
-            let angle = sector as f32 / HEAD_SECTORS as f32 * TAU;
-            let direction = Vec3::new(ring_r * angle.cos(), y, ring_r * angle.sin());
-            positions.push(head_point(direction).to_array());
-            let uv = face_uv(direction);
-            uvs.push([uv.x, uv.y]);
-        }
-    }
-    let stride = (HEAD_SECTORS + 1) as u32;
-    for stack in 0..HEAD_STACKS as u32 {
-        for sector in 0..HEAD_SECTORS as u32 {
-            let a = stack * stride + sector;
-            let (b, c, d) = (a + 1, a + stride, a + stride + 1);
-            indices.extend_from_slice(&[a, b, c, b, d, c]);
-        }
-    }
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_indices(Indices::U32(indices))
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_computed_smooth_normals()
-}
-
-/// The skull surface for a unit sphere `direction`, head-local (origin at the
-/// neck joint). Shared with the hair shell so the two can never drift apart.
-fn head_point(direction: Vec3) -> Vec3 {
-    // Jaw taper: full width through the cranium, narrowing over the lower head
-    // to a chin; the crown rounds off a little narrower than the temples.
-    let below = (-direction.y).clamp(0.0, 1.0);
-    let jaw = 1.0 - HEAD_JAW_TAPER * below * below * (3.0 - 2.0 * below);
-    let above = direction.y.clamp(0.0, 1.0);
-    let crown = 1.0 - HEAD_CROWN_TAPER * above * above;
-    let width = jaw * crown;
-    // Depth: the face plane (−Z) sits flatter, the occiput (+Z) fuller.
-    let front = (-direction.z).clamp(0.0, 1.0);
-    let back = direction.z.clamp(0.0, 1.0);
-    let depth =
-        width * (1.0 - (1.0 - HEAD_FACE_FLATTEN) * front + (HEAD_OCCIPUT_BULGE - 1.0) * back);
-    let mut point = Vec3::new(
-        direction.x * width * HEAD_HALF_WIDTH,
-        direction.y * HEAD_HALF_HEIGHT,
-        direction.z * depth * HEAD_HALF_DEPTH,
-    );
-
-    // Features, as displacements along −Z (out of the face) and ±X (ears).
-    // Each is an angular lobe around a point on the face, so it lands on the
-    // painted feature and fades out smoothly instead of creasing.
-    let facing = (-direction.z).clamp(-1.0, 1.0).acos();
-    if facing < 1.4 {
-        // Angular offsets from the front pole, in the portrait's frame.
-        let across = direction.x.atan2(-direction.z);
-        let down = -direction.y.atan2((direction.x * direction.x + direction.z * direction.z).sqrt());
-        let lobe = |dx: f32, dy: f32, sx: f32, sy: f32| {
-            (-(dx * dx) / (sx * sx) - (dy * dy) / (sy * sy)).exp()
-        };
-        let nose = lobe(
-            across,
-            down - NOSE_POLAR_RAD,
-            NOSE_SPREAD_X_RAD,
-            NOSE_SPREAD_Y_RAD,
-        );
-        let brow = lobe(across, down - BROW_POLAR_RAD, 0.62, 0.13);
-        let chin = lobe(across, down - CHIN_POLAR_RAD, 0.40, 0.22);
-        point.z -= NOSE_PROJECTION_M * nose
-            + BROW_PROJECTION_M * brow
-            + CHIN_PROJECTION_M * chin;
-    }
-    // Ears: lobes on both flanks, level with the eyes and set back a little.
-    let side = direction.x.abs();
-    let ear = (-((side - 0.97).powi(2)) / 0.0016
-        - (direction.y - 0.02).powi(2) / 0.030
-        - (direction.z - 0.16).powi(2) / 0.055)
-        .exp();
-    point.x += EAR_PROJECTION_M * ear * direction.x.signum();
-
-    point + Vec3::Y * HEAD_CENTER_ABOVE_NECK
-}
-
-/// Hair: a shell hugging the skull, cut to a hairline that rides high over the
-/// brow, drops past the ears and covers the nape. Origin at the neck joint,
-/// like the head it sits on.
-///
-/// Solves the documented "uncovered heads read bald from behind" hole: the
-/// face texture clamps to flat skin over the whole rear cap, and the answer is
-/// to put hair there rather than to paint the back of every portrait.
-fn hair_mesh() -> Mesh {
-    /// Hair volume at the crown; it thins to nothing at the rim so the
-    /// hairline is an edge in the shading rather than a shelf sticking out.
-    const THICKNESS: f32 = 0.013;
-    /// Minimum stand-off, so the shell never z-fights the scalp.
-    const LIFT: f32 = 0.003;
-    /// Amplitude of the wave that keeps the shell from shading like a helmet.
-    const WAVE_M: f32 = 0.0035;
-    const STACKS: usize = 16;
-
-    let mut positions = Vec::new();
-    let mut uvs = Vec::new();
-    let mut indices = Vec::new();
-
-    // The hairline, as the polar angle from the crown where the shell stops:
-    // it stops above the brow at the face (≈62°), passes over the ears at the
-    // flanks (≈88°) and covers the nape well below the equator behind (≈122°).
-    // Any lower at the front and it reads as a bathing cap, not hair.
-    let hairline = |angle: f32| {
-        let front = -angle.sin(); // 1 at the face (−Z), −1 at the nape
-        let base = 1.54 - 0.46 * front.max(0.0) + 0.59 * (-front).max(0.0);
-        // A clean arc across the forehead reads as the brim of a cap; a few
-        // low harmonics make it a hairline.
-        base * (1.0 + 0.055 * (angle * 3.0 + 1.1).cos() + 0.028 * (angle * 7.0).cos())
-    };
-
-    for stack in 0..=STACKS {
-        let t = stack as f32 / STACKS as f32;
-        // Full thickness over the crown, tapering out over the last quarter.
-        let volume = LIFT + THICKNESS * (1.0 - t).min(0.25) / 0.25;
-        for sector in 0..=HEAD_SECTORS {
-            let angle = sector as f32 / HEAD_SECTORS as f32 * TAU;
-            let polar = t * hairline(angle);
-            let (sin, cos) = polar.sin_cos();
-            let direction = Vec3::new(sin * angle.cos(), cos, sin * angle.sin());
-            let scalp = head_point(direction);
-            let outward = (scalp - Vec3::Y * HEAD_CENTER_ABOVE_NECK).normalize_or(Vec3::Y);
-            // A shallow wave around the head and down it — a perfectly smooth
-            // shell shades like a helmet, and this is the cheapest thing that
-            // makes the highlight break up like hair instead.
-            let wave = WAVE_M
-                * (angle * 5.0).cos()
-                * (t * PI).sin()
-                * (0.6 + 0.4 * (polar * 4.0).cos());
-            positions.push((scalp + outward * (volume + wave)).to_array());
-            uvs.push([angle / TAU, t]);
-        }
-    }
-    let stride = (HEAD_SECTORS + 1) as u32;
-    for stack in 0..STACKS as u32 {
-        for sector in 0..HEAD_SECTORS as u32 {
-            let a = stack * stride + sector;
-            let (b, c, d) = (a + 1, a + stride, a + stride + 1);
-            indices.extend_from_slice(&[a, b, c, b, d, c]);
-        }
-    }
-    // Normals from the waved geometry, not from the sphere it started as —
-    // the wave only reads if the shading follows it.
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_indices(Indices::U32(indices))
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_computed_smooth_normals()
-}
-
-// --- Headgear --------------------------------------------------------------
-
-/// A surface of revolution around +Y from a `(radius, y)` profile, with the
-/// rim optionally sheared downward toward the back (+Z) so a hood can cover
-/// the nape while leaving the face open. Origin at the head-ovoid centre —
-/// headgear parents to the head at [`HEAD_CENTER_ABOVE_NECK`].
-fn revolved_cap(profile: &[(f32, f32)], sectors: usize, back_drop: f32, uv_span: f32) -> Mesh {
-    let mut positions = Vec::new();
-    let mut normals = Vec::new();
-    let mut uvs = Vec::new();
-    let mut indices = Vec::new();
-
-    let crown_y = profile[0].1;
-    let rim_y = profile[profile.len() - 1].1;
-    let depth = (crown_y - rim_y).max(1e-4);
-
-    for (ring, (radius, y)) in profile.iter().enumerate() {
-        let (previous, next) = (
-            profile[ring.saturating_sub(1)],
-            profile[(ring + 1).min(profile.len() - 1)],
-        );
-        let (dr, dy) = (next.0 - previous.0, next.1 - previous.1);
-        let n = Vec2::new(-dy, dr).normalize_or(Vec2::Y);
-        let shear_weight = (crown_y - y) / depth;
-        for sector in 0..=sectors {
-            let angle = sector as f32 / sectors as f32 * TAU;
-            let (sin, cos) = angle.sin_cos();
-            let backness = (1.0 + sin) * 0.5;
-            let y_sheared = y - back_drop * backness * shear_weight;
-            positions.push([radius * cos, y_sheared, radius * sin]);
-            let normal = Vec3::new(n.x * cos, n.y, n.x * sin).normalize_or(Vec3::Y);
-            normals.push([normal.x, normal.y, normal.z]);
-            uvs.push([angle / TAU * uv_span, shear_weight * uv_span]);
-        }
-    }
-    let stride = (sectors + 1) as u32;
-    for ring in 0..profile.len() as u32 - 1 {
-        for sector in 0..sectors as u32 {
-            let a = ring * stride + sector;
-            let (b, c, d) = (a + 1, a + stride, a + stride + 1);
-            indices.extend_from_slice(&[a, c, b, b, c, d]);
-        }
-    }
-    mesh_from_parts(positions, normals, uvs, indices)
-}
-
-/// Hood: a bulky draped cowl, open at the face, draped low over the nape.
-fn hood_mesh() -> Mesh {
-    revolved_cap(
-        &[
-            (0.001, 0.163),
-            (0.052, 0.158),
-            (0.098, 0.140),
-            (0.130, 0.104),
-            (0.148, 0.058),
-            (0.152, 0.026),
-        ],
-        20,
-        0.115,
-        0.6,
-    )
-}
-
-/// Coif: a close-fitting linen cap tied under the skull. Deliberately snug —
-/// any looser and it reads as a bonnet.
-fn coif_mesh() -> Mesh {
-    revolved_cap(
-        &[
-            (0.001, 0.128),
-            (0.038, 0.125),
-            (0.068, 0.110),
-            (0.090, 0.078),
-            (0.098, 0.040),
-        ],
-        20,
-        0.062,
-        0.5,
-    )
-}
-
-/// Brimmed hat: low felt crown on a wide disc.
-fn brim_mesh() -> Mesh {
-    revolved_cap(
-        &[
-            (0.001, 0.168),
-            (0.055, 0.163),
-            (0.088, 0.136),
-            (0.093, 0.062),
-            (0.176, 0.048),
-        ],
-        20,
-        0.0,
-        0.5,
-    )
-}
-
-/// Kettle helm: an iron dome flaring into a sloped brim.
-fn kettle_helm_mesh() -> Mesh {
-    revolved_cap(
-        &[
-            (0.001, 0.172),
-            (0.046, 0.168),
-            (0.086, 0.148),
-            (0.113, 0.104),
-            (0.118, 0.062),
-            (0.166, 0.032),
-        ],
-        20,
-        0.0,
-        0.5,
-    )
-}
-
 // --- Garments --------------------------------------------------------------
 
 /// How far below the waist a garment's hem falls, and how wide it flares
@@ -4460,33 +4128,6 @@ fn mantle_mesh() -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Orientation contract for the face projection: image centre on the
-    /// front pole, image top up, portrait's right on the wearer's right
-    /// (+X → image left half, exactly like looking at a person).
-    #[test]
-    fn face_projection_puts_the_face_upright_on_the_front() {
-        let center = face_uv(Vec3::NEG_Z);
-        assert!((center - Vec2::splat(0.5)).length() < 1e-6);
-
-        // Up on the head samples the top of the image (v < 0.5).
-        let up_front = face_uv(Vec3::new(0.0, 0.5, -0.5).normalize());
-        assert!(up_front.y < 0.45, "image is upside down: {up_front:?}");
-        assert!((up_front.x - 0.5).abs() < 1e-6);
-
-        // The wearer's right (+X) shows the image's left half.
-        let right_front = face_uv(Vec3::new(0.5, 0.0, -0.5).normalize());
-        assert!(right_front.x < 0.45, "face is mirrored: {right_front:?}");
-
-        // Everything behind the head leaves [0,1]² for the clamped border …
-        let back = face_uv(Vec3::Z);
-        assert!(back.x < 0.0 || back.x > 1.0);
-        // … and the whole rear cap stays far enough out that no triangle
-        // chord across sectors can cut back into the face frame.
-        let rear_rim = face_uv(Vec3::new(0.4, 0.4, 0.82).normalize());
-        let radial = (rear_rim - Vec2::splat(0.5)).length();
-        assert!(radial > 0.72, "rear cap too close to the face: {radial}");
-    }
 
     /// Reads a mesh's positions and normals back for the geometry contracts.
     fn geometry(mesh: &Mesh) -> (Vec<Vec3>, Vec<Vec3>) {
@@ -4658,33 +4299,26 @@ mod tests {
         assert!(drop(&left) < -0.15, "hand is too short to read as a hand");
     }
 
-    /// The face relief has to land on the painted feature, not beside it:
-    /// the nose is the one place the skull must stand proud of the ovoid.
+    /// The lineup shows every head once and every hat, and nobody twice.
     #[test]
-    fn the_face_carries_relief_where_the_portrait_paints_it() {
-        let on_sphere = |polar_down: f32, across: f32| {
-            let (sin_d, cos_d) = polar_down.sin_cos();
-            let (sin_a, cos_a) = across.sin_cos();
-            Vec3::new(cos_d * sin_a, -sin_d, -cos_d * cos_a)
-        };
-        let plain = |direction: Vec3| {
-            // The same ovoid without any feature displacement.
-            direction.z * HEAD_HALF_DEPTH
-        };
-        let nose_tip = head_point(on_sphere(NOSE_POLAR_RAD, 0.0));
-        assert!(
-            nose_tip.z < plain(on_sphere(NOSE_POLAR_RAD, 0.0)) - 0.015,
-            "no nose: {nose_tip:?}"
-        );
-        // …and the cheek beside it stays flat.
-        let cheek = on_sphere(NOSE_POLAR_RAD, 0.9);
-        assert!(
-            (head_point(cheek).z - plain(cheek) * 0.94).abs() < 0.006,
-            "the nose lobe has smeared across the cheek"
-        );
-        // The back of the head carries none of it.
-        let back = head_point(Vec3::Z);
-        assert!(back.z > HEAD_HALF_DEPTH, "occiput lost its bulge: {back:?}");
+    fn the_lineup_has_every_sitter_and_every_hat() {
+        let ranks = lineup_ranks();
+        let faces: Vec<_> = ranks[1..3]
+            .iter()
+            .flat_map(|(_, _, cast)| cast)
+            .inspect(|look| assert_eq!(look.headgear, Headgear::None))
+            .map(face_index)
+            .collect();
+        assert_eq!(faces, (0..FACE_COUNT).collect::<Vec<_>>());
+        for hat in [
+            Headgear::Hood,
+            Headgear::Coif,
+            Headgear::Brim,
+            Headgear::KettleHelm,
+        ] {
+            assert_eq!(ranks[3].2.iter().filter(|look| look.headgear == hat).count(), 4);
+        }
+        assert_eq!(ranks[0].2.len(), 14);
     }
 
     /// The variety axes are deterministic and bounded: every seed lands in
@@ -6108,16 +5742,17 @@ mod tests {
         assert!(app.world().get_resource::<BodyAssets>().is_some());
         let materials = app.world().resource::<Assets<StandardMaterial>>();
         // 7×4 outfit band + 7×4 hose band + 3 bespoke + a face and skin per portrait
-        // + 6 hair + 1 leather + 4 headgear + 1 for the swaddles and stole.
+        // + 1 leather + 4 headgear + 1 for the swaddles and stole.
         // Gile's stick and Cobb's wooden leg share one vertex-colour material.
-        assert_eq!(materials.len(), 72 + 2 * FACE_COUNT);
+        assert_eq!(materials.len(), 66 + 2 * FACE_COUNT);
         let meshes = app.world().resource::<Assets<Mesh>>();
-        // pelvis, torso, neck, head, hair, upper arm, forearm, 2 hands,
+        // Each sitter's head, bare and under a hat, in three details. Then
+        // pelvis, torso, neck, upper arm, forearm, 2 hands,
         // thigh, shin, foot, belt, mantle, 3 skirt cuts, 4 headgear,
         // swaddle, wimple, stole, carrying sleeve, forearm, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 35);
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + 33);
 
         // The bespoke majors and the band are all distinct shared handles.
         let assets = app.world().resource::<BodyAssets>();

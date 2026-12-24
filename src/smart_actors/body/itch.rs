@@ -30,6 +30,8 @@ enum Target {
 #[derive(Debug)]
 pub(super) struct Habit {
     gear: Headgear,
+    /// Over the hair of this head, from the joint of the neck.
+    crown: f32,
     poor: bool,
     phase: f32,
     // A missed lift must never play just the tail of a pinch.
@@ -49,6 +51,7 @@ impl Habit {
     pub(super) fn new(look: &AppearanceSnapshot, seed: u32) -> Self {
         Self {
             gear: look.headgear,
+            crown: heads::landmarks(face_index(look)).crown,
             poor: look.outfit == OutfitClass::Poor,
             phase: hash01(seed, 93),
             started: None,
@@ -126,7 +129,7 @@ impl Habit {
         let lower = DRAW + if beat.pinch { PINCH } else { 0. };
         let lift = smoothstep(UNFOLD, CONTACT, beat.age)
             * (1. - smoothstep(lower, lower + LOWER, beat.age));
-        let (bow, right) = beat.scratch(rest, self.gear);
+        let (bow, right) = beat.scratch(rest, self.gear, self.crown);
         let head = bow.slerp(Quat::from_rotation_x(-0.67 - 0.06 * close), gather);
         pose.head.blend_over(JointDelta::from_rotation(head), lift);
 
@@ -190,7 +193,7 @@ impl Beat {
 
     // Targets are the pad of the extended finger, not the wrist. The
     // scalp moves with the head, the collar and armpit with the torso.
-    fn scratch(self, rest: &RestPose, gear: Headgear) -> (Quat, Arm) {
+    fn scratch(self, rest: &RestPose, gear: Headgear, crown: f32) -> (Quat, Arm) {
         let s = self.stroke;
         let point = |yaw: f32, angle: f32| {
             Quat::from_rotation_y(yaw)
@@ -202,7 +205,8 @@ impl Beat {
                 let head = Quat::from_rotation_z(0.10) * Quat::from_rotation_x(-0.16);
                 let (at, hand) = match gear {
                     Headgear::None | Headgear::Coif => {
-                        let top = if gear == Headgear::None { 0.238 } else { 0.246 };
+                        // A little down the side of it, into the hair or on the linen.
+                        let top = if gear == Headgear::None { crown - 0.008 } else { 0.232 };
                         (
                             vec3(0.029, top, -0.014 + 0.021 * s),
                             point(0.33 + 0.08 * s, 1.36),
@@ -234,11 +238,11 @@ impl Beat {
                 vec3(0.8, -1., -1.),
             ),
             Target::Nape => {
-                // Sweep the topmost exposed ring of neck_mesh.
+                // Sweep the nape of the bowed head, just under the hair.
                 let (sin, cos) = (0.18 + 0.44 * s).sin_cos();
                 (
                     Quat::from_rotation_x(-0.46) * Quat::from_rotation_z(0.11),
-                    vec3(0.050 * sin, 0.461, 0.051 * cos),
+                    vec3(0.056 * sin, 0.461, 0.062 * cos),
                     point(-0.94 + 0.06 * s, 1.32),
                     vec3(1., 0.25, -0.65),
                 )

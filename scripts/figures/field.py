@@ -308,12 +308,12 @@ class Head:
         d = union(d, capsule(P, (x * 0.3, 5.0, 84 + 1.5 * self.grown - 2.5 * self.child), (x, tip_y + 4, reach - r + 0.5), 5.2 + 0.6 * self.grown, r - 1.2), 7)
         d = union(d, ellipsoid(P, (x, tip_y + 0.6, reach - r), (r + 0.8, r, r)), 5.0)
         for s, wing in zip((-1, 1), self.wings):
-            d = union(d, ellipsoid(P, (wing - s * 5.6, self.wing_y + 0.8, 91.0), (6.0, 6.2, 11.0)), 5.0)
+            d = union(d, ellipsoid(P, (wing - s * 5.6, self.wing_y + 0.8, reach - 18.0), (6.0, 6.2, 11.0)), 5.0)
             # Flesh between the tip and the wing, over the nostril.
-            d = union(d, ellipsoid(P, (x + s * 0.52 * w, self.wing_y + 1.6, 95.0), (0.30 * w, 5.4, 8.0)), 4.0)
+            d = union(d, ellipsoid(P, (x + s * 0.52 * w, self.wing_y + 1.6, reach - 14.0), (0.30 * w, 5.4, 8.0)), 4.0)
         d = union(d, capsule(P, (x, self.nose_foot + 4.6, 91), (x, tip_y - 2, reach - 8), 3.0, 3.8), 5)
         for s in (-1, 1):
-            d = carve(d, ellipsoid(P, (x + s * 0.42 * w, self.nostril_y - 2.6, 96.0), (2.8, 2.0, 4.5)), 4.0)
+            d = carve(d, ellipsoid(P, (x + s * 0.42 * w, self.nostril_y - 2.6, reach - 13.0), (2.8, 2.0, 4.5)), 4.0)
         return d
 
     def nose_edge(self):
