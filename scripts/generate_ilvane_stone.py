@@ -120,11 +120,11 @@ def repaired(c, span, sid, count, joint, up, edge, n_big, round_m):
 
 
 def ashlar(n=2048, span=5.4, seed=29064, largest=False):
-    """Low courses of one stone. It differs in great stains that run across the joints, and
-    hardly from block to block."""
+    """Low courses of one warm stone, no two blocks of it quite alike, with great stains and
+    soft runs of rain that go across the joints."""
     c = Cloth(n, seed)
     r, noise = c.r, c.noise
-    sid, count, joint, up, edge, _ = masonry(c, span, [0.125, 0.14, 0.155, 0.17], [1.5, 2.0, 2.5, 3.0], 0.008, 0.026, 0.006)
+    sid, count, joint, up, edge, _ = masonry(c, span, [0.125, 0.15, 0.18, 0.215], [1.1, 1.6, 2.2, 2.9], 0.009, 0.028, 0.006)
     count, found = repaired(c, span, sid, count, joint, up, edge, 12, 0.03)
     j = joint + 0.004 * noise(220) + 0.003 * noise(520)
     open_ = np.clip(1 - (j - 0.0035) / 0.005, 0, 1)
@@ -136,33 +136,32 @@ def ashlar(n=2048, span=5.4, seed=29064, largest=False):
     bed = (noise(20, 260) * 0.6 + noise(46, 512) * 0.4) * of(0, 1.4)
     gone = (of(0, 1) > 0.95) * np.clip(joint / 0.03, 0, 1)  # one in twenty is eaten away
     crumble = np.clip(noise(26) + 0.7 * noise(80) - 0.62, 0, 1) * 1.5
-    high = of(-0.004, 0.004) + 0.005 * noise(22) + 0.0026 * noise(110) + 0.0012 * noise(512)
-    high -= 0.0045 * worn**2 + 0.007 * open_ * (0.4 + 1.5 * lost) + 0.005 * pits + 0.010 * chip + 0.013 * crumble + 0.013 * gone
-    high += 0.0012 * bed + 0.003 * noise(48) * noise(9)
+    high = of(-0.005, 0.005) + 0.003 * noise(22) + 0.0014 * noise(110) + 0.0012 * noise(512)
+    high -= 0.0045 * worn**2 + 0.007 * open_ * (0.4 + 1.5 * lost) + 0.005 * pits + 0.010 * chip + 0.007 * crumble + 0.013 * gone
+    high += 0.0012 * bed + 0.0015 * noise(48) * noise(9)
 
-    odd = r.choice([0, 0.10, -0.17], count, p=[0.955, 0.02, 0.025])
-    light = (np.clip(r.normal(0, 0.032, count), -0.065, 0.065) + odd).astype(f32)[sid]
-    rgb = np.array([143, 129, 110], f32) * (1 + light)[..., None]
+    odd = r.choice([0, 0.10, -0.20], count, p=[0.90, 0.04, 0.06])
+    light = (np.clip(r.normal(0, 0.078, count), -0.16, 0.16) + odd).astype(f32)[sid]
+    hue = np.clip(r.normal(0.004, 0.028, count), -0.024, 0.06).astype(f32)[sid]
+    rgb = np.array([126, 113, 95], f32) * (1 + light)[..., None] * np.stack([1 + hue, np.ones_like(hue), 1 - 1.7 * hue], 2)
     grain = 0.45 * noise(128) + 0.35 * noise(400) + 0.35 * noise(1024)
     deep = np.clip(hollow(high, span, 0.02) / 0.009, -0.6, 1.4)
     mottle = 0.5 * noise(17) + 0.4 * noise(37) + 0.4 * noise(75)
     shade = 1 + 0.10 * mottle + 0.11 * grain + 0.05 * bed - 0.20 * deep - 0.12 * crumble - 0.13 * gone
     shade += 0.11 * np.clip(1 - np.abs(up - 0.014) / 0.013, 0, 1) * (1 - open_) * (0.5 + 0.5 * noise(30))  # a worn edge
     rgb *= shade[..., None]
-    lime = np.array([114, 102, 85], f32) * (1 + 0.14 * grain - 0.55 * np.clip(lost * 1.6, 0, 1))[..., None]
+    lime = np.array([97, 86, 71], f32) * (1 + 0.14 * grain - 0.55 * np.clip(lost * 1.6, 0, 1))[..., None]
     rgb = rgb * (1 - open_[..., None]) + lime * open_[..., None]
     # Everything from here on knows nothing of the stones.
     warm = 0.6 * noise(4) + 0.4 * noise(9)
     rgb *= np.stack([1 + 0.045 * warm, np.ones_like(warm), 1 - 0.07 * warm], 2)
     pale = np.clip(0.75 * noise(5) + 0.55 * noise(12) + 0.35 * noise(33) + 0.3 * noise(110) + 0.25 * grain - 0.35, 0, 1)
-    rgb = lerp(rgb, [170, 159, 140], np.clip(pale * 0.95, 0, 0.5))
+    rgb = lerp(rgb, [148, 135, 112], np.clip(pale * 0.8, 0, 0.42))
     brown = np.clip(0.7 * noise(6) + 0.5 * noise(15) + 0.3 * noise(50) + 0.2 * grain - 0.25, 0, 1)
-    rgb = lerp(rgb, [98, 83, 62], np.clip(brown * 0.9, 0, 0.5))
-    black = np.clip(noise(8, 4) * 0.55 + noise(23, 8) * 0.5 + 0.35 * noise(60) + 0.2 * grain - 0.36, 0, 1)
-    rgb = lerp(rgb, [50, 45, 38], np.clip(black * 1.3, 0, 0.62))
-    # Black lichen in spots, and green where the wet stays.
-    spots = np.clip(0.9 * noise(14) + 0.5 * noise(46) + 0.35 * noise(140) - 0.88, 0, 1)
-    rgb = lerp(rgb, [44, 42, 36], np.clip(spots * 3.2, 0, 0.72))
+    rgb = lerp(rgb, [90, 75, 55], np.clip(brown * 0.9, 0, 0.5))
+    # Rain has drawn soot down the wall in long soft runs, a hand or two wide.
+    runs = np.clip(0.55 * noise(26, 3) + 0.45 * noise(58, 4) + 0.35 * noise(7, 3) + 0.10 * noise(120, 9) - 0.16, 0, 1)
+    rgb = lerp(rgb, [58, 50, 39], np.clip(runs * 0.95, 0, 0.55))
     green = np.clip(noise(10) * 0.6 + noise(37) * 0.6 + 0.4 * grain + 0.5 * open_ - 0.62, 0, 1)
     rgb = lerp(rgb, [84, 86, 50], np.clip(green * 1.2, 0, 0.5))
     rgb *= (1 - 0.10 * np.clip(noise(110, 5) * 0.6 + noise(46, 3) * 0.6 - 0.1, 0, 1))[..., None]
@@ -189,21 +188,21 @@ def rubble(n=2048, span=4.8, seed=29071):
     high = pillow * (0.011 + of(-0.004, 0.007)) + face * (0.7 + of(0, 0.9))
     high = high * (1 - mortar) + mortar * (0.004 + 0.002 * noise(90) + 0.0016 * noise(420))
     odd = r.choice([0, 0.12, -0.2], count, p=[0.90, 0.05, 0.05])
-    light = (np.clip(r.normal(0, 0.055, count), -0.11, 0.11) + odd).astype(f32)[sid]
-    warm = r.normal(0, 0.014, count).astype(f32)[sid]
-    rgb = np.array([140, 128, 108], f32) * (1 + light)[..., None] * np.stack([1 + warm, np.ones_like(warm), 1 - 1.6 * warm], 2)
+    light = (np.clip(r.normal(0, 0.085, count), -0.17, 0.17) + odd).astype(f32)[sid]
+    warm = np.clip(r.normal(0.004, 0.028, count), -0.024, 0.06).astype(f32)[sid]
+    rgb = np.array([123, 112, 94], f32) * (1 + light)[..., None] * np.stack([1 + warm, np.ones_like(warm), 1 - 1.6 * warm], 2)
     grain = 0.45 * noise(150) + 0.35 * noise(420) + 0.35 * noise(1024)
     deep = np.clip(hollow(high, span, 0.022) / 0.010, -0.7, 1.4)
     rgb *= (1 + 0.10 * noise(11) + 0.08 * noise(31) + 0.10 * grain - 0.17 * deep)[..., None]
-    lime = np.array([129, 117, 96], f32) * (0.92 + 0.16 * grain + 0.12 * noise(23) - 0.12 * (1 - over))[..., None]
+    lime = np.array([107, 96, 79], f32) * (0.92 + 0.16 * grain + 0.12 * noise(23) - 0.12 * (1 - over))[..., None]
     rgb = rgb * (1 - mortar[..., None]) + lime * mortar[..., None]
     pale = np.clip(0.8 * noise(4) + 0.5 * noise(13) + 0.3 * noise(60) - 0.4, 0, 1)
-    rgb = lerp(rgb, [160, 150, 128], np.clip(pale * 0.8, 0, 0.42))
-    black = np.clip(noise(6, 3) * 0.6 + noise(22, 8) * 0.5 + 0.3 * noise(70) - 0.30 + 0.15 * grain, 0, 1)
-    rgb = lerp(rgb, [52, 47, 39], np.clip(black * 1.1, 0, 0.58))
+    rgb = lerp(rgb, [140, 129, 107], np.clip(pale * 0.7, 0, 0.38))
+    runs = np.clip(0.55 * noise(23, 3) + 0.45 * noise(52, 4) + 0.35 * noise(6, 3) - 0.16, 0, 1)
+    rgb = lerp(rgb, [56, 49, 39], np.clip(runs * 0.95, 0, 0.52))
     green = np.clip(noise(9) * 0.6 + noise(33) * 0.7 + 0.4 * grain + 0.3 * mortar - 0.6, 0, 1)
     rgb = lerp(rgb, [82, 85, 50], np.clip(green * 1.2, 0, 0.55))
-    return rgb, relief(high, span, 0.85)
+    return rgb, relief(high, span, 0.7)
 
 
 def flags(n=2048, span=5.6, seed=29083, largest=False):
@@ -227,11 +226,11 @@ def flags(n=2048, span=5.6, seed=29083, largest=False):
     pool = np.clip((low - 0.33) / 0.10, 0, 1)
     pool = pool * pool * (3 - 2 * pool)
     light = (np.clip(r.normal(0, 0.045, count), -0.09, 0.09)).astype(f32)[sid]
-    rgb = np.array([68, 63, 55], f32) * (1 + light)[..., None]
+    rgb = np.array([60, 54, 45], f32) * (1 + light)[..., None]
     grain = 0.45 * noise(150) + 0.35 * noise(420) + 0.35 * noise(1024)
     deep = np.clip(hollow(high, span, 0.03) / 0.010, -0.7, 1.4)
     rgb *= (1 + 0.13 * noise(5) + 0.10 * noise(14) + 0.10 * grain - 0.20 * deep)[..., None]
-    mud = np.array([50, 42, 33], f32) * (1 + 0.22 * grain + 0.12 * noise(29))[..., None]
+    mud = np.array([46, 38, 29], f32) * (1 + 0.22 * grain + 0.12 * noise(29))[..., None]
     silt = np.clip(gap + 0.6 * np.clip(noise(12) * 0.7 + noise(37) * 0.5 - 0.15, 0, 1), 0, 1)
     rgb = rgb * (1 - silt[..., None]) + mud * silt[..., None]
     moss = np.clip(noise(21) * 0.8 + noise(60) * 0.5 - 0.30, 0, 1) * np.clip(1 - j / 0.04, 0, 1)

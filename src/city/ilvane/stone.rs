@@ -19,23 +19,23 @@ pub(super) const SOIL: f32 = -1.;
 /// The middles of the largest stones in the picture of the ashlar, in metres, and how pale
 /// each came out beside the whole wall. The script that makes the picture prints them.
 const BLOCKS: [[f32; 3]; 12] = [
-    [1.83, 4.27, 0.75],
-    [2.09, 3.43, 0.99],
-    [4.65, 1.43, 1.19],
-    [2.99, 2.41, 0.95],
-    [4.91, 3.75, 0.93],
-    [4.85, 4.74, 1.42],
-    [4.32, 2.41, 1.05],
-    [3.40, 3.13, 1.40],
-    [0.52, 0.32, 1.27],
-    [1.46, 1.59, 0.98],
-    [1.65, 2.69, 1.25],
-    [1.23, 4.90, 1.07],
+    [2.35, 2.60, 0.97],
+    [3.48, 3.54, 0.71],
+    [2.33, 0.39, 1.20],
+    [2.56, 1.55, 1.06],
+    [4.65, 1.90, 1.08],
+    [2.14, 3.89, 1.21],
+    [0.69, 2.05, 0.94],
+    [0.56, 3.54, 1.57],
+    [0.93, 0.39, 1.08],
+    [1.19, 5.07, 0.88],
+    [4.82, 3.04, 1.38],
+    [4.68, 0.39, 0.79],
 ];
 
 /// One of them, with the light that makes it as pale as its neighbours. Something of the
 /// difference is left.
-fn block(seed: usize) -> (Vec2, f32) {
+pub(super) fn block(seed: usize) -> (Vec2, f32) {
     let [x, y, tone] = BLOCKS[seed % 12];
     (vec2(x, y), tone.powf(-0.85))
 }
@@ -45,7 +45,7 @@ pub(super) const OLD: [f32; 3] = [1., 1., 1.];
 pub(super) const ARCH: [f32; 3] = [1.03, 1.04, 1.05];
 /// The rubble in the arches, and the darker one of the low walls.
 pub(super) const FILL: [f32; 3] = [1.06, 1.06, 1.05];
-pub(super) const ROUGH: [f32; 3] = [0.58, 0.57, 0.56];
+pub(super) const ROUGH: [f32; 3] = [1.05, 1.03, 1.01];
 /// Oak that has stood out in the rain.
 pub(super) const WEATHERED: [f32; 3] = [2.3, 2.9, 3.7];
 pub(super) const TARRED: [f32; 3] = [0.85, 0.85, 0.85];
@@ -229,7 +229,7 @@ pub(super) fn sealed(m: &mut Carving, w: &Wall, arch: &Arch, foot: f32, d: f32, 
 /// One dressed stone. The corners stand in the plane of the wall. Its face is `d[1]` out,
 /// its edge is worn and its sides go back to `d[0]`.
 pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, seed: usize) {
-    const WORN: f32 = 0.013;
+    const WORN: f32 = 0.009;
     let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
     let face = corners.map(|p| p + (middle - p).normalize_or_zero() * WORN * 1.4);
     let (bed, even) = block(seed);
@@ -290,8 +290,8 @@ pub(super) fn dressed(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: Span, se
 pub(super) fn bedded(m: &mut Carving, w: &Wall, corners: [Vec2; 4], d: f32, out: f32, seed: usize) {
     let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
     let brush = m.mesh.brush;
-    m.mesh.brush = brush.map(|c| c * 0.6);
-    let joint = corners.map(|p| p + (p - middle).signum() * 0.004);
+    m.mesh.brush = brush.map(|c| c * 0.66);
+    let joint = corners.map(|p| p + (p - middle).signum() * 0.003);
     m.flat(w, joint, d + 0.002);
     m.mesh.brush = brush;
     dressed(m, w, corners, [d - 0.05, d + out], seed);

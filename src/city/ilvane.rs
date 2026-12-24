@@ -83,9 +83,10 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
     chapel::build(&mut all, &at_chapel);
     let mut low = Works::new();
     cell::build(&mut low, &at_cell);
-    // The lane has little sun, and in the picture its walls are as pale as the porch.
-    brighten(&mut low.ashlar.mesh, [1.40, 1.44, 1.60]);
-    brighten(&mut low.rubble.mesh, [1.65, 1.68, 1.86]);
+    // The lane has little sun. With this the walls in it come out as light as those in the
+    // picture of the lore, measured in pictures from the game.
+    brighten(&mut low.ashlar.mesh, [1.40, 1.43, 1.54]);
+    brighten(&mut low.rubble.mesh, [1.18, 1.20, 1.28]);
     // Rain runs black from the eaves.
     for stone in [&mut all.ashlar, &mut all.rubble] {
         weather(&mut stone.mesh, &[chapel::LOW_EAVES, chapel::EAVES]);
@@ -233,7 +234,7 @@ impl Stuff {
             flags: materials.add(StandardMaterial {
                 perceptual_roughness: 1.,
                 metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
-                reflectance: 0.25,
+                reflectance: 0.15,
                 ..stone(
                     "textures/ilvane_flags.ktx2",
                     "textures/ilvane_flags_relief.ktx2",
