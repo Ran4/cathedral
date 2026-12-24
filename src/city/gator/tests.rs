@@ -371,6 +371,8 @@ struct Said {
     wall: f32,
     street: f32,
     stone: f32,
+    /// Another place has its own ground there.
+    theirs: bool,
     flags: f32,
 }
 
@@ -382,7 +384,8 @@ fn said(picture: &Image, at: Vec2) -> Said {
     Said {
         wall: share(0) * 4.0,
         street: share(1) * 8.0 - 4.0,
-        stone: share(2),
+        stone: ((share(2) - 0.2) / 0.8).clamp(0.0, 1.0),
+        theirs: share(2) < 0.04,
         flags: share(3) * 4.0 - 2.0,
     }
 }
@@ -457,9 +460,14 @@ fn the_pictures_of_the_streets_fit_the_plan() {
             );
         }
         // Two places have their own ground over this one: Ilvane Chapel its flags and Coswald's
-        // Yard its mud. There it is bare.
+        // Yard its mud. The land outside the walls is bare but belongs to nobody, or the
+        // street out of the Wool Gate is swept clean.
         for at in [Vec2::new(147.0, -60.0), Vec2::new(147.3, -68.0)] {
-            assert!(said(&picture, at).stone < 0.1, "{path}: {at}");
+            assert!(said(&picture, at).theirs, "{path}: {at}");
+        }
+        for z in [345.0, 350.0, 355.0] {
+            let there = said(&picture, Vec2::new(-24.0, z));
+            assert!(!there.theirs && there.street < 0.0, "{path}: {z}");
         }
         let own_ground = |at: Vec2| {
             at.distance(Vec2::new(145.0, -60.0)) < 25.0
@@ -473,6 +481,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
                     let there = said(&picture, at);
                     stone += usize::from(there.stone > 0.9);
                     earth += usize::from(there.stone < 0.1);
+                    assert!(!there.theirs || own_ground(at), "{path}: {at}");
                     let laid = there.street > -0.5 || there.stone > 0.5 || own_ground(at);
                     assert!(laid, "{path}: {at}");
                 }
@@ -646,5 +655,8 @@ fn the_shader_has_the_same_numbers() {
         let line = format!("const {name} = {}u;", kind as u8);
         assert!(shader.contains(&line), "{line}");
     }
+    // What `said` counts with.
+    let mask = include_str!("../../../scripts/gator/mask.py");
+    assert!(shader.contains("const EARTH = 0.2;") && mask.contains("\nEARTH = 0.2\n"));
     assert_eq!(Laid::Asked as u8, 0);
 }

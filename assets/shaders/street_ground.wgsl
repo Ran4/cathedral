@@ -47,6 +47,8 @@ const SPAN = 6.0;
 // The slabs of the Cut are larger.
 const SLABS = 6.6;
 const CUT_X = -213.5;
+// EARTH in scripts/gator/mask.py.
+const EARTH = 0.2;
 
 const MUD = vec3<f32>(0.060, 0.041, 0.026);
 const STRAW = vec3<f32>(0.255, 0.190, 0.100);
@@ -84,9 +86,10 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     let middle = clouds(p.yx / 13.0, 1);
     let fine = clouds(p / 3.7, 0);
 
-    // Where another place has its own dirt or its own flags over the ground, the picture has
-    // no stone, and the streets there are clean.
-    let calm = select(0.0, 1.0 - smoothstep(0.10, 0.35, near.b), kind != 0u);
+    // How much stone there is. Below bare earth the picture says that another place has its own
+    // dirt or its own flags over the ground. There this one is clean.
+    let paved = clamp((near.b - EARTH) / (1.0 - EARTH), 0.0, 1.0);
+    let calm = 1.0 - smoothstep(0.04, 0.18, near.b);
     // In the level city the ground is the floor of some houses too. No wall is near there, but
     // the picture says that all of it is one.
     let indoors = 1.0 - smoothstep(0.02, 0.07, wall);
@@ -106,7 +109,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     // Where the stone ends the earth first fills its joints and then closes over it.
     var bare = 0.0;
     if kind == 0u {
-        bare = 1.0 - near.b;
+        bare = 1.0 - paved;
         bare = clamp(bare + (0.55 * middle + 0.45 * fine - 0.5) * 4.0 * bare * (1.0 - bare), 0.0, 1.0);
     }
 
