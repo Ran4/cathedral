@@ -3,14 +3,15 @@
 //! `scripts/sluice` makes the form and packs it with its solids. Here it gets its stone and
 //! its height. The gate and the houses beside it stand on the street before it, and the back on
 //! the floor of the house, for the city's own door is there. A cart or a barrel stands on the
-//! ground where somebody left it.
+//! ground where somebody left it. The lantern burns by the daylight that is left.
 
 use super::{
     CityMaterials, CollisionWorld, FLOOR_TEXTURE_SPAN_METERS, FacadeOpening, MeshData, OpeningKind,
     smoke, terrain_trial::View,
 };
-use crate::materials::load_repeating_texture;
+use crate::{materials::load_repeating_texture, smart_actors::WorldClockState};
 use bevy::{
+    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     math::{vec2, vec3},
     prelude::*,
@@ -39,6 +40,11 @@ const YARD: [[f32; 4]; 2] = [
 const PAVING_M: f32 = 0.028;
 /// The most of a side of one stone slab under it, where the city has no ground below a house.
 const SLAB_M: f32 = 1.0;
+/// The lantern at the corner of the tall house, as bright as those on the great stairs
+/// (`stair_lanterns`).
+const LUMENS: f32 = 1_500_000.0;
+const RANGE_M: f32 = 12.0;
+const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
 /// The mouths of the two chimneys.
 const CHIMNEYS: [Vec3; 2] = [vec3(12.6, 14.36, -7.4), vec3(4.6, 13.56, -35.5)];
 
@@ -235,6 +241,56 @@ pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::Chim
     })
 }
 
+/// A relief is numbers and no colour. Read as a colour every stone in the wall leans down, and
+/// the sun does not reach it.
+fn relief(settings: &mut ImageLoaderSettings) {
+    let mut sampler = ImageSamplerDescriptor::linear();
+    sampler
+        .set_address_mode(ImageAddressMode::Repeat)
+        .set_anisotropic_filter(8);
+    settings.sampler = ImageSampler::Descriptor(sampler);
+    settings.is_srgb = false;
+}
+
+/// The panes of the lantern, and the light of it.
+#[derive(Component)]
+struct Lantern;
+
+pub(super) fn install(app: &mut App) {
+    app.add_systems(Update, burn);
+}
+
+/// How high the flame is. It is lit as the sun leaves the street, and goes out when it is back.
+fn flame(clock: Option<&WorldClockState>) -> f32 {
+    let Some(clock) = clock.filter(|clock| clock.present) else {
+        return 0.0;
+    };
+    let t = ((0.75 - clock.brightness as f32) / 0.35).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn burn(
+    clock: Option<Res<WorldClockState>>,
+    palette: Option<ResMut<Assets<StandardMaterial>>>,
+    mut lanterns: Query<(&mut PointLight, &MeshMaterial3d<StandardMaterial>), With<Lantern>>,
+    mut last: Local<Option<f32>>,
+) {
+    let Some(mut palette) = palette else {
+        return;
+    };
+    let flame = flame(clock.as_deref());
+    if *last == Some(flame) {
+        return;
+    }
+    for (mut light, glass) in &mut lanterns {
+        light.intensity = LUMENS * flame;
+        if let Some(mut glass) = palette.get_mut(&glass.0) {
+            glass.emissive = GLOW * flame;
+        }
+        *last = Some(flame);
+    }
+}
+
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -243,9 +299,16 @@ pub(super) fn spawn(
     city: &CityMaterials,
     trial: Option<&View>,
 ) {
-    // As old and as smoky as the rest of the town.
-    let stone = Color::linear_rgb(0.62, 0.59, 0.54);
-    let mut own = |picture: &'static str, relief: Option<&'static str>, alpha_mode: AlphaMode| {
+    // Horn, dull by day.
+    let glass = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.55, 0.47, 0.33),
+        perceptual_roughness: 0.4,
+        ..default()
+    });
+    // As old and as smoky as the rest of the town. `look.py` has the same.
+    let stone = Color::linear_rgb(0.60, 0.58, 0.57);
+    let mut own = |picture: &'static str, bumps: Option<&'static str>, alpha_mode: AlphaMode| {
+        let bumps = bumps.map(|path| assets.load_builder().with_settings(relief).load(path));
         materials.add(StandardMaterial {
             base_color: if picture.contains("soot") {
                 Color::WHITE
@@ -253,7 +316,7 @@ pub(super) fn spawn(
                 stone
             },
             base_color_texture: Some(load_repeating_texture(assets, picture)),
-            normal_map_texture: relief.map(|path| load_repeating_texture(assets, path)),
+            normal_map_texture: bumps,
             perceptual_roughness: 0.93,
             reflectance: 0.2,
             alpha_mode,
@@ -286,10 +349,20 @@ pub(super) fn spawn(
             }
         }
         if name == "flakes" {
-            // Loose slabs lie on the ground with every corner.
+            // The worn flags lie on the ground with every corner.
             for [x, y, z] in &mut mesh.positions {
                 *y += ground(PLACE + vec2(*x, *z)) - front;
             }
+        }
+        let mut here = place;
+        if name == "glow" {
+            // The light comes from the middle of the panes.
+            let sum: Vec3 = mesh.positions.iter().map(|&p| Vec3::from(p)).sum();
+            let middle = sum / mesh.positions.len() as f32;
+            for corner in &mut mesh.positions {
+                *corner = (Vec3::from(*corner) - middle).into();
+            }
+            here.translation += middle;
         }
         let mut mesh = mesh.into_mesh();
         if name == "rough" {
@@ -306,8 +379,8 @@ pub(super) fn spawn(
             "slate" => (&city.slate, "Old Sluice slates", true),
             "cloth" => (&city.linen, "Old Sluice sack", true),
             "iron" => (&city.iron, "Old Sluice iron", false),
-            "glow" => (&city.lantern_glass, "Old Sluice lantern", false),
-            "flakes" => (&block, "Old Sluice loose slabs", false),
+            "glow" => (&glass, "Old Sluice lantern", false),
+            "flakes" => (&block, "Old Sluice worn flags", false),
             "lime" => (&lime, "Old Sluice lime", false),
             "soot" => (&soot, "Old Sluice soot", false),
             other => panic!("no material for {other}"),
@@ -316,10 +389,21 @@ pub(super) fn spawn(
             Name::new(title),
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.clone()),
-            place,
+            here,
         ));
         if !shadow {
             batch.insert(NotShadowCaster);
+        }
+        if name == "glow" {
+            let light = PointLight {
+                color: Color::srgb(1.0, 0.62, 0.28),
+                intensity: 0.0,
+                range: RANGE_M,
+                radius: 0.15,
+                shadow_maps_enabled: false,
+                ..default()
+            };
+            batch.insert((Lantern, light));
         }
     }
     commands.spawn((
