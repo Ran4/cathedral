@@ -14,7 +14,7 @@ mod yard;
 
 use super::{
     Building, CityMaterials, FacadeOpening, MeshData, OpeningKind,
-    cathedral::carve::{Carving, Wall, block, weather},
+    cathedral::carve::{Carving, Wall, block, panel, weather},
     coswald,
     ilvane::{
         self, Solid, brighten, embossed,
@@ -38,8 +38,9 @@ const HEART: Vec3 = Vec3::new(-264., 0., -274.);
 
 /// Windows that something is built before now: the house, which of its walls, from where to
 /// where along that, and from what height.
-const HIDDEN: [(&str, usize, [f32; 2], f32); 4] = [
+const HIDDEN: [(&str, usize, [f32; 2], f32); 5] = [
     (FIRST, 1, [7.0, 12.2], 4.),
+    (FIRST, 1, [21.2, 23.8], 4.),
     (SECOND, 3, [0., 4.7], 4.),
     (THIRD, 2, [7.2, 13.8], 4.),
     (FOURTH, 0, [5.6, 13.6], 3.2),
@@ -213,7 +214,10 @@ fn lantern(commands: &mut Commands, meshes: &mut Assets<Mesh>, city: &CityMateri
     let mut flame = Carving::new(1.);
     let middle = Wall::new(Vec3::ZERO, Vec3::X);
     let half = [-0.06, 0.06];
-    block(&mut flame, &middle, half, [-0.13, 0.1], half);
+    let y = [-0.13, 0.1];
+    block(&mut flame, &middle, half, y, half);
+    let behind = Wall::new(Vec3::ZERO, Vec3::NEG_X);
+    panel(&mut flame, &behind, half, y, 0.06, 1.);
     commands.spawn((
         Name::new("The lantern of the Eel Bridge"),
         Mesh3d(meshes.add(flame.mesh.into_mesh())),

@@ -11198,8 +11198,9 @@ mod tests {
             );
         }
         // Both mouths of the three bridges and the malt house, so a future
-        // change cannot buy the clearance above by dropping the piers.
-        assert_eq!(piers.len(), 8, "{piers:?}");
+        // change cannot buy the clearance above by dropping the piers. Those of
+        // the Eel Bridge are carved in `alder`, and only their solids stand here.
+        assert_eq!(piers.len(), 6, "{piers:?}");
     }
 
     #[test]

@@ -599,7 +599,7 @@ fn stair(b: &mut Works) {
         let z = x + 0.24;
         m.brush(GREY.map(|c| c * 0.66 * (1. + 0.2 * chance(181, i))));
         m.shift = vec2(0.21 * i as f32, 0.1);
-        let ends = [LANDING[0] - 0.02, LANDING[1]];
+        let ends = LANDING;
         let corners = [
             (x + 0.005, ends[0]),
             (z - 0.005, ends[0]),

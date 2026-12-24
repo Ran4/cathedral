@@ -6,7 +6,9 @@
 
 use super::works::*;
 use crate::city::{
-    cathedral::carve::{Carving, Span, Wall, below, beside, footed, lathe, limb, shelf, split},
+    cathedral::carve::{
+        Carving, Span, Wall, below, beside, footed, lathe, limb, panel, shelf, split,
+    },
     ilvane::stone::{self, Slope, beam, chance, shade, slab, voussoirs},
     maren::{
         shape::{Courses, laid, strips},
@@ -78,17 +80,16 @@ pub(super) fn ways() -> [Vec3; 2] {
     [vec3(WAY.x, 0., WAY.y), vec3(WAY.y, 0., -WAY.x)]
 }
 
-/// `ground` is the height of the street in the plan.
+/// All of it, over the floor of the first warehouse. `ground` is the height of the street over
+/// that floor.
 pub(super) fn build(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32) {
-    let first = lengths(b);
     gatehouse(b);
     gallery(b);
     hoist(b);
-    raise(b, first, floors.first);
     let first = lengths(b);
     loft(b);
-    raise(b, first, floors.fourth);
-    goods(b, floors.first, ground);
+    raise(b, first, floors.fourth - floors.first);
+    goods(b, ground);
 }
 
 /// How much there is of everything, so that what comes after can be moved.
@@ -221,7 +222,7 @@ fn gatehouse(b: &mut Works) {
             let v = ARCHES[i][0] + side * ARCHES[i][1];
             let face = pier_face(v, -side);
             let y = [ARCHES[i][2] - 0.2, ARCHES[i][2]];
-            let along = beside(0., -side, GATE);
+            let along = beside(0., side, GATE);
             m.brush([1.05, 1.03, 0.98]);
             for (j, u) in split(along, 0.7).into_iter().enumerate() {
                 let u = [u[0] + 0.004, u[1] - 0.004];
@@ -233,7 +234,7 @@ fn gatehouse(b: &mut Works) {
         let side = if k == 0 { -1. } else { 1. };
         let face = pier_face(v, side);
         let y = [FOOT, ARCHES[k][2] - 0.18];
-        let u = beside(0., side, GATE);
+        let u = beside(0., -side, GATE);
         b.rubble.brush([0.62, 0.60, 0.57]);
         let corners = [
             vec2(u[0], y[0]),
@@ -257,8 +258,8 @@ fn gatehouse(b: &mut Works) {
     gate_leaf(b);
 }
 
-/// The side of the pier or of a warehouse at `v`, which looks along `v` by `side`. A place on
-/// it is `side` times `s`, turned the way that a wall counts.
+/// The side of the pier or of a warehouse at `v`, which looks out along `v` by `side`. A place
+/// on it is `-side` times `s`: a wall counts to the right as one faces it.
 fn pier_face(v: f32, side: f32) -> Wall {
     let [_, out] = ways();
     Wall::new(at(v, 0., 0.), out * side)
@@ -357,7 +358,7 @@ fn upper_floor(b: &mut Works) {
 /// One leaf of the gate stands open against the pier, and nobody has shut it for years.
 fn gate_leaf(b: &mut Works) {
     let face = &pier_face(PIER[0] - 0.16, -1.);
-    let u = beside(0., -1., [GATE[0] + 0.35, GATE[1] + 1.1]);
+    let u = [GATE[0] + 0.35, GATE[1] + 1.1];
     let m = &mut b.wood;
     m.brush(GREY.map(|c| c * 0.46));
     boarded(m, face, [u, [0.1, 3.0]], 0., WHOLE, 161);
@@ -376,7 +377,7 @@ fn gate_leaf(b: &mut Works) {
     for y in [0.45, 2.7] {
         beam(
             m,
-            [face.at(u[1], y, 0.085), face.at(u[0] + 0.6, y, 0.085)],
+            [face.at(u[0], y, 0.085), face.at(u[1] - 0.6, y, 0.085)],
             [0.04, 0.008],
             face.out,
             163,
@@ -385,7 +386,7 @@ fn gate_leaf(b: &mut Works) {
     // A chain down from the string of the arch.
     for i in 0..13 {
         let turn = if i % 2 == 0 { face.along } else { face.out };
-        let top = face.at(-(GATE[1] - 0.16), 1.74 - 0.085 * i as f32, 0.21);
+        let top = face.at(GATE[1] - 0.16, 1.74 - 0.085 * i as f32, 0.21);
         for side in [-0.028, 0.028] {
             limb(
                 m,
@@ -496,12 +497,12 @@ fn gallery(b: &mut Works) {
             256 + i,
         );
         // Each on a stone of its own.
-        let foot = &Wall::new(at(POST_V, 0., s), way);
         let m = &mut b.stone;
         m.brush([0.9, 0.88, 0.84]);
-        footed(m, foot, [-0.25, 0.25], [-0.5, 0.14], [-0.25, 0.25]);
-        let m = &mut b.wood;
-        m.brush(TARRED);
+        let half = [-0.25, 0.25];
+        let y = [-0.5, 0.14];
+        footed(m, &Wall::new(at(POST_V, 0., s), way), half, y, half);
+        panel(m, &Wall::new(at(POST_V, 0., s), -way), half, y, 0.25, 1.6);
     }
     // The rail. Nothing hangs in it before the hoist.
     let m = &mut b.wood;
@@ -548,7 +549,7 @@ fn gallery(b: &mut Works) {
     }
     // The door from the upper floor of the warehouse.
     let wall = &pier_face(0.16, 1.);
-    let hinges = beside(0., 1., [21.9, 23.1]);
+    let hinges = beside(0., -1., [21.9, 23.1]);
     m.brush(GREY.map(|c| c * 0.5));
     let door = [hinges, [DECK_Y, DECK_Y + 1.95]];
     boarded(m, wall, door, 0., WHOLE, 273);
@@ -711,7 +712,7 @@ fn pulley(b: &mut Works, at: Vec3, axis: Vec3) {
 
 /// A hank of rope over a peg: a few loops, not quite in one another.
 fn hank(m: &mut Carving, at: Vec3, along: Vec3, r: f32, seed: usize) {
-    const N: usize = 9;
+    const N: usize = 13;
     m.brush(ROPE);
     for k in 0..3 {
         let wide = r * (0.62 + 0.10 * chance(seed, k));
@@ -862,8 +863,8 @@ fn loft(b: &mut Works) {
         for side in [-1_f32, 1.] {
             let flank = Wall::new(w.at(side * half, 0., 0.), w.along * side);
             // Along the flank a place counts back from the front, by the turn of its side.
-            let back = beside(0., -side, [0., deep]);
-            timbered(b, &flank, [back, y], &[-side * deep * 0.55], 351 + i);
+            let back = beside(0., side, [0., deep]);
+            timbered(b, &flank, [back, y], &[side * deep * 0.55], 351 + i);
         }
         let m = &mut b.wood;
         m.brush(TARRED.map(|c| c * 0.8));
@@ -978,7 +979,7 @@ fn loft(b: &mut Works) {
 /// side goes.
 #[derive(Clone, Copy)]
 pub(super) struct Stand {
-    foot: Vec3,
+    pub(super) foot: Vec3,
     long: Vec3,
     wide: Vec3,
 }
@@ -1328,7 +1329,7 @@ pub(super) const LOADS: [Load; 11] = [
 pub(super) const LEANING: [[Span; 2]; 2] =
     [[[26.1, 26.6], [3.2, 3.8]], [[15.1, 16.4], [2.85, 3.5]]];
 
-fn goods(b: &mut Works, floor: f32, ground: &dyn Fn(Vec2) -> f32) {
+fn goods(b: &mut Works, ground: &dyn Fn(Vec2) -> f32) {
     let stands = LOADS.map(|(p, turn, _, _)| Stand::new(p.into(), turn, ground));
     handcart(b, &stands[0], 421);
     bale(b, &stands[0], [-0.12, 0.66, 0.], [1.45, 0.72, 0.92], 423);
@@ -1401,7 +1402,7 @@ fn goods(b: &mut Works, floor: f32, ground: &dyn Fn(Vec2) -> f32) {
     );
     // What stands on the gallery.
     let deck = Stand {
-        foot: at(1.25, floor + DECK_Y, 25.2),
+        foot: at(1.25, DECK_Y, 25.2),
         long: ways()[0],
         wide: -ways()[1],
     };

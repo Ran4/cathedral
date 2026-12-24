@@ -9,7 +9,7 @@ use bevy::{
     math::{vec2, vec3},
     prelude::*,
 };
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 /// The picture of old oak is as wide as this.
 const OAK_M: f32 = 2.;

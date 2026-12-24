@@ -103,6 +103,44 @@ fn every_face_is_sound_and_turned_the_way_it_is_lit() {
     });
 }
 
+/// Whatever stops the player can be seen, and nothing is drawn anywhere else than here: the
+/// yard and the bridge once had parts on the wrong side of a wall, or at twice the height.
+#[test]
+fn what_one_sees_is_what_stops_one() {
+    in_both(|city, street, heights| {
+        let floor = heights.yard.first;
+        let works = carved(&|at| street(at) - floor, heights.yard);
+        let lifts = [heights.bridge, floor];
+        let mut drawn = Vec::new();
+        for (mut works, lift) in works.into_iter().zip(lifts) {
+            for part in works.batches() {
+                let places = part.mesh.positions.iter();
+                drawn.extend(places.map(|p| Vec3::from_array(*p) + Vec3::Y * lift));
+            }
+        }
+        for p in &drawn {
+            let bridge = (-254.6..-242.4).contains(&p.x) && (-257.4..-234.9).contains(&p.z);
+            let yard = (-286.4..-264.8).contains(&p.x) && (-310.3..-257.6).contains(&p.z);
+            assert!(bridge || yard, "{city}: something is drawn at {p}");
+            let over = p.y - street(p.xz());
+            assert!(
+                (-2.6..14.6).contains(&over),
+                "{city}: {p} is {over} m over the street"
+            );
+        }
+        for (ring, y) in standing(street, heights)
+            .into_iter()
+            .chain(hanging(heights))
+        {
+            let here = |p: &&Vec3| {
+                y[0] - 0.2 < p.y && p.y < y[1] + 0.2 && from_solid(p.xz(), &ring) < 0.16
+            };
+            let seen = drawn.iter().filter(here).count();
+            assert!(seen >= 4, "{city}: {seen} corners at {ring:?} {y:?}");
+        }
+    });
+}
+
 /// Nobody's way goes through the goods, the posts or the stair, in either city. Neither does
 /// the way to a place where somebody stands.
 #[test]
