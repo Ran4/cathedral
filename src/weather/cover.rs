@@ -295,6 +295,9 @@ impl PrecipitationOcclusionMap {
             ([-246.2, -257.3, -242.5, -249.9], 3.8, CoverMaterial::Canvas),
             ([-284.6, -310.1, -271.8, -304.8], 8.5, CoverMaterial::Timber),
             ([-285.1, -304.9, -281.8, -289.2], 3.9, CoverMaterial::Timber),
+            // Two sails over the yard, on masts.
+            ([-282.4, -303.9, -277.6, -297.6], 6.0, CoverMaterial::Canvas),
+            ([-271.2, -305.2, -265.7, -300.6], 6.2, CoverMaterial::Canvas),
         ] {
             let (min, max) = (Vec2::new(x0, z0), Vec2::new(x1, z1));
             map.rasterize_rect(min, max, height, material, true);
@@ -775,6 +778,8 @@ mod tests {
                 (-248.5, -243.0, Timber, 7.3),
                 (-253.0, -251.0, Canvas, 3.8),
                 (-244.0, -251.0, Canvas, 3.8),
+                (-280.0, -300.0, Canvas, 6.0),
+                (-268.5, -303.0, Canvas, 6.2),
                 (-253.0, -245.0, Open, 0.0),
                 (-244.0, -245.0, Open, 0.0),
                 // The stair down from its outer end, and the yard of the Moorings.
