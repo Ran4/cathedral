@@ -27,7 +27,7 @@ class Mesh:
     """Corners with place, normal, picture, second picture and colour."""
 
     def __init__(self):
-        self.rows, self.colour = [], (1, 1, 1, 1)
+        self.rows, self.colour, self.done = [], (1, 1, 1, 1), []
 
     def quad(self, points, normal, uvs, shades=(1, 1, 1, 1), seconds=((3, 0),) * 4):
         rows = [(*p, *normal, *uv, *b, *(c * s for c in self.colour[:3]), self.colour[3])
@@ -47,8 +47,13 @@ class Mesh:
             self.quad([f - r * hr + u * hu, f + r * hr + u * hu, f + r * hr - u * hu, f - r * hr - u * hu], n,
                       [(0, hu / tile), (hr / tile, hu / tile), (hr / tile, 0), (0, 0)])
 
+    def take(self):
+        """What was built since the last time, as an array."""
+        rows, self.rows = np.array(self.rows, np.float32).reshape(-1, 14), []
+        return rows
+
     def array(self):
-        return np.array(self.rows, np.float32).reshape(-1, 14)
+        return np.concatenate([*self.done, np.array(self.rows, np.float32).reshape(-1, 14)])
 
 
 def area(ring):
@@ -108,21 +113,60 @@ def openings(house, door, eave):
 
 
 class Town:
-    """Everything within `far` of a place. `new` is with the work of gator.rs."""
+    """Everything within `far` of a place. `new` is with the work of gator.rs, and `land` the
+    terraces of terraces.py, if the city stands on them."""
 
-    def __init__(self, middle, far, new):
-        self.m, self.new = {}, new
+    def __init__(self, middle, far, new, land=None):
+        self.m, self.new, self.land = {}, new, land
         for house in PLAN["buildings"]:
             c = np.mean(house["polygon"], 0)
             size = np.max(np.hypot(*(np.array(house["polygon"]) - c).T))
             if np.hypot(*(c - middle)) < far + size and house["id"] != "named_lanthorn":
                 self.house(house)
+                self.stand(land.lift[house["id"]] if land else 0.0)
         self.streets(middle, far + 60)
+        for name, rows in (land.meshes(new) if land else {}).items():
+            near = np.hypot(*(rows[::3, [0, 2]] - middle).T) < far
+            self.mesh(name).done.append(rows[np.repeat(near, 3)])
 
     def mesh(self, name):
         return self.m.setdefault(name, Mesh())
 
     # ------------------------------------------------------------ houses
+    def stand(self, lift):
+        """Set the house that was just built on its floor. A wall knows how high it is over the street."""
+        for name, mesh in self.m.items():
+            rows = mesh.take()
+            if self.land and len(rows):
+                rows[:, 1] += lift
+                if name in ("plaster", "fieldstone", "limestone"):
+                    rows[:, 8] = rows[:, 1] - self.land.ground.many(rows[:, [0, 2]] + rows[:, [3, 5]] * 0.05)
+            mesh.done.append(rows)
+
+    def fit(self, house, ring, holes):
+        """footings.rs: the openings as the ground lets them be, the top of the stone below the
+        plaster, and the stone from the house down to the ground, in pieces of a wall."""
+        ground, lift, landing = self.land.ground, self.land.lift[house["id"]], self.land.landing[house["id"]]
+        top, stones = 0.65, []
+        for e, a, d, n, long in self.edges(ring):
+            land = lambda at: ground.many(a + np.outer(at, d) + n * 0.05) - lift
+            holes[e] = [o for o in holes[e] if o["kind"] == "door" or (o["y"] - o["h"] / 2 - land([o["at"] + o["w"] * s for s in (-0.5, 0, 0.5)])).min() >= 0.6]
+            for o in holes[e]:
+                if o["kind"] == "door":
+                    o.update(h=2.5 - landing, y=(2.5 + landing) / 2)
+            doors = [(o["at"] - o["w"] / 2, o["at"] + o["w"] / 2, landing) for o in holes[e] if o["kind"] == "door" and landing < 0]
+            at = np.unique(np.concatenate([np.linspace(0, long, max(int(long / 0.5), 1) + 1), *(door[:2] for door in doors)]))
+            ys = land(at)
+            top = max(top, ys.max() + 0.3)
+            for x0, x1, y0, y1 in zip(at, at[1:], ys, ys[1:]):
+                head = next((min(sill, -0.05) for lo, hi, sill in doors if lo < (x0 + x1) / 2 < hi), -0.05)
+                if abs(y1 - y0) > 0.25:
+                    y0 = y1 = min(y0, y1)
+                feet = [min(y - 0.35, 0.0, head) for y in (y0, y1)]
+                if head - min(feet) > 0.005:
+                    stones.append((a, d, n, x0, x1, *feet, head))
+        return top, stones
+
     def house(self, house):
         import gator
         ring = [tuple(p) for p in house["polygon"]]
@@ -146,6 +190,11 @@ class Town:
             timber=(*look["oak"], 1) if look else (*old, 1),
             roof=(*roof, look["age"]) if look else (*old, 1))
         holes = openings(house, DOORS.get(house["id"]) if base < 0.1 else None, eave)
+        plinth, stones = self.fit(house, ring, holes) if self.land and base < 0.1 else (0.65, [])
+        for a, d, n, x0, x1, y0, y1, head in stones:
+            self.mesh("fieldstone").colour = paint["fieldstone"]
+            pts = [(*(a + d * x), y) for x, y in ((x0, y0), (x1, y1), (x1, head), (x0, head))]
+            self.mesh("fieldstone").quad([(p[0], p[2], p[1]) for p in pts], (n[0], 0, n[1]), [(x / 7, y / 7) for x, y in ((x0, y0), (x1, y1), (x1, head), (x0, head))])
         timbered = material in ("half_timber", "stone_timber")
         bands = None
         if timbered and base < 0.1 and not house["named"] and len(ring) == 4 and convex(ring) and house["levels"] >= 2 and h % 10 < 8:
@@ -170,10 +219,10 @@ class Town:
                     self.wall("plaster", ring, cut, eave, holes, paint, eave, True)
                     self.framing(ring, cut, eave, holes, h, paint, True, True)
             elif material == "plaster" and base < 0.1:
-                self.wall("fieldstone", ring, base, 0.65, holes, paint, eave, False)
-                self.wall("plaster", ring, 0.65, eave, holes, paint, eave, True)
+                self.wall("fieldstone", ring, base, plinth, holes, paint, eave, False)
+                self.wall("plaster", ring, plinth, eave, holes, paint, eave, True)
                 if self.new:
-                    self.course(ring, 0.65, holes, paint)
+                    self.course(ring, plinth, holes, paint)
             else:
                 self.wall("plaster" if timbered else material, ring, base, eave, holes, paint, eave, True)
                 if timbered:
@@ -224,31 +273,6 @@ class Town:
                           [(x / 7 + shift[0], y / 7 + shift[1]) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))],
                           (1,) * 4 if self.new else [grime(y) for y in (y0, y0, y1, y1)],
                           list(zip((y0, y0, y1, y1), runs)))
-
-    def terrace(self, eye, yaw):
-        """A stair of seven steps, the wall beside it with its coping and its rail."""
-        a = np.radians(yaw)
-        way, side = np.array([-np.sin(a), -np.cos(a)]), np.array([np.cos(a), -np.sin(a)])
-        at = lambda ahead, right, up: (*(lambda p: (p[0], up, p[1]))(np.array(eye) + way * ahead + side * right),)
-        stone, wall, rail = self.mesh("worked"), self.mesh("fieldstone"), self.mesh("rail")
-        r = np.random.default_rng(3)
-        for k in range(7):
-            for i in range(3):
-                shade = 0.74 + 0.10 * r.random() if self.new else 0.6 * (0.74 + 0.10 * r.random())
-                stone.colour = (shade, shade, shade, 1)
-                stone.box(at(4.0 + 0.38 * k, -0.9 + 0.8 * i, 0.085 + 0.17 * k), (0.397, 0.085, 0.195), side)
-        wall.colour = (3.5, 3.5, 3.5, 0.5)
-        first = len(wall.rows)
-        wall.box(at(6.2, -1.75, 1.0), (3.2, 1.0, 0.25), way)
-        wall.rows[first:] = [(*v[:8], v[1], 0, *v[10:]) for v in wall.rows[first:]]
-        for i in range(6):
-            shade = 0.90 + 0.12 * r.random()
-            stone.colour = (shade, shade, shade, 1)
-            stone.box(at(3.55 + 1.07 * i, -1.75, 2.07), (0.53, 0.07, 0.31), way)
-        rail.colour = tuple(o * g for o, g in zip((2.35, 2.10, 1.80), (1.2, 2.0, 3.5) if self.new else (1, 1, 1))) + (0.5,)
-        for i in range(17):
-            rail.box(at(3.2 + 0.375 * i, -1.75, 2.6), (0.05, 0.46, 0.05), way)
-        rail.box(at(6.2, -1.75, 3.08), (3.2, 0.05, 0.07), way)
 
     def course(self, ring, top, holes, paint):
         """`add_course` of gator.rs, without the ends beside a door."""
@@ -407,7 +431,9 @@ class Town:
 
     # ------------------------------------------------------------ the ground
     def streets(self, middle, far):
-        flat = lambda name, pts, y, tile=6.0: self.mesh(name).triangle([(p[0], y, p[1]) for p in pts], (0, 1, 0), [(p[0] / tile, p[1] / tile) for p in pts])
+        sheets = {}
+        flat = lambda name, pts, y, tile=6.0: sheets.setdefault((name, y, tile), []).append(pts)
+        over = lambda x, z: self.land.ground(complex(x, z)) if self.land else 0.0
         x0, x1, z0, z1 = middle[0] - far, middle[0] + far, middle[1] - far, middle[1] + far
         for tri in (((x0, z0), (x0, z1), (x1, z1)), ((x0, z0), (x1, z1), (x1, z0))):
             flat("soil", tri, -0.035, 9.0)
@@ -444,8 +470,17 @@ class Town:
                     while z < hi:
                         long = 1.0 + 0.6 * ((z * 7.31) % 1)
                         kerb.colour = (*(np.array([1, 1, 1]) * (0.72 + 0.3 * ((z * 3.17) % 1))), 0.7)
-                        kerb.box((line, 0.10, z + long / 2), (0.15, 0.20, long / 2 - 0.008), (1, 0), 7)
+                        kerb.box((line, 0.10 + over(line - bank * 0.3, z + long / 2), z + long / 2), (0.15, 0.20, long / 2 - 0.008), (1, 0), 7)
                         z += long
+        for (name, y, tile), triangles in sheets.items():
+            t = np.array(triangles, float)
+            if self.land:
+                t = self.land.lay(t, middle, far)
+                # The sheets lie farther from each other than they do in the game, for they are not quite as round as the ground.
+                y = {"soil": -0.06, "paving": 0.002, "yard": 0.002}.get(name, y)
+            p = t.reshape(-1, 2)
+            high, normal = self.land.ground.many(p, True) if self.land else (np.zeros(len(p)), np.tile((0.0, 1.0, 0.0), (len(p), 1)))
+            self.mesh(name).done.append(np.column_stack([p[:, 0], high + y, p[:, 1], normal, p / tile, np.tile((3.0, 0, 1, 1, 1, 1), (len(p), 1))]).astype(np.float32))
 
 
 def ears(ring):
