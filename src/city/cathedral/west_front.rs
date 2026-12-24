@@ -69,7 +69,7 @@ pub(super) const ORDERS: usize = 5;
 pub(super) const ORDER: Vec2 = vec2(0.46, 0.5);
 pub(super) const PORCH: f32 = OUT - 0.1;
 /// The floor of the church ends here, in the shade behind the doors.
-pub(super) const FLOOR_END: f32 = 77.9;
+pub(super) const FLOOR_END: f32 = 78.;
 
 pub(super) fn front() -> Wall {
     Wall::new(Vec3::ZERO, Vec3::Z)
@@ -534,8 +534,11 @@ impl Buttress<'_> {
             for x in shafts {
                 // The foot of a shaft is wider than the shaft and may not reach the walkers.
                 let foot = w.at(x, 0., (d + 0.03).min(OUT - 0.3));
-                let sunk = if low == BASE { low - 0.3 } else { low };
-                colonnette(&mut b.thin, foot, 0.15, [sunk, high], 5);
+                if low == BASE {
+                    colonnette(&mut b.thin, foot, 0.15, [low - 0.3, high], 5);
+                } else {
+                    hanging(&mut b.thin, foot, 0.15, [low + 0.4, high], 5);
+                }
             }
             let run = (high - low - 0.6).min(6.5);
             stain(&mut b.soot, w, u, [high - run, high], d);
@@ -682,7 +685,7 @@ fn main_portal(b: &mut Works) {
     let w = &front();
     let s = DOOR.half;
     let inner = DOOR.curve(0., 16);
-    let profile = orders(ORDERS, ORDER, PORCH, 77.9);
+    let profile = orders(ORDERS, ORDER, PORCH, FLOOR_END);
     sweep(&mut b.stone, w, &stilted(&inner, 0.), &profile);
     for i in 0..ORDERS {
         let d = PORCH - (ORDERS - i) as f32 * ORDER.y;
@@ -841,7 +844,7 @@ fn tympanum(b: &mut Works, w: &Wall, inner: &[Vec2]) {
         }
         m.brush(WARM);
         let soffit = [
-            vec2(0., 77.9),
+            vec2(0., FLOOR_END),
             vec2(0., 79.),
             vec2(0.34, 79.),
             vec2(0.34, D),
@@ -1252,7 +1255,7 @@ fn great_gable(b: &mut Works) {
             let u = beside(0., side, [x - 0.55, x + 0.55]);
             framed(b, w, u, [low, top], FIELD, false);
             let foot = w.at(side * (x + 0.6), 0., FIELD + 0.06);
-            colonnette(&mut b.thin, foot, 0.1, [low, top - 1.3], 5);
+            hanging(&mut b.thin, foot, 0.1, [low + 0.3, top - 1.3], 5);
         }
     }
     tabernacle(b, w, vec2(0., 52.7), FIELD, 7, 2.9);

@@ -12,6 +12,9 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 export DISPLAY="${DISPLAY:-:0}"
 export BEVY_ASSET_ROOT="$PWD"
+# The findings were measured in the level city. CATHEDRAL_CITY=terraces measures the
+# one that the game opens in.
+export CATHEDRAL_CITY="${CATHEDRAL_CITY:-level}"
 export CATHEDRAL_HEADLESS=1
 BIN=./target/release/cathedralbevy
 RUNS="${1:-3}"

@@ -66,7 +66,7 @@ clearance and checked connections. Invalid imported starts for mobile authored
 actors are corrected to nearby safe ground before the world is first shown;
 their jobs, rounds and destinations remain intact.
 
-`cathedral-headless --trace-motion` measures actual displacement and its
+`cathedral-headless --city level --trace-motion` measures actual displacement and its
 cause separately for generated and authored populations, including queues,
 hunger and the full present-population denominator. It uses 0.05-second
 watch-clock polls so movement, needs and calendar time advance consistently.

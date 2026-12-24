@@ -141,7 +141,7 @@ pub(super) fn circle(middle: Vec3, radius: f32, n: usize) -> Vec<Vec3> {
 
 /// One bay of ribbed vault over a rectangle, from the springing `y[0]` to the crown: four
 /// webs, two ribs from corner to corner, one along each ridge, and a boss.
-pub(super) fn bay(m: &mut Carving, x: Span, z: Span, y: Span, r: f32) {
+pub(super) fn bay(webs: &mut Carving, m: &mut Carving, x: Span, z: Span, y: Span, r: f32) {
     let crown = vec3((x[0] + x[1]) / 2., y[1], (z[0] + z[1]) / 2.);
     let eye = crown.with_y(y[0]);
     for px in x {
@@ -149,7 +149,7 @@ pub(super) fn bay(m: &mut Carving, x: Span, z: Span, y: Span, r: f32) {
             let corner = vec3(px, y[0], pz);
             let groin = leap(corner, crown);
             for middle in [vec3(px, y[1], crown.z), vec3(crown.x, y[1], pz)] {
-                web(m, &groin, &leap(corner, middle), eye);
+                web(webs, &groin, &leap(corner, middle), eye);
             }
             cord(m, &groin, r);
         }

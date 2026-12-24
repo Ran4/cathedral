@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.." || exit 1
 export DISPLAY="${DISPLAY:-:0}"
 xset s off -dpms 2>/dev/null # a blanked screen throttles the window to 1 fps
 export BEVY_ASSET_ROOT="$PWD"
+# The findings were measured in the level city. CATHEDRAL_CITY=terraces measures the
+# one that the game opens in.
+export CATHEDRAL_CITY="${CATHEDRAL_CITY:-level}"
 BIN=./target/release/cathedralbevy
 
 # Waypoints re-picked 2026-07 for the 0.7x city shrink (lore/places/

@@ -57,7 +57,7 @@ env -i HOME="$run" PATH=/usr/bin:/bin LANG=C.UTF-8 TMPDIR="$run/tmp" XDG_CACHE_H
     DISPLAY=:0 WINIT_UNIX_BACKEND=x11 WINIT_X11_SCALE_FACTOR=1 XDG_RUNTIME_DIR=/run/user/1000 \
     XAUTHORITY="${XAUTHORITY:-/home/ran/.Xauthority}" BEVY_ASSET_ROOT="$root" \
     ALSA_CONFIG_PATH=/dev/null PULSE_SERVER="unix:$run/no-audio" RUST_LOG='warn,cathedralbevy::city=info' \
-    CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_RES=1920x1080 \
+    CATHEDRAL_CITY=level CATHEDRAL_HEADLESS=1 CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE_RES=1920x1080 \
     CATHEDRAL_DRIVE_RESIDENT_EVIDENCE=1 CATHEDRAL_DRIVE_TIMEOUT=3000 \
     CATHEDRAL_DRIVE="$(cat drive.txt)" "${box[@]}" "$root/cathedralbevy" >game.log 2>&1 || {
         tail -18 game.log >&2

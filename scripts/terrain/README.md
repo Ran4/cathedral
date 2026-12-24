@@ -103,7 +103,8 @@ The streets of this city come last of all. Begin where the change is.
 **A house, or something else that stops a body, in both cities:**
 
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
-   `collision_footprints.json`.
+   `collision_footprints.json`. A house that a room was cut out of has a row in
+   `src/city/carved.rs` and is written whole, for that room is not on the streets.
 2. `uv run scripts/bake_navigation.py` makes the streets of the level city. That costs the
    saves of the level city too.
 3. `uv run scripts/bake_places.py`. Then set `route_node` in `shelters.json` by hand, for no

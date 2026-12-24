@@ -9,6 +9,8 @@ mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
 pub(crate) mod bread_board;
+#[cfg(test)]
+mod carved;
 pub(crate) mod cathedral;
 mod cats;
 mod crew;
@@ -19,6 +21,7 @@ mod footings;
 mod foundations;
 pub(crate) mod gate_fires;
 mod gates;
+pub(crate) mod gaunt;
 pub(crate) mod home_doors;
 mod ilvane;
 mod laundry;
@@ -42,6 +45,7 @@ mod rye;
 mod scold;
 mod shop_signs;
 mod shutters;
+mod sluice;
 mod smoke;
 mod spans;
 mod stair_lanterns;
@@ -186,6 +190,7 @@ impl Plugin for CityPlugin {
         dev_house::add_door_sync(app);
         dung_heap::install(app);
         fishing_rod::install(app);
+        gaunt::install(app);
         laundry::install(app);
         missing_hen::install(app);
         morris::install(app);
@@ -229,6 +234,12 @@ struct CityMeshes {
     curb_ring: Handle<Mesh>,
     stalls: market_stalls::StallMeshes,
 }
+
+/// How much glass and water mirror. They show the sky, but also the light in the shade
+/// (`weather/render.rs`), which comes from everywhere. With more than this an unlit window
+/// is blue at night and lighter than its wall, and the river is white by day.
+const GLASS_REFLECTANCE: f32 = 0.35;
+const WATER_REFLECTANCE: f32 = 0.25;
 
 #[derive(Clone)]
 struct CityMaterials {
@@ -555,6 +566,14 @@ fn build_city(
         &mut collision_world,
         &ground,
         &lift,
+    );
+    sluice::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        trial,
     );
     build_named_details(
         &mut commands,
@@ -937,7 +956,7 @@ fn create_materials(
                 base_color: Color::srgb(0.08, 0.10, 0.115),
                 emissive: LinearRgba::rgb(0.018, 0.021, 0.024),
                 perceptual_roughness: 0.28,
-                reflectance: 0.62,
+                reflectance: GLASS_REFLECTANCE,
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,
                 cull_mode: None,
@@ -1007,7 +1026,7 @@ fn create_materials(
             base_color: Color::srgba(0.12, 0.27, 0.30, 0.94),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             alpha_mode: AlphaMode::Blend,
             ..default()
         }),
@@ -1015,7 +1034,7 @@ fn create_materials(
             base_color: Color::srgb(0.12, 0.27, 0.30),
             metallic: 0.05,
             perceptual_roughness: 0.2,
-            reflectance: 0.62,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
         well_shaft: materials.add(StandardMaterial {
@@ -1033,7 +1052,7 @@ fn create_materials(
             emissive: LinearRgba::rgb(0.02, 0.05, 0.06),
             metallic: 0.15,
             perceptual_roughness: 0.08,
-            reflectance: 0.85,
+            reflectance: WATER_REFLECTANCE,
             ..default()
         }),
     }
@@ -1327,6 +1346,7 @@ fn build_buildings(
             .copied()
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
+        gaunt::wall_up(building, &mut openings);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
         let carved = ilvane::carves(&building.id);
         if carved {
@@ -1339,9 +1359,14 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        // The base is fieldstone, whatever the house is of.
-        if !carved {
-            foot.draw(&mut bases, &openings, house_stone(tint));
+        let cut = gaunt::cut(building, &openings);
+        let is_sluice = building.id == sluice::HOUSE;
+        if is_sluice {
+            sluice::keep_door(&mut openings);
+        } else if !carved {
+            // The base is fieldstone, whatever the house is of.
+            let openings = cut.as_ref().unwrap_or(&openings);
+            foot.draw(&mut bases, openings, house_stone(tint));
         }
         if building.id == "named_copp_shop" {
             let (edge, hatch) = tallage::HOIST_HATCH;
@@ -1367,6 +1392,8 @@ fn build_buildings(
                     .clone()
             }
             None if carved => building.polygon.clone(),
+            // Its walls and roofs are `sluice`'s own.
+            None if is_sluice => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1377,7 +1404,7 @@ fn build_buildings(
                     eave_y,
                     foot.plinth(),
                     tint,
-                    &openings,
+                    cut.as_ref().unwrap_or(&openings),
                 );
                 building.polygon.clone()
             }
@@ -1385,6 +1412,9 @@ fn build_buildings(
 
         // The Bellstand tower ends in an authored open belfry, not a gable.
         let roof_height = if building.id == "named_bellstand_tower" || carved {
+            0.0
+        } else if is_sluice {
+            chimney_anchors.extend(sluice::chimneys(trial));
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1489,14 +1519,18 @@ fn build_buildings(
             );
         }
         let solids = collision_world.trial_count();
-        add_footprint_colliders(
-            collision_world,
-            &building.polygon,
-            base_y + foot.depth(),
-            eave_y + roof_height,
-        );
-        if let Some(view) = trial {
-            collision_world.trial_lift(solids, view.town_lift(&building.id));
+        if is_sluice {
+            sluice::stand(collision_world, trial);
+        } else {
+            let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
+            let rise = |at: Vec2| ground(at) - lift(&building.id);
+            let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+                add_footprint_colliders(collision_world, &building.polygon, bottom, top);
+            }
+            if let Some(view) = trial {
+                collision_world.trial_lift(solids, view.town_lift(&building.id));
+            }
         }
         rendered += 1;
 
@@ -3585,7 +3619,6 @@ fn build_named_details(
     build_stone_house(commands, meshes, materials, collision_world, trial);
     build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_old_sluice_face(commands, meshes, materials, trial);
     build_charnel_door(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
@@ -4703,46 +4736,6 @@ fn build_parish_towers(
         collision_world.add_box(
             center + Vec3::new(-3.25, -6.7, -3.25),
             center + Vec3::new(3.25, 13.5, 3.25),
-        );
-    }
-}
-
-fn build_old_sluice_face(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    trial: Option<&terrain_trial::View>,
-) {
-    let at = Vec3::new;
-    let lift = trial.map_or(0., |view| view.town_lift("named_old_sluice"));
-    let at = |x: f32, y: f32, z: f32| at(x, y + lift, z);
-    let face_z = -405.86;
-    for x in [-226.5, -200.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.iron,
-            at(x, 3.4, face_z),
-            Vec3::new(16.0, 6.2, 0.18),
-            "Blocked dry arch of the Old Sluice",
-        );
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 7.0, face_z + 0.1),
-            Vec3::new(18.0, 1.0, 0.75),
-            "Old Sluice arch lintel",
-        );
-    }
-    for x in [-237.5, -213.5, -189.5] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            at(x, 3.5, face_z + 0.1),
-            Vec3::new(2.0, 7.0, 0.8),
-            "Old Sluice arch pier",
         );
     }
 }
@@ -9307,11 +9300,7 @@ mod tests {
     #[test]
     fn the_cut_collides_exactly_the_riser_and_the_bollards() {
         let collision = built_collision_world();
-        let built: Vec<Vec<[f32; 2]>> = collision
-            .solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI)
-            .into_iter()
-            .map(|poly| poly.into_iter().map(|point| [point.x, point.y]).collect())
-            .collect();
+        let built = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
         let committed: serde_json::Value =
             serde_json::from_str(include_str!("../../assets/world/collision_footprints.json"))
                 .expect("the committed collision export parses");
@@ -10709,7 +10698,8 @@ mod tests {
     /// towers, gatehouses, buildings, fixtures, bridge piers, the ropewalk). The
     /// navigation bake subtracts these, so the walkable surface is the true
     /// complement of the collision world. Overhead structures (the bridges, the
-    /// malt-house) are absent because their collider starts above head height.
+    /// malt-house) are absent because their collider starts above head height. A
+    /// house in `carved::CARVED` is written whole.
     ///
     /// Run when scene collision changes:
     ///   cargo test export_collision_footprints -- --ignored --nocapture
@@ -10719,11 +10709,7 @@ mod tests {
     #[ignore = "writes an asset; run manually when scene collision changes"]
     fn export_collision_footprints() {
         let collision = built_collision_world();
-        let footprints: Vec<Vec<[f32; 2]>> = collision
-            .solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI)
-            .into_iter()
-            .map(|poly| poly.into_iter().map(|p| [p.x, p.y]).collect())
-            .collect();
+        let footprints = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
         let doc = serde_json::json!({
             "walk_band": [WALK_BAND_LO, WALK_BAND_HI],
             "note": "XZ footprints of colliders overlapping the standing player's \
