@@ -10,8 +10,8 @@
 //! * [`lay`] gives the streets and the walls their real material once the city stands. The
 //!   ground is one surface: `street_ground.wgsl` asks a picture of the city what lies at each
 //!   place, so the stone goes on from the street to the houses. `walls.wgsl` has the patches,
-//!   the rain and the dirt, and the moss on the roofs. `scripts/gator` makes the pictures and can draw a street with the
-//!   same two shaders, without the game.
+//!   the rain and the dirt, and the moss on the roofs. `scripts/gator` makes the pictures and
+//!   can draw a street with the same two shaders, without the game.
 
 use super::{
     Building, CityMaterials, FacadeOpening, MeshData, OpeningKind, RoofKind, WallKind,
@@ -171,6 +171,8 @@ impl Look {
 pub(super) const EAVES_RUN_M: f32 = 1.1;
 const SILL_RUN_M: f32 = 1.7;
 const BESIDE_M: f32 = 0.12;
+/// `Drips::at` right below a sill.
+const RUN_MOST: f32 = 1.8;
 
 /// The sills that drip on one face of a wall: where each begins and ends along it, and how
 /// high it is.
@@ -199,28 +201,36 @@ impl Drips {
         self.0.iter().map(|[_, _, sill]| sill - SILL_RUN_M)
     }
 
-    /// The same along it, at a height, in order.
-    pub fn marks(&self, y: f32) -> Vec<f32> {
-        let wet = self.0.iter().filter(|[_, _, sill]| (*sill - SILL_RUN_M..*sill).contains(&y));
-        let mut marks: Vec<f32> = wet
-            .flat_map(|&[from, to, _]| [from - BESIDE_M, from, to, to + BESIDE_M])
-            .collect();
+    /// The runs that go over a piece of the wall with its middle at this height.
+    fn over(&self, middle: f32) -> impl Iterator<Item = &[f32; 3]> {
+        let runs = move |[_, _, sill]: &&[f32; 3]| (*sill - SILL_RUN_M..*sill).contains(&middle);
+        self.0.iter().filter(runs)
+    }
+
+    /// The same along it, in order: below every sill, and halfway to the next. That is two
+    /// pieces of wall to a window.
+    pub fn marks(&self, middle: f32) -> Vec<f32> {
+        let mut wet: Vec<_> = self.over(middle).copied().collect();
+        wet.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        let halfway = wet.windows(2).map(|pair| (pair[0][1] + pair[1][0]) * 0.5);
+        let mut marks: Vec<f32> = halfway.collect();
+        marks.extend(wet.iter().map(|[from, to, _]| (from + to) * 0.5));
         marks.sort_by(f32::total_cmp);
         marks
     }
 
-    /// How much runs down at a corner of a piece of the wall, from 0 to 1. The middle of the
-    /// piece says which side of a sill it is on: beside a window it is dry right to the sill.
+    /// How much runs down at a corner of a piece of the wall. The middle of the piece says
+    /// which side of a sill it is on: beside a window it is dry right to the sill. It is most
+    /// below the middle of the sill and goes on falling beside it and downwards, so that it
+    /// passes 0 just outside. The shader keeps what is between 0 and 1: a tongue that narrows
+    /// downwards. It falls evenly, or one would see the two triangles of each piece.
     pub fn at(&self, along: f32, y: f32, middle: f32) -> f32 {
         let run = |&[from, to, sill]: &[f32; 3]| {
-            if middle > sill {
-                return 0.0;
-            }
-            let beside = (from - along).max(along - to).max(0.0);
-            let side = (1.0 - beside / BESIDE_M).max(0.0);
-            0.95 * side * (1.0 - (sill - y) / SILL_RUN_M).clamp(0.0, 1.0)
+            let half = (to - from) * 0.5 + BESIDE_M;
+            let side = 1.0 - (along - (from + to) * 0.5).abs() / half;
+            RUN_MOST * (side - (sill - y) / SILL_RUN_M)
         };
-        self.0.iter().map(run).fold(0.0, f32::max)
+        self.over(middle).map(run).reduce(f32::max).unwrap_or(0.0)
     }
 }
 
@@ -329,7 +339,7 @@ impl Before {
             );
             for (colour, picture) in mesh.colors.iter_mut().zip(&mut mesh.uvs).skip(from) {
                 colour[3] = look.age;
-                // Whole tiles, so that the courses still end at the eaves.
+                // Only along the eaves, where the lowest course still ends.
                 picture[0] += look.shift.x;
             }
         }
@@ -342,34 +352,34 @@ impl Before {
 /// The picture of the timber has its grain upright. Turn it on every piece so that the grain
 /// goes the long way, and begin at another plank on each.
 fn along_the_grain(timber: &mut MeshData, from: usize) {
-    let mut done = HashSet::new();
-    let pieces: Vec<[u32; 3]> = timber
-        .indices
-        .chunks_exact(3)
-        .map(|t| [t[0], t[1], t[2]])
-        .filter(|t| t[0] as usize >= from)
-        .collect();
-    for corners in pieces {
+    // Both halves of a face have the diagonal between them, so all are looked at before the
+    // first is turned.
+    let mut turns = BTreeMap::new();
+    for t in timber.indices.chunks_exact(3) {
+        let corners = [t[0], t[1], t[2]];
+        if (corners[0] as usize) < from {
+            continue;
+        }
         let place = |i: u32| Vec3::from_array(timber.positions[i as usize]);
-        let sides = [(0, 1), (1, 2), (2, 0)].map(|(a, b)| (corners[a], corners[b]));
+        let picture = |i: u32| Vec2::from_array(timber.uvs[i as usize]);
         let long = |(a, b): (u32, u32)| place(a).distance_squared(place(b));
+        let sides = [(0, 1), (1, 2), (2, 0)].map(|(a, b)| (corners[a], corners[b]));
         let (a, b) = sides
             .into_iter()
             .max_by(|p, q| long(*p).total_cmp(&long(*q)))
             .unwrap();
-        let picture = |i: u32| Vec2::from_array(timber.uvs[i as usize]);
         let way = (picture(b) - picture(a)).abs();
-        // Both halves of a face begin with the same corner.
+        // Both begin with the same corner.
         let first = place(corners[0]);
         let plank = (first.x * 0.61 + first.y * 0.23 + first.z * 0.37).rem_euclid(1.0);
-        let turned = way.x > way.y;
         for corner in corners {
-            if done.insert(corner) {
-                let [u, v] = timber.uvs[corner as usize];
-                let [u, v] = if turned { [v, u] } else { [u, v] };
-                timber.uvs[corner as usize] = [u + plank, v + plank * 1.7];
-            }
+            turns.entry(corner).or_insert((way.x > way.y, plank));
         }
+    }
+    for (corner, (turned, plank)) in turns {
+        let [u, v] = timber.uvs[corner as usize];
+        let [u, v] = if turned { [v, u] } else { [u, v] };
+        timber.uvs[corner as usize] = [u + plank, v + plank * 1.7];
     }
 }
 
@@ -463,6 +473,7 @@ pub(super) struct Sources {
 }
 
 /// One of the materials of the houses.
+#[derive(Clone)]
 struct Face {
     source: Handle<StandardMaterial>,
     /// Of all that is built in it, the meshes that begin with this.
@@ -547,7 +558,7 @@ impl Sources {
 #[derive(Resource)]
 struct Streets {
     laid: Vec<(Handle<StandardMaterial>, Handle<Ground>, Dry)>,
-    houses: Vec<(Handle<StandardMaterial>, Handle<Walls>, Colour)>,
+    houses: Vec<(Face, Handle<Walls>)>,
     puddle: Handle<StandardMaterial>,
 }
 
@@ -698,7 +709,7 @@ fn lay(
                 weather: weather.clone(),
             },
         });
-        houses.push((face.source.clone(), material, face.dirt));
+        houses.push((face.clone(), material));
     }
 
     for (thing, material, name) in &drawn {
@@ -707,16 +718,16 @@ fn lay(
         let paving = |paving: &&Paving| {
             paving.source == material.0 && name.starts_with(paving.only)
         };
-        let face = |face: &Face| face.source == material.0 && name.starts_with(face.name);
+        let face = |(face, _): &&(Face, Handle<Walls>)| {
+            face.source == material.0 && name.starts_with(face.name)
+        };
         if let Some(paving) = sources.streets.iter().find(paving)
             && let Some((_, own, _)) = laid.iter().find(|(source, ..)| *source == paving.source)
         {
             thing
                 .remove::<MeshMaterial3d<StandardMaterial>>()
                 .insert(MeshMaterial3d(own.clone()));
-        } else if let Some(at) = sources.houses.iter().position(face)
-            && let Some((_, own, _)) = houses.get(at)
-        {
+        } else if let Some((_, own)) = houses.iter().find(face) {
             thing
                 .remove::<MeshMaterial3d<StandardMaterial>>()
                 .insert(MeshMaterial3d(own.clone()));
@@ -766,11 +777,11 @@ fn follow_the_weather(
         own.extension.now.y = dry.wetness(now);
         own.extension.now.z = puddle;
     }
-    for (source, own, dirt) in &streets.houses {
-        if changed.contains(&source.id())
-            && let (Some(now), Some(mut own)) = (standard.get(source), walls.get_mut(own))
+    for (face, own) in &streets.houses {
+        if changed.contains(&face.source.id())
+            && let (Some(now), Some(mut own)) = (standard.get(&face.source), walls.get_mut(own))
         {
-            own.base = soiled(now, *dirt);
+            own.base = soiled(now, face.dirt);
         }
     }
 }

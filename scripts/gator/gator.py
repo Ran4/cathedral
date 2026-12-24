@@ -65,7 +65,7 @@ def look(house):
 
 
 # How far down the water runs from the eaves and from a sill, and how far beside it.
-EAVES_RUN, SILL_RUN, BESIDE = 1.1, 1.7, 0.12
+EAVES_RUN, SILL_RUN, BESIDE, RUN_MOST = 1.1, 1.7, 0.12, 1.8
 
 
 def shift(a, d):
@@ -101,22 +101,22 @@ def plain_pieces(long, low, high, cuts):
 def wall_pieces(long, low, high, cuts, last):
     sills = [c for c in cuts if c[4] == "window" and c[2] > low + 0.05]
 
+    def over(middle):
+        return sorted(c for c in sills if c[2] - SILL_RUN < middle < c[2])
+
     def run(x, y, middle):
-        wet = 0.75 * min(1, max(0, 1 - (high - y) / EAVES_RUN)) if last else 0.0
-        for x0, x1, sill, _, _ in sills:
-            if middle < sill:
-                side = min(1, max(0, 1 - max(x0 - x, x - x1) / BESIDE))
-                wet = max(wet, 0.95 * side * max(0, 1 - (sill - y) / SILL_RUN))
-        return wet
+        wet = [RUN_MOST * (1 - abs(x - (x0 + x1) / 2) / ((x1 - x0) / 2 + BESIDE) - (sill - y) / SILL_RUN)
+               for x0, x1, sill, _, _ in over(middle)]
+        eaves = min(1, 1 - (high - y) / EAVES_RUN) if last else -1
+        return max(wet + [0.75 * eaves] if eaves >= 0 else wet, default=0.0)
 
     out = []
     for a, b in rows(low, high, cuts, [c[2] - SILL_RUN for c in sills] + ([high - EAVES_RUN] if last else [])):
         middle = (a + b) / 2
         here = sorted(c for c in cuts if c[2] <= middle <= c[3])
         marks = {0.0, long, *(x for c in here for x in c[:2])}
-        for x0, x1, sill, _, _ in sills:
-            if sill - SILL_RUN < middle < sill:
-                marks |= {min(long, max(0.0, x)) for x in (x0 - BESIDE, x0, x1, x1 + BESIDE)}
+        wet = over(middle)
+        marks |= {(c[0] + c[1]) / 2 for c in wet} | {(a_[1] + b_[0]) / 2 for a_, b_ in zip(wet, wet[1:])}
         marks = sorted(marks)
         for x0, x1 in zip(marks, marks[1:]):
             if x1 - x0 < 0.005 or any(c[0] - 1e-4 <= x0 and x1 <= c[1] + 1e-4 for c in here):

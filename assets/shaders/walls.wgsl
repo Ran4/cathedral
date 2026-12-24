@@ -109,7 +109,7 @@ fn fragment(
     var age = 0.5;
 #ifdef VERTEX_UVS_B
     high = in.uv_b.x;
-    run = in.uv_b.y;
+    run = clamp(in.uv_b.y, 0.0, 0.95);
 #endif
 #ifdef VERTEX_COLORS
     age = in.color.a;

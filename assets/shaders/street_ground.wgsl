@@ -120,7 +120,8 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     // Dirt gathers along the walls, in the gutter at the edge of the street and in hollows, and
     // wheels keep the middle of the street clean.
     let foot = 1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall);
-    var gutter = exp(-pow((side - 0.12) / 0.26, 2.0));
+    let from_edge = (side - 0.12) / 0.26;
+    var gutter = exp(-from_edge * from_edge);
     var rut = 0.0;
     var rut_lean = 0.0;
     var filth = 0.02 + 0.52 * foot + 0.60 * gutter + 0.85 * (broad - 0.5) + 0.75 * (middle - 0.5) + 0.35 * (fine - 0.5);

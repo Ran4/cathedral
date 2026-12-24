@@ -89,8 +89,12 @@ fn few_neighbours_are_washed_alike_and_the_town_is_darker_than_it_was() {
     assert!((0.13..0.21).contains(&mean), "{mean}");
     for (_, look) in &washed {
         assert!((0.07..0.36).contains(&light(look.wash)));
-        assert!((0.1..=1.0).contains(&look.age));
+        assert!((0.02..=1.0).contains(&look.age));
     }
+    // Every third house is looked after.
+    let kept = washed.iter().filter(|(_, look)| look.age < 0.17).count();
+    let share = kept as f32 / washed.len() as f32;
+    assert!((share - KEPT).abs() < 0.06, "{share}");
 }
 
 #[test]
@@ -104,22 +108,35 @@ fn the_rain_runs_from_every_sill_and_leaves_the_wall_whole() {
     let wanted = 36.0 * (6.0 - 0.65) - holes;
     assert!((area(&wall) - wanted).abs() < 0.01, "{} {wanted}", area(&wall));
 
-    // The pieces that meet at a place can say different things. The wettest counts.
+    // What the shader gets at a place on the face with the windows, and how it takes it.
     let run = |x: f32, y: f32| {
-        let here = wall.positions.iter().zip(&wall.uvs_b).filter(|(p, _)| {
-            p[2].abs() < 1e-4 && (p[0] - x).abs() < 1e-3 && (p[1] - y).abs() < 1e-3
+        let at = Vec2::new(x, y);
+        let on_it = wall.indices.chunks_exact(3).find_map(|t| {
+            let place = |k: usize| Vec3::from_array(wall.positions[t[k] as usize]);
+            let [a, b, c] = [place(0), place(1), place(2)];
+            if [a, b, c].iter().any(|p| p.z.abs() > 1e-4) {
+                return None;
+            }
+            let whole = (b - a).truncate().perp_dot((c - a).truncate());
+            let part = |p: Vec3, q: Vec3| (p.truncate() - at).perp_dot(q.truncate() - at) / whole;
+            let shares = [part(b, c), part(c, a), part(a, b)];
+            let wet = |k: usize| wall.uvs_b[t[k] as usize][1] * shares[k];
+            let inside = shares.iter().all(|share| *share >= -1e-4);
+            inside.then(|| (0..3).map(wet).sum::<f32>())
         });
-        here.map(|(_, wet)| wet[1]).reduce(f32::max)
+        on_it.unwrap().clamp(0.0, 0.95)
     };
     let sill = 4.0 - 0.7;
-    for x in [2.5, 3.5, 6.5, 7.5] {
-        // Under the sill it is as wet as it gets, and at the end of the run and beside it dry.
-        assert!(run(x, sill).is_some_and(|wet| wet > 0.9), "{x}");
-        assert!(run(x, sill - SILL_RUN_M).is_some_and(|wet| wet < 0.01), "{x}");
+    for middle in [3.0, 7.0] {
+        // Under the sill it is as wet as it gets. It is dry beside it and at the end of the run.
+        assert!(run(middle, sill - 0.05) > 0.9);
+        assert!(run(middle, sill - 0.9) > 0.5);
+        assert!(run(middle, sill - SILL_RUN_M + 0.02) < 0.05);
+        for beside in [-0.5 - BESIDE_M - 0.02, 0.5 + BESIDE_M + 0.02] {
+            assert!(run(middle + beside, sill - 0.05) < 0.01);
+        }
     }
-    for x in [2.5 - BESIDE_M, 3.5 + BESIDE_M] {
-        assert!(run(x, sill).is_some_and(|wet| wet < 0.01), "{x}");
-    }
+    assert_eq!(run(5.0, sill - 0.05), 0.0);
     // Beside a window the wall is dry right to the sill.
     let above = wall.indices.chunks_exact(3).filter(|t| {
         let heights = [t[0], t[1], t[2]].map(|i| wall.positions[i as usize][1]);
@@ -181,7 +198,7 @@ fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
             assert_eq!(now[3], look.age);
             assert!((now[1] / before[1] - look.wash[1] / tint[1]).abs() < 1e-3);
             assert_eq!(high, plaster.positions[corner][1]);
-            assert!((0.0..=0.95).contains(&run), "{run}");
+            assert!(run.is_finite() && run <= RUN_MOST, "{run}");
         }
         // Rain comes off the eaves, whatever the wall under them has.
         let top = (from..plaster.positions.len())
@@ -209,6 +226,10 @@ fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
         if long(&(a, b)) > 1.0 {
             along += usize::from(way.y > way.x);
             across += usize::from(way.y <= way.x);
+            // The longest side is the diagonal. The shortest lies across the grain.
+            let (c, d) = *sides.iter().min_by(|p, q| long(p).total_cmp(&long(q))).unwrap();
+            let over = (picture(d) - picture(c)).abs();
+            across += usize::from(over.y > over.x);
         }
     }
     assert!(along > 200, "{along}");
@@ -240,8 +261,8 @@ fn walls_know_their_street(mut app: App) {
         assert_eq!(seconds.len(), mesh.count_vertices(), "{name}");
         for ([high, run], [.., age]) in seconds.iter().zip(colours) {
             assert!((-6.0..40.0).contains(high), "{name}: {high}");
-            assert!((0.0..=0.95).contains(run), "{name}: {run}");
-            assert!((0.1..=1.0).contains(age), "{name}: {age}");
+            assert!(run.is_finite() && *run <= RUN_MOST, "{name}: {run}");
+            assert!((0.02..=1.0).contains(age), "{name}: {age}");
             corners += 1;
             low += usize::from(high.abs() < 0.6);
             wet += usize::from(*run > 0.9);
@@ -395,7 +416,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 6], CityMaterials) {
+fn laid() -> (App, [Entity; 7], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -420,6 +441,7 @@ fn laid() -> (App, [Entity; 6], CityMaterials) {
         ("Ombreval ground [0,0]", &city.ground),
         ("The dry Cut [0,0]", &city.dry_cut),
         ("Country wheel tracks [0,0]", &city.dry_cut),
+        ("Clay-tiled roofs [0,0]", &city.terracotta),
     ]
     .map(|(name, material)| {
         world
@@ -432,7 +454,7 @@ fn laid() -> (App, [Entity; 6], CityMaterials) {
 
 #[test]
 fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
-    let (app, [street, house, thing, soil, cut, tracks], _) = laid();
+    let (app, [street, house, thing, soil, cut, tracks, roof], _) = laid();
     let world = app.world();
     let old = |entity| world.get::<MeshMaterial3d<StandardMaterial>>(entity).is_some();
     let kind = |entity| {
@@ -445,7 +467,13 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     assert_eq!(kind(soil), Some(Laid::Asked as u8 as f32));
     assert_eq!(kind(cut), Some(Laid::Cut as u8 as f32));
     assert!(old(tracks) && kind(tracks).is_none());
-    assert!(world.get::<MeshMaterial3d<Walls>>(house).is_some());
+    let washed = |entity| {
+        let own = world.get::<MeshMaterial3d<Walls>>(entity).unwrap();
+        world.resource::<Assets<Walls>>().get(&own.0).unwrap().extension.washed
+    };
+    // The wash comes off a wall and moss grows on a roof.
+    assert_eq!(washed(house), Vec4::X);
+    assert_eq!(washed(roof), Vec4::Y);
     assert!(!old(street) && !old(house) && !old(soil));
     assert!(old(thing) && world.get::<MeshMaterial3d<Walls>>(thing).is_none());
 }
