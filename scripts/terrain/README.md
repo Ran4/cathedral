@@ -40,6 +40,9 @@ raw["hojd"] = base64.b85encode(zlib.compress(cells.tobytes(), 9)).decode()
 json.dump(raw, open(path, "w"))
 ```
 
+Then make the ground anew there, as below. `--check` sees the walls and the places in
+`readings.tsv`, not every cell, so it can pass though the ground is still the old one.
+
 ```sh
 uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design
 uv run --script scripts/terrain/make_city_ground.py scripts/terrain/design --check
