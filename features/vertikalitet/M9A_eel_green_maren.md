@@ -36,7 +36,7 @@ Grundplanen är 45 × 62 m, för stor för en låg sockenkyrka. Därför står e
 * **Kyrkogården** kan spelaren gå in på genom stigluckan. Ingen annan går dit.
 * **Solider:** kyrkan räknas som urholkad i `src/city/carved.rs`. Grindens och förstukvistens stolpar står utanför planen och ställs dit efter att gångnätet är räknat, som i `ilvane::stand`.
 * **Två gallerier** som låg osynliga inne i det gamla huset byggs inte längre.
-* **Regnet:** `src/weather/cover.rs` räknar hela grundplanen som tak. Ett förslag ligger hos `bild` (leverans 625).
+* **Regnet** faller på kyrkogården och inte på dem som står vid norra porten eller i stigluckan (`src/weather/cover.rs`, leverans 625 och 635). Ändras kyrkans rutor, porten eller grinden måste samma tal ändras där.
 * **Kod:** `src/city/maren.rs` och `src/city/maren/`. Stenen är Ilvanes och teglet stadens, så inga nya texturer behövs.
 
 ## Steg 2 · Maren's Green
