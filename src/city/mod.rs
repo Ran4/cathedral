@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+pub(crate) mod bell_square;
 mod bellfoot_light;
 mod bellfoot_wait;
 pub(crate) use bellfoot_wait::configure_waiting_ground;
@@ -478,8 +479,16 @@ fn build_city(
     water::drips::spawn(&mut commands, &mut meshes, &plan, &wet);
     let masonry = coswald::Stuff::new(&asset_server, &mut materials);
     let bridge = tally::Stuff::new(&asset_server, &mut materials);
+    let bells = bell_square::Stuff::new(&asset_server, &mut materials, &masonry);
     let chandlery = wickmarket::Stuff::new(&asset_server, &mut materials);
-    let reactive = reactive_materials(&city_materials, &masonry, &bridge, &chandlery, &materials);
+    let reactive = reactive_materials(
+        &city_materials,
+        &masonry,
+        &bridge,
+        &bells,
+        &chandlery,
+        &materials,
+    );
     commands.insert_resource(reactive);
     commands.insert_resource(gator::Sources::of(&city_materials));
 
@@ -614,6 +623,7 @@ fn build_city(
         &bridge,
         trial,
     );
+    bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
     build_named_details(
         &mut commands,
         &city_meshes,
@@ -656,6 +666,7 @@ fn build_city(
         &mut meshes,
         &city_meshes,
         &city_materials,
+        &bells,
         &mut collision_world,
         trial,
     );
@@ -839,6 +850,7 @@ fn reactive_materials(
     city: &CityMaterials,
     masonry: &coswald::Stuff,
     bridge: &tally::Stuff,
+    bells: &bell_square::Stuff,
     chandlery: &wickmarket::Stuff,
     materials: &Assets<StandardMaterial>,
 ) -> WeatherReactiveMaterials {
@@ -861,6 +873,7 @@ fn reactive_materials(
         .into_iter()
         .chain(masonry.wet())
         .chain(bridge.wet())
+        .chain(bells.wet())
         .chain(chandlery.wet()),
     );
     let waters = [&city.water, &city.river, &city.well_water, &masonry.mud];
@@ -1440,7 +1453,8 @@ fn build_buildings(
         let cut = gaunt::cut(building, &openings);
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
-        if is_sluice {
+        let is_tower = building.id == bell_square::HOUSE;
+        if is_sluice || is_tower {
             sluice::keep_door(&mut openings);
         } else if !carved {
             // The base is fieldstone, whatever the house is of.
@@ -1471,8 +1485,8 @@ fn build_buildings(
                     .clone()
             }
             None if carved => building.polygon.clone(),
-            // Their walls and roofs are `sluice`'s and `tally`'s own.
-            None if is_sluice || is_tally => building.polygon.clone(),
+            // Their walls and roofs are `sluice`'s, `tally`'s and `bell_square`'s own.
+            None if is_sluice || is_tally || is_tower => building.polygon.clone(),
             None => {
                 add_building_walls(
                     &mut walls,
@@ -1489,8 +1503,10 @@ fn build_buildings(
             }
         };
 
-        // The Bellstand tower ends in an authored open belfry, not a gable.
-        let roof_height = if building.id == "named_bellstand_tower" || carved {
+        let roof_height = if carved {
+            0.0
+        } else if is_tower {
+            chimney_anchors.extend(bell_square::chimneys());
             0.0
         } else if is_sluice {
             chimney_anchors.extend(sluice::chimneys(trial));
@@ -1616,6 +1632,8 @@ fn build_buildings(
             sluice::stand(collision_world, trial);
         } else if is_tally {
             tally::stand(collision_world, trial);
+        } else if is_tower {
+            bell_square::stand(collision_world, trial);
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
@@ -2193,9 +2211,8 @@ fn building_verticals(building: &Building) -> (f32, f32) {
     }
 
     let eave = match building.id.as_str() {
-        // The stone shaft only: the open belfry, bell, and spire that crown it
-        // are authored in `build_bellstand_belfry`.
-        "named_bellstand_tower" => 23.5,
+        // The block of the plan, up to the floor of the bell. `bell_square` builds the tower.
+        bell_square::HOUSE => 23.5,
         "named_old_sluice" => 12.5,
         "named_saint_marens" => 11.2,
         id if id.starts_with("gate_") => {
@@ -3573,24 +3590,14 @@ fn build_fixtures(
                     1.2,
                 );
             }
-            "platform" => {
-                spawn_rotated_box_named(
-                    commands,
-                    meshes,
-                    &materials.limestone,
-                    position + Vec3::Y * 0.4,
-                    Vec3::new(fixture.size[0], 0.8, fixture.size[1]),
-                    angle,
-                    name,
-                );
-                add_rotated_box_collider(
-                    collision_world,
-                    position,
-                    Vec2::from_array(fixture.size),
-                    angle,
-                    0.8,
-                );
-            }
+            // The platform of the crier. Its boards and the rest of its solids are `bell_square`'s.
+            "platform" => add_rotated_box_collider(
+                collision_world,
+                position,
+                Vec2::from_array(fixture.size),
+                angle,
+                bell_square::STEP_M,
+            ),
             // `tally` builds it, a few steps from its place in the plan.
             "weighbeam" => trade_props::keep_assets(commands, meshes, materials),
             "tracing" => spawn_rotated_box_named(
@@ -3713,7 +3720,6 @@ fn build_named_details(
     trial: Option<&terrain_trial::View>,
 ) {
     north_tower::spawn(commands, mesh_assets, materials, trial);
-    build_bellstand_belfry(commands, meshes, materials, collision_world, trial);
     build_stone_house(commands, meshes, materials, collision_world, trial);
     build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
@@ -4092,194 +4098,6 @@ fn spawn_bell(
     );
 }
 
-/// The open bell stage crowning the Bellstand tower: piers, parapet,
-/// entablature, corner pinnacles and a slate spire — the silhouette
-/// `the_bellstand_001.png` promises. The stage floor is walkable.
-/// The swinging bell and its lantern are fitted by `scold::spawn`.
-fn build_bellstand_belfry(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    collision_world: &mut CollisionWorld,
-    trial: Option<&terrain_trial::View>,
-) {
-    let center = Vec2::new(44.8, -189.0);
-    let (half_x, half_z) = (11.0, 12.5);
-    let floor_y = 23.5;
-    let stage_top = 31.2;
-    let [floor_y, stage_top] = {
-        let lift = trial.map_or(0., |view| view.town_lift("named_bellstand_tower"));
-        [floor_y + lift, stage_top + lift]
-    };
-
-    // Stage floor caps the shaft; you can land and stand on it.
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.limestone,
-        Vec3::new(center.x, floor_y + 0.25, center.y),
-        Vec3::new(half_x * 2.0, 0.5, half_z * 2.0),
-        "Bellstand stage floor",
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y - half_z),
-        Vec3::new(center.x + half_x, floor_y + 0.5, center.y + half_z),
-    );
-
-    // Corner and mid-face piers carry the entablature.
-    let pier_height = stage_top - floor_y;
-    let pier_y = floor_y + pier_height * 0.5;
-    let corner_inset = 1.1;
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            let position = Vec3::new(
-                center.x + sx * (half_x - corner_inset),
-                pier_y,
-                center.y + sz * (half_z - corner_inset),
-            );
-            spawn_box_named(
-                commands,
-                meshes,
-                &materials.limestone,
-                position,
-                Vec3::new(1.8, pier_height, 1.8),
-                "Bellstand corner pier",
-            );
-            collision_world.add_box(
-                position - Vec3::new(0.9, pier_height * 0.5, 0.9),
-                position + Vec3::new(0.9, pier_height * 0.5, 0.9),
-            );
-        }
-    }
-    for sz in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x, pier_y, center.y + sz * (half_z - 0.8)),
-            Vec3::new(1.5, pier_height, 1.6),
-            "Bellstand mid pier",
-        );
-    }
-    for sx in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x + sx * (half_x - 0.8), pier_y, center.y),
-            Vec3::new(1.6, pier_height, 1.5),
-            "Bellstand mid pier",
-        );
-    }
-
-    // Waist-high parapet between the piers.
-    for sz in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x, floor_y + 1.0, center.y + sz * (half_z - 0.55)),
-            Vec3::new(half_x * 2.0 - 1.4, 1.1, 0.5),
-            "Bellstand parapet",
-        );
-    }
-    for sx in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x + sx * (half_x - 0.55), floor_y + 1.0, center.y),
-            Vec3::new(0.5, 1.1, half_z * 2.0 - 1.4),
-            "Bellstand parapet",
-        );
-    }
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y - half_z),
-        Vec3::new(center.x + half_x, floor_y + 1.55, center.y - half_z + 0.6),
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y + half_z - 0.6),
-        Vec3::new(center.x + half_x, floor_y + 1.55, center.y + half_z),
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - half_x, floor_y, center.y - half_z),
-        Vec3::new(center.x - half_x + 0.6, floor_y + 1.55, center.y + half_z),
-    );
-    collision_world.add_box(
-        Vec3::new(center.x + half_x - 0.6, floor_y, center.y - half_z),
-        Vec3::new(center.x + half_x, floor_y + 1.55, center.y + half_z),
-    );
-
-    // Entablature ring above the arcade.
-    for sz in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x, stage_top + 0.5, center.y + sz * (half_z - 0.7)),
-            Vec3::new(half_x * 2.0 + 0.7, 1.0, 1.7),
-            "Bellstand entablature",
-        );
-    }
-    for sx in [-1.0, 1.0] {
-        spawn_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            Vec3::new(center.x + sx * (half_x - 0.7), stage_top + 0.5, center.y),
-            Vec3::new(1.7, 1.0, half_z * 2.0 + 0.7),
-            "Bellstand entablature",
-        );
-    }
-    // Corner pinnacles for the skyline.
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            spawn_mesh_named(
-                commands,
-                &meshes.pyramid,
-                &materials.slate,
-                Transform::from_xyz(
-                    center.x + sx * (half_x - corner_inset),
-                    stage_top + 1.9,
-                    center.y + sz * (half_z - corner_inset),
-                )
-                .with_scale(Vec3::new(1.5, 1.8, 1.5)),
-                "Bellstand pinnacle",
-            );
-        }
-    }
-
-    // Slate spire and finial. The spire closes the ring from inside and leaves
-    // the corners to the pinnacles.
-    spawn_mesh_named(
-        commands,
-        &meshes.pyramid,
-        &materials.slate,
-        Transform::from_xyz(center.x, stage_top + 1.0 + 4.5, center.y)
-            .with_scale(Vec3::new(13.6, 9.0, 15.7)),
-        "Bellstand spire",
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - 7.0, stage_top + 1.0, center.y - 8.0),
-        Vec3::new(center.x + 7.0, stage_top + 8.0, center.y + 8.0),
-    );
-    spawn_cylinder(
-        commands,
-        meshes,
-        &materials.bronze,
-        Vec3::new(center.x, stage_top + 10.6, center.y),
-        0.07,
-        2.6,
-    );
-    spawn_mesh_named(
-        commands,
-        &meshes.sphere,
-        &materials.bronze,
-        Transform::from_xyz(center.x, stage_top + 12.0, center.y).with_scale(Vec3::splat(0.38)),
-        "Bellstand finial",
-    );
-}
-
 /// Only opaque decks and return treads hide a projected name.
 /// Keep this separate from interaction, focus and the weather raster.
 pub(crate) fn walk_hides_name(eye: Vec3, anchor: Vec3) -> bool {
@@ -4307,6 +4125,7 @@ fn build_bellfoot_passage(
     meshes: &mut Assets<Mesh>,
     city_meshes: &CityMeshes,
     materials: &CityMaterials,
+    bells: &bell_square::Stuff,
     collision_world: &mut CollisionWorld,
     trial: Option<&terrain_trial::View>,
 ) {
@@ -4654,13 +4473,12 @@ fn build_bellfoot_passage(
     }
 
     // --- Commit the batches ----------------------------------------------
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.limestone,
-        stone,
-        "Bellfoot masonry",
-    );
+    commands.spawn((
+        Name::new("Bellfoot masonry"),
+        Mesh3d(meshes.add(bell_square::porch(stone))),
+        MeshMaterial3d(bells.stone.clone()),
+        Transform::default(),
+    ));
     spawn_batch(
         commands,
         meshes,
@@ -9437,6 +9255,7 @@ mod tests {
         // The Tallage comes last: it puts two stands back where they were in the list.
         let built = wickmarket::tests::before_the_work(built, &committed);
         let built = tally::tests::before_the_bridge(built, &committed);
+        let built = bell_square::tests::before_the_crier(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),
@@ -11630,9 +11449,10 @@ mod tests {
             let city = create_materials(server, &mut materials, &mut Assets::default());
             let masonry = coswald::Stuff::new(server, &mut materials);
             let bridge = tally::Stuff::new(server, &mut materials);
+            let bells = bell_square::Stuff::new(server, &mut materials, &masonry);
             let chandlery = wickmarket::Stuff::new(server, &mut materials);
             let reactive =
-                reactive_materials(&city, &masonry, &bridge, &chandlery, &materials);
+                reactive_materials(&city, &masonry, &bridge, &bells, &chandlery, &materials);
             world.insert_resource(reactive);
             city
         });

@@ -1,15 +1,15 @@
 use super::*;
 use crate::{
     city::{
-        carved::Footprints, create_materials, plan, point_in_polygon, reactive_materials,
-        segment_distance_squared,
+        bell_square, carved::Footprints, create_materials, pack::Solid, plan, point_in_polygon,
+        reactive_materials, segment_distance_squared,
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
     ground::City,
     smart_actors::WorldClockState,
     weather::{WeatherPlugin, WeatherSettings},
 };
-use bevy::time::TimeUpdateStrategy;
+use bevy::{image::ImageLoaderSettings, time::TimeUpdateStrategy};
 use cathedral_sim::{
     Dog, NavData,
     dogs::{seed_pack, step_dogs},
@@ -181,8 +181,9 @@ fn the_puddles_mirror_the_day_and_not_the_night() {
         let city = create_materials(server, &mut materials, &mut Assets::default());
         let stuff = Stuff::new(server, &mut materials);
         let bridge = crate::city::tally::Stuff::new(server, &mut materials);
+        let bells = bell_square::Stuff::new(server, &mut materials, &stuff);
         let chandlery = crate::city::wickmarket::Stuff::new(server, &mut materials);
-        let reactive = reactive_materials(&city, &stuff, &bridge, &chandlery, &materials);
+        let reactive = reactive_materials(&city, &stuff, &bridge, &bells, &chandlery, &materials);
         world.insert_resource(reactive);
         stuff.mud
     });
