@@ -863,7 +863,7 @@ pub(super) fn stone(walls: &mut [TerraceWall], town: &Town) -> Stone {
 }
 
 /// The walls of the terraced city. `ground` is its streets and squares, with the steps
-/// between the terraces.
+/// between the terraces. It gives the heads of the posts back, for the lanterns.
 pub(in crate::city) fn build(
     commands: &mut Commands,
     assets: &mut Assets<Mesh>,
@@ -871,7 +871,7 @@ pub(in crate::city) fn build(
     collision: &mut CollisionWorld,
     plan: &CityPlan,
     ground: Shared,
-) {
+) -> Vec<Vec3> {
     let houses = houses(plan);
     let mut walls = walls(terrain::walls(), &houses);
     let stairs = terrain::stairs();
@@ -895,5 +895,7 @@ pub(in crate::city) fn build(
         stone.floors.len(),
         stone.solids.len()
     );
+    let heads = stone.heads();
     stone.show(commands, assets, materials, "Terrace");
+    heads
 }

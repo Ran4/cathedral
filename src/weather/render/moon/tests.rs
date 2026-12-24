@@ -1,5 +1,5 @@
 use super::{
-    super::{DAY_SHADE, NIGHT_SHADE},
+    super::{DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, shade_light},
     *,
 };
 use crate::{
@@ -359,16 +359,100 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
             );
             let sky = app.world().resource::<GlobalAmbientLight>().brightness;
             assert!(sky <= 110.0, "others read this as the sky, {hour}: {sky}");
+            assert!(level < 1.02 * DUSK_SHADE, "{name} {hour}: {level}");
+            // The clouds do not light the streets of the day.
+            let day = (8.0..=17.0).contains(&hour);
+            assert!(!day || level < 1.05 * DAY_SHADE, "{name} {hour}: {level}");
             if name == "clear" {
-                assert!(level < 1.1 * DAY_SHADE, "{hour}: {level}");
-                // From noon on it only gets darker, and never at one stroke.
-                if hour > 12.0 {
-                    assert!(level < last + 1.0 && level > 0.8 * last, "{hour}: {level}");
+                // It never comes or goes at one stroke.
+                let change = level / last;
+                let slow = (0.85..1.15).contains(&change);
+                assert!(quarter == 0 || slow, "{hour}: {change}");
+                // The sun is off the streets, and there is no moon before nine.
+                if (19.0..=20.25).contains(&hour) {
+                    assert!(level > 0.95 * DUSK_SHADE, "{hour}: {level}");
                 }
                 last = level;
             }
         }
     }
+}
+
+/// From seven in the evening the streets are never darker than under the full moon at ten:
+/// the mean of what lies in its light and of what lies in the shade beside that.
+#[test]
+fn the_dusk_is_no_darker_than_the_night_after_it() {
+    let sky = SmoothedWeather::default();
+    let street = |hour: f64| {
+        let clock = clock(2, hour);
+        let lit = ((clock.brightness - 0.05) / 0.95) as f32;
+        let shade = shade_light(clock.fraction as f32, lit, lit, 0.0).luminance();
+        let moon = Moon::at(clock, &sky).map_or(0.0, |moon| {
+            FULL_MOON_LUX * moon.strength * moon.direction.y / std::f32::consts::PI
+        });
+        shade + 0.5 * moon
+    };
+    let night = street(22.0);
+    assert!(night > 1.4 * NIGHT_SHADE, "{night}");
+    for minute in 0..180 {
+        let level = street(19.0 + f64::from(minute) / 60.0);
+        assert!(level > 0.98 * night, "{minute} min after seven: {level}");
+    }
+}
+
+/// Beside the lamps of a room, whoever stands there would shine blue. The light goes slowly
+/// for who walks in through the west door, and at once for who is set down inside.
+#[test]
+fn the_light_of_the_night_stays_in_the_street() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            250,
+        )))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .add_plugins(WeatherPlugin::new(WeatherSettings {
+            volumetric_fog: false,
+            quality: "low".into(),
+            ..default()
+        }));
+    let camera = app
+        .world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let at = |app: &mut App, z: f32| {
+        let eye = GlobalTransform::from_translation(Vec3::new(0.0, 1.6, z));
+        app.world_mut().entity_mut(camera).insert(eye);
+        app.update();
+        in_the_shade(app).luminance()
+    };
+    let alike = |a: f32, b: f32| (a / b - 1.0).abs() < 0.02;
+
+    app.insert_resource(clock(16, 23.0));
+    let street = at(&mut app, 90.0);
+    assert!(alike(street, NIGHT_SHADE), "{street}");
+    let mut room = street;
+    for step in 1..=15 {
+        let level = at(&mut app, 90.0 - 2.0 * step as f32);
+        assert!(level < room + 1.0 && level > 0.6 * room, "{step}: {level}");
+        room = level;
+    }
+    assert!(alike(room, INDOORS * street), "{room}");
+    let out = at(&mut app, 200.0);
+    assert!(alike(out, street), "{out}");
+    let back = at(&mut app, 60.0);
+    assert!(alike(back, room), "{back}");
+
+    // By day a room is as light as the shade in the street.
+    app.insert_resource(clock(17, 12.0));
+    let [inside, outside] = [60.0, 200.0].map(|z| at(&mut app, z));
+    assert!(alike(inside, outside), "{inside} {outside}");
 }
 
 #[test]
