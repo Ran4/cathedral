@@ -100,7 +100,8 @@ Actions (each fires ~0.5 s after the previous):
   material in the city can be drawn: a second or two, and longer the first time a
   new version runs. The clock and the people stand still behind it, and the player
   cannot move. Without `wait-online` first, a `shot` shows the picture. The
-  `[opening]` line in `logs.jsonl` says how long it was up.
+  `[opening]` lines in `logs.jsonl` say in which frame it could first be drawn and how
+  long it was up.
 - `seed-fact <fact_id> [-> <ward>]` — tell the player an authored `facts.json`
   row so its receipt can be read without waiting for the city's next event.
   Without a ward it comes at one remove from a nearby mouth when one is
