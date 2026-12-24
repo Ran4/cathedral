@@ -149,6 +149,8 @@ impl Habit {
     ) {
         if self.active() {
             self.blend = 0.0;
+            // Hands let go hang loose, and that is halfway between a stance and a prayer.
+            self.prayer = self.prayer.min(0.5);
             for palm in [rig.left_palm, rig.right_palm] {
                 if let Ok(mut hand) = parts.get_mut(palm) {
                     hand.rotation = Quat::IDENTITY;
@@ -204,7 +206,7 @@ impl Habit {
         };
         let before = (self.prayer, self.blend);
         self.prayer = move_toward(self.prayer, toward, dt / FOLD_SECONDS);
-        if self.prayer <= 0.5 {
+        if self.prayer <= 0.5 || !self.hands_free {
             self.release(rig, parts);
         } else {
             self.blend = 1.0;
