@@ -291,7 +291,7 @@ impl Stuff {
                 reflectance: 0.25,
                 ..default()
             }),
-            // Kettles under their soot. The iron of the city is smoother, and blue from the evening sky.
+            // Kettles under their soot. The iron of the city is smoother, and blue in the evening.
             iron: materials.add(StandardMaterial {
                 base_color: Color::linear_rgb(0.016, 0.0125, 0.010),
                 perceptual_roughness: 0.85,

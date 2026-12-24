@@ -280,7 +280,8 @@ def row_south(k):
                 # behind lie in it. In the plane of the wall the two would flicker.
                 out = 0.03 if z1 == 0.0 else -0.03
                 left, right = x0 - out * (x0 == 0.0), x1 + out * (x1 == w)
-                k.block(f, (left, right), (y, y + h - 0.006), (z0 + 0.003, z1 - 0.003 + r.uniform(-0.012, 0.012)), base, 0.022, spread=0.14, skip="b")
+                # They reach into each other, or one would see through the joints from close by.
+                k.block(f, (left, right), (y, y + h + 0.016), (z0 + 0.003, z1 - 0.003 + r.uniform(-0.012, 0.012)), base, 0.022, spread=0.14, skip="" if z1 == 0.0 else "b")
                 y += h
         k.solid(f, (x0, x1), (back, 0.0), (-0.4, 3.05))
     for a, b in ((-0.03, 0.0), (w, w + 0.03)):

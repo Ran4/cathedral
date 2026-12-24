@@ -81,8 +81,9 @@ def build(k):
     span = z1 - z0
     k.gable_roof(side.on(0, 0, wide), (0, span), (-wide, 0), eave, rise, 0.42, 0.10, MOSS, barge=False)
     top = lambda x: max(0.0, rise * (1 - abs(x - span / 2) / (span / 2)))
-    k.panel(side.on(0, eave, wide), span, rise, (), UMBER * 0.95, top)
-    k.panel(side.on(span, eave, 0, turn=180), span, rise, (), UMBER * 0.95, top)
+    for end in (side.on(0, 0, wide), side.on(span, 0, 0, turn=180)):
+        k.panel(end.on(0, y, 0), span, high, (), UMBER * 0.95)
+        k.panel(end.on(0, eave, 0), span, rise, (), UMBER * 0.95, top)
     # The gable over the arch, with the great candle of the guild.
     c = n.on(wide / 2 - 2.2, eave, 0.02)
     k.frame_wall(c, 4.4, 1.5, [(2.2, 1.7, 0.3, 1.3)], OAK, CREAM * 0.9, lit=1.0, shutters=0)
@@ -96,8 +97,8 @@ def build(k):
     k.solid(at(WEST, SOUTH), (0, wide), (-deep - 0.5, 0.3), (3.6, eave + 1.2))
     # Lanterns: two under the vault and one on a long iron arm at the corner, with its ladder.
     # Those that hang high shine stronger. The low ones would bleach the faces beside them.
-    k.lamp(at(-20.0, 280.3, y=3.45), 0.24, strong=2.2)
-    k.lamp(at(-13.7, 282.4, y=3.45), 0.24, strong=2.2)
+    k.lamp(at(-20.0, 280.3, y=3.45), 0.24, strong=1.5)
+    k.lamp(at(-13.7, 282.4, y=3.45), 0.24, strong=1.5)
     arm = at(-12.75, 277.9)
     k.pole(arm.at(0, 4.6, 0.1), arm.at(0, 4.75, -1.35), 0.026, IRON, k.iron, 6, 1.0)
     k.pole(arm.at(0, 3.8, 0.1), arm.at(0, 4.68, -0.9), 0.018, IRON, k.iron, 6, 1.0)
@@ -105,7 +106,7 @@ def build(k):
         a, b = t, t + 1.5 * pi / 8
         q = lambda v: arm.at(0, 4.42 + (0.24 - 0.03 * v) * sin(v), -0.42 + (0.24 - 0.03 * v) * cos(v))
         k.pole(q(a), q(b), 0.014, IRON, k.iron, 5, 1.0, ends=False)
-    k.lamp(arm.on(0, 4.74, -1.3), 0.34, strong=3.5)
+    k.lamp(arm.on(0, 4.74, -1.3), 0.34, strong=2.0)
     k.ladder(at(-13.45, 276.75).o - UP * 0.15, at(-12.5, 277.75).o + UP * 4.75, 0.46, OAK * 1.35, 0.3, 0.034)
     k.solid(at(-13.2, 277.0, 45), (-0.27, 0.27), (-0.28, 0.42), (-0.2, 2.5))
     corner(k)
@@ -224,5 +225,6 @@ def pentice(k):
     for x in (x0 + 0.3, x1 - 0.3):
         k.pole(f.at(x, 4.6, z1 - 0.05), f.at(x, low + 0.1, z0 + 0.35), 0.016, IRON, k.iron, 5, 1.0, ends=False)
     k.solid(f, (x0, x1), (z0, z1), (low - 0.2, high))
-    for z, y, n, long, thick in ((274.25, 2.72, 22, 0.62, 0.024), (274.95, 2.78, 20, 0.5, 0.019), (275.75, 2.9, 22, 0.66, 0.026), (276.5, 3.0, 20, 0.6, 0.02)):
-        k.broach(f.at(x0 + 0.15, y, z), f.at(-20.35, y, z), n, long, thick, WAX * r.uniform(0.85, 1.1), fine=True)
+    # They end where people walk, for they hang lower than heads.
+    for z, y, n, long, thick in ((274.25, 2.72, 17, 0.62, 0.024), (274.95, 2.78, 16, 0.5, 0.019), (275.75, 2.9, 17, 0.66, 0.026), (276.5, 3.0, 16, 0.6, 0.02)):
+        k.broach(f.at(x0 + 0.15, y, z), f.at(-20.97, y, z), n, long, thick, WAX * r.uniform(0.85, 1.1), fine=True)
