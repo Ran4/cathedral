@@ -377,6 +377,9 @@ fn dome(b: &mut Works) {
         for side in [-1., 1.] {
             let u = beside(0., side, [14.6, BASE]);
             panel(&mut b.stone, w, u, [17.5, BASE_TOP], BASE, 1.6);
+            // Over the slope of the roof beside it, which has not come so high here.
+            let gore = [(13.7, BASE_TOP), (14.7, BASE_TOP - 1.), (14.7, BASE_TOP)];
+            b.stone.flat(w, gore.map(|(x, y)| vec2(side * x, y)), BASE);
             stain(&mut b.soot, w, u, [32.8, BASE_TOP - 1.5], BASE);
             for field in split(beside(0., side, [15.4, 23.2]), 2.6) {
                 let field = [field[0] + 0.2, field[1] - 0.2];

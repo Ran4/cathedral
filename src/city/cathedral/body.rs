@@ -74,7 +74,7 @@ fn west_block(b: &mut Works, side: f32) {
             framed(b, &w, [a + 0.25, e - 0.25], [foot, 37.8], 0., false);
         }
     }
-    let u = beside(0., side, [14.2, B2[1] + 0.2]);
+    let u = beside(0., side, [14.2, B2[1] + 0.3]);
     sheet(
         &mut b.lead,
         vec3(u[0], BLOCK_TOP + 0.3, BLOCK[0] - 0.2),

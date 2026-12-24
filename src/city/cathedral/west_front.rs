@@ -257,6 +257,15 @@ impl Niches {
             let bay = [a, a + wide];
             pierced(&mut b.stone, w, [bay, y], front, &below(&path, y[0]));
             reveal(&mut b.stone, w, &stilted(&path, y[0]), [back, front]);
+            // Its floor. Below an upper row lies nothing but the hollow behind the lower one.
+            shelf(
+                &mut b.stone,
+                w,
+                [c - s, c + s],
+                y[0] + 0.01,
+                [back, front],
+                1.,
+            );
             let g = &mut b.fine;
             sweep(g, w, &path, &roll(-0.02, 0.18, front - 0.02, 0.16));
             sweep(
