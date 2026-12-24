@@ -1,0 +1,106 @@
+{
+ "omb_f0006": {
+  "reach": 0.24,
+  "street": 3.44
+ },
+ "omb_f0007": {
+  "reach": 0.24,
+  "street": 3.46
+ },
+ "omb_f0008": {
+  "reach": 0.8,
+  "street": 3.89
+ },
+ "omb_f0009": {
+  "reach": 0.17,
+  "street": 2.97
+ },
+ "omb_f0010": {
+  "reach": 0.14,
+  "street": 2.86
+ },
+ "omb_f0011": {
+  "reach": 0.8,
+  "street": 3.05
+ },
+ "omb_f0012": {
+  "reach": 0.5,
+  "street": 2.52
+ },
+ "omb_f0013": {
+  "reach": 0.77,
+  "street": 3.36
+ },
+ "omb_f0014": {
+  "reach": 0.67,
+  "street": 3.54
+ },
+ "omb_f0015": {
+  "reach": 0.47,
+  "street": 3.69
+ },
+ "omb_f0016": {
+  "reach": 0.49,
+  "street": 3.71
+ },
+ "omb_f0017": {
+  "reach": 0.83,
+  "street": 4.07
+ },
+ "omb_f0018": {
+  "reach": 0.13,
+  "street": 3.35
+ },
+ "omb_f0019": {
+  "reach": 0.24,
+  "street": 2.95
+ },
+ "omb_f0037": {
+  "reach": -0.49,
+  "street": -0.49
+ },
+ "omb_f0038": {
+  "reach": -0.68,
+  "street": -0.68
+ },
+ "omb_f0039": {
+  "reach": -0.19,
+  "street": -0.19
+ },
+ "omb_f0040": {
+  "reach": 0.09,
+  "street": 0.09
+ },
+ "omb_f0041": {
+  "reach": -0.4,
+  "street": -0.4
+ },
+ "omb_f0042": {
+  "reach": -0.36,
+  "street": -0.36
+ },
+ "omb_f0043": {
+  "reach": -0.05,
+  "street": -0.05
+ },
+ "omb_f0044": {
+  "reach": -0.01,
+  "street": -0.01
+ },
+ "omb_f0045": {
+  "reach": -0.67,
+  "street": -0.67
+ },
+ "omb_f0046": {
+  "reach": -0.08,
+  "street": -0.08
+ },
+ "omb_f0047": {
+  "reach": -0.43,
+  "street": -0.43
+ },
+ "omb_f0048": {
+  "reach": 0.05,
+  "street": 0.05
+ }
+}

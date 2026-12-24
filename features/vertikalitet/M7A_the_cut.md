@@ -1,4 +1,4 @@
-Status: PLANERAD 2026-12-24, roll tally på vertical/t10-tally. Inget ritat eller byggt än.
+Status: ARBETE PÅGÅR 2026-12-24, roll tally på vertical/t10-tally. En första förhandsbild av fronterna är ritad. Inget är byggt.
 
 # M7A · The Cut, resten av gatan
 
@@ -28,7 +28,7 @@ och en bro av timmer högt över vagnarna. Bron och torget är klara i `M7A_tall
 
 ## Två städer, två höjder
 
-I den platta staden står alla hus på gatans höjd. **I den klättrande ligger de västra husen vid Z −30 till 0 upp till 3,4 m
+I den platta staden står alla hus på gatans höjd. **I den klättrande ligger de västra husen upp till 4,1 m
 under gatan,** bakom en stödmur, och de östra 0,1 till 1,2 m över den vid Z 106 till 220. Mellan Z −175 och −30 är höjderna
 inte mätta än. Samma front passar därför inte i båda. Varje front görs våning för våning, och spelet börjar utkragningen på
 den lägsta våning som har 2,6 m fritt under sig. Knäna sitter under den våningen, i båda städerna.
