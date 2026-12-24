@@ -81,7 +81,7 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
     let over = walk * (1.05 * rolls - 0.14 * reaches);
     let tip = Quat::from_rotation_x(-over);
     // A hind foot reaches further in under the belly than it is left behind.
-    let ground = sole + Vec3::Z * (sweep - if rear { 0.11 * walk } else { 0. });
+    let ground = sole + Vec3::Z * (sweep - if rear { 0.16 * walk } else { 0. });
     // It rolls over the toe, which stays on the street until all of it is off.
     let high = up * if rear { 0.115 } else { 0.135 };
     let hoof = ground + Vec3::Y * high.max(0.115 * over.max(0.).sin());
@@ -91,13 +91,13 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
     let pastern = fetlock_at_rest - sole;
     let fetlock = hoof + tip * pastern + sinks;
     // The hips go a little with the thigh.
-    let top_now = top + Vec3::new(0., rise, if rear { 0.12 * sweep } else { 0. });
+    let top_now = top + Vec3::new(0., rise, if rear { 0.20 * sweep } else { 0. });
     let (thigh, shank, cannon) = (top.distance(mid), mid.distance(low), low.distance(fetlock_at_rest));
 
     let bones = if rear {
         // The thigh swings about the hip by a part of what the foot goes, and the stifle folds as
         // the foot is lifted. The hock does the rest.
-        let swing = Quat::from_rotation_x(0.30 * up - 0.68 * sweep);
+        let swing = Quat::from_rotation_x(0.30 * up - 0.85 * sweep);
         let mut stifle = top_now + swing * (mid - top);
         let reach = (shank + cannon) * 0.992;
         if stifle.distance(fetlock) > reach {
@@ -128,4 +128,34 @@ fn step(rest: &Rest, which: usize, phase: f32, walk: f32, rise: f32) -> [Transfo
 /// How far about X one direction has to turn to become another.
 fn turn(from: Vec3, to: Vec3) -> f32 {
     (from.y * to.z - from.z * to.y).atan2(from.y * to.y + from.z * to.z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::animals::{Animal, Kind};
+    use super::*;
+
+    /// A hind leg that does not reach its foot throws the thigh back all at once.
+    #[test]
+    fn the_legs_swing_evenly_through_a_stride() {
+        const STEPS: i32 = 200;
+        let horse = Animal::new(
+            Kind::Horse,
+            &mut default(),
+            &mut default(),
+            &mut default(),
+            None,
+        );
+        let at = |i: i32| pose(&horse.rest, i as f32 / STEPS as f32, 1.0, 0.0);
+        for i in 0..STEPS {
+            let (before, now) = (at(i), at(i + 1));
+            for (which, part) in (0..4).flat_map(|which| [0, 1, 3].map(|part| (which, part))) {
+                let joint = leg(which, part);
+                let turned = before[joint].rotation.angle_between(now[joint].rotation);
+                // Degrees for each hundredth of a stride.
+                let pace = turned.to_degrees() * STEPS as f32 / 100.0;
+                assert!(pace < 8.0, "leg {which} part {part} turns {pace} at {i}");
+            }
+        }
+    }
 }

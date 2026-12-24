@@ -151,6 +151,8 @@ impl Animal {
                     Vec2::new(0.0, down),
                 ),
                 perceptual_roughness: 0.82,
+                // Any more, and a black ox is grey in the shade.
+                reflectance: 0.22,
                 ..default()
             })
         });
