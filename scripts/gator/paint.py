@@ -47,6 +47,19 @@ class Sheet:
         share = [0.62**k for k in range(len(scales))]
         return sum(s * self.noise(v) for s, v in zip(share, scales)) / sum(share)
 
+    def drift(self, largest, smallest, rough=1.0):
+        """Noise with no direction at all, as clouds and stains are: waves of every length
+        between two, the long ones stronger the less `rough` it is."""
+        fx = np.fft.rfftfreq(self.n, self.span / self.n)
+        fy = np.fft.fftfreq(self.n, self.span / self.n)[:, None]
+        f = np.hypot(fx, fy)
+        f[0, 0] = 1
+        keep = f ** -(2.6 - rough) * np.exp(-(f * smallest) ** 2) * (1 - np.exp(-(f * largest) ** 4))
+        keep[0, 0] = 0
+        wave = np.fft.rfft2(self.r.standard_normal((self.n, self.n))) * keep
+        out = np.fft.irfft2(wave, s=(self.n, self.n)).astype(F)
+        return out / out.std() * 0.33
+
     def cut(self, sizes):
         """Lengths between the two sizes that fill the sheet, as the places of the joints."""
         parts = []
@@ -121,15 +134,15 @@ def cobbles():
     height = dome * (0.021 + of(-0.007, 0.006)) + 0.0032 * lean * face
     height += face * (0.0022 * s.noise(0.07) + 0.0012 * s.noise(0.026) + 0.0006 * s.noise(0.011))
     height += 0.004 * cloud
-    rgb = tones(s, count, [(104, 97, 88), (92, 89, 85), (114, 103, 88), (84, 78, 72), (100, 88, 76)], 0.10)[sid].astype(F)
-    rgb *= (1 + 0.20 * grain + 0.08 * cloud)[..., None]
+    rgb = tones(s, count, [(98, 90, 79), (91, 85, 77), (103, 93, 79), (82, 76, 69), (95, 84, 72)], 0.075, 0.012)[sid].astype(F)
+    rgb *= (1 + 0.20 * grain + 0.14 * s.drift(1.6, 0.05, 0.8))[..., None]
     # Feet and wheels have rubbed the tops pale, and the sides are dark with old dirt.
     rgb *= (0.70 + 0.40 * step(dome, 0.45, 1.0))[..., None]
     earth = np.array([66, 55, 43], F) * (1 + 0.32 * grain)[..., None]
     rgb = mix(rgb, earth, 1 - face)
-    silt = step(s.clouds(0.9, 0.35, 0.12), 0.10, 0.55) * (1 - step(dome, 0.5, 1.0))
+    silt = step(s.drift(1.4, 0.06, 0.8), -0.05, 0.45) * (1 - step(dome, 0.6, 1.05))
     rgb = mix(rgb, np.array([80, 67, 51], F) * (1 + 0.25 * grain)[..., None], 0.7 * silt)
-    moss = step(s.clouds(0.8, 0.3), 0.18, 0.5) * (1 - step(joint, 0.006, 0.022))
+    moss = step(s.drift(1.2, 0.08, 0.8), 0.2, 0.6) * (1 - step(joint, 0.006, 0.022))
     rgb = mix(rgb, np.array([62, 64, 36], F), 0.55 * moss)
     return rgb, height
 
@@ -150,7 +163,7 @@ def flags():
     fault = np.abs(s.noise(2.0) + 0.20 * s.noise(0.45) + 0.05 * s.noise(0.08) + 0.02 * s.noise(0.03))
     crack = (1 - step(fault, 0.002, 0.008)) * (of(0, 1) > 0.6) * face
     height -= 0.008 * crack
-    rgb = tones(s, count, [(122, 111, 95), (111, 104, 93), (130, 115, 94), (100, 94, 85), (117, 102, 84)], 0.085)[sid].astype(F)
+    rgb = tones(s, count, [(114, 104, 89), (107, 99, 87), (119, 106, 88), (98, 91, 81), (109, 97, 81)], 0.065, 0.010)[sid].astype(F)
     rgb *= (1 + 0.17 * grain + 0.13 * cloud + 0.07 * s.noise(0.3))[..., None]
     rgb *= (1 - 0.18 * (1 - step(joint, 0.012, 0.06)) * face)[..., None]
     pit = step(s.clouds(0.05, 0.03, 0.017, 0.009), 0.30, 0.60) * step(s.noise(0.5), -0.4, 0.4) * face
@@ -158,7 +171,7 @@ def flags():
     height -= 0.0025 * pit
     earth = np.array([64, 53, 41], F) * (1 + 0.32 * grain)[..., None]
     rgb = mix(rgb, earth, np.clip(1 - face + 0.8 * crack, 0, 1))
-    stain = step(s.clouds(0.8, 0.3, 0.1), 0.12, 0.5)
+    stain = step(s.drift(1.5, 0.03, 0.9), 0.05, 0.55)
     rgb = mix(rgb, np.array([84, 71, 55], F) * (1 + 0.2 * grain)[..., None], 0.42 * stain)
     return rgb, height
 
@@ -166,8 +179,8 @@ def flags():
 def soil():
     s = Sheet(4303)
     grain, cloud = s.clouds(0.05, 0.02, 0.009), s.clouds(1.5, 0.55, 0.2)
-    height = 0.010 * cloud + 0.006 * s.noise(0.16) + 0.0035 * s.noise(0.06) + 0.0015 * s.noise(0.02) + 0.010
-    rgb = np.array([95, 79, 60], F) * (1 + 0.16 * cloud + 0.20 * grain + 0.08 * s.noise(0.16))[..., None]
+    height = 0.010 * s.drift(1.2, 0.05, 0.9) + 0.009 * s.drift(0.28, 0.02, 1.0) + 0.003 * s.drift(0.05, 0.006, 1.2) + 0.010
+    rgb = np.array([93, 77, 59], F) * (1 + 0.24 * s.drift(1.5, 0.02, 0.9) + 0.20 * grain + 0.10 * s.drift(0.3, 0.02, 1.0))[..., None]
     # Pebbles pressed into it.
     small = s.noise(0.034) * 0.75 + s.noise(0.021) * 0.35 + 0.35 * s.noise(0.6)
     stone = step(small, 0.62, 0.74)
@@ -205,7 +218,7 @@ def even(noise):
 def noises():
     """What goes with the three reliefs as their opacity: two clouds and loose straw."""
     s = Sheet(4511)
-    cloud = lambda: even(s.clouds(1.7, 0.8, 0.38, 0.18, 0.09, 0.045))
+    cloud = lambda: even(s.drift(2.2, 0.02, 0.95))
     thick = 0.12 + 0.88 * step(s.clouds(1.1, 0.4, 0.15), -0.2, 0.4)
     return [cloud(), cloud(), straws(s, 26000, (0.04, 0.22), thick)]
 
@@ -215,13 +228,13 @@ def weather():
     has come off or has been mended, green how the rain has run, blue cracks and pits, and the
     opacity a slow change of tone."""
     s = Sheet(4409, 2048, 8.0)
-    patch = even(s.clouds(1.9, 0.8, 0.33, 0.13, 0.05, 0.02))
+    patch = even(s.drift(2.2, 0.012, 1.0))
     run = 0.5 * s.noise(0.17, 5.0) + 0.42 * s.noise(0.06, 2.6) + 0.30 * s.noise(0.023, 1.3) + 0.12 * s.noise(0.011, 0.4)
     run = even(run)
     fault = np.abs(s.noise(1.3) + 0.5 * s.noise(0.4) + 0.2 * s.noise(0.11) + 0.08 * s.noise(0.04))
     crack = (1 - step(fault, 0.002, 0.012)) * step(s.noise(1.7), -0.05, 0.4)
     pit = step(s.noise(0.05) * 0.6 + s.noise(0.02) * 0.6, 0.46, 0.8) * step(s.noise(0.7), -0.1, 0.5)
-    slow = even(s.clouds(2.6, 1.0, 0.4, 0.16))
+    slow = even(s.drift(3.2, 0.05, 0.6))
     return np.dstack([patch, run, np.clip(np.maximum(crack, 0.7 * pit), 0, 1), slow]) * 255
 
 

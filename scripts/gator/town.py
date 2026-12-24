@@ -391,7 +391,7 @@ class Town:
                     flat(name, (q, (q[0] + half * np.cos(t0), q[1] + half * np.sin(t0)), (q[0] + half * np.cos(t1), q[1] + half * np.sin(t1))), y + 0.0002)
         # The raised banks of the Cut and its kerbs, without their openings.
         if abs(middle[0] + 213.5) < far:
-            kerb = self.mesh("limestone")
+            kerb = self.mesh("kerb")
             for lo, hi in ((105.0, 325.5), (-216.3, 23.8), (-422.0, -294.7)):
                 for bank, line, wall in ((-1, -218.5, -225.2), (1, -208.5, -201.8)):
                     a, b = sorted((line + bank * 0.15, wall))

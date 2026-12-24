@@ -382,6 +382,7 @@ pub(crate) struct GroundExtension {
     #[sampler(104)]
     stone: Handle<Image>,
     #[texture(105, dimension = "2d_array")]
+    #[sampler(106)]
     relief: Handle<Image>,
 }
 
@@ -431,18 +432,25 @@ pub(super) struct Sources {
     /// With the colour that each is seen in, times the pictures of the stones, how much dirt
     /// lies there, and how smooth the rain makes it.
     streets: [(Handle<StandardMaterial>, Laid, Colour, f32, WetResponse); 6],
-    walls: [(Handle<StandardMaterial>, &'static str, f32); 5],
+    /// The meshes that begin with a name, how much of their wash can come off, and how dirty
+    /// all of it is.
+    walls: [(Handle<StandardMaterial>, &'static str, f32, Colour); 7],
 }
 
 impl Sources {
     pub fn of(city: &CityMaterials) -> Self {
         let (ground, paving) = (WetResponse::GROUND, WetResponse::PAVING);
+        // As light on average as bare earth and cobbles were made in `create_materials`, or
+        // they are black in the shade.
         let earth = [0.603, 0.571, 0.508];
+        let cobbles = [0.857, 0.827, 0.758];
+        let clean = [1.0; 3];
+        let worn = [0.45, 0.44, 0.42];
         Self {
             streets: [
                 (city.ground.clone(), Laid::Asked, earth, 1.0, ground),
                 (city.yard.clone(), Laid::Asked, earth, 1.0, ground),
-                (city.cobbles.clone(), Laid::Cobbles, earth, 1.0, ground),
+                (city.cobbles.clone(), Laid::Cobbles, cobbles, 1.0, ground),
                 (
                     city.paving.clone(),
                     Laid::Flags,
@@ -460,17 +468,25 @@ impl Sources {
                 (
                     city.dry_cut.clone(),
                     Laid::Cut,
-                    [0.508, 0.448, 0.355],
+                    [0.620, 0.554, 0.441],
                     1.0,
                     ground,
                 ),
             ],
             walls: [
-                (city.plaster.clone(), "Plastered buildings", 1.0),
-                (city.half_timber.clone(), "Half-timbered buildings", 1.0),
-                (city.fieldstone.clone(), "Fieldstone buildings", 0.0),
-                (city.fieldstone.clone(), "House footings", 0.0),
-                (city.limestone.clone(), "Limestone buildings", 0.0),
+                (city.plaster.clone(), "Plastered buildings", 1.0, clean),
+                (
+                    city.half_timber.clone(),
+                    "Half-timbered buildings",
+                    1.0,
+                    clean,
+                ),
+                (city.fieldstone.clone(), "Fieldstone buildings", 0.0, clean),
+                (city.fieldstone.clone(), "House footings", 0.0, clean),
+                (city.limestone.clone(), "Limestone buildings", 0.0, clean),
+                // Every foot and wheel goes over the kerb of the Cut.
+                (city.limestone.clone(), "The Cut kerb", 0.0, worn),
+                (city.limestone.clone(), "The Cut margin furniture", 0.0, worn),
             ],
         }
     }
@@ -522,7 +538,8 @@ pub(super) fn install(app: &mut App) {
     .add_systems(Update, follow_the_weather);
 }
 
-/// A picture that is no colour.
+/// A picture that is no colour. It is read less finely aslant than one that is, which costs
+/// half as much.
 fn numbers(assets: &AssetServer, path: &'static str, repeats: bool) -> Handle<Image> {
     assets
         .load_builder()
@@ -532,7 +549,7 @@ fn numbers(assets: &AssetServer, path: &'static str, repeats: bool) -> Handle<Im
             if repeats {
                 sampler
                     .set_address_mode(ImageAddressMode::Repeat)
-                    .set_anisotropic_filter(8);
+                    .set_anisotropic_filter(4);
             }
             settings.sampler = ImageSampler::Descriptor(sampler);
         })
@@ -607,9 +624,12 @@ fn lay(
     let washed: Vec<_> = sources
         .walls
         .iter()
-        .filter_map(|(source, name, washed)| {
+        .filter_map(|(source, name, washed, dirt)| {
+            let mut base = standard.get(source)?.clone();
+            let [red, green, blue, _] = base.base_color.to_linear().to_f32_array();
+            base.base_color = Color::linear_rgb(red * dirt[0], green * dirt[1], blue * dirt[2]);
             let material = walls.add(Walls {
-                base: standard.get(source)?.clone(),
+                base,
                 extension: WallExtension {
                     washed: Vec4::X * *washed,
                     weather: weather.clone(),

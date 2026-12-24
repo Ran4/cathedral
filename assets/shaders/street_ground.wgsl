@@ -38,6 +38,7 @@ const CUT = 3u;
 @group(#{MATERIAL_BIND_GROUP}) @binding(103) var stone: texture_2d_array<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var stone_sampler: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var relief: texture_2d_array<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(106) var relief_sampler: sampler;
 
 // The sides of the squares that the pictures cover.
 const SPAN = 6.0;
@@ -60,7 +61,7 @@ struct Laid {
 }
 
 fn clouds(p: vec2<f32>, layer: i32) -> f32 {
-    return textureSample(relief, stone_sampler, p, layer).a;
+    return textureSample(relief, relief_sampler, p, layer).a;
 }
 
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
@@ -74,14 +75,17 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     let middle = clouds(p.yx / 13.0, 1);
     let fine = clouds(p / 3.7, 0);
 
+    // Only what is to be seen at a place is read from the pictures there.
     let at = select(face / SPAN, face / SLABS, kind == CUT);
-    let cobble = textureSample(stone, stone_sampler, at, 0);
-    let cobble_relief = textureSample(relief, stone_sampler, at, 0);
-    let flag = textureSample(stone, stone_sampler, at, 1);
-    let flag_relief = textureSample(relief, stone_sampler, at, 1);
-    let earth = textureSample(stone, stone_sampler, at, 2);
-    let earth_relief = textureSample(relief, stone_sampler, at, 2);
-    let chaff = textureSample(relief, stone_sampler, vec2(p.x + 0.6 * p.y, p.y - 0.6 * p.x) / 5.3, 2).a;
+    let dx = dpdx(at);
+    let dy = dpdy(at);
+
+    // Where the stone ends the earth first fills its joints and then closes over it.
+    var bare = 0.0;
+    if kind == 0u {
+        bare = 1.0 - near.b;
+        bare = clamp(bare + (0.55 * middle + 0.45 * fine - 0.5) * 4.0 * bare * (1.0 - bare), 0.0, 1.0);
+    }
 
     // Which stone. A joint full of earth runs between the two.
     let joint = near.a * 4.0 - 2.0;
@@ -94,16 +98,19 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
         flags = 1.0;
         seam = 0.0;
     }
-    var laid = mix(cobble, flag, flags);
-    var bumps = mix(cobble_relief.rgb, flag_relief.rgb, flags);
-    laid = vec4(mix(laid.rgb, MUD, 0.8 * seam), laid.a * (1.0 - 0.8 * seam));
-
-    // Where the stone ends the earth first fills its joints and then closes over it.
-    var bare = 0.0;
-    if kind == 0u {
-        bare = 1.0 - near.b;
-        bare = clamp(bare + (0.55 * middle + 0.45 * fine - 0.5) * 4.0 * bare * (1.0 - bare), 0.0, 1.0);
+    var laid = vec4(MUD, 0.3);
+    var bumps = vec3(0.5, 0.5, 1.0);
+    if bare < 1.0 {
+        if flags < 1.0 {
+            laid = textureSampleGrad(stone, stone_sampler, at, 0, dx, dy);
+            bumps = textureSampleGrad(relief, relief_sampler, at, 0, dx, dy).rgb;
+        }
+        if flags > 0.0 {
+            laid = mix(laid, textureSampleGrad(stone, stone_sampler, at, 1, dx, dy), flags);
+            bumps = mix(bumps, textureSampleGrad(relief, relief_sampler, at, 1, dx, dy).rgb, flags);
+        }
     }
+    laid = vec4(mix(laid.rgb, MUD, 0.8 * seam), laid.a * (1.0 - 0.8 * seam));
     let covered = smoothstep(-0.12, 0.12, bare * 1.3 - 0.15 - laid.a * 0.9);
 
     // Dirt gathers along the walls, in the gutter at the edge of the street and in hollows, and
@@ -127,11 +134,21 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     let mud = smoothstep(-0.16, 0.20, filth - laid.a * 0.85) * (0.35 + 0.65 * filth);
 
     var out: Laid;
-    out.colour = mix(laid.rgb * (0.80 + 0.40 * middle), MUD * (0.75 + 0.7 * fine), mud);
-    out.colour = mix(out.colour, earth.rgb * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
-    let littered = max(mud, 0.7 * covered) * smoothstep(0.42, 0.72, middle + 0.25 * foot) * chaff;
-    out.colour = mix(out.colour, STRAW, 0.75 * littered);
-    bumps = mix(bumps, earth_relief.rgb, max(covered, 0.55 * mud));
+    out.colour = laid.rgb * (0.80 + 0.40 * middle);
+    let soiled = max(covered, 0.9 * mud);
+    if soiled > 0.02 {
+        let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb;
+        let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
+        // Mud is the same earth, trodden wet and dark.
+        out.colour = mix(laid.rgb * (0.80 + 0.40 * middle), earth * vec3(0.66, 0.62, 0.58) * (0.72 + 0.56 * fine), mud);
+        out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
+        bumps = mix(bumps, grain, soiled);
+        // Loose straw, turned another way than the picture and at another size.
+        let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
+        let straw = textureSampleGrad(relief, relief_sampler, turned * at + 0.31, 2, turned * dx, turned * dy).a;
+        let littered = max(mud, 0.7 * covered) * smoothstep(0.42, 0.72, middle + 0.25 * foot) * straw;
+        out.colour = mix(out.colour, STRAW, 0.75 * littered);
+    }
     out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud);
     out.open = bumps.b * mix(0.62, 1.0, smoothstep(0.0, 0.8, wall));
     // The tops of the stones are rubbed smooth.

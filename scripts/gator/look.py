@@ -14,7 +14,7 @@ mask.py wrote their PNG and NPY pictures. It needs no window and no graphics car
 """
 import argparse
 import sys
-from math import cos, pi, radians, sin, tan
+from math import atan2, cos, degrees, pi, radians, sin, tan
 from pathlib import Path
 
 import numpy as np
@@ -27,12 +27,23 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 from town import Town  # noqa: E402
 
-# Eye in the plan, yaw and pitch in degrees, and how high the eye is.
+# Eye in the plan, yaw and pitch in degrees, and how high the eye is if not a man's.
 VIEWS = {
     "T08": ((26, 239.3), (-70.24, 2)), "T14": ((-213.5, 215), (0, 3)), "T09": ((-251, 32), (-112.4, 1)),
-    "cut": ((-216.6, 262), (3, 6)), "cinder": ((-72.4, 178.6), (130, 6)), "needle": ((-108.6, 152.0), (40, 3)),
-    "ox": ((-60, 150), (75, 4)), "maren": ((-150, -222), (-60, 3)), "over": ((-20, 330), (0, -22), 40), "wick": ((17, 273), (59.2, 1)),
-    "wall": ((-219.5, 180.0), (75, 12)), "down": ((26, 239.3), (-70.24, -32)),
+    "wick": ((17, 273), (59.2, 1)), "maren": ((-178, -221), (45.7, 2)), "over": ((-20, 330), (0, -22), 40),
+    "down": ((26, 239.3), (-70.24, -32)),
+}
+
+
+def towards(eye, there, pitch):
+    return eye, (degrees(atan2(eye[0] - there[0], eye[1] - there[1])), pitch)
+
+
+VIEWS |= {
+    "cut": towards((-216.6, 262), (-214.5, 200), 6), "cinder": towards((-60, 193), (-87.5, 168), 5),
+    "cinder2": towards((-88.6, 160), (-94.5, 115.5), 5), "needle": towards((-100, 178), (-113.4, 161), 4),
+    "crook": towards((170, 30.3), (100, -14), 4), "bell": towards((-150, -150), (-98, -143.5), 4),
+    "weigh": towards((-132, 85), (-121.8, 45), 4), "yard": towards((-141.0, -331.0), (-120, -300), 2),
 }
 
 PRELUDE = """
@@ -255,24 +266,28 @@ class Artist:
     def surface(self, name):
         """The shader module, its entry and the bindings of a batch."""
         wet = lambda c, k: [v * (1 - k * self.wet) for v in c]
-        old = dict(soil=("yard_ground", (0.62, 0.60, 0.54), 0.97), yard=("yard_ground", (0.62, 0.58, 0.50), 0.97), cobbles=("cobbles", (0.72, 0.70, 0.66), 0.9),
+        old = dict(soil=("yard_ground", (0.73, 0.705, 0.635), 0.97), yard=("yard_ground", (0.73, 0.683, 0.59), 0.97), cobbles=("cobbles", (0.84, 0.815, 0.77), 0.9),
                    paving=("paving", (0.78, 0.75, 0.69), 0.86), cut=("dry_cut", (0.72, 0.68, 0.59), 0.98), margin=("paving", (0.60, 0.57, 0.50), 0.95),
                    plaster=("plaster", (0.86, 0.81, 0.70), 0.9), fieldstone=("fieldstone", (0.72, 0.69, 0.65), 0.91), limestone=("limestone", (0.90, 0.87, 0.80), 0.82),
                    terracotta=("terracotta", (0.78, 0.70, 0.62), 0.88), slate=("slate", (0.72, 0.75, 0.78), 0.8), sills=("timber", (0.72, 0.65, 0.56), 0.88),
                    framing=(None, (0.075, 0.045, 0.028), 0.86), doors=(None, (0.075, 0.045, 0.028), 0.86), glass=(None, (0.08, 0.10, 0.115), 0.28))
-        picture, tint, rough = old[name]
+        picture, tint, rough = old.get(name, old["limestone"])
         if self.new and name == "framing":
             picture, tint, rough = old["sills"]
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3)
         if self.new and name in kinds:
-            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.80, 0.78, 0.74), paving=(0.80, 0.77, 0.72), margin=(0.72, 0.69, 0.64), cut=(0.74, 0.70, 0.63))[name]
+            tone = dict(soil=(0.80, 0.78, 0.74), yard=(0.80, 0.78, 0.74), cobbles=(0.935, 0.920, 0.885), paving=(0.80, 0.77, 0.72), margin=(0.72, 0.69, 0.64), cut=(0.81, 0.77, 0.695))[name]
             tint = wet(tone, 0.31)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.14, self.muck))}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
-                   {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}]
+                   {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]
             return self.ground, "fragment", (*linear(tint), 1), (0.97 + (0.34 - 0.97) * self.wet, 0.28 + (0.14 - 0.28) * self.wet, 0, 0), None, own
-        if self.new and name in ("plaster", "fieldstone", "limestone"):
+        if name == "kerb":
+            picture, tint, rough = old["limestone"]
+            if self.new:
+                tint = [v * f for v, f in zip(tint, (0.70, 0.69, 0.67))]
+        if self.new and name in ("plaster", "fieldstone", "limestone", "kerb"):
             own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", 0, 0, 0))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
             return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, 0), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []

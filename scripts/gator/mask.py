@@ -16,7 +16,8 @@ A picture has one pixel to every half metre. X goes to the right and Z down, fro
 * green: how far it is to the edge of the cobbled street, SIDE_M to either side. Less than a half
   is in the street.
 * blue: how much of the ground is laid with stone. All of it is, from a street or a square to
-  the houses along it and in the lanes between them. Farther in the yards are bare earth.
+  the houses along it, in the lanes between them and on the paths that people take. The rest of
+  the yards is bare earth.
 * opacity: whether that stone is cobbles or flags. Less than a half is flags, FLAG_M to either side
   of the joint between the two. Flags lie before the doors and round the squares.
 """
@@ -40,6 +41,9 @@ CORNER, SIZE, PIXEL_M = (-408.0, -504.0), (1600, 1792), 0.5
 WALL_M, SIDE_M, FLAG_M = 4.0, 4.0, 2.0
 # So far from a street or a square the stone goes on in open ground, and there it is all gone.
 STONE_M, EARTH_M = 5.5, 9.0
+# Half the breadth of a path that people walk between the houses. It is worth so many metres
+# less than a street, so its stone ends sooner.
+PATH_M, PATH_WORTH_M = 0.9, 4.6
 # A door has flags so far to each side of its middle, and so far out.
 DOOR_M = (1.35, 1.5)
 # In front of a shop they lie along the whole wall.
@@ -109,12 +113,12 @@ def way(costs, start, most):
     """How far it is on foot from where `start` is a number, round what costs less than nothing."""
     # Shut off by a frame, and begun with what each place starts with.
     ends = np.argwhere(np.isfinite(start))
-    found = MCP_Geometric(costs.astype(np.float64), fully_connected=True)
+    found = MCP_Geometric(costs.astype(np.float64) * PIXEL_M, fully_connected=True)
     out = np.full(SIZE, most, F)
     for value in np.unique(start[np.isfinite(start)]):
         here = ends[start[tuple(ends.T)] == value]
-        cost, _ = found.find_costs(here, max_cumulative_cost=(most - value) / PIXEL_M)
-        out = np.minimum(out, np.where(np.isfinite(cost), cost * PIXEL_M + value, most).astype(F))
+        cost, _ = found.find_costs(here)
+        out = np.minimum(out, np.where(np.isfinite(cost), cost + value, most).astype(F))
     return out
 
 
@@ -149,9 +153,17 @@ def town(terraced):
             out = -to_ring(x, z, ring)
             street.d[box], cobbles[box] = np.maximum(street.d[box], out), np.maximum(cobbles[box], out)
 
+    # Where people walk between the houses there is a path, and a step to every door.
+    folder = "world/terraces" if terraced else "world"
+    graph = json.loads((ROOT / "assets" / folder / "navigation.json").read_text())
+    path = Field(3.0)
+    for a, b, *_ in graph["edges"]:
+        path.line(graph["nodes"][a], graph["nodes"][b], PATH_M)
+
     # The stone goes on along the houses and through narrow lanes, and less far in the open.
     free = np.where(wall.d > 0.05, 0.5 + 0.5 * step(wall.d, 0.8, 3.2), -1.0)
     start = np.full(SIZE, np.nan)
+    start[path.d < 0] = PATH_WORTH_M
     start[lane.d < 0] = 4.0         # the lanes inside the town wall are half earth
     start[street.d < 0] = 0.0
     from_street = way(free, start, 14.0)

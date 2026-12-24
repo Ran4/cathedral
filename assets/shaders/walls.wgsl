@@ -55,8 +55,8 @@ fn weathered(plain: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f3
     colour *= 1.0 - 0.22 * lip;
     // Mended with new lime, paler and greyer than the old.
     let mend = 1.0 - smoothstep(0.215 + 0.12 * age, 0.235 + 0.12 * age, 0.55 * near.r + 0.45 * far.r);
-    let pale = dot(plain, vec3(0.30, 0.59, 0.11)) * vec3(1.16, 1.10, 1.00);
-    colour = mix(colour, pale, 0.55 * washed * mend);
+    let pale = dot(plain, vec3(0.30, 0.59, 0.11)) * vec3(1.26, 1.08, 0.84);
+    colour = mix(colour, pale, 0.60 * washed * mend);
     colour *= 1.0 - 0.45 * near.b * (0.35 + 0.65 * washed);
 
     // Rain: thin runs everywhere on an old wall, and dark ones below an edge that drips.
