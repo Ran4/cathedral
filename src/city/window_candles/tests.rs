@@ -229,6 +229,46 @@ fn aperture_centres(app: &mut App) -> Vec<Vec3> {
     centres
 }
 
+/// The light on the street comes from where the glass is drawn, on either ground.
+#[test]
+fn candlelight_falls_from_the_drawn_windows_in_both_cities() {
+    for terraced in [false, true] {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::transform::TransformPlugin,
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<WindowGlassMaterial>()
+        .init_asset::<ShaderBuffer>()
+        .init_resource::<CollisionWorld>()
+        .init_resource::<crate::city::gates::GateRuntime>()
+        .add_message::<crate::soundscape::SoundscapeCue>()
+        .add_systems(Startup, build_city);
+        if terraced {
+            crate::city::terrain_trial::View::terraces().install(&mut app);
+        }
+        app.update();
+        let centres = aperture_centres(&mut app);
+        let street = &lights(&app).layout.street;
+        assert!(street.len() > 1_000);
+        for pane in street {
+            let drawn = centres[pane.slot];
+            assert!(pane.at.distance(drawn) < 0.01, "{} {drawn}", pane.at);
+        }
+        assert_eq!(street.iter().any(|pane| pane.at.y > 20.0), terraced);
+        let world = app.world_mut();
+        let spills = world
+            .query_filtered::<(), With<Spill>>()
+            .iter(world)
+            .count();
+        assert_eq!(spills, SPILLS);
+    }
+}
+
 #[test]
 fn generated_housemates_share_a_real_door_but_keep_their_own_hours() {
     let mut app = opening(96, None);

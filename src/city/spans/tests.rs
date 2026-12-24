@@ -328,6 +328,13 @@ fn every_yard_stair_climbs_from_its_own_ground() {
             assert!(flight.run > 0.25, "{id} {flight:?}");
             assert!((0.0..=stair.room).contains(&flight.shift), "{id}");
             assert!(along > 0.5, "{id} starts past the corner of its house");
+            // The handrail does not end in the air.
+            let [low, high] = flight.stringers().0.map(|end| end.x);
+            let posts: Vec<f32> = flight.rail_posts().collect();
+            assert!(posts[0] - low < 0.11, "{id} {posts:?}");
+            assert!(high - posts[posts.len() - 1] < 0.11, "{id} {posts:?}");
+            let gaps = posts.windows(2).map(|pair| pair[1] - pair[0]);
+            assert!(gaps.fold(0.0, f32::max) < 1.21, "{id} {posts:?}");
         }
     }
 }

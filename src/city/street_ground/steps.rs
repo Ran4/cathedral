@@ -66,6 +66,11 @@ const DARK: [f32; 3] = [0.6; 3];
 /// carry a body on its slope.
 const SHOULDER_M: f64 = 1.1;
 const LEVEL_M: f32 = 0.12;
+/// A row that ends beside a stair comes down to the kerb there, this much farther along than
+/// it falls, but on no more than such a part of a stone. A lower step than the last stays.
+const EASE: f64 = 1.6;
+const EASE_STONE: f64 = 0.9;
+const LEAST_FALL_M: f32 = 0.05;
 /// A tread that falls to one side has level solids no wider than this. No solid has the
 /// tread fall farther than the second from one side of it to the other. They are parted
 /// at some of so many places across.
@@ -809,9 +814,11 @@ fn shoulder(
     let spots = spots.filter(|&(_, p)| {
         !walls.iter().any(|wall| within(wall, p)) && !stairs().iter().any(|stair| stair.holds(p))
     });
-    // Another row can go on right where this one ends.
+    // Another row can go on right where this one ends, or end where it begins.
     let mut others = shoulders().iter();
     let goes_on = others.any(|next| [next.outline[0], next.outline[3]] == [b, c]);
+    let mut others = shoulders().iter();
+    let follows = others.any(|last| [last.outline[1], last.outline[2]] == [a, d]);
     // There it is as high as the table says again, for the other to meet it.
     let left = |s: f64| {
         if goes_on {
@@ -828,6 +835,42 @@ fn shoulder(
     // It goes a little way in over the treads of its stair.
     let middle = |p: Xz, q: Xz| [0, 1].map(|k| (p[k] + q[k]) * 0.5);
     let inner = [middle(a, b), middle(c, d)];
+    // At an end where no other row meets it the stone comes down to the kerb: how far, and
+    // on how long a way. What stops a body stays as high there, and nobody steps up on it.
+    let flights = inner.into_iter().zip([[a, b], [d, c]]);
+    let flights = flights.filter_map(|(p, ends)| {
+        let stair = stairs().iter().find(|stair| stair.holds(p))?;
+        Some((Flight::new(stair, street), ends))
+    });
+    let flights: Vec<(Flight, [Xz; 2])> = flights.collect();
+    let ease = |end: usize, s: f64| {
+        let kerbs = flights.iter().map(|(flight, ends)| {
+            let [along, side] = flight.stair.local(ends[end]);
+            let up = (along / flight.stair.length()).clamp(0.0, 1.0);
+            flight.slope(up, side) as f32 + KERB_OVER_M
+        });
+        let across = (0..=8).map(|k| place(s, f64::from(k) / 8.0));
+        let open = across.filter(|&p| !walls.iter().any(|wall| within(wall, p)));
+        let street = open.map(|p| ground(p) + PAVING_M + PROUD_M);
+        let low = street.fold(kerbs.reduce(f32::max)?, f32::max);
+        let fall = f64::from(top(s) + PAVING_M - low);
+        let run = (fall * EASE).min(EASE_STONE * long / f64::from(row.stones));
+        (fall > f64::from(LEAST_FALL_M)).then_some([fall, run])
+    };
+    let eased = [
+        if follows { None } else { ease(0, 0.0) },
+        if goes_on { None } else { ease(1, long) },
+    ];
+    let drawn = |s: f64| {
+        let ends = eased.into_iter().zip([s, long - s]);
+        let down = ends.filter_map(|(ease, from_end)| {
+            let [fall, run] = ease?;
+            Some(fall * (1.0 - from_end / run).max(0.0))
+        });
+        top(s) + PAVING_M - down.sum::<f64>() as f32
+    };
+    let [first, last] = eased.map(|ease| ease.map(|[_, run]| run));
+    let bends = [first, last.map(|run| long - run)];
     let mut churches = stairs()
         .iter()
         .filter(|stair| stair.at(1.0, 0.0) > CHURCH_Y);
@@ -858,35 +901,42 @@ fn shoulder(
         out.solids.push((outline, [bottom(reach), level]));
     }
     for i in 0..row.stones {
-        let reach = [i, i + 1].map(|i| long * f64::from(i) / f64::from(row.stones));
-        let bottom = bottom(reach);
-        let tall = top(reach[0]).max(top(reach[1])) + PAVING_M - bottom;
-        let y = |s: f64, _: f64, up: bool| if up { top(s) + PAVING_M } else { bottom };
-        // On to the next one, so that nobody sees through between the two.
-        let dark = [reach[0] + SUNK_M, (reach[1] + SUNK_M).min(end)];
-        mesh.set_brush(DARK);
-        fitted(
-            mesh,
-            &axis,
-            dark,
-            tall,
-            |s| farther_in(sides(s)),
-            |s, part, up| y(s, part, up) - SUNK_M as f32,
-        );
-        let ([l0, r0], [l1, r1]) = (sides(reach[0]), sides(reach[1]));
+        let [from, to] = [i, i + 1].map(|i| long * f64::from(i) / f64::from(row.stones));
+        let ([l0, r0], [l1, r1]) = (sides(from), sides(to));
         let seed = number * 16 + i as usize;
         let count = (((r0 - l0 + r1 - l1) * 0.5) / SHOULDER_M).round().max(1.0) as usize;
         let parts = joints([0.0, 1.0], count, "shoulder", seed);
-        for (k, part) in parts.windows(2).enumerate() {
-            let shade = 0.70 + 0.10 * grain("shoulder shade", seed, k) as f32;
-            mesh.set_brush([shade; 3]);
-            let reach = [reach[0] + 0.003, reach[1] - 0.003];
-            let between = |s: f64| {
-                let ([left, right], [a, b]) = (sides(s), [part[0], part[1]]);
-                let wide = right - left;
-                [left + wide * a + 0.003, left + wide * b - 0.003]
-            };
-            fitted(mesh, &axis, reach, tall, between, y);
+        // Where it begins to come down there is one more joint.
+        let mut ends = vec![from, to];
+        ends.extend(bends.into_iter().flatten().filter(|&s| from < s && s < to));
+        ends.sort_by(f64::total_cmp);
+        for reach in ends.windows(2) {
+            let reach = [reach[0], reach[1]];
+            let bottom = bottom(reach);
+            let tall = drawn(reach[0]).max(drawn(reach[1])) - bottom;
+            let y = |s: f64, _: f64, up: bool| if up { drawn(s) } else { bottom };
+            // On to the next one, so that nobody sees through between the two.
+            let dark = [reach[0] + SUNK_M, (reach[1] + SUNK_M).min(end)];
+            mesh.set_brush(DARK);
+            fitted(
+                mesh,
+                &axis,
+                dark,
+                tall,
+                |s| farther_in(sides(s)),
+                |s, part, up| y(s, part, up) - SUNK_M as f32,
+            );
+            for (k, part) in parts.windows(2).enumerate() {
+                let shade = 0.70 + 0.10 * grain("shoulder shade", seed, k) as f32;
+                mesh.set_brush([shade; 3]);
+                let reach = [reach[0] + 0.003, reach[1] - 0.003];
+                let between = |s: f64| {
+                    let ([left, right], [a, b]) = (sides(s), [part[0], part[1]]);
+                    let wide = right - left;
+                    [left + wide * a + 0.003, left + wide * b - 0.003]
+                };
+                fitted(mesh, &axis, reach, tall, between, y);
+            }
         }
     }
     mesh.reset_brush();

@@ -1,0 +1,94 @@
+"""Model, paint and pack the bodies: seven classes of dress for men and women, and their hands.
+
+    nice blender --background --threads 4 --python scripts/figures/build_bodies.py
+    nice blender --background --threads 4 --python scripts/figures/build_bodies.py -- --no-paint
+
+Writes assets/figures/bodies.bin (see `pack`) and assets/textures/npc/clothes/<class>_<m|f>.ktx2.
+Every run gives the same bytes.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+from struct import pack as struct_pack
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+
+import cloth_paint  # noqa: E402
+import clothes  # noqa: E402
+import hand  # noqa: E402
+from generate_lanthorn_limestone import ktx2  # noqa: E402
+
+ROOT = HERE.parents[1]
+MAGIC = b"BODIES\x01\0"
+DETAILS = ("near", "mid", "far")
+# The order of cathedral_sim's outfit classes in the game (`class_index`).
+CLASSES = ("cleric", "merchant", "craftsman", "laborer", "watch", "notable", "poor")
+STEP = 1 / 30.0  # millimetres in the file
+
+
+def turned(P):
+    """From the picture's axes to the game's: x and forward both change sign."""
+    return P * [-1, 1, -1]
+
+
+def skinned(P, T, N, uv, w, kind):
+    v = len(P)
+    out = np.zeros(v, dtype=[("p", "<i2", 3), ("n", "i1", 3), ("kind", "u1"), ("uv", "<u2", 2), ("j", "u1", 4), ("w", "u1", 4)])
+    assert v < 65536 and np.abs(P).max() / STEP < 32767
+    out["p"] = np.round(turned(P) / STEP)
+    out["n"] = np.round(np.clip(turned(N), -1, 1) * 127)
+    out["kind"] = kind
+    out["uv"] = np.round(np.clip(uv, 0, 1) * 65535)
+    order = np.argsort(-w, axis=1)[:, :4]
+    top = np.take_along_axis(w, order, 1)
+    top = top / top.sum(1, keepdims=True)
+    whole = np.floor(top * 255).astype(int)
+    whole[:, 0] += 255 - whole.sum(1)  # they add up exactly
+    out["j"], out["w"] = order, whole
+    T = T.astype("<u2")
+    return struct_pack("<II", v, T.size) + out.tobytes() + T.tobytes() + b"\0" * (-(T.size * 2 + v * 22) % 4)
+
+
+def rigid(mesh, colour):
+    v = len(mesh.P)
+    out = np.zeros(v, dtype=[("p", "<i2", 3), ("n", "i1", 3), ("rest", "u1"), ("c", "u1", 4)])
+    out["p"] = np.round(turned(mesh.P) / STEP)
+    out["n"] = np.round(np.clip(turned(mesh.N), -1, 1) * 127)
+    out["c"][:, :3] = np.round(np.clip(colour, 0, 2) * 127)
+    out["c"][:, 3] = 127
+    T = mesh.T.astype("<u2")
+    return struct_pack("<II", v, T.size) + out.tobytes() + T.tobytes() + b"\0" * (-(T.size * 2 + v * 14) % 4)
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--no-paint", action="store_true")
+    a = p.parse_args(argv)
+    blocks = []
+    for name in CLASSES:
+        for male in (False, True):
+            if not a.no_paint:
+                out = ROOT / "assets/textures/npc/clothes"
+                out.mkdir(parents=True, exist_ok=True)
+                (out / f"{name}_{'m' if male else 'f'}.ktx2").write_bytes(ktx2(cloth_paint.paint_clothes(name, male)))
+            for detail in DETAILS:
+                blocks.append(skinned(*clothes.build(name, male, detail)))
+        print("dressed", name, flush=True)
+    for detail in ("near", "mid"):
+        # The wearer's left is on the picture's right. The game wants left first.
+        left, colour = hand.hand(detail)
+        blocks += [rigid(left, colour), rigid(hand.mirror(left), colour)]
+    offsets = [len(MAGIC) + 4 + 4 * (len(blocks) + 1)]
+    for b in blocks:
+        offsets.append(offsets[-1] + len(b))
+    data = MAGIC + struct_pack("<I", len(blocks)) + struct_pack(f"<{len(offsets)}I", *offsets) + b"".join(blocks)
+    target = ROOT / "assets/figures/bodies.bin"
+    target.write_bytes(data)
+    print("wrote", target, len(data), "bytes")
+
+
+main(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])

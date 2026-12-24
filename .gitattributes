@@ -9,5 +9,6 @@ assets/textures/ombreval_vitraux.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/lanthorn_*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/ilvane_*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/npc/heads/*.ktx2 filter=lfs diff=lfs merge=lfs -text
-assets/figures/heads.bin filter=lfs diff=lfs merge=lfs -text
+assets/figures/*.bin filter=lfs diff=lfs merge=lfs -text
+assets/textures/npc/clothes/*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/fonts/EBGaramond* filter=lfs diff=lfs merge=lfs -text

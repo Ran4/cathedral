@@ -3,7 +3,7 @@
 use super::flights;
 use super::town::{self, Town};
 use super::*;
-use crate::city::plan;
+use crate::city::{plan, stair_lanterns};
 use crate::controller::{Game, compare_and_time};
 use cathedral_sim::street_surface::{
     Boundary, EdgeKind, EdgeRef, Patch, Profile, StreetInput, StreetSurface, SupportId,
@@ -722,6 +722,56 @@ fn posts_stand_alone_and_where_a_rail_ends() {
     };
     let rest: Vec<Solid> = solids.into_iter().filter(|solid| !post(solid)).collect();
     assert!(bare(&rest).len() > 2);
+}
+
+/// Whoever goes up or down the great stair, or the long one of the South Service with its two
+/// flights, has the light of a lantern on the first step. It reaches ten metres.
+#[test]
+fn a_lantern_stands_at_both_ends_of_the_great_stairs() {
+    let stairs = terrain::stairs();
+    let (_, stone) = city(0.0, stairs);
+    let lanterns = stair_lanterns::places(&stone.heads(), stairs);
+    eprintln!("STAIR_LANTERNS count={} at={lanterns:.1?}", lanterns.len());
+    let heads = [[0.0, 156.6], [-75.7, -59.0], [-75.3, -44.8]];
+    for head in heads.map(DVec2::from_array) {
+        let mut same = stairs.iter();
+        let same = same.find(|stair| DVec2::from_array(stair.head).distance(head) < 0.1);
+        let stair = same.expect("a great stair");
+        for (end, share) in [(stair.foot, 0.0), (stair.head, 1.0)] {
+            let tread = stair.at(share, 0.0) as f32;
+            let end = DVec2::from_array(end).as_vec2().extend(tread).xzy();
+            let away = lanterns.iter().map(|at| at.distance(end));
+            let away = away.fold(f32::MAX, f32::min);
+            assert!(away < 8.0, "{away} m from {end}");
+        }
+    }
+    assert!(lanterns.len() <= 24, "{}", lanterns.len());
+}
+
+/// What is short has to fit in with what it stands at. The single stone that is left of a
+/// wall beside a stair is level, and without a coping. A wall that is no more than a pier is
+/// the post of the rail that comes to it. And what fills a notch goes on in the line of the
+/// wall beside it.
+#[test]
+fn short_walls_fit_in_with_what_they_stand_at() {
+    let (_, stone) = city(0.0, terrain::stairs());
+    let top = |mesh: &MeshData, at: [f32; 2]| top_at(mesh, Vec2::from_array(at), f32::max);
+    // In the corner between the stair and the high wall along it.
+    let ends = [[74.4, -12.0], [74.9, -12.0]];
+    assert!(ends.iter().all(|&at| top(&stone.copings, at).is_none()));
+    let [a, b] = ends.map(|at| top(&stone.faces, at).unwrap());
+    assert!((a - b).abs() < 0.001, "{a} {b}");
+    // Up beside the great stair.
+    let pier = DVec2::new(-6.0, 217.0);
+    let near = |p: &DVec2| p.distance(pier) < 1.0;
+    let oak = stone.oak.positions.iter();
+    let mut oak = oak.map(|p| Vec2::new(p[0], p[2]).as_dvec2());
+    assert!(oak.any(|p| near(&p)));
+    assert!(!stone.posts.iter().any(|(post, _)| near(post)));
+    // Between a rail and the corner of a lower wall.
+    let [fill, beside] =
+        [[-255.2, -290.6], [-255.0, -291.5]].map(|at| top(&stone.copings, at).unwrap());
+    assert!((fill - beside).abs() < 0.03, "{fill} {beside}");
 }
 
 /// The paths over the streets go round the buttresses of a table that is not made here.

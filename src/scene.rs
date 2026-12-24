@@ -190,9 +190,8 @@ fn build_cathedral(
     weather_rose: Option<ResMut<WeatherRoseWindow>>,
     trial: Option<Res<crate::city::terrain_trial::View>>,
 ) {
-    // Modest flat fill: the atmosphere environment map carries most sky light,
-    // and SSAO needs crevices it can actually darken — a strong constant term
-    // (this was 300 lux pre-SSAO) fills every reveal and alley mouth back in.
+    // Modest flat fill until the weather sets it, with the light of the shade in its
+    // colour: `weather::render::compose_environment`.
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.58, 0.66, 0.72),
         brightness: 110.0,
@@ -258,8 +257,9 @@ fn create_meshes(meshes: &mut Assets<Mesh>) -> CathedralMeshes {
 
 /// A surface under the roof. The sky's environment map and the ambient light know of no
 /// roof and laid the blue of the sky on everything that faces up: a flat picture of
-/// occlusion lets an eighth of them in, and without reflectance the sky is not mirrored
-/// either. The city's fog stands outside, though the church is longer than its reach:
+/// occlusion lets a thirty-fourth of them in, and without reflectance the sky is not mirrored
+/// either. More would make the night blue in here, for the light by which one sees the streets
+/// then (`weather/render.rs`) is as strong as a lamp. The city's fog stands outside, though the church is longer than its reach:
 /// `veil.rs` hangs it in the west door.
 fn indoors(shade: &Handle<Image>, material: StandardMaterial) -> StandardMaterial {
     StandardMaterial {
