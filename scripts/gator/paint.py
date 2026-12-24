@@ -125,7 +125,7 @@ def straws(s, number, longs, where):
 
 def cobbles():
     s = Sheet(4101)
-    joint, sid, count = s.stones((0.090, 0.205), (0.095, 0.34), 0.026, 0.055, 0.16)
+    joint, sid, count = s.stones((0.105, 0.235), (0.11, 0.38), 0.028, 0.060, 0.16)
     joint = joint + 0.006 * s.noise(0.05) + 0.003 * s.noise(0.02)
     grain, cloud = s.clouds(0.05, 0.02, 0.009), s.clouds(1.6, 0.6, 0.25)
     of = lambda lo, hi: s.r.uniform(lo, hi, count).astype(F)[sid]

@@ -87,6 +87,9 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     // Where another place has its own dirt or its own flags over the ground, the picture has
     // no stone, and the streets there are clean.
     let calm = select(0.0, 1.0 - smoothstep(0.10, 0.35, near.b), kind != 0u);
+    // In the level city the ground is the floor of some houses too. No wall is near there, but
+    // the picture says that all of it is one.
+    let indoors = 1.0 - smoothstep(0.02, 0.07, wall);
 
     // Pieces of ten or twenty metres, with a line between them that wanders.
     var way = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
@@ -141,7 +144,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
 
     // Dirt gathers along the walls, in the gutter at the edge of the street and in hollows, and
     // wheels keep the middle of the street clean.
-    let foot = 1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall);
+    let foot = (1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall)) * (1.0 - 0.7 * indoors);
     let from_edge = (side - 0.12) / 0.26;
     var gutter = exp(-from_edge * from_edge);
     var rut = 0.0;
@@ -173,7 +176,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     filth = clamp(filth * muck, 0.0, 0.92) * (1.0 - 0.85 * calm);
     let mud = smoothstep(-0.10, 0.14, filth - laid.a * 0.85) * (0.35 + 0.65 * filth);
     // Grass and weeds grow at the foot of a wall, where nobody treads.
-    let weeds = flat_ * f32(kind < CUT) * (1.0 - calm) * (1.0 - smoothstep(0.06, 0.34, wall + 0.30 * (fine - 0.5)))
+    let weeds = flat_ * f32(kind < CUT) * (1.0 - calm) * (1.0 - indoors) * (1.0 - smoothstep(0.06, 0.34, wall + 0.30 * (fine - 0.5)))
         * smoothstep(0.38, 0.62, 0.6 * middle + 0.4 * broad);
 
     var out: Laid;
@@ -197,14 +200,16 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, kind: u32, wet: f32, muck: f32
     out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud) * (1.0 - 0.4 * trod);
     out.lean = transpose(way) * out.lean - vec2(rut_lean, 0.0);
     out.colour *= 1.0 - 0.45 * rut;
-    out.open = bumps.b * mix(0.62, 1.0, smoothstep(0.0, 0.8, wall));
+    out.open = bumps.b * mix(0.62, 1.0, max(indoors, smoothstep(0.0, 0.8, wall)));
     // The tops of the stones are rubbed smooth.
     out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered);
 
-    // Slops stand in the gutter in any weather, and the rain fills the hollows.
+    // In dry weather water stands in the deepest ruts and gutters only, on less than one part in
+    // a hundred of the streets. Right after rain it is one part in twenty.
     let low = 0.55 * middle + 0.35 * broad + 0.20 * fine + 0.34 * gutter + 0.30 * rut + 0.10 * track + 0.06 * foot
         - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
-    out.pool = smoothstep(0.0, 0.08, low - mix(0.96, 0.72, wet)) * (1.0 - 0.6 * covered) * (1.0 - calm) * mix(1.0, wet, f32(kind == DRESSED));
+    out.pool = smoothstep(0.0, 0.08, low - mix(0.96, 0.80, wet)) * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
+        * mix(1.0, wet, f32(kind == DRESSED));
     let damp = max(out.pool, 0.8 * smoothstep(0.0, 0.16, low - mix(0.80, 0.56, wet)));
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);

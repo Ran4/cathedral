@@ -520,8 +520,10 @@ enum Laid {
 /// SIZE and PIXEL_M in `scripts/gator/mask.py`.
 const STREETS_FROM: Vec2 = Vec2::new(-408.0, -504.0);
 const STREETS_M: Vec2 = Vec2::new(800.0, 896.0);
-/// How much a puddle mirrors by day. The night has its own share, as for all water.
-const PUDDLE_REFLECTANCE: f32 = 0.30;
+/// How much a puddle mirrors by day: as those of Coswald's Yard. With half as much again they
+/// lay in the streets like snow. The night and a closed sky have their own share, as for all
+/// water.
+const PUDDLE_REFLECTANCE: f32 = 0.20;
 
 /// One of the materials that the streets were built in, and what is seen instead.
 #[derive(Clone)]
@@ -570,7 +572,7 @@ impl Sources {
         // As light on average as bare earth and cobbles were made in `create_materials`, or
         // they are black in the shade.
         let earth = [0.603, 0.571, 0.508];
-        let cobbles = [0.760, 0.755, 0.730];
+        let cobbles = [0.810, 0.800, 0.770];
         let flags = [0.460, 0.450, 0.430];
         let clean = [1.0; 3];
         let worn = [0.45, 0.44, 0.42];
