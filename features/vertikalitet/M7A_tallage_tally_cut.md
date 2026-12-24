@@ -1,4 +1,4 @@
-Status: ARBETE PÅGÅR 2026-12-24 på vertical/t10-tally (roll tally). Inget byggt och inget sett i spelet än.
+Status: DEL 1–6 LEVERERADE TILL BYGGE 2026-12-24 på vertical/t10-tally (roll tally). Inget byggt och inget sett i spelet än. Del 7, trappans tak, är inte påbörjad.
 
 # M7A · Tally Bridge och Tallage
 
@@ -34,7 +34,7 @@ och bron är smalare än i planen: taket går från Z 68,2 till 75,2. Det här �
 |---|---|---|---|
 | Pelaren | −221,3 till −217,5 | 69,5 till 73,8 | står där stånd 01 är solitt i dag |
 | Tullens torn, två murar | −205,0 till −198,7 | 67,0 till 70,3 och 76,95 till 79,3 | tvärvägen 484–486 är fri i hela sin bredd |
-| Vågens stolpe | −222,0 | 42,6 | den öppna marken framför magasinet, väster om gatan |
+| Vågens stolpe | −221,5 | 42,6 | den öppna marken framför magasinet, väster om gatan |
 | Vågens skålar | −228,0 till −222,0 | 41,8 till 43,4 | samma |
 | Vågboden | −222,3 till −218,7 | 33,4 till 36,4 | mellan gatan och vågen |
 
@@ -42,6 +42,8 @@ och bron är smalare än i planen: taket går från Z 68,2 till 75,2. Det här �
   (−193,6; 75,9) och (−194,5; 78,5). Gången längs tullhuset går igenom tornet och är fri som förut.
 * **Stånd 01 och 07 försvinner.** De är skyltbodar utan försäljare. Båda är kvar i planen och i tabellerna.
 * Gatlyktan vid (−219,75; 68,75) står kvar och hamnar framför pelaren.
+* **Hunden på torget** strövade 28 m och hade gått genom det nya. Nu håller den sig 9 m från (−222,6; 58,0), där inget står
+  i vägen (orkestratorns beslut på leverans 578).
 * **Vågen flyttar.** I planen står den mitt på gatan, på (−214,2; 45,5), och folk gick igenom dess högra stolpe. Där måste
   skålarna hänga över huvudhöjd, och då kan ingen lasta dem. På sin nya plats hänger de 0,8 m över marken. Ljudet när
   något vägs kommer från den gamla platsen, 11 m bort, och vågen svänger till det som förut.
