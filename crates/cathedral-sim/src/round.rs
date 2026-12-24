@@ -1424,6 +1424,12 @@ impl Round {
         &self.lamps
     }
 
+    /// Whether the lamp at `index` is the one that its square leaves dark tonight, for
+    /// Saint Belwyn. There is one from the Lamplight bell to the Kindling, and none by day.
+    pub fn is_belwyns_lamp(&self, index: usize) -> bool {
+        self.belwyn.values().any(|&dark| dark == index)
+    }
+
     /// Bumped on any lamp change; the engine republishes when it moves.
     pub fn lamp_revision(&self) -> u64 {
         self.lamp_revision
@@ -6266,7 +6272,8 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
     let time = clock.at(now);
     if !lamp_window(time.office) {
         round.lamp_targets.clear();
-        if round.lamps.iter().any(|lamp| lamp.lit) {
+        if !round.belwyn.is_empty() || round.lamps.iter().any(|lamp| lamp.lit) {
+            round.belwyn.clear();
             for lamp in &mut round.lamps {
                 lamp.lit = false;
             }
@@ -6301,6 +6308,7 @@ fn tick_lamps(round: &mut Round, clock: &WorldClock, now: f64) {
             let pick = indices[(roll * indices.len() as f64) as usize % indices.len()];
             round.belwyn.insert(square, pick);
         }
+        round.lamp_revision += 1;
     }
 }
 

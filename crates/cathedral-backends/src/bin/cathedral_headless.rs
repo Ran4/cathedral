@@ -1401,11 +1401,15 @@ impl Runner {
                     );
                 }
             }
-            // The lamp set (M7): one line per change — the dark seed, each
-            // lighting on the dusk round, the dawn snuff.
+            // The lamp set (M7): one line per change — the dark seed, the dusk's choice
+            // of the ones left dark, each lighting on the dusk round, the dawn snuff.
             EngineMessage::Lamps { lamps } => {
                 let lit = lamps.iter().filter(|lamp| lamp.lit).count();
-                println!("[lamps] {lit}/{} lit", lamps.len());
+                let dark = lamps.iter().filter(|lamp| lamp.belwyns).count();
+                println!(
+                    "[lamps] {lit}/{} lit, {dark} left dark for Belwyn",
+                    lamps.len()
+                );
             }
             // A keeper working a curb: one line per draw, so a queue reads as a
             // rhythm on the transcript stream.
