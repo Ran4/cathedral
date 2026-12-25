@@ -72,6 +72,14 @@ pub fn own_groups() -> bool {
     *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_OWN_GROUPS").is_some())
 }
 
+/// Whether all meshes of the city tell the same of their corners, so that more of them are drawn
+/// in one set. For measuring only, `CATHEDRAL_OWN_LAYOUTS=1` has each tell only what it needs, as
+/// before. It looks the same.
+pub fn one_layout() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_OWN_LAYOUTS").is_none())
+}
+
 impl<E: MaterialExtension> Over<E> {
     pub fn new(base: StandardMaterial, extension: E) -> Self {
         Self(ExtendedMaterial { base, extension })
