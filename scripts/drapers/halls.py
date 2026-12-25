@@ -293,7 +293,7 @@ def corner_goods(k, h, s, d, turn=0.0, tall=True):
             k.barrel(f.on(0.72, 0, 0.02), 0.25, 0.74, BOARD * 0.9)
 
 
-def lamps(k, h, spots, y, size=0.15, strong=0.55):
+def lamps(k, h, spots, y, size=0.16, strong=0.85):
     """They hang to the side, by the counters, where somebody has to see what is cut."""
     for s, d in spots:
         k.lamp(h.g.on(d, y, s), size, 7.5, strong)

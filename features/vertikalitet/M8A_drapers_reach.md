@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Formen är ritad i Blender i båda städerna på `vertical/t10-drapers` och väntar på klartecken. Ingen Rustkod är skriven. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-25 · Formen är ritad i Blender i båda städerna, dag, regn och kväll, på `vertical/t10-drapers` (bygge 44 är inslaget) och väntar på klartecken. Ingen Rustkod är skriven. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 
@@ -33,8 +33,8 @@ Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickm
 
 * **Husen bakom** får dras in till hallens inre vägg och ritas om med egna väggar, tak, kupor och fönster. Plan, nock och
   dörrar är som förut.
-* **Spår efter Hammering:** inget tak är lagat med samma tegel som grannens, enstaka nya bindbjälkar med kraftiga stag,
-  och några fack står tomma med luckan nere.
+* **Spår efter Hammering:** inget tak är lagat med samma tegel som grannens, det finns enstaka nya bindbjälkar med
+  kraftiga stag, och hagelskadade halvor av taken är lägre uppbyggda igen.
 * **Höjden:** det som står på marken följer gatan i den klättrande staden, och det som sitter i huset följer huset. Hur
   mycket varje hörn lyfts räknas i `scripts/drapers` och följer med i filen.
 
@@ -44,7 +44,18 @@ Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickm
   innanför de gamla vägglinjerna (`src/city/carved.rs`).
 * Allt fast under 2,5 m har kollision och står fritt från gånglinjer, vagnar, ståplatser och de boendes egna vägar till och
   från sina platser. Räknat i båda städerna med dagens form: inget står i vägen.
-* Högst 0,2 ms mer per bildruta. Formen har i dag 270 000 trianglar i sex hus. Smått försvinner på håll.
+* Högst 0,2 ms mer per bildruta, och inga egna materialsorter: allt är `StandardMaterial`.
+
+## Vad den kostar, räknat
+
+| | Dagens sex hus | Formen |
+|---|---|---|
+| Trianglar | 18 000 | 230 000, varav 113 000 är varor, tyger och klent virke som bara ska ritas på nära håll |
+| Hörn | omkring 36 000 | 313 000 |
+| Trianglar i solens skuggor | högst 18 000 | 61 000: stolpar, grovt virke, väggar och tak |
+| Material | stadens | Wickmarkets puts, sten, fältsten, tegel och glas, och fyra egna: ek, kläde, hällar och en gemensam bild för småsaker |
+
+Dagens hus är räknade med `scripts/gator/town.py`, som följer `src/city/mod.rs`. Wickmarket har 211 000 trianglar. Vad det blir i ms vet vi först när spelet har mätts.
 
 ## Var allt finns
 
