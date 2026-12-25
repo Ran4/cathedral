@@ -1,4 +1,4 @@
-Status: Pågår 2026-12-25 · wickmarket, gren `vertical/t10-hungry-ox` · förhandsbilden är ritad i båda städerna, dag och kväll. Ingen spelkod än, inget byggt.
+Status: Pågår 2026-12-25 · wickmarket, gren `vertical/t10-hungry-ox` · orkestratorn har sagt ja till förhandsbilden. Koden är skriven och levererad till 46. Inte byggd, inte sedd i spelet och inte mätt.
 
 # M8B · The Hungry Ox, gästrummet
 
@@ -18,16 +18,16 @@ Husets axlar: `u` längs framsidan från hörnet (−248,682; −351,675), `v` i
 | Dörr mot The Cut | sida 1, s 21,55–22,95 | 1,40 × 2,32. Den blå dörren i loren |
 | Tre fack mot gränden | sida 2, u 11,50–13,10, 13,32–14,92 och 17,86–19,24 | 2,42 höga. Bertran står utanför det mittersta, och hans gryta fyller det. Man går genom de andra två |
 | Eldstaden | sida 2, u 16,4 | öppning 1,90 × 1,72 |
-| Gången från oxen | u 9,02–10,98, från dörren till rummet | 17,8 m lång, 1,96 bred, 2,56 hög |
+| Gången från oxen | u 9,06–10,92, från dörren till rummet | 17,8 m lång, 1,86 bred, 2,56 hög |
 | Taket över gränden | u 10,6–20,15, från väggen till magasinet | 2,9–3,0 m över marken. Slutar 2 cm före magasinets vägg och bärs av krogen |
 
 Lorens bild är uppmätt som ett rum. Man står 4,3 m från väggen med dörren, elden sitter 3,3 m från samma vägg och bjälkarna ligger med två meters mellanrum. Rummet följer det.
 
 ## De två städerna
 
-* **Platt:** allt på höjden 0. Trottoaren längs The Cut börjar 1,6 m utanför dörren och är 0,28 m hög. Den får ett ritat trappsteg.
+* **Platt:** allt på höjden 0. Trottoaren längs The Cut börjar 1,6 m utanför dörren och är 0,25 m hög.
 * **Klättrande:** husets golv är 4,757. Gränden bakom ligger 0,6 m högre, så rummet ligger på +0,60. Då är de tre facken inom 8 cm från marken, dörren mot The Cut får ett steg på 0,17 (gränsen är 0,22), och gången får fyra steg på 0,15.
-* Genom dörren mot The Cut syns i den klättrande staden gården och terrassmuren med ekräcket, i den platta gatan och husen mitt emot. The Cut är torr. Inget vatten och inga båtar, fast bilden har det.
+* Genom dörren mot The Cut syns i den klättrande staden gården och terrassmuren med ekräcket, i den platta gatan och husen mitt emot. The Cuts hällar börjar vid X −225,2 i båda städerna, och där slutar krogens. The Cut är torr. Inget vatten och inga båtar, fast bilden har det.
 
 * Utanför dörren mot The Cut ligger ljusa, slitna hällar. De tar upp himlens ljus och ger den blå kvällen i dörren.
 
@@ -42,21 +42,26 @@ Förlagan är Gaunt, som redan har ett uthugget rum.
 * Två bottenfönster försvinner: sida 1 s 22,13 och sida 2 s 8,07.
 * `navigation.json`, `collision_footprints.json`, `homes`, `areas`, `shelters`, `rooms` och `houses.tsv` rörs inte.
 
+* `src/city/marks.rs`: kritmärket på krogen flyttar till väggen bakom elden, för dagens plats är nu en öppning.
+
 ## Ljus och kostnad
 
 * **Ingen egen materialsort.** Allt inne ritas med stadens vanliga `StandardMaterial` utan ljusberäkning (`unlit`). Ljuset från elden, ljusen och dörrarna är uträknat i förväg och ligger i hörnens färg. Ingen lampa behövs inne.
 * Dagen och kvällen i dörrarna är ett tunt lager till, som läggs ovanpå (`AlphaMode::Add`) och får himlens färg. Katedralen gör likadant med ljuset från fönstren (`src/scene/nave/stains.rs`).
 * Taket över gränden, lyktorna ute och hällarna får vanliga, belysta material. Fem riktiga ljus utan skuggkartor: tre lyktor i gränden, grytan och lyktan över dörren mot The Cut. De behövs för att folkets ansikten ska bli varma.
-* Rummet ritas bara när en öppning syns, som `src/scene/glimpse.rs`.
+* Lågorna är genomskinliga band som slocknar mot kanten. Elden räknas om för varje bildruta som någon ser den, med en enda ritning.
+* Rummet ritas bara när en öppning syns, som `src/scene/glimpse.rs`: högst 60 m ut mot The Cut, 8 m framför oxen och 4 m bakom.
 
 | | Platt | Klättrande |
 |---|---|---|
-| Trianglar inne | 68 769 | 69 173 |
-| Hörn inne | 93 589 | 93 951 |
-| Trianglar ute | 1 214 | 1 332 |
-| Nät | 5, och högst 4 i dagslagret | samma |
+| Trianglar inne | 68 601 | 69 124 |
+| Hörn inne | 93 264 | 93 765 |
+| Samma ytor igen, för dagsljuset | 18 814 trianglar | 19 292 |
+| Ute | 1 144 trianglar | samma |
+| Nät | 6 inne, 4 för dagen, 3 ute, 1 eld | samma |
+| Fil | 5,0 MB | 5,1 MB |
 
-Gränsen är 70 000 trianglar inne, 0 i skuggkartorna och högst 0,2 ms. Som jämförelse: Ilvane 64 685, Gaunt 108 134, Wickmarket 211 291. Tiden är inte mätt.
+Gränsen är 72 000 trianglar och 100 000 hörn inne, bara taket över gränden i skuggkartorna (604 trianglar) och högst 0,2 ms. Som jämförelse: Ilvane 64 685, Gaunt 108 134, Wickmarket 211 291. Tiden är inte mätt.
 
 ## Prov
 
@@ -64,7 +69,7 @@ In och ut genom alla tre vägarna i båda städerna, aldrig genom en vägg. Golv
 
 ## Vad som inte går, och vad som är osäkert
 
-* **Ingen kan sitta vid borden.** Nätet är fryst, så rummet självt är tomt. Folket syns genom facken, 0,2–3 m utanför.
+* **Ingen kan sitta vid borden.** Nätet är fryst, så rummet självt är tomt. Folket syns genom facken, 0,2–3 m utanför. Hur de kommer in när näten bakas om står i `features/gangvagarna_bakas_om.md`.
 * **Rummet är nästan tyst.** Sorlet spelas från oxdörren och når 22 m. Två tredjedelar av golvet hör inget. Det behövs en källa till, vid facken. `src/soundscape/hungry_ox.rs` har en annan ägare.
 * Elden sitter 17 m från husets skorsten. En egen pipa på taket mot The Cut är möjlig.
 * #099, där krogen tystnar, utlöses utanför oxdörren som i dag och inte inifrån.
