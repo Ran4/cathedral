@@ -1,31 +1,111 @@
-Status: Köad 2026-12-19 · ⟨par 36⟩ · enbart kartläggning och bildkritik. Ingen spelkod eller låsning av mått före M1A, berörda slutgränser och klartecken via M2.
+Status: 2026-12-25 · Hallarna är skrivna för spelet på `vertical/t10-drapers` (bygge 46 är inslaget) och lämnade till bygge 47. Inte byggda och inte sedda i spelet än. Torkloftet blir ett eget steg senare. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
-# M8A · Draper's Reach från gatan till loftet
+# M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 
-**Första leverans.** Lämna i denna spec en karta av den verkliga gång-
-och lastvägen längs de sex tyghallarna samt kritik av förebilderna i
-`/tmp/cathedral-vertical-20261219-smRFIY/dev`. Jämför med
-`/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/the_drapers_reach/the_drapers_reach_001.png`.
-Hur kan en lång följd av bärande takstolar, en ljus slits och djupa arbetsplatser
-med tyg skapa ett begripligt rum? Visa var man från ögonhöjd ser en högre
-nivå, går in i skydd och kommer ut i ljus, med olika djup före och efter böjen.
+Facit är `lore/inspiration_images/places/the_drapers_reach/the_drapers_reach_001.png`: en lång öppen timmerhall
+med takstolar man ser underifrån, gatan öppen till vänster, hängande tyger i ockra, krapp och vejde till höger,
+rullar i travar, den fasta järnalnen på sin bänk och våta hällar. Loren står i
+`lore/places/02_canonical_gazetteer.md` under The Draper's Reach.
 
-* Mät längdsnitt och minst tre tvärsnitt längs `named_cloth_hall_1`
-  till `named_cloth_hall_6`. Följ dörrnoder 671, 672, 673, 675, 677, 678
-  på kant 1, 0, 3, 2, 1, 2 i samma ordning. Jämför graf och synlig dörr.
-  Ange kant från noll, intervall från första hörnet, XZ, golv, fri volym
-  upp till och förbi loftet, lastens svep och väntplatser. Bevara saxskylten,
-  vägvisaren på hall 4, båda trappvägarna, handel och loftljuset från gården.
-* D01 skyms delvis. Bedöm öppningen på över 35 m i D01_1 och vad
-  D02–D04 förklarar om arbetet. Skicka M2 en kort lista på saknade
-  gångvyer med start, kropps-Y, blick, steg och ljus före husbytet.
-  Låt en oberoende läsare välja motriktning vid D03 och regnprov vid D06.
+## Specen från 2026-12-19 mot dagens kod
 
-**Ansvar.** Visa gränser mot M7B, Fabric Way, Wickmarkets stånd och M4B:s
-gård, loft och kran. Samråd om gemensamma hörn, torkloft och regnskydd.
-Inga anspråk på grannarnas hus, öppningar, grafik eller prov. Behåll fasta
-mått åtskilda från framtida väggliv och tak. Ägaren följer till verifiering
-och får efter beslut egna modeller och lokala prov i
-`/home/ran/src/rust/cathedralbevy/src/city/drapers_walk.rs` med motsvarande undermapp.
-M2 samordnar senare inkoppling, gång med last och möten, sikt, regn,
-dörrar, kollision, sparningar, skuggor, LOD och kostnad.
+**Gäller:** husens mått, dörrarna, vägtavlan på hall 4, saxskylten på hall 2, handeln vid nod 539 och att två korta
+öppna gårdar bryter av taken. Vagnarna går tätt förbi hall 1.
+
+**Överspelat:** valet mellan förslag A och B. Det som byggs är en blandning: hallen ligger till hälften innanför
+husets gamla vägg och till hälften utanför. Bildmappen under `/tmp` är borta. Kamerorna D01–D19 visar den gamla gatan.
+
+**Nytt sedan dess:** den klättrande staden. Marken framför hallarna ligger mellan 0,3 m under och 0,9 m över husens
+egen höjd, som står i `src/city/foundations/houses.tsv`.
+
+## Vad som byggs
+
+Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickmarket, d ut från dagens vägg.
+
+| Hall | Vad | Från d till d | Dragbjälkens höjd |
+|---|---|---|---|
+| 1 | Takstolshall med öppen gavel mot Wickmarket. Stolparna står i den gamla vägglinjen, för Bredes vagn går 1,1 m utanför | −6,4 till 0 | 3,85 m |
+| 2 | Det slutna ullagret. Två låga arkader, och mellan dem en stenvägg med dörren och saxen | −5,0 till 0 | tak på 3,0 m |
+| 3 | Takstolshall med järnalnen. Den slutar i gården där vagnarna står | −3,0 till 3,4 | 4,1 m |
+| 4 | Två låga arkader, och mellan dem väggen med vägtavlan | −5,0 till 0 | tak på 3,0 m |
+| 5 | Den bredaste takstolshallen, under torkloftets spjälor | −3,0 till 4,6 | 4,1 m |
+| 6 | Takstolshall i linje med hall 5, så att man ser 50 m. Trappa mot loftet, och en bro över gränden till hall 5 | −4,4 till 2,4 | 4,4 m |
+
+* **Husen bakom** får dras in till hallens inre vägg och ritas om med egna väggar, tak, kupor och fönster. Plan, nock och
+  dörrar är som förut.
+* **Spår efter Hammering:** inget tak är lagat med samma tegel som grannens, det finns enstaka nya bindbjälkar med
+  kraftiga stag, och hagelskadade halvor av taken är lägre uppbyggda igen.
+* **Höjden:** det som står på marken följer gatan i den klättrande staden, och det som sitter i huset följer huset. Hur
+  mycket varje hörn lyfts räknas i `scripts/drapers` och följer med i filen.
+
+## Vad som är fryst
+
+* Näten, noderna, dörrarna, ståplatserna och vagnvägarna. 34 ståplatser hamnar under tak. Bara spelaren kommer in
+  innanför de gamla vägglinjerna (`src/city/carved.rs`).
+* Allt fast under 2,5 m har kollision och står fritt från gånglinjer, vagnar, ståplatser och de boendes egna vägar till och
+  från sina platser. Räknat i båda städerna med dagens form: inget står i vägen.
+* Högst 0,2 ms mer per bildruta, och inga egna materialsorter: allt är `StandardMaterial`.
+
+## Nära och på håll
+
+* **En enkel stomme av alla sex hallarna ritas alltid** och kastar ensam skugga: väggar, tak, golv, och stolpar, bjälkar och
+  strävor som släta lådor. De ligger strax innanför det fina, så ingen ser dem på nära håll.
+* **Fasade kanter, stenar och tyger med veck** ritas inom 60 till 68 m från husets mitt. På längre håll hänger en slät våd i
+  samma färg där tyget hängde.
+* **Bord, hyllor, varor och järn** ritas inom 46 till 52 m.
+* **Golven inne i hallarna** har en egen jämn yta som möter gatan vid alla öppna kanter. Marken under de gamla husen har steg
+  som ingen såg förut, upp till 17 cm.
+
+## Vad den kostar, räknat
+
+| | Dagens sex hus | Nära | På håll |
+|---|---|---|---|
+| Trianglar | 18 000 | 206 980 | **24 447** (krav: högst 25 000) |
+| Hörn | omkring 36 000 | 294 642 | |
+| Trianglar i solens skuggor | högst 18 000 | 21 633 | 21 633 |
+| Nät att rita | i stadens rutor | 8 för hela gatan och 5 per hall | 8 och 1 per hall |
+
+**Material:** inga nya materialsorter. Fyra egna `StandardMaterial` (ek, kläde, hällar och en gemensam bild för småsaker).
+Puts, sten, fältsten, tegel, glas och lyktor är Wickmarkets.
+
+Dagens hus är räknade med `scripts/gator/town.py`, som följer `src/city/mod.rs`. Vad det blir i ms vet vi först när spelet har
+mätts.
+
+## Var allt finns
+
+| Fil i `scripts/drapers` | Vad |
+|---|---|
+| `ground.py` | skriver markens höjder i den klättrande staden till `ground.npz`, som inte checkas in |
+| `reach.py` | hallarnas lägen och mått |
+| `tools.py` | tyg i längder, rullar, vikta stackar, balar, järnalnen, vagnar, spjälor, krokiga timmer |
+| `gallery.py` | stolpar, takstolar, tak, golv och kantsten |
+| `halls.py` | de sex hallarna |
+| `form.py`, `pack.py` | sätter ihop och räknar, tar bort det ingen ser, bakar skuggan |
+| `write.py` | skriver `assets/places/drapers.bin`, som `src/city/drapers/pack.rs` läser |
+| `paint.py` | kläde, ek, hällar och bilden för småsaker |
+| `look.py` | ritar platsen i sin gata i någon av städerna |
+
+```sh
+uv run scripts/drapers/ground.py
+uv run --no-project --with numpy --with pillow python scripts/drapers/paint.py [--png TEX]
+blender --background --threads 2 --python scripts/drapers/pack.py -- SKUGGAD.npz [--draft] [--only 3,5]
+uv run scripts/drapers/write.py SKUGGAD.npz
+blender --background --threads 2 --python scripts/drapers/look.py -- BILDER lore street5 far --pack SKUGGAD.npz --tex TEX:ANDRA --city terraces [--plain]
+```
+
+Alla sex hallarna tar omkring sex minuter att skugga. `--plain` visar den enkla stommen.
+
+| I spelet | Vad |
+|---|---|
+| `src/city/drapers.rs` | ritar, stoppar kroppar, regnets tak, lyktor och skorstenar |
+| `src/city/carved.rs` | sex rader: var husen är öppna i dag men hela i näten |
+| `src/city/drapers/tests.rs` | gånglinjer, ståplatser, golv, instängda hörn, regn, ljus och trianglar |
+| `crates/cathedral-sim/src/round/standing.rs` | en rad i `THINGS`: ingen får sin plats i hörnstolpen vid nod 539 |
+
+## Kvar
+
+1. Bygge, hela sviten och bilder ur spelet i båda städerna: dag, kväll och regn.
+2. Fartmätning: högst 0,2 ms.
+3. Näten: noderna och posterna står i [gangvagarna_bakas_om.md](../gangvagarna_bakas_om.md).
+4. Torkloftet, ett eget steg: trappan i hall 6 går att gå i, en till i andra änden, vägen genom loften, och bron över gränden.
+   I dag stoppar trappan spelaren.

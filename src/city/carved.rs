@@ -7,8 +7,9 @@
 //! export writes it whole. Everywhere else the city must still be what was baked, to the bit.
 
 use super::{
-    Building, CollisionWorld, add_footprint_colliders, building_verticals, plan, point_in_polygon,
-    segment_distance_squared,
+    Building, CollisionWorld, add_footprint_colliders, building_verticals,
+    drapers::{HALLS, ROOMS},
+    plan, point_in_polygon, segment_distance_squared,
 };
 use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
 use bevy::prelude::*;
@@ -19,6 +20,19 @@ pub(super) struct Carved {
     /// Where the house may be open now, as boxes [x0, z0, x1, z1] in the plan. It is solid
     /// in the rest of its plan, and what stands in the room stands within the old walls.
     pub free: &'static [[f32; 4]],
+    /// How the boxes lie, if not along the axes of the plan: from a place in it to one in them.
+    pub by: Option<fn(Vec2) -> Vec2>,
+}
+
+/// The row of a cloth hall, whose room lies as the house does.
+macro_rules! hall {
+    ($k:literal) => {
+        Carved {
+            house: HALLS[$k].house,
+            free: &ROOMS[$k],
+            by: Some(|at| HALLS[$k].of(at)),
+        }
+    };
 }
 
 /// Add a row with the room, never before it: a row without a room fails.
@@ -31,25 +45,37 @@ pub(super) const CARVED: &[Carved] = &[
             [-157.8, -5.9, -155.9, 27.3],
             [-166.8, 26.1, -157.8, 27.3],
         ],
+        by: None,
     },
     Carved {
         house: super::sluice::HOUSE,
         free: &super::sluice::OPEN,
+        by: None,
     },
     Carved {
         house: super::bell_square::HOUSE,
         free: &super::bell_square::OPEN,
+        by: None,
     },
     Carved {
         house: super::hungry_ox::HOUSE,
         // The public room, and the passage to it from the front.
         free: &super::hungry_ox::OPEN,
+        by: None,
     },
     Carved {
         house: super::maren::CHURCH,
         // The churchyard round the smaller church.
         free: &super::maren::GARTHS,
+        by: None,
     },
+    // Along the front of each cloth hall.
+    hall!(0),
+    hall!(1),
+    hall!(2),
+    hall!(3),
+    hall!(4),
+    hall!(5),
 ];
 
 /// A tower that the bake had in one of these houses as well, with the box that comes after it
@@ -121,7 +147,7 @@ fn whole(house: &Building) -> Footprints {
 
 /// Does a solid stand within the walls of a house, or on them? Its sides are followed, for
 /// one can cut across a corner of the yard though both its ends are in the house.
-fn within(ring: &[[f32; 2]], plan: &[[f32; 2]]) -> bool {
+pub(super) fn within(ring: &[[f32; 2]], plan: &[[f32; 2]]) -> bool {
     let corners = || ring.iter().copied().map(Vec2::from_array);
     let mut sides = corners().zip(corners().cycle().skip(1));
     let walls = || plan.iter().zip(plan.iter().cycle().skip(1));
@@ -153,9 +179,10 @@ fn measure(row: &Carved, plan: &[[f32; 2]], own: &Footprints) -> Result<(), Stri
             if !point_in_polygon(p, plan) || own.iter().any(|ring| point_in_polygon(p, ring)) {
                 continue;
             }
+            let q = row.by.map_or(p, |by| by(p));
             let mut allowed = false;
             for (room, &[x0, z0, x1, z1]) in room.iter_mut().zip(row.free) {
-                if x0 <= p.x && p.x <= x1 && z0 <= p.y && p.y <= z1 {
+                if x0 <= q.x && q.x <= x1 && z0 <= q.y && q.y <= z1 {
                     *room = true;
                     allowed = true;
                 }
@@ -201,7 +228,13 @@ mod tests {
     #[test]
     fn a_carved_house_is_whole_again_and_nothing_else_is_forgiven() {
         let baked = footprints(&town(None));
-        let list = |free| [Carved { house: HOUSE, free }];
+        let list = |free| {
+            [Carved {
+                house: HOUSE,
+                free,
+                by: None,
+            }]
+        };
         // The two wings, the long side, and a cart in the room.
         let shell = [
             [-166.8, -15.9, -121.8, -5.9],
@@ -230,6 +263,7 @@ mod tests {
         let nobody = [Carved {
             house: "nobody",
             free: ROOM,
+            by: None,
         }];
         assert!(
             as_baked(&carved, &nobody)
