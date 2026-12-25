@@ -142,7 +142,9 @@ def flags():
     rgb *= (1 - 0.24 * blown - 0.38 * pool)[..., None]
     dirt = step(0.10 - out + 0.09 * s.clouds(0.7, 0.25), 0.0, 0.12)
     rgb = mix(rgb, np.array([86, 76, 62], np.float32) * (1 + 0.2 * grain)[..., None], 0.6 * dirt)
-    return rgb, g.relief(height, s, (True, False))
+    # Half as fine is enough for the joints.
+    relief = np.float32(g.relief(height, s, (True, False))).reshape(1024, 2, 1024, 2, 3).mean((1, 3)) / 127.5 - 1
+    return rgb, (relief / np.linalg.norm(relief, axis=-1, keepdims=True) + 1) * 127.5
 
 
 if __name__ == "__main__":

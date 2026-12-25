@@ -142,7 +142,7 @@ def goods(k, t, wide, deep, high, strong, dyes):
         left = wide / 2 - 0.05 - x
         if thrown and r.random() < 0.45:
             w = min(left, r.uniform(0.7, 1.05))
-            k.rumple(t.on(x + w / 2, high, 0.02), w, deep - 0.06, r.uniform(0.07, 0.14), strong(), over=r.uniform(0.25, 0.55) if r.random() < 0.7 else 0.0)
+            k.rumple(t.on(x + w / 2, high, 0.02), w, deep - 0.06, r.uniform(0.07, 0.14), strong() * 1.45, over=r.uniform(0.25, 0.55) if r.random() < 0.7 else 0.0)
             thrown, x = False, x + w + 0.04
         elif r.random() < 0.5:
             rr = r.uniform(0.070, 0.105)
@@ -226,8 +226,9 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie):
         if r.random() < 0.5:
             k.hanging(f.on(1.10, 0, 0.10), 0.36, y + 0.03, y - r.uniform(0.8, 1.3), CREAM * 0.92, "rag")
         if "table" in kind:
-            t = along(h, mid + 0.10, d0 + 1.42)
-            wide, high = long - 0.42, r.uniform(0.78, 0.88)
+            t = along(h, mid + 0.17, d0 + 1.42)
+            # Clear of the cloth on the arm by the first post.
+            wide, high = long - 0.56, r.uniform(0.78, 0.88)
             k.board(t, wide, 0.84, high)
             goods(k, t, wide, 0.84, high, pick, PLAIN)
             if r.random() < 0.7:
