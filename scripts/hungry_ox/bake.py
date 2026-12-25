@@ -34,8 +34,9 @@ EXPOSED = 1 / (1.2 * 2**12.8)
 WARM = (1.0, 0.66, 0.34)
 # What thirty bodies, smoke and soot throw about, that no lamp in the room does: soft lights that nobody sees.
 # Along the front, up and into the room, as in room.py.
-# The last one is for the cask in the corner behind the door, where no flame reaches.
-FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8), (18.5, 1.3, 3.2)), 145_000
+FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 145_000
+# The cask in the corner behind the door, where no flame reaches.
+CORNER_FILL, CORNER_FILLED = ((18.5, 1.3, 3.2),), 480_000
 HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.5)), 120_000
 # The day in the door to the Cut comes in low over the wet stones: from where, and how much of it.
 GLARE, GLARE_LUMENS = (20.3, 1.75, 5.6), 3_600_000
@@ -274,7 +275,7 @@ for x0, y0, z0, size, lumens, _ in lights:
     o.location = (x0, -z0, y0)
     scene.collection.objects.link(o)
     lamps.append(o)
-for (u, y, v), much in (*((p, FILLED) for p in FILL), *((p, HALL_FILLED) for p in HALL_FILL)):
+for (u, y, v), much in (*((p, FILLED) for p in FILL), *((p, CORNER_FILLED) for p in CORNER_FILL), *((p, HALL_FILLED) for p in HALL_FILL)):
     lamp = bpy.data.lights.new("fill", "POINT")
     lamp.energy, lamp.color, lamp.shadow_soft_size = much * EXPOSED, (1.0, 0.86, 0.66), 0.5
     o = bpy.data.objects.new("fill", lamp)

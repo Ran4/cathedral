@@ -606,8 +606,7 @@ def kitchen(k):
         k.tint(k.oak, TIMBER * 0.35, 0.1)
         k.oak.quad(f.at(a, y, v0), f.at(b, y, v0), f.at(b, y, v1), f.at(a, y, v1), normal=way, long=0)
     k.board(f, (a, b), (v1 - 0.42, v1 - 0.02), 0.90, planks=2, base=WORN * 0.8)
-    for n in range(3):
-        k.bowl(f.on(11.95, 0.90 + 0.022 * n, v1 - 0.22), 0.11, 0.06, CLAY * r.uniform(0.7, 1.0))
+    k.bowl(f.on(11.95, 0.90, v1 - 0.22), 0.13, 0.07, CLAY * 0.9)
     k.jug(f.on(12.95, 0.90, v1 - 0.24), 0.10, 0.27, vec(0.13, 0.046, 0.02))
     k.dip(f.on(12.48, 0.90, v1 - 0.27), 0.09, 0.02)
     k.beam(f.at(a, 1.50, v0 + 0.13), f.at(b, 1.50, v0 + 0.13), 0.24, 0.045, WORN * 0.6, chip=0.01, cut=0.9)
@@ -618,8 +617,8 @@ def kitchen(k):
         if r.random() < 0.3:
             k.bowl(g, w, w * 0.8, CLAY * r.uniform(0.6, 1.0))
         else:
-            k.jug(g, w * 0.9, r.uniform(0.18, 0.30), CLAY * r.uniform(0.6, 1.1), handle=False, n=7)
-        x += 2 * w + r.uniform(0.10, 0.25)
+            k.jug(g, w * 0.9, r.uniform(0.18, 0.30), CLAY * r.uniform(0.6, 1.1), handle=False, n=6)
+        x += 2 * w + r.uniform(0.16, 0.30)
     k.light(f.at(a + 0.12, 0.75, v0 + 0.55), 0.10, 330_000, True)
 
 
