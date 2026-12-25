@@ -3,7 +3,7 @@
 use super::{Ground, Lift, galleries::plan_galleries};
 use crate::city::{
     CityMaterials, JETTY_STEP, MeshData, add_hoist_beam, add_hoist_load, alder, building_verticals,
-    jetty_face_offset,
+    fronts, jetty_face_offset,
     plan::{self, CityPlan, Site},
     point_in_polygon, spawn_batch, stable_hash,
 };
@@ -239,7 +239,8 @@ pub(super) fn plan_gantries(
         } else {
             eave_y - 0.45
         };
-        let face_offset = jetty_face_offset(building, beam_y);
+        let front = fronts::depth(&building.id, anchor2, [beam_y - 0.1, beam_y + 0.1]);
+        let face_offset = jetty_face_offset(building, beam_y).max(front);
         // The beam wants open air in front: step outward until a neighbouring
         // footprint answers, then let that neighbour's possible jetty and a
         // swing margin eat into what the probes proved clear.

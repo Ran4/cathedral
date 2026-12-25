@@ -4,7 +4,7 @@
 
 use super::{Ground, Lift};
 use crate::city::{
-    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, maren,
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, fronts, maren,
     plan::{self, Building, CityPlan},
     point_in_polygon, sluice, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
 };
@@ -479,7 +479,12 @@ pub(in crate::city) fn build_street_galleries(
     let galleries = standing(plan, ground, lift);
     for gallery in &galleries {
         let yaw = (-gallery.across.y).atan2(gallery.across.x);
-        for piece in gallery.deck(lift).pieces() {
+        let mut pieces = gallery.deck(lift).pieces();
+        // Between two fronts the walls are made with those, of the same size.
+        if fronts::walls_the_way(gallery.homes) {
+            pieces.retain(|piece| piece.part != Part::Parapet);
+        }
+        for piece in pieces {
             let (material, name) = match piece.part {
                 Part::Floor => (
                     &materials.timber,

@@ -39,7 +39,22 @@ pub(super) struct Fronts {
     pub width: f32,
     #[cfg_attr(not(test), expect(dead_code, reason = "the rules of the street"))]
     pub carts: f32,
+    /// How far from the middle of a stretch its simple form takes over, or 0 if there is none.
+    pub change: f32,
     pub fronts: Vec<Front>,
+}
+
+/// What a piece of the fronts is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// The storeys of a house, which both cities have.
+    House,
+    /// What stands on the ground before it.
+    Ground,
+    /// A bridge or a beam from house to house.
+    Crossing,
+    /// The walls of a covered way that the city has over the street (`spans/galleries.rs`).
+    Way,
 }
 
 /// A piece of that. It counts from the middle of its street and the floor of its house.
@@ -47,6 +62,9 @@ pub(super) struct Front {
     /// The house in the plan, and the number of the wall that the piece stands before.
     pub house: &'static str,
     pub edge: usize,
+    pub kind: Kind,
+    /// The house at the other end of what goes over the street.
+    pub other: &'static str,
     /// The stretch of the street that it is on.
     pub stretch: usize,
     /// The cities that have the piece, a bit for each.
@@ -62,7 +80,11 @@ pub(super) struct Front {
     /// Its roofs: from and to along the wall and where the ridge is, from and to out from it, how
     /// high the ridge is, and how the roof falls beside it.
     pub tents: Vec<[f32; 7]>,
+    /// Its storeys: from and to along the wall, from and to over the floor, and how far out.
+    pub storeys: Vec<[f32; 5]>,
     pub batches: Vec<Batch>,
+    /// The same piece as one sees it from far away.
+    pub simple: Vec<Batch>,
 }
 
 /// What is left of the pack to read.
@@ -126,20 +148,29 @@ impl Rest {
 
 /// Read the fronts of a street.
 pub(super) fn fronts(bytes: &'static [u8], name: &str) -> Fronts {
-    const MAGIC: &[u8] = b"FRONTS03";
+    const MAGIC: &[u8] = b"FRONTS04";
     let mut rest = Rest(bytes);
     let first = rest.bytes(MAGIC.len());
     assert_eq!(first, MAGIC, "the fronts of {name}: git lfs pull?");
-    let [x, z, width, carts] = rest.floats(1)[0];
+    let [x, z, width, carts, change] = rest.floats(1)[0];
     let count = rest.word();
     let fronts = (0..count).map(|_| {
-        let house = rest.name(16);
-        let [edge, stretch, cities] = std::array::from_fn(|_| rest.word());
-        let [batches, covered, panes, tents] = std::array::from_fn(|_| rest.word());
+        let [house, other] = [rest.name(16), rest.name(16)];
+        let [edge, stretch, cities, kind] = std::array::from_fn(|_| rest.word());
+        let [batches, simple] = std::array::from_fn(|_| rest.word());
+        let [covered, panes, tents, storeys] = std::array::from_fn(|_| rest.word());
         let [mx, mz, ox, oz] = rest.floats(1)[0];
         Front {
             house,
             edge,
+            kind: match kind {
+                0 => Kind::House,
+                1 => Kind::Ground,
+                2 => Kind::Crossing,
+                3 => Kind::Way,
+                other => panic!("a piece of {name} is of kind {other}"),
+            },
+            other,
             stretch,
             cities: cities as u32,
             middle: Vec2::new(mx, mz),
@@ -147,7 +178,9 @@ pub(super) fn fronts(bytes: &'static [u8], name: &str) -> Fronts {
             covered: rest.floats(covered),
             panes: rest.floats(panes),
             tents: rest.floats(tents),
+            storeys: rest.floats(storeys),
             batches: (0..batches).map(|_| rest.batch()).collect(),
+            simple: (0..simple).map(|_| rest.batch()).collect(),
         }
     });
     let fronts = fronts.collect();
@@ -156,6 +189,7 @@ pub(super) fn fronts(bytes: &'static [u8], name: &str) -> Fronts {
         middle: Vec2::new(x, z),
         width,
         carts,
+        change,
         fronts,
     }
 }

@@ -225,6 +225,9 @@ def houses(street):
             for end, gap in ((1, min(along) - h.wide / 2), (0, -h.wide / 2 - max(along))):
                 if 0 < gap < 2:
                     h.gap[end] = min(0.42, max(0.06, gap / 2 - 0.05))
+                    if street.lean and gap < 2 * EAVES + 0.03:
+                        # Too near for the roof of a gable to grow as broad as that of the house.
+                        h.gap[end] = min(0.40, h.gap[end])
     return made
 
 

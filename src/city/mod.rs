@@ -1556,7 +1556,8 @@ fn build_buildings(
                     eave_y,
                     foot.plinth(),
                     tint,
-                    openings,
+                    // Behind the storeys of a front there is no wall to draw.
+                    &fronts::open(building, openings),
                     &fronts::stops(building, openings, trial),
                 );
                 building.polygon.clone()
@@ -3031,6 +3032,15 @@ fn add_timber_framing(
         if top_rail.is_some() {
             rail_ys.push(head - RAIL_HALF);
         }
+        // Where the storeys of a front fill the wall from side to side (`fronts::open`), it has no
+        // rails either.
+        let filled = |y: f32| {
+            let mut wide = cuts
+                .iter()
+                .filter(|cut| cut.width > (length - 0.5).max(3.0));
+            wide.any(|cut| cut.min_y() < y && cut.max_y() > y)
+        };
+        rail_ys.retain(|y| !filled(*y));
         for y in rail_ys {
             add_face_member(
                 timber,
@@ -3044,7 +3054,7 @@ fn add_timber_framing(
                 false,
             );
         }
-        if top_rail == Some(UNDER_ROOF) {
+        if top_rail == Some(UNDER_ROOF) && !filled(head) {
             add_eaves_fillet(timber, a2, direction, normal2, length, head, top);
         }
 
@@ -7285,13 +7295,16 @@ fn build_laundry_lines(
     };
     // Mirror of the `jetty_bands` gate. Rope anchors top out at 5.2 m — inside
     // the first jettied band — so a jettied flank leans at most one step in.
-    let jetty_reach = |building: &Building| -> f32 {
-        if !building.named
+    // On a slope the floor of the house can lie more than a metre lower. A front
+    // comes out as far as it does by this anchor.
+    let jetty_reach = |building: &Building, anchor: Vec2| -> f32 {
+        if fronts::fronted(&building.id) {
+            fronts::depth(&building.id, anchor, [3.4, 6.6])
+        } else if !building.named
             && building.polygon.len() == 4
             && polygon_is_convex(&building.polygon)
             && matches!(wall_kind(&building.material), WallKind::HalfTimber)
             && stable_hash(&building.id) % 10 < 8
-            && !fronts::fronted(&building.id)
         {
             JETTY_STEP
         } else {
@@ -7384,8 +7397,8 @@ fn build_laundry_lines(
                 let mut anchor_a = center + across * half_a;
                 let mut anchor_b = center - across * half_b;
                 let mut clear = (
-                    seat_a + jetty_reach(flank_a) + 0.12,
-                    half_a + half_b - seat_b - jetty_reach(flank_b) - 0.12,
+                    seat_a + jetty_reach(flank_a, anchor_a) + 0.12,
+                    half_a + half_b - seat_b - jetty_reach(flank_b, anchor_b) - 0.12,
                 );
                 let mut far = flank_b.id.as_str();
                 if road.id == "tanners_slip"
@@ -7506,8 +7519,8 @@ fn build_laundry_lines(
                 Vec3::new(anchor_a.x, y_a, anchor_a.y),
                 Vec3::new(anchor_b.x, y_b, anchor_b.y),
                 (
-                    0.45 + jetty_reach(building) + 0.12,
-                    0.45 + facade - jetty_reach(other) - 0.12,
+                    0.45 + jetty_reach(building, anchor_a) + 0.12,
+                    0.45 + facade - jetty_reach(other, anchor_b) - 0.12,
                 ),
                 hash,
                 trial.map_or(0., |view| view.ground(origin + normal2 * facade * 0.5)),

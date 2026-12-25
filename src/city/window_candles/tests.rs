@@ -380,7 +380,7 @@ fn generated_housemates_share_a_real_door_but_keep_their_own_hours() {
     assert!(candles.samples[1..].iter().all(|&s| s == 0.));
 }
 
-/// The most gables beside each other over the Cut without a light to the street.
+/// The most gables beside each other over a street with fronts without a light to it.
 fn darkest(candles: &Candles) -> usize {
     let mut most = 0;
     for row in fronts::rows() {
@@ -436,7 +436,8 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     }
     let home = |rooms| [Household { seed: 0, rooms }];
     let nobody = layout.clerks(&[]).len();
-    assert_eq!(nobody, 11);
+    // Eleven of them over the Cut, and ten, eleven and eight over the streets in the east.
+    assert_eq!(nobody, 11 + 10 + 11 + 8);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()
@@ -604,7 +605,7 @@ fn fabric_way_on_the_shipped_clock() {
                     occupied.len()
                 );
                 // Somebody lives in ten of the 26 houses with a front over the Cut, and somebody
-                // sits late in six more. Each of them has a light over the street, and one above
+                // sits late in six more. Its two sides are the first two rows. Each of them has a light over the street, and one above
                 // the lowest row as well, but for the four fronts with a single storey.
                 let homes = &candles.layout.buildings;
                 let burns = |id: &str, above: f32| {
@@ -615,8 +616,12 @@ fn fabric_way_on_the_shipped_clock() {
                         at.y > above && fronts::over_the_street(id, at.xz())
                     })
                 };
-                assert_eq!(candles.clerks.len(), 6);
-                let rows = fronts::rows();
+                let rows = &fronts::rows()[..2];
+                let sits_late = |id: &&&str| {
+                    let mut clerks = candles.clerks.iter();
+                    clerks.any(|clerk| clerk.seed == stable_hash(id))
+                };
+                assert_eq!(rows.iter().flatten().filter(sits_late).count(), 6);
                 let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT]
                     .map(|above| rows.iter().flatten().filter(|id| burns(id, above)).count());
                 assert_eq!(lit, [16, 12]);

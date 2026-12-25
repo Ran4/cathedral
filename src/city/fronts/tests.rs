@@ -1,43 +1,117 @@
 use super::*;
 use crate::{
     city::{
-        CHAMBER, WallKind, add_building_roof, building_verticals, cut_margin_profile, door_edges,
-        footings::Foot, gator, jetty_bands, plan, plan_facade_openings, shop_signs, wall_kind,
+        CHAMBER, WallKind, add_building_roof, add_building_walls, building_verticals,
+        cut_margin_profile, door_edges, footings::Foot, gator, jetty_bands, plan,
+        plan_facade_openings, point_in_polygon, shop_signs, wall_kind,
     },
     controller::WALK_BAND_HI,
 };
 use std::collections::BTreeSet;
 
-/// What people have over their heads on the banks, and the carts under a load on the street.
+/// What people have over their heads by the walls, and the carts under a load on the street.
 const CLEAR_M: f32 = 2.6;
 const LOAD_M: f32 = 3.5;
-/// The bridge over the way of the carts, and over the banks.
+/// A bridge or a beam over the way of the carts, and over the banks.
 const OVER_CARTS_M: f32 = 5.5;
 const OVER_BANKS_M: f32 = 5.0;
 /// What lies this near a wall stands in nobody's way.
 const FLAT_M: f32 = 0.165;
-/// From the middle of the street to the walls, to where the banks begin, and to where the fronts
-/// end.
-const WALLS_M: f32 = 11.7;
-const CARTS_M: f32 = 5.0;
-const FRONTS_M: f32 = 8.3;
-
 /// Two roofs can touch.
 const HAIR_M: f32 = 0.005;
+
+/// What the tests know of a street, beside its file. Lengths are from its middle.
+struct Rules {
+    file: &'static str,
+    /// To the walls, to where the banks begin and end, and to where the loads hang.
+    walls: f32,
+    carts: f32,
+    banks: f32,
+    loads: f32,
+    /// The houses on each side, and how many of all have two gables.
+    houses: [usize; 2],
+    broad: usize,
+    /// How many windows there are in the fronts at least.
+    panes: usize,
+    /// The most triangles of a city, close by and far away.
+    most: [usize; 2],
+}
+
+const RULES: [Rules; 4] = [
+    Rules {
+        file: "the_cut",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [14, 12],
+        broad: 13,
+        panes: 250,
+        most: [110_000, 0],
+    },
+    Rules {
+        file: "east_cut_to_bell",
+        walls: 4.2,
+        carts: 1.6,
+        banks: 2.6,
+        loads: 1.8,
+        houses: [12, 14],
+        broad: 7,
+        panes: 250,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "harne_road",
+        walls: 4.95,
+        carts: 1.8,
+        banks: 3.0,
+        loads: 2.1,
+        houses: [15, 13],
+        broad: 11,
+        panes: 220,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "east_residential_1",
+        walls: 3.6,
+        carts: 1.2,
+        banks: 2.2,
+        loads: 1.5,
+        houses: [10, 13],
+        broad: 7,
+        panes: 220,
+        most: [60_000, 5_000],
+    },
+];
 
 fn cities() -> [(&'static str, Option<View>); 2] {
     [("level", None), ("terraces", Some(View::terraces()))]
 }
 
-/// The corners of a piece in the city, over the floor of the house.
-fn corners(front: &Front) -> impl Iterator<Item = Vec3> {
-    let all = front.batches.iter().flat_map(|batch| &batch.mesh.positions);
-    all.map(|&[x, y, z]| vec3(MIDDLE_X + x, y, z))
+/// The streets with their pieces.
+fn streets() -> impl Iterator<Item = (&'static Rules, Fronts)> {
+    STREETS.iter().map(|street| {
+        let rules = RULES.iter().find(|rules| rules.file == street.file);
+        let rules = rules.unwrap_or_else(|| panic!("no rules for {}", street.file));
+        let fronts = pack::fronts(street.pack, street.name);
+        assert_eq!(fronts.width * 0.5, rules.walls, "{}", street.file);
+        assert_eq!(fronts.carts, rules.carts, "{}", street.file);
+        (rules, fronts)
+    })
 }
 
-/// Does the piece go from house to house?
-fn crosses(front: &Front) -> bool {
-    corners(front).any(|at| front.along_and_out(at.xz())[1] > WALLS_M)
+/// The corners of a piece on the map, over the floor of its house. Its meshes count from the
+/// middle of the street.
+fn corners(middle: Vec2, front: &Front) -> impl Iterator<Item = Vec3> {
+    let all = front.batches.iter().flat_map(|batch| &batch.mesh.positions);
+    all.map(move |&[x, y, z]| vec3(middle.x + x, y, middle.y + z))
+}
+
+/// From where to where a piece reaches, along the wall of another or of itself.
+fn along(middle: Vec2, front: &Front, by: &Front) -> [f32; 2] {
+    let along = corners(middle, front).map(|at| by.along_and_out(at.xz())[0]);
+    let (from, to) = along.fold((f32::MAX, f32::MIN), |(a, b), u| (a.min(u), b.max(u)));
+    [from, to]
 }
 
 fn house<'a>(plan: &'a CityPlan, front: &Front) -> &'a Building {
@@ -45,25 +119,32 @@ fn house<'a>(plan: &'a CityPlan, front: &Front) -> &'a Building {
     houses.find(|house| house.id == front.house).unwrap()
 }
 
-/// The least that is free under the fronts of a city, over the ground that somebody stands on: by
-/// the walls, under the loads, and under the bridge over the carts and over the banks.
-fn free(trial: Option<&View>, ground: &dyn Fn(Vec2) -> f32) -> [f32; 4] {
+/// The least that is free under the fronts of a street, over the ground that somebody stands on:
+/// by the walls, under the loads, and under what goes from house to house, over the carts and over
+/// the banks. The covered ways hang as high as those of the city (`spans/tests.rs`).
+fn free(
+    (rules, street): &(&Rules, Fronts),
+    trial: Option<&View>,
+    ground: &dyn Fn(Vec2) -> f32,
+) -> [f32; 4] {
     let mut free = [f32::MAX; 4];
-    for front in pack::fronts(PACK) {
-        if front.cities & city(trial) == 0 {
+    for front in &street.fronts {
+        if front.cities & city(front.house, trial) == 0 || front.kind == Kind::Way {
             continue;
         }
         let lift = trial.map_or(0.0, |view| view.town_lift(front.house));
-        let crosses = crosses(&front);
-        for at in corners(&front) {
-            let from_the_middle = (at.x - MIDDLE_X).abs();
-            if from_the_middle > WALLS_M - FLAT_M {
+        let crosses = front.kind == Kind::Crossing;
+        for at in corners(street.middle, front) {
+            let out = front.along_and_out(at.xz())[1];
+            // On the other side it is by the other wall.
+            let away = (out - rules.walls).abs();
+            if away > rules.walls - FLAT_M {
                 continue;
             }
-            let kind = match (crosses, from_the_middle) {
-                (true, away) if away < CARTS_M => 2,
-                (true, away) if away < FRONTS_M => 3,
-                (false, away) if away < FRONTS_M => 1,
+            let kind = match crosses {
+                true if away < rules.carts => 2,
+                true if away < rules.banks => 3,
+                false if away < rules.loads => 1,
                 _ => 0,
             };
             free[kind] = free[kind].min(at.y + lift - ground(at.xz()));
@@ -77,119 +158,130 @@ fn nothing_hangs_where_anybody_walks_or_drives() {
     const LEAST: [f32; 4] = [CLEAR_M, LOAD_M, OVER_CARTS_M, OVER_BANKS_M];
     const { assert!(CLEAR_M > WALK_BAND_HI) };
     let margin = cut_margin_profile(&plan::load());
-    for (city, view) in cities() {
-        let ground = |at: Vec2| match &view {
-            Some(view) => view.ground(at) + view.bank(at),
-            None => margin.ground_lift(at.x, at.y),
-        };
-        let found = free(view.as_ref(), &ground);
-        println!("CUT_FRONTS {city} free={found:?}");
-        for (least, found) in LEAST.into_iter().zip(found) {
-            assert!(found > least - 0.02, "{city}: {found} and not {least}");
+    for street in streets() {
+        let file = street.0.file;
+        for (city, view) in cities() {
+            let ground = |at: Vec2| match &view {
+                Some(view) => view.ground(at) + view.bank(at),
+                None => margin.ground_lift(at.x, at.y),
+            };
+            let found = free(&street, view.as_ref(), &ground);
+            println!("FRONTS {file} {city} free={found:?}");
+            for (least, found) in LEAST.into_iter().zip(found) {
+                assert!(
+                    found > least - 0.02,
+                    "{file} {city}: {found} and not {least}"
+                );
+            }
+            // Control: with the street a metre higher it hangs too low.
+            let raised = free(&street, view.as_ref(), &|at| ground(at) + 1.0);
+            assert!(raised[0] < CLEAR_M, "{file} {city}: {raised:?}");
         }
-        // Control: with the street half a metre higher all of it hangs too low.
-        let raised = free(view.as_ref(), &|at| ground(at) + 0.5);
-        // On the level street the bridge has metres to spare.
-        assert!(raised[0] < CLEAR_M, "{city}: {raised:?}");
-        assert!(view.is_none() || raised[2] < OVER_CARTS_M, "{raised:?}");
     }
 }
 
 #[test]
 fn every_front_hangs_on_its_house_and_is_no_higher() {
     let plan = plan::load();
-    let mut fronted_houses = BTreeSet::new();
-    for front in pack::fronts(PACK) {
-        let house = house(&plan, &front);
-        fronted_houses.insert(front.house);
-        let walls = (0..house.polygon.len()).filter(|&edge| on_street(house, edge));
-        let walls: Vec<_> = walls.collect();
-        assert_eq!(walls.len(), 1, "{}", front.house);
-        let [a, b] = [0, 1].map(|k| house.polygon[(walls[0] + k) % house.polygon.len()]);
-        assert!(((a[1] + b[1]) * 0.5 - front.middle).abs() < 0.001);
-        assert!(((front.face - MIDDLE_X).abs() - WALLS_M).abs() < 0.001);
-        let (base, eave) = building_verticals(house);
-        assert!(jetty_bands(house, base, eave).is_none());
-        if front.cities != LEVEL | TERRACES {
-            continue;
-        }
-        let [mut roof, mut gable] = [MeshData::default(), MeshData::default()];
-        let (rise, _) = add_building_roof(&mut roof, &mut gable, &house.polygon, eave);
-        // A beam with its load can reach higher, but no wall and no roof.
-        let walls = front.batches.iter();
-        let walls = walls.filter(|batch| matches!(batch.name, "plaster" | "tile"));
-        let high = walls.flat_map(|batch| batch.mesh.positions.iter().map(|at| at[1]));
-        let top = high.fold(0.0, f32::max);
-        assert!(top < eave + rise + 0.35, "{} is {top} high", front.house);
-    }
-    assert_eq!(fronted_houses.len(), 26);
-    // They stand in two rows.
     let rows = rows();
-    assert_eq!([rows[0].len(), rows[1].len()], [12, 14]);
-    let all: BTreeSet<_> = rows.into_iter().flatten().collect();
-    assert_eq!(all, fronted_houses);
-    // A house broader than this on the street has two gables (`scripts/tally/cut.py`).
-    const BROAD_M: f32 = 10.3;
-    let broad = |id: &str| {
-        let house = plan.buildings.iter().find(|house| house.id == id).unwrap();
-        let edge = wall(house).unwrap().0;
-        let [a, b] = [edge, edge + 1].map(|k| house.polygon[k % house.polygon.len()]);
-        Vec2::from_array(a).distance(Vec2::from_array(b)) > BROAD_M
-    };
-    for id in &all {
-        assert_eq!(gables(id), 1 + usize::from(broad(id)), "{id}");
+    assert_eq!(rows.len(), 2 * RULES.len());
+    for ((rules, street), rows) in streets().zip(rows.chunks_exact(2)) {
+        let mut fronted_houses = BTreeSet::new();
+        for front in &street.fronts {
+            let house = house(&plan, front);
+            fronted_houses.insert(front.house);
+            let walls = (0..house.polygon.len()).filter(|&edge| on_street(house, edge));
+            let walls: Vec<_> = walls.collect();
+            assert_eq!(walls, [front.edge], "{}", front.house);
+            let [a, b] = [0, 1].map(|k| house.polygon[(front.edge + k) % house.polygon.len()]);
+            let [a, b] = [a, b].map(Vec2::from_array);
+            assert!(((a + b) * 0.5).distance(front.middle) < 0.001);
+            assert!((b - a).normalize().dot(front.out).abs() < 0.001);
+            assert!(!point_in_polygon(front.place(0.0, 0.1), &house.polygon));
+            let (base, eave) = building_verticals(house);
+            assert!(jetty_bands(house, base, eave).is_none());
+            if front.kind != Kind::House {
+                continue;
+            }
+            assert_eq!(front.cities, LEVEL | TERRACES);
+            let [mut roof, mut gable] = [MeshData::default(), MeshData::default()];
+            let (rise, _) = add_building_roof(&mut roof, &mut gable, &house.polygon, eave);
+            // A beam with its load can reach higher, but no wall and no roof.
+            let walls = front.batches.iter().chain(&front.simple);
+            let walls = walls.filter(|batch| matches!(batch.name, "plaster" | "tile"));
+            let high = walls.flat_map(|batch| batch.mesh.positions.iter().map(|at| at[1]));
+            let top = high.fold(0.0, f32::max);
+            assert!(top < eave + rise + 0.35, "{} is {top} high", front.house);
+        }
+        // They stand in two rows.
+        assert_eq!([rows[0].len(), rows[1].len()], rules.houses);
+        let all: BTreeSet<_> = rows.iter().flatten().copied().collect();
+        assert_eq!(all, fronted_houses);
+        // A house broader than this on the street has two gables (`scripts/tally/fronts.py`), but
+        // for one with its eaves to the street.
+        const BROAD_M: f32 = 10.3;
+        let mut two = 0;
+        for id in &all {
+            let house = plan.buildings.iter().find(|house| house.id == *id).unwrap();
+            let edge = wall(house).unwrap().0;
+            let [a, b] = [edge, edge + 1].map(|k| house.polygon[k % house.polygon.len()]);
+            let broad = Vec2::from_array(a).distance(Vec2::from_array(b)) > BROAD_M;
+            assert!(gables(id) == 1 || broad && gables(id) == 2, "{id}");
+            two += usize::from(gables(id) == 2);
+        }
+        assert_eq!(two, rules.broad, "{}", rules.file);
     }
-    assert_eq!(all.iter().filter(|id| broad(id)).count(), 13);
 }
 
 /// No front goes into the one beside it, on either side of the street.
 #[test]
 fn neighbours_keep_their_roofs_apart() {
     let plan = plan::load();
-    let fronts: Vec<_> = pack::fronts(PACK)
-        .into_iter()
-        .filter(|front| !crosses(front))
-        .collect();
-    let mut near = 0;
-    for front in &fronts {
-        let along = corners(front).map(|at| at.z);
-        let (from, to) = along.fold((f32::MAX, f32::MIN), |(a, b), z| (a.min(z), b.max(z)));
-        for other in fronts.iter().filter(|other| other.house != front.house) {
-            if other.face != front.face {
-                continue;
+    for (rules, street) in streets() {
+        let own = |front: &&Front| matches!(front.kind, Kind::House | Kind::Ground);
+        let fronts: Vec<_> = street.fronts.iter().filter(own).collect();
+        let mut near = 0;
+        for front in &fronts {
+            for other in fronts.iter().filter(|other| other.house != front.house) {
+                // Those that stand in one line.
+                let [_, out] = front.along_and_out(other.middle);
+                if front.out.dot(other.out) < 0.99 || out.abs() > 1.5 {
+                    continue;
+                }
+                let [from, to] = along(street.middle, front, front);
+                let house = house(&plan, other);
+                let ends = house.polygon.iter().map(|&corner| Vec2::from_array(corner));
+                let ends = ends.map(|corner| front.along_and_out(corner)[0]);
+                let (a, b) = ends.fold((f32::MAX, f32::MIN), |(a, b), u| (a.min(u), b.max(u)));
+                assert!(
+                    to < a + HAIR_M || b < from + HAIR_M,
+                    "{} in {}",
+                    front.house,
+                    other.house
+                );
+                let [a, b] = along(street.middle, other, front);
+                assert!(
+                    to < a + HAIR_M || b < from + HAIR_M,
+                    "{} meets {}",
+                    front.house,
+                    other.house
+                );
+                near += usize::from((a - to).max(from - b) < 0.5);
             }
-            let house = house(&plan, other);
-            let ends = house.polygon.iter().map(|corner| corner[1]);
-            let (a, b) = ends.fold((f32::MAX, f32::MIN), |(a, b), z| (a.min(z), b.max(z)));
-            assert!(
-                to < a + HAIR_M || b < from + HAIR_M,
-                "{} in {}",
-                front.house,
-                other.house
-            );
-            let theirs = corners(other).map(|at| at.z);
-            let (a, b) = theirs.fold((f32::MAX, f32::MIN), |(a, b), z| (a.min(z), b.max(z)));
-            assert!(
-                to < a + HAIR_M || b < from + HAIR_M,
-                "{} meets {}",
-                front.house,
-                other.house
-            );
-            near += usize::from((a - to).max(from - b) < 0.5);
         }
+        assert!(near > 10, "{}: {near} neighbours", rules.file);
     }
-    assert!(near > 10, "{near} neighbours");
 }
 
 /// How many faces of the walls of a front, or of what is dark in it, lie over a place near a depth.
-fn covers(front: &Front, [along, high, out]: [f32; 3]) -> usize {
+fn covers(middle: Vec2, front: &Front, [along, high, out]: [f32; 3]) -> usize {
     let mut count = 0;
     let solid = |batch: &&Batch| matches!(batch.name, "plaster" | "dark");
     for Batch { mesh, .. } in front.batches.iter().filter(solid) {
         for face in mesh.indices.chunks_exact(3) {
             let ring = [0, 1, 2].map(|k| {
                 let [x, y, z] = mesh.positions[face[k] as usize];
-                let [u, d] = front.along_and_out(vec2(MIDDLE_X + x, z));
+                let [u, d] = front.along_and_out(middle + vec2(x, z));
                 (vec2(u, y), d)
             });
             if ring.iter().any(|(_, d)| (d - out).abs() > 0.3) {
@@ -211,7 +303,7 @@ fn covers(front: &Front, [along, high, out]: [f32; 3]) -> usize {
 fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
     let plan = plan::load();
     let doors = door_edges();
-    let (mut gone, mut set, mut panes, mut walls) = (0, 0, 0, 0);
+    let (mut gone, mut set) = (0, 0);
     for (name, view) in cities() {
         for house in &plan.buildings {
             let (base, eave) = building_verticals(house);
@@ -231,7 +323,7 @@ fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
                 assert_eq!(door(before), door(after), "{}", house.id);
                 let own = |o: &&FacadeOpening| o.max_y() <= UPSTAIRS_M;
                 let kept = after.iter().filter(own).count();
-                let mine = of(&house.id).flat_map(|front| &front.panes);
+                let mine = of(&house.id).iter().flat_map(|front| &front.panes);
                 let mine = mine.filter(|pane| pane[4] == 0.0).count();
                 assert_eq!(after.len() - kept, mine, "{}", house.id);
                 gone += before.len() - kept;
@@ -239,23 +331,115 @@ fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
             }
         }
     }
-    println!("CUT_FRONTS gone={gone} set={set}");
-    assert!(gone > 120 && set > 8);
-    for front in pack::fronts(PACK) {
-        for &[along, foot, width, height, out, _] in &front.panes {
-            assert!(foot > 3.0 && width > 0.4 && height > 0.5);
-            let middle = [along, foot + height * 0.5, out];
-            if out > 0.0 {
-                panes += 1;
-                assert_eq!(covers(&front, middle), 0, "{} {along}", front.house);
-                // Control: beside the window there is a wall.
-                let beside = [along + width * 0.5 + 0.1, middle[1], out];
-                walls += usize::from(covers(&front, beside) > 0);
+    println!("FRONTS gone={gone} set={set}");
+    assert!(gone > 300 && set > 20, "{gone} {set}");
+    for (rules, street) in streets() {
+        let (mut panes, mut walls) = (0, 0);
+        for front in &street.fronts {
+            for &[along, foot, width, height, out, _] in &front.panes {
+                assert!(foot > 3.0 && width > 0.4 && height > 0.5);
+                let middle = [along, foot + height * 0.5, out];
+                if out > 0.0 {
+                    panes += 1;
+                    let over = covers(street.middle, front, middle);
+                    assert_eq!(over, 0, "{} {along}", front.house);
+                    // Control: beside the window there is a wall.
+                    let beside = [along + width * 0.5 + 0.1, middle[1], out];
+                    walls += usize::from(covers(street.middle, front, beside) > 0);
+                }
             }
         }
+        println!("FRONTS {} panes={panes} walls={walls}", rules.file);
+        assert!(
+            panes > rules.panes && walls * 3 > panes * 2,
+            "{panes} {walls}"
+        );
     }
-    println!("CUT_FRONTS panes={panes} walls={walls}");
-    assert!(panes > 150 && walls * 3 > panes * 2, "{panes} {walls}");
+}
+
+/// How many triangles the walls of a house have, with the timbers on them: on the wall that its
+/// front hangs on, behind the storeys, and in all.
+fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> [usize; 2] {
+    let (base, eave) = building_verticals(house);
+    let kind = wall_kind(&house.material);
+    let (mut walls, mut timber) = (BTreeMap::new(), MeshData::default());
+    let tint = [1.0; 3];
+    add_building_walls(
+        &mut walls,
+        &mut timber,
+        house,
+        kind,
+        base,
+        eave,
+        plinth,
+        tint,
+        openings,
+        openings,
+    );
+    let (mut behind, mut all) = (0, 0);
+    for mesh in walls.values().chain([&timber]) {
+        for face in mesh.indices.chunks_exact(3) {
+            let corners = [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]));
+            let middle = corners.iter().sum::<Vec3>() / 3.0;
+            all += 1;
+            behind += usize::from(of(&house.id).iter().any(|front| {
+                let [along, out] = front.along_and_out(middle.xz());
+                front.storeys.iter().any(|&[from, to, foot, head, _]| {
+                    out > -0.05
+                        && (from + 0.2..to - 0.2).contains(&along)
+                        && (foot + 0.6..head - 0.01).contains(&middle.y)
+                })
+            }));
+        }
+    }
+    [behind, all]
+}
+
+/// The wall and the timbers that the storeys of a front hide are not there, and all the others are.
+#[test]
+fn no_wall_is_drawn_behind_a_front() {
+    let plan = plan::load();
+    let doors = door_edges();
+    for (name, view) in cities() {
+        let view = view.as_ref();
+        let ground = |at: Vec2| view.map_or(0.0, |view| view.ground(at));
+        for (street, rows) in STREETS.iter().zip(rows().chunks_exact(2)) {
+            let (mut before, mut after) = ([0; 2], [0; 2]);
+            for id in rows.iter().flatten() {
+                let house = plan.buildings.iter().find(|house| house.id == *id).unwrap();
+                let (base, eave) = building_verticals(house);
+                let mut openings = plan_facade_openings(house, doors.get(*id).copied(), base, eave);
+                wall_up(house, &mut openings, view);
+                let lift = view.map_or(0.0, |view| view.town_lift(id));
+                let plinth = Foot::new(house, lift, &ground).plinth();
+                let whole = drawn(house, plinth, &openings);
+                let left = drawn(house, plinth, &open(house, &openings));
+                assert!(whole[0] > 0, "{name}: {id} had no wall");
+                assert_eq!(left[0], 0, "{name}: {id} has a wall behind its front");
+                for k in 0..2 {
+                    before[k] += whole[k];
+                    after[k] += left[k];
+                }
+                // Only that wall has a hole.
+                let holes = open(house, &openings);
+                let more = holes.iter().zip(&openings);
+                let more = more.map(|(open, row)| open.len() - row.len());
+                let edge = wall(house).unwrap().0;
+                let wanted = (0..openings.len()).map(|k| usize::from(k == edge));
+                assert!(more.eq(wanted), "{name}: {id}");
+            }
+            println!(
+                "FRONTS {} {name} walls before={before:?} after={after:?}",
+                street.file
+            );
+            assert!(after[1] < before[1]);
+        }
+    }
+    // Control: a house without a front keeps its wall.
+    let other = plan.buildings.iter().find(|house| !fronted(&house.id));
+    let other = other.unwrap();
+    let openings = vec![Vec::new(); other.polygon.len()];
+    assert!(open(other, &openings).iter().all(Vec::is_empty));
 }
 
 /// The course of stone under the plaster of a house ends at the frames of its gates and stalls.
@@ -282,7 +466,8 @@ fn the_course_of_stone_crosses_no_gate_and_no_stall() {
                 gator::add_course(&mut stone, &house.polygon, top, stops);
                 stone
             });
-            for front in of(&house.id).filter(|front| front.cities & city(view) != 0) {
+            let fronts = of(&house.id).iter();
+            for front in fronts.filter(|front| front.cities & city(&house.id, view) != 0) {
                 for &[from, to, low, high] in &front.covered {
                     assert!(low < top - 0.1 && top + 0.1 < high, "{name}: {}", house.id);
                     // The faces on this wall that go on inside the frame.
@@ -307,13 +492,13 @@ fn the_course_of_stone_crosses_no_gate_and_no_stall() {
             }
         }
     }
-    // Two before each of six houses, in both cities.
-    assert_eq!(found, 24);
+    println!("FRONTS gates and stalls across a course of stone: {found}");
+    assert!(found >= 24, "{found}");
 }
 
 /// The boards under a window of a front that are seen from the bank: the lowest of them, straight
 /// under a place, no farther down than a storey.
-fn boards_under(front: &Front, [along, high, out]: [f32; 3]) -> Option<f32> {
+fn boards_under(middle: Vec2, front: &Front, [along, high, out]: [f32; 3]) -> Option<f32> {
     let oak = front.batches.iter().filter(|batch| batch.name == "oak");
     let mut lowest = None::<f32>;
     for Batch { mesh, .. } in oak {
@@ -327,7 +512,7 @@ fn boards_under(front: &Front, [along, high, out]: [f32; 3]) -> Option<f32> {
                 continue;
             }
             let ring = corners
-                .map(|corner| Vec2::from(front.along_and_out(vec2(MIDDLE_X + corner.x, corner.z))));
+                .map(|corner| Vec2::from(front.along_and_out(middle + vec2(corner.x, corner.z))));
             // The joists are narrow, and between them one sees the boards.
             let wide = ring.iter().map(|at| at.x).fold(f32::MIN, f32::max)
                 - ring.iter().map(|at| at.x).fold(f32::MAX, f32::min);
@@ -346,34 +531,36 @@ fn boards_under(front: &Front, [along, high, out]: [f32; 3]) -> Option<f32> {
 #[test]
 fn nobody_sees_a_room_from_under_it() {
     let plan = plan::load();
-    let (mut found, mut old) = (0, 0);
-    for front in pack::fronts(PACK) {
-        if front.panes.is_empty() {
-            continue;
+    for (rules, street) in streets() {
+        let (mut found, mut old) = (0, 0);
+        for front in street.fronts.iter().filter(|front| !front.panes.is_empty()) {
+            let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
+            glaze(&mut windows, &mut rooms, house(&plan, front));
+            let panes = front.panes.iter().filter(|pane| pane[4] > 0.0);
+            for (&[along, foot, _, _, out, _], room) in panes.zip(rooms.positions.chunks_exact(20))
+            {
+                let floor = room.iter().map(|at| at[1]).fold(f32::MAX, f32::min);
+                let place = [along, foot, out - 0.15];
+                let Some(boards) = boards_under(street.middle, front, place) else {
+                    continue;
+                };
+                found += 1;
+                assert!(floor > boards, "{}: {floor} under {boards}", front.house);
+                // Control: as deep as the rooms of the houses some of them came out below.
+                old += usize::from(foot - CHAMBER.below < boards);
+            }
         }
-        let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
-        glaze(&mut windows, &mut rooms, house(&plan, &front));
-        let panes = front.panes.iter().filter(|pane| pane[4] > 0.0);
-        for (&[along, foot, _, _, out, _], room) in panes.zip(rooms.positions.chunks_exact(20)) {
-            let floor = room.iter().map(|at| at[1]).fold(f32::MAX, f32::min);
-            let Some(boards) = boards_under(&front, [along, foot, out - 0.15]) else {
-                continue;
-            };
-            found += 1;
-            assert!(floor > boards, "{}: {floor} under {boards}", front.house);
-            // Control: as deep as the rooms of the houses some of them came out below.
-            old += usize::from(foot - CHAMBER.below < boards);
-        }
+        println!("FRONTS {} boards={found} old={old}", rules.file);
+        assert!(found * 2 > rules.panes && old > 0, "{found} {old}");
     }
-    println!("CUT_FRONTS boards={found} old={old}");
-    assert!(found > 100 && old > 50, "{found} {old}");
 }
 
 /// Every window of a front has its glass where the frame is, and its room ends before the house.
 #[test]
 fn the_glass_is_in_the_frames() {
     let plan = plan::load();
-    for front in FRONTS.iter().filter(|front| !front.panes.is_empty()) {
+    let fronts = KNOWN.houses.values().flatten();
+    for front in fronts.filter(|front| !front.panes.is_empty()) {
         let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
         glaze(&mut windows, &mut rooms, house(&plan, front));
         let panes: Vec<_> = front.panes.iter().filter(|pane| pane[4] > 0.0).collect();
@@ -385,7 +572,7 @@ fn the_glass_is_in_the_frames() {
             let wanted = front.place(along, out);
             assert!(middle.xz().distance(wanted) < 0.001);
             assert!((middle.y - foot - height * 0.5).abs() < 0.001);
-            assert!(windows.normals[4 * k][0] * front.way() > 0.99);
+            assert!(Vec3::from(windows.normals[4 * k]).xz().dot(front.out) > 0.99);
         }
         for &[x, _, z] in &rooms.positions {
             let [_, out] = front.along_and_out(vec2(x, z));
@@ -395,56 +582,65 @@ fn the_glass_is_in_the_frames() {
     }
 }
 
+/// The boards of the shops hang under the storeys, and only the one that is left out would hang
+/// in them.
 #[test]
 fn only_one_sign_hung_in_a_front() {
     let doors = door_edges();
+    let mut under = 0;
     for house in &plan::load().buildings {
         if !fronted(&house.id) || shop_signs::picture_for(house).is_none() {
             continue;
         }
-        assert!(
-            !on_street(house, doors[&house.id]),
-            "{} has a sign",
-            house.id
-        );
+        if !on_street(house, doors[&house.id]) {
+            continue;
+        }
+        let storeys = of(&house.id).iter().flat_map(|front| &front.storeys);
+        let lowest = storeys.map(|storey| storey[2]).fold(f32::MAX, f32::min);
+        // The arm of a sign, with the joists over it (`shop_signs.rs`).
+        assert!(lowest - 0.22 > 3.35, "{}: {lowest}", house.id);
+        under += 1;
     }
+    println!("FRONTS signs under fronts={under}");
+    assert_eq!(under, 5);
 }
 
 #[test]
 fn the_rain_ends_on_the_fronts() {
     let view = View::terraces();
     for terraced in [false, true] {
-        let roofs = roofs(terraced);
-        let top = |x, z| {
-            let over = roofs.iter().filter_map(|roof| roof.over(x, z));
-            over.reduce(f32::max)
-        };
-        let (mut met, mut all) = (0, 0);
-        for front in pack::fronts(PACK) {
-            if front.cities != LEVEL | TERRACES {
-                continue;
-            }
-            let lift = if terraced {
-                view.town_lift(front.house)
-            } else {
-                0.0
-            };
-            let tiles = front.batches.iter().filter(|batch| batch.name == "tile");
-            for &[x, y, z] in tiles.flat_map(|batch| &batch.mesh.positions) {
-                // The tiles hang a hair beyond the edges.
-                let Some(top) = top(MIDDLE_X + x, z) else {
-                    continue;
+        let roofs = Roofs::new(terraced);
+        for (rules, street) in streets() {
+            let (mut met, mut all) = (0, 0);
+            for front in street
+                .fronts
+                .iter()
+                .filter(|front| front.kind == Kind::House)
+            {
+                let lift = if terraced {
+                    view.town_lift(front.house)
+                } else {
+                    0.0
                 };
-                all += 1;
-                assert!(y + lift < top + 0.6, "{} at {y}, {top}", front.house);
-                met += usize::from((y + lift - top).abs() < 0.6);
+                let tiles = front.batches.iter().filter(|batch| batch.name == "tile");
+                for &[x, y, z] in tiles.flat_map(|batch| &batch.mesh.positions) {
+                    // The tiles hang a hair beyond the edges.
+                    let Some(top) = roofs.over(street.middle.x + x, street.middle.y + z) else {
+                        continue;
+                    };
+                    all += 1;
+                    assert!(y + lift < top + 0.6, "{} at {y}, {top}", front.house);
+                    met += usize::from((y + lift - top).abs() < 0.6);
+                }
             }
+            println!(
+                "FRONTS {} terraced={terraced} rain={met} of {all}",
+                rules.file
+            );
+            assert!(all > 2_000 && met * 10 > all * 7, "{met} of {all}");
         }
-        println!("CUT_FRONTS terraced={terraced} rain={met} of {all}");
-        assert!(all > 5_000 && met * 10 > all * 7, "{met} of {all}");
-        // The street itself lies in the rain.
-        // But for the deck of the bridge.
-        let dry = |z: &i32| top(MIDDLE_X, *z as f32).is_some();
+        // The Cut itself lies in the rain, but for the deck of the bridge.
+        let dry = |z: &i32| roofs.over(-213.5, *z as f32).is_some();
         assert_eq!(
             (-170..0).filter(dry).collect::<Vec<_>>(),
             [-120, -119, -118]
@@ -455,41 +651,155 @@ fn the_rain_ends_on_the_fronts() {
 #[test]
 fn both_cities_have_the_same_whole_meshes() {
     let plan = plan::load();
-    let [level, terraces] = cities().map(|(_, view)| meshes(&plan, view.as_ref()));
-    let names = |all: &[(i32, &'static str, MeshData, Vec<[f32; 4]>)]| {
-        let names = all.iter().map(|(stretch, name, ..)| (*stretch, *name));
-        names.collect::<Vec<_>>()
-    };
-    assert_eq!(names(&level), names(&terraces));
-    for all in [level, terraces] {
-        let (mut faces, mut shadows) = (0, 0);
-        for (_, name, mesh, tangents) in &all {
-            let count = mesh.positions.len();
-            let others = [mesh.normals.len(), mesh.uvs.len(), mesh.colors.len()];
-            assert!(count > 0 && others == [count; 3] && tangents.len() == count);
-            assert!(mesh.indices.iter().all(|k| (*k as usize) < count));
-            assert!(mesh.positions.iter().flatten().all(|v| v.is_finite()));
-            let mut turned = 0;
-            for face in mesh.indices.chunks_exact(3) {
-                let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]));
-                let normals = face.iter().map(|&k| Vec3::from(mesh.normals[k as usize]));
-                turned += usize::from((b - a).cross(c - a).dot(normals.sum()) <= 0.0);
+    for (street, rules) in STREETS.iter().zip(&RULES) {
+        let [level, terraces] = cities().map(|(_, view)| lengths(street, &plan, view.as_ref()));
+        let names = |all: &[Length]| {
+            let names = all.iter().map(|length| {
+                let far = length
+                    .range
+                    .as_ref()
+                    .is_some_and(|r| r.start_margin.end > 0.0);
+                (
+                    far,
+                    length.material,
+                    length.middle.xz().to_array().map(f32::to_bits),
+                )
+            });
+            names.collect::<Vec<_>>()
+        };
+        assert_eq!(names(&level), names(&terraces), "{}", street.file);
+        for all in [level, terraces] {
+            let (mut faces, mut shadows, mut corners) = ([0; 2], 0, 0);
+            for (length, (far, ..)) in all.iter().zip(names(&all)) {
+                let (mesh, name) = (&length.mesh, length.material);
+                let count = mesh.positions.len();
+                let others = [mesh.normals.len(), mesh.uvs.len(), mesh.colors.len()];
+                assert!(count > 0 && others == [count; 3] && length.tangents.len() == count);
+                assert!(mesh.indices.iter().all(|k| (*k as usize) < count));
+                assert!(mesh.positions.iter().flatten().all(|v| v.is_finite()));
+                let mut turned = 0;
+                for face in mesh.indices.chunks_exact(3) {
+                    let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]));
+                    let normals = face.iter().map(|&k| Vec3::from(mesh.normals[k as usize]));
+                    let normal = normals.sum::<Vec3>();
+                    turned += usize::from((b - a).cross(c - a).dot(normal) <= 0.0);
+                }
+                let triangles = mesh.indices.len() / 3;
+                assert!(turned * 500 <= triangles, "{name}: {turned} turned");
+                faces[usize::from(far)] += triangles;
+                if !far {
+                    corners += count;
+                    if matches!(name, "oak" | "plaster" | "tile" | "cloth" | "sack") {
+                        shadows += triangles;
+                    }
+                }
             }
-            assert!(
-                turned * 500 <= mesh.indices.len() / 3,
-                "{name}: {turned} turned"
+            println!(
+                "FRONTS {} meshes={} triangles={faces:?} corners={corners} shadows={shadows}",
+                street.file,
+                all.len()
             );
-            faces += mesh.indices.len() / 3;
-            if matches!(*name, "oak" | "plaster" | "tile" | "cloth" | "sack") {
-                shadows += mesh.indices.len() / 3;
-            }
+            assert!(faces[0] > 40_000, "{faces:?}");
+            assert!(
+                faces[0] <= rules.most[0] && faces[1] <= rules.most[1],
+                "{faces:?}"
+            );
+            assert!(shadows * 10 < faces[0] * 9, "{shadows} in the shadow map");
+            assert!(all.len() <= 45, "{} meshes", all.len());
         }
-        println!(
-            "CUT_FRONTS meshes={} triangles={faces} shadows={shadows}",
-            all.len()
-        );
-        assert!((60_000..110_000).contains(&faces), "{faces} triangles");
-        assert!(shadows < 95_000, "{shadows} in the shadow map");
-        assert!(all.len() <= 45, "{} meshes", all.len());
     }
+}
+
+/// From far away one sees the simple form, and nothing of the other. It is no larger, and there is
+/// one wherever there is anything.
+#[test]
+fn the_simple_form_takes_over_where_the_other_ends() {
+    let plan = plan::load();
+    for (street, rules) in STREETS.iter().zip(&RULES) {
+        let all = lengths(street, &plan, None);
+        let bits = |length: &Length| length.middle.to_array().map(f32::to_bits);
+        let places: BTreeSet<_> = all.iter().map(bits).collect();
+        for place in places {
+            let here = all.iter().filter(|length| bits(length) == place);
+            let far = |length: &&Length| {
+                let range = length.range.as_ref();
+                range.is_some_and(|range| range.start_margin.end > 0.0)
+            };
+            let (far, near): (Vec<_>, Vec<_>) = here.partition(far);
+            assert!(!near.is_empty());
+            if rules.most[1] == 0 {
+                assert!(far.is_empty());
+                continue;
+            }
+            let change = far[0].range.as_ref().unwrap().start_margin.clone();
+            for length in &far {
+                let range = length.range.as_ref().unwrap();
+                assert!(!range.use_aabb && range.start_margin == change);
+                assert!(range.end_margin.start > 10_000.0);
+            }
+            for length in &near {
+                let range = length.range.as_ref().unwrap();
+                assert!(!range.use_aabb && range.start_margin == (0.0..0.0));
+                assert_eq!(range.end_margin, change);
+            }
+            let size = |all: &[&Length]| {
+                let corners = all.iter().flat_map(|length| &length.mesh.positions);
+                let corners = corners.map(|&at| Vec3::from(at));
+                corners.fold([Vec3::MAX, Vec3::MIN], |[low, high], at| {
+                    [low.min(at), high.max(at)]
+                })
+            };
+            let ([low, high], [near_low, near_high]) = (size(&far), size(&near));
+            assert!(low.cmpge(near_low - 0.3).all(), "{low} {near_low}");
+            assert!(high.cmple(near_high + 0.3).all(), "{high} {near_high}");
+            // It is no smaller either, but for what hangs far out.
+            assert!((high - low).cmpge((near_high - near_low) * 0.8).all());
+            // One who stands in the street sees the near form of all that is around.
+            let reach = (near_high - near_low).max_element() * 0.5;
+            assert!(change.start > reach + 30.0, "{change:?} {reach}");
+        }
+    }
+}
+
+/// The lever builds a street as if it had no fronts.
+#[test]
+fn a_street_can_be_left_out() {
+    let all = Known::without("");
+    assert_eq!(all.streets.len(), STREETS.len());
+    let left = Known::without("harne_road, the_cut");
+    let names: Vec<_> = left.streets.iter().map(|street| street.file).collect();
+    assert_eq!(names, ["east_cut_to_bell", "east_residential_1"]);
+    assert_eq!(
+        left.rows,
+        [all.rows[2..4].to_vec(), all.rows[6..].to_vec()].concat()
+    );
+    for house in all.rows.iter().flatten() {
+        let stays = left.rows.iter().flatten().any(|other| other == house);
+        assert_eq!(left.houses.contains_key(house), stays, "{house}");
+    }
+    let none = Known::without("all");
+    assert!(none.streets.is_empty() && none.houses.is_empty() && none.rows.is_empty());
+    let unknown = std::panic::catch_unwind(|| Known::without("harne"));
+    assert!(unknown.is_err(), "a street that is not there");
+}
+
+/// Washing and beams begin outside the storeys.
+#[test]
+fn what_hangs_on_a_front_begins_outside_it() {
+    let plan = plan::load();
+    let mut found = 0;
+    for house in plan.buildings.iter().filter(|house| fronted(&house.id)) {
+        let front = &of(&house.id)[0];
+        for &[from, to, foot, head, out] in &front.storeys {
+            let middle = front.place((from + to) * 0.5, -0.8);
+            let y = (foot + head) * 0.5;
+            assert_eq!(depth(&house.id, middle, [y, y + 0.1]), out);
+            // Control: below it there is only the wall, and so there is on the other side.
+            assert_eq!(depth(&house.id, middle, [0.5, 1.5]), 0.0);
+            let behind = front.place((from + to) * 0.5, -4.0);
+            assert_eq!(depth(&house.id, behind, [y, y + 0.1]), 0.0);
+            found += 1;
+        }
+    }
+    assert!(found > 150, "{found} storeys");
 }

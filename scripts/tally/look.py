@@ -494,7 +494,7 @@ def house(b):
                 continue
             p += [(a[0], y0, a[1]), (e[0], y0, e[1]), (e[0], y1, e[1]), (a[0], y1, a[1])]
             uv += [(0, -y0), (n, -y0), (n, -y1), (0, -y1)]
-        r = np.arange(len(q)) * 4
+        r = np.arange(len(p) // 4) * 4
         i = np.concatenate([np.stack([r, r + 1, r + 2], 1), np.stack([r, r + 2, r + 3], 1)])
         mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.full((len(p), 3), k), i, city.get(kind, city["plaster"]))
     if (ON_CUT or STREET) and len(b["polygon"]) == 4:

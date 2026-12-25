@@ -10,6 +10,9 @@
 //!
 //! Nothing here stops a body, so no way through the city is another than it was: whatever is lower
 //! than 2.6 m lies within a hand of the wall (`tests.rs`).
+//!
+//! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
+//! row here, and `all` every street, to measure what each of them costs.
 
 #[cfg(test)]
 mod tests;
@@ -19,7 +22,7 @@ use super::{
     OpeningKind, ROOM_DEPTH, add_pane,
     foundations::{FLOORS, TERRACED, column},
     gator::Look,
-    pack::{self, Batch, Front, Fronts},
+    pack::{self, Batch, Front, Fronts, Kind},
     stable_hash,
     tally::Stuff,
     terrain_trial::View,
@@ -27,24 +30,48 @@ use super::{
 use bevy::{
     camera::visibility::VisibilityRange,
     light::NotShadowCaster,
-    math::{ivec2, vec2},
+    math::{ivec2, vec2, vec3},
     prelude::*,
 };
 use std::{
     collections::{BTreeMap, HashMap},
+    ops::Range,
     sync::LazyLock,
 };
 
-/// A street whose houses carry fronts: what its meshes are called, and its file.
+/// A street whose houses carry fronts: what its meshes are called, and its file in
+/// `assets/places`.
 struct Street {
     name: &'static str,
+    file: &'static str,
     pack: &'static [u8],
 }
 
-const STREETS: [Street; 1] = [Street {
-    name: "the Cut",
-    pack: include_bytes!("../../assets/places/the_cut.bin"),
-}];
+static STREETS: [Street; 4] = [
+    Street {
+        name: "the Cut",
+        file: "the_cut",
+        pack: include_bytes!("../../assets/places/the_cut.bin"),
+    },
+    Street {
+        name: "the way from the Cut to the Bellstand",
+        file: "east_cut_to_bell",
+        pack: include_bytes!("../../assets/places/east_cut_to_bell.bin"),
+    },
+    Street {
+        name: "Harne Road",
+        file: "harne_road",
+        pack: include_bytes!("../../assets/places/harne_road.bin"),
+    },
+    Street {
+        name: "the first street of homes in the east",
+        file: "east_residential_1",
+        pack: include_bytes!("../../assets/places/east_residential_1.bin"),
+    },
+];
+
+/// Leaves out the fronts of the streets that it names.
+const LEVER: &str = "CATHEDRAL_NO_FRONTS";
 
 /// The bits of the two cities in `Front::cities`.
 const LEVEL: u32 = 1;
@@ -64,11 +91,18 @@ const SIGNLESS: [&str; 1] = ["omb_f0010"];
 /// The roofs are looked up in squares of this side.
 const SQUARE_M: f32 = 8.0;
 /// Small things are gone where the haze has them.
-const FAR_M: std::ops::Range<f32> = 190.0..220.0;
+const FAR_M: Range<f32> = 190.0..220.0;
+/// Over so many metres the simple form of a stretch comes in where the other goes.
+const CHANGE_M: f32 = 8.0;
+/// The meshes of a stretch count from this high over the floors of its houses.
+const HALFWAY_M: f32 = 5.0;
+/// The brow of a gable and its tiles go this far out over its wall (`scripts/tally/fronts.py`).
+const BROW_M: f32 = 0.5;
 
 /// What one asks about while the houses are built.
 #[derive(Default)]
 struct Known {
+    streets: Vec<&'static Street>,
     /// The fronts without their meshes, by their houses.
     houses: HashMap<&'static str, Vec<Front>>,
     /// The houses on each side of each street, in the order they stand in there.
@@ -76,22 +110,49 @@ struct Known {
 }
 
 static KNOWN: LazyLock<Known> = LazyLock::new(|| {
-    let mut known = Known::default();
-    for street in &STREETS {
-        let mut sides = [Vec::new(), Vec::new()];
-        let mut first = None;
-        for mut front in pack::fronts(street.pack, street.name).fronts {
-            front.batches = Vec::new();
-            let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
-            if !sides[side].contains(&front.house) {
-                sides[side].push(front.house);
-            }
-            known.houses.entry(front.house).or_default().push(front);
-        }
-        known.rows.extend(sides);
+    let left_out = std::env::var(LEVER).unwrap_or_default();
+    if !left_out.is_empty() {
+        info!("[fronts] {LEVER}: no fronts along {left_out}");
     }
-    known
+    Known::without(&left_out)
 });
+
+impl Known {
+    /// All the streets but those with these files.
+    fn without(left_out: &str) -> Self {
+        let left_out: Vec<_> = left_out.split(',').map(str::trim).collect();
+        let left_out: Vec<_> = left_out
+            .into_iter()
+            .filter(|name| !name.is_empty())
+            .collect();
+        for name in &left_out {
+            let known = *name == "all" || STREETS.iter().any(|street| street.file == *name);
+            assert!(known, "{LEVER}: no street has the file {name}");
+        }
+        let built = |street: &&Street| {
+            let mut names = left_out.iter();
+            !names.any(|name| [street.file, "all"].contains(name))
+        };
+        let mut known = Self {
+            streets: STREETS.iter().filter(built).collect(),
+            ..default()
+        };
+        for street in &known.streets {
+            let mut sides = [Vec::new(), Vec::new()];
+            let mut first = None;
+            for mut front in pack::fronts(street.pack, street.name).fronts {
+                (front.batches, front.simple) = (Vec::new(), Vec::new());
+                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
+                if !sides[side].contains(&front.house) {
+                    sides[side].push(front.house);
+                }
+                known.houses.entry(front.house).or_default().push(front);
+            }
+            known.rows.extend(sides);
+        }
+        known
+    }
+}
 
 impl Front {
     /// Which way `along` goes, with the street before one: `out` a quarter of a turn on.
@@ -150,14 +211,68 @@ pub(super) fn rows() -> &'static [Vec<&'static str>] {
 
 /// How many gables the front of a house has. From the street each of them looks like a house.
 pub(super) fn gables(id: &str) -> usize {
-    let whole = of(id).iter();
-    let whole = whole.filter(|front| front.cities == LEVEL | TERRACES);
-    whole.map(|front| front.tents.len()).sum()
+    let storeys = of(id).iter().filter(|front| front.kind == Kind::House);
+    storeys.map(|front| front.tents.len()).sum()
+}
+
+/// How far out over the street the front of a house comes between two heights over its floor, at
+/// a place by its wall. What the city makes fast to the wall there has to begin outside it.
+pub(super) fn depth(id: &str, at: Vec2, [low, high]: [f32; 2]) -> f32 {
+    /// Ropes are made fast this far inside the wall.
+    const INSIDE_M: f32 = 2.5;
+    let mut depth = 0.0_f32;
+    for front in of(id).iter().filter(|front| front.kind == Kind::House) {
+        let [along, out] = front.along_and_out(at);
+        if out < -INSIDE_M {
+            continue;
+        }
+        let mut eave = 0.0_f32;
+        for &[from, to, foot, head, far] in &front.storeys {
+            eave = eave.max(head);
+            if (from..=to).contains(&along) && foot < high && low < head {
+                depth = depth.max(far);
+            }
+        }
+        for &[from, to, _, _, far, _, _] in &front.tents {
+            if (from..=to).contains(&along) && high > eave {
+                depth = depth.max(far - BROW_M);
+            }
+        }
+    }
+    depth
+}
+
+/// Are the walls of the covered way between these houses among the fronts?
+pub(super) fn walls_the_way(homes: [&str; 2]) -> bool {
+    let mut ways = homes.into_iter().flat_map(of);
+    ways.any(|front| {
+        front.kind == Kind::Way && homes.contains(&front.house) && homes.contains(&front.other)
+    })
 }
 
 /// Would the sign of the house hang in its front?
 pub(super) fn hides_the_sign(building: &Building) -> bool {
     SIGNLESS.contains(&building.id.as_str())
+}
+
+/// The corners of the walls of the covered ways in a city, by the houses at their ends.
+#[cfg(test)]
+pub(super) fn ways(trial: Option<&View>) -> Vec<([&'static str; 2], Vec<Vec3>)> {
+    let mut ways = Vec::new();
+    for street in &STREETS {
+        let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
+        for front in fronts.iter().filter(|front| front.kind == Kind::Way) {
+            if front.cities & city(front.house, trial) == 0 {
+                continue;
+            }
+            let lift = trial.map_or(0.0, |view| view.town_lift(front.house));
+            let meshes = front.batches.iter().chain(&front.simple);
+            let corners = meshes.flat_map(|batch| &batch.mesh.positions);
+            let corners = corners.map(|&[x, y, z]| vec3(middle.x + x, y + lift, middle.y + z));
+            ways.push(([front.house, front.other], corners.collect()));
+        }
+    }
+    ways
 }
 
 /// The wall of a house that its front hangs on: which it is, its first corner and the way along it.
@@ -194,6 +309,49 @@ pub(super) fn stops(
         }
     }
     stops
+}
+
+/// The openings of a house, and the hole in its wall that the storeys of its front fill from side
+/// to side. Only the wall and its timbers are built from this: a hole has no frame and no glass.
+pub(super) fn open(
+    building: &Building,
+    openings: &[Vec<FacadeOpening>],
+) -> Vec<Vec<FacadeOpening>> {
+    let mut open = openings.to_vec();
+    let Some((edge, corner, on)) = wall(building) else {
+        return open;
+    };
+    // From and to along the wall and over the floor, for each storey.
+    let storeys = of(&building.id).iter().flat_map(|front| {
+        front.storeys.iter().map(move |&[from, to, foot, head, _]| {
+            let ends = [from, to].map(|along| (front.place(along, 0.0) - corner).dot(on));
+            [ends[0].min(ends[1]), ends[0].max(ends[1]), foot, head]
+        })
+    });
+    let storeys: Vec<_> = storeys.collect();
+    let bound = |k: usize, pick: fn(f32, f32) -> f32| storeys.iter().map(|s| s[k]).reduce(pick);
+    // Each half of a broad house has storeys of its own, and the lowest of each begins here.
+    let foot = |of: &[f32; 4]| {
+        let half = storeys.iter().filter(|storey| storey[0] == of[0]);
+        half.map(|storey| storey[2]).fold(f32::MAX, f32::min)
+    };
+    let foot = storeys.iter().map(foot).reduce(f32::max);
+    if let (Some(from), Some(to), Some(foot), Some(head)) = (
+        bound(0, f32::min),
+        bound(1, f32::max),
+        foot,
+        bound(3, f32::max),
+    ) {
+        open[edge].push(FacadeOpening {
+            along: (from + to) * 0.5,
+            center_y: (foot + head) * 0.5,
+            width: to - from,
+            height: head - foot,
+            hash: 0,
+            kind: OpeningKind::Door,
+        });
+    }
+    open
 }
 
 /// Take away the windows that nobody sees behind a front, a gate or a stall, and set those of the
@@ -358,21 +516,48 @@ fn square(at: Vec2) -> IVec2 {
 
 /// One mesh of a street: all of a material along a stretch of it.
 struct Length {
-    /// Where the mesh counts from on the map.
-    middle: Vec2,
+    /// Where the mesh counts from. All those of a stretch have the same place, so that they come
+    /// and go together.
+    middle: Vec3,
     material: &'static str,
     mesh: MeshData,
     tangents: Vec<[f32; 4]>,
+    /// From where to where one sees it.
+    range: Option<VisibilityRange>,
+}
+
+/// From where to where one sees a mesh of a street whose simple form takes over at a distance.
+fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
+    let never = 0.0..0.0;
+    let always = f32::MAX..f32::MAX;
+    let change = (change > 0.0).then(|| change - CHANGE_M * 0.5..change + CHANGE_M * 0.5);
+    let [start_margin, end_margin] = match (simple, change) {
+        (true, change) => [change?, always],
+        (false, Some(change)) => [never, change],
+        (false, None) if matches!(material, "sack" | "clay" | "rope" | "iron") => [never, FAR_M],
+        (false, None) => return None,
+    };
+    Some(VisibilityRange {
+        start_margin,
+        end_margin,
+        use_aabb: false,
+    })
 }
 
 /// The meshes of the fronts of a street, with their corners at the height of their houses.
 fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length> {
-    let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
-    // Where each stretch has its middle, in both cities.
-    let mut stretches = BTreeMap::<_, (Vec2, f32)>::new();
-    for front in &fronts {
+    let Fronts {
+        middle,
+        change,
+        fronts,
+        ..
+    } = pack::fronts(street.pack, street.name);
+    let lift = |front: &Front| trial.map_or(0.0, |view| view.town_lift(front.house));
+    // Where each stretch has its middle.
+    let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
+    for front in fronts.iter().filter(|front| front.kind == Kind::House) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
-        *sum += front.middle;
+        *sum += front.middle.extend(lift(front) + HALFWAY_M).xzy();
         *count += 1.0;
     }
     let mut lengths = BTreeMap::<_, Length>::new();
@@ -382,15 +567,17 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         }
         let house = plan.buildings.iter().find(|house| house.id == front.house);
         let look = Look::of(house.unwrap_or_else(|| panic!("no {}", front.house)));
-        let lift = trial.map_or(0.0, |view| view.town_lift(front.house));
         let (sum, count) = stretches[&front.stretch];
         let from = sum / count;
-        for Batch {
-            name,
-            mesh,
-            tangents,
-        } in front.batches
-        {
+        let step = vec3(middle.x, lift(&front), middle.y) - from;
+        let near = front.batches.into_iter().map(|batch| (false, batch));
+        let simple = front.simple.into_iter().map(|batch| (true, batch));
+        for (simple, batch) in near.chain(simple) {
+            let Batch {
+                name,
+                mesh,
+                tangents,
+            } = batch;
             // The tiles go on from the roof of the house, and the stones are those of its foot.
             let dye = match name {
                 "tile" => [0, 1, 2].map(|k| look.roof[k] * TILES[k]),
@@ -398,18 +585,19 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
                 _ => [1.0; 3],
             };
             let length = lengths
-                .entry((front.stretch, name))
+                .entry((front.stretch, simple, name))
                 .or_insert_with(|| Length {
                     middle: from,
                     material: name,
                     mesh: MeshData::default(),
                     tangents: Vec::new(),
+                    range: range(name, simple, change),
                 });
-            let (all, step) = (&mut length.mesh, middle - from);
+            let all = &mut length.mesh;
             let first = all.positions.len() as u32;
             let places = mesh.positions.iter();
             all.positions
-                .extend(places.map(|&[x, y, z]| [x + step.x, y + lift, z + step.y]));
+                .extend(places.map(|&place| (Vec3::from(place) + step).to_array()));
             all.normals.extend(mesh.normals);
             all.uvs.extend(mesh.uvs);
             all.colors.extend(mesh.colors.iter().map(|&[r, g, b, a]| {
@@ -431,23 +619,35 @@ pub(super) fn spawn(
     plan: &CityPlan,
     trial: Option<&View>,
 ) {
-    for street in &STREETS {
+    for street in &KNOWN.streets {
+        // The meshes and the triangles close by, and those for far away.
+        let mut count = [[0; 2]; 2];
         for length in lengths(street, plan, trial) {
-            // Whether it throws a shadow, and whether it is seen from far away.
-            let (material, title, shadow, far) = match length.material {
-                "oak" => (&stuff.oak, "oak", true, true),
-                "plaster" => (&city.plaster, "plaster", true, true),
-                "tile" => (&stuff.tile, "tiles", true, true),
-                "cloth" => (&city.canvas, "awnings", true, true),
-                "sack" => (&stuff.sacking, "loads", true, false),
-                "cut" => (&stuff.cut, "stones", false, true),
-                "dark" => (&stuff.dark, "dark", false, true),
-                "stone" => (&city.fieldstone, "rubble", false, true),
-                "paint" => (&city.sign_paint, "signs", false, true),
-                "clay" => (&stuff.clay, "jars", false, false),
-                "rope" => (&city.linen, "ropes", false, false),
-                "iron" => (&city.iron, "ironwork", false, false),
+            let simple = length.range.as_ref();
+            let simple = simple.is_some_and(|range| range.start_margin.end > 0.0);
+            let [meshes, triangles] = &mut count[usize::from(simple)];
+            *meshes += 1;
+            *triangles += length.mesh.indices.len() / 3;
+            // Whether it throws a shadow.
+            let (material, title, shadow) = match length.material {
+                "oak" => (&stuff.oak, "oak", !simple),
+                "plaster" => (&city.plaster, "plaster", true),
+                "tile" => (&stuff.tile, "tiles", true),
+                "cloth" => (&city.canvas, "awnings", true),
+                "sack" => (&stuff.sacking, "loads", true),
+                "cut" => (&stuff.cut, "stones", false),
+                "dark" => (&stuff.dark, "dark", false),
+                "stone" => (&city.fieldstone, "rubble", false),
+                "paint" => (&city.sign_paint, "signs", false),
+                "clay" => (&stuff.clay, "jars", false),
+                "rope" => (&city.linen, "ropes", false),
+                "iron" => (&city.iron, "ironwork", false),
                 other => panic!("no material for {other}"),
+            };
+            let title = if simple {
+                format!("{title} far away")
+            } else {
+                title.into()
             };
             let mesh = length
                 .mesh
@@ -457,18 +657,19 @@ pub(super) fn spawn(
                 Name::new(format!("Front of {}: {title}", street.name)),
                 Mesh3d(assets.add(mesh)),
                 MeshMaterial3d(material.clone()),
-                Transform::from_translation(length.middle.extend(0.0).xzy()),
+                Transform::from_translation(length.middle),
             ));
             if !shadow {
                 batch.insert(NotShadowCaster);
             }
-            if !far {
-                batch.insert(VisibilityRange {
-                    start_margin: 0.0..0.0,
-                    end_margin: FAR_M,
-                    use_aabb: true,
-                });
+            if let Some(range) = length.range {
+                batch.insert(range);
             }
         }
+        let [near, far] = count;
+        info!(
+            "[fronts] {}: {} meshes with {} triangles, and far away {} with {}",
+            street.file, near[0], near[1], far[0], far[1]
+        );
     }
 }
