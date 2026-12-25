@@ -45,8 +45,12 @@ samma värden som `weather/materials.rs` räknar fram för dagens gatsten och h�
 
 Mark i skugga var det mörkaste i staden, 22 till 24 av 255 (leverans 665). På dagen ger marken därför
 tillbaka dubbelt så mycket av skuggans ljus, och lite till där den är fuktig. Stenens egen färg sänks så
-mycket att mark i solen är som förut. På natten, när skuggans ljus är blått, och på golv inomhus ändras
-inget.
+mycket att mark i solen är som förut. Golv inomhus ändras inte.
+
+På natten gäller det bara jord och lera, och The Cuts gamla hällar, som låg på 4 och 10 av 255 i månskugga
+(leverans 706). Där ger marken tillbaka så mycket av skuggans ljus som om den vore av en bestämd ljushet
+(`DARK_EARTH` och `DARK_SLABS` i `street_ground.wgsl`), vilken färg den än har. Färgen sänks inte, för då
+skulle lyktorna lysa sämre på marken. Annan sten är som den var.
 
 ## Putsen och timret
 

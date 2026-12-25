@@ -104,7 +104,7 @@ use bevy::{
 use crate::{
     controller::CollisionWorld,
     materials::{
-        FLOOR_TEXTURE_SPAN_METERS, WindowGlassExtension, WindowGlassMaterial,
+        FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
         load_repeating_texture,
     },
     weather::{WeatherReactiveMaterials, WetResponse},
@@ -148,7 +148,7 @@ impl Plugin for CityPlugin {
                 (
                     build_city,
                     ilvane::stand,
-                    ilvane::wet,
+                    ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
                     maren::stand,
                     alder::stand,
                     vermin::spawn_vermin,
@@ -1558,6 +1558,7 @@ fn build_buildings(
             // Their walls and roofs are `sluice`'s, `tally`'s and `bell_square`'s own.
             None if is_sluice || is_tally || is_tower => building.polygon.clone(),
             None => {
+                let openings = cut.as_ref().unwrap_or(&openings);
                 add_building_walls(
                     &mut walls,
                     &mut timber_frames,
@@ -1567,7 +1568,8 @@ fn build_buildings(
                     eave_y,
                     foot.plinth(),
                     tint,
-                    cut.as_ref().unwrap_or(&openings),
+                    openings,
+                    &cut_fronts::stops(building, openings, trial),
                 );
                 building.polygon.clone()
             }
@@ -2089,6 +2091,8 @@ fn add_building_walls(
     plinth: f32,
     tint: [f32; 3],
     openings: &[Vec<FacadeOpening>],
+    // What the course of stone under the plaster does not cross.
+    stops: &[Vec<FacadeOpening>],
 ) {
     let hash = stable_hash(&building.id);
     let tinted = |walls: &mut BTreeMap<WallKind, MeshData>,
@@ -2157,7 +2161,7 @@ fn add_building_walls(
             );
             let stone = walls.entry(WallKind::Fieldstone).or_default();
             stone.set_brush(wall_tint(WallKind::Fieldstone, tint));
-            gator::add_course(stone, &building.polygon, plinth_top, openings);
+            gator::add_course(stone, &building.polygon, plinth_top, stops);
             stone.reset_brush();
         }
         _ => {
@@ -11323,6 +11327,7 @@ mod tests {
                     0.65,
                     [1.0; 3],
                     &blind,
+                    &blind,
                 ),
             }
             for (kind, mesh) in &walls {
@@ -11531,6 +11536,7 @@ mod tests {
                         eave_y,
                         0.65,
                         [1.0; 3],
+                        &blind,
                         &blind,
                     );
                     house.polygon.clone()

@@ -18,7 +18,7 @@ use super::{
     building_tint, plan, stable_hash, terrain_trial::View, wall_tint,
 };
 use crate::{
-    materials::load_repeating_texture,
+    materials::{OwnKinds, load_repeating_texture},
     weather::{WeatherReactiveMaterials, WetResponse},
 };
 use bevy::{
@@ -829,12 +829,22 @@ impl Dry {
 }
 
 pub(super) fn install(app: &mut App) {
-    app.add_plugins((
-        MaterialPlugin::<Ground>::default(),
-        MaterialPlugin::<Walls>::default(),
-    ))
-    .add_systems(PostStartup, lay)
-    .add_systems(Update, follow_the_weather);
+    install_as(app, OwnKinds::asked());
+}
+
+fn install_as(app: &mut App, kinds: OwnKinds) {
+    if kinds != OwnKinds::Unknown {
+        app.add_plugins((
+            MaterialPlugin::<Ground>::default(),
+            MaterialPlugin::<Walls>::default(),
+        ));
+    }
+    if kinds == OwnKinds::Worn {
+        app.add_systems(PostStartup, lay)
+            .add_systems(Update, follow_the_weather);
+    } else {
+        app.add_systems(PostStartup, leave_plain);
+    }
 }
 
 /// A picture that is no colour. It is read less finely aslant than one that is, which costs
@@ -992,6 +1002,59 @@ fn lay(
         houses,
         puddle,
     });
+}
+
+/// Instead of [`lay`] for a run that measures (`OwnKinds`): everything keeps the material that it
+/// was built in, and only the shapes are made ready as there.
+#[allow(clippy::type_complexity)]
+fn leave_plain(
+    mut commands: Commands,
+    sources: Option<Res<Sources>>,
+    view: Option<Res<View>>,
+    mut meshes: Option<ResMut<Assets<Mesh>>>,
+    drawn: Query<(
+        &MeshMaterial3d<StandardMaterial>,
+        Option<&Name>,
+        Option<(&Mesh3d, &Transform)>,
+    )>,
+) {
+    let Some(sources) = sources else {
+        return;
+    };
+    let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
+    let mut plain = 0;
+    for (material, name, shape) in &drawn {
+        let name = name.map_or("", Name::as_str);
+        let paving = |paving: &&Paving| paving.fits(&material.0, name);
+        let face = |face: &&Face| face.source == material.0 && name.starts_with(face.name);
+        let paving = sources.streets.iter().find(paving);
+        let face = sources.houses.iter().find(face);
+        if paving.is_none() && face.is_none() {
+            continue;
+        }
+        plain += 1;
+        let worked = paving.filter(|paving| paving.laid == Laid::Worked);
+        let stands = paving.is_none() && face.is_some_and(|face| face.stands);
+        if worked.is_none() && !stands {
+            continue;
+        }
+        let Some((shape, place)) = shape else {
+            continue;
+        };
+        let Some(mut mesh) = meshes.as_mut().and_then(|all| all.get_mut(&shape.0)) else {
+            continue;
+        };
+        if let Some(paving) = worked {
+            if paving.alike {
+                stone_by_stone(&mut mesh, place.translation, &ground);
+            }
+            edges(&mut mesh);
+        } else {
+            over_the_street(&mut mesh, place.translation, &ground);
+        }
+    }
+    commands.remove_resource::<Sources>();
+    info!("[gator] CATHEDRAL_PLAIN_MATERIALS: {plain} meshes keep the plain materials of the city");
 }
 
 /// Tell the corners of a wall that is no house what `Before::dress` tells those of a house: how

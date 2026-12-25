@@ -69,6 +69,11 @@ fn joint(x: f32, y: f32, z: f32, radius: f32) -> Section {
 // Carry the section around bends so the grain follows the limb. The old
 // trunk has deep ridges and a long dark cleft on its yard side.
 fn sweep(mesh: &mut MeshData, path: &[Section], sides: u32) {
+    swept(mesh, path, sides, 0.);
+}
+
+// As `sweep`, with cracks along the limb: `bark` is 1 for old dead wood.
+fn swept(mesh: &mut MeshData, path: &[Section], sides: u32, bark: f32) {
     let mut front = Vec3::Z;
     let mut length = 0.0;
     let last = path.len() - 1;
@@ -91,12 +96,13 @@ fn sweep(mesh: &mut MeshData, path: &[Section], sides: u32) {
             } else {
                 0.0
             };
-            let radius = r * (1.0 + r * 0.32 * grain - 0.44 * split);
+            let radius = r * (1.0 + (r * 0.32 + 0.09 * bark) * grain - 0.44 * split);
+            let light = 0.82 - 0.17 * bark + (0.18 + 0.20 * bark) * grain;
             mesh.vertex_shaded(
                 p + radial * radius,
                 radial - axis * ((r1 - r0) / before.distance(after)),
                 Vec2::new(u * 3.0, length * 0.38),
-                (0.82 + 0.18 * grain) * (1.0 - 0.98 * split),
+                light * (1.0 - 0.98 * split),
             );
             if i > 0 && j > 0 {
                 let b = start + j;
@@ -132,16 +138,17 @@ fn willow() -> MeshData {
     ];
     sweep(&mut mesh, &trunk, 32);
 
-    // The three old arms fan out separately before each divides.
-    mesh.set_brush([0.74, 0.88, 1.08]);
+    // The three old arms fan out separately before each divides. They are dead and grey, and
+    // broken off at the end.
+    mesh.set_brush([0.32, 0.365, 0.53]);
     for (limb, fork) in [
         (
             [
                 joint(-0.36, 2.32, 0.84, 0.23),
                 joint(-1.04, 2.68, 0.96, 0.18),
                 joint(-1.73, 2.97, 1.18, 0.12),
-                joint(-2.31, 3.42, 1.26, 0.063),
-                joint(-2.55, 3.80, 1.21, 0.016),
+                joint(-2.31, 3.42, 1.26, 0.085),
+                joint(-2.47, 3.68, 1.22, 0.062),
             ],
             Vec3::new(-2.64, 3.12, 1.55),
         ),
@@ -150,8 +157,8 @@ fn willow() -> MeshData {
                 joint(-0.23, 2.51, 0.71, 0.24),
                 joint(-0.62, 3.11, 0.65, 0.19),
                 joint(-1.12, 3.68, 0.56, 0.15),
-                joint(-1.43, 4.23, 0.73, 0.095),
-                joint(-1.56, 4.83, 0.80, 0.024),
+                joint(-1.43, 4.23, 0.73, 0.110),
+                joint(-1.52, 4.63, 0.78, 0.075),
             ],
             Vec3::new(-2.13, 4.10, 0.83),
         ),
@@ -160,18 +167,19 @@ fn willow() -> MeshData {
                 joint(0.09, 2.55, 0.97, 0.25),
                 joint(-0.09, 3.26, 1.10, 0.21),
                 joint(0.04, 3.98, 1.26, 0.17),
-                joint(-0.06, 4.68, 1.36, 0.11),
-                joint(-0.23, 5.32, 1.29, 0.026),
+                joint(-0.06, 4.68, 1.36, 0.125),
+                joint(-0.18, 5.10, 1.31, 0.088),
             ],
             Vec3::new(0.64, 4.97, 1.02),
         ),
     ] {
-        sweep(&mut mesh, &limb, 12);
+        swept(&mut mesh, &limb, 20, 1.);
         let elbow = limb[2].0.lerp(fork, 0.54) - Vec3::Y * 0.09;
-        sweep(
+        swept(
             &mut mesh,
-            &[(limb[2].0, 0.10), (elbow, 0.065), (fork, 0.018)],
-            8,
+            &[(limb[2].0, 0.10), (elbow, 0.070), (fork, 0.042)],
+            12,
+            1.,
         );
         for (root, end) in [(limb[3].0, limb[4].0), (elbow, fork)] {
             let tip = end.lerp(root, 0.37);

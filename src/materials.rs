@@ -39,6 +39,36 @@ impl MaterialExtension for WindowGlassExtension {
     }
 }
 
+/// Ablation lever (the `CATHEDRAL_NO_*` family), for measuring only: what do the kinds of material
+/// that the city has of its own cost beside `StandardMaterial`? The shapes of the city stay what
+/// they are, so a run differs from the next in nothing but the material.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnKinds {
+    /// As the game is played.
+    Worn,
+    /// `CATHEDRAL_PLAIN_MATERIALS=1`: the streets, the walls, the roofs, the flags by the
+    /// Ilvane Chapel and the turf of Saint Maren's keep the plain materials that they were built
+    /// in.
+    Idle,
+    /// `CATHEDRAL_PLAIN_MATERIALS=2`: and the renderer does not even know the kinds that they
+    /// have otherwise.
+    Unknown,
+}
+
+impl OwnKinds {
+    pub fn asked() -> Self {
+        Self::of(std::env::var("CATHEDRAL_PLAIN_MATERIALS").ok().as_deref())
+    }
+
+    fn of(asked: Option<&str>) -> Self {
+        match asked {
+            Some("1") => Self::Idle,
+            Some("2") => Self::Unknown,
+            _ => Self::Worn,
+        }
+    }
+}
+
 /// Physical width and depth represented by one full floor texture tile.
 pub const FLOOR_TEXTURE_SPAN_METERS: f32 = 6.0;
 
@@ -163,6 +193,19 @@ mod tests {
         asset::{AssetEventSystems, RenderAssetUsages},
         render::render_resource::{Extent3d, TextureDimension},
     };
+
+    #[test]
+    fn the_city_is_plain_only_for_who_asks() {
+        for (asked, kinds) in [
+            (None, OwnKinds::Worn),
+            (Some(""), OwnKinds::Worn),
+            (Some("0"), OwnKinds::Worn),
+            (Some("1"), OwnKinds::Idle),
+            (Some("2"), OwnKinds::Unknown),
+        ] {
+            assert_eq!(OwnKinds::of(asked), kinds, "{asked:?}");
+        }
+    }
 
     fn picture(size: [u32; 2], address: ImageAddressMode, pixels: Vec<u8>) -> Image {
         let mut image = Image::new(
