@@ -7877,3 +7877,6 @@ mod pie_basket;
 
 #[path = "checkpoints/new_ground.rs"]
 mod new_ground;
+
+#[path = "checkpoints/ox_room.rs"]
+mod ox_room;

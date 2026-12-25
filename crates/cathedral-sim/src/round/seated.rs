@@ -315,30 +315,60 @@ pub(super) fn finishing_dinner(
         .then_some(Decision::Stay)
 }
 
+/// Turn somebody who stands still towards `yaw`.
+pub(super) fn turn(
+    world: &mut World,
+    id: &ActorId,
+    yaw: f64,
+    dt: f64,
+    moved: &mut BTreeSet<ActorId>,
+) {
+    let actor = world.characters.get_mut(id).unwrap();
+    let delta = yaw - actor.facing_yaw();
+    let delta = delta.sin().atan2(delta.cos());
+    if delta.abs() > 1e-6 || actor.speed() != 0.0 {
+        let turn = dt * 3.8;
+        actor.state.facing_yaw += delta.clamp(-turn, turn);
+        if let Some(walk) = &mut actor.state.movement {
+            walk.speed = 0.0;
+        }
+        moved.insert(actor.id().clone());
+    }
+}
+
 impl Round {
+    /// Whether `id` stands at `at` with nothing else to do. `post` is where the walk there was
+    /// bound for, which can be the post that the place belongs to.
+    pub(super) fn settled(&self, world: &World, id: &ActorId, at: Vec3, post: Vec3) -> bool {
+        let (Some(time), Some(person)) = (world.current_time, self.people.get(id)) else {
+            return false;
+        };
+        world.characters.get(id).is_some_and(|actor| {
+            actor.position_m().distance_squared(at) <= AT_SEAT * AT_SEAT
+                && !actor.is_walking()
+                && world.is_present(id)
+                && !world.custody.holds(id)
+                && !world.custody.is_escorting(id)
+                && actor.state.intent.is_none()
+                && person.food.is_none()
+                && (person.phase == Phase::Idle
+                    || person.phase == Phase::Travelling
+                        && person.travel_target == Some(post)
+                        && !person.travel_for_intent)
+                && self.procession_post(id, time).is_none()
+                && !self.market_errands.contains_key(id)
+                && !self.weather_shelter_intents.contains_key(id)
+                && crate::orders::lead_point(world, id).is_none()
+                && !things::examining(world, id)
+                && things::errand_live(world, id, time.game_days()).is_none()
+        })
+    }
+
     fn arrived_for_work(&self, world: &World, job: Work) -> Option<Vec3> {
         let time = world.current_time?;
         let (id, person) = self.people.get_key_value(job.who())?;
         let at = place(id, round_leg(person, time)?, time)?;
-        let actor = world.characters.get(id)?;
-        (actor.position_m().distance_squared(at) <= AT_SEAT * AT_SEAT
-            && !actor.is_walking()
-            && world.is_present(id)
-            && !world.custody.holds(id)
-            && !world.custody.is_escorting(id)
-            && actor.state.intent.is_none()
-            && person.food.is_none()
-            && (person.phase == Phase::Idle
-                || person.phase == Phase::Travelling
-                    && person.travel_target == Some(at)
-                    && !person.travel_for_intent)
-            && self.procession_post(id, time).is_none()
-            && !self.market_errands.contains_key(id)
-            && !self.weather_shelter_intents.contains_key(id)
-            && crate::orders::lead_point(world, id).is_none()
-            && !things::examining(world, id)
-            && things::errand_live(world, id, time.game_days()).is_none())
-        .then_some(at)
+        self.settled(world, id, at, at).then_some(at)
     }
 
     /// Wait for the last turn as well as the last stride. No independent
@@ -359,17 +389,8 @@ impl Round {
             let Some(at) = self.arrived_for_work(world, job) else {
                 continue;
             };
-            let actor = world.characters.get_mut(job.who()).unwrap();
-            let delta = job.yaw(at) - actor.facing_yaw();
-            let delta = delta.sin().atan2(delta.cos());
-            if delta.abs() > 1e-6 || actor.speed() != 0.0 {
-                let turn = dt * 3.8;
-                actor.state.facing_yaw += delta.clamp(-turn, turn);
-                if let Some(walk) = &mut actor.state.movement {
-                    walk.speed = 0.0;
-                }
-                moved.insert(actor.id().clone());
-            }
+            let id = ActorId::from_raw(job.who());
+            turn(world, &id, job.yaw(at), dt, moved);
         }
     }
 }

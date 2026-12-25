@@ -4223,6 +4223,11 @@ impl Engine {
                 MOVEMENT_TICK_SECONDS * slices as f64,
                 &mut moved_ids,
             );
+            self.round.face_ox_room(
+                &mut self.world,
+                MOVEMENT_TICK_SECONDS * slices as f64,
+                &mut moved_ids,
+            );
         }
         self.round.face_shadow(&mut self.world, &mut moved_ids);
         let swaddles = if slices > 0 {

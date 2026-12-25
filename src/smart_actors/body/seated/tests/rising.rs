@@ -58,7 +58,7 @@ fn contacts(w: &World, root: Entity) -> [Vec3; 2] {
     let rig = w.get::<BodyRig>(root).unwrap();
     let at = |e| w.get::<GlobalTransform>(e).unwrap();
     [0, 1].map(|i| {
-        if seat.job == Work::Oakum && i == 1 {
+        if seat.job == Some(Work::Oakum) && i == 1 {
             return at(rig.right_shin).transform_point(Vec3::Y * (ANKLE_Y - FOOT_HEIGHT));
         }
         let foot = at(seat.feet[i]);

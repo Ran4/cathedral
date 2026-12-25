@@ -121,7 +121,7 @@ fn actor(app: &mut App, job: Work) -> Entity {
     let w = app.world_mut();
     w.query::<(Entity, &Seat)>()
         .iter(w)
-        .find(|(_, seat)| seat.job == job)
+        .find(|(_, seat)| seat.job == Some(job))
         .unwrap()
         .0
 }
@@ -409,4 +409,58 @@ fn the_actual_eight_rigs_support_their_weight_and_work_then_release_their_joints
         app.world().get::<BodyPoseState>(ewart).unwrap().offer_blend,
         1.
     );
+}
+
+/// The reeve on every seat of the Hungry Ox in turn, standing where the round would have him.
+#[test]
+fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
+    use cathedral_sim::round::ox_room::SEATS;
+    let (mut app, camera, _) = models_at_work();
+    let w = app.world_mut();
+    let mut people = w.query_filtered::<(Entity, &ActorId), With<ActorView>>();
+    let reeve = people.iter(w).find(|(_, id)| id.0 == "bt4hb").unwrap().0;
+    show(&mut app, camera, reeve, 3.);
+    let hips = |w: &World| {
+        let pelvis = w.get::<BodyRig>(reeve).unwrap().pelvis;
+        point(w, reeve, pelvis, Vec3::Y * PELVIS_CROTCH_Y)
+    };
+    let standing = hips(app.world());
+    for spot in &SEATS {
+        let w = app.world_mut();
+        let feet = w.get::<BodyRig>(reeve).unwrap().feet;
+        let mut seat = Seat::guest(feet);
+        seat.take(spot);
+        // What the round gives is a place in the city. From there it is this way to the seat.
+        let wanted = spot.seat.unwrap();
+        let there = seat.at.unwrap() + Quat::from_rotation_y(spot.yaw() as f32) * seat.to;
+        assert!(there.xz().distance(wanted.at.as_vec3().xz()) < 0.001);
+        let to = seat.to;
+        seat.at = Some(w.get::<Transform>(reeve).unwrap().translation);
+        w.entity_mut(reeve).insert(seat);
+        frames(&mut app, 24);
+
+        let w = app.world();
+        let seat = w.get::<Seat>(reeve).unwrap();
+        assert!(seat.progress == 1. && seat.kit.is_none());
+        let (on, high) = (hips(w), GROUND_Y + wanted.high as f32);
+        assert!((on.y - high).abs() < 0.02, "{on:?} on a seat at {high}");
+        assert!(on.xz().distance(to.xz()) < 0.02, "{on:?}, not {to:?}");
+        for foot in seat.feet {
+            let sole = point(w, reeve, foot, Vec3::NEG_Y * FOOT_HEIGHT);
+            assert!((sole.y - GROUND_Y).abs() < 0.002, "{sole:?}");
+        }
+        // One points at them where they are seen.
+        let target = w.get::<ActorTarget>(reeve).unwrap();
+        assert!(target.center.xz().distance(to.xz()) < 0.001);
+
+        app.world_mut().get_mut::<Seat>(reeve).unwrap().at = None;
+        frames(&mut app, 24);
+        let w = app.world();
+        let seat = w.get::<Seat>(reeve).unwrap();
+        assert!(!seat.active() && !seat.changed);
+        assert!(hips(w).distance(standing) < 0.05, "{:?}", hips(w));
+        for foot in seat.feet {
+            assert_eq!(w.get::<Transform>(foot).unwrap().rotation, Quat::IDENTITY);
+        }
+    }
 }

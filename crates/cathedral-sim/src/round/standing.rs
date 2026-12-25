@@ -137,8 +137,8 @@ impl Round {
         wander_target(nav, id, 0, at, near, OWN_PLACE_ATTEMPTS, clear)
     }
 
-    /// Where `id` stays until the next bell, if they do: the watch of a station, and
-    /// whoever prays at the Lanthorn.
+    /// Where `id` stays until the next bell, if they do: the watch of a station, whoever prays
+    /// at the Lanthorn, and the guests of the Hungry Ox.
     pub(super) fn fixed_place(
         &self,
         world: &World,
@@ -148,6 +148,7 @@ impl Round {
     ) -> Option<Vec3> {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
+            .or_else(|| self.ox_place(nav, id, at))
     }
 
     /// Where `id` prays in the nave, if prayer is all that brings them to `at` and that is
