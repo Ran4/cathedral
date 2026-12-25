@@ -65,6 +65,14 @@ def main(name):
             line = np.max([high([along + e] * len(d), d) for e in (-1.2, 0.0, 1.2)], 0)
             out[h.id]["over"].append(dict(along=round(along, 3), out=[round(float(x), 2) for x in d], high=[round(float(y), 2) for y in line]))
         print(h.id, {k: out[h.id][k] for k in ("reach", "cloth", "street", "door")}, out[h.id]["foot"])
+    # Under what the workshops have put out.
+    if street.stands:
+        out["stands"] = []
+        for name_, u, d, *_ in street.stands:
+            s = made[name_].side
+            x, _, z = s.at(u, 0, d)
+            at = [(x + street.middle[0] + e, z + street.middle[1] + f) for e in (-0.3, 0, 0.3) for f in (-0.3, 0, 0.3)]
+            out["stands"].append(round(float(np.mean(field.heights(at)) + bank - out[name_]["lift"]), 2))
     # The covered ways of the city from one of these houses to another.
     roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == name]
     found = [w for road in roads for w in ways.over(road, list(plan.values())) if set(w["homes"]) <= set(made)]

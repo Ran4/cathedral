@@ -47,7 +47,7 @@ def shade(meshes, n):
     tree = BVHTree.FromPolygons(np.concatenate(corners).tolist(), np.concatenate(faces).tolist())
     fan = rays(n)
     for name, a in meshes.items():
-        if name == "glow":
+        if name in ("glow", "hearth"):
             continue
         # Corners at one place with one normal get the same light.
         places = a.get("s", a["p"])

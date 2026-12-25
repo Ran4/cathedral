@@ -110,7 +110,7 @@ def linear(c):
     return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
 
 
-def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False):
+def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False, unlit=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links
@@ -156,7 +156,11 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
         part = n.new("ShaderNodeSeparateColor")
         l.new(image(wet, True).outputs[0], part.inputs[0])
         l.new(part.outputs[1], p.inputs["Roughness"])
-    l.new(last, p.inputs["Base Color"])
+    if unlit:
+        # It has the colour of its corners in any light.
+        p.inputs["Base Color"].default_value, p.inputs["Specular IOR Level"].default_value, glow = (0, 0, 0, 1), 0.0, 1.0
+    else:
+        l.new(last, p.inputs["Base Color"])
     sky = n.new("ShaderNodeRGB")
     sky.outputs[0].default_value = (*((glow,) * 3 if glow else SKY), 1)
     l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
@@ -210,7 +214,8 @@ own = dict(
     tile=material("tile", (0.46, 0.56, 0.66), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
     plaster=city["plaster"], rope=city["linen"], cloth=city["canvas"],
     sack=material("sack", (0.95, 0.95, 0.95), RAW / "tally_sacking.png", RAW / "tally_sacking_relief.png"),
-    iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
+    iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5) if not STREET else material("glow", (1.0, 1.0, 1.0), unlit=True, both=True),
+    hearth=material("hearth", (1.0, 1.0, 1.0), T / "ombreval_fieldstone.png", unlit=True),
     dark=material("dark", (0.08, 0.07, 0.06)), glass=material("glass", (0.044, 0.048, 0.052), rough=0.3),
     clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
     stone=city["fieldstone"], paint=material("paint", (1, 1, 1), T / "ombreval_shop_signs.png"),
@@ -266,7 +271,7 @@ for _ in range(batches):
 
 
 # The walls that the fronts hide, and the pieces of a street near and far.
-BEHIND, FORWARD, LENGTHS = {}, {}, {}
+BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
 for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
@@ -279,7 +284,12 @@ for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
         take("<f4", covered, 4)
         lift = 0.0 if grid is None else float(LIFTS[house_id]) - BASE
         # The windows, which the game makes. A pane in the wall has a frame round it.
-        for u, foot, wide, high, far, _ in take("<f4", panes, 6):
+        for u, foot, wide, high, far, room in take("<f4", panes, 6):
+            if room < 0:
+                # No window but an open workshop.
+                if cities & (1 if grid is None else 2):
+                    HOLES.setdefault(house_id, []).append((u, wide / 2, foot, foot + high))
+                continue
             for more, d, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.5)):
                 if far > 0 and more:
                     continue
@@ -448,6 +458,15 @@ for x, way, runs in () if STREET else ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1,
         box((-0.8, 0.8), (3.4, 3.55), (z0 - (z0 + z1) / 2, z1 - (z0 + z1) / 2), city["terracotta"], about=(x + 0.8 * way, (z0 + z1) / 2), tint=(0.3, 0.35, 0.45))
 
 
+def pierced(u, v, s, t, holes):
+    """What is left of a piece of a wall round the holes in it."""
+    us, ys = sorted({u, v, *(min(max(e, u), v) for h in holes for e in h[:2])}), sorted({s, t, *(min(max(e, s), t) for h in holes for e in h[2:])})
+    for a, b in zip(us, us[1:]):
+        for c, d in zip(ys, ys[1:]):
+            if not any(h[0] < (a + b) / 2 < h[1] and h[2] < (c + d) / 2 < h[3] for h in holes):
+                yield a, b, c, d
+
+
 def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     """A wall with a front: the strips that the storeys leave, and a red one where they hide it."""
     way = (e - a) / n
@@ -456,12 +475,14 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     rows = BEHIND[name]
     left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2
     under = low + min(y for _, _, y in rows)
-    for u, v, s, t, paint in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
-        if v - u < 0.005 or t - s < 0.005:
+    holes = [(turn * u + n / 2 - half, turn * u + n / 2 + half, low + s, low + t) for u, half, s, t in HOLES.get(name, ())]
+    for whole in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
+        if whole[1] - whole[0] < 0.005 or whole[3] - whole[2] < 0.005:
             continue
-        c, d = a + way * u, a + way * v
-        p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
-        mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
+        for u, v, s, t in pierced(*whole[:4], holes):
+            c, d, paint = a + way * u, a + way * v, whole[4]
+            p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
+            mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
 
 
 def house(b):
@@ -487,7 +508,7 @@ def house(b):
         p, uv = [], []
         for a, e in zip(q, np.roll(q, -1, 0)):
             n = np.linalg.norm(e - a)
-            if hidden is not None and (np.allclose(a, hung) and np.allclose(e, nexts) or np.allclose(e, hung) and np.allclose(a, nexts)) and y1 > low + hidden:
+            if hidden is not None and (np.allclose(a, hung) and np.allclose(e, nexts) or np.allclose(e, hung) and np.allclose(a, nexts)) and (y1 > low + hidden or b["id"] in HOLES):
                 # What is left of it in the game, and red where one must not see in.
                 FORWARD[b["id"]] = bool(np.allclose(a, hung))
                 wall_behind(b["id"], a, e, n, low, y0, y1, top, city.get(kind, city["plaster"]), k)
@@ -595,7 +616,11 @@ scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 1
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 6
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
-    if STREET:
+    if STREET and "=" in name:
+        # `wall=-90.2,161.5,8,6,60`: a name, the place in the plan, yaw and pitch, and the angle.
+        name, numbers = name.split("=")
+        x, z, yaw, pitch, angle, *high = map(float, numbers.split(","))
+    elif STREET:
         kind, s = name.split("-")
         (x, z), way = on_road(float(s))
         way = -way if kind == "back" else way

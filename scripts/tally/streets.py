@@ -124,4 +124,32 @@ HOMES = Street(
     shores=[("omb_f0386", "omb_f0389", (152.3, -161.5), 7.3, 106)],
 )
 
-STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES)}
+# The glaziers' row, nine metres from wall to wall. It is short, with four houses on one side and three on
+# the other. Their workshops stand open to the street behind arches of stone (`glaziers.py`), so that one
+# sees the fires from far down the row, and there is glass against every wall.
+CINDER = Street(
+    "cinder_row", (-91.0, 150.0), {"omb_f0137": 2, "omb_f0144": 2, "omb_f0145": 2, "omb_f0146": 2, "omb_f0142": 0, "omb_f0143": 0, "omb_f0147": 0},
+    width=9.4, dice=(4760, 41000, 42000, 4790, 4820),
+    last=(1.05, 1.3), first=(0.9, 1.15), step=(0.3, 0.45), most=1.65, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
+    arm=3.6, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.9, 1.15), board=(0.95, 1.1),
+    carts=(1.8, 2.9), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.5, lean=True, stretch=70.0, far=90.0, boarded=0.05, limes=(0.42, 0.24, 0.06, 0.28, 0.0), homes=0.5,
+    high={"omb_f0147"}, bays={"omb_f0145", "omb_f0142"}, pents={"omb_f0137"},
+    arms={"omb_f0147": (-0.24, "basket")},
+    works={
+        "omb_f0144": [(1.9, 1.45, 1.35, 1.2, 1.0), (-1.35, 0.9, 1.55, 0.8, 0.5)],
+        "omb_f0145": [(3.3, 0.95, 2.3, 0.0, 0.12), (0.4, 1.05, 1.5, 0.95, 0.6), (-2.6, 0.9, 1.55, 0.8, 0.35)],
+        "omb_f0143": [(-1.9, 1.2, 1.45, 1.05, 0.85), (1.5, 0.9, 2.25, 0.0, 0.3)],
+    },
+    stands=[
+        ("omb_f0144", 5.8, 0.75, -7, "table"), ("omb_f0144", 3.42, 0.0, 0, "panel"), ("omb_f0144", -0.42, 0.0, 0, "panels"),
+        ("omb_f0144", -3.35, 0.72, 4, "crate"), ("omb_f0144", -3.95, 0.45, 0, "tub"), ("omb_f0144", -3.1, 1.4, 20, "blocks"),
+        ("omb_f0145", 4.55, 0.45, 0, "tub"), ("omb_f0145", 1.5, 0.0, 0, "panels"), ("omb_f0145", 2.25, 1.05, -5, "crate"), ("omb_f0145", 3.45, 1.25, 6, "low crate"),
+        ("omb_f0145", -1.6, 0.0, 0, "tall panels"), ("omb_f0145", -4.35, 0.0, 0, "panel"),
+        ("omb_f0143", -0.62, 0.0, 0, "tall panels"), ("omb_f0143", 2.95, 0.55, -4, "crate"), ("omb_f0143", 3.75, 0.45, 0, "tub"),
+        ("omb_f0144", -2.0, 9.6, 105, "cart"),
+    ],
+    # The bowl hangs lower than the beam. Only handcarts come here.
+    shores=[("omb_f0145", "omb_f0147", (-90.2, 147.9), 7.45, 47)], dish=1.9, over=(4.4, 4.2),
+)
+
+STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES, CINDER)}
