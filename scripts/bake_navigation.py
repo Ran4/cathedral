@@ -14,8 +14,9 @@ The bake is deterministic: no RNG, sorted iteration, quarter-metre grid. Running
 it twice on the same plan yields byte-identical output (`bake_is_reproducible`).
 
 The places, homes and shelters hold numbers of these nodes, and the streets of the city
-that climbs are made from these. "After a change" in scripts/terrain/README.md has the
-order of the bakes.
+that climbs are made from these. So a node keeps the number that it has in the file that
+is written over (`nav_numbers.py`): that file is a source of the bake as well. "After a
+change" in scripts/terrain/README.md has the order of the bakes.
 
 Design: features/implemented/movement/02_navigation.md. The load-bearing rules:
 
@@ -97,6 +98,22 @@ LINKS = [
     # The foot of that lane, to the lane west to the Cut.
     ((-167.125, -16.375), (-176.875, -14.875)),
 ]
+# Ways through what was opened after the plan was drawn, where people pass and do not only have
+# business. Each is a row of points with nothing between one and the next. An end that is no
+# node yet joins the nearest one in sight. A way is left out for as long as something shuts it.
+# A room that is a cul-de-sac needs none: people walk thirty metres off the streets on their own.
+WAYS = {
+    # The way by the mouth to where people wait for the rain to end. The rules for that place
+    # name its nodes (`src/city/bellfoot_wait.rs`), and there is a shorter one by the arch.
+    "Bellfoot, by the mouth": [(35.875, -167.125), (35.625, -163.125), (35.125, -162.875), (34.375, -162.875),
+                               (33.625, -163.875), (25.875, -174.125)],
+    "Bellfoot, to the yard": [(35.875, -167.125), (37.5, -169.625), (42.875, -169.625), (68.875, -159.125)],
+    # Under the roofs of the cloth halls, along the Reach.
+    "Cloth hall 1": [(24.6, 259.1), (44.5, 245.7)],
+    "Cloth hall 3": [(79.5, 236.4), (100.7, 218.0)],
+    "Cloth hall 5": [(137.5, 205.0), (158.4, 188.0)],
+    "Cloth hall 6": [(161.8, 185.5), (180.8, 172.6)],
+}
 
 
 def log(msg):
@@ -665,11 +682,22 @@ def bake():
 
     graph = build_graph(plan, surface)
 
+    # A place stays where it was for as long as one can stand there, also when ground is opened
+    # nearer to the middle of it. Whoever goes to the church stands before it and not among the
+    # graves of its yard, and the saves hold the points where people work, wait and are held.
+    old = json.loads(OUT_JSON.read_text()) if OUT_JSON.exists() else None
+    stood = {(kind, p["name"]): old["nodes"][p["node"]]
+             for kind in ("places", "sites") for p in (old[kind] if old else ())}
+
+    def stays(kind, name, anchor):
+        at = stood.get((kind, name))
+        return at if at and surface.walkable_point(*at) else anchor
+
     # Places — the 69 named_place_index anchors, snapped to walkable ground.
     places = []
     unreachable = []
     for p in sorted(plan["named_place_index"], key=lambda p: p["number"]):
-        node = graph.attach_leaf(*p["anchor"], max_r_m=PLACE_SNAP_M)
+        node = graph.attach_leaf(*stays("places", p["name"], p["anchor"]), max_r_m=PLACE_SNAP_M)
         if node is None:
             unreachable.append(p["name"])
             continue
@@ -682,7 +710,7 @@ def bake():
     for s in sorted(plan["sites"], key=lambda s: s["id"]):
         cx = sum(p[0] for p in s["polygon"]) / len(s["polygon"])
         cz = sum(p[1] for p in s["polygon"]) / len(s["polygon"])
-        node = graph.attach_leaf(cx, cz, max_r_m=PLACE_SNAP_M)
+        node = graph.attach_leaf(*stays("sites", s["name"], (cx, cz)), max_r_m=PLACE_SNAP_M)
         if node is not None:
             sites.append({"id": s["id"], "name": s["name"], "node": node})
 
@@ -710,6 +738,21 @@ def bake():
         a, b = (graph.node_at[grid.cell(*end)] for end in ends)
         assert all(graph.nodes[n] == end for n, end in zip((a, b), ends)), ends
         graph.connect_cells(grid.cell(*graph.nodes[a]), grid.cell(*graph.nodes[b]), 0.6)
+
+    shut = []
+    for name, way in WAYS.items():
+        cells = [grid.cell(*point) for point in way]
+        stretches = list(zip(cells, cells[1:]))
+        if not all(surface.segment_walkable(*stretch) for stretch in stretches):
+            shut.append(name)
+            continue
+        for end in cells[0], cells[-1]:
+            if end not in graph.node_at:
+                graph.attach_leaf(*grid.world(*end))
+        for stretch in stretches:
+            graph.connect_cells(*stretch, 0.6)
+    if shut:
+        log(f"ways left out, for something shuts them: {', '.join(shut)}")
 
     # self-check: every emitted edge must lie on walkable ground
     if "--check" in sys.argv:
@@ -767,6 +810,10 @@ def bake():
     doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT)
     patches = doc["resident_places"]["patches"]
     log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
+    if old:
+        from nav_numbers import keep_numbers, moved
+        keep_numbers(doc, old)
+        log(f"numbers with another place than before: {len(moved(old, doc))}")
     OUT_JSON.write_text(json.dumps(doc, separators=(",", ":"), sort_keys=False) + "\n")
     log(f"wrote {OUT_JSON.relative_to(ROOT)} "
         f"({len(graph.nodes)} nodes, {len(edges)} edges, {len(places)} places, "

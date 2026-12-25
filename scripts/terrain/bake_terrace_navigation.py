@@ -53,6 +53,9 @@ SQUARES, CORNER = (726, 832), (-368, -484)
 # The stalls that stand elsewhere than in the level city: MOVED in
 # src/city/terrain_trial/stalls.rs, whose tests compare the two.
 MOVED = {"wick_fixture_07": (-4.5, 227.1)}
+# What goes with it, and what else of the Wickmarket stands elsewhere: MOVED in
+# src/city/wickmarket.rs. Whatever has the middle of its corners in a box goes as far.
+MOVED_FROM = [((-14.2, 224.2, -6.9, 229.6), (5.972, 0.016)), ((-22.2, 274.2, -20.6, 277.68), (1.05, 0.0))]
 
 WALL_HALF_M = 0.25
 # The stone of a wall goes on past its line by as much as this to meet a house or
@@ -72,8 +75,8 @@ AGAIN_M = 12.0
 # thirty metres on top. Over a stair it is worth it for five metres.
 TIMES, SLACK_M, STAIR_SLACK_M = 1.5, 30.0, 5.0
 LANE_M = 4.0
-# How many of the nodes nearest as the crow flies NavData::street_connector tries, and
-# how far away one may be over the ground. The connector itself may walk 30 m.
+# One of so many nodes nearest as the crow flies must be this near over the ground, wherever
+# somebody can stand. NavData::street_connector tries twice as many and may walk 30 m.
 TRIED, REACH_M = 16, 27.0
 
 
@@ -86,7 +89,7 @@ def log(message):
 # --------------------------------------------------------------------------- #
 def footprints(plan):
     """What stops the player in the level city, with the stalls where they are in this one."""
-    made = collision_footprints()
+    made, stalls = collision_footprints(), set()
     for stall in plan["fixtures"]:
         if stall["id"] in MOVED:
             turn = math.radians(stall["angle_deg"])
@@ -97,6 +100,13 @@ def footprints(plan):
             k, = [k for k, old in enumerate(made) if len(old) == 4 and np.allclose(old, box, atol=0.01)]
             dx, dz = MOVED[stall["id"]][0] - x, MOVED[stall["id"]][1] - z
             made[k] = [(px + dx, pz + dz) for px, pz in made[k]]
+            stalls.add(k)
+    for k, ring in enumerate(made):
+        x, z = np.mean(ring, 0)
+        for (x0, z0, x1, z1), (dx, dz) in MOVED_FROM:
+            if k not in stalls and x0 <= x <= x1 and z0 <= z <= z1:
+                made[k] = [(px + dx, pz + dz) for px, pz in ring]
+                break
     return made
 
 
