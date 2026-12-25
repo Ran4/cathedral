@@ -209,7 +209,11 @@ impl PrecipitationOcclusionMap {
             let permeable = building.use_name == "bridge"
                 || matches!(
                     building.id.as_str(),
-                    "named_lanthorn" | "named_malt_house" | "named_gaunt_house" | "named_copp_shop"
+                    "named_lanthorn"
+                        | "named_malt_house"
+                        | "named_gaunt_house"
+                        | "named_copp_shop"
+                        | "named_hungry_ox"
                 );
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }
@@ -414,6 +418,12 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
+        // The Hungry Ox stands askew to the cells, and the lane behind it is no wider than one.
+        if let Some((y, material)) = crate::city::hungry_ox::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = material;
+            sample.sheltered_listener = true;
+        }
         let over = |roof: &cut_fronts::Tent| roof.over(x, z);
         if CUT_X.contains(&x)
             && let Some(y) = self.fronts.iter().filter_map(over).reduce(f32::max)
@@ -450,11 +460,13 @@ impl PrecipitationOcclusionMap {
             || ROOMS.iter().any(|room| self.is_in(room, position))
     }
 
-    /// Is the shade of the day as deep here as in a room? It is in Gaunt Passage too. But the
-    /// street goes on at both ends of it, and in the rain or by night that is not to grow dark
-    /// for who comes in.
+    /// Is the shade of the day as deep here as in a room? It is in Gaunt Passage and in the Hungry
+    /// Ox too. But the street goes on at both ends of the one and in the doors of the other, and in
+    /// the rain or by night that is not to grow dark for who comes in.
     pub fn is_in_deep_shade(&self, position: Vec3) -> bool {
-        self.is_indoors(position) || GAUNT_HALL.iter().any(|part| self.is_in(part, position))
+        self.is_indoors(position)
+            || GAUNT_HALL.iter().any(|part| self.is_in(part, position))
+            || crate::city::hungry_ox::within(self.ground.level(position))
     }
 
     fn is_in(&self, &([x0, z0, x1, z1], top): &([f32; 4], f32), position: Vec3) -> bool {
@@ -652,7 +664,7 @@ mod tests {
     use cathedral_sim::rooms::{ROOMS_JSON, Rooms};
 
     /// Places under a roof, by their height over the street or the floor.
-    const COVERED: [(&str, Vec3); 24] = [
+    const COVERED: [(&str, Vec3); 27] = [
         ("Lanthorn nave", Vec3::new(0.0, 1.5, 20.0)),
         ("Bellfoot Passage", Vec3::new(35.8, 1.5, -167.0)),
         ("Chain Bridge", Vec3::new(-213.5, 1.5, 297.5)),
@@ -677,6 +689,9 @@ mod tests {
         ("the sail beside it", Vec3::new(-253.0, 1.5, -254.0)),
         ("the gate of the Moorings", Vec3::new(-278.0, 1.5, -307.5)),
         ("their loading gallery", Vec3::new(-283.0, 1.5, -297.0)),
+        ("the room of the Hungry Ox", Vec3::new(-233.1, 1.5, -332.4)),
+        ("its door to the Cut", Vec3::new(-227.1, 1.5, -331.2)),
+        ("the lane behind it", Vec3::new(-231.9, 1.5, -323.4)),
     ];
 
     #[test]
@@ -897,7 +912,7 @@ mod tests {
             for (name, point) in COVERED {
                 let room = ["Lanthorn nave", "Stone House"].contains(&name);
                 assert_eq!(map.is_indoors(there(point)), room, "{name}");
-                let deep = room || name.starts_with("Gaunt");
+                let deep = room || name.starts_with("Gaunt") || name == "the room of the Hungry Ox";
                 assert_eq!(map.is_in_deep_shade(there(point)), deep, "{name}");
             }
             for (name, point) in [

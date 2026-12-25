@@ -56,7 +56,12 @@ const MARK_WALL_PROBE_M: f32 = 2.6;
 /// Places whose nearest wall has been opened, and from where to look for another. The arch from
 /// Bellfoot Passage to the square is right before its street node. The sign goes on the wall between
 /// that arch and the mouth, where one comes in, and `scripts/bellstand/porch.py` leaves it free.
-const OPENED: [(Vec2, Vec2); 1] = [(Vec2::new(35.875, -167.125), Vec2::new(35.875, -164.25))];
+/// The node of the Hungry Ox is before one of its open bays. The sign goes beside them, on the
+/// wall behind the fire.
+const OPENED: [(Vec2, Vec2); 2] = [
+    (Vec2::new(35.875, -167.125), Vec2::new(35.875, -164.25)),
+    (Vec2::new(-231.875, -324.875), Vec2::new(-229.85, -324.61)),
+];
 
 /// Chalk white — a little warm, because it is chalk on limestone and not paint.
 const CHALK: [f32; 3] = [0.94, 0.93, 0.88];
