@@ -65,7 +65,12 @@ def wall(k, w, long, holes, posts, boards=(), base=LIME, high=CEIL):
         n = max(1, round((b - a) / 0.22))
         for j in range(n):
             x = a + (b - a) * (j + 0.5) / n
-            k.batten(w, (x, 0.16), (x, 1.19), (b - a) / n - 0.008, WORN * k.r.uniform(0.45, 0.7), z=0.0, thick=0.03)
+            half, z = (b - a) / n / 2 - 0.005, 0.030 + k.r.uniform(-0.004, 0.004)
+            k.tint(k.oak, WORN * k.r.uniform(0.45, 0.7), 0.14)
+            k.oak.shift = k.r.uniform(0, 1, 2)
+            k.oak.quad(w.at(x - half, 0.16, z), w.at(x + half, 0.16, z), w.at(x + half, 1.19, z), w.at(x - half, 1.19, z), normal=w.z, long=1)
+        k.tint(k.oak, BLACK * 0.25, 0.0)
+        k.oak.quad(w.at(a, 0.16, 0.012), w.at(b, 0.16, 0.012), w.at(b, 1.19, 0.012), w.at(a, 1.19, 0.012), normal=w.z, long=1)
 
 
 def spans(long, holes):
@@ -359,7 +364,7 @@ def furniture(k):
     k.flags(f, (PASSAGE[0], PASSAGE[1]), (V0 - WALL, V0), 0.0, 0.5, FLAG * 0.8)
     for a, b in ((11.3, 15.05), (17.75, U1)):
         k.flags(f, (a, b), (V1, V1 + WALL - 0.02), 0.0, 0.5, FLAG * 0.8)
-    for x, z, n in (((U0 + 0.1, U1 - 0.3), (1.9, 8.8), 450), ((14.6, 18.9), (4.9, 8.2), 1000), ((13.8, 17.6), (2.6, 5.2), 400)):
+    for x, z, n in (((U0 + 0.1, U1 - 0.3), (1.9, 8.8), 500), ((14.6, 18.6), (4.9, 8.2), 1900), ((13.8, 17.6), (2.6, 5.2), 700)):
         k.rushes(f, x, z, n)
     # The long table in the middle with the post behind it, the one where one stands, and those to the right.
     a = f.on(16.75, 0, 6.95, turn=2)
@@ -605,7 +610,7 @@ def build(k, out, drop=0.0, ground=lambda u, v: 0.0):
     passage(k, drop)
     # A lantern on a hook in the reveal of the door, against the farther post, for those who come from the Cut.
     k.lamp(HOUSE.on(U1 + 0.24, 2.27, CUT[1] - 0.17), 0.11, strong=0)
-    k.light(HOUSE.at(U1 + 0.24, 1.80, CUT[1] - 0.17), 0.03, 350_000, True)
+    k.light(HOUSE.at(U1 + 0.24, 1.80, CUT[1] - 0.17), 0.03, 130_000, True)
     door(k, HOUSE.on(U1, 0, V0, turn=-90), (CUT[0] - V0, CUT[1] - V0, 0, CUT[3]), 128, side=-1, deep=0.06)
     if drop:
         k.block(HOUSE, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)

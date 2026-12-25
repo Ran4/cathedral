@@ -175,7 +175,7 @@ for y0, y1, kind in ((-1.3, 3.0, "fieldstone"), (3.0, 10.0, "plaster")):
 # Those who stand in the lane from the forenoon until two at night, where the game has them: along the wall from its
 # corner at the Cut, and out from it. They are dolls here, for the scale and the light.
 FOLK = ((0.73, 0.96), (1.08, 1.65), (1.82, 0.79), (1.84, 0.41), (2.16, 1.37), (2.48, 1.34), (3.47, 1.97), (3.83, 2.19), (4.32, 2.90), (4.47, 1.40), (4.50, 1.11), (4.51, 0.30), (4.61, 1.47), (4.96, 2.40), (5.08, 2.13), (5.10, 1.32), (5.59, 0.16), (6.12, 1.16), (6.46, 0.92), (6.68, 1.69), (6.85, 1.40), (6.99, 2.05), (7.39, 1.90), (7.63, 1.85))
-WARM = np.array([1.0, 0.62, 0.30])
+WARM = np.array([1.0, 0.66, 0.34])
 EXPOSED = 1 / (1.2 * 2**12.8)
 some = np.random.default_rng(4)
 

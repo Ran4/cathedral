@@ -31,10 +31,10 @@ want = lambda name, other: ARGS[ARGS.index(name) + 1] if name in ARGS else other
 SAMPLES, CITY = int(want("--samples", "96")), want("--city", "level")
 DROP = form.DROP[CITY]
 EXPOSED = 1 / (1.2 * 2**12.8)
-WARM = (1.0, 0.62, 0.30)
+WARM = (1.0, 0.66, 0.34)
 # What thirty bodies, smoke and soot throw about, that no lamp in the room does: soft lights that nobody sees.
 # Along the front, up and into the room, as in room.py.
-FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 240_000
+FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 170_000
 HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.5)), 120_000
 # The day in the door to the Cut comes in low over the wet stones: from where, and how much of it.
 GLARE, GLARE_LUMENS = (20.3, 1.75, 5.6), 3_600_000
@@ -80,13 +80,16 @@ for a in (*within.values(), *without.values()):
     first += len(a["p"])
 tree = BVHTree.FromPolygons(np.concatenate(corner).tolist(), np.concatenate(face).tolist())
 r = np.random.default_rng(7)
-spots = r.dirichlet((1, 1, 1), 7)
+spots = r.dirichlet((1, 1, 1), 64)
 spots[0] = 1 / 3
 left = 0
 for name, a in within.items():
     t = a["p"].astype(float)[a["i"].astype(int)]
     out = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
-    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    area = np.linalg.norm(out, axis=1) / 2
+    out /= np.maximum(2 * area[:, None], 1e-12)
+    # A large one may show only through a gap, so it is asked in many places.
+    asked = np.clip(area / 0.006, 7, 64).astype(int)
     keep = np.zeros(len(t), bool)
     for k in range(len(t)):
         ways = [out[k]] if name not in ("cloth", "straw", "glow") else [out[k], -out[k]]
@@ -95,8 +98,7 @@ for name, a in within.items():
             far = np.linalg.norm(to, axis=1)
             who = np.flatnonzero((to @ way > 0.01 * far) & (far > 0.02))
             who = who[np.argsort(far[who])]
-            who = np.concatenate([who[:60], who[60::4]])
-            for s in spots:
+            for s in spots[:asked[k]]:
                 p = s @ t[k] + way * 0.002
                 start = Vector(p)
                 for e in who:
@@ -203,7 +205,8 @@ add("street", [f.at(*q) for q in ((-8, -0.03, end), (20, -0.03, end), (60, -0.03
 add("cut", [f.at(*q) for q in ((46, 0, -40), (46, 0, 60), (46, 8, 60), (46, 8, -40))], [(0, 1, 2, 3)], wall)
 
 # --- The probes: a leaf of a millimetre before every corner, a little in on its triangle ---------------------------
-cuts = {name: divide(a, FINE[name]) if name in FINE else None for name, a in within.items()}
+flames = [np.array(l[:3]) for l in lights]
+cuts = {name: divide(a, FINE[name], flames) if name in FINE else None for name, a in within.items()}
 where, way, count = [], [], {}
 for name, a in within.items():
     if name in SHINING:
@@ -245,7 +248,7 @@ for x0, y0, z0, size, lumens, _ in lights:
     lamps.append(o)
 for (u, y, v), much in (*((p, FILLED) for p in FILL), *((p, HALL_FILLED) for p in HALL_FILL)):
     lamp = bpy.data.lights.new("fill", "POINT")
-    lamp.energy, lamp.color, lamp.shadow_soft_size = much * EXPOSED, (1.0, 0.66, 0.36), 0.5
+    lamp.energy, lamp.color, lamp.shadow_soft_size = much * EXPOSED, (1.0, 0.86, 0.66), 0.5
     o = bpy.data.objects.new("fill", lamp)
     p = HOUSE.at(u, y, v)
     o.location = (p[0], -p[2], p[1])
@@ -286,6 +289,8 @@ def bake():
 sky.default_value = (0, 0, 0, 1)
 glare_lamp.hide_render = True
 warm = bake()
+# The sky and the glare are even, and need fewer lines.
+scene.cycles.samples = max(16, SAMPLES // 3)
 for o in lamps:
     o.hide_render = True
 glare_lamp.hide_render = False
@@ -334,6 +339,31 @@ def spread(a, hidden, light):
     return light
 
 
+def calm(a, light):
+    """Take the grain out of the light: each corner goes halfway to those beside it that look the same way and have
+    about as much. An edge of a shadow stays where it is."""
+    _, same = np.unique(np.concatenate([a["p"].round(3), a["n"].round(1)], 1), axis=0, return_inverse=True)
+    same = same.ravel()
+    n = same.max() + 1
+    much = np.zeros(n)
+    np.add.at(much, same, 1)
+    got = np.zeros((n, light.shape[1]))
+    np.add.at(got, same, light)
+    got /= much[:, None]
+    i = same[a["i"][a["leaf"]].astype(int)]
+    e = np.concatenate([i[:, (0, 1)], i[:, (1, 2)], i[:, (2, 0)]])
+    e = np.concatenate([e, e[:, ::-1]])
+    for _ in range(2):
+        for part in (slice(0, 3), slice(3, 4), slice(4, 5)):
+            v = got[:, part].sum(1)
+            near = np.abs(v[e[:, 0]] - v[e[:, 1]]) < 0.22 * np.maximum(v[e[:, 0]], v[e[:, 1]]) + 0.004
+            total, many = got[:, part].copy(), np.ones(n)
+            np.add.at(total, e[near, 1], got[e[near, 0], part])
+            np.add.at(many, e[near, 1], 1)
+            got[:, part] = (got[:, part] + total / many[:, None]) / 2
+    return got[same]
+
+
 # --- Both colours of every corner, and one mesh for each picture ---------------------------------------------------
 at, parts = 0, {}
 fine = sum(int(a["leaf"].sum()) if "leaf" in a else len(a["i"]) for a in within.values())
@@ -347,7 +377,7 @@ for name, a in within.items():
     size = count[name]
     light = np.concatenate([warm[at:at + size], day[at:at + size], shine[at:at + size]], 1).astype(float)
     if cuts[name] is not None:
-        light = spread(a, covered(q[at:at + size], n[at:at + size]), light)
+        light = calm(a, spread(a, covered(q[at:at + size], n[at:at + size]), light))
     at += size
     mesh, tint, picture = KINDS[name]
     tint = a["c"][:, :3] * tint

@@ -21,9 +21,9 @@ def curve(x):
     return np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
 
 
-def divide(a, most):
-    """Halve the longest side of every triangle that has one over `most`. A narrow one may be longer. Gives the
-    halvings: the face, its two halves, the new corner and the two that it lies between. `a["i"]` has every face
+def divide(a, most, flames):
+    """Halve the longest side of every triangle that has one over `most`, or over a third of the way to the nearest of
+    the `flames`. A narrow one may be longer. Gives the halvings: the face, its two halves, the new corner and the two that it lies between. `a["i"]` has every face
     there ever was, and `a["leaf"]` tells which are left."""
     i, leaf = a["i"].astype(int), np.ones(len(a["i"]), bool)
     cuts, todo = [], np.arange(len(i))
@@ -32,7 +32,10 @@ def divide(a, most):
         long = np.linalg.norm(t - np.roll(t, -1, 1), axis=2)
         k = long.argmax(1)
         high = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / long.max(1)
-        cut = long.max(1) > np.where(high < 0.07, 2.6 * most, most)
+        middle = t.mean(1)
+        far = np.min([np.linalg.norm(middle - f, axis=1) for f in flames], axis=0)
+        side = np.clip(0.34 * far, 0.07, most)
+        cut = long.max(1) > np.where(high < 0.07, 2.6 * side, side)
         todo, k = todo[cut], k[cut]
         if not len(todo):
             break
@@ -71,8 +74,9 @@ def join(a, cuts, pictures, step=STEP):
 
 def weld(a, keys):
     """One corner for all that are alike in `keys`."""
-    grain = dict(p=2e-4, uv=2e-3)
-    row = np.concatenate([np.round(a[k] / grain.get(k, 2e-3)) for k in keys], 1).astype(np.int64)
+    # Colours are alike when they look alike, and the eye tells dark ones apart by less.
+    step = dict(p=lambda v: v / 2e-4, uv=lambda v: v / 2e-3)
+    row = np.concatenate([np.round(step.get(k, lambda v: np.cbrt(v) * 160)(a[k])) for k in keys], 1).astype(np.int64)
     _, first, back = np.unique(row, axis=0, return_index=True, return_inverse=True)
     i = back.ravel()[a["i"].astype(int)]
     i = i[(i[:, 0] != i[:, 1]) & (i[:, 1] != i[:, 2]) & (i[:, 2] != i[:, 0])]

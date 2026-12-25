@@ -139,7 +139,7 @@ class Inn(Works):
         r, m = self.r, self.straw
         for _ in range(count):
             u, v, a, long = r.uniform(*x), r.uniform(*z), r.uniform(0, pi), r.uniform(0.18, 0.55)
-            m.brush = vec(0.22, 0.165, 0.09) * r.uniform(0.3, 1.1)
+            m.brush = vec(0.34, 0.26, 0.15) * r.uniform(0.25, 1.1)
             d, w, h = vec(cos(a), 0, sin(a)) * long / 2, vec(-sin(a), 0, cos(a)) * r.uniform(0.0025, 0.005), r.uniform(0.003, 0.03)
             c = vec(u, y + h, v)
             tip = r.uniform(-0.012, 0.02)
