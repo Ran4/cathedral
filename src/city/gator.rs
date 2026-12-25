@@ -543,7 +543,7 @@ fn along_the_grain(timber: &mut MeshData, from: usize) {
 /// A standard surface with `street_ground.wgsl` over it.
 type Ground = Over<GroundExtension>;
 /// A standard surface with `walls.wgsl` over it.
-type Walls = Over<WallExtension>;
+pub(super) type Walls = Over<WallExtension>;
 
 /// So many kinds of ground are there. They differ in numbers alone, so that one material does for
 /// all, and the [`MeshTag`] of a mesh says which of them it is.
@@ -946,6 +946,14 @@ fn numbers(assets: &AssetServer, path: &'static str, repeats: bool) -> Handle<Im
             settings.sampler = ImageSampler::Descriptor(sampler);
         })
         .load(path)
+}
+
+/// Lays the streets of a city that a test has built, as the game does.
+#[cfg(test)]
+pub(super) fn lay_in(app: &mut App) {
+    app.init_asset::<Ground>()
+        .init_asset::<Walls>()
+        .add_systems(PostStartup, lay);
 }
 
 /// Give everything that the city laid with its stones and its earth, and the walls of its

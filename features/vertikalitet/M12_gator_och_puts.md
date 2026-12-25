@@ -104,18 +104,30 @@ Mätt i 45 (leverans 754): 0,65–0,81 ms tillbaka, allt av den gemensamma grupp
   lyktas sex. Marken i staden som klättrar hade två layouter (tre med golvet vid Old Sluice), väggarna två
   och stadens vanliga nät två. Nu talar mark och väggar alltid om läge, riktning, två bildlägen och färg,
   och de vanliga näten har alltid färg (`in_one_layout`, `painted`). Det som läggs till är vad
-  skuggaren ändå antog. `CATHEDRAL_OWN_LAYOUTS=1` tar tillbaka det. Det är inte byggt eller mätt än.
+  skuggaren ändå antog. `CATHEDRAL_OWN_LAYOUTS=1` tar tillbaka det.
 
 * **Kläderna i en grupp.** Figurernas sexton klädmaterial är lagda genom `Over<E>` som gatorna
   (`Dyed` i `src/smart_actors/body/figures.rs`). Var sin grupp var 16 till 17 satser i vart och ett av
   huvudpasset och förpasset, och nu är det två eller tre (leverans 768, räknat ur koden).
-  `CATHEDRAL_OWN_CLOTHES=1` tar tillbaka det. Inte byggt eller mätt än.
+  `CATHEDRAL_OWN_CLOTHES=1` tar tillbaka det.
 
 * **Tangenter bara under reliefer.** Packfilerna i `assets/places` har tangenter i alla nät.
   `src/city/tangents.rs` tar bort dem där materialet inte har någon normalkarta, så att näten delar satser
   med stadens vanliga. En fälla: Bevys skuggare vänder normalen på baksidan av ett `double_sided` material
   bara när nätet saknar tangenter. Sådana material får därför en kopia med `double_sided: false`, som
-  följer regnet. `CATHEDRAL_ALL_TANGENTS=1` tar tillbaka det. Inte byggt eller mätt än.
+  följer regnet. `CATHEDRAL_ALL_TANGENTS=1` tar tillbaka det.
+
+De tre senaste är mätta tillsammans i 46 (leverans 778): satserna blev 54 i stället för 96 i förpasset och
+huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med hörnen, 8,85 miljoner mot
+6,99 i vart och ett av de två passen på Wickmarket.
+
+* **En enkel form på håll.** `src/city/afar.rs` går igenom staden en gång när allt är byggt. Varje nät på
+  minst 400 trianglar i stadens vanliga material, och terrassernas räcken, får en form till utan det som är
+  för litet för att synas. De byter över 20 m, och då är ingen del av nätet närmare än 120 m. Hörn inom
+  25 cm blir ett, det som bär störst yta, och det står kvar där det stod. Ytor smalare än 12 cm faller bort.
+  Skuggorna följer med, för Bevy låter solens kartor gå efter kamerans avstånd. Husväggarna, taken, marken,
+  Lanthorn och det som lyser är som förut. Den som gör en egen enkel form för nära håll frågar
+  `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt. Inte byggt eller mätt än.
 
 Med `CATHEDRAL_PERF` skriver loggen var femte sekund en rad som börjar med `[sets]`: hur många satser
 renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.

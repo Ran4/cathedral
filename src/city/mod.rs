@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+mod afar;
 mod alder;
 pub(crate) mod bell_square;
 mod bellfoot_light;
@@ -199,6 +200,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                 ),
             );
+        afar::install(app);
         bellfoot_light::install(app);
         bread_awning::install(app);
         bread_board::install(app);
