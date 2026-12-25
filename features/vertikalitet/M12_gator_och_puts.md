@@ -99,10 +99,11 @@ för mätning. `CATHEDRAL_PLAIN_MATERIALS=1` ger staden dess vanliga material oc
 Mätt i 45 (leverans 754): 0,65–0,81 ms tillbaka, allt av den gemensamma gruppen. Kvar till golvet var
 0,45–0,79 ms. Kortets tid var densamma i alla lägen, så det är inte skuggaren som kostar.
 
-* **En hörnlayout.** En sats är en pipeline, en grupp och ett block av nätminnet, och pipelinen följer
-  sorten och vad nätets hörn talar om. Det gäller varje vy, också solens fyra skuggor och en lyktas sex.
-  Marken hade två layouter och väggarna minst tre. Nu talar alla om läge, riktning, två bildlägen och
-  färg, och stadens övriga nät har alltid färg (`painted`, `in_one_layout`). Det som läggs till är vad
+* **En hörnlayout.** En sats är en pipeline, ett block av nätminnet och, utom i skuggorna, en grupp.
+  Pipelinen följer sorten och vad nätets hörn talar om, i varje vy, också i solens fyra skuggor och en
+  lyktas sex. Marken i staden som klättrar hade två layouter (tre med golvet vid Old Sluice), väggarna två
+  och stadens vanliga nät två. Nu talar mark och väggar alltid om läge, riktning, två bildlägen och färg,
+  och de vanliga näten har alltid färg (`in_one_layout`, `painted`). Det som läggs till är vad
   skuggaren ändå antog. `CATHEDRAL_OWN_LAYOUTS=1` tar tillbaka det. Det är inte byggt eller mätt än.
 
 Med `CATHEDRAL_PERF` skriver loggen var femte sekund en rad som börjar med `[sets]`: hur många satser

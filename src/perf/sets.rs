@@ -1,7 +1,7 @@
 //! How many sets of meshes the renderer has to prepare. It draws meshes of one kind of material, one
-//! group of its materials and one vertex layout together, and has work to do on the processor for
-//! each such set in every frame, once for each view and pass that sees any of it. The shadows are
-//! many views: the sun has four and a lantern six.
+//! vertex layout and one group of materials together, and has work to do on the processor for each
+//! such set in every frame, once for each view and pass that sees any of it. The shadows are many
+//! views: the sun has four and a lantern six. There the group does not matter, but the kind does.
 //!
 //! Every fifth second a line in the log tells how many there are where the player stands.
 

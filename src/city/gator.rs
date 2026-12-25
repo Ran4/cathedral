@@ -1213,7 +1213,7 @@ struct Shapes<'a> {
 
 impl<'a> Shapes<'a> {
     fn of<'b>(meshes: Option<&'a mut Assets<Mesh>>, all: impl Iterator<Item = &'b Mesh3d>) -> Self {
-        let mut uses = HashMap::new();
+        let mut uses = HashMap::<_, usize>::new();
         for mesh in all {
             *uses.entry(mesh.0.id()).or_default() += 1;
         }
