@@ -67,12 +67,19 @@ pub struct Over<E: Layer>(pub Extended<E>);
 
 /// What can lie [`Over`] a surface.
 pub trait Layer: MaterialExtension {
-    /// For measuring only: whether every material of the kind has a group of its own, as before. It
-    /// looks the same.
+    /// For measuring only: whether every material of the kind has a group of its own. It looks the
+    /// same, and is drawn in the same way but for that.
     fn alone() -> bool {
         own_groups()
     }
 }
+
+/// Bevy begins a new group when the last one has no room for the pictures and samplers of a
+/// material, but the first always gets in. Every surface has more than this, so it stays alone. With
+/// one or none the kind would not be bindless at all. That was how it was tried first, and nobody
+/// threw a shadow in the sun when it was so of the clothes (delivery 787). A material that changes
+/// leaves an empty group behind here, so the streets are to be measured in dry weather.
+const ALONE: u32 = 2;
 
 /// For measuring only: with `CATHEDRAL_OWN_GROUPS=1` that is so of the streets, the walls and the
 /// flags.
@@ -125,7 +132,12 @@ impl<E: Layer> AsBindGroup for Over<E> {
     type Param = <Extended<E> as AsBindGroup>::Param;
 
     fn bindless_slot_count() -> Option<BindlessSlabResourceLimit> {
-        Extended::<E>::bindless_slot_count().filter(|_| !E::alone())
+        let together = Extended::<E>::bindless_slot_count()?;
+        Some(if E::alone() {
+            BindlessSlabResourceLimit::Custom(ALONE)
+        } else {
+            together
+        })
     }
 
     fn bindless_supported(device: &RenderDevice) -> bool {
@@ -147,15 +159,15 @@ impl<E: Layer> AsBindGroup for Over<E> {
         param: &mut SystemParamItem<'_, '_, Self::Param>,
         force_no_bindless: bool,
     ) -> Result<UnpreparedBindGroup, AsBindGroupError> {
-        let alone = force_no_bindless || E::alone();
-        self.0.unprepared_bind_group(layout, device, param, alone)
+        self.0
+            .unprepared_bind_group(layout, device, param, force_no_bindless)
     }
 
     fn bind_group_layout_entries(
         device: &RenderDevice,
         force_no_bindless: bool,
     ) -> Vec<BindGroupLayoutEntry> {
-        Extended::<E>::bind_group_layout_entries(device, force_no_bindless || E::alone())
+        Extended::<E>::bind_group_layout_entries(device, force_no_bindless)
     }
 
     fn bindless_descriptor() -> Option<BindlessDescriptor> {

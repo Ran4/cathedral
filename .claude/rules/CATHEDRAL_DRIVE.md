@@ -623,7 +623,8 @@ Ilvane's flags and the turf of Saint Maren's keep the plain `StandardMaterial` t
 in, on the same shapes; `=2` leaves the kinds `Ground`, `Walls` and `Flags` unregistered as
 well. A line that begins `[gator] CATHEDRAL_PLAIN_MATERIALS` in the log says that it took),
 `CATHEDRAL_OWN_GROUPS=1` and `CATHEDRAL_OWN_MATERIALS=1` (for measuring only, and nothing looks
-different: the first gives every material of those kinds a bind group of its own, and the
+different: the first gives every material of those kinds a bind group of its own, in dry weather
+only, for each step of the rain leaves empty groups behind, and the
 second every kind of ground and of wall a material of its own, also where one does for
 several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
@@ -634,7 +635,8 @@ city tells only what it needs of its corners, so that the renderer has more sets
 `CATHEDRAL_OWN_CLOTHES=1` (the same for what people wear: each of the sixteen materials of their
 clothes and hats has a bind group of its own. The line `[figures]` in the log says which it is),
 `CATHEDRAL_FINE_EVERYWHERE=1` (for measuring only: no mesh of the city has a simple shape from 120 m on,
-`src/city/afar.rs`. The line `[afar]` in the log says how many have one, and which it is),
+`src/city/afar.rs`; `=2` takes back only what came last, the ground in larger pieces and what the
+builders of the houses say is small. The line `[afar]` in the log says how many have one, and which it is),
 `CATHEDRAL_ALL_TANGENTS=1` (for measuring only, and nothing looks different: the meshes of the
 places keep their tangents also where no relief asks for them. The line `[tangents]` in the log is
 missing then),

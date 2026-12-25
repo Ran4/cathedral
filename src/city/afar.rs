@@ -61,7 +61,7 @@ const KEPT: [&str; 5] = ["Lanthorn", "Lantern", "lantern", "window", "glass"];
 const ASIDE_M: f32 = 10.0;
 
 pub(super) fn install(app: &mut App) {
-    if fine_everywhere() {
+    if Fine::asked() == Fine::Everything {
         info!("[afar] CATHEDRAL_FINE_EVERYWHERE: all is drawn as finely far away as near by");
     } else {
         // Everything stands, and no mesh has left for the renderer yet.
@@ -69,10 +69,30 @@ pub(super) fn install(app: &mut App) {
     }
 }
 
-/// For measuring only: with `CATHEDRAL_FINE_EVERYWHERE` nothing has a simple shape.
-fn fine_everywhere() -> bool {
-    static ASKED: OnceLock<bool> = OnceLock::new();
-    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_FINE_EVERYWHERE").is_some())
+/// For measuring only: what `CATHEDRAL_FINE_EVERYWHERE` has drawn as finely far away as near by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Fine {
+    Nothing,
+    /// With 1.
+    Everything,
+    /// With 2: the ground, and the houses but for what the rule for all things makes of them. That
+    /// is what came after the rest, so that each can be measured in the same program.
+    GroundAndHouses,
+}
+
+impl Fine {
+    fn of(asked: Option<&str>) -> Self {
+        match asked {
+            None => Self::Nothing,
+            Some("2") => Self::GroundAndHouses,
+            Some(_) => Self::Everything,
+        }
+    }
+
+    fn asked() -> Self {
+        static ASKED: OnceLock<Fine> = OnceLock::new();
+        *ASKED.get_or_init(|| Self::of(std::env::var("CATHEDRAL_FINE_EVERYWHERE").ok().as_deref()))
+    }
 }
 
 /// From where to where one sees a thing and the simple shape that it was given by hand, both
@@ -80,7 +100,7 @@ fn fine_everywhere() -> bool {
 /// `gone` on. No range, no mesh: when all is to be fine, the first is seen everywhere.
 #[allow(dead_code)] // The Wickmarket is about to ask for it.
 pub(super) fn near_and_far(change: f32, gone: f32) -> [Option<VisibilityRange>; 2] {
-    ranges(change, gone, fine_everywhere())
+    ranges(change, gone, Fine::asked() == Fine::Everything)
 }
 
 fn ranges(change: f32, gone: f32, fine: bool) -> [Option<VisibilityRange>; 2] {
@@ -305,10 +325,11 @@ impl BuiltItem<'_, '_> {
         (plain && !kept).then_some(Cut::Things)
     }
 
-    fn source(&self, cut: Cut) -> Source {
+    fn source(&self, cut: Cut, fine: Fine) -> Source {
+        let given = self.given.filter(|_| fine != Fine::GroundAndHouses);
         Source {
             mesh: self.mesh.0.id(),
-            given: self.given.map(|shape| shape.0.as_ref().map(Handle::id)),
+            given: given.map(|shape| shape.0.as_ref().map(Handle::id)),
             cut,
         }
     }
@@ -320,15 +341,17 @@ fn stand_in(
     materials: Res<Assets<StandardMaterial>>,
     built: Query<Built, Without<SkinnedMesh>>,
 ) {
+    let fine = Fine::asked();
     let all = &*meshes;
     let mut things = Vec::new();
     for own in &built {
         if let Some(cut) = own.cut(&materials)
+            && (cut, fine) != (Cut::Ground, Fine::GroundAndHouses)
             && let Some(shape) = all.get(&own.mesh.0).filter(|mesh| triangles(mesh) >= LEAST)
             && let Some(bounds) = shape.compute_aabb()
             && let Some(ranges) = change(own.place, &bounds, own.now, cut)
         {
-            things.push((own.thing, own.source(cut), bounds, ranges));
+            things.push((own.thing, own.source(cut, fine), bounds, ranges));
         }
     }
     let sources: HashSet<Source> = things.iter().map(|(_, source, ..)| *source).collect();
@@ -390,6 +413,6 @@ fn stand_in(
     let [things, before, after] = count;
     info!(
         "[afar] {things} things have a simple shape from {NEAR_M} m on: {after} triangles in \
-         place of {before}"
+         place of {before}. Drawn finely all the way: {fine:?}"
     );
 }

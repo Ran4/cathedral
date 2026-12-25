@@ -185,6 +185,13 @@ fn the_shapes_change_places_where_no_part_is_near() {
 }
 
 #[test]
+fn the_lever_takes_back_all_or_what_came_last() {
+    assert_eq!(Fine::of(None), Fine::Nothing);
+    assert_eq!(Fine::of(Some("1")), Fine::Everything);
+    assert_eq!(Fine::of(Some("2")), Fine::GroundAndHouses);
+}
+
+#[test]
 fn shapes_made_by_hand_change_places_at_once() {
     let [near, far] = ranges(40.0, 150.0, false).map(Option::unwrap);
     for distance in [0.0, 39.9, 40.0, 90.0, 149.9, 150.0, 400.0] {
