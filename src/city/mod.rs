@@ -1772,6 +1772,10 @@ fn build_buildings(
         }
     }
 
+    // After all the others, for the lead of a window goes by its number.
+    hungry_ox::glaze(&mut windows, &mut frames, trial);
+    candles.keep_lit(&windows);
+
     for (kind, mesh) in walls {
         let (material, name) = match kind {
             WallKind::Limestone => (&materials.limestone, "Limestone buildings"),
@@ -3355,12 +3359,29 @@ fn add_pane(
         hash,
         ..
     } = *opening;
-    let normal = Vec3::new(normal2.x, 0.0, normal2.y);
-    // One quad per pane. Reserve slot zero for the available daylight.
-    let slot = (windows.positions.len() / 4 + 1) as f32;
+    let slot = add_glass(windows, wall_point, direction, normal2, opening);
     add_window_room(
         rooms, wall_point, center_y, direction, normal2, width, height, hash, slot, chamber,
     );
+}
+
+/// The glass alone. Says which slot of the candles it has.
+fn add_glass(
+    windows: &mut MeshData,
+    wall_point: Vec2,
+    direction: Vec2,
+    normal2: Vec2,
+    opening: &FacadeOpening,
+) -> f32 {
+    let FacadeOpening {
+        center_y,
+        width,
+        height,
+        ..
+    } = *opening;
+    let normal = Vec3::new(normal2.x, 0.0, normal2.y);
+    // One quad per pane. Reserve slot zero for the available daylight.
+    let slot = (windows.positions.len() / 4 + 1) as f32;
     // The glass slightly overlaps the hole so no slit into the hollow shell
     // survives at the reveal borders.
     let glass_center = wall_point - normal2 * OPENING_DEPTH;
@@ -3380,6 +3401,7 @@ fn add_pane(
         uv[1] = (uv[1] - 0.5) * (height + 0.06);
     }
     windows.uvs_b.extend([[slot, ROOM_DEPTH]; 4]);
+    slot
 }
 
 /// How deep the room shell behind every pane extends into the building.

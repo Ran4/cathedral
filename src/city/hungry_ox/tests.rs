@@ -437,6 +437,125 @@ fn only_what_was_in_the_way_is_walled_up() {
     assert!(super::cut(&another.unwrap(), &new, true).is_none());
 }
 
+/// How far off a ray meets a mesh. A face that looks away counts only if it has two sides.
+fn meets(mesh: &MeshData, from: Vec3, way: Vec3, two_sided: bool) -> Option<f32> {
+    let at = |k: u32| Vec3::from(mesh.positions[k as usize]);
+    let faces = mesh.indices.chunks_exact(3).filter_map(|face| {
+        let [a, b, c] = [at(face[0]), at(face[1]), at(face[2])];
+        let across = way.cross(c - a);
+        let turn = (b - a).dot(across);
+        if turn.abs() < 1e-9 || (turn < 0.0 && !two_sided) {
+            return None;
+        }
+        let u = (from - a).dot(across) / turn;
+        let over = (from - a).cross(b - a);
+        let v = way.dot(over) / turn;
+        let far = (c - a).dot(over) / turn;
+        (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 1e-3).then_some(far)
+    });
+    faces.reduce(f32::min)
+}
+
+/// They were holes with the back of a grey pane in them. From the street there is glass in lead,
+/// with a cross of oak and a frame before it, and behind it the room. From the room there is the
+/// glass that it always had.
+#[test]
+fn the_windows_are_glass_from_the_street_and_show_the_room() {
+    let terraces = View::terraces();
+    for (climbs, pack) in packs() {
+        let trial = climbs.then_some(&terraces);
+        let up = if climbs { RISE } else { 0.0 };
+        let [mut street, mut frames] = [MeshData::default(), MeshData::default()];
+        glaze(&mut street, &mut frames, trial);
+        assert_eq!(street.positions.len(), 8, "two panes");
+        // As the file counts, from the first corner of the house and its floor.
+        let lift = trial.map_or(0.0, |view| view.town_lift(HOUSE));
+        for at in street.positions.iter_mut().chain(&mut frames.positions) {
+            *at = (Vec3::from(*at) - vec3(CORNER.x, lift, CORNER.y)).to_array();
+        }
+        let mut glass = Vec::new();
+        let mut room = Vec::new();
+        for Batch { name, mut mesh, .. } in pack.batches {
+            if name.starts_with("out ") || name == "flame" {
+                continue;
+            }
+            let within = glass_within(&mut mesh);
+            let plain = name.trim_start_matches('+') == "plain";
+            assert_eq!(!within.is_empty(), plain, "{name}");
+            if plain {
+                // Two triangles to a pane, and the rest is lead.
+                assert_eq!(within.indices.len() / 3, 32, "{name}");
+                glass.push(within);
+            }
+            if !name.starts_with('+') {
+                room.push((mesh, plain || name == "glow"));
+            }
+        }
+        let place = |[along, y, into]: [f32; 3]| {
+            let at = ALONG * along + INTO * into;
+            vec3(at.x, y + up, at.y)
+        };
+        let points = || {
+            let windows = HOLES.iter().filter(|hole| hole.has_glass());
+            windows.flat_map(|hole| {
+                (0..63).map(move |k| {
+                    let [s, t] = [(k % 9) as f32 + 0.5, (k / 9) as f32 + 0.5];
+                    let [from, to] = hole.along;
+                    let [low, high] = hole.y;
+                    let into = from + (to - from) * s / 9.0;
+                    [SIZE.x, low + (high - low) * t / 7.0, into]
+                })
+            })
+        };
+        let (mut all, mut clear, mut out_again) = (0, 0, 0);
+        for eye in [
+            [21.5, 1.7, 24.0],
+            [23.0, 1.7, 27.0],
+            [26.0, 1.8, 29.0],
+            [29.0, 1.8, 23.0],
+        ] {
+            let eye = place(eye);
+            for point in points() {
+                let way = (place(point) - eye).normalize();
+                let pane = meets(&street, eye, way, true);
+                let frame = meets(&frames, eye, way, true);
+                let first = pane.into_iter().chain(frame).reduce(f32::min);
+                let first = first.unwrap_or_else(|| panic!("a hole at {point:?}"));
+                let within = room.iter();
+                let behind = within.filter_map(|(mesh, two)| meets(mesh, eye, way, *two));
+                let behind = behind.reduce(f32::min);
+                assert!(
+                    behind.is_none_or(|far| far > first),
+                    "the edge of the wall shows at {point:?}"
+                );
+                for own in &glass {
+                    assert_eq!(meets(own, eye, way, false), None, "the back of a pane");
+                    // Control: with two sides it hid the room, as it did.
+                    assert!(meets(own, eye, way, true).is_some(), "{point:?}");
+                }
+                all += 1;
+                if pane == Some(first) {
+                    clear += 1;
+                    out_again += usize::from(behind.is_none());
+                }
+            }
+        }
+        println!("HUNGRY OX climbs={climbs} rays={all} glass={clear} through={out_again}");
+        assert!(clear * 100 > all * 35 && clear * 100 < all * 80, "{clear}");
+        // A few go out again by the bay to the lane.
+        assert!(out_again * 100 < clear * 12, "{out_again} of {clear}");
+
+        let eye = place([15.0, 1.6, 24.5]);
+        for point in points() {
+            let way = (place(point) - eye).normalize();
+            let own = meets(&glass[0], eye, way, false).unwrap();
+            let theirs = [&street, &frames].map(|mesh| meets(mesh, eye, way, true));
+            let theirs = theirs.into_iter().flatten().reduce(f32::min);
+            assert!(theirs.is_none_or(|far| far > own), "{point:?} from within");
+        }
+    }
+}
+
 #[test]
 fn the_room_is_drawn_for_those_who_can_see_it() {
     let seen = |x: f32, y: f32| glimpse(vec2(x, y)) >= LEAST;
@@ -450,6 +569,8 @@ fn the_room_is_drawn_for_those_who_can_see_it() {
         // In the lane, and past its corner.
         (12.0, 30.0),
         (19.0, 30.5),
+        // Along the wall, where only the sides of a window show.
+        (21.5, 33.0),
     ] {
         assert!(seen(x, y), "{x} {y}");
     }

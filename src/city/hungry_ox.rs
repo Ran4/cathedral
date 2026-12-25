@@ -19,7 +19,8 @@ mod fire;
 mod tests;
 
 use super::{
-    Building, FacadeOpening, OpeningKind, add_footprint_colliders,
+    Building, FacadeOpening, MeshData, OPENING_DEPTH, OpeningKind, add_footprint_colliders,
+    add_glass, add_oriented_box,
     pack::{self, Batch},
     terrain_trial::View,
     wickmarket,
@@ -34,6 +35,7 @@ use bevy::{
     light::{NotShadowCaster, light_consts::lux},
     math::vec2,
     prelude::*,
+    render::render_resource::Face,
 };
 
 pub(super) const HOUSE: &str = "named_hungry_ox";
@@ -80,6 +82,13 @@ const fn hole(edge: usize, along: [f32; 2], y: [f32; 2], of_the_room: bool) -> H
         along,
         y,
         of_the_room,
+    }
+}
+
+impl Hole {
+    /// Whether it is a window. Both are in the wall to the Cut.
+    fn has_glass(&self) -> bool {
+        self.y[0] > 0.0
     }
 }
 
@@ -148,6 +157,83 @@ pub(super) fn cut(
         });
     }
     Some(cut)
+}
+
+/// How far behind the face of the wall the glass is that one sees from the street.
+const GLASS: f32 = 0.095;
+/// Where the lead and the glass are that the room has of its own, from the front corner on.
+const GLASS_WITHIN: [f32; 2] = [19.83, 19.86];
+/// From here on the glass of the city is all that one sees of a window (`window_glass.wgsl`).
+const CLEAR_M: f32 = 22.0;
+
+/// The windows by the door as those of every other house: glass in lead that the evening lights, a
+/// cross of oak, a sill and a lintel. The frame hides the edge of the lime, which has the light of
+/// the room. Up close one sees through the glass into the room itself.
+pub(super) fn glaze(windows: &mut MeshData, frames: &mut MeshData, trial: Option<&View>) {
+    let lift = trial.map_or(0.0, |view| view.town_lift(HOUSE) + RISE);
+    for Hole { along, y, .. } in HOLES.iter().filter(|hole| hole.has_glass()) {
+        let [half, tall] = [along, y].map(|[from, to]| (to - from) * 0.5);
+        let middle = (y[0] + y[1]) * 0.5 + lift;
+        let wall = CORNER + ALONG * SIZE.x + INTO * ((along[0] + along[1]) * 0.5);
+        add_glass(
+            windows,
+            wall + ALONG * (OPENING_DEPTH - GLASS),
+            INTO,
+            ALONG,
+            &FacadeOpening {
+                along: 0.0,
+                center_y: middle,
+                width: half * 2.0,
+                height: tall * 2.0,
+                hash: 0,
+                kind: OpeningKind::Window { shutters: false },
+            },
+        );
+        // So far along the wall, up, and out from it.
+        let mut timber = |[right, up, out]: [f32; 3], size: Vec3| {
+            let at = wall + INTO * right + ALONG * out;
+            add_oriented_box(frames, vec3(at.x, middle + up, at.y), size, INTO);
+        };
+        for side in [-1.0, 1.0] {
+            timber([side * (half - 0.02), 0.0, -0.055], vec3(0.03, tall, 0.07));
+            timber(
+                [0.0, side * (tall - 0.02), -0.055],
+                vec3(half - 0.05, 0.03, 0.07),
+            );
+        }
+        timber([0.0, 0.0, -0.072], vec3(0.023, tall - 0.05, 0.013));
+        timber([0.0, 0.0, -0.072], vec3(half - 0.05, 0.023, 0.011));
+        // The sill and the lintel, as `add_window_module` has them.
+        timber([0.0, -tall - 0.04, 0.05], vec3(half + 0.08, 0.045, 0.09));
+        timber([0.0, tall + 0.05, 0.03], vec3(half + 0.06, 0.055, 0.07));
+    }
+}
+
+/// Take the glass that the room has in its windows out of a mesh of it, with the lead.
+fn glass_within(mesh: &mut MeshData) -> MeshData {
+    let is_glass = |&corner: &u32| {
+        let [x, _, z] = mesh.positions[corner as usize];
+        let (along, into) = (vec2(x, z).dot(ALONG), vec2(x, z).dot(INTO));
+        let behind = |hole: &Hole| {
+            let [from, to] = hole.along;
+            hole.has_glass() && (from - 0.01..to + 0.01).contains(&into)
+        };
+        (GLASS_WITHIN[0]..GLASS_WITHIN[1]).contains(&along) && HOLES.iter().any(behind)
+    };
+    let faces = mesh.indices.chunks_exact(3);
+    let (glass, rest): (Vec<_>, Vec<_>) = faces.partition(|face| face.iter().all(is_glass));
+    let [corners, rest] = [glass, rest].map(|faces| faces.concat());
+    let pick = |k: &u32| *k as usize;
+    let glass = MeshData {
+        positions: corners.iter().map(|k| mesh.positions[pick(k)]).collect(),
+        normals: corners.iter().map(|k| mesh.normals[pick(k)]).collect(),
+        uvs: corners.iter().map(|k| mesh.uvs[pick(k)]).collect(),
+        colors: corners.iter().map(|k| mesh.colors[pick(k)]).collect(),
+        indices: (0..corners.len() as u32).collect(),
+        ..default()
+    };
+    mesh.indices = rest;
+    glass
 }
 
 /// The lamps, the fires and the solids, which `scripts/hungry_ox/pack.py` writes beside the
@@ -299,7 +385,7 @@ pub(super) fn furnish(
         };
         // Rushes, cloaks and flames are seen from both sides.
         let thin = picture.is_none();
-        let material = palette.add(StandardMaterial {
+        let look = StandardMaterial {
             base_color: if sky { Color::BLACK } else { Color::WHITE },
             base_color_texture: picture.map(|path| load_repeating_texture(assets, path)),
             unlit: true,
@@ -313,21 +399,34 @@ pub(super) fn furnish(
             // The light of the sky lies on the same faces.
             depth_bias: if sky { 1.0 } else { 0.0 },
             double_sided: thin,
-            cull_mode: (!thin).then_some(bevy::render::render_resource::Face::Back),
+            cull_mode: (!thin).then_some(Face::Back),
             ..default()
-        });
-        if sky {
-            skylit.push(material.clone());
+        };
+        // The windows are seen from the room alone. The street has its own glass, before them.
+        let glass = glass_within(&mut mesh);
+        let one_sided = StandardMaterial {
+            double_sided: false,
+            cull_mode: Some(Face::Back),
+            ..look.clone()
+        };
+        for (mesh, look, title) in [(mesh, look, title), (glass, one_sided, "windows")] {
+            if mesh.is_empty() {
+                continue;
+            }
+            let material = palette.add(look);
+            if sky {
+                skylit.push(material.clone());
+            }
+            let of = if sky { "Daylight on the" } else { "The" };
+            commands.spawn((
+                Name::new(format!("{of} {title} of the Hungry Ox")),
+                Within,
+                Mesh3d(meshes.add(mesh.into_mesh())),
+                MeshMaterial3d(material),
+                place,
+                NotShadowCaster,
+            ));
         }
-        let of = if sky { "Daylight on the" } else { "The" };
-        commands.spawn((
-            Name::new(format!("{of} {title} of the Hungry Ox")),
-            Within,
-            Mesh3d(meshes.add(mesh.into_mesh())),
-            MeshMaterial3d(material),
-            place,
-            NotShadowCaster,
-        ));
     }
     commands.insert_resource(Skylit(skylit));
 
@@ -372,11 +471,19 @@ fn glimpse(eye: Vec2) -> f32 {
         if out <= 0.0 || hidden {
             return 0.0;
         }
-        // The edges of the wall within, seen against the plane of the front.
+        // The edges of the wall within, seen against the plane of the front. Through the glass, as long
+        // as it is clear, one sees the sides of the hole as well.
         let [from, to] = hole.along;
-        let seen = |edge: f32| edge + (along - edge) * WALL / (out + WALL);
-        let gap = to.min(seen(to)) - from.max(seen(from));
         let aside = along - (from + to) * 0.5;
+        let gap = if hole.has_glass() {
+            if vec2(out, aside).length() > CLEAR_M {
+                return 0.0;
+            }
+            to - from
+        } else {
+            let seen = |edge: f32| edge + (along - edge) * WALL / (out + WALL);
+            to.min(seen(to)) - from.max(seen(from))
+        };
         gap.max(0.0) * out / (out * out + aside * aside)
     };
     HOLES.iter().map(wide).fold(0.0, f32::max)

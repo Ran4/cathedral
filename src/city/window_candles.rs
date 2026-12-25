@@ -59,7 +59,12 @@ pub(super) struct Layout {
     panes: usize,
     buildings: HashMap<String, Vec<Bay>>,
     street: Vec<Pane>,
+    /// Those that are lit whenever it is dark.
+    late: Vec<usize>,
 }
+
+/// How bright those are. Two of them stand side by side, with a lantern over them.
+const LATE: f32 = 0.6;
 
 impl Layout {
     /// The glass is that of the house on level ground. In the terraced city the house is
@@ -144,6 +149,24 @@ impl Layout {
             });
         }
         self.buildings.insert(building.id.clone(), bays);
+    }
+
+    /// The glass that has come since is that of the Hungry Ox, where the fire never goes out. It is
+    /// where it is drawn already.
+    pub(super) fn keep_lit(&mut self, glass: &MeshData) {
+        let count = glass.positions.len() / 4;
+        for i in self.panes..count {
+            let first = i * 4;
+            let [a, b] = [first, first + 2].map(|k| Vec3::from_array(glass.positions[k]));
+            let slot = glass.uvs_b[first][0] as usize;
+            self.late.push(slot);
+            self.street.push(Pane {
+                slot,
+                at: (a + b) * 0.5,
+                out: Vec3::from_array(glass.normals[first]),
+            });
+        }
+        self.panes = count;
     }
 
     pub(super) fn bind(
@@ -370,6 +393,9 @@ impl Candles {
         }
         let clock = clock.filter(|c| c.present);
         let daylight = clock.map_or(1.0, |c| (c.brightness as f32).clamp(0.0, 1.0).powi(2));
+        // As the lanterns of the Wickmarket: from a little after six, and full before eight.
+        let dark = clock.map_or(0.0, |c| (0.75 - c.brightness as f32) / 0.35);
+        let dark = dark.clamp(0.0, 1.0);
         // Collapse the long, fully settled parts of the day and night.
         let (day, minute) = clock
             .filter(|c| (Office::Lamplight.start_fraction()..23.0 / 24.0).contains(&c.fraction))
@@ -385,6 +411,9 @@ impl Candles {
             for home in self.households.iter().chain(&self.clerks) {
                 home.light(day, minute, &mut self.samples);
             }
+        }
+        for &slot in &self.layout.late {
+            self.samples[slot] = LATE * dark * dark * (3.0 - 2.0 * dark);
         }
         let samples = &self.samples;
         let burning = |pane: &&Pane| samples[pane.slot] > 0.0;
