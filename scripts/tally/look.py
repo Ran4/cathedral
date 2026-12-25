@@ -448,6 +448,11 @@ for x, way, runs in () if STREET else ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1,
         box((-0.8, 0.8), (3.4, 3.55), (z0 - (z0 + z1) / 2, z1 - (z0 + z1) / 2), city["terracotta"], about=(x + 0.8 * way, (z0 + z1) / 2), tint=(0.3, 0.35, 0.45))
 
 
+def highest_foot(rows):
+    """Where the hole in the wall begins. Each half of a broad house has storeys of its own (`fronts::open`)."""
+    return max(min(y for a, _, y in rows if a == b) for b, _, _ in rows)
+
+
 def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     """A wall with a front: the strips that the storeys leave, and a red one where they hide it."""
     way = (e - a) / n
@@ -455,7 +460,7 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     turn = 1 if (STREET or streets.CUT) and FORWARD.get(name, True) else -1
     rows = BEHIND[name]
     left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2
-    under = low + min(y for _, _, y in rows)
+    under = low + highest_foot(rows)
     for u, v, s, t, paint in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
         if v - u < 0.005 or t - s < 0.005:
             continue
@@ -476,7 +481,7 @@ def house(b):
     kinds = {"half_timber": ("fieldstone", "plaster"), "stone_timber": ("fieldstone", "plaster"), "plaster": ("plaster", "plaster")}
     under, over = kinds.get(b["material"], (b["material"], b["material"]))
     # The wall that the front hangs on, by its first corner in the plan. The storeys count from its middle.
-    hidden = min((y for _, _, y in BEHIND.get(b["id"], ())), default=None)
+    hidden = highest_foot(BEHIND[b["id"]]) if b["id"] in BEHIND else None
     hung = np.array(b["polygon"][(STREET or streets.CUT).houses[b["id"]]]) - PLACE if hidden is not None else None
     nexts = np.array(b["polygon"][((STREET or streets.CUT).houses[b["id"]] + 1) % len(b["polygon"])]) - PLACE if hidden is not None else None
     # The foot of stone of `footings.rs`.

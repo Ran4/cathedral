@@ -171,7 +171,8 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
     made = [piece for piece in fronts.build(street) if piece[2]]
     for _, _, meshes, *_, more in made:
         shade(meshes, 12 if "--draft" in sys.argv else 72)
-        shade(more["far"], 12 if "--draft" in sys.argv else 24)
+        if more["far"]:
+            shade(more["far"], 12 if "--draft" in sys.argv else 24)
     write_fronts(street, made)
 elif __name__ == "__main__":
     meshes, solids = form.build()

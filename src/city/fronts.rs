@@ -252,7 +252,7 @@ pub(super) fn walls_the_way(homes: [&str; 2]) -> bool {
 
 /// Would the sign of the house hang in its front?
 pub(super) fn hides_the_sign(building: &Building) -> bool {
-    SIGNLESS.contains(&building.id.as_str())
+    SIGNLESS.contains(&building.id.as_str()) && fronted(&building.id)
 }
 
 /// The corners of the walls of the covered ways in a city, by the houses at their ends.
@@ -530,7 +530,7 @@ struct Length {
 fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
     let never = 0.0..0.0;
     let always = f32::MAX..f32::MAX;
-    let change = (change > 0.0).then(|| change - CHANGE_M * 0.5..change + CHANGE_M * 0.5);
+    let change = (change > 0.0).then_some(change - CHANGE_M * 0.5..change + CHANGE_M * 0.5);
     let [start_margin, end_margin] = match (simple, change) {
         (true, change) => [change?, always],
         (false, Some(change)) => [never, change],

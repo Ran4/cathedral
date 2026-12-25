@@ -465,6 +465,14 @@ def front(k, h, r):
                     end = Side(s.at(e, 0, 0), s.out, s.along * way)
                     over = 0.22 if storey + 1 < h.levels and p.outs[storey + 1] - out > 0.05 else 0.2 if storey + 1 == h.levels else 0.0
                     wood.framed(end, (inner, out), (sill, head + over), (), 1.3, base=p.oak, lime=p.lime * 0.92, seed=int(r.integers(90)))
+            if other is not None and p.up < other.up:
+                # The other half begins higher up. One would see in under it.
+                e, way = (p.b, 1) if n == 0 else (p.a, -1)
+                near, far_out = other.outs.get(storey - 1, 0.0), min(out, other.outs[storey])
+                if far_out - near > 0.01:
+                    k.oak.brush, k.oak.shift = p.oak * 0.6, np.zeros(2)
+                    top = other.feet[storey] + 0.24
+                    k.oak.quad(s.at(e, sill, near - 0.05), s.at(e, sill, far_out), s.at(e, top, far_out), s.at(e, top, near - 0.05), normal=s.along * way, long=0)
         wood.fine = False
         ends = [h.gap[0] if abs(p.a) > h.half - 0.01 else 0.10, h.gap[1] if abs(p.b) > h.half - 0.01 else 0.10]
         if h.across and (other is None or n == 0):

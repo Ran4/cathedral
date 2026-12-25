@@ -6587,9 +6587,7 @@ fn build_shopfront_awnings(
             continue;
         }
         // The signboard would cut through the canvas, and a front has its own.
-        if shop_signs::picture_for(building).is_some()
-            || fronts::on_street(building, edge_index)
-        {
+        if shop_signs::picture_for(building).is_some() || fronts::on_street(building, edge_index) {
             continue;
         }
         // A first-floor open balcony over the door drops its brackets into
