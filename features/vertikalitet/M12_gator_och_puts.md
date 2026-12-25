@@ -106,6 +106,17 @@ Mätt i 45 (leverans 754): 0,65–0,81 ms tillbaka, allt av den gemensamma grupp
   och de vanliga näten har alltid färg (`in_one_layout`, `painted`). Det som läggs till är vad
   skuggaren ändå antog. `CATHEDRAL_OWN_LAYOUTS=1` tar tillbaka det. Det är inte byggt eller mätt än.
 
+* **Kläderna i en grupp.** Figurernas sexton klädmaterial är lagda genom `Over<E>` som gatorna
+  (`Dyed` i `src/smart_actors/body/figures.rs`). Var sin grupp var 16 till 17 satser i vart och ett av
+  huvudpasset och förpasset, och nu är det två eller tre (leverans 768, räknat ur koden).
+  `CATHEDRAL_OWN_CLOTHES=1` tar tillbaka det. Inte byggt eller mätt än.
+
+* **Tangenter bara under reliefer.** Packfilerna i `assets/places` har tangenter i alla nät.
+  `src/city/tangents.rs` tar bort dem där materialet inte har någon normalkarta, så att näten delar satser
+  med stadens vanliga. En fälla: Bevys skuggare vänder normalen på baksidan av ett `double_sided` material
+  bara när nätet saknar tangenter. Sådana material får därför en kopia med `double_sided: false`, som
+  följer regnet. `CATHEDRAL_ALL_TANGENTS=1` tar tillbaka det. Inte byggt eller mätt än.
+
 Med `CATHEDRAL_PERF` skriver loggen var femte sekund en rad som börjar med `[sets]`: hur många satser
 renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.
 

@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     controller::CollisionWorld,
-    materials::{Over, OwnKinds, load_repeating_texture},
+    materials::{Layer, Over, OwnKinds, load_repeating_texture},
     weather::WeatherReactiveMaterials,
 };
 use bevy::{
@@ -332,6 +332,8 @@ impl MaterialExtension for Shaded {
         "shaders/ilvane_flags.wgsl".into()
     }
 }
+
+impl Layer for Shaded {}
 
 /// The plain stone under the flags, which is the one that the weather knows.
 #[derive(Component)]
