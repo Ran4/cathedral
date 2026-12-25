@@ -505,7 +505,8 @@ fn the_city_is_drawn_in_fewer_corners_from_where_it_was_measured() {
         }
         let near = world.get::<VisibilityRange>(of.parent()).unwrap();
         if (&near.end_margin, near.use_aabb) != (&far.start_margin, far.use_aabb) {
-            wrong.push(format!("{name} begins elsewhere: {near:?} {far:?}"));
+            let [ends, begins] = [&near.end_margin, &far.start_margin];
+            wrong.push(format!("{name} begins at {begins:?} and not at {ends:?}"));
         }
         let from = if far.use_aabb {
             place.transform_point(bounds.center.into())
