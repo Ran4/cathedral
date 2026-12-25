@@ -168,8 +168,15 @@ const CLEAR_M: f32 = 22.0;
 
 /// The windows by the door as those of every other house: glass in lead that the evening lights, a
 /// cross of oak, a sill and a lintel. The frame hides the edge of the lime, which has the light of
-/// the room. Up close one sees through the glass into the room itself.
-pub(super) fn glaze(windows: &mut MeshData, frames: &mut MeshData, trial: Option<&View>) {
+/// the room. Up close one sees through the glass into the room itself. `oak` is what the timber of
+/// the house has to the plain one (`gator.rs`).
+pub(super) fn glaze(
+    windows: &mut MeshData,
+    frames: &mut MeshData,
+    trial: Option<&View>,
+    oak: [f32; 3],
+) {
+    frames.set_brush(oak);
     let lift = trial.map_or(0.0, |view| view.town_lift(HOUSE) + RISE);
     for Hole { along, y, .. } in HOLES.iter().filter(|hole| hole.has_glass()) {
         let [half, tall] = [along, y].map(|[from, to]| (to - from) * 0.5);
@@ -207,6 +214,7 @@ pub(super) fn glaze(windows: &mut MeshData, frames: &mut MeshData, trial: Option
         timber([0.0, -tall - 0.04, 0.05], vec3(half + 0.08, 0.045, 0.09));
         timber([0.0, tall + 0.05, 0.03], vec3(half + 0.06, 0.055, 0.07));
     }
+    frames.reset_brush();
 }
 
 /// Take the glass that the room has in its windows out of a mesh of it, with the lead.

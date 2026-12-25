@@ -1773,8 +1773,12 @@ fn build_buildings(
     }
 
     // After all the others, for the lead of a window goes by its number.
-    hungry_ox::glaze(&mut windows, &mut frames, trial);
-    candles.keep_lit(&windows);
+    let mut houses = plan.buildings.iter();
+    if let Some(inn) = houses.find(|house| house.id == hungry_ox::HOUSE) {
+        let oak = gator::Look::of(inn).oak;
+        hungry_ox::glaze(&mut windows, &mut frames, trial, oak);
+        candles.keep_lit(&windows);
+    }
 
     for (kind, mesh) in walls {
         let (material, name) = match kind {

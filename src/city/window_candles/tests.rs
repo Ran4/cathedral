@@ -484,7 +484,7 @@ fn homes(candles: &Candles) -> &[f32] {
 #[test]
 fn the_windows_of_the_inn_shine_all_night() {
     let [mut glass, mut frames] = [MeshData::default(), MeshData::default()];
-    crate::city::hungry_ox::glaze(&mut glass, &mut frames, None);
+    crate::city::hungry_ox::glaze(&mut glass, &mut frames, None, [1.0; 3]);
     let mut layout = Layout::default();
     layout.keep_lit(&glass);
     assert_eq!(layout.late, [1, 2]);

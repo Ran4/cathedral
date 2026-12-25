@@ -676,7 +676,7 @@ fn the_windows_are_glass_from_the_street_and_show_the_room() {
         let trial = climbs.then_some(&terraces);
         let up = if climbs { RISE } else { 0.0 };
         let [mut street, mut frames] = [MeshData::default(), MeshData::default()];
-        glaze(&mut street, &mut frames, trial);
+        glaze(&mut street, &mut frames, trial, [1.0; 3]);
         assert_eq!(street.positions.len(), 8, "two panes");
         // As the file counts, from the first corner of the house and its floor.
         let lift = trial.map_or(0.0, |view| view.town_lift(HOUSE));
@@ -692,8 +692,9 @@ fn the_windows_are_glass_from_the_street_and_show_the_room() {
             let plain = name.trim_start_matches('+') == "plain";
             if plain {
                 let within = glass_within(&mut mesh);
-                // Two triangles to a pane, and the rest is lead.
-                assert_eq!(within.indices.len() / 3, 32, "{name}");
+                // Two triangles to a pane, and the rest is lead, where no day comes.
+                let count = if name == "plain" { 32 } else { 4 };
+                assert_eq!(within.indices.len() / 3, count, "{name}");
                 glass.push(within);
             }
             if !name.starts_with('+') {
@@ -706,7 +707,7 @@ fn the_windows_are_glass_from_the_street_and_show_the_room() {
         };
         let points = |deep: f32| {
             let windows = HOLES.iter().filter(|hole| hole.has_glass());
-            windows.flat_map(|hole| {
+            windows.flat_map(move |hole| {
                 (0..63).map(move |k| {
                     // Not quite the middle, where two triangles meet.
                     let [s, t] = [(k % 9) as f32 + 0.47, (k / 9) as f32 + 0.5];
