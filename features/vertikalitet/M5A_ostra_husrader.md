@@ -46,10 +46,10 @@ för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och ing
 
 | Gata | Trianglar nära | På håll | Gammal gatuvägg, före → efter |
 |---|---|---|---|
-| `east_cut_to_bell` | 57 867 | 3 840 | 1 738 → 1 358 |
-| `harne_road` | 59 076 | 4 165 | 1 568 → 1 330 |
-| `east_residential_1` | 51 491 | 3 479 | 1 436 → 1 144 |
-| The Cut | 105 496 | – | 1 652 → 1 362 |
+| `east_cut_to_bell` | 57 877 | 3 840 | 1 738 → 1 358 |
+| `harne_road` | 59 082 | 4 165 | 1 568 → 1 330 |
+| `east_residential_1` | 51 497 | 3 479 | 1 436 → 1 144 |
+| The Cut | 105 512 | – | 1 652 → 1 362 |
 
 ## Utkastet från 2026-12-19
 
