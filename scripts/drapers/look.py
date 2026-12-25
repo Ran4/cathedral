@@ -256,7 +256,7 @@ for house in PLAN["buildings"]:
     if house["id"] == "named_lanthorn" or far > float(OPT["far"]) + 60 or (house["id"] in halls and not OPT["today"]):
         continue
     town = Town.__new__(Town)
-    town.m, town.new = {}, True
+    town.m, town.new, town.land = {}, True, None
     town.house(house)
     lift = LIFTS.get(house["id"], 0.0) - BASE if CLIMBS else 0.0
     for name, part in town.m.items():

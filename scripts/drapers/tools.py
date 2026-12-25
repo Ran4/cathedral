@@ -215,9 +215,9 @@ class Drapers(Works):
         self.dye(base, 0.08)
         self.wool.shift = r.uniform(0, 1, 2)
         seed = int(r.integers(1 << 30))
-        folds = wide / r.uniform(0.15, 0.24) if kind != "thrown" else wide / 0.42
+        folds = wide / r.uniform(0.15, 0.24) if kind != "thrown" else wide / r.uniform(0.24, 0.34)
         hooks = max(1, round(wide / 0.34))
-        deep = dict(hooks=0.060, thrown=0.030, rag=0.045)[kind] * r.uniform(0.85, 1.25)
+        deep = dict(hooks=0.062, thrown=0.044, rag=0.045)[kind] * r.uniform(0.85, 1.25)
         n = max(6, ceil(folds * fine))
         phase, lean, tilt = r.uniform(0, 6), r.uniform(-0.07, 0.07), r.uniform(-0.13, 0.13)
         wander = lambda *p, s=0: float(noise([p], seed + s)[0])
@@ -244,7 +244,7 @@ class Drapers(Works):
                         y += 0.035 * (1 - min(1, 6 * t))
                     line.append(f.at(x, y, z))
                     flat.append((wide * u * 1.25, (top - end) * t))
-                    shade.append((0.62 + 0.46 * (0.5 + 0.5 * sin(bend)) ** 0.8) * (1.10 - 0.16 * t) if kind != "thrown" else 0.86 + 0.14 * sin(bend))
+                    shade.append((0.62 + 0.46 * (0.5 + 0.5 * sin(bend)) ** 0.8) * (1.10 - 0.16 * t) if kind != "thrown" else (0.66 + 0.42 * (0.5 + 0.5 * sin(bend)) ** 0.8) * (1.06 - 0.10 * t))
                 grid.append(line), uv.append(flat), tone.append(shade)
             self.sheet(grid, uv, tone)
 
@@ -404,6 +404,8 @@ class Drapers(Works):
             ring = [skin(u, t) for t in ts]
             heart = f.at((u - 0.5) * long, high / 2, 0)
             outs = [unit((p - heart) - f.x * ((p - heart) @ f.x)) for p in ring]
+            # The canvas is not cut so fine that it gives way here.
+            ring = [p + o * 0.022 for p, o in zip(ring, outs)]
             for p, e, o, v in zip(ring, ring[1:], outs, outs[1:]):
                 for s in (-1, 1):
                     side = f.x * 0.016 * s

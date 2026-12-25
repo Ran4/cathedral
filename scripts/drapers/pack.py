@@ -65,7 +65,9 @@ def weld(a):
     place[order] = np.arange(len(at))
     for key in ("p", "n", "uv", "c", "h"):
         a[key] = a[key][at[order]]
-    a["i"] = place[back.reshape(-1)][a["i"]].astype(np.uint32)
+    i = place[back.reshape(-1)][a["i"]]
+    # A sliver has two corners in one place by now. Blender falls over such a face.
+    a["i"] = i[(i[:, 0] != i[:, 1]) & (i[:, 1] != i[:, 2]) & (i[:, 0] != i[:, 2])].astype(np.uint32)
 
 
 if __name__ == "__main__":
