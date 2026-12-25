@@ -128,6 +128,11 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
     assert_eq!([rows[0].len(), rows[1].len()], [12, 14]);
     let all: BTreeSet<_> = rows.into_iter().flatten().collect();
     assert_eq!(all, fronted_houses);
+    let gables = all.iter().map(|house| gables(house));
+    assert_eq!(
+        [1, 2].map(|n| gables.clone().filter(|g| *g == n).count()),
+        [14, 12]
+    );
 }
 
 /// No front goes into the one beside it, on either side of the street.

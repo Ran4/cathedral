@@ -122,6 +122,12 @@ pub(super) fn rows() -> [Vec<&'static str>; 2] {
     })
 }
 
+/// How many gables the front of a house has. From the street each of them looks like a house.
+pub(super) fn gables(id: &str) -> usize {
+    let whole = of(id).filter(|front| front.cities == LEVEL | TERRACES);
+    whole.map(|front| front.tents.len()).sum()
+}
+
 /// Would the sign of the house hang in its front?
 pub(super) fn hides_the_sign(building: &Building) -> bool {
     building.id == SIGNLESS

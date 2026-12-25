@@ -117,9 +117,9 @@ grå markiser mitt över bodarna, och färre luckor och kryss.
 * **Huset längst fram i lorens utsnitt,** `f0047`, har flagnad puts och två luckor på gaveln åt söder.
 * **Lyktor är inte med.** Ljuset på kvällen kommer ur fönstren.
 * **Ljus på varje våning, till bygge 44.** I 43 lyste bara den lägsta raden, och den ser man från sidan när man går längs
-  gatan. Nu har varje våning i en front ett starkt ljus där någon bor. Där tre fronter i rad skulle vara mörka sitter någon
-  uppe och räknar i den tredje, och går hem vid klockan 21 (`window_candles.rs`, `clerks`). I spelets vanliga läge lyser
-  13 av de 26 fronterna.
+  gatan. Nu har varje våning i en front ett starkt ljus där någon bor. Där tre gavlar i rad skulle vara mörka mot gatan
+  sitter någon uppe och räknar i det huset, och går hem vid klockan 21 (`window_candles.rs`, `clerks`). Ett brett hus har
+  två gavlar och ser ut som två. I spelets vanliga läge lyser 16 av de 26 husen, med 1 000 extra 20 (bygge 45).
 * **Stenlisten under putsen slutar vid portar och bodar,** på alla sex putsade hus som har sådana (`cut_fronts::stops`).
 * **Ingen front har kollision.** Under 2,6 m är allt inom 16 cm från väggen. Den som flyger kan alltså flyga igenom dem.
 * **Markiserna stoppar inte regnet,** det gör bara taken och brons däck.
