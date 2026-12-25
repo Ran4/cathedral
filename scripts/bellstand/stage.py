@@ -403,6 +403,16 @@ def church():
             mesh("church " + name, a["pos"] + (0, lift, 0), None, a["uv"], np.ones_like(a["pos"]), a["idx"], material("church " + name, c))
 
 
+def lamps(where):
+    """Flames, each as (place in the world, lumens, reach). At noon a watt is as many lumens as this in the picture."""
+    for i, (at, lumens, _) in enumerate(where):
+        light = bpy.data.lights.new(f"flame {i}", "POINT")
+        light.energy, light.color, light.shadow_soft_size, light.use_shadow = lumens * 1.17e-4, (1.0, 0.56, 0.24), 0.1, False
+        o = bpy.data.objects.new(f"flame {i}", light)
+        scene.collection.objects.link(o)
+        o.location = place(at)
+
+
 def people(crowd):
     """Posts, for the scale of it: (x, z) or (x, z, height over the street)."""
     folk = material("folk", (0.10, 0.075, 0.055))

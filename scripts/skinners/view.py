@@ -10,7 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "bellstand")]
 from build import PLACE  # noqa: E402
-from court import COURT, DECK  # noqa: E402
+from court import COURT, DECK, LAMPS  # noqa: E402
 from stage import *  # noqa: E402,F403
 
 VIEWS = {
@@ -33,6 +33,10 @@ VIEWS = {
 }
 
 own["flags"] = material("flags", (1, 1, 1), raw("ilvane_flags"), raw("ilvane_flags_relief"), raw("ilvane_flags_wet"), mirror=0.15)
+own["core"] = own["oak"]
+own["lime"] = own["flake"] = material("plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief"))
+own["cloth"] = material("sacking", (0.95, 0.95, 0.95), raw("tally_sacking"), raw("tally_sacking_relief"), both=True)
+own["wicker"] = material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker"))
 own["dry"] = material("dry", (1, 1, 1), raw("ilvane_flags"), raw("ilvane_flags_relief"), mirror=0.1)
 
 if OPT["pack"]:
@@ -60,5 +64,6 @@ ring = next(b["polygon"] for b in gators.PLAN["buildings"] if b["id"] == "named_
 boards = np.array([(x, 3.77 + lifted("named_malt_house"), z) for x, z in ring])
 mesh("boards", boards, None, boards[:, [0, 2]] / 2, np.full_like(boards, 0.20), np.array([(0, 1, 2), (0, 2, 3)]), own["oak"])
 church()
+lamps([((x, y + lifted("named_malt_house"), z), lumens, reach) for (x, y, z), lumens, reach in LAMPS])
 people([(105.4, 121.0), (110.2, 124.6), (104.0, 118.2), (119.0, 135.4), (98.0, 112.6), (126.6, 121.9), (125.0, 117.6), (128.6, 123.4), (152.0, 112.6), *((x, z, DECK + float(ground(*COURT) - ground(x, z))) for x, z in ((123.0, 116.2), (127.0, 126.2)))])
 shoot(VIEWS)
