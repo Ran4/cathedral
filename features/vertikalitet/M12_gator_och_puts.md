@@ -130,13 +130,14 @@ huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med
   avstånd. Husväggarna, taken, Lanthorn och glaset är som förut. Den som gör en egen enkel form för nära håll
   frågar `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt.
 * **Marken i större stycken.** Den är skuren i rutor på två meter också där den är plan. Bortom 120 m slås de
-  ihop där marken flyttar sig högst 5 cm (`src/city/afar/thin.rs`). Hörnen längs kanten av varje nät står
-  kvar, så att det inte blir någon springa mot gatan eller grannrutan. Bytet är skarpt.
+  ihop där marken flyttar sig högst 1,5 cm (`src/city/afar/thin.rs`). Mer går inte: jorden, gårdarna och
+  gatorna ligger bara 4 till 6 cm över varandra. Hörnen längs kanten av varje nät står kvar, så att det inte
+  blir någon springa mot gatan eller grannrutan. Bytet är skarpt.
 * **Husens snickerier säger själva vad som är smått.** Det som ritas i `MeshData::finely` finns inte på håll:
-  smygarna och spröjsarna i ett fönster, allt utom framsidan av bräderna över och under det, sidorna på
-  korsvirket, och allt utom utsidan av en fönsterlucka. Ett fönster går från 36 trianglar till 4 utöver
-  glaset. Glaset går 18 cm in bakom putsen på var sida, för annars syntes en springa in i det ihåliga
-  huset när smygen är borta. En lucka som öppnas vid ett gripande syns bara röra sig på nära håll.
+  spröjsarna och de vågräta smygarna i ett fönster, allt utom framsidan av bräderna över och under det,
+  sidorna på korsvirket, och allt utom utsidan av en fönsterlucka. Ett fönster går från 36 trianglar till 6
+  utöver glaset. De två lodräta smygarna är kvar, för utan dem ser man från sidan in i det ihåliga huset. En
+  lucka som öppnas vid ett gripande syns bara röra sig på nära håll.
 
 Inget av de tre är byggt eller mätt än.
 

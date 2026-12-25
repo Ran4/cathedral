@@ -2,7 +2,7 @@
 //!
 //! The ground is cut into squares of two metres, also where it is flat for fifty. Here a corner
 //! goes to one of its neighbours wherever the faces that are left then lie as the old ones did, to
-//! a few centimetres. A corner on the edge of the mesh stays: the next piece of the city goes on
+//! a centimetre or two. A corner on the edge of the mesh stays: the next piece of the city goes on
 //! from there with corners of its own, and there must be no gap between them.
 
 use super::form::Form;
@@ -15,10 +15,14 @@ use bevy::{
 /// All that a corner tells: its place, its normal, two places in pictures and a colour.
 pub(super) type Told = [f32; 14];
 
-/// How far the ground may move, in metres.
-const HEIGHT_M: f32 = 0.05;
-/// How far a normal, a place in a picture or a part of a colour may be from what it was.
-const LOOK: f32 = 0.08;
+/// How far the ground may move, in metres. The soil, the yards and the streets lie over each other,
+/// four centimetres apart where it is least, and none may come up through the next.
+const HEIGHT_M: f32 = 0.015;
+/// How far a normal, a place in a picture or a part of a colour may be from what it was. Where the
+/// ground is level enough for a puddle the shader draws one.
+const LOOK: f32 = 0.03;
+/// No corner may get more faces than this round it. On level ground all would go to the same.
+const MOST: usize = 20;
 /// So many times it looks at every corner, at most.
 const ROUNDS: usize = 12;
 
@@ -99,6 +103,10 @@ fn place(told: &Told) -> Vec3 {
     Vec3::new(told[0], told[1], told[2])
 }
 
+fn normal(told: &Told) -> Vec3 {
+    Vec3::new(told[3], told[4], told[5])
+}
+
 /// The triangles that are left, between corners that were there.
 fn thinned(told: &[Told], faces: &[[u32; 3]]) -> Vec<[u32; 3]> {
     let mut sides = HashMap::<[u32; 2], u32>::new();
@@ -166,6 +174,10 @@ impl Ground<'_> {
                 self.round[to as usize].push(k);
             }
         }
+        // Nobody has to go past those that are gone again.
+        let mut round = std::mem::take(&mut self.round[to as usize]);
+        round.retain(|k| self.faces[*k as usize].is_some_and(|face| face.contains(&to)));
+        self.round[to as usize] = round;
         for near in neighbours {
             let spent = &mut self.spent[near as usize];
             *spent = spent.max(cost);
@@ -180,11 +192,15 @@ impl Ground<'_> {
         if old.iter().filter(|face| face.contains(&to)).count() != 2 {
             return None;
         }
-        let meets = |other: u32| {
-            let faces = self.round[to as usize].iter();
-            let mut faces = faces.filter_map(|k| self.faces[*k as usize]);
-            other != to && faces.any(|face| face.contains(&other) && face.contains(&to))
-        };
+        let there: Vec<[u32; 3]> = self.round[to as usize]
+            .iter()
+            .filter_map(|k| self.faces[*k as usize])
+            .filter(|face| face.contains(&to))
+            .collect();
+        if there.len() + old.len() > MOST + 4 {
+            return None;
+        }
+        let meets = |other: u32| other != to && there.iter().any(|face| face.contains(&other));
         if neighbours.iter().filter(|other| meets(**other)).count() != 2 {
             return None;
         }
@@ -194,7 +210,12 @@ impl Ground<'_> {
         for &face in old.iter().filter(|face| !face.contains(&to)) {
             let face_now = moved(face, corner, to);
             let [before, now] = [face, face_now].map(across);
-            if now.length_squared() < 1e-6 || before.dot(now) <= 0.0 {
+            // It may not be turned over little by little either.
+            let turned = before.y * now.y < 0.0
+                || face_now
+                    .iter()
+                    .any(|k| normal(&self.told[*k as usize]).dot(now) <= 0.0);
+            if now.length_squared() < 1e-6 || before.dot(now) <= 0.0 || turned {
                 return None;
             }
             new.push(face_now);

@@ -281,14 +281,17 @@ fn ground(high: impl Fn(Vec2) -> f32) -> (Vec<thin::Told>, Vec<[u32; 3]>) {
     (all.collect(), faces.collect())
 }
 
-/// How large the faces are in the plan. It is the same if there is no gap and nothing lies double.
+/// How large the faces are in the plan, whichever way they are turned. It is the same as before if
+/// there is no gap and nothing lies double.
 fn plan_area(told: &[thin::Told], form: &Form) -> f32 {
     let place = |corner: u32| {
         let told = told[form.corners[corner as usize][1] as usize];
         Vec3::new(told[0], told[1], told[2])
     };
     let faces = form.triangles.iter().map(|face| face.map(place));
-    faces.map(|[a, b, c]| (b - a).cross(c - a).y * 0.5).sum()
+    faces
+        .map(|[a, b, c]| (b - a).cross(c - a).y.abs() * 0.5)
+        .sum()
 }
 
 #[test]
@@ -297,7 +300,7 @@ fn even_ground_is_drawn_in_large_pieces_and_its_edge_stays() {
     let level: High = |_| 3.0;
     let slope: High = |at| at.x * 0.08 + at.y * 0.02;
     let hill: High = |at| 6.0 * (-at.distance_squared(Vec2::splat(32.0)) / 400.0).exp();
-    for (high, most) in [(level, 200), (slope, 200), (hill, 1500)] {
+    for (high, most) in [(level, 200), (slope, 200), (hill, 1800)] {
         let (told, faces) = ground(high);
         let form = thin::form(&told, &faces);
         assert!(form.triangles.len() < most, "{}", form.triangles.len());
@@ -315,7 +318,7 @@ fn even_ground_is_drawn_in_large_pieces_and_its_edge_stays() {
             let [a, b, c] = face.map(|k| told[form.corners[k as usize][1] as usize]);
             let [x, y, z] = [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0);
             let off = (high(Vec2::new(x, z)) - y).abs();
-            assert!(off < 0.12, "{off}");
+            assert!(off < 0.04, "{off}");
         }
     }
 }
@@ -499,7 +502,7 @@ fn the_city_is_drawn_in_fewer_corners_from_where_it_was_measured() {
                 let mesh = world.resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
                 let (points, faces) = read(mesh);
                 let corners = faces.iter().map(|face| face.map(|k| points[k]));
-                let up = corners.map(|[a, b, c]| (b - a).cross(c - a).y * 0.5);
+                let up = corners.map(|[a, b, c]| (b - a).cross(c - a).y.abs() * 0.5);
                 up.map(f64::from).sum::<f64>()
             });
             assert!((fine - simple).abs() < 1.0, "{name}: {fine} {simple}");

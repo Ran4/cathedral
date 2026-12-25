@@ -19,7 +19,7 @@ mod tests;
 
 use super::{
     Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,
-    OpeningKind, PANE_LAP, ROOM_DEPTH, add_pane,
+    OpeningKind, ROOM_DEPTH, add_pane,
     foundations::{FLOORS, TERRACED, column},
     gator::Look,
     pack::{self, Batch, Front, Fronts, Kind},
@@ -429,7 +429,6 @@ pub(super) fn glaze(windows: &mut MeshData, rooms: &mut MeshData, building: &Bui
                     below: 0.5,
                     depth: ROOM_DEPTH.min(OPENING_DEPTH + room),
                 },
-                PANE_LAP,
             );
         }
     }

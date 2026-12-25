@@ -348,7 +348,8 @@ fn stand_in(
         };
         let before = meshes.get(source.mesh).map_or(0, triangles);
         count = [count[0] + 1, count[1] + before, count[2] + after];
-        commands.entity(thing).insert(near);
+        // The shape that its builder gave it has done its work.
+        commands.entity(thing).insert(near).remove::<Shape>();
         let Some(mesh) = mesh else { continue };
         // It goes where the thing goes, and is hidden with it.
         let mut simple = commands.spawn((

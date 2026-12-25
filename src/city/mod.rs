@@ -3346,32 +3346,23 @@ fn add_window_module(
         ..
     } = *opening;
     let normal = Vec3::new(normal2.x, 0.0, normal2.y);
-    // From far away the wall goes straight in to the glass, without a reveal. So the glass goes on
-    // behind the plaster on either side, further than one sees past the edge of the hole.
     add_pane(
-        windows,
-        rooms,
+        windows, rooms, wall_point, direction, normal2, opening, CHAMBER,
+    );
+    add_reveal(
+        frames,
         wall_point,
+        center_y,
         direction,
         normal2,
-        opening,
-        CHAMBER,
-        OPENING_DEPTH + PANE_LAP,
+        width,
+        height,
+        OPENING_DEPTH,
+        false,
     );
-    frames.finely(|frames| {
-        add_reveal(
-            frames,
-            wall_point,
-            center_y,
-            direction,
-            normal2,
-            width,
-            height,
-            OPENING_DEPTH,
-            false,
-        );
 
-        // Mullion cross on the glass plane.
+    // Mullion cross on the glass plane.
+    frames.finely(|frames| {
         let mullion_center = wall_point - normal2 * (OPENING_DEPTH - 0.03);
         for [width, height] in [[0.055, height - 0.08], [width - 0.08, 0.055]] {
             add_facade_panel(
@@ -3430,13 +3421,7 @@ const CHAMBER: Chamber = Chamber {
     depth: ROOM_DEPTH,
 };
 
-/// How far the glass goes on behind the wall round the hole, so that no slit into the hollow shell
-/// survives at the reveal borders.
-const PANE_LAP: f32 = 0.03;
-
-/// The glass of a window, sunk behind the wall face, and the room behind it. It goes on behind the
-/// wall by `beside` on either side of the hole.
-#[allow(clippy::too_many_arguments)]
+/// The glass of a window, sunk behind the wall face, and the room behind it.
 fn add_pane(
     windows: &mut MeshData,
     rooms: &mut MeshData,
@@ -3445,7 +3430,6 @@ fn add_pane(
     normal2: Vec2,
     opening: &FacadeOpening,
     chamber: Chamber,
-    beside: f32,
 ) {
     let FacadeOpening {
         center_y,
@@ -3460,7 +3444,8 @@ fn add_pane(
     add_window_room(
         rooms, wall_point, center_y, direction, normal2, width, height, hash, slot, chamber,
     );
-    let glass_size = Vec2::new(width + 2.0 * beside, height + 2.0 * PANE_LAP);
+    // The glass slightly overlaps the hole so no slit into the hollow shell
+    // survives at the reveal borders.
     let glass_center = wall_point - normal2 * OPENING_DEPTH;
     add_facade_panel(
         windows,
@@ -3468,14 +3453,14 @@ fn add_pane(
         center_y,
         direction,
         normal,
-        glass_size.x,
-        glass_size.y,
+        width + 0.06,
+        height + 0.06,
     );
     // At range the glass stands in for the back wall. Give both the
     // same light coordinates (in metres relative to the opening).
     for uv in windows.uvs.iter_mut().rev().take(4) {
-        uv[0] = (uv[0] - 0.5) * glass_size.x;
-        uv[1] = (uv[1] - 0.5) * glass_size.y;
+        uv[0] = (uv[0] - 0.5) * (width + 0.06);
+        uv[1] = (uv[1] - 0.5) * (height + 0.06);
     }
     windows.uvs_b.extend([[slot, ROOM_DEPTH]; 4]);
 }
@@ -3698,25 +3683,14 @@ fn add_reveal(
             ],
         );
     }
-    // Head return faces down; sill return faces up.
-    let head_a = center - half_w + half_h;
-    let head_b = center + half_w + half_h;
-    frames.facing_quad(
-        [head_a, head_b, head_b + inward, head_a + inward],
-        Vec3::NEG_Y,
-        [
-            Vec2::ZERO,
-            Vec2::new(width / 7.0, 0.0),
-            Vec2::new(width / 7.0, depth / 7.0),
-            Vec2::new(0.0, depth / 7.0),
-        ],
-    );
-    if !skip_bottom {
-        let foot_a = center - half_w - half_h;
-        let foot_b = center + half_w - half_h;
+    // Head return faces down; sill return faces up. From far away one sees past the edge of the
+    // hole only from the side, along the street, and there the returns above keep the house shut.
+    frames.finely(|frames| {
+        let head_a = center - half_w + half_h;
+        let head_b = center + half_w + half_h;
         frames.facing_quad(
-            [foot_a, foot_b, foot_b + inward, foot_a + inward],
-            Vec3::Y,
+            [head_a, head_b, head_b + inward, head_a + inward],
+            Vec3::NEG_Y,
             [
                 Vec2::ZERO,
                 Vec2::new(width / 7.0, 0.0),
@@ -3724,7 +3698,21 @@ fn add_reveal(
                 Vec2::new(0.0, depth / 7.0),
             ],
         );
-    }
+        if !skip_bottom {
+            let foot_a = center - half_w - half_h;
+            let foot_b = center + half_w - half_h;
+            frames.facing_quad(
+                [foot_a, foot_b, foot_b + inward, foot_a + inward],
+                Vec3::Y,
+                [
+                    Vec2::ZERO,
+                    Vec2::new(width / 7.0, 0.0),
+                    Vec2::new(width / 7.0, depth / 7.0),
+                    Vec2::new(0.0, depth / 7.0),
+                ],
+            );
+        }
+    });
 }
 
 fn add_facade_panel(
