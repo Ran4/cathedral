@@ -41,6 +41,8 @@ struct Roof {
 /// the corner nearest the Wickmarket, and how far out from its old wall.
 pub(super) struct Place {
     pub house: &'static str,
+    /// Its floor in the city that climbs, as in `foundations/houses.tsv`.
+    floor: f32,
     corner: Vec2,
     along: Vec2,
     long: f32,
@@ -50,6 +52,7 @@ pub(super) struct Place {
 pub(super) const HALLS: [Place; 6] = [
     Place {
         house: "named_cloth_hall_1",
+        floor: 13.75,
         corner: vec2(22.8576, 256.4925),
         along: vec2(0.829_038, -0.559_193),
         long: 24.0,
@@ -63,6 +66,7 @@ pub(super) const HALLS: [Place; 6] = [
     },
     Place {
         house: "named_cloth_hall_2",
+        floor: 13.908,
         corner: vec2(50.4366, 248.0073),
         along: vec2(0.788_011, -0.615_661),
         long: 27.0,
@@ -70,6 +74,7 @@ pub(super) const HALLS: [Place; 6] = [
     },
     Place {
         house: "named_cloth_hall_3",
+        floor: 14.12,
         corner: vec2(80.1856, 237.1471),
         along: vec2(0.754_71, -0.656_059),
         long: 28.0,
@@ -83,6 +88,7 @@ pub(super) const HALLS: [Place; 6] = [
     },
     Place {
         house: "named_cloth_hall_4",
+        floor: 15.008,
         corner: vec2(109.8714, 223.7572),
         along: vec2(0.743_145, -0.669_131),
         long: 29.0,
@@ -90,6 +96,7 @@ pub(super) const HALLS: [Place; 6] = [
     },
     Place {
         house: "named_cloth_hall_5",
+        floor: 14.539,
         corner: vec2(138.474, 206.2787),
         along: vec2(0.777_146, -0.629_32),
         long: 27.0,
@@ -103,6 +110,7 @@ pub(super) const HALLS: [Place; 6] = [
     },
     Place {
         house: "named_cloth_hall_6",
+        floor: 14.337,
         corner: vec2(162.2721, 186.2129),
         along: vec2(0.829_038, -0.559_193),
         long: 23.0,
@@ -142,15 +150,16 @@ const FAR_M: Range<f32> = 60.0..68.0;
 /// The wares and the small ironwork are gone before that.
 const WARES_M: Range<f32> = 46.0..52.0;
 /// Where each hall is open within the old wall: from and to along it, and from and to out from
-/// it, as [x0, z0, x1, z1] of a box.
+/// it, as [x0, z0, x1, z1] of a box. They go a finger's breadth past the wall, for a place on it
+/// can be reckoned to either side.
 #[cfg(test)]
 pub(super) const ROOMS: [[[f32; 4]; 1]; 6] = [
-    [[0.0, -6.4, 24.0, 0.0]],
-    [[0.55, -5.0, 26.45, 0.0]],
-    [[0.0, -3.0, 28.0, 0.0]],
-    [[0.0, -5.0, 29.0, 0.0]],
-    [[0.0, -3.0, 27.0, 0.0]],
-    [[0.0, -4.4, 23.0, 0.0]],
+    [[0.0, -6.4, 24.0, 0.01]],
+    [[0.55, -5.0, 26.45, 0.01]],
+    [[0.0, -3.0, 28.0, 0.01]],
+    [[0.0, -5.0, 29.0, 0.01]],
+    [[0.0, -3.0, 27.0, 0.01]],
+    [[0.0, -4.4, 23.0, 0.01]],
 ];
 
 /// The walls and the roofs of these houses are not the city's.
@@ -158,8 +167,9 @@ pub(super) fn carves(house: &str) -> bool {
     HALLS.iter().any(|hall| hall.house == house)
 }
 
-/// How high over the street the rain ends, before the houses.
-pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
+/// How high the rain ends before the houses, in the city that climbs or in the level one. The
+/// roofs go with the houses, and not with the street below them.
+pub(crate) fn roof(x: f32, z: f32, climbs: bool) -> Option<f32> {
     HALLS.iter().find_map(|hall| {
         let roof = hall.roof.as_ref()?;
         let at = hall.of(vec2(x, z));
@@ -169,7 +179,8 @@ pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
         let half = (roof.far - roof.near) * 0.5;
         let fall = half - (at.y - roof.near - half).abs();
         let pitch = roof.pitch[usize::from(at.x > roof.cut)];
-        under.then_some(roof.foot + fall * pitch)
+        let floor = if climbs { hall.floor } else { 0.0 };
+        under.then_some(floor + roof.foot + fall * pitch)
     })
 }
 

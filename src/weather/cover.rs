@@ -100,6 +100,8 @@ pub struct PrecipitationOcclusionMap {
     margin: CutMarginProfile,
     /// The roofs that houses carry out over their streets.
     fronts: fronts::Roofs,
+    /// Whether the city is the one of the terraces.
+    climbs: bool,
 }
 
 /// The rain of the level city.
@@ -166,6 +168,7 @@ impl PrecipitationOcclusionMap {
                 City::Terraces => CutMarginProfile::default(),
             },
             fronts: fronts::Roofs::new(matches!(city, City::Terraces)),
+            climbs: matches!(city, City::Terraces),
         };
         let plan: Plan =
             serde_json::from_str(include_str!("../../lore/places/ombreval_buildings.json"))
@@ -410,10 +413,14 @@ impl PrecipitationOcclusionMap {
         }
         let tiles = crate::city::coswald::roof(x, z)
             .or_else(|| crate::city::tally::roof(x, z))
-            .or_else(|| crate::city::drapers::roof(x, z))
             .or_else(|| crate::city::bell_square::roof(x, z));
         if let Some(y) = tiles {
             sample.impact_y = street + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
+        if let Some(y) = crate::city::drapers::roof(x, z, self.climbs) {
+            sample.impact_y = y;
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }

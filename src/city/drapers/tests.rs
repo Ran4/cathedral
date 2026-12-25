@@ -244,9 +244,27 @@ fn the_halls_stand_on_the_ground_of_both_cities() {
                 assert!((-0.06..0.12).contains(&over), "{city:?}: {over} at {at}");
             }
         }
-        for solid in solids(view.as_ref()).iter().filter(|s| s.low < 0.3) {
-            assert!(solid.low < 0.29, "{city:?}: {:?} hangs", solid.ring);
-        }
+    }
+    // On its floor or its part of the street, each thing stands as it does in the level city.
+    for solid in solids(None).iter().filter(|s| s.low < 1.0) {
+        // Some bolts lie on two bearers.
+        assert!(solid.low < 0.12, "{:?} hangs {}", solid.ring, solid.low);
+    }
+}
+
+/// The tiles are as high as the house stands, and the street before it is not.
+#[test]
+fn the_rain_ends_at_the_tiles_where_the_street_climbs() {
+    let view = View::terraces();
+    for hall in &HALLS {
+        let floor = view.town_lift(hall.house);
+        assert!((hall.floor - floor).abs() < 0.001, "{}", hall.house);
+        let Some(over) = &hall.roof else {
+            continue;
+        };
+        let at = hall.at(12.0, over.far - 1.0);
+        let [level, climbs] = [false, true].map(|climbs| roof(at.x, at.y, climbs).unwrap());
+        assert!((climbs - level - floor).abs() < 0.001, "{}", hall.house);
     }
 }
 
@@ -302,7 +320,7 @@ fn pockets(all: &[Solid]) -> (Vec<Vec2>, usize) {
         if !reached[cell] && along(p) {
             shut.push(p);
         }
-        under += usize::from(reached[cell] && roof(p.x, p.y).is_some());
+        under += usize::from(reached[cell] && roof(p.x, p.y, false).is_some());
     }
     (shut, under)
 }
@@ -393,19 +411,22 @@ fn the_rain_ends_on_the_roofs() {
         let (mut dry, mut all) = (0, 0);
         for (at, y) in own {
             all += 1;
-            dry += usize::from(roof(at.x, at.y).is_some_and(|top| (y - top).abs() < 0.8));
+            dry += usize::from(roof(at.x, at.y, false).is_some_and(|top| (y - top).abs() < 0.8));
         }
         assert!(dry * 100 > all * 70, "{}: {dry} of {all}", hall.house);
         // It rains on the street before it.
         for along in [2.0, 12.0, 20.0] {
             let [wet, dry] = [over.far + 1.5, over.far - 1.0].map(|out| place.at(along, out));
-            assert!(roof(wet.x, wet.y).is_none(), "{wet}");
-            assert!(roof(dry.x, dry.y).is_some_and(|top| top > 3.5), "{dry}");
+            assert!(roof(wet.x, wet.y, false).is_none(), "{wet}");
+            assert!(
+                roof(dry.x, dry.y, false).is_some_and(|top| top > 3.5),
+                "{dry}"
+            );
         }
     }
     // Between the second hall and the third there is a yard.
     let yard = HALLS[2].at(-2.5, 1.0);
-    assert!(roof(yard.x, yard.y).is_none());
+    assert!(roof(yard.x, yard.y, false).is_none());
 }
 
 /// The lanterns that give light hang where the light comes from.
