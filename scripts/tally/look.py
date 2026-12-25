@@ -459,7 +459,7 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     # The storeys count along the wall as the house in the plan has it, which can be the other way.
     turn = 1 if (STREET or streets.CUT) and FORWARD.get(name, True) else -1
     rows = BEHIND[name]
-    left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2
+    left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2 + 0.06, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2 - 0.06
     under = low + highest_foot(rows)
     for u, v, s, t, paint in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
         if v - u < 0.005 or t - s < 0.005:

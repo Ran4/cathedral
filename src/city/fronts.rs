@@ -316,6 +316,8 @@ pub(super) fn open(
     building: &Building,
     openings: &[Vec<FacadeOpening>],
 ) -> Vec<Vec<FacadeOpening>> {
+    /// The plaster on the ends of a front lies a little less than this inside them.
+    const INSET_M: f32 = 0.06;
     let mut open = openings.to_vec();
     let Some((edge, corner, on)) = wall(building) else {
         return open;
@@ -344,7 +346,7 @@ pub(super) fn open(
         open[edge].push(FacadeOpening {
             along: (from + to) * 0.5,
             center_y: (foot + head) * 0.5,
-            width: to - from,
+            width: to - from - 2.0 * INSET_M,
             height: head - foot,
             hash: 0,
             kind: OpeningKind::Door,
