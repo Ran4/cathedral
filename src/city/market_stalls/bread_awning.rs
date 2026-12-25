@@ -10,6 +10,12 @@ use bevy::camera::visibility::VisibilitySystems;
 pub(crate) const CENTRE: Vec2 = Vec2::new(-14., 250.);
 const HALF: Vec2 = Vec2::new(3.2, 2.4);
 const RAISE: f32 = 0.32;
+/// How much wider and deeper than a stand's it is.
+pub(super) const WIDER: Vec2 = Vec2::new(HALF.x / CLOTH_HALF.x, HALF.y / CLOTH_HALF.y);
+/// The oak of the stalls round it, which `scripts/wickmarket` has half as light as the houses.
+/// One stands beside these to buy bread, so they are a little lighter.
+const OAK: [f32; 3] = [0.38, 0.365, 0.345];
+const HEMP: [f32; 3] = [0.88, 0.82, 0.62];
 
 pub(crate) fn height(x: f32, z: f32) -> Option<f32> {
     let p = Vec2::new(x, z);
@@ -21,26 +27,84 @@ pub(crate) fn height(x: f32, z: f32) -> Option<f32> {
 }
 
 pub(super) fn cloth_pose() -> Transform {
-    Transform::from_xyz(CENTRE.x, RAISE, CENTRE.y).with_scale(Vec3::new(
-        HALF.x / CLOTH_HALF.x,
-        1.,
-        HALF.y / CLOTH_HALF.y,
-    ))
+    Transform::from_xyz(CENTRE.x, RAISE, CENTRE.y).with_scale(Vec3::new(WIDER.x, 1., WIDER.y))
 }
 
-fn poles() -> MeshData {
+/// One course of a hewn timber: eight faces between two outlines, each a middle, half a
+/// breadth and how much of the corners is gone. `along` is how the grain goes over a face.
+fn course(mesh: &mut MeshData, [low, high]: [(Vec3, f32, f32); 2], along: impl Fn(Vec3) -> Vec3) {
+    let corner = |(middle, half, gone): (Vec3, f32, f32), k: usize| {
+        let edge = half - gone;
+        let (x, z) = [(edge, half), (half, edge)][k % 2];
+        // Two corners to a quarter of the way round.
+        middle + Quat::from_rotation_y(TAU * 0.25 * (k / 2) as f32) * vec3(x, 0., z)
+    };
+    for k in 0..8 {
+        let next = (k + 1) % 8;
+        let points = [
+            corner(low, k),
+            corner(low, next),
+            corner(high, next),
+            corner(high, k),
+        ];
+        let out = (points[1] - points[0]).cross(points[3] - points[0]);
+        let out = out * out.dot(points[0] + points[1] - low.0 * 2.).signum();
+        let first = mesh.positions.len();
+        mesh.facing_quad(points, out, [Vec2::ZERO; 4]);
+        grain(mesh, first..first + 4, along(out.normalize()));
+    }
+}
+
+/// Four poles, hewn by hand from young oaks, that carry the corners of the sheet.
+pub(super) fn poles() -> MeshData {
     let mut wood = MeshData::default();
-    for x in [-1., 1.] {
-        for z in [-1., 1.] {
-            let top = vec3(x * (HALF.x - 0.05), EAVE + RAISE, z * (HALF.y - 0.05));
-            wood.set_brush([2.5, 2.1, 1.8]);
-            spar(&mut wood, top.with_y(0.), top + Vec3::Y * 0.09, 0.08);
-            // A pair of bindings just below the hem and a broad foot.
-            wood.set_brush([1.2, 1.0, 0.85]);
-            block(&mut wood, top.with_y(0.10), vec3(0.115, 0.20, 0.115));
-            for drop in [0.20, 0.26] {
-                block(&mut wood, top - Vec3::Y * drop, vec3(0.10, 0.036, 0.10));
-            }
+    for (n, (x, z)) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)]
+        .into_iter()
+        .enumerate()
+    {
+        let foot = vec3(x * (HALF.x - 0.05), 0., z * (HALF.y - 0.05));
+        let height = EAVE + RAISE + 0.09;
+        // It bends a finger's breadth, tapers, and is nowhere quite as thick as elsewhere.
+        let turn = n as f32 * 1.7;
+        let outline = |t: f32| {
+            let bend = vec2((t * 4.1 + turn).sin(), (t * 3.3 + turn * 2.3).cos());
+            let bend = bend * 0.016 * (t * TAU * 0.5).sin();
+            let half = (0.050 - 0.010 * t) * (1. + 0.05 * (t * 9. + turn).sin());
+            (foot + vec3(bend.x, t * height, bend.y), half, half * 0.3)
+        };
+        // Up the face, also where that leans.
+        let up = |out: Vec3| out.cross(Vec3::Y).cross(out).normalize();
+        wood.set_brush(OAK);
+        for pair in [-0.015, 0.16, 0.36, 0.58, 0.80, 1.].windows(2) {
+            course(&mut wood, [outline(pair[0]), outline(pair[1])], up);
+        }
+        let head = outline(1.);
+        let point = (head.0 + Vec3::Y * 0.02, 0.003, 0.001);
+        course(&mut wood, [head, point], up);
+        // A block round the foot keeps it from sinking between the stones.
+        wood.set_brush(OAK.map(|c| c * 0.8));
+        let block = |y: f32, half: f32| (foot + Vec3::Y * y, half, 0.012);
+        course(&mut wood, [block(-0.04, 0.082), block(0.13, 0.078)], up);
+        course(&mut wood, [block(0.13, 0.078), block(0.15, 0.035)], up);
+        // The rope that holds the corner of the sheet goes round it below the hem.
+        wood.set_brush(HEMP);
+        for k in 0..4 {
+            let y = EAVE + RAISE - 0.275 + 0.021 * k as f32;
+            let coil = |y: f32, thick: f32| {
+                let (middle, half, gone) = outline(y / height);
+                (middle, half + thick, gone + thick * 0.6)
+            };
+            let round = |out: Vec3| out.cross(Vec3::Y).normalize();
+            let [under, belly, over] = [coil(y, 0.), coil(y + 0.0105, 0.014), coil(y + 0.021, 0.)];
+            course(&mut wood, [under, belly], round);
+            course(&mut wood, [belly, over], round);
+        }
+    }
+    // The street has splashed up on them.
+    for (color, at) in wood.colors.iter_mut().zip(&wood.positions) {
+        let clean = 0.68 + 0.32 * (at[1] / 0.6).clamp(0., 1.);
+        for c in &mut color[..3] {
+            *c *= clean;
         }
     }
     wood
@@ -115,6 +179,7 @@ pub(in crate::city) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &CityMaterials,
+    oak: &Handle<StandardMaterial>,
     trial: Option<&crate::city::terrain_trial::View>,
 ) {
     let (cloth, foot) = (cloth_pose(), Vec3::new(CENTRE.x, 0., CENTRE.y));
@@ -127,15 +192,17 @@ pub(in crate::city) fn spawn(
     // it in the existing sky and shadow sight tests. No solid stall box.
     spawn_mesh_named(
         commands,
-        &meshes.add(canopy([1.16, 1.03, 0.78]).into_mesh()),
+        &meshes.add(canopy([0.92, 0.98, 1.20], WIDER).into_mesh()),
         &materials.canvas,
         cloth,
         "Stall awning",
     );
+    let poles = poles().into_mesh().with_generated_tangents();
+    let poles = poles.expect("every corner has its place on the picture");
     spawn_mesh_named(
         commands,
-        &meshes.add(poles().into_mesh()),
-        &materials.timber,
+        &meshes.add(poles),
+        oak,
         Transform::from_translation(foot),
         "Bread awning poles",
     );
@@ -219,7 +286,7 @@ mod tests {
             .unwrap();
         assert_eq!(bread.capacity, 5);
         let mut lowest = f32::INFINITY;
-        for v in canopy([1.; 3]).positions {
+        for v in canopy([1.; 3], WIDER).positions {
             let p = cloth_pose().transform_point(v.into());
             lowest = lowest.min(p.y);
             let roof = map.sample(p.x, p.z);
@@ -246,6 +313,13 @@ mod tests {
     #[test]
     fn corner_posts_leave_the_counter_the_queue_and_both_exits_open() {
         let posts = poles().positions;
+        // They stand under the corners of the sheet, from the street up through it.
+        for v in &posts {
+            let off = (Vec2::new(v[0].abs(), v[2].abs()) - (HALF - 0.05)).abs();
+            assert!(off.max_element() < 0.09, "{v:?}");
+        }
+        let highest = posts.iter().map(|v| v[1]).fold(0., f32::max);
+        assert!(posts.iter().any(|v| v[1] < 0.) && highest > EAVE + RAISE);
         let clear = |p: Vec2| {
             assert!(
                 posts
