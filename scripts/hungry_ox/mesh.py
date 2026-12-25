@@ -9,7 +9,7 @@ import numpy as np
 # The light lies in the corners, so no side is longer than this when it is worked out.
 FINE = dict(stone=0.30, plaster=0.34, oak=0.50, apron=0.6)
 # Two pictures that differ by less than this (of 255) in the light between two corners are one.
-STEP = 3.0
+STEP = 4.0
 
 
 def curve(x):

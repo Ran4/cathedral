@@ -238,7 +238,7 @@ def hearth(k):
         x = r.normal(0, 0.23)
         z, high = mid + r.uniform(-0.2, 0.22), r.uniform(0.15, 0.58) * max(0.25, 1 - (abs(x) / 0.62) ** 2)
         tongue(k, f.on(max(-0.54, min(0.54, x)), foot + r.uniform(0.12, 0.34), z), r.uniform(0.03, 0.075), high)
-    k.light(f.at(0, foot + 0.45, mid - 0.14), 0.26, 3_200_000, True)
+    k.light(f.at(0, foot + 0.45, mid - 0.14), 0.26, 2_700_000, True)
     # A crane with a kettle on its hook.
     k.pole(f.at(-0.84, foot, z0 + 0.35), f.at(-0.84, top - 0.12, z0 + 0.35), 0.024, IRON, k.iron, 6, 1.0)
     k.pole(f.at(-0.84, top - 0.2, z0 + 0.35), f.at(0.22, top - 0.2, z0 + 0.6), 0.02, IRON, k.iron, 6, 1.0)
