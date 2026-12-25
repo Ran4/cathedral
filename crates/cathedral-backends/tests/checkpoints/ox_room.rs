@@ -66,7 +66,9 @@ fn the_places_in_the_ox_are_apart_and_before_their_seats() {
 }
 
 /// Lamplight, dry, with those of the house and some guests in the lane outside, who have eaten.
-fn gathered(nav: &Arc<NavData>) -> City {
+/// The guest who is first by the ids has a good way to go yet, and comes last. With the city are
+/// all of these people, that guest at the end.
+fn gathered(nav: &Arc<NavData>) -> (City, Vec<ActorId>) {
     let setup = || EngineConfig {
         nav: Some(Arc::clone(nav)),
         ..config(Office::Lamplight)
@@ -89,8 +91,9 @@ fn gathered(nav: &Arc<NavData>) -> City {
             && world.is_present(id)
             && !world.custody.holds(id)
     });
-    let guests: Vec<ActorId> = guests.map(|(id, _)| id.clone()).take(GUESTS).collect();
+    let mut guests: Vec<ActorId> = guests.map(|(id, _)| id.clone()).take(GUESTS).collect();
     assert_eq!(guests.len(), GUESTS);
+    guests.rotate_left(1);
     let sitting = SITTING.iter().map(|(who, _)| *who);
     let house = sitting.chain(STANDING.iter().map(|(who, _)| *who));
     let all: Vec<ActorId> = house
@@ -111,6 +114,15 @@ fn gathered(nav: &Arc<NavData>) -> City {
         (state.position_m, state.movement) = (at, None);
         state.needs.hunger = HUNGER_MAX;
     }
+    let streets = &assets().nav;
+    let corners = (0..streets.baked_node_count()).map(|node| streets.node_point(node));
+    let far = |at: &Vec3| {
+        let way = streets.connected_route(*at, LANE, 0.0);
+        way.is_some_and(|way| (80.0..100.0).contains(&way.length_m))
+    };
+    let mut corners = corners.filter(|at| at.distance(LANE) < 100.0);
+    let last = world.characters.get_mut(&guests[GUESTS - 1]).unwrap();
+    last.state.position_m = corners.find(far).unwrap();
 
     let mut saved: Value = serde_json::from_slice(&a.capture()).unwrap();
     let people = &mut saved["state"]["round"]["people"];
@@ -134,7 +146,7 @@ fn gathered(nav: &Arc<NavData>) -> City {
     let mut city = City::restore_under(saved, a.spatial_seq, setup()).expect("restores");
     city.step_seconds = WALK_STEP;
     city.step(vec![weather(WeatherKind::Clear)]);
-    city
+    (city, all)
 }
 
 fn weather(kind: WeatherKind) -> EngineCommand {
@@ -158,17 +170,22 @@ fn nobody_goes_into_the_ox_before_the_streets_lead_there() {
     if nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z) {
         return;
     }
-    let mut city = gathered(nav);
-    for _ in 0..150 {
+    let (mut city, people) = gathered(nav);
+    for _ in 0..400 {
         city.step(Vec::new());
-        assert_eq!(count(&city), [0; 2]);
+    }
+    assert_eq!(count(&city), [0; 2]);
+    // They are where they have always been, and not on the way to a seat behind a wall.
+    for id in &people {
+        let off = city.position_of(id.as_str()).distance(LANE);
+        assert!(off < 8.0, "{id} is {off:.1} m off");
     }
 }
 
 #[test]
 fn the_ox_fills_in_the_evening_and_empties_at_night() {
     let nav = opened();
-    let mut a = gathered(&nav);
+    let (mut a, people) = gathered(&nav);
     let full = [SITTING.len(), FREE.len()];
     let mut at_work = BTreeSet::new();
     a.step_until(700, "a full room", none, |city, _| {
@@ -197,10 +214,19 @@ fn the_ox_fills_in_the_evening_and_empties_at_night() {
     let c = City::restore_under(saved, a.spatial_seq, setup).expect("restores");
     assert_eq!(sitters(&c), seated);
 
-    // The house is a roof over them, and nobody goes out into the rain to look for one.
-    a.step(vec![weather(WeatherKind::Rain)]);
-    for _ in 0..100 {
-        a.step(Vec::new());
+    // Whoever comes too late puts nobody out, and stays in the lane.
+    let last = people.last().unwrap();
+    assert!(seated.iter().all(|(id, _)| id != last));
+    a.step_until(400, "the last guest at the Ox", none, |city, _| {
+        assert_eq!(sitters(city), seated, "at {:.0} s", city.now);
+        city.position_of(last.as_str()).distance(LANE) < 7.0
+    });
+    // Nor does the rain. The house is a roof over them.
+    for poll in 0..150 {
+        a.step(match poll {
+            50 => vec![weather(WeatherKind::Rain)],
+            _ => Vec::new(),
+        });
         assert_eq!(sitters(&a), seated, "at {:.0} s", a.now);
     }
 
