@@ -4,6 +4,7 @@
 //! is at negative Z, so the controller can spawn at Z=60 looking down -Z.
 
 mod glimpse;
+mod namesake;
 pub(crate) mod nave;
 mod unseen;
 mod veil;
@@ -54,6 +55,7 @@ impl Plugin for CathedralPlugin {
             // Takes the fog as it was last drawn, after everybody who has a say in it.
             .add_systems(PreUpdate, veil::follow_fog);
         unseen::install(app);
+        namesake::install(app);
     }
 }
 
