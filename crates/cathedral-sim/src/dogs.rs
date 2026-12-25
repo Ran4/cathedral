@@ -360,6 +360,28 @@ pub(crate) fn rehome(dogs: &mut [Dog], nav: &NavData) {
     }
 }
 
+/// After a bake of the streets. Nothing looks at the ground under a dog that has set off, so one
+/// whose way leads through something new forgets where it was going. One that stands in it begins
+/// at home.
+pub(crate) fn step_aside(dogs: &mut [Dog], nav: &NavData) {
+    let home = seed_pack(nav);
+    for dog in dogs {
+        let ends = dog.path.iter().copied();
+        let starts = std::iter::once(dog.position_m).chain(ends.clone());
+        if !nav.segment_walkable_exact(dog.position_m, dog.position_m) {
+            if let Some(home) = home.iter().find(|home| home.id == dog.id) {
+                *dog = home.clone();
+            }
+        } else if !starts
+            .zip(ends)
+            .all(|(a, b)| nav.segment_walkable_exact(a, b))
+        {
+            dog.path.clear();
+            dog.speed = 0.0;
+        }
+    }
+}
+
 /// Advance every dog by `dt` (one movement slice). Returns whether any pose
 /// changed — the engine's cue to republish the hot channel.
 ///
@@ -499,7 +521,7 @@ impl Dog {
             }
             self.epoch = self.epoch.wrapping_add(1);
             let Some(path) = drift_path(nav, self) else {
-                // Every try landed on stone — sit a little and try again.
+                // Nowhere to go — sit a little and try again.
                 self.rest_s = 4.0;
                 return;
             };
@@ -582,7 +604,8 @@ const LONGEST_DRIFT: f64 = 2.5;
 /// graph, the exact target appended as the final off-graph stride (the
 /// `route_path_to_point` idea without the lane offset — dogs hold no lane) —
 /// but only when the bitset vouches for the whole stride, not just its ends.
-/// `None` when a few tries all land on stone.
+/// `None` when a few tries all land on stone, or when the way to the place that
+/// was found is shut and there is no short one round.
 fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
     let target = (0..6).find_map(|attempt| {
         let angle = dog_hash01("dog_wander_angle", &dog.id, dog.epoch ^ (attempt as u64))
@@ -607,10 +630,13 @@ fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
     // Between the terraces the nearest node can be on the other side of a wall, and
     // what lies near can be a long way round. The level city keeps the walks that its
     // dogs have always had.
-    if nav.is_terraced() {
+    let way_round = || -> Option<Vec<Vec3>> {
         let way = nav.connected_route(dog.position_m, target, 0.0)?;
         let near = way.length_m <= LONGEST_DRIFT * dog.leash_m;
-        return near.then(|| way.points.into_iter().skip(1).collect());
+        near.then(|| way.points.into_iter().skip(1).collect())
+    };
+    if nav.is_terraced() {
+        return way_round();
     }
 
     let mut path: Vec<Vec3> = nav
@@ -638,7 +664,12 @@ fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
             path.push(target);
         }
     }
-    if path.is_empty() { None } else { Some(path) }
+    // The way to the nearest node is a straight line as well, and something can stand on it.
+    let starts = std::iter::once(&dog.position_m).chain(&path);
+    if !starts.zip(&path).all(|(a, b)| nav.segment_walkable(*a, *b)) {
+        return way_round();
+    }
+    (!path.is_empty()).then_some(path)
 }
 
 fn planar_close(a: Vec3, b: Vec3) -> bool {

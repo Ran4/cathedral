@@ -1,5 +1,6 @@
-Status: PLAN 2026-12-24, besluten är tagna. Inget är bakat. Bakningen görs när Bellfoot, Eel Bridge, The Cut och Draper's
-Reach är inne, inte före. Steg 0a är skrivet, resten av steg 0 kan göras redan nu.
+Status: 2026-12-25 · Förberett på `vertical/t3c-baka-om`: skripten är provkörda i kopior av båda städerna, och koden som tar
+emot gamla sparningar är skriven men inte byggd. **Inget är bakat.** Bakningen görs när Draper's Reach och The Hungry Ox är inne
+(ersätter punkt 4 under Beslut). Steg 0a finns i develop.
 
 # Baka om gångvägarna, en gång i båda städerna
 
@@ -12,41 +13,54 @@ Planen är att samla allt, baka en gång och sedan frysa näten igen. Kommandona
 
 ## Torrkörningen
 
-Räknad 2026-12-24 i en kopia av staden, utan spel och utan att röra `assets/world`.
+Räknad 2026-12-25 i kopior av staden, utan spel och utan att röra `assets/world`. Med dagens nya hinder, Bellfoot, Saint Marens
+kyrkogård, tornet vid Bellstand och gästrummet i The Hungry Ox öppna. Draper's Reach är inte med, för hallarnas hinder finns inte
+på disk än.
 
-**Kontroll:** oförändrad stad ger exakt dagens filer i båda städerna. En bakning drar alltså inte in något gammalt.
+**Kontroll:** med de nya skripten ger dagens stad exakt dagens sju filer.
 
-| | Dagens hinder, platt | Dagens hinder, klättrande | Även Bellfoot och kyrkogården öppna, platt | Samma, klättrande |
-|---|---|---|---|---|
-| Noder i nätet | 10 169 → 10 170 | 14 369 → 14 373 | → 10 193 | → 14 423 |
-| **Noder som får ett annat nummer** | **9 684** | **12 565** | **9 786** | **13 986** |
-| Hem vars dörr får nytt nummer, av 413 | 413 | 413 | 412 | 412 |
-| Dörrar som hamnar på en annan vägg | 0 | 0 | 0 | 0 |
-| Namngivna platser som flyttar | 0 | 0 | 2 | 2 |
-| Folk som får en ny egen plats, av 955 platser | 0 | 0 | 1 | 1 |
-| Invånarnas platser | 9 154 → 9 152 | 7 281 → 7 279 | → 9 148 | → 7 263 |
-| Vägar mellan de 70 platserna som ändras mer än 1 m, av 2 415 | 134 | 246 | 394 | 639 |
-| Största ändring mellan alibits poster och hem | 0,7 m | 2,3 m | 0,7 m | 14 m |
+| | Platt | Klättrande |
+|---|---|---|
+| Noder i nätet | 10 169 → 10 215 | 14 369 → 14 455 |
+| **Nummer bland dem som får en annan plats** | **171** (utan regeln omkring 9 800) | samma |
+| Nummer som koden, proven, hemmen, platserna eller skydden använder | 0 | 0 |
+| Hem med ny dörr, av 413 | 0 | 0 |
+| Platser som flyttar, av 70 | 0 | 0 |
+| Stånd och diskar, folks startpunkter och poster i koden som blir stängda | 0 | 0 |
+| Vagnarnas spår som blir stängda, av 11 | 0 | 0 |
+| Invånarnas platser | 9 154 → 9 142 | 7 281 → 7 248 |
+| Vägar mellan de 70 platserna som ändras mer än 1 m, av 2 415 | 327 | 529 |
+| Störst åt vardera hållet | 20 m kortare, 8 m längre | 20 m kortare, 44 m längre (Lodge Well till Coswald's Yard) |
 
-**Slutsats: för folk ändras nästan ingenting, men nästan alla nummer ändras.** En enda ny sten vid The Tallage räcker, för
-noderna numreras i den ordning de hittas. Arbetet ligger i att få numren att följa med.
+**`homes.json`, `places.json` och `shelters.json` blir oförändrade.** Därför behövs varken nya nummer i proven eller nya tabeller.
 
 Hindren är hämtade ur platsernas packar, inte ur en riktig export. Kyrkans strävpelare och en del gravar saknas, och
 Bellfoots andra öppning ligger 0,4 m fel. Talen blir därför inte exakt dessa.
+
+## Tre regler i skripten
+
+* **Numren står kvar** (`scripts/nav_numbers.py`). En nod som ligger där en låg förut får sitt gamla nummer. Förut numrerades de
+  i den ordning de hittades, och då räckte en ny sten vid The Tallage för att flytta nästan alla. Den fil som skrivs över är
+  alltså en källa för bakningen.
+* **Platserna står kvar.** En namngiven plats behåller sin punkt så länge man kan stå där, även när mark öppnas närmare dess
+  mitt. Det är beslut 2 nedan, för alla platser: annars hade också Bellstands torn flyttat.
+* **Vägar genom det som öppnats** står i tabellen `WAYS` i `bake_navigation.py`. Bakningen lägger annars bara noder längs planens
+  gator, så en öppnad gång blir gångbar men ingen går där. En väg som något stänger lämnas ute och skrivs i loggen. **Efter
+  bakningen ska den listan vara tom.** Rum där folk bara har ett ärende behöver ingen väg, för alla hittar själva 30 m från gatan.
 
 ## Vad som är fastnålat
 
 | Vad | Var | Vid bakningen |
 |---|---|---|
-| Dörrarna till 413 hem | `homes.json`: `door_node`, `edge`, `point` | Sätts om ur husets egen dörr. **Kör inte `bake_homes.py`**, det flyttar tre personer till andra hus |
-| 70 platser och 8 stadsdelar | `places.json`: `node` | `bake_places.py` |
-| 29 regnskydd | `shelters.json`: `route_node` | Inget skript finns. 27 hittar sin gamla punkt. `tallage_court_stair` (2,5 m bort) och `saint_marens_porch` (12,4 m) väljs för hand |
+| Dörrarna till 413 hem | `homes.json` | Oförändrade i torrkörningen. `bake_homes.py --doors` slår upp dem igen om något skiljer. **Utan `--doors` flyttar skriptet tre personer till andra hus** |
+| 70 platser och 8 stadsdelar | `places.json` | Oförändrade. `bake_places.py` körs ändå |
+| 29 regnskydd | `shelters.json` | Oförändrade. `nav_numbers.py GAMMAL_FIL` säger om något skydds nod har flyttat |
 | Invånarnas platser | i nätet, namngivna efter hus och vägg | Följer med. Antalen i `.claude/rules/THE_CROWD_KNOB.md` skrivs om |
-| Vagnarnas spår | `cart_road.rs`, koordinater | Följer inte med. Prövas mot hindren, se steg 0a |
+| Vagnarnas spår | `cart_road.rs`, koordinater | Följer inte med, men inget blir stängt |
 | Alibits poster | `alibi_in_stone.json` och `rooms.json`, koordinater | Alla går fortfarande att stå på. Tiderna prövas i spelet |
 | Tre länkar vid pantbanken | `LINKS` i `bake_navigation.py` | Anges med nodens exakta punkt. Flyttar noden stannar skriptet |
-| Stånd som står på en annan plats i den klättrande staden | `MOVED` i `bake_terrace_navigation.py` | Flyttar bara ståndets egen ruta. Wickmarket flyttar även det som står runt om |
-| 17 nodnummer i proven | 9 filer med prov | 14 av dem pekar på en annan punkt efteråt |
+| Det som står på en annan plats i den klättrande staden | `MOVED` och `MOVED_FROM` i `bake_terrace_navigation.py` | Ståndet före trappan, och bänken under porten på Wickmarket |
+| Nodnummer i koden | 20 filer, även `bellfoot_wait.rs` som styr regnet i Bellfoot | Inget får en annan plats. `nav_numbers.py GAMMAL_FIL` skriver ut de rader som skulle beröras |
 | Slitaget på gatorna | `scripts/gator/mask.py` läser länkar och dörrar | Bilderna görs om |
 
 ## Vad som håller platserna stängda i dag
@@ -71,57 +85,91 @@ Tagna av orkestratorn 2026-12-24:
 
 ## Gamla sparningar
 
-En sparning bär ett avtryck av sin stad: alla noders lägen, platser, dörrar, skydd och invånarnas platser, och i den
-klättrande staden även länkar och murar. Utan åtgärd **nekas alla äldre sparningar i båda städerna**, med orden "the city
-has been rebuilt since this save was made". Spelet går vidare utan att krascha.
+En sparning bär ett avtryck av sin stad. Skiljer det sig nekas den, med orden "the city has been rebuilt since this save was
+made". **De två avtrycken från 2026-12-24 släpps nu in** (`EARLIER` i `checkpoint.rs`), och `Round::stand_on_new_ground` rättar det
+som inte passar. Skrivet 2026-12-25, inte byggt.
 
-**De går troligen att rädda.** Läst i koden, inte provat: ingenting i en sparning är ett nodnummer. Folk, vägar, hem och
-stånd sparas som punkter. Undantaget är extra invånare (`extra_ambient_npcs` över 0), som sparas med radnummer.
+**Därför är det så lite.** Ingen sparning innehåller ett nodnummer, och alla platser, hem, stånd och poster står kvar. Folk
+prövar varje steg mot marken, så **ingen kan gå genom en ny sten ens med en gammal väg**: de stannar och väljer om inom sex
+sekunder. Vägarna behöver alltså inte läggas om, som det stod här förut. Läst i koden, inte provat.
 
-**Krav.** Bakningen går inte in förrän alla fyra är uppfyllda, i båda städerna:
-
-| Krav | Prov | Motfall som måste falla |
+| Krav | Så löst | Prov och motfall |
 |---|---|---|
-| En sparning från före bakningen laddar. De två avtrycken från 2026-12-24 släpps in, inga andra | `fran37.save` från varje stad, som är en riktig sparning ur spelet | ett okänt avtryck nekas |
-| Ingen går genom något som har kommit till. Alla pågående vägar läggs om när en sådan sparning laddas | ingen går på stängd mark under det första dygnet efter laddningen | samma sparning med de gamla vägarna kvar |
-| Ingen står fast. Den som står där det nu är stängt flyttas till närmaste öppna punkt | alla kommer till sin nästa post, och `--coherence` är tyst i ett dygn | en person inne i en ny sten som inte flyttas |
-| En sparning med extra invånare laddar också, för platserna slås upp efter namn i stället för rad | 1 000 extra invånare står på en plats med samma namn som före | samma sparning läst efter radnummer |
+| En sparning från före bakningen laddar | De två avtrycken släpps in, inga andra | Ett okänt avtryck nekas |
+| Ingen går genom något som har kommit till | Folk stannar redan. Hundarna gjorde det inte: en hund vars väg är stängd väljer en ny, och i den platta staden prövas nu hela hundens väg, inte bara sista biten, och är den stängd går hunden runt | I sex minuter är ingen i en sten. Motfall: hundens sparade väg går tvärs över stenen |
+| Ingen står fast | Den som står i en ny sten ställs bredvid, där gatorna går att nå. Det gäller också barn, vagnarnas folk och extra invånare | En person med arbete, ett barn och en invånare i varsin sten, eller i samma. De står bredvid, inte i varandra, och ingen annan har flyttats. Motfall: punkterna är stängda |
+| En sparning med extra invånare laddar | De hittar sina platser efter namn. Den vars plats är borta får en annan i samma kvarter, eller den närmaste lediga | 150 invånare, raderna omkastade, ett kvarter och en plats borta. Motfall: samma sparning läst efter rad ger andra platser |
 
-Går det sista inte att lösa nekas bara sådana sparningar, med samma ord som i dag, och det skrivs här.
+Provet är `a_save_from_before_a_bake_goes_on_where_stones_have_come_since`. Det ändrar nätet för hand, så det går att köra redan
+före bakningen. **Vid bakningen** prövas också `fran37.save` från varje stad, som är riktiga sparningar ur spelet.
+
+**Det här räddar koden inte:** en plats, ett hem eller en post som flyttar, en lykta eller ett stånd i en ny sten, eller områden i
+`areas.json` i en annan ordning. Inget av det händer i torrkörningen. Händer det i den riktiga ska det lösas först.
 
 ## Ordning
 
-**0. Nu, utan att röra näten:**
+**0. Nu, utan att röra näten.**
 
-* **a. Vagnen vid Coswald's Yard.** *Skrivet 2026-12-24, inte byggt.* Lantern Roads vagn körde genom det nya där, i båda
-  städerna, för spåren prövades bara mot det frysta nätet. Den kör nu på gatan bredvid gården.
-  `the_wagons_go_through_nothing_that_stands_in_the_streets` håller alla vagnsdagar mot hela den byggda staden, i båda
-  städerna, så att nästa plats inte gör om det.
-* **b.** Nodnumren i de nio provfilerna ersätts med punkter eller platsnamn.
-* **c.** Ett skript som sätter om `homes.json` och `shelters.json`. På dagens nät ska det ge dagens filer.
-* **d.** `bake_terrace_navigation.py` flyttar allt som Wickmarket flyttar.
-* **e.** Övergången för sparningarna, med kraven ovan.
+| | | Läge |
+|---|---|---|
+| a | Vagnen vid Coswald's Yard | i develop |
+| b | Nodnumren i proven | behövs inte, numren står kvar |
+| c | Hem och skydd | `bake_homes.py --doors`. Skydden behöver inget |
+| d | Det som Wickmarket flyttar | skrivet |
+| e | Övergången för sparningarna | skriven, inte byggd |
+| f | Att sitta på en plats: i dag kan bara åtta namngivna sitta (`round/seated.rs`) | inte skrivet, behövs för gästerna i The Hungry Ox |
+| g | Golvet under folk i The Hungry Ox: `HOUSES` i `src/ground.rs` tar bara raka lådor och huset är vridet 5° | inte skrivet |
+| h | Torrkörning med hallarna när `assets/places/drapers.bin` finns | väntar på Draper's Reach |
 
 **1. Lås platserna.** Alla grenar som ändrar något fast är inne. Därefter ändrar ingen ett hinder förrän steg 6 är klart.
 
-**2. Exporten** (integr). Ta först bort raderna i `CARVED` för rummen som öppnas, `GONE` och Bellfoots hjälpare, och flytta in
-grindstolparna. Jämför den nya filen med den gamla: bara platsernas egna hinder får skilja.
+**2. Exporten** (integr, efter att folk har gjort ändringarna i koden).
 
-**3. Den platta staden:** `bake_navigation.py --check`, `bake_places.py`, skriptet från 0c, och de två skydden för hand. Skriv
-in länken mellan trappans stolpar i Bellfoot i `LINKS`. Valvet mot torget får en länk av sig självt, det får inte stolparna.
+* Bort ur `CARVED`: Bellstands torn, Saint Maren, The Hungry Ox och de sex hallarna. **Gaunt och Old Sluice står kvar.** `GONE` tas bort.
+* Bort: `before_the_arch`, `before_the_crier`, `before_the_work` och undantaget för Coswald i `no_walkable_cell_is_solid`.
+* In i `build_city`: Saint Marens grindstolpar. Korgarna och lådan i Bellfoot får kroppar.
+* Bort ur `THINGS` i `standing.rs`: hallarnas hörnstolpe vid nod 539.
+* Jämför den nya filen med den gamla: bara platsernas egna hinder får skilja.
+
+**3. Den platta staden:** spara undan den gamla `navigation.json`, kör `bake_navigation.py --check`, `bake_places.py`,
+`bake_homes.py --doors` och `nav_numbers.py GAMMAL_FIL`. Hallarnas gångar läggs i `WAYS` först: 1 (24,6; 259,1)–(44,5; 245,7),
+3 (79,5; 236,4)–(100,7; 218,0), 5 (137,5; 205,0)–(158,4; 188,0) och 6 (161,8; 185,5)–(180,8; 172,6). Gångarna i 3, 5 och 6 är
+öppna redan i dag, för de ligger utanför husens gamla väggar.
 
 **4. Den klättrande staden:** `bake_terrace_navigation.py`. Har marken, en mur eller en trappa ändrats görs steg 6–8 i README:n
-först.
+först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gästrummet. Utan det gjorde bakningen just det.
 
-**5. Efterräkning:** torrkörningens jämförelse igen, vagnarnas spår, allas egna platser, de nya avtrycken i provet, antalen i
-`THE_CROWD_KNOB.md` och gatornas slitage.
+**5. Efterräkning:** torrkörningens jämförelser igen, allas egna platser, vägen Lodge Well till Coswald's Yard, och antalen i
+`THE_CROWD_KNOB.md`. De två nya avtrycken i `navigation_the_saves_of_both_cities_still_load`. Ett nytt prov: allt som står på
+Wickmarket är stängt även i den klättrande stadens nät. Gatornas slitage görs om (gator).
 
 **6. Allt i en incheckning.** Nya nät med gamla nålar skickar folk till fel hus, upp till 900 m bort. Det hände 2026-07-28.
 
 **7. Prövning** (integr): hela sviten, även de långsamma och de två ignorerade proven nedan, alibits tre dygn med
-`--coherence` i båda städerna, räkningen av köp och vagnmöten, `prova.sh`, och bilder där folk går genom de nya öppningarna.
+`--coherence` i båda städerna, räkningen av köp och vagnmöten, `prova.sh`, `fran37.save` i båda, och bilder där folk går
+genom de nya öppningarna.
+
+**8. Folk in i rummen,** i en egen incheckning när näten är godkända: de 28 i The Hungry Ox och posterna i hallarna. Gamla
+sparningar behåller sina poster, så där står de 28 kvar i gränden.
 
 Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
+
+**En andra bakning blir billig.** Numren och platserna står kvar även då, och sparningarna följer med om de nya avtrycken läggs i
+`EARLIER`. Needle, Skinners Court och torkloftet i Draper's Reach behöver därför inte vara klara nu.
+
+## The Hungry Ox och Draper's Reach: svar på deras önskemål
+
+* **The Hungry Ox behöver inga egna noder.** Alla 29 sittplatser och nio provade punkter i rummet nås från gatunoderna i båda
+  städerna, omkring 15 m som mest. Längsta klivet från gångbar mark till en sits är 1,6 m, till bänken i gången.
+* **Hallarna** får vägar i `WAYS` om genomfart under taken önskas. I den platta staden blir det en stor genväg: där slutar en
+  gata 2 m från nästa, och det är 420 m att gå runt hall 3. Den klättrande staden lagar sådana luckor i sin bakning.
+
+## Att besluta
+
+1. **Ska den platta stadens luckor lagas i samma bakning?** På 64 ställen möts två gator utan länk: de ligger högst 12 m isär och
+   ser varandra, men det är mer än 90 m att gå, ofta över 800. Den klättrande staden har ett, på 101 m, för den lagar sina i
+   bakningen. Samma kod kan laga den platta. **Förslag: nej, inte nu.** Det ändrar folks vägar och tider i hela den platta
+   staden, och då går det inte att se vad själva bakningen gör. Det kan göras för sig efteråt.
 
 ## Prov som vaktar
 

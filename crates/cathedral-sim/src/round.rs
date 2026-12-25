@@ -36,6 +36,7 @@ pub mod hangman;
 pub mod home_doors;
 pub mod hungry_ox;
 pub mod motion;
+mod new_ground;
 pub mod one_shadow;
 pub mod pie_basket;
 pub mod procession;
