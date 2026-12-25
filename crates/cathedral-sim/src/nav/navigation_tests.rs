@@ -122,8 +122,9 @@ fn navigation_the_nave_has_one_checked_way_out() {
     }
 }
 
-/// Jonet Ashe begins the day in a yard of the level city with no way to a street within thirty
-/// metres, and asks for one again every few seconds. The sixteen searches are made once.
+/// Jonet Ashe begins the day in a yard of the level city. None of the sixteen nodes nearest to
+/// it can be reached within thirty metres, and it is asked for them every few seconds. They
+/// are searched for once.
 #[test]
 fn navigation_a_place_with_no_way_to_the_streets_is_searched_once() {
     let nav = nav();
