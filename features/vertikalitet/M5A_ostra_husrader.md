@@ -1,6 +1,36 @@
-Status: Köad 2026-12-19 · ⟨par 32⟩ · kartlägg först. Välj form efter M1A:s kartresultat, gemensamt omprov och avstämning med M2.
+Status: Pågår 2026-12-25 på `vertical/t10-ostrader` (tally). Förhandsbild före kod. Utkastet från 2026-12-19 står kvar längre ner.
 
 # M5A · Från bostadsrad till öppen verkstadsgata
+
+## Val och plan · 2026-12-25 · tally
+
+**Läge:** förhandsbilden ritas. Spelkoden skrivs först när orkestratorn har sett den. Gren: `vertical/t10-ostrader`.
+
+**Så blev valet.** Räknat på alla vägar som 519 personer går på en dag i den klättrande staden (1 346 gånger, i snitt per
+sträcka):
+
+| Gata | Passager per dag | Olika personer | Mellan väggarna | Hus med front |
+|---|---|---|---|---|
+| `harne_road` | 52 | 74 | 9,9 m | 28 av 32, fyra har en våning |
+| `east_cut_to_bell` | 49 | 68 | 8,4 m | 26 av 26 |
+| `east_residential_1` | 12 | 29 | 7,2 m | 23 av 23 |
+| `east_residential_2` | 11 | 9 | | väljs bort |
+
+De två första är de mest gångna i öster och går från The Cut till Bellstand och vidare till Harne Gate. Den tredje är den mest
+gångna av utkastets egna två.
+
+**Verktyget.** Fronterna från The Cut är gjorda om så att en gata är en tabell i `scripts/tally/streets.py`. The Cut blir hörn
+för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och inga högre hus.
+
+**Regler för de smala gatorna:**
+
+1. Fronten går högst 1,5 m ut (1,7 på `harne_road`, 1,2 på `east_residential_1`), så att minst 4,8 m himmel blir kvar.
+2. Under 2,6 m står inget längre ut än 16 cm. Portar, dörrar, noder och gångar rörs inte.
+3. Gallerier, tvättlinor, butiksskyltar och lastbjälkar som redan sitter där får vara kvar, och fronten lämnar plats åt dem.
+4. Förebilden är Cinder Row: ljus puts med få bjälkar, tunga konsoler, valv i sockeln och grova bjälkar tvärs över gatan.
+5. Högst 60 000 trianglar per gata, och gärna under 50 000.
+
+## Utkastet från 2026-12-19
 
 **Område.** `east_residential_1` och `east_residential_2` fram till
 `east_wall_road`. Utgå från X01 och X02. Undanta Bellstand, Ilvane,
