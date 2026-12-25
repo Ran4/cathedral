@@ -88,6 +88,9 @@ def main():
     new = json.loads((ROOT / "assets/world/navigation.json").read_text())
     away = moved(old, new)
     print(f"{len(old['nodes'])} nodes were, {len(new['nodes'])} are; {len(away)} numbers have another place")
+    for roof in json.loads((ROOT / "assets/world/shelters.json").read_text())["shelters"]:
+        if roof["route_node"] in away:
+            print(f"shelters.json: {roof['id']} is reached by {roof['route_node']}, {away[roof['route_node']]:.2f} m from where it was")
     # Where the code names a node by its number. This finds more than nodes, so read the lines.
     found = subprocess.run(["git", "grep", "-nIE", r"(node|nav|NAV)", "--", "crates/*.rs", "src/*.rs"],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout
