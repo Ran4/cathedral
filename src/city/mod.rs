@@ -153,9 +153,7 @@ impl Plugin for CityPlugin {
                     build_city,
                     ilvane::stand,
                     ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
-                    maren::stand,
                     alder::stand,
-                    fronts::stand,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -764,6 +762,7 @@ fn build_city(
         &bridge,
         trial,
     );
+    fronts::stand(&mut collision_world, trial);
     fronts::spawn(
         &mut commands,
         &mut meshes,
@@ -8248,6 +8247,14 @@ fn add_sack(mesh: &mut MeshData, foot: Vec3, size: Vec3, turn: f32, hangs: bool)
     }
 }
 
+/// The floors that are laid within the old walls of open houses in the city that climbs, a house
+/// at a time. The land goes on under them.
+pub(crate) fn laid_floors(view: &terrain_trial::View) -> Vec<Vec<crate::ground::Stone>> {
+    let mut houses = drapers::floors();
+    houses.extend(fronts::floors(view));
+    houses
+}
+
 fn point_in_polygon(point: Vec2, polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
     for (a, b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
@@ -9203,17 +9210,6 @@ mod tests {
                 }
             }
         }
-        // The masons' yard, the Tallage, the Wickmarket and the street before the cloth halls were
-        // open ground when the streets were baked. What has been put there since stands clear of
-        // every way over them: `coswald::tests`, `tally::tests`, `wickmarket::tests` and
-        // `drapers::tests` hold it to that.
-        violations.retain(|&(x, z)| {
-            let (x, z) = (x as f32, z as f32);
-            !coswald::tests::stands_at(x, z)
-                && !tally::tests::stands_at(x, z)
-                && !wickmarket::tests::stands_at(x, z)
-                && !drapers::tests::stands_at(x, z)
-        });
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9247,14 +9243,6 @@ mod tests {
         let committed: Vec<Vec<[f32; 2]>> =
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
-        let built = coswald::tests::before_the_work(built, &committed);
-        let built = drapers::tests::before_the_work(built, &committed);
-        // The Tallage comes last: it puts two stands back where they were in the list.
-        let built = wickmarket::tests::before_the_work(built, &committed);
-        let built = tally::tests::before_the_bridge(built, &committed);
-        // Those stands come before the two walls in the list, so they go back first.
-        let built = bell_square::tests::before_the_arch(built, &committed);
-        let built = bell_square::tests::before_the_crier(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),

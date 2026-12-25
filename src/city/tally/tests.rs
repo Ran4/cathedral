@@ -67,14 +67,6 @@ fn beside(ring: &[[f32; 2]], [a, b]: [Vec2; 2]) -> f32 {
     places.map(|at| away(ring, at)).fold(f32::MAX, f32::min)
 }
 
-/// What stops somebody who walks under the bridge at this place.
-pub(in crate::city) fn stands_at(x: f32, z: f32) -> bool {
-    thread_local! {
-        static STANDING: Vec<Solid> = solids().into_iter().filter(meets_a_body).collect();
-    }
-    STANDING.with(|all| all.iter().any(|s| away(&s.ring, vec2(x, z)) < 0.001))
-}
-
 /// The two stands of the plan that are gone, as they stopped a body.
 fn old_stands() -> Footprints {
     let plan = plan::load();
@@ -88,29 +80,6 @@ fn old_stands() -> Footprints {
         footprints(&world).remove(0)
     });
     stands.to_vec()
-}
-
-/// The solids of the level city as they were baked: without the bridge of today, and with the
-/// two stands. Every stone of it must be there, once. When the streets are baked anew the file
-/// has the stones and not the stands, and nothing is changed.
-pub(in crate::city) fn before_the_bridge(mut built: Footprints, baked: &Footprints) -> Footprints {
-    for solid in solids().into_iter().filter(meets_a_body) {
-        if baked.contains(&solid.ring) {
-            continue;
-        }
-        let at = built.iter().position(|ring| *ring == solid.ring);
-        built.remove(at.unwrap_or_else(|| panic!("{:?} stops nobody", solid.ring)));
-    }
-    let mut stands: Vec<_> = old_stands()
-        .into_iter()
-        .filter_map(|ring| Some((baked.iter().position(|old| *old == ring)?, ring)))
-        .collect();
-    stands.sort_by_key(|(at, _)| *at);
-    for (at, ring) in stands {
-        assert!(!built.contains(&ring), "a stand is still there: {ring:?}");
-        built.insert(at.min(built.len()), ring);
-    }
-    built
 }
 
 #[test]

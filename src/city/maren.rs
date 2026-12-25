@@ -1,11 +1,10 @@
 //! Saint Maren's: a low old church with a turret for its one bell, the churchyard with its
 //! gate, and the charnel house behind what a fire left of an older one.
 //!
-//! In the plan the church is one great cross with thick arms. The walking net goes round
-//! that, and so do the doors, the places to stand and the shelter by the north door. The
-//! church is smaller and stands well within its old walls, and what is left is the
-//! churchyard, where only the player walks. Heights are counted from the floor of the
-//! church.
+//! In the plan the church is one great cross with thick arms, and the doors, the places to
+//! stand and the shelter by the north door are round that. The church is smaller and stands
+//! well within those walls, and what is left is the churchyard. Heights are counted from the
+//! floor of the church.
 
 mod bell;
 mod charnel;
@@ -23,7 +22,6 @@ use super::{
         self, Solid, brighten, embossed, solid,
         stone::{SOIL, join, moss},
     },
-    terrain_trial,
 };
 use crate::{
     controller::CollisionWorld, materials::load_repeating_texture, soundscape::SMALLVOICE_TOWER,
@@ -36,7 +34,7 @@ use bevy::{
 };
 use shape::{Batches, Hall};
 
-pub(super) use yard::GARTHS;
+use yard::GARTHS;
 
 /// The zero of what fades with the distance: the shader measures from there, and not from
 /// where the thing is seen.
@@ -180,8 +178,8 @@ fn fenced([from, to]: [Vec2; 2], street: &dyn Fn(Vec2) -> f32) -> Vec<Solid> {
     split(ends, 2.5).into_iter().map(piece).collect()
 }
 
-/// What stands before the old walls, in the margin that the walking net leaves free and in
-/// the corners that nobody's way goes through.
+/// What stands before the old walls: the outer posts of the gate and of the porch, and the
+/// tools by the charnel house.
 fn street_solids(street: &dyn Fn(Vec2) -> f32) -> Vec<Solid> {
     let gate = yard::gate_front();
     let porch = church::porch_front();
@@ -279,18 +277,6 @@ fn lawn(ground: &dyn Fn(Vec2) -> f32) -> Vec<([Vec2; 2], f32)> {
     slabs
 }
 
-/// The walking net is baked from the solids of `build_city`. These posts came later, and
-/// leave the net as it is.
-pub(super) fn stand(
-    mut collision_world: ResMut<CollisionWorld>,
-    trial: Option<Res<terrain_trial::View>>,
-) {
-    let view = trial.as_deref();
-    let floor = view.map_or(0., |view| view.town_lift(CHURCH));
-    let street = |at: Vec2| view.map_or(0., |view| view.ground(at)) - floor;
-    add(&mut collision_world, street_solids(&street), floor);
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn spawn(
     commands: &mut Commands,
@@ -304,6 +290,7 @@ pub(super) fn spawn(
 ) {
     let [floor, low] = [CHURCH, CHARNEL].map(lift);
     let street = |at: Vec2| ground(at) - floor;
+    add(collision_world, street_solids(&street), floor);
     add(collision_world, high_solids(&street, low - floor), floor);
     let mut b = carved(&street, low - floor);
     join(&mut b.stone.mesh, std::mem::take(&mut b.wall.mesh), 0.);

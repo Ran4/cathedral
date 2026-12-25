@@ -327,7 +327,7 @@ fn whatever_is_drawn_stands_in_its_solid() {
     }
 }
 
-/// All that stops a body is within the old walls, so the net that people walk on is still true.
+/// All that stops a body is within the old walls, and leaves the lanes round the house as they are.
 #[test]
 fn nothing_stands_outside_the_old_walls() {
     for climbs in [false, true] {

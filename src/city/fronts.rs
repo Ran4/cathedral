@@ -20,7 +20,7 @@
 mod tests;
 mod works;
 
-pub(super) use works::{add_solids, stand};
+pub(super) use works::{add_solids, floors, stand};
 
 use super::{
     Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,

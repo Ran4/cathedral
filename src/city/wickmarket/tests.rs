@@ -1,7 +1,6 @@
 use super::*;
 use crate::{
     city::{
-        carved::Footprints,
         coswald::tests::{BODY_M, away, beside, cities, meets},
         pack::Solid,
         plan,
@@ -83,27 +82,6 @@ fn solids(trial: Option<&View>) -> Vec<Solid> {
 
 fn meets_a_body(solid: &Solid) -> bool {
     solid.high >= WALK_BAND_LO && solid.low <= WALK_BAND_HI
-}
-
-/// What stops somebody who walks over the square at this place.
-pub(in crate::city) fn stands_at(x: f32, z: f32) -> bool {
-    thread_local! {
-        static STANDING: Vec<Solid> = solids(None).into_iter().filter(meets_a_body).collect();
-    }
-    STANDING.with(|all| all.iter().any(|s| away(&s.ring, vec2(x, z)) < 0.001))
-}
-
-/// The solids of the level city without those that came after the bake. Every one of them must
-/// be there, once. When the streets are baked anew the file has them, and nothing is taken.
-pub(in crate::city) fn before_the_work(mut built: Footprints, baked: &Footprints) -> Footprints {
-    for solid in solids(None).into_iter().filter(meets_a_body) {
-        if baked.contains(&solid.ring) {
-            continue;
-        }
-        let at = built.iter().position(|ring| *ring == solid.ring);
-        built.remove(at.unwrap_or_else(|| panic!("{:?} stops nobody", solid.ring)));
-    }
-    built
 }
 
 /// The stalls and the cistern, which are solids of the plan: along the axes, round the turned

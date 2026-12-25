@@ -219,23 +219,17 @@ fn bell_geometry() -> (CollisionWorld, [city::MeshData; 3]) {
 }
 
 #[test]
-fn the_two_walls_posts_and_ten_low_steps_match_the_ordered_export() {
+fn the_two_posts_and_ten_low_steps_match_the_ordered_export() {
     let (world, mut layers) = bell_geometry();
     let triangles = mesh_cost(&layers);
-    // The streets were baked with two whole walls, which came immediately before our two posts.
-    // `bell_square::tests::before_the_arch` puts those back in the list of the city.
+    // The walls of the porch are with those of the tower in the list of the city.
     let mut baked = CollisionWorld::default();
-    for wall in &PORCH[..2] {
-        wall.solid(&mut baked);
-    }
     let [stone, wood, iron] = &mut layers;
     bellfoot(stone, wood, iron, &mut baked);
     let solids = baked.solids().len();
-    eprintln!(
-        "M1B Bellfoot: {triangles} triangles in existing batches, {solids} solids including both walls"
-    );
+    eprintln!("M1B Bellfoot: {triangles} triangles in existing batches, {solids} solids");
     let band = baked.solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI);
-    assert_eq!(band.len(), 14);
+    assert_eq!(band.len(), 12);
     let export: serde_json::Value = serde_json::from_str(include_str!(
         "../../../assets/world/collision_footprints.json"
     ))
@@ -252,6 +246,10 @@ fn the_two_walls_posts_and_ten_low_steps_match_the_ordered_export() {
             .any(|run| run == measured.as_slice()),
         "{measured:?}"
     );
+    for wall in city::bell_square::tests::porch() {
+        let meets = wall.high >= WALK_BAND_LO && wall.low <= WALK_BAND_HI;
+        assert!(!meets || polys.contains(&wall.ring), "{:?}", wall.ring);
+    }
     assert!(world.contains_point(vec3(40.30, 2.25, -163.50)));
     assert!(!world.contains_point(vec3(40.30, 3.10, -163.50)));
     assert!(world.contains_point(vec3(37.5, 8.65, -175.80)));

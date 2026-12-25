@@ -7,19 +7,19 @@
 //! The square is level in both cities, and all of it is as high as the tower.
 //!
 //! Under those stairs is Bellfoot Passage, after `bellfoot_passage_001.png`. It has an arch to the
-//! square, and the low wall on its other side is open between two posts. Whoever plays goes through
-//! both. The streets were baked with two whole walls, so townspeople do not until the next bake.
+//! square, and the low wall on its other side is open between two posts.
 //!
-//! The plan has one great block for the tower, and the streets were baked round that. The tower
-//! is a narrow one in its north-west corner now, and nothing of it is outside the block lower
-//! than a man can reach. Where its walls stand back there is room that nobody walks in
-//! (`OPEN`). The arch comes down on two houses and not in the street.
+//! The plan has one great block for the tower. The tower is a narrow one in its north-west
+//! corner, and nothing of it is outside the block lower than a man can reach. Where its walls
+//! stand back there is room (`OPEN`). The arch comes down on two houses and not in the street.
 
 #[cfg(test)]
 pub(super) mod tests;
 
 use super::{
-    CityMaterials, CollisionWorld, MeshData, coswald,
+    CityMaterials, CollisionWorld, MeshData,
+    bellfoot_wait::{BASKETS, CRATE_CENTER, CRATE_SIZE},
+    coswald,
     pack::{self, Batch, Pack, numbers},
     smoke, stable_hash,
     terrain_trial::View,
@@ -31,6 +31,7 @@ use bevy::{
     math::{vec2, vec3},
     prelude::*,
 };
+use std::f32::consts::FRAC_PI_4;
 
 pub(super) const HOUSE: &str = "named_bellstand_tower";
 /// The first of the steps of the crier's platform, which keeps the place that the plan gives it.
@@ -105,6 +106,17 @@ pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
         let ring: Vec<_> = ring.map(|&[x, z]| [PLACE.x + x, PLACE.y + z]).collect();
         world.add_convex_prism(&ring, solid.low + level, solid.high + level);
     }
+    // The two baskets and the crate under the stairs are drawn by the pack, which has no solids
+    // for them.
+    for (x, z, reach, top) in BASKETS {
+        let ring = [0, 1, 2, 3, 4, 5, 6, 7].map(|k| {
+            let out = Vec2::from_angle(k as f32 * FRAC_PI_4) * reach;
+            [x + out.x, z + out.y]
+        });
+        world.add_convex_prism(&ring, level, level + top);
+    }
+    let place = CRATE_CENTER + Vec3::Y * level;
+    world.add_box(place - CRATE_SIZE * 0.5, place + CRATE_SIZE * 0.5);
     // The streets of the city that climbs end at the block of the plan. The flags in its open
     // parts carry a body.
     if trial.is_some() {

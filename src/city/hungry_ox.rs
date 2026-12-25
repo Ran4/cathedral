@@ -3,8 +3,8 @@
 //! From the forenoon until two in the morning some thirty of them stand in the lane behind the
 //! house, round Bertran and his pot. So the wall between is three open bays with the fire among
 //! them, and a low roof goes on over the lane. The door on the left is to the Cut, and a passage
-//! comes in from the door under the painted ox. The rest of the house and the net that people walk
-//! on stay as they were (`carved.rs`): only the player goes in.
+//! comes in from the door under the painted ox. The rest of the house is as it was. Its people have
+//! their places in `cathedral_sim::round::ox_room`.
 //!
 //! `scripts/hungry_ox` makes the form and works out the light in it. The corners of the meshes
 //! carry that light, so within there is no lamp: the surfaces are plain ones that take no light.
@@ -39,9 +39,6 @@ use bevy::{
 };
 
 pub(super) const HOUSE: &str = "named_hungry_ox";
-/// Where the house may be open now: anywhere in its plan (`carved.rs`).
-#[cfg(test)]
-pub(super) const OPEN: [[f32; 4]; 1] = [[-248.7, -353.5, -226.3, -323.7]];
 
 /// The first corner of the plan, the way along the front, and the way into the house.
 const CORNER: Vec2 = vec2(-248.682_13, -351.675_17);

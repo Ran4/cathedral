@@ -1,5 +1,5 @@
-//! Goods along the posted wall. The two baskets and the crate are dressing,
-//! not new street solids. Shelter walks must still respect their visible feet.
+//! Goods along the posted wall. `bell_square::stand` has the solids of the two
+//! baskets and the crate. Shelter walks keep clear of their visible feet.
 mod aisles;
 use bevy::prelude::Vec3;
 

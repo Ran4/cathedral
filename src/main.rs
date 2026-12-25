@@ -197,7 +197,8 @@ fn game() -> App {
         .insert_resource(vermin);
     if city == ground::City::Terraces {
         let view = city::terrain_trial::View::terraces();
-        app.insert_resource(ground::Ground::on(view.feet()));
+        let land = ground::Ground::on(view.feet()).with_floors(city::laid_floors(&view));
+        app.insert_resource(land);
         view.stand(&mut app);
     }
     if muted {

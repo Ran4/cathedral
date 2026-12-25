@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     city::{
-        carved::{Footprints, within},
+        carved::within,
         coswald::tests::{BODY_M, away, beside, cities, meets},
         pack::Solid,
         plan,
@@ -15,8 +15,7 @@ use std::collections::VecDeque;
 const HEAD_M: f32 = 1.9;
 /// Whoever trades here stands and wanders this far from the stand of the wool carts.
 const WANDER_M: f32 = 6.0;
-/// The one post within that. Nobody has their place by it: `THINGS` in
-/// `crates/cathedral-sim/src/round/standing.rs` has the same numbers.
+/// The one post within that. The streets go round it.
 const CORNER_POST: Vec2 = vec2(97.973, 217.445);
 
 fn polygon(house: &str) -> Vec<[f32; 2]> {
@@ -50,36 +49,6 @@ fn solids(trial: Option<&View>) -> Vec<Solid> {
 
 fn meets_a_body(solid: &Solid) -> bool {
     solid.high >= WALK_BAND_LO && solid.low <= WALK_BAND_HI
-}
-
-/// What stops somebody who walks along the halls at this place.
-pub(in crate::city) fn stands_at(x: f32, z: f32) -> bool {
-    thread_local! {
-        static STANDING: Vec<Solid> = solids(None).into_iter().filter(meets_a_body).collect();
-    }
-    STANDING.with(|all| all.iter().any(|s| away(&s.ring, vec2(x, z)) < 0.001))
-}
-
-/// The solids of the level city without those that came after the bake and are not within the
-/// old walls, which `carved` has whole again. Every one of them must be there, once. When the
-/// streets are baked anew the file has them, and nothing is taken.
-pub(in crate::city) fn before_the_work(mut built: Footprints, baked: &Footprints) -> Footprints {
-    let houses = HALLS.map(|hall| polygon(hall.house));
-    let mut taken = 0;
-    for solid in solids(None).into_iter().filter(meets_a_body) {
-        let own = houses.iter().any(|house| within(&solid.ring, house));
-        if own || baked.contains(&solid.ring) {
-            continue;
-        }
-        let at = built.iter().position(|ring| *ring == solid.ring);
-        built.remove(at.unwrap_or_else(|| panic!("{:?} stops nobody", solid.ring)));
-        taken += 1;
-    }
-    assert!(
-        baked.len() > 1_000 && taken < 60,
-        "{taken} before the walls"
-    );
-    built
 }
 
 #[test]

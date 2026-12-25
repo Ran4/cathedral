@@ -22,15 +22,12 @@ const POST_ROOM_M: f64 = 1.0;
 pub(super) const AT_PLACE_M: f64 = 0.1;
 
 /// The streets are open here, but it is no place to stand: the middle, and how far off.
-const THINGS: [([f64; 2], f64); 3] = [
+const THINGS: [([f64; 2], f64); 2] = [
     // Averil's trestle, drawn without a collider: `trestle_pose` in
     // `src/city/bread_board.rs`.
     ([-14.475, 251.575], 1.05),
     // The barrel in Gaunt Passage: `GAUNT_BASE` in `src/city/missing_hen.rs`.
     ([-158.375, 13.625], 0.65),
-    // The corner post of the third cloth hall, by the stand of the wool carts:
-    // `src/city/drapers.rs`. The streets were baked before it stood there.
-    ([97.973, 217.445], 0.65),
 ];
 
 /// The street node of the Lanthorn lies inside the corner of two outer walls. This is the
