@@ -164,7 +164,7 @@ pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
         let at = hall.of(vec2(x, z));
         // The tiles reach a little over the posts and the ends.
         let under =
-            (-0.4..hall.long + 0.4).contains(&at.x) && (roof.near..roof.far + 0.8).contains(&at.y);
+            (-0.5..hall.long + 0.5).contains(&at.x) && (roof.near..roof.far + 0.8).contains(&at.y);
         let half = (roof.far - roof.near) * 0.5;
         let fall = half - (at.y - roof.near - half).abs();
         let pitch = roof.pitch[usize::from(at.x > roof.cut)];
