@@ -22,7 +22,8 @@ use super::{
     terrain_trial,
 };
 use crate::{
-    controller::CollisionWorld, materials::load_repeating_texture,
+    controller::CollisionWorld,
+    materials::{OwnKinds, load_repeating_texture},
     weather::WeatherReactiveMaterials,
 };
 use bevy::{
@@ -323,8 +324,13 @@ impl MaterialExtension for Shaded {
 struct Plain(Handle<StandardMaterial>);
 
 pub(super) fn install(app: &mut App) {
-    app.add_plugins(MaterialPlugin::<Flags>::default())
-        .add_systems(Update, mirror);
+    let kinds = OwnKinds::asked();
+    if kinds != OwnKinds::Unknown {
+        app.add_plugins(MaterialPlugin::<Flags>::default());
+    }
+    if kinds == OwnKinds::Worn {
+        app.add_systems(Update, mirror);
+    }
 }
 
 /// What would be black in the shade by day gets a material of its own: the flags here, and the

@@ -612,6 +612,10 @@ to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
 before comparing two shots pixel for pixel),
 `CATHEDRAL_NO_ACTORS=1` / `CATHEDRAL_NO_WEATHER=1` (ablation),
+`CATHEDRAL_PLAIN_MATERIALS=1` (for measuring only, and ugly: the streets, walls, roofs,
+Ilvane's flags and the turf of Saint Maren's keep the plain `StandardMaterial` they were built
+in, on the same shapes; `=2` leaves the kinds `Ground`, `Walls` and `Flags` unregistered as
+well. A line that begins `[gator] CATHEDRAL_PLAIN_MATERIALS` in the log says that it took),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine

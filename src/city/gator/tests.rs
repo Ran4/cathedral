@@ -593,14 +593,21 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
 fn laid() -> (App, [Entity; 12], CityMaterials) {
+    laid_by(|app| {
+        app.init_asset::<Ground>()
+            .init_asset::<Walls>()
+            .add_systems(PostStartup, lay)
+            .add_systems(Update, follow_the_weather);
+    })
+}
+
+fn laid_by(install: impl FnOnce(&mut App)) -> (App, [Entity; 12], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
-        .init_asset::<StandardMaterial>()
-        .init_asset::<Ground>()
-        .init_asset::<Walls>()
-        .add_systems(PostStartup, lay)
-        .add_systems(Update, follow_the_weather);
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>();
+    install(&mut app);
     let world = app.world_mut();
     let city = world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
         let server = world.resource::<AssetServer>();
@@ -629,12 +636,48 @@ fn laid() -> (App, [Entity; 12], CityMaterials) {
         ("Reed Cistern raised apron", &city.paving),
     ]
     .map(|(name, material)| {
+        let shape = Cuboid::new(2.0, 1.0, 0.4);
+        let shape = world.resource_mut::<Assets<Mesh>>().add(shape);
         world
-            .spawn((Name::new(name), MeshMaterial3d(material.clone())))
+            .spawn((
+                Name::new(name),
+                Mesh3d(shape),
+                Transform::from_xyz(1.0, 2.0, 3.0),
+                MeshMaterial3d(material.clone()),
+            ))
             .id()
     });
     app.update();
     (app, things, city)
+}
+
+/// A run that measures has the same shapes, and does without the kinds themselves.
+#[test]
+fn a_plain_city_keeps_its_materials_and_has_the_same_shapes() {
+    let (played, things, _) = laid();
+    let (plain, others, _) = laid_by(|app| install_as(app, OwnKinds::Unknown));
+    assert!(plain.world().get_resource::<Assets<Ground>>().is_none());
+    assert!(plain.world().get_resource::<Assets<Walls>>().is_none());
+    let shape = |app: &App, thing| {
+        let mesh = app.world().get::<Mesh3d>(thing).unwrap();
+        let mesh = app.world().resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
+        [
+            Mesh::ATTRIBUTE_UV_0,
+            Mesh::ATTRIBUTE_UV_1,
+            Mesh::ATTRIBUTE_COLOR,
+        ]
+        .map(|attribute| mesh.attribute(attribute).cloned())
+    };
+    let mut made_ready = 0;
+    for (thing, other) in things.into_iter().zip(others) {
+        let own = plain.world().get::<MeshMaterial3d<StandardMaterial>>(other);
+        assert!(own.is_some());
+        let [here, there] = [shape(&played, thing), shape(&plain, other)];
+        assert!(here == there);
+        made_ready += usize::from(there[1].is_some());
+    }
+    // The coping and the wall of the terrace.
+    assert_eq!(made_ready, 2);
 }
 
 #[test]
