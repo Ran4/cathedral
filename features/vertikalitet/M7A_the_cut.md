@@ -109,7 +109,7 @@ grå markiser mitt över bodarna, och färre luckor och kryss.
 
 ## Som det blev, 2026-12-24
 
-* **Fronterna** står i `src/city/fronts.rs` och formen i `scripts/tally/fronts.py` med tabellen i `streets.py`, som också har gatorna i öster: 26 hus, 105 512 trianglar och 34 nät per stad.
+* **Fronterna** står i `src/city/fronts.rs` och formen i `scripts/tally/fronts.py` med tabellen i `streets.py`, som också har gatorna i öster: 26 hus, 105 540 trianglar och 34 nät per stad.
 * **En timmerbro i stället för två,** vid Z −119. Bara tre hus i väster har fyra våningar. Vid Z −48 håller en grov bjälke isär
   två hus.
 * **Tretton lastarmar.** De sju i väster, som är den låga sidan i den klättrande staden, reser sig 2,6 m och bär mer av höjden.

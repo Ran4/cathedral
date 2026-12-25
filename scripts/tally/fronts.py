@@ -354,6 +354,11 @@ class Framer(Carpenter):
         if holes:
             for a, b in zip(edges[::2], edges[1::2]):
                 self.dark(s, (a, b), (min(h[2] for h in holes), max(h[3] for h in holes)), -0.04)
+            # And over and under a window that is lower than the others.
+            for a, b, lo, hi in holes:
+                for low, high in ((min(h[2] for h in holes), lo), (hi, max(h[3] for h in holes))):
+                    if high - low > 0.01:
+                        self.dark(s, (a, b), (low, high), -0.04)
         while x < u[1] - 0.02:
             to = min(x + k.r.uniform(0.19, 0.33), u[1])
             to = u[1] if u[1] - to < 0.12 else to
