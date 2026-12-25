@@ -21,7 +21,7 @@ HOUSE = WHOLE.on(0, 0, INTO)
 U0, U1, V0, V1, CEIL = 8.9, 19.55, 1.6, 10.9, 3.10
 WALL = 0.45
 PASSAGE = (9.35, 10.65, 0.0, 2.20)  # From the painted ox.
-HALL = (9.02, 10.98)  # How wide the way in from there is, behind its door.
+HALL = (9.06, 10.92)  # How wide the way in from there is. Beside it are the rooms painted behind the windows.
 PALE = vec(1.0, 0.97, 0.90)
 CUT = (4.90, 6.30, 0.0, 2.32)  # To the Cut, along the eastern side.
 HATCH = (11.7, 13.3, 1.02, 1.95)  # To the kitchen.
@@ -105,6 +105,8 @@ def door(k, w, hole, open_to=100.0, side=1, base=WORN * 0.42, deep=0.0):
     for y in (0.35, 1.15, 1.9):
         k.beam(h.at(s * 0.02, y, 0.05), h.at(s * (wide - 0.04), y, 0.05), 0.05, 0.14, base * 0.9, chip=0.008)
         k.beam(h.at(s * 0.0, y, 0.082), h.at(s * wide * 0.8, y, 0.082), 0.012, 0.05, IRON, chip=0, m=k.iron, ends=False)
+    if open_to:
+        k.solid(h, sorted((0, s * wide)), (-0.03, 0.09), (y0, y1))
 
 
 def shell(k):
@@ -352,7 +354,7 @@ def furniture(k):
     # The long table in the middle with the post behind it, the one where one stands, and those to the right.
     a = f.on(16.75, 0, 6.95, turn=2)
     k.long_table(a, 3.0, 1.05, planks=4)
-    for x, z in ((-1.1, -0.84), (-0.35, -0.80), (0.42, -0.86), (1.15, -0.80), (1.86, 0.1)):
+    for x, z in ((-1.1, -0.84), (-0.35, -0.80), (0.42, -0.86), (1.15, -0.80), (1.68, 0.1)):
         k.stool(a.on(x + r.uniform(-0.06, 0.06), 0, z))
     k.bench(a.on(-0.15, 0, 0.76), 2.5)
     b = f.on(15.45, 0, 4.42, turn=7)
@@ -409,6 +411,7 @@ def furniture(k):
     for j in range(6):
         x, z = 19.28 - 0.09 * j, V0 + 0.14 + 0.04 * (j % 3)
         k.pole(f.at(x - 0.30, 0.0, z + 0.26), f.at(x + 0.04, 2.72 + 0.03 * j, z - 0.03), 0.021, WORN * r.uniform(0.45, 0.75), n=7, thin=0.85)
+    k.solid(f, (18.40, U1), (V0, V0 + 0.46), (0, 2.5))
     k.coil(f.on(19.1, 0.0, 3.3), 0.24, 5, 0.028, HEMP * 0.55)
     k.barrel(f.on(19.15, 0, 4.0), 0.26, 0.72, WORN * 0.55)
     # Bertran's pot, at his back.
@@ -469,9 +472,10 @@ def lane(k):
         k.oak.quad(*(p + UP * 0.05 for p in q), normal=UP, long=0)
     for u in LANE:
         k.beam(f.at(u, top(0) - 0.08, w0), f.at(u, top(1) - 0.08, w0 + across(u)), 0.10, 0.26, TIMBER * 0.7, chip=0.015, cut=1.2)
-    for u in (12.4, 15.4, 18.5):
-        k.lamp(f.on(u, 2.84, w0 + 1.7), 0.17, strong=0)
-        k.light(f.at(u, 2.84 - 0.50, w0 + 1.7), 0.04, 1_300_000, True)
+    # Between two joists, over the heads of all.
+    for u in (12.15, 15.25, 18.35):
+        k.lamp(f.on(u, 2.94, w0 + 1.7), 0.14, strong=0)
+        k.light(f.at(u, 2.94 - 0.47, w0 + 1.7), 0.04, 1_300_000, True)
 
 
 def ware(k, f, long, deep, dips, mugs):

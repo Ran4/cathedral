@@ -9,8 +9,8 @@ The rooms come from bake.py. `src/city/pack.rs` reads the files; their batches a
 * out oak, out iron, out ston: what hangs and lies outside, in the light of the city.
 
 The colours of the first two are the squares of what the file says, over 4: a dark room needs fine steps near
-black. All counts from the corner of the house, and up from its floor. After the meshes come the solids: the house
-as the plan has it with the rooms cut out, and what stands in them. The lamps and the fires are in `hungry_ox.tsv`.
+black. All counts from the corner of the house, and up from its floor. `hungry_ox.tsv` has the solids of each city: the
+house as the plan has it with the rooms cut out, and what stands in them. It has the lamps and the fires as well.
 """
 import struct
 import sys
@@ -116,11 +116,10 @@ def main():
             tint = dict(oak=(1, 1, 1), iron=(1, 1, 1), apron=(1, 1, 1))[name]
             parts.append(batch(dict(oak="out oak", iron="out iron", apron="out ston")[name], a["p"] + up, a["n"], a["uv"], a["c"][:, :3] * tint, a["i"]))
         solids = [*house(drop), *inside.solids, *outside.solids]
-        body = []
         for ring, low, high in solids:
-            ring = np.asarray(ring, "<f4").reshape(-1, 2)
-            body.append(struct.pack("<I2f", len(ring), low + drop, high + drop) + ring.tobytes())
-        data = b"".join([b"HUNGRYO1", struct.pack("<2I", len(parts), len(solids)), *parts, *body])
+            numbers = [low + drop, high + drop, *np.asarray(ring, float).ravel()]
+            lamps.append("\t".join([city, *(f"{n:.4f}" for n in numbers)]))
+        data = b"".join([b"HUNGRYO1", struct.pack("<2I", len(parts), 0), *parts])
         (out / f"hungry_ox_{city}.bin").write_bytes(data)
         print(f"{city}: {len(data)} bytes, {count[0]} corners and {count[1]} triangles, {count[2]} and {count[3]} again for the day, {len(solids)} solids")
         if city == "level":

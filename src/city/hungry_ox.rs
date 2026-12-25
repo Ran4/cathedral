@@ -1,0 +1,440 @@
+//! The public room of the Hungry Ox, at the back of the house, where its people are.
+//!
+//! From the forenoon until two in the morning some thirty of them stand in the lane behind the
+//! house, round Bertran and his pot. So the wall between is three open bays with the fire among
+//! them, and a low roof goes on over the lane. The door on the left is to the Cut, and a passage
+//! comes in from the door under the painted ox. The rest of the house and the net that people walk
+//! on stay as they were (`carved.rs`): only the player goes in.
+//!
+//! `scripts/hungry_ox` makes the form and works out the light in it. The corners of the meshes
+//! carry that light, so within there is no lamp: the surfaces are plain ones that take no light.
+//! What the sky does in the doorways is laid on top of them in its colour of the hour. Only what
+//! hangs outside is lit like the street.
+//!
+//! All counts from the first corner of the house, along its front and into it, and up from its
+//! floor. In the city that climbs the lane lies higher than that, and so does the room.
+
+mod fire;
+#[cfg(test)]
+mod tests;
+
+use super::{
+    Building, FacadeOpening, OpeningKind, add_footprint_colliders,
+    pack::{self, Batch},
+    terrain_trial::View,
+    wickmarket,
+};
+use crate::{
+    controller::{CollisionWorld, PlayerCamera},
+    materials::load_repeating_texture,
+    scene::Sun,
+    weather::CoverMaterial,
+};
+use bevy::{
+    light::{NotShadowCaster, light_consts::lux},
+    math::vec2,
+    prelude::*,
+};
+
+pub(super) const HOUSE: &str = "named_hungry_ox";
+/// Where the house may be open now: anywhere in its plan (`carved.rs`).
+pub(super) const OPEN: [[f32; 4]; 1] = [[-248.7, -353.5, -226.3, -323.7]];
+
+/// The first corner of the plan, the way along the front, and the way into the house.
+const CORNER: Vec2 = vec2(-248.682_13, -351.675_17);
+const ALONG: Vec2 = vec2(0.996_194_7, -0.087_155_74);
+const INTO: Vec2 = vec2(0.087_155_74, 0.996_194_7);
+const SIZE: Vec2 = vec2(20.0, 28.0);
+/// How far the room lies over the floor of the house in the city that climbs.
+const RISE: f32 = 0.60;
+/// The boards over the room. From there up the house is solid.
+const CEILING: f32 = 3.12;
+/// How thick its walls are.
+const WALL: f32 = 0.45;
+/// The room and the passage, along the front and into the house.
+const ROOM: Rect = Rect {
+    min: vec2(8.90, 18.25),
+    max: vec2(19.55, 27.55),
+};
+const PASSAGE: Rect = Rect {
+    min: vec2(9.06, 0.45),
+    max: vec2(10.92, 17.80),
+};
+/// The roof over the lane: from where to where along the wall, and how high it is over the lane.
+const LANE: [f32; 2] = [10.6, 20.15];
+const LANE_ROOF: f32 = 3.2;
+
+/// A hole in one of the walls: the edge of the plan, from where to where along it, and from the
+/// floor of the room up, or from that of the house.
+struct Hole {
+    edge: usize,
+    along: [f32; 2],
+    y: [f32; 2],
+    of_the_room: bool,
+}
+
+const fn hole(edge: usize, along: [f32; 2], y: [f32; 2], of_the_room: bool) -> Hole {
+    Hole {
+        edge,
+        along,
+        y,
+        of_the_room,
+    }
+}
+
+const HOLES: [Hole; 7] = [
+    // Under the painted ox.
+    hole(0, [9.35, 10.65], [0.0, 2.28], false),
+    // The door to the Cut and the two windows beside it.
+    hole(1, [21.55, 22.95], [0.0, 2.32], true),
+    hole(1, [24.62, 25.38], [1.48, 2.33], true),
+    hole(1, [26.32, 27.08], [1.48, 2.33], true),
+    // The bays to the lane, from the Cut inwards.
+    hole(2, [0.76, 2.14], [0.0, 2.39], true),
+    hole(2, [5.08, 6.68], [0.0, 2.39], true),
+    hole(2, [6.90, 8.50], [0.0, 2.39], true),
+];
+
+/// Along the front and into the house.
+fn own(plan: Vec2) -> Vec2 {
+    let from = plan - CORNER;
+    vec2(from.dot(ALONG), from.dot(INTO))
+}
+
+/// Take away the door and the windows that the holes come in place of, before anything is built
+/// from them.
+pub(super) fn wall_up(building: &Building, openings: &mut [Vec<FacadeOpening>]) {
+    if building.id != HOUSE {
+        return;
+    }
+    // Their frames and shutters reach out beside them.
+    const BESIDE: f32 = 0.45;
+    for Hole { edge, along, .. } in &HOLES {
+        openings[*edge].retain(|opening| {
+            let half = opening.width * 0.5 + BESIDE;
+            opening.min_y() > 3.0
+                || opening.along + half < along[0]
+                || opening.along - half > along[1]
+        });
+    }
+}
+
+/// The openings of the house with the holes cut out of its walls and its base. A cut has no
+/// frame, no leaf and no glass. `climbs` is the city that does.
+pub(super) fn cut(
+    building: &Building,
+    openings: &[Vec<FacadeOpening>],
+    climbs: bool,
+) -> Option<Vec<Vec<FacadeOpening>>> {
+    if building.id != HOUSE {
+        return None;
+    }
+    let mut cut = openings.to_vec();
+    for hole in &HOLES {
+        let up = if climbs && hole.of_the_room {
+            RISE
+        } else {
+            0.0
+        };
+        let ([from, to], [low, high]) = (hole.along, hole.y);
+        cut[hole.edge].push(FacadeOpening {
+            along: (from + to) * 0.5,
+            center_y: (low + high) * 0.5 + up,
+            width: to - from,
+            height: high - low,
+            hash: 0,
+            kind: OpeningKind::Door,
+        });
+    }
+    Some(cut)
+}
+
+/// The lamps, the fires and the solids, which `scripts/hungry_ox/pack.py` writes beside the
+/// meshes. Those of the first two are for the level city and stand in the room.
+const TOLD: &str = include_str!("../../assets/places/hungry_ox.tsv");
+static LEVEL: &[u8] = include_bytes!("../../assets/places/hungry_ox_level.bin");
+static TERRACES: &[u8] = include_bytes!("../../assets/places/hungry_ox_terraces.bin");
+const MAGIC: &[u8] = b"HUNGRYO1";
+
+/// The numbers after a word, of every line that begins with it.
+fn told(what: &str) -> impl Iterator<Item = Vec<f32>> + '_ {
+    let lines = TOLD.lines().map(|line| line.split('\t'));
+    let lines = lines.filter_map(move |mut line| (line.next() == Some(what)).then_some(line));
+    lines.map(|line| line.map(|n| n.parse().unwrap()).collect())
+}
+
+/// The outline in the plan of the city, the foot and the top over the floor of the house.
+fn solids(climbs: bool) -> impl Iterator<Item = (Vec<[f32; 2]>, f32, f32)> {
+    let which = if climbs { "terraces" } else { "level" };
+    told(which).map(|numbers| {
+        let ring = numbers[2..].chunks_exact(2);
+        let ring = ring.map(|p| [CORNER.x + p[0], CORNER.y + p[1]]);
+        (ring.collect(), numbers[0], numbers[1])
+    })
+}
+
+/// The solids of the house with the room in it, in place of the plain one. Says whether this is
+/// that house.
+pub(super) fn add_solids(
+    world: &mut CollisionWorld,
+    building: &Building,
+    [bottom, top]: [f32; 2],
+    climbs: bool,
+) -> bool {
+    if building.id != HOUSE {
+        return false;
+    }
+    for (ring, low, high) in solids(climbs) {
+        world.add_convex_prism(&ring, low.max(bottom), high);
+    }
+    let up = if climbs { RISE } else { 0.0 };
+    add_footprint_colliders(world, &building.polygon, CEILING + up, top);
+    true
+}
+
+/// How high over the street the rain ends, and on what.
+pub(crate) fn roof(x: f32, z: f32) -> Option<(f32, CoverMaterial)> {
+    let at = own(vec2(x, z));
+    if at.cmpge(Vec2::ZERO).all() && at.cmple(SIZE).all() {
+        // As the plan has it for a house of three storeys.
+        return Some((12.85, CoverMaterial::Tile));
+    }
+    let over = at.y - SIZE.y;
+    let lane = (LANE[0]..=LANE[1]).contains(&at.x) && over > 0.0 && over < across(at.x);
+    lane.then_some((LANE_ROOF, CoverMaterial::Timber))
+}
+
+/// How far it is from the wall to the warehouse on the other side of the lane.
+fn across(along: f32) -> f32 {
+    3.719 - 0.1227 * (SIZE.x - along)
+}
+
+/// Is this in the room or the passage? The height is over the street.
+pub(crate) fn within(at: Vec3) -> bool {
+    let plan = own(at.xz());
+    // The soil under the house lies up to a metre lower than its floor.
+    at.y < 4.8 && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
+}
+
+// ------------------------------------------------------------------ what is drawn
+
+/// What is only drawn when somebody can see it.
+#[derive(Component)]
+struct Within;
+
+/// The surfaces that have the colour of the sky.
+#[derive(Resource)]
+struct Skylit(Vec<Handle<StandardMaterial>>);
+
+pub(super) fn install(app: &mut App) {
+    app.add_systems(
+        Update,
+        (
+            leave_out_the_room,
+            (follow_the_sky, fire::burn).after(leave_out_the_room),
+        ),
+    );
+}
+
+/// The corners of what is within have their light, and it goes down to nearly nothing. In the
+/// file is its root, so that there are steps enough in the dark.
+fn lit([r, g, b, _]: [f32; 4]) -> [f32; 4] {
+    let light = |c: f32| c * c * 0.25;
+    [light(r), light(g), light(b), 1.0]
+}
+
+pub(super) fn furnish(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    palette: &mut Assets<StandardMaterial>,
+    assets: &AssetServer,
+    chandlery: &wickmarket::Stuff,
+    trial: Option<&View>,
+) {
+    let lift = trial.map_or(0.0, |view| view.town_lift(HOUSE));
+    let place = Transform::from_xyz(CORNER.x, lift, CORNER.y);
+    let bytes = if trial.is_some() { TERRACES } else { LEVEL };
+    let pack = pack::read(bytes, MAGIC, "hungry_ox_*.bin");
+    let mut skylit = Vec::new();
+    for Batch {
+        name,
+        mut mesh,
+        tangents,
+    } in pack.batches
+    {
+        if let Some(what) = name.strip_prefix("out ") {
+            let (material, title) = match what {
+                "oak" => (&chandlery.oak, "Hungry Ox roof over the lane"),
+                "iron" => (&chandlery.iron, "Hungry Ox lanterns"),
+                "ston" => (&chandlery.stone, "Hungry Ox flags at the door"),
+                other => panic!("no material for {other}"),
+            };
+            let mesh = mesh.into_mesh();
+            let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
+            let mut batch = commands.spawn((
+                Name::new(title),
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material.clone()),
+                place,
+            ));
+            if what != "oak" {
+                batch.insert(NotShadowCaster);
+            }
+            continue;
+        }
+        for colour in &mut mesh.colors {
+            *colour = lit(*colour);
+        }
+        let sky = name.starts_with('+');
+        let (picture, title) = match name.trim_start_matches('+') {
+            "oak" => (Some("textures/coswald_oak.ktx2"), "oak"),
+            "stone" => (Some("textures/coswald_stone.ktx2"), "stone"),
+            "plaster" => (Some("textures/wickmarket_plaster.ktx2"), "plaster"),
+            "plain" => (None, "ware"),
+            "glow" => (None, "embers and lanterns"),
+            "flame" => (None, "candle flames"),
+            other => panic!("no material for {other}"),
+        };
+        // Rushes, cloaks and flames are seen from both sides.
+        let thin = picture.is_none();
+        let material = palette.add(StandardMaterial {
+            base_color: if sky { Color::BLACK } else { Color::WHITE },
+            base_color_texture: picture.map(|path| load_repeating_texture(assets, path)),
+            unlit: true,
+            alpha_mode: if sky || name == "flame" {
+                AlphaMode::Add
+            } else {
+                AlphaMode::Opaque
+            },
+            // The light of the sky lies on the same faces.
+            depth_bias: if sky { 1.0 } else { 0.0 },
+            double_sided: thin,
+            cull_mode: (!thin).then_some(bevy::render::render_resource::Face::Back),
+            ..default()
+        });
+        if sky {
+            skylit.push(material.clone());
+        }
+        let of = if sky { "Daylight on the" } else { "The" };
+        commands.spawn((
+            Name::new(format!("{of} {title} of the Hungry Ox")),
+            Within,
+            Mesh3d(meshes.add(mesh.into_mesh())),
+            MeshMaterial3d(material),
+            place,
+            NotShadowCaster,
+        ));
+    }
+    commands.insert_resource(Skylit(skylit));
+
+    let up = Vec3::Y * if trial.is_some() { RISE } else { 0.0 };
+    fire::light(commands, meshes, palette, place, up);
+    for lamp in told("light") {
+        // For those who stand in the lane. What is within has its light already.
+        commands.spawn((
+            Name::new("Hungry Ox lantern light"),
+            PointLight {
+                color: Color::linear_rgb(1.0, 0.66, 0.34),
+                intensity: lamp[3],
+                range: 6.0,
+                radius: 0.06,
+                shadow_maps_enabled: false,
+                contact_shadows_enabled: false,
+                ..default()
+            },
+            Transform::from_translation(place.translation + vec3(lamp[0], lamp[1], lamp[2]) + up),
+        ));
+    }
+}
+
+/// How wide the widest of the holes stands to an eye out here, as an angle. The eye is along the
+/// front and into the house. Within the plan, and over it, all of the room counts as seen.
+fn glimpse(eye: Vec2) -> f32 {
+    if eye.cmpge(Vec2::ZERO).all() && eye.cmple(SIZE).all() {
+        return std::f32::consts::PI;
+    }
+    let wide = |hole: &Hole| {
+        let (out, along) = match hole.edge {
+            0 => (-eye.y, eye.x),
+            1 => (eye.x - SIZE.x, eye.y),
+            _ => (eye.y - SIZE.y, SIZE.x - eye.x),
+        };
+        if out <= 0.0 {
+            return 0.0;
+        }
+        // The edges of the wall within, seen against the plane of the front.
+        let [from, to] = hole.along;
+        let seen = |edge: f32| edge + (along - edge) * WALL / (out + WALL);
+        let gap = to.min(seen(to)) - from.max(seen(from));
+        let aside = along - (from + to) * 0.5;
+        gap.max(0.0) * out / (out * out + aside * aside)
+    };
+    HOLES.iter().map(wide).fold(0.0, f32::max)
+}
+
+/// Six pixels on a screen of 1080 lines.
+const LEAST: f32 = 0.008;
+
+fn leave_out_the_room(
+    camera: Query<&GlobalTransform, With<PlayerCamera>>,
+    mut room: Query<&mut Visibility, With<Within>>,
+) {
+    let Ok(camera) = camera.single() else {
+        return;
+    };
+    let seen = glimpse(own(camera.translation().xz())) >= LEAST;
+    for mut visibility in &mut room {
+        visibility.set_if_neq(if seen {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+/// What the camera makes of a white wall in the shade, for each cd/m² of the shade. Measured in
+/// pictures of the game, a little under what the light of the surroundings gives on a flat wall.
+const SHADE: f32 = 0.40 / 8_558.0;
+/// The same for what the street throws in while the sun is on it.
+const THROWN_IN: LinearRgba = LinearRgba::rgb(1.25, 1.15, 0.98);
+
+/// The light of the sky and the street on a wall just outside.
+fn sky(ambient: &GlobalAmbientLight, sun: f32) -> LinearRgba {
+    let shade = ambient.color.to_linear() * (ambient.brightness * SHADE);
+    (shade + THROWN_IN * sun).with_alpha(1.0)
+}
+
+fn follow_the_sky(
+    ambient: Option<Res<GlobalAmbientLight>>,
+    sun: Query<&DirectionalLight, With<Sun>>,
+    skylit: Option<Res<Skylit>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    room: Query<&Visibility, With<Within>>,
+    mut last: Local<Option<LinearRgba>>,
+) {
+    let (Some(ambient), Some(skylit), Some(mut materials)) = (ambient, skylit, materials) else {
+        return;
+    };
+    if room.iter().all(|seen| *seen == Visibility::Hidden) {
+        return;
+    }
+    // The moon is the same lamp, with up to a sixth of the strength of the sun, and throws in
+    // nothing: `weather/render/moon.rs`.
+    let sun = sun.single().map_or(0.0, |sun| sun.illuminance);
+    let sun = ((sun / lux::RAW_SUNLIGHT - 0.17) / 0.83).clamp(0.0, 1.0);
+    let now = sky(&ambient, sun);
+    // In steps that nobody sees, so that the materials are not made anew with every frame.
+    let near = |old: LinearRgba| {
+        let off = (now.to_vec4() - old.to_vec4()).abs().max_element();
+        off < 0.01 * now.to_vec4().truncate().max_element()
+    };
+    if last.is_some_and(near) {
+        return;
+    }
+    for material in &skylit.0 {
+        if let Some(mut material) = materials.get_mut(material) {
+            material.base_color = now.into();
+        }
+    }
+    *last = Some(now);
+}

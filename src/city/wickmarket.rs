@@ -221,14 +221,14 @@ fn burn(
 /// The surfaces of this square. The oak and the dressed stone are those of Coswald's Yard, and
 /// the rubble is that of the Ilvane.
 pub(super) struct Stuff {
-    oak: Handle<StandardMaterial>,
+    pub(super) oak: Handle<StandardMaterial>,
     plaster: Handle<StandardMaterial>,
-    stone: Handle<StandardMaterial>,
+    pub(super) stone: Handle<StandardMaterial>,
     rubble: Handle<StandardMaterial>,
     tile: Handle<StandardMaterial>,
     wicker: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
-    iron: Handle<StandardMaterial>,
+    pub(super) iron: Handle<StandardMaterial>,
     pane: Handle<StandardMaterial>,
     lit: Handle<StandardMaterial>,
     ember: Handle<StandardMaterial>,
