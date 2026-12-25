@@ -162,6 +162,23 @@ fn the_shapes_change_places_where_no_part_is_near() {
     assert!(near.use_aabb && far.use_aabb && near.is_abrupt() && far.is_abrupt());
     assert_eq!(near.end_margin, far.start_margin);
 
+    // But one that fades out later goes by its place, as those dots do: so does the woodwork
+    // of a tile that has houses in one corner only.
+    let corner = Aabb::from_min_max(Vec3::new(20.0, 0.0, 20.0), Vec3::new(64.0, 20.0, 64.0));
+    let fading = VisibilityRange {
+        start_margin: 0.0..0.0,
+        end_margin: 430.0..490.0,
+        use_aabb: true,
+    };
+    let [near, far] = change(&at(Vec3::ZERO), &corner, Some(&fading), Cut::Things).unwrap();
+    assert!(!near.use_aabb && !far.use_aabb && !near.is_abrupt());
+    assert_eq!(near.end_margin, far.start_margin);
+    assert_eq!(far.end_margin, 430.0..490.0);
+    let reach = Vec3::new(64.0, 20.0, 64.0).length();
+    assert!((NEAR_M..NEAR_M + 5.0).contains(&(near.end_margin.start - reach)));
+    let [near, _] = change(&at(Vec3::ZERO), &corner, None, Cut::Things).unwrap();
+    assert!(near.use_aabb && near.is_abrupt());
+
     // What is seen up to somewhere is seen as far as before, and what has a shape of its own for
     // far away or is gone by then is left alone.
     let until = |start: f32| VisibilityRange {
@@ -399,13 +416,13 @@ const MEASURED: [(&str, Vec2, [f32; 2], usize); 2] = [
         "Wickmarket",
         Vec2::new(-17.4, 262.0),
         [0.0, -4.0],
-        3_300_000,
+        3_230_000,
     ),
     (
         "The Cut",
         Vec2::new(-215.5, -166.0),
         [180.0, 7.0],
-        2_400_000,
+        2_320_000,
     ),
 ];
 
