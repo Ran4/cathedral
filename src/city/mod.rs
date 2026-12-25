@@ -589,7 +589,13 @@ fn build_city(
         city_materials.stall_goods.clone(),
         trial,
     );
-    bread_awning::spawn(&mut commands, &mut meshes, &city_materials, trial);
+    bread_awning::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &chandlery.oak,
+        trial,
+    );
     pillory::spawn(
         &mut commands,
         &mut meshes,
