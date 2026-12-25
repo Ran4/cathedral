@@ -108,6 +108,10 @@ const BARE_M: f32 = 2.9;
 /// The course of stone under the plaster ends this far inside what a gate or a stall covers of the
 /// wall, so that their frames hide its ends.
 const COURSE_IN_M: f32 = 0.25;
+/// So much of the wall a great gate and one of the others cover, from the ground up. A stall covers
+/// less.
+const GREAT_GATE_M: f32 = 3.7;
+const GATE_M: f32 = 3.0;
 /// The picture of these tiles is lighter than that of the roofs of the city. Times this and the
 /// colour of the roof behind, one goes on from the other.
 const TILES: [f32; 3] = [0.361, 0.382, 0.343];
@@ -423,6 +427,66 @@ pub(super) fn cut(
     cut
 }
 
+/// The stones round a gate before the wall of a house. Over `foot` they are half an ellipse.
+pub(super) struct Gate {
+    /// The wall, and how far along it the middle of the gate is.
+    pub edge: usize,
+    along: f32,
+    half: f32,
+    /// Over the floor of the house.
+    foot: f32,
+    rise: f32,
+}
+
+impl Gate {
+    /// How high the stones reach at a place along the wall, if they reach it.
+    pub(super) fn top(&self, along: f32) -> Option<f32> {
+        let x = (along - self.along) / self.half;
+        (x.abs() < 1.0).then(|| self.foot + self.rise * (1.0 - x * x).sqrt())
+    }
+
+    /// From where to where along the wall there are stones at a height, if there are any.
+    pub(super) fn sides(&self, y: f32) -> Option<[f32; 2]> {
+        let y = ((y - self.foot) / self.rise).max(0.0);
+        let half = self.half * (1.0 - y * y).max(0.0).sqrt();
+        (y < 1.0).then_some([self.along - half, self.along + half])
+    }
+}
+
+/// The gates of stone before the wall of a house. A high one reaches up among the timbers.
+pub(super) fn gates(building: &Building, trial: Option<&View>) -> Vec<Gate> {
+    let city = city(&building.id, trial);
+    let mut gates = Vec::new();
+    for wall in &walls(building) {
+        let fronts = wall.fronts.iter();
+        for front in fronts.filter(|front| front.cities & city != 0) {
+            for &[from, to, low, high] in &front.covered {
+                // What a gate covers of the wall tells its size (`below` in
+                // `scripts/tally/fronts.py`): half the breadth of the way through, how high
+                // its arch begins and how much it rises.
+                let near = |of: f32| (high - low - of).abs() < 0.01;
+                let [half, foot, rise] = if near(GREAT_GATE_M) {
+                    [1.42, 1.85, 1.35]
+                } else if near(GATE_M) {
+                    let half = (to - from) * 0.5 - 0.35;
+                    [half, 1.62, half * 0.92]
+                } else {
+                    continue;
+                };
+                let stones = 0.29 * half / 1.05;
+                gates.push(Gate {
+                    edge: wall.edge,
+                    along: wall.along(front.place((from + to) * 0.5, 0.0)),
+                    half: half + stones,
+                    foot: low - 0.04 + foot,
+                    rise: rise + stones,
+                });
+            }
+        }
+    }
+    gates
+}
+
 /// The openings of a house, and the hole in its wall that the storeys of its front fill from side
 /// to side. Only the wall and its timbers are built from this: a hole has no frame and no glass.
 pub(super) fn open(
@@ -662,6 +726,28 @@ fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
     })
 }
 
+/// The boards between the joists of a storey, over the wall below it. They see so little of the sky
+/// that the files have them all but black, and at noon there was a black wedge over each wall.
+const BETWEEN_JOISTS: [f32; 3] = [0.42, 0.29, 0.18];
+
+/// Give those boards their colour. In the dark mesh of a piece they are the long strips as high as
+/// a joist: what lies in the shops is short, and what is behind the gates is higher. Five strips
+/// behind planks are as high, and only show in the cracks.
+fn brown_between_joists(dark: &mut MeshData) {
+    let at = |k: u32| Vec3::from(dark.positions[k as usize]);
+    let black = |k: &u32| dark.colors[*k as usize][..3].iter().all(|c| *c < 0.1);
+    let strips = dark.indices.chunks_exact(3).filter(|face| {
+        let [a, b, c] = [at(face[0]), at(face[1]), at(face[2])];
+        let size = a.max(b).max(c) - a.min(b).min(c);
+        (0.2..0.3).contains(&size.y) && size.xz().length() > 0.6 && face.iter().all(black)
+    });
+    // Two faces of a strip share corners, so all are found before any has its colour.
+    let corners: Vec<u32> = strips.flatten().copied().collect();
+    for k in corners {
+        dark.colors[k as usize][..3].copy_from_slice(&BETWEEN_JOISTS);
+    }
+}
+
 /// The meshes of the fronts of a street, with their corners at the height of their houses.
 fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length> {
     let Fronts {
@@ -693,9 +779,12 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         for (simple, batch) in near.chain(simple) {
             let Batch {
                 name,
-                mesh,
+                mut mesh,
                 tangents,
             } = batch;
+            if name == "dark" && !simple {
+                brown_between_joists(&mut mesh);
+            }
             // The tiles go on from the roof of the house, and the stones are those of its foot.
             let dye = match name {
                 "tile" => [0, 1, 2].map(|k| look.roof[k] * TILES[k]),

@@ -303,7 +303,8 @@ class Framer(Carpenter):
         self.timber(s.at(*a, d), s.at(*b, d), wide, deep, base, s.out, inset=0.4)
 
     def dark(self, s, u, y, d, tone=NIGHT * 0.5):
-        """What lies behind boards and between beams, where one would else see the wall of the house."""
+        """What lies behind boards and between beams, where one would else see the wall of the house.
+        `fronts.rs` makes what is between the joists brown (`brown_between_joists`)."""
         k = self.k
         k.dark.brush = tone
         k.dark.quad(s.at(u[0], y[0], d), s.at(u[1], y[0], d), s.at(u[1], y[1], d), s.at(u[0], y[1], d), normal=s.out)
