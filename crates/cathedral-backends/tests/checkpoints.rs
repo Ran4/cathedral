@@ -7880,3 +7880,6 @@ mod new_ground;
 
 #[path = "checkpoints/ox_room.rs"]
 mod ox_room;
+
+#[path = "checkpoints/rain_work.rs"]
+mod rain_work;

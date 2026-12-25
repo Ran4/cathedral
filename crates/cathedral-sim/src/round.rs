@@ -8541,6 +8541,8 @@ fn choose_weather_shelter(
     office: Office,
     release_threshold: f64,
 ) -> Option<WeatherShelterIntent> {
+    let snap = |at: Vec3| nav.on_layer(at).or_else(|| nav.nearest_node(at.x, at.z));
+    let start = snap(position)?;
     let mut best: Option<(f64, WeatherShelterIntent)> = None;
     for (index, shelter) in world.shelters.shelters().iter().enumerate() {
         if shelter.access != ShelterAccess::Public
@@ -8549,6 +8551,13 @@ fn choose_weather_shelter(
         {
             continue;
         }
+        // Most roofs of the city are too far off, and that is soon known. Only for the few that
+        // are not does one look who stands there.
+        let goal = snap(nav.node_point(shelter.route_node));
+        let way = goal.and_then(|goal| nav.route_nodes_within(start, goal, SHELTER_SEEK_RADIUS_M));
+        let Some(route) = way else {
+            continue;
+        };
         let kept = round.keeps_dry(world, &shelter.id);
         let hers = kept && id.as_str() == pie_basket::IDONEA;
         let refined = world.shelters.waiting_ground(index).is_some();
@@ -8564,6 +8573,7 @@ fn choose_weather_shelter(
                 continue;
             }
         } else {
+            crate::work::count(|work| work.heads += world.characters.len() as u64);
             let occupants_here = world
                 .characters
                 .iter()
@@ -8586,12 +8596,6 @@ fn choose_weather_shelter(
             if taken >= shelter.capacity {
                 continue;
             }
-        }
-        let Some(route) = nav.route_between(position, nav.node_point(shelter.route_node)) else {
-            continue;
-        };
-        if route.length_m > SHELTER_SEEK_RADIUS_M {
-            continue;
         }
         let target = if refined {
             waiting::candidate(round, world, nav, id, index)
