@@ -360,6 +360,25 @@ pub(crate) fn rehome(dogs: &mut [Dog], nav: &NavData) {
     }
 }
 
+/// After a bake of the streets. Nothing looks at the ground under a dog that has set off, so one
+/// whose way leads through something new forgets where it was going. One that stands in it begins
+/// at home.
+pub(crate) fn step_aside(dogs: &mut [Dog], nav: &NavData) {
+    let home = seed_pack(nav);
+    for dog in dogs {
+        let ends = dog.path.iter().copied();
+        let starts = std::iter::once(dog.position_m).chain(ends.clone());
+        if !nav.segment_walkable_exact(dog.position_m, dog.position_m) {
+            if let Some(home) = home.iter().find(|home| home.id == dog.id) {
+                *dog = home.clone();
+            }
+        } else if !starts.zip(ends).all(|(a, b)| nav.segment_walkable_exact(a, b)) {
+            dog.path.clear();
+            dog.speed = 0.0;
+        }
+    }
+}
+
 /// Advance every dog by `dt` (one movement slice). Returns whether any pose
 /// changed — the engine's cue to republish the hot channel.
 ///

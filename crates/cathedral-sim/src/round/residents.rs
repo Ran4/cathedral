@@ -5,8 +5,9 @@ use crate::{
     crowd::GeneratedRoutine,
     nav::{
         LocalPathBudget,
-        residents::{SpotReservations, StandingSpot},
+        residents::{ResidentPatch, ResidentPlaces, SpotReservations, StandingSpot},
     },
+    weather::ShelterMap,
 };
 
 pub const DWELL_MIN_SECONDS: f64 = 45.0;
@@ -266,9 +267,9 @@ impl Round {
     }
 }
 
-pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: WorldTime, now: f64) {
-    let places = nav.resident_places();
-    let index: BTreeMap<&str, (usize, usize)> = places
+/// The row of its patch and its own row there, for every spot by its name.
+fn rows(places: &ResidentPlaces) -> BTreeMap<&str, (usize, usize)> {
+    places
         .patches
         .iter()
         .enumerate()
@@ -279,18 +280,21 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
                 .enumerate()
                 .map(move |(s, spot)| (spot.id.as_str(), (p, s)))
         })
-        .collect();
-    let mut residents = Residents {
-        reservations: SpotReservations::new(places),
-        ..Residents::default()
-    };
-    for (p, patch) in places.patches.iter().enumerate() {
-        let candidates = places
+        .collect()
+}
+
+/// For every patch the spots under a roof near it, each with the row of its shelter.
+fn local_shelters(
+    places: &ResidentPlaces,
+    shelters: &ShelterMap,
+) -> BTreeMap<usize, Vec<(usize, usize)>> {
+    let near = |patch: &ResidentPatch| {
+        places
             .shelter_spots
             .iter()
             .enumerate()
             .filter_map(|(slot, s)| {
-                let index = world.shelters.shelters().iter().position(|shelter| {
+                let index = shelters.shelters().iter().position(|shelter| {
                     shelter.id == s.shelter
                         && shelter.access == ShelterAccess::Public
                         && shelter.contains(s.spot.position())
@@ -298,9 +302,90 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
                 (patch.spots[0].position().distance(s.spot.position()) <= 30.0)
                     .then_some((slot, index))
             })
-            .collect();
-        residents.local_shelters.insert(p, candidates);
+            .collect()
+    };
+    places.patches.iter().map(near).enumerate().collect()
+}
+
+/// Give everybody in a save from before a bake their place again. The save has the rows of the
+/// patches and the spots as they were then, and the names of the spots, which are the same.
+/// Whoever had a spot that is gone gets the nearest that nobody has.
+pub(super) fn find_again(round: &mut Round, world: &mut World, nav: &NavData) {
+    let places = nav.resident_places();
+    let rows = rows(places);
+    let spot = |(p, s): (usize, usize)| &places.patches[p].spots[s];
+    let mut residents = std::mem::take(&mut round.residents);
+    residents.reservations = SpotReservations::new(places);
+    residents.local_shelters = local_shelters(places, &world.shelters);
+    residents.optional.clear();
+    residents.departing.clear();
+
+    let mut found: BTreeMap<ActorId, (usize, usize)> = BTreeMap::new();
+    for id in residents.people.keys() {
+        let lore = world.characters[id].lore();
+        if let Some(GeneratedRoutine::Resident { spot, .. }) =
+            lore.and_then(|l| l.generated_routine.as_ref())
+            && let Some(&at) = rows.get(spot.as_str())
+        {
+            found.insert(id.clone(), at);
+        }
     }
+    let mut taken: BTreeSet<(usize, usize)> = found.values().copied().collect();
+    for id in residents.people.keys() {
+        if found.contains_key(id) {
+            continue;
+        }
+        let from = world.characters[id].position_m();
+        let away = |at: (usize, usize)| spot(at).position().distance(from);
+        let free = rows.values().copied().filter(|at| !taken.contains(at));
+        let Some(at) = free.min_by(|a, b| away(*a).total_cmp(&away(*b)).then(a.cmp(b))) else {
+            continue;
+        };
+        taken.insert(at);
+        found.insert(id.clone(), at);
+        let held = world.custody.holds(id);
+        let character = world.characters.get_mut(id).unwrap();
+        if let Some(lore) = &mut character.sheet.lore {
+            lore.generated_routine = Some(GeneratedRoutine::Resident {
+                patch: places.patches[at.0].id.clone(),
+                spot: spot(at).id.clone(),
+            });
+        }
+        if !held && !nav.segment_walkable_exact(from, from) {
+            character.state.position_m = spot(at).position();
+        }
+        if let Some(person) = round.people.get_mut(id) {
+            person.base = spot(at).position();
+        }
+    }
+
+    residents.people.retain(|id, _| found.contains_key(id));
+    residents.order.retain(|id| found.contains_key(id));
+    for (id, r) in &mut residents.people {
+        (r.patch, r.preferred_spot) = found[id];
+        (r.target, r.weather) = (None, None);
+        let at = world.characters[id].position_m();
+        let spots = &places.patches[r.patch].spots;
+        let here = spots.iter().position(|spot| spot.contains(at));
+        r.spot = here.filter(|&s| residents.reservations.occupy(id, &spots[s].id, at));
+        let stays = matches!(r.phase, ResidentPhase::Lingering | ResidentPhase::Resting);
+        if r.spot.is_none() || !stays {
+            // It is looked after as when a talk has ended: they take the spot under them, or walk
+            // back to one of their own.
+            r.phase = ResidentPhase::Interrupted;
+        }
+    }
+    round.residents = residents;
+}
+
+pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: WorldTime, now: f64) {
+    let places = nav.resident_places();
+    let index = rows(places);
+    let mut residents = Residents {
+        reservations: SpotReservations::new(places),
+        local_shelters: local_shelters(places, &world.shelters),
+        ..Residents::default()
+    };
     for (id, person) in &mut round.people {
         let character = world.characters.get_mut(id).unwrap();
         let Some(GeneratedRoutine::Resident { patch, spot }) = character

@@ -20,6 +20,15 @@ use crate::{
 /// there are no migrations, so a save of any other version is refused.
 pub const CHECKPOINT_VERSION: u32 = 8;
 
+/// The [`geometry_fingerprint`] of the level city and of the one that climbs, as their streets
+/// were from 2026-12-23 until they were baked anew. A save with one of them is taken in, and
+/// [`crate::Round::stand_on_new_ground`] makes it fit. When the streets are baked again the two
+/// of that time go in here as well. Until the first of those bakes they are the city of today.
+pub(crate) const EARLIER: [(bool, u64); 2] = [
+    (false, 1_941_529_049_057_589_207),
+    (true, 12_185_805_165_568_703_594),
+];
+
 /// One captured simulation: everything a restored engine needs to continue
 /// exactly where this one was.
 #[derive(Clone, Serialize, Deserialize)]
