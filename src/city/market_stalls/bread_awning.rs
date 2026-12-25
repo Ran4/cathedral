@@ -62,7 +62,7 @@ pub(super) fn poles() -> MeshData {
         .into_iter()
         .enumerate()
     {
-        let foot = vec3(x * (HALF.x - 0.05), 0., z * (HALF.y - 0.05));
+        let first = wood.positions.len();
         let height = EAVE + RAISE + 0.09;
         // It bends a finger's breadth, tapers, and is nowhere quite as thick as elsewhere.
         let turn = n as f32 * 1.7;
@@ -70,7 +70,7 @@ pub(super) fn poles() -> MeshData {
             let bend = vec2((t * 4.1 + turn).sin(), (t * 3.3 + turn * 2.3).cos());
             let bend = bend * 0.016 * (t * TAU * 0.5).sin();
             let half = (0.050 - 0.010 * t) * (1. + 0.05 * (t * 9. + turn).sin());
-            (foot + vec3(bend.x, t * height, bend.y), half, half * 0.3)
+            (vec3(bend.x, t * height, bend.y), half, half * 0.3)
         };
         // Up the face, also where that leans.
         let up = |out: Vec3| out.cross(Vec3::Y).cross(out).normalize();
@@ -83,7 +83,7 @@ pub(super) fn poles() -> MeshData {
         course(&mut wood, [head, point], up);
         // A block round the foot keeps it from sinking between the stones.
         wood.set_brush(OAK.map(|c| c * 0.8));
-        let block = |y: f32, half: f32| (foot + Vec3::Y * y, half, 0.012);
+        let block = |y: f32, half: f32| (Vec3::Y * y, half, 0.012);
         course(&mut wood, [block(-0.04, 0.082), block(0.13, 0.078)], up);
         course(&mut wood, [block(0.13, 0.078), block(0.15, 0.035)], up);
         // The rope that holds the corner of the sheet goes round it below the hem.
@@ -99,10 +99,14 @@ pub(super) fn poles() -> MeshData {
             course(&mut wood, [under, belly], round);
             course(&mut wood, [belly, over], round);
         }
-    }
-    // A young tree has a finer grain than the oaks in the houses, and one stands close to it.
-    for uv in &mut wood.uvs {
-        *uv = uv.map(|c| c * 2.);
+        // Only now does it go to its corner. Far from the middle of the mesh the picture would
+        // jump aside from one course to the next. A young tree has a finer grain than the oaks
+        // in the houses, and each has its own.
+        let foot = vec3(x * (HALF.x - 0.05), 0., z * (HALF.y - 0.05));
+        place(&mut wood, first, foot, Quat::IDENTITY);
+        for uv in &mut wood.uvs[first..] {
+            *uv = uv.map(|c| c * 2. + 0.37 * n as f32);
+        }
     }
     // The street has splashed up on them.
     for (color, at) in wood.colors.iter_mut().zip(&wood.positions) {
