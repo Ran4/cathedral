@@ -607,6 +607,9 @@ vsync off; see `features/performance_improvements/findings.md`),
 that climbs; `config.ron: city` for one run. The level one has its saves in `saves`,
 the other in `saves/terraces`; `scripts/provspel/prova.sh` takes a built game up and
 down the great stair on foot),
+`CATHEDRAL_WHOLE_SHADOWS=1` (within the cathedral, draw into the shadow maps also what casts
+no shadow in sight, for measuring and for laying two pictures side by side; `sun` or `lamps`
+for those alone),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions

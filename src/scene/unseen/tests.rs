@@ -1,0 +1,473 @@
+use super::*;
+use crate::{
+    city::cathedral::inside,
+    scene::{
+        ALTAR_SPOT,
+        nave::{CROWN_RANGE, CROWNS},
+        sun_cascades,
+    },
+};
+use bevy::{
+    camera::{CameraProjection, primitives::Aabb, visibility::CascadesVisibleEntities},
+    light::{
+        DirectionalLightShadowMap, cascade::build_directional_light_cascades,
+        check_dir_light_mesh_visibility, update_directional_light_frusta,
+        update_point_light_frusta,
+    },
+    mesh::VertexAttributeValues,
+};
+
+const TURNS: [f32; 6] = [0.0, 50.0, 90.0, 150.0, 180.0, 262.0];
+/// Noon, the afternoon, and the last of the sun, seen from the church.
+const SUNS: [Vec3; 3] = [
+    vec3(-0.02, 0.94, 0.35),
+    vec3(-0.89, 0.45, -0.08),
+    vec3(-0.98, 0.13, -0.15),
+];
+
+fn camera(eye: Vec3, turn: f32, up: f32) -> (GlobalTransform, Projection) {
+    let turned = Quat::from_euler(EulerRot::YXZ, turn.to_radians(), up.to_radians(), 0.0);
+    let pose = Transform::from_translation(eye).with_rotation(turned);
+    let lens = PerspectiveProjection {
+        near: 0.05,
+        far: 2_500.0,
+        fov: 70.0_f32.to_radians(),
+        aspect_ratio: 16.0 / 9.0,
+        ..default()
+    };
+    (pose.into(), Projection::Perspective(lens))
+}
+
+fn forget_the_town(mut sight: ResMut<InSight>) {
+    sight.0.as_mut().unwrap().pop();
+}
+
+/// What of the sun's shadows is drawn.
+#[derive(Clone, Copy, PartialEq)]
+enum Drawn {
+    Whole,
+    Spared,
+    /// As if there were no door.
+    WithoutTheTown,
+}
+
+/// The church lies this much higher than in its own coordinates; `eye` is in those.
+fn under_the_sun(
+    lift: f32,
+    (eye, turn, up): (Vec3, f32, f32),
+    sun: Vec3,
+    drawn: Drawn,
+) -> (App, [Entity; 2]) {
+    let mut app = App::new();
+    app.insert_resource(DirectionalLightShadowMap { size: 4096 })
+        .init_resource::<InSight>();
+    let bounds = (
+        build_directional_light_cascades,
+        update_directional_light_frusta,
+    );
+    app.add_systems(PreUpdate, bounds.chain())
+        .add_systems(PostUpdate, check_dir_light_mesh_visibility);
+    match drawn {
+        Drawn::Whole => &mut app,
+        Drawn::Spared => app.add_systems(Update, (look_around, spare_the_sun).chain()),
+        Drawn::WithoutTheTown => app.add_systems(
+            Update,
+            (look_around, forget_the_town, spare_the_sun).chain(),
+        ),
+    };
+    let world = app.world_mut();
+    let lift = Vec3::Y * lift;
+    world.spawn((Room, GlobalTransform::from_translation(lift)));
+    let (pose, lens) = camera(eye + lift, turn, up);
+    let frustum = lens.compute_frustum(&pose);
+    let view = world.spawn((PlayerCamera, Camera::default(), lens, frustum));
+    let view = view.id();
+    world.entity_mut(view).insert(pose);
+    let light = Transform::default().looking_to(-sun, Vec3::Y);
+    let light = world.spawn((
+        Sun,
+        DirectionalLight {
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        sun_cascades(),
+        GlobalTransform::from(light),
+        ViewVisibility::VISIBLE,
+    ));
+    let light = light.id();
+    (app, [view, light])
+}
+
+/// Could the eye see this place, for all that is known of the walls?
+fn may_be_seen(eye: Vec3, at: Vec3) -> bool {
+    let inside = |[low, high]: &[Vec3; 2]| at.cmpge(*low).all() && at.cmple(*high).all();
+    let [low, high] = VEIL;
+    let through = eye.lerp(at, (low.z - eye.z) / (at.z - eye.z));
+    ROOM.iter().any(inside)
+        || at.z > low.z
+            && (low.x..high.x).contains(&through.x)
+            && (low.y..high.y).contains(&through.y)
+}
+
+/// How many places in sight there are, and at how many of them something nearer to the sun
+/// could be missing from a map that is read there.
+fn missed(lift: f32, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> [usize; 2] {
+    let (mut app, [view, light]) = under_the_sun(lift, look, sun, drawn);
+    app.update();
+    let world = app.world();
+    let pose = world.get::<GlobalTransform>(view).unwrap();
+    let whole = &world.get::<Cascades>(light).unwrap().cascades[&view];
+    let spared = &world.get::<CascadesFrusta>(light).unwrap().frusta[&view];
+    let config = sun_cascades();
+    let (eye, lift) = (pose.translation(), Vec3::Y * lift);
+    let high = 35.0_f32.to_radians().tan();
+    let mut count = [0; 2];
+    for (across, up) in (-12..=12).flat_map(|x| (-7..=7).map(move |y| (x, y))) {
+        let way = vec3(
+            across as f32 / 12.1 * high * 16.0 / 9.0,
+            up as f32 / 7.1 * high,
+            -1.0,
+        );
+        for deep in [
+            0.6, 3.0, 11.5, 13.9, 25.0, 33.0, 39.0, 70.0, 91.0, 112.0, 180.0, 319.0,
+        ] {
+            let at = pose.transform_point(way * deep);
+            if !may_be_seen(eye - lift, at - lift) {
+                continue;
+            }
+            let mut near = 0.0;
+            for (i, &far) in config.bounds.iter().enumerate() {
+                let read = (near..far).contains(&deep);
+                near = far * (1.0 - config.overlap_proportion);
+                if !read {
+                    continue;
+                }
+                let whole = ViewFrustum::from_clip_from_world(&whole[i].clip_from_world);
+                count[0] += 1;
+                let lost = [0.0, 4.0, 60.0, 500.0].into_iter().any(|before| {
+                    let shades = (at + sun.normalize() * before).extend(1.0);
+                    let holds = |frustum: &ViewFrustum| {
+                        let sides = frustum.half_spaces.iter().enumerate();
+                        sides
+                            .filter(|(side, _)| *side != ViewFrustum::NEAR_PLANE_IDX)
+                            .all(|(_, bound)| bound.normal_d().dot(shades) >= 0.0)
+                    };
+                    holds(&whole) && !holds(&spared[i])
+                });
+                count[1] += usize::from(lost);
+            }
+        }
+    }
+    count
+}
+
+#[test]
+fn no_shadow_of_the_sun_that_is_in_sight_is_missing() {
+    let mut places = 0;
+    for (lift, sun) in [0.0, 30.0]
+        .into_iter()
+        .flat_map(|lift| SUNS.map(|sun| (lift, sun)))
+    {
+        for eye in [
+            vec3(0.0, 1.65, 40.0),
+            vec3(0.0, 1.65, 77.0),
+            vec3(-36.0, 1.65, 10.0),
+            vec3(60.0, 1.65, -20.0),
+            vec3(0.0, 1.65, -95.0),
+            vec3(8.0, 26.0, 60.0),
+        ] {
+            for (turn, up) in TURNS
+                .into_iter()
+                .flat_map(|turn| [(turn, 0.0), (turn, 24.0)])
+            {
+                let [seen, lost] = missed(lift, (eye, turn, up), sun, Drawn::Spared);
+                assert_eq!(lost, 0, "{eye} {turn} {up} {sun} {lift}: of {seen}");
+                places += seen;
+            }
+        }
+    }
+    assert!(places > 500_000, "{places}");
+    // The probe notices when the strip through the door is forgotten.
+    let out = (vec3(0.0, 1.65, 60.0), 180.0, 0.0);
+    let [seen, lost] = missed(30.0, out, SUNS[0], Drawn::WithoutTheTown);
+    assert!(lost > 100, "{lost} of {seen}");
+}
+
+/// How many houses there are in each map, and whether the church is in it.
+fn houses(look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> Vec<(usize, bool)> {
+    let (mut app, [view, light]) = under_the_sun(30.0, look, sun, drawn);
+    let world = app.world_mut();
+    let block = |low: Vec3, high: Vec3| {
+        (
+            Mesh3d::default(),
+            Aabb::from_min_max(low, high),
+            InheritedVisibility::VISIBLE,
+            GlobalTransform::IDENTITY,
+        )
+    };
+    for (x, z) in (-17..17).flat_map(|x| (-20..20).map(move |z| (x, z))) {
+        let low = vec3(x as f32 * 20.0 + 3.0, 0.0, z as f32 * 20.0 + 3.0);
+        let church = low.x.abs() < 85.0 && (-130.0..100.0).contains(&low.z);
+        if !church {
+            world.spawn(block(low, low + vec3(14.0, 14.0, 14.0)));
+        }
+    }
+    let church = block(vec3(-68.0, 30.0, -107.0), vec3(68.0, 112.0, 82.0));
+    let church = world.spawn(church).id();
+    app.update();
+    let drawn = app.world().get::<CascadesVisibleEntities>(light).unwrap();
+    drawn.entities[&view]
+        .iter()
+        .map(|map| {
+            let within = map.entities.contains(&church);
+            (map.entities.len() - usize::from(within), within)
+        })
+        .collect()
+}
+
+#[test]
+fn within_the_church_hardly_a_house_is_drawn_into_the_shadows() {
+    let to_the_altar = (vec3(0.0, 1.65, 40.0), 0.0, 8.0);
+    let whole = houses(to_the_altar, SUNS[0], Drawn::Whole);
+    let spared = houses(to_the_altar, SUNS[0], Drawn::Spared);
+    assert!(whole[3].0 > 1_000, "{whole:?}");
+    let sum = |maps: &[(usize, bool)]| maps.iter().map(|map| map.0).sum::<usize>();
+    assert!(sum(&spared) * 20 < sum(&whole), "{spared:?} of {whole:?}");
+    // The church is there wherever it shades what is seen, as before.
+    assert!(spared.iter().all(|map| map.1), "{spared:?}");
+    // The wall of the aisle ends the view before the last map begins.
+    let aside = houses((to_the_altar.0, 90.0, 0.0), SUNS[0], Drawn::Spared);
+    assert_eq!(aside[3], (0, false), "{aside:?}");
+    // Through the door the houses are there again, though not those behind the church.
+    let out = (vec3(0.0, 1.65, 70.0), 180.0, 0.0);
+    let [through, all] = [Drawn::Spared, Drawn::Whole].map(|drawn| houses(out, SUNS[0], drawn));
+    assert!(
+        through[3].0 > 30 && through[3].0 < all[3].0,
+        "{through:?} {all:?}"
+    );
+
+    // And from outside, on the square and over the vaults, nothing has changed.
+    for eye in [vec3(0.0, 1.65, 110.0), vec3(-41.5, 16.0, -80.0)] {
+        let look = (eye, 180.0, 0.0);
+        let [spared, whole] = [Drawn::Spared, Drawn::Whole].map(|d| houses(look, SUNS[1], d));
+        assert_eq!(spared, whole, "{eye}");
+    }
+}
+
+/// The sides of the first crown that are drawn from here, and whether the light of the altar is.
+/// Every place in sight that stands in the light of the crown has to be on one of them.
+fn lamps(eye: Vec3, turn: f32) -> (usize, bool) {
+    let lift = Vec3::Y * 30.0;
+    let mut app = App::new();
+    app.init_resource::<InSight>()
+        .add_systems(PreUpdate, update_point_light_frusta)
+        .add_systems(Update, (look_around, spare_the_lamps).chain());
+    let world = app.world_mut();
+    let thing = world.spawn_empty().id();
+    world.spawn((Room, GlobalTransform::from_translation(lift)));
+    let (pose, lens) = camera(eye + lift, turn, 5.0);
+    let frustum = lens.compute_frustum(&pose);
+    let view = world.spawn((PlayerCamera, frustum)).id();
+    world.entity_mut(view).insert(pose);
+    let gate = || InteriorShadowLight {
+        enable_within_m: 130.0,
+    };
+    let mut things = CubemapVisibleEntities::default();
+    for side in things.iter_mut() {
+        side.entities.push(thing);
+    }
+    let middle = vec3(0.0, 17.2, CROWNS[0]) + lift;
+    let crown = PointLight {
+        range: CROWN_RANGE,
+        shadow_maps_enabled: true,
+        ..default()
+    };
+    let crown = world.spawn((crown, gate(), ViewVisibility::VISIBLE)).id();
+    let crown_pose = GlobalTransform::from_translation(middle);
+    world.entity_mut(crown).insert((crown_pose, things));
+    let [from, to] = ALTAR_SPOT.map(|at| at + lift);
+    let spot_pose = Transform::from_translation(from).looking_at(to, Vec3::Y);
+    let spot = SpotLight {
+        range: 60.0,
+        outer_angle: 0.72,
+        shadow_maps_enabled: true,
+        ..default()
+    };
+    let cone = PerspectiveProjection {
+        fov: 1.44,
+        far: 60.0,
+        ..default()
+    };
+    let cone = cone.compute_frustum(&spot_pose.into());
+    let things = VisibleMeshEntities {
+        entities: vec![thing],
+    };
+    let spot = world.spawn((spot, gate(), cone, things)).id();
+    app.update();
+
+    let world = app.world();
+    let drawn = world.get::<CubemapVisibleEntities>(crown).unwrap();
+    let sides = world.get::<CubemapFrusta>(crown).unwrap();
+    let high = 35.0_f32.to_radians().tan();
+    for (across, up) in (-12..=12).flat_map(|x| (-7..=7).map(move |y| (x, y))) {
+        let way = vec3(
+            across as f32 / 12.1 * high * 16.0 / 9.0,
+            up as f32 / 7.1 * high,
+            -1.0,
+        );
+        for deep in 1..60 {
+            let at = pose.transform_point(way * deep as f32);
+            if at.distance(middle) > CROWN_RANGE || !may_be_seen(eye, at - lift) {
+                continue;
+            }
+            for (side, drawn) in sides.iter().zip(drawn.iter()) {
+                let mut bounds = side.half_spaces[..=ViewFrustum::NEAR_PLANE_IDX].iter();
+                let on_it = bounds.all(|bound| bound.normal_d().dot(at.extend(1.0)) >= 0.0);
+                assert!(!on_it || !drawn.entities.is_empty(), "{eye} {turn}: {at}");
+            }
+        }
+    }
+    let count = drawn.iter().filter(|side| !side.entities.is_empty());
+    let altar = world.get::<VisibleMeshEntities>(spot).unwrap();
+    (count.count(), !altar.entities.is_empty())
+}
+
+#[test]
+fn a_lamp_leaves_out_the_sides_that_shine_on_nothing_in_sight() {
+    for eye in [
+        vec3(0.0, 1.65, 66.0),
+        vec3(0.0, 1.65, 20.0),
+        vec3(36.0, 1.65, 50.0),
+        vec3(-60.0, 1.65, -23.0),
+    ] {
+        for turn in TURNS {
+            lamps(eye, turn);
+        }
+    }
+    // On the way to the altar the first crown hangs behind the eye.
+    let (sides, altar) = lamps(vec3(0.0, 1.65, 40.0), 0.0);
+    assert!((1..=3).contains(&sides) && altar, "{sides} {altar}");
+    assert_eq!(lamps(vec3(0.0, 1.65, -60.0), 0.0), (0, true));
+    // On the way out it hangs before one, and the altar lies behind.
+    assert_eq!(lamps(vec3(0.0, 1.65, 10.0), 180.0), (6, false));
+    // From the square all of it is drawn, as before.
+    assert_eq!(lamps(vec3(0.0, 1.65, 110.0), 180.0), (6, true));
+}
+
+/// Everything rests on this: from within, the west door is the only way out for the eye. Rays
+/// go out to all sides, and each has to meet the stone, the glass or the door.
+#[test]
+fn from_within_one_sees_out_by_the_west_door_alone() {
+    const RAYS: usize = 20;
+    let (batches, _) = inside::batches();
+    let mut faces: Vec<[Vec3; 3]> = Vec::new();
+    for (name, mesh, ..) in &batches {
+        let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION);
+        let Some(VertexAttributeValues::Float32x3(places)) = places else {
+            panic!("{name}");
+        };
+        for place in places {
+            let at = Vec3::from_array(*place);
+            let held = |[low, high]: &[Vec3; 2]| at.cmpge(*low).all() && at.cmple(*high).all();
+            assert!(ROOM.iter().any(held), "{name}: {at}");
+        }
+        let corners: Vec<usize> = mesh.indices().unwrap().iter().collect();
+        let face = |face: &[usize]| [0, 1, 2].map(|i| Vec3::from_array(places[face[i]]));
+        faces.extend(corners.chunks_exact(3).map(face));
+    }
+    let discs = inside::roses();
+
+    // The rays that go out by the door, and those that find a hole.
+    let look = |eye: Vec3| {
+        let mut out = [0; 2];
+        for (axis, sign) in (0..3).flat_map(|axis| [(axis, 1.0), (axis, -1.0)]) {
+            let [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+            let step = |i: usize| (i as f32 + 0.5) / RAYS as f32 * 2.0 - 1.0;
+            let ray = |i: usize, j: usize| {
+                let mut ray = Vec3::ZERO;
+                ray[axis] = sign;
+                ray[u] = step(i);
+                ray[v] = step(j);
+                ray
+            };
+            let mut met = [[false; RAYS]; RAYS];
+            for face in &faces {
+                let [a, b, c] = face.map(|corner| corner - eye);
+                let deep = [a, b, c].map(|corner| corner[axis] * sign);
+                if deep.iter().all(|&deep| deep <= 0.0) {
+                    continue;
+                }
+                // The rays that may meet it: all of them if it reaches beside the eye.
+                let beside = deep.iter().any(|&deep| deep < 0.01);
+                let among = |across: usize| {
+                    if beside {
+                        return 0..RAYS;
+                    }
+                    let at = [0, 1, 2].map(|i| [a, b, c][i][across] / deep[i]);
+                    let [low, high] = [at[0].min(at[1]).min(at[2]), at[0].max(at[1]).max(at[2])];
+                    let place = |at: f32| (at + 1.0) * 0.5 * RAYS as f32 - 0.5;
+                    let first = place(low).ceil().clamp(0.0, RAYS as f32) as usize;
+                    let last = place(high).floor().clamp(-1.0, RAYS as f32 - 1.0);
+                    first..(last + 1.0) as usize
+                };
+                let sides = [a.cross(b), b.cross(c), c.cross(a)];
+                let volume = sides[0].dot(c);
+                for i in among(u) {
+                    for j in among(v) {
+                        let turns = sides.map(|side| side.dot(ray(i, j)));
+                        let one_way = turns.iter().all(|&turn| turn >= 0.0)
+                            || turns.iter().all(|&turn| turn <= 0.0);
+                        let sum: f32 = turns.iter().sum();
+                        met[i][j] |= one_way && sum != 0.0 && volume / sum > 0.0;
+                    }
+                }
+            }
+            for (i, j) in (0..RAYS).flat_map(|i| (0..RAYS).map(move |j| (i, j))) {
+                let way = ray(i, j);
+                let glass = discs.iter().any(|disc| {
+                    let turned = disc.compute_affine().inverse();
+                    let [from, way] = [turned.transform_point3(eye), turned.transform_vector3(way)];
+                    let far = -from.z / way.z;
+                    far > 0.0 && (from + way * far).truncate().length() <= 1.0
+                });
+                if met[i][j] || glass {
+                    continue;
+                }
+                let door = way.z > 0.0 && {
+                    let at = eye + way * (VEIL[0].z - eye.z) / way.z;
+                    (VEIL[0].x..VEIL[1].x).contains(&at.x) && (VEIL[0].y..VEIL[1].y).contains(&at.y)
+                };
+                out[usize::from(!door)] += 1;
+            }
+        }
+        out
+    };
+
+    for eye in [
+        vec3(0.0, 1.65, 77.1),
+        vec3(0.0, 1.65, 60.0),
+        vec3(42.4, 9.3, 77.1),
+        vec3(-42.4, 9.3, -81.4),
+        vec3(12.9, 27.4, 77.1),
+        vec3(-12.9, 27.4, -81.4),
+        vec3(65.4, 27.4, -8.6),
+        vec3(-65.4, 27.4, -37.4),
+        vec3(0.0, 9.3, -103.4),
+        vec3(-21.4, 1.65, -82.0),
+    ] {
+        assert!(within(eye), "{eye}");
+        let [door, holes] = look(eye);
+        // A ray may slip between two stones that meet in a line.
+        assert!(holes <= 3, "{eye}: {holes}");
+        assert!(door > 0 || eye.x != 0.0 || eye.y > 2.0, "{eye}");
+    }
+    // Over the vault of the aisle one looks out under its roof, and that is not within.
+    for eye in [
+        vec3(-41.5, 16.0, -80.0),
+        vec3(0.0, -0.3, 0.0),
+        vec3(0.0, 1.65, 79.0),
+    ] {
+        assert!(!within(eye), "{eye}");
+    }
+    assert!(look(vec3(-41.5, 16.0, -80.0))[1] > 200);
+}
