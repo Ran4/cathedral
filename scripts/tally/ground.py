@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 
 import make_city_ground as terrain  # noqa: E402
 import streets  # noqa: E402
+import ways  # noqa: E402
 from fronts import House  # noqa: E402
 
 ROOT = HERE.parents[1]
@@ -64,6 +65,12 @@ def main(name):
             line = np.max([high([along + e] * len(d), d) for e in (-1.2, 0.0, 1.2)], 0)
             out[h.id]["over"].append(dict(along=round(along, 3), out=[round(float(x), 2) for x in d], high=[round(float(y), 2) for y in line]))
         print(h.id, {k: out[h.id][k] for k in ("reach", "cloth", "street", "door")}, out[h.id]["foot"])
+    # The covered ways of the city from one of these houses to another.
+    roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == name]
+    found = [w for road in roads for w in ways.over(road, list(plan.values())) if set(w["homes"]) <= set(made)]
+    if found:
+        out["ways"] = found
+        print("ways", found)
     (HERE / "ground").mkdir(exist_ok=True)
     (HERE / f"ground/{name}.json").write_text(json.dumps(out, indent=1) + "\n")
 

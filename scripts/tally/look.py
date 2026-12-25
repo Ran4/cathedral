@@ -4,7 +4,7 @@
         [--sun morning|noon|evening|grey] [--half] [--tex DIRECTORY] [--ground FILE.npz]
 
 `--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
-and h in rows along X. The houses are boxes and the people are posts: only the place itself is as in
+and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. The houses are boxes and the people are posts: only the place itself is as in
 the game. The light is about that of the game: a sky that no roof keeps out, but for the shade that
 pack.py put in the corners, no light from one thing to another, no face from behind, and the tone
 curve of the game.
@@ -27,7 +27,7 @@ import streets  # noqa: E402
 from fronts import city_windows  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", half=False)
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -265,12 +265,15 @@ for _ in range(batches):
     mesh(name, p, n, uv, c, i, own[name])
 
 
+# The walls that the fronts hide, and the pieces of a street near and far.
+BEHIND, FORWARD, LENGTHS = {}, {}, {}
+RED = material("missing", (4.0, 0.0, 0.0), both=True)
 for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
-    (mx, mz, _, _), count = take("<f4", 4), take("<u4", 1)[0]
+    (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
     for _ in range(count):
-        house_id = take("S16", 1)[0].decode()
-        _, _, cities, parts, covered, panes, tents = take("<u4", 7)
+        house_id, _ = (name.decode() for name in take("S16", 2))
+        _, stretch, cities, kind, parts, simple, covered, panes, tents, storeys = take("<u4", 10)
         middle, out = take("<f4", 2), take("<f4", 2)
         along = np.array((-out[1], out[0]))
         take("<f4", covered, 4)
@@ -283,7 +286,10 @@ for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
                 q = [(*(middle + along * (u + x) + out * (far + d) - PLACE), foot + y + lift) for x, y in ((-wide / 2 - more, -more), (wide / 2 + more, -more), (wide / 2 + more, high + more), (-wide / 2 - more, high + more))]
                 mesh(house_id, np.array([(x, y, z) for x, z, y in q], np.float32), None, np.zeros((4, 2)), np.full((4, 4), tone), np.array([(0, 2, 1), (0, 3, 2)]), m)
         take("<f4", tents, 7)
-        for _ in range(parts):
+        for a, b, low, _, _ in take("<f4", storeys, 5):
+            # The game has no wall behind them. Here it is black, so that one sees where it would be missed.
+            BEHIND.setdefault(house_id, []).append((a, b, low))
+        for part in range(parts + simple):
             name = take("S8", 1)[0].decode()
             corners, corner = take("<u4", 2)
             p = take("<f4", corners, 3).copy()
@@ -299,7 +305,9 @@ for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
                 c = c * np.array((3.35, 3.35, 3.25, 1.0), np.float32)
             if cities & (1 if grid is None else 2):
                 p += np.float32((mx - PLACE[0], lift, mz - PLACE[1]))
-                mesh(house_id, p, n, uv, c, i, own[name])
+                made = mesh(house_id, p, n, uv, c, i, own[name])
+                if change:
+                    LENGTHS.setdefault((street.name, int(stretch)), ([], [], change))[int(part >= parts)].append((made, p.mean(0)))
 
 
 def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1)):
@@ -440,6 +448,22 @@ for x, way, runs in () if STREET else ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1,
         box((-0.8, 0.8), (3.4, 3.55), (z0 - (z0 + z1) / 2, z1 - (z0 + z1) / 2), city["terracotta"], about=(x + 0.8 * way, (z0 + z1) / 2), tint=(0.3, 0.35, 0.45))
 
 
+def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
+    """A wall with a front: the strips that the storeys leave, and a red one where they hide it."""
+    way = (e - a) / n
+    # The storeys count along the wall as the house in the plan has it, which can be the other way.
+    turn = 1 if (STREET or streets.CUT) and FORWARD.get(name, True) else -1
+    rows = BEHIND[name]
+    left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2
+    under = low + min(y for _, _, y in rows)
+    for u, v, s, t, paint in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
+        if v - u < 0.005 or t - s < 0.005:
+            continue
+        c, d = a + way * u, a + way * v
+        p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
+        mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
+
+
 def house(b):
     q = np.array(b["polygon"]) - PLACE
     if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > 55 if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else -10)).max() > (190 if ON_CUT else 170)):
@@ -451,6 +475,10 @@ def house(b):
     top = low + b["levels"] * 3.15 + 0.45
     kinds = {"half_timber": ("fieldstone", "plaster"), "stone_timber": ("fieldstone", "plaster"), "plaster": ("plaster", "plaster")}
     under, over = kinds.get(b["material"], (b["material"], b["material"]))
+    # The wall that the front hangs on, by its first corner in the plan. The storeys count from its middle.
+    hidden = min((y for _, _, y in BEHIND.get(b["id"], ())), default=None)
+    hung = np.array(b["polygon"][(STREET or streets.CUT).houses[b["id"]]]) - PLACE if hidden is not None else None
+    nexts = np.array(b["polygon"][((STREET or streets.CUT).houses[b["id"]] + 1) % len(b["polygon"])]) - PLACE if hidden is not None else None
     # The foot of stone of `footings.rs`.
     for y0, y1, kind in ((low - 3, low + 0.65, "fieldstone"), (low + 0.65, low + 2.9, under), (low + 2.9, top, over)):
         if y1 <= y0:
@@ -459,6 +487,11 @@ def house(b):
         p, uv = [], []
         for a, e in zip(q, np.roll(q, -1, 0)):
             n = np.linalg.norm(e - a)
+            if hidden is not None and (np.allclose(a, hung) and np.allclose(e, nexts) or np.allclose(e, hung) and np.allclose(a, nexts)) and y1 > low + hidden:
+                # What is left of it in the game, and red where one must not see in.
+                FORWARD[b["id"]] = bool(np.allclose(a, hung))
+                wall_behind(b["id"], a, e, n, low, y0, y1, top, city.get(kind, city["plaster"]), k)
+                continue
             p += [(a[0], y0, a[1]), (e[0], y0, e[1]), (e[0], y1, e[1]), (a[0], y1, a[1])]
             uv += [(0, -y0), (n, -y0), (n, -y1), (0, -y1)]
         r = np.arange(len(q)) * 4
@@ -497,7 +530,7 @@ for b in plan["buildings"]:
 
 
 def covered_way(ends):
-    """A gallery that the city has over the street, as a plain box, by its place on the walls of two houses."""
+    """The floor and the roof of a gallery that the city has over the street, by its place on the walls of two houses."""
     ring = []
     for name, (a, b, low, high) in ends:
         plan_ = next(b_ for b_ in plan["buildings"] if b_["id"] == name)
@@ -509,7 +542,8 @@ def covered_way(ends):
     # Along the other wall one goes the other way.
     p, q = ring[0], [ring[1][k] for k in (1, 0, 3, 2)]
     corners = np.array([(x, y, z) for (x, z), y in p + q], np.float32)
-    for face, m in (((0, 1, 5, 4), own["oak"]), ((1, 2, 6, 5), city["plaster"]), ((0, 4, 7, 3), city["plaster"]), ((3, 7, 6, 2), city["terracotta"])):
+    # Its walls are in the pack (`ways.py`).
+    for face, m in (((0, 1, 5, 4), own["oak"]), ((3, 7, 6, 2), city["terracotta"])):
         mesh("covered way", corners[list(face)], None, np.array([(0, 0), (1, 0), (1, 0.4), (0, 0.4)]), np.full((4, 4), 0.8), np.array([(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)]), m)
 
 
@@ -570,6 +604,15 @@ for name in NAMES:
     else:
         (x, z), (yaw, pitch), angle, *high = VIEWS[name]
     y = high[0] if high else float(ground(x, z)) - BASE + 1.55
+    # Each stretch of a street is drawn near or far, as the game does it.
+    for near, away, change in LENGTHS.values():
+        middle = np.mean([p for _, p in near], 0)
+        off = float(np.linalg.norm(middle - (x - PLACE[0], y, z - PLACE[1])))
+        simple = OPT["far"] == "yes" or off > change and OPT["far"] != "no"
+        for o_, _ in near:
+            o_.hide_render = simple
+        for o_, _ in away:
+            o_.hide_render = not simple
     a, b = radians(yaw), radians(pitch)
     gaze = (-sin(a) * cos(b), sin(b), -cos(a) * cos(b))
     cam = bpy.data.cameras.new(name)
