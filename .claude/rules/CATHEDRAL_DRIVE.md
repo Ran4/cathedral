@@ -623,8 +623,7 @@ Ilvane's flags and the turf of Saint Maren's keep the plain `StandardMaterial` t
 in, on the same shapes; `=2` leaves the kinds `Ground`, `Walls` and `Flags` unregistered as
 well. A line that begins `[gator] CATHEDRAL_PLAIN_MATERIALS` in the log says that it took),
 `CATHEDRAL_OWN_GROUPS=1` and `CATHEDRAL_OWN_MATERIALS=1` (for measuring only, and nothing looks
-different: the first gives every material of those kinds a bind group of its own, in dry weather
-only, for each step of the rain leaves empty groups behind, and the
+different: the first gives every material of those kinds a bind group of its own, and the
 second every kind of ground and of wall a material of its own, also where one does for
 several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`

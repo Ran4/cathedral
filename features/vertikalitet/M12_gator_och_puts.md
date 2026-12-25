@@ -109,8 +109,8 @@ Mätt i 45 (leverans 754): 0,65–0,81 ms tillbaka, allt av den gemensamma grupp
 * **Kläderna i en grupp.** Figurernas sexton klädmaterial är lagda genom `Over<E>` som gatorna
   (`Dyed` i `src/smart_actors/body/figures.rs`). Var sin grupp var 16 till 17 satser i vart och ett av
   huvudpasset och förpasset, och nu är det två eller tre (leverans 768, räknat ur koden).
-  `CATHEDRAL_OWN_CLOTHES=1` tar tillbaka det. I 46 tappade spaken folkets skuggor från solen (leverans 787),
-  så vinsten i 778 är troligen räknad för låg. Sedan 47 ger den var sin grupp på ett annat sätt (`ALONE` i `materials.rs`).
+  `CATHEDRAL_OWN_CLOTHES=1` tar tillbaka det. Vinsten i 778 är osäker åt båda
+  hållen, för folkets skuggor kan ha saknats i en del av varven (leverans 793).
 
 * **Tangenter bara under reliefer.** Packfilerna i `assets/places` har tangenter i alla nät.
   `src/city/tangents.rs` tar bort dem där materialet inte har någon normalkarta, så att näten delar satser
@@ -131,6 +131,10 @@ huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med
   avstånd. Husväggarna, taken, Lanthorn och glaset är som förut. Den som gör en egen enkel form för nära håll
   frågar `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt, och
   `=2` bara de två punkterna härefter.
+  **En fälla i Bevy 0.19:** det som har ett `VisibilityRange` kan tappa skuggan från solen en hel körning, för
+  renderaren kan mäta avståndet från fel vy (`bevy_render/src/view/mod.rs`, `lod_view_world_position`; leverans
+  793). Med den här regeln har nästan alla stora nät i staden ett sådant avstånd, inte bara folket. Den behöver
+  därför rättningen av det felet i samma bygge.
 * **Marken i större stycken.** Den är skuren i rutor på två meter också där den är plan. Bortom 120 m slås de
   ihop där marken flyttar sig högst 1,5 cm (`src/city/afar/thin.rs`). Mer går inte: jorden, gårdarna och
   gatorna ligger bara 4 till 6 cm över varandra. Hörnen längs kanten av varje nät står kvar, så att det inte
