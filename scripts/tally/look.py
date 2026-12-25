@@ -75,6 +75,11 @@ VIEWS = {
     "cut-shop": ((-210.5, -139.5), (-118.0, 9.0), 65),
     "cut-wall": ((-207.5, -157.0), (-148.0, 8.0), 60),
     "cut-signs": ((-209.5, -160.0), (157.0, 14.0), 60),
+    # What hangs there, from below, and the board beside the beam, from both sides.
+    "cut-cask": ((-218.6, -59.6), (24.0, 62.0), 50),
+    "cut-bale": ((-208.6, -70.6), (-23.0, 40.0), 50),
+    "cut-board": ((-215.5, -26.0), (18.0, 22.0), 45),
+    "cut-board-back": ((-214.5, -64.0), (156.0, 20.0), 45),
 }
 
 for old in list(bpy.data.objects):

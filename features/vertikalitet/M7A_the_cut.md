@@ -1,4 +1,4 @@
-Status: Z −173 till 0 är byggd på vertical/t10-tally, 2026-12-24, men inte provkörd. Z 106 till 180 är inte börjad. Vad som blev annorlunda mot planen står sist.
+Status: 2026-12-24 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 är inte börjad. Vad som blev annorlunda mot planen står sist.
 
 # M7A · The Cut, resten av gatan
 
@@ -109,13 +109,18 @@ grå markiser mitt över bodarna, och färre luckor och kryss.
 
 ## Som det blev, 2026-12-24
 
-* **Fronterna** står i `src/city/cut_fronts.rs` och formen i `scripts/tally/cut.py`: 26 hus, 105 316 trianglar och 34 nät per stad.
+* **Fronterna** står i `src/city/cut_fronts.rs` och formen i `scripts/tally/cut.py`: 26 hus, 105 456 trianglar och 34 nät per stad.
 * **En timmerbro i stället för två,** vid Z −119. Bara tre hus i väster har fyra våningar. Vid Z −48 håller en grov bjälke isär
   två hus.
 * **Tretton lastarmar.** De sju i väster, som är den låga sidan i den klättrande staden, reser sig 2,6 m och bär mer av höjden.
   Där hänger också åtta av de tio målade skyltarna.
 * **Huset längst fram i lorens utsnitt,** `f0047`, har flagnad puts och två luckor på gaveln åt söder.
 * **Lyktor är inte med.** Ljuset på kvällen kommer ur fönstren.
+* **Ljus på varje våning, till bygge 44.** I 43 lyste bara den lägsta raden, och den ser man från sidan när man går längs
+  gatan. Nu har varje våning i en front ett starkt ljus där någon bor. Där tre gavlar i rad skulle vara mörka mot gatan
+  sitter någon uppe och räknar i det huset, och går hem vid klockan 21 (`window_candles.rs`, `clerks`). Ett brett hus har
+  två gavlar och ser ut som två. I spelets vanliga läge lyser 16 av de 26 husen, med 1 000 extra 20 (bygge 45).
+* **Stenlisten under putsen slutar vid portar och bodar,** på alla sex putsade hus som har sådana (`cut_fronts::stops`).
 * **Ingen front har kollision.** Under 2,6 m är allt inom 16 cm från väggen. Den som flyger kan alltså flyga igenom dem.
 * **Markiserna stoppar inte regnet,** det gör bara taken och brons däck.
 

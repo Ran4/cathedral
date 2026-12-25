@@ -9,6 +9,7 @@ use std::f32::consts::TAU;
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
+    color::ColorToComponents,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::{
         AtmosphereEnvironmentMapLight, FogVolume, NotShadowCaster, SunDisk, VolumetricFog,
@@ -94,6 +95,9 @@ pub(super) enum Veil {
     /// The haze over the edge of the land. Beyond it lay a brown strip of the atmosphere's own
     /// ground, and the sky began at a line.
     Low,
+    /// The air before that haze. The land in front has it, and without it there was a grey and
+    /// greener band between the land and the sky.
+    Air,
     /// The glow round the sun, which was a small white disc like a moon. Low in the evening it
     /// is broad and golden, and it lingers when the sun has set.
     Glow,
@@ -288,12 +292,13 @@ pub(super) fn setup_weather_rendering(
         ));
     }
 
-    for veil in [Veil::Closed, Veil::Dark, Veil::Low, Veil::Glow] {
+    for veil in [Veil::Closed, Veil::Dark, Veil::Low, Veil::Air, Veil::Glow] {
         commands.spawn((
             Name::new(match veil {
                 Veil::Closed => "Weather closed sky",
                 Veil::Dark => "Weather night sky over the roofs",
                 Veil::Low => "Weather haze over the horizon",
+                Veil::Air => "Weather air before the horizon",
                 Veil::Glow => "Weather glow round the sun",
             }),
             veil,
@@ -301,12 +306,13 @@ pub(super) fn setup_weather_rendering(
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: Color::NONE,
                 alpha_mode: match veil {
-                    Veil::Closed | Veil::Low => AlphaMode::Blend,
+                    Veil::Closed | Veil::Low | Veil::Air => AlphaMode::Blend,
                     Veil::Dark | Veil::Glow => AlphaMode::Add,
                 },
                 unlit: true,
                 // It is all behind the haze, and has its colours without it. Only over the
-                // land the haze is to be as golden towards the sun as in front of it.
+                // land the haze is to be as golden towards the sun as in front of it. So far
+                // off nothing but the haze is seen of that one, whatever its own colour is.
                 fog_enabled: veil == Veil::Low,
                 // Drawn before the sheets, the rain and the smoke. Bevy keeps the place they had
                 // when their colour last changed, so the bias is to reach across the city.
@@ -314,6 +320,7 @@ pub(super) fn setup_weather_rendering(
                     Veil::Closed => -1_400.0,
                     Veil::Dark => -1_410.0,
                     Veil::Low => -1_390.0,
+                    Veil::Air => -1_385.0,
                     Veil::Glow => -1_380.0,
                 },
                 double_sided: true,
@@ -644,7 +651,7 @@ fn veil_mesh(veil: Veil) -> Mesh {
             // The land goes on far behind the domes, and with the blue added to its haze it lay
             // as a light line along the horizon.
             Veil::Dark => [1.0, 1.0, 1.0, if height < 0.0 { 0.0 } else { low }],
-            Veil::Low => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 6.0)],
+            Veil::Low | Veil::Air => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 6.0)],
             Veil::Glow => {
                 let share = glow(90.0 - height) - glow(BESIDE_DEG[0]);
                 [share, share, share, 1.0]
@@ -661,17 +668,21 @@ fn veil_mesh(veil: Veil) -> Mesh {
     positions.push([0.0, -VEIL_M, 0.0]);
     colors.push([0.0; 4]);
     let row = AROUND + 1;
-    let indices = (0..heights.len() as u32 - 1).flat_map(|height| {
+    // Where there is nothing of it, it is not drawn. That is most of the sky.
+    let there = |height: u32| colors[(height * row) as usize][3] > 0.0;
+    let bands = (0..heights.len() as u32 - 1).filter(|&low| there(low) || there(low + 1));
+    let indices = bands.flat_map(|height| {
         (0..AROUND).flat_map(move |step| {
             let at = height * row + step;
             [at, at + 1, at + row, at + 1, at + row + 1, at + row]
         })
     });
+    let indices = Indices::U32(indices.collect());
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     )
-    .with_inserted_indices(Indices::U32(indices.collect()))
+    .with_inserted_indices(indices)
     .with_inserted_attribute(
         Mesh::ATTRIBUTE_NORMAL,
         vec![[0.0, -1.0, 0.0]; positions.len()],
@@ -709,7 +720,7 @@ pub(super) struct Sky {
     /// Where the sun is.
     sun: Vec3,
     /// The colours of the domes, in the order of `Veil`. No alpha: it is not there.
-    veils: [Color; 4],
+    veils: [Color; 5],
 }
 
 impl Sky {
@@ -769,8 +780,10 @@ pub(super) fn compose_environment(
         night: 1.0 - smoothstep(lit / 0.4),
         moon: moon::Moon::at(clock, &weather),
         sun: solar_direction(fraction),
-        veils: [Color::NONE; 4],
+        veils: [Color::NONE; 5],
     };
+    // What there is of light in the air, where the full sun outside it is one.
+    let mut key = LinearRgba::BLACK;
     // A closed sky hides the sun, as it does the moon.
     let open = 1.0 - smoothstep((cloud - 0.34) / (0.62 - 0.34));
     let silver = sky.moon.map_or(0.0, |moon| moon.strength);
@@ -803,6 +816,7 @@ pub(super) fn compose_environment(
                 commands.entity(sun_entity).remove::<SunDisk>();
             }
         }
+        key = light.color.to_linear() * (light.illuminance / lux::RAW_SUNLIGHT);
         // Same warm-up + hysteresis as the camera's VolumetricFog below: the
         // sunbeam pipeline variant compiles on first use too.
         let wants_volumetric = settings.volumetric_fog
@@ -893,6 +907,8 @@ pub(super) fn compose_environment(
     // material of the glow.
     let step = |share: f32| (share * 32.0).round() / 32.0;
     let gold = step(smoothstep((0.5 - sky.sun.y) / 0.4));
+    let high = sky.moon.map_or(sky.sun.y, |moon| moon.direction.y);
+    let air = air_before_the_land(haze, key, step(high));
     let shining = if sky.moon.is_some() {
         0.0
     } else {
@@ -906,6 +922,7 @@ pub(super) fn compose_environment(
         night_sky.with_alpha(dark),
         // The blue of the night begins under the horizon itself, and is lighter than the haze.
         haze.with_alpha(1.0 - dark),
+        air.with_alpha(air.alpha() * (1.0 - dark)),
         Color::from(glow).with_alpha(shining),
     ];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
@@ -1008,6 +1025,26 @@ const BANK_DENSITY: f32 = 0.005;
 fn volumetric_fog_disabled() -> bool {
     static DISABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *DISABLED.get_or_init(|| std::env::var_os("CATHEDRAL_NO_VOLUMETRIC_FOG").is_some())
+}
+
+/// Of the light from the edge of the land, at the distance of the veils, the air takes so much,
+/// of red, green and blue.
+const AIR_TAKES: Vec3 = Vec3::new(0.023, 0.040, 0.082);
+/// And so much it lends, at the exposure of the camera, were the full sun not dimmed. But the
+/// lower that stands the more air is before it, and the less is left of its blue. Together they
+/// are what Bevy's atmosphere does with the land, to two thousandths, on the average of all
+/// directions.
+const AIR_LENDS: Vec3 = Vec3::new(0.042, 0.109, 0.291);
+const AIR_DIMS: Vec3 = Vec3::new(0.214, 0.379, 0.601);
+
+/// The air as a thin veil before the haze over the edge of the land, for the haze there to look
+/// as the land does. `key` is the light of the sun or the moon, and `high` how high it stands.
+fn air_before_the_land(haze: Color, key: LinearRgba, high: f32) -> Color {
+    // It takes most of the blue. Of the others it gives back what it takes too much.
+    let share = AIR_TAKES.z;
+    let lent = key.to_vec3() * AIR_LENDS * (-AIR_DIMS / (high.max(0.0) + 0.07)).exp();
+    let color = (haze.to_linear().to_vec3() * (share - AIR_TAKES) + lent) / share;
+    LinearRgba::from_vec3(color).with_alpha(share).into()
 }
 
 fn solar_direction(fraction: f32) -> Vec3 {

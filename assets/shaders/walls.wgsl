@@ -9,6 +9,11 @@
 
 #import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
 
+#ifdef BINDLESS
+#import bevy_pbr::mesh_bindings::mesh
+#import bevy_render::bindless::{bindless_samplers_filtering, bindless_textures_2d}
+#endif
+
 #ifdef PREPASS_PIPELINE
 #import bevy_pbr::{
     prepass_io::{VertexOutput, FragmentOutput},
@@ -28,9 +33,40 @@ struct Walls {
     washed: vec4<f32>,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> walls: Walls;
+#ifdef BINDLESS
+// All materials of the walls lie in one group, and a mesh says which row of the table is its own.
+// The rows are as in `WallExtension` in src/city/gator.rs, from 100 on.
+struct WallRow {
+    walls: u32,
+    weather: u32,
+    weather_sampler: u32,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(110) var<storage> wall_rows: array<WallRow>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(111) var<storage> all_walls: array<Walls>;
+var<private> mine: WallRow;
+#else
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> only_walls: Walls;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var weather: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(102) var weather_sampler: sampler;
+#endif
+// The one of this mesh.
+var<private> walls: Walls;
+
+fn weather_at(at: vec2<f32>) -> vec4<f32> {
+#ifdef BINDLESS
+    return textureSample(bindless_textures_2d[mine.weather], bindless_samplers_filtering[mine.weather_sampler], at);
+#else
+    return textureSample(weather, weather_sampler, at);
+#endif
+}
+
+fn weather_over(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+#ifdef BINDLESS
+    return textureSampleGrad(bindless_textures_2d[mine.weather], bindless_samplers_filtering[mine.weather_sampler], at, dx, dy);
+#else
+    return textureSampleGrad(weather, weather_sampler, at, dx, dy);
+#endif
+}
 
 const SPAN = 8.0;
 const SOOT = vec3<f32>(0.075, 0.058, 0.042);
@@ -40,8 +76,8 @@ const SPLASH = vec3<f32>(0.085, 0.060, 0.038);
 // with no weather.
 fn weathered(bright: vec3<f32>, along: f32, up: f32, age: f32, high: f32, run: f32) -> vec3<f32> {
     let at = vec2(along, -up);
-    let near = textureSample(weather, weather_sampler, at / SPAN);
-    let far = textureSample(weather, weather_sampler, at.yx * vec2(0.9, 1.0) / 23.0 + 0.37);
+    let near = weather_at(at / SPAN);
+    let far = weather_at(at.yx * vec2(0.9, 1.0) / 23.0 + 0.37);
     let washed = walls.washed.x;
     let wet = walls.washed.z;
     let plain = mix(vec3(dot(bright, vec3(0.30, 0.59, 0.11))), bright, walls.washed.w);
@@ -108,15 +144,15 @@ fn grit(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel: f32) -> vec3<f32> {
 }
 
 fn grain(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
-    let coarse = textureSampleGrad(weather, weather_sampler, at / 1.10, dx / 1.10, dy / 1.10).r;
-    let fine = textureSampleGrad(weather, weather_sampler, at.yx / 0.31, dx.yx / 0.31, dy.yx / 0.31).r;
+    let coarse = weather_over(at / 1.10, dx / 1.10, dy / 1.10).r;
+    let fine = weather_over(at.yx / 0.31, dx.yx / 0.31, dy.yx / 0.31).r;
     return 0.6 * coarse + 0.4 * fine;
 }
 
 // The same for a roof. `at` is a place on it in metres, along the eaves and down the slope.
 fn mossy(plain: vec3<f32>, at: vec2<f32>, age: f32) -> vec3<f32> {
-    let near = textureSample(weather, weather_sampler, at / SPAN);
-    let far = textureSample(weather, weather_sampler, at / 27.0 + 0.61);
+    let near = weather_at(at / SPAN);
+    let far = weather_at(at / 27.0 + 0.61);
     var colour = plain * (0.66 + 0.68 * mix(near.a, far.a, 0.45));
     // Smoke and rain have run down it.
     let thread = smoothstep(0.35, 0.80, near.g);
@@ -139,6 +175,12 @@ fn fragment(
 #ifdef PREPASS_PIPELINE
     let out = deferred_output(in, pbr_input);
 #else
+#ifdef BINDLESS
+    mine = wall_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
+    walls = all_walls[mine.walls];
+#else
+    walls = only_walls;
+#endif
     let face = in.world_normal;
     let p = in.world_position.xyz;
     var high = 3.0;

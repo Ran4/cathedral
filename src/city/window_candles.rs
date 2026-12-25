@@ -11,7 +11,7 @@ use crate::{
 };
 use bevy::{prelude::*, render::storage::ShaderBuffer};
 use cathedral_sim::{Office, World as Town};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
 mod tests;
@@ -28,6 +28,20 @@ struct Bay {
     downstairs: Option<usize>,
     upstairs: Option<usize>,
     gain: f32,
+    /// In a front over the Cut.
+    front: bool,
+}
+
+/// The panes that belong together while the houses are read: where the first of them is and the way
+/// out.
+struct Column {
+    at: Vec2,
+    out: Vec2,
+    /// A front over the Cut has a candle on every storey. In the houses the two lowest go together.
+    storey: i32,
+    /// The bright window of a front is not in the same place on every storey.
+    turn: u32,
+    bay: Bay,
 }
 
 /// A pane at the street: the slot of its candle, where it is and the way out.
@@ -53,7 +67,7 @@ impl Layout {
     pub(super) fn record(&mut self, building: &Building, base_y: f32, lift: f32, glass: &MeshData) {
         // Look at the actual quads, after jetty offsets, skipped openings
         // and the doorway cut. Jitter is at most 0.7 m between two rows.
-        let mut columns: Vec<(Vec2, Vec2, Bay)> = Vec::new();
+        let mut columns: Vec<Column> = Vec::new();
         let count = glass.positions.len() / 4;
         for i in self.panes..count {
             let first = i * 4;
@@ -61,31 +75,48 @@ impl Layout {
                 + Vec3::from_array(glass.positions[first + 2]))
                 * 0.5;
             let floor = ((at.y - base_y) / BUILDING_FLOOR_HEIGHT).floor() as i32;
-            if !(0..=1).contains(&floor) {
+            // One who walks along the Cut sees its fronts from the side, and least of all their
+            // lowest row. So there the storeys above are lit as well.
+            let front = floor >= 1 && fronts::over_the_street(&building.id, at.xz());
+            if floor < 0 || (floor > 1 && !front) {
                 continue;
             }
             let out = Vec3::from_array(glass.normals[first]).xz();
-            // The fronts over the Cut have their windows in pairs, and seldom one under them. The
-            // first of a pair is that of the hall, and the other that of the chamber.
-            let front = floor == 1 && fronts::over_the_street(&building.id, at.xz());
+            // The fronts have their windows in pairs, and seldom one under them. The first of a
+            // pair is that of the hall, and the other that of the chamber.
             let reach = if front { 1.2 } else { 1.0 };
+            let storey = if front { floor } else { 0 };
             let index = columns
                 .iter()
-                .position(|(p, n, bay)| {
+                .position(|column| {
+                    let bay = column.bay;
                     let free = !front || bay.downstairs.is_none() || bay.upstairs.is_none();
-                    out.dot(*n) > 0.999 && p.distance_squared(at.xz()) < reach && free
+                    column.storey == storey
+                        && out.dot(column.out) > 0.999
+                        && column.at.distance_squared(at.xz()) < reach
+                        && free
                 })
                 .unwrap_or_else(|| {
-                    columns.push((at.xz(), out, Bay::default()));
+                    let place = format!("{}-{storey}-{:.1}", building.id, at.z);
+                    columns.push(Column {
+                        at: at.xz(),
+                        out,
+                        storey,
+                        turn: if front { stable_hash(&place) } else { 0 },
+                        bay: Bay::default(),
+                    });
                     columns.len() - 1
                 });
-            let bay = &mut columns[index].2;
+            let bay = &mut columns[index].bay;
             let slot = glass.uvs_b[first][0] as usize;
-            self.street.push(Pane {
-                slot,
-                at: at + Vec3::Y * lift,
-                out: Vec3::from_array(glass.normals[first]),
-            });
+            // The light of a window higher up does not reach the street.
+            if floor <= 1 {
+                self.street.push(Pane {
+                    slot,
+                    at: at + Vec3::Y * lift,
+                    out: Vec3::from_array(glass.normals[first]),
+                });
+            }
             if floor == 0 || (front && bay.downstairs.is_none()) {
                 bay.downstairs = Some(slot);
             } else {
@@ -98,12 +129,19 @@ impl Layout {
         }
         // Give the clearest paired view on each side the direct light.
         // Neighbouring rooms catch a little of it through the doorway.
-        columns.sort_by_key(|(_, _, bay)| bay.downstairs.is_none() || bay.upstairs.is_none());
+        columns.sort_by_key(|Column { bay, turn, .. }| {
+            (bay.downstairs.is_none() || bay.upstairs.is_none(), *turn)
+        });
         let mut bays = Vec::with_capacity(columns.len());
-        for (i, &(_, normal, mut bay)) in columns.iter().enumerate() {
-            let secondary = columns[..i].iter().any(|(_, n, _)| normal.dot(*n) > 0.999);
-            bay.gain = if secondary { 0.23 } else { 1.0 };
-            bays.push(bay);
+        for (i, column) in columns.iter().enumerate() {
+            let secondary = columns[..i]
+                .iter()
+                .any(|other| column.storey == other.storey && column.out.dot(other.out) > 0.999);
+            bays.push(Bay {
+                gain: if secondary { 0.23 } else { 1.0 },
+                front: column.storey > 0,
+                ..column.bay
+            });
         }
         self.buildings.insert(building.id.clone(), bays);
     }
@@ -145,6 +183,7 @@ impl Layout {
             samples,
             buffer,
             households: Vec::new(),
+            clerks: Vec::new(),
             census: None,
             last: None,
         });
@@ -194,7 +233,46 @@ impl Layout {
         }
         households
     }
+
+    /// Most houses along the Cut are of trade, and nobody lives there. Where so many gables in a row
+    /// would show no light to the street, somebody sits late over the tallies in the last of those
+    /// houses. They go home when others go upstairs. The row is taken from the south, where the
+    /// broad houses stand.
+    fn clerks(&self, households: &[Household]) -> Vec<Household> {
+        let rooms = households.iter().flat_map(|home| &home.rooms);
+        let burning: HashSet<usize> = rooms.filter_map(|bay| bay.downstairs).collect();
+        let mut clerks = Vec::new();
+        for row in fronts::rows() {
+            let mut dark = 0;
+            for &house in row.iter().rev() {
+                let bays = self.buildings.get(house).into_iter().flatten();
+                let front: Vec<_> = bays.filter(|bay| bay.front).copied().collect();
+                let mut candles = front.iter().filter_map(|bay| bay.downstairs);
+                if candles.any(|slot| burning.contains(&slot)) {
+                    dark = 0;
+                    continue;
+                }
+                dark += fronts::gables(house);
+                if dark < DARK_GABLES || front.is_empty() {
+                    continue;
+                }
+                dark = 0;
+                let rooms = front.into_iter().map(|bay| Bay {
+                    upstairs: None,
+                    ..bay
+                });
+                clerks.push(Household {
+                    seed: stable_hash(house),
+                    rooms: rooms.collect(),
+                });
+            }
+        }
+        clerks
+    }
 }
+
+/// So many dark gables beside each other are too many. A broad house has two.
+const DARK_GABLES: usize = 3;
 
 struct Household {
     seed: u32,
@@ -268,6 +346,7 @@ struct Candles {
     /// The panes with a flame behind them now.
     lit: Vec<Pane>,
     households: Vec<Household>,
+    clerks: Vec<Household>,
     census: Option<(usize, usize)>,
     buffer: Handle<ShaderBuffer>,
     samples: Vec<f32>,
@@ -284,6 +363,8 @@ impl Candles {
         let census = town.map(|t| (t.characters.len(), t.places.len()));
         if loaded || self.census != census {
             self.households = town.map_or_else(Vec::new, |t| self.layout.households(t));
+            let clerks = town.map(|_| self.layout.clerks(&self.households));
+            self.clerks = clerks.unwrap_or_default();
             self.census = census;
             self.last = None;
         }
@@ -301,7 +382,7 @@ impl Candles {
         self.samples.fill(0.0);
         self.samples[0] = daylight;
         if minute > 0.0 {
-            for home in &self.households {
+            for home in self.households.iter().chain(&self.clerks) {
                 home.light(day, minute, &mut self.samples);
             }
         }

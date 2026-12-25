@@ -5,7 +5,7 @@
 use super::{Ground, Lift, SUNK, footing};
 use crate::city::{
     CityMaterials, CityMeshes, MeshData, add_facade_panel, add_mouth_arch, add_oriented_box,
-    add_rotated_box_collider_at, building_tint, building_verticals,
+    add_rotated_box_collider_at, alder, building_tint, building_verticals,
     plan::{Building, CityPlan},
     point_in_polygon, spawn_batch, spawn_rotated_box_named, stable_hash, tally,
 };
@@ -130,6 +130,11 @@ pub(in crate::city) fn build_bridge_supports(
         let building = shell.building;
         for end_index in 0..2 {
             let Pier { center, size, yaw } = shell.pier(end_index, ground, lift);
+            add_rotated_box_collider_at(collision_world, center, size, yaw);
+            // The one of the Eel Bridge is of single stones (`alder/bridge.rs`).
+            if building.id == alder::BRIDGE {
+                continue;
+            }
             spawn_rotated_box_named(
                 commands,
                 meshes,
@@ -146,7 +151,6 @@ pub(in crate::city) fn build_bridge_supports(
                     building.name.as_deref().unwrap_or(&building.id)
                 ),
             );
-            add_rotated_box_collider_at(collision_world, center, size, yaw);
         }
     }
 }
@@ -195,8 +199,9 @@ pub(in crate::city) fn build_covered_passages(
     let mut notices = MeshData::default();
     let mut steps = MeshData::default();
 
-    // The Tally Bridge has arches of its own.
-    for shell in shells(plan).filter(|shell| shell.building.id != tally::HOUSE) {
+    // The Tally Bridge has arches of its own, and the Eel Bridge joists and a lantern.
+    let own = [tally::HOUSE, alder::BRIDGE];
+    for shell in shells(plan).filter(|shell| !own.contains(&shell.building.id.as_str())) {
         let Shell {
             building,
             corners: p,
@@ -400,7 +405,7 @@ pub(in crate::city) fn build_bridge_arches(
 ) {
     let mut limestone = MeshData::default();
     let mut fieldstone = MeshData::default();
-    for shell in shells(plan) {
+    for shell in shells(plan).filter(|shell| shell.building.id != alder::BRIDGE) {
         let Shell {
             index: building_index,
             building,

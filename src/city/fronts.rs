@@ -53,6 +53,9 @@ const TERRACES: u32 = 2;
 const UPSTAIRS_M: f32 = 3.2;
 /// The sill and the shutters of a window reach this far beside it.
 const BESIDE_M: f32 = 0.15;
+/// The course of stone under the plaster ends this far inside what a gate or a stall covers of the
+/// wall, so that their frames hide its ends.
+const COURSE_IN_M: f32 = 0.25;
 /// The picture of these tiles is lighter than that of the roofs of the city. Times this and the
 /// colour of the roof behind, one goes on from the other.
 const TILES: [f32; 3] = [0.361, 0.382, 0.343];
@@ -63,16 +66,31 @@ const SQUARE_M: f32 = 8.0;
 /// Small things are gone where the haze has them.
 const FAR_M: std::ops::Range<f32> = 190.0..220.0;
 
-/// The fronts without their meshes, by their houses: what one asks about while these are built.
-static FRONTS: LazyLock<HashMap<&'static str, Vec<Front>>> = LazyLock::new(|| {
-    let mut houses = HashMap::<_, Vec<_>>::new();
+/// What one asks about while the houses are built.
+#[derive(Default)]
+struct Known {
+    /// The fronts without their meshes, by their houses.
+    houses: HashMap<&'static str, Vec<Front>>,
+    /// The houses on each side of each street, in the order they stand in there.
+    rows: Vec<Vec<&'static str>>,
+}
+
+static KNOWN: LazyLock<Known> = LazyLock::new(|| {
+    let mut known = Known::default();
     for street in &STREETS {
+        let mut sides = [Vec::new(), Vec::new()];
+        let mut first = None;
         for mut front in pack::fronts(street.pack, street.name).fronts {
             front.batches = Vec::new();
-            houses.entry(front.house).or_default().push(front);
+            let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
+            if !sides[side].contains(&front.house) {
+                sides[side].push(front.house);
+            }
+            known.houses.entry(front.house).or_default().push(front);
         }
+        known.rows.extend(sides);
     }
-    houses
+    known
 });
 
 impl Front {
@@ -95,7 +113,7 @@ impl Front {
 
 /// The pieces of one house.
 fn of(id: &str) -> &'static [Front] {
-    FRONTS.get(id).map_or(&[], Vec::as_slice)
+    KNOWN.houses.get(id).map_or(&[], Vec::as_slice)
 }
 
 /// The city that is built. A house with a front is lifted in the one that climbs.
@@ -113,7 +131,9 @@ pub(super) fn fronted(id: &str) -> bool {
 
 /// Is this the wall of a house with a front that the front hangs on?
 pub(super) fn on_street(building: &Building, edge: usize) -> bool {
-    of(&building.id).first().is_some_and(|front| front.edge == edge)
+    of(&building.id)
+        .first()
+        .is_some_and(|front| front.edge == edge)
 }
 
 /// Does a window here look out over the street, from a house with a front?
@@ -123,9 +143,57 @@ pub(super) fn over_the_street(id: &str, at: Vec2) -> bool {
         .is_some_and(|front| front.along_and_out(at)[1] > -0.3)
 }
 
+/// The houses with a front, in the order they stand in on each side of each street.
+pub(super) fn rows() -> &'static [Vec<&'static str>] {
+    &KNOWN.rows
+}
+
+/// How many gables the front of a house has. From the street each of them looks like a house.
+pub(super) fn gables(id: &str) -> usize {
+    let whole = of(id).iter();
+    let whole = whole.filter(|front| front.cities == LEVEL | TERRACES);
+    whole.map(|front| front.tents.len()).sum()
+}
+
 /// Would the sign of the house hang in its front?
 pub(super) fn hides_the_sign(building: &Building) -> bool {
     SIGNLESS.contains(&building.id.as_str())
+}
+
+/// The wall of a house that its front hangs on: which it is, its first corner and the way along it.
+fn wall(building: &Building) -> Option<(usize, Vec2, Vec2)> {
+    let edge = of(&building.id).first()?.edge;
+    let ring = &building.polygon;
+    let [corner, next] = [0, 1].map(|k| Vec2::from_array(ring[(edge + k) % ring.len()]));
+    Some((edge, corner, (next - corner).normalize()))
+}
+
+/// What the course of stone under the plaster of a house does not cross: its openings, and the gates
+/// and the stalls before its wall.
+pub(super) fn stops(
+    building: &Building,
+    openings: &[Vec<FacadeOpening>],
+    trial: Option<&View>,
+) -> Vec<Vec<FacadeOpening>> {
+    let mut stops = openings.to_vec();
+    let Some((edge, corner, on)) = wall(building) else {
+        return stops;
+    };
+    let city = city(&building.id, trial);
+    let fronts = of(&building.id).iter();
+    for front in fronts.filter(|front| front.cities & city != 0) {
+        for &[from, to, low, high] in &front.covered {
+            stops[edge].push(FacadeOpening {
+                along: (front.place((from + to) * 0.5, 0.0) - corner).dot(on),
+                center_y: (low + high) * 0.5,
+                width: to - from - 2.0 * COURSE_IN_M,
+                height: high - low,
+                hash: 0,
+                kind: OpeningKind::Door,
+            });
+        }
+    }
+    stops
 }
 
 /// Take away the windows that nobody sees behind a front, a gate or a stall, and set those of the
@@ -136,13 +204,10 @@ pub(super) fn wall_up(
     trial: Option<&View>,
 ) {
     let fronts = of(&building.id);
-    let Some(edge) = fronts.first().map(|front| front.edge) else {
+    let Some((edge, corner, on)) = wall(building) else {
         return;
     };
     let city = city(&building.id, trial);
-    let corner = Vec2::from_array(building.polygon[edge]);
-    let next = Vec2::from_array(building.polygon[(edge + 1) % building.polygon.len()]);
-    let on = (next - corner).normalize();
     let row = &mut openings[edge];
     for front in fronts.iter().filter(|front| front.cities & city != 0) {
         row.retain(|opening| {
@@ -245,7 +310,7 @@ impl Roofs {
         let city = if terraced { TERRACES } else { LEVEL };
         let lifts = terraced.then(|| column(TERRACED, "floor", FLOORS));
         let mut squares = HashMap::<_, Vec<_>>::new();
-        let fronts = FRONTS.values().flatten();
+        let fronts = KNOWN.houses.values().flatten();
         for front in fronts.filter(|front| front.cities & city != 0) {
             let floor = lifts
                 .as_ref()

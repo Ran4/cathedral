@@ -99,8 +99,6 @@ class Street:
         # With `lean` the stones of the gates are plain, every third joist has a knee, and there are fewer
         # gates and shops: this share of the homes has one, and most walls no more than one.
         self.lean, self.homes = False, 0.65
-        # Are the bales in the air shut below?
-        self.sewn = True
         # A bridge of timber: its houses, a place on the map that it goes over, and its deck over the floor
         # of the first. How high it has to be over the way of the carts and beside it, and how far from
         # the middle of the street that way and the banks go.
@@ -809,7 +807,8 @@ def sail(k, h, u, half, top, near, city, r):
         dye = MADDER if striped and i // 2 % 2 else colour
         for way in (1, -1):
             k.cloth.brush = dye / CANVAS * (0.8 if way == 1 else 0.5)
-            k.cloth.face([a, b, b - UP * deep[1], a - UP * deep[0]], s.out * way, [(us[i], 0), (us[i + 1], 0), (us[i + 1], 0.12), (us[i], 0.12)])
+            side = s.out * 0.003 * way
+            k.cloth.face([a + side, b + side, b - UP * deep[1] + side, a - UP * deep[0] + side], s.out * way, [(us[i], 0), (us[i + 1], 0), (us[i + 1], 0.12), (us[i], 0.12)])
     k.pole(s.at(u0 - 0.12, hem, out), s.at(u1 + 0.12, hem, out), 0.035, OLD * 0.5, n=5)
     for v in (u0 + 0.15, u1 - 0.15):
         # The arms come out of the wall itself, and the ropes go up to the sill over the joists.
@@ -847,13 +846,12 @@ def arm(k, h, where, what, r):
     if what == "bale":
         cloth = SACKING * r.uniform(0.6, 0.95)
         bundle(k, load, size, cloth, int(r.integers(900)), n=6, soft=0.13)
-        if h.street.sewn:
-            # A bale of the square lies on the ground and has no underside.
-            half, around = np.array(size) / 2, np.linspace(0, 2 * pi, 25)[:-1]
-            ring = [np.array((cos(t), sin(t))) / max(abs(cos(t)), abs(sin(t))) for t in around]
-            ring = [(a, b, (abs(a) ** 7 + 1 + abs(b) ** 7) ** (1 / 7)) for a, b in ring]
-            k.sack.brush, k.sack.shift = cloth * 0.7, r.uniform(0, 1, 2)
-            k.sack.face([load.at(half[0] * a / m * 1.05, half[1] * (1 - 1.05 / m), half[2] * b / m * 1.05) for a, b, m in ring], -UP, [(a * half[0], b * half[2]) for a, b, _ in ring])
+        # Those of the square lie on the ground and have no underside. This one is seen from below.
+        half, turn = np.array(size) / 2, np.linspace(0, 2 * pi, 25)[:-1]
+        ring = [np.array((cos(t), sin(t))) / max(abs(cos(t)), abs(sin(t))) for t in turn]
+        ring = [(a, b, (abs(a) ** 7 + 1 + abs(b) ** 7) ** (1 / 7)) for a, b in ring]
+        k.sack.brush, k.sack.shift = cloth * 0.7, np.zeros(2)
+        k.sack.face([load.at(half[0] * a / m * 1.05, half[1] * (1 - 1 / m), half[2] * b / m * 1.05) for a, b, m in ring], -UP, [(a * half[0], b * half[2]) for a, b, _ in ring])
     elif what == "basket":
         rad, high = 0.64, 0.42
         tint = OAK * vec(0.62, 0.50, 0.36)
@@ -867,6 +865,10 @@ def arm(k, h, where, what, r):
         size = (2 * rad * 0.86, high, 2 * rad * 0.86)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
+        # Nor have the casks that stand there.
+        k.oak.brush, k.oak.shift = OLD * 0.35, np.zeros(2)
+        ring = [(0.42 * 0.93 * cos(2 * pi * j / 12), 0.42 * 0.93 * sin(2 * pi * j / 12)) for j in range(12)]
+        k.oak.face([load.at(x, 0.0, z) for x, z in ring], -UP, ring)
         size = (0.80, 1.05, 0.80)
     # The ropes go down along the sides and cross under it, and meet in an iron ring.
     knot = load.at(0, size[1] + sling, 0)

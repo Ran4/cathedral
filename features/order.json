@@ -1,6 +1,9 @@
 {
     "order": [
         {
+            "path": "features/farten_tillbaka.md"
+        },
+        {
             "path": "features/katedralen.md"
         },
         {
@@ -77,6 +80,9 @@
         },
         {
             "path": "features/vertikalitet/M9B_bellstand.md"
+        },
+        {
+            "path": "features/vertikalitet/M9C_bellfoot.md"
         },
         {
             "path": "features/vertikalitet/M10A_norra_portstrak.md"

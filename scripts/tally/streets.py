@@ -27,7 +27,7 @@ CUT = Street(
     signs={
         "omb_f0018": [(0.27, 1.55, (2, 1))], "omb_f0017": [(-0.27, 1.75, (1, 3))], "omb_f0016": [(-0.24, 1.55, (2, 2))],
         "omb_f0014": [(0.0, 1.0, (2, 3))], "omb_f0013": [(-0.36, -1.2, (1, 2))], "omb_f0012": [(-0.25, 0.9, (0, 1))],
-        "omb_f0010": [(-0.33, -1.3, (2, 0))], "omb_f0019": [(0.0, -1.15, (1, 0))], "omb_f0044": [(-0.3, 0.7, (0, 3))],
+        "omb_f0010": [(0.33, -1.3, (2, 0))], "omb_f0019": [(0.0, -1.15, (1, 0))], "omb_f0044": [(-0.3, 0.7, (0, 3))],
         "omb_f0041": [(-0.28, 0.9, (1, 1))],
     },
     # They are in the middle of the old picture.
@@ -36,9 +36,6 @@ CUT = Street(
     ajar="omb_f0047",
     # A block of stone with a grating stands before the wall here.
     taken={"omb_f0046": (-4.2, -2.9)},
-    # As it was delivered to build 43. Set it to True when the street is opened again: its bales have no
-    # underside, and one sees up into them.
-    sewn=False,
     bridge=("omb_f0015", "omb_f0045", (-213.5, -119.0), 10.15),
     shores=[("omb_f0010", "omb_f0039", (-213.5, -48.2), 8.9, 48)],
 )

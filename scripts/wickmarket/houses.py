@@ -161,7 +161,7 @@ def pound_house(k):
             c = 2 * pi * a / 3
             k.rope([beam.at(s, 2.3, 0), beam.at(s + 0.28 * cos(c), y, 0.28 * sin(c))], 0.007, HEMP, 4)
         k.pan(beam.on(s, y - 0.06, 0), 0.31, 0.07, None)
-        k.cake(beam.on(s, y, 0), 0.2, 0.16, TALLOW if s < 0 else vec(0.35, 0.33, 0.32))
+        k.cake(beam.on(s, y, 0), 0.2, 0.16, WAX if s < 0 else vec(0.055, 0.055, 0.06))  # Wax, and lead against it.
     k.solid(beam, (-0.96, 0.96), (-0.32, 0.32), (0.7, 1.4))
     for x, kind in ((3.5, "tapers"), (5.7, "wax")):
         counter = f.on(x, 0, -0.75)

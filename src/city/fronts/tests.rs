@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
     city::{
-        CHAMBER, add_building_roof, building_verticals, cut_margin_profile, door_edges,
-        jetty_bands, plan, plan_facade_openings, shop_signs,
+        CHAMBER, WallKind, add_building_roof, building_verticals, cut_margin_profile, door_edges,
+        footings::Foot, gator, jetty_bands, plan, plan_facade_openings, shop_signs, wall_kind,
     },
     controller::WALK_BAND_HI,
 };
@@ -89,10 +89,9 @@ fn nothing_hangs_where_anybody_walks_or_drives() {
         }
         // Control: with the street half a metre higher all of it hangs too low.
         let raised = free(view.as_ref(), &|at| ground(at) + 0.5);
-        assert!(
-            raised[0] < CLEAR_M && raised[2] < OVER_CARTS_M,
-            "{raised:?}"
-        );
+        // On the level street the bridge has metres to spare.
+        assert!(raised[0] < CLEAR_M, "{city}: {raised:?}");
+        assert!(view.is_none() || raised[2] < OVER_CARTS_M, "{raised:?}");
     }
 }
 
@@ -124,6 +123,16 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
         assert!(top < eave + rise + 0.35, "{} is {top} high", front.house);
     }
     assert_eq!(fronted_houses.len(), 26);
+    // They stand in two rows.
+    let rows = rows();
+    assert_eq!([rows[0].len(), rows[1].len()], [12, 14]);
+    let all: BTreeSet<_> = rows.into_iter().flatten().collect();
+    assert_eq!(all, fronted_houses);
+    let gables = all.iter().map(|house| gables(house));
+    assert_eq!(
+        [1, 2].map(|n| gables.clone().filter(|g| *g == n).count()),
+        [14, 12]
+    );
 }
 
 /// No front goes into the one beside it, on either side of the street.
@@ -240,6 +249,59 @@ fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
     }
     println!("CUT_FRONTS panes={panes} walls={walls}");
     assert!(panes > 150 && walls * 3 > panes * 2, "{panes} {walls}");
+}
+
+/// The course of stone under the plaster of a house ends at the frames of its gates and stalls.
+#[test]
+fn the_course_of_stone_crosses_no_gate_and_no_stall() {
+    let plan = plan::load();
+    let doors = door_edges();
+    let mut found = 0;
+    for (name, view) in cities() {
+        let view = view.as_ref();
+        let ground = |at: Vec2| view.map_or(0.0, |view| view.ground(at));
+        for house in &plan.buildings {
+            if !fronted(&house.id) || wall_kind(&house.material) != WallKind::Plaster {
+                continue;
+            }
+            let (base, eave) = building_verticals(house);
+            let mut openings =
+                plan_facade_openings(house, doors.get(&house.id).copied(), base, eave);
+            wall_up(house, &mut openings, view);
+            let lift = view.map_or(0.0, |view| view.town_lift(&house.id));
+            let top = Foot::new(house, lift, &ground).plinth();
+            let laid = [&openings, &stops(house, &openings, view)].map(|stops| {
+                let mut stone = MeshData::default();
+                gator::add_course(&mut stone, &house.polygon, top, stops);
+                stone
+            });
+            for front in of(&house.id).filter(|front| front.cities & city(view) != 0) {
+                for &[from, to, low, high] in &front.covered {
+                    assert!(low < top - 0.1 && top + 0.1 < high, "{name}: {}", house.id);
+                    // The faces on this wall that go on inside the frame.
+                    let inside = |stone: &MeshData| {
+                        let faces = stone.positions.chunks_exact(4).filter(|face| {
+                            let at = face
+                                .iter()
+                                .map(|&[x, _, z]| front.along_and_out(vec2(x, z)));
+                            let at: Vec<_> = at.collect();
+                            at.iter().all(|at| at[1] > -0.001)
+                                && at.iter().any(|at| at[0] < to - COURSE_IN_M - 0.01)
+                                && at.iter().any(|at| at[0] > from + COURSE_IN_M + 0.01)
+                        });
+                        faces.count()
+                    };
+                    let [before, after] = laid.each_ref().map(inside);
+                    assert_eq!(after, 0, "{name}: {} at {from}", house.id);
+                    // Control: when it only ended at the openings of the house it went across.
+                    assert!(before > 0, "{name}: {} at {from}", house.id);
+                    found += 1;
+                }
+            }
+        }
+    }
+    // Two before each of six houses, in both cities.
+    assert_eq!(found, 24);
 }
 
 /// The boards under a window of a front that are seen from the bank: the lowest of them, straight

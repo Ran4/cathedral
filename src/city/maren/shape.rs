@@ -15,17 +15,17 @@ const TILE_M: f32 = 2.2;
 const TURF_M: f32 = 3.;
 const LIME_M: f32 = 4.;
 
-pub(super) const STONE: [f32; 3] = [1., 0.985, 0.95];
+pub(in crate::city) const STONE: [f32; 3] = [1., 0.985, 0.95];
 /// The small stones and the mortar behind the blocks.
-pub(super) const BED: [f32; 3] = [0.66, 0.645, 0.61];
+pub(in crate::city) const BED: [f32; 3] = [0.66, 0.645, 0.61];
 /// Thin tiles gone grey and brown with moss and soot.
-pub(super) const TILES: [f32; 3] = [1.32, 1.80, 2.25];
-pub(super) const SLATES: [f32; 3] = [1.25, 1.18, 1.02];
-pub(super) const OAK: [f32; 3] = [0.95, 0.98, 1.02];
+pub(in crate::city) const TILES: [f32; 3] = [1.32, 1.80, 2.25];
+pub(in crate::city) const SLATES: [f32; 3] = [1.25, 1.18, 1.02];
+pub(in crate::city) const OAK: [f32; 3] = [0.95, 0.98, 1.02];
 
 /// How far the roofs reach out over the walls, and over a gable.
 const OVERHANG: f32 = 0.32;
-pub(super) const VERGE: f32 = 0.15;
+pub(in crate::city) const VERGE: f32 = 0.15;
 /// The tiles lie this much over the line from the eaves to the ridge.
 const LAID: f32 = 0.13;
 /// The glass sits this deep, and the edge of the wall round it is cut away by this much.
@@ -34,32 +34,35 @@ const CHAMFER: f32 = 0.09;
 const LEAF_D: f32 = -0.40;
 
 /// Everything under the chisel, one batch to a material.
-pub(super) struct Batches {
+pub(in crate::city) struct Batches {
     /// Whole walls. It goes to the same stone as `stone`, on a larger scale.
-    pub(super) wall: Carving,
+    pub(in crate::city) wall: Carving,
     /// Single stones: arches, corners, copings and graves.
-    pub(super) stone: Carving,
+    pub(in crate::city) stone: Carving,
     /// The faces of the large blocks. The wall behind them throws the shadow.
-    pub(super) blocks: Carving,
-    pub(super) rubble: Carving,
+    pub(in crate::city) blocks: Carving,
+    /// The flags through the churchyard.
+    pub(in crate::city) path: Carving,
+    pub(in crate::city) rubble: Carving,
     /// What is left of the plaster.
-    pub(super) lime: Carving,
-    pub(super) wood: Carving,
-    pub(super) tile: Carving,
-    pub(super) slate: Carving,
-    pub(super) iron: Carving,
-    pub(super) glass: Carving,
-    pub(super) turf: Carving,
+    pub(in crate::city) lime: Carving,
+    pub(in crate::city) wood: Carving,
+    pub(in crate::city) tile: Carving,
+    pub(in crate::city) slate: Carving,
+    pub(in crate::city) iron: Carving,
+    pub(in crate::city) glass: Carving,
+    pub(in crate::city) turf: Carving,
     /// Blades of grass, chalk and straw, which have a colour and no picture.
-    pub(super) plain: Carving,
+    pub(in crate::city) plain: Carving,
 }
 
 impl Batches {
-    pub(super) fn new() -> Self {
+    pub(in crate::city) fn new() -> Self {
         Self {
             wall: Carving::new(WALL_M),
             stone: Carving::new(ASHLAR_M),
             blocks: Carving::new(ASHLAR_M),
+            path: Carving::new(ASHLAR_M),
             rubble: Carving::new(RUBBLE_M),
             lime: Carving::new(LIME_M),
             wood: Carving::new(TIMBER_M),
@@ -75,34 +78,34 @@ impl Batches {
 
 /// One arm of the church: two low walls under a steep roof, with a gable at its free end.
 #[derive(Clone, Copy)]
-pub(super) struct Hall {
+pub(in crate::city) struct Hall {
     /// The gable seen from outside, with `u` = 0 below its tip.
-    pub(super) front: Wall,
-    pub(super) half: f32,
-    pub(super) eaves: f32,
-    pub(super) ridge: f32,
+    pub(in crate::city) front: Wall,
+    pub(in crate::city) half: f32,
+    pub(in crate::city) eaves: f32,
+    pub(in crate::city) ridge: f32,
     /// From the gable to where the roof runs into another.
-    pub(super) long: f32,
+    pub(in crate::city) long: f32,
     /// Which courses its blocks lie in.
-    pub(super) rows: usize,
+    pub(in crate::city) rows: usize,
 }
 
 impl Hall {
     /// The height of the roof over a place on the gable.
-    pub(super) fn roof(&self, u: f32) -> f32 {
+    pub(in crate::city) fn roof(&self, u: f32) -> f32 {
         self.ridge - (self.ridge - self.eaves) / self.half * u.abs()
     }
 
     /// The wall to the right (1) or to the left (-1) of the gable. A place on it is `side`
     /// times its distance from the gable.
-    pub(super) fn flank(&self, side: f32) -> Wall {
+    pub(in crate::city) fn flank(&self, side: f32) -> Wall {
         let foot = self.front.at(side * self.half, 0., 0.);
         Wall::new(foot, self.front.along * side)
     }
 }
 
 /// A wall in strips side by side, each with one hole at the most.
-pub(super) fn strips(
+pub(in crate::city) fn strips(
     m: &mut Carving,
     w: &Wall,
     foot: f32,
@@ -115,16 +118,16 @@ pub(super) fn strips(
 }
 
 /// The hole that a light or a door needs in its wall.
-pub(super) fn cut(arch: &Arch, sill: f32) -> Hole {
+pub(in crate::city) fn cut(arch: &Arch, sill: f32) -> Hole {
     below(&arch.curve(CHAMFER, 7), sill)
 }
 
-pub(super) fn doorway(arch: &Arch, foot: f32) -> Hole {
+pub(in crate::city) fn doorway(arch: &Arch, foot: f32) -> Hole {
     below(&arch.curve(0.4, 7), foot)
 }
 
 /// What the frame of a hole takes of the wall round it, as `laid` wants it.
-pub(super) fn frame(hole: &Hole) -> [f32; 4] {
+pub(in crate::city) fn frame(hole: &Hole) -> [f32; 4] {
     let (first, last) = (hole[0], hole[hole.len() - 1]);
     let low = hole.iter().fold(99_f32, |low, h| low.min(h[1]));
     let high = hole.iter().fold(-99_f32, |high, h| high.max(h[2]));
@@ -132,7 +135,7 @@ pub(super) fn frame(hole: &Hole) -> [f32; 4] {
 }
 
 /// A narrow light: the edge cut away, a frame of single stones, the sill and dark glass.
-pub(super) fn light(b: &mut Batches, w: &Wall, arch: &Arch, sill: f32, seed: usize) {
+pub(in crate::city) fn light(b: &mut Batches, w: &Wall, arch: &Arch, sill: f32, seed: usize) {
     let m = &mut b.stone;
     m.brush([0.96, 0.95, 0.92]);
     let first = m.mesh.positions.len();
@@ -172,7 +175,7 @@ pub(super) fn light(b: &mut Batches, w: &Wall, arch: &Arch, sill: f32, seed: usi
 }
 
 /// A pointed door of old planks, shut, in two orders of mouldings.
-pub(super) fn door(b: &mut Batches, w: &Wall, arch: &Arch, foot: f32, seed: usize) {
+pub(in crate::city) fn door(b: &mut Batches, w: &Wall, arch: &Arch, foot: f32, seed: usize) {
     let m = &mut b.stone;
     m.brush([0.95, 0.94, 0.91]);
     let first = m.mesh.positions.len();
@@ -224,7 +227,13 @@ pub(super) fn door(b: &mut Batches, w: &Wall, arch: &Arch, foot: f32, seed: usiz
 
 /// A buttress in two stages of large blocks, `out` metres deep at the foot, under slabs that
 /// throw off the rain.
-pub(super) fn buttress(b: &mut Batches, w: &Wall, [u, y]: [Span; 2], out: f32, seed: usize) {
+pub(in crate::city) fn buttress(
+    b: &mut Batches,
+    w: &Wall,
+    [u, y]: [Span; 2],
+    out: f32,
+    seed: usize,
+) {
     let [foot, top] = y;
     let step = foot + (top - foot) * 0.58;
     let thin = out * 0.5;
@@ -270,17 +279,17 @@ pub(super) fn buttress(b: &mut Batches, w: &Wall, [u, y]: [Span; 2], out: f32, s
 /// How the blocks of a wall are laid. Two walls with the same `rows` have their courses at the
 /// same heights, so that the blocks go round the corner between them.
 #[derive(Clone, Copy)]
-pub(super) struct Courses {
+pub(in crate::city) struct Courses {
     /// How large the blocks are beside the ordinary ones, of 0.4 by 0.75 m.
-    pub(super) size: f32,
-    pub(super) rows: usize,
-    pub(super) seed: usize,
+    pub(in crate::city) size: f32,
+    pub(in crate::city) rows: usize,
+    pub(in crate::city) seed: usize,
 }
 
 /// Large old blocks in rough courses on the face of a wall, below `line` and clear of the
 /// `gaps` [u0, y0, u1, y1]. No two are alike: the weather has worn their edges round, and a
 /// few have gone, so that the small stones behind show.
-pub(super) fn laid(
+pub(in crate::city) fn laid(
     m: &mut Carving,
     w: &Wall,
     [u, y]: [Span; 2],
@@ -333,7 +342,7 @@ pub(super) fn laid(
 
 /// One such block: a face that stands out by a finger or two, and edges that fall away to
 /// the joints.
-pub(super) fn boss(m: &mut Carving, w: &Wall, [u, y]: [Span; 2], seed: usize) {
+pub(in crate::city) fn boss(m: &mut Carving, w: &Wall, [u, y]: [Span; 2], seed: usize) {
     let corners = [
         vec2(u[0], y[0]),
         vec2(u[1], y[0]),
@@ -384,7 +393,7 @@ pub(super) fn boss(m: &mut Carving, w: &Wall, [u, y]: [Span; 2], seed: usize) {
 
 /// A gable from the ground to the tiles. `parts` are its strips from left to right, and `more`
 /// is what else has to be clear of blocks.
-pub(super) fn gable(
+pub(in crate::city) fn gable(
     b: &mut Batches,
     hall: &Hall,
     foot: f32,
@@ -438,7 +447,14 @@ pub(super) fn gable(
 
 /// Both sides of a roof of tiles or of slates, from `run[0]` to `run[1]` behind the gable. It
 /// has sunk in the middle by `sag`.
-pub(super) fn roofed(b: &mut Batches, hall: &Hall, run: Span, sag: f32, slates: bool, seed: usize) {
+pub(in crate::city) fn roofed(
+    b: &mut Batches,
+    hall: &Hall,
+    run: Span,
+    sag: f32,
+    slates: bool,
+    seed: usize,
+) {
     let w = &hall.front;
     let over = hall.half + OVERHANG;
     let sides = [-1_f32, 1.].map(|side| Slope {
@@ -552,8 +568,9 @@ fn pans(m: &mut Carving, slope: &Slope, seed: usize) {
                 vec2(s * long, -high * tall),
             ];
             m.face(corners, out, uv);
-            // The dark edge of the row, over the one below.
-            m.mesh.brush = brush.map(|c| c * 0.34);
+            // The edge of the row, over the one below. From far away it is thinner than a dot of
+            // the screen, and much darker than the tiles it made specks all over the roof.
+            m.mesh.brush = brush.map(|c| c * 0.52);
             let under = [corners[0], corners[1]].map(|p| p - out * (lift - 0.002));
             let edge = [corners[0], corners[1], under[1], under[0]];
             m.face(edge, slope.eaves[0] - slope.ridge[0], [uv[0]; 4]);
@@ -632,7 +649,7 @@ fn saddle(m: &mut Carving, sides: &[Slope; 2], along: Vec3, long: f32, colour: [
 
 /// A roof of slates on oak posts. `front` is its gable, with `u` = 0 in the middle; it goes
 /// back by `deep`. Each post has its place along and out from the gable, and its foot.
-pub(super) fn hood(
+pub(in crate::city) fn hood(
     b: &mut Batches,
     front: &Wall,
     [half, deep]: Span,
@@ -737,4 +754,11 @@ pub(super) fn hood(
         run[0] - run[1],
         [1., 0.96, 0.88],
     );
+}
+
+/// A blade of grass from its foot, half as broad as `side`, up to its tip. It takes the sun as
+/// it leans. Were it lit as the ground is, one side of it would shine and the other be black.
+pub(super) fn grass_blade(m: &mut Carving, foot: Vec3, side: Vec3, tip: Vec3) {
+    let normal = side.cross(tip - foot).normalize();
+    m.face([foot - side, foot + side, tip], normal, [Vec2::ZERO; 3]);
 }

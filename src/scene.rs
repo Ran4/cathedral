@@ -5,14 +5,15 @@
 
 mod glimpse;
 pub(crate) mod nave;
+mod unseen;
 mod veil;
 
 use std::f32::consts::PI;
 
 use bevy::{
     light::{
-        Atmosphere, CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster,
-        atmosphere::ScatteringMedium, light_consts::lux,
+        Atmosphere, CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
+        NotShadowCaster, atmosphere::ScatteringMedium, light_consts::lux,
     },
     math::Affine2,
     prelude::*,
@@ -52,6 +53,7 @@ impl Plugin for CathedralPlugin {
             )
             // Takes the fog as it was last drawn, after everybody who has a say in it.
             .add_systems(PreUpdate, veil::follow_fog);
+        unseen::install(app);
     }
 }
 
@@ -748,6 +750,18 @@ pub(crate) fn shadows_disabled() -> bool {
     *DISABLED.get_or_init(|| std::env::var_os("CATHEDRAL_NO_SHADOWS").is_some())
 }
 
+/// Concentrate shadow texels where façade detail lives. Beyond ~320 m the distance fog owns
+/// depth anyway, so spending cascade range there bought blur everywhere; the tight first cascade
+/// keeps door frames, eaves, and window reveals crisp at arm's length.
+fn sun_cascades() -> CascadeShadowConfig {
+    CascadeShadowConfigBuilder {
+        first_cascade_far_bound: 14.0,
+        maximum_distance: 320.0,
+        ..default()
+    }
+    .build()
+}
+
 fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &CathedralMaterials) {
     let shadows = !shadows_disabled();
     commands.spawn((
@@ -761,16 +775,7 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
             ..default()
         },
         Transform::from_xyz(-420.0, 560.0, 300.0).looking_at(Vec3::new(0.0, 0.0, 40.0), Vec3::Y),
-        // Concentrate shadow texels where façade detail lives. Beyond ~320 m
-        // the distance fog owns depth anyway, so spending cascade range there
-        // bought blur everywhere; the tight first cascade keeps door frames,
-        // eaves, and window reveals crisp at arm's length.
-        CascadeShadowConfigBuilder {
-            first_cascade_far_bound: 14.0,
-            maximum_distance: 320.0,
-            ..default()
-        }
-        .build(),
+        sun_cascades(),
     ));
     commands.insert_resource(DirectionalLightShadowMap { size: 4096 });
 
@@ -806,7 +811,7 @@ fn build_lighting(commands: &mut Commands, mesh: &CathedralMeshes, material: &Ca
         InteriorShadowLight {
             enable_within_m: 150.0,
         },
-        Transform::from_xyz(0.0, 24.0, -60.0).looking_at(Vec3::new(0.0, 3.0, -82.0), Vec3::Y),
+        Transform::from_translation(ALTAR_SPOT[0]).looking_at(ALTAR_SPOT[1], Vec3::Y),
         Fabric,
     ));
 
@@ -885,6 +890,8 @@ const DAY_COLOR: Color = Color::srgb(1.0, 0.95, 0.87);
 const CANDLE_COLOR: Color = Color::srgb(1.0, 0.76, 0.50);
 const DOME_SHAFT_LUMENS: f32 = 350_000_000.0;
 const ALTAR_SPOT_LUMENS: f32 = 25_000_000.0;
+/// Where it hangs, and where it shines.
+const ALTAR_SPOT: [Vec3; 2] = [Vec3::new(0.0, 24.0, -60.0), Vec3::new(0.0, 3.0, -82.0)];
 
 /// Where the daylight of the windows gathers: under the vaults of the nave, the choir and
 /// the arms, in the dome, in the aisles and in the ambulatory. The camera is set for the
