@@ -80,12 +80,33 @@ BASE = float(LIFTS["named_hungry_ox"]) + RISE if grid is not None else 0.0
 
 # The room, as bake.py wrote it.
 DAY = np.array((0.25, 0.34, 0.52) if OPT["sun"] == "dusk" else (1.8, 1.7, 1.5))
-_, without, _, lights = form.build(OPT["city"])
+_, without, inside, outside_ = form.build(OPT["city"])
+lights = inside.lights + outside_.lights
 pack = np.load(MORE["light"])
 for name in ("oak", "stone", "plaster", "plain", "glow"):
     a = {k: pack[f"{name}_{k}"] for k in ("p", "n", "uv", "c", "d", "i")}
     c = a["c"] * float(MORE["warm"]) + a["d"] * DAY
     mesh(name, a["p"], a["n"], a["uv"], c, a["i"], own[name])
+
+
+def added(name):
+    """What is laid on top of the picture: it only makes it lighter."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    n.clear()
+    corner, shine, clear, both, end = (n.new("ShaderNode" + k) for k in ("VertexColor", "Emission", "BsdfTransparent", "AddShader", "OutputMaterial"))
+    corner.layer_name = "Col"
+    l.new(corner.outputs[0], shine.inputs[0])
+    l.new(shine.outputs[0], both.inputs[0])
+    l.new(clear.outputs[0], both.inputs[1])
+    l.new(both.outputs[0], end.inputs[0])
+    return m
+
+
+for name in ("flame", "blaze"):
+    a = {k: pack[f"{name}_{k}"] for k in ("p", "n", "uv", "c", "i")}
+    mesh(name, a["p"], a["n"], a["uv"], a["c"], a["i"], added(name))
 for name, a in without.items():
     mesh("out " + name, a["p"], a["n"], a["uv"], a["c"], a["i"], out[name])
 

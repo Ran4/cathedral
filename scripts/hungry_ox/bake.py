@@ -56,7 +56,10 @@ for old in list(bpy.data.objects):
     bpy.data.objects.remove(old)
 scene = bpy.context.scene
 place = lambda p: np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)
-within, without, _, lights = form.build(CITY)
+within, without, inside, outside = form.build(CITY)
+lights = inside.lights + outside.lights
+# Flames throw no shadow and take no light.
+flares = {name: within.pop(name) for name in ("flame", "blaze")}
 print("made", sum(len(a["i"]) for a in within.values()), "triangles", flush=True)
 
 
@@ -414,6 +417,12 @@ for mesh, them in parts.items():
     total = [total[0] + len(a["p"]), total[1] + len(a["i"])]
     dayed = curve(a["d"] * NOON * 0.4).max(1)[a["i"].astype(int)].max(1) * 255 > 4
     print(f"{mesh:8} corners {len(a['p']):6} triangles {len(a['i']):6}, with day in them {int(dayed.sum())}", flush=True)
+for mesh, a in flares.items():
+    a = weld({**{k: a[k] for k in ("p", "n", "uv", "i")}, "c": a["c"][:, :3], "d": a["c"][:, :3] * 0}, ("p", "c"))
+    for k in ("p", "n", "uv", "c", "d"):
+        keep[f"{mesh}_{k}"] = a[k].astype(np.float32)
+    keep[f"{mesh}_i"] = a["i"]
+    print(f"{mesh:8} corners {len(a['p']):6} triangles {len(a['i']):6}", flush=True)
 OUT.parent.mkdir(parents=True, exist_ok=True)
 np.savez_compressed(OUT, **keep)
 print("baked at", fine, "triangles, wrote", total[0], "corners and", total[1], "triangles;", "without", sum(len(a["p"]) for a in without.values()), "and", sum(len(a["i"]) for a in without.values()), flush=True)

@@ -31,7 +31,14 @@ CANDLE = 62_000
 
 
 class Inn(Works):
-    TILES = dict(Works.TILES, clay=1.0, straw=1.0, apron=Works.TILES["stone"])
+    TILES = dict(Works.TILES, clay=1.0, straw=1.0, apron=Works.TILES["stone"], flame=1.0, blaze=1.0)
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        # Where somebody can sit: x and z, and the way they look.
+        self.seats = []
+        # The fires that move in the game: where, half their width, and how high.
+        self.fires = []
 
     def jug(self, f, r=0.09, high=0.24, base=CLAY, handle=True, n=9):
         """A jug of glazed clay with a wide belly and a lip."""
@@ -66,10 +73,40 @@ class Inn(Works):
             for a, b in zip(ring, ring[1:]):
                 self.pole(a, b, thick, base, self.rope_batch, 4, 1.0, ends=False, spread=0.05)
 
+    def ribbons(self, m, f, wide, high, rows, turns, tone, bend=0.0):
+        """A flame: upright ribbons that cross. Each has a bright spine and gives out towards its edges and its tip,
+        for these are drawn on top of what is behind them (`src/city/hungry_ox/fire.rs` has the fire like this)."""
+        for t in turns:
+            a = vec(cos(t), 0, sin(t))
+            old = None
+            for k in range(rows + 1):
+                u = k / rows
+                c = vec(0, high * u, 0) + a * bend * high * u * u
+                half = a * wide * (1 - u * u) ** 0.8 * (0.62 + 0.38 * sin(pi * min(1.0, u * 1.7)))
+                new = [f.at(*(c - half)), f.at(*c), f.at(*(c + half))], tone(u)
+                if old:
+                    for j in (0, 1):
+                        first = len(m.p)
+                        for (row, light), s in ((old, j), (old, j + 1), (new, j + 1), (new, j)):
+                            m.p.append(row[s])
+                            m.n.append(f.z)
+                            m.uv.append(np.zeros(2))
+                            m.c.append(light if s == 1 else vec(0, 0, 0))
+                        m.i += [(first, first + 1, first + 2), (first, first + 2, first + 3)]
+                old = new
+
     def flame(self, f, high=0.055):
-        """Each flame shines by itself: `bake.py` works out where."""
-        super().flame(f, high)
-        self.light(f.at(0, high * 0.6, 0), 0.012, CANDLE, True)
+        self.ribbons(self.batches["flame"], f.on(0, -0.004, 0), 0.013, high * 1.25, 4, (0.3, 0.3 + pi / 2), lambda u: vec(2.4, 0.55 + 0.95 * (1 - u), 0.10 + 0.32 * (1 - u) ** 2) * (1 - u**3) * 0.9)
+        self.light(f.at(0, high * 0.45, 0), 0.012, CANDLE, True)
+
+    def blaze(self, f, wide, high, count, phase=0.0):
+        """A fire on its logs, as it is at one moment."""
+        r = self.r
+        for j in range(count):
+            x = wide * (2 * (j + 0.5) / count - 1)
+            tall = high * (1 - 0.62 * abs(x / wide) ** 1.6) * r.uniform(0.62, 1.05)
+            tone = lambda u: vec(2.5, 0.22 + 1.15 * (1 - u) ** 2, 0.13 * (1 - u) ** 3) * (1 - u**4) * 0.62
+            self.ribbons(self.batches["blaze"], f.on(x, 0, r.uniform(-0.08, 0.08)), 0.115 * high / 0.6 + 0.03, tall, 7, (r.uniform(0, pi), r.uniform(0, pi)), tone, r.uniform(-0.22, 0.22))
 
     def dip(self, f, high=0.10, r=0.016, lit=True):
         """A tallow dip in its dish, in a pool of its own fat."""
@@ -83,6 +120,7 @@ class Inn(Works):
             a = 2 * pi * k / 3 + 0.4
             self.pole(f.at(r * 1.18 * cos(a), 0, r * 1.18 * sin(a)), f.at(r * 0.55 * cos(a), high - 0.03, r * 0.55 * sin(a)), 0.02, WORN * 0.6, n=6, thin=0.9, ends=False)
         self.drum(f, r, (0, high))
+        self.seats.append(f.at(0, high, 0))
 
     def bench(self, f, long, high=0.46, deep=0.27):
         self.board(f, (-long / 2, long / 2), (-deep / 2, deep / 2), high)
@@ -90,6 +128,8 @@ class Inn(Works):
             for z in (-1, 1):
                 self.beam(f.at(x, 0, z * deep * 0.62), f.at(x, high - 0.05, z * deep * 0.25), 0.06, 0.05, WORN * 0.55, up=f.x, chip=0.006, ends=False)
         self.solid(f, (-long / 2, long / 2), (-deep / 2, deep / 2), (0, high))
+        n = int(long / 0.55)
+        self.seats += [f.at((k + 0.5) * long / n - long / 2, high, 0) for k in range(n)]
 
     def board(self, f, x, z, high, thick=0.05, planks=1, base=WORN):
         """A top of planks, scarred, with worn edges and gaps between them."""

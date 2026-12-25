@@ -29,17 +29,21 @@ def yard(city):
 
 
 def build(city="level"):
-    """The meshes by material, those within and those without, the solids as (corners in the plan, foot, top), and
-    the lights: where, how large, how many lumens."""
+    """The meshes by material, those within and those without, and the two kits that made them, which have the solids as
+    (corners in the plan, foot, top), the lights (where, how large, how many lumens), the fires and the seats."""
     k, out = Inn(1887), Inn(1888)
     room.build(k, out, DROP[city], yard(city))
-    arrays = lambda k: {name: b.arrays() for name, b in k.batches.items() if b.i}
-    return arrays(k), arrays(out), k.solids + out.solids, k.lights + out.lights
+    within, without = ({name: b.arrays() for name, b in k.batches.items() if b.i} for k in (k, out))
+    # The glass of a lantern shines of itself, wherever it hangs.
+    glass = without.pop("lit")
+    glass["i"] = glass["i"] + len(within["lit"]["p"])
+    within["lit"] = {key: np.concatenate([within["lit"][key], glass[key]]) for key in glass}
+    return within, without, k, out
 
 
 if __name__ == "__main__":
     for city in DROP:
-        *meshes, solids, lights = build(city)
+        *meshes, k, out = build(city)
         for where, m in zip(("within", "without"), meshes):
             print(city, where, {n: len(a["i"]) for n, a in m.items()}, "sum", sum(len(a["i"]) for a in m.values()))
-        print(city, "solids", len(solids), "lights", len(lights))
+        print(city, "solids", len(k.solids), "lights", len(k.lights), "and", len(out.lights), "seats", len(k.seats))

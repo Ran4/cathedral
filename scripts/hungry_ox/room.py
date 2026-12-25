@@ -234,10 +234,8 @@ def hearth(k):
     for x in (-0.45, 0.45):
         k.pole(f.at(x, foot, mid - 0.34), f.at(x, foot + 0.46, mid - 0.34), 0.020, IRON, k.iron, 6, 0.8)
         k.pole(f.at(x, foot + 0.12, mid - 0.34), f.at(x, foot + 0.12, mid + 0.3), 0.017, IRON, k.iron, 5, 1.0)
-    for _ in range(46):
-        x = r.normal(0, 0.23)
-        z, high = mid + r.uniform(-0.2, 0.22), r.uniform(0.15, 0.58) * max(0.25, 1 - (abs(x) / 0.62) ** 2)
-        tongue(k, f.on(max(-0.54, min(0.54, x)), foot + r.uniform(0.12, 0.34), z), r.uniform(0.03, 0.075), high)
+    k.fires.append((f.at(0, foot + 0.16, mid), 0.50, 0.62))
+    k.blaze(f.on(0, foot + 0.16, mid), 0.50, 0.62, 9)
     k.light(f.at(0, foot + 0.45, mid - 0.14), 0.26, 2_700_000, True)
     # A crane with a kettle on its hook.
     k.pole(f.at(-0.84, foot, z0 + 0.35), f.at(-0.84, top - 0.12, z0 + 0.35), 0.024, IRON, k.iron, 6, 1.0)
@@ -261,21 +259,6 @@ def hearth(k):
             k.jug(g, w * 0.92, r.uniform(0.18, 0.31), tone, handle=r.random() < 0.6)
         x += 2 * w + r.uniform(0.01, 0.07)
         kinds += 1
-
-
-def tongue(k, f, wide, high):
-    """One flame: a bent leaf of light, seen from both sides."""
-    m, r = k.glow, k.r
-    bend, a = r.uniform(-0.3, 0.3) * high, r.uniform(-0.5, 0.5)
-    ts = (0.0, 0.25, 0.6, 1.0)
-    ws = (0.45, 1.0, 0.55, 0.0)
-    for (s, u), (t, v) in zip(zip(ts, ws), zip(ts[1:], ws[1:])):
-        spot = lambda e, w, q: f.at(q * w * wide * cos(a) + bend * e * e, high * e, q * w * wide * sin(a))
-        q = [spot(s, u, -1), spot(s, u, 1), spot(t, v, 1), spot(t, v, -1)]
-        tone = lambda e: 1.15 - 0.85 * e
-        for way in (f.z, -f.z):
-            m.brush = vec(1.0, 0.80, 0.55) if t < 0.5 else vec(1.0, 0.62, 0.30)
-            m.face(q, way, [(0, 0)] * 4, tones=[tone(s), tone(s), tone(t), tone(t)])
 
 
 def ring(k, f, r, high, n):
@@ -439,9 +422,8 @@ def furniture(k):
     k.lathe(k.clay, p.on(0, 0.34, 0), [(0.29, 0.33), (0.0, 0.34)], 14)
     k.pole(p.at(0.1, 0.62, 0.0), p.at(0.34, 1.12, -0.1), 0.014, WORN * 0.7, n=6)
     k.fire(p, 0.42, 0.42, 0.05, 9)
-    for _ in range(14):
-        a, far = r.uniform(0, 2 * pi), r.uniform(0.02, 0.17)
-        tongue(k, p.on(far * cos(a), r.uniform(0.02, 0.06), far * sin(a)), r.uniform(0.02, 0.04), r.uniform(0.12, 0.27))
+    k.fires.append((p.at(0, 0.03, 0), 0.17, 0.27))
+    k.blaze(p.on(0, 0.03, 0), 0.17, 0.27, 4)
     k.light(p.at(0, 0.16, 0), 0.10, 300_000, True)
     k.drum(p, 0.36, (0, 0.78))
 
