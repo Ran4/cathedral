@@ -49,6 +49,9 @@ struct Solid(Vec<Vec<Vec3>>);
 struct InSight(Option<Vec<Solid>>);
 
 pub(super) fn install(app: &mut App) {
+    if let Some(asked) = asked_for_whole() {
+        info!("[unseen] CATHEDRAL_WHOLE_SHADOWS={asked}: also what nobody sees casts its shadow");
+    }
     app.init_resource::<InSight>().add_systems(
         PostUpdate,
         (
@@ -63,12 +66,16 @@ pub(super) fn install(app: &mut App) {
 
 /// `CATHEDRAL_WHOLE_SHADOWS=1` draws everything into the maps, to measure what this saves and
 /// to lay two pictures side by side. `sun` or `lamps` does so for those alone.
-fn drawn_whole(which: &str) -> bool {
+fn asked_for_whole() -> Option<&'static str> {
     static ASKED: OnceLock<Option<String>> = OnceLock::new();
-    ASKED
-        .get_or_init(|| std::env::var("CATHEDRAL_WHOLE_SHADOWS").ok())
+    let asked = ASKED.get_or_init(|| std::env::var("CATHEDRAL_WHOLE_SHADOWS").ok());
+    asked
         .as_deref()
-        .is_some_and(|asked| asked == "1" || asked == which)
+        .filter(|asked| ["1", "sun", "lamps"].contains(asked))
+}
+
+fn drawn_whole(which: &str) -> bool {
+    asked_for_whole().is_some_and(|asked| asked == "1" || asked == which)
 }
 
 impl Solid {
