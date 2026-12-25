@@ -550,7 +550,8 @@ fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
 const BETWEEN_JOISTS: [f32; 3] = [0.42, 0.29, 0.18];
 
 /// Give those boards their colour. In the dark mesh of a piece they are the long strips as high as
-/// a joist: what lies in the shops is short, and what is behind the gates and the planks is higher.
+/// a joist: what lies in the shops is short, and what is behind the gates is higher. Five strips
+/// behind planks are as high, and only show in the cracks.
 fn brown_between_joists(dark: &mut MeshData) {
     let at = |k: u32| Vec3::from(dark.positions[k as usize]);
     let black = |k: &u32| dark.colors[*k as usize][..3].iter().all(|c| *c < 0.1);
