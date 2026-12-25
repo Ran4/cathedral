@@ -141,6 +141,16 @@ def beside(house, city, made):
     return near
 
 
+def on_the_map(street, word, numbers):
+    """The numbers of a line of `Kit.told` with their places on the map. Until here they count from the middle
+    of the street, as the meshes do."""
+    x, z = street.middle
+    if word in ("fire", "light"):
+        return [numbers[0] + x, numbers[1], numbers[2] + z, *numbers[3:]]
+    # The foot and the top of a solid, and then its corners.
+    return [*numbers[:2], *(e + (z if n % 2 else x) for n, e in enumerate(numbers[2:]))]
+
+
 def write_fronts(street, made):
     """The fronts of a street (`src/city/pack.rs`): where its meshes count from, its breadth and how far
     from its middle the carts go, and how far off the simple form takes over, or 0. Then for each piece
@@ -148,7 +158,7 @@ def write_fronts(street, made):
     street, the cities that have it and what it is, the middle of the wall and the way out, what the piece
     covers of the wall, its windows, its roofs and its storeys (`fronts.House`), and its meshes as in the
     other files, near and far. What a street tells beside that (`Kit.told`) goes in a list of its own: a word,
-    the house, the cities and the numbers, which count from the same place as the meshes."""
+    the house, the cities and the numbers. They are places on the map, with heights over the floor of the house."""
     out = [b"FRONTS04", pack("<5f", *street.middle, street.width, street.carts[0], street.far), pack("<I", len(made))]
     first = np.array(made[0][0].middle)
     name = lambda text: text.encode().ljust(16, b"\0")
@@ -162,7 +172,7 @@ def write_fronts(street, made):
         out += batches(meshes) + batches(more["far"])
     file = OUT.with_name(f"{street.name}.bin")
     file.write_bytes(b"".join(out))
-    told = [(word, house.id, str(cities), *(f"{e:.4f}" for e in numbers)) for house, cities, *_, more in made for word, *numbers in more["told"]]
+    told = [(word, house.id, str(cities), *(f"{e:.4f}" for e in on_the_map(street, word, numbers))) for house, cities, *_, more in made for word, *numbers in more["told"]]
     if told:
         file.with_suffix(".tsv").write_text("".join("\t".join(row) + "\n" for row in told))
     count = lambda which: sum(len(a["i"]) for piece in made for a in which(piece).values())

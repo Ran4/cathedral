@@ -3059,9 +3059,12 @@ fn add_timber_framing(
             .collect();
         // The storeys of a front fill the wall from side to side, up to the eaves (`fronts::open`).
         // The timbers of the wall end under them. Where the front has a wall of its own below as
-        // well there are none.
+        // well there are none. The wall over the shop of the Copps has a hole from `bottom` up, and
+        // keeps its plate.
         let wide = (length - 0.5).max(3.0);
-        let bare = |cut: &&FacadeOpening| cut.min_y() < bottom && cut.max_y() > head - 0.5;
+        let bare = |cut: &&FacadeOpening| {
+            cut.min_y() < bottom - 0.05 && cut.max_y() > head - 0.5
+        };
         if cuts.iter().any(|cut| cut.width > wide && bare(cut)) {
             continue;
         }

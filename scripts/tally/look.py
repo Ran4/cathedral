@@ -303,7 +303,7 @@ def burn(street):
         if not int(cities) & (1 if grid is None else 2) or word not in ("fire", "light"):
             continue
         x, y, z, *more = map(float, numbers)
-        at_ = np.array((x + street.middle[0] - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z + street.middle[1] - PLACE[1]))
+        at_ = np.array((x - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z - PLACE[1]))
         if word == "fire":
             Inn.blaze(Fire, at_, *more, t=1.7 + 4.7 * x)
         else:

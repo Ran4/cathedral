@@ -674,12 +674,11 @@ fn boards_under(middle: Vec2, front: &Front, [along, high, out]: [f32; 3]) -> Op
 
 #[test]
 fn nobody_sees_a_room_from_under_it() {
-    let plan = plan::load();
     for (rules, street) in streets() {
         let (mut found, mut old) = (0, 0);
         for front in street.fronts.iter().filter(|front| !front.panes.is_empty()) {
             let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
-            glaze(&mut windows, &mut rooms, house(&plan, front));
+            glaze_front(&mut windows, &mut rooms, front);
             let panes = front.panes.iter().filter(|pane| pane[4] > 0.0);
             for (&[along, foot, _, _, out, _], room) in panes.zip(rooms.positions.chunks_exact(20))
             {
@@ -702,11 +701,10 @@ fn nobody_sees_a_room_from_under_it() {
 /// Every window of a front has its glass where the frame is, and its room ends before the house.
 #[test]
 fn the_glass_is_in_the_frames() {
-    let plan = plan::load();
     let fronts = KNOWN.houses.values().flatten();
     for front in fronts.filter(|front| !front.panes.is_empty()) {
         let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
-        glaze(&mut windows, &mut rooms, house(&plan, front));
+        glaze_front(&mut windows, &mut rooms, front);
         let panes: Vec<_> = front.panes.iter().filter(|pane| pane[4] > 0.0).collect();
         assert_eq!(windows.positions.len(), 4 * panes.len());
         assert_eq!(rooms.positions.len(), 20 * panes.len());
@@ -939,16 +937,17 @@ fn what_hangs_on_a_front_begins_outside_it() {
     let plan = plan::load();
     let mut found = 0;
     for house in plan.buildings.iter().filter(|house| fronted(&house.id)) {
-        let front = &of(&house.id)[0];
-        for &[from, to, foot, head, out] in &front.storeys {
-            let middle = front.place((from + to) * 0.5, -0.8);
-            let y = (foot + head) * 0.5;
-            assert_eq!(depth(&house.id, middle, [y, y + 0.1]), out);
-            // Control: below it there is only the wall, and so there is on the other side.
-            assert_eq!(depth(&house.id, middle, [0.5, 1.5]), 0.0);
-            let behind = front.place((from + to) * 0.5, -4.0);
-            assert_eq!(depth(&house.id, behind, [y, y + 0.1]), 0.0);
-            found += 1;
+        for front in of(&house.id) {
+            for &[from, to, foot, head, out] in &front.storeys {
+                let middle = front.place((from + to) * 0.5, -0.8);
+                let y = (foot + head) * 0.5;
+                assert_eq!(depth(&house.id, middle, [y, y + 0.1]), out);
+                // Control: below it there is only the wall, and so there is on the other side.
+                assert_eq!(depth(&house.id, middle, [0.5, 1.5]), 0.0);
+                let behind = front.place((from + to) * 0.5, -4.0);
+                assert_eq!(depth(&house.id, behind, [y, y + 0.1]), 0.0);
+                found += 1;
+            }
         }
     }
     assert!(found > 150, "{found} storeys");
@@ -965,13 +964,11 @@ const NETS: [(&str, &[u8]); 2] = [
     ),
 ];
 
-/// The solids of a street with this word, as the outline on the map with the foot and the top over
-/// the floor of the house.
-fn solids(
-    street: &Street,
-    word: &str,
-    trial: Option<&View>,
-) -> Vec<(&'static str, Vec<[f32; 2]>, [f32; 2])> {
+/// The house, the outline on the map, and the foot and the top over the floor of the house.
+type Solid = (&'static str, Vec<[f32; 2]>, [f32; 2]);
+
+/// The solids of a street with this word.
+fn solids(street: &Street, word: &str, trial: Option<&View>) -> Vec<Solid> {
     let lines = told(street, word).filter(|line| line.cities & city(line.house, trial) != 0);
     let solids = lines.map(|line| {
         let (ring, y) = prism(&line.numbers);
@@ -1009,7 +1006,11 @@ fn what_stands_on_the_street_stops_a_body() {
                     let [along, out] = front.along_and_out(at.xz());
                     let ground = view.map_or(0.0, |view| view.ground(at.xz())) - lift;
                     // Flat on this wall, or on the one round the corner.
-                    let flat = out < FLAT_M || (along.abs() - half).abs() < FLAT_M && out < 0.0;
+                    let flat = if out < 0.0 {
+                        along.abs() < half + FLAT_M
+                    } else {
+                        out < FLAT_M
+                    };
                     if flat || at.y - ground > CLEAR_M - 0.02 {
                         continue;
                     }

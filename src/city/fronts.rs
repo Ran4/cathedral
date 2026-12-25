@@ -515,35 +515,39 @@ pub(super) fn wall_up(
 /// frames are in the pack.
 pub(super) fn glaze(windows: &mut MeshData, rooms: &mut MeshData, building: &Building) {
     for front in of(&building.id) {
-        for (k, &[along, foot, width, height, out, room]) in front.windows() {
-            if out == 0.0 {
-                continue;
-            }
-            let opening = FacadeOpening {
-                along,
-                center_y: foot + height * 0.5,
-                width,
-                height,
-                hash: stable_hash(&format!("front-{}-{k}", building.id)),
-                kind: OpeningKind::Window { shutters: false },
-            };
-            let face = out + OPENING_DEPTH;
-            add_pane(
-                windows,
-                rooms,
-                front.place(along, face),
-                front.on(),
-                front.out,
-                &opening,
-                // The rooms of a pair do not go into each other. They end before the wall behind, and
-                // over the boards that one sees from the bank.
-                Chamber {
-                    beside: 0.08,
-                    below: 0.5,
-                    depth: ROOM_DEPTH.min(OPENING_DEPTH + room),
-                },
-            );
+        glaze_front(windows, rooms, front);
+    }
+}
+
+fn glaze_front(windows: &mut MeshData, rooms: &mut MeshData, front: &Front) {
+    for (k, &[along, foot, width, height, out, room]) in front.windows() {
+        if out == 0.0 {
+            continue;
         }
+        let opening = FacadeOpening {
+            along,
+            center_y: foot + height * 0.5,
+            width,
+            height,
+            hash: stable_hash(&format!("front-{}-{k}", front.house)),
+            kind: OpeningKind::Window { shutters: false },
+        };
+        let face = out + OPENING_DEPTH;
+        add_pane(
+            windows,
+            rooms,
+            front.place(along, face),
+            front.on(),
+            front.out,
+            &opening,
+            // The rooms of a pair do not go into each other. They end before the wall behind, and
+            // over the boards that one sees from the bank.
+            Chamber {
+                beside: 0.08,
+                below: 0.5,
+                depth: ROOM_DEPTH.min(OPENING_DEPTH + room),
+            },
+        );
     }
 }
 

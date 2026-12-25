@@ -60,12 +60,17 @@ fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
         let panes: Vec<_> = (1..=windows.positions.len() / 4).collect();
         assert_eq!(candles, panes, "{}", house.id);
         let middles = windows.positions.chunks_exact(4);
-        let middles = middles.map(|pane| (pane[0][1] + pane[2][1]) * 0.5);
-        let storeys: BTreeSet<_> = middles
-            .map(|y| (y / BUILDING_FLOOR_HEIGHT).floor() as i32)
+        let middles = middles.map(|pane| (Vec3::from(pane[0]) + Vec3::from(pane[2])) * 0.5);
+        // The house between Cinder Row and the Needle has storeys over both.
+        let rows: BTreeSet<_> = middles
+            .map(|at| {
+                let storey = (at.y / BUILDING_FLOOR_HEIGHT).floor() as i32;
+                (storey, fronts::over_the_street(&house.id, at.xz()))
+            })
             .collect();
         let bright = bays.iter().filter(|bay| bay.gain == 1.0).count();
-        assert_eq!(bright, storeys.len(), "{}", house.id);
+        assert_eq!(bright, rows.len(), "{}", house.id);
+        let storeys: BTreeSet<_> = rows.iter().map(|(storey, _)| storey).collect();
         high += usize::from(storeys.len() > 1);
         // Only from the lowest row does the light reach the street.
         let low = |pane: &Pane| pane.at.y < 2.0 * BUILDING_FLOOR_HEIGHT;
