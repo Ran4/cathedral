@@ -3065,8 +3065,7 @@ fn add_timber_framing(
         if cuts.iter().any(|cut| cut.width > wide && bare(cut)) {
             continue;
         }
-        let filled =
-            |cut: &&FacadeOpening| cut.width > wide && cut.min_y() > bottom + 0.05;
+        let filled = |cut: &&FacadeOpening| cut.width > wide && cut.min_y() > bottom + 0.05;
         let stop = cuts.iter().find(|cut| filled(cut)).map(|cut| cut.min_y());
         cuts.retain(|cut| !filled(cut));
 

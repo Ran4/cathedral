@@ -122,8 +122,9 @@ class Room:
             low, high = r.uniform(0.95, 1.2), r.uniform(1.75, 2.05)
             if x < w - 0.05:
                 self.box((x - 0.013, x + 0.013), (low, high), (DEEP - 0.05, DEEP - 0.03), 0.05, skip="lrdub", step=9)
-        if great:
-            self.bench(self.half * 0.42)
+        if great and self.half > 1.1:
+            # Beside the hearth, not in it.
+            self.bench(self.fire[0] + 0.62 + 0.06 + 0.5)
 
     def hearth(self, great):
         """A block of brick with coals on it and a hood over them."""
@@ -245,10 +246,10 @@ def shutters(k, s, u, shape, r):
         tone, boards, wide = OAK * r.uniform(0.34, 0.42), 3, 0.56
         for i in range(boards):
             x = sorted((way * wide * (i + 0.02) / boards, way * wide * (i + 0.98) / boards))
-            k.plain(k.oak, f, x, (0.05 + r.uniform(0, 0.03), foot + 0.92 + r.uniform(-0.02, 0.02)), (0.138, 0.150 + r.uniform(0, 0.004)), tone, skip="bd", spread=0.22)
+            k.plain(k.oak, f, x, (0.05 + r.uniform(0, 0.03), foot + 0.92 + r.uniform(-0.02, 0.02)), (0.138, 0.146 + r.uniform(0, 0.003)), tone, skip="bd", spread=0.22)
         for y in (0.42, foot + 0.55):
-            k.plain(k.oak, f, sorted((way * 0.02, way * (wide - 0.02))), (y, y + 0.12), (0.150, 0.163), tone * 1.1, skip="b", grain=0)
-            k.plain(k.dark, f, sorted((way * -0.03, way * 0.40)), (y + 0.045, y + 0.075), (0.163, 0.165), iron, skip="b")
+            k.plain(k.oak, f, sorted((way * 0.02, way * (wide - 0.02))), (y, y + 0.12), (0.146, 0.158), tone * 1.1, skip="b", grain=0)
+            k.plain(k.dark, f, sorted((way * -0.03, way * 0.40)), (y + 0.045, y + 0.075), (0.158, 0.160), iron, skip="b")
 
 
 def shell(k, h, city, climbs):

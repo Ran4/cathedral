@@ -141,6 +141,53 @@ of the Slip behåller sina platser under oxen.
   räknar 12 platser och ska räkna rummet också.
 * **#099** utlöses utanför oxdörren när någon är hemma. Sorlet spelas därifrån och når 22 m. Med gäster inne ska det komma ur rummet.
 
+## Cinder Row: glasmästarna vid ugnen och bordet
+
+Skrivet av maren 2026-12-25. Cinder Row byggs till 47 (`vertikalitet/M6A_needle_cinder.md`): sju öppna verkstäder i `omb_f0143`, `omb_f0144`
+och `omb_f0145`. **Fram till bakningen kan bara spelaren gå in.** De som arbetar här står i dag på gatan, vid nod 541 ("Cinder Row").
+
+**Platser** (X; Z, samma i båda städerna). Alla härdar och bänkar nås från gatan av en kropp på 0,35 m, räknat i Python på rummens egna
+hinder och på det som står utanför. Den som arbetar vid härden ser in i elden.
+
+| Var | Vid härden | Vid bänken | I valvet |
+|---|---|---|---|
+| `f0144`, den stora ässjan närmast bordet | (−94,47; 158,47) | (−93,97; 159,57) | (−93,65; 158,97) |
+| `f0144`, den andra | (−94,87; 155,45) | | (−94,08; 155,75) |
+| `f0145`, under träbjälken | (−95,61; 149,90) | | (−94,82; 150,20) |
+| `f0145`, mitten | (−96,00; 146,98) | | (−95,20; 147,33) |
+| `f0145`, den södra | (−96,39; 144,05) | | (−95,60; 144,35) |
+| `f0143`, den stora på andra sidan gatan | (−74,29; 172,40) | (−75,41; 171,85) | (−75,16; 172,62) |
+| `f0143`, under träbjälken | (−76,87; 170,04) | | (−77,67; 170,33) |
+
+| Vid bordet på gatan | Punkt | Vänd mot |
+|---|---|---|
+| Den som blyar rutan, mellan bordet och väggen | (−92,85; 163,05) | gatan |
+| Den som ser på eller köper, på gatusidan | (−91,36; 162,85) | bordet. Bara 0,29 m fritt till vagnarnas väg, så inte för någon som står kvar |
+| Bordets norra ände | (−91,92; 164,39) | bordet |
+| Vid stafflet med den stora rutan | (−92,96; 163,37) | rutan |
+
+**Förslag på vem.** Glasmästare arbetar enligt `rounds.json` på Cinder Row eller i skråets hus. Den som har skråhuset som plats ska stå kvar där.
+
+| Vem | Post |
+|---|---|
+| Dunstan Crake (`c3wnk`), mästare | den stora ässjan i `f0144` |
+| Tobin Crake (`c5tbo`), lärling | bänken i samma rum |
+| Jonet Sparr (`cj9sp`), mästare | bordet på gatan, mellan bordet och väggen. Bara hennes rond i `rounds.json` nämner Cinder Row vid namn |
+| Rohese Sparr (`c7kbd`), gesäll | stafflet |
+| Ansel Vell (`p004j`), mästare | den stora ässjan i `f0143` |
+| Ede Pike (`p004i`), gesäll | bänken i samma rum |
+
+De fem mindre eldarna är över. Målare, krukmakare, instrumentmakare och finsmeder har också Cinder Row som arbetsplats, så de kan stå där.
+
+**Det här måste göras samtidigt:**
+
+* **Raderna i `CARVED` för `omb_f0143`, `omb_f0144` och `omb_f0145` tas bort,** annars förblir rummen stängda i nätet.
+* **Golvet.** I den klättrande staden ligger golven upp till 0,17 m över gatan utanför, och upp till 0,1 m över marken i rummet. Den som går på
+  marken sjunker alltså några centimeter. Det räcker utan rad i `HOUSES`.
+* **Det som står på gatan** läggs till efter `build_city` (`fronts::stand`) och syns inte i exporten, precis som Saint Marens grindstolpar.
+  Det står i ingens väg i dagens nät. **Vid bakningen måste det med,** annars kan nya vägar och platser hamna i bordet och lårarna.
+* **Rummen är 2,3 m djupa.** Nätets kropp på 0,35 m får plats framför härden, men två kan inte mötas där inne.
+
 ## Gamla sparningar
 
 En sparning bär ett avtryck av sin stad. Skiljer det sig nekas den, med orden "the city has been rebuilt since this save was

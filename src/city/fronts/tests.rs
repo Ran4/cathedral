@@ -1121,8 +1121,9 @@ fn one_can_walk_into_a_workshop() {
                     let mut shells = told(street, "shell");
                     shells.any(|line| line.house == front.house)
                 });
-                let shell = solids(street.unwrap(), "shell", view);
-                let own = shell.iter().filter(|(house, ..)| *house == front.house);
+                let mut all = solids(street.unwrap(), "shell", view);
+                all.extend(solids(street.unwrap(), "thing", view));
+                let own = all.iter().filter(|(house, ..)| *house == front.house);
                 let own: Vec<_> = own.collect();
                 // Does a body that stands on this height meet anything here?
                 let meets = |at: Vec2, foot: f32| {
@@ -1130,8 +1131,8 @@ fn one_can_walk_into_a_workshop() {
                         from_ring(at, ring) < BODY && *low < foot + TALL && *high > foot + STEP
                     })
                 };
-                for step in 0..=9 {
-                    let at = front.place(along, 0.4 - 0.1 * step as f32);
+                for step in 0..=21 {
+                    let at = front.place(along, 1.6 - 0.1 * step as f32);
                     assert!(
                         !meets(at, floor),
                         "{name}: {} {along} at {step}",
