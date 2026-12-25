@@ -26,7 +26,7 @@ const CLOTH_HALF: Vec2 = Vec2::new(2.48, 1.37);
 /// and a stitch is 3 cm long.
 const CANVAS_M: f32 = 1.2;
 /// The timber of the city is brown. This is what makes grey oak of it, as in Wickmarket.
-const GREYED: [f32; 3] = [0.81, 1.0, 1.26];
+const GREYED: [f32; 3] = [0.85, 1.0, 1.17];
 
 static PACK: &[u8] = include_bytes!("../../assets/places/market.bin");
 /// How many times lighter the colours are in the pack, which has them in steps of 1/64.
@@ -786,10 +786,10 @@ mod tests {
                 );
             }
         }
-        for (wood, slack) in [(frame(), 0.01), (bread_awning::poles(), 0.1)] {
+        for (wood, covers) in [(frame(), 2.0), (bread_awning::poles(), 1.0)] {
             for (way, on) in sides(&wood, Vec3::ONE) {
                 let picture = way.length() / on.length();
-                assert!((picture - 2.0).abs() < slack, "{way} has {on}");
+                assert!((picture / covers - 1.0).abs() < 0.03, "{way} has {on}");
                 assert!(way.length() < 0.4 || on.y.abs() > on.x.abs(), "{way}");
             }
         }

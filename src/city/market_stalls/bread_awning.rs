@@ -100,6 +100,10 @@ pub(super) fn poles() -> MeshData {
             course(&mut wood, [belly, over], round);
         }
     }
+    // A young tree has a finer grain than the oaks in the houses, and one stands close to it.
+    for uv in &mut wood.uvs {
+        *uv = uv.map(|c| c * 2.);
+    }
     // The street has splashed up on them.
     for (color, at) in wood.colors.iter_mut().zip(&wood.positions) {
         let clean = 0.68 + 0.32 * (at[1] / 0.6).clamp(0., 1.);
