@@ -116,12 +116,12 @@ const RULES: [Rules; 6] = [
         banks: 2.9,
         loads: 2.1,
         houses: [4, 3],
-        broad: 99,
+        broad: 0,
         over: [4.4, 4.2],
-        panes: 40,
-        near: 1,
-        tiles: 700,
-        least: 20_000,
+        panes: 70,
+        near: 4,
+        tiles: 1_200,
+        least: 25_000,
         most: [60_000, 5_000],
     },
     // Two walls that hold up each other, and nothing goes across.
@@ -132,12 +132,12 @@ const RULES: [Rules; 6] = [
         banks: 1.5,
         loads: 0.0,
         houses: [1, 1],
-        broad: 99,
+        broad: 1,
         over: [OVER_CARTS_M, OVER_BANKS_M],
-        panes: 10,
+        panes: 25,
         near: 0,
-        tiles: 250,
-        least: 8_000,
+        tiles: 500,
+        least: 9_000,
         most: [60_000, 5_000],
     },
 ];
@@ -695,9 +695,7 @@ fn nobody_sees_a_room_from_under_it() {
             }
         }
         println!("FRONTS {} boards={found} old={old}", rules.file);
-        // In the two short streets there are too few to have one that did.
-        let control = old > 0 || rules.panes < 200;
-        assert!(found * 2 > rules.panes && control, "{found} {old}");
+        assert!(found * 2 > rules.panes && old > 0, "{found} {old}");
     }
 }
 

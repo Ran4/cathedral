@@ -411,6 +411,7 @@ def flame(k, f, high):
     m, rows = k.flame, 5
     for t in (0.3, 0.3 + pi / 2):
         way, first = vec(cos(t), 0, sin(t)), len(m.p)
+        out = np.cross(f.way(*way), f.y)
         for row in range(rows + 1):
             u = row / rows
             half = way * high * 0.24 * (1 - u * u) ** 0.8 * (0.62 + 0.38 * sin(pi * min(1.0, u * 1.7)))
@@ -419,7 +420,7 @@ def flame(k, f, high):
                 p = f.at(*p)
                 m.p.append(p)
                 m.s.append(p)
-                m.n.append(UP)
+                m.n.append(out)
                 m.uv.append(np.zeros(2))
                 m.c.append(c)
         for row in range(rows):

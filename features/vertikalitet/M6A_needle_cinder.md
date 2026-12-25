@@ -1,4 +1,4 @@
-Status: Pågår 2026-12-25 på `vertical/t10-cinder` (maren). Förhandsbild lämnad, ingen Rust skriven. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
+Status: Pågår 2026-12-25 på `vertical/t10-cinder` (maren). Formen är godkänd (777). Rust är skriven men inte byggd. Till 47. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
 
 # M6A · The Needle och Cinder Row
 
@@ -10,34 +10,41 @@ håll. Det som bara finns här ligger i två egna filer.
 
 | Gata | Hus med front | Mellan väggarna | Trianglar nära | På håll |
 |---|---|---|---|---|
-| `cinder_row` | `f0137` f0142 f0143 f0144 f0145 f0146 f0147 | 9,4 m | 24 300 | 1 740 |
-| `needle` | `f0136` `f0137` | 3,2 m | 10 300 | 310 |
+| `cinder_row` | `f0137` f0142 f0143 f0144 f0145 f0146 f0147 | 9,4 m | 31 400 | 1 740 |
+| `needle` | `f0136` `f0137` | 3,2 m | 9 500 platt, 10 500 klättrande | 320 |
 
-**Cinder Row** (`scripts/tally/glaziers.py`)
+**Cinder Row** (`scripts/tally/glaziers.py`, `src/city/fronts/works.rs`)
 
-* **Sju öppna verkstäder** i `f0143`, `f0144` och `f0145`: fem i stenvalv, två under en träbjälke. De går genom väggen, med ett
-  rum 2,3 m djupt. Stenen går upp till våningen ovanför i de tre husen.
-* **Eldskenet är målat i rummets färger** (`hearth`), räknat från eldens plats. Det kostar ingen lampa, och dagsljuset når
-  ändå inte in. Den stora ässjan har kåpa, glöd, lågor, järn på väggen och en bänk framför.
-* **Glasmästarnas saker:** blyinfattat glas mot väggarna, ett arbetsbord med lykta, lårar med skärvor, baljor, kol, tegel och en
-  handkärra. Inget står i vägen för någon i någon av städerna (räknat ur gångnätet).
+* **Sju öppna verkstäder** i `f0143`, `f0144` och `f0145`: fem i stenvalv, två under en träbjälke. **Spelaren kan gå in.** Rummen är
+  2,3 m djupa, och i den klättrande staden ligger golvet upp till ett steg över gatan. Stenen går upp till våningen ovanför.
+* **Eldskenet är målat i rummets färger** (`hearth`), räknat från eldens plats. Det faller av fort, så att hörnen är mörka. Dagsljuset når
+  inte in.
+* **Lågorna rör sig.** Det är The Hungry Ox genomskinliga band (`hungry_ox/fire.rs`), ett nät för hela gatan som bara görs om när någon är
+  inom 60 m. Fem av eldarna lyser också ut på gatan med ett ljus utan skugga.
+* **Träluckor** uppslagna mot väggen vid det stora valvet.
+* **Glasmästarnas saker:** en glashylla på gaveln, ett staffli med en stor ruta, ett arbetsbord med lykta, lutade rutor, lårar med skärvor,
+  tunnor, baljor, ved, kol, tegel och en handkärra. Allt har kollision och står i ingens väg i någon av städerna.
 * **En bjälke över gatan** mellan `f0145` och `f0147`, med ett järnfat i kedjor.
 * `f0148` får ingen front: en terrassmur står framför den. `f0173` är ett lagerhus av sten utan våningar att bära ut.
 
 **The Needle** (`scripts/tally/alley.py`)
 
-* **Två väggar tätt inpå:** sprucken puts som fallit av i tungor över små stenar, stolpar som lutar, långa strävor och
-  mossiga stenar vid foten. Allt ligger inom 16 cm från väggen, så ingen gång blir smalare.
+* **Två väggar tätt inpå:** sprucken puts som fallit av i tungor över små stenar, ett stort fält med bar sten på den höga väggen, stolpar
+  som lutar, långa strävor och mossiga stenar vid foten. Allt ligger inom 16 cm från väggen, så ingen gång blir smalare.
 * **Två dörrar som ingen öppnar**, den ena under ett litet spåntak, och en lykta som brinner dygnet runt.
 * **Husen skuggar varandra.** Mallen räknar annars varje hus för sig, och då blir gränden ljus som en öppen gata.
 * Slitsen mellan taken är omkring 20 cm som smalast.
 
-**Mallen har fått nya val,** alla avstängda för de fyra gator som redan fanns: `works`, `stands`, `dish`, `lane` och
-`stones`. De fyra gatorna är hörn för hörn som förut (räknat 2026-12-25).
+**Mallen har fått nya val,** alla avstängda för de fyra gator som redan fanns: `works`, `stands`, `dish`, `lane` och `stones`.
 
-**Kvar efter ja till förhandsbilden:** gatorna i `STREETS` i `src/city/fronts.rs`, hålen i väggarna bakom verkstäderna, två material
-(`hearth` och `glow`, vanligt `StandardMaterial`), kollision för det som står på gatan, ett par eldar som lyser ut på kvällen,
-källarljusen under `f0137` och regnet.
+**I spelet**
+
+* **`f0137` har front på två väggar,** en på varje gata. Därför räknar `fronts.rs` nu med väggar och inte med hus.
+* **Husets egen vägg är borta** ovanför 2,9 m där fronten har en egen vägg under våningarna. Annars sticker stadens korsvirke ut genom
+  valven och putsen.
+* **En lista bredvid nätet** (`assets/places/cinder_row.tsv`) säger var eldarna brinner, var deras ljus faller och vad som stoppar en kropp.
+* **Folk går inte in** förrän näten bakas om. Glasmästarnas platser står i `features/gangvagarna_bakas_om.md`.
+* **Inga nya materialsorter.** Tre nya `StandardMaterial` utan ljus: teglet i rummen, glöden och lyktornas lågor.
 
 
 ## Kartläggningen från 2026-12-19

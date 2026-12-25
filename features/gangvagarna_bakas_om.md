@@ -182,8 +182,8 @@ De fem mindre eldarna är över. Målare, krukmakare, instrumentmakare och finsm
 **Det här måste göras samtidigt:**
 
 * **Raderna i `CARVED` för `omb_f0143`, `omb_f0144` och `omb_f0145` tas bort,** annars förblir rummen stängda i nätet.
-* **Golvet.** I den klättrande staden ligger golven upp till 0,17 m över gatan utanför, och upp till 0,1 m över marken i rummet. Den som går på
-  marken sjunker alltså några centimeter. Det räcker utan rad i `HOUSES`.
+* **Golvet.** I den klättrande staden ligger golven 4–13 cm över marken vid platserna i tabellen (räknat). Utan en rad i `HOUSES` i
+  `src/ground.rs` sjunker fötterna så mycket. Husen är vridna 7–8° och `f0143` mer, så raden behöver samma vridna låda som The Hungry Ox.
 * **Det som står på gatan** läggs till efter `build_city` (`fronts::stand`) och syns inte i exporten, precis som Saint Marens grindstolpar.
   Det står i ingens väg i dagens nät. **Vid bakningen måste det med,** annars kan nya vägar och platser hamna i bordet och lårarna.
 * **Rummen är 2,3 m djupa.** Nätets kropp på 0,35 m får plats framför härden, men två kan inte mötas där inne.
