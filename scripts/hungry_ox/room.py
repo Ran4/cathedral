@@ -332,14 +332,14 @@ def hanging(k, p, kind, long=0.6):
             old = q
             for s in range(1, 5):
                 new = q + vec(0.012 * sin(s * 1.7 + j), -l * s / 4, 0.012 * cos(s * 1.3 + j))
-                k.pole(old, new, 0.019 * (1.05 - 0.14 * s), vec(0.12, 0.055, 0.03), k.clay, 7, 0.88, ends=s == 4)
+                k.pole(old, new, 0.019 * (1.05 - 0.14 * s), vec(0.12, 0.055, 0.03), k.clay, 5, 0.88, ends=s == 4)
                 old = new
     elif kind == "line":
         for j in range(4):
             rr = 0.15 + 0.018 * j
-            a = [p + vec(rr * 0.72 * sin(q), -rr * 1.55 * (1 - cos(q)) * 0.5 - 0.02, 0.02 * (j - 1.5)) for q in np.linspace(0, 2 * pi, 15)]
+            a = [p + vec(rr * 0.72 * sin(q), -rr * 1.55 * (1 - cos(q)) * 0.5 - 0.02, 0.02 * (j - 1.5)) for q in np.linspace(0, 2 * pi, 12)]
             for s, t in zip(a, a[1:]):
-                k.pole(s, t, 0.011, HEMP * 0.62, k.rope_batch, 5, 1.0, ends=False)
+                k.pole(s, t, 0.011, HEMP * 0.62, k.rope_batch, 4, 1.0, ends=False)
     elif kind == "trap":
         f = HOUSE.on()
         f.o = np.array(p, float) - UP * long
@@ -359,7 +359,7 @@ def furniture(k):
     k.flags(f, (PASSAGE[0], PASSAGE[1]), (V0 - WALL, V0), 0.0, 0.5, FLAG * 0.8)
     for a, b in ((11.3, 15.05), (17.75, U1)):
         k.flags(f, (a, b), (V1, V1 + WALL - 0.02), 0.0, 0.5, FLAG * 0.8)
-    for x, z, n in (((U0 + 0.1, U1 - 0.3), (1.9, 8.8), 700), ((14.6, 18.9), (4.9, 8.2), 1500), ((13.8, 17.6), (2.6, 5.2), 600)):
+    for x, z, n in (((U0 + 0.1, U1 - 0.3), (1.9, 8.8), 450), ((14.6, 18.9), (4.9, 8.2), 1000), ((13.8, 17.6), (2.6, 5.2), 400)):
         k.rushes(f, x, z, n)
     # The long table in the middle with the post behind it, the one where one stands, and those to the right.
     a = f.on(16.75, 0, 6.95, turn=2)
@@ -386,7 +386,7 @@ def furniture(k):
     ware(k, d, 2.5, 0.74, 2, 5)
     # Nearest to the eye: the jug, the mug, the cloth and the candle in its dish.
     top = 0.76
-    k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.13, 0.046, 0.02))
+    k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.13, 0.046, 0.02), n=16)
     k.mug(b.on(0.58, top, 0.03), 0.048, 0.135, vec(0.10, 0.075, 0.055))
     k.dip(b.on(-0.34, top, -0.06), 0.12, 0.022)
     rag(k, b.on(0.02, top + 0.004, -0.08))
@@ -574,8 +574,6 @@ def threshold(k, drop, ground):
     """Before the door to the Cut: pale flags, worn hollow, that hold what is left of the day, and a lantern high on
     the wall. The yard lies a step over the floor in the city that climbs. `ground` tells how high it lies."""
     f, r = HOUSE, k.r
-    if drop:
-        k.block(f, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)
     far = 24.3 if drop else 21.45
     rows = 16
     for j in range(rows):
@@ -598,14 +596,18 @@ def threshold(k, drop, ground):
     k.light(f.at(20.55, 2.79, 7.0), 0.04, 1_000_000, True)
 
 
-def build(k, drop=0.0, ground=lambda u, v: 0.0):
+def build(k, out, drop=0.0, ground=lambda u, v: 0.0):
+    """`k` takes what is within, which carries its light with it, and `out` what the sky, the rain and the lamps of
+    the city come to."""
     shell(k)
     hearth(k)
     furniture(k)
-    lane(k)
     passage(k, drop)
-    threshold(k, drop, ground)
     # A lantern on a hook in the reveal of the door, against the farther post, for those who come from the Cut.
     k.lamp(HOUSE.on(U1 + 0.24, 2.27, CUT[1] - 0.17), 0.11, strong=0)
     k.light(HOUSE.at(U1 + 0.24, 1.80, CUT[1] - 0.17), 0.03, 350_000, True)
     door(k, HOUSE.on(U1, 0, V0, turn=-90), (CUT[0] - V0, CUT[1] - V0, 0, CUT[3]), 128, side=-1, deep=0.06)
+    if drop:
+        k.block(HOUSE, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)
+    lane(out)
+    threshold(out, drop, ground)

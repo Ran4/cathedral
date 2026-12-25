@@ -1,12 +1,13 @@
-"""Work out the light in the Hungry Ox and keep it for pack.py and look.py.
+"""Work out the light in the Hungry Ox, and write the room with it for pack.py and look.py.
 
     blender --background --threads 2 --python scripts/hungry_ox/bake.py -- OUT.npz [--city level|terraces] [--samples 96]
 
 The fire and every candle shine here with their shadows, and the walls throw the light on. A probe stands before
-each corner of the meshes: a tiny white leaf. What it gives back is what the corner has. There are three lights: the
-warm one of the flames, the day, with a white sky outside the doors and the windows, and the blue of the evening in
-the door to the Cut, which is a lamp of its own in the game. All are as the camera of the game sees them, times pi
-over what the thing itself gives back.
+each corner of the meshes: a tiny white leaf. What it gives back is what the corner has. So every corner gets two
+colours, both as the camera of the game sees them: `c` is what the flames make of it, at any hour, and `d` is what
+the sky through the doors and the windows makes of it, for a sky of 1 on a wall outside. The room is drawn as
+`picture * (c + d * sky)` and needs no lamps. Whatever no eye can come to is left out, and corners between which
+the light runs evenly are joined.
 """
 import sys
 from math import pi
@@ -14,11 +15,14 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
+from mesh import FINE, curve, divide, join, weld  # noqa: E402
 from room import BAYS, CUT, HALL, HOUSE, INTO, PASSAGE, SIDE_WINDOWS, U0, V1, WALL, across  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
@@ -30,17 +34,87 @@ EXPOSED = 1 / (1.2 * 2**12.8)
 WARM = (1.0, 0.62, 0.30)
 # What thirty bodies, smoke and soot throw about, that no lamp in the room does: soft lights that nobody sees.
 # Along the front, up and into the room, as in room.py.
-FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 300_000
-HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.5)), 150_000
-# The evening in the door: where it shines from, how strongly, and its colour.
-BLUE, BLUE_LUMENS, BLUE_COLOUR = (20.3, 1.75, 5.6), 1_600_000, (0.40, 0.62, 1.0)
-# What the materials give back on the whole, with the picture that lies on them.
-ALBEDO = dict(apron=(0.38, 0.36, 0.32), oak=(0.32, 0.25, 0.18), stone=(0.17, 0.165, 0.16), plaster=(0.42, 0.39, 0.34), cloth=(0.32, 0.28, 0.2), wicker=(0.3, 0.22, 0.14), rope=(0.4, 0.35, 0.28))
+FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 240_000
+HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.5)), 120_000
+# The day in the door to the Cut comes in low over the wet stones: from where, and how much of it.
+GLARE, GLARE_LUMENS = (20.3, 1.75, 5.6), 3_600_000
+# The light of the sky on a wall outside at dusk and at noon. The dusk was measured in a picture from the game.
+DUSK, NOON = np.array([0.25, 0.34, 0.52]), np.array([1.8, 1.7, 1.5])
+# Each material: which mesh it goes into, its tint, and what the picture that lies on that mesh gives back. The
+# meshes without a picture have its colour in their corners.
+LINEN, CANVAS = np.array([0.383, 0.338, 0.231]), np.array([0.36, 0.245, 0.099])
+KINDS = dict(
+    oak=("oak", (2.10, 1.96, 1.80), (0.152, 0.126, 0.100)), stone=("stone", (0.56, 0.555, 0.57), (0.569, 0.513, 0.408)),
+    plaster=("plaster", (0.95, 0.94, 0.95), (0.410, 0.351, 0.257)), wicker=("plain", (0.083, 0.050, 0.021), 1), rope=("plain", LINEN, 1),
+    cloth=("plain", CANVAS, 1), clay=("plain", (1, 1, 1), 1), straw=("plain", (1, 1, 1), 1), wax=("plain", (0.8, 0.8, 0.8), 1),
+    iron=("plain", (0.016, 0.0125, 0.010), 1), pane=("plain", (0.05, 0.06, 0.07), 1),
+)
+# These shine of themselves.
+SHINING = dict(glow=("glow", (2.6, 1.30, 0.39)), lit=("glow", (3.0, 1.68, 0.60)))
 
 for old in list(bpy.data.objects):
     bpy.data.objects.remove(old)
 scene = bpy.context.scene
 place = lambda p: np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)
+within, without, _, lights = form.build(CITY)
+print("made", sum(len(a["i"]) for a in within.values()), "triangles", flush=True)
+
+
+# --- What nobody can see -------------------------------------------------------------------------------------------
+def grid(us, ys, vs):
+    return [HOUSE.at(u, y, v) for u in us for v in vs for y in ys]
+
+
+UP_AND_DOWN = (0.5, 1.55, 2.25, 2.75)
+eyes = grid(np.arange(9.2, 19.4, 0.9), UP_AND_DOWN, np.arange(1.9, 9.3, 0.9))
+eyes += grid((11.9, 12.9, 13.9, 14.7, 18.2, 19.0), UP_AND_DOWN, (9.6, 10.4, 11.1))
+eyes += grid((9.3, 10.0, 10.7), tuple(y - DROP for y in (0.5, 1.55, 2.3)), np.arange(-16.4, 1.2, 1.0))
+eyes += grid(np.arange(10.5, 24, 1.5), (0.6, 1.55, 2.5), (11.7, 12.6, 13.6))
+eyes += grid((20.4, 21.4, 23.0, 26.0, 31.0), (0.6, 1.55, 3.0), np.arange(1.0, 12.0, 1.2))
+eyes += grid(np.arange(7, 14, 1.0), (0.6 - DROP, 1.55 - DROP), (-17.2, -18.4, -19.6))
+eyes = np.array(eyes)
+corner, face, first = [], [], 0
+for a in (*within.values(), *without.values()):
+    corner.append(a["p"].astype(float))
+    face.append(a["i"].astype(int) + first)
+    first += len(a["p"])
+tree = BVHTree.FromPolygons(np.concatenate(corner).tolist(), np.concatenate(face).tolist())
+r = np.random.default_rng(7)
+spots = r.dirichlet((1, 1, 1), 7)
+spots[0] = 1 / 3
+left = 0
+for name, a in within.items():
+    t = a["p"].astype(float)[a["i"].astype(int)]
+    out = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    keep = np.zeros(len(t), bool)
+    for k in range(len(t)):
+        ways = [out[k]] if name not in ("cloth", "straw", "glow") else [out[k], -out[k]]
+        for way in ways:
+            to = eyes - t[k].mean(0)
+            far = np.linalg.norm(to, axis=1)
+            who = np.flatnonzero((to @ way > 0.01 * far) & (far > 0.02))
+            who = who[np.argsort(far[who])]
+            who = np.concatenate([who[:60], who[60::4]])
+            for s in spots:
+                p = s @ t[k] + way * 0.002
+                start = Vector(p)
+                for e in who:
+                    d = eyes[e] - p
+                    long = float(np.linalg.norm(d))
+                    if tree.ray_cast(start, Vector(d), long)[0] is None:
+                        keep[k] = True
+                        break
+                if keep[k]:
+                    break
+            if keep[k]:
+                break
+    a["i"] = a["i"][keep]
+    left += int(keep.sum())
+print("seen", left, "triangles", flush=True)
+
+# --- The scene -----------------------------------------------------------------------------------------------------
+ALBEDO = dict(oak=(0.32, 0.25, 0.18), stone=(0.32, 0.285, 0.23), plaster=(0.39, 0.33, 0.24), cloth=(0.32, 0.28, 0.2), wicker=(0.3, 0.22, 0.14), rope=(0.4, 0.35, 0.28), apron=(0.40, 0.37, 0.32))
 
 
 def add(name, p, i, m=None, c=None):
@@ -74,11 +148,10 @@ def dull(name, colour, corner=False):
     return m
 
 
-meshes, _, lights, _ = form.build(CITY)
-for name, a in meshes.items():
-    if name in ("glow", "pane", "wax"):
-        continue
-    add(name, a["p"], a["i"], dull(name, ALBEDO.get(name, (0.8, 0.8, 0.8)), True), a["c"])
+for where, meshes in (("in", within), ("out", without)):
+    for name, a in meshes.items():
+        if name not in ("glow", "lit", "pane", "wax"):
+            add(where + " " + name, a["p"], a["i"], dull(name, ALBEDO.get(name, (0.8, 0.8, 0.8)), True), a["c"])
 
 # The house round the room, black, with its holes.
 f = HOUSE
@@ -103,7 +176,7 @@ def pierced(at, long, holes, high=3.4):
 
 
 end = V1 + WALL
-pierced(lambda x, y: (20.0, y, x), end, [CUT, *((s - 0.39, s + 0.39, 1.50, 2.52) for s in SIDE_WINDOWS)])
+pierced(lambda x, y: (20.0, y, x), end, [CUT, *((s - 0.39, s + 0.39, 1.48, 2.35) for s in SIDE_WINDOWS)])
 pierced(lambda x, y: (x, y, end), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), *BAYS])
 pierced(lambda x, y: (x, y, 0.0), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), (PASSAGE[0] - 0.02, PASSAGE[1] + 0.02, -0.1, 2.6)])
 # The passage, as far as the front, which is open.
@@ -115,7 +188,7 @@ for y in (low, 2.6):
 slab((a, low, 0), (b, low, 0), (b, -0.1, 0), (a, -0.1, 0))
 for u0, u1 in ((a, PASSAGE[0]), (PASSAGE[1], b)):
     slab((u0, low, -INTO), (u1, low, -INTO), (u1, 2.6, -INTO), (u0, 2.6, -INTO))
-add("alley", [f.at(*q) for q in ((0, 0, -INTO - 3.3), (20, 0, -INTO - 3.3), (20, 9.5, -INTO - 3.3), (0, 9.5, -INTO - 3.3))], [(0, 1, 2, 3)], dull("alley", (0.35, 0.31, 0.25)))
+add("alley", [f.at(*q) for q in ((0, -DROP, -INTO - 3.3), (20, -DROP, -INTO - 3.3), (20, 9.5, -INTO - 3.3), (0, 9.5, -INTO - 3.3))], [(0, 1, 2, 3)], dull("alley", (0.35, 0.31, 0.25)))
 add("alley floor", [f.at(*q) for q in ((0, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO), (0, -DROP - 0.03, -INTO))], [(0, 1, 2, 3)], dull("alley floor", (0.12, 0.11, 0.10)))
 slab((U0 - 0.3, -0.1, 0), (U0 - 0.3, -0.1, end), (U0 - 0.3, 3.4, end), (U0 - 0.3, 3.4, 0))
 slab((U0 - 0.3, 3.4, 0), (20, 3.4, 0), (20, 3.4, end), (U0 - 0.3, 3.4, end))
@@ -129,72 +202,25 @@ add("above", [f.at(0, 3.4, end), f.at(20, 3.4, end), f.at(20, 10, end), f.at(0, 
 add("street", [f.at(*q) for q in ((-8, -0.03, end), (20, -0.03, end), (60, -0.03, end), (60, -0.03, 60), (-8, -0.03, 60), (20, -0.03, -40), (60, -0.03, -40))], [(0, 2, 3, 4), (5, 6, 2, 1)], dull("ground", (0.12, 0.11, 0.10)))
 add("cut", [f.at(*q) for q in ((46, 0, -40), (46, 0, 60), (46, 8, 60), (46, 8, -40))], [(0, 1, 2, 3)], wall)
 
-# What stands inside a rail or a post has no light of its own. It takes that of its neighbours, or the plaster
-# beside every timber would run out in dark teeth.
-from mathutils import Vector  # noqa: E402
-from mathutils.bvhtree import BVHTree  # noqa: E402
-
-P, I = [], []
-for name, a in meshes.items():
-    if name not in ("glow", "pane", "wax", "straw", "apron"):
-        I.extend((a["i"].astype(int) + sum(len(p) for p in P)).tolist())
-        P.append(a["p"].astype(float))
-tree = BVHTree.FromPolygons(np.concatenate(P).tolist(), I)
-
-
-def covered(q, n):
-    out = np.zeros(len(q), bool)
-    for k, (p, d) in enumerate(zip(q, n)):
-        way = Vector(d)
-        hit = tree.ray_cast(Vector(p), way, 0.35)
-        out[k] = hit[0] is not None and hit[1].dot(way) > 0.05
-    return out
-
-
-def spread(a, hidden, light):
-    """The light of the covered corners, from those that they share a side or a place with."""
-    _, same = np.unique(a["p"].round(3), axis=0, return_inverse=True)
-    same = same.ravel()
-    i = same[a["i"].astype(int)]
-    e = np.concatenate([i[:, (0, 1)], i[:, (1, 2)], i[:, (2, 0)]])
-    e = np.concatenate([e, e[:, ::-1]])
-    n = same.max() + 1
-    know, got = np.zeros(n), np.zeros((n, light.shape[1]))
-    np.add.at(know, same[~hidden], 1)
-    np.add.at(got, same[~hidden], light[~hidden])
-    got /= np.maximum(know, 1)[:, None]
-    know = know > 0
-    for _ in range(12):
-        many, much = np.zeros(n), np.zeros_like(got)
-        k = know[e[:, 0]]
-        np.add.at(many, e[k, 1], 1)
-        np.add.at(much, e[k, 1], got[e[k, 0]])
-        new = ~know & (many > 0)
-        got[new] = much[new] / many[new][:, None]
-        know |= new
-        if not new.any():
-            break
-    light = light.copy()
-    light[hidden] = got[same[hidden]]
-    return light
-
-
-# The probes: a leaf of a millimetre before every corner, a little in on its triangle.
-where, face, count = [], [], {}
-for name, a in meshes.items():
+# --- The probes: a leaf of a millimetre before every corner, a little in on its triangle ---------------------------
+cuts = {name: divide(a, FINE[name]) if name in FINE else None for name, a in within.items()}
+where, way, count = [], [], {}
+for name, a in within.items():
+    if name in SHINING:
+        continue
     q, n, i = a["p"].astype(float), a["n"].astype(float), a["i"].astype(int)
     middle, share = np.zeros_like(q), np.zeros(len(q))
     for k in range(3):
         np.add.at(middle, i[:, k], q[i].mean(1))
         np.add.at(share, i[:, k], 1)
     middle /= np.maximum(share, 1)[:, None]
-    into = middle - q
+    into = np.where(share[:, None] > 0, middle - q, 0)
     long = np.linalg.norm(into, axis=1, keepdims=True)
     into *= np.minimum(1, 0.035 / np.maximum(long, 1e-9))
     where.append(q + into + n * 0.006)
-    face.append(n)
+    way.append(n)
     count[name] = len(q)
-q, n = np.concatenate(where), np.concatenate(face)
+q, n = np.concatenate(where), np.concatenate(way)
 x = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.9, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)))
 x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
 y = np.cross(n, x)
@@ -208,6 +234,7 @@ leaves.data.color_attributes.new("light", "FLOAT_COLOR", "POINT")
 leaves.data.color_attributes.active_color = leaves.data.color_attributes["light"]
 leaves.visible_diffuse = leaves.visible_shadow = leaves.visible_glossy = False
 
+# --- The lamps -----------------------------------------------------------------------------------------------------
 lamps = []
 for x0, y0, z0, size, lumens, _ in lights:
     lamp = bpy.data.lights.new("flame", "POINT")
@@ -224,10 +251,10 @@ for (u, y, v), much in (*((p, FILLED) for p in FILL), *((p, HALL_FILLED) for p i
     o.location = (p[0], -p[2], p[1])
     scene.collection.objects.link(o)
     lamps.append(o)
-evening = bpy.data.lights.new("evening", "SPOT")
-evening.energy, evening.color, evening.shadow_soft_size, evening.spot_size, evening.spot_blend = BLUE_LUMENS * EXPOSED, BLUE_COLOUR, 0.35, 2.4, 0.6
-o = blue_lamp = bpy.data.objects.new("evening", evening)
-a, b = HOUSE.at(*BLUE), HOUSE.at(16.8, 0.0, 5.3)
+glare = bpy.data.lights.new("glare", "SPOT")
+glare.energy, glare.color, glare.shadow_soft_size, glare.spot_size, glare.spot_blend = GLARE_LUMENS * EXPOSED, (1, 1, 1), 0.35, 2.4, 0.6
+o = glare_lamp = bpy.data.objects.new("glare", glare)
+a, b = HOUSE.at(*GLARE), HOUSE.at(16.8, 0.0, 5.3)
 o.location = (a[0], -a[2], a[1])
 o.rotation_euler = Vector((b[0] - a[0], -(b[2] - a[2]), b[1] - a[1])).to_track_quat("-Z", "Y").to_euler()
 scene.collection.objects.link(o)
@@ -257,25 +284,106 @@ def bake():
 
 
 sky.default_value = (0, 0, 0, 1)
-blue_lamp.hide_render = True
+glare_lamp.hide_render = True
 warm = bake()
 for o in lamps:
     o.hide_render = True
-blue_lamp.hide_render = False
-blue = bake()
-blue_lamp.hide_render = True
+glare_lamp.hide_render = False
+shine = bake().mean(1, keepdims=True)
+glare_lamp.hide_render = True
 sky.default_value = (1, 1, 1, 1)
-day = bake()
-OUT.parent.mkdir(parents=True, exist_ok=True)
-at, keep = 0, {}
-for name, size in count.items():
-    lit = np.concatenate([warm[at:at + size], day[at:at + size], blue[at:at + size]], 1)
-    if name in ("oak", "plaster", "stone"):
-        hidden = covered(q[at:at + size], n[at:at + size])
-        lit = spread(meshes[name], hidden, lit)
-        print(name, "covered", int(hidden.sum()), "of", size, flush=True)
-    keep["warm_" + name], keep["day_" + name], keep["blue_" + name] = lit[:, :3], lit[:, 3:6], lit[:, 6:]
-    print(f"{name:8} warm median {np.median(warm[at:at + size], 0).round(3)} upper tenth {np.percentile(warm[at:at + size], 90, 0).round(2)}", flush=True)
+day = bake().mean(1, keepdims=True)
+
+
+# --- What stands inside a rail or a post has no light of its own. It takes that of its neighbours, or the plaster
+# beside every timber would run out in dark teeth.
+def covered(q, n):
+    out = np.zeros(len(q), bool)
+    for k, (p, d) in enumerate(zip(q, n)):
+        d = Vector(d)
+        hit = tree.ray_cast(Vector(p), d, 0.35)
+        out[k] = hit[0] is not None and hit[1].dot(d) > 0.05
+    return out
+
+
+def spread(a, hidden, light):
+    """The light of the covered corners, from those that they share a side or a place with."""
+    _, same = np.unique(a["p"].round(3), axis=0, return_inverse=True)
+    same = same.ravel()
+    i = same[a["i"][a["leaf"]].astype(int)]
+    e = np.concatenate([i[:, (0, 1)], i[:, (1, 2)], i[:, (2, 0)]])
+    e = np.concatenate([e, e[:, ::-1]])
+    n = same.max() + 1
+    know, got = np.zeros(n), np.zeros((n, light.shape[1]))
+    np.add.at(know, same[~hidden], 1)
+    np.add.at(got, same[~hidden], light[~hidden])
+    got /= np.maximum(know, 1)[:, None]
+    know = know > 0
+    for _ in range(12):
+        many, much = np.zeros(n), np.zeros_like(got)
+        k = know[e[:, 0]]
+        np.add.at(many, e[k, 1], 1)
+        np.add.at(much, e[k, 1], got[e[k, 0]])
+        new = ~know & (many > 0)
+        got[new] = much[new] / many[new][:, None]
+        know |= new
+        if not new.any():
+            break
+    light = light.copy()
+    light[hidden] = got[same[hidden]]
+    return light
+
+
+# --- Both colours of every corner, and one mesh for each picture ---------------------------------------------------
+at, parts = 0, {}
+fine = sum(int(a["leaf"].sum()) if "leaf" in a else len(a["i"]) for a in within.values())
+for name, a in within.items():
+    if name in SHINING:
+        mesh, tint = SHINING[name]
+        a["c"], a["d"] = a["c"][:, :3] * tint, np.zeros((len(a["p"]), 3))
+        a["uv"] = a["uv"] * 0
+        parts.setdefault(mesh, []).append(a)
+        continue
+    size = count[name]
+    light = np.concatenate([warm[at:at + size], day[at:at + size], shine[at:at + size]], 1).astype(float)
+    if cuts[name] is not None:
+        light = spread(a, covered(q[at:at + size], n[at:at + size]), light)
     at += size
+    mesh, tint, picture = KINDS[name]
+    tint = a["c"][:, :3] * tint
+    dim = light[:, 3:4] + light[:, 4:5]
+    a["c"] = tint * light[:, :3]
+    # The floor at the door is wet, and gives back the sky more than itself.
+    wet = np.zeros((len(tint), 1))
+    if name == "stone":
+        o = a["p"] - HOUSE.o
+        u, v = o @ HOUSE.x, o @ HOUSE.z
+        wet = ((a["n"][:, 1] > 0.9) * (o[:, 1] < 0.25) * np.clip((u - 16.6) / 1.6, 0, 1) * np.clip((2.4 - np.abs(v - 5.5)) / 1.2, 0, 1))[:, None]
+    a["d"] = (tint * (1 - wet) + 0.42 * wet) * dim
+    if name == "pane":
+        a["d"] = tint * 0.9
+    if cuts[name] is not None:
+        seen = [curve(a["c"] * picture), curve(a["c"] * picture + a["d"] * picture * DUSK), curve(a["d"] * picture * NOON)]
+        a["i"] = join(a, cuts[name], seen)
+    if picture == 1:
+        a["uv"] = a["uv"] * 0
+    parts.setdefault(mesh, []).append(a)
+
+keep, total = {}, [0, 0]
+for mesh, them in parts.items():
+    first, whole = 0, {k: [] for k in ("p", "n", "uv", "c", "d", "i")}
+    for a in them:
+        for k in ("p", "n", "uv", "c", "d"):
+            whole[k].append(a[k])
+        whole["i"].append(a["i"].astype(int) + first)
+        first += len(a["p"])
+    a = weld({k: np.concatenate(v) for k, v in whole.items()}, ("p", "uv", "c", "d"))
+    for k in ("p", "n", "uv", "c", "d"):
+        keep[f"{mesh}_{k}"] = a[k].astype(np.float32)
+    keep[f"{mesh}_i"] = a["i"]
+    total = [total[0] + len(a["p"]), total[1] + len(a["i"])]
+    dayed = curve(a["d"] * NOON * 0.4).max(1)[a["i"].astype(int)].max(1) * 255 > 4
+    print(f"{mesh:8} corners {len(a['p']):6} triangles {len(a['i']):6}, with day in them {int(dayed.sum())}", flush=True)
+OUT.parent.mkdir(parents=True, exist_ok=True)
 np.savez_compressed(OUT, **keep)
-print("baked", len(q), "corners, warm", warm.mean(0).round(4), "day", day.mean(0).round(4), flush=True)
+print("baked at", fine, "triangles, wrote", total[0], "corners and", total[1], "triangles;", "without", sum(len(a["p"]) for a in without.values()), "and", sum(len(a["i"]) for a in without.values()), flush=True)

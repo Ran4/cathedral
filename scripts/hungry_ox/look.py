@@ -65,36 +65,29 @@ raw = lambda name: RAW / f"{name}.png"
 city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c in dict(
     timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
     paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), limestone=(0.90, 0.87, 0.80)).items()}
-# Within, the light of every corner is in its colour.
-SKY = (1.0, 1.0, 1.0)
-own = dict(
-    oak=material("in oak", (2.10, 1.96, 1.80), raw("coswald_oak"), raw("coswald_oak_relief"), rough=0.75),
-    stone=material("in stone", (0.56, 0.555, 0.57), raw("coswald_stone"), raw("coswald_stone_relief"), rough=0.6),
-    plaster=material("in plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief")),
-    wicker=material("in wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker")),
-    rope=material("in rope", linear((0.93, 0.92, 0.88)), T / "ombreval_linen.png", both=True),
-    cloth=material("in cloth", linear((0.92, 0.90, 0.86)), T / "ombreval_canvas.png", both=True),
-    apron=material("apron", (0.80, 0.80, 0.82), raw("coswald_stone"), raw("coswald_stone_relief"), rough=0.5),
-    clay=material("clay", (1.0, 1.0, 1.0), rough=0.35), straw=material("straw", (1.0, 1.0, 1.0), rough=0.8, both=True),
-    wax=material("wax", (0.80, 0.80, 0.80), rough=0.42), iron=material("iron", (0.016, 0.0125, 0.010), rough=0.6),
-    pane=material("pane", (0.05, 0.075, 0.12), rough=0.2) if OPT["sun"] != "dusk" else material("pane", (0.10, 0.16, 0.28), glow=0.30),
-    lit=material("lit", (1.0, 0.56, 0.20), glow=3.0), glow=material("glow", (1.0, 0.50, 0.15), glow=2.6),
+# What hangs and lies outside has the light of the sky, and the lamps come to it.
+out = dict(
+    oak=material("out oak", (2.10, 1.96, 1.80), raw("coswald_oak"), raw("coswald_oak_relief"), rough=0.75), iron=material("out iron", (0.016, 0.0125, 0.010), rough=0.6),
+    apron=material("apron", (0.80, 0.80, 0.82), raw("coswald_stone"), raw("coswald_stone_relief"), rough=0.5), lit=material("lit", (1.0, 0.56, 0.20), glow=3.0),
 )
+# Within, the light of every corner is in its colour, and nothing else comes to it.
+SKY = (1.0, 1.0, 1.0)
+own = {name: material("in " + name, (1.0, 1.0, 1.0), raw(f"{picture}") if picture else None, both=name == "plain") for name, picture in dict(oak="coswald_oak", stone="coswald_stone", plaster="wickmarket_plaster", plain=None, glow=None).items()}
 grid = np.load(OPT["ground"]) if OPT["city"] == "terraces" else None
 LIFTS = dict(row.split("\t")[:2] for row in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
 exec(part("def ground(x, z):", "BASE = "))
 BASE = float(LIFTS["named_hungry_ox"]) + RISE if grid is not None else 0.0
 
-# The room, in the light of bake.py.
+# The room, as bake.py wrote it.
 DAY = np.array((0.25, 0.34, 0.52) if OPT["sun"] == "dusk" else (1.8, 1.7, 1.5))
-BLUE = float(OPT["sun"] == "dusk")
-meshes, _, lights, _ = form.build(OPT["city"])
-light = np.load(MORE["light"])
-for name, a in meshes.items():
-    c = a["c"].copy()
-    if name not in ("glow", "lit", "pane"):
-        c[:, :3] *= np.maximum(light["warm_" + name] * float(MORE["warm"]) + light["day_" + name].mean(1, keepdims=True) * DAY + light["blue_" + name] * BLUE, 0)
+_, without, _, lights = form.build(OPT["city"])
+pack = np.load(MORE["light"])
+for name in ("oak", "stone", "plaster", "plain", "glow"):
+    a = {k: pack[f"{name}_{k}"] for k in ("p", "n", "uv", "c", "d", "i")}
+    c = a["c"] * float(MORE["warm"]) + a["d"] * DAY
     mesh(name, a["p"], a["n"], a["uv"], c, a["i"], own[name])
+for name, a in without.items():
+    mesh("out " + name, a["p"], a["n"], a["uv"], a["c"], a["i"], out[name])
 
 exec(part("def sheet(", "plan = json"))
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())

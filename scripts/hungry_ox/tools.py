@@ -33,30 +33,38 @@ CANDLE = 70_000
 class Inn(Works):
     TILES = dict(Works.TILES, clay=1.0, straw=1.0, apron=Works.TILES["stone"])
 
-    def jug(self, f, r=0.09, high=0.24, base=CLAY, handle=True):
+    def jug(self, f, r=0.09, high=0.24, base=CLAY, handle=True, n=9):
         """A jug of glazed clay with a wide belly and a lip."""
         m = self.clay
         self.tint(m, base, 0.12)
-        self.lathe(m, f, [(r * 0.62, 0), (r * 0.98, high * 0.28), (r, high * 0.48), (r * 0.66, high * 0.80), (r * 0.72, high), (r * 0.62, high * 0.985), (r * 0.56, high * 0.80), (0, high * 0.62)], 12)
+        self.lathe(m, f, [(r * 0.62, 0), (r * 0.98, high * 0.28), (r, high * 0.48), (r * 0.66, high * 0.80), (r * 0.72, high), (r * 0.62, high * 0.985), (r * 0.56, high * 0.80), (0, high * 0.62)], n)
         if handle:
             old = None
             for k in range(6):
                 a = -pi / 2 + pi * k / 5
                 p = f.at(r * 0.80 + r * 0.62 * cos(a), high * 0.62 + high * 0.24 * sin(a), 0)
                 if old is not None:
-                    self.pole(old, p, r * 0.11, base, m, 5, 1.0, ends=False)
+                    self.pole(old, p, r * 0.11, base, m, 4, 1.0, ends=False)
                 old = p
 
     def mug(self, f, r=0.042, high=0.11, base=PEWTER):
         self.tint(self.clay, base, 0.15)
-        self.lathe(self.clay, f, [(r * 0.9, 0), (r, high * 0.1), (r * 0.94, high), (r * 0.82, high), (r * 0.8, high * 0.75), (0, high * 0.75)], 9)
+        self.lathe(self.clay, f, [(r * 0.9, 0), (r, high * 0.1), (r * 0.94, high), (r * 0.82, high), (r * 0.8, high * 0.75), (0, high * 0.75)], 8)
 
     def bowl(self, f, r=0.11, high=0.06, base=CLAY * 0.9, full=None):
         self.tint(self.clay, base, 0.12)
-        self.lathe(self.clay, f, [(r * 0.45, 0), (r * 0.9, high * 0.6), (r, high), (r * 0.92, high), (r * 0.75, high * 0.55), (0, high * 0.45)], 11)
+        self.lathe(self.clay, f, [(r * 0.45, 0), (r * 0.9, high * 0.6), (r, high), (r * 0.92, high), (r * 0.75, high * 0.55), (0, high * 0.45)], 9)
         if full is not None:
             self.tint(self.clay, full, 0.05)
-            self.lathe(self.clay, f, [(r * 0.85, high * 0.78), (0, high * 0.80)], 11)
+            self.lathe(self.clay, f, [(r * 0.85, high * 0.78), (0, high * 0.80)], 9)
+
+    def coil(self, f, r, turns=4, thick=0.028, base=HEMP):
+        """A line laid up in rings."""
+        for k in range(turns):
+            rr, y = r * (1 - 0.10 * (k % 3)), thick * 1.6 * k
+            ring = [f.at(rr * cos(pi * j / 6), y, rr * sin(pi * j / 6)) for j in range(13)]
+            for a, b in zip(ring, ring[1:]):
+                self.pole(a, b, thick, base, self.rope_batch, 4, 1.0, ends=False, spread=0.05)
 
     def flame(self, f, high=0.055):
         """Each flame shines by itself: `bake.py` works out where."""
@@ -135,5 +143,4 @@ class Inn(Works):
             d, w, h = vec(cos(a), 0, sin(a)) * long / 2, vec(-sin(a), 0, cos(a)) * r.uniform(0.0025, 0.005), r.uniform(0.003, 0.03)
             c = vec(u, y + h, v)
             tip = r.uniform(-0.012, 0.02)
-            p = [c - d - w, c + d - w + UP * tip, c + d + w + UP * tip, c - d + w]
-            m.face([f.at(*q) for q in p], UP, [(0, 0)] * 4)
+            m.face([f.at(*q) for q in (c - d - w, c - d + w, c + d + UP * tip)], UP, [(0, 0)] * 3)
