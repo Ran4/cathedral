@@ -1,4 +1,4 @@
-Status: Pågår 2026-12-24 · wickmarket · förhandsbilden är ritad i båda städerna. Ingen spelkod än, inget byggt.
+Status: Pågår 2026-12-25 · wickmarket, gren `vertical/t10-hungry-ox` · förhandsbilden är ritad i båda städerna, dag och kväll. Ingen spelkod än, inget byggt.
 
 # M8B · The Hungry Ox, gästrummet
 
@@ -16,7 +16,7 @@ Husets axlar: `u` längs framsidan från hörnet (−248,682; −351,675), `v` i
 |---|---|---|
 | Gästrummet | u 8,90–19,55, v 18,25–27,55 | 10,65 × 9,30 m, 3,10 till bräderna, 2,66 under bjälkarna |
 | Dörr mot The Cut | sida 1, s 21,55–22,95 | 1,40 × 2,32. Den blå dörren i loren |
-| Tre fack mot gränden | sida 2, u 11,50–13,10, 13,32–14,92 och 17,86–19,24 | 2,42 höga. Bertran står utanför det mittersta |
+| Tre fack mot gränden | sida 2, u 11,50–13,10, 13,32–14,92 och 17,86–19,24 | 2,42 höga. Bertran står utanför det mittersta, och hans gryta fyller det. Man går genom de andra två |
 | Eldstaden | sida 2, u 16,4 | öppning 1,90 × 1,72 |
 | Gången från oxen | u 9,02–10,98, från dörren till rummet | 17,8 m lång, 1,96 bred, 2,56 hög |
 | Taket över gränden | u 10,6–20,15, från väggen till magasinet | 2,9–3,0 m över marken. Slutar 2 cm före magasinets vägg och bärs av krogen |
@@ -28,6 +28,8 @@ Lorens bild är uppmätt som ett rum. Man står 4,3 m från väggen med dörren,
 * **Platt:** allt på höjden 0. Trottoaren längs The Cut börjar 1,6 m utanför dörren och är 0,28 m hög. Den får ett ritat trappsteg.
 * **Klättrande:** husets golv är 4,757. Gränden bakom ligger 0,6 m högre, så rummet ligger på +0,60. Då är de tre facken inom 8 cm från marken, dörren mot The Cut får ett steg på 0,17 (gränsen är 0,22), och gången får fyra steg på 0,15.
 * Genom dörren mot The Cut syns i den klättrande staden gården och terrassmuren med ekräcket, i den platta gatan och husen mitt emot. The Cut är torr. Inget vatten och inga båtar, fast bilden har det.
+
+* Utanför dörren mot The Cut ligger ljusa, slitna hällar. De tar upp himlens ljus och ger den blå kvällen i dörren.
 
 ## Så kopplas det in
 
@@ -42,9 +44,19 @@ Förlagan är Gaunt, som redan har ett uthugget rum.
 
 ## Ljus och kostnad
 
-* Ljuset bakas i hörnen med materialet `gaunt::Roofed`. Högst tio riktiga ljus utan skuggkartor: elden som strålkastare in mot rummet, kronan, borden, den blå dörren, tre lyktor och grytan i gränden. De fyra sista behövs för att folkets ansikten ska bli varma.
-* Rummet och ljusen ritas bara när en öppning syns, som `src/scene/glimpse.rs`.
-* **Gräns: 80 000 trianglar och högst 0,2 ms.** Skissen har 115 000. Resten ska bort i packningen, mest baksidor som ingen ser.
+* **Ingen egen materialsort.** Allt inne ritas med stadens vanliga `StandardMaterial` utan ljusberäkning (`unlit`). Ljuset från elden, ljusen och dörrarna är uträknat i förväg och ligger i hörnens färg. Ingen lampa behövs inne.
+* Dagen och kvällen i dörrarna är ett tunt lager till, som läggs ovanpå (`AlphaMode::Add`) och får himlens färg. Katedralen gör likadant med ljuset från fönstren (`src/scene/nave/stains.rs`).
+* Taket över gränden, lyktorna ute och hällarna får vanliga, belysta material. Fem riktiga ljus utan skuggkartor: tre lyktor i gränden, grytan och lyktan över dörren mot The Cut. De behövs för att folkets ansikten ska bli varma.
+* Rummet ritas bara när en öppning syns, som `src/scene/glimpse.rs`.
+
+| | Platt | Klättrande |
+|---|---|---|
+| Trianglar inne | 68 769 | 69 173 |
+| Hörn inne | 93 589 | 93 951 |
+| Trianglar ute | 1 214 | 1 332 |
+| Nät | 5, och högst 4 i dagslagret | samma |
+
+Gränsen är 70 000 trianglar inne, 0 i skuggkartorna och högst 0,2 ms. Som jämförelse: Ilvane 64 685, Gaunt 108 134, Wickmarket 211 291. Tiden är inte mätt.
 
 ## Prov
 
@@ -60,4 +72,4 @@ In och ut genom alla tre vägarna i båda städerna, aldrig genom en vägg. Golv
 
 ## Överspelat ur utkastet
 
-Rum innanför oxdörren (därifrån syns inget av folket), öppning vid sidan av dörr 718, och all höjdräkning på plan mark. Mått på hus, fönster och gränd i utkastet är kontrollerade och gäller.
+Rum innanför oxdörren (därifrån syns inget av folket), Gaunts materialsort, öppning vid sidan av dörr 718, och all höjdräkning på plan mark. Mått på hus, fönster och gränd i utkastet är kontrollerade och gäller.
