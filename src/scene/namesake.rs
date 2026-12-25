@@ -1,12 +1,13 @@
 //! Keeps the shadows of all that is only drawn near by.
 //!
-//! People, dogs, statues and the wares of the stalls are drawn as far as their `VisibilityRange`
-//! goes. In the shadow maps of the sun that is reckoned from the camera too, and to find out
-//! where the camera is, Bevy 0.19 takes the number that it has in the main world and looks for a
-//! view of that number among those of the renderer, which count for themselves
-//! (`prepare_view_uniforms`). As a rule there is none, and then the right place is taken. But a
-//! shadow view can have got that very number. Then the distances are reckoned from where that
-//! one stands, and whoever is too far from it casts no shadow for as long as the game runs.
+//! People, dogs, statues, the wares of the stalls and the timber of the fronts are drawn as far
+//! as their `VisibilityRange` goes. In the shadow maps of the sun that is reckoned from the
+//! camera too, and to find out where the camera is, Bevy 0.19 takes the number that it has in the
+//! main world and looks for a view of that number among those of the renderer, which count for
+//! themselves (`prepare_view_uniforms`). As a rule there is none, and then the right place is
+//! taken. But a shadow view can have got that very number. Then the distances are reckoned from
+//! where that one stands, and whoever is too far from it casts no shadow for as long as the game
+//! runs.
 //!
 //! So such a view is made anew. A number that is given out again is another one.
 
@@ -16,14 +17,53 @@ use bevy::{
     render::{Render, RenderApp, RenderSystems, sync_world::MainEntity},
 };
 
+#[cfg(test)]
+mod tests;
+
+/// For proving it, what `CATHEDRAL_NAMESAKE` makes certain that chance does once in a while: the
+/// outermost shadow view of the sun gets the number of the camera.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Clash {
+    Never,
+    /// With 1. The view is made anew and all keep their shadows.
+    Parted,
+    /// With `stay`. It is left there, and one sees what Bevy does by itself.
+    Left,
+}
+
+impl Clash {
+    fn of(asked: Option<&str>) -> Self {
+        match asked {
+            None => Self::Never,
+            Some("stay") => Self::Left,
+            Some(_) => Self::Parted,
+        }
+    }
+}
+
+/// So many numbers are given out in the main world before the camera gets one, if the two are to
+/// clash. The renderer has not come that far then.
+const AHEAD: usize = 30_000;
+
 pub(super) fn install(app: &mut App) {
-    if let Some(render) = app.get_sub_app_mut(RenderApp) {
-        // What is taken away here, `prepare_lights` makes again at once.
-        render.add_systems(
-            Render,
-            part.in_set(RenderSystems::CreateViews)
-                .before(prepare_lights),
+    let clash = Clash::of(std::env::var("CATHEDRAL_NAMESAKE").ok().as_deref());
+    if clash != Clash::Never {
+        info!(
+            "[shadows] CATHEDRAL_NAMESAKE: a shadow view gets the number of the camera ({clash:?})"
         );
+        app.world_mut().spawn_batch((0..AHEAD).map(|_| ()));
+    }
+    let Some(render) = app.get_sub_app_mut(RenderApp) else {
+        return;
+    };
+    if clash != Clash::Never {
+        let force = force.in_set(RenderSystems::CreateViews);
+        render.add_systems(Render, force.before(part).before(prepare_lights));
+    }
+    if clash != Clash::Left {
+        // What is taken away here, `prepare_lights` makes again at once.
+        let part = part.in_set(RenderSystems::CreateViews);
+        render.add_systems(Render, part.before(prepare_lights));
     }
 }
 
@@ -58,60 +98,46 @@ fn part(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bevy::ecs::system::RunSystemOnce;
-
-    /// The camera, the sun and a lamp as the renderer has them, with four views for the one and
-    /// six for the other. `number` is what the camera is called in the main world.
-    fn renderer(number: impl Fn(&[Entity]) -> Entity) -> (World, [Entity; 2], Vec<Entity>) {
-        let mut world = World::new();
-        let views: Vec<Entity> = (0..10).map(|_| world.spawn_empty().id()).collect();
-        let camera = world.spawn(MainEntity::from(number(&views))).id();
-        let mut cascades = DirectionalLightViewEntities::default();
-        cascades.insert(camera, views[..4].to_vec());
-        let mut sides = PointAndSpotLightViewEntities::default();
-        sides.extend(&views[4..]);
-        let lights = [world.spawn(cascades).id(), world.spawn(sides).id()];
-        (world, lights, views)
+fn force(world: &mut World, mut done: Local<bool>) {
+    if *done {
+        return;
     }
-
-    fn alive(world: &World, views: &[Entity]) -> Vec<bool> {
-        let there = views.iter().map(|view| world.get_entity(*view).is_ok());
-        there.collect()
+    match clash(world) {
+        None => return,
+        Some(true) => info!("[shadows] the outermost shadow view has the number of the camera"),
+        Some(false) => error!("[shadows] no shadow view could be given the number of the camera"),
     }
+    *done = true;
+}
 
-    #[test]
-    fn no_shadow_view_keeps_the_number_of_the_camera() {
-        for (which, gone) in [(3, 0..4), (7, 4..10)] {
-            let (mut world, [sun, lamp], views) = renderer(|views| views[which]);
-            assert!(alive(&world, &views)[which], "or there is nothing to part");
-            world.run_system_once(part).unwrap();
-            // All the views of that light are gone and will be made again, and the other light
-            // keeps its own.
-            let kept: Vec<bool> = (0..10).map(|view| !gone.contains(&view)).collect();
-            assert_eq!(alive(&world, &views), kept);
-            let cascades = world.get::<DirectionalLightViewEntities>(sun).unwrap();
-            let sides = world.get::<PointAndSpotLightViewEntities>(lamp).unwrap();
-            let empty = [cascades.is_empty(), sides.is_empty()];
-            assert_eq!(empty, [which == 3, which == 7]);
-            // The numbers are given out again, but never the same.
-            for _ in 0..40 {
-                assert_ne!(world.spawn_empty().id(), views[which]);
-            }
+/// Puts an entity with the number of the camera in the place of the outermost shadow view of the
+/// sun. None if the sun has no views yet, and false if that number is not to be had.
+fn clash(world: &mut World) -> Option<bool> {
+    let mut suns = world.query::<(Entity, &DirectionalLightViewEntities)>();
+    let (sun, camera, outermost) = suns.iter(world).find_map(|(sun, views)| {
+        let (camera, views) = views.iter().next()?;
+        Some((sun, *camera, *views.last()?))
+    })?;
+    let number = world.get::<MainEntity>(camera)?.id();
+    // They are given out one after another, so in the end that one is too.
+    let mut others = Vec::new();
+    let found = loop {
+        let next = world.spawn_empty().id();
+        if next == number {
+            break true;
         }
+        others.push(next);
+        if others.len() > 4 * AHEAD {
+            break false;
+        }
+    };
+    for other in others {
+        world.despawn(other);
     }
-
-    #[test]
-    fn other_views_are_left_alone() {
-        let stranger = Entity::from_raw_u32(4_000).unwrap();
-        let (mut world, [sun, lamp], views) = renderer(|_| stranger);
-        world.run_system_once(part).unwrap();
-        assert_eq!(alive(&world, &views), [true; 10]);
-        let cascades = world.get::<DirectionalLightViewEntities>(sun).unwrap();
-        assert_eq!(cascades.values().flatten().count(), 4);
-        let sides = world.get::<PointAndSpotLightViewEntities>(lamp).unwrap();
-        assert_eq!(sides.len(), 6);
+    if found {
+        world.despawn(outermost);
+        let mut views = world.get_mut::<DirectionalLightViewEntities>(sun)?;
+        *views.get_mut(&camera)?.last_mut()? = number;
     }
+    Some(found)
 }
