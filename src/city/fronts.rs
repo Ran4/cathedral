@@ -353,8 +353,9 @@ pub(super) fn gates(building: &Building, trial: Option<&View>) -> Vec<Gate> {
             .covered
             .iter()
             .filter_map(move |&[from, to, low, high]| {
-                // What a gate covers of the wall tells its size (`below` in `scripts/tally/fronts.py`): half
-                // the breadth of the way through, how high its arch begins and how much it rises.
+                // What a gate covers of the wall tells its size (`below` in
+                // `scripts/tally/fronts.py`): half the breadth of the way through, how high
+                // its arch begins and how much it rises.
                 let near = |of: f32| (high - low - of).abs() < 0.01;
                 let [half, foot, rise] = if near(GREAT_GATE_M) {
                     [1.42, 1.85, 1.35]

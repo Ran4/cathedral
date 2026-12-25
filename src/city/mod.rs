@@ -3066,7 +3066,10 @@ fn add_timber_framing(
         };
         let stop = cuts.iter().find(|cut| filled(cut)).map(|cut| cut.min_y());
         cuts.retain(|cut| !filled(cut));
-        let gates: Vec<_> = gates.iter().filter(|gate| gate.edge == edge_index).collect();
+        let gates: Vec<_> = gates
+            .iter()
+            .filter(|gate| gate.edge == edge_index)
+            .collect();
 
         // Rails: the sill beam over the masonry, one on every storey line the
         // band crosses, and the wall plate under the eaves. The plate serves
@@ -3137,20 +3140,19 @@ fn add_timber_framing(
                 .iter()
                 .all(|opening| (along - opening.along).abs() > opening.width * 0.5 + 0.17);
             // Over a high gate it stands on the stones, and else on the lowest rail.
-            let foot = gates
+            let stones = gates
                 .iter()
                 .flat_map(|gate| [-0.055, 0.0, 0.055].map(|side| gate.top(along + side)))
                 .flatten()
                 .reduce(f32::max)
-                .filter(|top| *top > bottom - 0.01)
-                .unwrap_or(bottom + 0.06);
-            if clear && stud_top - foot > 0.2 {
+                .filter(|top| *top > bottom - 0.01);
+            if clear && stones.is_none_or(|top| stud_top - top > 0.2) {
                 add_face_member(
                     timber,
                     a2,
                     direction,
                     normal2,
-                    Vec2::new(along, foot),
+                    Vec2::new(along, stones.unwrap_or(bottom + 0.06)),
                     Vec2::new(along, stud_top),
                     0.055,
                     0.12,
