@@ -24,7 +24,7 @@ def aged(r, g, b):
 # Tints over the picture of the cloth, which is a pale grey.
 OCHRE, GOLD = aged(0.78, 0.42, 0.075), aged(0.90, 0.56, 0.14)
 MADDER, WINE = aged(0.31, 0.070, 0.045), aged(0.18, 0.035, 0.045)
-WOAD, NAVY = aged(0.045, 0.095, 0.24), aged(0.0, 0.015, 0.075)
+WOAD, NAVY = aged(0.045, 0.095, 0.24), aged(0.015, 0.045, 0.14)
 CREAM, OAT, GREY = vec(0.94, 0.80, 0.58), vec(0.68, 0.545, 0.37), vec(0.48, 0.45, 0.40)
 RUSSET, MOSS = aged(0.36, 0.17, 0.075), aged(0.10, 0.125, 0.03)
 # Bolts lie out by the street, and show their dye.
@@ -133,7 +133,7 @@ class Drapers(Works):
         """Three sides of a round tile, for nobody sees under it."""
         n = max(1, round(abs(z[1] - z[0]) / 2.2))
         spot = lambda s: f.at(x, y + 0.02 - sag * 4 * s * (1 - s), z[0] + (z[1] - z[0]) * s)
-        ring = [f.way(0.125 * cos(t), 0.115 * sin(t), 0) for t in (-0.3, 0.9, pi - 0.9, pi + 0.3)]
+        ring = [f.way(u, v, 0) for u, v in ((0.15, -0.14), (0.075, 0.08), (-0.075, 0.08), (-0.15, -0.14))]
         for k in range(n):
             self.tint(self.tile, base, 0.10)
             a, b, long = spot(k / n), spot((k + 1) / n), abs(z[1] - z[0]) / n

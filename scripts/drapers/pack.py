@@ -119,7 +119,7 @@ def shade(tools, meshes, others, n):
                         own = 0.75 * (1 - down / tools.GROUND_REACH) ** 0.7
                 dark += own
             light[k] = max(0.0, 1 - dark / len(fan))
-        a["c"][:, :3] *= (0.10 + 0.98 * light[back.reshape(-1)] ** 1.43)[:, None].astype(np.float32)
+        a["c"][:, :3] *= (0.12 + 0.96 * light[back.reshape(-1)] ** 1.40)[:, None].astype(np.float32)
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ def post(k, h, s, d, top, wide=0.33, base=POST, pad=0.31, high=0.26, solid=True)
             k.solid(g, (d - 0.2, d + 0.2), (s - 0.2, s + 0.2), (-0.5, top))
 
 
-def floor(k, h, s, d, step=1.05, tone=1.0):
+def floor(k, h, s, d, step=1.4, tone=1.0):
     """Flags from one end to the other, on the ground as it lies. `d[1]` is at the kerb."""
     m, g = k.flags, h.g
     m.shift, m.brush = np.zeros(2), np.ones(3) * tone

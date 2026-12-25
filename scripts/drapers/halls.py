@@ -37,7 +37,7 @@ def corner(k, w, x, high, side):
         h = min(k.r.uniform(0.30, 0.42), high - y)
         long = 0.56 if n % 2 else 0.32
         a, b = (x - 0.02, x + long) if side > 0 else (x - long, x + 0.02)
-        k.block(w, (a, b), (y + 0.003, y + h - 0.004), (-0.2, 0.024), STONE * k.r.uniform(0.60, 0.76), 0.018, spread=0.04, skip="bud", worn=0.2)
+        k.block(w, (a, b), (y + 0.003, y + h - 0.004), (-0.2, 0.024), STONE * vec(1.04, 1.0, 0.90) * k.r.uniform(0.54, 0.68), 0.018, spread=0.04, skip="bud", worn=0.2)
         y += h
         n += 1
 
