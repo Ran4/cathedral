@@ -279,7 +279,8 @@ def bench(k, h, s, d, long, dyes, high=0.80, deep=0.62):
     """A stout bench by the kerb, and cloth that somebody has thrown over it."""
     with k.on(s, d):
         f = along(h, s, d)
-        k.board(f, long, deep, high, BOARD * 0.7, solid=True)
+        k.board(f, long, deep, high, BOARD * 0.7)
+        k.solid(f, (-long / 2, long / 2), (-deep / 2, deep / 2), (0, high + 0.35))
         w = long * k.r.uniform(0.55, 0.68)
         k.rumple(f.on(-long / 2 + w / 2 + 0.06, high, 0, turn=180), w, deep - 0.04, 0.10, dyes[0], over=0.42)
         k.stack(f.on(long / 2 - 0.36, high, deep / 2 - 0.06), 0.52, deep * 0.8, 4, dyes)
@@ -547,7 +548,8 @@ def fifth(k, h):
     for s, turn in ((5.6, 4), (18.9, -5)):
         with k.on(s, -0.15):
             t = along(h, s, -0.10, turn=turn)
-            k.board(t, 2.0, 0.8, 0.84, solid=True)
+            k.board(t, 2.0, 0.8, 0.84)
+            k.solid(t, (-1.0, 1.0), (-0.4, 0.4), (0, 1.2))
             goods(k, t, 2.0, 0.8, 0.84, lambda: (GOLD, WOAD, MADDER)[int(k.r.integers(3))], PLAIN)
     lamps(k, h, ((ss[2], d0 + 2.25), (ss[5], d0 + 2.25)), tie - 0.2)
     tackle(k, h, 6.2, d1 - 0.05, tie, 2.0)
@@ -576,7 +578,7 @@ def sixth(k, h):
         bay(k, h, s0, s1, d0, kind, PLAIN if "bales" in kind else BRIGHT, tie)
     stair(k, h, roof.ss[5] + 0.4, 22.3, d0, tie)
     bridge(k, h, HALLS[5])
-    low_table(k, h, 3.6, -0.9, 2.1, 3, 0.135, (PLUM, SAFFRON, OAT, BLUE, OAT, PLUM))
+    low_table(k, h, 3.6, -0.62, 2.1, 3, 0.135, (PLUM, SAFFRON, OAT, BLUE, OAT, PLUM))
     with k.on(9.6, -0.9):
         k.barrow(along(h, 9.8, -0.9, turn=5), (BRICK, OAT, BLUE, SAFFRON))
     corner_goods(k, h, 13.4, -0.4)
@@ -593,7 +595,8 @@ def stair(k, h, s0, s1, d0, top):
             y, z = rise * (j + 1), -run * j
             k.plain(k.oak, foot, (-0.52, 0.52), (y - 0.05, y), (z - run - 0.03, z), BOARD * 0.6)
             if j % 3 == 0:
-                k.solid(foot, (-0.6, 0.6), (z - run * 3, z), (0, rise * (j + 3)))
+                # Up to the rail: the loft is shut, and nobody climbs it yet.
+                k.solid(foot, (-0.6, 0.6), (z - run * 3, z + (0.1 if j == 0 else 0)), (0, rise * (j + 3) + 1.05))
         for x in (-0.55, 0.55):
             k.beam(foot.at(x, 0.0, 0.05), foot.at(x, rise * n, -run * n), 0.07, 0.28, OAK * 0.8, chip=0.01, cut=1.5)
         for j in range(0, n + 1, 3):

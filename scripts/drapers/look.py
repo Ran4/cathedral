@@ -206,7 +206,7 @@ own = dict(
     rubble=material("rubble", (0.80, 0.80, 0.82), raw("ilvane_rubble"), raw("ilvane_rubble_relief")),
     plaster=material("own plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief")),
     tile=material("tile", (0.86, 0.88, 0.92), raw("wickmarket_tile"), raw("wickmarket_tile_relief")),
-    flags=material("flags", (1.0, 1.0, 1.0), raw("drapers_flags"), raw("drapers_flags_relief"), raw("drapers_flags_wet")),
+    flags=material("flags", (1.0, 1.0, 1.0), raw("drapers_flags"), raw("drapers_flags_relief"), rough=0.75, shine=0.15),
     wool=material("wool", (1, 1, 1), raw("drapers_wool"), raw("drapers_wool_relief"), rough=0.95, both=True, shine=0.1),
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25),
     lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("evening", "dusk") else material("lit", (0.03, 0.028, 0.026), rough=0.25),

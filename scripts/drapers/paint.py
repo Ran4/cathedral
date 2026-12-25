@@ -137,15 +137,12 @@ def flags():
     # Water lies along the joints and in what feet have hollowed out.
     low = 0.55 * (1 - dome) + 0.45 * step(cloud, 0.2, 1.4) + 0.12 * s.noise(0.12, 0.05)
     pool = step(low, 0.44, 0.60) * step(blown + 0.25 * step(cloud, 0.6, 1.6), 0.30, 0.85)
-    rough = 0.66 - 0.26 * blown + 0.07 * grain + 0.06 * cloud
-    rough = np.clip(rough * (1 - pool) + 0.10 * pool, 0.08, 0.92)
     height *= 1 - 0.75 * pool
     # Under a roof wet stone does not shine, it is dark.
     rgb *= (1 - 0.24 * blown - 0.38 * pool)[..., None]
     dirt = step(0.10 - out + 0.09 * s.clouds(0.7, 0.25), 0.0, 0.12)
     rgb = mix(rgb, np.array([86, 76, 62], np.float32) * (1 + 0.2 * grain)[..., None], 0.6 * dirt)
-    wet = np.stack([np.full_like(rough, 255), rough * 255, np.zeros_like(rough)], -1)
-    return rgb, g.relief(height, s, (True, False)), wet
+    return rgb, g.relief(height, s, (True, False))
 
 
 if __name__ == "__main__":
@@ -153,7 +150,7 @@ if __name__ == "__main__":
     folder = Path(sys.argv[sys.argv.index("--png") + 1]) if "--png" in sys.argv else None
     face, relief = wool(tools)
     for name, picture, colour in (("drapers_wool", face, True), ("drapers_wool_relief", relief, False), ("drapers_small", small(tools), True),
-                                  *zip(("drapers_oak", "drapers_oak_relief"), oak(tools), (True, False)), *zip(("drapers_flags", "drapers_flags_relief", "drapers_flags_wet"), flags(), (True, False, False))):
+                                  *zip(("drapers_oak", "drapers_oak_relief"), oak(tools), (True, False)), *zip(("drapers_flags", "drapers_flags_relief"), flags(), (True, False))):
         picture = np.uint8(np.clip(picture + 0.5, 0, 255))
         print(name, picture.shape, "mean in linear light", ((picture / 255.0) ** 2.2).mean((0, 1)).round(3))
         if folder:

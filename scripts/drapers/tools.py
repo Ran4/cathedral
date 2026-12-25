@@ -187,7 +187,7 @@ class Drapers(Works):
         if shutters:
             wide = (x1 - x0) / 2
             for s, hinge in ((-1, x0 - 0.05), (1, x1 + 0.05)):
-                h = w.on(hinge, 0, 0.09, turn=-s * r.uniform(4, 40))
+                h = w.on(hinge, 0, 0.09, turn=-s * r.uniform(4, 18))
                 self.plain(m, h, (min(0, s * wide), max(0, s * wide)), (y0, y1), (0, 0.035), BOARD * 0.8, grain=1, spread=0.2)
 
     def panel(self, w, long, high, holes=(), base=(1, 1, 1), top=None, m=None, z=-0.03, step=1.0, grime=1.0, foot=0.0):
