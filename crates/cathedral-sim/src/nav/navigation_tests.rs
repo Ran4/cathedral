@@ -122,6 +122,30 @@ fn navigation_the_nave_has_one_checked_way_out() {
     }
 }
 
+/// Jonet Ashe begins the day in a yard of the level city with no way to a street within thirty
+/// metres, and asks for one again every few seconds. The sixteen searches are made once.
+#[test]
+fn navigation_a_place_with_no_way_to_the_streets_is_searched_once() {
+    let nav = nav();
+    let ask = |nav: &NavData, from: Vec3| {
+        let before = crate::work::Work::done();
+        let found = nav.street_connector(from);
+        (found, crate::work::Work::since(before).walks_lost)
+    };
+    let yard = point([-250.4985, -339.9576]);
+    assert_eq!(ask(&nav, yard), (None, 16));
+    for asked in [&nav, &nav.clone()] {
+        assert_eq!(ask(asked, yard), (None, 0));
+    }
+    // What has been asked is no part of the city.
+    assert_eq!(nav, self::nav());
+    // Elsewhere there is a way, and it is the same every time.
+    let street = nav.node_point(nav.place("The Wickmarket").unwrap().node);
+    let (found, _) = ask(&nav, street);
+    assert!(found.is_some());
+    assert_eq!(ask(&nav, street).0, found);
+}
+
 /// What a save holds for its city, read out of one from each of 2026-12-24. The game refuses
 /// a save with any other (`Checkpoint::verify`), so a change that fails here ends every game
 /// that somebody has saved.

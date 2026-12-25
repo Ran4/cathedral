@@ -210,15 +210,23 @@ impl NavData {
         if self.nave_door(point).is_some() {
             return self.nave_way(point);
         }
+        let place = [point.x, point.y, point.z].map(f64::to_bits);
+        if self.dead_ends.places().contains(&place) {
+            return None;
+        }
         let mut nearest: Vec<_> = (0..self.baked_node_count())
             .map(|n| (point.distance(self.node_point(n)), n))
             .filter(|(distance, _)| *distance <= 30.0)
             .collect();
         nearest.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        nearest.into_iter().take(16).find_map(|(_, n)| {
+        let found = nearest.into_iter().take(16).find_map(|(_, n)| {
             self.local_route(point, self.node_point(n), LocalPathBudget::VISIT)
                 .map(|route| (n, route))
-        })
+        });
+        if found.is_none() {
+            self.dead_ends.places().insert(place);
+        }
+        found
     }
 
     /// A necessary long journey with exact, bounded local connectors at each
