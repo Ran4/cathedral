@@ -105,8 +105,6 @@ class Street:
         self.stands = []
         # A bowl of iron that hangs in the first of the great beams, so far down.
         self.dish = 0.0
-        # Close the side of the lower half of a broad house, where the other begins higher.
-        self.shut = False
         # How light the stones round a door are.
         self.stones = 1.0
         # A lane so narrow that the walls take the light from each other. It has walls of its own (`alley.py`).
@@ -480,10 +478,6 @@ def front(k, h, r):
             below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
             for e, way in ((p.a, -1), (p.b, 1)):
                 inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
-                if h.street.shut and inner and storey == first and other.feet[storey] > foot + 0.01:
-                    # The other half begins higher, and under it one would see in at the side of this one.
-                    k.plaster.brush = p.lime * 0.6
-                    k.plaster.quad(*(s.at(e, y, d) for y, d in ((foot, 0.0), (foot, inner), (other.feet[storey] + 0.24, inner), (other.feet[storey] + 0.24, 0.0))), normal=s.along * way)
                 if out - inner > 0.05:
                     end = Side(s.at(e, 0, 0), s.out, s.along * way)
                     over = 0.22 if storey + 1 < h.levels and p.outs[storey + 1] - out > 0.05 else 0.2 if storey + 1 == h.levels else 0.0

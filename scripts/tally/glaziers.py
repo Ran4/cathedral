@@ -5,7 +5,7 @@ arch of stone, or posts under a lintel, and a room behind it with a fire. No lig
 in there, so the light of the fire is in the colours of the room (`hearth`, which no lamp and no sun
 changes). `streets.py` says where they are.
 """
-from math import cos, pi, sin
+from math import cos, pi, sin, tan
 
 import numpy as np
 
@@ -268,11 +268,13 @@ def leaded(k, f, wide, high, r, hues, lean=0.0, cells=(3, 4)):
         k.plain(k.oak, g, x, (e - 0.025, e + 0.025), (-0.03, 0.02), tone, skip="blr", grain=0)
 
 
-def panels(k, f, r, sizes, hues):
-    """Some of them, one before the other, against the wall."""
+def panels(k, f, r, sizes, hues, on=0.0):
+    """Some of them, one before the other, against the wall, or against what stands so far out from it."""
     x = 0.0
     for n, (wide, high) in enumerate(sizes):
-        leaded(k, f.on(x + wide / 2, 0, 0.17 + 0.07 * n, turn=r.uniform(-3, 3)), wide, high, r, hues[n % len(hues)], lean=r.uniform(6, 9), cells=(max(2, round(wide / 0.24)), max(3, round(high / 0.28))))
+        lean = r.uniform(6, 9)
+        foot = max(0.17, on + 0.03 + high * tan(lean * pi / 180)) if on else 0.17
+        leaded(k, f.on(x + wide / 2, 0, foot + 0.07 * n, turn=r.uniform(-3, 3)), wide, high, r, hues[n % len(hues)], lean=lean, cells=(max(2, round(wide / 0.24)), max(3, round(high / 0.28))))
         x += wide * r.uniform(0.55, 0.8)
 
 
@@ -422,9 +424,9 @@ def stand(k, f, what, r):
         crate(k, f, (1.0, 0.62, 0.62), r)
         crate(k, f.on(0.06, 0.62, -0.03, turn=r.uniform(-9, 9)), (0.8, 0.40, 0.52), r)
     elif what == "panels":
-        panels(k, f, r, ((0.84, 1.45), (0.70, 1.02), (0.55, 0.66)), (("green", "teal", "pale"), warm, cold))
+        panels(k, f, r, ((0.84, 1.45), (0.70, 1.02), (0.55, 0.66)), (("green", "teal", "pale"), warm, cold), on=0.13)
     elif what == "tall panels":
-        panels(k, f, r, ((0.62, 1.62), (0.66, 1.18)), (cold, ("wine", "red", "wine", "amber")))
+        panels(k, f, r, ((0.62, 1.62), (0.66, 1.18)), (cold, ("wine", "red", "wine", "amber")), on=0.13)
     elif what == "panel":
         panels(k, f, r, ((0.56, 1.25),), (warm,))
     else:
