@@ -150,7 +150,7 @@ const FAR_M: Range<f32> = 60.0..68.0;
 const WARES_M: Range<f32> = 46.0..52.0;
 /// The most of a side of one stone slab under the open floors. The streets of the city that
 /// climbs end at the walls of its houses.
-const SLAB_M: f32 = 1.5;
+const SLAB_M: f32 = 1.0;
 
 /// The walls and the roofs of these houses are not the city's.
 pub(super) fn carves(house: &str) -> bool {

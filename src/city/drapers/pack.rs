@@ -59,7 +59,7 @@ impl Rest {
 
     fn rows<const N: usize>(&mut self, count: usize) -> impl Iterator<Item = [u8; N]> + use<N> {
         let rows = self.bytes(count * N).chunks_exact(N);
-        rows.map(|row| row.try_into().unwrap())
+        rows.map(|row| -> [u8; N] { row.try_into().unwrap() })
     }
 
     fn word(&mut self) -> usize {
