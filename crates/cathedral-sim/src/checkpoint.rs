@@ -36,7 +36,8 @@ pub struct Checkpoint {
     pub version: u32,
     /// [`geometry_fingerprint`] of the map the state's indices point into
     /// (nav nodes, resident spots, shelters, areas). A save made against other
-    /// geometry is refused rather than replayed onto the wrong streets.
+    /// geometry is refused rather than replayed onto the wrong streets, unless
+    /// it is one of [`EARLIER`].
     pub geometry: u64,
     /// Made in the terraced city. A save from the level one leaves the word out, as
     /// all of them did while it was the only one.

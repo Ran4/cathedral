@@ -16,19 +16,32 @@ impl Round {
         let open = |at: Vec3| nav.on_layer(at).is_some() || nav.segment_walkable_exact(at, at);
         self.weather_shelter_intents
             .retain(|_, claim| open(claim.target));
-        // Those who never walk keep the place that somebody wrote down for them, as in `seed`.
-        for (id, person) in &self.people {
-            let who = &world.characters[id];
-            let at = who.position_m();
-            let walks = !person.legs.is_empty() || who.is_walking();
-            if open(at) || !walks || !world.is_present(id) || world.custody.holds(id) {
-                continue;
-            }
-            let others = world.characters.keys().filter(|other| *other != id);
-            let others = others.filter(|other| world.is_present(other));
-            let others: Vec<_> = others.map(|o| world.characters[o].position_m()).collect();
-            if let Some(aside) = nav.initial_surface_position(at, ASIDE_M, &others) {
-                world.characters.get_mut(id).unwrap().state.position_m = aside;
+        // From inside a stone there is no way anywhere, so everybody who walks is put beside it.
+        let stuck = |id: &&ActorId| {
+            let who = &world.characters[*id];
+            let walks = match self.people.get(*id) {
+                // The anchoress has her cell, and neither a day's round nor a leash.
+                Some(person) => {
+                    person.leash_m > 0.0
+                        || !person.legs.is_empty()
+                        || who.is_walking()
+                        || self.residents.people.contains_key(*id)
+                }
+                None => self.is_road_member(id),
+            };
+            walks && !open(who.position_m()) && world.is_present(id) && !world.custody.holds(id)
+        };
+        let stuck: Vec<ActorId> = world.characters.keys().filter(stuck).cloned().collect();
+        for id in &stuck {
+            let others = world.characters.iter().filter(|(other, _)| *other != id);
+            let others = others.filter(|(other, _)| world.is_present(other));
+            let others: Vec<_> = others.map(|(_, who)| who.position_m()).collect();
+            let at = world.characters[id].position_m();
+            let beside = nav.initial_surface_position(at, ASIDE_M, &others);
+            let beside = beside.filter(|beside| nav.street_connector(*beside).is_some());
+            let base = || self.people.get(id).map(|person| person.base);
+            if let Some(to) = beside.or_else(|| base().filter(|base| open(*base))) {
+                world.characters.get_mut(id).unwrap().state.position_m = to;
             }
         }
         // A door that has come since hangs as it does in a new city.

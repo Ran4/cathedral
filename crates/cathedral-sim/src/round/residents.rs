@@ -307,9 +307,28 @@ fn local_shelters(
     places.patches.iter().map(near).enumerate().collect()
 }
 
+/// How a resident spends the day, as they know it themselves.
+fn day(patch: &ResidentPatch, housed: bool) -> Vec<String> {
+    vec![
+        format!(
+            "Spend the day locally {}, lingering and occasionally changing position",
+            patch.description
+        ),
+        if housed {
+            "At night: rest beside your household frontage".into()
+        } else {
+            "At night: rest at your familiar local frontage; you have no settled household door"
+                .into()
+        },
+        "Meals: household or neighbourhood provision here, including breakfast at the Kindling"
+            .into(),
+    ]
+}
+
 /// Give everybody in a save from before a bake their place again. The save has the rows of the
 /// patches and the spots as they were then, and the names of the spots, which are the same.
-/// Whoever had a spot that is gone gets the nearest that nobody has.
+/// Whoever had a spot that is gone gets another in the same patch that is nobody else's, or else
+/// the nearest. They walk there on their own.
 pub(super) fn find_again(round: &mut Round, world: &mut World, nav: &NavData) {
     let places = nav.resident_places();
     let rows = rows(places);
@@ -320,12 +339,17 @@ pub(super) fn find_again(round: &mut Round, world: &mut World, nav: &NavData) {
     residents.optional.clear();
     residents.departing.clear();
 
+    let routine = |world: &World, id: &ActorId| {
+        let lore = world.characters[id].lore()?;
+        match lore.generated_routine.clone()? {
+            GeneratedRoutine::Resident { patch, spot } => Some((patch, spot)),
+            GeneratedRoutine::Worker { .. } => None,
+        }
+    };
     let mut found: BTreeMap<ActorId, (usize, usize)> = BTreeMap::new();
     for id in residents.people.keys() {
-        let lore = world.characters[id].lore();
-        if let Some(GeneratedRoutine::Resident { spot, .. }) =
-            lore.and_then(|l| l.generated_routine.as_ref())
-            && let Some(&at) = rows.get(spot.as_str())
+        if let Some((_, name)) = routine(world, id)
+            && let Some(&at) = rows.get(name.as_str())
         {
             found.insert(id.clone(), at);
         }
@@ -336,26 +360,31 @@ pub(super) fn find_again(round: &mut Round, world: &mut World, nav: &NavData) {
             continue;
         }
         let from = world.characters[id].position_m();
-        let away = |at: (usize, usize)| spot(at).position().distance(from);
+        let old = routine(world, id).map(|(patch, _)| patch);
+        let away = |at: (usize, usize)| {
+            let same = old.as_ref() == Some(&places.patches[at.0].id);
+            (!same, spot(at).position().distance(from))
+        };
+        let nearer = |a: &(usize, usize), b: &(usize, usize)| {
+            let ((p, x), (q, y)) = (away(*a), away(*b));
+            p.cmp(&q).then(x.total_cmp(&y)).then(a.cmp(b))
+        };
         let free = rows.values().copied().filter(|at| !taken.contains(at));
-        let Some(at) = free.min_by(|a, b| away(*a).total_cmp(&away(*b)).then(a.cmp(b))) else {
+        let Some(at) = free.min_by(nearer) else {
             continue;
         };
         taken.insert(at);
         found.insert(id.clone(), at);
-        let held = world.custody.holds(id);
+        let patch = &places.patches[at.0];
+        let person = round.people.get_mut(id).unwrap();
+        person.base = spot(at).position();
         let character = world.characters.get_mut(id).unwrap();
+        character.state.daily_round = day(patch, person.home.is_some());
         if let Some(lore) = &mut character.sheet.lore {
             lore.generated_routine = Some(GeneratedRoutine::Resident {
-                patch: places.patches[at.0].id.clone(),
+                patch: patch.id.clone(),
                 spot: spot(at).id.clone(),
             });
-        }
-        if !held && !nav.segment_walkable_exact(from, from) {
-            character.state.position_m = spot(at).position();
-        }
-        if let Some(person) = round.people.get_mut(id) {
-            person.base = spot(at).position();
         }
     }
 
@@ -437,20 +466,7 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
         person.is_household = false;
         person.leash_m = 0.0;
         person.leg_lag_share = 0.0;
-        character.state.daily_round = vec![
-            format!(
-                "Spend the day locally {}, lingering and occasionally changing position",
-                places.patches[p].description
-            ),
-            if person.home.is_some() {
-                "At night: rest beside your household frontage".into()
-            } else {
-                "At night: rest at your familiar local frontage; you have no settled household door"
-                    .into()
-            },
-            "Meals: household or neighbourhood provision here, including breakfast at the Kindling"
-                .into(),
-        ];
+        character.state.daily_round = day(&places.patches[p], person.home.is_some());
     }
     residents.order = residents.people.keys().cloned().collect();
     round.residents = residents;

@@ -372,7 +372,10 @@ pub(crate) fn step_aside(dogs: &mut [Dog], nav: &NavData) {
             if let Some(home) = home.iter().find(|home| home.id == dog.id) {
                 *dog = home.clone();
             }
-        } else if !starts.zip(ends).all(|(a, b)| nav.segment_walkable_exact(a, b)) {
+        } else if !starts
+            .zip(ends)
+            .all(|(a, b)| nav.segment_walkable_exact(a, b))
+        {
             dog.path.clear();
             dog.speed = 0.0;
         }
@@ -657,7 +660,11 @@ fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
             path.push(target);
         }
     }
-    if path.is_empty() { None } else { Some(path) }
+    // The way to the nearest node is a straight line as well. Something may have been put on it
+    // since the dog had its place there.
+    let starts = std::iter::once(&dog.position_m).chain(&path);
+    let clear = starts.zip(&path).all(|(a, b)| nav.segment_walkable(*a, *b));
+    (clear && !path.is_empty()).then_some(path)
 }
 
 fn planar_close(a: Vec3, b: Vec3) -> bool {
