@@ -4,7 +4,7 @@ Status: Pågår 2026-12-25 på `vertical/t10-ostrader` (tally). Förhandsbild f�
 
 ## Val och plan · 2026-12-25 · tally
 
-**Läge:** förhandsbilden är godkänd (755) och spelkoden skriven, till bygge 46. Gren: `vertical/t10-ostrader`.
+**Läge:** förhandsbilden är godkänd (755) och spelkoden levererad till bygge 46 (775). Inte byggd än. Gren: `vertical/t10-ostrader`.
 
 **Så blev valet.** Räknat på alla vägar som 519 personer går på en dag i den klättrande staden (1 346 gånger, i snitt per
 sträcka):
