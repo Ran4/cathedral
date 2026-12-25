@@ -348,12 +348,6 @@ impl Marks {
         true
     }
 
-    /// Test seam: pretend the beat last ran `game_days` ago.
-    #[doc(hidden)]
-    pub fn rewind_beat_clock(&mut self, game_days: f64) {
-        self.last_beat_game_days = game_days;
-    }
-
     /// Test and host seam: force the next [`sweep`] to run and to charge
     /// `elapsed` game-days. The game never calls this — the sweep's own clock
     /// gate is what paces it.

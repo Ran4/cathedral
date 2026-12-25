@@ -131,8 +131,6 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     assert!(step <= terraces::tests::STEP_M, "{step}");
     assert!(longest <= LONGER_M, "{longest}");
     assert!(metres <= before, "{metres} {before}");
-    // One of the cast starts in a yard that the level graph does not reach.
-    stuck.remove("p0011");
     assert!(stuck.is_empty(), "{stuck:?}");
 }
 

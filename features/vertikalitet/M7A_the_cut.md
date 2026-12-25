@@ -1,4 +1,4 @@
-Status: PLANERAD 2026-12-24, roll tally på vertical/t10-tally. Inget ritat eller byggt än.
+Status: 2026-12-24 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 är inte börjad. Vad som blev annorlunda mot planen står sist.
 
 # M7A · The Cut, resten av gatan
 
@@ -28,9 +28,8 @@ och en bro av timmer högt över vagnarna. Bron och torget är klara i `M7A_tall
 
 ## Två städer, två höjder
 
-I den platta staden står alla hus på gatans höjd. **I den klättrande ligger de västra husen vid Z −30 till 0 upp till 3,4 m
-under gatan,** bakom en stödmur, och de östra 0,1 till 1,2 m över den vid Z 106 till 220. Mellan Z −175 och −30 är höjderna
-inte mätta än. Samma front passar därför inte i båda. Varje front görs våning för våning, och spelet börjar utkragningen på
+I den platta staden står alla hus på gatans höjd. **I den klättrande ligger de västra husen upp till 4,1 m
+under gatan,** bakom en stödmur, och de östra 0,1 till 1,2 m över den vid Z 106 till 220. Samma front passar därför inte i båda. Varje front görs våning för våning, och spelet börjar utkragningen på
 den lägsta våning som har 2,6 m fritt under sig. Knäna sitter under den våningen, i båda städerna.
 
 ## Var
@@ -86,3 +85,43 @@ trianglar för 26 hus.
 3. Fronterna i spelet, med prov och leverans.
 4. Lastarmar, markiser och broar.
 5. Z 106 till 180.
+
+## Beslut efter första granskningen, 2026-12-24
+
+**Spelet i dag, räknat:** 13 av de 26 husen kragar redan ut runt om, med tak på den översta ringen. 91 av 101 fönster mot gatan
+hamnar bakom en front. Fyra balkonger (`f0011` två, `f0017`, `f0037`), en markis (`f0018`) och en skylt (`f0010`) sitter i vägen.
+Lastarmar, tvättlinor, katter, fåglar, lyktor och skorstenar träffar inget av husen på gatusidan.
+
+1. **Husen med front får inga egna utkragningar.** Då är taket det som formen räknar med, och aldrig högre än i dag.
+2. **En modul, `src/city/cut_fronts.rs`,** svarar på tre frågor: bär huset en front, vilken vägg är gatans, och vilka fönster är täckta.
+   Utkragningar, halmtak, skyltar, markiser, balkonger, fönster och regnkarta frågar den.
+3. **Marken är terräng och bank.** `cut_ground.json` saknade banken på 0,25 m i den klättrande staden. Provet i Rust mäter mot
+   stadens egna höjder och inte mot filen.
+4. **Broarna hålls 5,5 m över körbanan och 5,0 m över bankerna,** med en dörr i var ände och 1,9 m fritt över däcket. Båda
+   hamnar mellan hus med fyra våningar, Z −124 till −95. Går det inte blir det en bro.
+5. **Det som följer huset lyfts med huset, det som står vid marken lyfts med marken.** Portar och bodar blir egna stycken.
+6. **Grannars tak får inte gå genom varandra.** Varje sida får sitt eget utsprång.
+7. **Fönstren lyser på natten.** Frontens fönster skrivs i filen och byggs med stadens eget fönster, så att ljusen följer med.
+
+**I bilden, i den här ordningen:** ljusare stolpar (skuggan mäts en bit in från ändarna), mörk botten bakom bräder och bjälkar,
+utkragning på olika höjd med grova knän på de höga husen, breda hus som två smala, lastarmar mot himlen på båda sidor,
+grå markiser mitt över bodarna, och färre luckor och kryss.
+
+## Som det blev, 2026-12-24
+
+* **Fronterna** står i `src/city/fronts.rs` och formen i `scripts/tally/fronts.py` med tabellen i `streets.py`, som också har gatorna i öster: 26 hus, 105 540 trianglar och 34 nät per stad.
+* **En timmerbro i stället för två,** vid Z −119. Bara tre hus i väster har fyra våningar. Vid Z −48 håller en grov bjälke isär
+  två hus.
+* **Tretton lastarmar.** De sju i väster, som är den låga sidan i den klättrande staden, reser sig 2,6 m och bär mer av höjden.
+  Där hänger också åtta av de tio målade skyltarna.
+* **Huset längst fram i lorens utsnitt,** `f0047`, har flagnad puts och två luckor på gaveln åt söder.
+* **Lyktor är inte med.** Ljuset på kvällen kommer ur fönstren.
+* **Ljus på varje våning, till bygge 44.** I 43 lyste bara den lägsta raden, och den ser man från sidan när man går längs
+  gatan. Nu har varje våning i en front ett starkt ljus där någon bor. Där tre gavlar i rad skulle vara mörka mot gatan
+  sitter någon uppe och räknar i det huset, och går hem vid klockan 21 (`window_candles.rs`, `clerks`). Ett brett hus har
+  två gavlar och ser ut som två. I spelets vanliga läge lyser 16 av de 26 husen, med 1 000 extra 20 (bygge 45).
+* **Stenlisten under putsen slutar vid portar och bodar,** på alla sex putsade hus som har sådana (`fronts::stops`).
+* **Ingen front har kollision.** Under 2,6 m är allt inom 16 cm från väggen. Den som flyger kan alltså flyga igenom dem.
+* **Markiserna stoppar inte regnet,** det gör bara taken och brons däck.
+
+Det som går att gå vidare med: Z 106 till 180, lyktor vid bodarna, och varor och folk under markiserna.

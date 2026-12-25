@@ -278,7 +278,9 @@ mod tests {
         for step in 1..=20 {
             trail.walk(at(f64::from(step) * 0.1, 0.0));
         }
-        assert_eq!(part(&trail, at(1.0, 0.0)), None);
+        // The horse is on its way round. It cuts the corner that he walked out to.
+        assert_eq!(part(&trail, at(1.0, 0.0)), Some(("horse", true)));
+        assert_eq!(part(&trail, at(0.0, 0.0)), None);
         assert_eq!(part(&trail, at(0.0, 3.5)), Some(("wagon", true)));
         let (_, _, line, ahead) = trail.holds(at(1.0, 3.5)).expect("in the wagon");
         assert!(line.distance(at(0.0, 3.5)) < 1e-9 && ahead.distance(Vec3::NEG_Z) < 1e-9);

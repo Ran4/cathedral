@@ -11,6 +11,9 @@ const TIP: Vec3 = vec3(3.20, 0.84, 0.);
 type Dye = [f32; 3];
 const IRON: Dye = [0.085, 0.073, 0.057];
 const HEMP: Dye = [0.76, 0.49, 0.21];
+/// The rod itself is as grey as the bridge, and a little lighter.
+const CANE: Dye = [0.24, 0.175, 0.082];
+const LASHING: Dye = [0.20, 0.146, 0.063];
 const TAR: Dye = [0.039, 0.018, 0.009];
 const BRASS: Dye = [0.79, 0.43, 0.082];
 
@@ -99,7 +102,7 @@ pub(super) fn rig() -> Mesh {
     let mut m = MeshData::default();
     // A projecting saddle dogged into the sill, three turns around both
     // the saddle and the cane. The sill stands 13 cm proud of the plaster.
-    m.set_brush([0.24, 0.093, 0.031]);
+    m.set_brush([0.145, 0.108, 0.055]);
     add_oriented_box(
         &mut m,
         vec3(0.17, -0.056, 0.),
@@ -129,7 +132,7 @@ pub(super) fn rig() -> Mesh {
     ];
     loft(
         &mut m,
-        [0.87, 0.44, 0.071],
+        CANE,
         &cane.map(|(p, r)| (p, Vec3::Y * r, Vec3::Z * r)),
     );
     for i in [1, 3, 5, 8] {
@@ -141,7 +144,7 @@ pub(super) fn rig() -> Mesh {
         let h = 0.55 * x + 0.022;
         wire(
             &mut m,
-            HEMP,
+            LASHING,
             0.018,
             Vec3::X,
             &[

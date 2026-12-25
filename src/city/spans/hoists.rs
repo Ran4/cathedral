@@ -2,8 +2,8 @@
 
 use super::{Ground, Lift, galleries::plan_galleries};
 use crate::city::{
-    CityMaterials, JETTY_STEP, MeshData, add_hoist_beam, add_hoist_load, building_verticals,
-    jetty_face_offset,
+    CityMaterials, JETTY_STEP, MeshData, add_hoist_beam, add_hoist_load, alder, building_verticals,
+    fronts, jetty_face_offset,
     plan::{self, CityPlan, Site},
     point_in_polygon, spawn_batch, stable_hash,
 };
@@ -49,6 +49,7 @@ pub(in crate::city) fn build_hoist_gantries(
     let mut iron = MeshData::default();
     let mut ochre = MeshData::default();
     let mut russet = MeshData::default();
+    let mut sacks = MeshData::default();
     let gantries = plan_gantries(plan, door_edges, ground, lift);
     for gantry in &gantries {
         add_hoist_beam(
@@ -66,6 +67,7 @@ pub(in crate::city) fn build_hoist_gantries(
             &mut iron,
             &mut ochre,
             &mut russet,
+            &mut sacks,
             gantry.hang,
             gantry.beam_y - 0.31,
             gantry.bottom_y,
@@ -95,14 +97,21 @@ pub(in crate::city) fn build_hoist_gantries(
         meshes,
         &materials.cloth_ochre,
         ochre,
-        "Hoist loads: sacks and bales",
+        "Hoist loads: bales",
     );
     spawn_batch(
         commands,
         meshes,
         &materials.cloth_russet,
         russet,
-        "Hoist loads: more sacks",
+        "Hoist loads: more bales",
+    );
+    spawn_batch(
+        commands,
+        meshes,
+        &materials.canvas,
+        sacks,
+        "Hoist loads: sacks",
     );
     info!("rigged {} hoist gantries", gantries.len());
 }
@@ -230,7 +239,8 @@ pub(super) fn plan_gantries(
         } else {
             eave_y - 0.45
         };
-        let face_offset = jetty_face_offset(building, beam_y);
+        let front = fronts::depth(&building.id, anchor2, [beam_y - 0.1, beam_y + 0.1]);
+        let face_offset = jetty_face_offset(building, beam_y).max(front);
         // The beam wants open air in front: step outward until a neighbouring
         // footprint answers, then let that neighbour's possible jetty and a
         // swing margin eat into what the probes proved clear.
@@ -272,8 +282,10 @@ pub(super) fn plan_gantries(
     // gable, its load swinging over the road that runs beneath — the
     // bridge-house hoist of reference image A.
     for (building_index, building) in plan.buildings.iter().enumerate() {
+        // The Eel Bridge is lower than its house in the plan, and has a stair before its mouth.
         if !(building.use_name == "bridge" || building.id == "named_malt_house")
             || building.polygon.len() != 4
+            || building.id == alder::BRIDGE
         {
             continue;
         }

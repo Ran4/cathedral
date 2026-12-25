@@ -29,6 +29,7 @@ enum Target {
 
 #[derive(Debug)]
 pub(super) struct Habit {
+    /// The kind of what they wear, however it was called for. Straw has a brim too.
     gear: Headgear,
     /// In linen that leaves no way in at the nape.
     wrapped: bool,
@@ -51,9 +52,17 @@ pub(super) struct Beat {
 
 impl Habit {
     pub(super) fn new(look: &AppearanceSnapshot, seed: u32) -> Self {
+        use heads::Hat::*;
+        let hat = heads::Hat::of(look);
         Self {
-            gear: look.headgear,
-            wrapped: heads::Hat::of(look) == Some(heads::Hat::Wrapped),
+            gear: match hat {
+                None => Headgear::None,
+                Some(Hood) => Headgear::Hood,
+                Some(Kettle) => Headgear::KettleHelm,
+                Some(Brim | Straw | Rolled) => Headgear::Brim,
+                Some(Coif | Knotted | Wrapped | Veil) => Headgear::Coif,
+            },
+            wrapped: matches!(hat, Some(Wrapped | Veil)),
             crown: heads::landmarks(face_index(look)).crown,
             poor: look.outfit == OutfitClass::Poor,
             phase: hash01(seed, 93),
@@ -118,9 +127,12 @@ impl Habit {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn apply(
         &mut self,
         beat: Beat,
+        // Their hat is off, as in church.
+        bare: bool,
         pose: &mut PoseDeltas,
         rest: &RestPose,
         rig: &BodyRig,
@@ -137,7 +149,8 @@ impl Habit {
         let lower = DRAW + if beat.pinch { PINCH } else { 0. };
         let lift = smoothstep(UNFOLD, CONTACT, beat.age)
             * (1. - smoothstep(lower, lower + LOWER, beat.age));
-        let (bow, right) = beat.scratch(rest, self.gear, self.crown);
+        let gear = if bare { Headgear::None } else { self.gear };
+        let (bow, right) = beat.scratch(rest, gear, self.crown);
         let head = bow.slerp(Quat::from_rotation_x(-0.67 - 0.06 * close), gather);
         pose.head.blend_over(JointDelta::from_rotation(head), lift);
 

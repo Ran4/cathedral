@@ -21,6 +21,7 @@ pub(super) use carve::weather;
 use super::{CityMaterials, terrain_trial};
 use crate::{
     materials::load_repeating_texture, scene::nave::NaveRite, smart_actors::WorldClockState,
+    weather::WeatherReactiveMaterials,
 };
 use bevy::{light::NotShadowCaster, math::vec3, prelude::*};
 use carve::{Carving, Span, WARM, beside};
@@ -128,7 +129,22 @@ const NOON: LinearRgba = LinearRgba::rgb(2.8, 2.4, 2.);
 const CANDLES: LinearRgba = LinearRgba::rgb(0.95, 0.52, 0.24);
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Update, light_windows);
+    app.add_systems(PostStartup, mirror_the_sky)
+        .add_systems(Update, light_windows);
+}
+
+/// From outside the windows show the sky by day, as those of the houses do. By night there is
+/// only the light in the shade for them to show, and they would be blue.
+fn mirror_the_sky(
+    stuff: Option<Res<Stuff>>,
+    materials: Res<Assets<StandardMaterial>>,
+    weather: Option<ResMut<WeatherReactiveMaterials>>,
+) {
+    if let (Some(stuff), Some(mut weather)) = (stuff, weather) {
+        for window in [&stuff.glass, &stuff.rose] {
+            weather.mirror_by_day(&materials, window);
+        }
+    }
 }
 
 /// By day the colours follow the sun, in small steps, as `weather` does for the window in

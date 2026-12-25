@@ -19,6 +19,9 @@ mod tests;
 /// A flight up to the church is of its own light stone. The others are of the stone
 /// of the streets, which gets as dark as they do in the rain.
 const CHURCH_Y: f64 = 29.5;
+/// That stone is limestone, and the sun turns it white beside the dark street. This leaves it
+/// lighter than the street and no more.
+const CHURCH_STONE: [f32; 3] = [0.60, 0.59, 0.57];
 /// How far the paving is drawn above the ground.
 const PAVING_M: f32 = 0.024;
 /// The fieldstone has this scale on the houses.
@@ -993,6 +996,11 @@ pub(super) fn step_stone(street: &dyn Fn(Vec2) -> f32, walls: &[Quad]) -> StepSt
     }
     for (number, row) in shoulders().iter().enumerate() {
         shoulder(&mut stone, number, row, street, walls);
+    }
+    for colour in &mut stone.light.colors {
+        for (part, tone) in colour.iter_mut().zip(CHURCH_STONE) {
+            *part *= tone;
+        }
     }
     stone
 }

@@ -3,7 +3,9 @@
 //! that wait for it.
 //!
 //! `scripts/tally` makes the form and packs it with its solids. The ground under all of it is
-//! level in both cities, so it stands on one height.
+//! level in both cities, so it stands on one height. Only what is on the side of the warehouse
+//! towards the square goes with the floor of that house ([`HANGS`]). The oxen under the yoke are
+//! those of `smart_actors/oxen.rs`.
 //!
 //! The streets were baked when the bridge was a floor in the air, and they stay as they were.
 //! The pier stands where a stall was, and the tower and the goods where nobody walks
@@ -66,6 +68,22 @@ const LANTERNS: [(Vec3, f32, f32); 3] = [
     (vec3(-6.7, 1.85, -38.6), 600_000.0, 0.8),
     (vec3(-16.45, 3.85, -5.3), 700_000.0, 0.0),
 ];
+/// The hall under the tower, from [`PLACE`]: from its west side to the passage along the toll-house,
+/// and from wall to wall.
+const HALL_X: [f32; 2] = [8.5, 14.8];
+const HALL_Z: [f32; 2] = [-3.2, 3.45];
+/// How far in the stones of its arch to the west end, and how high its foot and its crown are.
+const HALL_ARCH_X: f32 = 9.09;
+const HALL_ARCH_Y: [f32; 2] = [2.35, 3.2];
+/// The boards of its ceiling are at 3.77 m. What closes it goes on behind them, as far as one can
+/// look up who stands by the wall.
+const HALL_TOP: f32 = 3.87;
+/// The colour of its stone, and how light it is under the ceiling and over the arch.
+const HALL_STONE: [f32; 3] = [0.77, 0.67, 0.53];
+const HALL_TONES: [f32; 2] = [0.2, 0.36];
+/// The picture of the walls is as broad as this.
+const WALL_TILE_M: f32 = 5.0;
+const STONE: [f32; 3] = [0.62, 0.60, 0.57];
 const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
 /// The balance of the plan stands in the middle of the street. This one is a dozen steps from
 /// there, on the open ground before the warehouse, and its arm hangs here, from [`PLACE`]. It
@@ -74,6 +92,9 @@ const BALANCE: Vec3 = vec3(-214.2, 0.0, 45.5);
 const PIVOT: Vec3 = vec3(-11.5, 3.28, -30.9);
 /// What the names of the parts that swing begin with.
 const SWINGS: &str = "a_";
+/// And of those that go up and down with the warehouse, whose floor is lower than the square in the
+/// city that climbs.
+const HANGS: &str = "h_";
 /// Small things are gone where the haze has them.
 const FAR_M: std::ops::Range<f32> = 190.0..220.0;
 
@@ -81,11 +102,74 @@ static PACK: &[u8] = include_bytes!("../../assets/places/tally.bin");
 const MAGIC: &[u8] = b"TALLY001";
 
 fn pack() -> Pack {
-    pack::read(PACK, MAGIC, "tally.bin")
+    let mut pack = pack::read(PACK, MAGIC, "tally.bin");
+    let walls = pack.batches.iter_mut().find(|batch| batch.name == "wall");
+    close_the_hall(walls.expect("the bridge has walls"));
+    pack
+}
+
+/// In the form the sky shows in two places in the hall under the tower: its walls end 2 cm under the
+/// boards of the ceiling, and the wall over its arch to the west has no inside. Here are both, of
+/// the same stone.
+fn close_the_hall(walls: &mut Batch) {
+    // An upright piece from the line between `a` and `b` up to `HALL_TOP`.
+    let mut close = |a: Vec3, b: Vec3, tone: f32, normal: Vec3| {
+        let along = (b - a).with_y(0.0).normalize();
+        let first = walls.mesh.positions.len() as u32;
+        for (at, tone) in [
+            (a, tone),
+            (b, tone),
+            (b.with_y(HALL_TOP), HALL_TONES[0]),
+            (a.with_y(HALL_TOP), HALL_TONES[0]),
+        ] {
+            let [r, g, blue] = HALL_STONE.map(|c| c * tone);
+            walls.mesh.positions.push(at.to_array());
+            walls.mesh.normals.push(normal.to_array());
+            let [u, v] = [at.dot(along) / WALL_TILE_M, -at.y / WALL_TILE_M];
+            walls.mesh.uvs.push([u, v]);
+            walls.mesh.colors.push([r, g, blue, 1.0]);
+            let hand = normal.cross(along).y.signum();
+            walls.tangents.push(along.extend(hand).to_array());
+        }
+        let turned = along.cross(Vec3::Y).dot(normal) < 0.0;
+        let faces = if turned {
+            [0, 2, 1, 0, 3, 2]
+        } else {
+            [0, 1, 2, 0, 2, 3]
+        };
+        walls.mesh.indices.extend(faces.map(|k| first + k));
+    };
+    let [from, to] = HALL_X;
+    for (z, way) in [(HALL_Z[0] - 0.01, 1.0), (HALL_Z[1] + 0.01, -1.0)] {
+        // Behind the face of the wall, so that only the gap shows it.
+        let [a, b] = [from, to].map(|x| vec3(x, 3.7, z));
+        close(a, b, HALL_TONES[0], Vec3::Z * way);
+    }
+    let [middle, half] = [(HALL_Z[0] + HALL_Z[1]) * 0.5, (HALL_Z[1] - HALL_Z[0]) * 0.5];
+    let [foot, crown] = HALL_ARCH_Y;
+    let edge = |k: usize| {
+        let (sin, cos) = (std::f32::consts::PI * k as f32 / 16.0).sin_cos();
+        vec3(
+            HALL_ARCH_X,
+            foot + (crown - foot) * sin,
+            middle - half * cos,
+        )
+    };
+    for k in 0..16 {
+        close(edge(k), edge(k + 1), HALL_TONES[1], Vec3::X);
+    }
 }
 
 fn level(trial: Option<&View>) -> f32 {
     trial.map_or(0.0, |view| view.town_lift(HOUSE))
+}
+
+/// How high the batch `name` stands, but for what swings, and the name of its material.
+fn stands<'a>(name: &'a str, trial: Option<&View>) -> (f32, &'a str) {
+    match name.strip_prefix(HANGS) {
+        Some(name) => (trial.map_or(0.0, |view| view.town_lift(WAREHOUSE)), name),
+        None => (level(trial), name.strip_prefix(SWINGS).unwrap_or(name)),
+    }
 }
 
 /// The solids, in the place of the floor in the air.
@@ -201,10 +285,15 @@ fn burn(
     }
 }
 
-/// The surfaces that only this place has and that the rain changes.
+/// The surfaces that the city has nowhere else. The rain changes the first three.
+/// `fronts` is built of the same.
 pub(super) struct Stuff {
-    oak: Handle<StandardMaterial>,
-    tile: Handle<StandardMaterial>,
+    pub oak: Handle<StandardMaterial>,
+    pub tile: Handle<StandardMaterial>,
+    pub sacking: Handle<StandardMaterial>,
+    pub cut: Handle<StandardMaterial>,
+    pub clay: Handle<StandardMaterial>,
+    pub dark: Handle<StandardMaterial>,
 }
 
 impl Stuff {
@@ -226,14 +315,49 @@ impl Stuff {
                     [0.46, 0.56, 0.66],
                 )
             }),
+            // One looks down into the mouths of the sacks.
+            sacking: materials.add(StandardMaterial {
+                double_sided: true,
+                cull_mode: None,
+                ..rough(
+                    assets,
+                    "textures/tally_sacking.ktx2",
+                    Some("textures/tally_sacking_relief.ktx2"),
+                    [0.95, 0.95, 0.95],
+                )
+            }),
+            cut: materials.add(rough(
+                assets,
+                "textures/coswald_stone.ktx2",
+                Some("textures/coswald_stone_relief.ktx2"),
+                STONE,
+            )),
+            // Burnt clay: the colour is in the corners, ten times as light (`form.py`).
+            clay: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.1, 0.1, 0.1),
+                base_color_texture: Some(load_repeating_texture(
+                    assets,
+                    "textures/coswald_stone.ktx2",
+                )),
+                perceptual_roughness: 0.85,
+                reflectance: 0.2,
+                ..default()
+            }),
+            dark: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.08, 0.07, 0.06),
+                perceptual_roughness: 1.0,
+                reflectance: 0.0,
+                ..default()
+            }),
         }
     }
 
     /// What the rain does to them.
-    pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 2] {
+    pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 3] {
         [
             (self.oak.clone(), WetResponse::TIMBER),
             (self.tile.clone(), WetResponse::ROOF),
+            (self.sacking.clone(), WetResponse::CANVAS),
         ]
     }
 }
@@ -272,38 +396,12 @@ pub(super) fn spawn(
         perceptual_roughness: 0.4,
         ..default()
     });
-    const STONE: [f32; 3] = [0.62, 0.60, 0.57];
     let wall = materials.add(rough(
         assets,
         "textures/ombreval_limestone.png",
         None,
         STONE,
     ));
-    let cut = materials.add(rough(
-        assets,
-        "textures/coswald_stone.ktx2",
-        Some("textures/coswald_stone_relief.ktx2"),
-        STONE,
-    ));
-    let dark = materials.add(StandardMaterial {
-        base_color: Color::linear_rgb(0.08, 0.07, 0.06),
-        perceptual_roughness: 1.0,
-        reflectance: 0.0,
-        ..default()
-    });
-    // Hides, horn and burnt clay: the colour is in the corners, ten times as light (`form.py`).
-    let mut dim = |face: Option<&'static str>| {
-        materials.add(StandardMaterial {
-            base_color: Color::linear_rgb(0.1, 0.1, 0.1),
-            base_color_texture: face.map(|path| load_repeating_texture(assets, path)),
-            perceptual_roughness: 0.85,
-            reflectance: 0.2,
-            ..default()
-        })
-    };
-    let hide = dim(Some("textures/tally_hide.png"));
-    let clay = dim(Some("textures/coswald_stone.ktx2"));
-    let plain = dim(None);
     let level = level(trial);
     let balance = commands
         .spawn(trade_props::balance(
@@ -323,23 +421,22 @@ pub(super) fn spawn(
         tangents,
     } in pack().batches
     {
+        let swings = name.starts_with(SWINGS);
+        let (high, name) = stands(name, trial);
         // Whether it throws a shadow, and whether it is seen from far away.
-        let swings = name.strip_prefix(SWINGS);
-        let (material, title, shadow, far) = match swings.unwrap_or(name) {
+        let (material, title, shadow, far) = match name {
             "wall" => (&wall, "Tally Bridge walls", true, true),
-            "cut" => (&cut, "Tally Bridge cut stones", false, true),
-            "pier" => (&cut, "Tally Bridge pier", true, true),
+            "cut" => (&stuff.cut, "Tally Bridge cut stones", false, true),
+            "pier" => (&stuff.cut, "Tally Bridge pier", true, true),
             "oak" => (&stuff.oak, "Tally Bridge oak", true, true),
             "plaster" => (&city.plaster, "Tally Bridge plaster", true, true),
             "tile" => (&stuff.tile, "Tally Bridge tiles", true, true),
-            "hide" => (&hide, "Tallage oxen", true, false),
-            "clay" => (&clay, "Tallage jars", true, false),
-            "plain" => (&plain, "Tallage horns", false, false),
-            "sack" => (&city.linen, "Tally Bridge sacking", true, false),
+            "clay" => (&stuff.clay, "Tallage jars", true, false),
+            "sack" => (&stuff.sacking, "Tally Bridge sacking", true, false),
             "cloth" => (&city.canvas, "Tally Bridge awning", true, false),
             "rope" => (&city.linen, "Tally Bridge ropes", false, false),
             "iron" => (&city.iron, "Tally Bridge ironwork", false, false),
-            "dark" => (&dark, "Tally Bridge rooms", false, true),
+            "dark" => (&stuff.dark, "Tally Bridge rooms", false, true),
             "glow" => (&glass, "Tally Bridge lantern", false, false),
             other => panic!("no material for {other}"),
         };
@@ -348,13 +445,13 @@ pub(super) fn spawn(
             Name::new(title),
             Mesh3d(meshes.add(mesh.with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents))),
             MeshMaterial3d(material.clone()),
-            if swings.is_some() {
+            if swings {
                 Transform::default()
             } else {
-                place
+                Transform::from_xyz(PLACE.x, high, PLACE.y)
             },
         ));
-        if swings.is_some() {
+        if swings {
             batch.insert(ChildOf(balance));
         }
         if !shadow {

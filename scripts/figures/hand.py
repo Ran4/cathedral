@@ -11,6 +11,19 @@ from field import curve, smoothstep
 from surface import Mesh, face_normals, grid
 
 ROLL = np.radians(24)
+# The pieces of the picture (`skin_paint.py`), x0 y0 x1 y1 of 256.
+PALM, FINGER = (0, 0, 148, 256), (148, 0, 256, 256)
+# Half the breadth of the hand from the wrist to the roots of the fingers.
+HALF = curve([-103, -100, -92, -80, -66, -50, -32, -14, 0, 12, 20], [6, 28, 37, 40, 40.5, 38.5, 34.5, 30, 27, 21, 3])
+
+
+def picture(box, u, v):
+    x0, y0, x1, y1 = box
+    u, v = np.broadcast_arrays(u, v)
+    return np.column_stack([x0 + 2 + np.ravel(u) * (x1 - x0 - 4), y0 + 2 + np.ravel(v) * (y1 - y0 - 4)]) / 256
+
+
+
 # From the thumb's side: where a finger leaves the palm (x, y), its length, its thickness, how it
 # fans out, and the bend of its three joints in degrees.
 FINGERS = (
@@ -111,15 +124,11 @@ def finger(base, length, thick, fan, bends, near, thumb=False):
     a = np.linspace(0, 2 * np.pi, cols)
     side = np.abs(np.sin(a))
     c *= (1 - 0.22 * smoothstep(0.35, -0.05, t)[:, None] * side)[..., None]
-    c *= (1 - 0.10 * np.exp(-(((t - 0.45) / 0.05) ** 2) - 0)[:, None] * (np.cos(a) < -0.3))[..., None]
-    c = c * (1 + smoothstep(0.7, 1.0, t)[:, None, None] * np.array([0.06, -0.03, -0.03]))
-    nail = (t > 0.84) & (t < 0.98)
-    c[np.ix_(nail, np.cos(a) < -0.5)] = [1.16, 1.06, 1.00]
-    return V, T, N, c.reshape(-1, 3)
+    return V, T, N, c.reshape(-1, 3), picture(FINGER, a / (2 * np.pi), (t[:, None] + 0.1) / 1.1)
 
 
 def thumb_placed(base, length, thick, bends, *how, near):
-    V, T, N, c = finger((0, 0, 0), length, thick, 0, bends, near)
+    V, T, N, c, uv = finger((0, 0, 0), length, thick, 0, bends, near)
     if np.ndim(how[0]) == 0:
         q, w = np.radians(how[0]), np.radians(how[1])
         out = np.array([[np.cos(q), -np.sin(q), 0], [np.sin(q), np.cos(q), 0], [0, 0, 1]])
@@ -135,7 +144,7 @@ def thumb_placed(base, length, thick, bends, *how, near):
         tip = V[-1]
         end = np.radians(sum(bends))
         M = frame(np.subtract(how[0], base), how[1]) @ frame(tip, (0, np.sin(end), np.cos(end))).T
-    return V @ M.T + base, T, N @ M.T, c
+    return V @ M.T + base, T, N @ M.T, c, uv
 
 
 def hand(detail, male=True, doing=None):
@@ -143,7 +152,7 @@ def hand(detail, male=True, doing=None):
     shape = BUSY[doing] if doing else {}
     parts = []
     y = np.array([20, 12, 2, -14, -32, -50, -66, -80, -92, -100, -103]) if near else np.array([20, 0, -45, -88, -103])
-    half = curve([20, 12, 0, -14, -32, -50, -66, -80, -92, -100, -103], [3, 21, 27, 30, 34.5, 38.5, 40.5, 40, 37, 28, 6])(y)
+    half = HALF(y)
     deep = curve([20, 12, 0, -14, -32, -50, -66, -80, -92, -100, -103], [3, 17, 20, 20, 18.5, 16.5, 15, 13.5, 12, 9, 3])(y) * shape.get("deep", 1.0)
     a = np.linspace(0, 2 * np.pi, (12 if near else 8) + 1)
     P = []
@@ -157,13 +166,12 @@ def hand(detail, male=True, doing=None):
         P.append(np.column_stack([x, np.full(len(a), float(h)), f]))
     P = np.array(P)
     V, T, N = sheet(P)
+    # Closed at the wrist, but shaded as if it went on into the arm.
+    N[:, 1] *= smoothstep(8, -16, V[:, 1])
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
     c = np.ones((len(V), 3))
-    front = N[:, 2] > 0.3
-    c[front] *= [1.03, 0.97, 0.95]
     c *= (1 - 0.14 * smoothstep(-80, -98, V[:, 1]))[:, None]
-    knuckle = np.exp(-(((V[:, 1] + 86) / 9) ** 2)) * (N[:, 2] < -0.3)
-    c *= 1 + knuckle[:, None] * np.array([0.05, -0.05, -0.05])
-    parts.append((V, T, N, c))
+    parts.append((V, T, N, c, picture(PALM, a / (2 * np.pi), (20 - y[:, None]) / 123)))
     if near:
         for x, y0, length, thick, fan, bends in shape.get("fingers", FINGERS):
             parts.append(finger((x, y0, -1.0), length, thick, fan, bends, True))
@@ -177,6 +185,7 @@ def hand(detail, male=True, doing=None):
     T = np.concatenate([p[1] + b for p, b in zip(parts, base)])
     N = np.concatenate([p[2] for p in parts])
     c = np.concatenate([p[3] for p in parts])
+    uv = np.concatenate([p[4] for p in parts])
     turn = 0.0 if doing else ROLL
     s, k = np.sin(turn), np.cos(turn)
     roll = np.array([[k, 0, -s], [0, 1, 0], [s, 0, k]])
@@ -185,7 +194,7 @@ def hand(detail, male=True, doing=None):
     V = V * size
     d1, d2, d3 = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
     T = T[np.linalg.norm(np.cross(d2 - d1, d3 - d1), axis=1) > 0.05]
-    return Mesh(V, T, N, np.zeros((len(V), 2))), c
+    return Mesh(V, T, N, uv), c
 
 
 def mirror(mesh):

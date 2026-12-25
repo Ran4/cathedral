@@ -7,9 +7,11 @@
 //! into HUD toasts, speech bubbles and sound effects.
 
 pub mod actors;
+mod animals;
 pub mod body;
 pub mod bridge;
 pub mod dogs;
+mod forms;
 pub mod local_engine;
 pub mod model;
 pub(crate) mod pigs;
@@ -33,6 +35,7 @@ mod journal_ui;
 mod lamps;
 mod microphone;
 mod name_sight;
+mod oxen;
 mod pigeons;
 mod sound;
 mod speech;
@@ -593,6 +596,9 @@ impl Plugin for SmartActorsPlugin {
         // resource exists unconditionally because `controller.rs` reads its
         // tether every fixed step; with no engine it is simply always empty.
         app.add_plugins(custody::PlayerCustodyPlugin);
+
+        // The oxen are a part of the square, whether or not anybody is about.
+        oxen::install(app);
 
         // The Esc settings menu exists even when smart actors are disabled;
         // its rows then report the disabled state instead of toggling.
@@ -1638,22 +1644,28 @@ fn process_engine_message(
             // flips their glow from this resource. One `logs.jsonl` line per
             // change (the clock's pattern), so a drive script can assert on
             // the lighting in text instead of reading a screenshot.
-            let lit = set.iter().filter(|lamp| lamp.lit).count();
-            crate::session_log::log_line(
-                "lamps",
-                "INFO",
-                &format!("[lamps] {lit}/{} lit", set.len()),
-            );
             let city_lamps = &mut **city_lamps;
             city_lamps.lamps = set
                 .into_iter()
                 .map(|lamp| lamps::LampState {
                     position: model::vec3_from_sim(lamp.position_m),
                     lit: lamp.lit,
+                    belwyn: lamp.belwyn,
                     square: lamp.square,
                 })
                 .collect();
             city_lamps.revision += 1;
+            let lamps = &city_lamps.lamps;
+            let lit = lamps.iter().filter(|lamp| lamp.lit).count();
+            let dark = lamps.iter().filter(|lamp| lamp.belwyn).count();
+            crate::session_log::log_line(
+                "lamps",
+                "INFO",
+                &format!(
+                    "[lamps] {lit}/{} lit, {dark} left dark for Belwyn",
+                    lamps.len()
+                ),
+            );
         }
         EngineMessage::Dogs { dogs: pack } => {
             // The dog channel, like `Movement`: whole-pack poses at 20 Hz, no

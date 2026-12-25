@@ -5,8 +5,9 @@ use crate::{
     crowd::GeneratedRoutine,
     nav::{
         LocalPathBudget,
-        residents::{SpotReservations, StandingSpot},
+        residents::{ResidentPatch, ResidentPlaces, SpotReservations, StandingSpot},
     },
+    weather::ShelterMap,
 };
 
 pub const DWELL_MIN_SECONDS: f64 = 45.0;
@@ -266,9 +267,9 @@ impl Round {
     }
 }
 
-pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: WorldTime, now: f64) {
-    let places = nav.resident_places();
-    let index: BTreeMap<&str, (usize, usize)> = places
+/// The row of its patch and its own row there, for every spot by its name.
+fn rows(places: &ResidentPlaces) -> BTreeMap<&str, (usize, usize)> {
+    places
         .patches
         .iter()
         .enumerate()
@@ -279,18 +280,21 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
                 .enumerate()
                 .map(move |(s, spot)| (spot.id.as_str(), (p, s)))
         })
-        .collect();
-    let mut residents = Residents {
-        reservations: SpotReservations::new(places),
-        ..Residents::default()
-    };
-    for (p, patch) in places.patches.iter().enumerate() {
-        let candidates = places
+        .collect()
+}
+
+/// For every patch the spots under a roof near it, each with the row of its shelter.
+fn local_shelters(
+    places: &ResidentPlaces,
+    shelters: &ShelterMap,
+) -> BTreeMap<usize, Vec<(usize, usize)>> {
+    let near = |patch: &ResidentPatch| {
+        places
             .shelter_spots
             .iter()
             .enumerate()
             .filter_map(|(slot, s)| {
-                let index = world.shelters.shelters().iter().position(|shelter| {
+                let index = shelters.shelters().iter().position(|shelter| {
                     shelter.id == s.shelter
                         && shelter.access == ShelterAccess::Public
                         && shelter.contains(s.spot.position())
@@ -298,9 +302,119 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
                 (patch.spots[0].position().distance(s.spot.position()) <= 30.0)
                     .then_some((slot, index))
             })
-            .collect();
-        residents.local_shelters.insert(p, candidates);
+            .collect()
+    };
+    places.patches.iter().map(near).enumerate().collect()
+}
+
+/// How a resident spends the day, as they know it themselves.
+fn day(patch: &ResidentPatch, housed: bool) -> Vec<String> {
+    vec![
+        format!(
+            "Spend the day locally {}, lingering and occasionally changing position",
+            patch.description
+        ),
+        if housed {
+            "At night: rest beside your household frontage".into()
+        } else {
+            "At night: rest at your familiar local frontage; you have no settled household door"
+                .into()
+        },
+        "Meals: household or neighbourhood provision here, including breakfast at the Kindling"
+            .into(),
+    ]
+}
+
+/// Give everybody in a save from before a bake their place again. The save has the rows of the
+/// patches and the spots as they were then, and the names of the spots, which are the same.
+/// Whoever had a spot that is gone gets another in the same patch that is nobody else's, or else
+/// the nearest. They walk there on their own.
+pub(super) fn find_again(round: &mut Round, world: &mut World, nav: &NavData) {
+    let places = nav.resident_places();
+    let rows = rows(places);
+    let spot = |(p, s): (usize, usize)| &places.patches[p].spots[s];
+    let mut residents = std::mem::take(&mut round.residents);
+    residents.reservations = SpotReservations::new(places);
+    residents.local_shelters = local_shelters(places, &world.shelters);
+    residents.optional.clear();
+    residents.departing.clear();
+
+    let routine = |world: &World, id: &ActorId| {
+        let lore = world.characters[id].lore()?;
+        match lore.generated_routine.clone()? {
+            GeneratedRoutine::Resident { patch, spot } => Some((patch, spot)),
+            GeneratedRoutine::Worker { .. } => None,
+        }
+    };
+    let mut found: BTreeMap<ActorId, (usize, usize)> = BTreeMap::new();
+    for id in residents.people.keys() {
+        if let Some((_, name)) = routine(world, id)
+            && let Some(&at) = rows.get(name.as_str())
+        {
+            found.insert(id.clone(), at);
+        }
     }
+    let mut taken: BTreeSet<(usize, usize)> = found.values().copied().collect();
+    for id in residents.people.keys() {
+        if found.contains_key(id) {
+            continue;
+        }
+        let from = world.characters[id].position_m();
+        let old = routine(world, id).map(|(patch, _)| patch);
+        let away = |at: (usize, usize)| {
+            let same = old.as_ref() == Some(&places.patches[at.0].id);
+            (!same, spot(at).position().distance(from))
+        };
+        let nearer = |a: &(usize, usize), b: &(usize, usize)| {
+            let ((p, x), (q, y)) = (away(*a), away(*b));
+            p.cmp(&q).then(x.total_cmp(&y)).then(a.cmp(b))
+        };
+        let free = rows.values().copied().filter(|at| !taken.contains(at));
+        let Some(at) = free.min_by(nearer) else {
+            continue;
+        };
+        taken.insert(at);
+        found.insert(id.clone(), at);
+        let patch = &places.patches[at.0];
+        let person = round.people.get_mut(id).unwrap();
+        person.base = spot(at).position();
+        let character = world.characters.get_mut(id).unwrap();
+        character.state.daily_round = day(patch, person.home.is_some());
+        if let Some(lore) = &mut character.sheet.lore {
+            lore.generated_routine = Some(GeneratedRoutine::Resident {
+                patch: patch.id.clone(),
+                spot: spot(at).id.clone(),
+            });
+        }
+    }
+
+    residents.people.retain(|id, _| found.contains_key(id));
+    residents.order.retain(|id| found.contains_key(id));
+    for (id, r) in &mut residents.people {
+        (r.patch, r.preferred_spot) = found[id];
+        (r.target, r.weather) = (None, None);
+        let at = world.characters[id].position_m();
+        let spots = &places.patches[r.patch].spots;
+        let here = spots.iter().position(|spot| spot.contains(at));
+        r.spot = here.filter(|&s| residents.reservations.occupy(id, &spots[s].id, at));
+        let stays = matches!(r.phase, ResidentPhase::Lingering | ResidentPhase::Resting);
+        if r.spot.is_none() || !stays {
+            // It is looked after as when a talk has ended: they take the spot under them, or walk
+            // back to one of their own.
+            r.phase = ResidentPhase::Interrupted;
+        }
+    }
+    round.residents = residents;
+}
+
+pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: WorldTime, now: f64) {
+    let places = nav.resident_places();
+    let index = rows(places);
+    let mut residents = Residents {
+        reservations: SpotReservations::new(places),
+        local_shelters: local_shelters(places, &world.shelters),
+        ..Residents::default()
+    };
     for (id, person) in &mut round.people {
         let character = world.characters.get_mut(id).unwrap();
         let Some(GeneratedRoutine::Resident { patch, spot }) = character
@@ -352,20 +466,7 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
         person.is_household = false;
         person.leash_m = 0.0;
         person.leg_lag_share = 0.0;
-        character.state.daily_round = vec![
-            format!(
-                "Spend the day locally {}, lingering and occasionally changing position",
-                places.patches[p].description
-            ),
-            if person.home.is_some() {
-                "At night: rest beside your household frontage".into()
-            } else {
-                "At night: rest at your familiar local frontage; you have no settled household door"
-                    .into()
-            },
-            "Meals: household or neighbourhood provision here, including breakfast at the Kindling"
-                .into(),
-        ];
+        character.state.daily_round = day(&places.patches[p], person.home.is_some());
     }
     residents.order = residents.people.keys().cloned().collect();
     round.residents = residents;
@@ -687,16 +788,39 @@ fn weather_tick(
         score(a).total_cmp(&score(b))
     });
     let mut spaces = BTreeMap::new();
+    // Most of the spots here are under one and the same roof, and nobody comes or goes while this
+    // person makes up their mind.
+    let mut full = BTreeMap::new();
     for (slot, shelter_index) in candidates {
         let shelter = &world.shelters.shelters()[shelter_index];
         let spot = &nav.resident_places().shelter_spots[slot].spot;
-        if !shelter.is_open(time.office)
-            || !residents.reservations.is_available(&spot.id)
-            || !clear_destination(world, id, spot)
-        {
+        if !shelter.is_open(time.office) || !residents.reservations.is_available(&spot.id) {
             continue;
         }
         let ground = world.shelters.waiting_ground(shelter_index);
+        if ground.is_none()
+            && *full.entry(shelter_index).or_insert_with(|| {
+                crate::work::count(|work| work.heads += world.characters.len() as u64);
+                let under = world
+                    .characters
+                    .iter()
+                    .filter(|(who, c)| world.is_present(who) && shelter.contains(c.position_m()));
+                let incoming = residents.people.values().filter(|other| {
+                    let weather = other.weather.as_ref();
+                    weather.is_some_and(|w| w.intent.shelter == shelter_index && !w.arrived)
+                });
+                let authored = round
+                    .weather_shelter_intents
+                    .values()
+                    .filter(|i| i.shelter == shelter_index);
+                under.count() + incoming.count() + authored.count() >= shelter.capacity
+            })
+        {
+            continue;
+        }
+        if !clear_destination(world, id, spot) {
+            continue;
+        }
         if let Some(ground) = ground {
             if !waiting::usable(ground, nav, spot.position())
                 || !spaces
@@ -706,30 +830,6 @@ fn weather_tick(
                     })
                     .accepts(shelter.capacity, spot.position())
             {
-                continue;
-            }
-        } else {
-            let occupied = world
-                .characters
-                .iter()
-                .filter(|(who, c)| world.is_present(who) && shelter.contains(c.position_m()))
-                .count();
-            let incoming = residents
-                .people
-                .values()
-                .filter(|other| {
-                    other
-                        .weather
-                        .as_ref()
-                        .is_some_and(|w| w.intent.shelter == shelter_index && !w.arrived)
-                })
-                .count();
-            let authored_incoming = round
-                .weather_shelter_intents
-                .values()
-                .filter(|i| i.shelter == shelter_index)
-                .count();
-            if occupied + incoming + authored_incoming >= shelter.capacity {
                 continue;
             }
         }

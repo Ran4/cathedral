@@ -276,12 +276,15 @@ pub struct OfferSnapshot {
     pub created_seq: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoadCartSnapshot {
     pub party_id: String,
     pub leader_id: ActorId,
     pub load: Vec<cathedral_sim::CartLoadKind>,
+    /// Where the merchant has walked, the newest point first.
+    #[serde(default)]
+    pub walk: Vec<Position>,
 }
 
 /// One chalk mark, as the renderer reads it (`features/implemented/chalking_the_walls.md`
@@ -434,6 +437,7 @@ impl From<&cathedral_sim::PublicSnapshot> for WorldSnapshot {
                     party_id: cart.party_id.as_str().to_owned(),
                     leader_id: actor_id_from_sim(&cart.leader_id),
                     load: cart.load.clone(),
+                    walk: cart.walk.iter().copied().map(position_from_sim).collect(),
                 })
                 .collect(),
             marks: snapshot

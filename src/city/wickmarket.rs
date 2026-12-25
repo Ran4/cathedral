@@ -5,6 +5,9 @@
 //! is level in both cities, so all of it stands on one height. Its paving, the houses round it,
 //! the cistern, the awning over the bread and the lamps of the lamplighter are the city's own.
 //!
+//! The wares are most of its corners, and a candle is as thick as a finger. They are in groups, a
+//! stall or a heap to each, and a group that is far off is drawn in a simple form.
+//!
 //! The streets were baked when this was open ground, and they stay as they were. Whatever stops
 //! a body stands clear of every way over the square and of everybody's place on it
 //! (`tests.rs`). The lower floors of the pound-house and of the near end of the row are open.
@@ -14,7 +17,8 @@ pub(super) mod tests;
 
 use super::{
     CityMaterials, CollisionWorld,
-    pack::{self, Batch, Pack, numbers},
+    afar::near_and_far,
+    pack::{self, Batch, Pack, Solid, numbers},
     smoke,
     terrain_trial::View,
 };
@@ -31,7 +35,10 @@ use bevy::{
 /// The middle of the square. The form counts from here.
 const PLACE: Vec2 = vec2(-17.5, 248.5);
 /// Candles, ropes and irons are gone where nobody can tell them any more.
-const FAR_M: std::ops::Range<f32> = 95.0..110.0;
+const FAR_M: f32 = 100.0;
+/// Nearer than this every candle is round. From here on a thin one is a pixel or two broad, and
+/// the simple form of any ware is nowhere more than such a pixel off (`COARSE` in `works.py`).
+const NEAR_M: f32 = 12.0;
 
 /// What stands elsewhere in the city that climbs: from where, how high, and how far away. It
 /// goes up or down with the street there. The stall before the great stair goes with its solid
@@ -47,7 +54,7 @@ const MOVED: [(Rect, f32, Vec2); 3] = [
 /// degrees, and its height over the street.
 struct Roof(Vec2, Vec2, f32, f32);
 
-const ROOFS: [Roof; 7] = [
+const ROOFS: [Roof; 9] = [
     // The pound-house, which stands askew, and both houses of the row with their awnings.
     Roof(vec2(-4.2, 235.3), vec2(5.2, 5.3), -28.0, 18.5),
     Roof(vec2(-29.55, 240.6), vec2(6.05, 4.7), 0.0, 14.5),
@@ -58,18 +65,27 @@ const ROOFS: [Roof; 7] = [
     Roof(vec2(-25.5, 271.4), vec2(3.2, 3.0), 0.0, 13.4),
     // The shelter over the kettle behind the row.
     Roof(vec2(-34.45, 260.9), vec2(2.75, 2.0), 0.0, 3.6),
+    // The two houses on the eastern side.
+    Roof(vec2(-6.6, 262.75), vec2(3.1, 3.1), 0.0, 13.5),
+    Roof(vec2(-1.0, 262.55), vec2(2.95, 2.5), 0.0, 9.9),
 ];
 
 static PACK: &[u8] = include_bytes!("../../assets/places/wickmarket.bin");
-const MAGIC: &[u8] = b"WICKMKT3";
-/// The lights and the flues, which `scripts/wickmarket/pack.py` writes beside it.
+const MAGIC: &[u8] = b"WICKMKT4";
+/// The lights, the flues and the groups of wares, which `scripts/wickmarket/pack.py` writes beside
+/// it.
 const LIGHTS: &str = include_str!("../../assets/places/wickmarket.tsv");
 
 /// The glass of the windows and the lanterns when the candles behind it burn.
 const GLOW: LinearRgba = LinearRgba::rgb(3.4, 1.6, 0.46);
-/// A lantern, and a fire of embers under a kettle.
-const LANTERN: f32 = 900_000.0;
+/// A lantern, and a fire of embers under a kettle. By night the fires are fed, and give this
+/// many times as much on top.
+const LANTERN: f32 = 3_000_000.0;
 const FIRE: f32 = 420_000.0;
+const FED: f32 = 3.5;
+/// The light of wax. On the stone of the street it is the gold of the old picture. A redder one
+/// makes that stone look like copper.
+const WAXLIGHT: Color = Color::srgb(1.0, 0.78, 0.47);
 
 const fn area(min: [f32; 2], max: [f32; 2]) -> Rect {
     Rect {
@@ -78,8 +94,43 @@ const fn area(min: [f32; 2], max: [f32; 2]) -> Rect {
     }
 }
 
-fn pack() -> Pack {
-    pack::read(PACK, MAGIC, "wickmarket.bin")
+/// Wares that stand together.
+struct Group {
+    /// Both forms count from here, so that one goes in the frame that the other comes.
+    middle: Vec3,
+    /// How far it is from there to the end of them.
+    reach: f32,
+    /// The meshes of the wares as they are, and those of their simple form.
+    forms: [Vec<Batch>; 2],
+}
+
+struct Square {
+    /// The houses and all that stands still by each of them, a mesh to each material. So the
+    /// camera leaves out the houses behind it.
+    batches: Vec<Batch>,
+    groups: Vec<Group>,
+    solids: Vec<Solid>,
+}
+
+fn pack() -> Square {
+    let Pack {
+        mut batches,
+        solids,
+    } = pack::read(PACK, MAGIC, "wickmarket.bin");
+    // The meshes of the groups are the last ones, and come in the same order.
+    let count = |[.., fine, simple]: [f32; 6]| (fine + simple) as usize;
+    let count: usize = told("group").map(count).sum();
+    let mut wares = batches.split_off(batches.len() - count).into_iter();
+    let groups = told("group").map(|[x, y, z, reach, fine, simple]| Group {
+        middle: vec3(x, y, z),
+        reach,
+        forms: [fine, simple].map(|count| wares.by_ref().take(count as usize).collect()),
+    });
+    Square {
+        groups: groups.collect(),
+        batches,
+        solids,
+    }
 }
 
 /// Where a light is, how far it reaches, how strong it is, and whether it burns by day too.
@@ -163,12 +214,13 @@ pub(super) fn chimneys(trial: Option<&View>) -> impl Iterator<Item = smoke::Chim
     })
 }
 
-/// The glass that the evening lights, and every lantern with how strong it is.
+/// The glass that the evening lights.
 #[derive(Resource)]
 struct Glass(Handle<StandardMaterial>);
 
+/// A light with how strong it is, by day and by night.
 #[derive(Component)]
-struct Lantern(f32);
+struct Flame([f32; 2]);
 
 pub(super) fn install(app: &mut App) {
     app.add_systems(Update, burn);
@@ -189,7 +241,7 @@ fn burn(
     clock: Option<Res<WorldClockState>>,
     glass: Option<Res<Glass>>,
     palette: Option<ResMut<Assets<StandardMaterial>>>,
-    mut lanterns: Query<(&Lantern, &mut PointLight)>,
+    mut flames: Query<(&Flame, &mut PointLight)>,
     mut last: Local<Option<f32>>,
 ) {
     let (Some(glass), Some(mut palette)) = (glass, palette) else {
@@ -203,24 +255,44 @@ fn burn(
         return;
     };
     glass.emissive = GLOW * flame;
-    for (Lantern(strong), mut light) in &mut lanterns {
-        light.intensity = LANTERN * strong * flame;
+    for (Flame([day, night]), mut light) in &mut flames {
+        light.intensity = day + (night - day) * flame;
     }
     *last = Some(flame);
+}
+
+/// The light of a lantern that burns with those of the square. The cloth halls hang theirs with
+/// the same glass.
+pub(super) fn lantern(at: Vec3, reach: f32, strong: f32) -> impl Bundle {
+    (
+        Name::new("Cloth hall lantern light"),
+        Flame([0.0, LANTERN * strong]),
+        PointLight {
+            color: WAXLIGHT,
+            intensity: 0.0,
+            range: reach,
+            radius: 0.1,
+            shadow_maps_enabled: false,
+            contact_shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(at),
+    )
 }
 
 /// The surfaces of this square. The oak and the dressed stone are those of Coswald's Yard, and
 /// the rubble is that of the Ilvane.
 pub(super) struct Stuff {
-    oak: Handle<StandardMaterial>,
-    plaster: Handle<StandardMaterial>,
-    stone: Handle<StandardMaterial>,
-    rubble: Handle<StandardMaterial>,
-    tile: Handle<StandardMaterial>,
+    pub(super) oak: Handle<StandardMaterial>,
+    pub(super) plaster: Handle<StandardMaterial>,
+    pub(super) stone: Handle<StandardMaterial>,
+    pub(super) rubble: Handle<StandardMaterial>,
+    pub(super) tile: Handle<StandardMaterial>,
     wicker: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
-    pane: Handle<StandardMaterial>,
-    lit: Handle<StandardMaterial>,
+    pub(super) iron: Handle<StandardMaterial>,
+    pub(super) pane: Handle<StandardMaterial>,
+    pub(super) lit: Handle<StandardMaterial>,
     ember: Handle<StandardMaterial>,
     spill: Handle<StandardMaterial>,
 }
@@ -281,6 +353,13 @@ impl Stuff {
                 reflectance: 0.25,
                 ..default()
             }),
+            // Kettles under their soot. The iron of the city is smoother, and blue in the evening.
+            iron: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.016, 0.0125, 0.010),
+                perceptual_roughness: 0.85,
+                reflectance: 0.12,
+                ..default()
+            }),
             pane: materials.add(glass([0.012, 0.016, 0.022])),
             lit: materials.add(glass([0.030, 0.028, 0.026])),
             ember: materials.add(StandardMaterial {
@@ -323,7 +402,11 @@ pub(super) fn spawn(
 ) {
     let level = trial.map_or(0.0, |view| view.ground(PLACE));
     let place = Transform::from_xyz(PLACE.x, level, PLACE.y);
-    let Pack { batches, solids } = pack();
+    let Square {
+        batches,
+        groups,
+        solids,
+    } = pack();
     for solid in solids {
         let count = solid.ring.len() as f32;
         let middle = solid.ring.iter().map(|&p| Vec2::from(p)).sum::<Vec2>() / count;
@@ -335,23 +418,13 @@ pub(super) fn spawn(
         let up = level + by.y;
         collision_world.add_convex_prism(&ring, solid.low + up, solid.high + up);
     }
-    let small = VisibilityRange {
-        start_margin: 0.0..0.0,
-        end_margin: FAR_M,
-        use_aabb: true,
-    };
-    for Batch {
-        name,
-        mut mesh,
-        tangents,
-    } in batches
-    {
-        if trial.is_some() {
-            for corner in &mut mesh.positions {
-                let [x, y, z] = *corner;
-                *corner = (Vec3::from(*corner) + moved(trial, x, y, z)).to_array();
-            }
-        }
+    // `form` is how far off the simple form of a ware takes over, and which of the two this is.
+    let mut lay = |batch: Batch, place: Transform, form: Option<(f32, usize)>| {
+        let Batch {
+            name,
+            mesh,
+            tangents,
+        } = batch;
         // Whether it throws a shadow, and whether it is seen from far away. Ropes, candles and
         // irons are finer than the grain of the shadow map.
         let (material, title, shadow, far) = match name {
@@ -364,12 +437,26 @@ pub(super) fn spawn(
             "wicker" => (&stuff.wicker, "Wickmarket baskets", false, false),
             "wax" => (&stuff.wax, "Wickmarket candles", false, false),
             "rope" => (&city.linen, "Wickmarket ropes", false, false),
-            "iron" => (&city.iron, "Wickmarket ironwork", false, false),
+            "iron" => (&stuff.iron, "Wickmarket ironwork", false, false),
             "pane" => (&stuff.pane, "Wickmarket dark windows", false, true),
             "lit" => (&stuff.lit, "Wickmarket windows and lanterns", false, true),
             "glow" => (&stuff.ember, "Wickmarket embers", false, false),
             "spill" => (&stuff.spill, "Wickmarket spilt wax", false, false),
+            // The stone that the houses round the square stand on.
+            "field" => (&city.church_stone, "Wickmarket piers", true, true),
             other => panic!("no material for {other}"),
+        };
+        let gone = if far { f32::INFINITY } else { FAR_M };
+        let range = match form {
+            Some((change, form)) => {
+                let [fine, simple] = near_and_far(change, gone);
+                let range = if form == 0 { fine } else { simple };
+                if range.is_none() {
+                    return;
+                }
+                range
+            }
+            None => (!far).then(|| VisibilityRange::abrupt(0.0, gone)),
         };
         let mesh = mesh.into_mesh();
         let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
@@ -382,21 +469,51 @@ pub(super) fn spawn(
         if !shadow {
             batch.insert(NotShadowCaster);
         }
-        if !far {
-            batch.insert(small.clone());
+        if let Some(range) = range {
+            batch.insert(range);
+        }
+    };
+    for mut batch in batches {
+        if trial.is_some() {
+            for corner in &mut batch.mesh.positions {
+                let [x, y, z] = *corner;
+                *corner = (Vec3::from(*corner) + moved(trial, x, y, z)).to_array();
+            }
+        }
+        lay(batch, place, None);
+    }
+    for Group {
+        middle,
+        reach,
+        forms,
+    } in groups
+    {
+        // A group moves whole.
+        let by = moved(trial, middle.x, middle.y, middle.z);
+        let place = Transform::from_translation(place.translation + middle + by);
+        for (form, batches) in forms.into_iter().enumerate() {
+            for mut batch in batches {
+                for corner in &mut batch.mesh.positions {
+                    *corner = (Vec3::from(*corner) - middle).to_array();
+                }
+                lay(batch, place, Some((NEAR_M + reach, form)));
+            }
         }
     }
     commands.insert_resource(Glass(stuff.lit.clone()));
     for light in lights() {
-        let mut lamp = commands.spawn((
-            Name::new(if light.fire {
-                "Wickmarket fire"
-            } else {
-                "Wickmarket lantern light"
-            }),
+        let (name, by) = if light.fire {
+            let day = FIRE * light.strong;
+            ("Wickmarket fire", [day, day * (1.0 + FED)])
+        } else {
+            ("Wickmarket lantern light", [0.0, LANTERN * light.strong])
+        };
+        commands.spawn((
+            Name::new(name),
+            Flame(by),
             PointLight {
-                color: Color::srgb(1.0, 0.62, 0.28),
-                intensity: if light.fire { FIRE * light.strong } else { 0.0 },
+                color: WAXLIGHT,
+                intensity: by[0],
                 range: light.reach,
                 radius: 0.1,
                 shadow_maps_enabled: false,
@@ -407,8 +524,5 @@ pub(super) fn spawn(
                 place.translation + light.at + moved(trial, light.at.x, light.at.y, light.at.z),
             ),
         ));
-        if !light.fire {
-            lamp.insert(Lantern(light.strong));
-        }
     }
 }

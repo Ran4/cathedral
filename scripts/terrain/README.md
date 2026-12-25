@@ -90,11 +90,15 @@ of its libraries, because others may round the last digit of a number differentl
 Every node of the level city keeps its number. So `homes.json`, `places.json` and
 `shelters.json` are the same for both cities and need no bake of their own. `MOVED` has the
 stalls that stand elsewhere than in the level city, as in
-`src/city/terrain_trial/stalls.rs`.
+`src/city/terrain_trial/stalls.rs`, and `MOVED_FROM` what else of the Wickmarket does.
+No link leads through a house in `ROOMS`.
 
-**New streets cost the saves.** A save in `saves/terraces` fits only the walls and the
-streets that it was made on. So gather the changes and bake once. The level city and its
-saves are not touched.
+**New streets shut out the saves unless you let them in.** A save tells what ground it was
+made on, in one number. The two of today, a city each, are in the test
+`navigation_the_saves_of_both_cities_still_load`. When you bake, see that they are in
+`EARLIER` in `crates/cathedral-sim/src/checkpoint.rs`, and put the new ones in the test. A
+save from before is then loaded, and whoever stands in something new is put beside it. That
+is all it does. It moves no place, home, stall or post, so if the bake has moved one, stop.
 
 ## After a change
 
@@ -105,16 +109,17 @@ The streets of this city come last of all. Begin where the change is.
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
    `collision_footprints.json`. A house that a room was cut out of has a row in
    `src/city/carved.rs` and is written whole, for that room is not on the streets.
-2. `uv run scripts/bake_navigation.py` makes the streets of the level city. That costs the
-   saves of the level city too.
-3. `uv run scripts/bake_places.py`. Then set `route_node` in `shelters.json` by hand, for no
-   script makes it.
-4. The homes. While the test
-   `every_baked_nav_pin_still_resolves_to_the_point_it_was_baked_against` passes,
-   `homes.json` needs nothing. **Do not run `bake_homes.py`, even if the test says so.**
-   `p00a3` has had another start since it last ran, so it moves that one to another house,
-   and `p00a4` and `p00aj` in their turn. Give every entry the new `edge`, `door_node` and
-   `point` of its own `building` instead, from the doors in `navigation.json`.
+2. Keep a copy of `navigation.json`, and then `uv run scripts/bake_navigation.py` makes the
+   streets of the level city. It reads the file that it writes over: a node that lies where
+   one lay before keeps its number, and a place stays where it was while one can stand there.
+   A way through an opened house has a row in `WAYS`, for otherwise nodes only lie along the
+   streets of the plan. The log names the ways that something shuts.
+3. `uv run scripts/bake_places.py`. Then `uv run scripts/nav_numbers.py COPY` tells which
+   numbers have another place now, and what names them: a shelter, whose `route_node` is set
+   by hand, or a line of the code.
+4. `uv run scripts/bake_homes.py --doors` gives every home the door that its house has now.
+   **Never run it without `--doors`.** `p00a3` has had another start since it last ran, so it
+   moves that one to another house, and `p00a4` and `p00aj` in their turn.
 5. Steps 7 to 9 below. The ground stays.
 
 **The ground, a wall or a stair:**

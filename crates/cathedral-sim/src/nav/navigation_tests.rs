@@ -122,6 +122,91 @@ fn navigation_the_nave_has_one_checked_way_out() {
     }
 }
 
+/// Jonet Ashe begins the day in a yard of the level city. The sixteen nodes nearest to it lie in
+/// the streets behind the houses, and the way out is to the next one. While no more than sixteen
+/// were tried, the day passed there.
+#[test]
+fn navigation_there_is_a_way_out_of_the_yard_where_jonet_ashe_begins() {
+    let nav = nav();
+    let yard = point([-250.4985, -339.9576]);
+    let (node, walk) = nav.street_connector(yard).unwrap();
+    let out = nav.node_point(node);
+    let nodes = (0..nav.baked_node_count()).map(|n| nav.node_point(n));
+    let nearer = nodes.filter(|at| at.distance(yard) < out.distance(yard));
+    assert_eq!(nearer.count(), 16);
+    assert!((20.0..=30.0).contains(&walk.length_m), "{}", walk.length_m);
+    for post in ["The Wickmarket", "The Tallage"] {
+        let post = nav.node_point(nav.place(post).unwrap().node);
+        let way = nav.connected_route(yard, post, 0.4).unwrap().points;
+        assert_eq!((way[0], way.last()), (yard, Some(&post)));
+        let mut steps = way.windows(2);
+        assert!(steps.all(|p| nav.segment_walkable_exact(p[0], p[1])));
+    }
+}
+
+/// Whoever stands where no street can be reached asks for a way every few seconds. It is
+/// searched for once.
+#[test]
+fn navigation_a_place_with_no_way_to_the_streets_is_searched_once() {
+    let nav = nav();
+    let ask = |nav: &NavData, from: Vec3| {
+        let before = crate::work::Work::done();
+        let found = nav.street_connector(from);
+        (found, crate::work::Work::since(before).walks_lost)
+    };
+    // Another yard of the level city. Thirteen nodes lie within thirty metres of it, and to
+    // each of them it is farther than that to walk.
+    let shut_in = point([70.875, -329.625]);
+    let (found, lost) = ask(&nav, shut_in);
+    assert!(found.is_none() && lost > 0, "{found:?} {lost}");
+    for asked in [&nav, &nav.clone()] {
+        assert_eq!(ask(asked, shut_in), (None, 0));
+    }
+    // What has been asked is no part of the city.
+    assert_eq!(nav, self::nav());
+    // Elsewhere there is a way, and it is the same every time.
+    let street = nav.node_point(nav.place("The Wickmarket").unwrap().node);
+    let (found, _) = ask(&nav, street);
+    assert!(found.is_some());
+    assert_eq!(ask(&nav, street).0, found);
+}
+
+/// A search with a limit finds the same way as one without, or none if that is too long. It opens
+/// a single node when the goal is too far off as the crow flies, and never more than the other.
+#[test]
+fn navigation_a_search_gives_up_at_its_limit_and_not_before() {
+    let opened = |search: &dyn Fn() -> Option<Route>| {
+        let before = crate::work::Work::done();
+        let found = search();
+        (found, crate::work::Work::since(before).nodes)
+    };
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        let (mut near, mut round_about, mut far) = (0, 0, 0);
+        for start in (0..nav.baked_node_count()).step_by(431) {
+            for goal in (0..nav.baked_node_count()).step_by(397) {
+                let [a, b] = [start, goal].map(|n| nav.node_point(n));
+                let (way, all) = opened(&|| nav.route_nodes(start, goal));
+                let (within, some) = opened(&|| nav.route_nodes_within(start, goal, 130.0));
+                let short = way.filter(|way| way.length_m <= 130.0);
+                assert_eq!(within, short, "{start} to {goal}");
+                assert!(some <= all, "{start} to {goal}: {some} and {all}");
+                if a.distance(b) > 130.1 {
+                    assert_eq!(some, 1, "{start} to {goal}");
+                    far += 1;
+                } else if within.is_some() {
+                    near += 1;
+                } else {
+                    round_about += 1;
+                }
+            }
+        }
+        assert!(
+            near > 10 && round_about > 10 && far > 100,
+            "{near} {round_about} {far}"
+        );
+    }
+}
+
 /// What a save holds for its city, read out of one from each of 2026-12-24. The game refuses
 /// a save with any other (`Checkpoint::verify`), so a change that fails here ends every game
 /// that somebody has saved.

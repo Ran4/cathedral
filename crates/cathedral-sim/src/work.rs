@@ -16,6 +16,8 @@ pub struct Work {
     /// Searches of the street graph, and the nodes that they opened.
     pub routes: u64,
     pub nodes: u64,
+    /// People looked at to see who stands under a roof when somebody wants to be out of the rain.
+    pub heads: u64,
 }
 
 const NONE: Work = Work {
@@ -25,6 +27,7 @@ const NONE: Work = Work {
     cells: 0,
     routes: 0,
     nodes: 0,
+    heads: 0,
 };
 
 thread_local! {
@@ -47,6 +50,7 @@ impl Work {
             cells: now.cells - before.cells,
             routes: now.routes - before.routes,
             nodes: now.nodes - before.nodes,
+            heads: now.heads - before.heads,
         }
     }
 }

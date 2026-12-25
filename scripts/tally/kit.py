@@ -67,12 +67,15 @@ class Batch:
     def __init__(self, tile):
         self.tile = tile
         self.p, self.n, self.uv, self.c, self.i = [], [], [], [], []
+        # Where the shade of a corner is measured, if not in the corner itself.
+        self.s, self.moved = [], False
         self.brush = vec(1, 1, 1)
         self.shift = np.zeros(2)
 
-    def face(self, points, normal, uv, normals=None, tones=None):
+    def face(self, points, normal, uv, normals=None, tones=None, probes=None):
         """A flat piece with three corners or more. It turns the way `normal` points. `tones` makes
-        each corner lighter or darker."""
+        each corner lighter or darker, and `probes` are places near by to measure its shade in."""
+        self.moved |= probes is not None
         points = [np.asarray(q, float) for q in points]
         turn = sum((np.cross(a - points[0], b - points[0]) for a, b in zip(points[1:], points[2:])), np.zeros(3))
         if np.linalg.norm(turn) < 1e-7:
@@ -81,6 +84,7 @@ class Batch:
         first, normal = len(self.p), unit(np.asarray(normal, float))
         for k in order:
             self.p.append(points[k])
+            self.s.append(points[k] if probes is None else probes[k])
             self.n.append(normal if normals is None else unit(normals[k]))
             self.uv.append(self.shift + np.asarray(uv[k], float) / self.tile)
             self.c.append(self.brush if tones is None else self.brush * tones[k])
@@ -99,7 +103,7 @@ class Batch:
         p, i = np.array(self.p).reshape(-1, 3), np.array(self.i, int).reshape(-1, 3)
         a, b, c = (p[i[:, k]] for k in range(3))
         i = i[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-7]
-        return dict(
+        return (dict(s=np.array(self.s, np.float32).reshape(-1, 3)) if self.moved else {}) | dict(
             p=np.array(self.p, np.float32).reshape(-1, 3),
             n=np.array(self.n, np.float32).reshape(-1, 3),
             uv=np.array(self.uv, np.float32).reshape(-1, 2),
@@ -111,12 +115,14 @@ class Batch:
 class Kit:
     """Everything that is made, by material, with the solids that stop a body."""
 
-    TILES = dict(wall=5.0, cut=3.0, oak=0.9, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, plain_=1.0, hide=0.7, clay=0.9, pier=3.0)
+    TILES = dict(wall=5.0, cut=3.0, oak=0.9, plaster=5.0, tile=2.4, rope=0.6, sack=1.1, cloth=2.0, iron=1.0, glow=1.0, dark=1.0, clay=0.9, pier=3.0, stone=7.0, paint=1.0, hearth=3.4, flame=1.0)
 
     def __init__(self, seed):
         self.r = np.random.default_rng(seed)
         self.batches = {name: Batch(tile) for name, tile in self.TILES.items()}
         self.solids = []
+        # What the game has to know beside the meshes, as a word and its numbers (`pack.write_fronts`).
+        self.told = []
 
     def __getattr__(self, name):
         try:
@@ -523,6 +529,9 @@ def soiled(tone):
 class Mason:
     """Walls, arches and frames on a `Side`, for a `Kit`."""
 
+    # How much farther out than the wall its shade is measured, past the timbers that stand out of it.
+    clear = 0.0
+
     def __init__(self, k):
         self.k = k
 
@@ -543,7 +552,8 @@ class Mason:
                 if open((us[i] + us[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2):
                     continue
                 c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
-                m.face([grid[a, b] for a, b in c], s.out if normal is None else normal, [(us[a], -ys[b]) for a, b in c], tones=[tone[a, b] for a, b in c])
+                m.face([grid[a, b] for a, b in c], s.out if normal is None else normal, [(us[a], -ys[b]) for a, b in c], tones=[tone[a, b] for a, b in c],
+                       probes=[grid[a, b] + s.out * self.clear for a, b in c] if self.clear else None)
 
     def wall(self, m, s, u, y, holes=(), step=0.6, drips=(), **more):
         """A wall from `u[0]` to `u[1]` with square holes (u0, u1, y0, y1) in it."""
@@ -573,6 +583,7 @@ class Mason:
         k = self.k
         m = m or k.cut
         turn = np.linspace(pi, 0, n + 1)
+        self.mortar(m, s, arch, r, d, turn, np.asarray(base, float) * 0.34, uneven, legs, back)
         parts = [([arch.at(a, r[0]), arch.at(a, r[1]), arch.at(b, r[1]), arch.at(b, r[0])], None) for a, b in zip(turn, turn[1:])]
         for e in (0, 1):
             for y0, y1 in zip(spread_down(legs), spread_down(legs)[1:]):
@@ -599,6 +610,30 @@ class Mason:
                     # The next stone stands against this side.
                     continue
                 m.face([s.at(*a, d[0]), s.at(*b, d[0]), s.at(*b, out - c), s.at(*a, out - c)], s.way(way[0], way[1], 0), [(0, 0), (long, 0), (long, d[0] - out), (0, d[0] - out)])
+
+    def mortar(self, m, s, arch, r, d, turn, base, uneven, legs, back):
+        """What lies in the joints of a ring, 3 cm in. The wall behind the stones is hollow, and
+        without it the sky is seen through them."""
+        m.brush, m.shift = base, np.zeros(2)
+        if len(turn) > 30:
+            # The stones of the great arches are short. Every other joint is enough to follow them.
+            turn = [*turn[:-1:2], turn[-1]]
+        into, out = r[0] + 0.03, r[1] - 0.03
+        front, rear = d[1] - uneven - 0.03, d[0] + (0.03 if back else 0.0)
+        line = [(arch.at(t, into), arch.at(t, out)) for t in turn]
+        lines = [line]
+        if legs:
+            for a, b in (line[0], line[-1]):
+                lines.append([((a[0], arch.y - y), (b[0], arch.y - y)) for y in spread_down(legs)])
+        for line in lines:
+            for (a, b), (c, e) in zip(line, line[1:]):
+                mid = (np.array(a) + b + c + e) / 4
+                m.quad(s.at(*a, front), s.at(*b, front), s.at(*e, front), s.at(*c, front), normal=s.out)
+                if back:
+                    m.quad(s.at(*a, rear), s.at(*b, rear), s.at(*e, rear), s.at(*c, rear), normal=-s.out)
+                # Outside it the wall goes on, but its inner side is seen from below.
+                way = (np.array(a) + c) / 2 - mid
+                m.quad(s.at(*a, rear), s.at(*c, rear), s.at(*c, front), s.at(*a, front), normal=s.way(way[0], way[1], 0))
 
     def barrel(self, m, s, arch, d, n=24, grow=0.0, base=(1, 1, 1), seed=8, step=0.9):
         """The underside of an arch, from `d[0]` to `d[1]`."""
@@ -654,13 +689,15 @@ class Mason:
         self.hollow(s, (x0, x1), (y0, y1), deep)
 
     def hollow(self, s, u, y, deep, sides=None, back=0.10):
-        """The reveals of a hole and the dark behind it."""
+        """The reveals of a hole and the dark behind it, unless `back` is None."""
         k = self.k
         m = sides or k.wall
         m.brush, m.shift = vec(1, 1, 1) * 0.75, vec(0.3, 0.6)
         a, b, c, d = u[0], u[1], y[0], y[1]
         for p, q, way in (((a, c), (a, d), (1, 0)), ((b, c), (b, d), (-1, 0)), ((a, c), (b, c), (0, 1)), ((a, d), (b, d), (0, -1))):
             m.quad(s.at(*p, 0), s.at(*q, 0), s.at(*q, -deep), s.at(*p, -deep), normal=s.way(*way, 0))
+        if back is None:
+            return
         k.dark.brush = vec(back, back * 0.85, back * 0.7)
         k.dark.quad(s.at(a, c, -deep), s.at(b, c, -deep), s.at(b, d, -deep), s.at(a, d, -deep), normal=s.out)
 

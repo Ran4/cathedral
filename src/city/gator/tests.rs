@@ -8,13 +8,14 @@ use crate::city::{
     built_terraces, coswald, create_materials, door_edges, jetty_bands, plan, point_in_polygon,
     reactive_materials,
 };
-use crate::materials::WindowGlassMaterial;
+use crate::materials::{WindowGlassMaterial, rows_over};
 use bevy::{
     asset::AssetPlugin,
     image::{CompressedImageFormats, ImageType},
     mesh::VertexAttributeValues,
-    render::render_resource::TextureViewDimension,
+    render::render_resource::{BindlessResourceType, TextureViewDimension},
 };
+use cathedral_sim::terrain;
 use std::path::Path;
 
 /// The street seen from a place on a wall, on level ground.
@@ -174,6 +175,41 @@ fn the_rain_runs_from_every_sill_and_leaves_the_wall_whole() {
 }
 
 #[test]
+fn a_course_of_stone_lies_under_the_plaster_and_stops_at_the_door() {
+    let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 8.0], [0.0, 8.0]];
+    let mut turned = square;
+    turned.reverse();
+    for ring in [square, turned] {
+        let mut stone = MeshData::default();
+        add_course(&mut stone, &ring, 0.65, &[facade(), vec![], vec![], vec![]]);
+        for t in stone.indices.chunks_exact(3) {
+            let [a, b, c] =
+                [t[0], t[1], t[2]].map(|corner| Vec3::from_array(stone.positions[corner as usize]));
+            let normal = Vec3::from_array(stone.normals[t[0] as usize]);
+            assert!((b - a).cross(c - a).normalize().dot(normal) > 0.99);
+        }
+        // The first wall of the ring has the door in its middle, two thirds of a metre to
+        // either side. Round the corners the pieces meet.
+        let door = ring[0][1];
+        let mut round = [0, 0];
+        for [x, y, z] in &stone.positions {
+            let (dx, dz) = (-x.min(10.0 - x), -z.min(8.0 - z));
+            assert!(dx.max(dz) > -1e-4 && dx.max(dz) < 0.0451, "{x} {z}");
+            assert!((0.56..0.68).contains(y), "{y}");
+            assert!(
+                (z - door).abs() > 0.05 || (x - 5.0).abs() > 0.674,
+                "{x} {z}"
+            );
+            round[0] += usize::from(dx > 0.04 && dz > 0.04);
+            round[1] += usize::from((x - 5.0).abs() < 0.676 && (z - door).abs() < 0.05);
+        }
+        // Two pieces with two corners and two faces each at every corner of the house, and
+        // at each side of the door the three faces and the end.
+        assert_eq!(round, [4 * 2 * 4, 2 * (6 + 4)]);
+    }
+}
+
+#[test]
 fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
     let plan = plan::load();
     let jettied = |b: &&Building| {
@@ -269,7 +305,7 @@ fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
 }
 
 /// Every wall of the city knows how high over its street it is.
-fn walls_know_their_street(mut app: App) {
+fn walls_know_their_street(mut app: App) -> App {
     app.update();
     let mut named = app.world_mut().query::<(&Name, &Mesh3d)>();
     let world = app.world();
@@ -307,6 +343,7 @@ fn walls_know_their_street(mut app: App) {
     assert!(corners > 50_000, "{corners}");
     assert!(low > 5_000, "{low}");
     assert!(wet > 5_000, "{wet}");
+    app
 }
 
 #[test]
@@ -319,12 +356,70 @@ fn every_wall_of_the_level_city_knows_how_high_it_is() {
         .init_asset::<WindowGlassMaterial>()
         .init_resource::<CollisionWorld>()
         .add_systems(Startup, build_city);
-    walls_know_their_street(app);
+    let _ = walls_know_their_street(app);
 }
 
 #[test]
 fn every_wall_of_the_climbing_city_knows_how_high_it_is() {
-    walls_know_their_street(built_terraces());
+    let mut app = walls_know_their_street(built_terraces());
+
+    // And the stones of its terraces know their edges: the left one of a tread is at the back.
+    let mut named = app.world_mut().query::<(&Name, &Mesh3d, &Transform)>();
+    let world = app.world();
+    let meshes = world.resource::<Assets<Mesh>>();
+    let (mut corners, mut half, mut treads) = (0, 0, 0);
+    for (name, mesh, place) in named.iter(world) {
+        let stairs = name.starts_with("Terrace stairs [");
+        if !stairs && !name.starts_with("Terrace coping") {
+            continue;
+        }
+        let mut mesh = meshes.get(&mesh.0).unwrap().clone();
+        edges(&mut mesh);
+        let [from, to] = [Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_UV_1].map(|attribute| {
+            let Some(VertexAttributeValues::Float32x2(all)) = mesh.attribute(attribute) else {
+                panic!("{name} has no edges");
+            };
+            all
+        });
+        corners += from.len();
+        half += from.iter().filter(|from| **from == [0.3; 2]).count();
+        let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("{name} is nowhere");
+        };
+        let faces: Vec<usize> = mesh.indices().unwrap().iter().collect();
+        for face in faces.chunks_exact(3).filter(|_| stairs) {
+            let at = [0, 1, 2].map(|k| Vec3::from_array(positions[face[k]]) + place.translation);
+            let upward = (at[1] - at[0]).cross(at[2] - at[0]).normalize_or_zero().y;
+            let deep = from[face[0]][0] + to[face[0]][0];
+            let middle = (at[0] + at[1] + at[2]) / 3.0;
+            let middle = [middle.x, middle.z].map(f64::from);
+            if upward <= 0.6 || deep >= 0.62 {
+                continue;
+            }
+            // Where the end of one stair lies on another a tread can be of either.
+            let mut all = terrain::stairs().iter().filter(|stair| stair.holds(middle));
+            let (Some(stair), None) = (all.next(), all.next()) else {
+                continue;
+            };
+            if stair.steps == 0 {
+                continue;
+            }
+            let up = |k: usize| stair.local([at[k].x, at[k].z].map(f64::from))[0];
+            let back = (0..3).filter(|&k| from[face[k]][0] == 0.0).map(up);
+            let front = (0..3).filter(|&k| to[face[k]][0] == 0.0).map(up);
+            let [back, front] = [
+                back.fold(f64::MAX, f64::min),
+                front.fold(f64::MIN, f64::max),
+            ];
+            assert!(back > front, "{name}: {back} {front}");
+            treads += 1;
+        }
+    }
+    eprintln!("GATOR_EDGES corners={corners} half={half} treads={treads}");
+    assert!(corners > 50_000 && treads > 2_000, "{corners} {treads}");
+    assert!(half * 100 < corners, "{half} of {corners}");
 }
 
 fn read(path: &str, colour: bool) -> Image {
@@ -371,6 +466,8 @@ struct Said {
     wall: f32,
     street: f32,
     stone: f32,
+    /// Another place has its own ground there.
+    theirs: bool,
     flags: f32,
 }
 
@@ -382,7 +479,8 @@ fn said(picture: &Image, at: Vec2) -> Said {
     Said {
         wall: share(0) * 4.0,
         street: share(1) * 8.0 - 4.0,
-        stone: share(2),
+        stone: ((share(2) - 0.2) / 0.8).clamp(0.0, 1.0),
+        theirs: share(2) < 0.04,
         flags: share(3) * 4.0 - 2.0,
     }
 }
@@ -457,9 +555,14 @@ fn the_pictures_of_the_streets_fit_the_plan() {
             );
         }
         // Two places have their own ground over this one: Ilvane Chapel its flags and Coswald's
-        // Yard its mud. There it is bare.
+        // Yard its mud. The land outside the walls is bare but belongs to nobody, or the
+        // street out of the Wool Gate is swept clean.
         for at in [Vec2::new(147.0, -60.0), Vec2::new(147.3, -68.0)] {
-            assert!(said(&picture, at).stone < 0.1, "{path}: {at}");
+            assert!(said(&picture, at).theirs, "{path}: {at}");
+        }
+        for z in [345.0, 350.0, 355.0] {
+            let there = said(&picture, Vec2::new(-24.0, z));
+            assert!(!there.theirs && there.street < 0.0, "{path}: {z}");
         }
         let own_ground = |at: Vec2| {
             at.distance(Vec2::new(145.0, -60.0)) < 25.0
@@ -473,6 +576,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
                     let there = said(&picture, at);
                     stone += usize::from(there.stone > 0.9);
                     earth += usize::from(there.stone < 0.1);
+                    assert!(!there.theirs || own_ground(at), "{path}: {at}");
                     let laid = there.street > -0.5 || there.stone > 0.5 || own_ground(at);
                     assert!(laid, "{path}: {at}");
                 }
@@ -488,15 +592,24 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 9], CityMaterials) {
-    let mut app = App::new();
-    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-        .init_asset::<Image>()
-        .init_asset::<StandardMaterial>()
-        .init_asset::<Ground>()
+fn laid() -> (App, [Entity; 12], CityMaterials) {
+    laid_by(false, as_played)
+}
+
+fn as_played(app: &mut App) {
+    app.init_asset::<Ground>()
         .init_asset::<Walls>()
         .add_systems(PostStartup, lay)
         .add_systems(Update, follow_the_weather);
+}
+
+fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 12], CityMaterials) {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>()
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>();
+    install(&mut app);
     let world = app.world_mut();
     let city = world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
         let server = world.resource::<AssetServer>();
@@ -509,7 +622,10 @@ fn laid() -> (App, [Entity; 9], CityMaterials) {
         world.insert_resource(reactive);
         city
     });
-    world.insert_resource(Sources::of(&city));
+    world.insert_resource(Sources {
+        apart,
+        ..Sources::of(&city)
+    });
     let things = [
         ("The forty-eight streets of Ombreval [0,0]", &city.cobbles),
         ("Plastered buildings [0,0]", &city.plaster),
@@ -520,20 +636,141 @@ fn laid() -> (App, [Entity; 9], CityMaterials) {
         ("Clay-tiled roofs [0,0]", &city.terracotta),
         ("Named paved places [0,0]", &city.paving),
         ("Stone House floor", &city.paving),
+        ("Terrace coping [0,0]", &city.paving),
+        ("Terrace wall [0,0]", &city.fieldstone),
+        ("Reed Cistern raised apron", &city.paving),
     ]
     .map(|(name, material)| {
+        let shape = Cuboid::new(2.0, 1.0, 0.4);
+        let shape = world.resource_mut::<Assets<Mesh>>().add(shape);
         world
-            .spawn((Name::new(name), MeshMaterial3d(material.clone())))
+            .spawn((
+                Name::new(name),
+                Mesh3d(shape),
+                Transform::from_xyz(1.0, 2.0, 3.0),
+                MeshMaterial3d(material.clone()),
+            ))
             .id()
     });
     app.update();
     (app, things, city)
 }
 
+/// A run that measures has the same shapes, and does without the kinds themselves.
+#[test]
+fn a_plain_city_keeps_its_materials_and_has_the_same_shapes() {
+    let (played, things, _) = laid();
+    let (plain, others, _) = laid_by(false, |app| install_as(app, OwnKinds::Unknown));
+    assert!(plain.world().get_resource::<Assets<Ground>>().is_none());
+    assert!(plain.world().get_resource::<Assets<Walls>>().is_none());
+    let shape = |app: &App, thing| {
+        let mesh = app.world().get::<Mesh3d>(thing).unwrap();
+        let mesh = app.world().resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
+        [
+            Mesh::ATTRIBUTE_UV_0,
+            Mesh::ATTRIBUTE_UV_1,
+            Mesh::ATTRIBUTE_COLOR,
+        ]
+        .map(|attribute| mesh.attribute(attribute).cloned())
+    };
+    let mut made_ready = 0;
+    for (thing, other) in things.into_iter().zip(others) {
+        let own = plain.world().get::<MeshMaterial3d<StandardMaterial>>(other);
+        assert!(own.is_some());
+        let [here, there] = [shape(&played, thing), shape(&plain, other)];
+        assert!(here == there);
+        made_ready += usize::from(there[1].is_some() && there[2].is_some());
+    }
+    // All but the thing of plaster and the tracks, which are neither walls nor ground.
+    assert_eq!(made_ready, 10);
+}
+
+/// The renderer draws in one set only what tells the same of its corners.
+#[test]
+fn all_of_the_ground_and_the_walls_is_in_one_layout() {
+    let mut app = built_terraces();
+    as_played(&mut app);
+    app.update();
+    let world = app.world_mut();
+    let mut ground = world.query_filtered::<(&Name, &Mesh3d), With<MeshMaterial3d<Ground>>>();
+    let mut walls = world.query_filtered::<(&Name, &Mesh3d), With<MeshMaterial3d<Walls>>>();
+    let world = app.world();
+    let meshes = world.resource::<Assets<Mesh>>();
+    let mut counts = [0, 0];
+    let all = ground.iter(world).map(|thing| (0, thing));
+    for (kind, (name, mesh)) in all.chain(walls.iter(world).map(|thing| (1, thing))) {
+        let mesh = meshes.get(&mesh.0).unwrap();
+        let told: Vec<_> = [
+            Mesh::ATTRIBUTE_POSITION,
+            Mesh::ATTRIBUTE_NORMAL,
+            Mesh::ATTRIBUTE_UV_0,
+            Mesh::ATTRIBUTE_UV_1,
+            Mesh::ATTRIBUTE_COLOR,
+            Mesh::ATTRIBUTE_TANGENT,
+        ]
+        .into_iter()
+        .map(|attribute| mesh.contains_attribute(attribute))
+        .collect();
+        assert_eq!(told, [true, true, true, true, true, false], "{name}");
+        counts[kind] += 1;
+    }
+    eprintln!("GATOR_LAYOUT ground={} walls={}", counts[0], counts[1]);
+    assert!(counts.iter().all(|count| *count > 50), "{counts:?}");
+
+    // What a corner is told without need is what the shaders take it for when it tells nothing.
+    let shader = include_str!("../../../assets/shaders/walls.wgsl");
+    for line in ["var high = 3.0;", "var run = 0.0;", "var age = 0.5;"] {
+        assert!(shader.contains(line), "{line}");
+    }
+    let shader = include_str!("../../../assets/shaders/street_ground.wgsl");
+    assert!(shader.contains("var edges = vec4(1.0);"));
+}
+
+/// The boxes of the city are one mesh, and most of them are no ground.
+#[test]
+fn a_shape_that_others_have_too_stays_as_it_is_for_them() {
+    let mut meshes = Assets::<Mesh>::default();
+    let shape = Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0)));
+    let place = Transform::from_xyz(1.0, 2.0, 3.0);
+    let paving = Paving {
+        source: Handle::default(),
+        only: &[],
+        laid: Laid::Dressed,
+        colour: [1.0; 3],
+        dirt: 1.0,
+        alike: false,
+        response: WetResponse::PAVING,
+    };
+    let mut shapes = Shapes::of(Some(&mut meshes), [&shape, &shape].into_iter());
+    let [first, second] = [(); 2].map(|()| {
+        let own = shapes.make_ready((&shape, &place), Part::Ground(&paving), &level);
+        own.expect("a copy")
+    });
+    assert_eq!(first, second);
+    let told = |mesh: &Mesh3d| {
+        let mesh = meshes.get(&mesh.0).unwrap();
+        mesh.contains_attribute(Mesh::ATTRIBUTE_UV_1)
+    };
+    assert!(told(&first) && !told(&shape));
+}
+
 #[test]
 fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     let (app, things, _) = laid();
-    let [street, house, thing, soil, cut, tracks, roof, square, floor] = things;
+    let [
+        street,
+        house,
+        thing,
+        soil,
+        cut,
+        tracks,
+        roof,
+        square,
+        floor,
+        coping,
+        terrace,
+        plinth,
+    ] = things;
     let world = app.world();
     let old = |entity| {
         world
@@ -544,14 +781,17 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
         let own = world.get::<MeshMaterial3d<Ground>>(entity)?;
         let material = world.resource::<Assets<Ground>>().get(&own.0)?;
         assert!(material.base.base_color_texture.is_none());
-        Some(material.extension.now.x)
+        let kind = world.get::<MeshTag>(entity)?.0 as usize;
+        Some(material.extension.kinds[kind].now.x)
     };
     assert_eq!(kind(street), Some(Laid::Cobbles as u8 as f32));
     assert_eq!(kind(soil), Some(Laid::Asked as u8 as f32));
     assert_eq!(kind(cut), Some(Laid::Cut as u8 as f32));
     assert_eq!(kind(square), Some(Laid::Flags as u8 as f32));
-    // No grass in the gaol.
-    assert_eq!(kind(floor), Some(Laid::Dressed as u8 as f32));
+    // No grass in the gaol, and no more light than its lamps give.
+    assert_eq!(kind(floor), Some(Laid::Indoors as u8 as f32));
+    assert_eq!(kind(plinth), Some(Laid::Dressed as u8 as f32));
+    assert_eq!(kind(coping), Some(Laid::Worked as u8 as f32));
     assert!(old(tracks) && kind(tracks).is_none());
     let washed = |entity| {
         let own = world.get::<MeshMaterial3d<Walls>>(entity).unwrap();
@@ -563,8 +803,9 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
             .washed
     };
     // The wash comes off a wall and moss grows on a roof.
-    assert_eq!(washed(house), Vec4::X);
-    assert_eq!(washed(roof), Vec4::Y);
+    assert_eq!(washed(house), Vec4::new(1.0, 0.0, 0.0, 1.0));
+    assert_eq!(washed(roof), Vec4::new(0.0, 1.0, 0.0, 1.0));
+    assert_eq!(washed(terrace), Vec4::new(0.0, 0.0, 0.0, 0.66));
     assert!(!old(street) && !old(house) && !old(soil));
     assert!(old(thing) && world.get::<MeshMaterial3d<Walls>>(thing).is_none());
 }
@@ -579,13 +820,15 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
             .resource::<Assets<Ground>>()
             .get(&own.0)
             .unwrap();
-        let base = &material.base;
-        (
-            base.base_color.to_linear().green,
-            base.perceptual_roughness,
-            base.reflectance,
-            material.extension.now.y,
-        )
+        // The shader has the colour of the kind alone.
+        assert_eq!(material.base.base_color, Color::WHITE);
+        let kind = app.world().get::<MeshTag>(street).unwrap().0 as usize;
+        let GroundKind {
+            colour,
+            now,
+            mirrors,
+        } = material.extension.kinds[kind];
+        (colour.y, colour.w, mirrors.x, now.y)
     };
     let dry = now(&app);
     assert_eq!(dry.3, 0.0);
@@ -606,9 +849,254 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     let wet = now(&app);
     let own = app.world().get::<MeshMaterial3d<Walls>>(house).unwrap();
     let walls = app.world().resource::<Assets<Walls>>().get(&own.0).unwrap();
-    assert_eq!(walls.extension.washed, Vec4::new(1.0, 0.0, 1.0, 0.0));
+    assert_eq!(walls.extension.washed, Vec4::new(1.0, 0.0, 1.0, 1.0));
     assert!((wet.0 / dry.0 - 0.6).abs() < 0.01, "{wet:?} {dry:?}");
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
+}
+
+/// A wall of a terrace has a street on either side of it, one of them two metres down.
+#[test]
+fn a_wall_between_two_streets_knows_how_high_it_is_over_each() {
+    let ground = |at: Vec2| if at.x > 5.0 { 1.0 } else { 3.0 };
+    let mut faces = MeshData::default();
+    faces.set_brush([3.5; 3]);
+    for (x, way) in [(5.1, Vec3::X), (4.9, Vec3::NEG_X)] {
+        let ring = [(0.5, 0.0), (4.0, 0.0), (4.0, 2.0), (0.5, 2.0)];
+        let ring = ring.map(|(y, z)| Vec3::new(x - 5.0, y, z));
+        faces.quad(ring, way, [Vec2::ZERO; 4]);
+    }
+    let mut mesh = faces.into_mesh();
+    over_the_street(&mut mesh, Vec3::new(5.0, 0.0, 0.0), &ground);
+    let (
+        Some(VertexAttributeValues::Float32x2(high)),
+        Some(VertexAttributeValues::Float32x4(colours)),
+    ) = (
+        mesh.attribute(Mesh::ATTRIBUTE_UV_1),
+        mesh.attribute(Mesh::ATTRIBUTE_COLOR),
+    )
+    else {
+        panic!("no height or no age");
+    };
+    let wanted = [-0.5, 3.0, 3.0, -0.5, -2.5, 1.0, 1.0, -2.5].map(|high| [high, 0.0]);
+    assert_eq!(high[..], wanted);
+    assert!(colours.iter().all(|colour| *colour == [3.5, 3.5, 3.5, 0.5]));
+}
+
+/// Two stones on a parapet and one in the street, each with a top and a side, and then the head
+/// of a post. The street before the parapet is three metres down.
+#[test]
+fn every_stone_of_a_coping_has_a_shade_of_its_own() {
+    let mut stones = MeshData::default();
+    for (number, height) in [1.2, 1.2, 0.08, 1.4].into_iter().enumerate() {
+        let from = number as f32;
+        let part = if number == 3 {
+            Vec2::splat(2.0)
+        } else {
+            Vec2::new(0.35, 0.85) * (from + 1.0)
+        };
+        let corner = |x: f32, z: f32, up: f32| Vec3::new(from + x, height + up, z);
+        let top = [
+            corner(0.0, 0.4, 0.0),
+            corner(0.9, 0.4, 0.0),
+            corner(0.9, 0.0, 0.0),
+            corner(0.0, 0.0, 0.0),
+        ];
+        let side = [
+            corner(0.0, 0.4, 0.0),
+            corner(0.0, 0.4, 0.05),
+            corner(0.9, 0.4, 0.05),
+            corner(0.9, 0.4, 0.0),
+        ];
+        for (ring, way) in [(top, Vec3::Y), (side, Vec3::Z)] {
+            // As `terrace_wall::flat` does it: the picture goes on from the first corner.
+            let uvs = ring.map(|at| (Vec2::new(at.distance(ring[0]), 0.0) + part) / 2.0);
+            stones.facing_quad(ring, way, uvs);
+        }
+    }
+    let mut mesh = stones.into_mesh();
+    let plain = mesh.attribute(Mesh::ATTRIBUTE_COLOR);
+    let Some(VertexAttributeValues::Float32x4(plain)) = plain else {
+        panic!("not painted");
+    };
+    assert!(plain.iter().all(|colour| *colour == [1.0; 4]));
+    let ground = |at: Vec2| if at.x < 41.95 { 2.0 } else { 5.0 };
+    stone_by_stone(&mut mesh, Vec3::new(40.0, 5.0, 7.0), &ground);
+    let Some(VertexAttributeValues::Float32x4(colours)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+    else {
+        panic!("no shade");
+    };
+    let shades: Vec<_> = colours.chunks_exact(8).collect();
+    for shade in &shades {
+        // One stone, one shade, but for the edge that is a little higher.
+        assert!(
+            shade.iter().all(|c| (c[0] - shade[0][0]).abs() < 0.02),
+            "{shade:?}"
+        );
+    }
+    let [first, second, kerb, head] = [0, 1, 2, 3].map(|stone| shades[stone][0][0]);
+    assert!((first - second).abs() > 0.01, "{first} {second}");
+    assert!(
+        [first, second]
+            .iter()
+            .all(|shade| (0.84..=1.14).contains(shade))
+    );
+    assert!((0.50..0.69).contains(&kerb), "{kerb}");
+    assert_eq!(head, 1.0);
+}
+
+/// The side of a post, that of a coping on a street that falls, and a tread, each drawn from
+/// another corner. Of the last stone a tile has only one half.
+#[test]
+fn a_worked_stone_knows_its_edges() {
+    let mut stones = MeshData::default();
+    let post = [(0.0, 0.0), (0.6, 0.0), (0.6, 2.0), (0.0, 2.0)];
+    let post = post.map(|(x, y)| Vec3::new(x, y, 0.0));
+    let coping = [(1.2, 0.1), (1.2, 0.3), (0.0, 0.8), (0.0, 0.6)];
+    let coping = coping.map(|(x, y)| Vec3::new(x, y, 5.0));
+    let tread = [(0.4, 0.0), (0.0, 0.0), (0.0, 1.0), (0.4, 1.0)];
+    let tread = tread.map(|(x, z)| Vec3::new(x, 1.0, z));
+    let ways = [Vec3::Z, Vec3::Z, Vec3::Y, Vec3::Z];
+    for (ring, way) in [post, coping, tread, post].into_iter().zip(ways) {
+        stones.quad(ring, way, [Vec2::ZERO; 4]);
+    }
+    stones.indices.truncate(21);
+    let mut mesh = stones.into_mesh();
+    edges(&mut mesh);
+    let [from, to] = [Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_UV_1].map(|attribute| {
+        let Some(VertexAttributeValues::Float32x2(all)) = mesh.attribute(attribute) else {
+            panic!("no edges");
+        };
+        all.clone()
+    });
+    let long = 1.2_f32.hypot(0.5);
+    // Where each begins, and how long and how high it is.
+    for (first, begins, size) in [(0, 0, [0.6, 2.0]), (4, 3, [long, 0.2]), (8, 0, [0.4, 1.0])] {
+        for k in 0..4 {
+            let corner = first + (begins + k) % 4;
+            let wanted = [(0, 0), (1, 0), (1, 1), (0, 1)][k];
+            for (axis, there) in [wanted.0, wanted.1].into_iter().enumerate() {
+                let share = there as f32;
+                let near = from[corner][axis] - size[axis] * share;
+                let far = to[corner][axis] - size[axis] * (1.0 - share);
+                assert!(
+                    near.abs().max(far.abs()) < 1e-5,
+                    "{first} {k} {axis}: {near} {far}"
+                );
+            }
+        }
+    }
+    assert!(
+        from[12..]
+            .iter()
+            .chain(&to[12..])
+            .all(|edge| *edge == [0.3; 2])
+    );
+}
+
+/// What differs in numbers alone is one material, and so is what does not differ at all. A run that
+/// measures can have them apart, and each mesh is still of the same kind.
+#[test]
+fn one_material_does_for_all_that_differ_in_numbers_alone() {
+    let kinds = [false, true].map(|apart| {
+        let (app, things, _) = laid_by(apart, as_played);
+        let world = app.world();
+        let (grounds, walls) = (
+            world.resource::<Assets<Ground>>(),
+            world.resource::<Assets<Walls>>(),
+        );
+        let wanted = if apart { [KINDS, 13] } else { [1, 9] };
+        assert_eq!([grounds.len(), walls.len()], wanted);
+        things.map(|thing| {
+            let own = world.get::<MeshMaterial3d<Ground>>(thing)?;
+            let kind = world.get::<MeshTag>(thing)?.0 as usize;
+            Some(grounds.get(&own.0)?.extension.kinds[kind])
+        })
+    });
+    assert_eq!(kinds[0], kinds[1]);
+    assert_eq!(kinds[0].iter().flatten().count(), 7);
+}
+
+/// The meshes of the houses are most of the city. The renderer goes over all of them again
+/// when a material of theirs is written, so the slow steps of the light must not do that.
+#[test]
+fn a_step_of_the_light_writes_only_what_is_seen_of_it() {
+    fn written<M: Asset>(app: &mut App) -> usize {
+        let mut events = app.world_mut().resource_mut::<Messages<AssetEvent<M>>>();
+        let modified = |event: &AssetEvent<M>| matches!(event, AssetEvent::Modified { .. });
+        events.drain().filter(modified).count()
+    }
+    let (mut app, ..) = laid();
+    app.update();
+    let puddle = app.world().resource::<Streets>().puddle.clone();
+    let streets = app.world().resource::<Assets<Ground>>().len();
+    // One small step of the sky, then a sky that is really darker, then a small one again.
+    for (mirrors, wanted) in [(0.199, 0), (0.15, streets), (0.151, 0)] {
+        written::<Ground>(&mut app);
+        written::<Walls>(&mut app);
+        let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        materials.get_mut(&puddle).unwrap().reflectance = mirrors;
+        app.update();
+        app.update();
+        assert_eq!(written::<Ground>(&mut app), wanted, "{mirrors}");
+        assert_eq!(written::<Walls>(&mut app), 0, "{mirrors}");
+    }
+}
+
+/// Every kind of ground lies in one group, and so does every kind of wall. The rows of their
+/// tables are those of the shaders.
+#[test]
+fn the_rows_of_the_tables_are_those_of_the_shaders() {
+    use BindlessResourceType::{DataBuffer, SamplerFiltering, Texture2d, Texture2dArray};
+    let ground = include_str!("../../../assets/shaders/street_ground.wgsl");
+    assert!(ground.contains(&format!("kinds: array<GroundKind, {KINDS}>")));
+    let walls = include_str!("../../../assets/shaders/walls.wgsl");
+    for (shader, name, rows, kinds) in [
+        (
+            ground,
+            "GroundRow",
+            &[
+                "ground",
+                "streets",
+                "streets_sampler",
+                "stone",
+                "stone_sampler",
+                "relief",
+                "relief_sampler",
+            ][..],
+            vec![
+                DataBuffer,
+                Texture2d,
+                SamplerFiltering,
+                Texture2dArray,
+                SamplerFiltering,
+                Texture2dArray,
+                SamplerFiltering,
+            ],
+        ),
+        (
+            walls,
+            "WallRow",
+            &["walls", "weather", "weather_sampler"][..],
+            vec![DataBuffer, Texture2d, SamplerFiltering],
+        ),
+    ] {
+        let found = match name {
+            "GroundRow" => rows_over::<GroundExtension>(),
+            _ => rows_over::<WallExtension>(),
+        };
+        assert!(found == kinds, "{name}: {found:?}");
+        let rows: String = rows
+            .iter()
+            .map(|row| format!("    {row}: u32,\n"))
+            .collect();
+        assert!(
+            shader.contains(&format!("struct {name} {{\n{rows}}}\n")),
+            "{rows}"
+        );
+        for binding in ["@binding(110) var<storage>", "@binding(111) var<storage>"] {
+            assert_eq!(shader.matches(binding).count(), 1, "{name}: {binding}");
+        }
+    }
 }
 
 /// The shader counts the kinds of ground as [`Laid`] does.
@@ -620,9 +1108,14 @@ fn the_shader_has_the_same_numbers() {
         ("FLAGS", Laid::Flags),
         ("CUT", Laid::Cut),
         ("DRESSED", Laid::Dressed),
+        ("WORKED", Laid::Worked),
+        ("INDOORS", Laid::Indoors),
     ] {
         let line = format!("const {name} = {}u;", kind as u8);
         assert!(shader.contains(&line), "{line}");
     }
+    // What `said` counts with.
+    let mask = include_str!("../../../scripts/gator/mask.py");
+    assert!(shader.contains("const EARTH = 0.2;") && mask.contains("\nEARTH = 0.2\n"));
     assert_eq!(Laid::Asked as u8, 0);
 }

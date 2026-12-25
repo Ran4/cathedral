@@ -3,9 +3,13 @@
 //! Validity (one rule for the whole workspace): non-empty, at most
 //! [`MAX_ID_CHARS`] Unicode scalar values, no control characters.
 
-use std::fmt;
+use std::{
+    cmp::Ordering,
+    fmt,
+    hash::{Hash, Hasher},
+};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::MAX_ID_CHARS;
 
@@ -39,19 +43,95 @@ pub fn is_valid_id(value: &str) -> bool {
     count > 0
 }
 
+/// So much of an id is kept as a number beside it.
+const HEAD_BYTES: usize = 8;
+
+/// The first bytes of an id as one number, the very first the most of it. Ids stand in the order
+/// of these numbers, and two that differ later on have the same one.
+fn head(text: &str) -> u64 {
+    let text = text.as_bytes();
+    let mut bytes = [0; HEAD_BYTES];
+    let len = text.len().min(HEAD_BYTES);
+    bytes[..len].copy_from_slice(&text[..len]);
+    u64::from_be_bytes(bytes)
+}
+
 macro_rules! id_newtype {
     ($name:ident, $what:literal) => {
         #[doc = concat!("Stable, opaque identity of ", $what, ".")]
-        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-        #[serde(transparent)]
-        pub struct $name(String);
+        ///
+        /// It is a text, and hashes, orders, prints and is saved as one. The maps of the world
+        /// are looked up by it hundreds of thousands of times a second, and most of a tick went
+        /// to comparing such texts, each in a place of its own in the memory
+        /// (`features/jamnare_bildrutor.md`). So it carries its beginning as a number, and
+        /// nearly every id is no longer than that.
+        #[derive(Clone)]
+        pub struct $name {
+            // A `String` would make it a third larger, and the city holds a great many.
+            text: Box<str>,
+            head: u64,
+        }
+
+        impl Ord for $name {
+            #[inline]
+            fn cmp(&self, other: &Self) -> Ordering {
+                self.head.cmp(&other.head).then_with(|| {
+                    let lengths = [self.text.len(), other.text.len()];
+                    if lengths.iter().all(|&length| length <= HEAD_BYTES) {
+                        lengths[0].cmp(&lengths[1])
+                    } else {
+                        self.text.cmp(&other.text)
+                    }
+                })
+            }
+        }
+
+        impl PartialOrd for $name {
+            #[inline]
+            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+
+        impl PartialEq for $name {
+            #[inline]
+            fn eq(&self, other: &Self) -> bool {
+                self.cmp(other).is_eq()
+            }
+        }
+
+        impl Eq for $name {}
+
+        impl Hash for $name {
+            fn hash<H: Hasher>(&self, state: &mut H) {
+                self.text.hash(state);
+            }
+        }
+
+        impl fmt::Debug for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.debug_tuple(stringify!($name)).field(&self.text).finish()
+            }
+        }
+
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                self.text.serialize(serializer)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                String::deserialize(deserializer).map(Self::from_raw)
+            }
+        }
 
         impl $name {
             /// Validating constructor — the only way untrusted input becomes an id.
             pub fn new(value: impl Into<String>) -> Result<Self, InvalidId> {
-                let value = value.into();
+                let value: String = value.into();
                 if is_valid_id(&value) {
-                    Ok(Self(value))
+                    Ok(Self::from_raw(value))
                 } else {
                     Err(InvalidId)
                 }
@@ -59,39 +139,43 @@ macro_rules! id_newtype {
 
             /// Build an id without validating. For seed data and tests only.
             pub fn from_raw(value: impl Into<String>) -> Self {
-                Self(value.into())
+                let text: String = value.into();
+                let head = head(&text);
+                let text = text.into_boxed_str();
+                Self { text, head }
             }
 
             pub fn as_str(&self) -> &str {
-                &self.0
+                &self.text
             }
 
             pub fn into_string(self) -> String {
-                self.0
+                self.text.into_string()
             }
 
             /// Whether this id (which may have come from serde, which is
             /// transparent and does not validate) is well-formed.
             pub fn is_valid(&self) -> bool {
-                is_valid_id(&self.0)
+                is_valid_id(&self.text)
             }
         }
 
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(&self.0)
+                f.write_str(&self.text)
             }
         }
 
         impl AsRef<str> for $name {
             fn as_ref(&self) -> &str {
-                &self.0
+                &self.text
             }
         }
 
+        // A map may be asked for the bare text, which orders and hashes in the same way.
         impl std::borrow::Borrow<str> for $name {
             fn borrow(&self) -> &str {
-                &self.0
+                &self.text
             }
         }
     };
@@ -170,5 +254,68 @@ mod tests {
         assert_eq!(ItemId::new("a".repeat(MAX_ID_CHARS + 1)), Err(InvalidId));
         // Length counts Unicode scalar values, not bytes (D11).
         assert!(ItemId::new("é".repeat(MAX_ID_CHARS)).is_ok());
+    }
+
+    /// The city goes through its maps in the order of the ids, throws its dice by their hashes
+    /// and saves some of them printed. All of that is as it is for the bare texts.
+    #[test]
+    fn an_id_orders_hashes_prints_and_is_saved_as_its_text() {
+        fn hash(of: impl Hash) -> u64 {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            of.hash(&mut hasher);
+            hasher.finish()
+        }
+        let texts = [
+            "",
+            "a",
+            "a\0",
+            "a\0b",
+            "a\0\0\0\0\0\0\0",
+            "a\0\0\0\0\0\0\0\0",
+            "b",
+            "k0fb1",
+            "p0011",
+            "p001",
+            "p00110",
+            "rbrde",
+            "player",
+            "abcdefg",
+            "abcdefgh",
+            "abcdefghi",
+            "abcdefghj",
+            "abcdefgi",
+            "abcdefgh\0",
+            "speech-12",
+            "speech-9",
+            "ö",
+            "öst",
+            "é",
+            "z\u{ffff}",
+        ];
+        assert_eq!(size_of::<ActorId>(), size_of::<String>());
+        for one in texts {
+            let id = ActorId::from_raw(one);
+            assert_eq!(format!("{id:?} {id}"), format!("ActorId({one:?}) {one}"));
+            assert_eq!(hash(&id), hash(one));
+            assert_eq!(id.clone().into_string(), one);
+            let saved = serde_json::to_string(&id).unwrap();
+            assert_eq!(saved, serde_json::to_string(one).unwrap());
+            assert_eq!(serde_json::from_str::<ActorId>(&saved).unwrap(), id);
+            for other in texts {
+                let than = ActorId::from_raw(other);
+                assert_eq!(id.cmp(&than), one.cmp(other), "{one:?} {other:?}");
+                assert_eq!(id == than, one == other, "{one:?} {other:?}");
+            }
+        }
+        let map: std::collections::BTreeMap<ActorId, usize> = (0..)
+            .zip(texts)
+            .map(|(n, text)| (ActorId::from_raw(text), n))
+            .collect();
+        for (n, text) in texts.into_iter().enumerate() {
+            assert_eq!(
+                (map.get(text), map[&ActorId::from_raw(text)]),
+                (Some(&n), n)
+            );
+        }
     }
 }

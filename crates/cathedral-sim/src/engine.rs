@@ -39,7 +39,8 @@ use crate::{
         TravelIntent,
     },
     checkpoint::{
-        CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
+        CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, EARLIER, RestoreError,
+        geometry_fingerprint,
     },
     clock::{Office, Weekday, WorldClock, stroke_times},
     custody,
@@ -795,6 +796,9 @@ pub struct ActorMotion {
 pub struct LampView {
     pub position_m: Vec3,
     pub lit: bool,
+    /// The one of its square that is left dark tonight, for Saint Belwyn the Unlit. It is
+    /// so from the Lamplight bell to the Kindling, before anybody has come with the taper.
+    pub belwyn: bool,
     /// The square the post stands in, e.g. `"The Wickmarket"`.
     pub square: String,
 }
@@ -1664,6 +1668,7 @@ impl Engine {
         sight: Box<dyn Sight>,
         capabilities: Capabilities,
     ) -> Self {
+        let other_ground = checkpoint.is_of_other_ground(&config, &area_map);
         let EngineState {
             mut world,
             mut scheduler,
@@ -1700,6 +1705,9 @@ impl Engine {
         }
         world.shelters = config.shelters.clone();
         world.places.reindex();
+        if let Some(nav) = world.nav.clone().filter(|_| other_ground) {
+            round.stand_on_new_ground(&mut world, &nav);
+        }
         // Earlier saves can lack the derived stature, portrait group or
         // gait. Recover them from the saved sheet before the first snapshot.
         for actor in world.characters.values_mut() {
@@ -1838,11 +1846,16 @@ impl Checkpoint {
                 terraced: self.terraced,
             });
         }
-        let current = geometry_fingerprint(config.nav.as_deref(), area_map, &config.shelters);
-        if self.geometry != current {
+        if self.is_of_other_ground(config, area_map)
+            && !EARLIER.contains(&(self.terraced, self.geometry))
+        {
             return Err(RestoreError::Geometry);
         }
         self.whole(&config.player_id).map_err(RestoreError::Invalid)
+    }
+
+    fn is_of_other_ground(&self, config: &EngineConfig, area_map: &AreaMap) -> bool {
+        self.geometry != geometry_fingerprint(config.nav.as_deref(), area_map, &config.shelters)
     }
 
     fn whole(&self, player_id: &ActorId) -> Result<(), String> {
@@ -2359,7 +2372,8 @@ impl Engine {
                 self.conversation.forget(&departed);
             }
             // The lamp channel (M7): republish the set exactly when a lamp
-            // changed — the seed, a lighting, the dawn snuff.
+            // changed — the seed, the dusk's choice of the dark ones, a lighting,
+            // the dawn snuff.
             if self.round.lamp_revision() != self.lamp_revision_sent {
                 self.lamp_revision_sent = self.round.lamp_revision();
                 out.push(EngineMessage::Lamps {
@@ -2367,9 +2381,11 @@ impl Engine {
                         .round
                         .lamps()
                         .iter()
-                        .map(|lamp| LampView {
+                        .enumerate()
+                        .map(|(index, lamp)| LampView {
                             position_m: lamp.position,
                             lit: lamp.lit,
+                            belwyn: self.round.is_belwyns_lamp(index),
                             square: lamp.square.clone(),
                         })
                         .collect(),
@@ -2933,11 +2949,6 @@ impl Engine {
     /// The renderer hook (occlusion, NPC-eye frames). Plumbed, unconsumed.
     pub fn sight_mut(&mut self) -> &mut dyn Sight {
         self.sight.as_mut()
-    }
-
-    /// Owned by the engine so P6's router can reach it without a re-plumb.
-    pub fn transcription_mut(&mut self) -> &mut dyn Transcription {
-        self.transcription.as_mut()
     }
 
     /// Stop submitting new turns. An in-flight result is still applied.
@@ -4167,6 +4178,8 @@ impl Engine {
             ) {
                 moved_ids.insert(id);
             }
+            self.round
+                .pull_wagons(&self.world, stage, MOVEMENT_TICK_SECONDS);
             dogs_moved |= crate::dogs::step_with_carrier(
                 &mut self.world.dogs,
                 MOVEMENT_TICK_SECONDS,
@@ -4206,6 +4219,11 @@ impl Engine {
                 &mut moved_ids,
             );
             self.round.face_seated_work(
+                &mut self.world,
+                MOVEMENT_TICK_SECONDS * slices as f64,
+                &mut moved_ids,
+            );
+            self.round.face_ox_room(
                 &mut self.world,
                 MOVEMENT_TICK_SECONDS * slices as f64,
                 &mut moved_ids,
@@ -4566,7 +4584,7 @@ impl Engine {
                 Vec::new(),
             ));
         }
-        self.world.assert_invariants();
+        self.world.assert_carried(&[actor_id]);
         true
     }
 

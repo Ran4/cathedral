@@ -11,6 +11,7 @@ use crate::{
 use bevy::{asset::AssetPlugin, mesh::VertexAttributeValues, time::TimeUpdateStrategy};
 use cathedral_sim::{EngineMessage, round::home_doors::HomeRest};
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -38,6 +39,46 @@ fn each_evening_has_a_dark_stair_interval_and_a_gentle_snuff() {
     ] {
         assert_eq!(e.levels(minute), expected, "{minute}");
     }
+}
+
+/// The windows over the Cut stand in pairs. One of a pair is lit at dusk, and the other at bedtime,
+/// and every storey has a bright one.
+#[test]
+fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
+    let (mut pairs, mut high) = (0, 0);
+    for house in &crate::city::plan::load().buildings {
+        let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
+        fronts::glaze(&mut windows, &mut rooms, house);
+        let mut layout = Layout::default();
+        layout.record(house, 0.0, 0.0, &windows);
+        let Some(bays) = layout.buildings.get(&house.id) else {
+            continue;
+        };
+        let candles = bays.iter().flat_map(|bay| [bay.downstairs, bay.upstairs]);
+        let mut candles: Vec<_> = candles.flatten().collect();
+        candles.sort_unstable();
+        let panes: Vec<_> = (1..=windows.positions.len() / 4).collect();
+        assert_eq!(candles, panes, "{}", house.id);
+        let middles = windows.positions.chunks_exact(4);
+        let middles = middles.map(|pane| (Vec3::from(pane[0]) + Vec3::from(pane[2])) * 0.5);
+        // The house between Cinder Row and the Needle has storeys over both.
+        let rows: BTreeSet<_> = middles
+            .map(|at| {
+                let storey = (at.y / BUILDING_FLOOR_HEIGHT).floor() as i32;
+                (storey, fronts::over_the_street(&house.id, at.xz()))
+            })
+            .collect();
+        let bright = bays.iter().filter(|bay| bay.gain == 1.0).count();
+        assert_eq!(bright, rows.len(), "{}", house.id);
+        let storeys: BTreeSet<_> = rows.iter().map(|(storey, _)| storey).collect();
+        high += usize::from(storeys.len() > 1);
+        // Only from the lowest row does the light reach the street.
+        let low = |pane: &Pane| pane.at.y < 2.0 * BUILDING_FLOOR_HEIGHT;
+        assert!(layout.street.iter().all(low), "{}", house.id);
+        assert!(bays.iter().all(|bay| bay.downstairs.is_some()));
+        pairs += bays.iter().filter(|bay| bay.upstairs.is_some()).count();
+    }
+    assert!(pairs > 60 && high > 10, "{pairs} pairs, {high} high fronts");
 }
 
 // Use the local host with its ordinary clock, cast, case, movement slices
@@ -229,7 +270,13 @@ fn aperture_centres(app: &mut App) -> Vec<Vec3> {
             }
         }
     }
-    assert!(indices[1..].iter().all(|&count| count == [6, 30]));
+    // Behind the last ones there is a real room (`hungry_ox.rs`).
+    let late = &candles.layout.late;
+    for (slot, &count) in indices.iter().enumerate().skip(1) {
+        let shell = if late.contains(&slot) { 0 } else { 30 };
+        assert_eq!(count, [6, shell], "{slot}");
+    }
+    assert_eq!(late[..], [indices.len() - 2, indices.len() - 1]);
     centres
 }
 
@@ -344,6 +391,75 @@ fn generated_housemates_share_a_real_door_but_keep_their_own_hours() {
     assert!(candles.samples[1..].iter().all(|&s| s == 0.));
 }
 
+/// The most gables beside each other over a street with fronts without a light to it.
+fn darkest(candles: &Candles) -> usize {
+    let mut most = 0;
+    for row in fronts::rows() {
+        let mut dark = 0;
+        for home in row {
+            let bays = candles.layout.buildings[home.house].iter();
+            let mut panes = bays
+                .filter(|bay| bay.front == Some(home.edge))
+                .filter_map(|bay| bay.downstairs);
+            dark += home.gables;
+            if panes.any(|slot| candles.samples[slot] > 0.5) {
+                dark = 0;
+            }
+            most = most.max(dark);
+        }
+    }
+    most
+}
+
+/// With the shipped cast and with a crowd: at eight in the evening some front is always lit.
+#[test]
+fn the_cut_is_never_dark_for_three_gables() {
+    for extra in [0, 1000] {
+        let mut app = opening(extra, None);
+        let mut candles = app.world_mut().remove_resource::<Candles>().unwrap();
+        let engine = app.world().non_send::<LocalEngine>();
+        let town = engine.world();
+        let mut clock = *app.world().resource::<WorldClockState>();
+        clock.fraction = 20.0 / 24.0;
+        candles.project(town, true, Some(&clock));
+        let found = darkest(&candles);
+        println!(
+            "CANDLES extra={extra} clerks={} dark={found}",
+            candles.clerks.len()
+        );
+        assert!(found < DARK_GABLES, "{extra}: {found} dark gables");
+        // Control: without those who sit late there are too many.
+        candles.clerks.clear();
+        candles.last = None;
+        candles.project(town, false, Some(&clock));
+        assert!(darkest(&candles) >= DARK_GABLES, "{extra}");
+    }
+}
+
+/// Somebody who lives in the house and has a light only to the yard leaves the street dark.
+#[test]
+fn a_light_to_the_yard_does_not_count_over_the_cut() {
+    let mut layout = Layout::default();
+    let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
+    for house in &crate::city::plan::load().buildings {
+        fronts::glaze(&mut windows, &mut rooms, house);
+        layout.record(house, 0.0, 0.0, &windows);
+    }
+    let home = |rooms| [Household { seed: 0, rooms }];
+    let nobody = layout.clerks(&[]).len();
+    // Eleven of them over the Cut, ten, eleven and eight over the streets in the east, and one on
+    // each side of Cinder Row. In the Needle there are not three gables in a row.
+    assert_eq!(nobody, 11 + 10 + 11 + 8 + 2);
+    let yard = Bay {
+        downstairs: Some(usize::MAX),
+        ..default()
+    };
+    assert_eq!(layout.clerks(&home(vec![yard])).len(), nobody);
+    // Control: with a light in every front nobody has to sit late.
+    let fronts = layout.buildings.values().flatten().copied().collect();
+    assert_eq!(layout.clerks(&home(fronts)).len(), 0);
+}
+
 /// Only an explicitly requested evidence run writes checkpoints. Require
 /// an empty private input directory and never use a player's save path.
 fn evidence() -> Option<PathBuf> {
@@ -362,6 +478,55 @@ fn evidence() -> Option<PathBuf> {
 
 fn lights(app: &App) -> &Candles {
     app.world().resource::<Candles>()
+}
+
+/// The light of every window but those that are always lit.
+fn homes(candles: &Candles) -> &[f32] {
+    &candles.samples[1..candles.samples.len() - candles.layout.late.len()]
+}
+
+/// The Hungry Ox shows no light by day. As it gets dark both its windows shine, until the morning,
+/// and throw their light on the street.
+#[test]
+fn the_windows_of_the_inn_shine_all_night() {
+    let [mut glass, mut frames] = [MeshData::default(), MeshData::default()];
+    crate::city::hungry_ox::glaze(&mut glass, &mut frames, None, [1.0; 3]);
+    let mut layout = Layout::default();
+    layout.keep_lit(&glass);
+    assert_eq!(layout.late, [1, 2]);
+    let mut candles = Candles {
+        samples: vec![0.0; layout.panes + 1],
+        layout,
+        lit: Vec::new(),
+        households: Vec::new(),
+        clerks: Vec::new(),
+        census: None,
+        buffer: Handle::default(),
+        last: None,
+    };
+    let clock = cathedral_sim::WorldClock::new(86_400.0, Office::HighWick, 2, 0.05);
+    for (hour, lit) in [
+        (12.0, 0.0),
+        (16.9, 0.0),
+        (20.0, LATE),
+        (23.5, LATE),
+        (28.0, LATE),
+        (31.0, 0.0),
+    ] {
+        let now = (hour - 12.0) * 3_600.0;
+        candles.project(
+            None,
+            false,
+            Some(&WorldClockState {
+                present: true,
+                fraction: clock.at(now).fraction,
+                brightness: clock.brightness(now),
+                ..default()
+            }),
+        );
+        assert_eq!(candles.samples[1..], [lit; 2], "{hour}");
+        assert_eq!(candles.lit.len(), if lit > 0.0 { 2 } else { 0 }, "{hour}");
+    }
 }
 
 // Extraction takes the bytes. A new light has to reach the *existing*
@@ -491,14 +656,40 @@ fn fabric_way_on_the_shipped_clock() {
                 let occupied = candles
                     .households
                     .iter()
+                    .chain(&candles.clerks)
                     .flat_map(|h| &h.rooms)
                     .filter_map(|b| b.downstairs)
                     .collect::<Vec<_>>();
                 assert!(occupied.iter().all(|&i| candles.samples[i] > 0.));
                 assert_eq!(
-                    candles.samples[1..].iter().filter(|&&s| s > 0.).count(),
+                    homes(candles).iter().filter(|&&s| s > 0.).count(),
                     occupied.len()
                 );
+                // Somebody lives in ten of the 26 houses with a front over the Cut, and somebody
+                // sits late in six more. Each of them has a light over the street, and one above
+                // the lowest row as well, but for the four fronts with a single storey.
+                let homes = &candles.layout.buildings;
+                let burns = |id: &str, above: f32| {
+                    let panes = homes[id].iter().filter_map(|bay| bay.downstairs);
+                    let mut panes = panes.filter(|&i| candles.samples[i] > 0.5);
+                    panes.any(|i| {
+                        let at = centres[i];
+                        at.y > above && fronts::over_the_street(id, at.xz()).is_some()
+                    })
+                };
+                // The two sides of the Cut are the first two rows.
+                let rows = &fronts::rows()[..2];
+                let sits_late = |home: &&fronts::Home| {
+                    let mut clerks = candles.clerks.iter();
+                    clerks.any(|clerk| clerk.seed == stable_hash(home.house))
+                };
+                assert_eq!(rows.iter().flatten().filter(sits_late).count(), 6);
+                let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT].map(|above| {
+                    let homes = rows.iter().flatten();
+                    homes.filter(|home| burns(home.house, above)).count()
+                });
+                assert_eq!(lit, [16, 12]);
+                assert!(darkest(candles) < DARK_GABLES);
                 take_upload(&mut app, &buffer);
             }
             1169 => assert!(down > 0.89 && sample(wick)[1] > 0.89),
@@ -507,12 +698,17 @@ fn fabric_way_on_the_shipped_clock() {
                 assert!(arrival.is_some());
                 stairs = take_upload(&mut app, &buffer);
             }
-            1313 => assert!(up > 0.89),            // 21:30
+            1313 => {
+                assert!(up > 0.89); // 21:30
+                let late = candles.clerks.iter().flat_map(|clerk| &clerk.rooms);
+                let mut late = late.filter_map(|bay| bay.downstairs);
+                assert!(late.all(|i| candles.samples[i] == 0.), "they are not home");
+            }
             1413 => assert!(up > 0. && up < 0.89), // 21:46
             1594 => {
                 assert_eq!(clock.brightness, 0.05);
                 assert!(candles.samples[0] < 0.003);
-                assert!(candles.samples[1..].iter().all(|&s| s == 0.));
+                assert!(homes(candles).iter().all(|&s| s == 0.));
                 take_upload(&mut app, &buffer);
             }
             _ => {}

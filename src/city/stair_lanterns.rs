@@ -10,7 +10,10 @@ use std::ops::RangeInclusive;
 use bevy::prelude::*;
 use cathedral_sim::terrain::{self, Stair};
 
-use super::CityMaterials;
+use super::{
+    CityMaterials,
+    street_lantern::{self, GLOW, Ring},
+};
 use crate::smart_actors::WorldClockState;
 
 /// A flight that climbs so far has lanterns, and so has a lower one that goes on from it.
@@ -33,7 +36,16 @@ const RANGE_M: f32 = 10.0;
 /// From the head of the post to the middle of the glass. Any nearer, and the stone under it
 /// would be white.
 const FLAME_M: f32 = 1.2;
-const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
+/// The iron from there up to the lantern.
+const POST: [Ring; 7] = [
+    [0.075, -0.02],
+    [0.075, 0.04],
+    [0.045, 0.09],
+    [0.032, 0.18],
+    [0.03, 0.88],
+    [0.046, 0.92],
+    [0.045, 0.965],
+];
 
 #[derive(Component)]
 struct Lantern;
@@ -105,25 +117,19 @@ pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     palette: &mut Assets<StandardMaterial>,
+    pictures: &AssetServer,
     materials: &CityMaterials,
     posts: &[Vec3],
 ) {
     let glass = palette.add(StandardMaterial {
         // Panes of horn, dull by day.
-        base_color: Color::srgb(0.55, 0.47, 0.33),
+        base_color_texture: Some(pictures.add(street_lantern::horn())),
+        emissive_texture: Some(pictures.add(street_lantern::flame())),
         perceptual_roughness: 0.4,
         ..default()
     });
-    let mut iron = Cylinder::new(0.035, 1.06)
-        .mesh()
-        .resolution(8)
-        .build()
-        .translated_by(Vec3::Y * 0.51);
-    let cap = Cuboid::new(0.36, 0.05, 0.36).mesh().build();
-    iron.merge(&cap.translated_by(Vec3::Y * (FLAME_M + 0.19)))
-        .expect("two solids with the same attributes");
-    let iron = meshes.add(iron);
-    let panes = meshes.add(Cuboid::new(0.28, 0.33, 0.28));
+    let iron = meshes.add(street_lantern::iron(&POST, FLAME_M));
+    let panes = meshes.add(street_lantern::panes());
     let places = places(posts, terrain::stairs());
     debug!("STAIR_LANTERNS {places:.1?}");
     for place in places {

@@ -1,4 +1,7 @@
-Status: 2026-12-24 · Skrivet på `vertical/t10-gator`, med prov. Inget är byggt eller sett i spelet.
+Status: 2026-12-24 · I develop sedan 39, med rättningar i 40. Sett i spelet i båda städerna.
+Terrassernas sten, den ljusare marken i skugga, stenarna som griper in i varandra vid gatans kant och de
+starkare färgerna på vart femte hus finns i develop sedan 42 och är sedda i spelet.
+Farten mäts natten till 2026-12-25.
 
 # M12 · Gator och puts
 
@@ -31,16 +34,29 @@ görs av `scripts/gator/mask.py` ur planen, dörrarna och terrassernas murar:
 | Gårdar mer än 5,5–9 m från en gata, utanför stadsmuren | jord |
 | Gatorna innanför stadsmuren | sten i mitten, jord på sidorna |
 
+Där gatsten möter hällar är den högsta stenen av de två hel, så att de griper in i varandra upp till
+en halv meter på var sida om nätets raka kant. Grundtonerna för gata, gård och torg står i shadern, och
+gatans går över i gårdens tvärs över kanten.
+
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
-väggfoten. Pölar står i rännstenen
-och blir fler när det regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
+väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står i den och blir fler när det
+regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
 samma värden som `weather/materials.rs` räknar fram för dagens gatsten och hällar.
+
+Mark i skugga var det mörkaste i staden, 22 till 24 av 255 (leverans 665). På dagen ger marken därför
+tillbaka dubbelt så mycket av skuggans ljus, och lite till där den är fuktig. Stenens egen färg sänks så
+mycket att mark i solen är som förut. Golv inomhus ändras inte.
+
+På natten gäller det bara jord och lera, och The Cuts gamla hällar, som låg på 4 och 10 av 255 i månskugga
+(leverans 706). Där ger marken tillbaka så mycket av skuggans ljus som om den vore av en bestämd ljushet
+(`DARK_EARTH` och `DARK_SLABS` i `street_ground.wgsl`), vilken färg den än har. Färgen sänks inte, för då
+skulle lyktorna lysa sämre på marken. Annan sten är som den var.
 
 ## Putsen och timret
 
 * **En ton per hus** ur husets id: gammal vit kalk, grädde, ockra, grå kalk, umbra, tegeldamm, sot
-  och grön jord. Listan står i `src/city/gator.rs`. Ungefär var tredje hus är omskött: ljusare
-  och nästan helt.
+  och grön jord. Listan står i `src/city/gator.rs`. Ockra, tegel och grönt är de starka, på vart
+  femte putsat hus. Ungefär var tredje hus är omskött: ljusare och nästan helt.
 * **Väder på väggen** (`assets/shaders/walls.wgsl`): puts som släppt eller lagats, rinnmärken under
   fönster och takfot, stänk från gatan. Putsen släpper mest nedtill och där vatten rinner. Hur
   mycket beror på husets ålder, också ur dess id.
@@ -48,10 +64,91 @@ samma värden som `weather/materials.rs` räknar fram för dagens gatsten och h�
 * **Taken** får sex toner, sot, mossa på de gamla och nylagda pannor här och där. Skiffern är
   gråare än förut.
 
+## Terrasserna
+
+I staden som klättrar har murarna, trapporna och räckena samma väder som husen:
+
+* **Krön och trappor** är huggen sten. Varje hörn vet hur långt det är till stenens kanter (`edges` i
+  `src/city/gator.rs`), så fogarna är mörka, kanterna rundade och nötta, och stolparna murade i skift om
+  drygt tre decimeter. Varje krönsten har sin egen ton, med rinnmärken på sidorna och lav på toppen.
+* **I trappor** ligger smutsen där plansteget möter nästa steg. Nerifrån är det den man skiljer stegen
+  åt på. Kantstenar i gatan och stolparnas fötter är mörka av fötter.
+* **Murarna** får stänk och smuts efter höjden över gatan på sin egen sida.
+* **Räckena** är grå ek som husens timmer.
+
 ## Gränser
 
 Inga höjder, noder, dörrar, kollisioner eller personer ändras, och `navigation.json` rörs inte. Båda
 städerna. Inga nya ritanrop per hus, och högst 0,3 ms mer per bildruta i hela staden.
+
+## Farten
+
+Natten till 2026-12-25 kostade 39 omkring 1,2 ms mer per bildruta än 38, och en spak visade att markens,
+väggarnas och hällarnas egna material var orsaken (leveranser 739 och 742). Renderaren arbetar i varje
+bildruta en gång för varje sats av nät, och två material utan `#[bindless]` hamnar aldrig i samma sats.
+Två saker är ändrade, och ingen av dem ska synas:
+
+* **En grupp per sort.** `Ground`, `Walls` och Ilvanes `Flags` är bindless: 26 grupper blir 3. Sorterna är
+  `Over<E>` i `src/materials.rs`, ett skal runt `ExtendedMaterial`. Det vänder ordningen på två tabeller,
+  för annars läcker Bevy 0.19 minne varje gång vädret ändrar ett sådant material. Titta där vid byte av Bevy.
+* **Färre material.** Markens tio skiljer bara i tal, så talen ligger i en tabell i ett enda material och
+  nätets `MeshTag` säger vilken rad som gäller. Väggar som är lika i allt delar material. 26 material blir 13.
+
+`CATHEDRAL_OWN_GROUPS=1` och `CATHEDRAL_OWN_MATERIALS=1` tar tillbaka var sin del i samma program, bara
+för mätning. `CATHEDRAL_PLAIN_MATERIALS=1` ger staden dess vanliga material och är golvet att jämföra med.
+Mätt i 45 (leverans 754): 0,65–0,81 ms tillbaka, allt av den gemensamma gruppen. Kvar till golvet var
+0,45–0,79 ms. Kortets tid var densamma i alla lägen, så det är inte skuggaren som kostar.
+
+* **En hörnlayout.** En sats är en pipeline, ett block av nätminnet och, utom i skuggorna, en grupp.
+  Pipelinen följer sorten och vad nätets hörn talar om, i varje vy, också i solens fyra skuggor och en
+  lyktas sex. Marken i staden som klättrar hade två layouter (tre med golvet vid Old Sluice), väggarna två
+  och stadens vanliga nät två. Nu talar mark och väggar alltid om läge, riktning, två bildlägen och färg,
+  och de vanliga näten har alltid färg (`in_one_layout`, `painted`). Det som läggs till är vad
+  skuggaren ändå antog. `CATHEDRAL_OWN_LAYOUTS=1` tar tillbaka det.
+
+* **Kläderna i en grupp.** Figurernas sexton klädmaterial är lagda genom `Over<E>` som gatorna
+  (`Dyed` i `src/smart_actors/body/figures.rs`). Var sin grupp var 16 till 17 satser i vart och ett av
+  huvudpasset och förpasset, och nu är det två eller tre (leverans 768, räknat ur koden).
+  `CATHEDRAL_OWN_CLOTHES=1` tar tillbaka det. Vinsten i 778 är osäker åt båda
+  hållen, för folkets skuggor kan ha saknats i en del av varven (leverans 793).
+
+* **Tangenter bara under reliefer.** Packfilerna i `assets/places` har tangenter i alla nät.
+  `src/city/tangents.rs` tar bort dem där materialet inte har någon normalkarta, så att näten delar satser
+  med stadens vanliga. En fälla: Bevys skuggare vänder normalen på baksidan av ett `double_sided` material
+  bara när nätet saknar tangenter. Sådana material får därför en kopia med `double_sided: false`, som
+  följer regnet. `CATHEDRAL_ALL_TANGENTS=1` tar tillbaka det.
+
+De tre senaste är mätta tillsammans i 46 (leverans 778): satserna blev 54 i stället för 96 i förpasset och
+huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med hörnen, 8,85 miljoner mot
+6,99 i vart och ett av de två passen på Wickmarket.
+
+* **En enkel form på håll.** `src/city/afar.rs` går igenom staden en gång när allt är byggt. Varje nät på
+  minst 400 trianglar i stadens vanliga material, och terrassernas räcken, får en form till utan det som är
+  för litet för att synas. De byter över 20 m, och då är ingen del av nätet närmare än 120 m. Varje sak i
+  nätet förenklas för sig, längs sina egna axlar: hörn inom 25 cm blir ett, som står kvar där det stod, och
+  ytor smalare än 10 cm faller bort om de inte ligger sida vid sida som brädorna i en vägg. Det som är
+  bredare än 3 m åt två håll rörs inte. Skuggorna följer med, för Bevy låter solens kartor gå efter kamerans
+  avstånd. Husväggarna, taken, Lanthorn och glaset är som förut. Den som gör en egen enkel form för nära håll
+  frågar `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt, och
+  `=2` bara de två punkterna härefter.
+  **En fälla i Bevy 0.19:** det som har ett `VisibilityRange` kan tappa skuggan från solen en hel körning, för
+  renderaren kan mäta avståndet från fel vy (`bevy_render/src/view/mod.rs`, `lod_view_world_position`; leverans
+  793). Med den här regeln har nästan alla stora nät i staden ett sådant avstånd, inte bara folket. Den behöver
+  därför rättningen av det felet i samma bygge.
+* **Marken i större stycken.** Den är skuren i rutor på två meter också där den är plan. Bortom 120 m slås de
+  ihop där marken flyttar sig högst 1,5 cm (`src/city/afar/thin.rs`). Mer går inte: jorden, gårdarna och
+  gatorna ligger bara 4 till 6 cm över varandra. Hörnen längs kanten av varje nät står kvar, så att det inte
+  blir någon springa mot gatan eller grannrutan. Bytet är skarpt.
+* **Husens snickerier säger själva vad som är smått.** Det som ritas i `MeshData::finely` finns inte på håll:
+  spröjsarna och de vågräta smygarna i ett fönster, allt utom framsidan av bräderna över och under det,
+  sidorna på korsvirket, och allt utom utsidan av en fönsterlucka. Ett fönster går från 36 trianglar till 6
+  utöver glaset. De två lodräta smygarna är kvar, för utan dem ser man från sidan in i det ihåliga huset. En
+  lucka som öppnas vid ett gripande syns bara röra sig på nära håll.
+
+Inget av de tre är byggt eller mätt än.
+
+Med `CATHEDRAL_PERF` skriver loggen var femte sekund en rad som börjar med `[sets]`: hur många satser
+renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.
 
 ## Att se på det utan att bygga
 
@@ -61,8 +158,14 @@ städerna. Inga nya ritanrop per hus, och högst 0,3 ms mer per bildruta i hela 
     uv run --script scripts/gator/mask.py --png KATALOG
     LP_NUM_THREADS=2 uv run --script scripts/gator/look.py UT --tex KATALOG T08 T14
 
+Den ritar staden som klättrar, eller den platta med `--city level`. Murar, krön, räcken, trappor, socklar
+och mark räknar `scripts/gator/terraces.py` ut på samma sätt som spelets kod. Det tar tre minuter första
+gången och sparas som `terraces.npz` bland bilderna. Ändras murarna, trapporna eller marken: ta bort den
+filen, och kör `uv run --no-project --with numpy python scripts/gator/terraces.py`, som jämför med
+tabellerna i `scripts/terrain`. Skuggans ljus är inställt efter en spelbild av gränden vid Ilvane.
+
 ## Prov
 
 `src/city/gator/tests.rs`: grannar skiljer sig, regnet rinner under varje fönster utan att väggen
-får hål, varje vägg i båda städerna vet sin höjd över gatan, ådringen följer virket, kartorna
-stämmer med gator, dörrar och hus, och materialen följer regn och natt.
+får hål, varje vägg i båda städerna vet sin höjd över gatan, varje huggen sten vet sina kanter, ådringen
+följer virket, kartorna stämmer med gator, dörrar och hus, och materialen följer regn och natt.

@@ -2,7 +2,7 @@
 //! stride, breathing, build and stature affect the arms and child together.
 //! No head transform is read or written by this layer.
 use super::*;
-use crate::smart_actors::SmartActorSet;
+use crate::smart_actors::{SmartActorSet, forms};
 
 mod cloth;
 #[cfg(test)]
@@ -32,17 +32,21 @@ pub(in crate::smart_actors) fn runner_top(p: Vec3) -> f32 {
 
 pub(super) struct ChapelAssets {
     swaddle: Handle<Mesh>,
-    wimple: Handle<Mesh>,
+    child: Handle<StandardMaterial>,
     stole: Handle<Mesh>,
     palms: [Handle<Mesh>; 2],
     linen: Handle<StandardMaterial>,
 }
 
 impl ChapelAssets {
-    pub(super) fn new(meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Self {
+    pub(super) fn new(
+        server: &AssetServer,
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Self {
         Self {
             swaddle: meshes.add(cloth::swaddle()),
-            wimple: meshes.add(cloth::wimple()),
+            child: materials.add(forms::stuff(Some(server))),
             stole: meshes.add(cloth::stole()),
             palms: [-1.0, 1.0].map(|side| meshes.add(cloth::palm(side))),
             linen: materials.add(StandardMaterial {
@@ -97,16 +101,9 @@ pub(super) fn dress(
     let child = part(
         "Swaddled child",
         &kit.swaddle,
-        &kit.linen,
+        &kit.child,
         bundle(0.0),
         rig.torso,
-    );
-    let wimple = part(
-        "Linen wimple",
-        &kit.wimple,
-        &assets.coif_material,
-        Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
-        rig.head,
     );
     let stole = (appearance.outfit == OutfitClass::Cleric).then(|| {
         part(
@@ -117,6 +114,22 @@ pub(super) fn dress(
             rig.torso,
         )
     });
+    // Open, as many women wear it in the street. One drawn under the chin would lie across the
+    // priest's stole. The hem of this one sinks a little into her cape.
+    let hat = heads::Hat::Veil;
+    let wimple = commands
+        .spawn((
+            Name::new("Linen wimple"),
+            hat,
+            Mesh3d(assets.heads.hat(hat, false).clone()),
+            MeshMaterial3d(assets.figures.hat_material(hat)),
+            figures::hat_dye(hat, appearance),
+            Transform::from_xyz(0.0, HEAD_CENTER_ABOVE_NECK, 0.0),
+            Visibility::Hidden,
+            fade.clone(),
+            ChildOf(rig.head),
+        ))
+        .id();
     commands.entity(root).insert(Cradle {
         child,
         palms: [rig.left_palm, rig.right_palm],
@@ -190,6 +203,7 @@ fn cradle(
     mut parts: Query<&mut Transform, Without<ActorView>>,
     mut visible: Query<&mut Visibility>,
     mut meshes: Query<&mut Mesh3d>,
+    mut heads: Query<&mut heads::HeadForm>,
 ) {
     for (id, rig, mut kit, mut pose) in &mut women {
         let lift = inbox.0.get(id).and_then(|sample| sample.swaddle_lift);
@@ -219,6 +233,11 @@ fn cradle(
                         Visibility::Hidden
                     };
                 }
+            }
+            // Her hair lies flat under the linen.
+            if let (Ok(mut form), Ok(mut mesh)) = (heads.get_mut(rig.head), meshes.get_mut(rig.head)) {
+                form.covered = kit.worn || rig.headgear.is_some();
+                mesh.0 = assets.heads.mesh(*form);
             }
             if let Some(hat) = rig.headgear
                 && let Ok(mut vis) = visible.get_mut(hat)

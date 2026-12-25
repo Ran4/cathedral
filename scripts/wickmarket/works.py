@@ -5,7 +5,8 @@ Metres, Y up. The plan counts from the middle of the square, `PLACE`.
 """
 import os
 import sys
-from math import atan2, ceil, cos, degrees, hypot, pi, sin
+from functools import wraps
+from math import acos, atan2, ceil, cos, degrees, hypot, pi, sin
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,9 @@ TALLOW = vec(0.66, 0.57, 0.38)
 HONEY = vec(0.50, 0.25, 0.06)
 HEMP = vec(0.74, 0.58, 0.38)
 IRON = vec(1.3, 1.15, 1.05)
+# How far a simple form may stand off from the fine one, where it is round. From twelve metres it is
+# about a pixel.
+COARSE = 0.018
 
 
 def at(x, z, turn=0.0, y=0.0):
@@ -50,11 +54,60 @@ def cut_under(points, top):
     return out
 
 
-class Works(Kit):
-    TILES = dict(oak=2.0, plaster=3.0, stone=1.6, rubble=5.0, tile=1.6, cloth=2.0, wicker=0.8, wax=1.0, rope=0.6, iron=1.0, pane=1.0, lit=1.0, glow=1.0, spill=1.0)
+class Marked(Batch):
+    """It also knows which piece of ware each corner belongs to. That is 0 for the houses."""
 
-    def __init__(self, seed):
+    def __init__(self, tile, kit):
+        super().__init__(tile)
+        self.kit, self.w = kit, []
+
+    def face(self, *a, **more):
+        super().face(*a, **more)
+        self.w += [self.kit.piece] * (len(self.p) - len(self.w))
+
+    def cut(self, corners, faces):
+        """Take back what has been made since there were so many."""
+        for all_ in (self.p, self.n, self.uv, self.c, self.w):
+            del all_[corners:]
+        del self.i[faces:]
+
+    def arrays(self):
+        return dict(super().arrays(), w=np.array(self.w, np.int32))
+
+
+def ware(make):
+    """One piece of what is sold or used on the square. It is drawn in a simple form from afar. Where that
+    is asked for the piece is made twice, so that the dice fall for the next one as they always did."""
+
+    @wraps(make)
+    def made(self, *a, **more):
+        if self.piece:
+            return make(self, *a, **more)
+        self.pieces += 1
+        self.piece = self.pieces
+        before, had = self.r.bit_generator.state, {n: (len(b.p), len(b.i)) for n, b in self.batches.items()}
+        make(self, *a, **more)
+        if self.simple:
+            after = self.r.bit_generator.state
+            for n, b in self.batches.items():
+                b.cut(*had[n])
+            self.r.bit_generator.state, self.far = before, True
+            make(self, *a, **more)
+            self.r.bit_generator.state, self.far = after, False
+        self.piece = 0
+
+    return made
+
+
+class Works(Kit):
+    TILES = dict(oak=2.0, plaster=3.0, stone=1.6, rubble=5.0, tile=1.6, cloth=2.0, wicker=0.8, wax=1.0, rope=0.6, iron=1.0, pane=1.0, lit=1.0, glow=1.0, spill=1.0, field=3.5)
+
+    def __init__(self, seed, simple=False):
         super().__init__(seed)
+        # Whether the wares are wanted in their simple form, whether one is being made so just now,
+        # and which one it is.
+        self.simple, self.far, self.piece, self.pieces = simple, False, 0, 0
+        self.batches = {name: Marked(batch.tile, self) for name, batch in self.batches.items()}
         self.lights = []
         self.flues = []
         self.wood = 1.0
@@ -63,9 +116,42 @@ class Works(Kit):
         """The oak of the houses is bleached. What is moved about and handled is darker: `wood` says how much."""
         super().tint(m, np.asarray(base, float) * (self.wood if m is self.oak else 1.0), spread)
 
-    def barrel(self, *a, **more):
-        old, self.wood = self.wood, 0.5
-        super().barrel(*a, **more)
+    def sides(self, r, n):
+        """How many sides something round has, that has `n` close by."""
+        if not self.far:
+            return n
+        return min(n, 3 if r < 0.02 else max(4, ceil(pi / acos(max(0.2, 1 - COARSE / r)))))
+
+    def lathe(self, m, f, rings, n=14, uv=1.0):
+        super().lathe(m, f, rings, self.sides(max(r for r, _ in rings), n), uv)
+
+    def pole(self, a, b, r, base, m=None, n=6, thin=0.85, ends=True, spread=0.14, seam=None):
+        super().pole(a, b, r, base, m, self.sides(r, n), thin, ends and not (self.far and r < 0.025), spread, seam)
+
+    def block(self, f, x, y, z, base=(1, 1, 1), chip=0.018, m=None, spread=0.10, worn=0.08, skip=""):
+        if self.far:
+            self.plain(m or self.stone, f, x, y, z, base, skip, spread)
+            self.r.random(42)  # What the edges and corners below ask for, so that the next one is the same.
+        else:
+            super().block(f, x, y, z, base, chip, m, spread, worn, skip)
+
+    @ware
+    def barrel(self, f, r, high, base=(0.8, 0.72, 0.6), full=None, solid=True):
+        """A tub with its hoops, `full` of something or empty. Those by the gate, where one stands close, are rounder."""
+        near = self.wood == 1.0
+        n, old, self.wood = 16 if near else 12, self.wood, 0.5
+        belly = lambda t: r * (0.93 + 0.09 * sin(pi * t))
+        self.tint(self.oak, base, 0.1)
+        brim = belly(1)
+        self.lathe(self.oak, f, [(belly(t), high * t) for t in np.linspace(0, 1, 3 if self.far else 6 if near else 4)] + [(brim - 0.035, high), (brim - 0.05, high * 0.8), (0.0, high * 0.8)], n)
+        for t in (0.13, 0.36, 0.86):
+            self.tint(self.iron, (1.6, 1.3, 1.1), 0.1)
+            self.lathe(self.iron, f, [(belly(t) + 0.009, high * t - 0.02), (belly(t) + 0.009, high * t + 0.02)], n)
+        if full is not None:
+            self.tint(self.wax, full, 0.03)
+            self.lathe(self.wax, f, [(r - 0.045, high * 0.86), (0.0, high * 0.87)], n)
+        if solid:
+            self.drum(f, r, (0, high))
         self.wood = old
 
     def light(self, p, reach, strong, fire=False):
@@ -75,7 +161,9 @@ class Works(Kit):
     def beam(self, a, b, wide, high, base, up=UP, chip=0.014, cut=0.0, **more):
         """High over the street nobody sees whether an edge is broken, and the shade is even."""
         low = min(a[1], b[1])
-        super().beam(a, b, wide, high, base, up, chip if low < 3.6 else 0, cut=cut if low < 5.0 else 2 * cut, **more)
+        chip = 0 if self.far or low >= 3.3 else chip
+        cut = 0 if self.far else cut if low < 5.0 else 2 * cut
+        super().beam(a, b, wide, high, base, up, chip, cut=cut, **more)
 
     def flue(self, p, size=1.0):
         """Where smoke comes out. Over a kettle it is less, and only steam."""
@@ -126,8 +214,9 @@ class Works(Kit):
                         continue
                 m.face([w.at(x, y, z) for x, y in q], w.z, [(x, -y) for x, y in q], tones=[tone(x, y) for x, y in q])
 
-    def window(self, w, x0, x1, y0, y1, lit=False, deep=0.10, shutters=False, base=OAK, lead=True):
-        """A casement in its frame. Some have a candle behind them in the evening."""
+    def window(self, w, x0, x1, y0, y1, lit=False, deep=0.10, shutters=False, base=OAK, lead=True, behind=0.0):
+        """A casement in its frame. Some have a candle behind them in the evening. The sides of the hole lie so far
+        `behind` the faces of the frame, where a wall has sides of its own to show."""
         r = self.r
         b = 0.085
         for a, c in (((x0 - b / 2, y0), (x0 - b / 2, y1)), ((x1 + b / 2, y0), (x1 + b / 2, y1))):
@@ -137,7 +226,8 @@ class Works(Kit):
         m = self.lit if lit else self.pane
         self.tint(m, (1, 1, 1), 0.10)
         m.quad(w.at(x0, y0, -deep), w.at(x1, y0, -deep), w.at(x1, y1, -deep), w.at(x0, y1, -deep), normal=w.z)
-        for a, c, way in (((x0, y0), (x0, y1), w.x), ((x1, y0), (x1, y1), -w.x), ((x0, y0), (x1, y0), w.y), ((x0, y1), (x1, y1), -w.y)):
+        e = behind
+        for a, c, way in (((x0 - e, y0), (x0 - e, y1), w.x), ((x1 + e, y0), (x1 + e, y1), -w.x), ((x0, y0 - e), (x1, y0 - e), w.y), ((x0, y1 + e), (x1, y1 + e), -w.y)):
             self.tint(self.oak, base * 0.7, 0.05)
             self.oak.quad(w.at(*a, -deep), w.at(*c, -deep), w.at(*c, 0.0), w.at(*a, 0.0), normal=way)
         parts = max(1, round((x1 - x0) / 0.5))
@@ -400,28 +490,39 @@ class Works(Kit):
         self.flue(f.at(x, y[1] + 0.45, z))
 
     def pier(self, f, wide, deep, y, base, soot=0.0):
-        """A pier of field stones, no two courses alike, mended here and there and black where hands and
-        smoke have been."""
-        r = self.r
-        foot = y[0]
-        k = 0
-        while foot < y[1] - 0.02:
-            high = min(r.uniform(0.17, 0.36), y[1] - foot)
-            if y[1] - foot - high < 0.1:
-                high = y[1] - foot
-            dark = 1 - soot * min(1.0, max(0.0, (foot - 0.3) / 2.2))
-            cut = r.uniform(0.32, 0.68)
-            a, b = (wide, deep) if k % 2 else (deep, wide)
-            for lo, hi in ((0.0, cut), (cut, 1.0)):
-                out = r.uniform(-0.015, 0.03, 3)
-                x = (-a / 2 + a * lo - (out[0] if lo == 0 else -0.006), -a / 2 + a * hi + (out[1] if hi == 1 else -0.006))
-                z = (-b / 2 - out[2], b / 2 + out[2])
-                x, z = (x, z) if k % 2 else (z, x)
-                warm = r.uniform(-0.06, 0.08)
-                self.block(f, x, (foot + 0.004, foot + high - 0.010), z, base * dark * r.uniform(0.70, 1.10) * vec(1 + warm, 1, 1 - warm), 0.022, spread=0.05, worn=0.25)
-            foot += high
-            k += 1
-        self.plain(self.stone, f, (-wide / 2 + 0.012, wide / 2 - 0.012), y, (-deep / 2 + 0.012, deep / 2 - 0.012), base * 0.62, skip="ud")
+        """A pier of the field stone that the houses stand on. Its faces are not quite flat, its corners are
+        worn off, and it is black where hands and smoke have been."""
+        m, seed = self.field, int(self.r.integers(1 << 30))
+        m.shift = self.r.uniform(0, 1, 2)
+        off = 0.04
+        ring, run = [], 0.0  # Places round it, with the way out of the wall and how far round they are.
+        for turn, long, back in ((0, wide, deep), (90, deep, wide), (180, wide, deep), (270, deep, wide)):
+            g = f.on(0, 0, 0, turn=turn)
+            n = max(2, round((long - 2 * off) / 0.2))
+            for k in range(n + 1):
+                ring.append((g, -long / 2 + off + (long - 2 * off) * k / n, back / 2, run + (long - 2 * off) * k / n))
+            run += long - 2 * off + off * 1.4
+        ring.append((*ring[0][:3], run))
+        ys = [y[0], *np.arange(-0.4, y[1] - 0.1, 0.19), y[1]] if y[0] < -0.6 else [*np.arange(y[0], y[1] - 0.1, 0.19), y[1]]
+
+        def spot(j, i):
+            g, x, z, u = ring[j]
+            p = g.at(x, ys[i], z)
+            return p + g.z * 0.030 * float(noise([p * 3.1], seed)[0]) + g.z * 0.012 * float(noise([p * 9.0], seed + 1)[0])
+
+        count = len(ring) - 1
+        grid = [[spot(j, i) for j in range(count)] for i in range(len(ys))]
+        at_ = lambda j, i: grid[min(max(i, 0), len(ys) - 1)][j % count]
+        lean = lambda j, i: unit(np.cross(at_(j + 1, i) - at_(j - 1, i), at_(j, i + 1) - at_(j, i - 1)))
+        dark = lambda i: 1 - soot * min(1.0, max(0.0, (ys[i] - 0.3) / 2.2))
+        for i in range(len(ys) - 1):
+            for j in range(count):
+                c = ((j, i), (j + 1, i), (j + 1, i + 1), (j, i + 1))
+                o = [lean(*q) for q in c]
+                out = ring[j][0].z + ring[(j + 1) % count][0].z
+                o = [q if q @ out > 0 else -q for q in o]
+                m.brush = np.asarray(base, float) * np.ones(3)
+                m.face([at_(*q) for q in c], out, [(ring[a][3], -ys[b]) for a, b in c], o, tones=[dark(b) for _, b in c])
 
     # Cloth.
 
@@ -468,35 +569,81 @@ class Works(Kit):
 
     # The trade.
 
-    def taper(self, p, long, r=0.013, base=WAX, n=4):
-        """A candle that hangs by its wick, thicker below."""
-        n = 3 if r < 0.0185 else n
+    @ware
+    def taper(self, p, long, r=0.013, base=WAX, n=4, fine=False):
+        """A candle that hangs by its wick. Each time that it was dipped the wax ran down, so it is thickest
+        just over its blunt end. A fine one is for where people stand beside it."""
+        x = self.r
+        if self.far:
+            # Three sides look as broad as a round one that is a little thinner.
+            n, fine, rings = 3, True, [(0.0, 0.45), (-long, 1.12)]
+        elif fine:
+            n = 7 if r > 0.026 else 6
+            rings = [(0.0, 0.28), (-0.05, 0.50), (-long * 0.55, 0.80), (-long + 1.4 * r, 1.0), (-long + 0.35 * r, 0.76)]
+            if x.random() < 0.4:  # The last drop has set on it.
+                rings += [(-long, 0.34), (-long - 1.1 * r, 0.32), (-long - 1.7 * r, 0.0)]
+            else:
+                rings.append((-long, 0.0))
+        else:
+            n = 4 if r < 0.0185 else 5
+            rings = [(0.0, 0.36), (-long + 1.2 * r, 1.0), (-long, 0.60)]
         m = self.wax
-        m.brush = base
-        ring = [(cos(2 * pi * k / n), sin(2 * pi * k / n)) for k in range(n)]
-        ys = ((0.0, 0.45), (-long * 0.93, 1.0), (-long, 0.25))
-        for (y0, a), (y1, b) in zip(ys, ys[1:]):
+        m.brush = np.asarray(base, float)
+        at_, turn = np.asarray(p, float), x.uniform(0, 2 * pi)
+        way = [vec(cos(2 * pi * k / n + turn), 0, sin(2 * pi * k / n + turn)) for k in range(n + 1)]
+        for (y0, a), (y1, b) in zip(rings, rings[1:]):
+            lift = UP * (b - a) * r / max(y0 - y1, 1e-6)  # The slope of the side, for the light.
             for k in range(n):
-                (c0, s0), (c1, s1) = ring[k], ring[(k + 1) % n]
-                q = [p + vec(c0 * a * r, y0, s0 * a * r), p + vec(c1 * a * r, y0, s1 * a * r), p + vec(c1 * b * r, y1, s1 * b * r), p + vec(c0 * b * r, y1, s0 * b * r)]
-                o = [vec(c0, 0.12, s0), vec(c1, 0.12, s1), vec(c1, 0.12, s1), vec(c0, 0.12, s0)]
+                q = [at_ + way[k] * a * r + UP * y0, at_ + way[k + 1] * a * r + UP * y0, at_ + way[k + 1] * b * r + UP * y1, at_ + way[k] * b * r + UP * y1]
+                o = [unit(way[k] + lift), unit(way[k + 1] + lift), unit(way[k + 1] + lift), unit(way[k] + lift)]
                 m.face(q, o[0] + o[1], [(0, 0)] * 4, o)
+        if not fine:
+            end = rings[-1]
+            m.face([at_ + way[k] * end[1] * r + UP * end[0] for k in range(n)], -UP, [(0, 0)] * n)
+        elif not self.far and x.random() < 0.35:  # A run that set on its side.
+            k, y = int(x.integers(n)), -long * x.uniform(0.25, 0.7)
+            side = at_ + way[k] * r * 0.72
+            self.pole(side + UP * y, side + UP * (y - x.uniform(0.05, 0.14)), r * 0.24, base, m, 5, 1.5, spread=0.03)
 
-    def broach(self, a, b, count, long=0.42, r=0.014, base=None, pairs=False):
+    def broach(self, a, b, count, long=0.42, r=0.014, base=None, fine=False):
         """A rod with candles on it."""
         a, b = np.asarray(a, float), np.asarray(b, float)
-        self.pole(a, b, 0.013, OAK, n=5, thin=1.0, ends=False)
+        self.rod(a, b)
         tone = (WAX if self.r.random() < 0.6 else TALLOW) if base is None else np.asarray(base)
         for k in range(count):
             t = (k + 0.5) / count
             p = a + (b - a) * t
-            self.taper(p - UP * 0.05, long * self.r.uniform(0.9, 1.08), r * self.r.uniform(0.85, 1.1), tone * self.r.uniform(0.86, 1.1))
+            self.taper(p - UP * 0.05, long * self.r.uniform(0.76, 1.1), r * self.r.uniform(0.82, 1.14), tone * self.r.uniform(0.86, 1.1), fine=fine)
 
-    def candle(self, f, r, high, lit=False, base=TALLOW):
+    @ware
+    def rod(self, a, b):
+        self.pole(a, b, 0.013, OAK, n=5, thin=1.0, ends=False)
+
+    @ware
+    def bundle(self, f, x, high, deep, tone):
+        """Nine tapers, tied and laid down on a counter."""
+        r = self.r
+        if self.far:
+            self.plain(self.wax, f, (x - 0.081, x + 0.081), (high, high + 0.066), (-deep * 0.31, deep * 0.3), tone, "d", 0.05)
+            return
+        for j in range(9):
+            a, y = (j % 5 - 2) * 0.032 + (0.016 if j > 4 else 0), 0.02 + 0.03 * (j > 4)
+            self.pole(f.at(x + a, high + y, -deep * 0.33 + r.uniform(0, 0.04)), f.at(x + a, high + y, deep * 0.3), 0.017, tone, self.wax, 4, 0.85, spread=0.05)
+
+    @ware
+    def fruit(self, f, tone):
+        """An apple or a root. It lies on `f`."""
+        self.tint(self.wax, tone, 0.25)
+        s = self.r.uniform(0.038, 0.05)
+        self.lathe(self.wax, f, [(s * 0.5, 0), (s, s * 0.9), (0, s * 1.8)], 6)
+
+    @ware
+    def candle(self, f, r, high, lit=False, base=TALLOW, n=7, wick=True):
         """A thick candle that stands, with its runs of wax."""
         self.tint(self.wax, base, 0.06)
-        self.lathe(self.wax, f, [(r * 1.2, 0), (r, 0.03), (r * 0.96, high), (0, high - 0.012)], 7)
-        self.pole(f.at(0, high - 0.02, 0), f.at(0, high + 0.025, 0), 0.003, (0.3, 0.3, 0.3), self.iron, 4, 1.0, ends=False)
+        self.lathe(self.wax, f, [(r, 0), (r, high), (0, high)] if self.far else [(r * 1.2, 0), (r, 0.03), (r * 0.96, high), (0, high - 0.012)], n)
+        if wick and not self.far:
+            self.pole(f.at(0, high - 0.02, 0), f.at(0, high + 0.025, 0), 0.003, (0.3, 0.3, 0.3), self.iron, 4, 1.0, ends=False)
         if lit:
             self.flame(f.on(0, high + 0.02, 0))
 
@@ -504,22 +651,33 @@ class Works(Kit):
         self.glow.brush = vec(1.0, 1.0, 1.0)
         self.lathe(self.glow, f, [(0.0, 0.0), (high * 0.18, high * 0.3), (0.0, high)], 5)
 
+    @ware
     def cake(self, f, r, high, base=WAX):
         """A round of wax as it left the pan."""
         self.tint(self.wax, base, 0.10)
-        self.lathe(self.wax, f, [(r * 0.97, 0), (r, high * 0.8), (r * 0.9, high), (0, high * 0.985)], 11 if r > 0.12 else 9)
+        if self.far:
+            self.lathe(self.wax, f, [(r, 0), (r, high * 0.92), (0, high)], 9)
+        elif r > 0.15:
+            self.lathe(self.wax, f, [(r * 0.98, 0), (r, high * 0.72), (r * 0.965, high * 0.90), (r * 0.86, high), (0, high * 0.985)], 14)
+        else:
+            self.lathe(self.wax, f, [(r * 0.98, 0), (r, high * 0.8), (r * 0.9, high), (0, high * 0.985)], 9 if r > 0.12 else 6)
 
+    @ware
     def pan(self, f, r, high, full=WAX, n=18, soot=1.0):
         """A wide pan or a deep kettle with wax in it."""
         self.tint(self.iron, IRON * soot, 0.08)
-        self.lathe(self.iron, f, [(r * 0.45, 0), (r * 0.8, high * 0.25), (r * 0.97, high * 0.7), (r, high), (r * 1.07, high + 0.01), (r * 1.05, high + 0.03), (r * 0.95, high + 0.02), (r * 0.9, high * 0.72)], n)
+        if self.far:
+            self.lathe(self.iron, f, [(r * 0.45, 0), (r * 0.8, high * 0.25), (r * 1.05, high + 0.02), (r * 0.9, high * 0.72)], n)
+        else:
+            self.lathe(self.iron, f, [(r * 0.45, 0), (r * 0.8, high * 0.25), (r * 0.97, high * 0.7), (r, high), (r * 1.07, high + 0.01), (r * 1.05, high + 0.03), (r * 0.95, high + 0.02), (r * 0.9, high * 0.72)], n)
         if full is not None:
             self.tint(self.wax, full, 0.03)
             self.lathe(self.wax, f, [(r * 0.955, high * 0.80), (0, high * 0.80)], n)
-        for s in (-1, 1):
+        for s in () if self.far else (-1, 1):
             self.pole(f.at(s * r * 1.02, high * 0.75, -0.08), f.at(s * r * 1.22, high * 0.85, 0), 0.012, IRON, self.iron, 5, 1.0, ends=False)
             self.pole(f.at(s * r * 1.02, high * 0.75, 0.08), f.at(s * r * 1.22, high * 0.85, 0), 0.012, IRON, self.iron, 5, 1.0, ends=False)
 
+    @ware
     def fire(self, f, wide, deep, high=0.16, n=26):
         """Embers with sticks in them."""
         r = self.r
@@ -532,7 +690,7 @@ class Works(Kit):
                 m.brush = vec(1.0, r.uniform(0.35, 0.8), r.uniform(0.15, 0.5))
             else:
                 self.tint(m, (0.5, 0.4, 0.35), 0.1)
-            self.lathe(m, f.on(x, r.uniform(0, high * 0.6), z, turn=r.uniform(0, 90)), [(s, 0), (s * 1.1, s * 0.6), (0, s * 1.3)], 5)
+            self.lathe(m, f.on(x, r.uniform(0, high * 0.6), z, turn=r.uniform(0, 90)), [(s, 0), (0, s * 1.3)] if self.far else [(s, 0), (s * 1.1, s * 0.6), (0, s * 1.3)], 5)
         for _ in range(5):
             a = r.uniform(0, 2 * pi)
             c, s = cos(a), sin(a)
@@ -541,9 +699,10 @@ class Works(Kit):
             g = f.on(r.uniform(-wide, wide) * 0.32, high * 0.4, r.uniform(-deep, deep) * 0.32)
             h = r.uniform(0.14, 0.34)
             self.glow.brush = vec(1.0, 0.75, 0.45)
-            self.lathe(self.glow, g, [(0.0, 0.0), (h * 0.16, h * 0.25), (h * 0.1, h * 0.6), (0.0, h)], 5)
+            self.lathe(self.glow, g, [(h * 0.16, h * 0.2), (0.0, h)] if self.far else [(0.0, 0.0), (h * 0.16, h * 0.25), (h * 0.1, h * 0.6), (0.0, h)], 5)
 
-    def hearth(self, f, wide=1.7, deep=1.2, high=0.62, pot=0.44, wax=WAX, base=STONE * 0.75, solid=True, strong=1.2):
+    @ware
+    def hearth(self, f, wide=1.7, deep=1.2, high=0.62, pot=0.44, wax=WAX, base=STONE * 0.75, solid=True, strong=1.2, smoke=0.42):
         """An island of stone with a fire in it and a kettle over the fire."""
         r = self.r
         for row in range(2):
@@ -565,15 +724,19 @@ class Works(Kit):
             self.beam(f.at(-wide / 2, high + 0.02, z), f.at(wide / 2, high + 0.02, z), 0.04, 0.03, IRON, chip=0, m=self.iron)
         self.pan(f.on(0, high + 0.03, 0), pot, pot * 0.85, wax)
         if strong:
-            self.light(f.at(0, high + 0.5, deep / 2 + 0.25), 7.0, strong, True)
-        self.flue(f.at(0, high + pot * 0.85, 0), 0.34)
+            self.light(f.at(0, high + 0.5, deep / 2 + 0.25), 9.0, strong, True)
+        self.flue(f.at(0, high + pot * 0.85, 0), smoke)
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (0, high + 0.4))
 
+    @ware
     def basket(self, f, r, high, base=(1, 1, 1), full=None, n=14):
         """Willow, with a rolled brim. `full` is what lies in it."""
         self.tint(self.wicker, base, 0.12)
-        self.lathe(self.wicker, f, [(r * 0.78, 0), (r * 0.92, high * 0.4), (r, high), (r * 1.05, high + 0.02), (r * 1.0, high + 0.045), (r * 0.93, high + 0.01), (r * 0.86, high * 0.5), (0, high * 0.45)], n)
+        if self.far:
+            self.lathe(self.wicker, f, [(r * 0.8, 0), (r * 1.03, high + 0.03), (r * 0.86, high * 0.5), (0, high * 0.45)], n)
+        else:
+            self.lathe(self.wicker, f, [(r * 0.78, 0), (r * 0.92, high * 0.4), (r, high), (r * 1.05, high + 0.02), (r * 1.0, high + 0.045), (r * 0.93, high + 0.01), (r * 0.86, high * 0.5), (0, high * 0.45)], n)
         if full is None:
             return
         if full == "rope":
@@ -586,7 +749,7 @@ class Works(Kit):
             for _ in range(16):
                 a, d = self.r.uniform(0, 2 * pi), r * 0.75 * self.r.random() ** 0.5
                 p = f.at(d * cos(a), high * 0.5, d * sin(a))
-                self.pole(p, p + f.way(cos(a) * 0.16, 0.5, sin(a) * 0.16), 0.016, WAX * self.r.uniform(0.85, 1.1), self.wax, 5, 0.8)
+                self.pole(p, p + f.way(cos(a) * 0.16, 0.5, sin(a) * 0.16), 0.016, WAX * self.r.uniform(0.85, 1.1), self.wax, 4, 0.8)
 
     def spilt(self, x, z, size, turn):
         """Grease, wax and straw on the paving round a place where they dip. The square is level there."""
@@ -594,8 +757,14 @@ class Works(Kit):
         m.brush, m.shift = np.ones(3), np.zeros(2)
         m.face([f.at(a, 0, b) for a, b in ((-h, -h), (h, -h), (h, h), (-h, h))], UP, [(0, 0), (1, 0), (1, 1), (0, 1)])
 
+    @ware
     def coil(self, f, r, turns=4, thick=0.028, base=HEMP):
         """Wicking, laid up in rings."""
+        if self.far:
+            self.tint(self.rope_batch, base, 0.05)
+            high = thick * (1.6 * turns - 0.6)
+            self.lathe(self.rope_batch, f, [(r * 0.95 + thick, -thick), (r * 0.95 + thick, high), (r * 0.85 - thick, high), (r * 0.85 - thick, 0)], 14)
+            return
         for k in range(turns):
             rr, y = r * (1 - 0.10 * (k % 3)), thick * 1.6 * k
             n = 14
@@ -603,7 +772,8 @@ class Works(Kit):
             for a, b in zip(ring, ring[1:]):
                 self.pole(a, b, thick, base, self.rope_batch, 5, 1.0, ends=False, spread=0.05)
 
-    def table(self, f, wide, deep, high, base=OAK, solid=True, drips=True, legs=True, foot=0.0):
+    @ware
+    def table(self, f, wide, deep, high, base=OAK, solid=True, drips=True, legs=True, foot=0.0, fine=False):
         """Heavy planks on trestles, with what has run over the edge for years."""
         r = self.r
         n = max(2, round(deep / 0.26))
@@ -616,26 +786,41 @@ class Works(Kit):
                     self.beam(f.at(x, foot, s * deep * 0.46), f.at(x, high - 0.07, s * deep * 0.34), 0.1, 0.1, base, chip=0.01)
                 self.beam(f.at(x, high * 0.42, -deep * 0.42), f.at(x, high * 0.42, deep * 0.42), 0.07, 0.09, base, chip=0)
         if drips:
-            self.drips(f, wide, high, deep / 2 + 0.005)
+            self.drips(f, wide, high, deep / 2 + 0.005, fine=fine)
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, high))
 
-    def drips(self, f, wide, high, z, base=TALLOW * 0.7, share=0.4):
-        """Runs of wax down a front edge."""
+    @ware
+    def drips(self, f, wide, high, z, base=TALLOW * 0.7, share=0.4, fine=False):
+        """Runs of wax down a front edge. They end in a drop."""
         r = self.r
+        m = self.wax
         x = -wide / 2
         while x < wide / 2:
             w = r.uniform(0.012, 0.035)
             if r.random() < share:
                 long = 0.04 + 0.24 * r.random() ** 2.6
-                self.wax.brush = np.asarray(base) * r.uniform(0.78, 1.05)
-                a, b = f.at(x, high, z), f.at(x + w, high, z)
-                o = f.z * 0.018
-                mid = (a + b) / 2 - UP * long + o * 0.4
-                self.wax.face([a, a - UP * long * 0.5 + o * 0.7, mid, b - UP * long * 0.5 + o * 0.7, b], f.z, [(0, 0)] * 5,
-                              [f.way(-0.6, 0.1, 1), f.way(-0.7, 0, 1), f.way(0, -0.5, 1), f.way(0.7, 0, 1), f.way(0.6, 0.1, 1)])
+                m.brush = np.asarray(base) * r.uniform(0.78, 1.05)
+                mid = x + w / 2
+                if self.far:
+                    m.face([f.at(x, high, z), f.at(x + w, high, z), f.at(mid, high - long, z + 0.018)], f.z, [(0, 0)] * 3)
+                elif fine:
+                    # Half round, by how far down and how thick.
+                    rings = [(0.0, 0.62), (0.3, 0.42), (0.78, 0.27), (0.92, 0.36), (1.0, 0.0)]
+                    ways = [(-1.0, 0.0), (-0.5, 0.87), (0.5, 0.87), (1.0, 0.0)]
+                    spot = lambda t, a, c: f.at(mid + c[0] * a * w, high - t * long, z + c[1] * a * w)
+                    for (s, a), (t, b) in zip(rings, rings[1:]):
+                        for c, d in zip(ways, ways[1:]):
+                            o = [f.way(c[0], 0.1, c[1] + 0.1), f.way(d[0], 0.1, d[1] + 0.1), f.way(d[0], -0.1, d[1] + 0.1), f.way(c[0], -0.1, c[1] + 0.1)]
+                            m.face([spot(s, a, c), spot(s, a, d), spot(t, b, d), spot(t, b, c)], f.z, [(0, 0)] * 4, o)
+                else:
+                    o = 0.018
+                    q = [(x + w * 0.24, long * 0.5, 0.7 * o), (mid - w * 0.17, long, o), (mid + w * 0.17, long, o), (x + w * 0.76, long * 0.5, 0.7 * o), (x + w, 0, 0), (x, 0, 0)]
+                    m.face([f.at(a, high - b, z + c) for a, b, c in q], f.z, [(0, 0)] * 6,
+                           [f.way(-0.7, 0, 1), f.way(-0.3, -0.5, 1), f.way(0.3, -0.5, 1), f.way(0.7, 0, 1), f.way(0.6, 0.1, 1), f.way(-0.6, 0.1, 1)])
             x += w * r.uniform(0.7, 1.2)
 
+    @ware
     def cart(self, f, load="wax", solid=True, base=OAK * 1.1):
         """A two-wheeled cart that rests on its shafts. It is 1.3 m broad, and its bed 2.2 m long."""
         r = self.r
@@ -661,7 +846,7 @@ class Works(Kit):
                 for j in range(3):
                     for y in range(2 if (i + j) % 3 else 3):
                         self.block(f, (-1.02 + i * 0.41, -1.02 + i * 0.41 + 0.37), (0.75 + y * 0.2, 0.75 + y * 0.2 + 0.185), (-0.6 + j * 0.41, -0.6 + j * 0.41 + 0.37),
-                                   (TALLOW if r.random() < 0.7 else WAX) * r.uniform(0.85, 1.05), 0.02, self.wax)
+                                   (WAX if r.random() < 0.7 else TALLOW * vec(0.95, 0.88, 0.72)) * r.uniform(0.85, 1.05), 0.02, self.wax)
         elif load == "sacks":
             for i in range(4):
                 for j in range(2):
@@ -670,6 +855,7 @@ class Works(Kit):
             self.solid(f, (-1.2, 1.2), (-0.92, 0.92), (0, 1.2))
             self.solid(f, (1.2, 2.55), (-0.58, 0.58), (0, 0.6))
 
+    @ware
     def sack(self, f, base=(0.62, 0.52, 0.38), size=0.26):
         self.tint(self.cloth, base, 0.12)
         s = size
@@ -682,7 +868,7 @@ class Works(Kit):
         for k, z in enumerate((0.62, 0.76, 0.90)):
             self.taper(f.at(0, -0.06, z), 0.72, 0.042, TALLOW, 7)
 
-    def lamp(self, f, size=0.26, reach=9.0, strong=1.0):
+    def lamp(self, f, size=0.26, reach=12.0, strong=1.0):
         """A street lantern of iron and horn that hangs by its ring."""
         s = size
         if strong:

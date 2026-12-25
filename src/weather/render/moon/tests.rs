@@ -1,18 +1,22 @@
 use super::{
     super::{
-        CLOUD_SHADE, DAY_SHADE, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil, shade_light, veil_mesh,
+        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, INDOORS, NIGHT_SHADE, VEIL_M, Veil,
+        shade_light, veil_mesh,
     },
     *,
 };
 use crate::{
     controller::PlayerCamera,
+    materials::{WindowGlassExtension, WindowGlassMaterial},
     scene::Sun,
     smart_actors::saving::WorldLoaded,
     weather::{WeatherPlugin, WeatherReactiveMaterials, WeatherSettings, WorldWeatherState},
 };
 use bevy::{
     camera::Exposure,
+    color::ColorToComponents,
     light::{SunDisk, light_consts::lux},
+    mesh::VertexAttributeValues,
     time::TimeUpdateStrategy,
 };
 use cathedral_sim::{
@@ -362,8 +366,8 @@ fn one_sees_where_to_step_at_every_hour_and_in_any_weather() {
                 let evening = !(5.0..20.0).contains(&hour);
                 assert!(!evening || level < 1.02 * DUSK_SHADE, "{hour}: {level}");
             } else {
-                assert!(level < 1.02 * DUSK_SHADE, "{hour}: {level}");
-                assert!(!day || level < 1.05 * DAY_SHADE, "{hour}: {level}");
+                assert!(!dark || level < 1.02 * DUSK_SHADE, "{hour}: {level}");
+                assert!(level < 1.05 * DAY_SHADE, "{hour}: {level}");
                 // It never comes or goes at one stroke.
                 let change = level / last;
                 let slow = (0.85..1.15).contains(&change);
@@ -386,7 +390,7 @@ fn the_dusk_is_no_darker_than_the_night_after_it() {
     let street = |hour: f64| {
         let clock = clock(2, hour);
         let lit = ((clock.brightness - 0.05) / 0.95) as f32;
-        let shade = shade_light(clock.fraction as f32, lit, lit, 1.0, 0.0).luminance();
+        let shade = shade_light(clock.fraction as f32, lit, lit, 1.0, [0.0; 2]).luminance();
         let moon = Moon::at(clock, &sky).map_or(0.0, |moon| {
             FULL_MOON_LUX * moon.strength * moon.direction.y / std::f32::consts::PI
         });
@@ -439,12 +443,14 @@ fn the_light_of_the_night_stays_in_the_street() {
     app.world_mut()
         .resource_mut::<WorldWeatherState>()
         .receive(WeatherSample::CLEAR, 0.0);
-    let at = |app: &mut App, z: f32| {
-        let eye = GlobalTransform::from_translation(Vec3::new(0.0, 1.6, z));
+    let stand = |app: &mut App, eye: Vec3| {
+        let eye = GlobalTransform::from_translation(eye);
         app.world_mut().entity_mut(camera).insert(eye);
         app.update();
         in_the_shade(app).luminance()
     };
+    let at = |app: &mut App, z: f32| stand(app, Vec3::new(0.0, 1.6, z));
+    let gaunt_hall = Vec3::new(-158.4, 1.6, 5.0);
     let alike = |a: f32, b: f32| (a / b - 1.0).abs() < 0.02;
 
     app.insert_resource(clock(16, 23.0));
@@ -461,15 +467,21 @@ fn the_light_of_the_night_stays_in_the_street() {
     assert!(alike(out, street), "{out}");
     let back = at(&mut app, 60.0);
     assert!(alike(back, room), "{back}");
+    // From Gaunt Passage one sees the street, which does not grow dark for that.
+    let hall = stand(&mut app, gaunt_hall);
+    assert!(alike(hall, street), "{hall}");
 
-    // By day a room is as light as the shade in the street.
+    // By day the shade of the street is the lighter one, and a room keeps its own.
     app.insert_resource(clock(17, 12.0));
     let [inside, outside] = [60.0, 200.0].map(|z| at(&mut app, z));
-    assert!(alike(inside, outside), "{inside} {outside}");
+    assert!(alike(inside, DAY_SHADE_INDOORS), "{inside}");
+    assert!((1.4..1.55).contains(&(outside / inside)), "{outside}");
+    let hall = stand(&mut app, gaunt_hall);
+    assert!(alike(hall, inside), "{hall}");
     // But the clouds do not shine through its roof.
     let [inside, outside] = [1.0, 0.0].map(|indoors| {
         let sun = 0.19;
-        shade_light(0.5, 1.0, sun, 1.0, indoors).luminance()
+        shade_light(0.5, 1.0, sun, 1.0, [indoors; 2]).luminance()
     });
     assert!(
         inside > NIGHT_SHADE && inside < 0.6 * outside,
@@ -508,8 +520,15 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
         })
     };
     // Bevy sorts by the middle of a mesh, and that is to be in the eye.
-    for kind in [Veil::Closed, Veil::Dark] {
+    for kind in ALL_VEILS {
         let mesh = veil_mesh(kind);
+        // No time goes to what is not there.
+        let colors = corner_colors(&mesh);
+        let corners: Vec<_> = mesh.indices().unwrap().iter().collect();
+        assert!(!corners.is_empty());
+        for face in corners.chunks(3) {
+            assert!(face.iter().any(|&corner| colors[corner][3] > 0.0));
+        }
         let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
         for axis in 0..3 {
             let along = places.as_float3().unwrap().iter().map(|place| place[axis]);
@@ -518,6 +537,14 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
             });
             assert!((low + high).abs() < 1.0, "{low} {high}");
         }
+    }
+    // And the blue is not laid over the land.
+    let dark = veil_mesh(Veil::Dark);
+    let places = dark.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+    let colors = corner_colors(&dark);
+    for (place, color) in places.as_float3().unwrap().iter().zip(colors) {
+        let there = place[1] > -0.1 && place[1] < 1_300.0;
+        assert_eq!(color[3] > 0.0, there, "{place:?} {color:?}");
     }
     assert_eq!(shown(&mut app, 2, 12.0), [None, None]);
     assert_eq!(shown(&mut app, 2, 19.0), [None, None]);
@@ -547,34 +574,70 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
     assert_eq!(grey.unwrap().with_alpha(1.0), haze.with_alpha(1.0));
 }
 
-/// What water shows is the light in the shade, and the clouds give twice as much of that as a
-/// clear day. Even seen along the street it is not to be lighter than the sky over it, or a
-/// puddle looks like snow.
+/// The low sun is no small white disc like a moon. Its glow is broad and golden, goes down with
+/// it and lingers a little, and is gone before the moon comes. By noon it is pale, and a closed
+/// sky hides it. Where the land ends there is haze, by day and in the light of the moon.
 #[test]
-fn water_is_no_lighter_than_a_closed_sky() {
+fn the_sun_goes_down_in_gold() {
     let mut app = under_the_sky(Duration::from_millis(250));
     let camera = app
         .world_mut()
-        .spawn((
-            PlayerCamera,
-            Camera3d::default(),
-            DistanceFog::default(),
-            // In the street. The clouds do not shine into the cathedral.
-            GlobalTransform::from_xyz(0.0, 1.6, 200.0),
-        ))
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()))
         .id();
-    let waters = [0.5, 0.25].map(|reflectance| {
-        app.world_mut()
-            .resource_scope(|world, mut reactive: Mut<WeatherReactiveMaterials>| {
-                let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
-                let water = materials.add(StandardMaterial {
-                    reflectance,
-                    ..default()
-                });
-                reactive.mirror_by_day(&materials, &water);
-                water
-            })
-    });
+    let key = app
+        .world_mut()
+        .spawn((Sun, DirectionalLight::default()))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    // Bevy draws the disc where the light comes from.
+    let disc = |app: &App| app.world().get::<Transform>(key).unwrap().back().as_vec3();
+    let shown = |app: &mut App, kind: Veil, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut veils = world.query::<(Entity, &Veil, &Transform, &Visibility)>();
+        let (entity, _, pose, visibility) = veils
+            .iter(world)
+            .find(|(_, veil, ..)| **veil == kind)
+            .unwrap();
+        let overhead = pose.rotation * Vec3::Y;
+        let there = *visibility == Visibility::Inherited;
+        let color = material(world, entity).base_color;
+        there.then_some((overhead, color))
+    };
+    let (toward, noon) = shown(&mut app, Veil::Glow, 12.0).unwrap();
+    assert!(toward.distance(disc(&app)) < 0.001, "{toward}");
+    let (toward, evening) = shown(&mut app, Veil::Glow, 18.5).unwrap();
+    assert!(toward.distance(disc(&app)) < 0.001, "{toward}");
+    assert!(toward.distance(solar_direction(18.5 / 24.0)) < 0.09);
+    let [noon, evening] = [noon, evening].map(|color| color.to_linear());
+    assert!(noon.blue > 0.7 * noon.red, "{noon:?}");
+    assert!(evening.blue < 0.4 * evening.red, "{evening:?}");
+    assert!(evening.red > 2.0 * noon.red, "{evening:?}");
+
+    let mut last = 1.0;
+    for quarter in 0..=6 {
+        let hour = 19.0 + f64::from(quarter) / 4.0;
+        let (toward, color) = shown(&mut app, Veil::Glow, hour).unwrap();
+        assert!(color.alpha() <= last && color.alpha() > 0.0, "{hour}");
+        assert!(toward.y < 0.0 || hour < 20.0, "{hour}: {toward}");
+        last = color.alpha();
+    }
+    assert!(last < 0.5, "{last}");
+    assert!(shown(&mut app, Veil::Glow, 21.25).is_none());
+
+    for hour in [2.0, 12.0, 18.5] {
+        let (_, low) = shown(&mut app, Veil::Low, hour).unwrap();
+        let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
+        assert_eq!(low.with_alpha(1.0), haze.with_alpha(1.0), "{hour}");
+        assert!(low.alpha() > 0.8, "{hour}: {low:?}");
+    }
+    // Before the moon it would lie as a dark band before the last blue.
+    let dusk = shown(&mut app, Veil::Low, 20.9);
+    assert!(dusk.is_none_or(|(_, low)| low.alpha() < 0.1));
+
     let overcast = WeatherTimeline::new(WeatherConfig {
         mode: WeatherMode::Forced(WeatherKind::Overcast),
         ..default()
@@ -582,22 +645,200 @@ fn water_is_no_lighter_than_a_closed_sky() {
     .sample(2.9);
     app.world_mut()
         .resource_mut::<WorldWeatherState>()
-        .receive(overcast, 0.0);
-    app.insert_resource(clock(2, 12.0));
-    for _ in 0..3 {
+        .receive(overcast, 0.25);
+    for _ in 0..80 {
         app.update();
     }
-    let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
-    let sky = haze.to_linear().luminance();
-    let light = in_the_shade(&app).luminance() * Exposure { ev100: 12.8 }.exposure();
-    // The most of it that comes back, as Bevy reckons it.
-    let shown =
-        |reflectance: f32| light * (3.0 * 50.0 * 0.33 * 0.16 * reflectance.powi(2)).min(1.0);
-    assert!(shown(0.25) > sky, "as by a clear day: {light} and {sky}");
-    let materials = app.world().resource::<Assets<StandardMaterial>>();
-    for water in &waters {
-        let seen = shown(materials.get(water).unwrap().reflectance);
-        assert!((0.6..1.0).contains(&(seen / sky)), "{seen} and {sky}");
+    assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
+}
+
+const ALL_VEILS: [Veil; 5] = [Veil::Closed, Veil::Dark, Veil::Low, Veil::Air, Veil::Glow];
+
+fn corner_colors(mesh: &Mesh) -> &[[f32; 4]] {
+    match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+        Some(VertexAttributeValues::Float32x4(colors)) => colors,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// What is seen of these veils where the land goes on behind them, in linear light: one before
+/// the other, and before each the haze if it stands in it, as Bevy's shaders reckon. The sun is
+/// behind the eye.
+fn before_the_land(app: &mut App, kinds: &[Veil], land: Vec3) -> Vec3 {
+    let world = app.world_mut();
+    let haze = world.query::<&DistanceFog>().single(world).unwrap().clone();
+    let FogFalloff::ExponentialSquared { density } = haze.falloff else {
+        panic!("{:?}", haze.falloff);
+    };
+    let through = (-(VEIL_M * density).powi(2)).exp();
+    let mut veils = world.query::<(Entity, &Veil, &Visibility)>();
+    let mut there: Vec<_> = veils
+        .iter(world)
+        .filter(|(_, veil, visibility)| kinds.contains(veil) && **visibility != Visibility::Hidden)
+        .map(|(entity, veil, _)| (material(world, entity), veil_mesh(*veil)))
+        .collect();
+    there.sort_by(|(a, _), (b, _)| a.depth_bias.total_cmp(&b.depth_bias));
+    there.iter().fold(land, |behind, (look, mesh)| {
+        // The first corner is at the foot of a dome, and in the glow farthest from the sun.
+        let corner = Vec4::from(corner_colors(mesh)[0]);
+        let color = look.base_color.to_linear().to_vec4() * corner;
+        let own = color.truncate();
+        let shown = if look.fog_enabled {
+            haze.color.to_linear().to_vec3().lerp(own, through)
+        } else {
+            own
+        };
+        match look.alpha_mode {
+            AlphaMode::Blend => behind.lerp(shown, color.w),
+            AlphaMode::Add => behind + shown * color.w,
+            other => panic!("{other:?}"),
+        }
+    })
+}
+
+/// The land goes on behind the veils, and they are to look as it does before them. The haze alone
+/// was darker and greener by day, darker under the moon too, and lighter in the evening.
+#[test]
+fn no_band_lies_between_the_land_and_the_sky() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let band = |app: &mut App, kinds: &[Veil], land: Vec3| {
+        (before_the_land(app, kinds, land) / land - 1.0)
+            .abs()
+            .max_element()
+    };
+    let without = [Veil::Closed, Veil::Dark, Veil::Low, Veil::Glow];
+    // The land as far off as the veils, in linear light: Bevy's atmosphere and the haze, reckoned
+    // apart from the game on the average of all directions. In pictures of the game at 12:05 and
+    // 18:30 it is about two steps of 255 from this at most.
+    for (day, hour, land) in [
+        (2, 7.0, [0.4082, 0.5340, 0.6102]),
+        (2, 12.0, [0.4144, 0.5537, 0.6723]),
+        (2, 17.0, [0.4082, 0.5340, 0.6102]),
+        (2, 18.5, [0.3942, 0.5020, 0.5444]),
+        (2, 19.5, [0.3791, 0.4792, 0.5179]),
+        (2, 22.0, [0.0403, 0.0657, 0.1179]),
+        (3, 4.0, [0.0401, 0.0649, 0.1138]),
+    ] {
+        let land = Vec3::from_array(land);
+        app.insert_resource(clock(day, hour));
+        app.update();
+        // One step of 255 is about two hundredths of the light.
+        let left = band(&mut app, &ALL_VEILS, land);
+        assert!(left < 0.02, "{hour}: {left}");
+        let before = band(&mut app, &without, land);
+        assert!(before > 0.04, "{hour}: {before}");
+    }
+
+    // Nor is it enough to give the haze the colour of the land, for the haze before it hides that.
+    app.insert_resource(clock(2, 12.0));
+    app.update();
+    let land = Vec3::new(0.4144, 0.5537, 0.6723);
+    let world = app.world_mut();
+    let mut veils = world.query::<(&Veil, &MeshMaterial3d<StandardMaterial>)>();
+    let (_, low) = veils
+        .iter(world)
+        .find(|(veil, _)| **veil == Veil::Low)
+        .unwrap();
+    let low = low.0.clone();
+    let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+    materials.get_mut(&low).unwrap().base_color = LinearRgba::from_vec3(land).into();
+    let painted = band(&mut app, &without, land);
+    assert!(painted > 0.12, "{painted}");
+}
+
+/// What water and windows show is the light in the shade. Even seen along the street they are
+/// not to be lighter than the sky over it, or a puddle looks like snow and the river is white.
+#[test]
+fn water_is_no_lighter_than_the_sky() {
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    // A puddle, and the river.
+    for (name, weather, most) in [
+        ("clear", WeatherSample::CLEAR, [1.6, 0.8]),
+        ("overcast", overcast, [1.0, 1.0]),
+    ] {
+        let mut app = under_the_sky(Duration::from_millis(250));
+        app.init_resource::<Assets<WindowGlassMaterial>>();
+        let camera = app
+            .world_mut()
+            .spawn((
+                PlayerCamera,
+                Camera3d::default(),
+                DistanceFog::default(),
+                // In the street. The clouds do not shine into the cathedral.
+                GlobalTransform::from_xyz(0.0, 1.6, 200.0),
+            ))
+            .id();
+        let waters = [0.5, 0.25].map(|reflectance| {
+            app.world_mut()
+                .resource_scope(|world, mut reactive: Mut<WeatherReactiveMaterials>| {
+                    let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+                    let water = materials.add(StandardMaterial {
+                        reflectance,
+                        ..default()
+                    });
+                    reactive.mirror_by_day(&materials, &water);
+                    water
+                })
+        });
+        let window = WindowGlassMaterial {
+            base: StandardMaterial {
+                reflectance: 0.5,
+                ..default()
+            },
+            extension: WindowGlassExtension {
+                fade: Vec4::ONE,
+                candles: default(),
+            },
+        };
+        let window = app
+            .world_mut()
+            .resource_mut::<Assets<WindowGlassMaterial>>()
+            .add(window);
+        app.world_mut()
+            .resource_mut::<WeatherReactiveMaterials>()
+            .mirror_in_windows(&window);
+        app.world_mut()
+            .resource_mut::<WorldWeatherState>()
+            .receive(weather, 0.0);
+        app.insert_resource(clock(2, 12.0));
+        for _ in 0..3 {
+            app.update();
+        }
+        let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
+        let sky = haze.to_linear().luminance();
+        let light = in_the_shade(&app).luminance() * Exposure { ev100: 12.8 }.exposure();
+        // The most of it that comes back, as Bevy reckons it.
+        let shown =
+            |reflectance: f32| light * (3.0 * 50.0 * 0.33 * 0.16 * reflectance.powi(2)).min(1.0);
+        assert!(
+            shown(0.25) > sky,
+            "{name}, as they are chosen: {light} and {sky}"
+        );
+        let materials = app.world().resource::<Assets<StandardMaterial>>();
+        for (water, most) in waters.iter().zip(most) {
+            let seen = shown(materials.get(water).unwrap().reflectance) / sky;
+            assert!((0.6..most).contains(&seen), "{name}: {seen}");
+        }
+        // A window as smooth as the puddle shows as much of that light.
+        let puddle = materials.get(&waters[0]).unwrap().reflectance;
+        let glass = app.world().resource::<Assets<WindowGlassMaterial>>();
+        let window = glass.get(&window).unwrap();
+        let seen = shown(window.base.reflectance) * window.extension.fade.w;
+        assert!(
+            (seen / shown(puddle) - 1.0).abs() < 0.01,
+            "{name}: a window {seen}, a puddle {}",
+            shown(puddle)
+        );
     }
 }
 

@@ -26,8 +26,9 @@ use bevy::{
 use crate::controller::CollisionWorld;
 
 use super::{
-    CityMaterials, CityMeshes, MeshData, add_rotated_box_collider, add_rotated_box_collider_at,
-    spawn_box_named, spawn_cylinder, spawn_mesh_named, spawn_rotated_box_named,
+    CityMaterials, CityMeshes, MeshData, add_dressed_stone, add_rotated_box_collider,
+    add_rotated_box_collider_at, spawn_box_named, spawn_cylinder, spawn_mesh_named,
+    spawn_rotated_box_named,
 };
 
 pub(crate) mod drips;
@@ -1796,6 +1797,171 @@ fn drain(
     );
 }
 
+/// Four walls of hewn stones round a basin: blocks in courses, and over them a coping that
+/// lies as far out as what stops you.
+pub(super) struct Rim {
+    size: Vec2,
+    wall: f32,
+    height: f32,
+}
+
+/// A larger cistern has the stones of this one, stretched.
+pub(super) const CISTERN: Rim = Rim {
+    size: Vec2::new(5.0, 4.0),
+    wall: 0.6,
+    height: 0.9,
+};
+pub(super) const SETTLING_BOX: Rim = Rim {
+    size: Vec2::new(1.5, 1.1),
+    wall: 0.28,
+    height: 0.6,
+};
+
+impl Rim {
+    /// Where its stones go, which fill a cube of one metre as they are built.
+    fn at(&self, base: Vec3) -> Transform {
+        Transform::from_translation(base + Vec3::Y * self.height * 0.5).with_scale(Vec3::new(
+            self.size.x,
+            self.height,
+            self.size.y,
+        ))
+    }
+
+    pub(super) fn stones(&self) -> MeshData {
+        const COPING_M: f32 = 0.17;
+        const COURSE_M: f32 = 0.37;
+        const STONE_M: f32 = 0.74;
+        const JOINT_M: f32 = 0.006;
+        let mut mesh = MeshData::default();
+        let mut seed = 71_u32;
+        let mut roll = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) as f32 / 65_536.0
+        };
+        let under = self.height - COPING_M;
+        let courses = (under / COURSE_M).round().max(1.0) as usize;
+        for course in 0..=courses {
+            let coping = course == courses;
+            let floor = under * course as f32 / courses as f32;
+            let top = if coping {
+                self.height
+            } else {
+                under * (course + 1) as f32 / courses as f32
+            };
+            let back = if coping { 0.0 } else { 0.035 };
+            let out = self.size * 0.5 - back;
+            let deep = self.wall - 2.0 * back;
+            // The foot is dark from the wet street.
+            let tone = match course {
+                _ if coping => [0.54, 0.52, 0.47],
+                0 => [0.34, 0.335, 0.295],
+                _ => [0.45, 0.43, 0.39],
+            };
+            for (side, way) in [(0, -1.0), (0, 1.0), (1, -1.0), (1, 1.0)] {
+                // Two of the walls go through to the corners, and the other two in the next course.
+                let through = (course % 2 == 0) == (side == 0);
+                let long = 2.0 * (out[side] - if through { 0.0 } else { deep });
+                let count = (long / STONE_M).round().max(1.0) as usize;
+                let mut from = 0.0;
+                for stone in 1..=count {
+                    let to = if stone == count {
+                        long
+                    } else {
+                        long * (stone as f32 + 0.36 * (roll() - 0.5)) / count as f32
+                    };
+                    let along = (from + to - long) * 0.5;
+                    let across = way * (out[1 - side] - deep * 0.5);
+                    let half = Vec3::new((to - from) * 0.5, (top - floor) * 0.5, deep * 0.5);
+                    let (middle, half) = if side == 0 {
+                        (Vec2::new(along, across), half)
+                    } else {
+                        (Vec2::new(across, along), half.zyx())
+                    };
+                    let shade = 0.84 + 0.30 * roll();
+                    mesh.set_brush(tone.map(|part| part * shade));
+                    add_worn_stone(
+                        &mut mesh,
+                        Vec3::new(middle.x, (floor + top) * 0.5, middle.y),
+                        half - JOINT_M,
+                        Vec2::new(roll(), roll()),
+                    );
+                    from = to;
+                }
+            }
+        }
+        // What one sees in the joints.
+        mesh.set_brush([0.13, 0.125, 0.10]);
+        let (out, half) = (self.size * 0.5 - 0.07, self.wall * 0.5 - 0.07);
+        let high = Vec3::Y * (self.height - 0.05) * 0.5;
+        for way in [-1.0, 1.0] {
+            let x = Vec3::X * way * (out.x - half);
+            let z = Vec3::Z * way * (out.y - half);
+            add_dressed_stone(&mut mesh, high + x, high + Vec3::new(half, 0.0, out.y));
+            add_dressed_stone(&mut mesh, high + z, high + Vec3::new(out.x, 0.0, half));
+        }
+        let whole = self.at(Vec3::ZERO);
+        for point in &mut mesh.positions {
+            *point = ((Vec3::from(*point) - whole.translation) / whole.scale).to_array();
+        }
+        // The scale turns them back.
+        for normal in &mut mesh.normals {
+            *normal = (Vec3::from(*normal) * whole.scale).normalize().to_array();
+        }
+        mesh
+    }
+}
+
+/// A block with its edges broken. `shift` picks its part of the picture.
+fn add_worn_stone(mesh: &mut MeshData, middle: Vec3, half: Vec3, shift: Vec2) {
+    const EDGE_M: f32 = 0.014;
+    const PICTURE_M: f32 = 1.6;
+    // A corner of the block as the face across `axis` has it, drawn in along the other two.
+    let corner = |sign: Vec3, axis: usize| {
+        let mut own = half - EDGE_M;
+        own[axis] = half[axis];
+        middle + own * sign
+    };
+    let mut face = |points: [Vec3; 4], normal: Vec3, axis: usize| {
+        let picture = |point: Vec3| match axis {
+            0 => Vec2::new(point.z, -point.y),
+            1 => Vec2::new(point.x, point.z),
+            _ => Vec2::new(point.x, -point.y),
+        };
+        let uvs = points.map(|point| picture(point) / PICTURE_M + shift);
+        mesh.facing_quad(points, normal, uvs);
+    };
+    for axis in 0..3 {
+        let (next, last) = ((axis + 1) % 3, (axis + 2) % 3);
+        let sign = |a: f32, b: f32, c: f32| {
+            let mut sign = Vec3::ZERO;
+            (sign[axis], sign[next], sign[last]) = (a, b, c);
+            sign
+        };
+        for a in [-1.0, 1.0] {
+            let ring = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+            let ring = ring.map(|(b, c)| corner(sign(a, b, c), axis));
+            face(ring, sign(a, 0.0, 0.0), axis);
+            // The broken edges between this face and the next.
+            for b in [-1.0, 1.0] {
+                let [low, high] = [sign(a, b, -1.0), sign(a, b, 1.0)];
+                let edge = [
+                    corner(low, axis),
+                    corner(low, next),
+                    corner(high, next),
+                    corner(high, axis),
+                ];
+                face(edge, sign(a, b, 0.0), axis);
+            }
+        }
+    }
+    // And its eight corners, each a triangle.
+    for k in 0..8 {
+        let sign = Vec3::from_array([1, 2, 4].map(|bit| if k & bit == 0 { -1.0 } else { 1.0 }));
+        let [a, b, c] = [0, 1, 2].map(|axis| corner(sign, axis));
+        face([a, b, c, c], sign, 1);
+    }
+}
+
 /// The vaulted store behind a draw hatch, with the hatch standing open on the
 /// dark water below it. Better examples have a leaf grate, a settling bay, and a
 /// way to send the first dirty roof water to the drain.
@@ -1810,27 +1976,27 @@ fn cistern_vault(
     angle: f32,
     name: &str,
 ) {
-    let height = 0.9;
+    let Rim { wall, height, .. } = CISTERN;
     let (sin, cos) = angle.sin_cos();
 
     // The tank's stone is a rim: four walls around the water, so the open hatch
     // shows the chamber rather than the top of a solid block.
+    spawn_mesh_named(
+        commands,
+        &meshes.cistern_rim,
+        &materials.hewn_stone,
+        Rim { size, ..CISTERN }
+            .at(base)
+            .with_rotation(Quat::from_rotation_y(angle)),
+        format!("{name}: the vault"),
+    );
     for (dx, dz, wx, wz) in [
-        (0.0, -(size.y - 0.6) * 0.5, size.x, 0.6),
-        (0.0, (size.y - 0.6) * 0.5, size.x, 0.6),
-        (-(size.x - 0.6) * 0.5, 0.0, 0.6, size.y - 1.2),
-        ((size.x - 0.6) * 0.5, 0.0, 0.6, size.y - 1.2),
+        (0.0, -(size.y - wall) * 0.5, size.x, wall),
+        (0.0, (size.y - wall) * 0.5, size.x, wall),
+        (-(size.x - wall) * 0.5, 0.0, wall, size.y - 2.0 * wall),
+        ((size.x - wall) * 0.5, 0.0, wall, size.y - 2.0 * wall),
     ] {
         let offset = Vec3::new(dx * cos - dz * sin, 0.0, dx * sin + dz * cos);
-        spawn_rotated_box_named(
-            commands,
-            meshes,
-            &materials.limestone,
-            base + offset + Vec3::Y * height * 0.5,
-            Vec3::new(wx, height, wz),
-            angle,
-            format!("{name}: the vault"),
-        );
         add_rotated_box_collider_at(
             collision,
             base + offset + Vec3::Y * height * 0.5,
@@ -1845,7 +2011,8 @@ fn cistern_vault(
         meshes,
         &materials.well_water,
         base + Vec3::Y * (height - 0.18),
-        Vec3::new(size.x - 1.2, 0.05, size.y - 1.2),
+        // It goes a finger into the stones.
+        Vec3::new(size.x - 2.0 * wall + 0.04, 0.05, size.y - 2.0 * wall + 0.04),
         angle,
         format!("{name}: the stored water"),
     );
@@ -1948,12 +2115,11 @@ fn settling_box(
     base: Vec3,
     name: &str,
 ) {
-    spawn_box_named(
+    spawn_mesh_named(
         commands,
-        meshes,
-        &materials.limestone,
-        base + Vec3::Y * 0.3,
-        Vec3::new(1.5, 0.6, 1.1),
+        &meshes.settling_rim,
+        &materials.hewn_stone,
+        SETTLING_BOX.at(base),
         format!("{name}: the settling box"),
     );
     spawn_box_named(
@@ -2101,6 +2267,33 @@ mod tests {
             .iter(world)
             .map(|(name, transform)| (name.to_string(), *transform))
             .collect()
+    }
+
+    /// The stones of a basin fill what stops you and no more, leave room for the water, and
+    /// show their fronts.
+    #[test]
+    fn the_basins_are_of_stones_that_stand_in_their_walls() {
+        for rim in [CISTERN, SETTLING_BOX] {
+            let mesh = rim.stones();
+            let whole = rim.at(Vec3::ZERO);
+            let points: Vec<_> = mesh.positions.iter().map(|&p| Vec3::from(p)).collect();
+            let far = points.iter().fold(Vec3::ZERO, |far, p| far.max(p.abs()));
+            assert!(
+                far.max_element() < 0.5001 && far.min_element() > 0.48,
+                "{far}"
+            );
+            let open = rim.size * 0.5 - rim.wall - 0.001;
+            for point in &points {
+                let own = (*point * whole.scale).xz().abs();
+                assert!(own.x > open.x || own.y > open.y, "{own} is in the water");
+            }
+            let turned = mesh.indices.chunks_exact(3).filter(|face| {
+                let [a, b, c] = [0, 1, 2].map(|k| points[face[k] as usize]);
+                let normal = Vec3::from(mesh.normals[face[0] as usize]);
+                (b - a).cross(c - a).dot(normal) < 0.0
+            });
+            assert_eq!(turned.count(), 0);
+        }
     }
 
     /// What ends at the height of the street floats 3.5 cm over the soil beside it.

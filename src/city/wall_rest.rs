@@ -200,7 +200,7 @@ fn support(
             continue;
         }
         let point = a + s * along;
-        // Room for the second sack (0.42 m offset plus 0.30 m radius)
+        // Room for the second sack (0.42 m offset plus 0.23 m radius)
         // or a log pile, and the sweep of a stepping body.
         if clutter
             .iter()

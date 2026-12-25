@@ -436,7 +436,7 @@ fn worn_shelf(m: &mut Carving, w: &Wall) {
     const PARTS: usize = 14;
     const EDGE: usize = 8;
     let [u, y, d] = SHELF;
-    let (bed, even) = block(9);
+    let (bed, even) = super::stone::block(9);
     m.brush([0.92, 0.91, 0.88].map(|c| c * even));
     let shift = m.shift;
     m.shift = Vec2::ZERO;
@@ -713,7 +713,26 @@ fn shed(b: &mut Works, w: &Wall) {
     panel(m, w, u, [SOIL, 3.1], -0.1, 0.5);
     cheek(m, w, u[1], [SOIL, 3.1], [SHED_D, -0.1], 1.);
     m.shift = Vec2::ZERO;
-    corner(m, w, [u[1], u[1] - 0.6], [SOIL, 3.], [SHED_D, -0.09], 87);
+    // It is of stones that go from side to side, or meet once, in its own courses.
+    let mut y = SOIL;
+    let mut i = 0;
+    while y < 3. {
+        let high = (0.33 + 0.07 * chance(87, i)).min(3.1 - y);
+        let part = u[0] + if i % 2 == 0 { 0.34 } else { 0.51 } + 0.04 * chance(88, i);
+        for (k, [a, z]) in [[u[0], part], [part, u[1]]].into_iter().enumerate() {
+            let out = -0.088 + 0.010 * chance(89 + k, i);
+            stone(
+                m,
+                w,
+                [a + 0.004, z - 0.004],
+                [y + 0.004, y + high - 0.004],
+                [-0.2, out],
+                87 + 2 * i + k,
+            );
+        }
+        y += high;
+        i += 1;
+    }
     // Two heavy slabs keep the rain off it. The upper one has slid.
     m.brush([0.60, 0.59, 0.50]);
     let plate = |[a, z]: Span, [low, high]: Span, [out, back]: Span| {

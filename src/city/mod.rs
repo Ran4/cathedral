@@ -5,6 +5,8 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+mod afar;
+mod alder;
 pub(crate) mod bell_square;
 mod bellfoot_light;
 mod bellfoot_wait;
@@ -17,17 +19,21 @@ mod cats;
 pub(crate) mod coswald;
 mod crew;
 pub(crate) mod dev_house;
+pub(crate) mod drapers;
 pub(crate) mod dung_heap;
 mod fishing_rod;
 mod footings;
 mod foundations;
+pub(crate) mod fronts;
 pub(crate) mod gate_fires;
 mod gates;
 pub(crate) mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod home_doors;
+pub(crate) mod hungry_ox;
 mod ilvane;
 mod laundry;
+mod maren;
 mod market_stalls;
 mod marks;
 pub use marks::{ChalkPrompt, ChalkStanding, ChalkableAnchor, MarkFocus};
@@ -54,10 +60,12 @@ mod smoke;
 mod spans;
 mod stair_lanterns;
 mod street_ground;
+pub(crate) mod street_lantern;
 mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
 pub(crate) mod tally;
+mod tangents;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
@@ -65,6 +73,8 @@ mod tobin;
 mod trade_props;
 pub(crate) mod treadwheel;
 mod vermin;
+#[cfg(test)]
+mod wagon_ways;
 mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
@@ -82,6 +92,7 @@ pub(crate) use tests::{built_collision_world, built_terraces};
 use std::{
     collections::{BTreeMap, HashMap},
     f32::consts::{FRAC_1_SQRT_2, PI, SQRT_2},
+    ops::Range,
 };
 
 use bevy::{
@@ -97,8 +108,8 @@ use bevy::{
 use crate::{
     controller::CollisionWorld,
     materials::{
-        FLOOR_TEXTURE_SPAN_METERS, WindowGlassExtension, WindowGlassMaterial,
-        load_repeating_texture,
+        FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
+        load_repeating_texture, one_layout,
     },
     weather::{WeatherReactiveMaterials, WetResponse},
 };
@@ -141,7 +152,10 @@ impl Plugin for CityPlugin {
                 (
                     build_city,
                     ilvane::stand,
-                    ilvane::wet,
+                    ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
+                    maren::stand,
+                    alder::stand,
+                    fronts::stand,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -189,6 +203,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                 ),
             );
+        afar::install(app);
         bellfoot_light::install(app);
         bread_awning::install(app);
         bread_board::install(app);
@@ -197,9 +212,13 @@ impl Plugin for CityPlugin {
         dev_house::add_door_sync(app);
         dung_heap::install(app);
         fishing_rod::install(app);
+        fronts::install(app);
         gator::install(app);
         gaunt::install(app);
+        hungry_ox::install(app);
+        ilvane::install(app);
         laundry::install(app);
+        maren::install(app);
         missing_hen::install(app);
         morris::install(app);
         ravens::install(app);
@@ -209,6 +228,7 @@ impl Plugin for CityPlugin {
         scold::install(app);
         sluice::install(app);
         tally::install(app);
+        tangents::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -243,6 +263,9 @@ struct CityMeshes {
     pyramid: Handle<Mesh>,
     /// A cylinder with its middle taken out: the hollow mouth of a well.
     curb_ring: Handle<Mesh>,
+    /// The walls of a cistern and of its settling box, each in a cube of one metre.
+    cistern_rim: Handle<Mesh>,
+    settling_rim: Handle<Mesh>,
     stalls: market_stalls::StallMeshes,
 }
 
@@ -264,6 +287,8 @@ struct CityMaterials {
     cut_margin: Handle<StandardMaterial>,
     yard: Handle<StandardMaterial>,
     limestone: Handle<StandardMaterial>,
+    /// Hewn stone that shows no joints, for blocks that are built one by one.
+    hewn_stone: Handle<StandardMaterial>,
     lanthorn_stone: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
     /// The fieldstone of the houses, for the parts of the churches that are boxes and
@@ -328,6 +353,8 @@ struct MeshData {
     uvs_b: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
+    /// The triangles that are too small to be seen from far away, by number and in order.
+    fine: Vec<Range<u32>>,
     /// Multiplied into every vertex written while it is set — the per-building
     /// tint jitter and grime bands ride this brush into the batched mesh.
     brush: [f32; 4],
@@ -342,6 +369,7 @@ impl Default for MeshData {
             uvs_b: Vec::new(),
             colors: Vec::new(),
             indices: Vec::new(),
+            fine: Vec::new(),
             brush: [1.0; 4],
         }
     }
@@ -361,6 +389,67 @@ impl MeshData {
 
     fn reset_brush(&mut self) {
         self.brush = [1.0; 4];
+    }
+
+    fn triangles(&self) -> u32 {
+        self.indices.len() as u32 / 3
+    }
+
+    /// Draws something that nobody can see from far away. There the mesh is without it
+    /// ([`afar::Shape`]).
+    fn finely(&mut self, draw: impl FnOnce(&mut Self)) {
+        let first = self.triangles();
+        draw(self);
+        // It is left out whole, whatever of it was so already.
+        self.fine.retain(|range| range.start < first);
+        if let Some(last) = self.fine.last_mut() {
+            last.end = last.end.min(first);
+        }
+        self.leave_out(first..self.triangles());
+    }
+
+    /// These come after all that are left out already.
+    fn leave_out(&mut self, triangles: Range<u32>) {
+        match self.fine.last_mut() {
+            Some(last) if last.end == triangles.start => last.end = triangles.end,
+            _ if triangles.is_empty() => {}
+            _ => self.fine.push(triangles),
+        }
+    }
+
+    /// The mesh as it is seen from far away. None if nothing of it is left out.
+    fn from_afar(&self) -> Option<Self> {
+        if self.fine.is_empty() {
+            return None;
+        }
+        let mut far = Self::default();
+        let mut known = HashMap::new();
+        let mut first = 0;
+        let end = self.triangles();
+        for left_out in self.fine.iter().chain([&(end..end)]) {
+            for &corner in &self.indices[3 * first as usize..3 * left_out.start as usize] {
+                far.copy_corner(self, corner, &mut known);
+            }
+            first = left_out.end;
+        }
+        Some(far)
+    }
+
+    /// Goes on with a corner of another mesh. `known` has the number here of each that was copied.
+    fn copy_corner(&mut self, from: &Self, corner: u32, known: &mut HashMap<u32, u32>) {
+        let mapped = *known.entry(corner).or_insert_with(|| {
+            let next = self.positions.len() as u32;
+            let source = corner as usize;
+            self.positions.push(from.positions[source]);
+            self.normals.push(from.normals[source]);
+            self.uvs.push(from.uvs[source]);
+            if let Some(uv) = from.uvs_b.get(source) {
+                self.uvs_b.push(*uv);
+            }
+            self.colors.push(from.colors[source]);
+            next
+        });
+        self.indices.push(mapped);
     }
 
     fn vertex(&mut self, position: Vec3, normal: Vec3, uv: Vec2) -> u32 {
@@ -436,9 +525,19 @@ impl MeshData {
         if self.colors.iter().any(|color| *color != [1.0; 4]) {
             mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
         } else {
-            mesh
+            painted(mesh)
         }
     }
+}
+
+/// Says of a mesh without colours that it is white, which it is anyway. The renderer draws only
+/// what tells the same of its corners in one set, and each set costs it time in every view.
+fn painted(mut mesh: Mesh) -> Mesh {
+    if one_layout() && mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_none() {
+        let white = vec![[1.0_f32; 4]; mesh.count_vertices()];
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, white);
+    }
+    mesh
 }
 
 fn build_city(
@@ -562,7 +661,13 @@ fn build_city(
         city_materials.stall_goods.clone(),
         trial,
     );
-    bread_awning::spawn(&mut commands, &mut meshes, &city_materials, trial);
+    bread_awning::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &chandlery.oak,
+        trial,
+    );
     pillory::spawn(
         &mut commands,
         &mut meshes,
@@ -590,6 +695,26 @@ fn build_city(
         &ground,
         &lift,
     );
+    maren::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &mut collision_world,
+        &ground,
+        &lift,
+    );
+    alder::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &masonry,
+        &ground,
+        &lift,
+    );
     sluice::spawn(
         &mut commands,
         &mut meshes,
@@ -614,6 +739,22 @@ fn build_city(
         &mut collision_world,
         trial,
     );
+    drapers::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &chandlery,
+        trial,
+    );
+    hungry_ox::furnish(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &chandlery,
+        trial,
+    );
     tally::spawn(
         &mut commands,
         &mut meshes,
@@ -621,6 +762,16 @@ fn build_city(
         &mut materials,
         &city_materials,
         &bridge,
+        trial,
+    );
+    fronts::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &city_materials,
+        &bridge,
+        &plan,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
@@ -674,7 +825,6 @@ fn build_city(
         &mut commands,
         &mut meshes,
         &city_materials.stall_goods,
-        &plan,
         trial,
     );
     build_square_arcades(
@@ -762,6 +912,7 @@ fn build_city(
                 &mut commands,
                 &mut meshes,
                 &mut materials,
+                &asset_server,
                 &city_materials,
                 &posts,
             );
@@ -795,6 +946,7 @@ fn build_city(
     build_approach_monuments(
         &mut commands,
         &mut meshes,
+        &asset_server,
         &mut materials,
         &mut collision_world,
         trial,
@@ -835,11 +987,15 @@ fn pyramid_mesh() -> Mesh {
 
 fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
     CityMeshes {
-        cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        cylinder: meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(16).build()),
-        sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
+        cube: meshes.add(painted(Cuboid::new(1.0, 1.0, 1.0).into())),
+        cylinder: meshes.add(painted(
+            Cylinder::new(1.0, 1.0).mesh().resolution(16).build(),
+        )),
+        sphere: meshes.add(painted(Sphere::new(1.0).mesh().uv(16, 10))),
         pyramid: meshes.add(pyramid_mesh()),
-        curb_ring: meshes.add(water::curb_ring_mesh()),
+        curb_ring: meshes.add(painted(water::curb_ring_mesh())),
+        cistern_rim: meshes.add(water::CISTERN.stones().into_mesh()),
+        settling_rim: meshes.add(water::SETTLING_BOX.stones().into_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),
     }
 }
@@ -879,6 +1035,7 @@ fn reactive_materials(
     for smooth in waters.into_iter().chain(chandlery.glass()) {
         reactive.mirror_by_day(materials, smooth);
     }
+    reactive.mirror_in_windows(&city.window);
     reactive
 }
 
@@ -933,7 +1090,7 @@ fn create_materials(
     // Clearest within 12 m, fully opaque again past 22 m. At an alpha of 0.06 there was no
     // glass to be seen, only the flat brown wall of the room behind it.
     let glass = WindowGlassExtension {
-        fade: Vec4::new(12.0, 22.0, 0.6, 0.0),
+        fade: Vec4::new(12.0, 22.0, 0.6, 1.0),
         candles: default(), // Bound once the last pane has its index.
     };
     CityMaterials {
@@ -979,6 +1136,12 @@ fn create_materials(
             "textures/ombreval_limestone.png",
             Color::srgb(0.90, 0.87, 0.80),
             0.82,
+        ),
+        hewn_stone: textured(
+            materials,
+            "textures/coswald_stone.ktx2",
+            Color::linear_rgb(0.56, 0.555, 0.57),
+            0.92,
         ),
         lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
         fieldstone,
@@ -1436,9 +1599,14 @@ fn build_buildings(
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
+        hungry_ox::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
-        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs.
-        let carved = ilvane::carves(&building.id);
+        fronts::wall_up(building, &mut openings, trial);
+        alder::wall_up(building, &mut openings);
+        // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs. The Eel Bridge
+        // is `alder`'s own.
+        let is_eel = building.id == alder::BRIDGE;
+        let carved = ilvane::carves(&building.id) || is_eel;
         if carved {
             openings.iter_mut().for_each(Vec::clear);
         }
@@ -1449,11 +1617,17 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        let cut = gaunt::cut(building, &openings);
+        let cut = gaunt::cut(building, &openings)
+            .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()))
+            .or_else(|| fronts::cut(building, &openings, trial));
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
-        if is_sluice || is_tower {
+        // Saint Maren's and its charnel house are `maren`'s own, but for their doors.
+        let at_marens = maren::carves(&building.id);
+        // The cloth halls are `drapers`'s own, but for their doors.
+        let is_hall = drapers::carves(&building.id);
+        if is_sluice || is_tower || at_marens || is_hall {
             sluice::keep_door(&mut openings);
         } else if !carved {
             // The base is fieldstone, whatever the house is of.
@@ -1483,10 +1657,11 @@ fn build_buildings(
                     .polygon
                     .clone()
             }
-            None if carved => building.polygon.clone(),
-            // Their walls and roofs are `sluice`'s, `tally`'s and `bell_square`'s own.
-            None if is_sluice || is_tally || is_tower => building.polygon.clone(),
+            None if carved || at_marens => building.polygon.clone(),
+            // Their walls and roofs are `sluice`'s, `tally`'s, `bell_square`'s and `drapers`'s own.
+            None if is_sluice || is_tally || is_tower || is_hall => building.polygon.clone(),
             None => {
+                let openings = cut.as_ref().unwrap_or(&openings);
                 add_building_walls(
                     &mut walls,
                     &mut timber_frames,
@@ -1496,13 +1671,16 @@ fn build_buildings(
                     eave_y,
                     foot.plinth(),
                     tint,
-                    cut.as_ref().unwrap_or(&openings),
+                    // Behind the storeys of a front there is no wall to draw.
+                    &fronts::open(building, openings),
+                    &fronts::stops(building, openings, trial),
+                    &fronts::gates(building, trial),
                 );
                 building.polygon.clone()
             }
         };
 
-        let roof_height = if carved {
+        let roof_height = if carved || at_marens {
             0.0
         } else if is_tower {
             chimney_anchors.extend(bell_square::chimneys());
@@ -1512,6 +1690,9 @@ fn build_buildings(
             0.0
         } else if is_tally {
             chimney_anchors.extend(tally::chimneys());
+            0.0
+        } else if is_hall {
+            chimney_anchors.extend(drapers::chimneys(&building.id));
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1532,8 +1713,15 @@ fn build_buildings(
             if let Some(ridge) = ridge {
                 let stacks = walls.entry(WallKind::Fieldstone).or_default();
                 stacks.set_brush(house_stone(tint));
+                let hearths = chimney_anchors.len();
                 add_chimneys(stacks, building, ridge, &mut chimney_anchors);
                 stacks.reset_brush();
+                if building.id == hungry_ox::HOUSE {
+                    // Only a seed that four divides is lit, and here the pot never cools.
+                    for hearth in &mut chimney_anchors[hearths..] {
+                        hearth.seed &= !3;
+                    }
+                }
             }
             roof_height
         };
@@ -1596,6 +1784,7 @@ fn build_buildings(
             ),
         }
         foot.settle_rooms(&mut rooms, first_room);
+        fronts::glaze(&mut windows, &mut rooms, building);
         candles.record(building, base_y, lift(&building.id), &windows);
         // Keep local floor, opening, glazing and collider classification intact.
         // The solids are lifted by themselves below.
@@ -1633,11 +1822,21 @@ fn build_buildings(
             tally::stand(collision_world, trial);
         } else if is_tower {
             bell_square::stand(collision_world, trial);
+        } else if building.id == maren::CHURCH {
+            maren::wall_in(collision_world, ground, lift(&building.id), trial.is_some());
+        } else if is_eel {
+            alder::span(collision_world, lift(&building.id));
+        } else if is_hall {
+            drapers::stand(collision_world, &building.id, trial);
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
             let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
-            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+            let climbs = trial.is_some();
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise)
+                && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
+                && !fronts::add_solids(collision_world, building, [bottom, top], trial)
+            {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
             if let Some(view) = trial {
@@ -1661,6 +1860,14 @@ fn build_buildings(
                 Visibility::default(),
             ));
         }
+    }
+
+    // After all the others, for the lead of a window goes by its number.
+    let mut houses = plan.buildings.iter();
+    if let Some(inn) = houses.find(|house| house.id == hungry_ox::HOUSE) {
+        let oak = gator::Look::of(inn).oak;
+        hungry_ox::glaze(&mut windows, &mut frames, trial, oak);
+        candles.keep_lit(&windows);
     }
 
     for (kind, mesh) in walls {
@@ -1938,6 +2145,8 @@ fn jetty_bands(building: &Building, base_y: f32, eave_y: f32) -> Option<Vec<Stor
         || !matches!(wall_kind(&building.material), WallKind::HalfTimber)
         || building.levels < 2
         || stable_hash(&building.id) % 10 >= 8
+        // What it carries over the street has its own storeys.
+        || fronts::fronted(&building.id)
     {
         return None;
     }
@@ -2001,6 +2210,10 @@ fn add_building_walls(
     plinth: f32,
     tint: [f32; 3],
     openings: &[Vec<FacadeOpening>],
+    // What the course of stone under the plaster does not cross.
+    stops: &[Vec<FacadeOpening>],
+    // Where the timbers end at stones.
+    gates: &[fronts::Gate],
 ) {
     let hash = stable_hash(&building.id);
     let tinted = |walls: &mut BTreeMap<WallKind, MeshData>,
@@ -2046,6 +2259,7 @@ fn add_building_walls(
                     tint,
                     Some(BOTTOM_RAIL),
                     Some(UNDER_ROOF),
+                    gates,
                 );
             }
         }
@@ -2067,6 +2281,10 @@ fn add_building_walls(
                 eave_y,
                 openings,
             );
+            let stone = walls.entry(WallKind::Fieldstone).or_default();
+            stone.set_brush(wall_tint(WallKind::Fieldstone, tint));
+            gator::add_course(stone, &building.polygon, plinth_top, stops);
+            stone.reset_brush();
         }
         _ => {
             // Elevated half-timber shells (the bridge upper storeys, the
@@ -2089,6 +2307,7 @@ fn add_building_walls(
                     tint,
                     Some(BOTTOM_RAIL),
                     Some(UNDER_ROOF),
+                    gates,
                 );
             }
         }
@@ -2139,6 +2358,7 @@ fn add_jettied_walls(
             tint,
             (!stepped).then_some(BOTTOM_RAIL),
             (index + 1 == bands.len()).then_some(UNDER_ROOF),
+            &[],
         );
         if !stepped {
             continue;
@@ -2249,7 +2469,11 @@ fn roof_kind(building: &Building) -> RoofKind {
         let wall_margin = building.district == "City wall"
             || building.district.contains("Reed")
             || building.district.contains("Sluice");
-        if wall_margin && building.levels <= 2 && hash.is_multiple_of(11) {
+        if wall_margin
+            && building.levels <= 2
+            && hash.is_multiple_of(11)
+            && !fronts::fronted(&building.id)
+        {
             RoofKind::Thatch
         } else {
             RoofKind::Terracotta
@@ -2792,27 +3016,35 @@ fn add_face_member(
         [start - w + d, end - w + d, end + w + d, start + w + d],
         normal,
     );
-    face(
-        mesh,
-        [start - w - d, end - w - d, end - w + d, start - w + d],
-        -across,
-    );
-    face(
-        mesh,
-        [start + w + d, end + w + d, end + w - d, start + w - d],
-        across,
-    );
-    if ends {
+    let sides = |mesh: &mut MeshData| {
         face(
             mesh,
-            [start - w - d, start - w + d, start + w + d, start + w - d],
-            -axis,
+            [start - w - d, end - w - d, end - w + d, start - w + d],
+            -across,
         );
         face(
             mesh,
-            [end - w - d, end + w - d, end + w + d, end - w + d],
-            axis,
+            [start + w + d, end + w + d, end + w - d, start + w - d],
+            across,
         );
+        if ends {
+            face(
+                mesh,
+                [start - w - d, start - w + d, start + w + d, start + w - d],
+                -axis,
+            );
+            face(
+                mesh,
+                [end - w - d, end + w - d, end + w + d, end - w + d],
+                axis,
+            );
+        }
+    };
+    // From far away the timber of a frame is as good as painted on the wall.
+    if proud <= PLATE_OUT {
+        mesh.finely(sides);
+    } else {
+        sides(mesh);
     }
 }
 
@@ -2873,7 +3105,8 @@ fn add_eaves_fillet(
 /// lines, hash-jittered studs that step around the openings, and a diagonal
 /// brace where a corner leaves room for one. `bottom_rail` is the middle of the
 /// lowest rail over the foot of the band, if it has one. `top_rail` is how far
-/// the timber ends below the top of the band, if a rail closes it there.
+/// the timber ends below the top of the band, if a rail closes it there. No timber
+/// goes across the stones of `gates`.
 #[allow(clippy::too_many_arguments)]
 fn add_timber_framing(
     timber: &mut MeshData,
@@ -2886,6 +3119,7 @@ fn add_timber_framing(
     tint: [f32; 3],
     bottom_rail: Option<f32>,
     top_rail: Option<f32>,
+    gates: &[fronts::Gate],
 ) {
     let height = top - bottom;
     if height < 0.4 {
@@ -2923,12 +3157,28 @@ fn add_timber_framing(
         );
 
         // The openings that actually pierce this band on this edge.
-        let cuts: Vec<&FacadeOpening> = openings
+        let mut cuts: Vec<&FacadeOpening> = openings
             .get(edge_index)
             .map(Vec::as_slice)
             .unwrap_or(&[])
             .iter()
             .filter(|opening| opening.max_y() > bottom + 0.05 && opening.min_y() < top - 0.05)
+            .collect();
+        // The storeys of a front fill the wall from side to side, up to the eaves (`fronts::open`).
+        // The timbers of the wall end under them. Where the front has a wall of its own below as
+        // well there are none. The wall over the shop of the Copps has a hole from `bottom` up, and
+        // keeps its plate.
+        let wide = (length - 0.5).max(3.0);
+        let bare = |cut: &&FacadeOpening| cut.min_y() < bottom - 0.05 && cut.max_y() > head - 0.5;
+        if cuts.iter().any(|cut| cut.width > wide && bare(cut)) {
+            continue;
+        }
+        let filled = |cut: &&FacadeOpening| cut.width > wide && cut.min_y() > bottom + 0.05;
+        let stop = cuts.iter().find(|cut| filled(cut)).map(|cut| cut.min_y());
+        cuts.retain(|cut| !filled(cut));
+        let gates: Vec<_> = gates
+            .iter()
+            .filter(|gate| gate.edge == edge_index)
             .collect();
 
         // Rails: the sill beam over the masonry, one on every storey line the
@@ -2953,20 +3203,36 @@ fn add_timber_framing(
         if top_rail.is_some() {
             rail_ys.push(head - RAIL_HALF);
         }
+        rail_ys.retain(|y| stop.is_none_or(|stop| *y < stop));
         for y in rail_ys {
-            add_face_member(
-                timber,
-                a2,
-                direction,
-                normal2,
-                Vec2::new(0.10, y),
-                Vec2::new(length - 0.10, y),
-                RAIL_HALF,
-                PLATE_OUT,
-                false,
-            );
+            // From one end to the other, or to the stones of a gate and on behind it. Over one
+            // that is lower than its middle a rail goes on.
+            let mut stones: Vec<[f32; 2]> = gates
+                .iter()
+                .filter(|gate| gate.sides(y).is_some())
+                .filter_map(|gate| gate.sides(y - RAIL_HALF))
+                .collect();
+            stones.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            stones.push([length - 0.10, length]);
+            let mut from = 0.10_f32;
+            for &[to, on] in &stones {
+                if to - from > 0.12 {
+                    add_face_member(
+                        timber,
+                        a2,
+                        direction,
+                        normal2,
+                        Vec2::new(from, y),
+                        Vec2::new(to, y),
+                        RAIL_HALF,
+                        PLATE_OUT,
+                        stones.len() > 1,
+                    );
+                }
+                from = from.max(on);
+            }
         }
-        if top_rail == Some(UNDER_ROOF) {
+        if top_rail == Some(UNDER_ROOF) && stop.is_none() {
             add_eaves_fillet(timber, a2, direction, normal2, length, head, top);
         }
 
@@ -2975,21 +3241,29 @@ fn add_timber_framing(
         }
 
         // Studs: jittered 1.2–1.8 m spacing, skipped where a window interrupts.
+        // They go into the plate, or up to the storey above.
+        let stud_top = stop.unwrap_or(head - top_rail.map_or(0.0, |_| 0.06));
         let mut along = 0.85 + (edge_hash % 37) as f32 / 60.0;
         let mut stud_index = 0u32;
         while along < length - 0.7 {
             let clear = cuts
                 .iter()
                 .all(|opening| (along - opening.along).abs() > opening.width * 0.5 + 0.17);
-            if clear {
+            // Over a high gate it stands on the stones, and else on the lowest rail.
+            let stones = gates
+                .iter()
+                .flat_map(|gate| [-0.055, 0.0, 0.055].map(|side| gate.top(along + side)))
+                .flatten()
+                .reduce(f32::max)
+                .filter(|top| *top > bottom - 0.01);
+            if clear && stones.is_none_or(|top| stud_top - top > 0.2) {
                 add_face_member(
                     timber,
                     a2,
                     direction,
                     normal2,
-                    Vec2::new(along, bottom + 0.06),
-                    // Into the plate, or up to the storey above.
-                    Vec2::new(along, head - top_rail.map_or(0.0, |_| 0.06)),
+                    Vec2::new(along, stones.unwrap_or(bottom + 0.06)),
+                    Vec2::new(along, stud_top),
                     0.055,
                     0.12,
                     false,
@@ -3002,6 +3276,10 @@ fn add_timber_framing(
 
         // A diagonal brace off a corner post — the classic K/Z patterns, two
         // orientations picked by hash, only where no opening blocks the run.
+        let height = stop.map_or(height, |stop| stop - bottom);
+        if height < 1.1 {
+            continue;
+        }
         let rise = (height - 0.3).min(2.35);
         let run = rise.mul_add(0.55, 0.35);
         let variants = [
@@ -3024,6 +3302,11 @@ fn add_timber_framing(
                 && cuts.iter().all(|opening| {
                     opening.along + opening.width * 0.5 + 0.15 < lo
                         || opening.along - opening.width * 0.5 - 0.15 > hi
+                })
+                && (0..=16).all(|step| {
+                    let at = Vec2::new(x0, y0).lerp(Vec2::new(x1, y1), step as f32 / 16.0);
+                    let top = gates.iter().filter_map(|gate| gate.top(at.x));
+                    top.fold(f32::MIN, f32::max) < at.y - 0.1
                 });
             if clear {
                 add_face_member(
@@ -3134,15 +3417,124 @@ fn add_window_module(
         center_y,
         width,
         height,
+        ..
+    } = *opening;
+    let normal = Vec3::new(normal2.x, 0.0, normal2.y);
+    add_pane(
+        windows, rooms, wall_point, direction, normal2, opening, CHAMBER,
+    );
+    add_reveal(
+        frames,
+        wall_point,
+        center_y,
+        direction,
+        normal2,
+        width,
+        height,
+        OPENING_DEPTH,
+        false,
+    );
+
+    // Mullion cross on the glass plane.
+    frames.finely(|frames| {
+        let mullion_center = wall_point - normal2 * (OPENING_DEPTH - 0.03);
+        for [width, height] in [[0.055, height - 0.08], [width - 0.08, 0.055]] {
+            add_facade_panel(
+                frames,
+                mullion_center,
+                center_y,
+                direction,
+                normal,
+                width,
+                height,
+            );
+        }
+    });
+
+    // Sill: a slab proud of the wall below the opening; lintel above.
+    add_moulding(
+        frames,
+        Vec3::new(wall_point.x, center_y - height * 0.5 - 0.04, wall_point.y) + normal * 0.05,
+        Vec3::new(width * 0.5 + 0.08, 0.045, 0.09),
+        direction,
+        normal,
+    );
+    add_moulding(
+        frames,
+        Vec3::new(wall_point.x, center_y + height * 0.5 + 0.05, wall_point.y) + normal * 0.03,
+        Vec3::new(width * 0.5 + 0.06, 0.055, 0.07),
+        direction,
+        normal,
+    );
+}
+
+/// A box on a wall, of which one sees nothing but the front from far away.
+fn add_moulding(mesh: &mut MeshData, center: Vec3, half: Vec3, along: Vec2, out: Vec3) {
+    let first = mesh.triangles();
+    add_oriented_box(mesh, center, half, along);
+    // Its faces come two by two: the ends, the front and the back, the top and the underside.
+    let front = 2 + u32::from(along.perp().dot(out.xz()) < 0.0);
+    let front = first + 2 * front;
+    mesh.leave_out(first..front);
+    mesh.leave_out(front + 2..mesh.triangles());
+}
+
+/// The room behind a window: how much wider it is on each side, how far its floor is below the
+/// sill, and how far its back is from the wall face.
+#[derive(Clone, Copy)]
+struct Chamber {
+    beside: f32,
+    below: f32,
+    depth: f32,
+}
+
+/// Those of the houses.
+const CHAMBER: Chamber = Chamber {
+    beside: 0.45,
+    below: 0.75,
+    depth: ROOM_DEPTH,
+};
+
+/// The glass of a window, sunk behind the wall face, and the room behind it.
+fn add_pane(
+    windows: &mut MeshData,
+    rooms: &mut MeshData,
+    wall_point: Vec2,
+    direction: Vec2,
+    normal2: Vec2,
+    opening: &FacadeOpening,
+    chamber: Chamber,
+) {
+    let FacadeOpening {
+        center_y,
+        width,
+        height,
         hash,
+        ..
+    } = *opening;
+    let slot = add_glass(windows, wall_point, direction, normal2, opening);
+    add_window_room(
+        rooms, wall_point, center_y, direction, normal2, width, height, hash, slot, chamber,
+    );
+}
+
+/// The glass alone. Says which slot of the candles it has.
+fn add_glass(
+    windows: &mut MeshData,
+    wall_point: Vec2,
+    direction: Vec2,
+    normal2: Vec2,
+    opening: &FacadeOpening,
+) -> f32 {
+    let FacadeOpening {
+        center_y,
+        width,
+        height,
         ..
     } = *opening;
     let normal = Vec3::new(normal2.x, 0.0, normal2.y);
     // One quad per pane. Reserve slot zero for the available daylight.
     let slot = (windows.positions.len() / 4 + 1) as f32;
-    add_window_room(
-        rooms, wall_point, center_y, direction, normal2, width, height, hash, slot,
-    );
     // The glass slightly overlaps the hole so no slit into the hollow shell
     // survives at the reveal borders.
     let glass_center = wall_point - normal2 * OPENING_DEPTH;
@@ -3162,52 +3554,7 @@ fn add_window_module(
         uv[1] = (uv[1] - 0.5) * (height + 0.06);
     }
     windows.uvs_b.extend([[slot, ROOM_DEPTH]; 4]);
-    add_reveal(
-        frames,
-        wall_point,
-        center_y,
-        direction,
-        normal2,
-        width,
-        height,
-        OPENING_DEPTH,
-        false,
-    );
-
-    // Mullion cross on the glass plane.
-    let mullion_center = wall_point - normal2 * (OPENING_DEPTH - 0.03);
-    add_facade_panel(
-        frames,
-        mullion_center,
-        center_y,
-        direction,
-        normal,
-        0.055,
-        height - 0.08,
-    );
-    add_facade_panel(
-        frames,
-        mullion_center,
-        center_y,
-        direction,
-        normal,
-        width - 0.08,
-        0.055,
-    );
-
-    // Sill: a slab proud of the wall below the opening; lintel above.
-    add_oriented_box(
-        frames,
-        Vec3::new(wall_point.x, center_y - height * 0.5 - 0.04, wall_point.y) + normal * 0.05,
-        Vec3::new(width * 0.5 + 0.08, 0.045, 0.09),
-        direction,
-    );
-    add_oriented_box(
-        frames,
-        Vec3::new(wall_point.x, center_y + height * 0.5 + 0.05, wall_point.y) + normal * 0.03,
-        Vec3::new(width * 0.5 + 0.06, 0.055, 0.07),
-        direction,
-    );
+    slot
 }
 
 /// How deep the room shell behind every pane extends into the building.
@@ -3231,14 +3578,15 @@ fn add_window_room(
     height: f32,
     hash: u32,
     slot: f32,
+    chamber: Chamber,
 ) {
     let along = Vec3::new(direction.x, 0.0, direction.y);
     let inward = -Vec3::new(normal2.x, 0.0, normal2.y);
     let anchor = Vec3::new(wall_point.x, 0.0, wall_point.y);
     let near = anchor + inward * (OPENING_DEPTH + 0.02);
-    let far = anchor + inward * ROOM_DEPTH;
-    let half = width * 0.5 + 0.45;
-    let floor_y = center_y - height * 0.5 - 0.75;
+    let far = anchor + inward * chamber.depth;
+    let half = width * 0.5 + chamber.beside;
+    let floor_y = center_y - height * 0.5 - chamber.below;
     let ceil_y = center_y + height * 0.5 + 0.45;
     // A stable warm shade per room, so a terrace of panes doesn't read as one
     // repeated cell; always darker than any daylit surface outside.
@@ -3427,25 +3775,14 @@ fn add_reveal(
             ],
         );
     }
-    // Head return faces down; sill return faces up.
-    let head_a = center - half_w + half_h;
-    let head_b = center + half_w + half_h;
-    frames.facing_quad(
-        [head_a, head_b, head_b + inward, head_a + inward],
-        Vec3::NEG_Y,
-        [
-            Vec2::ZERO,
-            Vec2::new(width / 7.0, 0.0),
-            Vec2::new(width / 7.0, depth / 7.0),
-            Vec2::new(0.0, depth / 7.0),
-        ],
-    );
-    if !skip_bottom {
-        let foot_a = center - half_w - half_h;
-        let foot_b = center + half_w - half_h;
+    // Head return faces down; sill return faces up. From far away one sees past the edge of the
+    // hole only from the side, along the street, and there the returns above keep the house shut.
+    frames.finely(|frames| {
+        let head_a = center - half_w + half_h;
+        let head_b = center + half_w + half_h;
         frames.facing_quad(
-            [foot_a, foot_b, foot_b + inward, foot_a + inward],
-            Vec3::Y,
+            [head_a, head_b, head_b + inward, head_a + inward],
+            Vec3::NEG_Y,
             [
                 Vec2::ZERO,
                 Vec2::new(width / 7.0, 0.0),
@@ -3453,7 +3790,21 @@ fn add_reveal(
                 Vec2::new(0.0, depth / 7.0),
             ],
         );
-    }
+        if !skip_bottom {
+            let foot_a = center - half_w - half_h;
+            let foot_b = center + half_w - half_h;
+            frames.facing_quad(
+                [foot_a, foot_b, foot_b + inward, foot_a + inward],
+                Vec3::Y,
+                [
+                    Vec2::ZERO,
+                    Vec2::new(width / 7.0, 0.0),
+                    Vec2::new(width / 7.0, depth / 7.0),
+                    Vec2::new(0.0, depth / 7.0),
+                ],
+            );
+        }
+    });
 }
 
 fn add_facade_panel(
@@ -3716,9 +4067,7 @@ fn build_named_details(
 ) {
     north_tower::spawn(commands, mesh_assets, materials, trial);
     build_stone_house(commands, meshes, materials, collision_world, trial);
-    build_saint_maren_tower(commands, meshes, materials, collision_world, trial);
     build_parish_towers(commands, meshes, materials, plan, collision_world, trial);
-    build_charnel_door(commands, meshes, materials, trial);
     build_bridge_supports(
         commands,
         meshes,
@@ -4190,42 +4539,6 @@ fn build_bellfoot_passage(
     );
 }
 
-fn build_saint_maren_tower(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    collision_world: &mut CollisionWorld,
-    trial: Option<&terrain_trial::View>,
-) {
-    let center = Vec3::new(-158.5, 8.5, -285.6);
-    let [foot_y, stage_y, solid_top] = [0.0, 17.0, 24.5];
-    let lift = trial.map_or(0., |view| view.town_lift("named_saint_marens"));
-    let center = center + Vec3::Y * lift;
-    let [foot_y, stage_y, solid_top] = [foot_y, stage_y, solid_top].map(|y| y + lift);
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.church_stone,
-        center,
-        Vec3::new(8.5, 17.0, 8.5),
-        "Saint Maren's modest bell tower",
-    );
-    add_open_bell_stage(
-        commands,
-        meshes,
-        materials,
-        Vec2::new(center.x, center.z),
-        stage_y,
-        4.25,
-        0.62,
-        "Saint Maren's",
-    );
-    collision_world.add_box(
-        Vec3::new(center.x - 4.25, foot_y, center.z - 4.25),
-        Vec3::new(center.x + 4.25, solid_top, center.z + 4.25),
-    );
-}
-
 /// A small open lantern for the parish landmarks: corner posts, a visible
 /// swinging bell, and the slate pyramid lifted back on top.
 #[allow(clippy::too_many_arguments)]
@@ -4341,33 +4654,6 @@ fn build_parish_towers(
             center + Vec3::new(3.25, 13.5, 3.25),
         );
     }
-}
-
-fn build_charnel_door(
-    commands: &mut Commands,
-    meshes: &CityMeshes,
-    materials: &CityMaterials,
-    trial: Option<&terrain_trial::View>,
-) {
-    let door = Vec3::new(-189.58, 1.35, -248.6);
-    let lintel = Vec3::new(-189.7, 2.95, -248.6);
-    let lift = Vec3::Y * trial.map_or(0., |view| view.town_lift("named_charnel_house"));
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.dark_wood,
-        door + lift,
-        Vec3::new(0.16, 2.7, 1.65),
-        "Saint Maren's charnel door",
-    );
-    spawn_box_named(
-        commands,
-        meshes,
-        &materials.limestone,
-        lintel + lift,
-        Vec3::new(0.5, 0.45, 2.4),
-        "Saint Maren's worn charnel lintel",
-    );
 }
 
 /// One segmental arch dressing half a bridge-mouth, in mouth-local
@@ -6245,8 +6531,7 @@ fn build_street_props_for(
     let mut perches = missing_hen::Perches::new(plan, &mut timber, &mut iron, trial);
     let mut dark_wood = MeshData::default();
     let mut paint = MeshData::default();
-    let mut ochre = MeshData::default();
-    let mut russet = MeshData::default();
+    let mut sacks = MeshData::default();
     let mut placed = 0;
     let mut clutter = Vec::new();
     let cut_profile = cut_margin_profile(plan);
@@ -6314,7 +6599,7 @@ fn build_street_props_for(
             if trial.is_some_and(|view| terrain_trial::props::in_a_wall(view, position2)) {
                 continue;
             }
-            let starts = [&timber, &iron, &dark_wood, &ochre, &russet].map(|b| b.positions.len());
+            let starts = [&timber, &iron, &dark_wood, &sacks].map(|b| b.positions.len());
             clutter.push(position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             let lift = trial.map_or(lift, |view| view.ground(position2) + view.bank(position2));
@@ -6358,12 +6643,8 @@ fn build_street_props_for(
                 }
                 // Sacks slumped against the wall.
                 2 => {
-                    let cloth = if spot_hash % 2 == 0 {
-                        &mut ochre
-                    } else {
-                        &mut russet
-                    };
-                    add_sack_pair(cloth, position, direction, normal);
+                    sacks.set_brush(SACKING[(spot_hash / 4) as usize % 2]);
+                    add_sack_pair(&mut sacks, position, direction, normal);
                 }
                 // A firewood rick: split logs against the plinth.
                 _ => add_firewood(&mut dark_wood, position, direction, normal),
@@ -6371,13 +6652,7 @@ fn build_street_props_for(
             if let Some(view) = trial {
                 let ground = |at: Vec2| view.ground(at);
                 let slope = terrain_trial::props::slope(&ground, position2, direction, normal);
-                let batches = [
-                    &mut timber,
-                    &mut iron,
-                    &mut dark_wood,
-                    &mut ochre,
-                    &mut russet,
-                ];
+                let batches = [&mut timber, &mut iron, &mut dark_wood, &mut sacks];
                 for (batch, start) in batches.into_iter().zip(starts) {
                     terrain_trial::props::lean(batch, start, position2, slope);
                 }
@@ -6417,16 +6692,9 @@ fn build_street_props_for(
     spawn_batch(
         commands,
         meshes,
-        &materials.cloth_ochre,
-        ochre,
+        &materials.canvas,
+        sacks,
         "Street props: sacks",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cloth_russet,
-        russet,
-        "Street props: more sacks",
     );
     commands.insert_resource(perches);
     info!("scattered {placed} doorway prop clusters");
@@ -6542,8 +6810,8 @@ fn build_shopfront_awnings(
         if length < 3.2 {
             continue;
         }
-        // The signboard would cut through the canvas.
-        if shop_signs::picture_for(building).is_some() {
+        // The signboard would cut through the canvas, and a front has its own.
+        if shop_signs::picture_for(building).is_some() || fronts::on_street(building, edge_index) {
             continue;
         }
         // A first-floor open balcony over the door drops its brackets into
@@ -6862,7 +7130,7 @@ fn build_open_balconies(
         let edge_count = building.polygon.len();
         for edge_index in 0..edge_count {
             let hash = stable_hash(&format!("balcony-{}-{edge_index}", building.id));
-            if hash % 10 != 0 {
+            if hash % 10 != 0 || fronts::on_street(building, edge_index) {
                 continue;
             }
             let a2 = Vec2::from_array(building.polygon[edge_index]);
@@ -7249,8 +7517,12 @@ fn build_laundry_lines(
     };
     // Mirror of the `jetty_bands` gate. Rope anchors top out at 5.2 m — inside
     // the first jettied band — so a jettied flank leans at most one step in.
-    let jetty_reach = |building: &Building| -> f32 {
-        if !building.named
+    // On a slope the floor of the house can lie more than a metre lower. A front
+    // comes out as far as it does by this anchor.
+    let jetty_reach = |building: &Building, anchor: Vec2| -> f32 {
+        if fronts::fronted(&building.id) {
+            fronts::depth(&building.id, anchor, [3.4, 6.6])
+        } else if !building.named
             && building.polygon.len() == 4
             && polygon_is_convex(&building.polygon)
             && matches!(wall_kind(&building.material), WallKind::HalfTimber)
@@ -7347,8 +7619,8 @@ fn build_laundry_lines(
                 let mut anchor_a = center + across * half_a;
                 let mut anchor_b = center - across * half_b;
                 let mut clear = (
-                    seat_a + jetty_reach(flank_a) + 0.12,
-                    half_a + half_b - seat_b - jetty_reach(flank_b) - 0.12,
+                    seat_a + jetty_reach(flank_a, anchor_a) + 0.12,
+                    half_a + half_b - seat_b - jetty_reach(flank_b, anchor_b) - 0.12,
                 );
                 let mut far = flank_b.id.as_str();
                 if road.id == "tanners_slip"
@@ -7469,8 +7741,8 @@ fn build_laundry_lines(
                 Vec3::new(anchor_a.x, y_a, anchor_a.y),
                 Vec3::new(anchor_b.x, y_b, anchor_b.y),
                 (
-                    0.45 + jetty_reach(building) + 0.12,
-                    0.45 + facade - jetty_reach(other) - 0.12,
+                    0.45 + jetty_reach(building, anchor_a) + 0.12,
+                    0.45 + facade - jetty_reach(other, anchor_b) - 0.12,
                 ),
                 hash,
                 trial.map_or(0., |view| view.ground(origin + normal2 * facade * 0.5)),
@@ -7609,6 +7881,7 @@ fn jetty_face_offset(building: &Building, y: f32) -> f32 {
         || !matches!(wall_kind(&building.material), WallKind::HalfTimber)
         || building.levels < 2
         || stable_hash(&building.id) % 10 >= 8
+        || fronts::fronted(&building.id)
     {
         return 0.0;
     }
@@ -7666,6 +7939,7 @@ fn add_hoist_load(
     iron: &mut MeshData,
     ochre: &mut MeshData,
     russet: &mut MeshData,
+    sacks: &mut MeshData,
     drop2: Vec2,
     rope_top: f32,
     bottom_y: f32,
@@ -7683,12 +7957,12 @@ fn add_hoist_load(
     };
     let center = |y: f32| Vec3::new(drop2.x, y, drop2.y);
     match variant {
-        // A grain sack roped at the neck: an `add_sack` dome and its mirror.
+        // A grain sack roped at the neck.
         0 => {
-            let cloth = if (hash >> 8) % 2 == 0 { ochre } else { russet };
             rope(dark_wood, bottom_y + 0.55);
-            add_sack(cloth, center(bottom_y + 0.30), Vec3::new(0.24, 0.33, 0.21));
-            add_sack(cloth, center(bottom_y + 0.30), Vec3::new(0.24, -0.30, 0.21));
+            sacks.set_brush(SACKING[(hash >> 8) as usize % 2]);
+            let (foot, turn) = (center(bottom_y + 0.04), (hash % 628) as f32 * 0.01);
+            add_sack(sacks, foot, Vec3::new(0.21, 0.50, 0.19), turn, true);
         }
         // A corded bale: cloth block with dark straps crossing it.
         1 => {
@@ -7890,53 +8164,89 @@ fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) 
     }
 }
 
-/// Two sacks beside each other against the wall. Each is the upper half of an
-/// egg, with its flat side on the ground.
+/// Two sacks beside each other against the wall.
 fn add_sack_pair(cloth: &mut MeshData, base: Vec3, direction: Vec2, normal: Vec2) {
-    for (offset, squash) in [(Vec2::ZERO, 0.24), (Vec2::new(0.42, 0.06), 0.19)] {
-        let sack2 = base.xz() + direction * offset.x + normal * offset.y;
-        add_sack(
-            cloth,
-            Vec3::new(sack2.x, base.y - SETTLED_M, sack2.y),
-            Vec3::new(0.30, squash, 0.27),
-        );
+    // No two pairs have sunk the same way.
+    let turn = base.x * 3.7 + base.z * 2.3;
+    for (offset, size, turn) in [
+        (Vec2::ZERO, Vec3::new(0.27, 0.46, 0.25), turn),
+        (
+            Vec2::new(0.42, 0.06),
+            Vec3::new(0.23, 0.37, 0.22),
+            turn + 2.1,
+        ),
+    ] {
+        let at = base.xz() + direction * offset.x + normal * offset.y;
+        let foot = Vec3::new(at.x, base.y - SETTLED_M, at.y);
+        add_sack(cloth, foot, size, turn, false);
     }
 }
 
-/// A slumped sack: a low-resolution squashed dome, batched.
-fn add_sack(mesh: &mut MeshData, center: Vec3, radii: Vec3) {
-    const SECTORS: usize = 8;
-    const RINGS: usize = 4;
-    for ring in 0..RINGS {
-        let v0 = ring as f32 / RINGS as f32 * FRAC_PI_2_SACK;
-        let v1 = (ring + 1) as f32 / RINGS as f32 * FRAC_PI_2_SACK;
-        for sector in 0..SECTORS {
-            let u0 = sector as f32 / SECTORS as f32 * (PI * 2.0);
-            let u1 = (sector + 1) as f32 / SECTORS as f32 * (PI * 2.0);
-            let point = |u: f32, v: f32| {
-                center
-                    + Vec3::new(
-                        radii.x * v.cos() * u.cos(),
-                        radii.y * v.sin(),
-                        radii.z * v.cos() * u.sin(),
-                    )
-            };
-            let normal = (point(u0, v0) + point(u1, v1) - center * 2.0).normalize_or(Vec3::Y);
-            mesh.facing_quad(
-                [point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1)],
-                normal,
-                [
-                    Vec2::ZERO,
-                    Vec2::new(0.05, 0.0),
-                    Vec2::new(0.05, 0.05),
-                    Vec2::new(0.0, 0.05),
-                ],
-            );
+/// How much of a sack one picture of the canvas covers. Its threads are 4 mm thick then.
+const SACKING_M: f32 = 0.6;
+/// What makes sacking of the canvas: brown jute, and hemp that has gone grey.
+const SACKING: [[f32; 3]; 2] = [[0.45, 0.47, 0.67], [0.56, 0.66, 1.10]];
+
+/// A full sack on its foot, for the canvas. The cloth is drawn together in folds under the
+/// cord, which goes round it at the height of `size`, and the mouth stands open over that.
+/// One that hangs is closed below too.
+fn add_sack(mesh: &mut MeshData, foot: Vec3, size: Vec3, turn: f32, hangs: bool) {
+    const SIDES: usize = 10;
+    // Every ring by its height and width, how deep its folds are, and its shade.
+    const BODY: [[f32; 4]; 6] = [
+        [-0.08, 0.0, 0.0, 0.50],
+        [0.0, 0.84, 0.0, 0.50],
+        [0.16, 1.0, 0.02, 0.86],
+        [0.52, 0.93, 0.07, 1.0],
+        [0.80, 0.60, 0.20, 0.96],
+        [0.96, 0.21, 0.28, 0.55],
+    ];
+    const CORD: [[f32; 4]; 2] = [[0.93, 0.26, 0.0, 0.30], [1.0, 0.26, 0.0, 0.36]];
+    // Shut across the neck, or one would see the street through a sack from above.
+    const MOUTH: [[f32; 4]; 3] = [
+        [0.98, 0.0, 0.0, 0.30],
+        [0.98, 0.20, 0.20, 0.55],
+        [1.17, 0.45, 0.30, 1.0],
+    ];
+    let body = &BODY[usize::from(!hangs)..];
+    let girth = PI * (size.x + size.z) / SACKING_M;
+    let strips: [&[[f32; 4]]; 3] = [body, &CORD, &MOUTH];
+    for rings in strips {
+        let folded = |ring: usize, side: usize| if side % 2 == 1 { rings[ring][2] } else { 0.0 };
+        let at = |ring: usize, side: usize| {
+            let ring = ring.min(rings.len() - 1);
+            let [high, wide, ..] = rings[ring];
+            let out = Vec2::from_angle(side as f32 / SIDES as f32 * (PI * 2.0) + turn);
+            // The top has sunk to one side.
+            let lean = Vec2::from_angle(turn) * (0.16 * high.max(0.0).powi(2));
+            let flat = out * wide * (1.0 - folded(ring, side)) + lean;
+            foot + size * Vec3::new(flat.x, high, flat.y)
+        };
+        let first = mesh.positions.len() as u32;
+        let mut run = 0.0;
+        for ring in 0..rings.len() {
+            let below = ring.saturating_sub(1);
+            run += at(ring, 0).distance(at(below, 0)) / SACKING_M;
+            for side in 0..=SIDES {
+                let up = at(ring + 1, side) - at(below, side);
+                let round = at(ring, side + 1) - at(ring, side + SIDES - 1);
+                let share = side as f32 / SIDES as f32;
+                mesh.vertex_shaded(
+                    at(ring, side),
+                    up.cross(round).normalize_or(Vec3::NEG_Y),
+                    Vec2::new(share * girth + turn, run),
+                    rings[ring][3] * (1.0 - 2.2 * folded(ring, side)),
+                );
+                if ring > 0 && side > 0 {
+                    let b = first + (ring * (SIDES + 1) + side) as u32;
+                    let a = b - SIDES as u32 - 1;
+                    mesh.indices
+                        .extend_from_slice(&[a - 1, b - 1, b, a - 1, b, a]);
+                }
+            }
         }
     }
 }
-
-const FRAC_PI_2_SACK: f32 = PI * 0.5;
 
 fn point_in_polygon(point: Vec2, polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
@@ -8563,7 +8873,7 @@ const BATCH_TILE_M: f32 = 128.0;
 /// margins are generous because a 128 m tile's AABB center can sit ~90 m
 /// behind its nearest corner.
 fn detail_fade_range(name: &str) -> Option<VisibilityRange> {
-    const FINE: [&str; 12] = [
+    const FINE: [&str; 11] = [
         "Street props",
         "Laundry",
         "strung ",
@@ -8649,6 +8959,7 @@ fn spawn_batch<M: Material>(
             ));
             fade = Some(VisibilityRange::abrupt(0.0, gator::FAR_M));
         }
+        let from_afar = tile.from_afar().map(|far| afar::Shape::of(far, meshes));
         let mut entity = commands.spawn((
             Name::new(format!("{name} [{tile_x},{tile_z}]")),
             Mesh3d(meshes.add(tile.into_mesh())),
@@ -8657,6 +8968,9 @@ fn spawn_batch<M: Material>(
         ));
         if let Some(fade) = fade.clone() {
             entity.insert(fade);
+        }
+        if let Some(from_afar) = from_afar {
+            entity.insert(from_afar);
         }
         if no_shadow {
             entity.insert(NotShadowCaster);
@@ -8669,7 +8983,9 @@ fn spawn_batch<M: Material>(
 /// so this duplicates nothing in practice.
 fn split_batch_into_tiles(data: MeshData, tile_m: f32) -> Vec<(i32, i32, MeshData)> {
     let mut tiles: BTreeMap<(i32, i32), (MeshData, HashMap<u32, u32>)> = BTreeMap::new();
-    for triangle in data.indices.chunks_exact(3) {
+    let mut fine = data.fine.iter().peekable();
+    for (number, triangle) in (0..).zip(data.indices.chunks_exact(3)) {
+        while fine.next_if(|range| range.end <= number).is_some() {}
         let centroid = triangle
             .iter()
             .map(|&index| Vec3::from_array(data.positions[index as usize]))
@@ -8680,20 +8996,12 @@ fn split_batch_into_tiles(data: MeshData, tile_m: f32) -> Vec<(i32, i32, MeshDat
             (centroid.z / tile_m).floor() as i32,
         );
         let (tile, remap) = tiles.entry(key).or_default();
-        for &index in triangle {
-            let mapped = *remap.entry(index).or_insert_with(|| {
-                let next = tile.positions.len() as u32;
-                let source = index as usize;
-                tile.positions.push(data.positions[source]);
-                tile.normals.push(data.normals[source]);
-                tile.uvs.push(data.uvs[source]);
-                if let Some(uv) = data.uvs_b.get(source) {
-                    tile.uvs_b.push(*uv);
-                }
-                tile.colors.push(data.colors[source]);
-                next
-            });
-            tile.indices.push(mapped);
+        let own = tile.triangles();
+        for &corner in triangle {
+            tile.copy_corner(&data, corner, remap);
+        }
+        if fine.peek().is_some_and(|range| range.contains(&number)) {
+            tile.leave_out(own..own + 1);
         }
     }
     tiles
@@ -8895,14 +9203,16 @@ mod tests {
                 }
             }
         }
-        // The masons' yard, the Tallage and the Wickmarket were open ground when the streets
-        // were baked. What has been put there since stands clear of every way over them:
-        // `coswald::tests`, `tally::tests` and `wickmarket::tests` hold it to that.
+        // The masons' yard, the Tallage, the Wickmarket and the street before the cloth halls were
+        // open ground when the streets were baked. What has been put there since stands clear of
+        // every way over them: `coswald::tests`, `tally::tests`, `wickmarket::tests` and
+        // `drapers::tests` hold it to that.
         violations.retain(|&(x, z)| {
             let (x, z) = (x as f32, z as f32);
             !coswald::tests::stands_at(x, z)
                 && !tally::tests::stands_at(x, z)
                 && !wickmarket::tests::stands_at(x, z)
+                && !drapers::tests::stands_at(x, z)
         });
         assert!(
             violations.is_empty(),
@@ -8938,6 +9248,7 @@ mod tests {
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
         let built = coswald::tests::before_the_work(built, &committed);
+        let built = drapers::tests::before_the_work(built, &committed);
         // The Tallage comes last: it puts two stands back where they were in the list.
         let built = wickmarket::tests::before_the_work(built, &committed);
         let built = tally::tests::before_the_bridge(built, &committed);
@@ -9861,14 +10172,12 @@ mod tests {
         let mut round = MeshData::default();
         add_drum(&mut round, Vec3::new(4.0, 0.42, -2.5), 0.32, 0.84, true);
         add_log(&mut round, Vec3::new(5.0, 0.14, -2.5), 0.115, 1.05, along);
-        for up in [0.33, -0.3] {
-            add_sack(
-                &mut round,
-                Vec3::new(6.0, 1.0, -2.5),
-                Vec3::new(0.24, up, 0.21),
-            );
+        for hangs in [false, true] {
+            let size = Vec3::new(0.27, 0.46, 0.25);
+            add_sack(&mut round, Vec3::new(6.0, 1.0, -2.5), size, 0.7, hangs);
         }
-        // Half of the triangles at the tip of a sack are nothing but a line.
+        // Half of the triangles across the neck of a sack, and at the foot of one that hangs, are
+        // nothing but a line.
         let mut inside_out = inverted(&round);
         inside_out.retain(|face| {
             let corner =
@@ -10906,8 +11215,9 @@ mod tests {
             );
         }
         // Both mouths of the three bridges and the malt house, so a future
-        // change cannot buy the clearance above by dropping the piers.
-        assert_eq!(piers.len(), 8, "{piers:?}");
+        // change cannot buy the clearance above by dropping the piers. Those of
+        // the Eel Bridge are carved in `alder`, and only their solids stand here.
+        assert_eq!(piers.len(), 6, "{piers:?}");
     }
 
     #[test]
@@ -11231,6 +11541,8 @@ mod tests {
                     0.65,
                     [1.0; 3],
                     &blind,
+                    &blind,
+                    &[],
                 ),
             }
             for (kind, mesh) in &walls {
@@ -11243,7 +11555,16 @@ mod tests {
                     if normal[1] != 0.0 {
                         continue;
                     }
-                    let wanted = brush * grime_shade(position[1], base_y);
+                    // So has the face of the course under the plaster (`gator::add_course`).
+                    let course = lighter
+                        && dominant == WallKind::Plaster
+                        && (0.58..0.64).contains(&position[1]);
+                    let shade = if course {
+                        0.95
+                    } else {
+                        grime_shade(position[1], base_y)
+                    };
+                    let wanted = brush * shade;
                     assert!(
                         color[..3].iter().all(|c| (c - wanted).abs() < 0.001),
                         "{}: {kind:?} is {color:?} and not {wanted}",
@@ -11306,18 +11627,14 @@ mod tests {
             .1;
         let mut parts = 0;
         for (name, red) in &things {
-            let church = [
-                "modest bell tower",
-                "parish tower reserve",
-                "bell-stage",
-            ];
+            let church = ["parish tower reserve", "bell-stage"];
             if church.iter().any(|part| name.contains(part)) {
                 assert!((red / walls - HOUSE_STONE).abs() < 0.001, "{name}");
                 parts += 1;
             }
         }
-        // Five towers with four posts and four rails each.
-        assert_eq!(parts, 5 * 9);
+        // Four towers with four posts and four rails each. That of Saint Maren's is carved.
+        assert_eq!(parts, 4 * 9);
     }
 
     /// The highest face of a mesh over a place, if it has one there.
@@ -11435,6 +11752,8 @@ mod tests {
                         0.65,
                         [1.0; 3],
                         &blind,
+                        &blind,
+                        &[],
                     );
                     house.polygon.clone()
                 }

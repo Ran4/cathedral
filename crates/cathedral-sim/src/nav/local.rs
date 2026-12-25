@@ -42,6 +42,11 @@ impl LocalRoute {
     }
 }
 
+/// So many of the street nodes nearest to a place are tried for a way out to the streets. From a
+/// yard among houses the nearest of them can all lie in the streets behind. With sixteen there
+/// was no way out of the yard in the level city where Jonet Ashe begins the day.
+const NEAR_NODES: usize = 32;
+
 /// The street node of the Lanthorn, in both cities. It lies outside, by the transept. Every
 /// save holds it as the place of the prayers there, so it stays where it is.
 pub(crate) const LANTHORN: Vec3 = Vec3::new(-44.375, WALK_Y, -6.625);
@@ -201,7 +206,7 @@ impl NavData {
     }
 
     /// Where a walk across the plane from `point` joins the street graph: the
-    /// first of the sixteen street nodes nearest it, within 30 m, that a
+    /// first of the [`NEAR_NODES`] street nodes nearest it, within 30 m, that a
     /// local route reaches, and that route. Street nodes only: a connector is
     /// a walk across the plane. The nave has a single, longer approach, which
     /// ends beside its node. Check every crossed cell without expanding the
@@ -210,15 +215,23 @@ impl NavData {
         if self.nave_door(point).is_some() {
             return self.nave_way(point);
         }
+        let place = [point.x, point.y, point.z].map(f64::to_bits);
+        if self.dead_ends.places().contains(&place) {
+            return None;
+        }
         let mut nearest: Vec<_> = (0..self.baked_node_count())
             .map(|n| (point.distance(self.node_point(n)), n))
             .filter(|(distance, _)| *distance <= 30.0)
             .collect();
         nearest.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        nearest.into_iter().take(16).find_map(|(_, n)| {
+        let found = nearest.into_iter().take(NEAR_NODES).find_map(|(_, n)| {
             self.local_route(point, self.node_point(n), LocalPathBudget::VISIT)
                 .map(|route| (n, route))
-        })
+        });
+        if found.is_none() {
+            self.dead_ends.places().insert(place);
+        }
+        found
     }
 
     /// A necessary long journey with exact, bounded local connectors at each

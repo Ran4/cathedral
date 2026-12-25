@@ -1,9 +1,10 @@
 # Jämnare bildrutor: simuleringens tick och hacket i den klättrande staden
 
-Status: pågår. Punkt 1 till 3 är skrivna 2026-12-24 men inte provade i spelet. Att rättningen av hacket ger
-samma stad är visat i cathedral-headless. **Att det var köpen som var hacket i mätningen är inte visat:** en
-förutsägelse om det höll inte, och natten till 2026-12-25 avgör. Hittad samma dag i integrs fartmätning
-`measure-1d-f2-36e`, när figurernas nya kroppar mättes. Allt gäller spelet både med och utan dem.
+Status: punkt 1 till 3 är i develop. **Köpen var hacket, visat i spelet natten till 2026-12-25:** 4 till 5 bildrutor
+per varv över 25 ms före rättningen och 0 efter. **Pumpens toppar över 12 ms är nästan borta i 45:** 40 bildrutor på fyra varv
+blev 3, och pumpens medel gick från 2,05 till 1,17 ms (754). **I regn var rundan sju gånger dyrare** (766). Orsaken är funnen och
+rättad till 46, inte byggd, se "Regnet". Hittad 2026-12-24 i integrs fartmätning `measure-1d-f2-36e`,
+när figurernas nya kroppar mättes. Allt gäller spelet både med och utan dem.
 
 ## Hackets orsak
 
@@ -21,9 +22,11 @@ världen: en gång i `try_purchase` och en gång till i `World::market_sale`. En
   133 steg gjorde kopior av världen, 123 av dem två. Lagerpåfyllningen klockan 5 gjorde fjorton i samma steg,
   med 1 575 000 tilldelningar. Efter rättningen är det noll kopior och som mest 44 000 tilldelningar i ett
   steg. Staden är densamma hela dygnet, och allt annat i utskriften också.
-* **Prövat, men inte visat:** att just köpen är hacken i mätningen. Den körningen var på dag 0, mätningen på
-  dag 2 med ärendet i sten. En körning med rätt dag skulle ge köp inom en halv sekund från hacken i ett av
-  varven. Det gjorde den inte:
+* **Visat i spelet,** natten till 2026-12-25 (`measure-n1-hacket-klattrande`, leverans 739), den klättrande staden, samma
+  manus, tre varv av varje. Bildrutor där pumpen tar över 25 ms: 5, 4 och 5 per varv före (`ba834f0`), med 4,0 till 4,1 s
+  mellan köpen, och 0, 0 och 0 efter (`4c17b33`). På Wickmarket och The Cut har 38 till 43 0 till 2 på sex varv, mot 78 i 36g.
+* **Prövat före natten:** en körning med rätt dag skulle ge köp inom en halv sekund från hacken i ett av varven. Det gjorde
+  den inte:
 
   | Förutsagt | 44,7 | 51,0 | 55,0 | 59,0 | 63,0 | 67,0 | 71,1 |
   |---|---|---|---|---|---|---|---|
@@ -32,8 +35,6 @@ världen: en gång i `try_purchase` och en gång till i `World::market_sale`. En
   Två saker sågs först efteråt och räknas därför inte som bevis. Tiderna var omräknade en sekund fel, för staden
   står still tills startbilden har tonat bort (`FADE_SECONDS` i `src/opening.rs`). Med det rättat ligger alla sex
   köpen inom 0,4 s från de sex hacken i ett annat av varven, `nya-med-2`, som inte heller har något vid 55.
-* **Avgörs i natt, i spelet,** med samma manus före (`ba834f0`) och efter (`4c17b33`). Visat om hacken på över
-  25 ms finns i den klättrande staden före och är borta efter. Finns de kvar är orsaken en annan.
 * **Läst i koden:** samma kopia gjordes vid varuköp, färdigt arbete, hushållens avräkning, vagnarnas last och
   avtalens betalning, och vid lagerpåfyllningen klockan 5 en gång per stånd i samma bildruta.
 * **Den platta staden är inte fri från det.** Under samma 100 s såldes ingenting där, varken på dag 0 eller dag 2,
@@ -42,6 +43,98 @@ världen: en gång i `try_purchase` och en gång till i `World::market_sale`. En
   de riktiga näten: de söker högst 1 100 rutor åt gången de första 90 sekunderna.
 
 Nu läggs bara det som de inblandade bär undan, och läggs tillbaka om köpet faller (`World::all_or_nothing`).
+
+## Topparna över 12 ms
+
+Natten till 2026-12-25 hade 43 på sex varv **117 bildrutor där pumpen tog över 12 ms i den klättrande staden,** som mest 24,6,
+och 11 i den platta, som mest 14,8. Proberna i `perf_frames.jsonl` säger att det är rundan i alla utom en:
+
+| Vad som gör toppen | Klättrande | Platta | Rättat |
+|---|---|---|---|
+| Ett köp: rundan tar 13 till 21 ms i stället för 5 | 78 | 0 | ja |
+| Jonet Ashe letar efter en väg ut | 0 | 10 | ja |
+| En lång runda (8 till 9 ms) och en ny ögonblicksbild (4 ms) i samma bildruta | 37 | 0 | delvis |
+| Annat | 2 | 1 | nej |
+
+**1. Köpen, därför är den klättrande staden värre.** Efter varje köp gick spelet igenom allt som någon i staden bär, för att se att
+inget hade förlorats (`World::assert_invariants`), och för varje sak frågade det alla 1 500 om deras fickor. Där säljs mat med
+fyra sekunders mellanrum hela mätningen. I den platta säljs ingenting då, men ett köp där kostar lika mycket.
+
+* **Mätt i cathedral-headless** (43, samma förmiddag, 1 000 extra): kontrollen körs 15 gånger på 15 köp och tar 8,3 till 23 ms,
+  oftast 15. Den körningen gick med lägsta prioritet på en upptagen dator, så talen är i överkant. Köpen ligger på samma
+  sekunder som topparna i spelet.
+* **Samma kontroll kördes när någon hade smält en måltid,** 7 gånger på 100 s, 8 ms eller mer varje gång. Det ligger i delen
+  `turns`, i båda städerna.
+* **Rättat:** efter en affär ser spelet bara efter vad de inblandade bär. Hela staden kontrolleras när den byggs, när en
+  sparning laddas, överallt där enhetsproven gör en affär, och i spelet på tre sällsynta ställen: vid lagerpåfyllningen klockan 5,
+  när ett erbjudande förfaller och när någon lämnar över en sak på en fråga. Då frågas bara ägaren om fickorna.
+
+**2. Jonet Ashe, i den platta staden.** Hen (`p0011`) börjar dagen på en gård vid (−250,5; −340,0), och ingen av de sexton närmaste
+gatunoderna nås därifrån inom 30 m. Var tredje sekund eller så provade spelet 17 vägar som alla misslyckades, 19 534 rutor, hela
+dagen. Tio av de elva topparna ligger på de sekunderna.
+
+* **Rättat:** gatorna ändras aldrig, så svaret för en plats utan väg ut sparas (`NavData::dead_ends`).
+* **Hen kommer loss.** Den sjuttonde noden går att nå, 21,7 m bort, så nu prövas de 32 närmaste. Hen säljer på torgen som
+  hen ska, så den platta staden är inte densamma som förut. Prövat på all gångbar mark, var 1,5:e meter: 19 av 143 485 punkter
+  i den platta får en väg de inte hade, i sex gårdar, och **ingen av 140 268 i den klättrande.** 307 punkter i den platta når
+  ingen nod alls.
+
+**3. Rundans vanliga 5 ms.** Räknat med stickprov på processortiden i cathedral-headless (613 prov i rundan): **det mesta är att
+jämföra personernas id som text.** Staden ligger i kartor med id som nyckel, och varje uppslag jämför strängar som ligger på
+var sin plats i minnet. `memcmp` ensam är 33 %.
+
+* **Rättat i `ids.rs`:** ett id bär sina första åtta tecken som ett tal, och nästan inget id är längre. Ordningen, hashen, utskriften
+  och sparningen är desamma som för texten, för staden går igenom sina kartor i den ordningen och slår sina tärningar med hashen.
+* **Mätt i 45:** en runda tar oftast 3,4 ms, förut omkring 5. Det gäller alla delar av pumpen, inte bara rundan.
+* **Kvar som är dyrt:** `optional_capacity` 17 % av rundan, `run_ladder` 14, `project` 12, `decay_needs` 12, `tick_intents` 9. Två av
+  dem finns bara med extra invånare.
+
+**4. Avståndstabellerna.** Första gången någon ska säga hur långt det är till en plats räknas en tabell över hela staden, 0,8 ms, och
+ibland elva i samma steg. De sparas sedan. Det ligger i `turns` och ger sällan en topp över 12 ms. Inte rättat.
+
+**Efter 1 till 3, mätt i spelet 2026-12-25** (`measure-45-spakar`, den klättrande staden, 1 000 extra, fyra varv på tre platser,
+leverans 754): bildrutor över 12 ms från pumpen gick från 40 i 44 till 3 i 45. Räknas inte de tre första sekunderna efter varje
+förflyttning är det en enda, 12,3 ms: en lång runda (8,2) och en ny ögonblicksbild (3,8) i samma bildruta. 45 och 44 är byggda på
+olika sätt och mätta vid olika tider, men skillnaden är för stor för att bero på det.
+
+## Regnet
+
+**I regn tog en runda 20 till 26 ms i stället för 3,7, så länge det regnade** (766, Wickmarket, 1 000 extra). Det är inte nytt i 45.
+
+**Orsaken:** den som är ute utan tak väljer skydd vid varje beslut, var annan till var sjätte sekund. Varje gång sökte spelet en väg
+genom hela staden till alla 28 skydd, och räknade vilka av 1 500 som stod under vart och ett. Bara skydd inom 130 m kan väljas. Mer
+än hälften har inget så nära och frågade därför om igen så länge det regnade.
+
+| Räknat i cathedral-headless på 45, den klättrande staden, per steg | Torrt | Regn |
+|---|---|---|
+| Vägsökningar, de första 5 s | 4,5 | 152 |
+| Noder som de öppnade | 12 800 | 323 000 |
+| Vägsökningar, 5 till 60 s | 0,9 | 30 |
+| Noder | 2 200 | 72 000 |
+
+Stickprov på processortiden (494 i rundan, regn): valet av skydd är 87 %, varav sökningarna 51 och räkningen av folk 36.
+
+**Rättat, till 46, inte byggt:**
+
+* Sökningen ger upp när varje väg som är kvar är längre än 130 m (`NavData::route_nodes_within`). En person öppnar då 146 noder i
+  stället för 54 000.
+* Folk räknas bara under de tak som ligger inom räckhåll, oftast inget eller ett i stället för 28.
+* En extra invånare räknar varje tak en gång, inte en gång för varje plats under det.
+
+**Valet är detsamma.** Ett tak som hoppas över hade ändå fallit på avståndet. Räknat mot den gamla sökningen från 120 platser till
+alla 28 skydd, i båda städernas nät.
+
+**Prov:** `rain_costs_the_round_little_more_than_a_dry_day` räknar noder och folk per steg i regn mot torrt, med 1 000 extra.
+`navigation_a_search_gives_up_at_its_limit_and_not_before` jämför de två sökningarna.
+
+## Kvar
+
+**Möjligt senare, behövs inte nu** (orkestratorns beslut 2026-12-25):
+
+* **Ögonblicksbilden i bildrutan efter rundan,** som rörelsen redan görs. Den tar 4 ms och är det som är kvar av topparna.
+* **Avståndstabellerna** i förväg i stället för första gången någon frågar. De gav de längsta `turns` i 45, 10,0 ms.
+* **Full optimering av simuleringen** (`opt-level = 3`, incheckningen `50a33e7` på `vertical/t3c-jonet-och-opt`). Den är inte med
+  i 45, så vinsten ovan är nådd utan den. Den ger alla program nya filnamn och kostar omkring 28 GB i byggytorna.
 
 ## Vad som händer
 

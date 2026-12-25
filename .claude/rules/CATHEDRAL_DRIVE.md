@@ -607,11 +607,43 @@ vsync off; see `features/performance_improvements/findings.md`),
 that climbs; `config.ron: city` for one run. The level one has its saves in `saves`,
 the other in `saves/terraces`; `scripts/provspel/prova.sh` takes a built game up and
 down the great stair on foot),
+`CATHEDRAL_WHOLE_SHADOWS=1` (within the cathedral, draw into the shadow maps also what casts
+no shadow in sight, for measuring and for laying two pictures side by side; `sun` or `lamps`
+for those alone),
+`CATHEDRAL_BANKS_IN_RAIN=1` (march through the two fog banks in thin mist and in the rain of
+`weather rain` too, as before, to measure what it takes) and `CATHEDRAL_NO_VOLUMETRIC_FOG=1`
+(never, not even in fog),
+`CATHEDRAL_NAMESAKE=1` (make certain that a shadow view of the sun gets the number of the
+camera, as chance may do at any start: all shadows are to stay) and `CATHEDRAL_NAMESAKE=stay`
+(leave it so, and whatever is only drawn near by, as people are, loses its shadow: what Bevy
+does without `src/scene/namesake.rs`; look towards the sun or across it, for with a low sun
+behind you the wrong place is so near that people keep theirs; the log says when it took),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
 before comparing two shots pixel for pixel),
 `CATHEDRAL_NO_ACTORS=1` / `CATHEDRAL_NO_WEATHER=1` (ablation),
+`CATHEDRAL_PLAIN_MATERIALS=1` (for measuring only, and ugly: the streets, walls, roofs,
+Ilvane's flags and the turf of Saint Maren's keep the plain `StandardMaterial` they were built
+in, on the same shapes; `=2` leaves the kinds `Ground`, `Walls` and `Flags` unregistered as
+well. A line that begins `[gator] CATHEDRAL_PLAIN_MATERIALS` in the log says that it took),
+`CATHEDRAL_OWN_GROUPS=1` and `CATHEDRAL_OWN_MATERIALS=1` (for measuring only, and nothing looks
+different: the first gives every material of those kinds a bind group of its own, and the
+second every kind of ground and of wall a material of its own, also where one does for
+several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
+`CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
+without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
+`CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
+city tells only what it needs of its corners, so that the renderer has more sets to prepare. With
+`CATHEDRAL_PERF` a line `[sets]` in the log says every fifth second how many there are),
+`CATHEDRAL_OWN_CLOTHES=1` (the same for what people wear: each of the sixteen materials of their
+clothes and hats has a bind group of its own. The line `[figures]` in the log says which it is),
+`CATHEDRAL_FINE_EVERYWHERE=1` (for measuring only: no mesh of the city has a simple shape from 120 m on,
+`src/city/afar.rs`; `=2` takes back only what came last, the ground in larger pieces and what the
+builders of the houses say is small. The line `[afar]` in the log says how many have one, and which it is),
+`CATHEDRAL_ALL_TANGENTS=1` (for measuring only, and nothing looks different: the meshes of the
+places keep their tangents also where no relief asks for them. The line `[tangents]` in the log is
+missing then),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine
@@ -624,8 +656,9 @@ before the west front, in the authored rest pose and untouched by the sim, for
 A/B-ing the NPC models themselves: 14 for the clothes at z 100, 7 outfit
 classes × 2 builds, viewed with `tp 0 0.95 96.6 180` or from behind with
 `tp 0 0.95 103.4 0`; the 38 heads bare at z 93 (`face_00`–`18`) and 89.5
-(`19`–`37`), 0.62 m apart from x −5.58, and the four hats on four heads each at
-z 86. Heads and hats face the noon sun, so stand at z + 1.8 with yaw 0:
+(`19`–`37`), 0.62 m apart from x −5.58, and the nine hats on two heads each at
+z 86. `CATHEDRAL_BODY_LINEUP=6` adds five more ranks of clothes behind the first, at z 104 to 120, to
+show the ways in which people of one class dress. Heads and hats face the noon sun, so stand at z + 1.8 with yaw 0:
 `tp -4.34 0.95 94.6 0` has the first five. `tp` sets the body, and the eyes are
 0.65 m above it, so 0.95 looks a grown person in the eye). NOTE: drive scripts exercise
 the real handlers, so e.g. clicking a backend pill persists to config.ron —

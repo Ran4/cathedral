@@ -1,12 +1,16 @@
-// Clothes and bare arms, dyed for each person. The picture is painted in neutral grey wherever
-// a dye goes; uv_b.x says which one: 0 as painted, 1 the coat's, 2 the legs', 3 the skin's. The
-// person's three colours are packed in the mesh tag, seven bits each (figures.rs, `dyes`).
+// Clothes, hats and bare arms, dyed for each person. The picture is painted in neutral grey wherever
+// a dye goes; uv_b.x says which one: 0 as painted, 1 the coat's, 2 the legs', 3 the skin's, 4 the
+// linen's. The person's four colours are packed in the mesh tag, eight bits each (figures.rs, `dyes`).
 
 #import bevy_pbr::{
     mesh_functions::get_tag,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::alpha_discard,
 }
+
+#ifdef BINDLESS
+#import bevy_pbr::mesh_bindings::mesh
+#endif
 
 #ifdef PREPASS_PIPELINE
 #import bevy_pbr::{
@@ -24,11 +28,16 @@
 #endif
 
 struct Palette {
-    colours: array<vec4<f32>, 128>,
+    colours: array<vec4<f32>, 192>,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(100)
-var<uniform> palette: Palette;
+#ifdef BINDLESS
+// The clothes of all lie in one group, and a mesh says which row of the table is its own.
+@group(#{MATERIAL_BIND_GROUP}) @binding(110) var<storage> dyed_rows: array<u32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(111) var<storage> all_palettes: array<Palette>;
+#else
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> palette: Palette;
+#endif
 
 @fragment
 fn fragment(
@@ -41,8 +50,13 @@ fn fragment(
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     let which = u32(round(in.uv_b.x));
     if which > 0u {
-        let slot = (get_tag(in.instance_index) >> (7u * (which - 1u))) & 127u;
+        let slot = (get_tag(in.instance_index) >> (8u * (which - 1u))) & 255u;
+#ifdef BINDLESS
+        let own = dyed_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
+        pbr_input.material.base_color *= all_palettes[own].colours[slot];
+#else
         pbr_input.material.base_color *= palette.colours[slot];
+#endif
     }
 #endif
 #endif

@@ -1,12 +1,16 @@
 //! The market as seen from the street. These displays are static scenery.
 //! Those of the Wickmarket are drawn by `wickmarket.rs`.
+//! `scripts/tally/market.py` makes the fruit, the cheeses and the wax.
 //! In particular the baker's pitch and her stock belong to the simulation.
 
 use std::{collections::BTreeMap, f32::consts::TAU};
 
 use bevy::{camera::visibility::VisibilityRange, prelude::*};
 
-use super::{CityMaterials, MeshData, add_oriented_box, spawn_mesh_named, stable_hash};
+use super::{
+    CityMaterials, MeshData, add_oriented_box, bell_square::grain, pack, spawn_mesh_named,
+    stable_hash,
+};
 
 pub(crate) mod bread_awning;
 
@@ -18,6 +22,28 @@ const POST_Z: f32 = 1.22;
 const POST_HEIGHT: f32 = 2.80;
 const EAVE: f32 = 2.69;
 const CLOTH_HALF: Vec2 = Vec2::new(2.48, 1.37);
+/// How much canvas its picture covers. That has some 170 threads each way, so one is 7 mm thick
+/// and a stitch is 3 cm long.
+const CANVAS_M: f32 = 1.2;
+/// The timber of the city is brown. This is what makes grey oak of it, as in Wickmarket.
+const GREYED: [f32; 3] = [0.85, 1.0, 1.17];
+
+static PACK: &[u8] = include_bytes!("../../assets/places/market.bin");
+/// How many times lighter the colours are in the pack, which has them in steps of 1/64.
+const LIGHTER: f32 = 5.0;
+
+/// The goods called `name` in the pack.
+fn laid(name: &str) -> MeshData {
+    let pack = pack::read(PACK, b"MARKET01", "market.bin");
+    let batch = pack.batches.into_iter().find(|batch| batch.name == name);
+    let mut mesh = batch.expect("a kind of goods").mesh;
+    for [r, g, b, _] in &mut mesh.colors {
+        for part in [r, g, b] {
+            *part /= LIGHTER;
+        }
+    }
+    mesh
+}
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Goods {
@@ -88,8 +114,8 @@ impl StallMeshes {
         use Goods::*;
         Self {
             frame: meshes.add(frame().into_mesh()),
-            cloth: [[0.83, 0.21, 0.18], [0.36, 0.68, 0.86], [1.1, 0.74, 0.31]]
-                .map(|dye| meshes.add(canopy(dye).into_mesh())),
+            cloth: [[0.46, 0.20, 0.17], [0.33, 0.43, 0.42], [0.56, 0.47, 0.37]]
+                .map(|dye| meshes.add(canopy(dye, Vec2::ONE).into_mesh())),
             goods: [Wax, Apples, Provisions, Herring, Eels]
                 .map(|kind| (kind, meshes.add(wares(kind).into_mesh())))
                 .into(),
@@ -146,13 +172,23 @@ fn place(mesh: &mut MeshData, first: usize, position: Vec3, rotation: Quat) {
     }
 }
 
+/// A piece of timber, with the grain along it.
+fn timber(mesh: &mut MeshData, center: Vec3, size: Vec3) {
+    let first = mesh.positions.len();
+    block(mesh, center, size);
+    let along = Vec3::AXES[size.max_position()];
+    grain(mesh, first..first + 24, along);
+}
+
 /// A length of square stock, including the end grain visible at the feet.
 fn spar(mesh: &mut MeshData, from: Vec3, to: Vec3, width: f32) {
     let first = mesh.positions.len();
     let delta = to - from;
-    let rotation = Quat::from_rotation_arc(Vec3::Y, delta.normalize());
+    let along = delta.normalize();
+    let rotation = Quat::from_rotation_arc(Vec3::Y, along);
     block(mesh, Vec3::ZERO, Vec3::new(width, delta.length(), width));
     place(mesh, first, (from + to) * 0.5, rotation);
+    grain(mesh, first..first + 24, along);
 }
 
 fn frame() -> MeshData {
@@ -160,9 +196,9 @@ fn frame() -> MeshData {
     for side in [-1.0, 1.0] {
         let post = POST_X * side;
         let leg = 1.68 * side;
-        wood.set_brush([2.35, 2.10, 1.80]);
+        wood.set_brush(GREYED.map(|c| c * 2.6));
         for end in [-1.0, 1.0] {
-            block(
+            timber(
                 &mut wood,
                 Vec3::new(post, POST_HEIGHT * 0.5, POST_Z * end),
                 Vec3::new(0.11, POST_HEIGHT, 0.11),
@@ -176,17 +212,17 @@ fn frame() -> MeshData {
         }
         // Each trestle has a head and a lower stretcher. The high crossbars
         // tie the uprights and carry the removable display rail.
-        block(
+        timber(
             &mut wood,
             Vec3::new(leg, BOARD - 0.13, 0.0),
             Vec3::new(0.16, 0.10, 2.04),
         );
-        block(
+        timber(
             &mut wood,
             Vec3::new(leg, 0.33, 0.0),
             Vec3::new(0.08, 0.08, 1.72),
         );
-        block(
+        timber(
             &mut wood,
             Vec3::new(post, RAIL, 0.0),
             Vec3::new(0.085, 0.09, 2.44),
@@ -194,9 +230,9 @@ fn frame() -> MeshData {
     }
     for i in 0..8 {
         // Scrubbed planks catch more light than the weathered uprights.
-        let tint = 3.8 + (i * 3 % 5) as f32 * 0.32;
-        wood.set_brush([tint, tint * 0.88, tint * 0.73]);
-        block(
+        let tint = 3.6 + (i * 3 % 5) as f32 * 0.30;
+        wood.set_brush(GREYED.map(|c| c * tint));
+        timber(
             &mut wood,
             Vec3::new(0.0, BOARD - 0.04, (i as f32 - 3.5) * 0.27),
             Vec3::new(4.44, 0.08, 0.263),
@@ -210,8 +246,9 @@ fn sheet_height(u: f32, v: f32) -> f32 {
 }
 
 /// A single two-sided sheet. Quadratic fall between the four tied corners
-/// is carried through the skirt, including its little sawtooth points.
-fn canopy(dye: [f32; 3]) -> MeshData {
+/// is carried through the skirt, including its little sawtooth points. It is sewn of eight
+/// lengths of canvas. They are drawn `wider` than they are here, and the threads keep their size.
+fn canopy(dye: [f32; 3], wider: Vec2) -> MeshData {
     const PANELS: i32 = 16;
     const ROWS: i32 = 6;
     let mut cloth = MeshData::default();
@@ -226,7 +263,13 @@ fn canopy(dye: [f32; 3]) -> MeshData {
         cloth.quad(corners, (b - a).cross(d - a), uv);
     };
     for i in 0..PANELS {
-        let tint = if i / 2 % 2 == 0 { 1.0 } else { 0.83 };
+        let length = i / 2;
+        let tint = if length % 2 == 0 { 1.0 } else { 0.83 };
+        // Where a point is on the roll, so far down the skirt. No two lengths have the same seams.
+        let weave = |p: Vec3, down: f32| {
+            let on = p.xz() * wider + Vec2::Y * (down * p.z.signum());
+            on / CANVAS_M + Vec2::new(0.37, 0.61) * length as f32
+        };
         for j in 0..ROWS {
             let corners = [
                 point(i, j),
@@ -234,16 +277,20 @@ fn canopy(dye: [f32; 3]) -> MeshData {
                 point(i + 1, j + 1),
                 point(i + 1, j),
             ];
-            panel(corners, tint, corners.map(|p| p.xz() / 2.4));
+            panel(corners, tint, corners.map(|p| weave(p, 0.0)));
         }
         for j in [0, ROWS] {
             let (a, b) = (point(i, j), point(i + 1, j));
-            let hem = |n: i32| Vec3::Y * (0.13 + 0.065 * (n % 2) as f32);
-            let mut corners = [a, a - hem(i), b - hem(i + 1), b];
+            let hem = |n: i32| 0.13 + 0.065 * (n % 2) as f32;
+            let mut corners = [(a, 0.0), (a, hem(i)), (b, hem(i + 1)), (b, 0.0)];
             if j == 0 {
                 corners.reverse();
             }
-            panel(corners, tint * 0.83, corners.map(|p| p.xy() / 1.2));
+            panel(
+                corners.map(|(p, down)| p - Vec3::Y * down),
+                tint * 0.83,
+                corners.map(|(p, down)| weave(p, down)),
+            );
         }
     }
     cloth
@@ -251,8 +298,14 @@ fn canopy(dye: [f32; 3]) -> MeshData {
 
 fn wares(kind: Goods) -> MeshData {
     use Goods::*;
+    match kind {
+        Wax => return laid("wax"),
+        Apples => return laid("apples"),
+        Provisions => return laid("provis"),
+        Herring | Eels => {}
+    }
     let mut mesh = MeshData::default();
-    if matches!(kind, Wax | Eels) {
+    if kind == Eels {
         mesh.set_brush([0.24, 0.13, 0.048]);
         block(
             &mut mesh,
@@ -260,28 +313,9 @@ fn wares(kind: Goods) -> MeshData {
             Vec3::new(POST_X * 2.0, 0.046, 0.046),
         );
     }
-    let (left, right) = (-1.04, 1.04);
-    match kind {
-        Provisions => {
-            combs(&mut mesh, left);
-            apples(&mut mesh, right);
-        }
-        Wax => {
-            for x in [left, right] {
-                combs(&mut mesh, x);
-                tapers(&mut mesh, x);
-            }
-        }
-        Apples => {
-            apples(&mut mesh, left);
-            apples(&mut mesh, right);
-        }
-        Herring | Eels => {
-            fish_boards(&mut mesh);
-            if kind == Eels {
-                eels(&mut mesh);
-            }
-        }
+    fish_boards(&mut mesh);
+    if kind == Eels {
+        eels(&mut mesh);
     }
     mesh
 }
@@ -324,122 +358,6 @@ fn loft(
                 let pb = Vec3::from_array(mesh.positions[b as usize]);
                 let cap = if i == 0 { [tip, pb, pa] } else { [tip, pa, pb] };
                 mesh.triangle(cap, [Vec2::ZERO; 3], false);
-            }
-        }
-    }
-}
-
-fn tapers(mesh: &mut MeshData, x: f32) {
-    for pair in 0..7 {
-        let hook = Vec3::new(x + (pair as f32 - 3.0) * 0.27, RAIL + 0.026, 0.0);
-        let wax = if pair % 3 == 0 {
-            [0.96, 0.63, 0.20]
-        } else {
-            [1.0, 0.88, 0.58]
-        };
-        for side in [-1.0, 1.0] {
-            // Dip a length of wick in pairs, then sling its middle over the rail.
-            let top = hook + Vec3::new(side * 0.055, -0.15, side * 0.028);
-            let length = 0.39 + 0.023 * (pair * 3 % 5) as f32;
-            mesh.set_brush([0.12, 0.064, 0.02]);
-            spar(mesh, hook, top, 0.012);
-            loft(
-                mesh,
-                &[
-                    (top - Vec3::Y * length, 0.041),
-                    (top - Vec3::Y * 0.026, 0.031),
-                    (top, 0.016),
-                ],
-                Vec3::X,
-                Vec3::NEG_Z,
-                8,
-                |_| wax,
-            );
-        }
-    }
-}
-
-fn combs(mesh: &mut MeshData, x: f32) {
-    // Thick cut combs, staggered like the cells on the two open faces.
-    for (i, (dx, dz)) in [(-0.49, -0.26), (0.0, 0.23), (0.52, -0.16)]
-        .into_iter()
-        .enumerate()
-    {
-        let base = Vec3::new(x + dx, BOARD, dz);
-        let rows = if i == 0 { 5 } else { 4 };
-        let height = 0.041 + rows as f32 * 0.0825;
-        mesh.set_brush([0.54, 0.195, 0.014]);
-        block(
-            mesh,
-            base + Vec3::Y * (height * 0.5),
-            Vec3::new(0.70, height, 0.155),
-        );
-        for row in 0..rows {
-            let n = 7 - row % 2;
-            for col in 0..n {
-                let cell = base
-                    + Vec3::new(
-                        (col as f32 - (n - 1) as f32 * 0.5) * 0.0953,
-                        0.061 + row as f32 * 0.0825,
-                        0.0,
-                    );
-                let amber = 0.38 + 0.057 * ((col + 2 * row) % 4) as f32;
-                mesh.set_brush([1.0, amber, 0.033]);
-                for side in [-1.0, 1.0] {
-                    let center = cell + Vec3::Z * (side * 0.080);
-                    let corner = |k| {
-                        let (s, c) = (TAU * k as f32 / 6.0).sin_cos();
-                        center + Vec3::new(-s * side, c, 0.0) * 0.048
-                    };
-                    for k in 1..5 {
-                        mesh.triangle(
-                            [corner(0), corner(k), corner(k + 1)],
-                            [Vec2::ZERO; 3],
-                            false,
-                        );
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn apples(mesh: &mut MeshData, x: f32) {
-    // Four offset courses. Each fruit above the bottom rests in the hollow
-    // left by four below it. Only exposed fruit needs a stalk.
-    for layer in 0..4 {
-        for row in 0..4 - layer {
-            for col in 0..8 - layer {
-                let center = Vec3::new(
-                    x + (col as f32 - (7 - layer) as f32 * 0.5) * 0.18,
-                    BOARD + 0.082 + layer as f32 * 0.113,
-                    (row as f32 - (3 - layer) as f32 * 0.5) * 0.18 + 0.15,
-                );
-                let pick = (layer + row * 3 + col * 7) % 11;
-                let skin = match pick {
-                    0 | 4 => [0.88, 0.28, 0.036],
-                    1 | 7 => [0.39, 0.47, 0.058],
-                    _ if x < 0.0 => [0.59, 0.55, 0.055],
-                    _ => [0.78, 0.042, 0.022],
-                };
-                let apple = [
-                    (-0.082, 0.032),
-                    (-0.045, 0.074),
-                    (0.018, 0.091),
-                    (0.069, 0.060),
-                    (0.079, 0.027),
-                ]
-                .map(|(h, r)| (center + Vec3::Y * h, r));
-                loft(mesh, &apple, Vec3::X, Vec3::NEG_Z, 8, |_| skin);
-                if row == 0 || row == 3 - layer || col == 0 || col == 7 - layer {
-                    mesh.set_brush([0.098, 0.049, 0.014]);
-                    spar(
-                        mesh,
-                        center + Vec3::Y * 0.07,
-                        center + Vec3::new(0.018, 0.115, 0.0),
-                        0.011,
-                    );
-                }
             }
         }
     }
@@ -844,10 +762,43 @@ mod tests {
         }
     }
 
+    /// Every side of every triangle: how it goes in metres, and how on the picture.
+    fn sides(mesh: &MeshData, wider: Vec3) -> Vec<(Vec3, Vec2)> {
+        let at = |k: u32| Vec3::from(mesh.positions[k as usize]) * wider;
+        let on = |k: u32| Vec2::from(mesh.uvs[k as usize]);
+        let triangles = mesh.indices.chunks_exact(3);
+        let pairs = triangles.flat_map(|t| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]);
+        pairs.map(|[a, b]| (at(b) - at(a), on(b) - on(a))).collect()
+    }
+
+    /// The bread awning was stretched, with threads of 17 by 25 mm, and a post had 12 of the
+    /// 1024 pixels of the timber drawn out over it.
+    #[test]
+    fn threads_and_grain_have_their_size_on_a_whole_stand() {
+        // The points of the skirt hang down where the sheet itself rises, and the other way.
+        for wider in [Vec2::ONE, bread_awning::WIDER] {
+            let cloth = canopy([1.0; 3], wider);
+            for (way, on) in sides(&cloth, Vec3::new(wider.x, 1.0, wider.y)) {
+                let picture = way.length() / on.length();
+                assert!(
+                    (0.9..1.15).contains(&(picture / CANVAS_M)),
+                    "{way} has {on}"
+                );
+            }
+        }
+        for (wood, covers) in [(frame(), 2.0), (bread_awning::poles(), 1.0)] {
+            for (way, on) in sides(&wood, Vec3::ONE) {
+                let picture = way.length() / on.length();
+                assert!((picture / covers - 1.0).abs() < 0.03, "{way} has {on}");
+                assert!(way.length() < 0.4 || on.y.abs() > on.x.abs(), "{way}");
+            }
+        }
+    }
+
     #[test]
     fn four_posts_carry_a_sagging_sheet_above_an_open_trestle() {
         let wood = frame();
-        let cloth = canopy([1.0; 3]);
+        let cloth = canopy([1.0; 3], Vec2::ONE);
         for x in [-POST_X, POST_X] {
             for z in [-POST_Z, POST_Z] {
                 for height in [0.0, 2.8] {

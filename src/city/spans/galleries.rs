@@ -4,7 +4,7 @@
 
 use super::{Ground, Lift};
 use crate::city::{
-    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind,
+    CityMaterials, CityMeshes, FacadeOpening, MeshData, OpeningKind, fronts, maren,
     plan::{self, Building, CityPlan},
     point_in_polygon, sluice, spawn_mesh_named, spawn_rotated_box_named, stable_hash,
 };
@@ -115,11 +115,13 @@ pub(super) fn plan_galleries(plan: &CityPlan) -> Vec<GallerySpan<'_>> {
 }
 
 /// Those that are built. One inside a solid house is never seen, but the Old Sluice is cut back
-/// at the front now, and the hood of the one inside it lay across the gate like a bar.
+/// at the front now, and the hood of the one inside it lay across the gate like a bar. Two more
+/// would hang in the air over the churchyard of Saint Maren's.
 pub(super) fn standing<'a>(plan: &'a CityPlan, ground: Ground, lift: Lift) -> Vec<GallerySpan<'a>> {
     let mut galleries = plan_galleries(plan);
+    let open = [sluice::HOUSE, maren::CHURCH].map(|house| [house; 2]);
     galleries.retain(|gallery| {
-        gallery.headroom(ground, lift) >= HEADROOM && gallery.homes != [sluice::HOUSE; 2]
+        gallery.headroom(ground, lift) >= HEADROOM && !open.contains(&gallery.homes)
     });
     galleries
 }
@@ -477,7 +479,12 @@ pub(in crate::city) fn build_street_galleries(
     let galleries = standing(plan, ground, lift);
     for gallery in &galleries {
         let yaw = (-gallery.across.y).atan2(gallery.across.x);
-        for piece in gallery.deck(lift).pieces() {
+        let mut pieces = gallery.deck(lift).pieces();
+        // Between two fronts the walls are made with those, of the same size.
+        if fronts::walls_the_way(gallery.homes) {
+            pieces.retain(|piece| piece.part != Part::Parapet);
+        }
+        for piece in pieces {
             let (material, name) = match piece.part {
                 Part::Floor => (
                     &materials.timber,

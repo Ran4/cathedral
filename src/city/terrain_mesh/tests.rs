@@ -5,6 +5,7 @@ use cathedral_sim::street_surface::{
 
 use super::*;
 use crate::city::{BATCH_TILE_M, split_batch_into_tiles};
+use crate::materials::one_layout;
 use FinishMaterial as Mat;
 
 mod intervals;
@@ -178,11 +179,8 @@ fn check_tops(surface: &StreetSurface, patches: &[PatchFinish], result: &Terrain
         let stats = result.stats.groups[key];
         assert_eq!(stats.vertices, count);
         assert_eq!(stats.indices, mesh.indices.len());
-        let stride = if mesh.colors.iter().all(|&c| c == [1.; 4]) {
-            32
-        } else {
-            48
-        };
+        let white = mesh.colors.iter().all(|&c| c == [1.; 4]);
+        let stride = if white && !one_layout() { 32 } else { 48 };
         assert_eq!(stats.mesh_bytes, count * stride + mesh.indices.len() * 4);
         assert!(stats.buffer_bytes >= count * 48 + mesh.indices.len() * 4);
         total.vertices += count;

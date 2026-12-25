@@ -28,6 +28,9 @@ Förlaga: `lore/inspiration_images/places/the_lanthorn/the_lanthorn_001.png` (ut
   tar den över rummet och är stängd vid 165 m, för längre bort än så räknar motorn inga skuggor inne i kyrkan.
 - Var rummet ritas: `src/scene/glimpse.rs`. Bara där det syns genom porten, och inte alls från håll.
 - Stenbilderna: `scripts/generate_lanthorn_limestone.py` (`--kind out`, `within` eller `vault`).
+- Tre bilder i `assets/textures` är original till packade bilder och ska ligga kvar vid en städning: `cathedral_floor.png`
+  (`lanthorn_floor.ktx2`), `rose_window.png` (`lanthorn_rose.ktx2`, och `scripts/trace_rose_tracery.py` läser den) och
+  `ombreval_slate.png` (`lanthorn_slate.ktx2`, och stadens tak använder den som den är).
 - Bilder ur spelet: `~/tmp/cathedralbevy/visning/katedral`.
 
 ## Delar

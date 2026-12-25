@@ -1,13 +1,22 @@
 {
     "order": [
         {
+            "path": "features/farten_tillbaka.md"
+        },
+        {
             "path": "features/katedralen.md"
         },
         {
             "path": "features/figurerna.md"
         },
         {
+            "path": "features/djuren.md"
+        },
+        {
             "path": "features/forsamlingen_i_katedralen.md"
+        },
+        {
+            "path": "features/statyerna.md"
         },
         {
             "path": "features/vertikalitet.md"
@@ -86,6 +95,9 @@
         },
         {
             "path": "features/folk_gar_ur_vagen_for_vagnar.md"
+        },
+        {
+            "path": "features/gangvagarna_bakas_om.md"
         },
         {
             "path": "features/the_cut_improvements/"

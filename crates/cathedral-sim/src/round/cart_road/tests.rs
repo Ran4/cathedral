@@ -83,7 +83,7 @@ fn every_run_is_open_to_the_whole_team_in_both_cities() {
 }
 
 /// Nobody may stand where a wagon comes, on any of its runs, and a step beside it they may.
-/// It is tried round every stop, and at Coswald's Yard, which the wagon crosses on the plain.
+/// It is tried round every stop, and in Tenterhook Lane, which both wagons pass on their way.
 #[test]
 fn the_room_that_is_kept_for_the_wagons_follows_their_runs() {
     let level = crate::round::tests::nav();
@@ -96,7 +96,7 @@ fn the_room_that_is_kept_for_the_wagons_follows_their_runs() {
         }
         let mut seen = [0, 0];
         let stops = TRIPS.map(|(_, from, ..)| from);
-        for stop in stops.into_iter().chain(["Coswald's Yard"]) {
+        for stop in stops.into_iter().chain(["Tenterhook Lane"]) {
             for step in 0..33 * 33 {
                 let [x, z] = [step % 33, step / 33].map(|k| f64::from(k) * 0.5 - 8.0);
                 let p = place(nav, stop) + Vec3::new(x, 0.0, z);

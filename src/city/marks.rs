@@ -56,7 +56,12 @@ const MARK_WALL_PROBE_M: f32 = 2.6;
 /// Places whose nearest wall has been opened, and from where to look for another. The arch from
 /// Bellfoot Passage to the square is right before its street node. The sign goes on the wall between
 /// that arch and the mouth, where one comes in, and `scripts/bellstand/porch.py` leaves it free.
-const OPENED: [(Vec2, Vec2); 1] = [(Vec2::new(35.875, -167.125), Vec2::new(35.875, -164.25))];
+/// The node of the Hungry Ox is before one of its open bays. The sign goes beside them, on the
+/// wall behind the fire.
+const OPENED: [(Vec2, Vec2); 2] = [
+    (Vec2::new(35.875, -167.125), Vec2::new(35.875, -164.25)),
+    (Vec2::new(-231.875, -324.875), Vec2::new(-229.85, -324.61)),
+];
 
 /// Chalk white — a little warm, because it is chalk on limestone and not paint.
 const CHALK: [f32; 3] = [0.94, 0.93, 0.88];
@@ -123,7 +128,9 @@ pub struct MarkFocus {
     pub read_line: Option<String>,
     /// Which mark, for the press-and-hold scrub.
     pub mark_id: Option<u64>,
-    /// How far the player is standing from it.
+    /// How far the player has to reach for it: to the glyph or, in the plan, to
+    /// the anchor that the sim measures from, whichever is further. They are
+    /// some metres apart where [`OPENED`] has moved the glyph.
     pub distance_m: f32,
 }
 
@@ -603,7 +610,7 @@ fn compute_mark_focus(
             best = Some((along, mark, placement.origin));
         }
     }
-    let Some((distance_m, mark, _)) = best else {
+    let Some((along, mark, _)) = best else {
         return MarkFocus::default();
     };
     // The label and the meaning both come out of the same catalog the sim
@@ -624,7 +631,7 @@ fn compute_mark_focus(
     MarkFocus {
         read_line: Some(format!("{label}{strokes} — {}.", spec.meaning)),
         mark_id: Some(mark.id),
-        distance_m,
+        distance_m: along.max(origin.xz().distance(Vec2::new(mark.point.x, mark.point.z))),
     }
 }
 
@@ -1088,6 +1095,37 @@ mod tests {
 
         // Past reading range: nothing at all.
         assert_eq!(from(4.1), MarkFocus::default());
+    }
+
+    /// The sim measures from the anchor, and the sign of Bellfoot Passage hangs
+    /// three metres from its own. Right in front of the sign the sim would
+    /// refuse, so the HUD reads it out and promises nothing.
+    #[test]
+    fn a_sign_far_from_its_anchor_is_scrubbed_only_within_reach_of_both() {
+        let catalog = MarkCatalog::default();
+        let mut collision = CollisionWorld::default();
+        crate::city::bell_square::stand(&mut collision, None);
+        let (anchor, _) = OPENED[0];
+        let sign = mark(
+            MarkKind::WardSign,
+            Vec3::new(anchor.x, 0.91, anchor.y),
+            100,
+            1,
+        );
+        let glyph = place(&collision, &sign).expect("on the wall").origin;
+        let mut mirror = WorldMirror::default();
+        mirror.debug_set_marks(vec![sign]);
+        for (x, z, offered) in [(35.9, -165.7, Some(1)), (37.0, -164.25, None)] {
+            let eye = Vec3::new(x, 1.56, z);
+            assert!(f64::from(eye.distance(glyph)) < CHALK_REACH_M, "{eye}");
+            let near = f64::from(eye.xz().distance(anchor)) < CHALK_REACH_M;
+            assert_eq!(near, offered.is_some(), "{eye}");
+            let camera =
+                GlobalTransform::from(Transform::from_translation(eye).looking_at(glyph, Vec3::Y));
+            let focus = compute_mark_focus(&catalog, Some(&mirror), &collision, Some(&camera));
+            assert!(focus.read_line.is_some(), "{eye}: one sees it");
+            assert_eq!(focus.scrub_target(), offered, "{eye}");
+        }
     }
 
     /// The focus sweep rejects a mark on its anchor before probing for its

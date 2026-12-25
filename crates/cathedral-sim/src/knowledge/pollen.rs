@@ -1386,13 +1386,6 @@ impl PollenCensus {
             row.expected_crossings = warm * exit_rate / 24.0;
         }
     }
-
-    /// The row for one fact, by its id — never by topic: the two shipped authored
-    /// rows are `Coin` and `Craft` too, and they sort before a pack's, so a topic
-    /// lookup would read `facts.json`'s stall quarrel where a test meant the pack.
-    pub fn row_of_id(&self, id: &FactId) -> Option<&TopicRow> {
-        self.topics.iter().find(|row| &row.fact == id)
-    }
 }
 
 /// A census of one instant. **Pure: it never writes the store.**

@@ -287,7 +287,9 @@ fn chin(look: &AppearanceSnapshot) -> f32 {
     use heads::Hat::*;
     match heads::Hat::of(look) {
         Some(Brim | Kettle) => 0.146,
+        Some(Straw) => 0.152,
         Some(Knotted | Wrapped) => 0.105,
+        Some(Rolled | Veil) => 0.112,
         Some(Hood) => 0.116,
         Some(Coif) => 0.087,
         // How far this head reaches behind the joint of its neck, hair and all.

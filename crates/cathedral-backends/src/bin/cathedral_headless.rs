@@ -1170,7 +1170,7 @@ impl Runner {
                     _ => None,
                 });
                 println!(
-                    "[work] {{\"second\":{:.2},\"clock\":{:.4},\"world_copies\":{},\"walks\":{},\"walks_lost\":{},\"cells\":{},\"routes\":{},\"nodes\":{},\"snapshots\":{snapshots},\"allocations\":{allocations}}}",
+                    "[work] {{\"second\":{:.2},\"clock\":{:.4},\"world_copies\":{},\"walks\":{},\"walks_lost\":{},\"cells\":{},\"routes\":{},\"nodes\":{},\"heads\":{},\"snapshots\":{snapshots},\"allocations\":{allocations}}}",
                     self.now - start,
                     clock.unwrap_or_default(),
                     work.world_copies,
@@ -1179,6 +1179,7 @@ impl Runner {
                     work.cells,
                     work.routes,
                     work.nodes,
+                    work.heads,
                 );
                 if self.now - start + 1e-6 >= next_state {
                     println!(
@@ -1401,11 +1402,15 @@ impl Runner {
                     );
                 }
             }
-            // The lamp set (M7): one line per change — the dark seed, each
-            // lighting on the dusk round, the dawn snuff.
+            // The lamp set (M7): one line per change — the dark seed, the dusk's choice
+            // of the ones left dark, each lighting on the dusk round, the dawn snuff.
             EngineMessage::Lamps { lamps } => {
                 let lit = lamps.iter().filter(|lamp| lamp.lit).count();
-                println!("[lamps] {lit}/{} lit", lamps.len());
+                let dark = lamps.iter().filter(|lamp| lamp.belwyn).count();
+                println!(
+                    "[lamps] {lit}/{} lit, {dark} left dark for Belwyn",
+                    lamps.len()
+                );
             }
             // A keeper working a curb: one line per draw, so a queue reads as a
             // rhythm on the transcript stream.

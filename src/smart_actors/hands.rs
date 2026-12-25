@@ -18,7 +18,7 @@
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use bevy::{image::ImageAddressMode, prelude::*};
+use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
 use cathedral_sim::nav::in_the_nave;
 
@@ -351,16 +351,7 @@ pub(crate) fn setup_item_prop_assets(
         models: models::build(&mut meshes),
         pie_cloth: models::pies::linen(&mut meshes),
         // Wool, wood and the rest, in grey. Each model brings its colours (`models::painted`).
-        painted: materials.add(StandardMaterial {
-            base_color_texture: Some(body::load_figure_texture(
-                &asset_server,
-                "textures/npc/things.ktx2".into(),
-                ImageAddressMode::Repeat,
-            )),
-            perceptual_roughness: 0.88,
-            reflectance: 0.3,
-            ..default()
-        }),
+        painted: materials.add(super::forms::stuff(Some(&asset_server))),
         ball_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
         coin_mesh: meshes.add(Cylinder::new(0.20, 0.055)),
         generic_item_mesh: meshes.add(Cuboid::new(0.30, 0.30, 0.30)),

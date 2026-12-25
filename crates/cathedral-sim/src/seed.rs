@@ -246,10 +246,6 @@ impl WorldSeed {
 
     /// Compose the production world: all lore NPCs in deterministic lore-path
     /// order, followed by the player records from the compact base seed.
-    pub fn with_lore_cast(self, cast: LoreCast) -> Result<Self, SeedError> {
-        self.with_lore_cast_knowledge(cast, PlayerKnowledge::PublicFigures)
-    }
-
     pub fn with_lore_cast_knowledge(
         mut self,
         cast: LoreCast,

@@ -3,10 +3,11 @@
 import bpy
 import numpy as np
 
+import hair as locks_of
 from field import Head, cast, gradient, smoothstep
 from surface import (
     AXIS_F, EAR_BOX, EYE_BOX, HAIR_BOX, MOUTH_BOX, NECK_Y, PLAIN_BOX, SIZE, SKIN_ROWS,
-    V_FOOT, V_TOP, ear_relief, gather,
+    V_FOOT, V_TOP, ear_relief, gather, skin_uv,
 )
 
 
@@ -89,6 +90,35 @@ def streaks(r, h, w, across, along, wrap=True):
     return total / 0.65
 
 
+def combed(h, r, P, N, where):
+    """Strands along the way the hair is combed, for a picture whose points lie at P on the head."""
+    way = locks_of.combed(h)
+    grains = [(size, weight, r.normal(0, 1, (40, 40, 40))) for size, weight in ((1.5, 0.30), (2.8, 0.40), (6.0, 0.45))]
+
+    def noise(Q):
+        total = np.zeros(len(Q))
+        for size, weight, cells in grains:
+            i = np.floor(Q / size).astype(int)
+            t = Q / size - i
+            for corner in np.ndindex(2, 2, 2):
+                share = np.prod(np.where(corner, t, 1 - t), axis=1)
+                total += weight * share * cells[tuple(((i + corner) % 40).T)]
+        return total
+
+    total = noise(P[where])
+    for step in (1.8, -1.8):
+        Q = P[where]
+        for _ in range(22):
+            at = (skin_uv(Q) * SIZE - 0.5).T
+            Q, n = sample(P, *at), sample(N, *at)
+            d = locks_of.flow(h, way, Q)
+            Q = Q + step * locks_of.unit(d - n * (d * n).sum(1, keepdims=True))
+            total += noise(Q)
+    lines = np.zeros(P.shape[:2])
+    lines[where] = 0.75 * total / total.std()
+    return lines
+
+
 def grain(r, h, w, size):
     return blur(r.normal(0, 1, (h, w)), size, wrap=True) * size * 3.5
 
@@ -96,6 +126,9 @@ def grain(r, h, w, size):
 # The people of the city, on the whole: the skin the sitters are drawn towards, and the colours
 # of eyes among them, for every painting has the same grey-brown.
 SKIN = np.array([150.0, 117.0, 84.0])
+# The old paintings are brown all over, and so is the hair of the old in them. How far each has
+# gone grey: hair the colour of the skin looks like no hair at all.
+GREY = {2: 1.0, 6: 1.0, 11: 1.0, 19: 0.6, 37: 0.6, 16: 0.5, 22: 0.55}
 EYES = [(92, 70, 46), (84, 88, 84), (104, 84, 52), (70, 86, 100), (72, 54, 38), (98, 96, 70)]
 
 
@@ -134,6 +167,15 @@ def even_light(portrait, head):
         calm = np.median(chroma[skin > 0], axis=0)
         out = out * (1 + 0.6 * soft[..., None] * (calm / np.maximum(wide, 0.2) - 1))
     return np.clip(0.6 * out + 0.4 * blur(out, 0.8), 0, 255)
+
+
+def hoary(colour, how_far, tone):
+    """The same light and dark, without the brown. What would still pass for skin goes a little darker."""
+    light = colour @ [0.30, 0.59, 0.11]
+    skin = tone @ [0.30, 0.59, 0.11]
+    lift = 0.98 if np.median(light) > 0.95 * skin else 0.92
+    grey = light[..., None] * np.array([1.015, 1.0, 0.965]) * lift
+    return colour + (grey - colour) * np.asarray(how_far)[..., None]
 
 
 def paint(index, folder):
@@ -194,22 +236,22 @@ def paint(index, folder):
     strands = shown[(locks > 0.9) & (depth > 4)]
     grey = strands.mean(1)
     dark, mid, light = (strands[np.abs(grey - q) <= max(1.5, np.ptp(grey) * 0.03)].mean(0) for q in np.percentile(grey, (8, 50, 90)))
+    drawn = h.cut in ("parted", "back") or locks_of.combed(h) == "back"  # back from the face, to a knot or not
     hair = src((depth > 3) * 1.0, locks)
     hair = hair * 0.45 + mid * 0.55
-    if h.cut in ("parted", "back"):  # drawn back from the face to the knot
-        turned = streaks(r, SIZE, SKIN_ROWS, 2.6, 90, wrap=False).T
-        yy, xx = np.mgrid[:SKIN_ROWS, :SIZE]
-        bend = 26 * np.sin(np.abs(xx / SIZE - 0.5) * 2 * np.pi) - 5 * np.sin(xx / SIZE * 34)
-        lines = sample(turned, xx.astype(float), np.clip(yy + bend, 0, SKIN_ROWS - 1))
+    if drawn:
+        lines = combed(h, r, P, N, depth > -8)
     else:
         lines = streaks(r, SKIN_ROWS, SIZE, 2.8, 9 if h.cut == "cropped" else 20)
     tint = np.where(lines[..., None] < 0, (dark - mid) * -np.clip(lines, -1.6, 0)[..., None], (light - mid) * np.clip(lines, 0, 1.6)[..., None])
-    hair = hair + tint * (0.42 if h.cut in ("parted", "back") else 0.5)
+    hair = hair + tint * (0.42 if drawn else 0.5)
 
     fill = skin * (1 - hairy[..., None]) + hair * hairy[..., None]
     if h.beard:
         chin = src((beard > 0.6) * 1.0)
         bristle = streaks(r, SKIN_ROWS, SIZE, 2.6, 8)
+        # It thins out down the throat, and is gone before the collar.
+        beard = beard * smoothstep(h.chin - 24, h.chin - 5, P[..., 1])
         b = (beard * min(1.0, 0.55 + h.beard * 0.5))[..., None]
         fill = fill * (1 - b) + chin * (1 + 0.10 * np.clip(bristle, -2, 2))[..., None] * b
     # Old men's crowns show through; the parting does too.
@@ -217,9 +259,21 @@ def paint(index, folder):
         bald = smoothstep(70, 100, P[..., 1])[..., None] * 0.45
         fill = fill * (1 - bald) + tone * [1.02, 0.98, 0.94] * bald
     if h.cut == "parted":
-        line = (np.exp(-((P[..., 0] / 1.5) ** 2)) * smoothstep(-40, -15, P[..., 2]) * (hairy > 0.5))[..., None] * (1 - known[..., None])
+        # With a plait on either side it goes on down to the nape, where the picture is too coarse for more
+        # than a hint of it.
+        back = smoothstep(-40, -15, P[..., 2])
+        if locks_of.combed(h) == "plaits":
+            back = np.maximum(back, 0.3)
+        line = (np.exp(-((P[..., 0] / 1.5) ** 2)) * back * (hairy > 0.5))[..., None] * (1 - known[..., None])
         fill = fill * (1 - 0.6 * line) + tone * 0.85 * 0.6 * line
     body = shown * known[..., None] + fill * (1 - known[..., None])
+    grey = GREY.get(index, 0.0)
+    if np.linalg.norm(mid - tone) < 40:
+        grey = max(grey, 0.8)
+    if grey:
+        old = np.maximum(hairy, smoothstep(0.15, 0.6, beard) if h.beard else 0)
+        body = hoary(body, grey * old, tone)
+        dark, mid, light = (hoary(c[None], np.array([grey]), tone)[0] for c in (dark, mid, light))
 
     out = np.zeros((SIZE, SIZE, 3))
     out[:SKIN_ROWS] = body

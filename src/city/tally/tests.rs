@@ -144,8 +144,8 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             "{name}: {turned} turned"
         );
         faces += mesh.indices.len() / 3;
-        let flat = ["cut", "rope", "iron", "dark", "glow", "plain"];
-        if !flat.contains(&name.strip_prefix(SWINGS).unwrap_or(name)) {
+        let flat = ["cut", "rope", "iron", "dark", "glow"];
+        if !flat.contains(&stands(name, None).1) {
             shadows += mesh.indices.len() / 3;
         }
     }
@@ -394,6 +394,82 @@ fn a_body_goes_through_both_arches_the_hall_and_the_passage() {
     assert!(shut(vec2(-211.0, 71.6)));
 }
 
+/// Whoever stands in the hall under the tower sees no sky over its walls or over its arch.
+#[test]
+fn the_sky_does_not_show_over_the_walls_of_the_hall() {
+    const EYE_M: f32 = 1.65;
+    let faces = |pack: Pack| {
+        let mut faces = Vec::new();
+        for Batch { name, mesh, .. } in &pack.batches {
+            // The ropes and the irons are thin, and what swings hangs elsewhere.
+            if !matches!(*name, "wall" | "cut" | "oak" | "dark") {
+                continue;
+            }
+            for face in mesh.indices.chunks_exact(3) {
+                let ring = [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]));
+                let middle = (ring[0] + ring[1] + ring[2]) / 3.0;
+                if (middle - vec3(12.0, 3.0, 0.1))
+                    .abs()
+                    .cmplt(vec3(4.5, 2.0, 4.5))
+                    .all()
+                {
+                    faces.push(ring);
+                }
+            }
+        }
+        faces
+    };
+    // Whether there is a face that looks at the eye on the way to a place, or close behind it.
+    let stops = |faces: &[[Vec3; 3]], eye: Vec3, at: Vec3| {
+        let way = at - eye;
+        faces.iter().any(|&[a, b, c]| {
+            let normal = (b - a).cross(c - a);
+            let turned = normal.dot(way);
+            if turned >= 0.0 {
+                return false;
+            }
+            let far = normal.dot(a - eye) / turned;
+            let hit = eye + way * far;
+            let inside = |p: Vec3, q: Vec3| (q - p).cross(hit - p).dot(normal) >= 0.0;
+            (0.0..1.3).contains(&far) && inside(a, b) && inside(b, c) && inside(c, a)
+        })
+    };
+    let mut places = Vec::new();
+    for k in 0..20 {
+        let x = HALL_X[0] + 0.7 + k as f32 * 0.29;
+        places.extend(HALL_Z.map(|z| vec3(x, 3.76, z)));
+        // Between the arch and the beam along the ceiling, whose foot is at 3.5 m.
+        let along = (k as f32 - 9.5) * 0.1;
+        let [foot, crown] = HALL_ARCH_Y;
+        let arch = foot + (crown - foot) * (1.0 - along * along).sqrt();
+        let [from, to] = HALL_Z;
+        let z = (from + to) * 0.5 + along * (to - from) * 0.5;
+        places.push(vec3(HALL_ARCH_X - 0.05, (arch + 3.5) * 0.5, z));
+    }
+    let open = |faces: &[[Vec3; 3]]| {
+        let mut open = Vec::new();
+        for x in [9.9, 11.2, 12.6, 14.0] {
+            for z in [-2.8, -1.4, 0.1, 1.6, 3.0] {
+                let eye = vec3(x, EYE_M, z);
+                let seen = places.iter().filter(|at| !stops(faces, eye, **at));
+                open.extend(seen.map(|at| (eye, *at)));
+            }
+        }
+        open
+    };
+    let found = open(&faces(pack()));
+    assert!(found.is_empty(), "{} as {:?}", found.len(), found.first());
+    // Control: without what closes the hall there was sky in both places.
+    let form = open(&faces(pack::read(PACK, MAGIC, "tally.bin")));
+    let arch = form.iter().filter(|(_, at)| at.x < HALL_X[0] + 0.6).count();
+    println!("TALLY sky in the hall: {} and {arch}", form.len() - arch);
+    assert!(
+        arch > 50 && form.len() - arch > 200,
+        "{arch} {}",
+        form.len()
+    );
+}
+
 /// Whatever is drawn where a body would go has a solid, or is thinner than a hand.
 #[test]
 fn nothing_low_is_only_a_picture() {
@@ -499,6 +575,73 @@ fn the_lantern_burns_in_the_evening() {
     assert_eq!(at(0.05), 1.0);
     assert!((0.0..1.0).contains(&at(0.6)));
     assert_eq!(flame(None), 0.0);
+}
+
+/// What frames the windows of the warehouse towards the square goes round them, and nothing stands
+/// before the glass: also where the house is lower than the square.
+#[test]
+fn the_frames_on_the_warehouse_fit_its_windows_in_both_cities() {
+    /// The lower and the upper corner of each.
+    type Parts = Vec<(Vec2, Vec2)>;
+    let plan = plan::load();
+    let house = plan.buildings.iter().find(|house| house.id == WAREHOUSE);
+    let house = house.unwrap();
+    let (base, eaves) = building_verticals(house);
+    let [[x0, z], [x1, end]] = [house.polygon[0], house.polygon[1]];
+    assert!(z == end && x0 < x1);
+    let pack = pack();
+    // The parts on the wall as (left, foot, right, top), with the stones by themselves.
+    let parts = |lifted: &dyn Fn(&str) -> f32| {
+        let (mut all, mut stones) = (Vec::new(), Vec::new());
+        for Batch { name, mesh, .. } in &pack.batches {
+            let place = vec3(PLACE.x, lifted(name), PLACE.y);
+            for face in mesh.indices.chunks_exact(3) {
+                let corners =
+                    [0, 1, 2].map(|k| place + Vec3::from(mesh.positions[face[k] as usize]));
+                let near = |at: &Vec3| (z - 0.45..z + 0.05).contains(&at.z);
+                if name.starts_with(SWINGS) || !corners.iter().all(near) {
+                    continue;
+                }
+                let [a, b, c] = corners.map(|at| at.xy());
+                let part = (a.min(b).min(c), a.max(b).max(c));
+                if name.starts_with(HANGS) && name.ends_with("cut") {
+                    stones.push(part);
+                }
+                all.push(part);
+            }
+        }
+        (all, stones)
+    };
+    let misfits = |lift: f32, (all, stones): (Parts, Parts)| {
+        let rows = plan_facade_openings(house, None, base + lift, eaves + lift);
+        assert_eq!(rows[0].len(), 12);
+        let bad = rows[0].iter().filter(|pane| {
+            let at = vec2(x0 + pane.along, pane.center_y);
+            let half = vec2(pane.width, pane.height) * 0.5;
+            let over = |low: Vec2, high: Vec2| {
+                let meets = |&(a, b): &(Vec2, Vec2)| a.cmplt(high).all() && b.cmpgt(low).all();
+                (all.iter().any(meets), stones.iter().any(meets))
+            };
+            let covered = over(at - half + 0.03, at + half - 0.03).0;
+            // A hand's breadth of stone on each side.
+            let sides = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].map(|way| {
+                let beside = at + way * (half + 0.06);
+                over(beside - 0.03, beside + 0.03).1
+            });
+            covered || sides.contains(&false)
+        });
+        bad.count()
+    };
+    let view = View::terraces();
+    for (city, trial) in [("level", None), ("terraces", Some(&view))] {
+        let lift = trial.map_or(0.0, |view| view.town_lift(WAREHOUSE));
+        let bad = misfits(lift, parts(&|name| stands(name, trial).0));
+        assert_eq!(bad, 0, "{city}");
+    }
+    // Control: at the height of the square they stood across every one of them.
+    let lift = view.town_lift(WAREHOUSE);
+    let bad = misfits(lift, parts(&|_| level(Some(&view))));
+    assert_eq!(bad, 12);
 }
 
 /// The lofts hide windows of the warehouse, and the tower a part of the arcade of the toll-house.

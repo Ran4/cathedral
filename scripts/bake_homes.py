@@ -34,13 +34,17 @@ framing anchored to their spawn ("no fixed bed — you sleep rough in the Reed
 Ward, near the Alder Moorings, wherever the watch will let you lie"), so the
 LLM can *play* the circumstance instead of silently improvising a cottage.
 
-Run: ``uv run scripts/bake_homes.py`` (or plain ``python3``; no dependencies).
+Run: ``uv run scripts/bake_homes.py`` (or plain ``python3``; no dependencies). That
+binds everybody anew, so somebody can get another house. After a bake of the streets run
+``bake_homes.py --doors`` instead: everybody keeps their house, and only the door of it is
+looked up again.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,6 +119,25 @@ def load_characters() -> list[dict]:
         chars.append(data)
     chars.sort(key=lambda c: c["id"])
     return chars
+
+
+def follow_the_doors() -> None:
+    """Take every home to the door that its own house has now."""
+    doc = json.loads(OUT_PATH.read_text())
+    nav = json.loads(NAV_PATH.read_text())
+    doors = {door["building"]: door for door in nav["doors"]}
+    shut = [who for who, home in doc["homes"].items() if home["building"] not in doors]
+    if shut:
+        sys.exit(f"nobody can reach the house of {', '.join(shut)} any more")
+    changed = 0
+    for home in doc["homes"].values():
+        door = doors[home["building"]]
+        x, z = nav["nodes"][door["node"]]
+        now = {"edge": door["edge"], "door_node": door["node"], "point": [round(x, 4), round(z, 4)]}
+        changed += any(home[key] != value for key, value in now.items())
+        home.update(now)
+    OUT_PATH.write_text(json.dumps(doc, indent=1) + "\n")
+    print(f"{changed} of {len(doc['homes'])} homes have another door or another number for it")
 
 
 def main() -> None:
@@ -272,4 +295,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    follow_the_doors() if "--doors" in sys.argv else main()

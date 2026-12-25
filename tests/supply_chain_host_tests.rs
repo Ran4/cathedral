@@ -45,15 +45,15 @@ mod actors {
     pub struct ActorView;
 }
 
-#[path = "../src/smart_actors/dogs/geometry.rs"]
+#[path = "../src/smart_actors/animals.rs"]
 #[allow(dead_code)]
-pub(crate) mod geometry;
+mod animals;
+#[path = "../src/smart_actors/forms.rs"]
+#[allow(dead_code)]
+mod forms;
 #[path = "../src/smart_actors/model.rs"]
 #[allow(dead_code)]
 mod model;
-mod dogs {
-    pub(super) use super::geometry;
-}
 #[path = "../src/smart_actors/road_carts.rs"]
 mod road_carts;
 
@@ -205,6 +205,7 @@ fn cart_app_on(
         .init_resource::<Time>()
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
         .insert_resource(mirror)
         .insert_resource(land)
         .add_systems(Startup, road_carts::setup_road_cart_assets)
@@ -319,6 +320,33 @@ fn committed_default_enters_brede_and_cart_projection_tracks_load_pose_and_depar
     assert!(world.query::<&RoadCartView>().iter(world).next().is_none());
     assert!(world.query::<&CartPart>().iter(world).next().is_none());
     assert_eq!(cargo_counts(world), (0, 0, 0));
+}
+
+/// After a load the merchant stands and looks about him, and his wagon stands where he came
+/// from: eight metres to the north, and then five to the east.
+#[test]
+fn a_cart_that_is_first_seen_on_its_way_stands_on_the_walk() {
+    let mut snapshot = committed_default_brede_snapshot();
+    let point = |x, z| model::Position::new(x, cathedral_sim::WALK_Y as f32, z).unwrap();
+    snapshot.road_carts[0].walk = vec![point(5., 0.), point(0., 0.), point(0., 8.)];
+    let looks = |x: f32| {
+        Transform::from_xyz(x, cathedral_sim::WALK_Y as f32, 0.)
+            .with_rotation(Quat::from_rotation_y(2.3))
+    };
+    let (mut app, _) = cart_app(&snapshot, looks(5.));
+    let bed = cart(app.world_mut()).1;
+    let shafts = part(app.world_mut(), Joint::Shafts).1;
+    // The middle between the points 4.55 and 6.55 metres behind him, and 0.92 and 3.32.
+    assert!(bed.translation.distance(Vec3::new(0.225, 0., 0.775)) < 0.001);
+    let horse = bed.mul_transform(shafts);
+    assert!(horse.translation.distance(Vec3::new(2.88, 0., 0.)) < 0.001);
+    assert!((horse.rotation * Vec3::NEG_Z).distance(Vec3::X) < 0.001);
+
+    // Somebody else's walk is not followed. The cart is straight behind him.
+    let (mut app, _) = cart_app(&snapshot, looks(40.));
+    let bed = cart(app.world_mut()).1.translation;
+    let behind = looks(40.) * Vec3::new(0., -(cathedral_sim::WALK_Y as f32), 5.55);
+    assert!(bed.distance(behind) < 0.001, "{bed}");
 }
 
 #[test]

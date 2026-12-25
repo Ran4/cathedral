@@ -3,7 +3,7 @@
 //! `scripts/figures/build_heads.py` models one head after each painted sitter, in Blender, and
 //! packs every shape into `assets/figures/heads.bin`: bare and under a hat, near, middling and
 //! far. Hair and beard are part of the head, so a person needs no entity for them. All under one
-//! hat share the skull above the brow, which is how six hats fit everybody.
+//! hat share the skull above the brow, which is how nine hats fit everybody.
 
 use super::*;
 use bevy::{
@@ -16,11 +16,11 @@ use bevy::{
 };
 
 static PACK: &[u8] = include_bytes!("../../../assets/figures/heads.bin");
-const MAGIC: &[u8] = b"HEADS\x01\0\0";
+const MAGIC: &[u8] = b"HEADS\x02\0\0";
 /// Bare and covered, times the three details.
 const FORMS: usize = 6;
 /// Every hat has a simpler form for those who stand far off.
-const HATS: usize = 6 * 2;
+const HATS: usize = 9 * 2;
 const MARKS: usize = 5;
 
 /// The near form shows its lids and lips out to here, the middling one its nose and ears.
@@ -100,14 +100,14 @@ pub(super) fn landmarks(portrait: usize) -> Landmarks {
 /// Bytes to a vertex.
 const STRIDE: usize = 18;
 
-/// A shape out of the pack: its vertices, its triangles, and whether its picture repeats.
-fn shape(block: usize) -> (&'static [u8], &'static [u8], bool) {
+/// A shape out of the pack: its vertices and its triangles.
+fn shape(block: usize) -> (&'static [u8], &'static [u8]) {
     let table = MAGIC.len() + 8 + FACE_COUNT * MARKS * 4;
     let at = word(table + 4 * block);
-    let (vertices, indices, repeats) = (word(at), word(at + 4), word(at + 8) != 0);
-    let points = &PACK[at + 12..][..vertices * STRIDE];
-    let corners = &PACK[at + 12 + vertices * STRIDE..][..indices * 2];
-    (points, corners, repeats)
+    let (vertices, indices) = (word(at), word(at + 4));
+    let points = &PACK[at + 8..][..vertices * STRIDE];
+    let corners = &PACK[at + 8 + vertices * STRIDE..][..indices * 2];
+    (points, corners)
 }
 
 /// Where a vertex is. A head is kept to 1/100 mm, a hat, which may reach further, to 1/50.
@@ -121,20 +121,18 @@ fn direction(v: &[u8]) -> Vec3 {
 }
 
 fn unpack(block: usize) -> Mesh {
-    let (points, corners, repeats) = shape(block);
+    let (points, corners) = shape(block);
     let vertices = points.len() / STRIDE;
     let part = |b: &[u8], k: usize| u16::from_le_bytes([b[k], b[k + 1]]);
     let mut positions = Vec::with_capacity(vertices);
     let mut normals = Vec::with_capacity(vertices);
     let mut uvs = Vec::with_capacity(vertices);
-    // A hat's cloth repeats, a head's picture is used once.
-    let tile = if repeats { 8192.0 } else { 65535.0 };
     for v in points.chunks_exact(STRIDE) {
         positions.push(place(v, block >= FACE_COUNT * FORMS).to_array());
         normals.push(direction(v).to_array());
         // Byte 9 marks the eyeballs, and 14 to 17 hold how lids and jaw move (`expressions`). A
         // hat keeps other things there (`hat_mesh`).
-        uvs.push([10, 12].map(|k| f32::from(part(v, k)) / tile));
+        uvs.push([10, 12].map(|k| f32::from(part(v, k)) / 8192.0));
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_indices(Indices::U16(
@@ -188,34 +186,53 @@ pub(crate) enum Hat {
     Kettle,
     Knotted,
     Wrapped,
+    Straw,
+    /// A stuffed roll of cloth with the rest of it hanging by the ear.
+    Rolled,
+    /// Laid over the hair, and open.
+    Veil,
 }
 
 impl Hat {
-    const ALL: [Self; HATS / 2] = [
+    pub(super) const ALL: [Self; HATS / 2] = [
         Self::Hood,
         Self::Coif,
         Self::Brim,
         Self::Kettle,
         Self::Knotted,
         Self::Wrapped,
+        Self::Straw,
+        Self::Rolled,
+        Self::Veil,
     ];
 
+    /// What somebody wears of a kind is their own choice, for good. The first is the most usual.
     pub(super) fn of(look: &AppearanceSnapshot) -> Option<Self> {
-        Some(match look.headgear {
+        let (man, class) = (look.build == Build::Male, look.outfit);
+        let choice: &[Self] = match look.headgear {
             Headgear::None => return None,
-            Headgear::Hood => Self::Hood,
-            Headgear::Brim => Self::Brim,
-            Headgear::KettleHelm => Self::Kettle,
-            Headgear::Coif if look.build == Build::Male => Self::Coif,
-            // The sisters veil themselves, a girl ties hers back, the others wear it as they like.
-            Headgear::Coif => {
-                let covers = look.outfit == OutfitClass::Cleric || look.palette_seed & (1 << 21) != 0;
-                if covers && look.stature() >= 1.0 {
-                    Self::Wrapped
-                } else {
-                    Self::Knotted
-                }
-            }
+            Headgear::Hood => &[Self::Hood],
+            Headgear::KettleHelm => &[Self::Kettle],
+            // A girl ties her linen back.
+            Headgear::Coif if !man && look.stature() < 1.0 => &[Self::Knotted],
+            Headgear::Coif => match (man, class) {
+                (true, OutfitClass::Laborer) => &[Self::Coif, Self::Straw, Self::Coif],
+                (true, _) => &[Self::Coif],
+                // The sisters veil themselves.
+                (false, OutfitClass::Cleric) => &[Self::Wrapped],
+                (false, _) => &[Self::Knotted, Self::Wrapped, Self::Veil],
+            },
+            Headgear::Brim => match (man, class) {
+                (_, OutfitClass::Craftsman) => &[Self::Brim, Self::Straw],
+                (true, _) => &[Self::Brim, Self::Rolled],
+                (false, _) => &[Self::Brim, Self::Veil],
+            },
+        };
+        Some(match choice[figures::draw(look, 0x5851_F42D, choice.len())] {
+            Self::Veil if look.stature() < 1.0 => Self::Knotted,
+            // A cape or a collar would lie on the ends of an open one.
+            Self::Veil if figures::covers_shoulders(look) => Self::Wrapped,
+            hat => hat,
         })
     }
 }
@@ -243,7 +260,11 @@ fn hat_mesh(hat: Hat, far: bool) -> Mesh {
             [light, light, light, 1.0]
         })
         .collect();
-    let mesh = unpack(block).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, shade);
+    // Whether the picture is dyed for the wearer (clothes.wgsl). Iron and straw are as painted.
+    let dyed = if matches!(hat, Hat::Kettle | Hat::Straw) { 0.0 } else { 1.0 };
+    let mesh = unpack(block)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, vec![[dyed, 0.0]; shade.len()])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, shade);
     if hat != Hat::Wrapped {
         return mesh;
     }

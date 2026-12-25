@@ -1,10 +1,62 @@
-"""The four coverings of the city, cut for the one skull every covered head takes above the brow."""
+"""The coverings of the city, cut for the one skull every covered head takes above the brow.
+
+They share one picture (`hat_paint.py`). Both sides of a hat use the same half of it, from the middle
+of the front to the middle of the back, so there is no seam in it anywhere.
+"""
 
 import numpy as np
 
 from clothes import trunk
 from field import Head, capsule, cast, curve, ellipsoid, gradient, smoothstep, union
 from surface import AXIS_F, CORE, Mesh, face_normals, grid, orient
+
+SIZE = 1024
+# Each hat's place in the picture, x0 y0 x1 y1.
+CELLS = dict(
+    wrapped=(0, 0, 512, 424), knotted=(0, 424, 512, 704), veil=(0, 704, 512, 1024),
+    hood=(512, 0, 1024, 256), cowl=(512, 256, 1024, 576),
+    coif=(512, 576, 768, 768), rolled=(768, 576, 1024, 768), brim=(512, 768, 768, 1024),
+    straw=(768, 768, 1024, 928), kettle=(768, 928, 1024, 1024),
+)
+# Along the foot of each cell, a strip of the same stuff for strings, knots and what is turned in.
+SCRAP = 22
+
+
+def box(name, part="sheet"):
+    x0, y0, x1, y1 = CELLS[name]
+    foot = y1 - SCRAP
+    if name == "wrapped":  # the end over the shoulder has a strip of its own
+        if part == "end":
+            return x0, foot - 48, x1, foot
+        foot -= 48 if part == "sheet" else 0
+    return (x0, foot, x1, y1) if part == "scrap" else (x0, y0, x1, foot)
+
+
+def picture(name, part, u, v):
+    """A place in the picture, with two pixels to spare round each piece."""
+    x0, y0, x1, y1 = box(name, part)
+    u, v = np.clip(u, 0, 1), np.clip(v, 0, 1)
+    return np.column_stack([x0 + 2 + np.ravel(u) * (x1 - x0 - 4), y0 + 2 + np.ravel(v) * (y1 - y0 - 4)]) / SIZE
+
+
+def climb(P):
+    """How far up a sheet each row lies, 0..1, by the length of cloth on the way."""
+    long = np.linalg.norm(np.diff(P, axis=0), axis=2).mean(1)
+    s = np.concatenate([[0], np.cumsum(long)])
+    return s / s[-1]
+
+
+def spread(name, P, across):
+    """Picture coordinates for a sheet, rows by columns; `across` is 0 in front and 1 behind."""
+    v = np.broadcast_to(climb(P)[:, None], P.shape[:2])
+    return picture(name, "sheet", np.broadcast_to(across, P.shape[:2]), v)
+
+
+def scraps(name, along, over):
+    """Small things: `along` in millimetres, `over` 0..1 from edge to edge."""
+    x0, _, x1, _ = box(name, "scrap")
+    return picture(name, "scrap", np.abs((np.ravel(along) / (1.2 * (x1 - x0)) + 1) % 2 - 1), np.ravel(over))
+
 
 # The hatter's block: the broadest faces of the town under the shared skull, and their hair.
 WIDEST = [Head(k, covered=True) for k in (7, 14, 18)]
@@ -79,7 +131,7 @@ def cap(field, edge, pole, rows, ease=1.0):
         t = (k / rows) ** ease
         d = (np.sin((1 - t) * angle)[:, None] * a + np.sin(t * angle)[:, None] * b) / np.sin(angle)[:, None]
         P.append(CORE + d * cast(field, np.tile(CORE, (len(d), 1)), d, 230, 5, 80)[:, None])
-    tip = P[-1].mean(0) + b * 0.8
+    tip = CORE + b * cast(field, CORE[None], b[None], 230, 5, 80)
     n = len(edge)
     V = np.concatenate(P + [tip[None]])
     T = grid(rows, n, wrap=True)
@@ -88,16 +140,36 @@ def cap(field, edge, pole, rows, ease=1.0):
     return V, T
 
 
-def finish(V, T, tile=0.35):
+def finish(V, T, uv):
     # A sheet is turned as a whole: piece by piece its folds would come out inside out.
     n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
     if (n * (V[T].mean(1) - CORE)).sum() < 0:
         T = T[:, ::-1]
-    N = face_normals(V, T)
-    # The weave runs round and up, in metres, like all other cloth.
-    around = np.arctan2(V[:, 0], V[:, 2])
-    uv = np.column_stack([around * 0.09 / tile, -V[:, 1] / 1000 / tile])
-    return Mesh(V, T, N, uv)
+    return Mesh(V, T, face_normals(V, T), uv)
+
+
+def halves(n):
+    """Of a closed row that starts in the middle of the front: 0 there, 1 in the middle of the back."""
+    k = np.arange(n)
+    return np.minimum(k, n - k) / (n / 2)
+
+
+def crowned(name, V, T, n, tipped=True):
+    """A sheet of closed rows with a point on top, and what the painter wants to know of it."""
+    rows = V[: len(V) - tipped].reshape(-1, n, 3)
+    uv = spread(name, rows, halves(n))
+    if tipped:
+        uv = np.concatenate([uv, [[uv[-n:, 0].mean(), uv[-1, 1]]]])
+    mesh = finish(V, T, uv)
+    mesh.sheet = rows[:, : n // 2 + 1]
+    return mesh
+
+
+def turned_in(name, V, T, n):
+    """What is folded in under an edge."""
+    length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(V[:n], axis=0), axis=1))])
+    rows = len(V) // n
+    return finish(V, T, scraps(name, np.tile(length, rows), np.repeat(np.linspace(0.25, 0.75, rows), n)))
 
 
 def hem(V, n, field, turn=2.2):
@@ -120,26 +192,40 @@ def coif():
         x, y, f = P.T
         a = np.arctan2(np.abs(x), f)
         ears = 4.5 * np.exp(-(((a - 1.75) / 0.42) ** 2) - ((y + 22) / 34) ** 2)
-        tuck = 0.8 * np.sin(np.arctan2(x, y - 20) * 17) * smoothstep(20, -60, f) * smoothstep(-70, 20, y)
-        seam = 0.9 * np.exp(-((x / 3.0) ** 2)) * smoothstep(70, 95, y)
-        return block(P, 4.2 + 3.0 * smoothstep(60, 95, y)) - ears - tuck - seam
+        # Gathered on a thread at the nape, so that it creases from there up over the back.
+        fan = np.arctan2(x, y + 95)
+        tuck = 2.6 * np.maximum(np.sin(fan * 21 + 0.6 * np.sin(y / 23)), -0.35) * smoothstep(5, -55, f) * smoothstep(74, 10, y)
+        slack = 1.5 * np.sin(np.arctan2(x, f) * 5 + y * 0.055) * smoothstep(20, 60, y) * smoothstep(60, 0, f)
+        seam = 1.5 * np.exp(-((x / 2.6) ** 2)) * smoothstep(40, 62, y)
+        return block(P, 4.2 + 3.0 * smoothstep(60, 95, y)) - ears - tuck - slack - seam
 
+    n = 48
     edge = loop([(0, 56, 95), (30, 54, 90), (54, 44, 66), (68, 22, 38), (73, -12, 20), (70, -46, 10), (60, -72, 2),
-                 (56, -80, -22), (40, -82, -52), (0, -82, -66)], 36)
-    V, T = cap(field, edge, (0, 0.92, -0.45), 7, 0.9)
+                 (56, -80, -22), (40, -82, -52), (0, -82, -66)], n)
+    V, T = cap(field, edge, (0, 0.92, -0.45), 11, 0.9)
     H, HT = hem(V, len(edge), field)
-    parts = [finish(V, T), finish(H, HT)]
+    # The hem is folded over once, and stands a little proud.
+    from_edge = beside(V, V[:n])
+    V = V + gradient(field, V, 0.6) * (1.5 * smoothstep(15, 11, from_edge) * (from_edge > 0.5))[:, None]
+    parts = [crowned("coif", V, T, n), turned_in("coif", H, HT, n)]
     for s in (-1, 1):
-        k = np.linspace(0, 1, 7)
+        k = np.linspace(0, 1, 9)
         # Sewn on inside the edge, a little over its lowest point.
-        mid = np.stack([s * (66 - 9 * k + 3 * np.sin(k * 5)), -46 - 84 * k, 4 + 16 * k - 9 * k * k], 1)
-        wide = np.stack([0 * k, 0 * k + 1.5, 0 * k + 4.5 - k], 1)
+        mid = np.stack([s * (66 - 9 * k + 4 * np.sin(k * 5)), -46 - 84 * k, 4 + 16 * k - 9 * k * k], 1)
+        lie = 1.2 * k
+        wide = np.stack([4.2 * np.sin(lie) * s, 0 * k + 1.0, 4.2 * np.cos(lie)], 1)
         ribbon = np.concatenate([mid - wide, mid + wide])
-        Tn = grid(2, 7)
-        N = np.tile([s * 1.0, 0, 0.35], (14, 1))
-        m = Mesh(ribbon, orient(ribbon, Tn, N), N / np.linalg.norm(N[0]), np.column_stack([np.repeat([0, 0.03], 7), np.tile(k * 0.2, 2)]))
-        parts.append(m)
-    return Mesh.join(parts)
+        out = np.stack([s * np.cos(lie), 0 * k, -np.sin(lie)], 1)
+        Tn = grid(2, 9)
+        N = np.concatenate([out, out])
+        parts.append(Mesh(ribbon, orient(ribbon, Tn, N), N, scraps("coif", np.tile(k * 90, 2), np.repeat([0.0, 1.0], 9))))
+    return joined(parts)
+
+
+def joined(parts):
+    whole = Mesh.join(parts)
+    whole.sheet = parts[0].sheet
+    return whole
 
 
 def hood():
@@ -177,7 +263,10 @@ def hood():
     V = np.concatenate(P + [tip[None]])
     m = len(P)
     T = np.concatenate([grid(m, n), [[(m - 1) * n + i, m * n, (m - 1) * n + i + 1] for i in range(n - 1)]])
-    parts = [finish(V, T)]
+    rows3 = V[:-1].reshape(m, n, 3)
+    uv = spread("hood", rows3, 1 - np.abs(2 * t - 1))
+    parts = [finish(V, T, np.concatenate([uv, [[uv[-n:, 0].mean(), uv[-1, 1]]]]))]
+    parts[0].sheet = rows3[:, : n // 2 + 1]
     # The rolled edge round the face.
     open_rows = [k for k, (_, gap) in enumerate(rows) if gap > 0]
     ids = [open_rows[0] * n - n] + [k * n for k in open_rows] + [(open_rows[-1] + 1) * n]
@@ -186,37 +275,67 @@ def hood():
     N = gradient(field, edge, 0.6)
     inner = edge - N * 7 + np.array([0, 0, -3.0])
     k = len(ids)
-    parts.append(finish(np.concatenate([edge, inner]), grid(2, k, wrap=True)))
+    parts.append(turned_in("hood", np.concatenate([edge, inner]), grid(2, k, wrap=True), k))
     parts[-1].N = np.concatenate([N, N]) * 0.5 + [0, 0, 0.8]
     parts[-1].N /= np.linalg.norm(parts[-1].N, axis=1, keepdims=True)
-    return Mesh.join(parts)
+    return joined(parts)
 
 
-def brimmed():
-    """Felt, pulled down and worn soft: a low crown and a brim that no longer lies flat."""
-    turn = np.linspace(0, 2 * np.pi, 37)[:-1]
+def broad(name, rows, breadth, sag, thick, dent=0.0, worn=1.0):
+    """A crown, in rows of how wide it is there and how high over the band, and a brim that is no
+    longer flat."""
+    n = 40
+    turn = np.linspace(0, 2 * np.pi, n + 1)[:-1]
     low = 58.0
     ring = np.stack([np.sin(turn), 0 * turn, np.cos(turn)], 1)
     base = lambda P: block(P, 5.0)
-    O = np.tile([0, low, -4.0], (36, 1))
+    O = np.tile([0, low, -4.0], (n, 1))
     r = cast(base, O, ring, 150, 20, 60)
-    rows = [(1.0, 0), (1.01, 8), (0.99, 22), (0.93, 38), (0.80, 51), (0.58, 59), (0.30, 61)]
-    crown = [O + ring * (r * k)[:, None] + np.column_stack([0 * turn, h - 5 * (k < 0.7) * np.cos(turn) ** 2, 0 * turn]) for k, h in rows]
-    wide = 62 + 8 * np.sin(turn) ** 2 - 6 * np.cos(turn)
-    drop = 3 * np.cos(turn * 2 + 0.6) + 2.5 * np.sin(turn * 3 + 1) - 4
-    brim = [O + ring * (r + wide * k)[:, None] + np.column_stack([0 * turn, drop * k**1.5 - 5 * np.sin(k * np.pi) + 4 * k**6, 0 * turn]) for k in (1.0, 0.97, 0.66, 0.33, 0.06)]
-    under = [O + ring * (r + wide * k)[:, None] + np.column_stack([0 * turn, drop * k**1.5 - 5 * np.sin(k * np.pi) + 4 * k**6 - 3.4, 0 * turn]) for k in (0.0, 0.4, 0.75, 0.97)]
-    V = np.concatenate(under + brim + crown + [[[0, low + 58, -4.0]]])
-    n = len(under) + len(brim) + len(crown)
-    T = grid(n, 36, wrap=True)
-    last = (n - 1) * 36
-    T = np.concatenate([T, [[last + i, n * 36, last + (i + 1) % 36] for i in range(36)]])
+    # It has been taken off by the crown ten thousand times.
+    bent = lambda k, h: worn * (2.2 * np.sin(turn * 3 + h * 0.09) * smoothstep(12, 30, h) + 1.4 * np.sin(turn * 7 - h * 0.05) * smoothstep(20, 40, h))
+    crown = [O + ring * (r * k + bent(k, h))[:, None] + np.column_stack([0 * turn, h - dent * smoothstep(0.9, 0.4, k) * np.cos(turn) ** 2 * (np.abs(np.sin(turn)) < 0.8), 0 * turn]) for k, h in rows]
+    wide = breadth + 8 * np.sin(turn) ** 2 - 6 * np.cos(turn) + 1.5 * np.sin(turn * 5 + 2)
+    drop = 5 * np.cos(turn * 2 + 0.6) + 3.5 * np.sin(turn * 3 + 1) - sag
+    lie = lambda k: drop * k**1.5 - 6 * np.sin(k * np.pi) + 4 * k**6
+    at = lambda k, up: O + ring * (r + wide * k)[:, None] + np.column_stack([0 * turn, lie(min(k, 1.0)) + up, 0 * turn])
+    # As thick as it is, and rounded off at the edge.
+    brim = [at(1.025, -0.3), at(1.02, thick * 0.31), at(0.985, thick / 2), at(0.66, thick / 2), at(0.33, thick / 2), at(0.06, thick / 2)]
+    under = [at(0.0, -thick / 2), at(0.4, -thick / 2), at(0.75, -thick / 2), at(0.985, -thick / 2), at(1.02, -thick * 0.35)]
+    V = np.concatenate(under + brim + crown + [[[0, low + rows[-1][1] - 2, -4.0]]])
+    m = len(under) + len(brim) + len(crown)
+    T = grid(m, n, wrap=True)
+    last = (m - 1) * n
+    T = np.concatenate([T, [[last + i, m * n, last + (i + 1) % n] for i in range(n)]])
     T = outward(V, T)
     tilt = np.radians(-5)
     c, s = np.cos(tilt), np.sin(tilt)
     y, f = V[:, 1] - low, V[:, 2] + 4
     V = np.column_stack([V[:, 0], low + c * y + s * f, -4 - s * y + c * f])
-    return Mesh(V, T, face_normals(V, T), np.column_stack([np.append(np.tile(turn, n), 0) * 0.3, np.append(np.repeat(np.arange(n), 36), n) * 0.08]))
+    return hard(name, V, T, n, len(under), len(under) + len(brim))
+
+
+def brimmed():
+    """Felt, pulled down and worn soft: it bulges over the band and has a dent in the crown."""
+    rows = [(1.0, 1), (1.005, 6), (1.005, 15), (1.035, 19), (1.03, 30), (0.97, 43), (0.85, 53), (0.66, 58), (0.42, 57), (0.2, 55)]
+    return broad("brim", rows, 60, 5, 5.4, dent=6)
+
+
+def straw():
+    """Plaited straw, for those who work in the sun."""
+    rows = [(1.0, 1), (1.01, 9), (1.01, 20), (0.99, 32), (0.92, 45), (0.80, 55), (0.61, 62), (0.38, 65), (0.17, 66)]
+    return broad("straw", rows, 68, 12, 3.4, worn=0.7)
+
+
+def hard(name, V, T, n, edge, foot):
+    """A hat in one piece from the band inside round the edge of the brim and up to the crown. `marks`:
+    how far along that way, in mm, the crown begins and the edge of the brim lies."""
+    rows = V[:-1].reshape(-1, n, 3)
+    uv = spread(name, rows, halves(n))
+    mesh = Mesh(V, T, face_normals(V, T), np.concatenate([uv, [[uv[-n:, 0].mean(), uv[-1, 1]]]]))
+    mesh.sheet = rows[:, : n // 2 + 1]
+    up = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(rows, axis=0), axis=2).mean(1))])
+    mesh.marks = up[foot], up[edge]
+    return mesh
 
 
 def kettle():
@@ -236,8 +355,7 @@ def kettle():
     T = grid(n, 32, wrap=True)
     last = (n - 1) * 32
     T = np.concatenate([T, [[last + i, n * 32, last + (i + 1) % 32] for i in range(32)]])
-    T = outward(V, T)
-    return Mesh(V, T, face_normals(V, T), np.column_stack([np.append(np.tile(turn, n), 0) * 0.3, np.append(np.repeat(np.arange(n), 32), n) * 0.08]))
+    return hard("kettle", V, outward(V, T), 32, len(under), len(under) + len(brim))
 
 
 def folds(across, up, lines):
@@ -312,11 +430,11 @@ def knotted():
         P.append(Q)
     from_edge = beside(np.concatenate(P), P[0]).reshape(len(P), n)
     P = [Q + 3.8 * (smoothstep(24, 19, d) * band)[:, None] * gradient(field, Q, 0.6) for Q, d in zip(P, from_edge)]
-    V = np.concatenate(P + [(P[-1].mean(0) + b * 0.8)[None]])
+    V = np.concatenate(P + [CORE + b * cast(field, CORE[None], b[None], 230, 5, 80)[:, None]])
     m = len(P)
     T = np.concatenate([grid(m, n, wrap=True), [[(m - 1) * n + i, m * n, (m - 1) * n + (i + 1) % n] for i in range(n)]])
     H, HT = hem(V, n, field, 9.0)
-    parts = [finish(V, T), finish(H, HT)]
+    parts = [crowned("knotted", V, T, n), turned_in("knotted", H, HT, n)]
 
     knot = CORE + way * (cast(field, CORE[None], way[None], 230, 5, 80)[0] + 5)
 
@@ -332,7 +450,7 @@ def knotted():
         N = face_normals(V, T)
         if (N * (V - at)).sum() < 0:
             T, N = T[:, ::-1], -N
-        return Mesh(V, T, N, V[:, :2] / 350)
+        return Mesh(V, T, N, scraps("knotted", A * size[0], B / np.pi))
 
     parts += [lump(knot, (21, 11, 10), 0.35), lump(knot + [1, -3, -3], (10, 15, 10), 0.2)]
     for side, long in ((1, 104), (-1, 78)):
@@ -346,9 +464,9 @@ def knotted():
         N = face_normals(V, T)
         if N[:, 2].sum() > 0:
             T, N = T[:, ::-1], -N
-        uv = np.column_stack([np.tile(c * 0.03, 7), np.repeat(k * 0.3, 5)])
+        uv = scraps("knotted", np.repeat(k * long, 5), np.tile((c + 1) / 2, 7))
         parts += [Mesh(V, T, N, uv), Mesh(V - N * 1.2, T[:, ::-1], -N, uv)]
-    return Mesh.join(parts)
+    return joined(parts)
 
 
 # From a hat's coordinates to those of the body it is worn on, at rest: a woman's (body.rs).
@@ -438,7 +556,9 @@ def wrapped():
     P[shut, 0] = P[shut, -1] = (P[shut, 0] + P[shut, -1]) / 2
     V = np.concatenate([P.reshape(-1, 3), (P[0].mean(0) + [0, 0.5, 0])[None]])
     T = np.concatenate([grid(m, n), [[i + 1, m * n, i] for i in range(n - 1)]])
-    sheet = finish(V, T)
+    uv = spread("wrapped", P, 1 - np.abs(2 * t - 1))
+    sheet = finish(V, T, np.concatenate([uv, [[uv[:n, 0].mean(), uv[0, 1]]]]))
+    sheet.sheet = P[:, : n // 2 + 1]
     S = sheet.N[: m * n].reshape(m, n, 3)
     both = S[shut, 0] + S[shut, -1]
     S[shut, 0] = S[shut, -1] = both / np.linalg.norm(both, axis=1, keepdims=True)
@@ -464,13 +584,13 @@ def wrapped():
     centre = np.column_stack([0 * lining[:, 0], lining[:, 1], np.full(len(lining), AXIS_F)])
     if (LN * (lining - centre)).sum() > 0:
         LT, LN = LT[:, ::-1], -LN
-    parts.append(Mesh(lining, LT, LN, np.column_stack([lining[:, 0], lining[:, 1]]) / 350))
+    parts.append(Mesh(lining, LT, LN, scraps("wrapped", np.tile(np.arange(len(rim)) * 14.0, 4), np.repeat([0.1, 0.35, 0.6, 0.9], len(rim)))))
     # The hem, turned under.
     N = gradient(field, P[-1], 0.8)
     under = [P[-1] - N * 4, P[-1] + (P[-2] - P[-1]) * 0.7 - N * 9]
     HT = grid(3, n)[:, ::-1]
     V = np.concatenate([P[-1], *under])
-    parts.append(Mesh(V, HT, face_normals(V, HT), V[:, :2] / 350))
+    parts.append(Mesh(V, HT, face_normals(V, HT), scraps("wrapped", np.tile(np.arange(n) * 20.0, 3), np.repeat([0.2, 0.5, 0.8], n))))
 
     # The end of it: from under the right jaw across the throat, over the left shoulder and down the back.
     way = np.array([(-74, -104, 28), (-52, -126, 62), (-12, -144, 86), (36, -156, 82), (78, -170, 48), (100, -186, 2), (100, -212, -46), (86, -256, -88), (74, -316, -108), (68, -376, -108), (66, -432, -98)], float)
@@ -500,10 +620,72 @@ def wrapped():
     N = face_normals(Q, T)
     if (N * np.repeat(out, len(c), 0)).sum() < 0:
         T, N = T[:, ::-1], -N
-    parts.append(Mesh(Q, T, N, np.column_stack([np.tile(c * 0.09, len(u)), np.repeat(long / 350, len(c))])))
-    whole = Mesh.join(parts)
+    parts.append(Mesh(Q, T, N, picture("wrapped", "end", np.repeat(u, len(c)), np.tile((c + 1) / 2, len(u)))))
+    whole = joined(parts)
     whole.move[:, 2] = smoothstep(-98, -172, whole.P[:, 1])
     return whole
 
 
-HATS = dict(hood=hood, coif=coif, brim=brimmed, kettle=kettle, knotted=knotted, wrapped=wrapped)
+def rolled():
+    """A stuffed roll of cloth round the head, with the rest of the cloth hanging down on one side."""
+    n = 40
+    turn = np.linspace(0, 2 * np.pi, n + 1)[:-1]
+    low = 58.0
+    ring = np.stack([np.sin(turn), 0 * turn, np.cos(turn)], 1)
+    up = np.array([0, 1.0, 0])
+    O = np.tile([0, low, -4.0], (n, 1))
+    r = cast(lambda P: block(P, 4.0), O, ring, 150, 20, 60)
+    lie = 3.0 * np.cos(turn) + 2.0 * np.sin(turn * 2 + 1)
+    P = []
+    for q in np.radians([-160, -125, -85, -45, -5, 35, 75, 115, 150]):
+        thick = 15.5 * (1 + 0.05 * np.sin(turn * 13 + q * 1.6) + 0.06 * np.sin(turn * 2 + 0.5))
+        P.append(O + ring * (r + 10 + thick * np.cos(q))[:, None] + up * (2 + lie + thick * np.sin(q))[:, None])
+    # Inside it the cloth is gathered, and rises a little.
+    for k, h in ((0.97, 22), (0.93, 38), (0.82, 52), (0.62, 61), (0.36, 64), (0.15, 62)):
+        pucker = 2.6 * np.sin(turn * 9 + 1.5 * np.sin(turn * 2)) * smoothstep(0.15, 0.6, k)
+        P.append(O + ring * (r * k + pucker)[:, None] + up * (h + 2.5 * np.sin(turn * 3 + 2) * k)[:, None])
+    V = np.concatenate(P + [[[0, low + 60, -4.0]]])
+    m = len(P)
+    T = np.concatenate([grid(m, n, wrap=True), [[(m - 1) * n + i, m * n, (m - 1) * n + (i + 1) % n] for i in range(n)]])
+    parts = [crowned("rolled", V, outward(V, T), n)]
+    # What hangs: from the crown over the roll, behind the left ear and down.
+    side = 2.05
+    out, along = np.array([np.sin(side), 0, np.cos(side)]), np.array([np.cos(side), 0, -np.sin(side)])
+    over = np.interp(side, turn, r) + 10
+    way = np.array([(over - 34, 108), (over - 14, 82), (over + 6, 79), (over + 20, 64), (over + 19, 36), (over + 10, 0), (over + 1, -40), (over - 2, -78), (over + 2, -108)], float)
+    c = np.linspace(-1, 1, 7)
+    half = np.interp(np.arange(len(way)), [0, 2, 8], [20, 24, 40])
+    Q = np.array([O[0] * [1, 0, 1] + along * (h * q) + out * (w + (4 + 3 * k / 8) * np.sin(q * 5.5 + 0.5)) + up * y - along * 4 * k for k, ((w, y), h) in enumerate(zip(way, half)) for q in c]).reshape(len(way), 7, 3)
+    W, F = Q.reshape(-1, 3), grid(len(way), 7)
+    N = face_normals(W, F)
+    if (N @ out).sum() < 0:
+        F, N = F[:, ::-1], -N
+    down = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))])
+    uv = scraps("rolled", np.repeat(down, 7), np.tile((c + 1) / 2, len(way)))
+    parts += [Mesh(W, F, N, uv), Mesh(W - N * 1.4, F[:, ::-1], -N, uv)]
+    return joined(parts)
+
+
+def veil():
+    """A length of linen laid over the hair and falling open to the shoulders."""
+    def field(P):
+        x, y, f = P.T
+        around = np.arctan2(x, f + 18)
+        fall = smoothstep(35, -120, y)
+        flutes = fall * (4.5 * np.sin(around * 8 + 0.8 * np.sin(y / 40)) + 2.5 * np.sin(around * 13 + 2))
+        wide = np.hypot(x, (f + 18) * 0.93) - (85 + 13 * smoothstep(30, -150, y)) - flutes
+        return union(block(P, 6.0), np.maximum(np.maximum(wide, y - 60), -190 - y), 24)
+
+    n = 64
+    edge = loop([(0, 60, 97), (30, 57, 93), (56, 46, 72), (76, 14, 44), (86, -46, 32), (94, -108, 24),
+                 (92, -146, 2), (70, -154, -62), (36, -156, -98), (0, -156, -106)], n)
+    V, T = cap(field, edge, (0, 0.94, -0.34), 13, 1.0)
+    H, HT = hem(V, n, field)
+    parts = [crowned("veil", V, T, n), turned_in("veil", H, HT, n)]
+    return joined(parts)
+
+
+HATS = dict(
+    hood=hood, coif=coif, brim=brimmed, kettle=kettle, knotted=knotted, wrapped=wrapped,
+    straw=straw, rolled=rolled, veil=veil,
+)

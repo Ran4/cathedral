@@ -7,7 +7,7 @@ use bevy::{mesh::VertexAttributeValues, prelude::*};
 use cathedral_sim::custody::Confinement;
 
 use super::{
-    BATCH_TILE_M, FacadeOpening, MeshData, add_facade_panel, add_face_member, add_oriented_box,
+    BATCH_TILE_M, FacadeOpening, MeshData, add_facade_panel, add_face_member, add_moulding, afar,
     detail_fade_range,
 };
 use crate::smart_actors::{local_engine::LocalEngine, model::vec3_from_sim};
@@ -101,6 +101,8 @@ impl Shutters {
             for pair in &pairs {
                 pair.draw(origin, &mut data);
             }
+            // One that opens for an arrest does not move there, more than a hundred metres away.
+            let from_afar = data.from_afar().map(|far| afar::Shape::of(far, meshes));
             let mut entity = commands.spawn((
                 Name::new(format!("Ombreval shutters [{x},{z}]")),
                 Mesh3d(meshes.add(data.into_mesh())),
@@ -114,6 +116,9 @@ impl Shutters {
             ));
             if let Some(fade) = detail_fade_range("Ombreval shutters") {
                 entity.insert(fade);
+            }
+            if let Some(from_afar) = from_afar {
+                entity.insert(from_afar);
             }
         }
     }
@@ -188,26 +193,30 @@ impl Pair {
                 + self.out * (JAMB_DEPTH + STRAP_OFFSET);
             let board = along * cos + self.out * sin;
             let centre = hinge + board * (length * 0.5);
-            add_oriented_box(
+            let out = Vec3::new(self.out.x, 0.0, self.out.y);
+            add_moulding(
                 data,
                 Vec3::new(centre.x, self.y, centre.y),
                 Vec3::new(length * 0.5, self.height * 0.5, 0.014),
                 board,
+                out,
             );
             // Two dark straps turn out into view as the leaf comes across.
             let face = along * sin - self.out * cos;
             data.set_brush([0.18, 0.19, 0.21]);
-            for y in [-0.29, 0.29] {
-                add_facade_panel(
-                    data,
-                    hinge + board * (length * 0.4) + face * STRAP_OFFSET,
-                    self.y + self.height * y,
-                    -face.perp(),
-                    Vec3::new(face.x, 0.0, face.y),
-                    length * 0.8,
-                    0.045,
-                );
-            }
+            data.finely(|data| {
+                for y in [-0.29, 0.29] {
+                    add_facade_panel(
+                        data,
+                        hinge + board * (length * 0.4) + face * STRAP_OFFSET,
+                        self.y + self.height * y,
+                        -face.perp(),
+                        Vec3::new(face.x, 0.0, face.y),
+                        length * 0.8,
+                        0.045,
+                    );
+                }
+            });
             data.reset_brush();
         }
     }
@@ -263,6 +272,7 @@ impl ShutterTile {
             scratch.uvs.clear();
             scratch.colors.clear();
             scratch.indices.clear();
+            scratch.fine.clear();
         }
     }
 }

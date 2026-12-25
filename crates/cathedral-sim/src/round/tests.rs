@@ -4760,6 +4760,10 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
         round.lamps().iter().all(|lamp| lamp.keeper.is_some()),
         "every square is on an authored beat"
     );
+    let belwyns = |round: &Round| -> Vec<usize> {
+        (0..total).filter(|&index| round.is_belwyns_lamp(index)).collect()
+    };
+    assert!(belwyns(&round).is_empty(), "none before the bell");
     let squares: BTreeSet<String> = round
         .lamps()
         .iter()
@@ -4802,7 +4806,12 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
             1,
             "{square} keeps exactly one dark lamp — Belwyn's"
         );
+        assert!(
+            round.is_belwyns_lamp(unlit[0]),
+            "{square}: it is the one that the game is told of"
+        );
     }
+    assert_eq!(belwyns(&round).len(), squares.len());
     assert!(round.lamp_revision() > revision_dark);
     // Each keeper remembers the act in their own words, so the player who
     // stops one can ask what they are doing (the M3 drawer's pattern).
@@ -4826,6 +4835,7 @@ fn the_lamplighters_dusk_beats_light_the_squares_and_dawn_snuffs_them() {
         round.lamps().iter().all(|lamp| !lamp.lit),
         "the Kindling snuffs every lamp"
     );
+    assert!(belwyns(&round).is_empty(), "by day none is Belwyn's");
 }
 
 /// Delay a lamplighter with conversation and their whole quarter stays dark
@@ -6291,6 +6301,137 @@ fn exact_office_bootstrap_stages_and_enters_only_the_scheduled_party_once() {
     assert_eq!(round.party_state(&party).unwrap().trip_number, 1);
 }
 
+/// Brede's wagon on its way to Seven Lofts, where fourteen people go to and fro over the wall
+/// road. They let it by and go on, and without the rule it drives through them. A save keeps
+/// the wagon as it is, and after an older one it is there again in one step.
+#[test]
+fn a_wagon_drives_through_nobody_who_crosses_the_wall_road() {
+    let party = PartyId::from_raw("brede_wool_gate");
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        let drive = |rule: bool| {
+            let mut world = road_party_world();
+            let mut round = Round::new();
+            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
+            let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
+            for id in round.road_parties[&party].members.clone() {
+                let actor = &world.characters[&id];
+                let team = &round.road_parties[&party];
+                let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
+                set_route(&mut world, &id, run.expect("the run is open"));
+            }
+            let walkers: Vec<ActorId> = (0..14)
+                .map(|n| ActorId::from_raw(format!("wlk{n:02}")))
+                .collect();
+            for (n, id) in walkers.iter().enumerate() {
+                let x = 25.6 + (n / 2) as f64 * 2.0;
+                let [north, south] = [310.2, 321.7].map(|z| Vec3::new(x, WALK_Y, z));
+                assert!(nav.segment_walkable_exact(north, south), "{city} {x}");
+                let [from, to] = if n % 2 == 0 {
+                    [north, south]
+                } else {
+                    [south, north]
+                };
+                world.add_character(person(id.as_str(), from, None, Significance::Ambient));
+                set_route(&mut world, id, [to, from].repeat(10));
+            }
+            let (mut hit, mut waited) = (0, 0);
+            for _ in 0..1000 {
+                world.step_movement_with_round(0.05, &nav, None, rule.then_some(&round));
+                round.pull_wagons(&world, None, 0.05);
+                let wagon = round.road_parties[&party].wagon.as_ref();
+                let body = wagon.expect("it is in the city").outline(0.25);
+                for walker in walkers.iter().map(|id| &world.characters[id]) {
+                    let at = walker.position_m();
+                    hit += usize::from(wagon::crosses(&body, at, at));
+                    waited += usize::from(walker.speed() == 0.0);
+                }
+            }
+            let mut walkers = walkers.iter().map(|id| &world.characters[id]);
+            assert!(walkers.all(|walker| walker.speed() > 0.0), "they all go on");
+            (hit, waited, world, round)
+        };
+        let (blind, ..) = drive(false);
+        let (hit, waited, world, mut round) = drive(true);
+        // A trace, which no save has.
+        round.drain_food_log();
+        println!("WAGON_CITY {city} blind={blind} hit={hit} waited={waited}");
+        assert!(blind > 20 && hit == 0 && waited > 0, "{city} {blind} {hit} {waited}");
+
+        // As the engine loads it: a save leaves out the places before the bread board.
+        let load = |saved: serde_json::Value| {
+            let mut loaded: Round = serde_json::from_value(saved).unwrap();
+            loaded.lay_bread_line(&nav);
+            loaded
+        };
+        let mut saved = serde_json::to_value(&round).unwrap();
+        assert!(load(saved.clone()) == round);
+        let old = saved["road_parties"][party.as_str()].as_object_mut();
+        assert!(old.unwrap().remove("wagon").is_some());
+        let mut loaded = load(saved);
+        assert!(loaded != round, "a wagon that a save loses is missed");
+        assert!(loaded.road_parties[&party].wagon.is_none());
+        loaded.pull_wagons(&world, None, 0.05);
+        assert!(loaded.road_parties[&party].wagon.is_some());
+    }
+}
+
+/// Brede and both of his people stop for the player who stands before the horse. They go on
+/// as soon as the player is gone, and after ten seconds past one who stays. Beside the way of
+/// the wagon or up in the air the player does not stop them.
+#[test]
+fn a_team_waits_for_the_player_before_the_horse_and_goes_on_after_ten_seconds() {
+    let party = PartyId::from_raw("brede_wool_gate");
+    for (city, nav) in [("level", nav()), ("terraced", NavData::terraced().unwrap())] {
+        // Where the player is when the team has stood for so many steps. How many it stands in
+        // all, how near the merchant is then, and where he is after three quarters of a minute.
+        let drive = |player: &dyn Fn(usize) -> Option<Vec3>| {
+            let mut world = road_party_world();
+            let mut round = Round::new();
+            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 2));
+            let lofts = nav.node_point(nav.place("Seven Lofts").unwrap().node);
+            let team = &round.road_parties[&party];
+            let (merchant, members) = (team.leader.clone(), team.members.clone());
+            for id in &members {
+                let actor = &world.characters[id];
+                let run = cart_road::path(&nav, team, actor, lofts, Weekday::Highmarket);
+                set_route(&mut world, id, run.expect("the run is open"));
+            }
+            let (mut stood, mut near) = (0, f64::INFINITY);
+            for _ in 0..900 {
+                let player = player(stood);
+                world.step_movement_with_round(0.05, &nav, None, Some(&round));
+                round.pull_wagons(&world, player, 0.05);
+                let mut team = members.iter().map(|id| &world.characters[id]);
+                if team.all(|member| member.speed() == 0.0) {
+                    stood += 1;
+                    let at = world.characters[&merchant].position_m();
+                    near = near.min(player.map_or(f64::INFINITY, |player| player.distance(at)));
+                }
+            }
+            (stood, near, world.characters[&merchant].position_m().x)
+        };
+        // On the wall road, some twenty seconds from the gate.
+        let before = Vec3::new(0.0, WALK_Y, 315.6);
+        let (stood, _, free) = drive(&|_| None);
+        assert!(stood == 0 && free > 40.0, "{city} {stood} {free}");
+        for off in [Vec3::Z * 1.8, Vec3::Y * 4.0] {
+            let (stood, _, x) = drive(&|_| Some(before + off));
+            assert!(stood == 0 && x == free, "{city} {off:?} {stood} {x}");
+        }
+
+        let (stood, near, x) = drive(&|_| Some(before));
+        println!("WAGON_WAITS {city} steps={stood} near={near:.2} x={x:.1} free={free:.1}");
+        assert!((195..=205).contains(&stood), "{city} {stood}");
+        assert!(near > 1.3 && near < 1.5, "{city} {near}");
+        // Past the player, and ten seconds behind.
+        assert!(x > 15.0 && x < free - 15.0, "{city} {x} {free}");
+
+        let (stood, _, x) = drive(&|stood| (stood < 60).then_some(before));
+        assert!((60..=62).contains(&stood), "{city} {stood}");
+        assert!(x < free - 3.0, "{city} {x} {free}");
+    }
+}
+
 /// M8: the Lantern Road party also comes in on the Lowmarket, the Tallage's
 /// market day, and its cart stands at the Tallage from Dayspring through the
 /// Waning. Its Seven Lofts days are as they were.
@@ -6309,6 +6450,48 @@ fn the_lantern_cart_stands_at_the_tallage_on_the_lowmarket() {
     assert_eq!(at(Office::Lamplight, 5), Some("The Stone Gate"));
     assert_eq!(at(Office::Dayspring, 4), Some("Seven Lofts"));
     assert_eq!(at(Office::Waning, 4), Some("The Draper's Reach"));
+}
+
+/// Lantern Road buys kersey of Ewart Skell at the Draper's Reach, where the cart stands
+/// through the Waning on two days. On the Lowmarket it is at the Tallage. The merchant once
+/// left for the counter from there, with the cart, down thirty-four steps in the city that
+/// climbs. Ewart is at his counter on both days here.
+#[test]
+fn the_lantern_merchant_buys_where_the_cart_stands_and_goes_to_no_counter() {
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        for (day, stand, buys) in [(5, "The Tallage", false), (4, "The Draper's Reach", true)] {
+            let mut world = road_party_world();
+            let draper = person("e1skl", Vec3::ZERO, Some("merchant"), Significance::Minor);
+            world.add_character(draper);
+            let mut round = Round::new();
+            round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, day));
+            let [merchant, draper] = ["rlant", "e1skl"].map(ActorId::from_raw);
+            let counter = "ewart_cloth_drapers_reach";
+            let pitch = round.counters[counter].pitch;
+            let stand = nav.node_point(nav.place(stand).unwrap().node);
+            world.characters.get_mut(&draper).unwrap().state.position_m = pitch;
+            let waning = clock_on(Office::Waning, day).at(0.0);
+            assert!(round.counter_binding(&world, counter, waning).is_some());
+
+            // So far short of the stand and on the way there, or at it.
+            let mut trade = |short: f64| {
+                let state = &mut world.characters.get_mut(&merchant).unwrap().state;
+                state.position_m = stand + Vec3::X * short;
+                state.movement = None;
+                if short > 0.0 {
+                    set_route(&mut world, &merchant, vec![stand]);
+                }
+                round.tick_stock_plans(&mut world, &nav, waning, 0.0, &BTreeSet::new());
+                let walks = world.characters[&merchant].is_walking();
+                assert_eq!(walks, short > 0.0, "day {day}");
+                let errand = round.market_errands.get(&merchant);
+                errand.map(|errand| errand.phase)
+            };
+            assert_eq!(trade(7.0), None, "day {day}, before the cart stands");
+            let bought = buys.then_some(MarketErrandPhase::AtCounter);
+            assert_eq!(trade(0.0), bought, "day {day}");
+        }
+    }
 }
 
 #[test]

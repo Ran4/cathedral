@@ -17,7 +17,8 @@ A picture has one pixel to every half metre. X goes to the right and Z down, fro
   is in the street.
 * blue: how much of the ground is laid with stone. All of it is, from a street or a square to
   the houses along it, in the lanes between them and on the paths that people take. The rest of
-  the yards is bare earth.
+  the yards and the land outside the town wall are bare earth, a fifth. Nothing at all says that
+  another place has its own ground there, see `calm`.
 * opacity: whether that stone is cobbles or flags. Less than a half is flags, FLAG_M to either side
   of the joint between the two. Flags lie before the doors and round the squares.
 """
@@ -180,7 +181,7 @@ def town(terraced):
     beside = ndimage.distance_transform_edt(wall.d <= 0.05, return_distances=False, return_indices=True)
     stone = ndimage.gaussian_filter(stone[tuple(beside)], 0.8)
     at = np.meshgrid(*[CORNER[k] + (np.arange(SIZE[k]) + 0.5) * PIXEL_M for k in range(2)], indexing="ij")
-    stone = stone * (1 - calm(*at))
+    theirs = calm(*at)
 
     flags = Field(4.0)
     for house in plan["buildings"]:
@@ -205,18 +206,18 @@ def town(terraced):
     # Between a street and a square the joint lies midway. In the street itself there are no flags.
     apart = (from_square - from_street)[tuple(beside)]
     flag = np.maximum(np.minimum(flags.d, apart), -street.d - 0.1)
-    return dict(wall=wall.d, street=cobbles, stone=stone, flag=flag, houses=houses)
+    return dict(wall=wall.d, street=cobbles, stone=stone, flag=flag, houses=houses, theirs=theirs)
 
 
 def calm(x, z):
     """Where Ilvane Chapel has its own flags over the ground, and Coswald's Yard its own mud
-    (`src/city/ilvane/lane.rs`, `src/city/coswald.rs`). There the picture has no stone."""
+    (`src/city/ilvane/lane.rs`, `src/city/coswald.rs`). There this one keeps out of the way."""
     way = [(149.2, -79.5, 0.6), (147.9, -75.5, 1.7), (147.3, -70.0, 2.3), (147.3, -64.0, 2.2), (147.0, -58.0, 1.9),
            (145.2, -52.9, 2.4), (141.6, -50.4, 2.4), (140.6, -45.0, 1.5), (139.9, -39.6, 0.9)]
     out = np.full(x.shape, 9.0)
     for (ax, az, a), (bx, bz, b) in zip(way, way[1:]):
         t = np.clip(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
-        out = np.minimum(out, np.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) - a - t * (b - a) - 0.8)
+        out = np.minimum(out, np.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) - a - t * (b - a) - 0.55)
     corners, triangles = mud()
     for tri in triangles:
         a, b, c = corners[tri]
@@ -230,7 +231,7 @@ def calm(x, z):
         inside = (u > -0.02) & (v > -0.02) & (u + v < 1.02)
         thick = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
         out[here] = np.where(inside & (thick > 0.4), -1.0, out[here])
-    return 1 - step(out, -0.4, 0.4)
+    return 1 - step(out, -0.3, 0.3)
 
 
 def mud():
@@ -254,9 +255,14 @@ def mud():
     sys.exit("assets/places/coswald.bin has no mud")
 
 
+# The blue of bare earth. What has less of it belongs to another place.
+EARTH = 0.2
+
+
 def picture(made):
     share = lambda v, most: np.clip(v / (2 * most) + 0.5, 0, 1)
-    planes = [np.clip(made["wall"] / WALL_M, 0, 1), share(made["street"], SIDE_M), np.clip(made["stone"], 0, 1),
+    planes = [np.clip(made["wall"] / WALL_M, 0, 1), share(made["street"], SIDE_M),
+              (EARTH + (1 - EARTH) * np.clip(made["stone"], 0, 1)) * (1 - made["theirs"]),
               share(made["flag"], FLAG_M)]
     return np.uint8(np.stack(planes, -1).transpose(1, 0, 2) * 255 + 0.5)
 
@@ -267,6 +273,7 @@ def show(made, path):
     stone, flag = made["stone"][..., None], made["flag"][..., None] < 0
     rgb = np.where(flag, np.array([176, 160, 132]), np.array([112, 108, 104]))
     rgb = np.where(made["street"][..., None] < 0, np.array([84, 84, 92]), rgb) * stone + np.array([126, 88, 48]) * (1 - stone)
+    rgb = np.where(made["theirs"][..., None] > 0.5, np.array([60, 110, 150]), rgb)
     rgb = np.where(made["houses"][..., None], 0, rgb)
     Image.fromarray(np.uint8(rgb.transpose(1, 0, 2))).save(path)
 

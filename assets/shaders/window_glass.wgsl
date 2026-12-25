@@ -29,7 +29,8 @@
 
 struct WindowGlassMaterial {
     // x: metres where the pane is at its clearest, y: metres where it is
-    // fully opaque again, z: the point-blank alpha, w: padding.
+    // fully opaque again, z: the point-blank alpha, w: how much of the light in
+    // the shade the pane mirrors by day.
     fade: vec4<f32>,
 }
 
@@ -157,7 +158,8 @@ fn fragment(
         pbr_input.material.emissive *= vec4<f32>(vec3<f32>(daylight), 1.0);
         // The light in the shade comes from everywhere, and a pane would mirror it even from
         // where the sky is black. By night only the sky and the lamps are seen in the glass.
-        pbr_input.diffuse_occlusion *= candles[0u];
+        // By day that light is stronger than the sky's, so not all of it is.
+        pbr_input.diffuse_occlusion *= candles[0u] * window_glass.fade.w;
         out.color = apply_pbr_lighting(pbr_input);
     }
     // Blend between two images of the same pool. Add it before fog and

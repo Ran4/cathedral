@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::{MeshData, add_oriented_box, north_tower::ladders};
+use super::{MeshData, add_oriented_box, north_tower::ladders, painted};
 use crate::smart_actors::WorldClockState;
 use bevy::{light::NotShadowCaster, math::vec3, prelude::*};
 use cathedral_sim::{Office, Weekday};
@@ -104,8 +104,10 @@ fn ironwork() -> Mesh {
         .build()
         .rotated_by(Quat::from_rotation_z(FRAC_PI_2))
         .translated_by(Vec3::Y * 0.295);
-    mesh.merge(&lid).unwrap();
-    mesh.merge(&ring).unwrap();
+    // They are joined corner by corner, so all have to tell the same of them.
+    for part in [lid, ring] {
+        mesh.merge(&painted(part)).unwrap();
+    }
     mesh
 }
 

@@ -22,12 +22,15 @@ const POST_ROOM_M: f64 = 1.0;
 pub(super) const AT_PLACE_M: f64 = 0.1;
 
 /// The streets are open here, but it is no place to stand: the middle, and how far off.
-const THINGS: [([f64; 2], f64); 2] = [
+const THINGS: [([f64; 2], f64); 3] = [
     // Averil's trestle, drawn without a collider: `trestle_pose` in
     // `src/city/bread_board.rs`.
     ([-14.475, 251.575], 1.05),
     // The barrel in Gaunt Passage: `GAUNT_BASE` in `src/city/missing_hen.rs`.
     ([-158.375, 13.625], 0.65),
+    // The corner post of the third cloth hall, by the stand of the wool carts:
+    // `src/city/drapers.rs`. The streets were baked before it stood there.
+    ([97.973, 217.445], 0.65),
 ];
 
 /// The street node of the Lanthorn lies inside the corner of two outer walls. This is the
@@ -97,7 +100,8 @@ impl Round {
     }
 
     /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
-    /// which are for the rain, of what is drawn there, and of the wagons.
+    /// which are for the rain, of what is drawn there, of the wagons, and of the room of the
+    /// Hungry Ox, where all have places of their own.
     fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
         let thing = |([x, z], off): &([f64; 2], f64)| p.distance(Vec3::new(*x, p.y, *z)) < *off;
         let mut awnings = world.shelters.shelters().iter();
@@ -108,6 +112,7 @@ impl Round {
             && !awnings.any(|roof| roof.cover == ShelterCover::Canvas && roof.contains(p))
             && !(taken && LANTHORN.distance(p) <= ROUND_ARRIVE_RADIUS_M)
             && cart_road::leaves_room(nav, p)
+            && !ox_room::inside(p)
     }
 
     /// Where `id` stands when their round takes them to `at`, the same every day. `None`
@@ -137,8 +142,8 @@ impl Round {
         wander_target(nav, id, 0, at, near, OWN_PLACE_ATTEMPTS, clear)
     }
 
-    /// Where `id` stays until the next bell, if they do: the watch of a station, and
-    /// whoever prays at the Lanthorn.
+    /// Where `id` stays until the next bell, if they do: the watch of a station, whoever prays
+    /// at the Lanthorn, and the guests of the Hungry Ox.
     pub(super) fn fixed_place(
         &self,
         world: &World,
@@ -148,6 +153,7 @@ impl Round {
     ) -> Option<Vec3> {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
+            .or_else(|| self.ox_place(world, nav, id, at))
     }
 
     /// Where `id` prays in the nave, if prayer is all that brings them to `at` and that is

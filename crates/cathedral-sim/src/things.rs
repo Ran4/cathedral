@@ -548,7 +548,7 @@ fn moved(
     text: String,
 ) -> String {
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor]);
     let character = &world.characters[actor];
     let (at, who) = (character.position_m(), character.name().to_string());
     let recipients = world.characters_within(at, HEARING_RADIUS_M, Some(actor));

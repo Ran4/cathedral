@@ -93,6 +93,23 @@ impl Crane {
         }
     }
 
+    /// What it takes up of the yard in plan: the wheel between its bearings, and the arm with
+    /// the stone that hangs from it. All of it is drawn, and none of it is a solid.
+    #[cfg(test)]
+    pub(super) fn plans(&self) -> [[Vec2; 4]; 2] {
+        let wheel = [-1.0, 1.0].map(|side| AXLE.xz() + Vec2::new(2.0, 1.0) * side);
+        let arm = [Vec2::new(-4.0, -1.4), Vec2::new(4.5, 1.4)];
+        [wheel, arm].map(|[low, high]| {
+            let corners = [
+                low,
+                Vec2::new(high.x, low.y),
+                high,
+                Vec2::new(low.x, high.y),
+            ];
+            corners.map(|at| self.frame.transform_point(Vec3::new(at.x, 0.0, at.y)).xz())
+        })
+    }
+
     fn angle(&self) -> f32 {
         self.winding as f32 * LIFT_ANGLE
     }

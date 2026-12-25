@@ -211,6 +211,26 @@ fn crosswalk(b: &mut Builder<'_>, deck: Floor) {
     }
 }
 
+/// The outer face of the ring over the mouth. That of the western post is at Z -163.325 and that of
+/// the eastern one 5 mm further out.
+const RING_FACE: f32 = -163.34;
+
+/// The arch between the posts, as thick as those of the bridges.
+pub(super) fn mouth_ring(stone: &mut MeshData) {
+    add_mouth_arch(
+        stone,
+        vec2(0., -163.49),
+        Vec2::X,
+        Vec2::Y,
+        34.96, // house the springing 15 mm into the western post
+        38.57,
+        2.38,
+        2.96,
+        0.21,
+        3.41,
+    );
+}
+
 fn mouth(b: &mut Builder<'_>) {
     // Match old band footprints 328/329 exactly, including their order.
     // The eastern post used to run up through tread 12 to Y 3.85.
@@ -272,18 +292,13 @@ fn mouth(b: &mut Builder<'_>) {
     // A broad segmental ring, set back from the posted wall. The low end
     // springs to the right of the main walking line, under the stone stair.
     b.stone.set_brush([0.73, 0.69, 0.61]);
-    add_mouth_arch(
-        b.stone,
-        vec2(0., -163.49),
-        Vec2::X,
-        Vec2::Y,
-        34.96, // house the springing 15 mm into the western post
-        38.57,
-        2.38,
-        2.96,
-        0.21,
-        3.41,
-    );
+    let ring = b.stone.positions.len();
+    mouth_ring(b.stone);
+    // On a bridge the ring stands 14 cm out from its wall. Here its last stones would lie across
+    // the faces of the two posts, so it stands out 3 cm and goes in behind them.
+    for [_, _, z] in &mut b.stone.positions[ring..] {
+        *z = z.min(RING_FACE);
+    }
     // Three soffit heights approximate the arch for a jump or sight test.
     // Keep the 2.96 m crown clear over the centre of the passage.
     for (x0, x1, lo) in [
