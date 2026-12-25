@@ -616,6 +616,7 @@ fn the_lowest_beam_of_a_house_covers_the_edge_of_its_stone() {
             [1.0; 3],
             &cuts(building),
             &cuts(building),
+            &[],
         );
         let lowest = |points: &mut dyn Iterator<Item = &[f32; 3]>| {
             points.map(|p| p[1]).fold(f32::INFINITY, f32::min)

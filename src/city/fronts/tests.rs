@@ -375,6 +375,7 @@ fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> [usi
         tint,
         openings,
         openings,
+        &[],
     );
     let (mut behind, mut all) = (0, 0);
     for mesh in walls.values().chain([&timber]) {
@@ -460,6 +461,7 @@ fn studs(house: &Building, openings: &[Vec<FacadeOpening>]) -> (BTreeSet<i32>, f
         tint,
         openings,
         openings,
+        &[],
     );
     let front = &of(&house.id)[0];
     let (mut places, mut top) = (BTreeSet::new(), 0.0_f32);
@@ -505,6 +507,127 @@ fn the_studs_under_a_front_stay() {
     }
     println!("FRONTS studs={found}");
     assert!(found > 200, "{found}");
+}
+
+/// The faces of the timbers of a house that look at the street, along its front and over its floor.
+fn timbers(house: &Building, openings: &[Vec<FacadeOpening>], gates: &[Gate]) -> Vec<[Vec2; 3]> {
+    let (base, eave) = building_verticals(house);
+    let (mut walls, mut timber) = (BTreeMap::new(), MeshData::default());
+    add_building_walls(
+        &mut walls,
+        &mut timber,
+        house,
+        wall_kind(&house.material),
+        base,
+        eave,
+        0.65,
+        [1.0; 3],
+        openings,
+        openings,
+        gates,
+    );
+    let front = &of(&house.id)[0];
+    let mut faces = Vec::new();
+    for face in timber.indices.chunks_exact(3) {
+        let corners = [0, 1, 2].map(|k| Vec3::from(timber.positions[face[k] as usize]));
+        let normal = Vec3::from(timber.normals[face[0] as usize]).xz();
+        let ring = corners.map(|corner| (front.along_and_out(corner.xz()), corner.y));
+        if normal.dot(front.out) > 0.9 && ring.iter().all(|([_, out], _)| *out > 0.0) {
+            faces.push(ring.map(|([along, _], y)| vec2(along, y)));
+        }
+    }
+    faces
+}
+
+/// The beam on the stone storey and the studs over it end at the stones of a high gate.
+#[test]
+fn no_timber_goes_across_a_gate() {
+    let plan = plan::load();
+    let doors = door_edges();
+    let pieces: Vec<_> = streets().map(|(_, street)| street).collect();
+    let (mut high, mut crossed) = (0, 0);
+    for (name, view) in cities() {
+        let view = view.as_ref();
+        for house in plan.buildings.iter().filter(|house| fronted(&house.id)) {
+            let (edge, corner, on) = wall(house).unwrap();
+            let front = &of(&house.id)[0];
+            let gates = gates(house, view);
+            // The line round each gate is that of the stones in the file.
+            let mut stones = Vec::new();
+            for street in &pieces {
+                let own = street.fronts.iter().filter(|piece| {
+                    piece.house == house.id
+                        && piece.kind == Kind::Ground
+                        && piece.cities & city(&house.id, view) != 0
+                });
+                let cut = own.flat_map(|piece| &piece.batches);
+                for batch in cut.filter(|batch| batch.name == "cut") {
+                    stones.extend(batch.mesh.positions.iter().map(|&[x, y, z]| {
+                        let at = street.middle + vec2(x, z);
+                        vec2((at - corner).dot(on), y)
+                    }));
+                }
+            }
+            for gate in &gates {
+                assert_eq!(gate.edge, edge);
+                let crown = gate.top(gate.along).unwrap();
+                let over = stones.iter().filter(|at| gate.top(at.x).is_some());
+                let top = over.map(|at| at.y).fold(f32::MIN, f32::max);
+                assert!((top - crown).abs() < 0.05, "{}: {top} {crown}", house.id);
+            }
+            if wall_kind(&house.material) != WallKind::HalfTimber {
+                continue;
+            }
+            let (base, eave) = building_verticals(house);
+            let mut openings =
+                plan_facade_openings(house, doors.get(&house.id).copied(), base, eave);
+            wall_up(house, &mut openings, view);
+            let holes = open(house, &openings);
+            let [before, after] =
+                [&gates[..0], &gates[..]].map(|gates| timbers(house, &holes, gates));
+            let mid = front.along_and_out(corner)[0];
+            let way = on.dot(front.on());
+            for gate in &gates {
+                // The beam goes on over the stones that do not reach its middle.
+                if gate.sides(3.065).is_none() {
+                    continue;
+                }
+                // Places on the stones and in the way through, 6 cm inside the line round them.
+                let mut places = Vec::new();
+                for k in -9..=9 {
+                    let along = gate.along + gate.half * k as f32 * 0.1;
+                    let top = gate.top(along).unwrap() - 0.06;
+                    let rows = (0..12).map(|row| 3.0 + row as f32 * 0.1);
+                    let rows = rows.filter(|y| *y < top);
+                    places.extend(rows.map(|y| vec2(mid + way * along, y)));
+                }
+                let across = |faces: &[[Vec2; 3]]| {
+                    let on = |place: &&Vec2| faces.iter().any(|face| inside(face, **place));
+                    places.iter().filter(on).count()
+                };
+                assert_eq!(across(&after), 0, "{name}: {}", house.id);
+                high += 1;
+                // Control: without the gates the beam went across.
+                crossed += usize::from(across(&before) > 0);
+            }
+            // Away from the gates every timber is where it was.
+            let beside = |faces: &[[Vec2; 3]]| {
+                let away = faces.iter().filter(|face| {
+                    let low = face.iter().map(|at| at.y).fold(f32::MAX, f32::min);
+                    low > 4.3
+                });
+                away.count()
+            };
+            assert_eq!(beside(&before), beside(&after), "{name}: {}", house.id);
+        }
+    }
+    println!("FRONTS gates among the timbers: {high}, crossed before {crossed}");
+    assert!(high >= 15 && crossed == high, "{crossed} of {high}");
+}
+
+fn inside([a, b, c]: &[Vec2; 3], at: Vec2) -> bool {
+    let sides = [(a, b), (b, c), (c, a)].map(|(p, q)| (*q - *p).perp_dot(at - *p));
+    sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0)
 }
 
 /// The course of stone under the plaster of a house ends at the frames of its gates and stalls.

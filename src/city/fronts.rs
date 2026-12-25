@@ -83,6 +83,10 @@ const BESIDE_M: f32 = 0.15;
 /// The course of stone under the plaster ends this far inside what a gate or a stall covers of the
 /// wall, so that their frames hide its ends.
 const COURSE_IN_M: f32 = 0.25;
+/// So much of the wall a great gate and one of the others cover, from the ground up. A stall covers
+/// less.
+const GREAT_GATE_M: f32 = 3.7;
+const GATE_M: f32 = 3.0;
 /// The picture of these tiles is lighter than that of the roofs of the city. Times this and the
 /// colour of the roof behind, one goes on from the other.
 const TILES: [f32; 3] = [0.361, 0.382, 0.343];
@@ -308,6 +312,69 @@ pub(super) fn stops(
         }
     }
     stops
+}
+
+/// The stones round a gate before the wall of a house. Over `foot` they are half an ellipse.
+pub(super) struct Gate {
+    /// The wall, and how far along it the middle of the gate is.
+    pub edge: usize,
+    along: f32,
+    half: f32,
+    /// Over the floor of the house.
+    foot: f32,
+    rise: f32,
+}
+
+impl Gate {
+    /// How high the stones reach at a place along the wall, if they reach it.
+    pub(super) fn top(&self, along: f32) -> Option<f32> {
+        let x = (along - self.along) / self.half;
+        (x.abs() < 1.0).then(|| self.foot + self.rise * (1.0 - x * x).sqrt())
+    }
+
+    /// From where to where along the wall there are stones at a height, if there are any.
+    pub(super) fn sides(&self, y: f32) -> Option<[f32; 2]> {
+        let y = ((y - self.foot) / self.rise).max(0.0);
+        let half = self.half * (1.0 - y * y).max(0.0).sqrt();
+        (y < 1.0).then_some([self.along - half, self.along + half])
+    }
+}
+
+/// The gates of stone before the wall of a house. A high one reaches up among the timbers.
+pub(super) fn gates(building: &Building, trial: Option<&View>) -> Vec<Gate> {
+    let Some((edge, corner, on)) = wall(building) else {
+        return Vec::new();
+    };
+    let city = city(&building.id, trial);
+    let fronts = of(&building.id).iter();
+    let fronts = fronts.filter(|front| front.cities & city != 0);
+    let gates = fronts.flat_map(|front| {
+        front
+            .covered
+            .iter()
+            .filter_map(move |&[from, to, low, high]| {
+                // What a gate covers of the wall tells its size (`below` in `scripts/tally/fronts.py`): half
+                // the breadth of the way through, how high its arch begins and how much it rises.
+                let near = |of: f32| (high - low - of).abs() < 0.01;
+                let [half, foot, rise] = if near(GREAT_GATE_M) {
+                    [1.42, 1.85, 1.35]
+                } else if near(GATE_M) {
+                    let half = (to - from) * 0.5 - 0.35;
+                    [half, 1.62, half * 0.92]
+                } else {
+                    return None;
+                };
+                let stones = 0.29 * half / 1.05;
+                Some(Gate {
+                    edge,
+                    along: (front.place((from + to) * 0.5, 0.0) - corner).dot(on),
+                    half: half + stones,
+                    foot: low - 0.04 + foot,
+                    rise: rise + stones,
+                })
+            })
+    });
+    gates.collect()
 }
 
 /// The openings of a house, and the hole in its wall that the storeys of its front fill from side

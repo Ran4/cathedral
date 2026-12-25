@@ -1591,6 +1591,7 @@ fn build_buildings(
                     // Behind the storeys of a front there is no wall to draw.
                     &fronts::open(building, openings),
                     &fronts::stops(building, openings, trial),
+                    &fronts::gates(building, trial),
                 );
                 building.polygon.clone()
             }
@@ -2114,6 +2115,8 @@ fn add_building_walls(
     openings: &[Vec<FacadeOpening>],
     // What the course of stone under the plaster does not cross.
     stops: &[Vec<FacadeOpening>],
+    // Where the timbers end at stones.
+    gates: &[fronts::Gate],
 ) {
     let hash = stable_hash(&building.id);
     let tinted = |walls: &mut BTreeMap<WallKind, MeshData>,
@@ -2159,6 +2162,7 @@ fn add_building_walls(
                     tint,
                     Some(BOTTOM_RAIL),
                     Some(UNDER_ROOF),
+                    gates,
                 );
             }
         }
@@ -2206,6 +2210,7 @@ fn add_building_walls(
                     tint,
                     Some(BOTTOM_RAIL),
                     Some(UNDER_ROOF),
+                    gates,
                 );
             }
         }
@@ -2256,6 +2261,7 @@ fn add_jettied_walls(
             tint,
             (!stepped).then_some(BOTTOM_RAIL),
             (index + 1 == bands.len()).then_some(UNDER_ROOF),
+            &[],
         );
         if !stepped {
             continue;
@@ -2994,7 +3000,8 @@ fn add_eaves_fillet(
 /// lines, hash-jittered studs that step around the openings, and a diagonal
 /// brace where a corner leaves room for one. `bottom_rail` is the middle of the
 /// lowest rail over the foot of the band, if it has one. `top_rail` is how far
-/// the timber ends below the top of the band, if a rail closes it there.
+/// the timber ends below the top of the band, if a rail closes it there. No timber
+/// goes across the stones of `gates`.
 #[allow(clippy::too_many_arguments)]
 fn add_timber_framing(
     timber: &mut MeshData,
@@ -3007,6 +3014,7 @@ fn add_timber_framing(
     tint: [f32; 3],
     bottom_rail: Option<f32>,
     top_rail: Option<f32>,
+    gates: &[fronts::Gate],
 ) {
     let height = top - bottom;
     if height < 0.4 {
@@ -3058,6 +3066,7 @@ fn add_timber_framing(
         };
         let stop = cuts.iter().find(|cut| filled(cut)).map(|cut| cut.min_y());
         cuts.retain(|cut| !filled(cut));
+        let gates: Vec<_> = gates.iter().filter(|gate| gate.edge == edge_index).collect();
 
         // Rails: the sill beam over the masonry, one on every storey line the
         // band crosses, and the wall plate under the eaves. The plate serves
@@ -3083,17 +3092,32 @@ fn add_timber_framing(
         }
         rail_ys.retain(|y| stop.is_none_or(|stop| *y < stop));
         for y in rail_ys {
-            add_face_member(
-                timber,
-                a2,
-                direction,
-                normal2,
-                Vec2::new(0.10, y),
-                Vec2::new(length - 0.10, y),
-                RAIL_HALF,
-                PLATE_OUT,
-                false,
-            );
+            // From one end to the other, or to the stones of a gate and on behind it. Over one
+            // that is lower than its middle a rail goes on.
+            let mut stones: Vec<[f32; 2]> = gates
+                .iter()
+                .filter(|gate| gate.sides(y).is_some())
+                .filter_map(|gate| gate.sides(y - RAIL_HALF))
+                .collect();
+            stones.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            stones.push([length - 0.10, length]);
+            let mut from = 0.10;
+            for &[to, on] in &stones {
+                if to - from > 0.12 {
+                    add_face_member(
+                        timber,
+                        a2,
+                        direction,
+                        normal2,
+                        Vec2::new(from, y),
+                        Vec2::new(to, y),
+                        RAIL_HALF,
+                        PLATE_OUT,
+                        stones.len() > 1,
+                    );
+                }
+                from = from.max(on);
+            }
         }
         if top_rail == Some(UNDER_ROOF) && stop.is_none() {
             add_eaves_fillet(timber, a2, direction, normal2, length, head, top);
@@ -3112,13 +3136,21 @@ fn add_timber_framing(
             let clear = cuts
                 .iter()
                 .all(|opening| (along - opening.along).abs() > opening.width * 0.5 + 0.17);
-            if clear {
+            // Over a high gate it stands on the stones, and else on the lowest rail.
+            let foot = gates
+                .iter()
+                .flat_map(|gate| [-0.055, 0.0, 0.055].map(|side| gate.top(along + side)))
+                .flatten()
+                .reduce(f32::max)
+                .filter(|top| *top > bottom - 0.01)
+                .unwrap_or(bottom + 0.06);
+            if clear && stud_top - foot > 0.2 {
                 add_face_member(
                     timber,
                     a2,
                     direction,
                     normal2,
-                    Vec2::new(along, bottom + 0.06),
+                    Vec2::new(along, foot),
                     Vec2::new(along, stud_top),
                     0.055,
                     0.12,
@@ -3158,6 +3190,11 @@ fn add_timber_framing(
                 && cuts.iter().all(|opening| {
                     opening.along + opening.width * 0.5 + 0.15 < lo
                         || opening.along - opening.width * 0.5 - 0.15 > hi
+                })
+                && (0..=16).all(|step| {
+                    let at = Vec2::new(x0, y0).lerp(Vec2::new(x1, y1), step as f32 / 16.0);
+                    let top = gates.iter().filter_map(|gate| gate.top(at.x));
+                    top.fold(f32::MIN, f32::max) < at.y - 0.1
                 });
             if clear {
                 add_face_member(
@@ -11363,6 +11400,7 @@ mod tests {
                     [1.0; 3],
                     &blind,
                     &blind,
+                    &[],
                 ),
             }
             for (kind, mesh) in &walls {
@@ -11573,6 +11611,7 @@ mod tests {
                         [1.0; 3],
                         &blind,
                         &blind,
+                        &[],
                     );
                     house.polygon.clone()
                 }
