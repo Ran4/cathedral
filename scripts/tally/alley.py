@@ -50,19 +50,12 @@ def skin(k, h, city, side, top, r):
     foot = lambda u: h.foot(u, city)
     low = min(foot(u) for u in (-half, 0, half))
     door = [(-0.98, 0.98, -1.0, 3.02)] * h.under["door"]
-    # In pieces along the wall, for the street climbs.
-    cuts = sorted({*np.linspace(-half + 0.02, half - 0.02, 9), *(p.a for p in h.parts[1:])})
-    for a, b in zip(cuts, cuts[1:]):
-        ground = min(foot(a), foot(b))
-        # One half of a broad house begins higher than the other.
-        part = next(p for p in h.parts if p.a - 0.01 <= (a + b) / 2 <= p.b + 0.01)
-        full = part.feet[min(part.feet)] + 0.05
-        holes = [q for q in door if q[0] < b and q[1] > a]
-        us = sorted({a, b, *(min(max(e, a), b) for q in holes for e in q[:2])})
-        for u0, u1 in zip(us, us[1:]):
-            y0 = 3.0 if any(q[0] < (u0 + u1) / 2 < q[1] for q in holes) else ground - 0.3
-            if u1 - u0 > 0.02 and full - y0 > 0.1:
-                mason.wall(k.plaster, s, (u0, u1), (y0, full), step=0.75, base=lime / PLASTER, top=full, foot=ground, seed=11 if side == "low" else 23)
+    for p in h.parts:
+        # One half of a broad house begins higher than the other. Both have their squares at the same heights,
+        # or one would see the wall behind through the seams.
+        full = p.feet[min(p.feet)] + 0.05
+        ends = max(p.a, -half + 0.02), min(p.b, half - 0.02)
+        mason.wall(k.plaster, s, ends, (low - 0.3, full), holes=door, step=0.75, base=lime / PLASTER, top=full, foot=low + 0.2, seed=11 if side == "low" else 23)
     # Stones at the foot, worn round, with moss between them.
     u = -half + 0.03
     while u < half - 0.1:
@@ -119,7 +112,7 @@ def plank_door(k, h, city, u, wide, tall, r, hood):
     k.dark.quad(f.at(-wide / 2, 0, 0.004), f.at(wide / 2, 0, 0.004), f.at(wide / 2, tall, 0.004), f.at(-wide / 2, tall, 0.004), normal=f.z)
     n = max(3, round(wide / 0.19))
     for i in range(n):
-        k.plain(k.oak, f, (-wide / 2 + wide * i / n + 0.004, -wide / 2 + wide * (i + 1) / n - 0.004), (0.04, tall), (0, 0.03 + r.uniform(0, 0.012)), TARRED * 1.55, skip="bdu", spread=0.25)
+        k.plain(k.oak, f, (-wide / 2 + wide * i / n + 0.004, -wide / 2 + wide * (i + 1) / n - 0.004), (0.04, tall + 0.05), (0, 0.03 + r.uniform(0, 0.012)), TARRED * 1.55, skip="bdu", spread=0.25)
     for e in (0.32, tall - 0.42):
         k.plain(k.dark, f, (-wide / 2 + 0.02, wide / 2 - 0.12), (e, e + 0.06), (0.03, 0.055), glaziers.colour((0.016, 0.015, 0.014)), skip="b")
     for way in (-1, 1):

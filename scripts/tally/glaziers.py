@@ -211,15 +211,20 @@ def workshop(k, mason, s, u, shape, r, stone):
         room.quad(((x, y, WALL), (x, y, WALL + leaf), (x, y + 0.13, WALL + leaf), (x, y + 0.13, WALL)), (-way, 0, 0), 0.5, 1.3)
 
 
-def over_the_arches(k, h):
-    """In these houses the stone goes on up to the storeys, where others have plaster."""
+def over_the_arches(k, h, tops):
+    """In these houses the stone goes on up to the storeys, where others have plaster. `tops` are the
+    openings, as from and to along the wall and how high they go."""
     k.stone.brush, k.stone.shift = vec(1, 1, 1), np.zeros(2)
     for p in h.parts:
-        y = 2.78, p.feet[min(p.feet)] + 0.03
-        cuts = np.linspace(p.a - (0.055 if p.a < -h.half + 0.01 else 0), p.b + (0.055 if p.b > h.half - 0.01 else 0), 5)
-        for a, b in zip(cuts, cuts[1:]):
-            ring = [(a, y[0]), (b, y[0]), (b, y[1]), (a, y[1])]
-            k.stone.face([h.side.at(*q, 0.007) for q in ring], h.side.out, [(q[0], -q[1]) for q in ring])
+        low, high = 2.78, p.feet[min(p.feet)] + 0.03
+        # Round the corner of the house, where the wall before it ends.
+        a, b = p.a - (0.055 if p.a < -h.half + 0.01 else 0), p.b + (0.055 if p.b > h.half - 0.01 else 0)
+        us = sorted({a, b, *(min(max(e, a), b) for q in tops for e in q[:2])})
+        for u0, u1 in zip(us, us[1:]):
+            foot = max([low, *(top for c, d, top in tops if c < (u0 + u1) / 2 < d)])
+            if u1 - u0 > 0.005 and high - foot > 0.02:
+                ring = [(u0, foot), (u1, foot), (u1, high), (u0, high)]
+                k.stone.face([h.side.at(*q, 0.007) for q in ring], h.side.out, [(q[0], -q[1]) for q in ring])
 
 
 def far_away(k, s, u, shape, stone):

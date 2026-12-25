@@ -105,6 +105,8 @@ class Street:
         self.stands = []
         # A bowl of iron that hangs in the first of the great beams, so far down.
         self.dish = 0.0
+        # Close the side of the lower half of a broad house, where the other begins higher.
+        self.shut = False
         # How light the stones round a door are.
         self.stones = 1.0
         # A lane so narrow that the walls take the light from each other. It has walls of its own (`alley.py`).
@@ -478,6 +480,10 @@ def front(k, h, r):
             below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
             for e, way in ((p.a, -1), (p.b, 1)):
                 inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
+                if h.street.shut and inner and storey == first and other.feet[storey] > foot + 0.01:
+                    # The other half begins higher, and under it one would see in at the side of this one.
+                    k.plaster.brush = p.lime * 0.6
+                    k.plaster.quad(*(s.at(e, y, d) for y, d in ((foot, 0.0), (foot, inner), (other.feet[storey] + 0.24, inner), (other.feet[storey] + 0.24, 0.0))), normal=s.along * way)
                 if out - inner > 0.05:
                     end = Side(s.at(e, 0, 0), s.out, s.along * way)
                     over = 0.22 if storey + 1 < h.levels and p.outs[storey + 1] - out > 0.05 else 0.2 if storey + 1 == h.levels else 0.0
@@ -739,13 +745,14 @@ def below(k, h, city, r):
         for x0, x1, y1 in ((-1.05, -0.3, 2.95), (-0.29, 0.29, 3.02), (0.3, 1.05, 2.95)):
             k.plain(k.cut, f, (x0, x1), (2.66, y1), (-0.02, 0.15), STONE * h.street.stones * r.uniform(0.8, 1.0), skip="b")
     if h.id in h.street.works:
-        glaziers.over_the_arches(k, h)
+        ground = lambda u, w: min(h.foot(u - w, city), h.foot(u + w, city)) - 0.04
+        glaziers.over_the_arches(k, h, [(u - w, u + w, ground(u, w) + sum(h.shape(u)[1:3])) for u, w, _ in h.openings])
     for u, w, kind in h.openings:
         ground = min(h.foot(u - w, city), h.foot(u + w, city))
         at = Side(s.at(0, ground - 0.04, 0), s.along, s.out)
         if kind == "work":
             shape = h.shape(u)
-            glaziers.workshop(k, plain_mason(k), at, u, shape, r, STONE)
+            glaziers.workshop(k, plain_mason(k), at, u, shape, r, STONE * h.street.stones)
             top = shape[1] + shape[2]
             h.covered.append((u - w - 0.4, u + w + 0.4, ground, ground + top + 0.4))
             # The wall is open there, and the room so deep.
