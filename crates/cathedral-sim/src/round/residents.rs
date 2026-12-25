@@ -800,6 +800,7 @@ fn weather_tick(
         let ground = world.shelters.waiting_ground(shelter_index);
         if ground.is_none()
             && *full.entry(shelter_index).or_insert_with(|| {
+                crate::work::count(|work| work.heads += world.characters.len() as u64);
                 let under = world
                     .characters
                     .iter()

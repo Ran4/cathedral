@@ -8572,6 +8572,7 @@ fn choose_weather_shelter(
                 continue;
             }
         } else {
+            crate::work::count(|work| work.heads += world.characters.len() as u64);
             let occupants_here = world
                 .characters
                 .iter()
