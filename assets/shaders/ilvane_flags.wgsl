@@ -1,8 +1,8 @@
 // The wet flags in the lane by the Ilvane Chapel. Between two high walls hardly any sun reaches
 // them, and beside the stone of the streets, which gives back more of the light in the shade
-// (`street_ground.wgsl`), they were black. They do the same here. At night and in the pools
-// nothing is changed by it, and in the sun very little. The churchyard of Saint Maren's is drawn
-// with it too, for the grass by the wall was black at noon.
+// (`street_ground.wgsl`), they were black. They do the same here, by day and by night. In the
+// pools nothing is changed by it, and in the sun very little. The churchyard of Saint Maren's is
+// drawn with it too, for the grass by the wall was black at noon, and blacker under the moon.
 
 #import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
 
@@ -24,7 +24,7 @@
 #endif
 
 struct Shaded {
-    // How many times the light of the shade they give back by day, in the first place.
+    // How many times the light of the shade they give back: by day, and then in the dark.
     lift: vec4<f32>,
 }
 
@@ -55,7 +55,7 @@ fn fragment(
     let warm = lights.ambient_color.r / max(lights.ambient_color.b, 1e-6);
     // Water is as smooth as nothing else, and shows the sky as it is.
     let stone = smoothstep(0.10, 0.30, pbr_input.material.perceptual_roughness);
-    let lift = mix(1.0, shaded.lift.x, stone * smoothstep(0.5, 1.0, warm));
+    let lift = mix(1.0, mix(shaded.lift.y, shaded.lift.x, smoothstep(0.5, 1.0, warm)), stone);
     // The same light is mirrored too, and that shall be no more than before.
     pbr_input.material.reflectance = pbr_input.material.reflectance / sqrt(lift);
     pbr_input.diffuse_occlusion *= lift;
