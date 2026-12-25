@@ -18,7 +18,7 @@ use super::{
     building_tint, plan, stable_hash, terrain_trial::View, wall_tint,
 };
 use crate::{
-    materials::{Over, OwnKinds, load_repeating_texture, own_groups},
+    materials::{Over, OwnKinds, load_repeating_texture, one_layout, own_groups},
     weather::{WeatherReactiveMaterials, WetResponse},
 };
 use bevy::{
@@ -30,7 +30,7 @@ use bevy::{
     shader::ShaderRef,
 };
 use cathedral_sim::terrain::Profile;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[cfg(test)]
 mod tests;
@@ -1069,6 +1069,8 @@ fn lay(
     );
 
     let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
+    let all = drawn.iter().filter_map(|(.., shape)| shape);
+    let mut shapes = Shapes::of(meshes.as_deref_mut(), all.map(|(mesh, _)| mesh));
     for (thing, material, name, shape) in &drawn {
         let mut thing = commands.entity(thing);
         let name = name.map_or("", Name::as_str);
@@ -1076,29 +1078,18 @@ fn lay(
         let face = |(face, _): &&(Face, Handle<Walls>)| {
             face.source == material.0 && name.starts_with(face.name)
         };
-        let mut reshape = |change: &dyn Fn(&mut Mesh, Vec3)| {
-            if let Some((mesh, place)) = shape
-                && let Some(mut mesh) = meshes.as_mut().and_then(|all| all.get_mut(&mesh.0))
-            {
-                change(&mut mesh, place.translation);
-            }
-        };
+        let mut reshape = |part: Part| shapes.make_ready(shape?, part, &ground);
         if let Some(street) = laid.iter().find(street) {
-            if street.paving.laid == Laid::Worked {
-                reshape(&|mesh: &mut Mesh, place| {
-                    if street.paving.alike {
-                        stone_by_stone(mesh, place, &ground);
-                    }
-                    edges(mesh);
-                });
+            if let Some(own) = reshape(Part::Ground(&street.paving)) {
+                thing.insert(own);
             }
             thing.remove::<MeshMaterial3d<StandardMaterial>>().insert((
                 MeshMaterial3d(street.own.clone()),
                 MeshTag(street.kind as u32),
             ));
         } else if let Some((face, own)) = houses.iter().find(face) {
-            if face.stands {
-                reshape(&|mesh: &mut Mesh, place| over_the_street(mesh, place, &ground));
+            if let Some(own) = reshape(Part::House(face)) {
+                thing.insert(own);
             }
             thing
                 .remove::<MeshMaterial3d<StandardMaterial>>()
@@ -1122,6 +1113,7 @@ fn leave_plain(
     view: Option<Res<View>>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     drawn: Query<(
+        Entity,
         &MeshMaterial3d<StandardMaterial>,
         Option<&Name>,
         Option<(&Mesh3d, &Transform)>,
@@ -1131,39 +1123,136 @@ fn leave_plain(
         return;
     };
     let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
+    let all = drawn.iter().filter_map(|(.., shape)| shape);
+    let mut shapes = Shapes::of(meshes.as_deref_mut(), all.map(|(mesh, _)| mesh));
     let mut plain = 0;
-    for (material, name, shape) in &drawn {
+    for (thing, material, name, shape) in &drawn {
         let name = name.map_or("", Name::as_str);
         let paving = |paving: &&Paving| paving.fits(&material.0, name);
         let face = |face: &&Face| face.source == material.0 && name.starts_with(face.name);
-        let paving = sources.streets.iter().find(paving);
-        let face = sources.houses.iter().find(face);
-        if paving.is_none() && face.is_none() {
-            continue;
-        }
+        let part = match sources.streets.iter().find(paving) {
+            Some(paving) => Part::Ground(paving),
+            None => match sources.houses.iter().find(face) {
+                Some(face) => Part::House(face),
+                None => continue,
+            },
+        };
         plain += 1;
-        let worked = paving.filter(|paving| paving.laid == Laid::Worked);
-        let stands = paving.is_none() && face.is_some_and(|face| face.stands);
-        if worked.is_none() && !stands {
-            continue;
-        }
-        let Some((shape, place)) = shape else {
-            continue;
-        };
-        let Some(mut mesh) = meshes.as_mut().and_then(|all| all.get_mut(&shape.0)) else {
-            continue;
-        };
-        if let Some(paving) = worked {
-            if paving.alike {
-                stone_by_stone(&mut mesh, place.translation, &ground);
-            }
-            edges(&mut mesh);
-        } else {
-            over_the_street(&mut mesh, place.translation, &ground);
+        if let Some(own) = shape.and_then(|shape| shapes.make_ready(shape, part, &ground)) {
+            commands.entity(thing).insert(own);
         }
     }
     commands.remove_resource::<Sources>();
     info!("[gator] CATHEDRAL_PLAIN_MATERIALS: {plain} meshes keep the plain materials of the city");
+}
+
+/// What a mesh of the city is made ready for.
+#[derive(Clone, Copy)]
+enum Part<'a> {
+    Ground(&'a Paving),
+    House(&'a Face),
+}
+
+impl Part<'_> {
+    /// Tells the corners of a mesh that stands at `place` what its shader asks of them.
+    fn tell(self, mesh: &mut Mesh, place: Vec3, ground: &dyn Fn(Vec2) -> f32) {
+        match self {
+            Self::Ground(paving) => {
+                if paving.laid == Laid::Worked {
+                    if paving.alike {
+                        stone_by_stone(mesh, place, ground);
+                    }
+                    edges(mesh);
+                }
+                in_one_layout(mesh, [1.0; 2], 1.0);
+            }
+            Self::House(face) => {
+                if face.stands {
+                    over_the_street(mesh, place, ground);
+                }
+                in_one_layout(mesh, [3.0, 0.0], 0.5);
+            }
+        }
+    }
+}
+
+/// Lets a mesh tell all that any of the ground and the walls does, so that all of a kind are drawn
+/// in one set: each set costs the renderer time in every view, also in those of the shadows. What
+/// it did not tell is what the shader took it for: `high` is the second place in the picture, and
+/// `age` how old a wall without colours is.
+fn in_one_layout(mesh: &mut Mesh, high: [f32; 2], age: f32) {
+    if !one_layout() {
+        return;
+    }
+    let corners = mesh.count_vertices();
+    if mesh.attribute(Mesh::ATTRIBUTE_UV_1).is_none() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, vec![high; corners]);
+    }
+    match mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR) {
+        None => mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, vec![[1.0, 1.0, 1.0, age]; corners]),
+        // `painted` has said so of it.
+        Some(VertexAttributeValues::Float32x4(colours))
+            if colours.iter().all(|colour| *colour == [1.0; 4]) =>
+        {
+            for [.., own] in colours {
+                *own = age;
+            }
+        }
+        Some(_) => {}
+    }
+}
+
+/// The meshes of the city while they are made ready.
+struct Shapes<'a> {
+    meshes: Option<&'a mut Assets<Mesh>>,
+    /// How many things have each.
+    uses: HashMap<AssetId<Mesh>, usize>,
+    /// What the ground has in place of those that others have too. No wall shares its own.
+    copies: HashMap<AssetId<Mesh>, Handle<Mesh>>,
+}
+
+impl<'a> Shapes<'a> {
+    fn of<'b>(meshes: Option<&'a mut Assets<Mesh>>, all: impl Iterator<Item = &'b Mesh3d>) -> Self {
+        let mut uses = HashMap::<_, usize>::new();
+        for mesh in all {
+            *uses.entry(mesh.0.id()).or_default() += 1;
+        }
+        Self {
+            meshes,
+            uses,
+            copies: HashMap::new(),
+        }
+    }
+
+    /// Changes the mesh of a thing where it is, or gives back another if more things have it.
+    fn make_ready(
+        &mut self,
+        (mesh, place): (&Mesh3d, &Transform),
+        part: Part,
+        ground: &dyn Fn(Vec2) -> f32,
+    ) -> Option<Mesh3d> {
+        let idle = match part {
+            Part::Ground(paving) => paving.laid != Laid::Worked,
+            Part::House(face) => !face.stands,
+        };
+        if idle && !one_layout() {
+            return None;
+        }
+        let meshes = self.meshes.as_deref_mut()?;
+        let id = mesh.0.id();
+        if self.uses.get(&id).is_none_or(|uses| *uses < 2) {
+            part.tell(&mut *meshes.get_mut(id)?, place.translation, ground);
+            return None;
+        }
+        if let Some(copy) = self.copies.get(&id) {
+            return Some(Mesh3d(copy.clone()));
+        }
+        let mut copy = meshes.get(id)?.clone();
+        part.tell(&mut copy, place.translation, ground);
+        let copy = meshes.add(copy);
+        self.copies.insert(id, copy.clone());
+        Some(Mesh3d(copy))
+    }
 }
 
 /// Tell the corners of a wall that is no house what `Before::dress` tells those of a house: how
