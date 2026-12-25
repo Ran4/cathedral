@@ -1,9 +1,10 @@
 //! The guest room of the Hungry Ox, behind the lane where its people used to stand.
 //!
 //! A seat belongs to the room and not to anybody. Those of the house have one of their own or a
-//! place to work at, and whoever else comes for the evening takes the next that nobody is at. When
-//! the room is full they stand in the lane as before. So they do for as long as the streets do not
-//! lead in: every place is asked whether one can stand there.
+//! place to work at. Whoever else comes for the evening walks to the lane as before, and takes the
+//! next that nobody is at or on the way to. When the room is full they stay in the lane. So does
+//! everybody for as long as the streets do not lead in: every place is asked whether one can
+//! stand there.
 //!
 //! The body stays on open ground, and only the game draws it on the seat. The places are from
 //! `scripts/hungry_ox`, seven tenths of a metre apart or more.
@@ -159,22 +160,6 @@ fn of_the_house(id: &ActorId) -> Option<Spot> {
         .or_else(|| stands().map(|&(_, spot)| spot))
 }
 
-/// The seat that a guest stands by, or else the next that nobody is at.
-fn free_seat(world: &World, id: &ActorId) -> Option<Spot> {
-    const ELBOW_ROOM_M: f64 = 0.5;
-    let at = world.characters[id].position_m();
-    let others = |spot: &Spot, near: f64| world.characters_within_refs(spot.at, near, Some(id));
-    let mut seats = FREE.iter().map(|&k| SEATS[k]);
-    // Two who came to one seat at once: the first by their ids keeps it.
-    let own = seats.clone().find(|spot| {
-        let here = spot.at.distance(at) <= seated::AT_SEAT;
-        here && others(spot, seated::AT_SEAT)
-            .iter()
-            .all(|other| *other > id)
-    });
-    own.or_else(|| seats.find(|spot| others(spot, ELBOW_ROOM_M).is_empty()))
-}
-
 /// Whether the streets lead into the room.
 fn is_open(nav: &NavData) -> bool {
     nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z)
@@ -208,9 +193,63 @@ impl Round {
         if !comes || sells {
             return None;
         }
-        let spot = of_the_house(id).or_else(|| free_seat(world, id))?;
+        let spot = of_the_house(id).or_else(|| self.free_seat(world, id))?;
         nav.segment_walkable_exact(spot.at, spot.at)
             .then_some(spot.at)
+    }
+
+    /// Whoever stands still at each of the free seats. Of two at one seat it is the one who has
+    /// turned to sit down there, or else the first by their ids.
+    fn at_the_free_seats<'w>(&self, world: &'w World) -> [Option<&'w ActorId>; FREE.len()] {
+        let mut guests = [None; FREE.len()];
+        for (id, who) in &world.characters {
+            let at = who.position_m();
+            if !inside(at)
+                || who.is_walking()
+                || !self.people.contains_key(id)
+                || of_the_house(id).is_some()
+            {
+                continue;
+            }
+            for (guest, k) in guests.iter_mut().zip(FREE) {
+                let spot = SEATS[k];
+                let turned = |id| (world.characters[id].facing_yaw() - spot.yaw()).cos() > 0.999;
+                if spot.at.distance(at) <= seated::AT_SEAT
+                    && guest.is_none_or(|first| turned(id) && !turned(first))
+                {
+                    *guest = Some(id);
+                }
+            }
+        }
+        guests
+    }
+
+    /// The seat that a guest has, or else the next that nobody is at or on the way to.
+    fn free_seat(&self, world: &World, id: &ActorId) -> Option<Spot> {
+        const NEAR_M: f64 = 10.0;
+        const ELBOW_ROOM_M: f64 = 0.5;
+        if world.characters[id].position_m().distance(LANE) > NEAR_M {
+            return None;
+        }
+        let mut guests = self.at_the_free_seats(world).into_iter().zip(FREE);
+        if let Some((_, k)) = guests.find(|(guest, _)| *guest == Some(id)) {
+            return Some(SEATS[k]);
+        }
+        let others = world.characters.iter().filter(|(other, _)| *other != id);
+        let taken = others.map(|(_, who)| {
+            let walk = who.state.movement.as_ref();
+            let end = walk.and_then(|walk| walk.path.last());
+            end.copied().unwrap_or(who.position_m())
+        });
+        let taken: Vec<Vec3> = taken.filter(|at| inside(*at)).collect();
+        let free = |spot: &Spot| taken.iter().all(|at| at.distance(spot.at) > ELBOW_ROOM_M);
+        FREE.iter().map(|&k| SEATS[k]).find(free)
+    }
+
+    /// Whether `id` is in the room with no place there, though their round takes them to `at`.
+    pub(super) fn is_in_the_way_at_the_ox(&self, id: &ActorId, at: Vec3, position: Vec3) -> bool {
+        let sells = || self.stalls.iter().any(|s| s.vendor.as_ref() == Some(id));
+        at == LANE && inside(position) && !sells()
     }
 
     /// Who is in their place in the room now.
@@ -224,12 +263,8 @@ impl Round {
         let sitting = SITTING.iter().map(|&(who, k)| (who, SEATS[k]));
         let house = sitting.chain(STANDING);
         let house = house.map(|(who, spot)| (ActorId::from_raw(who), spot));
-        let guests = FREE.iter().filter_map(|&k| {
-            let by = world.characters_within_refs(SEATS[k].at, seated::AT_SEAT, None);
-            let comes = |id: &&ActorId| self.people.contains_key(*id) && of_the_house(id).is_none();
-            let guest = by.into_iter().find(comes)?;
-            Some((guest.clone(), SEATS[k]))
-        });
+        let guests = self.at_the_free_seats(world).into_iter().zip(FREE);
+        let guests = guests.filter_map(|(guest, k)| Some((guest?.clone(), SEATS[k])));
         house
             .chain(guests)
             .filter(|(id, spot)| {

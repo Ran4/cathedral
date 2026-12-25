@@ -9194,7 +9194,9 @@ fn decide_with_clock(
         } else {
             ROUND_ARRIVE_RADIUS_M
         };
-        if !at_post(nav, position, leg.at, radius) {
+        if !at_post(nav, position, leg.at, radius)
+            || round.is_in_the_way_at_the_ox(id, leg.at, position)
+        {
             // After the fourth return, disperse across the square by
             // the same open apron. Snapping back to the street graph
             // from the head of the file would send them around town.

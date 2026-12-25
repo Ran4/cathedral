@@ -115,6 +115,8 @@ pub(crate) struct Seat {
     progress: f32,
     changed: bool,
     paper: bool,
+    /// The paper, or what a guest has in the left hand.
+    carries: bool,
     stroke: Stroke,
 }
 
@@ -139,6 +141,7 @@ impl Seat {
             progress: 0.,
             changed: false,
             paper: false,
+            carries: false,
             stroke: Stroke::default(),
         }
     }
@@ -176,8 +179,8 @@ impl Seat {
     pub(super) fn writing(&self) -> bool {
         self.paper && self.active()
     }
-    /// What they carry lies where the seat has their hands. A guest has it before them on the
-    /// table, and with a pail or a load on the shoulder nobody sits down.
+    /// The seat has the arm that carries, and not the walk. A guest holds the thing before them.
+    /// With a pail or a load on the shoulder nobody sits down.
     pub(super) fn has_the_hands(&self) -> bool {
         self.active() && (self.paper || self.job.is_none())
     }
@@ -271,6 +274,7 @@ fn prepare(
         let old = seat.progress;
         let had_paper = seat.paper;
         seat.paper = seat.job == Some(Work::Letter) && paper;
+        seat.carries = seat.paper || seat.job.is_none() && state.carry_target;
         let here = seat
             .at
             .is_some_and(|at| at.xz().distance(transform.translation.xz()) <= 0.15);
@@ -332,7 +336,7 @@ fn prepare(
                     parts.get_mut(foot).unwrap().rotation = Quat::IDENTITY;
                 }
             }
-            if had_paper && !seat.writing() {
+            if had_paper && !seat.writing() || seat.job.is_none() && !seat.active() {
                 parts.get_mut(rig.left_hand).unwrap().rotation = Quat::IDENTITY;
             }
         }
@@ -553,7 +557,7 @@ impl Seat {
 
         // Blend from the actual standing carry so the letter stays in the
         // hand right through a rise, including on the distant rig.
-        if self.paper {
+        if self.carries {
             apply_carry(pose, 1., CarryGrip::Palm);
         }
         let torso = rest.torso.rotation * pose.torso.rotation;
@@ -580,7 +584,8 @@ impl Seat {
                 * (BOARD + hand - rest.torso.translation - pose.torso.translation)
                 / scale;
             let sheet = side < 0. && self.paper;
-            let reach = if sheet {
+            let load = side < 0. && self.carries;
+            let reach = if load {
                 -HAND_ANCHOR_Y
             } else {
                 -HAND_ANCHOR_Y - hands::PROP_IN_HAND_Y
@@ -600,6 +605,15 @@ impl Seat {
                 // same prop and anchor for offering or handing it over.
                 parts.get_mut(rig.left_hand).unwrap().rotation =
                     Quat::IDENTITY.slerp((torso * arm * bend).inverse(), lift);
+            } else if side < 0. && self.job.is_none() {
+                // Any other thing was made level for the arm of who stands, and stays so.
+                let level = level_in_hand(BodySide::Left, CarryGrip::Palm).inverse();
+                let turn = if load {
+                    (torso * arm * bend).inverse() * level
+                } else {
+                    Quat::IDENTITY
+                };
+                parts.get_mut(rig.left_hand).unwrap().rotation = Quat::IDENTITY.slerp(turn, lift);
             }
         }
     }

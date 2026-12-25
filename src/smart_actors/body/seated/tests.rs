@@ -430,6 +430,30 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
             point(w, guest, pelvis, Vec3::Y * PELVIS_CROTCH_Y)
         };
         let standing = hips(app.world());
+        // The hand that carries, as the hips see it, and which way is up for what is in it.
+        let hand = |w: &World| {
+            let rig = w.get::<BodyRig>(guest).unwrap();
+            point(w, rig.pelvis, rig.left_hand, Vec3::ZERO)
+        };
+        let mut props = app.world_mut().query::<(Entity, &HeldProp)>();
+        let mut props = props.iter(app.world());
+        let blanket = props.find(|(_, prop)| prop.actor.0 == who);
+        let blanket = blanket.map(|(prop, _)| prop);
+        assert_eq!(blanket.is_some(), stature < 1.);
+        let up = |w: &World| {
+            let tip = |prop| point(w, guest, prop, Vec3::Y) - point(w, guest, prop, Vec3::ZERO);
+            blanket.map(|prop| tip(prop).normalize())
+        };
+        let level = up(app.world());
+        // Nothing jumps on the way down or up.
+        let follow = |app: &mut App| {
+            for _ in 0..24 {
+                let before = hand(app.world());
+                app.update();
+                let moved = hand(app.world()).distance(before);
+                assert!(blanket.is_none() || moved < 0.1, "{moved}");
+            }
+        };
         for spot in &SEATS {
             let w = app.world_mut();
             let feet = w.get::<BodyRig>(guest).unwrap().feet;
@@ -442,11 +466,16 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
             let to = seat.to;
             seat.at = Some(w.get::<Transform>(guest).unwrap().translation);
             w.entity_mut(guest).insert(seat);
-            frames(&mut app, 24);
+            follow(&mut app);
 
             let w = app.world();
             let seat = w.get::<Seat>(guest).unwrap();
             assert!(seat.progress == 1. && seat.kit.is_none());
+            assert!(
+                up(w)
+                    .zip(level)
+                    .is_none_or(|(now, was)| now.dot(was) > 0.99)
+            );
             let (on, high) = (hips(w), GROUND_Y + wanted.high as f32);
             assert!((on.y - high).abs() < 0.02, "{on:?} on a seat at {high}");
             assert!(on.xz().distance(to.xz()) < 0.02, "{on:?}, not {to:?}");
@@ -459,7 +488,7 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
             assert!(target.center.xz().distance(to.xz()) < 0.001);
 
             app.world_mut().get_mut::<Seat>(guest).unwrap().at = None;
-            frames(&mut app, 24);
+            follow(&mut app);
             let w = app.world();
             let seat = w.get::<Seat>(guest).unwrap();
             assert!(!seat.active() && !seat.changed);
