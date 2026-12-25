@@ -49,8 +49,10 @@ const NEAR_M: f32 = 120.0;
 const CHANGE_M: f32 = 20.0;
 /// A mesh of fewer triangles is left alone.
 const LEAST: usize = 400;
-/// Neither is it worth a second mesh if more than this part of them is left.
+/// Neither is it worth a second mesh if more than this part of them is left. Of the ground, which
+/// looks the same in its larger pieces, more may be.
 const WORTH: f32 = 0.7;
+const GROUND_WORTH: f32 = 0.85;
 /// Things with these in their names are left as they are: one looks at the church from everywhere,
 /// and panes light up when it gets dark.
 const KEPT: [&str; 5] = ["Lanthorn", "Lantern", "lantern", "window", "glass"];
@@ -125,7 +127,11 @@ struct Afar {
 impl Afar {
     /// None if it had better stay as it is.
     fn of(source: Source, meshes: &Assets<Mesh>) -> Option<Self> {
-        let most = WORTH * triangles(meshes.get(source.mesh)?) as f32;
+        let worth = match source.cut {
+            Cut::Things => WORTH,
+            Cut::Ground => GROUND_WORTH,
+        };
+        let most = worth * triangles(meshes.get(source.mesh)?) as f32;
         let from = match source.given {
             None => meshes.get(source.mesh)?,
             Some(Some(given)) => meshes.get(given)?,
