@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Formen är ritad i Blender i båda städerna, dag, regn och kväll, på `vertical/t10-drapers` (bygge 44 är inslaget) och väntar på klartecken. Ingen Rustkod är skriven. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-25 · Formen är ritad i Blender i båda städerna, dag, regn och kväll, på `vertical/t10-drapers` (bygge 44 är inslaget) och godkänd av orkestratorn. Rustkoden skrivs. Torkloftet blir ett eget steg senare. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 

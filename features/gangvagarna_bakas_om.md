@@ -54,9 +54,51 @@ Bellfoots andra öppning ligger 0,4 m fel. Talen blir därför inte exakt dessa.
 * **`src/city/carved.rs`** har en rad för varje hus med ett rum: Gaunt, Old Sluice, Bellstand och Saint Maren. Exporten
   skriver dem hela. **Så länge raden finns kvar öppnar ingen bakning rummet.** `GONE` i samma fil gäller kyrkans gamla torn.
 * **Bellfoot** får en hjälpare som sätter tillbaka de hela murarna. Den tas bort.
-* **Coswald, Wickmarket, Tally och plattformen** har hjälpare som tar bort det nya. De blir verkningslösa av sig själva.
+* **Coswald, Wickmarket, Tally, plattformen och Draper's Reach** har hjälpare som tar bort det nya. De blir verkningslösa av
+  sig själva.
+* **Draper's Reach** har dessutom sex rader i `CARVED`, `hall!(0)` till `hall!(5)`, och en rad i `THINGS` i
+  `crates/cathedral-sim/src/round/standing.rs` för hörnstolpen vid nod 539. Se avsnittet om hallarna nedan.
 * **Saint Marens grindstolpar** och Ilvanes stenar läggs till efter `build_city` och syns inte i exporten. Grindstolparna
   måste flyttas in om folk ska gå genom grinden. Ilvanes kan ligga kvar i marginalen vid väggen.
+
+## Draper's Reach: noder och poster i hallarna
+
+I dag går folk på gatan utanför, och bara spelaren kommer in under taken. Allt nedan ryms mellan stolpar, bord och hyllor
+som de står i `assets/places/drapers.bin`. Måtten är räknade 2026-12-25 på formen, inte provade i nätet. Koordinaterna är
+(x; z) i planen och desamma i båda städerna.
+
+**Noder.** Tas de sex raderna i `CARVED` bort skriver exporten hallarnas egna hinder, och bakningen hittar golvet själv.
+Kontrollera att varje gång får en sammanhängande rad noder och hänger ihop med gatan:
+
+| Hall | Mittgång, från Wickmarkets håll | Fritt åt var sida | Där gången möter gatan |
+|---|---|---|---|
+| 1 | (24,6; 259,1) till (44,5; 245,7) | 1,2 m | båda gavlarna, och mellan stolparna 4, 11, 15 och 21 m in |
+| 2, västra arkaden | (52,1; 248,7) till (60,1; 242,5) | 0,5 m | mellan stolparna mot gatan |
+| 2, östra arkaden | (64,2; 239,3) till (72,0; 233,2) | 0,6 m | mellan stolparna mot gatan |
+| 3 | (79,5; 236,4) till (100,7; 218,0) | 0,9 m | båda gavlarna, och 7, 11, 21 och 24 m in |
+| 4, västra arkaden | omkring 2,3 m innanför husets framsida, 0 till 9,7 m in | omkring 0,8 m | västra gaveln och mellan stolparna |
+| 4, östra arkaden | samma, 19,3 till 29 m in | omkring 0,8 m | östra gaveln och mellan stolparna |
+| 5 | (137,5; 205,0) till (158,4; 188,0) | 1,2 m | båda gavlarna, och 1, 11 och 20 m in |
+| 6 | (161,8; 185,5) till (180,8; 172,6) | 1,1 m | båda gavlarna och mellan alla stolpar |
+
+Arkaderna i hall 2 är smalast. Agentens radie är 0,35 m, så där går en i taget.
+
+**Poster.** Platser att stå på, för dem som redan arbetar vid The Draper's Reach. Inga nya personer:
+
+| Post | Plats | Varför |
+|---|---|---|
+| Järnalnen, hall 3 | (83,0; 233,6) | lorens mittpunkt: tyg mäts inför köparen |
+| Sträckborden, hall 5 | (142,3; 202,1) och (152,6; 193,7) | klipper och sträcker mitt i längsta hallen |
+| Dörren med saxen, hall 2 | (60,5; 239,0) | ullagret lämnar ut |
+| Vägtavlan, hall 4 | (119,2; 212,4) | läser vagnarnas vägar |
+| Räknestugan, hall 1 | (38,3; 251,4) | betalning |
+| Trappans fot, hall 6 | (181,7; 175,0) | väktare, och vägen upp när loftet byggs |
+
+**Ståplatser för invånarna.** 34 av dagens platser ligger redan under de nya taken, utanför de gamla väggarna. När hallarna
+öppnas flyttar de som bakningen lägger "vid väggen" in till hallarnas bakvägg. Räkna att antalet inte sjunker.
+
+**Efteråt:** ta bort raden i `THINGS` och undantaget för `CORNER_POST` i `src/city/drapers/tests.rs`, för då känner nätet
+stolpen. Torkloftet och bron är ett eget steg och får egna noder på ett eget lager.
 
 ## Beslut
 
