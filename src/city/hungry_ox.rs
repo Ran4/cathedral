@@ -210,11 +210,9 @@ fn across(along: f32) -> f32 {
     3.719 - 0.1227 * (SIZE.x - along)
 }
 
-/// Is this in the room or the passage? The height is over the street.
+/// Is this in the room or the passage? The height is over their floors.
 pub(crate) fn within(at: Vec3) -> bool {
     let plan = own(at.xz());
-    // The height of the land goes on under the house, from a hand under the floor of the room to
-    // a foot over that of the passage.
     at.y < 4.8 && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
 }
 

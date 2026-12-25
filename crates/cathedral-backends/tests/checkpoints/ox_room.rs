@@ -4,16 +4,14 @@
 //! by hand, without the tables, which the bake keeps clear of the places in `ox_room`.
 use super::*;
 use cathedral_sim::{
-    WALK_Y,
-    round::ox_room::{LANE, SEATS, STANDING, Seat, Spot},
+    HUNGER_MAX, WALK_Y,
+    round::ox_room::{FREE, HOUSE, LANE, SEATS, SITTING, STANDING, Seat, Spot},
 };
 
-/// The first corner of the house, the way along its front, and the way in.
-const HOUSE: [[f64; 2]; 3] = [
-    [-248.68213, -351.67517],
-    [0.9961947, -0.08715574],
-    [0.08715574, 0.9961947],
-];
+/// More than there are seats for.
+const GUESTS: usize = 10;
+/// Those of the house who sit there and have no bed anywhere.
+const BEDLESS: [&str; 5] = ["p00ak", "p00al", "p00am", "p00an", "p00ao"];
 
 fn opened() -> Arc<NavData> {
     let world = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/world");
@@ -67,41 +65,119 @@ fn the_places_in_the_ox_are_apart_and_before_their_seats() {
     }
 }
 
-#[test]
-fn the_people_of_the_ox_go_in_and_sit_down_once_the_streets_lead_there() {
-    // As the streets are, nobody has a place there.
-    let mut shut = City::new(Office::Lamplight, FAR_CORNER);
-    shut.step_seconds = WALK_STEP;
-    for _ in 0..40 {
-        shut.step(Vec::new());
-    }
-    if !assets().nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z) {
-        assert!(sitters(&shut).is_empty());
-    }
-
-    let nav = opened();
+/// Lamplight, dry, with those of the house and some guests in the lane outside, who have eaten.
+fn gathered(nav: &Arc<NavData>) -> City {
     let setup = || EngineConfig {
-        nav: Some(Arc::clone(&nav)),
+        nav: Some(Arc::clone(nav)),
         ..config(Office::Lamplight)
     };
     let mut a = City::build(setup(), &assets().seed, FAR_CORNER);
-    a.step_seconds = WALK_STEP;
-    let at_work = |city: &City| {
-        let there = |(who, spot): &&(&str, Spot)| city.position_of(who).distance(spot.at) < 0.12;
-        STANDING.iter().filter(there).count()
-    };
-    let mut most = (0, 0);
-    a.step_until(2200, "a full room at the Ox", none, |city, _| {
-        most = most.max((sitters(city).len(), at_work(city)));
-        sitters(city).len() >= 14 && at_work(city) >= 8
+    a.step(Vec::new());
+    let people = round_entry(&a, "/people").unwrap();
+    let world = a.engine.world_mut();
+    // Whoever the lot of the evening could send here, and has no other errand.
+    let guests = world.characters.iter().filter(|(id, who)| {
+        let person = &people[id.as_str()];
+        let trades = |leg: &Value| leg["doing"] == "trade";
+        who.lore()
+            .is_some_and(|lore| lore.significance == Significance::Ambient)
+            && person["curfew_exempt"] == false
+            && !person["home"].is_null()
+            && person["source"].is_null()
+            && person["food"].is_null()
+            && !person["legs"].as_array().unwrap().iter().any(trades)
+            && world.is_present(id)
+            && !world.custody.holds(id)
     });
+    let guests: Vec<ActorId> = guests.map(|(id, _)| id.clone()).take(GUESTS).collect();
+    assert_eq!(guests.len(), GUESTS);
+    let sitting = SITTING.iter().map(|(who, _)| *who);
+    let house = sitting.chain(STANDING.iter().map(|(who, _)| *who));
+    let all: Vec<ActorId> = house
+        .map(ActorId::from_raw)
+        .chain(guests.iter().cloned())
+        .collect();
+
+    let step = |k: i32| f64::from(k) * 0.5;
+    let around = (-12..=12).flat_map(|i| (-12..=12).map(move |k| [step(i), step(k)]));
+    let around = around.map(|[x, z]| LANE + Vec3::new(x, 0.0, z));
+    let mut lane: Vec<Vec3> = around
+        .filter(|at| assets().nav.segment_walkable_exact(LANE, *at))
+        .collect();
+    lane.sort_by(|a, b| a.distance(LANE).total_cmp(&b.distance(LANE)));
+    assert!(lane.len() >= all.len(), "{}", lane.len());
+    for (id, at) in all.iter().zip(lane) {
+        let state = &mut world.characters.get_mut(id).unwrap().state;
+        (state.position_m, state.movement) = (at, None);
+        state.needs.hunger = HUNGER_MAX;
+    }
+
+    let mut saved: Value = serde_json::from_slice(&a.capture()).unwrap();
+    let people = &mut saved["state"]["round"]["people"];
+    let legs = people["p00aj"]["legs"].as_array().unwrap();
+    let mut evening = legs
+        .iter()
+        .find(|leg| leg["from"] == "lamplight")
+        .unwrap()
+        .clone();
+    assert_eq!(evening["at"], serde_json::to_value(LANE).unwrap());
+    evening["doing"] = "idle".into();
+    for id in &all {
+        let person = &mut people[id.as_str()];
+        person["phase"] = "Idle".into();
+        person["travel_target"] = Value::Null;
+        if guests.contains(id) {
+            person["legs"] = vec![evening.clone()].into();
+        }
+    }
+    let saved = serde_json::from_value(saved).unwrap();
+    let mut city = City::restore_under(saved, a.spatial_seq, setup()).expect("restores");
+    city.step_seconds = WALK_STEP;
+    city.step(vec![weather(WeatherKind::Clear)]);
+    city
+}
+
+fn weather(kind: WeatherKind) -> EngineCommand {
+    EngineCommand::SetWeatherOverride {
+        kind,
+        intensity: Some(0.8),
+    }
+}
+
+/// How many of the house sit, and how many guests.
+fn count(city: &City) -> [usize; 2] {
+    let seated = sitters(city);
+    let of_the_house = |id: &ActorId| SITTING.iter().any(|(who, _)| *who == id.as_str());
+    let house = seated.iter().filter(|(id, _)| of_the_house(id)).count();
+    [house, seated.len() - house]
+}
+
+#[test]
+fn nobody_goes_into_the_ox_before_the_streets_lead_there() {
+    let nav = &assets().nav;
+    if nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z) {
+        return;
+    }
+    let mut city = gathered(nav);
+    for _ in 0..150 {
+        city.step(Vec::new());
+        assert_eq!(count(&city), [0; 2]);
+    }
+}
+
+#[test]
+fn the_ox_fills_in_the_evening_and_empties_at_night() {
+    let nav = opened();
+    let mut a = gathered(&nav);
+    let full = [SITTING.len(), FREE.len()];
+    let mut at_work = BTreeSet::new();
+    a.step_until(700, "a full room", none, |city, _| {
+        let there = |(who, spot): &&(&str, Spot)| city.position_of(who).distance(spot.at) < 0.12;
+        at_work.extend(STANDING.iter().filter(there).map(|(who, _)| *who));
+        count(city) == full && at_work.len() == STANDING.len()
+    });
+    println!("full after {:.0} s", a.now);
     let seated = sitters(&a);
-    println!(
-        "{} sit and {} stand by {:.0} s",
-        seated.len(),
-        at_work(&a),
-        a.now
-    );
     let mut seats: Vec<[f64; 2]> = Vec::new();
     for (id, spot) in &seated {
         let who = &a.engine.world().characters[id];
@@ -111,20 +187,30 @@ fn the_people_of_the_ox_go_in_and_sit_down_once_the_streets_lead_there() {
         assert!(!seats.contains(&[seat.x, seat.z]), "two on one seat");
         seats.push([seat.x, seat.z]);
     }
-    // Somebody came for the evening, and is not of the house.
-    let of_the_house = |id: &ActorId| {
-        let work = a.engine.world().characters[id].lore();
-        let work = work.and_then(|lore| lore.occupation_id.as_deref());
-        matches!(work, Some("entertainer" | "sex_worker"))
-    };
-    let guests = seated.iter().filter(|(id, _)| !of_the_house(id)).count();
-    assert!(guests > 0, "{seated:?}");
 
-    // They sit there after a load too, and go home when the watch comes.
+    // They sit there after a load too.
     let saved = serde_json::from_slice(&a.capture()).unwrap();
-    let c = City::restore_under(saved, a.spatial_seq, setup()).expect("restores");
+    let setup = EngineConfig {
+        nav: Some(Arc::clone(&nav)),
+        ..config(Office::Lamplight)
+    };
+    let c = City::restore_under(saved, a.spatial_seq, setup).expect("restores");
     assert_eq!(sitters(&c), seated);
-    a.step_until(2200, "an empty room", none, |city, _| {
-        sitters(city).is_empty()
+
+    // The house is a roof over them, and nobody goes out into the rain to look for one.
+    a.step(vec![weather(WeatherKind::Rain)]);
+    for _ in 0..100 {
+        a.step(Vec::new());
+        assert_eq!(sitters(&a), seated, "at {:.0} s", a.now);
+    }
+
+    // The guests go home at the curfew, and most of the house in the small hours.
+    let house = SITTING.len();
+    a.step_until(200, "the guests gone", sixty_times, |city, _| {
+        count(city) == [house, 0]
+    });
+    a.step_until(200, "only those without a bed", none, |city, _| {
+        let left = sitters(city);
+        left.iter().map(|(id, _)| id.as_str()).eq(BEDLESS)
     });
 }

@@ -148,7 +148,7 @@ impl Round {
     ) -> Option<Vec3> {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
-            .or_else(|| self.ox_place(nav, id, at))
+            .or_else(|| self.ox_place(world, nav, id, at))
     }
 
     /// Where `id` prays in the nave, if prayer is all that brings them to `at` and that is

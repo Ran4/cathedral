@@ -1,8 +1,8 @@
 //! The guest room of the Hungry Ox, behind the lane where its people used to stand.
 //!
 //! A seat belongs to the room and not to anybody. Those of the house have one of their own or a
-//! place to work at, and whoever else comes for the evening takes the next that is free. When the
-//! room is full they stand in the lane as before. So they do for as long as the streets do not
+//! place to work at, and whoever else comes for the evening takes the next that nobody is at. When
+//! the room is full they stand in the lane as before. So they do for as long as the streets do not
 //! lead in: every place is asked whether one can stand there.
 //!
 //! The body stays on open ground, and only the game draws it on the seat. The places are from
@@ -12,6 +12,14 @@ use super::*;
 /// The street node of the Ox, in the lane before the bays. Every save holds it as the post of
 /// those who work here, so it stays where it is.
 pub const LANE: Vec3 = Vec3::new(-231.875, WALK_Y, -324.875);
+/// The first corner of the house, the way along its front, and the way in.
+pub const HOUSE: [[f64; 2]; 3] = [
+    [-248.68213, -351.67517],
+    [0.9961947, -0.08715574],
+    [0.08715574, 0.9961947],
+];
+/// The room, from where to where along the front and into the house.
+const ROOM: [[f64; 2]; 2] = [[8.9, 19.55], [18.25, 27.55]];
 
 /// Where somebody stands in the room, which way they look, and what they sit down on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,10 +113,10 @@ pub const SEATS: [Spot; 23] = [
 ];
 
 /// Who of the house sits, and on which: the players, and those who keep the guests company.
-const SITTING: [(&str, usize); 15] = [
+pub const SITTING: [(&str, usize); 15] = [
     ("p009g", 0),
     ("p009h", 1),
-    ("p009i", 2),
+    ("p009f", 2),
     ("p009j", 3),
     ("p009m", 4),
     ("p009n", 5),
@@ -124,7 +132,7 @@ const SITTING: [(&str, usize); 15] = [
 ];
 
 /// The others of the house. The cooks are by the fire and the pot, the brewers before the casks,
-/// four go between the tables, and one sings by the post. Bertran sells in the lane.
+/// four wait on the tables, and Petronel Ashe sings by the post. Bertran sells in the lane.
 pub const STANDING: [(&str, Spot); 12] = [
     ("p001m", stand([-230.125, -327.625], -175.0)),
     ("p001k", stand([-231.125, -327.625], -146.0)),
@@ -137,11 +145,11 @@ pub const STANDING: [(&str, Spot); 12] = [
     ("p001d", stand([-234.875, -330.125], -136.0)),
     ("p001g", stand([-227.875, -330.125], 138.0)),
     ("p001c", stand([-235.625, -332.375], 152.0)),
-    ("p009f", stand([-231.875, -329.625], -127.0)),
+    ("p009i", stand([-231.875, -329.625], -127.0)),
 ];
 
 /// The seats that are left for guests, in the order in which they are taken.
-const FREE: [usize; 8] = [21, 7, 13, 20, 22, 8, 15, 17];
+pub const FREE: [usize; 8] = [21, 7, 13, 20, 22, 8, 15, 17];
 
 fn of_the_house(id: &ActorId) -> Option<Spot> {
     let id = id.as_str();
@@ -151,48 +159,83 @@ fn of_the_house(id: &ActorId) -> Option<Spot> {
         .or_else(|| stands().map(|&(_, spot)| spot))
 }
 
-impl Round {
-    /// Everybody whose round takes them to the Ox at some hour, with their place in the room.
-    /// Who keeps a stall there is at the stall.
-    fn ox_places(&self) -> impl Iterator<Item = (&ActorId, &Townsperson, Spot)> {
-        let mut free = FREE.iter();
-        let comes = |person: &Townsperson| person.legs.iter().any(|leg| leg.at == LANE);
-        let sells = |id: &ActorId| self.stalls.iter().any(|s| s.vendor.as_ref() == Some(id));
-        self.people.iter().filter_map(move |(id, person)| {
-            if !comes(person) || sells(id) {
-                return None;
-            }
-            let spot = of_the_house(id).or_else(|| free.next().map(|&k| SEATS[k]))?;
-            Some((id, person, spot))
-        })
-    }
+/// The seat that a guest stands by, or else the next that nobody is at.
+fn free_seat(world: &World, id: &ActorId) -> Option<Spot> {
+    const ELBOW_ROOM_M: f64 = 0.5;
+    let at = world.characters[id].position_m();
+    let others = |spot: &Spot, near: f64| world.characters_within_refs(spot.at, near, Some(id));
+    let mut seats = FREE.iter().map(|&k| SEATS[k]);
+    // Two who came to one seat at once: the first by their ids keeps it.
+    let own = seats.clone().find(|spot| {
+        let here = spot.at.distance(at) <= seated::AT_SEAT;
+        here && others(spot, seated::AT_SEAT)
+            .iter()
+            .all(|other| *other > id)
+    });
+    own.or_else(|| seats.find(|spot| others(spot, ELBOW_ROOM_M).is_empty()))
+}
 
-    /// The place in the room that is kept for `id`, whose round takes them to `at`.
-    pub(super) fn ox_place(&self, nav: &NavData, id: &ActorId, at: Vec3) -> Option<Vec3> {
-        if at != LANE {
+/// Whether the streets lead into the room.
+fn is_open(nav: &NavData) -> bool {
+    nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z)
+}
+
+/// In the room, which is a roof over whoever is there.
+pub(super) fn inside(at: Vec3) -> bool {
+    let [corner, along, into] = HOUSE;
+    let from = [at.x - corner[0], at.z - corner[1]];
+    let own = [along, into].map(|way| from[0] * way[0] + from[1] * way[1]);
+    ROOM.iter()
+        .zip(own)
+        .all(|([low, high], own)| (*low..*high).contains(&own))
+}
+
+impl Round {
+    /// The place in the room for `id`, whose round takes them to `at`. Who keeps a stall at the
+    /// Ox is at the stall.
+    pub(super) fn ox_place(
+        &self,
+        world: &World,
+        nav: &NavData,
+        id: &ActorId,
+        at: Vec3,
+    ) -> Option<Vec3> {
+        if at != LANE || !is_open(nav) {
             return None;
         }
-        let mut places = self.ox_places();
-        let (.., spot) = places.find(|(who, ..)| *who == id)?;
+        let comes = self.people[id].legs.iter().any(|leg| leg.at == at);
+        let sells = self.stalls.iter().any(|s| s.vendor.as_ref() == Some(id));
+        if !comes || sells {
+            return None;
+        }
+        let spot = of_the_house(id).or_else(|| free_seat(world, id))?;
         nav.segment_walkable_exact(spot.at, spot.at)
             .then_some(spot.at)
     }
 
     /// Who is in their place in the room now.
     fn ox_guests(&self, world: &World) -> Vec<(ActorId, Spot)> {
-        let inside = |nav: &NavData| nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z);
         let Some(time) = world.current_time else {
             return Vec::new();
         };
-        if !world.nav.as_deref().is_some_and(inside) {
+        if !world.nav.as_deref().is_some_and(is_open) {
             return Vec::new();
         }
-        self.ox_places()
-            .filter(|(id, person, spot)| {
-                round_leg(person, time).is_some_and(|leg| leg.at == LANE)
-                    && self.settled(world, id, spot.at, LANE)
+        let sitting = SITTING.iter().map(|&(who, k)| (who, SEATS[k]));
+        let house = sitting.chain(STANDING);
+        let house = house.map(|(who, spot)| (ActorId::from_raw(who), spot));
+        let guests = FREE.iter().filter_map(|&k| {
+            let by = world.characters_within_refs(SEATS[k].at, seated::AT_SEAT, None);
+            let comes = |id: &&ActorId| self.people.contains_key(*id) && of_the_house(id).is_none();
+            let guest = by.into_iter().find(comes)?;
+            Some((guest.clone(), SEATS[k]))
+        });
+        house
+            .chain(guests)
+            .filter(|(id, spot)| {
+                let leg = self.people.get(id).and_then(|p| round_leg(p, time));
+                leg.is_some_and(|leg| leg.at == LANE) && self.settled(world, id, spot.at, LANE)
             })
-            .map(|(id, _, spot)| (id.clone(), spot))
             .collect()
     }
 

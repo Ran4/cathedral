@@ -79,7 +79,6 @@ struct Hill {
 }
 
 /// The floor of a house, whatever the ground does under it.
-#[derive(Clone, Copy)]
 struct Floor {
     /// A corner of the plan and the way along one side, and how far the floor goes that way
     /// and square to it.
@@ -229,12 +228,14 @@ impl Ground {
             y: at.y - f64::from(y),
             ..at
         };
-        match hill.floor(plan).map(|floor| (floor.low, floor.y(plan))) {
-            Some((low, y)) if low || off_plane(over(y)) => over(y),
-            // Who climbs a stair is up to a step and a half off its slope, and is in the
-            // street all the same. So is who stands on the stones beside it.
+        let on = |y: f64| (at.y - y - WALK_Y).abs() < 0.35;
+        match hill.floor(plan).map(|floor| (floor, floor.y(plan))) {
+            // Who climbs a stair is up to a step and a half off its slope, and is on the
+            // plane all the same. So is who stands on the stones beside it.
+            Some((floor, y)) if floor.y[0] != floor.y[1] && on(y.into()) => at.with_y(WALK_Y),
+            Some((floor, y)) if floor.low || off_plane(over(y)) => over(y),
             _ => match hill.stone(plan) {
-                Some(stone) if (at.y - stone - WALK_Y).abs() < 0.35 => at.with_y(WALK_Y),
+                Some(stone) if on(stone) => at.with_y(WALK_Y),
                 _ => over(hill.walk(plan)),
             },
         }
@@ -707,6 +708,11 @@ mod tests {
         let door = (ground.y(at(19.9, 22.25)) - ground.y(at(20.1, 22.25))).abs();
         println!("LIV_OX lift={lift:.3} worst={worst:.3} door={door:.3}");
         assert!(worst < 0.2 && door < 0.2, "{worst:.3} {door:.3}");
+        // The treads lie up to a step over the slope, and who climbs them is on the plane.
+        let step = at(10.0, 16.5);
+        let body = self::at(step.x.into(), 0.0, step.y.into());
+        let body = body.with_y(f64::from(ground.y(step)) + 0.15 + WALK_Y);
+        assert_eq!(ground.lower(body).y, WALK_Y);
         // The sim stays level, and the way back is the same.
         for (u, v) in [(10.0, 5.0), (10.0, 17.0), (14.0, 22.0)] {
             let p = at(u, v);

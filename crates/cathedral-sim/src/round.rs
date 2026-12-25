@@ -9084,6 +9084,7 @@ fn decide_with_clock(
     } else if !herding
         && !world.shelters.waiting_cover(position)
         && nav.rooms().space_of(position).is_none()
+        && !ox_room::inside(position)
         // The church is a roof too, for whoever is on the way there.
         && !round.is_called_in(id, time)
         && let Some(release_threshold) =

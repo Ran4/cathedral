@@ -100,8 +100,11 @@ const PROP: f32 = 0.12;
 pub(crate) struct Seat {
     /// A guest has none.
     job: Option<Work>,
-    /// How far the hips go to be on the seat, as seen from the feet.
+    /// How far the hips go to be on the seat, as seen from where the round has them.
     to: Vec3,
+    /// How high the seat of a guest is, and how tall they are to a grown person.
+    high: f32,
+    stature: f32,
     /// A guest who has a table before them.
     table: bool,
     feet: [Entity; 2],
@@ -126,6 +129,8 @@ impl Seat {
         Self {
             job: Some(job),
             to: Vec3::new(0., -DROP, SET_BACK),
+            high: HEIGHT,
+            stature: 1.,
             table: false,
             feet,
             kit: None,
@@ -149,10 +154,17 @@ impl Seat {
     fn take(&mut self, spot: &Spot) {
         let Some(seat) = spot.seat else { return };
         let far = (seat.at - spot.at).as_vec3();
-        self.to = Quat::from_rotation_y(-spot.yaw() as f32) * far;
-        self.to.y = seat.high as f32 - HEIGHT - DROP;
+        let far = Quat::from_rotation_y(-spot.yaw() as f32) * far;
+        (self.to.x, self.to.z) = (far.x, far.z);
+        self.high = seat.high as f32;
         self.table = seat.table;
         self.at = Some(spot.at.as_vec3());
+    }
+
+    /// A child has not as far down to a bench as a grown person, and a small one climbs up.
+    fn measure(&mut self, stature: f32) {
+        self.stature = stature;
+        self.to.y = self.high - 0.015 - stature * (PELVIS_CROTCH_Y - GROUND_Y);
     }
 
     pub(super) fn active(&self) -> bool {
@@ -164,24 +176,28 @@ impl Seat {
     pub(super) fn writing(&self) -> bool {
         self.paper && self.active()
     }
+    /// What they carry lies where the seat has their hands. A guest has it before them on the
+    /// table, and with a pail or a load on the shoulder nobody sits down.
+    pub(super) fn has_the_hands(&self) -> bool {
+        self.active() && (self.paper || self.job.is_none())
+    }
 
     fn weight(&self) -> f32 {
         smoothstep(0., 1., self.progress)
     }
 
+    /// In metres, whoever it is.
     pub(super) fn offset(&self) -> Vec3 {
         self.to * self.weight()
     }
 }
 
 /// A guest gets their seat when they have come to it, and gives it back once they are up: the
-/// day after somebody else can sit there. Sitting, their clothes are cut for it.
+/// day after somebody else can sit there.
 fn follow_round(
     mut commands: Commands,
     engine: NonSend<LocalEngine>,
-    assets: Option<Res<BodyAssets>>,
-    mirror: Option<Res<WorldMirror>>,
-    mut seats: Query<(Entity, &ActorId, &BodyRig, &mut Seat)>,
+    mut seats: Query<(Entity, &ActorId, &mut Seat)>,
     standing: Query<(Entity, &ActorId, &BodyRig), (With<ActorView>, Without<Seat>)>,
 ) {
     let town = engine.round().zip(engine.world());
@@ -190,52 +206,28 @@ fn follow_round(
     let mut guests: HashMap<ActorId, Spot> = guests
         .map(|(id, spot)| (actor_id_from_sim(&id), spot))
         .collect();
-    let mut dress = |id: &ActorId, rig: &BodyRig, sits: bool| {
-        let look = mirror.as_ref().and_then(|mirror| mirror.actor(id));
-        let (Some(assets), Some(look)) = (&assets, look.map(|actor| &actor.appearance)) else {
-            return;
-        };
-        let cut = match look.limp {
-            Some(cathedral_sim::gait::Limp::Peg) => figures::Tailoring::Peg,
-            _ if sits => figures::Tailoring::Seated,
-            _ => figures::Tailoring::of(look),
-        };
-        let clothes = assets.figures.body(cut, look, rig);
-        commands.entity(rig.body).try_insert(clothes);
-    };
-    let mut up = Vec::new();
-    for (root, id, rig, mut seat) in &mut seats {
+    for (root, id, mut seat) in &mut seats {
         if let Some(job) = seat.job {
             let at = town.and_then(|(round, world)| round.seated_work(world, job));
             seat.at = at.map(|at| at.as_vec3());
-            continue;
-        }
-        if let Some(spot) = guests.remove(id) {
+        } else if let Some(spot) = guests.remove(id) {
             seat.take(&spot);
-            continue;
-        }
-        seat.at = None;
-        if !seat.active() && !seat.changed {
-            dress(id, rig, false);
-            up.push(root);
-        }
-    }
-    let mut down = Vec::new();
-    if !guests.is_empty() {
-        for (root, id, rig) in &standing {
-            if let Some(spot) = guests.get(id) {
-                let mut seat = Seat::guest(rig.feet);
-                seat.take(spot);
-                dress(id, rig, true);
-                down.push((root, seat));
+        } else {
+            seat.at = None;
+            if !seat.active() && !seat.changed {
+                commands.entity(root).try_remove::<Seat>();
             }
         }
     }
-    for root in up {
-        commands.entity(root).try_remove::<Seat>();
+    if guests.is_empty() {
+        return;
     }
-    for (root, seat) in down {
-        commands.entity(root).try_insert(seat);
+    for (root, id, rig) in &standing {
+        if let Some(spot) = guests.get(id) {
+            let mut seat = Seat::guest(rig.feet);
+            seat.take(spot);
+            commands.entity(root).try_insert(seat);
+        }
     }
 }
 
@@ -273,6 +265,9 @@ fn prepare(
     });
     for (root, transform, rig, state, children, mut target, mut seat) in &mut people {
         let seat = &mut *seat;
+        if seat.job.is_none() {
+            seat.measure(state.rest.pelvis.scale.y);
+        }
         let old = seat.progress;
         let had_paper = seat.paper;
         seat.paper = seat.job == Some(Work::Letter) && paper;
@@ -283,7 +278,9 @@ fn prepare(
             && state.dance_blend < 0.01
             && state.right_arm_target(now).is_none()
             && state.offer_blend < 0.01
-            && (seat.paper || !state.carry_target && state.carry_blend < 0.01)
+            && (seat.paper
+                || seat.job.is_none() && state.carry_grip == CarryGrip::Palm
+                || !state.carry_target && state.carry_blend < 0.01)
             && !state.needle.raised()
             && state
                 .gesture
@@ -513,7 +510,7 @@ impl Seat {
         // Sweep the knees forward as the hips travel back. A little extra
         // bow over the feet brings the weight forwards when getting up.
         pose.pelvis = JointDelta {
-            translation: self.offset(),
+            translation: self.offset() / self.stature,
             ..default()
         };
         let bow = self.stroke.lean + 0.35 * (1. - w);
@@ -541,7 +538,7 @@ impl Seat {
                 rest.right_thigh,
             ),
         ] {
-            let [hip, knee, sole] = leg(self.job, i == 1, w, -self.to.y);
+            let [hip, knee, sole] = leg(self.job, i == 1, w, -self.to.y / self.stature);
             let take = smoothstep(0., 0.32, w);
             thigh.blend_over(
                 JointDelta::from_rotation(home.rotation.inverse() * Quat::from_rotation_x(hip)),
@@ -610,7 +607,7 @@ impl Seat {
 
 /// Solve the two rigid links to the ankle. Keep the foot level. Cobb's
 /// prosthesis uses the same shin pivot, with its tip vertically below it.
-/// `drop` is how far down the hips go.
+/// `drop` is how far down the hips go, to a grown person's measure.
 fn leg(job: Option<Work>, right: bool, w: f32, drop: f32) -> [f32; 3] {
     let raised = if job == Some(Work::Wax) && right {
         PROP
