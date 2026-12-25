@@ -99,14 +99,36 @@ class Inn(Works):
         self.ribbons(self.batches["flame"], f.on(0, -0.004, 0), 0.013, high * 1.25, 4, (0.3, 0.3 + pi / 2), lambda u: vec(2.4, 0.55 + 0.95 * (1 - u), 0.10 + 0.32 * (1 - u) ** 2) * (1 - u**3) * 0.9)
         self.light(f.at(0, high * 0.45, 0), 0.012, CANDLE, True)
 
-    def blaze(self, f, wide, high, count, phase=0.0):
-        """A fire on its logs, as it is at one moment."""
-        r = self.r
-        for j in range(count):
-            x = wide * (2 * (j + 0.5) / count - 1)
-            tall = high * (1 - 0.62 * abs(x / wide) ** 1.6) * r.uniform(0.62, 1.05)
-            tone = lambda u: vec(2.5, 0.22 + 1.15 * (1 - u) ** 2, 0.13 * (1 - u) ** 3) * (1 - u**4) * 0.62
-            self.ribbons(self.batches["blaze"], f.on(x, 0, r.uniform(-0.08, 0.08)), 0.115 * high / 0.6 + 0.03, tall, 7, (r.uniform(0, pi), r.uniform(0, pi)), tone, r.uniform(-0.22, 0.22))
+    def blaze(self, at, wide, high, t=1.7):
+        """A fire on its logs as it is at one moment. `blaze` in src/city/hungry_ox/fire.rs is the same, line by line."""
+        m, rows, count = self.batches["blaze"], 7, max(5, round(wide * 26))
+        side = lambda a: vec(cos(a), 0, -sin(a))
+        for i in range(count):
+            own = i * 2.4
+            phase = t * (6.3 + 0.9 * sin(own)) + own * 3.1
+            part, broad, strong = (0.74, 1.9, 0.42) if i % 3 == 1 else (1.0, 1.15, 0.80)
+            along = 2 * (i + 0.5) / count - 1 + 0.10 * sin(own * 5.1)
+            leap = 0.80 + 0.16 * sin(phase) + 0.09 * sin(phase * 2.3 + own)
+            tall = high * part * (1 - 0.62 * min(1.0, abs(along)) ** 1.6) * leap
+            root = at + vec(along * wide, 0, 0.16 * wide * sin(own * 1.7))
+            lean = side(own) * 0.20 * tall * sin(phase * 0.6)
+            for turn in (own, own + pi / 2):
+                across, first = side(turn), len(m.p)
+                for row in range(rows + 1):
+                    u = row / rows
+                    middle = root + UP * tall * u + lean * u * u + across * 0.05 * tall * u * sin(phase * 1.3 - u * 5)
+                    belly = 0.62 + 0.38 * sin(pi * min(1.0, u * 1.7))
+                    half = across * (0.115 * high / 0.6 + 0.03) * broad * max(0.0, 1 - u * u) ** 0.8 * belly
+                    much = (1 - u**4) * strong
+                    for p, c in ((middle - half, vec(0, 0, 0)), (middle, vec(2.5, 0.22 + 1.15 * (1 - u) ** 2, 0.13 * (1 - u) ** 3) * much), (middle + half, vec(0, 0, 0))):
+                        m.p.append(p)
+                        m.n.append(UP)
+                        m.uv.append(np.zeros(2))
+                        m.c.append(c)
+                for row in range(rows):
+                    for s in (0, 1):
+                        a = first + row * 3 + s
+                        m.i += [(a, a + 1, a + 4), (a, a + 4, a + 3)]
 
     def dip(self, f, high=0.10, r=0.016, lit=True):
         """A tallow dip in its dish, in a pool of its own fat."""

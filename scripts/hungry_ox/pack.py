@@ -107,7 +107,7 @@ def main():
             count[1] += len(a["i"])
         for name, picture in PICTURE.items():
             a = {k: room[f"{name}_{k}"] for k in ("p", "n", "uv", "c", "d", "i")}
-            seen = (curve(a["d"] * picture * NOON).max(1) * 255 > 3)[a["i"]].any(1)
+            seen = (curve(a["d"] * picture * NOON).max(1) * 255 > 5)[a["i"]].any(1)
             a = some(a, seen)
             parts.append(batch("+" + name, a["p"] + up, a["n"], a["uv"], fine(a["d"]), a["i"]))
             count[2] += len(a["p"])

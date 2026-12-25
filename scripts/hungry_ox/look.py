@@ -132,10 +132,12 @@ for b in plan["buildings"]:
     house(b)
 # The Cut: ten metres of beaten earth between two kerbs, with flags to either side of it. In the city that climbs it lies
 # over the yard of the inn, behind a wall with a rail on it. As src/city/mod.rs and terrain/walls.tsv have them.
-def strip(x0, x1, y, kind, tint, z0=-372, z1=-262):
+def strip(x0, x1, y, kind, tint, z0=-372, z1=-262, foot=None):
     xs, zs = line(x0, x1, 1.0), line(z0, z1, 1.0)
     gx, gz = np.meshgrid(xs, zs, indexing="ij")
-    p = np.stack([gx - PLACE[0], ground(gx, gz) - BASE + y, gz - PLACE[1]], -1).reshape(-1, 3)
+    # From `foot` the bank comes up over 2.66 m.
+    up = y if foot is None else y * np.clip((gx - foot) / 2.66, 0, 1) + 0.01
+    p = np.stack([gx - PLACE[0], ground(gx, gz) - BASE + up, gz - PLACE[1]], -1).reshape(-1, 3)
     i = [q for a in range(len(xs) - 1) for b in range(len(zs) - 1) for k in [a * len(zs) + b] for q in ((k, k + 1, k + len(zs)), (k + len(zs), k + 1, k + len(zs) + 1))]
     mesh("street", p, None, np.stack([gx, gz], -1).reshape(-1, 2) / 4, np.tile(np.array(tint, float), (len(p), 1)), np.array(i), city[kind])
 
@@ -148,6 +150,7 @@ if grid is None:
         z0, z1 = -372 - PLACE[1], -262 - PLACE[1]
         mesh("kerb", np.array([(x - PLACE[0], -0.05, z0), (x - PLACE[0], -0.05, z1), (x - PLACE[0], 0.28, z1), (x - PLACE[0], 0.28, z0)]), None, np.array([(0, 0), (30, 0), (30, 0.1), (0, 0.1)], float), np.full((4, 3), 1.0), np.array([(0, 1, 2), (0, 2, 3)]), city["limestone"])
 else:
+    strip(-225.2, -220.4, 0.25, "paving", (0.8, 0.72, 0.62), foot=-225.2)
     a, b = np.array([-221.56, -302.06]), np.array([-219.0, -336.0])
     n = 34
     at = [a + (b - a) * j / n for j in range(n + 1)]

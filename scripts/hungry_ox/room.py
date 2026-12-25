@@ -236,8 +236,8 @@ def hearth(k):
     for x in (-0.45, 0.45):
         k.pole(f.at(x, foot, mid - 0.34), f.at(x, foot + 0.46, mid - 0.34), 0.020, IRON, k.iron, 6, 0.8)
         k.pole(f.at(x, foot + 0.12, mid - 0.34), f.at(x, foot + 0.12, mid + 0.3), 0.017, IRON, k.iron, 5, 1.0)
-    k.fires.append((f.at(0, foot + 0.16, mid), 0.50, 0.62))
-    k.blaze(f.on(0, foot + 0.16, mid), 0.50, 0.62, 9)
+    k.fires.append((f.at(0, foot + 0.15, mid), 0.48, 0.74))
+    k.blaze(*k.fires[-1])
     k.light(f.at(0, foot + 0.45, mid - 0.14), 0.26, 2_700_000, True)
     # A crane with a kettle on its hook.
     k.pole(f.at(-0.84, foot, z0 + 0.35), f.at(-0.84, top - 0.12, z0 + 0.35), 0.024, IRON, k.iron, 6, 1.0)
@@ -360,7 +360,7 @@ def furniture(k):
     b = f.on(15.45, 0, 4.42, turn=7)
     k.long_table(b, 1.95, 0.86, planks=3)
     k.stool(b.on(-0.62, 0, -0.76))
-    k.stool(b.on(0.5, 0, 0.74))
+    k.stool(b.on(-1.24, 0, 0.14))
     c = f.on(13.3, 0, 6.15, turn=-6)
     k.long_table(c, 1.9, 0.80)
     k.bench(c.on(0, 0, 0.64), 1.8)
@@ -426,7 +426,7 @@ def furniture(k):
     k.pole(p.at(0.1, 0.62, 0.0), p.at(0.34, 1.12, -0.1), 0.014, WORN * 0.7, n=6)
     k.fire(p, 0.42, 0.42, 0.05, 9)
     k.fires.append((p.at(0, 0.03, 0), 0.17, 0.27))
-    k.blaze(p.on(0, 0.03, 0), 0.17, 0.27, 4)
+    k.blaze(*k.fires[-1], t=2.9)
     k.light(p.at(0, 0.16, 0), 0.10, 300_000, True)
     k.drum(p, 0.36, (0, 0.78))
 
@@ -565,10 +565,11 @@ def threshold(k, drop, ground):
     """Before the door to the Cut: pale flags, worn hollow, that hold what is left of the day, and a lantern high on
     the wall. The yard lies a step over the floor in the city that climbs. `ground` tells how high it lies."""
     f, r = HOUSE, k.r
-    far = 24.3 if drop else 21.45
-    rows = 16
+    # From there on the flags of the Cut lie, on a bank of their own.
+    far = 21.32
+    rows = 12
     for j in range(rows):
-        z0, z1 = (3.7 + 6.1 * (j + e) / rows for e in (0, 1))
+        z0, z1 = (3.7 + 4.8 * (j + e) / rows for e in (0, 1))
         cuts = [20.03]
         while cuts[-1] < far - 0.3:
             cuts.append(min(far, cuts[-1] + r.uniform(0.38, 0.95)))

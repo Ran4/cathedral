@@ -38,6 +38,7 @@ use bevy::{
 
 pub(super) const HOUSE: &str = "named_hungry_ox";
 /// Where the house may be open now: anywhere in its plan (`carved.rs`).
+#[cfg(test)]
 pub(super) const OPEN: [[f32; 4]; 1] = [[-248.7, -353.5, -226.3, -323.7]];
 
 /// The first corner of the plan, the way along the front, and the way into the house.
@@ -212,7 +213,8 @@ fn across(along: f32) -> f32 {
 /// Is this in the room or the passage? The height is over the street.
 pub(crate) fn within(at: Vec3) -> bool {
     let plan = own(at.xz());
-    // The soil under the house lies up to a metre lower than its floor.
+    // The height of the land goes on under the house, from a hand under the floor of the room to
+    // a foot over that of the passage.
     at.y < 4.8 && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
 }
 
@@ -306,6 +308,8 @@ pub(super) fn furnish(
             } else {
                 AlphaMode::Opaque
             },
+            // The haze would be laid on once more with every layer, where it is black too.
+            fog_enabled: !(sky || name == "flame"),
             // The light of the sky lies on the same faces.
             depth_bias: if sky { 1.0 } else { 0.0 },
             double_sided: thin,
@@ -348,7 +352,8 @@ pub(super) fn furnish(
 }
 
 /// How wide the widest of the holes stands to an eye out here, as an angle. The eye is along the
-/// front and into the house. Within the plan, and over it, all of the room counts as seen.
+/// front and into the house. Within the plan, and over it, all of the room counts as seen. The
+/// house over the way hides the front and the warehouse the bays, but from the lane itself.
 fn glimpse(eye: Vec2) -> f32 {
     if eye.cmpge(Vec2::ZERO).all() && eye.cmple(SIZE).all() {
         return std::f32::consts::PI;
@@ -359,7 +364,12 @@ fn glimpse(eye: Vec2) -> f32 {
             1 => (eye.x - SIZE.x, eye.y),
             _ => (eye.y - SIZE.y, SIZE.x - eye.x),
         };
-        if out <= 0.0 {
+        let hidden = match hole.edge {
+            0 => out > 8.0,
+            1 => out > 60.0,
+            _ => out > 4.0 && eye.x < 20.8,
+        };
+        if out <= 0.0 || hidden {
             return 0.0;
         }
         // The edges of the wall within, seen against the plane of the front.
@@ -398,7 +408,8 @@ const SHADE: f32 = 0.40 / 8_558.0;
 /// The same for what the street throws in while the sun is on it.
 const THROWN_IN: LinearRgba = LinearRgba::rgb(1.25, 1.15, 0.98);
 
-/// The light of the sky and the street on a wall just outside.
+/// The light of the sky and the street on a wall just outside. The shade of the day is a little
+/// deeper once one is in the room (`is_in_deep_shade`), as for an eye that grows used to it.
 fn sky(ambient: &GlobalAmbientLight, sun: f32) -> LinearRgba {
     let shade = ambient.color.to_linear() * (ambient.brightness * SHADE);
     (shade + THROWN_IN * sun).with_alpha(1.0)

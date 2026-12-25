@@ -120,6 +120,8 @@ of the Slip behåller sina platser under oxen.
 * **Golvet.** I den klättrande staden ligger rummet 0,60 m över husets golv, och gången har fyra steg på 0,15. Marken under huset
   ligger en meter lägre, så utan en rad i `HOUSES` i `src/ground.rs` sjunker folk genom golvet. Raden tar i dag bara raka
   lådor och huset är vridet 5°. Den behöver en vriden låda, och en till för gången.
+* **Invånarna.** Platsgruppen `rp_named_hungry_ox_e1_c0` (fem platser, bara med extra invånare) har krogen som hem. Oxdörren är
+  ingen hemdörr längre, så de står kvar ute om natten. Vid bakningen får de ett annat hem.
 * **Att sitta.** Bara de åtta i `round/seated.rs` kan sitta i dag. Det behövs en form som gäller en plats och inte en person.
 * **Platsen "The Hungry Ox"** ligger kvar vid nod 530, så att köp, skydd och vägar dit inte flyttar. Skyddet `hungry_ox_hearth`
   räknar 12 platser och ska räkna rummet också.

@@ -43,6 +43,8 @@ pub(super) fn light(
         MeshMaterial3d(palette.add(StandardMaterial {
             unlit: true,
             alpha_mode: AlphaMode::Add,
+            // The haze would be laid on with every ribbon, where it is black too.
+            fog_enabled: false,
             double_sided: true,
             cull_mode: None,
             ..default()
@@ -73,9 +75,9 @@ pub(super) fn burn(
 }
 
 /// The colour of a spine, from the root up. It gives out before the tip.
-fn spine(u: f32) -> [f32; 4] {
+fn spine(u: f32, strong: f32) -> [f32; 4] {
     let left = 1.0 - u;
-    let much = (1.0 - u.powi(4)) * 0.62;
+    let much = (1.0 - u.powi(4)) * strong;
     [
         2.5 * much,
         (0.22 + 1.15 * left * left) * much,
@@ -84,44 +86,60 @@ fn spine(u: f32) -> [f32; 4] {
     ]
 }
 
-/// All the tongues of one fire at the time `t`, in seconds.
+/// All the tongues of one fire at the time `t`, in seconds. `Inn.blaze` is the same, line by line.
 fn blaze(batch: &mut BatchScratch, hearth: &Hearth, t: f32) {
     let &Hearth { at, wide, high } = hearth;
-    let count = (wide * 18.0).round().max(4.0) as usize;
+    let count = (wide * 26.0).round().max(5.0) as usize;
     for i in 0..count {
         let own = i as f32 * 2.4;
         let phase = t * (6.3 + 0.9 * own.sin()) + own * 3.1;
+        // Behind the bright tongues stand broad and dim ones, that make a body of them.
+        let (tall, broad, strong) = if i % 3 == 1 {
+            (0.74, 1.9, 0.42)
+        } else {
+            (1.0, 1.15, 0.80)
+        };
         // The highest are in the middle, and each leaps in its own time.
-        let along = 2.0 * (i as f32 + 0.5) / count as f32 - 1.0;
+        let along = 2.0 * (i as f32 + 0.5) / count as f32 - 1.0 + 0.10 * (own * 5.1).sin();
         let leap = 0.80 + 0.16 * phase.sin() + 0.09 * (phase * 2.3 + own).sin();
-        let tall = high * (1.0 - 0.62 * along.abs().powf(1.6)) * leap;
-        let deep = 0.16 * wide * (own * 1.7).sin();
-        let root = at + vec3(along * wide, 0.0, deep);
+        let tall = high * tall * (1.0 - 0.62 * along.abs().min(1.0).powf(1.6)) * leap;
+        let root = at + vec3(along * wide, 0.0, 0.16 * wide * (own * 1.7).sin());
         let lean = Quat::from_rotation_y(own) * Vec3::X * (0.20 * tall * (phase * 0.6).sin());
         for turn in [own, own + FRAC_PI_2] {
-            let across = Quat::from_rotation_y(turn % TAU) * Vec3::X;
-            ribbon(
-                batch,
+            let tongue = Tongue {
                 root,
-                across,
+                across: Quat::from_rotation_y(turn % TAU) * Vec3::X,
                 lean,
                 tall,
-                0.115 * high / 0.6 + 0.03,
+                wide: (0.115 * high / 0.6 + 0.03) * broad,
+                strong,
                 phase,
-            );
+            };
+            ribbon(batch, &tongue);
         }
     }
 }
 
-fn ribbon(
-    batch: &mut BatchScratch,
+struct Tongue {
     root: Vec3,
     across: Vec3,
     lean: Vec3,
     tall: f32,
     wide: f32,
+    strong: f32,
     phase: f32,
-) {
+}
+
+fn ribbon(batch: &mut BatchScratch, tongue: &Tongue) {
+    let &Tongue {
+        root,
+        across,
+        lean,
+        tall,
+        wide,
+        strong,
+        phase,
+    } = tongue;
     let first = batch.positions.len() as u32;
     for row in 0..=ROWS {
         let u = row as f32 / ROWS as f32;
@@ -131,7 +149,7 @@ fn ribbon(
         let half = across * (wide * (1.0 - u * u).max(0.0).powf(0.8) * belly);
         for (at, colour) in [
             (middle - half, [0.0, 0.0, 0.0, 1.0]),
-            (middle, spine(u)),
+            (middle, spine(u, strong)),
             (middle + half, [0.0, 0.0, 0.0, 1.0]),
         ] {
             batch.positions.push(at.to_array());
@@ -155,7 +173,7 @@ mod tests {
     use super::*;
 
     /// The edges and the tips of the flames are nothing, whenever one looks, and all of a fire
-    /// stays under the timber of the hearth and off the pot.
+    /// stays within the cheeks of the hearth, under its timber and off the pot.
     #[test]
     fn no_flame_has_an_edge() {
         let hearths: Vec<Hearth> = told("fire")
@@ -181,7 +199,7 @@ mod tests {
                 for at in &batch.positions {
                     let off = Vec3::from(*at) - hearth.at;
                     assert!((-0.01..hearth.high * 1.1).contains(&off.y), "{off}");
-                    assert!(off.xz().length() < hearth.wide + 0.25, "{off}");
+                    assert!(off.xz().length() < hearth.wide + 0.40, "{off}");
                 }
                 let last = batch.positions.len() as u32;
                 assert!(batch.indices.iter().all(|&i| i < last));

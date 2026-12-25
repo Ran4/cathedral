@@ -307,6 +307,13 @@ fn whatever_is_drawn_stands_in_its_solid() {
                 continue;
             }
             let at = CORNER + vec2(x, z);
+            // The pegs, the cloaks on them and the brackets of the candles stand out from the walls.
+            let part = [ROOM, PASSAGE]
+                .into_iter()
+                .find(|part| part.contains(own(at)));
+            if y > 0.6 && part.is_some_and(|part| !part.inflate(-0.30).contains(own(at))) {
+                continue;
+            }
             let cell = ((at - FROM) / STEP).floor().as_ivec2();
             let met = (-near..=near)
                 .flat_map(|i| (-near..=near).map(move |j| cell + ivec2(i, j)))
@@ -452,6 +459,9 @@ fn the_room_is_drawn_for_those_who_can_see_it() {
         (-30.0, 20.0),
         (-30.0, 27.9),
         (-60.0, -0.3),
+        // Behind the house over the way, and behind the warehouse.
+        (12.0, -20.0),
+        (12.0, 40.0),
         // On the other side of the city.
         (300.0, 150.0),
         (60.0, -500.0),
