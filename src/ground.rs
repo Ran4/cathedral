@@ -75,13 +75,20 @@ struct Hill {
     stairs: Vec<(Rect, &'static Stair)>,
     /// The rows of stone beside them, in the same way.
     shoulders: Vec<(Rect, &'static Shoulder)>,
-    floors: [Floor; HOUSES.len()],
+    floors: [Floor; HOUSES.len() + OX_FLOORS.len()],
 }
 
-/// The level floor of a house, whatever the ground does under it.
+/// The floor of a house, whatever the ground does under it.
+#[derive(Clone, Copy)]
 struct Floor {
-    plan: Rect,
-    y: f32,
+    /// A corner of the plan and the way along one side, and how far the floor goes that way
+    /// and square to it.
+    corner: Vec2,
+    along: Vec2,
+    size: Vec2,
+    /// How high it is at that side and at the one across from it. Where the two differ there
+    /// are steps between, and those are a slope to a body, as every stair is.
+    y: [f32; 2],
     /// The room is as low as the street outside. Otherwise only who is up in the
     /// house stands on its floor.
     low: bool,
@@ -96,6 +103,17 @@ const HOUSES: [([f32; 4], [f32; 2], bool); 3] = [
     ([-196.3, 25.9, -179.5, 46.6], [-198.2, 35.0], false),
     // The dev building with its stair and gallery, by the foot of the stair.
     ([171.5, -462.0, 184.5, -452.5], [171.0, -453.3], false),
+];
+
+/// The Hungry Ox stands askew, and its floors are level with nothing outside. They count along
+/// its front and into it, from the corner by the lane of the painted ox.
+const OX: ([f32; 2], [f32; 2]) = ([-248.682_13, -351.675_17], [0.996_194_7, -0.087_155_74]);
+/// From where to where along the front and into the house, and how high at either end: the
+/// passage, its four steps, and the room with the walls that one goes in through.
+const OX_FLOORS: [([f32; 4], [f32; 2]); 3] = [
+    ([9.06, 0.0, 10.92, 16.35], [4.757, 4.757]),
+    ([9.06, 16.35, 10.92, 17.55], [4.757, 5.357]),
+    ([8.90, 17.55, 20.0, 28.0], [5.357, 5.357]),
 ];
 
 impl Ground {
@@ -118,11 +136,23 @@ impl Ground {
 
     /// The city of the terraces, with its stairs, on these streets.
     pub fn on(street: impl Fn(Vec2) -> f32 + Send + Sync + 'static) -> Self {
-        let floors = HOUSES.map(|([x0, z0, x1, z1], door, low)| Floor {
-            plan: Rect::new(x0, z0, x1, z1),
-            y: street(door.into()),
+        let houses = HOUSES.map(|([x0, z0, x1, z1], door, low)| Floor {
+            corner: vec2(x0, z0),
+            along: Vec2::X,
+            size: vec2(x1 - x0, z1 - z0),
+            y: [street(door.into()); 2],
             low,
         });
+        let (corner, along) = (Vec2::from(OX.0), Vec2::from(OX.1));
+        let ox = OX_FLOORS.map(|([u0, v0, u1, v1], y)| Floor {
+            corner: corner + along * u0 + along.perp() * v0,
+            along,
+            size: vec2(u1 - u0, v1 - v0),
+            y,
+            low: true,
+        });
+        let mut floors = houses.into_iter().chain(ox);
+        let floors = std::array::from_fn(|_| floors.next().expect("as many as there are"));
         let around = |outline: [[f64; 2]; 4]| {
             let [a, b, c, d] = outline.map(|p| DVec2::from(p).as_vec2());
             let plan = Rect::from_corners(a, b).union(Rect::from_corners(c, d));
@@ -144,7 +174,7 @@ impl Ground {
     /// `CutMarginProfile`'s to add.
     pub fn y(&self, plan: Vec2) -> f32 {
         self.0.as_ref().map_or(0.0, |hill| match hill.floor(plan) {
-            Some(floor) if floor.low => floor.y,
+            Some(floor) if floor.low => floor.y(plan),
             _ => hill.walk(plan),
         })
     }
@@ -171,9 +201,11 @@ impl Ground {
         let plan = at.as_vec3().xz();
         let street = || f64::from(hill.walk(plan));
         let y = match hill.floor(plan) {
-            Some(floor) if floor.low => at.y + f64::from(floor.y),
+            Some(floor) if floor.low => at.y + f64::from(floor.y(plan)),
             // The lowest treads of a stair can lie under the street that they meet.
-            Some(floor) if off_plane(at) => (at.y + f64::from(floor.y)).max(street() + WALK_Y),
+            Some(floor) if off_plane(at) => {
+                (at.y + f64::from(floor.y(plan))).max(street() + WALK_Y)
+            }
             _ => at.y + street(),
         };
         SimVec3 { y, ..at }
@@ -197,8 +229,8 @@ impl Ground {
             y: at.y - f64::from(y),
             ..at
         };
-        match hill.floor(plan) {
-            Some(floor) if floor.low || off_plane(over(floor.y)) => over(floor.y),
+        match hill.floor(plan).map(|floor| (floor.low, floor.y(plan))) {
+            Some((low, y)) if low || off_plane(over(y)) => over(y),
             // Who climbs a stair is up to a step and a half off its slope, and is in the
             // street all the same. So is who stands on the stones beside it.
             _ => match hill.stone(plan) {
@@ -296,9 +328,26 @@ impl Deref for Land<'_> {
     }
 }
 
+impl Floor {
+    /// How far a point is along the first side, and square to it.
+    fn local(&self, plan: Vec2) -> Vec2 {
+        let from = plan - self.corner;
+        vec2(from.dot(self.along), from.dot(self.along.perp()))
+    }
+
+    fn holds(&self, plan: Vec2) -> bool {
+        Rect::from_corners(Vec2::ZERO, self.size).contains(self.local(plan))
+    }
+
+    fn y(&self, plan: Vec2) -> f32 {
+        let [near, far] = self.y;
+        near + (far - near) * self.local(plan).y / self.size.y
+    }
+}
+
 impl Hill {
     fn floor(&self, plan: Vec2) -> Option<&Floor> {
-        self.floors.iter().find(|floor| floor.plan.contains(plan))
+        self.floors.iter().find(|floor| floor.holds(plan))
     }
 
     /// The stair at a point. A landing reaches a little farther than its own edge, over
@@ -624,6 +673,48 @@ mod tests {
         let (half, most) = (off[off.len() / 2], off[off.len() - 1]);
         println!("LIV_FEET nodes={} median={half:?} most={most:?}", off.len());
         assert!(half.0 < 0.02, "{half:?}");
+    }
+
+    /// Along the passage of the Hungry Ox, up its steps and out through a bay to the lane. The
+    /// land under the house rises evenly, and is a quarter of a metre over the passage.
+    #[test]
+    fn whoever_goes_through_the_hungry_ox_keeps_to_its_floors() {
+        let view = crate::city::terrain_trial::View::terraces();
+        let ground = Ground::on(view.feet());
+        let lift = view.town_lift("named_hungry_ox");
+        let (corner, along) = (Vec2::from(OX.0), Vec2::from(OX.1));
+        let at = |u: f32, v: f32| corner + along * u + along.perp() * v;
+        for (v, over) in [
+            (1.0, 0.0),
+            (16.0, 0.0),
+            (17.6, 0.6),
+            (22.0, 0.6),
+            (27.9, 0.6),
+        ] {
+            let y = ground.y(at(10.0, v));
+            assert!((y - lift - over).abs() < 0.005, "{y:.3} at {v}, {lift:.3}");
+        }
+        // Without its rows people would walk on the land.
+        let land = (view.feet())(at(10.0, 10.0));
+        assert!(land - lift > 0.2, "{land:.3}");
+        // In through the ox door and out through the bay that is farthest in, and from the
+        // room out to the Cut.
+        let passage = (-29..=220).map(|v| at(10.0, v as f32 * 0.1));
+        let room = (220..=290).map(|v| at(12.3, v as f32 * 0.1));
+        let way: Vec<f32> = passage.chain(room).map(|p| ground.y(p)).collect();
+        let steps = way.windows(2).map(|y| (y[1] - y[0]).abs());
+        let worst = steps.fold(0.0, f32::max);
+        let door = (ground.y(at(19.9, 22.25)) - ground.y(at(20.1, 22.25))).abs();
+        println!("LIV_OX lift={lift:.3} worst={worst:.3} door={door:.3}");
+        assert!(worst < 0.2 && door < 0.2, "{worst:.3} {door:.3}");
+        // The sim stays level, and the way back is the same.
+        for (u, v) in [(10.0, 5.0), (10.0, 17.0), (14.0, 22.0)] {
+            let p = at(u, v);
+            let level = self::at(p.x.into(), WALK_Y, p.y.into());
+            let drawn = ground.raise(level);
+            assert!((drawn.y - WALK_Y - f64::from(ground.y(p))).abs() < 1e-5);
+            assert!((ground.lower(drawn).y - WALK_Y).abs() < 1e-5);
+        }
     }
 
     /// The land has an edge, and the mill stands beyond it.

@@ -218,7 +218,8 @@ Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 ## The Hungry Ox och Draper's Reach: svar på deras önskemål
 
 * **The Hungry Ox behöver inga egna noder.** Alla 29 sittplatser och nio provade punkter i rummet nås från gatunoderna i båda
-  städerna, omkring 15 m som mest. Längsta klivet från gångbar mark till en sits är 1,6 m, till bänken i gången.
+  städerna, omkring 16 m som mest. Oftast står man drygt en halvmeter bakom sin plats. Längsta klivet är 1,7 m, till väggbänkens
+  mitt. *Omräknat 2026-12-25: den första räkningen hade platserna två meter fel.*
 * **Hallarna** får vägar i `WAYS` om genomfart under taken önskas. I den platta staden blir det en stor genväg: där slutar en
   gata 2 m från nästa, och det är 420 m att gå runt hall 3. Den klättrande staden lagar sådana luckor i sin bakning.
 
