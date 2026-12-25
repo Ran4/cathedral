@@ -139,8 +139,9 @@ class Works(Kit):
                         continue
                 m.face([w.at(x, y, z) for x, y in q], w.z, [(x, -y) for x, y in q], tones=[tone(x, y) for x, y in q])
 
-    def window(self, w, x0, x1, y0, y1, lit=False, deep=0.10, shutters=False, base=OAK, lead=True):
-        """A casement in its frame. Some have a candle behind them in the evening."""
+    def window(self, w, x0, x1, y0, y1, lit=False, deep=0.10, shutters=False, base=OAK, lead=True, behind=0.0):
+        """A casement in its frame. Some have a candle behind them in the evening. The sides of the hole lie so far
+        `behind` the faces of the frame, where a wall has sides of its own to show."""
         r = self.r
         b = 0.085
         for a, c in (((x0 - b / 2, y0), (x0 - b / 2, y1)), ((x1 + b / 2, y0), (x1 + b / 2, y1))):
@@ -150,7 +151,8 @@ class Works(Kit):
         m = self.lit if lit else self.pane
         self.tint(m, (1, 1, 1), 0.10)
         m.quad(w.at(x0, y0, -deep), w.at(x1, y0, -deep), w.at(x1, y1, -deep), w.at(x0, y1, -deep), normal=w.z)
-        for a, c, way in (((x0, y0), (x0, y1), w.x), ((x1, y0), (x1, y1), -w.x), ((x0, y0), (x1, y0), w.y), ((x0, y1), (x1, y1), -w.y)):
+        e = behind
+        for a, c, way in (((x0 - e, y0), (x0 - e, y1), w.x), ((x1 + e, y0), (x1 + e, y1), -w.x), ((x0, y0 - e), (x1, y0 - e), w.y), ((x0, y1 + e), (x1, y1 + e), -w.y)):
             self.tint(self.oak, base * 0.7, 0.05)
             self.oak.quad(w.at(*a, -deep), w.at(*c, -deep), w.at(*c, 0.0), w.at(*a, 0.0), normal=way)
         parts = max(1, round((x1 - x0) / 0.5))

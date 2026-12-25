@@ -95,6 +95,30 @@ class Inn(Works):
                         m.i += [(first, first + 1, first + 2), (first, first + 2, first + 3)]
                 old = new
 
+    def fire(self, f, wide, deep, high=0.16, n=26):
+        """The embers of the Wickmarket, each red at its foot and grey with ash on its head. They have no flames of
+        their own, for `blaze` has those."""
+        m = self.glow
+        corner, face = len(m.p), len(m.i)
+        super().fire(f, wide, deep, high, n)
+        whole = {}
+        for k in range(corner, len(m.p)):
+            whole.setdefault(id(m.c[k]), []).append(k)
+        flames = [k for them in whole.values() for k in them if tuple(m.c[k]) == (1.0, 0.75, 0.45)]
+        if flames:
+            m.i[face:] = [t for t in m.i[face:] if t[0] < flames[0]]
+            for them in (m.p, m.n, m.uv, m.c):
+                del them[flames[0]:]
+        for them in whole.values():
+            if them[0] >= len(m.p):
+                continue
+            up = np.array([(m.p[k] - f.o) @ f.y for k in them])
+            up = (up - up.min()) / max(up.max() - up.min(), 1e-6)
+            hot = m.c[them[0]][1]
+            for k, t in zip(them, up):
+                # At the foot, where the air comes in, and then less and less.
+                m.c[k] = vec(0.75, 0.20, 0.06) * hot * (1 - t) ** 2 + vec(0.16, 0.035, 0.008) * hot * 4 * t * (1 - t) + vec(0.020, 0.014, 0.022) * t
+
     def flame(self, f, high=0.055):
         self.ribbons(self.batches["flame"], f.on(0, -0.004, 0), 0.013, high * 1.25, 4, (0.3, 0.3 + pi / 2), lambda u: vec(2.4, 0.55 + 0.95 * (1 - u), 0.10 + 0.32 * (1 - u) ** 2) * (1 - u**3) * 0.9)
         self.light(f.at(0, high * 0.45, 0), 0.012, CANDLE, True)
@@ -193,7 +217,9 @@ class Inn(Works):
                     n = (k + 1) % 4
                     way = f.way((q[k][0] + q[n][0]) / 2 - (a + b) / 2, 0.12, (q[k][1] + q[n][1]) / 2 - (z0 + z1) / 2)
                     m.face([f.at(q[k][0], low - 0.012, q[k][1]), f.at(q[n][0], low - 0.012, q[n][1]), f.at(i[n][0], low, i[n][1]), f.at(i[k][0], low, i[k][1])], UP + 0.4 * unit(way), [q[k], q[n], i[n], i[k]])
-        self.tint(m, base * 0.25, 0.02)
+        # The joints are black. That needs no light in many corners, so it is not of stone.
+        m = self.clay
+        self.tint(m, base * 0.1, 0.02)
         m.face([f.at(u, y - 0.024, v) for u, v in ((x[0], z[0]), (x[1], z[0]), (x[1], z[1]), (x[0], z[1]))], UP, [(0, 0), (1, 0), (1, 1), (0, 1)])
 
     def rushes(self, f, x, z, count, y=0.004):

@@ -265,7 +265,13 @@ fn aperture_centres(app: &mut App) -> Vec<Vec3> {
             }
         }
     }
-    assert!(indices[1..].iter().all(|&count| count == [6, 30]));
+    // Behind the last ones there is a real room (`hungry_ox.rs`).
+    let late = &candles.layout.late;
+    for (slot, &count) in indices.iter().enumerate().skip(1) {
+        let shell = if late.contains(&slot) { 0 } else { 30 };
+        assert_eq!(count, [6, shell], "{slot}");
+    }
+    assert_eq!(late[..], [indices.len() - 2, indices.len() - 1]);
     centres
 }
 
@@ -468,6 +474,55 @@ fn lights(app: &App) -> &Candles {
     app.world().resource::<Candles>()
 }
 
+/// The light of every window but those that are always lit.
+fn homes(candles: &Candles) -> &[f32] {
+    &candles.samples[1..candles.samples.len() - candles.layout.late.len()]
+}
+
+/// The Hungry Ox shows no light by day. As it gets dark both its windows shine, until the morning,
+/// and throw their light on the street.
+#[test]
+fn the_windows_of_the_inn_shine_all_night() {
+    let [mut glass, mut frames] = [MeshData::default(), MeshData::default()];
+    crate::city::hungry_ox::glaze(&mut glass, &mut frames, None, [1.0; 3]);
+    let mut layout = Layout::default();
+    layout.keep_lit(&glass);
+    assert_eq!(layout.late, [1, 2]);
+    let mut candles = Candles {
+        samples: vec![0.0; layout.panes + 1],
+        layout,
+        lit: Vec::new(),
+        households: Vec::new(),
+        clerks: Vec::new(),
+        census: None,
+        buffer: Handle::default(),
+        last: None,
+    };
+    let clock = cathedral_sim::WorldClock::new(86_400.0, Office::HighWick, 2, 0.05);
+    for (hour, lit) in [
+        (12.0, 0.0),
+        (16.9, 0.0),
+        (20.0, LATE),
+        (23.5, LATE),
+        (28.0, LATE),
+        (31.0, 0.0),
+    ] {
+        let now = (hour - 12.0) * 3_600.0;
+        candles.project(
+            None,
+            false,
+            Some(&WorldClockState {
+                present: true,
+                fraction: clock.at(now).fraction,
+                brightness: clock.brightness(now),
+                ..default()
+            }),
+        );
+        assert_eq!(candles.samples[1..], [lit; 2], "{hour}");
+        assert_eq!(candles.lit.len(), if lit > 0.0 { 2 } else { 0 }, "{hour}");
+    }
+}
+
 // Extraction takes the bytes. A new light has to reach the *existing*
 // material buffer after that, including on the very first change.
 fn take_upload(app: &mut App, buffer: &Handle<ShaderBuffer>) -> Vec<u8> {
@@ -601,7 +656,7 @@ fn fabric_way_on_the_shipped_clock() {
                     .collect::<Vec<_>>();
                 assert!(occupied.iter().all(|&i| candles.samples[i] > 0.));
                 assert_eq!(
-                    candles.samples[1..].iter().filter(|&&s| s > 0.).count(),
+                    homes(candles).iter().filter(|&&s| s > 0.).count(),
                     occupied.len()
                 );
                 // Somebody lives in ten of the 26 houses with a front over the Cut, and somebody
@@ -645,7 +700,7 @@ fn fabric_way_on_the_shipped_clock() {
             1594 => {
                 assert_eq!(clock.brightness, 0.05);
                 assert!(candles.samples[0] < 0.003);
-                assert!(candles.samples[1..].iter().all(|&s| s == 0.));
+                assert!(homes(candles).iter().all(|&s| s == 0.));
                 take_upload(&mut app, &buffer);
             }
             _ => {}
