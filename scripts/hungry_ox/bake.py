@@ -382,7 +382,7 @@ def calm(a, light):
     i = same[a["i"][a["leaf"]].astype(int)]
     e = np.concatenate([i[:, (0, 1)], i[:, (1, 2)], i[:, (2, 0)]])
     e = np.concatenate([e, e[:, ::-1]])
-    for _ in range(2):
+    for _ in range(3):
         for part in (slice(0, 3), slice(3, 4), slice(4, 5)):
             v = got[:, part].sum(1)
             near = np.abs(v[e[:, 0]] - v[e[:, 1]]) < 0.22 * np.maximum(v[e[:, 0]], v[e[:, 1]]) + 0.004

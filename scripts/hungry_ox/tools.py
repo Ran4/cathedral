@@ -109,7 +109,7 @@ class Inn(Works):
             del m.i[face:]
             m.brush, m.shift = brush, shift
 
-    def knee(self, a, b, base, wide=0.17, high=0.2, bow=0.16, up=UP, parts=3, n=5):
+    def knee(self, a, b, base, wide=0.17, high=0.2, bow=0.16, up=UP, parts=3):
         """A strut that grew crooked, in one piece. Its ends go into the post and into what it bears, so they do not
         show. Below, where one sees it from, its edges are broken."""
         m = self.oak
@@ -120,6 +120,7 @@ class Inn(Works):
         way = b - a
         across = unit(np.cross(way, UP))
         side = unit(np.cross(across, way))
+        n = parts + 1
         ts = np.linspace(0, 1, n + 1)
         along = [unit(way - side * bow * 4 * (1 - 2 * t)) for t in ts]
         middle = [a + way * t - side * bow * 4 * t * (1 - t) for t in ts]

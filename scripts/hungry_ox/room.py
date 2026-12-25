@@ -384,7 +384,7 @@ def furniture(k):
     k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.13, 0.046, 0.02), n=16)
     k.mug(b.on(0.58, top, 0.03), 0.048, 0.135, vec(0.10, 0.075, 0.055))
     k.dip(b.on(-0.34, top, -0.06), 0.12, 0.022)
-    rag(k, b.on(0.02, top + 0.004, -0.08))
+    rag(k, b.on(0.05, top, -0.43))
     k.bowl(b.on(-0.7, top, 0.22), 0.11, 0.06, CLAY * 0.8, full=vec(0.10, 0.06, 0.03))
     # A bench by the fire for Cobb Hawser, with his bowl.
     k.bench(f.on(14.35, 0, 8.85, turn=12), 1.1, high=0.42)
@@ -498,33 +498,38 @@ def ware(k, f, long, deep, dips, mugs):
 
 
 def rag(k, f):
-    """A linen rag as it was let fall: it stands up in folds that run out from where a hand held it."""
+    """A linen cloth that somebody wiped with and left over the edge of the table, which is the X of the frame. It lies
+    in a few soft folds on the board and hangs down in them before it."""
     m = k.cloth
-    k.tint(m, vec(0.40, 0.40, 0.46), 0.05)
-    rings, n = 7, 22
+    k.tint(m, vec(0.60, 0.54, 0.84), 0.05)
+    n, wide, bend = 13, 0.31, 0.020
+    # Along the cloth: how far in from the edge on the board, round it, and how far down.
+    rows = [0.34, 0.27, 0.20, 0.13, 0.06, 0.0, -0.035, -0.075, -0.12, -0.165]
+    smooth = lambda t: min(1.0, max(0.0, t)) ** 2 * (3 - 2 * min(1.0, max(0.0, t)))
 
-    def spot(i, j):
-        t, a = i / rings, 2 * pi * j / n
-        # Nearly square, with corners that are not where they were cut.
-        far = 0.165 / max(abs(cos(a)) ** 5 + abs(sin(a) * 1.25) ** 5, 0.25) ** 0.2 * (1 + 0.10 * sin(2 * a + 0.8) + 0.05 * sin(5 * a))
-        fold = max(0.0, cos(2.5 * a + 0.9 * sin(a) + 1.4 * t)) ** 2 + 0.6 * max(0.0, cos(3.5 * a - 1.1 * t + 2.0)) ** 3
-        high = 0.004 + 0.020 * (1 - t) ** 2 + 0.030 * fold * sin(pi * min(1.0, t * 1.15 + 0.12)) * (1 - 0.45 * t)
-        turn = a + 0.35 * t * sin(a * 2 + 1)
-        return vec(t * far * cos(turn) * 1.12, high, t * far * sin(turn) * 0.92)
+    def spot(i, s):
+        t = i / n - 0.5
+        folds = 0.5 + 0.5 * sin(2 * pi * (2.3 * t + 0.35 * s) + 0.7) * (0.8 + 0.2 * sin(9 * t))
+        down = smooth(-s / 0.09)
+        x = wide * t * (1 - 0.13 * down) + 0.10 * s + 0.012 * sin(17 * s + 3 * t)
+        if s >= 0:
+            # Where it was let go it is a little rucked.
+            ruck = 0.016 * smooth((s - 0.10) / 0.14) * (0.5 + 0.5 * sin(26 * s + 5 * t))
+            return vec(x, 0.004 + (0.007 + 0.010 * smooth(s / 0.2)) * folds + ruck, s + 0.05 * t * smooth(s / 0.2))
+        a = min(pi / 2, -s / bend)
+        fall = max(0.0, -s - bend * pi / 2) * (1 + 0.10 * sin(7 * t + 1))
+        return vec(x, 0.004 + 0.007 * folds * (1 - down) - bend * (1 - cos(a)) - fall, -bend * sin(a) - 0.004 - 0.026 * folds * down)
 
-    def way(i, j):
-        if i == 0:
-            return UP
-        out = np.cross(spot(i, j + 0.3) - spot(i, j - 0.3), spot(min(i + 0.3, rings), j) - spot(i - 0.3, j))
-        return f.way(*unit(out if out[1] > 0 else -out))
+    def way(i, s):
+        out = unit(np.cross(spot(i, s + 0.004) - spot(i, s - 0.004), spot(i + 0.05, s) - spot(i - 0.05, s)))
+        return f.way(*(out if out[1] - out[2] > 0 else -out))
 
-    for i in range(rings):
-        for j in range(n):
-            at = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] if i else [(0, 0), (1, j), (1, j + 1)]
+    for s, t in zip(rows, rows[1:]):
+        for i in range(n):
+            at = [(i, s), (i + 1, s), (i + 1, t), (i, t)]
             q = [spot(*e) for e in at]
-            # The light lies in the corners, but a fold is finer than they are. Its hollow is dark.
-            tones = [0.55 + 0.45 * min(1.0, p[1] / 0.022) if e[0] < rings else 0.8 for p, e in zip(q, at)]
-            m.face([f.at(*p) for p in q], UP, [(p[0], p[2]) for p in q], [way(*e) for e in at], tones)
+            side = np.cross(q[1] - q[0], q[2] - q[0])
+            m.face([f.at(*p) for p in q], f.way(*(side if side[1] - side[2] > 0 else -side)), [(p[0], e[1]) for p, e in zip(q, at)], [way(*e) for e in at])
 
 
 def passage(k, drop):
