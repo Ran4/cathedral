@@ -140,8 +140,7 @@ impl Known {
         for street in &known.streets {
             let mut sides = [Vec::new(), Vec::new()];
             let mut first = None;
-            for mut front in pack::fronts(street.pack, street.name).fronts {
-                (front.batches, front.simple) = (Vec::new(), Vec::new());
+            for front in pack::pieces(street.pack, street.name).fronts {
                 let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
                 if !sides[side].contains(&front.house) {
                     sides[side].push(front.house);

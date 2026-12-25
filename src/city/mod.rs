@@ -3002,13 +3002,20 @@ fn add_timber_framing(
         );
 
         // The openings that actually pierce this band on this edge.
-        let cuts: Vec<&FacadeOpening> = openings
+        let mut cuts: Vec<&FacadeOpening> = openings
             .get(edge_index)
             .map(Vec::as_slice)
             .unwrap_or(&[])
             .iter()
             .filter(|opening| opening.max_y() > bottom + 0.05 && opening.min_y() < top - 0.05)
             .collect();
+        // The storeys of a front fill the wall from side to side, up to the eaves (`fronts::open`).
+        // The timbers of the wall end under them.
+        let filled = |cut: &&FacadeOpening| {
+            cut.width > (length - 0.5).max(3.0) && cut.min_y() > bottom + 0.05
+        };
+        let stop = cuts.iter().find(|cut| filled(cut)).map(|cut| cut.min_y());
+        cuts.retain(|cut| !filled(cut));
 
         // Rails: the sill beam over the masonry, one on every storey line the
         // band crosses, and the wall plate under the eaves. The plate serves
@@ -3032,15 +3039,7 @@ fn add_timber_framing(
         if top_rail.is_some() {
             rail_ys.push(head - RAIL_HALF);
         }
-        // Where the storeys of a front fill the wall from side to side (`fronts::open`), it has no
-        // rails either.
-        let filled = |y: f32| {
-            let mut wide = cuts
-                .iter()
-                .filter(|cut| cut.width > (length - 0.5).max(3.0));
-            wide.any(|cut| cut.min_y() < y && cut.max_y() > y)
-        };
-        rail_ys.retain(|y| !filled(*y));
+        rail_ys.retain(|y| stop.is_none_or(|stop| *y < stop));
         for y in rail_ys {
             add_face_member(
                 timber,
@@ -3054,7 +3053,7 @@ fn add_timber_framing(
                 false,
             );
         }
-        if top_rail == Some(UNDER_ROOF) && !filled(head) {
+        if top_rail == Some(UNDER_ROOF) && stop.is_none() {
             add_eaves_fillet(timber, a2, direction, normal2, length, head, top);
         }
 
@@ -3063,6 +3062,8 @@ fn add_timber_framing(
         }
 
         // Studs: jittered 1.2–1.8 m spacing, skipped where a window interrupts.
+        // They go into the plate, or up to the storey above.
+        let stud_top = stop.unwrap_or(head - top_rail.map_or(0.0, |_| 0.06));
         let mut along = 0.85 + (edge_hash % 37) as f32 / 60.0;
         let mut stud_index = 0u32;
         while along < length - 0.7 {
@@ -3076,8 +3077,7 @@ fn add_timber_framing(
                     direction,
                     normal2,
                     Vec2::new(along, bottom + 0.06),
-                    // Into the plate, or up to the storey above.
-                    Vec2::new(along, head - top_rail.map_or(0.0, |_| 0.06)),
+                    Vec2::new(along, stud_top),
                     0.055,
                     0.12,
                     false,
@@ -3090,6 +3090,10 @@ fn add_timber_framing(
 
         // A diagonal brace off a corner post — the classic K/Z patterns, two
         // orientations picked by hash, only where no opening blocks the run.
+        let height = stop.map_or(height, |stop| stop - bottom);
+        if height < 1.1 {
+            continue;
+        }
         let rise = (height - 0.3).min(2.35);
         let run = rise.mul_add(0.55, 0.35);
         let variants = [

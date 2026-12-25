@@ -442,6 +442,71 @@ fn no_wall_is_drawn_behind_a_front() {
     assert!(open(other, &openings).iter().all(Vec::is_empty));
 }
 
+/// The studs on the wall of a house that its front hangs on: where each of them stands, in
+/// centimetres, and how high the highest goes.
+fn studs(house: &Building, openings: &[Vec<FacadeOpening>]) -> (BTreeSet<i32>, f32) {
+    let (base, eave) = building_verticals(house);
+    let (mut walls, mut timber) = (BTreeMap::new(), MeshData::default());
+    let kind = wall_kind(&house.material);
+    let tint = [1.0; 3];
+    add_building_walls(
+        &mut walls,
+        &mut timber,
+        house,
+        kind,
+        base,
+        eave,
+        0.65,
+        tint,
+        openings,
+        openings,
+    );
+    let front = &of(&house.id)[0];
+    let (mut places, mut top) = (BTreeSet::new(), 0.0_f32);
+    for face in timber.indices.chunks_exact(3) {
+        let corners = [0, 1, 2].map(|k| Vec3::from(timber.positions[face[k] as usize]));
+        let at = corners.map(|corner| front.along_and_out(corner.xz()));
+        let normal = Vec3::from(timber.normals[face[0] as usize]).xz();
+        let bounds = |values: [f32; 3]| {
+            let low = values.into_iter().fold(f32::MAX, f32::min);
+            (low, values.into_iter().fold(f32::MIN, f32::max))
+        };
+        let (from, to) = bounds(at.map(|at| at[0]));
+        let (low, high) = bounds(corners.map(|corner| corner.y));
+        // They are narrow and stand on the stone, 6 cm in from its edge.
+        let on_the_wall = normal.dot(front.out) > 0.9 && at.iter().all(|at| at[1] > 0.0);
+        if on_the_wall && to - from < 0.12 && (low - 3.06).abs() < 0.005 {
+            places.insert(((from + to) * 50.0).round() as i32);
+            top = top.max(high);
+        }
+    }
+    (places, top)
+}
+
+/// Under its front a wall keeps the timbers that one sees from the street.
+#[test]
+fn the_studs_under_a_front_stay() {
+    let plan = plan::load();
+    let doors = door_edges();
+    let mut found = 0;
+    for house in plan.buildings.iter().filter(|house| fronted(&house.id)) {
+        let (base, eave) = building_verticals(house);
+        let mut openings = plan_facade_openings(house, doors.get(&house.id).copied(), base, eave);
+        wall_up(house, &mut openings, None);
+        let holes = open(house, &openings);
+        let hole = holes[wall(house).unwrap().0].last().unwrap();
+        let ((before, high), (after, low)) = (studs(house, &openings), studs(house, &holes));
+        assert_eq!(before, after, "{}", house.id);
+        if before.is_empty() {
+            continue;
+        }
+        found += after.len();
+        assert!(high > hole.min_y() + 1.0 && low < hole.min_y() + 0.001);
+    }
+    println!("FRONTS studs={found}");
+    assert!(found > 200, "{found}");
+}
+
 /// The course of stone under the plaster of a house ends at the frames of its gates and stalls.
 #[test]
 fn the_course_of_stone_crosses_no_gate_and_no_stall() {
