@@ -100,7 +100,8 @@ impl Round {
     }
 
     /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
-    /// which are for the rain, of what is drawn there, and of the wagons.
+    /// which are for the rain, of what is drawn there, of the wagons, and of the room of the
+    /// Hungry Ox, where all have places of their own.
     fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
         let thing = |([x, z], off): &([f64; 2], f64)| p.distance(Vec3::new(*x, p.y, *z)) < *off;
         let mut awnings = world.shelters.shelters().iter();
@@ -111,6 +112,7 @@ impl Round {
             && !awnings.any(|roof| roof.cover == ShelterCover::Canvas && roof.contains(p))
             && !(taken && LANTHORN.distance(p) <= ROUND_ARRIVE_RADIUS_M)
             && cart_road::leaves_room(nav, p)
+            && !ox_room::inside(p)
     }
 
     /// Where `id` stands when their round takes them to `at`, the same every day. `None`
@@ -140,8 +142,8 @@ impl Round {
         wander_target(nav, id, 0, at, near, OWN_PLACE_ATTEMPTS, clear)
     }
 
-    /// Where `id` stays until the next bell, if they do: the watch of a station, and
-    /// whoever prays at the Lanthorn.
+    /// Where `id` stays until the next bell, if they do: the watch of a station, whoever prays
+    /// at the Lanthorn, and the guests of the Hungry Ox.
     pub(super) fn fixed_place(
         &self,
         world: &World,
@@ -151,6 +153,7 @@ impl Round {
     ) -> Option<Vec3> {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
+            .or_else(|| self.ox_place(world, nav, id, at))
     }
 
     /// Where `id` prays in the nave, if prayer is all that brings them to `at` and that is

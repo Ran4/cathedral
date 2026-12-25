@@ -3167,7 +3167,7 @@ pub(crate) fn animate_body_pose(
             }
             if state.carry_blend > 1e-3
                 && state.carry_grip == CarryGrip::Palm
-                && !seated.is_some_and(seated::Seat::writing)
+                && !seated.is_some_and(seated::Seat::has_the_hands)
             {
                 apply_carry(&mut pose, state.carry_blend, state.carry_grip);
             }
@@ -3324,7 +3324,7 @@ pub(crate) fn animate_body_pose(
             if let Some(f) = wall {
                 f.collar(&mut pose, rig, &mut parts);
             }
-        } else if state.carry_target && !seated.is_some_and(seated::Seat::writing) {
+        } else if state.carry_target && !seated.is_some_and(seated::Seat::has_the_hands) {
             apply_carry(&mut pose, 1.0, state.carry_grip);
         }
         if state.uses_stick() {

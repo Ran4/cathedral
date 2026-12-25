@@ -38,6 +38,7 @@ pub mod hungry_ox;
 pub mod motion;
 mod new_ground;
 pub mod one_shadow;
+pub mod ox_room;
 pub mod pie_basket;
 pub mod procession;
 pub mod residents;
@@ -9083,10 +9084,12 @@ fn decide_with_clock(
     } else if !herding
         && !world.shelters.waiting_cover(position)
         && nav.rooms().space_of(position).is_none()
-        // The church is a roof too, for whoever is on the way there.
+        && !ox_room::inside(position)
+        // The church is a roof too, for whoever is on the way there, and so is the Hungry Ox.
         && !round.is_called_in(id, time)
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
+        && !round.is_called_to_the_ox(world, nav, id, time)
         && let Some(intent) =
             choose_weather_shelter(round, world, nav, id, position, office, release_threshold)
     {
@@ -9192,7 +9195,9 @@ fn decide_with_clock(
         } else {
             ROUND_ARRIVE_RADIUS_M
         };
-        if !at_post(nav, position, leg.at, radius) {
+        if !at_post(nav, position, leg.at, radius)
+            || round.is_in_the_way_at_the_ox(id, leg.at, position)
+        {
             // After the fourth return, disperse across the square by
             // the same open apron. Snapping back to the street graph
             // from the head of the file would send them around town.
