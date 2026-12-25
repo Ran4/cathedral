@@ -606,7 +606,7 @@ def kitchen(k):
         k.tint(k.oak, TIMBER * 0.35, 0.1)
         k.oak.quad(f.at(a, y, v0), f.at(b, y, v0), f.at(b, y, v1), f.at(a, y, v1), normal=way, long=0)
     k.board(f, (a, b), (v1 - 0.42, v1 - 0.02), 0.90, planks=2, base=WORN * 0.8)
-    for n in range(4):
+    for n in range(3):
         k.bowl(f.on(11.95, 0.90 + 0.022 * n, v1 - 0.22), 0.11, 0.06, CLAY * r.uniform(0.7, 1.0))
     k.jug(f.on(12.95, 0.90, v1 - 0.24), 0.10, 0.27, vec(0.13, 0.046, 0.02))
     k.dip(f.on(12.48, 0.90, v1 - 0.27), 0.09, 0.02)
@@ -619,7 +619,7 @@ def kitchen(k):
             k.bowl(g, w, w * 0.8, CLAY * r.uniform(0.6, 1.0))
         else:
             k.jug(g, w * 0.9, r.uniform(0.18, 0.30), CLAY * r.uniform(0.6, 1.1), handle=False, n=7)
-        x += 2 * w + r.uniform(0.03, 0.12)
+        x += 2 * w + r.uniform(0.10, 0.25)
     k.light(f.at(a + 0.12, 0.75, v0 + 0.55), 0.10, 330_000, True)
 
 
@@ -638,7 +638,7 @@ def joints(k, drop):
     # The floor beside the hearth, and as far as the face of every wall.
     for a, b in ((HEARTH - 1.5, HEARTH - 1.14), (HEARTH + 1.14, HEARTH + 1.5)):
         k.flags(f, (a, b), (9.48, V1), 0.0, 0.5, FLAG * 0.85)
-    k.tint(k.stone, FLAG * 0.4, 0.05)
+    k.tint(k.clay, FLAG * 0.1, 0.05)
     a, b, w = *HALL, 0.44
     for u0, u1, v0, v1, y in (
         (U0 - w, U0 + w, V0 - w, V1 + w, 0.0), (U1 - w, U1 + w, V0 - w, V1 + w, 0.0), (U0, U1, V0 - w, V0 + w, 0.0), (U0, U1, V1 - w, V1 + w, 0.0),
@@ -646,7 +646,14 @@ def joints(k, drop):
         (a - w, a + w, -INTO + WALL - w, V0 - WALL + w, -drop), (b - w, b + w, -INTO + WALL - w, V0 - WALL + w, -drop),
         (PASSAGE[0] - w, PASSAGE[1] + w, -INTO, -INTO + WALL, -drop), (PASSAGE[0] - w, PASSAGE[1] + w, V0 - WALL, V0, 0.0),
     ):
-        k.stone.quad(f.at(u0, y - 0.029, v0), f.at(u1, y - 0.029, v0), f.at(u1, y - 0.029, v1), f.at(u0, y - 0.029, v1), normal=UP)
+        k.clay.quad(f.at(u0, y - 0.029, v0), f.at(u1, y - 0.029, v0), f.at(u1, y - 0.029, v1), f.at(u0, y - 0.029, v1), normal=UP)
+    # The edge of the floor in every hole that one walks through.
+    near = 0.002
+    for p, q, y, way in (
+        *(((u0, end - near), (u1, end - near), 0.0, -f.z) for u0, u1, *_ in BAYS),
+        ((U1 + WALL - near, CUT[0]), (U1 + WALL - near, CUT[1]), 0.0, -f.x), ((PASSAGE[0], near - INTO), (PASSAGE[1], near - INTO), -drop, f.z),
+    ):
+        k.clay.quad(f.at(p[0], y - 0.03, p[1]), f.at(q[0], y - 0.03, q[1]), f.at(q[0], y, q[1]), f.at(p[0], y, p[1]), normal=way)
     # The flue over the fire: soot, and no end to it. The kettle hangs by its handle.
     g = f.on(HEARTH, 0, 0)
     arc = [g.at(0.15 + 0.162 * cos(q), 1.115 + 0.082 * sin(q), 9.97) for q in np.linspace(0, pi, 9)]

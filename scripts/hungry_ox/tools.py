@@ -217,7 +217,9 @@ class Inn(Works):
                     n = (k + 1) % 4
                     way = f.way((q[k][0] + q[n][0]) / 2 - (a + b) / 2, 0.12, (q[k][1] + q[n][1]) / 2 - (z0 + z1) / 2)
                     m.face([f.at(q[k][0], low - 0.012, q[k][1]), f.at(q[n][0], low - 0.012, q[n][1]), f.at(i[n][0], low, i[n][1]), f.at(i[k][0], low, i[k][1])], UP + 0.4 * unit(way), [q[k], q[n], i[n], i[k]])
-        self.tint(m, base * 0.25, 0.02)
+        # The joints are black. That needs no light in many corners, so it is not of stone.
+        m = self.clay
+        self.tint(m, base * 0.1, 0.02)
         m.face([f.at(u, y - 0.024, v) for u, v in ((x[0], z[0]), (x[1], z[0]), (x[1], z[1]), (x[0], z[1]))], UP, [(0, 0), (1, 0), (1, 1), (0, 1)])
 
     def rushes(self, f, x, z, count, y=0.004):

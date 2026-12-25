@@ -548,7 +548,7 @@ impl Drawn {
             let [from, to] = hole.along;
             off < 1e-3
                 && (from - HAIR..to + HAIR).contains(&along)
-                && (hole.y[0] - 0.025..hole.y[1] + HAIR).contains(&y)
+                && (hole.y[0] - HAIR..hole.y[1] + HAIR).contains(&y)
         });
         (!out && !self.stops(from, way, most)).then_some(at)
     }
