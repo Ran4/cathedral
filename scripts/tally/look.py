@@ -272,9 +272,56 @@ for _ in range(batches):
 
 
 # The walls that the fronts hide, and the pieces of a street near and far.
+def added(name):
+    """What is laid on top of the picture: it only makes it lighter (`scripts/hungry_ox/look.py`)."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    n.clear()
+    corner, shine, clear, both, end = (n.new("ShaderNode" + k) for k in ("VertexColor", "Emission", "BsdfTransparent", "AddShader", "OutputMaterial"))
+    corner.layer_name = "Col"
+    l.new(corner.outputs[0], shine.inputs[0])
+    l.new(shine.outputs[0], both.inputs[0])
+    l.new(clear.outputs[0], both.inputs[1])
+    l.new(both.outputs[0], end.inputs[0])
+    return m
+
+
+def burn(street):
+    """The fires of a street and their lamps, which the game makes from its list."""
+    file = ROOT / f"assets/places/{street.name}.tsv"
+    if not file.exists():
+        return
+    sys.path.append(str(ROOT / "scripts/hungry_ox"))
+    from kit import Batch
+    from tools import Inn
+
+    class Fire:
+        batches = {"blaze": Batch(1.0)}
+
+    for word, house_id, cities, *numbers in (row.split("\t") for row in file.read_text().splitlines()):
+        if not int(cities) & (1 if grid is None else 2) or word not in ("fire", "light"):
+            continue
+        x, y, z, *more = map(float, numbers)
+        at_ = np.array((x + street.middle[0] - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z + street.middle[1] - PLACE[1]))
+        if word == "fire":
+            Inn.blaze(Fire, at_, *more, t=1.7 + 4.7 * x)
+        else:
+            lamp = bpy.data.lights.new("fire", "POINT")
+            # Lumens as watts in the exposure of the noon.
+            lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = more[0] * 1.17e-4, (1.0, 0.52, 0.20), 0.1, False
+            made = bpy.data.objects.new("fire", lamp)
+            made.location = (at_[0], -at_[2], at_[1])
+            bpy.context.scene.collection.objects.link(made)
+    a = Fire.batches["blaze"].arrays()
+    mesh("blaze", a["p"], a["n"], a["uv"], a["c"], a["i"], added("blaze"))
+
+
 BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
+own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
 for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
+    burn(street)
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
     (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
     for _ in range(count):
@@ -635,7 +682,7 @@ back.inputs[0].default_value = (*(0.62 * v for v in ((0.52, 0.72, 0.88) if OPT["
 world.cycles_visibility.diffuse = False
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True
-scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 6
+scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 48
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
     if STREET and "=" in name:

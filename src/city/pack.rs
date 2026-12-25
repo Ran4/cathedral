@@ -55,6 +55,8 @@ pub(super) enum Kind {
     Crossing,
     /// The walls of a covered way that the city has over the street (`spans/galleries.rs`).
     Way,
+    /// What a workshop has put out on the street, or a wall of its own that a house has on a lane.
+    Stand,
 }
 
 /// A piece of that. It counts from the middle of its street and the floor of its house.
@@ -75,7 +77,8 @@ pub(super) struct Front {
     /// What it covers of the wall: from and to along it, and from and to over the floor.
     pub covered: Vec<[f32; 4]>,
     /// Its windows: the middle along the wall, the foot, the breadth, the height, how far out they
-    /// are, and how deep a room can be behind them.
+    /// are, and how deep a room can be behind them. Where that is less than nothing it is no window
+    /// but an open workshop, and the wall has a hole there.
     pub panes: Vec<[f32; 6]>,
     /// Its roofs: from and to along the wall and where the ridge is, from and to out from it, how
     /// high the ridge is, and how the roof falls beside it.
@@ -187,6 +190,7 @@ fn read_fronts(bytes: &'static [u8], name: &str, batch: fn(&mut Rest) -> Option<
                 1 => Kind::Ground,
                 2 => Kind::Crossing,
                 3 => Kind::Way,
+                4 => Kind::Stand,
                 other => panic!("a piece of {name} is of kind {other}"),
             },
             other,

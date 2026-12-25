@@ -4,6 +4,9 @@ A workshop is an opening like the gates and the stalls of `fronts.py`, but it go
 arch of stone, or posts under a lintel, and a room behind it with a fire. No light of the game reaches
 in there, so the light of the fire is in the colours of the room (`hearth`, which no lamp and no sun
 changes). `streets.py` says where they are.
+
+The player can walk in. What the meshes cannot say goes in `Kit.told`: where a fire burns, for its flames
+move, where its light falls out on the street, and what stops a body in the house and before it.
 """
 from math import cos, pi, sin, tan
 
@@ -19,6 +22,8 @@ HEARTH = 2.5
 # How deep the rooms are, how thick the wall is before them, and how far they go to the sides of the
 # opening and over it.
 DEEP, WALL, BESIDE, OVER = 2.3, 0.42, 0.34, 0.28
+# What the greatest of the fires sends out on the street, in lumens.
+LAMP = 620_000
 OAK = vec(1.55, 1.42, 1.24)
 SOOT = vec(0.16, 0.14, 0.12)
 # Glass as it lies in the shade, and the lead between it.
@@ -45,18 +50,26 @@ class Room:
         # The fire lies at the back, to one side.
         self.fire = vec(-self.half * 0.42, 1.12, DEEP - 0.55)
         self.power = power
+        self.edge = outline(self.half, self.foot, self.rise, 10 if self.half > 1.1 else 8)
+        # The solids in it, as from and to along the wall, in from it and up from the floor.
+        self.solids = []
 
     def at(self, x, y, d):
         return self.s.at(self.u + x, y, -d)
 
     def light(self, p, n):
-        """The light of the fire at a place that looks this way."""
-        to = self.fire - np.asarray(p, float)
-        far_ = float(np.linalg.norm(to))
-        on = max(0.0, float(unit(to) @ n)) * 0.85 + 0.15
-        return self.power * (4.4 * on / (0.38 + far_ * far_)) + 0.03
+        """The light of the fire at a place that looks this way. It falls off fast, and less of it finds
+        its way into a corner, so that the ends of the room are dark."""
+        p = np.asarray(p, float)
+        to = self.fire - p
+        on = max(0.0, float(unit(to) @ n)) * 0.92 + 0.08
+        shut = 1.0
+        for axis, wall in ((0, -self.wide), (0, self.wide), (1, 0.0), (1, self.top), (2, DEEP)):
+            if abs(n[axis]) < 0.7:
+                shut *= 1 - 0.45 * np.exp(-abs(p[axis] - wall) / 0.28)
+        return self.power * 1.3 * on * shut / (0.2 + float(to @ to)) ** 1.35 + 0.012 * shut
 
-    def quad(self, corners, normal, tone, step=0.5, flat=None):
+    def quad(self, corners, normal, tone, step=0.34):
         """A flat piece of the room, in parts so small that one sees the light fall off over it."""
         a, b, c, d = (np.asarray(q, float) for q in corners)
         nu, nv = (max(1, int(np.ceil(np.linalg.norm(q - a) / step))) for q in (b, d))
@@ -71,7 +84,7 @@ class Room:
                 p = [a + (b - a) * e + (d - a) * f for e, f in ring]
                 m.face([self.at(*q) for q in p], way, [(e * lu, -f * lv) for e, f in ring], tones=[np.minimum(WARM * tone * self.light(q, n), far.BRIGHT) for q in p])
 
-    def box(self, x, y, d, tone, skip="", step=0.5):
+    def box(self, x, y, d, tone, skip="", step=0.34):
         """A box in the room. `skip` leaves out sides: left, right, down, up, back and front."""
         (x0, x1), (y0, y1), (d0, d1) = x, y, d
         for name, n, q in (
@@ -84,13 +97,19 @@ class Room:
 
     def build(self):
         w, top, r = self.wide, self.top, self.r
-        great = self.power > 0.8
-        step = 0.42 if great else 0.75
+        great = self.power > 0.7
+        step = 0.27 if great else 0.4
         self.quad(((-w, 0, DEEP), (w, 0, DEEP), (w, top, DEEP), (-w, top, DEEP)), (0, 0, -1), 0.95, step)
         for way in (-1, 1):
             self.quad(((way * w, 0, WALL), (way * w, 0, DEEP), (way * w, top, DEEP), (way * w, top, WALL)), (-way, 0, 0), 0.85, step)
-        self.quad(((-w, 0.02, WALL - 0.05), (w, 0.02, WALL - 0.05), (w, 0.02, DEEP), (-w, 0.02, DEEP)), (0, 1, 0), 0.55, step)
-        self.quad(((-w, top, WALL), (w, top, WALL), (w, top, DEEP), (-w, top, DEEP)), (0, -1, 0), 0.30, 0.75)
+        self.quad(((-w, 0.0, WALL - 0.05), (w, 0.0, WALL - 0.05), (w, 0.0, DEEP), (-w, 0.0, DEEP)), (0, 1, 0), 0.55, step)
+        self.quad(((-w, top, WALL), (w, top, WALL), (w, top, DEEP), (-w, top, DEEP)), (0, -1, 0), 0.30, 0.5)
+        # The wall to the street from within, beside the opening and over it.
+        for way in (-1, 1):
+            self.quad(((way * self.half, 0, WALL), (way * w, 0, WALL), (way * w, top, WALL), (way * self.half, top, WALL)), (0, 0, 1), 0.8, 0.5)
+        for (x0, y0), (x1, y1) in zip(self.edge, self.edge[1:]):
+            if abs(x1 - x0) > 0.01:
+                self.quad(((x0, y0, WALL), (x1, y1, WALL), (x1, top, WALL), (x0, top, WALL)), (0, 0, 1), 0.8, 0.9)
         for d in np.arange(WALL + 0.35, DEEP - 0.2, 0.62):
             self.box((-w, w), (top - 0.16, top), (d, d + 0.14), 0.34, skip="lru", step=0.9)
         if self.power < 0.15:
@@ -112,11 +131,13 @@ class Room:
         x, _, d = self.fire
         half, tall = (0.62, 0.86) if great else (0.44, 0.80)
         near = d - 0.42
-        self.box((x - half, x + half), (0, tall), (near, DEEP), 0.75, skip="db", step=0.35)
+        self.box((x - half, x + half), (0, tall), (near, DEEP), 0.75, skip="db", step=0.25)
+        self.solids.append(((x - half, x + half), (near, DEEP), (0, tall)))
         hood = self.top - 0.9 if great else self.top - 0.8
         self.quad(((x - half, hood, near + 0.08), (x + half, hood, near + 0.08), (x + half * 0.6, self.top, near + 0.45), (x - half * 0.6, self.top, near + 0.45)), (0, -0.35, -0.94), 0.55, 0.4)
         for way in (-1, 1):
             self.quad(((x + way * half, hood, near + 0.08), (x + way * half, hood, DEEP), (x + way * half * 0.6, self.top, DEEP), (x + way * half * 0.6, self.top, near + 0.45)), (way * 0.94, -0.35, 0), 0.5, 0.6)
+        self.solids.append(((x - half, x + half), (near + 0.08, DEEP), (hood, self.top)))
         glow = k.glow
         glow.shift = np.zeros(2)
         for _ in range(20 if great else 10):
@@ -125,23 +146,18 @@ class Room:
             size = r.uniform(0.04, 0.09)
             f = self.s.frame(self.u + x + a, tall, -(d + b)).on(turn=r.uniform(0, 90), pitch=r.uniform(-20, 20))
             k.plain(glow, f, (-size, size), (-0.03, size * 0.9), (-size, size), (heat, 0.17 * heat * heat, 0.012 * heat), skip="d", spread=0)
-        # Tongues of fire, none like another, each of two leaves across each other.
-        for i in range(9 if great else 5):
-            a, b = r.uniform(-0.62, 0.62) * half * 0.6, r.uniform(-0.16, 0.16)
-            high = r.uniform(0.22, 0.42) * (1.5 if i == 0 else 1.0) * (1.0 if great else 0.72) * (1.25 - abs(a) / half)
-            broad, lean, turn = high * r.uniform(0.16, 0.24), r.uniform(-0.35, 0.35) * high, r.uniform(0, pi)
-            for t in (turn, turn + pi / 2):
-                way = vec(cos(t), 0, sin(t))
-                p = lambda e, y, l=0.0: self.at(x + a + way[0] * e + l, tall + y, d + b + way[2] * e)
-                ring = [p(-broad * 0.7, 0), p(broad * 0.7, 0), p(broad, high * 0.32, lean * 0.1), p(broad * 0.45, high * 0.68, lean * 0.5), p(0, high, lean), p(-broad * 0.5, high * 0.6, lean * 0.45), p(-broad, high * 0.28, lean * 0.1)]
-                glow.brush = vec(1, 1, 1)
-                tones = [vec(1.9, 1.05, 0.28)] * 2 + [vec(1.9, 0.85, 0.15), vec(1.5, 0.45, 0.05), vec(0.8, 0.14, 0.01), vec(1.5, 0.50, 0.06), vec(1.9, 0.90, 0.17)]
-                glow.face(ring, self.s.out if abs(cos(t)) > 0.7 else self.s.along, [(0, 0)] * 7, tones=tones)
+        # The flames move, and the game makes them (`fire.rs` of the Hungry Ox): the middle of the fire, half
+        # how wide it is and how high it goes.
+        wide, high = (0.40, 0.62) if great else (0.27, 0.44)
+        k.told.append(("fire", *self.at(x, tall - 0.02, d), wide, high))
+        if self.power > 0.55:
+            k.told.append(("light", *self.at(self.half * -0.2, 1.35, 0.55), LAMP * self.power))
 
     def bench(self, x):
         """Where they work, before the light: a board on legs with a frame of glass on it, and a tub."""
         d = WALL + 0.55
-        self.box((x - 0.5, x + 0.5), (0.80, 0.87), (d, d + 0.5), 0.5, skip="d", step=0.5)
+        self.box((x - 0.5, x + 0.5), (0.80, 0.87), (d, d + 0.5), 0.5, skip="d")
+        self.solids.append(((x - 0.5, x + 0.5), (d, d + 0.5), (0, 0.9)))
         for e in (-0.42, 0.42):
             self.box((x + e - 0.045, x + e + 0.045), (0, 0.80), (d + 0.05, d + 0.14), 0.4, skip="dub", step=0.9)
         self.box((x - 0.30, x + 0.18), (0.87, 0.92), (d + 0.1, d + 0.4), 0.9, skip="db", step=0.5)
@@ -163,8 +179,11 @@ def workshop(k, mason, s, u, shape, r, stone):
     half, foot, rise, _ = shape
     room = Room(k, s, u, shape, r)
     room.build()
+    for (x0, x1), (d0, d1), y in room.solids:
+        ring = [room.at(x, 0, d) for x, d in ((x0, d0), (x1, d0), (x1, d1), (x0, d1))]
+        k.told.append(("shell", *(s.o[1] + e for e in y), *(e for p in ring for e in (p[0], p[2]))))
     n = 10 if half > 1.1 else 8
-    edge = outline(half, foot, rise, n)
+    edge = room.edge
     # Its stones go through the wall. Those far in have the light of the fire and no other.
     lap = 0.11 if rise else 0.0
     for (x0, y0), (x1, y1) in zip(edge, edge[1:]):
@@ -196,8 +215,13 @@ def workshop(k, mason, s, u, shape, r, stone):
         for way in (-1, 1):
             k.plain(k.oak, f, sorted((way * half, way * (half + 0.2))), (-0.2, foot + 0.02), (-0.1, 0.14), tone, skip="bd")
         k.plain(k.oak, f, (-half - 0.32, half + 0.32), (foot, foot + 0.27), (-0.1, 0.155), tone * 1.1, skip="b", grain=0)
-    # The doorstep, worn, and a leaf of the door folded back into the room.
-    k.plain(k.cut, s.frame(u, 0, 0), (-half, half), (-0.3, 0.035), (-WALL, 0.09), stone * 0.75, skip="bd")
+    # The doorstep, worn, with what the arch stands on where the street falls away. And a leaf of the door
+    # folded back into the room.
+    k.plain(k.cut, s.frame(u, 0, 0), (-half, half), (-0.45, 0.012), (-WALL, 0.05), stone * 0.75, skip="bd")
+    for way in (-1, 1) if rise else ():
+        k.plain(k.cut, s.frame(u, 0, 0), sorted((way * half, way * (half + 0.3))), (-0.45, 0.0), (0, 0.115), stone * 0.7, skip="bdu")
+    if half > 1.4:
+        shutters(k, s, u, shape, r)
     leaf = min(0.95, half * 0.9)
     way = 1 if room.fire[0] < 0 else -1
     tall = foot - 0.05 if rise else foot - 0.1
@@ -209,6 +233,52 @@ def workshop(k, mason, s, u, shape, r, stone):
     for y in (0.45, tall - 0.4):
         x = way * (half - 0.02)
         room.quad(((x, y, WALL), (x, y, WALL + leaf), (x, y + 0.13, WALL + leaf), (x, y + 0.13, WALL)), (-way, 0, 0), 0.5, 1.3)
+
+
+def shutters(k, s, u, shape, r):
+    """The leaves of a great opening, which they take off its hinges by day no more than they must: folded in
+    two, and flat against the wall on both sides."""
+    half, foot, _, _ = shape
+    iron = colour((0.014, 0.013, 0.013))
+    for way in (-1, 1):
+        f = s.frame(u + way * (half + 0.015), 0, 0).on(roll=way * r.uniform(-0.6, 0.4))
+        tone, boards, wide = OAK * r.uniform(0.34, 0.42), 3, 0.56
+        for i in range(boards):
+            x = sorted((way * wide * (i + 0.02) / boards, way * wide * (i + 0.98) / boards))
+            k.plain(k.oak, f, x, (0.05 + r.uniform(0, 0.03), foot + 0.92 + r.uniform(-0.02, 0.02)), (0.138, 0.150 + r.uniform(0, 0.004)), tone, skip="bd", spread=0.22)
+        for y in (0.42, foot + 0.55):
+            k.plain(k.oak, f, sorted((way * 0.02, way * (wide - 0.02))), (y, y + 0.12), (0.150, 0.163), tone * 1.1, skip="b", grain=0)
+            k.plain(k.dark, f, sorted((way * -0.03, way * 0.40)), (y + 0.045, y + 0.075), (0.163, 0.165), iron, skip="b")
+
+
+def shell(k, h, city, climbs):
+    """What stops a body in a house with open workshops, in the place of the whole house: its walls and its
+    floors, up to over the highest of the rooms. From there up the house is solid as before."""
+    lap, low = 0.005, -9.0
+    rooms = sorted((u, half, foot, rise, h.floor(u, city)) for u, half, foot, rise, _ in h.street.works[h.id])
+    over = max(floor + foot + rise for _, _, foot, rise, floor in rooms) + OVER + 0.05
+    end = h.wide / 2
+
+    def solid(u, d, y):
+        ring = [h.side.at(a, 0, -b) for a, b in ((u[0], d[0]), (u[1], d[0]), (u[1], d[1]), (u[0], d[1]))]
+        k.told.append(("shell", *y, *(e for p in ring for e in (p[0], p[2]))))
+
+    for d, more in (((0.0, WALL), 0.0), ((WALL - lap, DEEP), BESIDE)):
+        edges = [-end, *(e for u, half, *_ in rooms for e in (u - half - more, u + half + more)), end]
+        for a, b in zip(edges[::2], edges[1::2]):
+            assert b - a > 0.05, (h.id, "the rooms meet", a, b)
+            solid((a, b), d, (low, over))
+    solid((-end, end), (DEEP - lap, h.deep), (low, over))
+    for u, half, foot, rise, floor in rooms:
+        wide, n = half + BESIDE, 6 if rise else 1
+        if climbs:
+            # In the level city one walks on the street itself, and what is higher than that is a wall there.
+            solid((u - wide, u + wide), (0.0, DEEP), (low, floor))
+        solid((u - wide, u + wide), (WALL - lap, DEEP), (floor + foot + rise + OVER, over))
+        for i in range(n):
+            a, b = (half * (2 * e / n - 1) for e in (i, i + 1))
+            solid((u + a, u + b), (0.0, WALL), (floor + foot + rise * max(0.0, 1 - ((a + b) / 2 / half) ** 2) ** 0.5, over))
+    k.told.append(("ceiling", over))
 
 
 def over_the_arches(k, h, tops):
@@ -330,11 +400,30 @@ def lantern(k, f, size=0.085, high=0.34):
         for sz in (-1, 1):
             k.plain(k.dark, f, sorted((sx * size, sx * (size - 0.014))), (0.03, high), sorted((sz * size, sz * (size - 0.014))), iron, skip="du")
     k.lathe(k.dark, f, [(size * 1.6, high), (size * 0.5, high + 0.10), (0.02, high + 0.13)], n=6)
-    k.glow.brush, k.glow.shift = vec(1, 1, 1), np.zeros(2)
-    for t in (0.0, pi / 2):
-        way = vec(cos(t), 0, sin(t))
-        p = lambda e, y: f.at(way[0] * e, y, way[2] * e)
-        k.glow.face([p(-0.016, 0.07), p(0.016, 0.07), p(0.024, 0.12), p(0, 0.20), p(-0.024, 0.12)], f.z if t == 0 else f.x, [(0, 0)] * 5, tones=[vec(1.9, 1.05, 0.28)] * 3 + [vec(1.6, 0.55, 0.06), vec(1.9, 1.05, 0.28)])
+    k.plain(k.dark, f, (-0.016, 0.016), (0.03, 0.085), (-0.016, 0.016), colour((0.20, 0.16, 0.09)), skip="d", spread=0)
+    flame(k, f.on(0, 0.08, 0), 0.13)
+
+
+def flame(k, f, high):
+    """A flame that stands still: two ribbons that cross, with a bright spine, that give out towards their edges
+    and their tip. They are laid on top of what is behind them, as those of the Hungry Ox are."""
+    m, rows = k.flame, 5
+    for t in (0.3, 0.3 + pi / 2):
+        way, first = vec(cos(t), 0, sin(t)), len(m.p)
+        for row in range(rows + 1):
+            u = row / rows
+            half = way * high * 0.24 * (1 - u * u) ** 0.8 * (0.62 + 0.38 * sin(pi * min(1.0, u * 1.7)))
+            spine = vec(2.4, 0.55 + 0.95 * (1 - u), 0.10 + 0.32 * (1 - u) ** 2) * (1 - u**3) * 0.9
+            for p, c in ((vec(0, high * u, 0) - half, vec(0, 0, 0)), (vec(0, high * u, 0), spine), (vec(0, high * u, 0) + half, vec(0, 0, 0))):
+                p = f.at(*p)
+                m.p.append(p)
+                m.s.append(p)
+                m.n.append(UP)
+                m.uv.append(np.zeros(2))
+                m.c.append(c)
+        for row in range(rows):
+            for a in (first + 3 * row, first + 3 * row + 1):
+                m.i += [(a, a + 1, a + 4), (a, a + 4, a + 3)]
 
 
 def tub(k, f, r, wide=0.27, high=0.52):
@@ -356,6 +445,53 @@ def blocks(k, f, r):
         y = 0.17 if x == 0.12 else 0.0
         w, h, d = size
         k.block(f.on(x, y, z, turn=turn), (-w / 2, w / 2), (0, h), (-d / 2, d / 2), base=vec(0.52, 0.40, 0.31) * r.uniform(0.7, 1.1), skip="d")
+
+
+def cask(k, f, r, wide=0.31, high=0.80):
+    """A cask of sand or ash, with its lid on."""
+    k.tint(k.oak, OLD * r.uniform(0.34, 0.46), 0.1)
+    k.lathe(k.oak, f, [(wide * 0.82, 0.0), (wide * 0.97, high * 0.3), (wide, high * 0.5), (wide * 0.97, high * 0.7), (wide * 0.84, high), (wide * 0.76, high), (wide * 0.76, high - 0.05), (0.0, high - 0.05)], n=12)
+    for y, a in ((0.10, 0.88), (0.30, 0.985), (0.70, 0.985), (0.90, 0.88)):
+        k.dark.brush = colour((0.016, 0.015, 0.014))
+        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=12)
+
+
+def firewood(k, f, r, wide=1.5, rows=6):
+    """Split logs, stacked with their ends to the street."""
+    for j in range(rows):
+        n = 10 - (j == rows - 1) * 3
+        for i in range(n):
+            x, y, thick = -wide / 2 + wide * (i + 0.5 + 0.35 * (j % 2)) / 10.4, 0.075 + 0.142 * j, r.uniform(0.064, 0.082)
+            out = 0.24 + r.uniform(-0.03, 0.03)
+            k.pole(f.at(x, y, -0.24), f.at(x + r.uniform(-0.01, 0.01), y, out), thick, OLD * vec(1.0, 0.92, 0.82) * r.uniform(0.36, 0.66), n=5, thin=1.0)
+
+
+def rack(k, f, r):
+    """A frame on the wall where the finished panes stand on their edges. It is no deeper than a hand."""
+    tone, half = OLD * 0.36, 1.32
+    for x in (-half, -half / 3, half / 3, half):
+        k.plain(k.oak, f, (x - 0.04, x + 0.04), (0.0, 2.02 + r.uniform(-0.03, 0.05)), (0.0, 0.10), tone, skip="bd", spread=0.2)
+    for y in (0.16, 1.04, 1.90):
+        k.plain(k.oak, f, (-half - 0.09, half + 0.09), (y, y + 0.055), (0.0, 0.145), tone * 1.1, skip="b", grain=0, spread=0.15)
+        k.plain(k.oak, f, (-half - 0.05, half + 0.05), (y + 0.14, y + 0.17), (0.135, 0.15), tone, skip="b", grain=0)
+    hues = [("blue", "sky", "blue"), ("amber", "pale", "red"), ("green", "teal", "pale"), ("wine", "red", "amber"), ("teal", "sky", "pale")]
+    for y, tall in ((0.215, 0.76), (1.095, 0.72)):
+        x, n = -half + 0.07, int(r.integers(5))
+        while x < half - 0.3:
+            wide, high = r.uniform(0.26, 0.46), tall * r.uniform(0.72, 1.0)
+            if r.random() < 0.86:
+                leaded(k, f.on(x + wide / 2, y, 0.105, roll=r.uniform(-1.5, 1.5)), wide, high, r, hues[n % 5], lean=r.uniform(3.0, 4.5), cells=(2, 3))
+            x, n = x + wide + r.uniform(0.03, 0.09), n + 1
+
+
+def easel(k, f, r):
+    """A great pane under work, on three legs."""
+    tone = OLD * 0.40
+    for x in (-0.44, 0.44):
+        k.beam(f.at(x, 0.0, 0.26), f.at(x * 0.5, 1.95, -0.06), 0.07, 0.055, tone, up=f.z, chip=0, ends=False)
+    k.beam(f.at(0, 0.0, -0.34), f.at(0, 1.90, -0.08), 0.06, 0.055, tone * 0.9, up=f.z, chip=0, ends=False)
+    k.plain(k.oak, f, (-0.52, 0.52), (0.52, 0.59), (0.13, 0.26), tone * 1.1, skip="", grain=0)
+    leaded(k, f.on(0, 0.57, 0.225), 0.88, 1.18, r, ("blue", "sky", "red", "amber", "blue", "pale"), lean=9.3, cells=(4, 5))
 
 
 def handcart(k, f, r):
@@ -401,7 +537,19 @@ def dish(k, at, long):
 
 
 def stand(k, f, what, r):
-    """One of the things on the street, by its name in `streets.py`."""
+    """One of the things on the street, by its name in `streets.py`, and the box that stops a body there."""
+    first = {name: len(b.p) for name, b in k.batches.items()}
+    put_out(k, f, what, r)
+    p = np.array([p for name, b in k.batches.items() for p in b.p[first[name]:]]) - f.o
+    x, y, z = p @ f.x, p[:, 1], p @ f.z
+    if what == "rack":
+        # It lies as flat on the wall as the timbers do.
+        return
+    ring = [f.at(a, 0, b) for a, b in ((x.min(), z.min()), (x.max(), z.min()), (x.max(), z.max()), (x.min(), z.max()))]
+    k.told.append(("thing", f.o[1] - 0.3, f.o[1] + y.max(), *(e for q in ring for e in (q[0], q[2]))))
+
+
+def put_out(k, f, what, r):
     cold, warm = ("blue", "sky", "teal", "blue"), ("amber", "pale", "red", "amber")
     if what == "table":
         table(k, f, r)
@@ -415,6 +563,14 @@ def stand(k, f, what, r):
         tub(k, f, r)
     elif what == "small tub":
         tub(k, f, r, 0.23, 0.44)
+    elif what == "cask":
+        cask(k, f, r)
+    elif what == "wood":
+        firewood(k, f, r)
+    elif what == "rack":
+        rack(k, f, r)
+    elif what == "easel":
+        easel(k, f, r)
     elif what == "blocks":
         blocks(k, f, r)
     elif what == "coal":

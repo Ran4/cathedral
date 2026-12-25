@@ -167,7 +167,7 @@ def below(h, city, great):
         if kind == "work":
             import glaziers
 
-            glaziers.far_away(k, Side(s.at(0, ground, 0), s.along, s.out), u, h.shape(u), vec(0.86, 0.72, 0.55))
+            glaziers.far_away(k, Side(s.at(0, h.floor(u, city), 0), s.along, s.out), u, h.shape(u), vec(0.86, 0.72, 0.55))
             continue
         if kind == "stall":
             flat(k.dark, s, (u - w, u + w), (ground - 0.3, ground + 2.42), 0.02, (0.35, 0.24, 0.15))

@@ -28,8 +28,8 @@ struct Bay {
     downstairs: Option<usize>,
     upstairs: Option<usize>,
     gain: f32,
-    /// In a front over the Cut.
-    front: bool,
+    /// The wall of the house that it is in, if that is one with a front over a street.
+    front: Option<usize>,
 }
 
 /// The panes that belong together while the houses are read: where the first of them is and the way
@@ -39,6 +39,7 @@ struct Column {
     out: Vec2,
     /// A front over the Cut has a candle on every storey. In the houses the two lowest go together.
     storey: i32,
+    front: Option<usize>,
     /// The bright window of a front is not in the same place on every storey.
     turn: u32,
     bay: Bay,
@@ -77,7 +78,9 @@ impl Layout {
             let floor = ((at.y - base_y) / BUILDING_FLOOR_HEIGHT).floor() as i32;
             // One who walks along the Cut sees its fronts from the side, and least of all their
             // lowest row. So there the storeys above are lit as well.
-            let front = floor >= 1 && fronts::over_the_street(&building.id, at.xz());
+            let over = fronts::over_the_street(&building.id, at.xz());
+            let over = over.filter(|_| floor >= 1);
+            let front = over.is_some();
             if floor < 0 || (floor > 1 && !front) {
                 continue;
             }
@@ -102,6 +105,7 @@ impl Layout {
                         at: at.xz(),
                         out,
                         storey,
+                        front: over,
                         turn: if front { stable_hash(&place) } else { 0 },
                         bay: Bay::default(),
                     });
@@ -139,7 +143,7 @@ impl Layout {
                 .any(|other| column.storey == other.storey && column.out.dot(other.out) > 0.999);
             bays.push(Bay {
                 gain: if secondary { 0.23 } else { 1.0 },
-                front: column.storey > 0,
+                front: column.front,
                 ..column.bay
             });
         }
@@ -244,15 +248,16 @@ impl Layout {
         let mut clerks = Vec::new();
         for row in fronts::rows() {
             let mut dark = 0;
-            for &house in row.iter().rev() {
-                let bays = self.buildings.get(house).into_iter().flatten();
-                let front: Vec<_> = bays.filter(|bay| bay.front).copied().collect();
+            for home in row.iter().rev() {
+                let bays = self.buildings.get(home.house).into_iter().flatten();
+                let bays = bays.filter(|bay| bay.front == Some(home.edge));
+                let front: Vec<_> = bays.copied().collect();
                 let mut candles = front.iter().filter_map(|bay| bay.downstairs);
                 if candles.any(|slot| burning.contains(&slot)) {
                     dark = 0;
                     continue;
                 }
-                dark += fronts::gables(house);
+                dark += home.gables;
                 if dark < DARK_GABLES || front.is_empty() {
                     continue;
                 }
@@ -262,7 +267,7 @@ impl Layout {
                     ..bay
                 });
                 clerks.push(Household {
-                    seed: stable_hash(house),
+                    seed: stable_hash(home.house),
                     rooms: rooms.collect(),
                 });
             }

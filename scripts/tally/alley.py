@@ -20,7 +20,7 @@ STONES = vec(0.50, 0.465, 0.38)
 def scab(k, s, u, y, wide, high, r, lime, foot=None):
     """Where the plaster has come off the small stones of the wall, with a ragged edge. Over `foot` it
     goes on into the stones that the wall stands on."""
-    n = 40 if wide > 1.2 else 22
+    n = 72 if wide > 3 else 40 if wide > 1.2 else 22
     turn = np.linspace(0, 2 * pi, n + 1)[:-1]
     a, b, c, d = r.uniform(0, 2 * pi, 4)
     far = 0.72 + 0.13 * np.sin(2 * turn + a) + 0.10 * np.sin(3 * turn + b) + 0.07 * np.sin(7 * turn + c) + 0.05 * np.sin(12 * turn + d) + r.uniform(-0.045, 0.045, n)
@@ -69,6 +69,10 @@ def skin(k, h, city, side, top, r):
     # Where the plaster has gone, in great tongues by the ground and in scabs higher up.
     busy = [(-1.3, 1.3, -9, 3.3)] * h.under["door"] + [q for q in h.doors_here]
     clear = lambda a, b, c, d: all(b < q[0] or a > q[1] or d < q[2] or c > q[3] for q in busy)
+    for u, y, wide, high in h.bare_here:
+        # A whole field where nothing is left of it.
+        scab(k, s, u, foot(u) + y, wide, high, r, lime, foot(u) + 0.5)
+        busy.append((u - wide * 0.45, u + wide * 0.45, -9, foot(u) + y + high * 0.45))
     count = 0
     for n in range(90):
         big = n < 14
@@ -121,7 +125,7 @@ def plank_door(k, h, city, u, wide, tall, r, hood):
     k.block(f, (-wide / 2 - 0.12, wide / 2 + 0.12), (-0.2, 0.05), (-0.03, 0.125), base=STONES * 0.8, skip="bd")
     if hood:
         # Over the heads of all who pass, and no farther out than a hand reaches.
-        low, high, out = max(2.66, tall + 0.42), max(2.66, tall + 0.42) + 0.46, 0.62
+        low, high, out = max(2.80, tall + 0.42), max(2.80, tall + 0.42) + 0.46, 0.62
         a, b = -wide / 2 - 0.42, wide / 2 + 0.42
         shingles(k, f.at(a, low, out), f.at(b, low - 0.03, out), f.at(b, high, 0.0), f.at(a, high, 0.0), 77)
         for x in (a + 0.12, b - 0.12):
@@ -148,16 +152,16 @@ def build(k, h, city, r):
     street = lambda u: h.foot(u, city)
     if h.id == "omb_f0136":
         # The lower house, with the door that is used and one that nobody opens any more.
-        h.doors_here = [(2.55, 4.05, -1, 2.9)]
+        h.doors_here, h.bare_here = [(2.55, 4.05, -1, 2.9)], ()
         skin(k, h, city, "low", top, r)
         timbers(k, h, city, [(-5.0, 0.05), (-2.55, -0.10), (1.55, 0.08), (4.75, -0.06)], [(-5.15, -1.05, top - 0.22, top - 0.30), (1.1, 5.1, top - 0.26, top - 0.16)],
                 [(-4.75, top - 1.7, -2.75, top - 0.35), (4.55, street(4.5) + 1.35, 1.85, top - 0.4)], top, r)
         plank_door(k, h, city, 3.3, 0.92, 1.92, r, False)
-        lantern(k, h, city, 1.15, 0.62, 2.72)
+        lantern(k, h, city, 1.15, 0.62, 2.78)
         return
     # The higher one is a tall bare wall, with a small roof over an old door.
     ground = street(-2.9)
-    h.doors_here = [(-3.75, -2.05, ground - 1, ground + 3.4)]
+    h.doors_here, h.bare_here = [(-3.75, -2.05, ground - 1, ground + 3.4)], [(0.15, 1.0, 5.0, 3.1)]
     skin(k, h, city, "high", top, r)
     rail = min(street(0) + 3.28, top - 0.3)
     timbers(k, h, city, [(-6.1, 0.08), (-1.35, -0.12), (1.9, 0.10), (5.9, -0.05)], [(-6.3, 6.3, rail, rail + 0.10)], [(-1.2, rail - 1.6, 1.7, rail - 0.2), (5.7, rail - 1.9, 3.3, rail - 0.1)], top, r)

@@ -73,6 +73,20 @@ def main(name):
             x, _, z = s.at(u, 0, d)
             at = [(x + street.middle[0] + e, z + street.middle[1] + f) for e in (-0.3, 0, 0.3) for f in (-0.3, 0, 0.3)]
             out["stands"].append(round(float(np.mean(field.heights(at)) + bank - out[name_]["lift"]), 2))
+    # The floors of the workshops: over the land in them, and no more than a step over the street.
+    if street.works:
+        out["works"] = {}
+        for name_, rooms in street.works.items():
+            s, floors = made[name_].side, []
+            for u, half, *_ in rooms:
+                def land(us, ds):
+                    at = [s.at(a, 0, b) for a in us for b in ds]
+                    return np.array(field.heights([(x + street.middle[0], z + street.middle[1]) for x, _, z in at])) + bank - out[name_]["lift"]
+
+                within = land(np.linspace(u - half - 0.3, u + half + 0.3, 7), np.arange(-1.6, 0.1, 0.2)).max()
+                floors.append(round(float(min(within + 0.02, land((u - half, u, u + half), (0.3,)).min() + 0.17)), 3))
+            out["works"][name_] = floors
+        print("works", out["works"])
     # The covered ways of the city from one of these houses to another.
     roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == name]
     found = [w for road in roads for w in ways.over(road, list(plan.values())) if set(w["homes"]) <= set(made)]

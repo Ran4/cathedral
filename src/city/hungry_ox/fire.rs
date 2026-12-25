@@ -3,7 +3,8 @@
 //! Each tongue is two ribbons that cross. Their spine is bright and their edges are nothing at
 //! all, and they are laid on top of what is behind them, so no flame has an edge. Both fires are one
 //! mesh, made anew with every frame that somebody can see them. `Inn.blaze` in
-//! `scripts/hungry_ox/tools.py` draws the same fire at rest.
+//! `scripts/hungry_ox/tools.py` draws the same fire at rest. The forges of the glaziers burn in the
+//! same way (`fronts/works.rs`).
 
 use super::{Within, told};
 use crate::mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing};
@@ -14,14 +15,27 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 const ROWS: usize = 7;
 
 /// Where it burns, over the corner of the house, half how wide it is, and how high it goes.
-struct Hearth {
-    at: Vec3,
-    wide: f32,
-    high: f32,
+pub(in crate::city) struct Hearth {
+    pub at: Vec3,
+    pub wide: f32,
+    pub high: f32,
 }
 
 #[derive(Component)]
 pub(super) struct Fires(Vec<Hearth>);
+
+/// What flames are drawn with: they only make lighter what is behind them.
+pub(in crate::city) fn material() -> StandardMaterial {
+    StandardMaterial {
+        unlit: true,
+        alpha_mode: AlphaMode::Add,
+        // The haze would be laid on with every ribbon, where it is black too.
+        fog_enabled: false,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    }
+}
 
 pub(super) fn light(
     commands: &mut Commands,
@@ -40,15 +54,7 @@ pub(super) fn light(
         Within,
         Fires(hearths.collect()),
         Mesh3d(meshes.add(idle_batch_mesh())),
-        MeshMaterial3d(palette.add(StandardMaterial {
-            unlit: true,
-            alpha_mode: AlphaMode::Add,
-            // The haze would be laid on with every ribbon, where it is black too.
-            fog_enabled: false,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        })),
+        MeshMaterial3d(palette.add(material())),
         place,
         NotShadowCaster,
         // Its mesh begins as a triangle without a size.
@@ -87,7 +93,7 @@ fn spine(u: f32, strong: f32) -> [f32; 4] {
 }
 
 /// All the tongues of one fire at the time `t`, in seconds. `Inn.blaze` is the same, line by line.
-fn blaze(batch: &mut BatchScratch, hearth: &Hearth, t: f32) {
+pub(in crate::city) fn blaze(batch: &mut BatchScratch, hearth: &Hearth, t: f32) {
     let &Hearth { at, wide, high } = hearth;
     let count = (wide * 26.0).round().max(5.0) as usize;
     for i in 0..count {

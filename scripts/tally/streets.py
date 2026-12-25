@@ -144,10 +144,15 @@ CINDER = Street(
         ("omb_f0144", 6.05, 0.78, -7, "table"), ("omb_f0144", -0.38, 0.0, 0, "panels"),
         ("omb_f0144", -3.52, 0.72, 4, "crates"), ("omb_f0144", -2.68, 0.33, 0, "tub"), ("omb_f0144", -3.8, 1.4, 20, "blocks"),
         ("omb_f0145", 4.6, 0.42, 0, "tub"), ("omb_f0145", 1.5, 0.0, 0, "panels"), ("omb_f0145", 2.25, 1.05, -5, "crates"), ("omb_f0145", 3.45, 1.25, 6, "low crate"), ("omb_f0145", 4.35, 1.15, 0, "coal"),
-        ("omb_f0145", -1.6, 0.0, 0, "tall panels"), ("omb_f0145", -1.05, 0.45, 0, "small tub"), ("omb_f0145", -4.35, 0.0, 0, "panel"),
+        ("omb_f0145", -1.6, 0.0, 0, "tall panels"), ("omb_f0145", -4.35, 0.0, 0, "panel"),
         ("omb_f0143", -0.62, 0.0, 0, "tall panels"), ("omb_f0143", 2.95, 0.55, -4, "crate"), ("omb_f0143", 3.75, 0.45, 0, "tub"),
         ("omb_f0147", 5.25, 0.5, 3, "crates"), ("omb_f0147", 4.35, 0.45, 0, "tub"), ("omb_f0147", 6.0, 1.08, 0, "coal"),
         ("omb_f0144", -2.0, 9.6, 105, "cart"),
+        # Before the blind end of the first house, beside the table. A way to its door runs close to the wall.
+        ("omb_f0144", 3.985, -1.75, 90, "rack"), ("omb_f0144", 5.55, -0.12, 82, "easel"), ("omb_f0144", 6.6, -1.55, 84, "crates"), ("omb_f0144", 7.2, -0.7, 0, "cask"), ("omb_f0144", 7.75, -1.1, 0, "tub"),
+        # And more along the wall, all the way down.
+        ("omb_f0144", 0.12, 0.30, 0, "small tub"), ("omb_f0145", 4.55, 1.0, 0, "cask"), ("omb_f0145", 1.95, 1.62, 0, "small tub"), ("omb_f0145", -0.98, 0.70, 5, "low crate"), ("omb_f0145", -3.82, 0.30, 0, "small tub"),
+        ("omb_f0146", 2.55, 0.32, 0, "wood"), ("omb_f0146", 3.75, 0.42, 0, "cask"), ("omb_f0146", 1.2, 0.45, -4, "crates"), ("omb_f0146", 0.28, 0.40, 0, "tub"), ("omb_f0146", -1.75, 0.0, 0, "tall panels"), ("omb_f0146", -2.75, 0.0, 0, "panel"),
     ],
     # The bowl hangs lower than the beam. Only handcarts come here.
     shores=[("omb_f0145", "omb_f0147", (-90.2, 147.9), 7.45, 47)], dish=1.9, over=(4.4, 4.2), stones=0.72,

@@ -385,12 +385,12 @@ fn darkest(candles: &Candles) -> usize {
     let mut most = 0;
     for row in fronts::rows() {
         let mut dark = 0;
-        for &house in row {
-            let bays = candles.layout.buildings[house].iter();
+        for home in row {
+            let bays = candles.layout.buildings[home.house].iter();
             let mut panes = bays
-                .filter(|bay| bay.front)
+                .filter(|bay| bay.front == Some(home.edge))
                 .filter_map(|bay| bay.downstairs);
-            dark += fronts::gables(house);
+            dark += home.gables;
             if panes.any(|slot| candles.samples[slot] > 0.5) {
                 dark = 0;
             }
@@ -613,18 +613,20 @@ fn fabric_way_on_the_shipped_clock() {
                     let mut panes = panes.filter(|&i| candles.samples[i] > 0.5);
                     panes.any(|i| {
                         let at = centres[i];
-                        at.y > above && fronts::over_the_street(id, at.xz())
+                        at.y > above && fronts::over_the_street(id, at.xz()).is_some()
                     })
                 };
                 // The two sides of the Cut are the first two rows.
                 let rows = &fronts::rows()[..2];
-                let sits_late = |id: &&&str| {
+                let sits_late = |home: &&fronts::Home| {
                     let mut clerks = candles.clerks.iter();
-                    clerks.any(|clerk| clerk.seed == stable_hash(id))
+                    clerks.any(|clerk| clerk.seed == stable_hash(home.house))
                 };
                 assert_eq!(rows.iter().flatten().filter(sits_late).count(), 6);
-                let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT]
-                    .map(|above| rows.iter().flatten().filter(|id| burns(id, above)).count());
+                let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT].map(|above| {
+                    let homes = rows.iter().flatten();
+                    homes.filter(|home| burns(home.house, above)).count()
+                });
                 assert_eq!(lit, [16, 12]);
                 assert!(darkest(candles) < DARK_GABLES);
                 take_upload(&mut app, &buffer);

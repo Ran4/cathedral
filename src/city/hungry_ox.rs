@@ -14,7 +14,7 @@
 //! All counts from the first corner of the house, along its front and into it, and up from its
 //! floor. In the city that climbs the lane lies higher than that, and so does the room.
 
-mod fire;
+pub(super) mod fire;
 #[cfg(test)]
 mod tests;
 

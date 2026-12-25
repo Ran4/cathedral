@@ -179,6 +179,12 @@ class House:
         """The opening of the workshop at this place of the wall."""
         return next(more for at, *more in self.street.works[self.id] if at == u)
 
+    def floor(self, u, city):
+        """The floor of the workshop at this place of the wall. One steps up on it from the street."""
+        if city == LEVEL:
+            return self.street.bank + 0.005
+        return self.street.ground["works"][self.id][[at for at, *_ in self.street.works[self.id]].index(u)]
+
     def free(self, u, y, room=0.25):
         """Does the city have nothing on this piece of the wall?"""
         return all(u[1] < a - room or u[0] > b + room or y[1] < lo - room or y[0] > hi + room for a, b, lo, hi in self.kept)
@@ -755,18 +761,19 @@ def below(k, h, city, r):
         for x0, x1, y1 in ((-1.05, -0.3, 2.95), (-0.29, 0.29, 3.02), (0.3, 1.05, 2.95)):
             k.plain(k.cut, f, (x0, x1), (2.66, y1), (-0.02, 0.15), STONE * h.street.stones * r.uniform(0.8, 1.0), skip="b")
     if h.id in h.street.works:
-        ground = lambda u, w: min(h.foot(u - w, city), h.foot(u + w, city)) - 0.04
-        glaziers.over_the_arches(k, h, [(u - w, u + w, ground(u, w) + sum(h.shape(u)[1:3])) for u, w, _ in h.openings])
+        glaziers.over_the_arches(k, h, [(u - w, u + w, h.floor(u, city) + sum(h.shape(u)[1:3])) for u, w, _ in h.openings])
+        glaziers.shell(k, h, city, city == TERRACES)
     for u, w, kind in h.openings:
         ground = min(h.foot(u - w, city), h.foot(u + w, city))
         at = Side(s.at(0, ground - 0.04, 0), s.along, s.out)
         if kind == "work":
-            shape = h.shape(u)
+            ground, shape = h.floor(u, city), h.shape(u)
+            at = Side(s.at(0, ground, 0), s.along, s.out)
             glaziers.workshop(k, plain_mason(k), at, u, shape, r, STONE * h.street.stones)
             top = shape[1] + shape[2]
             h.covered.append((u - w - 0.4, u + w + 0.4, ground, ground + top + 0.4))
             # The wall is open there, and the room so deep.
-            h.holes.append((u, ground - 0.04, 2 * w, top, 0.0, -glaziers.DEEP))
+            h.holes.append((u, ground, 2 * w, top, 0.0, -glaziers.DEEP))
         elif kind == "stall":
             stall(k, at, u, 2 * w, r, h.street.wares)
             h.covered.append((u - w - 0.2, u + w + 0.2, ground, ground + 2.75))
@@ -1285,7 +1292,8 @@ def build(street):
             for n, (owner, u, d, turn, what) in enumerate(street.stands):
                 if owner == name:
                     y = street.bank if city == LEVEL else street.ground["stands"][n]
-                    glaziers.stand(k, h.side.frame(u, y, d).on(turn=turn), what, np.random.default_rng(street.dice[4] + 600 + n))
+                    f = h.side.frame(u, y, d).on(turn=turn)
+                    glaziers.stand(k, f, what, np.random.default_rng(street.dice[4] + 600 + n))
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, (), (), (), (), STAND, "", None))
         for found in street.ground.get("ways", ()):
@@ -1295,7 +1303,8 @@ def build(street):
             k, simple = (ways.build(way, street.width / 2, s) for s in (False, True))
             made.append((homes[0], city, k, (), (), (), (), WAY, homes[1].id, simple))
     arrays = lambda k: {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i} if k else {}
-    return [(h, cities, arrays(k), *more, dict(storeys=storeys, kind=kind, other=other, far=arrays(simple))) for h, cities, k, *more, storeys, kind, other, simple in made]
+    told = lambda k: k.told if k else []
+    return [(h, cities, arrays(k), *more, dict(storeys=storeys, kind=kind, other=other, far=arrays(simple), told=told(k))) for h, cities, k, *more, storeys, kind, other, simple in made]
 
 
 def checks(made):
@@ -1317,7 +1326,7 @@ def checks(made):
                 if kind == "work":
                     half, foot, rise, _ = h.shape(u)
                 for city in (LEVEL, TERRACES) if kind != "stall" else ():
-                    ground = min(h.foot(u - w, city), h.foot(u + w, city))
+                    ground = h.floor(u, city) if kind == "work" else min(h.foot(u - w, city), h.foot(u + w, city))
                     for name in ("oak", "cut"):
                         a = meshes.get(name)
                         if a is None:

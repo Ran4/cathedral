@@ -8,14 +8,19 @@
 //! ground is made for each city, since a street can slope or lie higher than the floors beside it
 //! in the one that climbs.
 //!
-//! Nothing here stops a body, so no way through the city is another than it was: whatever is lower
-//! than 2.6 m lies within a hand of the wall (`tests.rs`).
+//! No way through the city is another than it was: whatever is lower than 2.6 m lies within a hand
+//! of the wall, or it is what the glaziers of Cinder Row have put out, which stops a body and
+//! stands in nobody's way (`tests.rs`). Their workshops are open, and the player can walk in
+//! (`works.rs`).
 //!
 //! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
 //! row here, and `all` every street, to measure what each of them costs.
 
 #[cfg(test)]
 mod tests;
+mod works;
+
+pub(super) use works::{add_solids, stand};
 
 use super::{
     Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,
@@ -39,34 +44,51 @@ use std::{
     sync::LazyLock,
 };
 
-/// A street whose houses carry fronts: what its meshes are called, and its file in
-/// `assets/places`.
+/// A street whose houses carry fronts: what its meshes are called, its file in `assets/places`,
+/// and the list beside that, if it has open workshops.
 struct Street {
     name: &'static str,
     file: &'static str,
     pack: &'static [u8],
+    told: &'static str,
 }
 
-static STREETS: [Street; 4] = [
+static STREETS: [Street; 6] = [
     Street {
         name: "the Cut",
         file: "the_cut",
         pack: include_bytes!("../../assets/places/the_cut.bin"),
+        told: "",
     },
     Street {
         name: "the way from the Cut to the Bellstand",
         file: "east_cut_to_bell",
         pack: include_bytes!("../../assets/places/east_cut_to_bell.bin"),
+        told: "",
     },
     Street {
         name: "Harne Road",
         file: "harne_road",
         pack: include_bytes!("../../assets/places/harne_road.bin"),
+        told: "",
     },
     Street {
         name: "the first street of homes in the east",
         file: "east_residential_1",
         pack: include_bytes!("../../assets/places/east_residential_1.bin"),
+        told: "",
+    },
+    Street {
+        name: "Cinder Row",
+        file: "cinder_row",
+        pack: include_bytes!("../../assets/places/cinder_row.bin"),
+        told: include_str!("../../assets/places/cinder_row.tsv"),
+    },
+    Street {
+        name: "the Needle",
+        file: "needle",
+        pack: include_bytes!("../../assets/places/needle.bin"),
+        told: "",
     },
 ];
 
@@ -80,6 +102,9 @@ const TERRACES: u32 = 2;
 const UPSTAIRS_M: f32 = 3.2;
 /// The sill and the shutters of a window reach this far beside it.
 const BESIDE_M: f32 = 0.15;
+/// The timbers of a wall begin a hair over this. Where a front has a wall of its own below as well,
+/// that of the house has a hole from here up.
+const BARE_M: f32 = 2.9;
 /// The course of stone under the plaster ends this far inside what a gate or a stall covers of the
 /// wall, so that their frames hide its ends.
 const COURSE_IN_M: f32 = 0.25;
@@ -106,7 +131,17 @@ struct Known {
     /// The fronts without their meshes, by their houses.
     houses: HashMap<&'static str, Vec<Front>>,
     /// The houses on each side of each street, in the order they stand in there.
-    rows: Vec<Vec<&'static str>>,
+    rows: Vec<Vec<Home>>,
+}
+
+/// A house in one of the rows along a street, by the wall that it has there. The house between
+/// Cinder Row and the Needle has one on each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Home {
+    pub house: &'static str,
+    pub edge: usize,
+    /// How many gables its front has. From the street each of them looks like a house.
+    pub gables: usize,
 }
 
 static KNOWN: LazyLock<Known> = LazyLock::new(|| {
@@ -138,12 +173,22 @@ impl Known {
             ..default()
         };
         for street in &known.streets {
-            let mut sides = [Vec::new(), Vec::new()];
+            let mut sides = [Vec::<Home>::new(), Vec::new()];
             let mut first = None;
             for front in pack::pieces(street.pack, street.name).fronts {
                 let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
-                if !sides[side].contains(&front.house) {
-                    sides[side].push(front.house);
+                let row = &mut sides[side];
+                let at = row.iter().position(|home| home.house == front.house);
+                let at = at.unwrap_or_else(|| {
+                    row.push(Home {
+                        house: front.house,
+                        edge: front.edge,
+                        gables: 0,
+                    });
+                    row.len() - 1
+                });
+                if front.kind == Kind::House {
+                    row[at].gables += front.tents.len();
                 }
                 known.houses.entry(front.house).or_default().push(front);
             }
@@ -169,6 +214,19 @@ impl Front {
         let from = at - self.middle;
         [from.dot(self.on()), from.dot(self.out)]
     }
+
+    /// The openings of the workshops in the wall: the middle along it, the floor, the breadth and
+    /// the height.
+    fn workshops(&self) -> impl Iterator<Item = [f32; 4]> {
+        let rooms = self.panes.iter().filter(|pane| pane[5] < 0.0);
+        rooms.map(|&[along, foot, width, height, _, _]| [along, foot, width, height])
+    }
+
+    /// The windows, with what each of them has in the file as its number there.
+    fn windows(&self) -> impl Iterator<Item = (usize, &[f32; 6])> {
+        let panes = self.panes.iter().enumerate();
+        panes.filter(|(_, pane)| pane[5] >= 0.0)
+    }
 }
 
 /// The pieces of one house.
@@ -189,29 +247,21 @@ pub(super) fn fronted(id: &str) -> bool {
     !of(id).is_empty()
 }
 
-/// Is this the wall of a house with a front that the front hangs on?
+/// Is this a wall of a house that a front hangs on?
 pub(super) fn on_street(building: &Building, edge: usize) -> bool {
-    of(&building.id)
-        .first()
-        .is_some_and(|front| front.edge == edge)
+    of(&building.id).iter().any(|front| front.edge == edge)
 }
 
-/// Does a window here look out over the street, from a house with a front?
-pub(super) fn over_the_street(id: &str, at: Vec2) -> bool {
-    of(id)
-        .first()
-        .is_some_and(|front| front.along_and_out(at)[1] > -0.3)
+/// The wall with a front that a window here is in, where it looks out over the street.
+pub(super) fn over_the_street(id: &str, at: Vec2) -> Option<usize> {
+    let mut fronts = of(id).iter();
+    let front = fronts.find(|front| front.along_and_out(at)[1] > -0.3)?;
+    Some(front.edge)
 }
 
 /// The houses with a front, in the order they stand in on each side of each street.
-pub(super) fn rows() -> &'static [Vec<&'static str>] {
+pub(super) fn rows() -> &'static [Vec<Home>] {
     &KNOWN.rows
-}
-
-/// How many gables the front of a house has. From the street each of them looks like a house.
-pub(super) fn gables(id: &str) -> usize {
-    let storeys = of(id).iter().filter(|front| front.kind == Kind::House);
-    storeys.map(|front| front.tents.len()).sum()
 }
 
 /// How far out over the street the front of a house comes between two heights over its floor, at
@@ -274,12 +324,48 @@ pub(super) fn ways(trial: Option<&View>) -> Vec<([&'static str; 2], Vec<Vec3>)> 
     ways
 }
 
-/// The wall of a house that its front hangs on: which it is, its first corner and the way along it.
-fn wall(building: &Building) -> Option<(usize, Vec2, Vec2)> {
-    let edge = of(&building.id).first()?.edge;
+/// A wall of a house that fronts hang on: which it is, its first corner, the way along it, and the
+/// pieces on it.
+struct Wall {
+    edge: usize,
+    corner: Vec2,
+    on: Vec2,
+    fronts: Vec<&'static Front>,
+}
+
+impl Wall {
+    /// How far a place on the map is along the wall.
+    fn along(&self, at: Vec2) -> f32 {
+        (at - self.corner).dot(self.on)
+    }
+
+    /// Does the front have a wall of its own under its storeys? It has where there are workshops,
+    /// and in a lane.
+    fn has_its_own(&self) -> bool {
+        self.fronts.iter().any(|front| {
+            front.workshops().next().is_some()
+                || front.kind == Kind::Stand && !front.covered.is_empty()
+        })
+    }
+}
+
+fn walls(building: &Building) -> Vec<Wall> {
     let ring = &building.polygon;
-    let [corner, next] = [0, 1].map(|k| Vec2::from_array(ring[(edge + k) % ring.len()]));
-    Some((edge, corner, (next - corner).normalize()))
+    let mut walls: Vec<Wall> = Vec::new();
+    for front in of(&building.id) {
+        if let Some(wall) = walls.iter_mut().find(|wall| wall.edge == front.edge) {
+            wall.fronts.push(front);
+            continue;
+        }
+        let [corner, next] = [0, 1].map(|k| Vec2::from_array(ring[(front.edge + k) % ring.len()]));
+        walls.push(Wall {
+            edge: front.edge,
+            corner,
+            on: (next - corner).normalize(),
+            fronts: vec![front],
+        });
+    }
+    walls
 }
 
 /// What the course of stone under the plaster of a house does not cross: its openings, and the gates
@@ -290,24 +376,51 @@ pub(super) fn stops(
     trial: Option<&View>,
 ) -> Vec<Vec<FacadeOpening>> {
     let mut stops = openings.to_vec();
-    let Some((edge, corner, on)) = wall(building) else {
-        return stops;
-    };
     let city = city(&building.id, trial);
-    let fronts = of(&building.id).iter();
-    for front in fronts.filter(|front| front.cities & city != 0) {
-        for &[from, to, low, high] in &front.covered {
-            stops[edge].push(FacadeOpening {
-                along: (front.place((from + to) * 0.5, 0.0) - corner).dot(on),
-                center_y: (low + high) * 0.5,
-                width: to - from - 2.0 * COURSE_IN_M,
-                height: high - low,
-                hash: 0,
-                kind: OpeningKind::Door,
-            });
+    for wall in &walls(building) {
+        let fronts = wall.fronts.iter();
+        for front in fronts.filter(|front| front.cities & city != 0) {
+            for &[from, to, low, high] in &front.covered {
+                stops[wall.edge].push(FacadeOpening {
+                    along: wall.along(front.place((from + to) * 0.5, 0.0)),
+                    center_y: (low + high) * 0.5,
+                    width: to - from - 2.0 * COURSE_IN_M,
+                    height: high - low,
+                    hash: 0,
+                    kind: OpeningKind::Door,
+                });
+            }
         }
     }
     stops
+}
+
+/// The openings of a house with the arches of its workshops cut out of its walls and its base. A
+/// cut has no frame, no leaf and no glass.
+pub(super) fn cut(
+    building: &Building,
+    openings: &[Vec<FacadeOpening>],
+    trial: Option<&View>,
+) -> Option<Vec<Vec<FacadeOpening>>> {
+    let city = city(&building.id, trial);
+    let mut cut = None;
+    for wall in &walls(building) {
+        let fronts = wall.fronts.iter();
+        for front in fronts.filter(|front| front.cities & city != 0) {
+            for [along, foot, width, height] in front.workshops() {
+                let cut = cut.get_or_insert_with(|| openings.to_vec());
+                cut[wall.edge].push(FacadeOpening {
+                    along: wall.along(front.place(along, 0.0)),
+                    center_y: foot + height * 0.5,
+                    width,
+                    height,
+                    hash: 0,
+                    kind: OpeningKind::Door,
+                });
+            }
+        }
+    }
+    cut
 }
 
 /// The openings of a house, and the hole in its wall that the storeys of its front fill from side
@@ -319,38 +432,40 @@ pub(super) fn open(
     /// The plaster on the ends of a front lies a little less than this inside them.
     const INSET_M: f32 = 0.06;
     let mut open = openings.to_vec();
-    let Some((edge, corner, on)) = wall(building) else {
-        return open;
-    };
-    // From and to along the wall and over the floor, for each storey.
-    let storeys = of(&building.id).iter().flat_map(|front| {
-        front.storeys.iter().map(move |&[from, to, foot, head, _]| {
-            let ends = [from, to].map(|along| (front.place(along, 0.0) - corner).dot(on));
-            [ends[0].min(ends[1]), ends[0].max(ends[1]), foot, head]
-        })
-    });
-    let storeys: Vec<_> = storeys.collect();
-    let bound = |k: usize, pick: fn(f32, f32) -> f32| storeys.iter().map(|s| s[k]).reduce(pick);
-    // Each half of a broad house has storeys of its own, and the lowest of each begins here.
-    let foot = |of: &[f32; 4]| {
-        let half = storeys.iter().filter(|storey| storey[0] == of[0]);
-        half.map(|storey| storey[2]).fold(f32::MAX, f32::min)
-    };
-    let foot = storeys.iter().map(foot).reduce(f32::max);
-    if let (Some(from), Some(to), Some(foot), Some(head)) = (
-        bound(0, f32::min),
-        bound(1, f32::max),
-        foot,
-        bound(3, f32::max),
-    ) {
-        open[edge].push(FacadeOpening {
-            along: (from + to) * 0.5,
-            center_y: (foot + head) * 0.5,
-            width: to - from - 2.0 * INSET_M,
-            height: head - foot,
-            hash: 0,
-            kind: OpeningKind::Door,
+    for wall in &walls(building) {
+        // From and to along the wall and over the floor, for each storey.
+        let storeys = wall.fronts.iter().flat_map(|front| {
+            let ends =
+                move |from: f32, to: f32| [from, to].map(|u| wall.along(front.place(u, 0.0)));
+            front.storeys.iter().map(move |&[from, to, foot, head, _]| {
+                let [a, b] = ends(from, to);
+                [a.min(b), a.max(b), foot, head]
+            })
         });
+        let storeys: Vec<[f32; 4]> = storeys.collect();
+        let bound = |k: usize, pick: fn(f32, f32) -> f32| storeys.iter().map(|s| s[k]).reduce(pick);
+        // Each half of a broad house has storeys of its own, and the lowest of each begins here.
+        let foot = |of: &[f32; 4]| {
+            let half = storeys.iter().filter(|storey| storey[0] == of[0]);
+            half.map(|storey| storey[2]).fold(f32::MAX, f32::min)
+        };
+        let foot = storeys.iter().map(foot).reduce(f32::max);
+        let foot = foot.map(|foot| if wall.has_its_own() { BARE_M } else { foot });
+        if let (Some(from), Some(to), Some(foot), Some(head)) = (
+            bound(0, f32::min),
+            bound(1, f32::max),
+            foot,
+            bound(3, f32::max),
+        ) {
+            open[wall.edge].push(FacadeOpening {
+                along: (from + to) * 0.5,
+                center_y: (foot + head) * 0.5,
+                width: to - from - 2.0 * INSET_M,
+                height: head - foot,
+                hash: 0,
+                kind: OpeningKind::Door,
+            });
+        }
     }
     open
 }
@@ -362,37 +477,35 @@ pub(super) fn wall_up(
     openings: &mut [Vec<FacadeOpening>],
     trial: Option<&View>,
 ) {
-    let fronts = of(&building.id);
-    let Some((edge, corner, on)) = wall(building) else {
-        return;
-    };
     let city = city(&building.id, trial);
-    let row = &mut openings[edge];
-    for front in fronts.iter().filter(|front| front.cities & city != 0) {
-        row.retain(|opening| {
-            let [along, _] = front.along_and_out(corner + on * opening.along);
-            let half = opening.width * 0.5 + BESIDE_M;
-            let hidden = front.covered.iter().any(|&[from, to, low, high]| {
-                along + half > from
-                    && along - half < to
-                    && opening.max_y() + BESIDE_M > low
-                    && opening.min_y() - BESIDE_M < high
-            });
-            let window = matches!(opening.kind, OpeningKind::Window { .. });
-            !window || !(hidden || opening.max_y() > UPSTAIRS_M)
-        });
-    }
-    for front in fronts {
-        for (k, &[along, foot, width, height, out, _]) in front.panes.iter().enumerate() {
-            if out == 0.0 {
-                row.push(FacadeOpening {
-                    along: (front.place(along, 0.0) - corner).dot(on),
-                    center_y: foot + height * 0.5,
-                    width,
-                    height,
-                    hash: stable_hash(&format!("front-{}-{k}", building.id)),
-                    kind: OpeningKind::Window { shutters: false },
+    for wall in &walls(building) {
+        let row = &mut openings[wall.edge];
+        for front in wall.fronts.iter().filter(|front| front.cities & city != 0) {
+            row.retain(|opening| {
+                let [along, _] = front.along_and_out(wall.corner + wall.on * opening.along);
+                let half = opening.width * 0.5 + BESIDE_M;
+                let hidden = front.covered.iter().any(|&[from, to, low, high]| {
+                    along + half > from
+                        && along - half < to
+                        && opening.max_y() + BESIDE_M > low
+                        && opening.min_y() - BESIDE_M < high
                 });
+                let window = matches!(opening.kind, OpeningKind::Window { .. });
+                !window || !(hidden || opening.max_y() > UPSTAIRS_M)
+            });
+        }
+        for front in &wall.fronts {
+            for (k, &[along, foot, width, height, out, _]) in front.windows() {
+                if out == 0.0 {
+                    row.push(FacadeOpening {
+                        along: wall.along(front.place(along, 0.0)),
+                        center_y: foot + height * 0.5,
+                        width,
+                        height,
+                        hash: stable_hash(&format!("front-{}-{k}", building.id)),
+                        kind: OpeningKind::Window { shutters: false },
+                    });
+                }
             }
         }
     }
@@ -402,7 +515,7 @@ pub(super) fn wall_up(
 /// frames are in the pack.
 pub(super) fn glaze(windows: &mut MeshData, rooms: &mut MeshData, building: &Building) {
     for front in of(&building.id) {
-        for (k, &[along, foot, width, height, out, room]) in front.panes.iter().enumerate() {
+        for (k, &[along, foot, width, height, out, room]) in front.windows() {
             if out == 0.0 {
                 continue;
             }
@@ -612,15 +725,24 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
     lengths.into_values().collect()
 }
 
+pub(super) fn install(app: &mut App) {
+    app.add_systems(Update, works::burn);
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn(
     commands: &mut Commands,
     assets: &mut Assets<Mesh>,
+    palette: &mut Assets<StandardMaterial>,
+    pictures: &AssetServer,
     city: &CityMaterials,
     stuff: &Stuff,
     plan: &CityPlan,
     trial: Option<&View>,
 ) {
+    let lit = works::Lit::new(palette, pictures);
     for street in &KNOWN.streets {
+        works::light(commands, assets, &lit.flame, street, trial);
         // The meshes and the triangles close by, and those for far away.
         let mut count = [[0; 2]; 2];
         for length in lengths(street, plan, trial) {
@@ -643,6 +765,9 @@ pub(super) fn spawn(
                 "clay" => (&stuff.clay, "jars", false),
                 "rope" => (&city.linen, "ropes", false),
                 "iron" => (&city.iron, "ironwork", false),
+                "hearth" => (&lit.hearth, "workshops", false),
+                "glow" => (&lit.glow, "embers", false),
+                "flame" => (&lit.flame, "lantern flames", false),
                 other => panic!("no material for {other}"),
             };
             let title = if simple {

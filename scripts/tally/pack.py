@@ -40,7 +40,7 @@ def shade(meshes, n, near=(), floor=0.0):
     take light from it, as corners and triangles, and `floor` is where the ground lies."""
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
-        if name in ("glow", "rope", "a_rope"):
+        if name in ("glow", "flame", "rope", "a_rope"):
             continue
         corners.append(a["p"])
         faces.append(a["i"] + first)
@@ -54,7 +54,7 @@ def shade(meshes, n, near=(), floor=0.0):
     tree = BVHTree.FromPolygons(np.concatenate(corners).tolist(), np.concatenate(faces).tolist())
     fan = rays(n)
     for name, a in meshes.items():
-        if name in ("glow", "hearth"):
+        if name in ("glow", "flame", "hearth"):
             continue
         # Corners at one place with one normal get the same light.
         places = a.get("s", a["p"])
@@ -137,7 +137,7 @@ def beside(house, city, made):
         near.append((np.float32(q) + up, np.array([(0, 1, 2), (0, 2, 3)])))
         for other, cities, meshes, *_ in made if h is not house else ():
             if other is h and cities & city:
-                near += [(a["p"] + up, a["i"]) for name, a in meshes.items() if name != "glow"]
+                near += [(a["p"] + up, a["i"]) for name, a in meshes.items() if name not in ("glow", "flame")]
     return near
 
 
@@ -147,7 +147,8 @@ def write_fronts(street, made):
     the id of its house and of the one at its other end in 16 bytes each, the wall, the stretch of the
     street, the cities that have it and what it is, the middle of the wall and the way out, what the piece
     covers of the wall, its windows, its roofs and its storeys (`fronts.House`), and its meshes as in the
-    other files, near and far."""
+    other files, near and far. What a street tells beside that (`Kit.told`) goes in a list of its own: a word,
+    the house, the cities and the numbers, which count from the same place as the meshes."""
     out = [b"FRONTS04", pack("<5f", *street.middle, street.width, street.carts[0], street.far), pack("<I", len(made))]
     first = np.array(made[0][0].middle)
     name = lambda text: text.encode().ljust(16, b"\0")
@@ -161,6 +162,9 @@ def write_fronts(street, made):
         out += batches(meshes) + batches(more["far"])
     file = OUT.with_name(f"{street.name}.bin")
     file.write_bytes(b"".join(out))
+    told = [(word, house.id, str(cities), *(f"{e:.4f}" for e in numbers)) for house, cities, *_, more in made for word, *numbers in more["told"]]
+    if told:
+        file.with_suffix(".tsv").write_text("".join("\t".join(row) + "\n" for row in told))
     count = lambda which: sum(len(a["i"]) for piece in made for a in which(piece).values())
     print("packed", file.name, file.stat().st_size, "bytes,", count(lambda p: p[2]), "triangles and far away", count(lambda p: p[-1]["far"]))
 
