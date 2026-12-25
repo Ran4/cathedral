@@ -613,6 +613,11 @@ for those alone),
 `CATHEDRAL_BANKS_IN_RAIN=1` (march through the two fog banks in thin mist and in the rain of
 `weather rain` too, as before, to measure what it takes) and `CATHEDRAL_NO_VOLUMETRIC_FOG=1`
 (never, not even in fog),
+`CATHEDRAL_NAMESAKE=1` (make certain that a shadow view of the sun gets the number of the
+camera, as chance may do at any start: all shadows are to stay) and `CATHEDRAL_NAMESAKE=stay`
+(leave it so, and whatever is only drawn near by, as people are, loses its shadow: what Bevy
+does without `src/scene/namesake.rs`; look towards the sun or across it, for with a low sun
+behind you the wrong place is so near that people keep theirs; the log says when it took),
 `CATHEDRAL_DRIVE_RES=1920x1080` (drive window resolution — a drive window asks
 to be non-resizable, which on a tiling WM does not always get you the size you
 asked for but does stop it changing between runs; check the PNG's dimensions
