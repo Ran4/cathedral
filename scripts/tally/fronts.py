@@ -769,7 +769,9 @@ def below(k, h, city, r):
         if kind == "work":
             ground, shape = h.floor(u, city), h.shape(u)
             at = Side(s.at(0, ground, 0), s.along, s.out)
-            glaziers.workshop(k, plain_mason(k), at, u, shape, r, STONE * h.street.stones)
+            open_arch = plain_mason(k)
+            open_arch.under = True
+            glaziers.workshop(k, open_arch, at, u, shape, r, STONE * h.street.stones)
             top = shape[1] + shape[2]
             h.covered.append((u - w - 0.4, u + w + 0.4, ground, ground + top + 0.4))
             # The wall is open there, and the room so deep.
@@ -793,7 +795,10 @@ def below(k, h, city, r):
 
 
 class plain_mason(Mason):
-    """One that leaves the edges of his stones sharp, and nothing behind them."""
+    """One that leaves the edges of his stones sharp, and nothing behind them. One sees his stones from
+    `under` where one can walk in through the arch."""
+
+    under = False
 
     def ring(self, s, arch, deep, d, n, base, legs=0.0):
         k, r = self.k, self.k.r
@@ -815,7 +820,7 @@ class plain_mason(Mason):
         self.k.tint(m, base, 0.08)
         m.face([s.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring])
         middle = np.mean(ring, 0)
-        for a, b in ((ring[0], ring[3]), (ring[1], ring[2])):
+        for a, b in ((ring[0], ring[3]), (ring[1], ring[2]), *(((ring[0], ring[1]),) if self.under else ())):
             way = np.array(((a[1] - b[1]), (b[0] - a[0])), float)
             way = way if way @ ((np.array(a) + b) / 2 - middle) > 0 else -way
             m.face([s.at(*a, 0), s.at(*b, 0), s.at(*b, d), s.at(*a, d)], s.way(*way, 0), [(0, 0), (0.4, 0), (0.4, d), (0, d)])

@@ -3062,9 +3062,7 @@ fn add_timber_framing(
         // well there are none. The wall over the shop of the Copps has a hole from `bottom` up, and
         // keeps its plate.
         let wide = (length - 0.5).max(3.0);
-        let bare = |cut: &&FacadeOpening| {
-            cut.min_y() < bottom - 0.05 && cut.max_y() > head - 0.5
-        };
+        let bare = |cut: &&FacadeOpening| cut.min_y() < bottom - 0.05 && cut.max_y() > head - 0.5;
         if cuts.iter().any(|cut| cut.width > wide && bare(cut)) {
             continue;
         }

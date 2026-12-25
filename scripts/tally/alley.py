@@ -161,7 +161,7 @@ def build(k, h, city, r):
         return
     # The higher one is a tall bare wall, with a small roof over an old door.
     ground = street(-2.9)
-    h.doors_here, h.bare_here = [(-3.75, -2.05, ground - 1, ground + 3.4)], [(0.15, 1.0, 5.0, 3.1)]
+    h.doors_here, h.bare_here = [(-3.75, -2.05, ground - 1, ground + 3.4)], [(0.35, 1.2, 6.2, 3.9)]
     skin(k, h, city, "high", top, r)
     rail = min(street(0) + 3.28, top - 0.3)
     timbers(k, h, city, [(-6.1, 0.08), (-1.35, -0.12), (1.9, 0.10), (5.9, -0.05)], [(-6.3, 6.3, rail, rail + 0.10)], [(-1.2, rail - 1.6, 1.7, rail - 0.2), (5.7, rail - 1.9, 3.3, rail - 0.1)], top, r)

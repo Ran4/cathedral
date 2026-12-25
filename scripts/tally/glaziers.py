@@ -23,13 +23,13 @@ HEARTH = 2.5
 # opening and over it.
 DEEP, WALL, BESIDE, OVER = 2.3, 0.42, 0.34, 0.28
 # What the greatest of the fires sends out on the street, in lumens.
-LAMP = 620_000
+LAMP = 900_000
 OAK = vec(1.55, 1.42, 1.24)
 SOOT = vec(0.16, 0.14, 0.12)
-# Glass as it lies in the shade, and the lead between it.
+# Glass with no light behind it is dull, and has the dust of the street on it. And the lead between it.
 GLASS = dict(
-    blue=vec(0.013, 0.028, 0.078), teal=vec(0.016, 0.047, 0.050), green=vec(0.020, 0.046, 0.022), amber=vec(0.105, 0.058, 0.014),
-    red=vec(0.072, 0.014, 0.011), wine=vec(0.040, 0.016, 0.025), pale=vec(0.095, 0.095, 0.070), sky=vec(0.042, 0.066, 0.080),
+    blue=vec(0.016, 0.028, 0.056), teal=vec(0.018, 0.038, 0.040), green=vec(0.022, 0.037, 0.023), amber=vec(0.075, 0.049, 0.019),
+    red=vec(0.050, 0.016, 0.013), wine=vec(0.032, 0.016, 0.022), pale=vec(0.074, 0.075, 0.062), sky=vec(0.038, 0.052, 0.060),
 )
 LEAD = vec(0.020, 0.021, 0.023)
 
@@ -152,7 +152,7 @@ class Room:
         wide, high = (0.40, 0.62) if great else (0.27, 0.44)
         k.told.append(("fire", *self.at(x, tall - 0.02, d), wide, high))
         if self.power > 0.55:
-            k.told.append(("light", *self.at(self.half * -0.2, 1.35, 0.55), LAMP * self.power))
+            k.told.append(("light", *self.at(self.half * -0.2, 1.35, 0.35), LAMP * self.power))
 
     def bench(self, x):
         """Where they work, before the light: a board on legs with a frame of glass on it, and a tub."""
@@ -186,7 +186,7 @@ def workshop(k, mason, s, u, shape, r, stone):
     n = 10 if half > 1.1 else 8
     edge = room.edge
     # Its stones go through the wall. Those far in have the light of the fire and no other.
-    lap = 0.11 if rise else 0.0
+    lap = 0.02 if rise else 0.0
     for (x0, y0), (x1, y1) in zip(edge, edge[1:]):
         way = vec(y0 - y1, x1 - x0)
         way = way / max(np.linalg.norm(way), 1e-9)
@@ -196,6 +196,11 @@ def workshop(k, mason, s, u, shape, r, stone):
         long = float(np.hypot(x1 - x0, y1 - y0))
         k.cut.face(corners, s.way(way[0], way[1], 0), [(0, 0), (long, 0), (long, 0.28), (0, 0.28)])
         room.quad(((x0, y0, 0.17), (x1, y1, 0.17), (x1, y1, WALL), (x0, y0, WALL)), (way[0], way[1], 0), 1.1, 0.9)
+        if rise:
+            # Mortar in the joints of the ring, or one would see the sky between its stones from within.
+            k.dark.brush = colour((0.050, 0.044, 0.036))
+            (a0, b0), (a1, b1) = (vec(*q) - way * 0.008 for q in ((x0, y0), (x1, y1)))
+            k.dark.quad(s.at(u + a0, b0, 0.0), s.at(u + a1, b1, 0.0), s.at(u + a1, b1, 0.10), s.at(u + a0, b0, 0.10), normal=s.way(way[0], way[1], 0))
     # What the hole in the wall leaves over beside the arch.
     if rise:
         k.stone.brush, k.stone.shift = vec(1, 1, 1), np.zeros(2)
@@ -493,7 +498,7 @@ def easel(k, f, r):
         k.beam(f.at(x, 0.0, 0.26), f.at(x * 0.5, 1.95, -0.06), 0.07, 0.055, tone, up=f.z, chip=0, ends=False)
     k.beam(f.at(0, 0.0, -0.34), f.at(0, 1.90, -0.08), 0.06, 0.055, tone * 0.9, up=f.z, chip=0, ends=False)
     k.plain(k.oak, f, (-0.52, 0.52), (0.52, 0.59), (0.13, 0.26), tone * 1.1, skip="", grain=0)
-    leaded(k, f.on(0, 0.57, 0.225), 0.88, 1.18, r, ("blue", "sky", "red", "amber", "blue", "pale"), lean=9.3, cells=(4, 5))
+    leaded(k, f.on(0, 0.57, 0.225), 0.88, 1.18, r, ("blue", "sky", "teal", "blue", "pale", "sky", "amber"), lean=9.3, cells=(5, 6))
 
 
 def handcart(k, f, r):
