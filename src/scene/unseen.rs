@@ -11,7 +11,7 @@
 use bevy::{
     camera::{
         primitives::{CascadesFrusta, CubemapFrusta, Frustum},
-        visibility::{CubemapVisibleEntities, VisibleMeshEntities},
+        visibility::{CubemapVisibleEntities, NoCpuCulling, VisibleMeshEntities},
     },
     light::{CascadeShadowConfig, Cascades, SimulationLightSystems},
     math::{
@@ -163,16 +163,18 @@ fn in_sight(eye: Vec3, lift: Vec3, view: &ViewFrustum) -> Vec<Solid> {
     seen
 }
 
+/// Behind the opening picture everything is drawn once, for the card to have all of it ready:
+/// who loads a game within the church walks out of it later.
 fn look_around(
-    camera: Single<(&GlobalTransform, &Frustum), With<PlayerCamera>>,
+    camera: Single<(&GlobalTransform, &Frustum, Has<NoCpuCulling>), With<PlayerCamera>>,
     church: Query<&GlobalTransform, With<Room>>,
     mut sight: ResMut<InSight>,
 ) {
-    let (pose, view) = camera.into_inner();
+    let (pose, view, opening) = camera.into_inner();
     let eye = pose.translation();
     let lift = church.iter().next().map(GlobalTransform::translation);
     sight.0 = lift
-        .filter(|&lift| within(eye - lift))
+        .filter(|&lift| !opening && within(eye - lift))
         .map(|lift| in_sight(eye, lift, view));
 }
 
@@ -210,8 +212,8 @@ fn spare_the_sun(
                 corners.extend(solid.0.iter().flatten());
             }
             // A soft edge is read from three grains to either side, and before that Bevy moves
-            // the place by two.
-            let spare = 8.0 * cascade.texel_size;
+            // the place by two or three, and in fog by a tenth of a metre.
+            let spare = 8.0 * cascade.texel_size + 0.1;
             for (i, bound) in frustum.half_spaces.iter_mut().enumerate() {
                 // Whatever stands nearer to the sun may still cast its shadow here.
                 if i != ViewFrustum::NEAR_PLANE_IDX {

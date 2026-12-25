@@ -42,6 +42,24 @@ fn forget_the_town(mut sight: ResMut<InSight>) {
     sight.0.as_mut().unwrap().pop();
 }
 
+/// The systems of Bevy that reckon what the sun draws, in their places in the frame.
+fn bevys_sun(app: &mut App) {
+    use SimulationLightSystems::*;
+    app.insert_resource(DirectionalLightShadowMap { size: 4096 })
+        .add_systems(
+            PostUpdate,
+            (
+                build_directional_light_cascades.in_set(UpdateDirectionalLightCascades),
+                update_directional_light_frusta
+                    .in_set(UpdateLightFrusta)
+                    .after(UpdateDirectionalLightCascades),
+                check_dir_light_mesh_visibility
+                    .in_set(CheckLightVisibility)
+                    .after(UpdateLightFrusta),
+            ),
+        );
+}
+
 /// What of the sun's shadows is drawn.
 #[derive(Clone, Copy, PartialEq)]
 enum Drawn {
@@ -59,22 +77,14 @@ fn under_the_sun(
     drawn: Drawn,
 ) -> (App, [Entity; 2]) {
     let mut app = App::new();
-    app.insert_resource(DirectionalLightShadowMap { size: 4096 })
-        .init_resource::<InSight>();
-    let bounds = (
-        build_directional_light_cascades,
-        update_directional_light_frusta,
-    );
-    app.add_systems(PreUpdate, bounds.chain())
-        .add_systems(PostUpdate, check_dir_light_mesh_visibility);
-    match drawn {
-        Drawn::Whole => &mut app,
-        Drawn::Spared => app.add_systems(Update, (look_around, spare_the_sun).chain()),
-        Drawn::WithoutTheTown => app.add_systems(
-            Update,
-            (look_around, forget_the_town, spare_the_sun).chain(),
-        ),
-    };
+    bevys_sun(&mut app);
+    if drawn != Drawn::Whole {
+        install(&mut app);
+    }
+    if drawn == Drawn::WithoutTheTown {
+        let forget = forget_the_town.after(look_around).before(spare_the_sun);
+        app.add_systems(PostUpdate, forget);
+    }
     let world = app.world_mut();
     let lift = Vec3::Y * lift;
     world.spawn((Room, GlobalTransform::from_translation(lift)));
@@ -110,7 +120,8 @@ fn may_be_seen(eye: Vec3, at: Vec3) -> bool {
 }
 
 /// How many places in sight there are, and at how many of them something nearer to the sun
-/// could be missing from a map that is read there.
+/// could be missing from a map that is read there. It is read a little way round the place: Bevy
+/// moves that by 1.8 grains along either axis, and the soft edge takes three more.
 fn missed(lift: f32, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> [usize; 2] {
     let (mut app, [view, light]) = under_the_sun(lift, look, sun, drawn);
     app.update();
@@ -142,17 +153,18 @@ fn missed(lift: f32, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> [usize;
                 if !read {
                     continue;
                 }
+                let reach = 5.6 * whole[i].texel_size;
                 let whole = ViewFrustum::from_clip_from_world(&whole[i].clip_from_world);
                 count[0] += 1;
                 let lost = [0.0, 4.0, 60.0, 500.0].into_iter().any(|before| {
                     let shades = (at + sun.normalize() * before).extend(1.0);
-                    let holds = |frustum: &ViewFrustum| {
-                        let sides = frustum.half_spaces.iter().enumerate();
-                        sides
-                            .filter(|(side, _)| *side != ViewFrustum::NEAR_PLANE_IDX)
-                            .all(|(_, bound)| bound.normal_d().dot(shades) >= 0.0)
-                    };
-                    holds(&whole) && !holds(&spared[i])
+                    let sides = whole.half_spaces.iter().zip(&spared[i].half_spaces);
+                    let mut sides = sides.enumerate();
+                    sides.any(|(side, bounds)| {
+                        let whole = bounds.0.normal_d().dot(shades);
+                        let spared = bounds.1.normal_d().dot(shades);
+                        side != ViewFrustum::NEAR_PLANE_IDX && spared < whole.min(reach) - 1e-3
+                    })
                 });
                 count[1] += usize::from(lost);
             }
@@ -246,7 +258,17 @@ fn within_the_church_hardly_a_house_is_drawn_into_the_shadows() {
         "{through:?} {all:?}"
     );
 
-    // And from outside, on the square and over the vaults, nothing has changed.
+    // And from outside, on the square and over the vaults, nothing has changed. Nor has it behind
+    // the opening picture.
+    let (mut app, [view, light]) = under_the_sun(30.0, to_the_altar, SUNS[0], Drawn::Spared);
+    app.world_mut().entity_mut(view).insert(NoCpuCulling);
+    app.update();
+    let bounds = &app.world().get::<CascadesFrusta>(light).unwrap().frusta[&view];
+    let maps = &app.world().get::<Cascades>(light).unwrap().cascades[&view];
+    for (bound, map) in bounds.iter().zip(maps) {
+        let whole = ViewFrustum::from_clip_from_world(&map.clip_from_world);
+        assert_eq!(**bound, whole);
+    }
     for eye in [vec3(0.0, 1.65, 110.0), vec3(-41.5, 16.0, -80.0)] {
         let look = (eye, 180.0, 0.0);
         let [spared, whole] = [Drawn::Spared, Drawn::Whole].map(|d| houses(look, SUNS[1], d));
@@ -254,16 +276,38 @@ fn within_the_church_hardly_a_house_is_drawn_into_the_shadows() {
     }
 }
 
+/// In the place of Bevy's own search for what a lamp draws: one thing on every side.
+fn everything(
+    mut points: Query<&mut CubemapVisibleEntities>,
+    mut spots: Query<&mut VisibleMeshEntities>,
+) {
+    for mut point in &mut points {
+        for side in point.iter_mut() {
+            side.entities = vec![Entity::PLACEHOLDER];
+        }
+    }
+    for mut spot in &mut spots {
+        spot.entities = vec![Entity::PLACEHOLDER];
+    }
+}
+
 /// The sides of the first crown that are drawn from here, and whether the light of the altar is.
 /// Every place in sight that stands in the light of the crown has to be on one of them.
 fn lamps(eye: Vec3, turn: f32) -> (usize, bool) {
+    use SimulationLightSystems::*;
     let lift = Vec3::Y * 30.0;
     let mut app = App::new();
-    app.init_resource::<InSight>()
-        .add_systems(PreUpdate, update_point_light_frusta)
-        .add_systems(Update, (look_around, spare_the_lamps).chain());
+    app.add_systems(
+        PostUpdate,
+        (
+            update_point_light_frusta.in_set(UpdateLightFrusta),
+            everything
+                .in_set(CheckLightVisibility)
+                .after(UpdateLightFrusta),
+        ),
+    );
+    install(&mut app);
     let world = app.world_mut();
-    let thing = world.spawn_empty().id();
     world.spawn((Room, GlobalTransform::from_translation(lift)));
     let (pose, lens) = camera(eye + lift, turn, 5.0);
     let frustum = lens.compute_frustum(&pose);
@@ -272,10 +316,6 @@ fn lamps(eye: Vec3, turn: f32) -> (usize, bool) {
     let gate = || InteriorShadowLight {
         enable_within_m: 130.0,
     };
-    let mut things = CubemapVisibleEntities::default();
-    for side in things.iter_mut() {
-        side.entities.push(thing);
-    }
     let middle = vec3(0.0, 17.2, CROWNS[0]) + lift;
     let crown = PointLight {
         range: CROWN_RANGE,
@@ -284,7 +324,7 @@ fn lamps(eye: Vec3, turn: f32) -> (usize, bool) {
     };
     let crown = world.spawn((crown, gate(), ViewVisibility::VISIBLE)).id();
     let crown_pose = GlobalTransform::from_translation(middle);
-    world.entity_mut(crown).insert((crown_pose, things));
+    world.entity_mut(crown).insert(crown_pose);
     let [from, to] = ALTAR_SPOT.map(|at| at + lift);
     let spot_pose = Transform::from_translation(from).looking_at(to, Vec3::Y);
     let spot = SpotLight {
@@ -299,10 +339,7 @@ fn lamps(eye: Vec3, turn: f32) -> (usize, bool) {
         ..default()
     };
     let cone = cone.compute_frustum(&spot_pose.into());
-    let things = VisibleMeshEntities {
-        entities: vec![thing],
-    };
-    let spot = world.spawn((spot, gate(), cone, things)).id();
+    let spot = world.spawn((spot, gate(), cone)).id();
     app.update();
 
     let world = app.world();
@@ -322,7 +359,8 @@ fn lamps(eye: Vec3, turn: f32) -> (usize, bool) {
             }
             for (side, drawn) in sides.iter().zip(drawn.iter()) {
                 let mut bounds = side.half_spaces[..=ViewFrustum::NEAR_PLANE_IDX].iter();
-                let on_it = bounds.all(|bound| bound.normal_d().dot(at.extend(1.0)) >= 0.0);
+                // Its soft shadows are read from the next side close to an edge.
+                let on_it = bounds.all(|bound| bound.normal_d().dot(at.extend(1.0)) >= -0.3);
                 assert!(!on_it || !drawn.entities.is_empty(), "{eye} {turn}: {at}");
             }
         }
@@ -330,6 +368,26 @@ fn lamps(eye: Vec3, turn: f32) -> (usize, bool) {
     let count = drawn.iter().filter(|side| !side.entities.is_empty());
     let altar = world.get::<VisibleMeshEntities>(spot).unwrap();
     (count.count(), !altar.entities.is_empty())
+}
+
+/// What stands just beside the edge of one side is lit by the next. Its soft shadow is read from
+/// both.
+#[test]
+fn a_side_of_a_lamp_reaches_a_little_past_its_edges() {
+    let side = PerspectiveProjection {
+        fov: std::f32::consts::FRAC_PI_2,
+        ..default()
+    };
+    let side = side.compute_frustum(&GlobalTransform::IDENTITY);
+    let lit = |low: Vec3, high: Vec3| falls_on(&Solid::block([low, high]), &side, 42.0);
+    // This side ends where `x` is as far as it is deep.
+    assert!(lit(vec3(9.0, -1.0, -10.0), vec3(12.0, 1.0, -9.0)));
+    assert!(lit(vec3(10.4, -1.0, -10.0), vec3(12.0, 1.0, -9.0)));
+    assert!(!lit(vec3(12.0, -1.0, -10.0), vec3(14.0, 1.0, -9.0)));
+    // Nor does it shine backwards, or further than its range.
+    assert!(!lit(vec3(-1.0, -1.0, 2.0), vec3(1.0, 1.0, 9.0)));
+    assert!(lit(vec3(-1.0, -1.0, -50.0), vec3(1.0, 1.0, -42.5)));
+    assert!(!lit(vec3(-1.0, -1.0, -50.0), vec3(1.0, 1.0, -43.5)));
 }
 
 #[test]
