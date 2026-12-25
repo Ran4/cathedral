@@ -34,9 +34,10 @@ def rays(n):
     return np.stack([r * np.cos(t), np.sqrt(1 - r * r), r * np.sin(t)], 1)
 
 
-def shade(meshes, n):
+def shade(meshes, n, near=(), floor=0.0):
     """How much of the sky each corner sees. The game lights every place with the whole of it, also
-    under an arch and in a hall, so the shade there has to be in the colours."""
+    under an arch and in a hall, so the shade there has to be in the colours. `near` are other things that
+    take light from it, as corners and triangles, and `floor` is where the ground lies."""
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
         if name in ("glow", "rope", "a_rope"):
@@ -44,6 +45,10 @@ def shade(meshes, n):
         corners.append(a["p"])
         faces.append(a["i"] + first)
         first += len(a["p"])
+    for p, i in near:
+        corners.append(p)
+        faces.append(i + first)
+        first += len(p)
     tree = BVHTree.FromPolygons(np.concatenate(corners).tolist(), np.concatenate(faces).tolist())
     fan = rays(n)
     for name, a in meshes.items():
@@ -57,7 +62,7 @@ def shade(meshes, n):
         turn = np.random.default_rng(5).uniform(0, 2 * pi, len(at))
         for k, v in enumerate(at):
             p, up = places[v].astype(float), a["n"][v].astype(float)
-            if p[1] < -0.25:
+            if p[1] < floor - 0.25:
                 light[k] = 0.4
                 continue
             x = np.cross(up, (0.0, 1.0, 0.0) if abs(up[1]) < 0.9 else (1.0, 0.0, 0.0))
@@ -73,7 +78,7 @@ def shade(meshes, n):
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
                 own = 0.0 if far is None else (1 - far / REACH) ** 0.45
                 if d[1] < -1e-3:
-                    down = (p[1] + 0.01) / -d[1]
+                    down = (p[1] - floor + 0.01) / -d[1]
                     if down < GROUND_REACH and (far is None or down < far):
                         own = 0.75 * (1 - down / GROUND_REACH) ** 0.7
                 dark += own
@@ -115,6 +120,23 @@ def batches(meshes):
         out.append(np.uint8(np.clip(a["c"] / BRIGHT * 255 + 0.5, 0, 255)).tobytes())
         out.append(a["i"].astype("<u4").tobytes())
     return out
+
+
+def beside(house, city, made):
+    """What stands round the piece of a house in a lane: the walls of both houses, and all that the other
+    has there, by the floor of the first."""
+    import fronts
+
+    near, walls = [], {h.id: h for h, *_ in made}
+    lift = lambda h: h.under["lift"] if city == fronts.TERRACES else 0.0
+    for h in walls.values():
+        up = np.float32((0, lift(h) - lift(house), 0))
+        q = [h.side.at(u, y, 0.0) for u, y in ((-h.half, -6.0), (h.half, -6.0), (h.half, h.eave), (-h.half, h.eave))]
+        near.append((np.float32(q) + up, np.array([(0, 1, 2), (0, 2, 3)])))
+        for other, cities, meshes, *_ in made if h is not house else ():
+            if other is h and cities & city:
+                near += [(a["p"] + up, a["i"]) for name, a in meshes.items() if name != "glow"]
+    return near
 
 
 def write_fronts(street, made):
@@ -169,8 +191,14 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
 
     street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
     made = [piece for piece in fronts.build(street) if piece[2]]
-    for _, _, meshes, *_, more in made:
-        shade(meshes, 12 if "--draft" in sys.argv else 72)
+    for house, cities, meshes, *_, more in made:
+        near, floor = (), 0.0
+        if street.works or street.lane:
+            city = fronts.TERRACES if cities & fronts.TERRACES else fronts.LEVEL
+            if cities == city:
+                floor = min(house.foot(u, city) for u in (-house.half, 0.0, house.half))
+            near = beside(house, city, made) if street.lane else ()
+        shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
         shade(more["far"], 12 if "--draft" in sys.argv else 24)
     write_fronts(street, made)
 elif __name__ == "__main__":

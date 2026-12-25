@@ -24,6 +24,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
+import alley  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import ways  # noqa: E402
@@ -104,6 +105,8 @@ class Street:
         self.stands = []
         # A bowl of iron that hangs in the first of the great beams, so far down.
         self.dish = 0.0
+        # A lane so narrow that the walls take the light from each other. It has walls of its own (`alley.py`).
+        self.lane = False
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
         # with less to spend.
         self.rolls, self.grids, self.wares = 0.4, (0.9, 1.15), 1.0
@@ -1251,6 +1254,11 @@ def build(street):
                 glaziers.dish(k, h.side.at(h.along(place), y + 0.05, street.width / 2), street.dish)
                 far.fold(k, ("iron",))
             made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, k if street.far else None))
+        for n, h in enumerate(every if street.lane else ()):
+            k = Kit(street.dice[4] + 700 + n)
+            alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n), sys.modules[__name__])
+            far.fold(k, ("rope", "iron", "clay", "sack"))
+            made.append((h, city, k, [(-h.half, h.half, -9.0, h.low)], (), (), (), STAND, "", None))
         for name in dict.fromkeys(name for name, *_ in street.stands):
             h, k = by_id[name], Kit(street.dice[4] + 500)
             for n, (owner, u, d, turn, what) in enumerate(street.stands):

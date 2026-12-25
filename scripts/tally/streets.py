@@ -152,4 +152,14 @@ CINDER = Street(
     shores=[("omb_f0145", "omb_f0147", (-90.2, 147.9), 7.45, 47)], dish=1.9, over=(4.4, 4.2),
 )
 
-STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES, CINDER)}
+# The narrowest lane of the city, between two houses on its way from the Wickmarket to the Tallage. Three
+# metres lie between them at the street and half of that under the eaves. Its walls are in `alley.py`.
+NEEDLE = Street(
+    "needle", (-97.8, 180.4), {"omb_f0136": 2, "omb_f0137": 0},
+    width=3.2, dice=(5760, 51000, 52000, 5790, 5820), lane=True,
+    last=(0.55, 0.65), first=(0.5, 0.62), step=(0.16, 0.24), most=0.98, brow=(0.08, 0.12), brow_most=1.08, halves=(0.10, 0.18),
+    arm=3.2, carts=(1.2, 1.5), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), lean=True, stretch=40.0, far=60.0, boarded=0.12, limes=(0.18, 0.2, 0.34, 0.08, 0.2),
+    pents={"omb_f0137"}, taken={"omb_f0136": (-9.0, 9.0), "omb_f0137": (-9.0, 9.0)},
+)
+
+STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES, CINDER, NEEDLE)}
