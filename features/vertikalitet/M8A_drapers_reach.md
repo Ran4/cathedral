@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Formen är ritad i Blender i båda städerna, dag, regn och kväll, på `vertical/t10-drapers` (bygge 44 är inslaget) och godkänd av orkestratorn. Rustkoden skrivs. Torkloftet blir ett eget steg senare. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-25 · Hallarna är skrivna för spelet på `vertical/t10-drapers` (bygge 46 är inslaget) och lämnade till bygge 47. Inte byggda och inte sedda i spelet än. Torkloftet blir ett eget steg senare. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 
@@ -46,16 +46,30 @@ Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickm
   från sina platser. Räknat i båda städerna med dagens form: inget står i vägen.
 * Högst 0,2 ms mer per bildruta, och inga egna materialsorter: allt är `StandardMaterial`.
 
+## Nära och på håll
+
+* **En enkel stomme av alla sex hallarna ritas alltid** och kastar ensam skugga: väggar, tak, golv, och stolpar, bjälkar och
+  strävor som släta lådor. De ligger strax innanför det fina, så ingen ser dem på nära håll.
+* **Fasade kanter, stenar och tyger med veck** ritas inom 60 till 68 m från husets mitt. På längre håll hänger en slät våd i
+  samma färg där tyget hängde.
+* **Bord, hyllor, varor och järn** ritas inom 46 till 52 m.
+* **Golven inne i hallarna** har en egen jämn yta som möter gatan vid alla öppna kanter. Marken under de gamla husen har steg
+  som ingen såg förut, upp till 17 cm.
+
 ## Vad den kostar, räknat
 
-| | Dagens sex hus | Formen |
-|---|---|---|
-| Trianglar | 18 000 | 230 000, varav 113 000 är varor, tyger och klent virke som bara ska ritas på nära håll |
-| Hörn | omkring 36 000 | 313 000 |
-| Trianglar i solens skuggor | högst 18 000 | 61 000: stolpar, grovt virke, väggar och tak |
-| Material | stadens | Wickmarkets puts, sten, fältsten, tegel och glas, och fyra egna: ek, kläde, hällar och en gemensam bild för småsaker |
+| | Dagens sex hus | Nära | På håll |
+|---|---|---|---|
+| Trianglar | 18 000 | 206 980 | **24 447** (krav: högst 25 000) |
+| Hörn | omkring 36 000 | 294 642 | |
+| Trianglar i solens skuggor | högst 18 000 | 21 633 | 21 633 |
+| Nät att rita | i stadens rutor | 8 för hela gatan och 5 per hall | 8 och 1 per hall |
 
-Dagens hus är räknade med `scripts/gator/town.py`, som följer `src/city/mod.rs`. Wickmarket har 211 000 trianglar. Vad det blir i ms vet vi först när spelet har mätts.
+**Material:** inga nya materialsorter. Fyra egna `StandardMaterial` (ek, kläde, hällar och en gemensam bild för småsaker).
+Puts, sten, fältsten, tegel, glas och lyktor är Wickmarkets.
+
+Dagens hus är räknade med `scripts/gator/town.py`, som följer `src/city/mod.rs`. Vad det blir i ms vet vi först när spelet har
+mätts.
 
 ## Var allt finns
 
@@ -66,20 +80,32 @@ Dagens hus är räknade med `scripts/gator/town.py`, som följer `src/city/mod.r
 | `tools.py` | tyg i längder, rullar, vikta stackar, balar, järnalnen, vagnar, spjälor, krokiga timmer |
 | `gallery.py` | stolpar, takstolar, tak, golv och kantsten |
 | `halls.py` | de sex hallarna |
-| `form.py`, `pack.py` | sätter ihop och räknar, bakar skuggan |
-| `paint.py` | kläde och rullarnas ändar. Ek, sten, puts, tegel och hällar är de andra platsernas |
+| `form.py`, `pack.py` | sätter ihop och räknar, tar bort det ingen ser, bakar skuggan |
+| `write.py` | skriver `assets/places/drapers.bin`, som `src/city/drapers/pack.rs` läser |
+| `paint.py` | kläde, ek, hällar och bilden för småsaker |
 | `look.py` | ritar platsen i sin gata i någon av städerna |
 
 ```sh
 uv run scripts/drapers/ground.py
-uv run --no-project --with numpy --with pillow python scripts/drapers/paint.py --png TEX
-blender --background --threads 2 --python scripts/drapers/pack.py -- UTKAST.npz --draft
-blender --background --threads 2 --python scripts/drapers/look.py -- BILDER lore street5 far --pack UTKAST.npz --tex TEX:ANDRA --city terraces
+uv run --no-project --with numpy --with pillow python scripts/drapers/paint.py [--png TEX]
+blender --background --threads 2 --python scripts/drapers/pack.py -- SKUGGAD.npz [--draft] [--only 3,5]
+uv run scripts/drapers/write.py SKUGGAD.npz
+blender --background --threads 2 --python scripts/drapers/look.py -- BILDER lore street5 far --pack SKUGGAD.npz --tex TEX:ANDRA --city terraces [--plain]
 ```
+
+Alla sex hallarna tar omkring sex minuter att skugga. `--plain` visar den enkla stommen.
+
+| I spelet | Vad |
+|---|---|
+| `src/city/drapers.rs` | ritar, stoppar kroppar, regnets tak, lyktor och skorstenar |
+| `src/city/carved.rs` | sex rader: var husen är öppna i dag men hela i näten |
+| `src/city/drapers/tests.rs` | gånglinjer, ståplatser, golv, instängda hörn, regn, ljus och trianglar |
+| `crates/cathedral-sim/src/round/standing.rs` | en rad i `THINGS`: ingen får sin plats i hörnstolpen vid nod 539 |
 
 ## Kvar
 
-1. Klartecken på formen.
-2. Beslut om loftet: ska man kunna gå upp? Loren vill ha en trappa i var ände, vägen genom torkloften och bron i norr.
-3. `src/city/drapers.rs` med packfil, material, kollision och prov, rader i `carved.rs`, regnets tak och ljus på kvällen.
-4. Bilder ur spelet i båda städerna, dag, kväll och regn, och fartmätning.
+1. Bygge, hela sviten och bilder ur spelet i båda städerna: dag, kväll och regn.
+2. Fartmätning: högst 0,2 ms.
+3. Näten: noderna och posterna står i [gangvagarna_bakas_om.md](../gangvagarna_bakas_om.md).
+4. Torkloftet, ett eget steg: trappan i hall 6 går att gå i, en till i andra änden, vägen genom loften, och bron över gränden.
+   I dag stoppar trappan spelaren.

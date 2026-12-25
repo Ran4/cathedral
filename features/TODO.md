@@ -24,7 +24,7 @@ features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [Eel Bridge och Alder Mo
 features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [i develop, kvar: fartmätning]
 features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [Z −173 till 0 i develop, kvar: Z 106 till 180]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [pågår på vertical/t10-skinners]
-features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [pågår på vertical/t10-drapers: formen är ritad]
+features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [hallarna är lämnade till bygge 47 från vertical/t10-drapers, kvar: torkloftet]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [pågår på vertical/t10-hungry-ox]
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren i develop, kvar: Maren's Green]
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [i develop, kvar: fartmätning]
