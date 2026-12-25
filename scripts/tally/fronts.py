@@ -529,7 +529,7 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
                 braces.append((e, head - 0.95, e + way * reach, head - 0.18) if r.random() < 0.5 else (e + way * reach, foot + 0.2, e, foot + 1.15))
     near = h.street.dense(h)
     wood.studs = []
-    wood.framed(face, (p.a, p.b), (foot, head), windows, 0.74 if near else 1.15 if h.street.lean else 0.95, joined=h.street.lean, mid=foot + 0.62 if r.random() < 0.6 and tall > 2.2 else None, braces=braces, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
+    wood.framed(face, (p.a, p.b), (foot, head), windows, 0.74 if near else 1.4 if h.street.lean else 0.95, joined=h.street.lean, mid=foot + 0.62 if r.random() < (0.35 if h.street.lean else 0.6) and tall > 2.2 else None, braces=braces, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
     # A panel here and there has lost its plaster and got boards, from stud to stud.
     tall_ones = sorted(u for u, lo, hi in wood.studs if hi - lo > tall * 0.7)
     for a, b in zip(tall_ones, tall_ones[1:]):
@@ -783,6 +783,9 @@ def sail(k, h, u, half, top, near, city, r):
     ropes up to the wall."""
     s = h.side
     hem = (h.street.bank if city == LEVEL else h.under["cloth"]) + CLEAR + 0.17
+    if h.street.lean:
+        # A short one would stand on end.
+        hem = max(hem, top - 0.7)
     out = near + r.uniform(*h.street.sail)
     u0, u1 = u - half, u + half
     striped = r.random() < 0.16

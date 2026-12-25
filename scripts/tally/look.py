@@ -496,6 +496,28 @@ for b in plan["buildings"]:
     house(b)
 
 
+def covered_way(ends):
+    """A gallery that the city has over the street, as a plain box, by its place on the walls of two houses."""
+    ring = []
+    for name, (a, b, low, high) in ends:
+        plan_ = next(b_ for b_ in plan["buildings"] if b_["id"] == name)
+        p, e = np.array(plan_["polygon"], float), STREET.houses[name]
+        c, d = p[e], p[(e + 1) % len(p)]
+        way = (d - c) / np.linalg.norm(d - c)
+        lift = float(LIFTS[name]) - BASE if grid is not None else 0.0
+        ring.append([((*((c + d) / 2 + way * u - PLACE),), y + lift) for u, y in ((a, low), (b, low), (b, high), (a, high))])
+    # Along the other wall one goes the other way.
+    p, q = ring[0], [ring[1][k] for k in (1, 0, 3, 2)]
+    corners = np.array([(x, y, z) for (x, z), y in p + q], np.float32)
+    for face, m in (((0, 1, 5, 4), own["oak"]), ((1, 2, 6, 5), city["plaster"]), ((0, 4, 7, 3), city["plaster"]), ((3, 7, 6, 2), city["terracotta"])):
+        mesh("covered way", corners[list(face)], None, np.array([(0, 0), (1, 0), (1, 0.4), (0, 0.4)]), np.full((4, 4), 0.8), np.array([(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)]), m)
+
+
+if STREET:
+    ways = [(name, q) for name, rows in STREET.kept.items() for q in rows if q[1] - q[0] > 2 and q[2] > 3.5]
+    if len(ways) == 2:
+        covered_way(ways)
+
 # People, for the scale of it.
 folk = material("folk", (0.10, 0.075, 0.055))
 walkers = [on_road(s)[0] + np.array((on_road(s)[1][1], -on_road(s)[1][0])) * e for s, e in zip(range(12, 300, 17), (1.6, -1.9, 0.4, 2.3, -0.8, -2.4, 1.1) * 3)] if STREET else ()

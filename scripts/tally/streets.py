@@ -109,7 +109,7 @@ HOMES = Street(
     high={"omb_f0383", "omb_f0395", "omb_f0398"},
     bays={"omb_f0378", "omb_f0381", "omb_f0386", "omb_f0390", "omb_f0394"},
     pents={"omb_f0382", "omb_f0396", "omb_f0377"},
-    arms={"omb_f0395": (0.22, "bale"), "omb_f0386": (0.24, "cask"), "omb_f0379": (0.0, "basket")},
+    arms={"omb_f0395": (0.22, "bale"), "omb_f0386": (-0.24, "cask"), "omb_f0379": (0.0, "basket")},
     signs={
         "omb_f0381": [(0.3, -1.1, (1, 1))], "omb_f0389": [(-0.3, 0.8, (2, 2))], "omb_f0392": [(-0.28, 0.8, (0, 3))], "omb_f0398": [(0.28, -1.0, (0, 1))],
     },
