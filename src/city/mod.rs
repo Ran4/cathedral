@@ -63,6 +63,7 @@ mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
 pub(crate) mod tally;
+mod tangents;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
@@ -105,7 +106,7 @@ use crate::{
     controller::CollisionWorld,
     materials::{
         FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
-        load_repeating_texture,
+        load_repeating_texture, one_layout,
     },
     weather::{WeatherReactiveMaterials, WetResponse},
 };
@@ -221,6 +222,7 @@ impl Plugin for CityPlugin {
         scold::install(app);
         sluice::install(app);
         tally::install(app);
+        tangents::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -453,9 +455,19 @@ impl MeshData {
         if self.colors.iter().any(|color| *color != [1.0; 4]) {
             mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
         } else {
-            mesh
+            painted(mesh)
         }
     }
+}
+
+/// Says of a mesh without colours that it is white, which it is anyway. The renderer draws only
+/// what tells the same of its corners in one set, and each set costs it time in every view.
+fn painted(mut mesh: Mesh) -> Mesh {
+    if one_layout() && mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_none() {
+        let white = vec![[1.0_f32; 4]; mesh.count_vertices()];
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, white);
+    }
+    mesh
 }
 
 fn build_city(
@@ -579,7 +591,13 @@ fn build_city(
         city_materials.stall_goods.clone(),
         trial,
     );
-    bread_awning::spawn(&mut commands, &mut meshes, &city_materials, trial);
+    bread_awning::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &chandlery.oak,
+        trial,
+    );
     pillory::spawn(
         &mut commands,
         &mut meshes,
@@ -889,11 +907,13 @@ fn pyramid_mesh() -> Mesh {
 
 fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
     CityMeshes {
-        cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        cylinder: meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(16).build()),
-        sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
+        cube: meshes.add(painted(Cuboid::new(1.0, 1.0, 1.0).into())),
+        cylinder: meshes.add(painted(
+            Cylinder::new(1.0, 1.0).mesh().resolution(16).build(),
+        )),
+        sphere: meshes.add(painted(Sphere::new(1.0).mesh().uv(16, 10))),
         pyramid: meshes.add(pyramid_mesh()),
-        curb_ring: meshes.add(water::curb_ring_mesh()),
+        curb_ring: meshes.add(painted(water::curb_ring_mesh())),
         cistern_rim: meshes.add(water::CISTERN.stones().into_mesh()),
         settling_rim: meshes.add(water::SETTLING_BOX.stones().into_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),

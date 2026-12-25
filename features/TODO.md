@@ -1,7 +1,7 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
-features/farten_tillbaka.md ⟨solo⟩ [orsaken visad 2026-12-25: gators material, rättningarna skrivna till bygge 45]
+features/farten_tillbaka.md ⟨solo⟩ [materialen och långhusets skuggor i develop (45), kvar: hörnlayouten (46), full optimering av simuleringen, starten]
 features/katedralen.md [klar i develop, kvar: skuggorna inne i långhuset, se farten_tillbaka]
 features/figurerna.md [F1–F4 i develop med hattar, axlar och variation, med hår och frisyrer, kvar: småfel]
 features/djuren.md [i develop med vagnen, kvar: fartmätning]

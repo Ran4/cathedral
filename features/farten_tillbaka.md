@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Uppmätt i natt, och orsaken till den största delen är visad i bygge 44: de egna materialen på gator, väggar och tak. Rättningarna är skrivna till bygge 45 men varken byggda eller mätta.
+Status: 2026-12-25 · Uppmätt i natt, och orsaken till den största delen är visad i bygge 44: de egna materialen på gator, väggar och tak. De två första rättningarna finns i develop sedan 45 och är mätta.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 
@@ -37,13 +37,28 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
 1. **Prov av orsaken: visad.** `CATHEDRAL_PLAIN_MATERIALS=1` lägger stadens vanliga material på gator, väggar, tak, hällar och gräs.
    Samma program, fyra varv av varje: Wickmarket 12,4 → 11,2 ms, The Cut 11,8 → 10,9, långhuset 14,3 → 13,0. Det mesta kostar för
    att materialen används, inte för att sorterna är registrerade.
-2. **Rättningen, skriven till 45:** en gemensam bindgrupp per sort och hälften så många material. Målet är talen ovan med
-   oförändrat utseende. Den räcker troligen inte ända till 38.
-3. **Långhuset, skrivet till 45:** solens och lampornas skuggor ritar inte det som ingen ser inifrån.
-4. **Starten.**
-5. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
+2. **Rättningen, i develop (45):** en gemensam bindgrupp per sort och hälften så många material, samma utseende. Mätt i samma
+   program med och utan: −0,75 ms på Wickmarket, −0,65 i The Cut, −0,81 i långhuset. Den gemensamma bindningen är hela
+   vinsten. Kvar till stadens vanliga material: 0,45 till 0,8 ms.
+3. **Långhuset, i develop (45):** solens och lampornas skuggor ritar inte det som ingen ser inifrån, −1,33 ms.
+   **Skrivet till 46:** samma hörnlayout i alla nät, så att varje skugga behöver hälften så många satser.
+4. **Regnet.** Med 1 000 extra på Wickmarket tar en bildruta 19 ms i regn mot 12 i torrt väder, lika i 44 och 45. Simuleringens
+   runda går från 4 till 20–26 ms medan alla söker skydd, och själva ritandet kostar 6–7 ms till.
+5. **Starten.**
+6. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
 
 **Tills orsaken är känd: inga nya materialsorter.** En ny plats använder dem som finns.
+
+## Läget 2026-12-25 11:45, bygge 45 mot 38, mätt i samma jobb
+
+| Plats | 38 | 44 | 45 |
+|---|---|---|---|
+| Wickmarket | 10,2 | 12,5 | 12,3 |
+| The Cut | 10,1 | 11,5 | 11,0 |
+| Långhuset | 14,1 | 15,7 | 11,9 |
+
+Två till tre lugna varv per tal, med en webbläsare på grafikkortet. Långhuset är snabbare än i 38. The Cut har 0,9 ms kvar och
+Wickmarket omkring 2. Att bygga spelet utan mellanfiler ger ingen fart, det är prövat.
 
 ## Klart när
 
