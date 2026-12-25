@@ -459,6 +459,9 @@ def front(k, h, r):
                 wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
             bay = h.id in h.street.bays and n == 0 and storey == h.levels - 1 and p.wide > 6 and h.free((p.a, p.b), (foot, head))
             below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
+            if boarded[storey] and (storey + 1 == h.levels or p.outs[storey + 1] - out > 0.05):
+                # Behind the joists that lie on the boards. A frame has a beam there.
+                wood.dark(s.moved(out), (p.a, p.b), (head - 0.05, head + 0.23), -0.06)
             for e, way in ((p.a, -1), (p.b, 1)):
                 inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
