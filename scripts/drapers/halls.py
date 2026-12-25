@@ -8,6 +8,7 @@ from gallery import OUTER, POST, Roof, floor, kerb, post, quoin, sill, tackle
 from houses import gables, lights, sides
 from kit import UP, vec
 from reach import HALLS
+from tools import BLUE, BRICK, PLUM, SAFFRON  # noqa: F401
 from tools import BOARD, CREAM, DARK, DYES, GOLD, GREY, GREYED, HEMP, IRON, MADDER, MOSS, NAVY, OAK, OAT, OCHRE, RUSSET, STONE, WINE, WOAD
 
 
@@ -42,7 +43,7 @@ def corner(k, w, x, high, side):
 
 
 def house(k, h, front, **more):
-    with k.far(), k.part("trim"):
+    with k.far():
         house_(k, h, front, **more)
 
 
@@ -85,8 +86,10 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
                 rows = [q for q in rows if not blank[0] < q[0] < blank[1]]
             g = w.on(0, y, 0)
             k.leaded = storey == 0 and name != "back"
-            k.frame_wall(g, n, high, rows, GREYED * 0.80, wash, stud=1.35 if name != "back" else 1.6, lit=0.35, shutters=0.4 if storey == 0 and name != "back" else 0.12, braces=name != "back")
-            k.leaded = False
+            # Its back looks into the yards. From far there is only the wall.
+            k.plain_too = name != "back"
+            k.frame_wall(g, n, high, rows, GREYED * 1.02, wash, stud=1.35 if name != "back" else 1.6, lit=0.35, shutters=0.4 if storey == 0 and name != "back" else 0.12, braces=name != "back")
+            k.leaded, k.plain_too = False, True
             if loft and storey == 1 and name == "front":
                 loft_front(k, g, n, high)
     # Its roof, with the ridge along the street.
@@ -97,7 +100,7 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
     top = lambda x: max(0.0, rise * (1 - abs(x - deep / 2) / (deep / 2)))
     for name in ("left", "right"):
         w, n = sides(m, long, deep, (0, 0, 0, 0))[name]
-        k.frame_wall(w.on(0, eave, 0), n, rise, [(n / 2, 1.2, 0.7, 2.0)], GREYED * 0.80, wash * 0.96, top=top, stud=1.3, lit=ends[0 if name == "right" else 1], shutters=0, rail=0.25)
+        k.frame_wall(w.on(0, eave, 0), n, rise, [(n / 2, 1.2, 0.7, 2.0)], GREYED * 1.02, wash * 0.96, top=top, stud=1.3, lit=ends[0 if name == "right" else 1], shutters=0, rail=0.25)
     k.gable_roof(g, span, (0, h.L), eave, rise, 0.55, 0.4, tile, GREYED * 0.80, sag=0.12)
     mid = g.on((span[0] + span[1]) / 2, 0, 0)
     slope = lambda y: deep / 2 * (1 - (y - eave) / rise)
@@ -112,8 +115,8 @@ def loft_front(k, w, long, high):
     bays = round(long / 2.6)
     for i in range(bays):
         x0, x1 = long * i / bays + 0.22, long * (i + 1) / bays - 0.22
-        k.tint(k.oak, DARK * 0.35, 0.0)
-        k.oak.quad(w.at(x0, 0.75, 0.012), w.at(x1, 0.75, 0.012), w.at(x1, 2.55, 0.012), w.at(x0, 2.55, 0.012), normal=w.z)
+        k.tint(k.core, OAK * 0.42, 0.0)
+        k.core.quad(w.at(x0, 0.75, 0.018), w.at(x1, 0.75, 0.018), w.at(x1, 2.55, 0.018), w.at(x0, 2.55, 0.018), normal=w.z)
         k.slats(w.on(0, 0, 0.05), x0, x1, 0.80, 2.45, step=0.22, lean=0.09, base=OAK, wide=0.15)
         for x in (x0 - 0.04, x1 + 0.04):
             k.beam(w.at(x, 0.65, 0.06), w.at(x, 2.62, 0.06), 0.12, 0.14, OAK * 0.85, up=w.z, chip=0)
@@ -146,11 +149,11 @@ def goods(k, t, wide, deep, high, strong, dyes):
             n = min(int(r.integers(2, 5)), int(left / (2.05 * rr)))
             for row in range(2 if n > 2 else 1):
                 for j in range(n - row):
-                    k.bolt(t.on(x + rr * (1 + row) + j * 2.06 * rr, high + row * rr * 1.72, r.uniform(-0.05, 0.05), turn=90 + r.uniform(-3, 3)), (deep - 0.04) * r.uniform(0.85, 1.1), rr, strong() if r.random() < 0.3 else dyes[int(r.integers(len(dyes)))], n=10, flap=False)
+                    k.bolt(t.on(x + rr * (1 + row) + j * 2.06 * rr, high + row * rr * 1.72, r.uniform(-0.05, 0.05), turn=90 + r.uniform(-3, 3)), (deep - 0.04) * r.uniform(0.85, 1.1), rr, (PLUM, BLUE, SAFFRON, BRICK)[int(r.integers(4))] if r.random() < 0.55 else dyes[int(r.integers(len(dyes)))], n=10, flap=False)
             x += n * 2.06 * rr + 0.07
         else:
             w = min(left, r.uniform(0.38, 0.62))
-            k.stack(t.on(x + w / 2, high, deep / 2 - r.uniform(0.06, 0.16)), w, deep * r.uniform(0.6, 0.8), int(r.integers(2, 6)), (*dyes, *dyes, strong()), 0.065)
+            k.stack(t.on(x + w / 2, high, deep / 2 - r.uniform(0.06, 0.16)), w, deep * r.uniform(0.6, 0.8), int(r.integers(2, 6)), (*dyes, PLUM, BLUE, SAFFRON, strong()), 0.065)
             x += w + r.uniform(0.03, 0.12)
 
 
@@ -204,7 +207,7 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie):
                 w = min(r.uniform(0.50, 0.95), long - 0.35 - x)
                 way = r.choice(["hooks", "hooks", "hooks", "thrown", "rag"])
                 foot = r.uniform(0.25, 0.85) if way != "rag" else top - r.uniform(0.8, 1.4)
-                k.hanging(f.on(x, 0, r.uniform(-0.05, 0.06)), w, top - 0.03, foot, pick() if way != "rag" else CREAM * 0.92, way)
+                k.hanging(f.on(x, 0, r.uniform(-0.05, 0.06)), w, top - 0.03, foot, pick() if way != "rag" else CREAM * 0.92, way, rows=5, fine=3.6)
                 x += w - r.uniform(-0.03, 0.14)
         # From each post an arm reaches out with cloth on it, so that the colours show from far down the
         # hall. A rope from the tie beam bears its end.
@@ -232,7 +235,7 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie):
             else:
                 k.chest(t.on(r.uniform(-0.4, 0.4), 0, 0), 0.8, 0.42, 0.42, solid=False)
         if "pile" in kind:
-            heap(k, along(h, mid + 0.1, d0 + 1.32), 3, min(2.1, long - 0.7), 0.15, (pick(), OAT, pick(), CREAM, GREY))
+            heap(k, along(h, mid + 0.1, d0 + 1.32), 3, min(2.1, long - 0.7), 0.15, [(BLUE, OAT, PLUM, GREY, SAFFRON, OAT), (OAT, BRICK, SAFFRON, BLUE, OAT, PLUM), (SAFFRON, PLUM, OAT, OAT, BLUE, BRICK)][k.turn % 3])
             k.barrel(along(h, s0 + 0.55, d0 + 1.0), 0.25, 0.72, BOARD * 0.9, solid=False)
         if "bales" in kind:
             for j in range(2):
@@ -363,15 +366,15 @@ def first(k, h):
     kinds = ("table hang", "shelves pile", "table hang", "shelves table", "door", "table hang", "bales")
     for s0, s1, kind in zip(ss, ss[1:], kinds):
         bay(k, h, s0, s1, d0, kind, PLAIN if "bales" in kind else BRIGHT, tie)
-    low_table(k, h, 2.6, -1.15, 2.2, 3, 0.135, (WOAD, OAT, CREAM, OAT, WINE, MADDER))
+    low_table(k, h, 2.6, -1.15, 2.2, 3, 0.135, (PLUM, OAT, BLUE, SAFFRON, PLUM, OAT))
     for n in (0, 2, 5):
         rail(k, h, ss[n] + 0.17, ss[n + 1] - 0.17, -0.2)
     bench(k, h, 8.8, -0.85, 2.0, (GOLD, CREAM, OAT))
     corner_goods(k, h, 6.2, -0.80)
     with k.on(13.4, -1.6):
-        k.barrow(along(h, 13.4, -1.45, turn=6), (OAT, RUSSET, CREAM))
+        k.barrow(along(h, 13.4, -1.45, turn=6), (BLUE, BRICK, OAT, SAFFRON))
     with k.on(17.6, -1.2):
-        heap(k, along(h, 18.4, -1.15), 3, 1.9, 0.14, (MADDER, CREAM, OAT, GREY), solid=True)
+        heap(k, along(h, 18.4, -1.15), 3, 1.9, 0.14, (BRICK, OAT, BLUE, SAFFRON, OAT, PLUM), solid=True)
     lamps(k, h, ((ss[2], d0 + 2.3), (ss[5], d0 + 2.3)), tie - 0.2)
     tackle(k, h, 5.2, 0.0, tie, 1.9)
     tackle(k, h, 16.6, 0.0, tie, 1.7, load=True)
@@ -380,8 +383,8 @@ def first(k, h):
 def under_floor(k, h, s0, s1, deep, ceiling, dark=0.55):
     """Joists and boards over an arcade."""
     g = h.g
-    k.tint(k.oak, BOARD * dark * 0.55, 0.05)
-    k.oak.quad(g.at(-deep, ceiling + 0.20, s0), g.at(0.05, ceiling + 0.20, s0), g.at(0.05, ceiling + 0.20, s1), g.at(-deep, ceiling + 0.20, s1), normal=-UP)
+    k.tint(k.core, BOARD * dark * 0.35, 0.05)
+    k.core.quad(g.at(-deep, ceiling + 0.20, s0), g.at(0.05, ceiling + 0.20, s0), g.at(0.05, ceiling + 0.20, s1), g.at(-deep, ceiling + 0.20, s1), normal=-UP)
     for s in np.arange(s0 + 0.25, s1 - 0.1, 0.62):
         k.beam(g.at(-deep, ceiling + 0.10, s), g.at(0.10, ceiling + 0.10, s), 0.15, 0.2, POST * k.r.uniform(0.75, 1.05), chip=0.012, cut=2.0)
 
@@ -466,18 +469,19 @@ def third(k, h):
     for s0, s1, kind in zip(ss, ss[1:], kinds):
         bay(k, h, s0, s1, d0, kind, PLAIN if kind == "bales" else BRIGHT, tie)
     # As one comes in from the Wickmarket: linen on a table, bolts that point down the hall, and the ell.
-    bench(k, h, 2.35, 2.62, 1.6, (CREAM * 0.9, OAT, GREY), high=0.74, deep=0.72)
-    low_table(k, h, 5.15, 2.42, 2.4, 3, 0.135, (OAT, WINE, WOAD, CREAM, OAT, WINE))
+    bench(k, h, 2.35, 2.62, 1.6, (CREAM * 0.9, PLUM, OAT, BLUE), high=0.74, deep=0.72)
+    low_table(k, h, 5.15, 2.42, 2.4, 3, 0.135, (PLUM, OAT, SAFFRON, PLUM, CREAM, BLUE))
     with k.on(4.6, -0.70):
         f = along(h, 4.5, -0.55, turn=14)
         k.ell(f)
-        k.bolt(f.on(0.12, 0.93, -0.05), 1.35, 0.095, OAT)
-        k.drape(f.on(-0.52, 0.945, 0.17), 1.30, 0.20, 0.66, CREAM * 0.88)
+        # A length of pale cloth lies under the iron, and hangs down before the beam. The rest of it is behind.
+        k.drape(f.on(-0.60, 0.948, 0.20), 1.36, 0.34, 0.62, CREAM * 1.25)
+        k.bolt(f.on(-0.05, 0.94, -0.17), 1.30, 0.085, CREAM)
     with k.on(9.4, 2.35):
-        k.barrow(along(h, 9.6, 2.45, turn=3), (CREAM, OAT, WOAD))
+        k.barrow(along(h, 9.6, 2.45, turn=3), (OAT, BLUE, PLUM, SAFFRON))
     corner_goods(k, h, 13.9, 2.75)
     bench(k, h, 16.4, 2.62, 1.8, (MADDER, CREAM, OAT))
-    low_table(k, h, 19.9, 2.50, 1.9, 3, 0.13, (RUSSET, CREAM, GREY, OAT))
+    low_table(k, h, 19.9, 2.50, 1.9, 3, 0.13, (BLUE, OAT, BRICK, SAFFRON, GREY, PLUM))
     for n in (1, 5):
         rail(k, h, ss[n] + 0.17, ss[n + 1] - 0.17, d1 - 0.2)
     lamps(k, h, ((ss[2], d0 + 2.25), (ss[5], d0 + 2.25)), tie - 0.2)
@@ -530,13 +534,13 @@ def fifth(k, h):
     kinds = ("table hang", "shelves pile", "table hang", "door", "table hang", "shelves table", "table hang", "table hang")
     for s0, s1, kind in zip(ss, ss[1:], kinds):
         bay(k, h, s0, s1, d0, kind, BRIGHT, tie)
-    low_table(k, h, 3.6, 3.55, 2.3, 3, 0.135, (MADDER, OAT, CREAM, WOAD, OAT))
+    low_table(k, h, 3.6, 3.55, 2.3, 3, 0.135, (BRICK, OAT, BLUE, PLUM, SAFFRON, OAT))
     bench(k, h, 8.5, 3.75, 2.1, (WOAD, OAT, CREAM))
     with k.on(15.3, 3.0):
-        k.barrow(along(h, 15.2, 3.35, turn=-4), (MADDER, OAT, WINE))
-    low_table(k, h, 18.4, 3.50, 2.0, 3, 0.14, (OAT, GREY, CREAM))
+        k.barrow(along(h, 15.2, 3.35, turn=-4), (SAFFRON, OAT, PLUM, BLUE))
+    low_table(k, h, 18.4, 3.50, 2.0, 3, 0.14, (BLUE, GREY, PLUM, OAT, SAFFRON, CREAM))
     with k.on(23.6, 3.4):
-        heap(k, along(h, 24.0, 3.45), 3, 1.8, 0.14, (CREAM, RUSSET, OAT), solid=True)
+        heap(k, along(h, 24.0, 3.45), 3, 1.8, 0.14, (OAT, PLUM, SAFFRON, BLUE, OAT, BRICK), solid=True)
     for n in (1, 4):
         rail(k, h, ss[n] + 0.17, ss[n + 1] - 0.17, d1 - 0.2)
     # They stretch and shear in the middle of the longest hall.
@@ -572,9 +576,9 @@ def sixth(k, h):
         bay(k, h, s0, s1, d0, kind, PLAIN if "bales" in kind else BRIGHT, tie)
     stair(k, h, roof.ss[5] + 0.4, 22.3, d0, tie)
     bridge(k, h, HALLS[5])
-    low_table(k, h, 3.6, -0.9, 2.1, 3, 0.135, (WOAD, CREAM, OAT, OAT))
+    low_table(k, h, 3.6, -0.9, 2.1, 3, 0.135, (PLUM, SAFFRON, OAT, BLUE, OAT, PLUM))
     with k.on(9.6, -0.9):
-        k.barrow(along(h, 9.8, -0.9, turn=5), (OAT, CREAM, RUSSET))
+        k.barrow(along(h, 9.8, -0.9, turn=5), (BRICK, OAT, BLUE, SAFFRON))
     corner_goods(k, h, 13.4, -0.4)
     lamps(k, h, ((roof.ss[2], d0 + 2.3), (roof.ss[5], d0 + 2.3)), tie - 0.2)
 

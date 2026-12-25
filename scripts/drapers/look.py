@@ -26,11 +26,11 @@ sys.path.append(str(ROOT / "scripts/gator"))
 from town import Town  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", church="", pack="", far="75", hour="", folk="", half=False, empty=False, today=False, samples="16")
+OPT = dict(city="level", sun="noon", tex="", church="", pack="", far="75", hour="", folk="", half=False, empty=False, today=False, plain=False, samples="16")
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
-    if word in ("--half", "--empty", "--today"):
+    if word in ("--half", "--empty", "--today", "--plain"):
         OPT[word[2:]] = True
     elif word.startswith("--"):
         OPT[word[2:]] = ARGS.pop(0)
@@ -211,10 +211,14 @@ own = dict(
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25),
     lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("evening", "dusk") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
 )
-own["ware"] = own["trim"] = own["oak"]
+own["ware"] = own["core"] = own["oak"]
+own["curb"], own["veil"] = own["stone"], own["wool"]
 soil = material("street", (2.5, 2.3, 2.05), raw("street_stone_0"), raw("street_relief_0"), both=True)
 bank = material("bank", (0.7, 0.7, 0.7), raw("ilvane_rubble"), both=True)
 
+# What the game leaves out by how far the eye is from the middle of a hall: from and to where it is drawn.
+NEAR = dict(ware=(0, 52), small=(0, 52), oak=(0, 64), stone=(0, 64), wool=(0, 64), veil=(64, 1e9))
+BY_REACH = []
 if not OPT["today"]:
     made = np.load(OPT["pack"])
     for n, h in HALLS.items():
@@ -225,7 +229,11 @@ if not OPT["today"]:
             p = a["p"].astype(float) + by
             if CLIMBS:
                 p[:, 1] += a["h"]
-            mesh(f"{n} {name}", p, a["n"], a["uv"], a["c"], a["i"], own[name])
+            o = mesh(f"{n} {name}", p, a["n"], a["uv"], a["c"], a["i"], own[name])
+            if name in NEAR:
+                BY_REACH.append((o, h.place, NEAR[name]))
+            # The game throws shadows from the plain form alone.
+            o.visible_shadow = name in ("core", "plaster", "rubble", "tile")
 
 
 # What the city itself hangs on the halls: the leaves of the doors, and the map of the roads.
@@ -434,6 +442,8 @@ if OPT["sun"] in ("dusk", "evening") and not OPT["today"]:
 for name in NAMES:
     (x, z), yaw, pitch, angle, high = VIEWS[name]
     y = float(street(x, z)) + high
+    for o, place_, (low, far) in BY_REACH:
+        o.hide_render = OPT["plain"] != (o.name.endswith("veil")) if OPT["plain"] else not low <= np.hypot(*(place_ - (x, z))) < far
     a, b = radians(yaw), radians(pitch)
     gaze = (-sin(a) * cos(b), sin(b), -cos(a) * cos(b))
     cam = bpy.data.cameras.new(name)
@@ -444,7 +454,7 @@ for name in NAMES:
     cam.sensor_fit, cam.angle, cam.clip_end = "VERTICAL", radians(angle), 2000
     scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name.startswith(("lore", "ell")) else (1120, 630)
     scene.render.resolution_percentage = 60 if OPT["half"] else 100
-    path = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}{'-idag' if OPT['today'] else ''}")
+    path = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}{'-idag' if OPT['today'] else '-enkel' if OPT['plain'] else ''}")
     scene.render.filepath = path + ".exr"
     bpy.ops.render.render(write_still=True)
     raw_ = bpy.data.images.load(path + ".exr")

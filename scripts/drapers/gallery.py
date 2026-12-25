@@ -12,12 +12,28 @@ OLD, MENDED = OAK * 0.72, OAK * 1.55
 FLAGS = (8.0, 7.8)
 
 
+def edge(k, h, a, b, out, wide=0.30):
+    """The kerb of the plain form, from `a` to `b` in (s, d): its top and its outer side. `out` is the way
+    that it looks, in the same."""
+    g, (s0, d0), (s1, d1), (ox, oz) = h.g, a, b, out
+    n = max(1, round(np.hypot(s1 - s0, d1 - d0) / 3.0))
+    with k.draped():
+        k.tint(k.curb, STONE * 0.50, 0.04)
+        for t, u in zip(np.linspace(0, 1, n + 1), np.linspace(0, 1, n + 1)[1:]):
+            p, q = [(s0 + (s1 - s0) * v, d0 + (d1 - d0) * v) for v in (t, u)]
+            spot = lambda c, y, far: g.at(c[1] + oz * far, y, c[0] + ox * far)
+            k.curb.quad(spot(p, 0.0, -wide / 2), spot(q, 0.0, -wide / 2), spot(q, 0.0, wide / 2), spot(p, 0.0, wide / 2), normal=UP)
+            k.curb.quad(spot(p, -0.35, wide / 2), spot(q, -0.35, wide / 2), spot(q, 0.0, wide / 2), spot(p, 0.0, wide / 2), normal=g.way(oz, 0, ox))
+
+
 def post(k, h, s, d, top, wide=0.33, base=POST, pad=0.31, high=0.26, solid=True):
     """A post on its stone. The stone goes with the street, and the head with the house."""
     g = h.g
     with k.on(s, d):
         k.block(g, (d - pad, d + pad), (-0.55, high - 0.10), (s - pad, s + pad), STONE * 0.52, 0.035, worn=0.4, skip="d")
         k.block(g, (d - pad + 0.06, d + pad - 0.06), (high - 0.10, high), (s - pad + 0.06, s + pad - 0.06), STONE * 0.56, 0.03, worn=0.4, skip="d")
+        if k.plain_too:
+            k.plain(k.curb, g, (d - pad + 0.05, d + pad - 0.05), (-0.5, high - 0.04), (s - pad + 0.05, s + pad - 0.05), STONE * 0.54, skip="d")
     with k.between(s, d, top):
         # It swells towards the head, for that bears two timbers.
         size = lambda y: wide * (1 + 0.24 * min(1, max(0, (y - top + 0.75) / 0.60)) ** 1.6)
@@ -27,7 +43,7 @@ def post(k, h, s, d, top, wide=0.33, base=POST, pad=0.31, high=0.26, solid=True)
             k.solid(g, (d - 0.2, d + 0.2), (s - 0.2, s + 0.2), (-0.5, top))
 
 
-def floor(k, h, s, d, step=0.8, tone=1.0):
+def floor(k, h, s, d, step=1.05, tone=1.0):
     """Flags from one end to the other, on the ground as it lies. `d[1]` is at the kerb."""
     m, g = k.flags, h.g
     m.shift, m.brush = np.zeros(2), np.ones(3) * tone
@@ -41,6 +57,7 @@ def floor(k, h, s, d, step=0.8, tone=1.0):
 
 def kerb(k, h, s, d, wide=0.34, gaps=()):
     """Long stones along the edge of the flags, trodden round."""
+    edge(k, h, (s[0], d), (s[1], d), (0, 1))
     at = s[0]
     while at < s[1] - 0.2:
         long = min(k.r.uniform(0.7, 1.25), s[1] - at)
@@ -53,6 +70,7 @@ def kerb(k, h, s, d, wide=0.34, gaps=()):
 
 def sill(k, h, s, d, wide=0.34):
     """The same across an open end."""
+    edge(k, h, (s, d[0]), (s, d[1]), (1 if s > h.L / 2 else -1, 0))
     at = d[0]
     while at < d[1] - 0.2:
         long = min(k.r.uniform(0.7, 1.25), d[1] - at)
@@ -99,27 +117,30 @@ class Roof:
             out = outer(s)
             post(k, h, s, out, tie - 0.32, 0.36 if mended else rnd.uniform(0.30, 0.35), wood if mended else OUTER * rnd.uniform(0.85, 1.1))
             if inner:
-                post(k, h, s, d0 + 0.22, tie - 0.32, 0.27, POST * 0.85, pad=0.24, high=0.18, solid=False)
+                # They stand against the wall, in the dark.
+                with k.near_only():
+                    post(k, h, s, d0 + 0.22, tie - 0.32, 0.27, POST * 0.85, pad=0.24, high=0.18, solid=False)
             # The tie grew with a little bend upwards.
             up = rnd.uniform(0.03, 0.10)
             y = tie - 0.02
             ends = [(d0 + 0.02, y), (d0 + self.half * 0.7, y + up), (d1 - self.half * 0.7, y + up), (d1 + 0.12, y - 0.04)]
             wide, high = (0.34, 0.40) if mended else (0.28, rnd.uniform(0.32, 0.38))
-            k.bent([g.at(x, v, s) for x, v in ends], wide, high, wood * 0.96, chip=0.035)
+            k.bent([g.at(x, v, s) for x, v in ends], wide, high, wood * 0.96, chip=0.035, cuts=2)
             self.truss(s, wood * 0.92, y + up + high / 2, mended)
             # Crooked braces from the post to the tie and to the plate.
-            k.strut(g.at(out - 0.06, tie - 1.62, s), g.at(out - 1.52, tie + 0.02, s), 0.17, 0.25, wood, bow=0.22, ends=(False, False))
-            k.strut(g.at(d0 + 0.24, tie - 1.32, s), g.at(d0 + 1.36, tie + 0.02, s), 0.15, 0.20, wood * 0.9, bow=0.17, ends=(False, False), chip=0)
+            k.strut(g.at(out - 0.06, tie - 1.62, s), g.at(out - 1.52, tie + 0.02, s), 0.18, 0.26, wood, bow=0.13, ends=(False, False), parts=4)
+            k.strut(g.at(d0 + 0.24, tie - 1.32, s), g.at(d0 + 1.36, tie + 0.02, s), 0.15, 0.20, wood * 0.9, bow=0.10, ends=(False, False), chip=0, parts=3)
             for way in (-1, 1):
                 if self.ss[0] - 0.1 < s + way < self.ss[-1] + 0.1:
-                    k.strut(g.at(out, tie - 1.72, s + way * 0.04), g.at(out, tie - 0.30, s + way * 1.42), 0.18, 0.25, OUTER * rnd.uniform(0.85, 1.1), bow=0.20, ends=(False, False))
+                    k.strut(g.at(out, tie - 1.72, s + way * 0.04), g.at(out, tie - 0.30, s + way * 1.42), 0.18, 0.26, OUTER * rnd.uniform(0.80, 1.05), bow=0.12, ends=(False, False), parts=4)
         # The plates lie on the heads of the posts, and the ties on them.
         a, b = self.a - (0.0 if self.shared else 0.25), self.b + 0.20
         spots = [a, *self.ss[1:-1], b]
         for s0, s1 in zip(spots, spots[1:]):
             wood = POST * rnd.uniform(0.85, 1.1)
             k.beam(g.at(outer(s0), tie - 0.33, s0), g.at(outer(s1), tie - 0.33, s1), 0.30, 0.30, wood, chip=0.03, cut=1.2)
-            k.beam(g.at(d0 + 0.2, tie - 0.33, s0), g.at(d0 + 0.2, tie - 0.33, s1), 0.24, 0.26, wood * 0.85, chip=0.02, cut=1.6)
+            with k.near_only():
+                k.beam(g.at(d0 + 0.2, tie - 0.33, s0), g.at(d0 + 0.2, tie - 0.33, s1), 0.24, 0.26, wood * 0.85, chip=0.02, cut=1.6)
             # Another lies out by the ends of the ties, under the rafters.
             low = self.under(d1 + 0.22) - 0.27
             k.beam(g.at(d1 + 0.22, low, s0), g.at(d1 + 0.22, low, s1), 0.18, 0.18, wood, chip=0.02, cut=1.6)
@@ -127,22 +148,19 @@ class Roof:
 
     def truss(self, s, wood, y, mended=False):
         """The king post, the principals and what holds them."""
-        with self.k.part("ware"):
-            self.truss_(s, wood, y, mended)
-
-    def truss_(self, s, wood, y, mended):
         k, g, mid, half = self.k, self.g, self.mid, self.half
+        wood = wood * 0.82
         top = self.ridge - 0.26
         k.beam(g.at(mid, y - 0.05, s), g.at(mid, top, s), 0.24, 0.22, wood, up=g.z, chip=0.025, cut=1.1)
         for side in (-1, 1):
             low = (mid + side * (half - 0.05), self.foot - 0.12)
-            k.beam(g.at(low[0], low[1], s), g.at(mid + side * 0.05, top + 0.02, s), 0.20, 0.24, wood, chip=0.02, cut=1.3)
+            k.beam(g.at(low[0], low[1], s), g.at(mid + side * 0.05, top + 0.02, s), 0.20, 0.24, wood, chip=0, cut=1.3)
             # Two great crooked struts sweep out from the foot of the king post, like wings.
             end = mid + side * half * 0.66
             foot, head = np.array([mid + side * 0.06, y + 0.12]), np.array([end, self.under(end) - 0.26])
             way = head - foot
             line = [foot + way * t + np.array([-way[1], way[0]]) * side * 0.15 * 4 * t * (1 - t) for t in np.linspace(0, 1, 6)]
-            k.bent([g.at(x, v, s) for x, v in line], 0.20, 0.27, wood * 0.95, up=unit(g.way(-way[1], way[0], 0)), chip=0.025, ends=(False, False), thin=0.8)
+            k.bent([g.at(x, v, s) for x, v in line], 0.20, 0.27, wood * 0.95, up=unit(g.way(-way[1], way[0], 0)), chip=0.025, ends=(False, False), thin=0.8, cuts=2)
             if mended:
                 k.beam(g.at(mid + side * (half - 0.45), y - 0.02, s + 0.02), g.at(mid + side * half * 0.36, self.under(mid + half * 0.36) - 0.30, s + 0.02), 0.17, 0.2, MENDED, chip=0.015)
 
@@ -159,14 +177,13 @@ class Roof:
             for side in (-1, 1):
                 d = mid + side * reach[side]
                 tone = OLD * k.r.uniform(0.75, 1.2)
-                with k.part("ware"):
-                    k.beam(g.at(d, self.under(d) - 0.135, s), g.at(mid + side * 0.03, self.ridge - 0.165, s), 0.10, 0.13, tone, chip=0, ends=side > 0)
+                k.beam(g.at(d, self.under(d) - 0.135, s), g.at(mid + side * 0.03, self.ridge - 0.165, s), 0.10, 0.13, tone, chip=0, ends=side > 0)
         # Broad boards down the slope, black above the smoke of the lamps.
         for side in (-1, 1):
             s, far = a, self.half + (0.80 if side > 0 else 0.0)
             while s < b - 0.05:
                 e = min(b, s + k.r.uniform(0.24, 0.34))
-                k.tint(k.oak, OAK * 0.62, 0.22)
+                k.tint(k.oak, OAK * 0.50, 0.24)
                 q = [(mid + side * far, self.ridge - far * self.pitch - 0.062), (mid, self.ridge - 0.062)]
                 k.oak.quad(g.at(*q[0], s), g.at(*q[0], e - 0.008), g.at(*q[1], e - 0.008), g.at(*q[1], s), normal=g.way(-side * self.pitch, -1, 0))
                 s = e
@@ -187,7 +204,9 @@ class Roof:
                 back = 0.52 if open_ else 0.0
                 for side, far in ((1, self.half + 0.85), (-1, self.half)):
                     eave = (mid + side * far, self.ridge - far * self.pitch + up)
-                    k.slope(g, eave, (mid + side * back, self.ridge - back * self.pitch + up), (s0, s1), tint, sag=0.0, boards=0.12, thick=0.055, step=1.15)
+                    # The boards under the tiles belong to the plain form. Near, broader ones lie under them.
+                    with k.part("core"):
+                        k.slope(g, eave, (mid + side * back, self.ridge - back * self.pitch + up), (s0, s1), tint, sag=0.0, boards=0.30, thick=0.055, step=2.3)
         if light:
             self.louvre(*light)
             for s0, s1 in ((a, light[0]), (light[1], b)):
@@ -210,6 +229,8 @@ class Roof:
             k.slats(f, -long, long, low + 0.02, low + 0.66, step=0.115, lean=0.10, base=OAK * 0.8, wide=0.15)
             for x in np.linspace(-long + 0.06, long - 0.06, max(2, round((s1 - s0) / 1.6)) + 1):
                 k.beam(f.at(x, low - 0.05, -0.02), f.at(x, low + 0.78, -0.02), 0.09, 0.09, OAK * 0.7, up=f.z, chip=0)
+            k.tint(k.core, OAK * 0.45, 0.0)
+            k.core.quad(f.at(-long, low - 0.05, -0.05), f.at(long, low - 0.05, -0.05), f.at(long, low + 0.64, -0.05), f.at(-long, low + 0.64, -0.05), normal=f.z)
             k.slope(g, (mid + side * (half + 0.24), low + 0.60), (mid, low + 0.60 + (half + 0.24) * 0.8), (s0 - 0.25, s1 + 0.25), vec(0.9, 0.86, 0.8), sag=0.0, boards=0.3, thick=0.05)
         k.ridge(g, mid, low + 0.58 + (half + 0.24) * 0.8, (s0 - 0.25, s1 + 0.25), sag=0.0)
         for s, way in ((s0, -1), (s1, 1)):
@@ -247,6 +268,7 @@ def tackle(k, h, s, d, tie, low, load=False):
     out = d + 0.62
     k.beam(g.at(d - 1.5, tie - 0.62, s), g.at(out + 0.16, tie - 0.58, s), 0.13, 0.16, OAK * 1.1, chip=0.012)
     f = g.on(out, tie - 0.66, s, turn=90)
+    k.rope([f.at(0, 0.18, 0.085), f.at(0, 0.02, 0.0), f.at(0, 0.18, -0.085), f.at(0, 0.18, 0.085)], 0.016, HEMP)
     k.pulley(f.on(0, -0.08, 0), 0.10, BOARD * 0.6)
     k.rope([f.at(0.09, -0.24, 0), f.at(0.09, low - tie + 0.66, 0)], 0.015, HEMP)
     k.rope([f.at(-0.09, -0.24, 0), g.at(d - 0.02, 1.25, s + 0.9)], 0.013, HEMP)

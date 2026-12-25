@@ -121,14 +121,14 @@ def flags():
     and wet, and water stands in the joints."""
     g = borrowed("gaunt")
     s = g.Sheet(2048, 2048, *FLOOR, 1311)
-    joint, sid, count = s.stones((0.42, 0.62), (0.44, 0.86), 0.022)
+    joint, sid, count = s.stones((0.34, 0.50), (0.40, 0.78), 0.007)
     r, step, mix = s.r, g.step, g.mix
     grain, cloud = s.clouds(0.05, 0.02, 0.01), s.clouds(1.5, 0.5, 0.2)
-    face = step(joint + 0.005 * s.noise(0.05) + 0.003 * s.noise(0.02), -0.001, 0.010)
+    face = step(joint + 0.0025 * s.noise(0.05) + 0.002 * s.noise(0.02), 0.000, 0.008)
     light, warm = np.clip(r.normal(0, 0.085, count), -0.18, 0.2), np.clip(r.normal(0, 0.022, count), -0.05, 0.05)
-    tone = np.array([118, 105, 90], np.float32) * (1 + light[:, None]) * np.stack([1 + warm, np.ones(count), 1 - warm], 1)
+    tone = np.array([108, 92, 76], np.float32) * (1 + light[:, None]) * np.stack([1 + warm, np.ones(count), 1 - warm], 1)
     rgb = tone[sid].astype(np.float32) * (1 + 0.13 * grain + 0.10 * cloud)[..., None]
-    rgb = mix(np.array([48, 41, 33], np.float32) * (1 + 0.2 * grain)[..., None], rgb, face)
+    rgb = mix(np.array([54, 45, 36], np.float32) * (1 + 0.2 * grain)[..., None], rgb, face)
     dome = np.minimum(joint, 0.12) / 0.12
     height = 0.012 * np.sqrt(np.clip(dome, 0, 1)) + 0.002 * grain * face + r.normal(0, 0.003, count).astype(np.float32)[sid] * face
     height += (0.005 * s.noise(0.30) + 0.0025 * s.noise(0.10)) * face
@@ -140,7 +140,8 @@ def flags():
     rough = 0.66 - 0.26 * blown + 0.07 * grain + 0.06 * cloud
     rough = np.clip(rough * (1 - pool) + 0.10 * pool, 0.08, 0.92)
     height *= 1 - 0.75 * pool
-    rgb *= (1 - 0.20 * blown - 0.26 * pool)[..., None]
+    # Under a roof wet stone does not shine, it is dark.
+    rgb *= (1 - 0.24 * blown - 0.38 * pool)[..., None]
     dirt = step(0.10 - out + 0.09 * s.clouds(0.7, 0.25), 0.0, 0.12)
     rgb = mix(rgb, np.array([86, 76, 62], np.float32) * (1 + 0.2 * grain)[..., None], 0.6 * dirt)
     wet = np.stack([np.full_like(rough, 255), rough * 255, np.zeros_like(rough)], -1)
