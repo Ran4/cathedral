@@ -4,7 +4,9 @@ Status: 2026-12-25 · Tre gator finns i develop sedan 46: `harne_road`, `east_cu
 
 ## Val och plan · 2026-12-25 · tally
 
-**Läge:** förhandsbilden är godkänd (755) och spelkoden skriven, till bygge 46. Gren: `vertical/t10-ostrader`.
+**Läge:** byggd, mätt och godkänd i bygge 46 (783, 787). Varje gata kostar 0,16–0,19 ms sedd från sig själv. Till bygge 47 är
+brädorna mellan bjälkarna mörkbruna i stället för svarta (`brown_between_joists` i `src/city/fronts.rs`), på alla gator med
+fronter. Den ändringen är inte byggd än. Gren: `vertical/t10-ostrader`.
 
 **Så blev valet.** Räknat på alla vägar som 519 personer går på en dag i den klättrande staden (1 346 gånger, i snitt per
 sträcka):

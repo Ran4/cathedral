@@ -25,6 +25,7 @@ sys.dont_write_bytecode = True
 
 import streets  # noqa: E402
 from fronts import city_windows  # noqa: E402
+from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", half=False)
@@ -110,7 +111,7 @@ def linear(c):
     return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
 
 
-def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False):
+def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough=0.9, glow=0.0, both=False, unlit=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links
@@ -156,7 +157,11 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
         part = n.new("ShaderNodeSeparateColor")
         l.new(image(wet, True).outputs[0], part.inputs[0])
         l.new(part.outputs[1], p.inputs["Roughness"])
-    l.new(last, p.inputs["Base Color"])
+    if unlit:
+        # It has the colour of its corners in any light.
+        p.inputs["Base Color"].default_value, p.inputs["Specular IOR Level"].default_value, glow = (0, 0, 0, 1), 0.0, 1.0
+    else:
+        l.new(last, p.inputs["Base Color"])
     sky = n.new("ShaderNodeRGB")
     sky.outputs[0].default_value = (*((glow,) * 3 if glow else SKY), 1)
     l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
@@ -210,7 +215,8 @@ own = dict(
     tile=material("tile", (0.46, 0.56, 0.66), RAW / "coswald_tile.png", RAW / "coswald_tile_relief.png"),
     plaster=city["plaster"], rope=city["linen"], cloth=city["canvas"],
     sack=material("sack", (0.95, 0.95, 0.95), RAW / "tally_sacking.png", RAW / "tally_sacking_relief.png"),
-    iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5),
+    iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5) if not STREET else material("glow", (1.0, 1.0, 1.0), unlit=True, both=True),
+    hearth=material("hearth", (HEARTH,) * 3, T / "ombreval_fieldstone.png", unlit=True),
     dark=material("dark", (0.08, 0.07, 0.06)), glass=material("glass", (0.044, 0.048, 0.052), rough=0.3),
     clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
     stone=city["fieldstone"], paint=material("paint", (1, 1, 1), T / "ombreval_shop_signs.png"),
@@ -266,9 +272,56 @@ for _ in range(batches):
 
 
 # The walls that the fronts hide, and the pieces of a street near and far.
-BEHIND, FORWARD, LENGTHS = {}, {}, {}
+def added(name):
+    """What is laid on top of the picture: it only makes it lighter (`scripts/hungry_ox/look.py`)."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    n.clear()
+    corner, shine, clear, both, end = (n.new("ShaderNode" + k) for k in ("VertexColor", "Emission", "BsdfTransparent", "AddShader", "OutputMaterial"))
+    corner.layer_name = "Col"
+    l.new(corner.outputs[0], shine.inputs[0])
+    l.new(shine.outputs[0], both.inputs[0])
+    l.new(clear.outputs[0], both.inputs[1])
+    l.new(both.outputs[0], end.inputs[0])
+    return m
+
+
+def burn(street):
+    """The fires of a street and their lamps, which the game makes from its list."""
+    file = ROOT / f"assets/places/{street.name}.tsv"
+    if not file.exists():
+        return
+    sys.path.append(str(ROOT / "scripts/hungry_ox"))
+    from kit import Batch
+    from tools import Inn
+
+    class Fire:
+        batches = {"blaze": Batch(1.0)}
+
+    for word, house_id, cities, *numbers in (row.split("\t") for row in file.read_text().splitlines()):
+        if not int(cities) & (1 if grid is None else 2) or word not in ("fire", "light"):
+            continue
+        x, y, z, *more = map(float, numbers)
+        at_ = np.array((x - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z - PLACE[1]))
+        if word == "fire":
+            Inn.blaze(Fire, at_, *more, t=1.7 + 4.7 * x)
+        else:
+            lamp = bpy.data.lights.new("fire", "POINT")
+            # Lumens as watts in the exposure of the noon.
+            lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = more[0] * 1.17e-4, (1.0, 0.52, 0.20), 0.1, False
+            made = bpy.data.objects.new("fire", lamp)
+            made.location = (at_[0], -at_[2], at_[1])
+            bpy.context.scene.collection.objects.link(made)
+    a = Fire.batches["blaze"].arrays()
+    mesh("blaze", a["p"], a["n"], a["uv"], a["c"], a["i"], added("blaze"))
+
+
+BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
+own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
 for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
+    burn(street)
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
     (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
     for _ in range(count):
@@ -279,7 +332,12 @@ for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
         take("<f4", covered, 4)
         lift = 0.0 if grid is None else float(LIFTS[house_id]) - BASE
         # The windows, which the game makes. A pane in the wall has a frame round it.
-        for u, foot, wide, high, far, _ in take("<f4", panes, 6):
+        for u, foot, wide, high, far, room in take("<f4", panes, 6):
+            if room < 0:
+                # No window but an open workshop.
+                if cities & (1 if grid is None else 2):
+                    HOLES.setdefault(house_id, []).append((u, wide / 2, foot, foot + high))
+                continue
             for more, d, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.5)):
                 if far > 0 and more:
                     continue
@@ -448,6 +506,28 @@ for x, way, runs in () if STREET else ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1,
         box((-0.8, 0.8), (3.4, 3.55), (z0 - (z0 + z1) / 2, z1 - (z0 + z1) / 2), city["terracotta"], about=(x + 0.8 * way, (z0 + z1) / 2), tint=(0.3, 0.35, 0.45))
 
 
+def door(name, edge):
+    """The leaf of the door that the game hangs in a wall, as a dark board."""
+    ring = np.array(next(b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"] if b["id"] == name)["polygon"], float)
+    a, e = ring[edge], ring[(edge + 1) % 4]
+    way = (e - a) / np.linalg.norm(e - a)
+    out = np.array((way[1], -way[0]))
+    out = out if out @ (a - ring.mean(0)) > 0 else -out
+    low = 0.0 if grid is None else float(LIFTS[name]) - BASE
+    p = np.array([(*((a + e) / 2 + way * x + out * 0.03 - PLACE), low + y) for x, y in ((-0.68, 0), (0.68, 0), (0.68, 2.64), (-0.68, 2.64))])[:, [0, 2, 1]]
+    turned = np.cross(p[1] - p[0], p[2] - p[0]) @ (out[0], 0, out[1]) < 0
+    mesh("door", p.astype(np.float32), None, np.array([(0, 0), (1.36, 0), (1.36, -2.6), (0, -2.6)]) / 0.9, np.full((4, 4), 0.45), np.array([(0, 2, 1), (0, 3, 2)] if turned else [(0, 1, 2), (0, 2, 3)]), own["oak"])
+
+
+def pierced(u, v, s, t, holes):
+    """What is left of a piece of a wall round the holes in it."""
+    us, ys = sorted({u, v, *(min(max(e, u), v) for h in holes for e in h[:2])}), sorted({s, t, *(min(max(e, s), t) for h in holes for e in h[2:])})
+    for a, b in zip(us, us[1:]):
+        for c, d in zip(ys, ys[1:]):
+            if not any(h[0] < (a + b) / 2 < h[1] and h[2] < (c + d) / 2 < h[3] for h in holes):
+                yield a, b, c, d
+
+
 def highest_foot(rows):
     """Where the hole in the wall begins. Each half of a broad house has storeys of its own (`fronts::open`)."""
     return max(min(y for a, _, y in rows if a == b) for b, _, _ in rows)
@@ -461,12 +541,14 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     rows = BEHIND[name]
     left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2 + 0.06, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2 - 0.06
     under = low + highest_foot(rows)
-    for u, v, s, t, paint in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
-        if v - u < 0.005 or t - s < 0.005:
+    holes = [(turn * u + n / 2 - half, turn * u + n / 2 + half, low + s, low + t) for u, half, s, t in HOLES.get(name, ())]
+    for whole in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
+        if whole[1] - whole[0] < 0.005 or whole[3] - whole[2] < 0.005:
             continue
-        c, d = a + way * u, a + way * v
-        p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
-        mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
+        for u, v, s, t in pierced(*whole[:4], holes):
+            c, d, paint = a + way * u, a + way * v, whole[4]
+            p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
+            mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
 
 
 def house(b):
@@ -492,7 +574,7 @@ def house(b):
         p, uv = [], []
         for a, e in zip(q, np.roll(q, -1, 0)):
             n = np.linalg.norm(e - a)
-            if hidden is not None and (np.allclose(a, hung) and np.allclose(e, nexts) or np.allclose(e, hung) and np.allclose(a, nexts)) and y1 > low + hidden:
+            if hidden is not None and (np.allclose(a, hung) and np.allclose(e, nexts) or np.allclose(e, hung) and np.allclose(a, nexts)) and (y1 > low + hidden or b["id"] in HOLES):
                 # What is left of it in the game, and red where one must not see in.
                 FORWARD[b["id"]] = bool(np.allclose(a, hung))
                 wall_behind(b["id"], a, e, n, low, y0, y1, top, city.get(kind, city["plaster"]), k)
@@ -532,6 +614,9 @@ def house(b):
 
 for b in plan["buildings"]:
     house(b)
+for name, edge in STREET.houses.items() if STREET else ():
+    if STREET.ground[name]["door"]:
+        door(name, edge)
 
 
 def covered_way(ends):
@@ -597,10 +682,14 @@ back.inputs[0].default_value = (*(0.62 * v for v in ((0.52, 0.72, 0.88) if OPT["
 world.cycles_visibility.diffuse = False
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True
-scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 6
+scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 48
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
-    if STREET:
+    if STREET and "=" in name:
+        # `wall=-90.2,161.5,8,6,60`: a name, the place in the plan, yaw and pitch, and the angle.
+        name, numbers = name.split("=")
+        x, z, yaw, pitch, angle, *high = map(float, numbers.split(","))
+    elif STREET:
         kind, s = name.split("-")
         (x, z), way = on_road(float(s))
         way = -way if kind == "back" else way

@@ -60,12 +60,17 @@ fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
         let panes: Vec<_> = (1..=windows.positions.len() / 4).collect();
         assert_eq!(candles, panes, "{}", house.id);
         let middles = windows.positions.chunks_exact(4);
-        let middles = middles.map(|pane| (pane[0][1] + pane[2][1]) * 0.5);
-        let storeys: BTreeSet<_> = middles
-            .map(|y| (y / BUILDING_FLOOR_HEIGHT).floor() as i32)
+        let middles = middles.map(|pane| (Vec3::from(pane[0]) + Vec3::from(pane[2])) * 0.5);
+        // The house between Cinder Row and the Needle has storeys over both.
+        let rows: BTreeSet<_> = middles
+            .map(|at| {
+                let storey = (at.y / BUILDING_FLOOR_HEIGHT).floor() as i32;
+                (storey, fronts::over_the_street(&house.id, at.xz()))
+            })
             .collect();
         let bright = bays.iter().filter(|bay| bay.gain == 1.0).count();
-        assert_eq!(bright, storeys.len(), "{}", house.id);
+        assert_eq!(bright, rows.len(), "{}", house.id);
+        let storeys: BTreeSet<_> = rows.iter().map(|(storey, _)| storey).collect();
         high += usize::from(storeys.len() > 1);
         // Only from the lowest row does the light reach the street.
         let low = |pane: &Pane| pane.at.y < 2.0 * BUILDING_FLOOR_HEIGHT;
@@ -391,12 +396,12 @@ fn darkest(candles: &Candles) -> usize {
     let mut most = 0;
     for row in fronts::rows() {
         let mut dark = 0;
-        for &house in row {
-            let bays = candles.layout.buildings[house].iter();
+        for home in row {
+            let bays = candles.layout.buildings[home.house].iter();
             let mut panes = bays
-                .filter(|bay| bay.front)
+                .filter(|bay| bay.front == Some(home.edge))
                 .filter_map(|bay| bay.downstairs);
-            dark += fronts::gables(house);
+            dark += home.gables;
             if panes.any(|slot| candles.samples[slot] > 0.5) {
                 dark = 0;
             }
@@ -442,8 +447,9 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     }
     let home = |rooms| [Household { seed: 0, rooms }];
     let nobody = layout.clerks(&[]).len();
-    // Eleven of them over the Cut, and ten, eleven and eight over the streets in the east.
-    assert_eq!(nobody, 11 + 10 + 11 + 8);
+    // Eleven of them over the Cut, ten, eleven and eight over the streets in the east, and one on
+    // each side of Cinder Row. In the Needle there are not three gables in a row.
+    assert_eq!(nobody, 11 + 10 + 11 + 8 + 2);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()
@@ -668,18 +674,20 @@ fn fabric_way_on_the_shipped_clock() {
                     let mut panes = panes.filter(|&i| candles.samples[i] > 0.5);
                     panes.any(|i| {
                         let at = centres[i];
-                        at.y > above && fronts::over_the_street(id, at.xz())
+                        at.y > above && fronts::over_the_street(id, at.xz()).is_some()
                     })
                 };
                 // The two sides of the Cut are the first two rows.
                 let rows = &fronts::rows()[..2];
-                let sits_late = |id: &&&str| {
+                let sits_late = |home: &&fronts::Home| {
                     let mut clerks = candles.clerks.iter();
-                    clerks.any(|clerk| clerk.seed == stable_hash(id))
+                    clerks.any(|clerk| clerk.seed == stable_hash(home.house))
                 };
                 assert_eq!(rows.iter().flatten().filter(sits_late).count(), 6);
-                let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT]
-                    .map(|above| rows.iter().flatten().filter(|id| burns(id, above)).count());
+                let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT].map(|above| {
+                    let homes = rows.iter().flatten();
+                    homes.filter(|home| burns(home.house, above)).count()
+                });
                 assert_eq!(lit, [16, 12]);
                 assert!(darkest(candles) < DARK_GABLES);
                 take_upload(&mut app, &buffer);

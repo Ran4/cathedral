@@ -8,7 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
-from kit import UP, Kit, vec
+from kit import UP, Kit, Side, vec
 
 # The plain material (`tally::Stuff::dark`), and what the others look like on average: the tint of each
 # times its picture.
@@ -164,6 +164,11 @@ def below(h, city, great):
         flat(k.dark, s, (-0.71, 0.71), (2.66, 3.0), 0.14, plain("cut", (0.8, 0.67, 0.5)))
     for u, w, kind in h.openings:
         ground = min(h.foot(u - w, city), h.foot(u + w, city)) - 0.04
+        if kind == "work":
+            import glaziers
+
+            glaziers.far_away(k, Side(s.at(0, h.floor(u, city), 0), s.along, s.out), u, h.shape(u), vec(0.86, 0.72, 0.55))
+            continue
         if kind == "stall":
             flat(k.dark, s, (u - w, u + w), (ground - 0.3, ground + 2.42), 0.02, (0.35, 0.24, 0.15))
             flat(k.oak, s, (u - w - 0.08, u + w + 0.08), (ground + 2.42, ground + 2.6), 0.155, wood, 0)

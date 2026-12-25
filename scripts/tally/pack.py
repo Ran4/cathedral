@@ -34,20 +34,27 @@ def rays(n):
     return np.stack([r * np.cos(t), np.sqrt(1 - r * r), r * np.sin(t)], 1)
 
 
-def shade(meshes, n):
+def shade(meshes, n, near=(), floor=0.0):
     """How much of the sky each corner sees. The game lights every place with the whole of it, also
-    under an arch and in a hall, so the shade there has to be in the colours."""
+    under an arch and in a hall, so the shade there has to be in the colours. `near` are other things that
+    take light from it, as corners and triangles, and `floor` is where the ground lies."""
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
-        if name in ("glow", "rope", "a_rope"):
+        if name in ("glow", "flame", "rope", "a_rope"):
             continue
         corners.append(a["p"])
         faces.append(a["i"] + first)
         first += len(a["p"])
+    if not corners:
+        return
+    for p, i in near:
+        corners.append(p)
+        faces.append(i + first)
+        first += len(p)
     tree = BVHTree.FromPolygons(np.concatenate(corners).tolist(), np.concatenate(faces).tolist())
     fan = rays(n)
     for name, a in meshes.items():
-        if name == "glow":
+        if name in ("glow", "flame", "hearth"):
             continue
         # Corners at one place with one normal get the same light.
         places = a.get("s", a["p"])
@@ -57,7 +64,7 @@ def shade(meshes, n):
         turn = np.random.default_rng(5).uniform(0, 2 * pi, len(at))
         for k, v in enumerate(at):
             p, up = places[v].astype(float), a["n"][v].astype(float)
-            if p[1] < -0.25:
+            if p[1] < floor - 0.25:
                 light[k] = 0.4
                 continue
             x = np.cross(up, (0.0, 1.0, 0.0) if abs(up[1]) < 0.9 else (1.0, 0.0, 0.0))
@@ -73,7 +80,7 @@ def shade(meshes, n):
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
                 own = 0.0 if far is None else (1 - far / REACH) ** 0.45
                 if d[1] < -1e-3:
-                    down = (p[1] + 0.01) / -d[1]
+                    down = (p[1] - floor + 0.01) / -d[1]
                     if down < GROUND_REACH and (far is None or down < far):
                         own = 0.75 * (1 - down / GROUND_REACH) ** 0.7
                 dark += own
@@ -117,13 +124,41 @@ def batches(meshes):
     return out
 
 
+def beside(house, city, made):
+    """What stands round the piece of a house in a lane: the walls of both houses, and all that the other
+    has there, by the floor of the first."""
+    import fronts
+
+    near, walls = [], {h.id: h for h, *_ in made}
+    lift = lambda h: h.under["lift"] if city == fronts.TERRACES else 0.0
+    for h in walls.values():
+        up = np.float32((0, lift(h) - lift(house), 0))
+        q = [h.side.at(u, y, 0.0) for u, y in ((-h.half, -6.0), (h.half, -6.0), (h.half, h.eave), (-h.half, h.eave))]
+        near.append((np.float32(q) + up, np.array([(0, 1, 2), (0, 2, 3)])))
+        for other, cities, meshes, *_ in made if h is not house else ():
+            if other is h and cities & city:
+                near += [(a["p"] + up, a["i"]) for name, a in meshes.items() if name not in ("glow", "flame")]
+    return near
+
+
+def on_the_map(street, word, numbers):
+    """The numbers of a line of `Kit.told` with their places on the map. Until here they count from the middle
+    of the street, as the meshes do."""
+    x, z = street.middle
+    if word in ("fire", "light"):
+        return [numbers[0] + x, numbers[1], numbers[2] + z, *numbers[3:]]
+    # The foot and the top of a solid, and then its corners.
+    return [*numbers[:2], *(e + (z if n % 2 else x) for n, e in enumerate(numbers[2:]))]
+
+
 def write_fronts(street, made):
     """The fronts of a street (`src/city/pack.rs`): where its meshes count from, its breadth and how far
     from its middle the carts go, and how far off the simple form takes over, or 0. Then for each piece
     the id of its house and of the one at its other end in 16 bytes each, the wall, the stretch of the
     street, the cities that have it and what it is, the middle of the wall and the way out, what the piece
     covers of the wall, its windows, its roofs and its storeys (`fronts.House`), and its meshes as in the
-    other files, near and far."""
+    other files, near and far. What a street tells beside that (`Kit.told`) goes in a list of its own: a word,
+    the house, the cities and the numbers. They are places on the map, with heights over the floor of the house."""
     out = [b"FRONTS04", pack("<5f", *street.middle, street.width, street.carts[0], street.far), pack("<I", len(made))]
     first = np.array(made[0][0].middle)
     name = lambda text: text.encode().ljust(16, b"\0")
@@ -137,6 +172,9 @@ def write_fronts(street, made):
         out += batches(meshes) + batches(more["far"])
     file = OUT.with_name(f"{street.name}.bin")
     file.write_bytes(b"".join(out))
+    told = [(word, house.id, str(cities), *(f"{e:.4f}" for e in on_the_map(street, word, numbers))) for house, cities, *_, more in made for word, *numbers in more["told"]]
+    if told:
+        file.with_suffix(".tsv").write_text("".join("\t".join(row) + "\n" for row in told))
     count = lambda which: sum(len(a["i"]) for piece in made for a in which(piece).values())
     print("packed", file.name, file.stat().st_size, "bytes,", count(lambda p: p[2]), "triangles and far away", count(lambda p: p[-1]["far"]))
 
@@ -169,8 +207,14 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
 
     street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
     made = [piece for piece in fronts.build(street) if piece[2]]
-    for _, _, meshes, *_, more in made:
-        shade(meshes, 12 if "--draft" in sys.argv else 72)
+    for house, cities, meshes, *_, more in made:
+        near, floor = (), 0.0
+        if street.works or street.lane:
+            city = fronts.TERRACES if cities & fronts.TERRACES else fronts.LEVEL
+            if cities == city:
+                floor = min(house.foot(u, city) for u in (-house.half, 0.0, house.half))
+            near = beside(house, city, made) if street.lane else ()
+        shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
         if more["far"]:
             shade(more["far"], 12 if "--draft" in sys.argv else 24)
     write_fronts(street, made)

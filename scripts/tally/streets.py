@@ -124,4 +124,48 @@ HOMES = Street(
     shores=[("omb_f0386", "omb_f0389", (152.3, -161.5), 7.3, 106)],
 )
 
-STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES)}
+# The glaziers' row, nine metres from wall to wall. It is short, with four houses on one side and three on
+# the other. Their workshops stand open to the street behind arches of stone (`glaziers.py`), so that one
+# sees the fires from far down the row, and there is glass against every wall.
+CINDER = Street(
+    "cinder_row", (-91.0, 150.0), {"omb_f0137": 2, "omb_f0144": 2, "omb_f0145": 2, "omb_f0146": 2, "omb_f0142": 0, "omb_f0143": 0, "omb_f0147": 0},
+    width=9.4, dice=(4760, 41000, 42000, 4790, 4820),
+    last=(1.05, 1.3), first=(0.9, 1.15), step=(0.3, 0.45), most=1.65, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
+    arm=3.6, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.9, 1.15), board=(0.95, 1.1),
+    carts=(1.8, 2.9), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.5, lean=True, stretch=70.0, far=90.0, boarded=0.05, limes=(0.42, 0.24, 0.06, 0.28, 0.0), homes=0.5,
+    high={"omb_f0147"}, bays={"omb_f0145", "omb_f0142"}, pents={"omb_f0137"},
+    arms={"omb_f0147": (-0.24, "basket")},
+    works={
+        "omb_f0144": [(1.9, 1.45, 1.35, 1.2, 1.0), (-1.35, 0.9, 1.55, 0.8, 0.8)],
+        "omb_f0145": [(3.3, 0.95, 2.3, 0.0, 0.25), (0.4, 1.05, 1.5, 0.95, 0.75), (-2.6, 0.9, 1.55, 0.8, 0.6)],
+        "omb_f0143": [(-1.9, 1.2, 1.45, 1.05, 0.95), (1.5, 0.9, 2.25, 0.0, 0.35)],
+    },
+    stands=[
+        ("omb_f0144", 6.05, 0.78, -7, "table"), ("omb_f0144", -0.38, 0.0, 0, "panels"),
+        ("omb_f0144", -3.52, 0.72, 4, "crates"), ("omb_f0144", -2.68, 0.33, 0, "tub"), ("omb_f0144", -3.8, 1.4, 20, "blocks"),
+        ("omb_f0145", 4.6, 0.42, 0, "tub"), ("omb_f0145", 1.38, 0.0, 0, "panels"), ("omb_f0145", 2.25, 1.05, -5, "crates"), ("omb_f0145", 4.62, 1.15, 0, "coal"),
+        ("omb_f0145", -1.6, 0.0, 0, "tall panels"), ("omb_f0145", -4.35, 0.0, 0, "panel"),
+        ("omb_f0143", -0.62, 0.0, 0, "tall panels"), ("omb_f0143", 2.95, 0.55, -4, "crate"), ("omb_f0143", 3.75, 0.45, 0, "tub"),
+        ("omb_f0147", 5.25, 0.5, 3, "crates"), ("omb_f0147", 4.35, 0.45, 0, "tub"), ("omb_f0147", 6.0, 1.08, 0, "coal"),
+        ("omb_f0144", -2.0, 9.6, 105, "cart"),
+        # Before the blind end of the first house, beside the table. A way to its door runs close to the wall.
+        ("omb_f0144", 3.985, -1.75, 90, "rack"), ("omb_f0144", 5.55, -0.12, 82, "easel"), ("omb_f0144", 6.6, -1.55, 84, "crates"), ("omb_f0144", 7.2, -0.7, 0, "cask"), ("omb_f0144", 7.75, -1.1, 0, "tub"),
+        # And more along the wall, all the way down.
+        ("omb_f0146", -0.72, 0.46, 5, "low crate"), ("omb_f0145", -0.98, 0.52, 4, "low crate"), ("omb_f0145", -3.70, 0.27, 0, "small tub"), ("omb_f0145", 1.62, 0.95, 0, "small tub"),
+        ("omb_f0146", 2.55, 0.32, 0, "wood"), ("omb_f0146", 3.75, 0.42, 0, "cask"), ("omb_f0146", 1.2, 0.45, -4, "crates"), ("omb_f0146", 0.28, 0.40, 0, "tub"), ("omb_f0146", -1.75, 0.0, 0, "tall panels"), ("omb_f0146", -2.75, 0.0, 0, "panel"),
+    ],
+    # The bowl hangs lower than the beam. Only handcarts come here.
+    shores=[("omb_f0145", "omb_f0147", (-90.2, 147.9), 7.45, 47)], dish=1.9, over=(4.4, 4.2), stones=0.72,
+)
+
+# The narrowest lane of the city, between two houses on its way from the Wickmarket to the Tallage. Three
+# metres lie between them at the street and half of that under the eaves. Its walls are in `alley.py`.
+NEEDLE = Street(
+    "needle", (-97.8, 180.4), {"omb_f0136": 2, "omb_f0137": 0},
+    width=3.2, dice=(5760, 51000, 52000, 5790, 5820), lane=True, stones=0.5,
+    last=(0.75, 0.85), first=(0.72, 0.85), step=(0.09, 0.15), most=1.02, brow=(0.06, 0.09), brow_most=1.10, halves=(0.10, 0.18),
+    arm=3.2, carts=(1.2, 1.5), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), lean=True, stretch=40.0, far=60.0, boarded=0.12, limes=(0.18, 0.2, 0.34, 0.08, 0.2),
+    pents={"omb_f0137"}, taken={"omb_f0136": (-9.0, 9.0), "omb_f0137": (-9.0, 9.0)},
+)
+
+STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES, CINDER, NEEDLE)}

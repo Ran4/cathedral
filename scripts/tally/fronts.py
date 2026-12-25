@@ -24,7 +24,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
+import alley  # noqa: E402
 import far  # noqa: E402
+import glaziers  # noqa: E402
 import ways  # noqa: E402
 from bridge import gate  # noqa: E402
 from frame import LIME, OAK, OLD, Carpenter  # noqa: E402
@@ -96,6 +98,17 @@ class Street:
         # What the city hangs on the wall itself, a gallery or a sign: from and to along it, and from and
         # to over the floor. No window, knee, awning or board of ours comes there.
         self.kept = {}
+        # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
+        # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
+        self.works = {}
+        # What they have put out: the house, where along it, how far out, which way it is turned, and what.
+        self.stands = []
+        # A bowl of iron that hangs in the first of the great beams, so far down.
+        self.dish = 0.0
+        # How light the stones round a door are.
+        self.stones = 1.0
+        # A lane so narrow that the walls take the light from each other. It has walls of its own (`alley.py`).
+        self.lane = False
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
         # with less to spend.
         self.rolls, self.grids, self.wares = 0.4, (0.9, 1.15), 1.0
@@ -155,12 +168,22 @@ class House:
         # at all are in the wall itself.
         # And what the rain meets, as (u0, u1, ridge, d0, d1, top, slope): how it falls on both sides of
         # the ridge, over the floor of the house.
-        self.covered, self.panes, self.tents = [], [], []
+        self.covered, self.panes, self.tents, self.holes = [], [], [], []
         self.gap = [0.42, 0.42]
         self.kept = street.kept.get(self.id, [])
         # The storeys of the front, as (u0, u1, y0, y1, how far out): the wall of the house is not seen behind
         # them. And what `far.py` has to know of the rest.
         self.storeys, self.bay, self.long, self.hung, self.boards, self.cloths = [], [], [], [], [], {}
+
+    def shape(self, u):
+        """The opening of the workshop at this place of the wall."""
+        return next(more for at, *more in self.street.works[self.id] if at == u)
+
+    def floor(self, u, city):
+        """The floor of the workshop at this place of the wall. One steps up on it from the street."""
+        if city == LEVEL:
+            return self.street.bank + 0.005
+        return self.street.ground["works"][self.id][[at for at, *_ in self.street.works[self.id]].index(u)]
 
     def free(self, u, y, room=0.25):
         """Does the city have nothing on this piece of the wall?"""
@@ -280,7 +303,8 @@ class Framer(Carpenter):
         self.timber(s.at(*a, d), s.at(*b, d), wide, deep, base, s.out, inset=0.4)
 
     def dark(self, s, u, y, d, tone=NIGHT * 0.5):
-        """What lies behind boards and between beams, where one would else see the wall of the house."""
+        """What lies behind boards and between beams, where one would else see the wall of the house.
+        `fronts.rs` makes what is between the joists brown (`brown_between_joists`)."""
         k = self.k
         k.dark.brush = tone
         k.dark.quad(s.at(u[0], y[0], d), s.at(u[1], y[0], d), s.at(u[1], y[1], d), s.at(u[0], y[1], d), normal=s.out)
@@ -694,6 +718,8 @@ def rooms(h, r):
     spans = [(-h.half + 0.2, h.half - 0.2)]
     if h.under["door"]:
         spans = [(-h.half + 0.2, -1.25), (1.25, h.half - 0.2)]
+    if h.id in h.street.works:
+        return [(u, half, "work") for u, half, *_ in h.street.works[h.id]]
     if h.id in h.street.taken:
         a, b = h.street.taken[h.id]
         spans = [q for lo, hi in spans for q in ((lo, min(hi, a)), (max(lo, b), hi)) if q[1] - q[0] > 0]
@@ -730,15 +756,28 @@ def below(k, h, city, r):
             y = -0.1
             for i in range(7):
                 long = 0.36 if i % 2 else 0.24
-                k.plain(k.cut, f, sorted((way * 0.71, way * (0.71 + long))), (y + 0.005, y + 0.383), (-0.02, 0.11 + 0.012 * (i % 2)), STONE * r.uniform(0.8, 1.0), skip="bdu" if h.street.lean else "b")
+                k.plain(k.cut, f, sorted((way * 0.71, way * (0.71 + long))), (y + 0.005, y + 0.383), (-0.02, 0.11 + 0.012 * (i % 2)), STONE * h.street.stones * r.uniform(0.8, 1.0), skip="bdu" if h.street.lean else "b")
                 y += 0.392
         # Over the lintel that the game has.
         for x0, x1, y1 in ((-1.05, -0.3, 2.95), (-0.29, 0.29, 3.02), (0.3, 1.05, 2.95)):
-            k.plain(k.cut, f, (x0, x1), (2.66, y1), (-0.02, 0.15), STONE * r.uniform(0.8, 1.0), skip="b")
+            k.plain(k.cut, f, (x0, x1), (2.66, y1), (-0.02, 0.15), STONE * h.street.stones * r.uniform(0.8, 1.0), skip="b")
+    if h.id in h.street.works:
+        glaziers.over_the_arches(k, h, [(u - w, u + w, h.floor(u, city) + sum(h.shape(u)[1:3])) for u, w, _ in h.openings])
+        glaziers.shell(k, h, city, city == TERRACES)
     for u, w, kind in h.openings:
         ground = min(h.foot(u - w, city), h.foot(u + w, city))
         at = Side(s.at(0, ground - 0.04, 0), s.along, s.out)
-        if kind == "stall":
+        if kind == "work":
+            ground, shape = h.floor(u, city), h.shape(u)
+            at = Side(s.at(0, ground, 0), s.along, s.out)
+            open_arch = plain_mason(k)
+            open_arch.under = True
+            glaziers.workshop(k, open_arch, at, u, shape, r, STONE * h.street.stones)
+            top = shape[1] + shape[2]
+            h.covered.append((u - w - 0.4, u + w + 0.4, ground, ground + top + 0.4))
+            # The wall is open there, and the room so deep.
+            h.holes.append((u, ground, 2 * w, top, 0.0, -glaziers.DEEP))
+        elif kind == "stall":
             stall(k, at, u, 2 * w, r, h.street.wares)
             h.covered.append((u - w - 0.2, u + w + 0.2, ground, ground + 2.75))
         elif kind == "great":
@@ -757,7 +796,10 @@ def below(k, h, city, r):
 
 
 class plain_mason(Mason):
-    """One that leaves the edges of his stones sharp, and nothing behind them."""
+    """One that leaves the edges of his stones sharp, and nothing behind them. One sees his stones from
+    `under` where one can walk in through the arch."""
+
+    under = False
 
     def ring(self, s, arch, deep, d, n, base, legs=0.0):
         k, r = self.k, self.k.r
@@ -779,7 +821,7 @@ class plain_mason(Mason):
         self.k.tint(m, base, 0.08)
         m.face([s.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring])
         middle = np.mean(ring, 0)
-        for a, b in ((ring[0], ring[3]), (ring[1], ring[2])):
+        for a, b in ((ring[0], ring[3]), (ring[1], ring[2]), *(((ring[0], ring[1]),) if self.under else ())):
             way = np.array(((a[1] - b[1]), (b[0] - a[0])), float)
             way = way if way @ ((np.array(a) + b) / 2 - middle) > 0 else -way
             m.face([s.at(*a, 0), s.at(*b, 0), s.at(*b, d), s.at(*a, d)], s.way(*way, 0), [(0, 0), (0.4, 0), (0.4, d), (0, d)])
@@ -1151,7 +1193,7 @@ def shore(k, west, east, place, y, city, r):
             k.beam(face.at(u, at + 0.62 * way, 0.18), face.at(u, at + 0.12 * way, 2.0), 0.17, 0.18, tone * 0.95, chip=0.014)
 
 
-HOUSE, GROUND, CROSSING, WAY = range(4)
+HOUSE, GROUND, CROSSING, WAY, STAND = range(5)
 
 
 def looks(h, openings):
@@ -1208,7 +1250,7 @@ def build(street):
         if h.id not in h.street.high and h.id != (street.bridge or [None])[0]:
             for u, w, kind in h.openings:
                 part = next((p for p in h.parts if p.a <= u <= p.b), None)
-                if part is None or kind == "gate" and r.random() < 0.6 or kind == "stall" and h.id not in h.street.shops and r.random() < 0.12:
+                if part is None or kind == "work" or kind == "gate" and r.random() < 0.6 or kind == "stall" and h.id not in h.street.shops and r.random() < 0.12:
                     continue
                 near, top = part.outs[1], part.feet[1] + 0.12
                 half = min(w + r.uniform(0.2, 0.4), u - part.a, part.b - u)
@@ -1231,8 +1273,8 @@ def build(street):
                 sail(k, h, u, half, top, near, city, np.random.default_rng(seed))
             if street.lean:
                 far.fold(k, ("rope", "iron", "clay", "sack"))
-            made.append((h, city, k, h.covered, (), (), (), GROUND, "", far.below(h, city, GREAT) if simple else None))
-            h.covered = []
+            made.append((h, city, k, h.covered, h.holes, (), (), GROUND, "", far.below(h, city, GREAT) if simple else None))
+            h.covered, h.holes = [], []
     for city in (LEVEL, TERRACES):
         if street.bridge:
             k, (first, second, _, _) = Kit(17), street.bridge
@@ -1241,7 +1283,25 @@ def build(street):
         for first, second, place, y, dice in street.shores:
             k = Kit(dice)
             shore(k, by_id[first], by_id[second], place, y, city, np.random.default_rng(dice))
+            if street.dish and dice == street.shores[0][4]:
+                h = by_id[first]
+                glaziers.dish(k, h.side.at(h.along(place), y + 0.05, street.width / 2), street.dish)
+                far.fold(k, ("iron",))
             made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, k if street.far else None))
+        for n, h in enumerate(every if street.lane else ()):
+            k = Kit(street.dice[4] + 700 + n)
+            alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n))
+            far.fold(k, ("rope", "iron", "clay", "sack"))
+            made.append((h, city, k, [(-h.half, h.half, -9.0, h.low)], (), (), (), STAND, "", None))
+        for name in dict.fromkeys(name for name, *_ in street.stands):
+            h, k = by_id[name], Kit(street.dice[4] + 500)
+            for n, (owner, u, d, turn, what) in enumerate(street.stands):
+                if owner == name:
+                    y = street.bank if city == LEVEL else street.ground["stands"][n]
+                    f = h.side.frame(u, y, d).on(turn=turn)
+                    glaziers.stand(k, f, what, np.random.default_rng(street.dice[4] + 600 + n))
+            far.fold(k, ("rope", "iron", "clay", "sack"))
+            made.append((h, city, k, (), (), (), (), STAND, "", None))
         for found in street.ground.get("ways", ()):
             homes = [by_id[name] for name in found["homes"]]
             lifts = [0.0 if city == LEVEL else h.under["lift"] for h in homes]
@@ -1249,7 +1309,8 @@ def build(street):
             k, simple = (ways.build(way, street.width / 2, s) for s in (False, True))
             made.append((homes[0], city, k, (), (), (), (), WAY, homes[1].id, simple))
     arrays = lambda k: {name.rstrip("_"): b.arrays() for name, b in k.batches.items() if b.i} if k else {}
-    return [(h, cities, arrays(k), *more, dict(storeys=storeys, kind=kind, other=other, far=arrays(simple))) for h, cities, k, *more, storeys, kind, other, simple in made]
+    told = lambda k: k.told if k else []
+    return [(h, cities, arrays(k), *more, dict(storeys=storeys, kind=kind, other=other, far=arrays(simple), told=told(k))) for h, cities, k, *more, storeys, kind, other, simple in made]
 
 
 def checks(made):
@@ -1262,14 +1323,16 @@ def checks(made):
             if h.side.out @ last.side.out > 0 and any(look) and look == looks(last, last.openings):
                 wrong.append((h.id, last.id, "look the same", look))
     for h, cities, meshes, *_, more in made:
-        if not meshes or more["kind"] == WAY:
+        if not meshes or more["kind"] in (WAY, STAND):
             continue
         if cities == LEVEL | TERRACES:
             # No timber before the opening of a gate.
             for u, w, kind in h.openings:
                 foot, rise, half = (GREAT[1], GREAT[2], GREAT[0]) if kind == "great" else (1.62, w * 0.92, w)
+                if kind == "work":
+                    half, foot, rise, _ = h.shape(u)
                 for city in (LEVEL, TERRACES) if kind != "stall" else ():
-                    ground = min(h.foot(u - w, city), h.foot(u + w, city))
+                    ground = h.floor(u, city) if kind == "work" else min(h.foot(u - w, city), h.foot(u + w, city))
                     for name in ("oak", "cut"):
                         a = meshes.get(name)
                         if a is None:

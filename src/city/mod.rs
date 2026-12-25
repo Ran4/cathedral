@@ -153,6 +153,7 @@ impl Plugin for CityPlugin {
                     ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
                     maren::stand,
                     alder::stand,
+                    fronts::stand,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -208,6 +209,7 @@ impl Plugin for CityPlugin {
         dev_house::add_door_sync(app);
         dung_heap::install(app);
         fishing_rod::install(app);
+        fronts::install(app);
         gator::install(app);
         gaunt::install(app);
         hungry_ox::install(app);
@@ -698,6 +700,8 @@ fn build_city(
     fronts::spawn(
         &mut commands,
         &mut meshes,
+        &mut materials,
+        &asset_server,
         &city_materials,
         &bridge,
         &plan,
@@ -1547,7 +1551,8 @@ fn build_buildings(
             junction.clear(&mut openings);
         }
         let cut = gaunt::cut(building, &openings)
-            .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()));
+            .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()))
+            .or_else(|| fronts::cut(building, &openings, trial));
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
@@ -1763,6 +1768,7 @@ fn build_buildings(
             let climbs = trial.is_some();
             if !gaunt::add_solids(collision_world, building, [bottom, top], rise)
                 && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
+                && !fronts::add_solids(collision_world, building, [bottom, top], trial)
             {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
@@ -3084,10 +3090,15 @@ fn add_timber_framing(
             .filter(|opening| opening.max_y() > bottom + 0.05 && opening.min_y() < top - 0.05)
             .collect();
         // The storeys of a front fill the wall from side to side, up to the eaves (`fronts::open`).
-        // The timbers of the wall end under them.
-        let filled = |cut: &&FacadeOpening| {
-            cut.width > (length - 0.5).max(3.0) && cut.min_y() > bottom + 0.05
-        };
+        // The timbers of the wall end under them. Where the front has a wall of its own below as
+        // well there are none. The wall over the shop of the Copps has a hole from `bottom` up, and
+        // keeps its plate.
+        let wide = (length - 0.5).max(3.0);
+        let bare = |cut: &&FacadeOpening| cut.min_y() < bottom - 0.05 && cut.max_y() > head - 0.5;
+        if cuts.iter().any(|cut| cut.width > wide && bare(cut)) {
+            continue;
+        }
+        let filled = |cut: &&FacadeOpening| cut.width > wide && cut.min_y() > bottom + 0.05;
         let stop = cuts.iter().find(|cut| filled(cut)).map(|cut| cut.min_y());
         cuts.retain(|cut| !filled(cut));
         let gates: Vec<_> = gates

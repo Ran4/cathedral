@@ -63,6 +63,29 @@ pub(super) const CARVED: &[Carved] = &[
         free: &super::hungry_ox::OPEN,
         by: None,
     },
+    // The open workshops of the glaziers, and the arches to them from Cinder Row (`fronts/works.rs`).
+    Carved {
+        house: "omb_f0143",
+        free: &[
+            [-76.45, 170.01, -72.59, 173.82],
+            [-78.75, 167.92, -75.32, 171.33],
+        ],
+    },
+    Carved {
+        house: "omb_f0144",
+        free: &[
+            [-95.99, 157.15, -93.19, 161.04],
+            [-96.34, 154.47, -93.69, 157.27],
+        ],
+    },
+    Carved {
+        house: "omb_f0145",
+        free: &[
+            [-97.09, 148.87, -94.43, 151.78],
+            [-97.49, 145.90, -94.80, 149.00],
+            [-97.86, 143.08, -95.21, 145.88],
+        ],
+    },
     Carved {
         house: super::maren::CHURCH,
         // The churchyard round the smaller church.
