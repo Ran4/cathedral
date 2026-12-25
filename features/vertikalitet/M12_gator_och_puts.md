@@ -110,7 +110,7 @@ Mätt i 45 (leverans 754): 0,65–0,81 ms tillbaka, allt av den gemensamma grupp
   (`Dyed` i `src/smart_actors/body/figures.rs`). Var sin grupp var 16 till 17 satser i vart och ett av
   huvudpasset och förpasset, och nu är det två eller tre (leverans 768, räknat ur koden).
   `CATHEDRAL_OWN_CLOTHES=1` tar tillbaka det. I 46 tappade spaken folkets skuggor från solen (leverans 787),
-  så talen för den i 778 är för låga. Sedan 47 ger den var sin grupp på ett annat sätt (`ALONE` i `materials.rs`).
+  så vinsten i 778 är troligen räknad för låg. Sedan 47 ger den var sin grupp på ett annat sätt (`ALONE` i `materials.rs`).
 
 * **Tangenter bara under reliefer.** Packfilerna i `assets/places` har tangenter i alla nät.
   `src/city/tangents.rs` tar bort dem där materialet inte har någon normalkarta, så att näten delar satser
