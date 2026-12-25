@@ -1,0 +1,56 @@
+// The wet flags in the lane by the Ilvane Chapel. Between two high walls hardly any sun reaches
+// them, and beside the stone of the streets, which gives back more of the light in the shade
+// (`street_ground.wgsl`), they were black. They do the same here. At night and in the pools
+// nothing is changed by it, and in the sun very little. The churchyard of Saint Maren's is drawn
+// with it too, for the grass by the wall was black at noon.
+
+#import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
+
+#ifdef PREPASS_PIPELINE
+#import bevy_pbr::{
+    prepass_io::{VertexOutput, FragmentOutput},
+    pbr_deferred_functions::deferred_output,
+}
+#else
+#import bevy_pbr::{
+    forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::lights,
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+}
+#endif
+
+struct Shaded {
+    // How many times the light of the shade they give back by day, in the first place.
+    lift: vec4<f32>,
+}
+
+@group(#{MATERIAL_BIND_GROUP}) @binding(100)
+var<uniform> shaded: Shaded;
+
+@fragment
+fn fragment(
+    in: VertexOutput,
+    @builtin(front_facing) is_front: bool,
+) -> FragmentOutput {
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+
+#ifdef PREPASS_PIPELINE
+    let out = deferred_output(in, pbr_input);
+#else
+    // By day the light in the shade is warm, or white under clouds. In the dark it is blue.
+    let warm = lights.ambient_color.r / max(lights.ambient_color.b, 1e-6);
+    // Water is as smooth as nothing else, and shows the sky as it is.
+    let stone = smoothstep(0.10, 0.30, pbr_input.material.perceptual_roughness);
+    let lift = mix(1.0, shaded.lift.x, stone * smoothstep(0.5, 1.0, warm));
+    // The same light is mirrored too, and that shall be no more than before.
+    pbr_input.material.reflectance = pbr_input.material.reflectance / sqrt(lift);
+    pbr_input.diffuse_occlusion *= lift;
+    pbr_input.specular_occlusion *= lift;
+
+    var out: FragmentOutput;
+    out.color = apply_pbr_lighting(pbr_input);
+    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+#endif
+
+    return out;
+}

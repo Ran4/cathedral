@@ -1,4 +1,4 @@
-Status: ARBETE PÅGÅR 2026-12-24, roll tally på vertical/t10-tally. Förslaget är ritat i båda städerna och granskat en gång (`underlag/evidence/tally/granskning-cut-1.md`). Ingen Rust är skriven.
+Status: 2026-12-24 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 är inte börjad. Vad som blev annorlunda mot planen står sist.
 
 # M7A · The Cut, resten av gatan
 
@@ -106,3 +106,22 @@ Lastarmar, tvättlinor, katter, fåglar, lyktor och skorstenar träffar inget av
 **I bilden, i den här ordningen:** ljusare stolpar (skuggan mäts en bit in från ändarna), mörk botten bakom bräder och bjälkar,
 utkragning på olika höjd med grova knän på de höga husen, breda hus som två smala, lastarmar mot himlen på båda sidor,
 grå markiser mitt över bodarna, och färre luckor och kryss.
+
+## Som det blev, 2026-12-24
+
+* **Fronterna** står i `src/city/cut_fronts.rs` och formen i `scripts/tally/cut.py`: 26 hus, 105 456 trianglar och 34 nät per stad.
+* **En timmerbro i stället för två,** vid Z −119. Bara tre hus i väster har fyra våningar. Vid Z −48 håller en grov bjälke isär
+  två hus.
+* **Tretton lastarmar.** De sju i väster, som är den låga sidan i den klättrande staden, reser sig 2,6 m och bär mer av höjden.
+  Där hänger också åtta av de tio målade skyltarna.
+* **Huset längst fram i lorens utsnitt,** `f0047`, har flagnad puts och två luckor på gaveln åt söder.
+* **Lyktor är inte med.** Ljuset på kvällen kommer ur fönstren.
+* **Ljus på varje våning, till bygge 44.** I 43 lyste bara den lägsta raden, och den ser man från sidan när man går längs
+  gatan. Nu har varje våning i en front ett starkt ljus där någon bor. Där tre fronter i rad skulle vara mörka sitter någon
+  uppe och räknar i den tredje, och går hem vid klockan 21 (`window_candles.rs`, `clerks`). I spelets vanliga läge lyser
+  13 av de 26 fronterna.
+* **Stenlisten under putsen slutar vid portar och bodar,** på alla sex putsade hus som har sådana (`cut_fronts::stops`).
+* **Ingen front har kollision.** Under 2,6 m är allt inom 16 cm från väggen. Den som flyger kan alltså flyga igenom dem.
+* **Markiserna stoppar inte regnet,** det gör bara taken och brons däck.
+
+Det som går att gå vidare med: Z 106 till 180, lyktor vid bodarna, och varor och folk under markiserna.

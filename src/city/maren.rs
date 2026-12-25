@@ -10,10 +10,10 @@
 mod bell;
 mod charnel;
 mod church;
-mod shape;
+pub(super) mod shape;
 #[cfg(test)]
 mod tests;
-mod worn;
+pub(super) mod worn;
 mod yard;
 
 use super::{
@@ -41,6 +41,12 @@ pub(super) use yard::GARTHS;
 /// The zero of what fades with the distance: the shader measures from there, and not from
 /// where the thing is seen.
 const HEART: Vec3 = Vec3::new(-150., 0., -267.);
+
+/// The grass, and the flags of the path through it. In the shade of the church both were black at
+/// noon, so by day they give back so many times more of the light there (`ilvane::wet`).
+const TURF_BATCH: &str = "Saint Maren's turf";
+const PATH_BATCH: &str = "Saint Maren's path";
+pub(super) const LIFTED: [(&str, f32); 2] = [(TURF_BATCH, 2.), (PATH_BATCH, 1.6)];
 
 pub(super) const CHURCH: &str = "named_saint_marens";
 pub(super) const CHARNEL: &str = "named_charnel_house";
@@ -74,17 +80,35 @@ fn carved(street: &dyn Fn(Vec2) -> f32, base: f32) -> Batches {
     yard::build(&mut b, street);
     charnel::build(&mut b, threshold(street), base);
     // As light as in the picture of the lore, where the sun is on the great gable.
-    for stone in [&mut b.wall, &mut b.stone, &mut b.blocks] {
+    for stone in [&mut b.wall, &mut b.stone, &mut b.blocks, &mut b.path] {
         brighten(&mut stone.mesh, [1.65, 1.70, 1.86]);
     }
     brighten(&mut b.rubble.mesh, [1.30, 1.33, 1.44]);
     // Rain runs black from the eaves of the church and from those of the turret.
     weather(&mut b.lime.mesh, &[5.2, 13.6]);
-    for stone in [&mut b.wall, &mut b.stone, &mut b.blocks, &mut b.rubble] {
+    for stone in [
+        &mut b.wall,
+        &mut b.stone,
+        &mut b.blocks,
+        &mut b.path,
+        &mut b.rubble,
+    ] {
         weather(&mut stone.mesh, &[5.2, 13.6]);
         moss(&mut stone.mesh);
+        dull(&mut stone.mesh);
     }
     b
+}
+
+/// What lies level has the sun full on it, and with its moss it would shine as yellow as straw
+/// among the stones. It is dark with wet and lichen.
+fn dull(mesh: &mut MeshData) {
+    for (n, colour) in mesh.normals.iter().zip(&mut mesh.colors) {
+        let level = ((n[1] - 0.35) / 0.4).clamp(0., 1.);
+        colour[0] *= 1. - 0.52 * level;
+        colour[1] *= 1. - 0.48 * level;
+        colour[2] *= 1. - 0.32 * level;
+    }
 }
 
 fn upright([x0, z0, x1, z1]: [f32; 4], y: Span) -> Solid {
@@ -337,6 +361,7 @@ pub(super) fn spawn(
             bare,
             true,
         ),
+        (embossed(b.path.mesh), &ashlar, PATH_BATCH, bare, true),
         (
             embossed(b.rubble.mesh),
             &rubble,
@@ -379,7 +404,7 @@ pub(super) fn spawn(
             bare,
             true,
         ),
-        (flat(b.turf.mesh), &turf, "Saint Maren's turf", bare, true),
+        (flat(b.turf.mesh), &turf, TURF_BATCH, bare, true),
         (
             around(b.iron.mesh),
             &city.iron,

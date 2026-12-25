@@ -797,6 +797,18 @@ pub(in crate::city) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, 
 
 /// One thick slab that lies askew: the corners of its upper side, in either turn.
 pub(in crate::city) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: usize) {
+    slab_of_one(m, top, thick, [0.8, 1.], seed);
+}
+
+/// The same, for a slab that is larger than any block in the picture. `size` is how many metres
+/// of that lie on one metre of its upper side, and of its edges.
+pub(in crate::city) fn slab_of_one(
+    m: &mut Carving,
+    top: [Vec3; 4],
+    thick: f32,
+    size: [f32; 2],
+    seed: usize,
+) {
     let out = (top[2] - top[0]).cross(top[3] - top[1]).normalize();
     let out = if out.y < 0. { -out } else { out };
     let middle = (top[0] + top[1] + top[2] + top[3]) / 4.;
@@ -806,7 +818,7 @@ pub(in crate::city) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: u
     m.mesh.brush = m.mesh.brush.map(|c| c * even);
     let along = (top[1] - top[0]).normalize();
     let up = along.cross(out);
-    let uv = top.map(|p| bed + vec2((p - middle).dot(along), (p - middle).dot(up)) * 0.8);
+    let uv = top.map(|p| bed + vec2((p - middle).dot(along), (p - middle).dot(up)) * size[0]);
     m.face(top, out, uv);
     for i in 0..4 {
         let (a, b) = (top[i], top[(i + 1) % 4]);
@@ -814,7 +826,8 @@ pub(in crate::city) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: u
         if side.dot(a - middle) < 0. {
             side = -side;
         }
-        let half = a.distance(b) / 2.;
+        let half = a.distance(b) / 2. * size[1];
+        let deep = thick * size[1];
         let under = out * thick;
         m.face(
             [a, b, b - under, a - under],
@@ -822,8 +835,8 @@ pub(in crate::city) fn slab(m: &mut Carving, top: [Vec3; 4], thick: f32, seed: u
             [
                 bed + vec2(-half, 0.),
                 bed + vec2(half, 0.),
-                bed + vec2(half, thick),
-                bed + vec2(-half, thick),
+                bed + vec2(half, deep),
+                bed + vec2(-half, deep),
             ],
         );
     }

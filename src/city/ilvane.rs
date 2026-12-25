@@ -17,6 +17,7 @@ mod tests;
 use super::{
     Building, CityMaterials, MeshData,
     cathedral::carve::{Span, Wall, lathe, weather},
+    maren,
     plan::{self, CityPlan},
     terrain_trial,
 };
@@ -27,13 +28,22 @@ use crate::{
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
+    pbr::{ExtendedMaterial, MaterialExtension},
     prelude::*,
+    render::render_resource::AsBindGroup,
+    shader::ShaderRef,
 };
 use stone::{Works, join, moss};
 
 pub(super) const CHAPEL: &str = "named_ilvane_chapel";
 pub(super) const CELL: &str = "named_anchorhold";
 const FLAGS: &str = "Ilvane flags";
+/// So many times their picture, the flags are nearly as light as the stone of the streets that
+/// they lie beside, and never lighter than that in the sun.
+const FLAGS_LIGHT: f32 = 1.3;
+/// And so many times more of the light in the shade do they give back by day. The streets do the
+/// same (`LIFT` in `street_ground.wgsl`), or one sees where they end.
+const LIFTED: [(&str, f32); 1] = [(FLAGS, 1.8)];
 /// The pictures of its two kinds of masonry, each with its relief.
 pub(super) const ASHLAR: [&str; 2] = [
     "textures/ilvane_ashlar.ktx2",
@@ -239,6 +249,7 @@ impl Stuff {
             }),
             rubble: materials.add(rubble),
             flags: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(FLAGS_LIGHT, FLAGS_LIGHT, FLAGS_LIGHT),
                 perceptual_roughness: 1.,
                 metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
                 reflectance: 0.15,
@@ -290,15 +301,83 @@ pub(super) fn stand(
     }
 }
 
-/// The flags are wet in any weather. By day the pools show the sky, and by night there is
-/// none for them to show.
+/// The flags as they are drawn, with `ilvane_flags.wgsl` over the plain stone, and what lies in
+/// the shade elsewhere.
+type Flags = ExtendedMaterial<StandardMaterial, Shaded>;
+
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub(super) struct Shaded {
+    /// How many times the light of the shade they give back by day, in the first place.
+    #[uniform(100)]
+    lift: Vec4,
+}
+
+impl MaterialExtension for Shaded {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/ilvane_flags.wgsl".into()
+    }
+}
+
+/// The plain stone under the flags, which is the one that the weather knows.
+#[derive(Component)]
+struct Plain(Handle<StandardMaterial>);
+
+pub(super) fn install(app: &mut App) {
+    app.add_plugins(MaterialPlugin::<Flags>::default())
+        .add_systems(Update, mirror);
+}
+
+/// What would be black in the shade by day gets a material of its own: the flags here, and the
+/// churchyard of Saint Maren's. The flags are wet in any weather too. By day the pools show the
+/// sky, and by night there is none for them to show.
 pub(super) fn wet(
+    mut commands: Commands,
     mut weather: ResMut<WeatherReactiveMaterials>,
     materials: Res<Assets<StandardMaterial>>,
-    batches: Query<(&Name, &MeshMaterial3d<StandardMaterial>)>,
+    mut flags: ResMut<Assets<Flags>>,
+    batches: Query<(Entity, &Name, &MeshMaterial3d<StandardMaterial>)>,
 ) {
-    for (_, flags) in batches.iter().filter(|(name, _)| name.as_str() == FLAGS) {
-        weather.mirror_by_day(&materials, &flags.0);
+    for (batch, name, stone) in &batches {
+        let mut lifted = LIFTED.iter().chain(&maren::LIFTED);
+        let Some((_, lift)) = lifted.find(|(lies, _)| name.as_str() == *lies) else {
+            continue;
+        };
+        let Some(base) = materials.get(&stone.0) else {
+            continue;
+        };
+        if name.as_str() == FLAGS {
+            weather.mirror_by_day(&materials, &stone.0);
+        }
+        let own = flags.add(Flags {
+            base: base.clone(),
+            extension: Shaded {
+                lift: Vec4::splat(*lift),
+            },
+        });
+        commands
+            .entity(batch)
+            .remove::<MeshMaterial3d<StandardMaterial>>()
+            .insert((MeshMaterial3d(own), Plain(stone.0.clone())));
+    }
+}
+
+/// Hands on what the weather has told the plain stone. It moves in steps, a few times an hour.
+fn mirror(
+    materials: Res<Assets<StandardMaterial>>,
+    mut flags: ResMut<Assets<Flags>>,
+    batches: Query<(&MeshMaterial3d<Flags>, &Plain)>,
+) {
+    for (own, plain) in &batches {
+        let Some(told) = materials.get(&plain.0).map(|stone| stone.reflectance) else {
+            continue;
+        };
+        if flags
+            .get(&own.0)
+            .is_some_and(|flags| flags.base.reflectance != told)
+            && let Some(mut flags) = flags.get_mut(&own.0)
+        {
+            flags.base.reflectance = told;
+        }
     }
 }
 

@@ -838,14 +838,21 @@ impl Figures {
         let (materials, hats) = clothes.map_or_else(
             || (vec![Handle::default(); CLASSES.len() * 2], default()),
             |mut clothes| {
-                let picture =
-                    load_figure_texture(assets, "textures/npc/hats.ktx2".into(), ImageAddressMode::ClampToEdge);
-                // Hats are open below, so both sides are drawn.
-                let hats = [(0.90, 0.0), (0.52, 0.32)].map(|(roughness, metallic)| {
+                let drawn =
+                    picture(assets, "textures/npc/hats.ktx2".into(), ImageAddressMode::ClampToEdge);
+                // Hats are open below, so both sides are drawn. Iron that mirrors more than this has
+                // the whole sky in its brim, and is white with it.
+                let hats = [
+                    (Color::WHITE, 0.90, 0.50, 0.0),
+                    (Color::srgb(0.88, 0.82, 0.76), 0.68, 0.25, 0.40),
+                ]
+                .map(|(base_color, roughness, reflectance, metallic)| {
                     clothes.add(ExtendedMaterial {
                         base: StandardMaterial {
-                            base_color_texture: Some(picture.clone()),
+                            base_color,
+                            base_color_texture: Some(drawn.clone()),
                             perceptual_roughness: roughness,
+                            reflectance,
                             metallic,
                             double_sided: true,
                             cull_mode: None,
@@ -860,7 +867,7 @@ impl Figures {
                     .map(|(class, build)| {
                         clothes.add(ExtendedMaterial {
                             base: StandardMaterial {
-                                base_color_texture: Some(load_figure_texture(
+                                base_color_texture: Some(picture(
                                     assets,
                                     format!("textures/npc/clothes/{class}_{build}.ktx2"),
                                     ImageAddressMode::ClampToEdge,

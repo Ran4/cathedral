@@ -4,7 +4,7 @@ mod model;
 #[cfg(test)]
 mod tests;
 
-use super::{CityPlan, building_verticals};
+use super::alder;
 use crate::smart_actors::WorldClockState;
 use bevy::{camera::visibility::VisibilitySystems, prelude::*};
 
@@ -33,23 +33,11 @@ pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     material: &Handle<StandardMaterial>,
-    plan: &CityPlan,
     trial: Option<&super::terrain_trial::View>,
 ) {
-    let gallery = plan
-        .buildings
-        .iter()
-        .find(|b| b.id == "named_eel_bridge")
-        .expect("Eel Bridge gallery");
-    // The middle of this face is buried in the Moorings. Follow the sill
-    // back from the exposed corner to its fourth stud. Local +X faces out.
-    let corner = Vec2::from_array(gallery.polygon[2]);
-    let along = (corner - Vec2::from_array(gallery.polygon[1])).normalize();
-    let joint = corner - along * 5.06;
-    let sill = building_verticals(gallery).0 + 0.09;
-    let sill = sill + trial.map_or(0., |view| view.town_lift(&gallery.id));
-    let seat = Transform::from_xyz(joint.x, sill, joint.y)
-        .with_rotation(Quat::from_rotation_y(along.x.atan2(along.y)));
+    // Local +X faces out over the Green.
+    let lift = trial.map_or(0., |view| view.town_lift(alder::BRIDGE));
+    let seat = Transform::from_translation(alder::rod_seat() + Vec3::Y * lift);
     commands.spawn((
         Name::new("Eel Bridge fishing rod"),
         Mesh3d(meshes.add(model::rig())),

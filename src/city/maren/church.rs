@@ -327,7 +327,7 @@ fn flank(b: &mut Batches, hall: &Hall, row: usize, run: Span, seed: usize) {
         let lit = i > 0 && i < piers.len();
         let arch = Arch::new((u[0] + u[1]) / 2., 0.46, 3.25, 0.85);
         let hole = if lit { cut(&arch, 1.35) } else { Vec::new() };
-        bay(b, w, hall, (u, hole), seed + i);
+        bay(b, w, hall, (u, hole), &[], seed + i);
         if lit {
             light(b, w, &arch, 1.35, seed * 3 + i);
         }
@@ -345,18 +345,18 @@ fn blank(b: &mut Batches, hall: &Hall, side: f32, run: Span, seed: usize) {
         &hall.flank(side),
         hall,
         (beside(0., side, run), Vec::new()),
+        &[],
         seed,
     );
 }
 
-/// One piece of a low wall, dark under the roof.
-fn bay(b: &mut Batches, w: &Wall, hall: &Hall, part: (Span, Hole), seed: usize) {
+/// One piece of a low wall, dark under the roof. No large block lies in the `bare` places.
+fn bay(b: &mut Batches, w: &Wall, hall: &Hall, part: (Span, Hole), bare: &[[f32; 4]], seed: usize) {
     let top = hall.eaves;
-    let gaps: Vec<[f32; 4]> = if part.1.is_empty() {
-        Vec::new()
-    } else {
-        vec![frame(&part.1)]
-    };
+    let mut gaps = bare.to_vec();
+    if !part.1.is_empty() {
+        gaps.push(frame(&part.1));
+    }
     let place = [part.0, [SOIL, top]];
     let m = &mut b.wall;
     m.brush(BED);
@@ -383,9 +383,9 @@ fn south_door(b: &mut Batches, hall: &Hall, free: f32) {
     let w = &hall.flank(-1.);
     let entry = Arch::new(SOUTH[0] - SOUTH_DOOR[0], 0.7, 1.75, 0.95);
     let next = PIERS[2].3[0];
-    bay(b, w, hall, ([-next, -CORNER], doorway(&entry, 0.)), 19);
+    bay(b, w, hall, ([-next, -CORNER], doorway(&entry, 0.)), &[], 19);
     door(b, w, &entry, 0., 7);
-    bay(b, w, hall, ([-CORNER, 0.], Vec::new()), 20);
+    bay(b, w, hall, ([-CORNER, 0.], Vec::new()), &[], 20);
     // From the second buttress on it is like the others.
     flank(b, hall, 2, [next, free], 29);
     // The corner towards the Green carries the great gable.
@@ -406,10 +406,12 @@ fn north_door(b: &mut Batches, hall: &Hall, free: f32, ground: &dyn Fn(Vec2) -> 
     let foot = ground(vec2(PORCH_X, w.at(0., 0., 0.6).z));
     let entry = Arch::new(at(PORCH_X), 0.75, foot + 1.65, 0.9);
     let edge = [at(PORCH_X) - 1.5, at(PORCH_X) + 1.5];
-    bay(b, w, hall, ([edge[1], 0.], Vec::new()), 33);
-    bay(b, w, hall, (edge, doorway(&entry, foot)), 34);
+    bay(b, w, hall, ([edge[1], 0.], Vec::new()), &[], 33);
+    bay(b, w, hall, (edge, doorway(&entry, foot)), &[], 34);
     let west = -18.6;
-    bay(b, w, hall, ([west, edge[0]], Vec::new()), 35);
+    // The ward chalks its signs here, on the flat wall beside the door.
+    let bare = [-11.8, 0.2, -10.95, 1.5];
+    bay(b, w, hall, ([west, edge[0]], Vec::new()), &[bare], 35);
     blank(b, hall, -1., [-west, free], 36);
     door(b, w, &entry, foot, 9);
     let front = porch_front();

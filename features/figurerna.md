@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Härnäst: hästen, oxarna och duvorna (42), sedan håret på barhuvade. Det som medvetet lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-24 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -127,6 +127,14 @@ kroppen var stela delar i leder, och händerna var klossar.
 - **Händer och armar är målade**: knogar, senor, ådror, naglar och handens linjer i en liten bild för alla händer,
   `skin.ktx2` (`skin_paint.py`). Hudens färg tas ur de målade huvudena och inte ur porträtten. Ett barn hade händer som var en tredjedel
   mörkare än ansiktet.
+- **Barhuvade har hår i lockar** (`scripts/figures/hair.py`): omkring 300 lockar per huvud. De flesta ligger i håret som
+  smala band utan höjd, och syns bara i ljuset, för de tar sin färg ur bilden just där de ligger. De andra växer ut över
+  hårfästet och tar färgen från håret bakom sig. På kvinnorna och de bakåtkammade är även stråna i bilden målade längs kamningen,
+  in mot knuten eller flätorna (`combed` i `paint.py`). Männen har rufsig lugg, page, bakåtkammat eller lockigt, och tre är tunnhåriga. Kvinnorna har knut eller en
+  fläta runt huvudet, och flickorna två flätor. Under hattar är håret slätt som förut. Ett nära huvud får ha 8 600 trianglar mot 4 500 förut och
+  ett på mellanavstånd 1 700 mot 1 200, för hälften av dem är hår. På långt håll är inget ändrat.
+- **De fyra mödrarna bär den öppna slöjan** i kapellet, samma som andra kvinnor har på gatan, och håret ligger slätt under den.
+  **Lindebarnet** är modellerat (`scripts/animals/child.py`): korsade lindor, mössa och ett sovande ansikte.
 - **De gamlas hår är grått.** Målningarna är bruna överallt, och två hade hår i hudens färg och såg flintskalliga ut.
 - **Bysten är lägre och bredare**, och tyget faller från den i stället för att krypa in under.
 - Huvudets bild upprepas runt nacken. Förut smetades en remsa där ut.

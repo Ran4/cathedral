@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Levererat till 42. Räknat och läst, inte byggt eller sett i spelet.
+Status: 2026-12-24 · Hästen, oxarna, duvorna och vagnen finns i develop (42) och är sedda i spelet. Kvar: fartmätning.
 
 # Djuren ska se ut som djur
 
@@ -21,11 +21,15 @@ Så är det i dag:
 - **D3 Gången:** fyrtakt som i dag, och hoven står stilla mot marken. Skulderbladet glider, framknät viks framåt och hasen
   bakåt, kotan ger efter och huvudet nickar.
 - **D4 Duvorna:** skiffergrå rygg, dov grön hals och dova röda ben. Den djärva duvan är mörkast och störst och har tofs.
+- **D5 Vagnen** (`scripts/animals/wagon.py`, från orkestratorn 2026-12-24): brädor mellan lutande stolpar, järnskodda hjul
+  med tolv ekrar, axlar med navringar och sprintar, skaklar av ask med kedjor till selen, en smörjpyts under bakaxeln. Lasten
+  är sydda säckar, en ullbal och tygrullar, surrade med rep i sidorna. **Samma mått och samma spår som förut.**
 
 ## Krav
 
 - **Inte fler nät än i dag.** Hästen är ett skinnat nät i stället för sexton. Oxarna är två nät i stället för ett, för de har
-  var sitt skelett och var sin päls. Med en vagn i staden är det fjorton nät färre än förut.
+  var sitt skelett och var sin päls. Flaket, sidorna och axlarna är ett nät i stället för fem, så med
+  en vagn i staden är det arton nät färre än förut.
 - **Ingen kollision ändras,** inte heller måtten som folks räkneverk för vagnarna räknar med: hästen går 0,92 till 3,32 m bakom
   köpmannen, och skaklarnas fäste sitter kvar.
 - Inga ändringar i simuleringen eller sparningarna.
@@ -35,5 +39,5 @@ Så är det i dag:
 
 ## Efter det här
 
-- **Vagnen är fortfarande lådor och bollar:** flak, sidor, säckar och balar. Den syns tydligare bredvid en riktig häst.
+- Folk rundar vagnen efter `PARTS` i simuleringens `wagon.rs`. Ändras måtten där eller här ska de ändras tillsammans.
 - Hundarna är redan omgjorda. Grisar, katter, råttor, höna, korpar och svalor är inte granskade.

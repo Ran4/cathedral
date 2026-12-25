@@ -209,9 +209,9 @@ fn bell_geometry() -> (CollisionWorld, [city::MeshData; 3]) {
         city::MeshData::default(),
         city::MeshData::default(),
     ];
-    // The host builds the side walls immediately before our two posts.
-    for wall in &PORCH[..2] {
-        wall.solid(&mut world);
+    // The walls of the porch, with the arch to the square and the gate, and what stands there.
+    for solid in city::bell_square::tests::porch() {
+        world.add_convex_prism(&solid.ring, solid.low, solid.high);
     }
     let [stone, wood, iron] = &mut layers;
     bellfoot(stone, wood, iron, &mut world);
@@ -220,13 +220,21 @@ fn bell_geometry() -> (CollisionWorld, [city::MeshData; 3]) {
 
 #[test]
 fn the_two_walls_posts_and_ten_low_steps_match_the_ordered_export() {
-    let (world, layers) = bell_geometry();
+    let (world, mut layers) = bell_geometry();
     let triangles = mesh_cost(&layers);
-    let solids = world.solids().len();
+    // The streets were baked with two whole walls, which came immediately before our two posts.
+    // `bell_square::tests::before_the_arch` puts those back in the list of the city.
+    let mut baked = CollisionWorld::default();
+    for wall in &PORCH[..2] {
+        wall.solid(&mut baked);
+    }
+    let [stone, wood, iron] = &mut layers;
+    bellfoot(stone, wood, iron, &mut baked);
+    let solids = baked.solids().len();
     eprintln!(
         "M1B Bellfoot: {triangles} triangles in existing batches, {solids} solids including both walls"
     );
-    let band = world.solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI);
+    let band = baked.solid_footprints_in_band(WALK_BAND_LO, WALK_BAND_HI);
     assert_eq!(band.len(), 14);
     let export: serde_json::Value = serde_json::from_str(include_str!(
         "../../../assets/world/collision_footprints.json"
@@ -290,6 +298,50 @@ fn porch_posts_bear_on_their_shoes_and_a_side_step_opens_the_view_to_feet() {
     assert!(!clear(start, 0.25));
     assert!(clear(start - Vec3::X * 2., 0.25));
     assert!(clear(vec3(37.50, 1.552, -166.6), 0.25));
+}
+
+/// What one sees from Bell Way at a place on the mouth: how far out the nearest face is.
+fn seen_from_bell_way(mesh: &city::MeshData, x: f32, y: f32) -> Option<f32> {
+    let faces = mesh.indices.chunks_exact(3).filter_map(|tri| {
+        let [a, b, c] =
+            [tri[0], tri[1], tri[2]].map(|i| Vec3::from_array(mesh.positions[i as usize]));
+        let (u, v, d) = ((b - a).xy(), (c - a).xy(), Vec2::new(x, y) - a.xy());
+        let det = u.perp_dot(v);
+        if det.abs() < 1e-8 {
+            return None;
+        }
+        let (s, t) = (d.perp_dot(v) / det, u.perp_dot(d) / det);
+        let z = a.z + s * (b.z - a.z) + t * (c.z - a.z);
+        let within = s >= -0.0001 && t >= -0.0001 && s + t <= 1.0001;
+        (within && (-163.8..-163.1).contains(&z)).then_some(z)
+    });
+    faces.max_by(f32::total_cmp)
+}
+
+#[test]
+fn the_ring_of_the_mouth_goes_in_behind_its_posts() {
+    let (_, [stone, wood, _]) = bell_geometry();
+    // How far the oak of the posts is in front of the stone, at the least.
+    let clear = |stone: &city::MeshData| {
+        let mut least = f32::INFINITY;
+        for x in [34.64, 34.75, 34.85, 34.96, 38.46, 38.55, 38.65, 38.71] {
+            for y in (0..50).map(|n| 2.30 + 0.02 * n as f32) {
+                let oak = seen_from_bell_way(&wood, x, y).expect("a post");
+                let behind = seen_from_bell_way(stone, x, y).map_or(f32::INFINITY, |z| oak - z);
+                least = least.min(behind);
+            }
+        }
+        least
+    };
+    assert!(clear(&stone) > 0.01, "{}", clear(&stone));
+    // Between the posts it still stands out from the wall over it.
+    let ring = seen_from_bell_way(&stone, 36.70, 3.06).unwrap();
+    let wall = seen_from_bell_way(&stone, 36.70, 3.30).unwrap();
+    assert!((0.02..0.05).contains(&(ring - wall)), "{ring} {wall}");
+    // Control: as thick as on a bridge it lies across them.
+    let mut thick = city::MeshData::default();
+    super::bellfoot::mouth_ring(&mut thick);
+    assert!(clear(&thick) < -0.05, "{}", clear(&thick));
 }
 
 #[test]
@@ -531,6 +583,24 @@ fn a_deck_side_blocks_a_name_but_the_reveal_open_well_and_rail_gap_do_not() {
     slant.plan.skew = 2.;
     assert!(slant.occludes(vec3(41., 6., -165.), vec3(41., 1., -165.)));
     assert!(!slant.occludes(vec3(41., 6., -167.), vec3(41., 1., -167.)));
+}
+
+/// The low wall lets the light of the yard in under the stair, as before it had a gate.
+#[test]
+fn the_sky_over_the_yard_is_seen_from_the_middle_of_the_porch() {
+    let (mut world, _) = bell_geometry();
+    let sky = |world: &CollisionWorld| {
+        let seen = |z: f32| {
+            let eye = vec3(37.5, 1.552, z);
+            let to = vec3(44., 4.6, z) - eye;
+            usize::from(world.nearest_ray_hit(eye, to, to.length()).is_none())
+        };
+        [-175., -174., -173., -172.].map(seen).iter().sum::<usize>()
+    };
+    assert_eq!(sky(&world), 4);
+    // Control: a wall as high as that to the square.
+    world.add_box(vec3(39.95, 0., -176.5), vec3(40.65, 3.95, -163.5));
+    assert_eq!(sky(&world), 0);
 }
 
 #[test]

@@ -35,7 +35,7 @@ def sides(f, w, d, out):
     )
 
 
-def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, skip=(), lit=0.4, stud=1.05, shutters=0.25, grime=1.0, joist=0.19):
+def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, lit=0.4, stud=1.05, shutters=0.25, grime=1.0, joist=0.19):
     """Four walls of oak and plaster on the ends of the beams of the floor below."""
     shut(k, f, w, d, y, below, out)
     for n, (name, (wall, long)) in enumerate(sides(f, w, d, out).items()):
@@ -43,8 +43,6 @@ def storey(k, f, w, d, y, high, out, below, wash, base=OAK, windows=None, skip=(
         g = wall.on(0, y, 0)
         if past > 0.05:
             k.joists(g, (0.12, long - 0.12), 0.0, -joist / 2, past, base)
-        if name in skip:
-            continue
         k.frame_wall(g, long, high, (windows or {}).get(name, lights(k, long, high)), base, wash, stud=stud, lit=lit, shutters=shutters, grime=grime)
 
 
@@ -176,7 +174,7 @@ def pound_house(k):
         k.barrel(f.on(x, 0, z), rr, 0.86, OAK * 1.1, full=TALLOW * 0.9 if rr < 0.33 else None)
     k.sign(f.on(4.6, 4.7, 0.76))
     for x in (2.4, w - 0.2):
-        k.lamp(f.on(x, 3.0, 0.35), 0.2)
+        k.lamp(f.on(x, 3.0, 0.35), 0.2, strong=1.4)
     # A flight for the player and the cameras: the storeys stop them too.
     k.solid(f, (-0.55, w + 0.6), (-d - 0.2, 0.7), (3.5, 6.5))
     k.solid(f, (-1.0, w + 1.2), (-d - 0.4, 1.5), (6.5, eave + 1.0))
@@ -210,7 +208,7 @@ def goods(k, f, wide, deep, high, kind="tapers", lit=0):
             tone = (WAX if r.random() < 0.5 else TALLOW) * r.uniform(0.85, 1.05)
             for j in range(9):
                 a, y = (j % 5 - 2) * 0.032 + (0.016 if j > 4 else 0), 0.02 + 0.03 * (j > 4)
-                k.pole(f.at(x + a, high + y, -deep * 0.33 + r.uniform(0, 0.04)), f.at(x + a, high + y, deep * 0.3), 0.017, tone, k.wax, 5, 0.85, spread=0.05)
+                k.pole(f.at(x + a, high + y, -deep * 0.33 + r.uniform(0, 0.04)), f.at(x + a, high + y, deep * 0.3), 0.017, tone, k.wax, 4, 0.85, spread=0.05)
             x += 0.24
 
 
@@ -253,7 +251,7 @@ def row_north(k):
     # Candles hang to dry between the posts, over the heads of those who pass.
     for z in (-1.4, -2.2, -4.6, -5.4):
         k.broach(f.at(0.5, 2.95, z), f.at(w - 0.5, 2.95, z), 26, 0.42)
-    k.lamp(f.on(2.5, 2.95, 0.3), 0.2)
+    k.lamp(f.on(2.5, 2.95, 0.3), 0.2, strong=1.4)
     k.awning(f.on(0.1, 0, 0.0), 2.3, 1.5, 3.0, 2.64, vec(0.58, 0.58, 0.60), poles=False)
     k.sign(f.on(4.8, 4.5, 0.62))
 
@@ -282,7 +280,8 @@ def row_south(k):
                 # behind lie in it. In the plane of the wall the two would flicker.
                 out = 0.03 if z1 == 0.0 else -0.03
                 left, right = x0 - out * (x0 == 0.0), x1 + out * (x1 == w)
-                k.block(f, (left, right), (y, y + h - 0.006), (z0 + 0.003, z1 - 0.003 + r.uniform(-0.012, 0.012)), base, 0.022, spread=0.14, skip="b")
+                # They reach into each other, or one would see through the joints from close by.
+                k.block(f, (left, right), (y, y + h + 0.016), (z0 + 0.003, z1 - 0.003 + r.uniform(-0.012, 0.012)), base, 0.022, spread=0.14, skip="" if z1 == 0.0 else "b")
                 y += h
         k.solid(f, (x0, x1), (back, 0.0), (-0.4, 3.05))
     for a, b in ((-0.03, 0.0), (w, w + 0.03)):
@@ -301,7 +300,7 @@ def row_south(k):
             x = x0 + 0.18
             while x < x1 - 0.15:
                 if r.random() < 0.55:
-                    k.candle(f.on(x, y + 0.022, back + 0.17), r.uniform(0.03, 0.055), r.uniform(0.16, 0.36))
+                    k.candle(f.on(x, y + 0.022, back + 0.17), r.uniform(0.03, 0.055), r.uniform(0.16, 0.36), n=5, wick=False)
                     x += 0.13
                 else:
                     rr = r.uniform(0.09, 0.13)
@@ -345,7 +344,7 @@ def row_south(k):
     k.solid(f, (0, w), (-d, 0.75), (3.4, 6.4))
     k.solid(f, (-0.35, w + 0.35), (-d, 1.4), (6.4, eave + 1.0))
     k.sign(f.on(3.9, 5.2, 0.86))
-    k.lamp(f.on(7.5, 3.1, 0.35), 0.2)
+    k.lamp(f.on(7.5, 3.1, 0.35), 0.2, strong=1.4)
 
 
 def bridge(k):
@@ -388,7 +387,7 @@ def bridge(k):
     k.solid(f, (0, long), (-half - 0.1, half + 0.1), (y - 0.4, y + 0.03))
     for s in (-half, half):
         k.solid(f, (0, long), (s - 0.08, s + 0.08), (y, y + 1.2))
-    k.lamp(f.on(8.6, y - 0.35, 0.95), 0.2)
+    k.lamp(f.on(8.6, y - 0.35, 0.95), 0.2, strong=0)  # Too high to light the street.
     # Skeins of wicking hang over the rail to dry.
     for u, wide in ((5.2, 0.5), (6.3, 0.35), (9.6, 0.6)):
         for i in range(int(wide / 0.045)):

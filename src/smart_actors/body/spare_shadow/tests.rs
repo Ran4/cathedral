@@ -26,16 +26,14 @@ fn points(mesh: &Mesh) -> &[[f32; 3]] {
 /// Signed distance from the reference point to the surface a camera
 /// outside the mesh would see. An inside-out palm returns a negative depth.
 fn surface(mesh: &Mesh, at: Vec3, outside: Vec3) -> f32 {
-    let Some(Indices::U32(ids)) = mesh.indices() else {
-        unreachable!()
-    };
+    let ids: Vec<u32> = mesh.indices().unwrap().iter().map(|i| i as u32).collect();
     let ray = Ray3d::new(at + outside * 0.5, Dir3::new(-outside).unwrap());
     let hit = ray_mesh_intersection(
         ray,
         &Transform::IDENTITY.compute_affine(),
         points(mesh),
         None,
-        Some(ids),
+        Some(&ids),
         None,
         Backfaces::Cull,
     )
@@ -175,26 +173,28 @@ fn has_wood(app: &mut App, item: &str) -> bool {
 fn check_carrying_clothes(world: &World) {
     let assets = world.resource::<BodyAssets>();
     let meshes = world.resource::<Assets<Mesh>>();
-    let veil = meshes.get(&assets.chapel.wimple).unwrap();
-    // All four mothers, with their hair up and as they look under a hat.
+    let veil = meshes.get(assets.heads.hat(heads::Hat::Veil, false)).unwrap();
+    // All four mothers, with their hair as it lies under a hat.
     for portrait in [9, 35, 15, 36] {
-        for covered in [false, true] {
-            let form = heads::HeadForm {
-                portrait,
-                covered,
-                detail: heads::Detail::Near,
-            };
-            let head = assets.heads.mesh(form);
-            for &vertex in points(meshes.get(&head).unwrap()) {
-                let p = Vec3::from_array(vertex) - Vec3::Y * HEAD_CENTER_ABOVE_NECK;
-                // Offset the vertical ray a fraction of a millimetre so it
-                // doesn't lie exactly on a shared edge of the two meshes.
-                let probe = p + Vec3::new(0.0003, 0.0, 0.0007);
-                assert!(
-                    surface(veil, probe, Vec3::Y) > 0.002,
-                    "exposed scalp at {p:?} on face_{portrait:02}"
-                );
+        let form = heads::HeadForm {
+            portrait,
+            covered: true,
+            detail: heads::Detail::Near,
+        };
+        let head = assets.heads.mesh(form);
+        for &vertex in points(meshes.get(&head).unwrap()) {
+            let p = Vec3::from_array(vertex) - Vec3::Y * HEAD_CENTER_ABOVE_NECK;
+            // Nose, lips and chin stand out before it.
+            if p.z < -0.092 {
+                continue;
             }
+            // Offset the vertical ray a fraction of a millimetre so it
+            // doesn't lie exactly on a shared edge of the two meshes.
+            let probe = p + Vec3::new(0.0003, 0.0, 0.0007);
+            assert!(
+                surface(veil, probe, Vec3::Y) > 0.002,
+                "exposed scalp at {p:?} on face_{portrait:02}"
+            );
         }
     }
 }
@@ -234,6 +234,9 @@ fn spare_shadow_real_rigs_wear_linen_only_at_prayer_and_return_the_firewood() {
             // Same face on the street, in the veil, through the lift and
             // on return. The two younger paintings have aged with the women.
             let index = [9, 35, 15, 36][mother_index(&id.0).unwrap()];
+            let form = world.get::<heads::HeadForm>(rig.head).unwrap();
+            assert_eq!(form.covered, lift.is_some() || rig.headgear.is_some(), "{}", id.0);
+            assert_eq!(world.get::<Mesh3d>(rig.head).unwrap().0, assets.heads.mesh(*form));
             let expected = &assets.portraits[index];
             let material = |part| {
                 world

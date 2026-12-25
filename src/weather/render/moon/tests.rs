@@ -1,6 +1,6 @@
 use super::{
     super::{
-        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, INDOORS, NIGHT_SHADE, Veil,
+        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, INDOORS, NIGHT_SHADE, VEIL_M, Veil,
         shade_light, veil_mesh,
     },
     *,
@@ -14,6 +14,7 @@ use crate::{
 };
 use bevy::{
     camera::Exposure,
+    color::ColorToComponents,
     light::{SunDisk, light_consts::lux},
     mesh::VertexAttributeValues,
     time::TimeUpdateStrategy,
@@ -519,8 +520,15 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
         })
     };
     // Bevy sorts by the middle of a mesh, and that is to be in the eye.
-    for kind in [Veil::Closed, Veil::Dark, Veil::Low, Veil::Glow] {
+    for kind in ALL_VEILS {
         let mesh = veil_mesh(kind);
+        // No time goes to what is not there.
+        let colors = corner_colors(&mesh);
+        let corners: Vec<_> = mesh.indices().unwrap().iter().collect();
+        assert!(!corners.is_empty());
+        for face in corners.chunks(3) {
+            assert!(face.iter().any(|&corner| colors[corner][3] > 0.0));
+        }
         let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
         for axis in 0..3 {
             let along = places.as_float3().unwrap().iter().map(|place| place[axis]);
@@ -532,11 +540,8 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
     }
     // And the blue is not laid over the land.
     let dark = veil_mesh(Veil::Dark);
-    let [places, colors] = [Mesh::ATTRIBUTE_POSITION, Mesh::ATTRIBUTE_COLOR]
-        .map(|attribute| dark.attribute(attribute).unwrap());
-    let VertexAttributeValues::Float32x4(colors) = colors else {
-        panic!("{colors:?}");
-    };
+    let places = dark.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+    let colors = corner_colors(&dark);
     for (place, color) in places.as_float3().unwrap().iter().zip(colors) {
         let there = place[1] > -0.1 && place[1] < 1_300.0;
         assert_eq!(color[3] > 0.0, there, "{place:?} {color:?}");
@@ -626,7 +631,7 @@ fn the_sun_goes_down_in_gold() {
     for hour in [2.0, 12.0, 18.5] {
         let (_, low) = shown(&mut app, Veil::Low, hour).unwrap();
         let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
-        assert_eq!(low.with_alpha(1.0), haze, "{hour}");
+        assert_eq!(low.with_alpha(1.0), haze.with_alpha(1.0), "{hour}");
         assert!(low.alpha() > 0.8, "{hour}: {low:?}");
     }
     // Before the moon it would lie as a dark band before the last blue.
@@ -645,6 +650,106 @@ fn the_sun_goes_down_in_gold() {
         app.update();
     }
     assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
+}
+
+const ALL_VEILS: [Veil; 5] = [Veil::Closed, Veil::Dark, Veil::Low, Veil::Air, Veil::Glow];
+
+fn corner_colors(mesh: &Mesh) -> &[[f32; 4]] {
+    match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+        Some(VertexAttributeValues::Float32x4(colors)) => colors,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// What is seen of these veils where the land goes on behind them, in linear light: one before
+/// the other, and before each the haze if it stands in it, as Bevy's shaders reckon. The sun is
+/// behind the eye.
+fn before_the_land(app: &mut App, kinds: &[Veil], land: Vec3) -> Vec3 {
+    let world = app.world_mut();
+    let haze = world.query::<&DistanceFog>().single(world).unwrap().clone();
+    let FogFalloff::ExponentialSquared { density } = haze.falloff else {
+        panic!("{:?}", haze.falloff);
+    };
+    let through = (-(VEIL_M * density).powi(2)).exp();
+    let mut veils = world.query::<(Entity, &Veil, &Visibility)>();
+    let mut there: Vec<_> = veils
+        .iter(world)
+        .filter(|(_, veil, visibility)| kinds.contains(veil) && **visibility != Visibility::Hidden)
+        .map(|(entity, veil, _)| (material(world, entity), veil_mesh(*veil)))
+        .collect();
+    there.sort_by(|(a, _), (b, _)| a.depth_bias.total_cmp(&b.depth_bias));
+    there.iter().fold(land, |behind, (look, mesh)| {
+        // The first corner is at the foot of a dome, and in the glow farthest from the sun.
+        let corner = Vec4::from(corner_colors(mesh)[0]);
+        let color = look.base_color.to_linear().to_vec4() * corner;
+        let own = color.truncate();
+        let shown = if look.fog_enabled {
+            haze.color.to_linear().to_vec3().lerp(own, through)
+        } else {
+            own
+        };
+        match look.alpha_mode {
+            AlphaMode::Blend => behind.lerp(shown, color.w),
+            AlphaMode::Add => behind + shown * color.w,
+            other => panic!("{other:?}"),
+        }
+    })
+}
+
+/// The land goes on behind the veils, and they are to look as it does before them. The haze alone
+/// was darker and greener by day, darker under the moon too, and lighter in the evening.
+#[test]
+fn no_band_lies_between_the_land_and_the_sky() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let band = |app: &mut App, kinds: &[Veil], land: Vec3| {
+        (before_the_land(app, kinds, land) / land - 1.0)
+            .abs()
+            .max_element()
+    };
+    let without = [Veil::Closed, Veil::Dark, Veil::Low, Veil::Glow];
+    // The land as far off as the veils, in linear light: Bevy's atmosphere and the haze, reckoned
+    // apart from the game on the average of all directions. In pictures of the game at 12:05 and
+    // 18:30 it is about two steps of 255 from this at most.
+    for (day, hour, land) in [
+        (2, 7.0, [0.4082, 0.5340, 0.6102]),
+        (2, 12.0, [0.4144, 0.5537, 0.6723]),
+        (2, 17.0, [0.4082, 0.5340, 0.6102]),
+        (2, 18.5, [0.3942, 0.5020, 0.5444]),
+        (2, 19.5, [0.3791, 0.4792, 0.5179]),
+        (2, 22.0, [0.0403, 0.0657, 0.1179]),
+        (3, 4.0, [0.0401, 0.0649, 0.1138]),
+    ] {
+        let land = Vec3::from_array(land);
+        app.insert_resource(clock(day, hour));
+        app.update();
+        // One step of 255 is about two hundredths of the light.
+        let left = band(&mut app, &ALL_VEILS, land);
+        assert!(left < 0.02, "{hour}: {left}");
+        let before = band(&mut app, &without, land);
+        assert!(before > 0.04, "{hour}: {before}");
+    }
+
+    // Nor is it enough to give the haze the colour of the land, for the haze before it hides that.
+    app.insert_resource(clock(2, 12.0));
+    app.update();
+    let land = Vec3::new(0.4144, 0.5537, 0.6723);
+    let world = app.world_mut();
+    let mut veils = world.query::<(&Veil, &MeshMaterial3d<StandardMaterial>)>();
+    let (_, low) = veils
+        .iter(world)
+        .find(|(veil, _)| **veil == Veil::Low)
+        .unwrap();
+    let low = low.0.clone();
+    let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+    materials.get_mut(&low).unwrap().base_color = LinearRgba::from_vec3(land).into();
+    let painted = band(&mut app, &without, land);
+    assert!(painted > 0.12, "{painted}");
 }
 
 /// What water and windows show is the light in the shade. Even seen along the street they are

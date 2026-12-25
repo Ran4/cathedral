@@ -8,10 +8,11 @@ the Wool Gate, the pound-house, the chandlers' row with the bridge between them,
 | `paint.py` | the plaster, the roof tiles and the willow with their reliefs, and the spilt wax, as `assets/textures/wickmarket_*.ktx2` |
 | `works.py` | the tools: walls of oak and plaster, tiled roofs, awnings, candles, kettles, baskets and carts. It builds on `../coswald/kit.py` |
 | `houses.py` | the pound-house, the two houses of the row and the bridge |
+| `east.py` | the two houses on posts that shut the square to the east |
 | `gate.py` | the gate, the chandler's fire and bench before it, and the dipping house in the corner |
 | `stalls.py` | the thirteen stalls, each where the plan has it, and what stands between them |
 | `form.py` | puts them together, and counts them |
-| `pack.py` | shades the corners and writes `assets/places/wickmarket.bin`, and `wickmarket.tsv` with the lights and flues. `src/city/wickmarket.rs` reads both |
+| `pack.py` | leaves out the faces that no eye can come to, shades the corners and writes `assets/places/wickmarket.bin`, and `wickmarket.tsv` with the lights and flues. `src/city/wickmarket.rs` reads both |
 | `look.py` | draws that file in its square, in either city, about as the game lights it |
 
 The oak and the dressed stone are the pictures of Coswald's Yard, and the rubble is that of the Ilvane.
@@ -20,7 +21,7 @@ After a change, from the root of the repository:
 
 ```sh
 uv run --no-project --with numpy python scripts/wickmarket/form.py             # counts
-blender --background --threads 2 --python scripts/wickmarket/pack.py           # minutes; -- --draft is quicker
+blender --background --threads 2 --python scripts/wickmarket/pack.py           # five minutes; -- --draft is a little quicker
 uv run scripts/wickmarket/paint.py --png TEX                                   # once, for look.py
 blender --background --threads 2 --python scripts/wickmarket/look.py -- OUT lore stairs --tex TEX
 ```

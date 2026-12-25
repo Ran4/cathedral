@@ -93,18 +93,19 @@ pub(super) fn spawn(
     let axle = AXLE;
     let axle = axle + Vec3::Y * lift;
 
-    // Broad reflections keep the worn bronze and the paler striking ball
-    // distinct at street distance. Both take their light from the scene.
+    // She is old and dark: as light as the stone round her she was a bell of clay in the evening.
+    // The ball is of worn iron, only so much paler than the hollow behind it that one finds it from
+    // the street. When it was nearly white it looked like a lamp. Both take their light from the scene.
     let bronze = palette.add(StandardMaterial {
-        base_color: Color::srgb(0.56, 0.45, 0.29),
+        base_color: Color::srgb(0.37, 0.32, 0.215),
         metallic: 0.40,
         perceptual_roughness: 0.62,
         ..default()
     });
     let iron = palette.add(StandardMaterial {
-        base_color: Color::srgb(0.80, 0.76, 0.67),
+        base_color: Color::srgb(0.34, 0.31, 0.27),
         metallic: 0.40,
-        perceptual_roughness: 0.48,
+        perceptual_roughness: 0.60,
         ..default()
     });
 
@@ -212,12 +213,15 @@ fn casting() -> MeshData {
     shell
 }
 
-/// Old bronze: brown where it is rubbed, green where the rain has run down it and lain.
+/// Old bronze: green where the rain has run down it and lain, and brown between and where it is
+/// rubbed.
 fn weathered(shine: f32, side: usize, drop: f32) -> [f32; 3] {
     let a = side as f32 * TAU / 32.;
     let run = 0.5 + 0.25 * (3. * a + 0.7).sin() + 0.25 * (7. * a + 2. * drop).sin();
-    let green = (1.15 - shine).clamp(0., 1.) * run;
-    let [r, g, b] = [1. - 0.52 * green, 1. - 0.12 * green, 1. + 0.10 * green];
+    let green = (1.7 - shine).clamp(0., 1.) * 0.95 * run;
+    let [r, g, b] = [1. - 0.48 * green, 1. + 0.08 * green, 1. + 0.28 * green];
+    // The rubbed bands are lighter, but not by half.
+    let shine = shine.min(1. + 0.6 * (shine - 1.));
     [r, g, b].map(|v| v * shine * (0.86 + 0.22 * run))
 }
 

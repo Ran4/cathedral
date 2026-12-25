@@ -50,12 +50,13 @@ def shade(meshes, n):
         if name == "glow":
             continue
         # Corners at one place with one normal get the same light.
-        key = np.round(np.concatenate([a["p"] * 100, a["n"] * 12], 1)).astype(np.int64)
+        places = a.get("s", a["p"])
+        key = np.round(np.concatenate([places * 100, a["n"] * 12], 1)).astype(np.int64)
         _, at, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
         light = np.ones(len(at))
         turn = np.random.default_rng(5).uniform(0, 2 * pi, len(at))
         for k, v in enumerate(at):
-            p, up = a["p"][v].astype(float), a["n"][v].astype(float)
+            p, up = places[v].astype(float), a["n"][v].astype(float)
             if p[1] < -0.25:
                 light[k] = 0.4
                 continue
@@ -117,14 +118,17 @@ def batches(meshes):
 
 
 def write_fronts(made):
-    """The fronts along the Cut: the id of a house in 16 bytes, the cities that have the front, and
-    its meshes as in the other file."""
-    out = [b"THECUT01", pack("<I", len(made))]
-    for house, cities, meshes in made:
-        out += [house.id.encode().ljust(16, b"\0"), pack("<2I", cities, len(meshes)), *batches(meshes)]
+    """The fronts along the Cut: the id of a house in 16 bytes, the cities that have the piece, where the
+    wall of the house is, what the piece covers of it, its windows and its roofs (`cut.House`), and its
+    meshes as in the other file."""
+    out = [b"THECUT02", pack("<I", len(made))]
+    for house, cities, meshes, *more in made:
+        out += [house.id.encode().ljust(16, b"\0"), pack("<5I", cities, len(meshes), *map(len, more)), pack("<2f", house.face, house.mid)]
+        out += [np.array(rows, "<f4").tobytes() for rows in more]
+        out += batches(meshes)
     file = OUT.with_name("the_cut.bin")
     file.write_bytes(b"".join(out))
-    print("packed", file.stat().st_size, "bytes,", sum(len(a["i"]) for _, _, m in made for a in m.values()), "triangles")
+    print("packed", file.stat().st_size, "bytes,", sum(len(a["i"]) for piece in made for a in piece[2].values()), "triangles")
 
 
 def write(meshes, solids):
@@ -153,7 +157,7 @@ elif __name__ == "__main__" and "--cut" in sys.argv:
     import cut
 
     made = [piece for piece in cut.build() if piece[2]]
-    for _, _, meshes in made:
+    for _, _, meshes, *_ in made:
         shade(meshes, 12 if "--draft" in sys.argv else 72)
     write_fronts(made)
 elif __name__ == "__main__":

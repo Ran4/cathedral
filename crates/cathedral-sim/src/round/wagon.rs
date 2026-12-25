@@ -2,7 +2,7 @@
 //! merchant who leads them, and the game draws the rest along his walk
 //! (`src/smart_actors/road_carts/team.rs`), so people used to go straight through. Here is
 //! where the two are. Whoever walks goes round a wagon that stands. One that drives they let
-//! by: beside its way they wait, and in it they step aside
+//! by: beside its way they wait, and in it they step aside. For the player the team waits
 //! (`features/folk_gar_ur_vagen_for_vagnar.md`).
 //!
 //! `World::step_movement` asks, for those who walk near one. A day without a wagon costs
@@ -15,9 +15,13 @@ use std::collections::VecDeque;
 #[cfg(test)]
 mod tests;
 
-/// The horse, and then the wagon: how far its middle is behind the merchant, how far before
-/// and behind that on his walk it takes its direction, and half its length and its breadth.
-const PARTS: [(f64, f64, [f64; 2]); 2] = [(2.12, 1.2, [1.2, 0.35]), (5.55, 1.0, [1.6, 1.2])];
+/// A part of the team: how far its middle is behind the merchant, how far before and behind
+/// that on his walk it takes its direction, and half its length and its breadth.
+type Part = (f64, f64, [f64; 2]);
+/// The horse, and then the wagon.
+const PARTS: [Part; 2] = [(2.12, 1.2, [1.2, 0.35]), (5.55, 1.0, [1.6, 1.2])];
+/// The merchant himself and those who walk on either side of the horse's head.
+const CREW: Part = (0.8, 0.6, [0.6, 1.4]);
 /// The end of the wagon is so far behind him.
 const LENGTH_M: f64 = 7.2;
 /// His walk is kept in points so far apart, for a little longer than that.
@@ -46,6 +50,13 @@ const BESIDE_M: f64 = 0.35;
 const BACK_M: f64 = 0.5;
 /// Somebody who walks before him and the same way keeps ahead of him, from here on.
 const LEADS_M: f64 = 1.5;
+/// The player goes where they like, so it is the team that stops, for so long. They are in
+/// its way when they are so near to the walk before the wagon: half of the wagon, and
+/// themselves. The merchant has come up to somebody at two metres, so it has to be less.
+const WAITS_SECONDS: f64 = 10.0;
+const PLAYER_M: f64 = 1.5;
+/// The wagon begins so far behind him.
+const FRONT_M: f64 = PARTS[1].0 - PARTS[1].2[0];
 
 /// The walk that the wagon follows, its merchant's, the newest point first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +64,14 @@ pub(super) struct Wagon {
     walk: VecDeque<Vec3>,
     /// For how long he has not moved, up to [`STANDS_SECONDS`].
     still: f64,
+    /// For how long the player has been in its way, up to [`WAITS_SECONDS`]. A save has it
+    /// only while they are.
+    #[serde(default, skip_serializing_if = "is_free")]
+    held: f64,
+}
+
+fn is_free(held: &f64) -> bool {
+    *held == 0.0
 }
 
 impl Wagon {
@@ -63,6 +82,7 @@ impl Wagon {
         Self {
             walk: [at, at + back * KEPT_M].into(),
             still: STANDS_SECONDS,
+            held: 0.0,
         }
     }
 
@@ -88,6 +108,29 @@ impl Wagon {
         }
     }
 
+    /// Count for how long `player` has been in its way. There is none of them to wait for
+    /// while the merchant stands.
+    fn wait_for(&mut self, player: Option<Vec3>, dt: f64) {
+        let stops = |at: Vec3| {
+            let mut way = vec![self.walk[0]];
+            let rest = self.walk.iter().skip(1).copied();
+            way.extend(along(self.walk[0], rest, FRONT_M));
+            let on_foot = (at.y - WALK_Y).abs() <= 1.0;
+            on_foot && nearest(&way, Vec3 { y: WALK_Y, ..at }).0 < PLAYER_M
+        };
+        self.held = if player.is_some_and(stops) {
+            (self.held + dt).min(WAITS_SECONDS)
+        } else {
+            0.0
+        };
+    }
+
+    /// Whether it waits for the player. When it has waited long enough it goes on, whether
+    /// they are gone or not, so that no wagon is ever shut in.
+    fn waits(&self) -> bool {
+        self.held > 0.0 && self.held < WAITS_SECONDS
+    }
+
     /// The walk as the game is told of it: a point for every metre or so.
     pub(super) fn told(&self) -> Vec<Vec3> {
         let last = self.walk.len() - 1;
@@ -96,22 +139,33 @@ impl Wagon {
         points.map(|(_, &point)| point).collect()
     }
 
-    /// The outline of horse and wagon with so much room about them.
-    pub(super) fn outline(&self, room: f64) -> Vec<Vec3> {
+    /// The plans of some parts of the team, each with so much room about it.
+    fn bodies<const N: usize>(&self, parts: [Part; N], room: f64) -> [[Vec3; 4]; N] {
         let behind = |metres| {
             let rest = self.walk.iter().skip(1).copied();
             let walked = along(self.walk[0], rest, metres);
             walked.last().copied().unwrap_or(self.walk[0])
         };
-        let corners = PARTS.iter().flat_map(|&(middle, half, [long, broad])| {
+        parts.map(|(middle, half, [long, broad])| {
             let [fore, aft] = [middle - half, middle + half].map(behind);
             let ahead = (fore - aft).normalize_or(Vec3::NEG_Z);
             let side = ahead.cross(Vec3::Y);
-            let ends = [1.0, -1.0].map(|end| (fore + aft) / 2.0 + ahead * (end * (long + room)));
-            ends.into_iter()
-                .flat_map(move |end| [1.0, -1.0].map(|out| end + side * (out * (broad + room))))
-        });
-        hull(corners.collect())
+            let corner = |end: f64, out: f64| {
+                let end = (fore + aft) / 2.0 + ahead * (end * (long + room));
+                end + side * (out * (broad + room))
+            };
+            [
+                corner(1.0, 1.0),
+                corner(1.0, -1.0),
+                corner(-1.0, -1.0),
+                corner(-1.0, 1.0),
+            ]
+        })
+    }
+
+    /// The outline of horse and wagon with so much room about them.
+    pub(super) fn outline(&self, room: f64) -> Vec<Vec3> {
+        hull(self.bodies(PARTS, room).concat())
     }
 
     /// The street that it takes as it drives, from before the merchant to the end of the
@@ -190,8 +244,17 @@ impl Round {
         wagons.collect()
     }
 
-    /// Every wagon comes after its merchant, who has had `dt` seconds to walk.
-    pub(crate) fn pull_wagons(&mut self, world: &World, dt: f64) {
+    /// Whether `id` belongs to a team that waits for the player to get out of its way.
+    pub(crate) fn waits_for_player(&self, id: &ActorId) -> bool {
+        self.road_parties.values().any(|party| {
+            let waits = party.wagon.as_ref().is_some_and(Wagon::waits);
+            waits && party.members.contains(id)
+        })
+    }
+
+    /// Every wagon comes after its merchant, who has had `dt` seconds to walk. `player` is
+    /// where the player is.
+    pub(crate) fn pull_wagons(&mut self, world: &World, player: Option<Vec3>, dt: f64) {
         for party in self.road_parties.values_mut() {
             let seen = road_cart_is_visible(party, world);
             let merchant = world.characters.get(&party.leader).filter(|_| seen);
@@ -201,7 +264,10 @@ impl Round {
             };
             let (at, yaw) = (merchant.position_m(), merchant.facing_yaw());
             match &mut party.wagon {
-                Some(wagon) => wagon.follow(at, yaw, dt),
+                Some(wagon) => {
+                    wagon.follow(at, yaw, dt);
+                    wagon.wait_for(player.filter(|_| merchant.is_walking()), dt);
+                }
                 wagon => *wagon = Some(Wagon::new(at, yaw)),
             }
         }
@@ -348,6 +414,25 @@ fn nearest(way: &[Vec3], p: Vec3) -> (f64, Vec3, usize) {
     });
     legs.min_by(|a, b| a.0.total_cmp(&b.0))
         .expect("a way has two points")
+}
+
+/// What a team takes up of the street on a walk of its merchant, step by step: the plans of
+/// those who lead the horse, of the horse and of the wagon, each with so much room about it.
+/// At first they come straight behind him.
+pub fn drive(walk: &[Vec3], room: f64) -> Vec<[Vec3; 4]> {
+    const STEP_M: f64 = 0.2;
+    let parts = [CREW, PARTS[0], PARTS[1]];
+    let ahead = walk[1] - walk[0];
+    let mut wagon = Wagon::new(walk[0], (-ahead.x).atan2(-ahead.z));
+    let mut all = wagon.bodies(parts, room).to_vec();
+    for leg in walk.windows(2) {
+        let steps = (leg[0].distance(leg[1]) / STEP_M).ceil();
+        for step in 1..=steps as usize {
+            wagon.follow(leg[0].lerp(leg[1], step as f64 / steps), 0.0, 0.0);
+            all.extend(wagon.bodies(parts, room));
+        }
+    }
+    all
 }
 
 /// The outline of the points on the ground, counterclockwise with x to the right and z up.

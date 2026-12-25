@@ -46,6 +46,10 @@ pub mod standing;
 mod wagon;
 mod waiting;
 
+/// For the tests of the game, which knows what stands in the streets.
+#[doc(hidden)]
+pub use {cart_road::days as wagon_days, wagon::drive as wagon_drive};
+
 use crate::{
     EAT_SECONDS, FOOD_QUEUE_SHORT, GO_TO_BUDGET_FACTOR, GO_TO_MIN_BUDGET_SECONDS, HEARING_RADIUS_M,
     HEARTH_REFILL_PER_GAME_SECOND, HUNGER_DECAY_PER_GAME_SECOND, HUNGER_FAMISHED, HUNGER_HUNGRY,
@@ -4969,6 +4973,21 @@ impl Round {
                 *deadline += now - began;
             }
             let binding = self.source_binding(world, &plan.source, time);
+            // The wagon goes wherever its merchant does. The shortest way to a counter has
+            // steps on it, and on a Lowmarket it leads across the city from the stand of the
+            // team. So the party's round brings the merchant to a counter, and nothing else.
+            // A trade before the wagon has stopped would hold it short of its stand.
+            let mut parties = self.road_parties.values();
+            if parties.any(|party| party.leader == plan.buyer)
+                && let Some(binding) = &binding
+            {
+                let counter = &self.counters[&binding.counter_id];
+                let merchant = &world.characters[&plan.buyer];
+                let away = merchant.position_m().distance(counter.pitch) > counter.radius_m;
+                if away || merchant.is_walking() {
+                    continue;
+                }
+            }
             if !self.market_errands.contains_key(&plan.buyer) {
                 let Some(binding) = binding.clone() else {
                     continue;
@@ -8739,11 +8758,11 @@ fn decide_with_clock(
     if person.under_curfew(time)
         && !resident
         && !escorting
-        && let Some(home) = hangman::lodging(id, person, time)
-            .map(|leg| leg.at)
-            .or(person.home)
+        && let Some((home, near)) = hangman::lodging(id, person, time)
+            .map(|_| (hangman::BED, hangman::AT_BED))
+            .or(person.home.map(|home| (home, HOME_ARRIVE_RADIUS_M)))
     {
-        if position.distance(home) > HOME_ARRIVE_RADIUS_M {
+        if position.distance(home) > near {
             return (Decision::Travel(home), Some(CURFEW_PRESSURE));
         }
         // Home already, so the curfew is asking for nothing but standing still —
@@ -9410,7 +9429,7 @@ fn apply_decision(
                 || pitch
                 || seated::is_pitch(id, target)
                 || hungry_ox::stand(id) == Some(target)
-                || hangman::local_walk(id, &round.people[id], target)
+                || hangman::local_walk(id, target)
             {
                 route_path_to_point(nav, id, position, target)
             } else {

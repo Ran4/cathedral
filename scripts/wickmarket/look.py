@@ -181,9 +181,10 @@ own = dict(
     rubble=material("rubble", (0.80, 0.80, 0.82), raw("ilvane_rubble"), raw("ilvane_rubble_relief")),
     plaster=material("plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief")),
     tile=material("tile", (0.86, 0.88, 0.92), raw("wickmarket_tile"), raw("wickmarket_tile_relief")),
+    field=material("field", tuple(3.5 * v for v in linear((0.72, 0.69, 0.65))), T / "ombreval_fieldstone.png"),
     wicker=material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker")),
     rope=city["linen"], cloth=material("cloth", linear((0.92, 0.90, 0.86)), T / "ombreval_canvas.png", both=True),
-    wax=material("wax", (0.80, 0.80, 0.80), rough=0.42), iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68),
+    wax=material("wax", (0.80, 0.80, 0.80), rough=0.42), iron=material("iron", (0.016, 0.0125, 0.010), rough=0.85),
     spill=material("spill", (0.85, 0.85, 0.85), raw("wickmarket_spill"), alpha=True),
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25, wet=None),
     lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("dusk", "evening") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
@@ -348,7 +349,7 @@ if OPT["church"]:
             mesh("church " + name, p, None, a["uv"], np.ones_like(p), a["idx"], material("church " + name, c))
 
 # People, for the scale of it.
-folk = material("folk", (0.10, 0.075, 0.055))
+folk, skin = material("folk", (0.10, 0.075, 0.055)), material("skin", (0.42, 0.27, 0.19))
 crowd = np.random.default_rng(9)
 stand = [(-20.4, 246.2), (-19.2, 243.9), (-16.9, 244.6), (-15.6, 246.1), (-14.2, 245.2), (-21.0, 251.2), (-18.4, 250.6), (-17.3, 252.0), (-22.6, 253.9), (-24.4, 251.8), (-19.2, 255.4), (-15.4, 254.2),
          (-13.1, 249.9), (-12.2, 249.5), (-11.3, 249.9), (-10.4, 249.5), (-9.5, 249.8), (12.6, 242.8), (8.1, 261.0), (-16.6, 268.8), (-19.4, 262.5), (-25.6, 247.0), (-26.4, 244.2), (-12.8, 243.0), (-5.2, 241.0),
@@ -356,9 +357,11 @@ stand = [(-20.4, 246.2), (-19.2, 243.9), (-16.9, 244.6), (-15.6, 246.1), (-14.2,
 for x, z in stand:
     y = float(ground(x, z)) - BASE
     tall = crowd.uniform(0.94, 1.05)
-    for r, h, up in ((0.21, 1.38, 0.69), (0.115, 0.25, 1.52)):
+    for r, h, up, m in ((0.21, 1.38, 0.69, folk), (0.115, 0.25, 1.52, skin)):
         bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h * tall, location=place((x - PLACE[0], y + up * tall, z - PLACE[1])), vertices=12)
-        bpy.context.object.data.materials.append(folk)
+        one = bpy.context.object.data
+        one.materials.append(m)
+        one.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.ones(4 * len(one.vertices), np.float32))
 
 
 def sunlight(hour):
@@ -385,6 +388,8 @@ scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 1
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 8
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 # The lights beside the pack: where, how far, how strong, and whether it is a fire that burns by day too.
+# As in wickmarket.rs, in lumens, and brought here by the exposure of the game.
+LANTERN, FIRE, FED, EXPOSED = 3_000_000, 420_000, 3.5, 1 / (1.2 * 2 ** 12.8)
 for row in PACK.with_suffix(".tsv").read_text().splitlines():
     if not row.startswith("light"):
         continue
@@ -392,7 +397,8 @@ for row in PACK.with_suffix(".tsv").read_text().splitlines():
     if not fire and OPT["sun"] not in ("dusk", "evening"):
         continue
     lamp = bpy.data.lights.new("lamp", "POINT")
-    lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = strong * 520, (1.0, 0.56, 0.24), 0.08, False
+    fed = FIRE * (1 + FED * (OPT["sun"] in ("dusk", "evening"))) if fire else LANTERN
+    lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = strong * fed * EXPOSED, linear((1.0, 0.78, 0.47)), 0.08, False
     lamp.use_custom_distance, lamp.cutoff_distance = True, reach
     o = bpy.data.objects.new("lamp", lamp)
     scene.collection.objects.link(o)
