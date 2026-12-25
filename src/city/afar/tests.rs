@@ -1,6 +1,9 @@
 use super::*;
 use crate::{
-    city::{built_terraces, gator, terrain_trial::View},
+    city::{
+        BATCH_TILE_M, add_moulding, add_oriented_box, built_terraces, gator,
+        split_batch_into_tiles, terrain_trial::View,
+    },
     controller::EYE_OFFSET,
 };
 use bevy::{
@@ -124,13 +127,19 @@ fn a_narrow_strip_of_a_wall_is_no_gap() {
     };
     let mut wall = strip([0.0, 1.0]);
     wall.merge(&strip([1.0, 1.08])).unwrap();
-    wall.merge(&strip([1.08, 3.0])).unwrap();
+    wall.merge(&strip([1.08, 2.9])).unwrap();
     let front = |faces: &[[Vec3; 3]]| {
         let ahead = |[a, b, c]: &&[Vec3; 3]| (b - a).cross(c - a).z > 0.0;
         area(&faces.iter().filter(ahead).copied().collect::<Vec<_>>())
     };
     let left = front(&formed(&wall));
-    assert!((left - 12.0).abs() < 1e-3, "{left}");
+    assert!((left - 11.6).abs() < 1e-3, "{left}");
+
+    // Broad both ways, it is not touched at all.
+    wall.merge(&strip([2.9, 5.0])).unwrap();
+    let faces = formed(&wall);
+    assert_eq!(faces.len(), 16);
+    assert!((front(&faces) - 20.0).abs() < 1e-3);
 }
 
 fn at(place: Vec3) -> GlobalTransform {
@@ -140,7 +149,7 @@ fn at(place: Vec3) -> GlobalTransform {
 #[test]
 fn the_shapes_change_places_where_no_part_is_near() {
     let tile = Aabb::from_min_max(Vec3::new(-64.0, 0.0, -64.0), Vec3::new(64.0, 20.0, 64.0));
-    let [near, far] = change(&at(Vec3::X * 300.0), &tile, None).unwrap();
+    let [near, far] = change(&at(Vec3::X * 300.0), &tile, None, Cut::Things).unwrap();
     assert_eq!(near.end_margin, far.start_margin);
     assert!(!near.use_aabb && !far.use_aabb);
     let corner = Vec3::new(64.0, 20.0, 64.0).length();
@@ -149,7 +158,7 @@ fn the_shapes_change_places_where_no_part_is_near() {
 
     // One that stands far from its middle changes at once, and goes by the middle.
     let aside = Aabb::from_min_max(Vec3::new(200.0, 0.0, 0.0), Vec3::new(210.0, 5.0, 10.0));
-    let [near, far] = change(&at(Vec3::ZERO), &aside, None).unwrap();
+    let [near, far] = change(&at(Vec3::ZERO), &aside, None, Cut::Things).unwrap();
     assert!(near.use_aabb && far.use_aabb && near.is_abrupt() && far.is_abrupt());
     assert_eq!(near.end_margin, far.start_margin);
 
@@ -160,14 +169,19 @@ fn the_shapes_change_places_where_no_part_is_near() {
         end_margin: start..start + 60.0,
         use_aabb: true,
     };
-    let [_, far] = change(&at(Vec3::ZERO), &tile, Some(&until(330.0))).unwrap();
+    let [_, far] = change(&at(Vec3::ZERO), &tile, Some(&until(330.0)), Cut::Things).unwrap();
     assert_eq!(far.end_margin, 330.0..390.0);
-    assert!(change(&at(Vec3::ZERO), &tile, Some(&until(100.0))).is_none());
-    assert!(change(&at(Vec3::ZERO), &aside, Some(&until(330.0))).is_none());
+    assert!(change(&at(Vec3::ZERO), &tile, Some(&until(100.0)), Cut::Things).is_none());
+    assert!(change(&at(Vec3::ZERO), &aside, Some(&until(330.0)), Cut::Things).is_none());
     let own = VisibilityRange::abrupt(60.0, f32::INFINITY);
-    assert!(change(&at(Vec3::ZERO), &tile, Some(&own)).is_none());
+    assert!(change(&at(Vec3::ZERO), &tile, Some(&own), Cut::Things).is_none());
     let large = at(Vec3::ZERO).mul_transform(Transform::from_scale(Vec3::splat(3.0)));
-    assert!(change(&large, &tile, None).is_none());
+    assert!(change(&large, &tile, None, Cut::Things).is_none());
+
+    // The ground changes at once, wherever it stands.
+    let [near, far] = change(&at(Vec3::ZERO), &tile, None, Cut::Ground).unwrap();
+    assert!(near.is_abrupt() && far.is_abrupt());
+    assert_eq!(near.end_margin, far.start_margin);
 }
 
 #[test]
@@ -246,6 +260,122 @@ fn a_stack_of_boards_gets_a_simple_shape_and_a_lamp_and_the_church_do_not() {
     let before = world.resource::<Assets<Mesh>>().get(&stack).unwrap();
     let told = |mesh: &Mesh| mesh.attributes().map(|(a, _)| a.id).collect::<Vec<_>>();
     assert_eq!(told(shape), told(before));
+}
+
+/// Ground in squares of two metres, as high as it is told to be.
+fn ground(high: impl Fn(Vec2) -> f32) -> (Vec<thin::Told>, Vec<[u32; 3]>) {
+    const SIDE: u32 = 33;
+    let corner = |x: u32, z: u32| {
+        let at = Vec2::new(x as f32, z as f32) * 2.0;
+        let slope = |step: Vec2| (high(at + step * 0.01) - high(at - step * 0.01)) / 0.02;
+        let normal = Vec3::new(-slope(Vec2::X), 1.0, -slope(Vec2::Y)).normalize();
+        let mut told = [1.0; 14];
+        told[..3].copy_from_slice(&[at.x, high(at), at.y]);
+        told[3..6].copy_from_slice(&normal.to_array());
+        told[6..10].copy_from_slice(&[at.x / 7.0, at.y / 7.0, 0.0, 0.0]);
+        told
+    };
+    let all = (0..SIDE * SIDE).map(|k| corner(k / SIDE, k % SIDE));
+    let squares = (0..SIDE * SIDE).filter(|k| k / SIDE < SIDE - 1 && k % SIDE < SIDE - 1);
+    let faces = squares.flat_map(|k| [[k, k + 1, k + SIDE + 1], [k, k + SIDE + 1, k + SIDE]]);
+    (all.collect(), faces.collect())
+}
+
+/// How large the faces are in the plan. It is the same if there is no gap and nothing lies double.
+fn plan_area(told: &[thin::Told], form: &Form) -> f32 {
+    let place = |corner: u32| {
+        let told = told[form.corners[corner as usize][1] as usize];
+        Vec3::new(told[0], told[1], told[2])
+    };
+    let faces = form.triangles.iter().map(|face| face.map(place));
+    faces.map(|[a, b, c]| (b - a).cross(c - a).y * 0.5).sum()
+}
+
+#[test]
+fn even_ground_is_drawn_in_large_pieces_and_its_edge_stays() {
+    type High = fn(Vec2) -> f32;
+    let level: High = |_| 3.0;
+    let slope: High = |at| at.x * 0.08 + at.y * 0.02;
+    let hill: High = |at| 6.0 * (-at.distance_squared(Vec2::splat(32.0)) / 400.0).exp();
+    for (high, most) in [(level, 200), (slope, 200), (hill, 1500)] {
+        let (told, faces) = ground(high);
+        let form = thin::form(&told, &faces);
+        assert!(form.triangles.len() < most, "{}", form.triangles.len());
+        assert!((plan_area(&told, &form) - 64.0 * 64.0).abs() < 0.5);
+        // The next piece of the city goes on from every corner of the edge.
+        let edge = |told: &thin::Told| {
+            [told[0], told[2]]
+                .iter()
+                .any(|at| *at == 0.0 || *at == 64.0)
+        };
+        let kept = form.corners.iter().filter(|k| edge(&told[k[1] as usize]));
+        assert_eq!(kept.count(), 128);
+        // And between them it is as high as it was.
+        for face in &form.triangles {
+            let [a, b, c] = face.map(|k| told[form.corners[k as usize][1] as usize]);
+            let [x, y, z] = [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0);
+            let off = (high(Vec2::new(x, z)) - y).abs();
+            assert!(off < 0.12, "{off}");
+        }
+    }
+}
+
+/// Two fields of another colour meet in corners of their own, as streets and yards do.
+#[test]
+fn the_line_between_two_kinds_of_ground_stays() {
+    let (mut told, mut faces) = ground(|_| 0.0);
+    let (other, more) = ground(|_| 0.0);
+    let first = told.len() as u32;
+    told.extend(other.into_iter().map(|mut told| {
+        told[0] += 64.0;
+        told[10] = 0.5;
+        told
+    }));
+    faces.extend(
+        more.into_iter()
+            .map(|face| face.map(|corner| corner + first)),
+    );
+    let form = thin::form(&told, &faces);
+    let line = form
+        .corners
+        .iter()
+        .filter(|k| told[k[1] as usize][0] == 64.0);
+    assert_eq!(line.count(), 2 * 33);
+    assert!((plan_area(&told, &form) - 2.0 * 64.0 * 64.0).abs() < 0.5);
+}
+
+/// A window, a post on the wall and a wall: what the builders say is small is left out, tile by
+/// tile, and nothing else.
+#[test]
+fn what_is_built_finely_is_gone_far_away() {
+    let mut mesh = MeshData::default();
+    assert!(mesh.from_afar().is_none());
+    let along = Vec2::X;
+    add_oriented_box(&mut mesh, Vec3::ZERO, Vec3::ONE, along);
+    add_moulding(&mut mesh, Vec3::X * 5.0, Vec3::ONE, along, Vec3::Z);
+    mesh.finely(|mesh| {
+        add_moulding(mesh, Vec3::X * 9.0, Vec3::ONE, along, Vec3::Z);
+    });
+    add_moulding(&mut mesh, Vec3::X * 200.0, Vec3::ONE, along, Vec3::NEG_Z);
+    let far = mesh.from_afar().unwrap();
+    // A box of twelve, and the front of each of the two others.
+    assert_eq!(far.indices.len(), 3 * (12 + 2 + 2));
+    assert_eq!(far.positions.len(), 24 + 4 + 4);
+    assert!(
+        far.normals[24..28]
+            .iter()
+            .all(|out| *out == [0.0, 0.0, 1.0])
+    );
+    assert!(far.normals[28..].iter().all(|out| *out == [0.0, 0.0, -1.0]));
+    let tiles = split_batch_into_tiles(mesh, BATCH_TILE_M);
+    let left = tiles.iter().map(|(.., tile)| {
+        let far = tile.from_afar().map_or(0, |far| far.triangles());
+        (tile.triangles(), far)
+    });
+    // The first box stands on both sides of the line between two tiles.
+    let left = left.fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+    assert_eq!(left.0, 48);
+    assert!((4..=16).contains(&left.1));
 }
 
 /// Where the frame time was measured (`features/farten_tillbaka.md`): the feet, and the way the
@@ -332,12 +462,17 @@ fn the_city_is_drawn_in_fewer_corners_from_where_it_was_measured() {
     }
 
     // Every simple shape begins where the fine one ends, and no part of it is nearer than it may.
-    let mut pairs = app
-        .world_mut()
-        .query::<(&Name, &ChildOf, &Aabb, &GlobalTransform, &VisibilityRange)>();
+    let mut pairs = app.world_mut().query::<(
+        Entity,
+        &Name,
+        &ChildOf,
+        &Aabb,
+        &GlobalTransform,
+        &VisibilityRange,
+    )>();
     let world = app.world();
-    let mut count = 0;
-    for (name, of, bounds, place, far) in pairs.iter(world) {
+    let [mut count, mut fields] = [0; 2];
+    for (thing, name, of, bounds, place, far) in pairs.iter(world) {
         if !name.ends_with(" from afar") {
             continue;
         }
@@ -357,7 +492,22 @@ fn the_city_is_drawn_in_fewer_corners_from_where_it_was_measured() {
             assert!(nearest >= NEAR_M - 0.1, "{name}: {nearest}");
         }
         count += 1;
+        // The ground covers what it did, without a gap.
+        if world.get::<MeshMaterial3d<Ground>>(of.parent()).is_some() {
+            let [fine, simple] = [of.parent(), thing].map(|thing| {
+                let mesh = world.get::<Mesh3d>(thing).unwrap();
+                let mesh = world.resource::<Assets<Mesh>>().get(&mesh.0).unwrap();
+                let (points, faces) = read(mesh);
+                let corners = faces.iter().map(|face| face.map(|k| points[k]));
+                let up = corners.map(|[a, b, c]| (b - a).cross(c - a).y * 0.5);
+                up.map(f64::from).sum::<f64>()
+            });
+            assert!((fine - simple).abs() < 1.0, "{name}: {fine} {simple}");
+            fields += 1;
+        }
     }
+    eprintln!("AFAR_FIELDS {fields}");
+    assert!(fields > 20, "{fields}");
     eprintln!("AFAR_PAIRS {count}");
     assert!(count > 100, "{count}");
 }

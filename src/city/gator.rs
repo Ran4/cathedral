@@ -541,7 +541,7 @@ fn along_the_grain(timber: &mut MeshData, from: usize) {
 // ------------------------------------------------------------------ the materials
 
 /// A standard surface with `street_ground.wgsl` over it.
-type Ground = Over<GroundExtension>;
+pub(super) type Ground = Over<GroundExtension>;
 /// A standard surface with `walls.wgsl` over it.
 pub(super) type Walls = Over<WallExtension>;
 
@@ -1116,9 +1116,13 @@ fn lay(
     });
 }
 
-/// It would have been laid in a material of the streets or the walls (`leave_plain`).
+/// What a thing would have been laid in the materials of, had it not been left as it was
+/// (`leave_plain`).
 #[derive(Component)]
-pub(super) struct LeftPlain;
+pub(super) enum LeftPlain {
+    Ground,
+    Walls,
+}
 
 /// Instead of [`lay`] for a run that measures (`OwnKinds`): everything keeps the material that it
 /// was built in, and only the shapes are made ready as there.
@@ -1154,7 +1158,10 @@ fn leave_plain(
             },
         };
         plain += 1;
-        commands.entity(thing).insert(LeftPlain);
+        commands.entity(thing).insert(match part {
+            Part::Ground(_) => LeftPlain::Ground,
+            Part::House(_) => LeftPlain::Walls,
+        });
         if let Some(own) = shape.and_then(|shape| shapes.make_ready(shape, part, &ground)) {
             commands.entity(thing).insert(own);
         }

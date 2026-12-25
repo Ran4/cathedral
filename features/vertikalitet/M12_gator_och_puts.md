@@ -127,9 +127,18 @@ huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med
   nätet förenklas för sig, längs sina egna axlar: hörn inom 25 cm blir ett, som står kvar där det stod, och
   ytor smalare än 10 cm faller bort om de inte ligger sida vid sida som brädorna i en vägg. Det som är
   bredare än 3 m åt två håll rörs inte. Skuggorna följer med, för Bevy låter solens kartor gå efter kamerans
-  avstånd. Husväggarna, taken, marken, Lanthorn och glaset är som förut. Den som gör en egen enkel form för
-  nära håll frågar `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt. Räknat ger det 38:s
-  antal trianglar på Wickmarket och vid The Cut. Inte byggt eller mätt än.
+  avstånd. Husväggarna, taken, Lanthorn och glaset är som förut. Den som gör en egen enkel form för nära håll
+  frågar `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt.
+* **Marken i större stycken.** Den är skuren i rutor på två meter också där den är plan. Bortom 120 m slås de
+  ihop där marken flyttar sig högst 5 cm (`src/city/afar/thin.rs`). Hörnen längs kanten av varje nät står
+  kvar, så att det inte blir någon springa mot gatan eller grannrutan. Bytet är skarpt.
+* **Husens snickerier säger själva vad som är smått.** Det som ritas i `MeshData::finely` finns inte på håll:
+  smygarna och spröjsarna i ett fönster, allt utom framsidan av bräderna över och under det, sidorna på
+  korsvirket, och allt utom utsidan av en fönsterlucka. Ett fönster går från 36 trianglar till 4 utöver
+  glaset. Glaset går 18 cm in bakom putsen på var sida, för annars syntes en springa in i det ihåliga
+  huset när smygen är borta. En lucka som öppnas vid ett gripande syns bara röra sig på nära håll.
+
+Inget av de tre är byggt eller mätt än.
 
 Med `CATHEDRAL_PERF` skriver loggen var femte sekund en rad som börjar med `[sets]`: hur många satser
 renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.

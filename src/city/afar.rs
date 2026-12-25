@@ -3,29 +3,37 @@
 //! The city is cut finely, down to the nails, and the renderer takes every corner of it again for
 //! the eye, for the depth before it and for the shadows. Most of what one sees is more than a
 //! hundred metres away, where a nail is a tenth of a pixel. So here, when all is built and in one
-//! place for all of it, each large mesh gets a second shape without what is too small to be seen
-//! from there (`form`). The two change places over the same twenty metres, dot by dot, and no part
-//! of the mesh is then nearer than [`NEAR_M`]. What the sun throws a shadow of follows the eye.
+//! place for all of it, each large mesh gets a second shape, and no part of the mesh is nearer than
+//! [`NEAR_M`] when that takes over. What the sun throws a shadow of follows the eye.
 //!
-//! The walls of the houses and the ground have kinds of their own and are left as they are: they
-//! are large faces already, and a gap in them would be seen. Only the rails of the terraces, of the
-//! kind of the walls, are rods and boards. The Lanthorn is left too, which one looks at from
-//! everywhere, and what glows, for that is small and seen at night from far away. A shutter that
-//! opens for an arrest is seen to do so only near by.
+//! Things lose what is too small to be seen (`form`), and the two shapes change places over the
+//! same twenty metres, dot by dot. The ground keeps its form in larger pieces (`thin`), and
+//! changes at once, for nobody sees that. Whoever builds the houses says himself what of them is
+//! small (`MeshData::finely`).
+//!
+//! The walls of the houses are left as they are: they are large faces already, and a gap in them
+//! would be seen. Only the rails of the terraces, of the same kind, are rods and boards. The
+//! Lanthorn is left too, which one looks at from everywhere, and what glows, for that is small and
+//! seen at night from far away. A shutter that opens for an arrest is seen to do so only near by.
 
 mod form;
 #[cfg(test)]
 mod tests;
+mod thin;
 
-use super::gator::{LeftPlain, Walls};
+use super::{
+    MeshData,
+    gator::{Ground, LeftPlain, Walls},
+};
 use bevy::{
     camera::{
         primitives::{Aabb, MeshAabb},
         visibility::{NoAutoAabb, VisibilityRange},
     },
+    ecs::query::QueryData,
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{
-        Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues,
+        Indices, MeshTag, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues,
         skinning::SkinnedMesh,
     },
     platform::collections::{HashMap, HashSet},
@@ -82,16 +90,86 @@ fn ranges(change: f32, gone: f32, fine: bool) -> [Option<VisibilityRange>; 2] {
     }
 }
 
-/// What a mesh looks like from far away.
+/// What a thing looks like from far away, where its builder has said so. None is nothing at all.
+#[derive(Component)]
+pub(super) struct Shape(Option<Handle<Mesh>>);
+
+impl Shape {
+    pub(super) fn of(data: MeshData, meshes: &mut Assets<Mesh>) -> Self {
+        Self((!data.is_empty()).then(|| meshes.add(data.into_mesh())))
+    }
+}
+
+/// How a mesh is made simpler.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Cut {
+    Things,
+    Ground,
+}
+
+/// A mesh that needs a shape for far away: the one that its builder gave it, if any, or its own.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Source {
+    mesh: AssetId<Mesh>,
+    given: Option<Option<AssetId<Mesh>>>,
+    cut: Cut,
+}
+
+/// What is left of it.
 struct Afar {
     triangles: usize,
-    /// None where nothing is left.
+    /// None where nothing is.
     mesh: Option<Mesh>,
 }
 
 impl Afar {
     /// None if it had better stay as it is.
-    fn of(mesh: &Mesh) -> Option<Self> {
+    fn of(source: Source, meshes: &Assets<Mesh>) -> Option<Self> {
+        let most = WORTH * triangles(meshes.get(source.mesh)?) as f32;
+        let from = match source.given {
+            None => meshes.get(source.mesh)?,
+            Some(Some(given)) => meshes.get(given)?,
+            Some(None) => {
+                return Some(Self {
+                    triangles: 0,
+                    mesh: None,
+                });
+            }
+        };
+        let few = |count: &usize| *count as f32 <= most;
+        let form = Self::form(from, source.cut).filter(|form| few(&form.triangles.len()));
+        let Some(Form { corners, triangles }) = form else {
+            let given = source.given.is_some().then(|| self::triangles(from));
+            return Some(Self {
+                triangles: given.filter(few)?,
+                mesh: Some(from.clone()),
+            });
+        };
+        let mut simple = Mesh::new(PrimitiveTopology::TriangleList, from.asset_usage);
+        for (attribute, values) in from.try_attributes().ok()? {
+            // A corner looks like one of the mesh, and may stand where another does.
+            let place = usize::from(attribute.id == Mesh::ATTRIBUTE_POSITION.id);
+            let corners = corners.iter().map(|corner| corner[place] as usize);
+            simple.insert_attribute(*attribute, picked(values, corners)?);
+        }
+        let told = triangles.iter().flatten();
+        // The same width as before, for the renderer keeps the two apart.
+        simple.insert_indices(match from.try_indices().ok()? {
+            Indices::U16(_) => Indices::U16(told.map(|&corner| corner as u16).collect()),
+            Indices::U32(_) => Indices::U32(told.copied().collect()),
+        });
+        Some(Self {
+            triangles: triangles.len(),
+            mesh: (!triangles.is_empty()).then_some(simple),
+        })
+    }
+
+    fn form(mesh: &Mesh, cut: Cut) -> Option<Form> {
+        let told: Vec<u32> = mesh.try_indices().ok()?.iter().map(|k| k as u32).collect();
+        let triangles: Vec<[u32; 3]> = told.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+        if cut == Cut::Ground {
+            return Some(thin::form(&thin::told(mesh)?, &triangles));
+        }
         let read = |attribute: MeshVertexAttribute| match mesh.try_attribute(attribute) {
             Ok(VertexAttributeValues::Float32x3(all)) => {
                 Some(all.iter().copied().map(Vec3::from).collect::<Vec<_>>())
@@ -100,36 +178,7 @@ impl Afar {
         };
         let points = read(Mesh::ATTRIBUTE_POSITION)?;
         let normals = read(Mesh::ATTRIBUTE_NORMAL)?;
-        let indices = mesh.try_indices().ok()?;
-        let told: Vec<u32> = indices.iter().map(|corner| corner as u32).collect();
-        let before: Vec<[u32; 3]> = told.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
-        let Form { corners, triangles } = form::simple(&points, &normals, &before);
-        if triangles.is_empty() {
-            return Some(Self {
-                triangles: 0,
-                mesh: None,
-            });
-        }
-        if triangles.len() as f32 > WORTH * before.len() as f32 {
-            return None;
-        }
-        let mut simple = Mesh::new(PrimitiveTopology::TriangleList, mesh.asset_usage);
-        for (attribute, values) in mesh.try_attributes().ok()? {
-            // A corner looks like one of the mesh, and may stand where another does.
-            let from = usize::from(attribute.id == Mesh::ATTRIBUTE_POSITION.id);
-            let corners = corners.iter().map(|corner| corner[from] as usize);
-            simple.insert_attribute(*attribute, picked(values, corners)?);
-        }
-        let told = triangles.iter().flatten();
-        // The same width as before, for the renderer keeps the two apart.
-        simple.insert_indices(match indices {
-            Indices::U16(_) => Indices::U16(told.map(|&corner| corner as u16).collect()),
-            Indices::U32(_) => Indices::U32(told.copied().collect()),
-        });
-        Some(Self {
-            triangles: triangles.len(),
-            mesh: Some(simple),
-        })
+        Some(form::simple(&points, &normals, &triangles))
     }
 }
 
@@ -170,6 +219,7 @@ fn change(
     place: &GlobalTransform,
     bounds: &Aabb,
     now: Option<&VisibilityRange>,
+    cut: Cut,
 ) -> Option<[VisibilityRange; 2]> {
     let gone = match now {
         None => f32::MAX..f32::MAX,
@@ -193,7 +243,7 @@ fn change(
     };
     let own = reach(place.translation());
     let least = reach(place.transform_point(bounds.center.into()));
-    let centred = own < least + ASIDE_M;
+    let centred = own < least + ASIDE_M && cut == Cut::Things;
     let start = NEAR_M + if centred { own } else { least };
     let start = (start / 5.0).ceil() * 5.0;
     let margin = if centred {
@@ -212,83 +262,97 @@ fn change(
         .then(|| [range(0.0..0.0, margin.clone()), range(margin, gone)])
 }
 
-#[allow(clippy::type_complexity)]
+/// Something that the city has built.
+#[derive(QueryData)]
+struct Built {
+    thing: Entity,
+    name: &'static Name,
+    mesh: &'static Mesh3d,
+    /// What it is made of: one of these.
+    plain: Option<&'static MeshMaterial3d<StandardMaterial>>,
+    walls: Option<&'static MeshMaterial3d<Walls>>,
+    ground: Option<&'static MeshMaterial3d<Ground>>,
+    /// Which of the kinds of ground.
+    tag: Option<&'static MeshTag>,
+    /// The same things in a run that measures the city in its plain materials.
+    left: Option<&'static LeftPlain>,
+    place: &'static GlobalTransform,
+    now: Option<&'static VisibilityRange>,
+    given: Option<&'static Shape>,
+    no_shadow: Has<NotShadowCaster>,
+    unshaded: Has<NotShadowReceiver>,
+}
+
+impl BuiltItem<'_, '_> {
+    /// How it is to be made simpler. None if it is one of those that stay as they are.
+    fn cut(&self, materials: &Assets<StandardMaterial>) -> Option<Cut> {
+        let rail = self.name.starts_with("Terrace rail");
+        match self.left {
+            Some(LeftPlain::Ground) => return Some(Cut::Ground),
+            Some(LeftPlain::Walls) => return rail.then_some(Cut::Things),
+            None if self.ground.is_some() => return Some(Cut::Ground),
+            None if self.walls.is_some() => return rail.then_some(Cut::Things),
+            None => {}
+        }
+        let kept = KEPT.iter().any(|kept| self.name.contains(kept));
+        let plain = is_plain(materials.get(&self.plain?.0)?);
+        (plain && !kept).then_some(Cut::Things)
+    }
+
+    fn source(&self, cut: Cut) -> Source {
+        Source {
+            mesh: self.mesh.0.id(),
+            given: self.given.map(|shape| shape.0.as_ref().map(Handle::id)),
+            cut,
+        }
+    }
+}
+
 fn stand_in(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     materials: Res<Assets<StandardMaterial>>,
-    drawn: Query<
-        (
-            Entity,
-            &Name,
-            &Mesh3d,
-            Option<&MeshMaterial3d<StandardMaterial>>,
-            Option<&MeshMaterial3d<Walls>>,
-            &GlobalTransform,
-            Option<&VisibilityRange>,
-            Has<NotShadowCaster>,
-            Has<NotShadowReceiver>,
-            Has<LeftPlain>,
-        ),
-        Without<SkinnedMesh>,
-    >,
+    built: Query<Built, Without<SkinnedMesh>>,
 ) {
     let all = &*meshes;
     let mut things = Vec::new();
-    for (thing, name, mesh, material, wall, place, now, .., left) in &drawn {
-        // The same things in a run that measures the city in its plain materials.
-        let laid = wall.is_some() || left;
-        let plain = material.is_some_and(|own| materials.get(&own.0).is_some_and(is_plain));
-        let fits = if laid {
-            name.starts_with("Terrace rail")
-        } else {
-            plain && !KEPT.iter().any(|kept| name.contains(kept))
-        };
-        if !fits {
-            continue;
-        }
-        if let Some(shape) = all.get(&mesh.0).filter(|mesh| triangles(mesh) >= LEAST)
+    for own in &built {
+        if let Some(cut) = own.cut(&materials)
+            && let Some(shape) = all.get(&own.mesh.0).filter(|mesh| triangles(mesh) >= LEAST)
             && let Some(bounds) = shape.compute_aabb()
-            && let Some(ranges) = change(place, &bounds, now)
+            && let Some(ranges) = change(own.place, &bounds, own.now, cut)
         {
-            things.push((thing, bounds, ranges));
+            things.push((own.thing, own.source(cut), bounds, ranges));
         }
     }
-    let shapes: HashSet<AssetId<Mesh>> = things
-        .iter()
-        .filter_map(|(thing, ..)| Some(drawn.get(*thing).ok()?.2.0.id()))
-        .collect();
-    let shapes: Vec<_> = shapes.into_iter().collect();
+    let sources: HashSet<Source> = things.iter().map(|(_, source, ..)| *source).collect();
+    let sources: Vec<Source> = sources.into_iter().collect();
     let simple = ComputeTaskPool::get().scope(|scope| {
-        for shape in &shapes {
-            scope.spawn(async move { Afar::of(all.get(*shape)?) });
+        for &source in &sources {
+            scope.spawn(async move { Afar::of(source, all) });
         }
     });
-    let simple: HashMap<_, _> = shapes
+    let simple: HashMap<_, _> = sources
         .into_iter()
         .zip(simple)
-        .filter_map(|(shape, afar)| {
+        .filter_map(|(source, afar)| {
             let Afar { triangles, mesh } = afar?;
-            Some((shape, (triangles, mesh.map(|mesh| meshes.add(mesh)))))
+            Some((source, (triangles, mesh.map(|mesh| meshes.add(mesh)))))
         })
         .collect();
 
     let mut count = [0; 3];
-    for (thing, bounds, [near, far]) in things {
-        let Ok((_, name, shape, material, wall, .., no_shadow, unshaded, _)) = drawn.get(thing)
-        else {
+    for (thing, source, bounds, [near, far]) in things {
+        let (Some((after, mesh)), Ok(own)) = (simple.get(&source), built.get(thing)) else {
             continue;
         };
-        let Some((after, mesh)) = simple.get(&shape.0.id()) else {
-            continue;
-        };
-        let before = meshes.get(&shape.0).map_or(0, triangles);
+        let before = meshes.get(source.mesh).map_or(0, triangles);
         count = [count[0] + 1, count[1] + before, count[2] + after];
         commands.entity(thing).insert(near);
         let Some(mesh) = mesh else { continue };
         // It goes where the thing goes, and is hidden with it.
         let mut simple = commands.spawn((
-            Name::new(format!("{name} from afar")),
+            Name::new(format!("{} from afar", own.name)),
             Mesh3d(mesh.clone()),
             Transform::IDENTITY,
             far,
@@ -297,16 +361,22 @@ fn stand_in(
             NoAutoAabb,
             ChildOf(thing),
         ));
-        if let Some(material) = material {
-            simple.insert(material.clone());
+        if let Some(plain) = own.plain {
+            simple.insert(plain.clone());
         }
-        if let Some(wall) = wall {
-            simple.insert(wall.clone());
+        if let Some(walls) = own.walls {
+            simple.insert(walls.clone());
         }
-        if no_shadow {
+        if let Some(ground) = own.ground {
+            simple.insert(ground.clone());
+        }
+        if let Some(tag) = own.tag {
+            simple.insert(tag.clone());
+        }
+        if own.no_shadow {
             simple.insert(NotShadowCaster);
         }
-        if unshaded {
+        if own.unshaded {
             simple.insert(NotShadowReceiver);
         }
     }
