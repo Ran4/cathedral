@@ -309,7 +309,7 @@ impl PartialEq for DistanceCache {
 
 /// Where [`NavData::street_connector`] found no way to the streets, as the bits of each place.
 /// The streets never change, so whoever stands there gets the same answer every time. They
-/// ask every few seconds all day long, and it is the longest search there is: sixteen that
+/// ask every few seconds all day long, and it is the longest search there is, for all of them
 /// fail (`features/jamnare_bildrutor.md`).
 #[derive(Debug, Clone, Default)]
 struct DeadEnds(Arc<Mutex<BTreeSet<[u64; 3]>>>);
