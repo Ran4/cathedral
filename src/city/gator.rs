@@ -18,15 +18,15 @@ use super::{
     building_tint, plan, stable_hash, terrain_trial::View, wall_tint,
 };
 use crate::{
-    materials::{OwnKinds, load_repeating_texture},
+    materials::{Over, OwnKinds, load_repeating_texture},
     weather::{WeatherReactiveMaterials, WetResponse},
 };
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     mesh::VertexAttributeValues,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    pbr::MaterialExtension,
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
 use cathedral_sim::terrain::Profile;
@@ -541,18 +541,20 @@ fn along_the_grain(timber: &mut MeshData, from: usize) {
 // ------------------------------------------------------------------ the materials
 
 /// A standard surface with `street_ground.wgsl` over it.
-type Ground = ExtendedMaterial<StandardMaterial, GroundExtension>;
+type Ground = Over<GroundExtension>;
 /// A standard surface with `walls.wgsl` over it.
-type Walls = ExtendedMaterial<StandardMaterial, WallExtension>;
+type Walls = Over<WallExtension>;
 
+/// The numbers count both the bindings of a card that is not bindless and, from the first of the
+/// range on, the rows of the table of one that is.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[data(100, GroundNumbers, binding_array(111))]
+#[bindless(index_table(range(100..107), binding(110)))]
 pub(crate) struct GroundExtension {
     /// The corner of the picture of the streets, and one over its size.
-    #[uniform(100)]
     streets_at: Vec4,
     /// What the mesh is laid with, as a [`Laid`], how wet it is, how much a puddle mirrors,
     /// and how much dirt there is.
-    #[uniform(100)]
     now: Vec4,
     #[texture(101)]
     #[sampler(102)]
@@ -565,6 +567,22 @@ pub(crate) struct GroundExtension {
     relief: Handle<Image>,
 }
 
+/// `StreetGround` in the shader.
+#[derive(ShaderType)]
+struct GroundNumbers {
+    streets_at: Vec4,
+    now: Vec4,
+}
+
+impl From<&GroundExtension> for GroundNumbers {
+    fn from(own: &GroundExtension) -> Self {
+        Self {
+            streets_at: own.streets_at,
+            now: own.now,
+        }
+    }
+}
+
 impl MaterialExtension for GroundExtension {
     fn fragment_shader() -> ShaderRef {
         "shaders/street_ground.wgsl".into()
@@ -572,15 +590,28 @@ impl MaterialExtension for GroundExtension {
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[data(100, WallNumbers, binding_array(111))]
+#[bindless(index_table(range(100..103), binding(110)))]
 pub(crate) struct WallExtension {
     /// How much of the wash can come off, in the first place: all of it on plaster and none on
     /// stone. In the second, 1 for a roof, and in the third how wet the city is. The last is
     /// how much of its colour the picture keeps.
-    #[uniform(100)]
     washed: Vec4,
     #[texture(101)]
     #[sampler(102)]
     weather: Handle<Image>,
+}
+
+/// `Walls` in the shader.
+#[derive(ShaderType)]
+struct WallNumbers {
+    washed: Vec4,
+}
+
+impl From<&WallExtension> for WallNumbers {
+    fn from(own: &WallExtension) -> Self {
+        Self { washed: own.washed }
+    }
 }
 
 impl MaterialExtension for WallExtension {
@@ -922,13 +953,13 @@ fn lay(
             roughness: given.perceptual_roughness,
             smooth_to: paving.response.smooth_to,
         };
-        let material = grounds.add(Ground {
-            base: StandardMaterial {
+        let material = grounds.add(Ground::new(
+            StandardMaterial {
                 base_color: dry.colour(given),
                 base_color_texture: None,
                 ..given.clone()
             },
-            extension: GroundExtension {
+            GroundExtension {
                 streets_at: STREETS_FROM
                     .extend(1.0 / STREETS_M.x)
                     .extend(1.0 / STREETS_M.y),
@@ -942,7 +973,7 @@ fn lay(
                 stone: stone.clone(),
                 relief: relief.clone(),
             },
-        });
+        ));
         laid.push((paving.clone(), material, dry));
     }
     let mut houses = Vec::new();
@@ -950,13 +981,13 @@ fn lay(
         let Some(given) = standard.get(&face.source) else {
             continue;
         };
-        let material = walls.add(Walls {
-            base: soiled(given, face.dirt),
-            extension: WallExtension {
+        let material = walls.add(Walls::new(
+            soiled(given, face.dirt),
+            WallExtension {
                 washed: face.washed,
                 weather: weather.clone(),
             },
-        });
+        ));
         houses.push((face.clone(), material));
     }
 

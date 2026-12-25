@@ -8,6 +8,11 @@
 
 #import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
 
+#ifdef BINDLESS
+#import bevy_pbr::mesh_bindings::mesh
+#import bevy_render::bindless::{bindless_samplers_filtering, bindless_textures_2d, bindless_textures_2d_array}
+#endif
+
 #ifdef PREPASS_PIPELINE
 #import bevy_pbr::{
     prepass_io::{VertexOutput, FragmentOutput},
@@ -40,13 +45,56 @@ const WORKED = 5u;
 // As dressed stone, but it has the light of its room.
 const INDOORS = 6u;
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ground: StreetGround;
+#ifdef BINDLESS
+// All kinds of ground lie in one group, and a mesh says which row of the table is its own. The
+// rows are as in `GroundExtension` in src/city/gator.rs, from 100 on.
+struct GroundRow {
+    ground: u32,
+    streets: u32,
+    streets_sampler: u32,
+    stone: u32,
+    stone_sampler: u32,
+    relief: u32,
+    relief_sampler: u32,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(110) var<storage> ground_rows: array<GroundRow>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(111) var<storage> all_ground: array<StreetGround>;
+var<private> row: GroundRow;
+#else
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> only_ground: StreetGround;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(102) var streets_sampler: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(103) var stone: texture_2d_array<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var stone_sampler: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var relief: texture_2d_array<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var relief_sampler: sampler;
+#endif
+// The one of this mesh.
+var<private> ground: StreetGround;
+
+fn streets_at(at: vec2<f32>) -> vec4<f32> {
+#ifdef BINDLESS
+    return textureSample(bindless_textures_2d[row.streets], bindless_samplers_filtering[row.streets_sampler], at);
+#else
+    return textureSample(streets, streets_sampler, at);
+#endif
+}
+
+fn stone_at(at: vec2<f32>, layer: i32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+#ifdef BINDLESS
+    return textureSampleGrad(bindless_textures_2d_array[row.stone], bindless_samplers_filtering[row.stone_sampler], at, layer, dx, dy);
+#else
+    return textureSampleGrad(stone, stone_sampler, at, layer, dx, dy);
+#endif
+}
+
+fn relief_at(at: vec2<f32>, layer: i32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+#ifdef BINDLESS
+    return textureSampleGrad(bindless_textures_2d_array[row.relief], bindless_samplers_filtering[row.relief_sampler], at, layer, dx, dy);
+#else
+    return textureSampleGrad(relief, relief_sampler, at, layer, dx, dy);
+#endif
+}
 
 // The sides of the squares that the pictures cover.
 const SPAN = 6.0;
@@ -113,7 +161,11 @@ struct Laid {
 }
 
 fn clouds(p: vec2<f32>, layer: i32) -> f32 {
+#ifdef BINDLESS
+    return textureSample(bindless_textures_2d_array[row.relief], bindless_samplers_filtering[row.relief_sampler], p, layer).a;
+#else
     return textureSample(relief, relief_sampler, p, layer).a;
+#endif
 }
 
 // Sandstone and limestone of the terraces, and what grows and gathers on them.
@@ -138,8 +190,8 @@ fn line(from_edge: f32, broad: f32, pixel: f32) -> f32 {
 }
 
 fn chipped(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
-    let coarse = textureSampleGrad(relief, relief_sampler, at.yx / 0.93, 1, dx.yx / 0.93, dy.yx / 0.93).a;
-    let fine = textureSampleGrad(relief, relief_sampler, at / 0.31, 0, dx / 0.31, dy / 0.31).a;
+    let coarse = relief_at(at.yx / 0.93, 1, dx.yx / 0.93, dy.yx / 0.93).a;
+    let fine = relief_at(at / 0.31, 0, dx / 0.31, dy / 0.31).a;
     return 0.55 * coarse + 0.45 * fine;
 }
 
@@ -190,7 +242,7 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
     let here = chipped(face, dx, dy);
     // The strokes of the axe go aslant.
     let slant = mat2x2<f32>(0.80, 0.6 / 0.055, -0.60, 0.8 / 0.055);
-    let stroke = textureSampleGrad(relief, relief_sampler, slant * face, 0, slant * dx, slant * dy).a;
+    let stroke = relief_at(slant * face, 0, slant * dx, slant * dy).a;
     let ragged = 0.022 * (here - 0.5);
     let seam = line(joint + ragged, 0.013, pixel);
     let rim = line(min(min(edges.x, edges.z), min(edges.y, edges.w)) + ragged, 0.035, pixel) * (1.0 - seam);
@@ -256,7 +308,7 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
 fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
-    let near = textureSample(streets, streets_sampler, (p - ground.streets.xy) * ground.streets.zw);
+    let near = streets_at((p - ground.streets.xy) * ground.streets.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
     // Of the pictures of the stones, the opacity of the reliefs is for noise.
@@ -318,12 +370,12 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         var flag = laid;
         var flag_bumps = bumps;
         if flags < 1.0 || meet {
-            laid = textureSampleGrad(stone, stone_sampler, at, 0, dx, dy);
-            bumps = textureSampleGrad(relief, relief_sampler, at, 0, dx, dy).rgb;
+            laid = stone_at(at, 0, dx, dy);
+            bumps = relief_at(at, 0, dx, dy).rgb;
         }
         if flags > 0.0 || meet {
-            flag = textureSampleGrad(stone, stone_sampler, at, 1, dx, dy);
-            flag_bumps = textureSampleGrad(relief, relief_sampler, at, 1, dx, dy).rgb;
+            flag = stone_at(at, 1, dx, dy);
+            flag_bumps = relief_at(at, 1, dx, dy).rgb;
         }
         if meet {
             // The higher stone of the two is whole, with earth round it.
@@ -389,14 +441,14 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     // banks, and as dark as in the lanes it was black in their shade.
     let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.89, 0.865, 0.84), kind == CUT);
     if soiled > 0.02 {
-        let earth = textureSampleGrad(stone, stone_sampler, at, 2, dx, dy).rgb * soil;
-        let grain = textureSampleGrad(relief, relief_sampler, at, 2, dx, dy).rgb;
+        let earth = stone_at(at, 2, dx, dy).rgb * soil;
+        let grain = relief_at(at, 2, dx, dy).rgb;
         out.colour = mix(out.colour, earth * trodden * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
         let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
-        let straw = textureSampleGrad(relief, relief_sampler, turned * at + 0.31, 2, turned * dx, turned * dy).a;
+        let straw = relief_at(turned * at + 0.31, 2, turned * dx, turned * dy).a;
         let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot) * straw;
         out.colour = mix(out.colour, STRAW * soil, 0.75 * littered);
         out.colour = mix(out.colour, GRASS * soil * (0.55 + 0.9 * fine + 1.1 * straw), 0.75 * weeds);
@@ -447,6 +499,12 @@ fn fragment(
 #ifdef PREPASS_PIPELINE
     let out = deferred_output(in, pbr_input);
 #else
+#ifdef BINDLESS
+    row = ground_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
+    ground = all_ground[row.ground];
+#else
+    ground = only_ground;
+#endif
     let wet = ground.now.y;
     let up = normalize(pbr_input.world_normal);
     let p = in.world_position.xyz;

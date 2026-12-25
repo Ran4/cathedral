@@ -8,12 +8,12 @@ use crate::city::{
     built_terraces, coswald, create_materials, door_edges, jetty_bands, plan, point_in_polygon,
     reactive_materials,
 };
-use crate::materials::WindowGlassMaterial;
+use crate::materials::{WindowGlassMaterial, rows_over};
 use bevy::{
     asset::AssetPlugin,
     image::{CompressedImageFormats, ImageType},
     mesh::VertexAttributeValues,
-    render::render_resource::TextureViewDimension,
+    render::render_resource::{BindlessResourceType, TextureViewDimension},
 };
 use cathedral_sim::terrain;
 use std::path::Path;
@@ -935,6 +935,62 @@ fn a_step_of_the_light_writes_only_what_is_seen_of_it() {
         app.update();
         assert_eq!(written::<Ground>(&mut app), wanted, "{mirrors}");
         assert_eq!(written::<Walls>(&mut app), 0, "{mirrors}");
+    }
+}
+
+/// Every kind of ground lies in one group, and so does every kind of wall. The rows of their
+/// tables are those of the shaders.
+#[test]
+fn the_rows_of_the_tables_are_those_of_the_shaders() {
+    use BindlessResourceType::{DataBuffer, SamplerFiltering, Texture2d, Texture2dArray};
+    let ground = include_str!("../../../assets/shaders/street_ground.wgsl");
+    let walls = include_str!("../../../assets/shaders/walls.wgsl");
+    for (shader, name, rows, kinds) in [
+        (
+            ground,
+            "GroundRow",
+            &[
+                "ground",
+                "streets",
+                "streets_sampler",
+                "stone",
+                "stone_sampler",
+                "relief",
+                "relief_sampler",
+            ][..],
+            vec![
+                DataBuffer,
+                Texture2d,
+                SamplerFiltering,
+                Texture2dArray,
+                SamplerFiltering,
+                Texture2dArray,
+                SamplerFiltering,
+            ],
+        ),
+        (
+            walls,
+            "WallRow",
+            &["walls", "weather", "weather_sampler"][..],
+            vec![DataBuffer, Texture2d, SamplerFiltering],
+        ),
+    ] {
+        let found = match name {
+            "GroundRow" => rows_over::<GroundExtension>(),
+            _ => rows_over::<WallExtension>(),
+        };
+        assert!(found == kinds, "{name}: {found:?}");
+        let rows: String = rows
+            .iter()
+            .map(|row| format!("    {row}: u32,\n"))
+            .collect();
+        assert!(
+            shader.contains(&format!("struct {name} {{\n{rows}}}\n")),
+            "{rows}"
+        );
+        for binding in ["@binding(110) var<storage>", "@binding(111) var<storage>"] {
+            assert_eq!(shader.matches(binding).count(), 1, "{name}: {binding}");
+        }
     }
 }
 

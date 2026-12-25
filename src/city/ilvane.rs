@@ -23,15 +23,15 @@ use super::{
 };
 use crate::{
     controller::CollisionWorld,
-    materials::{OwnKinds, load_repeating_texture},
+    materials::{Over, OwnKinds, load_repeating_texture},
     weather::WeatherReactiveMaterials,
 };
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    pbr::MaterialExtension,
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
 use stone::{Works, join, moss};
@@ -304,13 +304,26 @@ pub(super) fn stand(
 
 /// The flags as they are drawn, with `ilvane_flags.wgsl` over the plain stone, and what lies in
 /// the shade elsewhere.
-type Flags = ExtendedMaterial<StandardMaterial, Shaded>;
+type Flags = Over<Shaded>;
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[data(100, ShadedNumbers, binding_array(111))]
+#[bindless(index_table(range(100..101), binding(110)))]
 pub(super) struct Shaded {
     /// How many times the light of the shade they give back by day, in the first place.
-    #[uniform(100)]
     lift: Vec4,
+}
+
+/// `Shaded` in the shader.
+#[derive(ShaderType)]
+struct ShadedNumbers {
+    lift: Vec4,
+}
+
+impl From<&Shaded> for ShadedNumbers {
+    fn from(own: &Shaded) -> Self {
+        Self { lift: own.lift }
+    }
 }
 
 impl MaterialExtension for Shaded {
@@ -354,12 +367,12 @@ pub(super) fn wet(
         if name.as_str() == FLAGS {
             weather.mirror_by_day(&materials, &stone.0);
         }
-        let own = flags.add(Flags {
-            base: base.clone(),
-            extension: Shaded {
+        let own = flags.add(Flags::new(
+            base.clone(),
+            Shaded {
                 lift: Vec4::splat(*lift),
             },
-        });
+        ));
         commands
             .entity(batch)
             .remove::<MeshMaterial3d<StandardMaterial>>()
