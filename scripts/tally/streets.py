@@ -49,7 +49,7 @@ BELL = Street(
     width=8.4, dice=(1760, 11000, 12000, 1790, 1820),
     last=(0.85, 1.1), first=(0.7, 0.95), step=(0.26, 0.42), most=1.5, brow=(0.18, 0.28), brow_most=1.7, halves=(0.22, 0.38),
     arm=3.3, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.75, 1.0), board=(0.85, 1.0),
-    carts=(1.6, 2.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, homes=0.3,
+    carts=(1.6, 2.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, boarded=0.06, limes=(0.34, 0.24, 0.12, 0.26, 0.04), homes=0.3,
     high={"omb_f0179", "omb_f0188", "omb_f0189", "omb_f0194"},
     bays={"omb_f0176", "omb_f0181", "omb_f0192", "omb_f0197", "omb_f0200", "omb_f0178"},
     pents={"omb_f0186", "omb_f0198", "omb_f0185", "omb_f0199"},
@@ -65,6 +65,7 @@ BELL = Street(
     },
     # A wall of the terraces ends here.
     taken={"omb_f0186": (3.3, 4.2)},
+    shores=[("omb_f0188", "omb_f0192", (-68.4, -152.7), 8.3, 147)],
 )
 
 # From the Bellstand down to the Harne Gate, ten metres from wall to wall. Its lower half has the low
@@ -77,7 +78,7 @@ HARNE = Street(
     width=9.9, dice=(2760, 21000, 22000, 2790, 2820),
     last=(0.95, 1.25), first=(0.75, 1.0), step=(0.28, 0.45), most=1.7, brow=(0.2, 0.32), brow_most=1.95, halves=(0.25, 0.42),
     arm=3.8, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.95, 1.25), board=(0.95, 1.1),
-    carts=(1.8, 3.0), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, homes=0.25,
+    carts=(1.8, 3.0), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, boarded=0.06, limes=(0.34, 0.24, 0.12, 0.26, 0.04), homes=0.25,
     high={"omb_f0096", "omb_f0100", "omb_f0104", "omb_f0110"},
     bays={"omb_f0099", "omb_f0101", "omb_f0108", "omb_f0118", "omb_f0124", "omb_f0098"},
     pents={"omb_f0105", "omb_f0112", "omb_f0120", "omb_f0119"},
@@ -91,6 +92,36 @@ HARNE = Street(
         "omb_f0110": [(-0.1, 0.1, 2.4, 3.42)], "omb_f0115": [(-0.1, 0.1, 2.4, 3.42)],
         "omb_f0097": [(-0.6, 0.6, 7.6, 9.4)],
     },
+    shores=[("omb_f0096", "omb_f0099", (51.6, -240.7), 8.2, 71), ("omb_f0104", "omb_f0110", (37.2, -312.5), 7.9, 147)],
 )
 
-STREETS = {street.name: street for street in (CUT, BELL, HARNE)}
+# The first street of dwellings in the east, seven metres from wall to wall. People live here, so there
+# are few shops, and washing hangs over the way. The light must get down, and nothing goes out far.
+_NORTH = {f"omb_{n}": 2 for n in ("f0377", "f0383", "f0384", "f0385", "f0386", "i0511", "f0391", "f0392", "f0393", "f0394")}
+_SOUTH = {f"omb_f0{n}": 0 for n in (378, 379, 380, 381, 382, 387, 388, 389, 390, 395, 396, 397, 398)}
+HOMES = Street(
+    "east_residential_1", (163.0, -150.0), _NORTH | _SOUTH,
+    width=7.2, dice=(3760, 31000, 32000, 3790, 3820),
+    last=(0.7, 0.95), first=(0.55, 0.8), step=(0.2, 0.34), most=1.2, brow=(0.14, 0.22), brow_most=1.4, halves=(0.18, 0.3),
+    arm=2.9, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.0), sail=(0.6, 0.8), board=(0.75, 0.9),
+    carts=(1.2, 2.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35,
+    lean=True, boarded=0.06, limes=(0.34, 0.24, 0.12, 0.26, 0.04), homes=0.12,
+    high={"omb_f0383", "omb_f0395", "omb_f0398"},
+    bays={"omb_f0378", "omb_f0381", "omb_f0386", "omb_f0390", "omb_f0394"},
+    pents={"omb_f0382", "omb_f0396", "omb_f0377"},
+    arms={"omb_f0395": (0.22, "bale"), "omb_f0386": (0.24, "cask"), "omb_f0379": (0.0, "basket")},
+    signs={
+        "omb_f0381": [(0.3, -1.1, (1, 1))], "omb_f0389": [(-0.3, 0.8, (2, 2))], "omb_f0392": [(-0.28, 0.8, (0, 3))], "omb_f0398": [(0.28, -1.0, (0, 1))],
+    },
+    kept={
+        # The gallery over the street, the sign of a shop and the awning of another.
+        "omb_f0385": [(0.55, 3.05, 3.9, 7.2)], "omb_f0388": [(2.9, 5.4, 4.3, 7.5)],
+        "omb_f0383": [(-0.1, 0.1, 2.4, 3.42), (-3.28, -3.04, 3.9, 4.5)], "omb_f0384": [(-1.2, 1.2, 2.1, 2.8)],
+        # The washing: where its lines are made fast in the two cities.
+        "omb_f0377": [(-2.95, -2.71, 4.6, 5.2)], "omb_f0378": [(2.51, 2.75, 4.5, 6.2)], "omb_f0387": [(0.27, 0.51, 3.8, 5.1)],
+        "omb_f0392": [(0.76, 1.0, 4.5, 5.1)], "omb_f0396": [(4.14, 4.38, 4.4, 6.4)], "omb_f0393": [(-0.34, -0.1, 3.6, 4.2)], "omb_f0397": [(4.89, 5.13, 3.5, 4.7)],
+    },
+    shores=[("omb_f0386", "omb_f0389", (152.3, -161.5), 7.3, 106)],
+)
+
+STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES)}

@@ -231,7 +231,7 @@ class Carpenter:
             m.face([q[0], q[1], q[1] - up * 0.05, q[0] - up * 0.05], -rise, [(-w, 0), (w, 0), (w, 0.05), (-w, 0.05)], tones=[0.6] * 4)
         return grid
 
-    def ridge(self, a, b, r=0.19, base=(0.95, 0.90, 0.86), sag=0.08):
+    def ridge(self, a, b, r=0.19, base=(0.95, 0.90, 0.86), sag=0.08, piece=(0.36, 0.43), sides=5):
         """Half round tiles over a ridge or a hip."""
         k = self.k
         m = k.tile
@@ -244,13 +244,13 @@ class Carpenter:
         level = abs(axis[1]) < 0.1
         dip = lambda t: UP * (sag * sin(pi * t / long) if level else 0.0)
         while at < long - 0.05:
-            to = min(at + k.r.uniform(0.36, 0.43), long)
+            to = min(at + k.r.uniform(*piece), long)
             k.tint(m, base, 0.18)
-            turn = np.linspace(0.02, pi - 0.02, 6)
+            turn = np.linspace(0.02, pi - 0.02, sides + 1)
             # They sit down over the edge, so that no sky is seen under them.
             p = [a + axis * at - dip(at) + side * r * 1.06 * cos(t) + up * r * (1.36 * sin(t) - 0.96) for t in turn]
             q = [a + axis * (to + 0.03) - dip(to) + side * r * 0.92 * cos(t) + up * r * (1.24 * sin(t) - 0.92) for t in turn]
-            for i in range(5):
+            for i in range(sides):
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
                             [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)],
                             [side * cos(turn[j]) + up * sin(turn[j]) for j in (i, i + 1, i + 1, i)])

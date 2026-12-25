@@ -99,6 +99,8 @@ class Street:
         # With `lean` the stones of the gates are plain, every third joist has a knee, and there are fewer
         # gates and shops: this share of the homes has one, and most walls no more than one.
         self.lean, self.homes = False, 0.65
+        # How often a storey has boards and no plaster, and how often each of the limes comes.
+        self.boarded, self.limes = 0.17, (0.27, 0.25, 0.2, 0.14, 0.14)
         # A bridge of timber: its houses, a place on the map that it goes over, and its deck over the floor
         # of the first. How high it has to be over the way of the carts and beside it, and how far from
         # the middle of the street that way and the banks go.
@@ -384,7 +386,7 @@ def front(k, h, r):
     oak = OLD * r.uniform(0.52, 0.72) * vec(1, 0.98, 0.94)
     # The game gives the tiles the colour of the roof behind them.
     tiles = vec(1, 1, 1) * r.uniform(0.92, 1.06)
-    pick = lambda: LIMES[int(r.choice(5, p=[0.27, 0.25, 0.2, 0.14, 0.14]))] / PLASTER * r.uniform(0.9, 1.08)
+    pick = lambda: LIMES[int(r.choice(5, p=h.street.limes))] / PLASTER * r.uniform(0.9, 1.08)
     h.parts = [Part(-h.half, h.half, 0.0, 0.0, pick(), oak, tiles)]
     if h.wide > 10.3:
         split, more, up = r.uniform(-0.09, 0.09) * h.wide, r.uniform(*h.street.halves), r.uniform(0.35, 0.55)
@@ -402,7 +404,7 @@ def front(k, h, r):
     steps = [deep]
     for storey in range(first + 1, h.levels):
         steps.append(0.0 if flat else r.uniform(*h.street.step))
-    boarded = r.random(h.levels + 1) < 0.17
+    boarded = r.random(h.levels + 1) < h.street.boarded
     for n, p in enumerate(h.parts):
         out = p.more
         for storey, step in zip(range(first, h.levels), steps):
@@ -437,7 +439,7 @@ def front(k, h, r):
                             drop = min(drop, foot - crown - 0.65)
                             gates = [q for q in gates if not q[0] < u < q[1]]
                 kept = [(a - 0.15, b + 0.15) for a, b, lo, hi in h.kept if lo < foot and hi > foot - drop - 0.4]
-                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else 1.25 if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
+                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
             bay = h.id in h.street.bays and n == 0 and storey == h.levels - 1 and p.wide > 6 and h.free((p.a, p.b), (foot, head))
             below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
             for e, way in ((p.a, -1), (p.b, 1)):
@@ -635,7 +637,7 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
         c = p.mid
         wood.slope(s.at(c + e0, low(e0) + 0.05, near), s.at(c + e1, low(e1) + 0.05, far), s.at(c, peak + ridge, far), s.at(c, peak + ridge, near), sag=0.02, step=1.4 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l")
         wood.brace(face.moved(0.33), (e0, low(e0) - 0.05), (0, peak - 0.04), 0.24, 0.06, p.oak * 0.85)
-    wood.ridge(s.at(p.mid, peak + 0.07, out + 0.42), s.at(p.mid, peak + 0.07, VERGE - 0.12 if single else -1.2), sag=0.02, base=p.tiles)
+    wood.ridge(s.at(p.mid, peak + 0.07, out + 0.42), s.at(p.mid, peak + 0.07, VERGE - 0.12 if single else -1.2), sag=0.02, base=p.tiles, **(dict(piece=(0.8, 0.95), sides=3) if h.street.lean else {}))
     h.tents.append((p.mid - half - ends[0], p.mid + half + ends[1], p.mid, BEHIND, out + 0.50, peak + ridge, slope))
     if not single:
         # Behind it goes down into the old roof.
@@ -761,7 +763,7 @@ def stall(k, s, u, wide, r, wares=1.0):
         k.plain(k.oak, f, (x - 0.08, x + 0.08), (-0.3 if abs(x) > a - 0.01 else foot, head + 0.12), (0, 0.15), tone, skip="bd")
     k.plain(k.oak, f, (-a - 0.08, a + 0.08), (head, head + 0.18), (0, 0.155), tone, skip="b", grain=0)
     k.plain(k.oak, f, (-a, a), (foot - 0.12, foot), (0, 0.155), tone * 1.15, skip="b", grain=0)
-    n = max(3, round(wide / 0.5))
+    n = max(3, round(wide / 0.5)) if wares > 0.6 else max(2, round(wide / 1.1))
     for i in range(n):
         k.plain(k.oak, f, (-a + wide * i / n + 0.09 * (i == 0) + 0.005, -a + wide * (i + 1) / n - 0.09 * (i == n - 1) - 0.005), (-0.3, foot - 0.12), (0, 0.06), tone * 0.8, spread=0.2, skip="bdu")
     k.plain(k.oak, f, (-a, a), (1.62, 1.66), (0, 0.13), tone, skip="b", grain=0)
@@ -785,7 +787,7 @@ def sail(k, h, u, half, top, near, city, r):
     u0, u1 = u - half, u + half
     striped = r.random() < 0.16
     colour = CLOTHS[int(r.choice(5, p=[0.32, 0.26, 0.2, 0.14, 0.08]))]
-    n, m = (6, 3) if h.street.lean else (8, 4)
+    n, m = (4, 2) if h.street.lean else (8, 4)
     us, ts = np.linspace(u0, u1, n + 1), np.linspace(0, 1, m + 1)
     sag = r.uniform(0.10, 0.17)
     waves = r.uniform(0, 6, 2)
