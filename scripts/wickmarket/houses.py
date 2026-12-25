@@ -206,9 +206,7 @@ def goods(k, f, wide, deep, high, kind="tapers", lit=0):
         else:
             # A bundle of tapers, tied and laid down.
             tone = (WAX if r.random() < 0.5 else TALLOW) * r.uniform(0.85, 1.05)
-            for j in range(9):
-                a, y = (j % 5 - 2) * 0.032 + (0.016 if j > 4 else 0), 0.02 + 0.03 * (j > 4)
-                k.pole(f.at(x + a, high + y, -deep * 0.33 + r.uniform(0, 0.04)), f.at(x + a, high + y, deep * 0.3), 0.017, tone, k.wax, 4, 0.85, spread=0.05)
+            k.bundle(f, x, high, deep, tone)
             x += 0.24
 
 

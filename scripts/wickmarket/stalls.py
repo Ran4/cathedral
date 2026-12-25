@@ -175,9 +175,7 @@ def fruit(k, f, wide, deep, dye):
             tone = [(0.42, 0.07, 0.035), (0.34, 0.30, 0.06), (0.40, 0.20, 0.06), (0.32, 0.26, 0.16)][int(r.integers(4))]
             for _ in range(9):
                 a, d = r.uniform(0, 2 * pi), 0.2 * r.random() ** 0.5
-                k.tint(k.wax, vec(*tone), 0.25)
-                s = r.uniform(0.038, 0.05)
-                k.lathe(k.wax, g.on(d * cos(a), 0.13 + 0.05 * (1 - d / 0.2), d * sin(a)), [(s * 0.5, 0), (s, s * 0.9), (0, s * 1.8)], 6)
+                k.fruit(g.on(d * cos(a), 0.13 + 0.05 * (1 - d / 0.2), d * sin(a)), vec(*tone))
 
 
 def build(k):

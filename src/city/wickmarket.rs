@@ -5,6 +5,9 @@
 //! is level in both cities, so all of it stands on one height. Its paving, the houses round it,
 //! the cistern, the awning over the bread and the lamps of the lamplighter are the city's own.
 //!
+//! The wares are most of its corners, and a candle is as thick as a finger. They are in groups, a
+//! stall or a heap to each, and a group that is far off is drawn in a simple form.
+//!
 //! The streets were baked when this was open ground, and they stay as they were. Whatever stops
 //! a body stands clear of every way over the square and of everybody's place on it
 //! (`tests.rs`). The lower floors of the pound-house and of the near end of the row are open.
@@ -14,7 +17,8 @@ pub(super) mod tests;
 
 use super::{
     CityMaterials, CollisionWorld,
-    pack::{self, Batch, Pack, numbers},
+    afar::near_and_far,
+    pack::{self, Batch, Pack, Solid, numbers},
     smoke,
     terrain_trial::View,
 };
@@ -31,7 +35,10 @@ use bevy::{
 /// The middle of the square. The form counts from here.
 const PLACE: Vec2 = vec2(-17.5, 248.5);
 /// Candles, ropes and irons are gone where nobody can tell them any more.
-const FAR_M: std::ops::Range<f32> = 95.0..110.0;
+const FAR_M: f32 = 100.0;
+/// Nearer than this every candle is round. From here on a thin one is a pixel or two broad, and
+/// the simple form of any ware is nowhere more than such a pixel off (`COARSE` in `works.py`).
+const NEAR_M: f32 = 12.0;
 
 /// What stands elsewhere in the city that climbs: from where, how high, and how far away. It
 /// goes up or down with the street there. The stall before the great stair goes with its solid
@@ -64,8 +71,9 @@ const ROOFS: [Roof; 9] = [
 ];
 
 static PACK: &[u8] = include_bytes!("../../assets/places/wickmarket.bin");
-const MAGIC: &[u8] = b"WICKMKT3";
-/// The lights and the flues, which `scripts/wickmarket/pack.py` writes beside it.
+const MAGIC: &[u8] = b"WICKMKT4";
+/// The lights, the flues and the groups of wares, which `scripts/wickmarket/pack.py` writes beside
+/// it.
 const LIGHTS: &str = include_str!("../../assets/places/wickmarket.tsv");
 
 /// The glass of the windows and the lanterns when the candles behind it burn.
@@ -86,8 +94,43 @@ const fn area(min: [f32; 2], max: [f32; 2]) -> Rect {
     }
 }
 
-fn pack() -> Pack {
-    pack::read(PACK, MAGIC, "wickmarket.bin")
+/// Wares that stand together.
+struct Group {
+    /// Both forms count from here, so that one goes in the frame that the other comes.
+    middle: Vec3,
+    /// How far it is from there to the end of them.
+    reach: f32,
+    /// The meshes of the wares as they are, and those of their simple form.
+    forms: [Vec<Batch>; 2],
+}
+
+struct Square {
+    /// The houses and all that stands still by each of them, a mesh to each material. So the
+    /// camera leaves out the houses behind it.
+    batches: Vec<Batch>,
+    groups: Vec<Group>,
+    solids: Vec<Solid>,
+}
+
+fn pack() -> Square {
+    let Pack {
+        mut batches,
+        solids,
+    } = pack::read(PACK, MAGIC, "wickmarket.bin");
+    // The meshes of the groups are the last ones, and come in the same order.
+    let count = |[.., fine, simple]: [f32; 6]| (fine + simple) as usize;
+    let count: usize = told("group").map(count).sum();
+    let mut wares = batches.split_off(batches.len() - count).into_iter();
+    let groups = told("group").map(|[x, y, z, reach, fine, simple]| Group {
+        middle: vec3(x, y, z),
+        reach,
+        forms: [fine, simple].map(|count| wares.by_ref().take(count as usize).collect()),
+    });
+    Square {
+        groups: groups.collect(),
+        batches,
+        solids,
+    }
 }
 
 /// Where a light is, how far it reaches, how strong it is, and whether it burns by day too.
@@ -359,7 +402,11 @@ pub(super) fn spawn(
 ) {
     let level = trial.map_or(0.0, |view| view.ground(PLACE));
     let place = Transform::from_xyz(PLACE.x, level, PLACE.y);
-    let Pack { batches, solids } = pack();
+    let Square {
+        batches,
+        groups,
+        solids,
+    } = pack();
     for solid in solids {
         let count = solid.ring.len() as f32;
         let middle = solid.ring.iter().map(|&p| Vec2::from(p)).sum::<Vec2>() / count;
@@ -371,23 +418,13 @@ pub(super) fn spawn(
         let up = level + by.y;
         collision_world.add_convex_prism(&ring, solid.low + up, solid.high + up);
     }
-    let small = VisibilityRange {
-        start_margin: 0.0..0.0,
-        end_margin: FAR_M,
-        use_aabb: true,
-    };
-    for Batch {
-        name,
-        mut mesh,
-        tangents,
-    } in batches
-    {
-        if trial.is_some() {
-            for corner in &mut mesh.positions {
-                let [x, y, z] = *corner;
-                *corner = (Vec3::from(*corner) + moved(trial, x, y, z)).to_array();
-            }
-        }
+    // `form` is how far off the simple form of a ware takes over, and which of the two this is.
+    let mut lay = |batch: Batch, place: Transform, form: Option<(f32, usize)>| {
+        let Batch {
+            name,
+            mesh,
+            tangents,
+        } = batch;
         // Whether it throws a shadow, and whether it is seen from far away. Ropes, candles and
         // irons are finer than the grain of the shadow map.
         let (material, title, shadow, far) = match name {
@@ -409,6 +446,18 @@ pub(super) fn spawn(
             "field" => (&city.church_stone, "Wickmarket piers", true, true),
             other => panic!("no material for {other}"),
         };
+        let gone = if far { f32::INFINITY } else { FAR_M };
+        let range = match form {
+            Some((change, form)) => {
+                let [fine, simple] = near_and_far(change, gone);
+                let range = if form == 0 { fine } else { simple };
+                if range.is_none() {
+                    return;
+                }
+                range
+            }
+            None => (!far).then(|| VisibilityRange::abrupt(0.0, gone)),
+        };
         let mesh = mesh.into_mesh();
         let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
         let mut batch = commands.spawn((
@@ -420,8 +469,35 @@ pub(super) fn spawn(
         if !shadow {
             batch.insert(NotShadowCaster);
         }
-        if !far {
-            batch.insert(small.clone());
+        if let Some(range) = range {
+            batch.insert(range);
+        }
+    };
+    for mut batch in batches {
+        if trial.is_some() {
+            for corner in &mut batch.mesh.positions {
+                let [x, y, z] = *corner;
+                *corner = (Vec3::from(*corner) + moved(trial, x, y, z)).to_array();
+            }
+        }
+        lay(batch, place, None);
+    }
+    for Group {
+        middle,
+        reach,
+        forms,
+    } in groups
+    {
+        // A group moves whole.
+        let by = moved(trial, middle.x, middle.y, middle.z);
+        let place = Transform::from_translation(place.translation + middle + by);
+        for (form, batches) in forms.into_iter().enumerate() {
+            for mut batch in batches {
+                for corner in &mut batch.mesh.positions {
+                    *corner = (Vec3::from(*corner) - middle).to_array();
+                }
+                lay(batch, place, Some((NEAR_M + reach, form)));
+            }
         }
     }
     commands.insert_resource(Glass(stuff.lit.clone()));

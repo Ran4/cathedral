@@ -2,16 +2,18 @@
 
     blender --background --threads 2 --python scripts/wickmarket/look.py -- OUT lore stairs [--city terraces]
         [--sun morning|noon|evening|grey|night] [--half] [--tex DIRECTORY] [--ground FILE.npz] [--church DIRECTORY]
+        [--wares fine|simple|METRES]
 
 `--tex` has the PNGs that the painters write with `--png`, `--ground` the heights of the city that climbs as
 x0, z0, step and h in rows along X, and `--church` the meshes of the Lanthorn, if somebody has them.
+`--wares` draws all of them in one form. Else those that are nearer than so many metres are fine, as in the game.
 The houses round the square are boxes and the people are posts: only what the pack holds is as in the game.
 The light is about that of the game: a sky that no roof keeps out, but for the shade that pack.py put in
 the corners, no light from one thing to another, no face from behind, and the tone curve of the game.
 """
 import json
 import sys
-from math import cos, pi, radians, sin
+from math import cos, hypot, pi, radians, sin
 from pathlib import Path
 from struct import unpack_from
 
@@ -21,7 +23,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", pack="", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", pack="", half=False, wares="12")
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -213,6 +215,10 @@ PACK = Path(OPT["pack"] or ROOT / "assets/places/wickmarket.bin")
 data = PACK.read_bytes()
 batches, _ = unpack_from("<2I", data, 8)
 at = 16
+# The middle of each group of wares, how far it reaches, and how many of the last meshes are its fine and its simple form.
+GROUPS = [tuple(map(float, row.split("\t")[1:])) for row in PACK.with_suffix(".tsv").read_text().splitlines() if row.startswith("group")]
+FORMS = [(k, form) for k, (*_, fine, simple) in enumerate(GROUPS) for form, many in (("fine", fine), ("simple", simple)) for _ in range(int(many))]
+WARES = []
 
 
 def take(kind, *shape):
@@ -222,7 +228,7 @@ def take(kind, *shape):
     return a
 
 
-for _ in range(batches):
+for number in range(batches):
     name = take("S8", 1)[0].decode()
     count, corners = take("<u4", 2)
     p = take("<f4", count, 3).copy()
@@ -230,9 +236,9 @@ for _ in range(batches):
     take("i1", count, 4)
     uv, c = take("<f4", count, 2), take("u1", count, 4) / 255 * 4.0
     i = take("<u4", corners // 3, 3)
-    if name == "moved":
-        name = "oak"
-    mesh(name, p, n, uv, c, i, own[name])
+    made = mesh(name, p, n, uv, c, i, own[name])
+    if number >= batches - len(FORMS):
+        WARES.append((*FORMS[number - batches + len(FORMS)], made))
 
 
 def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1)):
@@ -412,6 +418,11 @@ for name in NAMES:
     o = bpy.data.objects.new(name, cam)
     scene.collection.objects.link(o)
     scene.camera = o
+    for k, form, made in WARES:
+        *middle, reach, _, _ = GROUPS[k]
+        far = hypot(x - PLACE[0] - middle[0], y - middle[1], z - PLACE[1] - middle[2])
+        near = OPT["wares"] == "fine" or OPT["wares"] != "simple" and far < float(OPT["wares"]) + reach
+        made.hide_render = (form == "fine") != near
     o.location, o.rotation_euler = place((x - PLACE[0], y, z - PLACE[1])), place(gaze).to_track_quat("-Z", "Y").to_euler()
     cam.sensor_fit, cam.angle, cam.clip_end = "VERTICAL", radians(angle), 2000
     scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name in ("lore", "evening") else (1120, 630)
