@@ -10,13 +10,14 @@
 //! The walls of the houses and the ground have kinds of their own and are left as they are: they
 //! are large faces already, and a gap in them would be seen. Only the rails of the terraces, of the
 //! kind of the walls, are rods and boards. The Lanthorn is left too, which one looks at from
-//! everywhere, and what glows, for that is small and seen at night from far away.
+//! everywhere, and what glows, for that is small and seen at night from far away. A shutter that
+//! opens for an arrest is seen to do so only near by.
 
 mod form;
 #[cfg(test)]
 mod tests;
 
-use super::gator::Walls;
+use super::gator::{LeftPlain, Walls};
 use bevy::{
     camera::{
         primitives::{Aabb, MeshAabb},
@@ -41,7 +42,10 @@ const CHANGE_M: f32 = 20.0;
 /// A mesh of fewer triangles is left alone.
 const LEAST: usize = 400;
 /// Neither is it worth a second mesh if more than this part of them is left.
-const WORTH: f32 = 0.6;
+const WORTH: f32 = 0.7;
+/// Things with these in their names are left as they are: one looks at the church from everywhere,
+/// and panes light up when it gets dark.
+const KEPT: [&str; 5] = ["Lanthorn", "Lantern", "lantern", "window", "glass"];
 /// The dots go by the place of a thing and not by its middle. If that is further than this from
 /// where it would have to be, the shapes change places at once.
 const ASIDE_M: f32 = 10.0;
@@ -224,16 +228,23 @@ fn stand_in(
             Option<&VisibilityRange>,
             Has<NotShadowCaster>,
             Has<NotShadowReceiver>,
+            Has<LeftPlain>,
         ),
         Without<SkinnedMesh>,
     >,
 ) {
     let all = &*meshes;
     let mut things = Vec::new();
-    for (thing, name, mesh, material, wall, place, now, ..) in &drawn {
+    for (thing, name, mesh, material, wall, place, now, .., left) in &drawn {
+        // The same things in a run that measures the city in its plain materials.
+        let laid = wall.is_some() || left;
         let plain = material.is_some_and(|own| materials.get(&own.0).is_some_and(is_plain));
-        let rail = wall.is_some() && name.starts_with("Terrace rail");
-        if !(plain || rail) || name.starts_with("Lanthorn") {
+        let fits = if laid {
+            name.starts_with("Terrace rail")
+        } else {
+            plain && !KEPT.iter().any(|kept| name.contains(kept))
+        };
+        if !fits {
             continue;
         }
         if let Some(shape) = all.get(&mesh.0).filter(|mesh| triangles(mesh) >= LEAST)
@@ -264,7 +275,8 @@ fn stand_in(
 
     let mut count = [0; 3];
     for (thing, bounds, [near, far]) in things {
-        let Ok((_, name, shape, material, wall, .., no_shadow, unshaded)) = drawn.get(thing) else {
+        let Ok((_, name, shape, material, wall, .., no_shadow, unshaded, _)) = drawn.get(thing)
+        else {
             continue;
         };
         let Some((after, mesh)) = simple.get(&shape.0.id()) else {

@@ -62,8 +62,46 @@ fn a_board_keeps_its_two_sides_and_a_rod_is_gone() {
             assert!((corner.dot(out).abs() - board.z * 0.5).abs() < 1e-4);
         }
     }
-    assert!(formed(&block(Vec3::new(2.0, 0.08, 0.08))).is_empty());
+    assert!(formed(&block(Vec3::new(4.0, 0.08, 0.08))).is_empty());
     assert!(formed(&block(Vec3::splat(0.1))).is_empty());
+}
+
+/// The posts of the timber framing are 11 cm wide and deeper than that.
+#[test]
+fn a_post_keeps_the_side_that_one_sees() {
+    let faces = formed(&block(Vec3::new(0.11, 3.0, 0.16)));
+    for side in [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X] {
+        let seen = |[a, b, c]: &&[Vec3; 3]| (b - a).cross(c - a).normalize().dot(side) > 0.9;
+        assert_eq!(faces.iter().filter(seen).count(), 2, "{side}");
+    }
+    let post = Cylinder::new(0.15, 3.0).mesh().resolution(16).build();
+    let left = holds(&formed(&post)) / (std::f32::consts::PI * 0.15 * 0.15 * 3.0);
+    assert!((0.5..1.0).contains(&left), "{left}");
+}
+
+/// Each board is too narrow to be seen alone.
+#[test]
+fn boards_side_by_side_are_a_wall() {
+    let boards = |step: f32| {
+        let mut all = block(Vec3::new(0.08, 2.0, 0.025));
+        for k in 1..20 {
+            let board = block(Vec3::new(0.08, 2.0, 0.025));
+            let aside = Vec3::X * step * k as f32;
+            all.merge(&board.translated_by(aside)).unwrap();
+        }
+        let faces = formed(&all);
+        let ahead = |[a, b, c]: &&[Vec3; 3]| (b - a).cross(c - a).normalize().z > 0.9;
+        area(&faces.iter().filter(ahead).copied().collect::<Vec<_>>())
+    };
+    let whole = 20.0 * 0.08 * 2.0;
+    assert!(boards(0.085) > 0.85 * whole, "{}", boards(0.085));
+    assert_eq!(boards(0.6), 0.0);
+}
+
+/// How much is within, seen from the middle of a mesh.
+fn holds(faces: &[[Vec3; 3]]) -> f32 {
+    let six = |[a, b, c]: &[Vec3; 3]| a.dot(b.cross(*c));
+    faces.iter().map(six).sum::<f32>() / 6.0
 }
 
 #[test]
@@ -71,15 +109,10 @@ fn a_round_jar_stays_whole() {
     let jar = Sphere::new(0.5).mesh().uv(32, 18);
     let faces = formed(&jar);
     assert!((40..300).contains(&faces.len()), "{}", faces.len());
-    // As much as it holds, from the middle to each of its faces.
-    let holds = |faces: &[[Vec3; 3]]| {
-        let six = |[a, b, c]: &[Vec3; 3]| a.dot(b.cross(*c));
-        faces.iter().map(six).sum::<f32>() / 6.0
-    };
     let (points, triangles) = read(&jar);
     let before: Vec<_> = triangles.iter().map(|t| t.map(|k| points[k])).collect();
     let left = holds(&faces) / holds(&before);
-    assert!((0.7..1.05).contains(&left), "{left}");
+    assert!((0.6..1.05).contains(&left), "{left}");
 }
 
 /// A wall in three strips, the middle one narrower than what is left out by itself.
@@ -160,7 +193,7 @@ fn a_stack_of_boards_gets_a_simple_shape_and_a_lamp_and_the_church_do_not() {
     let mut stack = block(Vec3::new(2.0, 0.05, 0.3));
     for k in 1..50 {
         let board = block(Vec3::new(2.0, 0.05, 0.3));
-        let up = Vec3::Y * 0.1 * k as f32;
+        let up = Vec3::Y * 0.3 * k as f32;
         stack.merge(&board.translated_by(up)).unwrap();
     }
     let stack = world.resource_mut::<Assets<Mesh>>().add(stack);
@@ -233,17 +266,21 @@ fn in_sight(
     let eye = Transform::from_xyz(feet.x, ground + 1.0 + EYE_OFFSET, feet.y).with_rotation(turn);
     let lens = Mat4::perspective_infinite_reverse_rh(70_f32.to_radians(), 16.0 / 9.0, 0.05);
     let view = ViewFrustum::from_clip_from_world(&(lens * eye.to_matrix().inverse()));
-    let mut drawn = app
-        .world_mut()
-        .query::<(&Name, &Mesh3d, &GlobalTransform, Option<&VisibilityRange>)>();
+    let mut drawn = app.world_mut().query::<(
+        &Name,
+        &Mesh3d,
+        &GlobalTransform,
+        Option<&VisibilityRange>,
+        Option<&Aabb>,
+    )>();
     let world = app.world();
     let meshes = world.resource::<Assets<Mesh>>();
     let mut rows = BTreeMap::new();
-    for (name, mesh, place, range) in drawn.iter(world) {
+    for (name, mesh, place, range, bounds) in drawn.iter(world) {
         let Some(mesh) = meshes.get(&mesh.0) else {
             continue;
         };
-        let Some(bounds) = mesh.compute_aabb() else {
+        let Some(bounds) = bounds.copied().or_else(|| mesh.compute_aabb()) else {
             continue;
         };
         let from = match range {

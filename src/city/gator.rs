@@ -1116,6 +1116,10 @@ fn lay(
     });
 }
 
+/// It would have been laid in a material of the streets or the walls (`leave_plain`).
+#[derive(Component)]
+pub(super) struct LeftPlain;
+
 /// Instead of [`lay`] for a run that measures (`OwnKinds`): everything keeps the material that it
 /// was built in, and only the shapes are made ready as there.
 #[allow(clippy::type_complexity)]
@@ -1150,6 +1154,7 @@ fn leave_plain(
             },
         };
         plain += 1;
+        commands.entity(thing).insert(LeftPlain);
         if let Some(own) = shape.and_then(|shape| shapes.make_ready(shape, part, &ground)) {
             commands.entity(thing).insert(own);
         }

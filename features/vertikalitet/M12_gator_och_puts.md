@@ -123,11 +123,13 @@ huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med
 
 * **En enkel form på håll.** `src/city/afar.rs` går igenom staden en gång när allt är byggt. Varje nät på
   minst 400 trianglar i stadens vanliga material, och terrassernas räcken, får en form till utan det som är
-  för litet för att synas. De byter över 20 m, och då är ingen del av nätet närmare än 120 m. Hörn inom
-  25 cm blir ett, det som bär störst yta, och det står kvar där det stod. Ytor smalare än 12 cm faller bort.
-  Skuggorna följer med, för Bevy låter solens kartor gå efter kamerans avstånd. Husväggarna, taken, marken,
-  Lanthorn och det som lyser är som förut. Den som gör en egen enkel form för nära håll frågar
-  `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt. Inte byggt eller mätt än.
+  för litet för att synas. De byter över 20 m, och då är ingen del av nätet närmare än 120 m. Varje sak i
+  nätet förenklas för sig, längs sina egna axlar: hörn inom 25 cm blir ett, som står kvar där det stod, och
+  ytor smalare än 10 cm faller bort om de inte ligger sida vid sida som brädorna i en vägg. Det som är
+  bredare än 3 m åt två håll rörs inte. Skuggorna följer med, för Bevy låter solens kartor gå efter kamerans
+  avstånd. Husväggarna, taken, marken, Lanthorn och glaset är som förut. Den som gör en egen enkel form för
+  nära håll frågar `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt. Räknat ger det 38:s
+  antal trianglar på Wickmarket och vid The Cut. Inte byggt eller mätt än.
 
 Med `CATHEDRAL_PERF` skriver loggen var femte sekund en rad som börjar med `[sets]`: hur många satser
 renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.
