@@ -360,28 +360,6 @@ pub(crate) fn rehome(dogs: &mut [Dog], nav: &NavData) {
     }
 }
 
-/// After a bake of the streets. Nothing looks at the ground under a dog that has set off, so one
-/// whose way leads through something new forgets where it was going. One that stands in it begins
-/// at home.
-pub(crate) fn step_aside(dogs: &mut [Dog], nav: &NavData) {
-    let home = seed_pack(nav);
-    for dog in dogs {
-        let ends = dog.path.iter().copied();
-        let starts = std::iter::once(dog.position_m).chain(ends.clone());
-        if !nav.segment_walkable_exact(dog.position_m, dog.position_m) {
-            if let Some(home) = home.iter().find(|home| home.id == dog.id) {
-                *dog = home.clone();
-            }
-        } else if !starts
-            .zip(ends)
-            .all(|(a, b)| nav.segment_walkable_exact(a, b))
-        {
-            dog.path.clear();
-            dog.speed = 0.0;
-        }
-    }
-}
-
 /// Advance every dog by `dt` (one movement slice). Returns whether any pose
 /// changed — the engine's cue to republish the hot channel.
 ///
@@ -844,6 +822,46 @@ mod tests {
         }
         println!("KAJ_DOGS drifts={drifts} longest={longest:.2} leashes");
         assert!(longest <= LONGEST_DRIFT + 1e-9);
+    }
+
+    /// Something has been put halfway to the street node that is nearest the home of a dog, where
+    /// the way to it was a straight line that nothing looked at. The dog goes round.
+    #[test]
+    fn a_dog_of_the_level_city_goes_round_what_stands_in_its_way() {
+        let json = include_str!("../../../assets/world/navigation.json");
+        let bits = include_bytes!("../../../assets/world/navigation.bin");
+        let mut streets: serde_json::Value = serde_json::from_str(json).unwrap();
+        // A spot of the residents under a stone would be a fault in the file.
+        streets["resident_places"] = serde_json::json!({ "patches": [] });
+        let streets = streets.to_string();
+        let open = NavData::from_parts(&streets, bits).unwrap();
+        let grid = open.grid();
+        for id in ["dog_tallage", "dog_green", "dog_forecourt"] {
+            let pack = seed_pack(&open);
+            let mut dog = pack.into_iter().find(|dog| dog.id.as_str() == id).unwrap();
+            let home = dog.position_m;
+            let node = open.nearest_node(home.x, home.z).unwrap();
+            let node = open.node_point(node);
+            let stone = (home + node) * 0.5;
+            let mut bits = bits.to_vec();
+            let (row, col) = grid.cell(stone.x - 0.75, stone.z - 0.75).unwrap();
+            for (row, col) in (row..row + 7).flat_map(|r| (col..col + 7).map(move |c| (r, c))) {
+                let cell = row * grid.w + col;
+                bits[cell / 8] &= !(0x80 >> (cell % 8));
+            }
+            let nav = NavData::from_parts(&streets, &bits).unwrap();
+            assert!(open.segment_walkable(home, node) && !nav.segment_walkable(home, node));
+            let mut ways = 0;
+            for epoch in 0..20 {
+                dog.epoch = epoch;
+                let way = drift_path(&nav, &dog).unwrap_or_default();
+                let starts = std::iter::once(&home).chain(&way);
+                let clear = |(a, b): (&Vec3, &Vec3)| nav.segment_walkable(*a, *b);
+                assert!(starts.zip(&way).all(clear), "{id} at {epoch}: {way:?}");
+                ways += usize::from(!way.is_empty());
+            }
+            assert!(ways > 0, "{id} stays at home");
+        }
     }
 
     /// The tick after a dog consumed its last waypoint zeroes its speed, but

@@ -39,8 +39,7 @@ use crate::{
         TravelIntent,
     },
     checkpoint::{
-        CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, EARLIER, RestoreError,
-        geometry_fingerprint,
+        CHECKPOINT_VERSION, Checkpoint, CheckpointLabel, RestoreError, geometry_fingerprint,
     },
     clock::{Office, Weekday, WorldClock, stroke_times},
     custody,
@@ -1668,7 +1667,6 @@ impl Engine {
         sight: Box<dyn Sight>,
         capabilities: Capabilities,
     ) -> Self {
-        let other_ground = checkpoint.is_of_other_ground(&config, &area_map);
         let EngineState {
             mut world,
             mut scheduler,
@@ -1705,9 +1703,6 @@ impl Engine {
         }
         world.shelters = config.shelters.clone();
         world.places.reindex();
-        if let Some(nav) = world.nav.clone().filter(|_| other_ground) {
-            round.stand_on_new_ground(&mut world, &nav);
-        }
         // Earlier saves can lack the derived stature, portrait group or
         // gait. Recover them from the saved sheet before the first snapshot.
         for actor in world.characters.values_mut() {
@@ -1846,16 +1841,11 @@ impl Checkpoint {
                 terraced: self.terraced,
             });
         }
-        if self.is_of_other_ground(config, area_map)
-            && !EARLIER.contains(&(self.terraced, self.geometry))
-        {
+        let current = geometry_fingerprint(config.nav.as_deref(), area_map, &config.shelters);
+        if self.geometry != current {
             return Err(RestoreError::Geometry);
         }
         self.whole(&config.player_id).map_err(RestoreError::Invalid)
-    }
-
-    fn is_of_other_ground(&self, config: &EngineConfig, area_map: &AreaMap) -> bool {
-        self.geometry != geometry_fingerprint(config.nav.as_deref(), area_map, &config.shelters)
     }
 
     fn whole(&self, player_id: &ActorId) -> Result<(), String> {

@@ -93,12 +93,10 @@ stalls that stand elsewhere than in the level city, as in
 `src/city/terrain_trial/stalls.rs`, and `MOVED_FROM` what else of the Wickmarket does.
 No link leads through a house in `ROOMS`.
 
-**New streets shut out the saves unless you let them in.** A save tells what ground it was
-made on, in one number. The two of today, a city each, are in the test
-`navigation_the_saves_of_both_cities_still_load`. When you bake, see that they are in
-`EARLIER` in `crates/cathedral-sim/src/checkpoint.rs`, and put the new ones in the test. A
-save from before is then loaded, and whoever stands in something new is put beside it. That
-is all it does. It moves no place, home, stall or post, so if the bake has moved one, stop.
+**New streets shut out every save from before.** A save tells what ground it was made on, in
+one number, and the game refuses any other. The two of today, a city each, are in the test
+`navigation_the_saves_of_both_cities_still_load`, and the one of the level city also in
+`a_save_from_before_there_were_two_cities_still_fits`. When you bake, put the new ones there.
 
 ## After a change
 
