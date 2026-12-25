@@ -24,6 +24,9 @@
     forward_io::{VertexOutput, FragmentOutput},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
+#ifdef VISIBILITY_RANGE_DITHER
+#import bevy_pbr::pbr_functions::visibility_range_dither
+#endif
 #endif
 
 struct Walls {
@@ -175,6 +178,9 @@ fn fragment(
 #ifdef PREPASS_PIPELINE
     let out = deferred_output(in, pbr_input);
 #else
+#ifdef VISIBILITY_RANGE_DITHER
+    visibility_range_dither(in.position, in.visibility_range_dither);
+#endif
 #ifdef BINDLESS
     mine = wall_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
     walls = all_walls[mine.walls];

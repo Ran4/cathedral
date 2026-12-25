@@ -638,6 +638,9 @@ city tells only what it needs of its corners, so that the renderer has more sets
 `CATHEDRAL_PERF` a line `[sets]` in the log says every fifth second how many there are),
 `CATHEDRAL_OWN_CLOTHES=1` (the same for what people wear: each of the sixteen materials of their
 clothes and hats has a bind group of its own. The line `[figures]` in the log says which it is),
+`CATHEDRAL_FINE_EVERYWHERE=1` (for measuring only: no mesh of the city has a simple shape from 120 m on,
+`src/city/afar.rs`; `=2` takes back only what came last, the ground in larger pieces and what the
+builders of the houses say is small. The line `[afar]` in the log says how many have one, and which it is),
 `CATHEDRAL_ALL_TANGENTS=1` (for measuring only, and nothing looks different: the meshes of the
 places keep their tangents also where no relief asks for them. The line `[tangents]` in the log is
 missing then),
