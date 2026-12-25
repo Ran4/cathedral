@@ -2,8 +2,11 @@ use super::*;
 use crate::{
     city::{building_verticals, create_materials},
     controller::WALK_BAND_HI,
+    materials::rows_over,
 };
-use bevy::{camera::visibility::VisibilityRange, math::vec2};
+use bevy::{
+    camera::visibility::VisibilityRange, math::vec2, render::render_resource::BindlessResourceType,
+};
 use cathedral_sim::NavData;
 
 const NETS: [(&str, &str, &[u8]); 2] = [
@@ -418,6 +421,9 @@ fn whoever_stands_in_the_lane_sees_all_of_it() {
 /// The weather changes the plain stone, and what is drawn over it follows.
 #[test]
 fn the_flags_mirror_what_the_weather_says() {
+    // All that is drawn so lies in one group, with one number of its own.
+    assert_eq!(rows_over::<Shaded>(), [BindlessResourceType::DataBuffer]);
+
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()

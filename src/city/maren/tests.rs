@@ -33,11 +33,12 @@ fn in_both(check: impl Fn(&str, &dyn Fn(Vec2) -> f32, f32)) {
     check("terraces", &|at| view.ground(at) - floor, base);
 }
 
-fn batches(b: &Batches) -> [(&'static str, &MeshData); 12] {
+fn batches(b: &Batches) -> [(&'static str, &MeshData); 13] {
     [
         ("wall", &b.wall.mesh),
         ("stone", &b.stone.mesh),
         ("blocks", &b.blocks.mesh),
+        ("path", &b.path.mesh),
         ("rubble", &b.rubble.mesh),
         ("lime", &b.lime.mesh),
         ("wood", &b.wood.mesh),
@@ -388,6 +389,10 @@ fn whoever_stands_at_the_gate_sees_all_of_it() {
     assert_eq!(fading, 2);
     for part in ["walls", "blocks", "tiles", "turf", "ironwork", "grass"] {
         assert!(names.contains(&format!("Saint Maren's {part}")), "{part}");
+    }
+    // Or the grass by the wall would be black at noon again.
+    for (batch, _) in LIFTED {
+        assert!(names.iter().any(|name| name == batch), "{batch}");
     }
     assert!(names.contains(&"Maren Smallvoice".to_owned()));
 }

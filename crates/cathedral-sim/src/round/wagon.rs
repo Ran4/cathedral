@@ -2,7 +2,7 @@
 //! merchant who leads them, and the game draws the rest along his walk
 //! (`src/smart_actors/road_carts/team.rs`), so people used to go straight through. Here is
 //! where the two are. Whoever walks goes round a wagon that stands. One that drives they let
-//! by: beside its way they wait, and in it they step aside
+//! by: beside its way they wait, and in it they step aside. For the player the team waits
 //! (`features/folk_gar_ur_vagen_for_vagnar.md`).
 //!
 //! `World::step_movement` asks, for those who walk near one. A day without a wagon costs
@@ -50,6 +50,13 @@ const BESIDE_M: f64 = 0.35;
 const BACK_M: f64 = 0.5;
 /// Somebody who walks before him and the same way keeps ahead of him, from here on.
 const LEADS_M: f64 = 1.5;
+/// The player goes where they like, so it is the team that stops, for so long. They are in
+/// its way when they are so near to the walk before the wagon: half of the wagon, and
+/// themselves. The merchant has come up to somebody at two metres, so it has to be less.
+const WAITS_SECONDS: f64 = 10.0;
+const PLAYER_M: f64 = 1.5;
+/// The wagon begins so far behind him.
+const FRONT_M: f64 = PARTS[1].0 - PARTS[1].2[0];
 
 /// The walk that the wagon follows, its merchant's, the newest point first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -57,6 +64,14 @@ pub(super) struct Wagon {
     walk: VecDeque<Vec3>,
     /// For how long he has not moved, up to [`STANDS_SECONDS`].
     still: f64,
+    /// For how long the player has been in its way, up to [`WAITS_SECONDS`]. A save has it
+    /// only while they are.
+    #[serde(default, skip_serializing_if = "is_free")]
+    held: f64,
+}
+
+fn is_free(held: &f64) -> bool {
+    *held == 0.0
 }
 
 impl Wagon {
@@ -67,6 +82,7 @@ impl Wagon {
         Self {
             walk: [at, at + back * KEPT_M].into(),
             still: STANDS_SECONDS,
+            held: 0.0,
         }
     }
 
@@ -90,6 +106,29 @@ impl Wagon {
             }
             self.walk.truncate(kept);
         }
+    }
+
+    /// Count for how long `player` has been in its way. There is none of them to wait for
+    /// while the merchant stands.
+    fn wait_for(&mut self, player: Option<Vec3>, dt: f64) {
+        let stops = |at: Vec3| {
+            let mut way = vec![self.walk[0]];
+            let rest = self.walk.iter().skip(1).copied();
+            way.extend(along(self.walk[0], rest, FRONT_M));
+            let on_foot = (at.y - WALK_Y).abs() <= 1.0;
+            on_foot && nearest(&way, Vec3 { y: WALK_Y, ..at }).0 < PLAYER_M
+        };
+        self.held = if player.is_some_and(stops) {
+            (self.held + dt).min(WAITS_SECONDS)
+        } else {
+            0.0
+        };
+    }
+
+    /// Whether it waits for the player. When it has waited long enough it goes on, whether
+    /// they are gone or not, so that no wagon is ever shut in.
+    fn waits(&self) -> bool {
+        self.held > 0.0 && self.held < WAITS_SECONDS
     }
 
     /// The walk as the game is told of it: a point for every metre or so.
@@ -205,8 +244,17 @@ impl Round {
         wagons.collect()
     }
 
-    /// Every wagon comes after its merchant, who has had `dt` seconds to walk.
-    pub(crate) fn pull_wagons(&mut self, world: &World, dt: f64) {
+    /// Whether `id` belongs to a team that waits for the player to get out of its way.
+    pub(crate) fn waits_for_player(&self, id: &ActorId) -> bool {
+        self.road_parties.values().any(|party| {
+            let waits = party.wagon.as_ref().is_some_and(Wagon::waits);
+            waits && party.members.contains(id)
+        })
+    }
+
+    /// Every wagon comes after its merchant, who has had `dt` seconds to walk. `player` is
+    /// where the player is.
+    pub(crate) fn pull_wagons(&mut self, world: &World, player: Option<Vec3>, dt: f64) {
         for party in self.road_parties.values_mut() {
             let seen = road_cart_is_visible(party, world);
             let merchant = world.characters.get(&party.leader).filter(|_| seen);
@@ -216,7 +264,10 @@ impl Round {
             };
             let (at, yaw) = (merchant.position_m(), merchant.facing_yaw());
             match &mut party.wagon {
-                Some(wagon) => wagon.follow(at, yaw, dt),
+                Some(wagon) => {
+                    wagon.follow(at, yaw, dt);
+                    wagon.wait_for(player.filter(|_| merchant.is_walking()), dt);
+                }
                 wagon => *wagon = Some(Wagon::new(at, yaw)),
             }
         }
