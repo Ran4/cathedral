@@ -1,4 +1,4 @@
-Status: Pågår 2026-12-25 · wickmarket, gren `vertical/t10-hungry-ox` · orkestratorn har sagt ja till förhandsbilden. Koden är skriven och levererad till 46. Inte byggd, inte sedd i spelet och inte mätt.
+Status: Pågår 2026-12-25 · wickmarket, gren `vertical/t10-hungry-ox` · orkestratorn har sagt ja till förhandsbilden. Gästrummet finns i develop sedan 46, sett i spelet och mätt. Gästerna kommer när gångvägarna bakas om.
 
 # M8B · The Hungry Ox, gästrummet
 

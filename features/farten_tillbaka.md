@@ -42,23 +42,27 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
    vinsten. Kvar till stadens vanliga material: 0,45 till 0,8 ms.
 3. **Långhuset, i develop (45):** solens och lampornas skuggor ritar inte det som ingen ser inifrån, −1,33 ms.
    **Skrivet till 46:** samma hörnlayout i alla nät, så att varje skugga behöver hälften så många satser.
-4. **Regnet.** Med 1 000 extra på Wickmarket tar en bildruta 19 ms i regn mot 12 i torrt väder, lika i 44 och 45. Simuleringens
-   runda går från 4 till 20–26 ms medan alla söker skydd, och själva ritandet kostar 6–7 ms till.
+4. **Regnet, i develop (46):** på Wickmarket 20,0 → 13,9 ms, 0,4 över torrt väder. Alla utan tak sökte en väg genom hela staden till
+   alla skydd, om och om igen. Nu prövas bara de som ligger nära nog. En dimma som bara fanns i beställt regn är också borta.
+   **Hörnlayouten, klädernas bindning och tangenterna, i develop (46):** 0,17–0,25 ms tillsammans, mycket mindre än väntat.
+   **Hörnen på håll, skrivet till 47:** Wickmarket ritar 853 000 fler trianglar per pass än i 38, nästan alla från nya platser bortom
+   120 m. Därefter fönsterkarmar, luckor, räcken, korsvirke och mark på håll, som är lika i 38.
 5. **Starten.**
 6. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
 
 **Tills orsaken är känd: inga nya materialsorter.** En ny plats använder dem som finns.
 
-## Läget 2026-12-25 11:45, bygge 45 mot 38, mätt i samma jobb
+## Läget 2026-12-25 13:51, mätt i samma jobb, fyra varv av varje
 
-| Plats | 38 | 44 | 45 |
+| Plats, ms | 38 | 45 | 46 |
 |---|---|---|---|
-| Wickmarket | 10,2 | 12,5 | 12,3 |
-| The Cut | 10,1 | 11,5 | 11,0 |
-| Långhuset | 14,1 | 15,7 | 11,9 |
+| Wickmarket | 11,2 | 13,8 | 13,5 |
+| Wickmarket i beställt regn | 17,2 | 20,0 | 13,9 |
+| The Cut | 10,2 | 12,2 | 11,8 |
+| Långhuset | 15,6 | 13,3 | 12,9 |
 
-Två till tre lugna varv per tal, med en webbläsare på grafikkortet. Långhuset är snabbare än i 38. The Cut har 0,9 ms kvar och
-Wickmarket omkring 2. Att bygga spelet utan mellanfiler ger ingen fart, det är prövat.
+Med en webbläsare på grafikkortet. Jämför bara tal inom samma jobb. Långhuset är snabbare än i 38. The Cut har 1,6 ms kvar och
+Wickmarket 2,3. Att bygga spelet utan mellanfiler ger ingen fart, det är prövat.
 
 ## Klart när
 

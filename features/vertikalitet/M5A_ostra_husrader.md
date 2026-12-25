@@ -1,4 +1,4 @@
-Status: Pågår 2026-12-25 på `vertical/t10-ostrader` (tally). Förhandsbild före kod. Utkastet från 2026-12-19 står kvar längre ner.
+Status: 2026-12-25 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Övriga gator är inte påbörjade. Utkastet från 2026-12-19 står kvar längre ner.
 
 # M5A · Från bostadsrad till öppen verkstadsgata
 
