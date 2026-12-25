@@ -13,19 +13,24 @@ const GUESTS: usize = 10;
 /// Those of the house who sit there and have no bed anywhere.
 const BEDLESS: [&str; 5] = ["p00ak", "p00al", "p00am", "p00an", "p00ao"];
 
+/// How far a place is along the front of the house, and into it.
+fn own(x: f64, z: f64) -> [f64; 2] {
+    let [corner, along, into] = HOUSE;
+    let from = [x - corner[0], z - corner[1]];
+    [along, into].map(|way| from[0] * way[0] + from[1] * way[1])
+}
+
 fn opened() -> Arc<NavData> {
     let world = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/world");
     let json = std::fs::read_to_string(world.join("navigation.json")).unwrap();
     let mut bits = std::fs::read(world.join("navigation.bin")).unwrap();
     let grid = assets().nav.grid();
-    let [corner, along, into] = HOUSE;
     for row in 0..grid.h {
         for col in 0..grid.w {
             let (x, z) = grid.centre(row, col);
-            let from = [x - corner[0], z - corner[1]];
-            let own = [along, into].map(|way| from[0] * way[0] + from[1] * way[1]);
+            let [along, into] = own(x, z);
             // From behind the passage out through the bays to the lane.
-            if (9.0..19.4).contains(&own[0]) && (18.5..28.6).contains(&own[1]) {
+            if (9.0..19.4).contains(&along) && (18.5..28.6).contains(&into) {
                 let bit = row * grid.w + col;
                 bits[bit / 8] |= 0x80 >> (bit % 8);
             }
@@ -221,12 +226,15 @@ fn the_ox_fills_in_the_evening_and_empties_at_night() {
         assert_eq!(sitters(city), seated, "at {:.0} s", city.now);
         city.position_of(last.as_str()).distance(LANE) < 7.0
     });
-    // Nor does the rain. The house is a roof over them.
-    for poll in 0..150 {
-        a.step(match poll {
-            50 => vec![weather(WeatherKind::Rain)],
-            _ => Vec::new(),
-        });
+    for _ in 0..50 {
+        a.step(Vec::new());
+    }
+    let at = a.position_of(last.as_str());
+    assert!(own(at.x, at.z)[1] > 27.55, "{at:?} is in the room");
+    // The rain puts nobody out either. The house is a roof over them.
+    a.step(vec![weather(WeatherKind::Rain)]);
+    for _ in 0..100 {
+        a.step(Vec::new());
         assert_eq!(sitters(&a), seated, "at {:.0} s", a.now);
     }
 

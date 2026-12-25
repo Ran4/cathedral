@@ -9085,10 +9085,11 @@ fn decide_with_clock(
         && !world.shelters.waiting_cover(position)
         && nav.rooms().space_of(position).is_none()
         && !ox_room::inside(position)
-        // The church is a roof too, for whoever is on the way there.
+        // The church is a roof too, for whoever is on the way there, and so is the Hungry Ox.
         && !round.is_called_in(id, time)
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
+        && !round.is_called_to_the_ox(world, nav, id, time)
         && let Some(intent) =
             choose_weather_shelter(round, world, nav, id, position, office, release_threshold)
     {

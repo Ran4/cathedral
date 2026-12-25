@@ -165,6 +165,10 @@ fn is_open(nav: &NavData) -> bool {
     nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z)
 }
 
+fn can_stand(nav: &NavData, spot: &Spot) -> bool {
+    nav.segment_walkable_exact(spot.at, spot.at)
+}
+
 /// In the room, which is a roof over whoever is there.
 pub(super) fn inside(at: Vec3) -> bool {
     let [corner, along, into] = HOUSE;
@@ -193,9 +197,21 @@ impl Round {
         if !comes || sells {
             return None;
         }
-        let spot = of_the_house(id).or_else(|| self.free_seat(world, id))?;
-        nav.segment_walkable_exact(spot.at, spot.at)
-            .then_some(spot.at)
+        let spot = of_the_house(id).or_else(|| self.free_seat(world, nav, id))?;
+        can_stand(nav, &spot).then_some(spot.at)
+    }
+
+    /// Whether the round has a place in the room for `id` now, which is under a roof as well.
+    pub(super) fn is_called_to_the_ox(
+        &self,
+        world: &World,
+        nav: &NavData,
+        id: &ActorId,
+        time: WorldTime,
+    ) -> bool {
+        let person = self.people.get(id);
+        let leg = person.and_then(|person| round_leg(person, time));
+        leg.is_some_and(|leg| self.ox_place(world, nav, id, leg.at).is_some())
     }
 
     /// Whoever stands still at each of the free seats. Of two at one seat it is the one who has
@@ -213,7 +229,8 @@ impl Round {
             }
             for (guest, k) in guests.iter_mut().zip(FREE) {
                 let spot = SEATS[k];
-                let turned = |id| (world.characters[id].facing_yaw() - spot.yaw()).cos() > 0.999;
+                let turned =
+                    |id: &ActorId| (world.characters[id].facing_yaw() - spot.yaw()).cos() > 0.999;
                 if spot.at.distance(at) <= seated::AT_SEAT
                     && guest.is_none_or(|first| turned(id) && !turned(first))
                 {
@@ -225,7 +242,7 @@ impl Round {
     }
 
     /// The seat that a guest has, or else the next that nobody is at or on the way to.
-    fn free_seat(&self, world: &World, id: &ActorId) -> Option<Spot> {
+    fn free_seat(&self, world: &World, nav: &NavData, id: &ActorId) -> Option<Spot> {
         const NEAR_M: f64 = 10.0;
         const ELBOW_ROOM_M: f64 = 0.5;
         if world.characters[id].position_m().distance(LANE) > NEAR_M {
@@ -242,7 +259,9 @@ impl Round {
             end.copied().unwrap_or(who.position_m())
         });
         let taken: Vec<Vec3> = taken.filter(|at| inside(*at)).collect();
-        let free = |spot: &Spot| taken.iter().all(|at| at.distance(spot.at) > ELBOW_ROOM_M);
+        let free = |spot: &Spot| {
+            can_stand(nav, spot) && taken.iter().all(|at| at.distance(spot.at) > ELBOW_ROOM_M)
+        };
         FREE.iter().map(|&k| SEATS[k]).find(free)
     }
 
