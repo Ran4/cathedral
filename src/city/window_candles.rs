@@ -2,7 +2,7 @@
 //! clock. No door, puppet, weather input or saved state belongs to this layer.
 
 use super::{
-    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, cut_fronts,
+    BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, fronts,
     stable_hash,
 };
 use crate::{
@@ -77,7 +77,7 @@ impl Layout {
             let floor = ((at.y - base_y) / BUILDING_FLOOR_HEIGHT).floor() as i32;
             // One who walks along the Cut sees its fronts from the side, and least of all their
             // lowest row. So there the storeys above are lit as well.
-            let front = floor >= 1 && cut_fronts::over_the_street(&building.id, at.xz());
+            let front = floor >= 1 && fronts::over_the_street(&building.id, at.xz());
             if floor < 0 || (floor > 1 && !front) {
                 continue;
             }
@@ -242,9 +242,9 @@ impl Layout {
         let rooms = households.iter().flat_map(|home| &home.rooms);
         let burning: HashSet<usize> = rooms.filter_map(|bay| bay.downstairs).collect();
         let mut clerks = Vec::new();
-        for row in cut_fronts::rows() {
+        for row in fronts::rows() {
             let mut dark = 0;
-            for house in row.into_iter().rev() {
+            for &house in row.iter().rev() {
                 let bays = self.buildings.get(house).into_iter().flatten();
                 let front: Vec<_> = bays.filter(|bay| bay.front).copied().collect();
                 let mut candles = front.iter().filter_map(|bay| bay.downstairs);
@@ -252,7 +252,7 @@ impl Layout {
                     dark = 0;
                     continue;
                 }
-                dark += cut_fronts::gables(house);
+                dark += fronts::gables(house);
                 if dark < DARK_GABLES || front.is_empty() {
                     continue;
                 }

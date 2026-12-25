@@ -405,6 +405,12 @@ fn a_crowd_walks_about(bodies: usize) {
             if over < lowest.0 {
                 lowest = (over, at);
             }
+            // The passage of the Hungry Ox has a floor of its own, up to 0.37 m under the land.
+            let deepest = if crate::city::hungry_ox::within(at.with_y(1.5)) {
+                deepest.min(-0.42)
+            } else {
+                deepest
+            };
             if over < deepest {
                 lost.push(at);
             }

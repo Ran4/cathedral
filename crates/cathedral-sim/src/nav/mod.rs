@@ -791,6 +791,20 @@ impl NavData {
         goal: usize,
         avoid: &[usize],
     ) -> Option<Route> {
+        self.search(start, goal, avoid, f64::INFINITY)
+    }
+
+    /// [`route_nodes`], given up as soon as every way left is longer than `limit_m`. A goal
+    /// that is farther off as the crow flies costs next to nothing.
+    ///
+    /// [`route_nodes`]: NavData::route_nodes
+    pub fn route_nodes_within(&self, start: usize, goal: usize, limit_m: f64) -> Option<Route> {
+        // The sum over a route can come out a hair longer than it did on the way there.
+        let route = self.search(start, goal, &[], limit_m + 1e-6)?;
+        (route.length_m <= limit_m).then_some(route)
+    }
+
+    fn search(&self, start: usize, goal: usize, avoid: &[usize], limit_m: f64) -> Option<Route> {
         if start >= self.nodes.len() || goal >= self.nodes.len() {
             return None;
         }
@@ -819,8 +833,12 @@ impl NavData {
                 cost: heuristic(start),
                 node: start,
             });
-            while let Some(HeapEntry { node, .. }) = scratch.heap.pop() {
+            while let Some(HeapEntry { cost, node }) = scratch.heap.pop() {
                 opened += 1;
+                // No way through any node that is left is shorter than this.
+                if cost > limit_m {
+                    return None;
+                }
                 if node == goal {
                     let mut path = vec![goal];
                     let mut cur = goal;

@@ -9,9 +9,9 @@ use super::{
     yard_stairs::{Flight, POSTS, POSTS_OUT, RISE, STRINGER, plan_yard_stairs},
 };
 use crate::city::{
-    FacadeOpening, OpeningKind, building_verticals, door_edges, home_doors::tests::NAV, maren,
-    plan, plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared, sluice,
-    stable_hash, terrain_trial::View,
+    FacadeOpening, OpeningKind, building_verticals, door_edges, fronts, home_doors::tests::NAV,
+    maren, plan, plan_facade_openings, point_in_polygon, polygon_center, segment_distance_squared,
+    sluice, stable_hash, terrain_trial::View,
 };
 use bevy::prelude::*;
 use cathedral_sim::terrain::{Profile, walls};
@@ -102,6 +102,67 @@ fn the_level_city_keeps_its_galleries_as_they_were() {
                 close(piece.along[0], a - past) && close(piece.along[1], b + past),
                 "{piece:?}"
             );
+        }
+    }
+}
+
+/// Where the walls of a gallery are made with the fronts beside it, they fill the same boxes as
+/// those of the city: as long, as thick, and between the same heights at every place.
+#[test]
+fn a_gallery_between_two_fronts_has_walls_of_the_same_size() {
+    let plan = plan::load();
+    for view in [None, Some(View::terraces())] {
+        let lift = |id: &str| view.as_ref().map_or(0.0, |view| view.town_lift(id));
+        let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
+        let galleries = standing(&plan, &ground, &lift);
+        let dressed = galleries.iter().filter(|g| fronts::walls_the_way(g.homes));
+        assert_eq!(dressed.count(), 2);
+        let ways = fronts::ways(view.as_ref());
+        assert_eq!(ways.len(), 2);
+        for (homes, corners) in ways {
+            let mut between = galleries.iter();
+            let gallery = between.find(|g| g.homes.iter().all(|home| homes.contains(home)));
+            let gallery = gallery.expect("a gallery between them");
+            let pieces = gallery.deck(&lift).pieces();
+            let limits = |piece: &Piece, at: f32| {
+                let [from, to] = piece.along;
+                piece.y.map(|y| y + piece.climb * (at - from) / (to - from))
+            };
+            let hood = pieces
+                .iter()
+                .find(|piece| piece.part == Part::Roof)
+                .unwrap();
+            let walls: Vec<_> = pieces.iter().filter(|p| p.part == Part::Parapet).collect();
+            assert_eq!(walls.len(), 2);
+            // What is left between a box and what fills it: at the foot, at the head, and on the
+            // side of the street.
+            for wall in walls {
+                let mut left = [f32::MAX; 3];
+                for at in &corners {
+                    let from = at.xz() - gallery.shifted;
+                    let along = from.dot(gallery.across);
+                    let out = from.dot(gallery.street_dir) - wall.out;
+                    if out.abs() > 1.0 {
+                        continue;
+                    }
+                    assert!(out.abs() < wall.depth * 0.5 + 0.01, "{homes:?} {out}");
+                    assert!(
+                        (wall.along[0]..=wall.along[1]).contains(&along),
+                        "{homes:?}"
+                    );
+                    let [low, high] = limits(wall, along);
+                    let [under, _] = limits(hood, along);
+                    // The posts go on up to the hood.
+                    assert!((low - 0.01..under + 0.01).contains(&at.y), "{homes:?} {at}");
+                    left[0] = left[0].min((at.y - low).abs());
+                    left[1] = left[1].min((at.y - high).abs());
+                    left[2] = left[2].min(wall.depth * 0.5 - out * wall.out.signum());
+                }
+                assert!(
+                    left.iter().all(|left| left.abs() < 0.02),
+                    "{homes:?} {left:?}"
+                );
+            }
         }
     }
 }

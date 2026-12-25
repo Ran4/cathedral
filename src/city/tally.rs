@@ -216,7 +216,7 @@ fn burn(
 }
 
 /// The surfaces that the city has nowhere else. The rain changes the first three.
-/// `cut_fronts` is built of the same.
+/// `fronts` is built of the same.
 pub(super) struct Stuff {
     pub oak: Handle<StandardMaterial>,
     pub tile: Handle<StandardMaterial>,

@@ -27,9 +27,10 @@ class Carpenter:
     def brace(self, s, a, b, wide=0.16, deep=0.13, base=OLD, d=0.0):
         self.k.beam(s.at(*a, d), s.at(*b, d), wide, deep, base, up=s.out, chip=0.01, spread=0.16, ends=False)
 
-    def framed(self, s, u, y, windows=(), step=1.05, mid=None, braces=(), base=OLD, lime=LIME, seed=21, sill=True, plate=True):
+    def framed(self, s, u, y, windows=(), step=1.05, mid=None, braces=(), base=OLD, lime=LIME, seed=21, sill=True, plate=True, joined=False):
         """A wall of oak and plaster. A window is (middle, foot, width, height, kind). `mid` is the height
-        of a rail and `braces` are (u0, y0, u1, y1)."""
+        of a rail and `braces` are (u0, y0, u1, y1). With `joined` windows beside each other have one sill and
+        one lintel."""
         k = self.k
         holes = [(c - w / 2, c + w / 2, f, f + h) for c, f, w, h, _ in windows]
         self.mason.wall(k.plaster, s, u, y, holes, self.grid, d=-0.055, base=lime, top=y[1], seed=seed, shift=(seed * 0.37 % 1, seed * 0.61 % 1))
@@ -59,6 +60,10 @@ class Carpenter:
                     self.stud(s, v, (y[0] + 0.2, c - 0.08), 0.14, 0.14, base)
                 if y[1] - d > 0.4:
                     self.stud(s, v, (d + 0.08, y[1] - 0.16), 0.14, 0.14, base)
+            if joined and any(e[1] < a < e[1] + 0.3 and e[2:] == (c, d) for e in holes):
+                continue
+            while joined and any(b < e[0] < b + 0.3 and e[2:] == (c, d) for e in holes):
+                b = min(e[1] for e in holes if b < e[0] < b + 0.3 and e[2:] == (c, d))
             self.rail(s, (a - 0.14, b + 0.14), c - 0.07, 0.15, 0.24, base, 0.03)
             self.rail(s, (a - 0.10, b + 0.10), d + 0.07, 0.15, 0.20, base, 0.015)
         if mid is not None:
@@ -226,7 +231,7 @@ class Carpenter:
             m.face([q[0], q[1], q[1] - up * 0.05, q[0] - up * 0.05], -rise, [(-w, 0), (w, 0), (w, 0.05), (-w, 0.05)], tones=[0.6] * 4)
         return grid
 
-    def ridge(self, a, b, r=0.19, base=(0.95, 0.90, 0.86), sag=0.08):
+    def ridge(self, a, b, r=0.19, base=(0.95, 0.90, 0.86), sag=0.08, piece=(0.36, 0.43), sides=5):
         """Half round tiles over a ridge or a hip."""
         k = self.k
         m = k.tile
@@ -239,13 +244,13 @@ class Carpenter:
         level = abs(axis[1]) < 0.1
         dip = lambda t: UP * (sag * sin(pi * t / long) if level else 0.0)
         while at < long - 0.05:
-            to = min(at + k.r.uniform(0.36, 0.43), long)
+            to = min(at + k.r.uniform(*piece), long)
             k.tint(m, base, 0.18)
-            turn = np.linspace(0.02, pi - 0.02, 6)
+            turn = np.linspace(0.02, pi - 0.02, sides + 1)
             # They sit down over the edge, so that no sky is seen under them.
             p = [a + axis * at - dip(at) + side * r * 1.06 * cos(t) + up * r * (1.36 * sin(t) - 0.96) for t in turn]
             q = [a + axis * (to + 0.03) - dip(to) + side * r * 0.92 * cos(t) + up * r * (1.24 * sin(t) - 0.92) for t in turn]
-            for i in range(5):
+            for i in range(sides):
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
                             [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)],
                             [side * cos(turn[j]) + up * sin(turn[j]) for j in (i, i + 1, i + 1, i)])

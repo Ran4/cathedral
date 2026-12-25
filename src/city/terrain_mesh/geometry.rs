@@ -7,7 +7,7 @@ use super::{
     FinishMaterial as Mat, FinishPlan, GroupStats, MeshData, MeshFault, MeshStats, PatchFinish,
     TerrainMesh, TopOwner, sides,
 };
-use crate::materials::FLOOR_TEXTURE_SPAN_METERS;
+use crate::materials::{FLOOR_TEXTURE_SPAN_METERS, one_layout};
 
 type Groups = BTreeMap<Mat, MeshData>;
 
@@ -206,7 +206,7 @@ pub(super) fn vertex(
 fn measure(mesh: &MeshData) -> GroupStats {
     let vertices = mesh.positions.len();
     let indices = mesh.indices.len();
-    let colour = mesh.colors.iter().any(|c| *c != [1.; 4]);
+    let colour = one_layout() || mesh.colors.iter().any(|c| *c != [1.; 4]);
     let mesh_bytes = (32 + 16 * usize::from(colour)) * vertices + 4 * indices;
     let buffer_bytes = (mesh.positions.capacity() + mesh.normals.capacity())
         * size_of::<[f32; 3]>()

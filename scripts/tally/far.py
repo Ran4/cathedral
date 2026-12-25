@@ -1,0 +1,186 @@
+"""The same fronts as one sees them from far away: plain faces where the near ones have timbers with round
+edges, and nothing thinner than a hand. `fronts.py` makes both from the same houses.
+
+What is small has no material of its own here. `fold` lays it into the plain dark one, whose colour is
+in its corners.
+"""
+from math import cos, pi, sin
+
+import numpy as np
+
+from kit import UP, Kit, vec
+
+# The plain material (`tally::Stuff::dark`), and what the others look like on average: the tint of each
+# times its picture.
+DARK = vec(0.08, 0.07, 0.06)
+ALBEDO = dict(
+    clay=vec(0.0569, 0.0513, 0.0408), iron=vec(0.0045, 0.0049, 0.0049), rope=vec(0.384, 0.340, 0.234),
+    sack=vec(0.332, 0.301, 0.257), cloth=vec(0.364, 0.250, 0.103), cut=vec(0.353, 0.308, 0.2325),
+)
+# The largest colour that a corner can have (`pack.py`).
+BRIGHT = 4.0
+
+
+def plain(name, colour):
+    """A colour of another material, as one for the plain one."""
+    return np.minimum(np.asarray(colour, float) * ALBEDO[name] / DARK, BRIGHT)
+
+
+def fold(k, names):
+    """Lay the meshes of these materials into the plain dark one."""
+    dark = k.batches["dark"]
+    for name in names:
+        b = k.batches[name]
+        first = len(dark.p)
+        dark.p += b.p
+        dark.s += b.s
+        dark.n += b.n
+        dark.uv += b.uv
+        dark.c += [plain(name, colour[:3]) for colour in b.c]
+        dark.i += [(p + first, q + first, r + first) for p, q, r in b.i]
+        dark.moved |= b.moved
+        b.p, b.s, b.n, b.uv, b.c, b.i = [], [], [], [], [], []
+
+
+def flat(m, s, u, y, d, tone, long=1):
+    """An upright piece that looks out to the street."""
+    m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
+    m.quad(s.at(u[0], y[0], d), s.at(u[1], y[0], d), s.at(u[1], y[1], d), s.at(u[0], y[1], d), normal=s.out, long=long)
+
+
+def under(m, s, u, y, d, tone):
+    """The underside of what goes out over the street."""
+    m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
+    m.quad(s.at(u[0], y, d[0]), s.at(u[1], y, d[0]), s.at(u[1], y, d[1]), s.at(u[0], y, d[1]), normal=-UP)
+
+
+def side(m, s, u, y, d, way, tone):
+    """An end of it, that looks along the street."""
+    m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
+    m.quad(s.at(u, y[0], d[0]), s.at(u, y[0], d[1]), s.at(u, y[1], d[1]), s.at(u, y[1], d[0]), normal=s.along * way)
+
+
+def tiles(m, a, b, c, d, tone):
+    m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
+    way = np.cross(b - a, d - a)
+    m.quad(a, b, c, d, normal=way if way[1] > 0 else -way)
+
+
+def front(h):
+    """All that the house carries out, but for what stands on the ground."""
+    k, s = Kit(1), h.side
+    for n, p in enumerate(h.parts):
+        other = h.parts[1 - n] if len(h.parts) > 1 else None
+        wood = p.oak * 0.8
+        for storey in sorted(p.outs):
+            out, before = p.outs[storey], p.outs.get(storey - 1, 0.0)
+            foot = p.feet[storey]
+            head = p.feet[storey + 1] + 0.1 if storey + 1 in p.outs else h.eave
+            boards = p.boarded[storey]
+            flat(k.oak if boards else k.plaster, s, (p.a, p.b), (foot, head), out - 0.09, p.oak * 0.75 if boards else p.lime * 0.85)
+            flat(k.oak, s, (p.a, p.b), (foot, foot + 0.34), out + 0.03, wood, 0)
+            flat(k.oak, s, (p.a, p.b), (head - 0.2, head), out, wood, 0)
+            if out - before > 0.05:
+                under(k.oak, s, (p.a, p.b), foot, (before, out + 0.03), wood * 0.4)
+            panes = [(u, w, f, t) for u, f, w, t, d, _ in h.panes if p.a < u < p.b and foot < f < head and abs(d - (out - 0.065)) < 0.02]
+            for u, w, f, t in panes:
+                flat(k.oak, s, (u - w / 2 - 0.13, u + w / 2 + 0.13), (f - 0.14, f + t + 0.12), out - 0.08, wood)
+            posts = [p.a + 0.1, p.b - 0.1]
+            for u in np.linspace(p.a + 0.1, p.b - 0.1, max(2, round(p.wide / 1.5)) + 1)[1:-1]:
+                if not boards and all(abs(u - v) > w / 2 + 0.2 for v, w, *_ in panes):
+                    posts.append(u)
+            for u in posts:
+                flat(k.oak, s, (u - 0.09, u + 0.09), (foot + 0.3, head - 0.1), out - 0.01, wood)
+            for e, way in ((p.a, -1), (p.b, 1)):
+                inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
+                if out - inner > 0.05:
+                    side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.75)
+                    side(k.oak, s, e + 0.01 * way, (foot, head), (out - 0.18, out + 0.03), way, wood)
+            if other is not None and p.up < other.up:
+                near = other.outs.get(storey - 1, 0.0)
+                if min(out, other.outs[storey]) - near > 0.05:
+                    side(k.oak, s, p.b if n == 0 else p.a, (foot, other.feet[storey] + 0.24), (near, min(out, other.outs[storey])), 1 if n == 0 else -1, wood * 0.6)
+        top(k, h, p, wood)
+    for c, half, deep, foot, head, out, lime, oak, tone in h.bay:
+        flat(k.oak, s, (c - half, c + half), (foot, head - 0.5), out + deep - 0.09, oak * 0.75)
+        under(k.oak, s, (c - half, c + half), foot, (out, out + deep), oak * 0.35)
+        for way in (-1, 1):
+            side(k.plaster, s, c + half * way, (foot, head - 0.5), (out, out + deep), way, lime * 0.75)
+        tiles(k.tile, *(s.at(*q) for q in ((c - half - 0.2, head - 0.6, out + deep + 0.26), (c + half + 0.2, head - 0.6, out + deep + 0.26), (c + half + 0.2, head - 0.05, out), (c - half - 0.2, head - 0.05, out))), tone)
+    for u, foot, drop, out in h.long:
+        k.beam(s.at(u, foot - drop, 0.08), s.at(u, foot, out * 0.8), 0.16, 0.18, h.parts[0].oak * 0.8, chip=0, ends=False)
+    for u, root, tip, reach, wall, low, size, tone in h.hung:
+        k.beam(s.at(u, root, wall - 0.3), s.at(u, tip, reach), 0.24, 0.30, vec(0.42, 0.42, 0.42) * tone, chip=0)
+        f = s.frame(u, low, reach - 0.25)
+        k.plain(k.dark, f, (-size[0] / 2, size[0] / 2), (0, size[1]), (-size[2] / 2, size[2] / 2), vec(0.75, 0.56, 0.36), spread=0)
+        k.plain(k.dark, f, (-0.02, 0.02), (size[1], tip - low - 0.2), (-0.02, 0.02), vec(0.6, 0.45, 0.3), skip="ud", spread=0)
+    for u, arm_y, out, near, wide, high, middle, tone in h.boards:
+        k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0, ends=False)
+        k.plain(k.dark, s.frame(u, middle, 0), (-0.035, 0.035), (-high / 2, high / 2), (near, near + wide), vec(0.75, 0.34, 0.26), skip="ud", spread=0)
+    return k
+
+
+def top(k, h, p, wood):
+    """The gable of a part of the house and its roof, or the roof with its eaves to the street."""
+    s, (kind, *roof) = h.side, p.roof
+    tone = p.tiles * 0.9
+    if kind == "none":
+        return
+    if kind == "pent":
+        a, b, low, high, back, out = roof
+        tiles(k.tile, s.at(a, low, out), s.at(b, low, out), s.at(b, high, back), s.at(a, high, back), tone)
+        flat(k.oak, s, (a, b), (low - 0.14, low), out - 0.02, wood * 0.8, 0)
+        return
+    out, peak, slope, ends, single = roof
+    half = p.wide / 2
+    if out - p.top > 0.05:
+        under(k.oak, s, (p.a, p.b), h.eave - 0.2, (p.top, out + 0.02), wood * 0.4)
+    face = k.oak if p.boarded[-1] else k.plaster
+    face.brush, face.shift = (p.oak * 0.7 if p.boarded[-1] else p.lime * 0.8), np.zeros(2)
+    face.face([s.at(p.mid - half, h.eave, out - 0.06), s.at(p.mid + half, h.eave, out - 0.06), s.at(p.mid, peak, out - 0.06)], s.out, [(-half, 0), (half, 0), (0, h.eave - peak)])
+    flat(k.oak, s, (p.a, p.b), (h.eave - 0.2, h.eave + 0.2), out + 0.015, wood, 0)
+    for t in (0.0, -0.4, 0.4):
+        flat(k.oak, s, (p.mid + half * t - 0.08, p.mid + half * t + 0.08), (h.eave + 0.2, h.eave + (peak - h.eave) * (1 - abs(t))), out - 0.01, wood)
+    near = out + 0.42
+    for way, (e, far, end) in zip((-1, 1), ends):
+        low = lambda x: h.eave - (abs(x) - (h.wide / 2 if single else half)) * slope
+        q = [s.at(p.mid + e, low(e) + 0.1, near), s.at(p.mid + end, low(end) + 0.1, far), s.at(p.mid, peak + 0.1, far), s.at(p.mid, peak + 0.1, near)]
+        tiles(k.tile, *q, tone)
+        # The boards under its edge, that one sees from the street, and the edge itself.
+        k.oak.brush, k.oak.shift = wood * 0.45, np.zeros(2)
+        down = UP * 0.12
+        k.oak.quad(q[0] - down, s.at(p.mid + e, low(e), out), s.at(p.mid, peak, out), q[3] - down, normal=s.way(way * slope, -1, 0))
+        k.oak.brush = wood
+        k.oak.quad(q[0] - UP * 0.2, q[0], q[3], q[3] - UP * 0.2, normal=s.out)
+
+
+def below(h, city, great):
+    """The gates, the stalls and the awnings, on the ground of a city."""
+    k, s = Kit(1), h.side
+    wood = vec(0.30, 0.25, 0.19)
+    if h.under["door"]:
+        for way in (-1, 1):
+            flat(k.dark, s, sorted((way * 0.71, way * 1.02)), (-0.1, 2.95), 0.11, plain("cut", (0.8, 0.67, 0.5)))
+        flat(k.dark, s, (-0.71, 0.71), (2.66, 3.0), 0.14, plain("cut", (0.8, 0.67, 0.5)))
+    for u, w, kind in h.openings:
+        ground = min(h.foot(u - w, city), h.foot(u + w, city)) - 0.04
+        if kind == "stall":
+            flat(k.dark, s, (u - w, u + w), (ground - 0.3, ground + 2.42), 0.02, (0.35, 0.24, 0.15))
+            flat(k.oak, s, (u - w - 0.08, u + w + 0.08), (ground + 2.42, ground + 2.6), 0.155, wood, 0)
+            flat(k.oak, s, (u - w, u + w), (ground - 0.3, ground + 0.92), 0.10, wood * 0.75)
+            for x in (-w, 0, w):
+                flat(k.oak, s, (u + x - 0.08, u + x + 0.08), (ground + 0.9, ground + 2.5), 0.15, wood)
+            continue
+        half, foot, rise = great if kind == "great" else (w, 1.62, w * 0.92)
+        for more, d, m, tone in ((0.3 * half / 1.05, 0.10, k.dark, plain("cut", (0.75, 0.63, 0.48))), (0.0, 0.12, k.oak, wood * 0.7)):
+            m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
+            ring = [(-half - more, 0.0), (half + more, 0.0)] + [((half + more) * cos(t), foot + (rise + more) * sin(t)) for t in np.linspace(0, pi, 7)]
+            m.face([s.at(u + x, ground + y, d) for x, y in ring], s.out, [(x, -y) for x, y in ring])
+    for (u, half, top_, near, _), (hem, out, colour) in zip(h.sails, h.cloths.get(city, ())):
+        q = [s.at(u - half, top_, near), s.at(u + half, top_, near), s.at(u + half, hem, out), s.at(u - half, hem, out)]
+        way = np.cross(q[1] - q[0], q[3] - q[0])
+        way = way if way[1] > 0 else -way
+        for turn, share in ((1, 0.85), (-1, 0.45)):
+            k.dark.brush = plain("cloth", colour * share)
+            k.dark.quad(*(p + UP * 0.01 * turn for p in q), normal=way * turn)
+    return k

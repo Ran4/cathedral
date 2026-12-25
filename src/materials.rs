@@ -63,16 +63,33 @@ type Extended<E> = ExtendedMaterial<StandardMaterial, E>;
 /// that one when a material changes. What the surface had is then not given back, and every step of the
 /// rain leaves some rows behind for the whole game. Look there again with every new Bevy.
 #[derive(Asset, TypePath, Debug, Clone, Deref, DerefMut)]
-pub struct Over<E: MaterialExtension>(pub Extended<E>);
+pub struct Over<E: Layer>(pub Extended<E>);
 
-/// For measuring only: with `CATHEDRAL_OWN_GROUPS=1` every material [`Over`] a surface has a group
-/// of its own, as before. It looks the same.
+/// What can lie [`Over`] a surface.
+pub trait Layer: MaterialExtension {
+    /// For measuring only: whether every material of the kind has a group of its own, as before. It
+    /// looks the same.
+    fn alone() -> bool {
+        own_groups()
+    }
+}
+
+/// For measuring only: with `CATHEDRAL_OWN_GROUPS=1` that is so of the streets, the walls and the
+/// flags.
 pub fn own_groups() -> bool {
     static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_OWN_GROUPS").is_some())
 }
 
-impl<E: MaterialExtension> Over<E> {
+/// Whether all meshes of the city tell the same of their corners, so that more of them are drawn
+/// in one set. For measuring only, `CATHEDRAL_OWN_LAYOUTS=1` has each tell only what it needs, as
+/// before. It looks the same.
+pub fn one_layout() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_OWN_LAYOUTS").is_none())
+}
+
+impl<E: Layer> Over<E> {
     pub fn new(base: StandardMaterial, extension: E) -> Self {
         Self(ExtendedMaterial { base, extension })
     }
@@ -81,7 +98,7 @@ impl<E: MaterialExtension> Over<E> {
 /// What lies in the rows of a kind that are its own, from 100 on. Each row is looked for as Bevy
 /// does it, and has to be found.
 #[cfg(test)]
-pub(crate) fn rows_over<E: MaterialExtension>() -> Vec<BindlessResourceType> {
+pub(crate) fn rows_over<E: Layer>() -> Vec<BindlessResourceType> {
     use std::cmp::Ordering;
     let both = Over::<E>::bindless_descriptor().expect("it is bindless");
     for (row, kind) in both.resources.iter().enumerate() {
@@ -103,12 +120,12 @@ pub(crate) fn rows_over<E: MaterialExtension>() -> Vec<BindlessResourceType> {
     both.resources[100..].to_vec()
 }
 
-impl<E: MaterialExtension> AsBindGroup for Over<E> {
+impl<E: Layer> AsBindGroup for Over<E> {
     type Data = <Extended<E> as AsBindGroup>::Data;
     type Param = <Extended<E> as AsBindGroup>::Param;
 
     fn bindless_slot_count() -> Option<BindlessSlabResourceLimit> {
-        Extended::<E>::bindless_slot_count().filter(|_| !own_groups())
+        Extended::<E>::bindless_slot_count().filter(|_| !E::alone())
     }
 
     fn bindless_supported(device: &RenderDevice) -> bool {
@@ -130,7 +147,7 @@ impl<E: MaterialExtension> AsBindGroup for Over<E> {
         param: &mut SystemParamItem<'_, '_, Self::Param>,
         force_no_bindless: bool,
     ) -> Result<UnpreparedBindGroup, AsBindGroupError> {
-        let alone = force_no_bindless || own_groups();
+        let alone = force_no_bindless || E::alone();
         self.0.unprepared_bind_group(layout, device, param, alone)
     }
 
@@ -138,7 +155,7 @@ impl<E: MaterialExtension> AsBindGroup for Over<E> {
         device: &RenderDevice,
         force_no_bindless: bool,
     ) -> Vec<BindGroupLayoutEntry> {
-        Extended::<E>::bind_group_layout_entries(device, force_no_bindless || own_groups())
+        Extended::<E>::bind_group_layout_entries(device, force_no_bindless || E::alone())
     }
 
     fn bindless_descriptor() -> Option<BindlessDescriptor> {
@@ -148,7 +165,7 @@ impl<E: MaterialExtension> AsBindGroup for Over<E> {
     }
 }
 
-impl<E: MaterialExtension> Material for Over<E> {
+impl<E: Layer> Material for Over<E> {
     fn vertex_shader() -> ShaderRef {
         Extended::<E>::vertex_shader()
     }

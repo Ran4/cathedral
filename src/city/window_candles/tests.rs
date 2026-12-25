@@ -48,7 +48,7 @@ fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
     let (mut pairs, mut high) = (0, 0);
     for house in &crate::city::plan::load().buildings {
         let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
-        cut_fronts::glaze(&mut windows, &mut rooms, house);
+        fronts::glaze(&mut windows, &mut rooms, house);
         let mut layout = Layout::default();
         layout.record(house, 0.0, 0.0, &windows);
         let Some(bays) = layout.buildings.get(&house.id) else {
@@ -380,17 +380,17 @@ fn generated_housemates_share_a_real_door_but_keep_their_own_hours() {
     assert!(candles.samples[1..].iter().all(|&s| s == 0.));
 }
 
-/// The most gables beside each other over the Cut without a light to the street.
+/// The most gables beside each other over a street with fronts without a light to it.
 fn darkest(candles: &Candles) -> usize {
     let mut most = 0;
-    for row in cut_fronts::rows() {
+    for row in fronts::rows() {
         let mut dark = 0;
-        for house in row {
+        for &house in row {
             let bays = candles.layout.buildings[house].iter();
             let mut panes = bays
                 .filter(|bay| bay.front)
                 .filter_map(|bay| bay.downstairs);
-            dark += cut_fronts::gables(house);
+            dark += fronts::gables(house);
             if panes.any(|slot| candles.samples[slot] > 0.5) {
                 dark = 0;
             }
@@ -431,12 +431,13 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     let mut layout = Layout::default();
     let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
     for house in &crate::city::plan::load().buildings {
-        cut_fronts::glaze(&mut windows, &mut rooms, house);
+        fronts::glaze(&mut windows, &mut rooms, house);
         layout.record(house, 0.0, 0.0, &windows);
     }
     let home = |rooms| [Household { seed: 0, rooms }];
     let nobody = layout.clerks(&[]).len();
-    assert_eq!(nobody, 11);
+    // Eleven of them over the Cut, and ten, eleven and eight over the streets in the east.
+    assert_eq!(nobody, 11 + 10 + 11 + 8);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()
@@ -612,11 +613,16 @@ fn fabric_way_on_the_shipped_clock() {
                     let mut panes = panes.filter(|&i| candles.samples[i] > 0.5);
                     panes.any(|i| {
                         let at = centres[i];
-                        at.y > above && cut_fronts::over_the_street(id, at.xz())
+                        at.y > above && fronts::over_the_street(id, at.xz())
                     })
                 };
-                assert_eq!(candles.clerks.len(), 6);
-                let rows = cut_fronts::rows();
+                // The two sides of the Cut are the first two rows.
+                let rows = &fronts::rows()[..2];
+                let sits_late = |id: &&&str| {
+                    let mut clerks = candles.clerks.iter();
+                    clerks.any(|clerk| clerk.seed == stable_hash(id))
+                };
+                assert_eq!(rows.iter().flatten().filter(sits_late).count(), 6);
                 let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT]
                     .map(|above| rows.iter().flatten().filter(|id| burns(id, above)).count());
                 assert_eq!(lit, [16, 12]);

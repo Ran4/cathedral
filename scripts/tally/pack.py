@@ -117,18 +117,28 @@ def batches(meshes):
     return out
 
 
-def write_fronts(made):
-    """The fronts along the Cut: the id of a house in 16 bytes, the cities that have the piece, where the
-    wall of the house is, what the piece covers of it, its windows and its roofs (`cut.House`), and its
-    meshes as in the other file."""
-    out = [b"THECUT02", pack("<I", len(made))]
-    for house, cities, meshes, *more in made:
-        out += [house.id.encode().ljust(16, b"\0"), pack("<5I", cities, len(meshes), *map(len, more)), pack("<2f", house.face, house.mid)]
-        out += [np.array(rows, "<f4").tobytes() for rows in more]
-        out += batches(meshes)
-    file = OUT.with_name("the_cut.bin")
+def write_fronts(street, made):
+    """The fronts of a street (`src/city/pack.rs`): where its meshes count from, its breadth and how far
+    from its middle the carts go, and how far off the simple form takes over, or 0. Then for each piece
+    the id of its house and of the one at its other end in 16 bytes each, the wall, the stretch of the
+    street, the cities that have it and what it is, the middle of the wall and the way out, what the piece
+    covers of the wall, its windows, its roofs and its storeys (`fronts.House`), and its meshes as in the
+    other files, near and far."""
+    out = [b"FRONTS04", pack("<5f", *street.middle, street.width, street.carts[0], street.far), pack("<I", len(made))]
+    first = np.array(made[0][0].middle)
+    name = lambda text: text.encode().ljust(16, b"\0")
+    for house, cities, meshes, covered, panes, tents, more in made:
+        # One mesh of each material for so many metres.
+        stretch = int(np.linalg.norm(house.middle - first) // street.stretch)
+        rows = (covered, panes, tents, more["storeys"])
+        out += [name(house.id), name(more["other"]), pack("<10I", house.edge, stretch, cities, more["kind"], len(meshes), len(more["far"]), *map(len, rows))]
+        out.append(pack("<4f", *house.middle, house.side.out[0], house.side.out[2]))
+        out += [np.array(r, "<f4").tobytes() for r in rows]
+        out += batches(meshes) + batches(more["far"])
+    file = OUT.with_name(f"{street.name}.bin")
     file.write_bytes(b"".join(out))
-    print("packed", file.stat().st_size, "bytes,", sum(len(a["i"]) for piece in made for a in piece[2].values()), "triangles")
+    count = lambda which: sum(len(a["i"]) for piece in made for a in which(piece).values())
+    print("packed", file.name, file.stat().st_size, "bytes,", count(lambda p: p[2]), "triangles and far away", count(lambda p: p[-1]["far"]))
 
 
 def write(meshes, solids):
@@ -153,13 +163,17 @@ if __name__ == "__main__" and "--market" in sys.argv:
     file = OUT.with_name("market.bin")
     file.write_bytes(b"".join([b"MARKET01", pack("<2I", len(made), 0), *batches(made)]))
     print("packed", file.stat().st_size, "bytes,", {name: len(a["i"]) for name, a in made.items()}, "brightest", max(a["c"][:, :3].max() for a in made.values()))
-elif __name__ == "__main__" and "--cut" in sys.argv:
-    import cut
+elif __name__ == "__main__" and "--fronts" in sys.argv:
+    import fronts
+    import streets
 
-    made = [piece for piece in cut.build() if piece[2]]
-    for _, _, meshes, *_ in made:
+    street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
+    made = [piece for piece in fronts.build(street) if piece[2]]
+    for _, _, meshes, *_, more in made:
         shade(meshes, 12 if "--draft" in sys.argv else 72)
-    write_fronts(made)
+        if more["far"]:
+            shade(more["far"], 12 if "--draft" in sys.argv else 24)
+    write_fronts(street, made)
 elif __name__ == "__main__":
     meshes, solids = form.build()
     # The arm of the balance gets its shade where it hangs, and counts from its pivot.

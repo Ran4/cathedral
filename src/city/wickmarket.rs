@@ -240,14 +240,14 @@ pub(super) fn lantern(at: Vec3, reach: f32, strong: f32) -> impl Bundle {
 /// The surfaces of this square. The oak and the dressed stone are those of Coswald's Yard, and
 /// the rubble is that of the Ilvane.
 pub(super) struct Stuff {
-    oak: Handle<StandardMaterial>,
+    pub(super) oak: Handle<StandardMaterial>,
     pub(super) plaster: Handle<StandardMaterial>,
     pub(super) stone: Handle<StandardMaterial>,
     pub(super) rubble: Handle<StandardMaterial>,
     pub(super) tile: Handle<StandardMaterial>,
     wicker: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
-    iron: Handle<StandardMaterial>,
+    pub(super) iron: Handle<StandardMaterial>,
     pub(super) pane: Handle<StandardMaterial>,
     pub(super) lit: Handle<StandardMaterial>,
     ember: Handle<StandardMaterial>,

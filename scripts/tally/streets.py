@@ -1,0 +1,127 @@
+"""The streets whose houses carry fronts, and what is special to each. `fronts.py` makes them all.
+
+A new street is a new table here: its houses with the wall that each has on it, how far they may reach,
+and what hangs on them. Then `ground.py NAME` measures the ground by the walls, `fronts.py NAME` counts
+and tries the rules, and `pack.py -- --fronts NAME` writes assets/places/NAME.bin.
+"""
+from fronts import Street
+
+# The west side is the lower one in the city that climbs, so there the beams reach up for the height that
+# the houses lack, and most of the painted boards hang there.
+_WEST = [f"omb_f{n:04}" for n in range(6, 20)]
+_EAST = [f"omb_f{n:04}" for n in range(37, 49)]
+CUT = Street(
+    "the_cut", (-213.5, 0.0), {name: 2 for name in _WEST} | {name: 0 for name in _EAST},
+    bank=0.28,
+    rise=lambda h: (1.3 if h.levels == 2 else 0.9, 2.6) if h.id in _WEST else (1.0 if h.levels == 2 else 0.45, 1.55),
+    dense=lambda h: -168 < h.middle[1] < -95,
+    high={"omb_f0007", "omb_f0012", "omb_f0014", "omb_f0019", "omb_f0039", "omb_f0043", "omb_f0047"},
+    bays={"omb_f0008", "omb_f0010", "omb_f0011", "omb_f0013", "omb_f0037", "omb_f0041", "omb_f0043", "omb_f0039"},
+    pents={"omb_f0009", "omb_f0011", "omb_f0042", "omb_f0043", "omb_f0019"},
+    arms={
+        "omb_f0018": (-0.24, "cask"), "omb_f0017": (0.25, "basket"), "omb_f0016": (0.24, "basket"), "omb_f0013": (0.0, "bale"),
+        "omb_f0012": (0.22, "cask"), "omb_f0010": (0.1, "bale"), "omb_f0007": (-0.2, "basket"),
+        "omb_f0047": (0.22, "bale"), "omb_f0046": (-0.24, "basket"), "omb_f0044": (0.25, "cask"), "omb_f0041": (0.1, "bale"),
+        "omb_f0039": (0.0, "basket"), "omb_f0037": (-0.1, "bale"),
+    },
+    signs={
+        "omb_f0018": [(0.27, 1.55, (2, 1))], "omb_f0017": [(-0.27, 1.75, (1, 3))], "omb_f0016": [(-0.24, 1.55, (2, 2))],
+        "omb_f0014": [(0.0, 1.0, (2, 3))], "omb_f0013": [(-0.36, -1.2, (1, 2))], "omb_f0012": [(-0.25, 0.9, (0, 1))],
+        "omb_f0010": [(0.33, -1.3, (2, 0))], "omb_f0019": [(0.0, -1.15, (1, 0))], "omb_f0044": [(-0.3, 0.7, (0, 3))],
+        "omb_f0041": [(-0.28, 0.9, (1, 1))],
+    },
+    # They are in the middle of the old picture.
+    shops={"omb_f0045", "omb_f0046", "omb_f0038"},
+    bare={"omb_f0047": 1},
+    ajar="omb_f0047",
+    # A block of stone with a grating stands before the wall here.
+    taken={"omb_f0046": (-4.2, -2.9)},
+    bridge=("omb_f0015", "omb_f0045", (-213.5, -119.0), 10.15),
+    shores=[("omb_f0010", "omb_f0039", (-213.5, -48.2), 8.9, 48)],
+)
+
+# From the Cut up to the Bellstand, eight metres from wall to wall. The fronts go out a metre and a half at
+# the most, so the sky is a strip five metres broad.
+_NORTH = {f"omb_f0{n}": 2 for n in (175, 176, 179, 180, 181, 186, 187, 188, 189, 195, 196, 197)}
+_SOUTH = {f"omb_f0{n}": 0 for n in (177, 178, 182, 183, 184, 185, 190, 191, 192, 193, 194, 198, 199, 200)}
+BELL = Street(
+    "east_cut_to_bell", (-98.0, -150.0), _NORTH | _SOUTH,
+    width=8.4, dice=(1760, 11000, 12000, 1790, 1820),
+    last=(0.85, 1.1), first=(0.7, 0.95), step=(0.26, 0.42), most=1.5, brow=(0.18, 0.28), brow_most=1.7, halves=(0.22, 0.38),
+    arm=3.3, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.75, 1.0), board=(0.85, 1.0),
+    carts=(1.6, 2.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=84.0, far=90.0, boarded=0.06, limes=(0.34, 0.24, 0.12, 0.26, 0.04), homes=0.3,
+    high={"omb_f0179", "omb_f0188", "omb_f0189", "omb_f0194"},
+    bays={"omb_f0176", "omb_f0181", "omb_f0192", "omb_f0197", "omb_f0200", "omb_f0178"},
+    pents={"omb_f0186", "omb_f0198", "omb_f0185", "omb_f0199"},
+    arms={"omb_f0177": (0.0, "bale"), "omb_f0183": (-0.25, "cask"), "omb_f0184": (0.0, "bale"), "omb_f0189": (0.25, "cask"), "omb_f0193": (0.25, "basket")},
+    signs={
+        "omb_f0179": [(0.3, -1.2, (0, 1))], "omb_f0190": [(-0.3, 0.9, (2, 1))], "omb_f0191": [(0.28, -1.1, (1, 3))],
+        "omb_f0194": [(-0.25, -1.0, (2, 2))], "omb_f0200": [(0.3, 0.8, (2, 0))], "omb_f0185": [(0.3, 1.0, (1, 2))],
+    },
+    kept={
+        # The gallery over the street, and the signs of the two shops.
+        "omb_f0180": [(2.3, 4.8, 4.3, 7.1)], "omb_f0183": [(-0.6, 1.9, 4.4, 7.2)],
+        "omb_f0182": [(-0.1, 0.1, 2.4, 3.42)], "omb_f0187": [(-0.1, 0.1, 2.4, 3.42)],
+    },
+    # A wall of the terraces ends here.
+    taken={"omb_f0186": (3.3, 4.2)},
+    shores=[("omb_f0188", "omb_f0192", (-68.4, -152.7), 8.3, 147)],
+)
+
+# From the Bellstand down to the Harne Gate, ten metres from wall to wall. Its lower half has the low
+# houses of traders, so there it is the awnings, the boards and the beams that fill the air. Four houses
+# have a single storey, and nothing to carry out.
+_NORTH = {f"omb_f0{n}": 2 for n in ("096", 100, 101, 102, 103, 104, 105, 106, 107, 115, 116, 117, 118, 119, 120)}
+_SOUTH = {f"omb_f0{n}": 0 for n in ("097", "098", "099", 108, 109, 110, 111, 112, 121, 122, 123, 124, 126)}
+HARNE = Street(
+    "harne_road", (29.0, -311.0), _NORTH | _SOUTH,
+    width=9.9, dice=(2760, 21000, 22000, 2790, 2820),
+    last=(0.95, 1.25), first=(0.75, 1.0), step=(0.28, 0.45), most=1.7, brow=(0.2, 0.32), brow_most=1.95, halves=(0.25, 0.42),
+    arm=3.8, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.95, 1.25), board=(0.95, 1.1),
+    carts=(1.8, 3.0), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=98.0, far=95.0, boarded=0.06, limes=(0.34, 0.24, 0.12, 0.26, 0.04), homes=0.25,
+    high={"omb_f0096", "omb_f0100", "omb_f0104", "omb_f0110"},
+    bays={"omb_f0099", "omb_f0101", "omb_f0108", "omb_f0118", "omb_f0124", "omb_f0098", "omb_f0106", "omb_f0122"},
+    pents={"omb_f0105", "omb_f0112", "omb_f0120", "omb_f0119"},
+    arms={"omb_f0109": (-0.25, "bale"), "omb_f0104": (0.25, "cask"), "omb_f0111": (0.25, "basket"), "omb_f0123": (0.25, "bale"), "omb_f0117": (-0.25, "basket"), "omb_f0101": (0.0, "cask")},
+    signs={
+        "omb_f0102": [(0.28, -1.0, (2, 1))], "omb_f0107": [(-0.3, 0.8, (2, 2))], "omb_f0105": [(0.3, -0.9, (0, 1))], "omb_f0106": [(-0.3, 0.9, (1, 1))],
+        "omb_f0111": [(-0.3, 1.0, (1, 2))], "omb_f0121": [(0.3, -0.8, (0, 3))], "omb_f0122": [(-0.28, 0.9, (1, 3))], "omb_f0116": [(0.3, -0.8, (2, 0))], "omb_f0119": [(0.28, -0.8, (0, 2))],
+    },
+    kept={
+        # The signs of two shops, and the beam of a loft.
+        "omb_f0110": [(-0.1, 0.1, 2.4, 3.42)], "omb_f0115": [(-0.1, 0.1, 2.4, 3.42)],
+        "omb_f0097": [(-0.6, 0.6, 7.6, 9.4)],
+    },
+    shores=[("omb_f0096", "omb_f0099", (51.6, -240.7), 8.2, 71), ("omb_f0104", "omb_f0110", (37.2, -312.5), 7.9, 147)],
+)
+
+# The first street of dwellings in the east, seven metres from wall to wall. People live here, so there
+# are few shops, and washing hangs over the way. The light must get down, and nothing goes out far.
+_NORTH = {f"omb_{n}": 2 for n in ("f0377", "f0383", "f0384", "f0385", "f0386", "i0511", "f0391", "f0392", "f0393", "f0394")}
+_SOUTH = {f"omb_f0{n}": 0 for n in (378, 379, 380, 381, 382, 387, 388, 389, 390, 395, 396, 397, 398)}
+HOMES = Street(
+    "east_residential_1", (163.0, -150.0), _NORTH | _SOUTH,
+    width=7.2, dice=(3760, 31000, 32000, 3790, 3820),
+    last=(0.7, 0.95), first=(0.55, 0.8), step=(0.2, 0.34), most=1.2, brow=(0.14, 0.22), brow_most=1.4, halves=(0.18, 0.3),
+    arm=2.9, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.0), sail=(0.6, 0.8), board=(0.75, 0.9),
+    carts=(1.2, 2.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35,
+    lean=True, stretch=78.0, far=88.0, boarded=0.06, limes=(0.34, 0.24, 0.12, 0.26, 0.04), homes=0.12,
+    high={"omb_f0383", "omb_f0395", "omb_f0398"},
+    bays={"omb_f0378", "omb_f0381", "omb_f0386", "omb_f0390", "omb_f0394"},
+    pents={"omb_f0382", "omb_f0396", "omb_f0377"},
+    arms={"omb_f0395": (0.22, "bale"), "omb_f0386": (-0.24, "cask"), "omb_f0379": (0.0, "basket")},
+    signs={
+        "omb_f0381": [(0.3, -1.1, (1, 1))], "omb_f0389": [(-0.3, 0.8, (2, 2))], "omb_f0392": [(-0.28, 0.8, (0, 3))], "omb_f0398": [(0.28, -1.0, (0, 1))],
+    },
+    kept={
+        # The gallery over the street, the sign of a shop and the awning of another.
+        "omb_f0385": [(0.55, 3.05, 3.9, 7.2)], "omb_f0388": [(2.9, 5.4, 4.3, 7.5)],
+        "omb_f0383": [(-0.1, 0.1, 2.4, 3.42), (-3.28, -3.04, 3.9, 4.5)], "omb_f0384": [(-1.2, 1.2, 2.1, 2.8)],
+        # The washing: where its lines are made fast in the two cities.
+        "omb_f0377": [(-2.95, -2.71, 4.6, 5.2)], "omb_f0378": [(2.51, 2.75, 4.5, 6.2)], "omb_f0387": [(0.27, 0.51, 3.8, 5.1)],
+        "omb_f0392": [(0.76, 1.0, 4.5, 5.1)], "omb_f0396": [(4.14, 4.38, 4.4, 6.4)], "omb_f0393": [(-0.34, -0.1, 3.6, 4.2)], "omb_f0397": [(4.89, 5.13, 3.5, 4.7)],
+    },
+    shores=[("omb_f0386", "omb_f0389", (152.3, -161.5), 7.3, 106)],
+)
+
+STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES)}
