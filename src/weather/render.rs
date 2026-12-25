@@ -776,6 +776,11 @@ pub(super) fn compose_environment(
     let lit = daylight(brightness);
     let cloud = weather.cloud_cover;
     let storm = weather.thunder;
+    let banked = if banks_in_rain() {
+        weather.fog
+    } else {
+        in_the_banks(weather.fog)
+    };
     let mut sky = Sky {
         night: 1.0 - smoothstep(lit / 0.4),
         moon: moon::Moon::at(clock, &weather),
@@ -822,9 +827,9 @@ pub(super) fn compose_environment(
         let wants_volumetric = settings.volumetric_fog
             && (time.elapsed_secs() < VOLUMETRIC_WARMUP_SECONDS
                 || if volumetric {
-                    weather.fog > 0.015
+                    banked > 0.015
                 } else {
-                    weather.fog > 0.03
+                    banked > 0.03
                 });
         if wants_volumetric != volumetric {
             if wants_volumetric {
@@ -927,8 +932,9 @@ pub(super) fn compose_environment(
     ];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
-        let (local_fog, visibility) =
-            fog_response(weather.fog, sight, transform.translation().y, sheltered);
+        let height = transform.translation().y;
+        let (_, visibility) = fog_response(weather.fog, sight, height, sheltered);
+        let (local_fog, _) = fog_response(banked, sight, height, sheltered);
         fog.color = haze;
         fog.directional_light_color = sky.tint(
             Color::srgba(
@@ -1013,6 +1019,31 @@ pub(super) fn compose_environment(
 /// street behind it. So thin they shine, and the grey haze is what closes the streets. Half
 /// as much again already darkens the far end of a street.
 const BANK_DENSITY: f32 = 0.005;
+
+/// So much of the fog of the weather lies in the two banks. They are marched through for every
+/// pixel, which took 6 ms of the 19 of a frame on the Wickmarket, and in a thin mist all they
+/// do is to darken a street by one or two steps of 255. So they are there when a fog closes in,
+/// and grow out of nothing. Rain never has them: that of the calendar has no fog, and that
+/// which is called for (`weather rain`) no more than 0.18.
+fn in_the_banks(fog: f32) -> f32 {
+    fog * smoothstep((fog - THIN_MIST) / (GROWN_FOG - THIN_MIST))
+}
+const THIN_MIST: f32 = 0.2;
+/// No fog of the calendar is thinner than this once it has grown.
+const GROWN_FOG: f32 = 0.45;
+
+/// `CATHEDRAL_BANKS_IN_RAIN=1` marches through the banks in the thinnest mist too, and so in
+/// rain that is called for, to measure what it saves to leave that out.
+fn banks_in_rain() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let asked = std::env::var_os("CATHEDRAL_BANKS_IN_RAIN").is_some();
+        if asked {
+            info!("[weather] CATHEDRAL_BANKS_IN_RAIN: the fog banks lie in thin mist and rain too");
+        }
+        asked
+    })
+}
 
 /// Ablation lever (the `CATHEDRAL_NO_*` family): a 64-step raymarch over two
 /// city-scale volumes is one of the render costs Bevy's diagnostics do not
@@ -1140,10 +1171,10 @@ fn clear_sight(city: City, weather: &SmoothedWeather) -> f32 {
     if city == City::Level {
         return seen;
     }
-    // No fog of its own is thinner than 0.45 once it has grown, and no drizzle than 0.1.
+    // No drizzle is thinner than 0.1.
     let open = 1.0 - closed(weather.cloud_cover);
     let dry = 1.0 - smoothstep(weather.precipitation / 0.1);
-    let bright = 1.0 - smoothstep(weather.fog / 0.45);
+    let bright = 1.0 - smoothstep(weather.fog / GROWN_FOG);
     seen + (TERRACES_SIGHT_M - seen).max(0.0) * open * dry * bright
 }
 
@@ -2159,6 +2190,132 @@ mod tests {
         };
         assert!(through(BANK_DENSITY, 150.0) > 0.35 && sun(BANK_DENSITY) > 0.2);
         assert!(through(0.075, 150.0) < 0.001 && sun(0.075) < 0.001);
+    }
+
+    #[test]
+    fn a_grown_fog_lies_in_the_banks_as_thick_as_it_is() {
+        for fog in [GROWN_FOG, 0.6, 1.0] {
+            assert_eq!(in_the_banks(fog), fog);
+        }
+        // On its way there it never comes or goes at one stroke.
+        let mut last = 0.0;
+        for step in 1..=1_000 {
+            let now = in_the_banks(step as f32 / 1_000.0);
+            assert!((0.0..0.004).contains(&(now - last)), "{step}: {now}");
+            last = now;
+        }
+        // The calendar has no rain with a fog in it, and no fog that does not grow.
+        let sky = WeatherTimeline::new(WeatherConfig::default());
+        let (mut wet, mut thickest) = (0, Vec::new());
+        for day in 0..200 {
+            let mut thick = 0.0_f64;
+            for quarter in 0..96 {
+                let sample = sky.sample(f64::from(day) + f64::from(quarter) / 96.0);
+                if sample.precipitation > 0.0 {
+                    wet += 1;
+                    assert_eq!(sample.fog, 0.0, "day {day}, quarter {quarter}");
+                }
+                thick = thick.max(sample.fog);
+            }
+            if thick > 0.0 {
+                thickest.push(thick as f32);
+            }
+        }
+        assert!(wet > 1_000 && thickest.len() > 5, "{wet} {thickest:?}");
+        assert!(thickest.iter().all(|fog| *fog >= GROWN_FOG), "{thickest:?}");
+    }
+
+    /// Neither the camera nor the sun marches through the banks in any rain that can be called
+    /// for, though each has a mist of its own that would once have been enough.
+    #[test]
+    fn no_rain_is_seen_through_the_fog_banks() {
+        use super::super::{WeatherPlugin, WorldWeatherState};
+        use bevy::time::TimeUpdateStrategy;
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                100,
+            )))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<ClearColor>()
+            .init_resource::<GlobalAmbientLight>()
+            .add_plugins(WeatherPlugin::new(WeatherSettings {
+                quality: "medium".into(),
+                ..default()
+            }));
+        // On the Wickmarket, beside its awnings.
+        let eye = Vec3::new(-17.5, 1.5, 241.5);
+        let world = app.world_mut();
+        let camera = world
+            .spawn((
+                PlayerCamera,
+                Camera3d::default(),
+                DistanceFog::default(),
+                GlobalTransform::from_translation(eye),
+            ))
+            .id();
+        let sun = world.spawn((Sun, DirectionalLight::default())).id();
+        let mut banks = world.query::<(&WeatherFogLayer, &FogVolume, &Visibility)>();
+        let mut marched = |app: &mut App| {
+            let world = app.world();
+            let seen = banks
+                .iter(world)
+                .filter(|bank| *bank.2 != Visibility::Hidden);
+            [
+                world.get::<VolumetricFog>(camera).is_some(),
+                world.get::<VolumetricLight>(sun).is_some(),
+                seen.count() > 0,
+            ]
+        };
+        let run = |app: &mut App, kind: WeatherKind, frames: u32| {
+            let called = WeatherTimeline::new(WeatherConfig {
+                mode: WeatherMode::Forced(kind),
+                ..default()
+            })
+            .sample(1.5);
+            app.world_mut()
+                .resource_mut::<WorldWeatherState>()
+                .receive(called, 0.0);
+            for _ in 0..frames {
+                app.update();
+            }
+            called.fog as f32
+        };
+
+        // The opening is over, and the passes that were compiled in it are off again.
+        run(&mut app, WeatherKind::Clear, 70);
+        assert!(app.world().resource::<Time>().elapsed_secs() > VOLUMETRIC_WARMUP_SECONDS);
+        assert_eq!(marched(&mut app), [false; 3]);
+        for kind in [
+            WeatherKind::Drizzle,
+            WeatherKind::Rain,
+            WeatherKind::Downpour,
+            WeatherKind::Thunderstorm,
+        ] {
+            for frame in 0..80 {
+                let mist = run(&mut app, kind, 1);
+                assert!(mist > 0.03, "{kind:?} has no mist, and this shows nothing");
+                assert_eq!(marched(&mut app), [false; 3], "{kind:?}, frame {frame}");
+            }
+        }
+        // A fog has all of them, as thick as before.
+        run(&mut app, WeatherKind::Fog, 100);
+        assert_eq!(marched(&mut app), [true; 3]);
+        let fog = app.world().resource::<SmoothedWeather>().fog;
+        assert!(fog > 0.8, "{fog}");
+        let world = app.world_mut();
+        let mut banks = world.query::<(&WeatherFogLayer, &FogVolume)>();
+        for (layer, bank) in banks.iter(world) {
+            let before = fog * layer.strength * BANK_DENSITY;
+            assert!((bank.density_factor - before).abs() < 1e-7);
+        }
+        // The rain that comes after it washes them away.
+        run(&mut app, WeatherKind::Rain, 40);
+        assert_eq!(marched(&mut app), [false; 3]);
     }
 
     /// From the cathedral's terrace the clouds go down behind the land. The sheets of the
