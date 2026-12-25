@@ -403,7 +403,11 @@ pub(super) fn furnish(
             ..default()
         };
         // The windows are seen from the room alone. The street has its own glass, before them.
-        let glass = glass_within(&mut mesh);
+        let glass = if thin {
+            glass_within(&mut mesh)
+        } else {
+            MeshData::default()
+        };
         let one_sided = StandardMaterial {
             double_sided: false,
             cull_mode: Some(Face::Back),
