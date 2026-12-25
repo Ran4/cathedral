@@ -292,7 +292,8 @@ def corner_goods(k, h, s, d, turn=0.0, tall=True):
     """A cask, a chest and a basket that stand together by a post."""
     with k.on(s, d):
         f = along(h, s, d, turn=turn)
-        k.chest(f, 0.85, 0.46, 0.46)
+        k.chest(f, 0.85, 0.46, 0.46, solid=False)
+        k.solid(f, (-0.425, 0.425), (-0.23, 0.23), (0, 0.75))
         k.stack(f.on(0.05, 0.47, 0.18), 0.5, 0.36, 3, (OAT, GREY, CREAM))
         if tall:
             k.barrel(f.on(0.72, 0, 0.02), 0.25, 0.74, BOARD * 0.9)
