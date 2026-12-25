@@ -3104,7 +3104,7 @@ fn add_timber_framing(
                 .collect();
             stones.sort_by(|a, b| a[0].total_cmp(&b[0]));
             stones.push([length - 0.10, length]);
-            let mut from = 0.10;
+            let mut from = 0.10_f32;
             for &[to, on] in &stones {
                 if to - from > 0.12 {
                     add_face_member(
