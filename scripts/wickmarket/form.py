@@ -17,9 +17,10 @@ import stalls  # noqa: E402
 from works import Works  # noqa: E402
 
 
-def build(only=None):
-    """The meshes by material, the solids as (corners in the plan, foot, top), the lights and the flues."""
-    k = Works(1124)
+def build(only=None, simple=False):
+    """The meshes by material, the solids as (corners in the plan, foot, top), the lights and the flues. With
+    `simple` the wares have the form that they are drawn in from afar."""
+    k = Works(1124, simple)
     parts = ("houses", houses.build), ("gate", gate.build), ("stalls", stalls.build), ("moved", stalls.moved), ("east", east.build)
     for name, part in parts:
         if only is None or name in only:

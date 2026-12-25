@@ -57,6 +57,16 @@ const BOOTH: Rect = area([-22.9, 270.25], [-22.0, 272.25]);
 /// Whoever works on the square wanders this far from the middle of it.
 const WANDER_M: f32 = 5.9;
 
+impl Square {
+    /// Every mesh, or only what is drawn close by.
+    fn meshes(&self, simple: bool) -> impl Iterator<Item = &Batch> {
+        let forms = if simple { 2 } else { 1 };
+        let groups = self.groups.iter();
+        let wares = groups.flat_map(move |group| group.forms[..forms].iter().flatten());
+        self.batches.iter().chain(wares)
+    }
+}
+
 /// The solids over a level square, with their plans in the city.
 fn solids(trial: Option<&View>) -> Vec<Solid> {
     let mut solids = pack().solids;
@@ -151,16 +161,15 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     let pack = pack();
     let names: Vec<_> = pack.batches.iter().map(|batch| batch.name).collect();
     let wanted = [
-        "oak", "plaster", "stone", "rubble", "tile", "cloth", "wicker", "wax", "rope", "iron",
-        "pane", "lit", "glow", "spill", "field",
+        "oak", "plaster", "stone", "rubble", "tile", "cloth", "rope", "iron", "pane", "lit",
+        "spill", "field",
     ];
     assert_eq!(names, wanted);
-    let (mut faces, mut shadows) = (0, 0);
     for Batch {
         name,
         mesh,
         tangents,
-    } in &pack.batches
+    } in pack.meshes(true)
     {
         let count = mesh.positions.len();
         let others = [mesh.normals.len(), mesh.uvs.len(), mesh.colors.len()];
@@ -182,19 +191,68 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             turned * 100 <= mesh.indices.len() / 3,
             "{name}: {turned} turned"
         );
-        faces += mesh.indices.len() / 3;
-        if [
-            "oak", "plaster", "stone", "rubble", "tile", "cloth", "field",
-        ]
-        .contains(name)
-        {
-            shadows += mesh.indices.len() / 3;
+    }
+}
+
+/// The place may cost a fifth of a millisecond. Most of that goes by the corners.
+#[test]
+fn only_the_wares_close_by_are_drawn_as_they_are() {
+    let pack = pack();
+    let sum = |batches: &mut dyn Iterator<Item = &Batch>| {
+        batches.fold([0, 0], |[faces, corners], batch| {
+            let mesh = &batch.mesh;
+            [
+                faces + mesh.indices.len() / 3,
+                corners + mesh.positions.len(),
+            ]
+        })
+    };
+    let all = sum(&mut pack.meshes(false));
+    assert!((80_000..215_000).contains(&all[0]), "{all:?}");
+    // It was 438 602 when no two faces shared a corner.
+    assert!(all[1] < 300_000, "{all:?}");
+    let form = |form: usize| {
+        let groups = pack.groups.iter();
+        sum(&mut groups.flat_map(|group| &group.forms[form]))
+    };
+    let [fine, simple] = [form(0), form(1)];
+    assert!(simple[0] * 5 < fine[0] * 2, "{simple:?} of {fine:?}");
+    assert!(simple[1] * 2 < fine[1], "{simple:?} of {fine:?}");
+
+    for group in &pack.groups {
+        let mut boxes = group.forms.iter().map(|batches| {
+            let corners = batches.iter().flat_map(|batch| &batch.mesh.positions);
+            let corners = corners.map(|&corner| Vec3::from(corner));
+            corners.fold([Vec3::MAX, Vec3::MIN], |[low, high], corner| {
+                // From the distance where the forms change all of it is far enough off.
+                let off = corner.distance(group.middle);
+                assert!(off < group.reach + 0.1, "{corner} of {}", group.middle);
+                [low.min(corner), high.max(corner)]
+            })
+        });
+        let [fine, simple] = [boxes.next().unwrap(), boxes.next().unwrap()];
+        let off = (fine[0] - simple[0]).abs().max((fine[1] - simple[1]).abs());
+        assert!(off.max_element() < 0.1, "{off} at {}", group.middle);
+        for batch in &group.forms[1] {
+            let mut fine = group.forms[0].iter();
+            assert!(fine.any(|fine| fine.name == batch.name), "{}", batch.name);
         }
     }
-    // The place may cost a fifth of a millisecond.
-    println!("WICKMARKET triangles={faces} shadows={shadows}");
-    assert!((80_000..215_000).contains(&faces), "{faces} triangles");
-    assert!(shadows < 115_000, "{shadows} in the shadow map");
+
+    // Where the frames are measured, in the middle and under the gate.
+    for eye in [
+        vec3(0.1, 1.65, 13.5),
+        vec3(0.1, 1.65, -0.1),
+        vec3(-0.2, 1.65, 34.0),
+    ] {
+        let close = |group: &&Group| group.middle.distance(eye) < NEAR_M + group.reach;
+        let close = pack.groups.iter().filter(close).count();
+        println!(
+            "WICKMARKET {close} groups of {} close by",
+            pack.groups.len()
+        );
+        assert!(close * 2 < pack.groups.len(), "{close} from {eye}");
+    }
 }
 
 #[test]
@@ -360,7 +418,7 @@ fn nothing_low_is_only_a_picture() {
     }));
     let loose = |solids: &[Solid]| {
         let mut loose = Vec::new();
-        for Batch { name, mesh, .. } in &pack.batches {
+        for Batch { name, mesh, .. } in pack.meshes(true) {
             if ["rope", "glow", "wax", "iron"].contains(name) {
                 continue;
             }
@@ -414,7 +472,15 @@ fn all_of_it_stands_on_the_ground_of_both_cities() {
             };
             assert!((-0.06..deepest).contains(&over), "{city:?}: {over} at {at}");
         }
-        // Whatever is moved is moved whole.
+        // Whatever is moved is moved whole, and a group by its middle.
+        for group in &pack.groups {
+            let by = |[x, y, z]: [f32; 3]| moved(trial, x, y, z);
+            let whole = by(group.middle.to_array());
+            let batches = group.forms.iter().flatten();
+            let mut corners = batches.flat_map(|batch| &batch.mesh.positions);
+            let torn = corners.find(|corner| by(**corner) != whole);
+            assert!(torn.is_none(), "{city:?}: {torn:?} of {}", group.middle);
+        }
         for Batch { name, mesh, .. } in &pack.batches {
             let by = |k: u32| {
                 let [x, y, z] = mesh.positions[k as usize];
@@ -555,9 +621,10 @@ fn every_light_has_its_flame() {
     let kettles = flues().filter(|(_, size)| *size < 1.0).count();
     assert!(kettles >= 5 && flues().count() - kettles >= 5);
     let lights: Vec<_> = lights().collect();
-    let corners = |name: &str| {
-        let batch = pack.batches.iter().find(|batch| batch.name == name);
-        &batch.unwrap().mesh.positions
+    let corners = |name: &str| -> Vec<Vec3> {
+        let batches = pack.meshes(false).filter(|batch| batch.name == name);
+        let corners = batches.flat_map(|batch| &batch.mesh.positions);
+        corners.map(|&corner| Vec3::from(corner)).collect()
     };
     let (glass, embers) = (corners("lit"), corners("glow"));
     let fires = lights.iter().filter(|light| light.fire).count();
@@ -565,11 +632,11 @@ fn every_light_has_its_flame() {
     assert!(lights.len() <= 16, "{} lights", lights.len());
     for light in &lights {
         let (flames, reach) = if light.fire {
-            (embers, 1.2)
+            (&embers, 1.2)
         } else {
-            (glass, 0.35)
+            (&glass, 0.35)
         };
-        let near = flames.iter().map(|&p| light.at.distance(p.into()));
+        let near = flames.iter().map(|&p| light.at.distance(p));
         let near = near.fold(f32::MAX, f32::min);
         assert!(
             near < reach,

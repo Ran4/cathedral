@@ -1,10 +1,12 @@
 """Shade the corners of the Wickmarket and pack it for the game.
 
-    blender --background --threads 2 --python scripts/wickmarket/pack.py [-- --draft] [--out FILE]
+    blender --background --threads 2 --python scripts/wickmarket/pack.py [-- --draft] [--out FILE] [--half fine|simple|join]
 
-Writes assets/places/wickmarket.bin, and wickmarket.tsv beside it with the lights and the flues, which
-src/city/wickmarket.rs and look.py read. `--draft` casts few
-rays, for a quick look.
+Writes assets/places/wickmarket.bin, and wickmarket.tsv beside it with the lights, the flues and the groups of
+wares, which src/city/wickmarket.rs and look.py read. First come the houses and all that stands still, a mesh
+for each material, and then for each group its wares as they are and in their simple form. `--draft` casts few
+rays, for a quick look. `--half` does one form at a time, and then puts them together, for who may not
+compute for ten minutes.
 """
 import sys
 from math import pi
@@ -19,9 +21,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
+import wares  # noqa: E402
 
 OUT = HERE.parents[1] / "assets/places/wickmarket.bin"
-MAGIC = b"WICKMKT3"
+MAGIC = b"WICKMKT4"
 # Shade comes from what is this near, and from the ground only at the foot of things.
 REACH, GROUND_REACH = 5.5, 1.2
 # The largest colour that a corner can have.
@@ -100,8 +103,7 @@ def leave_out_unseen(meshes):
         at += len(a["i"])
         used, back = np.unique(keep, return_inverse=True)
         print("   ", name, len(a["i"]), "->", len(keep))
-        for part in "pnuc":
-            part = "uv" if part == "u" else part
+        for part in set(a) - {"i"}:
             a[part] = a[part][used]
         a["i"] = back.reshape(-1, 3).astype(np.uint32)
 
@@ -175,9 +177,10 @@ def tangents(a):
     return np.concatenate([t, hand[:, None]], 1)
 
 
-def write(out, meshes, solids, lights, flues):
+def write(out, meshes, solids, lights, flues, groups):
+    """`meshes` is a list of names and meshes, and `groups` tells which of the last ones go together."""
     data = [MAGIC, pack("<2I", len(meshes), len(solids))]
-    for name, a in meshes.items():
+    for name, a in meshes:
         data.append(name.encode().ljust(8, b"\0"))
         data.append(pack("<2I", len(a["p"]), a["i"].size))
         data.append(a["p"].astype("<f4").tobytes())
@@ -191,14 +194,65 @@ def write(out, meshes, solids, lights, flues):
         data.append(np.array(ring, "<f4").tobytes())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"".join(data))
-    rows = [("light", *row) for row in lights] + [("flue", *row) for row in flues]
+    rows = [("light", *row) for row in lights] + [("flue", *row) for row in flues] + [("group", *row) for row in groups]
     lines = ("\t".join((row[0], *(f"{v:.3f}" for v in row[1:]))) for row in rows)
     out.with_suffix(".tsv").write_text("".join(line + "\n" for line in lines))
-    print("packed", out.stat().st_size, "bytes,", sum(len(a["i"]) for a in meshes.values()), "triangles")
+    print("packed", out.stat().st_size, "bytes,", len(meshes), "meshes")
+
+
+def make(simple):
+    """All of the square with its shade, the wares in one form or the other."""
+    meshes, *_ = form.build(simple=simple)
+    leave_out_unseen(meshes)
+    for name in wares.SOFT:
+        wares.soften(meshes[name])
+    shade(meshes, 10 if "--draft" in sys.argv else 64)
+    return meshes
+
+
+def join(fine, simple):
+    """The houses, then the groups."""
+    group, middle, reach = wares.groups(fine)
+    group = np.pad(group, (0, max(int(a["w"].max(initial=0)) for a in simple.values()) + 1), constant_values=-1)
+    # The group of each face, or -1 for the houses. A piece of which only the simple form is seen has none.
+    of = lambda a: np.where(a["w"][a["i"][:, 0]] > 0, np.where(group[a["w"][a["i"][:, 0]]] < 0, -2, group[a["w"][a["i"][:, 0]]]), -1)
+    pick = lambda meshes, k: [(name, wares.weld(name, wares.part(a, np.flatnonzero(of(a) == k)))) for name, a in meshes.items() if (of(a) == k).any()]
+    out, rows = pick(fine, -1), []
+    tell = lambda name, some: print(f"{name:8s}", sum(len(a["i"]) for _, a in some), "triangles", sum(len(a["p"]) for _, a in some), "corners")
+    tell("houses", out)
+    all_ = [[], []]
+    for k in range(len(middle)):
+        forms = [pick(meshes, k) for meshes in (fine, simple)]
+        rows.append((*middle[k], reach[k], *map(len, forms)))
+        for own, some in zip(all_, forms):
+            out += some
+            own += some
+    tell("fine", all_[0])
+    tell("simple", all_[1])
+    return out, rows
+
+
+def put(file, meshes):
+    np.savez(file, **{f"{name} {part}": v for name, a in meshes.items() for part, v in a.items()})
+
+
+def take(file):
+    meshes = {}
+    with np.load(file) as all_:
+        for key in all_.files:
+            name, part = key.split()
+            meshes.setdefault(name, {})[part] = all_[key]
+    return meshes
 
 
 if __name__ == "__main__":
-    meshes, solids, lights, flues = form.build()
-    leave_out_unseen(meshes)
-    shade(meshes, 10 if "--draft" in sys.argv else 64)
-    write(Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT, meshes, solids, lights, flues)
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
+    half = sys.argv[sys.argv.index("--half") + 1] if "--half" in sys.argv else ""
+    kept = {name: out.with_name(f"{out.stem}-{name}.npz") for name in ("fine", "simple")}
+    if half in kept:
+        put(kept[half], make(half == "simple"))
+    else:
+        forms = [take(kept[name]) if half else make(name == "simple") for name in kept]
+        _, solids, lights, flues = form.build()
+        meshes, groups = join(*forms)
+        write(out, meshes, solids, lights, flues, groups)
