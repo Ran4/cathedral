@@ -70,6 +70,7 @@ pub(super) const CARVED: &[Carved] = &[
             [-76.45, 170.01, -72.59, 173.82],
             [-78.75, 167.92, -75.32, 171.33],
         ],
+        by: None,
     },
     Carved {
         house: "omb_f0144",
@@ -77,6 +78,7 @@ pub(super) const CARVED: &[Carved] = &[
             [-95.99, 157.15, -93.19, 161.04],
             [-96.34, 154.47, -93.69, 157.27],
         ],
+        by: None,
     },
     Carved {
         house: "omb_f0145",
@@ -85,6 +87,7 @@ pub(super) const CARVED: &[Carved] = &[
             [-97.49, 145.90, -94.80, 149.00],
             [-97.86, 143.08, -95.21, 145.88],
         ],
+        by: None,
     },
     Carved {
         house: super::maren::CHURCH,
