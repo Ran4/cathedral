@@ -788,16 +788,38 @@ fn weather_tick(
         score(a).total_cmp(&score(b))
     });
     let mut spaces = BTreeMap::new();
+    // Most of the spots here are under one and the same roof, and nobody comes or goes while this
+    // person makes up their mind.
+    let mut full = BTreeMap::new();
     for (slot, shelter_index) in candidates {
         let shelter = &world.shelters.shelters()[shelter_index];
         let spot = &nav.resident_places().shelter_spots[slot].spot;
-        if !shelter.is_open(time.office)
-            || !residents.reservations.is_available(&spot.id)
-            || !clear_destination(world, id, spot)
-        {
+        if !shelter.is_open(time.office) || !residents.reservations.is_available(&spot.id) {
             continue;
         }
         let ground = world.shelters.waiting_ground(shelter_index);
+        if ground.is_none()
+            && *full.entry(shelter_index).or_insert_with(|| {
+                let under = world
+                    .characters
+                    .iter()
+                    .filter(|(who, c)| world.is_present(who) && shelter.contains(c.position_m()));
+                let incoming = residents.people.values().filter(|other| {
+                    let weather = other.weather.as_ref();
+                    weather.is_some_and(|w| w.intent.shelter == shelter_index && !w.arrived)
+                });
+                let authored = round
+                    .weather_shelter_intents
+                    .values()
+                    .filter(|i| i.shelter == shelter_index);
+                under.count() + incoming.count() + authored.count() >= shelter.capacity
+            })
+        {
+            continue;
+        }
+        if !clear_destination(world, id, spot) {
+            continue;
+        }
         if let Some(ground) = ground {
             if !waiting::usable(ground, nav, spot.position())
                 || !spaces
@@ -807,30 +829,6 @@ fn weather_tick(
                     })
                     .accepts(shelter.capacity, spot.position())
             {
-                continue;
-            }
-        } else {
-            let occupied = world
-                .characters
-                .iter()
-                .filter(|(who, c)| world.is_present(who) && shelter.contains(c.position_m()))
-                .count();
-            let incoming = residents
-                .people
-                .values()
-                .filter(|other| {
-                    other
-                        .weather
-                        .as_ref()
-                        .is_some_and(|w| w.intent.shelter == shelter_index && !w.arrived)
-                })
-                .count();
-            let authored_incoming = round
-                .weather_shelter_intents
-                .values()
-                .filter(|i| i.shelter == shelter_index)
-                .count();
-            if occupied + incoming + authored_incoming >= shelter.capacity {
                 continue;
             }
         }
