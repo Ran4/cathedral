@@ -12,8 +12,8 @@ from works import HEMP, IRON, STONE, Works
 
 # Tints over the picture of the oak, which is pale. It is black with smoke under the roofs, and has gone grey
 # where the rain comes in.
-OAK, GREYED, BOARD = vec(0.68, 0.585, 0.485), vec(0.92, 0.84, 0.745), vec(1.02, 0.865, 0.69)
-DARK = vec(0.44, 0.375, 0.31)
+OAK, GREYED, BOARD = vec(0.74, 0.585, 0.445), vec(0.95, 0.83, 0.70), vec(1.05, 0.855, 0.65)
+DARK = vec(0.46, 0.37, 0.29)
 
 
 def aged(r, g, b):
@@ -28,6 +28,14 @@ WOAD, NAVY = aged(0.045, 0.095, 0.24), aged(0.0, 0.015, 0.075)
 CREAM, OAT, GREY = vec(0.94, 0.80, 0.58), vec(0.68, 0.545, 0.37), vec(0.48, 0.45, 0.40)
 RUSSET, MOSS = aged(0.36, 0.17, 0.075), aged(0.10, 0.125, 0.03)
 DYES = (OCHRE, MADDER, WOAD, CREAM, OAT, WINE, NAVY, GOLD, RUSSET, GREY, MOSS)
+
+
+def ware(make):
+    """What such a method makes of oak nobody misses from afar."""
+    def made(self, *a, **more):
+        with self.part("ware"):
+            return make(self, *a, **more)
+    return made
 
 
 class Raised(Batch):
@@ -47,7 +55,9 @@ class Raised(Batch):
 
 
 class Drapers(Works):
-    TILES = dict(Works.TILES, oak=2.6, flags=1.0, wool=1.1, roll=1.0)
+    # Two more are of oak. `trim` is what sits on a wall that throws the same shadow, and `ware` is what
+    # nobody misses from afar.
+    TILES = dict(Works.TILES, oak=2.6, trim=2.6, ware=2.6, flags=1.0, wool=1.1, roll=1.0)
 
     def __init__(self, seed, hall):
         super().__init__(seed)
@@ -55,7 +65,70 @@ class Drapers(Works):
         self.rise = lambda p: 0.0
         # The timbers that the other kits make are as dark as the rest.
         self.wood = 0.60
+        self.distant = self.leaded = False
         self.batches = {name: Raised(tile, self) for name, tile in self.TILES.items()}
+
+    # How much work goes into a thing.
+
+    @contextmanager
+    def far(self):
+        """What nobody comes near: no edge is taken off a timber, and a wall has fewer corners."""
+        old, self.distant = self.distant, True
+        yield
+        self.distant = old
+
+    @contextmanager
+    def part(self, name):
+        """What is made of oak here goes to `trim` or to `ware`."""
+        old = self.batches["oak"]
+        self.batches["oak"] = self.batches[name]
+        yield
+        self.batches["oak"] = old
+
+    def batten(self, w, a, b, wide, base, z=0.012, thick=0.13, cut=0.0, spread=0.14):
+        super().batten(w, a, b, wide, base, z, thick, 0.0 if self.distant else cut, spread)
+
+    def window(self, w, x0, x1, y0, y1, lit=False, deep=0.10, shutters=False, base=OAK, lead=True):
+        if not self.distant:
+            super().window(w, x0, x1, y0, y1, lit, deep, shutters, base, lead)
+            return
+        # Up there one sees a frame, a sill, and the dark behind.
+        r, m = self.r, self.oak
+        b = 0.10
+        self.tint(m, base, 0.12)
+        flat = lambda x, y, z: m.quad(w.at(x[0], y[0], z), w.at(x[1], y[0], z), w.at(x[1], y[1], z), w.at(x[0], y[1], z), normal=w.z, long=int(x[1] - x[0] < y[1] - y[0]))
+        for x in ((x0 - b, x0), (x1, x1 + b)):
+            flat(x, (y0, y1), 0.075)
+        flat((x0 - b, x1 + b), (y1, y1 + b), 0.075)
+        parts = max(1, round((x1 - x0) / 0.5))
+        for k in range(1, parts):
+            x = x0 + (x1 - x0) * k / parts
+            flat((x - 0.028, x + 0.028), (y0, y1), -deep + 0.03)
+        flat((x0, x1), ((y0 + 2 * y1) / 3 - 0.02, (y0 + 2 * y1) / 3 + 0.02), -deep + 0.03)
+        m.brush = m.brush * 0.6
+        for a, c, way in (((x0, y0), (x0, y1), w.x), ((x1, y0), (x1, y1), -w.x), ((x0, y0), (x1, y0), w.y), ((x0, y1), (x1, y1), -w.y)):
+            m.quad(w.at(*a, -deep), w.at(*c, -deep), w.at(*c, 0.075), w.at(*a, 0.075), normal=way)
+        self.beam(w.at(x0 - 0.14, y0 - 0.045, 0.05), w.at(x1 + 0.14, y0 - 0.045, 0.05), 0.2, 0.09, base, chip=0)
+        glass = self.lit if lit else self.pane
+        self.tint(glass, (1, 1, 1), 0.10)
+        glass.quad(w.at(x0, y0, -deep), w.at(x1, y0, -deep), w.at(x1, y1, -deep), w.at(x0, y1, -deep), normal=w.z)
+        if lead and self.leaded:
+            self.tint(self.iron, (0.9, 0.85, 0.8), 0.05)
+            for y in np.arange(y0 + 0.27, y1 - 0.05, 0.27):
+                self.iron.quad(w.at(x0, y - 0.008, -deep + 0.012), w.at(x1, y - 0.008, -deep + 0.012), w.at(x1, y + 0.008, -deep + 0.012), w.at(x0, y + 0.008, -deep + 0.012), normal=w.z)
+            for x in np.arange(x0 + 0.21, x1 - 0.05, 0.21):
+                self.iron.quad(w.at(x - 0.008, y0, -deep + 0.012), w.at(x + 0.008, y0, -deep + 0.012), w.at(x + 0.008, y1, -deep + 0.012), w.at(x - 0.008, y1, -deep + 0.012), normal=w.z)
+        if shutters:
+            wide = (x1 - x0) / 2
+            for s, hinge in ((-1, x0 - 0.05), (1, x1 + 0.05)):
+                h = w.on(hinge, 0, 0.09, turn=-s * r.uniform(4, 40))
+                self.plain(m, h, (min(0, s * wide), max(0, s * wide)), (y0, y1), (0, 0.035), BOARD * 0.8, grain=1, spread=0.2)
+
+    def panel(self, w, long, high, holes=(), base=(1, 1, 1), top=None, m=None, z=-0.03, step=1.0, grime=1.0, foot=0.0):
+        super().panel(w, long, high, holes, base, top, m, z, max(step, 1.7) if self.distant else step, grime, foot)
+
+    def slope(self, f, eave, ridge, z, base=(1, 1, 1), sag=0.07, step=1.1, thick=0.09, seed=None, boards=0.45):
+        super().slope(f, eave, ridge, z, base, sag, max(step, 1.9) if self.distant else step, thick, seed, boards)
 
     # What goes with the street, and what with the house.
 
@@ -96,6 +169,8 @@ class Drapers(Works):
 
     def beam(self, a, b, wide, high, base, up=UP, chip=0.014, m=None, ends=True, **more):
         """As theirs, but a cut end does not show the grain of the side."""
+        if self.distant:
+            chip, more = 0, {key: v for key, v in more.items() if key != "cut"}
         super().beam(a, b, wide, high, base, up, chip, m=m, ends=False, **more)
         if not ends:
             return
@@ -132,7 +207,7 @@ class Drapers(Works):
                 nn = [n[k] for k in c]
                 self.wool.face([g[k] for k in c], sum(nn), [uv[a][b] for a, b in c], nn, None if tones is None else [tones[a][b] for a, b in c])
 
-    def hanging(self, f, wide, top, foot, base, kind="hooks", rows=7):
+    def hanging(self, f, wide, top, foot, base, kind="hooks", rows=6, fine=4.4):
         """A length of cloth that hangs from a pole along f.x, both sides seen. From hooks its folds begin
         close together and open on the way down. One that is thrown over the pole has a tail behind it,
         and a rag is short and torn."""
@@ -143,7 +218,7 @@ class Drapers(Works):
         folds = wide / r.uniform(0.15, 0.24) if kind != "thrown" else wide / 0.42
         hooks = max(1, round(wide / 0.34))
         deep = dict(hooks=0.060, thrown=0.030, rag=0.045)[kind] * r.uniform(0.85, 1.25)
-        n = max(7, ceil(folds * 5))
+        n = max(6, ceil(folds * fine))
         phase, lean, tilt = r.uniform(0, 6), r.uniform(-0.07, 0.07), r.uniform(-0.13, 0.13)
         wander = lambda *p, s=0: float(noise([p], seed + s)[0])
         us, ts = np.linspace(0, 1, n + 1), np.linspace(0, 1, rows + 1) ** 1.15
@@ -224,7 +299,7 @@ class Drapers(Works):
             grid.append(line), uv.append(flat), tone.append(shade)
         self.sheet(grid, uv, tone)
 
-    def bolt(self, f, long, r, base, n=14, flap=True):
+    def bolt(self, f, long, r, base, n=12, flap=True):
         """A roll of cloth along f.x, lying on y = 0. Its ends show how it is wound."""
         rnd = self.r
         self.dye(base, 0.10)
@@ -232,14 +307,14 @@ class Drapers(Works):
         flat, turn = rnd.uniform(0.88, 0.95), rnd.uniform(0, 2 * pi)
         ring = [(r * cos(2 * pi * k / n + turn), r * flat * (1 + sin(2 * pi * k / n + turn))) for k in range(n)]
         out = [f.way(0, sin(2 * pi * k / n + turn), cos(2 * pi * k / n + turn)) for k in range(n)]
+        lengths = ((-long / 2, 0, 0.965, 1.0), (0, long / 2, 1.0, 0.965)) if long > 1.2 else ((-long / 2, long / 2, 0.985, 0.985),)
         slack = rnd.uniform(-0.01, 0.01, 2)
         for k in range(n):
             (z0, y0), (z1, y1) = ring[k], ring[(k + 1) % n]
             u0, u1 = 2 * pi * r * k / n, 2 * pi * r * (k + 1) / n
             a, b = out[k], out[(k + 1) % n]
-            mid = 1.03
             # It is thinner towards its ends, and sags a little.
-            for x0, x1, s0, s1 in ((-long / 2, 0, 0.965, mid - 0.03), (0, long / 2, mid - 0.03, 0.965)):
+            for x0, x1, s0, s1 in lengths:
                 p = [f.at(x, y * s, z * s) for x, y, z, s in ((x0, y0, z0, s0), (x1, y0, z0, s1), (x1, y1, z1, s1), (x0, y1, z1, s0))]
                 self.wool.face(p, a + b, [(x0, u0), (x1, u0), (x1, u1), (x0, u1)], [a, a, b, b])
         m = self.roll
@@ -280,7 +355,7 @@ class Drapers(Works):
         """A folded cloth. Its round back looks out along f.z."""
         self.dye(base, 0.12)
         m = self.wool
-        n = 5
+        n = 4
         side = [(-deep, 0.0)] + [(high / 2 * (sin(a) - 1), high / 2 * (1 - cos(a))) for a in np.linspace(0, pi, n)] + [(-deep, high)]
         ways = [vec(0, -1, 0)] + [vec(0, -cos(a), sin(a)) for a in np.linspace(0, pi, n)] + [vec(0, 1, 0)]
         run = 0.0
@@ -323,12 +398,20 @@ class Drapers(Works):
             self.wool.face([skin(u, t) for t in ts[:-1]], f.x * way, [(cos(2 * pi * t) * wide / 2, sin(2 * pi * t) * high / 2) for t in ts[:-1]], tones=[0.8] * b)
         for q in np.linspace(-0.62, 0.62, ropes):
             u = (q + 1) / 2
-            ring = [skin(u, t) for t in np.linspace(0, 1, 9)]
-            for p, e in zip(ring, ring[1:]):
-                self.pole(p, e, 0.013, HEMP, self.rope_batch, 4, 1.0, ends=False, spread=0.05)
+            # A rope sunk in the canvas shows no more than its back.
+            self.tint(self.rope_batch, HEMP, 0.05)
+            ts = np.linspace(0, 1, 9)
+            ring = [skin(u, t) for t in ts]
+            heart = f.at((u - 0.5) * long, high / 2, 0)
+            outs = [unit((p - heart) - f.x * ((p - heart) @ f.x)) for p in ring]
+            for p, e, o, v in zip(ring, ring[1:], outs, outs[1:]):
+                for s in (-1, 1):
+                    side = f.x * 0.016 * s
+                    self.rope_batch.face([p + side, p + o * 0.016, e + v * 0.016, e + side], o + v + f.x * s, [(0, 0), (0.02, 0), (0.02, 0.3), (0, 0.3)])
 
     # What they work at.
 
+    @ware
     def ell(self, f, long=2.3, high=0.93):
         """The iron ell of Ombreval, let into the edge of a heavy bench, with its stops at the ends. f.z
         looks at whoever measures."""
@@ -347,6 +430,7 @@ class Drapers(Works):
             self.beam(f.at(x - 0.05, high + 0.004, 0.12), f.at(x + 0.05, high + 0.004, 0.12), 0.07, 0.012, iron, m=self.iron, chip=0)
         self.solid(f, (-long / 2, long / 2), (-0.4, 0.4), (0, high))
 
+    @ware
     def board(self, f, wide, deep, high, base=None, solid=False, foot=0.0):
         """Planks on trestles, with the grain along them."""
         base = BOARD * 0.62 if base is None else base
@@ -362,6 +446,7 @@ class Drapers(Works):
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, high))
 
+    @ware
     def chest(self, f, wide=0.95, deep=0.5, high=0.5, solid=True):
         """An oak chest with iron bands."""
         base = OAK * 1.05
@@ -384,6 +469,7 @@ class Drapers(Works):
             self.beam(f.at(0.05 * cos(a), 0.05 * sin(a), 0), f.at(r * cos(a) * 0.95, r * sin(a) * 0.95, 0), 0.04, 0.035, base, up=f.z, chip=0, ends=False)
         self.pole(f.at(0, 0, -0.07), f.at(0, 0, 0.07), 0.065, np.asarray(base) * 0.8, n=7, thin=1.0)
 
+    @ware
     def barrow(self, f, dyes, long=1.7, wide=0.78, load=3):
         """A low truck on four wheels, on which cloth goes from bench to bench."""
         base = OAK * 0.9
@@ -408,6 +494,7 @@ class Drapers(Works):
                 self.bolt(f.on(rnd.uniform(-0.05, 0.05), 0.63 + row * r * 1.66, z, turn=rnd.uniform(-2, 2)), long * 0.88, r, dyes[int(rnd.integers(len(dyes)))])
         self.solid(f, (-long / 2 - 0.05, long / 2 + 0.05), (-wide / 2 - 0.06, wide / 2 + 0.06), (0, 1.0))
 
+    @ware
     def shelves(self, f, long, high=2.35, deep=0.62, dyes=DYES, bays=None, full=0.9):
         """Folded cloth on boards against a wall. f.x runs along the wall and f.z out from it."""
         rnd = self.r
@@ -432,6 +519,7 @@ class Drapers(Works):
                     self.stack(f.on(x + w / 2, y, deep + 0.0), w, deep * 0.85, n, dyes, 0.07)
                 x += w + 0.06
 
+    @ware
     def tally(self, f, count=3):
         """Notched boards on a string: what is owed to whom."""
         for k in range(count):

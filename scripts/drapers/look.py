@@ -201,18 +201,17 @@ GLOWS = {"noon": 0.10, "morning": 0.14, "grey": 0.16, "rain": 0.35, "evening": 0
 # As the game has them, and the wool as it will.
 own = dict(
     oak=material("oak", (1, 1, 1), raw("drapers_oak"), raw("drapers_oak_relief")),
-    wicker=material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker")),
+    small=material("small", (1, 1, 1), raw("drapers_small"), rough=0.8, shine=0.15),
     stone=material("stone", (0.56, 0.555, 0.57), raw("coswald_stone"), raw("coswald_stone_relief")),
     rubble=material("rubble", (0.80, 0.80, 0.82), raw("ilvane_rubble"), raw("ilvane_rubble_relief")),
     plaster=material("own plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief")),
     tile=material("tile", (0.86, 0.88, 0.92), raw("wickmarket_tile"), raw("wickmarket_tile_relief")),
     flags=material("flags", (1.0, 1.0, 1.0), raw("drapers_flags"), raw("drapers_flags_relief"), raw("drapers_flags_wet")),
     wool=material("wool", (1, 1, 1), raw("drapers_wool"), raw("drapers_wool_relief"), rough=0.95, both=True, shine=0.1),
-    roll=material("roll", (1.25, 1.25, 1.25), raw("drapers_roll"), rough=0.95, shine=0.1),
-    rope=city["linen"], iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.5, shine=0.4),
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25),
     lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("evening", "dusk") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
 )
+own["ware"] = own["trim"] = own["oak"]
 soil = material("street", (2.5, 2.3, 2.05), raw("street_stone_0"), raw("street_relief_0"), both=True)
 bank = material("bank", (0.7, 0.7, 0.7), raw("ilvane_rubble"), both=True)
 

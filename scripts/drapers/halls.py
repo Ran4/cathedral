@@ -10,6 +10,15 @@ from kit import UP, vec
 from reach import HALLS
 from tools import BOARD, CREAM, DARK, DYES, GOLD, GREY, GREYED, HEMP, IRON, MADDER, MOSS, NAVY, OAK, OAT, OCHRE, RUSSET, STONE, WINE, WOAD
 
+
+def loose(make):
+    """What such a function makes of oak is ware, and not a part of the house."""
+    def made(k, *a, **more):
+        with k.part("ware"):
+            return make(k, *a, **more)
+    return made
+
+
 WASH = {1: vec(0.93, 0.87, 0.76), 2: vec(0.98, 0.96, 0.90), 3: vec(0.86, 0.80, 0.68), 4: vec(0.96, 0.92, 0.82), 5: vec(0.84, 0.82, 0.78), 6: vec(0.94, 0.88, 0.74)}
 TILE = {1: vec(0.98, 0.90, 0.84), 2: vec(0.88, 0.88, 0.84), 3: vec(1.0, 0.92, 0.86), 4: vec(0.92, 0.90, 0.88), 5: vec(0.84, 0.86, 0.80), 6: vec(1.02, 0.92, 0.84)}
 NEW, SLATE = vec(1.42, 1.06, 0.84), vec(0.62, 0.72, 0.82)
@@ -32,7 +41,12 @@ def corner(k, w, x, high, side):
         n += 1
 
 
-def house(k, h, front, door=None, blank=None, openings=None, open_front=False, dormers=(), chimney=0.7, eave=9.75, rise=None, loft=False, ends=(0.6, 0.6)):
+def house(k, h, front, **more):
+    with k.far(), k.part("trim"):
+        house_(k, h, front, **more)
+
+
+def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, dormers=(), chimney=0.7, eave=9.75, rise=None, loft=False, ends=(0.6, 0.6)):
     """The house behind the gallery, from `front` back to the wall of the plan. `door` is (wall, from, to)
     in the plain way of each wall, and `openings` are holes in its stone, by wall."""
     r = k.r
@@ -70,7 +84,9 @@ def house(k, h, front, door=None, blank=None, openings=None, open_front=False, d
             if blank and storey == 0 and name == "front":
                 rows = [q for q in rows if not blank[0] < q[0] < blank[1]]
             g = w.on(0, y, 0)
-            k.frame_wall(g, n, high, rows, GREYED * 0.80, wash, stud=1.35, lit=0.35, shutters=0.4 if storey == 0 else 0.15, braces=name != "back")
+            k.leaded = storey == 0 and name != "back"
+            k.frame_wall(g, n, high, rows, GREYED * 0.80, wash, stud=1.35 if name != "back" else 1.6, lit=0.35, shutters=0.4 if storey == 0 and name != "back" else 0.12, braces=name != "back")
+            k.leaded = False
             if loft and storey == 1 and name == "front":
                 loft_front(k, g, n, high)
     # Its roof, with the ridge along the street.
@@ -138,6 +154,7 @@ def goods(k, t, wide, deep, high, strong, dyes):
             x += w + r.uniform(0.03, 0.12)
 
 
+@loose
 def heap(k, f, count, long, r, dyes, solid=False):
     """Bolts on two bearers, with stakes at the ends that hold them."""
     half = count * r * 1.03
@@ -148,6 +165,7 @@ def heap(k, f, count, long, r, dyes, solid=False):
     k.pile(f.on(0, 0.10, 0), count, long, r, dyes, solid=solid, wedge=False)
 
 
+@loose
 def bay(k, h, s0, s1, d0, kind, dyes, tie):
     """One bay along the wall of a gallery."""
     r = k.r
@@ -237,6 +255,7 @@ def rail(k, h, s0, s1, d, high=0.94):
         k.solid(f, (0, long), (-0.12, 0.12), (0, high))
 
 
+@loose
 def low_table(k, h, s, d, long, count, r, dyes, high=0.42):
     """Long bolts on a low stand by the kerb, their ends to whoever comes from the Wickmarket."""
     with k.on(s, d):
@@ -252,6 +271,7 @@ def low_table(k, h, s, d, long, count, r, dyes, high=0.42):
         k.solid(f, (-long / 2, long / 2), (-wide / 2 - 0.05, wide / 2 + 0.05), (0, high + r * (2 + 1.7 * (count - 1))))
 
 
+@loose
 def bench(k, h, s, d, long, dyes, high=0.80, deep=0.62):
     """A stout bench by the kerb, and cloth that somebody has thrown over it."""
     with k.on(s, d):
@@ -262,6 +282,7 @@ def bench(k, h, s, d, long, dyes, high=0.80, deep=0.62):
         k.stack(f.on(long / 2 - 0.36, high, deep / 2 - 0.06), 0.52, deep * 0.8, 4, dyes)
 
 
+@loose
 def corner_goods(k, h, s, d, turn=0.0, tall=True):
     """A cask, a chest and a basket that stand together by a post."""
     with k.on(s, d):
@@ -284,6 +305,7 @@ def corners(k, h, s, d):
         quoin(k, h, at, d)
 
 
+@loose
 def wall_of(k, h, d0, long, doors, tie):
     """Doors and little windows of the counting rooms in the stone wall at the back of a gallery."""
     w = h.f.on(0, 0, d0 + 0.012)

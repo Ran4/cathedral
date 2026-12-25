@@ -16,12 +16,12 @@ def post(k, h, s, d, top, wide=0.33, base=POST, pad=0.31, high=0.26, solid=True)
     """A post on its stone. The stone goes with the street, and the head with the house."""
     g = h.g
     with k.on(s, d):
-        k.block(g, (d - pad, d + pad), (-0.55, high - 0.10), (s - pad, s + pad), STONE * 0.52, 0.035, worn=0.4)
-        k.block(g, (d - pad + 0.06, d + pad - 0.06), (high - 0.10, high), (s - pad + 0.06, s + pad - 0.06), STONE * 0.56, 0.03, worn=0.4)
+        k.block(g, (d - pad, d + pad), (-0.55, high - 0.10), (s - pad, s + pad), STONE * 0.52, 0.035, worn=0.4, skip="d")
+        k.block(g, (d - pad + 0.06, d + pad - 0.06), (high - 0.10, high), (s - pad + 0.06, s + pad - 0.06), STONE * 0.56, 0.03, worn=0.4, skip="d")
     with k.between(s, d, top):
         # It swells towards the head, for that bears two timbers.
         size = lambda y: wide * (1 + 0.24 * min(1, max(0, (y - top + 0.75) / 0.60)) ** 1.6)
-        heights = [high - 0.02, 1.1, 1.9, top - 0.75, top - 0.45, top - 0.15, top]
+        heights = [high - 0.02, 1.4, top - 0.75, top - 0.35, top] if solid else [high - 0.02, top]
         k.swelling([g.at(d, y, s) for y in heights], [size(y) for y in heights], base, g.z)
         if solid:
             k.solid(g, (d - 0.2, d + 0.2), (s - 0.2, s + 0.2), (-0.5, top))
@@ -127,6 +127,10 @@ class Roof:
 
     def truss(self, s, wood, y, mended=False):
         """The king post, the principals and what holds them."""
+        with self.k.part("ware"):
+            self.truss_(s, wood, y, mended)
+
+    def truss_(self, s, wood, y, mended):
         k, g, mid, half = self.k, self.g, self.mid, self.half
         top = self.ridge - 0.26
         k.beam(g.at(mid, y - 0.05, s), g.at(mid, top, s), 0.24, 0.22, wood, up=g.z, chip=0.025, cut=1.1)
@@ -155,7 +159,8 @@ class Roof:
             for side in (-1, 1):
                 d = mid + side * reach[side]
                 tone = OLD * k.r.uniform(0.75, 1.2)
-                k.beam(g.at(d, self.under(d) - 0.135, s), g.at(mid + side * 0.03, self.ridge - 0.165, s), 0.10, 0.13, tone, chip=0, ends=side > 0)
+                with k.part("ware"):
+                    k.beam(g.at(d, self.under(d) - 0.135, s), g.at(mid + side * 0.03, self.ridge - 0.165, s), 0.10, 0.13, tone, chip=0, ends=side > 0)
         # Broad boards down the slope, black above the smoke of the lamps.
         for side in (-1, 1):
             s, far = a, self.half + (0.80 if side > 0 else 0.0)

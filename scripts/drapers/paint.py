@@ -72,6 +72,21 @@ def wound(tools, n=512):
     return rgb
 
 
+def small(tools, n=512):
+    """Four pictures in one: the wound end of a bolt, willow, the strands of a rope, and iron from the forge.
+    pack.py knows which quarter is whose."""
+    willow = borrowed("wickmarket").wicker()[0]
+    willow = np.asarray(Image.fromarray(np.uint8(np.clip(willow, 0, 255))).resize((n, n), Image.LANCZOS), np.float32)
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32) / n
+    fuzz = np.random.default_rng(9).standard_normal((n, n))
+    fuzz = (fuzz + np.roll(fuzz, 1, 0) + np.roll(fuzz, 1, 1) + np.roll(fuzz, (1, 1), (0, 1))) / 2
+    strand = np.abs(np.sin(np.pi * (x * 3 + y * 9))) ** 0.6
+    rope = np.float32([205, 200, 190]) * ((0.62 + 0.38 * strand) * (1 + 0.05 * fuzz))[..., None]
+    blow = sum(np.sin(2 * np.pi * (a * x + b * y) + c) for a, b, c in ((2, 1, 0.4), (1, 3, 2.0), (4, 2, 4.0), (3, 5, 1.0))) / 4
+    iron = np.float32([224, 222, 220]) * (1 + 0.10 * blow + 0.05 * fuzz)[..., None]
+    return np.concatenate([np.concatenate([wound(tools, n), willow], 1), np.concatenate([rope, iron], 1)], 0)
+
+
 def oak(tools):
     """Hewn oak that has hung in smoke: a quiet grain, the marks of the adze, and here and there a check that
     follows the grain. It is pale, for the dark is in the corners of the mesh."""
@@ -106,12 +121,12 @@ def flags():
     and wet, and water stands in the joints."""
     g = borrowed("gaunt")
     s = g.Sheet(2048, 2048, *FLOOR, 1311)
-    joint, sid, count = s.stones((0.50, 0.76), (0.48, 0.92), 0.030)
+    joint, sid, count = s.stones((0.42, 0.62), (0.44, 0.86), 0.022)
     r, step, mix = s.r, g.step, g.mix
     grain, cloud = s.clouds(0.05, 0.02, 0.01), s.clouds(1.5, 0.5, 0.2)
     face = step(joint + 0.005 * s.noise(0.05) + 0.003 * s.noise(0.02), -0.001, 0.010)
     light, warm = np.clip(r.normal(0, 0.085, count), -0.18, 0.2), np.clip(r.normal(0, 0.022, count), -0.05, 0.05)
-    tone = np.array([112, 105, 96], np.float32) * (1 + light[:, None]) * np.stack([1 + warm, np.ones(count), 1 - warm], 1)
+    tone = np.array([118, 105, 90], np.float32) * (1 + light[:, None]) * np.stack([1 + warm, np.ones(count), 1 - warm], 1)
     rgb = tone[sid].astype(np.float32) * (1 + 0.13 * grain + 0.10 * cloud)[..., None]
     rgb = mix(np.array([48, 41, 33], np.float32) * (1 + 0.2 * grain)[..., None], rgb, face)
     dome = np.minimum(joint, 0.12) / 0.12
@@ -136,7 +151,7 @@ if __name__ == "__main__":
     tools = borrowed()
     folder = Path(sys.argv[sys.argv.index("--png") + 1]) if "--png" in sys.argv else None
     face, relief = wool(tools)
-    for name, picture, colour in (("drapers_wool", face, True), ("drapers_wool_relief", relief, False), ("drapers_roll", wound(tools), True),
+    for name, picture, colour in (("drapers_wool", face, True), ("drapers_wool_relief", relief, False), ("drapers_small", small(tools), True),
                                   *zip(("drapers_oak", "drapers_oak_relief"), oak(tools), (True, False)), *zip(("drapers_flags", "drapers_flags_relief", "drapers_flags_wet"), flags(), (True, False, False))):
         picture = np.uint8(np.clip(picture + 0.5, 0, 255))
         print(name, picture.shape, "mean in linear light", ((picture / 255.0) ** 2.2).mean((0, 1)).round(3))
