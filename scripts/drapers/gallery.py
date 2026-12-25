@@ -263,8 +263,9 @@ class Roof:
 
 def tackle(k, h, s, d, tie, low, load=False):
     """A beam that reaches out under the eaves, with a wheel, a rope and a hook, to lift the bales in over
-    the kerb."""
+    the kerb. A load hangs over the heads of those who pass."""
     g = h.g
+    low = tie - 0.78 if load else low
     out = d + 0.62
     k.beam(g.at(d - 1.5, tie - 0.62, s), g.at(out + 0.16, tie - 0.58, s), 0.13, 0.16, OAK * 1.1, chip=0.012)
     f = g.on(out, tie - 0.66, s, turn=90)

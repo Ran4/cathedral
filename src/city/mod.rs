@@ -19,6 +19,7 @@ pub(crate) mod coswald;
 mod crew;
 pub(crate) mod cut_fronts;
 pub(crate) mod dev_house;
+pub(crate) mod drapers;
 pub(crate) mod dung_heap;
 mod fishing_rod;
 mod footings;
@@ -647,6 +648,14 @@ fn build_city(
         &city_materials,
         &chandlery,
         &mut collision_world,
+        trial,
+    );
+    drapers::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &chandlery,
         trial,
     );
     tally::spawn(
@@ -1512,7 +1521,9 @@ fn build_buildings(
         let is_tower = building.id == bell_square::HOUSE;
         // Saint Maren's and its charnel house are `maren`'s own, but for their doors.
         let at_marens = maren::carves(&building.id);
-        if is_sluice || is_tower || at_marens {
+        // The cloth halls are `drapers`'s own, but for their doors.
+        let is_hall = drapers::carves(&building.id);
+        if is_sluice || is_tower || at_marens || is_hall {
             sluice::keep_door(&mut openings);
         } else if !carved {
             // The base is fieldstone, whatever the house is of.
@@ -1543,8 +1554,8 @@ fn build_buildings(
                     .clone()
             }
             None if carved || at_marens => building.polygon.clone(),
-            // Their walls and roofs are `sluice`'s, `tally`'s and `bell_square`'s own.
-            None if is_sluice || is_tally || is_tower => building.polygon.clone(),
+            // Their walls and roofs are `sluice`'s, `tally`'s, `bell_square`'s and `drapers`'s own.
+            None if is_sluice || is_tally || is_tower || is_hall => building.polygon.clone(),
             None => {
                 let openings = cut.as_ref().unwrap_or(&openings);
                 add_building_walls(
@@ -1573,6 +1584,9 @@ fn build_buildings(
             0.0
         } else if is_tally {
             chimney_anchors.extend(tally::chimneys());
+            0.0
+        } else if is_hall {
+            chimney_anchors.extend(drapers::chimneys(&building.id));
             0.0
         } else {
             let roof_kind = roof_kind(building);
@@ -1699,6 +1713,8 @@ fn build_buildings(
             maren::wall_in(collision_world, ground, lift(&building.id), trial.is_some());
         } else if is_eel {
             alder::span(collision_world, lift(&building.id));
+        } else if is_hall {
+            drapers::stand(collision_world, &building.id, trial);
         } else {
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
@@ -8970,14 +8986,16 @@ mod tests {
                 }
             }
         }
-        // The masons' yard, the Tallage and the Wickmarket were open ground when the streets
-        // were baked. What has been put there since stands clear of every way over them:
-        // `coswald::tests`, `tally::tests` and `wickmarket::tests` hold it to that.
+        // The masons' yard, the Tallage, the Wickmarket and the street before the cloth halls were
+        // open ground when the streets were baked. What has been put there since stands clear of
+        // every way over them: `coswald::tests`, `tally::tests`, `wickmarket::tests` and
+        // `drapers::tests` hold it to that.
         violations.retain(|&(x, z)| {
             let (x, z) = (x as f32, z as f32);
             !coswald::tests::stands_at(x, z)
                 && !tally::tests::stands_at(x, z)
                 && !wickmarket::tests::stands_at(x, z)
+                && !drapers::tests::stands_at(x, z)
         });
         assert!(
             violations.is_empty(),
@@ -9013,6 +9031,7 @@ mod tests {
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
         let built = coswald::tests::before_the_work(built, &committed);
+        let built = drapers::tests::before_the_work(built, &committed);
         // The Tallage comes last: it puts two stands back where they were in the list.
         let built = wickmarket::tests::before_the_work(built, &committed);
         let built = tally::tests::before_the_bridge(built, &committed);

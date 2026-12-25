@@ -157,6 +157,7 @@ if __name__ == "__main__":
             for key, v in a.items():
                 made[f"{n}/{name}/{key}"] = v
         made[f"{n}/lights"] = np.array(lights, np.float32).reshape(-1, 6)
+        made[f"{n}/flues"] = np.array(flues, np.float32).reshape(-1, 4)
         made[f"{n}/solids"] = np.array([(*np.pad(np.array(ring).ravel(), (0, 16 - 2 * len(ring)), constant_values=np.nan), low, high, up) for ring, low, high, up in solids], np.float32)
         print("shaded", n, "triangles", count, "->", sum(len(a["i"]) for a in meshes.values()), "corners", sum(len(a["p"]) for a in meshes.values()),
               "plain", sum(len(a["i"]) for name, a in meshes.items() if name in (*PLAIN, "veil")), {name: len(a["i"]) for name, a in meshes.items()}, flush=True)

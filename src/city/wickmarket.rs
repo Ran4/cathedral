@@ -218,19 +218,38 @@ fn burn(
     *last = Some(flame);
 }
 
+/// The light of a lantern that burns with those of the square. The cloth halls hang theirs with
+/// the same glass.
+pub(super) fn lantern(at: Vec3, reach: f32, strong: f32) -> impl Bundle {
+    (
+        Name::new("Cloth hall lantern light"),
+        Flame([0.0, LANTERN * strong]),
+        PointLight {
+            color: WAXLIGHT,
+            intensity: 0.0,
+            range: reach,
+            radius: 0.1,
+            shadow_maps_enabled: false,
+            contact_shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(at),
+    )
+}
+
 /// The surfaces of this square. The oak and the dressed stone are those of Coswald's Yard, and
 /// the rubble is that of the Ilvane.
 pub(super) struct Stuff {
     oak: Handle<StandardMaterial>,
-    plaster: Handle<StandardMaterial>,
-    stone: Handle<StandardMaterial>,
-    rubble: Handle<StandardMaterial>,
-    tile: Handle<StandardMaterial>,
+    pub(super) plaster: Handle<StandardMaterial>,
+    pub(super) stone: Handle<StandardMaterial>,
+    pub(super) rubble: Handle<StandardMaterial>,
+    pub(super) tile: Handle<StandardMaterial>,
     wicker: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
     iron: Handle<StandardMaterial>,
-    pane: Handle<StandardMaterial>,
-    lit: Handle<StandardMaterial>,
+    pub(super) pane: Handle<StandardMaterial>,
+    pub(super) lit: Handle<StandardMaterial>,
     ember: Handle<StandardMaterial>,
     spill: Handle<StandardMaterial>,
 }

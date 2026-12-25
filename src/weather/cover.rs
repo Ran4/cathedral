@@ -408,6 +408,7 @@ impl PrecipitationOcclusionMap {
         }
         let tiles = crate::city::coswald::roof(x, z)
             .or_else(|| crate::city::tally::roof(x, z))
+            .or_else(|| crate::city::drapers::roof(x, z))
             .or_else(|| crate::city::bell_square::roof(x, z));
         if let Some(y) = tiles {
             sample.impact_y = street + y;
