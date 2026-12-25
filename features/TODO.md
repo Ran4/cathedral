@@ -1,7 +1,7 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
-features/farten_tillbaka.md ⟨solo⟩ [uppmätt 2026-12-25, provet av orsaken görs i bygge 44]
+features/farten_tillbaka.md ⟨solo⟩ [orsaken visad 2026-12-25: gators material, rättningarna skrivna till bygge 45]
 features/katedralen.md [klar i develop, kvar: skuggorna inne i långhuset, se farten_tillbaka]
 features/figurerna.md [F1–F4 i develop med hattar, axlar och variation, med hår och frisyrer, kvar: småfel]
 features/djuren.md [i develop med vagnen, kvar: fartmätning]
@@ -31,8 +31,9 @@ features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [i develop, kvar: fartmätni
 features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [i develop, kvar: folk tar vägen när gångvägarna bakas om]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10a-norrport]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
-features/jamnare_bildrutor.md ⟨solo⟩ [i develop, hacket vid köpen är borta, kvar: toppar över 12 ms]
-features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop, kvar: fartmätning och att vagnen stannar för spelaren, skrivet till 44]features/gangvagarna_bakas_om.md ⟨solo⟩ [planerad, bakas när Bellfoot, Eel Bridge, The Cut och Draper's Reach är inne, steg 0a skrivet]
+features/jamnare_bildrutor.md ⟨solo⟩ [i develop, köpen var hacket, kvar: topparna över 12 ms, skrivet till 45, och en ny mätning]
+features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
+features/gangvagarna_bakas_om.md ⟨solo⟩ [planerad, bakas när Bellfoot, Eel Bridge, The Cut och Draper's Reach är inne, steg 0a skrivet]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

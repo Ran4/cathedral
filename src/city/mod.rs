@@ -104,7 +104,7 @@ use bevy::{
 use crate::{
     controller::CollisionWorld,
     materials::{
-        FLOOR_TEXTURE_SPAN_METERS, WindowGlassExtension, WindowGlassMaterial,
+        FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
         load_repeating_texture,
     },
     weather::{WeatherReactiveMaterials, WetResponse},
@@ -148,7 +148,7 @@ impl Plugin for CityPlugin {
                 (
                     build_city,
                     ilvane::stand,
-                    ilvane::wet,
+                    ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
                     maren::stand,
                     alder::stand,
                     vermin::spawn_vermin,

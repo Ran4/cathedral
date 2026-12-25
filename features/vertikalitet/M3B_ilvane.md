@@ -75,7 +75,7 @@ de 20 m som först var tänkta. Kupolen syns över taket.
 | `src/city/ilvane/cell.rs` | norrmuren, gluggen, rummet, timmervåningen, skjulet |
 | `src/city/ilvane/chapel.rs` | kapellet |
 | `src/city/ilvane/lane.rs` | hällar, löv, ogräs, klängväxter, korgen, solider vid muren |
-| `assets/shaders/ilvane_flags.wgsl` | hällarna ger på dagen tillbaka mer av ljuset i skuggan, som gatorna gör, så att skarven mellan dem inte syns. Kyrkogården vid Saint Maren (gräset och gången) ritas med samma |
+| `assets/shaders/ilvane_flags.wgsl` | hällarna ger på dagen och på natten tillbaka mer av ljuset i skuggan, som gatorna gör, så att skarven mellan dem inte syns. Kyrkogården vid Saint Maren (gräset och gången) ritas med samma |
 | `src/city/ilvane/courses.rs` | var varje häll ligger i bilden, skriven av skriptet |
 | `src/city/ilvane/stone.rs` | murarnas verktyg, ovanpå katedralens `carve.rs` |
 | `scripts/generate_ilvane_stone.py` | alla åtta texturerna, i LFS |

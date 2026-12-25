@@ -22,15 +22,16 @@ use super::{
     terrain_trial,
 };
 use crate::{
-    controller::CollisionWorld, materials::load_repeating_texture,
+    controller::CollisionWorld,
+    materials::{Over, OwnKinds, load_repeating_texture},
     weather::WeatherReactiveMaterials,
 };
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    pbr::MaterialExtension,
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
 use stone::{Works, join, moss};
@@ -41,9 +42,10 @@ const FLAGS: &str = "Ilvane flags";
 /// So many times their picture, the flags are nearly as light as the stone of the streets that
 /// they lie beside, and never lighter than that in the sun.
 const FLAGS_LIGHT: f32 = 1.3;
-/// And so many times more of the light in the shade do they give back by day. The streets do the
-/// same (`LIFT` in `street_ground.wgsl`), or one sees where they end.
-const LIFTED: [(&str, f32); 1] = [(FLAGS, 1.8)];
+/// And so many times more of the light in the shade do they give back, by day and in the dark. The
+/// streets do the same (`LIFT` and `lift_dark` in `street_ground.wgsl`), or one sees where the
+/// flags end. In the dark they come up to the stone beyond them, and no further.
+const LIFTED: [(&str, [f32; 2]); 1] = [(FLAGS, [1.8, 1.7])];
 /// The pictures of its two kinds of masonry, each with its relief.
 pub(super) const ASHLAR: [&str; 2] = [
     "textures/ilvane_ashlar.ktx2",
@@ -303,13 +305,26 @@ pub(super) fn stand(
 
 /// The flags as they are drawn, with `ilvane_flags.wgsl` over the plain stone, and what lies in
 /// the shade elsewhere.
-type Flags = ExtendedMaterial<StandardMaterial, Shaded>;
+type Flags = Over<Shaded>;
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[data(100, ShadedNumbers, binding_array(111))]
+#[bindless(index_table(range(100..101), binding(110)))]
 pub(super) struct Shaded {
-    /// How many times the light of the shade they give back by day, in the first place.
-    #[uniform(100)]
+    /// How many times the light of the shade they give back: by day, and then in the dark.
     lift: Vec4,
+}
+
+/// `Shaded` in the shader.
+#[derive(ShaderType)]
+struct ShadedNumbers {
+    lift: Vec4,
+}
+
+impl From<&Shaded> for ShadedNumbers {
+    fn from(own: &Shaded) -> Self {
+        Self { lift: own.lift }
+    }
 }
 
 impl MaterialExtension for Shaded {
@@ -323,11 +338,16 @@ impl MaterialExtension for Shaded {
 struct Plain(Handle<StandardMaterial>);
 
 pub(super) fn install(app: &mut App) {
-    app.add_plugins(MaterialPlugin::<Flags>::default())
-        .add_systems(Update, mirror);
+    let kinds = OwnKinds::asked();
+    if kinds != OwnKinds::Unknown {
+        app.add_plugins(MaterialPlugin::<Flags>::default());
+    }
+    if kinds == OwnKinds::Worn {
+        app.add_systems(Update, mirror);
+    }
 }
 
-/// What would be black in the shade by day gets a material of its own: the flags here, and the
+/// What would be black in the shade gets a material of its own: the flags here, and the
 /// churchyard of Saint Maren's. The flags are wet in any weather too. By day the pools show the
 /// sky, and by night there is none for them to show.
 pub(super) fn wet(
@@ -339,7 +359,7 @@ pub(super) fn wet(
 ) {
     for (batch, name, stone) in &batches {
         let mut lifted = LIFTED.iter().chain(&maren::LIFTED);
-        let Some((_, lift)) = lifted.find(|(lies, _)| name.as_str() == *lies) else {
+        let Some((_, [day, dark])) = lifted.find(|(lies, _)| name.as_str() == *lies) else {
             continue;
         };
         let Some(base) = materials.get(&stone.0) else {
@@ -348,12 +368,12 @@ pub(super) fn wet(
         if name.as_str() == FLAGS {
             weather.mirror_by_day(&materials, &stone.0);
         }
-        let own = flags.add(Flags {
-            base: base.clone(),
-            extension: Shaded {
-                lift: Vec4::splat(*lift),
+        let own = flags.add(Flags::new(
+            base.clone(),
+            Shaded {
+                lift: Vec4::new(*day, *dark, 0., 0.),
             },
-        });
+        ));
         commands
             .entity(batch)
             .remove::<MeshMaterial3d<StandardMaterial>>()

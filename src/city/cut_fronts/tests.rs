@@ -128,6 +128,18 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
     assert_eq!([rows[0].len(), rows[1].len()], [12, 14]);
     let all: BTreeSet<_> = rows.into_iter().flatten().collect();
     assert_eq!(all, fronted_houses);
+    // A house broader than this on the street has two gables (`scripts/tally/cut.py`).
+    const BROAD_M: f32 = 10.3;
+    let broad = |id: &str| {
+        let house = plan.buildings.iter().find(|house| house.id == id).unwrap();
+        let edge = wall(house).unwrap().0;
+        let [a, b] = [edge, edge + 1].map(|k| house.polygon[k % house.polygon.len()]);
+        Vec2::from_array(a).distance(Vec2::from_array(b)) > BROAD_M
+    };
+    for id in &all {
+        assert_eq!(gables(id), 1 + usize::from(broad(id)), "{id}");
+    }
+    assert_eq!(all.iter().filter(|id| broad(id)).count(), 13);
 }
 
 /// No front goes into the one beside it, on either side of the street.

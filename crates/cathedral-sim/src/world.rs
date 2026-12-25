@@ -6,7 +6,7 @@
 //! needs *insertion* order instead, so [`World::roster`] records it (D12).
 
 use std::{
-    collections::{BTreeMap, hash_map::DefaultHasher},
+    collections::{BTreeMap, BTreeSet, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     sync::Arc,
 };
@@ -33,6 +33,15 @@ use crate::{
     sounds::SoundCatalog,
     weather::{Shelter, ShelterMap, WeatherSample},
 };
+
+/// A check of the world that says what is wrong instead of stopping the city.
+macro_rules! ensure {
+    ($condition:expr, $($message:tt)+) => {
+        if !$condition {
+            return Err(format!($($message)+));
+        }
+    };
+}
 
 /// Walk-cadence multiplier: `gait_phase += speed * dt * GAIT_CADENCE`. One
 /// full stride cycle (two steps) per ~1.5 m, i.e. ~2.4 steps/s at the brisk
@@ -1590,132 +1599,243 @@ impl World {
         }
     }
 
+    /// The same for what `parties` carry and offer, after something that can have changed
+    /// nothing else. The whole city takes ten milliseconds, and somebody buys a loaf every
+    /// few seconds all day long (`features/jamnare_bildrutor.md`). The unit tests look at
+    /// all of it here too.
+    pub(crate) fn assert_carried(&self, parties: &[&ActorId]) {
+        if let Err(message) = self.check_carried(parties) {
+            panic!("{message}");
+        }
+        #[cfg(test)]
+        self.assert_invariants();
+    }
+
+    /// What one of them carries, in their hands and on their body. `owners` learns whose it
+    /// is.
+    fn check_hands<'a>(
+        &'a self,
+        actor: &'a Character,
+        owners: &mut BTreeMap<&'a ItemId, &'a ActorId>,
+    ) -> Result<(), String> {
+        // The stackable same-stuff stacks this holder already carries, to
+        // catch a merge that should have folded two of them into one.
+        let mut seen_stuff: Vec<(&ItemId, &std::collections::BTreeMap<String, String>)> =
+            Vec::new();
+        for item_id in actor.holds() {
+            ensure!(
+                self.items.contains_key(item_id),
+                "actor {} holds missing item {item_id}",
+                actor.id()
+            );
+            ensure!(
+                owners.insert(item_id, actor.id()).is_none(),
+                "item {item_id} has multiple owners"
+            );
+            let item = &self.items[item_id];
+            // Quantity 0 is unrepresentable — the operation that would
+            // produce it removes the stack instead.
+            ensure!(
+                item.quantity >= 1,
+                "item {item_id} held by {} has quantity 0",
+                actor.id()
+            );
+            // Metadata must be catalog-valid for a known kind (a test prop's
+            // ad-hoc kind is tolerated).
+            self.item_catalog.validate_item(item)?;
+            // No two same-stuff **stackable** stacks on one holder: they
+            // should have merged. A non-stackable kind (a bowl of stew) may
+            // legitimately appear twice.
+            if self.item_catalog.stackable(item) {
+                for (other_id, other_meta) in &seen_stuff {
+                    if self.items[*other_id].kind == item.kind && *other_meta == &item.metadata
+                    {
+                        return Err(format!(
+                            "actor {} holds two same-stuff stacks {other_id} and {item_id} \
+                             that should have merged",
+                            actor.id()
+                        ));
+                    }
+                }
+                seen_stuff.push((item_id, &item.metadata));
+            }
+        }
+        // Body pockets (`extra_pockets.md`): every pocketed unit points at a
+        // stack this same actor holds, rides a slot this body has, fits
+        // (palmable), and no slot is over capacity.
+        let mut slot_counts: BTreeMap<crate::character::BodySlot, usize> = BTreeMap::new();
+        for unit in actor.pockets() {
+            ensure!(
+                actor.holds().contains(&unit.item_id),
+                "actor {} pockets {} without holding it",
+                actor.id(),
+                unit.item_id
+            );
+            ensure!(
+                actor.has_body_slot(unit.slot),
+                "actor {} pockets {} in a {} they do not have",
+                actor.id(),
+                unit.item_id,
+                unit.slot.as_str()
+            );
+            let item = &self.items[&unit.item_id];
+            ensure!(
+                self.item_catalog.size(item) == crate::item::ItemSize::Palmable,
+                "actor {} pockets non-palmable {}",
+                actor.id(),
+                unit.item_id
+            );
+            *slot_counts.entry(unit.slot).or_default() += 1;
+        }
+        for (slot, count) in slot_counts {
+            ensure!(
+                count <= crate::POCKET_SLOT_CAPACITY,
+                "actor {} carries {count} units in their {} (capacity {})",
+                actor.id(),
+                slot.as_str(),
+                crate::POCKET_SLOT_CAPACITY
+            );
+        }
+        Ok(())
+    }
+
+    fn check_offer(
+        &self,
+        item_id: &ItemId,
+        offer: &Offer,
+        owners: &BTreeMap<&ItemId, &ActorId>,
+    ) -> Result<(), String> {
+        ensure!(
+            offer.item_id == *item_id,
+            "offer key does not match offer item_id"
+        );
+        ensure!(
+            owners.get(item_id) == Some(&&offer.giver_id),
+            "offer giver does not hold item {item_id}"
+        );
+        ensure!(
+            self.is_present(&offer.giver_id),
+            "absent character {} has a live offer",
+            offer.giver_id
+        );
+        ensure!(
+            offer.target_id.as_ref() != Some(&offer.giver_id),
+            "offer cannot target its giver"
+        );
+        if let Some(target_id) = &offer.target_id {
+            ensure!(
+                self.is_present(target_id),
+                "offer targets a missing or absent character"
+            );
+        }
+        let reserved = self.transform_reserved_quantity(item_id);
+        let committed = reserved
+            .checked_add(offer.quantity)
+            .and_then(|sum| sum.checked_add(self.pocketed_by_owner(item_id, owners)))
+            .ok_or("offer plus transform plus pocket commitment overflow")?;
+        ensure!(
+            committed <= self.items[item_id].quantity,
+            "item {item_id} commits {committed} units but holds only {}",
+            self.items[item_id].quantity
+        );
+        Ok(())
+    }
+
+    /// What is promised of a stack, and what of it is the stock of a stall.
+    fn check_stack(
+        &self,
+        item_id: &ItemId,
+        owners: &BTreeMap<&ItemId, &ActorId>,
+    ) -> Result<(), String> {
+        let item = &self.items[item_id];
+        let reserved = self.transform_reserved_quantity(item_id);
+        let offered = self.offered_quantity(item_id);
+        let committed = reserved
+            .checked_add(offered)
+            .and_then(|sum| sum.checked_add(self.pocketed_by_owner(item_id, owners)))
+            .and_then(|sum| sum.checked_add(self.agreed_quantity(item_id)))
+            .ok_or("inventory commitments overflow")?;
+        ensure!(
+            committed <= item.quantity,
+            "item {item_id} commits {committed} units but holds only {}",
+            item.quantity
+        );
+        let shares = self
+            .legacy_restock_shares
+            .get(item_id)
+            .map_or(&[][..], Vec::as_slice);
+        let mut previous = None;
+        let mut share_total = 0u32;
+        for share in shares {
+            ensure!(
+                share.quantity > 0,
+                "legacy restock share on {item_id} is empty"
+            );
+            ensure!(
+                owners.get(item_id).copied() == Some(&share.original_vendor),
+                "legacy restock share on {item_id} left its original vendor"
+            );
+            let key = (&share.source_id, &share.original_vendor);
+            if let Some(old) = previous {
+                ensure!(
+                    old < key,
+                    "legacy restock shares on {item_id} are not unique and sorted"
+                );
+            }
+            previous = Some(key);
+            share_total = share_total
+                .checked_add(share.quantity)
+                .ok_or("legacy restock shares overflow")?;
+        }
+        ensure!(
+            share_total <= item.quantity,
+            "legacy restock shares on {item_id} exceed the stack"
+        );
+        Ok(())
+    }
+
+    /// How much of a stack rides in the pockets of whoever holds it. Nobody else can have any
+    /// of it there ([`Self::check_hands`]). To ask everybody, as [`Self::pocketed_quantity`]
+    /// does, for every item in the city was most of the work.
+    fn pocketed_by_owner(&self, item_id: &ItemId, owners: &BTreeMap<&ItemId, &ActorId>) -> u32 {
+        owners.get(item_id).map_or(0, |&owner| {
+            let pockets = self.characters[owner].pockets().iter();
+            pockets.filter(|unit| unit.item_id == *item_id).count() as u32
+        })
+    }
+
+    fn check_carried(&self, parties: &[&ActorId]) -> Result<(), String> {
+        let parties: BTreeSet<&ActorId> = parties.iter().copied().collect();
+        let mut owners = BTreeMap::new();
+        for &party in &parties {
+            let actor = self.characters.get(party);
+            let actor = actor.ok_or_else(|| format!("{party} is gone after a deal"))?;
+            self.check_hands(actor, &mut owners)?;
+        }
+        for (item_id, offer) in &self.offers {
+            if parties.contains(&offer.giver_id) {
+                self.check_offer(item_id, offer, &owners)?;
+            }
+        }
+        for &item_id in owners.keys() {
+            if self.things.placed.contains_key(item_id) {
+                return Err(format!("item {item_id} is both held and placed"));
+            }
+            self.check_stack(item_id, &owners)?;
+        }
+        Ok(())
+    }
+
     /// [`Self::assert_invariants`] as a value: the same checks, reported rather
     /// than panicked, so a restored checkpoint can be refused instead of
     /// crashing the game that tried to load it.
     pub fn check_invariants(&self) -> Result<(), String> {
-        macro_rules! ensure {
-            ($condition:expr, $($message:tt)+) => {
-                if !$condition {
-                    return Err(format!($($message)+));
-                }
-            };
-        }
-        let mut owners: BTreeMap<&ItemId, &ActorId> = BTreeMap::new();
+        let mut owners = BTreeMap::new();
         for actor in self.characters.values() {
-            // The stackable same-stuff stacks this holder already carries, to
-            // catch a merge that should have folded two of them into one.
-            let mut seen_stuff: Vec<(&ItemId, &std::collections::BTreeMap<String, String>)> =
-                Vec::new();
-            for item_id in actor.holds() {
-                ensure!(
-                    self.items.contains_key(item_id),
-                    "actor {} holds missing item {item_id}",
-                    actor.id()
-                );
-                ensure!(
-                    owners.insert(item_id, actor.id()).is_none(),
-                    "item {item_id} has multiple owners"
-                );
-                let item = &self.items[item_id];
-                // Quantity 0 is unrepresentable — the operation that would
-                // produce it removes the stack instead.
-                ensure!(
-                    item.quantity >= 1,
-                    "item {item_id} held by {} has quantity 0",
-                    actor.id()
-                );
-                // Metadata must be catalog-valid for a known kind (a test prop's
-                // ad-hoc kind is tolerated).
-                self.item_catalog.validate_item(item)?;
-                // No two same-stuff **stackable** stacks on one holder: they
-                // should have merged. A non-stackable kind (a bowl of stew) may
-                // legitimately appear twice.
-                if self.item_catalog.stackable(item) {
-                    for (other_id, other_meta) in &seen_stuff {
-                        if self.items[*other_id].kind == item.kind && *other_meta == &item.metadata
-                        {
-                            return Err(format!(
-                                "actor {} holds two same-stuff stacks {other_id} and {item_id} \
-                                 that should have merged",
-                                actor.id()
-                            ));
-                        }
-                    }
-                    seen_stuff.push((item_id, &item.metadata));
-                }
-            }
-            // Body pockets (`extra_pockets.md`): every pocketed unit points at a
-            // stack this same actor holds, rides a slot this body has, fits
-            // (palmable), and no slot is over capacity.
-            let mut slot_counts: BTreeMap<crate::character::BodySlot, usize> = BTreeMap::new();
-            for unit in actor.pockets() {
-                ensure!(
-                    actor.holds().contains(&unit.item_id),
-                    "actor {} pockets {} without holding it",
-                    actor.id(),
-                    unit.item_id
-                );
-                ensure!(
-                    actor.has_body_slot(unit.slot),
-                    "actor {} pockets {} in a {} they do not have",
-                    actor.id(),
-                    unit.item_id,
-                    unit.slot.as_str()
-                );
-                let item = &self.items[&unit.item_id];
-                ensure!(
-                    self.item_catalog.size(item) == crate::item::ItemSize::Palmable,
-                    "actor {} pockets non-palmable {}",
-                    actor.id(),
-                    unit.item_id
-                );
-                *slot_counts.entry(unit.slot).or_default() += 1;
-            }
-            for (slot, count) in slot_counts {
-                ensure!(
-                    count <= crate::POCKET_SLOT_CAPACITY,
-                    "actor {} carries {count} units in their {} (capacity {})",
-                    actor.id(),
-                    slot.as_str(),
-                    crate::POCKET_SLOT_CAPACITY
-                );
-            }
+            self.check_hands(actor, &mut owners)?;
         }
         for (item_id, offer) in &self.offers {
-            ensure!(
-                offer.item_id == *item_id,
-                "offer key does not match offer item_id"
-            );
-            ensure!(
-                owners.get(item_id) == Some(&&offer.giver_id),
-                "offer giver does not hold item {item_id}"
-            );
-            ensure!(
-                self.is_present(&offer.giver_id),
-                "absent character {} has a live offer",
-                offer.giver_id
-            );
-            ensure!(
-                offer.target_id.as_ref() != Some(&offer.giver_id),
-                "offer cannot target its giver"
-            );
-            if let Some(target_id) = &offer.target_id {
-                ensure!(
-                    self.is_present(target_id),
-                    "offer targets a missing or absent character"
-                );
-            }
-            let reserved = self.transform_reserved_quantity(item_id);
-            let committed = reserved
-                .checked_add(offer.quantity)
-                .and_then(|sum| sum.checked_add(self.pocketed_quantity(item_id)))
-                .ok_or("offer plus transform plus pocket commitment overflow")?;
-            ensure!(
-                committed <= self.items[item_id].quantity,
-                "item {item_id} commits {committed} units but holds only {}",
-                self.items[item_id].quantity
-            );
+            self.check_offer(item_id, offer, &owners)?;
         }
         // Every item is in exactly one place: one pair of hands, or a piece of
         // furniture. A placed item has no owner, so an offer, a pocket or a
@@ -1764,54 +1884,12 @@ impl World {
                 );
             }
         }
-        for (item_id, item) in &self.items {
+        for item_id in self.items.keys() {
             ensure!(
                 owners.contains_key(item_id) || self.things.placed.contains_key(item_id),
                 "item {item_id} has no owner"
             );
-            let reserved = self.transform_reserved_quantity(item_id);
-            let offered = self.offered_quantity(item_id);
-            let committed = reserved
-                .checked_add(offered)
-                .and_then(|sum| sum.checked_add(self.pocketed_quantity(item_id)))
-                .and_then(|sum| sum.checked_add(self.agreed_quantity(item_id)))
-                .ok_or("inventory commitments overflow")?;
-            ensure!(
-                committed <= item.quantity,
-                "item {item_id} commits {committed} units but holds only {}",
-                item.quantity
-            );
-            let shares = self
-                .legacy_restock_shares
-                .get(item_id)
-                .map_or(&[][..], Vec::as_slice);
-            let mut previous = None;
-            let mut share_total = 0u32;
-            for share in shares {
-                ensure!(
-                    share.quantity > 0,
-                    "legacy restock share on {item_id} is empty"
-                );
-                ensure!(
-                    owners.get(item_id).copied() == Some(&share.original_vendor),
-                    "legacy restock share on {item_id} left its original vendor"
-                );
-                let key = (&share.source_id, &share.original_vendor);
-                if let Some(old) = previous {
-                    ensure!(
-                        old < key,
-                        "legacy restock shares on {item_id} are not unique and sorted"
-                    );
-                }
-                previous = Some(key);
-                share_total = share_total
-                    .checked_add(share.quantity)
-                    .ok_or("legacy restock shares overflow")?;
-            }
-            ensure!(
-                share_total <= item.quantity,
-                "legacy restock shares on {item_id} exceed the stack"
-            );
+            self.check_stack(item_id, &owners)?;
         }
         for item_id in self.legacy_restock_shares.keys() {
             ensure!(
@@ -2892,5 +2970,84 @@ mod tests {
         );
         let decoded: PublicSnapshot = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, snapshot);
+    }
+
+    /// After a deal in the game only its parties are looked at, and nothing that is wrong with
+    /// what they carry goes by. The whole city is looked at when a save is loaded.
+    #[test]
+    fn a_deal_is_checked_by_what_its_parties_carry() {
+        use crate::character::{BodySlot, PocketedUnit};
+        type Harm = fn(&mut World, &ActorId, ItemId);
+        let harms: [(&str, Harm); 6] = [
+            ("has quantity 0", |world, _, stack| {
+                world.items.get_mut(&stack).unwrap().quantity = 0;
+            }),
+            ("holds missing item", |world, _, stack| {
+                world.items.remove(&stack);
+            }),
+            ("has multiple owners", |world, id, _| {
+                let theirs = world.characters["buyer"].holds()[0].clone();
+                let state = &mut world.characters.get_mut(id).unwrap().state;
+                state.holds.push(theirs);
+            }),
+            ("without holding it", |world, id, _| {
+                let state = &mut world.characters.get_mut(id).unwrap().state;
+                state.pockets.push(PocketedUnit {
+                    slot: BodySlot::Mouth,
+                    item_id: ItemId::from_raw("nowhere"),
+                });
+            }),
+            // One in the mouth, and all three on offer.
+            ("commits 4 units", |world, id, stack| {
+                let state = &mut world.characters.get_mut(id).unwrap().state;
+                state.pockets.push(PocketedUnit {
+                    slot: BodySlot::Mouth,
+                    item_id: stack.clone(),
+                });
+                let offer = Offer {
+                    item_id: stack.clone(),
+                    giver_id: id.clone(),
+                    target_id: None,
+                    created_seq: 0,
+                    quantity: 3,
+                };
+                world.offers.insert(stack, offer);
+            }),
+            ("left its original vendor", |world, _, stack| {
+                let share = LegacyRestockShare {
+                    source_id: "legacy_stall:test".into(),
+                    original_vendor: ActorId::from_raw("somebody"),
+                    quantity: 1,
+                };
+                world.legacy_restock_shares.insert(stack, vec![share]);
+            }),
+        ];
+
+        let mut world = World::new();
+        let [buyer, seller, other] = ["buyer", "seller", "other"].map(ActorId::from_raw);
+        for id in [&buyer, &seller, &other] {
+            world.add_character(character(id.as_str(), 0.0));
+            let herrings = crate::inventory::StockSpec {
+                kind: "herring".into(),
+                metadata: BTreeMap::new(),
+                quantity: 3,
+            };
+            world.add_stock(id, &herrings, "test").unwrap();
+        }
+        world.check_carried(&[&buyer, &seller]).unwrap();
+        world.check_invariants().unwrap();
+        for (said, harm) in harms {
+            let hurt = |id: &ActorId| {
+                let mut hurt = world.clone();
+                let stack = hurt.characters[id].holds()[0].clone();
+                harm(&mut hurt, id, stack);
+                let whole = hurt.check_invariants().expect_err(said);
+                assert!(whole.contains(said), "{said}: {whole}");
+                hurt.check_carried(&[&buyer, &seller])
+            };
+            let told = hurt(&seller).expect_err(said);
+            assert!(told.contains(said), "{said}: {told}");
+            assert_eq!(hurt(&other), Ok(()), "{said}, with somebody else");
+        }
     }
 }

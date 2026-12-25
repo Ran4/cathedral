@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Uppmätt i natt, inget är rättat än. Provet av orsaken görs i bygge 44.
+Status: 2026-12-25 · Uppmätt i natt, och orsaken till den största delen är visad i bygge 44: de egna materialen på gator, väggar och tak. Rättningarna är skrivna till bygge 45 men varken byggda eller mätta.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 
@@ -34,10 +34,12 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
 
 ## Ordning
 
-1. **Prov av orsaken:** en spak i 44, bara för mätning, som lägger stadens vanliga material på gator, väggar och tak och låter
-   bli att registrera de egna sorterna. Sjunker tiden omkring 1,2 ms är orsaken visad.
-2. **Rättningen:** gemensam bindning för de egna sorterna, eller färre sorter. Utseendet ska vara detsamma.
-3. **Långhuset:** solens skuggor ritar mindre av staden när spelaren står inne.
+1. **Prov av orsaken: visad.** `CATHEDRAL_PLAIN_MATERIALS=1` lägger stadens vanliga material på gator, väggar, tak, hällar och gräs.
+   Samma program, fyra varv av varje: Wickmarket 12,4 → 11,2 ms, The Cut 11,8 → 10,9, långhuset 14,3 → 13,0. Det mesta kostar för
+   att materialen används, inte för att sorterna är registrerade.
+2. **Rättningen, skriven till 45:** en gemensam bindgrupp per sort och hälften så många material. Målet är talen ovan med
+   oförändrat utseende. Den räcker troligen inte ända till 38.
+3. **Långhuset, skrivet till 45:** solens och lampornas skuggor ritar inte det som ingen ser inifrån.
 4. **Starten.**
 5. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
 

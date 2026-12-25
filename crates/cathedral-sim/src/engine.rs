@@ -4569,7 +4569,7 @@ impl Engine {
                 Vec::new(),
             ));
         }
-        self.world.assert_invariants();
+        self.world.assert_carried(&[actor_id]);
         true
     }
 

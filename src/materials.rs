@@ -1,18 +1,29 @@
 //! Shared material helpers for world-scale, repeating surfaces.
 
 use bevy::{
+    ecs::system::SystemParamItem,
     image::{
         ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
         ImageSamplerDescriptor,
     },
-    pbr::{ExtendedMaterial, MaterialExtension},
+    material::OpaqueRendererMethod,
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
-        render_resource::{AsBindGroup, TextureFormat},
+        render_resource::{
+            AsBindGroup, AsBindGroupError, BindGroupLayout, BindGroupLayoutEntry,
+            BindlessDescriptor, BindlessSlabResourceLimit, RenderPipelineDescriptor,
+            SpecializedMeshPipelineError, TextureFormat, UnpreparedBindGroup,
+        },
+        renderer::RenderDevice,
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
 };
+
+#[cfg(test)]
+use bevy::render::render_resource::BindlessResourceType;
 
 /// The city's window panes and the unlit rooms seen behind them. Glass fades with
 /// camera distance (see `assets/shaders/window_glass.wgsl`) — up close one sees the
@@ -36,6 +47,197 @@ pub struct WindowGlassExtension {
 impl MaterialExtension for WindowGlassExtension {
     fn fragment_shader() -> ShaderRef {
         "shaders/window_glass.wgsl".into()
+    }
+}
+
+type Extended<E> = ExtendedMaterial<StandardMaterial, E>;
+
+/// A standard surface with something `#[bindless]` over it. The renderer draws the meshes in sets,
+/// and has work to do for each set in every frame. No set has meshes of two groups of materials.
+/// A kind that is not bindless has a group for every material of it, and of one that is, all lie
+/// in one.
+///
+/// It is an [`ExtendedMaterial`] in everything but the order of its two index tables. Bevy 0.19
+/// looks for a table with the comparison turned round (`get_bindless_index_table` in
+/// `bevy_pbr/src/material_bind_groups.rs`), so with the table of the surface first it never finds
+/// that one when a material changes. What the surface had is then not given back, and every step of the
+/// rain leaves some rows behind for the whole game. Look there again with every new Bevy.
+#[derive(Asset, TypePath, Debug, Clone, Deref, DerefMut)]
+pub struct Over<E: MaterialExtension>(pub Extended<E>);
+
+/// For measuring only: with `CATHEDRAL_OWN_GROUPS=1` every material [`Over`] a surface has a group
+/// of its own, as before. It looks the same.
+pub fn own_groups() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_OWN_GROUPS").is_some())
+}
+
+impl<E: MaterialExtension> Over<E> {
+    pub fn new(base: StandardMaterial, extension: E) -> Self {
+        Self(ExtendedMaterial { base, extension })
+    }
+}
+
+/// What lies in the rows of a kind that are its own, from 100 on. Each row is looked for as Bevy
+/// does it, and has to be found.
+#[cfg(test)]
+pub(crate) fn rows_over<E: MaterialExtension>() -> Vec<BindlessResourceType> {
+    use std::cmp::Ordering;
+    let both = Over::<E>::bindless_descriptor().expect("it is bindless");
+    for (row, kind) in both.resources.iter().enumerate() {
+        let row = row as u32;
+        let found = both.index_tables.binary_search_by(|table| {
+            if row < table.indices.start.0 {
+                Ordering::Less
+            } else if row >= table.indices.end.0 {
+                Ordering::Greater
+            } else {
+                Ordering::Equal
+            }
+        });
+        assert!(
+            *kind == BindlessResourceType::None || found.is_ok(),
+            "nobody finds row {row}"
+        );
+    }
+    both.resources[100..].to_vec()
+}
+
+impl<E: MaterialExtension> AsBindGroup for Over<E> {
+    type Data = <Extended<E> as AsBindGroup>::Data;
+    type Param = <Extended<E> as AsBindGroup>::Param;
+
+    fn bindless_slot_count() -> Option<BindlessSlabResourceLimit> {
+        Extended::<E>::bindless_slot_count().filter(|_| !own_groups())
+    }
+
+    fn bindless_supported(device: &RenderDevice) -> bool {
+        Extended::<E>::bindless_supported(device)
+    }
+
+    fn label() -> &'static str {
+        Extended::<E>::label()
+    }
+
+    fn bind_group_data(&self) -> Self::Data {
+        self.0.bind_group_data()
+    }
+
+    fn unprepared_bind_group(
+        &self,
+        layout: &BindGroupLayout,
+        device: &RenderDevice,
+        param: &mut SystemParamItem<'_, '_, Self::Param>,
+        force_no_bindless: bool,
+    ) -> Result<UnpreparedBindGroup, AsBindGroupError> {
+        let alone = force_no_bindless || own_groups();
+        self.0.unprepared_bind_group(layout, device, param, alone)
+    }
+
+    fn bind_group_layout_entries(
+        device: &RenderDevice,
+        force_no_bindless: bool,
+    ) -> Vec<BindGroupLayoutEntry> {
+        Extended::<E>::bind_group_layout_entries(device, force_no_bindless || own_groups())
+    }
+
+    fn bindless_descriptor() -> Option<BindlessDescriptor> {
+        let mut both = Extended::<E>::bindless_descriptor()?;
+        both.index_tables.to_mut().reverse();
+        Some(both)
+    }
+}
+
+impl<E: MaterialExtension> Material for Over<E> {
+    fn vertex_shader() -> ShaderRef {
+        Extended::<E>::vertex_shader()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        Extended::<E>::fragment_shader()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        self.0.alpha_mode()
+    }
+
+    fn opaque_render_method(&self) -> OpaqueRendererMethod {
+        self.0.opaque_render_method()
+    }
+
+    fn depth_bias(&self) -> f32 {
+        self.0.depth_bias()
+    }
+
+    fn reads_view_transmission_texture(&self) -> bool {
+        self.0.reads_view_transmission_texture()
+    }
+
+    fn enable_prepass() -> bool {
+        Extended::<E>::enable_prepass()
+    }
+
+    fn enable_shadows() -> bool {
+        Extended::<E>::enable_shadows()
+    }
+
+    fn prepass_vertex_shader() -> ShaderRef {
+        Extended::<E>::prepass_vertex_shader()
+    }
+
+    fn prepass_fragment_shader() -> ShaderRef {
+        Extended::<E>::prepass_fragment_shader()
+    }
+
+    fn deferred_vertex_shader() -> ShaderRef {
+        Extended::<E>::deferred_vertex_shader()
+    }
+
+    fn deferred_fragment_shader() -> ShaderRef {
+        Extended::<E>::deferred_fragment_shader()
+    }
+
+    fn specialize(
+        pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        let key = MaterialPipelineKey::<Extended<E>> {
+            mesh_key: key.mesh_key,
+            bind_group_data: key.bind_group_data,
+        };
+        Extended::<E>::specialize(pipeline, descriptor, layout, key)
+    }
+}
+
+/// Ablation lever (the `CATHEDRAL_NO_*` family), for measuring only: what do the kinds of material
+/// that the city has of its own cost beside `StandardMaterial`? The shapes of the city stay what
+/// they are, so a run differs from the next in nothing but the material.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnKinds {
+    /// As the game is played.
+    Worn,
+    /// `CATHEDRAL_PLAIN_MATERIALS=1`: the streets, the walls, the roofs, the flags by the
+    /// Ilvane Chapel and the turf of Saint Maren's keep the plain materials that they were built
+    /// in.
+    Idle,
+    /// `CATHEDRAL_PLAIN_MATERIALS=2`: and the renderer does not even know the kinds that they
+    /// have otherwise.
+    Unknown,
+}
+
+impl OwnKinds {
+    pub fn asked() -> Self {
+        Self::of(std::env::var("CATHEDRAL_PLAIN_MATERIALS").ok().as_deref())
+    }
+
+    fn of(asked: Option<&str>) -> Self {
+        match asked {
+            Some("1") => Self::Idle,
+            Some("2") => Self::Unknown,
+            _ => Self::Worn,
+        }
     }
 }
 
@@ -163,6 +365,19 @@ mod tests {
         asset::{AssetEventSystems, RenderAssetUsages},
         render::render_resource::{Extent3d, TextureDimension},
     };
+
+    #[test]
+    fn the_city_is_plain_only_for_who_asks() {
+        for (asked, kinds) in [
+            (None, OwnKinds::Worn),
+            (Some(""), OwnKinds::Worn),
+            (Some("0"), OwnKinds::Worn),
+            (Some("1"), OwnKinds::Idle),
+            (Some("2"), OwnKinds::Unknown),
+        ] {
+            assert_eq!(OwnKinds::of(asked), kinds, "{asked:?}");
+        }
+    }
 
     fn picture(size: [u32; 2], address: ImageAddressMode, pixels: Vec<u8>) -> Image {
         let mut image = Image::new(

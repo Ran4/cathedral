@@ -81,6 +81,23 @@ I staden som klättrar har murarna, trapporna och räckena samma väder som huse
 Inga höjder, noder, dörrar, kollisioner eller personer ändras, och `navigation.json` rörs inte. Båda
 städerna. Inga nya ritanrop per hus, och högst 0,3 ms mer per bildruta i hela staden.
 
+## Farten
+
+Natten till 2026-12-25 kostade 39 omkring 1,2 ms mer per bildruta än 38, och en spak visade att markens,
+väggarnas och hällarnas egna material var orsaken (leveranser 739 och 742). Renderaren arbetar i varje
+bildruta en gång för varje sats av nät, och två material utan `#[bindless]` hamnar aldrig i samma sats.
+Två saker är ändrade, och ingen av dem ska synas:
+
+* **En grupp per sort.** `Ground`, `Walls` och Ilvanes `Flags` är bindless: 26 grupper blir 3. Sorterna är
+  `Over<E>` i `src/materials.rs`, ett skal runt `ExtendedMaterial`. Det vänder ordningen på två tabeller,
+  för annars läcker Bevy 0.19 minne varje gång vädret ändrar ett sådant material. Titta där vid byte av Bevy.
+* **Färre material.** Markens tio skiljer bara i tal, så talen ligger i en tabell i ett enda material och
+  nätets `MeshTag` säger vilken rad som gäller. Väggar som är lika i allt delar material. 26 material blir 13.
+
+`CATHEDRAL_OWN_GROUPS=1` och `CATHEDRAL_OWN_MATERIALS=1` tar tillbaka var sin del i samma program, bara
+för mätning. `CATHEDRAL_PLAIN_MATERIALS=1` ger staden dess vanliga material och är golvet att jämföra med.
+Rättningen är inte byggd eller mätt än.
+
 ## Att se på det utan att bygga
 
 `scripts/gator/look.py` ritar en gata med spelets två shaderfiler, utan fönster och grafikkort.
