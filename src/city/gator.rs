@@ -18,15 +18,15 @@ use super::{
     building_tint, plan, stable_hash, terrain_trial::View, wall_tint,
 };
 use crate::{
-    materials::{OwnKinds, load_repeating_texture},
+    materials::{Over, OwnKinds, load_repeating_texture, own_groups},
     weather::{WeatherReactiveMaterials, WetResponse},
 };
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
-    mesh::VertexAttributeValues,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::{MeshTag, VertexAttributeValues},
+    pbr::MaterialExtension,
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
 use cathedral_sim::terrain::Profile;
@@ -541,19 +541,49 @@ fn along_the_grain(timber: &mut MeshData, from: usize) {
 // ------------------------------------------------------------------ the materials
 
 /// A standard surface with `street_ground.wgsl` over it.
-type Ground = ExtendedMaterial<StandardMaterial, GroundExtension>;
+type Ground = Over<GroundExtension>;
 /// A standard surface with `walls.wgsl` over it.
-type Walls = ExtendedMaterial<StandardMaterial, WallExtension>;
+type Walls = Over<WallExtension>;
 
-#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
-pub(crate) struct GroundExtension {
-    /// The corner of the picture of the streets, and one over its size.
-    #[uniform(100)]
-    streets_at: Vec4,
+/// So many kinds of ground are there. They differ in numbers alone, so that one material does for
+/// all, and the [`MeshTag`] of a mesh says which of them it is.
+const KINDS: usize = 10;
+
+/// What one kind of ground is now: `GroundKind` in the shader.
+#[derive(ShaderType, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct GroundKind {
+    /// The colour it is seen in, and how rough it is.
+    colour: Vec4,
     /// What the mesh is laid with, as a [`Laid`], how wet it is, how much a puddle mirrors,
     /// and how much dirt there is.
-    #[uniform(100)]
     now: Vec4,
+    /// How much it mirrors, in the first place.
+    mirrors: Vec4,
+}
+
+impl GroundKind {
+    fn of(paving: &Paving, dry: &Dry, now: &StandardMaterial, puddle: f32) -> Self {
+        let LinearRgba {
+            red, green, blue, ..
+        } = dry.colour(now).to_linear();
+        let laid = paving.laid as u8 as f32;
+        Self {
+            colour: Vec4::new(red, green, blue, now.perceptual_roughness),
+            now: Vec4::new(laid, dry.wetness(now), puddle, paving.dirt),
+            mirrors: Vec4::X * now.reflectance,
+        }
+    }
+}
+
+/// The numbers count both the bindings of a card that is not bindless and, from the first of the
+/// range on, the rows of the table of one that is.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[data(100, GroundNumbers, binding_array(111))]
+#[bindless(index_table(range(100..107), binding(110)))]
+pub(crate) struct GroundExtension {
+    /// The corner of the picture of the streets, and one over its size.
+    streets_at: Vec4,
+    kinds: [GroundKind; KINDS],
     #[texture(101)]
     #[sampler(102)]
     streets: Handle<Image>,
@@ -565,6 +595,22 @@ pub(crate) struct GroundExtension {
     relief: Handle<Image>,
 }
 
+/// `StreetGround` in the shader.
+#[derive(ShaderType)]
+struct GroundNumbers {
+    streets_at: Vec4,
+    kinds: [GroundKind; KINDS],
+}
+
+impl From<&GroundExtension> for GroundNumbers {
+    fn from(own: &GroundExtension) -> Self {
+        Self {
+            streets_at: own.streets_at,
+            kinds: own.kinds,
+        }
+    }
+}
+
 impl MaterialExtension for GroundExtension {
     fn fragment_shader() -> ShaderRef {
         "shaders/street_ground.wgsl".into()
@@ -572,15 +618,28 @@ impl MaterialExtension for GroundExtension {
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[data(100, WallNumbers, binding_array(111))]
+#[bindless(index_table(range(100..103), binding(110)))]
 pub(crate) struct WallExtension {
     /// How much of the wash can come off, in the first place: all of it on plaster and none on
     /// stone. In the second, 1 for a roof, and in the third how wet the city is. The last is
     /// how much of its colour the picture keeps.
-    #[uniform(100)]
     washed: Vec4,
     #[texture(101)]
     #[sampler(102)]
     weather: Handle<Image>,
+}
+
+/// `Walls` in the shader.
+#[derive(ShaderType)]
+struct WallNumbers {
+    washed: Vec4,
+}
+
+impl From<&WallExtension> for WallNumbers {
+    fn from(own: &WallExtension) -> Self {
+        Self { washed: own.washed }
+    }
 }
 
 impl MaterialExtension for WallExtension {
@@ -637,8 +696,11 @@ struct Paving {
 #[derive(Resource)]
 pub(super) struct Sources {
     /// The first that a mesh fits is its own.
-    streets: [Paving; 10],
+    streets: [Paving; KINDS],
     houses: [Face; 13],
+    /// For measuring only, with `CATHEDRAL_OWN_MATERIALS=1`: each of them has a material of its
+    /// own, as before, also where one does for several. It looks the same.
+    apart: bool,
 }
 
 /// One of the materials of the houses.
@@ -653,6 +715,13 @@ struct Face {
     dirt: Colour,
     /// Its corners do not know yet how high over the street they are.
     stands: bool,
+}
+
+impl Face {
+    /// Whether one material does for both.
+    fn looks_like(&self, other: &Self) -> bool {
+        self.source == other.source && self.washed == other.washed && self.dirt == other.dirt
+    }
 }
 
 impl Paving {
@@ -777,6 +846,7 @@ impl Sources {
                     )
                 },
             ],
+            apart: std::env::var_os("CATHEDRAL_OWN_MATERIALS").is_some(),
         }
     }
 }
@@ -785,9 +855,18 @@ impl Sources {
 /// the night change that one (`weather/materials.rs`), and [`follow_the_weather`] these.
 #[derive(Resource)]
 struct Streets {
-    laid: Vec<(Paving, Handle<Ground>, Dry)>,
+    laid: Vec<Street>,
     houses: Vec<(Face, Handle<Walls>)>,
     puddle: Handle<StandardMaterial>,
+}
+
+/// One kind of the ground, as it is laid.
+struct Street {
+    paving: Paving,
+    dry: Dry,
+    /// Which of the kinds it is in its material, and the tag of its meshes.
+    kind: usize,
+    own: Handle<Ground>,
 }
 
 /// A material of the city with this much dirt on it.
@@ -911,8 +990,9 @@ fn lay(
     let relief = numbers(&assets, "textures/street_relief.ktx2", true);
     let weather = numbers(&assets, "textures/wall_weather.ktx2", true);
 
-    let mut laid = Vec::new();
-    for paving in &sources.streets {
+    let mut kinds = [GroundKind::default(); KINDS];
+    let mut found = Vec::new();
+    for (kind, paving) in sources.streets.iter().enumerate() {
         let Some(given) = standard.get(&paving.source) else {
             continue;
         };
@@ -922,49 +1002,77 @@ fn lay(
             roughness: given.perceptual_roughness,
             smooth_to: paving.response.smooth_to,
         };
-        let material = grounds.add(Ground {
-            base: StandardMaterial {
-                base_color: dry.colour(given),
-                base_color_texture: None,
-                ..given.clone()
-            },
-            extension: GroundExtension {
-                streets_at: STREETS_FROM
-                    .extend(1.0 / STREETS_M.x)
-                    .extend(1.0 / STREETS_M.y),
-                now: Vec4::new(
-                    paving.laid as u8 as f32,
-                    0.0,
-                    PUDDLE_REFLECTANCE,
-                    paving.dirt,
-                ),
-                streets: streets.clone(),
-                stone: stone.clone(),
-                relief: relief.clone(),
-            },
-        });
-        laid.push((paving.clone(), material, dry));
+        kinds[kind] = GroundKind::of(paving, &dry, given, PUDDLE_REFLECTANCE);
+        found.push((paving.clone(), dry, kind));
     }
-    let mut houses = Vec::new();
+    // What they were built in is alike but for the numbers that are in the kinds, and pictures
+    // that nobody sees.
+    let given = standard.get(&sources.streets[0].source);
+    let whole = Ground::new(
+        StandardMaterial {
+            base_color: Color::WHITE,
+            base_color_texture: None,
+            ..given.cloned().unwrap_or_default()
+        },
+        GroundExtension {
+            streets_at: STREETS_FROM
+                .extend(1.0 / STREETS_M.x)
+                .extend(1.0 / STREETS_M.y),
+            kinds,
+            streets,
+            stone,
+            relief,
+        },
+    );
+    let mut laid: Vec<Street> = Vec::new();
+    for (paving, dry, kind) in found {
+        let own = match laid.first() {
+            Some(first) if !sources.apart => first.own.clone(),
+            _ => grounds.add(whole.clone()),
+        };
+        laid.push(Street {
+            paving,
+            dry,
+            kind,
+            own,
+        });
+    }
+    let mut houses: Vec<(Face, Handle<Walls>)> = Vec::new();
     for face in &sources.houses {
         let Some(given) = standard.get(&face.source) else {
             continue;
         };
-        let material = walls.add(Walls {
-            base: soiled(given, face.dirt),
-            extension: WallExtension {
-                washed: face.washed,
-                weather: weather.clone(),
-            },
-        });
-        houses.push((face.clone(), material));
+        let mut before = houses.iter().filter(|_| !sources.apart);
+        let own = match before.find(|(other, _)| other.looks_like(face)) {
+            Some((_, own)) => own.clone(),
+            None => walls.add(Walls::new(
+                soiled(given, face.dirt),
+                WallExtension {
+                    washed: face.washed,
+                    weather: weather.clone(),
+                },
+            )),
+        };
+        houses.push((face.clone(), own));
     }
+    info!(
+        "[gator] {} kinds of ground in {} materials and {} of wall in {}, {}",
+        laid.len(),
+        grounds.len(),
+        houses.len(),
+        walls.len(),
+        if own_groups() {
+            "each in a group of its own"
+        } else {
+            "in one group each where the card can"
+        }
+    );
 
     let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
     for (thing, material, name, shape) in &drawn {
         let mut thing = commands.entity(thing);
         let name = name.map_or("", Name::as_str);
-        let paving = |(paving, ..): &&(Paving, Handle<Ground>, Dry)| paving.fits(&material.0, name);
+        let street = |street: &&Street| street.paving.fits(&material.0, name);
         let face = |(face, _): &&(Face, Handle<Walls>)| {
             face.source == material.0 && name.starts_with(face.name)
         };
@@ -975,18 +1083,19 @@ fn lay(
                 change(&mut mesh, place.translation);
             }
         };
-        if let Some((paving, own, _)) = laid.iter().find(paving) {
-            if paving.laid == Laid::Worked {
+        if let Some(street) = laid.iter().find(street) {
+            if street.paving.laid == Laid::Worked {
                 reshape(&|mesh: &mut Mesh, place| {
-                    if paving.alike {
+                    if street.paving.alike {
                         stone_by_stone(mesh, place, &ground);
                     }
                     edges(mesh);
                 });
             }
-            thing
-                .remove::<MeshMaterial3d<StandardMaterial>>()
-                .insert(MeshMaterial3d(own.clone()));
+            thing.remove::<MeshMaterial3d<StandardMaterial>>().insert((
+                MeshMaterial3d(street.own.clone()),
+                MeshTag(street.kind as u32),
+            ));
         } else if let Some((face, own)) = houses.iter().find(face) {
             if face.stands {
                 reshape(&|mesh: &mut Mesh, place| over_the_street(mesh, place, &ground));
@@ -1226,31 +1335,38 @@ fn follow_the_weather(
             in_steps(puddle.reflectance, 100.0)
         });
     let mut wet = None;
-    for (paving, own, dry) in &streets.laid {
+    let first = streets.laid.first();
+    let mut kinds = first
+        .and_then(|street| grounds.get(&street.own))
+        .map_or_else(Default::default, |own| own.extension.kinds);
+    for Street {
+        paving, dry, kind, ..
+    } in &streets.laid
+    {
         if !night && !changed.contains(&paving.source.id()) {
             continue;
         }
-        let (Some(now), Some(mut own)) = (standard.get(&paving.source), grounds.get_mut(own))
-        else {
+        let Some(now) = standard.get(&paving.source) else {
             continue;
         };
-        let wetness = dry.wetness(now);
-        let colour = dry.colour(now);
-        let laid = own.extension.now.with_y(wetness).with_z(puddle);
-        // Reading what is behind `own` does not count as a change, but writing does.
-        if own.extension.now != laid
-            || own.base.base_color != colour
-            || own.base.perceptual_roughness != now.perceptual_roughness
-            || own.base.reflectance != now.reflectance
-        {
-            own.base.base_color = colour;
-            own.base.perceptual_roughness = now.perceptual_roughness;
-            own.base.reflectance = now.reflectance;
-            own.extension.now = laid;
-        }
-        wet = Some(in_steps(wetness, 32.0));
+        kinds[*kind] = GroundKind::of(paving, dry, now, puddle);
+        wet = Some(in_steps(dry.wetness(now), 32.0));
     }
+    for Street { own, .. } in &streets.laid {
+        // The first of them has it already where all have the same.
+        if grounds
+            .get(own)
+            .is_some_and(|own| own.extension.kinds != kinds)
+            && let Some(mut own) = grounds.get_mut(own)
+        {
+            own.extension.kinds = kinds;
+        }
+    }
+    let mut seen = HashSet::new();
     for (face, own) in &streets.houses {
+        if !seen.insert(own.id()) {
+            continue;
+        }
         let now = standard.get(&face.source);
         let now = now.filter(|_| changed.contains(&face.source.id()));
         let Some(mut own) = walls.get_mut(own) else {

@@ -22,8 +22,8 @@
 
 use std::{
     cell::RefCell,
-    collections::{BinaryHeap, HashMap},
-    sync::{Arc, OnceLock},
+    collections::{BTreeSet, BinaryHeap, HashMap},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use serde::Deserialize;
@@ -262,6 +262,8 @@ pub struct NavData {
     node_index: Option<NodeIndex>,
     /// Derived lazily from this immutable graph; clones share the tables.
     distance_cache: DistanceCache,
+    /// Found as they are asked for, and shared by clones too.
+    dead_ends: DeadEnds,
     /// The authored rooms, empty until [`NavData::with_rooms`].
     rooms: Rooms,
     /// How many nodes came from the bake; the rooms layer's follow them.
@@ -301,6 +303,26 @@ impl PartialEq for DistanceCache {
     fn eq(&self, _other: &Self) -> bool {
         // Cache warmth is not world state. NavData compares the graph itself;
         // any equal graph derives the same tables, regardless of query order.
+        true
+    }
+}
+
+/// Where [`NavData::street_connector`] found no way to the streets, as the bits of each place.
+/// The streets never change, so whoever stands there gets the same answer every time. They
+/// ask every few seconds all day long, and it is the longest search there is, for all of them
+/// fail (`features/jamnare_bildrutor.md`).
+#[derive(Debug, Clone, Default)]
+struct DeadEnds(Arc<Mutex<BTreeSet<[u64; 3]>>>);
+
+impl DeadEnds {
+    fn places(&self) -> std::sync::MutexGuard<'_, BTreeSet<[u64; 3]>> {
+        self.0.lock().expect("nothing fails while it is held")
+    }
+}
+
+impl PartialEq for DeadEnds {
+    fn eq(&self, _other: &Self) -> bool {
+        // What has been asked is no part of the city, as with the distances.
         true
     }
 }
@@ -431,6 +453,7 @@ impl NavData {
             forecourt: doc.reference.forecourt,
             node_index,
             distance_cache: DistanceCache::new(n),
+            dead_ends: DeadEnds::default(),
             rooms: Rooms::default(),
             baked: n,
             layer_y: Vec::new(),
@@ -494,6 +517,7 @@ impl NavData {
             });
         }
         self.distance_cache = DistanceCache::new(self.nodes.len());
+        self.dead_ends = DeadEnds::default();
         self.rooms = rooms;
         Ok(self)
     }

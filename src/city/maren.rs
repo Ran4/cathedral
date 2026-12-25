@@ -43,10 +43,12 @@ pub(super) use yard::GARTHS;
 const HEART: Vec3 = Vec3::new(-150., 0., -267.);
 
 /// The grass, and the flags of the path through it. In the shade of the church both were black at
-/// noon, so by day they give back so many times more of the light there (`ilvane::wet`).
+/// noon, and under the moon as well. So they give back so many times more of the light there, by
+/// day and in the dark (`ilvane::wet`). The path is always the lighter of the two.
 const TURF_BATCH: &str = "Saint Maren's turf";
 const PATH_BATCH: &str = "Saint Maren's path";
-pub(super) const LIFTED: [(&str, f32); 2] = [(TURF_BATCH, 2.), (PATH_BATCH, 1.6)];
+pub(super) const LIFTED: [(&str, [f32; 2]); 2] =
+    [(TURF_BATCH, [2., 3.8]), (PATH_BATCH, [1.6, 4.2])];
 
 pub(super) const CHURCH: &str = "named_saint_marens";
 pub(super) const CHARNEL: &str = "named_charnel_house";

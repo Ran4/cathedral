@@ -62,7 +62,11 @@ struct VertexOutput {
     @location(2) uv: vec2<f32>,
     @location(3) uv_b: vec2<f32>,
     @location(5) color: vec4<f32>,
+    @location(6) @interpolate(flat) instance_index: u32,
 }
+// Every mesh is of the first kind in its own material.
+struct OneMesh { tag: u32, material_and_lightmap_bind_group_slot: u32, }
+var<private> mesh: array<OneMesh, 1>;
 struct FragmentOutput { @location(0) color: vec4<f32>, }
 struct StandardMaterial { base_color: vec4<f32>, emissive: vec4<f32>, reflectance: vec3<f32>, perceptual_roughness: f32, }
 struct PbrInput {
@@ -297,10 +301,12 @@ class Artist:
             tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), stairs=(0.973, 0.949, 0.915)).get(name, (1, 1, 1))
             dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
-            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt))}},
+            rough, reflect = 0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
+            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, 0, 0)
+            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), *kind, *[(0, 0, 0, 0)] * 27)}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]
-            return self.ground, "fragment", (*linear(tint), 1), (0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet, 0, 0), None, own
+            return self.ground, "fragment", (1, 1, 1, 1), (rough, reflect, 0, 0), None, own
         if name == "kerb":
             picture, tint, rough = old["limestone"]
             if self.new:

@@ -11,7 +11,7 @@ use crate::{
 };
 use bevy::{prelude::*, render::storage::ShaderBuffer};
 use cathedral_sim::{Office, World as Town};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
 mod tests;
@@ -189,7 +189,26 @@ impl Layout {
         });
     }
 
-    fn households(&self, residents: Residents) -> Vec<Household> {
+    fn households(&self, town: &Town) -> Vec<Household> {
+        let Some(nav) = town.nav.as_deref() else {
+            return Vec::new();
+        };
+        let key = |p: cathedral_sim::Vec3| p.to_array().map(f64::to_bits);
+        let mut addresses = HashMap::new();
+        for door in nav.doors() {
+            addresses
+                .entry(key(nav.node_point(door.node)))
+                .and_modify(|entry| *entry = None)
+                .or_insert(Some(door.building.as_str()));
+        }
+        let mut residents = HashMap::<_, Vec<_>>::new();
+        for id in town.characters.keys() {
+            if let Some(place) = town.places.home_of(id)
+                && let Some(&Some(building)) = addresses.get(&key(place.point))
+            {
+                residents.entry(building).or_default().push(id.as_str());
+            }
+        }
         let mut households = Vec::new();
         for (building, mut people) in residents {
             let Some(bays) = self.buildings.get(building) else {
@@ -215,26 +234,32 @@ impl Layout {
         households
     }
 
-    /// Most houses along the Cut are of trade, and nobody lives there. Where three fronts in a row
-    /// would be dark, somebody sits late over the tallies in the third. They go home when others go
-    /// upstairs.
-    fn clerks(&self, residents: &Residents) -> Vec<Household> {
+    /// Most houses along the Cut are of trade, and nobody lives there. Where so many gables in a row
+    /// would show no light to the street, somebody sits late over the tallies in the last of those
+    /// houses. They go home when others go upstairs. The row is taken from the south, where the
+    /// broad houses stand.
+    fn clerks(&self, households: &[Household]) -> Vec<Household> {
+        let rooms = households.iter().flat_map(|home| &home.rooms);
+        let burning: HashSet<usize> = rooms.filter_map(|bay| bay.downstairs).collect();
         let mut clerks = Vec::new();
         for row in cut_fronts::rows() {
             let mut dark = 0;
-            for house in row {
-                dark += 1;
-                if residents.contains_key(house) {
+            for house in row.into_iter().rev() {
+                let bays = self.buildings.get(house).into_iter().flatten();
+                let front: Vec<_> = bays.filter(|bay| bay.front).copied().collect();
+                let mut candles = front.iter().filter_map(|bay| bay.downstairs);
+                if candles.any(|slot| burning.contains(&slot)) {
                     dark = 0;
+                    continue;
                 }
-                if dark < 3 {
+                dark += cut_fronts::gables(house);
+                if dark < DARK_GABLES || front.is_empty() {
                     continue;
                 }
                 dark = 0;
-                let bays = self.buildings.get(house).into_iter().flatten();
-                let rooms = bays.filter(|bay| bay.front).map(|bay| Bay {
+                let rooms = front.into_iter().map(|bay| Bay {
                     upstairs: None,
-                    ..*bay
+                    ..bay
                 });
                 clerks.push(Household {
                     seed: stable_hash(house),
@@ -246,29 +271,8 @@ impl Layout {
     }
 }
 
-/// Who lives in each building.
-type Residents<'a> = HashMap<&'a str, Vec<&'a str>>;
-
-fn residents(town: &Town) -> Option<Residents<'_>> {
-    let nav = town.nav.as_deref()?;
-    let key = |p: cathedral_sim::Vec3| p.to_array().map(f64::to_bits);
-    let mut addresses = HashMap::new();
-    for door in nav.doors() {
-        addresses
-            .entry(key(nav.node_point(door.node)))
-            .and_modify(|entry| *entry = None)
-            .or_insert(Some(door.building.as_str()));
-    }
-    let mut residents = HashMap::<_, Vec<_>>::new();
-    for id in town.characters.keys() {
-        if let Some(place) = town.places.home_of(id)
-            && let Some(&Some(building)) = addresses.get(&key(place.point))
-        {
-            residents.entry(building).or_default().push(id.as_str());
-        }
-    }
-    Some(residents)
-}
+/// So many dark gables beside each other are too many. A broad house has two.
+const DARK_GABLES: usize = 3;
 
 struct Household {
     seed: u32,
@@ -358,11 +362,9 @@ impl Candles {
     ) -> bool {
         let census = town.map(|t| (t.characters.len(), t.places.len()));
         if loaded || self.census != census {
-            let residents = town.and_then(residents);
-            let clerks = residents.as_ref().map(|r| self.layout.clerks(r));
+            self.households = town.map_or_else(Vec::new, |t| self.layout.households(t));
+            let clerks = town.map(|_| self.layout.clerks(&self.households));
             self.clerks = clerks.unwrap_or_default();
-            let households = residents.map(|r| self.layout.households(r));
-            self.households = households.unwrap_or_default();
             self.census = census;
             self.last = None;
         }

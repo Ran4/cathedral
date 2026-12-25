@@ -8,12 +8,12 @@ use crate::city::{
     built_terraces, coswald, create_materials, door_edges, jetty_bands, plan, point_in_polygon,
     reactive_materials,
 };
-use crate::materials::WindowGlassMaterial;
+use crate::materials::{WindowGlassMaterial, rows_over};
 use bevy::{
     asset::AssetPlugin,
     image::{CompressedImageFormats, ImageType},
     mesh::VertexAttributeValues,
-    render::render_resource::TextureViewDimension,
+    render::render_resource::{BindlessResourceType, TextureViewDimension},
 };
 use cathedral_sim::terrain;
 use std::path::Path;
@@ -593,15 +593,17 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
 fn laid() -> (App, [Entity; 12], CityMaterials) {
-    laid_by(|app| {
-        app.init_asset::<Ground>()
-            .init_asset::<Walls>()
-            .add_systems(PostStartup, lay)
-            .add_systems(Update, follow_the_weather);
-    })
+    laid_by(false, as_played)
 }
 
-fn laid_by(install: impl FnOnce(&mut App)) -> (App, [Entity; 12], CityMaterials) {
+fn as_played(app: &mut App) {
+    app.init_asset::<Ground>()
+        .init_asset::<Walls>()
+        .add_systems(PostStartup, lay)
+        .add_systems(Update, follow_the_weather);
+}
+
+fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 12], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -620,7 +622,10 @@ fn laid_by(install: impl FnOnce(&mut App)) -> (App, [Entity; 12], CityMaterials)
         world.insert_resource(reactive);
         city
     });
-    world.insert_resource(Sources::of(&city));
+    world.insert_resource(Sources {
+        apart,
+        ..Sources::of(&city)
+    });
     let things = [
         ("The forty-eight streets of Ombreval [0,0]", &city.cobbles),
         ("Plastered buildings [0,0]", &city.plaster),
@@ -655,7 +660,7 @@ fn laid_by(install: impl FnOnce(&mut App)) -> (App, [Entity; 12], CityMaterials)
 #[test]
 fn a_plain_city_keeps_its_materials_and_has_the_same_shapes() {
     let (played, things, _) = laid();
-    let (plain, others, _) = laid_by(|app| install_as(app, OwnKinds::Unknown));
+    let (plain, others, _) = laid_by(false, |app| install_as(app, OwnKinds::Unknown));
     assert!(plain.world().get_resource::<Assets<Ground>>().is_none());
     assert!(plain.world().get_resource::<Assets<Walls>>().is_none());
     let shape = |app: &App, thing| {
@@ -707,7 +712,8 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
         let own = world.get::<MeshMaterial3d<Ground>>(entity)?;
         let material = world.resource::<Assets<Ground>>().get(&own.0)?;
         assert!(material.base.base_color_texture.is_none());
-        Some(material.extension.now.x)
+        let kind = world.get::<MeshTag>(entity)?.0 as usize;
+        Some(material.extension.kinds[kind].now.x)
     };
     assert_eq!(kind(street), Some(Laid::Cobbles as u8 as f32));
     assert_eq!(kind(soil), Some(Laid::Asked as u8 as f32));
@@ -745,13 +751,15 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
             .resource::<Assets<Ground>>()
             .get(&own.0)
             .unwrap();
-        let base = &material.base;
-        (
-            base.base_color.to_linear().green,
-            base.perceptual_roughness,
-            base.reflectance,
-            material.extension.now.y,
-        )
+        // The shader has the colour of the kind alone.
+        assert_eq!(material.base.base_color, Color::WHITE);
+        let kind = app.world().get::<MeshTag>(street).unwrap().0 as usize;
+        let GroundKind {
+            colour,
+            now,
+            mirrors,
+        } = material.extension.kinds[kind];
+        (colour.y, colour.w, mirrors.x, now.y)
     };
     let dry = now(&app);
     assert_eq!(dry.3, 0.0);
@@ -912,6 +920,29 @@ fn a_worked_stone_knows_its_edges() {
     );
 }
 
+/// What differs in numbers alone is one material, and so is what does not differ at all. A run that
+/// measures can have them apart, and each mesh is still of the same kind.
+#[test]
+fn one_material_does_for_all_that_differ_in_numbers_alone() {
+    let kinds = [false, true].map(|apart| {
+        let (app, things, _) = laid_by(apart, as_played);
+        let world = app.world();
+        let (grounds, walls) = (
+            world.resource::<Assets<Ground>>(),
+            world.resource::<Assets<Walls>>(),
+        );
+        let wanted = if apart { [KINDS, 13] } else { [1, 9] };
+        assert_eq!([grounds.len(), walls.len()], wanted);
+        things.map(|thing| {
+            let own = world.get::<MeshMaterial3d<Ground>>(thing)?;
+            let kind = world.get::<MeshTag>(thing)?.0 as usize;
+            Some(grounds.get(&own.0)?.extension.kinds[kind])
+        })
+    });
+    assert_eq!(kinds[0], kinds[1]);
+    assert_eq!(kinds[0].iter().flatten().count(), 7);
+}
+
 /// The meshes of the houses are most of the city. The renderer goes over all of them again
 /// when a material of theirs is written, so the slow steps of the light must not do that.
 #[test]
@@ -924,7 +955,7 @@ fn a_step_of_the_light_writes_only_what_is_seen_of_it() {
     let (mut app, ..) = laid();
     app.update();
     let puddle = app.world().resource::<Streets>().puddle.clone();
-    let streets = app.world().resource::<Streets>().laid.len();
+    let streets = app.world().resource::<Assets<Ground>>().len();
     // One small step of the sky, then a sky that is really darker, then a small one again.
     for (mirrors, wanted) in [(0.199, 0), (0.15, streets), (0.151, 0)] {
         written::<Ground>(&mut app);
@@ -935,6 +966,63 @@ fn a_step_of_the_light_writes_only_what_is_seen_of_it() {
         app.update();
         assert_eq!(written::<Ground>(&mut app), wanted, "{mirrors}");
         assert_eq!(written::<Walls>(&mut app), 0, "{mirrors}");
+    }
+}
+
+/// Every kind of ground lies in one group, and so does every kind of wall. The rows of their
+/// tables are those of the shaders.
+#[test]
+fn the_rows_of_the_tables_are_those_of_the_shaders() {
+    use BindlessResourceType::{DataBuffer, SamplerFiltering, Texture2d, Texture2dArray};
+    let ground = include_str!("../../../assets/shaders/street_ground.wgsl");
+    assert!(ground.contains(&format!("kinds: array<GroundKind, {KINDS}>")));
+    let walls = include_str!("../../../assets/shaders/walls.wgsl");
+    for (shader, name, rows, kinds) in [
+        (
+            ground,
+            "GroundRow",
+            &[
+                "ground",
+                "streets",
+                "streets_sampler",
+                "stone",
+                "stone_sampler",
+                "relief",
+                "relief_sampler",
+            ][..],
+            vec![
+                DataBuffer,
+                Texture2d,
+                SamplerFiltering,
+                Texture2dArray,
+                SamplerFiltering,
+                Texture2dArray,
+                SamplerFiltering,
+            ],
+        ),
+        (
+            walls,
+            "WallRow",
+            &["walls", "weather", "weather_sampler"][..],
+            vec![DataBuffer, Texture2d, SamplerFiltering],
+        ),
+    ] {
+        let found = match name {
+            "GroundRow" => rows_over::<GroundExtension>(),
+            _ => rows_over::<WallExtension>(),
+        };
+        assert!(found == kinds, "{name}: {found:?}");
+        let rows: String = rows
+            .iter()
+            .map(|row| format!("    {row}: u32,\n"))
+            .collect();
+        assert!(
+            shader.contains(&format!("struct {name} {{\n{rows}}}\n")),
+            "{rows}"
+        );
+        for binding in ["@binding(110) var<storage>", "@binding(111) var<storage>"] {
+            assert_eq!(shader.matches(binding).count(), 1, "{name}: {binding}");
+        }
     }
 }
 
