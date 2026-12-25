@@ -131,6 +131,7 @@ class Works(Kit):
     def block(self, f, x, y, z, base=(1, 1, 1), chip=0.018, m=None, spread=0.10, worn=0.08, skip=""):
         if self.far:
             self.plain(m or self.stone, f, x, y, z, base, skip, spread)
+            self.r.random(42)  # What the edges and corners below ask for, so that the next one is the same.
         else:
             super().block(f, x, y, z, base, chip, m, spread, worn, skip)
 
@@ -621,7 +622,7 @@ class Works(Kit):
         """Nine tapers, tied and laid down on a counter."""
         r = self.r
         if self.far:
-            self.plain(self.wax, f, (x - 0.08, x + 0.097), (high, high + 0.066), (-deep * 0.31, deep * 0.3), tone, "b", 0.05)
+            self.plain(self.wax, f, (x - 0.081, x + 0.081), (high, high + 0.066), (-deep * 0.31, deep * 0.3), tone, "d", 0.05)
             return
         for j in range(9):
             a, y = (j % 5 - 2) * 0.032 + (0.016 if j > 4 else 0), 0.02 + 0.03 * (j > 4)
@@ -773,7 +774,7 @@ class Works(Kit):
     def table(self, f, wide, deep, high, base=OAK, solid=True, drips=True, legs=True, foot=0.0, fine=False):
         """Heavy planks on trestles, with what has run over the edge for years."""
         r = self.r
-        n = 1 if self.far else max(2, round(deep / 0.26))
+        n = max(2, round(deep / 0.26))
         for k in range(n):
             z0, z1 = -deep / 2 + deep * k / n, -deep / 2 + deep * (k + 1) / n
             self.block(f, (-wide / 2 + r.uniform(-0.05, 0.03), wide / 2 + r.uniform(-0.03, 0.05)), (high - 0.075, high + r.uniform(-0.004, 0.006)), (z0 + 0.004, z1 - 0.004), base, 0.012, self.oak, skip="")
@@ -856,9 +857,6 @@ class Works(Kit):
     def sack(self, f, base=(0.62, 0.52, 0.38), size=0.26):
         self.tint(self.cloth, base, 0.12)
         s = size
-        if self.far:
-            self.lathe(self.cloth, f, [(s * 0.7, 0), (s * 1.05, s * 0.8), (s * 0.55, s * 1.9), (s * 0.34, s * 2.3), (0, s * 2.25)], 10)
-            return
         self.lathe(self.cloth, f, [(s * 0.7, 0), (s * 1.05, s * 0.4), (s * 1.0, s * 1.2), (s * 0.55, s * 1.9), (s * 0.2, s * 2.05), (s * 0.34, s * 2.3), (0, s * 2.25)], 10)
 
     def sign(self, f, base=OAK):

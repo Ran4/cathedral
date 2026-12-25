@@ -3,8 +3,8 @@
     blender --background --threads 2 --python scripts/wickmarket/pack.py [-- --draft] [--out FILE] [--half fine|simple|join]
 
 Writes assets/places/wickmarket.bin, and wickmarket.tsv beside it with the lights, the flues and the groups of
-wares, which src/city/wickmarket.rs and look.py read. First come the houses and all that stands still, a mesh
-for each material, and then for each group its wares as they are and in their simple form. `--draft` casts few
+wares, which src/city/wickmarket.rs and look.py read. First come the houses and all that stands still by the nearest
+of them, a mesh for each material, and then for each group its wares as they are and in their simple form. `--draft` casts few
 rays, for a quick look. `--half` does one form at a time, and then puts them together, for who may not
 compute for ten minutes.
 """
@@ -216,17 +216,23 @@ def join(fine, simple):
     group = np.pad(group, (0, max(int(a["w"].max(initial=0)) for a in simple.values()) + 1), constant_values=-1)
     # The group of each face, or -1 for the houses. A piece of which only the simple form is seen has none.
     of = lambda a: np.where(a["w"][a["i"][:, 0]] > 0, np.where(group[a["w"][a["i"][:, 0]]] < 0, -2, group[a["w"][a["i"][:, 0]]]), -1)
-    pick = lambda meshes, k: [(name, wares.weld(name, wares.part(a, np.flatnonzero(of(a) == k)))) for name, a in meshes.items() if (of(a) == k).any()]
-    out, rows = pick(fine, -1), []
-    tell = lambda name, some: print(f"{name:8s}", sum(len(a["i"]) for _, a in some), "triangles", sum(len(a["p"]) for _, a in some), "corners")
+    some = lambda a, faces: wares.part(a, np.flatnonzero(faces))
+    pick = lambda meshes, k: [(name, wares.weld(name, some(a, of(a) == k))) for name, a in meshes.items() if (of(a) == k).any()]
+    out, rows = [], []
+    for k in range(len(wares.HOUSES)):
+        for name, a in fine.items():
+            faces = (of(a) == -1) & (wares.houses(a) == k)
+            if faces.any():
+                out.append((name, wares.weld(name, some(a, faces))))
+    tell = lambda name, all_: print(f"{name:8s}", len(all_), "meshes", sum(len(a["i"]) for _, a in all_), "triangles", sum(len(a["p"]) for _, a in all_), "corners")
     tell("houses", out)
     all_ = [[], []]
     for k in range(len(middle)):
         forms = [pick(meshes, k) for meshes in (fine, simple)]
         rows.append((*middle[k], reach[k], *map(len, forms)))
-        for own, some in zip(all_, forms):
-            out += some
-            own += some
+        for own, form_ in zip(all_, forms):
+            out += form_
+            own += form_
     tell("fine", all_[0])
     tell("simple", all_[1])
     return out, rows
@@ -256,3 +262,5 @@ if __name__ == "__main__":
         _, solids, lights, flues = form.build()
         meshes, groups = join(*forms)
         write(out, meshes, solids, lights, flues, groups)
+        for file in kept.values() if half else ():
+            file.unlink()

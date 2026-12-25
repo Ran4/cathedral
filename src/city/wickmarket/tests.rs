@@ -13,7 +13,7 @@ use cathedral_sim::{
     Dog, NavData, Office, WorldClock,
     dogs::{seed_pack, step_dogs},
 };
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 /// The heads of the tallest people.
 const HEAD_M: f32 = 1.9;
@@ -159,12 +159,12 @@ fn ways(nav: &NavData) -> Vec<([Vec2; 2], f32)> {
 #[test]
 fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     let pack = pack();
-    let names: Vec<_> = pack.batches.iter().map(|batch| batch.name).collect();
+    let names: BTreeSet<_> = pack.batches.iter().map(|batch| batch.name).collect();
     let wanted = [
-        "oak", "plaster", "stone", "rubble", "tile", "cloth", "rope", "iron", "pane", "lit",
-        "spill", "field",
+        "cloth", "field", "iron", "lit", "oak", "pane", "plaster", "rope", "rubble", "spill",
+        "stone", "tile",
     ];
-    assert_eq!(names, wanted);
+    assert!(names.into_iter().eq(wanted));
     for Batch {
         name,
         mesh,
@@ -586,9 +586,9 @@ fn the_dog_of_the_square_goes_through_nothing() {
 #[test]
 fn the_rain_ends_on_the_roofs() {
     let pack = pack();
-    let tiles = pack.batches.iter().find(|batch| batch.name == "tile");
+    let tiles = pack.batches.iter().filter(|batch| batch.name == "tile");
     let inside = |at: Vec3| roof(at.x, at.z).is_some_and(|top| (-7.6..1.5).contains(&(at.y - top)));
-    let corners = tiles.unwrap().mesh.positions.iter();
+    let corners = tiles.flat_map(|batch| &batch.mesh.positions);
     let at = corners.map(|&p| Vec3::from(p) + vec3(PLACE.x, 0.0, PLACE.y));
     // The booths and the edges of the great roofs are smaller than what is told of the rain.
     let (dry, all) = at.filter(|at| at.y > 5.0).fold((0, 0), |(dry, all), at| {

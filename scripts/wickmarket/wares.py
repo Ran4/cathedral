@@ -1,5 +1,6 @@
 """The wares of the Wickmarket in groups, so that the game draws each group as it is or in a simple form by
-how far off it stands. And fewer corners, for all of the square. Plain numpy, as works.py.
+how far off it stands, and the houses one by one, so that it leaves out those behind one's back. And fewer
+corners, for all of the square. Plain numpy, as works.py.
 """
 import numpy as np
 
@@ -9,9 +10,10 @@ WIDE = 4.0
 # is half in it.
 PLACE = (-17.5, 248.5)
 MOVED = (((-14.2, 224.2), (-6.9, 229.6), 3.6), ((-22.2, 274.2), (-20.6, 277.68), 1.75), ((-12.38, 276.1), (-10.22, 277.78), 3.6))
-# These have no picture on them, and the ones after that have a relief.
+# The pound-house, the two houses of the row, the gate, the dipping house and the houses in the east.
+HOUSES = ((-4.2, 235.3), (-29.5, 240.6), (-32.8, 253.5), (-17.5, 281.1), (-25.5, 271.4), (-4.0, 262.6))
+# These have no picture on them.
 PLAIN = ("wax", "iron", "glow", "pane", "lit")
-RELIEF = ("oak", "plaster", "stone", "rubble", "tile")
 # Where edges are broken or round.
 SOFT = ("oak", "stone", "wax", "iron", "rope", "wicker", "glow")
 
@@ -23,6 +25,12 @@ def moves(p):
     for k, (low, high, top) in reversed(list(enumerate(MOVED, 1))):
         out[(x >= low[0]) & (x <= high[0]) & (z >= low[1]) & (z <= high[1]) & (p[..., 1] < top)] = k
     return out
+
+
+def houses(a):
+    """The nearest house to each face. All triangles of one have the same first corner."""
+    p = a["p"][a["i"][:, 0]][:, [0, 2]] + np.array(PLACE)
+    return np.linalg.norm(p[:, None] - np.array(HOUSES), axis=2).argmin(1)
 
 
 def groups(meshes):
@@ -67,9 +75,9 @@ def soften(a):
     faces share their corners."""
     p, i = a["p"].astype(float), a["i"]
     area = np.linalg.norm(np.cross(p[i[:, 1]] - p[i[:, 0]], p[i[:, 2]] - p[i[:, 0]]), axis=1)
+    # A face is a fan from its first corner, which no other face has. Each corner weighs as much as all of it.
     weight = np.zeros(len(p))
-    for k in range(3):
-        np.add.at(weight, i[:, k], area)
+    weight[i] = np.bincount(i[:, 0], area, len(p))[i[:, 0]][:, None]
     key = np.concatenate([np.round(a["p"] * 5000), np.round(a["uv"] * 2000), np.round(a["c"][:, :3] * 200)], 1).astype(np.int64)
     _, spot = np.unique(key, axis=0, return_inverse=True)
     order = np.lexsort((-weight, spot.reshape(-1)))

@@ -17,6 +17,7 @@ pub(super) mod tests;
 
 use super::{
     CityMaterials, CollisionWorld,
+    afar::near_and_far,
     pack::{self, Batch, Pack, Solid, numbers},
     smoke,
     terrain_trial::View,
@@ -104,7 +105,8 @@ struct Group {
 }
 
 struct Square {
-    /// The houses and all that stands still, a mesh to each material.
+    /// The houses and all that stands still by each of them, a mesh to each material. So the
+    /// camera leaves out the houses behind it.
     batches: Vec<Batch>,
     groups: Vec<Group>,
     solids: Vec<Solid>,
