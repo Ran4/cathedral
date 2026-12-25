@@ -52,9 +52,10 @@ impl MaterialExtension for WindowGlassExtension {
 
 type Extended<E> = ExtendedMaterial<StandardMaterial, E>;
 
-/// A standard surface with something `#[bindless]` over it. The renderer prepares every group of
-/// materials anew in each frame, for each pass, and a kind that is not bindless has a group for
-/// every material of it. All materials of such a kind lie in one.
+/// A standard surface with something `#[bindless]` over it. The renderer draws the meshes in sets,
+/// and has work to do for each set in every frame. No set has meshes of two groups of materials.
+/// A kind that is not bindless has a group for every material of it, and of one that is, all lie
+/// in one.
 ///
 /// It is an [`ExtendedMaterial`] in everything but the order of its two index tables. Bevy 0.19
 /// looks for a table with the comparison turned round (`get_bindless_index_table` in
@@ -63,6 +64,13 @@ type Extended<E> = ExtendedMaterial<StandardMaterial, E>;
 /// rain leaves some rows behind for the whole game. Look there again with every new Bevy.
 #[derive(Asset, TypePath, Debug, Clone, Deref, DerefMut)]
 pub struct Over<E: MaterialExtension>(pub Extended<E>);
+
+/// For measuring only: with `CATHEDRAL_OWN_GROUPS=1` every material [`Over`] a surface has a group
+/// of its own, as before. It looks the same.
+pub fn own_groups() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_OWN_GROUPS").is_some())
+}
 
 impl<E: MaterialExtension> Over<E> {
     pub fn new(base: StandardMaterial, extension: E) -> Self {
@@ -100,7 +108,7 @@ impl<E: MaterialExtension> AsBindGroup for Over<E> {
     type Param = <Extended<E> as AsBindGroup>::Param;
 
     fn bindless_slot_count() -> Option<BindlessSlabResourceLimit> {
-        Extended::<E>::bindless_slot_count()
+        Extended::<E>::bindless_slot_count().filter(|_| !own_groups())
     }
 
     fn bindless_supported(device: &RenderDevice) -> bool {
@@ -122,15 +130,15 @@ impl<E: MaterialExtension> AsBindGroup for Over<E> {
         param: &mut SystemParamItem<'_, '_, Self::Param>,
         force_no_bindless: bool,
     ) -> Result<UnpreparedBindGroup, AsBindGroupError> {
-        self.0
-            .unprepared_bind_group(layout, device, param, force_no_bindless)
+        let alone = force_no_bindless || own_groups();
+        self.0.unprepared_bind_group(layout, device, param, alone)
     }
 
     fn bind_group_layout_entries(
         device: &RenderDevice,
         force_no_bindless: bool,
     ) -> Vec<BindGroupLayoutEntry> {
-        Extended::<E>::bind_group_layout_entries(device, force_no_bindless)
+        Extended::<E>::bind_group_layout_entries(device, force_no_bindless || own_groups())
     }
 
     fn bindless_descriptor() -> Option<BindlessDescriptor> {

@@ -8,8 +8,8 @@
 
 #import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
 
-#ifdef BINDLESS
 #import bevy_pbr::mesh_bindings::mesh
+#ifdef BINDLESS
 #import bevy_render::bindless::{bindless_samplers_filtering, bindless_textures_2d, bindless_textures_2d_array}
 #endif
 
@@ -24,14 +24,30 @@
     mesh_view_bindings::lights,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
+#ifdef SCREEN_SPACE_AMBIENT_OCCLUSION
+#import bevy_pbr::{
+    lighting::perceptualRoughnessToRoughness,
+    mesh_view_bindings::screen_space_ambient_occlusion_texture,
+    ssao_utils::ssao_multibounce,
+}
 #endif
+#endif
+
+// One kind of ground, as it is now. The tag of a mesh says which is its own.
+struct GroundKind {
+    // The colour it is seen in, and how rough it is.
+    colour: vec4<f32>,
+    // Which stone the mesh is laid with, or none if the picture says it. How wet the city is.
+    // How much a puddle mirrors now. The last is how much mud there is.
+    now: vec4<f32>,
+    // How much it mirrors, in the first place.
+    mirrors: vec4<f32>,
+}
 
 struct StreetGround {
     // The corner of the picture of the streets, and one over its size.
     streets: vec4<f32>,
-    // Which stone the mesh is laid with, or none if the picture says it. How wet the city is.
-    // How much a puddle mirrors now. The last is how much mud there is.
-    now: vec4<f32>,
+    kinds: array<GroundKind, 10>,
 }
 
 const COBBLES = 1u;
@@ -46,8 +62,8 @@ const WORKED = 5u;
 const INDOORS = 6u;
 
 #ifdef BINDLESS
-// All kinds of ground lie in one group, and a mesh says which row of the table is its own. The
-// rows are as in `GroundExtension` in src/city/gator.rs, from 100 on.
+// All materials of the ground lie in one group, and a mesh says which row of the table is its own.
+// The rows are as in `GroundExtension` in src/city/gator.rs, from 100 on.
 struct GroundRow {
     ground: u32,
     streets: u32,
@@ -59,7 +75,7 @@ struct GroundRow {
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(110) var<storage> ground_rows: array<GroundRow>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(111) var<storage> all_ground: array<StreetGround>;
-var<private> row: GroundRow;
+var<private> mine: GroundRow;
 #else
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> only_ground: StreetGround;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d<f32>;
@@ -69,12 +85,12 @@ var<private> row: GroundRow;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var relief: texture_2d_array<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var relief_sampler: sampler;
 #endif
-// The one of this mesh.
-var<private> ground: StreetGround;
+// The corner of the picture of the streets, and one over its size.
+var<private> corner: vec4<f32>;
 
 fn streets_at(at: vec2<f32>) -> vec4<f32> {
 #ifdef BINDLESS
-    return textureSample(bindless_textures_2d[row.streets], bindless_samplers_filtering[row.streets_sampler], at);
+    return textureSample(bindless_textures_2d[mine.streets], bindless_samplers_filtering[mine.streets_sampler], at);
 #else
     return textureSample(streets, streets_sampler, at);
 #endif
@@ -82,7 +98,7 @@ fn streets_at(at: vec2<f32>) -> vec4<f32> {
 
 fn stone_at(at: vec2<f32>, layer: i32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 #ifdef BINDLESS
-    return textureSampleGrad(bindless_textures_2d_array[row.stone], bindless_samplers_filtering[row.stone_sampler], at, layer, dx, dy);
+    return textureSampleGrad(bindless_textures_2d_array[mine.stone], bindless_samplers_filtering[mine.stone_sampler], at, layer, dx, dy);
 #else
     return textureSampleGrad(stone, stone_sampler, at, layer, dx, dy);
 #endif
@@ -90,7 +106,7 @@ fn stone_at(at: vec2<f32>, layer: i32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32
 
 fn relief_at(at: vec2<f32>, layer: i32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 #ifdef BINDLESS
-    return textureSampleGrad(bindless_textures_2d_array[row.relief], bindless_samplers_filtering[row.relief_sampler], at, layer, dx, dy);
+    return textureSampleGrad(bindless_textures_2d_array[mine.relief], bindless_samplers_filtering[mine.relief_sampler], at, layer, dx, dy);
 #else
     return textureSampleGrad(relief, relief_sampler, at, layer, dx, dy);
 #endif
@@ -162,7 +178,7 @@ struct Laid {
 
 fn clouds(p: vec2<f32>, layer: i32) -> f32 {
 #ifdef BINDLESS
-    return textureSample(bindless_textures_2d_array[row.relief], bindless_samplers_filtering[row.relief_sampler], p, layer).a;
+    return textureSample(bindless_textures_2d_array[mine.relief], bindless_samplers_filtering[mine.relief_sampler], p, layer).a;
 #else
     return textureSample(relief, relief_sampler, p, layer).a;
 #endif
@@ -308,7 +324,7 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
 fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
-    let near = streets_at((p - ground.streets.xy) * ground.streets.zw);
+    let near = streets_at((p - corner.xy) * corner.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
     // Of the pictures of the stones, the opacity of the reliefs is for noise.
@@ -499,13 +515,28 @@ fn fragment(
 #ifdef PREPASS_PIPELINE
     let out = deferred_output(in, pbr_input);
 #else
+    let tag = mesh[in.instance_index].tag;
 #ifdef BINDLESS
-    row = ground_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
-    ground = all_ground[row.ground];
+    mine = ground_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
+    corner = all_ground[mine.ground].streets;
+    let own = all_ground[mine.ground].kinds[tag];
 #else
-    ground = only_ground;
+    corner = only_ground.streets;
+    let own = only_ground.kinds[tag];
 #endif
-    let wet = ground.now.y;
+    pbr_input.material.base_color = vec4(pbr_input.material.base_color.rgb * own.colour.rgb, 1.0);
+    pbr_input.material.perceptual_roughness = own.colour.a;
+    pbr_input.material.reflectance = vec3(own.mirrors.x);
+#ifdef SCREEN_SPACE_AMBIENT_OCCLUSION
+    // How deep the corners are goes by the colour and the roughness, as in `pbr_fragment.wgsl`,
+    // which knew neither.
+    let seen = textureLoad(screen_space_ambient_occlusion_texture, vec2<i32>(in.position.xy), 0i).r;
+    let facing = max(dot(pbr_input.N, pbr_input.V), 0.0001);
+    let roughness = perceptualRoughnessToRoughness(own.colour.a);
+    pbr_input.diffuse_occlusion = min(vec3(1.0), ssao_multibounce(seen, pbr_input.material.base_color.rgb));
+    pbr_input.specular_occlusion = saturate(pow(facing + seen, exp2(-16.0 * roughness - 1.0)) - 1.0 + seen);
+#endif
+    let wet = own.now.y;
     let up = normalize(pbr_input.world_normal);
     let p = in.world_position.xyz;
     // The pictures lie flat on the ground, and stand on the side of a step.
@@ -514,7 +545,7 @@ fn fragment(
     let face = mix(vec2(dot(p.xz, along), -p.y), p.xz, flat_);
     // From eight in a hundred it runs off, and on fourteen none is left.
     let level = smoothstep(0.990, 0.997, up.y);
-    let kind = u32(ground.now.x);
+    let kind = u32(own.now.x);
     var laid: Laid;
     if kind == WORKED {
         // Its corners say how far they are from its edges (`edges` in src/city/gator.rs).
@@ -524,9 +555,9 @@ fn fragment(
         edges = vec4(in.uv, in.uv_b);
 #endif
 #endif
-        laid = worked(p.xz, face, flat_, edges, wet, ground.now.w);
+        laid = worked(p.xz, face, flat_, edges, wet, own.now.w);
     } else {
-        laid = lay(p.xz, face, flat_, level, kind, pbr_input.material.base_color.g, wet, ground.now.w);
+        laid = lay(p.xz, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
     }
     // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
     // colour stays what it is, or the lanterns would light the ground less.
@@ -541,7 +572,7 @@ fn fragment(
         laid.rough * mix(pbr_input.material.perceptual_roughness, 1.0, laid.pool), 0.09, 1.0);
     // The same light is mirrored too, and that shall be no more than before: a wet street is darker
     // than its walls.
-    pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(ground.now.z), laid.pool) / sqrt(lift);
+    pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3(own.now.z), laid.pool) / sqrt(lift);
     let right = mix(vec3(along.x, 0.0, along.y), vec3(1.0, 0.0, 0.0), flat_);
     let down = mix(vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), flat_);
     // Water lies level, whatever is under it.

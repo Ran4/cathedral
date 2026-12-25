@@ -34,8 +34,8 @@ struct Walls {
 }
 
 #ifdef BINDLESS
-// All kinds of wall lie in one group, and a mesh says which row of the table is its own. The rows
-// are as in `WallExtension` in src/city/gator.rs, from 100 on.
+// All materials of the walls lie in one group, and a mesh says which row of the table is its own.
+// The rows are as in `WallExtension` in src/city/gator.rs, from 100 on.
 struct WallRow {
     walls: u32,
     weather: u32,
@@ -43,7 +43,7 @@ struct WallRow {
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(110) var<storage> wall_rows: array<WallRow>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(111) var<storage> all_walls: array<Walls>;
-var<private> row: WallRow;
+var<private> mine: WallRow;
 #else
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> only_walls: Walls;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var weather: texture_2d<f32>;
@@ -54,7 +54,7 @@ var<private> walls: Walls;
 
 fn weather_at(at: vec2<f32>) -> vec4<f32> {
 #ifdef BINDLESS
-    return textureSample(bindless_textures_2d[row.weather], bindless_samplers_filtering[row.weather_sampler], at);
+    return textureSample(bindless_textures_2d[mine.weather], bindless_samplers_filtering[mine.weather_sampler], at);
 #else
     return textureSample(weather, weather_sampler, at);
 #endif
@@ -62,7 +62,7 @@ fn weather_at(at: vec2<f32>) -> vec4<f32> {
 
 fn weather_over(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 #ifdef BINDLESS
-    return textureSampleGrad(bindless_textures_2d[row.weather], bindless_samplers_filtering[row.weather_sampler], at, dx, dy);
+    return textureSampleGrad(bindless_textures_2d[mine.weather], bindless_samplers_filtering[mine.weather_sampler], at, dx, dy);
 #else
     return textureSampleGrad(weather, weather_sampler, at, dx, dy);
 #endif
@@ -176,8 +176,8 @@ fn fragment(
     let out = deferred_output(in, pbr_input);
 #else
 #ifdef BINDLESS
-    row = wall_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
-    walls = all_walls[row.walls];
+    mine = wall_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
+    walls = all_walls[mine.walls];
 #else
     walls = only_walls;
 #endif

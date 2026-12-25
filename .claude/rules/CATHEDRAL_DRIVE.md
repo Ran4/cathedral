@@ -616,6 +616,10 @@ before comparing two shots pixel for pixel),
 Ilvane's flags and the turf of Saint Maren's keep the plain `StandardMaterial` they were built
 in, on the same shapes; `=2` leaves the kinds `Ground`, `Walls` and `Flags` unregistered as
 well. A line that begins `[gator] CATHEDRAL_PLAIN_MATERIALS` in the log says that it took),
+`CATHEDRAL_OWN_GROUPS=1` and `CATHEDRAL_OWN_MATERIALS=1` (for measuring only, and nothing looks
+different: the first gives every material of those kinds a bind group of its own, and the
+second every kind of ground and of wall a material of its own, also where one does for
+several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine
