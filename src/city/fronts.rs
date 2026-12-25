@@ -140,8 +140,7 @@ impl Known {
         for street in &known.streets {
             let mut sides = [Vec::new(), Vec::new()];
             let mut first = None;
-            for mut front in pack::fronts(street.pack, street.name).fronts {
-                (front.batches, front.simple) = (Vec::new(), Vec::new());
+            for front in pack::pieces(street.pack, street.name).fronts {
                 let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
                 if !sides[side].contains(&front.house) {
                     sides[side].push(front.house);
@@ -252,7 +251,7 @@ pub(super) fn walls_the_way(homes: [&str; 2]) -> bool {
 
 /// Would the sign of the house hang in its front?
 pub(super) fn hides_the_sign(building: &Building) -> bool {
-    SIGNLESS.contains(&building.id.as_str())
+    SIGNLESS.contains(&building.id.as_str()) && fronted(&building.id)
 }
 
 /// The corners of the walls of the covered ways in a city, by the houses at their ends.
@@ -317,6 +316,8 @@ pub(super) fn open(
     building: &Building,
     openings: &[Vec<FacadeOpening>],
 ) -> Vec<Vec<FacadeOpening>> {
+    /// The plaster on the ends of a front lies a little less than this inside them.
+    const INSET_M: f32 = 0.06;
     let mut open = openings.to_vec();
     let Some((edge, corner, on)) = wall(building) else {
         return open;
@@ -345,7 +346,7 @@ pub(super) fn open(
         open[edge].push(FacadeOpening {
             along: (from + to) * 0.5,
             center_y: (foot + head) * 0.5,
-            width: to - from,
+            width: to - from - 2.0 * INSET_M,
             height: head - foot,
             hash: 0,
             kind: OpeningKind::Door,
@@ -530,7 +531,7 @@ struct Length {
 fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
     let never = 0.0..0.0;
     let always = f32::MAX..f32::MAX;
-    let change = (change > 0.0).then(|| change - CHANGE_M * 0.5..change + CHANGE_M * 0.5);
+    let change = (change > 0.0).then_some(change - CHANGE_M * 0.5..change + CHANGE_M * 0.5);
     let [start_margin, end_margin] = match (simple, change) {
         (true, change) => [change?, always],
         (false, Some(change)) => [never, change],

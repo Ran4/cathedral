@@ -4,7 +4,7 @@ Status: Pågår 2026-12-25 på `vertical/t10-ostrader` (tally). Förhandsbild f�
 
 ## Val och plan · 2026-12-25 · tally
 
-**Läge:** förhandsbilden är godkänd (755) och spelkoden skriven, till bygge 46. Gren: `vertical/t10-ostrader`.
+**Läge:** förhandsbilden är godkänd (755) och spelkoden levererad till bygge 46 (775). Inte byggd än. Gren: `vertical/t10-ostrader`.
 
 **Så blev valet.** Räknat på alla vägar som 519 personer går på en dag i den klättrande staden (1 346 gånger, i snitt per
 sträcka):
@@ -38,7 +38,7 @@ för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och ing
   fönster, ljus, regn, tvätt och gångar. `all` gäller också The Cut. För gott lyfts en gata ur med sin rad i `STREETS` i
   `src/city/fronts.rs`.
 * **Väggen bakom fronten ritas inte.** Den gamla gatuväggen med sitt korsvirke har ett hål från första våningens golv till
-  takfoten (`fronts::open`). Det gäller The Cut också.
+  takfoten (`fronts::open`). Under fronten står väggen och dess stolpar kvar. Det gäller The Cut också.
 * **En enklare form på håll** (`scripts/tally/far.py`) tar över ungefär 90 meter från mitten av varje sträcka.
 * **De två täckta gångarna**, vid `omb_f0180` och `omb_f0385`, har väggar av samma ek och puts. Golv, steg, tak och kollision är
   stadens egna, och väggarna fyller samma lådor som förut (prov i `spans/tests.rs`).
@@ -46,10 +46,10 @@ för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och ing
 
 | Gata | Trianglar nära | På håll | Gammal gatuvägg, före → efter |
 |---|---|---|---|
-| `east_cut_to_bell` | 57 835 | 3 808 | 1 738 → 702 |
-| `harne_road` | 59 038 | 4 127 | 1 568 → 688 |
-| `east_residential_1` | 51 455 | 3 443 | 1 436 → 564 |
-| The Cut | 105 456 | – | 1 652 → 734 |
+| `east_cut_to_bell` | 57 897 | 3 840 | 1 738 → 1 358 |
+| `harne_road` | 59 094 | 4 165 | 1 568 → 1 330 |
+| `east_residential_1` | 51 523 | 3 479 | 1 436 → 1 144 |
+| The Cut | 105 540 | – | 1 652 → 1 362 |
 
 ## Utkastet från 2026-12-19
 

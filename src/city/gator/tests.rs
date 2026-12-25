@@ -679,10 +679,79 @@ fn a_plain_city_keeps_its_materials_and_has_the_same_shapes() {
         assert!(own.is_some());
         let [here, there] = [shape(&played, thing), shape(&plain, other)];
         assert!(here == there);
-        made_ready += usize::from(there[1].is_some());
+        made_ready += usize::from(there[1].is_some() && there[2].is_some());
     }
-    // The coping and the wall of the terrace.
-    assert_eq!(made_ready, 2);
+    // All but the thing of plaster and the tracks, which are neither walls nor ground.
+    assert_eq!(made_ready, 10);
+}
+
+/// The renderer draws in one set only what tells the same of its corners.
+#[test]
+fn all_of_the_ground_and_the_walls_is_in_one_layout() {
+    let mut app = built_terraces();
+    as_played(&mut app);
+    app.update();
+    let world = app.world_mut();
+    let mut ground = world.query_filtered::<(&Name, &Mesh3d), With<MeshMaterial3d<Ground>>>();
+    let mut walls = world.query_filtered::<(&Name, &Mesh3d), With<MeshMaterial3d<Walls>>>();
+    let world = app.world();
+    let meshes = world.resource::<Assets<Mesh>>();
+    let mut counts = [0, 0];
+    let all = ground.iter(world).map(|thing| (0, thing));
+    for (kind, (name, mesh)) in all.chain(walls.iter(world).map(|thing| (1, thing))) {
+        let mesh = meshes.get(&mesh.0).unwrap();
+        let told: Vec<_> = [
+            Mesh::ATTRIBUTE_POSITION,
+            Mesh::ATTRIBUTE_NORMAL,
+            Mesh::ATTRIBUTE_UV_0,
+            Mesh::ATTRIBUTE_UV_1,
+            Mesh::ATTRIBUTE_COLOR,
+            Mesh::ATTRIBUTE_TANGENT,
+        ]
+        .into_iter()
+        .map(|attribute| mesh.contains_attribute(attribute))
+        .collect();
+        assert_eq!(told, [true, true, true, true, true, false], "{name}");
+        counts[kind] += 1;
+    }
+    eprintln!("GATOR_LAYOUT ground={} walls={}", counts[0], counts[1]);
+    assert!(counts.iter().all(|count| *count > 50), "{counts:?}");
+
+    // What a corner is told without need is what the shaders take it for when it tells nothing.
+    let shader = include_str!("../../../assets/shaders/walls.wgsl");
+    for line in ["var high = 3.0;", "var run = 0.0;", "var age = 0.5;"] {
+        assert!(shader.contains(line), "{line}");
+    }
+    let shader = include_str!("../../../assets/shaders/street_ground.wgsl");
+    assert!(shader.contains("var edges = vec4(1.0);"));
+}
+
+/// The boxes of the city are one mesh, and most of them are no ground.
+#[test]
+fn a_shape_that_others_have_too_stays_as_it_is_for_them() {
+    let mut meshes = Assets::<Mesh>::default();
+    let shape = Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0)));
+    let place = Transform::from_xyz(1.0, 2.0, 3.0);
+    let paving = Paving {
+        source: Handle::default(),
+        only: &[],
+        laid: Laid::Dressed,
+        colour: [1.0; 3],
+        dirt: 1.0,
+        alike: false,
+        response: WetResponse::PAVING,
+    };
+    let mut shapes = Shapes::of(Some(&mut meshes), [&shape, &shape].into_iter());
+    let [first, second] = [(); 2].map(|()| {
+        let own = shapes.make_ready((&shape, &place), Part::Ground(&paving), &level);
+        own.expect("a copy")
+    });
+    assert_eq!(first, second);
+    let told = |mesh: &Mesh3d| {
+        let mesh = meshes.get(&mesh.0).unwrap();
+        mesh.contains_attribute(Mesh::ATTRIBUTE_UV_1)
+    };
+    assert!(told(&first) && !told(&shape));
 }
 
 #[test]
@@ -845,7 +914,11 @@ fn every_stone_of_a_coping_has_a_shade_of_its_own() {
         }
     }
     let mut mesh = stones.into_mesh();
-    assert!(mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_none());
+    let plain = mesh.attribute(Mesh::ATTRIBUTE_COLOR);
+    let Some(VertexAttributeValues::Float32x4(plain)) = plain else {
+        panic!("not painted");
+    };
+    assert!(plain.iter().all(|colour| *colour == [1.0; 4]));
     let ground = |at: Vec2| if at.x < 41.95 { 2.0 } else { 5.0 };
     stone_by_stone(&mut mesh, Vec3::new(40.0, 5.0, 7.0), &ground);
     let Some(VertexAttributeValues::Float32x4(colours)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)

@@ -201,7 +201,8 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
                 floor = min(house.foot(u, city) for u in (-house.half, 0.0, house.half))
             near = beside(house, city, made) if street.lane else ()
         shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
-        shade(more["far"], 12 if "--draft" in sys.argv else 24)
+        if more["far"]:
+            shade(more["far"], 12 if "--draft" in sys.argv else 24)
     write_fronts(street, made)
 elif __name__ == "__main__":
     meshes, solids = form.build()

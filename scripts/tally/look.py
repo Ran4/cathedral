@@ -481,15 +481,19 @@ def pierced(u, v, s, t, holes):
                 yield a, b, c, d
 
 
+def highest_foot(rows):
+    """Where the hole in the wall begins. Each half of a broad house has storeys of its own (`fronts::open`)."""
+    return max(min(y for a, _, y in rows if a == b) for b, _, _ in rows)
+
+
 def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     """A wall with a front: the strips that the storeys leave, and a red one where they hide it."""
     way = (e - a) / n
     # The storeys count along the wall as the house in the plan has it, which can be the other way.
     turn = 1 if (STREET or streets.CUT) and FORWARD.get(name, True) else -1
     rows = BEHIND[name]
-    left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2
-    # The hole begins where the higher half of a broad house does (`fronts::open`).
-    under = low + max(min(y for v, _, y in rows if v == u) for u, _, _ in rows)
+    left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2 + 0.06, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2 - 0.06
+    under = low + highest_foot(rows)
     holes = [(turn * u + n / 2 - half, turn * u + n / 2 + half, low + s, low + t) for u, half, s, t in HOLES.get(name, ())]
     for whole in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
         if whole[1] - whole[0] < 0.005 or whole[3] - whole[2] < 0.005:
@@ -512,7 +516,7 @@ def house(b):
     kinds = {"half_timber": ("fieldstone", "plaster"), "stone_timber": ("fieldstone", "plaster"), "plaster": ("plaster", "plaster")}
     under, over = kinds.get(b["material"], (b["material"], b["material"]))
     # The wall that the front hangs on, by its first corner in the plan. The storeys count from its middle.
-    hidden = min((y for _, _, y in BEHIND.get(b["id"], ())), default=None)
+    hidden = highest_foot(BEHIND[b["id"]]) if b["id"] in BEHIND else None
     hung = np.array(b["polygon"][(STREET or streets.CUT).houses[b["id"]]]) - PLACE if hidden is not None else None
     nexts = np.array(b["polygon"][((STREET or streets.CUT).houses[b["id"]] + 1) % len(b["polygon"])]) - PLACE if hidden is not None else None
     # The foot of stone of `footings.rs`.

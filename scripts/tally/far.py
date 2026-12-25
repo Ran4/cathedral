@@ -96,6 +96,10 @@ def front(h):
                 if out - inner > 0.05:
                     side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.75)
                     side(k.oak, s, e + 0.01 * way, (foot, head), (out - 0.18, out + 0.03), way, wood)
+            if other is not None and p.up < other.up:
+                near = other.outs.get(storey - 1, 0.0)
+                if min(out, other.outs[storey]) - near > 0.05:
+                    side(k.oak, s, p.b if n == 0 else p.a, (foot, other.feet[storey] + 0.24), (near, min(out, other.outs[storey])), 1 if n == 0 else -1, wood * 0.6)
         top(k, h, p, wood)
     for c, half, deep, foot, head, out, lime, oak, tone in h.bay:
         flat(k.oak, s, (c - half, c + half), (foot, head - 0.5), out + deep - 0.09, oak * 0.75)

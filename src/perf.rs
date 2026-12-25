@@ -16,7 +16,8 @@
 //!   that spent the time, so stutter is measured rather than guessed at;
 //! - `stages` splits every frame by schedule. `CATHEDRAL_PERF=systems` also
 //!   times every system by itself, which costs a little of the frame. Compare
-//!   frame times between runs with `=1`. `scripts/perf_stages.py` reads both.
+//!   frame times between runs with `=1`. `scripts/perf_stages.py` reads both;
+//! - `sets` logs how many sets of meshes the renderer has to prepare.
 
 use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -32,6 +33,7 @@ use serde_json::{Map, Value, json};
 
 use crate::session_log;
 
+mod sets;
 mod stages;
 mod systems;
 
@@ -217,6 +219,7 @@ impl Plugin for PerfPlugin {
     fn finish(&self, app: &mut App) {
         if std::env::var_os("CATHEDRAL_PERF").is_some() {
             stages::time_hand_over(app);
+            sets::count(app);
         }
     }
 

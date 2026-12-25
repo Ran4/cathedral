@@ -1,8 +1,9 @@
 # Jämnare bildrutor: simuleringens tick och hacket i den klättrande staden
 
 Status: punkt 1 till 3 är i develop. **Köpen var hacket, visat i spelet natten till 2026-12-25:** 4 till 5 bildrutor
-per varv över 25 ms före rättningen och 0 efter. Kvar är pumpens toppar över 12 ms: två orsaker av tre är rättade och den tredje
-gjord billigare, till 45, inte byggt. Hittad 2026-12-24 i integrs fartmätning `measure-1d-f2-36e`,
+per varv över 25 ms före rättningen och 0 efter. **Pumpens toppar över 12 ms är nästan borta i 45:** 40 bildrutor på fyra varv
+blev 3, och pumpens medel gick från 2,05 till 1,17 ms (754). **I regn var rundan sju gånger dyrare** (766). Orsaken är funnen och
+rättad till 46, inte byggd, se "Regnet". Hittad 2026-12-24 i integrs fartmätning `measure-1d-f2-36e`,
 när figurernas nya kroppar mättes. Allt gäller spelet både med och utan dem.
 
 ## Hackets orsak
@@ -84,15 +85,56 @@ var sin plats i minnet. `memcmp` ensam är 33 %.
 
 * **Rättat i `ids.rs`:** ett id bär sina första åtta tecken som ett tal, och nästan inget id är längre. Ordningen, hashen, utskriften
   och sparningen är desamma som för texten, för staden går igenom sina kartor i den ordningen och slår sina tärningar med hashen.
-* **Hur mycket det ger är inte mätt.** Det gäller alla delar av pumpen, inte bara rundan.
+* **Mätt i 45:** en runda tar oftast 3,4 ms, förut omkring 5. Det gäller alla delar av pumpen, inte bara rundan.
 * **Kvar som är dyrt:** `optional_capacity` 17 % av rundan, `run_ladder` 14, `project` 12, `decay_needs` 12, `tick_intents` 9. Två av
   dem finns bara med extra invånare.
 
 **4. Avståndstabellerna.** Första gången någon ska säga hur långt det är till en plats räknas en tabell över hela staden, 0,8 ms, och
 ibland elva i samma steg. De sparas sedan. Det ligger i `turns` och ger sällan en topp över 12 ms. Inte rättat.
 
-**Väntat efter 1 till 3:** inga köp över 12 ms. Hur många av de 37 som är kvar beror på vad punkt 3 ger. Räcker det inte är nästa steg
-att lämna ögonblicksbilden till bildrutan efter rundan, som rörelsen redan görs.
+**Efter 1 till 3, mätt i spelet 2026-12-25** (`measure-45-spakar`, den klättrande staden, 1 000 extra, fyra varv på tre platser,
+leverans 754): bildrutor över 12 ms från pumpen gick från 40 i 44 till 3 i 45. Räknas inte de tre första sekunderna efter varje
+förflyttning är det en enda, 12,3 ms: en lång runda (8,2) och en ny ögonblicksbild (3,8) i samma bildruta. 45 och 44 är byggda på
+olika sätt och mätta vid olika tider, men skillnaden är för stor för att bero på det.
+
+## Regnet
+
+**I regn tog en runda 20 till 26 ms i stället för 3,7, så länge det regnade** (766, Wickmarket, 1 000 extra). Det är inte nytt i 45.
+
+**Orsaken:** den som är ute utan tak väljer skydd vid varje beslut, var annan till var sjätte sekund. Varje gång sökte spelet en väg
+genom hela staden till alla 28 skydd, och räknade vilka av 1 500 som stod under vart och ett. Bara skydd inom 130 m kan väljas. Mer
+än hälften har inget så nära och frågade därför om igen så länge det regnade.
+
+| Räknat i cathedral-headless på 45, den klättrande staden, per steg | Torrt | Regn |
+|---|---|---|
+| Vägsökningar, de första 5 s | 4,5 | 152 |
+| Noder som de öppnade | 12 800 | 323 000 |
+| Vägsökningar, 5 till 60 s | 0,9 | 30 |
+| Noder | 2 200 | 72 000 |
+
+Stickprov på processortiden (494 i rundan, regn): valet av skydd är 87 %, varav sökningarna 51 och räkningen av folk 36.
+
+**Rättat, till 46, inte byggt:**
+
+* Sökningen ger upp när varje väg som är kvar är längre än 130 m (`NavData::route_nodes_within`). En person öppnar då 146 noder i
+  stället för 54 000.
+* Folk räknas bara under de tak som ligger inom räckhåll, oftast inget eller ett i stället för 28.
+* En extra invånare räknar varje tak en gång, inte en gång för varje plats under det.
+
+**Valet är detsamma.** Ett tak som hoppas över hade ändå fallit på avståndet. Räknat mot den gamla sökningen från 120 platser till
+alla 28 skydd, i båda städernas nät.
+
+**Prov:** `rain_costs_the_round_little_more_than_a_dry_day` räknar noder och folk per steg i regn mot torrt, med 1 000 extra.
+`navigation_a_search_gives_up_at_its_limit_and_not_before` jämför de två sökningarna.
+
+## Kvar
+
+**Möjligt senare, behövs inte nu** (orkestratorns beslut 2026-12-25):
+
+* **Ögonblicksbilden i bildrutan efter rundan,** som rörelsen redan görs. Den tar 4 ms och är det som är kvar av topparna.
+* **Avståndstabellerna** i förväg i stället för första gången någon frågar. De gav de längsta `turns` i 45, 10,0 ms.
+* **Full optimering av simuleringen** (`opt-level = 3`, incheckningen `50a33e7` på `vertical/t3c-jonet-och-opt`). Den är inte med
+  i 45, så vinsten ovan är nådd utan den. Den ger alla program nya filnamn och kostar omkring 28 GB i byggytorna.
 
 ## Vad som händer
 

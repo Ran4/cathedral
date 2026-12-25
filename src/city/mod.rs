@@ -28,6 +28,7 @@ mod gates;
 pub(crate) mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod home_doors;
+pub(crate) mod hungry_ox;
 mod ilvane;
 mod laundry;
 mod maren;
@@ -62,6 +63,7 @@ mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
 pub(crate) mod tally;
+mod tangents;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
@@ -104,7 +106,7 @@ use crate::{
     controller::CollisionWorld,
     materials::{
         FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
-        load_repeating_texture,
+        load_repeating_texture, one_layout,
     },
     weather::{WeatherReactiveMaterials, WetResponse},
 };
@@ -207,6 +209,7 @@ impl Plugin for CityPlugin {
         fishing_rod::install(app);
         gator::install(app);
         gaunt::install(app);
+        hungry_ox::install(app);
         ilvane::install(app);
         laundry::install(app);
         maren::install(app);
@@ -219,6 +222,7 @@ impl Plugin for CityPlugin {
         scold::install(app);
         sluice::install(app);
         tally::install(app);
+        tangents::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -451,9 +455,19 @@ impl MeshData {
         if self.colors.iter().any(|color| *color != [1.0; 4]) {
             mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
         } else {
-            mesh
+            painted(mesh)
         }
     }
+}
+
+/// Says of a mesh without colours that it is white, which it is anyway. The renderer draws only
+/// what tells the same of its corners in one set, and each set costs it time in every view.
+fn painted(mut mesh: Mesh) -> Mesh {
+    if one_layout() && mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_none() {
+        let white = vec![[1.0_f32; 4]; mesh.count_vertices()];
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, white);
+    }
+    mesh
 }
 
 fn build_city(
@@ -577,7 +591,13 @@ fn build_city(
         city_materials.stall_goods.clone(),
         trial,
     );
-    bread_awning::spawn(&mut commands, &mut meshes, &city_materials, trial);
+    bread_awning::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &chandlery.oak,
+        trial,
+    );
     pillory::spawn(
         &mut commands,
         &mut meshes,
@@ -647,6 +667,14 @@ fn build_city(
         &city_materials,
         &chandlery,
         &mut collision_world,
+        trial,
+    );
+    hungry_ox::furnish(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &chandlery,
         trial,
     );
     tally::spawn(
@@ -879,11 +907,13 @@ fn pyramid_mesh() -> Mesh {
 
 fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
     CityMeshes {
-        cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        cylinder: meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(16).build()),
-        sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
+        cube: meshes.add(painted(Cuboid::new(1.0, 1.0, 1.0).into())),
+        cylinder: meshes.add(painted(
+            Cylinder::new(1.0, 1.0).mesh().resolution(16).build(),
+        )),
+        sphere: meshes.add(painted(Sphere::new(1.0).mesh().uv(16, 10))),
         pyramid: meshes.add(pyramid_mesh()),
-        curb_ring: meshes.add(water::curb_ring_mesh()),
+        curb_ring: meshes.add(painted(water::curb_ring_mesh())),
         cistern_rim: meshes.add(water::CISTERN.stones().into_mesh()),
         settling_rim: meshes.add(water::SETTLING_BOX.stones().into_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),
@@ -1489,6 +1519,7 @@ fn build_buildings(
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
+        hungry_ox::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
         fronts::wall_up(building, &mut openings, trial);
         alder::wall_up(building, &mut openings);
@@ -1506,7 +1537,8 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        let cut = gaunt::cut(building, &openings);
+        let cut = gaunt::cut(building, &openings)
+            .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()));
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
@@ -1594,8 +1626,15 @@ fn build_buildings(
             if let Some(ridge) = ridge {
                 let stacks = walls.entry(WallKind::Fieldstone).or_default();
                 stacks.set_brush(house_stone(tint));
+                let hearths = chimney_anchors.len();
                 add_chimneys(stacks, building, ridge, &mut chimney_anchors);
                 stacks.reset_brush();
+                if building.id == hungry_ox::HOUSE {
+                    // Only a seed that four divides is lit, and here the pot never cools.
+                    for hearth in &mut chimney_anchors[hearths..] {
+                        hearth.seed &= !3;
+                    }
+                }
             }
             roof_height
         };
@@ -1704,7 +1743,10 @@ fn build_buildings(
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
             let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
-            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+            let climbs = trial.is_some();
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise)
+                && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
+            {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
             if let Some(view) = trial {
@@ -3002,13 +3044,20 @@ fn add_timber_framing(
         );
 
         // The openings that actually pierce this band on this edge.
-        let cuts: Vec<&FacadeOpening> = openings
+        let mut cuts: Vec<&FacadeOpening> = openings
             .get(edge_index)
             .map(Vec::as_slice)
             .unwrap_or(&[])
             .iter()
             .filter(|opening| opening.max_y() > bottom + 0.05 && opening.min_y() < top - 0.05)
             .collect();
+        // The storeys of a front fill the wall from side to side, up to the eaves (`fronts::open`).
+        // The timbers of the wall end under them.
+        let filled = |cut: &&FacadeOpening| {
+            cut.width > (length - 0.5).max(3.0) && cut.min_y() > bottom + 0.05
+        };
+        let stop = cuts.iter().find(|cut| filled(cut)).map(|cut| cut.min_y());
+        cuts.retain(|cut| !filled(cut));
 
         // Rails: the sill beam over the masonry, one on every storey line the
         // band crosses, and the wall plate under the eaves. The plate serves
@@ -3032,15 +3081,7 @@ fn add_timber_framing(
         if top_rail.is_some() {
             rail_ys.push(head - RAIL_HALF);
         }
-        // Where the storeys of a front fill the wall from side to side (`fronts::open`), it has no
-        // rails either.
-        let filled = |y: f32| {
-            let mut wide = cuts
-                .iter()
-                .filter(|cut| cut.width > (length - 0.5).max(3.0));
-            wide.any(|cut| cut.min_y() < y && cut.max_y() > y)
-        };
-        rail_ys.retain(|y| !filled(*y));
+        rail_ys.retain(|y| stop.is_none_or(|stop| *y < stop));
         for y in rail_ys {
             add_face_member(
                 timber,
@@ -3054,7 +3095,7 @@ fn add_timber_framing(
                 false,
             );
         }
-        if top_rail == Some(UNDER_ROOF) && !filled(head) {
+        if top_rail == Some(UNDER_ROOF) && stop.is_none() {
             add_eaves_fillet(timber, a2, direction, normal2, length, head, top);
         }
 
@@ -3063,6 +3104,8 @@ fn add_timber_framing(
         }
 
         // Studs: jittered 1.2–1.8 m spacing, skipped where a window interrupts.
+        // They go into the plate, or up to the storey above.
+        let stud_top = stop.unwrap_or(head - top_rail.map_or(0.0, |_| 0.06));
         let mut along = 0.85 + (edge_hash % 37) as f32 / 60.0;
         let mut stud_index = 0u32;
         while along < length - 0.7 {
@@ -3076,8 +3119,7 @@ fn add_timber_framing(
                     direction,
                     normal2,
                     Vec2::new(along, bottom + 0.06),
-                    // Into the plate, or up to the storey above.
-                    Vec2::new(along, head - top_rail.map_or(0.0, |_| 0.06)),
+                    Vec2::new(along, stud_top),
                     0.055,
                     0.12,
                     false,
@@ -3090,6 +3132,10 @@ fn add_timber_framing(
 
         // A diagonal brace off a corner post — the classic K/Z patterns, two
         // orientations picked by hash, only where no opening blocks the run.
+        let height = stop.map_or(height, |stop| stop - bottom);
+        if height < 1.1 {
+            continue;
+        }
         let rise = (height - 0.3).min(2.35);
         let run = rise.mul_add(0.55, 0.35);
         let variants = [
@@ -6587,9 +6633,7 @@ fn build_shopfront_awnings(
             continue;
         }
         // The signboard would cut through the canvas, and a front has its own.
-        if shop_signs::picture_for(building).is_some()
-            || fronts::on_street(building, edge_index)
-        {
+        if shop_signs::picture_for(building).is_some() || fronts::on_street(building, edge_index) {
             continue;
         }
         // A first-floor open balcony over the door drops its brackets into

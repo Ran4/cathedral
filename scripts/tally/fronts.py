@@ -371,6 +371,11 @@ class Framer(Carpenter):
         if holes:
             for a, b in zip(edges[::2], edges[1::2]):
                 self.dark(s, (a, b), (min(h[2] for h in holes), max(h[3] for h in holes)), -0.04)
+            # And over and under a window that is lower than the others.
+            for a, b, lo, hi in holes:
+                for low, high in ((min(h[2] for h in holes), lo), (hi, max(h[3] for h in holes))):
+                    if high - low > 0.01:
+                        self.dark(s, (a, b), (low, high), -0.04)
         while x < u[1] - 0.02:
             to = min(x + k.r.uniform(0.19, 0.33), u[1])
             to = u[1] if u[1] - to < 0.12 else to
@@ -476,12 +481,23 @@ def front(k, h, r):
                 wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
             bay = h.id in h.street.bays and n == 0 and storey == h.levels - 1 and p.wide > 6 and h.free((p.a, p.b), (foot, head))
             below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
+            if boarded[storey] and (storey + 1 == h.levels or p.outs[storey + 1] - out > 0.05):
+                # Behind the joists that lie on the boards. A frame has a beam there.
+                wood.dark(s.moved(out), (p.a, p.b), (head - 0.05, head + 0.23), -0.06)
             for e, way in ((p.a, -1), (p.b, 1)):
                 inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
                     end = Side(s.at(e, 0, 0), s.out, s.along * way)
                     over = 0.22 if storey + 1 < h.levels and p.outs[storey + 1] - out > 0.05 else 0.2 if storey + 1 == h.levels else 0.0
                     wood.framed(end, (inner, out), (sill, head + over), (), 1.3, base=p.oak, lime=p.lime * 0.92, seed=int(r.integers(90)))
+            if other is not None and p.up < other.up:
+                # The other half begins higher up. One would see in under it.
+                e, way = (p.b, 1) if n == 0 else (p.a, -1)
+                near, far_out = other.outs.get(storey - 1, 0.0), min(out, other.outs[storey])
+                if far_out - near > 0.01:
+                    k.oak.brush, k.oak.shift = p.oak * 0.6, np.zeros(2)
+                    top = other.feet[storey] + 0.24
+                    k.oak.quad(s.at(e, sill, near - 0.05), s.at(e, sill, far_out), s.at(e, top, far_out), s.at(e, top, near - 0.05), normal=s.along * way, long=0)
         wood.fine = False
         ends = [h.gap[0] if abs(p.a) > h.half - 0.01 else 0.10, h.gap[1] if abs(p.b) > h.half - 0.01 else 0.10]
         if h.across and (other is None or n == 0):

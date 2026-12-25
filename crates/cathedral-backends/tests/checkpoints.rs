@@ -7874,3 +7874,9 @@ mod limps;
 
 #[path = "checkpoints/pie_basket.rs"]
 mod pie_basket;
+
+#[path = "checkpoints/new_ground.rs"]
+mod new_ground;
+
+#[path = "checkpoints/rain_work.rs"]
+mod rain_work;

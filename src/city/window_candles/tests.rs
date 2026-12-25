@@ -605,7 +605,7 @@ fn fabric_way_on_the_shipped_clock() {
                     occupied.len()
                 );
                 // Somebody lives in ten of the 26 houses with a front over the Cut, and somebody
-                // sits late in six more. Its two sides are the first two rows. Each of them has a light over the street, and one above
+                // sits late in six more. Each of them has a light over the street, and one above
                 // the lowest row as well, but for the four fronts with a single storey.
                 let homes = &candles.layout.buildings;
                 let burns = |id: &str, above: f32| {
@@ -616,6 +616,7 @@ fn fabric_way_on_the_shipped_clock() {
                         at.y > above && fronts::over_the_street(id, at.xz())
                     })
                 };
+                // The two sides of the Cut are the first two rows.
                 let rows = &fronts::rows()[..2];
                 let sits_late = |id: &&&str| {
                     let mut clerks = candles.clerks.iter();

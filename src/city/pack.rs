@@ -119,6 +119,13 @@ impl Rest {
         name.trim_end_matches('\0')
     }
 
+    fn skip_batch(&mut self) {
+        self.name(8);
+        let [corners, indices] = std::array::from_fn(|_| self.word());
+        // The place, the normal, the tangent, the place in the picture and the colour.
+        self.bytes(corners * (12 + 4 + 4 + 8 + 4) + indices * 4);
+    }
+
     fn batch(&mut self) -> Batch {
         let name = self.name(8);
         let [corners, indices] = std::array::from_fn(|_| self.word());
@@ -148,6 +155,18 @@ impl Rest {
 
 /// Read the fronts of a street.
 pub(super) fn fronts(bytes: &'static [u8], name: &str) -> Fronts {
+    read_fronts(bytes, name, |rest| Some(rest.batch()))
+}
+
+/// The same without their meshes.
+pub(super) fn pieces(bytes: &'static [u8], name: &str) -> Fronts {
+    read_fronts(bytes, name, |rest| {
+        rest.skip_batch();
+        None
+    })
+}
+
+fn read_fronts(bytes: &'static [u8], name: &str, batch: fn(&mut Rest) -> Option<Batch>) -> Fronts {
     const MAGIC: &[u8] = b"FRONTS04";
     let mut rest = Rest(bytes);
     let first = rest.bytes(MAGIC.len());
@@ -179,8 +198,8 @@ pub(super) fn fronts(bytes: &'static [u8], name: &str) -> Fronts {
             panes: rest.floats(panes),
             tents: rest.floats(tents),
             storeys: rest.floats(storeys),
-            batches: (0..batches).map(|_| rest.batch()).collect(),
-            simple: (0..simple).map(|_| rest.batch()).collect(),
+            batches: (0..batches).filter_map(|_| batch(&mut rest)).collect(),
+            simple: (0..simple).filter_map(|_| batch(&mut rest)).collect(),
         }
     });
     let fronts = fronts.collect();
