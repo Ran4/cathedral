@@ -105,6 +105,8 @@ class Street:
         self.stands = []
         # A bowl of iron that hangs in the first of the great beams, so far down.
         self.dish = 0.0
+        # How light the stones round a door are.
+        self.stones = 1.0
         # A lane so narrow that the walls take the light from each other. It has walls of its own (`alley.py`).
         self.lane = False
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
@@ -731,11 +733,13 @@ def below(k, h, city, r):
             y = -0.1
             for i in range(7):
                 long = 0.36 if i % 2 else 0.24
-                k.plain(k.cut, f, sorted((way * 0.71, way * (0.71 + long))), (y + 0.005, y + 0.383), (-0.02, 0.11 + 0.012 * (i % 2)), STONE * r.uniform(0.8, 1.0), skip="bdu" if h.street.lean else "b")
+                k.plain(k.cut, f, sorted((way * 0.71, way * (0.71 + long))), (y + 0.005, y + 0.383), (-0.02, 0.11 + 0.012 * (i % 2)), STONE * h.street.stones * r.uniform(0.8, 1.0), skip="bdu" if h.street.lean else "b")
                 y += 0.392
         # Over the lintel that the game has.
         for x0, x1, y1 in ((-1.05, -0.3, 2.95), (-0.29, 0.29, 3.02), (0.3, 1.05, 2.95)):
-            k.plain(k.cut, f, (x0, x1), (2.66, y1), (-0.02, 0.15), STONE * r.uniform(0.8, 1.0), skip="b")
+            k.plain(k.cut, f, (x0, x1), (2.66, y1), (-0.02, 0.15), STONE * h.street.stones * r.uniform(0.8, 1.0), skip="b")
+    if h.id in h.street.works:
+        glaziers.over_the_arches(k, h)
     for u, w, kind in h.openings:
         ground = min(h.foot(u - w, city), h.foot(u + w, city))
         at = Side(s.at(0, ground - 0.04, 0), s.along, s.out)
@@ -1256,7 +1260,7 @@ def build(street):
             made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, k if street.far else None))
         for n, h in enumerate(every if street.lane else ()):
             k = Kit(street.dice[4] + 700 + n)
-            alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n), sys.modules[__name__])
+            alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n))
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, [(-h.half, h.half, -9.0, h.low)], (), (), (), STAND, "", None))
         for name in dict.fromkeys(name for name, *_ in street.stands):

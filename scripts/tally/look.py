@@ -25,6 +25,7 @@ sys.dont_write_bytecode = True
 
 import streets  # noqa: E402
 from fronts import city_windows  # noqa: E402
+from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", half=False)
@@ -215,7 +216,7 @@ own = dict(
     plaster=city["plaster"], rope=city["linen"], cloth=city["canvas"],
     sack=material("sack", (0.95, 0.95, 0.95), RAW / "tally_sacking.png", RAW / "tally_sacking_relief.png"),
     iron=material("iron", linear((0.055, 0.06, 0.06)), rough=0.68), glow=material("glow", (1.0, 0.62, 0.25), glow=2.5) if not STREET else material("glow", (1.0, 1.0, 1.0), unlit=True, both=True),
-    hearth=material("hearth", (1.0, 1.0, 1.0), T / "ombreval_fieldstone.png", unlit=True),
+    hearth=material("hearth", (HEARTH,) * 3, T / "ombreval_fieldstone.png", unlit=True),
     dark=material("dark", (0.08, 0.07, 0.06)), glass=material("glass", (0.044, 0.048, 0.052), rough=0.3),
     clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
     stone=city["fieldstone"], paint=material("paint", (1, 1, 1), T / "ombreval_shop_signs.png"),
@@ -458,6 +459,19 @@ for x, way, runs in () if STREET else ((-232.5, 1, [(48.5, 98.5)]), (-193.0, -1,
         box((-0.8, 0.8), (3.4, 3.55), (z0 - (z0 + z1) / 2, z1 - (z0 + z1) / 2), city["terracotta"], about=(x + 0.8 * way, (z0 + z1) / 2), tint=(0.3, 0.35, 0.45))
 
 
+def door(name, edge):
+    """The leaf of the door that the game hangs in a wall, as a dark board."""
+    ring = np.array(next(b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"] if b["id"] == name)["polygon"], float)
+    a, e = ring[edge], ring[(edge + 1) % 4]
+    way = (e - a) / np.linalg.norm(e - a)
+    out = np.array((way[1], -way[0]))
+    out = out if out @ (a - ring.mean(0)) > 0 else -out
+    low = 0.0 if grid is None else float(LIFTS[name]) - BASE
+    p = np.array([(*((a + e) / 2 + way * x + out * 0.03 - PLACE), low + y) for x, y in ((-0.68, 0), (0.68, 0), (0.68, 2.64), (-0.68, 2.64))])[:, [0, 2, 1]]
+    turned = np.cross(p[1] - p[0], p[2] - p[0]) @ (out[0], 0, out[1]) < 0
+    mesh("door", p.astype(np.float32), None, np.array([(0, 0), (1.36, 0), (1.36, -2.6), (0, -2.6)]) / 0.9, np.full((4, 4), 0.45), np.array([(0, 2, 1), (0, 3, 2)] if turned else [(0, 1, 2), (0, 2, 3)]), own["oak"])
+
+
 def pierced(u, v, s, t, holes):
     """What is left of a piece of a wall round the holes in it."""
     us, ys = sorted({u, v, *(min(max(e, u), v) for h in holes for e in h[:2])}), sorted({s, t, *(min(max(e, s), t) for h in holes for e in h[2:])})
@@ -474,7 +488,8 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     turn = 1 if (STREET or streets.CUT) and FORWARD.get(name, True) else -1
     rows = BEHIND[name]
     left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2
-    under = low + min(y for _, _, y in rows)
+    # The hole begins where the higher half of a broad house does (`fronts::open`).
+    under = low + max(min(y for v, _, y in rows if v == u) for u, _, _ in rows)
     holes = [(turn * u + n / 2 - half, turn * u + n / 2 + half, low + s, low + t) for u, half, s, t in HOLES.get(name, ())]
     for whole in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
         if whole[1] - whole[0] < 0.005 or whole[3] - whole[2] < 0.005:
@@ -548,6 +563,9 @@ def house(b):
 
 for b in plan["buildings"]:
     house(b)
+for name, edge in STREET.houses.items() if STREET else ():
+    if STREET.ground[name]["door"]:
+        door(name, edge)
 
 
 def covered_way(ends):

@@ -136,16 +136,17 @@ CINDER = Street(
     high={"omb_f0147"}, bays={"omb_f0145", "omb_f0142"}, pents={"omb_f0137"},
     arms={"omb_f0147": (-0.24, "basket")},
     works={
-        "omb_f0144": [(1.9, 1.45, 1.35, 1.2, 1.0), (-1.35, 0.9, 1.55, 0.8, 0.5)],
-        "omb_f0145": [(3.3, 0.95, 2.3, 0.0, 0.12), (0.4, 1.05, 1.5, 0.95, 0.6), (-2.6, 0.9, 1.55, 0.8, 0.35)],
-        "omb_f0143": [(-1.9, 1.2, 1.45, 1.05, 0.85), (1.5, 0.9, 2.25, 0.0, 0.3)],
+        "omb_f0144": [(1.9, 1.45, 1.35, 1.2, 1.0), (-1.35, 0.9, 1.55, 0.8, 0.8)],
+        "omb_f0145": [(3.3, 0.95, 2.3, 0.0, 0.25), (0.4, 1.05, 1.5, 0.95, 0.75), (-2.6, 0.9, 1.55, 0.8, 0.6)],
+        "omb_f0143": [(-1.9, 1.2, 1.45, 1.05, 0.95), (1.5, 0.9, 2.25, 0.0, 0.35)],
     },
     stands=[
-        ("omb_f0144", 5.8, 0.75, -7, "table"), ("omb_f0144", 3.42, 0.0, 0, "panel"), ("omb_f0144", -0.42, 0.0, 0, "panels"),
-        ("omb_f0144", -3.35, 0.72, 4, "crate"), ("omb_f0144", -3.95, 0.45, 0, "tub"), ("omb_f0144", -3.1, 1.4, 20, "blocks"),
-        ("omb_f0145", 4.55, 0.45, 0, "tub"), ("omb_f0145", 1.5, 0.0, 0, "panels"), ("omb_f0145", 2.25, 1.05, -5, "crate"), ("omb_f0145", 3.45, 1.25, 6, "low crate"),
-        ("omb_f0145", -1.6, 0.0, 0, "tall panels"), ("omb_f0145", -4.35, 0.0, 0, "panel"),
+        ("omb_f0144", 5.8, 0.75, -7, "table"), ("omb_f0144", 5.05, 0.05, 0, "tall panels"), ("omb_f0144", 3.42, 0.0, 0, "panel"), ("omb_f0144", -0.38, 0.0, 0, "panels"),
+        ("omb_f0144", -3.35, 0.72, 4, "crates"), ("omb_f0144", -2.68, 0.33, 0, "tub"), ("omb_f0144", -3.8, 1.4, 20, "blocks"),
+        ("omb_f0145", 4.6, 0.42, 0, "tub"), ("omb_f0145", 1.5, 0.0, 0, "panels"), ("omb_f0145", 2.25, 1.05, -5, "crates"), ("omb_f0145", 3.45, 1.25, 6, "low crate"), ("omb_f0145", 4.35, 1.15, 0, "coal"),
+        ("omb_f0145", -1.6, 0.0, 0, "tall panels"), ("omb_f0145", -1.05, 0.45, 0, "small tub"), ("omb_f0145", -4.35, 0.0, 0, "panel"),
         ("omb_f0143", -0.62, 0.0, 0, "tall panels"), ("omb_f0143", 2.95, 0.55, -4, "crate"), ("omb_f0143", 3.75, 0.45, 0, "tub"),
+        ("omb_f0147", 5.3, 0.55, 3, "crates"), ("omb_f0147", 4.35, 0.45, 0, "tub"), ("omb_f0147", 5.9, 1.25, 0, "coal"),
         ("omb_f0144", -2.0, 9.6, 105, "cart"),
     ],
     # The bowl hangs lower than the beam. Only handcarts come here.
@@ -156,8 +157,8 @@ CINDER = Street(
 # metres lie between them at the street and half of that under the eaves. Its walls are in `alley.py`.
 NEEDLE = Street(
     "needle", (-97.8, 180.4), {"omb_f0136": 2, "omb_f0137": 0},
-    width=3.2, dice=(5760, 51000, 52000, 5790, 5820), lane=True,
-    last=(0.55, 0.65), first=(0.5, 0.62), step=(0.16, 0.24), most=0.98, brow=(0.08, 0.12), brow_most=1.08, halves=(0.10, 0.18),
+    width=3.2, dice=(5760, 51000, 52000, 5790, 5820), lane=True, stones=0.5,
+    last=(0.75, 0.85), first=(0.72, 0.85), step=(0.09, 0.15), most=1.02, brow=(0.06, 0.09), brow_most=1.10, halves=(0.10, 0.18),
     arm=3.2, carts=(1.2, 1.5), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), lean=True, stretch=40.0, far=60.0, boarded=0.12, limes=(0.18, 0.2, 0.34, 0.08, 0.2),
     pents={"omb_f0137"}, taken={"omb_f0136": (-9.0, 9.0), "omb_f0137": (-9.0, 9.0)},
 )

@@ -45,6 +45,8 @@ def shade(meshes, n, near=(), floor=0.0):
         corners.append(a["p"])
         faces.append(a["i"] + first)
         first += len(a["p"])
+    if not corners:
+        return
     for p, i in near:
         corners.append(p)
         faces.append(i + first)

@@ -13,8 +13,9 @@ import far
 from kit import UP, Arch, Side, unit, vec
 from square import OLD, chain
 
-# Firelight on old brick.
-WARM = vec(1.0, 0.43, 0.125)
+# Firelight on old brick, and how many times its picture the brick is drawn.
+WARM = vec(1.0, 0.42, 0.115)
+HEARTH = 2.5
 # How deep the rooms are, how thick the wall is before them, and how far they go to the sides of the
 # opening and over it.
 DEEP, WALL, BESIDE, OVER = 2.3, 0.42, 0.34, 0.28
@@ -22,8 +23,8 @@ OAK = vec(1.55, 1.42, 1.24)
 SOOT = vec(0.16, 0.14, 0.12)
 # Glass as it lies in the shade, and the lead between it.
 GLASS = dict(
-    blue=vec(0.018, 0.050, 0.170), teal=vec(0.025, 0.110, 0.115), green=vec(0.030, 0.095, 0.035), amber=vec(0.240, 0.125, 0.020),
-    red=vec(0.170, 0.020, 0.014), wine=vec(0.080, 0.022, 0.050), pale=vec(0.200, 0.205, 0.150), sky=vec(0.090, 0.150, 0.180),
+    blue=vec(0.013, 0.028, 0.078), teal=vec(0.016, 0.047, 0.050), green=vec(0.020, 0.046, 0.022), amber=vec(0.105, 0.058, 0.014),
+    red=vec(0.072, 0.014, 0.011), wine=vec(0.040, 0.016, 0.025), pale=vec(0.095, 0.095, 0.070), sky=vec(0.042, 0.066, 0.080),
 )
 LEAD = vec(0.020, 0.021, 0.023)
 
@@ -53,7 +54,7 @@ class Room:
         to = self.fire - np.asarray(p, float)
         far_ = float(np.linalg.norm(to))
         on = max(0.0, float(unit(to) @ n)) * 0.85 + 0.15
-        return self.power * (2.9 * on / (0.30 + far_ * far_)) + 0.016
+        return self.power * (4.4 * on / (0.38 + far_ * far_)) + 0.03
 
     def quad(self, corners, normal, tone, step=0.5, flat=None):
         """A flat piece of the room, in parts so small that one sees the light fall off over it."""
@@ -118,16 +119,16 @@ class Room:
             self.quad(((x + way * half, hood, near + 0.08), (x + way * half, hood, DEEP), (x + way * half * 0.6, self.top, DEEP), (x + way * half * 0.6, self.top, near + 0.45)), (way * 0.94, -0.35, 0), 0.5, 0.6)
         glow = k.glow
         glow.shift = np.zeros(2)
-        for _ in range(16 if great else 8):
+        for _ in range(20 if great else 10):
             a, b = r.uniform(-0.8, 0.8) * half * 0.7, r.uniform(-0.24, 0.24)
-            heat = r.uniform(0.35, 1.5)
+            heat = r.uniform(0.6, 1.9)
             size = r.uniform(0.04, 0.09)
             f = self.s.frame(self.u + x + a, tall, -(d + b)).on(turn=r.uniform(0, 90), pitch=r.uniform(-20, 20))
             k.plain(glow, f, (-size, size), (-0.03, size * 0.9), (-size, size), (heat, 0.17 * heat * heat, 0.012 * heat), skip="d", spread=0)
         # Tongues of fire, none like another, each of two leaves across each other.
-        for i in range(7 if great else 4):
+        for i in range(9 if great else 5):
             a, b = r.uniform(-0.62, 0.62) * half * 0.6, r.uniform(-0.16, 0.16)
-            high = r.uniform(0.16, 0.30) * (1.5 if i == 0 else 1.0) * (1.0 if great else 0.72) * (1.25 - abs(a) / half)
+            high = r.uniform(0.22, 0.42) * (1.5 if i == 0 else 1.0) * (1.0 if great else 0.72) * (1.25 - abs(a) / half)
             broad, lean, turn = high * r.uniform(0.16, 0.24), r.uniform(-0.35, 0.35) * high, r.uniform(0, pi)
             for t in (turn, turn + pi / 2):
                 way = vec(cos(t), 0, sin(t))
@@ -184,7 +185,12 @@ def workshop(k, mason, s, u, shape, r, stone):
             for a, b in zip(arc, arc[1:]):
                 ring = [corner, a, b]
                 k.stone.face([s.at(u + x, y, 0.004) for x, y in ring], s.out, [(u + x, -y) for x, y in ring])
+        first = len(k.cut.c)
         mason.ring(s, Arch(u, foot, half, rise), (0.0, 0.34 if half > 1.1 else 0.27), (0.0, 0.125), n + 1, stone, legs=foot)
+        # Smoke has gone up over the crown for as long as anybody remembers.
+        for i in range(first, len(k.cut.c)):
+            over = float((k.cut.p[i] - s.o) @ UP) - foot - rise * 0.35
+            k.cut.c[i] = k.cut.c[i] * (1 - 0.55 * min(1.0, shape[3]) * min(1.0, max(0.0, over / rise)))
     else:
         f, tone = s.frame(u, 0, 0), OAK * r.uniform(0.42, 0.52)
         for way in (-1, 1):
@@ -203,6 +209,17 @@ def workshop(k, mason, s, u, shape, r, stone):
     for y in (0.45, tall - 0.4):
         x = way * (half - 0.02)
         room.quad(((x, y, WALL), (x, y, WALL + leaf), (x, y + 0.13, WALL + leaf), (x, y + 0.13, WALL)), (-way, 0, 0), 0.5, 1.3)
+
+
+def over_the_arches(k, h):
+    """In these houses the stone goes on up to the storeys, where others have plaster."""
+    k.stone.brush, k.stone.shift = vec(1, 1, 1), np.zeros(2)
+    for p in h.parts:
+        y = 2.78, p.feet[min(p.feet)] + 0.03
+        cuts = np.linspace(p.a - (0.055 if p.a < -h.half + 0.01 else 0), p.b + (0.055 if p.b > h.half - 0.01 else 0), 5)
+        for a, b in zip(cuts, cuts[1:]):
+            ring = [(a, y[0]), (b, y[0]), (b, y[1]), (a, y[1])]
+            k.stone.face([h.side.at(*q, 0.007) for q in ring], h.side.out, [(q[0], -q[1]) for q in ring])
 
 
 def far_away(k, s, u, shape, stone):
@@ -368,7 +385,7 @@ def dish(k, at, long):
     f = Side(at - UP * long, vec(1, 0, 0), vec(0, 0, 1)).frame()
     iron = (1.6, 1.35, 1.1)
     k.iron.brush = vec(*iron)
-    k.lathe(k.iron, f, [(0.05, -0.02), (0.30, 0.03), (0.50, 0.15), (0.55, 0.22), (0.50, 0.22), (0.28, 0.09), (0.0, 0.05)], n=14)
+    k.lathe(k.iron, f, [(0.0, -0.02), (0.30, 0.03), (0.50, 0.15), (0.55, 0.22), (0.50, 0.22), (0.28, 0.09), (0.0, 0.05)], n=14)
     ring = at - UP * (long - 1.15)
     for i in range(3):
         t = 2 * pi * i / 3 + 0.4
@@ -389,10 +406,18 @@ def stand(k, f, what, r):
         crate(k, f, (0.85, 0.36, 0.55), r, full=False)
     elif what == "tub":
         tub(k, f, r)
+    elif what == "small tub":
+        tub(k, f, r, 0.23, 0.44)
     elif what == "blocks":
         blocks(k, f, r)
+    elif what == "coal":
+        # Charcoal for the fires, tipped out where there was room.
+        k.heap(k.dark, f, (0.62, 0.42), 0.34, colour((0.013, 0.012, 0.012)), n=9, rings=3, rough=0.3, seed=int(r.integers(99)))
+    elif what == "crates":
+        crate(k, f, (1.0, 0.62, 0.62), r)
+        crate(k, f.on(0.06, 0.62, -0.03, turn=r.uniform(-9, 9)), (0.8, 0.40, 0.52), r)
     elif what == "panels":
-        panels(k, f, r, ((0.72, 1.35), (0.60, 0.95), (0.5, 0.62)), (("green", "teal", "pale"), warm, cold))
+        panels(k, f, r, ((0.84, 1.45), (0.70, 1.02), (0.55, 0.66)), (("green", "teal", "pale"), warm, cold))
     elif what == "tall panels":
         panels(k, f, r, ((0.62, 1.62), (0.66, 1.18)), (cold, ("wine", "red", "wine", "amber")))
     elif what == "panel":
