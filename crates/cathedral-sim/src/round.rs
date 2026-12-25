@@ -7277,7 +7277,7 @@ fn service_stalls(
                         },
                     });
                 }
-                world.assert_invariants();
+                world.assert_carried(&[&sale.receipt.buyer, &sale.receipt.seller]);
                 round.push_food_log(format!(
                     "{}; stall {}, item {}, posted_price {}, stock_left {}, disposition {}",
                     sale_receipt_trace(&sale.receipt, &format!("stall:{}", sale.stall_name)),

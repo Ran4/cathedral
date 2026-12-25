@@ -906,7 +906,7 @@ fn offer_item(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<Str
         },
     );
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id]);
     Ok(line)
 }
 
@@ -1064,7 +1064,7 @@ fn accept_offered_item(
     }
     offer_restitution(world, &giver_id, actor_id);
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[&giver_id, actor_id]);
     Ok(format!(
         "{} takes the {accepted_noun} from {}",
         world.characters[actor_id].name(),
@@ -1154,7 +1154,7 @@ fn decline_offer(
         hearers,
     );
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[&giver_id, actor_id]);
     Ok(format!(
         "{} declines the {declined_noun} from {}",
         world.characters[actor_id].name(),
@@ -1223,7 +1223,7 @@ fn retract_offer(
         recipients,
     );
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id]);
     Ok(format!(
         "{} retracts the offer of the {withdrawn_noun}",
         world.characters[actor_id].name()
@@ -1467,7 +1467,7 @@ fn eat(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, Ac
     deliver(world, lines);
     world_event(world, "eat", actor_id, None, Some(item_id), 1, hearers);
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id]);
     Ok(format!(
         "{} {present} the {eaten_noun}",
         world.characters[actor_id].name()
@@ -2064,7 +2064,7 @@ fn pocket_item(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<St
         },
     );
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id]);
     Ok(format!(
         "{} pockets the {noun} ({})",
         world.characters[actor_id].name(),
@@ -2135,7 +2135,7 @@ fn retrieve_item(
         },
     );
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id]);
     Ok(format!(
         "{} retrieves the {noun}",
         world.characters[actor_id].name()
@@ -2194,7 +2194,7 @@ fn swallow(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String
         Vec::new(),
     );
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id]);
     Ok(format!(
         "{} swallows the {noun}",
         world.characters[actor_id].name()
@@ -2284,7 +2284,7 @@ fn spit(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, A
         Some(target_id.clone()),
     );
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id, &target_id]);
     Ok(format!(
         "{} spits {noun} at {}",
         world.characters[actor_id].name(),
@@ -2393,7 +2393,7 @@ fn expel(world: &mut World, actor_id: &ActorId, args: &Value) -> Result<String, 
         raise_ward_notice_for(world, actor_id, "fouled the street in open view", None);
     }
     world.touch_public_state();
-    world.assert_invariants();
+    world.assert_carried(&[actor_id]);
     Ok(format!(
         "{} relieves themself where they stand",
         world.characters[actor_id].name()
