@@ -28,6 +28,7 @@ mod gates;
 pub(crate) mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod home_doors;
+pub(crate) mod hungry_ox;
 mod ilvane;
 mod laundry;
 mod maren;
@@ -207,6 +208,7 @@ impl Plugin for CityPlugin {
         fishing_rod::install(app);
         gator::install(app);
         gaunt::install(app);
+        hungry_ox::install(app);
         ilvane::install(app);
         laundry::install(app);
         maren::install(app);
@@ -657,6 +659,14 @@ fn build_city(
         &city_materials,
         &chandlery,
         &mut collision_world,
+        trial,
+    );
+    hungry_ox::furnish(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &chandlery,
         trial,
     );
     tally::spawn(
@@ -1501,6 +1511,7 @@ fn build_buildings(
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
+        hungry_ox::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
         cut_fronts::wall_up(building, &mut openings, trial);
         alder::wall_up(building, &mut openings);
@@ -1518,7 +1529,8 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        let cut = gaunt::cut(building, &openings);
+        let cut = gaunt::cut(building, &openings)
+            .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()));
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
@@ -1605,8 +1617,15 @@ fn build_buildings(
             if let Some(ridge) = ridge {
                 let stacks = walls.entry(WallKind::Fieldstone).or_default();
                 stacks.set_brush(house_stone(tint));
+                let hearths = chimney_anchors.len();
                 add_chimneys(stacks, building, ridge, &mut chimney_anchors);
                 stacks.reset_brush();
+                if building.id == hungry_ox::HOUSE {
+                    // Only a seed that four divides is lit, and here the pot never cools.
+                    for hearth in &mut chimney_anchors[hearths..] {
+                        hearth.seed &= !3;
+                    }
+                }
             }
             roof_height
         };
@@ -1715,7 +1734,10 @@ fn build_buildings(
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
             let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
-            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+            let climbs = trial.is_some();
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise)
+                && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
+            {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
             if let Some(view) = trial {

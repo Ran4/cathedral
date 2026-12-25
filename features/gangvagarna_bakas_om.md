@@ -65,7 +65,8 @@ Bellfoots andra öppning ligger 0,4 m fel. Talen blir därför inte exakt dessa.
 
 ## Vad som håller platserna stängda i dag
 
-* **`src/city/carved.rs`** har en rad för varje hus med ett rum: Gaunt, Old Sluice, Bellstand och Saint Maren. Exporten
+* **`src/city/carved.rs`** har en rad för varje hus med ett rum: Gaunt, Old Sluice, Bellstand och Saint Maren, och snart
+  The Hungry Ox. Exporten
   skriver dem hela. **Så länge raden finns kvar öppnar ingen bakning rummet.** `GONE` i samma fil gäller kyrkans gamla torn.
 * **Bellfoot** får en hjälpare som sätter tillbaka de hela murarna. Den tas bort.
 * **Coswald, Wickmarket, Tally och plattformen** har hjälpare som tar bort det nya. De blir verkningslösa av sig själva.
@@ -82,6 +83,63 @@ Tagna av orkestratorn 2026-12-24:
    gravarna, och de som ska till kyrkan med den. Skriptet får en rad som håller den där.
 3. **Gamla sparningar ska fortsätta att ladda.** Kraven står i nästa avsnitt.
 4. **Bakningen väntar** på Bellfoot, Eel Bridge, The Cut och Draper's Reach.
+5. **Folk får gå in i The Hungry Ox** (2026-12-25). De 28 som i dag står i gränden bakom får sina platser i gästrummet.
+
+## The Hungry Ox: gästerna kommer in
+
+Gästrummet byggs till 45 eller 46 (`vertikalitet/M8B_hungry_ox.md`). Fram till bakningen är det bara spelaren som kan gå in,
+och krogens 28 står i gränden utanför tre öppna fack. Räknat på rummets egna hinder med nätets kropp på 0,35 m: 73 m²
+går att gå på i ett enda stycke, och gången från oxdörren, dörren mot The Cut, fack ett och fack tre når alla dit.
+
+**Noder** (X; Z, samma i båda städerna):
+
+| Var | Punkt | Var | Punkt |
+|---|---|---|---|
+| Gången, tre stycken | (−238,533; −350,405), (−237,966; −343,930), (−237,374; −337,156) | Innanför dörren mot The Cut | (−228,214; −331,131) |
+| Rummets dörr | (−237,069; −333,669) | På gården utanför den | (−225,823; −331,340) |
+| Mitt i rummet | (−235,473; −331,500) | Fack ett, inne och ute | (−234,089; −325,999), (−233,914; −324,007) |
+| Vid tappen | (−231,819; −333,325) | Fack tre, inne och ute | (−227,863; −326,544), (−227,688; −324,552) |
+| Vid långbordets ände | (−232,135; −329,483) | Oxdörren | nod 718 finns redan |
+
+Fack två fylls av grytan. Det är en disk, ingen väg.
+
+**Sittplatser: 29,** på 0,42–0,46 m höjd. `scripts/hungry_ox/form.py` ger alla punkter (`seats`):
+
+| Var | Platser | Hur man når dem |
+|---|---|---|
+| Långbordet mitt i rummet | 5 pallar, 4 på bänken | från gången runt bordet |
+| Bordet närmast dörren mot The Cut | 2 pallar | |
+| Bordet till vänster om det | 2 pallar, 3 på bänken | |
+| Bordet längs västra väggen | 3 pallar, 4 på väggbänken | de två innersta kliver in längs bänken, 1,3 m från gångbar mark |
+| Bänken vid elden | 2, varav en är Cobb Hawsers | |
+| Bänkarna i gången | 4 | för dem som väntar |
+
+**Poster för de 28:**
+
+| Vem | Antal | Post |
+|---|---|---|
+| Bertran of the Ox (`g5brt`) | 1 | bakom grytan i fack två, (−233,060; −326,290), vänd mot gränden. Köpare i gränden når honom som i dag |
+| Kockarna `p001m`, `p001k`, `p001l` | 3 | vid elden, vid luckan till köket och vid grytan |
+| Krogfolket `p001e`, `p001d`, `p001g`, `p001c` | 4 | rör sig mellan tappen och borden |
+| Bryggarna `p001w`, `dsbhb`, `p001v`, `p001x` | 4 | vid tunnorna |
+| Gycklarna `p009f`, `p009g`, `p009h`, `p009i`, `p009j`, `p009m`, `p009n`, `p009o` | 8 | en sjunger vid mittstolpen, de andra sitter vid långbordet |
+| `p00aj`, `p00ak`, `p00al`, `p00am`, `p00an`, `p00ao`, `p00ap`, `p00aq` | 8 | vid de tre andra borden |
+
+Femton sitter och tretton står. Då är 14 platser fria för kvällens 11–21 gäster, och resten av dem står. Ewart Alder och Renn
+of the Slip behåller sina platser under oxen.
+
+**Det här måste göras samtidigt:**
+
+* Krogens rad i `CARVED` tas bort, annars förblir rummet stängt i nätet.
+* **Golvet.** I den klättrande staden ligger rummet 0,60 m över husets golv, och gången har fyra steg på 0,15. Marken under huset
+  ligger en meter lägre, så utan en rad i `HOUSES` i `src/ground.rs` sjunker folk genom golvet. Raden tar i dag bara raka
+  lådor och huset är vridet 5°. Den behöver en vriden låda, och en till för gången.
+* **Invånarna.** Platsgruppen `rp_named_hungry_ox_e1_c0` (fem platser, bara med extra invånare) har krogen som hem. Oxdörren är
+  ingen hemdörr längre, så de står kvar ute om natten. Vid bakningen får de ett annat hem.
+* **Att sitta.** Bara de åtta i `round/seated.rs` kan sitta i dag. Det behövs en form som gäller en plats och inte en person.
+* **Platsen "The Hungry Ox"** ligger kvar vid nod 530, så att köp, skydd och vägar dit inte flyttar. Skyddet `hungry_ox_hearth`
+  räknar 12 platser och ska räkna rummet också.
+* **#099** utlöses utanför oxdörren när någon är hemma. Sorlet spelas därifrån och når 22 m. Med gäster inne ska det komma ur rummet.
 
 ## Gamla sparningar
 

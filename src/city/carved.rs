@@ -41,6 +41,11 @@ pub(super) const CARVED: &[Carved] = &[
         free: &super::bell_square::OPEN,
     },
     Carved {
+        house: super::hungry_ox::HOUSE,
+        // The public room, and the passage to it from the front.
+        free: &super::hungry_ox::OPEN,
+    },
+    Carved {
         house: super::maren::CHURCH,
         // The churchyard round the smaller church.
         free: &super::maren::GARTHS,
