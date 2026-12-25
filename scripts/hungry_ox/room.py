@@ -608,7 +608,7 @@ def kitchen(k):
     k.board(f, (a, b), (v1 - 0.42, v1 - 0.02), 0.90, planks=2, base=WORN * 0.8)
     for n in range(4):
         k.bowl(f.on(11.95, 0.90 + 0.022 * n, v1 - 0.22), 0.11, 0.06, CLAY * r.uniform(0.7, 1.0))
-    k.jug(f.on(12.95, 0.90, v1 - 0.24), 0.10, 0.27, vec(0.13, 0.046, 0.02), n=12)
+    k.jug(f.on(12.95, 0.90, v1 - 0.24), 0.10, 0.27, vec(0.13, 0.046, 0.02))
     k.dip(f.on(12.48, 0.90, v1 - 0.27), 0.09, 0.02)
     k.beam(f.at(a, 1.50, v0 + 0.13), f.at(b, 1.50, v0 + 0.13), 0.24, 0.045, WORN * 0.6, chip=0.01, cut=0.9)
     x = a + 0.22
@@ -618,7 +618,7 @@ def kitchen(k):
         if r.random() < 0.3:
             k.bowl(g, w, w * 0.8, CLAY * r.uniform(0.6, 1.0))
         else:
-            k.jug(g, w * 0.9, r.uniform(0.18, 0.30), CLAY * r.uniform(0.6, 1.1), handle=r.random() < 0.5)
+            k.jug(g, w * 0.9, r.uniform(0.18, 0.30), CLAY * r.uniform(0.6, 1.1), handle=False, n=7)
         x += 2 * w + r.uniform(0.03, 0.12)
     k.light(f.at(a + 0.12, 0.75, v0 + 0.55), 0.10, 330_000, True)
 
@@ -646,9 +646,12 @@ def joints(k, drop):
         (a - w, a + w, -INTO + WALL - w, V0 - WALL + w, -drop), (b - w, b + w, -INTO + WALL - w, V0 - WALL + w, -drop),
         (PASSAGE[0] - w, PASSAGE[1] + w, -INTO, -INTO + WALL, -drop), (PASSAGE[0] - w, PASSAGE[1] + w, V0 - WALL, V0, 0.0),
     ):
-        k.stone.quad(f.at(u0, y - 0.025, v0), f.at(u1, y - 0.025, v0), f.at(u1, y - 0.025, v1), f.at(u0, y - 0.025, v1), normal=UP)
-    # The flue over the fire: soot, and no end to it.
+        k.stone.quad(f.at(u0, y - 0.029, v0), f.at(u1, y - 0.029, v0), f.at(u1, y - 0.029, v1), f.at(u0, y - 0.029, v1), normal=UP)
+    # The flue over the fire: soot, and no end to it. The kettle hangs by its handle.
     g = f.on(HEARTH, 0, 0)
+    arc = [g.at(0.15 + 0.162 * cos(q), 1.115 + 0.082 * sin(q), 9.97) for q in np.linspace(0, pi, 9)]
+    for p, q in zip(arc, arc[1:]):
+        k.pole(p, q, 0.008, IRON * 1.5, k.iron, 5, 1.0, ends=False)
     z0, z1, y0, y1, half = 9.40, V1 + 0.1, 1.68, 2.05, 1.36
     k.tint(k.stone, STONE * 0.05, 0.05)
     for s in (-1, 1):

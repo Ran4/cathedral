@@ -34,7 +34,8 @@ EXPOSED = 1 / (1.2 * 2**12.8)
 WARM = (1.0, 0.66, 0.34)
 # What thirty bodies, smoke and soot throw about, that no lamp in the room does: soft lights that nobody sees.
 # Along the front, up and into the room, as in room.py.
-FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8)), 145_000
+# The last one is for the corner behind the door.
+FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9, 4.0), (17.9, 1.6, 8.4), (14.0, 1.6, 9.8), (18.8, 2.2, 3.2)), 145_000
 HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.5)), 120_000
 # The day in the door to the Cut comes in low over the wet stones: from where, and how much of it.
 GLARE, GLARE_LUMENS = (20.3, 1.75, 5.6), 3_600_000
