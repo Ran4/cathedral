@@ -72,9 +72,11 @@ fyra sekunders mellanrum hela mätningen. I den platta säljs ingenting då, men
 gatunoderna nås därifrån inom 30 m. Var tredje sekund eller så provade spelet 17 vägar som alla misslyckades, 19 534 rutor, hela
 dagen. Tio av de elva topparna ligger på de sekunderna.
 
-* **Rättat:** gatorna ändras aldrig, så svaret för en sådan plats sparas (`NavData::dead_ends`).
-* **Inte rättat:** hen kommer fortfarande aldrig därifrån. Den sjuttonde noden går att nå, 21,7 m bort, så det räcker att pröva
-  fler. Men då ändras den platta staden, och det är ett eget beslut.
+* **Rättat:** gatorna ändras aldrig, så svaret för en plats utan väg ut sparas (`NavData::dead_ends`).
+* **Hen kommer loss.** Den sjuttonde noden går att nå, 21,7 m bort, så nu prövas de 32 närmaste. Hen säljer på torgen som
+  hen ska, så den platta staden är inte densamma som förut. Prövat på all gångbar mark, var 1,5:e meter: 19 av 143 485 punkter
+  i den platta får en väg de inte hade, i sex gårdar, och **ingen av 140 268 i den klättrande.** 307 punkter i den platta når
+  ingen nod alls.
 
 **3. Rundans vanliga 5 ms.** Räknat med stickprov på processortiden i cathedral-headless (613 prov i rundan): **det mesta är att
 jämföra personernas id som text.** Staden ligger i kartor med id som nyckel, och varje uppslag jämför strängar som ligger på
