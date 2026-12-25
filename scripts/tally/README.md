@@ -12,7 +12,11 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `form.py` | Sätter ihop allt och skriver ut hur många trianglar varje material har |
 | `pack.py` | Lägger skugga i hörnens färg och skriver `assets/places/tally.bin` |
 | `paint.py` | Målar balarnas väv |
-| `cut.py` | Fronterna längs resten av The Cut (`M7A_the_cut.md`), med marken i `cut_ground.json`. Packas med `pack.py -- --cut` |
+| `fronts.py` | Fronterna som husen bär ut över sin gata: våningar av ek och puts, gavlar, bodar, portar, markiser och lyftbommar. Filen känner ingen plats |
+| `streets.py` | En tabell per gata: husen, måtten och det som hänger där. The Cut (`M7A_the_cut.md`) och tre gator i öster (`M5A_ostra_husrader.md`) |
+| `far.py` | Samma fronter så som man ser dem på håll, med en femtondel av trianglarna |
+| `ways.py` | Väggarna i de täckta gångar som går mellan två hus med front |
+| `ground.py` | Mäter marken framför husen i den klättrande staden och skriver `ground/GATA.json` |
 | `market.py` | Frukten, ostarna och vaxet på stadens gemensamma stånd (`src/city/market_stalls.rs`). Packas med `pack.py -- --market` till `assets/places/market.bin` |
 | `look.py` | Ritar platsen i Blender med spelets ljus, utan att bygga spelet |
 
@@ -30,3 +34,18 @@ ligger husen olika högt: det som följer ett hus kan inte ställas på torgets 
 
 Flyttas vågens arm ska `PIVOT` ändras på tre ställen: `square.py`, `look.py` och `src/city/tally.rs`. Där står också
 skorstenarnas mynningar, lyktorna och takens höjder, och proven i `src/city/tally/tests.rs` håller dem mot formen.
+
+## En ny gata med fronter
+
+1. Lägg en rad i `STREETS` i `streets.py`: varje hus med numret på den vägg som är gatans, och måtten. `kept` ska ha allt som
+   staden redan hänger på väggarna där.
+2. `uv run scripts/tally/ground.py GATA` mäter marken.
+3. `uv run --no-project --with numpy python scripts/tally/fronts.py GATA` skriver ut antalet trianglar och vad som bryter mot
+   reglerna. Raderna `WRONG` ska vara borta.
+4. `pack.py -- --fronts GATA --draft` och sedan `look.py -- UTMAPP on-40 back-90 up-60 --street GATA` ritar den. `on-40` står
+   40 meter in på vägen och ser framåt. Rött i bilden är där man ser in genom hålet bakom fronten.
+5. `pack.py -- --fronts GATA` skriver filen till spelet. Lägg sedan gatan i `STREETS` i `src/city/fronts.rs` och i
+   `RULES` i dess prov.
+
+`CATHEDRAL_NO_FRONTS=harne_road,the_cut` bygger de gatorna som om de inte hade fronter, och `all` alla. Så mäts var och en för
+sig.

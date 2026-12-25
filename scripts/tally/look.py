@@ -608,7 +608,7 @@ for name in NAMES:
     for near, away, change in LENGTHS.values():
         middle = np.mean([p for _, p in near], 0)
         off = float(np.linalg.norm(middle - (x - PLACE[0], y, z - PLACE[1])))
-        simple = OPT["far"] == "yes" or off > change and OPT["far"] != "no"
+        simple = OPT["far"] == "yes" or bool(off > change) and OPT["far"] != "no"
         for o_, _ in near:
             o_.hide_render = simple
         for o_, _ in away:

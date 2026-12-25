@@ -4,7 +4,7 @@ Status: Pågår 2026-12-25 på `vertical/t10-ostrader` (tally). Förhandsbild f�
 
 ## Val och plan · 2026-12-25 · tally
 
-**Läge:** förhandsbilden ritas. Spelkoden skrivs först när orkestratorn har sett den. Gren: `vertical/t10-ostrader`.
+**Läge:** förhandsbilden är godkänd (755) och spelkoden skriven, till bygge 46. Gren: `vertical/t10-ostrader`.
 
 **Så blev valet.** Räknat på alla vägar som 519 personer går på en dag i den klättrande staden (1 346 gånger, i snitt per
 sträcka):
@@ -29,6 +29,27 @@ för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och ing
 3. Gallerier, tvättlinor, butiksskyltar och lastbjälkar som redan sitter där får vara kvar, och fronten lämnar plats åt dem.
 4. Förebilden är Cinder Row: ljus puts med få bjälkar, tunga konsoler, valv i sockeln och grova bjälkar tvärs över gatan.
 5. Högst 60 000 trianglar per gata, och gärna under 50 000.
+6. Två hus bredvid varandra har aldrig samma kombination av bod, port och burspråk. Bara två som inte har något av dem får stå
+   intill varandra.
+
+**Så är det byggt:**
+
+* **En spak per gata.** `CATHEDRAL_NO_FRONTS=harne_road,east_cut_to_bell` bygger de gatorna som förut, i alla delar: väggar,
+  fönster, ljus, regn, tvätt och gångar. `all` gäller också The Cut. För gott lyfts en gata ur med sin rad i `STREETS` i
+  `src/city/fronts.rs`.
+* **Väggen bakom fronten ritas inte.** Den gamla gatuväggen med sitt korsvirke har ett hål från första våningens golv till
+  takfoten (`fronts::open`). Det gäller The Cut också.
+* **En enklare form på håll** (`scripts/tally/far.py`) tar över ungefär 90 meter från mitten av varje sträcka.
+* **De två täckta gångarna**, vid `omb_f0180` och `omb_f0385`, har väggar av samma ek och puts. Golv, steg, tak och kollision är
+  stadens egna, och väggarna fyller samma lådor som förut (prov i `spans/tests.rs`).
+* **Båda städerna har samma fronter.** Det som står på marken görs för var och en.
+
+| Gata | Trianglar nära | På håll | Gammal gatuvägg, före → efter |
+|---|---|---|---|
+| `east_cut_to_bell` | 57 835 | 3 808 | 1 738 → 702 |
+| `harne_road` | 59 038 | 4 127 | 1 568 → 688 |
+| `east_residential_1` | 51 455 | 3 443 | 1 436 → 564 |
+| The Cut | 105 456 | – | 1 652 → 734 |
 
 ## Utkastet från 2026-12-19
 

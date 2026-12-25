@@ -109,7 +109,7 @@ grå markiser mitt över bodarna, och färre luckor och kryss.
 
 ## Som det blev, 2026-12-24
 
-* **Fronterna** står i `src/city/cut_fronts.rs` och formen i `scripts/tally/cut.py`: 26 hus, 105 456 trianglar och 34 nät per stad.
+* **Fronterna** står i `src/city/fronts.rs` och formen i `scripts/tally/fronts.py` med tabellen i `streets.py`, som också har gatorna i öster: 26 hus, 105 456 trianglar och 34 nät per stad.
 * **En timmerbro i stället för två,** vid Z −119. Bara tre hus i väster har fyra våningar. Vid Z −48 håller en grov bjälke isär
   två hus.
 * **Tretton lastarmar.** De sju i väster, som är den låga sidan i den klättrande staden, reser sig 2,6 m och bär mer av höjden.
@@ -120,7 +120,7 @@ grå markiser mitt över bodarna, och färre luckor och kryss.
   gatan. Nu har varje våning i en front ett starkt ljus där någon bor. Där tre gavlar i rad skulle vara mörka mot gatan
   sitter någon uppe och räknar i det huset, och går hem vid klockan 21 (`window_candles.rs`, `clerks`). Ett brett hus har
   två gavlar och ser ut som två. I spelets vanliga läge lyser 16 av de 26 husen, med 1 000 extra 20 (bygge 45).
-* **Stenlisten under putsen slutar vid portar och bodar,** på alla sex putsade hus som har sådana (`cut_fronts::stops`).
+* **Stenlisten under putsen slutar vid portar och bodar,** på alla sex putsade hus som har sådana (`fronts::stops`).
 * **Ingen front har kollision.** Under 2,6 m är allt inom 16 cm från väggen. Den som flyger kan alltså flyga igenom dem.
 * **Markiserna stoppar inte regnet,** det gör bara taken och brons däck.
 
