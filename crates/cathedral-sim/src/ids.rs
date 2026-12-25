@@ -67,7 +67,8 @@ macro_rules! id_newtype {
         /// nearly every id is no longer than that.
         #[derive(Clone)]
         pub struct $name {
-            text: String,
+            // A `String` would make it a third larger, and the city holds a great many.
+            text: Box<str>,
             head: u64,
         }
 
@@ -128,7 +129,7 @@ macro_rules! id_newtype {
         impl $name {
             /// Validating constructor — the only way untrusted input becomes an id.
             pub fn new(value: impl Into<String>) -> Result<Self, InvalidId> {
-                let value = value.into();
+                let value: String = value.into();
                 if is_valid_id(&value) {
                     Ok(Self::from_raw(value))
                 } else {
@@ -138,8 +139,9 @@ macro_rules! id_newtype {
 
             /// Build an id without validating. For seed data and tests only.
             pub fn from_raw(value: impl Into<String>) -> Self {
-                let text = value.into();
+                let text: String = value.into();
                 let head = head(&text);
+                let text = text.into_boxed_str();
                 Self { text, head }
             }
 
@@ -148,7 +150,7 @@ macro_rules! id_newtype {
             }
 
             pub fn into_string(self) -> String {
-                self.text
+                self.text.into_string()
             }
 
             /// Whether this id (which may have come from serde, which is
@@ -290,10 +292,12 @@ mod tests {
             "é",
             "z\u{ffff}",
         ];
+        assert_eq!(size_of::<ActorId>(), size_of::<String>());
         for one in texts {
             let id = ActorId::from_raw(one);
             assert_eq!(format!("{id:?} {id}"), format!("ActorId({one:?}) {one}"));
             assert_eq!(hash(&id), hash(one));
+            assert_eq!(id.clone().into_string(), one);
             let saved = serde_json::to_string(&id).unwrap();
             assert_eq!(saved, serde_json::to_string(one).unwrap());
             assert_eq!(serde_json::from_str::<ActorId>(&saved).unwrap(), id);
