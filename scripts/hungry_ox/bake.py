@@ -114,9 +114,33 @@ for name, a in within.items():
                     break
             if keep[k]:
                 break
-    a["i"] = a["i"][keep]
-    left += int(keep.sum())
-print("seen", left, "triangles", flush=True)
+    a["keep"] = keep
+# That asks each triangle in a few places, and takes no account of those that look away and are not drawn. So look
+# about as well, from where one can stand and past the backs of things, and keep whatever meets the eye. What
+# shows only through a joint, or in a slit beside a post, would leave a hole otherwise.
+owner = [(name, k) for name, a in (*within.items(), *without.items()) for k in range(len(a["i"]))]
+thin = {"cloth", "straw", "glow", "lit", "wicker", "rope", "clay", "wax", "iron", "pane"}
+LOOKS, found = 2_500_000, 0
+start = eyes[r.integers(len(eyes), size=LOOKS)] + r.uniform(-0.45, 0.45, (LOOKS, 3)) * (1, 0.5, 1)
+ways = r.normal(size=(LOOKS, 3))
+ways /= np.linalg.norm(ways, axis=1, keepdims=True)
+for p, d in zip(start.tolist(), ways.tolist()):
+    p, d = Vector(p), Vector(d)
+    for _ in range(12):
+        at, out, k, _ = tree.ray_cast(p, d, 40.0)
+        if at is None:
+            break
+        name, t = owner[k]
+        if out.dot(d) < 0 or name in thin:
+            if name in within and not within[name]["keep"][t]:
+                within[name]["keep"][t] = True
+                found += 1
+            break
+        p = at + d * 1e-4
+for a in within.values():
+    a["i"] = a["i"][a["keep"]]
+    left += int(a.pop("keep").sum())
+print("seen", left, "triangles,", found, "of them by looking about", flush=True)
 
 # --- The scene -----------------------------------------------------------------------------------------------------
 ALBEDO = dict(oak=(0.32, 0.25, 0.18), stone=(0.32, 0.285, 0.23), plaster=(0.39, 0.33, 0.24), cloth=(0.32, 0.28, 0.2), wicker=(0.3, 0.22, 0.14), rope=(0.4, 0.35, 0.28), apron=(0.40, 0.37, 0.32))

@@ -95,6 +95,30 @@ class Inn(Works):
                         m.i += [(first, first + 1, first + 2), (first, first + 2, first + 3)]
                 old = new
 
+    def fire(self, f, wide, deep, high=0.16, n=26):
+        """The embers of the Wickmarket, each red at its foot and grey with ash on its head. They have no flames of
+        their own, for `blaze` has those."""
+        m = self.glow
+        corner, face = len(m.p), len(m.i)
+        super().fire(f, wide, deep, high, n)
+        whole = {}
+        for k in range(corner, len(m.p)):
+            whole.setdefault(id(m.c[k]), []).append(k)
+        flames = [k for them in whole.values() for k in them if tuple(m.c[k]) == (1.0, 0.75, 0.45)]
+        if flames:
+            m.i[face:] = [t for t in m.i[face:] if t[0] < flames[0]]
+            for them in (m.p, m.n, m.uv, m.c):
+                del them[flames[0]:]
+        for them in whole.values():
+            if them[0] >= len(m.p):
+                continue
+            up = np.array([(m.p[k] - f.o) @ f.y for k in them])
+            up = (up - up.min()) / max(up.max() - up.min(), 1e-6)
+            hot = m.c[them[0]][1]
+            for k, t in zip(them, up):
+                # At the foot, where the air comes in, and then less and less.
+                m.c[k] = vec(0.75, 0.20, 0.06) * hot * (1 - t) ** 2 + vec(0.16, 0.035, 0.008) * hot * 4 * t * (1 - t) + vec(0.020, 0.014, 0.022) * t
+
     def flame(self, f, high=0.055):
         self.ribbons(self.batches["flame"], f.on(0, -0.004, 0), 0.013, high * 1.25, 4, (0.3, 0.3 + pi / 2), lambda u: vec(2.4, 0.55 + 0.95 * (1 - u), 0.10 + 0.32 * (1 - u) ** 2) * (1 - u**3) * 0.9)
         self.light(f.at(0, high * 0.45, 0), 0.012, CANDLE, True)

@@ -9,7 +9,7 @@ use crate::{
     },
     ground::Ground,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Half the width of a body, and its height.
 const HALF: f32 = 0.35;
@@ -437,24 +437,230 @@ fn only_what_was_in_the_way_is_walled_up() {
     assert!(super::cut(&another.unwrap(), &new, true).is_none());
 }
 
-/// How far off a ray meets a mesh. A face that looks away counts only if it has two sides.
-fn meets(mesh: &MeshData, from: Vec3, way: Vec3, two_sided: bool) -> Option<f32> {
-    let at = |k: u32| Vec3::from(mesh.positions[k as usize]);
-    let faces = mesh.indices.chunks_exact(3).filter_map(|face| {
-        let [a, b, c] = [at(face[0]), at(face[1]), at(face[2])];
-        let across = way.cross(c - a);
-        let turn = (b - a).dot(across);
-        if turn.abs() < 1e-9 || (turn < 0.0 && !two_sided) {
-            return None;
-        }
-        let u = (from - a).dot(across) / turn;
-        let over = (from - a).cross(b - a);
-        let v = way.dot(over) / turn;
-        let far = (c - a).dot(over) / turn;
-        (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 1e-3).then_some(far)
-    });
-    faces.reduce(f32::min)
+/// How far off a ray meets a triangle. One that looks away counts only if it has two sides.
+fn strikes([a, b, c]: [Vec3; 3], from: Vec3, way: Vec3, two_sided: bool) -> Option<f32> {
+    let across = way.cross(c - a);
+    let turn = (b - a).dot(across);
+    if turn.abs() < 1e-9 || (turn < 0.0 && !two_sided) {
+        return None;
+    }
+    let u = (from - a).dot(across) / turn;
+    let over = (from - a).cross(b - a);
+    let v = way.dot(over) / turn;
+    let far = (c - a).dot(over) / turn;
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 1e-4).then_some(far)
 }
+
+fn faces(mesh: &MeshData) -> impl Iterator<Item = [Vec3; 3]> {
+    let at = |k: u32| Vec3::from(mesh.positions[k as usize]);
+    let faces = mesh.indices.chunks_exact(3);
+    faces.map(move |face| [at(face[0]), at(face[1]), at(face[2])])
+}
+
+fn sight(mesh: &MeshData, from: Vec3, way: Vec3, two_sided: bool) -> Option<f32> {
+    let hits = faces(mesh).filter_map(|face| strikes(face, from, way, two_sided));
+    hits.reduce(f32::min)
+}
+
+/// All that is drawn within: along the front, up from the floor of the house, and into it. It is
+/// sorted by where it stands in the plan.
+struct Drawn {
+    faces: Vec<([Vec3; 3], bool)>,
+    cells: HashMap<IVec2, Vec<usize>>,
+}
+
+impl Drawn {
+    const CELL: f32 = 0.25;
+    /// A ray is asked this often in the plan, so a face belongs to the cells this near to it.
+    const STRIDE: f32 = 0.1;
+
+    fn of(pack: pack::Pack) -> Self {
+        let mut faces = Vec::new();
+        for Batch { name, mut mesh, .. } in pack.batches {
+            if name.starts_with('+') || name == "flame" {
+                continue;
+            }
+            let glass = glass_within(&mut mesh);
+            let thin = name == "plain" || name == "glow";
+            for (mesh, two_sided) in [(mesh, thin), (glass, false)] {
+                faces.extend(self::faces(&mesh).map(|face| {
+                    let face = face.map(|at| {
+                        let plan = vec2(at.x, at.z);
+                        vec3(plan.dot(ALONG), at.y, plan.dot(INTO))
+                    });
+                    (face, two_sided)
+                }));
+            }
+        }
+        let mut cells: HashMap<IVec2, Vec<usize>> = HashMap::default();
+        for (k, ([a, b, c], _)) in faces.iter().enumerate() {
+            let low = (a.min(*b).min(*c).xz() - Self::STRIDE) / Self::CELL;
+            let high = (a.max(*b).max(*c).xz() + Self::STRIDE) / Self::CELL;
+            let (low, high) = (low.floor().as_ivec2(), high.floor().as_ivec2());
+            for i in low.x..=high.x {
+                for j in low.y..=high.y {
+                    cells.entry(ivec2(i, j)).or_default().push(k);
+                }
+            }
+        }
+        Self { faces, cells }
+    }
+
+    /// Whether anything is drawn along a ray, up to this far off.
+    fn stops(&self, from: Vec3, way: Vec3, most: f32) -> bool {
+        let steps = (most * way.xz().length() / Self::STRIDE).ceil().max(1.0);
+        let mut last = None;
+        (0..=steps as i32).any(|k| {
+            let at = from + way * (most * k as f32 / steps);
+            let cell = (at.xz() / Self::CELL).floor().as_ivec2();
+            if last.replace(cell) == Some(cell) {
+                return false;
+            }
+            let there = self.cells.get(&cell).into_iter().flatten();
+            there.map(|&k| self.faces[k]).any(|(face, two_sided)| {
+                strikes(face, from, way, two_sided).is_some_and(|far| far <= most)
+            })
+        })
+    }
+
+    /// Where a ray from within the house leaves it, if nothing stops it before and it does not go
+    /// out by one of the holes: there one looks past the room into the empty house, or at the sky.
+    fn leaks(&self, from: Vec3, way: Vec3, up: f32) -> Option<Vec3> {
+        let low = vec3(0.0, -0.06, 0.0);
+        let high = vec3(SIZE.x, CEILING + up + 0.3, SIZE.y);
+        let side = Vec3::select(way.cmpgt(Vec3::ZERO), high, low);
+        let far = (side - from) / way;
+        let most = far.min_element();
+        let at = from + way * most;
+        // A hair at the very edge of a hole is nothing.
+        const HAIR: f32 = 0.004;
+        let out = HOLES.iter().any(|hole| {
+            let y = at.y - if hole.of_the_room { up } else { 0.0 };
+            let (along, off) = match hole.edge {
+                0 => (at.x, at.z),
+                1 => (at.z, SIZE.x - at.x),
+                _ => (SIZE.x - at.x, SIZE.y - at.z),
+            };
+            let [from, to] = hole.along;
+            off < 1e-3
+                && (from - HAIR..to + HAIR).contains(&along)
+                && (hole.y[0] - 0.025..hole.y[1] + HAIR).contains(&y)
+        });
+        (!out && !self.stops(from, way, most)).then_some(at)
+    }
+}
+
+/// Ways to look, evenly about.
+fn all_about(count: usize) -> impl Iterator<Item = Vec3> {
+    (0..count).map(move |k| {
+        let up = 1.0 - (2.0 * k as f32 + 1.0) / count as f32;
+        let turn = (k as f32 + 0.5) * 2.399_963_2;
+        let flat = (1.0 - up * up).sqrt();
+        vec3(flat * turn.cos(), up, flat * turn.sin())
+    })
+}
+
+/// Nobody sees past the room into the empty house or at the sky, from within or from the street.
+/// The floor beside the hearth, the hatch to the kitchen and the posts of the bays had such holes.
+#[test]
+fn the_room_has_no_holes() {
+    for (climbs, pack) in packs() {
+        let up = if climbs { RISE } else { 0.0 };
+        let drawn = Drawn::of(pack);
+        let mut leaks = Vec::new();
+        let mut looks = 0;
+        for [x, y, z] in INSIDE {
+            let floor = if z < 17.0 { 0.0 } else { up };
+            let eye = vec3(x, y + floor, z);
+            for way in all_about(4_000) {
+                looks += 1;
+                leaks.extend(drawn.leaks(eye, way, up).map(|at| (eye, at)));
+            }
+        }
+        for hole in &HOLES {
+            let lift = if hole.of_the_room { up } else { 0.0 };
+            let place = |along: f32, y: f32, off: f32| match hole.edge {
+                0 => vec3(along, y + lift, -off),
+                1 => vec3(SIZE.x + off, y + lift, along),
+                _ => vec3(SIZE.x - along, y + lift, SIZE.y + off),
+            };
+            let [from, to] = hole.along;
+            for (aside, off) in OUTSIDE {
+                let eye = place((from + to) * 0.5 + aside, 1.6, off);
+                for k in 0..21 * 21 {
+                    // From one edge to the other, and a finger from both.
+                    let across = |k: usize, [from, to]: [f32; 2]| {
+                        (from + (to - from) * k as f32 / 20.0).clamp(from + 0.008, to - 0.008)
+                    };
+                    let at = place(across(k % 21, hole.along), across(k / 21, hole.y), 0.0);
+                    let way = (at - eye).normalize();
+                    looks += 1;
+                    leaks.extend(drawn.leaks(at + way * 1e-3, way, up).map(|at| (eye, at)));
+                }
+            }
+        }
+        println!(
+            "HUNGRY OX climbs={climbs} looks={looks} holes={}",
+            leaks.len()
+        );
+        let some = &leaks[..leaks.len().min(12)];
+        assert!(
+            leaks.is_empty(),
+            "{} holes, from and to {some:?}",
+            leaks.len()
+        );
+
+        // Control: there is one without the kitchen behind its hatch, and one without the boards
+        // behind a post of the third bay.
+        for (part, high, eye) in [
+            (
+                Rect::new(11.0, 16.6, 14.0, 17.79),
+                3.0,
+                vec3(12.6, 1.6, 20.5),
+            ),
+            (
+                Rect::new(19.23, 27.5, 19.27, 28.0),
+                3.0,
+                vec3(18.2, 1.6, 27.6),
+            ),
+        ] {
+            let mut less = Drawn {
+                faces: drawn.faces.clone(),
+                cells: drawn.cells.clone(),
+            };
+            for cell in less.cells.values_mut() {
+                cell.retain(|&k| {
+                    let [a, b, c] = drawn.faces[k].0;
+                    let middle = (a + b + c) / 3.0;
+                    !part.contains(middle.xz()) || middle.y > up + high
+                });
+            }
+            let eye = eye + Vec3::Y * up;
+            let holes = all_about(4_000).filter(|&way| less.leaks(eye, way, up).is_some());
+            assert!(holes.count() > 5, "a hole at {part:?} is not found");
+        }
+    }
+}
+
+/// Where somebody stands in the room, in the bays and in the passage, with eyes at this height.
+const INSIDE: [[f32; 3]; 14] = [
+    [10.3, 1.6, 20.0],
+    [13.5, 1.6, 19.8],
+    [15.25, 1.6, 19.05],
+    [18.9, 1.6, 21.0],
+    [18.6, 1.6, 22.4],
+    [13.6, 1.5, 24.0],
+    [15.6, 1.5, 24.55],
+    [18.6, 1.7, 25.2],
+    [11.4, 1.6, 26.6],
+    [12.4, 1.6, 27.3],
+    [18.55, 1.5, 27.3],
+    [10.0, 1.6, 1.2],
+    [9.9, 1.6, 8.0],
+    [10.1, 1.6, 14.5],
+];
+/// How far aside of a hole somebody stands in the street, and how far from the wall.
+const OUTSIDE: [(f32, f32); 5] = [(-3.6, 0.9), (-1.2, 1.4), (0.1, 2.2), (1.4, 1.2), (3.4, 1.0)];
 
 /// They were holes with the back of a grey pane in them. From the street there is glass in lead,
 /// with a cross of oak and a frame before it, and behind it the room. From the room there is the
@@ -517,21 +723,21 @@ fn the_windows_are_glass_from_the_street_and_show_the_room() {
             let eye = place(eye);
             for point in points() {
                 let way = (place(point) - eye).normalize();
-                let pane = meets(&street, eye, way, true);
-                let frame = meets(&frames, eye, way, true);
+                let pane = sight(&street, eye, way, true);
+                let frame = sight(&frames, eye, way, true);
                 let first = pane.into_iter().chain(frame).reduce(f32::min);
                 let first = first.unwrap_or_else(|| panic!("a hole at {point:?}"));
                 let within = room.iter();
-                let behind = within.filter_map(|(mesh, two)| meets(mesh, eye, way, *two));
+                let behind = within.filter_map(|(mesh, two)| sight(mesh, eye, way, *two));
                 let behind = behind.reduce(f32::min);
                 assert!(
                     behind.is_none_or(|far| far > first),
                     "the edge of the wall shows at {point:?}"
                 );
                 for own in &glass {
-                    assert_eq!(meets(own, eye, way, false), None, "the back of a pane");
+                    assert_eq!(sight(own, eye, way, false), None, "the back of a pane");
                     // Control: with two sides it hid the room, as it did.
-                    assert!(meets(own, eye, way, true).is_some(), "{point:?}");
+                    assert!(sight(own, eye, way, true).is_some(), "{point:?}");
                 }
                 all += 1;
                 if pane == Some(first) {
@@ -548,8 +754,8 @@ fn the_windows_are_glass_from_the_street_and_show_the_room() {
         let eye = place([15.0, 1.6, 24.5]);
         for point in points() {
             let way = (place(point) - eye).normalize();
-            let own = meets(&glass[0], eye, way, false).unwrap();
-            let theirs = [&street, &frames].map(|mesh| meets(mesh, eye, way, true));
+            let own = sight(&glass[0], eye, way, false).unwrap();
+            let theirs = [&street, &frames].map(|mesh| sight(mesh, eye, way, true));
             let theirs = theirs.into_iter().flatten().reduce(f32::min);
             assert!(theirs.is_none_or(|far| far > own), "{point:?} from within");
         }

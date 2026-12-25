@@ -22,7 +22,7 @@ U0, U1, V0, V1, CEIL = 8.9, 19.55, 1.6, 10.9, 3.10
 WALL = 0.45
 PASSAGE = (9.35, 10.65, 0.0, 2.20)  # From the painted ox.
 HALL = (9.06, 10.92)  # How wide the way in from there is. Beside it are the rooms painted behind the windows.
-PALE = vec(1.0, 0.97, 0.90)
+PALE = vec(0.42, 0.41, 0.39)
 CUT = (4.90, 6.30, 0.0, 2.32)  # To the Cut, along the eastern side.
 HATCH = (11.7, 13.3, 1.02, 1.95)  # To the kitchen.
 SIDE_WINDOWS = (8.35, 10.05)
@@ -41,12 +41,16 @@ def across(u):
 
 
 def reveal(k, w, hole, deep=WALL, base=LIME * 0.8, m=None, sill=False):
-    """The sides of a hole in a wall."""
+    """The sides of a hole in a wall. At this end they lie a hair behind the timbers round it, which end in the same
+    planes."""
     m = m or k.plaster
     x0, x1, y0, y1 = hole
+    e = 0.002
+    here = lambda x, y: w.at(x - e if x == x0 else x + e, y + e if y == y1 else y - e * sill, 0)
+    y0 -= 0 if sill else 0.03  # Into the floor.
     k.tint(m, base, 0.05)
     for a, b, way in (((x0, y0), (x0, y1), w.x), ((x1, y0), (x1, y1), -w.x), ((x0, y1), (x1, y1), -w.y), *([((x0, y0), (x1, y0), w.y)] if sill else [])):
-        m.quad(w.at(*a, -deep), w.at(*b, -deep), w.at(*b, 0), w.at(*a, 0), normal=way)
+        m.quad(w.at(*a, -deep), w.at(*b, -deep), here(*b), here(*a), normal=way)
 
 
 def wall(k, w, long, holes, posts, boards=(), base=LIME, high=CEIL):
@@ -128,7 +132,7 @@ def shell(k):
     bays = [flip(b) for b in BAYS]
     wall(k, back, wide, [*bays, (U1 - HEARTH - 0.95, U1 - HEARTH + 0.95, 0.0, 1.75)], (8.15, 9.3, wide - 0.1), base=LIME * 0.9)
     for a, b in ((11.2, 15.05), (17.7, U1)):
-        k.beam(f.at(a, 2.56, V1 + 0.22), f.at(b, 2.56, V1 + 0.22), 0.44, 0.28, TIMBER * 0.85, chip=0.03, cut=1.0)
+        k.beam(f.at(a, 2.56, V1 + 0.205), f.at(b, 2.56, V1 + 0.205), 0.44, 0.28, TIMBER * 0.85, chip=0.03, cut=1.0)
     for u in (11.39, 13.21, 15.03, 17.75, 19.35):
         k.beam(f.at(u, 0.12, V1 + 0.22), f.at(u, 2.44, V1 + 0.22), 0.21, 0.30, TIMBER * 0.95, up=f.z, chip=0.025, cut=0.8)
         k.block(f, (u - 0.16, u + 0.16), (-0.02, 0.14), (V1 + 0.03, V1 + 0.41), FLAG * 1.4, 0.02)
@@ -141,7 +145,7 @@ def shell(k):
         for n, h in enumerate(hs):
             reveal(k, w, h, sill=n > 0)
             if n > 0 and w is side:
-                k.window(w, *h, deep=0.30, base=TIMBER * 0.9)
+                k.window(w, *h, deep=0.30, base=TIMBER * 0.9, behind=0.004)
                 k.beam(w.at(h[0] - 0.12, h[2] - 0.03, 0.05), w.at(h[1] + 0.12, h[2] - 0.03, 0.05), 0.26, 0.06, WORN * 0.6, chip=0.01)
     # The boards overhead, the joists into the house, and the girders over them all on their posts.
     n = 42
@@ -246,7 +250,7 @@ def hearth(k):
     k.tint(k.iron, IRON * 0.9, 0.05)
     k.lathe(k.iron, f.on(0.15, 0.88, z0 + 0.59), [(0.0, 0.0), (0.13, 0.03), (0.18, 0.12), (0.16, 0.22), (0.175, 0.25), (0.155, 0.24), (0.0, 0.18)], 14)
     # What hangs and stands about a fire: a pan, a ladle, and a dozen pots.
-    k.tint(k.iron, IRON, 0.05)
+    k.tint(k.iron, IRON * 3, 0.05)
     k.lathe(k.iron, f.on(-1.17, 1.32, z0 - 0.02, pitch=90), [(0.0, 0.0), (0.12, 0.0), (0.145, 0.035), (0.135, 0.035), (0.11, 0.012), (0.0, 0.012)], 14)
     k.pole(f.at(-1.17, 1.44, z0 - 0.03), f.at(-1.17, 1.72, z0 - 0.03), 0.010, IRON, k.iron, 5, 1.0)
     k.pole(f.at(1.12, 1.68, z0 - 0.03), f.at(1.14, 1.2, z0 - 0.05), 0.009, IRON, k.iron, 5, 1.0)
@@ -528,7 +532,8 @@ def passage(k, drop):
         x0, x1 = (PASSAGE[0] - a, PASSAGE[1] - a) if up == 0 and w.z @ f.z > 0 else (b - PASSAGE[1], b - PASSAGE[0])
         hole = (x0, x1, up, up + (2.28 if w.z @ f.z > 0 else PASSAGE[3]))
         k.panel(w, b - a, head + drop, [hole], LIME * 0.8, z=0.0, step=0.55, grime=1.3)
-        reveal(k, w, hole)
+        # The hole into the room has its sides from there.
+        reveal(k, w, hole, deep=WALL if w.z @ f.z > 0 else 0.0)
         frame(k, w, hole, 0.15)
     n = 7
     for j in range(n):
@@ -562,7 +567,7 @@ def passage(k, drop):
 
 
 def threshold(k, drop, ground):
-    """Before the door to the Cut: pale flags, worn hollow, that hold what is left of the day, and a lantern high on
+    """Before the door to the Cut: flags, worn hollow and wet, that hold what is left of the day, and a lantern high on
     the wall. The yard lies a step over the floor in the city that climbs. `ground` tells how high it lies."""
     f, r = HOUSE, k.r
     # From there on the flags of the Cut lie, on a bank of their own.
@@ -588,6 +593,71 @@ def threshold(k, drop, ground):
     k.light(f.at(20.55, 2.79, 7.0), 0.04, 1_000_000, True)
 
 
+def kitchen(k):
+    """What one sees of the kitchen through its hatch: a black little room, a board with bowls under the hatch, pots on
+    a shelf, and the light of a fire round the corner."""
+    f, r = HOUSE, k.r
+    a, b, v0, v1, high = 11.15, 13.85, 0.12, V0 - WALL, 2.45
+    back = f.on(a, 0, v0)
+    k.panel(back, b - a, high, (), SMOKED * 1.5, z=0.0, step=0.55, grime=1.3)
+    for w in (f.on(a, 0, v1, turn=90), f.on(b, 0, v0, turn=-90)):
+        k.panel(w, v1 - v0, high, (), SMOKED * 1.3, z=0.0, step=0.55, grime=1.3)
+    for y, way in ((0.0, UP), (high, -UP)):
+        k.tint(k.oak, TIMBER * 0.35, 0.1)
+        k.oak.quad(f.at(a, y, v0), f.at(b, y, v0), f.at(b, y, v1), f.at(a, y, v1), normal=way, long=0)
+    k.board(f, (a, b), (v1 - 0.42, v1 - 0.02), 0.90, planks=2, base=WORN * 0.8)
+    for n in range(4):
+        k.bowl(f.on(11.95, 0.90 + 0.022 * n, v1 - 0.22), 0.11, 0.06, CLAY * r.uniform(0.7, 1.0))
+    k.jug(f.on(12.95, 0.90, v1 - 0.24), 0.10, 0.27, vec(0.13, 0.046, 0.02), n=12)
+    k.dip(f.on(12.48, 0.90, v1 - 0.27), 0.09, 0.02)
+    k.beam(f.at(a, 1.50, v0 + 0.13), f.at(b, 1.50, v0 + 0.13), 0.24, 0.045, WORN * 0.6, chip=0.01, cut=0.9)
+    x = a + 0.22
+    while x < b - 0.2:
+        w = r.uniform(0.08, 0.13)
+        g = f.on(x + w, 1.523, v0 + 0.14)
+        if r.random() < 0.3:
+            k.bowl(g, w, w * 0.8, CLAY * r.uniform(0.6, 1.0))
+        else:
+            k.jug(g, w * 0.9, r.uniform(0.18, 0.30), CLAY * r.uniform(0.6, 1.1), handle=r.random() < 0.5)
+        x += 2 * w + r.uniform(0.03, 0.12)
+    k.light(f.at(a + 0.12, 0.75, v0 + 0.55), 0.10, 330_000, True)
+
+
+def joints(k, drop):
+    """What closes the house where two things meet, so that nobody looks past a post or a stone into the empty house.
+    `src/city/hungry_ox/tests.rs` looks for such places."""
+    f, r = HOUSE, k.r
+    end = V1 + WALL
+    # The wall behind the posts of the bays, out to the edges of the holes in its face (HOLES in the same file).
+    for u0, u1, _, high in BAYS:
+        k.tint(k.oak, TIMBER * 0.55, 0.05)
+        for u, s in ((u0, 1), (u1, -1)):
+            for z0, z1, e0, e1 in ((V1, V1 + 0.37, 0.012, 0.012), (V1 + 0.37, end, 0.012, 0.0)):
+                k.oak.quad(f.at(u - s * e0, -0.03, z0), f.at(u - s * e1, -0.03, z1), f.at(u - s * e1, high + 0.1, z1), f.at(u - s * e0, high + 0.1, z0), normal=f.x * s)
+        k.oak.quad(f.at(u0 - 0.02, high + 0.002, V1), f.at(u1 + 0.02, high + 0.002, V1), f.at(u1 + 0.02, high - 0.03, end), f.at(u0 - 0.02, high - 0.03, end), normal=-UP, long=0)
+    # The floor beside the hearth, and as far as the face of every wall.
+    for a, b in ((HEARTH - 1.5, HEARTH - 1.14), (HEARTH + 1.14, HEARTH + 1.5)):
+        k.flags(f, (a, b), (9.48, V1), 0.0, 0.5, FLAG * 0.85)
+    k.tint(k.stone, FLAG * 0.4, 0.05)
+    a, b, w = *HALL, 0.44
+    for u0, u1, v0, v1, y in (
+        (U0 - w, U0 + w, V0 - w, V1 + w, 0.0), (U1 - w, U1 + w, V0 - w, V1 + w, 0.0), (U0, U1, V0 - w, V0 + w, 0.0), (U0, U1, V1 - w, V1 + w, 0.0),
+        (HEARTH - 1.5, HEARTH + 1.5, 9.3, V1, 0.0), (11.0, 15.3, V1, end, 0.0), (17.5, U1 + w, V1, end, 0.0), (U1, U1 + WALL, CUT[0] - w, CUT[1] + w, 0.0),
+        (a - w, a + w, -INTO + WALL - w, V0 - WALL + w, -drop), (b - w, b + w, -INTO + WALL - w, V0 - WALL + w, -drop),
+        (PASSAGE[0] - w, PASSAGE[1] + w, -INTO, -INTO + WALL, -drop), (PASSAGE[0] - w, PASSAGE[1] + w, V0 - WALL, V0, 0.0),
+    ):
+        k.stone.quad(f.at(u0, y - 0.025, v0), f.at(u1, y - 0.025, v0), f.at(u1, y - 0.025, v1), f.at(u0, y - 0.025, v1), normal=UP)
+    # The flue over the fire: soot, and no end to it.
+    g = f.on(HEARTH, 0, 0)
+    z0, z1, y0, y1, half = 9.40, V1 + 0.1, 1.68, 2.05, 1.36
+    k.tint(k.stone, STONE * 0.05, 0.05)
+    for s in (-1, 1):
+        for x, way in ((s * 0.952, -s), (s * half, s)):
+            k.stone.quad(g.at(x, y0, z0), g.at(x, y0, z1), g.at(x, y1 + 0.02, z1), g.at(x, y1 + 0.02, z0), normal=g.x * way)
+    k.stone.quad(g.at(-half, y1, z0), g.at(half, y1, z0), g.at(half, y1, z1), g.at(-half, y1, z1), normal=-UP)
+    k.stone.quad(g.at(-half, y0, z0 + 0.02), g.at(half, y0, z0 + 0.02), g.at(half, y1, z0 + 0.02), g.at(-half, y1, z0 + 0.02), normal=g.z)
+
+
 def build(k, out, drop=0.0, ground=lambda u, v: 0.0):
     """`k` takes what is within, which carries its light with it, and `out` what the sky, the rain and the lamps of
     the city come to."""
@@ -601,5 +671,8 @@ def build(k, out, drop=0.0, ground=lambda u, v: 0.0):
     door(k, HOUSE.on(U1, 0, V0, turn=-90), (CUT[0] - V0, CUT[1] - V0, 0, CUT[3]), 128, side=-1, deep=0.06)
     if drop:
         k.block(HOUSE, (U1 + 0.12, U1 + WALL - 0.02), (-0.02, 0.17), (CUT[0], CUT[1]), FLAG * 0.9, 0.02)
+    # After all the rest, or every stone and board before them would come out otherwise than it did.
+    kitchen(k)
+    joints(k, drop)
     lane(out)
     threshold(out, drop, ground)
