@@ -125,18 +125,21 @@ Fack två fylls av grytan. Det är en disk, ingen väg.
 | Gycklarna `p009f`, `p009g`, `p009h`, `p009i`, `p009j`, `p009m`, `p009n`, `p009o` | 8 | en sjunger vid mittstolpen, de andra sitter vid långbordet |
 | `p00aj`, `p00ak`, `p00al`, `p00am`, `p00an`, `p00ao`, `p00ap`, `p00aq` | 8 | vid de tre andra borden |
 
-Femton sitter och tretton står. Då är 14 platser fria för kvällens 11–21 gäster, och resten av dem står. Ewart Alder och Renn
+**Som det är skrivet:** 15 av husets folk sitter på egna platser, 12 står vid sitt arbete och Bertran säljer. Sångerskan Petronel Ashe
+(`p009i`) står vid stolpen och Ede Rook (`p009f`) sitter. Åtta platser är gästernas. Den som kommer tar nästa som ingen är vid,
+och när rummet är fullt står resten i gränden. De fem som inte har någon säng (`p00ak` till `p00ao`) sitter kvar hela natten. Ewart Alder och Renn
 of the Slip behåller sina platser under oxen.
 
 **Det här måste göras samtidigt:**
 
 * Krogens rad i `CARVED` tas bort, annars förblir rummet stängt i nätet.
-* **Golvet.** I den klättrande staden ligger rummet 0,60 m över husets golv, och gången har fyra steg på 0,15. Marken under huset
-  ligger en meter lägre, så utan en rad i `HOUSES` i `src/ground.rs` sjunker folk genom golvet. Raden tar i dag bara raka
-  lådor och huset är vridet 5°. Den behöver en vriden låda, och en till för gången.
+* **Golvet** (skrivet, inte byggt). I den klättrande staden ligger rummet 0,60 m över husets golv, och gången har fyra steg på 0,15.
+  `OX_FLOORS` i `src/ground.rs` har tre vridna lådor: gången, stegen och rummet.
 * **Invånarna.** Platsgruppen `rp_named_hungry_ox_e1_c0` (fem platser, bara med extra invånare) har krogen som hem. Oxdörren är
   ingen hemdörr längre, så de står kvar ute om natten. Vid bakningen får de ett annat hem.
-* **Att sitta.** Bara de åtta i `round/seated.rs` kan sitta i dag. Det behövs en form som gäller en plats och inte en person.
+* **Att sitta** (skrivet, inte byggt). `round/ox_room.rs` har 23 platser att sitta på, och en plats hör till rummet och inte till
+  en person. Koden gör ingenting förrän nätet leder in i rummet, så den kan ligga i spelet före bakningen.
+* **Regn** (skrivet, inte byggt). Den som är inne i rummet räknas som under tak och går inte ut för att söka skydd.
 * **Platsen "The Hungry Ox"** ligger kvar vid nod 530, så att köp, skydd och vägar dit inte flyttar. Skyddet `hungry_ox_hearth`
   räknar 12 platser och ska räkna rummet också.
 * **#099** utlöses utanför oxdörren när någon är hemma. Sorlet spelas därifrån och når 22 m. Med gäster inne ska det komma ur rummet.
@@ -175,8 +178,8 @@ före bakningen. **Vid bakningen** prövas också `fran37.save` från varje stad
 | c | Hem och skydd | `bake_homes.py --doors`. Skydden behöver inget |
 | d | Det som Wickmarket flyttar | skrivet |
 | e | Övergången för sparningarna | skriven, inte byggd |
-| f | Att sitta på en plats: i dag kan bara åtta namngivna sitta (`round/seated.rs`) | inte skrivet, behövs för gästerna i The Hungry Ox |
-| g | Golvet under folk i The Hungry Ox: `HOUSES` i `src/ground.rs` tar bara raka lådor och huset är vridet 5° | inte skrivet |
+| f | Att sitta på en plats, för gästerna i The Hungry Ox | skrivet på `vertical/t3c-krogens-gaster`, inte byggt |
+| g | Golvet under folk i The Hungry Ox | skrivet på samma gren, inte byggt |
 | h | Torrkörning med hallarna när `assets/places/drapers.bin` finns | väntar på Draper's Reach |
 
 **1. Lås platserna.** Alla grenar som ändrar något fast är inne. Därefter ändrar ingen ett hinder förrän steg 6 är klart.
@@ -203,12 +206,13 @@ Wickmarket är stängt även i den klättrande stadens nät. Gatornas slitage g�
 
 **6. Allt i en incheckning.** Nya nät med gamla nålar skickar folk till fel hus, upp till 900 m bort. Det hände 2026-07-28.
 
-**7. Prövning** (integr): hela sviten, även de långsamma och de två ignorerade proven nedan, alibits tre dygn med
+**7. Prövning** (integr): hela sviten, även de långsamma, alibits tre dygn med
 `--coherence` i båda städerna, räkningen av köp och vagnmöten, `prova.sh`, `fran37.save` i båda, och bilder där folk går
 genom de nya öppningarna.
 
-**8. Folk in i rummen,** i en egen incheckning när näten är godkända: de 28 i The Hungry Ox och posterna i hallarna. Gamla
-sparningar behåller sina poster, så där står de 28 kvar i gränden.
+**8. Folk in i rummen,** i en egen incheckning när näten är godkända: posterna i hallarna. De 28 i The Hungry Ox går in av sig
+själva när nätet leder dit, även i gamla sparningar, för posten i gränden är densamma. Hallarnas folk i en gammal sparning behåller
+sina gamla poster.
 
 Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 
@@ -235,7 +239,7 @@ Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 | Prov | Vad det fångar |
 |---|---|
 | `the_cut_collides_exactly_the_riser_and_the_bollards` | Hindren i staden är inte de som näten bakades av |
-| `bake_is_reproducible` och `the_streets_are_what_the_tables_of_today_make` (ignorerade, körs för hand) | Näten är inte vad skripten gör |
+| Skripten en gång till i en kopia av staden, före incheckningen (folk). Ersätter `bake_is_reproducible` och `the_streets_are_what_the_tables_of_today_make`, som skriver om filerna och inte får köras | Näten är inte vad skripten gör |
 | `every_baked_nav_pin_still_resolves_to_the_point_it_was_baked_against` | Hem, platser och skydd med gamla nummer |
 | `the_door_you_see_is_the_door_you_walk_to` | Dörren i spelet och dörren i nätet är olika |
 | `the_terraced_city_keeps_every_number_of_the_level_one` | De två städerna numrerar olika |
