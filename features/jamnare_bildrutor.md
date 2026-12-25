@@ -121,8 +121,8 @@ Stickprov på processortiden (494 i rundan, regn): valet av skydd är 87 %, vara
 * Folk räknas bara under de tak som ligger inom räckhåll, oftast inget eller ett i stället för 28.
 * En extra invånare räknar varje tak en gång, inte en gång för varje plats under det.
 
-**Valet är detsamma.** Ett tak som hoppas över hade ändå fallit på avståndet. Provat mot den gamla sökningen för 120 personer och alla
-28 skydd, i båda städernas nät.
+**Valet är detsamma.** Ett tak som hoppas över hade ändå fallit på avståndet. Räknat mot den gamla sökningen från 120 platser till
+alla 28 skydd, i båda städernas nät.
 
 **Prov:** `rain_costs_the_round_little_more_than_a_dry_day` räknar noder och folk per steg i regn mot torrt, med 1 000 extra.
 `navigation_a_search_gives_up_at_its_limit_and_not_before` jämför de två sökningarna.
