@@ -81,7 +81,7 @@ class Room:
         for i in range(nu):
             for j in range(nv):
                 ring = [(i / nu, j / nv), ((i + 1) / nu, j / nv), ((i + 1) / nu, (j + 1) / nv), (i / nu, (j + 1) / nv)]
-                p = [a + (b - a) * e + (d - a) * f for e, f in ring]
+                p = [a + (b - a) * e + (d - a) * f + (a - b + c - d) * e * f for e, f in ring]
                 m.face([self.at(*q) for q in p], way, [(e * lu, -f * lv) for e, f in ring], tones=[np.minimum(WARM * tone * self.light(q, n), far.BRIGHT) for q in p])
 
     def box(self, x, y, d, tone, skip="", step=0.34):
