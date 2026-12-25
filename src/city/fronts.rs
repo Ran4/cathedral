@@ -545,6 +545,27 @@ fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
     })
 }
 
+/// The boards between the joists of a storey, over the wall below it. They see so little of the sky
+/// that the files have them all but black, and at noon there was a black wedge over each wall.
+const BETWEEN_JOISTS: [f32; 3] = [0.42, 0.29, 0.18];
+
+/// Give those boards their colour. In the dark mesh of a piece they are the long strips as high as
+/// a joist: what lies in the shops is short, and what is behind the gates and the planks is higher.
+fn brown_between_joists(dark: &mut MeshData) {
+    let at = |k: u32| Vec3::from(dark.positions[k as usize]);
+    let black = |k: &u32| dark.colors[*k as usize][..3].iter().all(|c| *c < 0.1);
+    let strips = dark.indices.chunks_exact(3).filter(|face| {
+        let [a, b, c] = [at(face[0]), at(face[1]), at(face[2])];
+        let size = a.max(b).max(c) - a.min(b).min(c);
+        (0.2..0.3).contains(&size.y) && size.xz().length() > 0.6 && face.iter().all(black)
+    });
+    // Two faces of a strip share corners, so all are found before any has its colour.
+    let corners: Vec<u32> = strips.flatten().copied().collect();
+    for k in corners {
+        dark.colors[k as usize][..3].copy_from_slice(&BETWEEN_JOISTS);
+    }
+}
+
 /// The meshes of the fronts of a street, with their corners at the height of their houses.
 fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length> {
     let Fronts {
@@ -576,9 +597,12 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         for (simple, batch) in near.chain(simple) {
             let Batch {
                 name,
-                mesh,
+                mut mesh,
                 tangents,
             } = batch;
+            if name == "dark" && !simple {
+                brown_between_joists(&mut mesh);
+            }
             // The tiles go on from the roof of the house, and the stones are those of its foot.
             let dye = match name {
                 "tile" => [0, 1, 2].map(|k| look.roof[k] * TILES[k]),

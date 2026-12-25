@@ -361,7 +361,8 @@ def hall(k, mason, wood, walls):
         mason.barrel(k.wall, s, arch, (0.0, z1 - z0), 14, 0.03, base=WALL * 0.62)
         over = Side((0, 0, z1 if way == 1 else z0), (1, 0, 0), (0, 0, way))
         above(k, mason, over, arch, (PASSAGE, TOLL + 0.1), HEAD + 0.35, [], 73)
-    # Beams and boards.
+    # Beams and boards. `close_the_hall` in `tally.rs` closes the gap between them and the walls, and
+    # gives the wall over the arch to the west its inside.
     k.tint(k.oak, DARK * 0.55, 0.03)
     k.oak.quad(f.at(TOWER, HEAD + 0.02, HALL[0]), f.at(TOLL, HEAD + 0.02, HALL[0]), f.at(TOLL, HEAD + 0.02, HALL[1]), f.at(TOWER, HEAD + 0.02, HALL[1]), normal=-UP)
     for x in np.arange(TOWER + 0.7, TOLL, 1.15):

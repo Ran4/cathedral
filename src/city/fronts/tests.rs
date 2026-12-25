@@ -273,18 +273,25 @@ fn neighbours_keep_their_roofs_apart() {
     }
 }
 
-/// How many faces of the walls of a front, or of what is dark in it, lie over a place near a depth.
-fn covers(middle: Vec2, front: &Front, [along, high, out]: [f32; 3]) -> usize {
-    let mut count = 0;
-    let solid = |batch: &&Batch| matches!(batch.name, "plaster" | "dark");
-    for Batch { mesh, .. } in front.batches.iter().filter(solid) {
+/// The faces of these materials in a front that lie over a place, no farther than `near` from its
+/// depth: the colours of their corners.
+fn faces_over(
+    middle: Vec2,
+    front: &Front,
+    names: &[&str],
+    [along, high, out]: [f32; 3],
+    near: f32,
+) -> Vec<[[f32; 4]; 3]> {
+    let mut found = Vec::new();
+    let named = |batch: &&Batch| names.contains(&batch.name);
+    for Batch { mesh, .. } in front.batches.iter().filter(named) {
         for face in mesh.indices.chunks_exact(3) {
             let ring = [0, 1, 2].map(|k| {
                 let [x, y, z] = mesh.positions[face[k] as usize];
                 let [u, d] = front.along_and_out(middle + vec2(x, z));
                 (vec2(u, y), d)
             });
-            if ring.iter().any(|(_, d)| (d - out).abs() > 0.3) {
+            if ring.iter().any(|(_, d)| (d - out).abs() > near) {
                 continue;
             }
             let at = vec2(along, high);
@@ -293,10 +300,75 @@ fn covers(middle: Vec2, front: &Front, [along, high, out]: [f32; 3]) -> usize {
                 (b - a).perp_dot(at - a)
             };
             let sides = [side(0), side(1), side(2)];
-            count += usize::from(sides.iter().all(|s| *s > 0.0) || sides.iter().all(|s| *s < 0.0));
+            if sides.iter().all(|s| *s > 0.0) || sides.iter().all(|s| *s < 0.0) {
+                found.push([0, 1, 2].map(|k| mesh.colors[face[k] as usize]));
+            }
         }
     }
-    count
+    found
+}
+
+/// How many faces of the walls of a front, or of what is dark in it, lie over a place near a depth.
+fn covers(middle: Vec2, front: &Front, place: [f32; 3]) -> usize {
+    faces_over(middle, front, &["plaster", "dark"], place, 0.3).len()
+}
+
+/// Under a storey that goes out over the one below one sees in between its joists. At noon it is
+/// brown there, and not black.
+#[test]
+fn it_is_brown_between_the_joists() {
+    let plan = plan::load();
+    let is_brown = |colour: &[f32; 4]| colour[..3] == BETWEEN_JOISTS;
+    for (street, (rules, fronts)) in STREETS.iter().zip(streets()) {
+        let middle = fronts.middle;
+        let (mut found, mut brown) = (0, 0);
+        for mut front in fronts.fronts {
+            // The storeys of a gable follow each other from below.
+            let mut places = Vec::new();
+            let mut below = [0.0; 5];
+            for &storey in &front.storeys {
+                let [from, to, foot, _, out] = storey;
+                let before = if below[..2] == storey[..2] {
+                    below[4]
+                } else {
+                    0.0
+                };
+                if out - before > 0.05 {
+                    places.push([(from + to) * 0.5, foot - 0.1, before + 0.02]);
+                }
+                below = storey;
+            }
+            let colours = |front: &Front| {
+                let faces = places
+                    .iter()
+                    .flat_map(|&place| faces_over(middle, front, &["dark"], place, 0.03));
+                faces.flatten().collect::<Vec<_>>()
+            };
+            // Control: in the file it is black in every one of these places.
+            let black = colours(&front);
+            assert_eq!(black.len(), places.len() * 3, "{}", front.house);
+            assert!(black.iter().all(|c| c[0] < 0.05), "{}", front.house);
+            for batch in &mut front.batches {
+                if batch.name == "dark" {
+                    brown_between_joists(&mut batch.mesh);
+                    let level = front.cities & LEVEL != 0;
+                    let changed = batch.mesh.colors.iter().filter(|c| is_brown(c)).count();
+                    brown += if level { changed } else { 0 };
+                }
+            }
+            assert!(colours(&front).iter().all(is_brown), "{}", front.house);
+            found += places.len();
+        }
+        // The street that is drawn has them all.
+        let drawn = lengths(street, &plan, None);
+        let dark = drawn.iter().filter(|length| length.material == "dark");
+        let colours = dark.flat_map(|length| &length.mesh.colors);
+        assert_eq!(colours.filter(|c| is_brown(c)).count(), brown);
+        println!("FRONTS {} joists={found} brown={brown}", rules.file);
+        assert!(found > 50, "{}: {found}", rules.file);
+        // Under the gables there are some more, and no other thing has that colour.
+        assert!((found * 4..=found * 8).contains(&brown), "{found} {brown}");
+    }
 }
 
 #[test]

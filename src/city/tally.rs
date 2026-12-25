@@ -68,6 +68,21 @@ const LANTERNS: [(Vec3, f32, f32); 3] = [
     (vec3(-6.7, 1.85, -38.6), 600_000.0, 0.8),
     (vec3(-16.45, 3.85, -5.3), 700_000.0, 0.0),
 ];
+/// The hall under the tower, from [`PLACE`]: from its west side to the passage along the toll-house,
+/// and from wall to wall.
+const HALL_X: [f32; 2] = [8.5, 14.8];
+const HALL_Z: [f32; 2] = [-3.2, 3.45];
+/// How far in the stones of its arch to the west end, and how high its foot and its crown are.
+const HALL_ARCH_X: f32 = 9.09;
+const HALL_ARCH_Y: [f32; 2] = [2.35, 3.2];
+/// The boards of its ceiling are at 3.77 m. What closes it goes on behind them, as far as one can
+/// look up who stands by the wall.
+const HALL_TOP: f32 = 3.87;
+/// The colour of its stone, and how light it is under the ceiling and over the arch.
+const HALL_STONE: [f32; 3] = [0.77, 0.67, 0.53];
+const HALL_TONES: [f32; 2] = [0.2, 0.36];
+/// The picture of the walls is as broad as this.
+const WALL_TILE_M: f32 = 5.0;
 const STONE: [f32; 3] = [0.62, 0.60, 0.57];
 const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
 /// The balance of the plan stands in the middle of the street. This one is a dozen steps from
@@ -87,7 +102,62 @@ static PACK: &[u8] = include_bytes!("../../assets/places/tally.bin");
 const MAGIC: &[u8] = b"TALLY001";
 
 fn pack() -> Pack {
-    pack::read(PACK, MAGIC, "tally.bin")
+    let mut pack = pack::read(PACK, MAGIC, "tally.bin");
+    let walls = pack.batches.iter_mut().find(|batch| batch.name == "wall");
+    close_the_hall(walls.expect("the bridge has walls"));
+    pack
+}
+
+/// In the form the sky shows in two places in the hall under the tower: its walls end 2 cm under the
+/// boards of the ceiling, and the wall over its arch to the west has no inside. Here are both, of
+/// the same stone.
+fn close_the_hall(walls: &mut Batch) {
+    // An upright piece from the line between `a` and `b` up to `HALL_TOP`.
+    let mut close = |a: Vec3, b: Vec3, tone: f32, normal: Vec3| {
+        let along = (b - a).with_y(0.0).normalize();
+        let first = walls.mesh.positions.len() as u32;
+        for (at, tone) in [
+            (a, tone),
+            (b, tone),
+            (b.with_y(HALL_TOP), HALL_TONES[0]),
+            (a.with_y(HALL_TOP), HALL_TONES[0]),
+        ] {
+            let [r, g, blue] = HALL_STONE.map(|c| c * tone);
+            walls.mesh.positions.push(at.to_array());
+            walls.mesh.normals.push(normal.to_array());
+            let [u, v] = [at.dot(along) / WALL_TILE_M, -at.y / WALL_TILE_M];
+            walls.mesh.uvs.push([u, v]);
+            walls.mesh.colors.push([r, g, blue, 1.0]);
+            let hand = normal.cross(along).y.signum();
+            walls.tangents.push(along.extend(hand).to_array());
+        }
+        let turned = along.cross(Vec3::Y).dot(normal) < 0.0;
+        let faces = if turned {
+            [0, 2, 1, 0, 3, 2]
+        } else {
+            [0, 1, 2, 0, 2, 3]
+        };
+        walls.mesh.indices.extend(faces.map(|k| first + k));
+    };
+    let [from, to] = HALL_X;
+    for (z, way) in [(HALL_Z[0] - 0.01, 1.0), (HALL_Z[1] + 0.01, -1.0)] {
+        // Behind the face of the wall, so that only the gap shows it.
+        let [a, b] = [from, to].map(|x| vec3(x, 3.7, z));
+        close(a, b, HALL_TONES[0], Vec3::Z * way);
+    }
+    let [middle, half] = [(HALL_Z[0] + HALL_Z[1]) * 0.5, (HALL_Z[1] - HALL_Z[0]) * 0.5];
+    let [foot, crown] = HALL_ARCH_Y;
+    let edge = |k: usize| {
+        let (sin, cos) = (std::f32::consts::PI * k as f32 / 16.0).sin_cos();
+        vec3(
+            HALL_ARCH_X,
+            foot + (crown - foot) * sin,
+            middle - half * cos,
+        )
+    };
+    for k in 0..16 {
+        close(edge(k), edge(k + 1), HALL_TONES[1], Vec3::X);
+    }
 }
 
 fn level(trial: Option<&View>) -> f32 {
