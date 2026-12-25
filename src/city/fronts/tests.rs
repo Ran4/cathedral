@@ -987,6 +987,21 @@ fn from_ring(at: Vec2, ring: &[[f32; 2]]) -> f32 {
     near.fold(f32::MAX, f32::min)
 }
 
+/// Does the player stand in this outline here? They are a square, and never turn with the street
+/// (`PLAYER_HALF_SIZE` with its skin).
+fn touches(at: Vec2, ring: &[[f32; 2]]) -> bool {
+    const HALF: f32 = 0.352;
+    let corners = || ring.iter().copied().map(Vec2::from_array);
+    let sides = corners().zip(corners().cycle().skip(1));
+    let mut ways = sides.map(|(a, b)| (b - a).perp()).chain([Vec2::X, Vec2::Y]);
+    ways.all(|way| {
+        let reach = HALF * (way.x.abs() + way.y.abs());
+        let along = corners().map(|corner| way.dot(corner - at));
+        let (low, high) = along.fold((f32::MAX, f32::MIN), |(a, b), u| (a.min(u), b.max(u)));
+        low < reach && high > -reach
+    })
+}
+
 /// Whatever a front has low over the ground and farther out than a hand is in one of the solids.
 #[test]
 fn what_stands_on_the_street_stops_a_body() {
@@ -1101,8 +1116,7 @@ fn what_stands_on_the_street_is_in_nobodys_way() {
 /// The player walks in through every arch and up to the bench, and nowhere else into the house.
 #[test]
 fn one_can_walk_into_a_workshop() {
-    /// Half as broad as the player, with a little to spare, as high, and how high they step.
-    const BODY: f32 = 0.34;
+    /// How high the player is, and how high they step.
     const TALL: f32 = 1.8;
     const STEP: f32 = 0.22;
     let plan = plan::load();
@@ -1127,7 +1141,7 @@ fn one_can_walk_into_a_workshop() {
                 // Does a body that stands on this height meet anything here?
                 let meets = |at: Vec2, foot: f32| {
                     own.iter().any(|(_, ring, [low, high])| {
-                        from_ring(at, ring) < BODY && *low < foot + TALL && *high > foot + STEP
+                        touches(at, ring) && *low < foot + TALL && *high > foot + STEP
                     })
                 };
                 for step in 0..=21 {

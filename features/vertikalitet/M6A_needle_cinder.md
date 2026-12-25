@@ -1,4 +1,4 @@
-Status: Pågår 2026-12-25 på `vertical/t10-cinder` (maren). Formen är godkänd (777). Rust är skriven men inte byggd. Till 47. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
+Status: Levererad till 47 2026-12-25 från `vertical/t10-cinder` (maren). Läst och räknad, inte byggd och inte sedd i spelet. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
 
 # M6A · The Needle och Cinder Row
 
@@ -10,7 +10,7 @@ håll. Det som bara finns här ligger i två egna filer.
 
 | Gata | Hus med front | Mellan väggarna | Trianglar nära | På håll |
 |---|---|---|---|---|
-| `cinder_row` | `f0137` f0142 f0143 f0144 f0145 f0146 f0147 | 9,4 m | 31 400 | 1 740 |
+| `cinder_row` | `f0137` f0142 f0143 f0144 f0145 f0146 f0147 | 9,4 m | 31 700 | 1 740 |
 | `needle` | `f0136` `f0137` | 3,2 m | 9 500 platt, 10 500 klättrande | 320 |
 
 **Cinder Row** (`scripts/tally/glaziers.py`, `src/city/fronts/works.rs`)
