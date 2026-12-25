@@ -1,5 +1,6 @@
 use super::*;
-use bevy::ecs::system::RunSystemOnce;
+use crate::materials::rows_over;
+use bevy::{ecs::system::RunSystemOnce, render::render_resource::BindlessResourceType};
 use heads::Detail::{Far, Mid, Near};
 
 /// Everybody there is a body for: seven classes, two builds, grown, small and stout.
@@ -27,6 +28,21 @@ fn looks() -> impl Iterator<Item = AppearanceSnapshot> {
             })
         })
     })
+}
+
+/// The clothes of the whole town lie in one group, and the shader finds everybody's dyes there.
+#[test]
+fn all_clothes_lie_in_one_group() {
+    assert_eq!(rows_over::<Dyed>(), [BindlessResourceType::DataBuffer]);
+    let shader = include_str!("../../../../assets/shaders/clothes.wgsl");
+    assert!(shader.contains(&format!("colours: array<vec4<f32>, {COLOURS}>")));
+    for binding in [
+        "@binding(100) var<uniform>",
+        "@binding(110) var<storage>",
+        "@binding(111) var<storage>",
+    ] {
+        assert_eq!(shader.matches(binding).count(), 1, "{binding}");
+    }
 }
 
 /// The cuts one of them can wear. No child works sitting or has a peg.

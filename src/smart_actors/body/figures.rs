@@ -4,9 +4,11 @@
 //! twelve and stout, in three details, and packs them into `assets/figures/bodies.bin`. One skinned mesh per person hangs on
 //! the joints of [`BodyRig`], which are the entities the limbs used to be: everything that poses a
 //! figure still turns the same transforms. A person's own colours are a number, read by
-//! `shaders/clothes.wgsl`, so the whole town shares fourteen materials.
+//! `shaders/clothes.wgsl`, so the whole town shares fourteen materials, and all of them lie in one
+//! group on the graphics card.
 
 use super::*;
+use crate::materials::{Layer, Over};
 use bevy::{
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     math::Affine3A,
@@ -14,7 +16,7 @@ use bevy::{
         morph::MeshMorphWeights,
         skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
     },
-    pbr::{ExtendedMaterial, MaterialExtension},
+    pbr::MaterialExtension,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
 };
@@ -347,9 +349,16 @@ impl Default for Palette {
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+#[data(100, Palette, binding_array(111))]
+#[bindless(index_table(range(100..101), binding(110)))]
 pub(crate) struct Dyed {
-    #[uniform(100)]
     palette: Palette,
+}
+
+impl From<&Dyed> for Palette {
+    fn from(own: &Dyed) -> Self {
+        own.palette.clone()
+    }
 }
 
 impl MaterialExtension for Dyed {
@@ -358,7 +367,15 @@ impl MaterialExtension for Dyed {
     }
 }
 
-pub(crate) type ClothesMaterial = ExtendedMaterial<StandardMaterial, Dyed>;
+impl Layer for Dyed {
+    /// For measuring only, with `CATHEDRAL_OWN_CLOTHES=1`.
+    fn alone() -> bool {
+        static ASKED: OnceLock<bool> = OnceLock::new();
+        *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_OWN_CLOTHES").is_some())
+    }
+}
+
+pub(crate) type ClothesMaterial = Over<Dyed>;
 
 // ---------------------------------------------------------------------------
 // The pack
@@ -847,8 +864,8 @@ impl Figures {
                     (Color::srgb(0.88, 0.82, 0.76), 0.68, 0.25, 0.40),
                 ]
                 .map(|(base_color, roughness, reflectance, metallic)| {
-                    clothes.add(ExtendedMaterial {
-                        base: StandardMaterial {
+                    clothes.add(ClothesMaterial::new(
+                        StandardMaterial {
                             base_color,
                             base_color_texture: Some(drawn.clone()),
                             perceptual_roughness: roughness,
@@ -858,15 +875,15 @@ impl Figures {
                             cull_mode: None,
                             ..default()
                         },
-                        extension: Dyed::default(),
-                    })
+                        Dyed::default(),
+                    ))
                 });
                 let materials = CLASSES
                     .iter()
                     .flat_map(|class| ["f", "m"].map(|build| (class, build)))
                     .map(|(class, build)| {
-                        clothes.add(ExtendedMaterial {
-                            base: StandardMaterial {
+                        clothes.add(ClothesMaterial::new(
+                            StandardMaterial {
                                 base_color_texture: Some(picture(
                                     assets,
                                     format!("textures/npc/clothes/{class}_{build}.ktx2"),
@@ -876,10 +893,19 @@ impl Figures {
                                 reflectance: 0.24,
                                 ..default()
                             },
-                            extension: Dyed::default(),
-                        })
+                            Dyed::default(),
+                        ))
                     })
                     .collect();
+                info!(
+                    "[figures] {} materials of clothes, {}",
+                    clothes.len(),
+                    if Dyed::alone() {
+                        "each in a group of its own"
+                    } else {
+                        "in one group where the card can"
+                    }
+                );
                 (materials, hats)
             },
         );

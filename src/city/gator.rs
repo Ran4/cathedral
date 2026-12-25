@@ -18,7 +18,7 @@ use super::{
     building_tint, plan, stable_hash, terrain_trial::View, wall_tint,
 };
 use crate::{
-    materials::{Over, OwnKinds, load_repeating_texture, one_layout, own_groups},
+    materials::{Layer, Over, OwnKinds, load_repeating_texture, one_layout, own_groups},
     weather::{WeatherReactiveMaterials, WetResponse},
 };
 use bevy::{
@@ -617,6 +617,8 @@ impl MaterialExtension for GroundExtension {
     }
 }
 
+impl Layer for GroundExtension {}
+
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 #[data(100, WallNumbers, binding_array(111))]
 #[bindless(index_table(range(100..103), binding(110)))]
@@ -647,6 +649,8 @@ impl MaterialExtension for WallExtension {
         "shaders/walls.wgsl".into()
     }
 }
+
+impl Layer for WallExtension {}
 
 /// What a mesh of the ground is laid with. The numbers are those of the shader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

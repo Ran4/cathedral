@@ -629,6 +629,8 @@ several. The line `[gator] … kinds of ground in … materials` in the log says
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
 city tells only what it needs of its corners, so that the renderer has more sets to prepare. With
 `CATHEDRAL_PERF` a line `[sets]` in the log says every fifth second how many there are),
+`CATHEDRAL_OWN_CLOTHES=1` (the same for what people wear: each of the sixteen materials of their
+clothes and hats has a bind group of its own. The line `[figures]` in the log says which it is),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine

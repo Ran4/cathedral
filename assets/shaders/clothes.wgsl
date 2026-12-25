@@ -8,6 +8,10 @@
     pbr_functions::alpha_discard,
 }
 
+#ifdef BINDLESS
+#import bevy_pbr::mesh_bindings::mesh
+#endif
+
 #ifdef PREPASS_PIPELINE
 #import bevy_pbr::{
     prepass_io::{VertexOutput, FragmentOutput},
@@ -27,8 +31,13 @@ struct Palette {
     colours: array<vec4<f32>, 192>,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(100)
-var<uniform> palette: Palette;
+#ifdef BINDLESS
+// The clothes of all lie in one group, and a mesh says which row of the table is its own.
+@group(#{MATERIAL_BIND_GROUP}) @binding(110) var<storage> dyed_rows: array<u32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(111) var<storage> all_palettes: array<Palette>;
+#else
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> palette: Palette;
+#endif
 
 @fragment
 fn fragment(
@@ -42,7 +51,12 @@ fn fragment(
     let which = u32(round(in.uv_b.x));
     if which > 0u {
         let slot = (get_tag(in.instance_index) >> (8u * (which - 1u))) & 255u;
+#ifdef BINDLESS
+        let own = dyed_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
+        pbr_input.material.base_color *= all_palettes[own].colours[slot];
+#else
         pbr_input.material.base_color *= palette.colours[slot];
+#endif
     }
 #endif
 #endif
