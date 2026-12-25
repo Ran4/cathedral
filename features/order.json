@@ -1,6 +1,9 @@
 {
     "order": [
         {
+            "path": "features/farten_tillbaka.md"
+        },
+        {
             "path": "features/katedralen.md"
         },
         {
