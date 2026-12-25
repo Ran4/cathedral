@@ -24,7 +24,7 @@ fn rough(p: Vec2) -> f32 {
 
 /// Pales all of these walls: lime has run down them in broad streaks and filled the joints.
 /// `much` of 1 would leave nothing else of a place. The walls follow the axes of the plan.
-pub(super) fn washed(mesh: &mut MeshData, much: impl Fn(Vec3) -> f32) {
+pub(in crate::city) fn washed(mesh: &mut MeshData, much: impl Fn(Vec3) -> f32) {
     for (place, colour) in mesh.positions.iter().zip(&mut mesh.colors) {
         let p = Vec3::from_array(*place);
         let run = 0.5 + 0.5 * rough(vec2((p.x + p.z) * 0.9, p.y * 0.22));
@@ -38,7 +38,7 @@ pub(super) fn washed(mesh: &mut MeshData, much: impl Fn(Vec3) -> f32) {
 /// What is left of the plaster round a place on a wall, as [along, up, half as wide, half as
 /// tall]. It is thin, so that the largest stones come through it, and it ends in a ragged
 /// line where they stand clear. It never goes where `inside` says no.
-pub(super) fn limed(
+pub(in crate::city) fn limed(
     m: &mut Carving,
     w: &Wall,
     [u, y, wide, tall]: [f32; 4],
@@ -101,7 +101,7 @@ pub(super) fn limed(
 
 /// Field stones in rough courses below a broken `line` and clear of the `gaps`
 /// [u0, y0, u1, y1]. No two are alike, and none of them was ever cut.
-pub(super) fn piled(
+pub(in crate::city) fn piled(
     m: &mut Carving,
     w: &Wall,
     [u, y]: [Span; 2],
@@ -223,7 +223,7 @@ fn cobble(m: &mut Carving, w: &Wall, corners: [Vec2; 4], seed: usize) {
 }
 
 /// A loose stone that lies on something: its middle, half its size, and how it is turned.
-pub(super) fn lump(m: &mut Carving, at: Vec3, half: Vec3, turn: f32, seed: usize) {
+pub(in crate::city) fn lump(m: &mut Carving, at: Vec3, half: Vec3, turn: f32, seed: usize) {
     const SIDES: usize = 7;
     let (bed, even) = block(seed);
     let brush = m.mesh.brush;

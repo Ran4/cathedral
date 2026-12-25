@@ -139,7 +139,9 @@ fn burnt(
     let other = [-span[1], -span[0]];
     walled(m, &back, [other, [0.6; 2], cell], 0., &[], |u| core(-u));
     if last {
-        cheek(m, w, span[1], [SOIL, core(span[1])], [-THICK, 0.], 1.);
+        // As far back as to the corner of the house, whose gable goes on in the same plane.
+        let corner = PLAN[0][0] - (HOUSE[0] - HOUSE_HALF);
+        cheek(m, w, span[1], [SOIL, core(span[1])], [corner, 0.], 1.);
     }
     m.brush([0.58, 0.59, 0.47]);
     for [a, z] in split(span, 0.45) {
@@ -230,8 +232,8 @@ fn weed(m: &mut Carving, at: Vec3, tall: f32, seed: usize) {
         let side = vec3(-way.z, 0., way.x) * 0.012;
         let tip = at + way * (tall * 0.6) + Vec3::Y * tall * (0.7 + 0.12 * blade as f32);
         let dry = 0.5 + 0.5 * chance(seed, 2);
-        m.brush([0.12 + 0.08 * dry, 0.125 + 0.03 * dry, 0.05 + 0.02 * dry]);
-        m.face([at - side, at + side, tip], Vec3::Y, [Vec2::ZERO; 3]);
+        m.brush([0.05 + 0.04 * dry, 0.08 + 0.02 * dry, 0.043 + 0.01 * dry]);
+        grass_blade(m, at, side, tip);
     }
 }
 
@@ -446,7 +448,7 @@ fn house(b: &mut Batches, base: f32) {
     let m = &mut b.rubble;
     m.brush([0.96, 0.94, 0.90]);
     let parts = [
-        ([-HOUSE_HALF - 0.9, -1.4], Vec::new()),
+        ([-HOUSE_HALF, -1.4], Vec::new()),
         ([-1.4, 0.], cut(&arch, 1.5)),
         ([0., HOUSE_HALF], Vec::new()),
     ];
@@ -495,7 +497,7 @@ fn house(b: &mut Batches, base: f32) {
     roofed(b, &hall, [-0.12, HOUSE_LONG + 0.12], 0.14, true, 61);
     // Between the house and the burnt end the fallen stones lie high, and are overgrown.
     let m = &mut b.turf;
-    m.brush([0.42, 0.44, 0.24]);
+    m.brush([0.15, 0.24, 0.20]);
     let heap = Wall::new(w.at(0., 0., -HOUSE_LONG), -w.out);
     shelf(
         m,

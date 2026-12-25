@@ -115,6 +115,8 @@ pub(super) const GRAVES: [[f32; 6]; 46] = [
     [-121.6, -248.2, 1.94, 1.1, 0.58, 2.],
 ];
 
+/// So much of one block in the picture of the ashlar is clear of its joints.
+const WHOLE: Vec2 = vec2(0.54, 0.27);
 /// The shape of a cross of stone. What comes after that lies down.
 pub(super) const CROSS: f32 = 4.;
 
@@ -178,7 +180,9 @@ fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f3
     // Its edge where the wall has a gap, down into the soil.
     if x0 == THRESHOLD {
         let deep = Vec3::Y * 0.4;
-        for [e, g] in split([z0, z1], 1.2) {
+        // The wall ends where the gate begins.
+        let from = WALLS[0][0][1] + 0.2;
+        for [e, g] in split([from, z1], 1.2) {
             let (a, c) = (at(x0, e), at(x0, g));
             let points = [a, c, c - deep, a - deep];
             m.face(points, Vec3::NEG_X, points.map(|p| vec2(p.z, p.y)));
@@ -188,9 +192,9 @@ fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f3
     let places = m.mesh.positions[first..].iter();
     for (p, colour) in places.zip(&mut m.mesh.colors[first..]) {
         let dry = 0.5 + 0.5 * (p[0] * 0.55 + (p[2] * 0.4).sin() * 2.).sin();
-        colour[0] = 0.50 + 0.22 * dry;
-        colour[1] = 0.62 + 0.10 * dry;
-        colour[2] = 0.46 + 0.10 * dry;
+        colour[0] = 0.11 + 0.07 * dry;
+        colour[1] = 0.22 + 0.04 * dry;
+        colour[2] = 0.19 + 0.03 * dry;
     }
 }
 
@@ -227,7 +231,7 @@ fn tufts(
         let tall = 0.21 + 0.25 * scatter(i, 2) + 0.24 * (1. - near / 0.7).clamp(0., 1.);
         let foot = vec3(p.x, ground(p) + (TURF + swell(p)) * raised(p), p.y);
         let dry = scatter(i, 3);
-        let colour = [0.15 + 0.14 * dry, 0.18 + 0.07 * dry, 0.065 + 0.045 * dry];
+        let colour = [0.04 + 0.035 * dry, 0.08 + 0.02 * dry, 0.045 + 0.01 * dry];
         for blade in 0..4 {
             let turn = TAU * scatter(i + 31 * blade, 4);
             let way = vec3(turn.cos(), 0., turn.sin());
@@ -236,7 +240,7 @@ fn tufts(
             let tip = from + way * (tall * 0.45) + Vec3::Y * (tall * (0.75 + 0.1 * blade as f32));
             m.brush(colour);
             let before = m.mesh.positions.len();
-            m.face([from - side, from + side, tip], Vec3::Y, [Vec2::ZERO; 3]);
+            grass_blade(m, from, side, tip);
             // Dark down among the others.
             for (p, colour) in m.mesh.positions[before..]
                 .iter()
@@ -297,13 +301,11 @@ fn low_wall(b: &mut Batches, [from, to]: [Vec2; 2], ground: &dyn Fn(Vec2) -> f32
             let low = ground(from + way * s).min(ground(from + way * t)) - 0.4;
             let face = Wall::new(w.at(0., 0., d), w.out);
             b.rubble.brush([0.58, 0.565, 0.54]);
-            let points = [
-                vec2(s * turn, low),
-                vec2(t * turn, low),
-                vec2(t * turn, head(t)),
-                vec2(s * turn, head(s)),
-            ];
-            b.rubble.flat(&face, points, 0.);
+            // One piece goes on from the other, however the wall bends.
+            let corners = [(s, low), (t, low), (t, head(t)), (s, head(s))];
+            let points = corners.map(|(s, y)| w.at(s * turn, y, bend(s) * side));
+            let uv = corners.map(|(s, y)| vec2(s * turn, y));
+            b.rubble.face(points, w.out, uv);
             let u = beside(0., turn, [s, t]);
             let y = [low + 0.3, head(s).min(head(t))];
             let tone = 0.62 * (1. + 0.18 * chance(seed + 23, i));
@@ -475,7 +477,16 @@ impl Stand {
         let (bed, even) = stone::block(seed);
         let brush = m.mesh.brush;
         m.mesh.brush = brush.map(|c| c * even);
-        let picture = |q: Vec2| bed + vec2(q.x, 0.5 - q.y) * 0.7;
+        // All of it is one block of the picture, on end: a grave has no joints.
+        let (low, high) = (
+            below.max(0.),
+            line.iter().fold(below, |top, q| top.max(q.y)),
+        );
+        let ends = [line[0].x, line[line.len() - 1].x];
+        let wide = (ends[1] - ends[0]).abs();
+        let middle = vec2((ends[0] + ends[1]) / 2., (low + high) / 2.);
+        let size = (WHOLE.x / (high - low)).min(WHOLE.y / wide);
+        let picture = |q: Vec2| bed + vec2(q.y - middle.y, q.x - middle.x) * size;
         for pair in line.windows(2) {
             let (a, z) = (pair[0], pair[1]);
             let strip = [a.with_y(below), z.with_y(below), z, a];
@@ -493,7 +504,7 @@ impl Stand {
                 self.at(z, half),
                 self.at(a, half),
             ];
-            let edge = vec2(0.1, 0.);
+            let edge = vec2(0.02, 0.);
             let uv = [picture(a), picture(z), picture(z) + edge, picture(a) + edge];
             m.face(points, self.along * away.x + self.up * away.y, uv);
         }
@@ -545,7 +556,7 @@ fn headstone(b: &mut Batches, grave: &[f32; 6], ground: &dyn Fn(Vec2) -> f32, se
             corner(1., 1.),
             corner(-1., 1.),
         ];
-        slab(m, top, 0.14, seed);
+        slab_of_one(m, top, 0.14, [0.3, 0.3], seed);
         return;
     }
     if shape > 3.5 {

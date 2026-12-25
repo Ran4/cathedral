@@ -68,6 +68,7 @@ const LANTERNS: [(Vec3, f32, f32); 3] = [
     (vec3(-6.7, 1.85, -38.6), 600_000.0, 0.8),
     (vec3(-16.45, 3.85, -5.3), 700_000.0, 0.0),
 ];
+const STONE: [f32; 3] = [0.62, 0.60, 0.57];
 const GLOW: LinearRgba = LinearRgba::rgb(7.0, 3.6, 1.1);
 /// The balance of the plan stands in the middle of the street. This one is a dozen steps from
 /// there, on the open ground before the warehouse, and its arm hangs here, from [`PLACE`]. It
@@ -214,11 +215,15 @@ fn burn(
     }
 }
 
-/// The surfaces that only this place has and that the rain changes.
+/// The surfaces that the city has nowhere else. The rain changes the first three.
+/// `cut_fronts` is built of the same.
 pub(super) struct Stuff {
-    oak: Handle<StandardMaterial>,
-    tile: Handle<StandardMaterial>,
-    sacking: Handle<StandardMaterial>,
+    pub oak: Handle<StandardMaterial>,
+    pub tile: Handle<StandardMaterial>,
+    pub sacking: Handle<StandardMaterial>,
+    pub cut: Handle<StandardMaterial>,
+    pub clay: Handle<StandardMaterial>,
+    pub dark: Handle<StandardMaterial>,
 }
 
 impl Stuff {
@@ -250,6 +255,29 @@ impl Stuff {
                     Some("textures/tally_sacking_relief.ktx2"),
                     [0.95, 0.95, 0.95],
                 )
+            }),
+            cut: materials.add(rough(
+                assets,
+                "textures/coswald_stone.ktx2",
+                Some("textures/coswald_stone_relief.ktx2"),
+                STONE,
+            )),
+            // Burnt clay: the colour is in the corners, ten times as light (`form.py`).
+            clay: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.1, 0.1, 0.1),
+                base_color_texture: Some(load_repeating_texture(
+                    assets,
+                    "textures/coswald_stone.ktx2",
+                )),
+                perceptual_roughness: 0.85,
+                reflectance: 0.2,
+                ..default()
+            }),
+            dark: materials.add(StandardMaterial {
+                base_color: Color::linear_rgb(0.08, 0.07, 0.06),
+                perceptual_roughness: 1.0,
+                reflectance: 0.0,
+                ..default()
             }),
         }
     }
@@ -298,36 +326,12 @@ pub(super) fn spawn(
         perceptual_roughness: 0.4,
         ..default()
     });
-    const STONE: [f32; 3] = [0.62, 0.60, 0.57];
     let wall = materials.add(rough(
         assets,
         "textures/ombreval_limestone.png",
         None,
         STONE,
     ));
-    let cut = materials.add(rough(
-        assets,
-        "textures/coswald_stone.ktx2",
-        Some("textures/coswald_stone_relief.ktx2"),
-        STONE,
-    ));
-    let dark = materials.add(StandardMaterial {
-        base_color: Color::linear_rgb(0.08, 0.07, 0.06),
-        perceptual_roughness: 1.0,
-        reflectance: 0.0,
-        ..default()
-    });
-    // Burnt clay: the colour is in the corners, ten times as light (`form.py`).
-    let clay = materials.add(StandardMaterial {
-        base_color: Color::linear_rgb(0.1, 0.1, 0.1),
-        base_color_texture: Some(load_repeating_texture(
-            assets,
-            "textures/coswald_stone.ktx2",
-        )),
-        perceptual_roughness: 0.85,
-        reflectance: 0.2,
-        ..default()
-    });
     let level = level(trial);
     let balance = commands
         .spawn(trade_props::balance(
@@ -352,17 +356,17 @@ pub(super) fn spawn(
         // Whether it throws a shadow, and whether it is seen from far away.
         let (material, title, shadow, far) = match name {
             "wall" => (&wall, "Tally Bridge walls", true, true),
-            "cut" => (&cut, "Tally Bridge cut stones", false, true),
-            "pier" => (&cut, "Tally Bridge pier", true, true),
+            "cut" => (&stuff.cut, "Tally Bridge cut stones", false, true),
+            "pier" => (&stuff.cut, "Tally Bridge pier", true, true),
             "oak" => (&stuff.oak, "Tally Bridge oak", true, true),
             "plaster" => (&city.plaster, "Tally Bridge plaster", true, true),
             "tile" => (&stuff.tile, "Tally Bridge tiles", true, true),
-            "clay" => (&clay, "Tallage jars", true, false),
+            "clay" => (&stuff.clay, "Tallage jars", true, false),
             "sack" => (&stuff.sacking, "Tally Bridge sacking", true, false),
             "cloth" => (&city.canvas, "Tally Bridge awning", true, false),
             "rope" => (&city.linen, "Tally Bridge ropes", false, false),
             "iron" => (&city.iron, "Tally Bridge ironwork", false, false),
-            "dark" => (&dark, "Tally Bridge rooms", false, true),
+            "dark" => (&stuff.dark, "Tally Bridge rooms", false, true),
             "glow" => (&glass, "Tally Bridge lantern", false, false),
             other => panic!("no material for {other}"),
         };

@@ -35,7 +35,7 @@ fn rig_only() -> App {
     app.add_systems(
         Startup,
         |mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>| {
-            spawn(&mut commands, &mut meshes, &default(), &plan::load(), None);
+            spawn(&mut commands, &mut meshes, &default(), None);
         },
     );
     app
@@ -108,7 +108,7 @@ fn five_recognisable_profiles_rest_on_the_bend_and_clear_the_lane() {
     assert_eq!(q.iter(world).count(), 5);
     for (entity, &catch, pose, handle) in q.iter(world) {
         let bend = pose.translation();
-        assert!(bend.distance(vec3(-239.25, 2.82, -247.16)) < 0.001);
+        assert!(bend.distance(vec3(-243.05, 2.82, -247.16)) < 0.001);
         let mesh = meshes.get(&handle.0).unwrap();
         let mut bottom = f32::INFINITY;
         let mut gap = f32::INFINITY;
@@ -194,18 +194,19 @@ fn saddle_bites_the_real_sill_and_walkers_see_the_line_and_hook_from_both_sides(
     };
 
     // Sample both faces of the wooden saddle beside the lashings and the
-    // timber it penetrates. The underlying plaster starts at X = -242.50.
+    // timber it penetrates. The boards of the bridge stand at X = -246.30, and its
+    // sill was hewn by hand.
     let rod = "Eel Bridge fishing rod";
-    let edge = vec3(-242.50, 4.31, -247.30);
+    let edge = vec3(-246.30, 4.31, -247.30);
     let front = first(edge + Vec3::X * 0.6, edge, rod);
     let back = first(edge + Vec3::X * 0.01, edge + Vec3::X, rod);
-    let sill = first(edge + Vec3::X * 0.19, edge, "Ombreval timber framing");
-    assert!((sill.x + 242.37).abs() < 0.001 && back.x < sill.x && sill.x < front.x);
-    let stud = vec3(-242.50, 4.66, -247.16);
-    let post = first(stud + Vec3::X * 0.25, stud, "Ombreval timber framing");
-    assert!((post.x + 242.38).abs() < 0.001);
+    let sill = first(edge + Vec3::X * 0.19, edge, "Eel Bridge oak");
+    assert!((sill.x + 246.17).abs() < 0.06 && back.x < sill.x && sill.x < front.x);
+    let stud = vec3(-246.30, 4.66, -247.16);
+    let post = first(stud + Vec3::X * 0.25, stud, "Eel Bridge oak");
+    assert!((post.x + 246.18).abs() < 0.06);
 
-    let under = vec3(-239.25, 2.40, -247.16);
+    let under = vec3(-243.05, 2.40, -247.16);
     assert!(point_in_polygon(under.xz(), &green.polygon));
     let flag = first(under, under.with_y(0.), "Named paved places");
     assert!((flag.y - 0.012).abs() < 0.001);
@@ -215,16 +216,16 @@ fn saddle_bites_the_real_sill_and_walkers_see_the_line_and_hook_from_both_sides(
     };
     walkable(under);
 
-    for (x, z) in [(-237., -241.), (-237.75, -252.25), (-239.65, -245.66)] {
+    for (x, z) in [(-240.8, -241.), (-241.55, -252.25), (-243.45, -245.66)] {
         let eye = vec3(x, WALK_Y as f32 + EYE_OFFSET, z);
         walkable(eye);
         // Aim through the cord above and below the float, the iron shank
         // and the upturned point. The very first surface must be the rig.
         for (x, y) in [
-            (-239.30, 4.65),
-            (-239.30, 3.37),
-            (-239.30, 2.93),
-            (-239.20, 2.87),
+            (-243.10, 4.65),
+            (-243.10, 3.37),
+            (-243.10, 2.93),
+            (-243.00, 2.87),
         ] {
             let aim = vec3(x, y, -247.16);
             let hit = first(eye, aim, rod);

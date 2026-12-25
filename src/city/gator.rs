@@ -597,11 +597,13 @@ enum Laid {
     Cobbles = 1,
     Flags = 2,
     Cut = 3,
-    /// Flags that are no floor of a street: the walk on the city wall, the plinths of the wells
-    /// and the drains, and floors indoors.
+    /// Flags that are no floor of a street: the walk on the city wall and the plinths of the
+    /// wells and the drains.
     Dressed = 4,
-    /// Stones cut one by one, with their joints in the mesh.
+    /// Stones cut one by one, that know their [`edges`].
     Worked = 5,
+    /// The same flags in a room, which has its own light.
+    Indoors = 6,
 }
 
 /// The corner of the pictures of the streets and their size, in metres of the plan. CORNER,
@@ -635,7 +637,7 @@ struct Paving {
 #[derive(Resource)]
 pub(super) struct Sources {
     /// The first that a mesh fits is its own.
-    streets: [Paving; 9],
+    streets: [Paving; 10],
     houses: [Face; 13],
 }
 
@@ -665,6 +667,8 @@ impl Sources {
         // The picture of the ground says what lies where, over the edges of the meshes, so the
         // shader has the colours too: STREET, YARD and SQUARE.
         let asked = [1.0; 3];
+        // Dressed stone has the tone of the squares that it stands on, SQUARE there.
+        let square = [0.500, 0.489, 0.467];
         // Wash comes off plaster, and moss grows on a roof. The picture of the fieldstone is
         // redder than the stone of the city.
         let plaster = Vec4::new(1.0, 0.0, 0.0, 1.0);
@@ -703,23 +707,22 @@ impl Sources {
                     alike: true,
                     ..paving(&city.paving, Laid::Worked, [1.0; 3], WetResponse::PAVING)
                 },
-                // Feet keep them dark and bare.
+                // Feet keep them bare.
                 Paving {
                     only: &["Terrace stairs"],
                     dirt: 0.0,
                     ..paving(
                         &city.paving,
                         Laid::Worked,
-                        [0.75, 0.70, 0.62],
+                        [0.94, 0.89, 0.82],
                         WetResponse::PAVING,
                     )
                 },
-                paving(
-                    &city.paving,
-                    Laid::Dressed,
-                    [0.736, 0.720, 0.688],
-                    WetResponse::PAVING,
-                ),
+                Paving {
+                    only: &["Stone House floor"],
+                    ..paving(&city.paving, Laid::Indoors, square, WetResponse::PAVING)
+                },
+                paving(&city.paving, Laid::Dressed, square, WetResponse::PAVING),
                 // The carts throw the dirt of the Cut over its banks.
                 Paving {
                     dirt: 1.35,
@@ -963,8 +966,13 @@ fn lay(
             }
         };
         if let Some((paving, own, _)) = laid.iter().find(paving) {
-            if paving.alike {
-                reshape(&|mesh: &mut Mesh, place| stone_by_stone(mesh, place, &ground));
+            if paving.laid == Laid::Worked {
+                reshape(&|mesh: &mut Mesh, place| {
+                    if paving.alike {
+                        stone_by_stone(mesh, place, &ground);
+                    }
+                    edges(mesh);
+                });
             }
             thing
                 .remove::<MeshMaterial3d<StandardMaterial>>()
@@ -1064,6 +1072,65 @@ fn stone_by_stone(mesh: &mut Mesh, place: Vec3, ground: &dyn Fn(Vec2) -> f32) {
         .map(|[r, g, b]| [r, g, b, 1.0])
         .collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
+}
+
+/// Tell every corner of the worked stones how far it is from the edges of its face, in metres:
+/// from the left and the lower one in the first picture, which nothing else needs, and from the
+/// right and the upper one in the second. With that the shader rounds the edges, builds a tall
+/// post of courses and puts dirt where a tread meets the next step. On a face that lies down the
+/// left edge is the one that its first side goes out from, which on a tread is at the back.
+fn edges(mesh: &mut Mesh) {
+    let (Some(VertexAttributeValues::Float32x3(positions)), Some(faces)) =
+        (mesh.attribute(Mesh::ATTRIBUTE_POSITION), mesh.indices())
+    else {
+        return;
+    };
+    let faces: Vec<usize> = faces.iter().collect();
+    // Half a face, where a tile of the city ends, has no edge that is near.
+    let mut from = vec![[0.3_f32; 2]; positions.len()];
+    let mut to = from.clone();
+    let mut rest = faces.as_slice();
+    while let &[a, b, c, ref after @ ..] = rest {
+        rest = after;
+        let &[d, e, f, ref after @ ..] = after else {
+            break;
+        };
+        if [d, e] != [a, c] {
+            continue;
+        }
+        rest = after;
+        let ring = [a, b, c, f];
+        let at = ring.map(|corner| Vec3::from_array(positions[corner]));
+        let side = |k: usize| at[(k + 1) % 4] - at[k % 4];
+        let steep = |k: usize| side(k).normalize_or_zero().y.abs();
+        let high = |k: usize| at[k % 4].y + at[(k + 1) % 4].y;
+        let normal = side(0).cross(side(1)).normalize_or_zero();
+        let first = if normal.y.abs() < 0.6 {
+            let level = usize::from(steep(0) + steep(2) > steep(1) + steep(3));
+            if high(level) <= high(level + 2) {
+                level
+            } else {
+                level + 2
+            }
+        } else {
+            0
+        };
+        let [lower, right, upper, left] = [0, 1, 2, 3].map(|k| side(first + k).length());
+        for (k, (near, far)) in [
+            ([0.0, 0.0], [lower, left]),
+            ([lower, 0.0], [0.0, right]),
+            ([upper, right], [0.0, 0.0]),
+            ([0.0, left], [upper, 0.0]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let corner = ring[(first + k) % 4];
+            (from[corner], to[corner]) = (near, far);
+        }
+    }
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, from);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, to);
 }
 
 /// Take over what the rain and the night have just done to the materials of the city. They
