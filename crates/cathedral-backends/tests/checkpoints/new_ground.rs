@@ -8,11 +8,14 @@ use cathedral_sim::{WALK_Y, crowd::GeneratedRoutine, dogs::Dog, nav::residents::
 
 /// Half the side of a stone, with room for a body round it.
 const STONE_M: f64 = 1.0;
+/// It shuts every cell that has its middle on it, so this much of it is shut however it lies.
+const SHUT_M: f64 = 0.85;
 /// What the saves of the level city from 2026-12-24 say of its ground.
 const BEFORE: u64 = 1_941_529_049_057_589_207;
 
-fn inside(stone: Vec3, at: Vec3) -> bool {
-    (at.x - stone.x).abs().max((at.z - stone.z).abs()) < STONE_M
+/// How far a place is from the middle of a stone, along the side that is farther.
+fn off(stone: Vec3, at: Vec3) -> f64 {
+    (at.x - stone.x).abs().max((at.z - stone.z).abs())
 }
 
 fn point([x, z]: [f64; 2]) -> Vec3 {
@@ -26,7 +29,7 @@ fn meets(way: &[[f64; 2]], stone: Vec3) -> bool {
         let steps = (a.distance(b) / 0.2).ceil().max(1.0) as usize;
         (0..=steps).any(|k| {
             let at = a + (b - a) * (k as f64 / steps as f64);
-            (at.x - stone.x).abs().max((at.z - stone.z).abs()) < STONE_M + 0.5
+            off(stone, at) < STONE_M + 0.5
         })
     })
 }
@@ -46,7 +49,7 @@ fn changed(stones: &[Vec3], gone: [&str; 2]) -> NavData {
         let (row, col) = grid.cell(stone.x - STONE_M, stone.z - STONE_M).unwrap();
         for (row, col) in (row..row + 10).flat_map(|r| (col..col + 10).map(move |c| (r, c))) {
             let (x, z) = grid.centre(row, col);
-            if inside(*stone, point([x, z])) {
+            if off(*stone, point([x, z])) < STONE_M {
                 let bit = row * grid.w + col;
                 bits[bit / 8] &= !(0x80 >> (bit % 8));
             }
@@ -181,6 +184,7 @@ fn a_save_from_before_a_bake_goes_on_where_stones_have_come_since() {
         .map(|(id, who)| (id.clone(), who.position_m()))
         .find(|&(_, at)| {
             today.on_layer(at).is_none()
+                && !cathedral_sim::nav::in_the_nave(at.x, at.z)
                 && today.segment_walkable_exact(at, at)
                 && [across, off].iter().all(|stone| at.distance(*stone) > 40.0)
         })
@@ -273,6 +277,8 @@ fn a_save_from_before_a_bake_goes_on_where_stones_have_come_since() {
     // They go on, and nobody goes through a stone.
     c.step_seconds = WALK_STEP;
     let mut settled = BTreeSet::new();
+    let mut trotted: f64 = 0.0;
+    let sat = c.engine.world().dogs[walker].position_m;
     for _ in 0..900 {
         c.step(Vec::new());
         let world = c.engine.world();
@@ -285,8 +291,9 @@ fn a_save_from_before_a_bake_goes_on_where_stones_have_come_since() {
         let cast = cast.map(|(id, who)| (id.as_str(), who.position_m()));
         let within = cast
             .chain(dogs)
-            .find(|&(_, at)| stones.iter().any(|stone| inside(*stone, at)));
+            .find(|&(_, at)| stones.iter().any(|stone| off(*stone, at) < SHUT_M));
         assert_eq!(within, None);
+        trotted = trotted.max(world.dogs[walker].position_m.distance(sat));
         let residents = [left, moved, &lingerer].into_iter();
         settled.extend(residents.filter(|id| spot_of(&c, id).is_some()).cloned());
     }
@@ -295,4 +302,5 @@ fn a_save_from_before_a_bake_goes_on_where_stones_have_come_since() {
         3,
         "all three are at a spot again: {settled:?}"
     );
+    assert!(trotted > 3.0, "the dog sits before the stone");
 }

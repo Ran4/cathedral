@@ -6,7 +6,8 @@
 //! where somebody stands in the stone itself, and what the save counts by the rows of the bake.
 use super::*;
 
-/// Nobody is moved farther than this. A new solid is a few metres broad.
+/// Nobody is put beside a stone farther off than this. A new solid is a few metres broad. Whoever
+/// has no way to the streets from there begins at home.
 const ASIDE_M: f64 = 20.0;
 
 impl Round {

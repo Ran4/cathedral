@@ -521,7 +521,7 @@ impl Dog {
             }
             self.epoch = self.epoch.wrapping_add(1);
             let Some(path) = drift_path(nav, self) else {
-                // Every try landed on stone — sit a little and try again.
+                // Nowhere to go — sit a little and try again.
                 self.rest_s = 4.0;
                 return;
             };
@@ -604,7 +604,8 @@ const LONGEST_DRIFT: f64 = 2.5;
 /// graph, the exact target appended as the final off-graph stride (the
 /// `route_path_to_point` idea without the lane offset — dogs hold no lane) —
 /// but only when the bitset vouches for the whole stride, not just its ends.
-/// `None` when a few tries all land on stone.
+/// `None` when a few tries all land on stone, or when the way to the place that
+/// was found is shut and there is no short one round.
 fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
     let target = (0..6).find_map(|attempt| {
         let angle = dog_hash01("dog_wander_angle", &dog.id, dog.epoch ^ (attempt as u64))
@@ -629,10 +630,13 @@ fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
     // Between the terraces the nearest node can be on the other side of a wall, and
     // what lies near can be a long way round. The level city keeps the walks that its
     // dogs have always had.
-    if nav.is_terraced() {
+    let way_round = || -> Option<Vec<Vec3>> {
         let way = nav.connected_route(dog.position_m, target, 0.0)?;
         let near = way.length_m <= LONGEST_DRIFT * dog.leash_m;
-        return near.then(|| way.points.into_iter().skip(1).collect());
+        near.then(|| way.points.into_iter().skip(1).collect())
+    };
+    if nav.is_terraced() {
+        return way_round();
     }
 
     let mut path: Vec<Vec3> = nav
@@ -660,11 +664,12 @@ fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
             path.push(target);
         }
     }
-    // The way to the nearest node is a straight line as well. Something may have been put on it
-    // since the dog had its place there.
+    // The way to the nearest node is a straight line as well, and something can stand on it.
     let starts = std::iter::once(&dog.position_m).chain(&path);
-    let clear = starts.zip(&path).all(|(a, b)| nav.segment_walkable(*a, *b));
-    (clear && !path.is_empty()).then_some(path)
+    if !starts.zip(&path).all(|(a, b)| nav.segment_walkable(*a, *b)) {
+        return way_round();
+    }
+    (!path.is_empty()).then_some(path)
 }
 
 fn planar_close(a: Vec3, b: Vec3) -> bool {

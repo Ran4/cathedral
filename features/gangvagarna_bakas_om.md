@@ -96,7 +96,7 @@ sekunder. Vägarna behöver alltså inte läggas om, som det stod här förut. L
 | Krav | Så löst | Prov och motfall |
 |---|---|---|
 | En sparning från före bakningen laddar | De två avtrycken släpps in, inga andra | Ett okänt avtryck nekas |
-| Ingen går genom något som har kommit till | Folk stannar redan. Hundarna gjorde det inte: en hund vars väg är stängd väljer en ny, och i den platta staden prövas nu hela hundens väg och inte bara sista biten | I sex minuter är ingen i en sten. Motfall: hundens sparade väg går tvärs över stenen |
+| Ingen går genom något som har kommit till | Folk stannar redan. Hundarna gjorde det inte: en hund vars väg är stängd väljer en ny, och i den platta staden prövas nu hela hundens väg, inte bara sista biten, och är den stängd går hunden runt | I sex minuter är ingen i en sten. Motfall: hundens sparade väg går tvärs över stenen |
 | Ingen står fast | Den som står i en ny sten ställs bredvid, där gatorna går att nå. Det gäller också barn, vagnarnas folk och extra invånare | En person med arbete, ett barn och en invånare i varsin sten, eller i samma. De står bredvid, inte i varandra, och ingen annan har flyttats. Motfall: punkterna är stängda |
 | En sparning med extra invånare laddar | De hittar sina platser efter namn. Den vars plats är borta får en annan i samma kvarter, eller den närmaste lediga | 150 invånare, raderna omkastade, ett kvarter och en plats borta. Motfall: samma sparning läst efter rad ger andra platser |
 
