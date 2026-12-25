@@ -5,6 +5,7 @@
 //! sites, fixtures, storey counts, materials, and stable IDs instead of
 //! inventing a second procedural grid here.
 
+mod afar;
 mod alder;
 pub(crate) mod bell_square;
 mod bellfoot_light;
@@ -90,6 +91,7 @@ pub(crate) use tests::{built_collision_world, built_terraces};
 use std::{
     collections::{BTreeMap, HashMap},
     f32::consts::{FRAC_1_SQRT_2, PI, SQRT_2},
+    ops::Range,
 };
 
 use bevy::{
@@ -199,6 +201,7 @@ impl Plugin for CityPlugin {
                         .chain(),
                 ),
             );
+        afar::install(app);
         bellfoot_light::install(app);
         bread_awning::install(app);
         bread_board::install(app);
@@ -347,6 +350,8 @@ struct MeshData {
     uvs_b: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
+    /// The triangles that are too small to be seen from far away, by number and in order.
+    fine: Vec<Range<u32>>,
     /// Multiplied into every vertex written while it is set — the per-building
     /// tint jitter and grime bands ride this brush into the batched mesh.
     brush: [f32; 4],
@@ -361,6 +366,7 @@ impl Default for MeshData {
             uvs_b: Vec::new(),
             colors: Vec::new(),
             indices: Vec::new(),
+            fine: Vec::new(),
             brush: [1.0; 4],
         }
     }
@@ -380,6 +386,67 @@ impl MeshData {
 
     fn reset_brush(&mut self) {
         self.brush = [1.0; 4];
+    }
+
+    fn triangles(&self) -> u32 {
+        self.indices.len() as u32 / 3
+    }
+
+    /// Draws something that nobody can see from far away. There the mesh is without it
+    /// ([`afar::Shape`]).
+    fn finely(&mut self, draw: impl FnOnce(&mut Self)) {
+        let first = self.triangles();
+        draw(self);
+        // It is left out whole, whatever of it was so already.
+        self.fine.retain(|range| range.start < first);
+        if let Some(last) = self.fine.last_mut() {
+            last.end = last.end.min(first);
+        }
+        self.leave_out(first..self.triangles());
+    }
+
+    /// These come after all that are left out already.
+    fn leave_out(&mut self, triangles: Range<u32>) {
+        match self.fine.last_mut() {
+            Some(last) if last.end == triangles.start => last.end = triangles.end,
+            _ if triangles.is_empty() => {}
+            _ => self.fine.push(triangles),
+        }
+    }
+
+    /// The mesh as it is seen from far away. None if nothing of it is left out.
+    fn from_afar(&self) -> Option<Self> {
+        if self.fine.is_empty() {
+            return None;
+        }
+        let mut far = Self::default();
+        let mut known = HashMap::new();
+        let mut first = 0;
+        let end = self.triangles();
+        for left_out in self.fine.iter().chain([&(end..end)]) {
+            for &corner in &self.indices[3 * first as usize..3 * left_out.start as usize] {
+                far.copy_corner(self, corner, &mut known);
+            }
+            first = left_out.end;
+        }
+        Some(far)
+    }
+
+    /// Goes on with a corner of another mesh. `known` has the number here of each that was copied.
+    fn copy_corner(&mut self, from: &Self, corner: u32, known: &mut HashMap<u32, u32>) {
+        let mapped = *known.entry(corner).or_insert_with(|| {
+            let next = self.positions.len() as u32;
+            let source = corner as usize;
+            self.positions.push(from.positions[source]);
+            self.normals.push(from.normals[source]);
+            self.uvs.push(from.uvs[source]);
+            if let Some(uv) = from.uvs_b.get(source) {
+                self.uvs_b.push(*uv);
+            }
+            self.colors.push(from.colors[source]);
+            next
+        });
+        self.indices.push(mapped);
     }
 
     fn vertex(&mut self, position: Vec3, normal: Vec3, uv: Vec2) -> u32 {
@@ -2913,27 +2980,35 @@ fn add_face_member(
         [start - w + d, end - w + d, end + w + d, start + w + d],
         normal,
     );
-    face(
-        mesh,
-        [start - w - d, end - w - d, end - w + d, start - w + d],
-        -across,
-    );
-    face(
-        mesh,
-        [start + w + d, end + w + d, end + w - d, start + w - d],
-        across,
-    );
-    if ends {
+    let sides = |mesh: &mut MeshData| {
         face(
             mesh,
-            [start - w - d, start - w + d, start + w + d, start + w - d],
-            -axis,
+            [start - w - d, end - w - d, end - w + d, start - w + d],
+            -across,
         );
         face(
             mesh,
-            [end - w - d, end + w - d, end + w + d, end - w + d],
-            axis,
+            [start + w + d, end + w + d, end + w - d, start + w - d],
+            across,
         );
+        if ends {
+            face(
+                mesh,
+                [start - w - d, start - w + d, start + w + d, start + w - d],
+                -axis,
+            );
+            face(
+                mesh,
+                [end - w - d, end + w - d, end + w + d, end - w + d],
+                axis,
+            );
+        }
+    };
+    // From far away the timber of a frame is as good as painted on the wall.
+    if proud <= PLATE_OUT {
+        mesh.finely(sides);
+    } else {
+        sides(mesh);
     }
 }
 
@@ -3287,39 +3362,47 @@ fn add_window_module(
     );
 
     // Mullion cross on the glass plane.
-    let mullion_center = wall_point - normal2 * (OPENING_DEPTH - 0.03);
-    add_facade_panel(
-        frames,
-        mullion_center,
-        center_y,
-        direction,
-        normal,
-        0.055,
-        height - 0.08,
-    );
-    add_facade_panel(
-        frames,
-        mullion_center,
-        center_y,
-        direction,
-        normal,
-        width - 0.08,
-        0.055,
-    );
+    frames.finely(|frames| {
+        let mullion_center = wall_point - normal2 * (OPENING_DEPTH - 0.03);
+        for [width, height] in [[0.055, height - 0.08], [width - 0.08, 0.055]] {
+            add_facade_panel(
+                frames,
+                mullion_center,
+                center_y,
+                direction,
+                normal,
+                width,
+                height,
+            );
+        }
+    });
 
     // Sill: a slab proud of the wall below the opening; lintel above.
-    add_oriented_box(
+    add_moulding(
         frames,
         Vec3::new(wall_point.x, center_y - height * 0.5 - 0.04, wall_point.y) + normal * 0.05,
         Vec3::new(width * 0.5 + 0.08, 0.045, 0.09),
         direction,
+        normal,
     );
-    add_oriented_box(
+    add_moulding(
         frames,
         Vec3::new(wall_point.x, center_y + height * 0.5 + 0.05, wall_point.y) + normal * 0.03,
         Vec3::new(width * 0.5 + 0.06, 0.055, 0.07),
         direction,
+        normal,
     );
+}
+
+/// A box on a wall, of which one sees nothing but the front from far away.
+fn add_moulding(mesh: &mut MeshData, center: Vec3, half: Vec3, along: Vec2, out: Vec3) {
+    let first = mesh.triangles();
+    add_oriented_box(mesh, center, half, along);
+    // Its faces come two by two: the ends, the front and the back, the top and the underside.
+    let front = 2 + u32::from(along.perp().dot(out.xz()) < 0.0);
+    let front = first + 2 * front;
+    mesh.leave_out(first..front);
+    mesh.leave_out(front + 2..mesh.triangles());
 }
 
 /// The room behind a window: how much wider it is on each side, how far its floor is below the
@@ -3600,25 +3683,14 @@ fn add_reveal(
             ],
         );
     }
-    // Head return faces down; sill return faces up.
-    let head_a = center - half_w + half_h;
-    let head_b = center + half_w + half_h;
-    frames.facing_quad(
-        [head_a, head_b, head_b + inward, head_a + inward],
-        Vec3::NEG_Y,
-        [
-            Vec2::ZERO,
-            Vec2::new(width / 7.0, 0.0),
-            Vec2::new(width / 7.0, depth / 7.0),
-            Vec2::new(0.0, depth / 7.0),
-        ],
-    );
-    if !skip_bottom {
-        let foot_a = center - half_w - half_h;
-        let foot_b = center + half_w - half_h;
+    // Head return faces down; sill return faces up. From far away one sees past the edge of the
+    // hole only from the side, along the street, and there the returns above keep the house shut.
+    frames.finely(|frames| {
+        let head_a = center - half_w + half_h;
+        let head_b = center + half_w + half_h;
         frames.facing_quad(
-            [foot_a, foot_b, foot_b + inward, foot_a + inward],
-            Vec3::Y,
+            [head_a, head_b, head_b + inward, head_a + inward],
+            Vec3::NEG_Y,
             [
                 Vec2::ZERO,
                 Vec2::new(width / 7.0, 0.0),
@@ -3626,7 +3698,21 @@ fn add_reveal(
                 Vec2::new(0.0, depth / 7.0),
             ],
         );
-    }
+        if !skip_bottom {
+            let foot_a = center - half_w - half_h;
+            let foot_b = center + half_w - half_h;
+            frames.facing_quad(
+                [foot_a, foot_b, foot_b + inward, foot_a + inward],
+                Vec3::Y,
+                [
+                    Vec2::ZERO,
+                    Vec2::new(width / 7.0, 0.0),
+                    Vec2::new(width / 7.0, depth / 7.0),
+                    Vec2::new(0.0, depth / 7.0),
+                ],
+            );
+        }
+    });
 }
 
 fn add_facade_panel(
@@ -8781,6 +8867,7 @@ fn spawn_batch<M: Material>(
             ));
             fade = Some(VisibilityRange::abrupt(0.0, gator::FAR_M));
         }
+        let from_afar = tile.from_afar().map(|far| afar::Shape::of(far, meshes));
         let mut entity = commands.spawn((
             Name::new(format!("{name} [{tile_x},{tile_z}]")),
             Mesh3d(meshes.add(tile.into_mesh())),
@@ -8789,6 +8876,9 @@ fn spawn_batch<M: Material>(
         ));
         if let Some(fade) = fade.clone() {
             entity.insert(fade);
+        }
+        if let Some(from_afar) = from_afar {
+            entity.insert(from_afar);
         }
         if no_shadow {
             entity.insert(NotShadowCaster);
@@ -8801,7 +8891,9 @@ fn spawn_batch<M: Material>(
 /// so this duplicates nothing in practice.
 fn split_batch_into_tiles(data: MeshData, tile_m: f32) -> Vec<(i32, i32, MeshData)> {
     let mut tiles: BTreeMap<(i32, i32), (MeshData, HashMap<u32, u32>)> = BTreeMap::new();
-    for triangle in data.indices.chunks_exact(3) {
+    let mut fine = data.fine.iter().peekable();
+    for (number, triangle) in (0..).zip(data.indices.chunks_exact(3)) {
+        while fine.next_if(|range| range.end <= number).is_some() {}
         let centroid = triangle
             .iter()
             .map(|&index| Vec3::from_array(data.positions[index as usize]))
@@ -8812,20 +8904,12 @@ fn split_batch_into_tiles(data: MeshData, tile_m: f32) -> Vec<(i32, i32, MeshDat
             (centroid.z / tile_m).floor() as i32,
         );
         let (tile, remap) = tiles.entry(key).or_default();
-        for &index in triangle {
-            let mapped = *remap.entry(index).or_insert_with(|| {
-                let next = tile.positions.len() as u32;
-                let source = index as usize;
-                tile.positions.push(data.positions[source]);
-                tile.normals.push(data.normals[source]);
-                tile.uvs.push(data.uvs[source]);
-                if let Some(uv) = data.uvs_b.get(source) {
-                    tile.uvs_b.push(*uv);
-                }
-                tile.colors.push(data.colors[source]);
-                next
-            });
-            tile.indices.push(mapped);
+        let own = tile.triangles();
+        for &corner in triangle {
+            tile.copy_corner(&data, corner, remap);
+        }
+        if fine.peek().is_some_and(|range| range.contains(&number)) {
+            tile.leave_out(own..own + 1);
         }
     }
     tiles

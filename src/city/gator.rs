@@ -541,9 +541,9 @@ fn along_the_grain(timber: &mut MeshData, from: usize) {
 // ------------------------------------------------------------------ the materials
 
 /// A standard surface with `street_ground.wgsl` over it.
-type Ground = Over<GroundExtension>;
+pub(super) type Ground = Over<GroundExtension>;
 /// A standard surface with `walls.wgsl` over it.
-type Walls = Over<WallExtension>;
+pub(super) type Walls = Over<WallExtension>;
 
 /// So many kinds of ground are there. They differ in numbers alone, so that one material does for
 /// all, and the [`MeshTag`] of a mesh says which of them it is.
@@ -948,6 +948,14 @@ fn numbers(assets: &AssetServer, path: &'static str, repeats: bool) -> Handle<Im
         .load(path)
 }
 
+/// Lays the streets of a city that a test has built, as the game does.
+#[cfg(test)]
+pub(super) fn lay_in(app: &mut App) {
+    app.init_asset::<Ground>()
+        .init_asset::<Walls>()
+        .add_systems(PostStartup, lay);
+}
+
 /// Give everything that the city laid with its stones and its earth, and the walls of its
 /// houses, the materials that are seen.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1108,6 +1116,14 @@ fn lay(
     });
 }
 
+/// What a thing would have been laid in the materials of, had it not been left as it was
+/// (`leave_plain`).
+#[derive(Component)]
+pub(super) enum LeftPlain {
+    Ground,
+    Walls,
+}
+
 /// Instead of [`lay`] for a run that measures (`OwnKinds`): everything keeps the material that it
 /// was built in, and only the shapes are made ready as there.
 #[allow(clippy::type_complexity)]
@@ -1142,6 +1158,10 @@ fn leave_plain(
             },
         };
         plain += 1;
+        commands.entity(thing).insert(match part {
+            Part::Ground(_) => LeftPlain::Ground,
+            Part::House(_) => LeftPlain::Walls,
+        });
         if let Some(own) = shape.and_then(|shape| shapes.make_ready(shape, part, &ground)) {
             commands.entity(thing).insert(own);
         }
