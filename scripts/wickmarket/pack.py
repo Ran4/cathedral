@@ -200,9 +200,20 @@ def write(out, meshes, solids, lights, flues, groups):
     print("packed", out.stat().st_size, "bytes,", len(meshes), "meshes")
 
 
+def turn(a):
+    """Let every face look the way that its corners are lit from. A few small ones in the gate look into it. Each keeps
+    its first corner, by which the faces of one piece know each other."""
+    q, i = a["p"].astype(float), a["i"]
+    out = np.cross(q[i[:, 1]] - q[i[:, 0]], q[i[:, 2]] - q[i[:, 0]])
+    away = (out * a["n"][i].sum(1)).sum(1) < 0
+    i[away] = i[away][:, (0, 2, 1)]
+
+
 def make(simple):
     """All of the square with its shade, the wares in one form or the other."""
     meshes, *_ = form.build(simple=simple)
+    for a in meshes.values():
+        turn(a)
     leave_out_unseen(meshes)
     for name in wares.SOFT:
         wares.soften(meshes[name])
