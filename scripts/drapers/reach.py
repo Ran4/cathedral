@@ -6,6 +6,7 @@ own floor, and out from the wall that the plan has. `d` is less than nothing in 
 import json
 import os
 import sys
+from functools import cached_property
 from math import atan2, degrees
 from pathlib import Path
 
@@ -33,6 +34,10 @@ def ground(x, z):
     i, j = u.astype(int), v.astype(int)
     a, b = u - i, v - j
     return (h[i, j] * (1 - a) + h[i + 1, j] * a) * (1 - b) + (h[i, j + 1] * (1 - a) + h[i + 1, j + 1] * a) * b
+
+
+# How far in each hall is open.
+ROOM = {1: -6.4, 2: -5.0, 3: -3.0, 4: -5.0, 5: -3.0, 6: -4.4}
 
 
 class Hall:
@@ -65,8 +70,37 @@ class Hall:
         return q @ self.u, q @ self.out
 
     def rise(self, p):
-        """How high the ground is there over the floor of the house, in the city that climbs."""
+        """How high the ground is there over the floor of the house, in the city that climbs. Within the old wall
+        it is that of the new floor."""
+        s, d = self.sd(p)
+        if 0 < s < self.L and d < 0:
+            u, v = s / self.L * (self.floor.shape[0] - 1), min(1.0, d / ROOM[self.n]) * (self.floor.shape[1] - 1)
+            i, j = int(min(u, self.floor.shape[0] - 1.001)), int(min(v, self.floor.shape[1] - 1.001))
+            a, b, f = u - i, v - j, self.floor
+            return float((f[i, j] * (1 - a) + f[i + 1, j] * a) * (1 - b) + (f[i, j + 1] * (1 - a) + f[i + 1, j + 1] * a) * b)
         return float(ground(p[0] + self.place[0], p[2] + self.place[1])) - self.lift
+
+    @cached_property
+    def floor(self):
+        """The floor within the old wall, by how far along the hall and how far in. Nobody saw the ground there
+        when the house was whole, and it has steps. This is smooth, and meets the street along the open sides."""
+        n, m = round(self.L / 0.25) + 1, round(-ROOM[self.n] / 0.25) + 1
+        s, d = np.meshgrid(np.linspace(0, self.L, n), np.linspace(0, ROOM[self.n], m), indexing="ij")
+        at = self.ring[0] + s[..., None] * self.u + d[..., None] * self.out
+        # A hand outside of the wall, where the street is.
+        at = np.where((d == 0)[..., None], at + 0.02 * self.out, at)
+        f = ground(at[..., 0], at[..., 1]) - self.lift
+        ends = f[[0, -1]].copy()
+        # A step at an end is taken out as well: from the corner in, no steeper than one in twelve.
+        for row in ends:
+            for j in range(1, m):
+                row[j] = np.clip(row[j], row[j - 1] - 0.02, row[j - 1] + 0.02)
+        f[[0, -1]] = ends
+        f[1:-1, 1:] = f[1:-1, :1]
+        for _ in range(6000):
+            f[1:-1, 1:-1] += 0.9 * ((f[2:, 1:-1] + f[:-2, 1:-1] + f[1:-1, 2:] + f[1:-1, :-2]) / 4 - f[1:-1, 1:-1])
+            f[1:-1, -1] = f[1:-1, -2]
+        return f
 
 
 HALLS = {n: Hall(n) for n in range(1, 7)}

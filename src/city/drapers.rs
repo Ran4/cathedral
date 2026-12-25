@@ -44,8 +44,6 @@ pub(super) struct Place {
     corner: Vec2,
     along: Vec2,
     long: f32,
-    /// Where it is open within the old wall: from and to along it, and from and to out from it.
-    pub room: [[f32; 4]; 1],
     roof: Option<Roof>,
 }
 
@@ -55,7 +53,6 @@ pub(super) const HALLS: [Place; 6] = [
         corner: vec2(22.8576, 256.4925),
         along: vec2(0.829_038, -0.559_193),
         long: 24.0,
-        room: [[0.0, -6.4, 24.0, 0.0]],
         roof: Some(Roof {
             near: -6.4,
             far: 0.0,
@@ -69,7 +66,6 @@ pub(super) const HALLS: [Place; 6] = [
         corner: vec2(50.4366, 248.0073),
         along: vec2(0.788_011, -0.615_661),
         long: 27.0,
-        room: [[0.55, -5.0, 26.45, 0.0]],
         roof: None,
     },
     Place {
@@ -77,7 +73,6 @@ pub(super) const HALLS: [Place; 6] = [
         corner: vec2(80.1856, 237.1471),
         along: vec2(0.754_71, -0.656_059),
         long: 28.0,
-        room: [[0.0, -3.0, 28.0, 0.0]],
         roof: Some(Roof {
             near: -3.0,
             far: 3.4,
@@ -91,7 +86,6 @@ pub(super) const HALLS: [Place; 6] = [
         corner: vec2(109.8714, 223.7572),
         along: vec2(0.743_145, -0.669_131),
         long: 29.0,
-        room: [[0.0, -5.0, 29.0, 0.0]],
         roof: None,
     },
     Place {
@@ -99,7 +93,6 @@ pub(super) const HALLS: [Place; 6] = [
         corner: vec2(138.474, 206.2787),
         along: vec2(0.777_146, -0.629_32),
         long: 27.0,
-        room: [[0.0, -3.0, 27.0, 0.0]],
         roof: Some(Roof {
             near: -3.0,
             far: 4.6,
@@ -113,7 +106,6 @@ pub(super) const HALLS: [Place; 6] = [
         corner: vec2(162.2721, 186.2129),
         along: vec2(0.829_038, -0.559_193),
         long: 23.0,
-        room: [[0.0, -4.4, 23.0, 0.0]],
         roof: Some(Roof {
             near: -4.4,
             far: 2.4,
@@ -131,6 +123,7 @@ impl Place {
         vec2(from.dot(self.along), from.dot(self.out()))
     }
 
+    #[cfg(test)]
     fn at(&self, along: f32, out: f32) -> Vec2 {
         self.corner + self.along * along + self.out() * out
     }
@@ -148,9 +141,17 @@ const PLAIN: [&str; 8] = [
 const FAR_M: Range<f32> = 60.0..68.0;
 /// The wares and the small ironwork are gone before that.
 const WARES_M: Range<f32> = 46.0..52.0;
-/// The most of a side of one stone slab under the open floors. The streets of the city that
-/// climbs end at the walls of its houses.
-const SLAB_M: f32 = 1.0;
+/// Where each hall is open within the old wall: from and to along it, and from and to out from
+/// it, as [x0, z0, x1, z1] of a box.
+#[cfg(test)]
+pub(super) const ROOMS: [[[f32; 4]; 1]; 6] = [
+    [[0.0, -6.4, 24.0, 0.0]],
+    [[0.55, -5.0, 26.45, 0.0]],
+    [[0.0, -3.0, 28.0, 0.0]],
+    [[0.0, -5.0, 29.0, 0.0]],
+    [[0.0, -3.0, 27.0, 0.0]],
+    [[0.0, -4.4, 23.0, 0.0]],
+];
 
 /// The walls and the roofs of these houses are not the city's.
 pub(super) fn carves(house: &str) -> bool {
@@ -179,6 +180,11 @@ pub(super) fn stand(world: &mut CollisionWorld, house: &str, trial: Option<&View
     let hall = hall.expect("a cloth hall");
     let floor = trial.map_or(0.0, |view| view.town_lift(house));
     for solid in &hall.solids {
+        // The stone under the floors. The streets of the city that climbs end at the walls of
+        // its houses, and the level one is level everywhere.
+        if trial.is_none() && solid.high <= 0.0 {
+            continue;
+        }
         let ring = solid.ring.iter();
         let ring: Vec<_> = ring
             .map(|&[x, z]| [hall.place.x + x, hall.place.y + z])
@@ -186,32 +192,6 @@ pub(super) fn stand(world: &mut CollisionWorld, house: &str, trial: Option<&View
         let up = trial.map_or(0.0, |_| floor + solid.rise);
         world.add_convex_prism(&ring, solid.low + up, solid.high + up);
     }
-    let place = HALLS.iter().find(|hall| hall.house == house);
-    if let (Some(view), Some(place)) = (trial, place) {
-        for (ring, top) in slabs(place, &|at| view.ground(at)) {
-            world.add_convex_prism(&ring, top - 1.0, top);
-        }
-    }
-}
-
-/// The floor within the old wall, in slabs that follow the ground, each with its top.
-fn slabs(hall: &Place, ground: &dyn Fn(Vec2) -> f32) -> Vec<([[f32; 2]; 4], f32)> {
-    let mut slabs = Vec::new();
-    for [x0, y0, x1, y1] in hall.room {
-        let (low, size) = (vec2(x0, y0), vec2(x1 - x0, y1 - y0));
-        let count = (size / SLAB_M).ceil();
-        let side = size / count;
-        for i in 0..count.x as u32 {
-            for j in 0..count.y as u32 {
-                let from = low + side * vec2(i as f32, j as f32);
-                let spot = |x: f32, y: f32| hall.at(from.x + side.x * x, from.y + side.y * y);
-                let ring = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-                let ring = ring.map(|(x, y)| spot(x, y).to_array());
-                slabs.push((ring, ground(spot(0.5, 0.5))));
-            }
-        }
-    }
-    slabs
 }
 
 /// The hearths of the counting rooms, for the smoke. The house that they are counted with is

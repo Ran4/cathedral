@@ -53,6 +53,11 @@ def floor(k, h, s, d, step=1.4, tone=1.0):
             for c, e in zip(dd, dd[1:]):
                 q = [(c, a), (e, a), (e, b), (c, b)]
                 m.face([g.at(x, 0.03, z) for x, z in q], UP, [(z / FLAGS[0] + 0.21 * h.n, 1 + (x - d[1]) / FLAGS[1]) for x, z in q])
+        # Stone under them within the old wall, for the streets of the city that climbs end there.
+        ss, dd = [np.linspace(a, b, int(np.ceil((b - a) / 1.0)) + 1) for a, b in ((max(s[0], 0.0), min(s[1], h.L)), (d[0], min(d[1], 0.0)))]
+        for a, b in zip(ss, ss[1:]):
+            for c, e in zip(dd, dd[1:]):
+                k.solid(g, (c, e), (a, b), (-1.0, 0.0))
 
 
 def kerb(k, h, s, d, wide=0.34, gaps=()):

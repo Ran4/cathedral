@@ -7,8 +7,9 @@
 //! export writes it whole. Everywhere else the city must still be what was baked, to the bit.
 
 use super::{
-    Building, CollisionWorld, add_footprint_colliders, building_verticals, drapers::HALLS, plan,
-    point_in_polygon, segment_distance_squared,
+    Building, CollisionWorld, add_footprint_colliders, building_verticals,
+    drapers::{HALLS, ROOMS},
+    plan, point_in_polygon, segment_distance_squared,
 };
 use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
 use bevy::prelude::*;
@@ -28,7 +29,7 @@ macro_rules! hall {
     ($k:literal) => {
         Carved {
             house: HALLS[$k].house,
-            free: &HALLS[$k].room,
+            free: &ROOMS[$k],
             by: Some(|at| HALLS[$k].of(at)),
         }
     };

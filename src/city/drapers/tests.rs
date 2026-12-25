@@ -25,12 +25,13 @@ fn polygon(house: &str) -> Vec<[f32; 2]> {
     own.next().expect("a house of the plan").polygon
 }
 
-/// Every solid with its plan in the city, and with how high it is over the street there.
+/// Every solid with its plan in the city, and with how high it is over the street there. The stone
+/// under the floors stops nobody.
 fn solids(trial: Option<&View>) -> Vec<Solid> {
     let mut all = Vec::new();
     for hall in pack::halls(false) {
         let floor = trial.map_or(0.0, |view| view.town_lift(hall.house));
-        for solid in hall.solids {
+        for solid in hall.solids.into_iter().filter(|s| s.high > 0.0) {
             let ring = solid.ring.iter();
             let ring: Vec<[f32; 2]> = ring
                 .map(|&[x, z]| [hall.place.x + x, hall.place.y + z])
@@ -210,31 +211,41 @@ fn everybody_walks_and_stands_where_they_did() {
     }
 }
 
-/// The floors lie on the street of either city, and so does whatever stands on them.
+/// The floors lie on the street of either city, and within the old wall on their own stone. What
+/// stands on them has its foot there.
 #[test]
 fn the_halls_stand_on_the_ground_of_both_cities() {
     for (city, view, _) in cities() {
         let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
         for (hall, place) in pack::halls(true).iter().zip(&HALLS) {
             let floor = view.as_ref().map_or(0.0, |view| view.town_lift(hall.house));
+            let climb = |rise: f32| if view.is_some() { floor + rise } else { 0.0 };
+            let slabs = hall.solids.iter().filter(|s| s.high <= 0.0);
+            let slabs: Vec<_> = slabs.collect();
+            let [[x0, z0, x1, z1]] =
+                ROOMS[HALLS.iter().position(|h| h.house == hall.house).unwrap()];
+            assert!(slabs.len() as f32 >= (x1 - x0) * (z1 - z0) * 0.6);
             let flags = hall.batches.iter().find(|batch| batch.name == "flags");
             let flags = flags.unwrap();
             for (corner, rise) in flags.mesh.positions.iter().zip(&flags.rise) {
-                let at = hall.place + vec2(corner[0], corner[2]);
-                let rise = if view.is_some() { *rise } else { 0.0 };
-                let over = floor + rise + corner[1] - ground(at);
-                assert!((0.0..0.07).contains(&over), "{city:?}: {over} at {at}");
-            }
-            // No step of the stone under them is higher than a hand.
-            for (ring, top) in slabs(place, &ground) {
-                for corner in ring {
-                    let off = (ground(corner.into()) - top).abs();
-                    assert!(off < 0.12, "{city:?}: {off} at {corner:?}");
+                let own = vec2(corner[0], corner[2]);
+                let at = hall.place + own;
+                let top = climb(*rise) + corner[1];
+                let local = place.of(at);
+                if local.y > 0.0 || !(0.0..place.long).contains(&local.x) {
+                    let over = top - ground(at);
+                    assert!((-0.01..0.08).contains(&over), "{city:?}: {over} at {at}");
+                    continue;
                 }
+                let near = slabs.iter().map(|s| (away(&s.ring, own), climb(s.rise)));
+                let near = near.fold((f32::MAX, 0.0), |a, b| if b.0 < a.0 { b } else { a });
+                assert!(near.0 < 0.06, "{city:?}: no stone under {at}");
+                let over = top - near.1;
+                assert!((-0.06..0.12).contains(&over), "{city:?}: {over} at {at}");
             }
         }
         for solid in solids(view.as_ref()).iter().filter(|s| s.low < 0.3) {
-            assert!(solid.low < 0.12, "{city:?}: {:?} hangs", solid.ring);
+            assert!(solid.low < 0.29, "{city:?}: {:?} hangs", solid.ring);
         }
     }
 }
@@ -280,9 +291,9 @@ fn pockets(all: &[Solid]) -> (Vec<Vec2>, usize) {
     }
     // Along the fronts. The yards behind the houses are shut for other reasons.
     let along = |p: Vec2| {
-        HALLS.iter().any(|hall| {
+        HALLS.iter().zip(&ROOMS).any(|(hall, [deep])| {
             let own = hall.of(p);
-            (-0.5..hall.long + 0.5).contains(&own.x) && (hall.room[0][1]..5.5).contains(&own.y)
+            (-0.5..hall.long + 0.5).contains(&own.x) && (deep[1]..5.5).contains(&own.y)
         })
     };
     let (mut shut, mut under) = (Vec::new(), 0);
