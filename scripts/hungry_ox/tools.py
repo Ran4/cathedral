@@ -4,6 +4,7 @@ Metres, Y up. `HOUSE` stands at the first corner of the plan: X runs along the f
 to 20, and Z into the house, from 0 to 28. Y is 0 on its floor.
 """
 import sys
+from contextlib import contextmanager
 from math import cos, pi, sin
 from pathlib import Path
 
@@ -94,6 +95,51 @@ class Inn(Works):
                             m.c.append(light if s == 1 else vec(0, 0, 0))
                         m.i += [(first, first + 1, first + 2), (first, first + 2, first + 3)]
                 old = new
+
+    @contextmanager
+    def undone(self):
+        """What is drawn in here is taken away again. It has asked for its random numbers, so when a thing gets another
+        form all that comes after it stays as it was."""
+        was = {name: (len(m.p), len(m.i), m.brush, m.shift) for name, m in self.batches.items()}
+        yield
+        for name, (corner, face, brush, shift) in was.items():
+            m = self.batches[name]
+            for them in (m.p, m.n, m.uv, m.c):
+                del them[corner:]
+            del m.i[face:]
+            m.brush, m.shift = brush, shift
+
+    def knee(self, a, b, base, wide=0.17, high=0.2, bow=0.16, up=UP, parts=3, n=5):
+        """A strut that grew crooked, in one piece. Its ends go into the post and into what it bears, so they do not
+        show. Below, where one sees it from, its edges are broken."""
+        m = self.oak
+        with self.undone():
+            super().knee(a, b, base, wide, high, bow, up, parts)
+            brush, shift = m.brush, m.shift
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        way = b - a
+        across = unit(np.cross(way, UP))
+        side = unit(np.cross(across, way))
+        ts = np.linspace(0, 1, n + 1)
+        along = [unit(way - side * bow * 4 * (1 - 2 * t)) for t in ts]
+        middle = [a + way * t - side * bow * 4 * t * (1 - t) for t in ts]
+        middle[0], middle[-1] = middle[0] - along[0] * high * 0.55, middle[-1] + along[-1] * high * 0.55
+        run = np.concatenate([[0], np.cumsum([np.linalg.norm(q - p) for p, q in zip(middle, middle[1:])])])
+        w, h, c = wide / 2, high / 2, 0.018
+        ring = [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h), (-w, h), (-w, -h + c)]
+        ways = [(0, -1), (0.7, -0.7), (1, 0), (0, 1), (-1, 0), (-0.7, -0.7)]
+        at = lambda e, k: middle[k] + across * e[0] + np.cross(across, along[k]) * e[1]
+        old = m.brush, m.shift
+        m.brush, m.shift = brush, shift
+        edge = 0.0
+        for j, (x, y) in enumerate(ways):
+            p, q = ring[j], ring[(j + 1) % len(ring)]
+            broad = float(np.hypot(q[0] - p[0], q[1] - p[1]))
+            for k in range(n):
+                s, t = (across * x + np.cross(across, along[e]) * y for e in (k, k + 1))
+                m.face([at(p, k), at(q, k), at(q, k + 1), at(p, k + 1)], s + t, [(edge, -run[k]), (edge + broad, -run[k]), (edge + broad, -run[k + 1]), (edge, -run[k + 1])], [s, s, t, t])
+            edge += broad
+        m.brush, m.shift = old
 
     def fire(self, f, wide, deep, high=0.16, n=26):
         """The embers of the Wickmarket, each red at its foot and grey with ash on its head. They have no flames of
