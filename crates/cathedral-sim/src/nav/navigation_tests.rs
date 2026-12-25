@@ -171,6 +171,42 @@ fn navigation_a_place_with_no_way_to_the_streets_is_searched_once() {
     assert_eq!(ask(&nav, street).0, found);
 }
 
+/// A search with a limit finds the same way as one without, or none if that is too long. It opens
+/// a single node when the goal is too far off as the crow flies, and never more than the other.
+#[test]
+fn navigation_a_search_gives_up_at_its_limit_and_not_before() {
+    let opened = |search: &dyn Fn() -> Option<Route>| {
+        let before = crate::work::Work::done();
+        let found = search();
+        (found, crate::work::Work::since(before).nodes)
+    };
+    for nav in [nav(), NavData::terraced().unwrap()] {
+        let (mut near, mut round_about, mut far) = (0, 0, 0);
+        for start in (0..nav.baked_node_count()).step_by(431) {
+            for goal in (0..nav.baked_node_count()).step_by(397) {
+                let [a, b] = [start, goal].map(|n| nav.node_point(n));
+                let (way, all) = opened(&|| nav.route_nodes(start, goal));
+                let (within, some) = opened(&|| nav.route_nodes_within(start, goal, 130.0));
+                let short = way.filter(|way| way.length_m <= 130.0);
+                assert_eq!(within, short, "{start} to {goal}");
+                assert!(some <= all, "{start} to {goal}: {some} and {all}");
+                if a.distance(b) > 130.1 {
+                    assert_eq!(some, 1, "{start} to {goal}");
+                    far += 1;
+                } else if within.is_some() {
+                    near += 1;
+                } else {
+                    round_about += 1;
+                }
+            }
+        }
+        assert!(
+            near > 10 && round_about > 10 && far > 100,
+            "{near} {round_about} {far}"
+        );
+    }
+}
+
 /// What a save holds for its city, read out of one from each of 2026-12-24. The game refuses
 /// a save with any other (`Checkpoint::verify`), so a change that fails here ends every game
 /// that somebody has saved.

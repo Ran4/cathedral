@@ -28,6 +28,7 @@ mod gates;
 pub(crate) mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod home_doors;
+pub(crate) mod hungry_ox;
 mod ilvane;
 mod laundry;
 mod maren;
@@ -62,6 +63,7 @@ mod surfaces;
 pub(crate) mod swallows;
 pub(crate) mod tallage;
 pub(crate) mod tally;
+mod tangents;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
@@ -104,7 +106,7 @@ use crate::{
     controller::CollisionWorld,
     materials::{
         FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
-        load_repeating_texture,
+        load_repeating_texture, one_layout,
     },
     weather::{WeatherReactiveMaterials, WetResponse},
 };
@@ -207,6 +209,7 @@ impl Plugin for CityPlugin {
         fishing_rod::install(app);
         gator::install(app);
         gaunt::install(app);
+        hungry_ox::install(app);
         ilvane::install(app);
         laundry::install(app);
         maren::install(app);
@@ -219,6 +222,7 @@ impl Plugin for CityPlugin {
         scold::install(app);
         sluice::install(app);
         tally::install(app);
+        tangents::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -451,9 +455,19 @@ impl MeshData {
         if self.colors.iter().any(|color| *color != [1.0; 4]) {
             mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
         } else {
-            mesh
+            painted(mesh)
         }
     }
+}
+
+/// Says of a mesh without colours that it is white, which it is anyway. The renderer draws only
+/// what tells the same of its corners in one set, and each set costs it time in every view.
+fn painted(mut mesh: Mesh) -> Mesh {
+    if one_layout() && mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_none() {
+        let white = vec![[1.0_f32; 4]; mesh.count_vertices()];
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, white);
+    }
+    mesh
 }
 
 fn build_city(
@@ -577,7 +591,13 @@ fn build_city(
         city_materials.stall_goods.clone(),
         trial,
     );
-    bread_awning::spawn(&mut commands, &mut meshes, &city_materials, trial);
+    bread_awning::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &chandlery.oak,
+        trial,
+    );
     pillory::spawn(
         &mut commands,
         &mut meshes,
@@ -647,6 +667,14 @@ fn build_city(
         &city_materials,
         &chandlery,
         &mut collision_world,
+        trial,
+    );
+    hungry_ox::furnish(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &chandlery,
         trial,
     );
     tally::spawn(
@@ -879,11 +907,13 @@ fn pyramid_mesh() -> Mesh {
 
 fn create_meshes(meshes: &mut Assets<Mesh>) -> CityMeshes {
     CityMeshes {
-        cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        cylinder: meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(16).build()),
-        sphere: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
+        cube: meshes.add(painted(Cuboid::new(1.0, 1.0, 1.0).into())),
+        cylinder: meshes.add(painted(
+            Cylinder::new(1.0, 1.0).mesh().resolution(16).build(),
+        )),
+        sphere: meshes.add(painted(Sphere::new(1.0).mesh().uv(16, 10))),
         pyramid: meshes.add(pyramid_mesh()),
-        curb_ring: meshes.add(water::curb_ring_mesh()),
+        curb_ring: meshes.add(painted(water::curb_ring_mesh())),
         cistern_rim: meshes.add(water::CISTERN.stones().into_mesh()),
         settling_rim: meshes.add(water::SETTLING_BOX.stones().into_mesh()),
         stalls: market_stalls::StallMeshes::new(meshes),
@@ -1489,6 +1519,7 @@ fn build_buildings(
             .filter(|_| base_y <= 0.1);
         let mut openings = plan_facade_openings(building, door_edge, base_y, eave_y);
         gaunt::wall_up(building, &mut openings);
+        hungry_ox::wall_up(building, &mut openings);
         tally::wall_up(building, &mut openings);
         fronts::wall_up(building, &mut openings, trial);
         alder::wall_up(building, &mut openings);
@@ -1506,7 +1537,8 @@ fn build_buildings(
         for junction in junctions.iter().filter(|j| j.house == building.id) {
             junction.clear(&mut openings);
         }
-        let cut = gaunt::cut(building, &openings);
+        let cut = gaunt::cut(building, &openings)
+            .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()));
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
@@ -1594,8 +1626,15 @@ fn build_buildings(
             if let Some(ridge) = ridge {
                 let stacks = walls.entry(WallKind::Fieldstone).or_default();
                 stacks.set_brush(house_stone(tint));
+                let hearths = chimney_anchors.len();
                 add_chimneys(stacks, building, ridge, &mut chimney_anchors);
                 stacks.reset_brush();
+                if building.id == hungry_ox::HOUSE {
+                    // Only a seed that four divides is lit, and here the pot never cools.
+                    for hearth in &mut chimney_anchors[hearths..] {
+                        hearth.seed &= !3;
+                    }
+                }
             }
             roof_height
         };
@@ -1704,7 +1743,10 @@ fn build_buildings(
             let (bottom, top) = (base_y + foot.depth(), eave_y + roof_height);
             let rise = |at: Vec2| ground(at) - lift(&building.id);
             let rise: Option<&dyn Fn(Vec2) -> f32> = trial.map(|_| &rise as _);
-            if !gaunt::add_solids(collision_world, building, [bottom, top], rise) {
+            let climbs = trial.is_some();
+            if !gaunt::add_solids(collision_world, building, [bottom, top], rise)
+                && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
+            {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
             if let Some(view) = trial {
