@@ -737,17 +737,20 @@ def malting(k):
 
 
 # ---------------------------------------------------------------- the work
-def hide(k, f, wide, high, base, seed, hung=False):
+def hide(k, f, wide, high, base, seed, hung=False, laced=False, fur=None):
     """A hide, seen from both sides. It has the shape of its beast, neck up: the legs reach out at the corners, the edge is
-    dark and curls, and the scraping has left it in patches."""
+    dark and curls, and the scraping has left it in patches. One that is `laced` is drawn out to a point at every other
+    corner and hollow between them. Above `fur`, a share of its height, the hair is still on."""
     r = np.random.default_rng(seed)
-    n, rings = 20, 3
+    n, rings = (28, 4) if laced else (20, 3)
     # How far it reaches each way round, with a neck above, a tail below and four legs.
     legs = ((0.86, 0.30, 0.16), (2.28, 0.30, 0.16), (4.05, 0.34, 0.15), (5.38, 0.34, 0.15), (pi / 2, 0.10, 0.22), (3 * pi / 2, 0.08, 0.12))
     edge = []
     for i in range(n):
         a = 2 * pi * i / n
         far = 0.72 + sum(h * np.exp(-(((a - at + pi) % (2 * pi) - pi) / w) ** 2) for at, h, w in legs) + r.uniform(-0.045, 0.045)
+        if laced:
+            far = (0.90 + 0.35 * (far - 0.72)) * (1.05 if i % 2 == 0 else 0.86) + r.uniform(-0.05, 0.03)
         edge.append((cos(a) * far * wide / 2, sin(a) * far * high / 2))
     down = high * 0.46 if hung else 0.0
     bend = lambda x, y: 0.05 * sin(x * 7 + seed) + 0.03 * sin(y * 5 + seed) + 0.03 * ((x / wide * 2) ** 2 + (y / high * 2) ** 2)
@@ -756,6 +759,9 @@ def hide(k, f, wide, high, base, seed, hung=False):
     tone = (1.05 + 0.55 * noise(spot * (3.1, 2.4, 1), seed) + 0.30 * noise(spot * (9.0, 7.0, 1), seed + 1)).reshape(n, rings + 1)
     tone[:, rings] *= 0.50
     tone[:, rings - 1] *= 0.92
+    if fur is not None:
+        edge_of = spot[:, 1] / high + 0.5 + 0.22 * noise(spot * (2.2, 1.1, 1), seed + 2) + 0.10 * noise(spot * (7.0, 3.0, 1), seed + 3)
+        tone = tone * np.where(edge_of > fur, 0.36, 1.0).reshape(tone.shape)
     for s in (1, -1):
         k.tint(k.paper, np.array(base) * (1.0 if s > 0 else 0.75), 0.04)
         for i in range(n):
@@ -765,23 +771,23 @@ def hide(k, f, wide, high, base, seed, hung=False):
     return [at(i, rings) for i in range(n)], bend
 
 
-def frame(k, x, z, turn, base, seed):
-    """A hide laced into a frame of poles that leans a little."""
+def frame(k, x, z, turn, base, seed, wide=2.05, high=2.30, fur=None):
+    """A hide laced into a frame of poles that leans a little, as large as an ox gives."""
     k.part((x, z))
-    f = Frame(x, z, turn).on(pitch=-7)
-    wide, high = 1.45, 1.85
+    f = Frame(x, z, turn).on(pitch=-8)
+    low = 0.24
     for u in (-wide / 2, wide / 2):
-        k.pole(f.at(u, -0.1, 0), f.at(u, high + 0.2, 0), 0.045, OAK * 0.7, n=6)
-    for y in (0.28, high):
-        k.pole(f.at(-wide / 2 - 0.15, y, 0.05), f.at(wide / 2 + 0.15, y, 0.05), 0.04, OAK * 0.72, n=6)
-    k.beam(f.at(-0.3, high * 0.95, -0.04), Frame(x, z, turn).at(-0.4, 0, -0.95), 0.05, 0.06, OAK * 0.6, chip=0)
-    g = f.on(y=(high + 0.28) / 2)
-    ring, bend = hide(k, g, wide * 0.86, (high - 0.28) * 0.92, base, seed)
+        k.pole(f.at(u, -0.12, 0), f.at(u + k.r.uniform(-0.05, 0.05), high + 0.22, 0), 0.055, OAK * 0.62, n=6)
+    for y in (low, high):
+        k.pole(f.at(-wide / 2 - 0.2, y + k.r.uniform(-0.03, 0.03), 0.06), f.at(wide / 2 + 0.2, y + k.r.uniform(-0.03, 0.03), 0.06), 0.048, OAK * 0.66, n=6)
+    k.beam(f.at(-0.3, high * 0.95, -0.04), Frame(x, z, turn).at(-0.4, 0, -1.10), 0.06, 0.07, OAK * 0.55, chip=0)
+    g = f.on(y=(high + low) / 2)
+    ring, bend = hide(k, g, wide * 0.90, (high - low) * 0.92, base, seed, laced=True, fur=fur)
     for u, v in ring[::2]:
-        s = min((wide / 2) / max(abs(u), 1e-6), ((high - 0.28) / 2) / max(abs(v), 1e-6))
-        k.rope([g.at(u, v, bend(u, v)), g.at(u * s, v * s, 0.0)], 0.006, n=3)
-    a = Frame(x, z, turn)
-    k.solids.append(([a.at(u, 0, w)[[0, 2]] for u, w in ((-0.85, -0.6), (0.85, -0.6), (0.85, 0.2), (-0.85, 0.2))], -0.5, 1.9))
+        s = min((wide / 2) / max(abs(u), 1e-6), ((high - low) / 2) / max(abs(v), 1e-6))
+        k.rope([g.at(u * 0.985, v * 0.985, bend(u, v)), g.at(u * s, v * s, 0.03)], 0.009, n=3)
+    a, half = Frame(x, z, turn), wide / 2 + 0.12
+    k.solids.append(([a.at(u, 0, w)[[0, 2]] for u, w in ((-half, -0.7), (half, -0.7), (half, 0.2), (-half, 0.2))], -0.5, 2.3))
 
 
 def basket(k, x, z, r, high, y=0.0, base=WICKER, full=None):
@@ -918,10 +924,12 @@ def yard(k):
     k.barrel(Frame(129.9, 124.75, 0, -0.05), 0.26, 0.42, OAK * 0.62, (0.30, 0.29, 0.26), 10)
     # The benches stand close to the house, under the gangway.
     table(k, 124.0, 121.5, 92, seed=1)
-    table(k, 124.5, 118.75, 96, 2.0, seed=2)
-    table(k, 126.6, 118.95, 95, 2.1, seed=3)
-    frame(k, 116.9, 118.7, -78, (0.60, 0.47, 0.35), 81)
-    frame(k, 116.7, 115.4, -96, (0.52, 0.40, 0.29), 83)
+    table(k, 126.7, 119.0, 95, 2.1, seed=3)
+    # Two hides in their frames look to the way in, one half scraped and one nearly white, and two to the lane behind.
+    frame(k, 123.85, 118.75, 86, (0.66, 0.55, 0.43), 81, fur=0.62)
+    frame(k, 126.1, 124.55, 70, (0.40, 0.25, 0.17), 84)
+    frame(k, 116.7, 118.55, -80, (0.55, 0.49, 0.42), 86, 1.75, 2.1, fur=0.80)
+    frame(k, 116.6, 115.5, -97, (0.50, 0.36, 0.24), 83, 1.75, 2.1)
     # Vats of lye by the tower, and the ash that goes into them.
     for x, z, r, h, c in ((123.9, 107.4, 0.62, 0.95, (0.30, 0.30, 0.27)), (124.0, 105.9, 0.55, 0.85, (0.36, 0.32, 0.24))):
         k.part((x, z))
@@ -972,6 +980,10 @@ PAVED = ((166.6, 113.6), (152.0, 114.0), (146.6, 115.0), (134.0, 116.6), (133.6,
          (124.0, 133.4), (133.2, 132.6), (134.4, 126.6), (145.6, 127.4), (147.0, 121.0), (156.0, 119.8), (166.0, 119.0))
 
 
+# The way from the passage to the fire, across that of the carts, and the floor before its mouth.
+HEARTH = ((152.9, 115.6), (157.7, 115.6), (156.7, 109.0), (156.4, 101.0), (157.6, 97.0), (158.4, 92.4), (149.4, 92.4), (149.9, 96.4), (151.7, 100.4), (152.2, 109.0))
+
+
 def to_line(p, line):
     """How far each point is from a line of corners."""
     best = np.full(len(p), 1e9)
@@ -1002,17 +1014,18 @@ def paving(k):
     houses = [[(b["x"][0] + 0.25, b["z"][0] + e), (b["x"][1] - 0.25, b["z"][0] + e), (b["x"][1] - 0.25, b["z"][1] - 0.25), (b["x"][0] + 0.25, b["z"][1] - 0.25)] for b, e in ((LOFT, 2.6), (CORNER, 0.25), (TOWER, 0.25))]
     houses[0] = [(o[0] + c * (x - o[0]) + s_ * (z - o[1]), o[1] - s_ * (x - o[0]) + c * (z - o[1])) for x, z in houses[0]]
     houses.append([(BIN["x"][0] + 0.2, BIN["z"][0] + 0.2), (BIN["x"][1] - 0.2, BIN["z"][0] + 0.2), (BIN["x"][1] - 0.2, BIN["z"][1]), (BIN["x"][0] + 0.2, BIN["z"][1])])
-    malt_ = [tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((-20, 0.0), (0.0, 0.0), (0.0, -34.0), (-20, -34.0))]
+    houses.append([(KILN["x"][0] + 0.2, KILN["z"][0]), (KILN["x"][1] - 0.2, KILN["z"][0]), (KILN["x"][1] - 0.2, KILN["z"][1] - 0.2), (KILN["x"][0] + 0.2, KILN["z"][1] - 0.2)])
+    malt_ = [tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((-45, 0.0), (0.0, 0.0), (0.0, -34.0), (-45, -34.0))]
     sides = [[tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((a, -0.2), (b, -0.2), (b, -INWARD), (a, -INWARD))] for a, b in ((MOUTH[0] - 4.2, MOUTH[0] - 0.25), (MOUTH[1] + 0.25, 0.0))]
     ragged = lambda p: noise(np.stack([p[:, 0] * 0.35, p[:, 0] * 0, p[:, 1] * 0.35], 1), 61) * 1.4 + r.uniform(-0.25, 0.25, len(p))
-    for band in range(-8, 5):
+    for band in range(-8, 7):
         shift = r.uniform(0, FLAGS_M)
         for v0, v1, starts in courses():
             cuts = np.concatenate([np.array(starts) + FLAGS_M * n for n in range(-9, 6)])
             low, high = band * FLAGS_M + v0, band * FLAGS_M + v1
             ends = np.append(cuts[1:], cuts[0] + 15 * FLAGS_M)
             centre = out(np.stack([(cuts + ends) / 2 - shift, np.full(len(cuts), (low + high) / 2)], 1))
-            edge = to_line(centre, PAVED + PAVED[:1]) * np.where(within(centre, list(PAVED)), 1, -1) + ragged(centre)
+            edge = np.max([to_line(centre, ring + ring[:1]) * np.where(within(centre, list(ring)), 1, -1) for ring in (PAVED, HEARTH)], 0) + ragged(centre)
             there = (edge > 0) & (to_line(centre, GUTTER) > 0.36)
             for ring in houses + sides:
                 there &= ~within(centre, ring)
@@ -1171,14 +1184,14 @@ def bins(k):
 
 
 def kiln(k):
-    """The kiln, where the malt dries over a slow fire of straw."""
+    """The kiln, where the malt dries over a slow fire. Its mouth looks to those who go through the passage."""
     (x0, x1), (z0, z1) = KILN["x"], KILN["z"]
     k.ledges.append((3.4, 1.2))
-    f = facing(x0, z0, WEST)
-    long, half, spring, rise = z1 - z0, 0.85, 0.95, 0.75
+    f = facing(x0, z1, NORTH)
+    long, half, spring, rise = x1 - x0, 0.95, 0.95, 0.80
     n = 10
     points = [(-half * cos(pi * i / n), spring + rise * sin(pi * i / n)) for i in range(n + 1)]
-    for turn, u, wide in ((SOUTH, (x1, z0), x1 - x0), (NORTH, (x0, z1), x1 - x0), (EAST, (x1, z1), long)):
+    for turn, u, wide in ((SOUTH, (x1, z0), long), (WEST, (x0, z0), z1 - z0), (EAST, (x1, z1), z1 - z0)):
         stones(k, facing(*u, turn), (0, wide), (DEEP, 3.62), (), 0.72, 85)
     k.wall(k.rubble, f, (0, long), (DEEP, 3.62), RUBBLE * 0.72, hole=(long / 2, points, 0.18), step=0.6)
     k.voussoirs(f, long / 2, points, 0.28, 0.05, PALE * 0.42, m=k.stone, jambs=0.18)
@@ -1191,14 +1204,14 @@ def kiln(k):
     for i in range(12):
         a, r = 2.4 * i, 0.06 * i
         k.lathe(k.glow, e.on(x=r * cos(a), z=0.7 * r * sin(a)), [(0.15, 0.0), (0.10, 0.07), (0.0, 0.10)], 6)
-    straw(k, (x0 - 1.0, x0 - 0.2), (z0 + 0.8, z1 - 0.8), 70, y=0.02, base=(1.2, 1.0, 0.62))
+    straw(k, (x0 + 0.5, x1 - 1.6), (z1 + 0.15, z1 + 1.1), 60, y=0.045, base=(1.2, 1.0, 0.62))
     for i in range(13):
         row = 0 if i < 5 else 1 if i < 9 else 2 if i < 12 else 3
         across = (i - (0, 5, 9, 12)[row]) * 0.17 + row * 0.085
         p = f.on(x=long - 1.05 + across, y=0.08 + 0.145 * row, z=0.42)
         k.pole(p.at(0, 0, -0.36), p.at(k.r.uniform(-0.02, 0.02), 0, 0.36), 0.083, OAK * k.r.uniform(0.55, 0.95), n=6, thin=1.0)
     k.solid(f, (long - 1.2, long - 0.2), (0.0, 0.8), (-0.4, 0.55))
-    k.lamps.append((tuple(f.at(long / 2, 0.75, 0.7)), 40000, 9.0))
+    k.lamps.append((tuple(f.at(long / 2, 0.80, 0.75)), 40000, 10.0))
     k.beam(f.at(0.5, 0.0, 0.5), f.at(0.42, 1.7, 0.03), 0.045, 0.045, OAK * 0.8, chip=0)
     k.stand((x0, x1), (z0, z1), DEEP, 3.62)
 
@@ -1273,19 +1286,19 @@ def malt(k):
         k.lamps.append(((x - 0.36, 2.25, z - 0.1), 18000, 9.0))
         k.beam(vec(x, 2.78, z), vec(x - 0.42, 2.78, z - 0.1), 0.05, 0.06, OAK * 0.5, chip=0)
     # A breast of boards from post to post keeps the carts and the grain apart from those who go through.
-    for (x0, z0), (x1, z1) in (((143.0, 106.9), (148.4, 107.4)), ((150.6, 107.6), (157.0, 108.2))):
+    for (x0, z0), (x1, z1) in (((143.0, 106.9), (151.3, 107.6)), ((157.0, 108.1), (160.6, 108.4))):
         a, b = np.array((x0, z0)), np.array((x1, z1))
         d = (b - a) / np.linalg.norm(b - a)
         f = Frame(*((a + b) / 2), degrees(atan2(-d[1], d[0])))
         half = np.linalg.norm(b - a) / 2
-        for u in np.linspace(-half, half, 4):
+        for u in np.linspace(-half, half, max(3, round(half))):
             k.beam(f.at(u, -0.6, 0), f.at(u, 1.28, 0), 0.16, 0.16, OAK * 0.55, up=f.x)
         for y in (-0.34, -0.02, 0.30, 0.62, 0.94):
             k.beam(f.at(-half - 0.1, y, 0.09), f.at(half + 0.1, y, 0.09), 0.05, 0.27, OAK * k.r.uniform(0.45, 0.7), up=UP, chip=0, m=k.core)
         k.beam(f.at(-half - 0.15, 1.22, 0.02), f.at(half + 0.15, 1.22, 0.02), 0.22, 0.08, OAK * 0.75)
         k.solid(f, (-half - 0.1, half + 0.1), (-0.10, 0.14), (-0.8, 1.27))
     # Heaps of sacks against the posts.
-    for i, (x, z, turn) in enumerate(((143.6, 103.5, -5), (150.5, 104.1, 85), (151.2, 118.75, 0), (144.2, 87.8, -5), (155.0, 118.7, 0))):
+    for i, (x, z, turn) in enumerate(((143.7, 103.9, -5), (150.4, 104.3, 85), (151.2, 118.75, 0), (144.2, 87.8, -5), (155.0, 118.7, 0))):
         k.part((x, z))
         f = Frame(x, z, turn)
         rows = ((-0.55, 0.0), (0.0, 0.0), (0.55, 0.0), (-0.28, 0.36), (0.28, 0.36), (0.0, 0.72))
@@ -1299,7 +1312,8 @@ def malt(k):
             sack(k, Frame(*p, k.r.uniform(0, 90)), 0.25, 0.60, tied=b > 0)
             k.drum(Frame(*p), 0.25, (-0.5, 0.55))
     # Barley that has been turned, and what it is measured in.
-    x, z = 153.4, 101.4
+    # It lies by the breast of boards, for those who come in from the rain go through the middle.
+    x, z = 146.3, 105.35
     k.part((x, z))
     k.heap(k.lime, Frame(x, z, 15), (1.35, 0.95), 0.40, (0.62, 0.42, 0.20), seed=19)
     k.barrel(Frame(x - 1.65, z + 0.3), 0.27, 0.34, OAK * 0.8, (0.62, 0.42, 0.20), 16)
