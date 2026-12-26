@@ -399,6 +399,10 @@ def under_floor(k, h, s0, s1, deep, ceiling, dark=0.55):
         k.beam(g.at(-deep, ceiling + 0.10, s), g.at(0.10, ceiling + 0.10, s), 0.15, 0.2, POST * k.r.uniform(0.75, 1.05), chip=0.012, cut=2.0)
 
 
+# The ways through the end walls of the fourth hall: how far in they begin and end, and how high they are.
+GATE = (1.5, 4.0, 2.75)
+
+
 def arcade(k, h, s0, s1, deep, bays, ceiling=3.0, ends=(True, True)):
     """An open bay under the house: posts in the line of its wall, and a beam that bears the floors."""
     g = h.g
@@ -417,6 +421,18 @@ def arcade(k, h, s0, s1, deep, bays, ceiling=3.0, ends=(True, True)):
         w = g.on(-deep, 0, s) if way > 0 else g.on(0, 0, s, turn=180)
         if wanted:
             k.panel(w, deep, ceiling + 0.2, (), WALLING * 0.9, m=k.rubble, z=0.0, foot=DEEP, step=1.5)
+            continue
+        # The wall of the house has a way through it, and this is its inside, with the sides of the way. The dice
+        # fall for what lies in the hall as they did before it was there.
+        near, far, top = GATE
+        dice = k.r.bit_generator.state
+        k.panel(w, deep, ceiling + 0.2, ((deep - far, deep - near, 0.0, top) if way > 0 else (near, far, 0.0, top),), WALLING * 0.9, m=k.rubble, z=0.0, foot=DEEP, step=2.6)
+        a, b = (0.0, s) if way > 0 else (s, h.L)
+        k.tint(k.rubble, WALLING * 0.9, 0.04)
+        for d, look in ((-near, -g.x), (-far, g.x)):
+            k.rubble.quad(g.at(d, DEEP, a), g.at(d, DEEP, b), g.at(d, top, b), g.at(d, top, a), normal=look)
+        k.rubble.quad(g.at(-far, top, a), g.at(-near, top, a), g.at(-near, top, b), g.at(-far, top, b), normal=-UP)
+        k.r.bit_generator.state = dice
     k.panel(h.f.on(h.L - s1, 0, -deep), s1 - s0, ceiling + 0.2, (), WALLING * 0.9, m=k.rubble, z=0.0, foot=DEEP, step=1.5)
     # Where an end is open one walks in over the foot of the old wall.
     floor(k, h, (s0 - 0.05 if ends[0] else -0.1, s1 + 0.05 if ends[1] else h.L + 0.1), (-deep, 0.30))
@@ -514,7 +530,7 @@ def fourth(k, h):
     """The hall with the map of the roads. An arcade on either side of it."""
     deep, ceiling = 5.0, 3.0
     house(k, h, 0.0, open_front=True, blank=(h.L - 18.6, h.L - 10.4), dormers=((5.0, 1.8), (24.0, 1.8)), rise=4.4,
-          openings=dict(right=((1.5, 4.0, 0.0, 2.75),), left=((h.W - 4.0, h.W - 1.5, 0.0, 2.75),)), door=("back", h.L - 15.175, h.L - 13.825))
+          openings=dict(right=((GATE[0], GATE[1], 0.0, GATE[2]),), left=((h.W - GATE[1], h.W - GATE[0], 0.0, GATE[2]),)), door=("back", h.L - 15.175, h.L - 13.825))
     k.solids.pop()
     a, b = (0.4, 10.0), (19.0, 28.6)
     for (s0, s1), bays, kinds, ends in ((a, 3, ("shelves", "table hang", "shelves pile"), (False, True)), (b, 3, ("table hang", "table hang", "bales"), (True, False))):
