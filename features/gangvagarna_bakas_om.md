@@ -345,7 +345,7 @@ Skrivet 2026-12-26. Byggs till 49. De som ska stå där har sina punkter i `crat
 |---|---|---|
 | Öppen grav på Saint Marens kyrkogård, 85 cm djup | −151,25 till −149,25; −287,85 till −287,15 | Ewart Fitch 0,52 m, Noll Fitch 0,63 m |
 | Jordhögen med spaden | −151,06 till −149,35; −289,12 till −288,12 | Noll Fitch 1,1 m |
-| Städet på sin stubbe i smedjan, det mittersta rummet i `omb_f0145` | omkring (−96,13; 148,07), en halv meter i fyrkant | Sven 1,0 m |
+| Städet på sin stubbe i smedjan, det mittersta rummet i `omb_f0145` | omkring (−96,13; 148,07), en halv meter i fyrkant | Sven 0,93 m |
 
 **Vid bakningen:** `maren::dig` och `fronts::set_down` läggs till efter `build_city` och syns inte i exporten. Gravens hinder flyttas till `street_solids`, och ordet
 `later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). Sedan tas de två funktionerna bort.

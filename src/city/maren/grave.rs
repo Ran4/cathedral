@@ -132,14 +132,14 @@ fn heap(m: &mut Carving, grass: &dyn Fn(Vec2) -> f32) {
         vec3(p.x, grass(p) + up, p.y)
     };
     let top = vec3(heart.x, grass(heart) + HEAP_HIGH * 0.96, heart.y);
-    let lump = |j: usize, i: usize| {
+    let colour = |j: usize, i: usize| {
         let light = 1. + 0.22 * chance(53 + j, i);
         // The black soil came out first and lies at the bottom.
         soil(0.3 + 0.17 * j as f32, light)
     };
     for j in 0..5 {
         for i in 0..ROUND {
-            m.brush(lump(j, i));
+            m.brush(colour(j, i));
             if j == 4 {
                 let points = [at(j, i), at(j, i + 1), top];
                 let out = (points[1] - points[0]).cross(points[2] - points[0]);
@@ -153,6 +153,13 @@ fn heap(m: &mut Carving, grass: &dyn Fn(Vec2) -> f32) {
             m.face(points, out.normalize(), points.map(|p| p.xz()));
         }
     }
+}
+
+/// A block with a back to it, for one can walk round these.
+fn lump(m: &mut Carving, w: &Wall, u: Span, y: Span, d: Span) {
+    block(m, w, u, y, d);
+    let back = Wall::new(w.at(0., 0., d[0]), -w.out);
+    panel(m, &back, [-u[1], -u[0]], y, 0., 1.);
 }
 
 /// Lumps that rolled off the heap and fell from the spade.
@@ -169,7 +176,7 @@ fn clods(m: &mut Carving, grass: &dyn Fn(Vec2) -> f32) {
         );
         m.brush(soil(0.5 + 0.5 * chance(89, i), 1. + 0.15 * chance(97, i)));
         let half = [-size, size];
-        block(m, &w, half, [-0.02, size * 1.5], half);
+        lump(m, &w, half, [-0.02, size * 1.5], half);
     }
 }
 
@@ -186,7 +193,7 @@ fn sods(m: &mut Carving, grass: &dyn Fn(Vec2) -> f32) {
             let half = 0.19 + 0.015 * chance(67 + k, i);
             let first = m.mesh.positions.len();
             m.brush(soil(0.1, 1.));
-            block(m, &w, [-half, half], [low, low + 0.085], [-0.14, 0.14]);
+            lump(m, &w, [-half, half], [low, low + 0.085], [-0.14, 0.14]);
             for (n, colour) in m.mesh.normals[first..]
                 .iter()
                 .zip(&mut m.mesh.colors[first..])
