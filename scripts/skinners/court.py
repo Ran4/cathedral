@@ -848,7 +848,7 @@ def beamhouse(k, x, z, turn, seed=0):
     k.pole(a, b, 0.13, OAK * 0.62, n=8, thin=1.0)
     for s in (-1, 1):
         k.beam(f.at(0.10 * s, 0.95, -0.62), f.at(0.36 * s, -0.3, -0.75), 0.10, 0.10, OAK * 0.6, chip=0.006)
-    k.tint(k.paper, (0.36, 0.27, 0.20), 0.03)
+    k.tint(k.paper, (0.26, 0.205, 0.16), 0.03)
     axis = unit(b - a)
     up = np.cross(f.x, axis)
     up = up if up[1] > 0 else -up
@@ -960,8 +960,8 @@ def yard(k):
     # The benches stand close to the house, under the gangway.
     table(k, 124.0, 121.5, 92, seed=1)
     table(k, 124.5, 118.75, 96, 2.0, seed=2)
-    beamhouse(k, 126.6, 121.9, 118)
-    beamhouse(k, 126.3, 119.6, 104, 1)
+    # One sees it from the side, with the hide hanging down from the log.
+    beamhouse(k, 126.5, 118.9, 8)
     frame(k, 116.9, 118.7, -78, (0.60, 0.47, 0.35), 81)
     frame(k, 116.7, 115.4, -96, (0.52, 0.40, 0.29), 83)
     # Vats of lye by the tower, and the ash that goes into them.
@@ -1075,7 +1075,7 @@ def paving(k):
                 loose = min(edge[i:j + 1]) < 0.7
                 over = 0.028 if loose else 0.036
                 m = k.dry if roofed[i] else k.flags
-                m.brush, m.shift = np.array((1.25, 1.22, 1.18)) * (0.9 if loose else 1.0), np.zeros(2)
+                m.brush, m.shift = np.array((1.0, 1.0, 1.02)) * (0.9 if loose else 1.0), np.zeros(2)
                 tones = 1 + 0.16 * noise(np.stack([at[:, 0] * 0.5, at[:, 0] * 0, at[:, 1] * 0.5], 1), 63)
                 uv = [(c[0], c[1] - band * FLAGS_M) for c in corners]
                 if damp[i]:
@@ -1106,7 +1106,7 @@ def gutter(k):
             q = [at(s + 0.008) + side(s) * e * inner, at(t - 0.008) + side(t) * e * inner, at(t - 0.008) + side(t) * e * outer, at(s + 0.008) + side(s) * e * outer]
             under = (q[0] + q[2]) / 2 @ np.array((1, 0)) > mouth_.at(-3, 0, 0)[0]
             m = k.dry if under else k.flags
-            m.brush, m.shift = np.array((1.35, 1.32, 1.28)) * r.uniform(0.8, 1.1), np.zeros(2)
+            m.brush, m.shift = np.array((1.08, 1.08, 1.10)) * r.uniform(0.8, 1.1), np.zeros(2)
             high = 0.075 + r.uniform(-0.008, 0.01)
             uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
             top = [vec(p[0], high - (0.018 if i > 1 else 0), p[1]) for i, p in enumerate(q)]
@@ -1126,13 +1126,13 @@ def gutter(k):
         m = k.dry if a[0] > mouth_.at(-3, 0, 0)[0] else k.flags
         v0, v1, starts = rows[r.integers(len(rows))]
         u0 = starts[r.integers(len(starts) - 1)]
-        m.brush, m.shift = np.array((0.80, 0.78, 0.74)) * r.uniform(0.75, 1.0), np.zeros(2)
+        m.brush, m.shift = np.array((0.62, 0.62, 0.62)) * r.uniform(0.75, 1.0), np.zeros(2)
         m.face([vec(p[0], 0.022, p[1]) for p in (a - da * 0.17, b - db * 0.17, b + db * 0.17, a + da * 0.17)], UP, [(u0, v0), (u0 + 0.4, v0), (u0 + 0.4, v1), (u0, v1)])
         w0, w1 = (np.clip(w, 0, 1) * 0.115 for w in (wet[i], wet[i + 1]))
         if m is k.dry or max(w0, w1) < 0.02:
             continue
         # A pool of the picture is as smooth all over.
-        m.brush = np.array((0.62, 0.64, 0.64))
+        m.brush = np.array((0.45, 0.47, 0.48))
         c = r.uniform(-0.03, 0.03, 2) + (0.99, 4.42)
         off = 0.03 * sin(1.7 * i), 0.03 * sin(1.7 * (i + 1))
         m.face([vec(p[0], 0.030, p[1]) for p in (a + da * (off[0] - w0), b + db * (off[1] - w1), b + db * (off[1] + w1), a + da * (off[0] + w0 + 1e-3))], UP,
@@ -1276,7 +1276,7 @@ def malt(k):
         for foot in (a, b)[:1 if x < BIN["x"][1] else 2]:
             f = Frame(foot[0], foot[2], -5)
             for n, (y0, y1, w) in enumerate(((-1.5, -0.75, 0.31), (-0.75, -0.18, 0.29), (-0.18, 0.30, 0.25))):
-                k.block(f, (-w, w), (y0 + 0.006, y1 - 0.006), (-w, w), RUBBLE * 0.42 * k.r.uniform(0.85, 1.15), chip=0.035, worn=0.2, m=k.fine)
+                k.block(f, (-w, w), (y0 + 0.006, y1 - 0.006), (-w, w), PALE * 0.46 * k.r.uniform(0.8, 1.15), chip=0.035, worn=0.2, m=k.fine)
             k.beam(f.at(0, 0.28, 0), f.at(0, 3.55, 0), 0.26, 0.26, OAK * 0.46, up=f.x)
             k.plain(k.rubble, f, (-0.23, 0.23), (-1.5, 0.28), (-0.23, 0.23), RUBBLE * 0.55, skip="ud")
             k.solid(f, (-0.26, 0.26), (-0.26, 0.26), (-1.5, 3.3))

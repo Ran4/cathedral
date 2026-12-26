@@ -32,12 +32,13 @@ VIEWS = {
     "over": towards((99.0, 146.0), (121.0, 118.0), -24, 58, 24.0),
 }
 
-own["flags"] = material("flags", (1, 1, 1), raw("ilvane_flags"), raw("ilvane_flags_relief"), raw("ilvane_flags_wet"), mirror=0.15)
+# In the game they are 1.3 times as light as their picture, and in the shade 1.8 times more.
+own["flags"] = material("flags", (1.95, 1.95, 1.95), raw("ilvane_flags"), raw("ilvane_flags_relief"), raw("ilvane_flags_wet"), mirror=0.15)
 own["core"] = own["oak"]
 own["lime"] = own["flake"] = material("plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief"))
 own["cloth"] = material("sacking", (0.95, 0.95, 0.95), raw("tally_sacking"), raw("tally_sacking_relief"), both=True)
 own["wicker"] = material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker"))
-own["dry"] = material("dry", (1, 1, 1), raw("ilvane_flags"), raw("ilvane_flags_relief"), mirror=0.1)
+own["dry"] = material("dry", (1.6, 1.6, 1.6), raw("ilvane_flags"), raw("ilvane_flags_relief"), mirror=0.1)
 
 if OPT["pack"]:
     rows = [row.split("\t") for row in Path(OPT["pack"]).with_suffix(".tsv").read_text().splitlines()]
@@ -74,5 +75,5 @@ for i in range(20):
     c = np.array([(v[0] + s * side[0], y, v[1] + s * side[1]) for v in (p, q) for s in (-1, 1) for y in (low, high)])
     mesh("joist", c, None, np.array([(0.1 * (k % 4), 12.0 * (k // 4)) for k in range(8)]), np.full_like(c, 0.26), np.array([(0, 2, 6), (0, 6, 4), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6)]), own["oak"])
 lamps([((float(x), float(y) + lifted("named_malt_house"), float(z)), float(lumens), float(reach)) for word, x, y, z, lumens, reach in (row[:6] for row in rows if row[0] == "lamp")])
-people([(105.4, 121.0), (110.2, 124.6), (104.0, 118.2), (119.0, 135.4), (98.0, 112.6), (126.6, 121.9), (125.0, 117.6), (128.6, 123.4), (152.0, 112.6), *((x, z, DECK + float(ground(*COURT) - ground(x, z))) for x, z in ((123.0, 116.2), (127.0, 126.2)))])
+people([(105.4, 121.0), (110.2, 124.6), (104.0, 118.2), (119.0, 135.4), (98.0, 112.6), (121.0, 116.2), (125.3, 121.0), (131.6, 122.9), (125.6, 118.0), (152.0, 112.6), *((x, z, DECK + float(ground(*COURT) - ground(x, z))) for x, z in ((123.0, 116.2), (127.0, 126.2)))])
 shoot(VIEWS)
