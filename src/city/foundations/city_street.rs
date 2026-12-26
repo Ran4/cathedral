@@ -2,11 +2,14 @@
 //! table.
 
 use super::{houses::Place, planning::Seat};
-use crate::city::{
-    self, OpeningKind,
-    plan::{Building, CityPlan},
-    street_ground::StreetGround,
-    terrain_trial,
+use crate::{
+    city::{
+        self, OpeningKind,
+        plan::{Building, CityPlan},
+        street_ground::StreetGround,
+        terrain_trial,
+    },
+    start,
 };
 use cathedral_sim::{
     nav::NavData,
@@ -182,7 +185,13 @@ pub(super) fn street_of(seats: &[Seat], yards: &[Pad<'_>]) -> StreetSurface {
 /// The street of the terraced city with every house at its place.
 pub fn terraced_street(places: &BTreeMap<String, Place>, yards: &[Pad<'_>]) -> StreetSurface {
     let plan = city::plan::load();
-    let mut lots = lots(&plan, &terrain_trial::navigation(), terraced_ground());
+    let ground = terraced_ground();
+    start::done("ground: divided");
+    let nav = terrain_trial::navigation();
+    start::done("ground: ways");
+    let mut lots = lots(&plan, &nav, ground);
     lots.retain(|lot| !lot.in_a_gate());
-    street_of(&seats(&lots, places), yards)
+    let seats = seats(&lots, places);
+    start::done("ground: seats");
+    street_of(&seats, yards)
 }

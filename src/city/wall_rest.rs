@@ -93,7 +93,7 @@ impl Frontages {
                 let rise = lift(&house.id) - level;
                 let wall = support(house, spot, cuts, rise, &beside, &clutter);
                 let wall = wall.map(|(point, out)| {
-                    // Same surfaces as build_sites_and_roads. Sample under
+                    // Same surfaces as `paving`. Sample under
                     // the planted shoe, not at the door or the nav node.
                     let foot = point + out * 0.41;
                     let ground = if roads.contains(foot) {

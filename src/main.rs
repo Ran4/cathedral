@@ -17,6 +17,7 @@ mod session_log;
 mod slope;
 mod smart_actors;
 mod soundscape;
+mod start;
 #[cfg(test)]
 mod terrain_trial;
 mod ui;
@@ -48,6 +49,7 @@ fn main() {
 /// [`terrain_trial`] starts this same app from the test binary, so what it
 /// photographs is what a player would get.
 fn game() -> App {
+    start::begin();
     // The session directory must exist before anything logs, screenshots, or
     // starts the actor engine; all three consume this process-wide state.
     session_log::init();
@@ -101,6 +103,8 @@ fn game() -> App {
         &config.city,
         std::env::var("CATHEDRAL_CITY").ok().as_deref(),
     );
+    // Nothing before the city needs the ground it stands on, and the card and the window take a while.
+    let hill = (city == ground::City::Terraces).then(|| std::thread::spawn(lay_the_ground));
     let weather = config.weather.clone();
     let vermin = config.vermin.clone();
     let drive = drive::DrivePlugin::from_env();
@@ -129,7 +133,7 @@ fn game() -> App {
     };
     let mut app = App::new();
     let mut plugins = DefaultPlugins
-        .set(compute_thread_pool())
+        .set(thread_pools())
         .set(LogPlugin {
             // Mirror the console log stream into the session's
             // `logs.jsonl` (see `session_log`).
@@ -195,9 +199,11 @@ fn game() -> App {
         .insert_resource(city)
         .insert_resource(ground::Ground::default())
         .insert_resource(vermin);
-    if city == ground::City::Terraces {
-        let view = city::terrain_trial::View::terraces();
-        let land = ground::Ground::on(view.feet()).with_floors(city::laid_floors(&view));
+    start::done("card");
+    if let Some(hill) = hill {
+        let (view, land) = hill
+            .join()
+            .unwrap_or_else(|fault| std::panic::resume_unwind(fault));
         app.insert_resource(land);
         view.stand(&mut app);
     }
@@ -247,7 +253,16 @@ fn game() -> App {
     if let Some(drive) = drive {
         app.add_plugins(drive);
     }
+    start::done("plugins");
     app
+}
+
+/// The city that climbs, and what everybody in it stands on.
+fn lay_the_ground() -> (city::terrain_trial::View, ground::Ground) {
+    let view = city::terrain_trial::View::terraces();
+    let land = ground::Ground::on(view.feet()).with_floors(city::laid_floors(&view));
+    start::done("ground");
+    (view, land)
 }
 
 /// The actors plugin's settings for this run, beside the configuration a
@@ -273,7 +288,7 @@ fn for_this_run(
     (smart_actors, PersistedConfig(config.clone()))
 }
 
-/// How many threads the ECS scheduler gets.
+/// How many threads the ECS scheduler gets, and how many build the programs that draw the city.
 ///
 /// Bevy's default takes the whole machine — here 12 compute threads plus 4
 /// async-compute and 4 IO, on 20 cores. That is the right answer on an idle
@@ -285,29 +300,44 @@ fn for_this_run(
 ///
 /// `CATHEDRAL_THREADS=<n>` overrides it; 0 restores Bevy's own default. The
 /// measured curve is in `features/implemented/performance_improvements/`.
-fn compute_thread_pool() -> TaskPoolPlugin {
-    let Some(threads) = std::env::var("CATHEDRAL_THREADS")
+///
+/// The async-compute threads are another matter. They build the programs of the card, behind
+/// the opening picture, and have next to nothing to do in a frame. The first run of a new
+/// version has some ten seconds of work for them, a program at a time for each thread, and so
+/// there are as many of them as of the others. For measuring only, `CATHEDRAL_FOUR_BUILDERS=1`
+/// leaves them at the four that Bevy has.
+fn thread_pools() -> TaskPoolPlugin {
+    let asked = std::env::var("CATHEDRAL_THREADS")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
-        .filter(|threads| *threads > 0)
-    else {
-        return TaskPoolPlugin::default();
-    };
+        .filter(|threads| *threads > 0);
+    let four = std::env::var_os("CATHEDRAL_FOUR_BUILDERS").is_some();
+    let [compute, builders] = threads(bevy::tasks::available_parallelism(), asked, four);
     // `TaskPoolThreadAssignmentPolicy` has no `Default` in Bevy 0.19 (the two
-    // callbacks are `Option<Arc<dyn Fn…>>`), so every field is named. Only the
-    // compute pool is overridden: IO and async-compute are already capped at 4
-    // each and are not where a frame's systems run.
-    let mut options = TaskPoolOptions::default();
-    options.compute = TaskPoolThreadAssignmentPolicy {
+    // callbacks are `Option<Arc<dyn Fn…>>`), so every field is named. IO is
+    // capped at 4 and is not where a frame's systems run.
+    let exactly = |threads| TaskPoolThreadAssignmentPolicy {
         min_threads: threads,
         max_threads: threads,
         percent: 1.0,
         on_thread_spawn: None,
         on_thread_destroy: None,
     };
+    let mut options = TaskPoolOptions::default();
+    options.compute = exactly(compute);
+    options.async_compute = exactly(builders);
     TaskPoolPlugin {
         task_pool_options: options,
     }
+}
+
+/// The threads of the scheduler and those that build programs. Bevy gives a quarter of the cores,
+/// and no more than four, to each of the two smaller pools, and what is left to the scheduler.
+fn threads(cores: usize, asked: Option<usize>, four: bool) -> [usize; 2] {
+    let quarter = ((cores as f32 * 0.25).round() as usize).clamp(1, 4);
+    let left = cores.saturating_sub(2 * quarter).max(1);
+    let builders = if four { quarter } else { quarter.max(left) };
+    [asked.unwrap_or(left), builders]
 }
 
 fn window_mode(fullscreen: bool) -> WindowMode {
@@ -322,6 +352,22 @@ fn window_mode(fullscreen: bool) -> WindowMode {
 mod tests {
     use super::*;
     use config::AppConfig;
+
+    /// The scheduler has as many threads as Bevy gives it, also when more of them build programs.
+    #[test]
+    fn as_many_threads_build_programs_as_run_the_game() {
+        for (cores, asked, four, wanted) in [
+            (20, None, false, [12, 12]),
+            (20, None, true, [12, 4]),
+            (20, Some(6), false, [6, 12]),
+            (8, None, false, [4, 4]),
+            (8, None, true, [4, 2]),
+            (4, None, false, [2, 2]),
+            (1, None, false, [1, 1]),
+        ] {
+            assert_eq!(threads(cores, asked, four), wanted, "{cores} {asked:?} {four}");
+        }
+    }
 
     #[test]
     fn default_window_mode_is_fullscreen() {
