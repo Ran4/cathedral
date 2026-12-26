@@ -48,6 +48,7 @@ pub(super) mod averted_gaze;
 pub(super) mod awning;
 pub(super) mod faces;
 pub(super) mod figures;
+pub(super) mod firelight;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
 pub(super) mod idle_arms;
