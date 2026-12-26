@@ -455,9 +455,10 @@ def front(k, h, r):
             out = min(out + step, h.street.most)
             p.outs[storey] = out
             p.feet[storey] = max(low, STOREY - 0.14) + p.up if storey == 1 else STOREY * storey - 0.14 + p.up
-        p.top = out
+        # The gable of a house of one storey goes out from the wall itself.
+        p.top = out if h.levels > 1 else 0.0
     for n, p in enumerate(h.parts):
-        p.boarded = [bool(b) for b in boarded]
+        p.boarded = [bool(b) or h.levels == 1 for b in boarded]
         other = h.parts[1 - n] if len(h.parts) > 1 else None
         below = [(-0.95, 0.95, 0, 2.7)] * h.under["door"]
         for storey in range(first, h.levels):
@@ -647,7 +648,7 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     """A gable of its own under the ridge of the house, with a roof that goes back into the old one."""
     s = h.side
     loft = h.levels == 1
-    out = min(p.top + r.uniform(*(h.street.loft if loft else h.street.brow)), h.street.brow_most)
+    out = min(p.top + (p.more + r.uniform(*h.street.loft) if loft else r.uniform(*h.street.brow)), h.street.brow_most)
     p.front = out
     rise = h.rise if single else min(p.wide / 2 * 1.12, h.rise - 0.3)
     # Over the heads of the people there is little room for knees under a loft.
@@ -659,7 +660,10 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     slope = rise / (h.wide / 2 if single else half)
     top = rise if single else rise
     share = lambda y: 1 - (y - h.eave) / top
-    if boarded:
+    if loft:
+        lading = h.id in h.street.arms and p is min(h.parts, key=lambda q: abs(q.mid - h.street.arms[h.id][0] * h.wide))
+        loft_gable(k, wood, h, p, face, half, top, out, lading, r)
+    elif boarded:
         wood.dark(face, (-half * 0.96, half * 0.96), (h.eave, h.eave + 0.05), -0.04)
         k.dark.brush = NIGHT * 0.5
         k.dark.face([face.at(-half, h.eave, -0.045), face.at(half, h.eave, -0.045), face.at(0, peak, -0.045)], s.out, [(0, 0)] * 3)
@@ -692,7 +696,7 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
             for way in (-1, 1):
                 wood.brace(face, (way * half * 0.62, h.eave + 0.15), (way * 0.06, h.eave + top * 0.62), 0.16, 0.13, p.oak, -0.012)
     wood.rail(face, (-half, half), h.eave + 0.10, 0.2, 0.2, p.oak, 0.015)
-    if top > 2.0 and r.random() < 0.4:
+    if not loft and top > 2.0 and r.random() < 0.4:
         hatch = face.moved(0.07).frame(0, h.eave + 0.42, 0)
         w, t = 0.38, min(1.05, top * 0.36)
         k.plain(k.oak, hatch, (-w, w), (0, t), (-0.05, 0.03), p.oak * 0.7, skip="b")
@@ -716,6 +720,48 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
         # Behind it goes down into the old roof.
         k.tile.brush = p.tiles * 0.8
         k.tile.face([s.at(p.mid - half, h.eave, -1.2), s.at(p.mid + half, h.eave, -1.2), s.at(p.mid, peak, -1.2)], -s.out, [(-half, 0), (half, 0), (0, -top)])
+
+
+def loft_gable(k, wood, h, p, face, half, top, out, lading, r):
+    """The gable of a house of one storey, which goes out alone: grey boards up to the roof. In the middle
+    of it is a window, or under a beam the shut hatch that the goods come in by."""
+    s, eave = h.side, h.eave
+    line = lambda u: eave + top * max(0.0, 1 - abs(u) / half)
+    w, foot, tall = (0.98, eave + 0.14, 1.02) if lading else (0.70, eave + 0.66, 0.80)
+    a = w / 2
+    k.dark.brush = NIGHT * 0.5
+    for ring in (
+        [(-half, eave), (-a, eave), (-a, line(a))], [(a, eave), (half, eave), (a, line(a))],
+        [(-a, eave), (a, eave), (a, foot), (-a, foot)], [(-a, foot + tall), (a, foot + tall), (a, line(a)), (0.0, eave + top), (-a, line(a))],
+    ):
+        k.dark.face([face.at(u, y, -0.045) for u, y in ring], s.out, [(0, 0)] * len(ring))
+    for lo, hi in ((-half, -a), (-a, a), (a, half)):
+        n = max(1, round((hi - lo) / 0.27))
+        cuts = np.linspace(lo, hi, n + 1)
+        cuts[1:-1] += r.uniform(-0.035, 0.035, n - 1)
+        for x, to in zip(cuts, cuts[1:]):
+            for low in (None, foot + tall) if lo == -a else (eave,):
+                # Under the opening the boards end level, and all others end at the roof.
+                y0, ends = (eave, (foot, foot)) if low is None else (low, (line(x), line(to)))
+                if max(ends) - y0 < 0.03:
+                    continue
+                k.tint(k.oak, p.oak * 0.85, 0.22)
+                d = r.uniform(-0.03, 0.0)
+                q = [(x + 0.005, y0), (to - 0.005, y0), (to - 0.005, max(y0, ends[1])), (x + 0.005, max(y0, ends[0]))]
+                k.oak.face([face.at(*e, d) for e in q], s.out, [(e[0], -e[1]) for e in q], probes=[face.at(e[0] * 0.9, eave + (e[1] - eave) * 0.6 + 0.15, d) for e in q])
+    for v in (-a - 0.06, a + 0.06):
+        wood.stud(face, v, (foot - 0.1, foot + tall + 0.1), 0.13, 0.10, p.oak * 1.2, 0.02)
+    wood.rail(face, (-a - 0.15, a + 0.15), foot + tall + 0.06, 0.13, 0.12, p.oak * 1.4, 0.02)
+    if lading:
+        leaf = face.frame(0, foot, 0)
+        for way in (-1, 1):
+            k.plain(k.oak, leaf, sorted((way * 0.008, way * (a - 0.01))), (0.0, tall), (-0.04, 0.0), p.oak * 0.7, skip="b")
+            for v in (0.16, 0.78):
+                k.plain(k.oak, leaf, sorted((way * 0.03, way * (a - 0.03))), (tall * v, tall * v + 0.1), (0.0, 0.025), p.oak * 0.95, skip="b", grain=0)
+        return
+    wood.rail(face, (-a - 0.18, a + 0.18), foot - 0.06, 0.13, 0.16, p.oak * 1.4, 0.03)
+    wood.window(face, 0.0, foot, w, tall, "lattice", p.oak)
+    h.panes.append((p.mid, foot, w, tall, out - 0.065, out - 0.065 - 0.15))
 
 
 def rooms(h, r):

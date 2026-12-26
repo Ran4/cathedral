@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 är inte börjad. Vad som blev annorlunda mot planen står sist.
+Status: 2026-12-26 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 pågår på `vertical/t10-cut-norr`: tabell och form finns, förhandsbild före spelkod. Den biten står sist.
 
 # M7A · The Cut, resten av gatan
 
@@ -125,3 +125,42 @@ grå markiser mitt över bodarna, och färre luckor och kryss.
 * **Markiserna stoppar inte regnet,** det gör bara taken och brons däck.
 
 Det som går att gå vidare med: Z 106 till 180, lyktor vid bodarna, och varor och folk under markiserna.
+
+## Z 106 till 180, plan 2026-12-26
+
+**Läge:** gren `vertical/t10-cut-norr` ovanpå `vertical/t0-47`. Tabellen heter `cut_to_shambles` i `scripts/tally/streets.py`.
+Förhandsbild till orkestratorn före spelkoden.
+
+**Husen är lägre än längre ned på gatan,** och tre av elva har bara en våning:
+
+| Väster (X −225,2) | Våningar | Golv under gatan, klättrande stad | Öster (X −201,8) | Våningar |
+|---|---|---|---|---|
+| `omb_f0005` bostad | 3 | 1,3–2,2 m | `omb_f0036` handel | 3 |
+| `omb_f0004` bostad | 2 | 2,0–2,4 m | `omb_f0035` verkstad | 3 |
+| `omb_f0003` handel | 1 | 2,5–2,9 m | `omb_f0034` lager | 1 |
+| `omb_f0002` handel | 2 | 3,1–3,5 m | `omb_f0033` handel | 1 |
+| `omb_f0001` lager | 3 | 3,9–4,3 m | `omb_f0032` handel | 2 |
+| | | | `omb_f0031` handel | 2 |
+
+**I den klättrande staden står de västra husen i en egen gränd** 4 till 6 m bred, bakom gatans räcke. Den som går på gatan ser
+rakt in i deras övervåningar. Fronterna bärs ut över gränden och når aldrig räcket. Lastarmarna når ut till det, och lasten
+hänger 3,5 m över gatan, inte över gränden.
+
+**Så byggs den:**
+
+1. **Samma form och regler som de östra gatorna:** högst 2,3 m ut, inget lägre än 2,6 m längre ut än 16 cm, inga lika grannar,
+   samma fronter i båda städerna, egen spak och en enkel form på håll.
+2. **Ensvåningshusen bär ut sin gavel.** De blir inte högre: takfot och nock är husets egna. Gaveln går 1 till 2 m ut på bjälkar
+   och är klädd med grå bräder, med ett fönster, eller en stängd lucka under lastarmen. Utan dem blir det ett hål på 25 m i
+   östra raden.
+3. **Sju lastarmar.** Repslagarbanan ligger strax bakom de östra husen (`ropewalk_cut` i `lore/places/01_spatial_index.md`),
+   så två av armarna bär repringar.
+4. **En grov bjälke** tvärs över vid Z 123, mellan `f0005` och `f0035`. Ingen timmerbro här: den skulle skymma Tally Bridge
+   för den som kommer från Shambles.
+5. **Balkongen på `f0031` och markisen på `f0003`** ersätts av fronten, som på resten av gatan.
+
+**Räknat före ritningen:** 28 617 trianglar per stad, 1 855 på håll. De östra gatorna har 51 000 till 59 000 och kostar 0,16 till
+0,19 ms.
+
+**I spelkoden, efter ja:** en rad i `STREETS` och i provens `RULES`, gatans tal i `window_candles/tests.rs`, och
+`fronts::depth` för hus utan övervåning, där gaveln i dag skulle räknas ända ned till marken.
