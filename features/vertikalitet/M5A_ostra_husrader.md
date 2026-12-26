@@ -151,7 +151,7 @@ pantbanken och visar ingenting, av samma skäl som Osanne.
 Klockan 19:30 var gatorna nästan svarta, fast fönstren var tända, och de öppna bodarna var mörkast (bild, 930). Nu hänger det
 lyktor på The Cut och på de sex östra gatorna med fronter. Cinder Row har sina eldar.
 
-* **På järnarm, två till fyra per gata,** där någon skulle ha en: vid krogen, brunnen, bryggaren, de stora portarna, och där en
+* **På järnarm, tre eller fyra per gata och sju på klockgjutarnas, som är längst,** där någon skulle ha en: vid krogen, brunnen, bryggaren, de stora portarna, och där en
   gata börjar eller slutar. De hänger minst 2,68 m över gatan i båda städerna.
 * **I var tredje öppen bod** en liten under överliggaren, ovanför varorna och innanför bodens ram.
 * **De tänds i skymningen** med Wickmarkets lyktor och **släcks när the Snuffing ringer klockan 21.** Efter tre minuter är alla ute.
@@ -166,7 +166,7 @@ lyktor på The Cut och på de sex östra gatorna med fronter. Cinder Row har sin
 | `harne_road` | 4 | 7 av 22 |
 | `east_residential_1` | 4 | 5 av 15 |
 | `crookneck` | 3 | 4 av 11 |
-| `bellfounder_spur` | 4 | 3 av 10 |
+| `bellfounder_spur` | 7 | 3 av 10 |
 | `maren_to_bell` | 3 | 3 av 9 |
 
 **Så är de gjorda.** `scripts/tally/lanterns.py` har en tabell med hus och önskat ställe på väggen, tar den närmaste plats där

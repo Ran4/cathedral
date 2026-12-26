@@ -410,7 +410,7 @@ mod tests {
         told().filter(|lantern| !lantern.stall)
     }
 
-    /// Two to four on each street, and never two together.
+    /// Two to four on each street, seven where it is longest, and never two together.
     #[test]
     fn every_street_has_a_few() {
         let mut streets: BTreeMap<&str, Vec<Vec3>> = BTreeMap::new();
@@ -423,8 +423,9 @@ mod tests {
         }
         assert_eq!(streets.len(), 8, "{:?}", streets.keys());
         for (street, places) in streets {
+            let most = if street == "bellfounder_spur" { 7 } else { 4 };
             assert!(
-                (2..=4).contains(&places.len()),
+                (2..=most).contains(&places.len()),
                 "{street}: {}",
                 places.len()
             );
