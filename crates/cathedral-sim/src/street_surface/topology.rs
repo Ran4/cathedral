@@ -15,6 +15,12 @@ fn ordered<T: Ord>(a: T, b: T) -> [T; 2] {
     if a < b { [a, b] } else { [b, a] }
 }
 
+/// The side between two corners, whichever of them comes first. Sorted as the pair would be.
+fn side(a: u32, b: u32) -> u64 {
+    let [a, b] = ordered(a, b).map(u64::from);
+    (a << 32) | b
+}
+
 fn master(drafts: &[Draft], edges: &Edges<'_>, links: &[Link]) -> Result<Runs> {
     let mut runs = Runs::new();
     for draft in drafts {
@@ -95,7 +101,7 @@ struct Corner {
 #[derive(Default)]
 struct Mesh {
     surface: StreetSurface,
-    lookup: BTreeMap<(SupportId, Key), u32>,
+    lookup: Quick<(SupportId, Key), u32>,
     corners: Vec<Corner>,
 }
 
@@ -253,6 +259,11 @@ impl Mesh {
         for i in 0..3 {
             corners[i] = self.corner(plan, p[i], sample)?;
         }
+        self.face(plan, p, corners)
+    }
+
+    /// Between corners that the surface already has.
+    fn face(&mut self, plan: &Plan<'_>, p: [Xz; 3], mut corners: [u32; 3]) -> Result<()> {
         let mut pts = corners.map(|i| plan_point(&self.surface, i));
         let raw = orient(p[0], p[1], p[2]);
         let area = orient(pts[0], pts[1], pts[2]);
@@ -304,10 +315,10 @@ fn unpaired(mesh: &StreetSurface, slot: EdgeSlot) -> SurfaceError {
 }
 
 fn connect(mesh: &mut StreetSurface) -> Result<()> {
-    let mut named = BTreeMap::new();
+    let mut named = Quick::default();
     for (&key, chain) in &mesh.boundaries {
         for (i, pair) in chain.corners.windows(2).enumerate() {
-            if named.insert(ordered(pair[0], pair[1]), (key, i)).is_some() {
+            if named.insert(side(pair[0], pair[1]), (key, i)).is_some() {
                 let mut err = SurfaceError::new(ErrorKind::UnsharedEdge)
                     .on(chain.id)
                     .at(plan_point(mesh, pair[0]));
@@ -317,7 +328,7 @@ fn connect(mesh: &mut StreetSurface) -> Result<()> {
         }
     }
 
-    let mut pending = BTreeMap::new();
+    let mut pending = Quick::default();
     for t in 0..mesh.triangles.len() {
         for k in 0..3 {
             let slot = EdgeSlot {
@@ -325,7 +336,7 @@ fn connect(mesh: &mut StreetSurface) -> Result<()> {
                 edge: k,
             };
             let [a, b] = vertices_of(mesh, slot);
-            let edge = ordered(a, b);
+            let edge = side(a, b);
             if let Some(&(key, i)) = named.get(&edge) {
                 let chain = mesh.boundaries.get_mut(&key).expect("named boundary");
                 let part = &mut chain.parts[i];
@@ -356,7 +367,7 @@ fn connect(mesh: &mut StreetSurface) -> Result<()> {
             }
         }
     }
-    if let Some(&slot) = pending.values().next() {
+    if let Some((_, &slot)) = pending.iter().min_by_key(|&(&edge, _)| edge) {
         return Err(unpaired(mesh, slot));
     }
     for chain in mesh.boundaries.values() {
@@ -430,8 +441,23 @@ pub(super) fn assemble(
     for (plan, draft) in plans.iter().zip(drafts) {
         let extra = extra_points(&draft, &runs, plan)?;
         mesh.trace(plan, edges, &runs, &height)?;
-        for p in draft.faces {
-            mesh.emit(plan, p, &extra, 0, &height)?;
+        // A corner has some six triangles, and is looked up for the first of them.
+        let mut known = vec![None; draft.corners.len()];
+        for face in draft.faces {
+            let p = face.map(|i| draft.corners[i as usize]);
+            if !extra.is_empty() {
+                mesh.emit(plan, p, &extra, 0, &height)?;
+                continue;
+            }
+            let mut corners = [0; 3];
+            for k in 0..3 {
+                let place = &mut known[face[k] as usize];
+                corners[k] = match *place {
+                    Some(id) => id,
+                    None => *place.insert(mesh.corner(plan, p[k], &height)?),
+                };
+            }
+            mesh.face(plan, p, corners)?;
         }
     }
     let mut surface = mesh.surface;

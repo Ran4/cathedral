@@ -1,4 +1,6 @@
-use super::{BTreeMap, ErrorKind, Patch, SupportId, SurfaceError, SurfaceHit, Triangle, Xz};
+use super::{ErrorKind, Patch, SupportId, SurfaceError, SurfaceHit, Triangle, Xz};
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 pub(super) type Result<T> = std::result::Result<T, SurfaceError>;
 
@@ -163,8 +165,39 @@ pub(super) fn simple(points: &[Xz]) -> bool {
 
 /// Horizontal key of a *delivered* vertex. Normalize signed zero in the
 /// calculation too, so ordering of the source records cannot change the bytes.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(super) struct Key([u32; 2]);
+
+/// A table that is asked a million times while a city is laid. Its order means nothing, so
+/// nobody may go through it without sorting what comes out.
+pub(super) type Quick<K, V> = HashMap<K, V, BuildHasherDefault<Mixed>>;
+
+/// The keys are our own numbers, and nobody picks them to be slow. Each word goes into a product,
+/// whose upper bits depend on all of it. They are the ones a table looks at first.
+#[derive(Default)]
+pub(super) struct Mixed(u64);
+
+impl Hasher for Mixed {
+    fn write(&mut self, bytes: &[u8]) {
+        for part in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..part.len()].copy_from_slice(part);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u32(&mut self, word: u32) {
+        self.write_u64(word.into());
+    }
+
+    fn write_u64(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
 
 pub(super) fn rounded(f: f64) -> f32 {
     let x = f as f32;
@@ -235,7 +268,7 @@ fn bin(q: Xz) -> [i32; 2] {
 
 #[derive(Debug, Default)]
 pub(super) struct Index {
-    cells: BTreeMap<(SupportId, i32, i32), Vec<u32>>,
+    cells: Quick<(SupportId, i32, i32), Vec<u32>>,
 }
 
 impl Index {
@@ -296,10 +329,14 @@ impl Index {
                 }
             }
         } else {
-            for (&(_, x, z), ids) in self.cells.range((s, x0, z0)..=(s, x1, z1)) {
-                if (z0..=z1).contains(&z) {
-                    cell(x, z, ids);
-                }
+            let present = self
+                .cells
+                .keys()
+                .filter(|&&(of, x, z)| of == s && (x0..=x1).contains(&x) && (z0..=z1).contains(&z));
+            let mut present: Vec<_> = present.collect();
+            present.sort_unstable();
+            for key in present {
+                cell(key.1, key.2, &self.cells[key]);
             }
         }
     }
@@ -307,7 +344,8 @@ impl Index {
 
 impl super::StreetSurface {
     /// Visit each candidate whose plan bounds intersect the closed search
-    /// rectangle exactly once, in stable order. No allocation or layer change.
+    /// rectangle exactly once, in stable order. No layer change, and no allocation
+    /// for a rectangle the size of a body.
     /// The caller performs the actual triangle/volume test.
     pub fn visit_bounds(&self, support: SupportId, lo: Xz, hi: Xz, mut visit: impl FnMut(u32)) {
         if !finite(lo) || !finite(hi) || lo[0] > hi[0] || lo[1] > hi[1] {
