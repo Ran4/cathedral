@@ -81,11 +81,15 @@ const HALLS: [[[f64; 2]; 2]; 4] = [
 ];
 
 fn in_a_hall(at: Vec3) -> bool {
+    in_a_hall_within(at, 1.0)
+}
+
+fn in_a_hall_within(at: Vec3, off_m: f64) -> bool {
     HALLS.iter().any(|ends| {
         let [from, to] = ends.map(|[x, z]| Vec3::new(x, at.y, z));
         let way = to - from;
         let share = (at - from).dot(way) / way.dot(way);
-        at.distance(from + way * share.clamp(0.0, 1.0)) < 1.0
+        at.distance(from + way * share.clamp(0.0, 1.0)) < off_m
     })
 }
 
@@ -705,6 +709,241 @@ fn gile_sleeps_beside_the_way_through_bellfoot_passage() {
         let at = world.characters[&gile].position_m();
         assert!(at.distance(bed) <= hangman::AT_BED, "{at:?}");
     }
+}
+
+/// Both cities, with the doors and the rooms that the game has.
+fn cities_with_rooms() -> [(&'static str, NavData); 2] {
+    let cities = [("level", nav()), ("terraced", NavData::terraced().unwrap())];
+    cities.map(|(city, nav)| (city, nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap()))
+}
+
+/// The post of a place of work: the street node that the round goes to.
+fn street_before(nav: &NavData, place: &at_work::Place) -> Vec3 {
+    nav.node_point(nav.place(place.post()).unwrap().node)
+}
+
+/// Those who work in the houses that stand open go on from the street, each to a place of their
+/// own, and the law knows it.
+#[test]
+fn whoever_works_in_an_open_house_has_room_there() {
+    for (city, nav) in cities_with_rooms() {
+        let (mut world, round) = the_cast(&nav);
+        let mut longest: f64 = 0.0;
+        for place in &at_work::PLACES {
+            let id = ActorId::from_raw(place.who);
+            let post = street_before(&nav, place);
+            let way = nav.connected_route(post, place.at, 0.0);
+            let way = way.unwrap_or_else(|| panic!("{city} {id}: no way to {:?}", place.at));
+            longest = longest.max(way.length_m);
+            assert!(cart_road::leaves_room(&nav, place.at), "{city} {id}");
+            // Nobody stands in the way through a cloth hall.
+            assert!(!in_a_hall_within(place.at, 0.5), "{city} {id}");
+            for &office in place.hours() {
+                let time = at_office(office, Weekday::Second);
+                let leg = round_leg(&round.people[&id], time).unwrap();
+                let called = (leg.label.as_str(), leg.at);
+                assert_eq!(called, (place.post(), post), "{city} {id} {office:?}");
+                world.current_time = Some(time);
+                let own = round.own_place(&world, &nav, &id, post);
+                assert_eq!(own, Some(place.at), "{city} {id} {office:?}");
+                let lead = &round.leads_of(&id, time)[0];
+                assert_eq!((lead.label.as_str(), lead.at), (place.post(), place.at));
+
+                let others = at_work::PLACES
+                    .iter()
+                    .filter(|other| other.who != place.who);
+                for other in others.filter(|other| other.hours().contains(&office)) {
+                    let apart = other.at.distance(place.at);
+                    assert!(apart > 0.7, "{city} {id} and {}: {apart:.2}", other.who);
+                }
+            }
+            // Control: at night there is no work.
+            let night = round.work_place(&id, post, Office::Watch, Weekday::Second);
+            assert!(night.is_none(), "{city} {id}");
+        }
+        println!("CITY_AT_WORK {city} longest={longest:.0}");
+        assert!((60.0..125.0).contains(&longest), "{city}: {longest:.0}");
+
+        // Ewart Skell is the only one at the Reach on a Bellday, and the halls are shut then.
+        let skell = ActorId::from_raw("e1skl");
+        let reach = nav.node_point(nav.place("The Draper's Reach").unwrap().node);
+        let on = |day| round.work_place(&skell, reach, Office::Dayspring, day);
+        assert!(on(Weekday::Bellday).is_none() && on(Weekday::Second).is_some());
+    }
+}
+
+/// Nobody else chooses to stand in the mouth of a workshop two metres deep.
+#[test]
+fn nobody_else_stands_at_a_bench() {
+    for (city, nav) in cities_with_rooms() {
+        let (world, round) = the_cast(&nav);
+        let anybody = ActorId::from_raw("p002x");
+        let mut near = 0;
+        for place in &at_work::PLACES {
+            assert!(!round.is_free(&world, &nav, &anybody, place.at), "{city}");
+            for (id, person) in &round.people {
+                for leg in person.legs.iter().filter(|leg| !leg.is_home) {
+                    if leg.at.distance(place.at) > 40.0 {
+                        continue;
+                    }
+                    // It is no hour yet, so nobody is sent to a bench.
+                    assert!(world.current_time.is_none());
+                    let Some(own) = round.own_place(&world, &nav, id, leg.at) else {
+                        continue;
+                    };
+                    near += 1;
+                    let off = own.distance(place.at);
+                    assert!(off >= 1.5, "{city} {id} is {off:.2} m from {}", place.who);
+                }
+            }
+        }
+        assert!(near > 100, "{city}: {near}");
+    }
+}
+
+/// A shop is a roof. Whoever works under one stays there in the rain, and goes on if they are
+/// not there yet. The gravedigger, who has none, leaves.
+#[test]
+fn the_rain_drives_nobody_out_of_an_open_house() {
+    for (city, nav) in cities_with_rooms() {
+        let (mut world, round) = the_cast(&nav);
+        world.current_weather = Some(test_weather(WeatherKind::Downpour, 0.88));
+        for place in &at_work::PLACES {
+            let id = ActorId::from_raw(place.who);
+            let post = street_before(&nav, place);
+            let time = at_office(place.hours()[0], Weekday::Second);
+            let mut sees = |at: Vec3| {
+                let state = &mut world.characters.get_mut(&id).unwrap().state;
+                (state.position_m, state.needs) = (at, Default::default());
+                decide(&round, &world, &nav, &id, 0, time).0
+            };
+            let [there, on_the_way] = [place.at, post].map(&mut sees);
+            if place.is_dry() {
+                assert!(matches!(there, Decision::Stay), "{city} {id}: {there:?}");
+                let goes = matches!(on_the_way, Decision::Travel(at) if at == post);
+                assert!(goes, "{city} {id}: {on_the_way:?}");
+            } else if place.who == "a8ewf" {
+                let leaves = matches!(there, Decision::SeekShelter(_));
+                assert!(leaves, "{city} {id}: {there:?}");
+            }
+        }
+    }
+}
+
+/// The census counts them at their posts, though some are eighty metres from the street node.
+#[test]
+fn whoever_works_in_an_open_house_is_counted_at_their_post() {
+    let clock = clock_on(Office::Dayspring, 1);
+    for (city, nav) in cities_with_rooms() {
+        let (mut world, round) = the_cast(&nav);
+        let morning = || {
+            let places = at_work::PLACES.iter();
+            places.filter(|place| place.hours().contains(&Office::Dayspring))
+        };
+        let mut expected: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut far = 0;
+        // Everybody else is out of the way.
+        for actor in world.characters.values_mut() {
+            actor.state.position_m = Vec3::new(-360.0, WALK_Y, -470.0);
+        }
+        for place in morning() {
+            let who = world.characters.get_mut(place.who).unwrap();
+            who.state.position_m = place.at;
+            *expected.entry(place.post()).or_default() += 1;
+            let off = street_before(&nav, place).distance(place.at);
+            far += usize::from(off > CENSUS_POST_RADIUS_M);
+        }
+        let census = round.census(&world, &clock, 0.0);
+        for (post, heads) in expected {
+            assert_eq!(census.by_place.get(post), Some(&heads), "{city} {post}");
+        }
+        // Without their places most of them would be loose in the street.
+        assert!(far > 10, "{city}: {far}");
+    }
+}
+
+/// They look at the fire or the table, and at the player who talks with them.
+#[test]
+fn whoever_works_in_an_open_house_looks_at_their_work() {
+    for (city, nav) in cities_with_rooms() {
+        let (mut world, round) = the_cast(&nav);
+        world.current_time = Some(at_office(Office::Dayspring, Weekday::Second));
+        for place in &at_work::PLACES {
+            if place.hours().contains(&Office::Dayspring) {
+                let who = world.characters.get_mut(place.who).unwrap();
+                who.state.position_m = place.at;
+            }
+        }
+        let vell = ActorId::from_raw("p004j");
+        let mut turned = |talk: Option<Vec3>| -> BTreeMap<ActorId, f64> {
+            let mut moved = BTreeSet::new();
+            for _ in 0..40 {
+                let talk = talk.map(|at| (vell.clone(), at));
+                round.face_work(&mut world, talk, 0.05, &mut moved);
+            }
+            let there = round.at_work(&world).into_iter();
+            there
+                .map(|(id, place)| {
+                    let yaw = world.characters[&id].facing_yaw();
+                    let off = (yaw - place.yaw()).cos().clamp(-1.0, 1.0).acos();
+                    (id, off)
+                })
+                .collect()
+        };
+        let work = turned(None);
+        assert!(work.len() > 20, "{city}: {}", work.len());
+        assert!(work.values().all(|off| *off < 0.01), "{city}: {work:?}");
+
+        // The player is in the street behind Ansel Vell, who had his back to it.
+        let street = Vec3::new(-88.0, WALK_Y, 157.0);
+        let mut talk = turned(Some(street));
+        assert!(talk.remove(&vell).unwrap() > 2.5, "{city}");
+        assert!(talk.values().all(|off| *off < 0.01), "{city}: {talk:?}");
+    }
+}
+
+/// A garment worker fetches water for the hall, and carries it to the table there and not to the
+/// street before it.
+#[test]
+fn water_for_a_cloth_hall_is_carried_into_it() {
+    let nav = nav();
+    let clock = clock_on(Office::Dayspring, 1);
+    let place = at_work::PLACES.iter().find(|place| place.who == "p0069");
+    let place = place.unwrap();
+    let ford = nav.place("Ford Well").unwrap().node;
+    let curb = nav.node_point(ford);
+    let mut world = base_world();
+    world.add_character(person("keeper", curb, Some("mason"), Significance::Ambient));
+    let mere = ActorId::from_raw(place.who);
+    let near = nav.node_point(nav.adjacency()[ford][0].to);
+    let trade = Some("garment_worker");
+    world.add_character(person(place.who, near, trade, Significance::Ambient));
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock);
+    assert!(round.people[&mere].source.is_some() && !round.people[&mere].is_household);
+
+    let mut end = None;
+    world.characters.get_mut(&mere).unwrap().state.needs.thirst = 0.0;
+    for step in 1..=3000 {
+        beat(
+            &mut round,
+            &mut world,
+            &nav,
+            &clock,
+            f64::from(step) * 0.2,
+            0.2,
+        );
+        if round.people[&mere].phase == Phase::Returning {
+            let walk = world.characters[&mere].state.movement.as_ref();
+            end = walk.and_then(|walk| walk.path.last().copied());
+            break;
+        }
+    }
+    let end = end.expect("she drew water and set off with it");
+    let off = end.distance(place.at);
+    assert!(off < 0.1, "the water goes to {end:?}, {off:.1} m off");
+    // Control: the street node is another place.
+    assert!(end.distance(street_before(&nav, place)) > ROUND_ARRIVE_RADIUS_M);
 }
 
 /// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and

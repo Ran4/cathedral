@@ -4218,8 +4218,10 @@ impl Engine {
                 MOVEMENT_TICK_SECONDS * slices as f64,
                 &mut moved_ids,
             );
+            let talk = self.conversation_partner(now).cloned().zip(stage);
             self.round.face_work(
                 &mut self.world,
+                talk,
                 MOVEMENT_TICK_SECONDS * slices as f64,
                 &mut moved_ids,
             );

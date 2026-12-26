@@ -101,7 +101,7 @@ const fn place(
     }
 }
 
-pub const PLACES: [Place; 31] = [
+pub static PLACES: [Place; 31] = [
     // The Sparrs. Jonet lights the second hearth and is at the table in the street from then on.
     // Rohese paints at the easel in the morning and fires what she has painted in the afternoon.
     place("p004j", SPARR, WORK, [-94.375, 158.375], 102.0),
@@ -247,9 +247,22 @@ impl Round {
         PLACES.iter().filter_map(here).collect()
     }
 
-    pub(crate) fn face_work(&self, world: &mut World, dt: f64, moved: &mut BTreeSet<ActorId>) {
+    /// Everybody looks at their work. Whoever the player talks with turns to the player, who is
+    /// at the point beside their name.
+    pub(crate) fn face_work(
+        &self,
+        world: &mut World,
+        talk: Option<(ActorId, Vec3)>,
+        dt: f64,
+        moved: &mut BTreeSet<ActorId>,
+    ) {
         for (id, place) in self.at_work(world) {
-            seated::turn(world, &id, place.yaw(), dt, moved);
+            let listens = talk.as_ref().filter(|(who, _)| *who == id);
+            let yaw = listens.map_or(place.yaw(), |(_, player)| {
+                let way = *player - place.at;
+                (-way.x).atan2(-way.z)
+            });
+            seated::turn(world, &id, yaw, dt, moved);
         }
     }
 }
