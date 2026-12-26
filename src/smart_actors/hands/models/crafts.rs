@@ -5,6 +5,7 @@ use super::*;
 
 /// Iron that has just come out of the coals.
 const HOT: Dye = [236, 112, 50];
+const CLAY: Dye = [88, 67, 48];
 
 /// A bar as long as an arm and a half, beaten flat at the end that lies in the fire.
 pub(super) fn iron() -> Mesh {
@@ -68,4 +69,48 @@ pub(super) fn shears() -> Mesh {
     ];
     pieces.extend(bow.windows(2).map(|p| (IRON, rod(p[0], p[1], 0.004))));
     painted(pieces)
+}
+
+/// A spade as long as a gravedigger's chest is high, with a blade of iron. Its upper side is
+/// towards +Z.
+pub(super) fn spade() -> Mesh {
+    painted([
+        (
+            IRON,
+            solid(&[
+                Ring::new(0.000, 0.060, 0.002),
+                Ring::new(0.030, 0.088, 0.005),
+                Ring::new(0.250, 0.096, 0.008),
+                Ring::new(0.268, 0.030, 0.014),
+            ]),
+        ),
+        (IRON, rod(Vec3::Y * 0.225, Vec3::Y * 0.40, 0.019)),
+        (OAK, rod(Vec3::Y * 0.39, Vec3::Y * 1.385, 0.0145)),
+        (OAK, rod(Vec3::Y * 1.375, Vec3::Y * 1.405, 0.0185)),
+    ])
+}
+
+/// A hammer for the anvil. The middle of its head is at the origin, and it strikes along Z.
+pub(super) fn hammer() -> Mesh {
+    painted([
+        (IRON, block(vec3(0.044, 0.044, 0.110), Vec3::ZERO)),
+        (STEEL, block(vec3(0.038, 0.038, 0.012), Vec3::Z * 0.058)),
+        (STEEL, block(vec3(0.038, 0.038, 0.012), Vec3::NEG_Z * 0.058)),
+        (OAK, rod(Vec3::Y * 0.015, Vec3::Y * 0.400, 0.0120)),
+    ])
+}
+
+/// Clay, as much as goes on a spade.
+pub(super) fn clod() -> Mesh {
+    painted([
+        (CLAY, oval(vec3(0.074, 0.095, 0.042), Vec3::ZERO)),
+        (
+            CLAY,
+            oval(vec3(0.045, 0.050, 0.036), vec3(0.028, 0.030, 0.022)),
+        ),
+        (
+            CLAY,
+            oval(vec3(0.040, 0.046, 0.030), vec3(-0.032, -0.028, 0.024)),
+        ),
+    ])
 }

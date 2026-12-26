@@ -97,7 +97,7 @@ kroppen var stela delar i leder, och händerna var klossar.
 De som har en plats i verkstäderna och hallarna (`round/at_work.rs`, `folket_arbetar.md`) har händerna där, när kameran är
 inom 40 m. Koden är `body/at_work.rs`.
 
-- **Tre rörelser:** järnet i elden med båda händerna på stången, arbete vid bordet med skärjärn eller sax, och händer som
+- **Fem rörelser:** spaden och hammaren beskrivs nedan. De tre första är järnet i elden med båda händerna på stången, arbete vid bordet med skärjärn eller sax, och händer som
   stryker över tyget. Rundan säger vem som gör vad och hur långt fram bordet är. `cloth_of` säger var på bordet tyget
   ligger för var och en i hallarna, mätt på modellen.
 - **Platta händer** (`holding` i `hand.py`) ligger på tyget och glaset. Provet mäter det nät som ritas, inte en konstant.
@@ -106,12 +106,15 @@ inom 40 m. Koden är `body/at_work.rs`.
 - **Verktyget styr händerna.** Dess rörelse räknas först, och armarna räknas ut från det. Därför glider aldrig en hand på
   skaftet. Når någon inte fram lutar hen sig längre, så lärlingen på tolv och den längsta smeden klarar samma bord.
 - **Verktygen är inga föremål** och har ingen skugga. De ligger kvar på bordet eller i glöden när någon talar med den som
-  arbetar. Det man annars bär är undanlagt så länge.
+  arbetar, och tas bort först när spelaren är 60 m bort. Det man annars bär är undanlagt så länge.
+- **Spaden:** Ewart Fitch gräver med böjda knän, lyfter upp en jordklump och kastar den på högen. Noll Fitch lutar sig på
+  sin. **Hammaren:** Sven slår fem slag på järnet som vänster hand håller, lyfter det och tittar. De lägger inte ifrån sig
+  redskapen när man talar med dem, utan vänder sig med dem i händerna (`keeps_hold`).
 - **Den som väntar** har händerna i varandra, framför sig eller bakom ryggen, och inte tummarna i bältet.
 - **En sluten hand** (`gripping` i `hand.py`) håller om skaften. Samma hand bär kniven och hammaren, med tummen uppåt
   (`body/fists.rs`). Handflatan var öppen nedtill i alla händer med böjda fingrar. Den är stängd nu.
 - Spak: `CATHEDRAL_NO_WORK_POSES=1`.
-- Kvar: spaden, hammaren vid städet och Rohese Sparrs pensel.
+- Kvar: Rohese Sparrs pensel och ljudet av hammaren.
 
 Förhandsbilder ritas mot platsens riktiga nät med
 `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/arbete.py`.
