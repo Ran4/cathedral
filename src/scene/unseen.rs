@@ -1,10 +1,13 @@
-//! What the shadow maps leave out while the player stands in the Lanthorn.
+//! What the shadow maps leave out while the player stands in the Lanthorn, or in the Hungry Ox.
 //!
 //! The sun casts shadows as far as 320 m from the eye, and for that the outermost of its four
 //! maps holds the whole city. Within the church one sees nothing of it but a strip through the
 //! west door: every window is painted and lets nothing through. So whatever casts its shadow
 //! neither into the room nor into that strip is not drawn into the maps. The lamps with shadows
 //! leave out the sides on which nothing in sight stands in their light.
+//!
+//! From the taproom of the Hungry Ox one sees out by five doors, and through three of them hardly
+//! more than the front of the warehouse on the other side of the lane.
 //!
 //! No shadow that is seen is changed by it, and from outside everything is drawn as before.
 
@@ -23,7 +26,13 @@ use bevy::{
 use std::sync::OnceLock;
 
 use super::{InteriorShadowLight, Sun, glimpse::Room};
-use crate::{city::cathedral::inside::VEIL, controller::PlayerCamera};
+use crate::{
+    city::{
+        cathedral::inside::VEIL,
+        hungry_ox::{Prospect, Taproom},
+    },
+    controller::PlayerCamera,
+};
 
 #[cfg(test)]
 mod tests;
@@ -37,6 +46,8 @@ const ROOM: [[Vec3; 2]; 3] = [
 ];
 /// Further than any corner of the view at the distance where the shadows end.
 const FAR_M: f32 = 1_000.0;
+/// So deep behind the front of a house its doors and windows may lie.
+const FRONT_M: f32 = 1.0;
 /// Beside the edge of one side of a lamp its soft shadows are read from the next.
 const LAMP_EDGE_M: f32 = 1.0;
 
@@ -44,7 +55,7 @@ const LAMP_EDGE_M: f32 = 1.0;
 #[derive(Clone)]
 struct Solid(Vec<Vec<Vec3>>);
 
-/// All that the eye may see from within the church, in convex pieces. None of it outside.
+/// All that the eye may see from within one of the two, in convex pieces. None of it outside.
 #[derive(Resource, Default)]
 struct InSight(Option<Vec<Solid>>);
 
@@ -65,13 +76,14 @@ pub(super) fn install(app: &mut App) {
 }
 
 /// `CATHEDRAL_WHOLE_SHADOWS=1` draws everything into the maps, to measure what this saves and
-/// to lay two pictures side by side. `sun` or `lamps` does so for those alone.
+/// to lay two pictures side by side. `sun` or `lamps` does so for those alone, and `ox` only within
+/// the Hungry Ox.
 fn asked_for_whole() -> Option<&'static str> {
     static ASKED: OnceLock<Option<String>> = OnceLock::new();
     let asked = ASKED.get_or_init(|| std::env::var("CATHEDRAL_WHOLE_SHADOWS").ok());
     asked
         .as_deref()
-        .filter(|asked| ["1", "sun", "lamps"].contains(asked))
+        .filter(|asked| ["1", "sun", "lamps", "ox"].contains(asked))
 }
 
 fn drawn_whole(which: &str) -> bool {
@@ -80,10 +92,14 @@ fn drawn_whole(which: &str) -> bool {
 
 impl Solid {
     fn block([low, high]: [Vec3; 2]) -> Self {
-        let corner = |i: usize| {
+        Self::of(std::array::from_fn(|i| {
             let pick = |bit: usize, axis: usize| if i & bit == 0 { low[axis] } else { high[axis] };
             vec3(pick(1, 0), pick(2, 1), pick(4, 2))
-        };
+        }))
+    }
+
+    /// A block that may stand askew. Each bit of the number of a corner is for one of its ways.
+    fn of(corners: [Vec3; 8]) -> Self {
         let faces = [
             [0, 1, 3, 2],
             [4, 5, 7, 6],
@@ -92,7 +108,7 @@ impl Solid {
             [0, 2, 6, 4],
             [1, 3, 7, 5],
         ];
-        Self(faces.map(|face| face.map(corner).to_vec()).to_vec())
+        Self(faces.map(|face| face.map(|i| corners[i]).to_vec()).to_vec())
     }
 
     /// Leaves what lies on the side of the plane that its normal points to.
@@ -144,23 +160,59 @@ fn within(eye: Vec3) -> bool {
     (0.05..9.4).contains(&eye.y) && low || (0.05..27.5).contains(&eye.y) && high
 }
 
-/// The room as far as the view reaches, and last the town through the door.
-fn in_sight(eye: Vec3, lift: Vec3, view: &ViewFrustum) -> Vec<Solid> {
-    let mut seen: Vec<Solid> = ROOM
-        .iter()
-        .map(|block| Solid::block(block.map(|corner| corner + lift)))
-        .collect();
-    let [low, high] = VEIL.map(|corner| corner + lift);
-    let mut town = Solid::block([
-        (eye - Vec3::splat(FAR_M)).with_z(low.z),
-        eye + Vec3::splat(FAR_M),
-    ]);
-    let door = [low, low.with_x(high.x), high, high.with_x(low.x)];
-    for (i, corner) in door.iter().enumerate() {
-        let normal = (corner - eye).cross(door[(i + 1) % 4] - eye).normalize();
+/// The town through an opening with these corners in order round it, and beyond the wall that it is in.
+fn through(eye: Vec3, opening: [Vec3; 4], out: Vec3) -> Solid {
+    let mut town = Solid::block([-FAR_M, FAR_M].map(|far| eye + Vec3::splat(far)));
+    town.cut(out.extend(-out.dot(opening[0])));
+    let middle = opening.iter().sum::<Vec3>() / 4.0;
+    for (i, &corner) in opening.iter().enumerate() {
+        let normal = (corner - eye).cross(opening[(i + 1) % 4] - eye).normalize();
+        let normal = normal * normal.dot(middle - eye).signum();
         town.cut(normal.extend(-normal.dot(eye)));
     }
-    seen.push(town);
+    town
+}
+
+/// What one sees of it past a house on the other side of the street: what is before its front, round
+/// its corner, and over its eaves, which run from `afar` to that corner.
+fn past(eye: Vec3, town: Solid, [afar, corner]: [Vec3; 2]) -> [Solid; 3] {
+    let along = (corner - afar).normalize();
+    // Nothing hangs on the last few inches of its corner.
+    let corner = corner - along * 0.1;
+    let front = along.cross(Vec3::Y);
+    let front = front * front.dot(eye - afar).signum();
+    let round = Vec3::Y.cross(corner - eye).normalize();
+    let round = round * round.dot(along).signum();
+    let over = (afar - eye).cross(corner - eye).normalize();
+    let over = over * over.y.signum();
+    let mut rest = town;
+    [
+        front.extend(FRONT_M - front.dot(afar)),
+        round.extend(-round.dot(eye)),
+        over.extend(-over.dot(eye)),
+    ]
+    .map(|plane| {
+        let mut seen = rest.clone();
+        seen.cut(plane);
+        rest.cut(-plane);
+        seen
+    })
+}
+
+/// The room of the Hungry Ox and the passage to it, and what one sees by its doors.
+fn from_the_ox(eye: Vec3, prospect: Prospect, view: &ViewFrustum) -> Vec<Solid> {
+    let mut seen = prospect.blocks.map(Solid::of).to_vec();
+    for door in prospect.doors {
+        let town = through(eye, door.corners, door.out);
+        match door.over_the_way {
+            Some(eaves) => seen.extend(past(eye, town, eaves)),
+            None => seen.push(town),
+        }
+    }
+    as_far_as_the_view(seen, view)
+}
+
+fn as_far_as_the_view(mut seen: Vec<Solid>, view: &ViewFrustum) -> Vec<Solid> {
     for solid in &mut seen {
         for side in &view.half_spaces[..=ViewFrustum::NEAR_PLANE_IDX] {
             solid.cut(side.normal_d());
@@ -170,19 +222,38 @@ fn in_sight(eye: Vec3, lift: Vec3, view: &ViewFrustum) -> Vec<Solid> {
     seen
 }
 
+/// The room as far as the view reaches, and last the town through the door.
+fn in_sight(eye: Vec3, lift: Vec3, view: &ViewFrustum) -> Vec<Solid> {
+    let mut seen: Vec<Solid> = ROOM
+        .iter()
+        .map(|block| Solid::block(block.map(|corner| corner + lift)))
+        .collect();
+    let [low, high] = VEIL.map(|corner| corner + lift);
+    let door = [low, low.with_x(high.x), high, high.with_x(low.x)];
+    seen.push(through(eye, door, Vec3::Z));
+    as_far_as_the_view(seen, view)
+}
+
 /// Behind the opening picture everything is drawn once, for the card to have all of it ready:
-/// who loads a game within the church walks out of it later.
+/// who loads a game within one of them walks out of it later.
 fn look_around(
     camera: Single<(&GlobalTransform, &Frustum, Has<NoCpuCulling>), With<PlayerCamera>>,
     church: Query<&GlobalTransform, With<Room>>,
+    ox: Query<(&Taproom, &GlobalTransform)>,
     mut sight: ResMut<InSight>,
 ) {
     let (pose, view, opening) = camera.into_inner();
     let eye = pose.translation();
-    let lift = church.iter().next().map(GlobalTransform::translation);
-    sight.0 = lift
-        .filter(|&lift| !opening && within(eye - lift))
-        .map(|lift| in_sight(eye, lift, view));
+    let church = church.iter().next().map(GlobalTransform::translation);
+    let church = church.filter(|&lift| within(eye - lift));
+    let ox = ox.iter().next().filter(|_| !drawn_whole("ox"));
+    let ox = ox.and_then(|(room, house)| room.prospect(house.translation(), eye));
+    sight.0 = match (opening, church, ox) {
+        (true, ..) => None,
+        (_, Some(lift), _) => Some(in_sight(eye, lift, view)),
+        (.., Some(prospect)) => Some(from_the_ox(eye, prospect, view)),
+        _ => None,
+    };
 }
 
 /// Draws in the bounds within which Bevy looks for what to draw into each map of the sun. The

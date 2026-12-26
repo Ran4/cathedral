@@ -473,7 +473,13 @@ pub(super) fn furnish(
     }
     commands.insert_resource(Skylit(skylit));
 
-    let up = Vec3::Y * if trial.is_some() { RISE } else { 0.0 };
+    let up = if trial.is_some() { RISE } else { 0.0 };
+    commands.spawn((
+        Name::new("The taproom of the Hungry Ox"),
+        Taproom(up),
+        place,
+    ));
+    let up = Vec3::Y * up;
     fire::light(commands, meshes, palette, place.translation + up);
     let lamps = LIGHT_WITHIN.into_iter().filter(|_| !sky_goes_within());
     for (at, intensity, range) in lamps {
@@ -507,6 +513,102 @@ pub(super) fn furnish(
             },
             Transform::from_translation(place.translation + vec3(lamp[0], lamp[1], lamp[2]) + up),
         ));
+    }
+}
+
+// ------------------------------------------------------------------ what one sees from within
+
+/// The room, with its height over the floor of the house. It stands at the first corner of that.
+#[derive(Component)]
+pub(crate) struct Taproom(pub(crate) f32);
+
+/// All that somebody within can see, in the coordinates of the world. The windows are glass that
+/// nobody looks out through from there.
+pub(crate) struct Prospect {
+    /// Two blocks that hold the room and the passage with their walls. The bits of the number of a
+    /// corner say how it lies along the front, up and into the house.
+    pub(crate) blocks: [[Vec3; 8]; 2],
+    pub(crate) doors: Vec<WayOut>,
+}
+
+/// A door, as one sees out by it.
+pub(crate) struct WayOut {
+    /// Round it, on the outer face of the wall, and which way is out.
+    pub(crate) corners: [Vec3; 4],
+    pub(crate) out: Vec3,
+    /// The eaves of a house over the way, up to the corner that one looks round.
+    pub(crate) over_the_way: Option<[Vec3; 2]>,
+}
+
+/// Along the front, up and into the house, from where to where.
+const BLOCKS: [[Vec3; 2]; 2] = [
+    [vec3(8.40, -0.10, 16.50), vec3(20.05, 3.20, 28.05)],
+    [vec3(8.40, -0.10, -0.05), vec3(11.40, 3.20, 18.30)],
+];
+/// The front of the warehouse on the other side of the lane, in the plan, and its eaves over the
+/// floor of this house. They are a little higher than that, and a foot higher where the city climbs.
+const WAREHOUSE: [Vec2; 2] = [vec2(-24.87, 26.21), vec2(20.79, 31.82)];
+const WAREHOUSE_EAVES: f32 = 9.6;
+
+impl Taproom {
+    /// What an eye sees from here, if it is within. The house stands at `house`.
+    pub(crate) fn prospect(&self, house: Vec3, eye: Vec3) -> Option<Prospect> {
+        let from = eye - house;
+        let plan = from.xz();
+        self.holds(vec3(plan.dot(ALONG), from.y, plan.dot(INTO)))
+            .then(|| self.outlook(house))
+    }
+
+    /// Is this eye under the boards, and clear of the walls? In the coordinates of the house.
+    fn holds(&self, eye: Vec3) -> bool {
+        let Self(up) = *self;
+        let plan = eye.xz();
+        let at = |part: Rect, y: [f32; 2]| part.contains(plan) && (y[0]..y[1]).contains(&eye.y);
+        at(ROOM.inflate(-0.1), [up + 0.10, up + 3.00])
+            || at(PASSAGE.inflate(-0.1), [0.10, up + 2.45])
+            // Between the two.
+            || at(Rect::new(9.45, 17.70, 10.55, 18.35), [up + 0.10, up + 2.10])
+    }
+
+    fn outlook(&self, house: Vec3) -> Prospect {
+        let Self(up) = *self;
+        let way = |plan: Vec2| vec3(plan.x, 0.0, plan.y);
+        let at = |x: f32, y: f32, z: f32| house + way(ALONG * x + INTO * z) + Vec3::Y * y;
+        // The one with the room goes up with it, and the passage up to it.
+        let blocks = BLOCKS.map(|block| {
+            std::array::from_fn(|i| {
+                let [x, y, z] = [0, 1, 2].map(|axis| block[(i >> axis) & 1][axis]);
+                at(x, if y > 0.0 { y + up } else { y }, z)
+            })
+        });
+        let eaves = WAREHOUSE.map(|plan| at(plan.x, WAREHOUSE_EAVES, plan.y));
+        let doors = HOLES.iter().filter(|hole| !hole.has_glass()).map(|hole| {
+            let lift = if hole.of_the_room { up } else { 0.0 };
+            let ([from, to], [low, high]) = (hole.along, hole.y.map(|y| y + lift));
+            let corner = |along: f32, y: f32| match hole.edge {
+                0 => at(along, y, 0.0),
+                1 => at(SIZE.x, y, along),
+                _ => at(SIZE.x - along, y, SIZE.y),
+            };
+            WayOut {
+                corners: [
+                    corner(from, low),
+                    corner(to, low),
+                    corner(to, high),
+                    corner(from, high),
+                ],
+                out: way(match hole.edge {
+                    0 => -INTO,
+                    1 => ALONG,
+                    _ => INTO,
+                }),
+                over_the_way: (hole.edge == 2).then_some(eaves),
+            }
+        });
+        Prospect {
+            blocks,
+            doors: doors.collect(),
+        }
     }
 }
 

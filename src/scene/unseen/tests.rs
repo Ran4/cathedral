@@ -17,6 +17,105 @@ use bevy::{
     mesh::VertexAttributeValues,
 };
 
+/// Where somebody looks from.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// The church, which lies so much higher than in its own coordinates.
+    Church(f32),
+    /// The Hungry Ox, with its floor so high, and the room so much over that.
+    Ox(f32, f32),
+}
+
+const OXEN: [Place; 2] = [Place::Ox(0.0, 0.0), Place::Ox(4.757, 0.6)];
+
+impl Place {
+    /// Out of its own coordinates.
+    fn pose(self) -> Transform {
+        match self {
+            Self::Church(lift) => Transform::from_xyz(0.0, lift, 0.0),
+            Self::Ox(floor, _) => Transform::from_xyz(-248.682_13, floor, -351.675_17)
+                .with_rotation(Quat::from_rotation_y(5.0_f32.to_radians())),
+        }
+    }
+
+    fn build(self, world: &mut World) {
+        let pose = GlobalTransform::from(self.pose());
+        match self {
+            Self::Church(_) => world.spawn((Room, pose)),
+            // The meshes have the turn of the house in them already.
+            Self::Ox(_, up) => world.spawn((
+                Taproom(up),
+                GlobalTransform::from_translation(pose.translation()),
+            )),
+        };
+    }
+
+    /// Could the eye see this place, for all that is known of the walls? In its own coordinates.
+    fn may_be_seen(self, eye: Vec3, at: Vec3) -> bool {
+        match self {
+            Self::Church(_) => may_be_seen(eye, at),
+            Self::Ox(_, up) => may_be_seen_from_the_ox(up, eye, at),
+        }
+    }
+}
+
+/// The doors of the Hungry Ox: which wall, from where to where along the axis that it follows, how
+/// high it is, and whether it stands on the floor of the room.
+const DOORS: [(usize, [f32; 2], f32, bool); 5] = [
+    (0, [9.35, 10.65], 2.28, false),
+    (1, [21.55, 22.95], 2.32, true),
+    (2, [17.86, 19.24], 2.39, true),
+    (2, [13.32, 14.92], 2.39, true),
+    (2, [11.50, 13.10], 2.39, true),
+];
+/// The warehouse on the other side of the lane, as the plan has it, and its eaves.
+const WAREHOUSE: [Vec2; 4] = [
+    vec2(-24.87, 26.21),
+    vec2(20.79, 31.82),
+    vec2(18.59, 49.68),
+    vec2(-27.06, 44.08),
+];
+const EAVES: f32 = 9.9;
+
+fn may_be_seen_from_the_ox(up: f32, eye: Vec3, at: Vec3) -> bool {
+    let within = |low: Vec3, high: Vec3| at.cmpge(low).all() && at.cmple(high).all();
+    if within(vec3(8.9, up, 16.6), vec3(20.0, up + 3.12, 28.0))
+        || within(vec3(9.06, 0.0, 0.0), vec3(10.92, up + 2.6, 18.25))
+    {
+        return true;
+    }
+    let mut doors = DOORS.iter().filter(|(wall, along, high, of_the_room)| {
+        let (axis, face) = [(2, 0.0), (0, 20.0), (2, 28.0)][*wall];
+        let part = (face - eye[axis]) / (at[axis] - eye[axis]);
+        let through = eye.lerp(at, part);
+        let foot = if *of_the_room { up } else { 0.0 };
+        (0.0..=1.0).contains(&part)
+            && (along[0]..along[1]).contains(&through[2 - axis])
+            && (foot..foot + high).contains(&through.y)
+    });
+    // How much of the way is within the warehouse.
+    let way = at - eye;
+    let mut part = [0.0_f32, 1.0];
+    let mut bound = |outside_here: f32, outside_there: f32| {
+        let meets = outside_here / (outside_here - outside_there);
+        match (outside_here > 0.0, outside_there > 0.0) {
+            (true, true) => part[1] = part[0],
+            (true, false) => part[0] = part[0].max(meets),
+            (false, true) => part[1] = part[1].min(meets),
+            (false, false) => {}
+        }
+    };
+    for (i, corner) in WAREHOUSE.iter().enumerate() {
+        let out = -(WAREHOUSE[(i + 1) % 4] - corner).perp().normalize();
+        bound(out.dot(eye.xz() - corner), out.dot(at.xz() - corner));
+    }
+    bound(eye.y - EAVES, at.y - EAVES);
+    // Its doors and windows lie a little behind the front.
+    let within = (part[1] - part[0]).max(0.0) * way.length();
+    let hidden = within > 0.99 || within > 0.01 && part[1] < 1.0;
+    doors.next().is_some() && !hidden
+}
+
 const TURNS: [f32; 6] = [0.0, 50.0, 90.0, 150.0, 180.0, 262.0];
 /// Noon, the afternoon, and the last of the sun, seen from the church.
 const SUNS: [Vec3; 3] = [
@@ -39,7 +138,12 @@ fn camera(eye: Vec3, turn: f32, up: f32) -> (GlobalTransform, Projection) {
 }
 
 fn forget_the_town(mut sight: ResMut<InSight>) {
-    sight.0.as_mut().unwrap().pop();
+    let within = |solid: &Solid| {
+        let corners = || solid.0.iter().flatten();
+        let low = corners().fold(Vec3::INFINITY, |low, at| low.min(*at));
+        corners().all(|at| at.distance(low) < 300.0)
+    };
+    sight.0.as_mut().unwrap().retain(within);
 }
 
 /// The systems of Bevy that reckon what the sun draws, in their places in the frame.
@@ -65,13 +169,13 @@ fn bevys_sun(app: &mut App) {
 enum Drawn {
     Whole,
     Spared,
-    /// As if there were no door.
+    /// As if there were no doors.
     WithoutTheTown,
 }
 
-/// The church lies this much higher than in its own coordinates; `eye` is in those.
+/// The eye is in the coordinates of the place.
 fn under_the_sun(
-    lift: f32,
+    place: Place,
     (eye, turn, up): (Vec3, f32, f32),
     sun: Vec3,
     drawn: Drawn,
@@ -86,9 +190,8 @@ fn under_the_sun(
         app.add_systems(PostUpdate, forget);
     }
     let world = app.world_mut();
-    let lift = Vec3::Y * lift;
-    world.spawn((Room, GlobalTransform::from_translation(lift)));
-    let (pose, lens) = camera(eye + lift, turn, up);
+    place.build(world);
+    let (pose, lens) = camera(place.pose().transform_point(eye), turn, up);
     let frustum = lens.compute_frustum(&pose);
     let view = world.spawn((PlayerCamera, Camera::default(), lens, frustum));
     let view = view.id();
@@ -122,15 +225,16 @@ fn may_be_seen(eye: Vec3, at: Vec3) -> bool {
 /// How many places in sight there are, and at how many of them something nearer to the sun
 /// could be missing from a map that is read there. It is read a little way round the place: Bevy
 /// moves that by 1.8 grains along either axis, and the soft edge takes three more.
-fn missed(lift: f32, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> [usize; 2] {
-    let (mut app, [view, light]) = under_the_sun(lift, look, sun, drawn);
+fn missed(place: Place, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> [usize; 2] {
+    let (mut app, [view, light]) = under_the_sun(place, look, sun, drawn);
     app.update();
     let world = app.world();
     let pose = world.get::<GlobalTransform>(view).unwrap();
     let whole = &world.get::<Cascades>(light).unwrap().cascades[&view];
     let spared = &world.get::<CascadesFrusta>(light).unwrap().frusta[&view];
     let config = sun_cascades();
-    let (eye, lift) = (pose.translation(), Vec3::Y * lift);
+    let own = place.pose().compute_affine().inverse();
+    let eye = own.transform_point3(pose.translation());
     let high = 35.0_f32.to_radians().tan();
     let mut count = [0; 2];
     for (across, up) in (-12..=12).flat_map(|x| (-7..=7).map(move |y| (x, y))) {
@@ -143,7 +247,7 @@ fn missed(lift: f32, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> [usize;
             0.6, 3.0, 11.5, 13.9, 25.0, 33.0, 39.0, 70.0, 91.0, 112.0, 180.0, 319.0,
         ] {
             let at = pose.transform_point(way * deep);
-            if !may_be_seen(eye - lift, at - lift) {
+            if !place.may_be_seen(eye, own.transform_point3(at)) {
                 continue;
             }
             let mut near = 0.0;
@@ -192,7 +296,8 @@ fn no_shadow_of_the_sun_that_is_in_sight_is_missing() {
                 .into_iter()
                 .flat_map(|turn| [(turn, 0.0), (turn, 24.0)])
             {
-                let [seen, lost] = missed(lift, (eye, turn, up), sun, Drawn::Spared);
+                let church = Place::Church(lift);
+                let [seen, lost] = missed(church, (eye, turn, up), sun, Drawn::Spared);
                 assert_eq!(lost, 0, "{eye} {turn} {up} {sun} {lift}: of {seen}");
                 places += seen;
             }
@@ -201,13 +306,56 @@ fn no_shadow_of_the_sun_that_is_in_sight_is_missing() {
     assert!(places > 500_000, "{places}");
     // The probe notices when the strip through the door is forgotten.
     let out = (vec3(0.0, 1.65, 60.0), 180.0, 0.0);
-    let [seen, lost] = missed(30.0, out, SUNS[0], Drawn::WithoutTheTown);
+    let church = Place::Church(30.0);
+    let [seen, lost] = missed(church, out, SUNS[0], Drawn::WithoutTheTown);
+    assert!(lost > 100, "{lost} of {seen}");
+}
+
+/// The moon is the same light, and may stand anywhere.
+#[test]
+fn from_the_hungry_ox_no_shadow_in_sight_is_missing_either() {
+    let mut places = 0;
+    let moons = [vec3(0.55, 0.55, 0.63), vec3(0.2, 0.9, -0.4)];
+    for place in OXEN {
+        let Place::Ox(_, up) = place else {
+            unreachable!()
+        };
+        for sun in SUNS.into_iter().chain(moons) {
+            for (x, y, z) in [
+                // Before the bays, at the long table, by the door to the Cut and by the hearth.
+                (15.4, up + 1.6, 24.6),
+                (13.3, up + 1.6, 21.9),
+                (19.4, up + 1.6, 22.2),
+                (18.6, up + 1.5, 27.4),
+                // Between the room and the passage, in that, and by the door under the ox.
+                (10.0, up + 1.6, 18.0),
+                (10.0, 1.6, 8.0),
+                (10.0, 1.6, 0.6),
+                // Whoever flies under the boards.
+                (12.4, up + 2.9, 27.4),
+            ] {
+                for (turn, tilt) in TURNS
+                    .into_iter()
+                    .flat_map(|turn| [(turn, -4.0), (turn, 24.0)])
+                {
+                    let look = (vec3(x, y, z), turn, tilt);
+                    let [seen, lost] = missed(place, look, sun, Drawn::Spared);
+                    assert_eq!(lost, 0, "{place:?} {look:?} {sun}: of {seen}");
+                    places += seen;
+                }
+            }
+        }
+    }
+    assert!(places > 200_000, "{places}");
+    // The probe notices when what is before the door to the Cut is forgotten.
+    let out = (vec3(17.0, 2.2, 22.2), 265.0, 0.0);
+    let [seen, lost] = missed(OXEN[1], out, SUNS[0], Drawn::WithoutTheTown);
     assert!(lost > 100, "{lost} of {seen}");
 }
 
 /// How many houses there are in each map, and whether the church is in it.
-fn houses(look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> Vec<(usize, bool)> {
-    let (mut app, [view, light]) = under_the_sun(30.0, look, sun, drawn);
+fn houses(place: Place, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> Vec<(usize, bool)> {
+    let (mut app, [view, light]) = under_the_sun(place, look, sun, drawn);
     let world = app.world_mut();
     let block = |low: Vec3, high: Vec3| {
         (
@@ -239,20 +387,22 @@ fn houses(look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> Vec<(usize, bool)>
 
 #[test]
 fn within_the_church_hardly_a_house_is_drawn_into_the_shadows() {
+    let church = Place::Church(30.0);
     let to_the_altar = (vec3(0.0, 1.65, 40.0), 0.0, 8.0);
-    let whole = houses(to_the_altar, SUNS[0], Drawn::Whole);
-    let spared = houses(to_the_altar, SUNS[0], Drawn::Spared);
+    let whole = houses(church, to_the_altar, SUNS[0], Drawn::Whole);
+    let spared = houses(church, to_the_altar, SUNS[0], Drawn::Spared);
     assert!(whole[3].0 > 1_000, "{whole:?}");
     let sum = |maps: &[(usize, bool)]| maps.iter().map(|map| map.0).sum::<usize>();
     assert!(sum(&spared) * 20 < sum(&whole), "{spared:?} of {whole:?}");
     // The church is there wherever it shades what is seen, as before.
     assert!(spared.iter().all(|map| map.1), "{spared:?}");
     // The wall of the aisle ends the view before the last map begins.
-    let aside = houses((to_the_altar.0, 90.0, 0.0), SUNS[0], Drawn::Spared);
+    let aside = houses(church, (to_the_altar.0, 90.0, 0.0), SUNS[0], Drawn::Spared);
     assert_eq!(aside[3], (0, false), "{aside:?}");
     // Through the door the houses are there again, though not those behind the church.
     let out = (vec3(0.0, 1.65, 70.0), 180.0, 0.0);
-    let [through, all] = [Drawn::Spared, Drawn::Whole].map(|drawn| houses(out, SUNS[0], drawn));
+    let [through, all] =
+        [Drawn::Spared, Drawn::Whole].map(|drawn| houses(church, out, SUNS[0], drawn));
     assert!(
         through[3].0 > 30 && through[3].0 < all[3].0,
         "{through:?} {all:?}"
@@ -260,7 +410,7 @@ fn within_the_church_hardly_a_house_is_drawn_into_the_shadows() {
 
     // And from outside, on the square and over the vaults, nothing has changed. Nor has it behind
     // the opening picture.
-    let (mut app, [view, light]) = under_the_sun(30.0, to_the_altar, SUNS[0], Drawn::Spared);
+    let (mut app, [view, light]) = under_the_sun(church, to_the_altar, SUNS[0], Drawn::Spared);
     app.world_mut().entity_mut(view).insert(NoCpuCulling);
     app.update();
     let bounds = &app.world().get::<CascadesFrusta>(light).unwrap().frusta[&view];
@@ -271,8 +421,37 @@ fn within_the_church_hardly_a_house_is_drawn_into_the_shadows() {
     }
     for eye in [vec3(0.0, 1.65, 110.0), vec3(-41.5, 16.0, -80.0)] {
         let look = (eye, 180.0, 0.0);
-        let [spared, whole] = [Drawn::Spared, Drawn::Whole].map(|d| houses(look, SUNS[1], d));
+        let [spared, whole] =
+            [Drawn::Spared, Drawn::Whole].map(|d| houses(church, look, SUNS[1], d));
         assert_eq!(spared, whole, "{eye}");
+    }
+}
+
+#[test]
+fn within_the_hungry_ox_the_town_is_drawn_as_far_as_the_doors_show_it() {
+    let sum = |maps: Vec<(usize, bool)>| maps.iter().map(|map| map.0).sum::<usize>();
+    for place in OXEN {
+        let both = |look, sun| {
+            [Drawn::Spared, Drawn::Whole].map(|drawn| sum(houses(place, look, sun, drawn)))
+        };
+        // From the long table towards the kitchen one sees no door.
+        let [spared, whole] = both((vec3(13.3, 2.2, 21.9), 5.0, -6.0), SUNS[1]);
+        assert!(whole > 300 && spared * 10 < whole, "{spared} of {whole}");
+        // Towards the bays the warehouse stands before the town.
+        let [spared, whole] = both((vec3(13.3, 2.2, 21.9), 185.0, -3.0), SUNS[1]);
+        assert!(spared * 2 < whole, "{spared} of {whole}");
+        // By the door to the Cut one looks far.
+        let [spared, whole] = both((vec3(17.0, 2.2, 22.2), 275.0, 0.0), SUNS[1]);
+        assert!(spared > 30 && spared < whole, "{spared} of {whole}");
+        // In the lane, before the door under the ox and up on the roof all is as it was.
+        for eye in [
+            vec3(15.0, 2.2, 29.6),
+            vec3(10.0, 1.6, -1.0),
+            vec3(14.0, 14.0, 22.0),
+        ] {
+            let [spared, whole] = both((eye, 185.0, 0.0), SUNS[1]);
+            assert_eq!(spared, whole, "{eye}");
+        }
     }
 }
 
