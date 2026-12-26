@@ -265,10 +265,11 @@ def candles(k, a, b, step, long, r):
         p = a + (b - a) * (i + 0.5) / n + way * r.uniform(-0.012, 0.012)
         deep, thick = long * r.uniform(0.9, 1.05), r.uniform(0.019, 0.024)
         ring = [(way * cos(t) + out * sin(t)) for t in (0.5, 0.5 + 2 * pi / 3, 0.5 + 4 * pi / 3)]
-        k.plaster.brush = TALLOW * r.uniform(0.88, 1.06) / PLASTER
+        # In the material of the stones, for that throws no shadow, and there are many of them.
+        k.cut.brush = TALLOW * r.uniform(0.88, 1.06) / far.ALBEDO["cut"]
         for e, f in zip(ring, ring[1:] + ring[:1]):
             q = [p + e * thick * 0.55 - UP * 0.05, p + f * thick * 0.55 - UP * 0.05, p + f * thick * 1.15 - UP * (0.05 + deep), p + e * thick * 1.15 - UP * (0.05 + deep)]
-            k.plaster.face(q, e + f, [(0, 0), (0.03, 0), (0.03, 0.3), (0, 0.3)], normals=[e, f, f, e])
+            k.cut.face(q, e + f, [(0, 0), (0.03, 0), (0.03, 0.3), (0, 0.3)], normals=[e, f, f, e])
 
 
 # How far out from her wall the posts of the racks stand. People pass close by it.
