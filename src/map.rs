@@ -7,7 +7,7 @@
 //!
 //! In "debug mode" (the `B` area overlay), clicking the fullscreen map teleports
 //! the player. The target is snapped onto the baked walkable surface, so a click
-//! can never drop you inside a building.
+//! can never drop you inside a wall.
 //!
 //! ## World <-> map transform (single source of truth)
 //!
@@ -569,8 +569,8 @@ fn update_map_markers(
 
 /// In debug mode (the `B` overlay), a left-click on the fullscreen map teleports
 /// the player to a walkable point near the click, snapping to a named place when
-/// one is close. Never lands inside a building — the target is always on the
-/// baked walkable surface.
+/// one is close. Never lands inside a wall — the target is always on the
+/// baked walkable surface, which goes on into the rooms that people walk into.
 fn handle_map_teleport_click(
     mouse: Res<ButtonInput<MouseButton>>,
     area_debug: Option<Res<AreaDebugState>>,
@@ -927,7 +927,7 @@ mod tests {
     #[test]
     fn resolved_targets_are_always_walkable() {
         // The core safety guarantee: whatever a click resolves to, it is on the
-        // baked walkable surface — never inside a building, never off the graph.
+        // baked walkable surface — never inside a wall, never off the graph.
         let nav = nav();
         // World bounds implied by the crop (see world_to_uv): x in [VY0, VY1],
         // z in [-VX1, -VX0]. Sweep a grid across the whole city.

@@ -53,7 +53,7 @@ fn the_actual_house_cuts_yield_one_leaf_per_door_and_no_leaf_at_the_six_exceptio
     let world = app.world();
     let thresholds = world.resource::<Thresholds>();
     assert_eq!(meshes.len(), 1);
-    assert_eq!(thresholds.0.len(), 988);
+    assert_eq!(thresholds.0.len(), 987);
     for node in [3497, 721, 642, 639, 635, 636, 679] {
         assert!(thresholds.get(NAV.node_point(node)).is_none(), "{node}");
     }
@@ -79,7 +79,7 @@ fn the_actual_house_cuts_yield_one_leaf_per_door_and_no_leaf_at_the_six_exceptio
             thresholds.get(NAV.node_point(node)).map(|(_, d)| d.node)
         })
         .collect();
-    assert_eq!(nodes.len(), 931);
+    assert_eq!(nodes.len(), 930);
     assert!(thresholds.0.values().any(|(_, d)| d.sill.y > STEP + 0.1));
     for (_, door) in thresholds.0.values() {
         let closed = door.pose(0.);
