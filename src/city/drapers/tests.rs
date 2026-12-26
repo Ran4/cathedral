@@ -252,6 +252,43 @@ fn the_halls_stand_on_the_ground_of_both_cities() {
     }
 }
 
+/// The streets of the city that climbs end at the walls of its houses. Where a hall is open within
+/// them something has to be under every foot: the stone of the floor, or what stands on it.
+#[test]
+fn there_is_a_floor_everywhere_within_the_old_walls() {
+    const STEP_M: f32 = 0.1;
+    let holes = |solids: &[&pack::Solid], place: &Place, middle: Vec2, room: [f32; 4]| {
+        let [x0, z0, x1, z1] = room;
+        let count = (vec2(x1 - x0, z1 - z0) / STEP_M).as_uvec2();
+        let spots = (0..count.x).flat_map(|i| (0..count.y).map(move |j| uvec2(i, j)));
+        let spots = spots.map(|cell| (cell.as_vec2() + 0.5) * STEP_M + vec2(x0, z0));
+        let open = spots.filter(|spot| {
+            let at = place.at(spot.x, spot.y.min(-0.01)) - middle;
+            !solids.iter().any(|s| away(&s.ring, at) < 0.005)
+        });
+        open.collect::<Vec<_>>()
+    };
+    for ((hall, place), [room]) in pack::halls(false).iter().zip(&HALLS).zip(ROOMS) {
+        // What goes down into the ground, as high as a floor at least.
+        let under = hall.solids.iter().filter(|s| s.low < -0.4 && s.high >= 0.0);
+        let under: Vec<_> = under.collect();
+        let found = holes(&under, place, hall.place, room);
+        let first = found.first();
+        assert!(
+            found.is_empty(),
+            "{}: {} holes, {first:?}",
+            hall.house,
+            found.len()
+        );
+        // Control: without the stone at the end of the hall one falls through.
+        let end = place.at(place.long - 0.5, room[1] + 0.5) - hall.place;
+        let short = under.into_iter().filter(|s| away(&s.ring, end) > 0.0);
+        let short: Vec<_> = short.collect();
+        let found = holes(&short, place, hall.place, room);
+        assert!(found.len() > 20, "{}: {}", hall.house, found.len());
+    }
+}
+
 /// The tiles are as high as the house stands, and the street before it is not.
 #[test]
 fn the_rain_ends_at_the_tiles_where_the_street_climbs() {

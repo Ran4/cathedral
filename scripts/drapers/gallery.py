@@ -43,16 +43,18 @@ def post(k, h, s, d, top, wide=0.33, base=POST, pad=0.31, high=0.26, solid=True)
             k.solid(g, (d - 0.2, d + 0.2), (s - 0.2, s + 0.2), (-0.5, top))
 
 
-def floor(k, h, s, d, step=1.4, tone=1.0):
-    """Flags from one end to the other, on the ground as it lies. `d[1]` is at the kerb."""
+def floor(k, h, s, d, step=1.4, tone=1.0, kerb_at=None):
+    """Flags from one end to the other, on the ground as it lies. `d[1]` is at the kerb, unless it is told that
+    the picture has it elsewhere."""
     m, g = k.flags, h.g
+    out = d[1] if kerb_at is None else kerb_at
     m.shift, m.brush = np.zeros(2), np.ones(3) * tone
     ss, dd = (np.linspace(a, b, max(2, round((b - a) / step)) + 1) for a, b in (s, d))
     with k.draped():
         for a, b in zip(ss, ss[1:]):
             for c, e in zip(dd, dd[1:]):
                 q = [(c, a), (e, a), (e, b), (c, b)]
-                m.face([g.at(x, 0.03, z) for x, z in q], UP, [(z / FLAGS[0] + 0.21 * h.n, 1 + (x - d[1]) / FLAGS[1]) for x, z in q])
+                m.face([g.at(x, 0.03, z) for x, z in q], UP, [(z / FLAGS[0] + 0.21 * h.n, 1 + (x - out) / FLAGS[1]) for x, z in q])
         # Stone under them within the old wall, for the streets of the city that climbs end there.
         ss, dd = [np.linspace(a, b, int(np.ceil((b - a) / 1.0)) + 1) for a, b in ((max(s[0], 0.0), min(s[1], h.L)), (d[0], min(d[1], 0.0)))]
         for a, b in zip(ss, ss[1:]):
