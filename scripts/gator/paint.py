@@ -10,7 +10,7 @@ common houses and the weather on all walls. Nothing is downloaded.
 `street_stone.ktx2` has the three as layers, colour with the height of the surface as its
 opacity (black is the lowest). `street_relief.ktx2` has their normals, with how open the place
 is to the sky in blue, and noise for the shader as its opacity. `wall_weather.ktx2` has what
-`walls.wgsl` lays over every wall. `house_stone.ktx2` is the rubble of the houses (RUBBLE in
+`walls.wgsl` lays over every wall. `wall_stone.ktx2` is the rubble of the houses (RUBBLE in
 src/city/gator.rs), and as light as the fieldstone was that it stands for. All of them repeat
 both ways, over SPAN metres, the weather over 8 and the rubble over STONE_SPAN.
 """
@@ -232,11 +232,6 @@ def soil():
     return rgb, height
 
 
-# What the picture of the fieldstone gives back on average, in linear light. All that the houses
-# are washed and tinted with was chosen for that.
-FIELDSTONE = None
-
-
 def rubble():
     """The wall of a common house: field stones and rough sandstone, in lime as old as they are."""
     s = Sheet(4603, SIZE, STONE_SPAN)
@@ -263,10 +258,11 @@ def rubble():
     # dark in the joints, and more so under a stone than on it.
     shape = relief(height, s.span) / 255
     rgb *= (shape[..., 2] * (1 - 0.55 * np.clip(2 * shape[..., 1] - 1, -0.6, 0.6)))[..., None].astype(F)
-    if FIELDSTONE:
-        light = (np.clip(rgb, 0, 255) / 255) ** 2.2
-        rgb = 255 * np.clip(light * np.array(FIELDSTONE, F) / light.mean((0, 1)), 0, 1) ** (1 / 2.2)
-    return rgb, height
+    # The tones of the houses were chosen for the fieldstone, so it gives back as much as that.
+    from PIL import Image
+    before = np.asarray(Image.open(OUT / "ombreval_fieldstone.png").convert("RGB"), F) / 255
+    light = (np.clip(rgb, 0, 255) / 255) ** 2.2
+    return 255 * np.clip(light * (before**2.2).mean((0, 1)) / light.mean((0, 1)), 0, 1) ** (1 / 2.2), height
 
 
 def relief(height, span):
@@ -372,15 +368,15 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--png", type=Path, help="write PNG pictures here too")
     p.add_argument("--only-png", action="store_true", help="and no files for the game")
-    p.add_argument("--only", metavar="NAME", help="house_stone alone, or all the others with `streets`")
+    p.add_argument("--only", metavar="NAME", help="wall_stone alone, or all the others with `streets`")
     a = p.parse_args()
     files = {}
     if a.only != "streets":
         rgb, _ = rubble()
         light = (np.clip(rgb, 0, 255) / 255) ** 2.2
         print("rubble mean", rgb.mean((0, 1)).round(), "linear", light.mean((0, 1)).round(4), "over 200", (rgb.max(-1) > 200).mean().round(5))
-        files["house_stone"] = [np.dstack([np.clip(rgb, 0, 255), np.full(rgb.shape[:2], 255, F)])], True
-    if a.only != "house_stone":
+        files["wall_stone"] = [np.dstack([np.clip(rgb, 0, 255), np.full(rgb.shape[:2], 255, F)])], True
+    if a.only != "wall_stone":
         files |= streets()
     save(files, a)
 

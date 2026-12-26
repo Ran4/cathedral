@@ -872,7 +872,7 @@ fn shoulder(
     let [first, last] = eased.map(|ease| ease.map(|[_, run]| run));
     let bends = [first, last.map(|run| long - run)];
     let mesh = &mut out.paving;
-    let first = mesh.colors.len();
+    let begun = mesh.colors.len();
     // On to the next row.
     let end = if goes_on {
         long + SUNK_M
@@ -936,7 +936,7 @@ fn shoulder(
     mesh.reset_brush();
     let mut churches = stairs().iter().filter(|stair| of_the_church(stair));
     if churches.any(|stair| inner.iter().any(|&p| stair.holds(p))) {
-        make_pale(mesh, first);
+        make_pale(mesh, begun);
     }
 }
 

@@ -106,7 +106,7 @@ skulle lyktorna lysa sämre på marken. Annan sten är som den var.
 
 ## Husens sten
 
-Bottenvåningarna, grunderna och de hus som är av gråsten har en egen bild, `house_stone.ktx2`, målad av `paint.py`
+Bottenvåningarna, grunderna och de hus som är av gråsten har en egen bild, `wall_stone.ktx2`, målad av `paint.py`
 (`rubble`). De hade fältstenens. Den är gjord för 3,5 m men låg på 7 m av en vägg, så stenarna blev tre fjärdedels meter långa och suddiga
 på nära håll. Bilden visar dessutom samma stenar två gånger åt varje håll, så de vita bland dem kom igen var 3,5 m (leverans
 954, punkt 9). Den nya har stenar på 17 till 48 cm i ojämna skift, var femte delad i två låga, och ingen som man känner
@@ -216,7 +216,7 @@ renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.
     uv run --script scripts/gator/mask.py --png KATALOG
     LP_NUM_THREADS=2 uv run --script scripts/gator/look.py UT --tex KATALOG T08 T14
 
-`paint.py --only house_stone` målar bara husens sten. `look.py --coarse` ritar husen med den gamla, och `--shaders KATALOG`
+`paint.py --only wall_stone` målar bara husens sten. `look.py --coarse` ritar husen med den gamla, och `--shaders KATALOG`
 tar skuggarna från en annan version, för att lägga två bilder bredvid varandra.
 
 Den ritar staden som klättrar, eller den platta med `--city level`. Murar, krön, räcken, trappor, socklar

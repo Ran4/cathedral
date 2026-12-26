@@ -769,7 +769,7 @@ impl Face {
 /// corners of their walls take for one. The picture of the fieldstone was drawn for half of that:
 /// its stones got three quarters of a metre long and were blurred near by. And it shows the same
 /// stones twice each way, so the white ones among them came again every few steps.
-const RUBBLE: &str = "textures/house_stone.ktx2";
+const RUBBLE: &str = "textures/wall_stone.ktx2";
 const RUBBLE_TIMES: f32 = 1.5;
 
 /// For looking only: with `CATHEDRAL_COARSE_STONE` the houses keep the picture of the fieldstone,

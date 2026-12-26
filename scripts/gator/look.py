@@ -297,7 +297,7 @@ class Artist:
 
     def picture(self, name):
         if name not in self.pictures:
-            path = self.tex / f"{name}_0.png" if name == "house_stone" else ROOT / f"assets/textures/ombreval_{name}.png"
+            path = self.tex / f"{name}_0.png" if name == "wall_stone" else ROOT / f"assets/textures/ombreval_{name}.png"
             self.pictures[name] = self.texture([Image.open(path)], True)
         return self.pictures[name]
 
@@ -338,7 +338,7 @@ class Artist:
             # RUBBLE and RUBBLE_TIMES in src/city/gator.rs.
             times = 0
             if name == "fieldstone" and not self.coarse:
-                picture, times = "house_stone", 1.5
+                picture, times = "wall_stone", 1.5
             return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, times), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []
 
