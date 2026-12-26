@@ -130,8 +130,9 @@ på ett eget lager.
 
 Tagna av orkestratorn 2026-12-24:
 
-1. **Folk får gå in** i Bellfoot, på kyrkogården, så att vakter kan följa efter, och i passagen vid Bellstands torn. Hörnen
-   vid Old Sluice och Gaunts rum förblir spelarens.
+1. **Folk får gå in** på kyrkogården, så att vakter kan följa efter, och i passagen vid Bellstands torn. Hörnen
+   vid Old Sluice och Gaunts rum förblir spelarens. **Bellfoot-gången är också spelarens i den här bakningen** (ändrat 2026-12-26) och öppnas i
+   den andra, se steg 10.
 2. **Platsen "Saint Maren's church" ligger kvar** vid dagens punkt, (−117,875; −257,125). Annars hoppar den 33 m, in bland
    gravarna, och de som ska till kyrkan med den. Skriptet får en rad som håller den där.
 3. **Gamla sparningar behöver inte ladda** (användaren, 2026-12-26). Kravet från 2026-12-24 är struket.
@@ -274,8 +275,14 @@ vagnmöten, `prova.sh`, och bilder där folk går genom de nya öppningarna.
 **9. Folk in i rummen,** i en egen incheckning när näten är godkända: posterna i hallarna och på Cinder Row. De 28 i The Hungry Ox går in
 av sig själva när nätet leder dit.
 
-**10. Bellfoot för folk,** ett eget steg: nya väntregler för tre vägar in, bort med `WALLED`, två vägar i `WAYS` och en andra bakning. Den blir
-billig, för numren och platserna står kvar också då, men den nekar sparningarna en gång till.
+**10. Den andra bakningen** (beslut 2026-12-26). Den blir billig, för numren och platserna står kvar också då, men den nekar sparningarna en gång
+till. Tre saker går med:
+
+* **Bellfoot för folk,** ett eget steg i den: nya regler för dem som väntar ut regnet, för tre vägar in, bort med `WALLED` och två vägar i `WAYS`.
+* **Maren's Green:** fiskhallen, rökerierna, magasinets port och det som står ute på torget (`vertikalitet/M9A_eel_green_maren.md`). Till dess
+  går den som ska fram till någon rakt igenom dem. Hunden Pip har fått 14 m koppel och når inte husen (`vertical/t3c-pip`), men 38 av de 65 lösa
+  sakerna står innanför det. När nätet känner dem går Pip runt. Provet där Pip följer den som bär sill går då genom ett fiskbord och får en annan väg.
+* **Skinners' Court** (`vertikalitet/M7B_skinners_malt.md`).
 
 Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 
