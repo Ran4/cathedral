@@ -10,6 +10,7 @@
 mod bell;
 mod charnel;
 mod church;
+mod grave;
 pub(super) mod shape;
 #[cfg(test)]
 mod tests;
@@ -240,6 +241,42 @@ fn high_solids(street: &dyn Fn(Vec2) -> f32, base: f32) -> Vec<Solid> {
         }
     }
     all
+}
+
+/// The pit and the earth out of it. Nobody falls into the one, for the ground of the level city is
+/// whole to walk on, and nobody jumps over what stops them.
+fn dug_solids(street: &dyn Fn(Vec2) -> f32) -> [Solid; 2] {
+    let ([x, z], half) = (grave::HEAP, grave::HEAP_HALF.map(|half| half * 0.9));
+    let heap = [x - half[0], z - half[1], x + half[0], z + half[1]];
+    [(grave::PIT, 1.3), (heap, grave::HEAP_HIGH)].map(|(ring, high)| {
+        let foot = street(vec2((ring[0] + ring[2]) / 2., (ring[1] + ring[3]) / 2.));
+        upright(ring, [foot - 0.3, foot + high])
+    })
+}
+
+/// The walking net was baked before the grave was there. So this comes after `build_city`, until
+/// the net is baked again ("En andra bakning" in `features/gangvagarna_bakas_om.md`).
+pub(super) fn dig(
+    mut collision_world: ResMut<CollisionWorld>,
+    trial: Option<Res<super::terrain_trial::View>>,
+) {
+    let view = trial.as_deref();
+    let floor = view.map_or(0., |view| view.town_lift(CHURCH));
+    let street = |at: Vec2| view.map_or(0., |view| view.ground(at)) - floor;
+    add(&mut collision_world, dug_solids(&street).to_vec(), floor);
+}
+
+/// The soil of the level city is one sheet [x0, x1, z0, z1]. This is all of it but the open grave, in
+/// pieces that meet at their corners.
+pub(super) fn round_the_grave([x0, x1, z0, z1]: [f32; 4]) -> impl Iterator<Item = [f32; 4]> {
+    let [left, back, right, front] = grave::PIT;
+    let along = [[x0, left], [left, right], [right, x1]];
+    let across = [[z0, back], [back, front], [front, z1]];
+    let all = (0..9).filter(|i| *i != 4);
+    all.map(move |i| {
+        let ([a, c], [e, g]) = (along[i / 3], across[i % 3]);
+        [a, c, e, g]
+    })
 }
 
 fn add(world: &mut CollisionWorld, solids: Vec<Solid>, floor: f32) {

@@ -1,7 +1,7 @@
 //! The churchyard. It lies where the old walls of the church stood, and nobody but the player
 //! can walk in it. A low wall with an iron fence keeps to the old line.
 
-use super::{church, shape::*};
+use super::{church, grave, shape::*};
 use crate::city::{
     cathedral::carve::*,
     ilvane::stone::{self, *},
@@ -146,6 +146,8 @@ pub(super) fn build(b: &mut Batches, ground: &dyn Fn(Vec2) -> f32) {
         headstone(b, grave, ground, i);
     }
     gate(b, ground);
+    let grass = |p: Vec2| grass(p, ground);
+    grave::build(b, &grass);
 }
 
 /// How much further than its neighbours a place lies up: the ground has sunk over some of the
@@ -162,17 +164,36 @@ fn raised(p: Vec2) -> f32 {
     within.max(beside).clamp(0., 1.)
 }
 
+/// The height of the grass at a place.
+fn grass(p: Vec2, ground: &dyn Fn(Vec2) -> f32) -> f32 {
+    ground(p) + (TURF + 0.04 + swell(p)) * raised(p)
+}
+
+/// The pieces of the grass along one side of a garth. Where the open grave is they are small, and
+/// two of them end at its sides.
+fn pieces([lo, hi]: Span, [from, to]: Span, open: bool) -> Vec<Span> {
+    if !open {
+        return split([lo, hi], 1.2);
+    }
+    let mut all = split([lo, from], 1.2);
+    all.extend(split([from, to], 0.5));
+    all.extend(split([to, hi], 1.2));
+    all
+}
+
 fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f32) {
     let m = &mut b.turf;
     let first = m.mesh.positions.len();
     m.brush([1., 1., 1.]);
-    let at = |x: f32, z: f32| {
-        let p = vec2(x, z);
-        let lies = (TURF + 0.04 + swell(p)) * raised(p);
-        vec3(x, ground(p) + lies, z)
-    };
-    for [a, c] in split([x0, x1], 1.2) {
-        for [e, g] in split([z0, z1], 1.2) {
+    let at = |x: f32, z: f32| vec3(x, grass(vec2(x, z), ground), z);
+    let [left, back, right, front] = grave::PIT;
+    let open = x0 < left && right < x1 && z0 < back && front < z1;
+    for [a, c] in pieces([x0, x1], [left, right], open) {
+        for [e, g] in pieces([z0, z1], [back, front], open) {
+            let (x, z) = ((a + c) / 2., (e + g) / 2.);
+            if left < x && x < right && back < z && z < front {
+                continue;
+            }
             let points = [at(a, e), at(c, e), at(c, g), at(a, g)];
             m.face(points, Vec3::Y, points.map(|p| p.xz()));
         }
@@ -195,6 +216,11 @@ fn turf(b: &mut Batches, [x0, z0, x1, z1]: [f32; 4], ground: &dyn Fn(Vec2) -> f3
         colour[0] = 0.132 + 0.084 * dry;
         colour[1] = 0.238 + 0.043 * dry;
         colour[2] = 0.171 + 0.027 * dry;
+        // Where they stand and dig there is as much mud as grass.
+        let mud = 0.75 * grave::worn(vec2(p[0], p[2]));
+        colour[0] += (0.215 - colour[0]) * mud;
+        colour[1] += (0.170 - colour[1]) * mud;
+        colour[2] += (0.120 - colour[2]) * mud;
     }
 }
 
@@ -222,7 +248,7 @@ fn tufts(
             x0 + 0.1 + (x1 - x0 - 0.2) * scatter(i, 0),
             z0 + 0.1 + (z1 - z0 - 0.2) * scatter(i, 1),
         );
-        if trodden(p) {
+        if trodden(p) || grave::dug(p) {
             continue;
         }
         let rim = (p.x - x0).min(x1 - p.x).min(p.y - z0).min(z1 - p.y);

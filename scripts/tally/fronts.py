@@ -101,6 +101,8 @@ class Street:
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
+        # Which of them are smithies, each as its house and where along it.
+        self.smithies = ()
         # What they have put out: the house, where along it, how far out, which way it is turned, and what.
         self.stands = []
         # A bowl of iron that hangs in the first of the great beams, so far down.
@@ -772,7 +774,7 @@ def below(k, h, city, r):
             at = Side(s.at(0, ground, 0), s.along, s.out)
             open_arch = plain_mason(k)
             open_arch.under = True
-            glaziers.workshop(k, open_arch, at, u, shape, r, STONE * h.street.stones)
+            glaziers.workshop(k, open_arch, at, u, shape, r, STONE * h.street.stones, (h.id, u) in h.street.smithies)
             top = shape[1] + shape[2]
             h.covered.append((u - w - 0.4, u + w + 0.4, ground, ground + top + 0.4))
             # The wall is open there, and the room so deep.

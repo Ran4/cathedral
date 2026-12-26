@@ -396,3 +396,59 @@ fn whoever_stands_at_the_gate_sees_all_of_it() {
     }
     assert!(names.contains(&"Maren Smallvoice".to_owned()));
 }
+
+/// Where the gravedigger and the sexton are to stand ("Vem som går in i rummen" in
+/// `features/gangvagarna_bakas_om.md`), and where they come from.
+const AT_THE_GRAVE: [Vec2; 2] = [vec2(-150.125, -286.625), vec2(-151.875, -287.375)];
+const FROM: Vec2 = vec2(-154.875, -285.125);
+
+/// The open grave is a hole in the grass and in the soil of the level city, clear of the other graves
+/// and of the church, and there is room beside it and on the way there.
+#[test]
+fn those_who_dig_have_room_beside_an_open_grave() {
+    let [x0, z0, x1, z1] = grave::PIT;
+    let heart = vec2((x0 + x1) / 2., (z0 + z1) / 2.);
+    let over = |mesh: &MeshData| {
+        let above = corners(mesh).filter_map(|corners| {
+            let ring = corners.map(|p| p.xz().to_array());
+            let top = corners.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+            point_in_polygon(heart + vec2(0.07, 0.05), &ring).then_some(top)
+        });
+        above.fold(f32::MIN, f32::max)
+    };
+    in_both(|city, street, base| {
+        let solids = dug_solids(street);
+        for (ring, y) in &solids {
+            assert!(y[0] < y[1]);
+            for p in AT_THE_GRAVE {
+                let room = from_solid(p, ring);
+                assert!(room > 0.45, "{city}: {room} m at {p}");
+                for k in 0..=20 {
+                    let way = from_solid(FROM.lerp(p, k as f32 / 20.), ring);
+                    assert!(way > 0.4, "{city}: {way} m on the way to {p}");
+                }
+            }
+            for [x, z, _, _, _, shape] in yard::graves() {
+                let near = from_solid(vec2(x, z), ring);
+                assert!(near > 0.6, "{city}: a stone of kind {shape} at {x} {z}");
+            }
+            for p in ring.map(Vec2::from) {
+                let [from_x, from_z, to_x, to_z] = GARTHS[1];
+                assert!(p.x > from_x && p.x < to_x && p.y > from_z && p.y < to_z);
+            }
+        }
+        let b = carved(street, base);
+        let floor = over(&b.turf.mesh) - street(heart);
+        assert!((-0.86..-0.6).contains(&floor), "{city}: {floor}");
+    });
+    // The soil of the level city is as large as it was, but for the grave.
+    let area = |[x0, x1, z0, z1]: [f32; 4]| f64::from(x1 - x0) * f64::from(z1 - z0);
+    let sheet = [-400., 300., -500., 390.];
+    let left: f64 = round_the_grave(sheet).map(area).sum();
+    let gone = area(sheet) - left;
+    assert!((gone - area([x0, x1, z0, z1])).abs() < 0.05, "{gone}");
+    assert!(
+        !round_the_grave(sheet)
+            .any(|[a, c, e, g]| { (a..c).contains(&heart.x) && (e..g).contains(&heart.y) })
+    );
+}

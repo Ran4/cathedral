@@ -158,6 +158,8 @@ impl Plugin for CityPlugin {
                     alder::stand,
                     fronts::stand,
                     green::stand,
+                    maren::dig,
+                    fronts::set_down,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -1342,15 +1344,10 @@ fn build_ground_context(
     trial: Option<&terrain_trial::View>,
 ) {
     let mut ground = MeshData::default();
-    add_surface_quad(
-        &mut ground,
-        GROUND_MIN_X,
-        GROUND_MAX_X,
-        GROUND_MIN_Z,
-        GROUND_MAX_Z,
-        -0.035,
-        9.0,
-    );
+    let sheet = [GROUND_MIN_X, GROUND_MAX_X, GROUND_MIN_Z, GROUND_MAX_Z];
+    for [x0, x1, z0, z1] in maren::round_the_grave(sheet) {
+        add_surface_quad(&mut ground, x0, x1, z0, z1, -0.035, 9.0);
+    }
     let west = GROUND_MIN_X;
     if let Some(view) = trial {
         view.trim_soil(&mut ground);

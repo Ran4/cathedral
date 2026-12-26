@@ -1348,6 +1348,7 @@ fn one_can_walk_into_a_workshop() {
                 });
                 let mut all = solids(street.unwrap(), "shell", view);
                 all.extend(solids(street.unwrap(), "thing", view));
+                all.extend(solids(street.unwrap(), "later", view));
                 let own = all.iter().filter(|(house, ..)| *house == front.house);
                 let own: Vec<_> = own.collect();
                 // Does a body that stands on this height meet anything here?
@@ -1494,6 +1495,40 @@ fn a_flame_goes_round_without_a_jump() {
             let at = Vec3::from(*at);
             assert!((-0.01..high * 1.1).contains(&at.y), "{at}");
             assert!(at.xz().abs().max_element() < wide + 0.4, "{at}");
+        }
+    }
+}
+
+/// The anvil stands in one workshop in either city, with room for the two smiths and for whoever comes
+/// in by the arch ("Vem som går in i rummen" in `features/gangvagarna_bakas_om.md`).
+#[test]
+fn there_is_room_at_the_anvil() {
+    let places = [
+        ("Sven", vec2(-95.875, 146.875)),
+        ("in the arch", vec2(-95.2, 147.33)),
+        ("Petronel Rud", vec2(-96.375, 144.125)),
+    ];
+    for (name, view) in cities() {
+        let view = view.as_ref();
+        let anvils = STREETS.iter().flat_map(|s| solids(s, "later", view));
+        let anvils: Vec<_> = anvils.collect();
+        assert_eq!(anvils.len(), 1, "{name}");
+        let (house, ring, [low, high]) = &anvils[0];
+        assert_eq!(*house, "omb_f0145", "{name}");
+        assert!((0.7..0.95).contains(&(high - low)), "{name}: {low} {high}");
+        for (who, at) in places {
+            let room = from_ring(at, ring);
+            assert!(room > 0.5, "{name}: {who} has {room} m");
+        }
+        // Within a step of the smith who has it.
+        assert!(from_ring(places[0].1, ring) < 1.0, "{name}");
+        // Control: it stands in its room.
+        let front = of(house).iter().find(|front| {
+            front.cities & city(house, view) != 0 && front.workshops().next().is_some()
+        });
+        for at in ring {
+            let [along, out] = front.unwrap().along_and_out(Vec2::from(*at));
+            assert!((-2.2..-0.5).contains(&out), "{name}: {along} {out}");
         }
     }
 }

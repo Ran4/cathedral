@@ -93,17 +93,25 @@ pub(in crate::city) fn stand(
     mut collision_world: ResMut<CollisionWorld>,
     trial: Option<Res<View>>,
 ) {
-    let view = trial.as_deref();
-    for line in KNOWN
-        .streets
-        .iter()
-        .flat_map(|street| told(street, "thing"))
-    {
-        if line.cities & city(line.house, view) != 0 {
-            let lift = view.map_or(0.0, |view| view.town_lift(line.house));
-            let (ring, [low, high]) = prism(&line.numbers);
-            collision_world.add_convex_prism(&ring, low + lift, high + lift);
-        }
+    put(&mut collision_world, trial.as_deref(), "thing");
+}
+
+/// What has come into the workshops since the net was baked: the anvil of the smithy. It comes after
+/// `build_city` until the net is baked again ("En andra bakning" in `features/gangvagarna_bakas_om.md`).
+pub(in crate::city) fn set_down(
+    mut collision_world: ResMut<CollisionWorld>,
+    trial: Option<Res<View>>,
+) {
+    put(&mut collision_world, trial.as_deref(), "later");
+}
+
+/// The solids with this word in the city that there is.
+fn put(world: &mut CollisionWorld, view: Option<&View>, word: &'static str) {
+    let lines = KNOWN.streets.iter().flat_map(|street| told(street, word));
+    for line in lines.filter(|line| line.cities & city(line.house, view) != 0) {
+        let lift = view.map_or(0.0, |view| view.town_lift(line.house));
+        let (ring, [low, high]) = prism(&line.numbers);
+        world.add_convex_prism(&ring, low + lift, high + lift);
     }
 }
 

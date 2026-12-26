@@ -20,7 +20,7 @@
 mod tests;
 mod works;
 
-pub(super) use works::{Lit, add_solids, light_up, prism, stand};
+pub(super) use works::{Lit, add_solids, light_up, prism, set_down, stand};
 
 use super::{
     Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,

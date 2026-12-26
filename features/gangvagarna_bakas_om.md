@@ -337,6 +337,19 @@ tills dess och når inte husen, men väl en del av borden och korgarna (`vertica
 * **Platser att stå på:** i hallen vid eldarna (−230,6; −237,6) och (−224,0; −238,0), vid rensbordet (−226,1; −239,0), och i magasinet vid stegen
   (−242,0; −260,5) och innanför porten (−239,5; −261,7).
 
+### Graven och städet (maren)
+
+Skrivet 2026-12-26. Byggs till 49. De som ska stå där har sina punkter i `crates/cathedral-sim/src/round/at_work.rs` (folk).
+
+| Hinder | Var (X; Z) | Närmaste punkt |
+|---|---|---|
+| Öppen grav på Saint Marens kyrkogård, 85 cm djup | −151,25 till −149,25; −287,85 till −287,15 | Ewart Fitch 0,52 m, Noll Fitch 0,63 m |
+| Jordhögen med spaden | −151,06 till −149,35; −289,12 till −288,12 | Noll Fitch 1,1 m |
+| Städet på sin stubbe i smedjan, det mittersta rummet i `omb_f0145` | omkring (−96,13; 148,07), en halv meter i fyrkant | Sven 1,0 m |
+
+**Vid bakningen:** `maren::dig` och `fronts::set_down` läggs till efter `build_city` och syns inte i exporten. Gravens hinder flyttas till `street_solids`, och ordet
+`later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). Sedan tas de två funktionerna bort.
+
 ## The Hungry Ox och Draper's Reach: svar på deras önskemål
 
 * **The Hungry Ox behöver inga egna noder.** Alla 29 sittplatser och nio provade punkter i rummet nås från gatunoderna i båda
