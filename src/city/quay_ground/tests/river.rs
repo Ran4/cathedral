@@ -7,7 +7,6 @@ use cathedral_sim::Office;
 fn from_05_and_06_through_river_to_29_and_back() {
     assert_eq!(nav().node_xz(28), [-353.375, -94.625]);
     assert_eq!(nav().node_xz(29), [-335.875, -93.625]);
-    assert_eq!(footprints().len(), 1848);
     for model in MODELS {
         let s = scene(model, false);
         let terrain = Terrain::new(model).unwrap();
@@ -169,8 +168,13 @@ fn no_closed_gate_bypass_across_the_forecourt() {
         max: [x + dx, f64::from(b.z[1])],
     };
     assert_eq!(b.z, [-111., -78.]);
-    let rect = |i: usize| {
-        let p = &footprints()[i];
+    // By its first corner.
+    let rect = |x: f64, z: f64| {
+        let mut here = footprints()
+            .iter()
+            .filter(|p| distance(p[0], [x, z]) < 0.01);
+        let p = here.next().unwrap();
+        assert!(here.next().is_none(), "two begin at {x} {z}");
         let r = Rect {
             min: p[0],
             max: p[2],
@@ -178,7 +182,13 @@ fn no_closed_gate_bypass_across_the_forecourt() {
         assert_eq!(r.corners().as_slice(), p.as_slice());
         r
     };
-    let chain = [rect(558), rect(770), barrier, rect(771), rect(566)];
+    let chain = [
+        rect(-352.741, -146.583),
+        rect(-365.5, -136.),
+        barrier,
+        rect(-365.5, -78.),
+        rect(-357.265, -54.710),
+    ];
     assert!(chain[0].min[1] < -140. && chain[4].max[1] > -49.);
     for pair in chain.windows(2) {
         for k in 0..2 {

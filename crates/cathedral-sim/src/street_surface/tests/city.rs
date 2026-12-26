@@ -24,6 +24,22 @@ const CHURCH: &str = "named_lanthorn";
 /// The two floors of the church that people walk on, as `bake_navigation.py` draws them: the
 /// runner from the west doors, a cell longer than it says there, and the nave between its piers.
 const NAVE: [[Xz; 2]; 2] = [[[-3.75, 28.75], [3.75, 81.5]], [[-11.5, 34.], [11.5, 71.5]]];
+/// The houses with rooms or yards that people walk into, and how many cells are open within the
+/// plan of each. What one stands on there belongs to the house. `0` is not yet counted.
+const ROOMS: [(&str, usize); 12] = [
+    ("named_bellstand_tower", 0),
+    ("named_hungry_ox", 0),
+    ("named_saint_marens", 0),
+    ("named_cloth_hall_1", 0),
+    ("named_cloth_hall_2", 0),
+    ("named_cloth_hall_3", 0),
+    ("named_cloth_hall_4", 0),
+    ("named_cloth_hall_5", 0),
+    ("named_cloth_hall_6", 0),
+    ("omb_f0143", 0),
+    ("omb_f0144", 0),
+    ("omb_f0145", 0),
+];
 /// Review figure for streets, in metres per metre. It forbids no walking.
 const REVIEW: f64 = 0.12;
 /// Largest accepted distance from the regional ground, at the centre of a face.
@@ -196,13 +212,14 @@ fn middle([a, b, c]: [Xz; 3]) -> Xz {
 }
 
 /// Every walkable cell needs one top. No cell at all may have two.
-/// Return the number of walkable cells left to the church floor.
+/// Return the number of walkable cells left to the church floor, and to that of each room.
 fn cover(
     walk: &Walk,
     faces: impl Iterator<Item = (u32, [Xz; 3])>,
     church: &[Xz],
+    rooms: &[&[Xz]],
     refused: &mut Vec<Refusal>,
-) -> usize {
+) -> (usize, Vec<usize>) {
     let mut seen = vec![0_u8; walk.width * walk.height];
     for (patch, face) in faces {
         walk.visit(face, |i, strict| {
@@ -219,6 +236,7 @@ fn cover(
         });
     }
     let mut inner = 0;
+    let mut within = vec![0; rooms.len()];
     for (i, _) in seen.iter().enumerate().filter(|&(_, &s)| s == 0) {
         if !walk.open(i) {
             continue;
@@ -226,6 +244,8 @@ fn cover(
         let at = walk.centre(i);
         if contains(at, church) {
             inner += 1;
+        } else if let Some(room) = rooms.iter().position(|room| contains(at, room)) {
+            within[room] += 1;
         } else {
             refused.push(Refusal {
                 what: "no_ground",
@@ -236,7 +256,7 @@ fn cover(
             });
         }
     }
-    inner
+    (inner, within)
 }
 
 /// A cell on a floor of the church is open if the four beside it are on one too.
@@ -499,6 +519,7 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
     let all = buildings();
     let houses = solid(&all);
     let church = &all.iter().find(|b| b.name == CHURCH).unwrap().xz;
+    let rooms = ROOMS.map(|(name, _)| all.iter().find(|b| b.name == name).unwrap().xz.as_slice());
     let walk = Walk::load();
     let ground = divide(LIMITS, &houses);
     let mut total = Vec::new();
@@ -537,7 +558,7 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
                 .triangles()
                 .iter()
                 .map(|t| (t.patch, plan_of(&mesh, t)));
-            let inner = cover(&walk, faces, church, &mut refused);
+            let (inner, within) = cover(&walk, faces, church, &rooms, &mut refused);
             church_floor(&walk, church, &mut refused);
             for (i, t) in mesh.triangles().iter().enumerate() {
                 let mut any = false;
@@ -558,6 +579,19 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
                 "T1B_PLAN edges={counts:?} church_cells={inner} walked_faces={} area={area:.4}",
                 walked.len()
             );
+            eprintln!("T1B_ROOMS {within:?}");
+            for ((name, wanted), found) in ROOMS.into_iter().zip(within) {
+                if found != wanted {
+                    let house = all.iter().find(|b| b.name == name).unwrap();
+                    refused.push(Refusal {
+                        what: "room_cells",
+                        id: house.id,
+                        at: house.xz[0],
+                        value: found as f64,
+                        limit: wanted as f64,
+                    });
+                }
+            }
             // With no cell covered twice and no loose edge, an equal sum
             // leaves room for neither a gap nor an overlap anywhere.
             if (area - 501_398.2085).abs() > 0.01 {
@@ -611,6 +645,9 @@ fn whole_city_has_one_continuous_top_on_level_ground_and_on_a_hill() {
             for i in 0..=n as usize {
                 let at = lerp(a, b, i as f64 / n);
                 let Some(hit) = mesh.point_on(STREET, at) else {
+                    if rooms.iter().any(|room| contains(at, room)) {
+                        continue;
+                    }
                     refused.push(Refusal {
                         what: "link_without_ground",
                         id: id as u32,
@@ -815,17 +852,23 @@ fn a_missing_patch_and_a_second_top_are_listed_where_they_are() {
         hit.map(|h| mesh.triangles()[h.triangle as usize].patch)
     };
     let mut before = Vec::new();
-    cover(&walk, faces(), &[], &mut before);
+    cover(&walk, faces(), &[], &[], &mut before);
     assert!(before.is_empty(), "{before:?}");
 
     let mut refused = Vec::new();
-    cover(&walk, faces().filter(|f| f.0 != taken), &[], &mut refused);
+    cover(
+        &walk,
+        faces().filter(|f| f.0 != taken),
+        &[],
+        &[],
+        &mut refused,
+    );
     let found: Vec<_> = refused.iter().filter_map(inside).collect();
     assert!(!found.is_empty() && found.iter().all(|&p| p == taken));
 
     let mut refused = Vec::new();
     let twice = faces().chain(faces().filter(|f| f.0 == taken));
-    cover(&walk, twice, &[], &mut refused);
+    cover(&walk, twice, &[], &[], &mut refused);
     let doubles: Vec<_> = refused.iter().filter(|r| r.what == "double_top").collect();
     assert!(!doubles.is_empty() && doubles.iter().all(|r| r.id == taken));
 }

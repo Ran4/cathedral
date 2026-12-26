@@ -11,12 +11,15 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
     ))
     .unwrap();
     // The exported low band contains no overhead solids or animated gates.
-    // These are comparison ranges in the old bake, not the host's keys.
+    // The wall lies there in three runs, wherever each of them begins.
     let old = &export.footprints;
-    let geometry = old[340..698]
-        .iter()
-        .chain(&old[1824..1848])
-        .chain(&old[764..773]);
+    let run = |first: &Masonry, count: usize| {
+        let ring = first.footprint.map(|p| p.map(|x| x as f32));
+        let mut same = (0..old.len()).filter(|&i| old[i].as_slice() == ring.as_slice());
+        let at = same.next().expect("the run is in the export");
+        assert_eq!(same.next(), None, "{:?} is there twice", first.part);
+        &old[at..at + count]
+    };
     let requests = Gate::ALL.map(request);
     let mut reversed = requests;
     reversed.reverse();
@@ -25,11 +28,15 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
         let p = plan(&input(&reversed, true), |xz| terrain.sample(xz)).unwrap();
         assert_eq!(p.gates.len(), 5);
         assert_eq!(p.masonry.len(), 358 + 24 + 9);
+        let geometry = run(&p.masonry[0], 358)
+            .iter()
+            .chain(run(&p.masonry[358], 24))
+            .chain(run(&p.masonry[358 + 24], 9));
         let faces = p.masonry.iter().flat_map(Masonry::faces).count();
         assert_eq!(faces, 2 * 358 + 2 * 10 + 4 * (24 + 9));
         let mut omitted: BTreeSet<_> = (1..=28).collect();
         let mut previous = None;
-        for (body, expected) in p.masonry.iter().zip(geometry.clone()) {
+        for (body, expected) in p.masonry.iter().zip(geometry) {
             assert_eq!(
                 body.footprint.map(|p| p.map(|x| x as f32)).as_slice(),
                 expected.as_slice(),

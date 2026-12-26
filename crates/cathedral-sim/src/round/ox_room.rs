@@ -3,8 +3,7 @@
 //! A seat belongs to the room and not to anybody. Those of the house have one of their own or a
 //! place to work at. Whoever else comes for the evening walks to the lane as before, and takes the
 //! next that nobody is at or on the way to. When the room is full they stay in the lane. So does
-//! everybody for as long as the streets do not lead in: every place is asked whether one can
-//! stand there.
+//! whoever has a place where nobody can stand.
 //!
 //! The body stays on open ground, and only the game draws it on the seat. The places are from
 //! `scripts/hungry_ox`, seven tenths of a metre apart or more.
@@ -160,11 +159,6 @@ fn of_the_house(id: &ActorId) -> Option<Spot> {
         .or_else(|| stands().map(|&(_, spot)| spot))
 }
 
-/// Whether the streets lead into the room.
-fn is_open(nav: &NavData) -> bool {
-    nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z)
-}
-
 fn can_stand(nav: &NavData, spot: &Spot) -> bool {
     nav.segment_walkable_exact(spot.at, spot.at)
 }
@@ -189,7 +183,7 @@ impl Round {
         id: &ActorId,
         at: Vec3,
     ) -> Option<Vec3> {
-        if at != LANE || !is_open(nav) {
+        if at != LANE {
             return None;
         }
         let comes = self.people[id].legs.iter().any(|leg| leg.at == at);
@@ -276,9 +270,6 @@ impl Round {
         let Some(time) = world.current_time else {
             return Vec::new();
         };
-        if !world.nav.as_deref().is_some_and(is_open) {
-            return Vec::new();
-        }
         let sitting = SITTING.iter().map(|&(who, k)| (who, SEATS[k]));
         let house = sitting.chain(STANDING);
         let house = house.map(|(who, spot)| (ActorId::from_raw(who), spot));

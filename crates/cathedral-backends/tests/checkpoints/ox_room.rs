@@ -1,7 +1,4 @@
 //! The evening in the guest room of the Hungry Ox.
-//!
-//! The streets do not lead in until they are baked anew. Here the floor of the room is laid open
-//! by hand, without the tables, which the bake keeps clear of the places in `ox_room`.
 use super::*;
 use cathedral_sim::{
     HUNGER_MAX, WALK_Y,
@@ -20,24 +17,10 @@ fn own(x: f64, z: f64) -> [f64; 2] {
     [along, into].map(|way| from[0] * way[0] + from[1] * way[1])
 }
 
-fn opened() -> Arc<NavData> {
-    let world = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/world");
-    let json = std::fs::read_to_string(world.join("navigation.json")).unwrap();
-    let mut bits = std::fs::read(world.join("navigation.bin")).unwrap();
-    let grid = assets().nav.grid();
-    for row in 0..grid.h {
-        for col in 0..grid.w {
-            let (x, z) = grid.centre(row, col);
-            let [along, into] = own(x, z);
-            // From behind the passage out through the bays to the lane.
-            if (9.0..19.4).contains(&along) && (18.5..28.6).contains(&into) {
-                let bit = row * grid.w + col;
-                bits[bit / 8] |= 0x80 >> (bit % 8);
-            }
-        }
-    }
-    let nav = NavData::from_parts(&json, &bits).unwrap();
-    Arc::new(nav.with_rooms(ROOMS_JSON).unwrap())
+/// The streets of the level city and of the one that climbs.
+fn cities() -> [Arc<NavData>; 2] {
+    let terraces = NavData::terraced().unwrap().with_rooms(ROOMS_JSON);
+    [Arc::clone(&assets().nav), Arc::new(terraces.unwrap())]
 }
 
 fn sitters(city: &City) -> Vec<(ActorId, Spot)> {
@@ -46,12 +29,27 @@ fn sitters(city: &City) -> Vec<(ActorId, Spot)> {
 
 #[test]
 fn the_places_in_the_ox_are_apart_and_before_their_seats() {
-    for nav in [&assets().nav, &NavData::terraced().unwrap().into()] {
-        let ox = nav.place("The Hungry Ox").unwrap();
-        assert_eq!(nav.node_point(ox.node), LANE);
-    }
     let spots = SEATS.iter().chain(STANDING.iter().map(|(_, spot)| spot));
     let spots: Vec<&Spot> = spots.collect();
+    for nav in cities() {
+        let ox = nav.place("The Hungry Ox").unwrap();
+        assert_eq!(nav.node_point(ox.node), LANE);
+        // Between the tables and the walls one can stand at each, and walk there from the lane.
+        for spot in &spots {
+            assert!(
+                nav.segment_walkable_exact(spot.at, spot.at),
+                "{:?}",
+                spot.at
+            );
+            let way = nav.connected_route(LANE, spot.at, 0.0).unwrap();
+            assert!(
+                way.length_m < 20.0,
+                "{:.1} m to {:?}",
+                way.length_m,
+                spot.at
+            );
+        }
+    }
     for (k, spot) in spots.iter().enumerate() {
         for other in &spots[..k] {
             assert!(
@@ -110,7 +108,7 @@ fn gathered(nav: &Arc<NavData>) -> (City, Vec<ActorId>) {
     let around = (-12..=12).flat_map(|i| (-12..=12).map(move |k| [step(i), step(k)]));
     let around = around.map(|[x, z]| LANE + Vec3::new(x, 0.0, z));
     let mut lane: Vec<Vec3> = around
-        .filter(|at| assets().nav.segment_walkable_exact(LANE, *at))
+        .filter(|at| nav.segment_walkable_exact(LANE, *at) && own(at.x, at.z)[1] > 27.55)
         .collect();
     lane.sort_by(|a, b| a.distance(LANE).total_cmp(&b.distance(LANE)));
     assert!(lane.len() >= all.len(), "{}", lane.len());
@@ -119,10 +117,9 @@ fn gathered(nav: &Arc<NavData>) -> (City, Vec<ActorId>) {
         (state.position_m, state.movement) = (at, None);
         state.needs.hunger = HUNGER_MAX;
     }
-    let streets = &assets().nav;
-    let corners = (0..streets.baked_node_count()).map(|node| streets.node_point(node));
+    let corners = (0..nav.baked_node_count()).map(|node| nav.node_point(node));
     let far = |at: &Vec3| {
-        let way = streets.connected_route(*at, LANE, 0.0);
+        let way = nav.connected_route(*at, LANE, 0.0);
         way.is_some_and(|way| (80.0..100.0).contains(&way.length_m))
     };
     let mut corners = corners.filter(|at| at.distance(LANE) < 100.0);
@@ -170,27 +167,14 @@ fn count(city: &City) -> [usize; 2] {
 }
 
 #[test]
-fn nobody_goes_into_the_ox_before_the_streets_lead_there() {
-    let nav = &assets().nav;
-    if nav.is_walkable(SEATS[0].at.x, SEATS[0].at.z) {
-        return;
-    }
-    let (mut city, people) = gathered(nav);
-    for _ in 0..400 {
-        city.step(Vec::new());
-    }
-    assert_eq!(count(&city), [0; 2]);
-    // They are where they have always been, and not on the way to a seat behind a wall.
-    for id in &people {
-        let off = city.position_of(id.as_str()).distance(LANE);
-        assert!(off < 8.0, "{id} is {off:.1} m off");
+fn the_ox_fills_in_the_evening_and_empties_at_night() {
+    for nav in cities() {
+        an_evening_at_the_ox(&nav);
     }
 }
 
-#[test]
-fn the_ox_fills_in_the_evening_and_empties_at_night() {
-    let nav = opened();
-    let (mut a, people) = gathered(&nav);
+fn an_evening_at_the_ox(nav: &Arc<NavData>) {
+    let (mut a, people) = gathered(nav);
     let full = [SITTING.len(), FREE.len()];
     let mut at_work = BTreeSet::new();
     a.step_until(700, "a full room", none, |city, _| {
@@ -213,7 +197,7 @@ fn the_ox_fills_in_the_evening_and_empties_at_night() {
     // They sit there after a load too.
     let saved = serde_json::from_slice(&a.capture()).unwrap();
     let setup = EngineConfig {
-        nav: Some(Arc::clone(&nav)),
+        nav: Some(Arc::clone(nav)),
         ..config(Office::Lamplight)
     };
     let c = City::restore_under(saved, a.spatial_seq, setup).expect("restores");
