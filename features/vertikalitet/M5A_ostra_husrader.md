@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Övriga gator är inte påbörjade. Utkastet från 2026-12-19 står kvar längre ner.
+Status: 2026-12-26 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Tre till är skrivna men inte byggda: `crookneck`, `bellfounder_spur` och `maren_to_bell`. Utkastet från 2026-12-19 står kvar längre ner.
 
 # M5A · Från bostadsrad till öppen verkstadsgata
 
@@ -52,6 +52,35 @@ för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och ing
 | `harne_road` | 59 094 | 4 165 | 1 568 → 1 330 |
 | `east_residential_1` | 51 523 | 3 479 | 1 436 → 1 144 |
 | The Cut | 105 540 | – | 1 652 → 1 362 |
+
+## Tre gator till · 2026-12-26 · tally
+
+**Läge:** skrivna på `vertical/t10-ostrader-2`, ovanpå `vertical/t10-cut-norr`. **Inte byggda, inte sedda i spelet, farten inte mätt.** Orkestratorn gav
+dem utan förhandsbild, så bilderna kommer med leveransen.
+
+**Valet** följer samma räkning av passager i den klättrande staden. `apse_lane` (47 om dagen) och `bell_way` (17) gås mer än den sista, men har
+bara två och tre hus längs sig.
+
+| Gata | Passager per dag | Olika personer | Mellan väggarna | Hus med front |
+|---|---|---|---|---|
+| `crookneck`, Crookneck Lane | 29 | 66 | 7,6 m | 16 av 16 |
+| `bellfounder_spur`, förbi klockgjutarna | 24 | 36 | 8,4 m | 23 av 24 |
+| `maren_to_bell`, från Saint Maren till Bellstand | 13 | 22 | 7,9 m | 17 av 17 |
+
+| Gata | Trianglar nära | På håll | Nät |
+|---|---|---|---|
+| `crookneck` | 40 140 | 2 845 | 12 |
+| `bellfounder_spur` | 36 715 | 2 124 | 35 |
+| `maren_to_bell` | 36 316 | 2 252 | 24 |
+
+**Reglerna är desamma som ovan.** Det som är nytt:
+
+* **Hus med en våning bär ut sin gavel,** som på The Cut bortom bron. Sex av husen på `bellfounder_spur` har en våning.
+* **Två nygjutna klockor** hänger i lastbjälkar vid klockgjutarnas gata, 3,5 m över den.
+* **Säckar och korgar vid dörrarna lämnas i fred:** ingen bod och ingen port hamnar bakom dem (`taken`). På de tre första gatorna gjorde de det på
+  två ställen.
+* **Tre täckta gångar** får väggar av samma ek och puts, en över varje gata.
+* **`omb_f0331` har ingen front.** Den täckta gången vid `f0332` går tätt framför dess hörn.
 
 ## Utkastet från 2026-12-19
 

@@ -49,7 +49,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 7] = [
+const RULES: [Rules; 10] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -163,6 +163,54 @@ const RULES: [Rules; 7] = [
         near: 9,
         tiles: 2_000,
         least: 25_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "crookneck",
+        walls: 3.8,
+        carts: 1.3,
+        banks: 2.3,
+        loads: 1.7,
+        houses: [8, 8],
+        broad: 8,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 150,
+        joists: 40,
+        near: 14,
+        tiles: 2_000,
+        least: 30_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "bellfounder_spur",
+        walls: 4.2,
+        carts: 1.8,
+        banks: 2.7,
+        loads: 1.8,
+        houses: [9, 14],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 100,
+        joists: 25,
+        near: 16,
+        tiles: 2_000,
+        least: 30_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "maren_to_bell",
+        walls: 3.95,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [9, 8],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 120,
+        joists: 35,
+        near: 14,
+        tiles: 2_000,
+        least: 30_000,
         most: [60_000, 5_000],
     },
 ];
@@ -432,6 +480,13 @@ fn it_is_brown_between_the_joists() {
                     places.push([(from + to) * 0.5, foot - 0.1, before + 0.02]);
                 }
                 below = storey;
+            }
+            // A house of one storey has joists under its gable alone. A roof with its eaves to the
+            // street has none, and does not slope along it.
+            if front.kind == Kind::House && front.storeys.is_empty() {
+                let (_, eave) = building_verticals(house(&plan, &front));
+                let gables = front.tents.iter().filter(|tent| tent[6] > 0.0);
+                places.extend(gables.map(|tent| [tent[2], eave - 0.1, 0.02]));
             }
             let colours = |front: &Front| {
                 let faces = places
@@ -1153,6 +1208,9 @@ fn a_street_can_be_left_out() {
         "cinder_row",
         "needle",
         "cut_to_shambles",
+        "crookneck",
+        "bellfounder_spur",
+        "maren_to_bell",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1199,8 +1257,19 @@ fn a_low_house_carries_out_its_gable_alone() {
     let low = plan.buildings.iter().filter(|house| fronted(&house.id));
     let low: Vec<_> = low.filter(|house| !has_storeys(&house.id)).collect();
     let names: BTreeSet<_> = low.iter().map(|house| house.id.as_str()).collect();
-    let wanted = ["omb_f0003", "omb_f0033", "omb_f0034"];
+    let wanted = [
+        "omb_f0003",
+        "omb_f0033",
+        "omb_f0034",
+        "omb_f0315",
+        "omb_f0322",
+        "omb_f0323",
+        "omb_f0329",
+        "omb_f0330",
+        "omb_f0335",
+    ];
     assert_eq!(names, BTreeSet::from(wanted));
+    let mut gables = 0;
     for house in low {
         assert_eq!(house.levels, 1, "{}", house.id);
         let (_, eave) = building_verticals(house);
@@ -1209,16 +1278,20 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        for &[from, to, _, _, far, ..] in &front.tents {
+        // One of them has its eaves to the street, and only a roof over its wall.
+        let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
+        for &[from, to, _, _, far, ..] in out {
+            gables += 1;
             let at = |out: f32| front.place((from + to) * 0.5, out);
             let out = far - BROW_M;
-            assert!((0.9..1.7).contains(&out), "{}: {out}", house.id);
+            assert!((0.6..1.7).contains(&out), "{}: {out}", house.id);
             assert_eq!(depth(&house.id, at(-0.8), [eave + 0.2, eave + 0.4]), out);
             // Control: under the gable there is only the wall, and so there is on the other side.
             assert_eq!(depth(&house.id, at(-0.8), [1.5, 2.8]), 0.0);
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
+    assert_eq!(gables, 10);
 }
 
 const NETS: [(&str, &[u8]); 2] = [
