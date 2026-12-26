@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Finns i develop (47), sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Kvar till 49: glasramar som står i varandra, kolen på nära håll, bruket mellan valvens stenar, fönstrets rutmönster, och elden som räknas om varje bildruta. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
+Status: 2026-12-26 · Finns i develop (47), sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Rättat till 49 på `vertical/t10-cinder-48`, inte byggt: glasramar som står i varandra, kolen på nära håll, bruket mellan valvens stenar, fönstrets rutmönster, och elden som räknas om varje bildruta. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
 
 # M6A · The Needle och Cinder Row
 
@@ -19,8 +19,10 @@ håll. Det som bara finns här ligger i två egna filer.
   2,3 m djupa, och i den klättrande staden ligger golvet upp till ett steg över gatan. Stenen går upp till våningen ovanför.
 * **Eldskenet är målat i rummets färger** (`hearth`), räknat från eldens plats. Det faller av fort, så att hörnen är mörka. Dagsljuset når
   inte in.
-* **Lågorna rör sig.** Det är The Hungry Ox genomskinliga band (`hungry_ox/fire.rs`), ett nät för hela gatan som bara görs om när någon är
-  inom 60 m. Fem av eldarna lyser också ut på gatan med ett ljus utan skugga.
+* **Lågorna rör sig.** Det är The Hungry Ox genomskinliga band (`hungry_ox/fire.rs`). Sedan 49 görs 72 färdiga nät per storlek när staden byggs, och varje
+  eld byter mellan dem bara när någon ser den. Fem av eldarna lyser också ut på gatan med ett ljus utan skugga.
+* **Smedjan** (till 49, inte byggd): i det mittersta rummet i `omb_f0145` står ett städ på en stubbe, med hammaren på. Rummen pekas ut av `smithies` i
+  `streets.py`.
 * **Träluckor** uppslagna mot väggen vid det stora valvet.
 * **Glasmästarnas saker:** en glashylla på gaveln, ett staffli med en stor ruta, ett arbetsbord med lykta, lutade rutor, lårar med skärvor,
   tunnor, baljor, ved, kol, tegel och en handkärra. Allt har kollision och står i ingens väg i någon av städerna.

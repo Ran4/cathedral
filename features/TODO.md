@@ -18,7 +18,7 @@ features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩ [tre gator i develop (4
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩ [ett längre utkast finns på grenen vertical/m5b-sydgardar]
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, kvar: checklistan sist i filen]
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩ [i develop (47), kvar: småfel till 49]
-features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [Eel Bridge och Alder Moorings i develop, Tanners' Slip: förhandsbild pågår]
+features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [Eel Bridge och Alder Moorings i develop, Tanners' Slip skriven på vertical/t10-tanners, inte byggd, till 49 eller 50]
 features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [klar i develop]
 features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [Z −173 till 0 i develop, Z 106 till 180: förhandsbild pågår]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [förhandsbilden godkänd, spelkoden skrivs på vertical/t10-skinners, till 49]

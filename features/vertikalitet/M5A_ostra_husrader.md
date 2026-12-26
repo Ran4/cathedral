@@ -69,9 +69,9 @@ bara två och tre hus längs sig.
 
 | Gata | Trianglar nära | På håll | Nät |
 |---|---|---|---|
-| `crookneck` | 41 148 | 2 873 | 12 |
-| `bellfounder_spur` | 38 695 | 2 120 | 38 |
-| `maren_to_bell` | 37 804 | 2 300 | 24 |
+| `crookneck` | 40 900 | 2 865 | 12 |
+| `bellfounder_spur` | 38 785 | 2 126 | 38 |
+| `maren_to_bell` | 37 880 | 2 304 | 24 |
 
 **Reglerna är desamma som ovan.** Det som är nytt:
 
@@ -82,6 +82,8 @@ bara två och tre hus längs sig.
   två ställen.
 * **Tre täckta gångar** får väggar av samma ek och puts, en över varje gata.
 * **Katten på Crookneck Lane har kvar sina platser.** `omb_f0164` får ingen bod och ingen port, och markisen vid dörren hänger kvar under fronten.
+* **Låga gaveltak faller åt sidan i en fri ände.** Där inget lika högt hus står intill stack hörnet annars upp över husets eget tak som en lös skiva
+  (`House.bare` och `pent` i `scripts/tally/fronts.py`). Här gäller det `omb_i0376`, `omb_f0320`, `omb_f0204` och `omb_f0214`.
 * **`omb_f0331` har ingen front.** Den täckta gången vid `f0332` går tätt framför dess hörn.
 
 | Hus | Vem | Vad fronten visar |
@@ -100,7 +102,7 @@ bara två och tre hus längs sig.
 | `omb_f0206` | Sibbe Tarn, sätter tunnband | tunnband i olika storlek |
 | `omb_f0214` | Ede Pell, lykttändare | tre lyktor, släckta |
 
-En gårdsarbetare (`f0151`), en ugnsarbetare (`f0155`), en stallpiga (`f0159`) och en dassrensare (`f0317`) bor också här. Deras hus visar inget yrke.
+En gårdsarbetare (`f0151`), en ugnsarbetare (`f0155`), en som tjänar i ett stall (`f0159`) och en dassrensare (`f0317`) bor också här. Deras hus visar inget yrke.
 
 ## Utkastet från 2026-12-19
 

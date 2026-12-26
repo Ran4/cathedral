@@ -325,7 +325,16 @@ def burn(street):
         x, y, z, *more = map(float, numbers)
         at_ = np.array((x - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z - PLACE[1]))
         if word == "fire":
+            p = Fire.batches["blaze"].p
+            first = len(p)
             Inn.blaze(Fire, at_, *more, t=1.7 + 4.7 * x)
+            # A tongue turns on its way up, as in `src/city/fronts/works.rs`.
+            for k in range(first, len(p), 3):
+                turn = (p[k + 1][1] - at_[1]) / more[1]
+                c, s = np.cos(turn), np.sin(turn)
+                for e in (k, k + 2):
+                    d = p[e] - p[k + 1]
+                    p[e] = p[k + 1] + np.array((c * d[0] + s * d[2], d[1], c * d[2] - s * d[0]))
         else:
             lamp = bpy.data.lights.new("fire", "POINT")
             # Lumens as watts in the exposure of the noon.
@@ -742,7 +751,7 @@ scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 1
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 48
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
-    if STREET and "=" in name:
+    if "=" in name:
         # `wall=-90.2,161.5,8,6,60`: a name, the place in the plan, yaw and pitch, and the angle.
         name, numbers = name.split("=")
         x, z, yaw, pitch, angle, *high = map(float, numbers.split(","))

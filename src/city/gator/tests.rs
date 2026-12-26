@@ -6,7 +6,7 @@ use super::*;
 use crate::city::{
     CollisionWorld, add_extruded_walls, add_jettied_walls, build_city, building_verticals,
     built_terraces, coswald, create_materials, door_edges, jetty_bands, plan, point_in_polygon,
-    reactive_materials,
+    reactive_materials, terrain_trial,
 };
 use crate::materials::{WindowGlassMaterial, rows_over};
 use bevy::{
@@ -15,7 +15,7 @@ use bevy::{
     mesh::VertexAttributeValues,
     render::render_resource::{BindlessResourceType, TextureViewDimension},
 };
-use cathedral_sim::terrain;
+use cathedral_sim::{NavData, round::wagon_days, terrain};
 use std::path::Path;
 
 /// The street seen from a place on a wall, on level ground.
@@ -442,6 +442,8 @@ fn the_stones_are_three_layers_with_all_their_sizes() {
         ("textures/street_stone.ktx2", true, 3),
         ("textures/street_relief.ktx2", false, 3),
         ("textures/wall_weather.ktx2", false, 1),
+        ("city/streets_level.ktx2", false, 2),
+        ("city/streets_terraces.ktx2", false, 2),
     ] {
         let image = read(path, colour);
         let picture = &image.texture_descriptor;
@@ -469,6 +471,12 @@ struct Said {
     /// Another place has its own ground there.
     theirs: bool,
     flags: f32,
+    /// How far it is to the middle of the way of a wagon, and how worn that is.
+    way: f32,
+    worn: f32,
+    trodden: f32,
+    /// How far it is to Tanners' Slip.
+    slip: f32,
 }
 
 fn said(picture: &Image, at: Vec2) -> Said {
@@ -476,12 +484,18 @@ fn said(picture: &Image, at: Vec2) -> Said {
     let pixel = ((at - STREETS_FROM) / STREETS_M * size).as_uvec2();
     let bytes = picture.pixel_bytes(pixel.extend(0)).unwrap();
     let share = |k: usize| f32::from(bytes[k]) / 255.0;
+    let traffic = picture.pixel_bytes(pixel.extend(1)).unwrap();
+    let of_traffic = |k: usize| f32::from(traffic[k]) / 255.0;
     Said {
         wall: share(0) * 4.0,
         street: share(1) * 8.0 - 4.0,
         stone: ((share(2) - 0.2) / 0.8).clamp(0.0, 1.0),
         theirs: share(2) < 0.04,
         flags: share(3) * 4.0 - 2.0,
+        way: of_traffic(0) * 4.0,
+        worn: of_traffic(1),
+        trodden: of_traffic(2),
+        slip: of_traffic(3) * 4.0 - 2.0,
     }
 }
 
@@ -588,6 +602,72 @@ fn the_pictures_of_the_streets_fit_the_plan() {
             bare.len()
         );
         assert!((0.35..0.92).contains(&share), "{path}: {share}");
+    }
+}
+
+/// Every wagon goes in the ruts of its own city, on each of its days, and in the other city some
+/// of them lie elsewhere. Before the great doors of the Cut the bank is trodden to earth.
+#[test]
+fn the_wagons_have_worn_the_streets_where_they_go() {
+    let cities = [
+        ("city/streets_level.ktx2", terrain_trial::navigation()),
+        ("city/streets_terraces.ktx2", NavData::terraced().unwrap()),
+    ];
+    let pictures = cities.each_ref().map(|(path, _)| read(path, false));
+    for (own, (path, nav)) in cities.iter().enumerate() {
+        let (mut metres, mut beside) = (0, 0);
+        for walk in wagon_days(nav).expect("both gates and every stand") {
+            for leg in walk.windows(2) {
+                let steps = leg[0].distance(leg[1]).ceil() as usize;
+                for step in 0..steps {
+                    let at = leg[0].lerp(leg[1], step as f64 / steps as f64);
+                    let at = Vec2::new(at.x as f32, at.z as f32);
+                    let there = said(&pictures[own], at);
+                    assert!(there.way < 0.5, "{path}: {at} is {} m off", there.way);
+                    assert!(there.worn > 0.35, "{path}: {at}: {}", there.worn);
+                    metres += 1;
+                    beside += usize::from(said(&pictures[1 - own], at).way > 1.0);
+                }
+            }
+        }
+        eprintln!("GATOR_WAYS {path} metres={metres} beside={beside}");
+        assert!(metres > 1_500 && beside > 200, "{path}: {metres} {beside}");
+        let door = |x: f32, z: f32| said(&pictures[own], Vec2::new(x, z)).trodden;
+        assert!(door(-203.0, -137.6) > 0.9 && door(-224.0, -68.4) > 0.9);
+        assert!(door(-207.0, -137.6) == 0.0 && door(-203.0, 100.0) == 0.0);
+    }
+}
+
+/// Tanners' Slip is laid with slabs from wall to wall, round its corner too, and nothing else is.
+#[test]
+fn the_slabs_of_the_tanners_lie_in_their_slip_alone() {
+    for path in ["city/streets_level.ktx2", "city/streets_terraces.ktx2"] {
+        let picture = read(path, false);
+        let slip = |x: f32, z: f32| said(&picture, Vec2::new(x, z)).slip;
+        for (x, z) in [
+            (-257.0, -190.0),
+            (-276.0, -201.0),
+            (-293.0, -213.0),
+            (-299.0, -230.0),
+        ] {
+            assert!(slip(x, z) < -1.0, "{path}: {x} {z}: {}", slip(x, z));
+        }
+        for (x, z) in [
+            (-250.0, -192.0),
+            (-276.0, -212.0),
+            (-306.0, -220.0),
+            (0.0, 0.0),
+        ] {
+            assert!(slip(x, z) > 1.0, "{path}: {x} {z}: {}", slip(x, z));
+        }
+        let size = picture.size();
+        let pixels = (0..size.x).flat_map(|x| (0..size.y).map(move |y| UVec3::new(x, y, 1)));
+        let laid = pixels.filter(|&at| picture.pixel_bytes(at).unwrap()[3] < 128);
+        let square_metres = laid.count() as f32 * 0.25;
+        assert!(
+            (640.0..700.0).contains(&square_metres),
+            "{path}: {square_metres}"
+        );
     }
 }
 
@@ -738,6 +818,7 @@ fn a_shape_that_others_have_too_stays_as_it_is_for_them() {
         laid: Laid::Dressed,
         colour: [1.0; 3],
         dirt: 1.0,
+        under: 0.0,
         alike: false,
         response: WetResponse::PAVING,
     };
@@ -1065,7 +1146,7 @@ fn the_rows_of_the_tables_are_those_of_the_shaders() {
             ][..],
             vec![
                 DataBuffer,
-                Texture2d,
+                Texture2dArray,
                 SamplerFiltering,
                 Texture2dArray,
                 SamplerFiltering,
@@ -1117,5 +1198,11 @@ fn the_shader_has_the_same_numbers() {
     // What `said` counts with.
     let mask = include_str!("../../../scripts/gator/mask.py");
     assert!(shader.contains("const EARTH = 0.2;") && mask.contains("\nEARTH = 0.2\n"));
+    assert!(shader.contains("const WAY = 4.0;") && mask.contains("\nWAY_M = 4.0\n"));
+    assert!(shader.contains("const SLIP = 2.0;") && mask.contains("\nSLIP_M = 2.0\n"));
+    assert!(shader.contains("const PIXELS = 2.0;") && mask.contains(", (1600, 1792), 0.5\n"));
+    // The ruts are as far apart as the wheels.
+    let team = include_str!("../../smart_actors/road_carts/team.rs");
+    assert!(shader.contains("const TRACK = 1.10;") && team.contains("const TRACK: f32 = 1.10;"));
     assert_eq!(Laid::Asked as u8, 0);
 }

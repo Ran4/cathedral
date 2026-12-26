@@ -1,18 +1,20 @@
 //! Reads `assets/places/drapers.bin`, which `scripts/drapers/write.py` writes: six halls, each
-//! with its meshes by their material, its solids, its lanterns and its chimneys.
+//! with its meshes by their material, its solids, its lanterns and its chimneys. The houses of
+//! Tanners' Slip are written the same way (`tanners/pack.rs`).
 
 use crate::city::MeshData;
 use bevy::math::{Vec2, Vec3, Vec4, vec2, vec3};
 
 static FILE: &[u8] = include_bytes!("../../../assets/places/drapers.bin");
 const MAGIC: &[u8] = b"DRAPERS1";
+const PATH: &str = "assets/places/drapers.bin";
 /// The largest colour of a corner.
 const BRIGHT: f32 = 4.0;
 /// The bytes of a corner.
 const CORNER: usize = 8 + 4 + 4 + 4 + 4;
 
 /// Everything counts from the middle of the house in the plan, and from its floor.
-pub(super) struct Hall {
+pub(in crate::city) struct Hall {
     /// The house in the plan.
     pub house: &'static str,
     pub place: Vec2,
@@ -23,7 +25,7 @@ pub(super) struct Hall {
 }
 
 /// The mesh of one material.
-pub(super) struct Batch {
+pub(in crate::city) struct Batch {
     pub name: &'static str,
     pub mesh: MeshData,
     pub tangents: Vec<[f32; 4]>,
@@ -33,7 +35,7 @@ pub(super) struct Batch {
 }
 
 /// An upright prism with a convex plan.
-pub(super) struct Solid {
+pub(in crate::city) struct Solid {
     pub ring: Vec<[f32; 2]>,
     pub low: f32,
     pub high: f32,
@@ -41,16 +43,27 @@ pub(super) struct Solid {
     pub rise: f32,
 }
 
-pub(super) struct Lamp {
+pub(in crate::city) struct Lamp {
     pub at: Vec3,
     pub reach: f32,
     pub strong: f32,
 }
 
 /// What is left of the file to read.
-struct Rest(&'static [u8]);
+pub(in crate::city) struct Rest(&'static [u8]);
 
 impl Rest {
+    /// A file that begins as it should. `path` is for whoever has only the pointer to it.
+    pub fn of(file: &'static [u8], magic: &[u8], path: &str) -> Self {
+        let mut rest = Self(file);
+        assert_eq!(rest.bytes(magic.len()), magic, "{path}: git lfs pull?");
+        rest
+    }
+
+    pub fn end(self, path: &str) {
+        assert!(self.0.is_empty(), "{path} is too long");
+    }
+
     fn bytes(&mut self, count: usize) -> &'static [u8] {
         let (part, after) = self.0.split_at(count);
         self.0 = after;
@@ -62,11 +75,11 @@ impl Rest {
         rows.map(|row| -> [u8; N] { row.try_into().unwrap() })
     }
 
-    fn word(&mut self) -> usize {
+    pub fn word(&mut self) -> usize {
         u32::from_le_bytes(self.bytes(4).try_into().unwrap()) as usize
     }
 
-    fn floats<const N: usize>(&mut self) -> [f32; N] {
+    pub fn floats<const N: usize>(&mut self) -> [f32; N] {
         std::array::from_fn(|_| f32::from_le_bytes(self.bytes(4).try_into().unwrap()))
     }
 
@@ -136,7 +149,7 @@ impl Rest {
         }
     }
 
-    fn hall(&mut self, meshes: bool) -> Hall {
+    pub fn hall(&mut self, meshes: bool) -> Hall {
         let house = self.name(24);
         let [x, z] = self.floats();
         let [batches, solids, lamps, flues] = std::array::from_fn(|_| self.word());
@@ -166,10 +179,8 @@ fn way(b: [u8; 4]) -> [f32; 4] {
 
 /// The six halls from the Wickmarket on, with their meshes or without.
 pub(super) fn halls(meshes: bool) -> Vec<Hall> {
-    let mut rest = Rest(FILE);
-    let first = rest.bytes(MAGIC.len());
-    assert_eq!(first, MAGIC, "assets/places/drapers.bin: git lfs pull?");
+    let mut rest = Rest::of(FILE, MAGIC, PATH);
     let halls = (0..rest.word()).map(|_| rest.hall(meshes)).collect();
-    assert!(rest.0.is_empty(), "assets/places/drapers.bin is too long");
+    rest.end(PATH);
     halls
 }

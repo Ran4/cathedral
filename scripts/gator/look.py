@@ -41,6 +41,11 @@ def towards(eye, there, pitch):
 
 
 VIEWS |= {
+    # The Cut as the_cut_001.png has it, and streets that the wagons take.
+    "cutlore": ((-215.5, -166), (180, 7)), "doors": towards((-207.0, -131.5), (-203.0, -137.6), -20),
+    "gate": towards((-207.6, -135.6), (-202.0, -137.9), -17),
+    "slip": towards((-256.6, -190.6), (-285.0, -208.5), -13), "slipturn": towards((-292.5, -209.5), (-298.5, -234.0), -13),
+    "greatgate": towards((-207.6, 134.0), (-202.5, 127.0), -14), "cutlane": towards((-221.6, 171.5), (-223.9, 163.0), -12),
     # The darkest ground of the city: the lane at Ilvane Chapel, and the Cut below Tally Bridge.
     "lane": ((148.66, -68.853), (152.18, 4.57)), "bridge": ((-213.5, 71), (0, 2)),
     # A stair of Crookneck from its foot, and the tops of three walls: over Cinder Row,
@@ -52,6 +57,10 @@ VIEWS |= {
     "crook": towards((170, 30.3), (100, -14), 4), "bell": towards((-150, -150), (-98, -143.5), 4),
     "weigh": towards((-132, 85), (-121.8, 45), 4), "yard": towards((-141.0, -331.0), (-120, -300), 2),
     "foot": towards((-141.0, -331.0), (-138.0, -326.5), -24),
+    # The ways of the wagons: by the Draper's Reach, inside both gates, to the Tallage and before the church.
+    "reach": towards((139.0, 193.0), (179.0, 166.5), -8), "stonegate": towards((308.0, 95.0), (271.25, 97.75), -8),
+    "woolgate": towards((-24.3, 336.0), (-24.25, 307.0), -8), "totallage": towards((-119.0, 95.5), (-153.5, 98.0), -8),
+    "forecourt": towards((52.0, 102.0), (-2.0, 125.0), -10),
 }
 
 PRELUDE = """
@@ -234,7 +243,8 @@ def look_to(eye, way, up=(0, 1, 0)):
 
 class Artist:
     def __init__(self, tex, new, wet, hour, muck, night=False, city="terraces"):
-        self.night = night
+        # How far the sheets of the town lie from each other goes by the city, as `streets` in town.py has it.
+        self.night, self.land = night, city == "terraces"
         self.device = wgpu.gpu.request_adapter_sync(power_preference="low-power", force_fallback_adapter=True).request_device_sync(
             required_features=["float32-filterable"] if False else [], required_limits={})
         self.tex, self.new, self.wet, self.hour, self.muck = tex, new, wet, hour, muck
@@ -253,7 +263,7 @@ class Artist:
             self.stone = self.texture([Image.open(tex / f"street_stone_{k}.png") for k in range(3)], True)
             self.relief = self.texture([Image.open(tex / f"street_relief_{k}.png") for k in range(3)], False)
             self.weather = self.texture([Image.open(tex / "wall_weather_0.png")], False)
-            self.streets = self.texture([np.load(tex / f"streets_{city}.npy")], False)
+            self.streets = self.texture(list(np.load(tex / f"streets_{city}.npy")), False)
         self.shadow = d.create_texture(size=(4096, 4096), format="depth32float", usage="RENDER_ATTACHMENT|TEXTURE_BINDING")
         self.frame = d.create_buffer(size=16 * 14, usage="UNIFORM|COPY_DST")
 
@@ -298,11 +308,11 @@ class Artist:
         reflect = 0.1 if name in ("terracotta", "slate") else 0.35 if name == "glass" else 0.28
         kinds = dict(soil=0, yard=0, cobbles=1, paving=2, margin=2, cut=3, coping=5, stairs=5)
         if self.new and name in kinds:
-            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.716, 0.702, 0.674), stairs=(0.973, 0.949, 0.915)).get(name, (1, 1, 1))
+            tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.762, 0.749, 0.723), stairs=(0.973, 0.949, 0.915)).get(name, (1, 1, 1))
             dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             rough, reflect = 0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
-            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, 0, 0)
+            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012).get(name, 0), 0)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), *kind, *[(0, 0, 0, 0)] * 27)}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]

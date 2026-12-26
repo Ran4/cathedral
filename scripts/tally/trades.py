@@ -49,8 +49,8 @@ def hang(k, h, what, clear, r):
     if h.levels > 1:
         top, d = p.feet[1] - 0.05, p.outs[1] * 0.55
     else:
-        # Under the loft, or under the eaves.
-        top, d = (h.eave - 0.25, p.front * 0.55) if p.front > 0.3 else (h.eave - 0.27, 0.27)
+        # Under the loft, or under the eaves, where the ends of the rafters come lower.
+        top, d = (h.eave - 0.25, p.front * 0.55) if p.front > 0.3 else (h.eave - 0.45, 0.27)
     room = top - clear
     if room < SMALL.get(what, LEAST):
         return False
@@ -151,9 +151,10 @@ def planks(k, f, room, r):
 
 def shield(k, f, room, r):
     """The spear of a man of the watch, laid up under the joists, and his shield."""
-    k.pole(f.at(-0.92, -0.05, 0.05), f.at(0.72, -0.05, 0.05), 0.019, OLD * 0.8, n=5)
+    # Its point ends short of the next joist.
+    k.pole(f.at(-1.17, -0.05, 0.05), f.at(0.47, -0.05, 0.05), 0.019, OLD * 0.8, n=5)
     k.dark.brush = dull((0.060, 0.060, 0.058))
-    k.pole(f.at(0.72, -0.05, 0.05), f.at(0.95, -0.05, 0.05), 0.030, dull((0.060, 0.060, 0.058)), k.dark, 4, 0.1)
+    k.pole(f.at(0.47, -0.05, 0.05), f.at(0.70, -0.05, 0.05), 0.030, dull((0.060, 0.060, 0.058)), k.dark, 4, 0.1)
     wide = min(0.29, room / 2 - 0.05)
     g = f.on(-0.22, -0.08 - wide, 0, turn=58).on(pitch=90)
     k.tint(k.oak, OLD * vec(0.75, 0.30, 0.22), 0.05)

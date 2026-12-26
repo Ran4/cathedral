@@ -131,8 +131,13 @@ def top(k, h, p, wood):
     if kind == "none":
         return
     if kind == "pent":
-        a, b, low, high, back, out = roof
-        tiles(k.tile, s.at(a, low, out), s.at(b, low, out), s.at(b, high, back), s.at(a, high, back), tone)
+        a, b, low, high, back, out, hips = roof
+        left, right = s.at(a + hips[0], high, back), s.at(b - hips[1], high, back)
+        tiles(k.tile, s.at(a, low, out), s.at(b, low, out), right, left, tone)
+        if hips[0]:
+            tiles(k.tile, s.at(a, low, back), s.at(a, low, out), left + s.out * 0.03, left, tone)
+        if hips[1]:
+            tiles(k.tile, s.at(b, low, out), s.at(b, low, back), right, right + s.out * 0.03, tone)
         flat(k.oak, s, (a, b), (low - 0.14, low), out - 0.02, wood * 0.8, 0)
         return
     out, peak, slope, ends, single = roof

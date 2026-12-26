@@ -164,7 +164,7 @@ fn can_stand(nav: &NavData, spot: &Spot) -> bool {
 }
 
 /// In the room, which is a roof over whoever is there.
-pub(super) fn inside(at: Vec3) -> bool {
+pub(crate) fn inside(at: Vec3) -> bool {
     let [corner, along, into] = HOUSE;
     let from = [at.x - corner[0], at.z - corner[1]];
     let own = [along, into].map(|way| from[0] * way[0] + from[1] * way[1]);

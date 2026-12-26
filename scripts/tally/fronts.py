@@ -117,12 +117,17 @@ class Street:
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
+        # Which of them are smithies, each as its house and where along it.
+        self.smithies = ()
         # What they have put out: the house, where along it, how far out, which way it is turned, and what.
         self.stands = []
         # And the washing, from a knee of the first jetty by its number, or from a place along the wall, to
         # the tip of another knee. The cities that have all this: only the one that climbs has a lane under
         # its street.
         self.wash, self.stands_in = {}, (LEVEL, TERRACES)
+        # Does the net that people walk on know of all that? If not, the game puts it out after what the net is
+        # baked from ("later" in `src/city/fronts/works.rs`).
+        self.baked = True
         # A bowl of iron that hangs in the first of the great beams, so far down.
         self.dish = 0.0
         # How light the stones round a door are.
@@ -191,6 +196,8 @@ class House:
         # the ridge, over the floor of the house.
         self.covered, self.panes, self.tents, self.holes = [], [], [], []
         self.gap = [street.beside] * 2
+        # Is there no house as high as this one beside each end of its wall?
+        self.bare = [True, True]
         self.kept = street.kept.get(self.id, [])
         # The storeys of the front, as (u0, u1, y0, y1, how far out): the wall of the house is not seen behind
         # them. And what `far.py` has to know of the rest.
@@ -268,6 +275,7 @@ def houses(street):
                 continue
             for end, gap in ((1, min(along) - h.wide / 2), (0, -h.wide / 2 - max(along))):
                 if 0 < gap < 2:
+                    h.bare[end] = h.bare[end] and b["levels"] < h.levels
                     h.gap[end] = min(0.42, max(0.06, gap / 2 - 0.05))
                     if street.lean and gap < 2 * EAVES + 0.03:
                         # Too near for the roof of a gable to grow as broad as that of the house.
@@ -684,10 +692,22 @@ def pent(k, wood, h, p, ends, r):
         # It meets the old roof a step inside the wall.
         back = -0.8
         top = h.eave - back * h.rise / (h.deep / 2) + 0.10
-    wood.slope(s.at(a, low, p.top + 0.45), s.at(b, low, p.top + 0.45), s.at(b, top, back), s.at(a, top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="lr")
+    # The gable behind it is low at its corners. Where nobody stands beside it the roof falls to that side as
+    # well, or its end would stick up over the roof of the house.
+    hip = 0.0 if h.across else min(ends[0] + 0.62 / (h.rise / (h.wide / 2)), p.wide * 0.4)
+    hips = [hip if bare else 0.0 for bare in h.bare]
+    out = p.top + 0.45
+    wood.slope(s.at(a, low, out), s.at(b, low, out), s.at(b - hips[1], top, back), s.at(a + hips[0], top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l" * (not hips[0]) + "r" * (not hips[1]))
     h.tents.append((a, b, (a + b) / 2, BEHIND, p.top + 0.52, (low + top) / 2, 0.0))
-    wood.rafters(s.at(a, low, p.top + 0.45), s.at(b, low, p.top + 0.45), s.way(0, top - low, back - p.top - 0.45), 0.6, 0.8, base=p.oak * 0.8)
-    p.roof = ("pent", a, b, low, top, back, p.top + 0.45)
+    wood.rafters(s.at(a + 0.3 * hips[0], low, out), s.at(b - 0.3 * hips[1], low, out), s.way(0, top - low, back - out), 0.6, 0.8, base=p.oak * 0.8)
+    keep, k.r = k.r, np.random.default_rng(29)
+    for e, far_in in ((a, hips[0]), (b, -hips[1])):
+        if far_in:
+            peak = s.at(e + far_in, top, back)
+            wood.slope(s.at(e, low, back), s.at(e, low, out), peak + s.out * 0.03, peak, sag=0.0, step=2.0, rolls=h.street.rolls, base=p.tiles, seed=29)
+            k.pole(s.at(e, low + 0.02, out), peak + UP * 0.02, 0.075, p.tiles * 0.9, k.tile, 5, 1.0, ends=False)
+    k.r = keep
+    p.roof = ("pent", a, b, low, top, back, out, hips)
 
 
 def gable(k, wood, h, p, ends, r, single, boarded, below):
@@ -877,7 +897,7 @@ def below(k, h, city, r):
             at = Side(s.at(0, ground, 0), s.along, s.out)
             open_arch = plain_mason(k)
             open_arch.under = True
-            glaziers.workshop(k, open_arch, at, u, shape, r, STONE * h.street.stones)
+            glaziers.workshop(k, open_arch, at, u, shape, r, STONE * h.street.stones, (h.id, u) in h.street.smithies)
             top = shape[1] + shape[2]
             h.covered.append((u - w - 0.4, u + w + 0.4, ground, ground + top + 0.4))
             # The wall is open there, and the room so deep.
@@ -1101,18 +1121,37 @@ def arm(k, h, where, what, r):
 
 
 def coils(k, f, size, r):
-    """New rope from the walk behind the houses: three thick coils that hang side by side, each held
-    together by two lashings."""
+    """New rope from the walk behind the houses: three coils that hang side by side, each of three turns
+    that are held together by two lashings."""
     wide, high, deep = size
-    for n, z in enumerate((-deep / 3, 0.0, deep / 3)):
+    for z in (-deep / 3, 0.0, deep / 3):
         tone = vec(0.62, 0.47, 0.30) * r.uniform(0.75, 1.05)
-        half, tall, turn = wide / 2 * r.uniform(0.88, 0.96), high / 2 * r.uniform(0.90, 0.98), 14
-        at = lambda t, e=1.0: f.at(half * e * cos(t), high - tall + tall * e * sin(t), z)
-        for i in range(turn):
-            a, b = 2 * pi * i / turn, 2 * pi * (i + 1) / turn
-            k.pole(at(a, 0.80), at(b, 0.80), 0.085, tone, k.sack, 6, 1.0, ends=False, spread=0.04)
+        half, tall = wide / 2 * r.uniform(0.88, 0.96), high / 2 * r.uniform(0.90, 0.98)
+        at = lambda t, e=0.80, side=0.0: f.at(half * e * cos(t), high - tall + tall * e * sin(t), z + side)
+        for e, side in ((0.78, -0.036), (0.79, 0.036), (0.90, 0.0)):
+            loose, first = r.uniform(-0.03, 0.03, 2), r.uniform(0, 6)
+            laid(k, lambda t: at(t + first, e + loose[0] * cos(t + first) + loose[1] * sin(2 * (t + first)), side), 0.041, tone * r.uniform(0.92, 1.06), f.z)
         for t in (0.35, pi - 0.2):
-            k.lashing(at(t, 0.80), at(t + 0.1, 0.80) - at(t, 0.80), 0.10, 0.12, tone * 0.6)
+            k.lashing(at(t, 0.83), at(t + 0.1, 0.83) - at(t, 0.83), 0.083, 0.06, tone * 0.6)
+
+
+def laid(k, at, thick, tone, side, turn=15, n=5):
+    """A closed turn of laid rope. It is one piece all the way round, and its strands wind about it:
+    from each ring to the next they go on by one corner. `at` is its middle, for an angle."""
+    angles = [2 * pi * i / turn for i in range(turn)]
+    middle = [at(t) for t in angles]
+    rings = []
+    for i, p in enumerate(middle):
+        out = unit(np.cross(middle[(i + 1) % turn] - middle[i - 1], side))
+        rings.append([(p, out * cos(a) + side * sin(a)) for a in (2 * pi * (i + j) / n for j in range(n))])
+    k.sack.brush, k.sack.shift = np.asarray(tone, float), np.zeros(2)
+    light = (1.10, 0.66, 1.04, 0.70, 0.92)
+    long = float(np.linalg.norm(middle[1] - middle[0]))
+    for i in range(turn):
+        for j in range(n):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            ways = [rings[a % turn][b % n] for a, b in q]
+            k.sack.face([p + w * thick for p, w in ways], sum(w for _, w in ways), [(long * a, 2 * pi * thick * b / n) for a, b in q], normals=[w for _, w in ways], tones=[light[b % n] for _, b in q])
 
 
 def bell(k, f, size):
@@ -1473,6 +1512,8 @@ def build(street):
                 if yard.wash(k, first, yard.on_a_knee(h.hooks[knee], 0.86), floor + 0.02, CLEAR, np.random.default_rng(street.dice[4] + 650 + int(name[-4:]))) is None:
                     raise SystemExit(f"{name}: no room for the washing")
             far.fold(k, ("rope", "iron", "clay", "sack"))
+            if not street.baked:
+                k.told = [("later" if word == "thing" else word, *more) for word, *more in k.told]
             made.append((h, city, k, (), (), (), (), STAND, "", None))
         for found in street.ground.get("ways", ()):
             homes = [by_id[name] for name in found["homes"]]

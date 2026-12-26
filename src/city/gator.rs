@@ -30,7 +30,10 @@ use bevy::{
     shader::ShaderRef,
 };
 use cathedral_sim::terrain::Profile;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::OnceLock,
+};
 
 #[cfg(test)]
 mod tests;
@@ -557,7 +560,8 @@ pub(crate) struct GroundKind {
     /// What the mesh is laid with, as a [`Laid`], how wet it is, how much a puddle mirrors,
     /// and how much dirt there is.
     now: Vec4,
-    /// How much it mirrors, in the first place.
+    /// How much it mirrors, in the first place, 1 if it is to have no ruts, and how far it lies
+    /// under a street.
     mirrors: Vec4,
 }
 
@@ -570,9 +574,16 @@ impl GroundKind {
         Self {
             colour: Vec4::new(red, green, blue, now.perceptual_roughness),
             now: Vec4::new(laid, dry.wetness(now), puddle, paving.dirt),
-            mirrors: Vec4::X * now.reflectance,
+            mirrors: Vec4::new(now.reflectance, f32::from(unworn()), paving.under, 0.0),
         }
     }
+}
+
+/// For measuring only: with `CATHEDRAL_NO_RUTS` the wagons leave no ruts, neither in the Cut nor in
+/// the other streets, and nobody has trodden the ground before its gates.
+fn unworn() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_NO_RUTS").is_some())
 }
 
 /// The numbers count both the bindings of a card that is not bindless and, from the first of the
@@ -584,7 +595,8 @@ pub(crate) struct GroundExtension {
     /// The corner of the picture of the streets, and one over its size.
     streets_at: Vec4,
     kinds: [GroundKind; KINDS],
-    #[texture(101)]
+    /// What the place is, and as a second layer the traffic on it.
+    #[texture(101, dimension = "2d_array")]
     #[sampler(102)]
     streets: Handle<Image>,
     #[texture(103, dimension = "2d_array")]
@@ -673,6 +685,10 @@ enum Laid {
 /// SIZE and PIXEL_M in `scripts/gator/mask.py`.
 const STREETS_FROM: Vec2 = Vec2::new(-408.0, -504.0);
 const STREETS_M: Vec2 = Vec2::new(800.0, 896.0);
+/// How high `build_city` puts the cobbles of a street, a yard and the bare ground.
+const STREET_Y: f32 = 0.024;
+const YARD_Y: f32 = 0.012;
+const GROUND_Y: f32 = -0.035;
 /// How much a puddle mirrors by day: as those of Coswald's Yard. With half as much again they
 /// lay in the streets like snow. The night and a closed sky have their own share, as for all
 /// water.
@@ -690,6 +706,8 @@ struct Paving {
     colour: Colour,
     /// How much dirt lies there. On worked stone it is lichen.
     dirt: f32,
+    /// How far it lies under the cobbles of a street, in metres.
+    under: f32,
     /// Its stones have no shade of their own yet.
     alike: bool,
     /// What the rain does to the source.
@@ -755,6 +773,7 @@ impl Sources {
             laid,
             colour,
             dirt: 1.0,
+            under: 0.0,
             alike: false,
             response,
         };
@@ -767,8 +786,14 @@ impl Sources {
         };
         Self {
             streets: [
-                paving(&city.ground, Laid::Asked, asked, WetResponse::GROUND),
-                paving(&city.yard, Laid::Asked, asked, WetResponse::GROUND),
+                Paving {
+                    under: STREET_Y - GROUND_Y,
+                    ..paving(&city.ground, Laid::Asked, asked, WetResponse::GROUND)
+                },
+                Paving {
+                    under: STREET_Y - YARD_Y,
+                    ..paving(&city.yard, Laid::Asked, asked, WetResponse::GROUND)
+                },
                 paving(&city.cobbles, Laid::Cobbles, asked, WetResponse::GROUND),
                 Paving {
                     only: &["Named paved places", "Old Sluice paving"],
@@ -813,7 +838,7 @@ impl Sources {
                     ..paving(
                         &city.dry_cut,
                         Laid::Cut,
-                        [0.470, 0.450, 0.410],
+                        [0.540, 0.520, 0.480],
                         WetResponse::GROUND,
                     )
                 },
