@@ -739,20 +739,17 @@ def malting(k):
 
 
 # ---------------------------------------------------------------- the work
-def hide(k, f, wide, high, base, seed, hung=False, laced=False, fur=None):
+def hide(k, f, wide, high, base, seed, hung=False):
     """A hide, seen from both sides. It has the shape of its beast, neck up: the legs reach out at the corners, the edge is
-    dark and curls, and the scraping has left it in patches. One that is `laced` is drawn out to a point at every other
-    corner and hollow between them. Above `fur`, a share of its height, the hair is still on."""
+    dark and curls, and the scraping has left it in patches."""
     r = np.random.default_rng(seed)
-    n, rings = (28, 4) if laced else (20, 3)
+    n, rings = 20, 3
     # How far it reaches each way round, with a neck above, a tail below and four legs.
     legs = ((0.86, 0.30, 0.16), (2.28, 0.30, 0.16), (4.05, 0.34, 0.15), (5.38, 0.34, 0.15), (pi / 2, 0.10, 0.22), (3 * pi / 2, 0.08, 0.12))
     edge = []
     for i in range(n):
         a = 2 * pi * i / n
         far = 0.72 + sum(h * np.exp(-(((a - at + pi) % (2 * pi) - pi) / w) ** 2) for at, h, w in legs) + r.uniform(-0.045, 0.045)
-        if laced:
-            far = (0.90 + 0.35 * (far - 0.72)) * (1.05 if i % 2 == 0 else 0.86) + r.uniform(-0.05, 0.03)
         edge.append((cos(a) * far * wide / 2, sin(a) * far * high / 2))
     down = high * 0.46 if hung else 0.0
     bend = lambda x, y: 0.05 * sin(x * 7 + seed) + 0.03 * sin(y * 5 + seed) + 0.03 * ((x / wide * 2) ** 2 + (y / high * 2) ** 2)
@@ -761,9 +758,6 @@ def hide(k, f, wide, high, base, seed, hung=False, laced=False, fur=None):
     tone = (1.05 + 0.55 * noise(spot * (3.1, 2.4, 1), seed) + 0.30 * noise(spot * (9.0, 7.0, 1), seed + 1)).reshape(n, rings + 1)
     tone[:, rings] *= 0.50
     tone[:, rings - 1] *= 0.92
-    if fur is not None:
-        edge_of = spot[:, 1] / high + 0.5 + 0.22 * noise(spot * (2.2, 1.1, 1), seed + 2) + 0.10 * noise(spot * (7.0, 3.0, 1), seed + 3)
-        tone = tone * np.where(edge_of > fur, 0.36, 1.0).reshape(tone.shape)
     for s in (1, -1):
         k.tint(k.paper, np.array(base) * (1.0 if s > 0 else 0.75), 0.04)
         for i in range(n):
@@ -771,6 +765,54 @@ def hide(k, f, wide, high, base, seed, hung=False, laced=False, fur=None):
                 c = [(i, j), (i, j + 1), (i + 1, j + 1)] + ([(i + 1, j)] if j else [])
                 k.paper.face([f.at(*at(*q), bend(*at(*q)) + 0.006 * s) for q in c], f.z * s, [(0, 0)] * len(c), tones=[tone[u % n, v] for u, v in c])
     return [at(i, rings) for i in range(n)], bend
+
+
+HAIR = np.array((0.20, 0.125, 0.085))
+
+
+def stretched(k, f, wide, high, base, seed, fur=None):
+    """The hide of an ox drawn flat in a frame: nearly square, with the legs out at the corners, hollow flanks and the neck
+    up. Its edge is a shallow bow from cord to cord. The hair is still on above `fur`, from -1 at the foot to 1 at the head,
+    and always on the back of such a one. Returns the places of the cords and how far out the hide is there."""
+    r = np.random.default_rng(seed)
+    m = 14
+    n = 4 * m
+    near = lambda a, at, w: np.exp(-(((a - at + pi) % (2 * pi) - pi) / w) ** 2)
+    edge = []
+    for i in range(n):
+        a = 2 * pi * i / n
+        far = 0.88 * (abs(cos(a)) ** 5 + abs(sin(a)) ** 5) ** -0.2
+        far += 0.15 * sum(near(a, at, 0.12) for at in (0.80, 2.34, 3.93, 5.49)) - 0.11 * (near(a, 0, 0.36) + near(a, pi, 0.36))
+        far += 0.09 * near(a, pi / 2, 0.13) - 0.09 * (near(a, pi / 2 - 0.42, 0.17) + near(a, pi / 2 + 0.42, 0.17)) + 0.05 * near(a, 3 * pi / 2, 0.10)
+        far = far * (1.0 if i % 2 == 0 else 0.955) + r.uniform(-0.018, 0.018)
+        edge.append((cos(a) * far * wide / 2, sin(a) * far * high / 2))
+    edge = np.array(edge)
+    bend = lambda x, y: -0.045 * cos(pi * x / wide) * cos(pi * y / high) + 0.012 * sin(5 * x + 3 * y + seed)
+    # Squares, drawn out to the edge: what lies on them has one grain all over.
+    for s, count in ((1, m), (-1, m // 2)):
+        k.tint(k.paper, np.array(base) * (1.0 if s > 0 else 0.8), 0.03)
+        across, up_ = np.meshgrid(np.linspace(-1, 1, count + 1), np.linspace(-1, 1, count + 1), indexing="ij")
+        out = np.maximum(abs(across), abs(up_))
+        turn_ = (np.arctan2(up_, across) / (2 * pi) * n) % n
+        i, t = np.floor(turn_).astype(int) % n, (turn_ % 1)[..., None]
+        at = (edge[i] * (1 - t) + edge[(i + 1) % n] * t) * out[..., None]
+        u, v = at[..., 0] * 2 / wide, at[..., 1] * 2 / high
+        spot = np.stack([u, v, np.full(u.shape, 0.37 * seed)], -1).reshape(-1, 3)
+        rough = lambda wide_, tall, own: noise(spot * (wide_, tall, 1), seed + own).reshape(u.shape)
+        tone = 1.0 + 0.24 * rough(1.6, 1.4, 0) + 0.16 * rough(4.5, 4.0, 1) - 0.20 * np.exp(-((u / 0.13) ** 2))
+        tone = tone[..., None] * np.ones(3)
+        # Fat and blood that the knife has not come to yet.
+        tone *= 1 + np.clip(rough(2.4, 2.8, 2) - 0.15, 0, 1)[..., None] * np.array((0.05, -0.16, -0.24))
+        if fur is not None:
+            hair = HAIR / np.array(base) * (1 + 0.40 * rough(6.5, 1.8, 3) + 0.25 * rough(2.0, 1.6, 4))[..., None]
+            on = np.clip((v + 0.34 * rough(2.6, 1.7, 5) + 0.12 * rough(8.0, 5.0, 6) - (fur if s > 0 else -2)) * 7 + 0.5, 0, 1)[..., None]
+            tone = tone * (1 - on) + hair * on
+        tone *= np.where(out > 0.999, 0.55, np.where(out > 1 - 2.5 / count, 0.88, 1.0))[..., None]
+        for i in range(count):
+            for j in range(count):
+                c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+                k.paper.face([f.at(*at[q], bend(*at[q]) + 0.006 * s) for q in c], f.z * s, [(0, 0)] * 4, tones=[tone[q] for q in c])
+    return edge[::2], bend
 
 
 def frame(k, x, z, turn, base, seed, wide=2.05, high=2.30, fur=None):
@@ -784,8 +826,8 @@ def frame(k, x, z, turn, base, seed, wide=2.05, high=2.30, fur=None):
         k.pole(f.at(-wide / 2 - 0.2, y + k.r.uniform(-0.03, 0.03), 0.06), f.at(wide / 2 + 0.2, y + k.r.uniform(-0.03, 0.03), 0.06), 0.048, OAK * 0.66, n=6)
     k.beam(f.at(-0.3, high * 0.95, -0.04), Frame(x, z, turn).at(-0.4, 0, -1.10), 0.06, 0.07, OAK * 0.55, chip=0)
     g = f.on(y=(high + low) / 2)
-    ring, bend = hide(k, g, wide * 0.90, (high - low) * 0.92, base, seed, laced=True, fur=fur)
-    for u, v in ring[::2]:
+    ring, bend = stretched(k, g, wide * 0.93, (high - low) * 0.94, base, seed, fur)
+    for u, v in ring:
         s = min((wide / 2) / max(abs(u), 1e-6), ((high - low) / 2) / max(abs(v), 1e-6))
         k.rope([g.at(u * 0.985, v * 0.985, bend(u, v)), g.at(u * s, v * s, 0.03)], 0.009, n=3)
     a, half = Frame(x, z, turn), wide / 2 + 0.12
@@ -926,12 +968,12 @@ def yard(k):
     k.barrel(Frame(129.9, 124.75, 0, -0.05), 0.26, 0.42, OAK * 0.62, (0.30, 0.29, 0.26), 10)
     # The benches stand close to the house, under the gangway.
     table(k, 124.0, 121.5, 92, seed=1)
-    table(k, 126.7, 119.0, 95, 2.1, seed=3)
+    table(k, 123.7, 118.85, 95, 2.1, seed=3)
     # Two hides in their frames look to the way in, one half scraped and one nearly white, and two to the lane behind.
-    frame(k, 123.85, 118.75, 86, (0.66, 0.55, 0.43), 81, fur=0.62)
-    frame(k, 126.1, 124.55, 70, (0.40, 0.25, 0.17), 84)
-    frame(k, 116.7, 118.55, -80, (0.55, 0.49, 0.42), 86, 1.75, 2.1, fur=0.80)
-    frame(k, 116.6, 115.5, -97, (0.50, 0.36, 0.24), 83, 1.75, 2.1)
+    frame(k, 126.5, 118.75, 84, (0.70, 0.58, 0.44), 81, fur=0.18)
+    frame(k, 126.1, 124.55, 70, (0.54, 0.41, 0.31), 84)
+    frame(k, 116.7, 118.55, -80, (0.68, 0.60, 0.50), 86, 1.75, 2.1, fur=0.45)
+    frame(k, 116.6, 115.5, -97, (0.48, 0.37, 0.28), 83, 1.75, 2.1)
     # Vats of lye by the tower, and the ash that goes into them.
     for x, z, r, h, c in ((123.9, 107.4, 0.62, 0.95, (0.30, 0.30, 0.27)), (124.0, 105.9, 0.55, 0.85, (0.36, 0.32, 0.24))):
         k.part((x, z))
