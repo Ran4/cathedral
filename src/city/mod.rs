@@ -783,6 +783,7 @@ fn build_city(
         &asset_server,
         &city_materials,
         &bridge,
+        &chandlery,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);

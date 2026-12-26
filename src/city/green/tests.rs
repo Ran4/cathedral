@@ -468,3 +468,31 @@ fn it_burns_and_smokes() {
         }
     }
 }
+
+/// The lanterns of the evening: each light burns in a glass, over everybody's heads and in no wall.
+#[test]
+fn every_lantern_of_the_evening_hangs_free_and_has_its_glass() {
+    let batches = pack().batches;
+    let glass = batches.iter().filter(|batch| batch.name == "lit");
+    let glass: Vec<Vec3> = glass
+        .flat_map(|batch| batch.mesh.positions.iter().map(|&p| p.into()))
+        .collect();
+    let solids = stands();
+    let mut count = 0;
+    for lamp in told("evening") {
+        let [x, y, z, reach, strong] = lamp[..] else {
+            panic!("a place, a reach and a strength: {lamp:?}");
+        };
+        let at = vec3(x - PLACE.x, y, z - PLACE.y);
+        let near = glass.iter().map(|p| at.distance(*p));
+        assert!(near.fold(f32::MAX, f32::min) < 0.2, "{at} has no glass");
+        assert!((2.6..3.8).contains(&y), "{at}");
+        assert!((4.0..=12.0).contains(&reach) && (0.5..=1.5).contains(&strong));
+        let inside = |solid: &Solid| {
+            (solid.low..solid.high).contains(&y) && from_ring(vec2(x, z), &solid.ring) < 0.1
+        };
+        assert!(!solids.iter().any(inside), "{at} is in a wall");
+        count += 1;
+    }
+    assert_eq!(count, 3);
+}

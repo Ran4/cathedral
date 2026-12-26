@@ -291,13 +291,13 @@ def crate(k, f, size, r, full="fish"):
 def cask(k, f, r, wide=0.30, high=0.78, lid=True):
     k.tint(k.oak, OLD * r.uniform(0.22, 0.34), 0.1)
     rings = [(wide * 0.82, 0.0), (wide * 0.985, high * 0.36), (wide * 0.985, high * 0.64), (wide * 0.84, high), (wide * 0.76, high)]
-    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=9)
+    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=8)
     if not lid:
         k.dark.brush, k.dark.shift = colour((0.055, 0.060, 0.058)), np.zeros(2)
-        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=9)
+        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=8)
     for y, a in ((0.12, 0.885), (0.34, 0.99), (0.80, 0.94)):
         k.dark.brush = colour(IRON)
-        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=9)
+        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=8)
 
 
 def wheel(k, f, big, tone, n=14, spokes=8):
