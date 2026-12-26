@@ -163,6 +163,46 @@ def goods(k, t, wide, deep, high, strong, dyes, thrown_dye=None):
             x += w + r.uniform(0.03, 0.12)
 
 
+# What a dyer has left over is dear, and most people wear what the sheep had.
+FELT = (vec(0.42, 0.33, 0.24), BRICK, vec(0.50, 0.47, 0.42), BLUE, vec(0.30, 0.24, 0.19), PLUM)
+LEGS = (BLUE, vec(0.52, 0.46, 0.36), BRICK, vec(0.36, 0.40, 0.30), PLUM, vec(0.44, 0.40, 0.35), SAFFRON)
+
+
+def caps(k, t, wide, deep, high):
+    """The table of a capper: caps in piles, some that are to be blocked on their wooden heads, and the felt they are cut from."""
+    r = k.r
+    k.stack(t.on(-wide / 2 + 0.34, high, deep / 2 - 0.12), 0.50, deep * 0.72, 5, FELT, 0.05)
+    x, n = -wide / 2 + 0.80, 0
+    while x < wide / 2 - 0.16:
+        for z in (-deep * 0.24, deep * 0.22):
+            if r.random() < 0.14:
+                continue
+            at, count, dye = t.on(x + r.uniform(-0.03, 0.03), high, z + r.uniform(-0.03, 0.03)), int(r.integers(2, 6)), FELT[n % len(FELT)]
+            if n % 5 == 3:
+                k.lathe(k.oak, at, [(0.075, 0.0), (0.075, 0.03), (0.045, 0.05), (0.045, 0.12), (0.098, 0.16), (0.106, 0.23)], 10)
+                k.cap(at.on(0, 0.21, 0), bright(dye))
+            else:
+                for j in range(count):
+                    k.cap(at.on(r.uniform(-0.012, 0.012), 0.036 * j, r.uniform(-0.012, 0.012), turn=r.uniform(0, 360)), bright(dye if j % 3 else FELT[(n + j) % len(FELT)]), top=j == count - 1)
+            n += 1
+        x += r.uniform(0.29, 0.34)
+
+
+def hoses(k, t, wide, deep, high):
+    """The table of a hosier: hose in pairs with their feet over the edge, a pile that is folded, and her shears."""
+    r = k.r
+    k.stack(t.on(wide / 2 - 0.30, high, deep / 2 - 0.14), 0.44, deep * 0.70, 6, LEGS, 0.045)
+    x, n = -wide / 2 + 0.22, 0
+    while x < wide / 2 - 0.72:
+        dye, over = bright(LEGS[n % len(LEGS)]), r.uniform(0.20, 0.38)
+        for side in (-1, 1):
+            k.hose(t.on(x + side * 0.075, high + 0.004 * (side + 1), deep / 2 + 0.01, turn=r.uniform(-3, 3)), r.uniform(0.92, 1.0), over + r.uniform(-0.03, 0.03), dye, side)
+        x += r.uniform(0.33, 0.38)
+        n += 1
+    for side in (-1, 1):
+        k.beam(t.at(wide / 2 - 0.62 + 0.03 * side, high + 0.012, -0.10), t.at(wide / 2 - 0.62 - 0.02 * side, high + 0.012, 0.16), 0.022, 0.008, IRON * 1.4, m=k.iron, chip=0)
+
+
 @loose
 def heap(k, f, count, long, r, dyes, solid=False):
     """Bolts on two bearers, with stakes at the ends that hold them."""
@@ -237,7 +277,16 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie, thrown_dye=None):
             # Clear of the cloth on the arm by the first post.
             wide, high = long - 0.56, r.uniform(0.78, 0.88)
             k.board(t, wide, 0.84, high)
-            goods(k, t, wide, 0.84, high, pick, PLAIN, thrown_dye)
+            trade = next((make for name, make in (("caps", caps), ("hoses", hoses)) if name in kind), None)
+            if trade:
+                # The dice fall for the rest of the hall as they did when bolts lay here.
+                with k.aside():
+                    goods(k, t, wide, 0.84, high, pick, PLAIN, thrown_dye)
+                dice, k.r = k.r, np.random.default_rng(4100 + int(mid * 10))
+                trade(k, t, wide, 0.84, high)
+                k.r = dice
+            else:
+                goods(k, t, wide, 0.84, high, pick, PLAIN, thrown_dye)
             if r.random() < 0.7:
                 k.basket(t.on(r.uniform(-0.5, 0.5), 0, 0.02), 0.24, 0.32, full=None)
             else:
@@ -533,7 +582,7 @@ def fourth(k, h):
           openings=dict(right=((GATE[0], GATE[1], 0.0, GATE[2]),), left=((h.W - GATE[1], h.W - GATE[0], 0.0, GATE[2]),)), door=("back", h.L - 15.175, h.L - 13.825))
     k.solids.pop()
     a, b = (0.4, 10.0), (19.0, 28.6)
-    for (s0, s1), bays, kinds, ends in ((a, 3, ("shelves", "table hang", "shelves pile"), (False, True)), (b, 3, ("table hang", "table hang", "bales"), (True, False))):
+    for (s0, s1), bays, kinds, ends in ((a, 3, ("shelves", "table hang", "shelves pile"), (False, True)), (b, 3, ("table caps hang", "table hoses hang", "bales"), (True, False))):
         spots = arcade(k, h, s0, s1, deep, bays, ceiling, ends)
         for p, q, kind in zip(spots, spots[1:], kinds):
             bay(k, h, p, q, -deep, kind, PLAIN if "bales" in kind else BRIGHT, ceiling + 0.35)

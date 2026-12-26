@@ -61,7 +61,8 @@ class Drapers(Works):
     # with the walls, the tiles and the flags. Within some sixty metres `oak` and `stone` stand round it with
     # their edges broken, and `ware` is the oak that nobody misses even before that. A `veil` hangs only afar,
     # where a length of cloth hangs near.
-    TILES = dict(Works.TILES, oak=2.6, ware=2.6, core=2.6, curb=Works.TILES["stone"], flags=1.0, wool=1.1, veil=1.1, roll=1.0)
+    # The picture of the plaster is large, so that the same stain is not in bay after bay.
+    TILES = dict(Works.TILES, plaster=6.7, oak=2.6, ware=2.6, core=2.6, curb=Works.TILES["stone"], flags=1.0, wool=1.1, veil=1.1, roll=1.0)
 
     def __init__(self, seed, hall):
         super().__init__(seed)
@@ -293,7 +294,7 @@ class Drapers(Works):
     def hanging(self, f, wide, top, foot, base, kind="hooks", rows=6, fine=4.4):
         """A length of cloth that hangs from a pole along f.x, both sides seen. From hooks its folds begin
         close together and open on the way down. One that is thrown over the pole has a tail behind it,
-        and a rag is short and torn."""
+        and a rag is short, with a hem worn uneven: no finer than its corners, or it ends in steps."""
         r = self.r
         self.dye(base, 0.08)
         self.wool.shift = r.uniform(0, 1, 2)
@@ -320,7 +321,7 @@ class Drapers(Works):
                     if kind == "hooks":
                         y -= 0.085 * abs(sin(pi * hooks * u)) ** 0.8 * (1 - t) ** 3
                     if t == 1:
-                        y += tilt * (u - 0.5) * 2 + (0.05 if kind != "rag" else 0.17) * wander(u * wide * (2.0 if kind != "rag" else 9.0), 9.0, 0.0)
+                        y += tilt * (u - 0.5) * 2 + (0.05 if kind != "rag" else 0.07) * wander(u * wide * (2.0 if kind != "rag" else 3.5), 9.0, 0.0)
                     z = size * sin(bend) + 0.04 * t * wander(u * 2, 1.0, 4.0, s=3)
                     if kind == "thrown":
                         z = z * min(1, 3 * t) + (0.045 if not tail else -0.045) * min(1, 6 * t)
@@ -619,6 +620,42 @@ class Drapers(Works):
                     n = int(rnd.integers(2, max(3, int((top - y - 0.08) / 0.085) + 1)))
                     self.stack(f.on(x + w / 2, y, deep + 0.0), w, deep * 0.85, n, dyes, 0.07)
                 x += w + 0.06
+
+    @contextmanager
+    def aside(self):
+        """What the dice make here is not laid out, so that they fall as before for what comes after it."""
+        old, solids = self.batches, len(self.solids)
+        self.batches = {name: Raised(tile, self) for name, tile in self.TILES.items()}
+        if old["oak"] is old["ware"]:
+            self.batches["oak"] = self.batches["ware"]
+        yield
+        self.batches = old
+        del self.solids[solids:]
+
+    def cap(self, f, base, r=0.115, top=True):
+        """A round cap of felt with its brim turned up, and the stalk that they all have. Of those below in a pile only
+        the brim is seen."""
+        self.dye(base, 0.07)
+        self.lathe(self.wool, f, [(r * 0.94, 0.0), (r * 1.12, 0.010), (r * 1.13, 0.040), (r * 0.99, 0.046)], 10)
+        if top:
+            self.lathe(self.wool, f, [(r * 0.99, 0.040), (r * 1.02, 0.070), (r * 0.86, 0.104), (r * 0.48, 0.122), (0.008, 0.124), (0.007, 0.148), (0.0, 0.149)], 10)
+
+    def hose(self, f, long, over, base, foot=1):
+        """One leg of a pair, flat on a table: the hip is at the back, and the foot hangs over the edge, which is where f.z
+        is 0. `foot` is the side that its toes point to."""
+        shape = ((0.0, 0.115, 0.0), (0.18, 0.105, 0.0), (0.42, 0.078, 0.0), (0.55, 0.070, 0.004), (0.70, 0.066, 0.006), (0.86, 0.044, 0.0), (0.93, 0.056, 0.018), (1.0, 0.040, 0.050))
+        self.dye(base, 0.06)
+        bend, grid, uv, tone = self.r.uniform(-0.03, 0.03), [], [], []
+        for u in (-1.0, -0.55, 0.0, 0.55, 1.0):
+            line, flat, shade = [], [], []
+            for t, half, toe in shape:
+                run = t * long - (long - over)
+                x = u * half + toe * foot + bend * t
+                thick = 0.006 + 0.020 * (1 - u * u)
+                line.append(f.at(x, thick, run) if run < 0 else f.at(x, 0.004 - run, thick))
+                flat.append((u * half, t * long)), shade.append(1.0 - 0.22 * u * u - (0.10 if run > 0 else 0))
+            grid.append(line), uv.append(flat), tone.append(shade)
+        self.sheet(grid, uv, tone)
 
     @ware
     def tally(self, f, count=3):
