@@ -47,7 +47,7 @@ vattnet i dem. Vid de stora portarna är banken upptrampad till mörk jord 2,6 m
 bodarna 1,5 m och i gränden norr om Z 105 en meter. Under lasterna på östra sidan ligger lite spill. Allt räknas ur platsen, så det finns ingen skarv mellan gatans bitar och inget nät eller någon höjd
 är ändrad.
 
-**Portarna och bodarna i öster**, 60 stycken på Crookneck, Bellfounders' Spur och Maren to Bell, har upptrampad jord och
+**Portarna och bodarna i öster**, 60 stycken på Crookneck Lane och två gator utan namn (`bellfounder_spur` och `maren_to_bell`), har upptrampad jord och
 strö framför sig, 0,9 till 1,7 m ut. Mitt i gatan ligger gatstenen kvar. De står i `scripts/gator/doors.tsv`: läge, bredd och
 riktning ut. **Flyttas en port: ändra raden och kör `mask.py`.** Jorden ligger åt samma håll över alla bitar av gatan, för
 ingen har lagt den.
