@@ -12,27 +12,34 @@ from kit import UP, Side, vec
 from yard import CANVAS
 
 SOOT = vec(0.50, 0.46, 0.42)
-# Smoke makes an eel as yellow as brass, and those that have hung longest are brown.
-EEL = [vec(1.58, 1.06, 0.53), vec(1.24, 0.80, 0.39), vec(0.88, 0.56, 0.28)]
+# Smoke makes an eel brown, and nearly black when it has hung long. Along the back the fat shines through the skin.
+EEL = [vec(0.078, 0.050, 0.030), vec(0.058, 0.038, 0.024), vec(0.041, 0.028, 0.019)]
+SHEEN = vec(2.1, 2.25, 2.5)
 HIDE = [vec(0.400, 0.255, 0.140), vec(0.310, 0.180, 0.095), vec(0.470, 0.360, 0.240)]
 # The outline of a hide by its hind legs, half as broad as 1 and as long as 1.
 OUTLINE = [(-0.95, 0.0), (-0.55, -0.10), (0.0, -0.05), (0.55, -0.10), (0.95, 0.0), (0.86, -0.22), (0.72, -0.45), (0.80, -0.68), (1.0, -0.86), (0.72, -0.86), (0.35, -0.90), (0.0, -1.0), (-0.35, -0.90), (-0.72, -0.86), (-1.0, -0.86), (-0.80, -0.68), (-0.72, -0.45), (-0.86, -0.22)]
 HEMP = vec(0.34, 0.27, 0.19)
 
 
-def eels(k, a, b, long, r, gap=0.112):
-    """A rod from one place to another, and the eels that hang from it by their heads."""
+def eels(k, a, b, long, r, way, gap=0.112):
+    """A rod from one place to another, and the eels that hang from it by their heads. One sees them from `way`."""
+    side = np.cross(UP, way)
     k.pole(a, b, 0.017, OLD * 0.36, k.oak, 5, 1.0, ends=False)
     n = max(2, int(np.linalg.norm(b - a) / gap))
     for t in (np.arange(n) + 0.5) / n:
         if r.random() < 0.10:
             continue
         top = a + (b - a) * (t + r.uniform(-0.1, 0.1) / n)
-        # It is thickest behind the head, and its tail curls as it dries.
-        along, deep, thick, tone = (b - a) / np.linalg.norm(b - a), long * r.uniform(0.80, 1.0), r.uniform(0.024, 0.031), EEL[int(r.integers(3))] * r.uniform(0.85, 1.15)
-        middle, tail = top - UP * deep * 0.55 + along * r.uniform(-0.012, 0.012), top - UP * deep + along * r.uniform(-0.05, 0.05)
-        k.pole(top + UP * 0.03, middle, thick, tone, k.oak, 4, 0.92, ends=False)
-        k.pole(middle, tail, thick * 0.92, tone, k.oak, 4, 0.30, ends=False)
+        # It is thickest behind the head, and it bends as it dries. Every fourth hangs askew.
+        deep, thick, tone = long * r.uniform(0.74, 1.0), r.uniform(0.023, 0.031), EEL[int(r.integers(3))] * r.uniform(0.85, 1.15)
+        lean, bend = r.uniform(-0.035, 0.035) + (r.random() < 0.25) * r.choice((-1, 1)) * r.uniform(0.05, 0.09), r.uniform(-0.030, 0.030)
+        spine = [(0.03, 0.0, 0.55), (-0.10, 0.0, 1.0), (-deep * 0.58, lean * 0.45 + bend, 0.92), (-deep, lean, 0.16)]
+        for (y0, x0, s0), (y1, x1, s1) in zip(spine, spine[1:]):
+            p0, p1 = top + UP * y0 + side * x0, top + UP * y1 + side * x1
+            for turn0, turn1, shine in ((-105, -22, False), (-22, 24, True), (24, 105, False)):
+                q = [p + thick * s * (side * sin(radians(t)) + way * cos(radians(t))) for p, s, t in ((p0, s0, turn0), (p0, s0, turn1), (p1, s1, turn1), (p1, s1, turn0))]
+                k.dark.brush, k.dark.shift = glaziers.colour(tone * SHEEN if shine and s0 > 0.6 else tone), np.zeros(2)
+                k.dark.quad(*q, normal=side * sin(radians((turn0 + turn1) / 2)) + way * cos(radians((turn0 + turn1) / 2)))
 
 
 def rack(k, f, r):
@@ -43,7 +50,7 @@ def rack(k, f, r):
     for y in (0.86, 1.50, 2.14):
         for x in (-half, half):
             k.plain(k.oak, f, (x - 0.03, x + 0.03), (y - 0.05, y + 0.03), (0.06, 0.125), tone, skip="b", spread=0.2)
-        eels(k, f.at(-half - 0.06, y, 0.10), f.at(half + 0.06, y, 0.10), 0.52, r)
+        eels(k, f.at(-half - 0.06, y, 0.10), f.at(half + 0.06, y, 0.10), 0.52, r, f.z)
 
 
 def smoke_gable(k, wood, h, p, face, half, top, r):
@@ -83,7 +90,7 @@ def smoke_gable(k, wood, h, p, face, half, top, r):
     wood.rail(face, (-a - 0.18, a + 0.18), foot - 0.05, 0.13, 0.16, base * 1.3, 0.03)
     wood.stud(face, 0.0, (head, eave + top - 0.12), 0.14, 0.12, base * 1.2, 0.0)
     for d, y in ((-0.05, head - 0.10), (-0.24, head - 0.18)):
-        eels(k, face.at(-a, y, d), face.at(a, y, d), 0.74, r, 0.115)
+        eels(k, face.at(-a, y, d), face.at(a, y, d), 0.74, r, s.out, 0.115)
 
 
 def louvres(k, wood, h, p, y, out, r):
