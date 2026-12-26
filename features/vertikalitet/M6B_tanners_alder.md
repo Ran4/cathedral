@@ -113,6 +113,25 @@ Räknat mot båda näten samtidigt, med 0,6 m runt varje plats där någon står
 3. **Farten:** inga nya materialsorter. Enkel form på håll med högst 20 000 trianglar, varorna bara nära, skuggan bara från den
    enkla formen. Högst 0,2 ms.
 
+### Formen, 2026-12-26
+
+Tretton delar i `scripts/tanners`, ritade med samma verktyg som Draper's Reach (`--site tanners`). Ritad i Blender i båda
+städerna, dag och kväll. Väntar på klartecken innan Rust.
+
+| Del | Vad |
+|---|---|
+| `S1` | det öppna arbetsrummet, med hudar, skärbord, kar, säckar med bark och en brädvind |
+| `S2`, `E3` | brandmurarna från F.157, svarta av sot och lagade |
+| `S3` | barkboden, med loft och lyftblock |
+| `S4`, `S5`, `N3`, `E1` | hus av sten med två våningar som lutar ut över gränden |
+| `N1`, `N2` | utbyggnader på konsoler över de två stenhusen, och flagnande puts på deras vägg |
+| `E2` | skjulet där garvarna skrapar |
+| `W1`, `W2` | husen tvärs över slutet, med galleri över en stängd port |
+
+* **Trianglar:** 96 000 nära och 19 100 på håll. Inga nya materialsorter.
+* **Kollision:** räknad mot båda näten. Inget fast under 2,5 m står i vägen.
+* **I spelet behövs också:** fönstren på `omb_f0165` och `omb_f0166` bakom utbyggnaderna muras igen, som vid Alder.
+
 ### Vad som skulle fälla det
 
 * Något fast under 2,5 m i vägen för en gånglinje, en stig eller en plats där någon står, i någon av städerna.
