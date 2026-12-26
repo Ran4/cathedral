@@ -43,18 +43,30 @@ def post(k, h, s, d, top, wide=0.33, base=POST, pad=0.31, high=0.26, solid=True)
             k.solid(g, (d - 0.2, d + 0.2), (s - 0.2, s + 0.2), (-0.5, top))
 
 
+# How much further the flags go in under the kerb.
+LAP = 0.04
+
+
 def floor(k, h, s, d, step=1.4, tone=1.0, kerb_at=None):
     """Flags from one end to the other, on the ground as it lies. `d[1]` is at the kerb, unless it is told that
-    the picture has it elsewhere."""
+    the picture has it elsewhere. They go on under the kerb, and have a side all round: the street may lie lower,
+    and nobody shall look in under them."""
     m, g = k.flags, h.g
     out = d[1] if kerb_at is None else kerb_at
     m.shift, m.brush = np.zeros(2), np.ones(3) * tone
-    ss, dd = (np.linspace(a, b, max(2, round((b - a) / step)) + 1) for a, b in (s, d))
+    ss, dd = (np.linspace(a, b, max(2, round((b - a) / step)) + 1) for a, b in (s, (d[0], d[1] + LAP)))
     with k.draped():
         for a, b in zip(ss, ss[1:]):
             for c, e in zip(dd, dd[1:]):
                 q = [(c, a), (e, a), (e, b), (c, b)]
                 m.face([g.at(x, 0.03, z) for x, z in q], UP, [(z / FLAGS[0] + 0.21 * h.n, 1 + (x - out) / FLAGS[1]) for x, z in q])
+        sides = [((dd[-1], a), (dd[-1], b), g.x) for a, b in zip(ss, ss[1:])]
+        sides += [((dd[0], a), (dd[0], b), -g.x) for a, b in zip(ss, ss[1:]) if a < 0 or b > h.L]
+        sides += [((c, at), (e, at), way) for at, way in ((ss[0], -g.z), (ss[-1], g.z)) for c, e in zip(dd, dd[1:])]
+        for p, q, way in sides:
+            long = np.hypot(q[0] - p[0], q[1] - p[1])
+            m.face([g.at(p[0], 0.03, p[1]), g.at(q[0], 0.03, q[1]), g.at(q[0], -0.35, q[1]), g.at(p[0], -0.35, p[1])], way,
+                   [(0.1, 0.1), (0.1 + long / FLAGS[0], 0.1), (0.1 + long / FLAGS[0], 0.1 + 0.38 / FLAGS[1]), (0.1, 0.1 + 0.38 / FLAGS[1])])
         # Stone under them within the old wall, for the streets of the city that climbs end there.
         ss, dd = [np.linspace(a, b, int(np.ceil((b - a) / 1.0)) + 1) for a, b in ((max(s[0], 0.0), min(s[1], h.L)), (d[0], min(d[1], 0.0)))]
         for a, b in zip(ss, ss[1:]):

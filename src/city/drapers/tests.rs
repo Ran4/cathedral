@@ -9,7 +9,10 @@ use crate::{
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
 use cathedral_sim::NavData;
-use std::collections::VecDeque;
+use std::{
+    collections::{HashMap, VecDeque},
+    f32::consts::FRAC_PI_4,
+};
 
 /// The heads of the tallest people.
 const HEAD_M: f32 = 1.9;
@@ -227,7 +230,12 @@ fn the_halls_stand_on_the_ground_of_both_cities() {
             assert!(slabs.len() as f32 >= (x1 - x0) * (z1 - z0) * 0.6);
             let flags = hall.batches.iter().find(|batch| batch.name == "flags");
             let flags = flags.unwrap();
-            for (corner, rise) in flags.mesh.positions.iter().zip(&flags.rise) {
+            let corners = flags.mesh.positions.iter().zip(&flags.rise);
+            // Its sides go down into the ground.
+            let above = corners
+                .zip(&flags.mesh.normals)
+                .filter(|(_, way)| way[1] > 0.7);
+            for ((corner, rise), _) in above {
                 let own = vec2(corner[0], corner[2]);
                 let at = hall.place + own;
                 let top = climb(*rise) + corner[1];
@@ -287,6 +295,168 @@ fn there_is_a_floor_everywhere_within_the_old_walls() {
         let short: Vec<_> = short.collect();
         let found = holes(&short, place, hall.place, room);
         assert!(found.len() > 20, "{}: {}", hall.house, found.len());
+    }
+}
+
+/// Whether the front of a face lies on the way.
+fn stops(&[a, b, c]: &[Vec3; 3], from: Vec3, way: Vec3) -> bool {
+    let out = (b - a).cross(c - a);
+    let toward = way.dot(out);
+    if toward >= 0.0 {
+        return false;
+    }
+    let share = (a - from).dot(out) / toward;
+    let at = from + way * share;
+    let least = -1e-4 * out.length_squared();
+    let within = |p: Vec3, q: Vec3| (q - p).cross(at - p).dot(out) >= least;
+    (0.0..=1.0).contains(&share) && within(a, b) && within(b, c) && within(c, a)
+}
+
+/// The edges of a floor, where no other piece of it goes on. The floor is on the left.
+fn edges(floor: &[[Vec3; 3]]) -> Vec<[Vec3; 2]> {
+    let mark = |at: Vec3| (at * 1000.0).round().as_ivec3().to_array();
+    let mut all: HashMap<[[i32; 3]; 2], Vec<[Vec3; 2]>> = HashMap::new();
+    for &[a, b, c] in floor {
+        for edge in [[a, b], [b, c], [c, a]] {
+            let mut key = edge.map(mark);
+            key.sort();
+            all.entry(key).or_default().push(edge);
+        }
+    }
+    let once = all.into_values().filter(|same| same.len() == 1);
+    once.flatten().collect()
+}
+
+/// Where one sees in under the floor of a hall. Looks go close by its edges, a centimetre apart,
+/// from half a metre before them to a hand below. `faces` is what is drawn there.
+fn seen_under(
+    (hall, place, room): (&pack::Hall, &Place, [f32; 4]),
+    view: Option<&View>,
+    faces: &[[Vec3; 3]],
+    edges: &[[Vec3; 2]],
+) -> Vec<Vec3> {
+    const CELL_M: f32 = 0.5;
+    let own = |at: Vec3| place.of(hall.place + at.xz());
+    let indoors = |at: Vec2| (0.0..place.long).contains(&at.x) && at.y < 0.0;
+    let open = Rect::from_corners(vec2(room[0], room[1]), vec2(room[2], room[3]));
+    let floor = view.map_or(0.0, |view| view.town_lift(hall.house));
+    let street = |at: Vec2| view.map_or(0.0, |view| view.ground(at) - floor);
+    let ways = (0..8).flat_map(|turn| [9.0_f32, 22.0, 50.0].map(|down| (turn, down)));
+    let ways = ways.map(|(turn, down)| {
+        let (down, turn) = (down.to_radians(), turn as f32 * FRAC_PI_4 + 0.2);
+        vec3(
+            turn.cos() * down.cos(),
+            -down.sin(),
+            turn.sin() * down.cos(),
+        )
+    });
+    let ways: Vec<_> = ways.collect();
+    let mut cells: HashMap<IVec2, Vec<Vec3>> = HashMap::new();
+    for &[a, b] in edges {
+        let off = (b - a).cross(Vec3::Y).normalize() * 0.015;
+        let count = (a.distance(b) / 0.01).ceil();
+        for k in 0..count as usize {
+            let at = a.lerp(b, (k as f32 + 0.5) / count);
+            for spot in [at + off, at - Vec3::Y * 0.015] {
+                let cell = (spot.xz() / CELL_M).floor().as_ivec2();
+                cells.entry(cell).or_default().push(spot);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (cell, spots) in cells {
+        // No look goes further than this from its spot.
+        let around = Rect::from_corners(cell.as_vec2() * CELL_M, (cell + 1).as_vec2() * CELL_M);
+        let around = around.inflate(0.65);
+        let near = faces.iter().filter(|[a, b, c]| {
+            let low = a.min(*b).min(*c).xz();
+            let high = a.max(*b).max(*c).xz();
+            low.cmple(around.max).all() && high.cmpge(around.min).all()
+        });
+        let near: Vec<_> = near.collect();
+        for (spot, way) in spots
+            .iter()
+            .flat_map(|spot| ways.iter().map(move |way| (*spot, *way)))
+        {
+            let from = spot - way * 0.5;
+            let way = way * (0.5 - 0.1 / way.y);
+            let first = own(from);
+            let from_a_room = !indoors(first) || open.contains(first);
+            if !from_a_room || !indoors(own(from + way)) {
+                continue;
+            }
+            if near.iter().any(|face| stops(face, from, way)) {
+                continue;
+            }
+            // The street ends at the wall of the house.
+            let mut on_the_way = (0..=40).map(|k| from + way * (k as f32 / 40.0));
+            if on_the_way.any(|at| !indoors(own(at)) && at.y <= street(hall.place + at.xz())) {
+                continue;
+            }
+            // Nobody has their eyes in a post. The roofs are solid as well, and one is below them.
+            let within = hall.solids.iter().any(|solid| {
+                let up = view.map_or(0.0, |_| solid.rise);
+                let tall = solid.low + up..solid.high + up;
+                solid.high > 0.0 && tall.contains(&from.y) && away(&solid.ring, from.xz()) == 0.0
+            });
+            if !within {
+                found.push(spot);
+            }
+        }
+    }
+    found
+}
+
+/// A floor is a sheet. Where the street lies lower one looked in under it past the kerb, and in the
+/// city that climbs there is nothing but the sky under a house.
+#[test]
+fn nobody_looks_in_under_the_floors() {
+    for (city, view, _) in cities() {
+        let mut bare = 0;
+        for ((hall, place), [room]) in pack::halls(true).iter().zip(&HALLS).zip(ROOMS) {
+            let up = view.as_ref().map_or(0.0, |_| 1.0);
+            let (mut floor, mut others) = (Vec::new(), Vec::new());
+            for Batch {
+                name, mesh, rise, ..
+            } in &hall.batches
+            {
+                let corner = |k: u32| {
+                    let k = k as usize;
+                    Vec3::from(mesh.positions[k]) + Vec3::Y * rise[k] * up
+                };
+                let faces = mesh.indices.chunks_exact(3);
+                let faces = faces.map(|face| [face[0], face[1], face[2]].map(corner));
+                match *name {
+                    "flags" => floor.extend(faces),
+                    // One is drawn from afar only, and one sees through the others.
+                    "veil" | "pane" | "lit" => {}
+                    _ => others.extend(faces.filter(|face| face.iter().any(|at| at.y < 1.5))),
+                }
+            }
+            let flat = |&[a, b, c]: &[Vec3; 3]| (b - a).cross(c - a).normalize().y > 0.7;
+            let (floor, sides): (Vec<_>, Vec<_>) = floor.into_iter().partition(flat);
+            let edges = edges(&floor);
+            let long: f32 = edges.iter().map(|[a, b]| a.distance(*b)).sum();
+            assert!(long > 50.0, "{}: {long} m of edges", hall.house);
+            let own = (hall, place, room);
+            // Control: without the sides of the floors one sees in under some of them.
+            let less: Vec<_> = floor.iter().chain(&others).copied().collect();
+            bare += seen_under(own, view.as_ref(), &less, &edges).len();
+            let all: Vec<_> = less.into_iter().chain(sides).collect();
+            let found = seen_under(own, view.as_ref(), &all, &edges);
+            let some = found
+                .iter()
+                .take(5)
+                .map(|at| place.of(hall.place + at.xz()));
+            let some: Vec<_> = some.collect();
+            assert!(
+                found.is_empty(),
+                "{city:?}, {}: {} looks under the floor, at {some:?}",
+                hall.house,
+                found.len()
+            );
+        }
+        assert!(bare > 500, "{city:?}: {bare} without the sides");
     }
 }
 

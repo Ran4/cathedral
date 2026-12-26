@@ -143,6 +143,8 @@ if __name__ == "__main__":
         # Near, the plain timbers stand within the others. Afar, nothing stands before them.
         tools.leave_out_unseen(near)
         tools.leave_out_unseen(far)
+        # The sides of a floor are hardly seen at all, but without them one looks in under it.
+        far["flags"] = copy(meshes["flags"])
         meshes = {("wool" if name == "cloth" else name): a for name, a in near.items() if name not in PLAIN} | far
         rays = 12 if "--draft" in args else 64
         bare = {name: meshes.pop(name) for name in ("core", "curb")}
