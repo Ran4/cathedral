@@ -445,6 +445,12 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
+        // The houses in Skinners' Court have one height, and the court falls away between them.
+        if let Some(y) = crate::city::skinners::roof(x, z) {
+            sample.impact_y = self.ground.y(crate::city::skinners::COURT) + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
         // Here the two-metre cells used to leave the last 1.2 m of the
         // bread awning wet. Clip the rain and the listener to the same hem.
         if let Some(y) = crate::city::bread_awning::height(x, z) {
