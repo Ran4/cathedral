@@ -66,6 +66,15 @@ SHAMBLES = Street(
     # Sacks lie by these doors.
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
+    # Who lives in the lane. All of it stands by a wall, and nobody walks there.
+    stands_in=(2,),
+    stands=[
+        ("omb_f0002", -1.33, 0.20, 0, "bench"),
+        ("omb_f0001", 4.10, 0.40, 0, "cask"), ("omb_f0001", 4.82, 0.38, 0, "cask"), ("omb_f0001", 5.46, 0.32, 0, "small tub"),
+        ("omb_f0004", -1.95, 3.50, 0, "cask"), ("omb_f0004", -1.24, 3.48, 0, "cask"), ("omb_f0004", -1.62, 2.93, 0, "small tub"),
+        ("omb_f0005", -3.40, 3.58, 180, "wood"),
+    ],
+    wash={"omb_f0004": (1, 2), "omb_f0001": (1.25, 1)},
 )
 
 # From the Cut up to the Bellstand, eight metres from wall to wall. The fronts go out a metre and a half at

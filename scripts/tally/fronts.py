@@ -28,6 +28,7 @@ import alley  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import ways  # noqa: E402
+import yard  # noqa: E402
 from bridge import gate  # noqa: E402
 from frame import LIME, OAK, OLD, Carpenter  # noqa: E402
 from kit import UP, Arch, Kit, Mason, Side, unit, vec  # noqa: E402
@@ -105,6 +106,10 @@ class Street:
         self.works = {}
         # What they have put out: the house, where along it, how far out, which way it is turned, and what.
         self.stands = []
+        # And the washing, from a knee of the first jetty by its number, or from a place along the wall, to
+        # the tip of another knee. The cities that have all this: only the one that climbs has a lane under
+        # its street.
+        self.wash, self.stands_in = {}, (LEVEL, TERRACES)
         # A bowl of iron that hangs in the first of the great beams, so far down.
         self.dish = 0.0
         # How light the stones round a door are.
@@ -265,7 +270,7 @@ class Framer(Carpenter):
     def __init__(self, k, mason, lean=False):
         super().__init__(k, mason)
         self.lean = lean
-        mason.clear, self.studs, self.knees = 0.08, [], []
+        mason.clear, self.studs, self.knees, self.hooks = 0.08, [], [], []
 
     def timber(self, a, b, wide, deep, base, out, ends=False, cut=0.0, inset=0.0, spread=0.14):
         """`inset` is how far in from its ends the shade is measured: they go into other timbers."""
@@ -325,6 +330,7 @@ class Framer(Carpenter):
 
     def knee(self, s, u, y, out, drop, base=OLD, wide=0.15):
         self.knees.append((u, drop))
+        self.hooks.append((s, u, y, out, drop))
         tone = base * self.k.r.uniform(0.85, 1.15)
         if drop > 1.0:
             # A long one is nearly straight, as thick as a man's thigh, and stands on a block in the wall.
@@ -526,6 +532,8 @@ def front(k, h, r):
             gable(k, wood, h, p, ends, r, single=other is None, boarded=boarded[-1], below=[(a, b) for a, b, lo, hi in below if hi > h.eave - 0.85])
     wood.fine = True
     h.long_knees = sorted({round(u, 2) for u, drop in wood.knees if drop > 1.0})
+    # Those of the first storey, from end to end of the wall.
+    h.hooks = sorted((q for q in wood.hooks if q[2] in {p.feet.get(first) for p in h.parts}), key=lambda q: q[1])
     if first == 2:
         for u, drop in {(round(u, 2), drop) for u, drop in wood.knees if drop > 1.0}:
             p = next((p for p in h.parts if p.a <= u <= p.b), h.parts[0])
@@ -1367,13 +1375,20 @@ def build(street):
             alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n))
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, [(-h.half, h.half, -9.0, h.low)], (), (), (), STAND, "", None))
-        for name in dict.fromkeys(name for name, *_ in street.stands):
+        for name in dict.fromkeys([name for name, *_ in street.stands] + list(street.wash)) if city in street.stands_in else ():
             h, k = by_id[name], Kit(street.dice[4] + 500)
             for n, (owner, u, d, turn, what) in enumerate(street.stands):
                 if owner == name:
                     y = street.bank if city == LEVEL else street.ground["stands"][n]
                     f = h.side.frame(u, y, d).on(turn=turn)
                     glaziers.stand(k, f, what, np.random.default_rng(street.dice[4] + 600 + n))
+            if name in street.wash:
+                start, knee = street.wash[name]
+                s, u, y, *_ = h.hooks[knee]
+                first, u0 = (yard.on_a_knee(h.hooks[start], 0.55), h.hooks[start][1]) if type(start) is int else (s.at(start, y - 0.12, 0.05), start)
+                floor = max(h.foot(e, city) for e in np.linspace(u0, u, 9))
+                if yard.wash(k, first, yard.on_a_knee(h.hooks[knee], 0.86), floor + 0.02, CLEAR, np.random.default_rng(street.dice[4] + 650 + int(name[-4:]))) is None:
+                    raise SystemExit(f"{name}: no room for the washing")
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, (), (), (), (), STAND, "", None))
         for found in street.ground.get("ways", ()):

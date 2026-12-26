@@ -94,6 +94,10 @@ VIEWS = {
     "north-east": ((-218.0, 158.0), (-48.0, 9.0), 65),
     "north-lane": ((-222.6, 168.0), (4.0, 12.0), 65),
     "north-high": ((-205.0, 134.0), (-62.0, 34.0), 65),
+    # What stands in the lane under the street, from both ends of it and over the rail.
+    "north-yard": ((-222.6, 138.2), (8.0, 6.0), 65),
+    "north-wash": ((-222.6, 162.8), (163.0, 7.0), 65),
+    "north-rail": ((-216.6, 135.5), (52.0, -14.0), 60),
 }
 
 for old in list(bpy.data.objects):
