@@ -20,15 +20,22 @@ CUT = Street(
     pents={"omb_f0009", "omb_f0011", "omb_f0042", "omb_f0043", "omb_f0019"},
     arms={
         "omb_f0018": (-0.24, "cask"), "omb_f0017": (0.25, "basket"), "omb_f0016": (0.24, "basket"), "omb_f0013": (0.0, "bale"),
-        "omb_f0012": (0.22, "cask"), "omb_f0010": (0.1, "bale"), "omb_f0007": (-0.2, "basket"),
+        "omb_f0014": (0.0, "cask"), "omb_f0012": (0.22, "basket"), "omb_f0010": (0.1, "bale"), "omb_f0007": (-0.2, "salt"),
         "omb_f0047": (0.22, "bale"), "omb_f0046": (-0.24, "basket"), "omb_f0044": (0.25, "cask"), "omb_f0041": (0.1, "bale"),
         "omb_f0039": (0.0, "basket"), "omb_f0037": (-0.1, "bale"),
     },
     signs={
         "omb_f0018": [(0.27, 1.55, (2, 1))], "omb_f0017": [(-0.27, 1.75, (1, 3))], "omb_f0016": [(-0.24, 1.55, (2, 2))],
-        "omb_f0014": [(0.0, 1.0, (2, 3))], "omb_f0013": [(-0.36, -1.2, (1, 2))], "omb_f0012": [(-0.25, 0.9, (0, 1))],
+        "omb_f0014": [(0.0, 1.0, (1, 2))], "omb_f0013": [(-0.36, -1.2, (2, 3))], "omb_f0012": [(-0.25, 0.9, (0, 1))],
         "omb_f0010": [(0.33, -1.3, (2, 0))], "omb_f0019": [(0.0, -1.15, (1, 0))], "omb_f0044": [(-0.3, 0.7, (0, 3))],
         "omb_f0041": [(-0.28, 0.9, (1, 1))],
+    },
+    # Two of the Common Bench live here, a dyer, a fishwife, an old waterman and three who make casks and tubs.
+    # Sacks of salt go up to the merchant of it. She who keeps the pawnshop on the Tallage shows nothing:
+    # one would take her home for another pawnshop.
+    trades={
+        "omb_f0048": "bench", "omb_f0006": "bench", "omb_f0008": "skeins", "omb_f0038": "fish", "omb_f0040": "oars",
+        "omb_f0045": "tubs", "omb_f0015": "kegs",
     },
     # They are in the middle of the old picture.
     shops={"omb_f0045", "omb_f0046", "omb_f0038"},
@@ -66,6 +73,8 @@ SHAMBLES = Street(
     # Sacks lie by these doors.
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
+    # Rohese Ashe deals in salt. Lise Copp in the last house keeps the pawnshop on the Tallage, and shows nothing.
+    trades={"omb_f0004": "salt"},
     # Who lives in the lane. All of it stands by a wall, and nobody walks there.
     stands_in=(2,), baked=False,
     stands=[
@@ -95,6 +104,8 @@ BELL = Street(
         "omb_f0179": [(0.3, -1.2, (0, 1))], "omb_f0190": [(-0.3, 0.9, (2, 1))], "omb_f0191": [(0.28, -1.1, (1, 3))],
         "omb_f0194": [(-0.25, -1.0, (2, 2))], "omb_f0200": [(0.3, 0.8, (2, 0))], "omb_f0185": [(0.3, 1.0, (1, 2))],
     },
+    # A cook, an old guard of the gate, a verger, a shoemaker's apprentice, a potter and a spicer.
+    trades={"omb_f0186": "pans", "omb_f0192": "shield", "omb_f0176": "candles", "omb_f0199": "shoes", "omb_f0181": "pots", "omb_f0197": "spices"},
     kept={
         # The gallery over the street, and the signs of the two shops.
         "omb_f0180": [(2.3, 4.8, 4.3, 7.1)], "omb_f0183": [(-0.6, 1.9, 4.4, 7.2)],
@@ -147,6 +158,8 @@ HOMES = Street(
     bays={"omb_f0378", "omb_f0381", "omb_f0386", "omb_f0390", "omb_f0394"},
     pents={"omb_f0382", "omb_f0396", "omb_f0377"},
     arms={"omb_f0395": (0.22, "bale"), "omb_f0386": (-0.24, "cask"), "omb_f0379": (0.0, "basket")},
+    # A wheelwright's apprentice, a locksmith, a cutler, and three who sell eggs, milk and fruit.
+    trades={"omb_f0377": "wheel", "omb_f0382": "keys", "omb_f0378": "knives", "omb_f0394": "eggs", "omb_f0393": "pails", "omb_f0380": "fruit"},
     signs={
         "omb_f0381": [(0.3, -1.1, (1, 1))], "omb_f0389": [(-0.3, 0.8, (2, 2))], "omb_f0392": [(-0.28, 0.8, (0, 3))], "omb_f0398": [(0.28, -1.0, (0, 1))],
     },
@@ -170,6 +183,8 @@ CINDER = Street(
     last=(1.05, 1.3), first=(0.9, 1.15), step=(0.3, 0.45), most=1.65, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
     arm=3.6, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.9, 1.15), board=(0.95, 1.1),
     carts=(1.8, 2.9), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.5, lean=True, stretch=70.0, far=90.0, boarded=0.05, limes=(0.42, 0.24, 0.06, 0.28, 0.0), homes=0.5,
+    # Petronel of the Row has a seat on the Common Bench.
+    trades={"omb_f0146": "bench"},
     high={"omb_f0147"}, bays={"omb_f0145", "omb_f0142"}, pents={"omb_f0137"},
     arms={"omb_f0147": (-0.24, "basket")},
     works={

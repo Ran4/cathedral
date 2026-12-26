@@ -563,6 +563,8 @@ def front(k, h, r):
             gable(k, wood, h, p, ends, r, single=other is None, boarded=boarded[-1], below=[(a, b) for a, b, lo, hi in below if hi > h.eave - 0.85])
     wood.fine = True
     h.long_knees = sorted({round(u, 2) for u, drop in wood.knees if drop > 1.0})
+    # Where every knee is along the wall, and how far down it comes.
+    h.props = [(u, y - drop) for _, u, y, _, drop in wood.hooks]
     # Those of the first storey, from end to end of the wall.
     h.hooks = sorted((q for q in wood.hooks if q[2] in {p.feet.get(first) for p in h.parts}), key=lambda q: q[1])
     if first == 2:
@@ -683,7 +685,7 @@ def pent(k, wood, h, p, ends, r):
     hip = 0.0 if h.across else min(ends[0] + 0.62 / (h.rise / (h.wide / 2)), p.wide * 0.4)
     hips = [hip if bare else 0.0 for bare in h.bare]
     out = p.top + 0.45
-    wood.slope(s.at(a, low, out), s.at(b, low, out), s.at(b - hips[1], top, back), s.at(a + hips[0], top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l" * (not hips[0]) + "r" * (not hips[1]))
+    wood.slope(s.at(a, low, out), s.at(b, low, out), s.at(b - hips[1], top, back), s.at(a + hips[0], top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l" * (not hips[0]) + "r" * (not hips[1]), bare=[0.55 * e for e in hips])
     h.tents.append((a, b, (a + b) / 2, BEHIND, p.top + 0.52, (low + top) / 2, 0.0))
     wood.rafters(s.at(a + 0.3 * hips[0], low, out), s.at(b - 0.3 * hips[1], low, out), s.way(0, top - low, back - out), 0.6, 0.8, base=p.oak * 0.8)
     keep, k.r = k.r, np.random.default_rng(29)
@@ -1035,7 +1037,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), wheel=(1.1, 1.1, 0.24))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1043,8 +1045,8 @@ def arm(k, h, where, what, r):
     low = floor + room * r.uniform(0.05, 0.45)
     h.hung.append((u, root - 0.1, tip, reach, out, low, size, OAK))
     load = s.frame(u, low, reach - 0.25)
-    if what == "bale":
-        cloth = SACKING * r.uniform(0.6, 0.95)
+    if what in ("bale", "salt"):
+        cloth = SACKING * r.uniform(0.6, 0.95) if what == "bale" else SACKING * vec(1.45, 1.5, 1.6)
         bundle(k, load, size, cloth, int(r.integers(900)), n=6, soft=0.13)
         # Those of the square lie on the ground and have no underside. This one is seen from below.
         half, turn = np.array(size) / 2, np.linspace(0, 2 * pi, 25)[:-1]
@@ -1092,7 +1094,7 @@ def arm(k, h, where, what, r):
     if what in ("bell", "wheel"):
         k.rope([knot, load.at(0, size[1] * 0.96, 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
-    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315))).get(what, (None, None))
+    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), salt=((0.50, 0.37), (0.51, 0.38)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315))).get(what, (None, None))
     for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)

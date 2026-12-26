@@ -426,7 +426,8 @@ Skrivet 2026-12-26. Byggs till 49. De som ska stå där har sina punkter i `crat
 | Städet på sin stubbe i smedjan, det mittersta rummet i `omb_f0145` | omkring (−96,13; 148,07), en halv meter i fyrkant | Sven 0,93 m |
 
 **Vid bakningen:** `maren::dig` och `fronts::set_down` läggs till efter `build_city` och syns inte i exporten. Gravens hinder flyttas till `street_solids`, och ordet
-`later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). Sedan tas de två funktionerna bort.
+`later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). `maren::dig` tas sedan bort, och `fronts::set_down` när inte heller någon annan gata har
+rader som heter `later` (gränden under The Cut, sist i filen).
 
 **Nio glasramar och kolhögar på Cinder Row** har flyttat sig sedan bakningen, högst 17 cm, när ramarna slutade gå genom varandra. `MOVED` i `carved.rs` ger
 exporten de gamla hörnen. Listan töms före bakningen, annars skrivs de gamla platserna in igen.

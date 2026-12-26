@@ -156,8 +156,9 @@ class Carpenter:
 
     # Roofs.
 
-    def slope(self, a, b, c, d, sag=0.08, base=(1, 1, 1), step=0.8, thick=0.10, seed=31, verge="", under=True, shift=None, rolls=0.24):
-        """Tiles from the eaves `a`-`b` up to `d`-`c`. In `verge` the ends that show their edge: "l", "r"."""
+    def slope(self, a, b, c, d, sag=0.08, base=(1, 1, 1), step=0.8, thick=0.10, seed=31, verge="", under=True, shift=None, rolls=0.24, bare=(0.0, 0.0)):
+        """Tiles from the eaves `a`-`b` up to `d`-`c`. In `verge` the ends that show their edge: "l", "r". There
+        are no rolls so near to the ends as `bare` says."""
         k, m = self.k, self.k.tile
         a, b, c, d = (np.asarray(q, float) for q in (a, b, c, d))
         nu, nv = max(2, ceil(np.linalg.norm(b - a) / step)), max(2, ceil(np.linalg.norm(d - a) / step))
@@ -196,6 +197,8 @@ class Carpenter:
         # The lowest row lies in rolls, and they make the edge of the roof uneven.
         wide = np.linalg.norm(b - a)
         for x in np.arange(rolls / 2, wide - 0.05, rolls):
+            if not bare[0] <= x <= wide - bare[1]:
+                continue
             i = min(int(x / wide * nu), nu - 1)
             t = x / wide * nu - i
             e = grid[i, 0] * (1 - t) + grid[i + 1, 0] * t
