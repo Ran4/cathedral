@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Förslag till bygge 50.** Ingen kod är skriven. Kroppen ägs av figurer, platserna och klockslagen av folk.
+Status: 2026-12-26 · **Beslutat till bygge 50,** alla fem i ordningen nedan. Folks del är skriven på `vertical/t3c-50`, inte byggd: punkterna, arbetet och arbetsytan. Rörelserna är kvar. Kroppen ägs av figurer, platserna och klockslagen av folk.
 
 # Folket arbetar
 
@@ -44,7 +44,9 @@ för den stora rutan är två meter bort.
 
 **Folk** (`round/at_work.rs`):
 
-* `Place` får veta vilket arbete det är och var arbetsytan ligger: hur långt fram och hur högt. Då kan figurer räkna armarna mot den utan egna tabeller.
+* `Place::craft` säger vilket arbete det är, och `Place::bench` var arbetsytan ligger: kanten, själva arbetet och höjden, i meter rakt fram. Måtten är tagna ur de packade modellerna
+  (`arbetsytor.py` och `arbetsytor2.py` i underlaget).
+* `Round::busy(world)` ger dem som arbetar just nu: de är på plats, har vänt sig mot arbetet, har något att göra och står inte i regnet.
 * Tolv punkter flyttas 0,25–1,6 m, så att den som står där når det den arbetar med. Alla punkter är öppna i båda näten, så ingen ny bakning behövs.
 
 | Vem | Ny punkt (X; Z) | Riktning |
