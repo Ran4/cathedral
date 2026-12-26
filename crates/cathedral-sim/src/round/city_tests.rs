@@ -1000,6 +1000,78 @@ fn whoever_works_in_an_open_house_looks_at_their_work() {
     }
 }
 
+/// What each of them does lies where the hands of the one who has it can be.
+#[test]
+fn the_work_lies_within_reach_of_whoever_has_it() {
+    use at_work::Craft::*;
+    for place in &at_work::PLACES {
+        let who = place.who;
+        // His father lets no apprentice near a fire, and she has a weak left arm.
+        assert!(who != "c5tbo" || place.craft == Glass);
+        assert!(who != "p002l" || place.craft == Linen);
+        let (far, high) = match place.craft {
+            Idle | Paint => {
+                assert!(place.bench.is_none(), "{who}");
+                continue;
+            }
+            // The iron is a metre long, and the hammer has a handle.
+            Fire | Anvil => (0.95, 0.75..0.90),
+            Glass | Shears | Cloth | Linen => (0.60, 0.80..1.20),
+            // The blade is on the ground.
+            Dig | Lean => (0.90, -0.01..0.01),
+        };
+        let bench = place.bench.unwrap();
+        assert!((0.3..=far).contains(&bench.ahead), "{who}: {bench:?}");
+        assert!(high.contains(&bench.high), "{who}: {bench:?}");
+        assert!(
+            place.craft == Lean || bench.edge < bench.ahead,
+            "{who}: {bench:?}"
+        );
+    }
+}
+
+/// Nobody works with their back to it, as whoever talks with the player has, or out in the rain.
+/// Those who wait or read are never busy.
+#[test]
+fn whoever_turns_from_the_work_lets_it_be() {
+    let places = at_work::PLACES.iter();
+    let morning = places.filter(|place| place.hours().contains(&Office::Dayspring));
+    let morning: Vec<&at_work::Place> = morning.collect();
+    let names = |kind: fn(&at_work::Place) -> bool| -> BTreeSet<&str> {
+        let these = morning.iter().filter(|place| kind(place));
+        these.map(|place| place.who).collect()
+    };
+    let all = names(|place| place.craft != at_work::Craft::Idle);
+    let dry = names(|place| place.craft != at_work::Craft::Idle && place.is_dry());
+    assert!(dry.len() > 15 && all.len() > dry.len() && morning.len() > all.len());
+    for (city, nav) in cities_with_rooms() {
+        let (mut world, round) = the_cast(&nav);
+        world.current_time = Some(at_office(Office::Dayspring, Weekday::Second));
+        for place in &morning {
+            let state = &mut world.characters.get_mut(place.who).unwrap().state;
+            (state.position_m, state.facing_yaw) = (place.at, place.yaw());
+        }
+        let busy = |world: &World| -> BTreeSet<&str> {
+            let these = round.busy(world).into_iter();
+            these.map(|(_, place)| place.who).collect()
+        };
+        assert_eq!(busy(&world), all, "{city}");
+
+        let turn = |world: &mut World, by: f64| {
+            let vell = world.characters.get_mut("p004j").unwrap();
+            vell.state.facing_yaw += by;
+        };
+        turn(&mut world, 2.0);
+        let mut others = all.clone();
+        assert!(others.remove("p004j"));
+        assert_eq!(busy(&world), others, "{city}");
+        turn(&mut world, -2.0);
+
+        world.current_weather = Some(test_weather(WeatherKind::Downpour, 0.88));
+        assert_eq!(busy(&world), dry, "{city}");
+    }
+}
+
 /// A garment worker fetches water for the hall, and carries it to the table there and not to the
 /// street before it.
 #[test]

@@ -36,7 +36,7 @@ const CROWD_IS_OVER: usize = 9;
 const ROOM_PX: f32 = 6.0;
 const TOUCH_PX: f32 = 3.0;
 /// Of two who stand side by side the one with the name keeps it until the other is so much nearer.
-const HEAD_START_M: f32 = 0.75;
+const HEAD_START_M: f32 = 0.5;
 /// A stranger's name fades with the distance. Weaker than the first of these it no longer takes
 /// room from a name behind it, and it has to be stronger than the second to take it.
 const FAINT: [f32; 2] = [0.4, 0.6];
@@ -219,8 +219,8 @@ impl NameSight {
         }
     }
 
-    /// Of names that lie on top of each other the nearest stays, and those behind it fade. None
-    /// moves: a name is over its own head, or it is not there. `signs` are where the names of
+    /// Of names that lie on top of each other the nearest stays, or that of whoever talks with the
+    /// player, and those behind it fade. None moves: a name is over its own head, or it is not there. `signs` are where the names of
     /// these people would be, and none for those that nobody sees.
     pub(super) fn make_way(
         &mut self,
@@ -244,6 +244,8 @@ impl NameSight {
             let mut turn = sign.distance_m;
             turn -= if stands { HEAD_START_M } else { 0.0 };
             turn += if faint { 1000.0 } else { 0.0 };
+            // It is their words that the player reads.
+            turn -= if person.talk_s > 0.0 { 2000.0 } else { 0.0 };
             names.push((turn, i, sign));
         }
         names.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));

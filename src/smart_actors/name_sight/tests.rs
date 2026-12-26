@@ -371,11 +371,11 @@ fn a_name_makes_way_for_a_nearer_one() {
         "whoever comes into the picture has the name at once, or not at all"
     );
     for i in 0..100 {
-        let sway = 0.3 * (i as f32 * 0.7).sin();
+        let sway = 0.2 * (i as f32 * 0.7).sin();
         let shown = frame(
             &mut sight,
             &[
-                (100.0 + 9.0 * sway, 4.0 + sway, 1.0),
+                (100.0 + 14.0 * sway, 4.0 + sway, 1.0),
                 (150.0, 4.1 - sway, 1.0),
             ],
         );
@@ -391,6 +391,15 @@ fn a_name_makes_way_for_a_nearer_one() {
     assert_eq!(frame(&mut NameSight::default(), &row), [1.0, 0.0, 1.0]);
     let faint = [(100.0, 14.0, 0.14), (120.0, 20.0, 1.0)];
     assert_eq!(frame(&mut NameSight::default(), &faint), [0.0, 1.0]);
+    // Whoever talks with the player has the name before a nearer one who does not.
+    let mut sight = NameSight::default();
+    let pair = [near, (120.0, 5.0, 1.0)];
+    frame(&mut sight, &pair);
+    for _ in 0..5 {
+        sight.people.get_mut(&ids[1]).unwrap().talk_s = TALK_S;
+        last = frame(&mut sight, &pair);
+    }
+    assert_eq!(last, [0.0, 1.0]);
 }
 
 /// The same on the screen, by the size that the last layout gave the labels.
@@ -413,6 +422,7 @@ fn a_name_on_the_screen_makes_way_for_a_nearer_one() {
         .id();
     assert_eq!(street.after(6), 1.0, "without a layout there is no size");
     let world = street.app.world_mut();
+    world.entity_mut(anchor).insert(at(3.0));
     for label in [label, street.label] {
         world.entity_mut(label).insert(ComputedNode {
             size: Vec2::new(216.0, 94.0),
@@ -420,6 +430,8 @@ fn a_name_on_the_screen_makes_way_for_a_nearer_one() {
             ..default()
         });
     }
+    assert_eq!(street.after(1), 1.0, "beside each other there is room");
+    street.app.world_mut().entity_mut(anchor).insert(at(0.0));
     let fading = street.after(1);
     assert!(fading > 0.5 && fading < 1.0, "{fading}");
     assert_eq!(street.after(5), 0.0);
