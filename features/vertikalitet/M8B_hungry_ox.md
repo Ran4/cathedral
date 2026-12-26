@@ -54,7 +54,7 @@ Förlagan är Gaunt, som redan har ett uthugget rum.
 
 | | Platt | Klättrande |
 |---|---|---|
-| Trianglar inne | 68 601 | 69 124 |
+| Trianglar inne | 71 264 | 71 189 |
 | Hörn inne | 94 721 | 94 805 |
 | Samma ytor igen, för dagsljuset | 17 680 trianglar | 17 725 |
 | Ute | 1 144 trianglar | samma |

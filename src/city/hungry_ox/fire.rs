@@ -3,10 +3,10 @@
 //! Each tongue is two ribbons that cross. Their spine is bright and their edges are nothing at
 //! all, and they are laid on top of what is behind them, so no flame has an edge. All that a fire
 //! does is made once, when the city is built, and a fire that somebody sees goes through it
-//! (`fronts/works.rs`, which has the forges of the glaziers as well). `Inn.blaze` in
-//! `scripts/hungry_ox/tools.py` draws the same fire at rest.
+//! (`fronts/works.rs`, which has the forges of the glaziers as well, and turns each tongue on its
+//! way up). `Inn.blaze` in `scripts/hungry_ox/tools.py` draws the same tongues at rest, unturned.
 
-use super::told;
+use super::{Within, told};
 use crate::{city::fronts, mesh_batch::BatchScratch};
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -46,6 +46,16 @@ pub(super) fn light(
     let fires = told("fire").map(|n| (corner + vec3(n[0], n[1], n[2]), [n[3], n[4]]));
     let lights = std::iter::empty();
     fronts::light_up(commands, meshes, &flames, "the Hungry Ox", lights, fires);
+    // They come and go with the room: the sides of its bays are its own, and without them one would
+    // see the fire from the lane through what is a wall. No other fire has this material.
+    commands.queue(move |world: &mut World| {
+        let mut all = world.query::<(Entity, &MeshMaterial3d<StandardMaterial>)>();
+        let ours = all.iter(world).filter(|(_, look)| look.0 == flames);
+        let ours: Vec<Entity> = ours.map(|(fire, _)| fire).collect();
+        for fire in ours {
+            world.entity_mut(fire).insert(Within);
+        }
+    });
 }
 
 /// The colour of a spine, from the root up. It gives out before the tip.
@@ -147,8 +157,8 @@ mod tests {
     use super::*;
     use bevy::{camera::primitives::Aabb, math::Vec3A};
 
-    /// Whatever a fire does is there from the start, and none of it leaves the box by which the
-    /// renderer finds that fire.
+    /// The fires are of the room. Whatever they do is there from the start, and none of it leaves
+    /// the box by which the renderer finds that fire.
     #[test]
     fn the_flames_stay_in_their_boxes() {
         let mut world = World::new();
@@ -156,7 +166,7 @@ mod tests {
         let mut palette = Assets::<StandardMaterial>::default();
         light(&mut world.commands(), &mut meshes, &mut palette, Vec3::ZERO);
         world.flush();
-        let mut fires = world.query::<(&Transform, &Aabb)>();
+        let mut fires = world.query_filtered::<(&Transform, &Aabb), With<Within>>();
         assert_eq!(fires.iter(&world).count(), 2);
         for n in told("fire") {
             let at = vec3(n[0], n[1], n[2]);
