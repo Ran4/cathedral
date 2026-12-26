@@ -23,6 +23,8 @@ import form  # noqa: E402
 # in linear light where it has no colour of its own.
 # Shade comes from what is this near.
 REACH = 6.5
+# Beside a timber the plaster is not black: it is seen from a hand away. How far off each material is asked.
+AWAY = dict(plaster=0.22, rubble=0.22)
 # What is always drawn, and what hangs only afar. All the rest is drawn near.
 PLAIN = ("core", "curb", "plaster", "rubble", "tile", "flags", "pane", "lit")
 CELLS = {"roll": (0.0, 0.0), "wicker": (0.5, 0.0), "rope": (0.0, 0.5), "iron": (0.5, 0.5)}
@@ -110,8 +112,7 @@ def shade(tools, meshes, others, n):
             z = np.cross(x, up)
             c, s = np.cos(turn[k]), np.sin(turn[k])
             x, z = x * c + z * s, z * c - x * s
-            # Beside a timber the plaster is not black: it is seen from a hand away.
-            start, dark = Vector(p + up * (0.22 if name in ("plaster", "rubble") else 0.012)), 0.0
+            start, dark = Vector(p + up * AWAY.get(name, 0.012)), 0.0
             for d in fan[:, :1] * x + fan[:, 1:2] * up + fan[:, 2:] * z:
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
                 own = 0.0 if far is None else (1 - far / REACH) ** 0.45

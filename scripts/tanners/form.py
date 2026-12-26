@@ -16,23 +16,25 @@ from blocks import BLOCKS  # noqa: E402
 from tanning import Tanners  # noqa: E402
 
 
-def build(only=None):
-    """By house: the meshes by material, the solids, the lights and the flues, all from its left corner."""
+def build(only=None, afar=False):
+    """By house: the meshes by material, the solids, the lights and the flues, all from its left corner. With `afar` it is
+    what one sees from seventy metres on."""
     out = {}
     for n, (name, make) in enumerate(ranges.ALL.items()):
         if only and name not in only:
             continue
-        k = Tanners(5200 + n, BLOCKS[name])
+        k = Tanners(5200 + n, BLOCKS[name], afar)
         make(k, BLOCKS[name])
-        out[name] = ({m: b.arrays() for m, b in k.batches.items() if b.i}, k.solids, k.lights, k.flues)
+        out[name] = ({m: b.arrays() for m, b in k.batches.items() if b.i and m != "veil"}, k.solids, k.lights, k.flues)
     return out
 
 
 if __name__ == "__main__":
-    total, afar = 0, 0
-    for name, (meshes, solids, lights, flues) in build().items():
-        count = {m: len(a["i"]) for m, a in meshes.items()}
-        total += sum(count.values())
-        afar += sum(count.get(m, 0) for m in ("core", "curb", "plaster", "rubble", "tile", "flags", "pane", "lit", "veil"))
-        print(name, round(BLOCKS[name].lift, 2), count, "sum", sum(count.values()), "solids", len(solids), "lights", len(lights))
-    print("all", total, "afar", afar)
+    for afar in (False, True):
+        total = {}
+        for name, (meshes, solids, lights, flues) in build(afar=afar).items():
+            count = {m: len(a["i"]) for m, a in meshes.items()}
+            for m, n in count.items():
+                total[m] = total.get(m, 0) + n
+            print(name, round(BLOCKS[name].lift, 2), count, "sum", sum(count.values()), "solids", len(solids), "lights", len(lights))
+        print("afar" if afar else "near", total, sum(total.values()))

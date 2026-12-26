@@ -2,6 +2,7 @@
 burned and was mended. Plain numpy: no Blender here. It builds on the kits of the other places.
 """
 import sys
+from contextlib import contextmanager
 from math import cos, hypot, pi, sin
 from pathlib import Path
 
@@ -10,7 +11,15 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[1:1] = [str(HERE.parent / "drapers")]
 import tools  # noqa: E402
-from tools import BOARD, HEMP, IRON, OAK, STONE, UP, Drapers, noise, unit, vec, ware  # noqa: E402, F401
+from tools import BOARD, HEMP, IRON, OAK, STONE, UP, Drapers, Works, noise, unit, vec, ware  # noqa: E402, F401
+
+
+def lying(make):
+    """What lies or hangs about is not there from afar."""
+    def made(self, *a, **more):
+        return None if self.afar else make(self, *a, **more)
+    return made
+
 
 # Tints over the picture of the cloth, which is a pale grey: raw and limed hides, and tanned ones.
 RAW, LIMED, BUFF = vec(0.56, 0.45, 0.31), vec(0.70, 0.62, 0.48), vec(0.40, 0.275, 0.16)
@@ -26,6 +35,146 @@ class Tanners(Drapers):
     # The picture of the plaster is large here, so that the same stain is not in bay after bay.
     TILES = dict(Drapers.TILES, plaster=6.7)
 
+    def __init__(self, seed, hall, afar=False):
+        """With `afar` the same houses are made as one sees them from seventy metres and more: walls, roofs, and the
+        stoutest timbers as flat faces, and nothing that lies about."""
+        super().__init__(seed, hall)
+        self.afar, self.stands = afar, False
+        self.distant = afar
+
+    @contextmanager
+    def heavy(self):
+        """Timbers that throw a shadow of their own near by: those that stand free in the open rooms."""
+        old, self.stands = self.stands, True
+        yield
+        self.stands = old
+
+    def cored(self):
+        return self.stands and super().cored()
+
+    # The kits' tools, with less work where nobody comes close.
+
+    def beam(self, a, b, wide, high, base, up=UP, chip=0.014, m=None, ends=True, **more):
+        if self.afar:
+            if m is None and self.oak is not self.ware and min(wide, high) >= 0.2 and hypot(*(np.asarray(b, float) - np.asarray(a, float))) >= 2.4:
+                super(Works, self).beam(a, b, wide, high, base, up, 0, m=self.core, ends=False)
+            return
+        if "cut" in more:
+            more["cut"] = max(more["cut"], 2.6)
+        super().beam(a, b, wide, high, base, up, chip, m, ends, **more)
+
+    def knee(self, a, b, base, wide=0.17, high=0.2, bow=0.16, up=UP, parts=3):
+        super().knee(a, b, base, wide, high, bow, up, 2 if min(a[1], b[1]) > 4.0 else parts)
+
+    def pulley(self, *a, **more):
+        if not self.afar:
+            super().pulley(*a, **more)
+
+    def slab(self, a, b, wide, high, base, up=UP, ends=(False, True)):
+        """A timber whose top and hidden ends nobody sees: a joist, or the foot of a rafter."""
+        if self.afar:
+            return
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        m, long = self.oak, float(np.linalg.norm(b - a))
+        self.tint(m, base, 0.14)
+        axis = unit(b - a)
+        across = unit(np.cross(axis, up))
+        over = np.cross(across, axis)
+        x, y = across * wide / 2, over * high / 2
+        for p, q, way, side in ((-x + y, -x - y, -across, high), (-x - y, x - y, -over, wide), (x - y, x + y, across, high)):
+            m.face([a + p, a + q, b + q, b + p], way, [(0, 0), (side, 0), (side, -long), (0, -long)])
+        for e, way, wanted in ((a, -axis, ends[0]), (b, axis, ends[1])):
+            if wanted:
+                m.face([e - x - y, e + x - y, e + x + y, e - x + y], way, [(0, 0), (0.05, 0), (0.05, 0.05), (0, 0.05)], tones=[0.8] * 4)
+
+    def joists(self, f, x, z, y, out, base=OAK, step=0.46, high=0.19, wide=0.15, under=True):
+        n = max(1, round((x[1] - x[0]) / step))
+        for k in range(n + 1):
+            u = x[0] + (x[1] - x[0]) * k / n
+            self.slab(f.at(u, y + self.r.uniform(-0.01, 0.01), z - out - 0.10), f.at(u, y, z + 0.05 + self.r.uniform(0, 0.05)), wide, high, base)
+        if under:
+            m = self.core if self.afar else self.oak
+            self.tint(m, base * 0.55, 0.05)
+            m.quad(f.at(x[0], y + high / 2, z - out - 0.1), f.at(x[1], y + high / 2, z - out - 0.1), f.at(x[1], y + high / 2, z), f.at(x[0], y + high / 2, z), normal=-UP)
+
+    def rafters(self, f, eave, ridge, z, base=OAK, step=0.62, inner=0.9):
+        (x0, y0), (x1, y1) = eave, ridge
+        long = hypot(x1 - x0, y1 - y0)
+        ux, uy = (x1 - x0) / long, (y1 - y0) / long
+        for u in np.arange(min(z) + 0.12, max(z) - 0.05, step):
+            self.slab(f.at(x0 + ux * inner, y0 + uy * inner - 0.17, u), f.at(x0 + ux * 0.06, y0 + uy * 0.06 - 0.17, u), 0.1, 0.13, base)
+
+    def slope(self, f, eave, ridge, z, base=(1, 1, 1), sag=0.07, step=1.1, thick=0.09, seed=None, boards=0.45):
+        if not self.afar:
+            return super().slope(f, eave, ridge, z, base, sag, 2.1, thick, seed, boards)
+        (x0, y0), (x1, y1) = eave, ridge
+        long = hypot(x1 - x0, y1 - y0)
+        way = f.way(-(y1 - y0) / long * np.sign(x1 - x0), abs(x1 - x0) / long, 0)
+        q = [f.at(x0, y0, z[0]), f.at(x0, y0, z[1]), f.at(x1, y1, z[1]), f.at(x1, y1, z[0])]
+        self.tint(self.tile, base, 0.04)
+        self.tile.face(q, way, [(z[0], 0), (z[1], 0), (z[1], -long), (z[0], -long)], tones=[0.8, 0.8, 1.0, 1.0])
+        self.tint(self.core, BOARD * boards, 0.04)
+        self.core.face([p - way * 0.09 for p in q], -way, [(z[0], 0), (z[1], 0), (z[1], -long), (z[0], -long)])
+
+    def panel(self, w, long, high, holes=(), base=(1, 1, 1), top=None, m=None, z=-0.03, step=1.0, grime=1.0, foot=0.0):
+        super().panel(w, long, high, () if self.afar else holes, base, top, m, z, 99 if self.afar else step, grime, foot)
+
+    def window(self, w, x0, x1, y0, y1, lit=False, deep=0.10, shutters=False, base=OAK, lead=True, behind=0.0):
+        if self.afar:
+            glass = self.lit if lit else self.pane
+            self.tint(glass, (1, 1, 1), 0.10)
+            glass.quad(w.at(x0, y0, 0.02), w.at(x1, y0, 0.02), w.at(x1, y1, 0.02), w.at(x0, y1, 0.02), normal=w.z)
+            return
+        # Only those by the first tables are made for an eye that comes close.
+        if w.at(0, y0, 0)[1] > 2.0:
+            with self.remote():
+                old, self.leaded = self.leaded, True
+                super().window(w, x0, x1, y0, y1, lit, deep, shutters, base, lead)
+                self.leaded = old
+        else:
+            super().window(w, x0, x1, y0, y1, lit, deep, shutters, base, lead)
+
+    def batten(self, w, a, b, wide, base, z=0.012, thick=0.13, cut=0.0, spread=0.14):
+        if self.distant:
+            long = hypot(b[0] - a[0], b[1] - a[1])
+            if self.afar and (wide < 0.165 or long < 1.5):
+                return
+            side = np.array([-(b[1] - a[1]), b[0] - a[0]]) / long * wide / 2
+            a, b = np.array(a, float), np.array(b, float)
+            m = self.core if self.afar else self.oak
+            self.tint(m, base, spread)
+            m.face([w.at(*(a - side), 0.03), w.at(*(a + side), 0.03), w.at(*(b + side), 0.03), w.at(*(b - side), 0.03)], w.z, [(0, 0), (wide, 0), (wide, -long), (0, -long)])
+            return
+        super().batten(w, a, b, wide, base, z, thick, 0.0, spread)
+
+    def lathe(self, m, f, rings, n=14, uv=1.0):
+        if not self.afar:
+            super().lathe(m, f, rings, min(n, 10), uv)
+
+    def pole(self, *a, **more):
+        if not self.afar:
+            super().pole(*a, **more)
+
+    def block(self, f, x, y, z, base=(1, 1, 1), chip=0.018, m=None, spread=0.10, worn=0.08, skip=""):
+        if self.afar:
+            return
+        if f.at(0, y[0], 0)[1] > 3.0:
+            self.plain(m or self.stone, f, x, y, z, base, skip, spread)
+        else:
+            super().block(f, x, y, z, base, chip, m, spread, worn, skip)
+
+    def plain(self, m, f, x, y, z, base=(1, 1, 1), skip="", spread=0.1, grain=1):
+        if not self.afar or m is self.curb or m is self.core:
+            super().plain(m, f, x, y, z, base, skip, spread, grain)
+
+    def ridge(self, *a, **more):
+        if not self.afar:
+            super().ridge(*a, **more)
+
+    def shelves(self, *a, **more):
+        if not self.afar:
+            super().shelves(*a, **more)
+
     def skin(self, base, spread=0.12):
         self.dye(base, spread)
         self.wool.shift = self.r.uniform(0, 1, 2)
@@ -36,7 +185,8 @@ class Tanners(Drapers):
         half = float(np.interp(t, *SHAPE))
         return half * (1 + 0.16 * float(noise([(t * 5.5, side * 3.0, 1.0)], seed)[0])) + 0.012 * float(noise([(t * 26, side * 7.0, 4.0)], seed)[0])
 
-    def hide(self, f, wide, long, base=TANNED, over=0.0, parts=(6, 11), curl=0.05):
+    @lying
+    def hide(self, f, wide, long, base=TANNED, over=0.0, parts=(5, 8), curl=0.05):
         """A hide that hangs by its tail end from f.x at y = 0, or that is thrown `over` a pole there, with so much of
         its length behind it."""
         seed = self.skin(base)
@@ -65,6 +215,7 @@ class Tanners(Drapers):
         down = (1 - over) * long
         v.face([f.at(-0.32 * wide, -down * 0.92, 0), f.at(0.32 * wide, -down * 0.92, 0), f.at(0.36 * wide, 0, 0), f.at(-0.36 * wide, 0, 0)], f.z, [(0, down), (wide, down), (wide, 0), (0, 0)])
 
+    @lying
     @ware
     def pole_of_hides(self, f, long, count, dyes=BROWNS, size=(0.95, 1.55), over=0.42):
         """A pole along f.x with hides thrown over it, close together."""
@@ -73,6 +224,7 @@ class Tanners(Drapers):
             x = long * (k + 0.5) / count + self.r.uniform(-0.08, 0.08)
             self.hide(f.on(x, 0.03, 0, turn=self.r.uniform(-5, 5)), size[0] * self.r.uniform(0.8, 1.15), size[1] * self.r.uniform(0.85, 1.25), dyes[int(self.r.integers(len(dyes)))], over * self.r.uniform(0.7, 1.1) if over else 0.0)
 
+    @lying
     @ware
     def beam_and_hide(self, f, base=RAW, solid=True, bare=False):
         """The tanner's beam: half a log that slopes from the belly of whoever scrapes down to the ground away from
@@ -106,6 +258,7 @@ class Tanners(Drapers):
         if solid:
             self.solid(f, (-0.38, 0.38), (-1.0, 0.5), (0, 1.0))
 
+    @lying
     @ware
     def stretcher(self, f, wide=1.25, high=1.9, lean=0.42, base=LIMED, solid=True):
         """A frame that leans on a wall behind it, with a hide laced into it. It stands on f.x and looks along f.z."""
@@ -140,6 +293,7 @@ class Tanners(Drapers):
         if solid:
             self.solid(f, (-w - 0.05, w + 0.05), (0, lean + 0.08), (0, high))
 
+    @lying
     def pile_of_hides(self, f, wide=1.15, deep=1.0, count=9, dyes=PALE + BROWNS, foot=0.0, solid=True):
         """Hides laid one upon the other on a pallet. Their edges hang and curl."""
         with self.part("ware"):
@@ -151,7 +305,8 @@ class Tanners(Drapers):
             g = f.on(self.r.uniform(-0.06, 0.06), y, self.r.uniform(-0.05, 0.05), turn=self.r.uniform(-14, 14))
             w, d = wide * self.r.uniform(1.0, 1.25), deep * self.r.uniform(1.0, 1.25)
             grid, uv, tone = [], [], []
-            us = (-0.5, -0.43, -0.30, -0.10, 0.10, 0.30, 0.43, 0.5)
+            # Of all but the uppermost ones only the rim shows.
+            us = (-0.5, -0.43, -0.28, 0.0, 0.28, 0.43, 0.5) if k == count - 1 else (-0.5, -0.40, 0.0, 0.40, 0.5)
             for u in us:
                 line, flat, shade = [], [], []
                 for v in us:
@@ -161,26 +316,34 @@ class Tanners(Drapers):
                     line.append(g.at(x * (1 - 0.18 * past), 0.018 * n - 1.05 * past * (1 + 0.5 * n), z * (1 - 0.18 * past)))
                     flat.append((x, z)), shade.append(0.92 + 0.12 * n - 0.55 * past)
                 grid.append(line), uv.append(flat), tone.append(shade)
-            self.sheet(grid, uv, tone)
+            if k >= count - 2:
+                self.sheet(grid, uv, tone)
+            else:
+                for rows in (slice(0, 2), slice(-2, None)):
+                    self.sheet(grid[rows], uv[rows], tone[rows])
+                    self.sheet([line[rows] for line in grid[1:-1]], [line[rows] for line in uv[1:-1]], [line[rows] for line in tone[1:-1]])
             y += 0.038 * self.r.uniform(0.7, 1.5)
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, y))
         return y
 
+    @lying
     @ware
     def chips(self, f, r, count=18, base=BARK):
         """Bark as it was broken, lying in a round."""
         for _ in range(count):
             a, d = self.r.uniform(0, 2 * pi), r * self.r.uniform(0, 1) ** 0.6
             g = f.on(d * cos(a), 0.03 * (1 - d / r) + self.r.uniform(0, 0.015), d * sin(a), turn=self.r.uniform(0, 360), pitch=self.r.uniform(-24, 24))
-            self.plain(self.ware, g, (-0.045, 0.045), (0, 0.010), (-0.014, 0.014), base * self.r.uniform(0.6, 1.2), skip="d", spread=0.05)
+            self.tint(self.ware, base * self.r.uniform(0.6, 1.2), 0.05)
+            self.ware.quad(g.at(-0.05, 0.01, 0.016), g.at(0.05, 0.01, 0.016), g.at(0.05, 0.01, -0.016), g.at(-0.05, 0.01, -0.016), normal=UP)
 
+    @lying
     def bark_sack(self, f, r=0.26, high=0.62, full=True, solid=True):
         """A sack of ground bark with its mouth rolled down."""
         self.dye(HEMP * vec(0.50, 0.49, 0.50), 0.14)
         seed = int(self.r.integers(1 << 30))
-        rings = [(0.86, 0.0), (1.10, 0.10), (1.14, 0.34), (1.06, 0.60), (0.98, 0.80), (0.97, 0.90), (1.02, 0.97), (0.98, 1.02), (0.90, 1.00), (0.84, 0.90)]
-        n, grid, uv, tone = 16, [], [], []
+        rings = [(0.88, 0.0), (1.11, 0.12), (1.13, 0.38), (1.02, 0.68), (0.97, 0.88), (1.02, 0.98), (0.93, 1.02), (0.84, 0.90)]
+        n, grid, uv, tone = 12, [], [], []
         for k in range(n + 1):
             a = -2 * pi * k / n
             line, flat, shade = [], [], []
@@ -189,7 +352,7 @@ class Tanners(Drapers):
                 crease = float(noise([(cos(a) * 3.4, t * 5.5, sin(a) * 3.4)], seed + 1)[0])
                 s = r * q * (1 + 0.20 * bump + 0.08 * crease * (t > 0.05)) * (1 + 0.05 * sin(a * 6 + 9 * bump) * (t > 0.55))
                 line.append(f.at(s * cos(a), high * t * (1 + (0.12 * bump + 0.05 * crease) * (t > 0.7)), s * sin(a)))
-                flat.append((k / n * 2 * pi * r, t * high)), shade.append(0.70 + 0.26 * min(1, t * 3) + 0.10 * bump + 0.34 * crease - 0.25 * (j > 7))
+                flat.append((k / n * 2 * pi * r, t * high)), shade.append(0.70 + 0.26 * min(1, t * 3) + 0.10 * bump + 0.34 * crease - 0.25 * (j > 6))
             grid.append(line), uv.append(flat), tone.append(shade)
         self.sheet(grid, uv, tone)
         if full:
@@ -200,6 +363,7 @@ class Tanners(Drapers):
         if solid:
             self.drum(f, r * 1.1, (0, high), 6)
 
+    @lying
     def tub_of_bark(self, f, r=0.42, high=0.62):
         self.barrel(f, r, high, BOARD * 0.72)
         with self.part("ware"):
@@ -207,6 +371,7 @@ class Tanners(Drapers):
             self.lathe(self.ware, f, [(r - 0.05, high * 0.88), (r * 0.5, high * 0.97), (0.0, high * 1.02)], 10)
         self.chips(f.on(0, high * 0.95, 0), r * 0.8, 26)
 
+    @lying
     def cask(self, f, r=0.30, high=0.92):
         """A closed barrel."""
         self.barrel(f, r, high, BOARD * 0.62)
@@ -216,6 +381,7 @@ class Tanners(Drapers):
                 half = (r * r * 0.80 - x * x) ** 0.5
                 self.plain(self.ware, f, (x - r * 0.30, x + r * 0.30), (high - 0.05, high - 0.02), (-half, half), BOARD * 0.6, skip="d")
 
+    @lying
     def vat(self, f, r=0.72, high=0.78, lid=True):
         """An empty vat with planks laid over it."""
         self.barrel(f, r, high, BOARD * 0.55)
@@ -225,13 +391,14 @@ class Tanners(Drapers):
                     x = -r * 0.95 + 1.9 * r * (k + 0.5) / 6
                     self.beam(f.at(x, high + 0.03, -r * self.r.uniform(0.92, 1.1)), f.at(x, high + 0.03, r * self.r.uniform(0.92, 1.1)), 1.9 * r / 6 - 0.012, 0.045, BOARD * 0.75, chip=0.006)
 
+    @lying
     @ware
     def leaning(self, f, count=5, long=2.2, wide=0.24, lean=0.45):
         """Planks and poles that lean on a wall behind."""
         x = 0.0
         for _ in range(count):
             w, tall = wide * self.r.uniform(0.6, 1.1), long * self.r.uniform(0.7, 1.12)
-            self.beam(f.at(x + w / 2, 0, lean * self.r.uniform(0.7, 1.0)), f.at(x + w / 2 + self.r.uniform(-0.12, 0.12), tall, 0.04), w, 0.035, BOARD * self.r.uniform(0.5, 0.85), up=f.z, chip=0.006)
+            self.beam(f.at(x + w / 2, 0, lean * self.r.uniform(0.7, 1.0)), f.at(x + w / 2 + self.r.uniform(-0.12, 0.12), tall, 0.04), w, 0.035, BOARD * self.r.uniform(0.5, 0.85), up=f.z, chip=0)
             x += w * self.r.uniform(0.75, 1.1)
         return x
 
@@ -241,6 +408,8 @@ class Tanners(Drapers):
         """Upright boards, with rails across them. The plain form has them as one face."""
         self.tint(self.core, base * 0.88, 0.04)
         self.core.quad(f.at(0, foot, -0.03), f.at(long, foot, -0.03), f.at(long, high, -0.03), f.at(0, high, -0.03), normal=f.z)
+        if self.afar:
+            return
         n = max(2, round(long / wide))
         for k in range(n):
             a, b = long * k / n, long * (k + 1) / n
@@ -254,6 +423,7 @@ class Tanners(Drapers):
         """A face of masonry that a fire went over. The soot is thickest where the flames licked up, and some of it
         has been mended with stone that has not burned: `patch` has middles and halves, as shares of the face."""
         m = self.stone_of_walls
+        step = 2.6 if self.afar else step
         self.tint(m, vec(1, 1, 1), 0.0)
         nx, ny = max(2, round(long / step)), max(2, round((high - foot) / step))
 
@@ -277,6 +447,8 @@ class Tanners(Drapers):
     def flaking(self, f, long, high, wash, foot=0.0, step=0.32, bare=0.42, base=STONE * 0.80, z=0.05):
         """Plaster over field stone, that has come off: most of all by the ground, and in patches above."""
         seed = int(self.r.integers(1 << 30))
+        if self.afar:
+            return self.panel(f, long, high, (), wash * 0.9, z=z, foot=foot)
         nx, ny = max(2, round(long / step)), max(2, round((high - max(foot, 0.0)) / step))
         self.panel(f, long, high, (), base, m=self.rubble, z=z - 0.025, foot=foot, step=1.2)
         self.tint(self.plaster, wash, 0.05)

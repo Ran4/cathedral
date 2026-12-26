@@ -275,13 +275,17 @@ vagnmöten, `prova.sh`, och bilder där folk går genom de nya öppningarna.
 av sig själva när nätet leder dit.
 
 **10. Den andra bakningen** (beslut 2026-12-26). Den blir billig, för numren och platserna står kvar också då, men den nekar sparningarna en gång
-till. Tre saker går med:
+till. Fyra saker går med:
 
 * **Bellfoot för folk,** ett eget steg i den: nya regler för dem som väntar ut regnet, för tre vägar in, bort med `WALLED` och två vägar i `WAYS`.
 * **Maren's Green:** fiskhallen, rökerierna, magasinets port och det som står ute på torget (`vertikalitet/M9A_eel_green_maren.md`). Till dess
   går den som ska fram till någon rakt igenom dem. Hunden Pip har fått 14 m koppel och når inte husen (`vertical/t3c-pip`), men 38 av de 65 lösa
   sakerna står innanför det. När nätet känner dem går Pip runt. Provet där Pip följer den som bär sill går då genom ett fiskbord och får en annan väg.
 * **Skinners' Court** (`vertikalitet/M7B_skinners_malt.md`).
+* **Tanners' Slip** (`vertikalitet/M6B_tanners_alder.md`), när platsen är inne: tretton nya byggnader på fältet, som inte finns i planen. Till dess går
+  den som ska fram till någon rakt igenom dem. **Hindren** ställs efter `build_city` och ska då med i exporten. **Dörrar och poster:** inga nya
+  dörrar och inga nya personer. Husens dörrar är bara bilder. De tre garvarna och Cobb Hawser står kvar där de står. Garvarna kan få poster vid bänken i
+  det öppna arbetsrummet och vid karen i skjulet, som båda går att gå in i.
 
 Själva bakningen tar omkring en minut per stad och 1,2 GB minne, på en tråd.
 

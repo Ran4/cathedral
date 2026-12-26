@@ -119,7 +119,8 @@ def workroom(k, b):
     for s in posts:
         with k.on(s, 0):
             k.block(w, (s - 0.24, s + 0.24), (-0.6, 0.16), (-0.24, 0.24), STONE * 0.55, 0.03, worn=0.4, skip="d")
-        k.beam(w.at(s, 0.1, 0), w.at(s, high - 0.12, 0), 0.30, 0.30, POST, up=w.z, chip=0.035, cut=1.1)
+        with k.heavy():
+            k.beam(w.at(s, 0.1, 0), w.at(s, high - 0.12, 0), 0.30, 0.30, POST, up=w.z, chip=0.035)
         k.solid(w, (s - 0.17, s + 0.17), (-0.17, 0.17), (-0.6, high))
         for way in (-1, 1):
             if 0 < s + way < long:
@@ -148,6 +149,8 @@ def workroom(k, b):
     solid((0, 0.32), (-deep, -1.9), (DEEP, high))
     solid((-0.10, 0.14), (0.95, 1.22), (0, 0.9))
     solid((0, long), (-deep, OUT + 0.38), (high, high + 5.1))
+    # A lantern under the beam, where the hide is cut.
+    k.lamp(w.on(2.05, high - 0.24, 0.34), 0.17, 7.5, 1.5)
     # Inside: two poles of hides, a rack, and a table with a hide that is being cut.
     k.pole_of_hides(w.on(0.45, 2.58, -0.36), 5.0, 6, (BUFF * 1.25, TANNED * 1.7, BUFF, RUST * 1.6, OLD * 1.5), (1.0, 1.75), 0.38)
     k.pole_of_hides(w.on(0.5, 2.62, -1.25), 5.4, 7, BROWNS, (0.95, 1.55), 0.40)
@@ -186,10 +189,10 @@ def workroom(k, b):
 def firebreak(k, b, top=12.4, seed=7, patch=((0.80, 0.30, 0.38, 0.12), (0.15, 0.62, 0.30, 0.07)), black=1.0):
     """A wall as thick as a room, that stopped the fire of F.157. It stands out before the houses on either side."""
     w, long, deep = b.w, b.long, b.deep
-    k.burnt(w, long, top, DEEP, seed, patch, step=0.26, black=black)
+    k.burnt(w, long, top, DEEP, seed, patch, step=0.36, black=black)
     for name, (f, n) in sides(w, long, deep).items():
         if name != "back":
-            k.burnt(f, n, top, DEEP, seed + 3 + (name == "right"), ((0.90 if name == "left" else 0.10, 0.44, 0.10, 0.10), (0.70 if name == "left" else 0.35, 0.72, 0.12, 0.07)), step=0.42, black=black)
+            k.burnt(f, n, top, DEEP, seed + 3 + (name == "right"), ((0.90 if name == "left" else 0.10, 0.44, 0.10, 0.10), (0.70 if name == "left" else 0.35, 0.72, 0.12, 0.07)), step=0.70, black=black)
         else:
             with k.remote():
                 k.panel(f, n, top, (), WALLING * 0.6, m=k.rubble, z=0.0, foot=DEEP)
@@ -202,16 +205,19 @@ def firebreak(k, b, top=12.4, seed=7, patch=((0.80, 0.30, 0.38, 0.12), (0.15, 0.
             a, c = (0.52, 0.30) if (n + side) % 2 else (0.30, 0.52)
             tone = STONE * k.r.uniform(0.34, 0.50) if k.r.random() < 0.25 else vec(0.13, 0.118, 0.108) * k.r.uniform(0.8, 1.7)
             x = (-0.03, a) if side == 0 else (long - a, long + 0.03)
-            if y < 6.5:
+            if y < 3.4:
                 k.block(w, x, (y, y + h - 0.012), (-c, 0.035), tone, 0.022, worn=0.35, skip="b")
             else:
                 k.plain(k.stone, w, x, (y, y + h - 0.012), (-c, 0.035), tone, skip="bud")
         y += h
         n += 1
-    # A coping of flat stones.
-    for a, c in zip(np.linspace(-0.12, long + 0.12, 4), np.linspace(-0.12, long + 0.12, 4)[1:]):
-        k.block(w, (a, c - 0.01), (top, top + 0.17), (-deep - 0.10, 0.10), STONE * 0.36, 0.02, skip="d")
-    k.plain(k.curb, w, (-0.09, long + 0.09), (top - 0.01, top + 0.14), (-deep - 0.06, 0.06), STONE * 0.34)
+    # Its crown: three courses, each farther out than the one below, a necking, and the pots of the flues in it.
+    y = top
+    for out, high, tone in ((0.07, 0.20, 0.13), (0.16, 0.20, 0.15), (0.25, 0.24, 0.19), (0.10, 0.34, 0.14), (0.19, 0.16, 0.22)):
+        k.plain(k.curb, w, (-out, long + out), (y, y + high), (-deep - out, out), STONE * tone, skip="")
+        y += high
+    for j in range(3):
+        k.lathe(k.tile, w.on(long / 2, y, -deep * (0.18 + 0.32 * j)), [(0.21, 0.0), (0.16, 0.55), (0.20, 0.62), (0.20, 0.72), (0.13, 0.72), (0.13, 0.2)], 8)
     solid_house(k, w, long, deep, top)
     lantern(k, w, long * 0.5, 3.5, 0.95)
 
@@ -370,6 +376,7 @@ def N1(k, b):
     oriel(k, b, 3.35, (2.7,), 1.55, OCHRED)
     shallow(k, b, (("planks", 0.35), ("frame", 2.7), ("hides", 3.6), ("trestle", 6.5), ("heap", 9.45)))
     lantern(k, b.w, 1.2, 3.0, 1.45, strong=0.8)
+    lantern(k, b.w, 6.2, 2.95, 1.05, strong=0.8)
 
 
 def N2(k, b):
@@ -406,7 +413,8 @@ def shed(k, b):
     for x in (0.15, 3.0, 6.0, long - 0.15):
         with k.on(x, 0):
             k.block(w, (x - 0.22, x + 0.22), (-0.6, 0.14), (-0.22, 0.22), STONE * 0.55, 0.03, worn=0.4, skip="d")
-        k.beam(w.at(x, 0.08, 0), w.at(x, high, 0), 0.26, 0.26, POST, up=w.z, chip=0.03, cut=1.2)
+        with k.heavy():
+            k.beam(w.at(x, 0.08, 0), w.at(x, high, 0), 0.26, 0.26, POST, up=w.z, chip=0.03)
         k.solid(w, (x - 0.15, x + 0.15), (-0.15, 0.15), (-0.6, high))
         k.beam(w.at(x, high + 1.3, -deep), w.at(x, high - 0.05, 0.6), 0.15, 0.18, POST, chip=0.015)
         k.beam(w.at(x, high + 0.02, -deep), w.at(x, high + 0.02, 0.1), 0.2, 0.22, POST, chip=0.02)
@@ -416,6 +424,7 @@ def shed(k, b):
     k.rafters(roof, (-0.95, high + 0.0), (deep + 0.1, high + 1.55), (-0.1, long + 0.1), POST, step=0.7, inner=4.6)
     k.solid(w, (0, long), (-deep, -deep + 0.4), (DEEP, high + 1.4))
     k.solid(w, (-0.3, long + 0.3), (-deep, 0.9), (high, high + 0.6))
+    k.lamp(w.on(3.55, high - 0.10, 0.42), 0.17, 7.5, 1.5)
     k.pole_of_hides(w.on(0.3, 2.75, -0.35), 2.5, 4, PALE, (0.95, 1.5), 0.42)
     k.pole_of_hides(w.on(6.1, 2.75, -0.35), 2.6, 4, BROWNS, (0.95, 1.5), 0.42)
     with k.on(2.0, -1.2):
@@ -495,8 +504,8 @@ def over_the_gate(k, w, a, c):
             if 0 < x + way * 0.7 < long:
                 k.knee(g.at(x + 0.05 * way, y + 1.75, out - 0.12), g.at(x + 0.62 * way, y + 2.36, out - 0.12), POST, 0.12, 0.14, bow=0.08)
     k.beam(g.at(0, y + 1.12, out - 0.12), g.at(long, y + 1.12, out - 0.12), 0.11, 0.12, POST, chip=0.012)
-    for x in np.arange(0.3, long - 0.2, 0.2):
-        k.beam(g.at(x, y + 0.1, out - 0.12), g.at(x, y + 1.08, out - 0.12), 0.05, 0.045, POST * 0.9, up=w.z, chip=0)
+    for x in np.arange(0.3, long - 0.2, 0.22):
+        k.slab(g.at(x, y + 0.1, out - 0.12), g.at(x, y + 1.08, out - 0.12), 0.05, 0.045, POST * 0.9, up=-w.z, ends=(False, False))
     k.pole_of_hides(g.on(5.6, y + 2.2, 0.2), 2.8, 4, BROWNS, (0.85, 1.25), 0.42)
     top = y + 2.5
     k.tint(k.core, BLACK * 0.6, 0.03)

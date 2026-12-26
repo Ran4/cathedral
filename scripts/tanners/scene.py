@@ -24,6 +24,11 @@ def second(t, d):
     return BEND + SECOND * t + EAST * d
 
 
+def reach(name):
+    """From how far to how far a mesh is drawn, by its name."""
+    return (70, 1e9) if name.startswith("~") else (0, 55) if name in ("ware", "small") else (0, 70)
+
+
 VIEWS = {
     # As in the picture of the lore: into the lane from the crossing, with the bend at its end.
     "lore": eye(first(12.4, 0.6), first(50, -0.2), 4.0, 55),
@@ -34,6 +39,8 @@ VIEWS = {
     "back": eye(second(30.0, -0.5), second(-6, 0.0), 5.0, 62),
     "return": eye(first(50.0, 0.2), first(10, 0.4), 5.0, 62),
     "yard": eye((-320.0, -219.0), (-300.0, -220.0), 6.0, 66),
+    # From here on the plain form is drawn.
+    "afar": eye((-222.0, -150.0), (-286.0, -211.0), -13.0, 38, 25.0),
     "above": eye(first(8.0, 6.0), first(55, 0), -20.0, 60, 19.0),
 }
 # Three tanners and a scavenger have their places here. The others are on their way.

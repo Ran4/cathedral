@@ -241,11 +241,14 @@ if not OPT["today"]:
             p = a["p"].astype(float) + by
             if CLIMBS:
                 p[:, 1] += a["h"]
-            o = mesh(f"{n} {name}", p, a["n"], a["uv"], a["c"], a["i"], own[name])
-            if name in NEAR:
+            o = mesh(f"{n} {name}", p, a["n"], a["uv"], a["c"], a["i"], own[name.lstrip("~")])
+            if OPT["site"]:
+                # One form near by, and another from afar.
+                BY_REACH.append((o, h.place, site.reach(name)))
+            elif name in NEAR:
                 BY_REACH.append((o, h.place, NEAR[name]))
             # The game throws shadows from the plain form alone.
-            o.visible_shadow = name in ("core", "plaster", "rubble", "tile")
+            o.visible_shadow = name.lstrip("~") in ("core", "plaster", "rubble", "tile")
 
 
 # What the city itself hangs on the halls: the leaves of the doors, and the map of the roads.
@@ -453,7 +456,7 @@ for name in NAMES:
     (x, z), yaw, pitch, angle, high = VIEWS[name]
     y = float(street(x, z)) + high
     for o, place_, (low, far) in BY_REACH:
-        o.hide_render = OPT["plain"] != (o.name.endswith("veil")) if OPT["plain"] else not low <= np.hypot(*(place_ - (x, z))) < far
+        o.hide_render = (low == 0 if OPT["site"] else not o.name.endswith("veil")) if OPT["plain"] else not low <= np.hypot(*(place_ - (x, z))) < far
     a, b = radians(yaw), radians(pitch)
     gaze = (-sin(a) * cos(b), sin(b), -cos(a) * cos(b))
     cam = bpy.data.cameras.new(name)
