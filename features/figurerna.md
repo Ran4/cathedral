@@ -92,6 +92,30 @@ kroppen var stela delar i leder, och händerna var klossar.
 - **Sakerna ligger på handen.** Hammare, kniv, nyckel, flaska, börs, rep och sill gick rakt igenom den. Säckarna hänger i en
   sänkt arm, som hinken. Räcks en säck fram går den fortfarande igenom handen.
 
+## Händerna vid arbetet
+
+De som har en plats i verkstäderna och hallarna (`round/at_work.rs`, `folket_arbetar.md`) har händerna där, när kameran är
+inom 40 m. Koden är `body/at_work.rs`.
+
+- **Tre rörelser:** järnet i elden med båda händerna på stången, arbete vid bordet med skärjärn eller sax, och händer som
+  stryker över tyget. Rundan säger vem som gör vad och hur långt fram bordet är. `cloth_of` säger var på bordet tyget
+  ligger för var och en i hallarna, mätt på modellen.
+- **Platta händer** (`holding` i `hand.py`) ligger på tyget och glaset. Provet mäter det nät som ritas, inte en konstant.
+- **Blicken** är på arbetet. Den som blir tilltalad tittar upp först, och sedan släpper händerna.
+- **Den som går därifrån** har armarna med sig. De räknas från platsen bara medan kroppen är vänd mot den.
+- **Verktyget styr händerna.** Dess rörelse räknas först, och armarna räknas ut från det. Därför glider aldrig en hand på
+  skaftet. Når någon inte fram lutar hen sig längre, så lärlingen på tolv och den längsta smeden klarar samma bord.
+- **Verktygen är inga föremål** och har ingen skugga. De ligger kvar på bordet eller i glöden när någon talar med den som
+  arbetar. Det man annars bär är undanlagt så länge.
+- **Den som väntar** har händerna i varandra, framför sig eller bakom ryggen, och inte tummarna i bältet.
+- **En sluten hand** (`gripping` i `hand.py`) håller om skaften. Samma hand bär kniven och hammaren, med tummen uppåt
+  (`body/fists.rs`). Handflatan var öppen nedtill i alla händer med böjda fingrar. Den är stängd nu.
+- Spak: `CATHEDRAL_NO_WORK_POSES=1`.
+- Kvar: spaden, hammaren vid städet och Rohese Sparrs pensel.
+
+Förhandsbilder ritas mot platsens riktiga nät med
+`~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/arbete.py`.
+
 ## Till bords i The Hungry Ox
 
 - **Handflatorna ligger nedåt på bordet.** Förut var de vända uppåt och svävade ett par centimeter över det. Armbågarna går

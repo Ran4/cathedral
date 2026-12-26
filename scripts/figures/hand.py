@@ -71,6 +71,18 @@ BUSY = {
         deep=1.46,
         back=-1.2,
     ),
+    # Shut round a shaft that lies across the palm, 24 mm thick. The game wants to know where the
+    # middle of it is: `body::at_work::SHAFT`.
+    "gripping": dict(
+        fingers=(
+            (27.5, -86, 72, 8.8, 0.6, (68, 68, 46)),
+            (9.5, -90, 80, 9.1, 0.2, (78, 71, 51)),
+            (-9.0, -87, 75, 8.6, -0.4, (71, 70, 48)),
+            (-26.0, -79, 59, 7.6, -1.2, (52, 55, 46)),
+        ),
+        thumb=((22, -38, 7), 66, 10.6, (6, 26, 30), (7, -64, 55), (-0.1, -0.45, -0.9)),
+        ball=11,
+    ),
 }
 
 
@@ -154,6 +166,8 @@ def hand(detail, male=True, doing=None):
     y = np.array([20, 12, 2, -14, -32, -50, -66, -80, -92, -100, -103]) if near else np.array([20, 0, -45, -88, -103])
     half = HALF(y)
     deep = curve([20, 12, 0, -14, -32, -50, -66, -80, -92, -100, -103], [3, 17, 20, 20, 18.5, 16.5, 15, 13.5, 12, 9, 3])(y) * shape.get("deep", 1.0)
+    if doing:  # bent fingers no longer hide the end of the palm, so it is closed
+        half[-1], deep[-1] = 0.3, 0.3
     a = np.linspace(0, 2 * np.pi, (12 if near else 8) + 1)
     P = []
     for h, b, d in zip(y, half, deep):
