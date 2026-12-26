@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Hästen, oxarna, duvorna och vagnen finns i develop (42) och är sedda i spelet. Kvar: fartmätning.
+Status: 2026-12-26 · Klar. I develop sedan bygge 42 och sedd i spelet. Ingår i mätningarna av hela byggen (42–47).
 
 # Djuren ska se ut som djur
 

@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Hallarna är byggda i bygge 47 (`s47c`) och sedda i spelet i båda städerna. Bild godkände allt utom en springa under golvets kant i hall 3. Den är tätad på `vertical/t10-drapers` och lämnad till 47, inte byggd än. Torkloftet blir ett eget steg senare. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-26 · Hallarna finns i develop (47), sedda i spelet i båda städerna och godkända. Folk går genom dem när gångvägarna har räknats om (48). Kvar: torkloftet, som blir ett eget steg, och samma fläck i fack efter fack i putsen. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 

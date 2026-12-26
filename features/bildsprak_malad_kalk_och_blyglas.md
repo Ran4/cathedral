@@ -1,4 +1,4 @@
-Status: Köad 2026-12-19. Bildvalet är klart. M0–M3 återstår att integrera i spelet. Kod och tester nedan är ett fristående förslag mot `6f7ed5a` på `develop`.
+Status: 2026-12-26 · **Finns i spelet sedan 2026-12-20** (`df0dfb0`, `src/art_style.rs`): Ö växlar mellan Original, Målad kalk och Blyglas. Kvar: checklistan sist i filen är inte avprickad. Texten nedan är förslaget som det såg ut före inkopplingen.
 
 # Ö växlar mellan Original, Målad kalk och Blyglas
 

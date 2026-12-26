@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Uppmätt i natt, och orsaken till den största delen är visad i bygge 44: de egna materialen på gator, väggar och tak. De två första rättningarna finns i develop sedan 45 och är mätta.
+Status: 2026-12-26 · **Målet är nått på en ledig dator, i bygge 47:** ingen mätt plats ligger mer än 0,5 ms över 38. Kvar: samma mätning med en webbläsare igång, och starten.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 
@@ -63,6 +63,24 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
 
 Med en webbläsare på grafikkortet. Jämför bara tal inom samma jobb. Långhuset är snabbare än i 38. The Cut har 1,6 ms kvar och
 Wickmarket 2,3. Att bygga spelet utan mellanfiler ger ingen fart, det är prövat.
+
+## Läget 2026-12-26 04:10, bygge 47, mätt i samma jobb
+
+Hela bildrutan med 1 000 extra invånare, ingen webbläsare på grafikkortet. Median av de lugna sekunderna, ms:
+
+| Plats | 38 | 46 | 47 |
+|---|---|---|---|
+| Wickmarket | 10,2 | 9,1 | 9,2 |
+| Wickmarket i regn | 10,6 | 8,9 | 9,2 |
+| The Cut | 9,0 | 8,6 | 8,9 |
+| Långhuset | 10,7 | 9,9 | 9,5 |
+
+I natt bestämde processorn farten. **Grafikkortets egen tid** på Wickmarket i regn, som störs mycket mindre: 38 2,98, 46 3,96 och 47 3,35 ms.
+Regeln för hus på långt håll står för 0,57 av det. Hörnen där gick från 18,0 till 12,6 miljoner, mot 14,3 i 38.
+
+* **Skillnader på 0,2 ms går inte att se i bildrutans tal.** Korta stötar tog omkring 15 % av tiden, orsaken är okänd.
+* **Skuggpassen mäts inte för sig än.** Gator bygger det, så att två varv räcker.
+* **Inte mätt:** samma sak på dagen med en webbläsare, som delar grafikkortet. Där låg 46 2,3 ms över 38 på Wickmarket.
 
 ## Klart när
 
