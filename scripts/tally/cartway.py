@@ -191,15 +191,15 @@ def beef(k, f, size):
 
 def tuns(k, f, r):
     """Two casks with a sail over them, so that nobody has to ask."""
-    for z in (-0.36, 0.37):
-        k.barrel(f.on(r.uniform(-0.03, 0.03), 0, z), 0.34, 0.92, OLD * 0.42, n=12, solid=False)
-    n, rows = 18, [(0.0, 0.985), (0.62, 0.975), (0.97, 0.93), (1.06, 0.70), (1.14, 0.44)]
-    edge = lambda t, share: np.array((0.40 * np.sign(cos(t)) * abs(cos(t)) ** 0.62, 0.76 * np.sign(sin(t)) * abs(sin(t)) ** 0.62)) * share
+    for z in (-0.335, 0.335):
+        k.barrel(f.on(r.uniform(-0.02, 0.02), 0, z), 0.30, 0.92, OLD * 0.42, n=12, solid=False)
+    n, rows = 20, [(0.0, 0.985), (0.62, 0.975), (0.97, 0.94), (1.08, 0.70), (1.14, 0.44)]
+    edge = lambda t, share: np.array((0.42 * np.sign(cos(t)) * abs(cos(t)) ** 0.50, 0.77 * np.sign(sin(t)) * abs(sin(t)) ** 0.50)) * share
     waves = r.uniform(0, 6, 2)
 
     def point(i, j):
         t, (share, y) = 2 * pi * i / n, rows[j]
-        fold = 0.045 * sin(5 * t + waves[0]) * (j >= 3) * (j - 2)
+        fold = 0.030 * sin(5 * t + waves[0]) * (j >= 3) * (j - 2)
         x, z = edge(t, share + fold)
         low = 0.10 * sin(3 * t + waves[1]) * (j == 4) + 0.02 * sin(7 * t) * (j == 1)
         return f.at(x, y + low, z)
@@ -211,9 +211,11 @@ def tuns(k, f, r):
             at = [point(*e) for e in q]
             t = 2 * pi * (i + 0.5) / n
             way = f.way(cos(t), 1.6 if j < 2 else 0.15, sin(t))
-            for face in (1, -1) if j == 3 else (1,):
-                k.cloth.brush, k.cloth.shift = SAIL / yard.CANVAS * (1.0 if face > 0 else 0.45), np.zeros(2)
-                k.cloth.face([e + way * 0.002 * face for e in at], way * face, [(0.32 * a, 0.45 * b) for a, b in q], tones=[0.86 + 0.16 * sin(5 * 2 * pi * a / n + waves[0]) * (b >= 2) for a, b in q])
+            # Both sides are cut along the same line, or the dark one would come out through the other.
+            for part in ((0, 1, 2), (0, 2, 3)) if len(q) == 4 else ((0, 1, 2),):
+                for face in (1, -1) if j == 3 else (1,):
+                    k.cloth.brush, k.cloth.shift = SAIL / yard.CANVAS * (1.0 if face > 0 else 0.45), np.zeros(2)
+                    k.cloth.face([at[e] + way * 0.004 * face for e in part], way * face, [(0.32 * q[e][0], 0.45 * q[e][1]) for e in part], tones=[0.86 + 0.16 * sin(5 * 2 * pi * q[e][0] / n + waves[0]) * (q[e][1] >= 2) for e in part])
     # A rope round both.
     ring = [f.at(*(lambda e: (e[0], 0.62, e[1]))(edge(2 * pi * i / n, 1.12))) for i in range(n + 1)]
     for a, b in zip(ring, ring[1:]):
@@ -327,9 +329,9 @@ def basket(k, g, wide, high, base=0.72, tone=None):
     rows = max(3, round(high / 0.075))
     at = lambda i: wide * (base + (1 - base) * i / rows)
     for i in range(rows):
-        k.tint(k.sack, tone * (1.03 if i % 2 else 0.88), 0.08)
+        k.tint(k.sack, tone * (1.0 if i % 2 else 0.95), 0.05)
         y0, y1 = high * i / rows, high * (i + 1) / rows
-        k.lathe(k.sack, g, [(at(i) - 0.004, y0), (at(i + 0.5) + 0.010, (y0 + y1) / 2), (at(i + 1) - 0.004, y1)], n=9)
+        k.lathe(k.sack, g, [(at(i) - 0.001, y0), (at(i + 0.5) + 0.005, (y0 + y1) / 2), (at(i + 1) - 0.001, y1)], n=9)
     k.tint(k.sack, tone * 1.15, 0.05)
     k.lathe(k.sack, g, [(wide - 0.004, high - 0.012), (wide + 0.016, high), (wide - 0.012, high + 0.012)], n=9)
     k.tint(k.sack, tone * 0.45, 0.05)

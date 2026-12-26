@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Gränden på muren är skriven och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (873). Gren: `vertical/t10-sodra-gardar`, ovanpå bygge 49 (`05d41e3`), till bygge 50. **Maren's Slip** (`reed_route`) är skriven på samma gren.
+Status: 2026-12-26 · **Gränden på muren** och **Maren's Slip** går till bygge 50 (`d8c0d70`, bild har sagt ja till formen). **Gården bakom tullmagasinet** och **River Cartway** är skrivna och räknade på `vertical/t10-sodra-2`, inte byggda.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där
@@ -57,7 +57,7 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 
 | | Platt | Klättrande | En östergata (46) |
 |---|---|---|---|
-| Trianglar nära | 16 176 | 18 804 | 51 523–59 094 |
+| Trianglar nära | 17 026 | 19 654 | 51 523–59 094 |
 | Trianglar på håll, från 90 m | 654 | 1 100 | 3 479–4 165 |
 | Mätt kostnad | inte mätt | inte mätt | 0,16–0,19 ms |
 
@@ -99,7 +99,7 @@ hör till muren.
 
 | Hus | Vem | Vad |
 |---|---|---|
-| `omb_f0128`, en våning | Averil Skell, 52, röker ål och lånar ut pengar | **Ett rökloft:** sotiga bräder, en öppen lucka med ålar på stänger och spjälor överst där röken går ut. Tre ställ med ål på väggen |
+| `omb_f0128`, en våning | Averil Skell, 52, röker ål och lånar ut pengar | **Ett rökloft:** sotiga bräder, en öppen lucka med ålar på stänger och spjälor överst där röken går ut. Tre ställ med ål på väggen. De var först för orange och såg ut som morötter; sedan bilds svar (916) är de mörkbruna med blank rygg, och några hänger snett |
 | `omb_f0369`, två våningar | Gile Tarn, 63, garvare med trasig höft | **Ett torkloft:** höga bräder på tappar från stolpe till stolpe, några rader öppna, och hudar på tork bakom. Två hudar är uppspända i ramar på väggen. Nedanför en bänk, där Old Nan sitter med honom på kvällen, och ett barkfat |
 | `omb_f0167`, en våning | Warin Underbridge, 27, kör åt andra och vill ha en egen kärra | **Kärran som inte är färdig:** ett hjul i lyftbommen, ett mot väggen, och flaket på ända bredvid |
 | `omb_f0129`, tre våningar | Ingen. Handel | **Båtsmännens stänger** i repöglor under första våningen, med järn på fötterna, en bod och rep i bommen |
@@ -114,7 +114,7 @@ hör till muren.
 
 | | Platt | Klättrande |
 |---|---|---|
-| Trianglar nära | 13 944 | 13 944 |
+| Trianglar nära | 15 046 | 15 046 |
 | Trianglar på håll, från 90 m | 466 | 466 |
 | Mätt kostnad | inte mätt | inte mätt |
 
@@ -159,8 +159,8 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 
 | | Gården, båda städerna | River Cartway, båda städerna |
 |---|---|---|
-| Trianglar nära | TRI_YARD | TRI_CART |
-| Trianglar på håll, från 90 m | FAR_YARD | FAR_CART |
+| Trianglar nära | 12 927 | 31 885 |
+| Trianglar på håll, från 90 m | 264 | 1 305 |
 | Mätt kostnad | inte mätt | inte mätt |
 
 **Formerna** ligger i `scripts/tally/cartway.py`. Inga nya materialsorter.
