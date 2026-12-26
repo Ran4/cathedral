@@ -1143,7 +1143,7 @@ def paving(k):
                 corners = np.array([(cuts[i], low), (ends[j], low), (ends[j], high), (cuts[i], high)])
                 at = out(corners - (shift, 0))
                 loose = min(edge[i:j + 1]) < 0.7
-                over = 0.034 if loose else 0.042
+                over = 0.042 if loose else 0.050
                 m = k.dry if roofed[i] else k.flags
                 m.brush, m.shift = np.array((1.0, 1.0, 1.02)) * (0.9 if loose else 1.0), np.zeros(2)
                 tones = 1 + 0.16 * noise(np.stack([at[:, 0] * 0.5, at[:, 0] * 0, at[:, 1] * 0.5], 1), 63)
@@ -1194,7 +1194,7 @@ def gutter(k):
         m = k.dry if a[0] > mouth_.at(-3, 0, 0)[0] else k.flags
         u0, _, v0, v1 = DRY[r.integers(len(DRY))]
         m.brush, m.shift = np.array((0.62, 0.62, 0.62)) * r.uniform(0.75, 1.0), np.zeros(2)
-        m.face([vec(p[0], 0.028, p[1]) for p in (a - da * 0.17, b - db * 0.17, b + db * 0.17, a + da * 0.17)], UP, [(u0, v0), (u0 + 0.4, v0), (u0 + 0.4, v1), (u0, v1)])
+        m.face([vec(p[0], 0.036, p[1]) for p in (a - da * 0.17, b - db * 0.17, b + db * 0.17, a + da * 0.17)], UP, [(u0, v0), (u0 + 0.4, v0), (u0 + 0.4, v1), (u0, v1)])
         w0, w1 = (np.clip(w, 0, 1) * 0.115 for w in (wet[i], wet[i + 1]))
         if m is k.dry or max(w0, w1) < 0.02:
             continue
@@ -1202,7 +1202,7 @@ def gutter(k):
         m.brush = np.array((0.45, 0.47, 0.48))
         c = r.uniform(-0.03, 0.03, 2) + (0.99, 4.42)
         off = 0.03 * sin(1.7 * i), 0.03 * sin(1.7 * (i + 1))
-        m.face([vec(p[0], 0.036, p[1]) for p in (a + da * (off[0] - w0), b + db * (off[1] - w1), b + db * (off[1] + w1), a + da * (off[0] + w0 + 1e-3))], UP,
+        m.face([vec(p[0], 0.044, p[1]) for p in (a + da * (off[0] - w0), b + db * (off[1] - w1), b + db * (off[1] + w1), a + da * (off[0] + w0 + 1e-3))], UP,
                [(c[0] - 0.08, c[1] - 0.05), (c[0] + 0.08, c[1] - 0.05), (c[0] + 0.08, c[1] + 0.05), (c[0] - 0.08, c[1] + 0.05)])
 
 
@@ -1313,7 +1313,7 @@ def kiln(k):
         k.lathe(k.ember, e.on(x=r * cos(a), z=0.7 * r * sin(a)), [(0.15, 0.0), (0.10, 0.07), (0.0, 0.10)], 6)
     # These lie on the street, and that is not quite level.
     k.part((153.0, 94.0))
-    straw(k, (x0 + 0.5, x1 - 1.6), (z1 + 0.15, z1 + 1.1), 60, y=0.045, base=(1.2, 1.0, 0.62))
+    straw(k, (x0 + 0.5, x1 - 1.6), (z1 + 0.15, z1 + 1.1), 60, y=0.053, base=(1.2, 1.0, 0.62))
     k.part((155.5, 93.7))
     for i in range(13):
         row = 0 if i < 5 else 1 if i < 9 else 2 if i < 12 else 3
