@@ -1120,6 +1120,150 @@ fn water_for_a_cloth_hall_is_carried_into_it() {
     assert!(end.distance(street_before(&nav, place)) > ROUND_ARRIVE_RADIUS_M);
 }
 
+/// So many hours into a day, as the clock of the city has them.
+fn at_hour(hour: f64, weekday: Weekday) -> WorldTime {
+    let begun = |office: &&Office| office.start_fraction() * 24.0 <= hour;
+    let offices = [
+        Office::Kindling,
+        Office::Dayspring,
+        Office::HighWick,
+        Office::Waning,
+    ];
+    let office = *offices.iter().rev().find(begun).unwrap();
+    WorldTime {
+        fraction: hour / 24.0,
+        ..at_office(office, weekday)
+    }
+}
+
+/// Between the bells some are out, from one stop to the next. All of these are open ground, and
+/// there is time to walk to each.
+#[test]
+fn there_is_time_to_walk_from_one_stop_to_the_next() {
+    for (city, nav) in cities_with_rooms() {
+        let mut closest = f64::INFINITY;
+        for stops in outings::ways(nav.is_terraced()) {
+            let before = stops.iter().cycle().skip(stops.len() - 1);
+            for ((from, _), (to, minutes)) in before.zip(stops) {
+                assert!(nav.segment_walkable_exact(to.at, to.at), "{city} {to:?}");
+                let way = nav.connected_route(from.at, to.at, 0.0);
+                let way = way.unwrap_or_else(|| panic!("{city}: no way {from:?} {to:?}"));
+                // An hour of the clock takes 150 s.
+                let walk = way.length_m / WALK_SPEED_MPS / 150.0 * 60.0;
+                closest = closest.min(minutes - walk);
+                assert!(
+                    walk + 1.0 < *minutes,
+                    "{city}: {walk:.0} of {minutes} minutes from {from:?} to {to:?}"
+                );
+            }
+        }
+        println!("CITY_OUTINGS {city} closest={closest:.1}");
+    }
+}
+
+/// Nobody who goes out sells, keeps a well or has a place at a bench, and all of them are where
+/// the table says on every day but Bellday.
+#[test]
+fn whoever_goes_out_has_nothing_else_to_see_to() {
+    let (_, round) = the_cast(&nav());
+    let out: Vec<_> = Round::who_goes_out().collect();
+    let who: BTreeSet<&str> = out.iter().map(|(who, ..)| *who).collect();
+    assert_eq!((out.len(), who.len()), (30, 30));
+    for (who, post, _) in out {
+        let is = |id: &ActorId| id.as_str() == who;
+        assert!(
+            !round
+                .stalls
+                .iter()
+                .any(|s| s.vendor.as_ref().is_some_and(is))
+        );
+        assert!(
+            !round
+                .sources
+                .iter()
+                .any(|s| s.keeper.as_ref().is_some_and(is))
+        );
+        assert!(!round.counters.values().any(|counter| is(&counter.seller)));
+        assert!(at_work::PLACES.iter().all(|place| place.who != who));
+        for weekday in Weekday::ALL {
+            let leg = round_leg(&round.people[who], at_office(Office::Dayspring, weekday));
+            let there = leg.is_some_and(|leg| leg.label == post);
+            assert!(there || weekday == Weekday::Bellday, "{who} {weekday:?}");
+        }
+    }
+}
+
+/// They are out from half past eight until noon and from one until three, and not on a Bellday.
+/// Meanwhile they look for food where they did from their post.
+#[test]
+fn some_are_out_between_the_bells_and_nobody_at_noon() {
+    for (city, nav) in cities_with_rooms() {
+        let (mut world, round) = the_cast(&nav);
+        let who: Vec<&str> = Round::who_goes_out().map(|(who, ..)| who).collect();
+        for actor in world.characters.values_mut() {
+            actor.state.needs = Default::default();
+        }
+        let out = |world: &World, hour, weekday| {
+            let time = at_hour(hour, weekday);
+            let bound = who.iter().filter(|who| {
+                let id = ActorId::from_raw(**who);
+                let decision = decide(&round, world, &nav, &id, 0, time).0;
+                matches!(decision, Decision::Travel(at) if outings::is_stop(at))
+            });
+            bound.count()
+        };
+        for (hour, many) in [(8.4, 0), (11.0, 30), (12.5, 0), (14.0, 30), (15.5, 0)] {
+            assert_eq!(out(&world, hour, Weekday::Second), many, "{city} {hour}");
+        }
+        assert_eq!(out(&world, 11.0, Weekday::Bellday), 0, "{city}");
+
+        // One of them has come to the works, and stays there for a while.
+        let id = ActorId::from_raw("p0002");
+        let time = at_hour(9.0, Weekday::Second);
+        let stop = round.outing(&nav, &id, time).unwrap();
+        let place = round.own_place(&world, &nav, &id, stop).unwrap();
+        assert!(place.distance(stop) <= 5.0, "{city}");
+        world.characters.get_mut(&id).unwrap().state.position_m = place;
+        let decision = decide(&round, &world, &nav, &id, 0, time).0;
+        assert!(matches!(decision, Decision::Stay), "{city} {decision:?}");
+        let yard = nav.node_point(nav.place("Coswald's Yard").unwrap().node);
+        assert_eq!(round.food_from(&id, place, time), yard, "{city}");
+        let afternoon = at_hour(14.0, Weekday::Second);
+        assert_eq!(round.food_from(&id, place, afternoon), place, "{city}");
+    }
+}
+
+/// The next stop can wait until whoever talks with them has done.
+#[test]
+fn a_talk_keeps_whoever_is_out() {
+    let clock = clock_on(Office::Dayspring, 1);
+    let second = |hour: f64| (hour - 7.0) * 150.0;
+    let id = ActorId::from_raw("p0002");
+    let hold = warm(&id);
+    for (city, nav) in cities_with_rooms() {
+        let mut world = base_world();
+        let start = Vec3::new(197.125, WALK_Y, 75.125);
+        let trade = Some("general_labourer");
+        world.add_character(person("p0002", start, trade, Significance::Minor));
+        let mut round = Round::new();
+        round.seed(&mut world, &nav, second(10.2), &clock);
+        let stop = |hour| round.outing(&nav, &id, clock.at(second(hour)));
+        let (first, next) = (stop(10.3).unwrap(), stop(11.4).unwrap());
+        assert_ne!(first, next, "{city}: the talk goes on past the next stop");
+        let place = round.own_place(&world, &nav, &id, first).unwrap();
+        world.characters.get_mut(&id).unwrap().state.position_m = place;
+        for step in 0..350 {
+            // Nobody goes for food or water.
+            world.characters.get_mut(&id).unwrap().state.needs = Default::default();
+            let now = second(10.3) + f64::from(step) * 0.5;
+            tick(&mut round, &mut world, &nav, &clock, now, &player(), &hold);
+        }
+        let one = &world.characters[&id];
+        assert!(!one.is_walking(), "{city}");
+        assert!(!one.inbox().iter().any(|line| line == DUTY_PRESSURE));
+    }
+}
+
 /// It takes 23 s without the build cap. The everyday `cargo test --workspace` skips it, and
 /// the acceptance gate runs it as `cargo test --workspace -- --ignored slow::`.
 mod slow {

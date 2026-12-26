@@ -131,7 +131,7 @@ impl Round {
         if let Some(place) = self.fixed_place(world, nav, id, at, world.current_time) {
             return Some(place);
         }
-        if !self.stands_apart(nav, id, at) {
+        if !outings::is_stop(at) && !self.stands_apart(nav, id, at) {
             return None;
         }
         let near = self.people[id].leash_m.min(OWN_PLACE_M);
