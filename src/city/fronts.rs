@@ -9,9 +9,9 @@
 //! in the one that climbs.
 //!
 //! No way through the city is another than it was: whatever is lower than 2.6 m lies within a hand
-//! of the wall, or it is what the glaziers of Cinder Row have put out, which stops a body and
-//! stands in nobody's way (`tests.rs`). Their workshops are open, and the player can walk in
-//! (`works.rs`).
+//! of the wall, or it is what the glaziers of Cinder Row have put out, or those who live in the
+//! lane under the Cut in the city that climbs. That stops a body and stands in nobody's way
+//! (`tests.rs`). The workshops of the glaziers are open, and the player can walk in (`works.rs`).
 //!
 //! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
 //! row here, and `all` every street, to measure what each of them costs.
@@ -45,7 +45,7 @@ use std::{
 };
 
 /// A street whose houses carry fronts: what its meshes are called, its file in `assets/places`,
-/// and the list beside that, if it has open workshops or a lantern.
+/// and the list beside that, if it has open workshops, a lantern or things that stand on the ground.
 struct Street {
     name: &'static str,
     file: &'static str,
@@ -53,7 +53,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 6] = [
+static STREETS: [Street; 10] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -89,6 +89,30 @@ static STREETS: [Street; 6] = [
         file: "needle",
         pack: include_bytes!("../../assets/places/needle.bin"),
         told: include_str!("../../assets/places/needle.tsv"),
+    },
+    Street {
+        name: "the Cut down to the Shambles",
+        file: "cut_to_shambles",
+        pack: include_bytes!("../../assets/places/cut_to_shambles.bin"),
+        told: include_str!("../../assets/places/cut_to_shambles.tsv"),
+    },
+    Street {
+        name: "Crookneck Lane",
+        file: "crookneck",
+        pack: include_bytes!("../../assets/places/crookneck.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way past the bellfounders",
+        file: "bellfounder_spur",
+        pack: include_bytes!("../../assets/places/bellfounder_spur.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from Saint Maren's to the Bellstand",
+        file: "maren_to_bell",
+        pack: include_bytes!("../../assets/places/maren_to_bell.bin"),
+        told: "",
     },
 ];
 
@@ -285,6 +309,14 @@ pub(super) fn depth(id: &str, at: Vec2, [low, high]: [f32; 2]) -> f32 {
             if (from..=to).contains(&along) && foot < high && low < head {
                 depth = depth.max(far);
             }
+        }
+        if front.storeys.is_empty() {
+            // A house with one storey carries out its gable alone, from the foot of its roof.
+            let tents = front.tents.iter();
+            let feet = tents.map(|&[from, to, ridge, _, _, high, slope]| {
+                high - slope * (to - ridge).max(ridge - from)
+            });
+            eave = feet.fold(f32::MAX, f32::min);
         }
         for &[from, to, _, _, far, _, _] in &front.tents {
             if (from..=to).contains(&along) && high > eave {

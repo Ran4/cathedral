@@ -13,6 +13,7 @@ from math import cos, pi, sin, tan
 import numpy as np
 
 import far
+import yard
 from kit import UP, Arch, Side, unit, vec
 from square import OLD, chain
 
@@ -592,5 +593,7 @@ def put_out(k, f, what, r):
         panels(k, f, r, ((0.62, 1.62), (0.66, 1.18)), (cold, ("wine", "red", "wine", "amber")), on=0.13)
     elif what == "panel":
         panels(k, f, r, ((0.56, 1.25),), (warm,))
+    elif what == "bench":
+        yard.bench(k, f, r)
     else:
         raise KeyError(what)
