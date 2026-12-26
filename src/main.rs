@@ -298,14 +298,14 @@ fn for_this_run(
 /// wants to end. Fewer, busier threads finish a frame later on average and much
 /// more predictably, and predictability is what stutter is about.
 ///
-/// `CATHEDRAL_THREADS=<n>` overrides it; 0 restores Bevy's own default. The
+/// `CATHEDRAL_THREADS=<n>` overrides it; 0 leaves it at Bevy's own default. The
 /// measured curve is in `features/implemented/performance_improvements/`.
 ///
 /// The async-compute threads are another matter. They build the programs of the card, behind
 /// the opening picture, and have next to nothing to do in a frame. The first run of a new
 /// version has some ten seconds of work for them, a program at a time for each thread, and so
-/// there are as many of them as of the others. For measuring only, `CATHEDRAL_FOUR_BUILDERS=1`
-/// leaves them at the four that Bevy has.
+/// there are as many of them as Bevy gives the scheduler, whatever `CATHEDRAL_THREADS` says. For
+/// measuring only, `CATHEDRAL_FOUR_BUILDERS=1` leaves them at the four that Bevy has.
 fn thread_pools() -> TaskPoolPlugin {
     let asked = std::env::var("CATHEDRAL_THREADS")
         .ok()
@@ -365,7 +365,8 @@ mod tests {
             (4, None, false, [2, 2]),
             (1, None, false, [1, 1]),
         ] {
-            assert_eq!(threads(cores, asked, four), wanted, "{cores} {asked:?} {four}");
+            let found = threads(cores, asked, four);
+            assert_eq!(found, wanted, "{cores} {asked:?} {four}");
         }
     }
 

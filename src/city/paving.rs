@@ -16,7 +16,7 @@ use std::thread;
 
 /// The paving before the west doors, from the Gradine to the doorstep of the church, and
 /// beside that on to the corners of its front: X from and to, then Z.
-const FORECOURT: [[f32; 4]; 3] = [
+pub(super) const FORECOURT: [[f32; 4]; 3] = [
     [-50.0, 50.0, 84.4, 105.0],
     [-50.0, -42.9, 81.0, 84.4],
     [42.9, 50.0, 81.0, 84.4],

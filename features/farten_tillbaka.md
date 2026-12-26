@@ -47,7 +47,12 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
    **Hörnlayouten, klädernas bindning och tangenterna, i develop (46):** 0,17–0,25 ms tillsammans, mycket mindre än väntat.
    **Hörnen på håll, skrivet till 47:** Wickmarket ritar 853 000 fler trianglar per pass än i 38, nästan alla från nya platser bortom
    120 m. Därefter fönsterkarmar, luckor, räcken, korsvirke och mark på håll, som är lika i 38.
-5. **Starten.**
+5. **Starten, skriven till 50, inte mätt.** `[opening]` räknar först från den bildruta då staden redan är byggd. Hela väntan, kall, i den
+   klättrande staden: 38 8,1 s, 46 10,2 och 47 11,8. Så här fördelas de 11,8: marken 1,6 s innan fönstret finns, husen, gatstenen och
+   platserna 4,5, två långa bildrutor 2,7 och grafikkortets program 3,2. I 50 räknas marken på en egen tråd från första raden, gatstenen
+   samtidigt med husen, bildernas mindre kopior samtidigt med varandra, och tolv trådar i stället för fyra bygger programmen
+   (`CATHEDRAL_FOUR_BUILDERS=1` ger fyra). Raden `[start]` i loggen säger när varje steg blev klart.
+   **Kvar att pröva:** spelets egen kod byggs med `opt-level = 1`, och nästan hela byggtiden före bilden är sådan kod.
 6. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
 
 **Tills orsaken är känd: inga nya materialsorter.** En ny plats använder dem som finns.
