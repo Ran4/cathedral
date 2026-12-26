@@ -19,22 +19,22 @@ staden ger samma filer igen, i en kopia. Skriptet för den klättrande staden s�
 
 | | Platt | Klättrande |
 |---|---|---|
-| Noder i nätet | 10 169 → 10 232 | 14 369 → 14 459 |
+| Noder i nätet | 10 169 → 10 232 | 14 369 → 14 484 |
 | **Nummer som får en annan plats** | **73** (utan regeln omkring 9 800) | samma 73 |
 | Nummer som koden, proven, hemmen, platserna eller skydden använder | 0 | 0 |
 | Hem med ny dörr, av 413, och hus med ny dörr, av 1 101 | 0 | 0 |
 | Platser som flyttar, av 70 | 0 | 0 |
 | Stånd och diskar, folks startpunkter och poster i koden som blir stängda | 0 | 0 |
 | Vagnarnas spår som blir stängda, av 11 | 0 | 0 |
-| Invånarnas platser | 9 154 → 9 105 | 7 281 → 7 224 |
+| Invånarnas platser | 9 154 → 9 105 | 7 281 → 7 214 |
 | Väntplatser under tak | 159, alla kvar | 136, alla kvar |
-| Vägar mellan de 70 platserna som ändras mer än 1 m, av 2 415 | 215 | 348 |
-| Störst åt vardera hållet | Tenter Cistern till The masons' lodge 632 → 125 m, genom hallarna. 2 m längre | 7 m kortare, 44 m längre (Lodge Well till Coswald's Yard) |
+| Vägar mellan de 70 platserna som ändras mer än 1 m, av 2 415 | 215 | 245 |
+| Störst åt vardera hållet | Tenter Cistern till The masons' lodge 632 → 125 m, genom hallarna. 2 m längre | 7 m kortare, 5 m längre |
 
 **`homes.json`, `places.json` och `shelters.json` är oförändrade,** så varken numren i proven eller tabellerna behövde skrivas om.
 
-**Vägarna längs hallarnas gångar,** av 33 740 från hem och platser till de 70 platserna: hall 1 har 43 i den platta staden och 550 i den klättrande, hall 3
-295 och 460, hall 5 635 och 14, hall 6 10 och 16. Genom kyrkan, tornet och krogen går ingen.
+**Vägarna längs hallarnas gångar,** av 33 740 från hem och platser till de 70 platserna: hall 1 har 43 i den platta staden och 432 i den klättrande, hall 3
+295 och 74, hall 5 635 och 0, hall 6 10 och 36. Genom kyrkan, tornet och krogen går ingen.
 
 **Ett hus har ingen dörr som går upp längre:** `omb_f0145` på Cinder Row. Ingen bor där, och invånarnas platser framför det är borta.
 
@@ -48,6 +48,9 @@ staden ger samma filer igen, i en kopia. Skriptet för den klättrande staden s�
 * **Dörrarna hänger kvar.** Ett hus behåller sin dörr på samma vägg så länge den går att nå, även när mark öppnas vid en annan.
 * **Gatorna håller sig utanför husen.** De läggs på en yta där alla hus är hela, även de som har fått rum. Annars drogs en gata
   ur planen in genom kyrkogårdens grind och ut igen.
+* **Vägar över öppen mark står kvar** (`KEPT` i `bake_terrace_navigation.py`). Skriptet för den klättrande staden lägger bara till en länk där vägen runt är mer än en och
+  en halv gång så lång, plus 30 m. När hallarna öppnades blev vägen runt precis så kort, och den första bakningen lade inte igen tre vägar, den värsta över Coswald's
+  Yard: 53 m blev 93, för 23 personer. Bara provet av den längsta omvägen blev rött, och det av ett annat skäl.
 * **Väntplatser under tak står kvar** så länge man kan stå där, för reglerna i Bellfoot räknar dem med nummer.
 * **Vägar genom det som öppnats** står i tabellen `WAYS` i `bake_navigation.py`. Bakningen lägger annars bara noder längs planens
   gator, så en öppnad gång blir gångbar men ingen går där. En väg som något stänger lämnas ute och skrivs i loggen. **Efter
@@ -259,7 +262,7 @@ först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gäst
 
 **6. Efterräkning och tal:**
 
-* jämförelserna under "Vad som ändrades" igen
+* jämförelserna under "Vad som ändrades" igen, och `tappade2.py` i båda städerna: ingen dörr får ha längre till en annan om marken däremellan är öppen
 * de två avtrycken i `navigation_the_saves_of_both_cities_still_load` och det ena i
   `a_save_of_the_level_city_has_the_number_of_its_streets_and_names_no_city`. `avtryck.py` räknar ut dem ur filerna, se sist
 * antalen i `THE_CROWD_KNOB.md`, och i proven: platser med eget hus och hur många som är längre bort än 20 m (7 065 och 26), hus med dörr som går upp

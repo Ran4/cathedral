@@ -79,6 +79,19 @@ AGAIN_M = 12.0
 # A new link is worth it where the way without it is more than half as long again, and
 # thirty metres on top. Over a stair it is worth it for five metres.
 TIMES, SLACK_M, STAIR_SLACK_M = 1.5, 30.0, 5.0
+# Over open ground that people walked before, and where the way round is now just short enough
+# for that rule, since the cloth halls were opened. The ends are nodes of the level city, and any
+# other point becomes a node.
+KEPT = [
+    # Over the west of Coswald's Yard, up from the lane, and from there through the workshop.
+    ((201.875, 144.875), (213.475, 115.875), (217.09558824, 104.33088235)),
+    ((213.475, 115.875), (192.125, 114.125)),
+    # To the lane behind it, where nobody passes.
+    ((179.875, 131.125), (183.625, 109.625)),
+    # On either side of the third cloth hall and the fourth, behind the street.
+    ((84.875, 243.625), (68.27884615, 227.50961538)),
+    ((142.375, 221.375), (129.76136364, 197.57954545)),
+]
 LANE_M = 4.0
 # One of so many nodes nearest as the crow flies must be this near over the ground, wherever
 # somebody can stand. NavData::street_connector tries twice as many and may walk 30 m.
@@ -573,6 +586,18 @@ def mend(doc, graph, pinned, steps, surface):
             key = (min(p, q), max(p, q), stair)
             pairs[key] = min(run + CELL, pairs.get(key, math.inf))
     count = runs = 0
+    node = {tuple(p): n for n, p in enumerate(doc["nodes"])}
+    for points in KEPT:
+        for point in points:
+            if point not in node:
+                node[point] = len(graph.nodes)
+                graph.nodes.append(point)
+        for ends in zip(points, points[1:]):
+            p, q = (node[end] for end in ends)
+            way = shortest(surface, graph.nodes[p], graph.nodes[q], math.dist(*ends) * 1.2 + 1)
+            assert way, f"something shuts the way {ends}"
+            now.add(p, q, length(way))
+            graph.lay(p, q, way)
     for run, p, q, stair in sorted((run, linked[p], linked[q], stair) for (p, q, stair), run in pairs.items()):
         limit = run + STAIR_SLACK_M if stair else TIMES * run + SLACK_M
         if now.between(p, q, limit) <= limit:
