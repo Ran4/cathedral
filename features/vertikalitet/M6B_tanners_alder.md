@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Eel Bridge och Alder Moorings finns i develop (43) och är sedda i spelet. Tanners' Slip är kartlagd på `vertical/t10-tanners`, och förhandsbilden görs nu.
+Status: 2026-12-26 · Eel Bridge och Alder Moorings finns i develop (43) och är sedda i spelet. Tanners' Slip är godkänd som förhandsbild och skriven i Rust på `vertical/t10-tanners`, inte byggd.
 
 # M6B · Eel Bridge, Alder Moorings och Tanners' Slip
 
@@ -61,7 +61,7 @@ Specen skrevs 2026-12-19, före terrasserna. Den här delen är ny 2026-12-24.
 ## Tanners' Slip
 
 Ny del 2026-12-26. Den ersätter planen från 2026-12-19, som räknade med väggar som inte finns: gränden går över ett tomt
-fält. Arbetet ligger på `vertical/t10-tanners`, och inget är byggt i spelet än.
+fält. Arbetet ligger på `vertical/t10-tanners`, och ska in i bygge 49 eller 50.
 
 **Facit:** `lore/inspiration_images/places/tanners_slip/tanners_slip_001.png`. En trång, helt torr arbetsgränd: till vänster ett
 öppet arbetsrum med hudar, en svartbränd och lagad brandmur, och en brädvägg med lyftblock. Till höger puts och sten med
@@ -110,13 +110,14 @@ Räknat mot båda näten samtidigt, med 0,6 m runt varje plats där någon står
 
 1. Förhandsbild i Blender i båda städerna, från lorens håll och från magasinen.
 2. Efter ditt ja: `src/city/tanners.rs` med packfil, kollision, regn, kvällsljus och prov, på samma sätt som `drapers.rs`.
-3. **Farten:** inga nya materialsorter. Enkel form på håll med högst 20 000 trianglar, varorna bara nära, skuggan bara från den
-   enkla formen. Högst 0,2 ms.
+3. **Farten:** inga nya materialsorter. Högst 65 000 trianglar nära och 6 000 på håll (beslut 2026-12-26). Högst 0,2 ms.
+4. **Stenhällar** i gränden i stället för gatsten: gator, i ett eget steg (leverans 855).
+5. **Folk som går runt husen:** den andra bakningen, `features/gangvagarna_bakas_om.md` steg 10.
 
 ### Formen, 2026-12-26
 
 Tretton delar i `scripts/tanners`, ritade med samma verktyg som Draper's Reach (`--site tanners`). Ritad i Blender i båda
-städerna, dag och kväll. Väntar på klartecken innan Rust.
+städerna, dag och kväll. **Godkänd 2026-12-26.** I spelet är den `src/city/tanners.rs` och `assets/places/tanners.bin`.
 
 | Del | Vad |
 |---|---|
@@ -128,9 +129,14 @@ städerna, dag och kväll. Väntar på klartecken innan Rust.
 | `E2` | skjulet där garvarna skrapar |
 | `W1`, `W2` | husen tvärs över slutet, med galleri över en stängd port |
 
-* **Trianglar:** 96 000 nära och 19 100 på håll. Inga nya materialsorter.
-* **Kollision:** räknad mot båda näten. Inget fast under 2,5 m står i vägen.
-* **I spelet behövs också:** fönstren på `omb_f0165` och `omb_f0166` bakom utbyggnaderna muras igen, som vid Alder.
+* **Trianglar:** omkring 63 500 nära och 2 800 på håll, från 96 000 och 19 100. Varje hus har två former, och den enkla tar över 80 m från
+  mitten av sin grupp. Inga nya materialsorter: ytorna är hallarnas och Wickmarkets.
+* **Kollision:** räknad mot båda städernas nät efter bakningen i 48. Inget fast under 2,5 m står i vägen.
+* **Muren över gården** har en 1,3 m hög bröstning i den klättrande staden. `W1` och `W2` står på muren, med bröstningen inne i bottenvåningen.
+  I den platta staden går folk där muren skulle ha stått, så där står de 1,15 m längre in.
+* **Kvällen:** sju lyktor utan skugga, vid arbetsrummet, skjulet, brandmurarna, hudramarna i kröken och utbyggnaden.
+* **Inga hål:** packaren behåller varje yta som syns från gränden, och en strålsökare letar efter baksidor.
+* Fönstren på `omb_f0165` och `omb_f0166` bakom utbyggnaderna är igenmurade, som vid Alder.
 
 ### Vad som skulle fälla det
 

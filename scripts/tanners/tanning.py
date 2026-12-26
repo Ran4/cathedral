@@ -180,9 +180,10 @@ class Tanners(Drapers):
         if not self.afar:
             super().ridge(*a, **more)
 
-    def shelves(self, *a, **more):
+    def shelves(self, f, long, high=2.35, deep=0.62, *a, **more):
+        self.solid(f, (-0.05, long + 0.05), (0, deep), (0, high))
         if not self.afar:
-            super().shelves(*a, **more)
+            super().shelves(f, long, high, deep, *a, **more)
 
     def skin(self, base, spread=0.12):
         self.dye(base, spread)
@@ -398,7 +399,8 @@ class Tanners(Drapers):
             with self.part("ware"):
                 for k in range(6):
                     x = -r * 0.95 + 1.9 * r * (k + 0.5) / 6
-                    self.beam(f.at(x, high + 0.03, -r * self.r.uniform(0.92, 1.1)), f.at(x, high + 0.03, r * self.r.uniform(0.92, 1.1)), 1.9 * r / 6 - 0.012, 0.045, BOARD * 0.75, chip=0.006)
+                    half = r * max(0.6, (1 - (x / r) ** 2) ** 0.5)
+                    self.beam(f.at(x, high + 0.03, -half - self.r.uniform(0.0, 0.1)), f.at(x, high + 0.03, half + self.r.uniform(0.0, 0.1)), 1.9 * r / 6 - 0.012, 0.045, BOARD * 0.75, chip=0.006)
 
     @lying
     @ware

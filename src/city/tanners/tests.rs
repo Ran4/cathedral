@@ -8,10 +8,12 @@ use crate::{
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
-use cathedral_sim::NavData;
+use cathedral_sim::{NavData, round::standing::THINGS};
 
 /// The heads of the tallest people.
 const HEAD_M: f32 = 1.9;
+/// They wander this far from their post, wherever the walking net is open.
+const WANDER_M: f32 = 5.9;
 /// The three tanners and Cobb Hawser.
 const PLACES: [Vec2; 4] = [
     vec2(-295.29, -228.24),
@@ -146,6 +148,30 @@ fn everybody_walks_and_stands_where_they_did() {
         }
         for at in PLACES {
             assert!(near(at) > 0.6, "{city:?}: {} at {at}", near(at));
+        }
+        // Nobody wanders into a wall or a vat: the simulation knows where they are.
+        let post = nav.node_xz(nav.place("Tanners' Slip").unwrap().node);
+        let post = vec2(post[0] as f32, post[1] as f32);
+        let bare = |things: &[([f64; 2], f64)]| {
+            let spots = (0..120 * 120).map(|k| uvec2(k % 120, k / 120).as_vec2() * 0.1 - 5.95);
+            let spots = spots
+                .filter(|by| by.length() < WANDER_M)
+                .map(|by| post + by);
+            let spots = spots.filter(|&at| {
+                let kept = |([x, z], off): &([f64; 2], f64)| {
+                    at.distance(vec2(*x as f32, *z as f32)) < *off as f32
+                };
+                near(at) < BODY_M && !things.iter().any(kept)
+            });
+            spots.count()
+        };
+        assert_eq!(bare(&THINGS), 0, "{city:?}");
+        assert!(bare(&THINGS[..2]) > 1_500, "{city:?}");
+        for at in PLACES {
+            let kept = THINGS
+                .iter()
+                .any(|([x, z], off)| at.distance(vec2(*x as f32, *z as f32)) < *off as f32 + 0.02);
+            assert!(!kept, "{city:?}: {at}");
         }
         // Control: a post in the lane between the workroom and the bay across it.
         let post = [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]]
@@ -296,6 +322,8 @@ fn the_houses_stand_on_the_ground_of_both_cities() {
 #[test]
 fn nothing_low_is_only_a_picture() {
     const SKIN_M: f32 = 0.3;
+    /// An open shutter stands so far out, over the hands of whoever goes by.
+    const SHUTTER_M: f32 = 0.4;
     let mut all = solids(None);
     // Boards lean on the two houses that the city has there, and plaster falls off them.
     let houses = plan::load().buildings.into_iter();
@@ -318,10 +346,12 @@ fn nothing_low_is_only_a_picture() {
                 }
                 for &[x, y, z] in &mesh.positions {
                     let at = vec2(stands.x + x, stands.z + z);
+                    let shutter = *name == "oak" && y > 1.15;
+                    let out = if shutter { SHUTTER_M } else { SKIN_M };
                     let stopped = |solid: &Solid| {
                         solid.low < y + SKIN_M
                             && y < solid.high + SKIN_M
-                            && away(&solid.ring, at) < SKIN_M
+                            && away(&solid.ring, at) < out
                     };
                     if (0.4..HEAD_M).contains(&y) && !solids.iter().any(|(_, s)| stopped(s)) {
                         loose.push((house.form.house, *name, at, y));
@@ -390,6 +420,9 @@ fn the_windows_behind_the_bays_are_walled_up() {
 fn the_rain_ends_at_the_tiles() {
     let houses = pack::houses(false);
     for climbs in [false, true] {
+        let corners = || tiles(climbs).into_iter().flatten().map(|at| at.xz());
+        assert!(corners().count() > 300);
+        assert!(corners().all(|at| OVER.inflate(-1.0).contains(at)));
         for house in &houses {
             let stands = house.stands(climbs);
             // The highest solid is the house itself, and its middle is under the roof.

@@ -152,6 +152,7 @@ def workroom(k, b):
     solid((0, long), (-deep, -deep + 0.35), (DEEP, high))
     solid((0, 0.32), (-deep, -1.9), (DEEP, high))
     solid((-0.10, 0.14), (0.95, 1.22), (0, 0.9))
+    solid((-0.04, 0.26), (0.42, 0.92), (0.9, 2.0))
     solid((0, long), (-deep, OUT + 0.38), (high, high + 5.1))
     # A lantern under the beam, where the hide is cut.
     k.lamp(w.on(2.05, high - 0.24, 0.34), 0.17, 7.5, 1.5)
@@ -159,10 +160,11 @@ def workroom(k, b):
     k.pole_of_hides(w.on(0.45, 2.58, -0.36), 5.0, 6, (BUFF * 1.25, TANNED * 1.7, BUFF, RUST * 1.6, OLD * 1.5), (1.0, 1.75), 0.38)
     k.pole_of_hides(w.on(0.5, 2.62, -1.25), 5.4, 7, BROWNS, (0.95, 1.55), 0.40)
     k.pole_of_hides(w.on(0.7, 2.5, -2.4), 6.4, 8, (OLD, TANNED, RUST), (1.0, 1.5), 0.45)
-    with k.on(3.9, -1.9):
+    with k.on(7.1, -3.8):
         k.shelves(w.on(5.9, 0, -deep + 0.1), 2.4, 2.2, 0.6, (OLD, BUFF, TANNED, RAW))
-        k.cask(w.on(5.2, 0, -1.3), 0.31, 0.95)
-        k.cask(w.on(7.7, 0, -1.4), 0.30, 0.9)
+    for x, z, r, y in ((5.2, -1.3, 0.31, 0.95), (7.7, -1.4, 0.30, 0.9)):
+        with k.on(x, z):
+            k.cask(w.on(x, 0, z), r, y)
     with k.on(1.9, 0.75):
         k.board(w.on(1.95, 0, 0.62), 2.6, 0.95, 0.88, BOARD * 0.5, solid=True)
         k.hide(w.on(1.70, 0.905, 0.72, pitch=-88, roll=8), 1.55, 1.5, RUST * 1.3, parts=(7, 12), curl=0.012)
@@ -456,10 +458,10 @@ def shed(k, b):
     k.lamp(w.on(3.55, high - 0.10, 0.42), 0.17, 7.5, 1.5)
     k.pole_of_hides(w.on(0.3, 2.75, -0.35), 2.5, 4, PALE, (0.95, 1.5), 0.42)
     k.pole_of_hides(w.on(6.1, 2.75, -0.35), 2.6, 4, BROWNS, (0.95, 1.5), 0.42)
-    for x, z, turn, tone in ((1.4, -1.5, 6, RAW), (3.6, -1.4, -8, LIMED), (5.6, -1.5, 4, BUFF)):
+    for x, z, turn, tone in ((1.4, -1.85, 6, RAW), (3.6, -1.8, -8, LIMED), (5.45, -1.9, 4, BUFF)):
         with k.on(x, z):
             k.beam_and_hide(w.on(x, 0, z, turn=turn), tone)
-    # Between the table and the next post one walks in.
+    # Between the table and the next post one walks in, and round the beams.
     with k.on(4.05, 0.1):
         k.board(w.on(4.05, 0, 0.10), 1.7, 0.72, 0.86, BOARD * 0.5, solid=True)
         k.hide(w.on(3.95, 0.885, 0.16, pitch=-88, roll=4), 1.2, 1.35, BUFF, parts=(6, 10), curl=0.012)
@@ -473,7 +475,7 @@ def shed(k, b):
     for x, wide, y, lean, tone in ((1.2, 1.35, 2.0, 0.4, RAW), (2.9, 1.3, 1.95, 0.45, LIMED)):
         with k.on(x, -deep + 0.4):
             k.stretcher(w.on(x, 0, -deep + 0.12), wide, y, lean, tone)
-    for x, z, r, y in ((4.4, -3.9, 0.28, 0.76), (5.0, -3.8, 0.27, 0.66)):
+    for x, z, r, y in ((4.15, -3.9, 0.28, 0.76), (4.72, -3.85, 0.27, 0.66)):
         with k.on(x, z):
             k.bark_sack(w.on(x, 0, z), r, y)
 

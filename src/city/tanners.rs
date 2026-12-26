@@ -6,7 +6,9 @@
 //!
 //! Each house has two forms, one for near by and a plain one, and the surfaces are those of the
 //! Draper's Reach and the Wickmarket. The walking net knows nothing of the houses: they stand
-//! where nobody walks and nobody has a place, in either city (`tests.rs`).
+//! where no way goes and nobody has a place, in either city (`tests.rs`). Whoever works here
+//! wanders about, and is kept out of them by `THINGS` in the simulation (`round/standing.rs`)
+//! until the net is baked round them.
 //!
 //! In the city that climbs a wall with a parapet holds the street at the bend over the yard. The
 //! two houses there stand on it, with the parapet in their ground floors. In the level city
@@ -35,6 +37,12 @@ const GROUPS: [&[&str]; 3] = [
 const NEAR_M: f32 = 80.0;
 /// The wares and the small ironwork are gone before that.
 const WARES_M: f32 = 55.0;
+
+/// All their roofs are over this part of the plan.
+const OVER: Rect = Rect {
+    min: Vec2::new(-316.0, -243.0),
+    max: Vec2::new(-254.0, -179.0),
+};
 
 /// The windows of the city's own houses that the bays are built before: the house, which of its
 /// walls, and from where to where along that.
@@ -74,7 +82,7 @@ pub(super) fn stand(mut collision_world: ResMut<CollisionWorld>, trial: Option<R
 /// How high the rain ends on these houses, in the city that climbs or in the level one.
 pub(crate) fn roof(x: f32, z: f32, climbs: bool) -> Option<f32> {
     static ROOFS: OnceLock<[Vec<[Vec3; 3]>; 2]> = OnceLock::new();
-    if !(-314.0..-254.0).contains(&x) || !(-243.0..-179.0).contains(&z) {
+    if !OVER.contains(vec2(x, z)) {
         return None;
     }
     let roofs = ROOFS.get_or_init(|| [false, true].map(tiles));
@@ -154,7 +162,8 @@ pub(super) fn spawn(
             along.extend(tangents);
         }
         for Lamp { at, reach, strong } in house.form.lamps {
-            commands.spawn(wickmarket::lantern(stands + at, reach, strong));
+            let mut lantern = commands.spawn(wickmarket::lantern(stands + at, reach, strong));
+            lantern.insert(Name::new("Tanners' Slip lantern light"));
         }
     }
     let [near, afar] = near_and_far(NEAR_M, f32::INFINITY);
