@@ -77,7 +77,8 @@ staden ger samma filer igen, i en kopia. Skriptet för den klättrande staden s�
 ## Vad som är öppet efter bakningen, och vad som inte är det
 
 * **`src/city/carved.rs`** har en rad för varje hus med ett rum där bara spelaren går in, och exporten skriver dem hela. Kvar är
-  Gaunts hus och Old Sluice. `GONE` och alla hjälpare som tog bort det nya ur jämförelsen är borta.
+  Gaunts hus och Old Sluice. Till 49 kommer tre saker tillbaka fram till den andra bakningen, alla från Maren's Green och Cinder Row: raden för magasinet,
+  `GONE` med en bropelare i det, och `MOVED` med nio saker på gatan som har flyttat sig.
 * **Bellfoot-gången förblir spelarens i den här bakningen** (`WALLED` i samma fil: båda murarna skrivs hela). Reglerna för dem som väntar
   ut regnet där (`bellfoot_wait.rs`) räknar med en enda väg in. Öppnas valvet och grinden utan nya regler kan folk låsa fast varandra där.
   Det är ett eget steg, se sist i Ordning.
@@ -377,7 +378,6 @@ till. Fyra saker går med. Vem som går in i de rum som redan är öppna står i
 * **Maren's Green:** fiskhallen, rökerierna, magasinets port och det som står ute på torget (`vertikalitet/M9A_eel_green_maren.md`). Till dess
   går den som ska fram till någon rakt igenom dem. Hunden Pip har fått 14 m koppel och når inte husen (`vertical/t3c-pip`), men 38 av de 65 lösa
   sakerna står innanför det. När nätet känner dem går Pip runt. Provet där Pip följer den som bär sill går då genom ett fiskbord och får en annan väg.
-* **Graven på kyrkogården och städet på Cinder Row,** se "Graven och städet" nedan.
 * **Skinners' Court** (`vertikalitet/M7B_skinners_malt.md`).
 * **Tanners' Slip** (`vertikalitet/M6B_tanners_alder.md`), när platsen är inne: tretton nya byggnader på fältet, som inte finns i planen. Till dess går
   den som ska fram till någon rakt igenom dem. **Hindren** ställs efter `build_city` och ska då med i exporten. **Dörrar och poster:** inga nya
@@ -408,7 +408,8 @@ tills dess och når inte husen, men väl en del av borden och korgarna (`vertica
 
 **Vid bakningen:**
 
-* Raden för `named_moorings_3` i `CARVED` tas bort, annars förblir rummet stängt.
+* Raden för `named_moorings_3` i `CARVED` tas bort, annars förblir rummet stängt. Med den går `GONE`, fältet `by`, `green::OPEN`, `green::own` och raden om
+  `carved::CARVED` i `green/tests.rs`.
 * `green::stand` läggs till efter `build_city` och syns inte i exporten. Den måste in före, som `fronts::stand` på Cinder Row.
 * **Golv.** Fiskhallens golv ligger 0,50 m över torget, med tre steg framför (X −231,8 till −228,4, Z −242 till −241). Magasinets golv är jämnt med torget,
   0,25 m över husets eget golv i den klättrande staden. Båda behöver en rad i `src/ground.rs`.
@@ -427,6 +428,9 @@ Skrivet 2026-12-26. Byggs till 49. De som ska stå där har sina punkter i `crat
 
 **Vid bakningen:** `maren::dig` och `fronts::set_down` läggs till efter `build_city` och syns inte i exporten. Gravens hinder flyttas till `street_solids`, och ordet
 `later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). Sedan tas de två funktionerna bort.
+
+**Nio glasramar och kolhögar på Cinder Row** har flyttat sig sedan bakningen, högst 17 cm, när ramarna slutade gå genom varandra. `MOVED` i `carved.rs` ger
+exporten de gamla hörnen. Listan töms före bakningen, annars skrivs de gamla platserna in igen.
 
 ### Skinners' Court och Malt Passage: hindren till den andra bakningen
 
