@@ -315,8 +315,8 @@ Tabellen och uppslagningen står i `crates/cathedral-sim/src/round/at_work.rs`. 
   det finns ett tak inom 130 m från dem eller från gatuposten. Runt Cinder Row finns inget sådant, så Jonet och Rohese Sparr står kvar i regnet, som hela gatan gör i dag.
 * **Strövare** väljer ingen plats inom 1,5 m från en punkt i tabellen.
 * **Köpen:** hall 1 och kyrkogårdens grind ligger närmare ett stånd än gatuposten gör. Därför letar den som är inom 20 m från sitt arbete efter bröd och sill från gatuposten,
-  som förut. Annars hade fem nya köpare kommit till stånden varje morgon.
-* **Samtal:** alla ser mot sitt arbete. Den som spelaren talar med vänder sig om, och sedan tillbaka. En klocka som byter punkten men inte posten avslutar ett samtal som andra klockor.
+  som förut. Annars hade nya köpare kommit till stånden varje morgon. Warin Skell kan ändå bli en ny köpare av sill: på vägen hem klockan 12 går Warin nu förbi Maren's Green.
+* **Samtal:** alla ser mot sitt arbete. Den som spelaren talar med vänder sig om, och sedan tillbaka. Byter en klocka punkten men inte posten avslutar den samtalet, som andra klockor gör.
 * **Platsens namn:** i prompten heter rummet till exempel "The third cloth hall of the Draper's Reach". `areas.json` är orörd, för platsernas ljud och sparningarnas avtryck hänger på den.
 * **Bönesorlet** vid Saint Maren's räknar inte längre dem som gräver. Rutan i `soundscape.rs` slutar vid långhusets södra vägg.
 * **Prov:** `round/city_tests.rs` (öppet, nåbart, fritt från vagnar, gång och varandra, regn, lag, räkning, brunn, riktning, i båda städerna) och

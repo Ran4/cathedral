@@ -251,33 +251,35 @@ impl Round {
         place.is_some_and(Place::is_dry)
     }
 
-    /// Whether a bell has given `id`, who stands at their work, another place at the same post
-    /// `at`, or none.
-    pub(super) fn is_due_elsewhere(
+    /// Where the round wants `id` when it has them at the post `at`: their place there, or the post.
+    /// A bell can change the one and not the other.
+    pub(super) fn due_point(&self, id: &ActorId, at: Vec3, time: WorldTime) -> Vec3 {
+        let place = self.work_place(id, at, time.office, time.weekday);
+        place.map_or(at, |place| place.at)
+    }
+
+    /// The street node before the work of `id`, while they are at it or have just come or left, if
+    /// it is of the `kind` that is asked for.
+    pub(super) fn street_before_work(
         &self,
-        world: &World,
         id: &ActorId,
-        at: Vec3,
-        time: WorldTime,
-    ) -> bool {
-        let here = place_at(id, world.characters[id].position_m());
-        let now = self.work_place(id, at, time.office, time.weekday);
-        here.is_some_and(|here| now.is_none_or(|now| now.at != here.at))
+        position: Vec3,
+        kind: impl Fn(&Place) -> bool,
+    ) -> Option<Vec3> {
+        let places = PLACES.iter().filter(|place| place.who == id.as_str());
+        let mut near = places.filter(|place| place.at.distance(position) < ABOUT_WORK_M);
+        let place = near.find(|place| kind(place))?;
+        let mut legs = self.people.get(id)?.legs.iter();
+        let leg = legs.find(|leg| leg.label == place.room.post)?;
+        Some(leg.at)
     }
 
     /// Where `id` looks for a stall from: the street before their work while they are at it, and
     /// else where they are. Some of the houses lie nearer to a market than their street does, and
     /// the bread there is baked for those who come by.
     pub(super) fn looks_from(&self, id: &ActorId, position: Vec3) -> Vec3 {
-        let at_work = |leg: &&RoundLeg| {
-            let mut places = PLACES.iter().filter(|place| place.who == id.as_str());
-            places.any(|place| {
-                place.room.post == leg.label && place.at.distance(position) < ABOUT_WORK_M
-            })
-        };
-        let person = self.people.get(id);
-        let leg = person.and_then(|person| person.legs.iter().find(at_work));
-        leg.map_or(position, |leg| leg.at)
+        let street = self.street_before_work(id, position, |_| true);
+        street.unwrap_or(position)
     }
 
     /// Who stands at their work now, each with the place.

@@ -8202,7 +8202,8 @@ fn run_ladder(
         let held = in_conversation.contains(&id);
         if held && !round.owed_at_hold.contains_key(&id) {
             let owed = OwedAtHold {
-                leg: round_leg(&round.people[&id], time).map(|leg| leg.at),
+                leg: round_leg(&round.people[&id], time)
+                    .map(|leg| round.due_point(&id, leg.at, time)),
                 lamps: lamp_window(time.office),
                 errand: things::errand_live(world, &id, time.game_days()).is_some(),
             };
@@ -8312,8 +8313,7 @@ fn run_ladder(
                 Decision::Travel(target) => {
                     // A voluntary visit or a step with one's ale can wait for a conversation.
                     !round.people[&id].legs.is_empty()
-                        && (owed.leg != Some(*target)
-                            || round.is_due_elsewhere(world, &id, *target, time))
+                        && owed.leg != Some(round.due_point(&id, *target, time))
                         && !spare_shadow::is_mark(&id, *target)
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
@@ -8542,8 +8542,9 @@ fn weather_shelter_threshold(
     }
 }
 
-/// [`choose_weather_shelter`] from where `id` is, or else from the street before their work. The
-/// graves of Saint Maren's are too far from any roof, and the street is not.
+/// [`choose_weather_shelter`] from where `id` is, or else, when they work in the open, from the
+/// street before their work. The graves of Saint Maren's are too far from any roof, and the
+/// street is not. Whoever has worked in a hall goes home.
 fn choose_roof(
     round: &Round,
     world: &World,
@@ -8554,9 +8555,8 @@ fn choose_roof(
     release_threshold: f64,
 ) -> Option<WeatherShelterIntent> {
     let from = |at| choose_weather_shelter(round, world, nav, id, at, office, release_threshold);
-    let street = round.looks_from(id, position);
-    let or_else = || (street != position).then(|| from(street)).flatten();
-    from(position).or_else(or_else)
+    let street = || round.street_before_work(id, position, |place| !place.is_dry());
+    from(position).or_else(|| from(street()?))
 }
 
 /// Pick a public, open, reachable shelter without overfilling it.  Route

@@ -828,26 +828,31 @@ fn the_open_houses_bring_the_stalls_no_other_buyers() {
 }
 
 /// The bell that sends Ewart Skell from the ell to his customers ends a talk, though his post
-/// stays the same.
+/// stays the same. What they owed when the talk began can wait.
 #[test]
 fn a_bell_that_changes_the_place_and_not_the_post_is_a_duty() {
     for (city, nav) in cities_with_rooms() {
-        let (mut world, round) = the_cast(&nav);
+        let (_, round) = the_cast(&nav);
+        let due = |who: &str, at: Vec3, office| {
+            let time = at_office(office, Weekday::Second);
+            round.due_point(&ActorId::from_raw(who), at, time)
+        };
         for who in ["e1skl", "e2rhs"] {
             let mut places = at_work::PLACES.iter();
             let morning = places.find(|place| place.who == who).unwrap();
-            let id = ActorId::from_raw(who);
             let post = street_before(&nav, morning);
-            let mut due = |at: Vec3, office| {
-                world.characters.get_mut(&id).unwrap().state.position_m = at;
-                let time = at_office(office, Weekday::Second);
-                round.is_due_elsewhere(&world, &id, post, time)
-            };
-            assert!(!due(morning.at, Office::Dayspring), "{city} {who}");
-            assert!(due(morning.at, Office::HighWick), "{city} {who}");
-            // Whoever is still on the way there has nothing to leave.
-            assert!(!due(post, Office::HighWick), "{city} {who}");
+            let [early, late, noon] = [Office::Kindling, Office::Dayspring, Office::HighWick]
+                .map(|office| due(who, post, office));
+            assert_eq!([early, late], [morning.at; 2], "{city} {who}");
+            assert_ne!(noon, morning.at, "{city} {who}");
+            // Home is home at every bell.
+            let home = round.people[who].home.unwrap();
+            let homes = [Office::HighWick, Office::Lamplight].map(|office| due(who, home, office));
+            assert_eq!(homes, [home; 2], "{city} {who}");
         }
+        // From noon Skell is at the post itself.
+        let post = nav.node_point(nav.place("The Draper's Reach").unwrap().node);
+        assert_eq!(due("e1skl", post, Office::HighWick), post, "{city}");
     }
 }
 
