@@ -699,7 +699,7 @@ def mouth(k):
     k.beam(south.at(0.62, 2.35, 0.0), south.at(0.62, 2.72, 0.38), 0.03, 0.03, (1.4, 1.1, 1.0), chip=0, m=k.iron)
     p = south.at(0.62, 0, 0.47)
     k.lantern(Frame(p[0], p[2], 20, 2.74), 0.20)
-    k.lamps.append(((p[0], 2.28, p[2]), 20000, 9.0))
+    k.lamps.append(((p[0], 2.28, p[2]), 700000, 10.0))
     for j in range(3):
         r = 0.20 + 0.022 * j
         k.rope([south.at(3.0 + r * cos(a), 2.05 - 0.28 + r * 1.3 * sin(a), 0.07 + 0.014 * (j % 2)) for a in np.linspace(0, 2 * pi, 12)], 0.016, n=4)
@@ -1261,7 +1261,7 @@ def kiln(k):
         p = f.on(x=long - 1.05 + across, y=0.08 + 0.145 * row, z=0.42)
         k.pole(p.at(0, 0, -0.36), p.at(k.r.uniform(-0.02, 0.02), 0, 0.36), 0.083, OAK * k.r.uniform(0.55, 0.95), n=6, thin=1.0)
     k.solid(f, (long - 1.2, long - 0.2), (0.0, 0.8), (-0.4, 0.55))
-    k.lamps.append((tuple(f.at(long / 2, 0.80, 0.75)), 40000, 10.0))
+    k.lamps.append((tuple(f.at(long / 2, 0.80, 0.75)), 1500000, 14.0))
     k.beam(f.at(0.5, 0.0, 0.5), f.at(0.42, 1.7, 0.03), 0.045, 0.045, OAK * 0.8, chip=0)
     k.stand((x0, x1), (z0, z1), DEEP, 3.62)
 
@@ -1330,7 +1330,7 @@ def malt(k):
     kiln(k)
     for x in ALONG[:3]:
         k.lantern(Frame(x - 0.28, 118.35, 10, 2.66), 0.17)
-        k.lamps.append(((x - 0.28, 2.2, 118.2), 20000, 9.0))
+        k.lamps.append(((x - 0.28, 2.2, 118.2), 700000, 10.0))
     # Further in hang the three old lanterns of the passage, which the game has.
     # A breast of boards from post to post keeps the carts and the grain apart from those who go through.
     for (x0, z0), (x1, z1) in (((143.0, 106.9), (151.3, 107.6)), ((157.0, 108.1), (160.6, 108.4))):

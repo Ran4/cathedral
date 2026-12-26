@@ -692,11 +692,11 @@ fn every_light_has_its_flame() {
             faults.ask(near(&glass) < 0.45 || near(&embers) < 1.2, || {
                 format!("{city:?}: no flame at {}", lamp.at)
             });
-            faults.ask((4.0..=12.0).contains(&lamp.reach), || {
+            faults.ask((4.0..=14.0).contains(&lamp.reach), || {
                 format!("{city:?}: the light at {} reaches {}", lamp.at, lamp.reach)
             });
         }
-        let fires = lamps.iter().filter(|lamp| lamp.lumens > 30_000.0).count();
+        let fires = lamps.iter().filter(|lamp| lamp.lumens > 1_000_000.0).count();
         assert_eq!(fires, 1, "{city:?}: the kiln");
     }
     faults.none();
