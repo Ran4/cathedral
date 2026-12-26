@@ -359,10 +359,7 @@ struct Skylit(Vec<Handle<StandardMaterial>>);
 pub(super) fn install(app: &mut App) {
     app.add_systems(
         Update,
-        (
-            leave_out_the_room,
-            (follow_the_sky, fire::burn).after(leave_out_the_room),
-        ),
+        (leave_out_the_room, follow_the_sky.after(leave_out_the_room)),
     );
 }
 
@@ -477,7 +474,7 @@ pub(super) fn furnish(
     commands.insert_resource(Skylit(skylit));
 
     let up = Vec3::Y * if trial.is_some() { RISE } else { 0.0 };
-    fire::light(commands, meshes, palette, place, up);
+    fire::light(commands, meshes, palette, place.translation + up);
     let lamps = LIGHT_WITHIN.into_iter().filter(|_| !sky_goes_within());
     for (at, intensity, range) in lamps {
         commands.spawn((
