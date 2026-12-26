@@ -9,6 +9,9 @@
 //! A frame goes from its first schedule to the first of the next one, so what lies between
 //! the two is the end of the first. It is told of in three parts too: the wait for the thread
 //! of the renderer to be done with the frame before, the hand-over to it, and the rest.
+//!
+//! The same line has what the passes took of the graphics card (`gpu`) and how fast the computer
+//! went (`machine`). `scripts/perf_places.py` reads it place by place.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -17,11 +20,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use bevy::app::MainScheduleOrder;
+use bevy::diagnostic::DiagnosticsStore;
 use bevy::ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
 use bevy::prelude::*;
 use bevy::render::RenderApp;
 use serde_json::{Map, Value, json};
 
+use super::gpu::Passes;
+use super::machine::Machine;
 use super::systems::{Costs, cpu_time};
 use crate::session_log;
 
@@ -67,6 +73,8 @@ struct Stages {
     window: Instant,
     /// The processor time of the whole program, on all its threads.
     cpu: Duration,
+    gpu: Passes,
+    machine: Machine,
     costs: Option<Costs>,
     listed: bool,
 }
@@ -108,6 +116,7 @@ pub(super) fn split(app: &mut App, costs: Option<Costs>) {
     let marked = marked.flat_map(|(stage, step)| [step, Mark(stage).intern()]);
     let order = iter::once(Mark(0).intern()).chain(marked).collect();
     app.world_mut().resource_mut::<MainScheduleOrder>().labels = order;
+    app.add_systems(Last, gather.run_if(resource_exists::<DiagnosticsStore>));
     let now = Instant::now();
     app.insert_resource(Stages {
         stages,
@@ -118,9 +127,16 @@ pub(super) fn split(app: &mut App, costs: Option<Costs>) {
         started: now,
         window: now,
         cpu: Duration::ZERO,
+        gpu: Passes::default(),
+        machine: Machine::new(),
         costs,
         listed: false,
     });
+}
+
+/// Once a frame.
+fn gather(mut stages: ResMut<Stages>, store: Res<DiagnosticsStore>) {
+    stages.gpu.gather(&store);
 }
 
 impl Stages {
@@ -130,6 +146,7 @@ impl Stages {
             // The start of the game is no frame.
             (self.started, self.window) = (now, now);
             self.cpu = cpu_time(libc::CLOCK_PROCESS_CPUTIME_ID);
+            self.machine.begin();
             if let Some(costs) = &mut self.costs {
                 costs.forget();
             }
@@ -146,6 +163,8 @@ impl Stages {
             let line = self.take(now);
             self.write(&line);
         }
+        // Here, for the marks are on the main thread, and a system in `Last` is on any.
+        self.machine.measure();
         // The counting and the writing belong to no stage.
         self.passed = Some(Instant::now());
     }
@@ -183,6 +202,7 @@ impl Stages {
             [self.frames, self.slow_frames].map(|count| f64::from(count.max(1)));
         let ms = |time: Duration, frames: f64| time.as_secs_f64() * 1e3 / frames;
         let cpu = cpu_time(libc::CLOCK_PROCESS_CPUTIME_ID);
+        let spent = cpu.saturating_sub(self.cpu);
         let told = |stages: &mut [Stage]| {
             let (mut told, mut slow) = (Map::new(), Map::new());
             for stage in stages {
@@ -199,9 +219,11 @@ impl Stages {
             "to": (now - self.started).as_secs_f64(),
             "ts_ms": session_time_ms(),
             "frames": self.frames,
-            "cpu": ms(cpu.saturating_sub(self.cpu), frames),
+            "cpu": ms(spent, frames),
             "stages": stages,
             "between": between,
+            "gpu": self.gpu.take(),
+            "machine": self.machine.take(now - self.window, spent),
             "slow": {"frames": self.slow_frames, "stages": slow, "between": slow_between},
         });
         if let Some(costs) = &mut self.costs {
