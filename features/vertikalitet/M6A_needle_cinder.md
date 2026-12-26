@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Finns i develop (47), sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Kvar till 49: glasramar som står i varandra, kolen på nära håll, bruket mellan valvens stenar, fönstrets rutmönster, och elden som räknas om varje bildruta. Kartläggningen från 2026-12-19 står längre ner och gäller måtten. Rättningar från `vertical/t10-cinder-48` till 49: glaset, kolen, bruket i valven och elden. De är inte byggda.
+Status: 2026-12-26 · Finns i develop (47), sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Rättat till 49 på `vertical/t10-cinder-48`, inte byggt: glasramar som står i varandra, kolen på nära håll, bruket mellan valvens stenar, fönstrets rutmönster, och elden som räknas om varje bildruta. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
 
 # M6A · The Needle och Cinder Row
 
