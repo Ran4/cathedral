@@ -1518,8 +1518,8 @@ pub(crate) fn reconcile_hand_props(
         };
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
-        // It is theirs still. What they hold out to somebody is in the other hand.
         let load = borne.as_ref().and_then(|b| b.by(actor_id));
+        // It is theirs still. What they hold out to somebody is in the other hand.
         if at_prayer.as_ref().is_some_and(|a| a.0.contains(actor_id))
             || at_work.as_ref().is_some_and(|a| a.0.contains(actor_id))
             || load.is_some()
