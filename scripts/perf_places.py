@@ -37,6 +37,8 @@ CHANGES = re.compile(
 )
 # After these one is somewhere else.
 LEAVES = ("quit", "frame", "hold", "load")
+# These can change the clock or open the map, so what is seen then is told apart. Quote only lands.
+TOUCHES = ("key", "click", "mouse")
 # So much longer than at the best of times may the yardsticks take.
 YARDSTICKS = {"chain_us": (1.15, "low clock"), "wide_us": (1.25, "shared core")}
 ON_SMALL_CORES = 0.1
@@ -66,14 +68,16 @@ def places(session: Path) -> list[tuple[str, dict]]:
     changes = [(row["ts_ms"], found) for row in drive if (found := CHANGES.match(row["message"]))]
     windows = [json.loads(line) for line in (session / "perf_stages.jsonl").open()]
     windows = [window for window in windows if "stages" in window]
-    out, place, weather = [], None, ""
+    out, place, weather, touched = [], None, "", ""
     ends = [time for time, _ in changes[1:]] + [float("inf")]
     for (time, change), end in zip(changes, ends):
         action, what = change.groups()
         if action == "weather":
             weather = "" if what.startswith("clear") else f" ({what})"
         elif action == "tp":
-            place = what
+            place, touched = what, ""
+        elif action in TOUCHES and what != "Quote":
+            touched += f" [{what}]"
         elif action in LEAVES:
             place = None
         if place is None:
@@ -81,7 +85,7 @@ def places(session: Path) -> list[tuple[str, dict]]:
         for window in windows:
             began = window["ts_ms"] - 1000 * (window["to"] - window["from"])
             if began >= time + SETTLING_MS and window["ts_ms"] <= end:
-                out.append((place + weather, window))
+                out.append((place + weather + touched, window))
     return out
 
 

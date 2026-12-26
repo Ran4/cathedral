@@ -114,7 +114,8 @@ impl Machine {
     }
 }
 
-/// A quarter of the times are longer than this, so a spell of half a second in a window of two shows.
+/// A quarter of the times are longer than this. A spell shows in it when it takes about a third of
+/// the window, for there are fewer frames in it.
 fn upper_quarter(times: &mut [f64]) -> Option<f64> {
     times.sort_by(f64::total_cmp);
     times.get(times.len() * 3 / 4).copied()
