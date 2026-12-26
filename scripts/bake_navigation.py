@@ -100,11 +100,12 @@ LINKS = [
     ((-167.125, -16.375), (-176.875, -14.875)),
 ]
 # Ways through what was opened after the plan was drawn, where people pass and do not only have
-# business. Each is a row of points with nothing between one and the next. An end that is no
-# node yet joins the nearest one in sight. A way is left out for as long as something shuts it.
+# business, or where a yard is deeper than people walk off the streets. Each is a row of points
+# with nothing between one and the next. An end that is no node yet joins the nearest one in
+# sight. A way is left out for as long as something shuts it.
 # A room that is a cul-de-sac needs none: people walk thirty metres off the streets on their own.
 WAYS = {
-    # In at the gate and round the church to the far end of its yard, which is more than thirty metres in.
+    # In at the gate and round the church, to where people walk to the ends of its yard on their own.
     "Saint Maren's churchyard": [(-178.625, -271.875), (-169.125, -271.875), (-159.875, -271.625), (-159.125, -272.875),
                                  (-158.875, -279.375), (-154.875, -285.125)],
     # Under the long roofs of the Draper's Reach, from gable to gable between the posts and the wares.
@@ -763,7 +764,8 @@ def bake():
             shut.append(name)
             continue
         for end in cells[0], cells[-1]:
-            if end not in graph.node_at:
+            # The far end of a cul-de-sac sees no street, and hangs on its own way alone.
+            if end not in graph.node_at and graph.nearest_reachable_node(*grid.world(*end)) is not None:
                 graph.attach_leaf(*grid.world(*end))
         for stretch in stretches:
             graph.connect_cells(*stretch, 0.6)
