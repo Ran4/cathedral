@@ -818,6 +818,8 @@ fn the_rain_drives_nobody_out_of_an_open_house() {
                 decide(&round, &world, &nav, &id, 0, time).0
             };
             let [there, on_the_way] = [place.at, post].map(&mut sees);
+            // They are told so too, or they would say that they are out in it.
+            assert_eq!(world.is_sheltered(place.at), place.is_dry(), "{city} {id}");
             if place.is_dry() {
                 assert!(matches!(there, Decision::Stay), "{city} {id}: {there:?}");
                 let goes = matches!(on_the_way, Decision::Travel(at) if at == post);

@@ -188,6 +188,12 @@ pub(super) fn taken(p: Vec3) -> bool {
     places.any(|place| place.at.distance(p) < KEEP_OFF_M)
 }
 
+/// Whether there is a roof over whoever stands at `p`, at somebody's work or a step from it.
+pub(crate) fn under_a_roof(p: Vec3) -> bool {
+    let mut dry = PLACES.iter().filter(|place| place.room.dry);
+    dry.any(|place| place.at.distance(p) < 1.0)
+}
+
 /// What the room is called in which `who` stands at their work. The areas of the city have only
 /// the street before it.
 pub fn room_of(who: &ActorId, at: Vec3) -> Option<&'static str> {
