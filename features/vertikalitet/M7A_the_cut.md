@@ -159,7 +159,7 @@ hänger 3,5 m över gatan, inte över gränden.
    för den som kommer från Shambles.
 5. **Balkongen på `f0031` och markisen på `f0003`** ersätts av fronten, som på resten av gatan.
 
-**Räknat före ritningen:** 28 617 trianglar per stad, 1 855 på håll. De östra gatorna har 51 000 till 59 000 och kostar 0,16 till
+**Räknat:** 29 326 trianglar per stad, 1 921 på håll. De östra gatorna har 51 000 till 59 000 och kostar 0,16 till
 0,19 ms.
 
 **I spelkoden, efter ja:** en rad i `STREETS` och i provens `RULES`, gatans tal i `window_candles/tests.rs`, och
