@@ -95,6 +95,12 @@ pub(super) const CARVED: &[Carved] = &[
         free: &super::maren::GARTHS,
         by: None,
     },
+    // The room behind the gate to Maren's Green.
+    Carved {
+        house: super::green::WAREHOUSE,
+        free: &super::green::OPEN,
+        by: Some(super::green::own),
+    },
     // Along the front of each cloth hall.
     hall!(0),
     hall!(1),

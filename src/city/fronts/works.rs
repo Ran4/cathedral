@@ -45,7 +45,7 @@ pub(super) fn told(street: &Street, word: &str) -> impl Iterator<Item = Told> {
 }
 
 /// The outline of an upright solid, its foot and its top.
-pub(super) fn prism(numbers: &[f32]) -> (Vec<[f32; 2]>, [f32; 2]) {
+pub(in crate::city) fn prism(numbers: &[f32]) -> (Vec<[f32; 2]>, [f32; 2]) {
     let ring = numbers[2..].chunks_exact(2).map(|at| [at[0], at[1]]);
     (ring.collect(), [numbers[0], numbers[1]])
 }
@@ -100,7 +100,7 @@ pub(in crate::city) fn stand(
 
 /// What has light of its own, by day and by night: the rooms, the embers in them, and the flames
 /// of the lanterns, which are laid on top of what is behind them.
-pub(super) struct Lit {
+pub(in crate::city) struct Lit {
     pub hearth: Handle<StandardMaterial>,
     pub glow: Handle<StandardMaterial>,
     pub flame: Handle<StandardMaterial>,
@@ -151,12 +151,33 @@ pub(super) fn light(
     };
     let forges = of_the_city("light").map(|light| ("forge", light));
     let lanterns = of_the_city("lamp").map(|light| ("lantern", light));
-    for (what, (at, more)) in forges.chain(lanterns) {
+    let lights = forges.chain(lanterns);
+    light_up(
+        commands,
+        meshes,
+        flames,
+        street.name,
+        lights.map(|(what, (at, more))| (what, at, more[0])),
+        of_the_city("fire").map(|(at, more)| (at, [more[0], more[1]])),
+    );
+}
+
+/// The lights of a place, each with what it is of and how many lumens it has, and its fires, with
+/// how wide and how high they burn.
+pub(in crate::city) fn light_up(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    flames: &Handle<StandardMaterial>,
+    place: &str,
+    lights: impl Iterator<Item = (&'static str, Vec3, f32)>,
+    fires: impl Iterator<Item = (Vec3, [f32; 2])>,
+) {
+    for (what, at, lumens) in lights {
         commands.spawn((
-            Name::new(format!("Light of a {what} on {}", street.name)),
+            Name::new(format!("Light of a {what} on {place}")),
             PointLight {
                 color: Color::linear_rgb(1.0, 0.52, 0.20),
-                intensity: more[0],
+                intensity: lumens,
                 range: 7.0,
                 radius: 0.1,
                 shadow_maps_enabled: false,
@@ -166,18 +187,18 @@ pub(super) fn light(
             Transform::from_translation(at),
         ));
     }
-    let fires: Vec<_> = of_the_city("fire").collect();
+    let fires: Vec<_> = fires.collect();
     if fires.is_empty() {
         return;
     }
     let middle = fires.iter().map(|(at, _)| *at).sum::<Vec3>() / fires.len() as f32;
-    let hearths = fires.into_iter().map(|(at, more)| Hearth {
+    let hearths = fires.into_iter().map(|(at, [wide, high])| Hearth {
         at: at - middle,
-        wide: more[0],
-        high: more[1],
+        wide,
+        high,
     });
     commands.spawn((
-        Name::new(format!("The fires of {}", street.name)),
+        Name::new(format!("The fires of {place}")),
         Forges(hearths.collect()),
         Mesh3d(meshes.add(idle_batch_mesh())),
         MeshMaterial3d(flames.clone()),

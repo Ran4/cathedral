@@ -20,7 +20,7 @@
 mod tests;
 mod works;
 
-pub(super) use works::{add_solids, stand};
+pub(super) use works::{Lit, add_solids, light_up, prism, stand};
 
 use super::{
     Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,
@@ -439,6 +439,17 @@ pub(super) struct Gate {
 }
 
 impl Gate {
+    /// One of timber, from post to post, whose head is level.
+    pub(super) fn square(edge: usize, [from, to]: [f32; 2], head: f32) -> Self {
+        Self {
+            edge,
+            along: (from + to) * 0.5,
+            half: (to - from) * 0.5,
+            foot: head,
+            rise: 0.001,
+        }
+    }
+
     /// How high the stones reach at a place along the wall, if they reach it.
     pub(super) fn top(&self, along: f32) -> Option<f32> {
         let x = (along - self.along) / self.half;

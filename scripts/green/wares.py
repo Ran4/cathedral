@@ -101,7 +101,7 @@ def embers(k, f, half, r, stones=True):
         k.pole(g.at(-0.24, 0, 0), g.at(0.24, 0.03, 0), 0.036, OLD * 0.13, n=5, thin=0.9)
 
 
-def rack(k, f, r, half=1.95, high=2.75, cover=True, kind="both", rows=2, smoke=0.9, close=0.15):
+def rack(k, f, r, half=1.95, high=2.75, cover=True, kind="both", rows=2, smoke=0.6, close=0.15):
     """A rack where fish hang in the smoke: posts and rails of alder, black from years of it, with poles of
     fish at two heights and a low fire under them. With `cover` it has a roof of boards."""
     tone, deep = OLD * 0.17, 0.62
@@ -120,8 +120,7 @@ def rack(k, f, r, half=1.95, high=2.75, cover=True, kind="both", rows=2, smoke=0
         planks(k, f, (-half - 0.35, half + 0.35), (-deep - 0.42, high + 0.12), (deep + 0.55, high - 0.42), r)
     embers(k, f, (half * 0.72, 0.26), r)
     if smoke:
-        for x in (-0.5, 0.5):
-            k.told.append(("smoke", *f.at(x * half, 0.9, 0), smoke))
+        k.told.append(("smoke", *f.at(0, 0.9, 0), smoke))
     k.solid(f, (-half - 0.1, half + 0.1), (-deep - 0.1, deep + 0.1), (-0.3, 2.4))
 
 
@@ -169,7 +168,7 @@ def herring(k, p, way, long, r, tone=1.0):
             nn = [side * cos(e) + UP * (sin(e) + 0.25) for e in (a, b, b, a)]
             m.face(q, sum(nn), [(0, 0)] * 4, nn, [colour(shade(e)) for e in (a, b, b, a)])
     tail = p + way * long * 0.40 + UP * long * 0.05
-    m.face([tail, tail + way * long * 0.15 + side * long * 0.10, tail + way * long * 0.10, tail + way * long * 0.15 - side * long * 0.10], UP, [(0, 0)] * 4, tones=[colour(BACK * 1.5 * tone)] * 4)
+    m.face([tail, tail + way * long * 0.15 + side * long * 0.10, tail + way * long * 0.15 - side * long * 0.10], UP, [(0, 0)] * 3, tones=[colour(BACK * 1.5 * tone)] * 3)
 
 
 def slab(k, f, r, half=1.05, deep=0.42, high=0.84, what="herring"):
@@ -227,7 +226,7 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
             k.dark.brush = colour(vec(0.12, 0.078, 0.042) * r.uniform(0.7, 1.3))
             k.lathe(k.dark, g, [(s, 0.0), (s * 0.9, s * 0.9), (0.0, s * 1.2)], 6)
     elif full == "net":
-        k.heap(k.dark, f.on(0, high * 0.78, 0), (wide * 0.95, wide * 0.95), 0.15, colour((0.036, 0.029, 0.020)), n=9, rings=3, rough=0.7, seed=int(r.integers(99)))
+        k.heap(k.dark, f.on(0, high * 0.78, 0), (wide * 0.95, wide * 0.95), 0.15, colour((0.036, 0.029, 0.020)), n=9, rings=3, rough=0.35, seed=int(r.integers(99)))
 
 
 def crate(k, f, size, r, full="fish"):
@@ -431,7 +430,7 @@ def coil(k, f, r, big=0.34, turns=4):
 
 def nets(k, f, r, size=(0.85, 0.62), high=0.27):
     """Nets thrown in a heap to be mended, with the corks of their lines on top."""
-    k.heap(k.dark, f, size, high, colour((0.038, 0.030, 0.020)), n=12, rings=4, rough=0.6, seed=int(r.integers(99)))
+    k.heap(k.dark, f, size, high, colour((0.038, 0.030, 0.020)), n=12, rings=4, rough=0.4, seed=int(r.integers(99)))
     k.dark.brush = colour((0.20, 0.135, 0.075))
     for i in range(9):
         a = 0.7 * i + r.uniform(-0.2, 0.2)

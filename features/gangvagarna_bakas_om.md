@@ -308,6 +308,34 @@ Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 **En andra bakning blir billig.** Numren och platserna står kvar även då, och sparningarna följer med om de nya avtrycken läggs i
 `EARLIER`. Needle, Skinners Court och torkloftet i Draper's Reach behöver därför inte vara klara nu.
 
+## En andra bakning
+
+Beslut av orkestratorn 2026-12-26: det som byggs till 48 väntar på en bakning till, tillsammans med Skinners' Court. Samma ordning som ovan, med
+de nya avtrycken i `EARLIER`. Fram till dess går bara spelaren in.
+
+### Maren's Green (maren)
+
+Skrivet 2026-12-26. Byggs till 48 (`vertikalitet/M9A_eel_green_maren.md`). Mått i planen (X; Z), samma i båda städerna.
+
+| Hinder | Var | I dag |
+|---|---|---|
+| Fiskhallen med lofterna | X −238 till −222, Z −241 till −231. Tredje loftet slutar vid Z −234,6 | bar mark, gångbar i nätet |
+| Rökerierna | X −233,4 till −222, Z −231 till −221 | bar mark, gångbar |
+| Sju rökställ, ett brädtak och 60 bord, korgar, lårar och tunnor | hela torget, i `assets/places/green.bin` | bara tre stolprader ur planen, utan kropp |
+| Magasinets rum bakom porten | `named_moorings_3`, 19,9–28,1 m längs östra väggen, 8,4 m in | helt hus |
+
+**Inget av det står i en väg, på en ståplats eller där någon säljer** (räknat på båda näten, provet `everybody_walks_and_stands_where_they_did`).
+Den som lämnar vägen, till exempel för att gå fram till spelaren, kan däremot gå rakt genom husen tills nätet vet om dem.
+
+**Vid bakningen:**
+
+* Raden för `named_moorings_3` i `CARVED` tas bort, annars förblir rummet stängt.
+* `green::stand` läggs till efter `build_city` och syns inte i exporten. Den måste in före, som `fronts::stand` på Cinder Row.
+* **Golv.** Fiskhallens golv ligger 0,50 m över torget, med tre steg framför (X −231,8 till −228,4, Z −242 till −241). Magasinets golv är jämnt med torget,
+  0,25 m över husets eget golv i den klättrande staden. Båda behöver en rad i `src/ground.rs`.
+* **Platser att stå på:** i hallen vid eldarna (−230,6; −237,6) och (−224,0; −238,0), vid rensbordet (−226,1; −239,0), och i magasinet vid stegen
+  (−242,0; −260,5) och innanför porten (−239,5; −261,7).
+
 ## The Hungry Ox och Draper's Reach: svar på deras önskemål
 
 * **The Hungry Ox behöver inga egna noder.** Alla 29 sittplatser och nio provade punkter i rummet nås från gatunoderna i båda

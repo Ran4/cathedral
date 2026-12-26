@@ -430,6 +430,12 @@ impl PrecipitationOcclusionMap {
             sample.material = material;
             sample.sheltered_listener = true;
         }
+        // The square is level in both cities.
+        if let Some((y, material)) = crate::city::green::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = material;
+            sample.sheltered_listener = true;
+        }
         if let Some(y) = self.fronts.over(x, z) {
             sample.impact_y = y;
             sample.material = CoverMaterial::Tile;

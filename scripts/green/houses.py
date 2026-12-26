@@ -373,7 +373,7 @@ def fish_hall(k, r):
         solid((x0, x1), (14.0 + d0, 14.0 + d1), (FLOOR + y0, FLOOR + y1))
     # Smoke finds its way out under the beams.
     for x in (-16.4, -10.6):
-        k.told.append(("smoke", x, FLOOR + 2.3, 13.0, 1.0))
+        k.told.append(("smoke", x, FLOOR + 2.3, 13.0, 0.6))
         k.told.append(("light", x, 1.9, 13.2, 420_000.0))
 
 
@@ -411,7 +411,7 @@ def sheds(k, r):
         for _ in range(12):
             heat, size = r.uniform(0.5, 1.5), r.uniform(0.03, 0.06)
             k.plain(k.glow, f.frame(mid + r.uniform(-0.75, 0.75), 0.0, -1.0 + r.uniform(-0.2, 0.2)).on(turn=r.uniform(0, 90)), (-size, size), (0.0, size * 1.5), (-size, size), (heat, 0.17 * heat * heat, 0.012 * heat), skip="d", spread=0)
-        k.told.append(("smoke", x[1] + 0.35, 2.7, mid, 0.9))
+        k.told.append(("smoke", x[1] + 0.35, 2.7, mid, 0.55))
         g = e.frame(0, 0, 0)
         for u in (z0 - 0.08, z1 + 0.08):
             k.plain(k.oak, g, (u - 0.13, u + 0.13), (0.62, 3.3), (-0.1, 0.10), oak, skip="bd")
@@ -454,7 +454,7 @@ def sheds(k, r):
             side = face(way, at)
             k.oak.brush = oak
             k.oak.face([side.at(mid - 0.62, top - 0.6), side.at(mid + 0.62, top - 0.6), side.at(mid + 0.62, top + 0.8), side.at(mid, top + 1.2), side.at(mid - 0.62, top + 0.8)], side.out, [(-0.6, 0), (0.6, 0), (0.6, -1.4), (0, -1.8), (-0.6, -1.4)])
-        k.told.append(("smoke", mid, top + 0.9, (z0 + z1) / 2, 1.3))
+        k.told.append(("smoke", mid, top + 0.9, (z0 + z1) / 2, 1.1))
     k.solid(Frame(), x, z, (-9.0, eave))
 
 
@@ -512,7 +512,7 @@ def put(k, f, what, w, r, light):
             b.c[i] = np.minimum(np.asarray(b.c[i], float) * light, far.BRIGHT)
 
 
-def gate(k, r, deep=8.4):
+def gate(k, more, r, deep=8.4):
     """The warehouse beside the bridge stands open to the square, under a loft with a gable of its own: what comes in
     from the wharves is weighed and stacked here. The wall leans two degrees from the square."""
     a, b = vec(-23.0, 0, -30.74), vec(-24.01, 0, -1.76)
@@ -540,19 +540,20 @@ def gate(k, r, deep=8.4):
     for i in range(9):
         t = (0.3 + 0.3 * i) / 3.35
         k.beam(s.at(0.92, 3.35 * t, -5.25 - 0.75 * t), s.at(1.45, 3.35 * t, -5.25 - 0.75 * t), 0.035, 0.045, OLD * 0.40 * room.lift(5), chip=0, ends=False)
+    room.solids.append(((0.88, 1.50), (5.2, 6.05), (0, 2.72)))
     for x, y, d, what, w in (
         (-3.35, 0, 1.75, "crate", 1.1), (-3.3, 0.55, 1.8, "crate", 0.9), (-3.45, 0, 3.0, "cask", 0), (-3.3, 0, 3.7, "cask", 0), (-3.1, 0, 5.0, "sack", 1.1), (-3.3, 0.55, 5.05, "sack", 0.95),
         (3.45, 0, 1.45, "cask", 0), (3.3, 0, 2.5, "sack", 1.05), (3.2, 0, 3.4, "sack", 1.1), (3.3, 0.55, 2.95, "sack", 1.0), (3.25, 0, 4.7, "crate", 1.15), (3.2, 0.55, 4.7, "crate", 1.0), (3.25, 1.05, 4.65, "sack", 0.8),
         (-1.2, 0, 7.2, "sack", 1.1), (-0.2, 0, 7.3, "sack", 1.05), (-0.7, 0.55, 7.25, "sack", 1.0), (2.1, 0, 7.4, "crate", 1.1),
         (-3.2, 2.9, 7.0, "cask", 0), (-2.0, 2.9, 7.1, "sack", 1.0), (-0.9, 2.9, 7.0, "sack", 0.95), (2.4, 2.9, 7.0, "crate", 1.0), (3.4, 2.9, 7.2, "sack", 0.9),
     ):
-        put(k, s.frame(x, y, -d).on(turn=r.uniform(-9, 9)), what, w, r, room.lift(d))
+        put(more, s.frame(x, y, -d).on(turn=r.uniform(-9, 9)), what, w, r, room.lift(d))
         half_ = 0.30 if what == "cask" else w / 2
         if y == 0:
-            room.solids.append(((x - half_, x + half_), (d - 0.36, d + 0.36), (0, 0.75 if what == "cask" else 1.05)))
+            room.solids.append(((x - half_, x + half_), (d - 0.45, d + 0.45), (0, 0.80 if what == "cask" else 1.60)))
     for x, y, d in ((-1.5, 2.45, 2.6), (2.2, 3.05, 5.7)):
-        lantern(k, s.frame(x, y, -d), 0.10, 0.36)
-        k.pole(s.at(x, y + 0.48, -d), s.at(x, 5.0, -d), 0.010, (1, 1, 1), k.iron, 3, 1.0, ends=False)
+        lantern(more, s.frame(x, y, -d), 0.10, 0.36)
+        more.pole(s.at(x, y + 0.48, -d), s.at(x, 5.0, -d), 0.010, (1, 1, 1), more.iron, 3, 1.0, ends=False)
     # The frame of the gate, with braces, and its leaves folded back against the wall.
     for way in (-1, 1):
         k.plain(k.oak, g, sorted((way * half, way * (half + 0.34))), (-0.3, high), (-0.3, 0.13), tone, skip="bd")
@@ -608,8 +609,9 @@ def gate(k, r, deep=8.4):
     k.pulley(tip, 0.2, OLD * 0.4)
     k.rope([tip.at(0, -0.3, 0), s.at(0, 7.0, 3.35)], 0.024, base=(0.30, 0.22, 0.145), n=4)
     bundle_in_net(k, s.frame(0, 5.55, 3.35), r)
-    # The house is open there. The room and what is in it stop a body, and so does the rest of the house.
-    k.told.append(("hole", -half, half, 0.0, high))
+    # The house is open there. The walls of the room are in write.py, for they come in the place of the whole house.
+    k.told.append(("hole", GATE_AT - half, GATE_AT + half, 0.0, high))
+    k.told.append(("room", *room.x, room.wall, deep, room.top))
     k.told.append(("light", *s.at(0.2, 3.2, -3.2), 900_000.0))
     for (x0, x1), (d0, d1), y in room.solids:
         ring = [s.at(x, 0, -d)[[0, 2]] for x, d in ((x0, d0), (x1, d0), (x1, d1), (x0, d1))]

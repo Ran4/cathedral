@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green har en förhandsbild på `vertical/t10-green`; ingen Rust är skriven och formen väntar på ja.
+Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green är skriven i Rust på `vertical/t10-green`, till 48; inte byggd och inte sedd i spelet.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 
@@ -66,7 +66,7 @@ Mått i planen (X; Z). Bron och kyrkan ligger åt var sitt håll, så lorens bil
 | Porten till `named_moorings_3` | östra väggen, 24 m från norra hörnet | 4,7 × 4,3 m, rum 8,2 × 8,4 m, loft med gavel och lyftbom över |
 | Sju rökställ | tre av planens fyra, två nya, och två rader under taken | egen glöd och rök |
 | Brädtak på stolpar | (−222; −252) | 3,5 × 3,5 m, där varorna säljs |
-| Löst gods | 55 saker | bord med fisk, korgar, lårar, tunnor, handkärror, en lastad vagn |
+| Löst gods | 60 saker | bord med fisk, korgar, lårar, tunnor, handkärror, en lastad vagn |
 
 * **Fiskhallen** står i loren ("the stall by the fish-hall steps", "the smoke-sheds behind the fish hall") men inte i planen. Den är nya hus på
   bar mark. Trappstegen vetter mot Gudes örtstånd.
@@ -75,11 +75,19 @@ Mått i planen (X; Z). Bron och kyrkan ligger åt var sitt håll, så lorens bil
 * **Höjder.** Torget är plant, 9,0 m i den klättrande staden, så båda städerna får samma form. Magasinets golv ligger 25 cm lägre.
 * **Verktyg:** `scripts/green/`, som lånar gatornas snickare och murare i `scripts/tally/`. Inga nya materialsorter och inga nya bilder.
 
-### Kvar att lösa
+### Så är det byggt
 
-* **78 000 trianglar** på nära håll i dag. Målet är högst 60 000 och en enklare form på håll.
+* `scripts/green/form.py` gör formen, `write.py` räknar skuggan och skriver `assets/places/green.bin` och `green.tsv`, och `src/city/green.rs` ställer
+  upp det. Samma format och samma material som Tally Bridge och gatorna.
+* **59 000 trianglar** på nära håll. Från 120 m tar `afar.rs` över, och det som är utställt på torget försvinner i diset vid 125–145 m.
+* Tre av planens rökställ (`maren_fixture_02`–`04`) ritas inte längre, för det står nya med fisk på samma platser.
+* Rök går på dagen från rökställen, hallen, rökerierna och tre skorstenar. Två eldar och fyra ljus, utan skuggor.
+* `CATHEDRAL_NO_GREEN=1` ritar inget av det, för att mäta farten.
+
+### Känd begränsning
+
 * **Husen står på mark som nätet kallar gångbar.** Ingen av nätets vägar eller ståplatser rör dem, men den som lämnar vägen, till exempel för att
-  prata med spelaren, kan vilja gå rakt igenom. Hindren lämnas till en andra bakning (`../gangvagarna_bakas_om.md`).
+  prata med spelaren, kan gå rakt igenom. Det rättas i den andra bakningen (`../gangvagarna_bakas_om.md`).
 
 ## Vad som skulle fälla det
 

@@ -99,37 +99,53 @@ def put(k, f, what, r):
         raise KeyError(what)
 
 
-def build():
-    """The meshes by material, the solids, and what the game makes itself: smoke, fires and lights."""
-    k = Kit(6260)
+def parts():
+    """The houses and the wares, each with its meshes by material. Then the solids, and what the game makes itself:
+    smoke, fires and lights."""
+    k, w = Kit(6260), Kit(6262)
     r = np.random.default_rng(6261)
     houses.lofts(k, r)
     houses.fish_hall(k, r)
     houses.third(k, r)
     houses.sheds(k, r)
-    houses.gate(k, r)
+    houses.gate(k, w, r)
     # The rack of the plan before the corner of the lofts: under a roof of boards, close by the Cut.
-    wares.rack(k, Frame(-5.55, 19.4, 90), r, half=2.35, high=3.0)
+    wares.rack(w, Frame(-5.55, 19.4, 90), r, half=2.35, high=3.0)
     for x, z, turn in RACKS:
-        wares.rack(k, Frame(x, z, turn), r, cover=False, close=0.19)
+        wares.rack(w, Frame(x, z, turn), r, cover=False, close=0.19)
     for n, (x, z, turn) in enumerate(MORE):
-        wares.rack(k, Frame(x, z, turn), r, cover=n == 0, close=0.19)
+        wares.rack(w, Frame(x, z, turn), r, cover=n == 0, close=0.19)
     x, z, turn = SHORT
-    wares.rack(k, Frame(x, z, turn), r, half=1.15, high=2.6, cover=False)
+    wares.rack(w, Frame(x, z, turn), r, half=1.15, high=2.6, cover=False)
     # Those that hang along the counter of the hall, over everybody's heads.
     # The outermost hang before the roof, in the light of the morning.
     for z, y in ((12.75, 3.16), (11.72, 2.98)):
-        wares.pole_of_fish(k, np.array((-13.5, y, z)), np.array((-8.1, y, z)), r, "both", 0.13)
+        wares.pole_of_fish(w, np.array((-13.5, y, z)), np.array((-8.1, y, z)), r, "both", 0.13)
     for x in (-13.5, -10.8, -8.1):
         k.beam(np.array((x, 3.36, 14.0)), np.array((x, 3.00, 11.62)), 0.09, 0.10, houses.OAK * 0.3, chip=0)
     wares.planks(k, Frame(-10.8, 14.0, 180), (-2.95, 2.95), (0.02, 3.95), (1.95, 3.36), r)
     for x, z, turn, what in OUT:
-        put(k, Frame(x, z, turn), what, r)
-    return arrays(k), k.solids, k.told
+        put(w, Frame(x, z, turn), what, r)
+    return arrays(k), arrays(w), k.solids + w.solids, k.told + w.told
+
+
+def build():
+    """The same with one mesh to a material, for the pictures and the counting."""
+    first, more, solids, told = parts()
+    out = dict(first)
+    for name, a in more.items():
+        if name in out:
+            b = out[name]
+            out[name] = {key: np.concatenate([b[key], a[key] + (len(b["p"]) if key == "i" else 0)]) for key in b if key in a}
+        else:
+            out[name] = a
+    return out, solids, told
 
 
 if __name__ == "__main__":
-    meshes, solids, told = build()
-    for name, a in meshes.items():
-        print(f"{name:8} {len(a['i']):7} triangles {len(a['p']):7} corners  y {a['p'][:, 1].min():.1f} to {a['p'][:, 1].max():.1f}")
-    print("all", sum(len(a["i"]) for a in meshes.values()), "and", len(solids), "solids,", {w: sum(t[0] == w for t in told) for w in {t[0] for t in told}})
+    first, more, solids, told = parts()
+    for title, meshes in (("houses", first), ("wares", more)):
+        print(title, sum(len(a["i"]) for a in meshes.values()))
+        for name, a in meshes.items():
+            print(f"  {name:8} {len(a['i']):7} triangles {len(a['p']):7} corners  y {a['p'][:, 1].min():.1f} to {a['p'][:, 1].max():.1f}")
+    print("all", sum(len(a["i"]) for m in (first, more) for a in m.values()), "and", len(solids), "solids,", {w: sum(t[0] == w for t in told) for w in sorted({t[0] for t in told})})
