@@ -793,7 +793,7 @@ fn leg(job: Option<Work>, right: bool, w: f32, drop: f32) -> [f32; 3] {
     [hip, knee, knee - hip]
 }
 
-fn reach_for_work(pole: Vec3, to: Vec3, reach: f32) -> [Quat; 2] {
+pub(super) fn reach_for_work(pole: Vec3, to: Vec3, reach: f32) -> [Quat; 2] {
     let axis = to.normalize();
     let bend = (pole - axis * pole.dot(axis)).normalize();
     let along =

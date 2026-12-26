@@ -44,6 +44,7 @@ use super::forms::picture;
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
+pub(super) mod at_work;
 pub(super) mod averted_gaze;
 pub(super) mod awning;
 pub(super) mod faces;
@@ -336,6 +337,8 @@ pub(crate) struct BodyAssets {
     two_fingers_mesh: Handle<Mesh>,
     right_hand_mesh: Handle<Mesh>,
     itching: itch::Hands,
+    /// Round a shaft, the left one first.
+    shut_hands: [Handle<Mesh>; 2],
     portraits: [Portrait; FACE_COUNT],
 }
 
@@ -468,6 +471,8 @@ pub(crate) fn setup_body_assets(
         two_fingers_mesh: meshes.add(needle::two_fingers()),
         right_hand_mesh,
         itching: itch::Hands::new(&mut meshes),
+        shut_hands: [BodySide::Left, BodySide::Right]
+            .map(|side| meshes.add(figures::busy_hand(figures::Doing::Gripping, side))),
         portraits,
     });
 }
@@ -1635,6 +1640,20 @@ impl BodyPoseState {
         self.grip_target = at;
     }
 
+    /// Whether neither hand has anything to do or to hold. A nod takes none.
+    fn has_empty_hands(&self, now: f64) -> bool {
+        let nods = |g: ActiveGesture| matches!(g.kind, OneShotGesture::Nod | OneShotGesture::ShakeHead);
+        self.idle_arms.hands_free
+            && !self.carry_target
+            && self.carry_blend < 0.01
+            && self.right_arm_target(now).is_none()
+            && self.offer_blend < 0.01
+            && !self.dance
+            && self.dance_blend < 0.01
+            && self.gesture.is_none_or(nods)
+            && !self.uses_stick()
+    }
+
     /// Custody has first claim on the right hand, then an offer or sale.
     fn right_arm_target(&self, now: f64) -> Option<Vec3> {
         self.grip_target.or(self.offer_target).or_else(|| {
@@ -2723,6 +2742,7 @@ pub(crate) fn animate_body_pose(
             Has<pillory::Kit>,
             Option<&seated::Seat>,
             Option<&wall_rest::Idler>,
+            Option<&mut at_work::Worker>,
         ),
         With<ActorView>,
     >,
@@ -2761,7 +2781,7 @@ pub(crate) fn animate_body_pose(
     let gaze_ids = reflex.referenced_ids(now);
     let mut gaze_points: HashMap<ActorId, Vec3> = HashMap::new();
     let mut tier_a_candidates: Vec<(f32, Entity)> = Vec::new();
-    for (entity, actor_id, transform, _, state, _, seat, idler) in roots.iter() {
+    for (entity, actor_id, transform, _, state, _, seat, idler, _) in roots.iter() {
         if doors.as_ref().is_some_and(|doors| doors.hidden(actor_id)) {
             continue;
         }
@@ -2797,7 +2817,9 @@ pub(crate) fn animate_body_pose(
     let mut tier_a_count = 0usize;
     let mut tier_b_count = 0usize;
     let wheelman = wheelmen.single().ok();
-    for (entity, actor_id, transform, rig, mut state, at_stocks, seat, idler) in &mut roots {
+    for (entity, actor_id, transform, rig, mut state, at_stocks, seat, idler, mut worker) in
+        &mut roots
+    {
         let seated = seat.filter(|s| s.active());
         let wall = idler.and_then(wall_rest::Idler::pose);
         let dark = dark && lanterns::is_dark_at(&land, transform.translation);
@@ -2839,6 +2861,7 @@ pub(crate) fn animate_body_pose(
             || state.idle_arms.active()
             || state.itch.active()
             || (idler.is_some() && last_tier == PoseTier::A)
+            || worker.as_ref().is_some_and(|worker| worker.active())
             || seat.is_some_and(seated::Seat::changing);
         if state.tier != PoseTier::A {
             if wall.is_some() {
@@ -2856,6 +2879,9 @@ pub(crate) fn animate_body_pose(
                 state.at_rest = false;
             }
             palms.leave(&mut state.needle, rig, &mut parts);
+            if let Some(worker) = &mut worker {
+                worker.leave(transform, rig, &mut palms, &mut parts);
+            }
             // A carried object is visible in every tier. Preserve contact when
             // crossing the tier boundary in either direction.
             state.carry_blend = if state.carry_target { 1.0 } else { 0.0 };
@@ -3107,7 +3133,18 @@ pub(crate) fn animate_body_pose(
                         || reflex.is_talking(actor_id, now)
                         || speed >= SETTLED_SPEED_MPS as f32));
             let welcome = reflex.welcome.cue(entity, state.seed, now);
+            // Those at their work have their hands there, unless something else wants them.
+            let can_work = !reserved
+                && wall.is_none()
+                && crossing.is_none()
+                && speed < SETTLED_SPEED_MPS as f32
+                && state.has_empty_hands(now);
+            let works = worker
+                .as_ref()
+                .is_some_and(|worker| worker.active() || can_work && worker.wants());
+            state.idle_arms.waits = worker.as_ref().is_some_and(|worker| worker.waits());
             let free = !reserved
+                && !works
                 && !welcome.is_some_and(awning::Cue::beckoning)
                 && wall.is_none()
                 && speed < SETTLED_SPEED_MPS as f32
@@ -3152,6 +3189,20 @@ pub(crate) fn animate_body_pose(
                         .itch
                         .apply(beat, bare, &mut pose, &state.rest, rig, &mut palms, &mut parts);
                 }
+            }
+            if let Some(worker) = &mut worker {
+                worker.pose(
+                    &mut pose,
+                    &state.rest,
+                    transform,
+                    rig,
+                    &mut palms,
+                    &mut parts,
+                    can_work,
+                    now,
+                    dt,
+                    state.seed,
+                );
             }
             let offer_at = state.right_arm_target(now);
             state.carry_blend = move_toward(
@@ -3263,7 +3314,7 @@ pub(crate) fn animate_body_pose(
             }
             if state.talk_blend > 1e-3 {
                 // Speak and look up without dropping the tool or paper.
-                let free = if seated.is_some() { 0.0 } else { 1.0 };
+                let free = if seated.is_some() || works { 0.0 } else { 1.0 };
                 apply_talk(
                     &mut pose,
                     state.talk_blend,

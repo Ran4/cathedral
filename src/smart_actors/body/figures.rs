@@ -753,6 +753,8 @@ pub(super) enum Doing {
     Blessing,
     /// Flat under a child.
     Holding,
+    /// Shut round a shaft that lies across the palm.
+    Gripping,
 }
 
 /// A hand at rest.

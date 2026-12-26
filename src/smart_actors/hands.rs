@@ -22,6 +22,7 @@ use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
 use cathedral_sim::nav::in_the_nave;
 
+use super::body::at_work::AtWork;
 use super::body::idle_arms::AtPrayer;
 use super::body::pillory;
 use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
@@ -335,6 +336,12 @@ pub(crate) struct ItemPropAssets {
     pub(super) painted: Handle<StandardMaterial>,
 }
 
+impl ItemPropAssets {
+    pub(super) fn model(&self, key: &str) -> Handle<Mesh> {
+        self.models[key].clone()
+    }
+}
+
 /// Creates the bounded shared handles every hand prop draws from. The body
 /// itself draws from [`super::body::BodyAssets`].
 pub(crate) fn setup_item_prop_assets(
@@ -387,6 +394,7 @@ fn spawn_prop_root(
 /// Meshes are built once, in metres relative to the grip. Each part supplies
 /// its colour before merging so a tied load costs one mesh instance in a crowd.
 pub(super) mod models {
+    mod crafts;
     pub(super) mod pies;
     mod pillory;
     mod wares;
@@ -1136,6 +1144,9 @@ pub(super) mod models {
             models.insert(key, meshes.add(mesh));
         };
         add("rehearsal_broom", rehearsal_broom());
+        add("work_iron", crafts::iron());
+        add("work_cutter", crafts::cutter());
+        add("work_shears", crafts::shears());
         add("ladle_pot", ladle_pot());
         add("pie_basket", pies::basket());
         add("pie_lids", pies::pies());
@@ -1420,11 +1431,12 @@ pub(crate) fn reconcile_hand_props(
         Option<Res<OxDrinkers>>,
         Option<Res<pie_basket::Trade>>,
         Option<Res<AtPrayer>>,
+        Option<Res<AtWork>>,
     ),
     pails: Option<Res<Pails>>,
     duty: Option<Res<pillory::Duty>>,
 ) {
-    let (ale, guests, pies, at_prayer) = visits;
+    let (ale, guests, pies, at_prayer, at_work) = visits;
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
     let mut cradles = 0u8;
@@ -1442,6 +1454,7 @@ pub(crate) fn reconcile_hand_props(
     // hand contents only change with a snapshot, handover flight or landing.
     if !changed
         && !at_prayer.as_ref().is_some_and(|a| a.is_changed())
+        && !at_work.as_ref().is_some_and(|a| a.is_changed())
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !guests.as_ref().is_some_and(|g| g.is_changed())
@@ -1483,7 +1496,9 @@ pub(crate) fn reconcile_hand_props(
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
         // It is theirs still. What they hold out to somebody is in the other hand.
-        if at_prayer.as_ref().is_some_and(|a| a.0.contains(actor_id)) {
+        if at_prayer.as_ref().is_some_and(|a| a.0.contains(actor_id))
+            || at_work.as_ref().is_some_and(|a| a.0.contains(actor_id))
+        {
             left = None;
         }
         let at_ox = left.is_none()
