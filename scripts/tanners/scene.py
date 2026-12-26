@@ -41,6 +41,10 @@ VIEWS = {
     "back": eye(second(30.0, -0.5), second(-6, 0.0), 5.0, 62),
     "return": eye(first(50.0, 0.2), first(10, 0.4), 5.0, 62),
     "yard": eye((-320.0, -219.0), (-300.0, -220.0), 6.0, 66),
+    # The two heaps of hides at the mouth of the lane, the one in the shed, and the gallery over the gate.
+    "heaps": eye(first(12.8, 0.2), first(18.5, 0.5), -13.0, 66),
+    "shed": eye(BLOCKS["E2"].plan(2.6, 2.3), BLOCKS["E2"].plan(1.9, -0.4), -14.0, 62),
+    "gallery": eye(first(57.0, 0.5), BLOCKS["W2"].plan(-5.0, 0.0), 17.0, 40),
     # From here on the plain form is drawn.
     "afar": eye((-222.0, -150.0), (-286.0, -211.0), -13.0, 38, 25.0),
     "above": eye(first(8.0, 6.0), first(55, 0), -20.0, 60, 19.0),

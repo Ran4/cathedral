@@ -466,7 +466,7 @@ def shed(k, b):
         k.board(w.on(4.05, 0, 0.10), 1.7, 0.72, 0.86, BOARD * 0.5, solid=True)
         k.hide(w.on(3.95, 0.885, 0.16, pitch=-88, roll=4), 1.2, 1.35, BUFF, parts=(6, 10), curl=0.012)
     with k.on(1.55, -0.05):
-        k.pile_of_hides(w.on(1.55, 0, -0.05), 1.15, 0.85, 12)
+        k.pile_of_hides(w.on(1.55, 0, -0.05), 1.15, 0.85, 12, light=True)
     with k.on(7.4, -0.25):
         k.tub_of_bark(w.on(7.4, 0, -0.25), 0.42, 0.6)
     for x, z, r, y in ((7.7, -1.7, 0.72, 0.78), (7.5, -3.3, 0.70, 0.74)):
@@ -499,7 +499,8 @@ def W1(k, b):
         leaning_house(k, sub, wash, storeys, outs, gable=True, rise=rise, lit=0.6, foot=YARD)
     with k.remote():
         for name, (f, n) in sides(w, b.long, b.deep).items():
-            k.panel(f, n, 0.0, (), WALLING, m=k.rubble, z=0.0, foot=YARD)
+            # The walls of the two reach down to `DEEP`.
+            k.panel(f, n, DEEP, (), WALLING, m=k.rubble, z=0.0, foot=YARD)
 
 
 def W2(k, b):
@@ -536,6 +537,8 @@ def over_the_gate(k, w, a, c):
         k.planks(back.on(long - x1, 0, 0.05), x1 - x0, 2.9, BOARD * 0.36, 0.33)
     k.tint(k.core, BOARD * 0.4, 0.03)
     k.core.quad(g.at(0, 3.5, -4.6), g.at(long, 3.5, -4.6), g.at(long, 3.5, 0), g.at(0, 3.5, 0), normal=-UP)
+    # No chink over the last beam.
+    k.core.quad(g.at(long, 3.34, -4.585), g.at(0, 3.34, -4.585), g.at(0, 3.85, -4.585), g.at(long, 3.85, -4.585), normal=-w.z)
     for z in (-1.4, -3.0, -4.5):
         k.beam(g.at(-0.05, 3.42, z), g.at(long + 0.05, 3.42, z), 0.22, 0.24, POST * 0.8, chip=0, ends=False)
     y, out = 3.5, 0.6
@@ -555,6 +558,8 @@ def over_the_gate(k, w, a, c):
     top = y + 2.5
     k.tint(k.core, BLACK * 0.6, 0.03)
     k.core.quad(g.at(0, top, -1.1), g.at(long, top, -1.1), g.at(long, top, out), g.at(0, top, out), normal=-UP)
+    # Behind the beam over it, up to the sill of the rooms.
+    k.core.quad(g.at(0, top - 0.02, out - 0.19), g.at(long, top - 0.02, out - 0.19), g.at(long, top + 0.45, out - 0.19), g.at(0, top + 0.45, out - 0.19), normal=w.z)
     k.beam(g.at(0, top + 0.1, out - 0.05), g.at(long, top + 0.1, out - 0.05), 0.24, 0.26, POST, chip=0.02, cut=1.8)
     f = g.on(0, top + 0.2, out)
     k.frame_wall(f, long, 2.4, [(long * (j + 0.5) / 4, 0.8, 0.9, 1.85) for j in range(4)], POST, CHALKY, stud=0.85, lit=0.5, shutters=0.4)

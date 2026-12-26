@@ -304,35 +304,66 @@ class Tanners(Drapers):
             self.solid(f, (-w - 0.05, w + 0.05), (0, lean + 0.08), (0, high))
 
     @lying
-    def pile_of_hides(self, f, wide=1.15, deep=1.0, count=9, dyes=PALE + BROWNS, foot=0.0, solid=True):
-        """Hides laid one upon the other on a pallet. Their edges hang and curl."""
+    def pile_of_hides(self, f, wide=1.15, deep=1.0, count=9, dyes=PALE + BROWNS, foot=0.0, solid=True, light=False):
+        """Hides folded and laid one upon the other on a pallet, with one spread over them. Each lies between two heights of
+        its own, so that none goes through another. With `light` there are only pale ones, for a dark place."""
         with self.part("ware"):
             for z in np.linspace(-deep / 2 + 0.12, deep / 2 - 0.12, 3):
                 self.beam(f.at(-wide / 2, foot + 0.06, z), f.at(wide / 2, foot + 0.06, z), 0.14, 0.12, OAK * 0.8, chip=0.012)
+        # How high it is goes by a count of thin ones, and the dice fall for the next thing as they did for those: the net and
+        # the bodies know this height.
         y = foot + 0.13
-        for k in range(count):
+        for _ in range(count):
             seed = self.skin(dyes[int(self.r.integers(len(dyes)))])
-            g = f.on(self.r.uniform(-0.06, 0.06), y, self.r.uniform(-0.05, 0.05), turn=self.r.uniform(-14, 14))
-            w, d = wide * self.r.uniform(1.0, 1.25), deep * self.r.uniform(1.0, 1.25)
-            grid, uv, tone = [], [], []
-            # Of all but the uppermost ones only the rim shows.
-            us = (-0.5, -0.43, -0.28, 0.0, 0.28, 0.43, 0.5) if k == count - 1 else (-0.5, -0.40, 0.0, 0.40, 0.5)
-            for u in us:
-                line, flat, shade = [], [], []
-                for v in us:
-                    n = float(noise([(u * 4, v * 4, 0.7)], seed)[0])
-                    x, z = u * w * (1 + 0.08 * n), v * d * (1 - 0.08 * n)
-                    past = max(0.0, abs(x) - wide / 2 + 0.04) + max(0.0, abs(z) - deep / 2 + 0.04)
-                    line.append(g.at(x * (1 - 0.18 * past), 0.018 * n - 1.05 * past * (1 + 0.5 * n), z * (1 - 0.18 * past)))
-                    flat.append((x, z)), shade.append(0.92 + 0.12 * n - 0.55 * past)
-                grid.append(line), uv.append(flat), tone.append(shade)
-            if k >= count - 2:
-                self.sheet(grid, uv, tone)
-            else:
-                for rows in (slice(0, 2), slice(-2, None)):
-                    self.sheet(grid[rows], uv[rows], tone[rows])
-                    self.sheet([line[rows] for line in grid[1:-1]], [line[rows] for line in uv[1:-1]], [line[rows] for line in tone[1:-1]])
+            self.r.uniform(0, 1, 5)
             y += 0.038 * self.r.uniform(0.7, 1.5)
+        r, low = np.random.default_rng(seed), foot + 0.13
+        folded = min(6, max(3, round((y - low) / 0.115)))
+        # Some are folded once and some twice.
+        cuts = np.cumsum([0.0, *r.uniform(0.6, 1.4, folded)])
+        cuts, last = low + cuts / cuts[-1] * (y - low), None
+        choice = [RAW, LIMED, BUFF * 1.25] if light else [RAW, TANNED * 1.25, BUFF, RUST * 1.3, LIMED, OLD * 1.25]
+        a, b = wide / 2 * 1.02, deep / 2 * 1.02
+        turns = np.linspace(-pi, pi, 17)
+
+        def place(t, share, k, turn, aside):
+            """Along a rounded oblong, with bays and tongues that no two of them share."""
+            c, s = cos(t), sin(t)
+            wave = 1 + 0.030 * sin(3 * t + 2.1 * k) + 0.020 * sin(5 * t + 1.3 * k)
+            x, z = (n * np.sign(e) * abs(e) ** 0.55 * share * wave for n, e in ((a, c), (b, s)))
+            return x * cos(turn) - z * sin(turn) + aside[0], x * sin(turn) + z * cos(turn) + aside[1]
+
+        def lay(rings, k, dye, turn, aside, hang=None):
+            """Rings of (share of its breadth, height over the ground), from the middle out and down."""
+            self.dye(dye * r.uniform(0.92, 1.08), 0.0)
+            self.wool.shift = r.uniform(0, 1, 2)
+            grid, uv, tone, run = [], [], [], 0.0
+            for n, (share, high, dim) in enumerate(rings):
+                line, flat, shade = [], [], []
+                for t in turns:
+                    x, z = place(t, share, k, turn, aside)
+                    h = high - (hang(t) if hang and n == len(rings) - 1 else 0.0)
+                    # The whole heap sinks towards its rim, the more the higher up.
+                    h -= 0.055 * min(1.2, (x / a) ** 4 + (z / b) ** 4) * (high - low) / (y - low)
+                    line.append(f.at(x, max(h, foot + 0.02), z))
+                    flat.append((share * a * 1.2 * cos(t) + 0.03 * n * cos(t), share * a * 1.2 * sin(t) + 0.03 * n * sin(t)))
+                    shade.append(dim * (0.94 + 0.10 * sin(2 * t + k)))
+                grid.append(line), uv.append(flat), tone.append(shade)
+            self.sheet(grid, uv, tone)
+
+        for k in range(folded):
+            dye = choice[(int(r.integers(len(choice) - 1)) + (0 if last is None else last + 1)) % len(choice)]
+            last = next(n for n, c in enumerate(choice) if c is dye)
+            turn, aside, at, thick = r.uniform(-0.025, 0.025), r.uniform(-0.02, 0.02, 2), cuts[k], cuts[k + 1] - cuts[k]
+            if k < folded - 1:
+                # A fold is thick and round at its edge.
+                wide_ = r.uniform(0.90, 0.955)
+                lay([(0.70, at + thick * 0.97, 0.72), (wide_ - 0.035, at + thick * 0.98, 0.95), (wide_, at + thick * 0.60, 1.0), (wide_ - 0.02, at + thick * 0.05, 0.60)], k, dye, turn, aside)
+            else:
+                # The one spread over them hangs down in tongues, outside all the others.
+                lobe, deepest = r.uniform(0, 6), min(0.26, (y - low) * 0.55)
+                hang = lambda t: deepest * (0.42 + 0.30 * sin(2 * t + lobe) + 0.28 * sin(3 * t - lobe))  # noqa: B023
+                lay([(0.02, y, 1.0), (0.55, y + 0.010, 1.0), (0.96, y - 0.006, 1.0), (1.10, y - 0.034, 0.98), (1.16, y - 0.075, 0.86)], k, dye if not light else LIMED, turn, aside, hang)
         if solid:
             self.solid(f, (-wide / 2, wide / 2), (-deep / 2, deep / 2), (foot, y))
         return y
