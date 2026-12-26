@@ -45,7 +45,7 @@ use std::{
 };
 
 /// A street whose houses carry fronts: what its meshes are called, its file in `assets/places`,
-/// and the list beside that, if it has open workshops.
+/// and the list beside that, if it has open workshops or a lantern.
 struct Street {
     name: &'static str,
     file: &'static str,
@@ -88,7 +88,7 @@ static STREETS: [Street; 6] = [
         name: "the Needle",
         file: "needle",
         pack: include_bytes!("../../assets/places/needle.bin"),
-        told: "",
+        told: include_str!("../../assets/places/needle.tsv"),
     },
 ];
 
