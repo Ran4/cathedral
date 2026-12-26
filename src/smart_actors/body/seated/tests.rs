@@ -483,6 +483,32 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
                 let sole = point(w, guest, foot, Vec3::NEG_Y * FOOT_HEIGHT);
                 assert!((sole.y - GROUND_Y).abs() < 0.002, "{sole:?}");
             }
+            // A free hand on the table lies palm down, and what is carried is just over it. Tib is
+            // small, and her arms go up to it.
+            let rig = w.get::<BodyRig>(guest).unwrap();
+            let seat = w.get::<Seat>(guest).unwrap();
+            let over = |hand, grip: f32| point(w, guest, hand, Vec3::Y * grip).y - GROUND_Y;
+            let back = |palm| {
+                let palm = w.get::<GlobalTransform>(palm).unwrap();
+                (palm.rotation() * Vec3::Z).y
+            };
+            let hands = [
+                (rig.left_hand, rig.left_palm, seat.stroke.left),
+                (rig.right_hand, rig.right_palm, seat.stroke.right),
+            ];
+            for (i, (hand, palm, at)) in hands.into_iter().enumerate() {
+                let loaded = i == 0 && seat.carries;
+                assert!(loaded || back(palm) > 0.7, "palm {i}: {}", back(palm));
+                if wanted.table && at.y > 0.1 {
+                    let high = over(hand, if loaded { 0. } else { hands::PROP_IN_HAND_Y });
+                    assert!((high - TABLE - 0.049).abs() < 0.015, "hand {i} at {high}");
+                }
+            }
+            // The front of the coat goes over the thighs with the belt where it was.
+            let skirt = w.get::<Transform>(rig.skirt).unwrap();
+            let belt = Vec3::Y * figures::BELT_Y;
+            assert!(skirt.transform_point(belt).distance(belt) < 0.001);
+            assert!((skirt.rotation * Vec3::NEG_Y).z < -0.4);
             // One points at them where they are seen.
             let target = w.get::<ActorTarget>(guest).unwrap();
             assert!(target.center.xz().distance(to.xz()) < 0.001);
@@ -493,8 +519,9 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
             let seat = w.get::<Seat>(guest).unwrap();
             assert!(!seat.active() && !seat.changed);
             assert!(hips(w).distance(standing) < 0.05, "{:?}", hips(w));
-            for foot in seat.feet {
-                assert_eq!(w.get::<Transform>(foot).unwrap().rotation, Quat::IDENTITY);
+            let rig = w.get::<BodyRig>(guest).unwrap();
+            for part in [seat.feet[0], seat.feet[1], rig.skirt] {
+                assert_eq!(w.get::<Transform>(part).unwrap().rotation, Quat::IDENTITY);
             }
         }
     }

@@ -47,7 +47,7 @@ const COLLAR: usize = 5;
 /// How far out from the body the arms were modelled.
 const RAISED: f32 = 0.55;
 /// Where the belt lies, over the root of the figure.
-const BELT_Y: f32 = 0.045;
+pub(super) const BELT_Y: f32 = 0.045;
 /// The region of a vertex, its low three bits: its colour is as painted, the coat's or the legs'.
 /// There are the skin's and the linen's too.
 const PLAIN: u8 = 0;

@@ -95,6 +95,8 @@ const DROP: f32 = -GROUND_Y - HEIGHT + PELVIS_CROTCH_Y + 0.015;
 const SET_BACK: f32 = 0.18;
 const BOARD: Vec3 = Vec3::new(0.0, 0.065, -0.345);
 const PROP: f32 = 0.12;
+/// The tables of the Ox (`long_table` in scripts/hungry_ox/tools.py).
+const TABLE: f32 = 0.76;
 
 #[derive(Component)]
 pub(crate) struct Seat {
@@ -339,6 +341,12 @@ fn prepare(
             if had_paper && !seat.writing() || seat.job.is_none() && !seat.active() {
                 parts.get_mut(rig.left_hand).unwrap().rotation = Quat::IDENTITY;
             }
+            if seat.job.is_none() && !seat.active() {
+                for palm in [rig.left_palm, rig.right_palm] {
+                    parts.get_mut(palm).unwrap().rotation = Quat::IDENTITY;
+                }
+                *parts.get_mut(rig.skirt).unwrap() = Transform::IDENTITY;
+            }
         }
 
         let working = w > 0.83 && free;
@@ -347,7 +355,7 @@ fn prepare(
             let t = now as f32 + (state.seed % 37) as f32;
             seat.stroke = seat
                 .job
-                .map_or_else(|| at_ease(seat.table, t), |job| stroke(job, t));
+                .map_or_else(|| seat.at_ease(state.seed / 37 % 4, t), |job| stroke(job, t));
         }
         // The room has its own furniture.
         let Some(job) = seat.job else { continue };
@@ -406,21 +414,6 @@ struct Stroke {
     right: Vec3,
     tool: Vec3,
     lean: f32,
-}
-
-/// Both hands on the table, or on the knees where there is none.
-fn at_ease(table: bool, t: f32) -> Stroke {
-    let [out, up, on] = if table {
-        [0.15, 0.17, -0.13]
-    } else {
-        [0.13, 0.01, 0.05]
-    };
-    Stroke {
-        left: vec3(-out, up, on),
-        right: vec3(out, up, on + 0.04),
-        tool: Vec3::ZERO,
-        lean: 0.10 + 0.02 * (t * 0.9).sin(),
-    }
 }
 
 fn stroke(job: Work, t: f32) -> Stroke {
@@ -503,6 +496,31 @@ fn stroke(job: Work, t: f32) -> Stroke {
 }
 
 impl Seat {
+    /// Both hands on the table, or on the knees where there is none. Not everybody sits alike.
+    fn at_ease(&self, way: u32, t: f32) -> Stroke {
+        // The fingertips touch the table, whoever's they are. A child's arms go higher.
+        let hips = self.high - 0.015 - self.stature * PELVIS_CROTCH_Y;
+        let up = (TABLE + 0.049 - hips) / self.stature - BOARD.y;
+        let (left, right, lean) = match (self.table, way) {
+            (true, 0) => (vec3(-0.15, up, -0.13), vec3(0.15, up, -0.09), 0.10),
+            // The fingers together.
+            (true, 1) => (vec3(-0.05, up, -0.16), vec3(0.06, up, -0.15), 0.17),
+            // One hand in the lap.
+            (true, 2) => (vec3(-0.10, up, -0.15), vec3(0.13, 0.02, 0.06), 0.10),
+            // Leaning on both arms.
+            (true, _) => (vec3(-0.12, up, -0.19), vec3(0.13, up, -0.17), 0.25),
+            (false, 0 | 2) => (vec3(-0.13, 0.01, 0.05), vec3(0.13, 0.01, 0.09), 0.12),
+            // Bent towards the fire.
+            (false, _) => (vec3(-0.05, 0.07, -0.06), vec3(0.06, 0.06, -0.04), 0.42),
+        };
+        Stroke {
+            left,
+            right,
+            tool: Vec3::ZERO,
+            lean: lean + 0.02 * (t * 0.9).sin(),
+        }
+    }
+
     pub(super) fn pose(
         &self,
         pose: &mut PoseDeltas,
@@ -555,6 +573,15 @@ impl Seat {
             parts.get_mut(self.feet[i]).unwrap().rotation = Quat::from_rotation_x(sole * take);
         }
 
+        if self.job.is_none() {
+            // The front of a coat lies over the thighs, and its back is sat on. The dress of those
+            // who work sitting is made so.
+            let lap = Quat::from_rotation_x(0.49 * w);
+            let belt = Vec3::Y * figures::BELT_Y;
+            *parts.get_mut(rig.skirt).unwrap() =
+                Transform::from_translation(belt - lap * belt).with_rotation(lap);
+        }
+
         // Blend from the actual standing carry so the letter stays in the
         // hand right through a rise, including on the distant rig.
         if self.carries {
@@ -590,7 +617,13 @@ impl Seat {
             } else {
                 -HAND_ANCHOR_Y - hands::PROP_IN_HAND_Y
             };
-            let [arm, bend] = reach_for_work(side, wrist - shoulder.translation, reach);
+            // Elbows go out over the edge of a table, and hang where there is none.
+            let pole = if self.job.is_none() && self.table {
+                vec3(side * 0.9, -0.72, 0.2)
+            } else {
+                vec3(side * 0.64, -1., 0.2)
+            };
+            let [arm, bend] = reach_for_work(pole, wrist - shoulder.translation, reach);
             let lift = smoothstep(0., 0.82, w);
             upper.blend_over(
                 JointDelta::from_rotation(shoulder.rotation.inverse() * arm),
@@ -600,6 +633,22 @@ impl Seat {
                 JointDelta::from_rotation(elbow.rotation.inverse() * bend),
                 lift,
             );
+            if self.job.is_none() {
+                // An arm that reaches out has the palm upwards, as for the thing in it. A free one
+                // is turned over at the wrist until its back is level.
+                let hand = torso * arm * bend;
+                let turn = if load {
+                    0.
+                } else {
+                    (hand * Vec3::X).y.atan2((hand * Vec3::Z).y)
+                };
+                let palm = if side < 0. {
+                    rig.left_palm
+                } else {
+                    rig.right_palm
+                };
+                parts.get_mut(palm).unwrap().rotation = Quat::from_rotation_y(turn * lift);
+            }
             if sheet {
                 // The live letter lies under his left hand. Keep the very
                 // same prop and anchor for offering or handing it over.
@@ -653,9 +702,8 @@ fn leg(job: Option<Work>, right: bool, w: f32, drop: f32) -> [f32; 3] {
     [hip, knee, knee - hip]
 }
 
-fn reach_for_work(side: f32, to: Vec3, reach: f32) -> [Quat; 2] {
+fn reach_for_work(pole: Vec3, to: Vec3, reach: f32) -> [Quat; 2] {
     let axis = to.normalize();
-    let pole = vec3(side * 0.64, -1., 0.2);
     let bend = (pole - axis * pole.dot(axis)).normalize();
     let along =
         (UPPER_ARM_LENGTH.powi(2) - reach * reach + to.length_squared()) / (2. * to.length());
