@@ -55,12 +55,14 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 
 ## Farten
 
-* **58 985 trianglar.** De ersätter inget, för gården var tom.
+* **59 713 trianglar.** De ersätter inget, för gården var tom.
 * 22 200 trianglar ritas alltid, och 12 900 av dem kastar skugga: väggar, tak, golv och grovt virke. Resten (räcken, brädor, hudar,
   säckar, korgar, järn) ritas bara inom omkring 65 m och utan skugga. Bortom 120 m tar stadens egen regel vid (`src/city/afar.rs`).
 * Inga nya texturer och inga nya materialsorter. Materialen är Bellstands sten, ek, tegel och järn, Wickmarkets puts och
   korgflätning, Tallys säckväv och Ilvanes hällar.
-* Fem ljus utan skugga: en lykta i infarten, tre i Malt Passage och elden i kölnan. Spelets tre gamla lyktor under mälteriet hänger kvar.
+* Fem ljus utan skugga: en lykta i infarten och tre i Malt Passage (700 000 lumen var, lite under The Needles lykta) och elden i kölnan
+  (1 500 000). Med 20 000, som mälteriets tre gamla lyktor har, syns inget sken i spelet. Talen står sist i `skinners.tsv` och går att ändra
+  utan ny packning.
 
 ## Räknat mot näten
 
@@ -68,8 +70,8 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 
 * Ingen av de 130 kropparna är för nära en länk, kärran, någon av invånarnas platser eller nod 473. Reglerna är de som Wickmarkets
   prov har.
-* Ingen gångbar ruta stängs in.
-* **4 775 rutor, omkring 300 m², är gångbara i dagens nät men får en kropp över sig.** Ingen väg går där. De rättas i en andra
+* En enda gångbar ruta stängs in, 0,25 m bred, under loftet.
+* **4 868 rutor (4 872 i den klättrande staden), omkring 300 m², är gångbara i dagens nät men får en kropp över sig.** Ingen väg går där. De rättas i en andra
   bakning (`features/gangvagarna_bakas_om.md`).
 
 ## I spelet

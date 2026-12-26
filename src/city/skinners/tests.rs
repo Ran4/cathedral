@@ -696,7 +696,10 @@ fn every_light_has_its_flame() {
                 format!("{city:?}: the light at {} reaches {}", lamp.at, lamp.reach)
             });
         }
-        let fires = lamps.iter().filter(|lamp| lamp.lumens > 1_000_000.0).count();
+        let fires = lamps
+            .iter()
+            .filter(|lamp| lamp.lumens > 1_000_000.0)
+            .count();
         assert_eq!(fires, 1, "{city:?}: the kiln");
     }
     faults.none();

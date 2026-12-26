@@ -310,7 +310,7 @@ Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 
 ### Skinners' Court och Malt Passage: hindren till den andra bakningen
 
-Gården var öppen mark när näten bakades. Husen och bodarna står där nu, men i näten är omkring 4 800 rutor (300 m²) under dem
+Gården var öppen mark när näten bakades. Husen och bodarna står där nu, men i näten är omkring 4 870 rutor (300 m²) under dem
 fortfarande gångbara. Ingen länk, vagnväg, post, invånarplats eller regnplats går dit (`skinners::tests`). Den som strosar fritt
 mellan två punkter kan ändå gå genom en vägg tills näten är bakade igen.
 
@@ -336,7 +336,7 @@ i planen.
 * **Trappan och loftgången** är bara för den som spelar. Inga noder läggs där uppe.
 * **Efter bakningen:** `skinners::tests::before_the_work` och undantaget `skinners::tests::stands_at` i `no_walkable_cell_is_solid` tas bort
   tillsammans med de andra platsernas.
-* Räknat, inte provat: ingen gångbar ruta stängs in av hindren i någon av städerna.
+* Räknat, inte provat: hindren stänger in en enda gångbar ruta, 0,25 m bred, under loftet. Det är lika i båda städerna.
 
 ## The Hungry Ox och Draper's Reach: svar på deras önskemål
 
