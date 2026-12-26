@@ -372,7 +372,7 @@ impl Round {
         let (nth, post, way) = way_of(id.as_str())?;
         let leg = round_leg(self.people.get(id)?, time)?;
         // Whose day has been changed has something else to do.
-        if !leg.is_home && leg.label != post {
+        if leg.label != post && !(leg.is_home && time.office == Office::HighWick) {
             return None;
         }
         if leg.is_home && wants_dinner(world.characters.get(id)?, leg.at) {
