@@ -269,9 +269,9 @@ _SOUTH = {f"omb_f0{n}": 0 for n in (205, 206, 207, 208, 214, 215, 216, 217)}
 MAREN = Street(
     "maren_to_bell", (-58.0, -224.0), _NORTH | _SOUTH,
     width=7.9, dice=(9760, 91000, 92000, 9790, 9820),
-    last=(0.8, 1.05), first=(0.65, 0.9), step=(0.30, 0.42), most=1.45, brow=(0.16, 0.26), brow_most=1.6, halves=(0.2, 0.34),
+    last=(0.8, 1.05), first=(0.65, 0.9), step=(0.24, 0.38), most=1.4, brow=(0.16, 0.26), brow_most=1.6, halves=(0.2, 0.34),
     arm=3.1, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
-    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.08, limes=(0.36, 0.22, 0.10, 0.28, 0.04), homes=0.5, few=0.5,
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.08, limes=(0.36, 0.22, 0.10, 0.28, 0.04), homes=0.5, few=0.5, gloom=0.6,
     high={"omb_f0211", "omb_f0213", "omb_f0216"},
     bays={"omb_f0201", "omb_f0208", "omb_f0212", "omb_f0217"},
     pents={"omb_f0207", "omb_f0204", "omb_f0214"},

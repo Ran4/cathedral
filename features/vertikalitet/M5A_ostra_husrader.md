@@ -71,7 +71,7 @@ bara två och tre hus längs sig.
 |---|---|---|---|
 | `crookneck` | 40 140 | 2 845 | 12 |
 | `bellfounder_spur` | 36 715 | 2 124 | 35 |
-| `maren_to_bell` | 36 316 | 2 252 | 24 |
+| `maren_to_bell` | 36 284 | 2 252 | 24 |
 
 **Reglerna är desamma som ovan.** Det som är nytt:
 

@@ -79,6 +79,9 @@ class Street:
         self.arm, self.rise, self.load = 5.3, lambda h: (1.0 if h.levels == 2 else 0.45, 1.55), 3.5
         # How far an awning goes out from the front, and how broad and high a painted board is.
         self.sail, self.board = (1.15, 1.45), (1.15, 1.3)
+        # How dark it is between the joists, times the others. Where a covered way comes in there are no
+        # knees, and light gets in. The game gives what is black there a colour of its own.
+        self.gloom = 1.0
         # Where the studs stand closer, since one comes near.
         self.dense = lambda h: True
         # These begin a storey up, over a wall of stone or plaster, on long knees.
@@ -265,7 +268,7 @@ def houses(street):
 class Framer(Carpenter):
     """The same carpenter, but for walls that nobody sees from behind. High up the edges are sharp."""
 
-    fine, lean = True, False
+    fine, lean, gloom = True, False, 1.0
 
     def __init__(self, k, mason, lean=False):
         super().__init__(k, mason)
@@ -362,7 +365,7 @@ class Framer(Carpenter):
         for a, b in zip(cuts, cuts[1:]):
             self.k.oak.quad(s.at(a, y + high, -0.05), s.at(b, y + high, -0.05), s.at(b, y + high, out), s.at(a, y + high, out), normal=-UP)
         # Over the wall below and between the joists it is dark, not white from the house behind.
-        self.dark(s, u, (y - 0.02, y + high), 0.02)
+        self.dark(s, u, (y - 0.02, y + high), 0.02, NIGHT * 0.5 * self.gloom)
 
     def shutter(self, s, u, y, wide, high, way, angle, base):
         k, a = self.k, angle * pi / 180
@@ -432,6 +435,7 @@ class Part:
 def front(k, h, r):
     """Everything that a house carries over the street."""
     wood = Framer(k, Mason(k), h.street.lean)
+    wood.gloom = h.street.gloom
     s = h.side
     first = 2 if h.id in h.street.high and h.levels > 2 else 1
     oak = OLD * r.uniform(0.52, 0.72) * vec(1, 0.98, 0.94)
