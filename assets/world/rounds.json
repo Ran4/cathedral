@@ -18,7 +18,7 @@
  },
 
  "workplaces": {
-  "candor_cleric": ["The Lanthorn", "Chapter house and Grey Press"],
+  "candor_cleric": ["The Lanthorn", "Chapter house and Grey Press", "Saint Maren's church"],
   "church_attendant": ["The Lanthorn", "The Gradine"],
   "funerary_worker": ["Saint Maren's churchyard", "Saint Maren's church"],
   "bell_ringer": ["The Bellstand", "Saint Maren's church"],
@@ -27,7 +27,7 @@
   "mason": ["Coswald's Yard", "The masons' lodge"],
   "glazier": ["Cinder Row", "The glaziers' guildhall"],
   "carpenter_and_builder": ["Coswald's Yard"],
-  "smith": ["Coswald's Yard"],
+  "smith": ["Coswald's Yard", "Cinder Row"],
   "bellfounder": ["Bellfounders' Yard"],
   "chandler": ["The Wickmarket"],
   "lamplighter": ["The Wickmarket", "The Gradine"],
@@ -478,6 +478,26 @@
     {"from": "waning", "at": "workplace", "doing": "work"},
     {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
     {"from": "lamplight", "at": "The Hungry Ox", "doing": "idle"}
+  ]},
+  "sv3n1": {"_who": "Sven, blacksmith's apprentice. The day worker's round, at the forge on Cinder Row that his sheet names. His home is nearer to Coswald's Yard.", "leash_m": 10.0, "legs": [
+    {"from": "kindling", "at": "Cinder Row", "doing": "work"},
+    {"from": "kindling", "at": "home", "doing": "idle", "only_on": ["bellday"]},
+    {"from": "dayspring", "at": "Cinder Row", "doing": "work"},
+    {"from": "dayspring", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "high_wick", "at": "home", "doing": "idle"},
+    {"from": "waning", "at": "Cinder Row", "doing": "work"},
+    {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
+  ]},
+  "ecbrd": {"_who": "Ansel of Brede, sheep farmer. The day worker's round, but he sells his fleece to the weavers in the sixth cloth hall and not at the Wool Gate, where the farmers are.", "leash_m": 10.0, "legs": [
+    {"from": "kindling", "at": "The Draper's Reach", "doing": "work"},
+    {"from": "kindling", "at": "home", "doing": "idle", "only_on": ["bellday"]},
+    {"from": "dayspring", "at": "The Draper's Reach", "doing": "work"},
+    {"from": "dayspring", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "high_wick", "at": "home", "doing": "idle"},
+    {"from": "waning", "at": "The Draper's Reach", "doing": "work"},
+    {"from": "waning", "at": "The Lanthorn", "doing": "pray", "only_on": ["bellday"]},
+    {"from": "lamplight", "at": "home", "doing": "sleep"}
   ]},
   "az2sm": {"_who": "Sible Mott, custody clerk", "legs": [
     {"from": "kindling", "at": "Chapter house and Grey Press", "doing": "work"},
