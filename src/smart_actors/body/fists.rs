@@ -34,8 +34,7 @@ pub(in crate::smart_actors) fn held() -> Transform {
 pub(in crate::smart_actors) fn install(app: &mut App) {
     app.add_systems(
         PostUpdate,
-        shut
-            .after_ignore_deferred(hands::reconcile_hand_props)
+        shut.after_ignore_deferred(hands::reconcile_hand_props)
             .in_set(SmartActorSet::ReconcileMirror),
     );
 }

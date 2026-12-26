@@ -33,7 +33,9 @@ fn scene(revision: u64, key: Option<&str>) -> WorldSnapshot {
         quantity: 1,
         metadata: Default::default(),
     });
-    carrier.holds.extend(item.iter().map(|item| item.id.clone()));
+    carrier
+        .holds
+        .extend(item.iter().map(|item| item.id.clone()));
     WorldSnapshot {
         world_revision: revision,
         player_id: ActorId("player".into()),
@@ -71,7 +73,13 @@ fn a_handle_is_held_in_a_shut_hand_with_the_thumb_up() {
         );
     let eye = Transform::from_xyz(0.0, 1.6, 3.0);
     app.world_mut().spawn((PlayerCamera, eye));
-    let things = [Some("knife"), Some("loaf"), Some("tool"), None, Some("knife")];
+    let things = [
+        Some("knife"),
+        Some("loaf"),
+        Some("tool"),
+        None,
+        Some("knife"),
+    ];
     for (revision, key) in (1..).zip(things) {
         let mut mirror = app.world_mut().resource_mut::<WorldMirror>();
         mirror.replace_snapshot(scene(revision, key)).unwrap();
@@ -101,6 +109,9 @@ fn a_handle_is_held_in_a_shut_hand_with_the_thumb_up() {
         let [middle, end] = handle.map(|at| place(prop).transform_point(at));
         let grip = place(palm).transform_point(turned() * at_work::SHAFT);
         assert!(middle.distance(grip) < 2e-3, "{middle} {grip}");
-        assert!(end.y > middle.y + 0.08, "{key:?} points down: {middle} {end}");
+        assert!(
+            end.y > middle.y + 0.08,
+            "{key:?} points down: {middle} {end}"
+        );
     }
 }
