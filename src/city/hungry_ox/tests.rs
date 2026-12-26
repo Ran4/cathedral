@@ -119,6 +119,20 @@ fn the_corners_have_the_light_of_the_room() {
             door > 0.1 && door > 4.0 * deep,
             "{door} at the door, {deep} within"
         );
+        // The way in has light to its end, on the floor and on the steps before the room.
+        let stone = &batch("stone").mesh;
+        for from in (29..35).map(|k| k as f32 * 0.5) {
+            let corners = stone.positions.iter().zip(&stone.colors);
+            let there = corners.filter(|([x, y, z], _)| {
+                let at = own(CORNER + vec2(*x, *z));
+                let between = (9.2..10.8).contains(&at.x) && (from..from + 0.5).contains(&at.y);
+                between && *y < up + 0.02
+            });
+            let mut shine: Vec<f32> = there.map(|(_, &c)| bright(c)).collect();
+            shine.sort_by(f32::total_cmp);
+            let middle = shine[shine.len() / 2];
+            assert!(middle > 0.01, "climbs={climbs}: {middle} at {from}");
+        }
     }
 }
 
@@ -327,7 +341,7 @@ fn whatever_is_drawn_stands_in_its_solid() {
     }
 }
 
-/// All that stops a body is within the old walls, so the net that people walk on is still true.
+/// All that stops a body is within the old walls, and leaves the lanes round the house as they are.
 #[test]
 fn nothing_stands_outside_the_old_walls() {
     for climbs in [false, true] {

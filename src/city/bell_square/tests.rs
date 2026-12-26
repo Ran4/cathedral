@@ -1,7 +1,6 @@
 use super::*;
 use crate::{
     city::{
-        carved::Footprints,
         coswald::tests::{away, beside},
         pack::Solid,
         plan, point_in_polygon, scold,
@@ -30,15 +29,11 @@ const BURDEN_M: f32 = 2.5;
 /// The platform of the crier in the plan.
 const BOARDS: [f32; 4] = [10.3, -171.0, 23.3, -163.0];
 
-/// Bellfoot Passage, and its two walls as the streets were baked round them.
+/// Bellfoot Passage.
 const PORCH: [f32; 4] = [34.45, -176.5, 40.65, -163.5];
-const WALLS: [[f32; 4]; 2] = [
-    [34.45, -176.5, 35.15, -163.5],
-    [39.95, -176.5, 40.65, -163.5],
-];
-/// From where to where along Z each of them is open: the arch to the square, and the gate.
+/// From where to where along Z each of its walls is open: the arch to the square, and the gate.
 const OPENINGS: [[f32; 2]; 2] = [[-169.1, -164.9], [-171.26, -167.86]];
-/// The table and the planks in there. They stand where the walls keep everybody away.
+/// The table and the planks in there. They stand by the walls.
 const ASIDE: [[f32; 4]; 2] = [
     [35.15, -172.3, 35.49, -169.95],
     [38.45, -176.5, 39.75, -176.27],
@@ -104,52 +99,12 @@ pub(in crate::city) fn porch() -> Vec<Solid> {
 }
 
 fn by_the_walls(solid: &Solid) -> bool {
-    let mut plans = WALLS.iter().chain(&ASIDE);
+    let mut plans = PORCH_WALLS.iter().chain(&ASIDE);
     plans.any(|plan| on(&solid.ring, *plan))
 }
 
 fn meets_a_body(solid: &Solid) -> bool {
     solid.high >= WALK_BAND_LO && solid.low <= WALK_BAND_HI
-}
-
-/// The solids of the level city as they were baked, with the two whole walls of the porch where they
-/// were in the list and without what is there now, once each. When the streets are baked anew the
-/// file has the openings, and nothing is changed.
-pub(in crate::city) fn before_the_arch(mut built: Footprints, baked: &Footprints) -> Footprints {
-    let old = |wall: [f32; 4]| {
-        let whole = boxed(wall, 0.0, 1.0).ring;
-        baked.iter().position(|ring| {
-            let mut corners = ring.iter().zip(&whole);
-            ring.len() == 4 && corners.all(|(&a, &b)| Vec2::from(a).distance(b.into()) < 0.001)
-        })
-    };
-    let [Some(south), Some(north)] = WALLS.map(old) else {
-        return built;
-    };
-    for solid in porch().into_iter().filter(meets_a_body) {
-        let at = built.iter().position(|ring| *ring == solid.ring);
-        built.remove(at.unwrap_or_else(|| panic!("{:?} stops nobody", solid.ring)));
-    }
-    for at in [south, north] {
-        built.insert(at, baked[at].clone());
-    }
-    built
-}
-
-/// The solids of the level city as they were baked. What stands on the platform of the crier is
-/// taken away, once each, and leaves the plan of it. The tower is a row in `carved::CARVED`.
-pub(in crate::city) fn before_the_crier(mut built: Footprints, baked: &Footprints) -> Footprints {
-    let on_top = solids().into_iter().filter(|solid| {
-        solid.high >= WALK_BAND_LO && solid.low <= WALK_BAND_HI && on_the_platform(&solid.ring)
-    });
-    for solid in on_top {
-        if baked.contains(&solid.ring) {
-            continue;
-        }
-        let at = built.iter().position(|ring| *ring == solid.ring);
-        built.remove(at.unwrap_or_else(|| panic!("{:?} stops nobody", solid.ring)));
-    }
-    built
 }
 
 #[test]
@@ -195,9 +150,8 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     assert!(shadows < 75_000, "{shadows} in the shadow map");
 }
 
-/// The streets were baked round the block of the plan, the platform and the walls of the porch.
-/// Nothing that stops a body is anywhere else but what stands close by those walls, so nobody has
-/// less room than before.
+/// Nothing that stops a body is outside the block of the plan, the platform and the walls of the
+/// porch, but what stands close by those walls. So the lanes round them keep their breadth.
 #[test]
 fn nothing_low_stands_outside_the_old_plan() {
     let block = block();
@@ -221,7 +175,7 @@ fn nothing_low_stands_outside_the_old_plan() {
 #[test]
 fn the_porch_is_open_at_the_arch_and_at_the_gate_only() {
     let porch = porch();
-    for ([x0, z0, x1, z1], [from, to]) in WALLS.into_iter().zip(OPENINGS) {
+    for ([x0, z0, x1, z1], [from, to]) in PORCH_WALLS.into_iter().zip(OPENINGS) {
         let count = ((z1 - z0) / 0.1) as usize;
         let mut open = 0;
         for k in 0..count {
@@ -247,7 +201,7 @@ fn the_porch_is_open_at_the_arch_and_at_the_gate_only() {
     }
 }
 
-/// The table and the planks are no nearer than the walls are to where people walk, in both cities.
+/// Nobody walks in what stands there, in both cities.
 #[test]
 fn nobody_walks_into_what_stands_in_the_porch() {
     let [x0, z0, x1, z1] = PORCH;
@@ -267,10 +221,17 @@ fn nobody_walks_into_what_stands_in_the_porch() {
         };
         let mut bodies = porch();
         bodies.retain(meets_a_body);
+        let [low, high] = [-0.5, 0.5].map(|half| CRATE_CENTER + CRATE_SIZE * half);
+        bodies.push(boxed([low.x, low.z, high.x, high.z], low.y, high.y));
+        bodies.extend(BASKETS.map(|(x, z, reach, top)| Solid {
+            ring: basket(x, z, reach).to_vec(),
+            low: 0.0,
+            high: top,
+        }));
         assert_eq!(walked_into(&bodies), 0, "{city}");
-        // Control: a table of the usual breadth.
+        // Control: a table twice as broad as others.
         let [x, from, _, to] = ASIDE[0];
-        bodies.push(boxed([x, from, x + 0.65, to], 0.0, 0.8));
+        bodies.push(boxed([x, from, x + 1.6, to], 0.0, 0.8));
         assert!(walked_into(&bodies) > 100, "{city}");
     }
 }

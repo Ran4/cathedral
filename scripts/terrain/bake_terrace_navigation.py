@@ -702,7 +702,8 @@ def bake():
     for byte in raw:
         fnv = ((fnv ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
     doc["grid"]["bitset_fnv1a"] = fnv
-    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken)
+    was = OUT / "navigation.json"
+    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, json.loads(was.read_text()) if was.exists() else None)
     patches = doc["resident_places"]["patches"]
     log(f"{len(doc['nodes'])} nodes, {len(doc['edges'])} edges, {len(patches)} resident patches "
         f"with {sum(p['capacity'] for p in patches)} spots, {len(doc['resident_places']['shelter_spots'])} under roofs")

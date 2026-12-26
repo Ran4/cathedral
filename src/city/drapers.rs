@@ -7,16 +7,15 @@
 //! A plain form of all six is always drawn, and it alone throws shadows. The broken edges, the
 //! cloth and the wares are drawn near only.
 //!
-//! The streets were baked when the houses were whole, and they stay as they were: only the
-//! player comes in past the old walls (`carved.rs`). What stands before them stands clear of
-//! every way and of everybody's place (`tests.rs`).
+//! What stands in the halls and before them stands clear of every way and of everybody's place
+//! (`tests.rs`).
 
 mod pack;
 #[cfg(test)]
 pub(super) mod tests;
 
 use super::{CollisionWorld, MeshData, pack::numbers, smoke, terrain_trial::View, wickmarket};
-use crate::materials::load_repeating_texture;
+use crate::{ground::Stone, materials::load_repeating_texture};
 use bevy::{
     camera::visibility::VisibilityRange,
     light::NotShadowCaster,
@@ -203,6 +202,24 @@ pub(super) fn stand(world: &mut CollisionWorld, house: &str, trial: Option<&View
         let up = trial.map_or(0.0, |_| floor + solid.rise);
         world.add_convex_prism(&ring, solid.low + up, solid.high + up);
     }
+}
+
+/// The stones under the floor of each hall in the city that climbs.
+pub(super) fn floors() -> Vec<Vec<Stone>> {
+    let halls = pack::halls(false).into_iter().zip(&HALLS);
+    let stones = halls.map(|(hall, place)| {
+        let under = hall.solids.iter().filter(|solid| solid.high <= 0.0);
+        let stones = under.map(|solid| Stone {
+            ring: solid
+                .ring
+                .iter()
+                .map(|&at| hall.place + Vec2::from(at))
+                .collect(),
+            top: place.floor + solid.rise + solid.high,
+        });
+        stones.collect()
+    });
+    stones.collect()
 }
 
 /// The hearths of the counting rooms, for the smoke. The house that they are counted with is

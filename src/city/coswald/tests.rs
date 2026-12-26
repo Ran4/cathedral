@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
     city::{
-        bell_square, carved::Footprints, create_materials, pack::Solid, plan, point_in_polygon,
-        reactive_materials, segment_distance_squared,
+        bell_square, create_materials, pack::Solid, plan, point_in_polygon, reactive_materials,
+        segment_distance_squared,
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
     ground::City,
@@ -52,31 +52,6 @@ fn solids() -> Vec<Solid> {
         }
     }
     solids
-}
-
-fn meets_a_body(solid: &Solid) -> bool {
-    solid.high >= WALK_BAND_LO && solid.low <= WALK_BAND_HI
-}
-
-/// What stops somebody who walks over the yard at this place.
-pub(in crate::city) fn stands_at(x: f32, z: f32) -> bool {
-    thread_local! {
-        static STANDING: Vec<Solid> = solids().into_iter().filter(meets_a_body).collect();
-    }
-    STANDING.with(|all| all.iter().any(|s| away(&s.ring, vec2(x, z)) < 0.001))
-}
-
-/// The solids of the level city without those that came after the bake. Every one of them must
-/// be there, once. When the streets are baked anew the file has them, and nothing is taken.
-pub(in crate::city) fn before_the_work(mut built: Footprints, baked: &Footprints) -> Footprints {
-    for solid in solids().into_iter().filter(meets_a_body) {
-        if baked.contains(&solid.ring) {
-            continue;
-        }
-        let at = built.iter().position(|ring| *ring == solid.ring);
-        built.remove(at.unwrap_or_else(|| panic!("{:?} stops nobody", solid.ring)));
-    }
-    built
 }
 
 /// How far a place is from a convex plan.
@@ -236,9 +211,10 @@ fn no_water_stands_under_the_roof() {
 }
 
 /// The links of the street net near the yard, each with how much of its breadth has to be open.
-/// People walk beside a link as far out as its half width. One way ends at nothing: it is only
-/// there for whoever stands off the net in the west of the yard to find. It goes in at the gable
-/// of the workshop and out at the far side, and a body has to have room on it.
+/// People walk beside a link as far out as its half width. Some ways end at nothing: they are only
+/// there for whoever stands off the net in the west of the yard to find. They go through the
+/// workshop, and a body has to have room there, with some to spare unless the bake has found that
+/// the way is narrower.
 fn ways(nav: &NavData) -> Vec<([Vec2; 2], f32)> {
     let links = nav.adjacency();
     let at = |node: usize| {
@@ -271,7 +247,7 @@ fn ways(nav: &NavData) -> Vec<([Vec2; 2], f32)> {
     for node in (0..links.len()).filter(|&node| near(node)) {
         for edge in links[node].iter().filter(|edge| edge.to > node) {
             let room = match blind.contains(&[node, edge.to]) {
-                true => BODY_M + 0.2,
+                true => (BODY_M + 0.2).min(edge.half_width_m as f32).max(BODY_M),
                 false => edge.half_width_m as f32,
             };
             ways.push(([at(node), at(edge.to)], room));
@@ -329,14 +305,15 @@ fn everybody_walks_where_they_did() {
     }
 }
 
-/// A dog goes wherever the street net is open, and it was baked when the yard was empty.
+/// A dog goes wherever the street net is open.
 #[test]
 fn the_dog_of_the_yard_goes_through_nothing() {
     let standing: Vec<_> = solids().into_iter().filter(|s| s.low < 1.0).collect();
     for (city, _, nav) in cities() {
-        let through = |dog: Dog, steps: usize| {
+        let through = |dog: Dog, standing: &[Solid]| {
             let mut dog = [dog];
-            (0..steps).any(|_| {
+            // Some hundred strolls.
+            (0..80_000).any(|_| {
                 step_dogs(&mut dog, 0.25, &nav);
                 let at = dog[0].position_m;
                 let at = vec2(at.x as f32, at.z as f32);
@@ -344,12 +321,21 @@ fn the_dog_of_the_yard_goes_through_nothing() {
             })
         };
         let mut pack = seed_pack(&nav).into_iter();
-        let mut dog = pack.find(|dog| dog.id.as_str() == "dog_coswald").unwrap();
-        // Some hundred strolls.
-        assert!(!through(dog.clone(), 80_000), "{city:?}");
-        // Control: the leash it had before.
-        dog.leash_m = 32.0;
-        assert!(through(dog, 400_000), "{city:?}");
+        let dog = pack.find(|dog| dog.id.as_str() == "dog_coswald").unwrap();
+        assert!(!through(dog.clone(), &standing), "{city:?}");
+        // Control: a stone at its home that the net does not know.
+        let stone = stone(vec2(dog.base.x as f32, dog.base.z as f32));
+        assert!(through(dog, &[stone]), "{city:?}");
+    }
+}
+
+/// A stone a metre and a half across.
+pub(in crate::city) fn stone(at: Vec2) -> Solid {
+    let corners = [[-0.75, -0.75], [0.75, -0.75], [0.75, 0.75], [-0.75, 0.75]];
+    Solid {
+        ring: corners.map(|[x, z]| [at.x + x, at.y + z]).to_vec(),
+        low: 0.0,
+        high: 0.5,
     }
 }
 

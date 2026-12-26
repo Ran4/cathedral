@@ -13,7 +13,7 @@ from mason import UP, Frame, arch, noise, vec
 from tower import OAK, PALE, STONE
 from watch import RUBBLE
 
-# The two walls as the streets were baked round them: from X to X, how high, and both from Z to Z.
+# The two walls, whole to the streets: from X to X, how high, and both from Z to Z.
 SOUTH, NORTH = (34.45, 35.15, 3.95), (39.95, 40.65, 2.45)
 BACK, MOUTH = -176.5, -163.5
 # The arch to the square: its middle, half its breadth, where it springs and how much it rises.

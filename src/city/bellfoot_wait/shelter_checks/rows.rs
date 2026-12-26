@@ -178,21 +178,16 @@ fn bellfoot_final_legs_pass_the_other_seventeen_in_both_directions() {
 }
 
 #[test]
-fn bellfoot_an_old_crowd_inside_the_basket_clearance_can_still_leave() {
+fn bellfoot_whoever_was_pushed_against_the_basket_can_still_leave() {
     let nav = nav();
     let r = nav.grid().agent_radius_m;
-    // Already present in the old city. The first step must move away
-    // from the basket, in rain and when the old claim expires.
+    // The cells of the streets leave these open, nearer to the basket than
+    // a body may walk. The first step must move away from it, in rain and
+    // when the claim expires.
     let via = nav.node_point(562);
     let gate = nav.node_point(563);
-    for from in [
-        [35.6609, -169.3288],
-        [35.6355, -169.5179],
-        [35.8683, -169.5002],
-    ]
-    .map(point)
-    {
-        assert!(!clear_of_goods(from, from, r));
+    for from in [[36.04, -169.72], [36.10, -169.55], [35.90, -169.45]].map(point) {
+        assert!(nav.is_walkable(from.x, from.z) && !clear_of_goods(from, from, r));
         for (leg, target) in [
             (WaitingLeg::Leaving, gate),
             (WaitingLeg::Arriving, point([38.25, -169.])),
