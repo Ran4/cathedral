@@ -10,13 +10,21 @@
 //! its posts. Hunger, thirst, rain, the law and a talk all come before it.
 use super::*;
 
-/// What takes somebody out. The body that the game draws goes by it.
+/// What takes somebody out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Errand {
     Message,
     Load,
     Mend,
     Look,
+}
+
+/// What somebody brings to the works, for the body that the game draws. None of it is an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Load {
+    Plank,
+    Sack,
+    Yoke,
 }
 
 /// Where they stop, each a few steps from the middle of it.
@@ -174,7 +182,7 @@ static WAYS: [Way; 9] = [
             (COSWALD, 64.0),
         ],
     },
-    // Timber and stone for the works. They bring it from the yard, and go back with empty hands.
+    // For the works. They bring it from the yard, and go back with empty hands.
     Way {
         errand: Errand::Load,
         who: &[
@@ -257,6 +265,18 @@ static WAYS: [Way; 9] = [
     },
 ];
 
+/// What each of those with a load has, in the order of their list. Sibbe Stott sieves the lime and
+/// Gile Crake mends the bridges. Aldith Marle sees badly, and is better off without a plank.
+const LOADS: [Load; 7] = [
+    Load::Yoke,
+    Load::Sack,
+    Load::Plank,
+    Load::Yoke,
+    Load::Plank,
+    Load::Sack,
+    Load::Plank,
+];
+
 /// By the clock: from when and until when they are out, and how long after the one before them in
 /// the list somebody leaves. They have all had time to eat, in the morning and at noon.
 const OUT: [[f64; 3]; 2] = [[8.5, 12.0, 0.25], [13.0, 15.0, 0.1]];
@@ -277,8 +297,8 @@ impl Way {
         if terraced { self.climbing } else { self.level }
     }
 
-    /// Where the `nth` of them is bound now, and which stop of the way that is.
-    fn now(&self, nth: usize, terraced: bool, time: WorldTime) -> Option<(usize, Stop)> {
+    /// Where the `nth` of them is bound now.
+    fn now(&self, nth: usize, terraced: bool, time: WorldTime) -> Option<Stop> {
         let hour = time.fraction * 24.0;
         let mut spans = OUT.into_iter();
         let [from, _, step] = spans.find(|[from, to, _]| (*from..*to).contains(&hour))?;
@@ -293,10 +313,10 @@ impl Way {
             since += whole - stops[stops.len() - 1].1;
         }
         since %= whole;
-        stops.iter().enumerate().find_map(|(k, (stop, minutes))| {
+        stops.iter().find_map(|(stop, minutes)| {
             let here = since < *minutes;
             since -= minutes;
-            here.then_some((k, *stop))
+            here.then_some(*stop)
         })
     }
 }
@@ -323,12 +343,10 @@ pub(crate) fn bound_for(who: &ActorId, end: Vec3) -> Option<String> {
     Some(format!("{}, {why}", stop.name))
 }
 
-/// Somebody who is out, for the body that the game draws.
+/// Somebody who is out.
 #[derive(Clone, Copy, Debug)]
 pub struct Out {
     pub errand: Errand,
-    /// Whether they bear something: from the yard to the works, until they turn back.
-    pub loaded: bool,
     /// Whether they stand at a stop, and do not walk.
     pub at_stop: bool,
 }
@@ -339,20 +357,20 @@ impl Round {
         nav: &NavData,
         id: &ActorId,
         time: WorldTime,
-    ) -> Option<(&'static Way, usize, Stop)> {
+    ) -> Option<(&'static Way, Stop)> {
         let (nth, post, way) = way_of(id.as_str())?;
         let leg = round_leg(self.people.get(id)?, time)?;
         // Whose day has been changed has something else to do.
         if !leg.is_home && leg.label != post {
             return None;
         }
-        let (k, stop) = way.now(nth, nav.is_terraced(), time)?;
-        Some((way, k, stop))
+        let stop = way.now(nth, nav.is_terraced(), time)?;
+        Some((way, stop))
     }
 
     /// The stop that `id` is bound for or at between the bells.
     pub(super) fn outing(&self, nav: &NavData, id: &ActorId, time: WorldTime) -> Option<Vec3> {
-        self.way_now(nav, id, time).map(|(_, _, stop)| stop.at)
+        self.way_now(nav, id, time).map(|(_, stop)| stop.at)
     }
 
     /// Where `id` looks for a stall from. Whoever is out finds those by the post, and no others: what
@@ -377,17 +395,53 @@ impl Round {
         let who = WAYS.iter().flat_map(|way| way.who);
         let out = |(who, _): &(&'static str, &'static str)| {
             let (id, _) = self.people.get_key_value(*who)?;
-            let (way, k, stop) = self.way_now(nav, id, time)?;
+            let (way, stop) = self.way_now(nav, id, time)?;
             let at = world.characters.get(id)?.position_m();
             let near = at.distance(stop.at) <= AT_STOP_M;
             let out = Out {
                 errand: way.errand,
-                loaded: way.errand == Errand::Load && k == 0,
                 at_stop: near && self.settled(world, id, at, stop.at),
             };
             Some((id.clone(), out))
         };
         who.filter_map(out).collect()
+    }
+
+    /// Who bears something now, and what. A talk or a meal on the way does not take it from them.
+    pub fn loads(&self) -> &BTreeMap<ActorId, Load> {
+        &self.loads
+    }
+
+    /// Whoever is bound for the works takes up a load when they walk off from the yard, and bears
+    /// it until they are there.
+    pub(crate) fn bear_loads(&mut self, world: &World) {
+        let before = std::mem::take(&mut self.loads);
+        let (Some(time), Some(nav)) = (world.current_time, world.nav.as_deref()) else {
+            return;
+        };
+        for way in WAYS.iter().filter(|way| way.errand == Errand::Load) {
+            for ((who, _), load) in way.who.iter().zip(LOADS) {
+                let Some((id, person)) = self.people.get_key_value(*who) else {
+                    continue;
+                };
+                let bound = self.way_now(nav, id, time).map(|(_, stop)| stop.at);
+                let (Some(actor), Some(at)) = (world.characters.get(id), bound) else {
+                    continue;
+                };
+                let near = |place: Vec3| actor.position_m().distance(place) <= AT_STOP_M;
+                let post = |leg: &RoundLeg| !leg.is_home && near(leg.at);
+                let sets_out = || {
+                    actor.is_walking() && (near(COSWALD.at) || person.legs.iter().any(post))
+                };
+                if at == WORKS.at
+                    && !near(at)
+                    && !world.custody.holds(id)
+                    && (before.contains_key(id) || sets_out())
+                {
+                    self.loads.insert(id.clone(), load);
+                }
+            }
+        }
     }
 
     /// Those who have come for it look at the tower that is building, but not whoever `talks` with
