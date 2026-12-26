@@ -29,7 +29,7 @@ def split(k, f, long, wide, tone, m=None, paint=None, look=None):
     with `look` it has only the side that looks that way."""
     m = m or k.dark
     m.shift, m.brush = np.zeros(2), vec(1, 1, 1)
-    shape = ((0.0, 0.16), (0.09, 0.62), (0.48, 1.0), (0.93, 0.72), (1.0, 0.30)) if look is None else ((0.0, 0.2), (0.12, 0.75), (0.7, 1.0), (1.0, 0.45))
+    shape = ((0.0, 0.18), (0.12, 0.72), (0.74, 1.0), (1.0, 0.40))
     curl, dirt = k.r.uniform(-0.05, 0.05), k.r.uniform(0.55, 1.0)
     at = lambda t, side: f.at(side * wide / 2 * np.interp(t, *zip(*shape)) + curl * t * t, -long * t, (0.030 if side else -0.012) * (1 - abs(t - 0.5)))
     colours = lambda t, side: tone * (0.55 if side else 1.20) * (1.0 - (1 - dirt) * abs(2 * t - 0.9))
@@ -99,9 +99,9 @@ def rack(k, f, r, half=1.95, high=2.75, cover=True, kind="both", rows=2, smoke=0
         for y in (1.38, 2.14):
             k.beam(f.at(x, y, -deep - 0.08), f.at(x, y, deep + 0.08), 0.07, 0.09, tone * 1.2, chip=0)
         k.beam(f.at(x, 0.35, -deep), f.at(x, 1.30, deep), 0.06, 0.08, tone, chip=0, ends=False)
-    for z in np.linspace(-deep * 0.72, deep * 0.72, rows + 1):
+    for z in np.linspace(-deep * 0.72, deep * 0.72, rows):
         pole_of_fish(k, f.at(-half - 0.10, 2.20, z), f.at(half + 0.10, 2.20, z), r, kind)
-    for z in np.linspace(-deep * 0.4, deep * 0.4, rows):
+    for z in (0.0,):
         if smoke:
             pole_of_fish(k, f.at(-half - 0.06, 1.44, z), f.at(half + 0.06, 1.44, z), r, "eel" if kind == "both" else kind, step=0.17, long=(0.42, 0.56))
     if cover:
@@ -144,14 +144,14 @@ def herring(k, p, way, long, r, tone=1.0):
     """A whole fish that lies on its side, silver under a dark back."""
     way = unit(np.asarray(way, float))
     side = np.cross(UP, way)
-    m, n = k.dark, 6
+    m = k.dark
     m.shift, m.brush = np.zeros(2), vec(1, 1, 1)
-    rings = ((0.0, 0.10), (0.16, 0.72), (0.42, 1.0), (0.74, 0.55), (0.90, 0.16))
-    turn = [2 * pi * i / n for i in range(n)]
+    rings = ((0.0, 0.12), (0.26, 1.0), (0.66, 0.78), (0.92, 0.14))
+    turn = (0.0, pi / 2, pi)
     at = lambda t, fat, a: p + way * long * (t - 0.5) + side * long * 0.115 * fat * cos(a) + UP * (long * 0.050 * (1 + fat * sin(a)))
     shade = lambda a: (SILVER * 1.1 if cos(a) < -0.2 else SILVER * 0.75 if cos(a) < 0.55 else BACK) * tone
     for (t0, f0), (t1, f1) in zip(rings, rings[1:]):
-        for a, b in zip(turn[:3], turn[1:4]):
+        for a, b in zip(turn, turn[1:]):
             # The side it lies on is not seen.
             q = [at(t0, f0, a), at(t0, f0, b), at(t1, f1, b), at(t1, f1, a)]
             nn = [side * cos(e) + UP * (sin(e) + 0.25) for e in (a, b, b, a)]
@@ -203,7 +203,7 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
     k.dark.brush, k.dark.shift = colour((0.030, 0.026, 0.022)), np.zeros(2)
     k.lathe(k.dark, f, [(wide * 0.93, high * 0.98), (wide * 0.86, high * 0.72), (0.0, high * 0.74)], n)
     if full == "fish":
-        for i in range(int(wide * 34)):
+        for i in range(int(wide * 27)):
             a, t = r.uniform(0, 2 * pi), wide * 0.62 * r.random() ** 0.6
             herring(k, f.at(t * cos(a), high * 0.80 + (wide * 0.65 - t) * 0.35, t * sin(a)), f.way(cos(a * 3 + i), 0, sin(a * 3 + i)), r.uniform(0.26, 0.34), r, r.uniform(0.7, 1.05))
     elif full == "roots":
@@ -233,7 +233,7 @@ def crate(k, f, size, r, full="fish"):
             k.plain(k.oak, f, sorted((sx * w / 2, sx * (w / 2 + 0.02))), y, (-d / 2, d / 2), tone, spread=0.2, skip="l" if sx > 0 else "r")
     k.plain(k.dark, f, (-w / 2 + 0.02, w / 2 - 0.02), (0.02, h * 0.72), (-d / 2 + 0.02, d / 2 - 0.02), SOOT * 0.5, skip="dlrbf")
     if full == "fish":
-        for i in range(int(w * d * 26)):
+        for i in range(int(w * d * 22)):
             herring(k, f.at(r.uniform(-0.38, 0.38) * w, h * 0.74 + 0.01 * (i % 5), r.uniform(-0.32, 0.32) * d), f.way(cos(i * 2.1), 0, sin(i * 2.1)), r.uniform(0.27, 0.36), r, r.uniform(0.7, 1.05))
     elif full == "lid":
         for i in range(4):

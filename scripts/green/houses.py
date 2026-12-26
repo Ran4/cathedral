@@ -50,7 +50,8 @@ class Hall(Room):
         q = p - self.s.o
         at = vec(q @ self.s.along, q[1], -(q @ self.s.out))
         way = vec(n @ self.s.along, n[1], -(n @ self.s.out))
-        return WARM * self.light(at, way) * 9.0
+        # It glows a little on the side away from the fire as well, thin and full of oil as it is.
+        return WARM * (self.light(at, way) + 0.6 * self.light(at, -way) + 0.01) * 12.0
 
     def shell(self, holes, step=0.55, beams=0.9, open_=()):
         """Floor, walls, ceiling and beams, and the inside of the front wall round its `holes`, as (u0, u1, y0, y1).
@@ -224,8 +225,8 @@ def seams(k, a, b, way, tone, r):
 def lofts(k, r):
     """The row along the lane to the bridge. The first house is the corner, tall and narrow."""
     lime = lambda i, t: LIMES[i] / PLASTER * t
-    oak = OLD * 0.56 * vec(0.93, 0.97, 1.0)
-    ochre = vec(0.40, 0.325, 0.215) / PLASTER
+    oak = OLD * 0.70 * vec(0.95, 0.97, 0.98)
+    ochre = vec(0.47, 0.385, 0.26) / PLASTER
     lattice = lambda *rows: [(c, 0.80, w, h, "lattice") for c, w, h in rows]
     one = Home(k, r, (-13.6, -8.0), (14.0, 24.0), [3.45, 6.15, 8.75], 11.4, 3.7, dict(n=(0.85, 1.30, 1.62), e=(0.80, 1.20, 1.45)), "nes", ochre, oak * 0.95, (0.95, 0.90, 0.82), (3,))
     one.storeys({
@@ -239,27 +240,27 @@ def lofts(k, r):
         ("e", 2): lattice((16.0, 0.68, 1.05), (16.85, 0.68, 1.05), (21.2, 0.68, 1.05)),
     })
     one.roof(0.26, (0.10, 0.42), "ns")
-    two = Home(k, r, (-18.8, -13.6), (14.0, 24.0), [3.60, 6.30], 9.0, 3.1, dict(n=(0.62, 1.02)), "ns", lime(2, 1.15), oak * 1.1, (0.86, 0.90, 0.80), (1,))
+    two = Home(k, r, (-18.8, -13.6), (14.0, 24.0), [3.60, 6.30], 9.0, 3.1, dict(n=(0.62, 1.02)), "ns", lime(1, 1.25), oak * 1.1, (0.86, 0.90, 0.80), (1,))
     two.storeys({
         ("n", 0): lattice((-17.3, 0.70, 1.05), (-16.45, 0.70, 1.05), (-14.7, 0.70, 1.05)),
         ("n", 1): [(-16.2, 0.30, 1.35, 1.65, "open")] + lattice((-14.5, 0.62, 0.95)),
     })
     two.roof(0.42, (0.0, 0.0), "ns")
-    three = Home(k, r, (-24.0, -18.8), (14.0, 23.5), [3.25, 5.95, 8.45], 10.9, 3.4, dict(n=(0.90, 1.32, 1.60), w=(0.55, 0.95, 1.25)), "nws", lime(0, 1.0), oak, (1.0, 0.92, 0.86), (0,))
+    three = Home(k, r, (-24.0, -18.8), (14.0, 20.4), [3.25, 5.95, 8.45], 10.9, 3.4, dict(n=(0.90, 1.32, 1.60), w=(0.55, 0.95, 1.25)), "nws", lime(0, 1.25), oak, (1.0, 0.92, 0.86), (0,))
     three.storeys({
         ("n", 0): lattice((-22.9, 0.70, 1.1), (-20.9, 0.70, 1.1), (-20.05, 0.70, 1.1)),
         ("n", 1): lattice((-23.2, 0.70, 1.1), (-22.35, 0.70, 1.1), (-20.1, 0.70, 1.1)),
         ("n", 2): lattice((-22.6, 0.70, 1.05), (-21.75, 0.70, 1.05), (-20.0, 0.62, 1.0)),
-        ("w", 0): lattice((16.0, 0.70, 1.1), (20.4, 0.70, 1.1)),
-        ("w", 1): lattice((15.4, 0.70, 1.1), (16.25, 0.70, 1.1), (21.0, 0.70, 1.1)),
-        ("w", 2): lattice((17.6, 0.70, 1.05), (18.45, 0.70, 1.05)),
+        ("w", 0): lattice((15.6, 0.70, 1.1), (18.6, 0.70, 1.1)),
+        ("w", 1): lattice((15.4, 0.70, 1.1), (16.25, 0.70, 1.1), (18.9, 0.70, 1.1)),
+        ("w", 2): lattice((16.4, 0.70, 1.05), (17.25, 0.70, 1.05)),
     })
     three.roof(0.24, (0.40, 0.08), "ns")
     # What stands over the lower roof in the middle, and the wall to the yard behind them.
     side = lambda way, at, u, y, tone: Mason(k).wall(k.plaster, face(way, at), u, y, (), 1.8, base=tone, top=y[1], seed=5)
     side("w", -13.62, (14.0 - 1.6, 24.0), (8.3, 11.4), one.lime * 0.8)
-    side("e", -18.78, (14.0 - 1.6, 23.5), (8.3, 10.9), three.lime * 0.8)
-    for x, z1, y1, home in (((-13.6, -8.0), 24.0, 11.4, one), ((-18.8, -13.6), 24.0, 9.0, two), ((-24.0, -18.8), 23.5, 10.9, three)):
+    side("e", -18.78, (14.0 - 1.6, 20.4), (8.3, 10.9), three.lime * 0.8)
+    for x, z1, y1, home in (((-13.6, -8.0), 24.0, 11.4, one), ((-18.8, -13.6), 24.0, 9.0, two), ((-24.0, -18.8), 20.4, 10.9, three)):
         side("s", z1 - 0.06, x, (0.0, home.feet[0] + 0.3), home.lime * 0.72)
     # A balcony under the upper hatch of the first, as wide as one man, with washing over its rail.
     s = face("n", 14.0 - 1.30)
@@ -273,7 +274,7 @@ def lofts(k, r):
         wood.stud(out, x, (6.75, 8.45), 0.11, 0.11, oak)
     wood.rail(out, (-13.75, -10.25), 8.50, 0.12, 0.12, oak)
     # Stacks with smoke in them, tall enough to draw over the roofs.
-    for x, z, foot, top, pots in ((-9.1, 19.2, 12.3, 17.0, 2), (-22.6, 18.4, 11.4, 15.9, 1), (-15.9, 21.6, 10.6, 13.9, 1)):
+    for x, z, foot, top, pots in ((-9.1, 19.2, 12.3, 17.0, 2), (-22.4, 18.2, 11.4, 15.9, 1), (-15.9, 21.6, 10.6, 13.9, 1)):
         wood.chimney(x, z, foot, top, (0.85, 0.7), STONE * 1.1, pots)
         k.told.append(("chimney", x, top + 0.6, z))
     return one, two, three
@@ -356,13 +357,13 @@ def third(k, r):
     """The ground floor of the third loft: tar and stone, a gate and a hatch."""
     s, mason = face("n", 14.0), Mason(k)
     stone_wall(k, s, (-24.0, -18.8), (-0.4, 3.25), (), vec(0.95, 0.92, 0.86), 7)
-    stone_wall(k, face("w", -24.0), (14.0, 23.5), (-0.4, 3.25), (), vec(0.90, 0.88, 0.84), 8)
+    stone_wall(k, face("w", -24.0), (14.0, 20.4), (-0.4, 3.25), (), vec(0.90, 0.88, 0.84), 8)
     from bridge import gate
 
     gate(k, mason, Side((0, 0, 14.0), (1, 0, 0), (0, 0, -1)), -22.3, r, (0.95, 1.55, 0.88), STONE * 1.1)
     hatch(k, s, -19.95, 1.15, 1.1, 1.0, r)
-    hatch(k, face("w", -24.0), 19.4, 1.2, 1.2, 1.1, r)
-    k.solid(Frame(), (-24.0, -18.8), (14.0, 23.5), (-9.0, 10.9))
+    hatch(k, face("w", -24.0), 17.6, 1.2, 1.2, 1.1, r)
+    k.solid(Frame(), (-24.0, -18.8), (14.0, 20.4), (-9.0, 10.9))
 
 
 def sheds(k, r):

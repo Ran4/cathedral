@@ -29,21 +29,21 @@ OUT = [
     # The bench by the steps of the fish hall, and the roof of boards where wares are sold. Whoever sells there
     # stands before them, on the side of the Cut.
     (-5.0, 9.6, 82, "herbs"), (-5.0, 11.0, 0, "basket small"),
-    (-7.4, 3.4, 90, "booth"), (-9.3, 4.3, 96, "slab herring"), (-9.2, 1.9, 85, "slab split"), (-9.9, 5.9, 0, "basket"), (-9.0, 6.0, 0, "basket"), (-10.0, 3.0, 90, "crates"), (-10.1, 0.8, 0, "cask open"), (-8.3, 5.7, 0, "basket small"),
+    (-8.2, 3.0, 90, "booth"), (-9.3, 4.0, 96, "slab herring"), (-9.3, 1.7, 85, "slab split"), (-9.6, 5.7, 0, "basket"), (-8.7, 5.6, 0, "basket"), (-10.4, 2.9, 90, "crates"), (-10.3, 0.6, 0, "cask open"), (-8.0, 5.4, 0, "basket small"), (-10.6, 5.2, 12, "crate"),
     # The ground between the stalls.
     (6.7, 7.4, 4, "crates"), (6.6, 5.9, -10, "basket"), (7.3, 6.4, 0, "basket small"), (6.3, 4.6, 0, "net"), (6.2, 1.2, 88, "slab herring"), (6.3, -0.8, 0, "basket"),
-    (8.1, -5.2, -16, "crates"), (7.9, -6.4, 0, "basket"), (1.2, -6.9, 0, "cask open"), (-6.6, -3.0, 0, "cask open"), (-7.4, -2.8, 0, "cask open"),
+    (8.1, -5.2, -16, "crates"), (7.9, -6.4, 0, "basket"), (1.2, -6.9, 0, "cask open"), (-9.8, -8.4, 0, "cask open"),
     (-8.9, -5.6, 5, "crates"), (-9.5, -7.0, 0, "basket"), (-8.7, -8.1, 0, "basket small"),
     (-12.1, -12.0, 0, "crate"), (-12.0, -13.4, 0, "cask"), (-11.9, -14.2, 0, "basket"),
     # Freight that waits for a cart, east of the Cut.
-    (9.4, 13.4, 78, "freight"), (12.6, 12.0, 20, "crates"), (11.6, 14.6, 0, "casks"), (7.2, 32.4, 8, "freight"), (9.7, 33.2, 0, "casks"), (8.4, 30.6, -12, "handcart"),
+    (9.4, 13.4, 78, "freight"), (12.6, 12.0, 20, "crates"), (11.6, 14.6, 0, "casks"), (8.0, 35.0, 8, "freight"), (10.5, 35.8, 0, "casks"), (12.4, 26.9, -12, "handcart"),
     # The gate, and the traps by the wall.
-    (-22.7, -1.9, 88, "crates low"), (-22.9, -13.2, 0, "casks"), (-7.1, 34.9, 0, "traps"), (-9.4, 35.1, 4, "crates"), (-13.9, 35.0, 0, "casks"),
+    (-22.6, -13.0, 88, "crates low"), (-22.6, -14.4, 90, "casks"), (-7.1, 34.9, 0, "traps"), (-9.4, 35.1, 4, "crates"), (-13.9, 35.0, 0, "casks"),
 ]
 # The racks of the plan that stand free, in place of two posts and a beam.
 RACKS = [(9.5, -3.4, -19.5), (26.5, -15.7, -8.9)]
 # And more of them, where the smoke drifts over the Cut.
-MORE = [(8.0, 23.6, 84), (11.2, 24.4, 88)]
+MORE = [(8.2, 29.6, 84), (11.6, 30.4, 88)]
 
 
 def put(k, f, what, r):
@@ -76,7 +76,7 @@ def put(k, f, what, r):
     elif name == "herbs":
         wares.herbs(k, f, r)
     elif name == "booth":
-        wares.booth(k, f, 2.05, 2.55, r)
+        wares.booth(k, f, 1.75, 1.75, r)
     elif name == "freight":
         wares.freight(k, f, r)
     elif name == "traps":
