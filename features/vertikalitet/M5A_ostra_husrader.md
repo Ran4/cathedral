@@ -69,19 +69,38 @@ bara två och tre hus längs sig.
 
 | Gata | Trianglar nära | På håll | Nät |
 |---|---|---|---|
-| `crookneck` | 39 658 | 2 801 | 12 |
-| `bellfounder_spur` | 36 463 | 2 120 | 35 |
-| `maren_to_bell` | 36 284 | 2 252 | 24 |
+| `crookneck` | 41 148 | 2 873 | 12 |
+| `bellfounder_spur` | 38 695 | 2 120 | 38 |
+| `maren_to_bell` | 37 804 | 2 300 | 24 |
 
 **Reglerna är desamma som ovan.** Det som är nytt:
 
 * **Hus med en våning bär ut sin gavel,** som på The Cut bortom bron. Sex av husen på `bellfounder_spur` har en våning.
 * **Två nygjutna klockor** hänger i lastbjälkar vid klockgjutarnas gata, 3,5 m över den.
+* **Husen visar vem som bor där** (`scripts/tally/trades.py`), efter `homes.json` och karaktärsbladen. Se tabellen nedan.
 * **Säckar och korgar vid dörrarna lämnas i fred:** ingen bod och ingen port hamnar bakom dem (`taken`). På de tre första gatorna gjorde de det på
   två ställen.
 * **Tre täckta gångar** får väggar av samma ek och puts, en över varje gata.
 * **Katten på Crookneck Lane har kvar sina platser.** `omb_f0164` får ingen bod och ingen port, och markisen vid dörren hänger kvar under fronten.
 * **`omb_f0331` har ingen front.** Den täckta gången vid `f0332` går tätt framför dess hörn.
+
+| Hus | Vem | Vad fronten visar |
+|---|---|---|
+| `omb_f0149` | Dunstan Hobbe, byggmästare | en bunt plankor i lastbjälken |
+| `omb_f0150` | Gile Crake, lagar broar | plankor och en stege upplagda under utkragningen |
+| `omb_f0152` | Cobb Threefinger, smed | skylt med hammare, tänger, hästskor, kedja och spade |
+| `omb_f0157` | Bertran Stott, murare | ett hugget block i lastbjälken |
+| `omb_i0376` | Gile Brant, gatsopare | tre kvastar |
+| `omb_f0315` | Sibbe Quern, brunnsvakt vid brunnen utanför | nya rep i rullar, och ett slitet |
+| `omb_f0316` | Bertran Pike, passar badkaren | linne på tork |
+| `omb_f0319` | Havise Rill, hjälper till i ett matstånd | skinkor, lök och örter |
+| `omb_f0332` | Gude Dask, First Seat | en lång tygvåd från översta våningen |
+| `omb_f0335` | Gile Rasp, milisman | spjut och sköld |
+| `omb_f0203` | Bertran Clove, bryggare | skylt med ölstop och ett fat i lastbjälken |
+| `omb_f0206` | Sibbe Tarn, sätter tunnband | tunnband i olika storlek |
+| `omb_f0214` | Ede Pell, lykttändare | tre lyktor, släckta |
+
+En gårdsarbetare (`f0151`), en ugnsarbetare (`f0155`), en stallpiga (`f0159`) och en dassrensare (`f0317`) bor också här. Deras hus visar inget yrke.
 
 ## Utkastet från 2026-12-19
 
