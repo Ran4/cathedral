@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
 import alley  # noqa: E402
+import cartway  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
@@ -109,12 +110,13 @@ class Street:
         # What the city hangs on the wall itself, a gallery or a sign: from and to along it, and from and
         # to over the floor. No window, knee, awning or board of ours comes there.
         self.kept = {}
-        # The upper storey of these is an open gallery where washing hangs, and out of these a house for a
-        # hoist goes over the street and stands on the wall of the terrace: where along the front.
-        self.airy, self.hoists = set(), {}
+        # A storey of these is an open gallery: which one, and what is there ("linen", "beds" or "goods"). And
+        # out of these a house for a hoist goes over the street and stands on the wall of the terrace: where
+        # along the front.
+        self.airy, self.hoists = {}, {}
         # Hides dry in the upper storey of these, behind boards that turn, and eels hang in the smoke in the
-        # loft of these: which half of the house. And these have the poles of the boatmen on their front.
-        self.tanned, self.smoked, self.poled = {}, {}, set()
+        # loft of these: which half of the house. And these have the poles of the boatmen on their front, or rope in hanks.
+        self.tanned, self.smoked, self.poled, self.hanked = {}, {}, set(), set()
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
@@ -517,8 +519,8 @@ def front(k, h, r):
                 kept = [(a - 0.15, b + 0.15) for a, b, lo, hi in h.kept if lo < foot and hi > foot - drop - 0.4]
                 wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
             bay = h.id in h.street.bays and n == 0 and storey == h.levels - 1 and p.wide > 6 and h.free((p.a, p.b), (foot, head))
-            if h.id in h.street.airy and storey == h.levels - 1:
-                lane.gallery(k, wood, h, p, (sill, head), out, r)
+            if h.street.airy.get(h.id, (0, ""))[0] == storey:
+                lane.gallery(k, wood, h, p, (sill, head), out, r, h.street.airy[h.id][1])
                 below = []
                 boarded[storey] = False
             elif h.street.tanned.get(h.id) == n and storey == h.levels - 1:
@@ -670,7 +672,8 @@ def pent(k, wood, h, p, ends, r):
     s = h.side
     p.front = p.top
     a, b = p.a - ends[0], p.b + ends[1]
-    low, top, back = h.eave - 0.32, h.eave + 0.62, 0.0
+    # Where the ground rises by the wall of a low house, the eaves end higher.
+    low, top, back = max(h.eave - 0.32, CLEAR + h.under["reach"] + 0.20), h.eave + 0.62, 0.0
     if h.across:
         # It meets the old roof a step inside the wall.
         back = -0.8
@@ -1019,7 +1022,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), wheel=(1.1, 1.1, 0.24))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), wheel=(1.1, 1.1, 0.24), beef=(0.62, 1.30, 0.62))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1060,6 +1063,8 @@ def arm(k, h, where, what, r):
         k.plain(k.cut, load, (-0.43, 0.43), (0.0, 0.56), (-0.30, 0.30), STONE * 0.8, skip="")
     elif what == "wheel":
         glaziers.wheel(k, load.on(0, 0.55, 0), 0.55, OLD * 0.52, n=16, spokes=10)
+    elif what == "beef":
+        cartway.beef(k, load, size)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -1073,11 +1078,11 @@ def arm(k, h, where, what, r):
         # They hang in a loop through their eyes.
         for way in (-1, 1):
             k.rope([knot, load.at(0, size[1] * 0.80, way * size[2] * 0.62), load.at(0, size[1] * 0.80, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
-    if what in ("bell", "wheel"):
+    if what in ("bell", "wheel", "beef"):
         k.rope([knot, load.at(0, size[1] * 0.96, 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
     wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315))).get(what, (None, None))
-    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel") else ():
+    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel", "beef") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)
@@ -1408,6 +1413,8 @@ def build(street):
             sign(k, h, where, over, picture, r)
         if h.id in street.poled:
             slip.poles(k, h, r)
+        if h.id in street.hanked:
+            cartway.hanks(k, h, np.random.default_rng(street.dice[4] + 880 + n))
         old_plaster(k, h, np.random.default_rng(plasters + n))
         simple = street.far > 0
         if street.lean:

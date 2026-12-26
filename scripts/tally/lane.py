@@ -5,6 +5,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import cartway
 import yard
 from frame import OLD
 from kit import UP, Mason, Side, vec
@@ -36,9 +37,9 @@ def sheet(k, at, ends, deep, dye, r):
                 k.cloth.face([grid[a][b] + out * 0.003 * face for a, b in quad], out * face, [(wide * a / m, -deep * b / rows) for a, b in quad], normals=[normal(a, b) * face for a, b in quad], tones=tones)
 
 
-def gallery(k, wood, h, p, y, out, r):
-    """An open storey under the gable: posts with arched heads, a rail of boards, and the wall of the house behind.
-    Sheets hang between the posts and over the rail."""
+def gallery(k, wood, h, p, y, out, r, what="linen"):
+    """An open storey: posts with arched heads, a rail of boards, and the wall of the house behind. Sheets hang
+    between the posts and over the rail, or there is what `cartway.py` puts there."""
     s, (foot, head) = h.side, y
     face, back = s.moved(out), s.moved(0.14)
     windows = [(p.a + p.wide * t, foot + 0.75, 0.8, min(1.15, head - foot - 1.0), "lattice") for t in (0.2, 0.8)]
@@ -51,6 +52,10 @@ def gallery(k, wood, h, p, y, out, r):
         cuts = np.linspace(p.a, p.b, 5)
         for a, b in zip(cuts, cuts[1:]):
             k.oak.quad(s.at(a, level, 0.0), s.at(b, level, 0.0), s.at(b, level, out), s.at(a, level, out), normal=way)
+    # The wall at each end has a face to the inside as well.
+    for e, way in ((p.a, 1), (p.b, -1)):
+        k.oak.brush, k.oak.shift = p.oak * 0.7, np.zeros(2)
+        k.oak.quad(s.at(e + way * 0.02, foot, 0.14), s.at(e + way * 0.02, foot, out), s.at(e + way * 0.02, head + 0.05, out), s.at(e + way * 0.02, head + 0.05, 0.14), normal=s.along * way)
     wood.rail(face, (p.a, p.b), foot + 0.11, 0.24, 0.22, p.oak, 0.015)
     wood.rail(face, (p.a, p.b), head - 0.10, 0.22, 0.20, p.oak, 0.01)
     posts = np.linspace(p.a + 0.11, p.b - 0.11, 5)
@@ -69,6 +74,9 @@ def gallery(k, wood, h, p, y, out, r):
         for d, way in ((0.03, 1), (0.0, -1)):
             k.oak.face([face.at(*e, d) for e in q], s.out * way, [(e[0], -e[1]) for e in q])
         x += wide + r.uniform(0.05, 0.09)
+    if what != "linen":
+        dict(beds=cartway.beds, goods=cartway.goods)[what](k, h, p, y, out, posts, r)
+        return
     # The lines are under the beam, one in front and one farther in.
     for d, dice, share in ((-0.14, 0.95, 1.0), (-0.75, 0.6, 0.8)):
         for a, b in zip(posts, posts[1:]):
