@@ -1,4 +1,4 @@
-Status: Levererad till 47 2026-12-25 från `vertical/t10-cinder` (maren). Läst och räknad, inte byggd och inte sedd i spelet. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
+Status: Finns i develop sedan 47 (2026-12-26), sedd i spelet av bild. Rättningar från `vertical/t10-cinder-48` till 49: glaset, kolen, bruket i valven och elden. De är inte byggda. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
 
 # M6A · The Needle och Cinder Row
 

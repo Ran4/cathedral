@@ -82,7 +82,7 @@ def main():
         out += [packed("<I2f", len(ring), low, high), np.array(ring, "<f4").tobytes()]
     OUT.write_bytes(b"".join(out))
     x, z = houses.PLACE
-    rows = [(t[0], t[1] + x, t[2], t[3] + z, *t[4:]) for t in told if t[0] in ("fire", "light", "smoke", "chimney")]
+    rows = [(t[0], t[1] + x, t[2], t[3] + z, *t[4:]) for t in told if t[0] in ("fire", "light", "lamp", "smoke", "chimney")]
     rows += [t for t in told if t[0] == "hole"]
     walls, top = shell(told)
     rows += [("shell", low, high, *np.concatenate(ring)) for ring, low, high in walls] + [("ceiling", top)]

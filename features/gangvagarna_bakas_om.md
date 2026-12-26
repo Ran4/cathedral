@@ -310,12 +310,12 @@ Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 
 ## En andra bakning
 
-Beslut av orkestratorn 2026-12-26: det som byggs till 48 väntar på en bakning till, tillsammans med Skinners' Court. Samma ordning som ovan, med
+Beslut av orkestratorn 2026-12-26: det som byggs till 49 väntar på en bakning till, tillsammans med Skinners' Court. Samma ordning som ovan, med
 de nya avtrycken i `EARLIER`. Fram till dess går bara spelaren in.
 
 ### Maren's Green (maren)
 
-Skrivet 2026-12-26. Byggs till 48 (`vertikalitet/M9A_eel_green_maren.md`). Mått i planen (X; Z), samma i båda städerna.
+Skrivet 2026-12-26. Byggs till 49 (`vertikalitet/M9A_eel_green_maren.md`). Mått i planen (X; Z), samma i båda städerna.
 
 | Hinder | Var | I dag |
 |---|---|---|

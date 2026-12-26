@@ -612,7 +612,7 @@ def gate(k, more, r, deep=8.4):
     # The house is open there. The walls of the room are in write.py, for they come in the place of the whole house.
     k.told.append(("hole", GATE_AT - half, GATE_AT + half, 0.0, high))
     k.told.append(("room", *room.x, room.wall, deep, room.top))
-    k.told.append(("light", *s.at(0.2, 3.2, -3.2), 900_000.0))
+    k.told.append(("lamp", *s.at(0.2, 3.2, -3.2), 900_000.0))
     for (x0, x1), (d0, d1), y in room.solids:
         ring = [s.at(x, 0, -d)[[0, 2]] for x, d in ((x0, d0), (x1, d0), (x1, d1), (x0, d1))]
         k.solids.append((ring, y[0], y[1]))

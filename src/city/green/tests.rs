@@ -451,7 +451,7 @@ fn the_racks_of_the_plan_have_others_in_their_place() {
 #[test]
 fn it_burns_and_smokes() {
     assert_eq!(told("fire").count(), 2);
-    assert_eq!(told("light").count(), 4);
+    assert_eq!([told("light").count(), told("lamp").count()], [3, 1]);
     for (name, view) in cities() {
         let smokes = smokes(view.as_ref());
         assert_eq!(smokes.len(), 16, "{name}");

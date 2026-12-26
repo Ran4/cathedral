@@ -279,12 +279,14 @@ pub(super) fn spawn(
     let place = Transform::from_xyz(PLACE.x, level, PLACE.y);
     let lit = Lit::new(palette, assets);
     let up = |at: &[f32]| vec3(at[0], at[1] + level, at[2]);
+    let fires = told("light").map(|at| ("fire", at));
+    let lights = fires.chain(told("lamp").map(|at| ("lantern", at)));
     fronts::light_up(
         commands,
         meshes,
         &lit.flame,
         "Maren's Green",
-        told("light").map(|at| ("fire", up(&at), at[3])),
+        lights.map(|(what, at)| (what, up(&at), at[3])),
         told("fire").map(|at| (up(&at), [at[3], at[4]])),
     );
     let small = VisibilityRange {

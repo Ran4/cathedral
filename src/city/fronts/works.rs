@@ -13,11 +13,20 @@ use crate::{
         hungry_ox::fire::{self, Hearth},
         terrain_trial::View,
     },
-    controller::{CollisionWorld, PlayerCamera},
+    controller::CollisionWorld,
     materials::load_repeating_texture,
-    mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing},
+    mesh_batch::{BatchScratch, batch_mesh, idle_batch_mesh},
 };
-use bevy::{camera::visibility::NoFrustumCulling, light::NotShadowCaster, math::vec3, prelude::*};
+use bevy::{
+    camera::{
+        primitives::Aabb,
+        visibility::{NoAutoAabb, VisibilityRange},
+    },
+    light::NotShadowCaster,
+    math::vec3,
+    prelude::*,
+};
+use std::sync::Arc;
 
 /// The bricks of the rooms are drawn so many times as light as their picture
 /// (`HEARTH` in `scripts/tally/glaziers.py`). Their corners have the light of the fire.
@@ -127,9 +136,68 @@ impl Lit {
     }
 }
 
-/// The fires of a street, from the middle of them all.
+/// How many pictures of a flame there are to a second, and how many before it begins anew.
+const BEATS_HZ: f32 = 30.0;
+pub(super) const BEATS: usize = 72;
+/// Over the last so many of them it turns back into what it was at first.
+const TURN: usize = 24;
+/// How far a tongue has turned at its tip.
+const TWIST: f32 = 1.0;
+
+/// A fire. Its flames are one of a row of meshes, all made when the city is built: to make them anew
+/// and send them to the renderer with every frame took longer than to draw the street.
 #[derive(Component)]
-pub(in crate::city) struct Forges(Vec<Hearth>);
+pub(in crate::city) struct Forge {
+    beats: Arc<[Handle<Mesh>]>,
+    /// Where in the row it begins, for no two burn alike.
+    first: usize,
+}
+
+/// The flames of a fire at one beat, from its own place.
+pub(super) fn beat(hearth: &Hearth, k: usize) -> BatchScratch {
+    let at = |k: f32| {
+        let mut flames = BatchScratch::default();
+        fire::blaze(&mut flames, hearth, k / BEATS_HZ);
+        // A tongue is flat, and seen from its edge it would be a bright line. So it turns on its way
+        // up. Its corners come in threes: an edge, the spine and the other edge.
+        for row in flames.positions.chunks_exact_mut(3) {
+            let spine = Vec3::from(row[1]);
+            let turn = Quat::from_rotation_y(TWIST * spine.y / hearth.high);
+            for edge in [0, 2] {
+                row[edge] = (spine + turn * (Vec3::from(row[edge]) - spine)).to_array();
+            }
+        }
+        flames
+    };
+    let mut now = at(k as f32);
+    let Some(over) = (k + TURN).checked_sub(BEATS) else {
+        return now;
+    };
+    // What burnt just before the first beat is laid over what burns now, more and more of it.
+    let before = at(k as f32 - BEATS as f32);
+    let part = over as f32 / TURN as f32;
+    for (now, before) in now.positions.iter_mut().zip(before.positions) {
+        *now = Vec3::from(*now).lerp(before.into(), part).to_array();
+    }
+    for (now, before) in now.colors.iter_mut().zip(before.colors) {
+        *now = Vec4::from(*now).lerp(before.into(), part).to_array();
+    }
+    now
+}
+
+fn beats(meshes: &mut Assets<Mesh>, hearth: &Hearth) -> Arc<[Handle<Mesh>]> {
+    let all = (0..BEATS).map(|k| {
+        let BatchScratch {
+            positions,
+            normals,
+            uvs,
+            colors,
+            indices,
+        } = beat(hearth, k);
+        meshes.add(batch_mesh(positions, normals, uvs, colors, indices))
+    });
+    all.collect()
+}
 
 /// The fires of a street and the light that the greater ones send out through their arches, and
 /// that of the lantern in a lane.
@@ -173,13 +241,16 @@ pub(in crate::city) fn light_up(
     fires: impl Iterator<Item = (Vec3, [f32; 2])>,
 ) {
     for (what, at, lumens) in lights {
+        // A puddle shows the light as large as this, and as much duller the larger it is. That of a
+        // fire comes from all of it, and that of a lantern from its flame.
+        let radius = if what == "lantern" { 0.1 } else { 0.45 };
         commands.spawn((
             Name::new(format!("Light of a {what} on {place}")),
             PointLight {
                 color: Color::linear_rgb(1.0, 0.52, 0.20),
                 intensity: lumens,
                 range: 7.0,
-                radius: 0.1,
+                radius,
                 shadow_maps_enabled: false,
                 contact_shadows_enabled: false,
                 ..default()
@@ -187,52 +258,47 @@ pub(in crate::city) fn light_up(
             Transform::from_translation(at),
         ));
     }
-    let fires: Vec<_> = fires.collect();
-    if fires.is_empty() {
-        return;
+    // Fires of one size share their meshes.
+    let mut sizes: Vec<([f32; 2], Arc<[Handle<Mesh>]>)> = Vec::new();
+    for (k, (at, [wide, high])) in fires.enumerate() {
+        let known = sizes.iter().find(|(size, _)| *size == [wide, high]);
+        let beats = known.map(|(_, beats)| beats.clone()).unwrap_or_else(|| {
+            let hearth = Hearth {
+                at: Vec3::ZERO,
+                wide,
+                high,
+            };
+            let beats = beats(meshes, &hearth);
+            sizes.push(([wide, high], beats.clone()));
+            beats
+        });
+        // All that a tongue can reach (`no_flame_has_an_edge`).
+        let [side, up] = [wide + 0.4, high * 1.1];
+        commands.spawn((
+            Name::new(format!("A fire of {place}")),
+            Forge {
+                beats,
+                first: k * 31,
+            },
+            // Until it is first seen.
+            Mesh3d(meshes.add(idle_batch_mesh())),
+            MeshMaterial3d(flames.clone()),
+            Transform::from_translation(at),
+            NotShadowCaster,
+            NoAutoAabb,
+            Aabb::from_min_max(vec3(-side, -0.01, -side), vec3(side, up, side)),
+            VisibilityRange::abrupt(0.0, SEEN_M),
+        ));
     }
-    let middle = fires.iter().map(|(at, _)| *at).sum::<Vec3>() / fires.len() as f32;
-    let hearths = fires.into_iter().map(|(at, [wide, high])| Hearth {
-        at: at - middle,
-        wide,
-        high,
-    });
-    commands.spawn((
-        Name::new(format!("The fires of {place}")),
-        Forges(hearths.collect()),
-        Mesh3d(meshes.add(idle_batch_mesh())),
-        MeshMaterial3d(flames.clone()),
-        Transform::from_translation(middle),
-        NotShadowCaster,
-        // Its mesh begins as a triangle without a size.
-        NoFrustumCulling,
-    ));
 }
 
-/// The flames as they are now, where somebody is near enough to see them.
-pub(super) fn burn(
-    time: Res<Time>,
-    camera: Query<&GlobalTransform, With<PlayerCamera>>,
-    mut fires: Query<(&Forges, &Transform, &Mesh3d, &mut Visibility)>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    mut batch: Local<BatchScratch>,
-) {
-    let (Ok(camera), Some(mut meshes)) = (camera.single(), meshes) else {
-        return;
-    };
-    for (forges, place, mesh, mut seen) in &mut fires {
-        let near = camera.translation().distance(place.translation) < SEEN_M;
-        seen.set_if_neq(if near {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-        if !near {
-            continue;
+/// The flames as they are now, where somebody sees them.
+pub(super) fn burn(time: Res<Time>, mut fires: Query<(&Forge, &ViewVisibility, &mut Mesh3d)>) {
+    let beat = (time.elapsed_secs_wrapped() * BEATS_HZ) as usize;
+    for (forge, seen, mut mesh) in &mut fires {
+        let now = &forge.beats[(beat + forge.first) % BEATS];
+        if seen.get() && mesh.0 != *now {
+            mesh.0 = now.clone();
         }
-        for (k, hearth) in forges.0.iter().enumerate() {
-            fire::blaze(&mut batch, hearth, time.elapsed_secs() + 4.7 * k as f32);
-        }
-        write_batch_mesh_reusing(&mut meshes, &mesh.0, &mut batch);
     }
 }

@@ -143,10 +143,17 @@ class Room:
         glow.shift = np.zeros(2)
         for _ in range(20 if great else 10):
             a, b = r.uniform(-0.8, 0.8) * half * 0.7, r.uniform(-0.24, 0.24)
-            heat = r.uniform(0.6, 1.9)
-            size = r.uniform(0.04, 0.09)
+            heat = r.uniform(0.25, 0.95)
+            size = r.uniform(0.026, 0.055)
             f = self.s.frame(self.u + x + a, tall, -(d + b)).on(turn=r.uniform(0, 90), pitch=r.uniform(-20, 20))
-            k.plain(glow, f, (-size, size), (-0.03, size * 0.9), (-size, size), (heat, 0.17 * heat * heat, 0.012 * heat), skip="d", spread=0)
+            # Red, and only the hottest of them orange.
+            k.plain(glow, f, (-size, size), (-0.03, size * 0.9), (-size * 0.8, size * 0.8), (heat, 0.13 * heat * heat, 0.008 * heat), skip="d", spread=0)
+        # Most of a fire of charcoal is black. These lie among the others and round them.
+        own = r.spawn(1)[0]
+        for _ in range(26 if great else 14):
+            a, b, size = own.uniform(-0.95, 0.95) * half * 0.8, own.uniform(-0.30, 0.30), own.uniform(0.022, 0.05)
+            f = self.s.frame(self.u + x + a, tall, -(d + b)).on(turn=own.uniform(0, 90), pitch=own.uniform(-25, 25))
+            k.plain(k.dark, f, (-size, size), (-0.03, size * 0.8), (-size * 0.75, size * 0.75), colour(vec(0.030, 0.016, 0.011) * own.uniform(0.5, 1.6)), skip="d", spread=0)
         # The flames move, and the game makes them (`fire.rs` of the Hungry Ox): the middle of the fire, half
         # how wide it is and how high it goes.
         wide, high = (0.40, 0.62) if great else (0.27, 0.44)
@@ -198,7 +205,7 @@ def workshop(k, mason, s, u, shape, r, stone):
         room.quad(((x0, y0, 0.17), (x1, y1, 0.17), (x1, y1, WALL), (x0, y0, WALL)), (way[0], way[1], 0), 1.1, 0.9)
         if rise:
             # Mortar in the joints of the ring, or one would see the sky between its stones from within.
-            k.dark.brush = colour((0.050, 0.044, 0.036))
+            k.dark.brush = colour((0.150, 0.122, 0.090))
             (a0, b0), (a1, b1) = (vec(*q) - way * 0.008 for q in ((x0, y0), (x1, y1)))
             k.dark.quad(s.at(u + a0, b0, 0.0), s.at(u + a1, b1, 0.0), s.at(u + a1, b1, 0.10), s.at(u + a0, b0, 0.10), normal=s.way(way[0], way[1], 0))
     # What the hole in the wall leaves over beside the arch.
@@ -329,14 +336,26 @@ def leaded(k, f, wide, high, r, hues, lean=0.0, cells=(3, 4)):
     for d, way in ((0.0, 1), (-0.02, -1)):
         m.quad(g.at(x[0], y[0], d), g.at(x[1], y[0], d), g.at(x[1], y[1], d), g.at(x[0], y[1], d), normal=g.z * way)
     nx, ny = cells
-    shift = r.uniform(-0.12, 0.12, ny)
+    r.uniform(-0.12, 0.12, ny)
+    # No two pieces are alike: where the leads meet is a little off, and some pieces are cut across.
+    own = r.spawn(1)[0]
+    wx, wy = (wide - 0.06) / nx, (high - 0.10) / ny
+    knot = {(i, j): (x[0] + 0.03 + wx * (i + own.uniform(-0.24, 0.24) * (0 < i < nx)), y[0] + 0.03 + wy * (j + own.uniform(-0.24, 0.24) * (0 < j < ny))) for i in range(nx + 1) for j in range(ny + 1)}
     for j in range(ny):
-        y0, y1 = (y[0] + 0.03 + (high - 0.10) * e / ny for e in (j, j + 1))
-        cuts = [x[0] + 0.03 + (wide - 0.06) * min(1, max(0, (i + (shift[j] if 0 < i < nx else 0)) / nx)) for i in range(nx + 1)]
-        for a, b in zip(cuts, cuts[1:]):
+        for i in range(nx):
             hue = GLASS[hues[int(r.integers(len(hues)))]] * r.uniform(0.6, 1.35)
-            m.brush = colour(hue)
-            m.quad(g.at(a + 0.011, y0 + 0.011, 0.007), g.at(b - 0.011, y0 + 0.011, 0.007), g.at(b - 0.011, y1 - 0.011, 0.007), g.at(a + 0.011, y1 - 0.011, 0.007), normal=g.z)
+            a, b, c, d = (vec(*knot[e]) for e in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)))
+            # Along which of its diagonals the piece can be cut, for it may be bent inwards at a corner.
+            turns = lambda p, q, s: (q - p)[0] * (s - p)[1] - (q - p)[1] * (s - p)[0] > 1e-5
+            first, other = turns(a, b, c) and turns(a, c, d), turns(b, c, d) and turns(b, d, a)
+            how = own.random()
+            if not first or (other and how > 0.75):
+                a, b, c, d = b, c, d, a
+            for n, piece in enumerate(((a, b, c, d),) if how < 0.5 else ((a, b, c), (c, d, a))):
+                m.brush = colour(hue if n == 0 else GLASS[hues[int(own.integers(len(hues)))]] * own.uniform(0.6, 1.35))
+                mid = sum(piece) / len(piece)
+                ring = [p + (mid - p) * min(0.35, 0.015 / np.linalg.norm(mid - p)) for p in piece]
+                m.face([g.at(*p, 0.007) for p in ring], g.z, [(0, 0)] * len(ring))
     tone = OAK * r.uniform(0.40, 0.60)
     for e in x:
         k.plain(k.oak, g, (e - 0.025, e + 0.025), (0, high + 0.03), (-0.03, 0.022), tone, skip="bd")
@@ -346,11 +365,14 @@ def leaded(k, f, wide, high, r, hues, lean=0.0, cells=(3, 4)):
 
 def panels(k, f, r, sizes, hues, on=0.0):
     """Some of them, one before the other, against the wall, or against what stands so far out from it."""
-    x = 0.0
+    x, first = 0.0, None
     for n, (wide, high) in enumerate(sizes):
         lean = r.uniform(6, 9)
-        foot = max(0.17, on + 0.03 + high * tan(lean * pi / 180)) if on else 0.17
-        leaded(k, f.on(x + wide / 2, 0, foot + 0.07 * n, turn=r.uniform(-3, 3)), wide, high, r, hues[n % len(hues)], lean=lean, cells=(max(2, round(wide / 0.24)), max(3, round(high / 0.28))))
+        # Each stands on its own feet before the one behind it, and a little more upright, or they would go
+        # through one another.
+        first = first or (lean * 0.72, max(0.15, on + 0.03 + high * tan(lean * 0.72 * pi / 180)) if on else 0.17)
+        lean, foot = first[0] - 0.6 * n, first[1]
+        leaded(k, f.on(x + wide / 2, 0, foot + 0.057 * n, turn=r.uniform(-3, 3) * 0.15), wide, high, r, hues[n % len(hues)], lean=lean, cells=(max(2, round(wide / 0.24)), max(3, round(high / 0.28))))
         x += wide * r.uniform(0.55, 0.8)
 
 
@@ -444,6 +466,19 @@ def tub(k, f, r, wide=0.27, high=0.52):
         a = wide * (0.86 + 0.14 * y) + 0.006
         k.dark.brush = colour((0.016, 0.015, 0.014))
         k.lathe(k.dark, f, [(a, high * y), (a + 0.004, high * y + 0.045)], n=11)
+
+
+def mound(k, f, wide, high, tone, r, n=10, rings=3):
+    """Something tipped out in a heap, in dull folds: charcoal, or nets."""
+    k.dark.shift, k.dark.brush = np.zeros(2), vec(1, 1, 1)
+    point = lambda t, a, more: f.at(wide[0] * (1 - t) * more * cos(a), high * (1 - (1 - t) ** 2) * (0.85 + 0.15 * more), wide[1] * (1 - t) * more * sin(a))
+    grid = [[point(i / rings, 2 * pi * j / n, r.uniform(0.86, 1.12)) for j in range(n)] for i in range(rings)]
+    top = f.at(0, high, 0)
+    for i in range(rings):
+        for j in range(n):
+            q = [grid[i][j], grid[i][(j + 1) % n]] + ([grid[i + 1][(j + 1) % n], grid[i + 1][j]] if i + 1 < rings else [top])
+            out = np.cross(q[1] - q[0], q[2] - q[0])
+            k.dark.face(q, out if out[1] > 0 else -out, [(0, 0)] * len(q), tones=[colour(np.asarray(tone) * r.uniform(0.7, 1.25))] * len(q))
 
 
 def blocks(k, f, r):
@@ -582,7 +617,7 @@ def put_out(k, f, what, r):
         blocks(k, f, r)
     elif what == "coal":
         # Charcoal for the fires, tipped out where there was room.
-        k.heap(k.dark, f, (0.62, 0.42), 0.34, colour((0.013, 0.012, 0.012)), n=9, rings=3, rough=0.3, seed=int(r.integers(99)))
+        mound(k, f, (0.62, 0.42), 0.34, (0.013, 0.012, 0.012), r, 9)
     elif what == "crates":
         crate(k, f, (1.0, 0.62, 0.62), r)
         crate(k, f.on(0.06, 0.62, -0.03, turn=r.uniform(-9, 9)), (0.8, 0.40, 0.52), r)

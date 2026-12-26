@@ -1,12 +1,13 @@
 use super::{
-    works::{prism, told},
+    works::{BEATS, beat, prism, told},
     *,
 };
 use crate::{
     city::{
         CHAMBER, WallKind, add_building_roof, add_building_walls, building_verticals,
-        cut_margin_profile, door_edges, footings::Foot, gator, jetty_bands, plan,
-        plan_facade_openings, point_in_polygon, segment_distance_squared, shop_signs, wall_kind,
+        cut_margin_profile, door_edges, footings::Foot, gator, hungry_ox::fire::Hearth,
+        jetty_bands, plan, plan_facade_openings, point_in_polygon, segment_distance_squared,
+        shop_signs, wall_kind,
     },
     controller::{CollisionWorld, WALK_BAND_HI},
 };
@@ -1461,4 +1462,38 @@ fn a_lantern_lights_the_lane_that_it_hangs_in() {
         }
     }
     assert_eq!(lamps, 2);
+}
+
+/// The flames go round and round in a row of meshes. Where it begins anew they move no farther than
+/// anywhere else in it, and they stay where the renderer thinks that they are.
+#[test]
+fn a_flame_goes_round_without_a_jump() {
+    let fires = STREETS.iter().flat_map(|street| told(street, "fire"));
+    let sizes: BTreeSet<_> = fires
+        .map(|line| [line.numbers[3], line.numbers[4]].map(|m| (m * 1000.0).round() as u32))
+        .collect();
+    assert_eq!(sizes.len(), 2, "great fires and small ones");
+    for size in sizes {
+        let [wide, high] = size.map(|mm| mm as f32 / 1000.0);
+        let hearth = Hearth {
+            at: Vec3::ZERO,
+            wide,
+            high,
+        };
+        let row: Vec<_> = (0..BEATS).map(|k| beat(&hearth, k).positions).collect();
+        let step = |k: usize| {
+            let pairs = row[k].iter().zip(&row[(k + 1) % BEATS]);
+            let far = pairs.map(|(a, b)| Vec3::from(*a).distance(Vec3::from(*b)));
+            far.fold(0.0, f32::max)
+        };
+        let most = (0..BEATS - 1).map(step).fold(0.0, f32::max);
+        let last = step(BEATS - 1);
+        println!("FRONTS a fire of {wide} by {high}: {most} from beat to beat, {last} at the end");
+        assert!(last <= most && most < 0.1, "{last} {most}");
+        for at in row.iter().flatten() {
+            let at = Vec3::from(*at);
+            assert!((-0.01..high * 1.1).contains(&at.y), "{at}");
+            assert!(at.xz().abs().max_element() < wide + 0.4, "{at}");
+        }
+    }
 }

@@ -305,7 +305,16 @@ def burn(street):
         x, y, z, *more = map(float, numbers)
         at_ = np.array((x - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z - PLACE[1]))
         if word == "fire":
+            p = Fire.batches["blaze"].p
+            first = len(p)
             Inn.blaze(Fire, at_, *more, t=1.7 + 4.7 * x)
+            # A tongue turns on its way up, as in `src/city/fronts/works.rs`.
+            for k in range(first, len(p), 3):
+                turn = (p[k + 1][1] - at_[1]) / more[1]
+                c, s = np.cos(turn), np.sin(turn)
+                for e in (k, k + 2):
+                    d = p[e] - p[k + 1]
+                    p[e] = p[k + 1] + np.array((c * d[0] + s * d[2], d[1], c * d[2] - s * d[0]))
         else:
             lamp = bpy.data.lights.new("fire", "POINT")
             # Lumens as watts in the exposure of the noon.

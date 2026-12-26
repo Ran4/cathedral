@@ -5,6 +5,7 @@ from math import cos, pi, sin
 import numpy as np
 
 import far
+from glaziers import mound
 from kit import UP, Frame, unit, vec
 from square import OLD
 
@@ -22,19 +23,6 @@ FLESH = vec(0.300, 0.150, 0.105)
 def colour(albedo):
     """A colour as one for the plain material."""
     return np.minimum(np.asarray(albedo, float) / far.DARK, far.BRIGHT)
-
-
-def mound(k, f, wide, high, tone, r, n=10, rings=3):
-    """Nets thrown in a heap, in dull folds."""
-    k.dark.shift, k.dark.brush = np.zeros(2), vec(1, 1, 1)
-    point = lambda t, a, more: f.at(wide[0] * (1 - t) * more * cos(a), high * (1 - (1 - t) ** 2) * (0.85 + 0.15 * more), wide[1] * (1 - t) * more * sin(a))
-    grid = [[point(i / rings, 2 * pi * j / n, r.uniform(0.86, 1.12)) for j in range(n)] for i in range(rings)]
-    top = f.at(0, high, 0)
-    for i in range(rings):
-        for j in range(n):
-            q = [grid[i][j], grid[i][(j + 1) % n]] + ([grid[i + 1][(j + 1) % n], grid[i + 1][j]] if i + 1 < rings else [top])
-            out = np.cross(q[1] - q[0], q[2] - q[0])
-            k.dark.face(q, out if out[1] > 0 else -out, [(0, 0)] * len(q), tones=[colour(np.asarray(tone) * r.uniform(0.7, 1.25))] * len(q))
 
 
 def split(k, f, long, wide, tone, m=None, paint=None, look=None, eel=False):
