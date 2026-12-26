@@ -159,6 +159,10 @@ const SQUARE = vec3<f32>(0.500, 0.489, 0.467);
 const LIFT = 2.0;
 const LIFT_DAMP = 0.9;
 const LIFT_STAIR = 1.4;
+// The mud of the Cut is twice as dark as that of the lanes, and the film on its slabs is dark too. So
+// many times more again do they give back.
+const LIFT_MUD = 1.9;
+const LIFT_FILM = 1.25;
 // In the dark the moon leaves earth and mud in the shade as black as pitch, and the old bed of the
 // Cut nearly so. There they give back as much of the light as if they were so light, in green,
 // whatever colour they have, and more where they are damp. Other stone can be seen as it is.
@@ -612,7 +616,8 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     out.open = mix(out.open, 1.0, 0.7 * out.pool);
     // Water shows the sky as it is.
     let lifted = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - out.pool);
-    out.lift = mix(1.0, LIFT + LIFT_DAMP * max(damp, wet), lifted);
+    let darker = mix(mix(1.0, LIFT_FILM, film), LIFT_MUD, f32(kind == CUT) * mud);
+    out.lift = mix(1.0, (LIFT + LIFT_DAMP * max(damp, wet)) * darker, lifted);
     // How light the ground is here without its grain, and how light it shall seem in the dark.
     let stones = tint * mix(PICTURES.x, PICTURES.y, flags) * tone.g;
     let earthen = tint * PICTURES.z * soil.g;
