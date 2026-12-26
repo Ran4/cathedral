@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 12] = [
+const RULES: [Rules; 14] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -248,7 +248,44 @@ const RULES: [Rules; 12] = [
         least: 11_000,
         most: [60_000, 5_000],
     },
+    // Four houses with their doors to the yard. The other side is the wall of the warehouse.
+    Rules {
+        file: "bonded_yard",
+        walls: 3.0,
+        carts: 1.0,
+        banks: 1.8,
+        loads: 0.2,
+        houses: [4, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 20,
+        joists: 5,
+        near: 2,
+        tiles: 800,
+        least: 10_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "river_cartway",
+        walls: 6.0,
+        carts: 3.2,
+        banks: 4.6,
+        loads: 2.1,
+        houses: [6, 6],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 65,
+        joists: 16,
+        near: 12,
+        tiles: 2_300,
+        least: 26_000,
+        most: [60_000, 5_000],
+    },
 ];
+
+/// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
+/// and the yard on either side of it.
+const BETWEEN: [&str; 4] = ["omb_f0137", "omb_f0361", "omb_f0362", "omb_f0363"];
 
 fn cities() -> [(&'static str, Option<View>); 2] {
     [("level", None), ("terraces", Some(View::terraces()))]
@@ -360,8 +397,7 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             fronted_houses.insert(front.house);
             let walls = (0..house.polygon.len()).filter(|&edge| on_street(house, edge));
             let walls: Vec<_> = walls.collect();
-            // Only one house stands between two of the streets.
-            let count = 1 + usize::from(front.house == "omb_f0137");
+            let count = 1 + usize::from(BETWEEN.contains(&front.house));
             assert_eq!(walls.len(), count, "{}", front.house);
             assert!(walls.contains(&front.edge), "{}", front.house);
             let [a, b] = [0, 1].map(|k| house.polygon[(front.edge + k) % house.polygon.len()]);
@@ -1067,7 +1103,9 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    assert_eq!(galleries, BTreeSet::from(["omb_f0362"]));
+    // The beds of the lodgers, the goods of the merchant and the sheets of the laundress.
+    let wanted = ["omb_f0085", "omb_f0361", "omb_f0362"];
+    assert_eq!(galleries, BTreeSet::from(wanted));
 }
 
 /// The boards of the shops hang under the storeys, and only the one that is left out would hang
@@ -1090,7 +1128,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 6);
+    assert_eq!(under, 7);
 }
 
 #[test]
@@ -1267,6 +1305,8 @@ fn a_street_can_be_left_out() {
         "maren_to_bell",
         "river_west_lane",
         "reed_route",
+        "bonded_yard",
+        "river_cartway",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1327,6 +1367,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0335",
         "omb_f0356",
         "omb_f0363",
+        "omb_f0451",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -1338,7 +1379,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // One of them has its eaves to the street, and only a roof over its wall.
+        // Two of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
