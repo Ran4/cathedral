@@ -508,6 +508,8 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     var film = 0.0;
     // A hard stone gives way less than the joints round it.
     let broad_ = mix(0.12, 0.17, middle) * (1.35 - 0.70 * laid.a);
+    let east = dpdx(p);
+    let south = dpdy(p);
     if kind < CUT && !unworn && has_traffic((p - corner.xy) * corner.zw) {
         // The card itself goes from pixel to pixel in 256 steps, and these are half a metre wide.
         let place = (p - corner.xy) * PIXELS - 0.5;
@@ -522,9 +524,9 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         // They come and go, for not every stone is as hard. The mesh of a street lies a little over the
         // ground beside it, and its edge would cut one off that ran along it.
         worn = traffic.g * (1.0 - smoothstep(0.75 * WAY, 0.95 * WAY, from_way)) * (1.0 - calm)
-            * mix(0.22, 1.0, smoothstep(0.34, 0.58, clouds(p / 21.0, 0))) * smoothstep(0.04, 0.30, abs(side));
+            * mix(0.22, 1.0, smoothstep(0.34, 0.58, relief_at(p / 21.0, 0, east / 21.0, south / 21.0).a)) * smoothstep(0.04, 0.30, abs(side));
         aside = WAY * PIXELS * vec2(mix(b.r - a.r, d.r - c.r, part.y), mix(c.r - a.r, d.r - b.r, part.x));
-        across = min(coarse, abs(dot(dpdx(p), aside)) + abs(dot(dpdy(p), aside)) + 1e-4);
+        across = min(coarse, abs(dot(east, aside)) + abs(dot(south, aside)) + 1e-4);
         // Not every wagon goes in the ruts of the one before.
         rut = both(rut_at(from_way - TRACK, broad_, across), rut_at(from_way - TRACK - 0.62 * (broad - 0.34), 0.8 * broad_, across), 0.6);
         rut = Rut(worn * rut.deep, worn * rut.rubbed, worn * rut.verge, worn * rut.mud, worn * rut.slope);
