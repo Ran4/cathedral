@@ -1717,15 +1717,18 @@ mod tests {
             app.update();
             let world = app.world_mut();
             let mut labels: Vec<_> = world
-                .query::<(&ActorNameLabel, &Text, &Visibility, &Node)>()
+                .query::<(&ActorNameLabel, &Text, &TextColor, &Visibility, &Node)>()
                 .iter(world)
-                .map(|(_, text, visibility, node)| {
+                .map(|(_, text, color, visibility, node)| {
                     let (Val::Px(left), Val::Px(top)) = (node.left, node.top) else {
                         panic!("a label without a place");
                     };
                     // The two stand in the middle of the picture, also before they are seen.
                     assert!(Vec2::new(left, top).distance(Vec2::new(906.0, 506.0)) < 0.1);
-                    (text.0.clone(), *visibility != Visibility::Hidden)
+                    let drawn = *visibility != Visibility::Hidden;
+                    let opacity = name_label_opacity(metres, text.0 == "A stranger");
+                    assert!(!drawn || (color.0.alpha() - opacity).abs() < 0.01);
+                    (text.0.clone(), drawn)
                 })
                 .collect();
             labels.sort();
