@@ -44,14 +44,14 @@ CUT = Street(
 # single storey, whose gable alone goes out over the street. In the city that climbs those on the west side
 # stand in a lane of their own, two to four metres under the street and behind its rail, so that one looks into
 # their storeys. The ropewalk is behind the houses in the east.
-_WEST = [f"omb_f{n:04}" for n in range(1, 6)]
-_EAST = [f"omb_f{n:04}" for n in range(31, 37)]
+_LANE = [f"omb_f{n:04}" for n in range(1, 6)]
+_ROPE = [f"omb_f{n:04}" for n in range(31, 37)]
 SHAMBLES = Street(
-    "cut_to_shambles", (-213.5, 143.0), {name: 2 for name in reversed(_WEST)} | {name: 0 for name in reversed(_EAST)},
+    "cut_to_shambles", (-213.5, 143.0), {name: 2 for name in reversed(_LANE)} | {name: 0 for name in reversed(_ROPE)},
     bank=0.28, dice=(6760, 61000, 62000, 6790, 6820),
     first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6,
-    rise=lambda h: (1.3, 2.4) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.4 if h.id in _WEST else 1.7),
-    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, stretch=90.0, far=95.0, boarded=0.12, limes=(0.3, 0.25, 0.17, 0.2, 0.08),
+    rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.4 if h.id in _LANE else 1.7),
+    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.2, stretch=90.0, far=95.0, boarded=0.12, limes=(0.3, 0.25, 0.17, 0.2, 0.08),
     high={"omb_f0035"},
     bays={"omb_f0002", "omb_f0005", "omb_f0036"},
     pents={"omb_f0004"},

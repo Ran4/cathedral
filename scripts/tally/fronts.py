@@ -116,7 +116,8 @@ class Street:
         self.rolls, self.grids, self.wares = 0.4, (0.9, 1.15), 1.0
         # With `lean` the stones of the gates are plain, every third joist has a knee, and there are fewer
         # gates and shops: this share of the homes has one, and most walls no more than one.
-        self.lean, self.homes = False, 0.65
+        # How often a wall on such a street is left with the first of them.
+        self.lean, self.homes, self.few = False, 0.65, 0.7
         # So much of the street has one mesh of each material. And where a simpler form takes over, from
         # the middle of such a piece, or 0 for a street that has none.
         self.stretch, self.far = 60.0, 0.0
@@ -793,7 +794,7 @@ def rooms(h, r):
             u = a + w + 0.3 + r.uniform(0, 0.25) * min(1.0, room - 2 * w - 0.5)
             made.append((u, w, kind))
             a = u + w + 0.45
-            if h.street.lean and r.random() < 0.7:
+            if h.street.lean and r.random() < h.street.few:
                 break
     return made
 
