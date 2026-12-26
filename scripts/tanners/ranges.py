@@ -138,7 +138,6 @@ def workroom(k, b):
         k.beam(w.at(1.2, 0.95, 0.7), w.at(1.62, 0.95, 0.62), 0.045, 0.012, IRON * 1.6, m=k.iron, chip=0)
     with k.on(4.6, 0.8):
         k.cask(w.on(3.85, 0, 0.72), 0.36, 1.02)
-        k.tub_of_bark(w.on(3.55, 0, 1.40 - 0.28), 0.40, 0.62) if False else None
         k.vat(w.on(4.95, 0, 0.72), 0.58, 0.70, lid=False)
         k.bark_sack(w.on(5.95, 0, 0.62), 0.27, 0.74)
         k.bark_sack(w.on(6.5, 0, 0.95), 0.25, 0.60)
