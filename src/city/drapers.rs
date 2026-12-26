@@ -10,7 +10,7 @@
 //! What stands in the halls and before them stands clear of every way and of everybody's place
 //! (`tests.rs`).
 
-mod pack;
+pub(super) mod pack;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -242,16 +242,16 @@ pub(super) fn chimneys(house: &str) -> Vec<smoke::ChimneyAnchor> {
 }
 
 /// The surfaces of the halls. `look.py` has the same.
-struct Stuff {
-    oak: Handle<StandardMaterial>,
+pub(super) struct Stuff {
+    pub(super) oak: Handle<StandardMaterial>,
     flags: Handle<StandardMaterial>,
-    cloth: Handle<StandardMaterial>,
+    pub(super) cloth: Handle<StandardMaterial>,
     /// The ends of the bolts, willow, rope and iron, in one picture.
-    small: Handle<StandardMaterial>,
+    pub(super) small: Handle<StandardMaterial>,
 }
 
 impl Stuff {
-    fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
+    pub(super) fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
         let rough = |face, relief: Option<&'static str>, roughness, reflectance| StandardMaterial {
             base_color_texture: Some(load_repeating_texture(assets, face)),
             normal_map_texture: relief
@@ -293,12 +293,10 @@ impl Stuff {
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    asset_server: &AssetServer,
-    materials: &mut Assets<StandardMaterial>,
+    stuff: &Stuff,
     chandlery: &wickmarket::Stuff,
     trial: Option<&View>,
 ) {
-    let stuff = Stuff::new(asset_server, materials);
     // The plain form of the whole street, by material.
     let mut plain: BTreeMap<&str, (MeshData, Vec<[f32; 4]>)> = BTreeMap::new();
     for hall in pack::halls(true) {

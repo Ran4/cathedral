@@ -1,8 +1,9 @@
 """Shade the corners of the Draper's Reach and pack it.
 
-    DRAPERS_GROUND=FILE.npz blender --background --threads 2 --python scripts/drapers/pack.py -- OUT.npz [--draft] [--only 3,5]
+    DRAPERS_GROUND=FILE.npz blender --background --threads 2 --python scripts/drapers/pack.py -- OUT.npz [--draft] [--only 3,5] [--site tanners]
 
-look.py draws from the file. With `--only` the other halls stay in it as they were.
+look.py draws from the file. With `--only` the other halls stay in it as they were. With `--site` it packs the form of
+another place that is made with the same tools.
 """
 import importlib.util
 import sys
@@ -13,7 +14,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+SITE = sys.argv[sys.argv.index("--site") + 1] if "--site" in sys.argv else "drapers"
+sys.path.insert(0, str(HERE.parent / SITE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
 
@@ -21,6 +23,8 @@ import form  # noqa: E402
 # in linear light where it has no colour of its own.
 # Shade comes from what is this near.
 REACH = 6.5
+# Beside a timber the plaster is not black: it is seen from a hand away. How far off each material is asked.
+AWAY = dict(plaster=0.22, rubble=0.22)
 # What is always drawn, and what hangs only afar. All the rest is drawn near.
 PLAIN = ("core", "curb", "plaster", "rubble", "tile", "flags", "pane", "lit")
 CELLS = {"roll": (0.0, 0.0), "wicker": (0.5, 0.0), "rope": (0.0, 0.5), "iron": (0.5, 0.5)}
@@ -108,8 +112,7 @@ def shade(tools, meshes, others, n):
             z = np.cross(x, up)
             c, s = np.cos(turn[k]), np.sin(turn[k])
             x, z = x * c + z * s, z * c - x * s
-            # Beside a timber the plaster is not black: it is seen from a hand away.
-            start, dark = Vector(p + up * (0.22 if name in ("plaster", "rubble") else 0.012)), 0.0
+            start, dark = Vector(p + up * AWAY.get(name, 0.012)), 0.0
             for d in fan[:, :1] * x + fan[:, 1:2] * up + fan[:, 2:] * z:
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
                 own = 0.0 if far is None else (1 - far / REACH) ** 0.45
@@ -126,7 +129,7 @@ def shade(tools, meshes, others, n):
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
-    only = [int(n) for n in args[args.index("--only") + 1].split(",")] if "--only" in args else None
+    only = [int(n) if n.isdigit() else n for n in args[args.index("--only") + 1].split(",")] if "--only" in args else None
     out = Path(args[0])
     tools = borrowed()
     made = dict(np.load(out, allow_pickle=False)) if only and out.exists() else {}
@@ -144,10 +147,11 @@ if __name__ == "__main__":
         tools.leave_out_unseen(near)
         tools.leave_out_unseen(far)
         # The sides of a floor are hardly seen at all, but without them one looks in under it.
-        far["flags"] = copy(meshes["flags"])
+        if "flags" in far:
+            far["flags"] = copy(meshes["flags"])
         meshes = {("wool" if name == "cloth" else name): a for name, a in near.items() if name not in PLAIN} | far
         rays = 12 if "--draft" in args else 64
-        bare = {name: meshes.pop(name) for name in ("core", "curb")}
+        bare = {name: meshes.pop(name) for name in ("core", "curb") if name in meshes}
         shade(tools, meshes, bare, rays)
         if veil:
             bare["veil"] = veil["cloth"]
