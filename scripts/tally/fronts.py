@@ -674,7 +674,8 @@ def pent(k, wood, h, p, ends, r):
     for e, far_in in ((a, hips[0]), (b, -hips[1])):
         if far_in:
             peak = s.at(e + far_in, top, back)
-            wood.slope(s.at(e, low, back), s.at(e, low, out), peak + s.out * 0.03, peak, sag=0.0, step=2.0, rolls=h.street.rolls, base=p.tiles, seed=29)
+            # No rolls: they are longer than what narrows to a point, and would stand up over it.
+            wood.slope(s.at(e, low, back), s.at(e, low, out), peak + s.out * 0.03, peak, sag=0.0, step=2.0, rolls=9.0, base=p.tiles, seed=29)
             k.pole(s.at(e, low + 0.02, out), peak + UP * 0.02, 0.075, p.tiles * 0.9, k.tile, 5, 1.0, ends=False)
     k.r = keep
     p.roof = ("pent", a, b, low, top, back, out, hips)
