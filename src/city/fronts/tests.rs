@@ -1433,3 +1433,32 @@ fn the_fires_burn_in_the_workshops() {
     // Seven workshops in two cities, and in each of them a fire.
     assert_eq!([fires, lamps], [14, 10]);
 }
+
+/// The lantern of the Needle hangs out over the lane, over the heads of all who pass, and lights the
+/// ground under it in both cities.
+#[test]
+fn a_lantern_lights_the_lane_that_it_hangs_in() {
+    let mut lamps = 0;
+    for (name, view) in cities() {
+        let view = view.as_ref();
+        for street in &STREETS {
+            for line in told(street, "lamp") {
+                if line.cities & city(line.house, view) == 0 {
+                    continue;
+                }
+                let [x, y, z] = [0, 1, 2].map(|k| line.numbers[k]);
+                let at = vec2(x, z);
+                let [along, out] = of(line.house)[0].along_and_out(at);
+                assert!(
+                    along.abs() < 5.3 && (0.6..1.6).contains(&out),
+                    "{name}: {along} {out}"
+                );
+                let ground = view.map_or(0.0, |view| view.ground(at) - view.town_lift(line.house));
+                assert!((2.6..3.4).contains(&(y - ground)), "{name}: {y} {ground}");
+                assert!((100_000.0..1_000_000.0).contains(&line.numbers[3]));
+                lamps += 1;
+            }
+        }
+    }
+    assert_eq!(lamps, 2);
+}

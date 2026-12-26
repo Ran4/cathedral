@@ -31,7 +31,7 @@ håll. Det som bara finns här ligger i två egna filer.
 
 * **Två väggar tätt inpå:** sprucken puts som fallit av i tungor över små stenar, ett stort fält med bar sten på den höga väggen, stolpar
   som lutar, långa strävor och mossiga stenar vid foten. Allt ligger inom 16 cm från väggen, så ingen gång blir smalare.
-* **Två dörrar som ingen öppnar**, den ena under ett litet spåntak, och en lykta som brinner dygnet runt.
+* **Två dörrar som ingen öppnar**, den ena under ett litet spåntak, och en lykta som brinner dygnet runt och lyser på väggen och marken. Putsen har inga målade sprickor (819): där den gett sig ligger stenen bar.
 * **Husen skuggar varandra.** Mallen räknar annars varje hus för sig, och då blir gränden ljus som en öppen gata.
 * Slitsen mellan taken är omkring 20 cm som smalast.
 
