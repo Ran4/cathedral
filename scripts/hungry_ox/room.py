@@ -330,11 +330,15 @@ def hanging(k, p, kind, long=0.6):
                 k.pole(old, new, 0.019 * (1.05 - 0.14 * s), vec(0.12, 0.055, 0.03), k.clay, 5, 0.88, ends=s == 4)
                 old = new
     elif kind == "line":
-        for j in range(4):
-            rr = 0.15 + 0.018 * j
-            a = [p + vec(rr * 0.72 * sin(q), -rr * 1.55 * (1 - cos(q)) * 0.5 - 0.02, 0.02 * (j - 1.5)) for q in np.linspace(0, 2 * pi, 12)]
+        for j in range(3):
+            rr = 0.15 + 0.024 * j
+            a = [p + vec(rr * 0.72 * sin(q), -rr * 1.55 * (1 - cos(q)) * 0.5 - 0.02, 0.026 * (j - 1)) for q in np.linspace(0, 2 * pi, 12)]
             for s, t in zip(a, a[1:]):
-                k.pole(s, t, 0.011, HEMP * 0.62, k.rope_batch, 4, 1.0, ends=False)
+                k.pole(s, t, 0.012, HEMP * 0.62, k.rope_batch, 4, 1.0, ends=False)
+        with k.undone():
+            # There was a fourth round.
+            for _ in range(11):
+                k.pole(p, p - UP, 0.011, HEMP, k.rope_batch, 4, 1.0, ends=False)
     elif kind == "trap":
         f = HOUSE.on()
         f.o = np.array(p, float) - UP * long
@@ -501,7 +505,7 @@ def rag(k, f):
     """A linen cloth that somebody wiped with and left over the edge of the table, which is the X of the frame. It lies
     in a few soft folds on the board and hangs down in them before it."""
     m = k.cloth
-    k.tint(m, vec(0.60, 0.54, 0.84), 0.05)
+    k.tint(m, vec(0.55, 0.62, 1.05), 0.05)
     n, wide, bend = 13, 0.31, 0.020
     # Along the cloth: how far in from the edge on the board, round it, and how far down.
     rows = [0.34, 0.27, 0.20, 0.13, 0.06, 0.0, -0.035, -0.075, -0.12, -0.165]
@@ -647,6 +651,13 @@ def kitchen(k):
     k.light(f.at(a + 0.12, 0.75, v0 + 0.55), 0.10, 330_000, True)
 
 
+def last_dip(k, drop):
+    """One more dip on its bracket, where the way in ends before the room: no other light comes there."""
+    w = HOUSE.on(HALL[0], -drop, -1.25, turn=90)
+    k.beam(w.at(0, 1.535, 0.0), w.at(0, 1.535, 0.24), 0.10, 0.025, WORN * 0.6, chip=0)
+    k.dip(w.on(0, 1.55, 0.15), 0.09, 0.018)
+
+
 def joints(k, drop):
     """What closes the house where two things meet, so that nobody looks past a post or a stone into the empty house.
     `src/city/hungry_ox/tests.rs` looks for such places."""
@@ -710,5 +721,6 @@ def build(k, out, drop=0.0, ground=lambda u, v: 0.0):
     # After all the rest, or every stone and board before them would come out otherwise than it did.
     kitchen(k)
     joints(k, drop)
+    last_dip(k, drop)
     lane(out)
     threshold(out, drop, ground)
