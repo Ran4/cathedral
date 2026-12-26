@@ -652,7 +652,14 @@ fn the_sun_goes_down_in_gold() {
     assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
 }
 
-const ALL_VEILS: [Veil; 5] = [Veil::Closed, Veil::Dark, Veil::Low, Veil::Air, Veil::Glow];
+const ALL_VEILS: [Veil; 6] = [
+    Veil::Closed,
+    Veil::Dark,
+    Veil::Low,
+    Veil::Air,
+    Veil::Glow,
+    Veil::Edge,
+];
 
 fn corner_colors(mesh: &Mesh) -> &[[f32; 4]] {
     match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
@@ -750,6 +757,63 @@ fn no_band_lies_between_the_land_and_the_sky() {
     materials.get_mut(&low).unwrap().base_color = LinearRgba::from_vec3(land).into();
     let painted = band(&mut app, &without, land);
     assert!(painted > 0.12, "{painted}");
+}
+
+/// From a tower the land ends lower than where the blue of the night begins. Between them is the
+/// haze in which the land lies, in the evening and on a night with no moon as by day, and nowhere
+/// the black of the atmosphere.
+#[test]
+fn from_a_tower_there_is_no_black_line_at_the_end_of_the_land() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    // How much of the haze is seen where nothing but black is behind the veils.
+    let seen = |app: &mut App, kinds: &[Veil], day: i64, hour: f64| {
+        app.insert_resource(clock(day, hour));
+        app.update();
+        let shown = before_the_land(app, kinds, Vec3::ZERO);
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let haze = fog.single(world).unwrap().color;
+        shown / haze.to_linear().to_vec3()
+    };
+    // Full moon on the second, and none on the sixteenth.
+    for day in [2, 16] {
+        for quarter in 0..72 {
+            let hour = 6.0 + f64::from(quarter) / 4.0;
+            let share = seen(&mut app, &ALL_VEILS, day, hour);
+            let whole = share.min_element() > 0.8 && share.max_element() < 1.2;
+            assert!(whole, "{day}, {hour}: {share}");
+        }
+        // Control: the five others leave it black before the moon is up.
+        let share = seen(&mut app, &ALL_VEILS[..5], day, 20.9);
+        assert!(share.max_element() < 0.2, "{day}: {share}");
+    }
+    // And it hides nothing of the blue over the roofs.
+    let highest = |kind: Veil| {
+        let mesh = veil_mesh(kind);
+        let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        let places = places.as_float3().unwrap().iter().zip(corner_colors(&mesh));
+        let there = places.filter(|(_, color)| color[3] > 0.0);
+        there.map(|(place, _)| place[1]).fold(0.0, f32::max)
+    };
+    assert!(highest(Veil::Edge) < VEIL_M * 1.0_f32.to_radians());
+
+    // By day the haze thins out slowly from the horizon: one degree up nearly all is left.
+    let mesh = veil_mesh(Veil::Low);
+    let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+    let corners = places.as_float3().unwrap().iter().zip(corner_colors(&mesh));
+    let low = corners.filter(|(place, _)| place[1].abs() < VEIL_M * 1.01_f32.to_radians());
+    let mut rows = 0;
+    for (place, color) in low {
+        assert!(color[3] > 0.9, "{place:?}: {color:?}");
+        rows += 1;
+    }
+    assert!(rows > 100, "{rows}");
 }
 
 /// What water and windows show is the light in the shade. Even seen along the street they are
