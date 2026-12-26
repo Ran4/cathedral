@@ -128,7 +128,7 @@ impl Workshop {
     fn close(&mut self, root: Entity) {
         self.set_busy(root, false);
         self.app.world_mut().get_mut::<Worker>(root).unwrap().stays = false;
-        self.run(0.6);
+        self.run(1.0);
         assert!(!self.worker(root).active());
         let world = self.app.world_mut();
         let worker = world.entity_mut(root).take::<Worker>().unwrap();
@@ -484,8 +484,12 @@ fn a_blow_lands_and_a_clod_flies_to_the_heap() {
         (0.015..0.04).contains(&over),
         "{face} is {over} over the anvil"
     );
-    assert!((iron.translation.y - work.up).abs() < 0.02);
-    assert!(iron.translation.xz().distance(hammer.translation.xz()) < 0.08);
+    assert!((iron.translation.y - work.up).abs() < 0.03);
+    // Its middle is over the middle of the iron, close to the end.
+    let way = (iron.rotation * Vec3::Y).xz().normalize();
+    let from_the_end = hammer.translation.xz() - iron.translation.xz();
+    assert!(from_the_end.perp_dot(way).abs() < 0.015, "{from_the_end}");
+    assert!((0.0..0.08).contains(&from_the_end.dot(way)));
 
     let clod = |t| dig(t).tools[1];
     assert_eq!(clod(0.3).scale, Vec3::ZERO);
@@ -497,9 +501,26 @@ fn a_blow_lands_and_a_clod_flies_to_the_heap() {
             "{at}"
         );
     }
+    // Whoever is spoken to with earth on the blade does not put it in their belt.
+    let [spade, on_the_blade] = dig(2.5).towards(leaning(2.5), 0.5, 0.16).tools;
+    let at = seen_from(&spade, on_the_blade).translation;
+    assert!(at.distance(vec3(0.0, 0.13, 0.035)) < 1e-3, "{at}");
+    assert!((on_the_blade.scale - Vec3::splat(0.5)).length() < 1e-3);
     let lands = clod(4.2).translation;
     assert!(lands.z < -1.8 && lands.y > GROUND_Y + 0.3, "{lands}");
     assert_eq!(clod(5.0).scale, Vec3::ZERO);
+}
+
+/// Two works on one spot are never for the same hour, or nobody could tell which it is.
+#[test]
+fn nobody_has_two_works_at_once() {
+    for (i, a) in PLACES.iter().enumerate() {
+        for b in &PLACES[i + 1..] {
+            let same = a.who == b.who && a.at == b.at;
+            let both = a.hours().iter().any(|hour| b.hours().contains(hour));
+            assert!(!(same && both), "{} {:?} {:?}", a.who, a.craft, b.craft);
+        }
+    }
 }
 
 /// Each blow is told of once, where the anvil is, and none while he only stands there.

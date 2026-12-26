@@ -28,6 +28,8 @@ const LAY_DOWN_S: f32 = 0.50;
 const LOOK_UP_S: f32 = 0.20;
 /// Whoever has a spade or a hammer in hand stops, and begins again, in this time.
 const REST_S: f32 = 0.9;
+/// They stop before they let go of it.
+const STOP_S: f32 = 0.3;
 /// What nobody uses any more is taken away when the player is so far off.
 const OUT_OF_SIGHT_M: f32 = 60.0;
 /// The round is asked every so many frames.
@@ -164,7 +166,10 @@ fn follow_round(
     }
     let (mut here, mut busy) = (HashMap::new(), HashSet::new());
     if let Some((round, world)) = engine.round().zip(engine.world()) {
+        // Ewart Fitch digs and rests on the same spot, and only one of them is for now.
+        let office = world.current_time.map(|time| time.office);
         let all = round.at_work(world).into_iter();
+        let all = all.filter(|(_, place)| office.is_some_and(|now| place.hours().contains(&now)));
         here.extend(all.map(|(id, place)| (actor_id_from_sim(&id), place)));
         let partner = engine.partner(time.elapsed_secs_f64());
         let these = round.busy(world, partner).into_iter();
@@ -196,13 +201,15 @@ fn follow_round(
         .flatten()
         .collect();
     let left = lying.iter().filter(|(tool, _)| !used.contains(tool));
-    let left: Vec<(Entity, Tool)> = left.map(|(tool, what)| (tool, *what)).collect();
+    let mut left: Vec<(Entity, Tool)> = left.map(|(tool, what)| (tool, *what)).collect();
     if let Ok(eye) = camera.single() {
-        for (tool, what) in &left {
-            if what.at.distance(eye.translation()) > OUT_OF_SIGHT_M {
+        left.retain(|(tool, what)| {
+            let near = what.at.distance(eye.translation()) <= OUT_OF_SIGHT_M;
+            if !near {
                 commands.entity(*tool).try_despawn();
             }
-        }
+            near
+        });
     }
     if here.is_empty() {
         return;
@@ -278,8 +285,10 @@ impl Work {
         let bench = place.bench?;
         let middle = [0.0, 0.0, bench.ahead as f32, bench.high as f32];
         let [aside, spread, ahead, high] = cloth_of(place.who).unwrap_or(middle);
-        // A table in the street is as high as the slope makes it.
+        // A table in the street is as high as the slope makes it, and in the level city the floor
+        // of the smithy lies over the street that they stand on.
         let slope = match city {
+            City::Level if place.craft == Craft::Anvil => 0.035,
             _ if place.is_dry() => 0.0,
             City::Level => -0.03,
             City::Terraces => 0.025,
@@ -367,10 +376,10 @@ fn laid(craft: Craft, work: Work) -> [Transform; 2] {
         Craft::Dig | Craft::Lean => return leaning(0.0).tools,
         Craft::Anvil => {
             let hammer = vec3(0.03, work.up + 0.022, -0.92);
-            let iron = vec3(-0.45, work.up + 0.012, -0.97);
+            let iron = vec3(0.49, work.up + 0.012, -0.985);
             return [
                 facing(hammer, vec3(-0.45, 0.0, -0.89), vec3(0.89, 0.0, -0.45)),
-                pointing(iron, Vec3::NEG_X),
+                pointing(iron, Vec3::X),
             ];
         }
         Craft::Fire => {
@@ -411,7 +420,7 @@ fn moment(craft: Craft, work: Work, t: f32) -> Moment {
 /// the shoulder.
 fn pause(craft: Craft, work: Work, t: f32) -> Option<(Moment, f32)> {
     match craft {
-        Craft::Dig => Some((leaning(t), 0.10)),
+        Craft::Dig => Some((leaning(t), 0.16)),
         Craft::Anvil => Some((holding(work), 0.0)),
         _ => None,
     }
@@ -423,8 +432,7 @@ impl Moment {
         let mix = |a: f32, b: f32| a + (b - a) * part;
         let out = Vec3::NEG_Z * swing * 4.0 * part * (1.0 - part);
         Self {
-            tools: std::array::from_fn(|i| {
-                let mut tool = between(self.tools[i], other.tools[i], part);
+            tools: both(self.tools, other.tools, part).map(|mut tool| {
                 tool.translation += out;
                 tool
             }),
@@ -626,6 +634,25 @@ fn cloth(work: Work, t: f32, right_alone: bool) -> Moment {
     }
 }
 
+/// Both tools part of the way. What there is on one side only stays on the other tool and dwindles.
+fn both(a: [Transform; 2], b: [Transform; 2], part: f32) -> [Transform; 2] {
+    let first = between(a[0], b[0], part);
+    let on_it = |of: [Transform; 2], left: f32| {
+        let on = seen_from(&of[0], of[1]);
+        first
+            * Transform {
+                scale: on.scale * left,
+                ..on
+            }
+    };
+    let second = match (a[1].scale == Vec3::ZERO, b[1].scale == Vec3::ZERO) {
+        (false, true) => on_it(a, 1.0 - part),
+        (true, false) => on_it(b, part),
+        _ => between(a[1], b[1], part),
+    };
+    [first, second]
+}
+
 /// Down into the grave with bent knees, up with the earth on the blade, and over onto the heap
 /// behind it.
 fn dig(t: f32) -> Moment {
@@ -637,7 +664,7 @@ fn dig(t: f32) -> Moment {
             0.10,
             [
                 [0.02, -1.26, -0.84],
-                [0.18, 0.14, -0.56],
+                [0.20, 0.14, -0.56],
                 [0.19, 0.87, -0.36],
             ],
         ),
@@ -645,7 +672,7 @@ fn dig(t: f32) -> Moment {
             0.38,
             [
                 [0.05, -0.62, -1.12],
-                [0.22, -0.03, 0.16],
+                [0.24, -0.03, 0.16],
                 [0.13, 0.32, -0.22],
             ],
         ),
@@ -689,16 +716,12 @@ fn dig(t: f32) -> Moment {
     let spade = facing(tip, tip - end, vec3(0.0, 0.6, -1.0));
 
     // The clod comes up on the blade, flies the last piece and is part of the heap.
-    let flies = smoothstep(0.55, 0.70, u);
+    let flies = ((u - 0.56) / 0.09).clamp(0.0, 1.0);
     let on_the_blade = spade.transform_point(vec3(0.0, 0.13, 0.035));
     let clod = Transform {
         translation: on_the_blade.lerp(HEAP, flies) + Vec3::Y * 0.22 * (PI * flies).sin(),
         rotation: spade.rotation * Quat::from_rotation_x(1.4 * flies),
-        scale: Vec3::splat(if u < 0.12 {
-            0.0
-        } else {
-            1.0 - smoothstep(0.70, 0.80, u)
-        }),
+        scale: Vec3::splat(smoothstep(0.08, 0.14, u) * (1.0 - smoothstep(0.70, 0.80, u))),
     };
     Moment {
         tools: [spade, clod],
@@ -767,9 +790,9 @@ fn anvil(Work { up, .. }: Work, t: f32) -> Moment {
     let u = if v < BLOWS { v % BLOW_S } else { 0.0 };
     let raised = smoothstep(0.0, 0.55, u) * (1.0 - smoothstep(0.62, STRIKES_S, u));
     let looks = smoothstep(5.2, 5.9, v) * (1.0 - smoothstep(7.1, 7.9, v));
-    let head = vec3(0.03, up + 0.092, -0.86).lerp(vec3(0.05, up + 0.48, -0.56), raised)
+    let head = vec3(-0.012, up + 0.092, -0.866).lerp(vec3(0.05, up + 0.48, -0.56), raised)
         + vec3(0.10, 0.10, 0.12) * looks;
-    let hand = vec3(0.23, up + 0.07, -0.51).lerp(vec3(0.24, up + 0.19, -0.47), raised)
+    let hand = vec3(0.21, up + 0.07, -0.51).lerp(vec3(0.24, up + 0.19, -0.47), raised)
         + vec3(0.04, 0.02, 0.05) * looks;
     let tip = vec3(
         -0.02 * looks,
@@ -1077,12 +1100,16 @@ impl Worker {
                 self.wrists = [Quat::IDENTITY; 2];
                 self.rests = 1.0;
             }
-            let rests = if at_it { 0.0 } else { 1.0 };
-            self.rests = move_toward(self.rests, rests, dt / REST_S);
             self.reach = (self.reach + dt / COME_S).min(1.0);
+            // First they have it in their hands, and then they begin.
+            let begins = at_it && self.reach == 1.0;
+            let rests = if begins { 0.0 } else { 1.0 };
+            self.rests = move_toward(self.rests, rests, dt / REST_S);
             self.heed = (self.heed + dt / COME_S).min(1.0);
             // They have a hand on it before it moves.
             self.held = self.held.max((self.reach - 0.55) / 0.45);
+        } else if keeps_hold(self.place.craft) && self.rests < 1.0 {
+            self.rests = (self.rests + dt / STOP_S).min(1.0);
         } else {
             let hot = self.place.craft == Craft::Fire;
             let go = if hot { LAY_DOWN_S } else { GO_S };
@@ -1115,7 +1142,9 @@ impl Worker {
         };
         let was_active = self.active();
         let (craft, faces) = (self.place.craft, self.faces(root));
-        let goes = free && self.wants() && (faces || keeps_hold(craft));
+        // They turn to it before they take it up.
+        let turned = faces || keeps_hold(craft) && self.active();
+        let goes = free && self.wants() && turned;
         self.step(goes, faces && self.busy, now, dt);
         if !self.active() {
             if was_active {
@@ -1145,10 +1174,28 @@ impl Worker {
         } else {
             there
         };
-        let lies = laid(craft, place);
-        let tools: [Transform; 2] = std::array::from_fn(|i| {
-            between(seen_from(&frame, there * lies[i]), work.tools[i], held)
-        });
+        let towards_it = root.forward().dot(there.rotation * Vec3::NEG_Z);
+        if craft == Craft::Dig {
+            // The blade comes out of the grave before they turn from it.
+            let below = (GROUND_Y - 0.04 - work.tools[0].translation.y).max(0.0);
+            let up = 0.5 * smoothstep(0.0, 0.25, 1.0 - towards_it) * below;
+            for tool in &mut work.tools {
+                tool.translation.y += up;
+            }
+        }
+        let lies = laid(craft, place).map(|tool| seen_from(&frame, there * tool));
+        let behind = keeps_hold(craft) && towards_it < 0.7;
+        let tools = if behind && held < 1.0 {
+            // Nothing flies through them to what is behind them.
+            let from = if held < 0.5 { lies } else { work.tools };
+            from.map(|tool| Transform {
+                scale: tool.scale * (2.0 * held - 1.0).abs(),
+                ..tool
+            })
+        } else {
+            both(lies, work.tools, held)
+        };
+        let grips = if behind { work.tools } else { tools };
         self.lay(tools.map(|tool| frame * tool), parts);
         if craft == Craft::Dig {
             let flat = Quat::from_rotation_x(bend_knees(pose, work.sink * w));
@@ -1214,7 +1261,7 @@ impl Worker {
                     along,
                     thumb,
                 } => {
-                    let tool = tools[which];
+                    let tool = grips[which];
                     let at = from_shoulder(tool.transform_point(Vec3::Y * along));
                     let tip = way(tool.rotation * Vec3::NEG_Y);
                     let arm = Arm::grasp(side, at, tip * thumb, work.elbows[k]);
