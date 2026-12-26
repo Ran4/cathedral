@@ -86,6 +86,23 @@ kroppen var stela delar i leder, och händerna var klossar.
 - **Färgerna är tvättade** på ett ställe (`worn`): mindre än hälften av kulören är kvar, och inget är riktigt vitt.
 - Filten är ett tjockt vikt tyg i vågor i stället för tre klossar. Veden är krokiga pinnar och kluvna vedträn.
 - Hundarnas päls har hår i tovor, och deras färger är tvättade på samma sätt (`dogs/coat_surface.rs`, `appearance.rs`).
+- **Inget är en ren skiva, kub eller boll längre** (`hands/models/wares.rs`). Mynt, ölkruka, mugg, skål, gryta, äpple, ljus,
+  brev, blad och bok ritades som grundformer, och krukan var en gul skiva på 36 cm. Alla har fått en form i verkliga
+  mått: skålen är 16 cm, muggen 8, mynten 2,7. Den som säljer öl håller fram samma kruka som stamgästerna dricker ur.
+- **Sakerna ligger på handen.** Hammare, kniv, nyckel, flaska, börs, rep och sill gick rakt igenom den. Säckarna hänger i en
+  sänkt arm, som hinken. Räcks en säck fram går den fortfarande igenom handen.
+
+## Till bords i The Hungry Ox
+
+- **Handflatorna ligger nedåt på bordet.** Förut var de vända uppåt och svävade ett par centimeter över det. Armbågarna går
+  ut över bordskanten, och kjorteln följer låren i stället för att hänga rakt ner genom bänken.
+- **Det finns fyra sätt att sitta**, och vem som sitter hur följer personens eget tal.
+- **Ingen har handen i en skål.** Gästerna vet var kärlen står (`body/seated/ware.rs`, skriven av
+  `scripts/figures/ox_ware.py`) och lägger handen på närmaste fria plats, annars i knät. Dukas borden om i
+  `scripts/hungry_ox/room.py` ska skriptet köras igen.
+- **Filtar, knyten och annat stort ritas inte** medan man sitter vid ett bord. Det gäller också det man har i vänster hand när
+  det inte finns någon plats för handen.
+- **Ingen bär lykta inne i krogen.** Den hängde genom borden när någon gick förbi.
 
 ## Så är F4 gjord
 
@@ -163,7 +180,7 @@ kroppen var stela delar i leder, och händerna var klossar.
 - **Filten skär någon centimeter in i kjolen** hos en del kvinnor, och en vid ärm sticker ut 15 till 22 mm genom den.
 - **Vedbördan kan sväva ett par centimeter** över axeln.
 - **Barnens blick är ett par centimeter för låg.**
-- **Väven är för tät på små saker** som osten, vaxkakan och hinkens handtag.
+- **Väven är för tät på små saker** som hinkens handtag.
 - **Handflatan går en dryg centimeter in i kroppen** när någon kliar sig i armhålan, som den alltid har gjort.
 
 ## Det som ser sämst ut än

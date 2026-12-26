@@ -196,8 +196,19 @@ fn carry_grip(key: &str) -> CarryGrip {
     match key {
         "firewood" => CarryGrip::Shoulder,
         "bucket" | "water_pail" | "basket" | "milk_can" | "cook_pot" => CarryGrip::Handle,
+        // By the neck, at the end of the arm.
+        "grain_sack" | "flour_sack" | "salt_sack" => CarryGrip::Handle,
         _ => CarryGrip::Palm,
     }
+}
+
+/// What a guest puts by at a table that is laid. It is not drawn before they get up again.
+pub(super) fn too_big_for_a_table(key: &str) -> bool {
+    matches!(
+        key,
+        "blanket" | "coat" | "bundle" | "wool_bale" | "cloth_bolt" | "hide" | "leather"
+            | "rope_coil" | "tool" | "shoes"
+    )
 }
 
 /// One anchor and local transform for both a held item and a flight's landing.
@@ -218,9 +229,8 @@ fn attachment(rig: &BodyRig, side: BodySide, key: &str) -> (Entity, Transform) {
     };
     let mut at = Transform::from_xyz(0.0, PROP_IN_HAND_Y, 0.0);
     match key {
-        // The original props are already authored in the hand frame.
-        "fish" | "copper_coin" | "coin" | "stew" | "ale_pot" | "cup" | "bowl" | "apple"
-        | "candle" | "letter" | "page" | "book" => {}
+        // What is written is held up between the fingers, in the frame of the hand.
+        "letter" | "page" => {}
         // Offer crosswise on the palm, clear of the giver's own shoulder.
         "firewood" => {
             at.rotation = body::level_in_hand(side, grip);
@@ -323,14 +333,6 @@ pub(crate) struct ItemPropAssets {
     models: HashMap<&'static str, Handle<Mesh>>,
     pie_cloth: Vec<Handle<Mesh>>,
     pub(super) painted: Handle<StandardMaterial>,
-    ball_mesh: Handle<Mesh>,
-    coin_mesh: Handle<Mesh>,
-    generic_item_mesh: Handle<Mesh>,
-    copper: Handle<StandardMaterial>,
-    generic_item: Handle<StandardMaterial>,
-    apple_red: Handle<StandardMaterial>,
-    pale_wax: Handle<StandardMaterial>,
-    parchment: Handle<StandardMaterial>,
 }
 
 /// Creates the bounded shared handles every hand prop draws from. The body
@@ -341,30 +343,11 @@ pub(crate) fn setup_item_prop_assets(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let matte = |color: Color| StandardMaterial {
-        base_color: color,
-        perceptual_roughness: 0.78,
-        ..default()
-    };
-
     commands.insert_resource(ItemPropAssets {
         models: models::build(&mut meshes),
         pie_cloth: models::pies::linen(&mut meshes),
         // Wool, wood and the rest, in grey. Each model brings its colours (`models::painted`).
         painted: materials.add(super::forms::stuff(Some(&asset_server))),
-        ball_mesh: meshes.add(Sphere::new(1.0).mesh().uv(16, 10)),
-        coin_mesh: meshes.add(Cylinder::new(0.20, 0.055)),
-        generic_item_mesh: meshes.add(Cuboid::new(0.30, 0.30, 0.30)),
-        copper: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.76, 0.34, 0.12),
-            metallic: 0.72,
-            perceptual_roughness: 0.30,
-            ..default()
-        }),
-        generic_item: materials.add(matte(Color::srgb(0.74, 0.66, 0.24))),
-        apple_red: materials.add(matte(Color::srgb(0.62, 0.22, 0.14))),
-        pale_wax: materials.add(matte(Color::srgb(0.85, 0.80, 0.62))),
-        parchment: materials.add(matte(Color::srgb(0.82, 0.76, 0.60))),
     });
 }
 
@@ -384,71 +367,19 @@ fn spawn_prop_root(
         .id();
     commands
         .entity(root)
-        .with_children(|prop| match visual_key {
-            "copper_coin" | "coin" => {
-                prop.spawn((
-                    Name::new("Coin"),
-                    Mesh3d(assets.coin_mesh.clone()),
-                    MeshMaterial3d(assets.copper.clone()),
-                    Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_2))
-                        .with_scale(Vec3::splat(0.7)),
-                    fade.clone(),
-                ));
-            }
-            "stew" | "ale_pot" | "cup" | "bowl" => {
-                // A squat cylinder standing in for a bowl, pot or cup.
-                prop.spawn((
-                    Name::new("Bowl of stew"),
-                    Mesh3d(assets.coin_mesh.clone()),
-                    MeshMaterial3d(assets.generic_item.clone()),
-                    Transform::from_scale(Vec3::new(0.9, 0.7, 0.9)),
-                    fade.clone(),
-                ));
-            }
-            "apple" => {
-                prop.spawn((
-                    Name::new("Apple"),
-                    Mesh3d(assets.ball_mesh.clone()),
-                    MeshMaterial3d(assets.apple_red.clone()),
-                    Transform::from_scale(Vec3::splat(0.05)),
-                    fade.clone(),
-                ));
-            }
-            "candle" => {
-                // A thin upright stick of wax — the carried light of the
-                // Wickmarket chandlers (unlit; lamplight stays the lamps' job).
-                prop.spawn((
-                    Name::new("Candle"),
-                    Mesh3d(assets.coin_mesh.clone()),
-                    MeshMaterial3d(assets.pale_wax.clone()),
-                    Transform::from_scale(Vec3::new(0.12, 3.6, 0.12)),
-                    fade.clone(),
-                ));
-            }
-            "letter" | "page" | "book" => {
-                // A flat parchment leaf on the palm.
-                prop.spawn((
-                    Name::new("Paper"),
-                    Mesh3d(assets.generic_item_mesh.clone()),
-                    MeshMaterial3d(assets.parchment.clone()),
-                    Transform::from_scale(Vec3::new(0.75, 0.06, 1.0)),
-                    fade.clone(),
-                ));
-            }
-            _ => {
-                // One vertex-coloured mesh per model, including its details.
-                // An unfamiliar good can still travel as a wrapped parcel.
-                let mesh = assets
-                    .models
-                    .get(visual_key)
-                    .unwrap_or_else(|| &assets.models["bundle"]);
-                prop.spawn((
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(assets.painted.clone()),
-                    Transform::IDENTITY,
-                    fade.clone(),
-                ));
-            }
+        .with_children(|prop| {
+            // One vertex-coloured mesh per model, including its details.
+            // An unfamiliar good can still travel as a wrapped parcel.
+            let mesh = assets
+                .models
+                .get(visual_key)
+                .unwrap_or_else(|| &assets.models["bundle"]);
+            prop.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(assets.painted.clone()),
+                Transform::IDENTITY,
+                fade.clone(),
+            ));
         });
     root
 }
@@ -458,6 +389,7 @@ fn spawn_prop_root(
 pub(super) mod models {
     pub(super) mod pies;
     mod pillory;
+    mod wares;
     use super::body::{Caps, Ring, loft, merge_meshes};
     use bevy::{
         asset::RenderAssetUsages,
@@ -594,6 +526,14 @@ pub(super) mod models {
             .translated_by((a + b) * 0.5)
     }
 
+    /// A flat round, such as the top of what is in a vessel. The ends of a rod are drawn as long as it is.
+    fn disc(low: f32, high: f32, radius: f32) -> Mesh {
+        solid(&[
+            Ring::new(low, radius, radius),
+            Ring::new(high, radius, radius),
+        ])
+    }
+
     pub(in crate::smart_actors) fn block(size: Vec3, center: Vec3) -> Mesh {
         let mut mesh = Mesh::from(Cuboid::from_size(size));
         let side = size.max_element();
@@ -619,7 +559,7 @@ pub(super) mod models {
     }
 
     /// A herring, a foot long and as grey as the sea it came from: silver sides, a dark back and a
-    /// forked tail. It lies across the hand, its head to the right.
+    /// forked tail. It lies on its side across the palm.
     fn herring() -> Mesh {
         const SIDE: Dye = [158, 163, 163];
         const BACK: Dye = [78, 87, 93];
@@ -651,6 +591,9 @@ pub(super) mod models {
             (FIN, oval(vec3(0.012, 0.007, 0.0016), vec3(0.030, -0.030, 0.0))),
             (IRON, oval(vec3(0.0042, 0.0042, 0.0118), vec3(0.116, 0.004, 0.0))),
         ])
+        // On its side.
+        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+        .translated_by(vec3(0.0, 0.032, -0.010))
     }
 
     /// Glazed stoneware with a dark foot, rolled lip and a little
@@ -685,7 +628,7 @@ pub(super) mod models {
             ),
             (
                 [222, 130, 23],
-                rod(centre + Vec3::Y * 0.086, centre + Vec3::Y * 0.101, 0.066),
+                disc(0.086, 0.101, 0.066).translated_by(centre),
             ),
             (
                 BONE,
@@ -959,7 +902,9 @@ pub(super) mod models {
             (BRASS, block(vec3(0.050, 0.010, 0.026), -Vec3::Y * 0.063)),
             (BRASS, rod(Vec3::Y * 0.058, Vec3::Y * 0.071, 0.0175)),
         ])
-        .rotated_by(Quat::from_rotation_z(-0.40) * Quat::from_rotation_x(0.48))
+        // Flat across the palm, the point away from whoever holds it.
+        .rotated_by(Quat::from_rotation_z(-1.52) * Quat::from_rotation_y(FRAC_PI_2))
+        .translated_by(Vec3::Y * 0.034)
     }
 
     /// The top of the bail passes through the fingers at the origin. Run the
@@ -1017,7 +962,7 @@ pub(super) mod models {
         if water {
             pieces.push((
                 [80, 148, 176],
-                rod(Vec3::Y * -0.181, Vec3::Y * -0.170, 0.134),
+                disc(-0.181, -0.170, 0.134),
             ));
         }
         let mesh = painted(pieces);
@@ -1113,7 +1058,10 @@ pub(super) mod models {
                 0.012,
             ),
         ));
+        // It lies on the palm.
         painted(pieces)
+            .rotated_by(Quat::from_rotation_x(-FRAC_PI_2))
+            .translated_by(vec3(0.0, 0.0, -0.165))
     }
 
     fn dice() -> Mesh {
@@ -1137,26 +1085,6 @@ pub(super) mod models {
             ));
         }
         painted(pieces)
-    }
-
-    fn cheese() -> Mesh {
-        let wedge = Triangle2d::new(
-            Vec2::new(-0.109, 0.0),
-            Vec2::new(0.083, -0.084),
-            Vec2::new(0.083, 0.084),
-        );
-        painted([
-            (
-                [243, 204, 112],
-                Mesh::from(Extrusion::new(wedge, 0.085))
-                    .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
-                    .translated_by(Vec3::Y * 0.059),
-            ),
-            (
-                OAK,
-                block(vec3(0.012, 0.086, 0.169), vec3(0.085, 0.059, 0.0)),
-            ),
-        ])
     }
 
     fn flask(color: Dye) -> Mesh {
@@ -1221,27 +1149,14 @@ pub(super) mod models {
         add("blanket", blanket(RED));
         add("knife", knife());
         add("bundle", bundle(BLUE));
-        add("dice", dice());
-        add(
-            "badge",
-            painted([
-                (BRASS, rod(-Vec3::Z * 0.024, -Vec3::Z * 0.033, 0.043)),
-                (IRON, block(vec3(0.012, 0.068, 0.005), -Vec3::Z * 0.034)),
-                (
-                    IRON,
-                    block(vec3(0.051, 0.010, 0.005), vec3(0.0, 0.011, -0.034)),
-                ),
-            ]),
-        );
-
+        add("dice", dice().scaled_by(Vec3::splat(0.55)));
         add("bucket", pail(false, false));
         add("water_pail", pail(true, false));
         add("basket", pail(false, true));
-        add("rope_coil", coil(HEMP));
+        add("rope_coil", coil(HEMP).translated_by(Vec3::Y * 0.066));
         add("grain_sack", sack(SACKING, LINEN));
         add("flour_sack", sack(LINEN, RED));
         add("salt_sack", sack(SOILED, BLUE));
-        add("cheese", cheese());
         add(
             "tool",
             painted([
@@ -1252,139 +1167,44 @@ pub(super) mod models {
                     block(vec3(0.019, 0.067, 0.065), vec3(-0.075, 0.203, 0.0)),
                 ),
             ])
-            .rotated_by(Quat::from_rotation_z(0.33)),
+            // Its head flat, and out from the body.
+            .rotated_by(Quat::from_rotation_z(1.50) * Quat::from_rotation_y(FRAC_PI_2))
+            .translated_by(Vec3::Y * 0.036),
         );
 
         // Smaller trade goods use the same cuts, bindings and finishes.
         add("wool_bale", bundle(LINEN).scaled_by(Vec3::splat(1.35)));
         add("coat", blanket(BLUE));
-        add("purse", sack(BARK, HEMP).scaled_by(Vec3::splat(0.50)));
-        add("wick_coil", coil(LINEN).scaled_by(Vec3::splat(0.41)));
-        add("bandage", coil(LINEN).scaled_by(vec3(0.35, 0.27, 0.86)));
-        for (key, material) in [("cloth_bolt", BLUE), ("hide", OAK), ("leather", BARK)] {
-            add(
-                key,
-                painted([
-                    (
-                        material,
-                        rod(vec3(-0.183, 0.077, 0.0), vec3(0.183, 0.077, 0.0), 0.063),
-                    ),
-                    (
-                        HEMP,
-                        hoop(0.064, 0.007)
-                            .rotated_by(Quat::from_rotation_z(FRAC_PI_2))
-                            .translated_by(Vec3::Y * 0.077),
-                    ),
-                ]),
-            );
-        }
+        add(
+            "purse",
+            sack([118, 74, 46], HEMP)
+                .scaled_by(Vec3::splat(0.36))
+                .translated_by(vec3(0.0, 0.133, -0.010)),
+        );
+        add(
+            "wick_coil",
+            coil(LINEN)
+                .scaled_by(Vec3::splat(0.41))
+                .translated_by(Vec3::Y * 0.036),
+        );
+        add("bandage", wares::bandage());
         add(
             "cap",
             painted([
                 (BLUE, oval(vec3(0.10, 0.059, 0.111), Vec3::Y * 0.070)),
-                (BARK, hoop(0.108, 0.016).translated_by(Vec3::Y * 0.054)),
+                ([48, 74, 90], hoop(0.108, 0.016).translated_by(Vec3::Y * 0.054)),
             ]),
         );
+        // They stand on the palm.
         add(
-            "shoes",
-            painted(
-                [-0.052, 0.052]
-                    .map(|x| (BARK, oval(vec3(0.048, 0.049, 0.124), vec3(x, 0.059, 0.0)))),
-            ),
-        );
-        add("oil_flask", flask([99, 123, 66]));
-        add("holy_water", flask(BLUE).scaled_by(Vec3::splat(0.56)));
-        add(
-            "milk_can",
-            painted([
-                (
-                    STEEL,
-                    solid(&[
-                        Ring::new(-0.363, 0.101, 0.101),
-                        Ring::new(-0.157, 0.106, 0.106),
-                        Ring::new(-0.121, 0.073, 0.073),
-                        Ring::new(-0.088, 0.075, 0.075),
-                    ]),
-                ),
-                (
-                    IRON,
-                    hoop(0.074, 0.009)
-                        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
-                        .translated_by(Vec3::Y * -0.075),
-                ),
-            ]),
+            "oil_flask",
+            flask([99, 123, 66]).translated_by(vec3(0.0, 0.138, -0.014)),
         );
         add(
-            "cook_pot",
-            painted([
-                (IRON, oval(vec3(0.15, 0.113, 0.15), Vec3::Y * -0.204)),
-                (STEEL, hoop(0.118, 0.012).translated_by(Vec3::Y * -0.136)),
-                (
-                    IRON,
-                    hoop(0.126, 0.009)
-                        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
-                        .translated_by(Vec3::Y * -0.126),
-                ),
-            ]),
-        );
-        add(
-            "lamp",
-            painted([
-                (OAK, oval(vec3(0.087, 0.039, 0.065), Vec3::Y * 0.055)),
-                (
-                    IRON,
-                    hoop(0.036, 0.007)
-                        .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
-                        .translated_by(vec3(0.071, 0.071, 0.0)),
-                ),
-                (
-                    LINEN,
-                    rod(vec3(-0.063, 0.060, 0.0), vec3(-0.091, 0.101, 0.0), 0.007),
-                ),
-            ]),
-        );
-        for (key, color) in [
-            ("egg", BONE),
-            ("dough", [225, 188, 136]),
-            ("meat_cut", [140, 58, 50]),
-            ("poop", [81, 57, 35]),
-        ] {
-            let size = match key {
-                "egg" => vec3(0.024, 0.034, 0.024),
-                "poop" => vec3(0.060, 0.027, 0.026),
-                _ => vec3(0.110, 0.056, 0.081),
-            };
-            add(
-                key,
-                painted([(color, oval(size, Vec3::Y * (0.014 + size.y)))]),
-            );
-        }
-        add(
-            "pie",
-            painted([
-                (OAK, rod(Vec3::Y * 0.017, Vec3::Y * 0.076, 0.115)),
-                (HEMP, oval(vec3(0.119, 0.021, 0.119), Vec3::Y * 0.076)),
-            ]),
-        );
-        add(
-            "honeycomb",
-            painted([(
-                BRASS,
-                Cylinder::new(0.085, 0.044)
-                    .mesh()
-                    .resolution(6)
-                    .build()
-                    .translated_by(Vec3::Y * 0.040),
-            )]),
-        );
-        add(
-            "herb_bundle",
-            painted((-2..=2).map(|i| {
-                (
-                    [74, 115, 64],
-                    rod(-Vec3::Y * 0.065, vec3(0.045 * i as f32, 0.164, 0.0), 0.013),
-                )
-            })),
+            "holy_water",
+            flask([88, 122, 136])
+                .scaled_by(Vec3::splat(0.56))
+                .translated_by(Vec3::Y * 0.081),
         );
         add(
             "key",
@@ -1398,45 +1218,47 @@ pub(super) mod models {
                     BRASS,
                     block(vec3(0.036, 0.019, 0.014), vec3(0.012, -0.1, 0.0)),
                 ),
-            ]),
+            ])
+            // Flat on the palm, its bit towards the fingertips.
+            .rotated_by(Quat::from_rotation_x(FRAC_PI_2))
+            .translated_by(vec3(0.0, 0.022, 0.036)),
         );
-        add(
-            "catch_half",
-            painted([(
-                BRASS,
-                hoop(0.026, 0.006).rotated_by(Quat::from_rotation_x(FRAC_PI_2)),
-            )]),
-        );
-        add(
-            "keepsake",
-            painted([(BRASS, oval(Vec3::splat(0.028), Vec3::Y * 0.041))]),
-        );
-        add(
-            "packet",
-            painted([
-                (LINEN, block(vec3(0.201, 0.031, 0.128), Vec3::Y * 0.033)),
-                (RED, rod(Vec3::Y * 0.048, Vec3::Y * 0.055, 0.023)),
-            ]),
-        );
-        add(
-            "writing_kit",
-            painted([
-                (BARK, block(vec3(0.193, 0.051, 0.096), Vec3::Y * 0.041)),
-                (HEMP, block(vec3(0.024, 0.054, 0.101), Vec3::Y * 0.041)),
-            ]),
-        );
-        for (key, color) in [("tally_stick", OAK), ("chalk_pen", BONE)] {
-            add(
-                key,
-                painted([(color, rod(-Vec3::Y * 0.067, Vec3::Y * 0.105, 0.012))]),
-            );
-        }
-        for (key, color) in [("wax_block", [210, 165, 94]), ("tallow_block", BONE)] {
-            add(
-                key,
-                painted([(color, block(vec3(0.130, 0.061, 0.093), Vec3::Y * 0.046))]),
-            );
-        }
+        add("copper_coin", wares::coins());
+        add("cup", wares::cup());
+        add("bowl", wares::bowl());
+        add("stew", wares::stew());
+        add("apple", wares::apple());
+        add("candle", wares::candle());
+        add("letter", wares::letter());
+        add("page", wares::page());
+        add("book", wares::book());
+        add("badge", wares::badge());
+        add("cheese", wares::cheese());
+        add("chalk_pen", wares::chalk());
+        add("tally_stick", wares::tally_stick());
+        add("cloth_bolt", wares::cloth_bolt());
+        add("hide", wares::hide());
+        add("leather", wares::leather());
+        add("dough", wares::dough());
+        add("meat_cut", wares::meat_cut());
+        add("egg", wares::egg());
+        add("honeycomb", wares::honeycomb());
+        add("herb_bundle", wares::herbs());
+        add("keepsake", wares::keepsake());
+        add("catch_half", wares::catch_half());
+        add("lamp", wares::lamp());
+        add("milk_can", wares::milk_can());
+        add("cook_pot", wares::cook_pot());
+        add("packet", wares::packet());
+        add("pie", wares::pie());
+        add("poop", wares::turd());
+        add("shoes", wares::shoes());
+        add("writing_kit", wares::writing_kit());
+        add("wax_block", wares::wax_block());
+        add("tallow_block", wares::tallow_block());
+        // Whoever sells ale holds out the pot that the regulars drink from.
+        let pot = models["ladle_pot"].clone();
+        models.insert("ale_pot", pot);
         models
     }
 }
@@ -2325,21 +2147,6 @@ mod tests {
         for def in catalog.kinds() {
             let item = item("thing", def.kind.as_str(), &def.visual_key);
             let key = prop_key(&item);
-            if matches!(
-                key,
-                "copper_coin"
-                    | "stew"
-                    | "ale_pot"
-                    | "cup"
-                    | "bowl"
-                    | "apple"
-                    | "candle"
-                    | "letter"
-                    | "page"
-                    | "book"
-            ) {
-                continue;
-            }
             assert!(
                 models.contains_key(key),
                 "{} fell through to the fallback",
@@ -2381,7 +2188,23 @@ mod tests {
         assert!(sizes["firewood"].z > 0.90 && sizes["firewood"].x < 0.25);
         assert!((0.27..0.32).contains(&sizes["fish"].x) && sizes["fish"].yz().max_element() < 0.08);
         assert!(sizes["blanket"].y > 0.40 && sizes["blanket"].z > 0.25);
-        assert!(sizes["knife"].y > 0.22 && sizes["knife"].z < 0.17);
+        assert!(sizes["knife"].x > 0.30 && sizes["knife"].yz().max_element() < 0.06);
+        // What stands on a table and what goes in a pocket, by the measure of real ones.
+        for (key, wide) in [
+            ("copper_coin", 0.03..0.06),
+            ("cup", 0.08..0.12),
+            ("bowl", 0.15..0.17),
+            ("stew", 0.15..0.20),
+            ("ale_pot", 0.15..0.25),
+            ("apple", 0.07..0.09),
+            ("candle", 0.18..0.23),
+            ("letter", 0.12..0.15),
+            ("page", 0.20..0.25),
+            ("book", 0.20..0.25),
+        ] {
+            let size = sizes[key].max_element();
+            assert!(wide.contains(&size), "{key} is {size} m");
+        }
         assert!(sizes["bundle"].max_element() < 0.27);
         assert!(sizes["bucket"].y > 0.38 && sizes["basket"].x > sizes["basket"].z);
         assert!(
@@ -2425,13 +2248,13 @@ mod tests {
         }
     }
 
-    /// The cloth over an arm and the wood on a shoulder are whole, seen from outside.
+    /// The cloth over an arm, the wood on a shoulder and what is on the palm are whole, seen from
+    /// outside.
     #[test]
     fn blankets_and_sticks_are_not_inside_out() {
         let mut meshes = Assets::<Mesh>::default();
-        let models = models::build(&mut meshes);
-        for key in ["blanket", "coat", "firewood", "grain_sack", "bundle"] {
-            let (at, parts) = body::inside_out::parts_of(meshes.get(&models[key]).unwrap());
+        for (key, handle) in models::build(&mut meshes) {
+            let (at, parts) = body::inside_out::parts_of(meshes.get(&handle).unwrap());
             for part in &parts {
                 assert!(!body::inside_out::faces_in(&at, part), "{key}: {:?}", at[part[0][0]]);
             }

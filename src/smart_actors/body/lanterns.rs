@@ -6,6 +6,7 @@ use super::{
     PoseDeltas, PoseTier, TIER_B_DISTANCE_M, Wheelman, crowd_fade, merge_meshes,
 };
 use crate::{
+    city::hungry_ox,
     controller::PlayerCamera,
     ground::{Ground, Land},
     smart_actors::{SmartActorSet, WorldClockState, hands::PROP_IN_HAND_Y},
@@ -95,6 +96,11 @@ pub(super) fn can_carry(state: &BodyPoseState) -> bool {
             .is_some_and(|g| g.speed > super::SETTLED_SPEED_MPS as f32)
         && state.right_hand_free()
         && state.talk_blend <= 0.001
+}
+
+/// In the room of the Ox there is light enough, and the tables are close.
+pub(super) fn is_dark_at(land: &Ground, at: Vec3) -> bool {
+    !hungry_ox::within(land.level(at))
 }
 
 pub(super) fn clear_hem(pose: &mut PoseDeltas) {
@@ -411,6 +417,7 @@ fn sync(
             && *visible != Visibility::Hidden
             && worker.is_none_or(|man| man.tread.is_none())
             && can_carry(state)
+            && is_dark_at(&land, parts.get(owner).unwrap().translation)
         {
             let distance = eye
                 .translation()
