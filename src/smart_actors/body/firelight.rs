@@ -19,6 +19,9 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 mod tests;
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
+    if hungry_ox::sky_goes_within() {
+        return;
+    }
     app.add_systems(
         PostUpdate,
         light_those_within.after_ignore_deferred(SmartActorSet::Present),
@@ -29,7 +32,7 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
 const SKY_LEFT: [f32; 5] = [0.03, 0.07, 0.15, 0.32, 0.65];
 /// What the room throws back on a white wall from every side, as the camera has it. The lamps come
 /// on top of it. Worked out from the lights that `scripts/hungry_ox/bake.py` has.
-const GLOW: Vec3 = Vec3::new(0.190, 0.140, 0.090);
+const GLOW: Vec3 = Vec3::new(0.240, 0.175, 0.110);
 /// So often it is looked who is within. It is also the time that the renderer has to make a new
 /// twin ready, for a mesh is not drawn while its material is not.
 const EVERY_SECONDS: f32 = 0.12;
@@ -40,7 +43,7 @@ struct Within(usize);
 
 /// The material that a part of somebody has outside, while it wears a twin of that.
 #[derive(Component)]
-pub(in crate::smart_actors) struct FireLit<M: Material>(Handle<M>);
+pub(crate) struct FireLit<M: Material>(Handle<M>);
 
 /// A kind of material that somebody wears or holds.
 trait Worn: Material {
@@ -81,6 +84,8 @@ impl Worn for ClothesMaterial {
 struct Twins<M: Worn> {
     of: HashMap<(AssetId<M>, usize), Handle<M>>,
     all: HashSet<AssetId<M>>,
+    /// Those that were made this time.
+    fresh: HashSet<AssetId<M>>,
 }
 
 impl<M: Worn> Default for Twins<M> {
@@ -88,23 +93,24 @@ impl<M: Worn> Default for Twins<M> {
         Self {
             of: HashMap::new(),
             all: HashSet::new(),
+            fresh: HashSet::new(),
         }
     }
 }
 
 impl<M: Worn> Twins<M> {
-    /// The twin for a step. The first who asks has it made, and wears it when they ask again. What
-    /// shines of itself has none.
+    /// The twin for a step. The first who asks has it made, and everybody wears it from the next time
+    /// on. What shines of itself has none.
     fn of(
         &mut self,
         own: &Handle<M>,
         step: usize,
         materials: &mut Assets<M>,
         shade: &Handle<Image>,
-        skin: bool,
+        skin: impl Fn(AssetId<M>) -> bool,
     ) -> Option<Handle<M>> {
         if let Some(twin) = self.of.get(&(own.id(), step)) {
-            return Some(twin.clone());
+            return (!self.fresh.contains(&twin.id())).then(|| twin.clone());
         }
         let mut twin = materials.get(own)?.clone();
         let surface = twin.surface();
@@ -112,9 +118,10 @@ impl<M: Worn> Twins<M> {
             return None;
         }
         surface.occlusion_texture = Some(shade.clone());
-        twin.glow(skin);
+        twin.glow(skin(own.id()));
         let twin = materials.add(twin);
         self.all.insert(twin.id());
+        self.fresh.insert(twin.id());
         self.of.insert((own.id(), step), twin);
         None
     }
@@ -139,15 +146,15 @@ impl<M: Worn> Twins<M> {
         let Some((step, shade)) = light else {
             if marked.is_some() {
                 worn.set_if_neq(MeshMaterial3d(own));
-                commands.entity(part).remove::<FireLit<M>>();
+                commands.entity(part).try_remove::<FireLit<M>>();
             }
             return;
         };
-        let skin = skin(own.id());
         if let Some(twin) = self.of(&own, step, materials, shade, skin) {
             worn.set_if_neq(MeshMaterial3d(twin));
             if marked.is_none_or(|marked| marked.0 != own) {
-                commands.entity(part).insert(FireLit(own));
+                // A lantern may be put out in this very frame.
+                commands.entity(part).try_insert(FireLit(own));
             }
         }
     }
@@ -216,6 +223,8 @@ fn light_those_within(
         return;
     }
     wardrobe.wait = EVERY_SECONDS;
+    wardrobe.cloths.fresh.clear();
+    wardrobe.things.fresh.clear();
     if wardrobe.shades.is_empty() {
         wardrobe.shades = SKY_LEFT.map(|left| images.add(shade(left))).to_vec();
     }
@@ -233,8 +242,8 @@ fn light_those_within(
         if step != last {
             let mut somebody = commands.entity(root);
             match step {
-                Some(step) => somebody.insert(Within(step)),
-                None => somebody.remove::<Within>(),
+                Some(step) => somebody.try_insert(Within(step)),
+                None => somebody.try_remove::<Within>(),
             };
         }
         let light = step.map(|step| (step, &wardrobe.shades[step]));

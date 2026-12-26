@@ -310,6 +310,13 @@ pub(crate) fn within(at: Vec3) -> bool {
     at.y < 4.8 && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
 }
 
+/// For measuring only: with `CATHEDRAL_SKY_WITHIN=1` those in the room keep all the light of the sky,
+/// as before, and it has no lamps for them.
+pub(crate) fn sky_goes_within() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_SKY_WITHIN").is_some())
+}
+
 /// How much of the sky somebody has before them who stands here in the room or the passage, from none
 /// of it to half. It comes in at the doors and the windows alone. Over the lane there is a roof.
 pub(crate) fn sky_within(plan: Vec2) -> Option<f32> {
@@ -343,9 +350,9 @@ struct Within;
 /// already and take no more. Where each lamp is, as in the file, its lumens and how far it goes: the
 /// ring of candles over the long table, the one towards the kitchen, and the hearth.
 const LIGHT_WITHIN: [(Vec3, f32, f32); 3] = [
-    (vec3(18.19, 2.50, 22.10), 900_000.0, 7.0),
-    (vec3(15.12, 2.50, 21.51), 700_000.0, 7.0),
-    (vec3(18.60, 0.95, 24.90), 500_000.0, 5.0),
+    (vec3(18.19, 2.50, 22.10), 1_200_000.0, 7.0),
+    (vec3(15.12, 2.50, 21.51), 950_000.0, 7.0),
+    (vec3(18.60, 0.95, 24.90), 650_000.0, 5.0),
 ];
 
 /// The surfaces that have the colour of the sky.
@@ -474,7 +481,8 @@ pub(super) fn furnish(
 
     let up = Vec3::Y * if trial.is_some() { RISE } else { 0.0 };
     fire::light(commands, meshes, palette, place, up);
-    for (at, intensity, range) in LIGHT_WITHIN {
+    let lamps = LIGHT_WITHIN.into_iter().filter(|_| !sky_goes_within());
+    for (at, intensity, range) in lamps {
         commands.spawn((
             Name::new("Light within the Hungry Ox"),
             Within,
