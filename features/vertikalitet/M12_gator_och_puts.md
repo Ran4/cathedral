@@ -130,7 +130,9 @@ huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med
   bredare än 3 m åt två håll rörs inte. Skuggorna följer med, för Bevy låter solens kartor gå efter kamerans
   avstånd. Husväggarna, taken, Lanthorn och glaset är som förut. Den som gör en egen enkel form för nära håll
   frågar `afar::near_and_far`. `CATHEDRAL_FINE_EVERYWHERE=1` tar tillbaka allt, och
-  `=2` bara de två punkterna härefter.
+  `=2` bara de två punkterna härefter. Det som tonar bort längre ut, som karmarna, virket och luckorna, byter
+  efter rutans plats och inte efter sin mitt, för det gör prickarna i toningen. Först hoppades de rutorna över
+  om husen stod i ena hörnet (leverans 808).
   **En fälla i Bevy 0.19:** det som har ett `VisibilityRange` kan tappa skuggan från solen en hel körning, för
   renderaren kan mäta avståndet från fel vy (`bevy_render/src/view/mod.rs`, `lod_view_world_position`; leverans
   793). Med den här regeln har nästan alla stora nät i staden ett sådant avstånd, inte bara folket. Den behöver
@@ -145,7 +147,10 @@ huvudpasset, men det gav bara 0,17–0,25 ms. Kvar mot 38 var kortets arbete med
   utöver glaset. De två lodräta smygarna är kvar, för utan dem ser man från sidan in i det ihåliga huset. En
   lucka som öppnas vid ett gripande syns bara röra sig på nära håll.
 
-Inget av de tre är byggt eller mätt än.
+De tre är byggda i 47 men inte mätta än. Provet `the_city_is_drawn_in_fewer_corners_from_where_it_was_measured`
+räknar trianglarna där farten mäts och har ett tak för varje plats. Taket är kostnaden och inte hur stor del
+regeln tar bort, för den delen krymper ju fler platser som redan är lätta på håll. Faller det: leta i raderna
+`AFAR_ROW` efter det som är nytt, och ge det en enkel form.
 
 Med `CATHEDRAL_PERF` skriver loggen var femte sekund en rad som börjar med `[sets]`: hur många satser
 renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.

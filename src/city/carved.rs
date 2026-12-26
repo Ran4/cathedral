@@ -1,15 +1,14 @@
-//! Houses that a room was cut out of after the streets were baked.
+//! Houses with a room that only the player goes into.
 //!
-//! The bake took every house for solid. `collision_footprints.json` has the whole plan of
-//! each, and the net that people walk on goes round it. A room cut out of a house later is
-//! for the player alone: the file and the net stay as they are, and nobody else walks in.
-//! Every such house has a row here. Its solids are compared as if it were whole, and a new
-//! export writes it whole. Everywhere else the city must still be what was baked, to the bit.
+//! The net that people walk on is baked from what stops a body in `build_city`
+//! (`collision_footprints.json`), and it goes round every house. A room that is cut out of a
+//! house opens it to everybody when the streets are baked, unless the house has a row here.
+//! Then its solids are compared as if it were whole, and an export writes it whole. Everywhere
+//! else the city must still be what was baked, to the bit.
 
 use super::{
-    Building, CollisionWorld, add_footprint_colliders, building_verticals,
-    drapers::{HALLS, ROOMS},
-    plan, point_in_polygon, segment_distance_squared,
+    Building, CollisionWorld, add_footprint_colliders, building_verticals, plan, point_in_polygon,
+    segment_distance_squared,
 };
 use crate::controller::{WALK_BAND_HI, WALK_BAND_LO};
 use bevy::prelude::*;
@@ -20,23 +19,10 @@ pub(super) struct Carved {
     /// Where the house may be open now, as boxes [x0, z0, x1, z1] in the plan. It is solid
     /// in the rest of its plan, and what stands in the room stands within the old walls.
     pub free: &'static [[f32; 4]],
-    /// How the boxes lie, if not along the axes of the plan: from a place in it to one in them.
-    pub by: Option<fn(Vec2) -> Vec2>,
-}
-
-/// The row of a cloth hall, whose room lies as the house does.
-macro_rules! hall {
-    ($k:literal) => {
-        Carved {
-            house: HALLS[$k].house,
-            free: &ROOMS[$k],
-            by: Some(|at| HALLS[$k].of(at)),
-        }
-    };
 }
 
 /// Add a row with the room, never before it: a row without a room fails.
-pub(super) const CARVED: &[Carved] = &[
+const CARVED: &[Carved] = &[
     Carved {
         house: "named_gaunt_house",
         // The wing to the street, the side of the lane, and the arcade to the yard.
@@ -45,74 +31,17 @@ pub(super) const CARVED: &[Carved] = &[
             [-157.8, -5.9, -155.9, 27.3],
             [-166.8, 26.1, -157.8, 27.3],
         ],
-        by: None,
     },
     Carved {
         house: super::sluice::HOUSE,
         free: &super::sluice::OPEN,
-        by: None,
     },
-    Carved {
-        house: super::bell_square::HOUSE,
-        free: &super::bell_square::OPEN,
-        by: None,
-    },
-    Carved {
-        house: super::hungry_ox::HOUSE,
-        // The public room, and the passage to it from the front.
-        free: &super::hungry_ox::OPEN,
-        by: None,
-    },
-    // The open workshops of the glaziers, and the arches to them from Cinder Row (`fronts/works.rs`).
-    Carved {
-        house: "omb_f0143",
-        free: &[
-            [-76.45, 170.01, -72.59, 173.82],
-            [-78.75, 167.92, -75.32, 171.33],
-        ],
-        by: None,
-    },
-    Carved {
-        house: "omb_f0144",
-        free: &[
-            [-95.99, 157.15, -93.19, 161.04],
-            [-96.34, 154.47, -93.69, 157.27],
-        ],
-        by: None,
-    },
-    Carved {
-        house: "omb_f0145",
-        free: &[
-            [-97.09, 148.87, -94.43, 151.78],
-            [-97.49, 145.90, -94.80, 149.00],
-            [-97.86, 143.08, -95.21, 145.88],
-        ],
-        by: None,
-    },
-    Carved {
-        house: super::maren::CHURCH,
-        // The churchyard round the smaller church.
-        free: &super::maren::GARTHS,
-        by: None,
-    },
-    // Along the front of each cloth hall.
-    hall!(0),
-    hall!(1),
-    hall!(2),
-    hall!(3),
-    hall!(4),
-    hall!(5),
 ];
 
-/// A tower that the bake had in one of these houses as well, with the box that comes after it
-/// in the export: the old one of Saint Maren's, and then the first of the parish towers.
-const GONE: &[(&str, [[f32; 4]; 2])] = &[(
-    super::maren::CHURCH,
-    [
-        [-162.75, -289.85, -154.25, -281.35],
-        [70.25, 297.75, 76.75, 304.25],
-    ],
-)];
+/// The two walls of Bellfoot Passage. Only the player goes through the arch and the gate in them:
+/// the rules for those who wait there for the rain to end know of one way in, by the mouth
+/// (`bellfoot_wait.rs`).
+const WALLED: [[f32; 4]; 2] = super::bell_square::PORCH_WALLS;
 
 /// The solids that a standing body meets, as the export writes them.
 pub(super) type Footprints = Vec<Vec<[f32; 2]>>;
@@ -128,9 +57,18 @@ pub(super) fn footprints(world: &CollisionWorld) -> Footprints {
     solids.into_iter().map(corners).collect()
 }
 
-/// The solids of the level city with every carved house whole again, in the order of the
-/// export. An error tells which row of the list is not true.
-pub(super) fn as_baked(built: &CollisionWorld, carved: &[Carved]) -> Result<Footprints, String> {
+/// The solids of the level city as the streets are baked round them, in the order of the export.
+pub(super) fn exported(built: &CollisionWorld) -> Result<Footprints, String> {
+    as_baked(built, CARVED, &WALLED)
+}
+
+/// The solids with every carved house and these walls whole again. An error tells which row of
+/// the lists is not true.
+fn as_baked(
+    built: &CollisionWorld,
+    carved: &[Carved],
+    walled: &[[f32; 4]],
+) -> Result<Footprints, String> {
     let houses = plan::load().buildings;
     let mut all = footprints(built);
     for row in carved {
@@ -153,12 +91,14 @@ pub(super) fn as_baked(built: &CollisionWorld, carved: &[Carved]) -> Result<Foot
         });
         let after = after.ok_or_else(|| format!("no house stands before {name}"))?;
         drop(all.splice(after..after, whole));
-        for &(_, [tower, next]) in GONE.iter().filter(|(house, _)| *house == name) {
-            let ring = |[x0, z0, x1, z1]: [f32; 4]| vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-            let next = all.iter().position(|solid| *solid == ring(next));
-            let next = next.ok_or_else(|| format!("nothing comes after the tower of {name}"))?;
-            all.insert(next, ring(tower));
-        }
+    }
+    for wall in walled {
+        let [x0, z0, x1, z1] = *wall;
+        let whole = vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+        let at = all.iter().position(|ring| within(ring, &whole));
+        let at = at.ok_or_else(|| format!("nothing stands in the wall at {wall:?}"))?;
+        all.retain(|ring| !within(ring, &whole));
+        all.insert(at, whole);
     }
     Ok(all)
 }
@@ -205,10 +145,9 @@ fn measure(row: &Carved, plan: &[[f32; 2]], own: &Footprints) -> Result<(), Stri
             if !point_in_polygon(p, plan) || own.iter().any(|ring| point_in_polygon(p, ring)) {
                 continue;
             }
-            let q = row.by.map_or(p, |by| by(p));
             let mut allowed = false;
             for (room, &[x0, z0, x1, z1]) in room.iter_mut().zip(row.free) {
-                if x0 <= q.x && q.x <= x1 && z0 <= q.y && q.y <= z1 {
+                if x0 <= p.x && p.x <= x1 && z0 <= p.y && p.y <= z1 {
                     *room = true;
                     allowed = true;
                 }
@@ -254,13 +193,7 @@ mod tests {
     #[test]
     fn a_carved_house_is_whole_again_and_nothing_else_is_forgiven() {
         let baked = footprints(&town(None));
-        let list = |free| {
-            [Carved {
-                house: HOUSE,
-                free,
-                by: None,
-            }]
-        };
+        let list = |free| [Carved { house: HOUSE, free }];
         // The two wings, the long side, and a cart in the room.
         let shell = [
             [-166.8, -15.9, -121.8, -5.9],
@@ -270,9 +203,9 @@ mod tests {
         ];
         let carved = town(Some(&shell));
         assert_ne!(footprints(&carved), baked);
-        assert_eq!(as_baked(&carved, &list(ROOM)).unwrap(), baked);
+        assert_eq!(as_baked(&carved, &list(ROOM), &[]).unwrap(), baked);
         assert_ne!(
-            as_baked(&carved, &[]).unwrap(),
+            as_baked(&carved, &[], &[]).unwrap(),
             baked,
             "a room without a row"
         );
@@ -280,21 +213,48 @@ mod tests {
         // A cart that stands out in the lane is not of the house.
         let mut lane = shell;
         lane[3] = [-158.4, 2.0, -156.5, 4.0];
-        assert_ne!(as_baked(&town(Some(&lane)), &list(ROOM)).unwrap(), baked);
+        assert_ne!(
+            as_baked(&town(Some(&lane)), &list(ROOM), &[]).unwrap(),
+            baked
+        );
 
-        let fails = |own: Option<&[[f32; 4]]>, free| as_baked(&town(own), &list(free)).unwrap_err();
+        let fails =
+            |own: Option<&[[f32; 4]]>, free| as_baked(&town(own), &list(free), &[]).unwrap_err();
         assert!(fails(None, ROOM).contains("is whole"));
         assert!(fails(Some(&shell), &[[-157.8, -5.9, -155.0, 20.0]]).contains("is open at"));
         assert!(fails(Some(&shell), ROOM_AND_NONE).contains("has no room"));
         let nobody = [Carved {
             house: "nobody",
             free: ROOM,
-            by: None,
         }];
         assert!(
-            as_baked(&carved, &nobody)
+            as_baked(&carved, &nobody, &[])
                 .unwrap_err()
                 .contains("not in the plan")
         );
+    }
+
+    /// A wall with an opening is one wall again, and the post that stands across its end stays.
+    #[test]
+    fn a_wall_with_an_opening_is_one_wall_again() {
+        const WALL: [f32; 4] = [0.0, 0.0, 1.0, 10.0];
+        let post = [0.2, 9.8, 0.8, 10.2];
+        let town = |boxes: &[[f32; 4]]| {
+            let mut world = CollisionWorld::default();
+            for &[x0, z0, x1, z1] in boxes {
+                world.add_box(vec3(x0, 0.0, z0), vec3(x1, 3.0, z1));
+            }
+            world
+        };
+        let built = town(&[
+            [5.0, 0.0, 6.0, 1.0],
+            [0.0, 0.0, 1.0, 4.0],
+            post,
+            [0.0, 6.0, 1.0, 10.0],
+        ]);
+        let whole = town(&[[5.0, 0.0, 6.0, 1.0], WALL, post]);
+        assert_eq!(as_baked(&built, &[], &[WALL]).unwrap(), footprints(&whole));
+        let gone = as_baked(&town(&[post]), &[], &[WALL]);
+        assert!(gone.unwrap_err().contains("nothing stands in the wall"));
     }
 }

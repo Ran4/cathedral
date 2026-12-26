@@ -8,9 +8,9 @@
 //! The wares are most of its corners, and a candle is as thick as a finger. They are in groups, a
 //! stall or a heap to each, and a group that is far off is drawn in a simple form.
 //!
-//! The streets were baked when this was open ground, and they stay as they were. Whatever stops
-//! a body stands clear of every way over the square and of everybody's place on it
-//! (`tests.rs`). The lower floors of the pound-house and of the near end of the row are open.
+//! Whatever stops a body stands clear of every way over the square and of everybody's place on it
+//! (`tests.rs`). The streets go round it, so they have to be baked anew when it moves. The lower
+//! floors of the pound-house and of the near end of the row are open.
 
 #[cfg(test)]
 pub(super) mod tests;

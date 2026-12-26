@@ -1,4 +1,4 @@
-Status: Levererad till 47 2026-12-25 från `vertical/t10-cinder` (maren). Läst och räknad, inte byggd och inte sedd i spelet. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
+Status: 2026-12-26 · Finns i develop (47), sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Kvar till 49: glasramar som står i varandra, kolen på nära håll, bruket mellan valvens stenar, fönstrets rutmönster, och elden som räknas om varje bildruta. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
 
 # M6A · The Needle och Cinder Row
 
@@ -31,7 +31,7 @@ håll. Det som bara finns här ligger i två egna filer.
 
 * **Två väggar tätt inpå:** sprucken puts som fallit av i tungor över små stenar, ett stort fält med bar sten på den höga väggen, stolpar
   som lutar, långa strävor och mossiga stenar vid foten. Allt ligger inom 16 cm från väggen, så ingen gång blir smalare.
-* **Två dörrar som ingen öppnar**, den ena under ett litet spåntak, och en lykta som brinner dygnet runt.
+* **Två dörrar som ingen öppnar**, den ena under ett litet spåntak, och en lykta som brinner dygnet runt och lyser på väggen och marken. Putsen har inga målade sprickor (819): där den gett sig ligger stenen bar.
 * **Husen skuggar varandra.** Mallen räknar annars varje hus för sig, och då blir gränden ljus som en öppen gata.
 * Slitsen mellan taken är omkring 20 cm som smalast.
 

@@ -3,10 +3,9 @@
 //!
 //! `scripts/tally/pack.py` writes it as a list next to the file of the street: a word, the house,
 //! the cities that have it, and numbers. They are places on the map, and heights over the floor
-//! of the house. Only the player goes in: the net that people walk on is as it was
-//! (`carved.rs`).
+//! of the house.
 
-use super::{KNOWN, Street, city, fronted};
+use super::{KNOWN, Street, TERRACES, city, fronted};
 use crate::{
     city::{
         Building, add_footprint_colliders,
@@ -14,10 +13,12 @@ use crate::{
         terrain_trial::View,
     },
     controller::{CollisionWorld, PlayerCamera},
+    ground::Stone,
     materials::load_repeating_texture,
     mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing},
 };
 use bevy::{camera::visibility::NoFrustumCulling, light::NotShadowCaster, math::vec3, prelude::*};
+use std::collections::BTreeMap;
 
 /// The bricks of the rooms are drawn so many times as light as their picture
 /// (`HEARTH` in `scripts/tally/glaziers.py`). Their corners have the light of the fire.
@@ -78,24 +79,40 @@ pub(in crate::city) fn add_solids(
     true
 }
 
-/// What the workshops have put out on the street. The walking net is baked from the solids of
-/// `build_city`. All this came later, and leaves the net as it is.
-pub(in crate::city) fn stand(
-    mut collision_world: ResMut<CollisionWorld>,
-    trial: Option<Res<View>>,
-) {
-    let view = trial.as_deref();
+/// What the workshops have put out on the street.
+pub(in crate::city) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     for line in KNOWN
         .streets
         .iter()
         .flat_map(|street| told(street, "thing"))
     {
-        if line.cities & city(line.house, view) != 0 {
-            let lift = view.map_or(0.0, |view| view.town_lift(line.house));
+        if line.cities & city(line.house, trial) != 0 {
+            let lift = trial.map_or(0.0, |view| view.town_lift(line.house));
             let (ring, [low, high]) = prism(&line.numbers);
-            collision_world.add_convex_prism(&ring, low + lift, high + lift);
+            world.add_convex_prism(&ring, low + lift, high + lift);
         }
     }
+}
+
+/// The floors of the open workshops in the city that climbs, a house at a time.
+pub(in crate::city) fn floors(view: &View) -> Vec<Vec<Stone>> {
+    let mut houses: BTreeMap<&str, Vec<Stone>> = BTreeMap::new();
+    let there = |line: &Told| line.cities & TERRACES != 0;
+    for street in &KNOWN.streets {
+        let ceilings = told(street, "ceiling").filter(there);
+        let ceilings: BTreeMap<_, _> = ceilings.map(|line| (line.house, line.numbers[0])).collect();
+        for line in told(street, "shell").filter(there) {
+            let (ring, [low, high]) = prism(&line.numbers);
+            // The walls come up from as deep, and go to the ceiling.
+            if low < -5.0 && high < ceilings[line.house] - 0.5 {
+                houses.entry(line.house).or_default().push(Stone {
+                    ring: ring.into_iter().map(Vec2::from).collect(),
+                    top: high + view.town_lift(line.house),
+                });
+            }
+        }
+    }
+    houses.into_values().collect()
 }
 
 /// What has light of its own, by day and by night: the rooms, the embers in them, and the flames
@@ -131,7 +148,8 @@ impl Lit {
 #[derive(Component)]
 pub(in crate::city) struct Forges(Vec<Hearth>);
 
-/// The fires of a street and the light that the greater ones send out through their arches.
+/// The fires of a street and the light that the greater ones send out through their arches, and
+/// that of the lantern in a lane.
 pub(super) fn light(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -148,9 +166,11 @@ pub(super) fn light(
             (vec3(x, y + lift, z), line.numbers[3..].to_vec())
         })
     };
-    for (at, more) in of_the_city("light") {
+    let forges = of_the_city("light").map(|light| ("forge", light));
+    let lanterns = of_the_city("lamp").map(|light| ("lantern", light));
+    for (what, (at, more)) in forges.chain(lanterns) {
         commands.spawn((
-            Name::new(format!("Light of a forge on {}", street.name)),
+            Name::new(format!("Light of a {what} on {}", street.name)),
             PointLight {
                 color: Color::linear_rgb(1.0, 0.52, 0.20),
                 intensity: more[0],

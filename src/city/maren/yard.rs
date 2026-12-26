@@ -1,5 +1,5 @@
-//! The churchyard. It lies where the old walls of the church stood, and nobody but the player
-//! can walk in it. A low wall with an iron fence keeps to the old line.
+//! The churchyard. It lies where the old walls of the church stood. A low wall with an iron
+//! fence keeps to the old line.
 
 use super::{church, shape::*};
 use crate::city::{

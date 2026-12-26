@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Båda omgångarna finns i develop (40 och 42) och är sedda i spelet. Kvar: fartmätning.
+Status: 2026-12-26 · Klar i develop (40 och 42), med enklare former på håll (47). Mätt, se farten_tillbaka.md.
 
 # M11 steg 4 · The Wickmarket, ljusstöparnas torg
 
