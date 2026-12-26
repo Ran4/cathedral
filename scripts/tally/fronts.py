@@ -547,6 +547,8 @@ def front(k, h, r):
             gable(k, wood, h, p, ends, r, single=other is None, boarded=boarded[-1], below=[(a, b) for a, b, lo, hi in below if hi > h.eave - 0.85])
     wood.fine = True
     h.long_knees = sorted({round(u, 2) for u, drop in wood.knees if drop > 1.0})
+    # Where every knee is along the wall, and how far down it comes.
+    h.props = [(u, y - drop) for _, u, y, _, drop in wood.hooks]
     # Those of the first storey, from end to end of the wall.
     h.hooks = sorted((q for q in wood.hooks if q[2] in {p.feet.get(first) for p in h.parts}), key=lambda q: q[1])
     if first == 2:
@@ -667,7 +669,7 @@ def pent(k, wood, h, p, ends, r):
     hip = 0.0 if h.across else min(ends[0] + 0.62 / (h.rise / (h.wide / 2)), p.wide * 0.4)
     hips = [hip if bare else 0.0 for bare in h.bare]
     out = p.top + 0.45
-    wood.slope(s.at(a, low, out), s.at(b, low, out), s.at(b - hips[1], top, back), s.at(a + hips[0], top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l" * (not hips[0]) + "r" * (not hips[1]))
+    wood.slope(s.at(a, low, out), s.at(b, low, out), s.at(b - hips[1], top, back), s.at(a + hips[0], top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l" * (not hips[0]) + "r" * (not hips[1]), bare=[0.55 * e for e in hips])
     h.tents.append((a, b, (a + b) / 2, BEHIND, p.top + 0.52, (low + top) / 2, 0.0))
     wood.rafters(s.at(a + 0.3 * hips[0], low, out), s.at(b - 0.3 * hips[1], low, out), s.way(0, top - low, back - out), 0.6, 0.8, base=p.oak * 0.8)
     keep, k.r = k.r, np.random.default_rng(29)
