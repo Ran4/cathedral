@@ -1036,7 +1036,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 5);
+    assert_eq!(under, 6);
 }
 
 #[test]

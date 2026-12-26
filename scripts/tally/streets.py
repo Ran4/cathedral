@@ -224,14 +224,15 @@ CROOK = Street(
         "omb_f0163": [(-0.28, 0.9, (0, 3))], "omb_f0162": [(-0.3, -1.0, (0, 1))],
     },
     kept={
-        # The gallery over the street, and where the washing is made fast in the two cities.
-        "omb_f0155": [(-0.51, 1.99, 4.1, 7.2)], "omb_f0162": [(2.77, 5.27, 4.3, 7.4)],
+        # The gallery over the street, an awning, and where the washing is made fast in the two cities.
+        "omb_f0164": [(-1.2, 1.2, 2.0, 2.8)], "omb_f0155": [(-0.51, 1.99, 4.1, 7.2)], "omb_f0162": [(2.77, 5.27, 4.3, 7.4)],
         "omb_f0150": [(-4.4, -4.16, 4.8, 5.3)], "omb_f0152": [(-3.2, -2.96, 3.2, 3.9), (2.54, 2.78, 4.0, 4.6)], "omb_f0153": [(0.92, 1.16, 4.7, 5.3)],
         "omb_f0156": [(0.73, 0.97, 3.2, 4.0)], "omb_f0159": [(-5.77, -5.53, 4.8, 5.3)], "omb_f0163": [(4.32, 4.56, 3.6, 5.0)],
         "omb_f0160": [(-5.81, -5.57, 3.9, 4.9), (-0.07, 0.17, 3.5, 4.1), (4.5, 4.74, 4.4, 6.1)],
     },
     # What the city has set down by the doors.
-    taken={"omb_f0151": (-2.3, -1.2), "omb_f0154": (-2.3, -1.3), "omb_f0158": (-2.9, 2.2), "omb_f0161": (-2.3, 2.7)},
+    # The last house belongs to a cat: she sleeps on the sill of a window there, and under the awning by the door.
+    taken={"omb_f0151": (-2.3, -1.2), "omb_f0154": (-2.3, -1.3), "omb_f0158": (-2.9, 2.2), "omb_f0161": (-2.3, 2.7), "omb_f0164": (-5.5, 5.5)},
     shores=[("omb_f0151", "omb_f0159", (161.3, 24.7), 7.4, 7048)],
 )
 
@@ -245,7 +246,8 @@ SPUR = Street(
     last=(0.85, 1.1), first=(0.7, 0.95), step=(0.26, 0.42), most=1.5, brow=(0.18, 0.28), brow_most=1.7, halves=(0.22, 0.38), loft=(0.7, 0.95),
     arm=3.3, rise=lambda h: (1.2, 1.3) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.75, 1.0), board=(0.85, 1.0),
     carts=(1.8, 2.7), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=84.0, far=92.0, boarded=0.22, limes=(0.20, 0.24, 0.22, 0.14, 0.20), homes=0.3,
-    high={"omb_f0313", "omb_f0332"},
+    # The loft of the third has a beam of its own, which wants a metre of air before the gable.
+    high={"omb_f0313", "omb_f0332", "omb_f0314"},
     bays={"omb_f0317", "omb_f0319", "omb_f0324", "omb_f0327"},
     pents={"omb_i0376", "omb_f0333", "omb_f0320"},
     arms={"omb_f0330": (0.0, "bell"), "omb_f0325": (0.25, "bale"), "omb_f0318": (0.0, "basket"), "omb_f0334": (-0.25, "bell"), "omb_f0321": (0.25, "cask")},

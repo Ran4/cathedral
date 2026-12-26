@@ -69,8 +69,8 @@ bara två och tre hus längs sig.
 
 | Gata | Trianglar nära | På håll | Nät |
 |---|---|---|---|
-| `crookneck` | 40 140 | 2 845 | 12 |
-| `bellfounder_spur` | 36 715 | 2 124 | 35 |
+| `crookneck` | 39 658 | 2 801 | 12 |
+| `bellfounder_spur` | 36 463 | 2 120 | 35 |
 | `maren_to_bell` | 36 284 | 2 252 | 24 |
 
 **Reglerna är desamma som ovan.** Det som är nytt:
@@ -80,6 +80,7 @@ bara två och tre hus längs sig.
 * **Säckar och korgar vid dörrarna lämnas i fred:** ingen bod och ingen port hamnar bakom dem (`taken`). På de tre första gatorna gjorde de det på
   två ställen.
 * **Tre täckta gångar** får väggar av samma ek och puts, en över varje gata.
+* **Katten på Crookneck Lane har kvar sina platser.** `omb_f0164` får ingen bod och ingen port, och markisen vid dörren hänger kvar under fronten.
 * **`omb_f0331` har ingen front.** Den täckta gången vid `f0332` går tätt framför dess hörn.
 
 ## Utkastet från 2026-12-19
