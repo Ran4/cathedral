@@ -21,6 +21,9 @@ VIEWS = {
     "malt": towards((144.6, 95.6), (152.6, 90.4), 0, 58),
     "sacks": towards((160.4, 112.4), (146.0, 101.0), 0, 62),
     "maltway": towards((167.2, 116.9), (147.0, 117.2), 1, 58),
+    # The fire of the kiln from the passage, and the hides from the way in and from the gallery of the loft.
+    "kiln": towards((156.2, 118.2), (153.6, 92.0), -2, 58),
+    "hides": towards((131.2, 120.6), (118.0, 119.0), 4, 58),
     # From the lodge, from the fields of the wagon, and from the way in off the Gradine.
     "lodge": towards((134.0, 134.4), (112.0, 112.0), 10, 62),
     "wagon": towards((133.2, 111.6), (108.0, 117.0), 9, 62),
@@ -35,6 +38,9 @@ VIEWS = {
 # In the game they are 1.3 times as light as their picture, and in the shade 1.8 times more.
 own["flags"] = material("flags", (1.95, 1.95, 1.95), raw("ilvane_flags"), raw("ilvane_flags_relief"), raw("ilvane_flags_wet"), mirror=0.15)
 own["core"] = own["oak"]
+# The candles behind the windows are lit in the evening only.
+own["lit"] = material("lit", (0.030, 0.028, 0.026)) if OPT["sun"] != "evening" else material("lit", (1.0, 0.47, 0.135), glow=3.4)
+own["ember"] = material("ember", (1.0, 0.34, 0.064), glow=5.0)
 own["lime"] = own["flake"] = material("plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief"))
 own["cloth"] = material("sacking", (0.95, 0.95, 0.95), raw("tally_sacking"), raw("tally_sacking_relief"), both=True)
 own["wicker"] = material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker"))
