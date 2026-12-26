@@ -47,8 +47,9 @@ bodarna 1,5 m. Allt räknas ur platsen, så det finns ingen skarv mellan gatans 
 är ändrad.
 
 **De andra vagnsgatorna** har spår där vagnarna går, och de går ihop med landsvägarnas i de två portarna: `mask.py` läser deras vägar ur `round/cart_road.rs` och
-gångnätet, och skriver dem i kartans andra lager, med hur slitna de är. På ett torg och i en snäv sväng går hjulen
-inte i samma spår, och där är de svaga. **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är
+gångnätet, och skriver dem i kartans andra lager, med hur slitna de är. De är tydligast i en snäv sväng, där
+hjulen skrapar, och svagast på ett torg, där de inte går i samma spår. Däremellan kommer och går de. I gatstenen är
+de bara en svacka, och stenarna syns genom hela spåret. **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är
 detsamma som vagnens (`TRACK`), och ett prov håller ihop dem.
 
 Skuggaren läser det lagret bildpunkt för bildpunkt och räknar själv övergången. Kortets egen filtrering går i 256

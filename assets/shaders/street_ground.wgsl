@@ -519,7 +519,10 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         let d = traffic_in(pixel + vec2(1, 1));
         let traffic = mix(mix(a, b, part.x), mix(c, d, part.x), part.y);
         let from_way = traffic.r * WAY + 0.26 * (middle - 0.5) + 0.08 * (fine - 0.5);
-        worn = traffic.g * (1.0 - smoothstep(0.75 * WAY, 0.95 * WAY, from_way)) * (1.0 - calm);
+        // They come and go, for not every stone is as hard. The mesh of a street lies a little over the
+        // ground beside it, and its edge would cut one off that ran along it.
+        worn = traffic.g * (1.0 - smoothstep(0.75 * WAY, 0.95 * WAY, from_way)) * (1.0 - calm)
+            * mix(0.22, 1.0, smoothstep(0.34, 0.58, clouds(p / 21.0, 0))) * smoothstep(0.04, 0.30, abs(side));
         aside = WAY * PIXELS * vec2(mix(b.r - a.r, d.r - c.r, part.y), mix(c.r - a.r, d.r - b.r, part.x));
         across = min(coarse, abs(dot(dpdx(p), aside)) + abs(dot(dpdy(p), aside)) + 1e-4);
         // Not every wagon goes in the ruts of the one before.
@@ -561,7 +564,9 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         filth = 0.12 + 0.5 * (broad - 0.5) + 0.4 * (middle - 0.5);
     }
     // Wheels throw the mud to the side and rub the stone bare between.
-    filth += 0.34 * rut.verge + 0.12 * rut.deep - 0.20 * rut.rubbed + 0.95 * foul;
+    // In the hard cobbles they are only a hollow, and one sees the stones all through it.
+    let bed = f32(kind == CUT);
+    filth += mix(0.16, 0.34, bed) * rut.verge + 0.12 * rut.deep - 0.20 * rut.rubbed + 0.95 * foul;
     filth = clamp(filth * muck, 0.0, 0.92) * (1.0 - 0.85 * calm);
     let thick = mix(0.35 + 0.65 * filth, 1.0, max(foul, 0.55 * f32(kind == CUT)));
     let mud = smoothstep(-0.10, 0.14, filth - laid.a * 0.85) * thick;
@@ -594,8 +599,9 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     out.lean = transpose(way) * out.lean * (1.0 - 0.6 * rut.rubbed)
         + RUT_DEEP * rut.slope * aside * (1.0 - smoothstep(0.015, 0.06, across));
     // At its bottom it is dark and damp, and its edges are rubbed light.
-    out.colour *= 1.0 - 0.46 * rut.deep + 0.42 * rut.deep * (1.0 - rut.deep);
-    out.colour = mix(out.colour, MUD * 0.42 * soil, 0.85 * rut.mud * smoothstep(-0.05, 0.35, middle + 0.4 * fine - 0.35 * laid.a));
+    out.colour *= 1.0 - mix(0.62, 0.46, bed) * rut.deep + mix(0.20, 0.66, bed) * rut.deep * (1.0 - rut.deep);
+    let filled = smoothstep(-0.10, 0.30, middle + 0.4 * fine - mix(0.95, 0.35, bed) * laid.a);
+    out.colour = mix(out.colour, MUD * mix(0.62, 0.36, bed) * soil, mix(0.55, 0.90, bed) * rut.mud * filled);
     out.open = bumps.b * mix(0.62, 1.0, max(indoors, smoothstep(0.0, 0.8, wall)));
     // The tops of the stones are rubbed smooth.
     out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered) - 0.12 * rut.rubbed;
@@ -605,7 +611,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     // Far away their water would be a row of dashes, all as long, so it fades and leaves the mud.
     let low = 0.55 * middle + 0.45 * broad + 0.10 * fine + 0.06 * foot
         - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
-    let lower = low + 0.34 * gutter + mix(0.26, 0.40, wet) * rut.deep + 0.10 * track;
+    let lower = low + 0.34 * gutter + mix(mix(0.02, 0.30, wet), mix(0.26, 0.40, wet), bed) * rut.deep + 0.10 * track;
     let water = mix(water_on(low, wet), water_on(lower, wet), 1.0 - smoothstep(0.12, 0.45, coarse));
     out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
         * mix(1.0, wet, f32(kind >= DRESSED)) * level;
@@ -622,7 +628,6 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     let stones = tint * mix(PICTURES.x, PICTURES.y, flags) * tone.g;
     let earthen = tint * PICTURES.z * soil.g;
     let own = mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered);
-    let bed = f32(kind == CUT);
     let earthy = max(mud, covered);
     let asked = mix(max(stones, bed * DARK_SLABS), DARK_EARTH, earthy);
     let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);

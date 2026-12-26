@@ -26,7 +26,8 @@ A second layer has the traffic:
 
 * red: how far it is to the middle of the way that a wagon takes, up to WAY_M. The two cities have
   their own ways, from `round/cart_road.rs` in the simulation.
-* green: how worn that way is. On a square and in a tight bend the wheels do not go in one track.
+* green: how worn that way is: most in a tight bend, and least on a square, where the wheels do not go
+  in one track.
 * blue: where the ground is trodden to dark earth, before the great doors along the Cut.
 """
 import argparse
@@ -61,8 +62,9 @@ CUT_X, CUT_KERB_M, CUT_BANKS = -213.5, 5.0, (-225.2, -201.8)
 # Passable below, as PASSABLE in src/city/street_ground.rs.
 OVERHEAD = {"named_malt_house", "named_chain_bridge", "named_tally_bridge", "named_eel_bridge"}
 WAY_M = 4.0
-# So worn is the way of the wagons on a square, and where they turn within so many metres.
-ON_SQUARE, IN_BEND, BEND_M = 0.75, 0.5, 6.0
+# So worn is the way of the wagons on a square and in a straight street. It is worn most for some metres
+# where they turn sharply, for there the wheels scrape.
+ON_SQUARE, STRAIGHT, BEND_M, SCRAPED_M = 0.50, 0.85, 6.0, 5.0
 # The runs of both wagons as `ways` in round/cart_road.rs has them: from where, by which bends and
 # to where. The city that climbs has bends of its own where there are some.
 STAND = (-214.0, 68.0)
@@ -180,9 +182,9 @@ def traffic(terraced, square):
                 i, j = np.floor((p - CORNER) / PIXEL_M).astype(int)
                 if not (0 <= i < SIZE[0] and 0 <= j < SIZE[1]):
                     continue
-                most = ON_SQUARE if square[i, j] < 0 else 1.0
-                if any(np.hypot(*(p - turn)) < 3.0 for turn in turns):
-                    most = min(most, IN_BEND)
+                most = ON_SQUARE if square[i, j] < 0 else STRAIGHT
+                if any(np.hypot(*(p - turn)) < SCRAPED_M for turn in turns):
+                    most += 1.0 - STRAIGHT
                 wear[i, j], on[i, j] = max(wear[i, j], most), True
     beside = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True)
     wear = ndimage.gaussian_filter(wear[tuple(beside)], 4.0)
