@@ -740,11 +740,11 @@ fn fragment(
     var deep = under;
 #ifdef VERTEX_UVS_A
     // The picture on an edge runs ahead of its place, by as much as that is out from the stone.
-    let out = length(in.uv * PICTURE - p.xz);
-    deep += select(0.0, EDGE * out, kind <= CUT && out < 0.15);
+    let beyond = length(in.uv * PICTURE - p.xz);
+    deep += select(0.0, EDGE * beyond, kind <= CUT && beyond < 0.15);
 #endif
-    let seen = p.xz + deep * flat_ * pbr_input.V.xz * up.y / max(dot(up, pbr_input.V), 0.05);
-    let face = mix(vec2(dot(p.xz, along), -p.y), seen, flat_);
+    let spot = p.xz + deep * flat_ * pbr_input.V.xz * up.y / max(dot(up, pbr_input.V), 0.05);
+    let face = mix(vec2(dot(p.xz, along), -p.y), spot, flat_);
     var laid: Laid;
     if kind == WORKED {
         // Its corners say how far they are from its edges (`edges` in src/city/gator.rs).
@@ -756,7 +756,7 @@ fn fragment(
 #endif
         laid = worked(p.xz, face, flat_, smoothstep(0.975, 0.990, up.y), edges, wet, own.now.w);
     } else {
-        laid = lay(seen, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
+        laid = lay(spot, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
     }
     // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
     // colour stays what it is, or the lanterns would light the ground less.

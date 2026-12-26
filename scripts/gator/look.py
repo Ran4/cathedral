@@ -23,6 +23,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+SHADERS = ROOT / "assets/shaders"
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 from terraces import Terraces  # noqa: E402
@@ -263,7 +264,7 @@ class Artist:
         self.plain = d.create_shader_module(code=prelude)
         self.pictures = {}
         if new:
-            shader = lambda name: d.create_shader_module(code=prelude + preprocess((ROOT / "assets/shaders" / name).read_text()))
+            shader = lambda name: d.create_shader_module(code=prelude + preprocess((SHADERS / name).read_text()))
             self.ground, self.walls = shader("street_ground.wgsl"), shader("walls.wgsl")
             self.stone = self.texture([Image.open(tex / f"street_stone_{k}.png") for k in range(3)], True)
             self.relief = self.texture([Image.open(tex / f"street_relief_{k}.png") for k in range(3)], False)
@@ -412,7 +413,9 @@ def main():
     p.add_argument("--fov", type=float, default=70, help="less brings a place nearer")
     p.add_argument("--far", type=float, default=170, help="how far there are houses")
     p.add_argument("--city", default="terraces", choices=("terraces", "level"))
+    p.add_argument("--shaders", type=Path, default=SHADERS, help="those of another version, to lay beside these")
     a = p.parse_args()
+    globals()["SHADERS"] = a.shaders
     a.out.mkdir(parents=True, exist_ok=True)
     land = Terraces(a.tex / "terraces.npz") if a.city == "terraces" else None
     artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night, a.city)

@@ -1206,8 +1206,8 @@ fn the_shader_has_the_same_numbers() {
     assert!(shader.contains("const PIXELS = 2.0;") && mask.contains(", (1600, 1792), 0.5\n"));
     // The picture on the edge of a street says how far out on it a place is, and so how deep.
     let span = crate::materials::FLOOR_TEXTURE_SPAN_METERS;
-    let steep = land::HEM_DEEP_M / land::HEM_M as f32;
-    assert_eq!(land::HEM_PATTERN, 2.0);
+    let steep = terrain_trial::land::HEM_DEEP_M / terrain_trial::land::HEM_M as f32;
+    assert_eq!(terrain_trial::land::HEM_PATTERN, 2.0);
     for line in [
         format!("const PICTURE = {span:.1};"),
         format!("const EDGE = {steep:.1};"),
