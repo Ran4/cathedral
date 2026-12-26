@@ -148,7 +148,8 @@ impl Lit {
 #[derive(Component)]
 pub(in crate::city) struct Forges(Vec<Hearth>);
 
-/// The fires of a street and the light that the greater ones send out through their arches.
+/// The fires of a street and the light that the greater ones send out through their arches, and
+/// that of the lantern in a lane.
 pub(super) fn light(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -165,9 +166,11 @@ pub(super) fn light(
             (vec3(x, y + lift, z), line.numbers[3..].to_vec())
         })
     };
-    for (at, more) in of_the_city("light") {
+    let forges = of_the_city("light").map(|light| ("forge", light));
+    let lanterns = of_the_city("lamp").map(|light| ("lantern", light));
+    for (what, (at, more)) in forges.chain(lanterns) {
         commands.spawn((
-            Name::new(format!("Light of a forge on {}", street.name)),
+            Name::new(format!("Light of a {what} on {}", street.name)),
             PointLight {
                 color: Color::linear_rgb(1.0, 0.52, 0.20),
                 intensity: more[0],

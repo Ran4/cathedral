@@ -76,7 +76,7 @@ class Drapers(Works):
     # How much work goes into a thing.
 
     @contextmanager
-    def far(self):
+    def remote(self):
         """What nobody comes near: no edge is taken off a timber, and a wall has fewer corners."""
         old, self.distant = self.distant, True
         yield

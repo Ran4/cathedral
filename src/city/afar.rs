@@ -57,7 +57,9 @@ const GROUND_WORTH: f32 = 0.85;
 /// and panes light up when it gets dark.
 const KEPT: [&str; 5] = ["Lanthorn", "Lantern", "lantern", "window", "glass"];
 /// The dots go by the place of a thing and not by its middle. If that is further than this from
-/// where it would have to be, the shapes change places at once.
+/// where it would have to be, the shapes change places at once and go by the middle. But what fades
+/// out later on does so by the same dots, so there the change goes by the place as well, however far
+/// that is. It only comes a little later.
 const ASIDE_M: f32 = 10.0;
 
 pub(super) fn install(app: &mut App) {
@@ -269,20 +271,21 @@ fn change(
     };
     let own = reach(place.translation());
     let least = reach(place.transform_point(bounds.center.into()));
-    let centred = own < least + ASIDE_M && cut == Cut::Things;
-    let start = NEAR_M + if centred { own } else { least };
+    let fades = !gone.is_empty();
+    let by_place = cut == Cut::Things && (fades || own < least + ASIDE_M);
+    let start = NEAR_M + if by_place { own } else { least };
     let start = (start / 5.0).ceil() * 5.0;
-    let margin = if centred {
+    let margin = if by_place {
         start..start + CHANGE_M
     } else {
         start + CHANGE_M..start + CHANGE_M
     };
     // Dots that go by the wrong place would leave a gap between the two.
-    let whole = centred || gone.is_empty();
+    let whole = by_place || !fades;
     let range = |start_margin, end_margin| VisibilityRange {
         start_margin,
         end_margin,
-        use_aabb: !centred,
+        use_aabb: !by_place,
     };
     (whole && margin.end <= gone.start)
         .then(|| [range(0.0..0.0, margin.clone()), range(margin, gone)])

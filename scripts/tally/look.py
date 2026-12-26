@@ -300,7 +300,7 @@ def burn(street):
         batches = {"blaze": Batch(1.0)}
 
     for word, house_id, cities, *numbers in (row.split("\t") for row in file.read_text().splitlines()):
-        if not int(cities) & (1 if grid is None else 2) or word not in ("fire", "light"):
+        if not int(cities) & (1 if grid is None else 2) or word not in ("fire", "light", "lamp"):
             continue
         x, y, z, *more = map(float, numbers)
         at_ = np.array((x - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z - PLACE[1]))

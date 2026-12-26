@@ -43,7 +43,7 @@ def corner(k, w, x, high, side):
 
 
 def house(k, h, front, **more):
-    with k.far():
+    with k.remote():
         house_(k, h, front, **more)
 
 
@@ -132,9 +132,14 @@ def along(h, s, d, y=0.0, turn=0.0):
     return h.g.on(d, y, s, turn=90 + turn)
 
 
-def goods(k, t, wide, deep, high, strong, dyes):
+def bright(dye):
+    """Some light has to come back from a dark dye, for this lies in the shade by the wall."""
+    return dye * max(1.45, 0.62 / max(dye))
+
+
+def goods(k, t, wide, deep, high, strong, dyes, thrown_dye=None):
     """What lies on a counter: bolts with their ends to the buyer, folded cloth, and a length that is being
-    looked at. Most of it was never dyed."""
+    looked at, in `thrown_dye` if that is given. Most of it was never dyed."""
     r = k.r
     x = -wide / 2 + 0.10
     thrown = r.random() < 0.6
@@ -142,7 +147,8 @@ def goods(k, t, wide, deep, high, strong, dyes):
         left = wide / 2 - 0.05 - x
         if thrown and r.random() < 0.45:
             w = min(left, r.uniform(0.7, 1.05))
-            k.rumple(t.on(x + w / 2, high, 0.02), w, deep - 0.06, r.uniform(0.07, 0.14), strong() * 1.45, over=r.uniform(0.25, 0.55) if r.random() < 0.7 else 0.0)
+            ridge, dye = r.uniform(0.07, 0.14), strong()
+            k.rumple(t.on(x + w / 2, high, 0.02), w, deep - 0.06, ridge, bright(dye if thrown_dye is None else thrown_dye), over=r.uniform(0.25, 0.55) if r.random() < 0.7 else 0.0)
             thrown, x = False, x + w + 0.04
         elif r.random() < 0.5:
             rr = r.uniform(0.070, 0.105)
@@ -169,7 +175,7 @@ def heap(k, f, count, long, r, dyes, solid=False):
 
 
 @loose
-def bay(k, h, s0, s1, d0, kind, dyes, tie):
+def bay(k, h, s0, s1, d0, kind, dyes, tie, thrown_dye=None):
     """One bay along the wall of a gallery."""
     r = k.r
     long, mid = s1 - s0, (s0 + s1) / 2
@@ -198,7 +204,8 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie):
         return
     with k.on(mid, d0 + 1.0):
         if "shelves" in kind:
-            k.shelves(along(h, s1 - 0.3, d0 + 0.06), long - 0.6, 2.3, 0.6, (*PLAIN, *PLAIN[:4], *BRIGHT[:6]))
+            # Their ends stay clear of the cloth on the arm by the first post.
+            k.shelves(along(h, s1 - 0.12, d0 + 0.06), long - 0.6, 2.3, 0.6, (*PLAIN, *PLAIN[:4], *BRIGHT[:6]))
         if "hang" in kind:
             f = along(h, s1 - 0.12, d0 + 0.45)
             k.pole(f.at(0, top, 0), f.at(long - 0.24, top, 0), 0.034, OAK, n=6, thin=1.0)
@@ -230,7 +237,7 @@ def bay(k, h, s0, s1, d0, kind, dyes, tie):
             # Clear of the cloth on the arm by the first post.
             wide, high = long - 0.56, r.uniform(0.78, 0.88)
             k.board(t, wide, 0.84, high)
-            goods(k, t, wide, 0.84, high, pick, PLAIN)
+            goods(k, t, wide, 0.84, high, pick, PLAIN, thrown_dye)
             if r.random() < 0.7:
                 k.basket(t.on(r.uniform(-0.5, 0.5), 0, 0.02), 0.24, 0.32, full=None)
             else:
@@ -411,7 +418,8 @@ def arcade(k, h, s0, s1, deep, bays, ceiling=3.0, ends=(True, True)):
         if wanted:
             k.panel(w, deep, ceiling + 0.2, (), WALLING * 0.9, m=k.rubble, z=0.0, foot=DEEP, step=1.5)
     k.panel(h.f.on(h.L - s1, 0, -deep), s1 - s0, ceiling + 0.2, (), WALLING * 0.9, m=k.rubble, z=0.0, foot=DEEP, step=1.5)
-    floor(k, h, (s0 - 0.05, s1 + 0.05), (-deep, 0.30))
+    # Where an end is open one walks in over the foot of the old wall.
+    floor(k, h, (s0 - 0.05 if ends[0] else -0.1, s1 + 0.05 if ends[1] else h.L + 0.1), (-deep, 0.30))
     return spots
 
 
@@ -470,7 +478,8 @@ def third(k, h):
     wall_of(k, h, d0, h.L, ((5.2, "window"), (15.0, "window"), (21.4, "door")), tie)
     kinds = ("hang table", "shelves table", "table hang", "table hang", "shelves pile", "table hang", "door", "bales hang")
     for s0, s1, kind in zip(ss, ss[1:], kinds):
-        bay(k, h, s0, s1, d0, kind, PLAIN if kind == "bales" else BRIGHT, tie)
+        # The cloth on the first table lies in front as one comes in, and in its shade a wine red is black.
+        bay(k, h, s0, s1, d0, kind, PLAIN if kind == "bales" else BRIGHT, tie, OAT if s0 == ss[0] else None)
     # As one comes in from the Wickmarket: linen on a table, bolts that point down the hall, and the ell.
     bench(k, h, 2.35, 2.62, 1.6, (CREAM * 0.9, PLUM, OAT, BLUE), high=0.74, deep=0.72)
     low_table(k, h, 5.15, 2.42, 2.4, 3, 0.135, (PLUM, OAT, SAFFRON, PLUM, CREAM, BLUE))
@@ -492,6 +501,13 @@ def third(k, h):
     tackle(k, h, 18.6, d1 - 0.05, tie, 1.8, load=True)
     for n in (2, 4):
         k.tally(h.g.on(d1 - 0.2 - 0.18, 1.85, ss[n], turn=-90), 3)
+    # The house goes on past the last post. In the city that climbs there is no street under it, so the floor
+    # has to go on as well, but only within the old wall: the wool carts stand before it.
+    end = h.L + 0.4
+    floor(k, h, (27.1, end), (d0, 0.05), kerb_at=d1 + 0.05)
+    kerb(k, h, (27.3, end - 0.2), 0.2)
+    sill(k, h, end, (d0, 0.02))
+    corners(k, h, (end,), 0.2)
 
 
 def fourth(k, h):
