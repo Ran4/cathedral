@@ -93,9 +93,11 @@ def finish(tools, meshes, rays, place, afar):
     tools.leave_out_unseen(meshes)
     meshes = {("wool" if name == "cloth" else name): a for name, a in meshes.items()}
     count = 0
-    if "core" in wanted:
-        # What is dark behind the chinks of a wall is one face, of which nobody sees more than a finger's breadth.
-        wanted["core"][:] = True
+    for name in ("core", "plaster", "rubble", "tile"):
+        # What shuts a house stays, whether anybody is found to see it or not. Of a corner of plaster beside a brace, or of
+        # what is dark behind the chinks of a wall, one sees a finger's breadth, and without it the sky.
+        if name in wanted:
+            wanted[name][:] = True
     for name, eyed in wanted.items():
         a, b = meshes[name], whole[name]
         corner = lambda m: m["p"][m["i"]].reshape(-1, 9).round(5)  # noqa: E731
