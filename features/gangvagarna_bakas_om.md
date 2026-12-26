@@ -325,7 +325,8 @@ Skrivet 2026-12-26. Byggs till 48 (`vertikalitet/M9A_eel_green_maren.md`). Mått
 | Magasinets rum bakom porten | `named_moorings_3`, 19,9–28,1 m längs östra väggen, 8,4 m in | helt hus |
 
 **Inget av det står i en väg, på en ståplats eller där någon säljer** (räknat på båda näten, provet `everybody_walks_and_stands_where_they_did`).
-Den som lämnar vägen, till exempel för att gå fram till spelaren, kan däremot gå rakt genom husen tills nätet vet om dem.
+Den som lämnar vägen, till exempel för att gå fram till spelaren, kan däremot gå rakt genom husen tills nätet vet om dem. Hunden Pip får 14 m koppel
+tills dess och når inte husen, men väl en del av borden och korgarna (`vertical/t3c-pip`, folk).
 
 **Vid bakningen:**
 

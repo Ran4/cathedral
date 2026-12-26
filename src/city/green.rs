@@ -62,7 +62,7 @@ const ROOFS: [([f32; 4], f32, CoverMaterial); 8] = [
     // The loft over the gate, where it stands out before the wall.
     ([-23.9, -11.0, -21.9, -2.6], 8.4, CoverMaterial::Tile),
     // The boards on posts, and the two racks that have a roof.
-    ([-11.0, 0.2, -5.9, 4.6], 2.8, CoverMaterial::Timber),
+    ([-11.0, 0.9, -5.9, 4.6], 2.8, CoverMaterial::Timber),
     ([-6.7, 16.7, -4.4, 22.1], 2.9, CoverMaterial::Timber),
     ([7.0, 27.3, 9.4, 31.9], 2.7, CoverMaterial::Timber),
 ];

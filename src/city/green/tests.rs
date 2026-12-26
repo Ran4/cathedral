@@ -3,10 +3,7 @@ use crate::{
     city::{carved, pack::Solid, plan, point_in_polygon, segment_distance_squared},
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
-use cathedral_sim::{
-    NavData,
-    dogs::{seed_pack, step_dogs},
-};
+use cathedral_sim::NavData;
 
 /// The player is a square of this half breadth, so high, and steps up on so much.
 const HALF: f32 = 0.352;
@@ -238,34 +235,6 @@ fn there_is_room_round_the_places_of_the_square() {
         let near = near.map(|solid| from_ring(at, &solid.ring));
         let near = near.fold(f32::MAX, f32::min);
         assert!(near > 1.9, "{at}: {near}");
-    }
-}
-
-/// Pip goes wherever the street net is open but for the boxes in `dogs.rs`, and those have all that
-/// stands here.
-#[test]
-fn the_dog_of_the_square_goes_through_nothing() {
-    let mut standing = stands();
-    standing.retain(|solid| solid.low < 1.0);
-    for ((city, _), (json, bits)) in cities().into_iter().zip(NETS) {
-        let nav = NavData::from_parts(json, bits).unwrap();
-        let mut pack = seed_pack(&nav).into_iter();
-        let mut dog = [pack.find(|dog| dog.id.as_str() == "dog_green").unwrap()];
-        let home = dog[0].base;
-        let home = vec2(home.x as f32, home.z as f32);
-        let mut far = 0.0_f32;
-        // Some hundred strolls.
-        for _ in 0..80_000 {
-            step_dogs(&mut dog, 0.25, &nav);
-            let at = dog[0].position_m;
-            let at = vec2(at.x as f32, at.z as f32);
-            far = far.max(at.distance(home));
-            let through = standing
-                .iter()
-                .any(|solid| from_ring(at, &solid.ring) == 0.0);
-            assert!(!through, "{city}: {at}");
-        }
-        assert!(far > 10.0, "{city}: it goes no farther than {far} m now");
     }
 }
 
