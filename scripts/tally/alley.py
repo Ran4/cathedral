@@ -15,6 +15,8 @@ PLASTER = vec(0.378, 0.306, 0.182)
 LIMES = dict(low=vec(0.300, 0.255, 0.192), high=vec(0.345, 0.292, 0.220))
 TARRED = OLD * vec(0.37, 0.365, 0.36)
 STONES = vec(0.50, 0.465, 0.38)
+# What the lantern sends out, in lumens.
+LANTERN = 900_000
 
 
 def scab(k, s, u, y, wide, high, r, lime, foot=None):
@@ -69,9 +71,11 @@ def skin(k, h, city, side, top, r):
     # Where the plaster has gone, in great tongues by the ground and in scabs higher up.
     busy = [(-1.3, 1.3, -9, 3.3)] * h.under["door"] + [q for q in h.doors_here]
     clear = lambda a, b, c, d: all(b < q[0] or a > q[1] or d < q[2] or c > q[3] for q in busy)
+    fields = []
     for u, y, wide, high in h.bare_here:
         # A whole field where nothing is left of it.
         scab(k, s, u, foot(u) + y, wide, high, r, lime, foot(u) + 0.5)
+        fields.append((u, foot(u) + y, wide, high))
         busy.append((u - wide * 0.45, u + wide * 0.45, -9, foot(u) + y + high * 0.45))
     count = 0
     for n in range(90):
@@ -81,18 +85,18 @@ def skin(k, h, city, side, top, r):
         y = foot(u) + (0.62 + high * 0.30 if big else r.uniform(0.9, max(1.0, top - foot(u) - 0.5)))
         if count < 13 and y + high / 2 < top - 0.1 and clear(u - wide / 2, u + wide / 2, y - high / 2, y + high / 2):
             scab(k, s, u, y, wide, high, r, lime, foot(u) + 0.5 if big else None)
+            fields.append((u, y, wide, high))
             busy.append((u - wide / 2 - 0.25, u + wide / 2 + 0.25, y - high / 2 - 0.2, y + high / 2 + 0.2))
             count += 1
-    # Cracks run down from the timbers.
-    k.dark.brush, k.dark.shift = vec(0.16, 0.14, 0.12), np.zeros(2)
-    for _ in range(7):
-        u, y = r.uniform(-half + 0.5, half - 0.5), r.uniform(top - 0.9, top - 0.15)
-        for _ in range(7):
-            v, z = u + r.uniform(-0.12, 0.12), y - r.uniform(0.10, 0.28)
-            if z > foot(u) + 0.7 and not (h.under["door"] and abs(v) < 1.1 and z < 3.1):
-                w = r.uniform(0.003, 0.008)
-                k.dark.quad(s.at(u - w, y, 0.005), s.at(u + w, y, 0.005), s.at(v + w, z, 0.005), s.at(v - w, z, 0.005), normal=s.out)
-            u, y = v, z
+    # Under the beams and over the doors the mortar has rotted, and whole fields have come down. They are as far
+    # under the top as the table says, where nothing else lies.
+    own = np.random.default_rng(97 if side == "low" else 98)
+    for u, down, wide, high in h.fallen_here:
+        y = top - down
+        apart = lambda v, z, w, t: abs(u - v) > (wide + w) * 0.46 or abs(y - z) > (high + t) * 0.46
+        if y - high / 2 > foot(u) + 0.7 and all(apart(*q) for q in fields):
+            scab(k, s, u, y, wide, high, own, lime)
+            fields.append((u, y, wide, high))
 
 
 def timbers(k, h, city, posts, rails, braces, top, r):
@@ -144,6 +148,8 @@ def lantern(k, h, city, u, out, high):
         k.beam(s.at(u, a[0], a[1]), s.at(u, b[0], b[1]), 0.022, 0.022, iron, chip=0, m=k.dark)
     k.plain(k.dark, s.frame(u, y + 0.46, out), (-0.008, 0.008), (0, 0.07), (-0.008, 0.008), iron)
     glaziers.lantern(k, s.frame(u, y, out), size=0.095, high=0.34)
+    # Its light comes from a little farther out than the flame, or the wall right beside it would be white.
+    k.told.append(("lamp", *s.at(u, y + 0.15, out + 0.32), LANTERN))
 
 
 def build(k, h, city, r):
@@ -153,6 +159,7 @@ def build(k, h, city, r):
     if h.id == "omb_f0136":
         # The lower house, with the door that is used and one that nobody opens any more.
         h.doors_here, h.bare_here = [(2.55, 4.05, -1, 2.9)], ()
+        h.fallen_here = [(4.62, 0.82, 1.15, 1.05), (3.12, 0.76, 1.35, 0.72), (-4.35, 0.70, 1.25, 1.0)]
         skin(k, h, city, "low", top, r)
         timbers(k, h, city, [(-5.0, 0.05), (-2.55, -0.10), (1.55, 0.08), (4.75, -0.06)], [(-5.15, -1.05, top - 0.22, top - 0.30), (1.1, 5.1, top - 0.26, top - 0.16)],
                 [(-4.75, top - 1.7, -2.75, top - 0.35), (4.55, street(4.5) + 1.35, 1.85, top - 0.4)], top, r)
@@ -162,6 +169,7 @@ def build(k, h, city, r):
     # The higher one is a tall bare wall, with a small roof over an old door.
     ground = street(-2.9)
     h.doors_here, h.bare_here = [(-3.75, -2.05, ground - 1, ground + 3.4)], [(0.35, 1.2, 6.2, 3.9)]
+    h.fallen_here = [(-5.0, 0.68, 1.5, 0.95), (1.9, 1.05, 1.6, 1.2), (4.75, 0.56, 1.35, 0.85), (-3.0, 0.60, 1.5, 0.8)]
     skin(k, h, city, "high", top, r)
     rail = min(street(0) + 3.28, top - 0.3)
     timbers(k, h, city, [(-6.1, 0.08), (-1.35, -0.12), (1.9, 0.10), (5.9, -0.05)], [(-6.3, 6.3, rail, rail + 0.10)], [(-1.2, rail - 1.6, 1.7, rail - 0.2), (5.7, rail - 1.9, 3.3, rail - 0.1)], top, r)

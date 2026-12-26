@@ -145,7 +145,7 @@ def on_the_map(street, word, numbers):
     """The numbers of a line of `Kit.told` with their places on the map. Until here they count from the middle
     of the street, as the meshes do."""
     x, z = street.middle
-    if word in ("fire", "light"):
+    if word in ("fire", "light", "lamp"):
         return [numbers[0] + x, numbers[1], numbers[2] + z, *numbers[3:]]
     # The foot and the top of a solid, and then its corners.
     return [*numbers[:2], *(e + (z if n % 2 else x) for n, e in enumerate(numbers[2:]))]
