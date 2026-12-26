@@ -82,7 +82,7 @@ class Hall(Room):
                 self.quad(((x, y0, 0.05), (x, y0, w), (x, y1, w), (x, y1, 0.05)), (way, 0, 0), 0.8, 0.7)
             self.quad(((u0, y1, 0.05), (u1, y1, 0.05), (u1, y1, w), (u0, y1, w)), (0, -1, 0), 0.5, 0.7)
         for e in np.arange(a + 0.5, b - 0.2, beams):
-            self.box((e, e + 0.16), (t - 0.2, t), (w, d), 0.36, skip="udbf", step=0.9)
+            self.box((e, e + 0.16), (t - 0.2, t), (w, d), 0.36, skip="ubf", step=1.3)
 
 
 class Home:
@@ -222,6 +222,23 @@ def seams(k, a, b, way, tone, r):
     """The wall of a higher house over the roof of a lower one beside it."""
 
 
+def stack(k, x, z, foot, top, size, base, pots, r):
+    """A chimney of coursed stone with a broad cap and pots of clay."""
+    f, y, n = Frame(x, z, 0), foot, 0
+    k.cut.shift = np.zeros(2)
+    while y < top - 0.45:
+        to = min(y + r.uniform(0.26, 0.40), top - 0.40)
+        w, d = size[0] / 2 + 0.018 * (n % 2), size[1] / 2 + 0.018 * (n % 2)
+        k.plain(k.cut, f, (-w, w), (y, to), (-d, d), base * r.uniform(0.78, 1.12), skip="d" if n % 2 else "du")
+        y, n = to, n + 1
+    w, d = size[0] / 2, size[1] / 2
+    k.plain(k.cut, f, (-w - 0.09, w + 0.09), (top - 0.40, top - 0.24), (-d - 0.09, d + 0.09), base * 0.95)
+    k.plain(k.cut, f, (-w - 0.02, w + 0.02), (top - 0.24, top), (-d - 0.02, d + 0.02), base * 0.8, skip="d")
+    for i in range(pots):
+        k.tint(k.tile, vec(0.95, 0.80, 0.66), 0.08)
+        k.lathe(k.tile, f.on((i - (pots - 1) / 2) * 0.38, top - 0.02, 0), [(0.15, 0), (0.12, 0.32), (0.145, 0.42), (0.10, 0.42), (0.09, 0.2)], 8)
+
+
 def lofts(k, r):
     """The row along the lane to the bridge. The first house is the corner, tall and narrow."""
     lime = lambda i, t: LIMES[i] / PLASTER * t
@@ -260,8 +277,15 @@ def lofts(k, r):
     side = lambda way, at, u, y, tone: Mason(k).wall(k.plaster, face(way, at), u, y, (), 1.8, base=tone, top=y[1], seed=5)
     side("w", -13.62, (14.0 - 1.6, 24.0), (8.3, 11.4), one.lime * 0.8)
     side("e", -18.78, (14.0 - 1.6, 20.4), (8.3, 10.9), three.lime * 0.8)
-    for x, z1, y1, home in (((-13.6, -8.0), 24.0, 11.4, one), ((-18.8, -13.6), 24.0, 9.0, two), ((-24.0, -18.8), 20.4, 10.9, three)):
+    for x, z1, home in (((-13.6, -8.0), 24.0, one), ((-18.8, -13.6), 24.0, two)):
         side("s", z1 - 0.06, x, (0.0, home.feet[0] + 0.3), home.lime * 0.72)
+    # The third is shorter than the one beside it. Its back stands on stone, and so does what one sees of the other's side.
+    wood, bare = two.wood, face("w", -18.8)
+    stone_wall(k, face("s", 20.4), (-24.0, -18.8), (-0.4, three.feet[0]), (), vec(0.88, 0.86, 0.82), 15)
+    hatch(k, face("s", 20.4), -21.6, 1.15, 1.1, 1.0, r)
+    stone_wall(k, bare, (20.4, 24.0), (-0.4, two.feet[0]), (), vec(0.88, 0.86, 0.82), 16)
+    for y in ((two.feet[0], two.feet[1]), (two.feet[1], two.eave)):
+        wood.framed(bare, (20.4, 24.0), y, [], 0.92, joined=True, mid=None, braces=[(20.65, y[0] + 1.2, 21.55, y[0] + 0.2)], base=two.oak, lime=two.lime * 0.92, seed=23)
     # A balcony under the upper hatch of the first, as wide as one man, with washing over its rail.
     s = face("n", 14.0 - 1.30)
     wood = one.wood
@@ -275,7 +299,7 @@ def lofts(k, r):
     wood.rail(out, (-13.75, -10.25), 8.50, 0.12, 0.12, oak)
     # Stacks with smoke in them, tall enough to draw over the roofs.
     for x, z, foot, top, pots in ((-9.1, 19.2, 12.3, 17.0, 2), (-22.4, 18.2, 11.4, 15.9, 1), (-15.9, 21.6, 10.6, 13.9, 1)):
-        wood.chimney(x, z, foot, top, (0.85, 0.7), STONE * 1.1, pots)
+        stack(k, x, z, foot, top, (0.85, 0.7), STONE * 1.1, pots, r)
         k.told.append(("chimney", x, top + 0.6, z))
     return one, two, three
 
@@ -294,11 +318,11 @@ def fish_hall(k, r):
     lamps = [(vec(-16.6, 0.55, 5.1), 2.6), (vec(-10.0, 0.55, 4.6), 2.2), (vec(-13.4, 1.9, 1.6), 0.55)]
     room = Hall(k, f, (a, b), top, 6.0, 0.42, lamps, r)
     counter, door = (-13.05, -8.65, 0.92, 2.70), (-18.0, -14.2, 0.0, 2.70)
-    room.shell([counter, door], open_=((1.1, 4.7, 0.92, 2.45),))
+    room.shell([counter, door], 0.7, 1.1, open_=((1.1, 4.7, 0.92, 2.45),))
     k.glow.shift = np.zeros(2)
     for x, d in ((-16.6, 5.1), (-10.0, 4.6)):
         room.box((x - 0.95, x + 0.95), (0, 0.24), (d - 0.34, d + 0.34), 0.7, skip="d", step=0.4)
-        for _ in range(26):
+        for _ in range(18):
             heat, size = r.uniform(0.6, 1.7), r.uniform(0.03, 0.07)
             k.plain(k.glow, f.frame(x + r.uniform(-0.8, 0.8), 0.24, -(d + r.uniform(-0.24, 0.24))).on(turn=r.uniform(0, 90)), (-size, size), (-0.02, size), (-size, size), (heat, 0.17 * heat * heat, 0.012 * heat), skip="d", spread=0)
         k.told.append(("fire", *f.at(x, 0.24, -d), 0.55, 0.30))
@@ -384,7 +408,7 @@ def sheds(k, r):
             wares.pole_of_fish(k, f.at(z0 + 0.05, 2.18, -d), f.at(z1 - 0.05, 2.18, -d), r, "both", 0.17, room.paint, k.hearth, look=f.out)
             room.box((z0, z1), (2.16, 2.21), (d - 0.025, d + 0.025), 0.35, skip="lrb", step=0.9)
         k.glow.shift = np.zeros(2)
-        for _ in range(16):
+        for _ in range(12):
             heat, size = r.uniform(0.5, 1.5), r.uniform(0.03, 0.06)
             k.plain(k.glow, f.frame(mid + r.uniform(-0.75, 0.75), 0.0, -1.0 + r.uniform(-0.2, 0.2)).on(turn=r.uniform(0, 90)), (-size, size), (0.0, size * 1.5), (-size, size), (heat, 0.17 * heat * heat, 0.012 * heat), skip="d", spread=0)
         k.told.append(("smoke", x[1] + 0.35, 2.7, mid, 0.9))
@@ -401,6 +425,10 @@ def sheds(k, r):
     s, w = face("s", z[1]), face("w", x[0])
     stone_wall(k, s, x, (-0.4, 0.62), [], vec(0.8, 0.78, 0.74), 12)
     stone_wall(k, w, z, (-0.4, 0.62), [], vec(0.8, 0.78, 0.74), 13)
+    # It is broader than the houses it stands behind.
+    n = face("n", z[0] + 0.02)
+    stone_wall(k, n, (x[0], -18.8), (-0.4, 0.62), [], vec(0.8, 0.78, 0.74), 14)
+    wood.boards(n, (x[0], -18.8), (0.62, eave + 0.35), (), oak * 0.95)
     door = (-12.4, -10.6, 0.62, 2.75)
     loft = (-14.45, -12.95, 4.95, 6.55)
     wood.boards(s, x, (0.62, eave), [door], oak * 1.05)
@@ -442,7 +470,7 @@ def gate(k, r, deep=8.4):
     g = s.frame(0, 0, 0)
     lamps = [(vec(-1.7, 2.7, 3.9), 5.0), (vec(2.3, 3.6, 6.6), 4.2), (vec(1.6, 2.2, 1.7), 1.6)]
     room = Hall(k, s, (-4.1, 4.1), 5.0, deep, 0.5, lamps, r)
-    room.shell([(-half, half, 0.0, high)], 0.75, 1.15)
+    room.shell([(-half, half, 0.0, high)], 0.85, 1.25)
     # A gallery across the back, with a rail and a ladder to it.
     room.box((-4.1, 4.1), (2.72, 2.90), (6.0, deep), 0.5, skip="lrb", step=0.7)
     for x in np.arange(-3.9, 4.1, 0.42):
@@ -530,11 +558,9 @@ def gate(k, r, deep=8.4):
 
 def bundle_in_net(k, f, r):
     """What is hoisted: sacks in a net, drawn together in a ring."""
-    from bridge import bale
-
     for x, y, z in ((-0.22, 0.05, 0.05), (0.26, 0.02, -0.10), (0.02, 0.48, 0.0)):
-        bale(k, f.on(x, y, z, turn=r.uniform(-30, 30)), (0.62, 0.52, 0.56), SACKING * r.uniform(0.55, 0.85), hang=False)
-    n, rows = 10, 5
+        wares.sack(k, f.on(x, y, z, turn=r.uniform(-30, 30)), (0.62, 0.52, 0.56), SACKING * r.uniform(0.55, 0.85), r)
+    n, rows = 9, 4
     fat = lambda t: 0.10 + 0.62 * sin(pi * min(1.0, 0.10 + 0.80 * t)) ** 0.7 if t < 0.72 else 0.62 * (1 - t) / 0.28 * 0.92 + 0.03
     at = lambda i, t: f.at(fat(t) * cos(2 * pi * i / n), -0.10 + 1.62 * t, fat(t) * sin(2 * pi * i / n) * 0.9)
     for j in range(rows + 1):

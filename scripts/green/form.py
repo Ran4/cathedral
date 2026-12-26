@@ -29,6 +29,9 @@ OUT = [
     # The bench by the steps of the fish hall, and the roof of boards where wares are sold. Whoever sells there
     # stands before them, on the side of the Cut.
     (-5.0, 9.6, 82, "herbs"), (-5.0, 11.0, 0, "basket small"), (-5.6, 8.1, 14, "crate"), (-5.2, 7.35, 0, "basket"), (-6.0, 7.0, 0, "basket small"), (-7.3, 6.7, -8, "crates"), (-6.4, 6.2, 0, "net"),
+    # Close to whoever stands there: more boards, nets to mend, rope and what is not yet sold.
+    (-6.95, 10.2, 80, "slab herring"), (-7.0, 8.7, 0, "basket"), (-7.75, 8.35, 0, "basket small"), (-5.9, 11.7, 0, "casks"), (-7.6, 12.0, 0, "basket"),
+    (-5.75, 5.35, 25, "nets"), (-6.75, 5.2, 0, "coil"), (-8.3, 7.3, 0, "basket"), (-8.6, 8.3, 14, "crate"),
     (-8.2, 3.0, 90, "booth"), (-9.3, 4.0, 96, "slab herring"), (-9.3, 1.7, 85, "slab split"), (-9.6, 5.7, 0, "basket"), (-8.7, 5.6, 0, "basket"), (-10.4, 2.9, 90, "crates"), (-10.3, 0.6, 0, "cask open"), (-8.0, 5.4, 0, "basket small"), (-10.6, 5.2, 12, "crate"),
     # The ground between the stalls.
     (6.7, 7.4, 4, "crates"), (6.6, 5.9, -10, "basket"), (7.3, 6.4, 0, "basket small"), (6.3, 4.6, 0, "net"), (6.2, 1.2, 88, "slab herring"), (6.3, -0.8, 0, "basket"),
@@ -45,7 +48,7 @@ RACKS = [(9.5, -3.4, -19.5), (26.5, -15.7, -8.9)]
 # And more of them, where the smoke drifts over the Cut.
 MORE = [(8.2, 29.6, 84), (11.6, 30.4, 88)]
 # A short one before the counter of the hall, where the light falls on it.
-SHORT = (-9.9, 11.2, 8)
+SHORT = (-10.3, 10.4, 8)
 
 
 def put(k, f, what, r):
@@ -67,10 +70,17 @@ def put(k, f, what, r):
             wares.cask(k, f.on(0.66, 0, 0.12), r)
             small(0.66, 0.12, 0.27, 0.8)
     elif name in ("crate", "crates"):
-        wares.crate(k, f, (0.95, 0.34, 0.60), r, "fish")
+        # Nobody sees what is in the lower of two.
+        wares.crate(k, f, (0.95, 0.34, 0.60), r, "fish" if name == "crate" else "")
         if name == "crates":
             wares.crate(k, f.on(0.06, 0.36, 0.02, turn=r.uniform(-9, 9)), (0.85, 0.34, 0.55), r, "fish" if how != "low" else "lid")
         k.solid(f, (-0.5, 0.5), (-0.32, 0.32), (-0.3, 0.75))
+    elif name == "nets":
+        wares.nets(k, f, r)
+        k.solid(f, (-0.55, 0.55), (-0.4, 0.4), (-0.3, 0.4))
+    elif name == "coil":
+        wares.coil(k, f, r)
+        small(0, 0, 0.3, 0.22)
     elif name == "wagon":
         wares.wagon(k, f, r)
     elif name == "handcart":
@@ -101,16 +111,17 @@ def build():
     # The rack of the plan before the corner of the lofts: under a roof of boards, close by the Cut.
     wares.rack(k, Frame(-5.55, 19.4, 90), r, half=2.35, high=3.0)
     for x, z, turn in RACKS:
-        wares.rack(k, Frame(x, z, turn), r, cover=False)
+        wares.rack(k, Frame(x, z, turn), r, cover=False, close=0.19)
     for n, (x, z, turn) in enumerate(MORE):
-        wares.rack(k, Frame(x, z, turn), r, cover=n == 0)
+        wares.rack(k, Frame(x, z, turn), r, cover=n == 0, close=0.19)
     x, z, turn = SHORT
     wares.rack(k, Frame(x, z, turn), r, half=1.15, high=2.6, cover=False)
     # Those that hang along the counter of the hall, over everybody's heads.
-    for z, y in ((13.05, 3.22), (12.15, 3.02)):
+    # The outermost hang before the roof, in the light of the morning.
+    for z, y in ((12.75, 3.16), (11.72, 2.98)):
         wares.pole_of_fish(k, np.array((-13.5, y, z)), np.array((-8.1, y, z)), r, "both", 0.13)
     for x in (-13.5, -10.8, -8.1):
-        k.beam(np.array((x, 3.28, 14.0)), np.array((x, 3.08, 12.55)), 0.09, 0.10, houses.OAK * 0.3, chip=0)
+        k.beam(np.array((x, 3.36, 14.0)), np.array((x, 3.00, 11.62)), 0.09, 0.10, houses.OAK * 0.3, chip=0)
     wares.planks(k, Frame(-10.8, 14.0, 180), (-2.95, 2.95), (0.02, 3.95), (1.95, 3.36), r)
     for x, z, turn, what in OUT:
         put(k, Frame(x, z, turn), what, r)

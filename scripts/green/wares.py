@@ -23,14 +23,25 @@ def colour(albedo):
     return np.minimum(np.asarray(albedo, float) / far.DARK, far.BRIGHT)
 
 
-def split(k, f, long, wide, tone, m=None, paint=None, look=None):
+def split(k, f, long, wide, tone, m=None, paint=None, look=None, eel=False):
     """A fish split down its belly and spread flat, or an eel, hung by the tail from the top of its frame.
     It has a crease down its middle. `paint` gives the colour of a corner where no light of the game comes, and
     with `look` it has only the side that looks that way."""
     m = m or k.dark
     m.shift, m.brush = np.zeros(2), vec(1, 1, 1)
-    shape = ((0.0, 0.18), (0.12, 0.72), (0.74, 1.0), (1.0, 0.40))
+    shape = ((0.0, 0.18), (0.24, 0.92), (1.0, 0.62))
     curl, dirt = k.r.uniform(-0.05, 0.05), k.r.uniform(0.55, 1.0)
+    if eel and look is None:
+        # Round, with three sides, and its head hangs down in a point.
+        ways = [f.way(cos(a), 0, sin(a)) for a in (pi / 2, pi * 7 / 6, pi * 11 / 6)]
+        ring = lambda t, fat: [f.at(curl * t * t, -long * t, 0) + n * wide * 0.5 * fat for n in ways]
+        rings = [(ring(0.0, 0.45), 0.8), (ring(0.62, 1.0), 1.15), (ring(1.0, 0.0), 0.7)]
+        for (p, a), (q, b) in zip(rings, rings[1:]):
+            for i in range(3):
+                j = (i + 1) % 3
+                corners = [(p[i], i, a), (p[j], j, a), (q[j], j, b)] + ([(q[i], i, b)] if b > 0.7 else [])
+                m.face([c for c, _, _ in corners], ways[i] + ways[j], [(0, 0)] * len(corners), [ways[e] for _, e, _ in corners], [colour(tone * t * (1.0 if e else 0.8)) for _, e, t in corners])
+        return
     at = lambda t, side: f.at(side * wide / 2 * np.interp(t, *zip(*shape)) + curl * t * t, -long * t, (0.030 if side else -0.012) * (1 - abs(t - 0.5)))
     colours = lambda t, side: tone * (0.55 if side else 1.20) * (1.0 - (1 - dirt) * abs(2 * t - 0.9))
     for (t0, _), (t1, _) in zip(shape, shape[1:]):
@@ -58,7 +69,7 @@ def pole_of_fish(k, a, b, r, kind="fish", step=0.15, paint=None, m=None, long=(0
         f.x = unit(way * cos(turn) + np.cross(way, UP) * sin(turn))
         f.z = np.cross(f.x, UP)
         if kind == "eel" or kind == "both" and r.random() < 0.42:
-            split(k, f, r.uniform(0.60, 0.95), r.uniform(0.045, 0.062), EEL[int(r.integers(3))] * r.uniform(0.7, 1.3), m, paint, look)
+            split(k, f, r.uniform(0.60, 0.95), r.uniform(0.045, 0.062), EEL[int(r.integers(3))] * r.uniform(0.7, 1.3), m, paint, look, eel=True)
             x += step * r.uniform(0.55, 0.85)
         else:
             split(k, f, r.uniform(*long), r.uniform(0.10, 0.155), SMOKED[int(r.integers(5))] * r.uniform(0.65, 1.2), m, paint, look)
@@ -68,7 +79,7 @@ def pole_of_fish(k, a, b, r, kind="fish", step=0.15, paint=None, m=None, long=(0
 def embers(k, f, half, r, stones=True):
     """A long low fire of alder that smokes and hardly burns, between stones."""
     if stones:
-        n = max(3, round(half[0] / 0.17))
+        n = max(3, round(half[0] / 0.24))
         for side in (-1, 1):
             for i in range(n):
                 x = -half[0] + 2 * half[0] * (i + 0.5) / n
@@ -79,7 +90,7 @@ def embers(k, f, half, r, stones=True):
             k.plain(k.cut, f, sorted((side * half[0], side * (half[0] + 0.16))), (-0.05, 0.16), (-half[1] - 0.05, half[1] + 0.05), vec(0.42, 0.37, 0.31) * 0.8, skip="d")
     k.dark.brush, k.dark.shift = colour((0.020, 0.018, 0.017)), np.zeros(2)
     k.dark.quad(f.at(-half[0], 0.055, -half[1]), f.at(half[0], 0.055, -half[1]), f.at(half[0], 0.055, half[1]), f.at(-half[0], 0.055, half[1]), normal=f.y)
-    for _ in range(int(half[0] * 9)):
+    for _ in range(int(half[0] * 7)):
         heat, size = r.uniform(0.25, 1.1), r.uniform(0.03, 0.065)
         g = f.on(r.uniform(-0.88, 0.88) * half[0], 0.06, r.uniform(-0.7, 0.7) * half[1], turn=r.uniform(0, 90), pitch=r.uniform(-20, 20))
         k.plain(k.glow, g, (-size, size), (-0.02, size * 0.7), (-size, size), (heat, 0.17 * heat * heat, 0.012 * heat), skip="d", spread=0)
@@ -89,7 +100,7 @@ def embers(k, f, half, r, stones=True):
         k.pole(g.at(-0.24, 0, 0), g.at(0.24, 0.03, 0), 0.036, OLD * 0.13, n=5, thin=0.9)
 
 
-def rack(k, f, r, half=1.95, high=2.75, cover=True, kind="both", rows=2, smoke=0.9):
+def rack(k, f, r, half=1.95, high=2.75, cover=True, kind="both", rows=2, smoke=0.9, close=0.15):
     """A rack where fish hang in the smoke: posts and rails of alder, black from years of it, with poles of
     fish at two heights and a low fire under them. With `cover` it has a roof of boards."""
     tone, deep = OLD * 0.17, 0.62
@@ -100,10 +111,10 @@ def rack(k, f, r, half=1.95, high=2.75, cover=True, kind="both", rows=2, smoke=0
             k.beam(f.at(x, y, -deep - 0.08), f.at(x, y, deep + 0.08), 0.07, 0.09, tone * 1.2, chip=0)
         k.beam(f.at(x, 0.35, -deep), f.at(x, 1.30, deep), 0.06, 0.08, tone, chip=0, ends=False)
     for z in np.linspace(-deep * 0.72, deep * 0.72, rows):
-        pole_of_fish(k, f.at(-half - 0.10, 2.20, z), f.at(half + 0.10, 2.20, z), r, kind)
+        pole_of_fish(k, f.at(-half - 0.10, 2.20, z), f.at(half + 0.10, 2.20, z), r, kind, close)
     for z in (0.0,):
         if smoke:
-            pole_of_fish(k, f.at(-half - 0.06, 1.44, z), f.at(half + 0.06, 1.44, z), r, "eel" if kind == "both" else kind, step=0.17, long=(0.42, 0.56))
+            pole_of_fish(k, f.at(-half - 0.06, 1.44, z), f.at(half + 0.06, 1.44, z), r, "eel" if kind == "both" else kind, step=close + 0.02, long=(0.42, 0.56))
     if cover:
         planks(k, f, (-half - 0.35, half + 0.35), (-deep - 0.42, high + 0.12), (deep + 0.55, high - 0.42), r)
     embers(k, f, (half * 0.72, 0.26), r)
@@ -146,7 +157,7 @@ def herring(k, p, way, long, r, tone=1.0):
     side = np.cross(UP, way)
     m = k.dark
     m.shift, m.brush = np.zeros(2), vec(1, 1, 1)
-    rings = ((0.0, 0.12), (0.26, 1.0), (0.66, 0.78), (0.92, 0.14))
+    rings = ((0.0, 0.14), (0.38, 1.0), (0.92, 0.14))
     turn = (0.0, pi / 2, pi)
     at = lambda t, fat, a: p + way * long * (t - 0.5) + side * long * 0.115 * fat * cos(a) + UP * (long * 0.050 * (1 + fat * sin(a)))
     shade = lambda a: (SILVER * 1.1 if cos(a) < -0.2 else SILVER * 0.75 if cos(a) < 0.55 else BACK) * tone
@@ -191,7 +202,7 @@ def slab(k, f, r, half=1.05, deep=0.42, high=0.84, what="herring"):
 
 def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
     """A round basket of withies, with a rim."""
-    n, rows = 12, 5
+    n, rows = 10, 4
     m = k.oak
     for i in range(rows):
         a, b = i / rows, (i + 1) / rows
@@ -199,11 +210,11 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
         out = 0.012 if i % 2 else 0.0
         k.lathe(m, f, [(wide * (0.74 + 0.24 * a) + out, high * a), (wide * (0.74 + 0.24 * b) + out, high * b)], n)
     k.tint(m, WITHY * 0.42, 0.08)
-    k.lathe(m, f, [(wide * 0.99, high - 0.015), (wide * 1.05, high + 0.015), (wide * 0.98, high + 0.035), (wide * 0.90, high)], n)
+    k.lathe(m, f, [(wide * 0.99, high - 0.015), (wide * 1.05, high + 0.022), (wide * 0.90, high)], n)
     k.dark.brush, k.dark.shift = colour((0.030, 0.026, 0.022)), np.zeros(2)
-    k.lathe(k.dark, f, [(wide * 0.93, high * 0.98), (wide * 0.86, high * 0.72), (0.0, high * 0.74)], n)
+    k.lathe(k.dark, f, [(wide * 0.93, high * 0.92), (0.0, high * 0.74)], n)
     if full == "fish":
-        for i in range(int(wide * 27)):
+        for i in range(int(wide * 24)):
             a, t = r.uniform(0, 2 * pi), wide * 0.62 * r.random() ** 0.6
             herring(k, f.at(t * cos(a), high * 0.80 + (wide * 0.65 - t) * 0.35, t * sin(a)), f.way(cos(a * 3 + i), 0, sin(a * 3 + i)), r.uniform(0.26, 0.34), r, r.uniform(0.7, 1.05))
     elif full == "roots":
@@ -243,13 +254,13 @@ def crate(k, f, size, r, full="fish"):
 def cask(k, f, r, wide=0.30, high=0.78, lid=True):
     k.tint(k.oak, OLD * r.uniform(0.22, 0.34), 0.1)
     rings = [(wide * 0.82, 0.0), (wide * 0.97, high * 0.3), (wide, high * 0.5), (wide * 0.97, high * 0.7), (wide * 0.84, high), (wide * 0.76, high)]
-    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=10)
+    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=9)
     if not lid:
         k.dark.brush, k.dark.shift = colour((0.055, 0.060, 0.058)), np.zeros(2)
-        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=10)
-    for y, a in ((0.10, 0.88), (0.30, 0.985), (0.70, 0.985), (0.90, 0.88)):
+        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=9)
+    for y, a in ((0.12, 0.885), (0.34, 0.99), (0.80, 0.94)):
         k.dark.brush = colour(IRON)
-        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=10)
+        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=9)
 
 
 def wheel(k, f, big, tone, n=14, spokes=8):
@@ -268,7 +279,7 @@ def wagon(k, f, r):
     tone = OLD * 0.25
     for x, big in ((-1.15, 0.52), (1.15, 0.44)):
         for z in (-0.86, 0.86):
-            wheel(k, f.on(x, big, z), big, tone)
+            wheel(k, f.on(x, big, z), big, tone, 12, 7)
         k.beam(f.at(x, big, -0.92), f.at(x, big, 0.92), 0.10, 0.10, tone, chip=0)
         k.beam(f.at(x, 0.72, -0.6), f.at(x, 0.72, 0.6), 0.16, 0.16, tone * 0.9, chip=0)
     for z in (-0.5, 0.5):
@@ -284,7 +295,7 @@ def wagon(k, f, r):
     for x in (-1.72, 1.72):
         k.plain(k.oak, f, (x - 0.02, x + 0.02), (0.92, 1.45), (-0.70, 0.70), tone, spread=0.2)
     y = 0.95
-    for i, (x, z, w, h, d) in enumerate(((-1.12, -0.33, 1.0, 0.55, 0.62), (-0.05, -0.33, 1.0, 0.55, 0.62), (1.05, -0.33, 1.0, 0.55, 0.62), (-1.12, 0.35, 1.0, 0.55, 0.62), (-0.05, 0.35, 1.0, 0.55, 0.62), (1.05, 0.35, 1.0, 0.55, 0.62))):
+    for i, (x, z, w, h, d) in enumerate(((-1.12, 0.0, 1.0, 0.55, 1.28), (-0.05, 0.02, 1.0, 0.52, 1.26), (1.05, 0.0, 1.0, 0.56, 1.28))):
         crate(k, f.on(x, y, z, turn=r.uniform(-3, 3)), (w, h, d), r, "lid")
     for x, z, what in ((-1.1, 0.0, "crate"), (0.0, 0.05, "net"), (0.95, -0.25, "basket"), (1.0, 0.36, "basket")):
         g = f.on(x, y + 0.58, z, turn=r.uniform(-14, 14))
@@ -330,14 +341,14 @@ def net(k, a, b, r, drop=1.3, n=9, rows=5):
 
 def bow_net(k, f, r, long=1.25, wide=0.24):
     """An eel trap of withies: a long bottle with hoops."""
-    for t in np.linspace(0, 1, 5):
+    for t in np.linspace(0, 1, 4):
         k.tint(k.oak, WITHY * 0.36, 0.1)
         s = wide * (0.35 + 0.65 * sin(pi * (0.12 + 0.62 * t)))
-        ring = [f.at(s * cos(2 * pi * i / 8), s + s * sin(2 * pi * i / 8), long * (t - 0.5)) for i in range(9)]
+        ring = [f.at(s * cos(2 * pi * i / 7), s + s * sin(2 * pi * i / 7), long * (t - 0.5)) for i in range(8)]
         for a, b in zip(ring, ring[1:]):
             k.pole(a, b, 0.012, WITHY * 0.34, n=3, ends=False, thin=1.0)
-    for i in range(10):
-        a = 2 * pi * i / 10
+    for i in range(7):
+        a = 2 * pi * i / 7
         p = [f.at(wide * (0.35 + 0.65 * sin(pi * (0.12 + 0.62 * t))) * cos(a), wide * (0.35 + 0.65 * sin(pi * (0.12 + 0.62 * t))) * (1 + sin(a)), long * (t - 0.5)) for t in (0, 0.33, 0.66, 1)]
         for q, s in zip(p, p[1:]):
             k.pole(q, s, 0.008, WITHY * 0.36, n=3, ends=False, thin=1.0)
@@ -375,12 +386,54 @@ def herbs(k, f, r, half=0.95):
         k.lathe(k.dark, f.on(x, 0.81, -0.2), [(0.055, 0), (0.085, 0.08), (0.06, 0.17), (0.07, 0.19), (0.0, 0.20)], 8)
 
 
+def sack(k, f, size, base, r, n=12, m=5):
+    """A bale of sacking, drawn in by the cord round its middle."""
+    (w, h, d), grid = size, {}
+    k.tint(k.sack, base, 0.08)
+    lumps = r.uniform(-1, 1, (m + 1, n)) * 0.045
+    for i in range(m + 1):
+        t = i / m
+        fat = sin(pi * min(max(t, 0.02), 0.98)) ** 0.36 * (0.93 if i in (2, 3) else 1.0)
+        for j in range(n):
+            a = 2 * pi * j / n
+            c, s = cos(a), sin(a)
+            out = max(abs(c), abs(s)) ** -0.66 * fat * (1 + lumps[i, j])
+            grid[i, j] = f.at(w / 2 * c * out, h * (0.5 - 0.5 * cos(pi * t)), d / 2 * s * out)
+    mid = f.at(0, h / 2, 0)
+    for i in range(m):
+        for j in range(n):
+            at = [(i, j), (i, (j + 1) % n), (i + 1, (j + 1) % n), (i + 1, j)]
+            q = [grid[e] for e in at]
+            long = [(0.24 * (j + e), -0.17 * (i + g)) for e, g in ((0, 0), (1, 0), (1, 1), (0, 1))]
+            k.sack.face(q, sum(q) / 4 - mid, long, [p - mid for p in q], [0.62 + 0.38 * min(1.0, e / 2) - (0.16 if e in (2, 3) else 0.0) for e, _ in at])
+
+
 def freight(k, f, r):
     """Goods that wait for a cart: bales and crates under a cloth that somebody has drawn half over them."""
-    from square import SACKING, bundle
+    from square import SACKING
 
     for x, z, h, w, d in ((-1.05, 0.0, 0.62, 1.0, 0.85), (0.05, 0.05, 0.62, 1.05, 0.85), (1.15, -0.05, 0.55, 1.0, 0.8), (-0.45, 0.02, 0.58, 1.0, 0.8)):
         y = 0.62 if x == -0.45 else 0.0
-        bundle(k, f.on(x, y, z, turn=r.uniform(-6, 6)), (w, h, d), SACKING * r.uniform(0.5, 0.85), int(r.integers(900)), n=5, soft=0.12)
+        sack(k, f.on(x, y, z, turn=r.uniform(-6, 6)), (w, h, d), SACKING * r.uniform(0.5, 0.85), r)
     crate(k, f.on(1.1, 0.55, 0.0, turn=8), (0.9, 0.42, 0.62), r, "lid")
     k.solid(f, (-1.6, 1.7), (-0.5, 0.5), (-0.3, 1.2))
+
+
+def coil(k, f, r, big=0.34, turns=4):
+    """Rope laid up in a round, one turn on the other."""
+    k.rope_batch.shift = np.zeros(2)
+    for i in range(turns):
+        k.tint(k.rope_batch, vec(0.30, 0.22, 0.145) * r.uniform(0.75, 1.15), 0.05)
+        out, y = big * (1 - 0.05 * i) + r.uniform(-0.015, 0.015), 0.055 * i
+        k.lathe(k.rope_batch, f.on(r.uniform(-0.02, 0.02), y, r.uniform(-0.02, 0.02)), [(out, 0.0), (out + 0.028, 0.03), (out, 0.06), (out - 0.05, 0.055)], 12)
+
+
+def nets(k, f, r, size=(0.75, 0.55), high=0.45):
+    """Nets thrown in a heap to be mended, with the corks of their lines on top."""
+    k.heap(k.dark, f, size, high, colour((0.085, 0.064, 0.038)), n=12, rings=4, rough=0.45, seed=int(r.integers(99)))
+    k.dark.brush = colour((0.20, 0.135, 0.075))
+    for i in range(9):
+        a = 0.7 * i + r.uniform(-0.2, 0.2)
+        t = 0.35 + 0.05 * i
+        g = f.on(size[0] * t * cos(a), high * (1 - t * t) * 0.92, size[1] * t * sin(a), turn=r.uniform(0, 90))
+        k.plain(k.dark, g, (-0.045, 0.045), (-0.02, 0.035), (-0.03, 0.03), colour((0.20, 0.135, 0.075)), skip="d")
