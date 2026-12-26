@@ -117,8 +117,7 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
             wrong += usize::from(turned && !["flame", "glow"].contains(&bare));
             count += 1;
         }
-        // A bundle of nets is so rough that a few of its corners look the other way.
-        assert!(wrong <= 5, "{name}: {wrong} faces look away");
+        assert_eq!(wrong, 0, "{name}: so many faces look away");
     }
     println!("GREEN {count} triangles, {} solids", solids.len());
     assert!((40_000..=60_000).contains(&count), "{count}");
