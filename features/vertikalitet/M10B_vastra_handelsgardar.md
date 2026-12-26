@@ -13,10 +13,11 @@ Räknat på alla vägar som 519 personer går en vanlig dag, på näten i 48. Pa
 | Gata | Klättrande | Platt |
 |---|---:|---:|
 | **`west_approach`, från porten till Vaxporten** | **33** | **omkring 190** |
-| `wick_north` | 10 | 2–7 |
-| `west_residential_1` och `_2` | 2–7 | 2–7 |
+| `wick_north` | 10 | 13 |
+| `west_residential_1` | 7 | 27 |
+| `west_residential_2` | 2 | 14 |
 
-De tre andra gatorna är de som den gamla beställningen nämner. De är nästan tomma i båda städerna och kan få vanliga fronter senare.
+De tre andra gatorna är de som den gamla beställningen nämner. Där går få i båda städerna, och de kan få vanliga fronter senare.
 
 Loren (`00_city_plan.md`, `03_new_places_and_infrastructure.md`) säger att packdjuren räknas i en kil innanför porten, och att billiga rum, foder,
 seldon, mäklare och matstånd trängs vid första kröken.
@@ -27,13 +28,13 @@ seldon, mäklare och matstånd trängs vid första kröken.
 |---|---|---|
 | `omb_f0230`, värdshus | ingen bor där | **En loftgång** utanför kamrarna, bred och på stolpar mot porten, smal på knän runt hörnet. Ölkvast på stång, filtar på räcket, lykta över dörren |
 | `omb_f0231` | Ede Fenn, ljusdopperska och änka | **Taket går ner över väggen,** och under det hänger ljus i rader. Tre ställ med dagens ljus, och karet |
-| `omb_f0336` | Jos Skep, mjölnare | **En kvarnvinge** på bock ute på gården, med ny duk i halva, och två kvarnstenar. Vingen har samma form som stubbkvarnens |
+| `omb_f0336` | Jos Skep, mjölnare | **En kvarnvinge** på bock ute på gården, med duken på bara en del, och två kvarnstenar. Vingen har samma form som stubbkvarnens |
 | `omb_f0057` | Osanne Vell, ljushandlare | **Ett burspråk med egen gavel** mot porten, och en lykta under nocken. Det är den första lyktan man ser på vägen in |
 | `omb_i0245`, handel | ingen bor där | Uppköparnas gård: en bal i lyftbommen, ullen på en brygga av plank, en stolpe med ringar och en höhäck. Lykta över ullen |
 | `omb_f0058`, verkstad | ingen bor där | Vanlig front med ett fat i bommen. Den lovar inget yrke |
 
 * **Vaxporten** (X −22,7 till −12,3; Z 278 till 284,5) hör till Wickmarket och är orörd.
-* **Osanne:** loren har mer om hen. Inget av det syns i huset.
+* **Osanne Vell** är inte Osanne Sedge vid pantdisken, som med flit inte visar något (M5A). Loren har mer om Vell, och inget av det syns i huset.
 
 ## Så är det gjort
 
@@ -41,8 +42,8 @@ seldon, mäklare och matstånd trängs vid första kröken.
 * **Inga nya materialsorter, inga högre hus, inga nya personer.** Spak: `CATHEDRAL_NO_FRONTS=west_approach`.
 * **Trianglar:** 26 406 nära i vardera staden, och 432 på håll. Gränsen är 60 000. På håll finns en enkel form bara för de vanliga fronterna. Loftgången, Edes
   tak, vingen och ullen behöver en före spelkoden.
-* **Fyra lyktor.** De ska brinna bara på kvällen, med `wickmarket::lantern` som på Maren's Green (930). Gatornas ord `light` lyser också på dagen, så det
-  behövs ett nytt ord i `src/city/fronts.rs`.
+* **Fyra lyktor,** en rad var i Tallys `scripts/tally/lanterns.py` (938). De tänds i skymningen och släcks klockan 21 med gatornas. Bild föreslår att krogar
+  lyser hela natten (940), och i så fall gäller det värdshusets.
 
 ## Vad som är fryst, och vad som är nytt på marken
 
