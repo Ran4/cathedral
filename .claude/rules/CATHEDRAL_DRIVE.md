@@ -640,6 +640,8 @@ trodden to earth before the gates of the Cut),
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
 `CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
 whoever walks into them. The line `[tanners]` in the log says that it took),
+`CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
+what they cost. Their solids stay, and so does the hole in the wall of the warehouse),
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
 city tells only what it needs of its corners, so that the renderer has more sets to prepare. With
 `CATHEDRAL_PERF` a line `[sets]` in the log says every fifth second how many there are),

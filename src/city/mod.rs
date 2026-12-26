@@ -29,6 +29,7 @@ pub(crate) mod gate_fires;
 mod gates;
 pub(crate) mod gator;
 pub(crate) mod gaunt;
+pub(crate) mod green;
 pub(crate) mod home_doors;
 pub(crate) mod hungry_ox;
 mod ilvane;
@@ -157,6 +158,9 @@ impl Plugin for CityPlugin {
                     ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
                     alder::stand,
                     tanners::stand,
+                    green::stand,
+                    maren::dig,
+                    fronts::set_down,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -636,6 +640,7 @@ fn build_city(
         );
     }
     chimney_anchors.extend(wickmarket::chimneys(trial));
+    chimney_anchors.extend(green::smokes(trial));
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
         &mut meshes,
@@ -769,6 +774,15 @@ fn build_city(
         &city_materials,
         &bridge,
         &plan,
+        trial,
+    );
+    green::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &city_materials,
+        &bridge,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
@@ -1339,15 +1353,10 @@ fn build_ground_context(
     trial: Option<&terrain_trial::View>,
 ) {
     let mut ground = MeshData::default();
-    add_surface_quad(
-        &mut ground,
-        GROUND_MIN_X,
-        GROUND_MAX_X,
-        GROUND_MIN_Z,
-        GROUND_MAX_Z,
-        -0.035,
-        9.0,
-    );
+    let sheet = [GROUND_MIN_X, GROUND_MAX_X, GROUND_MIN_Z, GROUND_MAX_Z];
+    for [x0, x1, z0, z1] in maren::round_the_grave(sheet) {
+        add_surface_quad(&mut ground, x0, x1, z0, z1, -0.035, 9.0);
+    }
     let west = GROUND_MIN_X;
     if let Some(view) = trial {
         view.trim_soil(&mut ground);
@@ -1613,6 +1622,7 @@ fn build_buildings(
         fronts::wall_up(building, &mut openings, trial);
         alder::wall_up(building, &mut openings);
         tanners::wall_up(building, &mut openings);
+        green::wall_up(building, &mut openings, trial);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs. The Eel Bridge
         // is `alder`'s own.
         let is_eel = building.id == alder::BRIDGE;
@@ -1629,7 +1639,8 @@ fn build_buildings(
         }
         let cut = gaunt::cut(building, &openings)
             .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()))
-            .or_else(|| fronts::cut(building, &openings, trial));
+            .or_else(|| fronts::cut(building, &openings, trial))
+            .or_else(|| green::cut(building, &openings, trial));
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
@@ -1672,6 +1683,8 @@ fn build_buildings(
             None if is_sluice || is_tally || is_tower || is_hall => building.polygon.clone(),
             None => {
                 let openings = cut.as_ref().unwrap_or(&openings);
+                let mut gates = fronts::gates(building, trial);
+                gates.extend(green::gate(building, trial));
                 add_building_walls(
                     &mut walls,
                     &mut timber_frames,
@@ -1684,7 +1697,7 @@ fn build_buildings(
                     // Behind the storeys of a front there is no wall to draw.
                     &fronts::open(building, openings),
                     &fronts::stops(building, openings, trial),
-                    &fronts::gates(building, trial),
+                    &gates,
                 );
                 building.polygon.clone()
             }
@@ -1846,6 +1859,7 @@ fn build_buildings(
             if !gaunt::add_solids(collision_world, building, [bottom, top], rise)
                 && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
                 && !fronts::add_solids(collision_world, building, [bottom, top], trial)
+                && !green::add_solids(collision_world, building, [bottom, top], trial)
             {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
@@ -3872,7 +3886,8 @@ fn build_fixtures(
     trial: Option<&terrain_trial::View>,
 ) {
     for fixture in fixtures {
-        if fixture.kind == "statue" || tally::STANDS.contains(&fixture.id.as_str()) {
+        let mut elsewhere = tally::STANDS.iter().chain(&green::RACKS);
+        if fixture.kind == "statue" || elsewhere.any(|id| *id == fixture.id) {
             continue;
         }
         let position = Vec3::new(fixture.position[0], 0.0, fixture.position[1]);

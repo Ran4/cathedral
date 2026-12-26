@@ -377,6 +377,7 @@ till. Fyra saker går med. Vem som går in i de rum som redan är öppna står i
 * **Maren's Green:** fiskhallen, rökerierna, magasinets port och det som står ute på torget (`vertikalitet/M9A_eel_green_maren.md`). Till dess
   går den som ska fram till någon rakt igenom dem. Hunden Pip har fått 14 m koppel och når inte husen (`vertical/t3c-pip`), men 38 av de 65 lösa
   sakerna står innanför det. När nätet känner dem går Pip runt. Provet där Pip följer den som bär sill går då genom ett fiskbord och får en annan väg.
+* **Graven på kyrkogården och städet på Cinder Row,** se "Graven och städet" nedan.
 * **Skinners' Court** (`vertikalitet/M7B_skinners_malt.md`).
 * **Tanners' Slip** (`vertikalitet/M6B_tanners_alder.md`), när platsen är inne: tretton nya byggnader på fältet, som inte finns i planen. Till dess går
   den som ska fram till någon rakt igenom dem. **Hindren** ställs efter `build_city` och ska då med i exporten. **Dörrar och poster:** inga nya
@@ -384,6 +385,48 @@ till. Fyra saker går med. Vem som går in i de rum som redan är öppna står i
   det öppna arbetsrummet och vid karen i skjulet, som båda går att gå in i.
 
 Själva bakningen tar omkring en minut per stad och 1,2 GB minne, på en tråd.
+
+## En andra bakning
+
+Beslut av orkestratorn 2026-12-26: det som byggs till 49 väntar på en bakning till, tillsammans med Skinners' Court. Samma ordning som ovan. Här står vad som
+ska med i den och vad som då ändras i koden.
+
+### Maren's Green (maren)
+
+Skrivet 2026-12-26. Byggs till 49 (`vertikalitet/M9A_eel_green_maren.md`). Mått i planen (X; Z), samma i båda städerna.
+
+| Hinder | Var | I dag |
+|---|---|---|
+| Fiskhallen med lofterna | X −238 till −222, Z −241 till −231. Tredje loftet slutar vid Z −234,6 | bar mark, gångbar i nätet |
+| Rökerierna | X −233,4 till −222, Z −231 till −221 | bar mark, gångbar |
+| Sju rökställ, ett brädtak och 60 bord, korgar, lårar och tunnor | hela torget, i `assets/places/green.bin` | bara tre stolprader ur planen, utan kropp |
+| Magasinets rum bakom porten | `named_moorings_3`, 19,9–28,1 m längs östra väggen, 8,4 m in | helt hus |
+
+**Inget av det står i en väg, på en ståplats eller där någon säljer** (räknat på båda näten, provet `everybody_walks_and_stands_where_they_did`).
+Den som lämnar vägen, till exempel för att gå fram till spelaren, kan däremot gå rakt genom husen tills nätet vet om dem. Hunden Pip får 14 m koppel
+tills dess och når inte husen, men väl en del av borden och korgarna (`vertical/t3c-pip`, folk).
+
+**Vid bakningen:**
+
+* Raden för `named_moorings_3` i `CARVED` tas bort, annars förblir rummet stängt.
+* `green::stand` läggs till efter `build_city` och syns inte i exporten. Den måste in före, som `fronts::stand` på Cinder Row.
+* **Golv.** Fiskhallens golv ligger 0,50 m över torget, med tre steg framför (X −231,8 till −228,4, Z −242 till −241). Magasinets golv är jämnt med torget,
+  0,25 m över husets eget golv i den klättrande staden. Båda behöver en rad i `src/ground.rs`.
+* **Platser att stå på:** i hallen vid eldarna (−230,6; −237,6) och (−224,0; −238,0), vid rensbordet (−226,1; −239,0), och i magasinet vid stegen
+  (−242,0; −260,5) och innanför porten (−239,5; −261,7).
+
+### Graven och städet (maren)
+
+Skrivet 2026-12-26. Byggs till 49. De som ska stå där har sina punkter i `crates/cathedral-sim/src/round/at_work.rs` (folk).
+
+| Hinder | Var (X; Z) | Närmaste punkt |
+|---|---|---|
+| Öppen grav på Saint Marens kyrkogård, 85 cm djup | −151,25 till −149,25; −287,85 till −287,15 | Ewart Fitch 0,52 m, Noll Fitch 0,63 m |
+| Jordhögen med spaden | −151,06 till −149,35; −289,12 till −288,12 | Noll Fitch 1,1 m |
+| Städet på sin stubbe i smedjan, det mittersta rummet i `omb_f0145` | omkring (−96,13; 148,07), en halv meter i fyrkant | Sven 0,93 m |
+
+**Vid bakningen:** `maren::dig` och `fronts::set_down` läggs till efter `build_city` och syns inte i exporten. Gravens hinder flyttas till `street_solids`, och ordet
+`later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). Sedan tas de två funktionerna bort.
 
 ### Skinners' Court och Malt Passage: hindren till den andra bakningen
 

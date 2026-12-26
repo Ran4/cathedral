@@ -19,10 +19,12 @@ pub(super) struct Carved {
     /// Where the house may be open now, as boxes [x0, z0, x1, z1] in the plan. It is solid
     /// in the rest of its plan, and what stands in the room stands within the old walls.
     pub free: &'static [[f32; 4]],
+    /// How the boxes lie, if not along the axes of the plan: from a place in it to one in them.
+    pub by: Option<fn(Vec2) -> Vec2>,
 }
 
 /// Add a row with the room, never before it: a row without a room fails.
-const CARVED: &[Carved] = &[
+pub(super) const CARVED: &[Carved] = &[
     Carved {
         house: "named_gaunt_house",
         // The wing to the street, the side of the lane, and the arcade to the yard.
@@ -31,12 +33,30 @@ const CARVED: &[Carved] = &[
             [-157.8, -5.9, -155.9, 27.3],
             [-166.8, 26.1, -157.8, 27.3],
         ],
+        by: None,
     },
     Carved {
         house: super::sluice::HOUSE,
         free: &super::sluice::OPEN,
+        by: None,
+    },
+    // The room behind the gate to Maren's Green, until the next bake.
+    Carved {
+        house: super::green::WAREHOUSE,
+        free: &super::green::OPEN,
+        by: Some(super::green::own),
     },
 ];
+
+/// What else stands within the plan of one of these houses, with the box that comes after it in the
+/// export: a pier of the Eel Bridge within the warehouse of the Moorings, and then the other.
+const GONE: &[(&str, [[f32; 4]; 2])] = &[(
+    super::green::WAREHOUSE,
+    [
+        [-249.125, -273.1, -247.875, -271.85],
+        [-249.125, -243.35, -247.875, -242.1],
+    ],
+)];
 
 /// The two walls of Bellfoot Passage. Only the player goes through the arch and the gate in them:
 /// the rules for those who wait there for the rain to end know of one way in, by the mouth
@@ -91,6 +111,12 @@ fn as_baked(
         });
         let after = after.ok_or_else(|| format!("no house stands before {name}"))?;
         drop(all.splice(after..after, whole));
+        for &(_, [pier, next]) in GONE.iter().filter(|(house, _)| *house == name) {
+            let ring = |[x0, z0, x1, z1]: [f32; 4]| vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+            let next = all.iter().position(|solid| *solid == ring(next));
+            let next = next.ok_or_else(|| format!("nothing comes after the pier in {name}"))?;
+            all.insert(next, ring(pier));
+        }
     }
     for wall in walled {
         let [x0, z0, x1, z1] = *wall;
@@ -145,9 +171,10 @@ fn measure(row: &Carved, plan: &[[f32; 2]], own: &Footprints) -> Result<(), Stri
             if !point_in_polygon(p, plan) || own.iter().any(|ring| point_in_polygon(p, ring)) {
                 continue;
             }
+            let q = row.by.map_or(p, |by| by(p));
             let mut allowed = false;
             for (room, &[x0, z0, x1, z1]) in room.iter_mut().zip(row.free) {
-                if x0 <= p.x && p.x <= x1 && z0 <= p.y && p.y <= z1 {
+                if x0 <= q.x && q.x <= x1 && z0 <= q.y && q.y <= z1 {
                     *room = true;
                     allowed = true;
                 }
@@ -193,7 +220,13 @@ mod tests {
     #[test]
     fn a_carved_house_is_whole_again_and_nothing_else_is_forgiven() {
         let baked = footprints(&town(None));
-        let list = |free| [Carved { house: HOUSE, free }];
+        let list = |free| {
+            [Carved {
+                house: HOUSE,
+                free,
+                by: None,
+            }]
+        };
         // The two wings, the long side, and a cart in the room.
         let shell = [
             [-166.8, -15.9, -121.8, -5.9],
@@ -226,6 +259,7 @@ mod tests {
         let nobody = [Carved {
             house: "nobody",
             free: ROOM,
+            by: None,
         }];
         assert!(
             as_baked(&carved, &nobody, &[])

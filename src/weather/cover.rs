@@ -215,6 +215,7 @@ impl PrecipitationOcclusionMap {
                         | "named_gaunt_house"
                         | "named_copp_shop"
                         | "named_hungry_ox"
+                        | "named_moorings_3"
                 );
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }
@@ -431,6 +432,12 @@ impl PrecipitationOcclusionMap {
         }
         // The Hungry Ox stands askew to the cells, and the lane behind it is no wider than one.
         if let Some((y, material)) = crate::city::hungry_ox::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = material;
+            sample.sheltered_listener = true;
+        }
+        // The square is level in both cities.
+        if let Some((y, material)) = crate::city::green::roof(x, z) {
             sample.impact_y = street + y;
             sample.material = material;
             sample.sheltered_listener = true;
