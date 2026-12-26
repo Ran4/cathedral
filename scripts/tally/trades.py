@@ -12,11 +12,21 @@ import yard
 from kit import UP, vec
 from square import OLD
 
-HEMP, STRAW, BIRCH = vec(0.62, 0.47, 0.30), vec(0.80, 0.62, 0.34), vec(0.34, 0.25, 0.17)
+HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 # How much of the wall each of them takes.
-WIDE = dict(hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6, lenses=1.5, packs=1.7, baskets=1.5)
-# The least that they need under the joists.
-LEAST, SMALL = 0.42, dict(lenses=0.30, baskets=0.30)
+WIDE = dict(
+    hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
+    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82,
+    lenses=1.5, packs=1.7, baskets=1.5,
+)
+# The least that they need under the joists. What is short needs less.
+LEAST, SHORT = 0.42, 0.36
+SHORTER = {"lenses": 0.30, "baskets": 0.30}
+# From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
+BOARDS = 0.27
+SMALL = {"skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
+# These lie in loops of rope, or have a line of their own.
+NO_POLE = {"planks", "shield", "oars", "wheel"}
 
 
 def dull(albedo):
@@ -32,6 +42,11 @@ def spot(h, wide):
     for p in h.parts:
         for u in np.linspace(p.a + wide / 2 + 0.2, p.b - wide / 2 - 0.2, 40) if p.wide > wide + 0.4 else ():
             busy = [(v, half + 0.15) for v, half, *_ in h.sails] + [(v, 0.12) for _, v, *_ in h.hooks]
+            if h.id in h.street.wash:
+                # The washing hangs there, from the first of these to the other.
+                start, knee = h.street.wash[h.id]
+                ends = h.hooks[start][1] if type(start) is int else start, h.hooks[knee][1]
+                busy.append((sum(ends) / 2, abs(ends[1] - ends[0]) / 2))
             clear = min((abs(u - v) - half - wide / 2 for v, half in busy), default=1.0)
             if clear > 0 and h.free((u - wide / 2, u + wide / 2), (2.6, 3.9)) and (best is None or min(clear, 0.3) > best[0] + 0.01):
                 best = min(clear, 0.3), p, float(u)
@@ -40,22 +55,28 @@ def spot(h, wide):
 
 def hang(k, h, what, clear, r):
     """Hang it out. Gives whether there was room."""
-    if what == "banner":
-        return banner(k, h, r)
+    if what in ("banner", "bench"):
+        return banner(k, h, r) if what == "banner" else banner(k, h, r, 0.30, 1.25, clear)
     found = spot(h, WIDE[what])
     if found is None:
         return False
     p, u = found
     if h.levels > 1:
-        top, d = p.feet[1] - 0.05, p.outs[1] * 0.55
+        first = min(p.feet)
+        top, d = p.feet[first] - 0.05, p.outs[first] * 0.55
     else:
         # Under the loft, or under the eaves, where the ends of the rafters come lower.
         top, d = (h.eave - 0.25, p.front * 0.55) if p.front > 0.3 else (h.eave - 0.45, 0.27)
     room = top - clear
-    if room < SMALL.get(what, LEAST):
+    if room < SHORTER.get(what, SHORT if what in SMALL else LEAST):
         return False
     wide = WIDE[what]
-    if what not in ("planks", "shield"):
+    if what in SMALL - NO_POLE and room > 0.75:
+        # High up nobody would see it before the dark. The pole comes down on two ropes.
+        for way in (-1, 1):
+            k.pole(h.side.at(u + way * wide * 0.46, top + BOARDS, d), h.side.at(u + way * wide * 0.46, clear + 0.60, d), 0.010, HEMP * 0.7, k.sack, 4, 1.0, ends=False)
+        top, room = clear + 0.60, 0.60
+    if what not in NO_POLE:
         k.pole(h.side.at(u - wide / 2 - 0.08, top, d), h.side.at(u + wide / 2 + 0.08, top, d), 0.028, OLD * 0.5, n=5)
     MADE[what](k, h.side.frame(u, top, d), min(room, 0.85), r)
     return True
@@ -136,7 +157,7 @@ def planks(k, f, room, r):
     """Boards and a ladder that lie in two loops of rope under the joists, out of the rain."""
     half = WIDE["planks"] / 2
     for x in (-0.72, 0.72):
-        for a, b in (((-0.26, 0.05), (-0.26, -0.36)), ((-0.26, -0.36), (0.26, -0.36)), ((0.26, -0.36), (0.26, 0.05))):
+        for a, b in (((-0.26, BOARDS), (-0.26, -0.36)), ((-0.26, -0.36), (0.26, -0.36)), ((0.26, -0.36), (0.26, BOARDS))):
             k.pole(f.at(x, a[1], a[0]), f.at(x, b[1], b[0]), 0.016, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
     for i in range(4):
         side = -0.13 + 0.24 * (i % 2)
@@ -185,6 +206,251 @@ def food(k, f, room, r):
         k.lathe(k.dark, f.on(x, 0, 0), [(0.0, -long), (0.090, -long * 0.90), (0.055, -long * 0.40), (0.018, -0.06), (0.0, 0.0)], n=6)
 
 
+def skeins(k, f, room, r):
+    """Hanks of yarn from the dye-house, blue from woad and red from madder, hung up to drip."""
+    blue, red = vec(0.044, 0.055, 0.082), vec(0.115, 0.042, 0.032)
+    for i, dye in enumerate((blue, blue * 1.5, red, blue * 0.75, blue * 1.25, red * 0.7, blue)):
+        long = min(room, 0.62) * r.uniform(0.86, 1.0)
+        g = f.on(-0.60 + 0.20 * i, 0.02, 0, turn=r.uniform(0, 90), roll=r.uniform(-3, 3))
+        k.dark.brush = dull(dye)
+        k.lathe(k.dark, g, [(0.0, -long), (0.052, -long + 0.03), (0.062, -long * 0.62), (0.040, -0.10), (0.030, 0.0)], n=6)
+
+
+def loops(k, f, xs, low, half):
+    """Loops of rope that come down from the boards and go in under what lies in them."""
+    for x in xs:
+        corners = ((-half, BOARDS), (-half, low), (half, low), (half, BOARDS))
+        for a, b in zip(corners, corners[1:]):
+            k.pole(f.at(x, a[1], a[0]), f.at(x, b[1], b[0]), 0.013, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
+
+
+def oars(k, f, room, r):
+    """The oars of an old waterman and his boathook, laid up under the joists."""
+    loops(k, f, (-0.45, 0.40), -0.24, 0.17)
+    for z, way, y in ((-0.09, 1, -0.205), (0.07, -1, -0.195)):
+        k.pole(f.at(-0.72 * way, y, z), f.at(0.32 * way, y, z), 0.024, OLD * 1.05, n=6, thin=0.9)
+        k.beam(f.at(0.29 * way, y, z), f.at(0.74 * way, y, z), 0.135, 0.022, OLD * 1.1, chip=0, spread=0.05)
+    k.pole(f.at(-0.66, -0.16, 0.0), f.at(0.60, -0.16, 0.0), 0.017, OLD * 0.7, n=5)
+    iron = dull((0.045, 0.044, 0.042))
+    k.pole(f.at(0.60, -0.16, 0.0), f.at(0.74, -0.16, 0.0), 0.020, iron, k.dark, 4, 0.2)
+    k.pole(f.at(0.62, -0.16, 0.0), f.at(0.58, -0.25, 0.0), 0.012, iron, k.dark, 4, 0.5)
+
+
+def fish(k, f, room, r):
+    """Fish that dry, split and hung up by their tails."""
+    for i in range(6):
+        long = min(room, 0.44) * r.uniform(0.84, 1.0)
+        g = f.on(-0.45 + 0.18 * i, 0.0, 0, turn=r.uniform(-25, 25), roll=r.uniform(-4, 4))
+        # They are flat.
+        g.z = g.z * 0.35
+        k.dark.brush = dull(vec(0.225, 0.205, 0.165) * r.uniform(0.75, 1.1))
+        k.lathe(k.dark, g, [(0.0, -long), (0.048, -long * 0.86), (0.066, -long * 0.62), (0.018, -long * 0.13), (0.050, 0.02)], n=6)
+
+
+def pail(k, f, wide, high, tone, r):
+    """A small vessel of staves with a hoop, seen from below."""
+    k.tint(k.oak, tone, 0.08)
+    k.lathe(k.oak, f, [(0.0, 0.0), (wide * 0.82, 0.0), (wide, high), (wide - 0.018, high), (wide - 0.03, high * 0.5)], n=8)
+    k.dark.brush = dull((0.030, 0.029, 0.028))
+    k.lathe(k.dark, f, [(wide * 0.88 + 0.004, high * 0.24), (wide * 0.91 + 0.004, high * 0.40)], n=8)
+
+
+def tubs(k, f, room, r):
+    """What a maker of tubs has ready: three pails by their ropes."""
+    for x, wide in ((-0.44, 0.135), (0.0, 0.165), (0.45, 0.14)):
+        high = min(0.30, room - 0.20) * wide / 0.165
+        hang = min(0.34, room - high - 0.02) * r.uniform(0.8, 1.0)
+        g = f.on(x, -hang - high, 0, turn=r.uniform(0, 90))
+        pail(k, g, wide, high, OLD * r.uniform(0.95, 1.25), r)
+        for way in (-1, 1):
+            k.pole(g.at(way * wide * 0.96, high - 0.02, 0), g.at(0, high + hang, 0), 0.009, HEMP * 0.7, k.sack, 4, 1.0, ends=False)
+
+
+def kegs(k, f, room, r):
+    """Kegs that lie in slings, each with its two hoops."""
+    wide = min(0.135, room / 2 - 0.09)
+    for x in (-0.50, 0.0, 0.50):
+        g = f.on(x, -0.09 - wide, -0.19, turn=r.uniform(-9, 9)).on(pitch=90)
+        k.tint(k.oak, OLD * r.uniform(0.85, 1.15), 0.08)
+        k.lathe(k.oak, g, [(0.0, 0.02), (wide * 0.74, 0.02), (wide * 0.78, 0.0), (wide, 0.19), (wide * 0.78, 0.38), (wide * 0.74, 0.36), (0.0, 0.36)], n=9)
+        for y in (0.06, 0.30):
+            k.dark.brush = dull((0.030, 0.029, 0.028))
+            k.lathe(k.dark, g, [(wide * 0.875 + 0.004, y - 0.013), (wide * 0.875 + 0.006, y + 0.013)], n=9)
+            for way in (-1, 1):
+                k.pole(g.at(way * wide * 0.86, y + 0.03, wide * 0.40), f.at(x, 0.0, 0), 0.009, HEMP * 0.7, k.sack, 4, 1.0, ends=False)
+
+
+def pans(k, f, room, r):
+    """The ladles of a cook, his pan and his pot."""
+    iron, copper = dull((0.034, 0.033, 0.032)), dull((0.150, 0.070, 0.040))
+    long = min(room, 0.46)
+    for x, tone in ((-0.60, copper), (-0.44, iron)):
+        g = f.on(x, 0, 0, turn=r.uniform(-20, 20))
+        k.pole(g.at(0, 0, 0), g.at(0, -long + 0.05, 0), 0.010, tone, k.dark, 4, 1.0, ends=False)
+        k.dark.brush = tone
+        k.lathe(k.dark, g.on(0, -long, 0.035), [(0.0, 0.0), (0.050, 0.022), (0.060, 0.055), (0.0, 0.030)], n=6)
+    g = f.on(-0.12, 0, 0, turn=28)
+    k.pole(g.at(0, 0, 0), g.at(0, -long + 0.26, 0), 0.013, iron, k.dark, 4, 1.0, ends=False)
+    k.dark.brush = iron
+    k.lathe(k.dark, g.on(0, -long + 0.13, -0.02, pitch=90), [(0.0, 0.0), (0.115, 0.0), (0.135, 0.045), (0.120, 0.045), (0.105, 0.012), (0.0, 0.012)], n=10)
+    g, wide = f.on(0.36, -long, 0), 0.135
+    k.dark.brush = copper
+    k.lathe(k.dark, g, [(0.0, 0.0), (wide * 0.80, 0.02), (wide, 0.09), (wide * 0.92, 0.19), (wide * 1.04, 0.21), (wide * 0.88, 0.20)], n=9)
+    for way in (-1, 1):
+        k.pole(g.at(way * wide, 0.19, 0), g.at(0, long, 0), 0.008, iron, k.dark, 4, 1.0, ends=False)
+
+
+def candles(k, f, room, r):
+    """Candles for the church, dipped and hung up in pairs by their wicks."""
+    for i in range(7):
+        for way in (-1, 1):
+            long = min(room - 0.05, 0.34) * r.uniform(0.92, 1.0)
+            at = f.on(-0.42 + 0.14 * i, 0, way * 0.042)
+            k.pole(at.at(0, 0.0, 0), at.at(0, -0.055, 0), 0.004, HEMP, k.sack, 3, 1.0, ends=False)
+            k.pole(at.at(0, -long, 0), at.at(0, -0.05, 0), 0.019, dull(vec(0.420, 0.345, 0.205) * r.uniform(0.9, 1.05)), k.dark, 5, 0.6)
+
+
+def shoes(k, f, room, r):
+    """Shoes and boots in pairs, by their laces."""
+    for i, (x, leg, tone) in enumerate(((-0.42, 0.20, (0.105, 0.052, 0.026)), (-0.14, 0.07, (0.060, 0.036, 0.024)), (0.14, 0.24, (0.070, 0.036, 0.022)), (0.42, 0.07, (0.125, 0.070, 0.034)))):
+        # Low enough to be seen before the wall, and not among the joists.
+        drop = max(0.06, room - leg - 0.10 - 0.06 * (i % 2))
+        for way in (-1, 1):
+            g = f.on(x + way * 0.055, -drop - leg - 0.07, 0.01 * way, turn=r.uniform(-14, 14), pitch=r.uniform(6, 16))
+            skin = dull(tone)
+            k.pole(g.at(0, 0.02, -0.05), g.at(0, 0.07 + leg, -0.05), 0.042, skin, k.dark, 6, 1.08)
+            k.beam(g.at(0, 0.030, -0.095), g.at(0, 0.024, 0.135), 0.076, 0.058, skin, m=k.dark, chip=0, spread=0.05)
+            k.pole(g.at(0, 0.07 + leg, -0.05), f.at(x, 0, 0), 0.005, HEMP * 0.6, k.sack, 3, 1.0, ends=False)
+
+
+def pots(k, f, room, r):
+    """Jugs from the potter's kiln, by their handles."""
+    red, buff, green = vec(0.155, 0.070, 0.042), vec(0.230, 0.170, 0.105), vec(0.062, 0.070, 0.042)
+    for x, tone, size in ((-0.52, red, 1.0), (-0.18, green, 0.86), (0.17, buff, 1.05), (0.52, red * 0.8, 0.9)):
+        size = size * min(1.0, (room - 0.14) / 0.34)
+        g = f.on(x, -0.13 - 0.29 * size, 0, turn=r.uniform(-40, 40), roll=r.uniform(8, 16))
+        k.dark.brush = dull(tone * r.uniform(0.9, 1.1))
+        rings = [(0.0, 0.0), (0.065, 0.0), (0.108, 0.10), (0.092, 0.18), (0.047, 0.235), (0.060, 0.29), (0.044, 0.28)]
+        k.lathe(k.dark, g, [(a * size, y * size) for a, y in rings], n=8)
+        grip = [(0.050, 0.265), (0.125, 0.235), (0.098, 0.140)]
+        for a, b in zip(grip, grip[1:]):
+            k.pole(g.at(a[0] * size, a[1] * size, 0), g.at(b[0] * size, b[1] * size, 0), 0.011, dull(tone), k.dark, 4, 1.0, ends=False)
+        k.pole(g.at(0.118 * size, 0.240 * size, 0), f.at(x + 0.03, 0, 0), 0.007, HEMP * 0.7, k.sack, 4, 1.0, ends=False)
+
+
+def spices(k, f, room, r):
+    """Small bags of spice, a string of peppers and one of garlic."""
+    for x, tone in ((-0.46, (0.300, 0.150, 0.030)), (-0.24, (0.290, 0.250, 0.175)), (0.16, (0.150, 0.066, 0.030)), (0.40, (0.290, 0.250, 0.175))):
+        long = min(room, 0.44) * r.uniform(0.78, 1.0)
+        g = f.on(x, -long, 0, turn=r.uniform(0, 90))
+        k.dark.brush = dull(vec(*tone) * r.uniform(0.9, 1.1))
+        k.lathe(k.dark, g, [(0.0, 0.0), (0.068, 0.022), (0.080, 0.085), (0.024, 0.175), (0.046, 0.215)], n=6)
+        k.pole(g.at(0, 0.175, 0), g.at(0, long, 0), 0.006, HEMP * 0.7, k.sack, 3, 1.0, ends=False)
+    for x, tone, size in ((-0.04, vec(0.240, 0.030, 0.018), 0.028), (0.57, vec(0.330, 0.290, 0.225), 0.036)):
+        beads(k, f.on(x, 0, 0), min(room, 0.46), tone, size, r)
+
+
+def salt(k, f, room, r):
+    """Bags of fine salt, as white as linen gets, tied at the neck."""
+    for x, size in ((-0.21, 1.0), (0.23, 0.88)):
+        size = size * min(1.0, (room - 0.03) / 0.42)
+        long = min(room, 0.44 * size + 0.10)
+        g = f.on(x, -long, 0, turn=r.uniform(0, 90))
+        k.tint(k.sack, vec(0.92, 0.90, 0.84), 0.04)
+        rings = [(0.0, 0.0), (0.105, 0.02), (0.145, 0.10), (0.125, 0.22), (0.040, 0.32), (0.034, 0.34), (0.066, 0.41)]
+        k.lathe(k.sack, g, [(a * size, y * size) for a, y in rings], n=8)
+        k.pole(g.at(0, 0.32 * size, 0), g.at(0, long, 0), 0.010, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
+
+
+def beads(k, f, long, tone, size, r, apart=1.9, round=False):
+    """What is threaded on a string and hangs close, one thing over the other."""
+    shape = [(0.0, -1.0), (0.80, -0.62), (0.98, 0.18), (0.45, 0.86), (0.0, 0.80)] if round else [(0.0, -1.0), (1.0, -0.1), (0.0, 1.0)]
+    for i in range(int(long / (size * apart))):
+        a = 2.4 * i
+        k.dark.brush = dull(tone * r.uniform(0.7, 1.15))
+        k.lathe(k.dark, f.on(size * 0.55 * cos(a), -size * (1 + apart * i), size * 0.55 * sin(a)), [(x * size, y * size) for x, y in shape], n=7 if round else 5)
+
+
+def wheel(k, f, room, r):
+    """A wheel that waits for its cart. It lies in two loops, so one sees all of it from below."""
+    import glaziers
+
+    loops(k, f, (-0.21, 0.21), -0.22, 0.33)
+    glaziers.wheel(k, f.on(0, -0.165, 0, pitch=90), 0.36, OLD * 0.95, n=12, spokes=8)
+
+
+def keys(k, f, room, r):
+    """The great key of a locksmith, and three locks."""
+    brass, iron = dull((0.300, 0.190, 0.060)), dull((0.050, 0.049, 0.047))
+    long = min(room, 0.62)
+    g = f.on(-0.26, -0.02, 0, turn=18)
+    ring(k, g, 0.075, 0.016, brass, k.dark, 8)
+    k.pole(g.at(0, -0.15, 0), g.at(0, -long + 0.02, 0), 0.017, brass, k.dark, 5, 1.0)
+    for y, wide in ((-long + 0.045, 0.105), (-long + 0.115, 0.080)):
+        k.plain(k.dark, g, (0.01, wide), (y - 0.022, y + 0.022), (-0.010, 0.010), brass, skip="l")
+    for x, size in ((0.06, 1.0), (0.25, 0.8), (0.42, 0.9)):
+        g = f.on(x, -0.06 * size, 0, turn=r.uniform(-30, 30))
+        k.pole(f.at(x, 0, 0), g.at(0, 0, 0), 0.005, iron, k.dark, 3, 1.0, ends=False)
+        ring(k, g, 0.040 * size, 0.009, iron, k.dark, 6)
+        k.plain(k.dark, g, (-0.058 * size, 0.058 * size), (-0.175 * size, -0.060 * size), (-0.022, 0.022), iron, skip="")
+
+
+def knives(k, f, room, r):
+    """Blades of every length, with their points down, and a pair of shears."""
+    steel = vec(0.270, 0.275, 0.280)
+    for i, long in enumerate((0.26, 0.36, 0.31, 0.22, 0.38, 0.28)):
+        long = long * min(1.0, room / 0.40)
+        g = f.on(-0.52 + 0.145 * i, -0.02, 0, turn=r.uniform(-12, 12))
+        k.pole(g.at(0, 0.0, 0), g.at(0, -0.10, 0), 0.014, dull((0.070, 0.038, 0.022)), k.dark, 4, 1.0)
+        wide = 0.024 + 0.008 * (i % 3)
+        k.dark.brush = dull(steel * r.uniform(0.8, 1.1))
+        for out in (-1, 1):
+            q = [(-wide, -0.10), (wide, -0.10), (wide, -long * 0.72), (-wide, -long)]
+            k.dark.face([g.at(x, y, 0.003 * out) for x, y in q], g.z * out, q)
+    g, long = f.on(0.45, 0, 0, turn=8), min(room, 0.40)
+    ring(k, g.on(0, -0.01, 0), 0.050, 0.010, dull((0.050, 0.049, 0.047)), k.dark, 7)
+    for way in (-1, 1):
+        k.pole(g.at(way * 0.045, -0.07, 0), g.at(way * 0.030, -long * 0.45, 0), 0.010, dull((0.050, 0.049, 0.047)), k.dark, 4, 1.0, ends=False)
+        k.pole(g.at(way * 0.030, -long * 0.45, 0), g.at(-way * 0.012, -long, 0), 0.020, dull(steel), k.dark, 4, 0.3)
+
+
+def eggs(k, f, room, r):
+    """Eggs that are blown and threaded, for all to see what is sold here, and a basket."""
+    for x in (-0.42, -0.20, 0.44):
+        long = min(room, 0.52)
+        k.pole(f.at(x, 0, 0), f.at(x, -long, 0), 0.005, HEMP * 0.8, k.sack, 3, 1.0, ends=False)
+        for i in range(int((long - 0.02) / 0.105)):
+            k.dark.brush = dull(vec(0.420, 0.335, 0.235) * r.uniform(0.72, 1.1))
+            k.lathe(k.dark, f.on(x, -0.075 - 0.105 * i, 0), [(0.0, -0.052), (0.034, -0.026), (0.030, 0.018), (0.0, 0.046)], n=6)
+    high = min(0.13, room * 0.35)
+    g = f.on(0.12, -min(room, 0.42), 0)
+    k.tint(k.oak, OLD * vec(1.1, 0.9, 0.62), 0.05)
+    k.lathe(k.oak, g, [(0.0, 0.0), (0.105, 0.0), (0.155, high), (0.135, high)], n=9)
+    for i in range(3):
+        a = 2 * pi * i / 3 + 0.5
+        k.pole(g.at(0.145 * cos(a), high, 0.145 * sin(a)), f.at(0.12, 0, 0), 0.006, HEMP * 0.7, k.sack, 3, 1.0, ends=False)
+
+
+def pails(k, f, room, r):
+    """The yoke that a seller of milk has over the shoulders, with a scrubbed pail at each end."""
+    for way in (-1, 1):
+        k.beam(f.at(0, -0.035, 0), f.at(way * 0.52, -0.075, 0), 0.075, 0.045, OLD * 1.1, chip=0, spread=0.05)
+        high = min(0.24, room - 0.17)
+        g = f.on(way * 0.48, -min(room, 0.56), 0, turn=r.uniform(0, 90))
+        pail(k, g, 0.125, high, OLD * vec(1.75, 1.7, 1.6), r)
+        for side in (-1, 1):
+            k.pole(g.at(side * 0.12, high - 0.01, 0), f.at(way * 0.48, -0.08, 0), 0.007, HEMP * 0.7, k.sack, 4, 1.0, ends=False)
+    for x in (-0.12, 0.12):
+        k.pole(f.at(x, 0.03, 0), f.at(x, -0.05, 0), 0.012, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
+
+
+def fruit(k, f, room, r):
+    """Strings of apples and of pears that dry, red and yellow."""
+    apple, pear = vec(0.170, 0.050, 0.030), vec(0.200, 0.145, 0.055)
+    for x, tone in ((-0.46, apple), (-0.23, pear), (0.0, apple * 0.85), (0.23, apple), (0.46, pear)):
+        beads(k, f.on(x, 0, 0), min(room, 0.50) * r.uniform(0.86, 1.0), tone, 0.046, r, 1.75, round=True)
+
+
 def lenses(k, f, room, r):
     """Round glasses in rings of brass, from a burning glass down to those for the eyes, two and two."""
     brass, glass = dull((0.170, 0.110, 0.034)), dull((0.085, 0.118, 0.124))
@@ -229,22 +495,27 @@ def baskets(k, f, room, r):
             k.pole(g.at(wide * 0.95 * cos(a), deep + 0.12 * sin(a), 0), g.at(wide * 0.95 * cos(b), deep + 0.12 * sin(b), 0), 0.011, wicker, n=4, ends=False)
 
 
-def banner(k, h, r):
-    """The long cloth of an office, down the front from the sill of the highest storey."""
+def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
+    """The long cloth of an office, down the front from the sill of the highest storey. That of a
+    bencher is smaller."""
     p = max(h.parts, key=lambda p: p.wide)
     storey = max(p.outs)
     y, d = p.feet[storey] + 0.30, p.outs[storey] + 0.16
     middle = next((u for u in sorted(np.linspace(p.a + 0.7, p.b - 0.7, 60), key=lambda u: abs(u - p.mid)) if all(abs(u - v) > w / 2 + 0.52 or f > y + 0.05 for v, f, w, *_ in h.panes) and all(abs(u - v) > 0.55 for _, v, *_ in h.hooks) and all(abs(u - v) > 0.55 for v, *_ in h.long)), None)
     if middle is None:
         return False
-    s, half = h.side, 0.40
+    s, long = h.side, min(long, y - clear - 0.05)
     k.pole(s.at(middle - half - 0.10, y, d), s.at(middle + half + 0.10, y, d), 0.026, OLD * 0.6, n=5)
     for way in (-1, 1):
         k.pole(s.at(middle + way * (half + 0.05), y, d - 0.20), s.at(middle + way * (half + 0.05), y, d), 0.018, OLD * 0.5, n=4, ends=False)
     line = lambda a, b: lambda t: s.at(middle + a + (b - a) * t, y - 0.01, d + 0.02)
-    for a, b, deep, dye in ((-half, -half + 0.13, 1.55, vec(0.26, 0.20, 0.09)), (-half + 0.13, half - 0.13, 1.72, vec(0.165, 0.040, 0.034)), (half - 0.13, half, 1.55, vec(0.26, 0.20, 0.09))):
+    for a, b, deep, dye in ((-half, -half + 0.13, long - 0.17, vec(0.26, 0.20, 0.09)), (-half + 0.13, half - 0.13, long, vec(0.165, 0.040, 0.034)), (half - 0.13, half, long - 0.17, vec(0.26, 0.20, 0.09))):
         yard.piece(k, line(a, b), (0.0, 1.0), deep, dye, np.random.default_rng(5))
     return True
 
 
-MADE = dict(hoops=hoops, tools=tools, ropes=ropes, brooms=brooms, lamps=lamps, planks=planks, shield=shield, food=food, lenses=lenses, packs=packs, baskets=baskets)
+MADE = {made.__name__: made for made in (
+    hoops, tools, ropes, brooms, lamps, planks, shield, food,
+    skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
+    lenses, packs, baskets,
+)}

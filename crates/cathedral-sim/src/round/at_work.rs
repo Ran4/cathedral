@@ -32,6 +32,46 @@ pub struct Place {
     pub at: Vec3,
     /// In degrees.
     looks: f64,
+    pub craft: Craft,
+    /// What their hands are at. `None` if they stand still, or have it all in their hands.
+    pub bench: Option<Bench>,
+}
+
+/// What somebody does there. It is for the body that the game draws, and nothing in the city asks
+/// about it: tools are no items, and a movement sells and tells nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Craft {
+    /// Waits, reads or receives people.
+    Idle,
+    /// Both hands on an iron in the coals.
+    Fire,
+    /// One hand holds the glass or the lead, and the other cuts it.
+    Glass,
+    /// A small pane in the left hand and a brush in the right.
+    Paint,
+    /// One hand holds the cloth, and the other has the shears.
+    Shears,
+    /// Both hands go over the cloth that lies there.
+    Cloth,
+    /// The same with the right hand alone, while the left one rests on it.
+    Linen,
+    /// Up out of the grave and onto the heap.
+    Dig,
+    /// On the spade.
+    Lean,
+    /// A few blows on the anvil.
+    Anvil,
+}
+
+/// Straight ahead of whoever stands at their place, in metres.
+#[derive(Clone, Copy, Debug)]
+pub struct Bench {
+    /// To the edge of the table, the hearth or the grave.
+    pub edge: f64,
+    /// To the work itself: the middle of the fire, the glass, the fold.
+    pub ahead: f64,
+    /// How high that lies over the floor.
+    pub high: f64,
 }
 
 const CINDER_ROW: &str = "Cinder Row";
@@ -79,7 +119,10 @@ const ALL_DAY: &[Office] = &[
     Office::Waning,
 ];
 const MORNING: &[Office] = &[Office::Kindling, Office::Dayspring];
+const UNTIL_WANING: &[Office] = &[Office::Kindling, Office::Dayspring, Office::HighWick];
 const DAWN: &[Office] = &[Office::Kindling];
+const FORENOON: &[Office] = &[Office::Dayspring];
+const EITHER_END: &[Office] = &[Office::Kindling, Office::Waning];
 const FROM_DAYSPRING: &[Office] = &[Office::Dayspring, Office::HighWick, Office::Waning];
 const FROM_NOON: &[Office] = &[Office::HighWick, Office::Waning];
 const NOON: &[Office] = &[Office::HighWick];
@@ -98,54 +141,73 @@ const fn place(
         hours,
         at: Vec3::new(x, WALK_Y, z),
         looks,
+        craft: Craft::Idle,
+        bench: None,
     }
 }
 
-pub static PLACES: [Place; 31] = [
+/// Measured on the models of the rooms (`features/folket_arbetar.md`). In the city that climbs the
+/// table in the street is three centimetres higher over the feet, and in the other as much lower.
+pub static PLACES: [Place; 33] = [
     // The Sparrs. Jonet lights the second hearth and is at the table in the street from then on.
     // Rohese paints at the easel in the morning and fires what she has painted in the afternoon.
-    place("p004j", SPARR, WORK, [-94.375, 158.375], 102.0),
-    place("p004i", SPARR, WORK, [-93.875, 159.625], 98.0),
-    place("cj9sp", SPARR, DAWN, [-94.875, 155.375], 104.0),
+    place("p004j", SPARR, WORK, [-94.375, 158.375], 102.0).does(Craft::Fire, [0.49, 0.91, 0.84]),
+    place("p004i", SPARR, WORK, [-93.875, 159.625], 98.0).does(Craft::Glass, [0.46, 0.57, 0.92]),
+    place("cj9sp", SPARR, DAWN, [-94.875, 155.375], 104.0).does(Craft::Fire, [0.39, 0.81, 0.84]),
     place(
         "cj9sp",
         BEFORE_SPARR,
         FROM_DAYSPRING,
         [-91.875, 164.375],
         15.0,
-    ),
-    place("c7kbd", BEFORE_SPARR, MORNING, [-92.625, 164.625], 13.0),
-    place("c7kbd", SPARR, AFTERNOON, [-94.875, 155.375], 104.0),
+    )
+    .does(Craft::Glass, [0.35, 0.48, 0.89]),
+    place("c7kbd", BEFORE_SPARR, MORNING, [-92.625, 164.625], 13.0).in_hand(Craft::Paint),
+    place("c7kbd", SPARR, AFTERNOON, [-94.875, 155.375], 104.0)
+        .does(Craft::Fire, [0.39, 0.81, 0.84]),
     // The Crakes, over the street. Tobin and Rohese look away when they are within six metres
     // of one another (`src/smart_actors/body/averted_gaze.rs`), and here they are eighteen.
-    place("c3wnk", CRAKE, WORK, [-74.375, 172.375], -48.0),
-    place("c5tbo", CRAKE, WORK, [-75.375, 171.875], -42.0),
-    // The fires for iron.
-    place("p007t", FORGE, WORK, [-95.625, 149.875], 100.0),
-    place("sv3n1", FORGE, WORK, [-95.875, 146.875], 103.0),
-    place("p002w", FORGE, WORK, [-96.375, 144.125], 94.0),
+    place("c3wnk", CRAKE, WORK, [-74.375, 172.375], -48.0).does(Craft::Fire, [0.42, 0.85, 0.84]),
+    place("c5tbo", CRAKE, WORK, [-75.375, 171.875], -42.0).does(Craft::Glass, [0.37, 0.52, 0.92]),
+    // The fires for iron. The anvil is a step to the left of Sven's. He has it from Dayspring until
+    // he goes home at noon, for in the afternoon he is back with little more than an hour left.
+    place("p007t", FORGE, WORK, [-95.625, 149.875], 100.0).does(Craft::Fire, [0.37, 0.79, 0.78]),
+    place("sv3n1", FORGE, EITHER_END, [-95.875, 146.875], 103.0)
+        .does(Craft::Fire, [0.52, 0.95, 0.84]),
+    place("sv3n1", FORGE, FORENOON, [-95.875, 147.125], 165.0)
+        .does(Craft::Anvil, [0.80, 0.90, 0.82]),
+    place("p002w", FORGE, WORK, [-96.375, 144.125], 94.0).does(Craft::Fire, [0.39, 0.81, 0.78]),
     // The iron ell is in the third hall. From noon Ewart Skell weaves and sells in the yard, within
-    // six metres of its street node, and his daughter measures.
-    place("e1skl", HALL_3, MORNING, [83.125, 234.125], -125.0),
+    // six metres of its street node, and his daughter measures. All who have a table in the halls
+    // stand so near that their hands are over it (`features/folket_arbetar.md`).
+    place("e1skl", HALL_3, MORNING, [83.625, 233.875], -125.0)
+        .does(Craft::Cloth, [0.45, 0.58, 0.97]),
     place("e2rhs", HALL_1, MORNING, [38.375, 251.375], 34.0),
-    place("e2rhs", HALL_3, FROM_NOON, [82.125, 235.375], -86.0),
-    place("p002l", HALL_3, WORK, [79.625, 235.125], -19.0),
-    place("p0068", HALL_1, WORK, [30.875, 253.625], 34.0),
-    place("p006k", HALL_1, WORK, [31.625, 252.875], 34.0),
+    place("e2rhs", HALL_3, FROM_NOON, [82.875, 234.875], -125.0)
+        .does(Craft::Cloth, [0.45, 0.60, 0.99]),
+    place("p002l", HALL_3, WORK, [80.875, 234.125], 41.0).does(Craft::Linen, [0.45, 0.54, 0.83]),
+    place("p0068", HALL_1, WORK, [30.625, 253.125], 34.0).does(Craft::Cloth, [0.38, 0.52, 1.13]),
+    place("p006k", HALL_1, WORK, [31.375, 252.625], 34.0).does(Craft::Shears, [0.38, 0.50, 0.89]),
     place("p004k", HALL_2, ALL_DAY, [60.625, 239.125], 38.0),
-    place("p0069", HALL_4, WORK, [126.625, 211.125], -138.0),
-    place("p006a", HALL_4, WORK, [128.875, 209.125], -138.0),
+    place("p0069", HALL_4, WORK, [127.125, 211.875], -138.0).does(Craft::Cloth, [0.48, 0.57, 1.16]),
+    place("p006a", HALL_4, WORK, [129.375, 209.875], -138.0).does(Craft::Cloth, [0.45, 0.55, 0.96]),
     place("p006e", BOARD, WORK, [119.125, 212.375], -138.0),
-    place("p006d", HALL_5, WORK, [142.375, 202.125], -137.0),
-    place("p006l", HALL_5, WORK, [141.375, 203.875], -47.0),
-    place("p006j", HALL_5, WORK, [152.625, 193.625], -146.0),
-    place("p006h", HALL_5, WORK, [151.625, 195.625], -56.0),
+    place("p006d", HALL_5, WORK, [142.625, 202.125], -137.0)
+        .does(Craft::Shears, [0.29, 0.42, 0.99]),
+    place("p006l", HALL_5, WORK, [141.625, 203.625], -47.0).does(Craft::Cloth, [0.47, 0.54, 0.84]),
+    place("p006j", HALL_5, WORK, [152.625, 193.875], -146.0)
+        .does(Craft::Shears, [0.45, 0.56, 1.01]),
+    place("p006h", HALL_5, WORK, [152.125, 195.375], -56.0).does(Craft::Cloth, [0.45, 0.52, 0.83]),
     place("ecbrd", HALL_6, WORK, [175.625, 179.375], 34.0),
     // The grave they dig is two metres long, with its middle at (-150.25, -287.5). One is beside
     // it and one at its foot, and neither has to walk over it. By the lore the dead are in the
     // ground by the afternoon, and then the name is chalked over the charnel door.
-    place("a8ewf", GRAVES, ALL_DAY, [-150.125, -286.625], 8.0),
-    place("ax5nf", GRAVES, MORNING, [-151.875, -287.375], -86.0),
+    place("a8ewf", GRAVES, UNTIL_WANING, [-150.125, -286.625], 8.0)
+        .does(Craft::Dig, [0.53, 0.88, 0.0]),
+    place("a8ewf", GRAVES, AFTERNOON, [-150.125, -286.625], 8.0)
+        .does(Craft::Lean, [0.53, 0.35, 0.0]),
+    place("ax5nf", GRAVES, MORNING, [-151.875, -287.375], -86.0)
+        .does(Craft::Lean, [0.63, 0.35, 0.0]),
     place("ax5nf", GRAVES, NOON, [-148.875, -277.875], -105.0),
     place("ax5nf", CHARNEL, AFTERNOON, [-190.375, -248.125], -90.0),
     place("p004g", GATE, ALL_DAY, [-174.375, -272.375], 90.0),
@@ -155,10 +217,28 @@ pub static PLACES: [Place; 31] = [
 /// stood in the mouth of one would shut its smith in.
 const KEEP_OFF_M: f64 = 1.5;
 
+/// So much rain sends people under a roof, and those who find none let the work be. In a drizzle
+/// they go on.
+const RAIN_STOPS_WORK: f64 = 0.22;
+
 /// So near their place somebody is at work, or has just come or left.
 const ABOUT_WORK_M: f64 = 20.0;
 
 impl Place {
+    /// With the edge, the work itself and its height, as in [`Bench`].
+    const fn does(self, craft: Craft, [edge, ahead, high]: [f64; 3]) -> Self {
+        let bench = Bench { edge, ahead, high };
+        Self {
+            craft,
+            bench: Some(bench),
+            ..self
+        }
+    }
+
+    const fn in_hand(self, craft: Craft) -> Self {
+        Self { craft, ..self }
+    }
+
     /// The place in the city that the round of whoever works here names.
     pub fn post(&self) -> &'static str {
         self.room.post
@@ -291,10 +371,29 @@ impl Round {
             let (id, person) = self.people.get_key_value(place.who)?;
             let leg = round_leg(person, time)?;
             let now = place_of(place.who, &leg.label, time.office, time.weekday)?;
-            let there = now.at == place.at && self.settled(world, id, place.at, leg.at);
+            // Somebody can have two works at the same point, one after the other.
+            let there = std::ptr::eq(now, place) && self.settled(world, id, place.at, leg.at);
             there.then(|| (id.clone(), place))
         };
         PLACES.iter().filter_map(here).collect()
+    }
+
+    /// Those of them whose hands are at it now: there is something to do, they have turned to it, and
+    /// it does not rain on them. `talks` is whoever talks with the player, and may look straight over
+    /// the table while they do.
+    pub fn busy(&self, world: &World, talks: Option<&ActorId>) -> Vec<(ActorId, &'static Place)> {
+        let rain = world.current_weather;
+        let rain = rain.is_some_and(|weather| weather.precipitation >= RAIN_STOPS_WORK);
+        let mut all = self.at_work(world);
+        all.retain(|(id, place)| {
+            let who = &world.characters[id];
+            place.craft != Craft::Idle
+                && talks != Some(id)
+                && (place.is_dry() || !rain)
+                && who.speed() == 0.0
+                && (who.facing_yaw() - place.yaw()).cos() > 0.999
+        });
+        all
     }
 
     /// Everybody looks at their work. Whoever the player talks with turns to the player, who is

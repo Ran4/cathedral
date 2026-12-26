@@ -92,6 +92,35 @@ kroppen var stela delar i leder, och händerna var klossar.
 - **Sakerna ligger på handen.** Hammare, kniv, nyckel, flaska, börs, rep och sill gick rakt igenom den. Säckarna hänger i en
   sänkt arm, som hinken. Räcks en säck fram går den fortfarande igenom handen.
 
+## Händerna vid arbetet
+
+De som har en plats i verkstäderna och hallarna (`round/at_work.rs`, `folket_arbetar.md`) har händerna där, när kameran är
+inom 40 m. Koden är `body/at_work.rs`.
+
+- **Fem rörelser:** spaden och hammaren beskrivs nedan. De tre första är järnet i elden med båda händerna på stången, arbete vid bordet med skärjärn eller sax, och händer som
+  stryker över tyget. Rundan säger vem som gör vad och hur långt fram bordet är. `cloth_of` säger var på bordet tyget
+  ligger för var och en i hallarna, mätt på modellen.
+- **Platta händer** (`holding` i `hand.py`) ligger på tyget och glaset. Provet mäter det nät som ritas, inte en konstant.
+- **Blicken** är på arbetet. Den som blir tilltalad tittar upp först, och sedan släpper händerna.
+- **Den som går därifrån** har armarna med sig. De räknas från platsen bara medan kroppen är vänd mot den.
+- **Verktyget styr händerna.** Dess rörelse räknas först, och armarna räknas ut från det. Därför glider aldrig en hand på
+  skaftet. Når någon inte fram lutar hen sig längre, så lärlingen på tolv och den längsta smeden klarar samma bord.
+- **Verktygen är inga föremål** och har ingen skugga. De ligger kvar på bordet eller i glöden när någon talar med den som
+  arbetar, och tas bort först när spelaren är 60 m bort. Det man annars bär är undanlagt så länge.
+- **Spaden:** Ewart Fitch gräver med böjda knän, lyfter upp en jordklump och kastar den på högen. Noll Fitch lutar sig på
+  sin. **Hammaren:** Sven slår fem slag på järnet som vänster hand håller, lyfter det och tittar. De lägger inte ifrån sig
+  redskapen när man talar med dem, utan vänder sig med dem i händerna (`keeps_hold`).
+- **Den som väntar** har händerna i varandra, framför sig eller bakom ryggen, och inte tummarna i bältet.
+- **En sluten hand** (`gripping` i `hand.py`) håller om skaften. Samma hand bär kniven och hammaren, med tummen uppåt
+  (`body/fists.rs`). Handflatan var öppen nedtill i alla händer med böjda fingrar. Den är stängd nu.
+- Spak: `CATHEDRAL_NO_WORK_POSES=1`.
+- **Ljudet av hammaren** görs i koden (`src/soundscape/anvil.rs`) och hörs 26 m. Posen säger när slaget faller. Det går
+  inte genom `catalog.toml`, för då hör alla i närheten det och någon svarar.
+- Kvar: Rohese Sparrs pensel.
+
+Förhandsbilder ritas mot platsens riktiga nät med
+`~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/arbete.py`.
+
 ## Till bords i The Hungry Ox
 
 - **Handflatorna ligger nedåt på bordet.** Förut var de vända uppåt och svävade ett par centimeter över det. Armbågarna går
@@ -162,6 +191,10 @@ kroppen var stela delar i leder, och händerna var klossar.
 
 ## Farten
 
+- **Bara den som är nära har en namnskylt.** Förut hade alla 519 en dold skylt och tre dolda prickar på skärmen, och
+  B-lagret 94 dolda skyltar till. Bevy räknade om dem alla i varje bildruta. Skylten görs nu tre meter innan den kan
+  synas och tas bort vid 45 m, prickarna är en enda uppsättning, och B-lagrets skyltar finns bara medan det är på.
+  Spaken `CATHEDRAL_ALL_LABELS=1` ger tillbaka alltihop för mätning. Vinsten är inte mätt än.
 - Wickmarket kl. 12 med 1 000 extra invånare: medianen är oförändrad med F2 (8,57 mot 8,62 ms), och grafikkortet
   likaså (2,11 mot 2,10 ms).
 - Den 95:e percentilen var 0,86 ms högre i en omgång där två varv såg störda ut, och lägre i de två lugna. Det avgörs

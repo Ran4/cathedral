@@ -291,13 +291,13 @@ def crate(k, f, size, r, full="fish"):
 def cask(k, f, r, wide=0.30, high=0.78, lid=True):
     k.tint(k.oak, OLD * r.uniform(0.22, 0.34), 0.1)
     rings = [(wide * 0.82, 0.0), (wide * 0.985, high * 0.36), (wide * 0.985, high * 0.64), (wide * 0.84, high), (wide * 0.76, high)]
-    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=9)
+    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=8)
     if not lid:
         k.dark.brush, k.dark.shift = colour((0.055, 0.060, 0.058)), np.zeros(2)
-        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=9)
+        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=8)
     for y, a in ((0.12, 0.885), (0.34, 0.99), (0.80, 0.94)):
         k.dark.brush = colour(IRON)
-        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=9)
+        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=8)
 
 
 def wheel(k, f, big, tone, n=14, spokes=8):
@@ -423,11 +423,13 @@ def herbs(k, f, r, half=0.95):
         k.lathe(k.dark, f.on(x, 0.81, -0.2), [(0.055, 0), (0.085, 0.08), (0.06, 0.17), (0.07, 0.19), (0.0, 0.20)], 8)
 
 
-def sack(k, f, size, base, r, n=12, m=5, under=False):
+def sack(k, f, size, base, r, n=11, m=5, under=False):
     """A bale of sacking, drawn in by the cord round its middle. `under` closes its foot, where one sees it from below."""
     (w, h, d), grid = size, {}
     k.tint(k.sack, base, 0.08)
-    lumps = r.uniform(-1, 1, (m + 1, n)) * 0.045
+    # One die more than there are corners to the larger ones, so that all else on the square lies where it lay.
+    lumps = r.uniform(-1, 1, (m + 1, n + (n > 9)))[:, :n] * 0.045
+    lumps[[0, m]] = 0
     for i in range(m + 1):
         t = i / m
         fat = sin(pi * min(max(t, 0.02), 0.98)) ** 0.36 * (0.93 if i in (2, 3) else 1.0)
@@ -437,8 +439,9 @@ def sack(k, f, size, base, r, n=12, m=5, under=False):
             out = max(abs(c), abs(s)) ** -0.66 * fat * (1 + lumps[i, j])
             grid[i, j] = f.at(w / 2 * c * out, h * (0.5 - 0.5 * cos(pi * t)), d / 2 * s * out)
     mid = f.at(0, h / 2, 0)
-    if under:
-        k.sack.face([grid[0, j] for j in range(n)], f.at(0, 0, 0) - mid, [(0.1 * cos(j), 0.1 * sin(j)) for j in range(n)], tones=[0.5] * n)
+    # It is shut at the top, for one looks down on most of them.
+    for i, way, tone in ((m, 1, 0.94), (0, -1, 0.5)) if under else ((m, 1, 0.94),):
+        k.sack.face([grid[i, j] for j in range(n)], f.y * way, [(0.1 * cos(2 * pi * j / n), 0.1 * sin(2 * pi * j / n)) for j in range(n)], tones=[tone] * n)
     for i in range(m):
         for j in range(n):
             at = [(i, j), (i, (j + 1) % n), (i + 1, (j + 1) % n), (i + 1, j)]

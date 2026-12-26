@@ -55,7 +55,8 @@ pub(super) enum Kind {
     Crossing,
     /// The walls of a covered way that the city has over the street (`spans/galleries.rs`).
     Way,
-    /// What a workshop has put out on the street, or a wall of its own that a house has on a lane.
+    /// What a workshop has put out on the street, a wall of its own that a house has on a lane, or
+    /// the house of a hoist that stands on the wall of a terrace.
     Stand,
 }
 

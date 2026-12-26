@@ -10,9 +10,9 @@
 //!
 //! No way through the city is another than it was: whatever is lower than 2.6 m lies within a hand
 //! of the wall, or it is what the glaziers of Cinder Row have put out, or the workshops within the
-//! Stone Gate, or those who live in the lane under the Cut in the city that climbs. That stops a
-//! body and stands in nobody's way (`tests.rs`). The workshops of the glaziers are open, and the
-//! player can walk in (`works.rs`).
+//! Stone Gate, or those who live in a lane, or it carries the house of a hoist and stands on the wall
+//! of a terrace. That stops a body and stands in nobody's way (`tests.rs`). The workshops of the
+//! glaziers are open, and the player can walk in (`works.rs`).
 //!
 //! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
 //! row here, and `all` every street, to measure what each of them costs.
@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 11] = [
+static STREETS: [Street; 13] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -114,6 +114,18 @@ static STREETS: [Street; 11] = [
         file: "maren_to_bell",
         pack: include_bytes!("../../assets/places/maren_to_bell.bin"),
         told: "",
+    },
+    Street {
+        name: "the lane behind the bonded warehouse",
+        file: "river_west_lane",
+        pack: include_bytes!("../../assets/places/river_west_lane.bin"),
+        told: include_str!("../../assets/places/river_west_lane.tsv"),
+    },
+    Street {
+        name: "Maren's Slip",
+        file: "reed_route",
+        pack: include_bytes!("../../assets/places/reed_route.bin"),
+        told: include_str!("../../assets/places/reed_route.tsv"),
     },
     Street {
         name: "the way in from the Stone Gate",

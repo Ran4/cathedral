@@ -15,12 +15,16 @@ use crate::city::{
     street_ground::{StreetGround, hatches},
     wall_ground::stand::River,
 };
+use crate::start;
 use bevy::{math::DVec3, prelude::*};
 use cathedral_sim::{
     street_surface::{Pad, StreetSurface},
     terrain::Profile,
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    thread,
+};
 
 #[cfg(test)]
 mod tests;
@@ -202,6 +206,7 @@ impl Land {
                 blend_m: YARD_BLEND_M,
             })
             .collect();
+        start::done("ground: yards");
         let ground = match profile {
             Profile::City => terraced_street(places, &pads),
             #[cfg(test)]
@@ -209,6 +214,7 @@ impl Land {
             #[cfg(not(test))]
             _ => panic!("{profile:?} is not in the game"),
         };
+        start::done("ground: street");
         Self::of(ground, streets(profile))
     }
 
@@ -592,8 +598,10 @@ impl View {
         if cfg!(test) {
             eprintln!("M2_LAYERS squares={removed:.1} m2");
         }
-        self.lay(squares, &NO_FLAGS);
-        self.lay(yards, &[]);
+        thread::scope(|scope| {
+            scope.spawn(|| self.lay(yards, &[]));
+            self.lay(squares, &NO_FLAGS);
+        });
     }
 
     /// Lay a level layer on the ground. In the terraced city it gives up these places.

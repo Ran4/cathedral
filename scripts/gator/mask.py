@@ -90,6 +90,9 @@ CUT_DOORS = [[(-9.8, -2.0), (-22.0, -18.6), (-15.2, -11.8), (-40.2, -32.1), (-49
 GREAT_DOORS = [(-68.4, -113.6, 165.8), (-137.6, -48.4, 128.4)]
 # In the lane west of the Cut, north of here, people go close along the wall.
 DOOR_OUT_M, GREAT_OUT_M, LANE_OUT_M, LANE_FROM_Z = 1.5, 2.6, 1.0, 105.0
+# The gates and stalls of three streets in the east, in doors.tsv: how far out the street is trodden before each
+# and how much. These are streets of cobbles, and people go in the middle of them.
+DOORS = {"great": (1.7, 0.95), "gate": (0.9, 0.6), "stall": (1.1, 0.7)}
 # What falls from the loads under the hoists of the Cut, so far round each.
 SPILLS, SPILL_M = [(-206.9, 109.8), (-206.9, 140.9), (-206.9, 147.7), (-206.9, 169.9)], 0.8
 # Tanners' Slip is laid with large slabs from wall to wall, and is dry (src/city/tanners.rs). The way round it.
@@ -212,6 +215,15 @@ def traffic(terraced, square):
             off = np.maximum(np.maximum(low - z, z - high)[None], ((x - wall) * out - far)[:, None])
             here = ((x - wall) * out > -0.5)[:, None] & (off < 1.0)
             trodden = np.maximum(trodden, np.where(here, much * (1 - step(off, -0.6, 0.6)), 0))
+    rows = (ROOT / "scripts/gator/doors.tsv").read_text().splitlines()
+    for row in rows[1:]:
+        _, _, kind, *numbers = row.split("\t")
+        door_x, door_z, broad, out_x, out_z = map(float, numbers)
+        far, much = DOORS[kind]
+        out = (x - door_x)[:, None] * out_x + (z - door_z)[None] * out_z
+        aside = np.abs((z - door_z)[None] * out_x - (x - door_x)[:, None] * out_z)
+        off = np.maximum(aside - broad / 2, out - far)
+        trodden = np.maximum(trodden, np.where((out > -0.5) & (off < 1.0), much * (1 - step(off, -0.6, 0.6)), 0))
     for at_x, at_z in SPILLS:
         trodden = np.maximum(trodden, 0.8 * (1 - step(np.hypot((x - at_x)[:, None], (z - at_z)[None]), 0.3, SPILL_M + 0.3)))
     slip = Field(SLIP_M)

@@ -1,7 +1,7 @@
 """Draw the Tally Bridge and the square before it, with the pack that the game reads.
 
     blender --background --threads 2 --python scripts/tally/look.py -- OUT lore west [--city terraces]
-        [--sun morning|noon|evening|grey] [--half] [--tex DIRECTORY] [--ground FILE.npz]
+        [--sun morning|noon|evening|grey|lamplight] [--half] [--tex DIRECTORY] [--ground FILE.npz]
 
 `--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
 and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. `--behind 1.35` puts the red so far
@@ -29,7 +29,7 @@ from fronts import city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", half=False)
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -112,8 +112,8 @@ def place(p):
 
 # The light of the sun on a wall that looks south at noon, and of the sky on any wall. Both were
 # measured in a picture from the game (scripts/sluice/look.py).
-SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05))[OPT["sun"]]
-SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2))[OPT["sun"]]
+SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05), lamplight=(0.0, 0.0, 0.0))[OPT["sun"]]
+SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2), lamplight=(0.20, 0.29, 0.46))[OPT["sun"]]
 
 
 def curve(x):
@@ -184,6 +184,13 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
     sky.outputs[0].default_value = (*((glow,) * 3 if glow else SKY), 1)
     l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
     p.inputs["Emission Strength"].default_value = 1
+    if OPT["sun"] == "lamplight" and not glow:
+        # After the sun is down the light comes from above: the ground has more than three times that of a wall.
+        turn, up, more = (n.new("ShaderNode" + k) for k in ("NewGeometry", "SeparateXYZ", "MapRange"))
+        more.inputs["To Min"].default_value, more.inputs["To Max"].default_value = 1.0, 3.4
+        l.new(turn.outputs["Normal"], up.inputs[0])
+        l.new(up.outputs["Z"], more.inputs["Value"])
+        l.new(more.outputs[0], p.inputs["Emission Strength"])
     if not both:
         # The game leaves out the backs of faces.
         side, none, pick = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
@@ -346,11 +353,75 @@ def burn(street):
     mesh("blaze", a["p"], a["n"], a["uv"], a["c"], a["i"], added("blaze"))
 
 
+def hang(street):
+    """The lanterns of a street and their light, as `src/city/hung_lanterns.rs` hangs and lights them."""
+    size, small, half = 0.85, 0.42, 0.17
+    glass = (-0.34 - 1.5 * half, -0.32)
+    low = -0.40 - 1.5 * half
+    own["lantern"], own["horn"] = material("lantern", (0.012, 0.012, 0.012), rough=0.68, both=True), material("horn", (1, 1, 1), unlit=True, both=True)
+    for row in (ROOT / "assets/places/lanterns.tsv").read_text().splitlines():
+        name, house_id, cities, kind, *numbers = row.split("\t")
+        if name != street.name or not int(cities) & (1 if grid is None else 2):
+            continue
+        x, y, z, ox, oz = map(float, numbers)
+        ring = np.array((x - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z - PLACE[1]))
+        out, side, up = np.array((ox, 0, oz)), np.array((oz, 0, -ox)), np.array((0, 1.0, 0))
+        big = size if kind == "arm" else size * small
+        def quads(faces, m, tint):
+            p = np.concatenate(faces)
+            i = np.array([(4 * k + a, 4 * k + b, 4 * k + c) for k in range(len(faces)) for a, b, c in ((0, 1, 2), (0, 2, 3))])
+            mesh("lantern", p, None, np.zeros((len(p), 2)), np.ones_like(p) * tint, i, m).visible_shadow = False
+        def lathe(rings):
+            at_ = lambda k, r: ring + (side * cos(k * pi / 3) * r[0] + out * sin(k * pi / 3) * r[0] + up * r[1]) * big
+            return [np.array((at_(k, b), at_(k + 1, b), at_(k + 1, a), at_(k, a))) for a, b in zip(rings, rings[1:]) for k in range(6)]
+        def rod(a, b, r):
+            way = (b - a) / np.linalg.norm(b - a)
+            u = np.cross(way, side if abs(way @ side) < 0.9 else up)
+            u /= np.linalg.norm(u)
+            v = np.cross(way, u)
+            c = [a + (u * s + v * t) * r for s, t in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+            d = [q + b - a for q in c]
+            return [np.array((c[k], c[(k + 1) % 4], d[(k + 1) % 4], d[k])) for k in range(4)]
+        faces = lathe([(0.004, low), (0.46 * half, low + 0.03), (0.50 * half, low + 0.07), (0.004, low + 0.071)]) + lathe([(0.62 * half, -0.322), (0.78 * half, -0.33), (0.80 * half, -0.30), (0.34 * half, -0.17), (0.02, -0.12)])
+        if kind == "arm":
+            faces += rod(ring - out * 0.85, ring + out * 0.05 + up * 0.04, 0.017) + rod(ring - out * 0.85 - up * 0.42, ring - out * 0.28 + up * 0.01, 0.012)
+        for k in range(6):
+            bar = side * cos(k * pi / 3) + out * sin(k * pi / 3)
+            faces += rod(ring + (bar * 0.44 * half + up * glass[0]) * big, ring + (bar * 0.68 * half + up * glass[1]) * big, 0.009 * big / size)
+        quads(faces, own["lantern"], 1.0)
+        quads(lathe([(0.42 * half, glass[0]), (0.65 * half, glass[1])]), own["horn"], (3.4, 1.6, 0.46))
+        # Lumens as watts in the exposure of the noon, and no farther than the game has it.
+        strong, reach = (0.85, 7.5) if kind == "arm" else (0.24, 4.5)
+        flame = ring + up * (glass[0] + glass[1]) / 2 * big + (0 if kind == "arm" else out * 0.34 - up * 0.25)
+        lamp = bpy.data.lights.new("lantern", "POINT")
+        lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = 3_000_000 * strong * 1.17e-4, linear((1.0, 0.78, 0.47)), 0.1, False
+        lamp.use_nodes = True
+        n, l = lamp.node_tree.nodes, lamp.node_tree.links
+        last = n.new("ShaderNodeLightPath").outputs["Ray Length"]
+        for what, by in (("DIVIDE", reach), ("POWER", 4.0), ("SUBTRACT", None), ("MAXIMUM", 0.0), ("POWER", 2.0)):
+            node = n.new("ShaderNodeMath")
+            node.operation = what
+            if by is None:
+                node.inputs[0].default_value = 1.0
+                l.new(last, node.inputs[1])
+            else:
+                l.new(last, node.inputs[0])
+                node.inputs[1].default_value = by
+            last = node.outputs[0]
+        shine = next(q for q in n if q.type == "EMISSION")
+        l.new(last, shine.inputs["Strength"])
+        made = bpy.data.objects.new("lantern", lamp)
+        made.location = (flame[0], -flame[2], flame[1])
+        bpy.context.scene.collection.objects.link(made)
+
+
 BEHIND, FORWARD, LENGTHS, HOLES, COVERED = {}, {}, {}, {}, {}
 own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
-for street in [ROW] if STREET or ON_CUT or ON_NORTH else []:
+for street in [ROW] if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []:
     burn(street)
+    if OPT["sun"] == "lamplight" and OPT["lanterns"] != "no":
+        hang(street)
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
     (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
     for _ in range(count):
@@ -393,9 +464,10 @@ for street in [ROW] if STREET or ON_CUT or ON_NORTH else []:
                 # `gator::Look::stone` on average.
                 c = c * np.array((3.35, 3.35, 3.25, 1.0), np.float32)
             if name == "dark" and part < parts:
-                # Between the joists it is brown (`brown_between_joists` in `fronts.rs`).
-                size, black = np.ptp(p[i], axis=1), (c[i][:, :, :3] < 0.1).all((1, 2))
-                strips = black & (size[:, 1] >= 0.2) & (size[:, 1] < 0.3) & (np.hypot(size[:, 0], size[:, 2]) > 0.6)
+                # The boards between the joists are brown in the game (`brown_between_joists` in `fronts.rs`).
+                size = np.ptp(p[i], axis=1)
+                strips = (size[:, 1] >= 0.2) & (size[:, 1] < 0.3) & (np.hypot(size[:, 0], size[:, 2]) > 0.6) & (c[i][:, :, :3] < 0.1).all((1, 2))
+                c = c.copy()
                 c[np.unique(i[strips]), :3] = (0.42, 0.29, 0.18)
             if cities & (1 if grid is None else 2):
                 p += np.float32((mx - PLACE[0], lift, mz - PLACE[1]))
@@ -447,13 +519,40 @@ def off_road(p):
 
 if STREET:
     low, high_ = road.min(0) - 60, road.max(0) + 60
-    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02, city["yard_ground"])
+    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"])
+    if grid is not None:
+        # Close by it is measured every 25 cm. What falls steeply is a wall, and the stairs lie on it.
+        fine = np.load(OPT["fine"])
+        F, x_, z_ = fine["h"].copy(), fine["x0"] + fine["step"] * np.arange(fine["h"].shape[0]), fine["z0"] + fine["step"] * np.arange(fine["h"].shape[1])
+        X, Z = np.meshgrid(x_, z_, indexing="ij")
+        steep = np.zeros((len(x_) - 1, len(z_) - 1), bool)
+        q = np.stack([F[:-1, :-1], F[1:, :-1], F[1:, 1:], F[:-1, 1:]])
+        steep |= q.max(0) - q.min(0) > 0.28
+        for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:]:
+            fx, fz, hx, hz, n, fl, fr, hl, hr, *_ = map(float, row.split("\t"))
+            way = np.array((hx - fx, hz - fz)); long = np.linalg.norm(way); way /= long
+            t, e = (X - fx) * way[0] + (Z - fz) * way[1], -(X - fx) * way[1] + (Z - fz) * way[0]
+            under = (t > 0) & (t < long) & (e > min(fl, hl)) & (e < max(fr, hr))
+            steep |= under[:-1, :-1] & under[1:, 1:]
+        k = np.arange(F.size).reshape(F.shape)
+        a, b, c, d = (v[~steep] for v in (k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]))
+        p = np.stack([X - PLACE[0], F - BASE - 0.02, Z - PLACE[1]], -1).reshape(-1, 3)
+        stone = np.zeros(F.size, bool)
+        for r in plan["roads"]:
+            pts = np.array(r["points"], float)
+            for m0, m1 in zip(pts, pts[1:]):
+                way = m1 - m0; tt = np.clip(((X - m0[0]) * way[0] + (Z - m0[1]) * way[1]) / (way @ way), 0, 1)
+                stone |= (np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt) < r["width_m"] / 2).ravel()
+        paved = stone[a] & stone[c]
+        for name_, take_, m_, tile_ in (("soil near", ~paved, city["yard_ground"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
+            i = np.concatenate([np.stack([a, d, c], 1)[take_], np.stack([a, c, b], 1)[take_]])
+            mesh(name_, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile_, np.ones_like(p), i, m_)
     for r in plan["roads"]:
         points = np.array(r["points"], float)
         total = np.linalg.norm(np.diff(points, axis=0), axis=1).sum()
         for s in np.arange(0, total, 2.0):
             (p, way), (q, on) = on_road(s, points), on_road(min(s + 2.05, total), points)
-            if off_road(p) < 60:
+            if off_road(p) < 60 and not (grid is not None and x_[0] + 1 < p[0] < x_[-1] - 1 and z_[0] + 1 < p[1] < z_[-1] - 1):
                 a, b = np.array((way[1], -way[0])) * r["width_m"] / 2, np.array((on[1], -on[0])) * r["width_m"] / 2
                 polygon("road", [p - a, p + a, q + b, q - b], 0.024, city["cobbles"], tile=4.0)
 else:
@@ -632,14 +731,14 @@ def house(b):
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            fronted = ROW.houses.get(b["id"]) == e and b["id"] in BEHIND
-            if ROW.houses.get(b["id"]) == e and not fronted:
+            below = ROW.houses.get(b["id"]) == e and not OPT["bare"]
+            if below and b["id"] not in BEHIND:
                 continue
             way = (z - a) / np.linalg.norm(z - a)
             out = np.array((way[1], -way[0]))
             out = out if out @ (a - ring.mean(0)) > 0 else -out
             for along, y, wide, high in city_windows(b, e):
-                if fronted:
+                if below:
                     # Under a front the wall has the windows that nothing hides.
                     u = (along - np.linalg.norm(z - a) / 2) * (1 if (way @ np.array((-out[1], out[0]))) > 0 else -1)
                     if y > 3 or any(u + wide / 2 > lo and u - wide / 2 < hi and y + high / 2 > f and y - high / 2 < t for lo, hi, f, t in COVERED.get(b["id"], ())):
@@ -667,7 +766,7 @@ def terrace(points):
     points = np.array(points, float)
     for (p, way), (q, _) in zip(*(lambda all_: (all_, all_[1:]))([on_road(s, points) for s in np.arange(0, np.linalg.norm(np.diff(points, axis=0), axis=1).sum() + 1.9, 2.0)])):
         long = np.linalg.norm(q - p)
-        if long < 0.1 or not (-245 < p[0] < -190 and 95 < p[1] < 215):
+        if long < 0.1 or not (abs(p[0] - PLACE[0]) < 45 and abs(p[1] - PLACE[1]) < 60 if STREET else -245 < p[0] < -190 and 95 < p[1] < 215):
             continue
         way = (q - p) / long
         middle, out = (p + q) / 2, np.array((-way[1], way[0]))
@@ -682,8 +781,34 @@ def terrace(points):
 
 for b in plan["buildings"]:
     house(b)
-for row in (ROOT / "crates/cathedral-sim/src/terrain/walls.tsv").read_text().splitlines()[1:] if ON_NORTH and grid is not None else ():
+for row in (ROOT / "crates/cathedral-sim/src/terrain/walls.tsv").read_text().splitlines()[1:] if (ON_NORTH or STREET) and grid is not None else ():
     terrace([tuple(map(float, p.split(","))) for p in row.split("\t")])
+def stairs(row):
+    """A great stair of the terraces, step by step, with a low wall on both sides."""
+    fx, fz, hx, hz, n, fl, fr, hl, hr, *ys = map(float, row.split("\t"))
+    foot, head = np.array((fx, fz)), np.array((hx, hz))
+    if abs(foot - PLACE).max() > 70:
+        return
+    way = (head - foot) / np.linalg.norm(head - foot)
+    side = np.array((-way[1], way[0]))
+    p, uv, idx = [], [], []
+    n = int(n)
+    at_ = lambda t, e: foot + (head - foot) * t + side * ((fl + (hl - fl) * t) if e < 0 else (fr + (hr - fr) * t))
+    y = lambda t: float(np.mean(ys[:2])) * (1 - t) + float(np.mean(ys[2:])) * t
+    for i in range(n):
+        a, b, y0, y1 = i / n, (i + 1) / n, y(i / n) - BASE, y((i + 1) / n) - BASE
+        for quad in ([(a, -1, y0), (a, 1, y0), (a, 1, y1), (a, -1, y1)], [(a, -1, y1), (a, 1, y1), (b, 1, y1), (b, -1, y1)]):
+            k = len(p)
+            for t, e, h in quad:
+                q = at_(t, e)
+                p.append((q[0] - PLACE[0], h + 0.01, q[1] - PLACE[1]))
+                uv.append((e * 2 / 4, (t * n * 0.45 + h) / 4))
+            idx += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+    mesh("stairs", np.array(p), None, np.array(uv), np.full((len(p), 3), 1.0), np.array(idx), city["limestone"])
+
+
+for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:] if STREET and grid is not None else ():
+    stairs(row)
 for name, edge in ROW.houses.items() if STREET or ON_NORTH else ():
     if ROW.ground[name]["door"]:
         door(name, edge)
@@ -731,7 +856,7 @@ def sunlight(hour):
     return (-cos(decl) * sin(h), max(up, -0.15), (sin(lat) * up - sin(decl)) / cos(lat))
 
 
-hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5)[OPT["sun"]]
+hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5, lamplight=19.5)[OPT["sun"]]
 # The lanterns of tally.rs, by eye: only the clerks' burns by day.
 for at, power in () if STREET else (((-6.7, 1.85, -38.6), 30), *((((12.0, 2.55, 0.1), 60), ((-16.45, 3.85, -5.3), 45)) if OPT["sun"] == "evening" else ())):
     flame = bpy.data.lights.new("flame", "POINT")
@@ -749,7 +874,7 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 back = world.node_tree.nodes["Background"]
-back.inputs[0].default_value = (*(0.62 * v for v in ((0.52, 0.72, 0.88) if OPT["sun"] != "grey" else (0.9, 0.95, 1.0))), 1)
+back.inputs[0].default_value = (*(0.62 * v for v in dict(grey=(0.9, 0.95, 1.0), lamplight=(0.20, 0.31, 0.32)).get(OPT["sun"], (0.52, 0.72, 0.88))), 1)
 world.cycles_visibility.diffuse = False
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True
