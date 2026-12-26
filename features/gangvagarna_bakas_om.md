@@ -310,10 +310,13 @@ Tabellen och uppslagningen står i `crates/cathedral-sim/src/round/at_work.rs`. 
 * **Posten är kvar.** Ronden slutar som förut vid gatunoden, så sparningar laddas. `Round::fixed_place` får klockslaget och ger punkten, som för krogen och de bedjande.
 * **Klockslagen:** Ewart Skell väver och säljer inom 6 och 8 m från gatuposten 12–18. Därför har han alnen bara på förmiddagen, och Rohese Skell tar över den klockan 12.
   Byter punkten medan någon är på väg går den promenaden klart, och nästa beslut siktar om.
-* **Långt från posten,** upp till 105 m att gå: lagens folk (`leads_of`), folkräkningen och vägen tillbaka från brunnen (`service_sources`) frågar tabellen.
-* **Regnet:** den som har arbete under tak stannar där, eller går dit, och får höra att det är tak över dem. De vid graven, bordet, stafflet och vägtavlan går undan som andra.
+* **Långt från posten,** upp till 124 m att gå: lagens folk (`leads_of`), folkräkningen och vägen tillbaka från brunnen (`service_sources`) frågar tabellen.
+* **Regnet:** den som har arbete under tak stannar där, eller går dit, och får höra att det är tak över dem. De som står ute går undan om
+  det finns ett tak inom 130 m från dem eller från gatuposten. Runt Cinder Row finns inget sådant, så Jonet och Rohese Sparr står kvar i regnet, som hela gatan gör i dag.
 * **Strövare** väljer ingen plats inom 1,5 m från en punkt i tabellen.
-* **Samtal:** alla ser mot sitt arbete. Den som spelaren talar med vänder sig om, och sedan tillbaka.
+* **Köpen:** hall 1 och kyrkogårdens grind ligger närmare ett stånd än gatuposten gör. Därför letar den som är inom 20 m från sitt arbete efter bröd och sill från gatuposten,
+  som förut. Annars hade fem nya köpare kommit till stånden varje morgon.
+* **Samtal:** alla ser mot sitt arbete. Den som spelaren talar med vänder sig om, och sedan tillbaka. En klocka som byter punkten men inte posten avslutar ett samtal som andra klockor.
 * **Platsens namn:** i prompten heter rummet till exempel "The third cloth hall of the Draper's Reach". `areas.json` är orörd, för platsernas ljud och sparningarnas avtryck hänger på den.
 * **Bönesorlet** vid Saint Maren's räknar inte längre dem som gräver. Rutan i `soundscape.rs` slutar vid långhusets södra vägg.
 * **Prov:** `round/city_tests.rs` (öppet, nåbart, fritt från vagnar, gång och varandra, regn, lag, räkning, brunn, riktning, i båda städerna) och
@@ -322,7 +325,10 @@ Tabellen och uppslagningen står i `crates/cathedral-sim/src/round/at_work.rs`. 
 **Sakerna i rummen:** maren gör den öppna graven med spade och städet i `f0145`, drapers mössorna och hosorna på borden i hall 4. Graven är 2,0 × 0,7 m med mitten i
 (−150,25; −287,5), och jordhögen ligger på sidan mot −Z.
 
-**Inte prövat:** hur långt var och en hinner före klockslaget, hur köpen påverkas, och hur det ser ut. Jonet och Rohese Sparr står 0,7 m från varandra på gatan, vilket kan se trångt ut.
+**I den platta staden kommer några sent på eftermiddagen,** räknat på vägarna: Havise Skep, Hamel Rud och Warin Brant går omkring 900 m hemifrån klockan 15 och är framme strax före 18.
+De två första gör så redan i dag. I den klättrande är den längsta vägen 525 m.
+
+**Inte prövat:** hur köpen påverkas i hela staden, och hur det ser ut. Jonet och Rohese Sparr står 0,7 m från varandra på gatan, vilket kan se trångt ut.
 
 ## Gamla sparningar
 

@@ -8312,7 +8312,8 @@ fn run_ladder(
                 Decision::Travel(target) => {
                     // A voluntary visit or a step with one's ale can wait for a conversation.
                     !round.people[&id].legs.is_empty()
-                        && owed.leg != Some(*target)
+                        && (owed.leg != Some(*target)
+                            || round.is_due_elsewhere(world, &id, *target, time))
                         && !spare_shadow::is_mark(&id, *target)
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
@@ -8541,6 +8542,23 @@ fn weather_shelter_threshold(
     }
 }
 
+/// [`choose_weather_shelter`] from where `id` is, or else from the street before their work. The
+/// graves of Saint Maren's are too far from any roof, and the street is not.
+fn choose_roof(
+    round: &Round,
+    world: &World,
+    nav: &NavData,
+    id: &ActorId,
+    position: Vec3,
+    office: Office,
+    release_threshold: f64,
+) -> Option<WeatherShelterIntent> {
+    let from = |at| choose_weather_shelter(round, world, nav, id, at, office, release_threshold);
+    let street = round.looks_from(id, position);
+    let or_else = || (street != position).then(|| from(street)).flatten();
+    from(position).or_else(or_else)
+}
+
 /// Pick a public, open, reachable shelter without overfilling it.  Route
 /// distance is the primary score; a small stable actor/shelter salt breaks
 /// equal-distance ties and spreads a crowd between adjacent awnings.
@@ -8755,6 +8773,7 @@ fn decide_with_clock(
     let person = &round.people[id];
     let character = &world.characters[id];
     let position = character.position_m();
+    let looks = || round.looks_from(id, position);
     let water = person
         .source
         .map(|source| (character.needs().thirst, round.sources[source].queue.len()));
@@ -8840,7 +8859,7 @@ fn decide_with_clock(
         if !carrying
             && pillory.is_none()
             && let Some(stall) =
-                nearest_open_stall(round, world, id, position, office, weekday, false)
+                nearest_open_stall(round, world, id, looks(), office, weekday, false)
         {
             return (Decision::ApproachStall(stall), Some(FAMISHED_PRESSURE));
         }
@@ -8905,7 +8924,7 @@ fn decide_with_clock(
         } else if !carrying
             && pillory.is_none()
             && let Some(stall) =
-                nearest_open_stall(round, world, id, position, office, weekday, true)
+                nearest_open_stall(round, world, id, looks(), office, weekday, true)
         {
             return (Decision::ApproachStall(stall), None);
         }
@@ -9105,7 +9124,7 @@ fn decide_with_clock(
         // Whoever works in a shop or a cloth hall is dry there.
         && !round.works_under_a_roof(id, time)
         && let Some(intent) =
-            choose_weather_shelter(round, world, nav, id, position, office, release_threshold)
+            choose_roof(round, world, nav, id, position, office, release_threshold)
     {
         return (Decision::SeekShelter(intent), None);
     }

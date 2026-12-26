@@ -105,6 +105,7 @@ fn a_day_at_work(nav: &Arc<NavData>) {
     let dry: Vec<ActorId> = dry.map(|(id, _)| id.clone()).collect();
     let digger = ActorId::from_raw("a8ewf");
     assert!(dry.len() > 10 && ids(&there).contains(&digger));
+    feed(&mut city);
     city.step(vec![weather(WeatherKind::Downpour)]);
     for _ in 0..60 {
         city.step(Vec::new());

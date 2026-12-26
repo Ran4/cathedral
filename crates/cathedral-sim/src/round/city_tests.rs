@@ -762,7 +762,7 @@ fn whoever_works_in_an_open_house_has_room_there() {
             assert!(night.is_none(), "{city} {id}");
         }
         println!("CITY_AT_WORK {city} longest={longest:.0}");
-        assert!((60.0..125.0).contains(&longest), "{city}: {longest:.0}");
+        assert!((60.0..130.0).contains(&longest), "{city}: {longest:.0}");
 
         // Ewart Skell is the only one at the Reach on a Bellday, and the halls are shut then.
         let skell = ActorId::from_raw("e1skl");
@@ -801,8 +801,59 @@ fn nobody_else_stands_at_a_bench() {
     }
 }
 
+/// Some of the houses are nearer to a market than their street is, and some are farther off. The
+/// bread is baked for those who came by before, so they look for it from the street.
+#[test]
+fn the_open_houses_bring_the_stalls_no_other_buyers() {
+    for (city, nav) in cities_with_rooms() {
+        let (_, round) = the_cast(&nav);
+        let seen = |from: Vec3| -> Vec<usize> {
+            let stalls = round.stalls.iter().enumerate();
+            let near = stalls.filter(|(_, s)| s.pitch.distance(from) <= STALL_SEEK_RADIUS_M);
+            near.map(|(stall, _)| stall).collect()
+        };
+        let mut differ = 0;
+        for place in &at_work::PLACES {
+            let id = ActorId::from_raw(place.who);
+            let post = street_before(&nav, place);
+            assert_eq!(round.looks_from(&id, place.at), post, "{city} {id}");
+            differ += usize::from(seen(place.at) != seen(post));
+            // Elsewhere they look from where they are.
+            let far = place.at + Vec3::new(300.0, 0.0, 0.0);
+            assert_eq!(round.looks_from(&id, far), far, "{city} {id}");
+        }
+        // Control: from their places they would see others.
+        assert!(differ >= 5, "{city}: {differ}");
+    }
+}
+
+/// The bell that sends Ewart Skell from the ell to his customers ends a talk, though his post
+/// stays the same.
+#[test]
+fn a_bell_that_changes_the_place_and_not_the_post_is_a_duty() {
+    for (city, nav) in cities_with_rooms() {
+        let (mut world, round) = the_cast(&nav);
+        for who in ["e1skl", "e2rhs"] {
+            let mut places = at_work::PLACES.iter();
+            let morning = places.find(|place| place.who == who).unwrap();
+            let id = ActorId::from_raw(who);
+            let post = street_before(&nav, morning);
+            let mut due = |at: Vec3, office| {
+                world.characters.get_mut(&id).unwrap().state.position_m = at;
+                let time = at_office(office, Weekday::Second);
+                round.is_due_elsewhere(&world, &id, post, time)
+            };
+            assert!(!due(morning.at, Office::Dayspring), "{city} {who}");
+            assert!(due(morning.at, Office::HighWick), "{city} {who}");
+            // Whoever is still on the way there has nothing to leave.
+            assert!(!due(post, Office::HighWick), "{city} {who}");
+        }
+    }
+}
+
 /// A shop is a roof. Whoever works under one stays there in the rain, and goes on if they are
-/// not there yet. The gravedigger, who has none, leaves.
+/// not there yet. The gravedigger has none and leaves, for a roof that is near enough to the
+/// street and not to the grave.
 #[test]
 fn the_rain_drives_nobody_out_of_an_open_house() {
     for (city, nav) in cities_with_rooms() {

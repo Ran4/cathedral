@@ -155,6 +155,9 @@ pub static PLACES: [Place; 31] = [
 /// stood in the mouth of one would shut its smith in.
 const KEEP_OFF_M: f64 = 1.5;
 
+/// So near their place somebody is at work, or has just come or left.
+const ABOUT_WORK_M: f64 = 20.0;
+
 impl Place {
     /// The place in the city that the round of whoever works here names.
     pub fn post(&self) -> &'static str {
@@ -194,12 +197,22 @@ pub(crate) fn under_a_roof(p: Vec3) -> bool {
     dry.any(|place| place.at.distance(p) < 1.0)
 }
 
+/// The place of `who` that `p` is on or a step from, whatever the hour.
+fn place_at(who: &ActorId, p: Vec3) -> Option<&'static Place> {
+    let mut places = PLACES.iter().filter(|place| place.who == who.as_str());
+    places.find(|place| place.at.distance(p) < 1.0)
+}
+
 /// What the room is called in which `who` stands at their work. The areas of the city have only
 /// the street before it.
 pub fn room_of(who: &ActorId, at: Vec3) -> Option<&'static str> {
-    let mut places = PLACES.iter().filter(|place| place.who == who.as_str());
-    let here = places.find(|place| place.at.distance(at) < 1.0);
-    here.map(|place| place.room.name)
+    Some(place_at(who, at)?.room.name)
+}
+
+/// The place in the city that `who` is at when they stand at their work, or bound for when their
+/// walk ends there. Another place, or a stranger's door, can be nearer.
+pub(crate) fn post_of(who: &ActorId, at: Vec3) -> Option<&'static str> {
+    Some(place_at(who, at)?.room.post)
 }
 
 impl Round {
@@ -236,6 +249,35 @@ impl Round {
         let place =
             leg.and_then(|leg| place_of(id.as_str(), &leg.label, time.office, time.weekday));
         place.is_some_and(Place::is_dry)
+    }
+
+    /// Whether a bell has given `id`, who stands at their work, another place at the same post
+    /// `at`, or none.
+    pub(super) fn is_due_elsewhere(
+        &self,
+        world: &World,
+        id: &ActorId,
+        at: Vec3,
+        time: WorldTime,
+    ) -> bool {
+        let here = place_at(id, world.characters[id].position_m());
+        let now = self.work_place(id, at, time.office, time.weekday);
+        here.is_some_and(|here| now.is_none_or(|now| now.at != here.at))
+    }
+
+    /// Where `id` looks for a stall from: the street before their work while they are at it, and
+    /// else where they are. Some of the houses lie nearer to a market than their street does, and
+    /// the bread there is baked for those who come by.
+    pub(super) fn looks_from(&self, id: &ActorId, position: Vec3) -> Vec3 {
+        let at_work = |leg: &&RoundLeg| {
+            let mut places = PLACES.iter().filter(|place| place.who == id.as_str());
+            places.any(|place| {
+                place.room.post == leg.label && place.at.distance(position) < ABOUT_WORK_M
+            })
+        };
+        let person = self.people.get(id);
+        let leg = person.and_then(|person| person.legs.iter().find(at_work));
+        leg.map_or(position, |leg| leg.at)
     }
 
     /// Who stands at their work now, each with the place.

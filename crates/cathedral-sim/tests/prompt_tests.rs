@@ -179,6 +179,39 @@ fn the_sheet_says_where_the_current_walk_is_going() {
     assert!(line.contains("Tallage"), "was: {line}");
 }
 
+/// Sven works at a forge that stands open. The areas have only the street before it, and the
+/// forge is his: anybody else who stands there is told what the areas say.
+#[test]
+fn the_sheet_names_the_open_house_that_somebody_works_in() {
+    let env = prompt_env();
+    let mut world = seed_world();
+    let bench = Vec3::new(-95.875, 0.91, 146.875);
+    let [sven, conny] = ["sv3n1", "cb947"].map(actor);
+
+    let state = &mut world.characters.get_mut(&sven).unwrap().state;
+    state.movement = Some(Movement {
+        path: vec![bench],
+        speed: 1.4,
+        gait_phase: 0.0,
+        patrol: None,
+        exact_local: false,
+        choke_wait: 0.0,
+    });
+    let walking = sheet(&world, "sv3n1", &env);
+    assert_eq!(
+        walking["you_are"]["on_your_way"],
+        "You are on your way to Cinder Row."
+    );
+
+    for id in [&sven, &conny] {
+        let state = &mut world.characters.get_mut(id).unwrap().state;
+        (state.position_m, state.movement) = (bench, None);
+    }
+    let place = |id| sheet(&world, id, &env)["you_are"]["location_description"].clone();
+    assert_eq!(place("sv3n1"), "The forge on Cinder Row");
+    assert_ne!(place("cb947"), "The forge on Cinder Row");
+}
+
 /// `your_round` renders the actor's own timetable when the round seeded one,
 /// together with the turn prompt's explainer paragraph — and neither exists
 /// in a round-less world, keeping the golden fixtures byte-identical.
