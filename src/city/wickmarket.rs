@@ -77,15 +77,15 @@ const MAGIC: &[u8] = b"WICKMKT4";
 const LIGHTS: &str = include_str!("../../assets/places/wickmarket.tsv");
 
 /// The glass of the windows and the lanterns when the candles behind it burn.
-const GLOW: LinearRgba = LinearRgba::rgb(3.4, 1.6, 0.46);
+pub(super) const GLOW: LinearRgba = LinearRgba::rgb(3.4, 1.6, 0.46);
 /// A lantern, and a fire of embers under a kettle. By night the fires are fed, and give this
 /// many times as much on top.
-const LANTERN: f32 = 3_000_000.0;
+pub(super) const LANTERN: f32 = 3_000_000.0;
 const FIRE: f32 = 420_000.0;
 const FED: f32 = 3.5;
 /// The light of wax. On the stone of the street it is the gold of the old picture. A redder one
 /// makes that stone look like copper.
-const WAXLIGHT: Color = Color::srgb(1.0, 0.78, 0.47);
+pub(super) const WAXLIGHT: Color = Color::srgb(1.0, 0.78, 0.47);
 
 const fn area(min: [f32; 2], max: [f32; 2]) -> Rect {
     Rect {
@@ -228,7 +228,7 @@ pub(super) fn install(app: &mut App) {
 
 /// How high the flames are. They are lit as the sun leaves the street, and go out when it is
 /// back.
-fn flame(clock: Option<&WorldClockState>) -> f32 {
+pub(super) fn flame(clock: Option<&WorldClockState>) -> f32 {
     let Some(clock) = clock.filter(|clock| clock.present) else {
         return 0.0;
     };
