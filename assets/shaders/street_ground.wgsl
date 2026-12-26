@@ -173,6 +173,10 @@ const DARK_EARTH = 0.100;
 const DARK_SLABS = 0.073;
 const DARK_DAMP = 0.5;
 const DARK_MOST = 8.5;
+const WATER = 0.45;
+// So much of the colour does Bevy count for the light of the shade that comes from all sides
+// (F_AB of a wholly rough surface in pbr_ambient.wgsl).
+const ALL_ROUND = 0.45;
 // The green of the pictures of cobbles, flags and earth, on the whole.
 const PICTURES = vec3<f32>(0.0705, 0.1018, 0.0801);
 // That much of the light on an open square is the same, in the sun and under a closed sky. There
@@ -225,6 +229,9 @@ struct Laid {
     // How many times the light of the shade it gives back by day, and in the dark.
     lift: f32,
     lift_dark: f32,
+    // The same of the water in the dark, over what it gives back already. This is for the light that
+    // it scatters and not for what it mirrors.
+    glow: f32,
 }
 
 // What a wheel has worn: how much of the depth of the rut there is at a place, how much its
@@ -405,6 +412,7 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32
     out.pool = 0.0;
     out.lift = mix(1.0, LIFT_STAIR, stair);
     out.lift_dark = 1.0;
+    out.glow = 0.0;
     return out;
 }
 
@@ -675,7 +683,11 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     let earthy = max(mud, covered);
     let asked = mix(max(stones, bed * DARK_SLABS), DARK_EARTH, earthy);
     let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
-    out.lift_dark = mix(1.0, clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper, lifted);
+    let in_dark = clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper;
+    out.lift_dark = mix(1.0, in_dark, lifted);
+    // Water has only a black sky to show there, and was a hole in the ground. It is as light as the
+    // ground round it. Its colour is WATER of that.
+    out.glow = f32(kind != INDOORS) * (1.0 - indoors) * max(in_dark / mix(1.0, WATER, out.pool) - out.lift_dark, 0.0) * smoothstep(0.0, 0.2, out.pool);
     return out;
 }
 
@@ -754,6 +766,9 @@ fn fragment(
     // Water lies level, whatever is under it.
     let lies = mix(up, vec3(0.0, 1.0, 0.0), laid.pool);
     pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
+    // To lift the shade on water would make it mirror more too, as pale as snow.
+    let shade = lights.ambient_color.rgb * pbr_input.diffuse_occlusion * laid.open;
+    pbr_input.material.emissive = vec4(pbr_input.material.base_color.rgb * shade * ALL_ROUND * laid.glow * (1.0 - day), 1.0);
     pbr_input.diffuse_occlusion *= laid.open * lift;
     pbr_input.specular_occlusion *= laid.open * lift;
 

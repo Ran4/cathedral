@@ -69,7 +69,9 @@ ritas därför marken som om den låg lika högt: mönstret flyttas längs blick
 
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
 väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står i den och blir fler när det
-regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
+regnar. På natten lyser vattnet lika mycket som marken runt det, med eget
+sken i materialet (`glow`). Annars vore pölarna svarta hål. Lyfter man i stället skuggljuset på dem speglas det också, och
+de blir vita som snö. Vått och natt följer bilds regler (leverans 500): materialet läser
 samma värden som `weather/materials.rs` räknar fram för dagens gatsten och hällar.
 
 Mark i skugga var det mörkaste i staden, 22 till 24 av 255 (leverans 665). På dagen ger marken därför
