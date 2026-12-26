@@ -19,7 +19,7 @@ use super::{
     cathedral::carve::{Span, Wall, lathe, weather},
     maren,
     plan::{self, CityPlan},
-    terrain_trial,
+    skinners, terrain_trial,
 };
 use crate::{
     controller::CollisionWorld,
@@ -237,6 +237,23 @@ pub(super) fn masonry(assets: &AssetServer, [face, relief]: [&'static str; 2]) -
     }
 }
 
+/// The wet flags of the lane. Those in Skinners' Court are the same.
+pub(super) fn flagstones(assets: &AssetServer) -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::linear_rgb(FLAGS_LIGHT, FLAGS_LIGHT, FLAGS_LIGHT),
+        perceptual_roughness: 1.,
+        metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
+        reflectance: 0.15,
+        ..masonry(
+            assets,
+            [
+                "textures/ilvane_flags.ktx2",
+                "textures/ilvane_flags_relief.ktx2",
+            ],
+        )
+    }
+}
+
 impl Stuff {
     fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
         let picture = |path: &'static str| Some(load_repeating_texture(assets, path));
@@ -250,19 +267,7 @@ impl Stuff {
                 ..rubble.clone()
             }),
             rubble: materials.add(rubble),
-            flags: materials.add(StandardMaterial {
-                base_color: Color::linear_rgb(FLAGS_LIGHT, FLAGS_LIGHT, FLAGS_LIGHT),
-                perceptual_roughness: 1.,
-                metallic_roughness_texture: table(assets, "textures/ilvane_flags_wet.ktx2"),
-                reflectance: 0.15,
-                ..masonry(
-                    assets,
-                    [
-                        "textures/ilvane_flags.ktx2",
-                        "textures/ilvane_flags_relief.ktx2",
-                    ],
-                )
-            }),
+            flags: materials.add(flagstones(assets)),
             growth: materials.add(StandardMaterial {
                 base_color_texture: picture("textures/ilvane_growth.ktx2"),
                 perceptual_roughness: 0.95,
@@ -349,9 +354,9 @@ pub(super) fn install(app: &mut App) {
     }
 }
 
-/// What would be black in the shade gets a material of its own: the flags here, and the
-/// churchyard of Saint Maren's. The flags are wet in any weather too. By day the pools show the
-/// sky, and by night there is none for them to show.
+/// What would be black in the shade gets a material of its own: the flags here and in Skinners'
+/// Court, and the churchyard of Saint Maren's. The flags are wet in any weather too. By day the
+/// pools show the sky, and by night there is none for them to show.
 pub(super) fn wet(
     mut commands: Commands,
     mut weather: ResMut<WeatherReactiveMaterials>,
@@ -360,14 +365,14 @@ pub(super) fn wet(
     batches: Query<(Entity, &Name, &MeshMaterial3d<StandardMaterial>)>,
 ) {
     for (batch, name, stone) in &batches {
-        let mut lifted = LIFTED.iter().chain(&maren::LIFTED);
+        let mut lifted = LIFTED.iter().chain(&maren::LIFTED).chain(&skinners::LIFTED);
         let Some((_, [day, dark])) = lifted.find(|(lies, _)| name.as_str() == *lies) else {
             continue;
         };
         let Some(base) = materials.get(&stone.0) else {
             continue;
         };
-        if name.as_str() == FLAGS {
+        if [FLAGS, skinners::FLAGS].contains(&name.as_str()) {
             weather.mirror_by_day(&materials, &stone.0);
         }
         let own = flags.add(Flags::new(

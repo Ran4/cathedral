@@ -366,11 +366,17 @@ impl World {
     }
 
     /// What covers somebody at `position`, as the weather line names it: the
-    /// shelter's label, or a plain roof in one of the rooms layer's rooms.
+    /// shelter's label, or a plain roof in one of the rooms layer's rooms, in
+    /// the Hungry Ox, and where people work in the shops and halls that stand
+    /// open.
     pub fn cover_label(&self, position: Vec3) -> Option<&str> {
         self.shelters.label_at(position).or_else(|| {
-            let space = self.nav.as_ref()?.rooms().space_of(position);
-            space.map(|_| "a roof")
+            let nav = self.nav.as_ref();
+            let room = nav.and_then(|nav| nav.rooms().space_of(position));
+            let roof = room.is_some()
+                || crate::round::ox_room::inside(position)
+                || crate::round::at_work::under_a_roof(position);
+            roof.then_some("a roof")
         })
     }
 

@@ -3717,13 +3717,12 @@ fn inside_lanthorn_interior(position: Vec3) -> bool {
 
 fn inside_saint_maren_congregation_area(position: Vec3) -> bool {
     // The parish church itself is not an explorable interior yet. A narrow
-    // eight-metre apron admits people gathered at its doors and churchyard
-    // edge without counting the whole fish quarter as a congregation.
-    // The box's centre rides the Maren cluster; the half-extents are kept
-    // because the church itself did not shrink.
+    // eight-metre apron admits people gathered at its doors without counting
+    // the whole fish quarter as a congregation. South of the nave there is
+    // none: the graves lie there, and whoever digs them is not at prayer.
     inside_box(
         position,
-        Vec3::new(-163.5, -1.0, -301.6),
+        Vec3::new(-147.5, -1.0, -301.6),
         Vec3::new(-117.5, 18.0, -249.6),
     )
 }
@@ -4983,6 +4982,14 @@ mod tests {
         assert!(!inside_lanthorn_interior(Vec3::new(0.0, 84.0, -23.0)));
         assert!(inside_saint_maren_congregation_area(SAINT_MARENS_CHURCH));
         assert!(!inside_saint_maren_congregation_area(Vec3::ZERO));
+        // The porch, and the two who dig beside the chancel.
+        assert!(inside_saint_maren_congregation_area(Vec3::new(
+            -117.9, 1.0, -257.1
+        )));
+        for grave in [[-150.1, -286.6], [-151.9, -287.4], [-148.9, -277.9]] {
+            let at = Vec3::new(grave[0], 1.0, grave[1]);
+            assert!(!inside_saint_maren_congregation_area(at), "{at}");
+        }
 
         let pilgrim_hour = clock(Office::HighWick, Weekday::Second);
         let night = clock(Office::Watch, Weekday::Second);

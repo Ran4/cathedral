@@ -22,12 +22,18 @@ const POST_ROOM_M: f64 = 1.0;
 pub(super) const AT_PLACE_M: f64 = 0.1;
 
 /// The streets are open here, but it is no place to stand: the middle, and how far off.
-const THINGS: [([f64; 2], f64); 2] = [
+pub const THINGS: [([f64; 2], f64); 6] = [
     // Averil's trestle, drawn without a collider: `trestle_pose` in
     // `src/city/bread_board.rs`.
     ([-14.475, 251.575], 1.05),
     // The barrel in Gaunt Passage: `GAUNT_BASE` in `src/city/missing_hen.rs`.
     ([-158.375, 13.625], 0.65),
+    // The shed at Tanners' Slip, the house before it with its corner, and the wall that burned
+    // behind it, until the streets are baked round them: `src/city/tanners.rs`.
+    ([-289.8, -230.0], 5.0),
+    ([-290.2, -221.2], 4.8),
+    ([-293.7, -224.6], 0.8),
+    ([-292.2, -236.4], 4.4),
 ];
 
 /// The street node of the Lanthorn lies inside the corner of two outer walls. This is the
@@ -98,7 +104,7 @@ impl Round {
 
     /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
     /// which are for the rain, of what is drawn there, of the wagons, and of the room of the
-    /// Hungry Ox, where all have places of their own.
+    /// Hungry Ox and the places in the open houses, which all belong to somebody.
     fn leaves_room(&self, world: &World, nav: &NavData, p: Vec3) -> bool {
         let thing = |([x, z], off): &([f64; 2], f64)| p.distance(Vec3::new(*x, p.y, *z)) < *off;
         let mut awnings = world.shelters.shelters().iter();
@@ -110,6 +116,7 @@ impl Round {
             && !(taken && LANTHORN.distance(p) <= ROUND_ARRIVE_RADIUS_M)
             && cart_road::leaves_room(nav, p)
             && !ox_room::inside(p)
+            && !at_work::taken(p)
     }
 
     /// Where `id` stands when their round takes them to `at`, the same every day. `None`
@@ -121,7 +128,7 @@ impl Round {
         id: &ActorId,
         at: Vec3,
     ) -> Option<Vec3> {
-        if let Some(place) = self.fixed_place(world, nav, id, at) {
+        if let Some(place) = self.fixed_place(world, nav, id, at, world.current_time) {
             return Some(place);
         }
         if !self.stands_apart(nav, id, at) {
@@ -140,17 +147,20 @@ impl Round {
     }
 
     /// Where `id` stays until the next bell, if they do: the watch of a station, whoever prays
-    /// at the Lanthorn, and the guests of the Hungry Ox.
+    /// at the Lanthorn, the guests of the Hungry Ox, and those who work in an open house, whose
+    /// place goes by the hour.
     pub(super) fn fixed_place(
         &self,
         world: &World,
         nav: &NavData,
         id: &ActorId,
         at: Vec3,
+        time: Option<WorldTime>,
     ) -> Option<Vec3> {
         self.guard_place(world, nav, id, at)
             .or_else(|| self.prayer_place(id, at))
             .or_else(|| self.ox_place(world, nav, id, at))
+            .or_else(|| self.open_work_place(nav, id, at, time?))
     }
 
     /// Where `id` prays in the nave, if prayer is all that brings them to `at` and that is

@@ -18,7 +18,7 @@ fn own(x: f64, z: f64) -> [f64; 2] {
 }
 
 /// The streets of the level city and of the one that climbs.
-fn cities() -> [Arc<NavData>; 2] {
+pub(super) fn cities() -> [Arc<NavData>; 2] {
     let terraces = NavData::terraced().unwrap().with_rooms(ROOMS_JSON);
     [Arc::clone(&assets().nav), Arc::new(terraces.unwrap())]
 }
@@ -151,7 +151,7 @@ fn gathered(nav: &Arc<NavData>) -> (City, Vec<ActorId>) {
     (city, all)
 }
 
-fn weather(kind: WeatherKind) -> EngineCommand {
+pub(super) fn weather(kind: WeatherKind) -> EngineCommand {
     EngineCommand::SetWeatherOverride {
         kind,
         intensity: Some(0.8),

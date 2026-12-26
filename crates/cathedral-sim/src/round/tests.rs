@@ -320,6 +320,9 @@ fn the_round_content_parses_and_every_destination_resolves() {
         "g4ewt", "g8rnn",
         // Idonea Pell sells her pies at the Wickmarket on both market days.
         "p0013",
+        // Sven and Ansel of Brede, who work where their sheets say and not where the others of
+        // their trade nearest to home do.
+        "sv3n1", "ecbrd",
     ]
     .into_iter()
     .collect();

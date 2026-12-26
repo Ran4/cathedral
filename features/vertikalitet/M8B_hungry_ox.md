@@ -1,4 +1,4 @@
-Status: Pågår 2026-12-25 · wickmarket, gren `vertical/t10-hungry-ox` · orkestratorn har sagt ja till förhandsbilden. Gästrummet finns i develop sedan 46, sett i spelet och mätt. Gästerna kommer när gångvägarna bakas om.
+Status: 2026-12-26 · Klar i develop: gästrummet (46), och gästerna, som går in, sitter vid borden och lyses av rummets ljus (48). Sedd i spelet i båda städerna. Kvar till 49: elden utan omräkning varje bildruta och händerna vid borden.
 
 # M8B · The Hungry Ox, gästrummet
 

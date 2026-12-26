@@ -1458,8 +1458,10 @@ fn the_lane_has_its_things_where_there_is_a_lane() {
     let street = STREETS
         .iter()
         .find(|street| street.file == "cut_to_shambles");
-    let count = cities().map(|(_, view)| solids(street.unwrap(), "thing", view.as_ref()).len());
-    assert_eq!(count, [0, 8]);
+    let count = |word| cities().map(|(_, view)| solids(street.unwrap(), word, view.as_ref()).len());
+    assert_eq!(count("later"), [0, 8]);
+    // The net does not know of them, so `build_city` must not.
+    assert_eq!(count("thing"), [0, 0]);
 }
 
 /// The merchant's hoist goes out over the stair only where there is one, and a wall that carries it.

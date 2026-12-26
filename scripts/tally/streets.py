@@ -67,7 +67,7 @@ SHAMBLES = Street(
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
     # Who lives in the lane. All of it stands by a wall, and nobody walks there.
-    stands_in=(2,),
+    stands_in=(2,), baked=False,
     stands=[
         ("omb_f0002", -1.33, 0.20, 0, "bench"),
         ("omb_f0001", 4.10, 0.40, 0, "cask"), ("omb_f0001", 4.82, 0.38, 0, "cask"), ("omb_f0001", 5.46, 0.32, 0, "small tub"),
@@ -216,12 +216,15 @@ CROOK = Street(
     last=(0.75, 1.0), first=(0.6, 0.85), step=(0.22, 0.36), most=1.3, brow=(0.15, 0.24), brow_most=1.5, halves=(0.2, 0.32),
     arm=3.0, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.05), sail=(0.65, 0.85), board=(0.8, 0.95),
     carts=(1.3, 2.3), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=100.0, far=92.0, boarded=0.10, limes=(0.24, 0.30, 0.16, 0.20, 0.10), homes=0.6, few=0.5,
-    high={"omb_f0149", "omb_f0159", "omb_f0160"},
-    bays={"omb_f0151", "omb_f0156", "omb_f0157", "omb_f0163"},
+    # The noon sun has to come in under the last of them.
+    high={"omb_f0149", "omb_f0159", "omb_f0160", "omb_f0164"},
+    bays={"omb_f0151", "omb_f0156", "omb_f0163"},
     pents={"omb_f0154", "omb_f0158"},
-    arms={"omb_f0153": (0.0, "bale"), "omb_f0160": (0.25, "cask"), "omb_f0164": (-0.25, "basket")},
+    # A builder, a mender of bridges, a smith and a mason live here.
+    arms={"omb_f0149": (0.0, "planks"), "omb_f0157": (0.0, "stone"), "omb_f0153": (0.0, "bale"), "omb_f0160": (0.25, "cask"), "omb_f0164": (-0.25, "basket")},
+    trades={"omb_f0150": "planks", "omb_f0152": "tools"},
     signs={
-        "omb_f0154": [(0.3, -1.0, (1, 0))], "omb_f0156": [(-0.3, 0.8, (1, 2))], "omb_f0161": [(0.28, -1.1, (2, 3))],
+        "omb_f0152": [(0.3, -1.1, (1, 2))], "omb_f0154": [(0.3, -1.0, (1, 0))], "omb_f0156": [(-0.3, 0.8, (1, 3))], "omb_f0161": [(0.28, -1.1, (2, 3))],
         "omb_f0163": [(-0.28, 0.9, (0, 3))], "omb_f0162": [(-0.3, -1.0, (0, 1))],
     },
     kept={
@@ -252,6 +255,10 @@ SPUR = Street(
     bays={"omb_f0317", "omb_f0319", "omb_f0324", "omb_f0327"},
     pents={"omb_i0376", "omb_f0333", "omb_f0320"},
     arms={"omb_f0330": (0.0, "bell"), "omb_f0325": (0.25, "bale"), "omb_f0318": (0.0, "basket"), "omb_f0334": (-0.25, "bell"), "omb_f0321": (0.25, "cask")},
+    # A sweeper of streets, the keeper of the well before the door, one who helps at a stall for food, the
+    # First Seat of the Bench and a man of the militia. The keeper of the tubs has linen to dry.
+    trades={"omb_i0376": "brooms", "omb_f0315": "ropes", "omb_f0319": "food", "omb_f0332": "banner", "omb_f0335": "shield"},
+    wash={"omb_f0316": (0, 1)},
     signs={
         "omb_f0324": [(0.28, -1.0, (2, 0))], "omb_f0328": [(-0.28, 0.8, (1, 2))], "omb_f0322": [(0.3, 0.9, (1, 3))],
         "omb_f0326": [(0.3, 0.8, (2, 3))], "omb_f0314": [(0.3, -1.2, (0, 2))],
@@ -278,8 +285,11 @@ MAREN = Street(
     high={"omb_f0211", "omb_f0213", "omb_f0216"},
     bays={"omb_f0201", "omb_f0208", "omb_f0212", "omb_f0217"},
     pents={"omb_f0207", "omb_f0204", "omb_f0214"},
-    arms={"omb_f0201": (-0.25, "basket"), "omb_f0216": (0.0, "bale"), "omb_f0213": (0.25, "cask")},
+    # A brewer, one who sets the hoops on casks, and a lamplighter.
+    arms={"omb_f0201": (-0.25, "basket"), "omb_f0203": (0.25, "cask"), "omb_f0216": (0.0, "bale"), "omb_f0213": (0.25, "basket")},
+    trades={"omb_f0206": "hoops", "omb_f0214": "lamps"},
     signs={
+        "omb_f0203": [(-0.3, -1.0, (1, 0))],
         "omb_f0202": [(0.28, -0.9, (1, 1))], "omb_f0205": [(0.0, 0.8, (2, 1))], "omb_f0209": [(-0.28, 0.9, (0, 2))], "omb_f0215": [(-0.2, 0.9, (2, 2))],
     },
     kept={

@@ -602,7 +602,10 @@ network/API keys set
 Other perf/dev env levers: `CATHEDRAL_HEADLESS=1` (never map the window; see
 the top of this file) and its `CATHEDRAL_HEADLESS_AUDIO=1` companion,
 `CATHEDRAL_PERF=1` (frame-time recording +
-vsync off; see `features/performance_improvements/findings.md`),
+vsync off; see `features/implemented/performance_improvements/findings.md`. A drive that goes from `tp` to
+`tp`, with some fifteen seconds at each, is read place by place with `scripts/perf_places.py SESSION`: the
+frame, what the passes and the shadow maps take of the graphics card, and which seconds do not count because
+the computer itself was slow),
 `CATHEDRAL_CITY=level` (the city on level ground, in place of `terraces`, the one
 that climbs; `config.ron: city` for one run. The level one has its saves in `saves`,
 the other in `saves/terraces`; `scripts/provspel/prova.sh` takes a built game up and
@@ -631,8 +634,12 @@ well. A line that begins `[gator] CATHEDRAL_PLAIN_MATERIALS` in the log says tha
 different: the first gives every material of those kinds a bind group of its own, and the
 second every kind of ground and of wall a material of its own, also where one does for
 several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
+`CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons and the ground
+trodden to earth before the gates of the Cut),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
+`CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
+whoever walks into them. The line `[tanners]` in the log says that it took),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
 what they cost. Their solids stay, and so does the hole in the wall of the warehouse),
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
@@ -643,6 +650,8 @@ clothes and hats has a bind group of its own. The line `[figures]` in the log sa
 `CATHEDRAL_FINE_EVERYWHERE=1` (for measuring only: no mesh of the city has a simple shape from 120 m on,
 `src/city/afar.rs`; `=2` takes back only what came last, the ground in larger pieces and what the
 builders of the houses say is small. The line `[afar]` in the log says how many have one, and which it is),
+`CATHEDRAL_NO_SKINNERS=1` (for measuring only: Skinners' Court and Malt Passage are not drawn, nor their lights. What stops a body
+there stops it all the same),
 `CATHEDRAL_ALL_TANGENTS=1` (for measuring only, and nothing looks different: the meshes of the
 places keep their tangents also where no relief asks for them. The line `[tangents]` in the log is
 missing then),
