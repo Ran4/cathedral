@@ -4,7 +4,8 @@
 
 Writes assets/places/skinners.bin in the form of scripts/coswald/pack.py, whose tools it uses, and skinners.tsv beside it:
 a row for each part, with the place that it goes up with (X and Z of the plan, or a house), the first and the last of its
-corners in each batch, and those of its solids.
+corners in each batch, and those of its solids. The rows of the lamps have X, Y over the floor of the malt-house, Z,
+lumens and reach.
 """
 import importlib.util
 import sys
@@ -25,7 +26,7 @@ there.loader.exec_module(baking)
 if __name__ == "__main__":
     baking.MAGIC = b"SKINNER1"
     baking.OUT = Path(sys.argv[sys.argv.index("--to") + 1]) if "--to" in sys.argv else HERE.parents[1] / "assets/places/skinners.bin"
-    meshes, solids, parts = build.build()
+    meshes, solids, parts, lamps = build.build()
     baking.shade(meshes, 10 if "--draft" in sys.argv else 64)
     for a in meshes.values():
         a["p"] -= np.array((build.PLACE[0], 0, build.PLACE[1]), np.float32)
@@ -34,4 +35,5 @@ if __name__ == "__main__":
     for where, corners, (n, m) in parts:
         name = where if isinstance(where, str) else f"{where[0]:.3f},{where[1]:.3f}"
         rows.append("\t".join([name, f"{n},{m}", *("{},{}".format(*corners[b]) if b in corners else "" for b in meshes)]))
+    rows += ["lamp\t" + "\t".join(f"{v:.3f}" for v in (*at, lumens, reach)) for at, lumens, reach in lamps]
     baking.OUT.with_suffix(".tsv").write_text("\n".join(rows) + "\n")

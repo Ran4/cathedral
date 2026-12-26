@@ -10,12 +10,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "bellstand")]
 from build import PLACE  # noqa: E402
-from court import COURT, DECK, LAMPS  # noqa: E402
+from court import COURT, DECK  # noqa: E402
 from stage import *  # noqa: E402,F403
 
 VIEWS = {
     # Under the malt-house, at the mouth to the court: as the picture has it, only the other way round.
-    "lore": towards((137.3, 121.4), (112.0, 118.9), 10, 62),
+    "lore": towards((138.1, 121.5), (112.0, 119.6), 10, 62),
     "mouth": towards((136.3, 121.3), (112.0, 117.4), 12, 62),
     "in": towards((143.6, 121.4), (116.0, 118.6), 3, 58),
     "malt": towards((144.6, 95.6), (152.6, 90.4), 0, 58),
@@ -45,7 +45,7 @@ if OPT["pack"]:
     def height(name, p):
         """Every part goes up with its own place."""
         up, column = np.zeros(len(p)), rows[0].index(name)
-        for row in rows[1:]:
+        for row in (row for row in rows[1:] if row[0] != "lamp"):
             if row[column]:
                 a, b = map(int, row[column].split(","))
                 if row[0] == "ground":
@@ -73,6 +73,6 @@ for i in range(20):
     low, high = 3.625 + lifted("named_malt_house"), 3.77 + lifted("named_malt_house")
     c = np.array([(v[0] + s * side[0], y, v[1] + s * side[1]) for v in (p, q) for s in (-1, 1) for y in (low, high)])
     mesh("joist", c, None, np.array([(0.1 * (k % 4), 12.0 * (k // 4)) for k in range(8)]), np.full_like(c, 0.26), np.array([(0, 2, 6), (0, 6, 4), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6)]), own["oak"])
-lamps([((x, y + lifted("named_malt_house"), z), lumens, reach) for (x, y, z), lumens, reach in LAMPS])
+lamps([((float(x), float(y) + lifted("named_malt_house"), float(z)), float(lumens), float(reach)) for word, x, y, z, lumens, reach in (row[:6] for row in rows if row[0] == "lamp")])
 people([(105.4, 121.0), (110.2, 124.6), (104.0, 118.2), (119.0, 135.4), (98.0, 112.6), (126.6, 121.9), (125.0, 117.6), (128.6, 123.4), (152.0, 112.6), *((x, z, DECK + float(ground(*COURT) - ground(x, z))) for x, z in ((123.0, 116.2), (127.0, 126.2)))])
 shoot(VIEWS)
