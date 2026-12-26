@@ -248,14 +248,16 @@ LIFTS = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/hous
 def ground(x, z):
     """World height at a point of the plan, as many at a time as wanted."""
     x, z = np.asarray(x, float), np.asarray(z, float)
+    # The flags along both sides of the Cut lie a step over its middle.
+    bank = np.where(ON_NORTH & (np.abs(x + 213.5) > 5) & (np.abs(x + 213.5) < 11.7) & (z > 105) & (z < 181), 0.25, 0.0)
     if grid is None:
-        return np.zeros(np.broadcast(x, z).shape)
+        return np.zeros(np.broadcast(x, z).shape) + bank
     h = grid["h"]
     u = np.clip((x - grid["x0"]) / grid["step"], 0, h.shape[0] - 1.001)
     v = np.clip((z - grid["z0"]) / grid["step"], 0, h.shape[1] - 1.001)
     i, j = u.astype(int), v.astype(int)
     a, b = u - i, v - j
-    return (h[i, j] * (1 - a) + h[i + 1, j] * a) * (1 - b) + (h[i, j + 1] * (1 - a) + h[i + 1, j + 1] * a) * b
+    return (h[i, j] * (1 - a) + h[i + 1, j] * a) * (1 - b) + (h[i, j + 1] * (1 - a) + h[i + 1, j + 1] * a) * b + bank
 
 
 BASE = float(ground(*PLACE))

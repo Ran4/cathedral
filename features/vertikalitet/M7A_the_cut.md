@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 pågår på `vertical/t10-cut-norr`: tabell och form finns, förhandsbild före spelkod. Den biten står sist.
+Status: 2026-12-26 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 är skriven på `vertical/t10-cut-norr`, till bygge 49, men inte byggd. Den biten står sist.
 
 # M7A · The Cut, resten av gatan
 
@@ -129,7 +129,7 @@ Det som går att gå vidare med: Z 106 till 180, lyktor vid bodarna, och varor o
 ## Z 106 till 180, plan 2026-12-26
 
 **Läge:** gren `vertical/t10-cut-norr` ovanpå `vertical/t0-47`. Tabellen heter `cut_to_shambles` i `scripts/tally/streets.py`.
-Förhandsbild till orkestratorn före spelkoden.
+Förhandsbilden (847) fick ja 2026-12-26, och spelkoden är skriven till bygge 49. **Inte byggd, inte sedd i spelet, farten inte mätt.**
 
 **Husen är lägre än längre ned på gatan,** och tre av elva har bara en våning:
 
@@ -159,8 +159,18 @@ hänger 3,5 m över gatan, inte över gränden.
    för den som kommer från Shambles.
 5. **Balkongen på `f0031` och markisen på `f0003`** ersätts av fronten, som på resten av gatan.
 
-**Räknat:** 29 326 trianglar per stad, 1 921 på håll. De östra gatorna har 51 000 till 59 000 och kostar 0,16 till
-0,19 ms.
+6. **Gränden är bebodd, bara i den klättrande staden** (`scripts/tally/yard.py`): en bänk vid `f0002`, fyra tunnor, två baljor och en
+   vedtrave intill väggarna, och två tvättlinor under utkragningarna på `f0004` och `f0001`. Tvätten hänger minst 2,6 m över gränden.
+   Tunnorna, bänken och veden stoppar en kropp men står inte i någons väg. Nätet känner dem först efter den andra bakningen
+   (`../gangvagarna_bakas_om.md`).
 
-**I spelkoden, efter ja:** en rad i `STREETS` och i provens `RULES`, gatans tal i `window_candles/tests.rs`, och
-`fronts::depth` för hus utan övervåning, där gaveln i dag skulle räknas ända ned till marken.
+**Räknat:** 29 326 trianglar i den platta staden och 32 065 i den klättrande, 1 921 på håll. De östra gatorna har 51 000 till 59 000 och
+kostar 0,16 till 0,19 ms.
+
+**I spelkoden:**
+
+* En rad i `STREETS` i `src/city/fronts.rs`. Spaken är `CATHEDRAL_NO_FRONTS=cut_to_shambles`.
+* `fronts::depth` räknar gaveln på ett hus utan övervåning från takfoten. Annars hade det som fästs lågt på väggen flyttats ut en meter.
+* Väggen på ett sådant hus är hel. Bara en front med våningar gör hål i den.
+* Prov: `a_low_house_carries_out_its_gable_alone` och `the_lane_has_its_things_where_there_is_a_lane`, och gatans tal i `RULES` och i
+  `window_candles/tests.rs`.

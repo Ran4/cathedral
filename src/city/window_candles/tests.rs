@@ -448,8 +448,9 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     let home = |rooms| [Household { seed: 0, rooms }];
     let nobody = layout.clerks(&[]).len();
     // Eleven of them over the Cut, ten, eleven and eight over the streets in the east, and one on
-    // each side of Cinder Row. In the Needle there are not three gables in a row.
-    assert_eq!(nobody, 11 + 10 + 11 + 8 + 2);
+    // each side of Cinder Row. In the Needle there are not three gables in a row. Over the Cut down
+    // to the Shambles there are two in the west and three in the east.
+    assert_eq!(nobody, 11 + 10 + 11 + 8 + 2 + 5);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()
