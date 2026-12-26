@@ -633,8 +633,6 @@ second every kind of ground and of wall a material of its own, also where one do
 several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
-`CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
-and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
 city tells only what it needs of its corners, so that the renderer has more sets to prepare. With
 `CATHEDRAL_PERF` a line `[sets]` in the log says every fifth second how many there are),
@@ -653,6 +651,8 @@ in the level city at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 
 204 at 20000, where the engine pump — the sim, not the puppets — is 179 ms of
 it. `cathedral-headless --extra-ambient n` is the same knob with no renderer in
 the way),
+`CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
+and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving
 before the west front, in the authored rest pose and untouched by the sim, for
 A/B-ing the NPC models themselves: 14 for the clothes at z 100, 7 outfit
