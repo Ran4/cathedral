@@ -828,9 +828,49 @@ fn the_open_houses_bring_the_stalls_no_other_buyers() {
 }
 
 /// The bell that sends Ewart Skell from the ell to his customers ends a talk, though his post
-/// stays the same. What they owed when the talk began can wait.
+/// stays the same. A talk that began after it goes on, for then he owed the walk already.
 #[test]
-fn a_bell_that_changes_the_place_and_not_the_post_is_a_duty() {
+fn a_bell_that_changes_the_place_and_not_the_post_ends_a_talk() {
+    let clock = clock_on(Office::Dayspring, 1);
+    // An hour of the game takes 150 s.
+    let noon = 750.0;
+    let mut places = at_work::PLACES.iter();
+    let ell = places.find(|place| place.who == "e1skl").unwrap();
+    let id = ActorId::from_raw(ell.who);
+    let hold = warm(&id);
+    for (city, nav) in cities_with_rooms() {
+        let post = street_before(&nav, ell);
+        assert!(post.distance(ell.at) > ROUND_ARRIVE_RADIUS_M);
+        let talk = |round: &mut Round, world: &mut World, now: f64| {
+            // Nobody goes for food or water.
+            world.characters.get_mut(&id).unwrap().state.needs = Default::default();
+            tick(round, world, &nav, &clock, now, &player(), &hold);
+        };
+        for (began, owed, leaves) in [(noon - 9.0, ell.at, true), (noon + 1.0, post, false)] {
+            let mut world = base_world();
+            let draper = person(ell.who, ell.at, Some("draper"), Significance::Minor);
+            world.add_character(draper);
+            let mut round = Round::new();
+            round.seed(&mut world, &nav, began - 1.0, &clock);
+            world.characters.get_mut(&id).unwrap().state.position_m = ell.at;
+
+            talk(&mut round, &mut world, began);
+            assert_eq!(round.owed_at_hold[&id].leg, Some(owed), "{city} {began}");
+            // Whoever is held decides anew every few seconds.
+            for step in 0..60 {
+                talk(&mut round, &mut world, noon + 2.0 + f64::from(step) * 0.5);
+            }
+            let skell = &world.characters[&id];
+            let pressed = skell.inbox().iter().any(|line| line == DUTY_PRESSURE);
+            assert_eq!(pressed, leaves, "{city} {began}");
+            assert_eq!(skell.is_walking(), leaves, "{city} {began}");
+        }
+    }
+}
+
+/// The post of the round is the same all day, and the point that is owed goes by the hour.
+#[test]
+fn the_point_that_the_round_asks_for_goes_by_the_hour() {
     for (city, nav) in cities_with_rooms() {
         let (_, round) = the_cast(&nav);
         let due = |who: &str, at: Vec3, office| {
