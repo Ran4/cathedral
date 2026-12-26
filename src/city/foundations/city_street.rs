@@ -16,7 +16,7 @@ use cathedral_sim::{
     street_surface::{Pad, StreetInput, StreetSurface, SupportId, Xz},
     terrain::{Profile, Terrain},
 };
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{collections::BTreeMap, panic, sync::LazyLock, thread};
 
 /// The support of the street.
 pub const ROAD: SupportId = SupportId(30);
@@ -185,10 +185,21 @@ pub(super) fn street_of(seats: &[Seat], yards: &[Pad<'_>]) -> StreetSurface {
 /// The street of the terraced city with every house at its place.
 pub fn terraced_street(places: &BTreeMap<String, Place>, yards: &[Pad<'_>]) -> StreetSurface {
     let plan = city::plan::load();
-    let ground = terraced_ground();
-    start::done("ground: divided");
-    let nav = terrain_trial::navigation();
-    start::done("ground: ways");
+    // Neither needs the other.
+    let (ground, nav) = thread::scope(|scope| {
+        let nav = scope.spawn(|| {
+            let nav = terrain_trial::navigation();
+            start::done("ground: ways");
+            nav
+        });
+        let ground = terraced_ground();
+        start::done("ground: divided");
+        let nav = nav.join();
+        (
+            ground,
+            nav.unwrap_or_else(|fault| panic::resume_unwind(fault)),
+        )
+    });
     let mut lots = lots(&plan, &nav, ground);
     lots.retain(|lot| !lot.in_a_gate());
     let seats = seats(&lots, places);

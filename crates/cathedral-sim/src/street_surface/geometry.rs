@@ -319,8 +319,10 @@ impl Index {
             }
         };
         // A body moves in a small set of bins. A large query must remain
-        // bounded by the number of bins actually present on this support.
-        if x1 as i64 - x0 as i64 <= 8 && z1 as i64 - z0 as i64 <= 8 {
+        // bounded by the number of bins that there are.
+        let wide = x1 as i64 - x0 as i64 + 1;
+        let bins = wide.saturating_mul(z1 as i64 - z0 as i64 + 1);
+        if bins <= self.cells.len() as i64 {
             for x in x0..=x1 {
                 for z in z0..=z1 {
                     if let Some(ids) = self.cells.get(&(s, x, z)) {
