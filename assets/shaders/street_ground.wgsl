@@ -426,15 +426,16 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     if kind < CUT {
         there = traffic_near((p - corner.xy) * corner.zw);
     }
-    let from_slip = (there.a - 0.5) * 2.0 * SLIP;
-    let slip = 1.0 - smoothstep(-0.2, 0.2, from_slip);
-    if under > 0.0 {
+    var from_slip = (there.a - 0.5) * 2.0 * SLIP;
+    if under > 0.0 && from_slip < 0.95 * SLIP {
         // The mesh of a street lies over the ground beside it, and its edge would break the slabs
         // that go on there. So the ground is drawn as if it lay as high.
         let over = under * view.xz / max(view.y, 0.12) * flat_ * (1.0 - smoothstep(SLIP_OUT, 0.95 * SLIP, from_slip));
         p += over;
         face += over;
+        from_slip = (traffic_near((p - corner.xy) * corner.zw).a - 0.5) * 2.0 * SLIP;
     }
+    let slip = 1.0 - smoothstep(-0.2, 0.2, from_slip);
     let near = streets_at((p - corner.xy) * corner.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
@@ -457,8 +458,8 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     var piece = sin(p.x * 0.29 + 1.7 * sin(p.y * 0.17)) + sin(p.y * 0.25 + 1.3 * sin(p.x * 0.21));
     var size = select(SPAN, SLABS, kind == CUT);
     if from_slip < SLIP_OUT && flat_ > 0.5 {
-        let turned = dot(p - SLIP_TURN, SLIP_LONG);
-        piece = min(abs(turned + 0.25 * (middle - 0.5)), SLIP_OUT - from_slip);
+        let turned = dot(p - SLIP_TURN, SLIP_LONG) + 0.25 * (middle - 0.5);
+        piece = min(abs(turned), SLIP_OUT - from_slip);
         size = SLIP_SLABS;
         if turned > 0.0 {
             way = SLIP_WAY;
@@ -674,10 +675,7 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     let earthy = max(mud, covered);
     let asked = mix(max(stones, bed * DARK_SLABS), DARK_EARTH, earthy);
     let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
-    // A pool has only a black sky to show there, and was a hole in the ground. It gives back as much
-    // as the ground round it.
-    let dry_too = mix(1.0, 0.45, out.pool);
-    out.lift_dark = mix(1.0, clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper / dry_too, f32(kind != INDOORS) * (1.0 - indoors));
+    out.lift_dark = mix(1.0, clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper, lifted);
     return out;
 }
 
