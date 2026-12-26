@@ -31,6 +31,25 @@ fn at([x, z]: Xz) -> Vec3 {
     Vec3::new(x, WALK_Y, z)
 }
 
+/// Ways over open ground that the script leaves out when the way round is just short enough
+/// for it, unless they are in its list (`KEPT`). Without them twenty-three people walked forty
+/// metres further to the Draper's Reach.
+#[test]
+fn people_go_straight_over_the_yard_and_between_the_cloth_halls() {
+    let city = city();
+    for [from, to] in [
+        [[201.875, 144.875], [217.1, 104.33]],
+        [[84.875, 243.625], [68.28, 227.51]],
+        [[142.375, 221.375], [129.76, 197.58]],
+    ] {
+        let [from, to] = [from, to].map(at);
+        let way = city.route_between(from, to).expect("a way");
+        let straight = from.distance(to);
+        let long = way.length_m;
+        assert!(long < straight * 1.1 + 1.0, "{long} {straight}");
+    }
+}
+
 #[test]
 fn the_terraced_city_keeps_every_number_of_the_level_one() {
     let level = level();
