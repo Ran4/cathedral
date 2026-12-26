@@ -114,8 +114,9 @@ The streets of this city come last of all. Begin where the change is.
    one lay before keeps its number, and a place stays where it was while one can stand there. So does a place to wait under a
    roof, and a door hangs on the wall where it hung. The streets of the plan go round every
    house, also one with rooms. A way through an opened house has a row in `WAYS`, for
-   otherwise nodes only lie along those streets. The log names the ways that something shuts,
-   and those that see a street from one end only.
+   otherwise nodes only lie along those streets. The log names the ways that something shuts.
+   **Before you try once more, take back the `navigation.json` of both cities** with
+   `git checkout`. Otherwise what a faulty bake moved stays where that put it.
 3. `uv run scripts/bake_places.py`. Then `uv run scripts/nav_numbers.py COPY` tells which
    numbers have another place now, and what names them: a shelter, whose `route_node` is set
    by hand, or a line of the code.
@@ -146,3 +147,6 @@ The streets of this city come last of all. Begin where the change is.
 10. `uv run --script scripts/terrain/draw_terrace_map.py` draws the walls and the stairs on the
     map of the game. It takes the houses from `city_map.png`, so after a change to them run
     `scripts/render_map_texture.py` first.
+11. `uv run --script scripts/gator/mask.py`, and then the same with `--check`. The pictures of
+    what lies on the streets have a path along every link of both cities, and flags before
+    every door.

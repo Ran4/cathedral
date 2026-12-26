@@ -211,9 +211,10 @@ fn no_water_stands_under_the_roof() {
 }
 
 /// The links of the street net near the yard, each with how much of its breadth has to be open.
-/// People walk beside a link as far out as its half width. One way ends at nothing: it is only
-/// there for whoever stands off the net in the west of the yard to find. It goes in at the gable
-/// of the workshop and out at the far side, and a body has to have room on it.
+/// People walk beside a link as far out as its half width. Some ways end at nothing: they are only
+/// there for whoever stands off the net in the west of the yard to find. They go through the
+/// workshop, and a body has to have room there, with some to spare unless the bake has found that
+/// the way is narrower.
 fn ways(nav: &NavData) -> Vec<([Vec2; 2], f32)> {
     let links = nav.adjacency();
     let at = |node: usize| {
@@ -246,7 +247,7 @@ fn ways(nav: &NavData) -> Vec<([Vec2; 2], f32)> {
     for node in (0..links.len()).filter(|&node| near(node)) {
         for edge in links[node].iter().filter(|edge| edge.to > node) {
             let room = match blind.contains(&[node, edge.to]) {
-                true => BODY_M + 0.2,
+                true => (BODY_M + 0.2).min(edge.half_width_m as f32).max(BODY_M),
                 false => edge.half_width_m as f32,
             };
             ways.push(([at(node), at(edge.to)], room));

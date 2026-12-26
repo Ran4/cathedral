@@ -106,6 +106,14 @@ fn level(trial: Option<&View>) -> f32 {
     trial.map_or(0.0, |view| view.town_lift(HOUSE))
 }
 
+/// The plan of a round basket.
+fn basket(x: f32, z: f32, reach: f32) -> [[f32; 2]; 8] {
+    [0, 1, 2, 3, 4, 5, 6, 7].map(|k| {
+        let out = Vec2::from_angle(k as f32 * FRAC_PI_4) * reach;
+        [x + out.x, z + out.y]
+    })
+}
+
 /// The solids, in the place of the block of the plan.
 pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     let level = level(trial);
@@ -117,11 +125,7 @@ pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     // The two baskets and the crate under the stairs are drawn by the pack, which has no solids
     // for them.
     for (x, z, reach, top) in BASKETS {
-        let ring = [0, 1, 2, 3, 4, 5, 6, 7].map(|k| {
-            let out = Vec2::from_angle(k as f32 * FRAC_PI_4) * reach;
-            [x + out.x, z + out.y]
-        });
-        world.add_convex_prism(&ring, level, level + top);
+        world.add_convex_prism(&basket(x, z, reach), level, level + top);
     }
     let place = CRATE_CENTER + Vec3::Y * level;
     world.add_box(place - CRATE_SIZE * 0.5, place + CRATE_SIZE * 0.5);

@@ -223,9 +223,11 @@ fn nobody_walks_into_what_stands_in_the_porch() {
         bodies.retain(meets_a_body);
         let [low, high] = [-0.5, 0.5].map(|half| CRATE_CENTER + CRATE_SIZE * half);
         bodies.push(boxed([low.x, low.z, high.x, high.z], low.y, high.y));
-        let around =
-            |(x, z, r, top): (f32, f32, f32, f32)| boxed([x - r, z - r, x + r, z + r], 0.0, top);
-        bodies.extend(BASKETS.map(around));
+        bodies.extend(BASKETS.map(|(x, z, reach, top)| Solid {
+            ring: basket(x, z, reach).to_vec(),
+            low: 0.0,
+            high: top,
+        }));
         assert_eq!(walked_into(&bodies), 0, "{city}");
         // Control: a table twice as broad as others.
         let [x, from, _, to] = ASIDE[0];

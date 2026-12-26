@@ -101,8 +101,8 @@ LINKS = [
 ]
 # Ways through what was opened after the plan was drawn, where people pass and do not only have
 # business, or where a yard is deeper than people walk off the streets. Each is a row of points
-# with nothing between one and the next. An end that is no node yet joins the nearest one in
-# sight. A way is left out for as long as something shuts it.
+# with nothing between one and the next. An end that is no node yet is led to the nearest one,
+# round whatever stands between. A way is left out for as long as something shuts it.
 # A room that is a cul-de-sac needs none: people walk thirty metres off the streets on their own.
 WAYS = {
     # In at the gate and round the church, to where people walk to the ends of its yard on their own.
@@ -114,6 +114,9 @@ WAYS = {
     "The fifth cloth hall": [(137.5, 205.0), (158.4, 188.0)],
     "The sixth cloth hall": [(161.8, 185.5), (180.8, 172.6)],
 }
+# These end at their last point. Led on from there, the way round the church would come out
+# again on the far side, and people would take the church for a street.
+CULS_DE_SAC = {"Saint Maren's churchyard"}
 
 
 def log(msg):
@@ -756,28 +759,21 @@ def bake():
         assert all(graph.nodes[n] == end for n, end in zip((a, b), ends)), ends
         graph.connect_cells(grid.cell(*graph.nodes[a]), grid.cell(*graph.nodes[b]), 0.6)
 
-    shut, blind = [], []
+    shut = []
     for name, way in WAYS.items():
         cells = [grid.cell(*point) for point in way]
         stretches = list(zip(cells, cells[1:]))
         if not all(surface.segment_walkable(*stretch) for stretch in stretches):
             shut.append(name)
             continue
-        # The far end of a cul-de-sac sees no street, and hangs on its own way alone.
-        ends = [end for end in (cells[0], cells[-1])
-                if end in graph.node_at or graph.nearest_reachable_node(*grid.world(*end)) is not None]
-        assert ends, f"no street is in sight of {name}"
-        if len(ends) == 1:
-            blind.append(name)
-        for end in ends:
+        for end in cells[:1] if name in CULS_DE_SAC else (cells[0], cells[-1]):
             if end not in graph.node_at:
                 graph.attach_leaf(*grid.world(*end))
+            assert graph.adj[graph.node_at[end]], f"{name} is led to no street"
         for stretch in stretches:
             graph.connect_cells(*stretch, 0.6)
     if shut:
         log(f"ways left out, for something shuts them: {', '.join(shut)}")
-    if blind:
-        log(f"ways with a street at one end only: {', '.join(blind)}")
 
     # self-check: every emitted edge must lie on walkable ground
     if "--check" in sys.argv:

@@ -16,7 +16,8 @@ Planen är att samla allt, baka en gång och sedan frysa näten igen. Kommandona
 Räknad 2026-12-26 i kopior av staden, utan spel och utan att röra `assets/world`. Öppna är Saint Marens kyrkogård, tornet vid
 Bellstand, gästrummet i The Hungry Ox, de sex hallarna i Draper's Reach och verkstäderna på Cinder Row.
 
-**Kontroll:** med de nya skripten ger dagens stad exakt dagens sju filer.
+**Kontroll:** med de nya reglerna ger dagens stad exakt dagens sju filer. Den gjordes utan raderna för hallarna i `WAYS`, för vägarna
+genom hall 3, 5 och 6 går att gå redan i dag och hade gett nya noder.
 
 | | Platt | Klättrande |
 |---|---|---|
@@ -53,8 +54,9 @@ Bellstand, gästrummet i The Hungry Ox, de sex hallarna i Draper's Reach och ver
 * **Väntplatser under tak står kvar** så länge man kan stå där, för reglerna i Bellfoot räknar dem med nummer.
 * **Vägar genom det som öppnats** står i tabellen `WAYS` i `bake_navigation.py`. Bakningen lägger annars bara noder längs planens
   gator, så en öppnad gång blir gångbar men ingen går där. En väg som något stänger lämnas ute och skrivs i loggen. **Efter
-  bakningen ska den listan vara tom,** och bara kyrkogården får stå bland dem som har en gata i ena änden. Rum där folk bara har ett ärende behöver ingen väg, för alla hittar själva 30 m från gatan.
-  I dag har den fem rader: kyrkogården och hall 1, 3, 5 och 6.
+  bakningen ska den listan vara tom.** Rum där folk bara har ett ärende behöver ingen väg, för alla hittar själva 30 m från gatan.
+  I dag har den fem rader: kyrkogården och hall 1, 3, 5 och 6. Kyrkogården står också i `CULS_DE_SAC`: den vägen slutar vid sin sista
+  punkt, för annars leds den vidare ut på andra sidan och folk går genom kyrkan.
 
 ## Vad som är fastnålat
 
@@ -90,7 +92,8 @@ I dag går folk på gatan utanför, och bara spelaren kommer in under taken. All
 som de står i `assets/places/drapers.bin`. Måtten är räknade 2026-12-25 på formen, inte provade i nätet. Koordinaterna är
 (x; z) i planen och desamma i båda städerna.
 
-**Noder.** Exporten skriver hallarnas egna hinder, och bakningen hittar golvet själv. Kontrollera att varje gång får en sammanhängande rad noder och hänger ihop med gatan:
+**Noder.** Exporten skriver hallarnas egna hinder, och bakningen hittar golvet själv. Mittgången i hall 1, 3, 5 och 6 får noder genom `WAYS` och hänger
+ihop med gatan i båda ändar. Arkaderna i hall 2 och 4 får inga, för dit går man bara i ett ärende och hittar själv från gatan:
 
 | Hall | Mittgång, från Wickmarkets håll | Fritt åt var sida | Där gången möter gatan |
 |---|---|---|---|
@@ -116,11 +119,12 @@ Arkaderna i hall 2 är smalast. Agentens radie är 0,35 m, så där går en i ta
 | Räknestugan, hall 1 | (38,3; 251,4) | betalning |
 | Trappans fot, hall 6 | (181,7; 175,0) | väktare, och vägen upp när loftet byggs |
 
-**Ståplatser för invånarna.** 34 av dagens platser ligger redan under de nya taken, utanför de gamla väggarna. När hallarna
-öppnas flyttar de som bakningen lägger "vid väggen" in till hallarnas bakvägg. Räkna att antalet inte sjunker.
+**Ståplatser för invånarna.** Bakningen lägger dem 1,25 m utanför husets vägg i planen, och den väggen flyttar inte. De som låg i vägen för stolparna,
+varorna eller de nya vägarna försvinner. Vid de sex hallarna går de från 151 till 112 i den platta staden och från 117 till 83 i den klättrande.
+De används bara med extra invånare. Ska folk stå längs bakväggarna inne i hallarna behöver skriptet en egen regel.
 
 Raden för hallarnas hörnstolpe i `THINGS` är borta, för nu känner nätet stolpen. Torkloftet och bron är ett eget steg och får egna noder
-på ett eget lager. **Kvar:** hall 3:s golv slutar 0,9 m före husets ände, omkring (101; 219).
+på ett eget lager.
 
 ## Beslut
 
@@ -184,7 +188,7 @@ of the Slip behåller sina platser under oxen.
 * **Golvet, att sitta och regnet** är i 47. `OX_FLOORS` i `src/ground.rs` har gången, stegen och rummet, `round/ox_room.rs` 23 platser att sitta
   på, och den som är i rummet räknas som under tak. Ingen går in förrän nätet leder dit.
 * **Invånarna.** Platsgruppen `rp_named_hungry_ox_e1_c0` (fem platser, bara med extra invånare) har krogen som hem. Oxdörren är
-  ingen hemdörr längre, så de står kvar ute om natten. Vid bakningen får de ett annat hem.
+  ingen hemdörr längre, så de står kvar ute om natten. Bakningen ändrar inte det, för dörren hänger kvar. Ett annat hem är kvar att göra.
 * **Platsen "The Hungry Ox"** ligger kvar vid nod 530, så att köp, skydd och vägar dit inte flyttar. Skyddet `hungry_ox_hearth`
   räknar 12 platser och är orört.
 * **#099** utlöses utanför oxdörren när någon är hemma. Sorlet spelas därifrån och når 22 m. Med gäster inne ska det komma ur rummet.
@@ -247,7 +251,8 @@ deras prov). Kvar är hundarnas nya vägval: en hund vars väg är stängd går 
 **3. Exporten** (integr, i en låda, på grenen). Jämför den nya filen med den gamla: bara platsernas egna hinder får skilja.
 
 **4. Den platta staden:** spara undan den gamla `navigation.json`, kör `bake_navigation.py`, `bake_places.py`, `bake_homes.py --doors` och
-`nav_numbers.py GAMMAL_FIL`.
+`nav_numbers.py GAMMAL_FIL`. **Inför ett nytt försök läggs båda städernas gamla `navigation.json` tillbaka.** Skripten läser dem, så det som ett
+felaktigt försök flyttade blir annars kvar där.
 
 **5. Den klättrande staden:** `bake_terrace_navigation.py`. Har marken, en mur eller en trappa ändrats görs steg 6–8 i README:n
 först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gästrummet.
@@ -259,7 +264,7 @@ först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gäst
 * antalen i `THE_CROWD_KNOB.md`, och i proven: platser med eget hus (i torrkörningen 7 087 → 7 064, längre bort än 20 m 29 → 26), hus med
   platser (937 → 936), hus med dörr som går upp (988 och 931 i dag) och cellerna i varje rum (`ROOMS` i `street_surface/tests/city.rs`, som
   redan har torrkörningens tal)
-* gatornas slitage görs om (gator)
+* gatornas slitage görs om (gator): `uv run --script scripts/gator/mask.py`
 
 **7. Allt i en incheckning.** Nya nät med gamla nålar skickar folk till fel hus, upp till 900 m bort. Det hände 2026-07-28.
 
@@ -293,7 +298,8 @@ vägar och tider i hela den platta staden, och då går det inte att se vad sjä
 | Prov | Vad det fångar |
 |---|---|
 | `the_cut_collides_exactly_the_riser_and_the_bollards` | Hindren i staden är inte de som näten bakades av |
-| Skripten en gång till i en kopia av staden, före incheckningen (folk). Ersätter `bake_is_reproducible` och `the_streets_are_what_the_tables_of_today_make`, som skriver om filerna och inte får köras | Näten är inte vad skripten gör |
+| Skripten en gång till i en kopia av den bakade staden, före incheckningen (folk). Ersätter `bake_is_reproducible`, som skriver om filerna och inte får köras | Den platta stadens nät är inte vad skriptet gör |
+| `bake_terrace_navigation.py --check` (folk). Den skriver inget, och `the_streets_are_what_the_tables_of_today_make` gör detsamma | Den klättrande stadens nät är inte vad skriptet gör |
 | `every_baked_nav_pin_still_resolves_to_the_point_it_was_baked_against` | Hem, platser och skydd med gamla nummer |
 | `the_door_you_see_is_the_door_you_walk_to` | Dörren i spelet och dörren i nätet är olika |
 | `the_terraced_city_keeps_every_number_of_the_level_one` | De två städerna numrerar olika |
@@ -306,7 +312,8 @@ Omkring 50 provfiler läser näten. Platsernas ägare får de som faller, och in
 
 ## Vad som skulle stoppa bakningen
 
-* En oförändrad stad ger inte längre samma filer.
+* Skripten en gång till på den bakade staden ger inte samma filer.
+* Loggen nämner en väg som något stänger.
 * En dörr byter vägg, ett hem blir utan dörr, eller en plats flyttar mer än 1 m utan beslut.
 * Någon hinner inte till sin post i alibits tre dygn, eller blir stående.
 * Köpen minskar med mer än någon procent, eller en vagn når inte fram i tid.

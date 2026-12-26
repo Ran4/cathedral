@@ -1,5 +1,5 @@
 use super::*;
-use crate::city::plan;
+use crate::city::{plan, tally};
 use cathedral_sim::{
     NavData,
     terrain::{Stair, stairs},
@@ -8,9 +8,11 @@ use cathedral_sim::{
 /// So much of the street before a flight and behind it belongs to whoever walks there.
 const ROOM_M: f64 = 6.;
 
+/// All but the two that have given way to the Tally Bridge, where people walk now.
 fn in_the_level_city() -> Vec<Fixture> {
     let mut stalls = plan::load().fixtures;
     stalls.retain(|fixture| fixture.kind == "stall");
+    stalls.retain(|fixture| !tally::STANDS.contains(&fixture.id.as_str()));
     stalls
 }
 
