@@ -49,17 +49,17 @@ Förlagan är Gaunt, som redan har ett uthugget rum.
 * **Ingen egen materialsort.** Allt inne ritas med stadens vanliga `StandardMaterial` utan ljusberäkning (`unlit`). Ljuset från elden, ljusen och dörrarna är uträknat i förväg och ligger i hörnens färg. Ingen lampa behövs inne.
 * Dagen och kvällen i dörrarna är ett tunt lager till, som läggs ovanpå (`AlphaMode::Add`) och får himlens färg. Katedralen gör likadant med ljuset från fönstren (`src/scene/nave/stains.rs`).
 * Taket över gränden, lyktorna ute och hällarna får vanliga, belysta material. Fem riktiga ljus utan skuggkartor: tre lyktor i gränden, grytan och lyktan över dörren mot The Cut. De behövs för att folkets ansikten ska bli varma.
-* Lågorna är genomskinliga band som slocknar mot kanten. Elden räknas om för varje bildruta som någon ser den, med en enda ritning.
+* Lågorna är genomskinliga band som slocknar mot kanten. De är samma som på Cinder Row (`src/city/fronts/works.rs`): 72 färdiga lågor per eld görs när staden byggs, och en eld inom 60 m som syns byter mellan dem 30 gånger i sekunden. Inget nät räknas om efter starten.
 * Rummet ritas bara när en öppning syns, som `src/scene/glimpse.rs`: högst 60 m ut mot The Cut, 8 m framför oxen och 4 m bakom.
 
 | | Platt | Klättrande |
 |---|---|---|
 | Trianglar inne | 68 601 | 69 124 |
-| Hörn inne | 93 264 | 93 765 |
-| Samma ytor igen, för dagsljuset | 18 814 trianglar | 19 292 |
+| Hörn inne | 94 721 | 94 805 |
+| Samma ytor igen, för dagsljuset | 17 680 trianglar | 17 725 |
 | Ute | 1 144 trianglar | samma |
-| Nät | 6 inne, 4 för dagen, 3 ute, 1 eld | samma |
-| Fil | 5,0 MB | 5,1 MB |
+| Nät | 6 inne, 4 för dagen, 3 ute, 2 eldar | samma |
+| Fil | 5,1 MB | 5,1 MB |
 
 Gränsen är 72 000 trianglar och 100 000 hörn inne, bara taket över gränden i skuggkartorna (604 trianglar) och högst 0,2 ms. Som jämförelse: Ilvane 64 685, Gaunt 108 134, Wickmarket 211 291. Tiden är inte mätt.
 

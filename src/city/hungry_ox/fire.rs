@@ -1,14 +1,14 @@
 //! The two fires of the Hungry Ox: the one on the hearth, and the small one under Bertran's pot.
 //!
 //! Each tongue is two ribbons that cross. Their spine is bright and their edges are nothing at
-//! all, and they are laid on top of what is behind them, so no flame has an edge. Both fires are one
-//! mesh, made anew with every frame that somebody can see them. `Inn.blaze` in
-//! `scripts/hungry_ox/tools.py` draws the same fire at rest. The forges of the glaziers burn in the
-//! same way (`fronts/works.rs`).
+//! all, and they are laid on top of what is behind them, so no flame has an edge. All that a fire
+//! does is made once, when the city is built, and a fire that somebody sees goes through it
+//! (`fronts/works.rs`, which has the forges of the glaziers as well). `Inn.blaze` in
+//! `scripts/hungry_ox/tools.py` draws the same fire at rest.
 
-use super::{Within, told};
-use crate::mesh_batch::{BatchScratch, idle_batch_mesh, write_batch_mesh_reusing};
-use bevy::{camera::visibility::NoFrustumCulling, light::NotShadowCaster, prelude::*};
+use super::told;
+use crate::{city::fronts, mesh_batch::BatchScratch};
+use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// The parts of a ribbon from its root to its tip.
@@ -20,9 +20,6 @@ pub(in crate::city) struct Hearth {
     pub wide: f32,
     pub high: f32,
 }
-
-#[derive(Component)]
-pub(super) struct Fires(Vec<Hearth>);
 
 /// What flames are drawn with: they only make lighter what is behind them.
 pub(in crate::city) fn material() -> StandardMaterial {
@@ -37,47 +34,18 @@ pub(in crate::city) fn material() -> StandardMaterial {
     }
 }
 
+/// The fires, over the first corner of the house and the floor of the room. They light nothing:
+/// what is round them has their light already.
 pub(super) fn light(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     palette: &mut Assets<StandardMaterial>,
-    place: Transform,
-    up: Vec3,
+    corner: Vec3,
 ) {
-    let hearths = told("fire").map(|n| Hearth {
-        at: vec3(n[0], n[1], n[2]) + up,
-        wide: n[3],
-        high: n[4],
-    });
-    commands.spawn((
-        Name::new("The fires of the Hungry Ox"),
-        Within,
-        Fires(hearths.collect()),
-        Mesh3d(meshes.add(idle_batch_mesh())),
-        MeshMaterial3d(palette.add(material())),
-        place,
-        NotShadowCaster,
-        // Its mesh begins as a triangle without a size.
-        NoFrustumCulling,
-    ));
-}
-
-pub(super) fn burn(
-    time: Res<Time>,
-    fires: Query<(&Fires, &Mesh3d, &Visibility)>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    mut batch: Local<BatchScratch>,
-) {
-    let (Ok((fires, mesh, seen)), Some(mut meshes)) = (fires.single(), meshes) else {
-        return;
-    };
-    if *seen == Visibility::Hidden {
-        return;
-    }
-    for (k, hearth) in fires.0.iter().enumerate() {
-        blaze(&mut batch, hearth, time.elapsed_secs() + 4.7 * k as f32);
-    }
-    write_batch_mesh_reusing(&mut meshes, &mesh.0, &mut batch);
+    let flames = palette.add(material());
+    let fires = told("fire").map(|n| (corner + vec3(n[0], n[1], n[2]), [n[3], n[4]]));
+    let lights = std::iter::empty();
+    fronts::light_up(commands, meshes, &flames, "the Hungry Ox", lights, fires);
 }
 
 /// The colour of a spine, from the root up. It gives out before the tip.
@@ -177,6 +145,46 @@ fn ribbon(batch: &mut BatchScratch, tongue: &Tongue) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::{camera::primitives::Aabb, math::Vec3A};
+
+    /// Whatever a fire does is there from the start, and none of it leaves the box by which the
+    /// renderer finds that fire.
+    #[test]
+    fn the_flames_stay_in_their_boxes() {
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut palette = Assets::<StandardMaterial>::default();
+        light(&mut world.commands(), &mut meshes, &mut palette, Vec3::ZERO);
+        world.flush();
+        let mut fires = world.query::<(&Transform, &Aabb)>();
+        assert_eq!(fires.iter(&world).count(), 2);
+        for n in told("fire") {
+            let at = vec3(n[0], n[1], n[2]);
+            let hearth = Hearth {
+                at: Vec3::ZERO,
+                wide: n[3],
+                high: n[4],
+            };
+            let mut now = BatchScratch::default();
+            blaze(&mut now, &hearth, 0.0);
+            let of_this = |mesh: &Mesh| mesh.count_vertices() == now.positions.len();
+            let found = fires
+                .iter(&world)
+                .find(|(place, _)| place.translation == at);
+            let (_, room) = found.unwrap();
+            let mut beats = 0;
+            for (_, mesh) in meshes.iter().filter(|(_, mesh)| of_this(mesh)) {
+                beats += 1;
+                let corners = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+                for corner in corners.as_float3().unwrap() {
+                    let off = (Vec3A::from(*corner) - room.center).abs();
+                    let left = room.half_extents - off;
+                    assert!(left.min_element() > -1e-3, "{corner:?} of {at}");
+                }
+            }
+            assert!(beats > 60, "{beats} of {at}");
+        }
+    }
 
     /// The edges and the tips of the flames are nothing, whenever one looks, and all of a fire
     /// stays within the cheeks of the hearth, under its timber and off the pot.
