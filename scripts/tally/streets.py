@@ -318,7 +318,7 @@ PORT = Street(
     last=(0.95, 1.2), first=(0.75, 1.0), step=(0.28, 0.45), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
     arm=3.6, rise=lambda h: (1.5, 1.55) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.75, 1.0), board=(0.95, 1.1),
     carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=60.0, far=90.0, boarded=0.14, limes=(0.32, 0.26, 0.16, 0.22, 0.04), homes=0.5, few=0.6,
-    glazed={"omb_f0061"}, ruined={"omb_f0064": 0}, vacant={"omb_f0067"}, lines=[("omb_f0066", "omb_f0068")],
+    beside=0.35, glazed={"omb_f0061"}, ruined={"omb_f0064": 0}, vacant={"omb_f0067"}, lines=[("omb_f0066", "omb_f0068")],
     moulds={"omb_f0070": -2.45, "omb_f0071": 2.75},
     high={"omb_f0062", "omb_f0071"},
     arms={"omb_f0062": (0.0, "planks"), "omb_f0065": (0.0, "basket"), "omb_f0071": (0.0, "stone")},

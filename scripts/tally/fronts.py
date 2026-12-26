@@ -74,6 +74,8 @@ class Street:
         self.brow, self.brow_most = (0.28, 0.42), 2.75
         # A house of one storey carries out its gable alone, so far.
         self.loft = (0.95, 1.2)
+        # How far the roof of a gable goes out beside the house, where no neighbour is near.
+        self.beside = 0.42
         # How much farther out one half of a broad house stands than the other.
         self.halves = (0.55, 0.8)
         # The tip of a beam with a load, how high it starts over the eaves and how much it rises, and the
@@ -188,7 +190,7 @@ class House:
         # And what the rain meets, as (u0, u1, ridge, d0, d1, top, slope): how it falls on both sides of
         # the ridge, over the floor of the house.
         self.covered, self.panes, self.tents, self.holes = [], [], [], []
-        self.gap = [0.42, 0.42]
+        self.gap = [street.beside] * 2
         self.kept = street.kept.get(self.id, [])
         # The storeys of the front, as (u0, u1, y0, y1, how far out): the wall of the house is not seen behind
         # them. And what `far.py` has to know of the rest.
