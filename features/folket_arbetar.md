@@ -46,7 +46,8 @@ för den stora rutan är två meter bort.
 
 * `Place::craft` säger vilket arbete det är, och `Place::bench` var arbetsytan ligger: kanten, själva arbetet och höjden, i meter rakt fram. Måtten är tagna ur de packade modellerna
   (`arbetsytor.py` och `arbetsytor2.py` i underlaget).
-* `Round::busy(world)` ger dem som arbetar just nu: de är på plats, har vänt sig mot arbetet, har något att göra och står inte i regnet.
+* `Round::busy(world, talks)` ger dem som arbetar just nu: de är på plats, har vänt sig mot arbetet, har något att göra, talar inte med spelaren (`talks`) och står inte i regnet.
+  Den vet inget om det som någon bjuder ut, säljer eller gestikulerar, så det frågar lagret själv.
 * Tolv punkter flyttas 0,25–1,6 m, så att den som står där når det den arbetar med. Alla punkter är öppna i båda näten, så ingen ny bakning behövs.
 
 | Vem | Ny punkt (X; Z) | Riktning |
