@@ -2,6 +2,8 @@ use super::*;
 use cathedral_sim::terrain::walls;
 use std::{f64::consts::PI, time::Instant};
 
+mod sums;
+
 /// The finer table finds the very triangle that the surface does, or none where it has none.
 #[test]
 fn the_street_is_found_by_the_metre_as_by_the_surface() {

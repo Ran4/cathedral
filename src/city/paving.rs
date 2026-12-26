@@ -24,13 +24,13 @@ pub(super) const FORECOURT: [[f32; 4]; 3] = [
 
 /// The layers, before anybody has seen them.
 pub(super) struct Paving {
-    soil: MeshData,
-    squares: MeshData,
-    yards: MeshData,
-    cobbles: MeshData,
-    cut: MeshData,
+    pub soil: MeshData,
+    pub squares: MeshData,
+    pub yards: MeshData,
+    pub cobbles: MeshData,
+    pub cut: MeshData,
     /// The stone of the banks of the Cut. The level city has none.
-    banks: MeshData,
+    pub banks: MeshData,
 }
 
 impl Paving {
