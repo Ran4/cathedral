@@ -531,3 +531,21 @@ for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines(
     if word in ("thing", "later"):
         made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
 ```
+
+## Till den andra bakningen: portvägen innanför Stone Gate (tanners)
+
+Skrivet 2026-12-26. Byggs till 50 (`vertikalitet/M10A_norra_portstrak.md`). Lika i båda städerna, bara höjden skiljer. Raderna heter `later` i
+`assets/places/fabric_way.tsv` och ställs ut av `fronts::set_down`, efter `build_city`, så de syns inte i exporten.
+
+| Hinder | Var (X; Z) | Höjd |
+|---|---|---|
+| Bänk vid väggen till `omb_f0066` | 321,77 till 323,07; 91,10 till 91,48 | 0,5 m |
+| Två lårar vid `omb_f0069` | 294,35 till 295,45; 93,15 till 93,87 | 1,2 m |
+| Huggna block vid `omb_f0070` | 284,76 till 285,48; 94,22 till 94,65 | 0,3 m |
+| Balja vid `omb_f0070` | 286,01 till 286,50; 93,80 till 94,30 | 0,5 m |
+| Virke vid `omb_f0071` | 275,05 till 276,58; 94,65 till 95,27 | 0,9 m |
+
+Allt står på den norra sidan, där ingen har sin gånglinje längs väggen. Räknat på båda näten: varje linje och ståplats har minst 0,60 m mer fritt än provet
+`what_stands_on_the_street_is_in_nobodys_way` kräver. Stöttorna under `omb_f0064` ligger inom 16 cm från väggen och är inget hinder.
+
+**Vid bakningen** blir `later` till `thing`: `baked=False` tas bort från `PORT` i `scripts/tally/streets.py`, och gatan packas om.

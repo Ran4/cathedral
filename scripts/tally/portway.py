@@ -314,7 +314,8 @@ def nailed(k, h, city, r):
         k.oak.face([f.at(*q, 0.158) for q in ring], s.out, [(q[1], -q[0]) for q in ring])
         a, b = ring[0], ring[1]
         k.oak.face([f.at(*a, 0.158), f.at(*b, 0.158), f.at(*b, 0.05), f.at(*a, 0.05)], -UP, [(0, 0), (0, 2), (0.1, 2), (0.1, 0)])
-    h.covered.append((u - half - 0.2, u + half + 0.2, ground, ground + 2.56))
+    # The course of stone ends a quarter of a metre inside this (`COURSE_IN_M` in `fronts.rs`), behind the posts.
+    h.covered.append((u - half - 0.32, u + half + 0.32, ground, ground + 2.56))
 
 
 def line(k, first, second, more, r):
@@ -338,14 +339,14 @@ def line(k, first, second, more, r):
     for side, sag in ((0.10, 0.22), (-0.10, 0.34)):
         path = lambda t, side=side, sag=sag: a + (b - a) * t + UP * (side - sag * 4 * t * (1 - t))
         for i in range(8):
-            k.pole(path(i / 8), path((i + 1) / 8), 0.013, HEMP * 1.1, k.batches["rope"], 4, 1.0, ends=False)
+            k.pole(path(i / 8), path((i + 1) / 8), 0.015, HEMP * 1.1, k.batches["rope"], 4, 1.0, ends=False)
     t = 0.40
     knot = a + (b - a) * t - UP * (0.10 + 0.34 * 4 * t * (1 - t))
     way = (b - a) / long
     f = first.side.frame(0, 0, 0)
     f.o = knot - UP * 0.62
     for e in (-1, 1):
-        k.pole(knot, f.o + way * 0.15 * e + UP * 0.21, 0.009, HEMP, k.batches["rope"], 4, 1.0, ends=False)
+        k.pole(knot, f.o + way * 0.15 * e + UP * 0.21, 0.012, HEMP, k.batches["rope"], 4, 1.0, ends=False)
     wicker = OLD * vec(0.50, 0.40, 0.28)
     k.tint(k.oak, wicker, 0.05)
     k.lathe(k.oak, f, [(0.0, 0.0), (0.135, 0.004), (0.175, 0.12), (0.185, 0.22), (0.165, 0.22), (0.15, 0.13)], n=10)

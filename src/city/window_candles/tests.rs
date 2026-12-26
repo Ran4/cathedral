@@ -551,6 +551,18 @@ fn take_upload(app: &mut App, buffer: &Handle<ShaderBuffer>) -> Vec<u8> {
     bytes
 }
 
+/// The hall and the chamber of a house that has a front: two windows beside each other in it.
+fn front_pair(candles: &Candles, centres: &[Vec3], building: &str) -> [usize; 2] {
+    let mut bays = candles.layout.buildings[building].iter();
+    let bay = bays.find(|bay| bay.front.is_some() && bay.gain == 1. && bay.upstairs.is_some());
+    let bay = bay.unwrap();
+    let pair = [bay.downstairs.unwrap(), bay.upstairs.unwrap()];
+    let [hall, chamber] = pair.map(|i| centres[i]);
+    assert!((hall.y - chamber.y).abs() < 0.001);
+    assert!(hall.xz().distance(chamber.xz()) < 1.1);
+    pair
+}
+
 fn street_pair(candles: &Candles, centres: &[Vec3], building: &str, x: f32, z: f32) -> [usize; 2] {
     let bay = candles.layout.buildings[building]
         .iter()
@@ -574,8 +586,8 @@ fn fabric_way_on_the_shipped_clock() {
     let centres = aperture_centres(&mut app);
     let candles = lights(&app);
     let buffer = candles.buffer.clone();
-    let fabric = street_pair(candles, &centres, "omb_f0063", 298.28, 103.29);
-    let store = street_pair(candles, &centres, "omb_f0062", 311.31, 102.32);
+    let fabric = front_pair(candles, &centres, "omb_f0063");
+    let store = front_pair(candles, &centres, "omb_f0062");
     let wick = street_pair(candles, &centres, "omb_f0057", -30.10, 277.25);
     let engine = app.world().non_send::<LocalEngine>();
     let town = engine.world().unwrap();

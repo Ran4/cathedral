@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Förhandsbild, ingen spelkod.** Gren: `vertical/t10-norrport`, ovanpå develop (48) med `vertical/t10-ostrader-2` inslagen för verktygen.
+Status: 2026-12-26 · **Orkestratorn har sagt ja till formen (906) och bild med tre krav (909). Spelkoden är skriven till bygge 50, inte byggd.** Gren: `vertical/t10-norrport`, ovanpå `vertical/t0-49`.
 Utkastet från 2026-12-19 ligger på `vertical/m10a-norrport` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10A · Portvägen, från Stone Gate ner till Coswalds gård
