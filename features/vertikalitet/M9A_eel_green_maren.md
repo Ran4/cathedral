@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green är skriven i Rust på `vertical/t10-green`, till 48; inte byggd och inte sedd i spelet.
+Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green är levererad till 48 från `vertical/t10-green`; räknad och läst, inte byggd och inte sedd i spelet.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 
