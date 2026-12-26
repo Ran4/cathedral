@@ -10,7 +10,7 @@ import numpy as np
 import far
 import wares
 from fronts import LIMES, NIGHT, PLASTER, Framer, flake, hatch
-from glaziers import WARM, Room
+from glaziers import WARM, Room, lantern
 from kit import UP, Arch, Frame, Kit, Mason, Side, unit, vec
 from square import OLD, SACKING
 from wares import colour
@@ -281,9 +281,9 @@ def lofts(k, r):
         side("s", z1 - 0.06, x, (0.0, home.feet[0] + 0.3), home.lime * 0.72)
     # The third is shorter than the one beside it. Its back stands on stone, and so does what one sees of the other's side.
     wood, bare = two.wood, face("w", -18.8)
-    stone_wall(k, face("s", 20.4), (-24.0, -18.8), (-0.4, three.feet[0]), (), vec(0.88, 0.86, 0.82), 15)
+    stone_wall(k, face("s", 20.4), (-24.0, -18.8), (-0.9, three.feet[0]), (), vec(0.88, 0.86, 0.82), 15)
     hatch(k, face("s", 20.4), -21.6, 1.15, 1.1, 1.0, r)
-    stone_wall(k, bare, (20.4, 24.0), (-0.4, two.feet[0]), (), vec(0.88, 0.86, 0.82), 16)
+    stone_wall(k, bare, (20.4, 24.0), (-0.9, two.feet[0]), (), vec(0.88, 0.86, 0.82), 16)
     for y in ((two.feet[0], two.feet[1]), (two.feet[1], two.eave)):
         wood.framed(bare, (20.4, 24.0), y, [], 0.92, joined=True, mid=None, braces=[(20.65, y[0] + 1.2, 21.55, y[0] + 0.2)], base=two.oak, lime=two.lime * 0.92, seed=23)
     # A balcony under the upper hatch of the first, as wide as one man, with washing over its rail.
@@ -339,10 +339,10 @@ def fish_hall(k, r):
         room.box((x - w, x + w), (0, h), (d - w, d + w), 0.6, skip="d", step=0.4)
         room.solids.append(((x - w, x + w), (d - w, d + w), (0, h)))
     # Outside: the foot of stone, the piers, a beam over all of it, and the counter.
-    stone_wall(k, s, (-13.6, -8.0), (-0.4, 3.45), [(counter[0], counter[1], FLOOR + counter[2], FLOOR + counter[3])], vec(1.0, 0.97, 0.92))
-    stone_wall(k, s, (-18.8, -13.6), (-0.4, 3.60), [(door[0], door[1], FLOOR, FLOOR + door[3])], vec(0.92, 0.90, 0.86))
+    stone_wall(k, s, (-13.6, -8.0), (-0.9, 3.45), [(counter[0], counter[1], FLOOR + counter[2], FLOOR + counter[3])], vec(1.0, 0.97, 0.92))
+    stone_wall(k, s, (-18.8, -13.6), (-0.9, 3.60), [(door[0], door[1], FLOOR, FLOOR + door[3])], vec(0.92, 0.90, 0.86))
     east = face("e", -8.0)
-    stone_wall(k, east, (14.0, 24.0), (-0.4, 3.45), [(15.1, 18.7, FLOOR + 0.92, FLOOR + 2.45)], vec(1.0, 0.97, 0.92), 6)
+    stone_wall(k, east, (14.0, 24.0), (-0.9, 3.45), [(15.1, 18.7, FLOOR + 0.92, FLOOR + 2.45)], vec(1.0, 0.97, 0.92), 6)
     tone = OAK * 0.30
     for s_, u0, u1, y0, y1 in ((s, *counter), (s, *door), (east, 15.1, 18.7, 0.92, 2.45)):
         y0, y1, g = y0 + FLOOR, y1 + FLOOR, s_.frame(0, 0, 0)
@@ -380,8 +380,8 @@ def fish_hall(k, r):
 def third(k, r):
     """The ground floor of the third loft: tar and stone, a gate and a hatch."""
     s, mason = face("n", 14.0), Mason(k)
-    stone_wall(k, s, (-24.0, -18.8), (-0.4, 3.25), (), vec(0.95, 0.92, 0.86), 7)
-    stone_wall(k, face("w", -24.0), (14.0, 20.4), (-0.4, 3.25), (), vec(0.90, 0.88, 0.84), 8)
+    stone_wall(k, s, (-24.0, -18.8), (-0.9, 3.25), (), vec(0.95, 0.92, 0.86), 7)
+    stone_wall(k, face("w", -24.0), (14.0, 20.4), (-0.9, 3.25), (), vec(0.90, 0.88, 0.84), 8)
     from bridge import gate
 
     gate(k, mason, Side((0, 0, 14.0), (1, 0, 0), (0, 0, -1)), -22.3, r, (0.95, 1.55, 0.88), STONE * 1.1)
@@ -398,7 +398,7 @@ def sheds(k, r):
     wood = Framer(k, Mason(k), True)
     e = face("e", x[1])
     bays = [(24.55, 27.35), (27.95, 30.75), (31.35, 33.55)]
-    stone_wall(k, e, z, (-0.4, 0.62), [], vec(0.8, 0.78, 0.74), 11)
+    stone_wall(k, e, z, (-0.9, 0.62), [], vec(0.8, 0.78, 0.74), 11)
     for n, (z0, z1) in enumerate(bays):
         f = Side((x[1], 0.62, 0), (0, 0, 1), (1, 0, 0))
         mid = (z0 + z1) / 2
@@ -423,11 +423,11 @@ def sheds(k, r):
     wood.boards(e, z, (3.40, eave + 0.05), (), oak * 1.1)
     k.told.append(("light", x[1] + 0.7, 1.9, 29.0, 420_000.0))
     s, w = face("s", z[1]), face("w", x[0])
-    stone_wall(k, s, x, (-0.4, 0.62), [], vec(0.8, 0.78, 0.74), 12)
-    stone_wall(k, w, z, (-0.4, 0.62), [], vec(0.8, 0.78, 0.74), 13)
+    stone_wall(k, s, x, (-0.9, 0.62), [], vec(0.8, 0.78, 0.74), 12)
+    stone_wall(k, w, z, (-0.9, 0.62), [], vec(0.8, 0.78, 0.74), 13)
     # It is broader than the houses it stands behind.
     n = face("n", z[0] + 0.02)
-    stone_wall(k, n, (x[0], -18.8), (-0.4, 0.62), [], vec(0.8, 0.78, 0.74), 14)
+    stone_wall(k, n, (x[0], -18.8), (-0.9, 0.62), [], vec(0.8, 0.78, 0.74), 14)
     wood.boards(n, (x[0], -18.8), (0.62, eave + 0.35), (), oak * 0.95)
     door = (-12.4, -10.6, 0.62, 2.75)
     loft = (-14.45, -12.95, 4.95, 6.55)
@@ -458,6 +458,60 @@ def sheds(k, r):
     k.solid(Frame(), x, z, (-9.0, eave))
 
 
+class Barn(Hall):
+    """A room that has only what light comes in through its gate."""
+
+    def __init__(self, k, s, x, top, deep, wall, r):
+        super().__init__(k, s, x, top, deep, wall, [], r)
+        self.m = k.stone
+
+    def lift(self, d):
+        """How many times as light a thing is painted, by how far in it is."""
+        return min(3.2, 1.3 + 0.32 * d)
+
+    def quad(self, corners, normal, tone, step=1.2):
+        a, b, c, d = (np.asarray(q, float) for q in corners)
+        nu, nv = (max(1, int(np.ceil(np.linalg.norm(q - a) / step))) for q in (b, d))
+        lu, lv, m = np.linalg.norm(b - a), np.linalg.norm(d - a), self.m
+        m.shift = self.r.uniform(0, 1, 2)
+        for i in range(nu):
+            for j in range(nv):
+                ring = [(i / nu, j / nv), ((i + 1) / nu, j / nv), ((i + 1) / nu, (j + 1) / nv), (i / nu, (j + 1) / nv)]
+                p = [a + (b - a) * e + (d - a) * f for e, f in ring]
+                m.brush = np.asarray(tone, float)
+                m.face([self.at(*q) for q in p], self.s.way(normal[0], normal[1], -normal[2]), [(e * lu, -f * lv) for e, f in ring], tones=[vec(1, 1, 1) * self.lift(q[2]) for q in p])
+
+    def inside(self, hole):
+        """Walls of fieldstone, a floor of flags, and boards on beams overhead."""
+        (a, b), t, d, w, (u0, u1, _, high) = self.x, self.top, self.deep, self.wall, hole
+        stone = vec(0.80, 0.77, 0.72)
+        self.quad(((a, 0, d), (b, 0, d), (b, t, d), (a, t, d)), (0, 0, -1), stone)
+        self.quad(((a, 0, w), (a, 0, d), (a, t, d), (a, t, w)), (1, 0, 0), stone * 0.95)
+        self.quad(((b, 0, w), (b, 0, d), (b, t, d), (b, t, w)), (-1, 0, 0), stone * 0.95)
+        for x0, x1, y0 in ((a, u0, 0), (u1, b, 0), (u0, u1, high)):
+            self.quad(((x0, y0, w), (x1, y0, w), (x1, t, w), (x0, t, w)), (0, 0, 1), stone * 0.8)
+        self.m = self.k.cut
+        self.quad(((a, 0.05, 0.0), (b, 0.05, 0.0), (b, 0.05, d), (a, 0.05, d)), (0, 1, 0), STONE * 0.62)
+        self.m = self.k.oak
+        self.quad(((a, t, w), (b, t, w), (b, t, d), (a, t, d)), (0, -1, 0), OLD * 0.22, 1.7)
+        for z in np.arange(w + 0.7, d - 0.2, 1.3):
+            self.k.plain(self.k.oak, self.s.frame(0, 0, 0), (a, b), (t - 0.26, t), (-z - 0.2, -z), OLD * 0.28 * self.lift(z), skip="ulr", grain=0)
+
+
+def put(k, f, what, w, r, light):
+    """A thing in the warehouse, painted so many times as light."""
+    first = {name: len(b.c) for name, b in k.batches.items()}
+    if what == "sack":
+        wares.sack(k, f, (w, 0.58, 0.78), SACKING * r.uniform(0.6, 0.95), r, 9, 4)
+    elif what == "cask":
+        wares.cask(k, f, r)
+    else:
+        wares.crate(k, f, (w, 0.52, 0.72), r, "lid")
+    for name, b in k.batches.items():
+        for i in range(first.get(name, 0), len(b.c)):
+            b.c[i] = np.minimum(np.asarray(b.c[i], float) * light, far.BRIGHT)
+
+
 def gate(k, r, deep=8.4):
     """The warehouse beside the bridge stands open to the square, under a loft with a gable of its own: what comes in
     from the wharves is weighed and stacked here. The wall leans two degrees from the square."""
@@ -468,30 +522,37 @@ def gate(k, r, deep=8.4):
     half, high = 2.35, 4.30
     tone = OAK * 0.27
     g = s.frame(0, 0, 0)
-    lamps = [(vec(-1.7, 2.7, 3.9), 5.0), (vec(2.3, 3.6, 6.6), 4.2), (vec(1.6, 2.2, 1.7), 1.6)]
-    room = Hall(k, s, (-4.1, 4.1), 5.0, deep, 0.5, lamps, r)
-    room.shell([(-half, half, 0.0, high)], 0.85, 1.25)
+    # The sky comes in through the gate, and at night a lantern burns. Nothing here has light of its own, so the
+    # shade that pack.py lays over it has to leave enough: what lies deeper in is painted lighter.
+    room = Barn(k, s, (-4.1, 4.1), 5.0, deep, 0.5, r)
+    room.inside((-half, half, 0.0, high))
     # A gallery across the back, with a rail and a ladder to it.
-    room.box((-4.1, 4.1), (2.72, 2.90), (6.0, deep), 0.5, skip="lrb", step=0.7)
-    for x in np.arange(-3.9, 4.1, 0.42):
-        room.box((x, x + 0.06), (2.90, 3.75), (6.05, 6.11), 0.45, skip="udb", step=0.9)
-    room.box((-4.1, 4.1), (3.72, 3.82), (6.02, 6.14), 0.6, skip="lrb", step=0.8)
+    beam = lambda x, y, d, t, **m: k.plain(k.oak, g, x, y, (-d[1], -d[0]), OLD * t * room.lift(d[0]), **m)
+    beam((-4.1, 4.1), (2.72, 2.90), (6.0, deep), 0.30, skip="lrb", grain=0)
+    beam((-4.1, 4.1), (3.72, 3.82), (6.02, 6.14), 0.42, skip="lrb", grain=0)
+    for x in np.arange(-3.9, 4.1, 0.52):
+        beam((x, x + 0.07), (2.90, 3.72), (6.05, 6.11), 0.38, skip="udb")
     for x in (-2.6, 0.2, 2.9):
-        room.box((x - 0.12, x + 0.12), (0, 2.72), (6.1, 6.34), 0.6, skip="ud", step=0.6)
+        beam((x - 0.12, x + 0.12), (0, 2.72), (6.1, 6.34), 0.36, skip="udb")
         room.solids.append(((x - 0.12, x + 0.12), (6.1, 6.34), (0, 2.72)))
-    for i in range(9):
-        y = 0.3 + 0.3 * i
-        room.box((0.95, 1.45), (y, y + 0.05), (5.35 + 0.075 * i, 5.41 + 0.075 * i), 0.5, skip="b", step=0.9)
     for x in (0.92, 1.45):
-        room.quad(((x, 0, 5.3), (x + 0.06, 0, 5.3), (x + 0.06, 2.95, 6.02), (x, 2.95, 6.02)), (0, 0.23, -0.97), 0.55, 0.9)
-    stacks = ((-3.3, 2.0, 0.62, 1.1), (-3.35, 3.4, 0.55, 0.62), (3.3, 1.9, 0.62, 1.35), (3.25, 3.3, 0.66, 0.9), (3.2, 4.8, 0.6, 1.7), (-3.2, 5.2, 0.7, 1.4), (-1.0, 7.3, 0.7, 1.0), (1.9, 7.4, 0.8, 1.3))
-    for x, d, w, h in stacks:
-        room.box((x - w, x + w), (0, h), (d - w * 0.9, d + w * 0.9), r.uniform(0.9, 1.5), skip="d", step=0.5)
-        room.solids.append(((x - w, x + w), (d - w * 0.9, d + w * 0.9), (0, h)))
-        if h < 1.2:
-            room.box((x - w * 0.7, x + w * 0.5), (h, h + 0.45), (d - w * 0.6, d + w * 0.5), r.uniform(1.0, 1.6), skip="d", step=0.5)
-    for x, y, d in ((-1.7, 2.7, 3.9), (2.3, 3.6, 6.6)):
-        k.lantern(s.frame(x, y + 0.42, -d), 0.13)
+        k.beam(s.at(x, 0, -5.25), s.at(x, 3.35, -6.0), 0.06, 0.07, OLD * 0.40 * room.lift(5), chip=0)
+    for i in range(9):
+        t = (0.3 + 0.3 * i) / 3.35
+        k.beam(s.at(0.92, 3.35 * t, -5.25 - 0.75 * t), s.at(1.45, 3.35 * t, -5.25 - 0.75 * t), 0.035, 0.045, OLD * 0.40 * room.lift(5), chip=0, ends=False)
+    for x, y, d, what, w in (
+        (-3.35, 0, 1.75, "crate", 1.1), (-3.3, 0.55, 1.8, "crate", 0.9), (-3.45, 0, 3.0, "cask", 0), (-3.3, 0, 3.7, "cask", 0), (-3.1, 0, 5.0, "sack", 1.1), (-3.3, 0.55, 5.05, "sack", 0.95),
+        (3.45, 0, 1.45, "cask", 0), (3.3, 0, 2.5, "sack", 1.05), (3.2, 0, 3.4, "sack", 1.1), (3.3, 0.55, 2.95, "sack", 1.0), (3.25, 0, 4.7, "crate", 1.15), (3.2, 0.55, 4.7, "crate", 1.0), (3.25, 1.05, 4.65, "sack", 0.8),
+        (-1.2, 0, 7.2, "sack", 1.1), (-0.2, 0, 7.3, "sack", 1.05), (-0.7, 0.55, 7.25, "sack", 1.0), (2.1, 0, 7.4, "crate", 1.1),
+        (-3.2, 2.9, 7.0, "cask", 0), (-2.0, 2.9, 7.1, "sack", 1.0), (-0.9, 2.9, 7.0, "sack", 0.95), (2.4, 2.9, 7.0, "crate", 1.0), (3.4, 2.9, 7.2, "sack", 0.9),
+    ):
+        put(k, s.frame(x, y, -d).on(turn=r.uniform(-9, 9)), what, w, r, room.lift(d))
+        half_ = 0.30 if what == "cask" else w / 2
+        if y == 0:
+            room.solids.append(((x - half_, x + half_), (d - 0.36, d + 0.36), (0, 0.75 if what == "cask" else 1.05)))
+    for x, y, d in ((-1.5, 2.45, 2.6), (2.2, 3.05, 5.7)):
+        lantern(k, s.frame(x, y, -d), 0.10, 0.36)
+        k.pole(s.at(x, y + 0.48, -d), s.at(x, 5.0, -d), 0.010, (1, 1, 1), k.iron, 3, 1.0, ends=False)
     # The frame of the gate, with braces, and its leaves folded back against the wall.
     for way in (-1, 1):
         k.plain(k.oak, g, sorted((way * half, way * (half + 0.34))), (-0.3, high), (-0.3, 0.13), tone, skip="bd")
@@ -507,7 +568,7 @@ def gate(k, r, deep=8.4):
             k.plain(k.dark, g, sorted((way * (half + 0.30), way * (half + 1.7))), (y - 0.035, y + 0.035), (0.13, 0.142), colour(wares.IRON), skip="b", grain=0)
         k.beam(s.at(way * (half + 0.5), 0.65, 0.107), s.at(way * (half + 2.35), 2.05, 0.107), 0.14, 0.045, tone * 1.05, up=s.out, chip=0, ends=False)
     k.plain(k.oak, g, (-half - 0.62, half + 0.62), (high, high + 0.36), (-0.3, 0.17), tone * 1.1, skip="b", grain=0)
-    k.plain(k.cut, g, (-half, half), (-0.4, 0.02), (-0.5, 0.10), STONE * 0.8, skip="bd")
+    k.plain(k.cut, g, (-half, half), (-0.4, 0.055), (-0.5, 0.10), STONE * 0.8, skip="bd")
     # The loft over it, boarded, on long knees. Its roof goes back into that of the warehouse.
     wood = Framer(k, Mason(k), True)
     oak = OLD * 0.40
@@ -549,7 +610,7 @@ def gate(k, r, deep=8.4):
     bundle_in_net(k, s.frame(0, 5.55, 3.35), r)
     # The house is open there. The room and what is in it stop a body, and so does the rest of the house.
     k.told.append(("hole", -half, half, 0.0, high))
-    k.told.append(("light", *s.at(-1.2, 2.9, 0.9), 500_000.0))
+    k.told.append(("light", *s.at(0.2, 3.2, -3.2), 900_000.0))
     for (x0, x1), (d0, d1), y in room.solids:
         ring = [s.at(x, 0, -d)[[0, 2]] for x, d in ((x0, d0), (x1, d0), (x1, d1), (x0, d1))]
         k.solids.append((ring, y[0], y[1]))

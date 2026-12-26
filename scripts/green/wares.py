@@ -11,7 +11,8 @@ from square import OLD
 # Fish have no picture. They lie in the plain dark material, with their colour in the corners.
 SMOKED = [vec(0.190, 0.072, 0.020), vec(0.215, 0.115, 0.036), vec(0.130, 0.044, 0.016), vec(0.150, 0.110, 0.062), vec(0.105, 0.062, 0.030)]
 EEL = [vec(0.080, 0.040, 0.017), vec(0.052, 0.031, 0.018), vec(0.115, 0.058, 0.022)]
-SILVER, BACK = vec(0.27, 0.275, 0.255), vec(0.050, 0.066, 0.078)
+SILVER, BACK = vec(0.150, 0.155, 0.145), vec(0.030, 0.040, 0.046)
+HEAP = vec(0.060, 0.064, 0.062)
 WITHY = vec(0.92, 0.72, 0.48)
 IRON = vec(0.016, 0.016, 0.017)
 SOOT = vec(0.16, 0.14, 0.12)
@@ -157,10 +158,10 @@ def herring(k, p, way, long, r, tone=1.0):
     side = np.cross(UP, way)
     m = k.dark
     m.shift, m.brush = np.zeros(2), vec(1, 1, 1)
-    rings = ((0.0, 0.14), (0.38, 1.0), (0.92, 0.14))
+    rings = ((0.0, 0.34), (0.32, 1.0), (0.90, 0.20))
     turn = (0.0, pi / 2, pi)
-    at = lambda t, fat, a: p + way * long * (t - 0.5) + side * long * 0.115 * fat * cos(a) + UP * (long * 0.050 * (1 + fat * sin(a)))
-    shade = lambda a: (SILVER * 1.1 if cos(a) < -0.2 else SILVER * 0.75 if cos(a) < 0.55 else BACK) * tone
+    at = lambda t, fat, a: p + way * long * (t - 0.5) + side * long * 0.135 * fat * cos(a) + UP * (long * 0.050 * (1 + fat * sin(a)))
+    shade = lambda a: (SILVER * 1.15 if cos(a) < -0.2 else SILVER * 0.55 if cos(a) < 0.55 else BACK) * tone
     for (t0, f0), (t1, f1) in zip(rings, rings[1:]):
         for a, b in zip(turn, turn[1:]):
             # The side it lies on is not seen.
@@ -211,12 +212,13 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
         k.lathe(m, f, [(wide * (0.74 + 0.24 * a) + out, high * a), (wide * (0.74 + 0.24 * b) + out, high * b)], n)
     k.tint(m, WITHY * 0.42, 0.08)
     k.lathe(m, f, [(wide * 0.99, high - 0.015), (wide * 1.05, high + 0.022), (wide * 0.90, high)], n)
-    k.dark.brush, k.dark.shift = colour((0.030, 0.026, 0.022)), np.zeros(2)
-    k.lathe(k.dark, f, [(wide * 0.93, high * 0.92), (0.0, high * 0.74)], n)
+    # Full to the brim, and those on top one by one.
+    k.dark.brush, k.dark.shift = colour(HEAP if full == "fish" else (0.030, 0.026, 0.022)), np.zeros(2)
+    k.lathe(k.dark, f, [(wide * 0.93, high * 0.90), (wide * 0.45, high * 1.04), (0.0, high * 1.08)] if full == "fish" else [(wide * 0.93, high * 0.92), (0.0, high * 0.74)], n)
     if full == "fish":
         for i in range(int(wide * 24)):
             a, t = r.uniform(0, 2 * pi), wide * 0.62 * r.random() ** 0.6
-            herring(k, f.at(t * cos(a), high * 0.80 + (wide * 0.65 - t) * 0.35, t * sin(a)), f.way(cos(a * 3 + i), 0, sin(a * 3 + i)), r.uniform(0.26, 0.34), r, r.uniform(0.7, 1.05))
+            herring(k, f.at(t * cos(a), high * 0.98 + (wide * 0.65 - t) * 0.22, t * sin(a)), f.way(cos(a * 3 + i), 0, sin(a * 3 + i)), r.uniform(0.26, 0.34), r, r.uniform(0.7, 1.05))
     elif full == "roots":
         for _ in range(9):
             a, t = r.uniform(0, 2 * pi), wide * 0.6 * r.random() ** 0.5
@@ -225,8 +227,7 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
             k.dark.brush = colour(vec(0.12, 0.078, 0.042) * r.uniform(0.7, 1.3))
             k.lathe(k.dark, g, [(s, 0.0), (s * 0.9, s * 0.9), (0.0, s * 1.2)], 6)
     elif full == "net":
-        k.dark.brush = colour((0.080, 0.062, 0.040))
-        k.heap(k.dark, f.on(0, high * 0.75, 0), (wide * 0.95, wide * 0.95), 0.24, colour((0.075, 0.058, 0.037)), n=9, rings=3, rough=0.5, seed=int(r.integers(99)))
+        k.heap(k.dark, f.on(0, high * 0.78, 0), (wide * 0.95, wide * 0.95), 0.15, colour((0.036, 0.029, 0.020)), n=9, rings=3, rough=0.7, seed=int(r.integers(99)))
 
 
 def crate(k, f, size, r, full="fish"):
@@ -242,7 +243,7 @@ def crate(k, f, size, r, full="fish"):
             k.plain(k.oak, f, (-w / 2 - 0.015, w / 2 + 0.015), y, sorted((sz * d / 2, sz * (d / 2 + 0.02))), tone, grain=0, spread=0.2, skip="b" if sz > 0 else "f")
         for sx in (-1, 1):
             k.plain(k.oak, f, sorted((sx * w / 2, sx * (w / 2 + 0.02))), y, (-d / 2, d / 2), tone, spread=0.2, skip="l" if sx > 0 else "r")
-    k.plain(k.dark, f, (-w / 2 + 0.02, w / 2 - 0.02), (0.02, h * 0.72), (-d / 2 + 0.02, d / 2 - 0.02), SOOT * 0.5, skip="dlrbf")
+    k.plain(k.dark, f, (-w / 2 + 0.02, w / 2 - 0.02), (0.02, h * 0.72), (-d / 2 + 0.02, d / 2 - 0.02), HEAP if full == "fish" else SOOT * 0.5, skip="dlrbf")
     if full == "fish":
         for i in range(int(w * d * 22)):
             herring(k, f.at(r.uniform(-0.38, 0.38) * w, h * 0.74 + 0.01 * (i % 5), r.uniform(-0.32, 0.32) * d), f.way(cos(i * 2.1), 0, sin(i * 2.1)), r.uniform(0.27, 0.36), r, r.uniform(0.7, 1.05))
@@ -428,9 +429,9 @@ def coil(k, f, r, big=0.34, turns=4):
         k.lathe(k.rope_batch, f.on(r.uniform(-0.02, 0.02), y, r.uniform(-0.02, 0.02)), [(out, 0.0), (out + 0.028, 0.03), (out, 0.06), (out - 0.05, 0.055)], 12)
 
 
-def nets(k, f, r, size=(0.75, 0.55), high=0.45):
+def nets(k, f, r, size=(0.85, 0.62), high=0.27):
     """Nets thrown in a heap to be mended, with the corks of their lines on top."""
-    k.heap(k.dark, f, size, high, colour((0.085, 0.064, 0.038)), n=12, rings=4, rough=0.45, seed=int(r.integers(99)))
+    k.heap(k.dark, f, size, high, colour((0.038, 0.030, 0.020)), n=12, rings=4, rough=0.6, seed=int(r.integers(99)))
     k.dark.brush = colour((0.20, 0.135, 0.075))
     for i in range(9):
         a = 0.7 * i + r.uniform(-0.2, 0.2)

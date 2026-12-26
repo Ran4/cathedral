@@ -48,7 +48,7 @@ RACKS = [(9.5, -3.4, -19.5), (26.5, -15.7, -8.9)]
 # And more of them, where the smoke drifts over the Cut.
 MORE = [(8.2, 29.6, 84), (11.6, 30.4, 88)]
 # A short one before the counter of the hall, where the light falls on it.
-SHORT = (-10.3, 10.4, 8)
+SHORT = (-10.4, 10.35, 72)
 
 
 def put(k, f, what, r):
