@@ -531,3 +531,37 @@ for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines(
     if word in ("thing", "later"):
         made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
 ```
+
+## Till den andra bakningen: gränden på muren (wickmarket)
+
+Skrivet 2026-12-26. Byggs till 50, eller 49 om det hinner (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
+
+| Hinder, vid väggen mot gränden | Var (X; Z) | Höjd |
+|---|---|---|
+| Bänk, `omb_f0362` | −296,79 till −296,49; 64,67 till 65,96 | 0,5 m |
+| Två baljor, `omb_f0362` | −297,12 till −296,52; 66,24 till 67,49 | 0,6 m |
+| Vedtrave, `omb_f0362` | −297,07 till −296,54; 59,91 till 61,41 | 0,9 m |
+| Två tunnor och en balja, `omb_f0363` | −297,28 till −296,64; 54,79 till 56,67 | 0,8 m |
+
+**Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 15 cm mer än regeln kräver).
+
+**Vid bakningen:** raderna heter `later` i `assets/places/river_west_lane.tsv` och ställs ut av `fronts::set_down`, efter `build_city`, så de syns inte i
+exporten. Gatan har `baked=False` i `scripts/tally/streets.py`. Ta bort den raden och packa om, så blir ordet `thing` och `fronts::stand` ställer ut dem i
+`build_city`. Den klättrande stadens skript läser den platta stadens hinder, och där står de på samma ställen, så inget mer behövs.
+
+**Lyfthusets stolpar behöver inget.** De står bara i den klättrande staden, på krönet av terrassmuren vid (−301,9; 77,2), där nätet redan är stängt.
+
+## Till den andra bakningen: Maren's Slip (wickmarket)
+
+Skrivet 2026-12-26. Byggs samtidigt som gränden på muren (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
+
+| Hinder, vid väggen | Var (X; Z) | Höjd |
+|---|---|---|
+| Kärrans flak på ända, `omb_f0167` | −276,87 till −275,49; −334,75 till −333,48 | 2,5 m |
+| Kärrhjul mot väggen, `omb_f0167` | −277,72 till −276,67; −335,44 till −334,62 | 1,1 m |
+| Bänk, `omb_f0369` | −292,57 till −292,12; −325,52 till −324,21 | 0,5 m |
+| Tunna, `omb_f0369` | −291,18 till −290,48; −335,81 till −335,11 | 0,8 m |
+
+**Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 4 cm mer än regeln kräver, vid flaket).
+
+**Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/reed_route.tsv`, och gatan har `baked=False` i `scripts/tally/streets.py`.

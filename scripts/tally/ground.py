@@ -87,6 +87,14 @@ def main(name):
                 floors.append(round(float(min(within + 0.02, land((u - half, u, u + half), (0.3,)).min() + 0.17)), 3))
             out["works"][name_] = floors
         print("works", out["works"])
+    # The wall of the terrace that carries the house of a hoist.
+    if street.hoists:
+        import lane
+        h = made[next(iter(street.hoists))]
+        a, b = (np.array(q, float) for q in lane.CROWN)
+        side = np.array((-(b - a)[1], (b - a)[0])) / np.linalg.norm(b - a)
+        out["crown"] = [[round(h.along(p), 3), round(max(float(field.heights([tuple(p + side * e)])[0]) for e in (-0.8, 0.8)) - out[h.id]["lift"], 2)] for p in (a + (b - a) * t for t in np.linspace(0, 1, 9))]
+        print("crown", out["crown"])
     # The covered ways of the city from one of these houses to another.
     roads = [r for r in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["roads"] if r["id"] == name]
     found = [w for road in roads for w in ways.over(road, list(plan.values())) if set(w["homes"]) <= set(made)]

@@ -306,4 +306,52 @@ MAREN = Street(
     },
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN)}
+# The lane behind the bonded warehouse. In the city that climbs it goes up a stair and along the top of a wall,
+# six metres over the street below. A merchant, a laundress and her father the miller live in the three
+# houses up there. The other four stand below, across the lower street.
+LANE = Street(
+    "river_west_lane", (-303.0, 74.0),
+    {"omb_f0361": 0, "omb_f0362": 0, "omb_f0363": 0, "omb_f0355": 2, "omb_f0356": 2, "omb_i0162": 1, "omb_i0198": 1},
+    width=12.0, dice=(8760, 81000, 82000, 8790, 8820),
+    last=(0.9, 1.15), first=(0.7, 0.95), step=(0.32, 0.46), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.22, 0.38),
+    arm=3.6, rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.85, 1.1), board=(0.9, 1.05),
+    carts=(1.6, 2.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.34, 0.24, 0.14, 0.24, 0.04), homes=0.3,
+    airy={"omb_f0362"}, hoists={"omb_f0361": -0.9},
+    bays={"omb_f0355"},
+    arms={"omb_f0363": (0.0, "bale"), "omb_i0198": (0.25, "basket"), "omb_f0356": (0.0, "coils")},
+    taken={"omb_f0361": (-9.0, 9.0), "omb_f0362": (-9.0, 1.2), "omb_f0363": (-0.7, 9.0)},
+    kept={"omb_f0361": [(-2.6, 0.8, 2.4, 6.4)]},
+    # What they who live there have by the wall. Nobody walks so near to it.
+    baked=False,
+    stands=[
+        ("omb_f0362", -1.35, 0.20, 0, "bench"), ("omb_f0362", -2.55, 0.42, 0, "tub"), ("omb_f0362", -3.30, 0.34, 0, "small tub"), ("omb_f0362", 3.30, 0.30, 0, "wood"),
+        ("omb_f0363", -2.55, 0.42, 0, "cask"), ("omb_f0363", -1.83, 0.40, 0, "cask"), ("omb_f0363", -1.22, 0.32, 0, "small tub"),
+    ],
+)
+
+# Maren's Slip from the Reed Postern up to the Alder Moorings, the way of the wharf hands and of the dead. Averil
+# Skell smokes eels, Gile Tarn is a tanner with a bad hip, and Warin Underbridge carts for others and wants a cart
+# of his own. The two houses at the turn are shops for the boatmen.
+SLIP = Street(
+    "reed_route", (-291.0, -344.0),
+    {"omb_f0128": 2, "omb_f0129": 2, "omb_f0167": 3, "omb_f0130": 0, "omb_f0369": 2},
+    width=6.9, dice=(8760, 81000, 82000, 8790, 8820),
+    last=(0.75, 0.95), first=(0.6, 0.8), step=(0.26, 0.4), most=1.25, brow=(0.16, 0.26), brow_most=1.5, halves=(0.2, 0.34), loft=(0.75, 0.95),
+    arm=3.0, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.15), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.2, 2.1), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.5, lean=True, stretch=60.0, far=90.0, boarded=0.16, limes=(0.22, 0.24, 0.24, 0.12, 0.18), homes=0.4,
+    smoked={"omb_f0128": 0}, tanned={"omb_f0369": 1}, poled={"omb_f0129"},
+    arms={"omb_f0167": (0.0, "wheel"), "omb_f0129": (0.0, "coils"), "omb_f0130": (-0.25, "basket")},
+    shops={"omb_f0130"},
+    # The poles hang there.
+    kept={"omb_f0129": [(-4.0, 4.0, 2.66, 3.0)]},
+    taken={"omb_f0128": (-9.0, 9.0), "omb_f0167": (-9.0, 9.0), "omb_f0369": (-9.0, 9.0), "omb_f0130": (-2.8, 1.2)},
+    baked=False,
+    stands=[
+        # Everybody goes close by her wall, so there is nothing on the ground.
+        ("omb_f0128", -0.35, 0.0, 0, "eels"), ("omb_f0128", -4.35, 0.0, 0, "eels"), ("omb_f0128", 4.25, 0.0, 0, "eels"),
+        ("omb_f0167", -2.50, 0.0, 0, "cart bed"), ("omb_f0167", -1.15, 0.17, 0, "wheel"),
+        ("omb_f0369", 4.85, 0.22, 0, "bench"), ("omb_f0369", -5.85, 0.40, 0, "cask"), ("omb_f0369", -4.15, 0.0, 0, "hide"), ("omb_f0369", 0.95, 0.0, 0, "hide"),
+    ],
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP)}
