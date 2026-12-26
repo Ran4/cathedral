@@ -166,9 +166,9 @@ const LIFT_STAIR = 1.4;
 // many times more again do they give back.
 const LIFT_MUD = 1.9;
 const LIFT_FILM = 1.25;
-// In the dark the moon leaves earth and mud in the shade as black as pitch, and the old bed of the
-// Cut nearly so. There they give back as much of the light as if they were so light, in green,
-// whatever colour they have, and more where they are damp. Other stone can be seen as it is.
+// In the dark the moon leaves earth and mud in the shade as black as pitch, and the slabs of the Cut
+// and of Tanners' Slip nearly so. There they give back as much of the light as if they were so
+// light, in green, whatever colour they have, and more where they are damp. Other stone can be seen as it is.
 const DARK_EARTH = 0.100;
 const DARK_SLABS = 0.073;
 const DARK_DAMP = 0.5;
@@ -690,7 +690,7 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     let earthen = tint * PICTURES.z * soil.g;
     let own = mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered);
     let earthy = max(mud, covered);
-    let asked = mix(max(stones, bed * DARK_SLABS), DARK_EARTH, earthy);
+    let asked = mix(max(stones, max(bed, slip) * DARK_SLABS), DARK_EARTH, earthy);
     let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
     let in_dark = clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper;
     out.lift_dark = mix(1.0, in_dark, lifted);
