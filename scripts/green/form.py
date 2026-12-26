@@ -32,7 +32,7 @@ OUT = [
     # Close to whoever stands there: more boards, nets to mend, rope and what is not yet sold.
     (-7.35, 10.2, 80, "slab herring"), (-7.0, 8.7, 0, "basket"), (-7.75, 8.35, 0, "basket small"), (-5.9, 11.7, 0, "casks"), (-7.6, 12.0, 0, "basket"),
     (-5.75, 5.35, 25, "nets"), (-6.75, 5.2, 0, "coil"), (-8.3, 7.3, 0, "basket"), (-8.6, 8.3, 14, "crate"),
-    (-8.42, 2.4, 90, "booth"), (-9.92, 3.25, 91, "slab herring"), (-9.92, 1.08, 89, "slab split"), (-9.6, 5.7, 0, "basket"), (-8.7, 5.6, 0, "basket"), (-11.3, 2.4, 90, "crates"), (-11.2, 1.1, 0, "cask open"), (-8.0, 5.4, 0, "basket small"), (-10.6, 5.2, 12, "crate"),
+    (-8.42, 2.4, 90, "booth"), (-9.92, 3.25, 91, "slab herring"), (-9.92, 1.08, 89, "slab split"), (-9.6, 5.7, 0, "basket"), (-8.7, 5.6, 0, "basket"), (-11.3, 2.4, 90, "crates"), (-11.2, 1.1, 0, "cask open"), (-7.85, 5.8, 0, "basket small"), (-10.6, 5.2, 12, "crate"),
     # The ground between the stalls.
     (6.7, 7.4, 4, "crates"), (6.6, 5.9, -10, "basket"), (7.3, 6.4, 0, "basket small"), (6.9, 3.9, 0, "net"), (7.45, 1.2, 88, "slab herring"), (7.5, -0.8, 0, "basket"),
     (8.1, -5.2, -16, "crates"), (7.9, -6.4, 0, "basket"), (1.2, -7.4, 0, "cask open"), (-9.8, -8.4, 0, "cask open"),
