@@ -29,6 +29,7 @@ pub(crate) mod gate_fires;
 mod gates;
 pub(crate) mod gator;
 pub(crate) mod gaunt;
+pub(crate) mod green;
 pub(crate) mod home_doors;
 pub(crate) mod hungry_ox;
 mod ilvane;
@@ -153,9 +154,10 @@ impl Plugin for CityPlugin {
                     build_city,
                     ilvane::stand,
                     ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
-                    maren::stand,
                     alder::stand,
-                    fronts::stand,
+                    green::stand,
+                    maren::dig,
+                    fronts::set_down,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -634,6 +636,7 @@ fn build_city(
         );
     }
     chimney_anchors.extend(wickmarket::chimneys(trial));
+    chimney_anchors.extend(green::smokes(trial));
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
         &mut meshes,
@@ -764,6 +767,7 @@ fn build_city(
         &bridge,
         trial,
     );
+    fronts::stand(&mut collision_world, trial);
     fronts::spawn(
         &mut commands,
         &mut meshes,
@@ -772,6 +776,15 @@ fn build_city(
         &city_materials,
         &bridge,
         &plan,
+        trial,
+    );
+    green::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &city_materials,
+        &bridge,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
@@ -1330,15 +1343,10 @@ fn build_ground_context(
     trial: Option<&terrain_trial::View>,
 ) {
     let mut ground = MeshData::default();
-    add_surface_quad(
-        &mut ground,
-        GROUND_MIN_X,
-        GROUND_MAX_X,
-        GROUND_MIN_Z,
-        GROUND_MAX_Z,
-        -0.035,
-        9.0,
-    );
+    let sheet = [GROUND_MIN_X, GROUND_MAX_X, GROUND_MIN_Z, GROUND_MAX_Z];
+    for [x0, x1, z0, z1] in maren::round_the_grave(sheet) {
+        add_surface_quad(&mut ground, x0, x1, z0, z1, -0.035, 9.0);
+    }
     let west = GROUND_MIN_X;
     if let Some(view) = trial {
         view.trim_soil(&mut ground);
@@ -1603,6 +1611,7 @@ fn build_buildings(
         tally::wall_up(building, &mut openings);
         fronts::wall_up(building, &mut openings, trial);
         alder::wall_up(building, &mut openings);
+        green::wall_up(building, &mut openings, trial);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs. The Eel Bridge
         // is `alder`'s own.
         let is_eel = building.id == alder::BRIDGE;
@@ -1619,7 +1628,8 @@ fn build_buildings(
         }
         let cut = gaunt::cut(building, &openings)
             .or_else(|| hungry_ox::cut(building, &openings, trial.is_some()))
-            .or_else(|| fronts::cut(building, &openings, trial));
+            .or_else(|| fronts::cut(building, &openings, trial))
+            .or_else(|| green::cut(building, &openings, trial));
         let is_sluice = building.id == sluice::HOUSE;
         let is_tally = building.id == tally::HOUSE;
         let is_tower = building.id == bell_square::HOUSE;
@@ -1662,6 +1672,8 @@ fn build_buildings(
             None if is_sluice || is_tally || is_tower || is_hall => building.polygon.clone(),
             None => {
                 let openings = cut.as_ref().unwrap_or(&openings);
+                let mut gates = fronts::gates(building, trial);
+                gates.extend(green::gate(building, trial));
                 add_building_walls(
                     &mut walls,
                     &mut timber_frames,
@@ -1674,7 +1686,7 @@ fn build_buildings(
                     // Behind the storeys of a front there is no wall to draw.
                     &fronts::open(building, openings),
                     &fronts::stops(building, openings, trial),
-                    &fronts::gates(building, trial),
+                    &gates,
                 );
                 building.polygon.clone()
             }
@@ -1836,6 +1848,7 @@ fn build_buildings(
             if !gaunt::add_solids(collision_world, building, [bottom, top], rise)
                 && !hungry_ox::add_solids(collision_world, building, [bottom, top], climbs)
                 && !fronts::add_solids(collision_world, building, [bottom, top], trial)
+                && !green::add_solids(collision_world, building, [bottom, top], trial)
             {
                 add_footprint_colliders(collision_world, &building.polygon, bottom, top);
             }
@@ -3862,7 +3875,8 @@ fn build_fixtures(
     trial: Option<&terrain_trial::View>,
 ) {
     for fixture in fixtures {
-        if fixture.kind == "statue" || tally::STANDS.contains(&fixture.id.as_str()) {
+        let mut elsewhere = tally::STANDS.iter().chain(&green::RACKS);
+        if fixture.kind == "statue" || elsewhere.any(|id| *id == fixture.id) {
             continue;
         }
         let position = Vec3::new(fixture.position[0], 0.0, fixture.position[1]);
@@ -8251,6 +8265,14 @@ fn add_sack(mesh: &mut MeshData, foot: Vec3, size: Vec3, turn: f32, hangs: bool)
     }
 }
 
+/// The floors that are laid within the old walls of open houses in the city that climbs, a house
+/// at a time. The land goes on under them.
+pub(crate) fn laid_floors(view: &terrain_trial::View) -> Vec<Vec<crate::ground::Stone>> {
+    let mut houses = drapers::floors();
+    houses.extend(fronts::floors(view));
+    houses
+}
+
 fn point_in_polygon(point: Vec2, polygon: &[[f32; 2]]) -> bool {
     let mut inside = false;
     for (a, b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
@@ -9206,17 +9228,6 @@ mod tests {
                 }
             }
         }
-        // The masons' yard, the Tallage, the Wickmarket and the street before the cloth halls were
-        // open ground when the streets were baked. What has been put there since stands clear of
-        // every way over them: `coswald::tests`, `tally::tests`, `wickmarket::tests` and
-        // `drapers::tests` hold it to that.
-        violations.retain(|&(x, z)| {
-            let (x, z) = (x as f32, z as f32);
-            !coswald::tests::stands_at(x, z)
-                && !tally::tests::stands_at(x, z)
-                && !wickmarket::tests::stands_at(x, z)
-                && !drapers::tests::stands_at(x, z)
-        });
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9243,21 +9254,13 @@ mod tests {
     #[test]
     fn the_cut_collides_exactly_the_riser_and_the_bollards() {
         let collision = built_collision_world();
-        let built = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
+        let built = carved::exported(&collision).expect("the carved houses");
         let committed: serde_json::Value =
             serde_json::from_str(include_str!("../../assets/world/collision_footprints.json"))
                 .expect("the committed collision export parses");
         let committed: Vec<Vec<[f32; 2]>> =
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
-        let built = coswald::tests::before_the_work(built, &committed);
-        let built = drapers::tests::before_the_work(built, &committed);
-        // The Tallage comes last: it puts two stands back where they were in the list.
-        let built = wickmarket::tests::before_the_work(built, &committed);
-        let built = tally::tests::before_the_bridge(built, &committed);
-        // Those stands come before the two walls in the list, so they go back first.
-        let built = bell_square::tests::before_the_arch(built, &committed);
-        let built = bell_square::tests::before_the_crier(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),
@@ -10684,7 +10687,7 @@ mod tests {
     #[ignore = "writes an asset; run manually when scene collision changes"]
     fn export_collision_footprints() {
         let collision = built_collision_world();
-        let footprints = carved::as_baked(&collision, carved::CARVED).expect("the carved houses");
+        let footprints = carved::exported(&collision).expect("the carved houses");
         let doc = serde_json::json!({
             "walk_band": [WALK_BAND_LO, WALK_BAND_HI],
             "note": "XZ footprints of colliders overlapping the standing player's \
