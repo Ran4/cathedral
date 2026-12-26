@@ -199,8 +199,8 @@ def food(k, f, room, r):
 
 def skeins(k, f, room, r):
     """Hanks of yarn from the dye-house, blue from woad and red from madder, hung up to drip."""
-    blue, red = vec(0.044, 0.062, 0.115), vec(0.135, 0.040, 0.030)
-    for i, dye in enumerate((blue, blue * 1.7, red, blue * 0.75, blue * 1.3, red * 0.7, blue)):
+    blue, red = vec(0.044, 0.055, 0.082), vec(0.115, 0.042, 0.032)
+    for i, dye in enumerate((blue, blue * 1.5, red, blue * 0.75, blue * 1.25, red * 0.7, blue)):
         long = min(room, 0.62) * r.uniform(0.86, 1.0)
         g = f.on(-0.60 + 0.20 * i, 0.02, 0, turn=r.uniform(0, 90), roll=r.uniform(-3, 3))
         k.dark.brush = dull(dye)

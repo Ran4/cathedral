@@ -29,6 +29,7 @@ A second layer has the traffic:
 * green: how worn that way is: most in a tight bend, and least on a square, where the wheels do not go
   in one track.
 * blue: where the ground is trodden to dark earth, before the great doors along the Cut.
+* opacity: how far it is to the edge of Tanners' Slip, SLIP_M to either side. Less than a half is in it.
 """
 import argparse
 import hashlib
@@ -62,6 +63,7 @@ CUT_X, CUT_KERB_M, CUT_BANKS = -213.5, 5.0, (-225.2, -201.8)
 # Passable below, as PASSABLE in src/city/street_ground.rs.
 OVERHEAD = {"named_malt_house", "named_chain_bridge", "named_tally_bridge", "named_eel_bridge"}
 WAY_M = 4.0
+SLIP_M = 2.0
 # So worn is the way of the wagons on a square and in a straight street. It is worn most for some metres
 # where they turn sharply, for there the wheels scrape.
 ON_SQUARE, STRAIGHT, BEND_M, SCRAPED_M = 0.50, 0.85, 6.0, 5.0
@@ -90,6 +92,12 @@ GREAT_DOORS = [(-68.4, -113.6, 165.8), (-137.6, -48.4, 128.4)]
 DOOR_OUT_M, GREAT_OUT_M, LANE_OUT_M, LANE_FROM_Z = 1.5, 2.6, 1.0, 105.0
 # What falls from the loads under the hoists of the Cut, so far round each.
 SPILLS, SPILL_M = [(-206.9, 109.8), (-206.9, 140.9), (-206.9, 147.7), (-206.9, 169.9)], 0.8
+# Tanners' Slip is laid with large slabs from wall to wall, and is dry (src/city/tanners.rs). The way round it.
+SLIP = [(-253.7, -192.3), (-256.9, -186.9), (-261.5, -186.9), (-265.0, -189.0), (-264.6, -189.7), (-272.0, -194.1),
+        (-271.1, -195.5), (-273.1, -196.7), (-273.8, -195.6), (-281.5, -200.2), (-280.9, -201.2), (-294.1, -209.1),
+        (-297.9, -206.0), (-303.4, -206.0), (-303.4, -239.2), (-296.3, -238.4), (-295.9, -238.2), (-295.3, -234.0),
+        (-292.7, -234.4), (-291.4, -225.1), (-293.8, -224.5), (-292.7, -216.6), (-287.0, -217.4), (-285.1, -217.1),
+        (-287.9, -212.5), (-281.3, -208.6), (-276.7, -206.3), (-269.6, -202.1), (-268.1, -201.1), (-257.1, -194.5)]
 # The cobbles that are left out between the terraces: NO_COBBLES in src/city/terrain_trial/land.rs.
 NO_COBBLES = [
     [(-75.3, 184.0), (-73.9, 182.4), (-72.2, 182.2), (-69.6, 179.8), (-43.4, 203.9), (-47.7, 208.6)],
@@ -206,7 +214,9 @@ def traffic(terraced, square):
             trodden = np.maximum(trodden, np.where(here, much * (1 - step(off, -0.6, 0.6)), 0))
     for at_x, at_z in SPILLS:
         trodden = np.maximum(trodden, 0.8 * (1 - step(np.hypot((x - at_x)[:, None], (z - at_z)[None]), 0.3, SPILL_M + 0.3)))
-    return dict(way=way.d, wear=wear, trodden=trodden)
+    slip = Field(SLIP_M)
+    slip.ring(SLIP)
+    return dict(way=way.d, wear=wear, trodden=trodden, slip=slip.d)
 
 
 def step(x, lo, hi):
@@ -372,7 +382,7 @@ def picture(made):
 
 
 def second(made):
-    planes = [np.clip(made["way"] / WAY_M, 0, 1), made["wear"], made["trodden"], np.ones(SIZE)]
+    planes = [np.clip(made["way"] / WAY_M, 0, 1), made["wear"], made["trodden"], np.clip(made["slip"] / (2 * SLIP_M) + 0.5, 0, 1)]
     return np.uint8(np.stack(planes, -1).transpose(1, 0, 2) * 255 + 0.5)
 
 
