@@ -73,7 +73,15 @@ pub(crate) struct Worker {
     wrists: [Quat; 2],
     shapes: [Shape; 2],
     tools: [Option<Entity>; 2],
+    /// How many blows have been struck, and whether one of them just now.
+    blows: u32,
+    rings: bool,
 }
+
+/// Where a hammer has just come down on an anvil, and when. `src/soundscape/anvil.rs` lets it be
+/// heard. The people of the city do not hear it: a sound of theirs would have somebody answer it.
+#[derive(Resource, Default)]
+pub(crate) struct Blow(pub(crate) Option<(Vec3, f64)>);
 
 /// Something to work with, and where it is used.
 #[derive(Component, Clone, Copy, PartialEq)]
@@ -83,15 +91,20 @@ struct Tool {
 }
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
-    app.init_resource::<AtWork>();
+    app.init_resource::<AtWork>().init_resource::<Blow>();
     if at_rest() {
         return;
     }
     app.add_systems(
         PostUpdate,
-        follow_round
-            .before_ignore_deferred(crate::smart_actors::hands::reconcile_hand_props)
-            .in_set(SmartActorSet::ReconcileMirror),
+        (
+            follow_round
+                .before_ignore_deferred(crate::smart_actors::hands::reconcile_hand_props)
+                .in_set(SmartActorSet::ReconcileMirror),
+            tell_of_blows
+                .after_ignore_deferred(animate_body_pose)
+                .in_set(SmartActorSet::Present),
+        ),
     );
 }
 
@@ -199,6 +212,23 @@ fn follow_round(
         if let Some(place) = here.get(id) {
             let worker = Worker::at(place, city, busy.contains(id));
             worker.begin(&mut commands, &assets, root, transform, &left);
+        }
+    }
+}
+
+fn tell_of_blows(
+    time: Res<Time>,
+    mut workers: Query<&mut Worker>,
+    tools: Query<&Transform, With<Tool>>,
+    mut blow: ResMut<Blow>,
+) {
+    for mut worker in &mut workers {
+        if !worker.rings {
+            continue;
+        }
+        worker.rings = false;
+        if let Some(hammer) = worker.tools[0].and_then(|tool| tools.get(tool).ok()) {
+            blow.0 = Some((hammer.translation, time.elapsed_secs_f64()));
         }
     }
 }
@@ -715,17 +745,27 @@ fn leaning(t: f32) -> Moment {
     }
 }
 
-/// How long the hammer takes from one blow to the next, how many there are in a row, and when in
-/// each of them it strikes.
+/// How long the hammer takes from one blow to the next, how many there are in a row, and how long
+/// it is until the next row.
 const BLOW_S: f32 = 1.0;
 const BLOWS: f32 = 5.0;
 const ROUND_S: f32 = 8.0;
+
+/// When in each of them the hammer is down.
+const STRIKES_S: f32 = 0.76;
+
+/// How many blows have come down until then.
+fn blows_until(t: f32) -> u32 {
+    let round = (t / ROUND_S).floor();
+    let these = ((t - round * ROUND_S - STRIKES_S) / BLOW_S + 1.0).floor();
+    (round * BLOWS + these.clamp(0.0, BLOWS)) as u32
+}
 
 /// Five blows on the iron that the left hand holds. Then it is lifted and looked at.
 fn anvil(Work { up, .. }: Work, t: f32) -> Moment {
     let v = t % ROUND_S;
     let u = if v < BLOWS { v % BLOW_S } else { 0.0 };
-    let raised = smoothstep(0.0, 0.55, u) * (1.0 - smoothstep(0.62, 0.76, u));
+    let raised = smoothstep(0.0, 0.55, u) * (1.0 - smoothstep(0.62, STRIKES_S, u));
     let looks = smoothstep(5.2, 5.9, v) * (1.0 - smoothstep(7.1, 7.9, v));
     let head = vec3(0.03, up + 0.092, -0.86).lerp(vec3(0.05, up + 0.48, -0.56), raised)
         + vec3(0.10, 0.10, 0.12) * looks;
@@ -906,6 +946,8 @@ impl Worker {
             wrists: [Quat::IDENTITY; 2],
             shapes: [Shape::Loose; 2],
             tools: [None; 2],
+            blows: 0,
+            rings: false,
         }
     }
 
@@ -1083,6 +1125,12 @@ impl Worker {
         }
         let w = smoothstep(0.0, 1.0, self.reach);
         let t = self.time(now, seed);
+        if craft == Craft::Anvil {
+            let blows = blows_until(t);
+            // Not the ones that they only had in mind.
+            self.rings = blows > self.blows && self.rests == 0.0 && self.reach == 1.0;
+            self.blows = blows;
+        }
         let mut work = moment(craft, place, t);
         if self.rests > 0.0
             && let Some((stopped, swing)) = pause(craft, place, t)

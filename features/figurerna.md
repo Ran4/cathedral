@@ -114,7 +114,9 @@ inom 40 m. Koden är `body/at_work.rs`.
 - **En sluten hand** (`gripping` i `hand.py`) håller om skaften. Samma hand bär kniven och hammaren, med tummen uppåt
   (`body/fists.rs`). Handflatan var öppen nedtill i alla händer med böjda fingrar. Den är stängd nu.
 - Spak: `CATHEDRAL_NO_WORK_POSES=1`.
-- Kvar: Rohese Sparrs pensel och ljudet av hammaren.
+- **Ljudet av hammaren** görs i koden (`src/soundscape/anvil.rs`) och hörs 26 m. Posen säger när slaget faller. Det går
+  inte genom `catalog.toml`, för då hör alla i närheten det och någon svarar.
+- Kvar: Rohese Sparrs pensel.
 
 Förhandsbilder ritas mot platsens riktiga nät med
 `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/arbete.py`.

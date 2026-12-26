@@ -66,6 +66,7 @@ impl Workshop {
             .init_resource::<MovementInbox>()
             .init_resource::<ReflexState>()
             .init_resource::<AtWork>()
+            .init_resource::<Blow>()
             .add_systems(Startup, (setup_body_assets, hands::setup_item_prop_assets))
             .add_systems(
                 Update,
@@ -74,6 +75,7 @@ impl Workshop {
                     hands::reconcile_hand_props,
                     fists::shut,
                     animate_body_pose,
+                    tell_of_blows,
                 )
                     .chain(),
             );
@@ -478,7 +480,10 @@ fn a_blow_lands_and_a_clod_flies_to_the_heap() {
     let face = hammer.transform_point(Vec3::NEG_Z * 0.064);
     let face = face.min(hammer.transform_point(Vec3::Z * 0.064));
     let over = face.y - work.up;
-    assert!((0.015..0.04).contains(&over), "{face} is {over} over the anvil");
+    assert!(
+        (0.015..0.04).contains(&over),
+        "{face} is {over} over the anvil"
+    );
     assert!((iron.translation.y - work.up).abs() < 0.02);
     assert!(iron.translation.xz().distance(hammer.translation.xz()) < 0.08);
 
@@ -495,6 +500,37 @@ fn a_blow_lands_and_a_clod_flies_to_the_heap() {
     let lands = clod(4.2).translation;
     assert!(lands.z < -1.8 && lands.y > GROUND_Y + 0.3, "{lands}");
     assert_eq!(clod(5.0).scale, Vec3::ZERO);
+}
+
+/// Each blow is told of once, where the anvil is, and none while he only stands there.
+#[test]
+fn every_blow_is_told_of() {
+    let mut shop = Workshop::open();
+    let place = places().find(|place| place.craft == Craft::Anvil).unwrap();
+    let root = shop.at(place);
+    shop.run(2.0);
+    let told = |shop: &mut Workshop, seconds: usize| {
+        let mut times = HashSet::new();
+        let before = shop.app.world().resource::<Blow>().0;
+        for _ in 0..seconds * 20 {
+            shop.app.update();
+            let now = shop.app.world().resource::<Blow>().0;
+            if now != before
+                && let Some((at, when)) = now
+            {
+                assert!(at.distance(place.at.as_vec3()) < 1.2, "{at}");
+                times.insert(when.to_bits());
+            }
+        }
+        times.len()
+    };
+    // Three rounds of eight seconds, at a pace of his own.
+    let blows = told(&mut shop, 24);
+    assert!((11..=18).contains(&blows), "{blows}");
+    shop.set_busy(root, false);
+    shop.run(1.0);
+    assert_eq!(told(&mut shop, 10), 0);
+    shop.close(root);
 }
 
 /// An iron lies on the hearth without anybody to hold it, and nobody walks into it.
