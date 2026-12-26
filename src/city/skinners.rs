@@ -289,6 +289,12 @@ pub(super) fn spawn(
         reflectance: 0.1,
         ..ilvane::flagstones(assets)
     });
+    // The embers of the kiln have their heat in their corners: dull red at the edge of the fire, and
+    // yellow in the middle.
+    let embers = materials.add(StandardMaterial {
+        unlit: true,
+        ..default()
+    });
     // The mesh stays near its own height, so that no corner loses a hair's breadth.
     let level = trial.map_or(0.0, |view| view.ground(COURT));
     let place = Transform::from_xyz(PLACE.x, level, PLACE.y);
@@ -327,7 +333,7 @@ pub(super) fn spawn(
             "flake" => (&chandlery.plaster, "Skinners' Court lime", false, false),
             "cloth" => (&bridge.sacking, "Malt Passage sacks", false, false),
             "wicker" => (&chandlery.wicker, "Skinners' Court baskets", false, false),
-            "ember" => (&chandlery.ember, "Malt-kiln embers", false, false),
+            "ember" => (&embers, "Malt-kiln embers", false, false),
             other => panic!("no material for {other}"),
         };
         let mesh = mesh.into_mesh();
