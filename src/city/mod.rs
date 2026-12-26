@@ -6835,8 +6835,11 @@ fn build_shopfront_awnings(
         if length < 3.2 {
             continue;
         }
-        // The signboard would cut through the canvas, and a front has its own.
-        if shop_signs::picture_for(building).is_some() || fronts::on_street(building, edge_index) {
+        // The signboard would cut through the canvas, and a front has its own. It leaves room for
+        // the one that a cat sleeps under.
+        if shop_signs::picture_for(building).is_some()
+            || !shelter && fronts::on_street(building, edge_index)
+        {
             continue;
         }
         // A first-floor open balcony over the door drops its brackets into

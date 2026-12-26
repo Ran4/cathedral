@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True
 import alley  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
+import trades  # noqa: E402
 import ways  # noqa: E402
 import yard  # noqa: E402
 from bridge import gate  # noqa: E402
@@ -79,6 +80,9 @@ class Street:
         self.arm, self.rise, self.load = 5.3, lambda h: (1.0 if h.levels == 2 else 0.45, 1.55), 3.5
         # How far an awning goes out from the front, and how broad and high a painted board is.
         self.sail, self.board = (1.15, 1.45), (1.15, 1.3)
+        # How dark it is between the joists, times the others. Where a covered way comes in there are no
+        # knees, and light gets in. The game gives what is black there a colour of its own.
+        self.gloom = 1.0
         # Where the studs stand closer, since one comes near.
         self.dense = lambda h: True
         # These begin a storey up, over a wall of stone or plaster, on long knees.
@@ -87,6 +91,8 @@ class Street:
         self.bays, self.pents = set(), set()
         # A beam with a load: where along the house, and what hangs in it.
         self.arms = {}
+        # What hangs out under the first storey to show what the people of the house live by (`trades.py`).
+        self.trades = {}
         # Painted boards: where along the house, how high over its eaves the middle is, and the picture, by
         # its row and column in `ombreval_shop_signs.png`.
         self.signs = {}
@@ -270,7 +276,7 @@ def houses(street):
 class Framer(Carpenter):
     """The same carpenter, but for walls that nobody sees from behind. High up the edges are sharp."""
 
-    fine, lean = True, False
+    fine, lean, gloom = True, False, 1.0
 
     def __init__(self, k, mason, lean=False):
         super().__init__(k, mason)
@@ -367,7 +373,7 @@ class Framer(Carpenter):
         for a, b in zip(cuts, cuts[1:]):
             self.k.oak.quad(s.at(a, y + high, -0.05), s.at(b, y + high, -0.05), s.at(b, y + high, out), s.at(a, y + high, out), normal=-UP)
         # Over the wall below and between the joists it is dark, not white from the house behind.
-        self.dark(s, u, (y - 0.02, y + high), 0.02)
+        self.dark(s, u, (y - 0.02, y + high), 0.02, NIGHT * 0.5 * self.gloom)
 
     def shutter(self, s, u, y, wide, high, way, angle, base):
         k, a = self.k, angle * pi / 180
@@ -437,6 +443,7 @@ class Part:
 def front(k, h, r):
     """Everything that a house carries over the street."""
     wood = Framer(k, Mason(k), h.street.lean)
+    wood.gloom = h.street.gloom
     s = h.side
     first = 2 if h.id in h.street.high and h.levels > 2 else 1
     oak = OLD * r.uniform(0.52, 0.72) * vec(1, 0.98, 0.94)
@@ -993,7 +1000,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1023,6 +1030,15 @@ def arm(k, h, where, what, r):
         size = (2 * rad * 0.86, high, 2 * rad * 0.86)
     elif what == "coils":
         coils(k, load, size, r)
+    elif what == "bell":
+        bell(k, load, size)
+    elif what == "planks":
+        for i in range(6):
+            across, up_ = -0.125 + 0.25 * (i % 2), 0.045 + 0.105 * (i // 2)
+            shift = r.uniform(-0.09, 0.09)
+            k.beam(load.at(-1.0 + shift, up_, across), load.at(1.0 + shift, up_, across), 0.235, 0.09, OLD * r.uniform(0.75, 1.1), chip=0, spread=0.1)
+    elif what == "stone":
+        k.plain(k.cut, load, (-0.43, 0.43), (0.0, 0.56), (-0.30, 0.30), STONE * 0.8, skip="")
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -1036,9 +1052,11 @@ def arm(k, h, where, what, r):
         # They hang in a loop through their eyes.
         for way in (-1, 1):
             k.rope([knot, load.at(0, size[1] * 0.80, way * size[2] * 0.62), load.at(0, size[1] * 0.80, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
+    if what == "bell":
+        k.rope([knot, load.at(0, size[1] * 0.96, 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
-    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30))).get(what, (None, None))
-    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what != "coils" else ():
+    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315))).get(what, (None, None))
+    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)
@@ -1062,6 +1080,23 @@ def coils(k, f, size, r):
             k.pole(at(a, 0.80), at(b, 0.80), 0.085, tone, k.sack, 6, 1.0, ends=False, spread=0.04)
         for t in (0.35, pi - 0.2):
             k.lashing(at(t, 0.80), at(t + 0.1, 0.80) - at(t, 0.80), 0.10, 0.12, tone * 0.6)
+
+
+def bell(k, f, size):
+    """A new bell from the yard of the founders, by its crown. It is still dull from the clay."""
+    wide, high = size[0] / 2, size[1] * 0.86
+    bronze = vec(0.150, 0.098, 0.044)
+    k.dark.shift = np.zeros(2)
+    k.dark.brush = glaziers.colour(bronze)
+    k.lathe(k.dark, f, [(wide, 0.0), (wide * 0.985, high * 0.05), (wide * 0.80, high * 0.22), (wide * 0.66, high * 0.48), (wide * 0.60, high * 0.76), (wide * 0.50, high * 0.93), (wide * 0.20, high), (0.0, high)], n=14)
+    k.dark.brush = glaziers.colour(bronze * 1.5)
+    k.lathe(k.dark, f, [(wide * 0.715, high * 0.40), (wide * 0.735, high * 0.42), (wide * 0.70, high * 0.45)], n=14)
+    k.dark.brush = glaziers.colour(bronze * 0.4)
+    k.lathe(k.dark, f, [(0.0, high * 0.86), (wide * 0.46, high * 0.80), (wide * 0.56, high * 0.45), (wide * 0.72, high * 0.18), (wide, 0.0)], n=14)
+    # The loop that it hangs by, and the clapper.
+    for a, b in (((-0.10, high - 0.02), (-0.07, high + 0.12)), ((-0.07, high + 0.12), (0.07, high + 0.12)), ((0.07, high + 0.12), (0.10, high - 0.02))):
+        k.pole(f.at(*a, 0), f.at(*b, 0), 0.030, glaziers.colour(bronze), k.dark, 5, 1.0, ends=False)
+    k.pole(f.at(0, high * 0.8, 0), f.at(0.02, 0.05, 0), 0.022, (1.2, 1.0, 0.9), k.iron, 5, 1.6)
 
 
 def sign(k, h, where, over, picture, r):
@@ -1346,6 +1381,8 @@ def build(street):
                     h.sails.append((u, half, top, near + 0.1, int(r.integers(9999))))
         if h.id in street.arms and not arm(k, h, *street.arms[h.id], r):
             print("no room for a load at", h.id)
+        if h.id in street.trades and not trades.hang(k, h, street.trades[h.id], max(h.under["reach"], street.bank) + CLEAR + 0.03, np.random.default_rng(street.dice[4] + 800 + n)):
+            print("no room for a trade at", h.id)
         for where, over, picture in street.signs.get(h.id, ()):
             sign(k, h, where, over, picture, r)
         old_plaster(k, h, np.random.default_rng(plasters + n))

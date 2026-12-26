@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Övriga gator är inte påbörjade. Utkastet från 2026-12-19 står kvar längre ner.
+Status: 2026-12-26 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Tre till är skrivna men inte byggda: `crookneck`, `bellfounder_spur` och `maren_to_bell`. Utkastet från 2026-12-19 står kvar längre ner.
 
 # M5A · Från bostadsrad till öppen verkstadsgata
 
@@ -52,6 +52,55 @@ för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och ing
 | `harne_road` | 59 094 | 4 165 | 1 568 → 1 330 |
 | `east_residential_1` | 51 523 | 3 479 | 1 436 → 1 144 |
 | The Cut | 105 540 | – | 1 652 → 1 362 |
+
+## Tre gator till · 2026-12-26 · tally
+
+**Läge:** skrivna på `vertical/t10-ostrader-2`, ovanpå `vertical/t10-cut-norr`. **Inte byggda, inte sedda i spelet, farten inte mätt.** Orkestratorn gav
+dem utan förhandsbild, så bilderna kommer med leveransen.
+
+**Valet** följer samma räkning av passager i den klättrande staden. `apse_lane` (47 om dagen) och `bell_way` (17) gås mer än den sista, men har
+bara två och tre hus längs sig.
+
+| Gata | Passager per dag | Olika personer | Mellan väggarna | Hus med front |
+|---|---|---|---|---|
+| `crookneck`, Crookneck Lane | 29 | 66 | 7,6 m | 16 av 16 |
+| `bellfounder_spur`, förbi klockgjutarna | 24 | 36 | 8,4 m | 23 av 24 |
+| `maren_to_bell`, från Saint Maren till Bellstand | 13 | 22 | 7,9 m | 17 av 17 |
+
+| Gata | Trianglar nära | På håll | Nät |
+|---|---|---|---|
+| `crookneck` | 40 900 | 2 865 | 12 |
+| `bellfounder_spur` | 38 695 | 2 120 | 38 |
+| `maren_to_bell` | 37 804 | 2 300 | 24 |
+
+**Reglerna är desamma som ovan.** Det som är nytt:
+
+* **Hus med en våning bär ut sin gavel,** som på The Cut bortom bron. Sex av husen på `bellfounder_spur` har en våning.
+* **Två nygjutna klockor** hänger i lastbjälkar vid klockgjutarnas gata, 3,5 m över den.
+* **Husen visar vem som bor där** (`scripts/tally/trades.py`), efter `homes.json` och karaktärsbladen. Se tabellen nedan.
+* **Säckar och korgar vid dörrarna lämnas i fred:** ingen bod och ingen port hamnar bakom dem (`taken`). På de tre första gatorna gjorde de det på
+  två ställen.
+* **Tre täckta gångar** får väggar av samma ek och puts, en över varje gata.
+* **Katten på Crookneck Lane har kvar sina platser.** `omb_f0164` får ingen bod och ingen port, och markisen vid dörren hänger kvar under fronten.
+* **`omb_f0331` har ingen front.** Den täckta gången vid `f0332` går tätt framför dess hörn.
+
+| Hus | Vem | Vad fronten visar |
+|---|---|---|
+| `omb_f0149` | Dunstan Hobbe, byggmästare | en bunt plankor i lastbjälken |
+| `omb_f0150` | Gile Crake, lagar broar | plankor och en stege upplagda under utkragningen |
+| `omb_f0152` | Cobb Threefinger, smed | skylt med hammare, tänger, hästskor, kedja och spade |
+| `omb_f0157` | Bertran Stott, murare | ett hugget block i lastbjälken |
+| `omb_i0376` | Gile Brant, gatsopare | tre kvastar |
+| `omb_f0315` | Sibbe Quern, brunnsvakt vid brunnen utanför | nya rep i rullar, och ett slitet |
+| `omb_f0316` | Bertran Pike, passar badkaren | linne på tork |
+| `omb_f0319` | Havise Rill, hjälper till i ett matstånd | skinkor, lök och örter |
+| `omb_f0332` | Gude Dask, First Seat | en lång tygvåd från översta våningen |
+| `omb_f0335` | Gile Rasp, milisman | spjut och sköld |
+| `omb_f0203` | Bertran Clove, bryggare | skylt med ölstop och ett fat i lastbjälken |
+| `omb_f0206` | Sibbe Tarn, sätter tunnband | tunnband i olika storlek |
+| `omb_f0214` | Ede Pell, lykttändare | tre lyktor, släckta |
+
+En gårdsarbetare (`f0151`), en ugnsarbetare (`f0155`), en som tjänar i ett stall (`f0159`) och en dassrensare (`f0317`) bor också här. Deras hus visar inget yrke.
 
 ## Utkastet från 2026-12-19
 
