@@ -1008,9 +1008,9 @@ def paving(k):
     for band in range(-8, 5):
         shift = r.uniform(0, FLAGS_M)
         for v0, v1, starts in courses():
-            cuts = np.concatenate([np.array(starts) + FLAGS_M * n for n in range(-7, 6)])
+            cuts = np.concatenate([np.array(starts) + FLAGS_M * n for n in range(-9, 6)])
             low, high = band * FLAGS_M + v0, band * FLAGS_M + v1
-            ends = np.append(cuts[1:], cuts[0] + 13 * FLAGS_M)
+            ends = np.append(cuts[1:], cuts[0] + 15 * FLAGS_M)
             centre = out(np.stack([(cuts + ends) / 2 - shift, np.full(len(cuts), (low + high) / 2)], 1))
             edge = to_line(centre, PAVED + PAVED[:1]) * np.where(within(centre, list(PAVED)), 1, -1) + ragged(centre)
             there = (edge > 0) & (to_line(centre, GUTTER) > 0.36)
