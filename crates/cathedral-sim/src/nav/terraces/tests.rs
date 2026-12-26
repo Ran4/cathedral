@@ -37,16 +37,33 @@ fn at([x, z]: Xz) -> Vec3 {
 #[test]
 fn people_go_straight_over_the_yard_and_between_the_cloth_halls() {
     let city = city();
-    for [from, to] in [
+    // From node to node. `route_between` would end at the nearest street, up to eight metres
+    // beside the way.
+    let node = |point: Xz| {
+        let mut nodes = 0..city.baked_node_count();
+        nodes.find(|&node| city.node_point(node).distance(at(point)) < 0.01)
+    };
+    for ends in [
         [[201.875, 144.875], [217.1, 104.33]],
         [[84.875, 243.625], [68.28, 227.51]],
         [[142.375, 221.375], [129.76, 197.58]],
     ] {
-        let [from, to] = [from, to].map(at);
-        let way = city.route_between(from, to).expect("a way");
-        let straight = from.distance(to);
-        let long = way.length_m;
-        assert!(long < straight * 1.1 + 1.0, "{long} {straight}");
+        let [from, to] = ends.map(|end| node(end).expect("the way ends there"));
+        let way = city.route_nodes(from, to).expect("a way");
+        let straight = city.node_point(from).distance(city.node_point(to));
+        let limit = straight * 1.1 + 1.0;
+        assert!(way.length_m < limit, "{ends:?} {} {straight}", way.length_m);
+
+        // Control: whoever has to go round without it goes farther than that.
+        let own = &way.nodes[1..way.nodes.len() - 1];
+        let round = city
+            .route_nodes_avoiding(from, to, own)
+            .expect("a way round");
+        assert!(
+            round.length_m > limit,
+            "{ends:?} {} {straight}",
+            round.length_m
+        );
     }
 }
 
