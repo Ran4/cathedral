@@ -31,6 +31,15 @@ const TALK_S: f32 = 10.0;
 const CROWD: usize = 12;
 const NEAREST_IN_A_CROWD: usize = 3;
 const CROWD_IS_OVER: usize = 9;
+/// Two names must be so many pixels apart before the one behind comes back, and may lie so far
+/// over each other before it goes. In between it stays as it is, or a breath would make it blink.
+const ROOM_PX: f32 = 6.0;
+const TOUCH_PX: f32 = 3.0;
+/// Of two who stand side by side the one with the name keeps it until the other is so much nearer.
+const HEAD_START_M: f32 = 0.5;
+/// A stranger's name fades with the distance. Weaker than the first of these it no longer takes
+/// room from a name behind it, and it has to be stronger than the second to take it.
+const FAINT: [f32; 2] = [0.4, 0.6];
 
 /// The eyes and the chest, so far below the name.
 const EYES_M: f32 = 0.3;
@@ -93,6 +102,29 @@ struct Person {
     shown: f32,
     /// How much of that there is room for in a crowd, while they are in the picture.
     room: Option<f32>,
+    /// How much of it is left when it makes way for a nearer one, while it is in the picture, and
+    /// whether it does.
+    clear: Option<f32>,
+    behind: bool,
+}
+
+/// A name on the screen.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Sign {
+    /// In the pixels of the interface.
+    pub(super) place: Rect,
+    pub(super) distance_m: f32,
+    /// From 0 to 1, by the distance alone.
+    pub(super) strength: f32,
+}
+
+impl Sign {
+    /// How many pixels are free between this and another, or how many they share if it is less
+    /// than none.
+    fn gap(&self, other: &Self) -> f32 {
+        let apart = (self.place.center() - other.place.center()).abs();
+        (apart - self.place.half_size() - other.place.half_size()).max_element()
+    }
 }
 
 impl NameSight {
@@ -184,6 +216,58 @@ impl NameSight {
             let room = before + (whole - before).clamp(-step, step);
             person.room = named.then_some(room);
             *shown *= room;
+        }
+    }
+
+    /// Of names that lie on top of each other the nearest stays, or that of whoever talks with the
+    /// player, and those behind it fade. None moves: a name is over its own head, or it is not there. `signs` are where the names of
+    /// these people would be, and none for those that nobody sees.
+    pub(super) fn make_way(
+        &mut self,
+        people: &[(&ActorId, Vec3)],
+        signs: &[Option<Sign>],
+        shown: &mut [f32],
+        seconds: f32,
+    ) {
+        let mut names: Vec<(f32, usize, Sign)> = Vec::new();
+        for (i, (&(id, _), sign)) in people.iter().zip(signs).enumerate() {
+            let Some(person) = self.people.get_mut(id) else {
+                continue;
+            };
+            let Some(sign) = sign.filter(|_| shown[i] > 0.0) else {
+                (person.clear, person.behind) = (None, false);
+                continue;
+            };
+            // Whoever comes into the picture has no head start on those who are in it.
+            let stands = person.clear.is_some() && !person.behind;
+            let faint = sign.strength < FAINT[usize::from(!stands)];
+            let mut turn = sign.distance_m;
+            turn -= if stands { HEAD_START_M } else { 0.0 };
+            turn += if faint { 1000.0 } else { 0.0 };
+            // It is their words that the player reads.
+            turn -= if person.talk_s > 0.0 { 2000.0 } else { 0.0 };
+            names.push((turn, i, sign));
+        }
+        names.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+
+        let step = seconds / FADE_S;
+        let mut stay: Vec<Sign> = Vec::with_capacity(names.len());
+        for (_, i, sign) in names {
+            let Some(person) = self.people.get_mut(people[i].0) else {
+                continue;
+            };
+            let stands = person.clear.is_some() && !person.behind;
+            let free = if stands { -TOUCH_PX } else { ROOM_PX };
+            person.behind = stay.iter().any(|nearer| sign.gap(nearer) < free);
+            if !person.behind {
+                stay.push(sign);
+            }
+            let whole = f32::from(!person.behind);
+            // As in a crowd: at once, or not at all.
+            let before = person.clear.unwrap_or(whole);
+            let clear = before + (whole - before).clamp(-step, step);
+            person.clear = Some(clear);
+            shown[i] *= clear;
         }
     }
 }

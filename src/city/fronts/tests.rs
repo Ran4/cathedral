@@ -1761,6 +1761,7 @@ fn a_flame_goes_round_without_a_jump() {
 fn there_is_room_at_the_anvil() {
     let places = [
         ("Sven", vec2(-95.875, 146.875)),
+        ("Sven at the anvil", vec2(-95.875, 147.125)),
         ("in the arch", vec2(-95.2, 147.33)),
         ("Petronel Rud", vec2(-96.375, 144.125)),
     ];
@@ -1776,8 +1777,8 @@ fn there_is_room_at_the_anvil() {
             let room = from_ring(at, ring);
             assert!(room > 0.5, "{name}: {who} has {room} m");
         }
-        // Within a step of the smith who has it.
-        assert!(from_ring(places[0].1, ring) < 1.0, "{name}");
+        // Within reach of the smith who has it.
+        assert!(from_ring(places[1].1, ring) < 0.8, "{name}");
         // Control: it stands in its room.
         let front = of(house).iter().find(|front| {
             front.cities & city(house, view) != 0 && front.workshops().next().is_some()

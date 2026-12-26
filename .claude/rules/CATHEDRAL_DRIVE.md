@@ -220,6 +220,7 @@ Actions (each fires ~0.5 s after the previous):
   4 m+ and skip the `sleep`. A handle matching nobody is logged and skipped.
   The name over them is drawn only where the camera sees them past the walls and
   the shut doors, or within some ten seconds of words between them and the player.
+  Of names that lie on top of each other only the nearest is drawn.
 - `frame @resident-moving`, `frame @resident-lingering`,
   `frame @resident-sheltered`, and `frame @resident-resting` select the nearest
   present resident in that authoritative state; `frame @last` follows the actor last framed. These use
@@ -666,6 +667,10 @@ in the level city at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 
 204 at 20000, where the engine pump — the sim, not the puppets — is 179 ms of
 it. `cathedral-headless --extra-ambient n` is the same knob with no renderer in
 the way),
+`CATHEDRAL_ALL_LABELS=1` (for measuring only, and nothing looks different: everybody in the city has a name and three
+dots on the screen, hidden, and so has every box of the `B` layer. Bevy lays out hidden nodes too, in every frame.
+Without it only who is within some 40 m has a label, `src/smart_actors/actors.rs`. The line `[labels]` in the log says
+that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
 and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving
