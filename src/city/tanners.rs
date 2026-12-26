@@ -131,6 +131,11 @@ pub(super) fn spawn(
     chandlery: &wickmarket::Stuff,
     trial: Option<&View>,
 ) {
+    // For measuring only: what stops a body is there all the same.
+    if std::env::var_os("CATHEDRAL_NO_TANNERS").is_some() {
+        info!("[tanners] CATHEDRAL_NO_TANNERS: the houses of Tanners' Slip are not drawn");
+        return;
+    }
     let houses = pack::houses(true);
     let middles = GROUPS.map(|group| {
         let own = houses.iter().filter(|h| group.contains(&h.form.house));
