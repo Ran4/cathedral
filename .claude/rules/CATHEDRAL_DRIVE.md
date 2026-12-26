@@ -613,9 +613,9 @@ the computer itself was slow),
 that climbs; `config.ron: city` for one run. The level one has its saves in `saves`,
 the other in `saves/terraces`; `scripts/provspel/prova.sh` takes a built game up and
 down the great stair on foot),
-`CATHEDRAL_WHOLE_SHADOWS=1` (within the cathedral, draw into the shadow maps also what casts
-no shadow in sight, for measuring and for laying two pictures side by side; `sun` or `lamps`
-for those alone),
+`CATHEDRAL_WHOLE_SHADOWS=1` (within the cathedral and the Hungry Ox, draw into the shadow maps also
+what casts no shadow in sight, for measuring and for laying two pictures side by side; `sun` or `lamps`
+for those alone, and `ox` only within the Hungry Ox),
 `CATHEDRAL_BANKS_IN_RAIN=1` (march through the two fog banks in thin mist and in the rain of
 `weather rain` too, as before, to measure what it takes) and `CATHEDRAL_NO_VOLUMETRIC_FOG=1`
 (never, not even in fog),
