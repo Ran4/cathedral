@@ -3526,7 +3526,7 @@ pub(super) fn loft(rings: &[Ring], sectors: usize, caps: Caps, tile_m: f32) -> M
         let center = positions.len() as u32;
         positions.push([ring.offset_x, ring.y, ring.offset_z]);
         normals.push(normal);
-        uvs.push([0.5, 0.5]);
+        uvs.push([ring.offset_x / tile_m, ring.offset_z / tile_m]);
         let rim = positions.len() as u32;
         for sector in 0..=sectors {
             let angle = sector as f32 / sectors as f32 * TAU;
