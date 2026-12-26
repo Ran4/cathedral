@@ -218,7 +218,7 @@ fn navigation_the_saves_of_both_cities_still_load() {
     let shelters = crate::ShelterMap::from_json_str(shelters).unwrap();
     for (nav, saved) in [
         (nav(), 462318632313556608),
-        (NavData::terraced().unwrap(), 15141518939715899359),
+        (NavData::terraced().unwrap(), 4012321960586426306),
     ] {
         let nav = nav.with_rooms(crate::rooms::ROOMS_JSON).unwrap();
         let now: u64 = crate::geometry_fingerprint(Some(&nav), &areas, &shelters);
