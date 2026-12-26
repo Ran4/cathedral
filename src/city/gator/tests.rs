@@ -1204,6 +1204,16 @@ fn the_shader_has_the_same_numbers() {
     assert!(shader.contains("const WAY = 4.0;") && mask.contains("\nWAY_M = 4.0\n"));
     assert!(shader.contains("const SLIP = 2.0;") && mask.contains("\nSLIP_M = 2.0\n"));
     assert!(shader.contains("const PIXELS = 2.0;") && mask.contains(", (1600, 1792), 0.5\n"));
+    // The picture on the edge of a street says how far out on it a place is, and so how deep.
+    let span = crate::materials::FLOOR_TEXTURE_SPAN_METERS;
+    let steep = land::HEM_DEEP_M / land::HEM_M as f32;
+    assert_eq!(land::HEM_PATTERN, 2.0);
+    for line in [
+        format!("const PICTURE = {span:.1};"),
+        format!("const EDGE = {steep:.1};"),
+    ] {
+        assert!(shader.contains(&line), "{line}");
+    }
     // The ruts are as far apart as the wheels.
     let team = include_str!("../../smart_actors/road_carts/team.rs");
     assert!(shader.contains("const TRACK = 1.10;") && team.contains("const TRACK: f32 = 1.10;"));

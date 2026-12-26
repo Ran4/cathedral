@@ -44,11 +44,11 @@ const UNDER_HOUSES_M: f32 = 1.;
 const UNDER_STONE_M: f64 = 0.04;
 /// At the edge of the paving its stone goes so far out and so far down, into the soil, so
 /// that nobody sees in under it.
-const HEM_M: f64 = 0.1;
-const HEM_DEEP_M: f32 = 0.09;
+pub(in crate::city) const HEM_M: f64 = 0.1;
+pub(in crate::city) const HEM_DEEP_M: f32 = 0.09;
 /// The pattern goes this much faster out over that edge than over the plan. The edge is seen
 /// nearly straight on and the paving inside it aslant, so its stones looked drawn out.
-const HEM_PATTERN: f32 = 2.;
+pub(in crate::city) const HEM_PATTERN: f32 = 2.;
 /// In the level city the Cut lies so much over the streets that cross it.
 const CUT_OVER_M: f32 = 0.002;
 

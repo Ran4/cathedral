@@ -45,7 +45,9 @@ VIEWS |= {
     "cutlore": ((-215.5, -166), (180, 7)), "doors": towards((-207.0, -131.5), (-203.0, -137.6), -20),
     "gate": towards((-207.6, -135.6), (-202.0, -137.9), -17),
     "slip": towards((-256.6, -190.6), (-285.0, -208.5), -13), "slipturn": towards((-292.5, -209.5), (-298.5, -234.0), -13),
-    "crook": towards((156.6, 21.5), (166.0, 24.6), -14), "crookstall": towards((150.5, 19.0), (152.2, 14.2), -20),
+    # Where a street ends over the ground beside it: along that line, and from the other side of it.
+    "fold": ((52.6, 146.0), (-21.3, -14)), "foldback": ((49.5, 137.0), (165.0, -14)), "foldway": ((77.8, 87.0), (-35.5, -12)), "foldout": ((305.0, 56.6), (74, -10)),
+    "crookgate": towards((156.6, 21.5), (166.0, 24.6), -14), "crookstall": towards((150.5, 19.0), (152.2, 14.2), -20),
     "greatgate": towards((-207.6, 134.0), (-202.5, 127.0), -14), "cutlane": towards((-221.6, 171.5), (-223.9, 163.0), -12),
     # The darkest ground of the city: the lane at Ilvane Chapel, and the Cut below Tally Bridge.
     "lane": ((148.66, -68.853), (152.18, 4.57)), "bridge": ((-213.5, 71), (0, 2)),
@@ -315,7 +317,7 @@ class Artist:
             dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
             tint = wet(tone, 0.155 if self.night else 0.31)
             rough, reflect = 0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
-            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012).get(name, 0), 0)
+            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012, paving=0.022 if self.land else 0.012).get(name, 0), 0)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), *kind, *[(0, 0, 0, 0)] * 27)}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]

@@ -92,6 +92,10 @@ var<private> corner: vec4<f32>;
 var<private> unworn: bool;
 // How far this ground lies under a street.
 var<private> under: f32;
+// So many metres does the picture that is no longer seen take on a street, and so steep does the
+// edge of one go down (FLOOR_TEXTURE_SPAN_METERS, and `hem` in src/city/terrain_trial/land.rs).
+const PICTURE = 6.0;
+const EDGE = 0.9;
 
 // What the picture of the streets says of a place.
 fn streets_at(at: vec2<f32>) -> vec4<f32> {
@@ -427,24 +431,12 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
-fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
-    var p = p_;
-    var face = face_;
+fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
     var there = vec4(1.0, 0.0, 0.0, 1.0);
     if kind < CUT {
         there = traffic_near((p - corner.xy) * corner.zw);
     }
-    var from_slip = (there.a - 0.5) * 2.0 * SLIP;
-    // The mesh of a street lies over the ground beside it, and its edge would break the slabs that go
-    // on there, and cut off the earth before a gate. So the ground is drawn as if it lay as high.
-    let as_high = max(1.0 - smoothstep(SLIP_OUT, 0.95 * SLIP, from_slip), smoothstep(0.0, 0.2, there.b));
-    if under > 0.0 && as_high > 0.0 {
-        let over = under * view.xz / max(view.y, 0.12) * flat_ * as_high;
-        p += over;
-        face += over;
-        there = traffic_near((p - corner.xy) * corner.zw);
-        from_slip = (there.a - 0.5) * 2.0 * SLIP;
-    }
+    let from_slip = (there.a - 0.5) * 2.0 * SLIP;
     let slip = 1.0 - smoothstep(-0.2, 0.2, from_slip);
     let near = streets_at((p - corner.xy) * corner.zw);
     let wall = near.r * 4.0;
@@ -739,10 +731,20 @@ fn fragment(
     // The pictures lie flat on the ground, and stand on the side of a step.
     let flat_ = step(0.6, abs(up.y));
     let along = normalize(vec2(-up.z, up.x) + vec2(1e-4, 0.0));
-    let face = mix(vec2(dot(p.xz, along), -p.y), p.xz, flat_);
     // From eight in a hundred it runs off, and on fourteen none is left.
     let level = smoothstep(0.990, 0.997, up.y);
     let kind = u32(own.now.x);
+    // The soil, the yards and the streets lie a few centimetres over each other, and each ends in an
+    // edge that goes down into the next. All are drawn as if they lay as high as a street: each stone
+    // is where the eye meets that height. So no row is bent where it goes down, or broken beyond.
+    var deep = under;
+#ifdef VERTEX_UVS_A
+    // The picture on an edge runs ahead of its place, by as much as that is out from the stone.
+    let out = length(in.uv * PICTURE - p.xz);
+    deep += select(0.0, EDGE * out, kind <= CUT && out < 0.15);
+#endif
+    let seen = p.xz + deep * flat_ * pbr_input.V.xz * up.y / max(dot(up, pbr_input.V), 0.05);
+    let face = mix(vec2(dot(p.xz, along), -p.y), seen, flat_);
     var laid: Laid;
     if kind == WORKED {
         // Its corners say how far they are from its edges (`edges` in src/city/gator.rs).
@@ -754,7 +756,7 @@ fn fragment(
 #endif
         laid = worked(p.xz, face, flat_, smoothstep(0.975, 0.990, up.y), edges, wet, own.now.w);
     } else {
-        laid = lay(p.xz, face, pbr_input.V, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
+        laid = lay(seen, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
     }
     // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
     // colour stays what it is, or the lanterns would light the ground less.

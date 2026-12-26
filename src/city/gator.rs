@@ -685,7 +685,7 @@ enum Laid {
 /// SIZE and PIXEL_M in `scripts/gator/mask.py`.
 const STREETS_FROM: Vec2 = Vec2::new(-408.0, -504.0);
 const STREETS_M: Vec2 = Vec2::new(800.0, 896.0);
-/// How high `build_city` puts the cobbles of a street, a yard and the bare ground.
+/// How high `build_city` puts the cobbles of a street, a yard or a square, and the bare ground.
 const STREET_Y: f32 = 0.024;
 const YARD_Y: f32 = 0.012;
 const GROUND_Y: f32 = -0.035;
@@ -798,6 +798,7 @@ impl Sources {
                 Paving {
                     only: &["Named paved places", "Old Sluice paving"],
                     dirt: 1.15,
+                    under: STREET_Y - YARD_Y,
                     ..paving(&city.paving, Laid::Flags, asked, WetResponse::PAVING)
                 },
                 Paving {
