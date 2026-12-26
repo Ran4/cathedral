@@ -326,7 +326,7 @@ enum Hold {
 
 /// How a hand is modelled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shape {
+pub(super) enum Shape {
     Loose,
     Flat,
     Shut,
@@ -842,10 +842,10 @@ fn holding(work: Work) -> Moment {
 // ------------------------------------------------------------------ the arms
 
 /// The upper arm and the hand as the chest has them, and the forearm as the upper arm has it.
-struct Arm {
-    upper: Quat,
-    fore: Quat,
-    hand: Quat,
+pub(super) struct Arm {
+    pub(super) upper: Quat,
+    pub(super) fore: Quat,
+    pub(super) hand: Quat,
     /// From the shoulder to the wrist, if the arm were long enough.
     stretch: f32,
 }
@@ -867,7 +867,7 @@ impl Arm {
     /// Shut round a shaft that runs through `at`, towards the thumb. The hand turns round it until
     /// the wrist is as straight as it can be. That depends on the arm and the arm on the wrist, so
     /// it takes a few rounds.
-    fn grasp(side: f32, at: Vec3, shaft: Vec3, elbow: Vec3) -> Self {
+    pub(super) fn grasp(side: f32, at: Vec3, shaft: Vec3, elbow: Vec3) -> Self {
         let thumb = shaft * side;
         let along = |fore: Vec3| {
             let back = -(fore - shaft * fore.dot(shaft)).normalize();
@@ -894,7 +894,7 @@ impl Arm {
 
 type Parts<'w, 's, 'a> = Query<'w, 's, &'a mut Transform, Without<ActorView>>;
 
-fn turn(palm: Entity, rotation: Quat, parts: &mut Parts) {
+pub(super) fn turn(palm: Entity, rotation: Quat, parts: &mut Parts) {
     if let Ok(mut hand) = parts.get_mut(palm)
         && hand.rotation != rotation
     {
@@ -931,7 +931,7 @@ fn seen_from(here: &Transform, at: Transform) -> Transform {
     }
 }
 
-fn give_shape(shapes: [Shape; 2], rig: &BodyRig, palms: &mut needle::Palms) {
+pub(super) fn give_shape(shapes: [Shape; 2], rig: &BodyRig, palms: &mut needle::Palms) {
     let assets = &palms.assets;
     let loose = [&assets.left_hand_mesh, &assets.right_hand_mesh];
     for (k, palm) in [rig.left_palm, rig.right_palm].into_iter().enumerate() {

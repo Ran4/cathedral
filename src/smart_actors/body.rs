@@ -59,6 +59,7 @@ pub(super) mod inside_out;
 pub(super) mod itch;
 pub(super) mod lanterns;
 mod limps;
+pub(super) mod loads;
 mod needle;
 pub(super) mod one_shadow;
 pub(crate) mod pillory;
@@ -1447,6 +1448,8 @@ pub(crate) struct BodyPoseState {
     /// The parts currently hold exactly the rest pose, so an idle far-away
     /// body costs zero transform writes.
     at_rest: bool,
+    /// When they last bent down to take up a load, or to put it down.
+    stooped: Option<f64>,
     idle_arms: idle_arms::Habit,
     itch: itch::Habit,
     // -- L2 activity (M2), targets written by `hands::reconcile_hand_props`
@@ -1575,6 +1578,7 @@ impl BodyPoseState {
             tier: PoseTier::C,
             last_eval: 0.0,
             at_rest: true,
+            stooped: None,
             carry_target: false,
             carry_grip: CarryGrip::Palm,
             offer_target: None,
@@ -1614,6 +1618,22 @@ impl BodyPoseState {
         self.offer_target = offer_at;
     }
 
+    /// They bend down for a load now.
+    fn stoops_at(&mut self, now: f64) {
+        self.stooped = Some(now);
+    }
+
+    /// Lays the arms over a pose as they hold what is carried, and the back as it is under a load.
+    fn lay_on(&self, pose: &mut PoseDeltas, weight: f32) {
+        match self.carry_grip {
+            CarryGrip::Load(load) => {
+                let right = weight * (1.0 - self.offer_blend);
+                loads::bear(pose, load, weight, right, self.gaze_blend);
+            }
+            grip => apply_carry(pose, weight, grip),
+        }
+    }
+
     /// The right arm as it hangs when nobody asks anything of it, joint by joint.
     pub(super) fn idle_right_arm(&self) -> [Quat; 2] {
         let ease = PoseDeltas::at_ease(&self.rest, self.seed);
@@ -1627,7 +1647,7 @@ impl BodyPoseState {
     fn resting_pose(&self) -> PoseDeltas {
         let mut pose = PoseDeltas::at_ease(&self.rest, self.seed);
         if self.carry_target {
-            apply_carry(&mut pose, 1.0, self.carry_grip);
+            self.lay_on(&mut pose, 1.0);
         }
         self.idle_arms.fold_far(&mut pose);
         pose
@@ -2433,6 +2453,7 @@ fn carry_arm(grip: CarryGrip) -> (Quat, Quat) {
                 Quat::from_rotation_x(-ELBOW_BEND_RAD) * upper.inverse() * fore,
             )
         }
+        CarryGrip::Load(load) => loads::left_arm(load),
         CarryGrip::Palm => (
             Quat::from_rotation_x(CARRY_UPPER_PITCH_RAD),
             Quat::from_rotation_x(CARRY_FOREARM_BEND_RAD),
@@ -3385,13 +3406,16 @@ pub(crate) fn animate_body_pose(
             );
             // A shrug or dance must not lift a pail or lose the shoulder binding.
             if state.carry_blend > 1e-3 && state.carry_grip != CarryGrip::Palm {
-                apply_carry(&mut pose, state.carry_blend, state.carry_grip);
+                state.lay_on(&mut pose, state.carry_blend);
+            }
+            if let Some(since) = state.stooped {
+                loads::stoop(&mut pose, now - since);
             }
             if let Some(f) = wall {
                 f.collar(&mut pose, rig, &mut parts);
             }
         } else if state.carry_target && !seated.is_some_and(seated::Seat::has_the_hands) {
-            apply_carry(&mut pose, 1.0, state.carry_grip);
+            state.lay_on(&mut pose, 1.0);
         }
         if state.uses_stick() {
             limps::support(state, transform, &mut pose, &mut parts, &mut visibility);

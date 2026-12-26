@@ -121,6 +121,22 @@ inom 40 m. Koden är `body/at_work.rs`.
 Förhandsbilder ritas mot platsens riktiga nät med
 `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/arbete.py`.
 
+## Bördorna till bygget
+
+Sju personer bär något från Coswald's Yard till katedralens norra sida (`arenden_mellan_klockorna.md`). Rundan säger vem som
+bär vad (`Round::loads`). Koden är `body/loads.rs` och modellerna `hands/models/loads.rs`.
+
+- **Tre bördor:** två plankor på vänster axel med handen om ytterkanten, en säck på ryggen med halsen över axeln och båda
+  händerna om den, och ett ok med två hinkar kalk och en hand på varje rep.
+- **Bördan hänger i bröstet, och det gör armarna också.** Därför sitter händerna rätt på alla, vilken byggnad de än har, och
+  ingenting räknas om medan de går.
+- **Ryggen följer med:** under säcken lutar de sig 22 grader och lyfter blicken. På långt håll syns samma hållning.
+- **Bördorna är inga föremål.** Det de äger och annars bär är undanlagt så länge. Händerna blir tomma emellan, så att armen inte
+  hoppar från det ena till det andra.
+- **De går de sista stegen med den** och ställer ned den när de står på sin egen plats. Den ligger kvar tills spelaren är 60 m
+  bort. Nästa planka läggs på den förra, och nästa säck bredvid.
+- **Säcken och oket har en egen modell för marken.** Plankorna är desamma.
+
 ## Till bords i The Hungry Ox
 
 - **Handflatorna ligger nedåt på bordet.** Förut var de vända uppåt och svävade ett par centimeter över det. Armbågarna går

@@ -21,9 +21,11 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use bevy::prelude::*;
 use cathedral_sim::custody::CUSTODY_REACH_M;
 use cathedral_sim::nav::in_the_nave;
+use cathedral_sim::round::outings::Load;
 
 use super::body::at_work::AtWork;
 use super::body::idle_arms::AtPrayer;
+use super::body::loads::Borne;
 use super::body::pillory;
 use super::body::{self, BodyPoseState, BodyRig, BodySide, HandAnchor, OneShotGesture};
 use super::custody::PlayerCustodyState;
@@ -191,6 +193,8 @@ pub(super) enum CarryGrip {
     Handle,
     PieBasket,
     Shoulder,
+    /// What somebody brings to the works (`body/loads.rs`).
+    Load(Load),
 }
 
 fn carry_grip(key: &str) -> CarryGrip {
@@ -401,6 +405,7 @@ fn spawn_prop_root(
 /// its colour before merging so a tied load costs one mesh instance in a crowd.
 pub(super) mod models {
     mod crafts;
+    mod loads;
     pub(super) mod pies;
     mod pillory;
     mod wares;
@@ -921,9 +926,19 @@ pub(super) mod models {
         .translated_by(Vec3::Y * 0.034)
     }
 
-    /// The top of the bail passes through the fingers at the origin. Run the
-    /// profile back down the inside so an empty vessel has a rim and a floor.
+    /// The top of the bail passes through the fingers at the origin.
     fn pail(water: bool, wicker: bool) -> Mesh {
+        let mesh = painted(pail_parts(water.then_some([80, 148, 176]), wicker));
+        if wicker {
+            mesh.scaled_by(vec3(1.13, 1.0, 0.77))
+        } else {
+            mesh
+        }
+    }
+
+    /// What it is made of, with something in it or not. Run the profile back
+    /// down the inside so an empty vessel has a rim and a floor.
+    fn pail_parts(filled: Option<Dye>, wicker: bool) -> Vec<(Dye, Mesh)> {
         let bottom = if wicker { -0.317 } else { -0.404 };
         let rim = -0.150;
         let shell = solid(&[
@@ -973,18 +988,8 @@ pub(super) mod models {
                 hoop(radius, 0.007).translated_by(Vec3::Y * y),
             ));
         }
-        if water {
-            pieces.push((
-                [80, 148, 176],
-                disc(-0.181, -0.170, 0.134),
-            ));
-        }
-        let mesh = painted(pieces);
-        if wicker {
-            mesh.scaled_by(vec3(1.13, 1.0, 0.77))
-        } else {
-            mesh
-        }
+        pieces.extend(filled.map(|dye| (dye, disc(-0.181, -0.170, 0.134))));
+        pieces
     }
 
     fn sack(cloth: Dye, stripe: Dye) -> Mesh {
@@ -1144,7 +1149,9 @@ pub(super) mod models {
             .scaled_by(Vec3::new(0.27, 0.135, 0.18) / size)
     }
 
-    pub(super) fn build(meshes: &mut Assets<Mesh>) -> HashMap<&'static str, Handle<Mesh>> {
+    pub(in crate::smart_actors) fn build(
+        meshes: &mut Assets<Mesh>,
+    ) -> HashMap<&'static str, Handle<Mesh>> {
         let mut models = HashMap::new();
         let mut add = |key: &'static str, mesh| {
             models.insert(key, meshes.add(mesh));
@@ -1156,6 +1163,11 @@ pub(super) mod models {
         add("work_spade", crafts::spade());
         add("work_hammer", crafts::hammer());
         add("work_clod", crafts::clod());
+        add("load_planks", loads::planks());
+        add("load_sack", loads::sack());
+        add("load_sack_down", loads::sack_down());
+        add("load_yoke", loads::yoke());
+        add("load_yoke_down", loads::yoke_down());
         add("ladle_pot", ladle_pot());
         add("pie_basket", pies::basket());
         add("pie_lids", pies::pies());
@@ -1441,11 +1453,12 @@ pub(crate) fn reconcile_hand_props(
         Option<Res<pie_basket::Trade>>,
         Option<Res<AtPrayer>>,
         Option<Res<AtWork>>,
+        Option<Res<Borne>>,
     ),
     pails: Option<Res<Pails>>,
     duty: Option<Res<pillory::Duty>>,
 ) {
-    let (ale, guests, pies, at_prayer, at_work) = visits;
+    let (ale, guests, pies, at_prayer, at_work, borne) = visits;
     // The four cradles ride the movement channel. Only picking up or
     // putting down a child changes the props, never a step or a lift.
     let mut cradles = 0u8;
@@ -1464,6 +1477,7 @@ pub(crate) fn reconcile_hand_props(
     if !changed
         && !at_prayer.as_ref().is_some_and(|a| a.is_changed())
         && !at_work.as_ref().is_some_and(|a| a.is_changed())
+        && !borne.as_ref().is_some_and(|b| b.is_changed())
         && !practice.as_ref().is_some_and(|p| p.is_changed())
         && !ale.as_ref().is_some_and(|a| a.is_changed())
         && !guests.as_ref().is_some_and(|g| g.is_changed())
@@ -1505,8 +1519,10 @@ pub(crate) fn reconcile_hand_props(
         let standing = standing_offers.get(&actor.id).copied();
         let (mut left, mut right) = desired_hand_props(&mirror, actor, standing, board.as_deref());
         // It is theirs still. What they hold out to somebody is in the other hand.
+        let load = borne.as_ref().and_then(|b| b.by(actor_id));
         if at_prayer.as_ref().is_some_and(|a| a.0.contains(actor_id))
             || at_work.as_ref().is_some_and(|a| a.0.contains(actor_id))
+            || load.is_some()
         {
             left = None;
         }
@@ -1563,6 +1579,7 @@ pub(crate) fn reconcile_hand_props(
         let returning = !rehearsing
             && !cradling
             && !drinking
+            && load.is_none()
             && pails
                 .as_ref()
                 .is_some_and(|p| p.0.contains(actor_id.0.as_str()));
@@ -1623,8 +1640,10 @@ pub(crate) fn reconcile_hand_props(
         }
         // The carry arm starts posing while the flight is inbound; only the
         // prop itself waits for the landing.
-        let carrying = (rehearsing || returning)
-            .then_some(CarryGrip::Handle)
+        let carrying = load
+            .flatten()
+            .map(CarryGrip::Load)
+            .or_else(|| (rehearsing || returning).then_some(CarryGrip::Handle))
             .or_else(|| (drinking || serving).then_some(CarryGrip::Palm))
             .or_else(|| left.as_ref().map(|(_, key)| carry_grip(key)));
         // A real load, even an inbound handover, has first claim. The
@@ -1907,7 +1926,7 @@ fn pulse_offer_for(
 
 /// Moving a prop out of a rig with different height and shoulder scales
 /// can leave a slight shear. A free flight needs a unit rotation for slerp.
-fn flight_pose(global: &GlobalTransform) -> Transform {
+pub(super) fn flight_pose(global: &GlobalTransform) -> Transform {
     let mut at = global.compute_transform();
     at.rotation = at.rotation.normalize();
     at
