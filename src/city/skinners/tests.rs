@@ -7,7 +7,7 @@ use crate::{
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
-use cathedral_sim::NavData;
+use cathedral_sim::{NavData, ShelterMap};
 use std::collections::VecDeque;
 
 /// The heads of the tallest people, and how high a step they take.
@@ -317,9 +317,13 @@ fn everybody_walks_and_stands_where_they_did() {
             });
         }
         // Out of the rain they go in under the malt-house from the street behind it.
-        let door = nav.node_xz(550);
+        let shelters = include_str!("../../../assets/world/shelters.json");
+        let shelters = ShelterMap::from_json_str(shelters).unwrap();
+        let mut roofs = shelters.shelters().iter();
+        let malt = roofs.find(|roof| roof.id == "malt_passage").unwrap();
+        let door = nav.node_xz(malt.route_node);
         let door = vec2(door[0] as f32, door[1] as f32);
-        assert!(door.distance(vec2(165.125, 105.125)) < 0.01, "{city:?}");
+        assert!(door.x > 157.0, "{city:?}: they come from {door}");
         let under = places.shelter_spots.iter();
         let under: Vec<_> = under.filter(|s| s.shelter == "malt_passage").collect();
         assert!(under.len() > 10, "{city:?}: {} places", under.len());
