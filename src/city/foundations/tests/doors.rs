@@ -130,7 +130,7 @@ fn every_moving_leaf_stands_on_its_landing() {
         // In the level city some of them stand on the raised paving of the Cut.
         raised += usize::from(leaf.sill.y - 0.095 > 0.1);
     }
-    assert_eq!((leaves, raised), (988, 18));
+    assert_eq!((leaves, raised), (987, 18));
 }
 
 #[test]

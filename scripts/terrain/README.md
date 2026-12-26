@@ -96,7 +96,8 @@ No link leads through a house in `ROOMS`.
 **New streets shut out every save from before.** A save tells what ground it was made on, in
 one number, and the game refuses any other. The two of today, a city each, are in the test
 `navigation_the_saves_of_both_cities_still_load`, and the one of the level city also in
-`a_save_from_before_there_were_two_cities_still_fits`. When you bake, put the new ones there.
+`a_save_of_the_level_city_has_the_number_of_its_streets_and_names_no_city`. When you bake, put
+the new ones there.
 
 ## After a change
 

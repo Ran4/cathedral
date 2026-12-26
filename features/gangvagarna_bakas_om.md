@@ -1,45 +1,42 @@
-Status: 2026-12-26 · Koden och skripten är skrivna på `vertical/t3c-natbak`, ovanpå `vertical/t0-47`, och provkörda i kopior av båda
-städerna. **Koden är inte byggd och inget är bakat.** Grenen stämmer inte med dagens nät och slås in först tillsammans med
-bakningen, när 47 är i develop. Sparningar från före bakningen nekas.
+Status: 2026-12-26 · **Bakat i båda städerna, till bygge 48** (`vertical/t3c-natbak`). Steg 1 till 7 i Ordning är gjorda. Prövningen, steg 8, är kvar.
+Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green och Skinners' Court väntar på den andra bakningen, steg 10.
 
 # Baka om gångvägarna, en gång i båda städerna
 
-Gångnäten säger var folk får gå och stå. De har varit frysta medan platserna byggs, så att sparningarna håller. Därför
-finns det ställen där spelaren kan gå men inte folk: Saint Marens kyrkogård och snart Bellfoot-gången. Det omvända finns
-också: på 846 m² i och tätt runt platsernas nya stenar, bord och stolpar säger näten att det går att gå.
+Gångnäten säger var folk får gå och stå. De var frysta medan platserna byggdes, så att sparningarna höll. Därför fanns det ställen där spelaren kunde gå men
+inte folk, som Saint Marens kyrkogård, och på 846 m² i och tätt runt platsernas nya stenar, bord och stolpar sade näten att det gick att gå.
 
-Planen är att samla allt, baka en gång och sedan frysa näten igen. Kommandona står i `scripts/terrain/README.md`,
+Planen var att samla allt, baka en gång och sedan frysa näten igen. Kommandona står i `scripts/terrain/README.md`,
 "After a change". Här står ordningen, vad som måste följa med och vad som kan gå sönder.
 
-## Torrkörningen
+## Vad som ändrades
 
-Räknad 2026-12-26 i kopior av staden, utan spel och utan att röra `assets/world`. Öppna är Saint Marens kyrkogård, tornet vid
-Bellstand, gästrummet i The Hungry Ox, de sex hallarna i Draper's Reach och verkstäderna på Cinder Row.
+Räknat 2026-12-26 på de färdiga näten mot dem som var före. Öppna är nu Saint Marens kyrkogård, tornet vid Bellstand, gästrummet i The Hungry Ox, de sex
+hallarna i Draper's Reach och verkstäderna på Cinder Row. Hindren blev 2 595 i stället för 1 848.
 
-**Kontroll:** med de nya reglerna ger dagens stad exakt dagens sju filer. Den gjordes utan raderna för hallarna i `WAYS`, för vägarna
-genom hall 3, 5 och 6 går att gå redan i dag och hade gett nya noder.
+**Kontroller:** med de nya reglerna gav dagens stad exakt dagens sju filer, när raderna för hallarna i `WAYS` var borta. En andra körning på den bakade
+staden ger samma filer igen, i en kopia. Skriptet för den klättrande staden säger detsamma med `--check`.
 
 | | Platt | Klättrande |
 |---|---|---|
-| Noder i nätet | 10 169 → 10 258 | 14 369 → 14 466 |
+| Noder i nätet | 10 169 → 10 232 | 14 369 → 14 459 |
 | **Nummer som får en annan plats** | **73** (utan regeln omkring 9 800) | samma 73 |
 | Nummer som koden, proven, hemmen, platserna eller skydden använder | 0 | 0 |
 | Hem med ny dörr, av 413, och hus med ny dörr, av 1 101 | 0 | 0 |
 | Platser som flyttar, av 70 | 0 | 0 |
 | Stånd och diskar, folks startpunkter och poster i koden som blir stängda | 0 | 0 |
 | Vagnarnas spår som blir stängda, av 11 | 0 | 0 |
-| Invånarnas platser | 9 154 → 9 093 | 7 281 → 7 224 |
+| Invånarnas platser | 9 154 → 9 105 | 7 281 → 7 224 |
 | Väntplatser under tak | 159, alla kvar | 136, alla kvar |
-| Vägar mellan de 70 platserna som ändras mer än 1 m, av 2 415 | 215 | 370 |
-| Störst åt vardera hållet | Tenter Cistern till The masons' lodge 632 → 125 m, genom hallarna. 2 m längre | 26 m kortare, 44 m längre (Lodge Well till Coswald's Yard) |
+| Vägar mellan de 70 platserna som ändras mer än 1 m, av 2 415 | 215 | 348 |
+| Störst åt vardera hållet | Tenter Cistern till The masons' lodge 632 → 125 m, genom hallarna. 2 m längre | 7 m kortare, 44 m längre (Lodge Well till Coswald's Yard) |
 
-**`homes.json`, `places.json` och `shelters.json` blir oförändrade.** Därför behövs varken nya nummer i proven eller nya tabeller.
+**`homes.json`, `places.json` och `shelters.json` är oförändrade,** så varken numren i proven eller tabellerna behövde skrivas om.
 
-**Två saker är inte räknade:**
+**Vägarna längs hallarnas gångar,** av 33 740 från hem och platser till de 70 platserna: hall 1 har 43 i den platta staden och 550 i den klättrande, hall 3
+295 och 460, hall 5 635 och 14, hall 6 10 och 16. Genom kyrkan, tornet och krogen går ingen.
 
-* Efter räkningen fick vägen över kyrkogården ett blint slut, för 298 av 15 890 vägar i den klättrande staden gick genom kyrkan. Cellerna är
-  desamma, men antalet noder blir några färre.
-* Hindren är hämtade ur platsernas packar, inte ur en riktig export. Talen blir därför inte exakt dessa.
+**Ett hus har ingen dörr som går upp längre:** `omb_f0145` på Cinder Row. Ingen bor där, och invånarnas platser framför det är borta.
 
 ## Reglerna i skripten
 
@@ -62,7 +59,7 @@ genom hall 3, 5 och 6 går att gå redan i dag och hade gett nya noder.
 
 | Vad | Var | Vid bakningen |
 |---|---|---|
-| Dörrarna till 413 hem | `homes.json` | Oförändrade i torrkörningen. `bake_homes.py --doors` slår upp dem igen om något skiljer. **Utan `--doors` flyttar skriptet tre personer till andra hus** |
+| Dörrarna till 413 hem | `homes.json` | Oförändrade. `bake_homes.py --doors` slår upp dem igen om något skiljer. **Utan `--doors` flyttar skriptet tre personer till andra hus** |
 | 70 platser och 8 stadsdelar | `places.json` | Oförändrade. `bake_places.py` körs ändå |
 | 29 regnskydd | `shelters.json` | Oförändrade. `nav_numbers.py GAMMAL_FIL` säger om något skydds nod har flyttat |
 | Invånarnas platser | i nätet, namngivna efter hus och vägg | Följer med. Antalen i `.claude/rules/THE_CROWD_KNOB.md` skrivs om |
@@ -141,8 +138,8 @@ Tagna av orkestratorn 2026-12-24:
 
 ## The Hungry Ox: gästerna kommer in
 
-Gästrummet byggs till 45 eller 46 (`vertikalitet/M8B_hungry_ox.md`). Fram till bakningen är det bara spelaren som kan gå in,
-och krogens 28 står i gränden utanför tre öppna fack. Räknat på rummets egna hinder med nätets kropp på 0,35 m: 73 m²
+Gästrummet finns sedan 46 (`vertikalitet/M8B_hungry_ox.md`). Före bakningen kunde bara spelaren gå in,
+och krogens 28 stod i gränden utanför tre öppna fack. Räknat på rummets egna hinder med nätets kropp på 0,35 m: 73 m²
 går att gå på i ett enda stycke, och gången från oxdörren, dörren mot The Cut, fack ett och fack tre når alla dit.
 
 **Noder** (X; Z, samma i båda städerna):
@@ -197,7 +194,7 @@ of the Slip behåller sina platser under oxen.
 ## Cinder Row: glasmästarna vid ugnen och bordet
 
 Skrivet av maren 2026-12-25. Cinder Row byggs till 47 (`vertikalitet/M6A_needle_cinder.md`): sju öppna verkstäder i `omb_f0143`, `omb_f0144`
-och `omb_f0145`. **Fram till bakningen kan bara spelaren gå in.** De som arbetar här står i dag på gatan, vid nod 541 ("Cinder Row").
+och `omb_f0145`. Sedan bakningen kan folk gå in, men ingen har någon post där än. De som arbetar här står på gatan, vid nod 541 ("Cinder Row").
 
 **Platser** (X; Z, samma i båda städerna). Alla härdar och bänkar nås från gatan av en kropp på 0,35 m, räknat i Python på rummens egna
 hinder och på det som står utanför. Den som arbetar vid härden ser in i elden.
@@ -233,7 +230,7 @@ hinder och på det som står utanför. Den som arbetar vid härden ser in i elde
 De fem mindre eldarna är över. Målare, krukmakare, instrumentmakare och finsmeder har också Cinder Row som arbetsplats, så de kan stå där.
 
 **Det som hör till:** raderna i `CARVED` är borta, golven finns i `Ground`, och det som står på gatan (`fronts::stand`) är med i exporten.
-Posterna ovan är kvar att göra, efter bakningen.
+Posterna ovan är kvar att göra.
 
 * **Rummen är 2,3 m djupa.** Nätets kropp på 0,35 m får plats framför härden, men två kan inte mötas där inne.
 
@@ -245,9 +242,11 @@ deras prov). Kvar är hundarnas nya vägval: en hund vars väg är stängd går 
 
 ## Ordning
 
-**1. Koden** (gjord på `vertical/t3c-natbak`, inte byggd). Se "Vad som är öppet efter bakningen".
+Steg 1 till 7 är gjorda 2026-12-26 och står kvar för den andra bakningen.
 
-**2. Lås platserna.** 47 är i develop. Därefter ändrar ingen ett hinder förrän steg 7 är klart.
+**1. Koden.** Se "Vad som är öppet efter bakningen".
+
+**2. Lås platserna.** De ska vara i develop. Därefter ändrar ingen ett hinder förrän steg 7 är klart.
 
 **3. Exporten** (integr, i en låda, på grenen). Jämför den nya filen med den gamla: bara platsernas egna hinder får skilja.
 
@@ -260,12 +259,12 @@ först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gäst
 
 **6. Efterräkning och tal:**
 
-* torrkörningens jämförelser igen, och vägen Lodge Well till Coswald's Yard
-* de två avtrycken i `navigation_the_saves_of_both_cities_still_load` och det ena i `a_save_from_before_there_were_two_cities_still_fits`
-* antalen i `THE_CROWD_KNOB.md`, och i proven: platser med eget hus (i torrkörningen 7 087 → 7 064, längre bort än 20 m 29 → 26), hus med
-  platser (937 → 936), hus med dörr som går upp (988 och 931 i dag) och cellerna i varje rum (`ROOMS` i `street_surface/tests/city.rs`, som
-  redan har torrkörningens tal)
-* gatornas slitage görs om (gator): `uv run --script scripts/gator/mask.py`
+* jämförelserna under "Vad som ändrades" igen
+* de två avtrycken i `navigation_the_saves_of_both_cities_still_load` och det ena i
+  `a_save_of_the_level_city_has_the_number_of_its_streets_and_names_no_city`. `avtryck.py` räknar ut dem ur filerna, se sist
+* antalen i `THE_CROWD_KNOB.md`, och i proven: platser med eget hus och hur många som är längre bort än 20 m (7 065 och 26), hus med dörr som går upp
+  (987, varav 930 för invånarna) och cellerna i varje rum (`ROOMS` i `street_surface/tests/city.rs`)
+* gatornas slitage: `uv run --script scripts/gator/mask.py`
 
 **7. Allt i en incheckning.** Nya nät med gamla nålar skickar folk till fel hus, upp till 900 m bort. Det hände 2026-07-28.
 
@@ -284,7 +283,7 @@ till. Tre saker går med:
   sakerna står innanför det. När nätet känner dem går Pip runt. Provet där Pip följer den som bär sill går då genom ett fiskbord och får en annan väg.
 * **Skinners' Court** (`vertikalitet/M7B_skinners_malt.md`).
 
-Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
+Själva bakningen tar omkring en minut per stad och 1,2 GB minne, på en tråd.
 
 ## The Hungry Ox och Draper's Reach: svar på deras önskemål
 
@@ -325,4 +324,5 @@ Omkring 50 provfiler läser näten. Platsernas ägare får de som faller, och in
 * Någon hinner inte till sin post i alibits tre dygn, eller blir stående.
 * Köpen minskar med mer än någon procent, eller en vagn når inte fram i tid.
 
-Skripten till torrkörningen ligger i `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/09-baka-om`.
+Skripten till jämförelserna ligger i `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/09-baka-om` och `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/14-natbak`:
+`baka.sh` är hela bakningen, `avtryck.py` räknar avtrycken, `gangar.py` och `ronder.py` säger vem som går genom hallarna och när.

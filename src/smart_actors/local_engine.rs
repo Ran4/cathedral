@@ -2283,17 +2283,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The saves that a player of the level city has were made with this number, and
+    /// The saves that a player of the level city has are made with this number, and
     /// they say nothing about a city. A change of its streets, rooms, areas or shelters
     /// costs those saves, so it has to be meant.
     #[test]
-    fn a_save_from_before_there_were_two_cities_still_fits() {
+    fn a_save_of_the_level_city_has_the_number_of_its_streets_and_names_no_city() {
         let mut harness = Harness::new();
         harness.start();
         let engine = harness.engine.engine.as_ref().unwrap();
         let checkpoint = engine.checkpoint(harness.now);
         println!("LIV_LEVEL_GEOMETRY {:#018x}", checkpoint.geometry);
-        assert_eq!(checkpoint.geometry, 0x1af1_b262_2a2d_f7d7);
+        assert_eq!(checkpoint.geometry, 0x066a_7c58_bc18_0e80);
         let written = serde_json::to_value(&checkpoint).unwrap();
         assert!(written.get("terraced").is_none());
         assert_eq!(written["version"], 8);
