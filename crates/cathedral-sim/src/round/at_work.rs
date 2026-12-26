@@ -121,6 +121,8 @@ const ALL_DAY: &[Office] = &[
 const MORNING: &[Office] = &[Office::Kindling, Office::Dayspring];
 const UNTIL_WANING: &[Office] = &[Office::Kindling, Office::Dayspring, Office::HighWick];
 const DAWN: &[Office] = &[Office::Kindling];
+const FORENOON: &[Office] = &[Office::Dayspring];
+const EITHER_END: &[Office] = &[Office::Kindling, Office::Waning];
 const FROM_DAYSPRING: &[Office] = &[Office::Dayspring, Office::HighWick, Office::Waning];
 const FROM_NOON: &[Office] = &[Office::HighWick, Office::Waning];
 const NOON: &[Office] = &[Office::HighWick];
@@ -167,10 +169,12 @@ pub static PLACES: [Place; 33] = [
     // of one another (`src/smart_actors/body/averted_gaze.rs`), and here they are eighteen.
     place("c3wnk", CRAKE, WORK, [-74.375, 172.375], -48.0).does(Craft::Fire, [0.42, 0.85, 0.84]),
     place("c5tbo", CRAKE, WORK, [-75.375, 171.875], -42.0).does(Craft::Glass, [0.37, 0.52, 0.92]),
-    // The fires for iron. The anvil is a step to the left of Sven's, and is his in the afternoon.
+    // The fires for iron. The anvil is a step to the left of Sven's. He has it from Dayspring until
+    // he goes home at noon, for in the afternoon he is back with little more than an hour left.
     place("p007t", FORGE, WORK, [-95.625, 149.875], 100.0).does(Craft::Fire, [0.37, 0.79, 0.78]),
-    place("sv3n1", FORGE, MORNING, [-95.875, 146.875], 103.0).does(Craft::Fire, [0.52, 0.95, 0.84]),
-    place("sv3n1", FORGE, AFTERNOON, [-95.875, 147.125], 165.0)
+    place("sv3n1", FORGE, EITHER_END, [-95.875, 146.875], 103.0)
+        .does(Craft::Fire, [0.52, 0.95, 0.84]),
+    place("sv3n1", FORGE, FORENOON, [-95.875, 147.125], 165.0)
         .does(Craft::Anvil, [0.80, 0.90, 0.82]),
     place("p002w", FORGE, WORK, [-96.375, 144.125], 94.0).does(Craft::Fire, [0.39, 0.81, 0.78]),
     // The iron ell is in the third hall. From noon Ewart Skell weaves and sells in the yard, within
@@ -367,7 +371,8 @@ impl Round {
             let (id, person) = self.people.get_key_value(place.who)?;
             let leg = round_leg(person, time)?;
             let now = place_of(place.who, &leg.label, time.office, time.weekday)?;
-            let there = now.at == place.at && self.settled(world, id, place.at, leg.at);
+            // Somebody can have two works at the same point, one after the other.
+            let there = std::ptr::eq(now, place) && self.settled(world, id, place.at, leg.at);
             there.then(|| (id.clone(), place))
         };
         PLACES.iter().filter_map(here).collect()

@@ -423,11 +423,13 @@ def herbs(k, f, r, half=0.95):
         k.lathe(k.dark, f.on(x, 0.81, -0.2), [(0.055, 0), (0.085, 0.08), (0.06, 0.17), (0.07, 0.19), (0.0, 0.20)], 8)
 
 
-def sack(k, f, size, base, r, n=12, m=5, under=False):
+def sack(k, f, size, base, r, n=11, m=5, under=False):
     """A bale of sacking, drawn in by the cord round its middle. `under` closes its foot, where one sees it from below."""
     (w, h, d), grid = size, {}
     k.tint(k.sack, base, 0.08)
-    lumps = r.uniform(-1, 1, (m + 1, n)) * 0.045
+    # One die more than there are corners to the larger ones, so that all else on the square lies where it lay.
+    lumps = r.uniform(-1, 1, (m + 1, n + (n > 9)))[:, :n] * 0.045
+    lumps[[0, m]] = 0
     for i in range(m + 1):
         t = i / m
         fat = sin(pi * min(max(t, 0.02), 0.98)) ** 0.36 * (0.93 if i in (2, 3) else 1.0)
@@ -437,8 +439,9 @@ def sack(k, f, size, base, r, n=12, m=5, under=False):
             out = max(abs(c), abs(s)) ** -0.66 * fat * (1 + lumps[i, j])
             grid[i, j] = f.at(w / 2 * c * out, h * (0.5 - 0.5 * cos(pi * t)), d / 2 * s * out)
     mid = f.at(0, h / 2, 0)
-    if under:
-        k.sack.face([grid[0, j] for j in range(n)], f.at(0, 0, 0) - mid, [(0.1 * cos(j), 0.1 * sin(j)) for j in range(n)], tones=[0.5] * n)
+    # It is shut at the top, for one looks down on most of them.
+    for i, way, tone in ((m, 1, 0.94), (0, -1, 0.5)) if under else ((m, 1, 0.94),):
+        k.sack.face([grid[i, j] for j in range(n)], f.y * way, [(0.1 * cos(2 * pi * j / n), 0.1 * sin(2 * pi * j / n)) for j in range(n)], tones=[tone] * n)
     for i in range(m):
         for j in range(n):
             at = [(i, j), (i, (j + 1) % n), (i + 1, (j + 1) % n), (i + 1, j)]
