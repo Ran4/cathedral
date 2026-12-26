@@ -4218,6 +4218,7 @@ impl Engine {
                 MOVEMENT_TICK_SECONDS * slices as f64,
                 &mut moved_ids,
             );
+            self.round.bear_loads(&self.world);
             let talks = self.conversation_partner(now).cloned();
             self.round.face_the_works(
                 &mut self.world,

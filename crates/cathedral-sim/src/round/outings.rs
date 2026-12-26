@@ -420,7 +420,7 @@ impl Round {
             return;
         };
         for way in WAYS.iter().filter(|way| way.errand == Errand::Load) {
-            for ((who, _), load) in way.who.iter().zip(LOADS) {
+            for ((who, post), load) in way.who.iter().zip(LOADS) {
                 let Some((id, person)) = self.people.get_key_value(*who) else {
                     continue;
                 };
@@ -429,9 +429,10 @@ impl Round {
                     continue;
                 };
                 let near = |place: Vec3| actor.position_m().distance(place) <= AT_STOP_M;
-                let post = |leg: &RoundLeg| !leg.is_home && near(leg.at);
+                let from_post = |leg: &RoundLeg| leg.label == *post && near(leg.at);
                 let sets_out = || {
-                    actor.is_walking() && (near(COSWALD.at) || person.legs.iter().any(post))
+                    let mut legs = person.legs.iter();
+                    actor.is_walking() && (near(COSWALD.at) || legs.any(from_post))
                 };
                 if at == WORKS.at
                     && !near(at)
@@ -462,13 +463,11 @@ impl Round {
             seated::turn(world, &id, (-x).atan2(-z), dt, moved);
         }
     }
+}
 
-    /// For the tests: everybody who goes out, with their post.
-    #[cfg(test)]
-    pub(super) fn who_goes_out() -> impl Iterator<Item = (&'static str, &'static str, Errand)> {
-        WAYS.iter()
-            .flat_map(|way| way.who.iter().map(|(who, post)| (*who, *post, way.errand)))
-    }
+/// Everybody who goes out, with the post that they leave.
+pub fn everybody() -> impl Iterator<Item = (&'static str, &'static str)> {
+    WAYS.iter().flat_map(|way| way.who).copied()
 }
 
 /// For the tests: every way in one of the cities.

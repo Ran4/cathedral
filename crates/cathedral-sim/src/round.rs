@@ -1344,6 +1344,10 @@ pub struct Round {
     /// empty between ticks, so it never affects `Clone`/`PartialEq`.
     #[serde(skip)]
     ladder_scratch: Vec<ActorId>,
+    /// What those bear who are on their way to the works, only for the eye. After a load of a
+    /// save they go without until they leave the yard again.
+    #[serde(skip)]
+    loads: BTreeMap<ActorId, outings::Load>,
 }
 
 /// The duties a held person already owed when their talk began
