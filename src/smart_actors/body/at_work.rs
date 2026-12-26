@@ -25,7 +25,7 @@ const FRAMES: u32 = 6;
 /// So far the wrist goes from the shoulder before the back bends after it. The arm is 56 cm.
 const STRETCH_M: f32 = 0.535;
 /// The middle of a shaft in a hand that is shut round it, from the wrist, with the thumb outwards.
-const SHAFT: Vec3 = Vec3::new(0.0, -0.074, -0.024);
+pub(super) const SHAFT: Vec3 = Vec3::new(0.0, -0.074, -0.024);
 /// What a flat hand rests on, how far its wrist is raised, and how a hand at rest is rolled in.
 const FINGERTIPS: Vec3 = Vec3::new(0.0, -0.115, -0.020);
 const RAISED_RAD: f32 = 0.384;

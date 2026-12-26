@@ -166,6 +166,8 @@ def hand(detail, male=True, doing=None):
     y = np.array([20, 12, 2, -14, -32, -50, -66, -80, -92, -100, -103]) if near else np.array([20, 0, -45, -88, -103])
     half = HALF(y)
     deep = curve([20, 12, 0, -14, -32, -50, -66, -80, -92, -100, -103], [3, 17, 20, 20, 18.5, 16.5, 15, 13.5, 12, 9, 3])(y) * shape.get("deep", 1.0)
+    if doing:  # bent fingers no longer hide the end of the palm, so it is closed
+        half[-1], deep[-1] = 0.3, 0.3
     a = np.linspace(0, 2 * np.pi, (12 if near else 8) + 1)
     P = []
     for h, b, d in zip(y, half, deep):

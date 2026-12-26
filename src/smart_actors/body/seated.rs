@@ -388,10 +388,12 @@ fn prepare(
             let held = props
                 .iter()
                 .find(|(_, prop)| prop.actor == *id && prop.side == BodySide::Left);
-            seat.aside = seat.table
-                && held.is_some_and(|(_, prop)| {
-                    seat.laid[0].is_none() || hands::too_big_for_a_table(&prop.visual_key)
-                });
+            // Nor does anybody sit among others with a knife in the fist.
+            seat.aside = held.is_some_and(|(_, prop)| {
+                let key = prop.visual_key.as_str();
+                let big = seat.laid[0].is_none() || hands::too_big_for_a_table(key);
+                hands::has_a_shaft(key) || seat.table && big
+            });
             if let Some((prop, _)) = held {
                 let shown = if seat.aside && w > 0.5 {
                     Visibility::Hidden

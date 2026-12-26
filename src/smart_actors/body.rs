@@ -50,6 +50,7 @@ pub(super) mod awning;
 pub(super) mod faces;
 pub(super) mod figures;
 pub(super) mod firelight;
+pub(super) mod fists;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
 pub(super) mod idle_arms;
@@ -339,6 +340,7 @@ pub(crate) struct BodyAssets {
     itching: itch::Hands,
     /// Round a shaft, the left one first.
     shut_hands: [Handle<Mesh>; 2],
+    left_fist: Handle<Mesh>,
     portraits: [Portrait; FACE_COUNT],
 }
 
@@ -473,6 +475,7 @@ pub(crate) fn setup_body_assets(
         itching: itch::Hands::new(&mut meshes),
         shut_hands: [BodySide::Left, BodySide::Right]
             .map(|side| meshes.add(figures::busy_hand(figures::Doing::Gripping, side))),
+        left_fist: meshes.add(fists::fist()),
         portraits,
     });
 }

@@ -203,6 +203,11 @@ fn carry_grip(key: &str) -> CarryGrip {
     }
 }
 
+/// What is carried in a shut hand (`body/fists.rs`). Offered, it lies on the open one.
+pub(super) fn has_a_shaft(key: &str) -> bool {
+    matches!(key, "knife" | "tool")
+}
+
 /// What a guest puts by at a table that is laid. It is not drawn before they get up again.
 pub(super) fn too_big_for_a_table(key: &str) -> bool {
     matches!(
@@ -230,6 +235,7 @@ fn attachment(rig: &BodyRig, side: BodySide, key: &str) -> (Entity, Transform) {
     };
     let mut at = Transform::from_xyz(0.0, PROP_IN_HAND_Y, 0.0);
     match key {
+        key if side == BodySide::Left && has_a_shaft(key) => at = body::fists::held(),
         // What is written is held up between the fingers, in the frame of the hand.
         "letter" | "page" => {}
         // Offer crosswise on the palm, clear of the giver's own shoulder.
