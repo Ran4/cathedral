@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Tre till är skrivna men inte byggda: `crookneck`, `bellfounder_spur` och `maren_to_bell`. Utkastet från 2026-12-19 står kvar längre ner.
+Status: 2026-12-26 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Tre till är med i bygge 49: `crookneck`, `bellfounder_spur` och `maren_to_bell`. Yrkena på de äldre gatorna är skrivna till 50 men inte byggda. Utkastet från 2026-12-19 står kvar längre ner.
 
 # M5A · Från bostadsrad till öppen verkstadsgata
 
@@ -85,8 +85,8 @@ bara två och tre hus längs sig.
 | Gata | Trianglar nära | På håll | Nät |
 |---|---|---|---|
 | `crookneck` | 40 900 | 2 865 | 12 |
-| `bellfounder_spur` | 38 695 | 2 120 | 38 |
-| `maren_to_bell` | 37 804 | 2 300 | 24 |
+| `bellfounder_spur` | 38 713 | 2 126 | 38 |
+| `maren_to_bell` | 37 832 | 2 304 | 24 |
 
 **Reglerna är desamma som ovan.** Det som är nytt:
 
@@ -97,6 +97,8 @@ bara två och tre hus längs sig.
   två ställen.
 * **Tre täckta gångar** får väggar av samma ek och puts, en över varje gata.
 * **Katten på Crookneck Lane har kvar sina platser.** `omb_f0164` får ingen bod och ingen port, och markisen vid dörren hänger kvar under fronten.
+* **Låga gaveltak faller åt sidan i en fri ände.** Där inget lika högt hus står intill stack hörnet annars upp över husets eget tak som en lös skiva
+  (`House.bare` och `pent` i `scripts/tally/fronts.py`). Här gäller det `omb_i0376`, `omb_f0320`, `omb_f0204` och `omb_f0214`.
 * **`omb_f0331` har ingen front.** Den täckta gången vid `f0332` går tätt framför dess hörn.
 
 | Hus | Vem | Vad fronten visar |
@@ -116,6 +118,76 @@ bara två och tre hus längs sig.
 | `omb_f0214` | Ede Pell, lykttändare | tre lyktor, släckta |
 
 En gårdsarbetare (`f0151`), en ugnsarbetare (`f0155`), en som tjänar i ett stall (`f0159`) och en dassrensare (`f0317`) bor också här. Deras hus visar inget yrke.
+
+## Yrkena på gatorna som redan var inne · 2026-12-26 · tally
+
+**Husen ser ut som de som bor där** (orkestratorns regel, efter wickmarkets förslag). Orkestratorn sa ja till de äldre gatorna, till 50. Vem som har
+dörren står i `assets/world/homes.json`, och yrket i bladen under `lore/characters`. Formerna finns i `scripts/tally/trades.py`, och vem som hänger ut
+vad i fältet `trades` i `scripts/tally/streets.py`.
+
+| Gata | Hus | Vem | Vad fronten visar |
+|---|---|---|---|
+| The Cut | `omb_f0048` | Hamel of the Reach, bänkledamot | bänkens tygvåd, mindre än First Seats |
+| | `omb_f0006` | Rohese Sedge, bänkledamot | samma tygvåd |
+| | `omb_f0008` | Warin Bluehand, färgare | garnhärvor, blå av vejde och röda av krapp |
+| | `omb_f0007` | Grigor Ashe, salthandlare | saltsäckar i lastbjälken |
+| | `omb_f0040` | Renn Skep, gammal roddare | åror och båtshake |
+| | `omb_f0038` | Averil Husk, fiskerska | fisk på tork |
+| | `omb_f0014` | Petronel Mere, tunnbindare | ett fat i lastbjälken och skylt med hammare |
+| | `omb_f0045` | Ansel Wren, gör baljor | tre baljor |
+| | `omb_f0015` | Noll Rook, gör fat | tre kaggar i slingor |
+| Mot Bellstand | `omb_f0186` | Hamel Sark, kock | slevar, panna och gryta |
+| | `omb_f0192` | Averil Stott, gammal portvakt | spjut och sköld |
+| | `omb_f0176` | Renn Tarn, kyrkvaktare | ljus i par |
+| | `omb_f0199` | Colm Dask, skomakarlärling | skor och stövlar |
+| | `omb_f0181` | Rohese Fitch, krukmakare | fyra krukor |
+| | `omb_f0197` | Clemence Galt, kryddor | påsar, peppar och vitlök |
+| Första bostadsgatan | `omb_f0377` | Ansel Rasp, hjulmakarlärling | ett kärrhjul |
+| | `omb_f0382` | Sible Vell, låssmed | en stor nyckel och tre lås |
+| | `omb_f0378` | Corin Hobbe, knivsmed | knivar och en sax |
+| | `omb_f0394` | Havise Kett, säljer ägg | ägg på snören och en korg |
+| | `omb_f0393` | Ede Brant, säljer mjölk | ok med två spannar |
+| | `omb_f0380` | Colm Fenn, säljer frukt | äpplen och päron på snören |
+| Cinder Row | `omb_f0146` | Petronel of the Row, bänkledamot | bänkens tygvåd |
+
+**Osanne Sedge (`omb_f0044`) visar med flit ingenting.** Hon sköter pantdisken på Tallage, och där hänger de tre kulorna redan över gatudörren
+(`src/city/tallage.rs`). Samma skylt på hennes hem skulle leda den som löser alibit till fel hus.
+
+**Harne Road och The Needle har inga yrken att visa.** På Harne Road bor bara tjänstefolk och springbarn, och i The Needle ingen.
+
+**Låga gaveltak faller åt sidan i en fri ände,** som på de nya gatorna: fyra hörn på The Cut, fyra mot Bellstand, två på Harne Road och två på första
+bostadsgatan.
+
+**På The Cut norr** bor två till. Rohese Ashe, saltfaktor (`omb_f0004`), har två saltpåsar under utkragningen i gränden. Lise Copp (`omb_f0005`) äger
+pantbanken och visar ingenting, av samma skäl som Osanne.
+
+## Lyktor på kvällen · 2026-12-26 · tally
+
+Klockan 19:30 var gatorna nästan svarta, fast fönstren var tända, och de öppna bodarna var mörkast (bild, 930). Nu hänger det
+lyktor på The Cut och på de sex östra gatorna med fronter. Cinder Row har sina eldar.
+
+* **På järnarm, två till fyra per gata,** där någon skulle ha en: vid krogen, brunnen, bryggaren, de stora portarna, och där en
+  gata börjar eller slutar. De hänger minst 2,68 m över gatan i båda städerna.
+* **I var tredje öppen bod** en liten under överliggaren, ovanför varorna och innanför bodens ram.
+* **De tänds i skymningen** med Wickmarkets lyktor och **släcks när the Snuffing ringer klockan 21.** Efter tre minuter är alla ute.
+* **Alla glas lyser, men bara de åtta närmaste kameran kastar ljus,** utan skugga. Därför kostar det lika mycket hur många
+  lyktor gatan än har. Den sista av de åtta tonar ut innan nästa tar över, som fönstren gör.
+
+| Gata | På arm | I bodar |
+|---|---:|---:|
+| `the_cut` | 4 | 11 av 34 |
+| `cut_to_shambles` | 3 | 3 av 12 |
+| `east_cut_to_bell` | 4 | 6 av 17 |
+| `harne_road` | 4 | 7 av 22 |
+| `east_residential_1` | 4 | 5 av 15 |
+| `crookneck` | 3 | 4 av 11 |
+| `bellfounder_spur` | 4 | 3 av 10 |
+| `maren_to_bell` | 3 | 3 av 9 |
+
+**Så är de gjorda.** `scripts/tally/lanterns.py` har en tabell med hus och önskat ställe på väggen, tar den närmaste plats där
+inget annat hänger och skriver `assets/places/lanterns.tsv`. `src/city/hung_lanterns.rs` ritar dem i två nät per gata och tänder
+dem, med Wickmarkets glas, vaxljus och styrka. Ingen ny materialsort. **Spaken är `CATHEDRAL_NO_LANTERNS=harne_road,the_cut`,**
+eller `all`. Kvällen ritas i förväg med `look.py --sun lamplight`, och `--lanterns no` tar bort dem.
 
 ## Utkastet från 2026-12-19
 

@@ -1,7 +1,7 @@
 """Draw the Tally Bridge and the square before it, with the pack that the game reads.
 
     blender --background --threads 2 --python scripts/tally/look.py -- OUT lore west [--city terraces]
-        [--sun morning|noon|evening|grey] [--half] [--tex DIRECTORY] [--ground FILE.npz]
+        [--sun morning|noon|evening|grey|lamplight] [--half] [--tex DIRECTORY] [--ground FILE.npz]
 
 `--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
 and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. The houses are boxes and the people are posts: only the place itself is as in
@@ -28,7 +28,7 @@ from fronts import city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", bare="", fine="", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", lanterns="", bare="", fine="", half=False)
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -111,8 +111,8 @@ def place(p):
 
 # The light of the sun on a wall that looks south at noon, and of the sky on any wall. Both were
 # measured in a picture from the game (scripts/sluice/look.py).
-SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05))[OPT["sun"]]
-SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2))[OPT["sun"]]
+SUN = dict(morning=(1.0, 0.86, 0.64), noon=(1.03, 0.91, 0.73), evening=(1.0, 0.72, 0.42), grey=(0.05, 0.05, 0.05), lamplight=(0.0, 0.0, 0.0))[OPT["sun"]]
+SKY = dict(morning=(0.72, 0.80, 0.98), noon=(0.97, 1.06, 1.28), evening=(0.55, 0.62, 0.78), grey=(1.05, 1.1, 1.2), lamplight=(0.20, 0.29, 0.46))[OPT["sun"]]
 
 
 def curve(x):
@@ -183,6 +183,13 @@ def material(name, tint, picture=None, relief=None, wet=None, alpha=False, rough
     sky.outputs[0].default_value = (*((glow,) * 3 if glow else SKY), 1)
     l.new(times(last, sky.outputs[0]), p.inputs["Emission Color"])
     p.inputs["Emission Strength"].default_value = 1
+    if OPT["sun"] == "lamplight" and not glow:
+        # After the sun is down the light comes from above: the ground has more than three times that of a wall.
+        turn, up, more = (n.new("ShaderNode" + k) for k in ("NewGeometry", "SeparateXYZ", "MapRange"))
+        more.inputs["To Min"].default_value, more.inputs["To Max"].default_value = 1.0, 3.4
+        l.new(turn.outputs["Normal"], up.inputs[0])
+        l.new(up.outputs["Z"], more.inputs["Value"])
+        l.new(more.outputs[0], p.inputs["Emission Strength"])
     if not both:
         # The game leaves out the backs of faces.
         side, none, pick = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
@@ -345,11 +352,75 @@ def burn(street):
     mesh("blaze", a["p"], a["n"], a["uv"], a["c"], a["i"], added("blaze"))
 
 
+def hang(street):
+    """The lanterns of a street and their light, as `src/city/hung_lanterns.rs` hangs and lights them."""
+    size, small, half = 0.85, 0.42, 0.17
+    glass = (-0.34 - 1.5 * half, -0.32)
+    low = -0.40 - 1.5 * half
+    own["lantern"], own["horn"] = material("lantern", (0.012, 0.012, 0.012), rough=0.68, both=True), material("horn", (1, 1, 1), unlit=True, both=True)
+    for row in (ROOT / "assets/places/lanterns.tsv").read_text().splitlines():
+        name, house_id, cities, kind, *numbers = row.split("\t")
+        if name != street.name or not int(cities) & (1 if grid is None else 2):
+            continue
+        x, y, z, ox, oz = map(float, numbers)
+        ring = np.array((x - PLACE[0], y + (0.0 if grid is None else float(LIFTS[house_id]) - BASE), z - PLACE[1]))
+        out, side, up = np.array((ox, 0, oz)), np.array((oz, 0, -ox)), np.array((0, 1.0, 0))
+        big = size if kind == "arm" else size * small
+        def quads(faces, m, tint):
+            p = np.concatenate(faces)
+            i = np.array([(4 * k + a, 4 * k + b, 4 * k + c) for k in range(len(faces)) for a, b, c in ((0, 1, 2), (0, 2, 3))])
+            mesh("lantern", p, None, np.zeros((len(p), 2)), np.ones_like(p) * tint, i, m).visible_shadow = False
+        def lathe(rings):
+            at_ = lambda k, r: ring + (side * cos(k * pi / 3) * r[0] + out * sin(k * pi / 3) * r[0] + up * r[1]) * big
+            return [np.array((at_(k, b), at_(k + 1, b), at_(k + 1, a), at_(k, a))) for a, b in zip(rings, rings[1:]) for k in range(6)]
+        def rod(a, b, r):
+            way = (b - a) / np.linalg.norm(b - a)
+            u = np.cross(way, side if abs(way @ side) < 0.9 else up)
+            u /= np.linalg.norm(u)
+            v = np.cross(way, u)
+            c = [a + (u * s + v * t) * r for s, t in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+            d = [q + b - a for q in c]
+            return [np.array((c[k], c[(k + 1) % 4], d[(k + 1) % 4], d[k])) for k in range(4)]
+        faces = lathe([(0.004, low), (0.46 * half, low + 0.03), (0.50 * half, low + 0.07), (0.004, low + 0.071)]) + lathe([(0.62 * half, -0.322), (0.78 * half, -0.33), (0.80 * half, -0.30), (0.34 * half, -0.17), (0.02, -0.12)])
+        if kind == "arm":
+            faces += rod(ring - out * 0.85, ring + out * 0.05 + up * 0.04, 0.017) + rod(ring - out * 0.85 - up * 0.42, ring - out * 0.28 + up * 0.01, 0.012)
+        for k in range(6):
+            bar = side * cos(k * pi / 3) + out * sin(k * pi / 3)
+            faces += rod(ring + (bar * 0.44 * half + up * glass[0]) * big, ring + (bar * 0.68 * half + up * glass[1]) * big, 0.009 * big / size)
+        quads(faces, own["lantern"], 1.0)
+        quads(lathe([(0.42 * half, glass[0]), (0.65 * half, glass[1])]), own["horn"], (3.4, 1.6, 0.46))
+        # Lumens as watts in the exposure of the noon, and no farther than the game has it.
+        strong, reach = (0.85, 7.5) if kind == "arm" else (0.24, 4.5)
+        flame = ring + up * (glass[0] + glass[1]) / 2 * big + (0 if kind == "arm" else out * 0.34 - up * 0.25)
+        lamp = bpy.data.lights.new("lantern", "POINT")
+        lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = 3_000_000 * strong * 1.17e-4, linear((1.0, 0.78, 0.47)), 0.1, False
+        lamp.use_nodes = True
+        n, l = lamp.node_tree.nodes, lamp.node_tree.links
+        last = n.new("ShaderNodeLightPath").outputs["Ray Length"]
+        for what, by in (("DIVIDE", reach), ("POWER", 4.0), ("SUBTRACT", None), ("MAXIMUM", 0.0), ("POWER", 2.0)):
+            node = n.new("ShaderNodeMath")
+            node.operation = what
+            if by is None:
+                node.inputs[0].default_value = 1.0
+                l.new(last, node.inputs[1])
+            else:
+                l.new(last, node.inputs[0])
+                node.inputs[1].default_value = by
+            last = node.outputs[0]
+        shine = next(q for q in n if q.type == "EMISSION")
+        l.new(last, shine.inputs["Strength"])
+        made = bpy.data.objects.new("lantern", lamp)
+        made.location = (flame[0], -flame[2], flame[1])
+        bpy.context.scene.collection.objects.link(made)
+
+
 BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
 own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
 for street in [ROW] if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []:
     burn(street)
+    if OPT["sun"] == "lamplight" and OPT["lanterns"] != "no":
+        hang(street)
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
     (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
     for _ in range(count):
@@ -776,7 +847,7 @@ def sunlight(hour):
     return (-cos(decl) * sin(h), max(up, -0.15), (sin(lat) * up - sin(decl)) / cos(lat))
 
 
-hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5)[OPT["sun"]]
+hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5, lamplight=19.5)[OPT["sun"]]
 # The lanterns of tally.rs, by eye: only the clerks' burns by day.
 for at, power in () if STREET else (((-6.7, 1.85, -38.6), 30), *((((12.0, 2.55, 0.1), 60), ((-16.45, 3.85, -5.3), 45)) if OPT["sun"] == "evening" else ())):
     flame = bpy.data.lights.new("flame", "POINT")
@@ -794,14 +865,14 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 back = world.node_tree.nodes["Background"]
-back.inputs[0].default_value = (*(0.62 * v for v in ((0.52, 0.72, 0.88) if OPT["sun"] != "grey" else (0.9, 0.95, 1.0))), 1)
+back.inputs[0].default_value = (*(0.62 * v for v in dict(grey=(0.9, 0.95, 1.0), lamplight=(0.20, 0.31, 0.32)).get(OPT["sun"], (0.52, 0.72, 0.88))), 1)
 world.cycles_visibility.diffuse = False
 scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 14, True
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 48
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
-    if STREET and "=" in name:
+    if "=" in name:
         # `wall=-90.2,161.5,8,6,60`: a name, the place in the plan, yaw and pitch, and the angle.
         name, numbers = name.split("=")
         x, z, yaw, pitch, angle, *high = map(float, numbers.split(","))
