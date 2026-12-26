@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
 from mesh import FINE, curve, divide, join, weld  # noqa: E402
-from room import BAYS, CUT, HALL, HOUSE, INTO, PASSAGE, SIDE_WINDOWS, U0, V1, WALL, across  # noqa: E402
+from room import BAYS, CUT, HALL, HOUSE, INTO, PASSAGE, SIDE_WINDOWS, U0, V0, V1, WALL, across  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = Path(ARGS[0])
@@ -38,6 +38,8 @@ FILL, FILLED = ((11.4, 1.7, 3.6), (11.0, 1.7, 7.4), (14.6, 1.9, 5.6), (17.7, 1.9
 # The cask in the corner behind the door, where no flame reaches.
 CORNER_FILL, CORNER_FILLED = ((18.5, 1.3, 3.2),), 480_000
 HALL_FILL, HALL_FILLED = ((10.0, 1.2, -12.5), (10.0, 1.2, -8.0), (10.0, 1.2, -3.5)), 120_000
+# Before the room the floor and the steps get back some of what shines in there.
+END_FILL, END_FILLED = ((10.0, 1.0, -0.4),), 180_000
 # The day in the door to the Cut comes in low over the wet stones: from where, and how much of it.
 GLARE, GLARE_LUMENS = (20.3, 1.75, 5.6), 3_600_000
 # The light of the sky on a wall outside at dusk and at noon. The dusk was measured in a picture from the game.
@@ -209,21 +211,22 @@ def pierced(at, long, holes, high=3.4):
 end = V1 + WALL
 pierced(lambda x, y: (20.0, y, x), end, [CUT, *((s - 0.39, s + 0.39, 1.48, 2.35) for s in SIDE_WINDOWS)])
 pierced(lambda x, y: (x, y, end), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), *BAYS])
-pierced(lambda x, y: (x, y, 0.0), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), (PASSAGE[0] - 0.02, PASSAGE[1] + 0.02, -0.1, 2.6)])
-# The passage, as far as the front, which is open.
-a, b, low = HALL[0] - 0.02, HALL[1] + 0.02, -DROP - 0.1
+# The passage, from the front, which is open, to the wall of the room. Its steps lie under the floor of the room.
+a, b, low, last = HALL[0] - 0.02, HALL[1] + 0.02, -DROP - 0.1, V0 - WALL
+pierced(lambda x, y: (x, y, 0.0), 20.0, [(0.0, U0 - 0.3, -0.1, 3.4), (a, b, -0.1, 2.6)])
 for u in (a, b):
-    slab((u, low, -INTO), (u, low, 0), (u, 2.6, 0), (u, 2.6, -INTO))
+    slab((u, low, -INTO), (u, low, last), (u, 2.6, last), (u, 2.6, -INTO))
 for y in (low, 2.6):
-    slab((a, y, -INTO), (b, y, -INTO), (b, y, 0), (a, y, 0))
-slab((a, low, 0), (b, low, 0), (b, -0.1, 0), (a, -0.1, 0))
+    slab((a, y, -INTO), (b, y, -INTO), (b, y, last), (a, y, last))
+slab((a, low, last), (b, low, last), (b, -0.1, last), (a, -0.1, last))
 for u0, u1 in ((a, PASSAGE[0]), (PASSAGE[1], b)):
     slab((u0, low, -INTO), (u1, low, -INTO), (u1, 2.6, -INTO), (u0, 2.6, -INTO))
 add("alley", [f.at(*q) for q in ((0, -DROP, -INTO - 3.3), (20, -DROP, -INTO - 3.3), (20, 9.5, -INTO - 3.3), (0, 9.5, -INTO - 3.3))], [(0, 1, 2, 3)], dull("alley", (0.35, 0.31, 0.25)))
 add("alley floor", [f.at(*q) for q in ((0, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO - 3.3), (20, -DROP - 0.03, -INTO), (0, -DROP - 0.03, -INTO))], [(0, 1, 2, 3)], dull("alley floor", (0.12, 0.11, 0.10)))
 slab((U0 - 0.3, -0.1, 0), (U0 - 0.3, -0.1, end), (U0 - 0.3, 3.4, end), (U0 - 0.3, 3.4, 0))
 slab((U0 - 0.3, 3.4, 0), (20, 3.4, 0), (20, 3.4, end), (U0 - 0.3, 3.4, end))
-slab((U0 - 0.3, -0.12, 0), (20, -0.12, 0), (20, -0.12, end), (U0 - 0.3, -0.12, end))
+for u0, u1, v in ((U0 - 0.3, a, 0), (a, b, last), (b, 20, 0)):
+    slab((u0, -0.12, v), (u1, -0.12, v), (u1, -0.12, end), (u0, -0.12, end))
 p = np.array(shell).reshape(-1, 3)
 add("shell", p, [(k, k + 1, k + 2, k + 3) for k in range(0, len(p), 4)], black)
 # The warehouse over the lane, the upper floors of this house, the streets, and what stands beyond the Cut.
@@ -275,7 +278,7 @@ for x0, y0, z0, size, lumens, _ in lights:
     o.location = (x0, -z0, y0)
     scene.collection.objects.link(o)
     lamps.append(o)
-for (u, y, v), much in (*((p, FILLED) for p in FILL), *((p, CORNER_FILLED) for p in CORNER_FILL), *((p, HALL_FILLED) for p in HALL_FILL)):
+for (u, y, v), much in (*((p, FILLED) for p in FILL), *((p, CORNER_FILLED) for p in CORNER_FILL), *((p, HALL_FILLED) for p in HALL_FILL), *((p, END_FILLED) for p in END_FILL)):
     lamp = bpy.data.lights.new("fill", "POINT")
     lamp.energy, lamp.color, lamp.shadow_soft_size = much * EXPOSED, (1.0, 0.86, 0.66), 0.5
     o = bpy.data.objects.new("fill", lamp)
@@ -382,7 +385,7 @@ def calm(a, light):
     i = same[a["i"][a["leaf"]].astype(int)]
     e = np.concatenate([i[:, (0, 1)], i[:, (1, 2)], i[:, (2, 0)]])
     e = np.concatenate([e, e[:, ::-1]])
-    for _ in range(2):
+    for _ in range(3):
         for part in (slice(0, 3), slice(3, 4), slice(4, 5)):
             v = got[:, part].sum(1)
             near = np.abs(v[e[:, 0]] - v[e[:, 1]]) < 0.22 * np.maximum(v[e[:, 0]], v[e[:, 1]]) + 0.004
@@ -405,6 +408,11 @@ for name, a in within.items():
         continue
     size = count[name]
     light = np.concatenate([warm[at:at + size], day[at:at + size], shine[at:at + size]], 1).astype(float)
+    if name == "cloth":
+        # Where its pieces meet, a cloth has one light. Those that are folded sharply keep their own.
+        _, same = np.unique(np.concatenate([a["p"].round(3), a["n"].round(1)], 1), axis=0, return_inverse=True)
+        same = same.ravel()
+        light = np.stack([np.bincount(same, v) / np.bincount(same) for v in light.T], 1)[same]
     if cuts[name] is not None:
         light = calm(a, spread(a, covered(q[at:at + size], n[at:at + size]), light))
     at += size

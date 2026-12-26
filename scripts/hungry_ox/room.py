@@ -128,9 +128,10 @@ def shell(k):
     holes_side = [move(CUT, V0), *(move(pane(s), V0) for s in SIDE_WINDOWS)]
     wall(k, side, deep, holes_side, (0.1, 1.2, 2.5, 5.55, 7.6, deep - 0.1), boards=((0.0, 2.6), (4.95, deep)))
     frame(k, side, holes_side[0], 0.24)
-    k.knee(side.at(5.0, 2.30, 0.16), side.at(5.0, CEIL - 0.42, 0.85), TIMBER * 0.8, 0.18, 0.2, bow=0.10, parts=4)
+    # From the post of the door to the second joist.
+    k.knee(side.at(4.82, 1.95, 0.06), side.at(4.82, CEIL - 0.13, 1.15), TIMBER * 0.8, 0.18, 0.2, bow=0.14, parts=4)
     bays = [flip(b) for b in BAYS]
-    wall(k, back, wide, [*bays, (U1 - HEARTH - 0.95, U1 - HEARTH + 0.95, 0.0, 1.75)], (8.15, 9.3, wide - 0.1), base=LIME * 0.9)
+    wall(k, back, wide, [*bays, (U1 - HEARTH - 0.95, U1 - HEARTH + 0.95, 0.0, 2.02)], (8.15, 9.3, wide - 0.1), base=LIME * 0.9)
     for a, b in ((11.2, 15.05), (17.7, U1)):
         k.beam(f.at(a, 2.56, V1 + 0.205), f.at(b, 2.56, V1 + 0.205), 0.44, 0.28, TIMBER * 0.85, chip=0.03, cut=1.0)
     for u in (11.39, 13.21, 15.03, 17.75, 19.35):
@@ -180,7 +181,7 @@ def post(k, f, n):
     k.lathe(k.oak, f, rings, 14)
     k.beam(f.at(-0.62, CEIL - 0.48, 0), f.at(0.62, CEIL - 0.48, 0), 0.24, 0.13, TIMBER * 0.8, chip=0.02)
     for s in (-1, 1):
-        k.knee(f.at(s * 0.13, 1.88, 0), f.at(s * 0.86, CEIL - 0.55, 0), TIMBER * 0.85, 0.13, 0.15, bow=0.10, parts=4)
+        k.knee(f.at(s * 0.13, 1.88, 0), f.at(s * 0.86, CEIL - 0.43, 0), TIMBER * 0.85, 0.13, 0.15, bow=0.10, parts=4)
     k.drum(f, 0.17, (0, 2.5))
     if n == 0:
         # A line made fast to it by somebody who could not leave a post alone.
@@ -208,9 +209,9 @@ def hearth(k):
                 k.block(f, (x0, x1), (y, y + h - 0.004), (z0 + r.uniform(-0.02, 0.02), V1 + 0.05), STONE * vec(0.42, 0.34, 0.26) * r.uniform(0.8, 1.1), 0.03, spread=0.12)
             y += h
         k.solid(f, sorted((s * half, s * out)), (z0, V1), (0, 2.4))
-        # The cheek of the fire, black.
+        # The cheek of the fire, black, a hair before the faces of the stones.
         k.tint(k.stone, STONE * 0.06, 0.1)
-        k.stone.quad(f.at(s * half, 0, z0), f.at(s * half, top, z0), f.at(s * (half - 0.12), top, z1), f.at(s * (half - 0.12), 0, z1), normal=f.x * -s)
+        k.stone.quad(f.at(s * (half - 0.018), 0, z0 + 0.03), f.at(s * (half - 0.018), top, z0 + 0.03), f.at(s * (half - 0.12), top, z1), f.at(s * (half - 0.12), 0, z1), normal=f.x * -s)
     k.tint(k.stone, STONE * vec(0.11, 0.085, 0.06), 0.1)
     k.stone.quad(f.at(-half, 0, z1), f.at(half, 0, z1), f.at(half, top + 0.3, z1 - 0.25), f.at(-half, top + 0.3, z1 - 0.25), normal=-f.z)
     k.tint(k.stone, STONE * 0.10, 0.1)
@@ -231,7 +232,7 @@ def hearth(k):
         for y0, y1, tone in ((0, 0.4, 0.8), (0.4, 1.0, 0.5)):
             k.plaster.face([spot(t0, y0), spot(t1, y0), spot(t1, y1), spot(t0, y1)], -f.z, [(t0 * 2.8, -y0), (t1 * 2.8, -y0), (t1 * 2.8, -y1), (t0 * 2.8, -y1)], tones=[1.0 if y0 == 0 else 0.75, 1.0 if y0 == 0 else 0.75, tone, tone])
     for s in (-1, 1):
-        k.plaster.quad(f.at(s * a, lo, z0 + 0.12), f.at(s * b, hi, z0 + 0.42), f.at(s * b, hi, V1), f.at(s * a, lo, V1), normal=f.x * s)
+        k.plaster.quad(f.at(s * a, lo, V1), f.at(s * a, lo, z0 + 0.12), f.at(s * b, hi, z0 + 0.42), f.at(s * b, hi, V1), normal=f.x * s)
     # The fire: logs on two dogs, embers, and flames as tongues of light.
     mid = 10.30
     k.fire(f.on(0, foot, mid), 1.2, 0.5, 0.12, 40)
@@ -323,17 +324,22 @@ def hanging(k, p, kind, long=0.6):
         for j in range(5):
             q = p + vec(0.05 * (j - 2), 0, r.uniform(-0.04, 0.04))
             l = long * r.uniform(0.8, 1.15)
-            old = q
+            # All on one hook.
+            old = p + vec(0.012 * (j - 2), 0.004, 0)
             for s in range(1, 5):
                 new = q + vec(0.012 * sin(s * 1.7 + j), -l * s / 4, 0.012 * cos(s * 1.3 + j))
                 k.pole(old, new, 0.019 * (1.05 - 0.14 * s), vec(0.12, 0.055, 0.03), k.clay, 5, 0.88, ends=s == 4)
                 old = new
     elif kind == "line":
-        for j in range(4):
-            rr = 0.15 + 0.018 * j
-            a = [p + vec(rr * 0.72 * sin(q), -rr * 1.55 * (1 - cos(q)) * 0.5 - 0.02, 0.02 * (j - 1.5)) for q in np.linspace(0, 2 * pi, 12)]
+        for j in range(3):
+            rr = 0.15 + 0.024 * j
+            a = [p + vec(rr * 0.72 * sin(q), -rr * 1.55 * (1 - cos(q)) * 0.5 - 0.02, 0.026 * (j - 1)) for q in np.linspace(0, 2 * pi, 12)]
             for s, t in zip(a, a[1:]):
-                k.pole(s, t, 0.011, HEMP * 0.62, k.rope_batch, 4, 1.0, ends=False)
+                k.pole(s, t, 0.012, HEMP * 0.62, k.rope_batch, 4, 1.0, ends=False)
+        with k.undone():
+            # There was a fourth round.
+            for _ in range(11):
+                k.pole(p, p - UP, 0.011, HEMP, k.rope_batch, 4, 1.0, ends=False)
     elif kind == "trap":
         f = HOUSE.on()
         f.o = np.array(p, float) - UP * long
@@ -383,16 +389,17 @@ def furniture(k):
     k.jug(b.on(0.33, top, 0.02), 0.09, 0.23, vec(0.13, 0.046, 0.02), n=16)
     k.mug(b.on(0.58, top, 0.03), 0.048, 0.135, vec(0.10, 0.075, 0.055))
     k.dip(b.on(-0.34, top, -0.06), 0.12, 0.022)
-    rag(k, b.on(0.02, top + 0.004, -0.08))
+    rag(k, b.on(0.05, top, -0.43))
     k.bowl(b.on(-0.7, top, 0.22), 0.11, 0.06, CLAY * 0.8, full=vec(0.10, 0.06, 0.03))
     # A bench by the fire for Cobb Hawser, with his bowl.
     k.bench(f.on(14.35, 0, 8.85, turn=12), 1.1, high=0.42)
     k.bowl(f.on(14.1, 0.42, 8.88), 0.10, 0.06, CLAY * 0.7)
     for p, rr, high, n in ((f.on(16.2, 2.20, 6.95), 0.33, 0.40, 6), (f.on(13.2, 2.22, 6.1), 0.30, 0.38, 5)):
         ring(k, p, rr, high, n)
-    # Hooks along the wall with the door and round the post: eels and fish from the smokehouse, traps and line.
-    for u, v, kind, long in ((19.15, 6.75, "eels", 0.60), (18.75, 6.6, "eels", 0.48), (19.2, 7.3, "trap", 0.45), (18.7, 7.45, "line", 0), (19.1, 7.75, "eels", 0.5), (18.0, 7.9, "trap", 0.42), (17.15, 8.15, "line", 0), (16.6, 8.0, "trap", 0.5), (15.2, 8.2, "eels", 0.42), (14.7, 8.0, "eels", 0.5), (13.0, 8.2, "line", 0), (11.3, 6.2, "trap", 0.48), (10.4, 4.2, "line", 0), (18.9, 4.0, "line", 0)):
-        k.pole(f.at(u, CEIL - 0.1, v), f.at(u, CEIL - 0.44, v), 0.006, IRON, k.iron, 4, 1.0, ends=False)
+    # Hooks along the wall with the door and round the post: eels and fish from the smokehouse, traps and line. They hang
+    # clear of the struts.
+    for u, v, kind, long in ((19.15, 6.88, "eels", 0.60), (18.75, 6.76, "eels", 0.48), (19.2, 7.3, "trap", 0.45), (18.7, 7.45, "line", 0), (19.1, 7.75, "eels", 0.5), (18.0, 7.80, "trap", 0.42), (17.15, 8.33, "line", 0), (16.6, 8.0, "trap", 0.5), (15.2, 8.2, "eels", 0.42), (14.7, 8.0, "eels", 0.5), (13.0, 8.33, "line", 0), (11.3, 6.2, "trap", 0.48), (10.4, 4.2, "line", 0), (18.9, 3.76, "line", 0)):
+        k.pole(f.at(u, CEIL + 0.01, v), f.at(u, CEIL - 0.44, v), 0.006, IRON, k.iron, 4, 1.0, ends=False)
         hanging(k, f.at(u, CEIL - 0.44, v), kind, long)
     for w, x, tone in ((side, 5.35, vec(0.16, 0.16, 0.20)), (side, 5.85, vec(0.20, 0.155, 0.11)), (far, 0.55, vec(0.13, 0.15, 0.16)), (far, 1.1, vec(0.22, 0.17, 0.12)), (far, 6.2, vec(0.17, 0.12, 0.09)), (far, 7.3, vec(0.14, 0.14, 0.17))):
         cloak(k, w.on(x, 1.92, 0.06), long=r.uniform(1.0, 1.25), base=tone)
@@ -496,15 +503,38 @@ def ware(k, f, long, deep, dips, mugs):
 
 
 def rag(k, f):
+    """A linen cloth that somebody wiped with and left over the edge of the table, which is the X of the frame. It lies
+    in a few soft folds on the board and hangs down in them before it."""
     m = k.cloth
-    k.tint(m, vec(0.20, 0.17, 0.14), 0.05)
-    n = 7
-    spot = lambda i, j: f.at((i / n - 0.5) * 0.36 + 0.02 * sin(j * 2.0), 0.018 + 0.016 * sin(i * 1.9 + j) * cos(j * 1.6), (j / n - 0.5) * 0.26 + 0.015 * sin(i * 1.7))
-    for i in range(n):
-        for j in range(n):
-            q = [spot(i, j), spot(i + 1, j), spot(i + 1, j + 1), spot(i, j + 1)]
-            way = np.cross(q[3] - q[0], q[1] - q[0])
-            m.face(q, way, [(i / n * 0.4, j / n * 0.3), ((i + 1) / n * 0.4, j / n * 0.3), ((i + 1) / n * 0.4, (j + 1) / n * 0.3), (i / n * 0.4, (j + 1) / n * 0.3)])
+    k.tint(m, vec(0.55, 0.62, 1.05), 0.05)
+    n, wide, bend = 13, 0.31, 0.020
+    # Along the cloth: how far in from the edge on the board, round it, and how far down.
+    rows = [0.34, 0.27, 0.20, 0.13, 0.06, 0.0, -0.035, -0.075, -0.12, -0.165]
+    smooth = lambda t: min(1.0, max(0.0, t)) ** 2 * (3 - 2 * min(1.0, max(0.0, t)))
+
+    def spot(i, s):
+        t = i / n - 0.5
+        folds = 0.5 + 0.5 * sin(2 * pi * (2.3 * t + 0.35 * s) + 0.7) * (0.8 + 0.2 * sin(9 * t))
+        down = smooth(-s / 0.09)
+        x = wide * t * (1 - 0.13 * down) + 0.10 * s + 0.012 * sin(17 * s + 3 * t)
+        if s >= 0:
+            # Where it was let go it is a little rucked.
+            ruck = 0.016 * smooth((s - 0.10) / 0.14) * (0.5 + 0.5 * sin(26 * s + 5 * t))
+            return vec(x, 0.004 + (0.007 + 0.010 * smooth(s / 0.2)) * folds + ruck, s + 0.05 * t * smooth(s / 0.2))
+        a = min(pi / 2, -s / bend)
+        fall = max(0.0, -s - bend * pi / 2) * (1 + 0.10 * sin(7 * t + 1))
+        return vec(x, 0.004 + 0.007 * folds * (1 - down) - bend * (1 - cos(a)) - fall, -bend * sin(a) - 0.004 - 0.026 * folds * down)
+
+    def way(i, s):
+        out = unit(np.cross(spot(i, s + 0.004) - spot(i, s - 0.004), spot(i + 0.05, s) - spot(i - 0.05, s)))
+        return f.way(*(out if out[1] - out[2] > 0 else -out))
+
+    for s, t in zip(rows, rows[1:]):
+        for i in range(n):
+            at = [(i, s), (i + 1, s), (i + 1, t), (i, t)]
+            q = [spot(*e) for e in at]
+            side = np.cross(q[1] - q[0], q[2] - q[0])
+            m.face([f.at(*p) for p in q], f.way(*(side if side[1] - side[2] > 0 else -side)), [(p[0], e[1]) for p, e in zip(q, at)], [way(*e) for e in at])
 
 
 def passage(k, drop):
@@ -622,6 +652,13 @@ def kitchen(k):
     k.light(f.at(a + 0.12, 0.75, v0 + 0.55), 0.10, 330_000, True)
 
 
+def last_dip(k, drop):
+    """One more dip on its bracket, where the way in ends before the room: no other light comes there."""
+    w = HOUSE.on(HALL[0], -drop, -1.25, turn=90)
+    k.beam(w.at(0, 1.535, 0.0), w.at(0, 1.535, 0.24), 0.10, 0.025, WORN * 0.6, chip=0)
+    k.dip(w.on(0, 1.55, 0.15), 0.09, 0.018)
+
+
 def joints(k, drop):
     """What closes the house where two things meet, so that nobody looks past a post or a stone into the empty house.
     `src/city/hungry_ox/tests.rs` looks for such places."""
@@ -660,9 +697,11 @@ def joints(k, drop):
         k.pole(p, q, 0.008, IRON * 1.5, k.iron, 5, 1.0, ends=False)
     z0, z1, y0, y1, half = 9.40, V1 + 0.1, 1.68, 2.05, 1.36
     k.tint(k.stone, STONE * 0.05, 0.05)
+    # Outside, the lime of the hood goes on down behind the shelf and leans on the stones.
+    k.tint(k.plaster, SMOKED * 1.1, 0.05)
     for s in (-1, 1):
-        for x, way in ((s * 0.952, -s), (s * half, s)):
-            k.stone.quad(g.at(x, y0, z0), g.at(x, y0, z1), g.at(x, y1 + 0.02, z1), g.at(x, y1 + 0.02, z0), normal=g.x * way)
+        for m, foot, low, x, way in ((k.stone, 0.952, y0, 0.952, -s), (k.plaster, 1.354, 1.66, 1.38, s)):
+            m.quad(g.at(s * foot, low, z0), g.at(s * foot, low, z1), g.at(s * x, y1 + 0.02, z1), g.at(s * x, y1 + 0.02, z0), normal=g.x * way)
     k.stone.quad(g.at(-half, y1, z0), g.at(half, y1, z0), g.at(half, y1, z1), g.at(-half, y1, z1), normal=-UP)
     k.stone.quad(g.at(-half, y0, z0 + 0.02), g.at(half, y0, z0 + 0.02), g.at(half, y1, z0 + 0.02), g.at(-half, y1, z0 + 0.02), normal=g.z)
 
@@ -683,5 +722,6 @@ def build(k, out, drop=0.0, ground=lambda u, v: 0.0):
     # After all the rest, or every stone and board before them would come out otherwise than it did.
     kitchen(k)
     joints(k, drop)
+    last_dip(k, drop)
     lane(out)
     threshold(out, drop, ground)
