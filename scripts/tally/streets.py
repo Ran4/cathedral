@@ -40,6 +40,43 @@ CUT = Street(
     shores=[("omb_f0010", "omb_f0039", (-213.5, -48.2), 8.9, 48)],
 )
 
+# The Cut on the other side of the Tallage, down to the Shambles: eleven houses, and three of them have a
+# single storey, whose gable alone goes out over the street. In the city that climbs those on the west side
+# stand in a lane of their own, two to four metres under the street and behind its rail, so that one looks into
+# their storeys. The ropewalk is behind the houses in the east.
+_LANE = [f"omb_f{n:04}" for n in range(1, 6)]
+_ROPE = [f"omb_f{n:04}" for n in range(31, 37)]
+SHAMBLES = Street(
+    "cut_to_shambles", (-213.5, 143.0), {name: 2 for name in reversed(_LANE)} | {name: 0 for name in reversed(_ROPE)},
+    bank=0.28, dice=(6760, 61000, 62000, 6790, 6820),
+    first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6,
+    rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.4 if h.id in _LANE else 1.7),
+    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.2, stretch=90.0, far=95.0, boarded=0.12, limes=(0.3, 0.25, 0.17, 0.2, 0.08),
+    high={"omb_f0035"},
+    bays={"omb_f0002", "omb_f0005", "omb_f0036"},
+    pents={"omb_f0004"},
+    arms={
+        "omb_f0005": (0.24, "bale"), "omb_f0002": (-0.24, "basket"), "omb_f0001": (0.25, "cask"),
+        "omb_f0036": (0.24, "cask"), "omb_f0034": (-0.25, "bale"), "omb_f0033": (0.25, "coils"), "omb_f0031": (0.25, "coils"),
+    },
+    signs={
+        "omb_f0002": [(0.25, 0.9, (1, 3))], "omb_f0003": [(0.2, 0.95, (2, 1))], "omb_f0035": [(-0.28, -1.0, (1, 2))],
+        "omb_f0033": [(-0.33, 0.95, (0, 2))], "omb_f0032": [(0.0, -1.1, (2, 2))],
+    },
+    # Sacks lie by these doors.
+    taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
+    shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
+    # Who lives in the lane. All of it stands by a wall, and nobody walks there.
+    stands_in=(2,), baked=False,
+    stands=[
+        ("omb_f0002", -1.33, 0.20, 0, "bench"),
+        ("omb_f0001", 4.10, 0.40, 0, "cask"), ("omb_f0001", 4.82, 0.38, 0, "cask"), ("omb_f0001", 5.46, 0.32, 0, "small tub"),
+        ("omb_f0004", -1.95, 3.50, 0, "cask"), ("omb_f0004", -1.24, 3.48, 0, "cask"), ("omb_f0004", -1.62, 2.93, 0, "small tub"),
+        ("omb_f0005", -3.40, 3.58, 180, "wood"),
+    ],
+    wash={"omb_f0004": (1, 2), "omb_f0001": (1.25, 1)},
+)
+
 # From the Cut up to the Bellstand, eight metres from wall to wall. The fronts go out a metre and a half at
 # the most, so the sky is a strip five metres broad.
 _NORTH = {f"omb_f0{n}": 2 for n in (175, 176, 179, 180, 181, 186, 187, 188, 189, 195, 196, 197)}
@@ -169,4 +206,4 @@ NEEDLE = Street(
     pents={"omb_f0137"}, taken={"omb_f0136": (-9.0, 9.0), "omb_f0137": (-9.0, 9.0)},
 )
 
-STREETS = {street.name: street for street in (CUT, BELL, HARNE, HOMES, CINDER, NEEDLE)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE)}

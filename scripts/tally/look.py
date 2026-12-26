@@ -44,6 +44,10 @@ OUT.mkdir(parents=True, exist_ok=True)
 # With `--street` only that street is drawn, and a view is a way along its road in the plan: `on-40` stands
 # forty metres from its beginning and looks on, `back-90` looks back, `up-60` looks on and up.
 STREET = streets.STREETS[OPT["street"]] if OPT["street"] else None
+# The views of the Cut beyond the bridge draw the bridge and the fronts there.
+ON_NORTH = any(name.startswith("north-") for name in NAMES)
+# The street whose fronts are drawn.
+ROW = STREET or (streets.SHAMBLES if ON_NORTH else streets.CUT)
 PLACE = STREET.middle if STREET else (-213.5, 73.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
@@ -81,6 +85,19 @@ VIEWS = {
     "cut-bale": ((-208.6, -70.6), (-23.0, 40.0), 50),
     "cut-board": ((-215.5, -26.0), (18.0, 22.0), 45),
     "cut-board-back": ((-214.5, -64.0), (156.0, 20.0), 45),
+    # And beyond the bridge, to the Shambles: along it both ways, into the lane under the street, and at
+    # both rows of houses. `north-game` is a picture that there is of the game.
+    "north-lore": ((-212.0, 178.0), (2.0, 6.0), 55),
+    "north-back": ((-214.0, 99.0), (180.0, 6.0), 55),
+    "north-game": ((-212.5, 166.0), (28.0, -12.3), 60),
+    "north-west": ((-209.0, 158.0), (52.0, 8.0), 65),
+    "north-east": ((-218.0, 158.0), (-48.0, 9.0), 65),
+    "north-lane": ((-222.6, 168.0), (4.0, 12.0), 65),
+    "north-high": ((-205.0, 134.0), (-62.0, 34.0), 65),
+    # What stands in the lane under the street, from both ends of it and over the rail.
+    "north-yard": ((-222.6, 138.2), (8.0, 6.0), 65),
+    "north-wash": ((-222.6, 162.8), (163.0, 7.0), 65),
+    "north-rail": ((-216.6, 135.5), (52.0, -14.0), 60),
 }
 
 for old in list(bpy.data.objects):
@@ -231,14 +248,16 @@ LIFTS = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/hous
 def ground(x, z):
     """World height at a point of the plan, as many at a time as wanted."""
     x, z = np.asarray(x, float), np.asarray(z, float)
+    # The flags along both sides of the Cut lie a step over its middle.
+    bank = np.where(ON_NORTH & (np.abs(x + 213.5) > 5) & (np.abs(x + 213.5) < 11.7) & (z > 105) & (z < 181), 0.25, 0.0)
     if grid is None:
-        return np.zeros(np.broadcast(x, z).shape)
+        return np.zeros(np.broadcast(x, z).shape) + bank
     h = grid["h"]
     u = np.clip((x - grid["x0"]) / grid["step"], 0, h.shape[0] - 1.001)
     v = np.clip((z - grid["z0"]) / grid["step"], 0, h.shape[1] - 1.001)
     i, j = u.astype(int), v.astype(int)
     a, b = u - i, v - j
-    return (h[i, j] * (1 - a) + h[i + 1, j] * a) * (1 - b) + (h[i, j + 1] * (1 - a) + h[i + 1, j + 1] * a) * b
+    return (h[i, j] * (1 - a) + h[i + 1, j] * a) * (1 - b) + (h[i, j + 1] * (1 - a) + h[i + 1, j + 1] * a) * b + bank
 
 
 BASE = float(ground(*PLACE))
@@ -329,7 +348,7 @@ def burn(street):
 BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
 own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
-for street in [STREET] if STREET else [streets.CUT] if ON_CUT else []:
+for street in [ROW] if STREET or ON_CUT or ON_NORTH else []:
     burn(street)
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
     (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
@@ -546,7 +565,7 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
     """A wall with a front: the strips that the storeys leave, and a red one where they hide it."""
     way = (e - a) / n
     # The storeys count along the wall as the house in the plan has it, which can be the other way.
-    turn = 1 if (STREET or streets.CUT) and FORWARD.get(name, True) else -1
+    turn = 1 if ROW and FORWARD.get(name, True) else -1
     rows = BEHIND[name]
     left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2 + 0.06, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2 - 0.06
     under = low + highest_foot(rows)
@@ -562,7 +581,7 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
 
 def house(b):
     q = np.array(b["polygon"]) - PLACE
-    if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > 55 if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else -10)).max() > (190 if ON_CUT else 170)):
+    if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > 55 if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else 60 if ON_NORTH else -10)).max() > (190 if ON_CUT else 170)):
         return
     low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
     area = sum(q[k][0] * q[(k + 1) % len(q)][1] - q[(k + 1) % len(q)][0] * q[k][1] for k in range(len(q)))
@@ -573,8 +592,8 @@ def house(b):
     under, over = kinds.get(b["material"], (b["material"], b["material"]))
     # The wall that the front hangs on, by its first corner in the plan. The storeys count from its middle.
     hidden = highest_foot(BEHIND[b["id"]]) if b["id"] in BEHIND else None
-    hung = np.array(b["polygon"][(STREET or streets.CUT).houses[b["id"]]]) - PLACE if hidden is not None else None
-    nexts = np.array(b["polygon"][((STREET or streets.CUT).houses[b["id"]] + 1) % len(b["polygon"])]) - PLACE if hidden is not None else None
+    hung = np.array(b["polygon"][ROW.houses[b["id"]]]) - PLACE if hidden is not None else None
+    nexts = np.array(b["polygon"][(ROW.houses[b["id"]] + 1) % len(b["polygon"])]) - PLACE if hidden is not None else None
     # The foot of stone of `footings.rs`.
     for y0, y1, kind in ((low - 3, low + 0.65, "fieldstone"), (low + 0.65, low + 2.9, under), (low + 2.9, top, over)):
         if y1 <= y0:
@@ -593,11 +612,11 @@ def house(b):
         r = np.arange(len(p) // 4) * 4
         i = np.concatenate([np.stack([r, r + 1, r + 2], 1), np.stack([r, r + 2, r + 3], 1)])
         mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.full((len(p), 3), k), i, city.get(kind, city["plaster"]))
-    if (ON_CUT or STREET) and len(b["polygon"]) == 4:
+    if (ON_CUT or ON_NORTH or STREET) and len(b["polygon"]) == 4:
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            if (STREET or streets.CUT).houses.get(b["id"]) == e:
+            if ROW.houses.get(b["id"]) == e:
                 continue
             way = (z - a) / np.linalg.norm(z - a)
             out = np.array((way[1], -way[0]))
@@ -621,10 +640,30 @@ def house(b):
              np.ones((6, 3)), np.array([(0, 1, 2), (3, 4, 5)]), city[over] if over in ("plaster",) else city["plaster"])
 
 
+def terrace(points):
+    """A wall of the terraces with its rail, where the city that climbs has one."""
+    points = np.array(points, float)
+    for (p, way), (q, _) in zip(*(lambda all_: (all_, all_[1:]))([on_road(s, points) for s in np.arange(0, np.linalg.norm(np.diff(points, axis=0), axis=1).sum() + 1.9, 2.0)])):
+        long = np.linalg.norm(q - p)
+        if long < 0.1 or not (-245 < p[0] < -190 and 95 < p[1] < 215):
+            continue
+        way = (q - p) / long
+        middle, out = (p + q) / 2, np.array((-way[1], way[0]))
+        low, high = sorted(float(ground(*(middle + out * e))) for e in (-1.0, 1.0))
+        turn, base = degrees(atan2(-way[1], way[0])), float(ground(*middle))
+        box((-long / 2, long / 2), (low - base - 0.3, high - base + 0.12), (-0.25, 0.25), city["fieldstone"], turn, middle, tint=(3, 3, 3))
+        for y in (0.45, 1.0):
+            box((-long / 2, long / 2), (high - base + y, high - base + y + 0.09), (-0.05, 0.05), city["timber"], turn, middle, tint=(0.35, 0.33, 0.3))
+        for u in (-long / 2, -long / 6, long / 6):
+            box((u - 0.05, u + 0.05), (high - base, high - base + 1.05), (-0.05, 0.05), city["timber"], turn, middle, tint=(0.35, 0.33, 0.3))
+
+
 for b in plan["buildings"]:
     house(b)
-for name, edge in STREET.houses.items() if STREET else ():
-    if STREET.ground[name]["door"]:
+for row in (ROOT / "crates/cathedral-sim/src/terrain/walls.tsv").read_text().splitlines()[1:] if ON_NORTH and grid is not None else ():
+    terrace([tuple(map(float, p.split(","))) for p in row.split("\t")])
+for name, edge in ROW.houses.items() if STREET or ON_NORTH else ():
+    if ROW.ground[name]["door"]:
         door(name, edge)
 
 
@@ -656,6 +695,7 @@ folk = material("folk", (0.10, 0.075, 0.055))
 walkers = [on_road(s)[0] + np.array((on_road(s)[1][1], -on_road(s)[1][0])) * e for s, e in zip(range(12, 300, 17), (1.6, -1.9, 0.4, 2.3, -0.8, -2.4, 1.1) * 3)] if STREET else ()
 for x, z in walkers if STREET else ((-213.4, 73.6), (-216.2, 69.5), (-211.0, 60.0), (-209.8, 68.0), (-215.6, 88.0), (-194.5, 78.5), (-193.7, 75.9), (-196.5, 66.0), (-214.6, 63.6),
              *(((-216.0, -140.0), (-211.5, -120.0), (-214.0, -96.0), (-205.0, -112.0), (-203.8, -84.0), (-214.5, -60.0), (-222.0, -128.0)) if ON_CUT else ()),
+             *(((-211.0, 152.0), (-215.5, 140.0), (-205.0, 128.0), (-222.8, 156.0), (-223.4, 131.0), (-209.0, 112.0), (-204.2, 163.0)) if ON_NORTH else ()),
              (-226.0, 71.0), (-227.4, 74.5), (-231.1, 59.6), (-231.1, 61.6), (-205.0, 47.0), (-217.6, 52.5), (-212.0, 101.0), (-216.4, 110.0)):
     y = float(ground(x, z)) - BASE
     for r, h, up in ((0.21, 1.38, 0.69), (0.115, 0.25, 1.52)):

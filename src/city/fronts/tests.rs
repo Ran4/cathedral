@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 6] = [
+const RULES: [Rules; 7] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -147,6 +147,23 @@ const RULES: [Rules; 6] = [
         near: 0,
         tiles: 500,
         least: 9_000,
+        most: [60_000, 5_000],
+    },
+    // Lower houses than in the rest of the Cut, and three of them have one storey.
+    Rules {
+        file: "cut_to_shambles",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [5, 6],
+        broad: 7,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 16,
+        near: 9,
+        tiles: 2_000,
+        least: 25_000,
         most: [60_000, 5_000],
     },
 ];
@@ -548,6 +565,11 @@ fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> [usi
     [behind, all]
 }
 
+/// Does the front of a house have storeys, and not only a gable?
+fn has_storeys(id: &str) -> bool {
+    of(id).iter().any(|front| !front.storeys.is_empty())
+}
+
 /// The wall and the timbers that the storeys of a front hide are not there, and all the others are.
 #[test]
 fn no_wall_is_drawn_behind_a_front() {
@@ -568,7 +590,9 @@ fn no_wall_is_drawn_behind_a_front() {
                 let plinth = Foot::new(house, lift, &ground).plinth();
                 let whole = drawn(house, plinth, &openings);
                 let left = drawn(house, plinth, &open(house, &openings));
-                assert!(whole[0] > 0, "{name}: {id} had no wall");
+                // The gable that a house of one storey carries out hides no wall.
+                let storeys = has_storeys(id);
+                assert_eq!(whole[0] > 0, storeys, "{name}: {id} had no wall");
                 assert_eq!(left[0], 0, "{name}: {id} has a wall behind its front");
                 for k in 0..2 {
                     before[k] += whole[k];
@@ -578,7 +602,8 @@ fn no_wall_is_drawn_behind_a_front() {
                 let holes = open(house, &openings);
                 let more = holes.iter().zip(&openings);
                 let more = more.map(|(open, row)| open.len() - row.len());
-                let wanted = (0..openings.len()).map(|k| usize::from(on_street(house, k)));
+                let wanted = 0..openings.len();
+                let wanted = wanted.map(|k| usize::from(storeys && on_street(house, k)));
                 assert!(more.eq(wanted), "{name}: {id}");
             }
             println!(
@@ -643,7 +668,8 @@ fn the_studs_under_a_front_stay() {
     let plan = plan::load();
     let doors = door_edges();
     let (mut found, mut gone) = (0, 0);
-    for house in plan.buildings.iter().filter(|house| fronted(&house.id)) {
+    let houses = plan.buildings.iter().filter(|house| has_storeys(&house.id));
+    for house in houses {
         let (base, eave) = building_verticals(house);
         let mut openings = plan_facade_openings(house, doors.get(&house.id).copied(), base, eave);
         wall_up(house, &mut openings, None);
@@ -1127,6 +1153,7 @@ fn a_street_can_be_left_out() {
         "east_residential_1",
         "cinder_row",
         "needle",
+        "cut_to_shambles",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1165,6 +1192,36 @@ fn what_hangs_on_a_front_begins_outside_it() {
     assert!(found > 150, "{found} storeys");
 }
 
+/// A house with one storey has only its gable over the street. What is made fast above its wall
+/// begins outside that, and its wall is whole.
+#[test]
+fn a_low_house_carries_out_its_gable_alone() {
+    let plan = plan::load();
+    let low = plan.buildings.iter().filter(|house| fronted(&house.id));
+    let low: Vec<_> = low.filter(|house| !has_storeys(&house.id)).collect();
+    let names: BTreeSet<_> = low.iter().map(|house| house.id.as_str()).collect();
+    let wanted = ["omb_f0003", "omb_f0033", "omb_f0034"];
+    assert_eq!(names, BTreeSet::from(wanted));
+    for house in low {
+        assert_eq!(house.levels, 1, "{}", house.id);
+        let (_, eave) = building_verticals(house);
+        let openings = vec![Vec::new(); house.polygon.len()];
+        assert!(open(house, &openings).iter().all(Vec::is_empty));
+        let mut fronts = of(&house.id).iter();
+        let front = fronts.find(|front| front.kind == Kind::House).unwrap();
+        assert!(!front.tents.is_empty(), "{}", house.id);
+        for &[from, to, _, _, far, ..] in &front.tents {
+            let at = |out: f32| front.place((from + to) * 0.5, out);
+            let out = far - BROW_M;
+            assert!((0.9..1.7).contains(&out), "{}: {out}", house.id);
+            assert_eq!(depth(&house.id, at(-0.8), [eave + 0.2, eave + 0.4]), out);
+            // Control: under the gable there is only the wall, and so there is on the other side.
+            assert_eq!(depth(&house.id, at(-0.8), [1.5, 2.8]), 0.0);
+            assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
+        }
+    }
+}
+
 const NETS: [(&str, &[u8]); 2] = [
     (
         include_str!("../../../assets/world/navigation.json"),
@@ -1187,6 +1244,12 @@ fn solids(street: &Street, word: &str, trial: Option<&View>) -> Vec<Solid> {
         (line.house, ring, y)
     });
     solids.collect()
+}
+
+/// Whatever people have put out on a street, also what the net does not know of yet.
+fn put_out(street: &Street, trial: Option<&View>) -> Vec<Solid> {
+    let [known, later] = ["thing", "later"].map(|word| solids(street, word, trial));
+    [known, later].concat()
 }
 
 /// How far a place is from an outline, and 0 in it.
@@ -1222,7 +1285,7 @@ fn what_stands_on_the_street_stops_a_body() {
         let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
         for (name, view) in cities() {
             let view = view.as_ref();
-            let things = solids(street, "thing", view);
+            let things = put_out(street, view);
             for front in fronts.iter().filter(|front| front.kind == Kind::Stand) {
                 if front.cities & city(front.house, view) == 0 {
                     continue;
@@ -1256,6 +1319,19 @@ fn what_stands_on_the_street_stops_a_body() {
     assert!(found > 5_000, "{found}");
 }
 
+/// What people have in the lane under the Cut is only there in the city that climbs. In the other one
+/// it would stand in the middle of the way.
+#[test]
+fn the_lane_has_its_things_where_there_is_a_lane() {
+    let street = STREETS
+        .iter()
+        .find(|street| street.file == "cut_to_shambles");
+    let count = |word| cities().map(|(_, view)| solids(street.unwrap(), word, view.as_ref()).len());
+    assert_eq!(count("later"), [0, 8]);
+    // The net does not know of them, so `build_city` must not.
+    assert_eq!(count("thing"), [0, 0]);
+}
+
 /// How broad the wall is that a front hangs on.
 fn street_wall(front: &Front) -> f32 {
     let plan = plan::load();
@@ -1273,7 +1349,7 @@ fn what_stands_on_the_street_is_in_nobodys_way() {
         let nav = NavData::from_parts(json, bits).unwrap();
         let things = STREETS
             .iter()
-            .flat_map(|street| solids(street, "thing", view.as_ref()));
+            .flat_map(|street| put_out(street, view.as_ref()));
         let rings: Vec<_> = things.map(|(_, ring, _)| ring).collect();
         assert!(rings.len() > 25, "{name}: {}", rings.len());
         let xz = |p: [f64; 2]| vec2(p[0] as f32, p[1] as f32);
@@ -1510,8 +1586,8 @@ fn there_is_room_at_the_anvil() {
     ];
     for (name, view) in cities() {
         let view = view.as_ref();
-        let anvils = STREETS.iter().flat_map(|s| solids(s, "later", view));
-        let anvils: Vec<_> = anvils.collect();
+        let row = STREETS.iter().find(|street| street.file == "cinder_row");
+        let anvils = solids(row.unwrap(), "later", view);
         assert_eq!(anvils.len(), 1, "{name}");
         let (house, ring, [low, high]) = &anvils[0];
         assert_eq!(*house, "omb_f0145", "{name}");
