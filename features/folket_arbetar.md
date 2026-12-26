@@ -15,7 +15,7 @@ hantverkare, och hantverkarens vana är tummarna vid bältet (`idle_arms.rs`). D
 | **2** | **Arbete vid bordet.** Vänster hand håller, höger drar ett snitt eller klipper, kroppen lutar sig fram | Ede Pike, Tobin Crake och Jonet Sparr med glas och bly. Sible Toll, Hamel Rud och deras två lärlingar med tyg. Aubin Quern | nästan: de sittande arbetena (`seated.rs`) har slag, verktyg och armar som når en punkt | samma sak stående, ett kort järn och en sax |
 | **3** | **Stryka och känna på tyget.** Händerna går över tyget som ligger där | Ewart och Rohese Skell vid alnen, Osanne Mott, Clemence Mere, Idonea Nett. Rohese Pell bara med höger hand | degen i `seated.rs` är samma rörelse | inget nytt föremål |
 | **4** | **Spaden.** Ewart Fitch gräver och kastar upp på högen. Noll Fitch lutar sig på sin | de två | luta sig: samma `grip()`. Gräva: inget | en spade på 1,4 m och böjda knän |
-| **5** | **Hammaren.** Några slag, en paus, titta på järnet | Sven, på eftermiddagen | stenhuggarens sittande knackning är för liten. Hammaren finns som sak | att den modellerade hammaren på städet tas bort |
+| **5** | **Hammaren.** Några slag, en paus, titta på järnet | Sven, på förmiddagen | stenhuggarens sittande knackning är för liten. Hammaren finns som sak | att den modellerade hammaren på städet tas bort |
 
 **Mest för minst arbete:** 1 och 2 ger 13 personer arbete, och båda bygger på kod som finns. 4 och 5 är en eller två personer var, men de starkaste bilderna.
 
@@ -63,7 +63,7 @@ för den stora rutan är två meter bort.
 | Idonea Nett | (129,375; 209,875) | som nu |
 | Rohese Skell, från 12 | (82,875; 234,875) | −125° i stället för −86° |
 | Rohese Pell | (80,875; 234,125) | 41° i stället för −19°, med ansiktet mot gatan |
-| Sven, 15–18 | (−95,875; 147,125) | 165°, mot städet. Vid elden 05–12 som nu |
+| Sven, 07–12 | (−95,875; 147,125) | 165°, mot städet. Vid elden 05–07 och 15–18. På eftermiddagen är Sven tillbaka först omkring 16:40, så städet hade annars stått tomt nästan hela dagen |
 
 **Figurer** (`src/smart_actors`): ett lager i `animate_body_pose` direkt efter vanorna, före bärandet och gesterna. Fyra små verktyg. Helst också en hand som sluter sig om ett skaft:
 den finns nästan i `hand.py`, och bild har bett om den för kniven (916). `bodies.bin` packas då en gång.
