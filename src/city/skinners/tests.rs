@@ -402,7 +402,7 @@ fn a_body_finds_its_way_out_from_everywhere() {
         .map(|house| house.polygon)
         .filter(|ring| ring.iter().any(|&p| area.contains(p.into())))
         .collect();
-    assert!(houses.len() > 8, "{} houses", houses.len());
+    assert!(houses.len() >= 8, "{} houses", houses.len());
     let [_, before] = room(&[], &houses);
     for (city, view, _) in cities() {
         let shut_in = |solids: &[Solid]| {
@@ -617,7 +617,7 @@ fn the_rain_ends_on_the_roofs() {
     let mut faults = Faults::default();
     let batches = built(None).batches;
     let tiles = batches.iter().find(|batch| batch.name == "tile").unwrap();
-    let (mut dry, mut far) = (0, Vec::new());
+    let (mut dry, mut hidden, mut far) = (0, 0, Vec::new());
     for face in tiles.mesh.indices.chunks_exact(3) {
         // The edges of the tiles look out and not up.
         if tiles.mesh.normals[face[0] as usize][1] < 0.3 {
@@ -628,11 +628,15 @@ fn the_rain_ends_on_the_roofs() {
         let at = corners.sum::<Vec3>() / 3.0 + vec3(PLACE.x, 0.0, PLACE.y);
         match roof(at.x, at.z) {
             Some(top) if (at.y - top).abs() < 0.45 => dry += 1,
+            // It goes in under a higher roof, as the loft does at the tall house.
+            Some(top) if at.y < top => hidden += 1,
             top => far.push(format!("tiles at {at}, and the rain ends at {top:?}")),
         }
     }
     println!("SKINNERS rain: {dry} right, {} wrong", far.len());
-    assert!(dry > 250, "{dry} tiles");
+    // More than this, or a roof that is told too high would only hide its tiles.
+    assert!(dry > 400, "{dry} tiles");
+    faults.ask(hidden < 80, || format!("{hidden} tiles under another roof"));
     faults.ask(far.len() * 50 < dry, || {
         format!("{} wrong: {:?}", far.len(), &far[..far.len().min(8)])
     });

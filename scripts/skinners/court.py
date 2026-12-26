@@ -1322,7 +1322,8 @@ def malt(k):
     k.part((x, z))
     k.heap(k.lime, Frame(x, z, 15), (1.35, 0.95), 0.40, (0.62, 0.42, 0.20), seed=19)
     k.barrel(Frame(x - 1.65, z + 0.3), 0.27, 0.34, OAK * 0.8, (0.62, 0.42, 0.20), 16)
-    k.beam(vec(x + 0.4, 0.3, z), vec(x + 1.3, 1.25, z + 0.5), 0.04, 0.04, OAK * 0.8, chip=0)
+    # The rake that it is turned with leans on the boards.
+    k.beam(vec(x + 0.9, 0.02, z + 0.95), vec(x + 1.3, 1.25, z + 1.72), 0.04, 0.04, OAK * 0.8, chip=0)
     k.solids.append(([vec(x + a, z + b) for a, b in ((-1.1, -0.7), (1.1, -0.7), (1.1, 0.7), (-1.1, 0.7))], -0.4, 0.4))
 
 

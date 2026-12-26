@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Förhandsbild klar i båda städerna på `vertical/t10-skinners`, väntar på orkestratorns ja. Ingen spelkod är skriven. ⟨par 35⟩
+Status: 2026-12-26 · Formen är godkänd (835) och spelkoden är skriven på `vertical/t10-skinners`, till bygge 48. Den är inte byggd, provkörd eller sedd i spelet. ⟨par 35⟩
 
 # M7B · Genom Malt Passage till Skinners' Court
 
@@ -47,33 +47,53 @@ Allt står i `scripts/skinners/court.py`. Husen i planen är orörda.
 | Täckta gången mellan dem | golv 4,0, nock 7,2. Fri höjd under den 3,7 m, i den klättrande staden 3,0–3,4 |
 | Trappan med lyftet | från gården upp till gången, med hinken i linan |
 | Infarten | 5,25 m bred, 10 m djup, med stenväggar, sliten puts, lykta, bänk och hudar |
-| Malt Passage | en lagd väg mellan stolpar med tvärbjälkar, fri höjd 2,6 m (3,2–3,8 i den klättrande staden, där marken ligger lägre än mälteriets golv), spannmålsbod, brädvägg mot kärrorna, säck i lyft och en eldstad där malten torkas |
+| Malt Passage | en lagd väg mellan stolpar med tvärbjälkar, fri höjd 2,6 m (3,2–3,8 i den klättrande staden, där marken ligger lägre än mälteriets golv), spannmålsbod, brädvägg mot kärrorna och säck i lyft |
+| Kölnan | X 151,2–156,4, Z 88,9–93,3. Eldhålet vetter mot Malt Passage, och en lagd väg går dit mellan räckena, tvärs över kärrornas |
+| Spännramarna | fyra, högst 2,3 m, med hela skinn: ett halvt skrapat och ett nästan vitt mot infarten, två vid gården i väster |
 
 Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 
 ## Farten
 
-* **55 237 trianglar och 107555 hörn.** De ersätter inget, för gården var tom.
-* 19 600 trianglar ritas alltid, och 13 000 av dem kastar skugga: väggar, tak, golv och grovt virke. Resten (räcken, brädor, hudar,
+* **58 985 trianglar.** De ersätter inget, för gården var tom.
+* 22 200 trianglar ritas alltid, och 12 900 av dem kastar skugga: väggar, tak, golv och grovt virke. Resten (räcken, brädor, hudar,
   säckar, korgar, järn) ritas bara inom omkring 65 m och utan skugga. Bortom 120 m tar stadens egen regel vid (`src/city/afar.rs`).
 * Inga nya texturer och inga nya materialsorter. Materialen är Bellstands sten, ek, tegel och järn, Wickmarkets puts och
   korgflätning, Tallys säckväv och Ilvanes hällar.
-* Sex lyktor utan skugga.
+* Fem ljus utan skugga: en lykta i infarten, tre i Malt Passage och elden i kölnan. Spelets tre gamla lyktor under mälteriet hänger kvar.
 
 ## Räknat mot näten
 
 `underlag/evidence/skinners/prov.py` och `rutor.py`, i båda städerna:
 
-* Ingen av de 124 kropparna är för nära en länk, kärran, någon av invånarnas platser eller nod 473. Reglerna är de som Wickmarkets
+* Ingen av de 130 kropparna är för nära en länk, kärran, någon av invånarnas platser eller nod 473. Reglerna är de som Wickmarkets
   prov har.
 * Ingen gångbar ruta stängs in.
 * **4 775 rutor, omkring 300 m², är gångbara i dagens nät men får en kropp över sig.** Ingen väg går där. De rättas i en andra
   bakning (`features/gangvagarna_bakas_om.md`).
 
-## När förhandsbilden är godkänd
+## I spelet
 
-1. `src/city/skinners.rs` med prov i `src/city/skinners/tests.rs`. I `mod.rs` bara inkopplingen.
-2. Packfilen `assets/places/skinners.bin`, med delarnas platser, checkas in först vid leveransen.
-3. Prov: vägar, kärra, platser, instängning, varje del på sin mark i båda städerna, trappan går att gå uppför, regnet under taken, och
-   trianglarna mot talen ovan. Varje prov får ett motfall som måste falla.
-4. Kameror i båda städerna, dag, kväll, natt och regn. Farten mäts vid infarten.
+* `src/city/skinners.rs` ställer upp allt. Varje del har en egen plats i `assets/places/skinners.tsv` och lyfts med den.
+* Regnet slutar vid de fyra taken (`skinners::roof`, `src/weather/cover.rs`).
+* Hällarna är Ilvanes, med samma ljus i skuggan (`ilvane::wet`). De under tak har inga pölar.
+* Hindren till den andra bakningen står i `features/gangvagarna_bakas_om.md`.
+
+## Proven
+
+`src/city/skinners/tests.rs`. Varje prov listar alla fel på en gång, i båda städerna där höjden spelar roll, och har ett motfall:
+
+| Prov | Vad det fångar |
+|---|---|
+| `the_pack_is_whole_and_every_face_looks_the_way_it_is_lit` | trasig packfil, en del utan plats, för många trianglar, för höga hus |
+| `everybody_walks_and_stands_where_they_did` | något i vägen för folk, kärran, posten, invånarna eller regnplatserna |
+| `a_body_finds_its_way_out_from_everywhere` | en ficka som man inte kommer ut ur |
+| `nothing_low_is_only_a_picture` | något man går rakt igenom |
+| `all_of_it_stands_on_the_ground_of_both_cities` | något som svävar, och hällar under gatan |
+| `one_can_go_up_the_stair_to_the_loft` | ett steg som är för högt eller en vägg i vägen |
+| `the_rain_ends_on_the_roofs` | regn genom taken eller torrt på gården |
+| `every_light_has_its_flame` | ljus utan lykta |
+
+## Kvar
+
+Packfilen checkas in vid leveransen. Därefter bygge, prov, bilder i båda städerna (dag, kväll, natt och regn) och fartmätning vid infarten.
