@@ -776,19 +776,27 @@ pub(crate) fn position_actor_name_labels(
             (&label.0, size)
         })
         .collect();
+    let picture = camera.logical_viewport_size().unwrap_or_default();
+    let picture = Rect::from_corners(Vec2::ZERO, picture);
     let signs: Vec<Option<Sign>> = nearest
         .iter()
-        .zip(&shown)
+        .zip(&mut shown)
         .map(|(&(actor_id, position, stranger, squared), shown)| {
-            let size = labelled.get(actor_id).filter(|size| size.x > 0.0)?;
             if *shown <= 0.0 {
                 return None;
             }
-            let at = camera.world_to_viewport(camera_transform, position).ok()?;
+            let Ok(at) = camera.world_to_viewport(camera_transform, position) else {
+                // Behind the player. Nor does it take one of the names that there are at most.
+                *shown = 0.0;
+                return None;
+            };
+            let size = labelled.get(actor_id).filter(|size| size.x > 0.0)?;
             let corner = at - NAME_LABEL_ANCHOR;
+            let place = Rect::from_corners(corner, corner + *size);
             let distance_m = squared.sqrt();
-            Some(Sign {
-                place: Rect::from_corners(corner, corner + *size),
+            // Beside the picture it is in nobody's way.
+            (!place.intersect(picture).is_empty()).then(|| Sign {
+                place,
                 distance_m,
                 strength: name_label_opacity(distance_m, stranger),
             })
