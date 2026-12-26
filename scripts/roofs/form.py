@@ -46,7 +46,7 @@ class Roof:
     """One roof over four corners. A place on it is `s`, in metres along the ridge from its first end, and `t` from the
     ridge (0) down to the wall (1) on the side `w` (-1 or 1)."""
 
-    def __init__(self, ring, eave):
+    def __init__(self, ring, eave, rise=None, reach=(EAVES, EAVES), verge=VERGE):
         p = [np.array(q, float) for q in ring]
         first, second = np.hypot(*(p[1] - p[0])), np.hypot(*(p[2] - p[1]))
         self.rise = min(4.2, max(1.25, min(first, second) * 0.32 + 0.65))
@@ -54,6 +54,8 @@ class Roof:
             self.a, self.b, self.eaves = (p[0] + p[1]) / 2, (p[2] + p[3]) / 2, {-1: (p[0], p[3]), 1: (p[1], p[2])}
         else:
             self.a, self.b, self.eaves = (p[1] + p[2]) / 2, (p[3] + p[0]) / 2, {-1: (p[1], p[0]), 1: (p[2], p[3])}
+        self.rise = rise or self.rise
+        self.reach, self.verge = {-1: reach[0], 1: reach[1]}, verge
         self.eave, self.long = eave, float(np.hypot(*(self.b - self.a)))
         self.along = (self.b - self.a) / self.long
         self.half = {w: float(np.hypot(*((n + f) / 2 - (self.a + self.b) / 2))) for w, (n, f) in self.eaves.items()}
@@ -142,21 +144,21 @@ class Roof:
         for e in (0, 1):
             f = self.hips[e]
             # A half hip leans at 56 degrees, so it takes this much of the ridge.
-            ends.append((f, f * self.rise / tan(radians(56)) - VERGE if f else -VERGE))
+            ends.append((f, f * self.rise / tan(radians(56)) - self.verge if f else -self.verge))
         (fa, sa), (fb, sb) = ends
         sb = self.long - sb
         first, last = (STRAIGHT if 0 in self.fronted_ends and self.sag else sa), (self.long - STRAIGHT if 1 in self.fronted_ends and self.sag else sb)
         top = [(sa, 0.0)] + [(first + (last - first) * i / parts, 0.0) for i in range(1 if first == sa else 0, parts if last == sb else parts + 1)] + [(sb, 0.0)]
         if fa:
-            top = [(-VERGE, fa)] + top
+            top = [(-self.verge, fa)] + top
         if fb:
-            top = top + [(self.long + VERGE, fb)]
+            top = top + [(self.long + self.verge, fb)]
         for w in (-1, 1):
-            low = 1 + EAVES / self.half[w]
+            low = 1 + self.reach[w] / self.half[w]
             for (s0, t0), (s1, t1) in zip(top, top[1:]):
                 self.tiles([self.at(s0, w, low), self.at(s1, w, low), self.at(s1, w, t1), self.at(s0, w, t0)])
         for e, (f, s) in enumerate(((fa, sa), (fb, sb))):
-            edge = -VERGE if e == 0 else self.long + VERGE
+            edge = -self.verge if e == 0 else self.long + self.verge
             wall = 0.0 if e == 0 else self.long
             way = np.array((self.along[0], 0, self.along[1])) * (-1 if e == 0 else 1)
             foot = [self.at(wall, w, 1.0) for w in (-1, 1)]
@@ -167,7 +169,7 @@ class Roof:
                     self.cap([q, tip], small=True)
                 self.board(sides[0] - (0, 0.07, 0), sides[1] - (0, 0.07, 0), 0.14, 0.03, way)
                 # The wall goes up under the hip, and the hip is this high there.
-                part = VERGE / abs(s - edge)
+                part = self.verge / abs(s - edge)
                 y = self.height(edge, f) + (self.ridge(s) - self.height(edge, f)) * part
                 t = 1 - y / self.ridge(wall)
                 self.wall([foot[0], foot[1], self.at(wall, 1, t), self.at(wall, -1, t)], way)
@@ -304,6 +306,98 @@ def before(house, ring, eave):
                     k.wall([p + (0, y0, 0), q + (0, y0, 0), q + (0, y1, 0), p + (0, y1, 0)], (p + q) / 2 - o, "stone")
                 for y, up in ((y0, -1), (y1, 1)):
                     k.add("stone", [q + np.array((0, y, 0)) for q in c], (0, up, 0), [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)])
+    return k
+
+
+class Pieces:
+    """What several roofs beside each other are made of."""
+
+    def __init__(self, roofs):
+        self.pieces, self.hips, self.sag = [p for k in roofs for p in k.pieces], [0.0, 0.0], max(k.sag for k in roofs)
+
+
+def rows(house, ring, eave, n):
+    """A house so wide that one roof over it lay as flat as a floor: `n` of them side by side, with a gutter between, each
+    as high as the one that was there."""
+    h = stable(house["id"])
+    p = [np.array(q, float) for q in ring]
+    if np.hypot(*(p[1] - p[0])) > np.hypot(*(p[2] - p[1])):
+        p = p[1:] + p[:1]
+    roofs = []
+    for i in range(n):
+        a, b = i / n, (i + 1) / n
+        near, far = lambda x: p[0] + (p[1] - p[0]) * x, lambda x: p[3] + (p[2] - p[3]) * x
+        k = Roof([near(a), near(b), far(b), far(a)], eave, 4.2, (EAVES if i == 0 else 0.0, EAVES if i == n - 1 else 0.0))
+        k.sag, k.lean = 0.12 + 0.14 * share(h, 60 + i), 0.7 * (share(h, 63 + i) - 0.5)
+        k.slopes(6)
+        # Hatches with a beam over the two long sides, and slats that let the draught through the lofts.
+        for w in (-1, 1):
+            outer = (w == -1 and i == 0) or (w == 1 and i == n - 1)
+            for j in range(3):
+                s = k.long * (j + 0.5 + 0.24 * (share(h, 66 + 8 * i + 3 * w + j) - 0.5)) / 3
+                if outer:
+                    k.gabled(w, s, 2.3, 0.82, 1.35, 0.9, "hatch")
+                elif (i + j + (w > 0)) % 2 == 0:
+                    k.shed(w, s, 2.6, 0.62, 0.55, 0.16, "slats")
+        for j in range(2):
+            w = 1 if share(h, 90 + 2 * i + j) < 0.5 else -1
+            k.patch(w, k.long * (0.14 + 0.72 * share(h, 96 + 2 * i + j)), 0.12 + 0.2 * share(h, 102 + 2 * i + j), 2.0 + 2.2 * share(h, 108 + 2 * i + j), 1.0 + share(h, 114 + 2 * i + j), (1.28, 0.74)[j])
+        roofs.append(k)
+    roofs[0].stack(roofs[0].long * 0.34, 2)
+    roofs[-1].stack(roofs[-1].long * 0.70, 1)
+    return Pieces(roofs)
+
+
+# The old Gaunt house, whose walls go round two corners: from where to where each of its roofs goes in the plan.
+GAUNT = (((-166.8, -121.8), (-15.9, -5.9)), ((-157.8, -121.8), (-5.9, 4.767)), ((-157.8, -121.8), (4.767, 15.433)), ((-157.8, -121.8), (15.433, 26.1)), ((-166.8, -121.8), (26.1, 32.1)))
+# How thick the head of its wall is.
+COPING = 0.42
+
+
+def sunk(house, ring, eave):
+    """The old Gaunt house had a lid. Its walls stay as high as they are, and five roofs lie side by side behind the head
+    of them, with their ridges no higher than the lid was."""
+    h = stable(house["id"])
+    top, roofs = eave + 0.08, []
+    for i, ((x0, x1), (z0, z1)) in enumerate(GAUNT):
+        a, b = x0 + COPING, x1 - COPING
+        c, d = z0 + (COPING if i == 0 else 0), z1 - (COPING if i == len(GAUNT) - 1 else 0)
+        rise = min(4.2, max(1.25, (d - c) * 0.32 + 0.65))
+        k = Roof([(a, c), (a, d), (b, d), (b, c)], top - 0.09 - rise, rise, (0.0, 0.0), 0.0)
+        k.sag, k.lean = 0.10 + 0.16 * share(h, 60 + i), 0.7 * (share(h, 66 + i) - 0.5)
+        k.slopes(6)
+        for w in (-1, 1):
+            for j in range(3):
+                s = k.long * (j + 0.5 + 0.3 * (share(h, 72 + 8 * i + 3 * w + j) - 0.5)) / 3
+                if rise > 3 and (i + 2 * j + (w > 0)) % 3 == 0:
+                    k.shed(w, s, 2.4 + 1.2 * share(h, 120 + i + j), 0.60, 0.55, 0.16, "slats" if (i + j) % 2 else "panes")
+        for j in range(2):
+            w = 1 if share(h, 90 + 2 * i + j) < 0.5 else -1
+            k.patch(w, k.long * (0.12 + 0.76 * share(h, 100 + 2 * i + j)), 0.14 + 0.2 * share(h, 110 + 2 * i + j), 1.6 + 2.0 * share(h, 130 + 2 * i + j), 0.9 + share(h, 140 + 2 * i + j), (1.28, 0.74)[j])
+        roofs.append(k)
+    # No chimney stands higher than the others of the city do over their ridges.
+    roofs[1].stack(roofs[1].long * 0.30, 3)
+    roofs[3].stack(roofs[3].long * 0.72, 2)
+    # The head of the wall, and its side towards the roofs.
+    k = roofs[0]
+    p = [np.array(q, float) for q in ring]
+    turn = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1]))
+    out = [unit(np.array((b - a)[::-1]) * (1, -1)) * (1 if turn > 0 else -1) for a, b in zip(p, p[1:] + p[:1])]
+    inner = [q - (out[i - 1] + out[i]) * COPING for i, q in enumerate(p)]
+    for i in range(len(p)):
+        a, b, c, d = p[i], p[(i + 1) % len(p)], inner[(i + 1) % len(p)], inner[i]
+        at = lambda q, y: np.array((q[0], y, q[1]))
+        k.add("wall", [at(q, top) for q in (a, b, c, d)], (0, 1, 0), [(q[0] / TILE, q[1] / TILE) for q in (a, b, c, d)])
+        k.wall([at(d, top - 4.3), at(c, top - 4.3), at(c, top), at(d, top)], -np.array((out[i][0], 0, out[i][1])), shade=0.8)
+    return Pieces(roofs)
+
+
+def lid(ring, eave):
+    """What the old Gaunt house had."""
+    k = Roof([ring[0], ring[1], ring[2], ring[4]], eave)
+    for (x0, x1), (z0, z1) in GAUNT:
+        q = [np.array((x, eave + 0.08, z)) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
+        k.add("roof", q, (0, 1, 0), [(v[0] / TILE, v[2] / TILE) for v in q])
     return k
 
 

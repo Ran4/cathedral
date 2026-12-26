@@ -82,6 +82,10 @@ def turns(ring):
 
 
 def roof(house, ring, eave, old=False):
+    if house["id"] == "named_gaunt_house":
+        return form.lid(ring, eave) if old else form.sunk(house, ring, eave)
+    if house["id"] == "named_bonded_warehouse" and not old:
+        return form.rows(house, ring, eave, 3)
     if old or not ordinary(house):
         return form.before(house, ring, eave)
     k = form.Roof(ring, eave)

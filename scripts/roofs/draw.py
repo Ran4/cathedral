@@ -41,7 +41,7 @@ class Roofed(Town):
         super().house(house)
 
     def roof(self, ring, eave, kind, wall, paint):
-        if len(ring) != 4:
+        if len(ring) != 4 and self.now["id"] != "named_gaunt_house":
             return super().roof(ring, eave, kind, wall, paint)
         old = self.old or (self.only is not None and self.now["id"] not in self.only)
         k = city.roof(self.now, ring, eave, old)
