@@ -734,7 +734,7 @@ scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", 1
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 48
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
 for name in NAMES:
-    if STREET and "=" in name:
+    if "=" in name:
         # `wall=-90.2,161.5,8,6,60`: a name, the place in the plan, yaw and pitch, and the angle.
         name, numbers = name.split("=")
         x, z, yaw, pitch, angle, *high = map(float, numbers.split(","))
