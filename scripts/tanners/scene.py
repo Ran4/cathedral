@@ -3,9 +3,11 @@ from math import atan2, degrees
 
 import numpy as np
 
-from blocks import BEND, BLOCKS, EAST, FIRST, SECOND, SOUTH, START
+from blocks import BEND, BLOCKS, EAST, FIRST, SECOND, SOUTH, START, TERRACE
 
 HOUSES = BLOCKS
+# The parapet over the yard, from where to where, how thick and how high.
+PARAPETS = [(*TERRACE, 0.5, 1.3)]
 MIDDLE = (-290.0, -212.0)
 EXTENT = (-348, -222, -338, -152)
 

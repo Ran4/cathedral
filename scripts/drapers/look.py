@@ -235,7 +235,8 @@ if not OPT["today"]:
     made = np.load(OPT["pack"])
     for n, h in HALLS.items():
         lift = (h.lift - BASE) if CLIMBS else 0.0
-        by = np.array([h.place[0] - O[0], lift, h.place[1] - O[1]])
+        stands = h.place + (0 if CLIMBS else getattr(h, "level", 0))
+        by = np.array([stands[0] - O[0], lift, stands[1] - O[1]])
         for name in {key.split("/")[1] for key in made.files if key.startswith(f"{n}/") and key.count("/") == 2}:
             a = {key: made[f"{n}/{name}/{key}"] for key in ("p", "n", "uv", "c", "i", "h")}
             p = a["p"].astype(float) + by
@@ -249,6 +250,20 @@ if not OPT["today"]:
                 BY_REACH.append((o, h.place, NEAR[name]))
             # The game throws shadows from the plain form alone.
             o.visible_shadow = name.lstrip("~") in ("core", "plaster", "rubble", "tile")
+
+
+# The low walls of the city that climbs, where the site has some.
+for n, (a, b, wide, high) in enumerate(getattr(site, "PARAPETS", ()) if CLIMBS else ()):
+    way = (b - a) / np.linalg.norm(b - a)
+    side = np.array([way[1], -way[0]]) * wide / 2
+    k = max(2, round(float(np.linalg.norm(b - a))))
+    for t0, t1 in zip(np.linspace(0, 1, k)[:-1], np.linspace(0, 1, k)[1:]):
+        ring = [a + (b - a) * t + s * side for t, s in ((t0, 1), (t1, 1), (t1, -1), (t0, -1))]
+        top = max(float(street(*(q + side * s))) for q in ring for s in (-2, 2)) + high
+        p = np.array([(q[0] - O[0], y, q[1] - O[1]) for y in (top - high - 4, top) for q in ring], float)
+        f = np.array([(0, 4, 1), (1, 4, 5), (1, 5, 2), (2, 5, 6), (2, 6, 3), (3, 6, 7), (3, 7, 0), (0, 7, 4), (4, 7, 5), (5, 7, 6)])
+        p = p[f].reshape(-1, 3)
+        mesh(f"parapet {n}", p, None, np.stack([p[:, 2] / 2, p[:, 1] / 2], 1), np.full((len(p), 3), 0.6), np.arange(len(p)).reshape(-1, 3), own["stone"])
 
 
 # What the city itself hangs on the halls: the leaves of the doors, and the map of the roads.

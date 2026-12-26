@@ -10,6 +10,8 @@ WALLING = STONE * 0.72
 OCHRED, CHALKY, SMOKED = vec(0.62, 0.53, 0.40), vec(0.72, 0.65, 0.53), vec(0.53, 0.465, 0.375)
 TILES = vec(0.96, 0.86, 0.78)
 DEEP = -1.3
+# The yard behind the houses at the bend lies so far below the lane in the city that climbs, at most.
+YARD = -4.2
 
 
 def sides(w, long, deep, out=0.0, y=0.0):
@@ -69,10 +71,12 @@ def gabled(k, w, long, deep, out, eave, rise, tile=TILES, over=0.45, verge=0.75,
     half = long / 2
     top = lambda x: max(0.0, rise * (1 - abs(x - half) / half))
     k.frame_wall(w.on(0, eave, out), long, rise, ((half, 0.8, 0.55, 1.65),) if window else (), timber, wash, top=top, stud=1.2, braces=False, sill=False)
+    with k.remote():
+        k.panel(w.on(long, eave, -deep, turn=180), long, rise, (), wash, top, step=2.4)
 
 
-def solid_house(k, w, long, deep, y=9.0, out=0.0):
-    k.solid(w, (0, long), (-deep, out), (DEEP, y))
+def solid_house(k, w, long, deep, y=9.0, out=0.0, foot=DEEP):
+    k.solid(w, (0, long), (-deep, out), (foot, y))
 
 
 def lantern(k, w, s, y, d, size=0.17, strong=0.8):
@@ -142,7 +146,7 @@ def workroom(k, b):
     k.planks(w.on(0, loft + 0.18, reach), long, 2.0, BOARD * vec(0.40, 0.40, 0.42), 0.26, battens=(0.1, 0.9))
     for x in (0.1, 2.9, 5.7, long - 0.1):
         k.batten(w.on(0, loft + 0.18, reach), (x, 0), (x, 2.0), 0.19, POST)
-    shell(k, w, long, deep, 2.0, reach, loft + 0.18, SMOKED)
+    shell(k, w, long, deep, 2.18, reach, loft, SMOKED)
     eaves(k, w, long, deep, reach, loft + 2.18, 2.9, TILES * 0.92)
     solid = lambda x, z, y: k.solid(w, x, z, y)
     solid((0, long), (-deep, -deep + 0.35), (DEEP, high))
@@ -186,6 +190,22 @@ def workroom(k, b):
         k.cask(w.on(-2.45, 0, -0.75), 0.33, 0.95)
 
 
+def sill(k, w, long):
+    """The stone under a wall of boards. It shows at the end where the lane is lower than the floor."""
+    k.panel(w, long, 0.07, (), WALLING * 0.7, m=k.rubble, z=0.01, foot=-0.9, step=2.4)
+
+
+def rim(k, w, long, deep, y, last, out, tone):
+    """What one sees between two courses of which one stands out farther: the under side of it, or the top of the other.
+    In four strips, for the middle of a whole one is hidden, and then the packer leaves it out."""
+    k.tint(k.curb, tone * 0.8, 0.05)
+    a, b = min(last, out), max(last, out)
+    way = -UP if out > last else UP
+    corner = lambda n, o: w.at(*(((-o, y, o), (long + o, y, o), (long + o, y, -deep - o), (-o, y, -deep - o))[n % 4]))  # noqa: E731
+    for n in range(4):
+        k.curb.quad(corner(n, a), corner(n + 1, a), corner(n + 1, b), corner(n, b), normal=way)
+
+
 def firebreak(k, b, top=12.4, seed=7, patch=((0.80, 0.30, 0.38, 0.12), (0.15, 0.62, 0.30, 0.07)), black=1.0):
     """A wall as thick as a room, that stopped the fire of F.157. It stands out before the houses on either side."""
     w, long, deep = b.w, b.long, b.deep
@@ -212,10 +232,13 @@ def firebreak(k, b, top=12.4, seed=7, patch=((0.80, 0.30, 0.38, 0.12), (0.15, 0.
         y += h
         n += 1
     # Its crown: three courses, each farther out than the one below, a necking, and the pots of the flues in it.
-    y = top
+    y, last = top, 0.0
     for out, high, tone in ((0.07, 0.20, 0.13), (0.16, 0.20, 0.15), (0.25, 0.24, 0.19), (0.10, 0.34, 0.14), (0.19, 0.16, 0.22)):
-        k.plain(k.curb, w, (-out, long + out), (y, y + high), (-deep - out, out), STONE * tone, skip="")
-        y += high
+        rim(k, w, long, deep, y, last, out, STONE * tone)
+        k.plain(k.curb, w, (-out, long + out), (y, y + high), (-deep - out, out), STONE * tone, skip="ud")
+        y, last = y + high, out
+    k.tint(k.curb, STONE * 0.2, 0.05)
+    k.curb.quad(w.at(-last, y, last), w.at(long + last, y, last), w.at(long + last, y, -deep - last), w.at(-last, y, -deep - last), normal=UP)
     for j in range(3):
         k.lathe(k.tile, w.on(long / 2, y, -deep * (0.18 + 0.32 * j)), [(0.21, 0.0), (0.16, 0.55), (0.20, 0.62), (0.20, 0.72), (0.13, 0.72), (0.13, 0.2)], 8)
     solid_house(k, w, long, deep, top)
@@ -228,6 +251,7 @@ def bark_store(k, b):
     low, high = 3.35, 3.0
     # The wall of the store: two wide doors and boards between.
     k.planks(w, long, low, BOARD * 0.46, 0.27, battens=(0.12, 0.62, 0.93))
+    sill(k, w, long)
     for x in (0.12, 2.7, 3.1, 6.0, 6.4, long - 0.12):
         k.beam(w.at(x, 0, 0.06), w.at(x, low, 0.06), 0.24, 0.22, POST * 0.9, up=w.z, chip=0.025, cut=1.4)
     for x in (4.5, 5.0):
@@ -237,6 +261,9 @@ def bark_store(k, b):
     jetty(k, w, long, low + 0.12, 0.0, out, POST * 0.9, props=(0.35, 2.9, 6.2, long - 0.35), reach=1.35)
     up = w.on(0, low + 0.2, out)
     k.planks(up, long, high, BOARD * 0.58, 0.24, battens=(0.08, 0.5, 0.95))
+    # What shuts the slit between the wall below and the floor above.
+    k.tint(k.core, POST * 0.5, 0.02)
+    k.core.quad(w.at(0, low - 0.05, -0.03), w.at(long, low - 0.05, -0.03), w.at(long, low + 0.35, -0.03), w.at(0, low + 0.35, -0.03), normal=w.z)
     for x in (0.1, 2.3, 4.5, 6.7, long - 0.1):
         k.batten(up, (x, 0), (x, high), 0.2, POST, z=0.0, thick=0.16)
     for a, c in ((0.2, 2.2), (6.8, long - 0.2)):
@@ -266,7 +293,7 @@ def bark_store(k, b):
         k.pile_of_hides(w.on(7.95, 0, 0.62), 1.2, 0.62, 5, BROWNS, foot=0.74, solid=False)
 
 
-def leaning_house(k, b, wash=CHALKY, storeys=(3.1, 2.75, 2.55), outs=(0.0, 1.0, 1.65), gable=True, door=True, rise=3.6, lit=0.4, fine=(), flakes=None):
+def leaning_house(k, b, wash=CHALKY, storeys=(3.1, 2.75, 2.55), outs=(0.0, 1.0, 1.65), gable=True, door=True, rise=3.6, lit=0.4, fine=(), flakes=None, foot=DEEP):
     """Stone below, and two storeys of oak and plaster that each hang out over the one beneath."""
     w, long, deep = b.w, b.long, b.deep
     y = 0.0
@@ -277,7 +304,8 @@ def leaning_house(k, b, wash=CHALKY, storeys=(3.1, 2.75, 2.55), outs=(0.0, 1.0, 
             holes += [(long - 2.4, long - 1.6, 1.2, 2.2)]
             k.panel(f, long, high, holes, flakes if flakes is not None else WALLING, m=k.plaster if flakes is not None else k.rubble, z=0.0, foot=DEEP, step=0.8)
             if door:
-                k.planks(f.on(1.0, 0, -0.18), 1.15, 2.35, BOARD * 0.42, 0.23, battens=(0.18, 0.75))
+                # The leaf goes on behind its posts, or one looks in past it from the side.
+                k.planks(f.on(0.78, 0, -0.16), 1.59, 2.52, BOARD * 0.42, 0.23, battens=(0.18, 0.75))
                 for a, c in (((0.94, 0), (0.94, 2.42)), ((2.21, 0), (2.21, 2.42))):
                     k.beam(f.at(*a, -0.02), f.at(*c, -0.02), 0.16, 0.22, POST, up=f.z, chip=0.02)
                 k.beam(f.at(0.8, 2.46, -0.02), f.at(2.35, 2.46, -0.02), 0.22, 0.2, POST, chip=0.02)
@@ -294,7 +322,7 @@ def leaning_house(k, b, wash=CHALKY, storeys=(3.1, 2.75, 2.55), outs=(0.0, 1.0, 
         gabled(k, w, long, deep, outs[-1], y, rise, wash=wash)
     else:
         eaves(k, w, long, deep, outs[-1], y, rise, wash=wash)
-    solid_house(k, w, long, deep, storeys[0])
+    solid_house(k, w, long, deep, storeys[0], foot=foot)
     k.solid(w, (0, long), (-deep, outs[-1]), (storeys[0], y))
 
 
@@ -401,6 +429,7 @@ def E1(k, b):
         k.stretcher(g.on(2.75, 0, 0.05), 1.25, 1.9, 0.42, LIMED)
         k.pile_of_hides(g.on(4.5, 0, 0.75, turn=-6), 1.3, 1.0, 13)
         k.bark_sack(g.on(5.5, 0, 0.5), 0.28, 0.72)
+        lantern(k, g, 2.65, 2.95, 0.75, strong=0.9)
 
 
 def shed(k, b):
@@ -427,22 +456,26 @@ def shed(k, b):
     k.lamp(w.on(3.55, high - 0.10, 0.42), 0.17, 7.5, 1.5)
     k.pole_of_hides(w.on(0.3, 2.75, -0.35), 2.5, 4, PALE, (0.95, 1.5), 0.42)
     k.pole_of_hides(w.on(6.1, 2.75, -0.35), 2.6, 4, BROWNS, (0.95, 1.5), 0.42)
-    with k.on(2.0, -1.2):
-        k.beam_and_hide(w.on(1.4, 0, -1.5, turn=6), RAW)
-        k.beam_and_hide(w.on(3.6, 0, -1.4, turn=-8), LIMED)
-        k.beam_and_hide(w.on(5.6, 0, -1.5, turn=4), BUFF)
-    with k.on(4.5, -0.2):
-        k.board(w.on(4.5, 0, 0.10), 2.0, 0.72, 0.86, BOARD * 0.5, solid=True)
-        k.hide(w.on(4.2, 0.885, 0.16, pitch=-88, roll=4), 1.25, 1.35, BUFF, parts=(6, 10), curl=0.012)
+    for x, z, turn, tone in ((1.4, -1.5, 6, RAW), (3.6, -1.4, -8, LIMED), (5.6, -1.5, 4, BUFF)):
+        with k.on(x, z):
+            k.beam_and_hide(w.on(x, 0, z, turn=turn), tone)
+    # Between the table and the next post one walks in.
+    with k.on(4.05, 0.1):
+        k.board(w.on(4.05, 0, 0.10), 1.7, 0.72, 0.86, BOARD * 0.5, solid=True)
+        k.hide(w.on(3.95, 0.885, 0.16, pitch=-88, roll=4), 1.2, 1.35, BUFF, parts=(6, 10), curl=0.012)
+    with k.on(1.55, -0.05):
         k.pile_of_hides(w.on(1.55, 0, -0.05), 1.15, 0.85, 12)
-    with k.on(7.4, -2.0):
+    with k.on(7.4, -0.25):
         k.tub_of_bark(w.on(7.4, 0, -0.25), 0.42, 0.6)
-        k.vat(w.on(7.7, 0, -1.7), 0.72, 0.78)
-        k.vat(w.on(7.5, 0, -3.3), 0.70, 0.74)
-        k.stretcher(w.on(1.2, 0, -deep + 0.12), 1.35, 2.0, 0.4, RAW)
-        k.stretcher(w.on(2.9, 0, -deep + 0.12), 1.3, 1.95, 0.45, LIMED)
-        k.bark_sack(w.on(4.4, 0, -3.9), 0.28, 0.76)
-        k.bark_sack(w.on(5.0, 0, -3.8), 0.27, 0.66)
+    for x, z, r, y in ((7.7, -1.7, 0.72, 0.78), (7.5, -3.3, 0.70, 0.74)):
+        with k.on(x, z):
+            k.vat(w.on(x, 0, z), r, y)
+    for x, wide, y, lean, tone in ((1.2, 1.35, 2.0, 0.4, RAW), (2.9, 1.3, 1.95, 0.45, LIMED)):
+        with k.on(x, -deep + 0.4):
+            k.stretcher(w.on(x, 0, -deep + 0.12), wide, y, lean, tone)
+    for x, z, r, y in ((4.4, -3.9, 0.28, 0.76), (5.0, -3.8, 0.27, 0.66)):
+        with k.on(x, z):
+            k.bark_sack(w.on(x, 0, z), r, y)
 
 
 def E2(k, b):
@@ -461,16 +494,17 @@ def W1(k, b):
         sub = type(b).__new__(type(b))
         sub.__dict__.update(b.__dict__)
         sub.w, sub.long = w.on(x, 0, 0), half
-        leaning_house(k, sub, wash, storeys, outs, gable=True, rise=rise, lit=0.6)
+        leaning_house(k, sub, wash, storeys, outs, gable=True, rise=rise, lit=0.6, foot=YARD)
     with k.remote():
         for name, (f, n) in sides(w, b.long, b.deep).items():
-            k.panel(f, n, 0.0, (), WALLING, m=k.rubble, z=0.0, foot=-4.2)
+            k.panel(f, n, 0.0, (), WALLING, m=k.rubble, z=0.0, foot=YARD)
 
 
 def W2(k, b):
     """The long store along the yard, and the gallery that joins it to the houses at the bend."""
     w, long, deep = b.w, b.long, b.deep
     k.planks(w.on(0, 0, 0), long, 3.2, BOARD * 0.44, 0.28, battens=(0.12, 0.6, 0.93))
+    sill(k, w, long)
     for x in np.linspace(0.12, long - 0.12, 7):
         k.beam(w.at(x, 0, 0.05), w.at(x, 3.2, 0.05), 0.24, 0.2, POST * 0.9, up=w.z, chip=0.02, cut=1.5)
     shell(k, w, long, deep, 3.4, stone=True, foot=-4.2)
@@ -479,7 +513,7 @@ def W2(k, b):
     k.frame_wall(f, long, 2.7, [(long * (j + 0.5) / 5, 0.8, 0.95, 1.9) for j in range(5)], POST, SMOKED, stud=0.9, lit=0.3, shutters=0.4)
     shell(k, w, long, deep, 2.7, 0.6, 3.4, SMOKED)
     eaves(k, w, long, deep, 0.6, 6.1, 3.6, TILES * 0.94, wash=SMOKED)
-    solid_house(k, w, long, deep, 6.0, 0.0)
+    solid_house(k, w, long, deep, 6.0, 0.0, YARD)
     over_the_gate(k, w, -9.1, 0.0)
 
 
@@ -493,6 +527,15 @@ def over_the_gate(k, w, a, c):
         k.beam(g.at(x0 - 0.2, 3.02, -0.02), g.at(x1 + 0.2, 3.02, -0.02), 0.26, 0.28, POST, chip=0.03, cut=1.6)
         for x in (x0 - 0.06, x1 + 0.06):
             k.beam(g.at(x, 0, -0.02), g.at(x, 2.9, -0.02), 0.2, 0.24, POST, up=w.z, chip=0.025, cut=1.5)
+    # The same wall and its gates from the yard, and the boards under the rooms, which lie on beams between the two houses.
+    back = g.on(long, 0, -0.55, turn=180)
+    k.panel(back, long, 3.4, (), WALLING, m=k.rubble, z=0.0, foot=-4.2)
+    for x0, x1 in ((0.75, 4.05), (5.05, 8.35)):
+        k.planks(back.on(long - x1, 0, 0.05), x1 - x0, 2.9, BOARD * 0.36, 0.33)
+    k.tint(k.core, BOARD * 0.4, 0.03)
+    k.core.quad(g.at(0, 3.5, -4.6), g.at(long, 3.5, -4.6), g.at(long, 3.5, 0), g.at(0, 3.5, 0), normal=-UP)
+    for z in (-1.4, -3.0, -4.5):
+        k.beam(g.at(-0.05, 3.42, z), g.at(long + 0.05, 3.42, z), 0.22, 0.24, POST * 0.8, chip=0, ends=False)
     y, out = 3.5, 0.6
     jetty(k, g, long, y, 0.0, out, props=np.linspace(0.35, long - 0.35, 5), reach=0.95)
     k.tint(k.core, BOARD * 0.4, 0.03)
@@ -518,7 +561,7 @@ def over_the_gate(k, w, a, c):
     with k.remote():
         k.frame_wall(g.on(long, y + 0.1, -deep, turn=180), long, 2.5, (), POST, SMOKED, stud=1.9)
     eaves(k, g, long, deep, out, top + 2.6, 3.1, TILES * 0.97, gables=(True, True))
-    k.solid(g, (0, long), (-0.3, 0.02), (-4.2, 3.4))
+    k.solid(g, (0, long), (-0.75, 0.02), (YARD, 3.4))
     k.solid(g, (0, long), (-deep, out), (3.4, top + 2.7))
 
 

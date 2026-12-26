@@ -49,6 +49,15 @@ class Tanners(Drapers):
         yield
         self.stands = old
 
+    @contextmanager
+    def on(self, s, d):
+        """Things that stand on the ground at a place: at the lowest of it, for a tub that hangs over the slope is seen, and
+        one that has sunk a little is not."""
+        old, up = self.rise, min(self.hall.rise(self.hall.at(s + a, 0, d + b)) for a in (-0.6, 0.6) for b in (-0.6, 0.6))
+        self.rise = lambda p: up
+        yield
+        self.rise = old
+
     def cored(self):
         return self.stands and super().cored()
 
@@ -114,7 +123,7 @@ class Tanners(Drapers):
         self.tint(self.tile, base, 0.04)
         self.tile.face(q, way, [(z[0], 0), (z[1], 0), (z[1], -long), (z[0], -long)], tones=[0.8, 0.8, 1.0, 1.0])
         self.tint(self.core, BOARD * boards, 0.04)
-        self.core.face([p - way * 0.09 for p in q], -way, [(z[0], 0), (z[1], 0), (z[1], -long), (z[0], -long)])
+        self.core.face([p - way * 0.01 for p in q], -way, [(z[0], 0), (z[1], 0), (z[1], -long), (z[0], -long)])
 
     def panel(self, w, long, high, holes=(), base=(1, 1, 1), top=None, m=None, z=-0.03, step=1.0, grime=1.0, foot=0.0):
         super().panel(w, long, high, () if self.afar else holes, base, top, m, z, 99 if self.afar else step, grime, foot)

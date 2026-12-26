@@ -424,6 +424,11 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
+        if let Some(y) = crate::city::tanners::roof(x, z, self.climbs) {
+            sample.impact_y = y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
         // The Hungry Ox stands askew to the cells, and the lane behind it is no wider than one.
         if let Some((y, material)) = crate::city::hungry_ox::roof(x, z) {
             sample.impact_y = street + y;

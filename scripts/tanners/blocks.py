@@ -30,6 +30,8 @@ class Block:
     def __init__(self, corner, out, long, deep, ahead=0.8):
         self.place, self.long, self.deep = np.array(corner, float), long, deep
         self.w = Frame(0, 0, degrees(atan2(out[0], out[1])))
+        # How far off it stands in the level city.
+        self.level = np.zeros(2)
         self.lift = 0.0
         if reach._grid is not None:
             x, z = self.plan(long / 2, ahead)
@@ -59,6 +61,22 @@ def east(t, off, long, deep):
     return Block(BEND + SECOND * (t + long) + EAST * off, -EAST, long, deep)
 
 
+# The wall that holds the street over the yard in the city that climbs, as in `crates/cathedral-sim/src/terrain/walls.tsv`. It
+# is half a metre thick, and its parapet stands 1.3 m over the street. The houses at the bend stand on it with their ground
+# floors.
+TERRACE = np.array([-303.0, -197.0]), np.array([-304.0, -259.0])
+
+
+def west(z, long, deep, before=0.5):
+    """A front along the wall, so far before the middle of it that a door leaf hides its stones."""
+    way = (TERRACE[1] - TERRACE[0]) / np.linalg.norm(TERRACE[1] - TERRACE[0])
+    out = np.array([-way[1], way[0]])
+    house = Block(TERRACE[0] + way * (TERRACE[0][1] - z) + out * before, out, long, deep, 2.4)
+    # There is no wall in the level city, and people walk where it would be.
+    house.level = -out * 1.15
+    return house
+
+
 BLOCKS = dict(
     # The open workroom, the wall that burned, the bark store with its hoist, and two houses that lean over the lane.
     S1=south(19.5, 4.6, 8.6, 4.4),
@@ -73,6 +91,6 @@ BLOCKS = dict(
     E1=east(2.6, 3.2, 8.0, 6.0),
     E2=east(10.8, 5.7, 9.4, 4.4),
     E3=east(20.2, 3.1, 4.2, 7.0),
-    W1=Block((-303.95, -203.2), (1, 0), 14.0, 7.4, 2.4),
-    W2=Block((-303.95, -226.2), (1, 0), 13.0, 6.4, 2.4),
+    W1=west(-203.2, 14.0, 8.3),
+    W2=west(-226.2, 13.0, 7.3),
 )

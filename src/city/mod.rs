@@ -66,6 +66,7 @@ pub(crate) mod swallows;
 pub(crate) mod tallage;
 pub(crate) mod tally;
 mod tangents;
+pub(crate) mod tanners;
 mod terrace_wall;
 mod terrain_mesh;
 pub(crate) mod terrain_trial;
@@ -154,6 +155,7 @@ impl Plugin for CityPlugin {
                     ilvane::stand,
                     ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
                     alder::stand,
+                    tanners::stand,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -578,6 +580,7 @@ fn build_city(
     let bridge = tally::Stuff::new(&asset_server, &mut materials);
     let bells = bell_square::Stuff::new(&asset_server, &mut materials, &masonry);
     let chandlery = wickmarket::Stuff::new(&asset_server, &mut materials);
+    let cloths = drapers::Stuff::new(&asset_server, &mut materials);
     let reactive = reactive_materials(
         &city_materials,
         &masonry,
@@ -737,14 +740,8 @@ fn build_city(
         &mut collision_world,
         trial,
     );
-    drapers::spawn(
-        &mut commands,
-        &mut meshes,
-        &asset_server,
-        &mut materials,
-        &chandlery,
-        trial,
-    );
+    drapers::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
+    tanners::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
     hungry_ox::furnish(
         &mut commands,
         &mut meshes,
@@ -1602,6 +1599,7 @@ fn build_buildings(
         tally::wall_up(building, &mut openings);
         fronts::wall_up(building, &mut openings, trial);
         alder::wall_up(building, &mut openings);
+        tanners::wall_up(building, &mut openings);
         // The Ilvane is mortared shut, and `ilvane` carves its walls and roofs. The Eel Bridge
         // is `alder`'s own.
         let is_eel = building.id == alder::BRIDGE;
