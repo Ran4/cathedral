@@ -61,8 +61,8 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 * `CATHEDRAL_NO_SKINNERS=1` ritar inte platsen eller dess ljus, för att mäta med och utan. Kropparna och regnskydden står kvar.
 * Inga nya texturer och inga nya materialsorter. Materialen är Bellstands sten, ek, tegel och järn, Wickmarkets puts och
   korgflätning, Tallys säckväv och Ilvanes hällar.
-* Fem ljus utan skugga: en lykta i infarten och tre i Malt Passage (700 000 lumen var, lite under The Needles lykta) och elden i kölnan
-  (1 500 000). Med 20 000, som mälteriets tre gamla lyktor har, syns inget sken i spelet. Talen står sist i `skinners.tsv` och går att ändra
+* Sju ljus utan skugga: en lykta i infarten och tre i Malt Passage (700 000 lumen var, lite under The Needles lykta), två på långa krokar över
+  vägen till kölnan (950 000) och elden i kölnan (1 500 000). Med 20 000, som mälteriets tre gamla lyktor har, syns inget sken i spelet. Talen står sist i `skinners.tsv` och går att ändra
   utan ny packning.
 
 ## Räknat mot näten
