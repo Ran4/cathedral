@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Edges<'a> = BTreeMap<u32, Boundary<'a>>;
 
+/// Far more than the rounding of a distance in a city. What misses by more than this needs no
+/// closer look, and nothing comes out otherwise than if it had one.
+pub(super) const SPARE: f64 = 1e-6;
+
 #[derive(Clone, Copy)]
 pub(super) struct Bounds {
     pub min: Xz,
@@ -28,12 +32,17 @@ impl Bounds {
     pub fn meets(&self, other: &Self, margin: f64) -> bool {
         (0..2).all(|k| self.min[k] - margin <= other.max[k] && self.max[k] + margin >= other.min[k])
     }
+    /// Is this point farther out than `margin`, along X or along Z?
+    pub fn misses(&self, p: Xz, margin: f64) -> bool {
+        (0..2).any(|k| p[k] < self.min[k] - margin || p[k] > self.max[k] + margin)
+    }
 }
 
 pub(super) struct Plan<'a> {
     pub patch: Patch<'a>,
     pub rings: Vec<Vec<Xz>>,
-    pub pads: Vec<Pad<'a>>,
+    /// Each with the bounds of its outline.
+    pub pads: Vec<(Bounds, Pad<'a>)>,
     /// The walls that a blend here could meet.
     pub walls: Vec<[Xz; 4]>,
     pub bounds: Bounds,
@@ -63,6 +72,16 @@ impl Plan<'_> {
             && !self.rings[1..].iter().any(|ring| contains(q, ring))
     }
 
+    /// The pads that can have a say in the height at a point. A patch in a city has some dozen
+    /// pads, and most of its corners have none so near.
+    fn pads_near(&self, p: Xz) -> impl Iterator<Item = &Pad<'_>> {
+        let near = self.pads.iter().filter(move |(bounds, pad)| {
+            // On its very edge a pad counts without any blend.
+            !bounds.misses(p, pad.blend_m.max(fill::NEAR) + SPARE)
+        });
+        near.map(|(_, pad)| pad)
+    }
+
     /// The caller reuses the terrain sample at `p` for all incident patches.
     /// Only a gentle blend asks for more, at the edges of the pads.
     pub fn height(
@@ -77,7 +96,7 @@ impl Plan<'_> {
         }
         let mut weight = 0.0_f64;
         let mut sum = 0.0;
-        for pad in &self.pads {
+        for pad in self.pads_near(p) {
             let distance = sides(pad.xz)
                 .map(|(a, b)| project(p, a, b).1)
                 .fold(f64::INFINITY, f64::min);
@@ -106,7 +125,7 @@ impl Plan<'_> {
     ) -> Result<f64> {
         let mut weight = 0.0_f64;
         let mut sum = 0.0;
-        for pad in &self.pads {
+        for pad in self.pads_near(p) {
             let mut distance = f64::INFINITY;
             let mut edge = p;
             for (a, b) in sides(pad.xz) {
@@ -260,14 +279,20 @@ fn check_pair(a: &Plan<'_>, b: &Plan<'_>, edges: &Edges<'_>) -> Result<()> {
     if a.patch.support != b.patch.support || !a.bounds.meets(&b.bounds, 0.0) {
         return Ok(());
     }
+    let line = |r: EdgeRef| {
+        let xz = edges[&r.id].xz;
+        (r.id, xz, Bounds::of(xz))
+    };
+    let others: Vec<_> = b.references().map(line).collect();
     for ea in a.references() {
-        for eb in b.references() {
-            if ea.id == eb.id {
+        let (_, own, around) = line(ea);
+        for (id, other, bounds) in &others {
+            if ea.id == *id || !around.meets(bounds, SPARE) {
                 continue;
             }
-            for x in edges[&ea.id].xz.windows(2) {
+            for x in own.windows(2) {
                 let (u, v) = (x[0], x[1]);
-                for y in edges[&eb.id].xz.windows(2) {
+                for y in other.windows(2) {
                     let (p, q) = (y[0], y[1]);
                     if proper_cross(u, v, p, q) {
                         return Err(a.error(ErrorKind::Overlap).on(ea.id).at(u));
@@ -383,11 +408,13 @@ pub(super) fn build(
     patches.sort_by_key(|p| p.id);
     let mut pads = input.pads.to_vec();
     pads.sort_by_key(|p| p.id);
-    for (i, pad) in pads.iter().enumerate() {
+    let bounded = pads.into_iter().map(|pad| (Bounds::of(pad.xz), pad));
+    let pads: Vec<_> = bounded.collect();
+    for (i, (bounds, pad)) in pads.iter().enumerate() {
         let mut err = SurfaceError::new(ErrorKind::InvalidPad);
         err.support = Some(pad.support);
         err.pad = Some(pad.id);
-        if i > 0 && pads[i - 1].id == pad.id {
+        if i > 0 && pads[i - 1].1.id == pad.id {
             return Err(SurfaceError {
                 kind: ErrorKind::DuplicateId,
                 ..err
@@ -404,10 +431,10 @@ pub(super) fn build(
         {
             return Err(err);
         }
-        for prev in &pads[..i] {
+        for (around, prev) in &pads[..i] {
             if prev.support == pad.support
                 && prev.world_y != pad.world_y
-                && Bounds::of(pad.xz).meets(&Bounds::of(prev.xz), 0.0)
+                && bounds.meets(around, 0.0)
                 && (rings_touch(pad.xz, prev.xz)
                     || contains(pad.xz[0], prev.xz)
                     || contains(prev.xz[0], pad.xz))
@@ -443,10 +470,10 @@ pub(super) fn build(
             bounds,
             gentle,
         };
-        for &pad in &pads {
-            if pad.support == patch.support && bounds.meets(&Bounds::of(pad.xz), pad.blend_m) {
-                plan.pads.push(pad);
-                if bounds.meets(&Bounds::of(pad.xz), 0.0)
+        for &(around, pad) in &pads {
+            if pad.support == patch.support && bounds.meets(&around, pad.blend_m) {
+                plan.pads.push((around, pad));
+                if bounds.meets(&around, 0.0)
                     && (pad.xz.iter().any(|&p| plan.interior(p))
                         || contains(plan.rings[0][0], pad.xz)
                         || plan.rings.iter().any(|r| rings_touch(pad.xz, r)))
@@ -457,7 +484,7 @@ pub(super) fn build(
         }
         let near = |wall: &&[Xz; 4]| {
             let (wall, mut pads) = (Bounds::of(*wall), plan.pads.iter());
-            pads.any(|pad| Bounds::of(pad.xz).meets(&wall, pad.blend_m))
+            pads.any(|(around, pad)| around.meets(&wall, pad.blend_m))
         };
         plan.walls = walls.iter().filter(near).copied().collect();
         let mut seen = BTreeSet::new();
@@ -484,7 +511,7 @@ pub(super) fn build(
         before.try_for_each(|other| check_pair(&plans[i], other, &edges))
     });
     pairs.into_iter().collect::<Result<()>>()?;
-    for pad in &pads {
+    for (_, pad) in &pads {
         if !used_pads.contains(&pad.id) {
             let mut err = SurfaceError::new(ErrorKind::InvalidPad).at(pad.xz[0]);
             err.pad = Some(pad.id);
