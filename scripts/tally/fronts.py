@@ -116,6 +116,8 @@ class Street:
         # Hides dry in the upper storey of these, behind boards that turn, and eels hang in the smoke in the
         # loft of these: which half of the house. And these have the poles of the boatmen on their front.
         self.tanned, self.smoked, self.poled = {}, {}, set()
+        # The number that a house has for its dice, where that is not its place in the row.
+        self.numbers = {}
         # What stands and hangs before houses that have no front (`approach.PIECES`): the city keeps their walls as
         # they are. And closed bays that are broader and deeper than others.
         self.own, self.oriels = {}, {}
@@ -1406,7 +1408,8 @@ def looks(h, openings):
 def cast_all(street, every):
     """The dice for each ground floor. No house has the same of a stall, a gate and a bay
     as the one beside it, but for two that have none of them. They stand in a row, one side after the other."""
-    cast = lambda n, again: np.random.default_rng(street.dice[0] + n + 10007 * again)
+    number = [street.numbers.get(h.id, n) for n, h in enumerate(every)]
+    cast = lambda n, again: np.random.default_rng(street.dice[0] + number[n] + 10007 * again)
     if not street.lean:
         return [cast(n, 0) for n in range(len(every))]
     ways = []
@@ -1441,8 +1444,8 @@ def build(street):
     every = houses(street)
     casts = cast_all(street, every)
     fronts, grounds, walls, plasters = street.dice[1:]
-    for n, h in enumerate(every):
-        r = casts[n]
+    for place, h in enumerate(every):
+        n, r = street.numbers.get(h.id, place), casts[place]
         if h.id in street.own:
             # What its people have before the house and nothing else: the city builds the house as ever.
             own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES, approach.AFAR))

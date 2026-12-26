@@ -567,9 +567,9 @@ def packs_afar(k, h, city):
     f = s.frame(-0.4, h.land(-0.4, 3.7, city), 3.7)
     k.plain(k.oak, f, (-1.6, 1.6), (0.0, 0.23), (-0.8, 0.8), OLD * 0.5, skip="d", spread=0)
     for x, y in (((-1.45, 0.85), (0.23, 0.92)), ((-0.95, 0.15), (0.92, 1.58))):
-        k.plain(k.dark, f, x, y, (-0.7, 0.75) if y[0] < 0.5 else (-0.5, 0.25), FLEECE * 0.85 / far.DARK, skip="d", spread=0)
+        k.plain(k.dark, f, x, y, (-0.7, 0.75) if y[0] < 0.5 else (-0.5, 0.25), far.plain("sack", FLEECE * 0.9), skip="d", spread=0)
     f = s.frame(-3.4, h.land(-3.4, 3.35, city), 3.35)
-    k.plain(k.dark, f, (-0.95, 0.95), (0.65, 1.68), (-0.30, 0.30), STRAW * 0.8 / far.DARK, spread=0)
+    k.plain(k.dark, f, (-0.95, 0.95), (0.65, 1.68), (-0.30, 0.30), far.plain("sack", STRAW * 0.9), spread=0)
     for x in (-0.9, 0.9):
         k.plain(k.oak, f, (x - 0.05, x + 0.05), (0.0, 1.42), (-0.36, 0.36), OLD * 0.5, skip="ud", spread=0)
 

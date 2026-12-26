@@ -378,7 +378,7 @@ WOOL = Street(
     last=(1.0, 1.25), first=(0.8, 1.05), step=(0.32, 0.48), most=1.75, brow=(0.22, 0.34), brow_most=2.0, halves=(0.3, 0.45),
     arm=4.0, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.35), sail=(0.95, 1.25), board=(0.95, 1.1),
     carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=95.0, boarded=0.08, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.25,
-    bays={"omb_f0057"}, oriels={"omb_f0057": (2.05, 1.0)},
+    bays={"omb_f0057"}, oriels={"omb_f0057": (2.05, 1.0)}, numbers={"omb_f0057": 4, "omb_f0058": 5},
     arms={"omb_i0245": (0.0, "bale"), "omb_f0058": (0.0, "cask")},
     # Firewood lies by the door of the miller.
     taken={"omb_f0336": (1.5, 3.0)},

@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Vägen in från Wool Gate är formad och ritad i förhandsbild, inte byggd.** Väntar på orkestratorns ja. Gren: `vertical/t10-west-approach`, ovanpå develop (48). Ingen spelkod är skriven.
+Status: 2026-12-26 · **Vägen in från Wool Gate är skriven i spelkod och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (951). Gren: `vertical/t10-maren-50`, ovanpå bygge 50.
 Utkastet från 2026-12-19 ligger på `vertical/m10b-handelsgard` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10B · Handelsgårdarna innanför Wool Gate
@@ -38,12 +38,19 @@ seldon, mäklare och matstånd trängs vid första kröken.
 
 ## Så är det gjort
 
-* Gatornas verktyg (`scripts/tally`, M5A) med en ny rad, `WOOL`, i `streets.py`. Husens egna stycken ligger i `scripts/tally/approach.py`.
-* **Inga nya materialsorter, inga högre hus, inga nya personer.** Spak: `CATHEDRAL_NO_FRONTS=west_approach`.
-* **Trianglar:** 26 406 nära i vardera staden, och 432 på håll. Gränsen är 60 000. På håll finns en enkel form bara för de vanliga fronterna. Loftgången, Edes
-  tak, vingen och ullen behöver en före spelkoden.
-* **Fyra lyktor,** en rad var i Tallys `scripts/tally/lanterns.py` (938). De tänds i skymningen och släcks klockan 21 med gatornas. Bild föreslår att krogar
-  lyser hela natten (940), och i så fall gäller det värdshusets.
+Två filer, för två av husen har ingen front utan bara det som deras folk har framför dem:
+
+| Fil i `assets/places` | Vad | Trianglar nära, i vardera staden | På håll, från 95 m |
+|---|---|---:|---:|
+| `west_approach` | fyra vanliga fronter: `omb_i0245`, `omb_f0336`, `omb_f0057` och `omb_f0058` | 9 260 | 439 |
+| `wool_yards` | loftgången, Edes tak och ställ, vingen och stenarna, ullen och höet | 15 780 | 320 |
+
+* **Fronterna** är gatornas verktyg (`scripts/tally`, M5A) med raden `WOOL` i `streets.py`. Osannes burspråk har fått en egen gavel (`oriels`).
+* **Gårdarna** är raden `YARDS` och formen i `scripts/tally/approach.py`. I spelet är de `YARDS` i `src/city/fronts.rs`. **Staden bygger husen som förut,** med egna fönster
+  och egen färg, så värdshuset är grönt. Regnet slutar på loftgången och på Edes tak.
+* **Fyra lyktor** i Tallys lista (`scripts/tally/lanterns.py`), tända i skymningen och släckta klockan 21. De hänger i krokar under loftgången, taket, nocken och
+  en arm, så listan har fått ordet `hook` bredvid `arm` och `stall`. Minst 2,67 m fritt i båda städerna.
+* **Inga nya materialsorter, inga högre hus, inga nya personer.** Spakar: `CATHEDRAL_NO_FRONTS=west_approach,wool_yards` och `CATHEDRAL_NO_LANTERNS` med samma namn.
 
 ## Vad som är fryst, och vad som är nytt på marken
 
@@ -54,17 +61,18 @@ seldon, mäklare och matstånd trängs vid första kröken.
 | Sak | Fritt till närmaste väg eller ståplats, minst i båda städerna |
 |---|---:|
 | Kvarnvingen | 1,40 m |
-| Kvarnstenarna | 1,88 m |
+| Kvarnstenarna | 1,71 m |
 | Ullbryggan | 1,20 m |
-| Höhäcken | 1,28 m |
+| Höhäcken | 1,14 m |
 | Stolpen med ringar | 2,11 m |
-| Loftgångens fyra stolpar | 0,36 till 0,74 m |
-| Edes tre ställ och karet | 0,08 m (platta staden) |
+| Loftgångens fyra stolpar | 0,35 till 0,71 m |
+| Edes tre ställ och karet | 0,27 m (platta staden), 0,91 m (klättrande) |
+
+Räknat på näten i bygge 50. Allt lågt som syns stoppar en kropp, i båda städerna.
 
 ## Vad som skulle fälla det
 
 * Något fast under 2,5 m som stänger en gånglinje, vagnvägen eller en plats där någon står.
-* Edes ställ, om någon ska kunna mötas utanför dem i den platta staden. Då blir de grundare.
 * Mer än 0,2 ms per bildruta från porten.
 * En gård som är svart på kvällen: varorna ska gå att läsa, som bild kräver i 930.
 
