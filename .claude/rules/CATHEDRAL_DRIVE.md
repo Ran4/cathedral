@@ -103,7 +103,7 @@ Actions (each fires ~0.5 s after the previous):
   `[start]` line in `logs.jsonl` has every step of the start in ms from the first line of
   the game, and the `[opening]` lines, which count from the first frame after the city is
   built, say in which frame it could first be drawn and how
-  long it was up.
+  long it was up. `scripts/perf_start.py SESSION` tells how long the whole wait was.
 - `seed-fact <fact_id> [-> <ward>]` — tell the player an authored `facts.json`
   row so its receipt can be read without waiting for the city's next event.
   Without a ward it comes at one remove from a nearby mouth when one is

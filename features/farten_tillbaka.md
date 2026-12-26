@@ -101,6 +101,9 @@ Siffrorna: `underlag/evidence/integr/plan/natt-2026-12-25/*.tsv`, sammanfattade 
 grafikkortets tid i passen, skuggkartornas tid för sig och hörnen i båda. Förut hade loggen kortets tid bara för den sista
 platsen, och skuggorna mättes inte alls.
 
+`python3 scripts/perf_start.py MAPP` läser starten på samma sätt, kallt och varmt var för sig. **Talet som följs är `wait`: hela väntan från
+processens start tills staden syns.** `opening` är bara slutet av den. `--steps` skriver när varje steg blev klart. 47 kallt: 11,8 s.
+
 **En stöt på några sekunder stryks av sig själv.** Då blir allt i bildrutan lika mycket långsammare, omkring en tredjedel, fast
 spelet inte gör mer. Troligen slåss trådarna om processorns sex stora kärnor. På en liten kärna tar arbete i minnet 1,5 gånger så lång tid, och två
 trådar som delar en stor får knappt mer än halva var. Spelet mäter därför båda på huvudtråden. Sådana fönster räknas inte, och
