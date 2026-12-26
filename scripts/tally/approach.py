@@ -49,10 +49,11 @@ def drape(k, side, u, y, wide, down, dye, r):
         long = down * (1.0 if way > 0 else 0.7)
         for i in range(m):
             q = [(i, 0.0), (i + 1, 0.0), (i + 1, 1.0), (i, 1.0)]
-            for face in (1, -1):
+            # In triangles, for both sides of the cloth have to bend along the same line.
+            for face, part in ((face, part) for face in (1, -1) for part in (q[:3], [q[0], *q[2:]])):
                 k.cloth.brush, k.cloth.shift = dye / CANVAS, np.zeros(2)
-                k.cloth.face([side.at(u + wide * a / m, y - long * t * (1 + 0.03 * sin(a + phase)), way * (0.075 + wave(a, t)) + 0.003 * face * way) for a, t in q],
-                             side.out * way * face, [(wide * a / m, -long * t) for a, t in q], tones=[(1.0 if way > 0 else 0.6) * (0.92 + 0.12 * sin(2.1 * a + phase)) for a, t in q])
+                k.cloth.face([side.at(u + wide * a / m, y - long * t * (1 + 0.03 * sin(a + phase)), way * (0.075 + wave(a, t)) + 0.003 * face * way) for a, t in part],
+                             side.out * way * face, [(wide * a / m, -long * t) for a, t in part], tones=[(1.0 if way > 0 else 0.6) * (0.92 + 0.12 * sin(2.1 * a + phase)) for a, t in part])
     k.cloth.quad(side.at(u, y + 0.004, -0.078), side.at(u + wide, y + 0.004, -0.078), side.at(u + wide, y + 0.004, 0.078), side.at(u, y + 0.004, 0.078), normal=UP)
 
 
