@@ -329,13 +329,19 @@ fn spare_the_lamps(
             drawn.entities.clear();
         }
     };
+    // Far from the cathedral its lamps cast no shadows.
     for (light, sides, mut drawn) in &mut points {
+        if !light.shadow_maps_enabled {
+            continue;
+        }
         for (side, drawn) in sides.iter().zip(drawn.iter_mut()) {
             spare(side, light.range, drawn);
         }
     }
     for (light, side, mut drawn) in &mut spots {
-        spare(side, light.range, &mut drawn);
+        if light.shadow_maps_enabled {
+            spare(side, light.range, &mut drawn);
+        }
     }
 }
 

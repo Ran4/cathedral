@@ -229,6 +229,9 @@ fn missed(place: Place, look: (Vec3, f32, f32), sun: Vec3, drawn: Drawn) -> [usi
     let (mut app, [view, light]) = under_the_sun(place, look, sun, drawn);
     app.update();
     let world = app.world();
+    // Or else nothing would be tried here.
+    let within = world.resource::<InSight>().0.is_some();
+    assert!(within, "{place:?} {look:?} is not within");
     let pose = world.get::<GlobalTransform>(view).unwrap();
     let whole = &world.get::<Cascades>(light).unwrap().cascades[&view];
     let spared = &world.get::<CascadesFrusta>(light).unwrap().frusta[&view];
