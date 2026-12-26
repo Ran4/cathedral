@@ -164,6 +164,8 @@ fn apply_pbr_lighting(i: PbrInput) -> vec4<f32> {
     let mirror = reflect(-i.V, i.N);
     out += (f0 * ab.x + ab.y * clamp(50.0 * f0.y, 0.0, 1.0)) 
         * (i.specular_occlusion * skylight(mix(mirror, i.N, rough)) + i.diffuse_occlusion * view.shade.rgb);
+    // Bevy counts 0.45 of the light of the shade for a rough surface, and that is in `view.shade` here.
+    out += i.material.emissive.rgb * view.shade.g / (0.45 * lights.ambient_color.g);
     return vec4(out, 1.0);
 }
 const PI = 3.14159265;
