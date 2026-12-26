@@ -217,7 +217,7 @@ CROOK = Street(
     carts=(1.3, 2.3), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=100.0, far=92.0, boarded=0.10, limes=(0.24, 0.30, 0.16, 0.20, 0.10), homes=0.6, few=0.5,
     # The noon sun has to come in under the last of them.
     high={"omb_f0149", "omb_f0159", "omb_f0160", "omb_f0164"},
-    bays={"omb_f0151", "omb_f0156", "omb_f0157", "omb_f0163"},
+    bays={"omb_f0151", "omb_f0156", "omb_f0163"},
     pents={"omb_f0154", "omb_f0158"},
     # A builder, a mender of bridges, a smith and a mason live here.
     arms={"omb_f0149": (0.0, "planks"), "omb_f0157": (0.0, "stone"), "omb_f0153": (0.0, "bale"), "omb_f0160": (0.25, "cask"), "omb_f0164": (-0.25, "basket")},
