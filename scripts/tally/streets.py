@@ -364,7 +364,7 @@ YARD = Street(
     width=6.0, dice=(11760, 111000, 112000, 11790, 11820),
     last=(0.75, 0.95), first=(0.65, 0.85), step=(0.24, 0.36), most=1.15, brow=(0.16, 0.26), brow_most=1.4, halves=(0.16, 0.28), loft=(0.7, 0.9),
     arm=2.8, rise=lambda h: (1.3, 1.5) if h.levels == 1 else (0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
-    carts=(1.0, 1.8), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.22, limes=(0.24, 0.24, 0.24, 0.10, 0.18), homes=0.3,
+    carts=(1.0, 1.8), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.22, limes=(0.24, 0.24, 0.24, 0.10, 0.18), homes=0.3, gloom=0.6,
     airy={"omb_f0361": (1, "goods")},
     # The line that goes over to the warehouse.
     kept={"omb_f0362": [(0.85, 1.09, 3.9, 4.9)]},
@@ -387,7 +387,7 @@ CARTWAY = Street(
     width=12.0, dice=(10760, 101000, 102000, 10790, 10820),
     last=(0.95, 1.2), first=(0.75, 1.0), step=(0.32, 0.48), most=1.7, brow=(0.22, 0.34), brow_most=2.0, halves=(0.24, 0.40),
     arm=3.9, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.4), sail=(0.95, 1.2), board=(1.0, 1.15),
-    carts=(3.2, 4.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=92.0, boarded=0.14, limes=(0.28, 0.24, 0.20, 0.14, 0.14), homes=0.3,
+    carts=(3.2, 4.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=92.0, boarded=0.14, limes=(0.28, 0.24, 0.20, 0.14, 0.14), homes=0.3, gloom=0.6,
     airy={"omb_f0085": (1, "beds")}, hanked={"omb_f0087"},
     bays={"omb_f0082", "omb_f0089"}, pents={"omb_f0092"},
     shops={"omb_f0090", "omb_f0088", "omb_f0092"},
