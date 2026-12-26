@@ -408,6 +408,11 @@ for name, a in within.items():
         continue
     size = count[name]
     light = np.concatenate([warm[at:at + size], day[at:at + size], shine[at:at + size]], 1).astype(float)
+    if name == "cloth":
+        # Where its pieces meet, a cloth has one light. Those that are folded sharply keep their own.
+        _, same = np.unique(np.concatenate([a["p"].round(3), a["n"].round(1)], 1), axis=0, return_inverse=True)
+        same = same.ravel()
+        light = np.stack([np.bincount(same, v) / np.bincount(same) for v in light.T], 1)[same]
     if cuts[name] is not None:
         light = calm(a, spread(a, covered(q[at:at + size], n[at:at + size]), light))
     at += size

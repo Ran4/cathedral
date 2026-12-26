@@ -129,9 +129,9 @@ def shell(k):
     wall(k, side, deep, holes_side, (0.1, 1.2, 2.5, 5.55, 7.6, deep - 0.1), boards=((0.0, 2.6), (4.95, deep)))
     frame(k, side, holes_side[0], 0.24)
     # From the post of the door to the second joist.
-    k.knee(side.at(4.82, 1.95, 0.06), side.at(4.82, CEIL - 0.16, 1.20), TIMBER * 0.8, 0.18, 0.2, bow=0.14, parts=4)
+    k.knee(side.at(4.82, 1.95, 0.06), side.at(4.82, CEIL - 0.13, 1.15), TIMBER * 0.8, 0.18, 0.2, bow=0.14, parts=4)
     bays = [flip(b) for b in BAYS]
-    wall(k, back, wide, [*bays, (U1 - HEARTH - 0.95, U1 - HEARTH + 0.95, 0.0, 1.75)], (8.15, 9.3, wide - 0.1), base=LIME * 0.9)
+    wall(k, back, wide, [*bays, (U1 - HEARTH - 0.95, U1 - HEARTH + 0.95, 0.0, 2.02)], (8.15, 9.3, wide - 0.1), base=LIME * 0.9)
     for a, b in ((11.2, 15.05), (17.7, U1)):
         k.beam(f.at(a, 2.56, V1 + 0.205), f.at(b, 2.56, V1 + 0.205), 0.44, 0.28, TIMBER * 0.85, chip=0.03, cut=1.0)
     for u in (11.39, 13.21, 15.03, 17.75, 19.35):
@@ -232,7 +232,7 @@ def hearth(k):
         for y0, y1, tone in ((0, 0.4, 0.8), (0.4, 1.0, 0.5)):
             k.plaster.face([spot(t0, y0), spot(t1, y0), spot(t1, y1), spot(t0, y1)], -f.z, [(t0 * 2.8, -y0), (t1 * 2.8, -y0), (t1 * 2.8, -y1), (t0 * 2.8, -y1)], tones=[1.0 if y0 == 0 else 0.75, 1.0 if y0 == 0 else 0.75, tone, tone])
     for s in (-1, 1):
-        k.plaster.quad(f.at(s * a, lo, z0 + 0.12), f.at(s * b, hi, z0 + 0.42), f.at(s * b, hi, V1), f.at(s * a, lo, V1), normal=f.x * s)
+        k.plaster.quad(f.at(s * a, lo, V1), f.at(s * a, lo, z0 + 0.12), f.at(s * b, hi, z0 + 0.42), f.at(s * b, hi, V1), normal=f.x * s)
     # The fire: logs on two dogs, embers, and flames as tongues of light.
     mid = 10.30
     k.fire(f.on(0, foot, mid), 1.2, 0.5, 0.12, 40)
@@ -324,7 +324,8 @@ def hanging(k, p, kind, long=0.6):
         for j in range(5):
             q = p + vec(0.05 * (j - 2), 0, r.uniform(-0.04, 0.04))
             l = long * r.uniform(0.8, 1.15)
-            old = q
+            # All on one hook.
+            old = p + vec(0.012 * (j - 2), 0.004, 0)
             for s in range(1, 5):
                 new = q + vec(0.012 * sin(s * 1.7 + j), -l * s / 4, 0.012 * cos(s * 1.3 + j))
                 k.pole(old, new, 0.019 * (1.05 - 0.14 * s), vec(0.12, 0.055, 0.03), k.clay, 5, 0.88, ends=s == 4)
@@ -398,7 +399,7 @@ def furniture(k):
     # Hooks along the wall with the door and round the post: eels and fish from the smokehouse, traps and line. They hang
     # clear of the struts.
     for u, v, kind, long in ((19.15, 6.88, "eels", 0.60), (18.75, 6.76, "eels", 0.48), (19.2, 7.3, "trap", 0.45), (18.7, 7.45, "line", 0), (19.1, 7.75, "eels", 0.5), (18.0, 7.80, "trap", 0.42), (17.15, 8.33, "line", 0), (16.6, 8.0, "trap", 0.5), (15.2, 8.2, "eels", 0.42), (14.7, 8.0, "eels", 0.5), (13.0, 8.33, "line", 0), (11.3, 6.2, "trap", 0.48), (10.4, 4.2, "line", 0), (18.9, 3.76, "line", 0)):
-        k.pole(f.at(u, CEIL - 0.1, v), f.at(u, CEIL - 0.44, v), 0.006, IRON, k.iron, 4, 1.0, ends=False)
+        k.pole(f.at(u, CEIL + 0.01, v), f.at(u, CEIL - 0.44, v), 0.006, IRON, k.iron, 4, 1.0, ends=False)
         hanging(k, f.at(u, CEIL - 0.44, v), kind, long)
     for w, x, tone in ((side, 5.35, vec(0.16, 0.16, 0.20)), (side, 5.85, vec(0.20, 0.155, 0.11)), (far, 0.55, vec(0.13, 0.15, 0.16)), (far, 1.1, vec(0.22, 0.17, 0.12)), (far, 6.2, vec(0.17, 0.12, 0.09)), (far, 7.3, vec(0.14, 0.14, 0.17))):
         cloak(k, w.on(x, 1.92, 0.06), long=r.uniform(1.0, 1.25), base=tone)
@@ -696,11 +697,11 @@ def joints(k, drop):
         k.pole(p, q, 0.008, IRON * 1.5, k.iron, 5, 1.0, ends=False)
     z0, z1, y0, y1, half = 9.40, V1 + 0.1, 1.68, 2.05, 1.36
     k.tint(k.stone, STONE * 0.05, 0.05)
-    # Outside, the lime of the hood goes on down to the shelf.
+    # Outside, the lime of the hood goes on down behind the shelf and leans on the stones.
     k.tint(k.plaster, SMOKED * 1.1, 0.05)
     for s in (-1, 1):
-        for m, x, way in ((k.stone, s * 0.952, -s), (k.plaster, s * 1.38, s)):
-            m.quad(g.at(x, y0, z0), g.at(x, y0, z1), g.at(x, y1 + 0.02, z1), g.at(x, y1 + 0.02, z0), normal=g.x * way)
+        for m, foot, low, x, way in ((k.stone, 0.952, y0, 0.952, -s), (k.plaster, 1.354, 1.66, 1.38, s)):
+            m.quad(g.at(s * foot, low, z0), g.at(s * foot, low, z1), g.at(s * x, y1 + 0.02, z1), g.at(s * x, y1 + 0.02, z0), normal=g.x * way)
     k.stone.quad(g.at(-half, y1, z0), g.at(half, y1, z0), g.at(half, y1, z1), g.at(-half, y1, z1), normal=-UP)
     k.stone.quad(g.at(-half, y0, z0 + 0.02), g.at(half, y0, z0 + 0.02), g.at(half, y1, z0 + 0.02), g.at(-half, y1, z0 + 0.02), normal=g.z)
 
