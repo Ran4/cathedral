@@ -33,12 +33,14 @@ use super::{
     tally::Stuff,
     terrain_trial::View,
 };
+use crate::smart_actors::WorldClockState;
 use bevy::{
     camera::visibility::VisibilityRange,
     light::NotShadowCaster,
     math::{ivec2, vec2, vec3},
     prelude::*,
 };
+use cathedral_sim::Weekday;
 use std::{
     collections::{BTreeMap, HashMap},
     ops::Range,
@@ -54,7 +56,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 12] = [
+static STREETS: [Street; 15] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -127,6 +129,24 @@ static STREETS: [Street; 12] = [
         pack: include_bytes!("../../assets/places/reed_route.bin"),
         told: include_str!("../../assets/places/reed_route.tsv"),
     },
+    Street {
+        name: "the street beside the Gradine",
+        file: "fabric_south_cross",
+        pack: include_bytes!("../../assets/places/fabric_south_cross.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Gradine",
+        file: "gradine",
+        pack: include_bytes!("../../assets/places/gradine.bin"),
+        told: "",
+    },
+    Street {
+        name: "the upper end of Fabric Way",
+        file: "fabric_way_upper",
+        pack: include_bytes!("../../assets/places/fabric_way_upper.bin"),
+        told: "",
+    },
 ];
 
 /// Leaves out the fronts of the streets that it names.
@@ -176,7 +196,7 @@ struct Known {
 }
 
 /// A house in one of the rows along a street, by the wall that it has there. The house between
-/// Cinder Row and the Needle has one on each.
+/// Cinder Row and the Needle has one on each, and those by the Gradine have up to three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Home {
     pub house: &'static str,
@@ -217,9 +237,11 @@ impl Known {
             let mut sides = [Vec::<Home>::new(), Vec::new()];
             let mut first = None;
             for front in pack::pieces(street.pack, street.name).fronts {
-                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
+                // By the Gradine some walls stand square to the others. They are with the first ones.
+                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < -0.3);
                 let row = &mut sides[side];
-                let at = row.iter().position(|home| home.house == front.house);
+                let mine = |home: &Home| home.house == front.house && home.edge == front.edge;
+                let at = row.iter().position(mine);
                 let at = at.unwrap_or_else(|| {
                     row.push(Home {
                         house: front.house,
@@ -311,9 +333,13 @@ pub(super) fn depth(id: &str, at: Vec2, [low, high]: [f32; 2]) -> f32 {
     /// Ropes are made fast this far inside the wall.
     const INSIDE_M: f32 = 2.5;
     let mut depth = 0.0_f32;
-    for front in of(id).iter().filter(|front| front.kind == Kind::House) {
+    let fronts = || of(id).iter().filter(|front| front.kind == Kind::House);
+    // A house by the Gradine has fronts on walls that meet. It is the wall that the place is nearest to.
+    let nearest = fronts().map(|front| front.along_and_out(at)[1]);
+    let nearest = nearest.fold(f32::MIN, f32::max);
+    for front in fronts() {
         let [along, out] = front.along_and_out(at);
-        if out < -INSIDE_M {
+        if out < -INSIDE_M || out < nearest {
             continue;
         }
         let mut eave = 0.0_f32;
@@ -875,7 +901,31 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
 }
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Update, works::burn);
+    app.add_systems(Update, (works::burn, hang_out));
+}
+
+/// The cloth of the banners that hang by the Gradine only on the holy day of the week, when the
+/// trades close and the nave fills. Their poles are always there.
+#[derive(Component)]
+struct HolyDay;
+
+fn hang_out(
+    clock: Option<Res<WorldClockState>>,
+    mut banners: Query<&mut Visibility, With<HolyDay>>,
+    mut last: Local<Option<bool>>,
+) {
+    let holy = clock.is_some_and(|clock| clock.present && clock.weekday == Weekday::Bellday);
+    if last.replace(holy) == Some(holy) {
+        return;
+    }
+    let seen = if holy {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut banner in &mut banners {
+        banner.set_if_neq(seen);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -906,6 +956,7 @@ pub(super) fn spawn(
                 "plaster" => (&city.plaster, "plaster", true),
                 "tile" => (&stuff.tile, "tiles", true),
                 "cloth" => (&city.canvas, "awnings", true),
+                "feast" => (&city.canvas, "banners of the holy day", true),
                 "sack" => (&stuff.sacking, "loads", true),
                 "cut" => (&stuff.cut, "stones", false),
                 "dark" => (&stuff.dark, "dark", false),
@@ -936,6 +987,9 @@ pub(super) fn spawn(
             ));
             if !shadow {
                 batch.insert(NotShadowCaster);
+            }
+            if length.material == "feast" {
+                batch.insert((HolyDay, Visibility::Hidden));
             }
             if let Some(range) = length.range {
                 batch.insert(range);

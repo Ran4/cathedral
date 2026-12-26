@@ -375,7 +375,7 @@ SLIP = Street(
 _ROW = {f"omb_f0{n}": 0 for n in (418, 419, 424, 425, 426, 427, 428, 429, 430)}
 _NEAR = {f"omb_f0{n}": 2 for n in (416, 417, 420, 421, 422, 423)}
 _FINE = dict(
-    dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, boarded=0.0, limes=(0.26, 0.34, 0.26, 0.04, 0.10),
+    dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, boarded=0.0, washed=True,
     brow=(0.16, 0.26), carts=(1.2, 2.2), rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.0),
 )
 CHAPTER = Street(
@@ -390,12 +390,14 @@ CHAPTER = Street(
     # A bencher who sold food at the Wickmarket, a chandler, one who sells fish, and one who carries hides. She
     # who has the licensed beds sits on the Bench as well. A stone hangs where a worker of the quarry lives.
     trades={"omb_f0418": "bench", "omb_f0420": "candles", "omb_f0428": "fish", "omb_f0430": "hides", "omb_f0427": "badges", "omb_f0426": "bench"},
-    slates={"omb_f0426": -1.55},
+    slates={"omb_f0426": -1.55}, beside={"omb_f0417": [(1,), (3,)], "omb_f0418": [(1,), (3,)]},
     arms={"omb_f0429": (0.0, "stone"), "omb_f0417": (0.25, "bale")},
     signs={
         "omb_f0419": [(0.3, -1.0, (1, 0))], "omb_f0424": [(-0.32, -1.6, (2, 0))], "omb_f0425": [(0.3, -1.0, (0, 2))], "omb_f0426": [(0.34, -1.0, (2, 3))],
     },
-    flags={"omb_f0424": [(0.36, "blue")], "omb_f0425": [(-0.36, "red")], "omb_f0426": [(-0.40, "gold")], "omb_f0428": [(-0.42, "white")], "omb_f0430": [(-0.38, "blue")], "omb_f0423": [(0.36, "red")]},
+    # Two on other days, and two on the side of the square. On the holy day of the week there are many more.
+    flags={"omb_f0425": [(-0.36, "red")], "omb_f0428": [(-0.42, "white")]},
+    feasts={"omb_f0424": [(0.36, "blue")], "omb_f0426": [(-0.40, "gold")], "omb_f0430": [(-0.38, "blue")], "omb_f0423": [(0.36, "red")]},
     kept={
         # The gallery over the street, the awning of a shop, and where the washing is made fast.
         "omb_f0416": [(-1.53, 1.57, 3.9, 7.2)], "omb_f0419": [(-4.13, -1.03, 4.4, 7.8)], "omb_f0425": [(-1.4, 1.4, 2.0, 3.0)],
@@ -414,11 +416,37 @@ GRADINE = Street(
     last=(0.8, 1.05), first=(0.6, 0.85), step=(0.22, 0.36), most=1.3, brow_most=1.5, halves=(0.2, 0.32),
     arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=110.0, homes=0.4, few=0.5, carved=2, **_FINE,
     bays={"omb_f0423", "omb_f0060", "omb_f0421/3"}, spires={"omb_f0423", "omb_f0421/3"},
+    # A stair of the city goes up all along the other wall of this one.
+    beside={"omb_f0422/1": [(0, 6.0)]},
     # The house of the scales has its board over the door, and one more towards the square.
     trades={"omb_f0421": "badges"}, kept={"omb_f0421/3": [(-0.1, 0.1, 2.4, 3.42)]},
     signs={"omb_f0421": [(0.32, -1.4, (1, 3))]},
-    flags={"omb_f0421": [(-0.40, "gold")], "omb_f0421/3": [(-0.38, "red")], "omb_f0423": [(0.36, "blue")], "omb_f0423/1": [(-0.30, "white")], "omb_f0060": [(-0.36, "red"), (0.36, "white")], "omb_i0499": [(0.3, "blue")]},
+    # None by the great stair on other days: from its head one looks up at the rose.
+    flags={"omb_f0421": [(-0.40, "gold")], "omb_f0423": [(0.36, "blue")]},
+    feasts={"omb_f0421/3": [(-0.38, "red")], "omb_f0423/1": [(-0.30, "white")], "omb_f0060": [(-0.36, "red"), (0.36, "white")], "omb_i0499": [(0.3, "blue")]},
     taken={"omb_f0060": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_f0423": (-9.0, 9.0), "omb_f0423/1": (-9.0, 9.0), "omb_f0421/3": (-2.2, -1.2)},
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE)}
+# The upper end of Fabric Way, before the cathedral: those who build it live here, and those who light it. The
+# way in from the Stone Gate at its lower end is not ours.
+_BUILDERS = {f"omb_f00{n}": 0 for n in range(75, 82)}
+_OPPOSITE = {f"omb_f00{n}": 2 for n in (72, 73, 74)}
+MASONS = Street(
+    "fabric_way_upper", (120.0, 69.0), _BUILDERS | _OPPOSITE,
+    width=10.4, dice=(12760, 121000, 122000, 12790, 12820),
+    last=(0.95, 1.2), first=(0.75, 1.0), step=(0.28, 0.44), most=1.6, brow=(0.2, 0.32), brow_most=1.85, halves=(0.25, 0.4),
+    arm=3.8, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.9, 1.2), board=(0.95, 1.1),
+    carts=(1.9, 3.1), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.45, lean=True, stretch=92.0, far=95.0, boarded=0.08, washed=True, homes=0.5, few=0.5,
+    high={"omb_f0075", "omb_f0081"},
+    bays={"omb_f0076", "omb_f0079", "omb_f0074"},
+    pents={"omb_f0077"},
+    # Two stonecutters, a mason, a worker of wax and one who tends a furnace. Stones hang over the way to them.
+    trades={"omb_f0073": "chisels", "omb_f0074": "moulds", "omb_f0080": "plumbs", "omb_f0079": "cakes", "omb_f0081": "irons"},
+    arms={"omb_f0074": (0.25, "stone"), "omb_f0078": (0.0, "bale"), "omb_f0075": (-0.2, "cask"), "omb_f0080": (0.28, "stone")},
+    signs={"omb_f0072": [(0.28, -1.0, (1, 2))], "omb_f0076": [(-0.3, 0.9, (0, 1))]},
+    # The balcony of the mason.
+    kept={"omb_f0080": [(-3.95, -0.5, 2.3, 5.3)]},
+    taken={"omb_f0075": (1.4, 2.4), "omb_f0077": (1.5, 2.5)},
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, MASONS)}

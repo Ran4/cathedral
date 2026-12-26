@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 12] = [
+const RULES: [Rules; 15] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -360,8 +360,13 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             fronted_houses.insert(front.house);
             let walls = (0..house.polygon.len()).filter(|&edge| on_street(house, edge));
             let walls: Vec<_> = walls.collect();
-            // Only one house stands between two of the streets.
-            let count = 1 + usize::from(front.house == "omb_f0137");
+            // One house stands between two of the streets, and some have a front to the Gradine as
+            // well, or two.
+            let count = match front.house {
+                "omb_f0421" | "omb_f0423" => 3,
+                "omb_f0137" | "omb_f0422" | "omb_f0424" => 2,
+                _ => 1,
+            };
             assert_eq!(walls.len(), count, "{}", front.house);
             assert!(walls.contains(&front.edge), "{}", front.house);
             let [a, b] = [0, 1].map(|k| house.polygon[(front.edge + k) % house.polygon.len()]);
@@ -1267,6 +1272,9 @@ fn a_street_can_be_left_out() {
         "maren_to_bell",
         "river_west_lane",
         "reed_route",
+        "fabric_south_cross",
+        "gradine",
+        "fabric_way_upper",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1297,7 +1305,10 @@ fn what_hangs_on_a_front_begins_outside_it() {
                 // Control: below it there is only the wall, and so there is on the other side.
                 assert_eq!(depth(&house.id, middle, [0.5, 1.5]), 0.0);
                 let behind = front.place((from + to) * 0.5, -4.0);
-                assert_eq!(depth(&house.id, behind, [y, y + 0.1]), 0.0);
+                let mut others = of(&house.id).iter();
+                if !others.any(|other| other.along_and_out(behind)[1] > -2.5) {
+                    assert_eq!(depth(&house.id, behind, [y, y + 0.1]), 0.0);
+                }
                 found += 1;
             }
         }

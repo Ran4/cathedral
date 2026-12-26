@@ -16,15 +16,15 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 # How much of the wall each of them takes.
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
-    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, badges=1.2,
+    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
 # From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
 BOARDS = 0.27
-SMALL = {"hides", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
+SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
 # These lie in loops of rope, or have a line of their own.
-NO_POLE = {"planks", "shield", "oars", "wheel"}
+NO_POLE = {"irons", "planks", "shield", "oars", "wheel"}
 
 
 def dull(albedo):
@@ -298,6 +298,77 @@ def pans(k, f, room, r):
         k.pole(g.at(way * wide, 0.19, 0), g.at(0, long, 0), 0.008, iron, k.dark, 4, 1.0, ends=False)
 
 
+def moulds(k, f, room, r):
+    """The boards that stones are cut by, each with the edge of another moulding."""
+    long = min(room, 0.74)
+    for i, edge in enumerate((
+        ((0.00, 0.17), (0.18, 0.17), (0.30, 0.09), (0.44, 0.13), (0.58, 0.05), (1.00, 0.05)),
+        ((0.00, 0.12), (0.22, 0.12), (0.34, 0.19), (0.50, 0.19), (0.62, 0.08), (0.80, 0.08), (1.00, 0.15)),
+        ((0.00, 0.06), (0.30, 0.06), (0.42, 0.16), (0.70, 0.16), (0.82, 0.05), (1.00, 0.05)),
+        ((0.00, 0.18), (0.35, 0.18), (0.50, 0.05), (0.72, 0.05), (0.84, 0.14), (1.00, 0.14)),
+    )):
+        g = f.on(-0.62 + 0.40 * i, -0.02, 0, turn=r.uniform(-24, 24), roll=r.uniform(-3, 3))
+        tone = OLD * r.uniform(1.0, 1.35)
+        for (a, w), (b, v) in zip(edge, edge[1:]):
+            if b > a:
+                for side in (-1, 1):
+                    k.tint(k.oak, tone, 0.02)
+                    k.oak.face([g.at(*p, side * 0.011) for p in ((-0.10, -a * long), (-0.10, -b * long), (v - 0.04, -b * long), (w - 0.04, -a * long))], g.z * side, [(0, a), (0, b), (0.2, b), (0.2, a)])
+                k.oak.face([g.at(w - 0.04, -a * long, -0.011), g.at(w - 0.04, -a * long, 0.011), g.at(v - 0.04, -b * long, 0.011), g.at(v - 0.04, -b * long, -0.011)], g.x, [(0, a), (0.02, a), (0.02, b), (0, b)])
+        k.pole(g.at(-0.03, 0.0, 0), g.at(-0.03, 0.03, 0), 0.006, HEMP, k.sack, 3, 1.0, ends=False)
+
+
+def chisels(k, f, room, r):
+    """Mallets of beech and a row of chisels, as a stonecutter hangs them up for the night."""
+    iron = dull((0.045, 0.044, 0.043))
+    for i in range(6):
+        g, long = f.on(-0.50 + 0.115 * i, 0, 0, roll=r.uniform(-4, 4)), min(room - 0.12, r.uniform(0.24, 0.34))
+        k.pole(g.at(0, 0.02, 0), g.at(0, -0.10, 0), 0.004, HEMP, k.sack, 3, 1.0, ends=False)
+        k.pole(g.at(0, -0.10, 0), g.at(0, -0.10 - long, 0), 0.013, iron, k.dark, 5, 0.8)
+    for x in (0.24, 0.50):
+        g = f.on(x, 0, 0, turn=r.uniform(0, 60), roll=r.uniform(-5, 5))
+        low = -min(room, 0.54)
+        k.pole(g.at(0, 0.02, 0), g.at(0, low + 0.18, 0), 0.017, OLD * 1.1, n=5)
+        k.tint(k.oak, OLD * 1.25, 0.05)
+        k.lathe(k.oak, g, [(0.0, low), (0.062, low + 0.01), (0.082, low + 0.18), (0.0, low + 0.19)], n=8)
+
+
+def plumbs(k, f, room, r):
+    """Levels of wood with their plumb lines, and a square."""
+    lead = dull((0.090, 0.092, 0.096))
+    for x in (-0.38, 0.14):
+        wide, high = 0.25, min(room - 0.06, 0.40)
+        for way in (-1, 1):
+            k.beam(f.at(x, -0.02, 0), f.at(x + way * wide, -high, 0), 0.05, 0.022, OLD * 1.1, chip=0, spread=0.04)
+        k.beam(f.at(x - wide * 0.62, -high * 0.62, 0.0), f.at(x + wide * 0.62, -high * 0.62, 0.0), 0.05, 0.022, OLD * 1.05, chip=0, spread=0.04)
+        k.pole(f.at(x, -0.03, 0.022), f.at(x, -high * 0.80, 0.022), 0.004, HEMP, k.sack, 3, 1.0, ends=False)
+        k.dark.brush = lead
+        k.lathe(k.dark, f.on(x, -high * 0.80, 0.022), [(0.0, -0.09), (0.022, -0.045), (0.018, 0.0), (0.0, 0.012)], n=6)
+    long = min(room, 0.52)
+    k.beam(f.at(0.52, 0.0, 0), f.at(0.52, -long, 0), 0.05, 0.02, OLD * 1.15, chip=0, spread=0.04)
+    k.beam(f.at(0.50, -long + 0.025, 0), f.at(0.76, -long + 0.025, 0), 0.05, 0.02, OLD * 1.15, chip=0, spread=0.04)
+
+
+def cakes(k, f, room, r):
+    """Cakes of wax on strings, yellow from the comb and white from the bleaching ground."""
+    for i in range(5):
+        drop = min(room - 0.12, 0.40) * r.uniform(0.55, 1.0)
+        g = f.on(-0.46 + 0.23 * i, -drop, 0, turn=r.uniform(-30, 30))
+        k.pole(g.at(0, 0, 0), g.at(0, drop, 0), 0.004, HEMP, k.sack, 3, 1.0, ends=False)
+        k.dark.brush = dull((0.300, 0.190, 0.060) if i % 2 else (0.390, 0.335, 0.225))
+        tipped = g.on(0, 0.03, 0, pitch=90)
+        k.lathe(k.dark, tipped, [(0.0, -0.03), (0.085, -0.03), (0.095, 0.0), (0.085, 0.03), (0.0, 0.03)], n=9)
+
+
+def irons(k, f, room, r):
+    """The pipes and rods of a glass furnace, laid up under the joists."""
+    loops(k, f, (-0.42, 0.44), -0.20, 0.13)
+    for i in range(5):
+        z, y = -0.09 + 0.045 * i, -0.175 + 0.012 * (i % 2)
+        shift = r.uniform(-0.08, 0.08)
+        k.pole(f.at(-0.66 + shift, y, z), f.at(0.66 + shift, y, z), 0.014, dull((0.034, 0.030, 0.028)), k.dark, 5, 0.95)
+
+
 def hides(k, f, room, r):
     """Hides over the pole, wet from the shambles."""
     for i in range(4):
@@ -493,5 +564,5 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
-    hides, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
+    moulds, chisels, plumbs, cakes, irons, hides, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
 )}

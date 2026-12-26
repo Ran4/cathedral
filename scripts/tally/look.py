@@ -24,11 +24,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
 import streets  # noqa: E402
-from fronts import city_windows  # noqa: E402
+from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", lanterns="", bare="", fine="", red="", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", lanterns="", bare="", fine="", red="", feast="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -417,7 +417,7 @@ def hang(street):
 
 
 BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
-own["flame"] = added("flame")
+own["flame"], own["feast"] = added("flame"), own["cloth"]
 RED = material("missing", (4.0, 0.0, 0.0) if OPT["red"] != "no" else (0.01, 0.01, 0.01), both=True)
 for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []:
     burn(street)
@@ -468,7 +468,7 @@ for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []
                 strips = (size[:, 1] >= 0.2) & (size[:, 1] < 0.3) & (np.hypot(size[:, 0], size[:, 2]) > 0.6) & (c[i][:, :, :3] < 0.1).all((1, 2))
                 c = c.copy()
                 c[np.unique(i[strips]), :3] = (0.42, 0.29, 0.18)
-            if cities & (1 if grid is None else 2):
+            if cities & (1 if grid is None else 2) and (name != "feast" or OPT["feast"] == "yes"):
                 p += np.float32((mx - PLACE[0], lift, mz - PLACE[1]))
                 made = mesh(house_id, p, n, uv, c, i, own[name])
                 if change:
@@ -692,7 +692,7 @@ def wall_behind(name, edge, a, e, n, low, y0, y1, top, m, k):
         for u, v, s, t in pierced(*whole[:4], holes):
             c, d, paint = a + way * u, a + way * v, whole[4]
             p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
-            mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
+            mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.ones((4, 3)) * (k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
 
 
 def house(b):
@@ -713,7 +713,7 @@ def house(b):
     for y0, y1, kind in ((low - 3, low + 0.65, "fieldstone"), (low + 0.65, low + 2.9, under), (low + 2.9, top, over)):
         if y1 <= y0:
             continue
-        k = 3.5 if kind == "fieldstone" else 1.0
+        k = np.full(3, 3.5) if kind == "fieldstone" else city_wash(b["id"]) / PLASTER if STREET and kind == "plaster" else np.ones(3)
         p, uv = [], []
         for a, e in zip(q, np.roll(q, -1, 0)):
             n = np.linalg.norm(e - a)
@@ -727,7 +727,7 @@ def house(b):
             uv += [(0, -y0), (n, -y0), (n, -y1), (0, -y1)]
         r = np.arange(len(p) // 4) * 4
         i = np.concatenate([np.stack([r, r + 1, r + 2], 1), np.stack([r, r + 2, r + 3], 1)])
-        mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.full((len(p), 3), k), i, city.get(kind, city["plaster"]))
+        mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.ones((len(p), 3)) * k, i, city.get(kind, city["plaster"]))
     if (ON_CUT or ON_NORTH or STREET) and len(b["polygon"]) == 4:
         ring = np.array(b["polygon"], float)
         for e in range(4):
@@ -768,7 +768,7 @@ def house(b):
         mesh(b["id"] + " roof", np.array(p), None, np.array([(0, 0), (n, 0), (n, -w), (0, -w)] * 2) / 7, np.ones((8, 3)),
              np.array([(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)]), city["terracotta"])
         mesh(b["id"] + " gables", np.array([p[0], p[4], p[3], p[1], p[5], p[2]]), None, np.array([(0, 0), (1, 0), (0.5, -0.5)] * 2),
-             np.ones((6, 3)), np.array([(0, 1, 2), (3, 4, 5)]), city[over] if over in ("plaster",) else city["plaster"])
+             np.ones((6, 3)) * (city_wash(b["id"]) / PLASTER if STREET else 1.0), np.array([(0, 1, 2), (3, 4, 5)]), city[over] if over in ("plaster",) else city["plaster"])
 
 
 def terrace(points):

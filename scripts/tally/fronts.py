@@ -29,6 +29,7 @@ import chapter  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
+import sides  # noqa: E402
 import slip  # noqa: E402
 import trades  # noqa: E402
 import ways  # noqa: E402
@@ -56,6 +57,11 @@ CLOTHS = [vec(0.150, 0.128, 0.100), vec(0.120, 0.105, 0.085), vec(0.185, 0.165, 
 MADDER = vec(0.175, 0.062, 0.048)
 LIMES = [vec(0.34, 0.305, 0.245), vec(0.29, 0.25, 0.195), vec(0.235, 0.205, 0.165), vec(0.40, 0.37, 0.31), vec(0.17, 0.142, 0.110)]
 STONE = vec(0.86, 0.72, 0.55)
+# The washes of the city, and how many houses have each: white, cream, grey, umber, yellow, smoke, ochre, brick and green.
+WASHES = [
+    ((0.285, 0.252, 0.200), 7.0), ((0.240, 0.202, 0.148), 6.0), ((0.205, 0.190, 0.162), 6.0), ((0.150, 0.118, 0.084), 4.0), ((0.160, 0.122, 0.080), 3.0),
+    ((0.115, 0.100, 0.083), 3.0), ((0.235, 0.160, 0.078), 2.4), ((0.200, 0.122, 0.082), 1.6), ((0.148, 0.151, 0.100), 1.6),
+]
 NIGHT = vec(0.16, 0.14, 0.12)
 
 
@@ -137,6 +143,13 @@ class Street:
         # Houses finer than the others (`chapter.py`): 1 has the small arches along the first storey, and 2 along
         # them all. Which bays have a spire, where the banners hang and in what colour, and the slates by the doors.
         self.carved, self.spires, self.flags, self.slates = 0, set(), {}, {}
+        # Those that are hung out only on the holy day of the week.
+        self.feasts = {}
+        # Whether the plaster has the colour that the city gives the house, so that one knows it again.
+        self.washed = False
+        # Which of the other walls of a house get a few timbers, by their number, and from which height if not from
+        # the foot of the first storey (`sides.py`).
+        self.beside = {}
         # A lane so narrow that the walls take the light from each other. It has walls of its own (`alley.py`).
         self.lane = False
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
@@ -242,6 +255,21 @@ def stable(text):
     for c in text.encode():
         h = ((h ^ c) * 16777619) & 0xFFFFFFFF
     return h
+
+
+def city_wash(name):
+    """The colour of the plaster of a house, as `Look::of` in src/city/gator.rs has it."""
+    own = stable(name)
+
+    def share(salt):
+        v = own ^ (salt * 0x9E3779B9 & 0xFFFFFFFF)
+        v = ((v ^ (v >> 15)) * 0x85EBCA6B) & 0xFFFFFFFF
+        v = ((v ^ (v >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+        return ((v ^ (v >> 16)) & 0xFFFF) / 65536
+
+    left = share(1) * sum(weight for _, weight in WASHES)
+    colour = next((c for n, (c, _) in enumerate(WASHES) if left < sum(w for _, w in WASHES[:n + 1])), WASHES[-1][0])
+    return vec(*colour) * (0.86 + 0.28 * share(2) + (0.14 if share(12) < 0.32 else 0.0))
 
 
 def city_windows(plan, edge, door=False):
@@ -477,6 +505,9 @@ def front(k, h, r):
         split, more, up = r.uniform(-0.09, 0.09) * h.wide, r.uniform(*h.street.halves), r.uniform(0.35, 0.55)
         two = [(0.0, up), (more, 0.0)] if r.random() < 0.5 else [(more, 0.0), (0.0, up)]
         h.parts = [Part(a, b, *e, pick(), oak * r.uniform(0.85, 1.15), tiles * r.uniform(0.9, 1.1)) for (a, b), e in zip(((-h.half, split), (split, h.half)), two)]
+    if h.street.washed:
+        for n, p in enumerate(h.parts):
+            p.lime = city_wash(h.house) / PLASTER * (1.06 if n % 2 else 1.0)
     lift = r.uniform(0.0, 0.35) if h.levels > 2 or h.under["reach"] < 0.8 else 0.0
     low = h.under["reach"] + 3.06 + lift
     # Over the sign of the house.
@@ -1465,9 +1496,10 @@ def build(street):
             print("no room for a trade at", h.id)
         for where, over, picture in street.signs.get(h.id, ()):
             sign(k, h, where, over, picture, r)
-        for where, dye in street.flags.get(h.id, ()):
-            if not chapter.flag(k, h, where, dye, r, CLEAR):
-                print("no room for a banner at", h.id)
+        for hung, feast in ((street.flags, False), (street.feasts, True)):
+            for where, dye in hung.get(h.id, ()):
+                if not chapter.flag(k, h, where, dye, r, CLEAR, feast):
+                    print("no room for a banner at", h.id)
         if h.id in street.slates:
             chapter.slate(k, h, street.slates[h.id])
         if h.id in street.poled:
@@ -1477,6 +1509,12 @@ def build(street):
         if street.lean:
             far.fold(k, ("rope", "iron", "clay"))
         made.append((h, LEVEL | TERRACES, k, (), h.panes, h.tents, h.storeys, HOUSE, "", far.front(h) if simple else None))
+        if h.id in street.beside:
+            # They are on other walls than the front, so what holds for that says nothing about them.
+            k = Kit(street.dice[4] + 900 + n)
+            for edge, *foot in street.beside[h.id]:
+                sides.dress(k, h, edge, Framer, city_windows(h.plan, edge), np.random.default_rng(street.dice[4] + 900 + 10 * n + edge), *foot)
+            made.append((h, LEVEL | TERRACES, k, (), (), (), (), STAND, "", None))
         for city in (LEVEL, TERRACES):
             k = Kit(grounds + n)
             below(k, h, city, np.random.default_rng(walls + n))
