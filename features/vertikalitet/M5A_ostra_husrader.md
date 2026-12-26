@@ -70,8 +70,8 @@ bara två och tre hus längs sig.
 | Gata | Trianglar nära | På håll | Nät |
 |---|---|---|---|
 | `crookneck` | 40 900 | 2 865 | 12 |
-| `bellfounder_spur` | 38 785 | 2 126 | 38 |
-| `maren_to_bell` | 37 880 | 2 304 | 24 |
+| `bellfounder_spur` | 38 737 | 2 126 | 38 |
+| `maren_to_bell` | 37 848 | 2 304 | 24 |
 
 **Reglerna är desamma som ovan.** Det som är nytt:
 
