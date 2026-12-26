@@ -415,3 +415,18 @@ exporten. Gatan har `baked=False` i `scripts/tally/streets.py`. Ta bort den rade
 `build_city`. Den klättrande stadens skript läser den platta stadens hinder, och där står de på samma ställen, så inget mer behövs.
 
 **Lyfthusets stolpar behöver inget.** De står bara i den klättrande staden, på krönet av terrassmuren vid (−301,9; 77,2), där nätet redan är stängt.
+
+## Till den andra bakningen: Maren's Slip (wickmarket)
+
+Skrivet 2026-12-26. Byggs samtidigt som gränden på muren (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
+
+| Hinder, vid väggen | Var (X; Z) | Höjd |
+|---|---|---|
+| Kärrans flak på ända, `omb_f0167` | −276,87 till −275,49; −334,75 till −333,48 | 2,5 m |
+| Kärrhjul mot väggen, `omb_f0167` | −277,72 till −276,67; −335,44 till −334,62 | 1,1 m |
+| Bänk, `omb_f0369` | −292,57 till −292,12; −325,52 till −324,21 | 0,5 m |
+| Tunna, `omb_f0369` | −291,18 till −290,48; −335,81 till −335,11 | 0,8 m |
+
+**Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 4 cm mer än regeln kräver, vid flaket).
+
+**Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/reed_route.tsv`, och gatan har `baked=False` i `scripts/tally/streets.py`.

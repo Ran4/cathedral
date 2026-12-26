@@ -13,7 +13,7 @@ from yard import CANVAS
 
 SOOT = vec(0.50, 0.46, 0.42)
 # Smoke makes an eel as yellow as brass, and those that have hung longest are brown.
-EEL = [vec(1.78, 1.14, 0.52), vec(1.38, 0.86, 0.39), vec(0.96, 0.60, 0.29)]
+EEL = [vec(1.58, 1.06, 0.53), vec(1.24, 0.80, 0.39), vec(0.88, 0.56, 0.28)]
 HIDE = [vec(0.400, 0.255, 0.140), vec(0.310, 0.180, 0.095), vec(0.470, 0.360, 0.240)]
 # The outline of a hide by its hind legs, half as broad as 1 and as long as 1.
 OUTLINE = [(-0.95, 0.0), (-0.55, -0.10), (0.0, -0.05), (0.55, -0.10), (0.95, 0.0), (0.86, -0.22), (0.72, -0.45), (0.80, -0.68), (1.0, -0.86), (0.72, -0.86), (0.35, -0.90), (0.0, -1.0), (-0.35, -0.90), (-0.72, -0.86), (-1.0, -0.86), (-0.80, -0.68), (-0.72, -0.45), (-0.86, -0.22)]
@@ -99,6 +99,8 @@ def louvres(k, wood, h, p, y, out, r):
             k.oak.quad(s.at(a, level, 0.0), s.at(b, level, 0.0), s.at(b, level, out), s.at(a, level, out), normal=way)
     for e, way in ((p.a, -1), (p.b, 1)):
         wood.boards(Side(s.at(e, 0, 0), s.out, s.along * way), (0.0, out), (foot - 0.1, head), [], base * 0.9)
+        # And from within, or one would see past the boards into the house.
+        wood.dark(Side(s.at(e, 0, 0), s.out, -s.along * way), (0.0, out), (foot, head), 0.004)
     wood.rail(face, (p.a, p.b), foot + 0.11, 0.24, 0.20, base, 0.03)
     wood.rail(face, (p.a, p.b), head - 0.10, 0.22, 0.20, base, 0.03)
     bays = max(2, round(p.wide / 2.0))

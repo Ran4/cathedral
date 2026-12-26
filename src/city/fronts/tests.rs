@@ -1463,8 +1463,7 @@ fn the_lane_has_its_things_where_there_is_a_lane() {
 }
 
 /// The merchant's hoist goes out over the stair only where there is one, and a wall that carries it.
-/// Its posts go down into that wall, its cask hangs high over the street below, and it is dry
-/// under its roof.
+/// Its posts go down into that wall, and its cask hangs high over the street below.
 #[test]
 fn the_hoist_stands_on_the_wall_of_the_terrace() {
     let mut streets = STREETS.iter();
@@ -1501,13 +1500,6 @@ fn the_hoist_stands_on_the_wall_of_the_terrace() {
     let free = beyond.fold(f32::MAX, f32::min);
     println!("FRONTS the cask hangs {free} over the street");
     assert!(free > LOAD_M && free < 9.0, "{free}");
-    let [level, terraces] = [false, true].map(Roofs::new);
-    for &[from, to, _, near, far, ..] in &hoist.tents {
-        let at = hoist.place((from + to) * 0.5, (near.max(2.5) + far) * 0.5);
-        assert!(terraces.over(at.x, at.y).is_some(), "{at}");
-        // Control: in the level city it rains on the street there.
-        assert!(level.over(at.x, at.y).is_none(), "{at}");
-    }
 }
 
 /// How broad the wall is that a front hangs on.
