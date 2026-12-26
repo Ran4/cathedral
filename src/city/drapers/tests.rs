@@ -280,8 +280,9 @@ fn there_is_a_floor_everywhere_within_the_old_walls() {
             hall.house,
             found.len()
         );
-        // Control: without the stone at the end of the hall one falls through.
-        let end = place.at(place.long - 0.5, room[1] + 0.5) - hall.place;
+        // Control: without the last stone of the room one falls through. The house may end in a wall
+        // past it.
+        let end = place.at(room[2] - 0.5, room[1] + 0.5) - hall.place;
         let short = under.into_iter().filter(|s| away(&s.ring, end) > 0.0);
         let short: Vec<_> = short.collect();
         let found = holes(&short, place, hall.place, room);
