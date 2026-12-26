@@ -1,6 +1,13 @@
 //! Sums over the ground of both cities, to lay beside those of another build. Whoever makes the
 //! ground faster and changes nothing gets the same ones, to the last bit. No sum stands here, for
 //! the ground is meant to change when somebody works on it.
+//!
+//! ```sh
+//! cargo test --workspace -- --ignored --nocapture slow::the_ground_has_sums 2>&1 | grep GROUND_SUM
+//! ```
+//!
+//! Two builds have the same ground if all these lines are the same. `GROUND_STATS` also tells how
+//! much memory was set aside, which may differ.
 
 use super::*;
 use crate::city::{paving::Paving, quay_ground::Serle};
@@ -11,7 +18,9 @@ use std::collections::BTreeSet;
 fn tell(place: &str, what: &str, words: impl IntoIterator<Item = u64>) -> usize {
     let (mut count, mut sum) = (0, 0xcbf2_9ce4_8422_2325_u64);
     for word in words {
-        sum = (sum ^ word).wrapping_mul(0x0000_0100_0000_01b3);
+        // Without the turn the uppermost bit, the sign of a height, would stay where it is, and
+        // the next sign that changes would hide the first.
+        sum = (sum.rotate_left(5) ^ word).wrapping_mul(0x0000_0100_0000_01b3);
         count += 1;
     }
     eprintln!("GROUND_SUM {place} {what} n={count} sum={sum:016x}");
@@ -59,6 +68,7 @@ fn tell_surface(place: &str, surface: &StreetSurface) {
 
     let mut words = Vec::new();
     for chain in surface.boundaries() {
+        assert_eq!(surface.boundary(chain.support, chain.id), Some(chain));
         words.extend([chain.id, chain.support.0].map(u64::from));
         words.extend([chain.kind as u64, chain.parts.len() as u64]);
         words.extend(chain.corners.iter().map(|&corner| u64::from(corner)));
@@ -101,16 +111,16 @@ fn tell_surface(place: &str, surface: &StreetSurface) {
             .unwrap()
     });
     let supports: BTreeSet<SupportId> = faces.iter().map(|face| face.support).collect();
-    // The order in which the triangles near a body are found, for a small one and for one that
-    // reaches over many squares.
+    // The order in which triangles are found: in each of the squares that they are kept in, over
+    // many squares, and in all of them.
+    let first = whole[0].map(|v| (v / 4.).floor() * 4.);
+    let squares = raster([first, whole[1]], 4.).map(|lo| [lo, lo.map(|v| (v + 4.).next_down())]);
+    let many = raster(whole, 47.).map(|p| [p.map(|v| v - 21.), p.map(|v| v + 21.)]);
     let mut found = Vec::new();
-    for (apart, reach) in [(3.1, 0.4), (47., 21.)] {
-        for p in raster(whole, apart) {
-            let (lo, hi) = (p.map(|v| v - reach), p.map(|v| v + reach));
-            for &support in &supports {
-                surface.visit_bounds(support, lo, hi, |id| found.push(u64::from(id)));
-                found.push(u64::MAX);
-            }
+    for [lo, hi] in squares.chain(many).chain([whole]) {
+        for &support in &supports {
+            surface.visit_bounds(support, lo, hi, |id| found.push(u64::from(id)));
+            found.push(u64::MAX);
         }
     }
     tell(place, "order", found);
@@ -129,6 +139,8 @@ fn tell_surface(place: &str, surface: &StreetSurface) {
 }
 
 fn tell_layer(place: &str, what: &str, layer: &MeshData) {
+    let told = layer.uvs_b.is_empty() && layer.fine.is_empty();
+    assert!(told, "{place} {what} has more than these sums tell");
     let triples = layer.positions.iter().chain(&layer.normals).flatten();
     let rest = layer
         .uvs
@@ -140,39 +152,50 @@ fn tell_layer(place: &str, what: &str, layer: &MeshData) {
     tell(place, what, bits.chain(corners));
 }
 
-#[test]
-fn the_ground_has_sums_to_lay_beside_those_of_another_build() {
-    let around = [
-        [GROUND_MIN_X, GROUND_MIN_Z].map(f64::from),
-        [GROUND_MAX_X, GROUND_MAX_Z].map(f64::from),
-    ];
-    let city = plan::load();
-    let paved = |place: &str, view: Option<&View>| {
-        let paving = Paving::of(&city.sites, &city.roads, view);
-        for (what, layer) in [
-            ("soil", &paving.soil),
-            ("squares", &paving.squares),
-            ("yards", &paving.yards),
-            ("cobbles", &paving.cobbles),
-            ("cut", &paving.cut),
-            ("banks", &paving.banks),
-        ] {
-            tell_layer(place, what, layer);
+/// It lays all the stone of the city three times.
+mod slow {
+    use super::*;
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn the_ground_has_sums_to_lay_beside_those_of_another_build() {
+        let around = [
+            [GROUND_MIN_X, GROUND_MIN_Z].map(f64::from),
+            [GROUND_MAX_X, GROUND_MAX_Z].map(f64::from),
+        ];
+        let city = plan::load();
+        let paved = |place: &str, view: Option<&View>| {
+            let paving = Paving::of(&city.sites, &city.roads, view);
+            for (what, layer) in [
+                ("soil", &paving.soil),
+                ("squares", &paving.squares),
+                ("yards", &paving.yards),
+                ("cobbles", &paving.cobbles),
+                ("cut", &paving.cut),
+                ("banks", &paving.banks),
+            ] {
+                tell_layer(place, what, layer);
+            }
+        };
+        for profile in [Profile::Flat, Profile::City] {
+            let (town, place) = (View::town(profile, false), format!("{profile:?}"));
+            let land = town.land();
+            tell_surface(&place, &land.surface);
+            tell(&place, "top", land.top.iter().map(|y| y.to_bits()));
+            tell(&place, "street", land.street.iter().map(|y| y.to_bits()));
+            let metres = raster(around, 1.).flat_map(|p| {
+                let ids = land.metres.at(p).iter().map(|&id| u64::from(id));
+                ids.chain([u64::MAX])
+            });
+            tell(&place, "metres", metres);
+            let feet = town.feet();
+            let heights = raster(around, 1.7).map(|[x, z]| Vec2::new(x as f32, z as f32));
+            let heights = heights.flat_map(|at| [town.ground(at), feet(at)]);
+            tell(&place, "heights", heights.map(|y| u64::from(y.to_bits())));
+            paved(&place, Some(&town));
+            let serle = Serle::new(&|at| town.terrain(at)[0]);
+            tell_surface(&format!("{place}-Serle"), &serle.surface);
         }
-    };
-    for profile in [Profile::Flat, Profile::City] {
-        let (town, place) = (View::town(profile, false), format!("{profile:?}"));
-        let land = town.land();
-        tell_surface(&place, &land.surface);
-        tell(&place, "top", land.top.iter().map(|y| y.to_bits()));
-        tell(&place, "street", land.street.iter().map(|y| y.to_bits()));
-        let feet = town.feet();
-        let heights = raster(around, 1.7).map(|[x, z]| Vec2::new(x as f32, z as f32));
-        let heights = heights.flat_map(|at| [town.ground(at), feet(at)]);
-        tell(&place, "heights", heights.map(|y| u64::from(y.to_bits())));
-        paved(&place, Some(&town));
-        let serle = Serle::new(&|at| town.terrain(at)[0]);
-        tell_surface(&format!("{place}-Serle"), &serle.surface);
+        paved("Level", None);
     }
-    paved("Level", None);
 }
