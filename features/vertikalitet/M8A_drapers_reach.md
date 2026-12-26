@@ -1,4 +1,4 @@
-Status: 2026-12-25 · Hallarna är skrivna för spelet på `vertical/t10-drapers` (bygge 46 är inslaget) och lämnade till bygge 47. Inte byggda och inte sedda i spelet än. Torkloftet blir ett eget steg senare. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-26 · Hallarna är byggda i bygge 47 (`s47c`) och sedda i spelet i båda städerna. Bild godkände allt utom en springa under golvets kant i hall 3. Den är tätad på `vertical/t10-drapers` och lämnad till 47, inte byggd än. Torkloftet blir ett eget steg senare. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 
@@ -54,15 +54,18 @@ Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickm
   samma färg där tyget hängde.
 * **Bord, hyllor, varor och järn** ritas inom 46 till 52 m.
 * **Golven inne i hallarna** har en egen jämn yta som möter gatan vid alla öppna kanter. Marken under de gamla husen har steg
-  som ingen såg förut, upp till 17 cm.
+  som ingen såg förut, upp till 17 cm. I den klättrande staden slutar gatorna vid husens gamla väggar, så golvet måste
+  täcka allt innanför dem. Provet `there_is_a_floor_everywhere_within_the_old_walls` vaktar det.
+  Golvet är en skiva med sidor som går ner i marken, annars ser man in under det där gatan ligger lägre. Provet
+  `nobody_looks_in_under_the_floors` tittar efter det längs varje kant.
 
 ## Vad den kostar, räknat
 
 | | Dagens sex hus | Nära | På håll |
 |---|---|---|---|
-| Trianglar | 18 000 | 206 980 | **24 447** (krav: högst 25 000) |
-| Hörn | omkring 36 000 | 294 642 | |
-| Trianglar i solens skuggor | högst 18 000 | 21 633 | 21 633 |
+| Trianglar | 18 000 | 207 591 | **24 900** (krav: högst 25 000) |
+| Hörn | omkring 36 000 | 295 803 | |
+| Trianglar i solens skuggor | högst 18 000 | 21 685 | 21 685 |
 | Nät att rita | i stadens rutor | 8 för hela gatan och 5 per hall | 8 och 1 per hall |
 
 **Material:** inga nya materialsorter. Fyra egna `StandardMaterial` (ek, kläde, hällar och en gemensam bild för småsaker).
