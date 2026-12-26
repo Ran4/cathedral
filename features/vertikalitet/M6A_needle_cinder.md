@@ -1,4 +1,4 @@
-Status: Levererad till 47 2026-12-25 från `vertical/t10-cinder` (maren). Läst och räknad, inte byggd och inte sedd i spelet. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
+Status: 2026-12-26 · Finns i develop (47), sedd i spelet i båda städerna och godkänd. Kostar grafikkortet 0,08 ms (Cinder Row) och 0,06 (The Needle). Kvar till 49: glasramar som står i varandra, kolen på nära håll, bruket mellan valvens stenar, fönstrets rutmönster, och elden som räknas om varje bildruta. Kartläggningen från 2026-12-19 står längre ner och gäller måtten.
 
 # M6A · The Needle och Cinder Row
 
