@@ -6,30 +6,37 @@
 //! round them.
 
 use super::*;
-use crate::smart_actors::{
-    SmartActorSet, hands::ItemPropAssets, local_engine::LocalEngine, model::actor_id_from_sim,
+use crate::{
+    ground::City,
+    smart_actors::{
+        SmartActorSet, hands::ItemPropAssets, local_engine::LocalEngine, model::actor_id_from_sim,
+    },
 };
 use bevy::light::NotShadowCaster;
-use cathedral_sim::round::at_work::{Bench, Craft, Place};
+use cathedral_sim::round::at_work::{Craft, Place};
 use std::sync::OnceLock;
 
 #[cfg(test)]
 mod tests;
 
-/// So long the hands take to get to the work, and to let it be. Whoever is spoken to looks up at
-/// once.
+/// So long the hands take to get to the work, and to let it be.
 const COME_S: f32 = 1.0;
-const GO_S: f32 = 0.22;
+const GO_S: f32 = 0.32;
+/// A hot iron is laid down and not thrown.
+const LAY_DOWN_S: f32 = 0.50;
+/// Whoever is spoken to looks up before the hands are done.
+const LOOK_UP_S: f32 = 0.20;
 /// The round is asked every so many frames.
 const FRAMES: u32 = 6;
-/// So far the wrist goes from the shoulder before the back bends after it. The arm is 56 cm.
+/// So far the wrist goes from the shoulder before the back bends after it. The arm is 56 cm, and
+/// not quite all of that is used, or the elbow would snap straight.
 const STRETCH_M: f32 = 0.535;
+const ARM_M: f32 = 0.556;
 /// The middle of a shaft in a hand that is shut round it, from the wrist, with the thumb outwards.
 pub(super) const SHAFT: Vec3 = Vec3::new(0.0, -0.074, -0.024);
-/// What a flat hand rests on, how far its wrist is raised, and how a hand at rest is rolled in.
-const FINGERTIPS: Vec3 = Vec3::new(0.0, -0.115, -0.020);
-const RAISED_RAD: f32 = 0.384;
-const ROLL_RAD: f32 = 0.419;
+/// What a flat hand rests on, and how far its wrist is raised.
+const FINGERTIPS: Vec3 = Vec3::new(0.0, -0.160, -0.021);
+const RAISED_RAD: f32 = 0.14;
 
 /// Who is at something. They have put away what they carry.
 #[derive(Resource, Default, PartialEq)]
@@ -39,15 +46,23 @@ pub(in crate::smart_actors) struct AtWork(pub(in crate::smart_actors) HashSet<Ac
 #[derive(Component)]
 pub(crate) struct Worker {
     place: &'static Place,
+    /// Where it lies, if they have anything to do here.
+    work: Option<Work>,
     /// Whether they have turned to it and nothing keeps them from it.
     busy: bool,
-    /// How far the hands have come, from 0 to 1.
+    /// How far the hands have come, from 0 to 1, and the eyes.
     reach: f32,
+    heed: f32,
+    /// How far the tool has come from where it lay into its movement.
+    held: f32,
+    /// When the hands set out.
+    since: f64,
     /// How much further down than others they lean, to have their hands there.
     further: f32,
+    /// How the wrists were turned last.
+    wrists: [Quat; 2],
+    shapes: [Shape; 2],
     tool: Option<Entity>,
-    /// Whether the hands are shut round it.
-    shut: bool,
 }
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
@@ -55,7 +70,7 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
     if at_rest() {
         return;
     }
-    app.add_systems(
+    app.add_observer(clear_away).add_systems(
         PostUpdate,
         follow_round
             .before_ignore_deferred(crate::smart_actors::hands::reconcile_hand_props)
@@ -92,11 +107,14 @@ fn is_known(craft: Craft) -> bool {
     matches!(craft, Fire | Glass | Shears | Cloth | Linen)
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn follow_round(
     mut commands: Commands,
     mut frame: Local<u32>,
+    time: Res<Time>,
     engine: NonSend<LocalEngine>,
     assets: Res<ItemPropAssets>,
+    city: Option<Res<City>>,
     mut at_work: ResMut<AtWork>,
     mut workers: Query<(Entity, &ActorId, &mut Worker)>,
     standing: Query<(Entity, &ActorId, &Transform), (With<ActorView>, Without<Worker>)>,
@@ -109,11 +127,16 @@ fn follow_round(
     if let Some((round, world)) = engine.round().zip(engine.world()) {
         let all = round.at_work(world).into_iter();
         here.extend(all.map(|(id, place)| (actor_id_from_sim(&id), place)));
-        let these = round.busy(world).into_iter();
+        let partner = engine.partner(time.elapsed_secs_f64());
+        let these = round.busy(world, partner).into_iter();
         busy.extend(these.map(|(id, _)| actor_id_from_sim(&id)));
     }
+    // Nobody has their own things back before they have let go of the work.
     let crafts = here.iter().filter(|(_, place)| is_known(place.craft));
-    at_work.set_if_neq(AtWork(crafts.map(|(id, _)| id.clone()).collect()));
+    let still = workers.iter().filter(|(.., worker)| worker.active());
+    let all = crafts.map(|(id, _)| id).chain(still.map(|(_, id, _)| id));
+    let all = AtWork(all.cloned().collect());
+    at_work.set_if_neq(all);
 
     for (root, id, mut worker) in &mut workers {
         let place = here.remove(id);
@@ -124,52 +147,26 @@ fn follow_round(
         }
         // The hands let go of it first.
         if !stays && !worker.active() {
-            if let Some(tool) = worker.tool {
-                commands.entity(tool).try_despawn();
-            }
             commands.entity(root).try_remove::<Worker>();
         }
     }
     if here.is_empty() {
         return;
     }
+    let city = city.map_or(City::Level, |city| *city);
     for (root, id, transform) in &standing {
         if let Some(place) = here.get(id) {
-            let busy = busy.contains(id);
-            begin(&mut commands, &assets, root, transform, place, busy);
+            let worker = Worker::at(place, city, busy.contains(id));
+            worker.begin(&mut commands, &assets, root, transform);
         }
     }
 }
 
-/// Somebody has come to their place. What they need lies there.
-fn begin(
-    commands: &mut Commands,
-    assets: &ItemPropAssets,
-    root: Entity,
-    transform: &Transform,
-    place: &'static Place,
-    busy: bool,
-) {
-    let tool = tool(place.craft).zip(place.bench).map(|(key, bench)| {
-        let at = frame_of(place, transform) * laid(place.craft, Work::of(bench));
-        let tool = (
-            Name::new("Tool at the work"),
-            Mesh3d(assets.model(key)),
-            MeshMaterial3d(assets.painted.clone()),
-            at,
-            crowd_fade(),
-            NotShadowCaster,
-        );
-        commands.spawn(tool).id()
-    });
-    commands.entity(root).try_insert(Worker {
-        place,
-        busy,
-        reach: 0.0,
-        further: 0.0,
-        tool,
-        shut: false,
-    });
+/// What they worked with goes when they do.
+fn clear_away(gone: On<Remove, Worker>, workers: Query<&Worker>, mut commands: Commands) {
+    if let Some(tool) = workers.get(gone.entity).ok().and_then(|w| w.tool) {
+        commands.entity(tool).try_despawn();
+    }
 }
 
 /// The place itself, as high as whoever stands there. Whoever turns to the player leaves the work
@@ -182,19 +179,53 @@ fn frame_of(place: &Place, root: &Transform) -> Transform {
 
 // ------------------------------------------------------------------ the movements
 
-/// Where the work lies from the hips of a grown person: ahead, and up.
+/// Where the work lies from the hips of a grown person: ahead, up and to the right. The hands go
+/// so far out over a cloth.
 #[derive(Clone, Copy)]
 struct Work {
     ahead: f32,
     up: f32,
+    aside: f32,
+    spread: f32,
+}
+
+/// Where the cloth of each of them lies on their table, for a bench only tells of its middle: how
+/// far to the right, how far out the hands go on it, how far ahead, and how high over the feet.
+/// Measured on the model of the halls.
+fn cloth_of(who: &str) -> Option<[f32; 4]> {
+    Some(match who {
+        "e1skl" => [0.15, 0.17, 0.64, 0.96],
+        "e2rhs" => [-0.22, 0.17, 0.62, 0.99],
+        "p002l" => [0.0, 0.17, 0.54, 0.82],
+        "p0068" => [-0.15, 0.15, 0.55, 1.13],
+        "p0069" => [-0.05, 0.08, 0.57, 1.16],
+        "p006a" => [-0.22, 0.12, 0.58, 0.96],
+        "p006l" => [0.15, 0.17, 0.54, 0.84],
+        "p006h" => [-0.05, 0.17, 0.52, 0.84],
+        // Those with shears have rolls in the way, and the cloth in folds to the left of them.
+        "p006d" => [-0.30, 0.0, 0.53, 0.96],
+        "p006j" => [-0.30, 0.0, 0.60, 0.98],
+        _ => return None,
+    })
 }
 
 impl Work {
-    fn of(bench: Bench) -> Self {
-        Self {
-            ahead: bench.ahead as f32,
-            up: bench.high as f32 + GROUND_Y,
-        }
+    fn of(place: &Place, city: City) -> Option<Self> {
+        let bench = place.bench?;
+        let middle = [0.0, 0.0, bench.ahead as f32, bench.high as f32];
+        let [aside, spread, ahead, high] = cloth_of(place.who).unwrap_or(middle);
+        // A table in the street is as high as the slope makes it.
+        let slope = match city {
+            _ if place.is_dry() => 0.0,
+            City::Level => -0.03,
+            City::Terraces => 0.025,
+        };
+        Some(Self {
+            ahead,
+            up: high + slope + GROUND_Y,
+            aside,
+            spread,
+        })
     }
 
     /// The same between these bounds. A table goes on behind the middle of it, and so does a fire.
@@ -215,6 +246,14 @@ enum Hold {
     Flat { at: Vec3, fingers: Vec3 },
 }
 
+/// How a hand is modelled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Loose,
+    Flat,
+    Shut,
+}
+
 /// One moment of a movement. Everything counts from the hips, to the right, up and back, and the
 /// tool from its tip up along the shaft.
 struct Moment {
@@ -224,7 +263,9 @@ struct Moment {
     elbows: [Vec3; 2],
     lean: f32,
     twist: f32,
+    /// How far the head is bowed on the chest, and turned to the left.
     head: f32,
+    look: f32,
 }
 
 /// A tool with its tip here, that points this way.
@@ -234,113 +275,138 @@ fn pointing(tip: Vec3, way: Vec3) -> Transform {
 }
 
 /// How the tool lies when nobody has a hand on it: in the coals with its end on the edge of the
-/// hearth, or on the table to the right.
+/// hearth, on the table to the right, or on the cloth.
 fn laid(craft: Craft, work: Work) -> Transform {
-    match craft {
+    let (tip, way) = match craft {
         Craft::Fire => {
-            let Work { ahead, up } = work.within(0.88, 0.92);
-            pointing(
+            let Work { ahead, up, .. } = work.within(0.88, 0.92);
+            (
                 vec3(-0.10, up + 0.03, -ahead - 0.12),
                 vec3(-0.55, 0.0, -0.83),
             )
         }
-        _ => {
-            let Work { ahead, up } = work.within(0.47, 0.50);
-            pointing(
+        Craft::Glass => {
+            let Work { ahead, up, .. } = work.within(0.47, 0.60);
+            (
                 vec3(0.10, up + 0.014, -ahead - 0.05),
                 vec3(-0.97, 0.0, -0.24),
             )
         }
-    }
-}
-
-/// Nobody keeps time with their neighbour.
-fn clock(now: f64, seed: u32) -> f32 {
-    ((now + 1.7 * f64::from(seed % 977)) % 3_600.0) as f32
+        _ => {
+            let tip = vec3(work.aside - 0.14, work.up + 0.014, -work.ahead - 0.08);
+            (tip, vec3(-0.97, 0.0, -0.24))
+        }
+    };
+    pointing(tip, way)
 }
 
 fn moment(craft: Craft, work: Work, t: f32) -> Moment {
     match craft {
         Craft::Fire => fire(work.within(0.88, 0.92), t),
-        Craft::Glass => glass(work.within(0.0, 0.50), t),
-        Craft::Shears => shears(work.within(0.47, 0.50), t),
-        craft => cloth(work.within(0.0, 0.52), t, craft == Craft::Linen),
+        Craft::Glass => glass(work.within(0.0, 0.60), t),
+        Craft::Shears => shears(work, t),
+        craft => cloth(work, t, craft == Craft::Linen),
     }
 }
 
 /// The iron lies in the coals and is turned a little, comes out to be looked at and goes in again.
-fn fire(Work { ahead, up }: Work, t: f32) -> Moment {
+fn fire(Work { ahead, up, .. }: Work, t: f32) -> Moment {
     let u = (t / 13.0).fract();
     let out = smoothstep(0.62, 0.72, u) * (1.0 - smoothstep(0.90, 1.0, u));
     let stirs = 0.015 * (t * 1.3).sin() * (1.0 - out);
     let tip = vec3(
         -0.02,
-        up + 0.10 + stirs + 0.10 * out,
+        up + 0.065 + stirs + 0.155 * out,
         -ahead + 0.04 + 0.23 * out,
     );
-    let end = vec3(0.25, up + 0.03 - 0.02 * out, -ahead + 0.81 + 0.10 * out);
+    let end = vec3(0.27, up + 0.03 - 0.02 * out, -ahead + 0.81 + 0.10 * out);
     let mut tool = pointing(tip, tip - end);
     tool.rotation *= Quat::from_rotation_y(0.9 * (t * 0.5).sin());
     Moment {
         tool,
-        // The one before over it, and the one behind under it.
-        hands: [0.46, 0.80].map(|along| Hold::Tool { along, thumb: -1.0 }),
+        hands: [
+            // Over it, with the thumb towards them.
+            Hold::Tool {
+                along: 0.50,
+                thumb: -1.0,
+            },
+            // Beside the hip, with the thumb forwards.
+            Hold::Tool {
+                along: 0.80,
+                thumb: 1.0,
+            },
+        ],
         elbows: [vec3(0.7, -1.0, 0.1), vec3(0.9, -0.7, 0.7)],
         // Further down to a low hearth.
-        lean: 0.20 + 1.6 * (-0.07 - up).max(0.0) - 0.05 * out,
+        lean: 0.25 + 1.6 * (-0.07 - up).max(0.0) - 0.05 * out,
         twist: -0.42,
-        head: 0.20 + 0.10 * (1.0 - out),
+        head: 0.40,
+        look: 0.50,
     }
 }
 
 /// The left hand holds the pane, and the right one draws the iron over it, four times. Then they
-/// look at it.
-fn glass(Work { ahead, up }: Work, t: f32) -> Moment {
+/// lift it and look.
+fn glass(Work { ahead, up, .. }: Work, t: f32) -> Moment {
+    /// Where each line is drawn, and from where the next round begins.
+    const LINES: [f32; 6] = [0.02, 0.07, 0.04, 0.09, 0.02, 0.02];
     let v = t % 13.0;
-    let u = if v < 10.4 { (v / 2.6).fract() } else { 0.0 };
+    let nr = ((v / 2.6) as usize).min(4);
+    let u = if nr < 4 { (v / 2.6).fract() } else { 0.0 };
     let drawn = smoothstep(0.0, 0.62, u) - smoothstep(0.70, 1.0, u);
     let lift = 0.035 * (PI * ((u - 0.62) / 0.38).clamp(0.0, 1.0)).sin();
+    let on = smoothstep(0.66, 0.98, u);
+    let line = LINES[nr] + (LINES[nr + 1] - LINES[nr]) * on;
+    let looks = smoothstep(10.4, 11.2, v) * (1.0 - smoothstep(12.2, 13.0, v));
     let tip = vec3(
-        0.02 + 0.01 * drawn,
-        up + 0.006 + lift,
-        -ahead - 0.06 + 0.14 * drawn,
+        line + 0.10 * looks,
+        up + 0.006 + lift + 0.05 * looks,
+        -ahead - 0.10 + 0.10 * drawn,
     );
     Moment {
         tool: pointing(tip, vec3(-0.72, -0.68, 0.05)),
         hands: [
             Hold::Flat {
-                at: vec3(-0.13, up + 0.008, -ahead + 0.04),
-                fingers: vec3(0.45, 0.0, -0.9),
+                at: vec3(-0.04, up + 0.004, -ahead - 0.03),
+                fingers: vec3(0.25, 0.0, -1.0),
             },
             Hold::Tool {
                 along: 0.17,
                 thumb: 1.0,
             },
         ],
-        elbows: [vec3(0.9, -0.8, 0.3), vec3(1.0, -0.7, 0.3)],
-        lean: 0.33,
+        elbows: [vec3(1.0, -0.6, 0.3), vec3(1.0, -0.4, 0.3)],
+        lean: 0.33 - 0.07 * looks,
         twist: 0.0,
-        head: 0.34,
+        head: 0.60,
+        look: 0.0,
     }
 }
 
-/// The left hand holds the cloth, and the right one cuts its way along.
-fn shears(Work { ahead, up }: Work, t: f32) -> Moment {
-    let u = (t / 6.5).fract();
-    let on = smoothstep(0.0, 0.8, u) - smoothstep(0.86, 1.0, u);
+/// The left hand holds the cloth, and the right one cuts its way along. Then the left one smooths
+/// it.
+fn shears(work: Work, t: f32) -> Moment {
+    let Work {
+        ahead, up, aside, ..
+    } = work;
+    let v = t % 8.0;
+    let on = smoothstep(0.0, 5.2, v) - smoothstep(6.9, 8.0, v);
     // Every snip is a small push.
-    let snip = 0.006 * (t * 5.0).sin();
+    let snip = 0.006 * (t * 5.0).sin() * (1.0 - smoothstep(5.0, 5.4, v));
+    let smooths = smoothstep(5.4, 6.0, v) * (1.0 - smoothstep(6.6, 7.2, v));
     let tip = vec3(
-        0.03 - 0.11 * on + snip,
+        aside + 0.05 - 0.09 * on + snip,
         up + 0.03,
         -ahead - 0.03 - 0.03 * on,
     );
+    // Whoever has it beside them turns to it, and the hands with them.
+    let turned = Quat::from_rotation_y(-1.6 * aside);
     Moment {
-        tool: pointing(tip, vec3(-0.95, -0.20, -0.05)),
+        tool: pointing(tip, turned * vec3(-0.95, -0.20, -0.05)),
         hands: [
             Hold::Flat {
-                at: vec3(-0.21 - 0.05 * on, up + 0.008, -ahead),
-                fingers: vec3(0.45, 0.0, -0.9),
+                at: vec3(aside - 0.15 - 0.05 * smooths, up + 0.004, -ahead),
+                fingers: turned * vec3(0.45, 0.0, -0.9),
             },
             Hold::Tool {
                 along: 0.19,
@@ -349,33 +415,48 @@ fn shears(Work { ahead, up }: Work, t: f32) -> Moment {
         ],
         elbows: [vec3(0.9, -0.8, 0.3), vec3(1.0, -0.45, 0.5)],
         lean: 0.34,
-        twist: -0.10,
-        head: 0.34,
+        twist: -0.10 - 1.5 * aside,
+        head: 0.60,
+        look: 0.08,
     }
 }
 
-/// Both hands go over the cloth from the middle outwards. Whoever has a weak left arm lets that
-/// one lie.
-fn cloth(Work { ahead, up }: Work, t: f32, right_alone: bool) -> Moment {
-    let out = |late: f32| 0.5 - 0.5 * (t * 1.1 + late).cos();
-    let (right, left) = (out(0.5), if right_alone { 0.0 } else { out(0.0) });
-    let sway = if right_alone { 0.0 } else { 1.0 };
-    let hand = |side: f32, out: f32, back: f32| Hold::Flat {
-        at: vec3(
-            side * (0.07 + 0.17 * out),
-            up + 0.008,
-            -ahead + 0.02 + 0.05 * back,
-        ),
-        fingers: vec3(-0.25 * side, 0.0, -1.0),
+/// Both hands go over the cloth from the middle outwards and come back over it, three times, and
+/// then they rest. Whoever has a weak left arm lets that one lie.
+fn cloth(work: Work, t: f32, right_alone: bool) -> Moment {
+    let Work {
+        ahead,
+        up,
+        aside,
+        spread,
+    } = work;
+    let v = t % 18.1;
+    let stroke = |late: f32| {
+        let v = (v - late).max(0.0);
+        let u = if v < 15.6 { (v / 5.2).fract() } else { 0.0 };
+        let out = smoothstep(0.0, 0.55, u) - smoothstep(0.60, 0.92, u);
+        let lift = 0.025 * (PI * ((u - 0.60) / 0.32).clamp(0.0, 1.0)).sin();
+        [out, lift]
     };
+    let turned = Quat::from_rotation_y(-0.8 * aside);
+    let hand = |side: f32, [out, lift]: [f32; 2]| Hold::Flat {
+        at: vec3(
+            aside + side * (0.07 + spread * out),
+            up + 0.004 + lift,
+            -ahead + 0.02 + 0.02 * out,
+        ),
+        fingers: turned * vec3(-0.25 * side, 0.0, -1.0),
+    };
+    let left = if right_alone { [0.0; 2] } else { stroke(0.0) };
     Moment {
         tool: Transform::IDENTITY,
-        hands: [hand(-1.0, left, right * sway), hand(1.0, right, left)],
-        elbows: [vec3(0.9, -0.8, 0.3); 2],
-        // Upright where it hangs on a line.
+        hands: [hand(-1.0, left), hand(1.0, stroke(0.15))],
+        elbows: [vec3(1.0, -0.6, 0.3); 2],
+        // Upright where the pile is high.
         lean: (0.33 - 1.3 * (up - 0.05).max(0.0)).max(0.05),
-        twist: 0.04 * (t * 0.55).sin() * sway,
-        head: 0.30,
+        twist: -0.8 * aside,
+        head: 0.52,
+        look: 0.0,
     }
 }
 
@@ -386,54 +467,49 @@ struct Arm {
     upper: Quat,
     fore: Quat,
     hand: Quat,
-    /// From the shoulder to the wrist.
+    /// From the shoulder to the wrist, if the arm were long enough.
     stretch: f32,
 }
 
-/// The left side is -1 and the right one 1. `wrist` counts from the shoulder.
-fn arm_to(side: f32, wrist: Vec3, elbow: Vec3) -> [Quat; 2] {
-    let pole = elbow * vec3(side, 1.0, 1.0);
-    seated::reach_for_work(pole, wrist, FOREARM_LENGTH)
-}
-
-/// Shut round a shaft that runs through `at`, towards the thumb. The hand turns round it until the
-/// wrist is as straight as it can be. That depends on the arm and the arm on the wrist, so it takes
-/// a few rounds.
-fn grasp(side: f32, at: Vec3, shaft: Vec3, elbow: Vec3) -> Arm {
-    let thumb = shaft * side;
-    let along = |fore: Vec3| {
-        let back = -(fore - shaft * fore.dot(shaft)).normalize();
-        let hand = Quat::from_mat3(&Mat3::from_cols(thumb, back, thumb.cross(back)));
-        let wrist = at - hand * SHAFT;
-        let [upper, fore] = arm_to(side, wrist, elbow);
-        Arm {
+impl Arm {
+    /// The left side is -1 and the right one 1. `wrist` counts from the shoulder.
+    fn to(side: f32, wrist: Vec3, elbow: Vec3, hand: Quat) -> Self {
+        let pole = elbow * vec3(side, 1.0, 1.0);
+        let near = wrist.clamp_length_max(ARM_M);
+        let [upper, fore] = seated::reach_for_work(pole, near, FOREARM_LENGTH);
+        Self {
             upper,
             fore,
             hand,
             stretch: wrist.length(),
         }
-    };
-    let mut arm = along(at.normalize());
-    for _ in 0..3 {
-        arm = along(arm.upper * arm.fore * Vec3::NEG_Y);
     }
-    arm
-}
 
-/// The fingertips on `at`, with the back of the hand up.
-fn rest_on(side: f32, at: Vec3, up: Vec3, fingers: Vec3, elbow: Vec3) -> Arm {
-    let flat = (fingers - up * fingers.dot(up)).normalize();
-    let (sin, cos) = RAISED_RAD.sin_cos();
-    let (fingers, up) = (flat * cos - up * sin, up * cos + flat * sin);
-    let across = (-fingers).cross(up);
-    let hand = Quat::from_mat3(&Mat3::from_cols(across, -fingers, up));
-    let wrist = at - hand * FINGERTIPS;
-    let [upper, fore] = arm_to(side, wrist, elbow);
-    Arm {
-        upper,
-        fore,
-        hand: hand * Quat::from_rotation_y(side * ROLL_RAD),
-        stretch: wrist.length(),
+    /// Shut round a shaft that runs through `at`, towards the thumb. The hand turns round it until
+    /// the wrist is as straight as it can be. That depends on the arm and the arm on the wrist, so
+    /// it takes a few rounds.
+    fn grasp(side: f32, at: Vec3, shaft: Vec3, elbow: Vec3) -> Self {
+        let thumb = shaft * side;
+        let along = |fore: Vec3| {
+            let back = -(fore - shaft * fore.dot(shaft)).normalize();
+            let hand = Quat::from_mat3(&Mat3::from_cols(thumb, back, thumb.cross(back)));
+            Self::to(side, at - hand * SHAFT, elbow, hand)
+        };
+        let mut arm = along(at.normalize());
+        for _ in 0..3 {
+            arm = along(arm.upper * arm.fore * Vec3::NEG_Y);
+        }
+        arm
+    }
+
+    /// The fingertips on `at`, with the back of the hand up.
+    fn rest_on(side: f32, at: Vec3, up: Vec3, fingers: Vec3, elbow: Vec3) -> Self {
+        let flat = (fingers - up * fingers.dot(up)).normalize();
+        let (sin, cos) = RAISED_RAD.sin_cos();
+        let (fingers, up) = (flat * cos - up * sin, up * cos + flat * sin);
+        let across = (-fingers).cross(up);
+        let hand = Quat::from_mat3(&Mat3::from_cols(across, -fingers, up));
+        Self::to(side, at - hand * FINGERTIPS, elbow, hand)
     }
 }
 
@@ -447,37 +523,95 @@ fn turn(palm: Entity, rotation: Quat, parts: &mut Parts) {
     }
 }
 
-/// Gives each hand its shape: shut round a shaft, or at rest.
-fn shut(which: [bool; 2], rig: &BodyRig, palms: &mut needle::Palms) {
+fn give_shape(shapes: [Shape; 2], rig: &BodyRig, palms: &mut needle::Palms) {
     let assets = &palms.assets;
-    let at_rest = [&assets.left_hand_mesh, &assets.right_hand_mesh];
+    let loose = [&assets.left_hand_mesh, &assets.right_hand_mesh];
     for (k, palm) in [rig.left_palm, rig.right_palm].into_iter().enumerate() {
-        let shape = if which[k] {
-            &assets.shut_hands[k]
-        } else {
-            at_rest[k]
+        let Ok(mut mesh) = palms.meshes.get_mut(palm) else {
+            continue;
         };
-        if let Ok(mut mesh) = palms.meshes.get_mut(palm)
-            && mesh.0 != *shape
-        {
-            mesh.0.clone_from(shape);
+        let (flat, shut) = (&assets.flat_hands[k], &assets.shut_hands[k]);
+        let wanted = match shapes[k] {
+            Shape::Flat => flat,
+            Shape::Shut => shut,
+            Shape::Loose if mesh.0 == *flat || mesh.0 == *shut => loose[k],
+            // A fist round a knife of their own, and the plain hand of those further off.
+            Shape::Loose => continue,
+        };
+        if mesh.0 != *wanted {
+            mesh.0.clone_from(wanted);
         }
     }
 }
 
 impl Worker {
+    fn at(place: &'static Place, city: City, busy: bool) -> Self {
+        Self {
+            place,
+            work: Work::of(place, city).filter(|_| is_known(place.craft)),
+            busy,
+            reach: 0.0,
+            heed: 0.0,
+            held: 0.0,
+            since: 0.0,
+            further: 0.0,
+            wrists: [Quat::IDENTITY; 2],
+            shapes: [Shape::Loose; 2],
+            tool: None,
+        }
+    }
+
+    /// Somebody has come to their place. What they need lies there.
+    fn begin(
+        mut self,
+        commands: &mut Commands,
+        assets: &ItemPropAssets,
+        root: Entity,
+        transform: &Transform,
+    ) {
+        self.tool = tool(self.place.craft).zip(self.work).map(|(key, work)| {
+            let tool = (
+                Name::new("Tool at the work"),
+                Mesh3d(assets.model(key)),
+                MeshMaterial3d(assets.painted.clone()),
+                frame_of(self.place, transform) * laid(self.place.craft, work),
+                crowd_fade(),
+                NotShadowCaster,
+            );
+            commands.spawn(tool).id()
+        });
+        commands.entity(root).try_insert(self);
+    }
+
     pub(super) fn active(&self) -> bool {
         self.reach > 0.0
     }
 
+    /// How far the hands are at it, from 0 to 1.
+    pub(super) fn reach(&self) -> f32 {
+        self.reach
+    }
+
     /// Whether they have come for this and will have their hands at it as soon as they can.
     pub(super) fn wants(&self) -> bool {
-        self.busy && is_known(self.place.craft)
+        self.busy && self.work.is_some()
     }
 
     /// Whether they only stand here: they wait, read, or receive people.
     pub(super) fn waits(&self) -> bool {
         self.place.craft == Craft::Idle
+    }
+
+    /// The round is not asked in every frame, and they may have turned since.
+    fn faces(&self, root: &Transform) -> bool {
+        let way = Quat::from_rotation_y(self.place.yaw() as f32) * Vec3::NEG_Z;
+        root.forward().dot(way) > 0.998
+    }
+
+    /// Nobody keeps time with their neighbour.
+    fn time(&self, now: f64, seed: u32) -> f32 {
+        let pace = f64::from(0.90 + 0.20 * hash01(seed, 45));
+        ((now - self.since + 1.7 * f64::from(seed % 977)) * pace) as f32
     }
 
     /// Nobody sees what the hands do from here on.
@@ -489,7 +623,6 @@ impl Worker {
         parts: &mut Parts,
     ) {
         if self.active() {
-            self.reach = 0.0;
             self.let_go(root, rig, palms, parts);
         }
     }
@@ -501,14 +634,14 @@ impl Worker {
         palms: &mut needle::Palms,
         parts: &mut Parts,
     ) {
+        (self.reach, self.heed, self.held) = (0.0, 0.0, 0.0);
         for palm in [rig.left_palm, rig.right_palm] {
             turn(palm, Quat::IDENTITY, parts);
         }
-        if std::mem::take(&mut self.shut) {
-            shut([false; 2], rig, palms);
-        }
-        if let Some(bench) = self.place.bench {
-            self.lay(laid(self.place.craft, Work::of(bench)), root, parts);
+        self.shapes = [Shape::Loose; 2];
+        give_shape(self.shapes, rig, palms);
+        if let Some(work) = self.work {
+            self.lay(laid(self.place.craft, work), root, parts);
         }
     }
 
@@ -521,7 +654,29 @@ impl Worker {
         }
     }
 
-    /// Lays the work over a pose. `free` is whether nothing else has the hands.
+    /// Hands, eyes and tool, a step further on their way there or back.
+    fn step(&mut self, goes: bool, now: f64, dt: f32) {
+        if goes {
+            if !self.active() {
+                self.since = now;
+                self.wrists = [Quat::IDENTITY; 2];
+            }
+            self.reach = (self.reach + dt / COME_S).min(1.0);
+            self.heed = (self.heed + dt / COME_S).min(1.0);
+            // They have a hand on it before it moves.
+            self.held = self.held.max((self.reach - 0.55) / 0.45);
+        } else {
+            let hot = self.place.craft == Craft::Fire;
+            let go = if hot { LAY_DOWN_S } else { GO_S };
+            self.reach = (self.reach - dt / go).max(0.0);
+            self.heed = (self.heed - dt / LOOK_UP_S).max(0.0);
+            // It lies there before they have let go.
+            self.held = (self.held - dt / (0.7 * go)).max(0.0);
+        }
+    }
+
+    /// Lays the work over a pose. `free` is whether nothing else has the hands, and `folded`
+    /// whether they come from a stance that has just turned them.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn pose(
         &mut self,
@@ -532,31 +687,27 @@ impl Worker {
         palms: &mut needle::Palms,
         parts: &mut Parts,
         free: bool,
+        folded: bool,
         now: f64,
         dt: f32,
         seed: u32,
     ) {
-        let Some(bench) = self.place.bench else {
+        let Some(place) = self.work else {
             return;
         };
-        let was = self.reach;
-        self.reach = if free && self.wants() {
-            (was + dt / COME_S).min(1.0)
-        } else {
-            (was - dt / GO_S).max(0.0)
-        };
+        let was_active = self.active();
+        self.step(free && self.wants() && self.faces(root), now, dt);
         if !self.active() {
-            if was > 0.0 {
+            if was_active {
                 self.let_go(root, rig, palms, parts);
             }
             return;
         }
         let w = smoothstep(0.0, 1.0, self.reach);
-        let t = clock(now, seed);
-        let work = moment(self.place.craft, Work::of(bench), t);
-        // They have a hand on it before it moves.
-        let held = smoothstep(0.55, 1.0, self.reach);
-        let from = laid(self.place.craft, Work::of(bench));
+        let t = self.time(now, seed);
+        let work = moment(self.place.craft, place, t);
+        let held = smoothstep(0.0, 1.0, self.held);
+        let from = laid(self.place.craft, place);
         let tool = Transform {
             translation: from.translation.lerp(work.tool.translation, held),
             rotation: from.rotation.slerp(work.tool.rotation, held),
@@ -565,11 +716,17 @@ impl Worker {
         self.lay(tool, root, parts);
 
         let breath = 0.010 * (t * 1.5).sin();
-        let lean = work.lean + self.further + breath;
+        // An iron lies further off than it is held.
+        let hot = self.place.craft == Craft::Fire;
+        let after_it = if hot { 0.6 * (w - held).max(0.0) } else { 0.0 };
+        let lean = work.lean + self.further + breath + after_it;
         let bow = Quat::from_rotation_y(work.twist) * Quat::from_rotation_x(-lean);
         pose.torso.blend_over(JointDelta::from_rotation(bow), w);
-        let head = Quat::from_rotation_x(-work.head) * Quat::from_rotation_y(-0.8 * work.twist);
-        pose.head.blend_over(JointDelta::from_rotation(head), w);
+        // Whose back goes further down has the head less bowed on it.
+        let bowed = (work.head - 0.6 * (self.further + after_it)).max(0.2);
+        let head = Quat::from_rotation_x(-bowed) * Quat::from_rotation_y(work.look);
+        let heed = smoothstep(0.0, 1.0, self.heed);
+        pose.head.blend_over(JointDelta::from_rotation(head), heed);
 
         // From the place of work to the chest, whoever's it is and however they stand.
         let mut hips = pose.pelvis;
@@ -578,9 +735,11 @@ impl Worker {
         let chest = root.compute_affine() * hips * pose.torso.over(&rest.torso).compute_affine();
         let to_chest = chest.inverse() * frame_of(self.place, root).compute_affine();
         let way = |way: Vec3| to_chest.transform_vector3(way).normalize();
+        // Not every chest is as broad as it is deep, and a table is level all the same.
+        let up = Vec3::from(chest.matrix3.transpose() * Vec3A::Y).normalize();
 
         let mut stretch = 0.0_f32;
-        let mut round_it = [false; 2];
+        let mut shapes = [Shape::Loose; 2];
         for (k, side) in [-1.0, 1.0].into_iter().enumerate() {
             let (upper, fore, shoulder, elbow, palm) = if k == 0 {
                 (
@@ -602,33 +761,50 @@ impl Worker {
             let from_shoulder = |at: Vec3| to_chest.transform_point3(at) - shoulder.translation;
             let arm = match work.hands[k] {
                 Hold::Tool { along, thumb } => {
-                    round_it[k] = self.reach > 0.7;
                     let at = from_shoulder(tool.transform_point(Vec3::Y * along));
                     let tip = way(tool.rotation * Vec3::NEG_Y);
-                    grasp(side, at, tip * thumb, work.elbows[k])
+                    let arm = Arm::grasp(side, at, tip * thumb, work.elbows[k]);
+                    // Nobody shuts a hand before it is there.
+                    if self.reach > 0.7 && arm.stretch < ARM_M + 0.015 {
+                        shapes[k] = Shape::Shut;
+                    }
+                    arm
                 }
                 Hold::Flat { at, fingers } => {
-                    let at = from_shoulder(at);
-                    rest_on(side, at, way(Vec3::Y), way(fingers), work.elbows[k])
+                    if self.reach > 0.5 {
+                        shapes[k] = Shape::Flat;
+                    }
+                    Arm::rest_on(side, from_shoulder(at), up, way(fingers), work.elbows[k])
                 }
             };
             stretch = stretch.max(arm.stretch);
             let lift = smoothstep(0.0, 0.85, self.reach);
-            let joint =
-                |rest: Transform, turn| JointDelta::from_rotation(rest.rotation.inverse() * turn);
+            let joint = |rest: Transform, turn: Quat| {
+                JointDelta::from_rotation(rest.rotation.inverse() * turn)
+            };
             upper.blend_over(joint(shoulder, arm.upper), lift);
             fore.blend_over(joint(elbow, arm.fore), lift);
-            let wrist = (arm.upper * arm.fore).inverse() * arm.hand;
-            turn(palm, Quat::IDENTITY.slerp(wrist, w), parts);
+
+            let mut wrist = (arm.upper * arm.fore).inverse() * arm.hand;
+            // The same way round all the time, or the hand turns over on its way.
+            if wrist.dot(self.wrists[k]) < 0.0 {
+                wrist = -wrist;
+            }
+            self.wrists[k] = wrist;
+            let from = match parts.get(palm) {
+                Ok(hand) if folded => hand.rotation,
+                _ => Quat::IDENTITY,
+            };
+            let (axis, angle) = (from.inverse() * wrist).to_axis_angle();
+            turn(palm, from * Quat::from_axis_angle(axis, angle * w), parts);
         }
         if self.reach == 1.0 {
             let enough = (self.further + (stretch - STRETCH_M) * 2.5).clamp(0.0, 0.45);
             self.further = move_toward(self.further, enough, dt * 0.6);
         }
-        let any = round_it != [false; 2];
-        if any || self.shut {
-            shut(round_it, rig, palms);
+        if shapes != self.shapes {
+            self.shapes = shapes;
+            give_shape(shapes, rig, palms);
         }
-        self.shut = any;
     }
 }

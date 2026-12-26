@@ -3,7 +3,8 @@ use crate::smart_actors::{
     actors,
     model::{ActorControl, ActorSnapshot, ItemId, ItemSnapshot, Position, WorldSnapshot},
 };
-use bevy::asset::AssetPlugin;
+use bevy::{asset::AssetPlugin, time::TimeUpdateStrategy};
+use std::time::Duration;
 
 const WHO: &str = "carrier";
 
@@ -57,6 +58,9 @@ fn a_handle_is_held_in_a_shut_hand_with_the_thumb_up() {
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
         .init_asset::<Image>()
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            100,
+        )))
         .init_resource::<WorldMirror>()
         .init_resource::<MovementInbox>()
         .init_resource::<ReflexState>()

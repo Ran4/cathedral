@@ -72,7 +72,7 @@ BUSY = {
         back=-1.2,
     ),
     # Shut round a shaft that lies across the palm, 24 mm thick. The game wants to know where the
-    # middle of it is: `hands::grip::SHAFT`.
+    # middle of it is: `body::at_work::SHAFT`.
     "gripping": dict(
         fingers=(
             (27.5, -86, 72, 8.8, 0.6, (68, 68, 46)),

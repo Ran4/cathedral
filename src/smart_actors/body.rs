@@ -340,6 +340,8 @@ pub(crate) struct BodyAssets {
     itching: itch::Hands,
     /// Round a shaft, the left one first.
     shut_hands: [Handle<Mesh>; 2],
+    /// Flat on what lies there.
+    flat_hands: [Handle<Mesh>; 2],
     left_fist: Handle<Mesh>,
     portraits: [Portrait; FACE_COUNT],
 }
@@ -475,6 +477,8 @@ pub(crate) fn setup_body_assets(
         itching: itch::Hands::new(&mut meshes),
         shut_hands: [BodySide::Left, BodySide::Right]
             .map(|side| meshes.add(figures::busy_hand(figures::Doing::Gripping, side))),
+        flat_hands: [BodySide::Left, BodySide::Right]
+            .map(|side| meshes.add(figures::busy_hand(figures::Doing::Holding, side))),
         left_fist: meshes.add(fists::fist()),
         portraits,
     });
@@ -3146,6 +3150,7 @@ pub(crate) fn animate_body_pose(
                 .as_ref()
                 .is_some_and(|worker| worker.active() || can_work && worker.wants());
             state.idle_arms.waits = worker.as_ref().is_some_and(|worker| worker.waits());
+            state.idle_arms.to_work = can_work && works;
             let free = !reserved
                 && !works
                 && !welcome.is_some_and(awning::Cue::beckoning)
@@ -3202,6 +3207,7 @@ pub(crate) fn animate_body_pose(
                     &mut palms,
                     &mut parts,
                     can_work,
+                    state.idle_arms.active(),
                     now,
                     dt,
                     state.seed,
@@ -3288,7 +3294,10 @@ pub(crate) fn animate_body_pose(
                 })
                 .and_then(|at| {
                     let offset = transform.rotation * seated.map_or(Vec3::ZERO, seated::Seat::offset);
-                    let eyes = wall.map_or(transform, |f| &f.eyes);
+                    // Whoever bends over their work looks up from there.
+                    let bent = transform.with_rotation(transform.rotation * pose.torso.rotation);
+                    let upright = if works { &bent } else { transform };
+                    let eyes = wall.map_or(upright, |f| &f.eyes);
                     gaze_aim(eyes, stature, at - offset)
                 });
             state.gaze_blend = move_toward(
@@ -3317,7 +3326,8 @@ pub(crate) fn animate_body_pose(
             }
             if state.talk_blend > 1e-3 {
                 // Speak and look up without dropping the tool or paper.
-                let free = if seated.is_some() || works { 0.0 } else { 1.0 };
+                let at_work = worker.as_ref().map_or(0.0, |worker| worker.reach());
+                let free = if seated.is_some() { 0.0 } else { 1.0 - at_work };
                 apply_talk(
                     &mut pose,
                     state.talk_blend,
@@ -5272,8 +5282,9 @@ mod tests {
         // a child and three for the stout, all in three details. Then
         // 2 hands and 9 hats near and far, swaddle, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
-        // peg, one scratching hand and two hands for the thumbnail pinch.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 33);
+        // peg, one scratching hand, two hands for the thumbnail pinch, two shut round a tool, two
+        // flat on a cloth and the fist round a knife.
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 38);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

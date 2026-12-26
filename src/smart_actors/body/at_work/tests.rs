@@ -1,12 +1,19 @@
 //! The people of the workshops and the halls on their own rigs, each at their own place.
 
 use super::*;
-use crate::smart_actors::{actors, hands, model::WorldSnapshot};
-use bevy::{asset::AssetPlugin, ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
+use crate::smart_actors::{
+    actors, hands,
+    model::{ItemId, ItemSnapshot, WorldSnapshot},
+};
+use bevy::{
+    asset::AssetPlugin, ecs::system::RunSystemOnce, math::Affine3A, time::TimeUpdateStrategy,
+};
 use cathedral_sim::{self as sim, round::at_work::PLACES};
 use std::{path::Path, time::Duration};
 
 const TICK_MS: u64 = 50;
+/// He is given a knife of his own.
+const VELL: &str = "p004j";
 
 /// Everybody who has a movement, as the story made them, and a camera.
 struct Workshop {
@@ -30,6 +37,18 @@ impl Workshop {
         scene
             .actors
             .retain(|a| a.id.0 == "player" || works(&a.id.0));
+        let knife = ItemId("a knife of his own".into());
+        let vell = scene.actors.iter_mut().find(|a| a.id.0 == VELL).unwrap();
+        vell.holds = vec![knife.clone()];
+        scene.items.push(ItemSnapshot {
+            id: knife,
+            kind: "knife".into(),
+            name: "knife".into(),
+            display_plural: "knives".into(),
+            visual_key: "knife".into(),
+            quantity: 1,
+            metadata: default(),
+        });
         let held = |item: &_| scene.actors.iter().any(|a| a.holds.contains(item));
         scene.items.retain(|item| held(&item.id));
         scene.offers.clear();
@@ -49,12 +68,14 @@ impl Workshop {
             .init_resource::<MovementInbox>()
             .init_resource::<ReflexState>()
             .init_resource::<AtWork>()
+            .add_observer(clear_away)
             .add_systems(Startup, (setup_body_assets, hands::setup_item_prop_assets))
             .add_systems(
                 Update,
                 (
                     actors::reconcile_actor_views,
                     hands::reconcile_hand_props,
+                    fists::shut,
                     animate_body_pose,
                 )
                     .chain(),
@@ -81,7 +102,8 @@ impl Workshop {
         let behind = Transform::from_translation(at + turned * vec3(0.0, 0.7, 3.0));
         world.entity_mut(self.camera).insert(behind);
         let place_them = move |mut commands: Commands, assets: Res<ItemPropAssets>| {
-            begin(&mut commands, &assets, root, &stands, place, true);
+            let worker = Worker::at(place, City::Level, true);
+            worker.begin(&mut commands, &assets, root, &stands);
         };
         world.run_system_once(place_them).unwrap();
         self.run(1.0);
@@ -102,11 +124,12 @@ impl Workshop {
     /// Sends them home again.
     fn close(&mut self, root: Entity) {
         self.set_busy(root, false);
-        self.run(0.4);
+        self.run(0.6);
         let world = self.app.world_mut();
-        if let Some(tool) = world.entity_mut(root).take::<Worker>().unwrap().tool {
-            world.despawn(tool);
-        }
+        let tool = world.get::<Worker>(root).unwrap().tool;
+        world.entity_mut(root).remove::<Worker>();
+        world.flush();
+        assert!(tool.is_none_or(|tool| world.get_entity(tool).is_err()));
         let away = Transform::from_xyz(0.0, 0.91, 5_000.0);
         world.entity_mut(root).insert(away);
         self.run(0.2);
@@ -117,24 +140,42 @@ impl Workshop {
         place.affine()
     }
 
-    fn hand_is_shut(&self, palm: Entity) -> bool {
+    /// Whether this hand is one of these.
+    fn is(&self, palm: Entity, these: impl Fn(&BodyAssets) -> [Handle<Mesh>; 2]) -> bool {
         let world = self.app.world();
-        let shut = &world.resource::<BodyAssets>().shut_hands;
-        shut.contains(&world.get::<Mesh3d>(palm).unwrap().0)
+        let mesh = &world.get::<Mesh3d>(palm).unwrap().0;
+        these(world.resource::<BodyAssets>()).contains(mesh)
+    }
+
+    fn hand_is_shut(&self, palm: Entity) -> bool {
+        self.is(palm, |assets| assets.shut_hands.clone())
+    }
+
+    /// How high the lowest part of a hand is.
+    fn lowest(&self, palm: Entity) -> f32 {
+        let world = self.app.world();
+        let mesh = &world.get::<Mesh3d>(palm).unwrap().0;
+        let mesh = world.resource::<Assets<Mesh>>().get(mesh).unwrap();
+        let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        let hand = self.global(palm);
+        let high = |p: &[f32; 3]| hand.transform_point3(Vec3::from_array(*p)).y;
+        let points = points.as_float3().unwrap().iter().map(high);
+        points.fold(f32::MAX, f32::min)
     }
 }
 
 /// Whoever it is and whatever they do, the hands are on it: shut round the tool, or with the
-/// fingertips on the glass and the cloth. No wrist is bent further than one goes.
+/// fingertips on the glass and the cloth. No wrist is bent further than one goes, and no thumb is
+/// turned round to where none can be.
 #[test]
 fn every_hand_is_at_the_work_whoever_it_belongs_to() {
     let mut shop = Workshop::open();
     for place in places() {
         let root = shop.at(place);
         // The first seconds the back goes down as far as this one needs.
-        shop.run(1.5);
+        shop.run(2.5);
         let who = place.who;
-        let work = Work::of(place.bench.unwrap());
+        let work = Work::of(place, City::Level).unwrap();
         let mut moved = [0.0_f32; 2];
         let mut before = [None; 2];
         for _ in 0..52 {
@@ -146,7 +187,7 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                 world.get::<Worker>(root).unwrap(),
             );
             assert!(worker.reach == 1.0 && !state.idle_arms.active(), "{who}");
-            let now = moment(place.craft, work, clock(state.last_eval, state.seed));
+            let now = moment(place.craft, work, worker.time(state.last_eval, state.seed));
             let stands = world.get::<Transform>(root).unwrap();
             let frame = frame_of(place, stands).compute_affine();
             if let Some(tool) = worker.tool {
@@ -159,10 +200,10 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                 }
             }
             let sides = [
-                (rig.left_palm, rig.left_forearm),
-                (rig.right_palm, rig.right_forearm),
+                (rig.left_palm, rig.left_forearm, rig.left_upper_arm),
+                (rig.right_palm, rig.right_forearm, rig.right_upper_arm),
             ];
-            for (k, (palm, forearm)) in sides.into_iter().enumerate() {
+            for (k, (palm, forearm, upper_arm)) in sides.into_iter().enumerate() {
                 let hand = shop.global(palm);
                 let off = match now.hands[k] {
                     Hold::Tool { along, .. } => {
@@ -172,17 +213,27 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                         at.distance(Vec3::Y * along)
                     }
                     Hold::Flat { at, .. } => {
-                        assert!(!shop.hand_is_shut(palm), "{who}");
-                        let side = if k == 0 { -1.0 } else { 1.0 };
-                        let tips = Quat::from_rotation_y(-side * ROLL_RAD) * FINGERTIPS;
-                        hand.transform_point3(tips)
-                            .distance(frame.transform_point3(at))
+                        assert!(shop.is(palm, |assets| assets.flat_hands.clone()), "{who}");
+                        let at = frame.transform_point3(at);
+                        // What counts is the hand that is drawn. It is on it and not in it.
+                        let over = shop.lowest(palm) - at.y;
+                        assert!(over.abs() < 0.008, "{who}: hand {k} is {over} m over it");
+                        hand.transform_point3(FINGERTIPS).distance(at)
                     }
                 };
                 assert!(off < 0.015, "{who}: hand {k} is {off} m from its work");
                 let down = |part: Affine3A| part.transform_vector3(Vec3::NEG_Y).normalize();
-                let bent = down(hand).angle_between(down(shop.global(forearm)));
-                assert!(bent < 0.95, "{who}: wrist {k} is bent {bent}");
+                let (fore, upper) = (down(shop.global(forearm)), down(shop.global(upper_arm)));
+                let bent = down(hand).angle_between(fore);
+                assert!(bent < 1.0, "{who}: wrist {k} is bent {bent}");
+                // Along the forearm the thumb is on the side of the upper arm, or a quarter of a
+                // turn from there.
+                let side = if k == 0 { -1.0 } else { 1.0 };
+                let thumb = hand.transform_vector3(Vec3::X * side);
+                let turned = thumb
+                    .reject_from(fore)
+                    .angle_between((-upper).reject_from(fore));
+                assert!(turned < 1.9, "{who}: thumb {k} is turned {turned}");
                 let at = hand.translation;
                 if let Some(before) = before[k].replace(at) {
                     moved[k] += at.distance(before);
@@ -196,7 +247,7 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
 }
 
 /// Spoken to, they let it be at once, with their hands their own again, and the tool is left where
-/// it lies. Nothing jumps on the way there or back.
+/// it lies. Nothing jumps on the way there or back, and nobody throws an iron.
 #[test]
 fn whoever_is_spoken_to_lets_the_work_be() {
     let mut shop = Workshop::open();
@@ -213,18 +264,32 @@ fn whoever_is_spoken_to_lets_the_work_be() {
             rig.torso,
         ];
         let palms = [rig.left_palm, rig.right_palm];
-        let turns = |shop: &Workshop| {
-            joints.map(|joint| shop.app.world().get::<Transform>(joint).unwrap().rotation)
+        let stand = |shop: &Workshop, part| *shop.app.world().get::<Transform>(part).unwrap();
+        let turns = |shop: &Workshop| joints.map(|joint| stand(shop, joint).rotation);
+        let hands = |shop: &Workshop| palms.map(|palm| stand(shop, palm).rotation);
+        let tool = shop.app.world().get::<Worker>(root).unwrap().tool;
+        let ends = |shop: &Workshop| {
+            let tool = tool.map(|tool| stand(shop, tool));
+            tool.map(|tool| [0.0, 0.98].map(|along| tool.transform_point(Vec3::Y * along)))
         };
         for busy in [false, true, false] {
+            // In between they have time to put their hands in their belt.
             shop.set_busy(root, busy);
-            let mut before = turns(&shop);
-            for _ in 0..24 {
+            let mut before = (turns(&shop), hands(&shop), ends(&shop));
+            for _ in 0..50 {
                 shop.app.update();
-                let now = turns(&shop);
-                for (a, b) in before.iter().zip(&now) {
-                    // The hands are let go in a fifth of a second, which is four of these.
-                    assert!(a.angle_between(*b) < 0.95, "{craft:?} {busy}");
+                let now = (turns(&shop), hands(&shop), ends(&shop));
+                for (a, b) in before.0.iter().zip(&now.0) {
+                    let turned = a.angle_between(*b);
+                    assert!(turned < 0.95, "{craft:?} {busy}: an arm jumps {turned}");
+                }
+                for (a, b) in before.1.iter().zip(&now.1) {
+                    let turned = a.angle_between(*b);
+                    assert!(turned < 1.6, "{craft:?} {busy}: a hand jumps {turned}");
+                }
+                for (a, b) in before.2.iter().flatten().zip(now.2.iter().flatten()) {
+                    let far = a.distance(*b);
+                    assert!(far < 0.13, "{craft:?} {busy}: the tool flies {far} m");
                 }
                 before = now;
             }
@@ -237,7 +302,7 @@ fn whoever_is_spoken_to_lets_the_work_be() {
         let worker = world.get::<Worker>(root).unwrap();
         if let Some(tool) = worker.tool {
             let stands = world.get::<Transform>(root).unwrap();
-            let lies = laid(craft, Work::of(place.bench.unwrap()));
+            let lies = laid(craft, Work::of(place, City::Level).unwrap());
             let wanted = frame_of(place, stands) * lies;
             let is = world.get::<Transform>(tool).unwrap();
             assert!(is.translation.distance(wanted.translation) < 1e-4);
@@ -249,7 +314,11 @@ fn whoever_is_spoken_to_lets_the_work_be() {
         shop.app.world_mut().entity_mut(shop.camera).insert(far);
         shop.run(0.2);
         assert!(!shop.app.world().get::<Worker>(root).unwrap().active());
-        assert!(palms.iter().all(|&palm| !shop.hand_is_shut(palm)));
+        for palm in palms {
+            assert!(!shop.hand_is_shut(palm));
+            assert!(!shop.is(palm, |assets| assets.flat_hands.clone()));
+            assert_eq!(stand(&shop, palm).rotation, Quat::IDENTITY);
+        }
         shop.close(root);
     }
 }
@@ -276,19 +345,36 @@ fn what_they_carry_is_out_of_the_way() {
     assert_eq!(carried(&mut shop), 1);
 }
 
+/// When the day is done they have their own things back while the hands still let go of the iron,
+/// and a knife is in the fist and not on an open hand.
+#[test]
+fn their_own_knife_is_in_the_fist_again() {
+    let mut shop = Workshop::open();
+    let place = places().find(|place| place.who == VELL).unwrap();
+    let root = shop.at(place);
+    shop.run(2.0);
+    let palm = shop.app.world().get::<BodyRig>(root).unwrap().left_palm;
+    let in_the_fist = |shop: &Workshop| shop.is(palm, |a| [a.left_fist.clone(), default()]);
+    assert!(shop.hand_is_shut(palm) && !in_the_fist(&shop));
+    shop.app.world_mut().resource_mut::<AtWork>().0.clear();
+    shop.close(root);
+    assert!(in_the_fist(&shop));
+}
+
 /// An iron lies on the hearth without anybody to hold it, and nobody walks into it.
 #[test]
 fn a_tool_that_is_left_lies_on_something() {
     for place in places().filter(|place| tool(place.craft).is_some()) {
         let bench = place.bench.unwrap();
-        let lies = laid(place.craft, Work::of(bench));
+        let work = Work::of(place, City::Level).unwrap();
+        let lies = laid(place.craft, work);
         let long = [0.24, 0.98][usize::from(place.craft == Craft::Fire)];
         let ends = [0.0, long].map(|along| lies.transform_point(Vec3::Y * along));
         // Its weight is on the hearth or the table.
         let middle = (ends[0] + ends[1]) * 0.5;
         assert!(-middle.z > bench.edge as f32, "{}: {middle}", place.who);
         for at in ends {
-            let over = at.y - Work::of(bench).up;
+            let over = at.y - work.up;
             assert!((0.005..0.04).contains(&over), "{}: {over}", place.who);
             assert!(at.xz().length() > 0.40, "{}: {at}", place.who);
         }

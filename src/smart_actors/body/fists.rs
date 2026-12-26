@@ -39,22 +39,26 @@ pub(in crate::smart_actors) fn install(app: &mut App) {
     );
 }
 
-/// Shuts the hand when there is something to hold, and opens it afterwards.
+/// Shuts the hand when there is something to hold, and opens it afterwards. A guest at a table has
+/// it out of sight and the hand free.
+#[allow(clippy::type_complexity)]
 pub(in crate::smart_actors) fn shut(
     assets: Res<BodyAssets>,
-    added: Query<(), Added<HeldProp>>,
+    changed: Query<(), (With<HeldProp>, Or<(Added<HeldProp>, Changed<Visibility>)>)>,
     mut gone: RemovedComponents<HeldProp>,
-    props: Query<&HeldProp>,
+    props: Query<(&HeldProp, &Visibility)>,
     people: Query<(&ActorId, &BodyRig)>,
     mut meshes: Query<&mut Mesh3d>,
 ) {
-    if gone.read().count() == 0 && added.is_empty() {
+    if gone.read().count() == 0 && changed.is_empty() {
         return;
     }
-    let shafts = props
-        .iter()
-        .filter(|prop| prop.side == BodySide::Left && hands::has_a_shaft(&prop.visual_key));
-    let holders: HashSet<&ActorId> = shafts.map(|prop| &prop.actor).collect();
+    let shafts = props.iter().filter(|(prop, seen)| {
+        prop.side == BodySide::Left
+            && **seen != Visibility::Hidden
+            && hands::has_a_shaft(&prop.visual_key)
+    });
+    let holders: HashSet<&ActorId> = shafts.map(|(prop, _)| &prop.actor).collect();
     for (id, rig) in &people {
         let Ok(mut mesh) = meshes.get_mut(rig.left_palm) else {
             continue;
