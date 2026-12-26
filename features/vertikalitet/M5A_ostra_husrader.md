@@ -70,8 +70,8 @@ bara två och tre hus längs sig.
 | Gata | Trianglar nära | På håll | Nät |
 |---|---|---|---|
 | `crookneck` | 40 900 | 2 865 | 12 |
-| `bellfounder_spur` | 38 785 | 2 126 | 38 |
-| `maren_to_bell` | 37 880 | 2 304 | 24 |
+| `bellfounder_spur` | 38 737 | 2 126 | 38 |
+| `maren_to_bell` | 37 848 | 2 304 | 24 |
 
 **Reglerna är desamma som ovan.** Det som är nytt:
 
@@ -142,6 +142,9 @@ vad i fältet `trades` i `scripts/tally/streets.py`.
 
 **Låga gaveltak faller åt sidan i en fri ände,** som på de nya gatorna: fyra hörn på The Cut, fyra mot Bellstand, två på Harne Road och två på första
 bostadsgatan.
+
+**På The Cut norr** bor två till. Rohese Ashe, saltfaktor (`omb_f0004`), har två saltpåsar under utkragningen i gränden. Lise Copp (`omb_f0005`) äger
+pantbanken och visar ingenting, av samma skäl som Osanne.
 
 ## Utkastet från 2026-12-19
 

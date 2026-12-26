@@ -73,6 +73,8 @@ SHAMBLES = Street(
     # Sacks lie by these doors.
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
+    # Rohese Ashe deals in salt. Lise Copp in the last house keeps the pawnshop on the Tallage, and shows nothing.
+    trades={"omb_f0004": "salt"},
     # Who lives in the lane. All of it stands by a wall, and nobody walks there.
     stands_in=(2,), baked=False,
     stands=[

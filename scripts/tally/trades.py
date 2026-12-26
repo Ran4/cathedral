@@ -16,10 +16,12 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 # How much of the wall each of them takes.
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
-    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2,
+    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
+# From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
+BOARDS = 0.27
 SMALL = {"skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
 # These lie in loops of rope, or have a line of their own.
 NO_POLE = {"planks", "shield", "oars", "wheel"}
@@ -38,6 +40,11 @@ def spot(h, wide):
     for p in h.parts:
         for u in np.linspace(p.a + wide / 2 + 0.2, p.b - wide / 2 - 0.2, 40) if p.wide > wide + 0.4 else ():
             busy = [(v, half + 0.15) for v, half, *_ in h.sails] + [(v, 0.12) for _, v, *_ in h.hooks]
+            if h.id in h.street.wash:
+                # The washing hangs there, from the first of these to the other.
+                start, knee = h.street.wash[h.id]
+                ends = h.hooks[start][1] if type(start) is int else start, h.hooks[knee][1]
+                busy.append((sum(ends) / 2, abs(ends[1] - ends[0]) / 2))
             clear = min((abs(u - v) - half - wide / 2 for v, half in busy), default=1.0)
             if clear > 0 and h.free((u - wide / 2, u + wide / 2), (2.6, 3.9)) and (best is None or min(clear, 0.3) > best[0] + 0.01):
                 best = min(clear, 0.3), p, float(u)
@@ -65,7 +72,7 @@ def hang(k, h, what, clear, r):
     if what in SMALL - NO_POLE and room > 0.75:
         # High up nobody would see it before the dark. The pole comes down on two ropes.
         for way in (-1, 1):
-            k.pole(h.side.at(u + way * wide * 0.46, top, d), h.side.at(u + way * wide * 0.46, clear + 0.60, d), 0.010, HEMP * 0.7, k.sack, 4, 1.0, ends=False)
+            k.pole(h.side.at(u + way * wide * 0.46, top + BOARDS, d), h.side.at(u + way * wide * 0.46, clear + 0.60, d), 0.010, HEMP * 0.7, k.sack, 4, 1.0, ends=False)
         top, room = clear + 0.60, 0.60
     if what not in NO_POLE:
         k.pole(h.side.at(u - wide / 2 - 0.08, top, d), h.side.at(u + wide / 2 + 0.08, top, d), 0.028, OLD * 0.5, n=5)
@@ -148,7 +155,7 @@ def planks(k, f, room, r):
     """Boards and a ladder that lie in two loops of rope under the joists, out of the rain."""
     half = WIDE["planks"] / 2
     for x in (-0.72, 0.72):
-        for a, b in (((-0.26, 0.05), (-0.26, -0.36)), ((-0.26, -0.36), (0.26, -0.36)), ((0.26, -0.36), (0.26, 0.05))):
+        for a, b in (((-0.26, BOARDS), (-0.26, -0.36)), ((-0.26, -0.36), (0.26, -0.36)), ((0.26, -0.36), (0.26, BOARDS))):
             k.pole(f.at(x, a[1], a[0]), f.at(x, b[1], b[0]), 0.016, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
     for i in range(4):
         side = -0.13 + 0.24 * (i % 2)
@@ -208,9 +215,9 @@ def skeins(k, f, room, r):
 
 
 def loops(k, f, xs, low, half):
-    """Loops of rope that come down from the joists and go in under what lies in them."""
+    """Loops of rope that come down from the boards and go in under what lies in them."""
     for x in xs:
-        corners = ((-half, 0.05), (-half, low), (half, low), (half, 0.05))
+        corners = ((-half, BOARDS), (-half, low), (half, low), (half, BOARDS))
         for a, b in zip(corners, corners[1:]):
             k.pole(f.at(x, a[1], a[0]), f.at(x, b[1], b[0]), 0.013, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
 
@@ -341,6 +348,18 @@ def spices(k, f, room, r):
         beads(k, f.on(x, 0, 0), min(room, 0.46), tone, size, r)
 
 
+def salt(k, f, room, r):
+    """Bags of fine salt, as white as linen gets, tied at the neck."""
+    for x, size in ((-0.21, 1.0), (0.23, 0.88)):
+        size = size * min(1.0, (room - 0.03) / 0.42)
+        long = min(room, 0.44 * size + 0.10)
+        g = f.on(x, -long, 0, turn=r.uniform(0, 90))
+        k.tint(k.sack, vec(0.92, 0.90, 0.84), 0.04)
+        rings = [(0.0, 0.0), (0.105, 0.02), (0.145, 0.10), (0.125, 0.22), (0.040, 0.32), (0.034, 0.34), (0.066, 0.41)]
+        k.lathe(k.sack, g, [(a * size, y * size) for a, y in rings], n=8)
+        k.pole(g.at(0, 0.32 * size, 0), g.at(0, long, 0), 0.010, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
+
+
 def beads(k, f, long, tone, size, r, apart=1.9, round=False):
     """What is threaded on a string and hangs close, one thing over the other."""
     shape = [(0.0, -1.0), (0.80, -0.62), (0.98, 0.18), (0.45, 0.86), (0.0, 0.80)] if round else [(0.0, -1.0), (1.0, -0.1), (0.0, 1.0)]
@@ -451,5 +470,5 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
-    skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit,
+    skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
 )}
