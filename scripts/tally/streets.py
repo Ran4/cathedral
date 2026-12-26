@@ -295,4 +295,26 @@ MAREN = Street(
     },
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN)}
+# The lane behind the bonded warehouse. In the city that climbs it goes up a stair and along the top of a wall,
+# six metres over the street below. A merchant, a laundress and her father the miller live in the three
+# houses up there. The other four stand below, across the lower street.
+LANE = Street(
+    "river_west_lane", (-303.0, 74.0),
+    {"omb_f0361": 0, "omb_f0362": 0, "omb_f0363": 0, "omb_f0355": 2, "omb_f0356": 2, "omb_i0162": 1, "omb_i0198": 1},
+    width=12.0, dice=(8760, 81000, 82000, 8790, 8820),
+    last=(0.9, 1.15), first=(0.7, 0.95), step=(0.32, 0.46), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.22, 0.38),
+    arm=3.6, rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.85, 1.1), board=(0.9, 1.05),
+    carts=(1.6, 2.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.34, 0.24, 0.14, 0.24, 0.04), homes=0.3,
+    airy={"omb_f0362"}, hoists={"omb_f0361": -0.9},
+    bays={"omb_f0355"},
+    arms={"omb_f0363": (0.0, "bale"), "omb_i0198": (0.25, "basket"), "omb_f0356": (0.0, "coils")},
+    taken={"omb_f0361": (-9.0, 9.0), "omb_f0362": (-9.0, 1.2), "omb_f0363": (-0.7, 9.0)},
+    kept={"omb_f0361": [(-2.6, 0.8, 2.4, 6.4)]},
+    # What they who live there have by the wall. Nobody walks so near to it.
+    stands=[
+        ("omb_f0362", -1.35, 0.20, 0, "bench"), ("omb_f0362", -2.55, 0.42, 0, "tub"), ("omb_f0362", -3.30, 0.34, 0, "small tub"), ("omb_f0362", 3.30, 0.30, 0, "wood"),
+        ("omb_f0363", -2.55, 0.42, 0, "cask"), ("omb_f0363", -1.83, 0.40, 0, "cask"), ("omb_f0363", -1.22, 0.32, 0, "small tub"),
+    ],
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE)}

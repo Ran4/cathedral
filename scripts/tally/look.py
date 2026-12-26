@@ -28,7 +28,7 @@ from fronts import city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", bare="", fine="", half=False)
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -339,7 +339,7 @@ def burn(street):
 BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
 own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
-for street in [ROW] if STREET or ON_CUT or ON_NORTH else []:
+for street in [ROW] if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []:
     burn(street)
     data, at = (ROOT / f"assets/places/{street.name}.bin").read_bytes(), 8
     (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
@@ -430,13 +430,41 @@ def off_road(p):
 
 if STREET:
     low, high_ = road.min(0) - 60, road.max(0) + 60
-    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02, city["yard_ground"])
+    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"])
+    if grid is not None:
+        # Close by it is measured every 25 cm. What falls steeply is a wall, and the stairs lie on it.
+        fine = np.load(OPT["fine"])
+        F, x_, z_ = fine["h"].copy(), fine["x0"] + fine["step"] * np.arange(fine["h"].shape[0]), fine["z0"] + fine["step"] * np.arange(fine["h"].shape[1])
+        X, Z = np.meshgrid(x_, z_, indexing="ij")
+        steep = np.zeros((len(x_) - 1, len(z_) - 1), bool)
+        q = np.stack([F[:-1, :-1], F[1:, :-1], F[1:, 1:], F[:-1, 1:]])
+        steep |= q.max(0) - q.min(0) > 0.28
+        for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:]:
+            fx, fz, hx, hz, n, fl, fr, hl, hr, *_ = map(float, row.split("\t"))
+            way = np.array((hx - fx, hz - fz)); long = np.linalg.norm(way); way /= long
+            t, e = (X - fx) * way[0] + (Z - fz) * way[1], -(X - fx) * way[1] + (Z - fz) * way[0]
+            under = (t > 0) & (t < long) & (e > min(fl, hl)) & (e < max(fr, hr))
+            steep |= under[:-1, :-1] & under[1:, 1:]
+        k = np.arange(F.size).reshape(F.shape)
+        a, b, c, d = (v[~steep] for v in (k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]))
+        p = np.stack([X - PLACE[0], F - BASE - 0.02, Z - PLACE[1]], -1).reshape(-1, 3)
+        near = np.array([p_["points"] for p_ in ()])
+        stone = np.zeros(F.size, bool)
+        for r in plan["roads"]:
+            pts = np.array(r["points"], float)
+            for m0, m1 in zip(pts, pts[1:]):
+                way = m1 - m0; tt = np.clip(((X - m0[0]) * way[0] + (Z - m0[1]) * way[1]) / (way @ way), 0, 1)
+                stone |= (np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt) < r["width_m"] / 2).ravel()
+        paved = stone[a] & stone[c]
+        for name_, take_, m_, tile_ in (("soil near", ~paved, city["yard_ground"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
+            i = np.concatenate([np.stack([a, d, c], 1)[take_], np.stack([a, c, b], 1)[take_]])
+            mesh(name_, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile_, np.ones_like(p), i, m_)
     for r in plan["roads"]:
         points = np.array(r["points"], float)
         total = np.linalg.norm(np.diff(points, axis=0), axis=1).sum()
         for s in np.arange(0, total, 2.0):
             (p, way), (q, on) = on_road(s, points), on_road(min(s + 2.05, total), points)
-            if off_road(p) < 60:
+            if off_road(p) < 60 and not (grid is not None and -337 < p[0] < -266 and 29 < p[1] < 129):
                 a, b = np.array((way[1], -way[0])) * r["width_m"] / 2, np.array((on[1], -on[0])) * r["width_m"] / 2
                 polygon("road", [p - a, p + a, q + b, q - b], 0.024, city["cobbles"], tile=4.0)
 else:
@@ -607,12 +635,15 @@ def house(b):
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            if ROW.houses.get(b["id"]) == e:
+            below = ROW.houses.get(b["id"]) == e and not OPT["bare"]
+            if below and b["id"] not in ("omb_f0361", "omb_f0362", "omb_f0363"):
                 continue
             way = (z - a) / np.linalg.norm(z - a)
             out = np.array((way[1], -way[0]))
             out = out if out @ (a - ring.mean(0)) > 0 else -out
             for along, y, wide, high in city_windows(b, e):
+                if below and y > 2.5:
+                    continue
                 for more, depth, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.35)):
                     p = [(*(a + way * (along + x) + out * depth - PLACE), low + y + t) for x, t in ((-wide / 2 - more, -high / 2 - more), (wide / 2 + more, -high / 2 - more), (wide / 2 + more, high / 2 + more), (-wide / 2 - more, high / 2 + more))]
                     p = np.array([(x, t, v) for x, v, t in p], np.float32)
@@ -636,7 +667,7 @@ def terrace(points):
     points = np.array(points, float)
     for (p, way), (q, _) in zip(*(lambda all_: (all_, all_[1:]))([on_road(s, points) for s in np.arange(0, np.linalg.norm(np.diff(points, axis=0), axis=1).sum() + 1.9, 2.0)])):
         long = np.linalg.norm(q - p)
-        if long < 0.1 or not (-245 < p[0] < -190 and 95 < p[1] < 215):
+        if long < 0.1 or not (abs(p[0] - PLACE[0]) < 45 and abs(p[1] - PLACE[1]) < 60 if STREET else -245 < p[0] < -190 and 95 < p[1] < 215):
             continue
         way = (q - p) / long
         middle, out = (p + q) / 2, np.array((-way[1], way[0]))
@@ -651,8 +682,34 @@ def terrace(points):
 
 for b in plan["buildings"]:
     house(b)
-for row in (ROOT / "crates/cathedral-sim/src/terrain/walls.tsv").read_text().splitlines()[1:] if ON_NORTH and grid is not None else ():
+for row in (ROOT / "crates/cathedral-sim/src/terrain/walls.tsv").read_text().splitlines()[1:] if (ON_NORTH or STREET) and grid is not None else ():
     terrace([tuple(map(float, p.split(","))) for p in row.split("\t")])
+def stairs(row):
+    """A great stair of the terraces, step by step, with a low wall on both sides."""
+    fx, fz, hx, hz, n, fl, fr, hl, hr, *ys = map(float, row.split("\t"))
+    foot, head = np.array((fx, fz)), np.array((hx, hz))
+    if abs(foot - PLACE).max() > 70:
+        return
+    way = (head - foot) / np.linalg.norm(head - foot)
+    side = np.array((-way[1], way[0]))
+    p, uv, idx = [], [], []
+    n = int(n)
+    at_ = lambda t, e: foot + (head - foot) * t + side * ((fl + (hl - fl) * t) if e < 0 else (fr + (hr - fr) * t))
+    y = lambda t: float(np.mean(ys[:2])) * (1 - t) + float(np.mean(ys[2:])) * t
+    for i in range(n):
+        a, b, y0, y1 = i / n, (i + 1) / n, y(i / n) - BASE, y((i + 1) / n) - BASE
+        for quad in ([(a, -1, y0), (a, 1, y0), (a, 1, y1), (a, -1, y1)], [(a, -1, y1), (a, 1, y1), (b, 1, y1), (b, -1, y1)]):
+            k = len(p)
+            for t, e, h in quad:
+                q = at_(t, e)
+                p.append((q[0] - PLACE[0], h + 0.01, q[1] - PLACE[1]))
+                uv.append((e * 2 / 4, (t * n * 0.45 + h) / 4))
+            idx += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+    mesh("stairs", np.array(p), None, np.array(uv), np.full((len(p), 3), 1.0), np.array(idx), city["limestone"])
+
+
+for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:] if STREET and grid is not None else ():
+    stairs(row)
 for name, edge in ROW.houses.items() if STREET or ON_NORTH else ():
     if ROW.ground[name]["door"]:
         door(name, edge)

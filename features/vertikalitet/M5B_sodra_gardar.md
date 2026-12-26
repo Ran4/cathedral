@@ -1,5 +1,20 @@
-Status: 2026-12-26 · **Förslag, väntar på ja.** En förhandsbild finns, ingen spelkod är skriven. Gren: `vertical/t10-sodra-gardar`, ovanpå develop `6c9bc5f` (47).
+Status: 2026-12-26 · **Gränden på muren är skriven och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (873). Gren: `vertical/t10-sodra-gardar`, ovanpå `vertical/t10-ostrader-2`. Härnäst: `reed_route`.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
+
+## Regel för gatorna som är kvar: huset ser ut som de som bor där
+
+Beslutad av orkestratorn 2026-12-26 (873). Gäller varje gata som får fronter efter det.
+
+1. **Slå upp vem som bor i varje hus innan tabellen skrivs.** `assets/world/homes.json` säger huset, `lore/characters` säger vem det är: yrke, släkt, vad
+   personen vill. `use` i `lore/places/ombreval_buildings.json` säger vad ett hus utan boende är till för.
+2. **Ett till tre hus på varje gata får en form som bara den personen behöver,** något man ser på håll. Tvätterskan har ett öppet galleri med lakan,
+   köpmannen ett lyfthus, mjölnaren ett loft med bom. En målad skylt räcker inte.
+3. **De andra husen får det vanliga verktyget,** men last, bod och saker vid väggen följer yrket. Rep hänger hos repslagaren, inte hos skomakaren.
+4. **Släkt och grannar får synas:** dottern bor bredvid sin far, och förrådet bredvid den som använder det.
+5. **Inget hus lovar ett yrke som ingen där har,** och inget motsäger lore.
+6. **Specen har tabellen Hus, Vem, Vad** för hela gatan. Leveransen säger vilka hus som har fått sin form av vem.
+
+Reglerna för mått, trianglar och kollision är desamma som förut.
 
 # M5B · Gränden på muren
 
@@ -43,23 +58,30 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 | | Platt | Klättrande | En östergata (46) |
 |---|---|---|---|
 | Trianglar nära | 15 332 | 17 960 | 51 523–59 094 |
-| Trianglar på håll, från 90 m | 654 | 1 120 | 3 479–4 165 |
+| Trianglar på håll, från 90 m | 654 | 1 100 | 3 479–4 165 |
 | Mätt kostnad | inte mätt | inte mätt | 0,16–0,19 ms |
 
 ## Vad som är fryst efter nätbaket
 
 * **Fryst:** nätens noder, dörrar, hem och invånarplatser, murarna och trapporna (`terrain/walls.tsv`, `stairs.tsv`), husens plan och de 2 595 hindren.
 * **Gränden behöver inget av det.** Allt nytt som inte står vid väggen hänger minst 2,6 m över marken. Lyfthusets stolpar står på murkrönet, där ingen kan gå.
-* **Ett undantag att bestämma:** bänken, baljorna, veden och tunnorna vid väggen, högst 0,85 m ut. Allt fast under 2,5 m ska ha kollision, så de är nya hinder.
-  De står inte i någon väg eller på någon invånarplats. Antingen går de med i den andra bakningen till 49, eller så utgår de.
+* **Ett undantag:** bänken, baljorna, veden och tunnorna vid väggen, högst 0,85 m ut, är nya hinder. De har kollision och står inte i någon väg eller på någon
+  invånarplats (räknat på båda städernas nät, 47 och 48). De går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
 * **Fritt över trappan** under lyfthuset: omkring 5,5 m, och 3,7 m intill stolparna där strävorna går ner.
 
-## Ordning
+## Så är det byggt
 
-1. Ja eller nej till förhandsbilden.
-2. Spelkoden: raden i `src/city/fronts.rs`, lyfthuset som egen del, kroppar för stolparna, prov, packfil en gång.
-3. Mätning med och utan spaken i samma jobb.
-4. Steg två, egen omgång: gården mellan de tre husen och tullmagasinet, dit alla tre dörrarna vetter.
+* **En rad i `STREETS`** i `src/city/fronts.rs` och en i `RULES` i dess prov. Allt annat är samma kod som de andra gatorna.
+* **Lyfthuset** är ett eget stycke som bara finns i den klättrande staden. Tre kroppar i `assets/places/river_west_lane.tsv` stoppar den som kommer åt
+  stolparna, och under taket är det torrt. Provet `the_hoist_stands_on_the_wall_of_the_terrace` vaktar att det står på muren och att fatet hänger högt.
+* **Galleriets två fönster** sitter i husets egen vägg, bakom lakanen. Rummen bakom dem går in genom hålet som våningen fyller, så provet
+  `the_glass_is_in_the_frames` har en egen regel för dem. För alla andra fönster är kravet detsamma som förut.
+
+## Kvar
+
+1. Bygge, prov och bilder i spelet.
+2. Mätning med och utan `CATHEDRAL_NO_FRONTS=river_west_lane` i samma jobb. Gränsen är 0,2 ms.
+3. Steg två, egen omgång: gården mellan de tre husen och tullmagasinet, dit alla tre dörrarna vetter.
 
 ## Ur utkastet från 2026-12-19
 

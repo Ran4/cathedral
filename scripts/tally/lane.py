@@ -73,7 +73,7 @@ CROWN = ((-301.0, 82.0), (-303.0, 73.0))
 
 def hoist_house(k, h, c, r, far=False):
     """A gallery from the first storey out over the stair to a boarded house on two posts. They stand on the wall
-    of the terrace, and its beam reaches over the street below."""
+    of the terrace, and its beam reaches over the street below. Gives its two roofs, as the rain meets them."""
     from fronts import Framer
 
     s, wood = h.side, Framer(k, Mason(k), True)
@@ -101,10 +101,16 @@ def hoist_house(k, h, c, r, far=False):
         feet.append((u, d, base))
         beam(s.at(u, base - 0.2, d), s.at(u, floor - 0.48, d), 0.34, 0.34, s.out)
         # A block under the post, and struts out and in.
-        k.plain(k.cut, s.frame(u, base, d), (-0.34, 0.34), (-0.05, 0.28), (-0.34, 0.34), vec(0.62, 0.52, 0.40), skip="d")
+        if not far:
+            k.plain(k.cut, s.frame(u, base, d), (-0.34, 0.34), (-0.05, 0.28), (-0.34, 0.34), vec(0.62, 0.52, 0.40), skip="d")
         beam(s.at(u, floor - 3.0, d + 0.1), s.at(u, floor - 0.45, outer - 0.35), 0.20, 0.24)
         beam(s.at(u, floor - 2.5, d - 0.1), s.at(u, floor - 0.45, d - 2.3), 0.18, 0.22)
     (ua, da, ya), (ub, db, yb) = feet
+    # What stops a body: each post with its block, and the ties between them.
+    ring = lambda corners: [e for u, d in corners for q in (s.at(u, 0, d),) for e in (q[0], q[2])]
+    for u, d, base in feet:
+        k.told.append(("thing", base - 0.3, floor - 0.4, *ring(((u - 0.35, d - 0.35), (u + 0.35, d - 0.35), (u + 0.35, d + 0.35), (u - 0.35, d + 0.35)))))
+    k.told.append(("thing", min(ya, yb), floor - 0.4, *ring(((ua, da - 0.14), (ub, db - 0.14), (ub, db + 0.14), (ua, da + 0.14)))))
     if not far:
         # A tie and a cross between the posts.
         low = max(ya, yb) + 0.7
@@ -189,7 +195,7 @@ def hoist_house(k, h, c, r, far=False):
     if far:
         k.beam(end.at(0, 0, 0), end.at(0, -5.2, 0), 0.05, 0.05, vec(0.3, 0.22, 0.15), up=s.out, chip=0)
         k.beam(end.at(0, -6.2, 0), end.at(0, -5.2, 0), 0.7, 0.7, oak * 0.7, up=s.out, chip=0)
-        return
+        return []
     beam(s.at(c, y - 1.0, outer + 0.05), s.at(c, y - 0.08, outer + 0.8), 0.15, 0.17)
     k.pulley(end, 0.2, OLD * 0.45)
     load = end.on(0, -6.3, 0)
@@ -204,6 +210,8 @@ def hoist_house(k, h, c, r, far=False):
     head = end.at(0, -0.3, 0)
     k.rope([head, head - UP * 0.35, knot + UP * 0.3, knot], 0.030, base=hemp, n=4)
     k.rope([end.at(0, -0.1, -0.15), s.at(c, floor + 1.2, outer - 0.9)], 0.024, base=hemp, slack=0.05, n=4, parts=3)
+    roof = lambda wide, low, high, a, b: (c - wide, c + wide, c, a, b, high, (high - low) / wide)
+    return [roof(slim + 0.42, floor + 2.05 - 0.12, floor + 2.05 + 0.95, near - 0.35, inner), roof(half + 0.42, eave - 0.30, peak + 0.05, inner - 0.25, outer + 0.55)]
 
 
 def flat(k, side, u, y, base):

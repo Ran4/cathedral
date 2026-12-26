@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True
 import alley  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
+import lane  # noqa: E402
 import ways  # noqa: E402
 import yard  # noqa: E402
 from bridge import gate  # noqa: E402
@@ -104,6 +105,9 @@ class Street:
         # What the city hangs on the wall itself, a gallery or a sign: from and to along it, and from and
         # to over the floor. No window, knee, awning or board of ours comes there.
         self.kept = {}
+        # The upper storey of these is an open gallery where washing hangs, and out of these a house for a
+        # hoist goes over the street and stands on the wall of the terrace: where along the front.
+        self.airy, self.hoists = set(), {}
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
@@ -501,7 +505,12 @@ def front(k, h, r):
                 kept = [(a - 0.15, b + 0.15) for a, b, lo, hi in h.kept if lo < foot and hi > foot - drop - 0.4]
                 wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
             bay = h.id in h.street.bays and n == 0 and storey == h.levels - 1 and p.wide > 6 and h.free((p.a, p.b), (foot, head))
-            below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
+            if h.id in h.street.airy and storey == h.levels - 1:
+                lane.gallery(k, wood, h, p, (sill, head), out, r)
+                below = []
+                boarded[storey] = False
+            else:
+                below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
             if boarded[storey] and (storey + 1 == h.levels or p.outs[storey + 1] - out > 0.05):
                 # Behind the joists that lie on the boards. A frame has a beam there.
                 wood.dark(s.moved(out), (p.a, p.b), (head - 0.05, head + 0.23), -0.06)
@@ -1395,6 +1404,12 @@ def build(street):
                 glaziers.dish(k, h.side.at(h.along(place), y + 0.05, street.width / 2), street.dish)
                 far.fold(k, ("iron",))
             made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, k if street.far else None))
+        for name, where in street.hoists.items() if city == TERRACES else ():
+            k, simple = (Kit(street.dice[4] + 900) for _ in range(2))
+            roofs = lane.hoist_house(k, by_id[name], where, np.random.default_rng(street.dice[4] + 910))
+            lane.hoist_house(simple, by_id[name], where, np.random.default_rng(street.dice[4] + 910), far=True)
+            far.fold(k, ("rope", "iron", "clay", "sack"))
+            made.append((by_id[name], city, k, (), (), roofs, (), STAND, "", simple))
         for n, h in enumerate(every if street.lane else ()):
             k = Kit(street.dice[4] + 700 + n)
             alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n))
