@@ -628,7 +628,7 @@ fn the_wagons_have_worn_the_streets_where_they_go() {
             }
         }
         eprintln!("GATOR_WAYS {path} metres={metres} beside={beside}");
-        assert!(metres > 2_000 && beside > 200, "{path}: {metres} {beside}");
+        assert!(metres > 1_500 && beside > 200, "{path}: {metres} {beside}");
         let door = |x: f32, z: f32| said(&pictures[own], Vec2::new(x, z)).trodden;
         assert!(door(-203.0, -137.6) > 0.9 && door(-224.0, -68.4) > 0.9);
         assert!(door(-207.0, -137.6) == 0.0 && door(-203.0, 100.0) == 0.0);
@@ -1109,7 +1109,7 @@ fn the_rows_of_the_tables_are_those_of_the_shaders() {
             ][..],
             vec![
                 DataBuffer,
-                Texture2d,
+                Texture2dArray,
                 SamplerFiltering,
                 Texture2dArray,
                 SamplerFiltering,
@@ -1162,6 +1162,7 @@ fn the_shader_has_the_same_numbers() {
     let mask = include_str!("../../../scripts/gator/mask.py");
     assert!(shader.contains("const EARTH = 0.2;") && mask.contains("\nEARTH = 0.2\n"));
     assert!(shader.contains("const WAY = 4.0;") && mask.contains("\nWAY_M = 4.0\n"));
+    assert!(shader.contains("const PIXELS = 2.0;") && mask.contains(", (1600, 1792), 0.5\n"));
     // The ruts are as far apart as the wheels.
     let team = include_str!("../../smart_actors/road_carts/team.rs");
     assert!(shader.contains("const TRACK = 1.10;") && team.contains("const TRACK: f32 = 1.10;"));

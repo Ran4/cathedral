@@ -29,7 +29,8 @@ görs av `scripts/gator/mask.py` ur planen, dörrarna och terrassernas murar:
 |---|---|
 | Gator och gränder, ut till husen längs dem | grov gatsten |
 | Framför portar, längs bodar och krogar, runt torgen, The Cuts bankar | hällar |
-| The Cut | packad lera över gammal sten, med fyra hjulspår, i stället för ljus sand |
+| The Cut, hela vägen | stora hällar med lera i fogarna och fyra hjulspår |
+| Där de två vagnarna går | två hjulspår i gatstenen, efter vagnarnas verkliga väg |
 | Gångvägarna mellan husen, inne i kvarteren | gatsten, smalare än längs gatorna |
 | Gårdar mer än 5,5–9 m från en gata, utanför stadsmuren | jord |
 | Gatorna innanför stadsmuren | sten i mitten, jord på sidorna |
@@ -37,6 +38,23 @@ görs av `scripts/gator/mask.py` ur planen, dörrarna och terrassernas murar:
 Där gatsten möter hällar är den högsta stenen av de två hel, så att de griper in i varandra upp till
 en halv meter på var sida om nätets raka kant. Grundtonerna för gata, gård och torg står i shadern, och
 gatans går över i gårdens tvärs över kanten.
+
+**The Cut** är lagd med stora hällar, två tredjedelar av ytan, och leran ligger i fogarna, i svackorna och längs
+kantstenen. En brun hinna av det hjulen drar med sig ligger över mitten. Spåren är 24 till 34 cm breda, smalare
+över en hård häll och bredare i fogarna, med lera i botten och uppkastad längs sidorna, och efter regn står
+vattnet i dem. Vid de fyra stora portarna är banken upptrampad till mörk jord 2,6 m ut, vid de andra portarna och
+bodarna 1,5 m. Allt räknas ur platsen, så det finns ingen skarv mellan gatans bitar och inget nät eller någon höjd
+är ändrad.
+
+**De andra vagnsgatorna** har spår där vagnarna går: `mask.py` läser deras vägar ur `round/cart_road.rs` och
+gångnätet, och skriver dem i kartans andra lager, med hur slitna de är. På ett torg och i en snäv sväng går hjulen
+inte i samma spår, och där är de svaga. **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är
+detsamma som vagnens (`TRACK`), och ett prov håller ihop dem.
+
+Skuggaren läser det lagret bildpunkt för bildpunkt och räknar själv övergången. Kortets egen filtrering går i 256
+steg, och här är en bildpunkt en halv meter, så spårens kanter blev ett rutnät. Spårens skärpa går efter hur mycket av
+marken en bildpunkt tar *tvärs över* spåret. Ser man längs gatan är det mycket mindre än på längden.
+`CATHEDRAL_NO_RUTS=1` tar bort spåren och den upptrampade jorden, bara för mätning. Hällarna ligger kvar.
 
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
 väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står i den och blir fler när det

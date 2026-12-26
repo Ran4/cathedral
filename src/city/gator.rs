@@ -30,7 +30,10 @@ use bevy::{
     shader::ShaderRef,
 };
 use cathedral_sim::terrain::Profile;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::OnceLock,
+};
 
 #[cfg(test)]
 mod tests;
@@ -557,7 +560,7 @@ pub(crate) struct GroundKind {
     /// What the mesh is laid with, as a [`Laid`], how wet it is, how much a puddle mirrors,
     /// and how much dirt there is.
     now: Vec4,
-    /// How much it mirrors, in the first place.
+    /// How much it mirrors, in the first place, and 1 if it is to have no ruts.
     mirrors: Vec4,
 }
 
@@ -570,9 +573,16 @@ impl GroundKind {
         Self {
             colour: Vec4::new(red, green, blue, now.perceptual_roughness),
             now: Vec4::new(laid, dry.wetness(now), puddle, paving.dirt),
-            mirrors: Vec4::X * now.reflectance,
+            mirrors: Vec4::new(now.reflectance, f32::from(unworn()), 0.0, 0.0),
         }
     }
+}
+
+/// For measuring only: with `CATHEDRAL_NO_RUTS` the wagons leave no ruts, neither in the Cut nor in
+/// the other streets, and nobody has trodden the ground before its gates.
+fn unworn() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_NO_RUTS").is_some())
 }
 
 /// The numbers count both the bindings of a card that is not bindless and, from the first of the
