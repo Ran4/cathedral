@@ -16,13 +16,13 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 # How much of the wall each of them takes.
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
-    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
+    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, herbs=1.4, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
 # From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
 BOARDS = 0.27
-SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
+SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "herbs", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
 # These lie in loops of rope, or have a line of their own.
 NO_POLE = {"irons", "planks", "shield", "oars", "wheel"}
 
@@ -379,6 +379,19 @@ def hides(k, f, room, r):
             yard.piece(k, line, (0.0, 1.0), min(room, 0.62) * r.uniform(0.75, 1.0), tone, np.random.default_rng(int(r.integers(99))))
 
 
+def herbs(k, f, room, r):
+    """Bunches of simples that dry with their heads down: yarrow, wormwood, lavender and tansy."""
+    heads = ((0.205, 0.195, 0.150), (0.105, 0.125, 0.085), (0.110, 0.095, 0.135), (0.215, 0.165, 0.060))
+    for i in range(7):
+        g = f.on(-0.57 + 0.19 * i, 0, 0, turn=r.uniform(0, 60), roll=r.uniform(-4, 4))
+        long = min(room - 0.04, r.uniform(0.30, 0.44))
+        k.pole(g.at(0, 0.03, 0), g.at(0, -0.08, 0), 0.005, HEMP, k.sack, 3, 1.0, ends=False)
+        k.dark.brush = dull((0.095, 0.100, 0.060))
+        k.lathe(k.dark, g, [(0.0, -long * 0.62), (0.058, -long * 0.60), (0.022, -0.09), (0.034, -0.03), (0.0, -0.02)], n=6)
+        k.dark.brush = dull(heads[(i * 3) % 4])
+        k.lathe(k.dark, g, [(0.0, -long), (0.050, -long * 0.94), (0.082, -long * 0.74), (0.050, -long * 0.58)], n=6)
+
+
 def badges(k, f, room, r):
     """Badges of tin and lead for the pilgrims, sewn in rows on dark cloth."""
     long = min(room, 0.62)
@@ -564,5 +577,5 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
-    moulds, chisels, plumbs, cakes, irons, hides, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
+    moulds, chisels, plumbs, cakes, irons, hides, herbs, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
 )}

@@ -439,6 +439,30 @@ STAIR = Street(
     taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0)},
 )
 
+# The south end of the Cut, from the square before Maren's Green down to the Old Sluice, where the river trade comes
+# in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
+# mother, and a labourer. Between the first three houses and the others is the Green.
+_SLUICE_EAST = {f"omb_f00{n}": 0 for n in range(49, 57)}
+_SLUICE_WEST = {f"omb_f00{n}": 2 for n in range(20, 26)}
+SLUICE = Street(
+    "cut_to_old_sluice", (-213.5, -300.0), _SLUICE_EAST | _SLUICE_WEST,
+    bank=0.28, dice=(14760, 141000, 142000, 14790, 14820),
+    first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6,
+    rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.4 if h.id in _SLUICE_WEST else 1.7),
+    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=90.0, far=95.0, boarded=0.14, washed=True,
+    high={"omb_f0055"},
+    bays={"omb_f0050", "omb_f0054", "omb_f0021"},
+    pents={"omb_f0052"},
+    arms={
+        "omb_f0049": (0.24, "bale"), "omb_f0052": (0.0, "coils"), "omb_f0055": (0.24, "cask"), "omb_f0056": (-0.25, "basket"),
+        "omb_f0025": (0.0, "cask"), "omb_f0022": (0.0, "cask"),
+    },
+    signs={
+        "omb_f0050": [(-0.28, -1.0, (1, 0))], "omb_f0054": [(0.28, 0.9, (1, 1))], "omb_f0021": [(0.0, -1.1, (1, 0))], "omb_f0056": [(0.3, 0.9, (1, 3))],
+    },
+    trades={"omb_f0051": "herbs", "omb_f0053": "fish"},
+)
+
 # The upper end of Fabric Way, before the cathedral: those who build it live here, and those who light it. The
 # way in from the Stone Gate at its lower end is not ours.
 _BUILDERS = {f"omb_f00{n}": 0 for n in range(75, 82)}
@@ -461,4 +485,4 @@ MASONS = Street(
     taken={"omb_f0075": (1.4, 2.4), "omb_f0077": (1.5, 2.5)},
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, SLUICE)}
