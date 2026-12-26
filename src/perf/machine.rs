@@ -1,10 +1,13 @@
 //! How fast the computer goes just then, and what else it is at.
 //!
 //! The same frame can take a third longer for some seconds, though the game does nothing more in it.
-//! Then every part of it is slower, by as much. To tell such a window from a slow place there is a
-//! yardstick: a sum that is always the same, and takes longer only when the processor is slower. Its
-//! clock can be low, the main thread can be on one of its small cores, or it can be too hot. What
-//! other programs take is written down beside it, for they share the caches and the cores.
+//! Then every part of it is slower, by as much. A processor of two kinds of cores does that when the
+//! system moves a thread to a small one: a sum takes about as long there, but what is looked up in
+//! memory half as long again. So it is written down how often the main thread was on one.
+//!
+//! Beside it there is a yardstick, a sum that is always the same and takes longer only when the clock
+//! of the processor is low. What other programs take is there too, for they share the caches and
+//! drive the threads from core to core, and how long the heat has slowed the processor down.
 //!
 //! What this computer does not tell is null.
 
@@ -70,7 +73,7 @@ impl Machine {
         self.throttled = number(THROTTLED);
     }
 
-    /// Once a frame, on the main thread.
+    /// Once a frame. This has to be called on the main thread, for it is of that one.
     pub(super) fn measure(&mut self) {
         self.frame += 1;
         if self.frame.is_multiple_of(EVERY) {

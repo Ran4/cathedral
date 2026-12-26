@@ -116,7 +116,7 @@ pub(super) fn split(app: &mut App, costs: Option<Costs>) {
     let marked = marked.flat_map(|(stage, step)| [step, Mark(stage).intern()]);
     let order = iter::once(Mark(0).intern()).chain(marked).collect();
     app.world_mut().resource_mut::<MainScheduleOrder>().labels = order;
-    app.add_systems(Last, gather);
+    app.add_systems(Last, gather.run_if(resource_exists::<DiagnosticsStore>));
     let now = Instant::now();
     app.insert_resource(Stages {
         stages,
@@ -135,11 +135,8 @@ pub(super) fn split(app: &mut App, costs: Option<Costs>) {
 }
 
 /// Once a frame.
-fn gather(mut stages: ResMut<Stages>, store: Option<Res<DiagnosticsStore>>) {
-    stages.machine.measure();
-    if let Some(store) = store {
-        stages.gpu.gather(&store);
-    }
+fn gather(mut stages: ResMut<Stages>, store: Res<DiagnosticsStore>) {
+    stages.gpu.gather(&store);
 }
 
 impl Stages {
@@ -166,6 +163,8 @@ impl Stages {
             let line = self.take(now);
             self.write(&line);
         }
+        // Here, for the marks are on the main thread, and a system in `Last` is on any.
+        self.machine.measure();
         // The counting and the writing belong to no stage.
         self.passed = Some(Instant::now());
     }

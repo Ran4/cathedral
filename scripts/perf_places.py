@@ -7,7 +7,7 @@ RUN is a session directory, or a directory with several below it. A run in `spel
 is the second round of NAME, and the rounds of a name are put together. Any other session has the
 name of its directory.
 
-A place begins three seconds after a `tp` and ends at the next thing that changes the picture.
+A place begins three seconds after a `tp`, and again after each thing that changes the picture there.
 For each place and name it tells
 
   frame    milliseconds for a frame. The median of the windows of two seconds that count, and
@@ -16,9 +16,10 @@ For each place and name it tells
   card     what the passes take of the graphics card, all windows. The shadow maps are apart
   corners  millions of them that the card works out for the picture, and for the shadow maps
 
-A window counts if the computer was as fast in it as it can be: the yardstick (src/perf/machine.rs)
-within 6 per cent of the best, no more than 1.5 cores taken by other programs, and no slowing down
-for the heat. --all counts all of them. Last it tells what was the matter with the others.
+A window counts if the computer was as fast in it as it can be (src/perf/machine.rs): the main thread
+on the large cores for nine tenths of it, the yardstick within 6 per cent of the best, no more than 1.5
+cores taken by other programs, and next to no slowing down for the heat. --all counts all of them.
+Last it tells what was the matter with the others.
 
 --passes lists every pass. --place "262 0 -4" keeps the places with that in their name.
 """
@@ -31,10 +32,15 @@ from pathlib import Path
 from statistics import median
 
 SETTLING_MS = 3000
-CHANGES = re.compile(r"^\[drive\] [\d.]+s (tp|quit|shot|weather|frame|key|click|load)\b ?(.*)")
+CHANGES = re.compile(
+    r"^\[drive\] [\d.]+s (tp|quit|shot|weather|frame|key|click|mouse|hold|load)\b ?(.*)"
+)
+# After these one is somewhere else.
+LEAVES = ("quit", "frame", "hold", "load")
 SLOWER = 1.06
+ON_SMALL_CORES = 0.1
 OTHERS = 1.5
-THROTTLED_MS = 20
+THROTTLED_MS = 100
 
 
 def sessions(paths: list[Path]) -> list[tuple[str, Path]]:
@@ -59,18 +65,22 @@ def places(session: Path) -> list[tuple[str, dict]]:
     changes = [(row["ts_ms"], found) for row in drive if (found := CHANGES.match(row["message"]))]
     windows = [json.loads(line) for line in (session / "perf_stages.jsonl").open()]
     windows = [window for window in windows if "stages" in window]
-    out, weather = [], ""
+    out, place, weather = [], None, ""
     ends = [time for time, _ in changes[1:]] + [float("inf")]
     for (time, change), end in zip(changes, ends):
         action, what = change.groups()
         if action == "weather":
             weather = "" if what.startswith("clear") else f" ({what})"
-        if action != "tp":
+        elif action == "tp":
+            place = what
+        elif action in LEAVES:
+            place = None
+        if place is None:
             continue
         for window in windows:
             began = window["ts_ms"] - 1000 * (window["to"] - window["from"])
             if began >= time + SETTLING_MS and window["ts_ms"] <= end:
-                out.append((what + weather, window))
+                out.append((place + weather, window))
     return out
 
 
@@ -93,7 +103,9 @@ def matter(window: dict, best: float | None) -> list[str]:
     """What the computer was at in a window that does not count."""
     machine = window.get("machine") or {}
     found = []
-    if best and (machine.get("yardstick_us") or 0) > SLOWER * best:
+    if (machine.get("on_small_cores") or 0) > ON_SMALL_CORES:
+        found.append("small cores")
+    elif best and (machine.get("yardstick_us") or 0) > SLOWER * best:
         found.append("slow processor")
     if (machine.get("cores_of_others") or 0) > OTHERS:
         found.append("other programs")
@@ -126,6 +138,9 @@ def main() -> None:
     best = yard[len(yard) // 10] if yard else None
     if best is None:
         print("These runs are from before the computer was measured too: every window counts.")
+    elif not all(window.get("machine") for window in windows):
+        print("Some of these runs are from before the computer was measured too. All their windows")
+        print("count, the slow ones as well: do not compare their frames with the others.")
 
     # By place and name: the windows of each round.
     table: dict = defaultdict(lambda: defaultdict(list))
@@ -183,35 +198,37 @@ def main() -> None:
 
 def disturbed(runs: list, best: float) -> None:
     """How much slower the slow windows are than the others of their place and round, and why."""
-    ratios = defaultdict(list)
+    kinds = defaultdict(list)
     for _, found in runs:
         by_place = defaultdict(list)
         for place, window in found:
-            by_place[place].append(window)
+            if window.get("machine"):
+                by_place[place].append(window)
         for own in by_place.values():
             frames = [sum(window["stages"].values()) for window in own]
             calm = [ms for ms, window in zip(frames, own) if not matter(window, best)]
-            if not calm:
-                continue
             for ms, window in zip(frames, own):
                 machine = window["machine"]
-                row = [
-                    ms / median(calm),
-                    machine["yardstick_us"] / best if machine["yardstick_us"] else None,
-                    machine["on_small_cores"],
-                    machine["cores_of_others"],
-                    machine["throttled_ms"],
-                    machine["degrees"],
-                ]
+                slower = ms / median(calm) if calm else None
+                yard = machine.get("yardstick_us")
                 kind = " and ".join(matter(window, best))
                 if not kind:
-                    kind = "none, but slow" if row[0] > 1.15 else "calm"
-                ratios[kind].append(row)
-    whole = sum(map(len, ratios.values()))
+                    kind = "none, but slow" if slower > 1.15 else "calm"
+                kinds[kind].append(
+                    [
+                        slower,
+                        yard / best if yard else None,
+                        machine.get("on_small_cores"),
+                        machine.get("cores_of_others"),
+                        machine.get("throttled_ms"),
+                        machine.get("degrees"),
+                    ]
+                )
+    whole = sum(map(len, kinds.values()))
     print("\nWhat was the matter with the computer (medians)")
     heads = ("part", "frame", "yard", "small", "others", "hot ms", "°C")
     print("  " + " ".join(f"{head:>7}" for head in heads))
-    for kind, rows in sorted(ratios.items(), key=lambda kind: -len(kind[1])):
+    for kind, rows in sorted(kinds.items(), key=lambda kind: -len(kind[1])):
         text = f"  {100 * len(rows) / whole:6.0f}%"
         for column in range(6):
             values = [row[column] for row in rows if row[column] is not None]
