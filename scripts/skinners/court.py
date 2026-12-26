@@ -840,47 +840,6 @@ def table(k, x, z, turn, long=2.2, wide=0.85, seed=0):
     k.solid(f, (-long / 2, long / 2), (-wide / 2, wide / 2), (-0.5, 0.85))
 
 
-def beamhouse(k, x, z, turn, seed=0):
-    """The scraping beam: half a log that slopes down from two legs, with a wet hide over it."""
-    k.part((x, z))
-    f = Frame(x, z, turn)
-    a, b = f.at(0, 1.05, -0.75), f.at(0, 0.12, 0.75)
-    k.pole(a, b, 0.13, OAK * 0.62, n=8, thin=1.0)
-    for s in (-1, 1):
-        k.beam(f.at(0.10 * s, 0.95, -0.62), f.at(0.36 * s, -0.3, -0.75), 0.10, 0.10, OAK * 0.6, chip=0.006)
-    k.tint(k.paper, (0.26, 0.205, 0.16), 0.03)
-    axis = unit(b - a)
-    up = np.cross(f.x, axis)
-    up = up if up[1] > 0 else -up
-
-    def lies(t, s):
-        """A place on the hide: so far down the log, and so far out to a side along the skin. Past the log it hangs."""
-        s = s + 0.05 * sin(5 * t + seed)
-        r, e = 0.145, np.clip(s / 0.145, -1.45, 1.45)
-        q = a + (b - a) * t + (f.x * sin(e) + up * cos(e)) * r
-        rest = abs(s) - 1.45 * 0.145
-        if rest > 0:
-            q = q - UP * rest + f.x * np.sign(s) * (0.06 * rest + 0.035 * sin(11 * t + 3 * rest))
-            q[1] = max(q[1], f.o[1] + 0.03)
-        return q
-
-    n, m = 10, 6
-    reach = [0.46 + 0.20 * sin(3.1 * (i / m)) + 0.06 * sin(7 * i + seed) for i in range(m + 1)]
-    tone = 1.0 + 0.5 * noise(np.array([(i * 0.5, j * 0.4, seed * 1.7) for i in range(m + 1) for j in range(n + 1)]), 91).reshape(m + 1, n + 1)
-    tone[:, (0, n)] *= 0.55
-    tone[(0, m), :] *= 0.6
-    at = lambda i, j: lies(0.05 + 0.80 * i / m, reach[i] * (2 * j / n - 1) - 0.06)
-    for i in range(m):
-        for j in range(n):
-            q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
-            way = np.cross(q[1] - q[0], q[3] - q[0])
-            middle = a + axis * ((sum(q) / 4 - a) @ axis)
-            way = unit(way) * (1 if way @ (sum(q) / 4 - middle) > 0 else -1)
-            for s in (1, -1):
-                k.paper.face([p + way * 0.004 * s for p in q], way * s, [(0, 0)] * 4, tones=[tone[i, j], tone[i + 1, j], tone[i + 1, j + 1], tone[i, j + 1]])
-    k.solid(f, (-0.4, 0.4), (-0.95, 0.95), (-0.5, 1.2))
-
-
 def pelts(k, x, z, turn, long=2.6):
     """Pelts thrown over a rail. Each is as broad as a sheep, longer behind than before, and dark along its ragged edge."""
     k.part((x, z))
@@ -960,8 +919,7 @@ def yard(k):
     # The benches stand close to the house, under the gangway.
     table(k, 124.0, 121.5, 92, seed=1)
     table(k, 124.5, 118.75, 96, 2.0, seed=2)
-    # One sees it from the side, with the hide hanging down from the log.
-    beamhouse(k, 126.5, 118.9, 8)
+    table(k, 126.6, 118.95, 95, 2.1, seed=3)
     frame(k, 116.9, 118.7, -78, (0.60, 0.47, 0.35), 81)
     frame(k, 116.7, 115.4, -96, (0.52, 0.40, 0.29), 83)
     # Vats of lye by the tower, and the ash that goes into them.
@@ -1044,7 +1002,7 @@ def paving(k):
     houses = [[(b["x"][0] + 0.25, b["z"][0] + e), (b["x"][1] - 0.25, b["z"][0] + e), (b["x"][1] - 0.25, b["z"][1] - 0.25), (b["x"][0] + 0.25, b["z"][1] - 0.25)] for b, e in ((LOFT, 2.6), (CORNER, 0.25), (TOWER, 0.25))]
     houses[0] = [(o[0] + c * (x - o[0]) + s_ * (z - o[1]), o[1] - s_ * (x - o[0]) + c * (z - o[1])) for x, z in houses[0]]
     houses.append([(BIN["x"][0] + 0.2, BIN["z"][0] + 0.2), (BIN["x"][1] - 0.2, BIN["z"][0] + 0.2), (BIN["x"][1] - 0.2, BIN["z"][1]), (BIN["x"][0] + 0.2, BIN["z"][1])])
-    malt_ = [tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((-20, 0.0), (0.0, 0.0), (0.0, -26.2), (-20, -26.2))]
+    malt_ = [tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((-20, 0.0), (0.0, 0.0), (0.0, -34.0), (-20, -34.0))]
     sides = [[tuple(mouth_.at(u, 0, w)[[0, 2]]) for u, w in ((a, -0.2), (b, -0.2), (b, -INWARD), (a, -INWARD))] for a, b in ((MOUTH[0] - 4.2, MOUTH[0] - 0.25), (MOUTH[1] + 0.25, 0.0))]
     ragged = lambda p: noise(np.stack([p[:, 0] * 0.35, p[:, 0] * 0, p[:, 1] * 0.35], 1), 61) * 1.4 + r.uniform(-0.25, 0.25, len(p))
     for band in range(-8, 5):
@@ -1089,7 +1047,7 @@ def paving(k):
 def gutter(k):
     """Two rows of raised stones with the water between them. A stone is one of those in the picture."""
     r = np.random.default_rng(78)
-    rows = [c for c in courses() if c[1] - c[0] > 0.24]
+    rows = [q for q in DRY if q[3] - q[2] > 0.24]
     path = np.array(GUTTER)
     long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
     at = lambda s: np.array([np.interp(s, long, path[:, i]) for i in (0, 1)])
@@ -1098,9 +1056,7 @@ def gutter(k):
     for e in (-1, 1):
         s = 0.0
         while s < long[-1] - 0.2:
-            v0, v1, starts = rows[r.integers(len(rows))]
-            n = r.integers(len(starts) - 1)
-            u0, u1 = starts[n], starts[n + 1]
+            u0, u1, v0, v1 = rows[r.integers(len(rows))]
             t = min(s + max(0.4, u1 - u0) * r.uniform(1.0, 1.25), long[-1])
             inner, outer = 0.13 + r.uniform(-0.012, 0.012), 0.40 + r.uniform(-0.02, 0.03)
             q = [at(s + 0.008) + side(s) * e * inner, at(t - 0.008) + side(t) * e * inner, at(t - 0.008) + side(t) * e * outer, at(s + 0.008) + side(s) * e * outer]
@@ -1124,8 +1080,7 @@ def gutter(k):
         s, t = long[-1] * i / n, long[-1] * (i + 1) / n
         a, b, da, db = at(s), at(t), side(s), side(t)
         m = k.dry if a[0] > mouth_.at(-3, 0, 0)[0] else k.flags
-        v0, v1, starts = rows[r.integers(len(rows))]
-        u0 = starts[r.integers(len(starts) - 1)]
+        u0, _, v0, v1 = DRY[r.integers(len(DRY))]
         m.brush, m.shift = np.array((0.62, 0.62, 0.62)) * r.uniform(0.75, 1.0), np.zeros(2)
         m.face([vec(p[0], 0.022, p[1]) for p in (a - da * 0.17, b - db * 0.17, b + db * 0.17, a + da * 0.17)], UP, [(u0, v0), (u0 + 0.4, v0), (u0 + 0.4, v1), (u0, v1)])
         w0, w1 = (np.clip(w, 0, 1) * 0.115 for w in (wet[i], wet[i + 1]))
@@ -1276,7 +1231,7 @@ def malt(k):
         for foot in (a, b)[:1 if x < BIN["x"][1] else 2]:
             f = Frame(foot[0], foot[2], -5)
             for n, (y0, y1, w) in enumerate(((-1.5, -0.75, 0.31), (-0.75, -0.18, 0.29), (-0.18, 0.30, 0.25))):
-                k.block(f, (-w, w), (y0 + 0.006, y1 - 0.006), (-w, w), PALE * 0.46 * k.r.uniform(0.8, 1.15), chip=0.035, worn=0.2, m=k.fine)
+                k.block(f, (-w, w), (y0 + 0.006, y1 - 0.006), (-w, w), PALE * (0.56, 0.49, 0.42) * k.r.uniform(0.8, 1.15), chip=0.03, worn=0.08, m=k.fine)
             k.beam(f.at(0, 0.28, 0), f.at(0, 3.55, 0), 0.26, 0.26, OAK * 0.46, up=f.x)
             k.plain(k.rubble, f, (-0.23, 0.23), (-1.5, 0.28), (-0.23, 0.23), RUBBLE * 0.55, skip="ud")
             k.solid(f, (-0.26, 0.26), (-0.26, 0.26), (-1.5, 3.3))
