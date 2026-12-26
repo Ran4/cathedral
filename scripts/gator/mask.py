@@ -21,10 +21,18 @@ A picture has one pixel to every half metre. X goes to the right and Z down, fro
   another place has its own ground there, see `calm`.
 * opacity: whether that stone is cobbles or flags. Less than a half is flags, FLAG_M to either side
   of the joint between the two. Flags lie before the doors and round the squares.
+
+A second layer has the traffic:
+
+* red: how far it is to the middle of the way that a wagon takes, up to WAY_M. The two cities have
+  their own ways, from `round/cart_road.rs` in the simulation.
+* green: how worn that way is. On a square and in a tight bend the wheels do not go in one track.
+* blue: where the ground is trodden to dark earth, before the great doors along the Cut.
 """
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -52,6 +60,24 @@ SHOPS, SHOP_OUT_M = {"trade", "tavern", "lodging", "guild", "civic"}, 1.25
 CUT_X, CUT_KERB_M, CUT_BANKS = -213.5, 5.0, (-225.2, -201.8)
 # Passable below, as PASSABLE in src/city/street_ground.rs.
 OVERHEAD = {"named_malt_house", "named_chain_bridge", "named_tally_bridge", "named_eel_bridge"}
+WAY_M = 4.0
+# So worn is the way of the wagons on a square, and where they turn within so many metres.
+ON_SQUARE, IN_BEND, BEND_M = 0.75, 0.5, 6.0
+# The runs of both wagons as `ways` in round/cart_road.rs has them: from where, by which bends and
+# to where. The city that climbs has bends of its own where there are some.
+STAND = (-214.0, 68.0)
+RUNS = [("The Wool Gate", "WOOL_LOFTS", "Seven Lofts"), ("The Stone Gate", "STONE_LOFTS", "Seven Lofts"),
+        ("The Stone Gate", "STONE_TALLAGE", STAND), (STAND, "TALLAGE_TURN", (-212.0, 83.0)),
+        ("Seven Lofts", "LOFTS_DRAPERS", "The Draper's Reach"), ("The Draper's Reach", "DRAPERS_WOOL", "The Wool Gate"),
+        ("The Draper's Reach", "DRAPERS_STONE", "The Stone Gate")]
+# The gates and the stalls along the Cut, from and to in Z, west and east, and how far out from the
+# wall they have trodden the bank. The four great gates have the most of it.
+CUT_DOORS = [[(-9.8, -2.0), (-22.0, -18.6), (-15.2, -11.8), (-40.2, -32.1), (-49.3, -42.3), (-58.6, -53.4), (-69.9, -62.1),
+              (-102.9, -96.6), (-115.1, -107.2), (-124.0, -117.6), (-137.2, -128.0), (-151.5, -139.7), (-164.7, -154.1)],
+             [(-32.8, -25.8), (-43.2, -34.6), (-53.6, -46.9), (-66.3, -56.1), (-76.7, -69.3), (-86.1, -79.5), (-95.3, -88.4),
+              (-100.7, -97.4), (-119.6, -111.2), (-133.3, -129.7), (-143.5, -136.1), (-170.8, -159.9)]]
+GREAT_DOORS = [(-68.4, -113.6), (-137.6, -48.4)]
+DOOR_OUT_M, GREAT_OUT_M = 1.5, 2.6
 # The cobbles that are left out between the terraces: NO_COBBLES in src/city/terrain_trial/land.rs.
 NO_COBBLES = [
     [(-75.3, 184.0), (-73.9, 182.4), (-72.2, 182.2), (-69.6, 179.8), (-43.4, 203.9), (-47.7, 208.6)],
@@ -103,6 +129,58 @@ def to_ring(x, z, ring):
             crosses = (a[1] > z) != (b[1] > z)
             inside ^= crosses & (x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0])
     return np.where(inside, -d, d)
+
+
+def wagon_ways(terraced):
+    """Every run of the wagons as a line of places."""
+    text = re.sub(r"//.*", "", (ROOT / "crates/cathedral-sim/src/round/cart_road.rs").read_text())
+    bends = {name: [tuple(map(float, p)) for p in re.findall(r"\(\s*(-?[\d.]+),\s*(-?[\d.]+)\s*\)", body)]
+             for name, body in re.findall(r"const (\w+): &\[Bend\] = &\[(.*?)\];", text, re.S)}
+    folder = "world/terraces" if terraced else "world"
+    graph = json.loads((ROOT / "assets" / folder / "navigation.json").read_text())
+    places = {place["name"]: tuple(graph["nodes"][place["node"]]) for place in graph["places"]}
+    own = lambda name: bends.get(f"TERRACED_{name}", bends[name]) if terraced else bends[name]
+    if len(bends) != 7 + 4:
+        sys.exit(f"round/cart_road.rs has other runs than RUNS here: {sorted(bends)}")
+    return [[places.get(a, a), *own(name), places.get(b, b)] for a, name, b in RUNS]
+
+
+def traffic(terraced, square):
+    """The way of the wagons, how worn it is, and the trodden ground along the Cut."""
+    way, wear = Field(WAY_M), np.zeros(SIZE, F)
+    on = np.zeros(SIZE, bool)
+    for line in wagon_ways(terraced):
+        line = [np.array(p, float) for k, p in enumerate(line) if k == 0 or np.hypot(*np.subtract(p, line[k - 1])) > 0.01]
+        for a, b in zip(line, line[1:]):
+            way.line(a, b, 0.0)
+        turns = []
+        for a, b, c in zip(line, line[1:], line[2:]):
+            into, out = b - a, c - b
+            angle = abs(np.arctan2(into[0] * out[1] - into[1] * out[0], into @ out))
+            # As far as a round bend through the three goes from its middle.
+            if angle > 0.1 and min(np.hypot(*into), np.hypot(*out)) / (2 * np.tan(angle / 2)) < BEND_M:
+                turns.append(b)
+        for a, b in zip(line, line[1:]):
+            for t in np.arange(0, 1, 0.2 / max(np.hypot(*(b - a)), 0.2)):
+                p = a + (b - a) * t
+                i, j = np.floor((p - CORNER) / PIXEL_M).astype(int)
+                if not (0 <= i < SIZE[0] and 0 <= j < SIZE[1]):
+                    continue
+                most = ON_SQUARE if square[i, j] < 0 else 1.0
+                if any(np.hypot(*(p - turn)) < 3.0 for turn in turns):
+                    most = min(most, IN_BEND)
+                wear[i, j], on[i, j] = max(wear[i, j], most), True
+    beside = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True)
+    wear = ndimage.gaussian_filter(wear[tuple(beside)], 4.0)
+    x, z = (CORNER[k] + (np.arange(SIZE[k]) + 0.5) * PIXEL_M for k in (0, 1))
+    trodden = np.zeros(SIZE, F)
+    for wall, out, doors, great in zip(CUT_BANKS, (1, -1), CUT_DOORS, GREAT_DOORS):
+        for low, high in doors:
+            far, much = (GREAT_OUT_M, 1.0) if any(low - 1 < at < high + 1 for at in great) else (DOOR_OUT_M, 0.75)
+            off = np.maximum(np.maximum(low - z, z - high)[None], ((x - wall) * out - far)[:, None])
+            here = ((x - wall) * out > -1.0)[:, None] & (off < 1.0)
+            trodden = np.maximum(trodden, np.where(here, much * (1 - step(off, -0.6, 0.6)), 0))
+    return dict(way=way.d, wear=wear, trodden=trodden)
 
 
 def step(x, lo, hi):
@@ -206,7 +284,7 @@ def town(terraced):
     # Between a street and a square the joint lies midway. In the street itself there are no flags.
     apart = (from_square - from_street)[tuple(beside)]
     flag = np.maximum(np.minimum(flags.d, apart), -street.d - 0.1)
-    return dict(wall=wall.d, street=cobbles, stone=stone, flag=flag, houses=houses, theirs=theirs)
+    return dict(wall=wall.d, street=cobbles, stone=stone, flag=flag, houses=houses, theirs=theirs, **traffic(terraced, square.d))
 
 
 def calm(x, z):
@@ -267,12 +345,19 @@ def picture(made):
     return np.uint8(np.stack(planes, -1).transpose(1, 0, 2) * 255 + 0.5)
 
 
+def second(made):
+    planes = [np.clip(made["way"] / WAY_M, 0, 1), made["wear"], made["trodden"], np.ones(SIZE)]
+    return np.uint8(np.stack(planes, -1).transpose(1, 0, 2) * 255 + 0.5)
+
+
 def show(made, path):
     """The same for people: cobbles dark, flags light, earth brown and houses black."""
     from PIL import Image
     stone, flag = made["stone"][..., None], made["flag"][..., None] < 0
     rgb = np.where(flag, np.array([176, 160, 132]), np.array([112, 108, 104]))
     rgb = np.where(made["street"][..., None] < 0, np.array([84, 84, 92]), rgb) * stone + np.array([126, 88, 48]) * (1 - stone)
+    rgb = np.where(made["trodden"][..., None] > 0.3, np.array([70, 46, 26]), rgb)
+    rgb = np.where(np.abs(made["way"][..., None] - 1.1) < 0.35, rgb * (1 - 0.8 * made["wear"][..., None]) + np.array([220, 60, 40]) * 0.8 * made["wear"][..., None], rgb)
     rgb = np.where(made["theirs"][..., None] > 0.5, np.array([60, 110, 150]), rgb)
     rgb = np.where(made["houses"][..., None], 0, rgb)
     Image.fromarray(np.uint8(rgb.transpose(1, 0, 2))).save(path)
@@ -286,7 +371,7 @@ def main():
     same = True
     for name, terraced in (("level", False), ("terraces", True)):
         made = town(terraced)
-        out = picture(made)
+        out = np.stack([picture(made), second(made)])
         open_ = ~made["houses"] & (made["stone"] > 0)
         print(name, out.shape, "stone", round(float((made["stone"] * ~made["houses"]).sum() * PIXEL_M**2)), "m2, of it flags",
               round(float(((made["flag"] < 0) & open_).sum() * PIXEL_M**2)), "sha", hashlib.sha256(out.tobytes()).hexdigest()[:16])
@@ -296,7 +381,7 @@ def main():
             np.save(a.png / f"streets_{name}.npy", out)
             show(made, a.png / f"streets_{name}.png")
         path = ROOT / f"assets/city/streets_{name}.ktx2"
-        made = ktx2([out], False)
+        made = ktx2(list(out), False)
         if a.check:
             same &= path.exists() and path.read_bytes() == made
         else:

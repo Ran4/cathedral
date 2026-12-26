@@ -2,7 +2,7 @@
 // wet. `street_stone.ktx2` has the three as layers, and `streets_*.ktx2` says for every half
 // metre how far it is to a wall and to the edge of the street, whether the ground is laid with
 // stone, and with which (scripts/gator/mask.py). So a street goes on to its houses, and the
-// edge of its mesh cannot be seen.
+// edge of its mesh cannot be seen. Its second layer has the ways of the wagons.
 //
 // Everything counts in metres of the plan, so the ground looks the same however it is cut up.
 
@@ -10,7 +10,7 @@
 
 #import bevy_pbr::mesh_bindings::mesh
 #ifdef BINDLESS
-#import bevy_render::bindless::{bindless_samplers_filtering, bindless_textures_2d, bindless_textures_2d_array}
+#import bevy_render::bindless::{bindless_samplers_filtering, bindless_textures_2d_array}
 #endif
 
 #ifdef PREPASS_PIPELINE
@@ -78,7 +78,7 @@ struct GroundRow {
 var<private> mine: GroundRow;
 #else
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> only_ground: StreetGround;
-@group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(101) var streets: texture_2d_array<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(102) var streets_sampler: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(103) var stone: texture_2d_array<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var stone_sampler: sampler;
@@ -88,11 +88,14 @@ var<private> mine: GroundRow;
 // The corner of the picture of the streets, and one over its size.
 var<private> corner: vec4<f32>;
 
-fn streets_at(at: vec2<f32>) -> vec4<f32> {
+// What the picture of the streets says of a place: what is there, and in its second layer who goes
+// there. It has no smaller sizes.
+fn streets_at(p: vec2<f32>, layer: i32) -> vec4<f32> {
+    let at = (p - corner.xy) * corner.zw;
 #ifdef BINDLESS
-    return textureSample(bindless_textures_2d[mine.streets], bindless_samplers_filtering[mine.streets_sampler], at);
+    return textureSampleLevel(bindless_textures_2d_array[mine.streets], bindless_samplers_filtering[mine.streets_sampler], at, layer, 0.0);
 #else
-    return textureSample(streets, streets_sampler, at);
+    return textureSampleLevel(streets, streets_sampler, at, layer, 0.0);
 #endif
 }
 
@@ -115,7 +118,7 @@ fn relief_at(at: vec2<f32>, layer: i32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f3
 // The sides of the squares that the pictures cover.
 const SPAN = 6.0;
 // The slabs of the Cut are larger.
-const SLABS = 6.6;
+const SLABS = 8.6;
 const CUT_X = -213.5;
 // How low the ground has to be for water to stand there, in dry weather and right after rain.
 const DRY_POOLS = 0.98;
@@ -155,10 +158,14 @@ const TEETH = 0.30;
 const MUD = vec3<f32>(0.060, 0.041, 0.026);
 const STRAW = vec3<f32>(0.255, 0.190, 0.100);
 const GRASS = vec3<f32>(0.042, 0.043, 0.020);
-// The wheels of the Cut have worn a pair of ruts each way, so far from its middle and half so
-// broad.
+// The wheels of the Cut have worn a pair of ruts each way, so far from its middle. In the other
+// streets they go so far to either side of the way of the wagon (TRACK in road_carts/team.rs).
 const RUTS = vec2<f32>(1.20, 2.55);
-const RUT = 0.07;
+const TRACK = 1.10;
+// How far the second layer of the streets counts from that way (WAY_M in scripts/gator/mask.py).
+const WAY = 4.0;
+// A rut is so deep.
+const RUT_DEEP = 0.045;
 // Streets are laid a piece at a time, some of them this way.
 const OTHER_WAY = mat2x2<f32>(0.53, 0.848, -0.848, 0.53);
 
@@ -174,6 +181,45 @@ struct Laid {
     // How many times the light of the shade it gives back by day, and in the dark.
     lift: f32,
     lift_dark: f32,
+}
+
+// What a wheel has worn: how much of the depth of the rut there is at a place, how much its
+// middle is rubbed smooth, and how much mud lies along it.
+struct Rut {
+    deep: f32,
+    rubbed: f32,
+    verge: f32,
+    // How the depth changes for each metre that `away` grows.
+    slope: f32,
+}
+
+// A rut with its middle so far away and half so broad. Far off it is as much of a pixel as it
+// fills.
+fn rut_at(away: f32, half_: f32, pixel: f32) -> Rut {
+    let off = abs(away);
+    let part = half_ / (half_ + 0.5 * pixel);
+    var out: Rut;
+    let sides = vec2(0.5 * half_, half_ + 0.12 + 0.5 * pixel);
+    let down = clamp((off - sides.x) / (sides.y - sides.x), 0.0, 1.0);
+    out.deep = part * (1.0 - down * down * (3.0 - 2.0 * down));
+    out.slope = -sign(away) * part * 6.0 * down * (1.0 - down) / (sides.y - sides.x);
+    out.rubbed = part * (1.0 - smoothstep(0.2 * half_, 1.1 * half_, off));
+    out.verge = part * smoothstep(0.6 * half_, half_ + 0.04, off) * (1.0 - smoothstep(half_ + 0.06, half_ + 0.24 + 0.5 * pixel, off));
+    return out;
+}
+
+fn both(a: Rut, b: Rut, share: f32) -> Rut {
+    let rubbed = max(a.rubbed, share * b.rubbed);
+    let slope = select(a.slope, share * b.slope, share * b.deep > a.deep);
+    return Rut(max(a.deep, share * b.deep), rubbed, max(a.verge, share * b.verge) * (1.0 - rubbed), slope);
+}
+
+// The way up from what is low in `value` to what is high, for each metre of the ground, from
+// how that and the ground change between two pixels.
+fn uphill(value: f32, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
+    let across = dx.x * dy.y - dx.y * dy.x;
+    let turn = mat2x2<f32>(dy.y, -dy.x, -dx.y, dx.x) * (1.0 / select(across, 1e-9, abs(across) < 1e-9));
+    return turn * vec2(dpdx(value), dpdy(value));
 }
 
 fn clouds(p: vec2<f32>, layer: i32) -> f32 {
@@ -198,6 +244,7 @@ const COURSE = 0.36;
 const UNDER_NEXT = 0.06;
 const UNDER_TREAD = 0.10;
 const TREAD = 0.62;
+const LAST_TREAD = 0.36;
 
 // A line so broad along an edge, or as much of a pixel as it fills.
 fn line(from_edge: f32, broad: f32, pixel: f32) -> f32 {
@@ -214,7 +261,7 @@ fn chipped(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
 // A stone that the mason cut, rough from the chisel and worn since. `face` and `flat_` are those
 // of `lay`. `given` is how far it is to the left, the lower, the right and the upper edge of this
 // side of it. On a tread the left one is at the back. `muck` is 0 where feet keep it bare.
-fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32, muck: f32) -> Laid {
+fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32>, wet: f32, muck: f32) -> Laid {
     let dx = dpdx(face);
     let dy = dpdy(face);
     let pixel = max(length(dx), length(dy));
@@ -223,10 +270,8 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
     let stair = 1.0 - step(0.01, muck);
     let size = given.xy + given.zw;
     // The two ways across this side, away from its left and from its lower edge.
-    let across = dx.x * dy.y - dx.y * dy.x;
-    let turn = mat2x2<f32>(dy.y, -dy.x, -dx.y, dx.x) * (1.0 / select(across, 1e-9, abs(across) < 1e-9));
-    let from_left = turn * vec2(dpdx(given.x), dpdy(given.x));
-    let from_foot = turn * vec2(dpdx(given.y), dpdy(given.y));
+    let from_left = uphill(given.x, dx, dy);
+    let from_foot = uphill(given.y, dx, dy);
 
     // Courses, every other of them of two stones.
     var edges = given;
@@ -248,7 +293,8 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
         shade = 0.80 + 0.38 * fract(sin(number * 12.9898) * 437.58);
     }
     // At its ends lies the next one. The corners of a post are free, and so is the front of a tread.
-    let tread = stair * flat_ * step(size.x, TREAD);
+    // The stones beside a stair are as short here and there, but they lie on a slope.
+    let tread = stair * flat_ * step(size.x, TREAD) * step(0.5, level);
     if size.x > TALL || stair > 0.5 {
         joint = min(joint, select(min(edges.x, edges.z), min(edges.y, edges.w), tread > 0.5));
     }
@@ -286,7 +332,8 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, given: vec4<f32>, wet: f32,
         let up = given.y - UNDER_TREAD;
         let back = given.x - UNDER_NEXT;
         let riser = stands * (1.0 - smoothstep(0.0, 0.15, up + 2.0 * ragged));
-        let behind = tread * (1.0 - smoothstep(0.0, 0.13, back + 2.0 * ragged));
+        // The last tread is only half as deep, and no step comes after it.
+        let behind = tread * step(LAST_TREAD, size.x) * (1.0 - smoothstep(0.0, 0.13, back + 2.0 * ragged));
         corner = mix(max(riser, behind), 0.45, smoothstep(0.08, 0.30, pixel));
         out.colour *= 1.0 - 0.62 * corner;
     }
@@ -324,7 +371,7 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
 fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
-    let near = streets_at((p - corner.xy) * corner.zw);
+    let near = streets_at(p, 0);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
     // Of the pictures of the stones, the opacity of the reliefs is for noise.
@@ -418,33 +465,62 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     let foot = (1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall)) * (1.0 - 0.7 * indoors);
     let from_edge = (side - 0.12 + wander) / 0.26;
     var gutter = exp(-from_edge * from_edge) * smoothstep(0.42, 0.56, broad);
-    var rut = 0.0;
-    var rut_lean = 0.0;
+    // Where the wagons go, and where the ground is trodden to dark earth.
+    var rut = Rut(0.0, 0.0, 0.0, 0.0);
+    // The way from the middle of the wagons to the side.
+    var aside = vec2(0.0);
+    let close = 1.0 - smoothstep(0.015, 0.06, coarse);
+    var worn = 0.0;
+    var foul = 0.0;
+    let broad_ = mix(0.12, 0.19, middle);
+    if kind < CUT {
+        let traffic = streets_at(p, 1);
+        let from_way = traffic.r * WAY + 0.26 * (middle - 0.5) + 0.08 * (fine - 0.5);
+        worn = traffic.g * (1.0 - smoothstep(0.75 * WAY, 0.95 * WAY, from_way));
+        // Not every wagon goes in the ruts of the one before.
+        rut = both(rut_at(from_way - TRACK, broad_, coarse), rut_at(from_way - TRACK - 0.62 * (broad - 0.34), 0.8 * broad_, coarse), 0.6);
+        rut = Rut(worn * rut.deep, worn * rut.rubbed, worn * rut.verge, worn * rut.slope);
+        if close * abs(rut.slope) > 0.0 {
+            // Half a metre to either side, for the picture has no more than that.
+            let x = vec2(0.5, 0.0);
+            let there = vec2(streets_at(p + x, 1).r, streets_at(p + x.yx, 1).r);
+            let here = vec2(streets_at(p - x, 1).r, streets_at(p - x.yx, 1).r);
+            aside = WAY * (there - here);
+        }
+        foul = smoothstep(0.15, 0.80, traffic.b + 0.50 * (fine - 0.5) + 0.50 * (middle - 0.5)) * step(0.02, traffic.b);
+    }
     // Feet keep the middle of a street clean, and handcarts have worn two tracks along it.
     let trod = (1.0 - flags) * f32(kind < FLAGS) * smoothstep(0.7, 1.6, -side);
-    let track = trod * smoothstep(0.30, 0.55, middle)
+    let track = (1.0 - worn) * trod * smoothstep(0.30, 0.55, middle)
         * (1.0 - smoothstep(0.08, 0.24, abs(-side - 1.4 + 0.3 * (broad - 0.5)) + 0.10 * (fine - 0.5)));
     var filth = 0.06 + 0.52 * foot + 0.80 * gutter + 1.15 * (broad - 0.5) + 0.50 * (middle - 0.5) + 0.35 * (fine - 0.5)
         - 0.10 * trod + 0.30 * track;
     if kind == CUT {
         gutter = 0.0;
-        // Earth is trodden hard over the old stone, which shows only here and there. The carts
-        // wander a little from side to side.
+        // The old bed is laid with great slabs, and earth lies in their joints and hollows, along
+        // the kerbs and where the horses go. The carts wander a little from side to side.
         let tongue = clouds(vec2(p.x / 9.0, p.y / 53.0), 1);
         let off = p.x - CUT_X - 0.30 * (clouds(vec2(0.31, p.y / 83.0), 0) - 0.5);
-        let to_rut = vec2(abs(off)) - RUTS;
-        let ruts = (1.0 - smoothstep(vec2(RUT - 0.03), vec2(RUT + 0.05), abs(to_rut) + 0.05 * (fine - 0.5)))
-            * (0.75 + 0.5 * vec2(tongue, middle));
-        rut = clamp(ruts.x + ruts.y, 0.0, 1.0);
-        // Their sides are steep.
-        rut_lean = sign(off) * dot(ruts * to_rut, vec2(-6.0));
-        filth = 0.98 + 0.95 * (tongue - 0.5) + 0.75 * (middle - 0.5) + 0.35 * (fine - 0.5) + 0.35 * rut;
+        let own = mix(clouds(vec2(0.17, p.y / 160.0), 1), clouds(vec2(0.71, p.y / 190.0), 1), step(0.0, off));
+        // Some leave the one rut for the other.
+        let strays = clouds(vec2(0.53, p.y / 330.0), 0);
+        let stray = mix(RUTS.x, RUTS.y, smoothstep(0.25, 0.75, strays + 0.30 * (own - 0.5) * sign(off)));
+        let uneven = 0.07 * (fine - 0.5);
+        rut = both(rut_at(abs(off) - RUTS.x - 0.36 * (own - 0.5) + uneven, broad_, coarse),
+            rut_at(abs(off) - RUTS.y + 0.44 * (own - 0.5) + uneven, broad_, coarse), 1.0);
+        rut = both(rut, rut_at(abs(off) - stray + uneven, 0.8 * broad_, coarse), 0.5);
+        aside = vec2(sign(off), 0.0);
+        filth = 0.22 + 0.62 * (tongue - 0.5) + 0.50 * (middle - 0.5) + 0.30 * (fine - 0.5)
+            + 0.30 * smoothstep(3.3, 4.8, abs(off)) + 0.14 * (1.0 - smoothstep(0.2, 0.9, abs(off)));
     } else if kind >= DRESSED {
         gutter = 0.0;
         filth = 0.12 + 0.5 * (broad - 0.5) + 0.4 * (middle - 0.5);
     }
+    // Wheels throw the mud to the side and rub the stone bare between.
+    filth += 0.20 * rut.verge + 0.12 * rut.deep - 0.20 * rut.rubbed + 0.95 * foul;
     filth = clamp(filth * muck, 0.0, 0.92) * (1.0 - 0.85 * calm);
-    let mud = smoothstep(-0.10, 0.14, filth - laid.a * 0.85) * (0.35 + 0.65 * filth);
+    let thick = mix(0.35 + 0.65 * filth, 1.0, max(foul, 0.55 * f32(kind == CUT)));
+    let mud = smoothstep(-0.10, 0.14, filth - laid.a * 0.85) * thick;
     // Grass and weeds grow at the foot of a wall, where nobody treads.
     let weeds = flat_ * f32(kind < CUT) * (1.0 - calm) * (1.0 - indoors) * (1.0 - smoothstep(0.06, 0.34, wall + 0.30 * (fine - 0.5)))
         * smoothstep(0.38, 0.62, 0.6 * middle + 0.4 * broad);
@@ -453,9 +529,8 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     let shade = (0.80 + 0.40 * middle) * (1.0 + 0.10 * trod) * (1.0 - 0.24 * track);
     out.colour = laid.rgb * shade * tone;
     let soiled = max(max(covered, 0.9 * mud), weeds);
-    // Mud is the same earth, trodden wet and dark. On the Cut it dries in the wind between the
-    // banks, and as dark as in the lanes it was black in their shade.
-    let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.89, 0.865, 0.84), kind == CUT);
+    // Mud is the same earth, trodden wet and dark. On the Cut coal and dung have gone into it.
+    let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.40, 0.42, 0.46), kind == CUT) * (1.0 - 0.10 * foul);
     if soiled > 0.02 {
         let earth = stone_at(at, 2, dx, dy).rgb * soil;
         let grain = relief_at(at, 2, dx, dy).rgb;
@@ -465,23 +540,26 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         // Loose straw, turned another way than the picture and at another size.
         let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
         let straw = relief_at(turned * at + 0.31, 2, turned * dx, turned * dy).a;
-        let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot) * straw;
+        let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot + 0.30 * foul) * straw
+            * (1.0 - 0.5 * f32(kind == CUT)) * (1.0 - rut.deep);
         out.colour = mix(out.colour, STRAW * soil, 0.75 * littered);
         out.colour = mix(out.colour, GRASS * soil * (0.55 + 0.9 * fine + 1.1 * straw), 0.75 * weeds);
     }
     out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud) * (1.0 - 0.4 * trod);
-    out.lean = transpose(way) * out.lean - vec2(rut_lean, 0.0);
-    out.colour *= 1.0 - 0.45 * rut;
+    // The stones in a rut are ground flat, and it has sides that lean in.
+    out.lean = transpose(way) * out.lean * (1.0 - 0.6 * rut.rubbed)
+        + RUT_DEEP * rut.slope * aside * close;
+    out.colour *= 1.0 - 0.60 * rut.deep + 0.06 * rut.rubbed;
     out.open = bumps.b * mix(0.62, 1.0, max(indoors, smoothstep(0.0, 0.8, wall)));
     // The tops of the stones are rubbed smooth.
-    out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered);
+    out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered) - 0.12 * rut.rubbed;
 
     // In dry weather water stands in the deepest ruts and gutters only, on less than one part in
     // a hundred of the streets. Right after rain it is one part in twenty. Those lines are thin.
     // Far away their water would be a row of dashes, all as long, so it fades and leaves the mud.
     let low = 0.55 * middle + 0.45 * broad + 0.10 * fine + 0.06 * foot
         - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
-    let lower = low + 0.34 * gutter + 0.30 * rut + 0.10 * track;
+    let lower = low + 0.34 * gutter + mix(0.26, 0.40, wet) * rut.deep + 0.10 * track;
     let water = mix(water_on(low, wet), water_on(lower, wet), 1.0 - smoothstep(0.12, 0.45, coarse));
     out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
         * mix(1.0, wet, f32(kind >= DRESSED)) * level;
@@ -555,7 +633,7 @@ fn fragment(
         edges = vec4(in.uv, in.uv_b);
 #endif
 #endif
-        laid = worked(p.xz, face, flat_, edges, wet, own.now.w);
+        laid = worked(p.xz, face, flat_, smoothstep(0.975, 0.990, up.y), edges, wet, own.now.w);
     } else {
         laid = lay(p.xz, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
     }
