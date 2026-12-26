@@ -27,7 +27,7 @@ OLD = LIME * (0.74, 0.76, 0.84)
 # How far down the ground lies at most under what stands on one floor.
 DEEP = -1.7
 # Jute, over the picture of the sacking.
-BARLEY = np.array((1.05, 0.86, 0.62))
+BARLEY = np.array((0.74, 0.57, 0.39))
 # What goes up with this name has the height of the street under every corner of its own.
 GROUND = "ground"
 # The great piece of joinery, all on one level: the loft, the corner house, the covered way, the stair and the tower.
@@ -330,7 +330,7 @@ def loft(k):
     # The upper floor, out over the gallery.
     up = f.on(z=out + 0.12)
     joists(k, (x0 + 0.1, x1 - 0.1), (z0 - out - 0.24, z0 + room), UPPER - 0.02, 0.62, "z", 0.62, 0.18)
-    k.slab(k.oak, vec(x0, UPPER + 0.06, z0 - out), vec(x1, UPPER + 0.06, z0 - out), vec(x1, UPPER + 0.06, z0 + room), vec(x0, UPPER + 0.06, z0 + room), -UP, OAK * 0.35, 2, None)
+    k.slab(k.oak, vec(x0, UPPER + 0.06, z0 - out - 0.14), vec(x1, UPPER + 0.06, z0 - out - 0.14), vec(x1, UPPER + 0.06, z0 + room), vec(x0, UPPER + 0.06, z0 + room), -UP, OAK * 0.35, 2, None)
     tall = [(0.95, 1.85), (3.05, 4.15), (5.45, 6.55), (7.75, 8.65)]
     lath(k, up, (0, long), (UPPER, EAVES), 22, [(a, b, 7.35, 8.85) for a, b in tall])
     studs(k, up, (0, long), (UPPER, EAVES), 2.4, 0.62)
@@ -442,6 +442,7 @@ def tower(k):
         g = f.on(z=0.28)
         for u in np.arange(0.25, wide, 0.72):
             k.beam(g.at(u, high - 0.02, -0.5), g.at(u, high - 0.02, 0.08), 0.17, 0.2, OAK * 0.6)
+        k.slab(k.oak, g.at(-0.28, high + 0.09, -0.32), g.at(wide + 0.28, high + 0.09, -0.32), g.at(wide + 0.28, high + 0.09, 0.02), g.at(-0.28, high + 0.09, 0.02), -UP, OAK * 0.35, 4, None)
         k.slab(k.oak, g.at(-0.28, high + 0.08, -0.03), g.at(wide + 0.28, high + 0.08, -0.03), g.at(wide + 0.28, eaves, -0.03), g.at(-0.28, eaves, -0.03), g.z, OAK * 0.5, 4, None)
         count = int((wide + 0.56) / 0.24)
         for i in range(count):
@@ -1086,6 +1087,8 @@ def workbench(k):
     k.solid(s, (-0.42, 0.42), (-0.16, 0.16), (-0.4, 0.5))
 
 
+# Where the posts by the way through stand.
+ALONG = (148.4, 153.2, 158.0, 162.8)
 # A bin for the grain stands before the way in, so that one goes round its corner and no wagon does.
 BIN = dict(x=(147.6, 157.4), z=(119.4, 126.2))
 KILN = dict(x=(151.2, 156.4), z=(88.9, 93.3))
@@ -1128,21 +1131,21 @@ def kiln(k):
     (x0, x1), (z0, z1) = KILN["x"], KILN["z"]
     k.ledges.append((3.4, 1.2))
     f = facing(x0, z0, WEST)
-    long, half, spring, rise = z1 - z0, 0.62, 0.95, 0.55
+    long, half, spring, rise = z1 - z0, 0.85, 0.95, 0.75
     n = 10
     points = [(-half * cos(pi * i / n), spring + rise * sin(pi * i / n)) for i in range(n + 1)]
     for turn, u, wide in ((SOUTH, (x1, z0), x1 - x0), (NORTH, (x0, z1), x1 - x0), (EAST, (x1, z1), long)):
         stones(k, facing(*u, turn), (0, wide), (DEEP, 3.62), (), 0.72, 85)
     k.wall(k.rubble, f, (0, long), (DEEP, 3.62), RUBBLE * 0.72, hole=(long / 2, points, 0.18), step=0.6)
     k.voussoirs(f, long / 2, points, 0.28, 0.05, PALE * 0.42, m=k.stone, jambs=0.18)
-    k.reveal(k.rubble, f, long / 2, points, 0.18, 1.1, RUBBLE * (0.9, 0.55, 0.35))
+    k.reveal(k.rubble, f, long / 2, points, 0.18, 1.1, RUBBLE * (1.5, 0.75, 0.38))
     g = f.on(x=long / 2, z=-1.08)
-    k.slab(k.rubble, g.at(-half, 0.1, 0), g.at(half, 0.1, 0), g.at(half, 1.6, 0), g.at(-half, 1.6, 0), g.z, RUBBLE * (0.8, 0.4, 0.2), 1, None)
+    k.slab(k.rubble, g.at(-half, 0.1, 0), g.at(half, 0.1, 0), g.at(half, 1.75, 0), g.at(-half, 1.75, 0), g.z, RUBBLE * (1.5, 0.62, 0.22), 1, None)
     # Embers, and the straw that feeds them.
-    k.tint(k.glow, (0.55, 0.30, 0.12), 0)
+    k.tint(k.glow, (0.85, 0.36, 0.10), 0)
     e = f.on(x=long / 2, y=0.19, z=-0.62)
-    for i in range(9):
-        a, r = 2.4 * i, 0.055 * i
+    for i in range(12):
+        a, r = 2.4 * i, 0.06 * i
         k.lathe(k.glow, e.on(x=r * cos(a), z=0.7 * r * sin(a)), [(0.15, 0.0), (0.10, 0.07), (0.0, 0.10)], 6)
     straw(k, (x0 - 1.0, x0 - 0.2), (z0 + 0.8, z1 - 0.8), 70, y=0.02, base=(1.2, 1.0, 0.62))
     for i, (dz, h) in enumerate(((0.35, 0.0), (0.95, 0.0), (0.62, 0.38))):
@@ -1174,6 +1177,21 @@ def malt(k):
         d = (b - a) / np.linalg.norm(b - a)
         a, b = a - d * 1.6, b + d * 1.6
         k.beam(vec(a[0], 3.47, a[1]), vec(b[0], 3.47, b[1]), 0.30, 0.28, OAK * 0.42, cut=2.8)
+    # Along the way through: posts on the side of the carts, and a beam over it from each to the bin.
+    for x in ALONG:
+        # Past the bin they stand on both sides.
+        a, b = vec(x, 0, 114.55), vec(x - 0.35, 0, (BIN["z"][0] + 0.1) if x < BIN["x"][1] else 119.9)
+        for foot in (a, b)[:1 if x < BIN["x"][1] else 2]:
+            f = Frame(foot[0], foot[2], -5)
+            k.block(f, (-0.26, 0.26), (-1.2, 0.38), (-0.26, 0.26), PALE * 0.5, chip=0.03, m=k.fine)
+            k.beam(f.at(0, 0.38, 0), f.at(0, 3.30, 0), 0.26, 0.26, OAK * 0.46, up=f.x)
+            k.plain(k.rubble, f, (-0.23, 0.23), (-1.2, 0.36), (-0.23, 0.23), RUBBLE * 0.55, skip="ud")
+            k.solid(f, (-0.26, 0.26), (-0.26, 0.26), (-1.2, 3.3))
+        k.beam(a + UP * 3.30, b + UP * 3.30, 0.28, 0.30, OAK * 0.46, up=UP)
+        for e, s in ((a, 1), (b, -1)):
+            d = unit(b - a) * s
+            for (r0, y0), (r1, y1) in (((0.10, 2.25), (0.34, 2.78)), ((0.34, 2.78), (0.95, 3.18))):
+                k.beam(e + d * r0 + UP * y0, e + d * r1 + UP * y1, 0.17, 0.18, OAK * 0.46, up=f.x, m=k.core, chip=0)
     # The hatch, with a sack on its way up.
     x, z = 146.2, 101.6
     for s in (-1, 1):
@@ -1184,7 +1202,9 @@ def malt(k):
     # Lanterns, which make the grain look warmer than it is.
     bins(k)
     kiln(k)
-    for x, z in ((149.2, 104.8), (147.75, 119.3), (156.65, 119.0)):
+    for x in ALONG[:3]:
+        k.lantern(Frame(x - 0.17, 117.2, 10, 3.12), 0.22)
+    for x, z in ((149.2, 104.8),):
         k.lantern(Frame(x - 0.35, z - 0.1, 10, 2.75), 0.2)
         k.beam(vec(x, 2.78, z), vec(x - 0.42, 2.78, z - 0.1), 0.05, 0.06, OAK * 0.5, chip=0)
     # A breast of boards from post to post keeps the carts and the grain apart from those who go through.
@@ -1223,7 +1243,7 @@ def malt(k):
 
 
 # Where a flame is: its place (Y over the floor of the malt-house), how many lumens, and how far it reaches.
-LAMPS = [((139.0, 2.30, 119.2), 20000, 9.0), ((148.85, 2.35, 104.7), 18000, 10.0), ((147.4, 2.35, 119.1), 20000, 10.0), ((156.3, 2.35, 118.8), 16000, 10.0), ((150.5, 0.70, 91.1), 26000, 8.0)]
+LAMPS = [((139.0, 2.30, 119.2), 20000, 9.0), ((148.85, 2.35, 104.7), 18000, 10.0), ((148.2, 2.62, 117.2), 22000, 10.0), ((157.8, 2.62, 117.2), 22000, 10.0), ((150.2, 0.75, 91.1), 40000, 9.0)]
 
 
 def build(k):

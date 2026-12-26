@@ -18,9 +18,9 @@ VIEWS = {
     "lore": towards((137.3, 121.4), (112.0, 118.9), 10, 62),
     "mouth": towards((136.3, 121.3), (112.0, 117.4), 12, 62),
     "in": towards((143.6, 121.4), (116.0, 118.6), 3, 58),
-    "malt": towards((145.2, 99.4), (152.6, 91.0), 0, 62),
+    "malt": towards((144.6, 95.6), (152.6, 90.4), 0, 58),
     "sacks": towards((160.4, 112.4), (146.0, 101.0), 0, 62),
-    "maltway": towards((165.6, 117.4), (147.0, 117.6), 0, 60),
+    "maltway": towards((167.2, 116.9), (147.0, 117.2), 1, 58),
     # From the lodge, from the fields of the wagon, and from the way in off the Gradine.
     "lodge": towards((134.0, 134.4), (112.0, 112.0), 10, 62),
     "wagon": towards((133.2, 111.6), (108.0, 117.0), 9, 62),
@@ -64,6 +64,15 @@ ring = next(b["polygon"] for b in gators.PLAN["buildings"] if b["id"] == "named_
 boards = np.array([(x, 3.77 + lifted("named_malt_house"), z) for x, z in ring])
 mesh("boards", boards, None, boards[:, [0, 2]] / 2, np.full_like(boards, 0.20), np.array([(0, 1, 2), (0, 2, 3)]), own["oak"])
 church()
+# And its joists.
+for i in range(20):
+    t = (i + 0.5) / 20
+    (ax, az), (bx, bz), (cx, cz), (dx, dz) = ring
+    p, q = np.array((ax + (dx - ax) * t, az + (dz - az) * t)), np.array((bx + (cx - bx) * t, bz + (cz - bz) * t))
+    side = np.array((q - p)[::-1]) * (-1, 1) / np.linalg.norm(q - p) * 0.07
+    low, high = 3.625 + lifted("named_malt_house"), 3.77 + lifted("named_malt_house")
+    c = np.array([(v[0] + s * side[0], y, v[1] + s * side[1]) for v in (p, q) for s in (-1, 1) for y in (low, high)])
+    mesh("joist", c, None, np.array([(0.1 * (k % 4), 12.0 * (k // 4)) for k in range(8)]), np.full_like(c, 0.26), np.array([(0, 2, 6), (0, 6, 4), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6)]), own["oak"])
 lamps([((x, y + lifted("named_malt_house"), z), lumens, reach) for (x, y, z), lumens, reach in LAMPS])
 people([(105.4, 121.0), (110.2, 124.6), (104.0, 118.2), (119.0, 135.4), (98.0, 112.6), (126.6, 121.9), (125.0, 117.6), (128.6, 123.4), (152.0, 112.6), *((x, z, DECK + float(ground(*COURT) - ground(x, z))) for x, z in ((123.0, 116.2), (127.0, 126.2)))])
 shoot(VIEWS)
