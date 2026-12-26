@@ -44,7 +44,7 @@ use super::forms::picture;
 use super::hands::CarryGrip;
 use super::model::{ActorId, MovementInbox, WorldMirror};
 
-pub(super) mod at_work;
+pub(crate) mod at_work;
 pub(super) mod averted_gaze;
 pub(super) mod awning;
 pub(super) mod faces;
