@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Spelet öppnar i staden som klättrar. Den platta finns kvar som val. Husens och platsernas delar (M3–M10) återstår.
+Status: 2026-12-26 · Spelet öppnar i staden som klättrar, och den platta finns kvar som val. Bygge 47 är i develop. Kvar av platserna (M3–M10): Maren's Green och Skinners' Court (skrivs till 49), Tanners' Slip och sista biten av The Cut (förhandsbilder pågår), övriga gator i öster, södra gårdarna, norra porten och västra handelsgårdarna.
 
 The current game doesn't exactly look anything like the
 inspirational images at lore/inspiration_images - there's
