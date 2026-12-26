@@ -49,7 +49,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 6] = [
+const RULES: [Rules; 10] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -146,6 +146,71 @@ const RULES: [Rules; 6] = [
         near: 0,
         tiles: 500,
         least: 9_000,
+        most: [60_000, 5_000],
+    },
+    // Lower houses than in the rest of the Cut, and three of them have one storey.
+    Rules {
+        file: "cut_to_shambles",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [5, 6],
+        broad: 7,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 16,
+        near: 9,
+        tiles: 2_000,
+        least: 25_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "crookneck",
+        walls: 3.8,
+        carts: 1.3,
+        banks: 2.3,
+        loads: 1.7,
+        houses: [8, 8],
+        broad: 8,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 150,
+        joists: 40,
+        near: 14,
+        tiles: 2_000,
+        least: 30_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "bellfounder_spur",
+        walls: 4.2,
+        carts: 1.8,
+        banks: 2.7,
+        loads: 1.8,
+        houses: [9, 14],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 100,
+        joists: 25,
+        near: 16,
+        tiles: 2_000,
+        least: 30_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "maren_to_bell",
+        walls: 3.95,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [9, 8],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 120,
+        joists: 35,
+        near: 14,
+        tiles: 2_000,
+        least: 30_000,
         most: [60_000, 5_000],
     },
 ];
@@ -416,6 +481,13 @@ fn it_is_brown_between_the_joists() {
                 }
                 below = storey;
             }
+            // A house of one storey has joists under its gable alone. A roof with its eaves to the
+            // street has none, and does not slope along it.
+            if front.kind == Kind::House && front.storeys.is_empty() {
+                let (_, eave) = building_verticals(house(&plan, &front));
+                let gables = front.tents.iter().filter(|tent| tent[6] > 0.0);
+                places.extend(gables.map(|tent| [tent[2], eave - 0.1, 0.02]));
+            }
             let colours = |front: &Front| {
                 let faces = places
                     .iter()
@@ -547,6 +619,11 @@ fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> [usi
     [behind, all]
 }
 
+/// Does the front of a house have storeys, and not only a gable?
+fn has_storeys(id: &str) -> bool {
+    of(id).iter().any(|front| !front.storeys.is_empty())
+}
+
 /// The wall and the timbers that the storeys of a front hide are not there, and all the others are.
 #[test]
 fn no_wall_is_drawn_behind_a_front() {
@@ -567,7 +644,9 @@ fn no_wall_is_drawn_behind_a_front() {
                 let plinth = Foot::new(house, lift, &ground).plinth();
                 let whole = drawn(house, plinth, &openings);
                 let left = drawn(house, plinth, &open(house, &openings));
-                assert!(whole[0] > 0, "{name}: {id} had no wall");
+                // The gable that a house of one storey carries out hides no wall.
+                let storeys = has_storeys(id);
+                assert_eq!(whole[0] > 0, storeys, "{name}: {id} had no wall");
                 assert_eq!(left[0], 0, "{name}: {id} has a wall behind its front");
                 for k in 0..2 {
                     before[k] += whole[k];
@@ -577,7 +656,8 @@ fn no_wall_is_drawn_behind_a_front() {
                 let holes = open(house, &openings);
                 let more = holes.iter().zip(&openings);
                 let more = more.map(|(open, row)| open.len() - row.len());
-                let wanted = (0..openings.len()).map(|k| usize::from(on_street(house, k)));
+                let wanted = 0..openings.len();
+                let wanted = wanted.map(|k| usize::from(storeys && on_street(house, k)));
                 assert!(more.eq(wanted), "{name}: {id}");
             }
             println!(
@@ -642,7 +722,8 @@ fn the_studs_under_a_front_stay() {
     let plan = plan::load();
     let doors = door_edges();
     let (mut found, mut gone) = (0, 0);
-    for house in plan.buildings.iter().filter(|house| fronted(&house.id)) {
+    let houses = plan.buildings.iter().filter(|house| has_storeys(&house.id));
+    for house in houses {
         let (base, eave) = building_verticals(house);
         let mut openings = plan_facade_openings(house, doors.get(&house.id).copied(), base, eave);
         wall_up(house, &mut openings, None);
@@ -955,7 +1036,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 5);
+    assert_eq!(under, 6);
 }
 
 #[test]
@@ -1126,6 +1207,10 @@ fn a_street_can_be_left_out() {
         "east_residential_1",
         "cinder_row",
         "needle",
+        "cut_to_shambles",
+        "crookneck",
+        "bellfounder_spur",
+        "maren_to_bell",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1162,6 +1247,51 @@ fn what_hangs_on_a_front_begins_outside_it() {
         }
     }
     assert!(found > 150, "{found} storeys");
+}
+
+/// A house with one storey has only its gable over the street. What is made fast above its wall
+/// begins outside that, and its wall is whole.
+#[test]
+fn a_low_house_carries_out_its_gable_alone() {
+    let plan = plan::load();
+    let low = plan.buildings.iter().filter(|house| fronted(&house.id));
+    let low: Vec<_> = low.filter(|house| !has_storeys(&house.id)).collect();
+    let names: BTreeSet<_> = low.iter().map(|house| house.id.as_str()).collect();
+    let wanted = [
+        "omb_f0003",
+        "omb_f0033",
+        "omb_f0034",
+        "omb_f0315",
+        "omb_f0322",
+        "omb_f0323",
+        "omb_f0329",
+        "omb_f0330",
+        "omb_f0335",
+    ];
+    assert_eq!(names, BTreeSet::from(wanted));
+    let mut gables = 0;
+    for house in low {
+        assert_eq!(house.levels, 1, "{}", house.id);
+        let (_, eave) = building_verticals(house);
+        let openings = vec![Vec::new(); house.polygon.len()];
+        assert!(open(house, &openings).iter().all(Vec::is_empty));
+        let mut fronts = of(&house.id).iter();
+        let front = fronts.find(|front| front.kind == Kind::House).unwrap();
+        assert!(!front.tents.is_empty(), "{}", house.id);
+        // One of them has its eaves to the street, and only a roof over its wall.
+        let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
+        for &[from, to, _, _, far, ..] in out {
+            gables += 1;
+            let at = |out: f32| front.place((from + to) * 0.5, out);
+            let out = far - BROW_M;
+            assert!((0.6..1.7).contains(&out), "{}: {out}", house.id);
+            assert_eq!(depth(&house.id, at(-0.8), [eave + 0.2, eave + 0.4]), out);
+            // Control: under the gable there is only the wall, and so there is on the other side.
+            assert_eq!(depth(&house.id, at(-0.8), [1.5, 2.8]), 0.0);
+            assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
+        }
+    }
+    assert_eq!(gables, 10);
 }
 
 const NETS: [(&str, &[u8]); 2] = [
@@ -1253,6 +1383,17 @@ fn what_stands_on_the_street_stops_a_body() {
     }
     println!("FRONTS corners that stand on the street: {found}");
     assert!(found > 5_000, "{found}");
+}
+
+/// What people have in the lane under the Cut is only there in the city that climbs. In the other one
+/// it would stand in the middle of the way.
+#[test]
+fn the_lane_has_its_things_where_there_is_a_lane() {
+    let street = STREETS
+        .iter()
+        .find(|street| street.file == "cut_to_shambles");
+    let count = cities().map(|(_, view)| solids(street.unwrap(), "thing", view.as_ref()).len());
+    assert_eq!(count, [0, 8]);
 }
 
 /// How broad the wall is that a front hangs on.

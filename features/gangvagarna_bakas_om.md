@@ -329,3 +329,28 @@ Omkring 50 provfiler läser näten. Platsernas ägare får de som faller, och in
 
 Skripten till jämförelserna ligger i `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/09-baka-om` och `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/14-natbak`:
 `baka.sh` är hela bakningen, `avtryck.py` räknar avtrycken, `gangar.py` och `ronder.py` säger vem som går genom hallarna och när.
+
+## Till den andra bakningen: gränden under The Cut (tally)
+
+Skrivet 2026-12-26. Byggs till 49 (`vertikalitet/M7A_the_cut.md`). **Bara den klättrande staden:** i den platta finns ingen gränd, så exporten av hinder
+och den platta stadens nät ändras inte. Allt står i `assets/places/cut_to_shambles.tsv` och ställs ut av `fronts::stand`.
+
+| Hinder | Var (X; Z) | Höjd |
+|---|---|---|
+| Bänk vid väggen till `omb_f0002` | −225,14 till −224,86; 150,90 till 152,18 | 0,5 m |
+| Två tunnor och en balja vid `omb_f0001` | −225,13 till −224,49; 170,71 till 172,62 | 0,8 m |
+| Två tunnor och en balja vid terrassmuren, mitt emot `omb_f0004` | −222,50 till −221,39; 128,96 till 130,29 | 0,8 m |
+| Vedtrave vid terrassmuren, mitt emot `omb_f0005` | −221,89 till −221,38; 115,50 till 116,98 | 0,9 m |
+
+**Inget av det står i en väg, på en ståplats eller för en dörr** (räknat på den klättrande stadens nät: minst 8 cm mer än regeln kräver till närmaste
+gånglinje, som går längs husen vid bänken). Den som lämnar vägen kan gå rakt igenom dem tills nätet vet om dem.
+
+**Vid bakningen:** `bake_terrace_navigation.py` läser den platta stadens hinder, och där finns de inte. `MOVED` räcker inte, för den flyttar bara det
+som redan står där. Lägg till dem i `footprints()`, före `return made`, annars förblir golvet under dem gångbart:
+
+```python
+for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines():
+    word, _, _, _, _, *ring = line.split("\t")
+    if word == "thing":
+        made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
+```
