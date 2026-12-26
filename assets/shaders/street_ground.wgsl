@@ -435,13 +435,15 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
         there = traffic_near((p - corner.xy) * corner.zw);
     }
     var from_slip = (there.a - 0.5) * 2.0 * SLIP;
-    if under > 0.0 && from_slip < 0.95 * SLIP {
-        // The mesh of a street lies over the ground beside it, and its edge would break the slabs
-        // that go on there. So the ground is drawn as if it lay as high.
-        let over = under * view.xz / max(view.y, 0.12) * flat_ * (1.0 - smoothstep(SLIP_OUT, 0.95 * SLIP, from_slip));
+    // The mesh of a street lies over the ground beside it, and its edge would break the slabs that go
+    // on there, and cut off the earth before a gate. So the ground is drawn as if it lay as high.
+    let as_high = max(1.0 - smoothstep(SLIP_OUT, 0.95 * SLIP, from_slip), smoothstep(0.0, 0.2, there.b));
+    if under > 0.0 && as_high > 0.0 {
+        let over = under * view.xz / max(view.y, 0.12) * flat_ * as_high;
         p += over;
         face += over;
-        from_slip = (traffic_near((p - corner.xy) * corner.zw).a - 0.5) * 2.0 * SLIP;
+        there = traffic_near((p - corner.xy) * corner.zw);
+        from_slip = (there.a - 0.5) * 2.0 * SLIP;
     }
     let slip = 1.0 - smoothstep(-0.2, 0.2, from_slip);
     let near = streets_at((p - corner.xy) * corner.zw);
@@ -633,14 +635,21 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     // Mud is the same earth, trodden wet and dark. On the Cut coal and dung have gone into it.
     let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.33, 0.345, 0.375), kind == CUT) * (1.0 - 0.10 * foul);
     if soiled > 0.02 {
-        let earth = stone_at(at, 2, dx, dy).rgb * soil;
-        let grain = relief_at(at, 2, dx, dy).rgb;
+        // Nobody has laid the earth. It goes on over the line between two pieces of the street, which
+        // lie this way and that.
+        let straight = transpose(way) * (size / select(SPAN, SLABS, kind == CUT));
+        let loose = straight * at;
+        let loose_dx = straight * dx;
+        let loose_dy = straight * dy;
+        let earth = stone_at(loose, 2, loose_dx, loose_dy).rgb * soil;
+        let relief_ = relief_at(loose, 2, loose_dx, loose_dy).rgb;
+        let grain = vec3(way * (relief_.rg - 0.5) + 0.5, relief_.b);
         out.colour = mix(out.colour, earth * trodden * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
         let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
-        let straw = relief_at(turned * at + 0.31, 2, turned * dx, turned * dy).a;
+        let straw = relief_at(turned * loose + 0.31, 2, turned * loose_dx, turned * loose_dy).a;
         let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot + 0.30 * foul) * straw
             * (1.0 - 0.5 * f32(kind == CUT)) * (1.0 - rut.deep);
         out.colour = mix(out.colour, mix(STRAW, BARK, slip) * soil, 0.75 * littered);
