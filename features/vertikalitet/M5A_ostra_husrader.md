@@ -53,6 +53,21 @@ för hörn likadan som i bygge 45. Inga nya materialsorter, inga nya hus och ing
 | `east_residential_1` | 51 523 | 3 479 | 1 436 → 1 144 |
 | The Cut | 105 540 | – | 1 652 → 1 362 |
 
+## Regel för gatorna som är kvar: huset ser ut som de som bor där
+
+Beslutad av orkestratorn 2026-12-26 (873). Gäller varje gata som får fronter efter det.
+
+1. **Slå upp vem som bor i varje hus innan tabellen skrivs.** `assets/world/homes.json` säger huset, `lore/characters` säger vem det är: yrke, släkt, vad
+   personen vill. `use` i `lore/places/ombreval_buildings.json` säger vad ett hus utan boende är till för.
+2. **Ett till tre hus på varje gata får en form som bara den personen behöver,** något man ser på håll. Tvätterskan har ett öppet galleri med lakan,
+   köpmannen ett lyfthus, mjölnaren ett loft med bom. En målad skylt räcker inte.
+3. **De andra husen får det vanliga verktyget,** men last, bod och saker vid väggen följer yrket. Rep hänger hos repslagaren, inte hos skomakaren.
+4. **Släkt och grannar får synas:** dottern bor bredvid sin far, och förrådet bredvid den som använder det.
+5. **Inget hus lovar ett yrke som ingen där har,** och inget motsäger lore.
+6. **Specen har tabellen Hus, Vem, Vad** för hela gatan. Leveransen säger vilka hus som har fått sin form av vem.
+
+Reglerna för mått, trianglar och kollision är desamma som förut.
+
 ## Tre gator till · 2026-12-26 · tally
 
 **Läge:** skrivna på `vertical/t10-ostrader-2`, ovanpå `vertical/t10-cut-norr`. **Inte byggda, inte sedda i spelet, farten inte mätt.** Orkestratorn gav
