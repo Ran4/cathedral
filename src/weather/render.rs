@@ -2147,6 +2147,11 @@ mod tests {
 
         let margin = crate::city::cut_margin();
         let [before, after] = [&level, &terraces].map(build_runoff_anchors);
+        // The roof of the merchant's hoist sheds water in the city that climbs alone.
+        let (after, own): (Vec<_>, Vec<_>) = after
+            .into_iter()
+            .partition(|new| before.iter().any(|old| old.top.xz() == new.top.xz()));
+        assert_eq!(own.len(), 1);
         assert_eq!(before.len(), after.len());
         for (old, new) in before.iter().zip(&after) {
             assert_eq!(old.top.xz(), new.top.xz());

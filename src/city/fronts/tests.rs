@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 10] = [
+const RULES: [Rules; 12] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -212,6 +212,40 @@ const RULES: [Rules; 10] = [
         near: 14,
         tiles: 2_000,
         least: 30_000,
+        most: [60_000, 5_000],
+    },
+    // Seven houses, and four of them stand below the wall of the terrace in the city that climbs.
+    Rules {
+        file: "river_west_lane",
+        walls: 6.0,
+        carts: 1.6,
+        banks: 2.6,
+        loads: 3.2,
+        houses: [3, 4],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 45,
+        joists: 12,
+        near: 4,
+        tiles: 1_400,
+        least: 12_000,
+        most: [60_000, 5_000],
+    },
+    // Five houses from the postern to the turn. The Moorings stand along the rest of it.
+    Rules {
+        file: "reed_route",
+        walls: 3.45,
+        carts: 1.2,
+        banks: 2.1,
+        loads: 1.3,
+        houses: [3, 2],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 20,
+        joists: 7,
+        near: 2,
+        tiles: 1_000,
+        least: 11_000,
         most: [60_000, 5_000],
     },
 ];
@@ -991,9 +1025,14 @@ fn nobody_sees_a_room_from_under_it() {
     }
 }
 
-/// Every window of a front has its glass where the frame is, and its room ends before the house.
+/// Every window of a front has its glass where the frame is, and its room ends before the house. The
+/// wall behind an open gallery stands where that of the house was. There the rooms go in through
+/// the hole that the storey fills (`fronts::open`).
 #[test]
 fn the_glass_is_in_the_frames() {
+    /// The frame of a house of timber stands so far out of its wall.
+    const FRAME_M: f32 = 0.13;
+    let mut galleries = BTreeSet::new();
     let fronts = KNOWN.houses.values().flatten();
     for front in fronts.filter(|front| !front.panes.is_empty()) {
         let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
@@ -1009,12 +1048,26 @@ fn the_glass_is_in_the_frames() {
             assert!((middle.y - foot - height * 0.5).abs() < 0.001);
             assert!(Vec3::from(windows.normals[4 * k]).xz().dot(front.out) > 0.99);
         }
-        for &[x, _, z] in &rooms.positions {
-            let [_, out] = front.along_and_out(vec2(x, z));
-            // The frame of a house of timber stands 0.13 m out of its wall.
-            assert!(out > 0.13, "{} has a room in its wall", front.house);
+        for (pane, room) in panes.iter().zip(rooms.positions.chunks_exact(20)) {
+            let gallery = pane[4] < FRAME_M;
+            if gallery {
+                galleries.insert(front.house);
+            }
+            for &[x, y, z] in room {
+                let [along, out] = front.along_and_out(vec2(x, z));
+                let within = |&[from, to, foot, head, _]: &[f32; 5]| {
+                    (from + 0.1..to - 0.1).contains(&along) && (foot..head).contains(&y)
+                };
+                let clear = if gallery {
+                    front.storeys.iter().any(within)
+                } else {
+                    out > FRAME_M
+                };
+                assert!(clear, "{} has a room in its wall", front.house);
+            }
         }
     }
+    assert_eq!(galleries, BTreeSet::from(["omb_f0362"]));
 }
 
 /// The boards of the shops hang under the storeys, and only the one that is left out would hang
@@ -1212,6 +1265,8 @@ fn a_street_can_be_left_out() {
         "crookneck",
         "bellfounder_spur",
         "maren_to_bell",
+        "river_west_lane",
+        "reed_route",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1262,12 +1317,16 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0003",
         "omb_f0033",
         "omb_f0034",
+        "omb_f0128",
+        "omb_f0167",
         "omb_f0315",
         "omb_f0322",
         "omb_f0323",
         "omb_f0329",
         "omb_f0330",
         "omb_f0335",
+        "omb_f0356",
+        "omb_f0363",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -1292,7 +1351,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 10);
+    assert_eq!(gables, 15);
 }
 
 const NETS: [(&str, &[u8]); 2] = [
@@ -1403,6 +1462,54 @@ fn the_lane_has_its_things_where_there_is_a_lane() {
     assert_eq!(count("later"), [0, 8]);
     // The net does not know of them, so `build_city` must not.
     assert_eq!(count("thing"), [0, 0]);
+}
+
+/// The merchant's hoist goes out over the stair only where there is one, and a wall that carries it.
+/// Its posts go down into that wall, its cask hangs high over the street below, and it is dry
+/// under its roof.
+#[test]
+fn the_hoist_stands_on_the_wall_of_the_terrace() {
+    let mut streets = STREETS.iter();
+    let street = streets.find(|street| street.file == "river_west_lane");
+    let street = street.unwrap();
+    let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
+    let hoists = fronts
+        .iter()
+        .filter(|front| front.kind == Kind::Stand && !front.tents.is_empty());
+    let hoists: Vec<_> = hoists.collect();
+    let [hoist] = hoists[..] else {
+        panic!("{} hoists", hoists.len());
+    };
+    assert_eq!((hoist.house, hoist.cities), ("omb_f0361", TERRACES));
+    let view = View::terraces();
+    let ground = |at: Vec2| view.ground(at) - view.town_lift(hoist.house);
+    let mut posts = solids(street, "thing", Some(&view));
+    posts.retain(|(house, ..)| *house == hoist.house);
+    assert_eq!(posts.len(), 3);
+    let mut farthest = 0.0_f32;
+    for (_, ring, [low, high]) in &posts {
+        let corners = ring.iter().map(|&corner| Vec2::from_array(corner));
+        let crown = corners.clone().map(ground).fold(f32::MIN, f32::max);
+        assert!(
+            *low < crown + 0.05 && *high > crown + CLEAR_M,
+            "{low} {crown}"
+        );
+        let out = corners.map(|corner| hoist.along_and_out(corner)[1]);
+        farthest = out.fold(farthest, f32::max);
+    }
+    let beyond = corners(middle, hoist)
+        .filter(|at| hoist.along_and_out(at.xz())[1] > farthest + 0.2)
+        .map(|at| at.y - ground(at.xz()));
+    let free = beyond.fold(f32::MAX, f32::min);
+    println!("FRONTS the cask hangs {free} over the street");
+    assert!(free > LOAD_M && free < 9.0, "{free}");
+    let [level, terraces] = [false, true].map(Roofs::new);
+    for &[from, to, _, near, far, ..] in &hoist.tents {
+        let at = hoist.place((from + to) * 0.5, (near.max(2.5) + far) * 0.5);
+        assert!(terraces.over(at.x, at.y).is_some(), "{at}");
+        // Control: in the level city it rains on the street there.
+        assert!(level.over(at.x, at.y).is_none(), "{at}");
+    }
 }
 
 /// How broad the wall is that a front hangs on.

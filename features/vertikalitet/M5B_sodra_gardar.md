@@ -1,47 +1,130 @@
-Status: Köad 2026-12-19 · ⟨par 32⟩ · kartlägg först. Välj form efter M1A:s kartresultat, gemensamt omprov och avstämning med M2.
+Status: 2026-12-26 · **Gränden på muren är skriven och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (873). Gren: `vertical/t10-sodra-gardar`, ovanpå bygge 49 (`05d41e3`), till bygge 50. **Maren's Slip** (`reed_route`) är skriven på samma gren.
+Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
-# M5B · Södra bakgator och gårdar för arbete
+## Regel för gatorna som är kvar: huset ser ut som de som bor där
 
-**Område.** `river_west_lane` och `river_ward_cross` på sidan
-X < −270. Avsluta före Cut, Gaunt, Shambles och Tanner. Lämna
-`named_bonded_warehouse`, kajen, fonden över Cut och H08 åt senare
-granskning. Behåll kupolglimten och förbindelsen med arbetsgatorna.
-Läs M5B och gemensam metod i `/home/ran/src/rust/cathedralbevy/features/vertikalitet/KVARTER.md`.
-Ta stöd i de skilda arbetsdjupen vid Tanner's Slip, sidoljuset under
-Skinners' Court och lastgårdarna vid Cut, se
-`/home/ran/src/rust/cathedralbevy/features/vertikalitet/PLATSER.md`. Undvik att lägga samma tak
-eller tvärgång som på östra gatorna över den här stadsdelen.
+Beslutad av orkestratorn 2026-12-26 (873). Gäller varje gata som får fronter efter det.
 
-**Första leverans.** Lämna två måttsatta följder av rum, minst tre
-sektioner per följd. Redovisa hus, kant, s, XZ, fri höjd och bredd,
-ljus, infästningar och vardagliga vägar. Stäm av mot M2:s karta över
-verkliga husval före beslut om form och ingrepp.
+1. **Slå upp vem som bor i varje hus innan tabellen skrivs.** `assets/world/homes.json` säger huset, `lore/characters` säger vem det är: yrke, släkt, vad
+   personen vill. `use` i `lore/places/ombreval_buildings.json` säger vad ett hus utan boende är till för.
+2. **Ett till tre hus på varje gata får en form som bara den personen behöver,** något man ser på håll. Tvätterskan har ett öppet galleri med lakan,
+   köpmannen ett lyfthus, mjölnaren ett loft med bom. En målad skylt räcker inte.
+3. **De andra husen får det vanliga verktyget,** men last, bod och saker vid väggen följer yrket. Rep hänger hos repslagaren, inte hos skomakaren.
+4. **Släkt och grannar får synas:** dottern bor bredvid sin far, och förrådet bredvid den som använder det.
+5. **Inget hus lovar ett yrke som ingen där har,** och inget motsäger lore.
+6. **Specen har tabellen Hus, Vem, Vad** för hela gatan. Leveransen säger vilka hus som har fått sin form av vem.
 
-* Gå X04 från (−315,093 / 53,904) 33,05 m mot (−286,945 / 36,577).
-  Mellan de första träffarna är det 88,56 m. Åt ena sidan vid X04_1
-  saknas närliggande hus helt. Vid X04_2 är det 33,21 m mellan
-  `omb_i0261` och `omb_f0363`. Pröva ett lägre, omgärdat arbetsrum med
-  en verklig sned anslutning och övergång från jord till sliten sten.
-  Var finns skyddet, när ser man ut och när får man plats att vända?
-* H04 vid (−300 / 80) ser längs den långa husraden. X05 går från
-  (−300,131 / 87,001) längs `omb_f0361`, `omb_f0362` och `omb_f0363`.
-  Till höger ligger väggen kvar på 3,95 m medan vänster sida
-  växlar mellan hus och öppet fält. Låt korsningen ge utblick och
-  utrymme för lass. Bedöm hur den andra gatan syns över, genom och
-  förbi gårdens kant. Behåll sneda vägar, kundsidor och befintligt arbete.
+Reglerna för mått, trianglar och kollision är desamma som förut.
 
-**Bygg och följ upp.** Samma ägare från kartläggning till verifierat
-resultat har denna spec, `/home/ran/src/rust/cathedralbevy/src/city/river_courts.rs` och
-`/home/ran/src/rust/cathedralbevy/src/city/river_courts/` med egna prov. M2 för in gemensamma anrop.
-Avtala väggsnitt, kontakt med verkligt väggliv, regn och eventuell ny
-mark före kod. Ingen ändring i `house_forms`, planfiler eller andra
-platsmoduler. Prova X04 och H04, möte när någon står i dörren,
-fri lastprofil, stig från baksidan, takavvattning och sikt från marken.
-Mät stöd, fri undersida, väta, skymning, skuggor, gångvolym, sparläge,
-batcher och bildkostnad. Låt en annan granskare gå X05 i motsatt
-riktning och välja ett nytt tvärsteg ut på hjulspåret. Rätta efter blind
-jämförelse. Ingen ändring på andra sidan Cut.
+# M5B · Gränden på muren
 
-Bilder och gångmått finns i `/tmp/cathedral-vertical-20261219-smRFIY/dev/cathedral-vyer-street01-ZvBuyZHd`
-och `/tmp/cathedral-vertical-20261219-smRFIY/dev/sektioner-x.tsv`. En stråle i plan visar inte fri väg.
-Endast M2 kör verifiering, spel och eventuell senare bakning.
+**En gränd av de södra bakgatorna, inte alla:** `river_west_lane` från korsningen vid (−300; 98) till korsningen vid (−300; 45), med de tre husen
+`omb_f0361`, `omb_f0362` och `omb_f0363` på ena sidan och fyra hus nedanför på den andra.
+
+I den klättrande staden går gränden uppför en trappa på 32 steg och sedan längs krönet av en mur, sex meter över gatan nedanför. Där uppe står i dag tre
+släta hus. Trappan och murarna är byggda och bra, det är husen som saknas.
+
+## Varför just den
+
+Räknat på alla vägar som 519 personer går en vanlig dag, på de nya näten till 48. De mest gångna 50 metrarna av varje gata söder om The Cut:
+
+| Gata | Klättrande: passager, personer | Platt: passager, personer | |
+|---|---|---|---|
+| **Gränden, `river_west_lane`** | **25, 9** | **184, 65** | |
+| `south_inner_wall` vid samma korsning | 21, 9 | 205, 65 | går förbi nedanför gränden |
+| Gården bakom de tre husen | 32, 11 | 6, 5 | steg två |
+| `river_ward_cross` | 12, 4 | 279, 81 | har bara tre låga magasin och ett handelshus intill |
+| `river_cartway` | 29, 9 | 151, 40 | vägen från River Gate, utanför den här specen |
+| `reed_route` | 71, 24 | 41, 24 | mest gången i den klättrande, men hör till Reed och The Hungry Ox. **Mitt förslag till nästa efter den här** |
+
+**De södra bakgatorna är lite gångna i den klättrande staden,** jämfört med 52 passager på Harne Road. Det som talar för gränden är att den syns: från nedre
+gatan, från båda trapporna och från korsningen, i båda städerna.
+
+## Vad som byggs
+
+Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätterskan är mjölnarens dotter**, och deras hus står bredvid varandra.
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0361`, tre våningar | Ansel of Salorge, köpman | **Ett lyfthus.** En gång av ek går ut från våning ett, över trappan, till ett brädhus på två stolpar som står på murkrönet. Därifrån hänger ett fat över nedre gatan. Bara i den klättrande staden |
+| `omb_f0362`, tre våningar | Ede Hobbe, tvätterska | **Ett öppet torkgalleri** under gaveln, med lakan mellan stolparna och över räcket. Vid väggen bänk, baljor och ved |
+| `omb_f0363`, en våning | Bertran Hobbe, mjölnare | **Ett mjölloft:** gaveln bärs ut, klädd i bräder, med lucka, bom och bal. Tunnor vid väggen |
+| `omb_f0355`, `omb_f0356`, `omb_i0162`, `omb_i0198` | repslagare, magasin, saltarbetare, verkstad | Fronter som på de andra gatorna, för den som ser ner från muren eller kommer nedre gatan |
+
+* **Fronterna** är tallys verktyg (`scripts/tally`, M5A) med en ny rad i `streets.py`. Lyfthuset och galleriet är nya och ligger i `scripts/tally/lane.py`.
+* **I den platta staden** finns ingen mur att stå på. Där får köpmannens hus ett vanligt utskjut, och resten är lika.
+* **Inga nya materialsorter, inga högre hus, inga nya personer.** Egen spak: `CATHEDRAL_NO_FRONTS=river_west_lane`.
+
+| | Platt | Klättrande | En östergata (46) |
+|---|---|---|---|
+| Trianglar nära | 16 176 | 18 804 | 51 523–59 094 |
+| Trianglar på håll, från 90 m | 654 | 1 100 | 3 479–4 165 |
+| Mätt kostnad | inte mätt | inte mätt | 0,16–0,19 ms |
+
+## Vad som är fryst efter nätbaket
+
+* **Fryst:** nätens noder, dörrar, hem och invånarplatser, murarna och trapporna (`terrain/walls.tsv`, `stairs.tsv`), husens plan och de 2 595 hindren.
+* **Gränden behöver inget av det.** Allt nytt som inte står vid väggen hänger minst 2,6 m över marken. Lyfthusets stolpar står på murkrönet, där ingen kan gå.
+* **Ett undantag:** bänken, baljorna, veden och tunnorna vid väggen, högst 0,85 m ut, är nya hinder. De har kollision och står inte i någon väg eller på någon
+  invånarplats (räknat på båda städernas nät, 47 och 48). De går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
+* **Fritt över trappan** under lyfthuset: omkring 5,5 m, och 3,7 m intill stolparna där strävorna går ner.
+
+## Så är det byggt
+
+* **En rad i `STREETS`** i `src/city/fronts.rs` och en i `RULES` i dess prov. Allt annat är samma kod som de andra gatorna.
+* **Lyfthuset** är ett eget stycke som bara finns i den klättrande staden. Tre kroppar i `assets/places/river_west_lane.tsv` stoppar den som kommer åt
+  stolparna, och under taket är det torrt. Provet `the_hoist_stands_on_the_wall_of_the_terrace` vaktar att det står på muren och att fatet hänger högt.
+* **Galleriets två fönster** sitter i husets egen vägg, bakom lakanen. Rummen bakom dem går in genom hålet som våningen fyller, så provet
+  `the_glass_is_in_the_frames` har en egen regel för dem. För alla andra fönster är kravet detsamma som förut.
+
+## Kvar
+
+1. Bygge, prov och bilder i spelet.
+2. Mätning med och utan `CATHEDRAL_NO_FRONTS=river_west_lane` i samma jobb. Gränsen är 0,2 ms.
+3. Steg två, egen omgång: gården mellan de tre husen och tullmagasinet, dit alla tre dörrarna vetter.
+
+# Maren's Slip
+
+`reed_route` i planen: den branta vägen från Reed Postern upp till Maren's Green. Hamnens bärare går här med fisk och korgar, och de döda bärs hem den vägen.
+Orkestratorn gav den utan förhandsbild (873). **Skriven på `vertical/t10-sodra-gardar`, inte byggd.**
+
+**Bara backen är med,** från (−306; −361) till (−281; −330). De övre 60 metrarna går mellan Alder Moorings och Eel Bridge, som redan är byggda (M6B). Reed Postern
+hör till muren.
+
+| Sträcka | Klättrande: passager, personer | Platt: passager, personer |
+|---|---|---|
+| Backen, nedre delen | 6–12, 2–4 | 23–36, 6–8 |
+| Backen, vid svängen | 16–31, 5–10 | 25–37, 8–9 |
+| Vid Alder Moorings (redan byggt) | 59–73, 23–24 | 38–129, 20–24 |
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0128`, en våning | Averil Skell, 52, röker ål och lånar ut pengar | **Ett rökloft:** sotiga bräder, en öppen lucka med ålar på stänger och spjälor överst där röken går ut. Tre ställ med ål på väggen |
+| `omb_f0369`, två våningar | Gile Tarn, 63, garvare med trasig höft | **Ett torkloft:** höga bräder på tappar från stolpe till stolpe, några rader öppna, och hudar på tork bakom. Två hudar är uppspända i ramar på väggen. Nedanför en bänk, där Old Nan sitter med honom på kvällen, och ett barkfat |
+| `omb_f0167`, en våning | Warin Underbridge, 27, kör åt andra och vill ha en egen kärra | **Kärran som inte är färdig:** ett hjul i lyftbommen, ett mot väggen, och flaket på ända bredvid |
+| `omb_f0129`, tre våningar | Ingen. Handel | **Båtsmännens stänger** i repöglor under första våningen, med järn på fötterna, en bod och rep i bommen |
+| `omb_f0130`, två våningar | Ingen. Handel | En vanlig front med bod och en korg i bommen |
+
+* **De tre båtshakarna över dörren** hos Gile och de tomma krokarna hos Averil sitter på andra väggar och är orörda.
+* **Gränden är smal,** 6,9 m mellan `omb_f0128` och `omb_f0130`. Fronterna går högst 1,25 m ut, så minst 3,9 m himmel blir kvar.
+* **Averil har inget på marken.** Där är det fritt bara 20–25 cm ut från väggen, för alla går tätt förbi. Ålarna hänger platt på den.
+* **Fyra nya hinder,** hos Gile och Warin. De står inte i någon väg eller på någon invånarplats (räknat på näten till 47 och 48, båda städerna) och går med i den
+  andra bakningen.
+* **Formerna** ligger i `scripts/tally/slip.py`. Inga nya materialsorter. Egen spak: `CATHEDRAL_NO_FRONTS=reed_route`.
+
+| | Platt | Klättrande |
+|---|---|---|
+| Trianglar nära | 13 944 | 13 944 |
+| Trianglar på håll, från 90 m | 466 | 466 |
+| Mätt kostnad | inte mätt | inte mätt |
+
+# Ur utkastet från 2026-12-19
+
+| Då | Nu |
+|---|---|
+| En låg, omgärdad arbetsgård i kilen mellan de tre gatorna | **Överspelat.** I den klättrande staden går två murar genom kilen, med 3 till 6 m fall |
+| En fri korsning där ett lass kan svänga | **Överspelat** i den klättrande staden: tre av fyra vägar från korsningen är trappor |
+| Den smala springan mellan `f0362` och `f0363` är en enkelpassage utan graf | **Ändrat.** I den klättrande staden går 26 passager om dagen där. Inget får sticka ut i den |
+| Behåll kupolglimten från `river_ward_cross` | **Gäller.** Inget hus blir högre |
+| Lämna tullmagasinet, kajen, Gaunt och Tanner | **Gäller** |
+| Skydda vägen för Petronel Kerns grisar till Bertran och Renn Crake | **Gäller.** Deras väg är inte omräknad på de nya näten |

@@ -13,6 +13,7 @@ from math import cos, pi, sin, tan
 import numpy as np
 
 import far
+import slip
 import yard
 from kit import UP, Arch, Side, unit, vec
 from square import OLD, chain
@@ -635,8 +636,8 @@ def stand(k, f, what, r):
     put_out(k, f, what, r)
     p = np.array([p for name, b in k.batches.items() for p in b.p[first[name]:]]) - f.o
     x, y, z = p @ f.x, p[:, 1], p @ f.z
-    if what == "rack":
-        # It lies as flat on the wall as the timbers do.
+    if what in ("rack", "eels", "hide"):
+        # They lie as flat on the wall as the timbers do.
         return
     ring = [f.at(a, 0, b) for a, b in ((x.min(), z.min()), (x.max(), z.min()), (x.max(), z.max()), (x.min(), z.max()))]
     k.told.append(("thing", f.o[1] - 0.3, f.o[1] + y.max(), *(e for q in ring for e in (q[0], q[2]))))
@@ -680,5 +681,13 @@ def put_out(k, f, what, r):
         panels(k, f, r, ((0.56, 1.25),), (warm,))
     elif what == "bench":
         yard.bench(k, f, r)
+    elif what == "eels":
+        slip.rack(k, f, r)
+    elif what == "hide":
+        slip.stretched(k, f, r)
+    elif what == "cart bed":
+        slip.cart_bed(k, f, r)
+    elif what == "wheel":
+        slip.cartwheel(k, f, r)
     else:
         raise KeyError(what)

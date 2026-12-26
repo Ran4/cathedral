@@ -737,7 +737,7 @@ mod tests {
         let terraces = PrecipitationOcclusionMap::of(City::Terraces, ground.clone());
         let (mut roofs, mut sunk, mut open, mut flags) = (0, 0, 0, 0);
         let mut lowest = f32::INFINITY;
-        let mut apart = Vec::new();
+        let (mut apart, mut hoist) = (Vec::new(), 0);
         for row in (0..level.height).step_by(3) {
             for col in (0..level.width).step_by(3) {
                 let x = MIN_X + (col as f32 + 0.3) * CELL_M;
@@ -757,6 +757,13 @@ mod tests {
                 if here != there {
                     assert_ne!(high.material, low.material, "{x}, {z}");
                     apart.push((x, z));
+                    continue;
+                }
+                // The merchant's hoist over a stair in the south is in the city that climbs alone.
+                let [here, there] = [&level, &terraces].map(|map| map.fronts.over(x, z).is_some());
+                if here != there {
+                    assert!(there && low.material == CoverMaterial::Open, "{x}, {z}");
+                    hoist += 1;
                     continue;
                 }
                 assert_eq!(high.material, low.material, "{x}, {z}");
@@ -784,6 +791,7 @@ mod tests {
         let by_the_wall =
             |(x, z): &(f32, f32)| (-314.0..-300.0).contains(x) && (-242.0..-202.0).contains(z);
         assert!((1..=4).contains(&apart.len()) && apart.iter().all(by_the_wall));
+        assert_eq!(hoist, 1);
         assert!(flags > 20, "only {flags} places on the margin of the Cut");
         // The roofs of the level city are below half of these streets.
         assert!(open > 10_000 && roofs > 4_000 && sunk * 5 > roofs * 2);
