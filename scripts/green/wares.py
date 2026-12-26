@@ -24,6 +24,19 @@ def colour(albedo):
     return np.minimum(np.asarray(albedo, float) / far.DARK, far.BRIGHT)
 
 
+def mound(k, f, wide, high, tone, r, n=10, rings=3):
+    """Nets thrown in a heap, in dull folds."""
+    k.dark.shift, k.dark.brush = np.zeros(2), vec(1, 1, 1)
+    point = lambda t, a, more: f.at(wide[0] * (1 - t) * more * cos(a), high * (1 - (1 - t) ** 2) * (0.85 + 0.15 * more), wide[1] * (1 - t) * more * sin(a))
+    grid = [[point(i / rings, 2 * pi * j / n, r.uniform(0.86, 1.12)) for j in range(n)] for i in range(rings)]
+    top = f.at(0, high, 0)
+    for i in range(rings):
+        for j in range(n):
+            q = [grid[i][j], grid[i][(j + 1) % n]] + ([grid[i + 1][(j + 1) % n], grid[i + 1][j]] if i + 1 < rings else [top])
+            out = np.cross(q[1] - q[0], q[2] - q[0])
+            k.dark.face(q, out if out[1] > 0 else -out, [(0, 0)] * len(q), tones=[colour(np.asarray(tone) * r.uniform(0.7, 1.25))] * len(q))
+
+
 def split(k, f, long, wide, tone, m=None, paint=None, look=None, eel=False):
     """A fish split down its belly and spread flat, or an eel, hung by the tail from the top of its frame.
     It has a crease down its middle. `paint` gives the colour of a corner where no light of the game comes, and
@@ -226,7 +239,7 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
             k.dark.brush = colour(vec(0.12, 0.078, 0.042) * r.uniform(0.7, 1.3))
             k.lathe(k.dark, g, [(s, 0.0), (s * 0.9, s * 0.9), (0.0, s * 1.2)], 6)
     elif full == "net":
-        k.heap(k.dark, f.on(0, high * 0.78, 0), (wide * 0.95, wide * 0.95), 0.15, colour((0.036, 0.029, 0.020)), n=9, rings=3, rough=0.35, seed=int(r.integers(99)))
+        mound(k, f.on(0, high * 0.80, 0), (wide * 0.95, wide * 0.95), 0.15, (0.036, 0.029, 0.020), r, 9)
 
 
 def crate(k, f, size, r, full="fish"):
@@ -430,7 +443,7 @@ def coil(k, f, r, big=0.34, turns=4):
 
 def nets(k, f, r, size=(0.85, 0.62), high=0.27):
     """Nets thrown in a heap to be mended, with the corks of their lines on top."""
-    k.heap(k.dark, f, size, high, colour((0.038, 0.030, 0.020)), n=12, rings=4, rough=0.4, seed=int(r.integers(99)))
+    mound(k, f, size, high, (0.038, 0.030, 0.020), r, 12)
     k.dark.brush = colour((0.20, 0.135, 0.075))
     for i in range(9):
         a = 0.7 * i + r.uniform(-0.2, 0.2)

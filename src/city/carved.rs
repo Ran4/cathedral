@@ -110,15 +110,26 @@ pub(super) const CARVED: &[Carved] = &[
     hall!(5),
 ];
 
-/// A tower that the bake had in one of these houses as well, with the box that comes after it
-/// in the export: the old one of Saint Maren's, and then the first of the parish towers.
-const GONE: &[(&str, [[f32; 4]; 2])] = &[(
-    super::maren::CHURCH,
-    [
-        [-162.75, -289.85, -154.25, -281.35],
-        [70.25, 297.75, 76.75, 304.25],
-    ],
-)];
+/// What the bake had in the plan of one of these houses as well, with the box that comes after it
+/// in the export: the old tower of Saint Maren's, and then the first of the parish towers. And a pier
+/// of the Eel Bridge, which the city still has, within the warehouse of the Moorings, and then the
+/// other.
+const GONE: &[(&str, [[f32; 4]; 2])] = &[
+    (
+        super::maren::CHURCH,
+        [
+            [-162.75, -289.85, -154.25, -281.35],
+            [70.25, 297.75, 76.75, 304.25],
+        ],
+    ),
+    (
+        super::green::WAREHOUSE,
+        [
+            [-249.125, -273.1, -247.875, -271.85],
+            [-249.125, -243.35, -247.875, -242.1],
+        ],
+    ),
+];
 
 /// The solids that a standing body meets, as the export writes them.
 pub(super) type Footprints = Vec<Vec<[f32; 2]>>;

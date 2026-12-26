@@ -46,19 +46,23 @@ const LEAVES_M: f32 = 5.0;
 /// The loft over the gate: how far it goes to the sides, and between what heights.
 const LOFT_M: f32 = 4.1;
 const LOFT_Y: [f32; 2] = [4.2, 12.2];
+/// How far in the room behind the gate goes, with a wall, and how high it is, with a sill.
+const ROOM_M: [f32; 2] = [8.9, 5.8];
 /// What has been put out is gone where the haze has it.
 const FAR_M: std::ops::Range<f32> = 125.0..145.0;
 /// The roofs, from corner to corner from [`PLACE`], and how high the rain ends on them over the
 /// square.
-const ROOFS: [([f32; 4], f32, CoverMaterial); 7] = [
-    // The lofts with what they lean out, the sheds, and the boards before the counter.
-    ([-25.2, 12.3, -6.6, 24.3], 10.5, CoverMaterial::Tile),
+const ROOFS: [([f32; 4], f32, CoverMaterial); 8] = [
+    // The lofts with what they lean out, of which the third is the shortest, the sheds, and the
+    // boards before the counter.
+    ([-25.2, 12.3, -18.8, 21.0], 10.5, CoverMaterial::Tile),
+    ([-18.8, 12.3, -6.6, 24.3], 10.5, CoverMaterial::Tile),
     ([-19.8, 24.3, -7.4, 34.4], 6.0, CoverMaterial::Tile),
-    ([-13.7, 10.1, -7.9, 12.3], 3.4, CoverMaterial::Timber),
+    ([-13.7, 11.9, -7.9, 12.3], 3.4, CoverMaterial::Timber),
     // The loft over the gate, where it stands out before the wall.
     ([-23.9, -11.0, -21.9, -2.6], 8.4, CoverMaterial::Tile),
     // The boards on posts, and the two racks that have a roof.
-    ([-10.4, 0.8, -6.0, 5.2], 2.8, CoverMaterial::Timber),
+    ([-11.0, 0.2, -5.9, 4.6], 2.8, CoverMaterial::Timber),
     ([-6.7, 16.7, -4.4, 22.1], 2.9, CoverMaterial::Timber),
     ([7.0, 27.3, 9.4, 31.9], 2.7, CoverMaterial::Timber),
 ];
@@ -130,6 +134,13 @@ pub(super) fn wall_up(
     }
     let up = rise(trial);
     let [.., head] = hole();
+    // Behind every window there is a dark box as deep as a room. From the next wall some of them
+    // would stand out in the room of the gate.
+    openings[EDGE + 1].retain(|opening| {
+        let near = opening.along - opening.width * 0.5 < ROOM_M[0];
+        let low = opening.min_y() < ROOM_M[1] + up;
+        !(near && low) || !matches!(opening.kind, OpeningKind::Window { .. })
+    });
     openings[EDGE].retain(|opening| {
         let off = (opening.along - middle()).abs() - opening.width * 0.5;
         let by_the_leaves = off < LEAVES_M && opening.min_y() < head + up;
@@ -162,12 +173,19 @@ pub(super) fn cut(
     Some(cut)
 }
 
-/// The gate is higher than the lowest beam of the wall, which ends at its posts.
+/// The gate is higher than the lowest beam of the wall. That ends at the leaves, which lie flat on
+/// the wall where its timbers would be.
 pub(super) fn gate(building: &Building, trial: Option<&View>) -> Option<Gate> {
     let [from, to, _, high] = hole();
-    let posts = 0.1;
+    let leaves = 2.5;
     (building.id == WAREHOUSE)
-        .then(|| Gate::square(EDGE, [from - posts, to + posts], high + rise(trial)))
+        .then(|| Gate::square(EDGE, [from - leaves, to + leaves], high + rise(trial)))
+}
+
+/// The part of the wall of the gate, in metres along it, that keeps the arcade of a square: as far
+/// as the leaves.
+pub(super) fn arcade(building: &Building, edge: usize) -> Option<Vec<[f32; 2]>> {
+    (building.id == WAREHOUSE && edge == EDGE).then(|| vec![[0.0, middle() - LEAVES_M - 0.3]])
 }
 
 /// The solids of the warehouse with the room in it, in place of the plain one. Says whether this
@@ -185,6 +203,11 @@ pub(super) fn add_solids(
     for line in told("shell") {
         let (ring, [low, high]) = fronts::prism(&line);
         world.add_convex_prism(&ring, (low + up).max(bottom), high + up);
+    }
+    if trial.is_some() {
+        // The streets of the city that climbs end at the walls of its houses, so the room has a
+        // floor of its own.
+        add_footprint_colliders(world, &building.polygon, bottom, up);
     }
     let ceiling = told("ceiling").next().expect("the room has a ceiling")[0];
     add_footprint_colliders(world, &building.polygon, ceiling + up, top);

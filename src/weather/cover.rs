@@ -215,6 +215,7 @@ impl PrecipitationOcclusionMap {
                         | "named_gaunt_house"
                         | "named_copp_shop"
                         | "named_hungry_ox"
+                        | "named_moorings_3"
                 );
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }

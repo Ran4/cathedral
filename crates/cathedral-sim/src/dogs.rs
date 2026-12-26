@@ -600,13 +600,84 @@ fn yaw_delta(target: f64, current: f64) -> f64 {
 /// No drift in the terraced city is longer than so many leashes.
 const LONGEST_DRIFT: f64 = 2.5;
 
+/// Where the houses and the goods of Maren's Green stand, as boxes `[x0, z0, x1, z1]`. The street
+/// net was baked before them and knows none of it, so Pip has to. `src/city/green/tests.rs` holds
+/// this list to what stands there. It goes when the net is baked anew.
+const GREEN: [[f64; 4]; 25] = [
+    [-239.5, -243.8, -231.6, -241.0],
+    [-238.3, -241.3, -232.5, -234.3],
+    [-237.2, -270.6, -235.9, -267.2],
+    [-233.7, -242.3, -221.7, -220.7],
+    [-232.3, -249.0, -227.7, -245.8],
+    [-228.5, -243.5, -226.9, -242.1],
+    [-228.2, -246.5, -223.0, -242.9],
+    [-226.9, -269.8, -225.3, -266.4],
+    [-225.9, -255.3, -223.0, -249.1],
+    [-224.4, -264.0, -222.1, -259.9],
+    [-224.2, -250.1, -220.5, -246.0],
+    [-223.2, -243.0, -222.0, -241.8],
+    [-222.2, -246.9, -220.2, -240.1],
+    [-221.3, -251.2, -218.8, -248.2],
+    [-220.7, -254.7, -219.9, -254.0],
+    [-220.6, -238.3, -218.5, -232.9],
+    [-220.5, -248.5, -218.6, -242.6],
+    [-213.4, -263.0, -212.2, -261.8],
+    [-208.1, -251.7, -206.2, -246.9],
+    [-207.3, -256.4, -205.8, -252.4],
+    [-207.0, -260.1, -202.0, -256.7],
+    [-206.8, -262.0, -205.0, -259.5],
+    [-205.7, -243.7, -203.5, -239.6],
+    [-203.0, -241.0, -201.2, -239.7],
+    [-202.3, -243.8, -200.5, -242.2],
+];
+
+/// The boxes that a dog keeps out of, though the net is open there.
+fn shut(id: &DogId) -> &'static [[f64; 4]] {
+    if id.as_str() == "dog_green" {
+        &GREEN
+    } else {
+        &[]
+    }
+}
+
+/// Does the straight way from `a` to `b` go through a box?
+fn crosses(a: Vec3, b: Vec3, [x0, z0, x1, z1]: [f64; 4]) -> bool {
+    let mut within = [0.0_f64, 1.0];
+    for (from, to, low, high) in [(a.x, b.x, x0, x1), (a.z, b.z, z0, z1)] {
+        let step = to - from;
+        if step.abs() < 1e-9 {
+            if from <= low || from >= high {
+                return false;
+            }
+            continue;
+        }
+        let [u, v] = [(low - from) / step, (high - from) / step];
+        within = [within[0].max(u.min(v)), within[1].min(u.max(v))];
+    }
+    within[0] < within[1]
+}
+
+/// A drift that keeps out of what the net does not know. `None` when it would go through: then the
+/// dog sits a little and thinks of another. One that lies in a box already may leave it.
+fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
+    let path = stroll(nav, dog)?;
+    let here = dog.position_m;
+    let starts = std::iter::once(&here).chain(&path);
+    let free = starts.zip(&path).all(|(a, b)| {
+        let boxes = shut(&dog.id).iter();
+        let mut boxes = boxes.filter(|shut| !crosses(here, here, **shut));
+        !boxes.any(|shut| crosses(*a, *b, *shut))
+    });
+    free.then_some(path)
+}
+
 /// A drift: a hashed walkable point within the leash, routed over the street
 /// graph, the exact target appended as the final off-graph stride (the
 /// `route_path_to_point` idea without the lane offset — dogs hold no lane) —
 /// but only when the bitset vouches for the whole stride, not just its ends.
 /// `None` when a few tries all land on stone, or when the way to the place that
 /// was found is shut and there is no short one round.
-fn drift_path(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
+fn stroll(nav: &NavData, dog: &Dog) -> Option<Vec<Vec3>> {
     let target = (0..6).find_map(|attempt| {
         let angle = dog_hash01("dog_wander_angle", &dog.id, dog.epoch ^ (attempt as u64))
             * std::f64::consts::TAU;

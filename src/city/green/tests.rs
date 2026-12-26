@@ -3,7 +3,10 @@ use crate::{
     city::{carved, pack::Solid, plan, point_in_polygon, segment_distance_squared},
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
-use cathedral_sim::NavData;
+use cathedral_sim::{
+    NavData,
+    dogs::{seed_pack, step_dogs},
+};
 
 /// The player is a square of this half breadth, so high, and steps up on so much.
 const HALF: f32 = 0.352;
@@ -194,6 +197,78 @@ fn everybody_walks_and_stands_where_they_did() {
     }
 }
 
+/// Those who work here wander about their place, some wait out the rain under the old awnings, and
+/// four lamps stand round the middle of the square (`lamp_ring` in the round of the simulation).
+#[test]
+fn there_is_room_round_the_places_of_the_square() {
+    let mut low = stands();
+    low.retain(|solid| solid.low < WALK_BAND_HI && solid.high > 0.3);
+    let free = |at: Vec2| {
+        let from = low.iter().map(|solid| from_ring(at, &solid.ring));
+        from.fold(f32::MAX, f32::min)
+    };
+    for ((name, _), (json, bits)) in cities().into_iter().zip(NETS) {
+        let nav = NavData::from_parts(json, bits).unwrap();
+        let at = |node: usize| {
+            let [x, z] = nav.node_xz(node);
+            vec2(x as f32, z as f32)
+        };
+        let place = nav.place("Maren's Green").expect("the square has a place");
+        let room = free(at(place.node));
+        assert!(room > 6.0, "{name}: {room}");
+        for k in 0..4 {
+            let turn = std::f32::consts::FRAC_PI_4 * (2 * k + 1) as f32;
+            let lamp = at(607) + Vec2::from_angle(turn) * 11.0;
+            assert!(
+                free(lamp) > 0.3,
+                "{name}: the lamp at {lamp}: {}",
+                free(lamp)
+            );
+        }
+    }
+    // Under the awnings for the wares and the simples people stand up to two metres from here. Only
+    // the posts of the new roof are among them.
+    let broad = |solid: &&Solid| {
+        let first = Vec2::from_array(solid.ring[0]);
+        let mut others = solid.ring.iter().map(|&p| Vec2::from_array(p));
+        others.any(|p| p.distance(first) > 0.3)
+    };
+    for at in [vec2(-221.375, -251.625), vec2(-217.375, -245.625)] {
+        let near = low.iter().filter(broad);
+        let near = near.map(|solid| from_ring(at, &solid.ring));
+        let near = near.fold(f32::MAX, f32::min);
+        assert!(near > 1.9, "{at}: {near}");
+    }
+}
+
+/// Pip goes wherever the street net is open but for the boxes in `dogs.rs`, and those have all that
+/// stands here.
+#[test]
+fn the_dog_of_the_square_goes_through_nothing() {
+    let mut standing = stands();
+    standing.retain(|solid| solid.low < 1.0);
+    for ((city, _), (json, bits)) in cities().into_iter().zip(NETS) {
+        let nav = NavData::from_parts(json, bits).unwrap();
+        let mut pack = seed_pack(&nav).into_iter();
+        let mut dog = [pack.find(|dog| dog.id.as_str() == "dog_green").unwrap()];
+        let home = dog[0].base;
+        let home = vec2(home.x as f32, home.z as f32);
+        let mut far = 0.0_f32;
+        // Some hundred strolls.
+        for _ in 0..80_000 {
+            step_dogs(&mut dog, 0.25, &nav);
+            let at = dog[0].position_m;
+            let at = vec2(at.x as f32, at.z as f32);
+            far = far.max(at.distance(home));
+            let through = standing
+                .iter()
+                .any(|solid| from_ring(at, &solid.ring) == 0.0);
+            assert!(!through, "{city}: {at}");
+        }
+        assert!(far > 10.0, "{city}: it goes no farther than {far} m now");
+    }
+}
+
 /// The player walks up the steps into the fish hall, and through the gate into the warehouse.
 #[test]
 fn one_can_walk_into_the_hall_and_the_warehouse() {
@@ -241,7 +316,9 @@ fn the_warehouse_is_open_only_where_its_room_is() {
     for (name, view) in cities() {
         let mut world = CollisionWorld::default();
         let solid = add_solids(&mut world, &house, [0.0, 9.45], view.as_ref());
-        assert!(solid && world.len() == walls().len() + 1, "{name}");
+        // In the city that climbs the room has a floor of its own.
+        let count = walls().len() + 1 + usize::from(view.is_some());
+        assert!(solid && world.len() == count, "{name}: {}", world.len());
         assert_eq!(rise(view.as_ref()) > 0.1, view.is_some(), "{name}");
     }
     assert!(carved::CARVED.iter().any(|row| row.house == WAREHOUSE));
@@ -333,6 +410,10 @@ fn no_window_is_left_behind_the_gate_and_its_loft() {
         let left: Vec<f32> = openings[EDGE].iter().map(|opening| opening.along).collect();
         assert_eq!(left, [10.0], "{name}");
         assert_eq!(openings[0].len(), 4, "{name}: the other walls keep theirs");
+        // But for those whose dark box would stand in the room.
+        openings[EDGE + 1].extend([window(3.9, 1.8), window(7.7, 1.8), window(3.9, 8.2)]);
+        wall_up(&house, &mut openings, view.as_ref());
+        assert_eq!(openings[EDGE + 1].len(), 5, "{name}");
         let cut = cut(&house, &openings, view.as_ref()).unwrap();
         let gate = cut[EDGE].last().unwrap();
         assert!((gate.min_y() - rise(view.as_ref())).abs() < 0.001, "{name}");
@@ -340,7 +421,7 @@ fn no_window_is_left_behind_the_gate_and_its_loft() {
         // The beam over the ground floor ends on both sides of it.
         let frame = super::gate(&house, view.as_ref()).unwrap();
         let sides = frame.sides(3.1).expect("it is higher than that");
-        assert!(sides[0] < 21.65 && sides[1] > 26.35, "{name}: {sides:?}");
+        assert!(sides[0] < 19.2 && sides[1] > 28.8, "{name}: {sides:?}");
         assert!(frame.sides(6.3).is_none(), "{name}");
     }
 }
@@ -353,14 +434,22 @@ fn the_rain_ends_on_the_roofs() {
         vec2(-13.0, 17.0),
         vec2(-9.0, 29.0),
         vec2(-8.2, 3.0),
-        vec2(-10.0, 11.0),
+        vec2(-10.0, 12.0),
     ];
     for at in dry {
         let at = PLACE + at;
         let (high, material) = roof(at.x, at.y).expect("a roof");
         assert!(high > TALL && material != CoverMaterial::Open, "{at}");
     }
-    for at in [vec2(0.0, 0.0), vec2(-16.0, 7.6), vec2(-3.5, 9.5)] {
+    // The last two are before the counter and behind the shortest of the lofts.
+    let wet = [
+        vec2(0.0, 0.0),
+        vec2(-16.0, 7.6),
+        vec2(-3.5, 9.5),
+        vec2(-10.0, 11.0),
+        vec2(-22.0, 22.5),
+    ];
+    for at in wet {
         let at = PLACE + at;
         assert!(roof(at.x, at.y).is_none(), "{at}");
     }
