@@ -1500,11 +1500,11 @@ def malt(k):
     for x in ALONG[:3]:
         k.lantern(Frame(x - 0.28, 118.35, 10, 2.66), 0.17)
         k.lamps.append(((x - 0.28, 2.2, 118.2), 700000, 10.0))
-    # One more on a long hook over the way to the kiln, where it was too dark to see the flags at night.
-    x, z = 154.4, 110.6
-    apart(k, 73, lambda k: k.pole(vec(x, 3.74, z), vec(x, 2.64, z), 0.009, (1.3, 1.1, 1.0), k.iron, 4, 1.0, ends=False))
-    apart(k, 74, lambda k: k.lantern(Frame(x, z, 10, 2.66), 0.17))
-    k.lamps.append(((x, 2.2, z), 900000, 12.0))
+    # Two more on long hooks over the way to the kiln, where it was too dark to see the flags at night.
+    for x, z in ((154.4, 112.0), (154.0, 103.4)):
+        apart(k, 73, lambda k: k.pole(vec(x, 3.74, z), vec(x, 2.64, z), 0.009, (1.3, 1.1, 1.0), k.iron, 4, 1.0, ends=False))
+        apart(k, 74, lambda k: k.lantern(Frame(x, z, 10, 2.66), 0.17))
+        k.lamps.append(((x, 2.2, z), 950000, 12.0))
     # Further in hang the three old lanterns of the passage, which the game has.
     # A breast of boards from post to post keeps the carts and the grain apart from those who go through.
     for (x0, z0), (x1, z1) in (((143.0, 106.9), (151.3, 107.6)), ((157.0, 108.1), (160.6, 108.4))):
