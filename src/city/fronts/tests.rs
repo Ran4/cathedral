@@ -1654,6 +1654,7 @@ fn a_flame_goes_round_without_a_jump() {
 fn there_is_room_at_the_anvil() {
     let places = [
         ("Sven", vec2(-95.875, 146.875)),
+        ("Sven at the anvil", vec2(-95.875, 147.125)),
         ("in the arch", vec2(-95.2, 147.33)),
         ("Petronel Rud", vec2(-96.375, 144.125)),
     ];

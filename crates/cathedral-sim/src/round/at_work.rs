@@ -101,7 +101,7 @@ const fn place(
     }
 }
 
-pub static PLACES: [Place; 31] = [
+pub static PLACES: [Place; 32] = [
     // The Sparrs. Jonet lights the second hearth and is at the table in the street from then on.
     // Rohese paints at the easel in the morning and fires what she has painted in the afternoon.
     place("p004j", SPARR, WORK, [-94.375, 158.375], 102.0),
@@ -120,26 +120,28 @@ pub static PLACES: [Place; 31] = [
     // of one another (`src/smart_actors/body/averted_gaze.rs`), and here they are eighteen.
     place("c3wnk", CRAKE, WORK, [-74.375, 172.375], -48.0),
     place("c5tbo", CRAKE, WORK, [-75.375, 171.875], -42.0),
-    // The fires for iron.
+    // The fires for iron. The anvil is a step to the left of Sven's, and is his in the afternoon.
     place("p007t", FORGE, WORK, [-95.625, 149.875], 100.0),
-    place("sv3n1", FORGE, WORK, [-95.875, 146.875], 103.0),
+    place("sv3n1", FORGE, MORNING, [-95.875, 146.875], 103.0),
+    place("sv3n1", FORGE, AFTERNOON, [-95.875, 147.125], 165.0),
     place("p002w", FORGE, WORK, [-96.375, 144.125], 94.0),
     // The iron ell is in the third hall. From noon Ewart Skell weaves and sells in the yard, within
-    // six metres of its street node, and his daughter measures.
-    place("e1skl", HALL_3, MORNING, [83.125, 234.125], -125.0),
+    // six metres of its street node, and his daughter measures. All who have a table in the halls
+    // stand so near that their hands are over it (`features/folket_arbetar.md`).
+    place("e1skl", HALL_3, MORNING, [83.625, 233.875], -125.0),
     place("e2rhs", HALL_1, MORNING, [38.375, 251.375], 34.0),
-    place("e2rhs", HALL_3, FROM_NOON, [82.125, 235.375], -86.0),
-    place("p002l", HALL_3, WORK, [79.625, 235.125], -19.0),
-    place("p0068", HALL_1, WORK, [30.875, 253.625], 34.0),
-    place("p006k", HALL_1, WORK, [31.625, 252.875], 34.0),
+    place("e2rhs", HALL_3, FROM_NOON, [82.875, 234.875], -125.0),
+    place("p002l", HALL_3, WORK, [80.875, 234.125], 41.0),
+    place("p0068", HALL_1, WORK, [30.625, 253.125], 34.0),
+    place("p006k", HALL_1, WORK, [31.375, 252.625], 34.0),
     place("p004k", HALL_2, ALL_DAY, [60.625, 239.125], 38.0),
-    place("p0069", HALL_4, WORK, [126.625, 211.125], -138.0),
-    place("p006a", HALL_4, WORK, [128.875, 209.125], -138.0),
+    place("p0069", HALL_4, WORK, [127.125, 211.875], -138.0),
+    place("p006a", HALL_4, WORK, [129.375, 209.875], -138.0),
     place("p006e", BOARD, WORK, [119.125, 212.375], -138.0),
-    place("p006d", HALL_5, WORK, [142.375, 202.125], -137.0),
-    place("p006l", HALL_5, WORK, [141.375, 203.875], -47.0),
-    place("p006j", HALL_5, WORK, [152.625, 193.625], -146.0),
-    place("p006h", HALL_5, WORK, [151.625, 195.625], -56.0),
+    place("p006d", HALL_5, WORK, [142.625, 202.125], -137.0),
+    place("p006l", HALL_5, WORK, [141.625, 203.625], -47.0),
+    place("p006j", HALL_5, WORK, [152.625, 193.875], -146.0),
+    place("p006h", HALL_5, WORK, [152.125, 195.375], -56.0),
     place("ecbrd", HALL_6, WORK, [175.625, 179.375], 34.0),
     // The grave they dig is two metres long, with its middle at (-150.25, -287.5). One is beside
     // it and one at its foot, and neither has to walk over it. By the lore the dead are in the
