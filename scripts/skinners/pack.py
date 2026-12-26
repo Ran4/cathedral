@@ -27,7 +27,7 @@ if __name__ == "__main__":
     baking.MAGIC = b"SKINNER1"
     baking.OUT = Path(sys.argv[sys.argv.index("--to") + 1]) if "--to" in sys.argv else HERE.parents[1] / "assets/places/skinners.bin"
     meshes, solids, parts, lamps = build.build()
-    baking.shade(meshes, 10 if "--draft" in sys.argv else 64)
+    baking.shade(meshes, 10 if "--draft" in sys.argv else 64, build.OVER)
     for a in meshes.values():
         a["p"] -= np.array((build.PLACE[0], 0, build.PLACE[1]), np.float32)
     baking.write(meshes, [([p - np.array(build.PLACE) for p in ring], low, high) for ring, low, high in solids])

@@ -1330,6 +1330,20 @@ def bins(k):
     k.stand((x0, x1), (z0, z1), DEEP, top)
 
 
+def embers(k, e):
+    """Nothing lights these: their own colour is what one sees, from a dull red to the yellow in the middle of the fire."""
+    r = k.r
+    for i in range(46):
+        far = r.uniform(0, 1) ** 0.6
+        a, size = r.uniform(0, 2 * pi), r.uniform(0.026, 0.060) * (1.25 - 0.4 * far)
+        heat = np.clip(1.15 - 0.95 * far + r.uniform(-0.30, 0.20), 0.05, 1.15)
+        g = e.on(x=0.66 * far * cos(a), y=0.10 * (1 - far) ** 1.2, z=0.36 * far * sin(a), turn=r.uniform(0, 90), pitch=r.uniform(-24, 24))
+        k.plain(k.ember, g, (-size, size), (-0.03, size * r.uniform(0.6, 1.0)), (-size, size), (heat, 0.20 * heat * heat, 0.014 * heat), skip="d", spread=0)
+    for u, w, turn_ in ((-0.22, 0.06, 24), (0.20, -0.04, -31), (0.02, 0.10, 78)):
+        g = e.on(x=u, y=0.13, z=w, turn=turn_)
+        k.pole(g.at(-0.30, -0.02, 0), g.at(0.30, 0.05, 0), 0.040, OAK * 0.10, n=6, thin=0.9)
+
+
 def kiln(k):
     """The kiln, where the malt dries over a slow fire. Its mouth looks to those who go through the passage."""
     (x0, x1), (z0, z1) = KILN["x"], KILN["z"]
@@ -1346,17 +1360,8 @@ def kiln(k):
     g = f.on(x=long / 2, z=-1.08)
     k.slab(k.rubble, g.at(-half, 0.1, 0), g.at(half, 0.1, 0), g.at(half, 1.75, 0), g.at(-half, 1.75, 0), g.z, RUBBLE * (1.5, 0.62, 0.22), 1, None)
     # Embers, and the straw that feeds them.
-    # Nothing lights these: their own colour is what one sees, from a dull red to the yellow in the middle of the fire.
-    e, r = f.on(x=long / 2, y=0.185, z=-0.60), np.random.default_rng(41)
-    for i in range(46):
-        far = r.uniform(0, 1) ** 0.6
-        a, size = r.uniform(0, 2 * pi), r.uniform(0.026, 0.060) * (1.25 - 0.4 * far)
-        heat = np.clip(1.15 - 0.95 * far + r.uniform(-0.30, 0.20), 0.05, 1.15)
-        g = e.on(x=0.66 * far * cos(a), y=0.10 * (1 - far) ** 1.2, z=0.36 * far * sin(a), turn=r.uniform(0, 90), pitch=r.uniform(-24, 24))
-        k.plain(k.ember, g, (-size, size), (-0.03, size * r.uniform(0.6, 1.0)), (-size, size), (heat, 0.20 * heat * heat, 0.014 * heat), skip="d", spread=0)
-    for u, w, turn_ in ((-0.22, 0.06, 24), (0.20, -0.04, -31), (0.02, 0.10, 78)):
-        g = e.on(x=u, y=0.13, z=w, turn=turn_)
-        k.pole(g.at(-0.30, -0.02, 0), g.at(0.30, 0.05, 0), 0.040, OAK * 0.10, n=6, thin=0.9)
+    k.tint(k.ember, (1.0, 1.0, 1.0), 0)
+    apart(k, 41, embers, f.on(x=long / 2, y=0.185, z=-0.60))
     # These lie on the street, and that is not quite level.
     k.part((153.0, 94.0))
     straw(k, (x0 + 0.5, x1 - 1.6), (z1 + 0.15, z1 + 1.1), 60, y=0.053, base=(1.2, 1.0, 0.62))
@@ -1374,6 +1379,13 @@ def kiln(k):
 
 
 POSTS = ((143.0, 86.6), (142.2, 104.6), (149.6, 87.2), (149.2, 105.2), (158.2, 88.2), (157.2, 105.8))
+
+
+def apart(k, seed, piece, *more):
+    """Make a piece with chances of its own, so that nothing else in the court changes with it."""
+    own, k.r = k.r, np.random.default_rng(seed)
+    piece(k, *more)
+    k.r = own
 
 
 HOUSE = np.array(((138.512, 80.409), (165.410, 82.762), (161.488, 127.591), (134.590, 125.238)))
@@ -1426,7 +1438,8 @@ def underside(k):
 def malt(k):
     """Malt Passage: the posts that bear the floors, warm sacks, and the hatch that they go up through."""
     k.part("named_malt_house")
-    underside(k)
+    k.over = len(k.parts) - 1
+    apart(k, 71, underside)
     for i, (x, z) in enumerate(POSTS):
         k.part("named_malt_house")
         f = Frame(x, z, -5)
@@ -1489,8 +1502,8 @@ def malt(k):
         k.lamps.append(((x - 0.28, 2.2, 118.2), 700000, 10.0))
     # One more on a long hook over the way to the kiln, where it was too dark to see the flags at night.
     x, z = 154.4, 110.6
-    k.pole(vec(x, 3.74, z), vec(x, 2.64, z), 0.009, (1.3, 1.1, 1.0), k.iron, 4, 1.0, ends=False)
-    k.lantern(Frame(x, z, 10, 2.66), 0.17)
+    apart(k, 73, lambda k: k.pole(vec(x, 3.74, z), vec(x, 2.64, z), 0.009, (1.3, 1.1, 1.0), k.iron, 4, 1.0, ends=False))
+    apart(k, 74, lambda k: k.lantern(Frame(x, z, 10, 2.66), 0.17))
     k.lamps.append(((x, 2.2, z), 900000, 12.0))
     # Further in hang the three old lanterns of the passage, which the game has.
     # A breast of boards from post to post keeps the carts and the grain apart from those who go through.
