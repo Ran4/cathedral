@@ -23,6 +23,7 @@ use crate::{
 };
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    math::Affine2,
     mesh::{MeshTag, VertexAttributeValues},
     pbr::MaterialExtension,
     prelude::*,
@@ -737,13 +738,44 @@ struct Face {
     dirt: Colour,
     /// Its corners do not know yet how high over the street they are.
     stands: bool,
+    /// It is laid with [`RUBBLE`], and not with the picture of its source.
+    rubble: bool,
 }
 
 impl Face {
     /// Whether one material does for both.
     fn looks_like(&self, other: &Self) -> bool {
-        self.source == other.source && self.washed == other.washed && self.dirt == other.dirt
+        self.source == other.source
+            && self.washed == other.washed
+            && self.dirt == other.dirt
+            && self.rubble == other.rubble
     }
+
+    /// What it is built in, with its own dirt and its own picture.
+    fn base(&self, given: &StandardMaterial, assets: &AssetServer) -> StandardMaterial {
+        let base = soiled(given, self.dirt);
+        if !self.rubble {
+            return base;
+        }
+        StandardMaterial {
+            base_color_texture: Some(load_repeating_texture(assets, RUBBLE)),
+            uv_transform: Affine2::from_scale(Vec2::splat(RUBBLE_TIMES)),
+            ..base
+        }
+    }
+}
+
+/// The stone of the common houses, and how many of its picture go on the seven metres that the
+/// corners of their walls take for one. The picture of the fieldstone was drawn for half of that:
+/// its stones got three quarters of a metre long and were blurred near by. And it shows the same
+/// stones twice each way, so the white ones among them came again every few steps.
+const RUBBLE: &str = "textures/house_stone.ktx2";
+const RUBBLE_TIMES: f32 = 1.5;
+
+/// For looking only: with `CATHEDRAL_COARSE_STONE` the houses keep the picture of the fieldstone,
+/// to lay two pictures side by side.
+fn coarse_stone() -> bool {
+    std::env::var_os("CATHEDRAL_COARSE_STONE").is_some()
 }
 
 impl Paving {
@@ -783,6 +815,11 @@ impl Sources {
             washed,
             dirt,
             stands: false,
+            rubble: false,
+        };
+        let house_stone = |name| Face {
+            rubble: !coarse_stone(),
+            ..face(&city.fieldstone, name, stone, clean)
         };
         Self {
             streets: [
@@ -847,8 +884,8 @@ impl Sources {
             houses: [
                 face(&city.plaster, "Plastered buildings", plaster, clean),
                 face(&city.half_timber, "Half-timbered buildings", plaster, clean),
-                face(&city.fieldstone, "Fieldstone buildings", stone, clean),
-                face(&city.fieldstone, "House footings", stone, clean),
+                house_stone("Fieldstone buildings"),
+                house_stone("House footings"),
                 face(&city.limestone, "Limestone buildings", stone, clean),
                 // Every foot and wheel goes over the kerb of the Cut.
                 face(&city.limestone, "The Cut kerb", stone, worn),
@@ -1084,7 +1121,7 @@ fn lay(
         let own = match before.find(|(other, _)| other.looks_like(face)) {
             Some((_, own)) => own.clone(),
             None => walls.add(Walls::new(
-                soiled(given, face.dirt),
+                face.base(given, &assets),
                 WallExtension {
                     washed: face.washed,
                     weather: weather.clone(),
@@ -1512,7 +1549,12 @@ fn follow_the_weather(
             continue;
         };
         if let Some(now) = now {
-            own.base = soiled(now, face.dirt);
+            // The weather changes no picture, and a wall can have one of its own.
+            own.base = StandardMaterial {
+                base_color_texture: own.base.base_color_texture.take(),
+                uv_transform: own.base.uv_transform,
+                ..soiled(now, face.dirt)
+            };
         }
         // The rain wets the walls with the streets.
         if let Some(wet) = wet.filter(|wet| *wet != own.extension.washed.z) {
@@ -1533,9 +1575,13 @@ pub(crate) fn pictures(world: &World) -> Vec<Handle<Image>> {
     let grounds = world.resource::<Assets<Ground>>().iter();
     let grounds = grounds.map(|(_, own)| &own.extension);
     let walls = world.resource::<Assets<Walls>>().iter();
+    let walls = walls.flat_map(|(_, own)| {
+        let picture = own.base.base_color_texture.as_ref();
+        [Some(&own.extension.weather), picture]
+    });
     grounds
         .flat_map(|own| [&own.streets, &own.stone, &own.relief])
-        .chain(walls.map(|(_, own)| &own.extension.weather))
+        .chain(walls.flatten())
         .cloned()
         .collect()
 }

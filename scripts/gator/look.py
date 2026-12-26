@@ -46,6 +46,10 @@ VIEWS |= {
     "cutlore": ((-215.5, -166), (180, 7)), "doors": towards((-207.0, -131.5), (-203.0, -137.6), -20),
     "gate": towards((-207.6, -135.6), (-202.0, -137.9), -17),
     "slip": towards((-256.6, -190.6), (-285.0, -208.5), -13), "slipturn": towards((-292.5, -209.5), (-298.5, -234.0), -13),
+    # The great stair: its upper part from below and from above, and where that begins.
+    "gradine": ((0.12, 187.6), (0, 3)), "gradinedown": ((2, 173), (180, -10)), "gradinefoot": ((0.12, 182.0), (0, 0)),
+    # The stone of the houses, along a wall and a step from one.
+    "stone": ((38.0, 157.5), (-43, 0)), "stonenear": ((52.12, 150.12), (-62, 2)), "stonecourt": ((207.88, 24.12), (64.3, 0)),
     # Where a street ends over the ground beside it: along that line, and from the other side of it.
     "fold": ((52.6, 146.0), (-21.3, -14)), "foldback": ((49.5, 137.0), (165.0, -14)), "foldway": ((77.8, 87.0), (-35.5, -12)), "foldout": ((305.0, 56.6), (74, -10)),
     "crookgate": towards((156.6, 21.5), (166.0, 24.6), -14), "crookstall": towards((150.5, 19.0), (152.2, 14.2), -20),
@@ -119,7 +123,7 @@ fn pbr_input_from_standard_material(in: VertexOutput, is_front: bool) -> PbrInpu
     out.N = out.world_normal;
     out.V = normalize(view.eye.xyz - in.world_position.xyz);
     out.material.base_color = in.color * base.base_color;
-    if base.rough.z > 0.5 { out.material.base_color *= textureSample(base_texture, base_sampler, in.uv); }
+    if base.rough.z > 0.5 { out.material.base_color *= textureSample(base_texture, base_sampler, in.uv * max(base.rough.w, 1.0)); }
     out.material.perceptual_roughness = base.rough.x;
     out.material.reflectance = vec3(base.rough.y);
     out.diffuse_occlusion = vec3(1.0);
@@ -253,7 +257,7 @@ class Artist:
         self.night, self.land = night, city == "terraces"
         self.device = wgpu.gpu.request_adapter_sync(power_preference="low-power", force_fallback_adapter=True).request_device_sync(
             required_features=["float32-filterable"] if False else [], required_limits={})
-        self.tex, self.new, self.wet, self.hour, self.muck = tex, new, wet, hour, muck
+        self.tex, self.new, self.wet, self.hour, self.muck, self.coarse = tex, new, wet, hour, muck, False
         d = self.device
         # Not aslant, as the game does: for stone that lies askew the processor would read a whole
         # square of the picture for every pixel, and a drawing took half an hour.
@@ -293,7 +297,8 @@ class Artist:
 
     def picture(self, name):
         if name not in self.pictures:
-            self.pictures[name] = self.texture([Image.open(ROOT / f"assets/textures/ombreval_{name}.png")], True)
+            path = self.tex / f"{name}_0.png" if name == "house_stone" else ROOT / f"assets/textures/ombreval_{name}.png"
+            self.pictures[name] = self.texture([Image.open(path)], True)
         return self.pictures[name]
 
     def uniform(self, *rows):
@@ -330,7 +335,11 @@ class Artist:
         if self.new and name in ("plaster", "fieldstone", "terrace", "limestone", "kerb", "terracotta", "slate", "rail"):
             keeps = 0.66 if name in ("fieldstone", "terrace", "limestone", "kerb") else 1.0
             own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), self.wet, keeps))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
-            return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, 0), picture, own
+            # RUBBLE and RUBBLE_TIMES in src/city/gator.rs.
+            times = 0
+            if name == "fieldstone" and not self.coarse:
+                picture, times = "house_stone", 1.5
+            return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, times), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []
 
     def draw(self, town, eye, yaw, pitch, size, path, fov=70):
@@ -413,12 +422,14 @@ def main():
     p.add_argument("--fov", type=float, default=70, help="less brings a place nearer")
     p.add_argument("--far", type=float, default=170, help="how far there are houses")
     p.add_argument("--city", default="terraces", choices=("terraces", "level"))
+    p.add_argument("--coarse", action="store_true", help="the houses with the picture of the fieldstone, as with CATHEDRAL_COARSE_STONE")
     p.add_argument("--shaders", type=Path, default=SHADERS, help="those of another version, to lay beside these")
     a = p.parse_args()
     globals()["SHADERS"] = a.shaders
     a.out.mkdir(parents=True, exist_ok=True)
     land = Terraces(a.tex / "terraces.npz") if a.city == "terraces" else None
     artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night, a.city)
+    artist.coarse = a.coarse
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
         town = Town((x, z), a.far, not a.old, land)

@@ -2,15 +2,17 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy==2.5.5", "pillow"]
 # ///
-"""Paint what the streets are laid with: cobbles, flags and trodden earth, and the weather on
-the walls. Nothing is downloaded.
+"""Paint what the streets are laid with: cobbles, flags and trodden earth, and the stone of the
+common houses and the weather on all walls. Nothing is downloaded.
 
-    uv run --script scripts/gator/paint.py [--png DIRECTORY] [--only-png]
+    uv run --script scripts/gator/paint.py [--png DIRECTORY] [--only-png] [--only NAME]
 
 `street_stone.ktx2` has the three as layers, colour with the height of the surface as its
 opacity (black is the lowest). `street_relief.ktx2` has their normals, with how open the place
 is to the sky in blue, and noise for the shader as its opacity. `wall_weather.ktx2` has what
-`walls.wgsl` lays over every wall. All of them repeat both ways, over SPAN metres.
+`walls.wgsl` lays over every wall. `house_stone.ktx2` is the rubble of the houses (RUBBLE in
+src/city/gator.rs), and as light as the fieldstone was that it stands for. All of them repeat
+both ways, over SPAN metres, the weather over 8 and the rubble over STONE_SPAN.
 """
 import argparse
 import subprocess
@@ -24,6 +26,8 @@ OUT = Path(__file__).resolve().parents[2] / "assets/textures"
 F = np.float32
 SPAN = 6.0
 SIZE = 2048
+# RUBBLE_TIMES in src/city/gator.rs of these go on the seven metres of a wall.
+STONE_SPAN = 7.0 / 1.5
 
 
 class Sheet:
@@ -87,6 +91,38 @@ class Sheet:
             sid[here] = count + c
             count += len(cuts) - 1
         # The corners are worn round.
+        a, b = np.maximum(round_m - near, 0), np.maximum(round_m - up, 0)
+        return np.where((a > 0) & (b > 0), round_m - np.hypot(a, b), np.minimum(near, up)).astype(F), sid, count
+
+    def rubble(self, courses, lengths, wobble, round_m, split):
+        """Stones as a mason lays what the field gave: rough courses, and here and there two low
+        stones on each other in the place of one, `split` of them. The same three as `stones`."""
+        edge = self.cut(courses)
+        wave = lambda: self.noise(0.9) * 0.6 + self.noise(0.35) * 0.5 + self.noise(0.12) * 0.35 + self.noise(0.05) * 0.2
+        X, Y = (self.at[None] + wobble * wave()) % self.span, (self.at[:, None] + 1.3 * wobble * wave()) % self.span
+        row = np.clip(np.searchsorted(edge, Y, side="right") - 1, 0, len(edge) - 2)
+        near, up, sid, count = np.empty((self.n, self.n), F), np.empty((self.n, self.n), F), np.empty((self.n, self.n), np.int32), 0
+        for k in range(len(edge) - 1):
+            cuts, here = self.cut(lengths), row == k
+            many, high = len(cuts) - 1, edge[k + 1] - edge[k]
+            # No joint stands quite upright.
+            y = Y[here] - edge[k]
+            lean = self.r.normal(0, 0.10, many + 1)
+            lean[-1] = lean[0]
+            x = (X[here] + self.r.uniform(0, self.span)) % self.span
+            c = np.clip(np.searchsorted(cuts, x, side="right") - 1, 0, many - 1)
+            tilt = lambda i: cuts[i] + lean[i] * (y - high / 2)
+            c = np.where(x < tilt(c), c - 1, np.where(x > tilt(c + 1), c + 1, c))
+            # Round the end of the sheet the last stone goes on as the first.
+            left, right = x - np.where(c < 0, tilt(0 * c + many - 1) - self.span, tilt(np.maximum(c, 0))), \
+                np.where(c >= many, tilt(0 * c + 1) + self.span, tilt(np.minimum(c + 1, many))) - x
+            c = c % many
+            at = np.where(self.r.random(many) < split, self.r.uniform(0.36, 0.64, many), 0)[c] * high
+            over = (at > 0) & (y > at)
+            up[here] = np.minimum(np.where(over, y - at, y), np.where((at > 0) & ~over, at - y, high - y))
+            near[here] = np.minimum(left, right)
+            sid[here] = count + 2 * c + over
+            count += 2 * many
         a, b = np.maximum(round_m - near, 0), np.maximum(round_m - up, 0)
         return np.where((a > 0) & (b > 0), round_m - np.hypot(a, b), np.minimum(near, up)).astype(F), sid, count
 
@@ -196,6 +232,43 @@ def soil():
     return rgb, height
 
 
+# What the picture of the fieldstone gives back on average, in linear light. All that the houses
+# are washed and tinted with was chosen for that.
+FIELDSTONE = None
+
+
+def rubble():
+    """The wall of a common house: field stones and rough sandstone, in lime as old as they are."""
+    s = Sheet(4603, SIZE, STONE_SPAN)
+    joint, sid, count = s.rubble((0.15, 0.27), (0.17, 0.48), 0.016, 0.040, 0.22)
+    joint = joint + 0.005 * s.noise(0.06) + 0.003 * s.noise(0.02)
+    grain = s.clouds(0.05, 0.02, 0.009)
+    of = lambda lo, hi: s.r.uniform(lo, hi, count).astype(F)[sid]
+    face = step(joint, 0.005, 0.021)
+    x, y = np.meshgrid(s.at, s.at)
+    lean = of(-1, 1) * np.sin(2 * np.pi * x / s.span * 4) + of(-1, 1) * np.sin(2 * np.pi * y / s.span * 6)
+    height = np.sqrt(np.clip(joint / 0.050, 0, 1)) * (0.015 + of(-0.006, 0.006)) + 0.003 * lean * face
+    height += face * (0.0050 * s.noise(0.17) + 0.0034 * s.noise(0.075) + 0.0018 * s.noise(0.030) + 0.0008 * s.noise(0.012))
+    height += (1 - face) * 0.0030 * grain
+    # Grey for the most part and some brown, and none that one would know again.
+    rgb = tones(s, count, [(98, 94, 87), (92, 90, 86), (103, 96, 85), (86, 83, 79), (106, 93, 76), (95, 87, 76)], 0.085, 0.012)[sid].astype(F)
+    rgb *= (1 + 0.24 * grain + 0.12 * s.drift(1.2, 0.04, 0.8) + 0.07 * s.noise(0.22, 0.03))[..., None]
+    # Here and there soot, and a pale lichen on the faces.
+    rgb *= (1 - 0.20 * step(s.drift(0.8, 0.02, 0.9), 0.10, 0.55))[..., None]
+    lichen = step(s.drift(0.5, 0.012, 1.0), 0.42, 0.62) * face
+    rgb = mix(rgb, np.array([118, 114, 98], F) * (1 + 0.25 * grain)[..., None], 0.40 * lichen)
+    lime = np.array([104, 96, 82], F) * (1 + 0.30 * grain + 0.10 * s.drift(1.0, 0.05, 0.8))[..., None]
+    rgb = mix(rgb, lime, 1 - face)
+    # No light falls on it in the game that knows these heights, so their shade is painted: it is
+    # dark in the joints, and more so under a stone than on it.
+    shape = relief(height, s.span) / 255
+    rgb *= (shape[..., 2] * (1 - 0.55 * np.clip(2 * shape[..., 1] - 1, -0.6, 0.6)))[..., None].astype(F)
+    if FIELDSTONE:
+        light = (np.clip(rgb, 0, 255) / 255) ** 2.2
+        rgb = 255 * np.clip(light * np.array(FIELDSTONE, F) / light.mean((0, 1)), 0, 1) ** (1 / 2.2)
+    return rgb, height
+
+
 def relief(height, span):
     """Normals in red and green, and in blue how much of the sky a place sees between its
     neighbours. Red is towards the right of the picture and green towards its foot."""
@@ -299,7 +372,20 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--png", type=Path, help="write PNG pictures here too")
     p.add_argument("--only-png", action="store_true", help="and no files for the game")
+    p.add_argument("--only", metavar="NAME", help="house_stone alone, or all the others with `streets`")
     a = p.parse_args()
+    files = {}
+    if a.only != "streets":
+        rgb, _ = rubble()
+        light = (np.clip(rgb, 0, 255) / 255) ** 2.2
+        print("rubble mean", rgb.mean((0, 1)).round(), "linear", light.mean((0, 1)).round(4), "over 200", (rgb.max(-1) > 200).mean().round(5))
+        files["house_stone"] = [np.dstack([np.clip(rgb, 0, 255), np.full(rgb.shape[:2], 255, F)])], True
+    if a.only != "house_stone":
+        files |= streets()
+    save(files, a)
+
+
+def streets():
     ground, bumps = [], []
     for made, noise in zip((cobbles, flags, soil), noises()):
         rgb, height = made()
@@ -309,7 +395,10 @@ def main():
         bumps.append(np.dstack([relief(height, SPAN), noise * 255]))
     # Half the size is enough for these two: six and eight millimetres to a pixel.
     bumps, walls = [[list(islice(halves(np.asarray(layer, F)), 2))[1] for layer in layers] for layers in (bumps, [weather()])]
-    files = {"street_stone": (ground, True), "street_relief": (bumps, False), "wall_weather": (walls, False)}
+    return {"street_stone": (ground, True), "street_relief": (bumps, False), "wall_weather": (walls, False)}
+
+
+def save(files, a):
     for name, (layers, colour) in files.items():
         if a.png:
             from PIL import Image

@@ -638,6 +638,8 @@ second every kind of ground and of wall a material of its own, also where one do
 several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
 `CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons and the ground
 trodden to earth before the gates of the Cut; the slabs of the Cut and of Tanners' Slip stay),
+`CATHEDRAL_COARSE_STONE=1` (for looking only: the stone of the common houses has the picture of the fieldstone
+as before, three times as coarse, to lay two pictures side by side),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
 `CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
