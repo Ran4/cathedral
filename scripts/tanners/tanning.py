@@ -13,16 +13,19 @@ import tools  # noqa: E402
 from tools import BOARD, HEMP, IRON, OAK, STONE, UP, Drapers, noise, unit, vec, ware  # noqa: E402, F401
 
 # Tints over the picture of the cloth, which is a pale grey: raw and limed hides, and tanned ones.
-RAW, LIMED, BUFF = vec(0.86, 0.72, 0.52), vec(0.98, 0.90, 0.74), vec(0.62, 0.43, 0.25)
-TANNED, RUST, DARKER, OLD = vec(0.40, 0.205, 0.095), vec(0.36, 0.135, 0.065), vec(0.20, 0.105, 0.055), vec(0.30, 0.20, 0.125)
+RAW, LIMED, BUFF = vec(0.56, 0.45, 0.31), vec(0.70, 0.62, 0.48), vec(0.40, 0.275, 0.16)
+TANNED, RUST, DARKER, OLD = vec(0.235, 0.125, 0.065), vec(0.215, 0.090, 0.050), vec(0.125, 0.070, 0.042), vec(0.20, 0.135, 0.085)
 BROWNS = (TANNED, BUFF, RUST, OLD, DARKER, TANNED)
 PALE = (RAW, LIMED, BUFF, RAW)
 BARK, SOOT = vec(0.62, 0.36, 0.20), vec(0.085, 0.078, 0.072)
 # Half of the breadth of a hide from the neck to the tail, as a share of all of it.
-SHAPE = ([0.0, 0.07, 0.15, 0.25, 0.42, 0.60, 0.72, 0.84, 0.93, 1.0], [0.13, 0.20, 0.46, 0.36, 0.39, 0.42, 0.37, 0.50, 0.27, 0.09])
+SHAPE = ([0.0, 0.07, 0.15, 0.25, 0.42, 0.60, 0.72, 0.84, 0.93, 1.0], [0.20, 0.25, 0.46, 0.37, 0.40, 0.42, 0.39, 0.50, 0.43, 0.36])
 
 
 class Tanners(Drapers):
+    # The picture of the plaster is large here, so that the same stain is not in bay after bay.
+    TILES = dict(Drapers.TILES, plaster=6.7)
+
     def skin(self, base, spread=0.12):
         self.dye(base, spread)
         self.wool.shift = self.r.uniform(0, 1, 2)
@@ -49,9 +52,9 @@ class Tanners(Drapers):
                 run = (t - over) * long
                 bend = float(noise([(x * 3.1, t * 2.2, 0.5)], seed + 1)[0])
                 fold = sin(x * 11 + 3 * bend)
-                y = -abs(run) + (0.03 if over else 0.0) * max(0.0, 1 - abs(run) * 9)
+                y = -abs(run) * (1 - 0.05 * float(noise([(u * 1.3, 4.0, t)], seed + 2)[0])) + (0.03 if over else 0.0) * max(0.0, 1 - abs(run) * 9)
                 z = (0.05 if run >= 0 else -0.05) * min(1.0, abs(run) * 14) if over else 0.02
-                z += (curl * bend + 0.022 * fold) * min(1.0, abs(run) * 4 + 0.15) + 0.06 * abs(u) ** 3 * min(1.0, abs(run) * 2) * (1 if run >= 0 else -1)
+                z += (1.6 * curl * bend + 0.030 * fold) * min(1.0, abs(run) * 4 + 0.15) + 0.06 * abs(u) ** 3 * min(1.0, abs(run) * 2) * (1 if run >= 0 else -1)
                 line.append(f.at(x + lean * abs(run), y, z))
                 flat.append((x, t * long))
                 shade.append((0.80 + 0.20 * fold + 0.20 * bend) * (0.86 + 0.14 * (1 - abs(u))))
@@ -174,18 +177,19 @@ class Tanners(Drapers):
 
     def bark_sack(self, f, r=0.26, high=0.62, full=True, solid=True):
         """A sack of ground bark with its mouth rolled down."""
-        self.dye(HEMP * vec(0.86, 0.84, 0.84), 0.10)
+        self.dye(HEMP * vec(0.50, 0.49, 0.50), 0.14)
         seed = int(self.r.integers(1 << 30))
-        rings = [(0.80, 0.0), (1.06, 0.14), (1.10, 0.42), (0.98, 0.72), (0.88, 0.90), (1.02, 0.96), (1.05, 1.02), (0.93, 1.05), (0.84, 0.95), (0.80, 0.90)]
-        n, grid, uv, tone = 12, [], [], []
+        rings = [(0.86, 0.0), (1.10, 0.10), (1.14, 0.34), (1.06, 0.60), (0.98, 0.80), (0.97, 0.90), (1.02, 0.97), (0.98, 1.02), (0.90, 1.00), (0.84, 0.90)]
+        n, grid, uv, tone = 16, [], [], []
         for k in range(n + 1):
             a = -2 * pi * k / n
             line, flat, shade = [], [], []
             for j, (q, t) in enumerate(rings):
                 bump = float(noise([(cos(a) * 1.6, t * 2.6, sin(a) * 1.6)], seed)[0])
-                s = r * q * (1 + 0.13 * bump) * (1 + 0.04 * sin(a * 7) * (t > 0.6))
-                line.append(f.at(s * cos(a), high * t * (1 + 0.04 * bump * (t > 0.5)), s * sin(a)))
-                flat.append((k / n * 2 * pi * r, t * high)), shade.append(0.78 + 0.22 * min(1, t * 3) + 0.12 * bump - 0.25 * (j > 7))
+                crease = float(noise([(cos(a) * 3.4, t * 5.5, sin(a) * 3.4)], seed + 1)[0])
+                s = r * q * (1 + 0.20 * bump + 0.08 * crease * (t > 0.05)) * (1 + 0.05 * sin(a * 6 + 9 * bump) * (t > 0.55))
+                line.append(f.at(s * cos(a), high * t * (1 + (0.12 * bump + 0.05 * crease) * (t > 0.7)), s * sin(a)))
+                flat.append((k / n * 2 * pi * r, t * high)), shade.append(0.70 + 0.26 * min(1, t * 3) + 0.10 * bump + 0.34 * crease - 0.25 * (j > 7))
             grid.append(line), uv.append(flat), tone.append(shade)
         self.sheet(grid, uv, tone)
         if full:
@@ -256,9 +260,9 @@ class Tanners(Drapers):
         def tone(x, y):
             t = (y - foot) / (high - foot)
             n = float(noise([(x * 0.9 + seed, y * 0.45, 0.3)], seed)[0]) + 0.5 * float(noise([(x * 2.6, y * 1.5, 2.3)], seed + 1)[0])
-            k = 0.5 + 1.5 * n + 0.55 * min(1.0, t * 3) - 0.30 * max(0.0, t - 0.75) * 4
+            k = 0.86 + 0.8 * n + 0.5 * min(1.0, t * 4) - 0.25 * max(0.0, t - 0.8) * 5
             for a, b, c, d in patch:
-                k -= 2.4 * max(0.0, 1.25 - hypot((x / long - a) / c, (t - b) / d) + 0.5 * n)
+                k -= 3.2 * max(0.0, 1.0 - hypot((x / long - a) / c, (t - b) / d) + 0.7 * n)
             return min(1.0, max(0.0, k)) * black
 
         for i in range(nx):
@@ -270,7 +274,24 @@ class Tanners(Drapers):
                 rest = [(1.25 * (1 - s) + 0.75 * s) / (1.25 * (1 - mean) + 0.75 * mean) for s in share]
                 m.face([f.at(x, y, 0) for x, y in q], f.z, [(x, -y) for x, y in q], tones=rest)
 
+    def flaking(self, f, long, high, wash, foot=0.0, step=0.32, bare=0.42, base=STONE * 0.80, z=0.05):
+        """Plaster over field stone, that has come off: most of all by the ground, and in patches above."""
+        seed = int(self.r.integers(1 << 30))
+        nx, ny = max(2, round(long / step)), max(2, round((high - max(foot, 0.0)) / step))
+        self.panel(f, long, high, (), base, m=self.rubble, z=z - 0.025, foot=foot, step=1.2)
+        self.tint(self.plaster, wash, 0.05)
+        low = max(foot, 0.0)
+        at = lambda i, j: (long * i / nx + (0.13 * float(noise([(i * 1.7, j * 1.3, 5.0)], seed)[0]) if 0 < i < nx else 0.0), low + (high - low) * j / ny + (0.13 * float(noise([(i * 1.7, j * 1.3, 9.0)], seed)[0]) if 0 < j < ny else 0.0))
+        y_of = lambda j: low + (high - low) * j / ny
+        for i in range(nx):
+            for j in range(ny):
+                t = (j + 0.5) / ny
+                n = float(noise([((i + 0.5) * step * 1.1, (j + 0.5) * step * 1.1, 1.0)], seed + 1)[0]) + 0.35 * float(noise([(i * 0.9, j * 0.9, 3.0)], seed + 2)[0])
+                if n * 1.1 + 0.5 * t < bare - 0.25 or (y_of(j) < 0.35 and n < 0.25):
+                    continue
+                q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
+                self.plaster.face([f.at(x, y, z) for x, y in q], f.z, [(x, -y) for x, y in q], tones=[0.80 + 0.22 * min(1.0, y / 1.4) - 0.22 * max(0.0, 1 - (high - y) / 0.6) for x, y in q])
+
     @property
     def stone_of_walls(self):
-        # Dressed stone that is drawn from afar as well.
-        return self.batches["curb"]
+        return self.batches["rubble"]

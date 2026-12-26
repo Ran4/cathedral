@@ -26,11 +26,11 @@ def second(t, d):
 
 VIEWS = {
     # As in the picture of the lore: into the lane from the crossing, with the bend at its end.
-    "lore": eye(first(15.6, 0.1), first(50, -0.5), 4.5, 56),
+    "lore": eye(first(12.4, 0.6), first(50, -0.2), 4.0, 55),
     "enter": eye(first(4.0, -0.5), first(50, 0.5), 5.0, 62),
     "middle": eye(first(33.0, 0.6), first(60, -1.5), 6.0, 62),
     "bend": eye(first(52.0, -0.6), second(20, 2.5), 5.0, 66),
-    "court": eye(second(5.0, -2.6), second(16.5, 6.5), 2.0, 66),
+    "court": eye((-300.9, -221.5), (-290.4, -229.6), 1.0, 64),
     "back": eye(second(30.0, -0.5), second(-6, 0.0), 5.0, 62),
     "return": eye(first(50.0, 0.2), first(10, 0.4), 5.0, 62),
     "yard": eye((-320.0, -219.0), (-300.0, -220.0), 6.0, 66),
