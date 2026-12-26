@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Formen är godkänd (835) och spelkoden är skriven på `vertical/t10-skinners`, till bygge 48. Den är inte byggd, provkörd eller sedd i spelet. ⟨par 35⟩
+Status: 2026-12-26 · Formen är godkänd (835) och spelkoden är skriven på `vertical/t10-skinners`, till bygge 49, efter nätbaket. Den är inte byggd, provkörd eller sedd i spelet. ⟨par 35⟩
 
 # M7B · Genom Malt Passage till Skinners' Court
 
@@ -55,8 +55,8 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 
 ## Farten
 
-* **59 713 trianglar.** De ersätter inget, för gården var tom.
-* 22 200 trianglar ritas alltid, och 12 900 av dem kastar skugga: väggar, tak, golv och grovt virke. Resten (räcken, brädor, hudar,
+* **61 572 trianglar.** De ersätter inget, för gården var tom.
+* 21 900 trianglar ritas alltid, och 12 700 av dem kastar skugga: väggar, tak, golv och grovt virke. Resten (räcken, brädor, hudar,
   säckar, korgar, järn) ritas bara inom omkring 65 m och utan skugga. Bortom 120 m tar stadens egen regel vid (`src/city/afar.rs`).
 * Inga nya texturer och inga nya materialsorter. Materialen är Bellstands sten, ek, tegel och järn, Wickmarkets puts och
   korgflätning, Tallys säckväv och Ilvanes hällar.
@@ -71,8 +71,11 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 * Ingen av de 130 kropparna är för nära en länk, kärran, någon av invånarnas platser eller nod 473. Reglerna är de som Wickmarkets
   prov har.
 * En enda gångbar ruta stängs in, 0,25 m bred, under loftet.
-* **4 868 rutor (4 872 i den klättrande staden), omkring 300 m², är gångbara i dagens nät men får en kropp över sig.** Ingen väg går där. De rättas i en andra
+* **4 942 rutor (4 946 i den klättrande staden), omkring 300 m², är gångbara i dagens nät men får en kropp över sig.** Ingen väg går där. De rättas i en andra
   bakning (`features/gangvagarna_bakas_om.md`).
+* **Folkets regnplatser under mälteriet:** var och en av de namngivna får en egen punkt inom 6 m från (149; 104,5), och nätet känner inte de
+  nya sakerna. Därför ligger säckarna och kornet vid kölnan. Kvar är brädräcket vid Z 107: omkring två av hundra får sin punkt i det, tills
+  näten är bakade igen.
 
 ## I spelet
 

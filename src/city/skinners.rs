@@ -5,8 +5,10 @@
 //! malt-house go the sacks, and a kiln shines out from the dark behind the posts.
 //!
 //! `scripts/skinners` makes the form and packs it with its solids. The court was open ground when
-//! the streets were baked. The new houses stand clear of every way over it and of every place where
-//! somebody has to stand (`skinners::tests`), and whoever plays goes up the stair to the loft.
+//! the streets were baked. The new houses stand clear of every way over it, of the post of the
+//! skinners and of the places of the residents (`skinners::tests`), and whoever plays goes up the
+//! stair to the loft. Until the streets are baked anew, a few of those who wait out the rain under
+//! the malt-house choose a place in the breast of boards there.
 //!
 //! In the city that climbs the court falls towards the malt-house, so every part goes up with a
 //! place of its own (`skinners.tsv`): the joinery with the middle of the court, what is under the
