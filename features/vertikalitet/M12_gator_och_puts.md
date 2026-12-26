@@ -46,7 +46,7 @@ vattnet i dem. Vid de fyra stora portarna är banken upptrampad till mörk jord 
 bodarna 1,5 m. Allt räknas ur platsen, så det finns ingen skarv mellan gatans bitar och inget nät eller någon höjd
 är ändrad.
 
-**De andra vagnsgatorna** har spår där vagnarna går: `mask.py` läser deras vägar ur `round/cart_road.rs` och
+**De andra vagnsgatorna** har spår där vagnarna går, och de går ihop med landsvägarnas i de två portarna: `mask.py` läser deras vägar ur `round/cart_road.rs` och
 gångnätet, och skriver dem i kartans andra lager, med hur slitna de är. På ett torg och i en snäv sväng går hjulen
 inte i samma spår, och där är de svaga. **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är
 detsamma som vagnens (`TRACK`), och ett prov håller ihop dem.
@@ -89,7 +89,7 @@ I staden som klättrar har murarna, trapporna och räckena samma väder som huse
 * **Krön och trappor** är huggen sten. Varje hörn vet hur långt det är till stenens kanter (`edges` i
   `src/city/gator.rs`), så fogarna är mörka, kanterna rundade och nötta, och stolparna murade i skift om
   drygt tre decimeter. Varje krönsten har sin egen ton, med rinnmärken på sidorna och lav på toppen.
-* **I trappor** ligger smutsen där plansteget möter nästa steg. Nerifrån är det den man skiljer stegen
+* **I trappor** ligger smutsen där plansteget möter nästa steg. Det översta steget möter inget, så där ligger ingen. Nerifrån är det den man skiljer stegen
   åt på. Kantstenar i gatan och stolparnas fötter är mörka av fötter.
 * **Murarna** får stänk och smuts efter höjden över gatan på sin egen sida.
 * **Räckena** är grå ek som husens timmer.

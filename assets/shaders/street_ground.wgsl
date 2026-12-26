@@ -99,8 +99,19 @@ fn streets_at(at: vec2<f32>) -> vec4<f32> {
 #endif
 }
 
+// Whether its second layer has anything to say there. Of most places it has not.
+fn has_traffic(at: vec2<f32>) -> bool {
+#ifdef BINDLESS
+    let said = textureSampleLevel(bindless_textures_2d_array[mine.streets], bindless_samplers_filtering[mine.streets_sampler], at, 1, 0.0);
+#else
+    let said = textureSampleLevel(streets, streets_sampler, at, 1, 0.0);
+#endif
+    return said.r < 1.0 || said.b > 0.0;
+}
+
 // One pixel of its second layer, which says who goes there.
-fn traffic_in(pixel: vec2<i32>) -> vec4<f32> {
+fn traffic_in(at: vec2<i32>) -> vec4<f32> {
+    let pixel = clamp(at, vec2(0), vec2(1599, 1791));
 #ifdef BINDLESS
     return textureLoad(bindless_textures_2d_array[mine.streets], pixel, 1, 0);
 #else
@@ -154,7 +165,7 @@ const LIFT_STAIR = 1.4;
 const DARK_EARTH = 0.100;
 const DARK_SLABS = 0.073;
 const DARK_DAMP = 0.5;
-const DARK_MOST = 6.0;
+const DARK_MOST = 8.5;
 // The green of the pictures of cobbles, flags and earth, on the whole.
 const PICTURES = vec3<f32>(0.0705, 0.1018, 0.0801);
 // That much of the light on an open square is the same, in the sun and under a closed sky. There
@@ -493,7 +504,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     var film = 0.0;
     // A hard stone gives way less than the joints round it.
     let broad_ = mix(0.12, 0.17, middle) * (1.35 - 0.70 * laid.a);
-    if kind < CUT && !unworn {
+    if kind < CUT && !unworn && has_traffic((p - corner.xy) * corner.zw) {
         // The card itself goes from pixel to pixel in 256 steps, and these are half a metre wide.
         let place = (p - corner.xy) * PIXELS - 0.5;
         let pixel = vec2<i32>(floor(place));
@@ -504,7 +515,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         let d = traffic_in(pixel + vec2(1, 1));
         let traffic = mix(mix(a, b, part.x), mix(c, d, part.x), part.y);
         let from_way = traffic.r * WAY + 0.26 * (middle - 0.5) + 0.08 * (fine - 0.5);
-        worn = traffic.g * (1.0 - smoothstep(0.75 * WAY, 0.95 * WAY, from_way));
+        worn = traffic.g * (1.0 - smoothstep(0.75 * WAY, 0.95 * WAY, from_way)) * (1.0 - calm);
         aside = WAY * PIXELS * vec2(mix(b.r - a.r, d.r - c.r, part.y), mix(c.r - a.r, d.r - b.r, part.x));
         across = min(coarse, abs(dot(dpdx(p), aside)) + abs(dot(dpdy(p), aside)) + 1e-4);
         // Not every wagon goes in the ruts of the one before.
@@ -605,7 +616,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     // How light the ground is here without its grain, and how light it shall seem in the dark.
     let stones = tint * mix(PICTURES.x, PICTURES.y, flags) * tone.g;
     let earthen = tint * PICTURES.z * soil.g;
-    let own = mix(mix(stones, earthen * trodden.g, mud), earthen, covered);
+    let own = mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered);
     let bed = f32(kind == CUT);
     let earthy = max(mud, covered);
     let asked = mix(max(stones, bed * DARK_SLABS), DARK_EARTH, earthy);

@@ -70,6 +70,10 @@ RUNS = [("The Wool Gate", "WOOL_LOFTS", "Seven Lofts"), ("The Stone Gate", "STON
         ("The Stone Gate", "STONE_TALLAGE", STAND), (STAND, "TALLAGE_TURN", (-212.0, 83.0)),
         ("Seven Lofts", "LOFTS_DRAPERS", "The Draper's Reach"), ("The Draper's Reach", "DRAPERS_WOOL", "The Wool Gate"),
         ("The Draper's Reach", "DRAPERS_STONE", "The Stone Gate")]
+# Through a gate they go straight, and a metre inside it they turn to their first bend (`days` there). The
+# way goes on to where the ruts of the road outside have begun: WALL_OPENINGS in src/city/mod.rs and five
+# metres out.
+THROUGH = {"The Wool Gate": ((0.0, -1.0), (-24.5, 362.0)), "The Stone Gate": ((-1.0, 0.0), (351.5, 94.5))}
 # The gates and the stalls along the Cut, from and to in Z, west and east, and how far out from the
 # wall they have trodden the bank. The four great gates have the most of it.
 CUT_DOORS = [[(-9.8, -2.0), (-22.0, -18.6), (-15.2, -11.8), (-40.2, -32.1), (-49.3, -42.3), (-58.6, -53.4), (-69.9, -62.1),
@@ -142,7 +146,17 @@ def wagon_ways(terraced):
     own = lambda name: bends.get(f"TERRACED_{name}", bends[name]) if terraced else bends[name]
     if len(bends) != 7 + 4:
         sys.exit(f"round/cart_road.rs has other runs than RUNS here: {sorted(bends)}")
-    return [[places.get(a, a), *own(name), places.get(b, b)] for a, name, b in RUNS]
+
+    def end(place):
+        """From outside to where the way in the city begins."""
+        if place not in THROUGH:
+            return [places.get(place, place)]
+        (dx, dz), outside = THROUGH[place]
+        x, z = places[place]
+        return [outside, (x, z), (x + dx, z + dz)]
+
+    # Going out they need not go straight before the gate.
+    return [[*end(a), *own(name), *[p for k, p in enumerate(reversed(end(b))) if b not in THROUGH or k > 0]] for a, name, b in RUNS]
 
 
 def traffic(terraced, square):
@@ -178,7 +192,7 @@ def traffic(terraced, square):
         for low, high in doors:
             far, much = (GREAT_OUT_M, 1.0) if any(low - 1 < at < high + 1 for at in great) else (DOOR_OUT_M, 0.75)
             off = np.maximum(np.maximum(low - z, z - high)[None], ((x - wall) * out - far)[:, None])
-            here = ((x - wall) * out > -1.0)[:, None] & (off < 1.0)
+            here = ((x - wall) * out > -0.5)[:, None] & (off < 1.0)
             trodden = np.maximum(trodden, np.where(here, much * (1 - step(off, -0.6, 0.6)), 0))
     return dict(way=way.d, wear=wear, trodden=trodden)
 
