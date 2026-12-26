@@ -411,6 +411,34 @@ fn the_actual_eight_rigs_support_their_weight_and_work_then_release_their_joints
     );
 }
 
+/// However they like to sit, there is a place for most hands beside the bowls, and the others lie in
+/// the lap.
+#[test]
+fn nobody_at_a_table_has_a_hand_in_a_bowl() {
+    use cathedral_sim::round::ox_room::SEATS;
+    let mut seat = Seat::guest([Entity::PLACEHOLDER; 2]);
+    let (mut all, mut in_the_lap) = (0, 0);
+    for spot in SEATS.iter().filter(|spot| spot.seat.unwrap().table) {
+        seat.take(spot);
+        for stature in [1.0, 0.75] {
+            seat.measure(stature);
+            for way in 0..4 {
+                seat.lay_the_hands(way);
+                all += 2;
+                in_the_lap += seat.laid.iter().filter(|at| at.is_none()).count();
+                for (side, at) in [-1., 1.].into_iter().zip(seat.laid) {
+                    assert!(at.is_none_or(|at| seat.room(side, at) > 0.));
+                }
+                if let [Some(left), Some(right)] = seat.laid {
+                    assert!(left.distance(right) >= 0.09, "{left} {right}");
+                }
+            }
+        }
+    }
+    // One in eight is there by choice.
+    assert!(all == 336 && in_the_lap < 90, "{in_the_lap} of {all}");
+}
+
 /// Tobin on every seat of the Hungry Ox in turn, standing where the round would have a guest,
 /// and Tib Mott, who is nine and carries a blanket.
 #[test]
@@ -483,6 +511,49 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
                 let sole = point(w, guest, foot, Vec3::NEG_Y * FOOT_HEIGHT);
                 assert!((sole.y - GROUND_Y).abs() < 0.002, "{sole:?}");
             }
+            // A free hand on the table lies palm down, and what is carried is just over it. Tib is
+            // small, and her arms go up to it.
+            let rig = w.get::<BodyRig>(guest).unwrap();
+            let seat = w.get::<Seat>(guest).unwrap();
+            // Along the forearm, for what is put by still turns the anchor of the hand.
+            let along = |fore, grip: f32| point(w, guest, fore, Vec3::Y * (HAND_ANCHOR_Y + grip));
+            let back = |palm| {
+                let palm = w.get::<GlobalTransform>(palm).unwrap();
+                (palm.rotation() * Vec3::Z).y
+            };
+            let hands = [
+                (rig.left_forearm, rig.left_palm, seat.stroke.left),
+                (rig.right_forearm, rig.right_palm, seat.stroke.right),
+            ];
+            // A blanket is put by for a table, and lies on the arm by the fire.
+            assert_eq!(seat.aside, wanted.table && blanket.is_some());
+            if let Some(prop) = blanket {
+                let hidden = *w.get::<Visibility>(prop).unwrap() == Visibility::Hidden;
+                assert_eq!(hidden, seat.aside);
+            }
+            for (i, (fore, palm, at)) in hands.into_iter().enumerate() {
+                let loaded = i == 0 && seat.carries && !seat.aside;
+                assert!(loaded || back(palm) > 0.7, "palm {i}: {}", back(palm));
+                if wanted.table && at.y > 0.1 {
+                    let grip = if loaded { 0. } else { hands::PROP_IN_HAND_Y };
+                    let high = along(fore, grip).y - GROUND_Y;
+                    assert!((high - TABLE - 0.049).abs() < 0.015, "hand {i} at {high}");
+                    // From the wrist to the fingertips, where they would be in the city.
+                    for grip in [0., -0.05, -0.10, -0.14] {
+                        let turn = Quat::from_rotation_y(spot.yaw() as f32);
+                        let at = (spot.at.as_vec3() + turn * along(fore, grip)).xz();
+                        for [x, z, wide] in ware::WARE {
+                            let past = at.distance(vec2(x, z)) - wide;
+                            assert!(past > 0.025, "hand {i} {past} m from the thing at {x} {z}");
+                        }
+                    }
+                }
+            }
+            // The front of the coat goes over the thighs with the belt where it was.
+            let skirt = w.get::<Transform>(rig.skirt).unwrap();
+            let belt = Vec3::Y * figures::BELT_Y;
+            assert!(skirt.transform_point(belt).distance(belt) < 0.001);
+            assert!((skirt.rotation * Vec3::NEG_Y).z < -0.4);
             // One points at them where they are seen.
             let target = w.get::<ActorTarget>(guest).unwrap();
             assert!(target.center.xz().distance(to.xz()) < 0.001);
@@ -493,8 +564,15 @@ fn a_guest_is_drawn_on_the_seat_that_they_stand_by() {
             let seat = w.get::<Seat>(guest).unwrap();
             assert!(!seat.active() && !seat.changed);
             assert!(hips(w).distance(standing) < 0.05, "{:?}", hips(w));
-            for foot in seat.feet {
-                assert_eq!(w.get::<Transform>(foot).unwrap().rotation, Quat::IDENTITY);
+            let rig = w.get::<BodyRig>(guest).unwrap();
+            for part in [seat.feet[0], seat.feet[1], rig.skirt] {
+                assert_eq!(w.get::<Transform>(part).unwrap().rotation, Quat::IDENTITY);
+            }
+            // By now Tobin holds his cuffs again. Tib has her blanket back on her arm.
+            if let Some(prop) = blanket {
+                let palm = w.get::<Transform>(rig.left_palm).unwrap();
+                assert_eq!(palm.rotation, Quat::IDENTITY);
+                assert_eq!(w.get::<Visibility>(prop), Some(&Visibility::Inherited));
             }
         }
     }

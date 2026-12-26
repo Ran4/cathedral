@@ -30,13 +30,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+pub mod at_work;
 mod bread_line;
 pub(crate) mod cart_road;
 pub mod hangman;
 pub mod home_doors;
 pub mod hungry_ox;
 pub mod motion;
-mod new_ground;
 pub mod one_shadow;
 pub mod ox_room;
 pub mod pie_basket;
@@ -1350,7 +1350,8 @@ pub struct Round {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct OwedAtHold {
     /// Where the round (rung 9) was sending them: the post they were stopped
-    /// on the way to, or `None` when no leg was live.
+    /// on the way to, or their own place there if they work in an open house
+    /// ([`Round::due_point`]). `None` when no leg was live.
     leg: Option<Vec3>,
     /// Whether the lamp window was open, so a keeper's beat was already owed.
     lamps: bool,
@@ -2568,11 +2569,14 @@ impl Round {
         let Some(person) = self.people.get(id) else {
             return Vec::new();
         };
-        let leg_lead = |leg: &RoundLeg| {
+        let leg_lead = |leg: &RoundLeg, office: Office| {
             let label = if leg.is_home { "their home" } else { leg.label.as_str() };
-            let at = self.prayer_place(id, leg.at).unwrap_or(leg.at);
+            let work = || Some(self.work_place(id, leg.at, office, time.weekday)?.at);
+            let own = self.prayer_place(id, leg.at).or_else(work);
+            let at = own.unwrap_or(leg.at);
             (at, label.to_string())
         };
+        let now = |leg: &RoundLeg| leg_lead(leg, time.office);
         let home = person.home.map(|home| (home, "their home".to_string()));
         let current = self
             .spare_shadow_mark(id, time)
@@ -2585,13 +2589,13 @@ impl Round {
                 self.pie_post(id, time)
                     .map(|(at, name)| (at, name.to_owned()))
             })
-            .or_else(|| hangman::lodging(id, person, time).map(leg_lead))
-            .or_else(|| round_leg(person, time).map(leg_lead))
+            .or_else(|| hangman::lodging(id, person, time).map(now))
+            .or_else(|| round_leg(person, time).map(now))
             .or_else(|| home.clone());
         let mut leads: Vec<Lead> = Vec::new();
         for (at, label) in current
             .into_iter()
-            .chain(person.legs.iter().map(leg_lead))
+            .chain(person.legs.iter().map(|leg| leg_lead(leg, leg.from)))
             .chain(home)
         {
             if !leads.iter().any(|lead| lead.at == at) {
@@ -2953,7 +2957,9 @@ impl Round {
             }
             let at_post = |leg: &&RoundLeg| {
                 let inside = self.prayer_place(id, leg.at);
-                let mut posts = std::iter::once(leg.at).chain(inside);
+                let work = self.work_place(id, leg.at, leg_time.office, leg_time.weekday);
+                let own = inside.into_iter().chain(work.map(|place| place.at));
+                let mut posts = std::iter::once(leg.at).chain(own);
                 posts.any(|at| position.distance(at) <= post_radius)
             };
             if let Some(leg) =
@@ -8042,14 +8048,21 @@ fn service_sources(
         // the home, a trade vessel to the workshop the current leg names — so a
         // fuller resumes their post instead of trudging home first. The ladder
         // resumes on arrival either way (`delivery_point`).
-        let target = round
+        let post = round
             .people
             .get(&drawer)
-            .map(|person| delivery_point(person, time.office, time.weekday))
-            .map(|at| round.prayer_place(&drawer, at).unwrap_or(at));
+            .map(|person| delivery_point(person, time.office, time.weekday));
+        let own = post.and_then(|at| {
+            let work = || round.open_work_place(nav, &drawer, at, time);
+            round.prayer_place(&drawer, at).or_else(work)
+        });
+        let target = own.or(post);
         let position = world.characters.get(&drawer).map(Character::position_m);
         if let (Some(target), Some(position)) = (target, position) {
-            let path = if seated::is_pitch(&drawer, target) || nav.nave_door(target).is_some() {
+            let path = if own.is_some()
+                || seated::is_pitch(&drawer, target)
+                || nav.nave_door(target).is_some()
+            {
                 route_path_to_point(nav, &drawer, position, target)
             } else {
                 route_path(nav, &drawer, position, target)
@@ -8146,7 +8159,8 @@ fn delivery_point(person: &Townsperson, office: Office, weekday: Weekday) -> Vec
 /// come due since, is given
 /// [`DUTY_PRESSURE`] and the one excuse turn. A duty already owed when the talk
 /// began — the post they were stopped on the way to, the taper put down to
-/// answer — still waits for the lapse, across any bell that starts no new leg.
+/// answer — still waits for the lapse, across any bell that starts no new leg
+/// and gives them no other place at the same post.
 /// The hold set does not say who is talking to the player, so two NPCs deep in
 /// talk part at the bell as well.
 fn run_ladder(
@@ -8190,7 +8204,8 @@ fn run_ladder(
         let held = in_conversation.contains(&id);
         if held && !round.owed_at_hold.contains_key(&id) {
             let owed = OwedAtHold {
-                leg: round_leg(&round.people[&id], time).map(|leg| leg.at),
+                leg: round_leg(&round.people[&id], time)
+                    .map(|leg| round.due_point(&id, leg.at, time)),
                 lamps: lamp_window(time.office),
                 errand: things::errand_live(world, &id, time.game_days()).is_some(),
             };
@@ -8300,7 +8315,7 @@ fn run_ladder(
                 Decision::Travel(target) => {
                     // A voluntary visit or a step with one's ale can wait for a conversation.
                     !round.people[&id].legs.is_empty()
-                        && owed.leg != Some(*target)
+                        && owed.leg != Some(round.due_point(&id, *target, time))
                         && !spare_shadow::is_mark(&id, *target)
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
@@ -8529,6 +8544,23 @@ fn weather_shelter_threshold(
     }
 }
 
+/// [`choose_weather_shelter`] from where `id` is, or else, when they work in the open, from the
+/// street before their work. The graves of Saint Maren's are too far from any roof, and the
+/// street is not. Whoever has worked in a hall goes home.
+fn choose_roof(
+    round: &Round,
+    world: &World,
+    nav: &NavData,
+    id: &ActorId,
+    position: Vec3,
+    office: Office,
+    release_threshold: f64,
+) -> Option<WeatherShelterIntent> {
+    let from = |at| choose_weather_shelter(round, world, nav, id, at, office, release_threshold);
+    let street = || round.street_before_work(id, position, |place| !place.is_dry());
+    from(position).or_else(|| from(street()?))
+}
+
 /// Pick a public, open, reachable shelter without overfilling it.  Route
 /// distance is the primary score; a small stable actor/shelter salt breaks
 /// equal-distance ties and spreads a crowd between adjacent awnings.
@@ -8743,6 +8775,7 @@ fn decide_with_clock(
     let person = &round.people[id];
     let character = &world.characters[id];
     let position = character.position_m();
+    let looks = || round.looks_from(id, position);
     let water = person
         .source
         .map(|source| (character.needs().thirst, round.sources[source].queue.len()));
@@ -8828,7 +8861,7 @@ fn decide_with_clock(
         if !carrying
             && pillory.is_none()
             && let Some(stall) =
-                nearest_open_stall(round, world, id, position, office, weekday, false)
+                nearest_open_stall(round, world, id, looks(), office, weekday, false)
         {
             return (Decision::ApproachStall(stall), Some(FAMISHED_PRESSURE));
         }
@@ -8893,7 +8926,7 @@ fn decide_with_clock(
         } else if !carrying
             && pillory.is_none()
             && let Some(stall) =
-                nearest_open_stall(round, world, id, position, office, weekday, true)
+                nearest_open_stall(round, world, id, looks(), office, weekday, true)
         {
             return (Decision::ApproachStall(stall), None);
         }
@@ -9090,8 +9123,10 @@ fn decide_with_clock(
         && let Some(release_threshold) =
             weather_shelter_threshold(character, id, world.current_weather)
         && !round.is_called_to_the_ox(world, nav, id, time)
+        // Whoever works in a shop or a cloth hall is dry there.
+        && !round.works_under_a_roof(id, time)
         && let Some(intent) =
-            choose_weather_shelter(round, world, nav, id, position, office, release_threshold)
+            choose_roof(round, world, nav, id, position, office, release_threshold)
     {
         return (Decision::SeekShelter(intent), None);
     }
@@ -9173,8 +9208,9 @@ fn decide_with_clock(
                 (Decision::ErrandWalk(post), None)
             };
         }
-        // The watch of a station and the congregation stay on a place of their own.
-        if let Some(place) = round.fixed_place(world, nav, id, leg.at) {
+        // The watch of a station, the congregation and whoever works in an open house stay on a
+        // place of their own.
+        if let Some(place) = round.fixed_place(world, nav, id, leg.at, Some(time)) {
             return if position.distance(place) <= standing::AT_PLACE_M {
                 (Decision::Stay, None)
             } else {

@@ -1299,9 +1299,10 @@ fn build_sheet<'a>(
     );
 
     let position = actor.position_m();
-    let location_description = world
-        .area_map
-        .location_description(position)
+    // The areas are of the streets. Whoever works in an open house knows which one it is.
+    let location_description = crate::round::at_work::room_of(actor.id(), position)
+        .map(str::to_owned)
+        .or_else(|| world.area_map.location_description(position))
         .unwrap_or_else(|| actor.location_description().to_string());
     let relation = |id| LoreRelation {
         id,
@@ -1772,10 +1773,14 @@ fn on_your_way(world: &World, actor: &Character, strings: &PromptStrings) -> Opt
             _ => {}
         }
     }
-    let name = world
-        .places
-        .nearest(inside.unwrap_or(end), WALK_DESTINATION_SNAP_M)
-        .map(|place| place.name.clone())
+    let nearest = || {
+        let to = inside.unwrap_or(end);
+        world.places.nearest(to, WALK_DESTINATION_SNAP_M)
+    };
+    // Beside a cloth hall the nearest place can be the door of somebody they do not know.
+    let name = crate::round::at_work::post_of(actor.id(), end)
+        .map(str::to_owned)
+        .or_else(|| nearest().map(|place| place.name.clone()))
         .or_else(|| world.area_map.location_description(end))?;
     Some(strings.walking_to.replacen("%s", &name, 1))
 }

@@ -1,5 +1,5 @@
-//! Goods along the posted wall. The two baskets and the crate are dressing,
-//! not new street solids. Shelter walks must still respect their visible feet.
+//! Goods along the posted wall. `bell_square::stand` has the solids of the two
+//! baskets and the crate. Shelter walks keep clear of their visible feet.
 mod aisles;
 use bevy::prelude::Vec3;
 
@@ -111,7 +111,7 @@ fn lead(
         return true;
     }
 
-    // A prior save may start a few centimetres inside a basket clearance.
+    // Whoever was pushed may start a few centimetres inside a basket clearance.
     // Escape towards the mouth before turning across the basket's face.
     let radius = nav.grid().agent_radius_m;
     let (bx, bz, br, _) = BASKETS[0];

@@ -67,7 +67,7 @@ SHAMBLES = Street(
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
     # Who lives in the lane. All of it stands by a wall, and nobody walks there.
-    stands_in=(2,),
+    stands_in=(2,), baked=False,
     stands=[
         ("omb_f0002", -1.33, 0.20, 0, "bench"),
         ("omb_f0001", 4.10, 0.40, 0, "cask"), ("omb_f0001", 4.82, 0.38, 0, "cask"), ("omb_f0001", 5.46, 0.32, 0, "small tub"),
@@ -177,6 +177,7 @@ CINDER = Street(
         "omb_f0145": [(3.3, 0.95, 2.3, 0.0, 0.25), (0.4, 1.05, 1.5, 0.95, 0.75), (-2.6, 0.9, 1.55, 0.8, 0.6)],
         "omb_f0143": [(-1.9, 1.2, 1.45, 1.05, 0.95), (1.5, 0.9, 2.25, 0.0, 0.35)],
     },
+    smithies=[("omb_f0145", 0.4)],
     stands=[
         ("omb_f0144", 6.05, 0.78, -7, "table"), ("omb_f0144", -0.38, 0.0, 0, "panels"),
         ("omb_f0144", -3.52, 0.72, 4, "crates"), ("omb_f0144", -2.68, 0.33, 0, "tub"), ("omb_f0144", -3.8, 1.4, 20, "blocks"),

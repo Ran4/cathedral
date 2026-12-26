@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Eel Bridge och Alder Moorings finns i develop (43) och är sedda i spelet. Tanners' Slip är inte påbörjad.
+Status: 2026-12-26 · Eel Bridge och Alder Moorings finns i develop (43) och är sedda i spelet. Tanners' Slip är godkänd som förhandsbild och skriven i Rust på `vertical/t10-tanners`, inte byggd.
 
 # M6B · Eel Bridge, Alder Moorings och Tanners' Slip
 
@@ -60,39 +60,87 @@ Specen skrevs 2026-12-19, före terrasserna. Den här delen är ny 2026-12-24.
 
 ## Tanners' Slip
 
-Det som följer är den äldre planen från 2026-12-19. Den gäller bara Tanners' Slip nu: det som står om Alder är ersatt av delen ovan.
+Ny del 2026-12-26. Den ersätter planen från 2026-12-19, som räknade med väggar som inte finns: gränden går över ett tomt
+fält. Arbetet ligger på `vertical/t10-tanners`, och ska in i bygge 49 eller 50.
 
-**Första leverans.** Lämna här en måttsatt gång från F01 (−296 / −215)
-via F02 mot den verkligt nåbara magasinsgården J01/J02. Ange minst tre
-snitt per rum med hus, nollbaserad kant, s från första hörnet, XZ, fria
-bredder, höjd, sikt, dörrar, ståplatser, möten och vagnens svep. Håll
-fasta planmått isär från tak, luckor och väggliv som måste mätas efter M1A.
-Lämna M2 ett kort förslag på saknade före-vyer med start, blick och gångtid,
-inklusive en obruten rundning och återblick från ljuset.
+**Facit:** `lore/inspiration_images/places/tanners_slip/tanners_slip_001.png`. En trång, helt torr arbetsgränd: till vänster ett
+öppet arbetsrum med hudar, en svartbränd och lagad brandmur, och en brädvägg med lyftblock. Till höger puts och sten med
+utkragade våningar på konsoler. Bänkar, ramar med spända hudar, travar, säckar med bark och tunnor. Längst bort stänger husen
+till vid en krök. Loren (`02_canonical_gazetteer.md`): inget vatten syns, murverket är lagat efter branden F.157.
 
-* `/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/tanners_slip/tanners_slip_001.png`.
-  Följ F01_1 vid (−298,18 / −230,51) till F02 (−302 / −254).
-  Undersök var den långa väggen kan bli en lagad brandsida och motsidan
-  få ett indraget arbetsrum under sneda, bärande övervåningar. Pröva
-  höjd på skinn, torkramar och händer, en riktig krök och öppning mot
-  fraktvägen. Spara F03 för granskning från andra hållet.
-* `/home/ran/src/rust/cathedralbevy/lore/inspiration_images/places/the_alder_moorings/the_alder_moorings_001.png`.
-  Pröva sträckan från lågt, mörkt förvalv till en djup lastplats och ljus
-  hög gång. Se över och under last, följ rep och upplag till marken.
-  Mät inre sidor av `named_moorings_1` till `named_moorings_4`.
-  Sista ritade vägsegmentet går in i magasin 1. Hitta farbar väg i
-  verklig kollision och graf. Skydda befintliga tre tvättlinor mellan
-  magasin 1 kant 2 och magasin 4 kant 3. Mät 1,00 / 5,25 / 9,50 m från
-  hörn 3 mot hörn 2 respektive 0, med 0,15 m inbäddning. Avgränsa magasin 3 mot Eels
-  överlapp. Lämna bron, pilen, ringarna, saltvägen och torra marken
-  intakta. Granska J03 och en ny blick tillbaka mot mörkret.
+### Hur det är i dag
 
-**Ägare och nästa beslut.** Samma ägare behåller denna spec till verifiering
-och får efter klartecken egna modeller och prov i
-`/home/ran/src/rust/cathedralbevy/src/city/tanners_slip.rs` och
-`/home/ran/src/rust/cathedralbevy/src/city/moorings_yards.rs` med motsvarande undermappar.
-Avsluta före Green, Ox, broarna, Sluice och M5:s båda kartsnitt.
-Ändra inga befintliga moduler, kartor eller kameror. M2 avtalar anrop och
-samordnar väggsnitt, regn, mark, nav, sparningar och verifiering.
-Prova senare `all_three_slip_lines_clear_the_warehouse_and_reach_solid_walls`,
-dörrar, möten, last, vändning, kväll, regn, skugga och kostnad.
+| Sträcka | Vad som står där |
+|---|---|
+| Från korsningen (−250, −186) till kröken (−295,5, −213,6), 58 m | två stenhus på norra sidan (`omb_f0165`, `omb_f0166`), på södra ingenting |
+| Från kröken till magasinen (−302,6, −263,5), 50 m | ingenting. `river_east_lane` går jämsides och möter gränden vid (−299,4, −240,9) |
+| De sista 46 m | går in i magasin 1, som är stängt |
+
+* **Koden:** inget hus och ingen rekvisita hör till platsen. Den har en råttkoloni vid (−296, −229), en ljudruta där, och
+  sista tvättlinorna, som Alder redan har i sina prov.
+* **Fältet runt om** är gården `tanners_yard`, 45 × 90 m bar jord med stadsmuren bakom.
+
+### Marken i den klättrande staden
+
+* **Gränden** stiger från 3,7 m vid magasinen till 5,1 vid kröken och 6,9 vid korsningen, omkring 1 på 25.
+* **En stödmur** går längs X −303,4 från Z −258 till −197. Väster om den ligger gården på 2,5 m, alltså 1,2–2,5 m lägre.
+* I den platta staden är allt 0.
+
+### Vad som är fryst
+
+* **Gånglinjerna** i båda näten. Med plats för den som går är banden 5,6 m breda. Utkragningar får gå över dem från 3 m.
+* **Dörrarna** på de fem husen norr om gränden, de boendes platser framför dem och deras vägar dit.
+* **Tre garvares egna platser** i kröken: (−295,3, −228,2), (−296,8, −226,8) och (−294,9, −230,8), och Cobb Hawsers vid
+  (−299,9, −227,6). Där ska arbetet se ut att ske.
+* **Noden för gården** (−305,4, −243,6), och i den klättrande staden stigen från den längs muren.
+* **Tvättlinorna** mellan magasin 1 och 4, råttorna, och stödmuren.
+* Inga vagnar kör här.
+
+### Där det går att bygga
+
+Räknat mot båda näten samtidigt, med 0,6 m runt varje plats där någon står. Tre fält är fria:
+
+| Fält | Var | Vad det blir |
+|---|---|---|
+| Söder om första sträckan | X −297 till −262, Z −210 till −184, en triangel | **Vänster sida i loren:** öppet arbetsrum med hudar, brandmuren, brädväggen med lyftblocket |
+| Inre hörnet, öster om andra sträckan | X −292 till −283, Z −239 till −210 | garveriet med torkloft, utkragat över gränden |
+| Väster om kröken | X −321 till −304, Z −218 till −201 | **Slutet av vyn:** höga hus tvärs över, med foten på den lägre gården |
+
+### Plan
+
+1. Förhandsbild i Blender i båda städerna, från lorens håll och från magasinen.
+2. Efter ditt ja: `src/city/tanners.rs` med packfil, kollision, regn, kvällsljus och prov, på samma sätt som `drapers.rs`.
+3. **Farten:** inga nya materialsorter. Högst 65 000 trianglar nära och 6 000 på håll (beslut 2026-12-26). Högst 0,2 ms.
+4. **Stenhällar** i gränden i stället för gatsten: gator, i ett eget steg (leverans 855).
+5. **Folk som går runt husen:** den andra bakningen, `features/gangvagarna_bakas_om.md` steg 10.
+
+### Formen, 2026-12-26
+
+Tretton delar i `scripts/tanners`, ritade med samma verktyg som Draper's Reach (`--site tanners`). Ritad i Blender i båda
+städerna, dag och kväll. **Godkänd 2026-12-26.** I spelet är den `src/city/tanners.rs` och `assets/places/tanners.bin`.
+
+| Del | Vad |
+|---|---|
+| `S1` | det öppna arbetsrummet, med hudar, skärbord, kar, säckar med bark och en brädvind |
+| `S2`, `E3` | brandmurarna från F.157, svarta av sot och lagade |
+| `S3` | barkboden, med loft och lyftblock |
+| `S4`, `S5`, `N3`, `E1` | hus av sten med två våningar som lutar ut över gränden |
+| `N1`, `N2` | utbyggnader på konsoler över de två stenhusen, och flagnande puts på deras vägg |
+| `E2` | skjulet där garvarna skrapar |
+| `W1`, `W2` | husen tvärs över slutet, med galleri över en stängd port |
+
+* **Trianglar:** omkring 63 500 nära och 2 800 på håll, från 96 000 och 19 100. Varje hus har två former, och den enkla tar över 80 m från
+  mitten av sin grupp. Inga nya materialsorter: ytorna är hallarnas och Wickmarkets.
+* **Kollision:** räknad mot båda städernas nät efter bakningen i 48. Inget fast under 2,5 m står i vägen.
+* **Muren över gården** har en 1,3 m hög bröstning i den klättrande staden. `W1` och `W2` står på muren, med bröstningen inne i bottenvåningen.
+  I den platta staden går folk där muren skulle ha stått, så där står de 1,15 m längre in.
+* **Kvällen:** sju lyktor utan skugga, vid arbetsrummet, skjulet, brandmurarna, hudramarna i kröken och utbyggnaden.
+* **Inga hål:** packaren behåller varje yta som syns från gränden, och en strålsökare letar efter baksidor.
+* Fönstren på `omb_f0165` och `omb_f0166` bakom utbyggnaderna är igenmurade, som vid Alder.
+
+### Vad som skulle fälla det
+
+* Något fast under 2,5 m i vägen för en gånglinje, en stig eller en plats där någon står, i någon av städerna.
+* Att gränden ser ner mot vatten, eller att något ser blött ut.
+* Att de boende i husen norr om gränden får en vägg framför dörren.
+* Springor under golv och murar, eller hål där man faller ner vid stödmuren.

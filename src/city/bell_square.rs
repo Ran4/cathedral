@@ -7,19 +7,20 @@
 //! The square is level in both cities, and all of it is as high as the tower.
 //!
 //! Under those stairs is Bellfoot Passage, after `bellfoot_passage_001.png`. It has an arch to the
-//! square, and the low wall on its other side is open between two posts. Whoever plays goes through
-//! both. The streets were baked with two whole walls, so townspeople do not until the next bake.
+//! square, and the low wall on its other side is open between two posts. Only whoever plays goes
+//! through those: to the streets both walls are whole (`carved.rs`).
 //!
-//! The plan has one great block for the tower, and the streets were baked round that. The tower
-//! is a narrow one in its north-west corner now, and nothing of it is outside the block lower
-//! than a man can reach. Where its walls stand back there is room that nobody walks in
-//! (`OPEN`). The arch comes down on two houses and not in the street.
+//! The plan has one great block for the tower. The tower is a narrow one in its north-west
+//! corner, and nothing of it is outside the block lower than a man can reach. Where its walls
+//! stand back there is room (`OPEN`). The arch comes down on two houses and not in the street.
 
 #[cfg(test)]
 pub(super) mod tests;
 
 use super::{
-    CityMaterials, CollisionWorld, MeshData, coswald,
+    CityMaterials, CollisionWorld, MeshData,
+    bellfoot_wait::{BASKETS, CRATE_CENTER, CRATE_SIZE},
+    coswald,
     pack::{self, Batch, Pack, numbers},
     smoke, stable_hash,
     terrain_trial::View,
@@ -31,6 +32,7 @@ use bevy::{
     math::{vec2, vec3},
     prelude::*,
 };
+use std::f32::consts::FRAC_PI_4;
 
 pub(super) const HOUSE: &str = "named_bellstand_tower";
 /// The first of the steps of the crier's platform, which keeps the place that the plan gives it.
@@ -42,6 +44,13 @@ pub(super) const OPEN: [[f32; 4]; 3] = [
     [33.8, -190.25, 35.3, -176.5],
     [33.8, -201.5, 34.9, -190.25],
     [46.5, -177.1, 55.8, -176.5],
+];
+
+/// The two walls of Bellfoot Passage, as if they were whole.
+#[cfg(test)]
+pub(super) const PORCH_WALLS: [[f32; 4]; 2] = [
+    [34.45, -176.5, 35.15, -163.5],
+    [39.95, -176.5, 40.65, -163.5],
 ];
 
 /// The form counts from here.
@@ -97,6 +106,14 @@ fn level(trial: Option<&View>) -> f32 {
     trial.map_or(0.0, |view| view.town_lift(HOUSE))
 }
 
+/// The plan of a round basket.
+fn basket(x: f32, z: f32, reach: f32) -> [[f32; 2]; 8] {
+    [0, 1, 2, 3, 4, 5, 6, 7].map(|k| {
+        let out = Vec2::from_angle(k as f32 * FRAC_PI_4) * reach;
+        [x + out.x, z + out.y]
+    })
+}
+
 /// The solids, in the place of the block of the plan.
 pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     let level = level(trial);
@@ -105,6 +122,13 @@ pub(super) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
         let ring: Vec<_> = ring.map(|&[x, z]| [PLACE.x + x, PLACE.y + z]).collect();
         world.add_convex_prism(&ring, solid.low + level, solid.high + level);
     }
+    // The two baskets and the crate under the stairs are drawn by the pack, which has no solids
+    // for them.
+    for (x, z, reach, top) in BASKETS {
+        world.add_convex_prism(&basket(x, z, reach), level, level + top);
+    }
+    let place = CRATE_CENTER + Vec3::Y * level;
+    world.add_box(place - CRATE_SIZE * 0.5, place + CRATE_SIZE * 0.5);
     // The streets of the city that climbs end at the block of the plan. The flags in its open
     // parts carry a body.
     if trial.is_some() {
@@ -143,14 +167,14 @@ pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
 pub(super) struct Stuff {
     /// The ashlar of the tower, also on the porch at its foot.
     pub(super) stone: Handle<StandardMaterial>,
-    rubble: Handle<StandardMaterial>,
-    cut: Handle<StandardMaterial>,
+    pub(super) rubble: Handle<StandardMaterial>,
+    pub(super) cut: Handle<StandardMaterial>,
     pub(super) oak: Handle<StandardMaterial>,
-    tile: Handle<StandardMaterial>,
+    pub(super) tile: Handle<StandardMaterial>,
     slate: Handle<StandardMaterial>,
     lime: Handle<StandardMaterial>,
-    paper: Handle<StandardMaterial>,
-    glass: Handle<StandardMaterial>,
+    pub(super) paper: Handle<StandardMaterial>,
+    pub(super) glass: Handle<StandardMaterial>,
 }
 
 impl Stuff {

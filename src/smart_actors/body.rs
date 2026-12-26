@@ -48,6 +48,7 @@ pub(super) mod averted_gaze;
 pub(super) mod awning;
 pub(super) mod faces;
 pub(super) mod figures;
+pub(super) mod firelight;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
 pub(super) mod idle_arms;
@@ -2703,7 +2704,7 @@ pub(crate) struct PoseTimer {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn animate_body_pose(
     time: Res<Time>,
-    clock: Option<Res<super::WorldClockState>>,
+    (clock, land): (Option<Res<super::WorldClockState>>, crate::ground::Land),
     engine: Option<NonSend<super::local_engine::LocalEngine>>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
     hush: Option<Res<crate::soundscape::OxHush>>,
@@ -2799,6 +2800,7 @@ pub(crate) fn animate_body_pose(
     for (entity, actor_id, transform, rig, mut state, at_stocks, seat, idler) in &mut roots {
         let seated = seat.filter(|s| s.active());
         let wall = idler.and_then(wall_rest::Idler::pose);
+        let dark = dark && lanterns::is_dark_at(&land, transform.translation);
         #[cfg(debug_assertions)]
         if show_hands && state.tier == PoseTier::A {
             idle_arms::observe(actor_id, transform, &state, now);
@@ -3526,7 +3528,7 @@ pub(super) fn loft(rings: &[Ring], sectors: usize, caps: Caps, tile_m: f32) -> M
         let center = positions.len() as u32;
         positions.push([ring.offset_x, ring.y, ring.offset_z]);
         normals.push(normal);
-        uvs.push([0.5, 0.5]);
+        uvs.push([ring.offset_x / tile_m, ring.offset_z / tile_m]);
         let rim = positions.len() as u32;
         for sector in 0..=sectors {
             let angle = sector as f32 / sectors as f32 * TAU;

@@ -215,6 +215,7 @@ impl PrecipitationOcclusionMap {
                         | "named_gaunt_house"
                         | "named_copp_shop"
                         | "named_hungry_ox"
+                        | "named_moorings_3"
                 );
             map.rasterize(&building.polygon, impact_y, material, permeable);
         }
@@ -424,8 +425,19 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
+        if let Some(y) = crate::city::tanners::roof(x, z, self.climbs) {
+            sample.impact_y = y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
         // The Hungry Ox stands askew to the cells, and the lane behind it is no wider than one.
         if let Some((y, material)) = crate::city::hungry_ox::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = material;
+            sample.sheltered_listener = true;
+        }
+        // The square is level in both cities.
+        if let Some((y, material)) = crate::city::green::roof(x, z) {
             sample.impact_y = street + y;
             sample.material = material;
             sample.sheltered_listener = true;
@@ -437,6 +449,12 @@ impl PrecipitationOcclusionMap {
         }
         if let Some(y) = crate::city::wickmarket::roof(x, z) {
             sample.impact_y = street + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
+        // The houses in Skinners' Court have one height, and the court falls away between them.
+        if let Some(y) = crate::city::skinners::roof(x, z) {
+            sample.impact_y = self.ground.y(crate::city::skinners::COURT) + y;
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
@@ -719,6 +737,7 @@ mod tests {
         let terraces = PrecipitationOcclusionMap::of(City::Terraces, ground.clone());
         let (mut roofs, mut sunk, mut open, mut flags) = (0, 0, 0, 0);
         let mut lowest = f32::INFINITY;
+        let mut apart = Vec::new();
         for row in (0..level.height).step_by(3) {
             for col in (0..level.width).step_by(3) {
                 let x = MIN_X + (col as f32 + 0.3) * CELL_M;
@@ -729,6 +748,17 @@ mod tests {
                 flags += usize::from(kerb > 0.2);
                 assert_eq!(low.ground_y, kerb + PAVING_M);
                 assert_eq!(high.ground_y, street + PAVING_M);
+                // Two houses at Tanners' Slip stand on the wall over the yard in one city, and a
+                // little farther back in the other. Between the two there is a roof in one only.
+                let [here, there] = [false, true].map(|climbs| {
+                    let roof = crate::city::tanners::roof(x, z, climbs);
+                    roof.is_some()
+                });
+                if here != there {
+                    assert_ne!(high.material, low.material, "{x}, {z}");
+                    apart.push((x, z));
+                    continue;
+                }
                 assert_eq!(high.material, low.material, "{x}, {z}");
                 assert_eq!(high.sheltered_listener, low.sheltered_listener);
                 assert_eq!(high.puddle_surface, low.puddle_surface);
@@ -750,6 +780,10 @@ mod tests {
             "KAJ_RAIN roofs={roofs} sunk={sunk} open={open} flags={flags} lowest={lowest:.2}"
         );
         assert!(lowest > 2.5, "a roof {lowest} m over the street");
+        // By their fronts and their backs, and nowhere else.
+        let by_the_wall =
+            |(x, z): &(f32, f32)| (-314.0..-300.0).contains(x) && (-242.0..-202.0).contains(z);
+        assert!((1..=4).contains(&apart.len()) && apart.iter().all(by_the_wall));
         assert!(flags > 20, "only {flags} places on the margin of the Cut");
         // The roofs of the level city are below half of these streets.
         assert!(open > 10_000 && roofs > 4_000 && sunk * 5 > roofs * 2);
