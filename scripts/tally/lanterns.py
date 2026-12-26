@@ -155,7 +155,7 @@ def main():
         def add(h, u, y, away, *what):
             at, out = h.side.at(u, y, away), h.side.out
             x, z = at[0] + street.middle[0], at[2] + street.middle[1]
-            lines.append("\t".join([name, h.id, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
+            lines.append("\t".join([name, h.house, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
             return x, z
 
         for house, wish in places:

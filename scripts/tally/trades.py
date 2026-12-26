@@ -16,13 +16,13 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 # How much of the wall each of them takes.
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
-    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82,
+    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, badges=1.2,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
 # From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
 BOARDS = 0.27
-SMALL = {"skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
+SMALL = {"hides", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
 # These lie in loops of rope, or have a line of their own.
 NO_POLE = {"planks", "shield", "oars", "wheel"}
 
@@ -298,6 +298,29 @@ def pans(k, f, room, r):
         k.pole(g.at(way * wide, 0.19, 0), g.at(0, long, 0), 0.008, iron, k.dark, 4, 1.0, ends=False)
 
 
+def hides(k, f, room, r):
+    """Hides over the pole, wet from the shambles."""
+    for i in range(4):
+        x, wide = -0.60 + 0.40 * i, r.uniform(0.26, 0.33)
+        tone = (vec(0.150, 0.085, 0.052), vec(0.210, 0.170, 0.125), vec(0.095, 0.058, 0.040), vec(0.185, 0.120, 0.080))[i]
+        for side in (-1, 1):
+            line = lambda t, x=x, wide=wide, side=side: f.at(x - wide / 2 + wide * t, 0.03, side * 0.03)
+            yard.piece(k, line, (0.0, 1.0), min(room, 0.62) * r.uniform(0.75, 1.0), tone, np.random.default_rng(int(r.integers(99))))
+
+
+def badges(k, f, room, r):
+    """Badges of tin and lead for the pilgrims, sewn in rows on dark cloth."""
+    long = min(room, 0.62)
+    yard.piece(k, lambda t: f.at(-0.52 + 1.04 * t, 0.0, 0.0), (0.0, 1.0), long, vec(0.050, 0.030, 0.045), np.random.default_rng(3))
+    for row in range(int(long / 0.13)):
+        for i in range(7):
+            x, y = -0.45 + 0.15 * i + 0.075 * (row % 2) * (i < 6), -0.09 - 0.13 * row
+            wide = r.uniform(0.028, 0.042)
+            k.dark.brush = dull(vec(0.36, 0.355, 0.34) * r.uniform(0.6, 1.0) if r.random() < 0.75 else (0.34, 0.24, 0.09))
+            for side in (-1, 1):
+                k.dark.face([f.at(x + a, y + b, side * 0.045) for a, b in ((wide, 0), (0, wide), (-wide, 0), (0, -wide))], f.z * side, [(0, 0)] * 4)
+
+
 def candles(k, f, room, r):
     """Candles for the church, dipped and hung up in pairs by their wicks."""
     for i in range(7):
@@ -470,5 +493,5 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
-    skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
+    hides, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
 )}
