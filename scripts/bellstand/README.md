@@ -27,7 +27,7 @@ blender --background --threads 2 --python scripts/bellstand/view.py -- OUT lore 
 `TEX` has the game's pictures as PNG, by their names in `assets/textures`. Look at `far` first: down the south lane is
 where most people see the tower.
 
-The streets were baked round the block that the plan has for the tower, and they run a foot or two from it. So nothing
+The streets run a foot or two from the block that the plan has for the tower, and their lanes keep their breadth. So nothing
 lower than 2.5 m may stand outside that block, but for what is on the platform, in the two walls of the porch, or close by
 those walls where nobody walks. `src/city/bell_square/tests.rs` holds
 that, and where the walls stand back from the block the places are in `OPEN` in `src/city/bell_square.rs`.

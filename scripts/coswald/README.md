@@ -22,7 +22,8 @@ uv run scripts/coswald/paint.py --png TEX                                   # on
 blender --background --threads 2 --python scripts/coswald/look.py -- OUT lore gable --tex TEX
 ```
 
-The streets were baked when the yard was empty, so nothing that stops a body may stand in anybody's way. People walk
+The streets go round what stops a body here, and nothing of it may stand in anybody's way. After a change to the solids
+they have to be baked anew (`scripts/terrain/README.md`). People walk
 as far beside a link of the net as it is wide. In the city that climbs one link goes through the workshop, in at the
 middle of the gable and out at the first bay of the far side. `src/city/coswald/tests.rs` holds all of that, and it
 wants a solid for whatever is drawn between knee and head.

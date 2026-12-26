@@ -12428,10 +12428,12 @@ mod waiting_ground {
         for row in 0..6 {
             for col in 0..3 {
                 let key = format!("guest-{row}-{col}");
+                // Farther in the baskets and the crate stand along the wall.
+                let x = if row < 3 { 35.625 + 1.5 * col as f64 } else { 36.5 + 1.25 * col as f64 };
                 let p = if row == 0 && col == 2 {
                     edge
                 } else {
-                    Vec3::new(35.625 + 1.5 * col as f64, WALK_Y, -164.625 - 1.75 * row as f64)
+                    Vec3::new(x, WALK_Y, -164.625 - 1.75 * row as f64)
                 };
                 assert!(p == edge || waiting::usable(&FLOOR, &nav, p));
                 let id = add(&mut world, &mut round, &key, p);
@@ -12477,10 +12479,10 @@ mod waiting_ground {
     #[test]
     fn old_neighbours_share_a_roof_without_sharing_one_position() {
         let (mut world, mut round, nav, index) = fixture();
-        // Three actual positions in a saved shower. This fixture has no
-        // baskets, so any of the three targets would work on its own.
+        // As near to each other as three were in a saved shower. Any of the
+        // three targets would work on its own.
         let mut original = Vec::new();
-        for (i, (x, z)) in [(35.661, -169.329), (35.636, -169.518), (35.868, -169.500)]
+        for (i, (x, z)) in [(37.036, -169.329), (37.011, -169.518), (37.243, -169.500)]
             .into_iter()
             .enumerate()
         {

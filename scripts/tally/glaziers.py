@@ -43,8 +43,8 @@ class Room:
     """The room behind an opening. `x` runs along the wall from the middle of the opening, `y` up from the
     street and `d` in from the wall."""
 
-    def __init__(self, k, s, u, shape, r):
-        self.k, self.s, self.u, self.r = k, s, u, r
+    def __init__(self, k, s, u, shape, r, smithy=False):
+        self.k, self.s, self.u, self.r, self.smithy = k, s, u, r, smithy
         self.half, self.foot, self.rise, power = shape
         self.wide, self.top = self.half + BESIDE, self.foot + self.rise + OVER
         # The fire lies at the back, to one side.
@@ -52,7 +52,7 @@ class Room:
         self.power = power
         self.edge = outline(self.half, self.foot, self.rise, 10 if self.half > 1.1 else 8)
         # The solids in it, as from and to along the wall, in from it and up from the floor.
-        self.solids = []
+        self.solids, self.later = [], []
 
     def at(self, x, y, d):
         return self.s.at(self.u + x, y, -d)
@@ -125,6 +125,8 @@ class Room:
         if great and self.half > 1.1:
             # Beside the hearth, not in it.
             self.bench(self.fire[0] + 0.62 + 0.06 + 0.5)
+        if self.smithy:
+            self.anvil(0.62, 1.22)
 
     def hearth(self, great):
         """A block of brick with coals on it and a hood over them."""
@@ -161,6 +163,60 @@ class Room:
         if self.power > 0.55:
             k.told.append(("light", *self.at(self.half * -0.2, 1.35, 0.35), LAMP * self.power))
 
+    def lit(self, corners, normal, albedo, shine=0.0):
+        """A flat piece of something that is not brick, in the light of the fire. Iron shines where it lies
+        between the fire and the street."""
+        n = unit(vec(*normal))
+        corners = [np.asarray(q, float) for q in corners]
+        glow = self.k.glow
+        glow.brush, glow.shift = vec(1, 1, 1), np.zeros(2)
+        eye = vec(0, 1.6, -1.5)
+        tones = []
+        for q in corners:
+            half = unit(unit(self.fire - q) + unit(eye - q))
+            # And a little that the bricks throw back, or its dark side would be a hole.
+            light = self.light(q, n) + 0.05 * self.power
+            tones.append(np.minimum(HEARTH * WARM * light * (vec(*albedo) + shine * max(0.0, float(half @ n)) ** 5), far.BRIGHT))
+        glow.face([self.at(*q) for q in corners], self.s.way(n[0], n[1], -n[2]), [(0, 0)] * len(corners), tones=tones)
+
+    def loft(self, rings, albedo, shine=0.0, top=True):
+        """Rings of corners in the room, one after the other, joined into a body. The last of them is shut."""
+        for low, high in zip(rings, rings[1:]):
+            heart = (np.mean(low, axis=0) + np.mean(high, axis=0)) / 2
+            for i in range(len(low)):
+                j = (i + 1) % len(low)
+                ring = [vec(*q) for q in (low[i], low[j], high[j], high[i])]
+                n = np.cross(ring[2] - ring[0], ring[3] - ring[1])
+                self.lit(ring, n if n @ (sum(ring) / 4 - heart) > 0 else -n, albedo, shine)
+        if top:
+            way = np.mean(rings[-1], axis=0) - np.mean(rings[-2], axis=0)
+            self.lit(rings[-1], way, albedo, shine)
+
+    def anvil(self, x, d):
+        """An anvil on the stump of an oak, with the hammer on it. Whoever works at the hearth has it a
+        step to their left."""
+        around = lambda r, y, n=12: [(x + r * cos(2 * pi * (i + 0.5) / n), y, d + r * sin(2 * pi * (i + 0.5) / n)) for i in range(n)]
+        bark, wood, iron = (0.17, 0.15, 0.135), (0.36, 0.33, 0.28), (0.075, 0.09, 0.115)
+        self.loft([around(0.245, 0.0), around(0.225, 0.12), around(0.215, 0.50)], bark, top=False)
+        self.lit(around(0.215, 0.50), (0, 1, 0), wood)
+        # A hoop holds it together.
+        self.loft([around(0.226, 0.38), around(0.226, 0.43)], iron, 0.2, top=False)
+        flat = lambda a, b, y, e: [(x + a, y, d - e), (x + b, y, d - e), (x + b, y, d + e), (x + a, y, d + e)]
+        # Its feet, its waist, and the block with the face that they strike on.
+        self.loft([flat(-0.16, 0.16, 0.50, 0.115), flat(-0.15, 0.15, 0.56, 0.105), flat(-0.09, 0.09, 0.60, 0.06), flat(-0.09, 0.09, 0.67, 0.055),
+                   flat(-0.17, 0.13, 0.72, 0.065), flat(-0.20, 0.14, 0.75, 0.065), flat(-0.20, 0.14, 0.82, 0.065)], iron, 0.55)
+        # The horn, round and pointed.
+        ring = lambda a, r, y: [(x + a, y + r * sin(2 * pi * i / 8), d + r * cos(2 * pi * i / 8)) for i in range(8)]
+        self.loft([ring(0.13, 0.058, 0.762), ring(0.20, 0.050, 0.770), ring(0.28, 0.034, 0.784), ring(0.35, 0.012, 0.800)], iron, 0.55)
+        # The hammer lies where it was put down, with its handle out over the edge.
+        way, side = vec(-0.42, 0, -0.91), vec(0.91, 0, -0.42)
+        head, foot = vec(x - 0.04, 0.842, d + 0.02), vec(x - 0.04, 0.838, d + 0.02) + way * 0.34
+        turn = lambda q, along, r, n: [tuple(q + np.cross(along, vec(0, 1, 0)) * r * cos(2 * pi * (i + 0.5) / n) + vec(0, r * sin(2 * pi * (i + 0.5) / n), 0)) for i in range(n)]
+        self.loft([turn(head - side * 0.062, side, 0.030, 4), turn(head + side * 0.062, side, 0.030, 4)], iron, 0.55)
+        self.lit(turn(head - side * 0.062, side, 0.030, 4), -side, iron, 0.55)
+        self.loft([turn(head, way, 0.012, 5), turn(foot, way, 0.014, 5)], (0.34, 0.27, 0.19))
+        self.later.append(((x - 0.24, x + 0.24), (d - 0.24, d + 0.24), (0, 0.82)))
+
     def bench(self, x):
         """Where they work, before the light: a board on legs with a frame of glass on it, and a tub."""
         d = WALL + 0.55
@@ -180,16 +236,17 @@ def outline(half, foot, rise, n):
     return [(half, 0.0), *((half * cos(t), foot + rise * sin(t)) for t in turn), (-half, 0.0)]
 
 
-def workshop(k, mason, s, u, shape, r, stone):
+def workshop(k, mason, s, u, shape, r, stone, smithy=False):
     """An open workshop in the wall. `s` lies in the wall with its zero on the street, and `shape` is half
     the breadth of the opening, where its arch begins, how much that rises (0 for a lintel) and how
     much of a fire there is."""
     half, foot, rise, _ = shape
-    room = Room(k, s, u, shape, r)
+    room = Room(k, s, u, shape, r, smithy)
     room.build()
-    for (x0, x1), (d0, d1), y in room.solids:
+    # The walking net was baked before the second kind of them was there.
+    for word, ((x0, x1), (d0, d1), y) in [("shell", solid) for solid in room.solids] + [("later", solid) for solid in room.later]:
         ring = [room.at(x, 0, d) for x, d in ((x0, d0), (x1, d0), (x1, d1), (x0, d1))]
-        k.told.append(("shell", *(s.o[1] + e for e in y), *(e for p in ring for e in (p[0], p[2]))))
+        k.told.append((word, *(s.o[1] + e for e in y), *(e for p in ring for e in (p[0], p[2]))))
     n = 10 if half > 1.1 else 8
     edge = room.edge
     # Its stones go through the wall. Those far in have the light of the fire and no other.
@@ -205,7 +262,7 @@ def workshop(k, mason, s, u, shape, r, stone):
         room.quad(((x0, y0, 0.17), (x1, y1, 0.17), (x1, y1, WALL), (x0, y0, WALL)), (way[0], way[1], 0), 1.1, 0.9)
         if rise:
             # Mortar in the joints of the ring, or one would see the sky between its stones from within.
-            k.dark.brush = colour((0.150, 0.122, 0.090))
+            k.dark.brush = colour((0.270, 0.210, 0.145))
             (a0, b0), (a1, b1) = (vec(*q) - way * 0.008 for q in ((x0, y0), (x1, y1)))
             k.dark.quad(s.at(u + a0, b0, 0.0), s.at(u + a1, b1, 0.0), s.at(u + a1, b1, 0.10), s.at(u + a0, b0, 0.10), normal=s.way(way[0], way[1], 0))
     # What the hole in the wall leaves over beside the arch.

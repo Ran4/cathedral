@@ -5,8 +5,8 @@
 //! cities, so all of it stands on one height, and only the dirt follows the ground. The
 //! treadwheel, the tracing floor, the capital of the week and the stalls are the city's own.
 //!
-//! The streets were baked when this was open ground, and they stay as they were. Whatever
-//! stops a body stands clear of every way over the yard (`tests.rs`).
+//! Whatever stops a body stands clear of every way over the yard (`tests.rs`). The streets go
+//! round it, so they have to be baked anew when it moves.
 
 #[cfg(test)]
 pub(super) mod tests;

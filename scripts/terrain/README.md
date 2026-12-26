@@ -93,12 +93,11 @@ stalls that stand elsewhere than in the level city, as in
 `src/city/terrain_trial/stalls.rs`, and `MOVED_FROM` what else of the Wickmarket does.
 No link leads through a house in `ROOMS`.
 
-**New streets shut out the saves unless you let them in.** A save tells what ground it was
-made on, in one number. The two of today, a city each, are in the test
-`navigation_the_saves_of_both_cities_still_load`. When you bake, see that they are in
-`EARLIER` in `crates/cathedral-sim/src/checkpoint.rs`, and put the new ones in the test. A
-save from before is then loaded, and whoever stands in something new is put beside it. That
-is all it does. It moves no place, home, stall or post, so if the bake has moved one, stop.
+**New streets shut out every save from before.** A save tells what ground it was made on, in
+one number, and the game refuses any other. The two of today, a city each, are in the test
+`navigation_the_saves_of_both_cities_still_load`, and the one of the level city also in
+`a_save_of_the_level_city_has_the_number_of_its_streets_and_names_no_city`. When you bake, put
+the new ones there.
 
 ## After a change
 
@@ -107,13 +106,18 @@ The streets of this city come last of all. Begin where the change is.
 **A house, or something else that stops a body, in both cities:**
 
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
-   `collision_footprints.json`. A house that a room was cut out of has a row in
-   `src/city/carved.rs` and is written whole, for that room is not on the streets.
+   `collision_footprints.json`. A house with a room that only the player goes into has a row
+   in `src/city/carved.rs` and is written whole. So are the two walls of Bellfoot Passage, in
+   `WALLED` there. What is put in the city after `build_city` is not in the file, and people
+   walk through it.
 2. Keep a copy of `navigation.json`, and then `uv run scripts/bake_navigation.py` makes the
    streets of the level city. It reads the file that it writes over: a node that lies where
-   one lay before keeps its number, and a place stays where it was while one can stand there.
-   A way through an opened house has a row in `WAYS`, for otherwise nodes only lie along the
-   streets of the plan. The log names the ways that something shuts.
+   one lay before keeps its number, and a place stays where it was while one can stand there. So does a place to wait under a
+   roof, and a door hangs on the wall where it hung. The streets of the plan go round every
+   house, also one with rooms. A way through an opened house has a row in `WAYS`, for
+   otherwise nodes only lie along those streets. The log names the ways that something shuts.
+   **Before you try once more, take back the `navigation.json` of both cities** with
+   `git checkout`. Otherwise what a faulty bake moved stays where that put it.
 3. `uv run scripts/bake_places.py`. Then `uv run scripts/nav_numbers.py COPY` tells which
    numbers have another place now, and what names them: a shelter, whose `route_node` is set
    by hand, or a line of the code.
@@ -140,7 +144,11 @@ The streets of this city come last of all. Begin where the change is.
    with the builder and nothing compares the second, so look at that one after any change
    to a stair. The rail on the open side of the stair at (−50.9, 121) is left out on
    purpose: it stands beside the treads and takes no room on them.
-9. `bake_terrace_navigation.py`.
+9. `bake_terrace_navigation.py`. It stops if something shuts a way in `KEPT`: people walked
+   there before, and the script would not find it worth a link by its own rule.
 10. `uv run --script scripts/terrain/draw_terrace_map.py` draws the walls and the stairs on the
     map of the game. It takes the houses from `city_map.png`, so after a change to them run
     `scripts/render_map_texture.py` first.
+11. `uv run --script scripts/gator/mask.py`, and then the same with `--check`. The pictures of
+    what lies on the streets have a path along every link of both cities, and flags before
+    every door.

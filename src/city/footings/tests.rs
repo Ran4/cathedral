@@ -451,7 +451,7 @@ fn a_door_moves_its_foot_and_still_gets_its_leaf() {
             let moving = openings.iter().flatten();
             leaves += moving.filter(|o| o.kind == OpeningKind::HomeDoor).count();
         }
-        assert_eq!(leaves, 988, "{landing}");
+        assert_eq!(leaves, 987, "{landing}");
     }
 }
 

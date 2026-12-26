@@ -880,6 +880,6 @@ fn all_baked_frontages_join_their_own_door_without_cutting_a_corner() {
             count += 1;
         }
     }
-    assert_eq!((count, distant), (7087, 29));
+    assert_eq!((count, distant), (7065, 26));
     assert!(corners > 0);
 }

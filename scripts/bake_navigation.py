@@ -35,7 +35,8 @@ Design: features/implemented/movement/02_navigation.md. The load-bearing rules:
   * The door on a building is the render's `stable_hash`-chosen edge, but chosen
     only among edges you can actually stand at — midpoint + 0.8 m outward on
     walkable ground — tie-broken by the same hash. The chosen edge index is
-    baked so `add_facade_openings` renders the *same* door the sim walks to.
+    baked so `add_facade_openings` renders the *same* door the sim walks to. A
+    door that hangs already stays, while one can still stand before it.
 """
 
 import hashlib
@@ -99,16 +100,23 @@ LINKS = [
     ((-167.125, -16.375), (-176.875, -14.875)),
 ]
 # Ways through what was opened after the plan was drawn, where people pass and do not only have
-# business. Each is a row of points with nothing between one and the next. An end that is no
-# node yet joins the nearest one in sight. A way is left out for as long as something shuts it.
+# business, or where a yard is deeper than people walk off the streets. Each is a row of points
+# with nothing between one and the next. An end that is no node yet is led to the nearest one,
+# round whatever stands between. A way is left out for as long as something shuts it.
 # A room that is a cul-de-sac needs none: people walk thirty metres off the streets on their own.
 WAYS = {
-    # The way by the mouth to where people wait for the rain to end. The rules for that place
-    # name its nodes (`src/city/bellfoot_wait.rs`), and there is a shorter one by the arch.
-    "Bellfoot, by the mouth": [(35.875, -167.125), (35.625, -163.125), (35.125, -162.875), (34.375, -162.875),
-                               (33.625, -163.875), (25.875, -174.125)],
-    "Bellfoot, to the yard": [(35.875, -167.125), (37.5, -169.625), (42.875, -169.625), (68.875, -159.125)],
+    # In at the gate and round the church, to where people walk to the ends of its yard on their own.
+    "Saint Maren's churchyard": [(-178.625, -271.875), (-169.125, -271.875), (-159.875, -271.625), (-159.125, -272.875),
+                                 (-158.875, -279.375), (-154.875, -285.125)],
+    # Under the long roofs of the Draper's Reach, from gable to gable between the posts and the wares.
+    "The first cloth hall": [(24.6, 259.1), (44.5, 245.7)],
+    "The third cloth hall": [(79.5, 236.4), (100.7, 218.0)],
+    "The fifth cloth hall": [(137.5, 205.0), (158.4, 188.0)],
+    "The sixth cloth hall": [(161.8, 185.5), (180.8, 172.6)],
 }
+# These end at their last point. Led on from there, the way round the church would come out
+# again on the far side, and people would take the church for a street.
+CULS_DE_SAC = {"Saint Maren's churchyard"}
 
 
 def log(msg):
@@ -168,6 +176,12 @@ def collision_footprints():
             "  cargo test export_collision_footprints -- --ignored --nocapture"
         )
     return json.loads(COLLISION_PATH.read_text())["footprints"]
+
+
+def whole_houses(plan):
+    """The plan of every house that stands on the ground, in the numbers of the export."""
+    solid = (b for b in plan["buildings"] if b["id"] not in SKIP_DOOR_IDS and b.get("use") != "bridge")
+    return [[[float(str(np.float32(v))) for v in point] for point in b["polygon"]] for b in solid]
 
 
 def build_walkable(plan, grid, *, nave=False, footprints=None):
@@ -584,8 +598,10 @@ def _bridge_components(graph, surface):
 # --------------------------------------------------------------------------- #
 # Doors — the render's edge, chosen for reachability
 # --------------------------------------------------------------------------- #
-def choose_door_edge(building, surface):
-    """Return (edge_index, stand_point) for the building's door, or None.
+def choose_door_edge(building, surface, hangs=None):
+    """Return (edge_index, stand_point) for the building's door, or None. The door stays in the
+    edge where it `hangs` for as long as one can stand there: the landings of the city that climbs
+    were made for it.
 
     Reproduces add_facade_openings' geometry: only edges >= DOOR_MIN_EDGE_M can
     carry a door, the outward normal follows the polygon winding, and among the
@@ -611,6 +627,9 @@ def choose_door_edge(building, surface):
             candidates.append((i, stand))
     if not candidates:
         return None
+    for candidate in candidates:
+        if candidate[0] == hangs:
+            return candidate
     pick = stable_hash(building["id"]) % len(candidates)
     return candidates[pick]
 
@@ -666,7 +685,7 @@ def bake():
                 Path(sys.argv[index]).write_text(json.dumps(measurements, indent=2) + '\n')
             log(f"route clearance: {measurements['edges']} edges, {len(measurements['repaired_edges'])} repairs")
         from bake_resident_places import bake_resident_places
-        doc["resident_places"] = bake_resident_places(plan, Surface(grid, main), doc, ROOT)
+        doc["resident_places"] = bake_resident_places(plan, Surface(grid, main), doc, ROOT, old=dict(doc))
         OUT_JSON.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
         patches = doc["resident_places"]["patches"]
         log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
@@ -675,7 +694,12 @@ def bake():
     main = build_walkable(plan, grid)
     surface = Surface(grid, main)
 
-    graph = build_graph(plan, surface)
+    # The roads of the plan keep out of the houses, also where one has a room that is open: a road
+    # drawn across Saint Maren's would go in at the gate of its yard, and out again. What leads
+    # through a house is in `WAYS`.
+    streets = build_walkable(plan, grid, footprints=collision_footprints() + whole_houses(plan))
+    graph = build_graph(plan, Surface(grid, streets))
+    graph.surface = surface
 
     # A place stays where it was for as long as one can stand there, also when ground is opened
     # nearer to the middle of it. Whoever goes to the church stands before it and not among the
@@ -710,12 +734,13 @@ def bake():
             sites.append({"id": s["id"], "name": s["name"], "node": node})
 
     # Doors — one per building that has a reachable, render-eligible edge.
+    hang = {d["building"]: d["edge"] for d in old["doors"]} if old else {}
     doors = []
     door_far = 0
     for b in sorted(plan["buildings"], key=lambda b: b["id"]):
         if b["id"] in SKIP_DOOR_IDS or b.get("use") == "bridge":
             continue  # renderer draws no door here (Lanthorn, malt-house, bridges)
-        chosen = choose_door_edge(b, surface)
+        chosen = choose_door_edge(b, surface, hang.get(b["id"]))
         if chosen is None:
             door_far += 1
             continue
@@ -741,9 +766,10 @@ def bake():
         if not all(surface.segment_walkable(*stretch) for stretch in stretches):
             shut.append(name)
             continue
-        for end in cells[0], cells[-1]:
+        for end in cells[:1] if name in CULS_DE_SAC else (cells[0], cells[-1]):
             if end not in graph.node_at:
                 graph.attach_leaf(*grid.world(*end))
+            assert graph.adj[graph.node_at[end]], f"{name} is led to no street"
         for stretch in stretches:
             graph.connect_cells(*stretch, 0.6)
     if shut:
@@ -802,7 +828,7 @@ def bake():
     from bake_route_clearance import refine_routes
     refine_routes(surface, doc)
     from bake_resident_places import bake_resident_places
-    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT)
+    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT, old=old)
     patches = doc["resident_places"]["patches"]
     log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
     if old:
