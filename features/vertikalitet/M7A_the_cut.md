@@ -170,7 +170,8 @@ kostar 0,16 till 0,19 ms.
 **I spelkoden:**
 
 * En rad i `STREETS` i `src/city/fronts.rs`. Spaken är `CATHEDRAL_NO_FRONTS=cut_to_shambles`.
-* `fronts::depth` räknar gaveln på ett hus utan övervåning från takfoten. Annars hade det som fästs lågt på väggen flyttats ut en meter.
+* `fronts::depth` räknar gaveln på ett hus utan övervåning från takfoten och inte från marken. I dag frågar ingen om sådana hus: tvätten och
+  lastarmarna hoppar över hus med färre än två våningar.
 * Väggen på ett sådant hus är hel. Bara en front med våningar gör hål i den.
 * Prov: `a_low_house_carries_out_its_gable_alone` och `the_lane_has_its_things_where_there_is_a_lane`, och gatans tal i `RULES` och i
   `window_candles/tests.rs`.
