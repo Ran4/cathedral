@@ -17,6 +17,9 @@
 //! - `stages` splits every frame by schedule. `CATHEDRAL_PERF=systems` also
 //!   times every system by itself, which costs a little of the frame. Compare
 //!   frame times between runs with `=1`. `scripts/perf_stages.py` reads both;
+//! - each window of `stages` also has what every pass took of the graphics card, with a clock
+//!   on the shadow maps that Bevy leaves out (`gpu`, `shadows`), and how fast the computer
+//!   itself went (`machine`). `scripts/perf_places.py` tells of a run place by place;
 //! - `sets` logs how many sets of meshes the renderer has to prepare.
 
 use std::fs;
@@ -33,7 +36,10 @@ use serde_json::{Map, Value, json};
 
 use crate::session_log;
 
+mod gpu;
+mod machine;
 mod sets;
+mod shadows;
 mod stages;
 mod systems;
 
@@ -217,9 +223,13 @@ impl Plugin for PerfPlugin {
     }
 
     fn finish(&self, app: &mut App) {
-        if std::env::var_os("CATHEDRAL_PERF").is_some() {
+        if let Ok(mode) = std::env::var("CATHEDRAL_PERF") {
             stages::time_hand_over(app);
             sets::count(app);
+            // Without the clocks of the card there is nothing to put on the shadows.
+            if mode != "plain" {
+                shadows::time(app);
+            }
         }
     }
 

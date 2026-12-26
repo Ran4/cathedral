@@ -602,7 +602,10 @@ network/API keys set
 Other perf/dev env levers: `CATHEDRAL_HEADLESS=1` (never map the window; see
 the top of this file) and its `CATHEDRAL_HEADLESS_AUDIO=1` companion,
 `CATHEDRAL_PERF=1` (frame-time recording +
-vsync off; see `features/performance_improvements/findings.md`),
+vsync off; see `features/implemented/performance_improvements/findings.md`. A drive that goes from `tp` to
+`tp`, with some fifteen seconds at each, is read place by place with `scripts/perf_places.py SESSION`: the
+frame, what the passes and the shadow maps take of the graphics card, and which seconds do not count because
+the computer itself was slow),
 `CATHEDRAL_CITY=level` (the city on level ground, in place of `terraces`, the one
 that climbs; `config.ron: city` for one run. The level one has its saves in `saves`,
 the other in `saves/terraces`; `scripts/provspel/prova.sh` takes a built game up and

@@ -71,3 +71,14 @@ Wickmarket 2,3. Att bygga spelet utan mellanfiler ger ingen fart, det är pröva
 * Kontaktkartorna före och efter ser likadana ut.
 
 Siffrorna: `underlag/evidence/integr/plan/natt-2026-12-25/*.tsv`, sammanfattade i leverans 739.
+
+## Så läses en mätning, från bygge 49
+
+`python3 scripts/perf_places.py MAPP` läser alla varv i en mapp och delar upp dem efter `tp`. För varje plats står bildrutan,
+grafikkortets tid i passen, skuggkartornas tid för sig och hörnen i båda. Förut hade loggen kortets tid bara för den sista
+platsen, och skuggorna mättes inte alls.
+
+**En stöt på några sekunder stryks av sig själv.** Då blir allt i bildrutan lika mycket långsammare, omkring en tredjedel, fast
+spelet inte gör mer. Därför räknar spelet var fjärde bildruta ut samma lilla summa och ser hur lång tid den tar. Fönster där den
+går långsamt, där andra program tar mer än en och en halv kärna eller där processorn stryps av värme räknas inte. Sist skriver
+läsaren hur många de var och vad som var fel.
