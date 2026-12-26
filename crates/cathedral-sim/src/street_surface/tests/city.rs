@@ -25,20 +25,20 @@ const CHURCH: &str = "named_lanthorn";
 /// runner from the west doors, a cell longer than it says there, and the nave between its piers.
 const NAVE: [[Xz; 2]; 2] = [[[-3.75, 28.75], [3.75, 81.5]], [[-11.5, 34.], [11.5, 71.5]]];
 /// The houses with rooms or yards that people walk into, and how many cells are open within the
-/// plan of each. What one stands on there belongs to the house. `0` is not yet counted.
+/// plan of each. What one stands on there belongs to the house.
 const ROOMS: [(&str, usize); 12] = [
-    ("named_bellstand_tower", 0),
-    ("named_hungry_ox", 0),
-    ("named_saint_marens", 0),
-    ("named_cloth_hall_1", 0),
-    ("named_cloth_hall_2", 0),
-    ("named_cloth_hall_3", 0),
-    ("named_cloth_hall_4", 0),
-    ("named_cloth_hall_5", 0),
-    ("named_cloth_hall_6", 0),
-    ("omb_f0143", 0),
-    ("omb_f0144", 0),
-    ("omb_f0145", 0),
+    ("named_bellstand_tower", 267),
+    ("named_hungry_ox", 1086),
+    ("named_saint_marens", 8185),
+    ("named_cloth_hall_1", 1313),
+    ("named_cloth_hall_2", 873),
+    ("named_cloth_hall_3", 476),
+    ("named_cloth_hall_4", 809),
+    ("named_cloth_hall_5", 380),
+    ("named_cloth_hall_6", 790),
+    ("omb_f0143", 64),
+    ("omb_f0144", 51),
+    ("omb_f0145", 96),
 ];
 /// Review figure for streets, in metres per metre. It forbids no walking.
 const REVIEW: f64 = 0.12;

@@ -756,21 +756,28 @@ def bake():
         assert all(graph.nodes[n] == end for n, end in zip((a, b), ends)), ends
         graph.connect_cells(grid.cell(*graph.nodes[a]), grid.cell(*graph.nodes[b]), 0.6)
 
-    shut = []
+    shut, blind = [], []
     for name, way in WAYS.items():
         cells = [grid.cell(*point) for point in way]
         stretches = list(zip(cells, cells[1:]))
         if not all(surface.segment_walkable(*stretch) for stretch in stretches):
             shut.append(name)
             continue
-        for end in cells[0], cells[-1]:
-            # The far end of a cul-de-sac sees no street, and hangs on its own way alone.
-            if end not in graph.node_at and graph.nearest_reachable_node(*grid.world(*end)) is not None:
+        # The far end of a cul-de-sac sees no street, and hangs on its own way alone.
+        ends = [end for end in (cells[0], cells[-1])
+                if end in graph.node_at or graph.nearest_reachable_node(*grid.world(*end)) is not None]
+        assert ends, f"no street is in sight of {name}"
+        if len(ends) == 1:
+            blind.append(name)
+        for end in ends:
+            if end not in graph.node_at:
                 graph.attach_leaf(*grid.world(*end))
         for stretch in stretches:
             graph.connect_cells(*stretch, 0.6)
     if shut:
         log(f"ways left out, for something shuts them: {', '.join(shut)}")
+    if blind:
+        log(f"ways with a street at one end only: {', '.join(blind)}")
 
     # self-check: every emitted edge must lie on walkable ground
     if "--check" in sys.argv:

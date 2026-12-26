@@ -105,13 +105,17 @@ The streets of this city come last of all. Begin where the change is.
 **A house, or something else that stops a body, in both cities:**
 
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
-   `collision_footprints.json`. A house that a room was cut out of has a row in
-   `src/city/carved.rs` and is written whole, for that room is not on the streets.
+   `collision_footprints.json`. A house with a room that only the player goes into has a row
+   in `src/city/carved.rs` and is written whole. So are the two walls of Bellfoot Passage, in
+   `WALLED` there. What is put in the city after `build_city` is not in the file, and people
+   walk through it.
 2. Keep a copy of `navigation.json`, and then `uv run scripts/bake_navigation.py` makes the
    streets of the level city. It reads the file that it writes over: a node that lies where
-   one lay before keeps its number, and a place stays where it was while one can stand there.
-   A way through an opened house has a row in `WAYS`, for otherwise nodes only lie along the
-   streets of the plan. The log names the ways that something shuts.
+   one lay before keeps its number, and a place stays where it was while one can stand there. So does a place to wait under a
+   roof, and a door hangs on the wall where it hung. The streets of the plan go round every
+   house, also one with rooms. A way through an opened house has a row in `WAYS`, for
+   otherwise nodes only lie along those streets. The log names the ways that something shuts,
+   and those that see a street from one end only.
 3. `uv run scripts/bake_places.py`. Then `uv run scripts/nav_numbers.py COPY` tells which
    numbers have another place now, and what names them: a shelter, whose `route_node` is set
    by hand, or a line of the code.

@@ -33,7 +33,7 @@ features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [ett längre utkast f
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
-features/gangvagarna_bakas_om.md ⟨solo⟩ [förberedd: skripten provkörda, sparningarnas kod skriven men inte byggd; bakas när Draper's Reach och The Hungry Ox är inne]
+features/gangvagarna_bakas_om.md ⟨solo⟩ [koden och skripten skrivna på vertical/t3c-natbak, provkörda men inte byggda; bakas när 47 är i develop. Gamla sparningar nekas]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

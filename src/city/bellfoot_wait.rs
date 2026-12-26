@@ -111,7 +111,7 @@ fn lead(
         return true;
     }
 
-    // A prior save may start a few centimetres inside a basket clearance.
+    // Whoever was pushed may start a few centimetres inside a basket clearance.
     // Escape towards the mouth before turning across the basket's face.
     let radius = nav.grid().agent_radius_m;
     let (bx, bz, br, _) = BASKETS[0];
