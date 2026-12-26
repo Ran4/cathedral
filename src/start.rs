@@ -31,7 +31,10 @@ pub fn done(step: &'static str) {
 
 /// All steps so far, for whoever asks first.
 pub fn told() -> Option<String> {
-    let steps = STEPS.lock().unwrap_or_else(PoisonError::into_inner).take()?;
+    let steps = STEPS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()?;
     (!steps.is_empty()).then(|| line(&steps))
 }
 
