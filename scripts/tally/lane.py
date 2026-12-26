@@ -9,8 +9,31 @@ import yard
 from frame import OLD
 from kit import UP, Mason, Side, vec
 
-# Linen from the tubs, as light as cloth gets here.
-WHITE = [vec(0.56, 0.53, 0.46), vec(0.50, 0.47, 0.40), vec(0.44, 0.41, 0.34)]
+# Linen that has been washed and bleached for years. Any lighter, and it shines in the shade and at night.
+WHITE = [vec(0.400, 0.368, 0.300), vec(0.350, 0.318, 0.252), vec(0.300, 0.270, 0.208)]
+
+
+def sheet(k, at, ends, deep, dye, r):
+    """A sheet over a line. It hangs in folds that get deeper towards the hem."""
+    way = at(ends[1]) - at(ends[0])
+    wide = float(np.linalg.norm(way))
+    way = way / wide
+    out = np.cross(way, UP)
+    m, rows = max(5, round(wide / 0.10)), 3
+    waves, phase, swing = r.uniform(1.5, 2.6) / 0.42, r.uniform(0, 6), r.uniform(-0.05, 0.05)
+    turn = lambda i: waves * wide * i / m + phase + 0.6 * sin(1.7 * i + phase)
+    size = lambda j: 0.010 + 0.032 * j / rows
+    point = lambda i, j: at(ends[0] + (ends[1] - ends[0]) * i / m) - UP * deep * j / rows * (1 + 0.025 * sin(2.1 * i + phase)) + out * (size(j) * sin(turn(i)) + swing * (j / rows) ** 2)
+    normal = lambda i, j: out - way * (size(j) * waves * cos(turn(i)))
+    grid = [[point(i, j) for j in range(rows + 1)] for i in range(m + 1)]
+    for i in range(m):
+        for j in range(rows):
+            quad = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            for face in (1, -1):
+                k.cloth.brush, k.cloth.shift = dye / yard.CANVAS, np.zeros(2)
+                # Little light gets into a fold.
+                tones = [0.86 + 0.16 * face * sin(turn(a)) * (0.4 + 0.6 * b / rows) for a, b in quad]
+                k.cloth.face([grid[a][b] + out * 0.003 * face for a, b in quad], out * face, [(wide * a / m, -deep * b / rows) for a, b in quad], normals=[normal(a, b) * face for a, b in quad], tones=tones)
 
 
 def gallery(k, wood, h, p, y, out, r):
@@ -57,12 +80,12 @@ def gallery(k, wood, h, p, y, out, r):
             while t < 0.75:
                 wide = min(r.uniform(0.34, 0.62), 0.96 - t)
                 deep = min(r.uniform(0.9, 1.75), head - foot - 0.75) * share
-                yard.piece(k, line, (t, t + wide), deep, WHITE[int(r.integers(3))] * r.uniform(0.9, 1.05), r)
+                sheet(k, line, (t, t + wide), deep, WHITE[int(r.integers(3))] * r.uniform(0.9, 1.05), r)
                 t += wide + r.uniform(0.05, 0.14)
     # Two sheets over the rail, on the side of the street.
     for u, wide in ((p.a + p.wide * r.uniform(0.12, 0.2), 1.25), (p.a + p.wide * r.uniform(0.62, 0.7), 0.95)):
         over = lambda t, u=u, wide=wide: face.at(u + wide * t, foot + 1.05, 0.13)
-        yard.piece(k, over, (0, 1), r.uniform(0.75, 1.05), WHITE[int(r.integers(2))], r)
+        sheet(k, over, (0, 1), r.uniform(0.75, 1.05), WHITE[int(r.integers(2))], r)
         k.cloth.brush, k.cloth.shift = WHITE[1] / yard.CANVAS, np.zeros(2)
         k.cloth.quad(face.at(u, foot + 1.055, -0.08), face.at(u + wide, foot + 1.055, -0.08), face.at(u + wide, foot + 1.055, 0.13), face.at(u, foot + 1.055, 0.13), normal=UP)
 

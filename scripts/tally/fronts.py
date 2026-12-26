@@ -28,6 +28,7 @@ import alley  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
+import slip  # noqa: E402
 import ways  # noqa: E402
 import yard  # noqa: E402
 from bridge import gate  # noqa: E402
@@ -108,6 +109,9 @@ class Street:
         # The upper storey of these is an open gallery where washing hangs, and out of these a house for a
         # hoist goes over the street and stands on the wall of the terrace: where along the front.
         self.airy, self.hoists = set(), {}
+        # Hides dry in the upper storey of these, behind boards that turn, and eels hang in the smoke in the
+        # loft of these: which half of the house. And these have the poles of the boatmen on their front.
+        self.tanned, self.smoked, self.poled = {}, {}, set()
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
@@ -509,6 +513,9 @@ def front(k, h, r):
                 lane.gallery(k, wood, h, p, (sill, head), out, r)
                 below = []
                 boarded[storey] = False
+            elif h.street.tanned.get(h.id) == n and storey == h.levels - 1:
+                slip.louvres(k, wood, h, p, (sill, head), out, r)
+                below = []
             else:
                 below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
             if boarded[storey] and (storey + 1 == h.levels or p.outs[storey + 1] - out > 0.05):
@@ -684,7 +691,10 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
     share = lambda y: 1 - (y - h.eave) / top
     if loft:
         lading = h.id in h.street.arms and p is min(h.parts, key=lambda q: abs(q.mid - h.street.arms[h.id][0] * h.wide))
-        loft_gable(k, wood, h, p, face, half, top, out, lading, r)
+        if h.street.smoked.get(h.id) == h.parts.index(p):
+            slip.smoke_gable(k, wood, h, p, face, half, top, r)
+        else:
+            loft_gable(k, wood, h, p, face, half, top, out, lading, r)
     elif boarded:
         wood.dark(face, (-half * 0.96, half * 0.96), (h.eave, h.eave + 0.05), -0.04)
         k.dark.brush = NIGHT * 0.5
@@ -1001,7 +1011,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), wheel=(1.1, 1.1, 0.24))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1033,6 +1043,8 @@ def arm(k, h, where, what, r):
         coils(k, load, size, r)
     elif what == "bell":
         bell(k, load, size)
+    elif what == "wheel":
+        glaziers.wheel(k, load.on(0, 0.55, 0), 0.55, OLD * 0.52, n=16, spokes=10)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -1046,11 +1058,11 @@ def arm(k, h, where, what, r):
         # They hang in a loop through their eyes.
         for way in (-1, 1):
             k.rope([knot, load.at(0, size[1] * 0.80, way * size[2] * 0.62), load.at(0, size[1] * 0.80, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
-    if what == "bell":
+    if what in ("bell", "wheel"):
         k.rope([knot, load.at(0, size[1] * 0.96, 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
     wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30))).get(what, (None, None))
-    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell") else ():
+    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)
@@ -1377,6 +1389,8 @@ def build(street):
             print("no room for a load at", h.id)
         for where, over, picture in street.signs.get(h.id, ()):
             sign(k, h, where, over, picture, r)
+        if h.id in street.poled:
+            slip.poles(k, None, h, r)
         old_plaster(k, h, np.random.default_rng(plasters + n))
         simple = street.far > 0
         if street.lean:

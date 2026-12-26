@@ -380,6 +380,12 @@ for street in [ROW] if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else [
             if name == "stone":
                 # `gator::Look::stone` on average.
                 c = c * np.array((3.35, 3.35, 3.25, 1.0), np.float32)
+            if name == "dark" and part < parts:
+                # The boards between the joists are brown in the game (`brown_between_joists` in `fronts.rs`).
+                size = np.ptp(p[i], axis=1)
+                strips = (size[:, 1] >= 0.2) & (size[:, 1] < 0.3) & (np.hypot(size[:, 0], size[:, 2]) > 0.6) & (c[i][:, :, :3] < 0.1).all((1, 2))
+                c = c.copy()
+                c[np.unique(i[strips]), :3] = (0.42, 0.29, 0.18)
             if cities & (1 if grid is None else 2):
                 p += np.float32((mx - PLACE[0], lift, mz - PLACE[1]))
                 made = mesh(house_id, p, n, uv, c, i, own[name])

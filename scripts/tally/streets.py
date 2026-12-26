@@ -317,4 +317,25 @@ LANE = Street(
     ],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE)}
+# Maren's Slip from the Reed Postern up to the Alder Moorings, the way of the wharf hands and of the dead. Averil
+# Skell smokes eels, Gile Tarn is a tanner with a bad hip, and Warin Underbridge carts for others and wants a cart
+# of his own. The two houses at the turn are shops for the boatmen.
+SLIP = Street(
+    "reed_route", (-291.0, -344.0),
+    {"omb_f0128": 2, "omb_f0129": 2, "omb_f0167": 3, "omb_f0130": 0, "omb_f0369": 2},
+    width=6.9, dice=(8760, 81000, 82000, 8790, 8820),
+    last=(0.75, 0.95), first=(0.6, 0.8), step=(0.26, 0.4), most=1.25, brow=(0.16, 0.26), brow_most=1.5, halves=(0.2, 0.34), loft=(0.75, 0.95),
+    arm=3.0, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.15), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.2, 2.1), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.5, lean=True, stretch=60.0, far=90.0, boarded=0.16, limes=(0.22, 0.24, 0.24, 0.12, 0.18), homes=0.4,
+    smoked={"omb_f0128": 0}, tanned={"omb_f0369": 1}, poled={"omb_f0129"},
+    arms={"omb_f0167": (0.0, "wheel"), "omb_f0129": (0.0, "coils"), "omb_f0130": (-0.25, "basket")},
+    shops={"omb_f0130"},
+    taken={"omb_f0128": (-9.0, 9.0), "omb_f0167": (-9.0, 9.0), "omb_f0369": (-9.0, 9.0), "omb_f0130": (-2.8, 1.2)},
+    stands=[
+        ("omb_f0128", -0.55, 0.0, 0, "eels"), ("omb_f0128", -4.35, 0.0, 0, "eels"), ("omb_f0128", 3.55, 0.36, 0, "cask"), ("omb_f0128", 4.22, 0.33, 0, "small tub"),
+        ("omb_f0167", 1.95, 0.0, 0, "cart bed"), ("omb_f0167", 3.05, 0.20, 0, "wheel"),
+        ("omb_f0369", 4.85, 0.22, 0, "bench"), ("omb_f0369", -5.85, 0.40, 0, "cask"),
+    ],
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP)}
