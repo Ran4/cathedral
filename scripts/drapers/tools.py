@@ -632,13 +632,14 @@ class Drapers(Works):
         self.batches = old
         del self.solids[solids:]
 
-    def cap(self, f, base, r=0.115, top=True):
-        """A round cap of felt with its brim turned up, and the stalk that they all have. Of those below in a pile only
-        the brim is seen."""
+    def cap(self, f, base, r=0.115, slump=16.0):
+        """A soft round cap of felt: a brim turned up, paler within, and a crown that sinks to one side with the stalk
+        that they all have."""
+        self.dye(base * 1.18, 0.05)
+        self.lathe(self.wool, f, [(r * 0.90, 0.0), (r * 1.10, 0.006), (r * 1.16, 0.048), (r * 0.98, 0.040)], 11)
         self.dye(base, 0.07)
-        self.lathe(self.wool, f, [(r * 0.94, 0.0), (r * 1.12, 0.010), (r * 1.13, 0.040), (r * 0.99, 0.046)], 10)
-        if top:
-            self.lathe(self.wool, f, [(r * 0.99, 0.040), (r * 1.02, 0.070), (r * 0.86, 0.104), (r * 0.48, 0.122), (0.008, 0.124), (0.007, 0.148), (0.0, 0.149)], 10)
+        crown = f.on(0.014, 0.022, 0, roll=slump)
+        self.lathe(self.wool, crown, [(r * 0.96, 0.0), (r * 1.08, 0.050), (r * 0.98, 0.088), (r * 0.58, 0.112), (0.010, 0.114), (0.008, 0.140), (0.0, 0.141)], 11)
 
     def hose(self, f, long, over, base, foot=1):
         """One leg of a pair, flat on a table: the hip is at the back, and the foot hangs over the edge, which is where f.z

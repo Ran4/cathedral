@@ -169,23 +169,22 @@ LEGS = (BLUE, vec(0.52, 0.46, 0.36), BRICK, vec(0.36, 0.40, 0.30), PLUM, vec(0.4
 
 
 def caps(k, t, wide, deep, high):
-    """The table of a capper: caps in piles, some that are to be blocked on their wooden heads, and the felt they are cut from."""
+    """The table of a capper. At the back her caps sit on heads of wood, where one sees them over the others. Those in front
+    lie as they were put down, and some lean on the next. Beside them is the felt that they are cut from."""
     r = k.r
     k.stack(t.on(-wide / 2 + 0.34, high, deep / 2 - 0.12), 0.50, deep * 0.72, 5, FELT, 0.05)
-    x, n = -wide / 2 + 0.80, 0
+    x, n = -wide / 2 + 0.82, 0
     while x < wide / 2 - 0.16:
-        for z in (-deep * 0.24, deep * 0.22):
-            if r.random() < 0.14:
-                continue
-            at, count, dye = t.on(x + r.uniform(-0.03, 0.03), high, z + r.uniform(-0.03, 0.03)), int(r.integers(2, 6)), FELT[n % len(FELT)]
-            if n % 5 == 3:
-                k.lathe(k.oak, at, [(0.075, 0.0), (0.075, 0.03), (0.045, 0.05), (0.045, 0.12), (0.098, 0.16), (0.106, 0.23)], 10)
-                k.cap(at.on(0, 0.21, 0), bright(dye))
-            else:
-                for j in range(count):
-                    k.cap(at.on(r.uniform(-0.012, 0.012), 0.036 * j, r.uniform(-0.012, 0.012), turn=r.uniform(0, 360)), bright(dye if j % 3 else FELT[(n + j) % len(FELT)]), top=j == count - 1)
-            n += 1
-        x += r.uniform(0.29, 0.34)
+        head = t.on(x + r.uniform(-0.02, 0.02), high, -deep * 0.24, turn=r.uniform(-30, 30))
+        tall = r.uniform(0.0, 0.07)
+        k.tint(k.oak, BOARD * 0.95, 0.06)
+        k.lathe(k.oak, head, [(0.080, 0.0), (0.080, 0.025), (0.034, 0.045), (0.034, 0.10 + tall), (0.066, 0.13 + tall), (0.092, 0.22 + tall), (0.094, 0.30 + tall)], 9)
+        k.cap(head.on(0, 0.27 + tall, 0, roll=r.uniform(-7, 7)), bright(FELT[(2 * n + 3) % len(FELT)]), slump=r.uniform(8, 20))
+        for j in range(1 + (n % 3 != 1)):
+            lie = t.on(x + 0.10 * j + r.uniform(-0.02, 0.02), high + 0.045 * j, deep * 0.20 + r.uniform(-0.03, 0.05), turn=r.uniform(0, 360) if not j else 0, roll=0 if not j else -r.uniform(14, 22))
+            k.cap(lie, bright(FELT[(n + 2 * j) % len(FELT)]), slump=r.uniform(12, 26))
+        x += r.uniform(0.32, 0.36)
+        n += 1
 
 
 def hoses(k, t, wide, deep, high):
