@@ -308,6 +308,36 @@ Själva bakningen tar omkring en minut per stad och 1,2 GB minne.
 **En andra bakning blir billig.** Numren och platserna står kvar även då, och sparningarna följer med om de nya avtrycken läggs i
 `EARLIER`. Needle, Skinners Court och torkloftet i Draper's Reach behöver därför inte vara klara nu.
 
+### Skinners' Court och Malt Passage: hindren till den andra bakningen
+
+Gården var öppen mark när näten bakades. Husen och bodarna står där nu, men i näten är omkring 4 800 rutor (300 m²) under dem
+fortfarande gångbara. Ingen länk, vagnväg, post, invånarplats eller regnplats går dit (`skinners::tests`). Den som strosar fritt
+mellan två punkter kan ändå gå genom en vägg tills näten är bakade igen.
+
+Kropparna ligger i `assets/places/skinners.bin` och ställs av `skinners::spawn`, så exporten får med dem av sig själv. Talen är X och Z
+i planen.
+
+| Hinder | Var | Mått |
+|---|---|---|
+| Torkloftet | hörnet (121,2; 125,4), vridet 14° | 10 × 4,3 m. De främre 2,3 m är en öppen valvgång bakom fyra stenstolpar, stängd i båda ändar |
+| Hörnhuset | X 114,8–121,2, Z 120,5–132,0 | 6,4 × 11,5 m |
+| Tornet | X 118,4–122,6, Z 103,7–108,4 | 4,2 × 4,7 m |
+| Gångens och trappavsatsens stolpar | X 118,7, 121,1 och 123,5, Z 114,7–117,1 | sex stycken, 0,3 m |
+| Trappan | X 123,6–129,6, Z 114,6–116,3 | under steget går ingen in |
+| Infartens två väggar | mellan gården och Malt Passage, 10 m djupa | 4,2 och 1,3 m tjocka, med 5,25 m öppning emellan |
+| Spannmålsboden | X 147,6–157,4, Z 119,4–126,2 | 9,8 × 6,8 m |
+| Kölnan | X 151,2–156,4, Z 88,9–93,3 | 5,2 × 4,4 m, eldhålet mot norr, veden bredvid |
+| Mälteriets stolpar | sex vid Z 87 och 105, sex vid Z 114,6 och 119,9 | 0,5–0,6 m |
+| Brädväggar och räcken | Z 114,6: X 148,4–153,2 och 158,0–162,8. Z 107–108: X 143,0–151,3 och 157,0–160,6 | 0,2 m tjocka |
+| Löst: bänkar, fyra spännramar, kar, tunnor, korgar, säckar, korn | intill väggarna | högst 2,6 m |
+
+* **Öppningar som folk ska få:** valvgången under loftet, gången under den täckta bron, infarten (öppen redan i dag) och den lagda
+  vägen från Malt Passage till eldstaden, X 151,5–157 mellan räckena.
+* **Trappan och loftgången** är bara för den som spelar. Inga noder läggs där uppe.
+* **Efter bakningen:** `skinners::tests::before_the_work` och undantaget `skinners::tests::stands_at` i `no_walkable_cell_is_solid` tas bort
+  tillsammans med de andra platsernas.
+* Räknat, inte provat: ingen gångbar ruta stängs in av hindren i någon av städerna.
+
 ## The Hungry Ox och Draper's Reach: svar på deras önskemål
 
 * **The Hungry Ox behöver inga egna noder.** Alla 29 sittplatser och nio provade punkter i rummet nås från gatunoderna i båda

@@ -288,12 +288,12 @@ pub(super) struct Stuff {
     pub(super) stone: Handle<StandardMaterial>,
     pub(super) rubble: Handle<StandardMaterial>,
     pub(super) tile: Handle<StandardMaterial>,
-    wicker: Handle<StandardMaterial>,
+    pub(super) wicker: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
     pub(super) iron: Handle<StandardMaterial>,
     pub(super) pane: Handle<StandardMaterial>,
     pub(super) lit: Handle<StandardMaterial>,
-    ember: Handle<StandardMaterial>,
+    pub(super) ember: Handle<StandardMaterial>,
     spill: Handle<StandardMaterial>,
 }
 

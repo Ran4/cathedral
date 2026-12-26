@@ -55,6 +55,7 @@ mod rye;
 mod scold;
 mod shop_signs;
 mod shutters;
+pub(crate) mod skinners;
 mod sluice;
 mod smoke;
 mod spans;
@@ -775,6 +776,18 @@ fn build_city(
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
+    skinners::spawn(
+        &mut commands,
+        &mut meshes,
+        &asset_server,
+        &mut materials,
+        &city_materials,
+        &bells,
+        &chandlery,
+        &bridge,
+        &mut collision_world,
+        trial,
+    );
     build_named_details(
         &mut commands,
         &city_meshes,
@@ -9203,16 +9216,17 @@ mod tests {
                 }
             }
         }
-        // The masons' yard, the Tallage, the Wickmarket and the street before the cloth halls were
-        // open ground when the streets were baked. What has been put there since stands clear of
-        // every way over them: `coswald::tests`, `tally::tests`, `wickmarket::tests` and
-        // `drapers::tests` hold it to that.
+        // The masons' yard, the Tallage, the Wickmarket, the street before the cloth halls and
+        // Skinners' Court were open ground when the streets were baked. What has been put there
+        // since stands clear of every way over them: `coswald::tests`, `tally::tests`,
+        // `wickmarket::tests`, `drapers::tests` and `skinners::tests` hold it to that.
         violations.retain(|&(x, z)| {
             let (x, z) = (x as f32, z as f32);
             !coswald::tests::stands_at(x, z)
                 && !tally::tests::stands_at(x, z)
                 && !wickmarket::tests::stands_at(x, z)
                 && !drapers::tests::stands_at(x, z)
+                && !skinners::tests::stands_at(x, z)
         });
         assert!(
             violations.is_empty(),
@@ -9249,6 +9263,7 @@ mod tests {
                 .expect("the committed collision export has footprints");
         let built = coswald::tests::before_the_work(built, &committed);
         let built = drapers::tests::before_the_work(built, &committed);
+        let built = skinners::tests::before_the_work(built, &committed);
         // The Tallage comes last: it puts two stands back where they were in the list.
         let built = wickmarket::tests::before_the_work(built, &committed);
         let built = tally::tests::before_the_bridge(built, &committed);

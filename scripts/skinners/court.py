@@ -56,8 +56,8 @@ class Court(Mason):
 
     # `core` is the oak that is always drawn and throws the shadows, and so are the walls and the roofs. `oak` and
     # everything small is drawn close by only.
-    TILES = dict(Mason.TILES, lime=3.0, flake=3.0, core=2.0, cloth=1.1, wicker=0.8, flags=5.6, dry=5.6)
-    ALWAYS = ("core", "rubble", "lime", "tile", "glass", "glow", "flags", "dry")
+    TILES = dict(Mason.TILES, lime=3.0, flake=3.0, core=2.0, cloth=1.1, wicker=0.8, flags=5.6, dry=5.6, lit=1.0, ember=1.0)
+    ALWAYS = ("core", "rubble", "lime", "tile", "glass", "lit", "glow", "flags", "dry")
 
     def __init__(self):
         super().__init__(35)
@@ -146,8 +146,8 @@ def stained(seed, dark=0.5):
 
 def lit(k, f, u, v):
     """Somebody has a candle behind half a curtain."""
-    k.tint(k.glow, (0.20, 0.17, 0.13), 0)
-    k.glow.face([f.at(*p, 0) for p in ((u[0], v[0]), (u[1], v[0]), (u[1], v[1]), (u[0], v[1]))], f.z, [(0, 0), (1, 0), (1, 1), (0, 1)], tones=[0.8, 1.2, 0.7, 0.35])
+    k.tint(k.lit, (1.0, 0.9, 0.75), 0)
+    k.lit.face([f.at(*p, 0) for p in ((u[0], v[0]), (u[1], v[0]), (u[1], v[1]), (u[0], v[1]))], f.z, [(0, 0), (1, 0), (1, 1), (0, 1)], tones=[0.8, 1.2, 0.7, 0.35])
 
 
 def window(k, f, u, v, cols=2, rows=3, deep=0.17, tone=0.6, shut=False, light=False):
@@ -308,9 +308,9 @@ def loft(k):
         k.wall(k.rubble, inner, (left, middle + half + 1.1), (DEEP, DECK - 0.3), RUBBLE * 0.80, hole=(middle, points, DEEP), step=0.6)
         left = middle + half + 1.1
     stones(k, inner, (left, long), (DEEP, DECK - 0.3), tone=0.80)
-    for e, g in ((0, f.on(turn=-90)), (1, f.on(x=long, turn=90))):
+    for e, g in ((0, f.on(turn=90)), (1, f.on(x=long, turn=-90))):
         side = (0, deep) if e == 0 else (-deep, 0)
-        stones(k, g.on(z=-0.02), side, (DEEP, DECK - 0.3), tone=0.7)
+        stones(k, g.on(z=0.25), side, (DEEP, DECK - 0.3), tone=0.7)
     posts = [0.25, 3.05, 6.05, long - 0.4]
     for u in posts:
         g = f.on(x=u, z=-0.28)
@@ -394,6 +394,8 @@ def loft(k):
     studs(k, back, (0, long), (UPPER, EAVES), 1.6, 0.6)
     # What stops a body.
     k.stand((x0, x1), (z0 + deep, z1), DEEP, EAVES + 1.4)
+    for x in ((x0, x0 + 0.25), (x1 - 0.25, x1)):
+        k.stand(x, (z0, z0 + deep), DEEP, DECK - 0.26)
     k.stand((x0, x1), (z0 - out - 0.05, z0 + deep), DECK - 0.26, DECK)
     k.stand((x0, x1), (z0 + room - 0.05, z0 + deep), DECK, EAVES)
     k.stand((x0, x1), (z0 - out - 0.2, z0 + room), UPPER - 0.1, EAVES + 0.6)
@@ -936,6 +938,7 @@ def yard(k):
         k.barrel(Frame(x, z, 0, -0.07), r, h + 0.07, OAK * 0.68, c, 16)
     k.part((125.6, 106.6))
     k.heap(k.lime, Frame(125.6, 106.6), (0.75, 0.6), 0.42, (0.62, 0.62, 0.66), seed=9)
+    k.solid(Frame(125.6, 106.6), (-0.5, 0.5), (-0.4, 0.4), (-0.5, 0.36))
     # Under the stair, where nobody can stand.
     for x, z, s in ((124.6, 115.4, 0.7), (125.5, 115.5, 0.55)):
         k.part((x, z))
@@ -1039,12 +1042,12 @@ def paving(k):
                     i += 1
                     continue
                 j = i
-                while j + 1 < len(cuts) and there[j + 1] and roofed[j + 1] == roofed[i] and not damp[i] and not damp[j + 1] and ends[j + 1] - cuts[i] < 2.4:
+                while j + 1 < len(cuts) and there[j + 1] and roofed[j + 1] == roofed[i] and not damp[i] and not damp[j + 1] and ends[j + 1] - cuts[i] < 1.7:
                     j += 1
                 corners = np.array([(cuts[i], low), (ends[j], low), (ends[j], high), (cuts[i], high)])
                 at = out(corners - (shift, 0))
                 loose = min(edge[i:j + 1]) < 0.7
-                over = 0.028 if loose else 0.036
+                over = 0.034 if loose else 0.042
                 m = k.dry if roofed[i] else k.flags
                 m.brush, m.shift = np.array((1.0, 1.0, 1.02)) * (0.9 if loose else 1.0), np.zeros(2)
                 tones = 1 + 0.16 * noise(np.stack([at[:, 0] * 0.5, at[:, 0] * 0, at[:, 1] * 0.5], 1), 63)
@@ -1095,7 +1098,7 @@ def gutter(k):
         m = k.dry if a[0] > mouth_.at(-3, 0, 0)[0] else k.flags
         u0, _, v0, v1 = DRY[r.integers(len(DRY))]
         m.brush, m.shift = np.array((0.62, 0.62, 0.62)) * r.uniform(0.75, 1.0), np.zeros(2)
-        m.face([vec(p[0], 0.022, p[1]) for p in (a - da * 0.17, b - db * 0.17, b + db * 0.17, a + da * 0.17)], UP, [(u0, v0), (u0 + 0.4, v0), (u0 + 0.4, v1), (u0, v1)])
+        m.face([vec(p[0], 0.028, p[1]) for p in (a - da * 0.17, b - db * 0.17, b + db * 0.17, a + da * 0.17)], UP, [(u0, v0), (u0 + 0.4, v0), (u0 + 0.4, v1), (u0, v1)])
         w0, w1 = (np.clip(w, 0, 1) * 0.115 for w in (wet[i], wet[i + 1]))
         if m is k.dry or max(w0, w1) < 0.02:
             continue
@@ -1103,7 +1106,7 @@ def gutter(k):
         m.brush = np.array((0.45, 0.47, 0.48))
         c = r.uniform(-0.03, 0.03, 2) + (0.99, 4.42)
         off = 0.03 * sin(1.7 * i), 0.03 * sin(1.7 * (i + 1))
-        m.face([vec(p[0], 0.030, p[1]) for p in (a + da * (off[0] - w0), b + db * (off[1] - w1), b + db * (off[1] + w1), a + da * (off[0] + w0 + 1e-3))], UP,
+        m.face([vec(p[0], 0.036, p[1]) for p in (a + da * (off[0] - w0), b + db * (off[1] - w1), b + db * (off[1] + w1), a + da * (off[0] + w0 + 1e-3))], UP,
                [(c[0] - 0.08, c[1] - 0.05), (c[0] + 0.08, c[1] - 0.05), (c[0] + 0.08, c[1] + 0.05), (c[0] - 0.08, c[1] + 0.05)])
 
 
@@ -1179,7 +1182,12 @@ def bins(k):
                 k.beam(g.at(-0.4, 0.98, 0.06), g.at(0.4, 0.98, 0.06), 0.16, 0.06, OAK * 0.6, chip=0.004)
                 if i == 1:
                     h = g.on(z=0.32)
-                    k.heap(k.lime, Frame(h.o[0], h.o[2], way_), (0.50, 0.36), 0.42, (0.60, 0.42, 0.21), seed=23)
+                    # It lies on the street, which is lower than the floor of the malt-house in the other city.
+                    h = Frame(h.o[0], h.o[2], way_)
+                    k.part((h.o[0], h.o[2]))
+                    k.heap(k.lime, h, (0.50, 0.36), 0.42, (0.60, 0.42, 0.21), seed=23)
+                    k.solid(h, (-0.36, 0.36), (-0.36, 0.26), (-0.5, 0.34))
+                    k.part("named_malt_house")
     k.stand((x0, x1), (z0, z1), DEEP, top)
 
 
@@ -1199,11 +1207,11 @@ def kiln(k):
     g = f.on(x=long / 2, z=-1.08)
     k.slab(k.rubble, g.at(-half, 0.1, 0), g.at(half, 0.1, 0), g.at(half, 1.75, 0), g.at(-half, 1.75, 0), g.z, RUBBLE * (1.5, 0.62, 0.22), 1, None)
     # Embers, and the straw that feeds them.
-    k.tint(k.glow, (0.85, 0.36, 0.10), 0)
+    k.tint(k.ember, (1.0, 1.0, 1.0), 0)
     e = f.on(x=long / 2, y=0.19, z=-0.62)
     for i in range(12):
         a, r = 2.4 * i, 0.06 * i
-        k.lathe(k.glow, e.on(x=r * cos(a), z=0.7 * r * sin(a)), [(0.15, 0.0), (0.10, 0.07), (0.0, 0.10)], 6)
+        k.lathe(k.ember, e.on(x=r * cos(a), z=0.7 * r * sin(a)), [(0.15, 0.0), (0.10, 0.07), (0.0, 0.10)], 6)
     straw(k, (x0 + 0.5, x1 - 1.6), (z1 + 0.15, z1 + 1.1), 60, y=0.045, base=(1.2, 1.0, 0.62))
     for i in range(13):
         row = 0 if i < 5 else 1 if i < 9 else 2 if i < 12 else 3
@@ -1281,10 +1289,7 @@ def malt(k):
     for x in ALONG[:3]:
         k.lantern(Frame(x - 0.28, 118.35, 10, 2.66), 0.17)
         k.lamps.append(((x - 0.28, 2.2, 118.2), 20000, 9.0))
-    for x, z in ((149.2, 104.8),):
-        k.lantern(Frame(x - 0.35, z - 0.1, 10, 2.75), 0.17)
-        k.lamps.append(((x - 0.36, 2.25, z - 0.1), 18000, 9.0))
-        k.beam(vec(x, 2.78, z), vec(x - 0.42, 2.78, z - 0.1), 0.05, 0.06, OAK * 0.5, chip=0)
+    # Further in hang the three old lanterns of the passage, which the game has.
     # A breast of boards from post to post keeps the carts and the grain apart from those who go through.
     for (x0, z0), (x1, z1) in (((143.0, 106.9), (151.3, 107.6)), ((157.0, 108.1), (160.6, 108.4))):
         a, b = np.array((x0, z0)), np.array((x1, z1))
@@ -1296,7 +1301,7 @@ def malt(k):
         for y in (-0.34, -0.02, 0.30, 0.62, 0.94):
             k.beam(f.at(-half - 0.1, y, 0.09), f.at(half + 0.1, y, 0.09), 0.05, 0.27, OAK * k.r.uniform(0.45, 0.7), up=UP, chip=0, m=k.core)
         k.beam(f.at(-half - 0.15, 1.22, 0.02), f.at(half + 0.15, 1.22, 0.02), 0.22, 0.08, OAK * 0.75)
-        k.solid(f, (-half - 0.1, half + 0.1), (-0.10, 0.14), (-0.8, 1.27))
+        k.solid(f, (-half - 0.15, half + 0.15), (-0.10, 0.14), (-0.8, 1.27))
     # Heaps of sacks against the posts.
     for i, (x, z, turn) in enumerate(((143.7, 103.9, -5), (150.4, 104.3, 85), (151.2, 118.75, 0), (144.2, 87.8, -5), (155.0, 118.7, 0))):
         k.part((x, z))

@@ -143,14 +143,14 @@ pub(crate) fn roof(x: f32, z: f32) -> Option<f32> {
 pub(super) struct Stuff {
     /// The ashlar of the tower, also on the porch at its foot.
     pub(super) stone: Handle<StandardMaterial>,
-    rubble: Handle<StandardMaterial>,
-    cut: Handle<StandardMaterial>,
+    pub(super) rubble: Handle<StandardMaterial>,
+    pub(super) cut: Handle<StandardMaterial>,
     pub(super) oak: Handle<StandardMaterial>,
-    tile: Handle<StandardMaterial>,
+    pub(super) tile: Handle<StandardMaterial>,
     slate: Handle<StandardMaterial>,
     lime: Handle<StandardMaterial>,
-    paper: Handle<StandardMaterial>,
-    glass: Handle<StandardMaterial>,
+    pub(super) paper: Handle<StandardMaterial>,
+    pub(super) glass: Handle<StandardMaterial>,
 }
 
 impl Stuff {
