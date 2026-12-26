@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 15] = [
+const RULES: [Rules; 16] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -364,7 +364,8 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             // well, or two.
             let count = match front.house {
                 "omb_f0421" | "omb_f0423" => 3,
-                "omb_f0137" | "omb_f0422" | "omb_f0424" => 2,
+                "omb_f0059" | "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422"
+                | "omb_f0424" | "omb_i0499" => 2,
                 _ => 1,
             };
             assert_eq!(walls.len(), count, "{}", front.house);
@@ -1274,6 +1275,7 @@ fn a_street_can_be_left_out() {
         "reed_route",
         "fabric_south_cross",
         "gradine",
+        "great_stair",
         "fabric_way_upper",
     ];
     assert_eq!(names, others);
@@ -1798,4 +1800,97 @@ fn there_is_room_at_the_anvil() {
             assert!((-2.2..-0.5).contains(&out), "{name}: {along} {out}");
         }
     }
+}
+
+/// Most of the banners by the Gradine are out only on the holy day of the week.
+#[test]
+fn the_banners_are_out_on_the_holy_day() {
+    let pieces = |street: &Street| {
+        let fronts = pack::fronts(street.pack, street.name).fronts;
+        let hung = |front: &&Front| front.batches.iter().any(|batch| batch.name == "feast");
+        fronts.iter().filter(hung).count()
+    };
+    let with: Vec<_> = STREETS
+        .iter()
+        .map(|street| (street.file, pieces(street)))
+        .filter(|(_, count)| *count > 0)
+        .collect();
+    let wanted = [
+        ("fabric_south_cross", 4),
+        ("gradine", 2),
+        ("great_stair", 3),
+    ];
+    assert_eq!(with, wanted);
+
+    let mut app = App::new();
+    app.add_systems(Update, hang_out);
+    let banner = app.world_mut().spawn((HolyDay, Visibility::Hidden)).id();
+    let other = app.world_mut().spawn(Visibility::Inherited).id();
+    let mut seen = |clock: Option<WorldClockState>| {
+        if let Some(clock) = clock {
+            app.insert_resource(clock);
+        }
+        app.update();
+        let seen = |entity| *app.world().get::<Visibility>(entity).unwrap();
+        assert_eq!(seen(other), Visibility::Inherited);
+        seen(banner)
+    };
+    let on = |weekday| {
+        Some(WorldClockState {
+            present: true,
+            weekday,
+            ..default()
+        })
+    };
+    assert_eq!(seen(None), Visibility::Hidden);
+    // Before the engine has said what day it is.
+    assert_eq!(seen(Some(default())), Visibility::Hidden);
+    for day in Weekday::ALL.into_iter().chain([Weekday::Bellday]) {
+        let wanted = if day == Weekday::Bellday {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        assert_eq!(seen(on(day)), wanted, "{day:?}");
+    }
+}
+
+/// How far the colour of the plaster on a street is from that of the walls of its houses, at the
+/// most, however light it is.
+fn off_colour(plan: &CityPlan, file: &str) -> f32 {
+    let street = STREETS.iter().find(|street| street.file == file).unwrap();
+    let mut most = 0.0_f32;
+    for front in pack::fronts(street.pack, street.name).fronts {
+        let plaster = front.batches.iter().find(|batch| batch.name == "plaster");
+        let Some(plaster) = plaster.filter(|_| front.kind == Kind::House) else {
+            continue;
+        };
+        let wash = Look::of(house(plan, &front)).wash;
+        let sum = |k: usize| plaster.mesh.colors.iter().map(|c| c[k]).sum::<f32>();
+        let [red, green, blue] = [0, 1, 2].map(|k| sum(k) / wash[k]);
+        most = most.max((red / green - 1.0).abs());
+        most = most.max((blue / green - 1.0).abs());
+    }
+    most
+}
+
+/// By the Gradine and at the upper end of Fabric Way one knows a house again: its front has the
+/// colour that the city gives its walls (`city_wash` in `scripts/tally/fronts.py`).
+#[test]
+fn a_front_has_the_colour_of_its_house() {
+    let plan = plan::load();
+    let washed = [
+        "fabric_south_cross",
+        "gradine",
+        "great_stair",
+        "fabric_way_upper",
+    ];
+    for file in washed {
+        let off = off_colour(&plan, file);
+        println!("FRONTS {file} colour off={off}");
+        assert!(off < 0.08, "{file}: {off}");
+    }
+    // Control: the older streets have plaster of their own.
+    let off = off_colour(&plan, "harne_road");
+    assert!(off > 0.2, "{off}");
 }

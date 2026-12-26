@@ -407,24 +407,38 @@ CHAPTER = Street(
     taken={"omb_f0422": (-2.4, 2.9), "omb_f0428": (-2.2, -1.2), "omb_f0421": (-9.0, 9.0), "omb_f0426": (-2.1, -1.0)},
 )
 
-# The sides that other houses have towards the Gradine itself. All but one stand behind the walls of its terrace,
-# and only their upper storeys are seen from there.
+# The sides that other houses have towards the Gradine itself.
 GRADINE = Street(
-    "gradine", (20.0, 145.0), {"omb_f0423": 0, "omb_f0421": 0, "omb_f0060": 1, "omb_i0499": 1, "omb_f0421/3": 3, "omb_f0422/1": 1, "omb_f0423/1": 1},
+    "gradine", (36.0, 125.0), {"omb_f0423": 0, "omb_f0421": 0, "omb_f0421/3": 3, "omb_f0422/1": 1, "omb_f0423/1": 1},
     # Two metres before the lower ones is the wall of the terrace, and nobody walks farther out.
-    width=3.8, high={"omb_i0499"}, dice=(11760, 111000, 112000, 11790, 11820),
+    width=3.8, dice=(11760, 111000, 112000, 11790, 11820),
     last=(0.8, 1.05), first=(0.6, 0.85), step=(0.22, 0.36), most=1.3, brow_most=1.5, halves=(0.2, 0.32),
     arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=110.0, homes=0.4, few=0.5, carved=2, **_FINE,
-    bays={"omb_f0423", "omb_f0060", "omb_f0421/3"}, spires={"omb_f0423", "omb_f0421/3"},
+    bays={"omb_f0423", "omb_f0421/3"}, spires={"omb_f0423", "omb_f0421/3"},
     # A stair of the city goes up all along the other wall of this one.
     beside={"omb_f0422/1": [(0, 6.0)]},
     # The house of the scales has its board over the door, and one more towards the square.
     trades={"omb_f0421": "badges"}, kept={"omb_f0421/3": [(-0.1, 0.1, 2.4, 3.42)]},
     signs={"omb_f0421": [(0.32, -1.4, (1, 3))]},
-    # None by the great stair on other days: from its head one looks up at the rose.
     flags={"omb_f0421": [(-0.40, "gold")], "omb_f0423": [(0.36, "blue")]},
-    feasts={"omb_f0421/3": [(-0.38, "red")], "omb_f0423/1": [(-0.30, "white")], "omb_f0060": [(-0.36, "red"), (0.36, "white")], "omb_i0499": [(0.3, "blue")]},
-    taken={"omb_f0060": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_f0423": (-9.0, 9.0), "omb_f0423/1": (-9.0, 9.0), "omb_f0421/3": (-2.2, -1.2)},
+    feasts={"omb_f0421/3": [(-0.38, "red")], "omb_f0423/1": [(-0.30, "white")]},
+    taken={"omb_f0423": (-9.0, 9.0), "omb_f0423/1": (-9.0, 9.0), "omb_f0421/3": (-2.2, -1.2)},
+)
+
+# The great stair, where every pilgrim comes up from the Wickmarket: the house at its foot, those that stand by
+# the steps, and what they show the Gradine over the walls of the terrace. Nobody lives in them. They belong to
+# the trade, and the one at the foot sells candles to those who go up.
+STAIR = Street(
+    "great_stair", (0.0, 176.0), {"omb_f0059": 2, "omb_i0499": 2, "omb_f0059/1": 1, "omb_i0499/1": 1, "omb_f0060/1": 1, "omb_f0060": 0, "omb_f0416": 3},
+    # The steps rise nine metres past these walls, close by the one on the right.
+    width=3.8, high={"omb_i0499", "omb_i0499/1", "omb_f0060"}, dice=(13760, 131000, 132000, 13790, 13820),
+    last=(0.6, 0.8), first=(0.5, 0.65), step=(0.18, 0.3), most=1.1, brow_most=1.4, halves=(0.2, 0.3),
+    arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=100.0, homes=0.4, few=0.5, carved=2, **_FINE,
+    bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416"}, spires={"omb_f0059", "omb_f0059/1"},
+    trades={"omb_f0059": "candles"}, signs={"omb_f0059": [(0.32, -1.4, (0, 2))]},
+    # From the head of the stair one looks up at the rose, so there is no banner by it on other days.
+    feasts={"omb_f0059": [(-0.36, "gold")], "omb_f0060/1": [(-0.36, "red"), (0.36, "white")], "omb_i0499/1": [(0.3, "blue")]},
+    taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0)},
 )
 
 # The upper end of Fabric Way, before the cathedral: those who build it live here, and those who light it. The
@@ -449,4 +463,4 @@ MASONS = Street(
     taken={"omb_f0075": (1.4, 2.4), "omb_f0077": (1.5, 2.5)},
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, MASONS)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS)}

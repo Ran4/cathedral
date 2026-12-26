@@ -49,7 +49,7 @@ ON_NORTH = any(name.startswith("north-") for name in NAMES)
 # The street whose fronts are drawn.
 ROW = STREET or (streets.SHAMBLES if ON_NORTH else streets.CUT)
 # And those of another street, `--with NAME`: a house can have a front on two of its sides.
-ROWS = [ROW] + ([streets.STREETS[OPT["with"]]] if OPT["with"] else [])
+ROWS = [ROW] + [streets.STREETS[name] for name in OPT["with"].split(",") if name]
 PLACE = STREET.middle if STREET else (-213.5, 73.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
