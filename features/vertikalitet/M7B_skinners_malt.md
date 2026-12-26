@@ -44,10 +44,10 @@ Allt står i `scripts/skinners/court.py`. Husen i planen är orörda.
 | Torkloftet i norr | X 121,2–131,2, vridet 14° så att fronten syns från infarten. Stenstolpar, loftgång på 4,0 m, takfot 9,4, nock 12,4 |
 | Hörnhuset | X 114,8–121,2, Z 120,5–132. Sten till 6,9 m, sedan virke och puts. Takfot 10,0, nock 13,5 |
 | Stentornet i söder | X 118,4–122,6, Z 103,7–108,4. Brädhuv, nock 12,3 |
-| Täckta gången mellan dem | golv 4,0, nock 7,2. Fri höjd under den 3,7 m |
+| Täckta gången mellan dem | golv 4,0, nock 7,2. Fri höjd under den 3,7 m, i den klättrande staden 3,0–3,4 |
 | Trappan med lyftet | från gården upp till gången, med hinken i linan |
 | Infarten | 5,25 m bred, 10 m djup, med stenväggar, sliten puts, lykta, bänk och hudar |
-| Malt Passage | en lagd väg mellan stolpar med tvärbjälkar på 2,6 m, spannmålsbod, brädvägg mot kärrorna, säck i lyft och en eldstad där malten torkas |
+| Malt Passage | en lagd väg mellan stolpar med tvärbjälkar, fri höjd 2,6 m (3,2–3,8 i den klättrande staden, där marken ligger lägre än mälteriets golv), spannmålsbod, brädvägg mot kärrorna, säck i lyft och en eldstad där malten torkas |
 
 Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 
