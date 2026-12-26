@@ -851,7 +851,7 @@ impl Plugin for SmartActorsPlugin {
                     // The only two edges in this set that carry queued
                     // `Commands` rather than mere order, and therefore the only
                     // `ApplyDeferred`s left in it. Reconcile spawns the bodies —
-                    // hand anchors, pose state, name labels — that both hand
+                    // hand anchors, pose state — that both hand
                     // systems then look up by entity; and
                     // `apply_handover_feedback` spawns the hand-over flight that
                     // `reconcile_hand_props` *must* see in the same frame, since
@@ -965,7 +965,9 @@ impl Plugin for SmartActorsPlugin {
                     // between them is the contract, but not one of them reads an
                     // entity another spawns or despawns in the same run, so the
                     // whole block keeps its sequence without an `ApplyDeferred`
-                    // per `Commands` user in it.
+                    // per `Commands` user in it. (The dots look for the name
+                    // of who thinks behind a wall. One that is made in the
+                    // same run they see a frame later.)
                     (
                         actors::position_actor_name_labels,
                         actors::update_thinking_indicators,
@@ -8045,7 +8047,10 @@ mod tests {
                 .single(world)
                 .expect("the actor status panel exists");
             assert_eq!(*visibility, Visibility::Hidden);
-            let labels = world.query::<&area_debug::AreaBoxLabel>().iter(world).count();
+            let labels = world
+                .query::<&area_debug::AreaBoxLabel>()
+                .iter(world)
+                .count();
             assert_eq!(labels, 0, "no labels for boxes that nobody looks at");
         }
 

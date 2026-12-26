@@ -163,8 +163,9 @@ kroppen var stela delar i leder, och händerna var klossar.
 ## Farten
 
 - **Bara den som är nära har en namnskylt.** Förut hade alla 519 en dold skylt och tre dolda prickar på skärmen, och
-  Bevy räknade om dem alla i varje bildruta. Skylten görs nu tre meter innan den kan synas och tas bort vid 45 m.
-  Spaken `CATHEDRAL_ALL_LABELS=1` ger tillbaka dem för mätning. Vinsten är inte mätt än.
+  B-lagret 94 dolda skyltar till. Bevy räknade om dem alla i varje bildruta. Skylten görs nu tre meter innan den kan
+  synas och tas bort vid 45 m, prickarna är en enda uppsättning, och B-lagrets skyltar finns bara medan det är på.
+  Spaken `CATHEDRAL_ALL_LABELS=1` ger tillbaka alltihop för mätning. Vinsten är inte mätt än.
 - Wickmarket kl. 12 med 1 000 extra invånare: medianen är oförändrad med F2 (8,57 mot 8,62 ms), och grafikkortet
   likaså (2,11 mot 2,10 ms).
 - Den 95:e percentilen var 0,86 ms högre i en omgång där två varv såg störda ut, och lägre i de två lugna. Det avgörs
