@@ -35,7 +35,8 @@ Design: features/implemented/movement/02_navigation.md. The load-bearing rules:
   * The door on a building is the render's `stable_hash`-chosen edge, but chosen
     only among edges you can actually stand at — midpoint + 0.8 m outward on
     walkable ground — tie-broken by the same hash. The chosen edge index is
-    baked so `add_facade_openings` renders the *same* door the sim walks to.
+    baked so `add_facade_openings` renders the *same* door the sim walks to. A
+    door that hangs already stays, while one can still stand before it.
 """
 
 import hashlib
@@ -108,6 +109,11 @@ WAYS = {
     "Bellfoot, by the mouth": [(35.875, -167.125), (35.625, -163.125), (35.125, -162.875), (34.375, -162.875),
                                (33.625, -163.875), (25.875, -174.125)],
     "Bellfoot, to the yard": [(35.875, -167.125), (37.5, -169.625), (42.875, -169.625), (68.875, -159.125)],
+    # Under the long roofs of the Draper's Reach, from gable to gable between the posts and the wares.
+    "The first cloth hall": [(24.6, 259.1), (44.5, 245.7)],
+    "The third cloth hall": [(79.5, 236.4), (100.7, 218.0)],
+    "The fifth cloth hall": [(137.5, 205.0), (158.4, 188.0)],
+    "The sixth cloth hall": [(161.8, 185.5), (180.8, 172.6)],
 }
 
 
@@ -584,8 +590,10 @@ def _bridge_components(graph, surface):
 # --------------------------------------------------------------------------- #
 # Doors — the render's edge, chosen for reachability
 # --------------------------------------------------------------------------- #
-def choose_door_edge(building, surface):
-    """Return (edge_index, stand_point) for the building's door, or None.
+def choose_door_edge(building, surface, hangs=None):
+    """Return (edge_index, stand_point) for the building's door, or None. The door stays in the
+    edge where it `hangs` for as long as one can stand there: the landings of the city that climbs
+    were made for it.
 
     Reproduces add_facade_openings' geometry: only edges >= DOOR_MIN_EDGE_M can
     carry a door, the outward normal follows the polygon winding, and among the
@@ -611,6 +619,9 @@ def choose_door_edge(building, surface):
             candidates.append((i, stand))
     if not candidates:
         return None
+    for candidate in candidates:
+        if candidate[0] == hangs:
+            return candidate
     pick = stable_hash(building["id"]) % len(candidates)
     return candidates[pick]
 
@@ -710,12 +721,13 @@ def bake():
             sites.append({"id": s["id"], "name": s["name"], "node": node})
 
     # Doors — one per building that has a reachable, render-eligible edge.
+    hang = {d["building"]: d["edge"] for d in old["doors"]} if old else {}
     doors = []
     door_far = 0
     for b in sorted(plan["buildings"], key=lambda b: b["id"]):
         if b["id"] in SKIP_DOOR_IDS or b.get("use") == "bridge":
             continue  # renderer draws no door here (Lanthorn, malt-house, bridges)
-        chosen = choose_door_edge(b, surface)
+        chosen = choose_door_edge(b, surface, hang.get(b["id"]))
         if chosen is None:
             door_far += 1
             continue
