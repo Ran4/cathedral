@@ -189,6 +189,8 @@ class House:
         # the ridge, over the floor of the house.
         self.covered, self.panes, self.tents, self.holes = [], [], [], []
         self.gap = [0.42, 0.42]
+        # Is there no house as high as this one beside each end of its wall?
+        self.bare = [True, True]
         self.kept = street.kept.get(self.id, [])
         # The storeys of the front, as (u0, u1, y0, y1, how far out): the wall of the house is not seen behind
         # them. And what `far.py` has to know of the rest.
@@ -266,6 +268,7 @@ def houses(street):
                 continue
             for end, gap in ((1, min(along) - h.wide / 2), (0, -h.wide / 2 - max(along))):
                 if 0 < gap < 2:
+                    h.bare[end] = h.bare[end] and b["levels"] < h.levels
                     h.gap[end] = min(0.42, max(0.06, gap / 2 - 0.05))
                     if street.lean and gap < 2 * EAVES + 0.03:
                         # Too near for the roof of a gable to grow as broad as that of the house.
@@ -659,10 +662,22 @@ def pent(k, wood, h, p, ends, r):
         # It meets the old roof a step inside the wall.
         back = -0.8
         top = h.eave - back * h.rise / (h.deep / 2) + 0.10
-    wood.slope(s.at(a, low, p.top + 0.45), s.at(b, low, p.top + 0.45), s.at(b, top, back), s.at(a, top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="lr")
+    # The gable behind it is low at its corners. Where nobody stands beside it the roof falls to that side as
+    # well, or its end would stick up over the roof of the house.
+    hip = 0.0 if h.across else min(ends[0] + 0.62 / (h.rise / (h.wide / 2)), p.wide * 0.4)
+    hips = [hip if bare else 0.0 for bare in h.bare]
+    out = p.top + 0.45
+    wood.slope(s.at(a, low, out), s.at(b, low, out), s.at(b - hips[1], top, back), s.at(a + hips[0], top, back), sag=0.05, step=1.3 if not h.street.lean else 2.0, rolls=h.street.rolls, base=p.tiles, seed=int(r.integers(90)), verge="l" * (not hips[0]) + "r" * (not hips[1]))
     h.tents.append((a, b, (a + b) / 2, BEHIND, p.top + 0.52, (low + top) / 2, 0.0))
-    wood.rafters(s.at(a, low, p.top + 0.45), s.at(b, low, p.top + 0.45), s.way(0, top - low, back - p.top - 0.45), 0.6, 0.8, base=p.oak * 0.8)
-    p.roof = ("pent", a, b, low, top, back, p.top + 0.45)
+    wood.rafters(s.at(a + 0.3 * hips[0], low, out), s.at(b - 0.3 * hips[1], low, out), s.way(0, top - low, back - out), 0.6, 0.8, base=p.oak * 0.8)
+    keep, k.r = k.r, np.random.default_rng(29)
+    for e, far_in in ((a, hips[0]), (b, -hips[1])):
+        if far_in:
+            peak = s.at(e + far_in, top, back)
+            wood.slope(s.at(e, low, back), s.at(e, low, out), peak + s.out * 0.03, peak, sag=0.0, step=2.0, rolls=h.street.rolls, base=p.tiles, seed=29)
+            k.pole(s.at(e, low + 0.02, out), peak + UP * 0.02, 0.075, p.tiles * 0.9, k.tile, 5, 1.0, ends=False)
+    k.r = keep
+    p.roof = ("pent", a, b, low, top, back, out, hips)
 
 
 def gable(k, wood, h, p, ends, r, single, boarded, below):
