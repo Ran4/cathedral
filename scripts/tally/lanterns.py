@@ -67,9 +67,12 @@ WHERE = {
         ("omb_f0164", 3.4),  # the corner
     ],
     "bellfounder_spur": [
+        ("omb_f0313", -1.4),  # a great gate, where the street begins
         ("omb_f0316", 2.1),  # beside the keeper of the well
         ("omb_f0321", 1.2),  # the bend
         ("omb_f0330", -0.6),  # the gate of a foundry
+        ("omb_f0332", -3.6),  # the First Seat, beside the banner
+        ("omb_f0327", 2.8),  # a storehouse with two gates
         ("omb_f0335", 1.0),  # the man of the watch, where the street ends
     ],
     "maren_to_bell": [
