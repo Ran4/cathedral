@@ -1395,7 +1395,7 @@ def build(street):
         for where, over, picture in street.signs.get(h.id, ()):
             sign(k, h, where, over, picture, r)
         if h.id in street.poled:
-            slip.poles(k, None, h, r)
+            slip.poles(k, h, r)
         old_plaster(k, h, np.random.default_rng(plasters + n))
         simple = street.far > 0
         if street.lean:

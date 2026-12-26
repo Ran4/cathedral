@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 11] = [
+static STREETS: [Street; 12] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -120,6 +120,12 @@ static STREETS: [Street; 11] = [
         file: "river_west_lane",
         pack: include_bytes!("../../assets/places/river_west_lane.bin"),
         told: include_str!("../../assets/places/river_west_lane.tsv"),
+    },
+    Street {
+        name: "Maren's Slip",
+        file: "reed_route",
+        pack: include_bytes!("../../assets/places/reed_route.bin"),
+        told: include_str!("../../assets/places/reed_route.tsv"),
     },
 ];
 

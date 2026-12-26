@@ -463,7 +463,6 @@ if STREET:
         k = np.arange(F.size).reshape(F.shape)
         a, b, c, d = (v[~steep] for v in (k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]))
         p = np.stack([X - PLACE[0], F - BASE - 0.02, Z - PLACE[1]], -1).reshape(-1, 3)
-        near = np.array([p_["points"] for p_ in ()])
         stone = np.zeros(F.size, bool)
         for r in plan["roads"]:
             pts = np.array(r["points"], float)
@@ -479,7 +478,7 @@ if STREET:
         total = np.linalg.norm(np.diff(points, axis=0), axis=1).sum()
         for s in np.arange(0, total, 2.0):
             (p, way), (q, on) = on_road(s, points), on_road(min(s + 2.05, total), points)
-            if off_road(p) < 60 and not (grid is not None and -337 < p[0] < -266 and 29 < p[1] < 129):
+            if off_road(p) < 60 and not (grid is not None and x_[0] + 1 < p[0] < x_[-1] - 1 and z_[0] + 1 < p[1] < z_[-1] - 1):
                 a, b = np.array((way[1], -way[0])) * r["width_m"] / 2, np.array((on[1], -on[0])) * r["width_m"] / 2
                 polygon("road", [p - a, p + a, q + b, q - b], 0.024, city["cobbles"], tile=4.0)
 else:
@@ -651,7 +650,8 @@ def house(b):
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
             below = ROW.houses.get(b["id"]) == e and not OPT["bare"]
-            if below and b["id"] not in ("omb_f0361", "omb_f0362", "omb_f0363"):
+            if below and ROW.name not in ("river_west_lane", "reed_route"):
+                # On the others most windows by the street are behind a gate or a stall.
                 continue
             way = (z - a) / np.linalg.norm(z - a)
             out = np.array((way[1], -way[0]))

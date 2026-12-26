@@ -12,12 +12,15 @@ from kit import UP, Side, vec
 from yard import CANVAS
 
 SOOT = vec(0.50, 0.46, 0.42)
-EEL = [vec(0.250, 0.145, 0.055), vec(0.190, 0.105, 0.042), vec(0.135, 0.080, 0.038)]
-HIDE = [vec(0.255, 0.150, 0.075), vec(0.190, 0.105, 0.055), vec(0.330, 0.235, 0.150)]
+# Smoke makes an eel as yellow as brass, and those that have hung longest are brown.
+EEL = [vec(1.78, 1.14, 0.52), vec(1.38, 0.86, 0.39), vec(0.96, 0.60, 0.29)]
+HIDE = [vec(0.400, 0.255, 0.140), vec(0.310, 0.180, 0.095), vec(0.470, 0.360, 0.240)]
+# The outline of a hide by its hind legs, half as broad as 1 and as long as 1.
+OUTLINE = [(-0.95, 0.0), (-0.55, -0.10), (0.0, -0.05), (0.55, -0.10), (0.95, 0.0), (0.86, -0.22), (0.72, -0.45), (0.80, -0.68), (1.0, -0.86), (0.72, -0.86), (0.35, -0.90), (0.0, -1.0), (-0.35, -0.90), (-0.72, -0.86), (-1.0, -0.86), (-0.80, -0.68), (-0.72, -0.45), (-0.86, -0.22)]
 HEMP = vec(0.34, 0.27, 0.19)
 
 
-def eels(k, a, b, long, r, gap=0.105):
+def eels(k, a, b, long, r, gap=0.112):
     """A rod from one place to another, and the eels that hang from it by their heads."""
     k.pole(a, b, 0.017, OLD * 0.36, k.oak, 5, 1.0, ends=False)
     n = max(2, int(np.linalg.norm(b - a) / gap))
@@ -25,7 +28,11 @@ def eels(k, a, b, long, r, gap=0.105):
         if r.random() < 0.10:
             continue
         top = a + (b - a) * (t + r.uniform(-0.1, 0.1) / n)
-        k.pole(top + UP * 0.03, top - UP * long * r.uniform(0.80, 1.0), r.uniform(0.019, 0.026), EEL[int(r.integers(3))] * r.uniform(0.8, 1.2), k.oak, 4, 0.45, ends=False)
+        # It is thickest behind the head, and its tail curls as it dries.
+        along, deep, thick, tone = (b - a) / np.linalg.norm(b - a), long * r.uniform(0.80, 1.0), r.uniform(0.024, 0.031), EEL[int(r.integers(3))] * r.uniform(0.85, 1.15)
+        middle, tail = top - UP * deep * 0.55 + along * r.uniform(-0.012, 0.012), top - UP * deep + along * r.uniform(-0.05, 0.05)
+        k.pole(top + UP * 0.03, middle, thick, tone, k.oak, 4, 0.92, ends=False)
+        k.pole(middle, tail, thick * 0.92, tone, k.oak, 4, 0.30, ends=False)
 
 
 def rack(k, f, r):
@@ -106,10 +113,10 @@ def louvres(k, wood, h, p, y, out, r):
         step = (b - a - 0.2) / n
         # Behind the open rows hang the hides, on a rod.
         if turn > 25:
-            rod = lambda t, a=a, b=b: s.at(a + (b - a) * t, high - 0.02, out - 0.46)
+            rod = lambda t, a=a, b=b: s.at(a + (b - a) * t, high - 0.02, out - 0.34)
             k.pole(rod(0), rod(1), 0.022, OLD * 0.4, k.oak, 5, 1.0, ends=False)
             for t in (0.28, 0.73):
-                hide(k, s, a + (b - a) * (t + r.uniform(-0.04, 0.04)), high - 0.04, out - 0.46, min(0.44, step * 1.6), high - low - r.uniform(0.35, 0.8), r)
+                hide(k, s, a + (b - a) * (t + r.uniform(-0.04, 0.04)), high - 0.04, out - 0.34, min(0.46, step * 1.7), high - low - r.uniform(0.35, 0.8), r)
         for i in range(n):
             u, angle = a + 0.1 + step * (i + 0.5), radians(turn + r.uniform(-5, 5))
             way = s.along * cos(angle) + s.out * sin(angle)
@@ -126,7 +133,7 @@ def louvres(k, wood, h, p, y, out, r):
 
 def hide(k, s, u, top, d, half, deep, r):
     """A hide by its hind legs, as broad as twice `half`."""
-    ring = [(-0.95, 0.0), (-0.55, -0.10), (0.0, -0.05), (0.55, -0.10), (0.95, 0.0), (0.86, -0.22), (0.72, -0.45), (0.80, -0.68), (1.0, -0.86), (0.72, -0.86), (0.35, -0.90), (0.0, -1.0), (-0.35, -0.90), (-0.72, -0.86), (-1.0, -0.86), (-0.80, -0.68), (-0.72, -0.45), (-0.86, -0.22)]
+    ring = OUTLINE
     tone, phase = HIDE[int(r.integers(3))] * r.uniform(0.85, 1.15), r.uniform(0, 6)
     place = lambda x, y: s.at(u + x * half, top + y * deep, d + 0.035 * sin(3 * x + phase) * -y)
     middle = place(0, -0.5)
@@ -136,26 +143,49 @@ def hide(k, s, u, top, d, half, deep, r):
             k.cloth.face([q + s.out * 0.004 * way for q in (middle, place(*a), place(*b))], s.out * way, [(0, 0.5 * deep), (a[0] * half, -a[1] * deep), (b[0] * half, -b[1] * deep)], tones=[1.05, 0.85, 0.85])
 
 
-def poles(k, wood, h, r):
-    """The boatmen's poles, on hooks along the first storey, with iron on their feet."""
-    s = h.side
-    p = h.parts[0]
-    foot, out = p.feet[1], p.outs[1]
-    pegs = [p.a + p.wide * t for t in (0.12, 0.5, 0.88)]
-    for u in pegs:
-        k.plain(k.oak, s.frame(u, foot, out), (-0.05, 0.05), (0.02, 0.62), (0.0, 0.07), p.oak * 0.8, skip="bd")
-        for y in (0.08, 0.28, 0.48):
-            k.beam(s.at(u, foot + y, out + 0.03), s.at(u, foot + y + 0.06, out + 0.30), 0.06, 0.07, p.oak * 0.8, chip=0)
-    for row, y in enumerate((0.08, 0.28, 0.48)):
-        for n, d in enumerate((0.115, 0.185, 0.255)):
-            if r.random() < 0.14:
-                continue
-            a, b = p.a + 0.10 + r.uniform(0, 0.55), p.b - 0.10 - r.uniform(0, 0.75)
+def stretched(k, f, r):
+    """A hide laced into a frame of poles on the wall, to dry flat. It is no deeper than a hand."""
+    half, low, tall, tone = 0.92, 0.42, 2.0, OLD * 0.46
+    for x in (-half, half):
+        k.pole(f.at(x, low - 0.12, 0.075), f.at(x * r.uniform(0.97, 1.0), low + tall + 0.14, 0.075), 0.036, tone, k.oak, 5, 0.9)
+    for y in (low, low + tall):
+        k.pole(f.at(-half - 0.14, y, 0.105), f.at(half + 0.12, y + r.uniform(-0.02, 0.02), 0.105), 0.034, tone, k.oak, 5, 0.9)
+    colour = HIDE[int(r.integers(3))] * r.uniform(0.95, 1.15)
+    wide, deep = half * 0.76, tall * 0.80
+    place = lambda x, y: (x * wide, low + tall * 0.90 + y * deep)
+    k.cloth.brush, k.cloth.shift = colour / CANVAS, r.uniform(0, 1, 2)
+    # Dark along the back, and pale where it was cut. The wall behind takes no light from it.
+    tone_at = lambda x, y, share: 0.74 + 0.20 * min(1.0, abs(x) * 1.6) + 0.14 * share
+    within = lambda x, y, share: (x * share, -0.5 + (y + 0.5) * share)
+    for a, b in zip(OUTLINE, OUTLINE[1:] + OUTLINE[:1]):
+        for inner, outer in ((0.0, 0.45), (0.45, 0.8), (0.8, 1.0)):
+            ring = [(within(*q, share), share) for q, share in ((a, inner), (a, outer), (b, outer), (b, inner))]
+            ring = ring if inner else ring[:3]
+            at = [place(*q) for q, _ in ring]
+            k.cloth.face([f.at(*q, 0.080) for q in at], f.z, [(q[0], -q[1]) for q in at], tones=[tone_at(*q, share) for q, share in ring], probes=[f.at(q[0] * 0.8, q[1], 0.35) for q in at])
+    for x, y in OUTLINE[::2]:
+        u, v = place(x, y)
+        # To the nearest pole.
+        side, up = np.sign(x) * half, low + tall if y > -0.5 else low
+        end = (side, v) if abs(side - u) < abs(up - v) and x else (u, up)
+        k.pole(f.at(u, v, 0.085), f.at(*end, 0.095), 0.008, HEMP, k.batches["rope"], 4, 1.0, ends=False)
+
+
+def poles(k, h, r):
+    """The long poles that the boatmen push their boats with, in loops of rope under the first storey. Each has a shoe
+    of iron."""
+    s, p = h.side, h.parts[0]
+    foot, low = p.feet[1], h.under["reach"] + 2.73
+    for u in (p.a + p.wide * t for t in (0.13, 0.5, 0.87)):
+        k.beam(s.at(u, foot + 0.02, 0.10), s.at(u, foot + 0.02, 0.92), 0.10, 0.09, p.oak * 0.9, chip=0)
+        k.rope([s.at(u, foot, 0.24), s.at(u, low - 0.02, 0.29), s.at(u, low - 0.055, 0.50), s.at(u, low - 0.02, 0.73), s.at(u, foot, 0.78)], 0.018, base=HEMP, n=4)
+    for y, row in ((0.0, (0.33, 0.42, 0.51, 0.60, 0.69)), (0.078, (0.375, 0.465, 0.555, 0.645)), (0.156, (0.42, 0.51, 0.60))):
+        for d in row:
+            a, b = p.a + 0.08 + r.uniform(0, 0.9), p.b - 0.08 - r.uniform(0, 1.1)
             a, b = (a, b) if r.random() < 0.6 else (b, a)
-            high = foot + y + 0.085 + 0.02 * n
-            q0, q1 = s.at(a, high, out + d), s.at(b, high, out + d)
-            k.pole(q0, q1, 0.030, OLD * vec(1.05, 0.95, 0.78) * r.uniform(0.55, 0.85), k.oak, 6, 0.8)
-            k.pole(q0, q0 + (q1 - q0) * 0.035, 0.036, (1.3, 1.1, 0.95), k.iron, 6, 0.95)
+            q0, q1 = s.at(a, low + y, d), s.at(b, low + y + r.uniform(-0.01, 0.02), d)
+            k.pole(q0, q1, 0.039, OLD * vec(1.05, 0.96, 0.80) * r.uniform(0.62, 0.95), k.oak, 6, 0.80)
+            k.pole(q0 - (q1 - q0) * 0.004, q0 + (q1 - q0) * 0.035, 0.045, (1.3, 1.1, 0.95), k.iron, 6, 0.95)
 
 
 def cart_bed(k, f, r):

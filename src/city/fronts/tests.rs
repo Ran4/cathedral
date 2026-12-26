@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 11] = [
+const RULES: [Rules; 12] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -229,6 +229,23 @@ const RULES: [Rules; 11] = [
         near: 4,
         tiles: 1_400,
         least: 12_000,
+        most: [60_000, 5_000],
+    },
+    // Five houses from the postern to the turn. The Moorings stand along the rest of it.
+    Rules {
+        file: "reed_route",
+        walls: 3.45,
+        carts: 1.2,
+        banks: 2.1,
+        loads: 1.3,
+        houses: [3, 2],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 20,
+        joists: 7,
+        near: 2,
+        tiles: 1_000,
+        least: 11_000,
         most: [60_000, 5_000],
     },
 ];
@@ -1249,6 +1266,7 @@ fn a_street_can_be_left_out() {
         "bellfounder_spur",
         "maren_to_bell",
         "river_west_lane",
+        "reed_route",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1299,6 +1317,8 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0003",
         "omb_f0033",
         "omb_f0034",
+        "omb_f0128",
+        "omb_f0167",
         "omb_f0315",
         "omb_f0322",
         "omb_f0323",
@@ -1331,7 +1351,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 12);
+    assert_eq!(gables, 15);
 }
 
 const NETS: [(&str, &[u8]); 2] = [

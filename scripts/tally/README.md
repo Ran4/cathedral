@@ -16,6 +16,7 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `streets.py` | En tabell per gata: husen, måtten och det som hänger där. The Cut (`M7A_the_cut.md`) och tre gator i öster (`M5A_ostra_husrader.md`) |
 | `far.py` | Samma fronter så som man ser dem på håll, med en femtondel av trianglarna |
 | `lane.py` | Köpmannens lyfthus och tvätterskans torkgalleri i gränden på muren (`M5B_sodra_gardar.md`) |
+| `slip.py` | Rökloftet, torkloftet, stängerna och kärran på Maren's Slip (`M5B_sodra_gardar.md`) |
 | `ways.py` | Väggarna i de täckta gångar som går mellan två hus med front |
 | `ground.py` | Mäter marken framför husen i den klättrande staden och skriver `ground/GATA.json` |
 | `market.py` | Frukten, ostarna och vaxet på stadens gemensamma stånd (`src/city/market_stalls.rs`). Packas med `pack.py -- --market` till `assets/places/market.bin` |

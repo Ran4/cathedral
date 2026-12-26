@@ -125,14 +125,14 @@ def hoist_house(k, h, c, r, far=False):
         beam(s.at(u, base - 0.2, d), s.at(u, floor - 0.48, d), 0.34, 0.34, s.out)
         # A block under the post, and struts out and in.
         if not far:
-            k.plain(k.cut, s.frame(u, base, d), (-0.34, 0.34), (-0.05, 0.28), (-0.34, 0.34), vec(0.62, 0.52, 0.40), skip="d")
+            k.plain(k.cut, s.frame(u, base, d), (-0.27, 0.27), (-0.05, 0.28), (-0.27, 0.27), vec(0.62, 0.52, 0.40), skip="d")
         beam(s.at(u, floor - 3.0, d + 0.1), s.at(u, floor - 0.45, outer - 0.35), 0.20, 0.24)
         beam(s.at(u, floor - 2.5, d - 0.1), s.at(u, floor - 0.45, d - 2.3), 0.18, 0.22)
     (ua, da, ya), (ub, db, yb) = feet
     # What stops a body: each post with its block, and the ties between them.
     ring = lambda corners: [e for u, d in corners for q in (s.at(u, 0, d),) for e in (q[0], q[2])]
     for u, d, base in feet:
-        k.told.append(("thing", base - 0.3, floor - 0.4, *ring(((u - 0.35, d - 0.35), (u + 0.35, d - 0.35), (u + 0.35, d + 0.35), (u - 0.35, d + 0.35)))))
+        k.told.append(("thing", base - 0.3, floor - 0.4, *ring(((u - 0.28, d - 0.28), (u + 0.28, d - 0.28), (u + 0.28, d + 0.28), (u - 0.28, d + 0.28)))))
     k.told.append(("thing", min(ya, yb), floor - 0.4, *ring(((ua, da - 0.14), (ub, db - 0.14), (ub, db + 0.14), (ua, da + 0.14)))))
     if not far:
         # A tie and a cross between the posts.

@@ -332,12 +332,15 @@ SLIP = Street(
     smoked={"omb_f0128": 0}, tanned={"omb_f0369": 1}, poled={"omb_f0129"},
     arms={"omb_f0167": (0.0, "wheel"), "omb_f0129": (0.0, "coils"), "omb_f0130": (-0.25, "basket")},
     shops={"omb_f0130"},
+    # The poles hang there.
+    kept={"omb_f0129": [(-4.0, 4.0, 2.66, 3.0)]},
     taken={"omb_f0128": (-9.0, 9.0), "omb_f0167": (-9.0, 9.0), "omb_f0369": (-9.0, 9.0), "omb_f0130": (-2.8, 1.2)},
     baked=False,
     stands=[
-        ("omb_f0128", -0.55, 0.0, 0, "eels"), ("omb_f0128", -4.35, 0.0, 0, "eels"), ("omb_f0128", 3.55, 0.36, 0, "cask"), ("omb_f0128", 4.22, 0.33, 0, "small tub"),
-        ("omb_f0167", 1.95, 0.0, 0, "cart bed"), ("omb_f0167", 3.05, 0.20, 0, "wheel"),
-        ("omb_f0369", 4.85, 0.22, 0, "bench"), ("omb_f0369", -5.85, 0.40, 0, "cask"),
+        # Everybody goes close by her wall, so there is nothing on the ground.
+        ("omb_f0128", -0.35, 0.0, 0, "eels"), ("omb_f0128", -4.35, 0.0, 0, "eels"), ("omb_f0128", 4.25, 0.0, 0, "eels"),
+        ("omb_f0167", -2.50, 0.0, 0, "cart bed"), ("omb_f0167", -1.15, 0.17, 0, "wheel"),
+        ("omb_f0369", 4.85, 0.22, 0, "bench"), ("omb_f0369", -5.85, 0.40, 0, "cask"), ("omb_f0369", -4.15, 0.0, 0, "hide"), ("omb_f0369", 0.95, 0.0, 0, "hide"),
     ],
 )
 

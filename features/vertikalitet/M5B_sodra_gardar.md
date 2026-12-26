@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Gränden på muren är skriven och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (873). Gren: `vertical/t10-sodra-gardar`, ovanpå `vertical/t10-ostrader-2`. Härnäst: `reed_route`.
+Status: 2026-12-26 · **Gränden på muren är skriven och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (873). Gren: `vertical/t10-sodra-gardar`, ovanpå `vertical/t10-ostrader-2`. **Maren's Slip** (`reed_route`) är skriven på samma gren.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där
@@ -83,7 +83,33 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 2. Mätning med och utan `CATHEDRAL_NO_FRONTS=river_west_lane` i samma jobb. Gränsen är 0,2 ms.
 3. Steg två, egen omgång: gården mellan de tre husen och tullmagasinet, dit alla tre dörrarna vetter.
 
-## Ur utkastet från 2026-12-19
+# Maren's Slip
+
+`reed_route` i planen: den branta vägen från Reed Postern upp till Maren's Green. Hamnens bärare går här med fisk och korgar, och de döda bärs hem den vägen.
+Orkestratorn gav den utan förhandsbild (873). **Skriven på `vertical/t10-sodra-gardar`, inte byggd.**
+
+**Bara backen är med,** från (−306; −361) till (−281; −330). De övre 60 metrarna går mellan Alder Moorings och Eel Bridge, som redan är byggda (M6B). Reed Postern
+hör till muren.
+
+| Sträcka | Klättrande: passager, personer | Platt: passager, personer |
+|---|---|---|
+| Backen, nedre delen | 6–12, 2–4 | 23–36, 6–8 |
+| Backen, vid svängen | 16–31, 5–10 | 25–37, 8–9 |
+| Vid Alder Moorings (redan byggt) | 59–73, 23–24 | 38–129, 20–24 |
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0128`, en våning | Averil Skell, 52, röker ål och lånar ut pengar | **Ett rökloft:** sotiga bräder, en öppen lucka med ålar på stänger och spjälor överst där röken går ut. Två ställ med ål på väggen, ett saltfat och en balja |
+| `omb_f0369`, två våningar | Gile Tarn, 63, garvare med trasig höft | **Ett torkloft:** höga bräder på tappar från stolpe till stolpe, några rader öppna, och hudar på tork bakom. Nedanför en bänk, där Old Nan sitter med honom på kvällen, och ett barkfat |
+| `omb_f0167`, en våning | Warin Underbridge, 27, kör åt andra och vill ha en egen kärra | **Kärran som inte är färdig:** ett hjul i lyftbommen, ett mot väggen, och flaket på ända bredvid |
+| `omb_f0129`, tre våningar | Ingen. Handel | **Båtsmännens stänger** på krokar längs första våningen, med järn på fötterna, och rep i bommen |
+| `omb_f0130`, två våningar | Ingen. Handel | En vanlig front med bod och en korg i bommen |
+
+* **De tre båtshakarna över dörren** hos Gile och de tomma krokarna hos Averil sitter på andra väggar och är orörda.
+* **Gränden är smal,** 6,9 m mellan `omb_f0128` och `omb_f0130`. Fronterna går högst 1,25 m ut, så minst 3,9 m himmel blir kvar.
+* **Formerna** ligger i `scripts/tally/slip.py`. Inga nya materialsorter. Egen spak: `CATHEDRAL_NO_FRONTS=reed_route`.
+
+# Ur utkastet från 2026-12-19
 
 | Då | Nu |
 |---|---|

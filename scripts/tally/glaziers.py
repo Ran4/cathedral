@@ -643,7 +643,7 @@ def stand(k, f, what, r):
     put_out(k, f, what, r)
     p = np.array([p for name, b in k.batches.items() for p in b.p[first[name]:]]) - f.o
     x, y, z = p @ f.x, p[:, 1], p @ f.z
-    if what in ("rack", "eels"):
+    if what in ("rack", "eels", "hide"):
         # They lie as flat on the wall as the timbers do.
         return
     ring = [f.at(a, 0, b) for a, b in ((x.min(), z.min()), (x.max(), z.min()), (x.max(), z.max()), (x.min(), z.max()))]
@@ -690,6 +690,8 @@ def put_out(k, f, what, r):
         yard.bench(k, f, r)
     elif what == "eels":
         slip.rack(k, f, r)
+    elif what == "hide":
+        slip.stretched(k, f, r)
     elif what == "cart bed":
         slip.cart_bed(k, f, r)
     elif what == "wheel":
