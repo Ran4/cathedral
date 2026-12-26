@@ -606,7 +606,7 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 }
 
 /// Every wagon goes in the ruts of its own city, on each of its days, and in the other city some
-/// of them lie elsewhere. Before the great doors of the Cut the bank is trodden to earth.
+/// of them lie elsewhere. Before the great doors the ground is trodden to earth.
 #[test]
 fn the_wagons_have_worn_the_streets_where_they_go() {
     let cities = [
@@ -635,6 +635,9 @@ fn the_wagons_have_worn_the_streets_where_they_go() {
         let door = |x: f32, z: f32| said(&pictures[own], Vec2::new(x, z)).trodden;
         assert!(door(-203.0, -137.6) > 0.9 && door(-224.0, -68.4) > 0.9);
         assert!(door(-207.0, -137.6) == 0.0 && door(-203.0, 100.0) == 0.0);
+        // Two great doors in the east, and the middle of the street before one of them.
+        assert!(door(166.3, 24.05) > 0.9 && door(-34.12, -208.5) > 0.9);
+        assert!(door(163.5, 25.0) == 0.0);
     }
 }
 

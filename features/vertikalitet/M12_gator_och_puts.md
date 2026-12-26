@@ -47,6 +47,11 @@ vattnet i dem. Vid de stora portarna är banken upptrampad till mörk jord 2,6 m
 bodarna 1,5 m och i gränden norr om Z 105 en meter. Under lasterna på östra sidan ligger lite spill. Allt räknas ur platsen, så det finns ingen skarv mellan gatans bitar och inget nät eller någon höjd
 är ändrad.
 
+**Portarna och bodarna i öster**, 60 stycken på Crookneck Lane och två gator utan namn (`bellfounder_spur` och `maren_to_bell`), har upptrampad jord och
+strö framför sig, 0,9 till 1,7 m ut. Mitt i gatan ligger gatstenen kvar. De står i `scripts/gator/doors.tsv`: läge, bredd och
+riktning ut. **Flyttas en port: ändra raden och kör `mask.py`.** Jorden ligger åt samma håll över alla bitar av gatan, för
+ingen har lagt den.
+
 **De andra vagnsgatorna** har spår där vagnarna går, och de går ihop med landsvägarnas i de två portarna.
 `mask.py` läser vagnarnas vägar ur `round/cart_road.rs` och gångnätet, och skriver dem i kartans andra lager med hur
 slitna de är. De är tydligast i en snäv sväng, där hjulen skrapar, och svagast på ett torg, där de inte går i samma
@@ -69,7 +74,9 @@ ritas därför marken som om den låg lika högt: mönstret flyttas längs blick
 
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
 väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står i den och blir fler när det
-regnar. Vått och natt följer bilds regler (leverans 500): materialet läser
+regnar. På natten lyser vattnet lika mycket som marken runt det, med eget
+sken i materialet (`glow`). Annars vore pölarna svarta hål. Lyfter man i stället skuggljuset på dem speglas det också, och
+de blir vita som snö. Vått och natt följer bilds regler (leverans 500): materialet läser
 samma värden som `weather/materials.rs` räknar fram för dagens gatsten och hällar.
 
 Mark i skugga var det mörkaste i staden, 22 till 24 av 255 (leverans 665). På dagen ger marken därför

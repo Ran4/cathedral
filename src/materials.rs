@@ -20,6 +20,7 @@ use bevy::{
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
+    tasks::ComputeTaskPool,
 };
 
 #[cfg(test)]
@@ -281,18 +282,35 @@ pub fn load_repeating_texture(asset_server: &AssetServer, path: &'static str) ->
 /// loaded and before it goes to the graphics card. A pixel far off takes in whole stones, and
 /// without the copies it showed one grain of them picked at random: walls, roofs and timber
 /// were speckled, and they swarmed as one walked. It runs after `AssetEventSystems`.
+///
+/// Some twenty of them have come when the first frame does, so they are shared out.
 pub fn add_smaller_copies(
     mut loaded: MessageReader<AssetEvent<Image>>,
     mut images: ResMut<Assets<Image>>,
 ) {
+    let mut without = Vec::new();
     for event in loaded.read() {
         if let AssetEvent::Added { id } = event
             && images.get(*id).is_some_and(repeats_in_one_size)
             && let Some(image) = images.get_mut_untracked(*id)
         {
-            *image = with_smaller_copies(std::mem::take(image));
+            without.push((*id, std::mem::take(image)));
         }
     }
+    if without.is_empty() {
+        return;
+    }
+    let done = ComputeTaskPool::get().scope(|scope| {
+        for (id, image) in without {
+            scope.spawn(async move { (id, with_smaller_copies(image)) });
+        }
+    });
+    for (id, done) in done {
+        if let Some(image) = images.get_mut_untracked(id) {
+            *image = done;
+        }
+    }
+    crate::start::done("copies");
 }
 
 fn repeats_in_one_size(image: &Image) -> bool {

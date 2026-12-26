@@ -173,6 +173,10 @@ const DARK_EARTH = 0.100;
 const DARK_SLABS = 0.073;
 const DARK_DAMP = 0.5;
 const DARK_MOST = 8.5;
+const WATER = 0.45;
+// So much of the colour does Bevy count for the light of the shade that comes from all sides
+// (F_AB of a wholly rough surface in pbr_ambient.wgsl).
+const ALL_ROUND = 0.45;
 // The green of the pictures of cobbles, flags and earth, on the whole.
 const PICTURES = vec3<f32>(0.0705, 0.1018, 0.0801);
 // That much of the light on an open square is the same, in the sun and under a closed sky. There
@@ -225,6 +229,9 @@ struct Laid {
     // How many times the light of the shade it gives back by day, and in the dark.
     lift: f32,
     lift_dark: f32,
+    // The same of the water in the dark, over what it gives back already. This is for the light that
+    // it scatters and not for what it mirrors.
+    glow: f32,
 }
 
 // What a wheel has worn: how much of the depth of the rut there is at a place, how much its
@@ -405,6 +412,7 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32
     out.pool = 0.0;
     out.lift = mix(1.0, LIFT_STAIR, stair);
     out.lift_dark = 1.0;
+    out.glow = 0.0;
     return out;
 }
 
@@ -427,13 +435,15 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
         there = traffic_near((p - corner.xy) * corner.zw);
     }
     var from_slip = (there.a - 0.5) * 2.0 * SLIP;
-    if under > 0.0 && from_slip < 0.95 * SLIP {
-        // The mesh of a street lies over the ground beside it, and its edge would break the slabs
-        // that go on there. So the ground is drawn as if it lay as high.
-        let over = under * view.xz / max(view.y, 0.12) * flat_ * (1.0 - smoothstep(SLIP_OUT, 0.95 * SLIP, from_slip));
+    // The mesh of a street lies over the ground beside it, and its edge would break the slabs that go
+    // on there, and cut off the earth before a gate. So the ground is drawn as if it lay as high.
+    let as_high = max(1.0 - smoothstep(SLIP_OUT, 0.95 * SLIP, from_slip), smoothstep(0.0, 0.2, there.b));
+    if under > 0.0 && as_high > 0.0 {
+        let over = under * view.xz / max(view.y, 0.12) * flat_ * as_high;
         p += over;
         face += over;
-        from_slip = (traffic_near((p - corner.xy) * corner.zw).a - 0.5) * 2.0 * SLIP;
+        there = traffic_near((p - corner.xy) * corner.zw);
+        from_slip = (there.a - 0.5) * 2.0 * SLIP;
     }
     let slip = 1.0 - smoothstep(-0.2, 0.2, from_slip);
     let near = streets_at((p - corner.xy) * corner.zw);
@@ -625,14 +635,21 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     // Mud is the same earth, trodden wet and dark. On the Cut coal and dung have gone into it.
     let trodden = select(vec3(0.60, 0.585, 0.575), vec3(0.33, 0.345, 0.375), kind == CUT) * (1.0 - 0.10 * foul);
     if soiled > 0.02 {
-        let earth = stone_at(at, 2, dx, dy).rgb * soil;
-        let grain = relief_at(at, 2, dx, dy).rgb;
+        // Nobody has laid the earth. It goes on over the line between two pieces of the street, which
+        // lie this way and that.
+        let straight = transpose(way) * (size / select(SPAN, SLABS, kind == CUT));
+        let loose = straight * at;
+        let loose_dx = straight * dx;
+        let loose_dy = straight * dy;
+        let earth = stone_at(loose, 2, loose_dx, loose_dy).rgb * soil;
+        let relief_ = relief_at(loose, 2, loose_dx, loose_dy).rgb;
+        let grain = vec3(way * (relief_.rg - 0.5) + 0.5, relief_.b);
         out.colour = mix(out.colour, earth * trodden * (0.72 + 0.56 * fine), mud);
         out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
         let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
-        let straw = relief_at(turned * at + 0.31, 2, turned * dx, turned * dy).a;
+        let straw = relief_at(turned * loose + 0.31, 2, turned * loose_dx, turned * loose_dy).a;
         let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot + 0.30 * foul) * straw
             * (1.0 - 0.5 * f32(kind == CUT)) * (1.0 - rut.deep);
         out.colour = mix(out.colour, mix(STRAW, BARK, slip) * soil, 0.75 * littered);
@@ -675,7 +692,11 @@ fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32,
     let earthy = max(mud, covered);
     let asked = mix(max(stones, bed * DARK_SLABS), DARK_EARTH, earthy);
     let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
-    out.lift_dark = mix(1.0, clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper, lifted);
+    let in_dark = clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper;
+    out.lift_dark = mix(1.0, in_dark, lifted);
+    // Water has only a black sky to show there, and was a hole in the ground. It is as light as the
+    // ground round it. Its colour is WATER of that.
+    out.glow = f32(kind != INDOORS) * (1.0 - indoors) * max(in_dark / mix(1.0, WATER, out.pool) - out.lift_dark, 0.0) * smoothstep(0.0, 0.2, out.pool);
     return out;
 }
 
@@ -754,6 +775,9 @@ fn fragment(
     // Water lies level, whatever is under it.
     let lies = mix(up, vec3(0.0, 1.0, 0.0), laid.pool);
     pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
+    // To lift the shade on water would make it mirror more too, as pale as snow.
+    let shade = lights.ambient_color.rgb * pbr_input.diffuse_occlusion * laid.open;
+    pbr_input.material.emissive = vec4(pbr_input.material.base_color.rgb * shade * ALL_ROUND * laid.glow * (1.0 - day), 1.0);
     pbr_input.diffuse_occlusion *= laid.open * lift;
     pbr_input.specular_occlusion *= laid.open * lift;
 

@@ -100,8 +100,10 @@ Actions (each fires ~0.5 s after the previous):
   material in the city can be drawn: a second or two, and longer the first time a
   new version runs. The clock and the people stand still behind it, and the player
   cannot move. Without `wait-online` first, a `shot` shows the picture. The
-  `[opening]` lines in `logs.jsonl` say in which frame it could first be drawn and how
-  long it was up.
+  `[start]` line in `logs.jsonl` has every step of the start in ms from the first line of
+  the game, and the `[opening]` lines, which count from the first frame after the city is
+  built, say in which frame it could first be drawn and how
+  long it was up. `scripts/perf_start.py SESSION` tells how long the whole wait was.
 - `seed-fact <fact_id> [-> <ward>]` — tell the player an authored `facts.json`
   row so its receipt can be read without waiting for the city's next event.
   Without a ward it comes at one remove from a nearby mouth when one is
@@ -655,6 +657,8 @@ there stops it all the same),
 `CATHEDRAL_ALL_TANGENTS=1` (for measuring only, and nothing looks different: the meshes of the
 places keep their tangents also where no relief asks for them. The line `[tangents]` in the log is
 missing then),
+`CATHEDRAL_FOUR_BUILDERS=1` (for measuring only: four threads build the programs of the graphics card at the start, as
+Bevy has it, and not twelve. Only the first run of a new version has many to build),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine

@@ -13,7 +13,7 @@ use crate::city::{
     street_ground::{self, StreetGround},
     wall_ground::stand::{River, river},
 };
-use crate::controller::CollisionWorld;
+use crate::{controller::CollisionWorld, start};
 use bevy::prelude::*;
 use cathedral_sim::street_surface::SupportId;
 use std::{collections::BTreeMap, sync::OnceLock};
@@ -55,6 +55,7 @@ impl Heights {
             Profile::Flat => BTreeMap::new(),
             _ => places(&heights.lifts, &heights.landings),
         };
+        start::done("ground: table");
         heights.land =
             Some(LANDS[profile as usize].get_or_init(|| Land::new(profile, &places, river)));
         heights
