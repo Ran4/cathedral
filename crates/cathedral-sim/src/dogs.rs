@@ -241,9 +241,11 @@ const PACK: &[DogSeedRow] = &[
         description: "a small white ratting dog",
         coat: DogCoat::White,
         build: 0.72,
+        // The fish hall of Maren's Green begins fourteen metres and a half from here. The street
+        // net does not know it, and a longer leash leads through its walls.
         x: -221.2,
         z: -255.5,
-        leash_m: 24.0,
+        leash_m: 14.0,
     },
     DogSeedRow {
         id: "dog_stonegate",
