@@ -5,9 +5,7 @@ use crate::smart_actors::{
     actors, hands,
     model::{ItemId, ItemSnapshot, WorldSnapshot},
 };
-use bevy::{
-    asset::AssetPlugin, ecs::system::RunSystemOnce, math::Affine3A, time::TimeUpdateStrategy,
-};
+use bevy::{asset::AssetPlugin, ecs::system::RunSystemOnce, time::TimeUpdateStrategy};
 use cathedral_sim::{self as sim, round::at_work::PLACES};
 use std::{path::Path, time::Duration};
 
@@ -268,9 +266,10 @@ fn whoever_is_spoken_to_lets_the_work_be() {
         let turns = |shop: &Workshop| joints.map(|joint| stand(shop, joint).rotation);
         let hands = |shop: &Workshop| palms.map(|palm| stand(shop, palm).rotation);
         let tool = shop.app.world().get::<Worker>(root).unwrap().tool;
+        let long = if craft == Craft::Fire { 0.98 } else { 0.24 };
         let ends = |shop: &Workshop| {
             let tool = tool.map(|tool| stand(shop, tool));
-            tool.map(|tool| [0.0, 0.98].map(|along| tool.transform_point(Vec3::Y * along)))
+            tool.map(|tool| [0.0, long].map(|along| tool.transform_point(Vec3::Y * along)))
         };
         for busy in [false, true, false] {
             // In between they have time to put their hands in their belt.
@@ -318,6 +317,42 @@ fn whoever_is_spoken_to_lets_the_work_be() {
             assert!(!shop.hand_is_shut(palm));
             assert!(!shop.is(palm, |assets| assets.flat_hands.clone()));
             assert_eq!(stand(&shop, palm).rotation, Quat::IDENTITY);
+        }
+        shop.close(root);
+    }
+}
+
+/// Whoever is called away from the work turns at once, and has their arms with them. They are not
+/// drawn through the body towards what they had their hands on.
+#[test]
+fn whoever_turns_away_takes_their_arms_along() {
+    let mut shop = Workshop::open();
+    for craft in [Craft::Fire, Craft::Shears, Craft::Cloth] {
+        let place = places().find(|place| place.craft == craft).unwrap();
+        let root = shop.at(place);
+        shop.run(3.0);
+        let rig = shop.app.world().get::<BodyRig>(root).unwrap();
+        let arms = [
+            rig.left_upper_arm,
+            rig.right_upper_arm,
+            rig.left_forearm,
+            rig.right_forearm,
+        ];
+        let turns = |shop: &Workshop| {
+            arms.map(|arm| shop.app.world().get::<Transform>(arm).unwrap().rotation)
+        };
+        let mut before = turns(&shop);
+        let mut stands = shop.app.world_mut().get_mut::<Transform>(root).unwrap();
+        stands.rotate_y(2.4);
+        shop.set_busy(root, false);
+        for _ in 0..12 {
+            shop.app.update();
+            let now = turns(&shop);
+            for (a, b) in before.iter().zip(&now) {
+                let turned = a.angle_between(*b);
+                assert!(turned < 0.95, "{craft:?}: an arm jumps {turned}");
+            }
+            before = now;
         }
         shop.close(root);
     }

@@ -200,6 +200,7 @@ impl Habit {
             // Loose hands are halfway to a prayer already. They need not go by way of a stance.
             self.prayer = self.prayer.max(0.5);
         }
+        let loose = !self.active();
         let step = dt / if self.to_work { 0.45 } else { GESTURE_RAMP_IN_S };
         if rest > 0. && self.hands_free {
             // A scheduled scratch gives the clasp time to unfold first.
@@ -214,7 +215,7 @@ impl Habit {
         let toward = if self.praying { 1.0 } else { 0.0 };
         self.prayer = move_toward(self.prayer, toward, dt / FOLD_SECONDS);
         // From one stance to another by way of loose arms.
-        if self.blend.min(self.sample(now).2) < 0.05 {
+        if loose || self.blend.min(self.sample(now).2) < 0.05 {
             self.stands = if self.waits { [Belly, Behind] } else { self.pair };
         }
         let (mut stance, left_over, amount) = self.sample(now);

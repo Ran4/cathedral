@@ -12,7 +12,7 @@ use crate::{
         SmartActorSet, hands::ItemPropAssets, local_engine::LocalEngine, model::actor_id_from_sim,
     },
 };
-use bevy::light::NotShadowCaster;
+use bevy::{light::NotShadowCaster, math::Affine3A};
 use cathedral_sim::round::at_work::{Craft, Place};
 use std::sync::OnceLock;
 
@@ -59,6 +59,8 @@ pub(crate) struct Worker {
     since: f64,
     /// How much further down than others they lean, to have their hands there.
     further: f32,
+    /// The place of work as the body had it when it last stood there and looked at it.
+    seen: Affine3A,
     /// How the wrists were turned last.
     wrists: [Quat; 2],
     shapes: [Shape; 2],
@@ -319,7 +321,13 @@ fn fire(Work { ahead, up, .. }: Work, t: f32) -> Moment {
         up + 0.065 + stirs + 0.155 * out,
         -ahead + 0.04 + 0.23 * out,
     );
-    let end = vec3(0.27, up + 0.03 - 0.02 * out, -ahead + 0.81 + 0.10 * out);
+    // From a low hearth it comes up to where the hand by the hip can have it.
+    let low = (-0.07 - up).max(0.0);
+    let end = vec3(
+        0.27,
+        up + 0.03 + (low - 0.02) * out,
+        -ahead + 0.81 + 0.10 * out,
+    );
     let mut tool = pointing(tip, tip - end);
     tool.rotation *= Quat::from_rotation_y(0.9 * (t * 0.5).sin());
     Moment {
@@ -337,8 +345,8 @@ fn fire(Work { ahead, up, .. }: Work, t: f32) -> Moment {
             },
         ],
         elbows: [vec3(0.7, -1.0, 0.1), vec3(0.9, -0.7, 0.7)],
-        // Further down to a low hearth.
-        lean: 0.25 + 1.6 * (-0.07 - up).max(0.0) - 0.05 * out,
+        // And they bend further down to it.
+        lean: 0.25 + 1.6 * low - 0.05 * out,
         twist: -0.42,
         head: 0.40,
         look: 0.50,
@@ -555,6 +563,7 @@ impl Worker {
             held: 0.0,
             since: 0.0,
             further: 0.0,
+            seen: Affine3A::IDENTITY,
             wrists: [Quat::IDENTITY; 2],
             shapes: [Shape::Loose; 2],
             tool: None,
@@ -732,8 +741,16 @@ impl Worker {
         let mut hips = pose.pelvis;
         hips.translation *= rest.pelvis.scale.y;
         let hips = hips.over(&rest.pelvis).compute_affine();
-        let chest = root.compute_affine() * hips * pose.torso.over(&rest.torso).compute_affine();
-        let to_chest = chest.inverse() * frame_of(self.place, root).compute_affine();
+        let body = root.compute_affine();
+        let chest = body * hips * pose.torso.over(&rest.torso).compute_affine();
+        // Whoever turns their back on it or walks away has their hands with them.
+        let there = frame_of(self.place, root);
+        if root.forward().dot(there.rotation * Vec3::NEG_Z) > 0.7
+            && root.translation.distance(there.translation) < 0.25
+        {
+            self.seen = body.inverse() * there.compute_affine();
+        }
+        let to_chest = chest.inverse() * body * self.seen;
         let way = |way: Vec3| to_chest.transform_vector3(way).normalize();
         // Not every chest is as broad as it is deep, and a table is level all the same.
         let up = Vec3::from(chest.matrix3.transpose() * Vec3A::Y).normalize();
