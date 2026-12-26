@@ -1299,9 +1299,10 @@ fn build_sheet<'a>(
     );
 
     let position = actor.position_m();
-    let location_description = world
-        .area_map
-        .location_description(position)
+    // The areas are of the streets. Whoever works in an open house knows which one it is.
+    let location_description = crate::round::at_work::room_of(actor.id(), position)
+        .map(str::to_owned)
+        .or_else(|| world.area_map.location_description(position))
         .unwrap_or_else(|| actor.location_description().to_string());
     let relation = |id| LoreRelation {
         id,
