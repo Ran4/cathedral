@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 12] = [
+static STREETS: [Street; 13] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -127,7 +127,22 @@ static STREETS: [Street; 12] = [
         pack: include_bytes!("../../assets/places/reed_route.bin"),
         told: include_str!("../../assets/places/reed_route.tsv"),
     },
+    Street {
+        name: "the way in from the Wool Gate",
+        file: "west_approach",
+        pack: include_bytes!("../../assets/places/west_approach.bin"),
+        told: "",
+    },
 ];
+
+/// What people have before houses that are no fronts: the city builds the house as ever, with its
+/// own windows and in its own colour, and this is set before it. The file is like that of a street.
+static YARDS: [Street; 1] = [Street {
+    name: "the yards within the Wool Gate",
+    file: "wool_yards",
+    pack: include_bytes!("../../assets/places/wool_yards.bin"),
+    told: include_str!("../../assets/places/wool_yards.tsv"),
+}];
 
 /// Leaves out the fronts of the streets that it names.
 const LEVER: &str = "CATHEDRAL_NO_FRONTS";
@@ -169,6 +184,9 @@ const BROW_M: f32 = 0.5;
 #[derive(Default)]
 struct Known {
     streets: Vec<&'static Street>,
+    yards: Vec<&'static Street>,
+    /// What is in the yards, without the meshes.
+    yard_pieces: Vec<Front>,
     /// The fronts without their meshes, by their houses.
     houses: HashMap<&'static str, Vec<Front>>,
     /// The houses on each side of each street, in the order they stand in there.
@@ -202,7 +220,8 @@ impl Known {
             .filter(|name| !name.is_empty())
             .collect();
         for name in &left_out {
-            let known = *name == "all" || STREETS.iter().any(|street| street.file == *name);
+            let mut all = STREETS.iter().chain(&YARDS);
+            let known = *name == "all" || all.any(|street| street.file == *name);
             assert!(known, "{LEVER}: no street has the file {name}");
         }
         let built = |street: &&Street| {
@@ -211,8 +230,13 @@ impl Known {
         };
         let mut known = Self {
             streets: STREETS.iter().filter(built).collect(),
+            yards: YARDS.iter().filter(built).collect(),
             ..default()
         };
+        for yard in &known.yards {
+            let pieces = pack::pieces(yard.pack, yard.name).fronts;
+            known.yard_pieces.extend(pieces);
+        }
         for street in &known.streets {
             let mut sides = [Vec::<Home>::new(), Vec::new()];
             let mut first = None;
@@ -236,6 +260,11 @@ impl Known {
             known.rows.extend(sides);
         }
         known
+    }
+
+    /// The streets and the yards.
+    fn all(&self) -> impl Iterator<Item = &'static Street> {
+        self.streets.iter().chain(&self.yards).copied()
     }
 }
 
@@ -706,7 +735,7 @@ impl Roofs {
         let city = if terraced { TERRACES } else { LEVEL };
         let lifts = terraced.then(|| column(TERRACED, "floor", FLOORS));
         let mut squares = HashMap::<_, Vec<_>>::new();
-        let fronts = KNOWN.houses.values().flatten();
+        let fronts = KNOWN.houses.values().flatten().chain(&KNOWN.yard_pieces);
         for front in fronts.filter(|front| front.cities & city != 0) {
             let floor = lifts
                 .as_ref()
@@ -813,9 +842,11 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         ..
     } = pack::fronts(street.pack, street.name);
     let lift = |front: &Front| trial.map_or(0.0, |view| view.town_lift(front.house));
-    // Where each stretch has its middle.
+    // Where each stretch has its middle. In a yard there are no houses among the pieces.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
-    for front in fronts.iter().filter(|front| front.kind == Kind::House) {
+    let housed = fronts.iter().any(|front| front.kind == Kind::House);
+    let middles = |front: &&Front| front.kind == Kind::House || !housed;
+    for front in fronts.iter().filter(middles) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
         *sum += front.middle.extend(lift(front) + HALFWAY_M).xzy();
         *count += 1.0;
@@ -890,7 +921,7 @@ pub(super) fn spawn(
     trial: Option<&View>,
 ) {
     let lit = works::Lit::new(palette, pictures);
-    for street in &KNOWN.streets {
+    for street in KNOWN.all() {
         works::light(commands, assets, &lit.flame, street, trial);
         // The meshes and the triangles close by, and those for far away.
         let mut count = [[0; 2]; 2];

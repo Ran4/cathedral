@@ -116,9 +116,9 @@ class Street:
         # Hides dry in the upper storey of these, behind boards that turn, and eels hang in the smoke in the
         # loft of these: which half of the house. And these have the poles of the boatmen on their front.
         self.tanned, self.smoked, self.poled = {}, {}, set()
-        # Houses with a piece of their own (`approach.PIECES`). Those that are bare have nothing else: the city keeps
-        # their walls as they are. And closed bays that are broader and deeper than others.
-        self.own, self.plain, self.oriels = {}, set(), {}
+        # What stands and hangs before houses that have no front (`approach.PIECES`): the city keeps their walls as
+        # they are. And closed bays that are broader and deeper than others.
+        self.own, self.oriels = {}, {}
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
@@ -207,6 +207,9 @@ class House:
         # The storeys of the front, as (u0, u1, y0, y1, how far out): the wall of the house is not seen behind
         # them. And what `far.py` has to know of the rest.
         self.storeys, self.bay, self.long, self.hung, self.boards, self.cloths = [], [], [], [], [], {}
+        # The gables over its bays: the middle, half the breadth, the foot, the top, and how far out their wall, their
+        # brow and the end of their ridge are.
+        self.heads = []
 
     def shape(self, u):
         """The opening of the workshop at this place of the wall."""
@@ -1440,18 +1443,16 @@ def build(street):
     fronts, grounds, walls, plasters = street.dice[1:]
     for n, h in enumerate(every):
         r = casts[n]
-        own = approach.PIECES.get(street.own.get(h.id))
-        dice = lambda: np.random.default_rng(street.dice[4] + 900 + n)
-        if h.id in street.plain:
+        if h.id in street.own:
+            # What its people have before the house and nothing else: the city builds the house as ever.
+            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES, approach.AFAR))
             by_id[h.id], h.openings, h.parts, h.sails = h, [], [], []
-            k = Kit(fronts + n)
-            own(k, h, None, dice())
-            made.append((h, LEVEL | TERRACES, k, (), h.panes, h.tents, (), STAND, "", None))
-        for city in (LEVEL, TERRACES) if own else ():
-            k = Kit(grounds + 300 + n)
-            own(k, h, city, dice())
-            made.append((h, city, k, (), (), (), (), STAND, "", None))
-        if h.id in street.plain:
+            for city in (None, LEVEL, TERRACES):
+                k, simple = Kit(fronts + n if city is None else grounds + 300 + n), Kit(1)
+                own(k, h, city, np.random.default_rng(street.dice[4] + 900 + n))
+                afar(simple, h, city)
+                far.fold(k, ("rope", "iron"))
+                made.append((h, city or LEVEL | TERRACES, k, (), (), () if city else h.tents, (), STAND, "", simple))
             continue
         h.openings = rooms(h, r)
         k = Kit(fronts + n)

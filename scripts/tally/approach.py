@@ -2,13 +2,15 @@
 eaves under which a widow dries the candles she has dipped, a wing of the mill that the miller mends, and what
 stands on the ground before them.
 
-Each piece is made once for the house, which holds in both cities, and once for the ground of each city. Nothing
-stands by the walls, for people walk close along them.
+Each piece is made once for the house, which holds in both cities, and once for the ground of each city, and then
+the same for one who sees it from far away (`AFAR`). Hardly anything stands by the walls, for people walk close along
+them. The city builds these houses as ever, with their own colours and windows, and all this is set before them.
 """
 from math import cos, pi, sin
 
 import numpy as np
 
+import far
 from frame import OLD
 from kit import UP, Frame, Mason, Side, unit, vec
 from square import LINEN, SACKING, bundle
@@ -22,8 +24,6 @@ MADDER, UNDYED, WOAD = vec(0.175, 0.062, 0.048), vec(0.30, 0.265, 0.205), vec(0.
 WING = vec(0.33, 0.29, 0.21)
 STRAW = vec(0.52, 0.38, 0.17)
 FLEECE = vec(0.46, 0.40, 0.30)
-# Lumens of a lantern of horn.
-LAMP = 90000.0
 
 
 def stops(k, s, u, d, low, high):
@@ -32,12 +32,9 @@ def stops(k, s, u, d, low, high):
     k.told.append(("later", low, high, *(e for q in ring for e in (q[0], q[2]))))
 
 
-def lamp(k, at, share=1.0):
-    """A lantern that hangs by `at`, and its light."""
-    f = Frame()
-    f.o = np.asarray(at, float)
-    k.lantern(f, 0.15)
-    k.told.append(("light", *(f.o - UP * 0.42), LAMP * share))
+def hook(k, at, out):
+    """Where a lantern of the streets hangs under something, without an arm of its own (`lanterns.py`)."""
+    k.told.append(("hook", *at, out[0], out[2]))
 
 
 def drape(k, side, u, y, wide, down, dye, r):
@@ -83,6 +80,28 @@ def chamber(k, wood, s, u, foot, tone, ajar=False):
         k.plain(k.oak, f, (-0.37, 0.37), (y, y + 0.11), (0.06, 0.085), tone() * 0.8, skip="b", grain=0)
 
 
+# What airs over the rails of the inn: from where along them, how broad, how far down, its dye, and over which rail.
+BEDDING = ((-5.15, 1.05, 0.80, MADDER, "broad"), (-3.2, 0.85, 0.70, UNDYED, "broad"), (1.05, 1.15, 0.78, WOAD, "slim"))
+
+
+class Inn:
+    """The measures of the gallery of the inn: broad on the road, and slim where the carts turn and round the corner."""
+
+    def __init__(self, h):
+        self.west, self.turn, self.east, self.broad, self.slim = -h.wide / 2, -1.15, 5.2, 2.28, 1.32
+        s = h.side
+        # The wall towards the gate, from the corner where the two meet.
+        self.gate, self.deep = Side(s.at(self.west, 0, 0), -s.out, -s.along), h.deep - 0.12
+        self.deck = max(3.32, h.under["reach"] + 2.62 + 0.44)
+        self.posts = (self.west + 0.14, -5.6, -3.6, self.turn - 0.1)
+        # The roof goes on from that of the house, over the gallery.
+        slope = h.rise / (h.deep / 2)
+        self.top = h.eave + 0.8 * slope + 0.10
+        fall = (self.top - (h.eave - 0.42)) / (self.broad + 0.42 + 0.8)
+        self.fall, self.line = fall, lambda d: self.top - fall * (d + 0.8)
+        self.lean = lambda d: h.eave - 0.55 - 0.34 * d
+
+
 def inn(k, h, city, r):
     """The inn by the gate. A gallery runs before its chambers: broad and on posts towards the gate, where those who
     wait stand dry under it, and narrow on knees where the carts turn. A bush hangs out on a pole, as it does
@@ -90,12 +109,8 @@ def inn(k, h, city, r):
     from fronts import BEHIND, Framer
 
     s, wood = h.side, Framer(k, Mason(k), True)
-    west, turn, east = -h.wide / 2, -1.15, 5.2
-    broad, slim = 2.28, 1.32
-    # The wall towards the gate, from the corner where the two meet.
-    gate, deep = Side(s.at(west, 0, 0), -s.out, -s.along), h.deep - 0.12
-    deck = max(3.32, h.under["reach"] + 2.62 + 0.44)
-    posts = (west + 0.14, -5.6, -3.6, turn - 0.1)
+    m = Inn(h)
+    west, turn, east, broad, slim, gate, deep, deck, posts = m.west, m.turn, m.east, m.broad, m.slim, m.gate, m.deep, m.deck, m.posts
     oak = OLD * 0.56
     tone = lambda: oak * r.uniform(0.85, 1.13)
     beam = lambda a, b, w, t, up=UP, **m: k.beam(a, b, w, t, tone(), up=up, chip=0.014, **m)
@@ -140,11 +155,7 @@ def inn(k, h, city, r):
         for way in (-1, 1):
             if west < u + way * 0.5 < turn:
                 beam(s.at(u + way * 0.08, deck - 0.95, broad - 0.13), s.at(u + way * 0.55, deck - 0.44, broad - 0.13), 0.11, 0.13, s.out, ends=False)
-    # The roof goes on from that of the house, over the gallery.
-    slope = h.rise / (h.deep / 2)
-    top = h.eave + 0.8 * slope + 0.10
-    fall = (top - (h.eave - 0.42)) / (broad + 0.42 + 0.8)
-    line = lambda d: top - fall * (d + 0.8)
+    slope, top, fall, line = h.rise / (h.deep / 2), m.top, m.fall, m.line
     # From here up the posts and the rails.
     head = lambda d: line(d) - 0.20
     for u in posts:
@@ -165,7 +176,7 @@ def inn(k, h, city, r):
     rail(k, wood, gate.moved(slim - 0.10), (-broad + 0.13, deep - 0.1), deck, tone)
     rail(k, wood, Side(gate.at(-broad + 0.13, 0, 0), gate.out, gate.along), (0.14, slim - 0.10), deck, tone)
     rail(k, wood, Side(gate.at(deep - 0.1, 0, 0), gate.out, gate.along), (0.05, slim - 0.10), deck, tone)
-    lean = lambda d: h.eave - 0.55 - 0.34 * d
+    lean = m.lean
     for u in (-broad + 0.13, 1.1, 4.1, deep - 0.1):
         beam(gate.at(u, deck, slim - 0.10), gate.at(u, lean(slim - 0.10) - 0.20, slim - 0.10), 0.15, 0.15, gate.out)
         for way in (-1, 1):
@@ -192,8 +203,8 @@ def inn(k, h, city, r):
     for u, ajar in ((-6.65, False), (-1.75, True), (2.15, False)):
         chamber(k, wood, s, u, deck, tone, ajar)
     # Bedding over the rail.
-    for u, wide, down, dye, d in ((-5.15, 1.05, 0.80, MADDER, broad - 0.13), (-3.2, 0.85, 0.70, UNDYED, broad - 0.13), (1.05, 1.15, 0.78, WOAD, slim - 0.10)):
-        drape(k, s.moved(d), u, deck + 1.045, wide, down, dye, r)
+    for u, wide, down, dye, d in BEDDING:
+        drape(k, s.moved(broad - 0.13 if d == "broad" else slim - 0.10), u, deck + 1.045, wide, down, dye, r)
     # The pole of the ale house, with its bush.
     root, tip = s.at(turn - 0.1, deck + 1.55, broad - 0.1), s.at(turn + 0.5, deck + 2.25, broad + 2.6)
     k.pole(root - (tip - root) * 0.12, tip, 0.055, oak * 0.9, n=6, thin=0.7)
@@ -209,12 +220,14 @@ def inn(k, h, city, r):
         k.cloth.face([p - x - y, p + x - y, p + x * 0.6 + y, p - x * 0.6 + y], way, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)])
         k.cloth.face([p - x - y, p + x - y, p + x * 0.6 + y, p - x * 0.6 + y], -way, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)])
     k.pole(middle + UP * 0.2, middle + UP * 0.44, 0.03, HEMP, k.rope_batch, 5, 1.0)
-    lamp(k, s.at(turn + 2.0, deck - 0.20, slim - 0.30), 1.0)
+    hook(k, s.at(turn + 2.0, deck - 0.20, slim - 0.30), s.out)
 
 
 def head(k, wood, h, p, face, box, c, half, deep, top, r):
     """The gable over a broad bay, which goes back into the roof of the house, and the lantern that hangs under its
     brow. It is the first to be lit on the road and the last to go out."""
+    from fronts import BEHIND
+
     s = h.side
     out = float((face.o - s.o) @ s.out)
     rise = half * 1.02
@@ -236,7 +249,9 @@ def head(k, wood, h, p, face, box, c, half, deep, top, r):
         wood.brace(box.moved(0.34), (c + way * e, low - 0.06), (c, peak - 0.05), 0.22, 0.06, p.oak * 0.85)
     wood.ridge(face.at(c, peak + 0.07, near), face.at(c, peak + 0.07, back), sag=0.01, base=p.tiles, piece=(0.8, 0.95), sides=3)
     k.pole(box.at(c, peak - 0.55, 0.0), box.at(c, peak - 0.50, 0.62), 0.035, p.oak, n=5)
-    lamp(k, box.at(c, peak - 0.52, 0.55), 1.2)
+    hook(k, box.at(c, peak - 0.52, 0.55), s.out)
+    h.tents.append((c - e, c + e, c, max(out + back, BEHIND), out + near, peak + 0.10, rise / half))
+    h.heads.append((c, half, top, peak, out + deep, out + near, out + back))
 
 
 def candles(k, a, b, step, long, r):
@@ -256,6 +271,20 @@ def candles(k, a, b, step, long, r):
             k.plaster.face(q, e + f, [(0, 0), (0.03, 0), (0.03, 0.3), (0, 0.3)], normals=[e, f, f, e])
 
 
+# How far out from her wall the posts of the racks stand. People pass close by it.
+RACK = (0.08, 0.40)
+# From where to where along it each of them is.
+RACKS = ((-4.05, -2.92), (-0.88, 1.68), (3.02, 5.88))
+
+
+def eaves(h):
+    """The roof that comes down over her wall: from where to where along it, how far out, how high there and at its top."""
+    a, b, deep = -4.75, 6.12, 1.55
+    top, low = h.eave + 0.8 * h.rise / (h.deep / 2) + 0.10, h.street.bank + 2.60 + 0.16
+    fall = (top - low) / (deep + 0.8)
+    return a, b, deep, low, top, lambda d: top - fall * (d + 0.8)
+
+
 def dipper(k, h, city, r):
     """The house of a woman who dips candles. The roof goes on down over her wall towards the gate, and under it hang
     more candles than she can count, row behind row. Below stand the racks with those of today, and the tub."""
@@ -264,32 +293,28 @@ def dipper(k, h, city, r):
     s, wood = h.side, Framer(k, Mason(k), True)
     oak = OLD * 0.52
     tone = lambda: oak * r.uniform(0.85, 1.13)
-    a, b, deep = -4.75, 6.12, 1.55
     if city:
         ground = lambda u: h.foot(u, city)
-        for u, v in ((-4.05, -2.92), (-0.88, 1.68), (3.02, 5.88)):
+        for u, v in RACKS:
             g = min(ground(u), ground(v)) - 0.02
             ends = np.linspace(u + 0.04, v - 0.04, 3 if v - u > 2 else 2)
             for x in ends:
-                for d in (0.10, 0.54):
+                for d in RACK:
                     k.beam(s.at(x, g, d), s.at(x, g + 1.78, d), 0.07, 0.07, tone(), up=s.out, chip=0)
-                k.beam(s.at(x, g + 0.22, 0.10), s.at(x, g + 0.22, 0.54), 0.05, 0.06, tone(), chip=0, ends=False)
+                k.beam(s.at(x, g + 0.22, RACK[0]), s.at(x, g + 0.22, RACK[1]), 0.05, 0.06, tone(), chip=0, ends=False)
             for y in (0.66, 1.18, 1.70):
-                for d in (0.10, 0.54):
+                for d in RACK:
                     k.beam(s.at(u, g + y, d), s.at(v, g + y, d), 0.045, 0.06, tone(), chip=0)
                 for x in np.arange(u + 0.10, v - 0.06, 0.105):
                     if r.random() < 0.9:
-                        candles(k, s.at(x, g + y + 0.045, 0.06), s.at(x, g + y + 0.045, 0.60), 0.13, 0.32, r)
-            stops(k, s, (u, v), (0.04, 0.60), g - 0.3, g + 1.80)
+                        candles(k, s.at(x, g + y + 0.045, 0.05), s.at(x, g + y + 0.045, 0.44), 0.13, 0.32, r)
+            stops(k, s, (u, v), (0.03, 0.46), g - 0.3, g + 1.80)
         g = ground(2.36) - 0.02
-        k.barrel(s.frame(2.36, g, 0.38), 0.33, 0.66, OLD * 0.6, full=TALLOW * 1.5, n=12, solid=False)
-        stops(k, s, (2.03, 2.69), (0.05, 0.71), g - 0.3, g + 0.66)
+        k.barrel(s.frame(2.36, g, 0.27), 0.24, 0.62, OLD * 0.6, full=TALLOW * 1.5, n=12, solid=False)
+        stops(k, s, (2.10, 2.62), (0.01, 0.53), g - 0.3, g + 0.62)
         return
     slope = h.rise / (h.deep / 2)
-    top = h.eave + 0.8 * slope + 0.10
-    low = h.street.bank + 2.60 + 0.16
-    fall = (top - low) / (deep + 0.8)
-    line = lambda d: top - fall * (d + 0.8)
+    a, b, deep, low, top, line = eaves(h)
     wood.slope(s.at(a, low, deep), s.at(b, low, deep), s.at(b, top, -0.8), s.at(a, top, -0.8), sag=0.05, step=1.5, rolls=0.45, base=vec(0.96, 0.95, 0.94), seed=int(r.integers(90)), verge="lr")
     h.tents.append((a, b, (a + b) / 2, BEHIND, deep + 0.05, line(deep / 2), 0.0))
     old = lambda d: h.eave - d * slope
@@ -307,8 +332,24 @@ def dipper(k, h, city, r):
         for p, q in zip(arms, arms[1:]):
             if r.random() < 0.94:
                 candles(k, s.at(p + 0.06, 3.125, d), s.at(q - 0.06, 3.125, d), 0.085, 0.36, r)
-    # Before the rows and the racks, so that it falls on them and not on the wall.
-    lamp(k, s.at(0.45, line(1.12) - 0.06, 1.12), 0.9)
+    # Between two of the rows, over the racks.
+    hook(k, s.at(0.69, line(0.76) - 0.07, 0.76), s.out)
+
+
+# Where the wing stands: along the house of the miller and out from it.
+WING_AT = (-4.9, 5.55)
+
+
+def wing_lines(h, city, u, near):
+    """Its foot, the way up along it, across it, and out from its broad side."""
+    s, g = h.side, h.land(u, near, city)
+    foot, tip = s.at(u, g - 0.02, near), s.at(u + 0.1, g + 6.25, near - 1.75)
+    axis = unit(tip - foot)
+    # Its broad side is towards the gate, and a little towards the road.
+    out = unit(np.cross(axis, unit(s.out * 0.45 - s.along * 0.9)))
+    out = out if out @ (s.along * 0.5 + s.out) > 0 else -out
+    side = np.cross(axis, out)
+    return foot, axis, side if side @ s.along < 0 else -side, out
 
 
 def wing(k, h, city, r, u, near):
@@ -316,14 +357,7 @@ def wing(k, h, city, r, u, near):
     It leans on two spars before the house of the miller, who mends it: only the middle of it has cloth yet."""
     s = h.side
     g = h.land(u, near, city)
-    foot, tip = s.at(u, g - 0.02, near), s.at(u + 0.1, g + 6.25, near - 1.75)
-    axis = unit(tip - foot)
-    # Its broad side is towards the gate, and a little towards the road.
-    side = unit(s.out * 0.45 - s.along * 0.9)
-    out = unit(np.cross(axis, side))
-    out = out if out @ (s.along * 0.5 + s.out) > 0 else -out
-    side = np.cross(axis, out)
-    side = side if side @ s.along < 0 else -side
+    foot, axis, side, out = wing_lines(h, city, u, near)
     oak = OLD * 0.62
     k.beam(foot, foot + axis * 6.5, 0.20, 0.20, oak, up=out, chip=0.02)
     # The spars, their lashing, and the block that keeps the foot where it is.
@@ -356,7 +390,7 @@ def wing(k, h, city, r, u, near):
     k.pole(root(2) + out * 0.10 + side * 0.08, edge(2) + out * 0.10, 0.075, WING * 1.1 / CANVAS, k.cloth, 7, 1.0)
     for t in (0.25, 0.75):
         k.lashing(root(2) * (1 - t) + edge(2) * t + out * 0.10, side, 0.085, 0.05, HEMP)
-    stops(k, s, (u - 1.50, u + 1.06), (near - 3.10, near + 0.45), g - 0.3, g + 2.6)
+    stops(k, s, (u - 1.50, u + 1.06), (near - 3.10, near + 0.45), g - 0.7, g + 2.7)
 
 
 def millstone(k, f, radius=0.56, thick=0.20):
@@ -417,22 +451,24 @@ def miller(k, h, city, r):
     if not city:
         return
     s = h.side
-    wing(k, h, city, r, -4.9, 5.55)
+    wing(k, h, city, r, *WING_AT)
     u, d = -2.35, 4.35
     g = h.land(u, d, city)
     millstone(k, s.frame(u, g + 0.02, d).on(turn=20))
     # The other one leans on it.
     millstone(k, s.frame(u + 0.98, g + 0.06, d + 0.1).on(turn=-8, roll=64), 0.52, 0.18)
-    stops(k, s, (u - 0.58, u + 1.08), (d - 0.58, d + 0.66), g - 0.3, g + 0.95)
+    stops(k, s, (u - 0.58, u + 1.26), (d - 0.58, d + 0.66), g - 0.5, g + 0.95)
 
 
 def packs(k, h, city, r):
     """Where the pack trains are counted: a floor of planks with the fleeces that they brought, a post with rings, and hay."""
     s = h.side
-    # Fleeces are counted in the morning and at dusk. The arm goes out under the storey that leans over the wall.
-    k.beam(s.at(-1.9, 3.42, 0), s.at(-1.9, 3.42, 1.95), 0.10, 0.12, OLD * 0.5, chip=0.012)
-    k.beam(s.at(-1.9, 2.75, 0.02), s.at(-1.9, 3.38, 0.75), 0.08, 0.10, OLD * 0.5, up=s.along, chip=0, ends=False)
-    lamp(k, s.at(-1.9, 3.37, 1.86), 1.0)
+    if not city:
+        # Fleeces are counted in the morning and at dusk. The arm goes out under the storey that leans over the wall.
+        k.beam(s.at(-1.9, 3.42, 0), s.at(-1.9, 3.42, 1.95), 0.10, 0.12, OLD * 0.5, chip=0.012)
+        k.beam(s.at(-1.9, 2.75, 0.02), s.at(-1.9, 3.38, 0.75), 0.08, 0.10, OLD * 0.5, up=s.along, chip=0, ends=False)
+        hook(k, s.at(-1.9, 3.36, 1.86), s.out)
+        return
     u, d = -0.4, 3.7
     g = h.land(u, d, city)
     f = s.frame(u, g, d)
@@ -445,7 +481,7 @@ def packs(k, h, city, r):
     size = lambda: (r.uniform(1.0, 1.12), r.uniform(0.66, 0.74), r.uniform(0.72, 0.80))
     for n, (x, y, z, t) in enumerate(((-0.95, 0, -0.33, 3), (0.28, 0, -0.35, -4), (-0.90, 0, 0.42, -2), (-0.40, 0.67, -0.15, 9))):
         bundle(k, on.on(x, y, z, turn=t), size(), FLEECE * r.uniform(0.85, 1.1), 71 + n, cords=(2, 1), soft=0.13, n=6)
-    stops(k, s, (u - 1.62, u + 1.62), (d - 0.84, d + 0.84), g - 0.3, g + 1.0)
+    stops(k, s, (u - 1.62, u + 1.62), (d - 0.84, d + 0.84), g - 0.3, g + 1.70)
     # The post.
     p = s.frame(u + 2.15, g, d + 0.1)
     k.beam(p.at(0, -0.1, 0), p.at(0, 1.35, 0), 0.17, 0.17, oak * 0.9, up=p.z, chip=0.03)
@@ -457,7 +493,87 @@ def packs(k, h, city, r):
     u, d = u - 3.0, d - 0.35
     g = h.land(u, d, city)
     manger(k, s.frame(u, g, d), r)
-    stops(k, s, (u - 1.02, u + 1.02), (d - 0.40, d + 0.40), g - 0.3, g + 1.75)
+    stops(k, s, (u - 1.08, u + 1.08), (d - 0.54, d + 0.54), g - 0.3, g + 2.10)
 
 
+def inn_afar(k, h, city):
+    """The inn from far away: its floors, its posts and its roofs."""
+    s, m, oak = h.side, Inn(h), OLD * 0.45
+    if city:
+        for u in m.posts:
+            g = h.land(u, m.broad - 0.13, city)
+            k.beam(s.at(u, g - 0.1, m.broad - 0.13), s.at(u, m.deck - 0.42, m.broad - 0.13), 0.24, 0.24, oak, up=s.out, chip=0, ends=False)
+        return
+    walls = ((s, m.west, m.turn, m.broad, m.line), (s, m.turn, m.east, m.slim, m.line), (m.gate, -m.broad, m.deep, m.slim, m.lean))
+    for w, a, b, d, roof in walls:
+        far.flat(k.oak, w, (a, b), (m.deck - 0.42, m.deck), d, oak, 0)
+        far.under(k.oak, w, (a, b), m.deck - 0.2, (0.0, d), oak * 0.5)
+        far.flat(k.oak, w, (a, b), (m.deck + 0.86, m.deck + 1.04), d - 0.1, oak, 0)
+        for u in np.linspace(a + 0.14, b - 0.14, 4):
+            k.beam(w.at(u, m.deck, d - 0.12), w.at(u, roof(d) - 0.1, d - 0.12), 0.17, 0.17, oak, up=w.out, chip=0, ends=False)
+    for a, b, d in ((m.west - 0.34, m.turn + 0.28, m.broad + 0.42), (m.turn + 0.28, m.east + 0.35, m.slim + 0.42)):
+        q = [s.at(a, m.line(d), d), s.at(b, m.line(d), d), s.at(b, m.top, -0.8), s.at(a, m.top, -0.8)]
+        far.tiles(k.tile, *q, vec(0.9, 0.9, 0.9))
+        far.under(k.oak, s, (a, b), m.line(d) - 0.08, (0.0, d), oak * 0.5)
+    w, a, b, d = m.gate, -m.broad - 0.25, m.deep + 0.28, m.slim + 0.38
+    far.tiles(k.tile, w.at(a, m.lean(d), d), w.at(b, m.lean(d), d), w.at(b, m.lean(0.0), 0.0), w.at(a, m.lean(0.0), 0.0), vec(0.86, 0.85, 0.84))
+    for u, wide, down, dye, d in BEDDING:
+        far.flat(k.dark, s, (u, u + wide), (m.deck + 1.045 - down, m.deck + 1.045), (m.broad - 0.13 if d == "broad" else m.slim - 0.10) + 0.08, dye / far.DARK)
+
+
+def dipper_afar(k, h, city):
+    """Her roof, and the candles as pale strips."""
+    s, oak, pale = h.side, OLD * 0.42, TALLOW * 0.8 / PLASTER
+    if city:
+        for u, v in RACKS:
+            g = min(h.foot(u, city), h.foot(v, city)) - 0.02
+            for y in (0.66, 1.18, 1.70):
+                far.flat(k.plaster, s, (u + 0.05, v - 0.05), (g + y - 0.33, g + y), 0.30, pale)
+                far.flat(k.oak, s, (u, v), (g + y - 0.02, g + y + 0.05), RACK[1], oak, 0)
+            for x in (u + 0.04, v - 0.04):
+                far.flat(k.oak, s, (x - 0.04, x + 0.04), (g, g + 1.78), RACK[1] + 0.02, oak)
+        return
+    a, b, deep, low, top, line = eaves(h)
+    far.tiles(k.tile, s.at(a, low, deep), s.at(b, low, deep), s.at(b, top, -0.8), s.at(a, top, -0.8), vec(0.88, 0.87, 0.86))
+    far.under(k.oak, s, (a, b), low - 0.06, (0.0, deep), oak * 0.5)
+    far.flat(k.plaster, s, (a + 0.3, b - 0.3), (2.74, 3.08), 0.90, pale)
+    far.flat(k.oak, s, (a + 0.05, b - 0.05), (low - 0.12, low), deep, oak, 0)
+
+
+def miller_afar(k, h, city):
+    """The wing and its spars."""
+    if not city:
+        return
+    s, u, near, oak = h.side, *WING_AT, OLD * 0.55
+    foot, axis, side, out = wing_lines(h, city, u, near)
+    k.beam(foot, foot + axis * 6.5, 0.20, 0.20, oak, up=out, chip=0, ends=False)
+    cross = foot + axis * 5.0
+    for way in (-1, 1):
+        d = near - 3.0
+        k.beam(s.at(u + way * 0.95, h.land(u + way * 0.95, d, city), d), cross + s.along * way * -0.32 + UP * 0.55, 0.14, 0.14, oak * 0.85, chip=0, ends=False)
+    at = lambda i, t: foot + axis * (1.68 + 0.66 * i) + side * 1.39 * t + out * 0.045
+    k.beam(at(0, 1), at(7, 0.85), 0.07, 0.07, oak, up=out, chip=0, ends=False)
+    for a, b, t, v, dye in ((2, 4, 0, 1, WING), (4, 5, 0, 0.5, WING), (4, 5, 0.5, 1, MADDER * 1.25)):
+        for face in (1, -1):
+            k.dark.brush, k.dark.shift = dye * (0.9 if face > 0 else 0.7) / far.DARK, np.zeros(2)
+            k.dark.face([p + out * 0.004 * face for p in (at(a, t), at(a, v), at(b, v), at(b, t))], out * face, [(0, 0)] * 4)
+
+
+def packs_afar(k, h, city):
+    """The fleeces and the hay."""
+    if not city:
+        return
+    s = h.side
+    f = s.frame(-0.4, h.land(-0.4, 3.7, city), 3.7)
+    k.plain(k.oak, f, (-1.6, 1.6), (0.0, 0.23), (-0.8, 0.8), OLD * 0.5, skip="d", spread=0)
+    for x, y in (((-1.45, 0.85), (0.23, 0.92)), ((-0.95, 0.15), (0.92, 1.58))):
+        k.plain(k.dark, f, x, y, (-0.7, 0.75) if y[0] < 0.5 else (-0.5, 0.25), FLEECE * 0.85 / far.DARK, skip="d", spread=0)
+    f = s.frame(-3.4, h.land(-3.4, 3.35, city), 3.35)
+    k.plain(k.dark, f, (-0.95, 0.95), (0.65, 1.68), (-0.30, 0.30), STRAW * 0.8 / far.DARK, spread=0)
+    for x in (-0.9, 0.9):
+        k.plain(k.oak, f, (x - 0.05, x + 0.05), (0.0, 1.42), (-0.36, 0.36), OLD * 0.5, skip="ud", spread=0)
+
+
+# Near by, and as one sees them from far away.
 PIECES = dict(inn=inn, dipper=dipper, miller=miller, packs=packs)
+AFAR = dict(inn=inn_afar, dipper=dipper_afar, miller=miller_afar, packs=packs_afar)
