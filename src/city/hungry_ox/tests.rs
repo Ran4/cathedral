@@ -857,6 +857,34 @@ fn the_doorways_have_the_colour_of_the_hour() {
     assert!(evening.luminance() > night.luminance() && night.luminance() > 0.1);
 }
 
+/// The sky comes in at the doors, and a few steps from them there is hardly any left. Outside nobody
+/// is asked.
+#[test]
+fn the_sky_stays_by_the_doors() {
+    let sky = |x: f32, y: f32| sky_within(from_own(vec2(x, y)));
+    for (x, y) in [(20.8, 22.2), (12.3, 28.6), (10.0, -0.6), (4.0, 10.0)] {
+        assert_eq!(sky(x, y), None, "{x} {y}");
+    }
+    for (x, y) in [(19.5, 22.25), (10.0, 0.5), (18.55, 27.5)] {
+        assert!(sky(x, y).unwrap() > 0.25, "{x} {y}: {:?}", sky(x, y));
+    }
+    for (x, y) in [(14.0, 22.0), (11.0, 20.0), (10.0, 12.0)] {
+        assert!(sky(x, y).unwrap() < 0.05, "{x} {y}: {:?}", sky(x, y));
+    }
+}
+
+/// The lamps for those within hang in the room itself, under its boards, and hardly reach the lane.
+#[test]
+fn the_lamps_for_the_guests_are_in_the_room() {
+    let lane = from_own(vec2(15.0, 30.0));
+    for (at, _, range) in LIGHT_WITHIN {
+        let plan = CORNER + at.xz();
+        assert!(ROOM.contains(own(plan)) && at.y < CEILING, "{at}");
+        let way = plan.distance(lane) / range;
+        assert!(way > 0.7, "{at} is {way} of its way from the lane");
+    }
+}
+
 /// Wherever the room is, so is its shade. The street outside keeps its own.
 #[test]
 fn the_shade_of_the_room_ends_at_its_doors() {

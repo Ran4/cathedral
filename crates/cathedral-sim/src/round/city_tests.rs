@@ -69,6 +69,25 @@ fn days(nav: &NavData) -> Vec<(ActorId, Vec<Vec3>)> {
 /// No walk may be longer than the same walk in the level city by more than this. The
 /// longest detour is 122 m.
 const LONGER_M: f64 = 150.0;
+/// The ways under the roofs of the cloth halls, from gable to gable: `WAYS` in
+/// `scripts/bake_navigation.py`. In the level city, whose streets end two metres from one
+/// another there, they save up to half a kilometre. That says nothing about the walls and the
+/// stairs of the other, so there the walk is compared with the way past the halls.
+const HALLS: [[[f64; 2]; 2]; 4] = [
+    [[24.6, 259.1], [44.5, 245.7]],
+    [[79.5, 236.4], [100.7, 218.0]],
+    [[137.5, 205.0], [158.4, 188.0]],
+    [[161.8, 185.5], [180.8, 172.6]],
+];
+
+fn in_a_hall(at: Vec3) -> bool {
+    HALLS.iter().any(|ends| {
+        let [from, to] = ends.map(|[x, z]| Vec3::new(x, at.y, z));
+        let way = to - from;
+        let share = (at - from).dot(way) / way.dot(way);
+        at.distance(from + way * share.clamp(0.0, 1.0)) < 1.0
+    })
+}
 
 // Slow: its #[test] is in `mod slow` at the end of this file.
 fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
@@ -76,6 +95,10 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
     let [city, level] = [NavData::terraced().unwrap(), nav()].map(rooms);
     let (mut walks, mut metres, mut before, mut longest, mut step) = (0, 0.0, 0.0, 0.0, 0.0);
     let mut stuck = BTreeSet::new();
+    let under: Vec<_> = (0..level.node_count())
+        .filter(|&node| in_a_hall(level.node_point(node)))
+        .collect();
+    let mut spared: f64 = 0.0;
     for (id, stops) in days(&city) {
         // A stall of the level city can stand where somebody starts in this one.
         let start = level.initial_surface_position(stops[0], 40.0, &[]);
@@ -113,23 +136,33 @@ fn everybody_walks_to_every_stop_of_the_day_in_the_terraced_city() {
                 stuck.insert(id.as_str().to_owned());
                 continue;
             };
+            let ends = [there, to].map(|at| level.nearest_node(at.x, at.z).expect("a street"));
+            let halls = path.iter().any(|&at| in_a_hall(at));
             let mut same = 0.0;
             for next in path {
                 same += there.distance(next);
                 there = next;
             }
-            longest = f64::max(longest, walked - same);
             metres += walked;
             before += same;
+            let past = |[start, goal]: [usize; 2]| level.route_nodes_avoiding(start, goal, &under);
+            if halls && let Some(past) = past(ends) {
+                spared = spared.max(walked - same);
+                same = past.length_m;
+            }
+            longest = f64::max(longest, walked - same);
         }
     }
     eprintln!(
-        "CITY_WALKS walks={walks} km={:.1} level_km={:.1} longest_detour={longest:.0} step={step:.3}",
+        "CITY_WALKS walks={walks} km={:.1} level_km={:.1} longest_detour={longest:.0} \
+         through_halls={spared:.0} step={step:.3}",
         metres / 1000.0,
         before / 1000.0,
     );
     assert!(step <= terraces::tests::STEP_M, "{step}");
     assert!(longest <= LONGER_M, "{longest}");
+    // Control: a walk that is compared with a way through a hall is too long.
+    assert!(spared > LONGER_M, "{spared}");
     assert!(metres <= before, "{metres} {before}");
     assert!(stuck.is_empty(), "{stuck:?}");
 }
