@@ -1,4 +1,5 @@
 Status: 2026-12-26 · **Bakat i båda städerna, till bygge 48** (`vertical/t3c-natbak`). Steg 1 till 7 i Ordning är gjorda. Prövningen, steg 8, är kvar.
+De som arbetar i verkstäderna, hallarna och på kyrkogården går in i bygge 49 (`vertical/t3c-rummen`).
 Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green och Skinners' Court väntar på den andra bakningen, steg 10.
 
 # Baka om gångvägarna, en gång i båda städerna
@@ -219,8 +220,8 @@ Posterna är kvar att göra.
 
 ## Vem som går in i rummen
 
-Förslag 2026-12-26, ingen kod är skriven. Bladen för alla glasmästare, tyghandlare, vävare och sömmare och alla som hör till Saint Maren's är lästa, och en granskare
-har försökt fälla förslaget. Inga nya personer, och ingen byter hem.
+**Läge 2026-12-26: beslutat och skrivet, på `vertical/t3c-rummen` till bygge 49.** Inte byggt eller provkört än. Bladen för alla glasmästare, tyghandlare, vävare och sömmare och alla som hör till Saint Maren's är lästa, och en granskare
+har försökt fälla tabellen. Inga nya personer, och ingen byter hem.
 
 **23 personer kan få en egen plats i eller vid rummen, på samma gata där de redan arbetar.** Alla punkter är öppna i dagens nät i båda städerna, så den delen behöver
 ingen ny bakning.
@@ -249,8 +250,8 @@ Dagsarbetare går hem 12–15 och är lediga på Bellday. Tyghandlarna är borta
 | | Rohese Varn (`p006e`), lagar kläder | samma | (119,2; 212,4), på gatan | läser vägtavlan |
 | Hall 5 | Sible Toll (`p006d`) och Noll Thorn (`p006l`), skärare och lärling | samma | (142,3; 202,1) och (141,4; 203,9) | första sträckbordet |
 | | Hamel Rud (`p006j`) och Havise Skep (`p006h`), skärare och lärling | samma | (152,6; 193,7) och (151,7; 195,6) | andra sträckbordet |
-| Kyrkogården | Ewart Fitch (`a8ewf`), dödgrävare | 05–18, alla dagar | (−149,6; −286,6) | den tomma marken vid koret |
-| | Noll Fitch (`ax5nf`), kyrkvaktmästare | 05–12, 12–15, 15–18, alla dagar | (−149,4; −288,4), klockstapeln (−149,0; −278,0), bendörren mot torget (−190,3; −248,6) | gräver, står vid klockan, kritar tavlan |
+| Kyrkogården | Ewart Fitch (`a8ewf`), dödgrävare | 05–18, alla dagar | (−149,6; −286,6) | gräver, vid gravens långsida. Punkten blev (−150,125; −286,625) |
+| | Noll Fitch (`ax5nf`), kyrkvaktmästare | 05–12, 12–15, 15–18, alla dagar | (−149,4; −288,4), klockstapeln (−149,0; −278,0), bendörren mot torget (−190,3; −248,6) | gräver, står vid klockan, kritar tavlan. Punkterna vid graven och bendörren blev (−151,875; −287,375) och (−190,375; −248,125) |
 | | Warin Skell (`p004g`), bär de döda | 05–18, alla dagar | (−174,5; −272,4) | väntar under grindens tak |
 
 * **Crake och Vell har bytt rum mot marens första förslag.** Sparrs och Crakes är gatans två rivaler. Med det gamla förslaget stod Dunstan Crake i rummet bakom Jonet Sparrs bord, och
@@ -276,12 +277,12 @@ Dagsarbetare går hem 12–15 och är lediga på Bellday. Tyghandlarna är borta
 
 * **Cinder Row och The Draper's Reach mår bra av det.** Där står i dag 26 och 22 personer inom fem meter från en enda punkt. Ingen annan plats i staden mister någon.
 * **Gränden vid kyrkogården blir tom.** Folk går igenom den, men den är ingen plats att vara på. De två hör till gården innanför.
-* **Hall 6 och hall 2:s arkader blir utan folk** tills vidare.
+* **Hall 2:s arkader blir utan folk** tills vidare. I hall 6 står bara Ansel of Brede.
 * **Kvar på gatan:** krukmakarna, för ingen av härdarna är en brännugn. Målarna och linssliparna behöver ingen eld.
 
 ### Står på fel plats enligt sitt eget blad
 
-De här arbetar i dag någon annanstans än där bladet säger. De behöver en ändring i `rounds.json`, så **var och en är ett eget beslut**.
+De här arbetar i dag någon annanstans än där bladet säger. **Beslut 2026-12-26: de fyra första byter i 49.** De andra fem väntar till 50.
 
 | Vem | Bladet | I dag | Ändring | Mister någon, klockan 07 på vanliga dagar |
 |---|---|---|---|---|
@@ -294,27 +295,32 @@ De här arbetar i dag någon annanstans än där bladet säger. De behöver en �
 | Tilman Rue (`ar5tl`), spanar åt Custody | Saint Marens bendörr | The Tallage | egna ben, men Highmarkets dockteater behöver Tilman på Wickmarket | The Tallage 39 → 38 |
 | Ansel och Averil Hobbe (`a4anh`, `a6avh`), ringare | The Lanthorns torn | The Bellstand | `The Lanthorn` för `bell_ringer` ställer dem bland de bedjande i långhuset. Tornet har ingen plats än | The Bellstand 18 → 16 |
 
-**Jag föreslår de tre första.** Då får kyrkan sin präst, och `f0145` blir smedja: Sven vid mittersta härden (−96,00; 146,98) och Petronel vid den södra (−96,39; 144,05).
-Härdarna är öppna kolbäddar, rätt för en smed.
+**De fyra:** kyrkan får sin präst, och `f0145` blir smedja med Sven vid mittersta härden och Petronel vid den södra. Härdarna är öppna kolbäddar, rätt för en smed.
+Ansel of Brede säljer sin ull i hall 6. Sven och Ansel har egna ronder i `rounds.json`. Den som laddar en sparning från 48 har dem kvar på de gamla platserna, för ronden sparas.
+
+**De fem som väntar:** Nan of Salorge är reservsäljare vid Bell and Ladle, Tilman Rue behövs på Wickmarket för dockteatern, tornet har ingen plats för ringarna, och
+Averil Nett skulle behöva halva dagar.
 
 **Får de en egen rond i stället faller prov med avsikt:** listan över egna ronder i `round/tests.rs`, och för Tilman Rue `checkpoints/puppet_booth.rs`.
 
-### Vad koden behöver
+### Så fungerar koden
 
-* **En tabell** med person, plats, klockslag, punkt och riktning, läst på samma sätt som krogens. Posten i ronden är kvar, så inga sparningar nekas. `Round::fixed_place` vet i dag varken
-  klockslag eller riktning och måste få båda. Annars ställs Ewart Skell vid alnen även när kunderna väntar på gården.
-* **Ewart Skell** väver och säljer inom 6 och 8 m från gatuposten 12–18. Därför bara förmiddagar vid alnen.
-* **Byte av punkt inom samma post** måste märkas: en promenad som pågår siktas om, och ett samtal släpper vid klockan som annars.
-* **Långt från posten.** I krogen är platserna högst 9 m från gatuposten, här upp till 80. Den egna platsen måste räknas som posten på tre ställen till: folkräkningen (`CENSUS_POST_RADIUS_M`),
-  lagens folk som söker någon (`leads_of`) och vägen tillbaka från brunnen (`service_sources`).
-* **Regnet:** hallarna, verkstäderna och kyrkogårdens grind räknas inte som tak, varken för den som är där eller för den som är på väg dit. Vid graven, bordet, stafflet och vägtavlan regnar det, så där går folk undan som i dag.
-* **Strövare:** ingen annan ska ställa sig i verkstäderna. Samma regel som för krogen i `leaves_room`.
-* **Samtal:** den som arbetar vänd mot elden ska få vända sig om när spelaren talar.
-* **Platsens namn i samtalen:** `areas.json` har bara en ruta runt gatuposten. I hall 1 skulle folk säga att de är nära Wickmarket. Nya rutor behövs, men platsernas ljud hänger på samma rutor.
-* **Kyrkans bönesorl** börjar när fyra personer är i rutan kring kyrkan (`soundscape.rs`). Utan prästen är det högst tre, med prästen fyra. Rutan måste krympas innan Renn Hobbe flyttar.
-* **Prov:** varje punkt är öppen i båda städerna, minst 0,5 m från gångens länk och minst 0,7 m från nästa person, vid varje klockslag.
+Tabellen och uppslagningen står i `crates/cathedral-sim/src/round/at_work.rs`. Där finns de punkter och riktningar som gäller, på nätets rutor.
 
-**Saknas i rummen,** så att det de gör inte syns: en öppen grav och en spade på kyrkogården, ett städ i `f0145`, och mössor och hosor på borden i hall 4.
+* **Posten är kvar.** Ronden slutar som förut vid gatunoden, så sparningar laddas. `Round::fixed_place` får klockslaget och ger punkten, som för krogen och de bedjande.
+* **Klockslagen:** Ewart Skell väver och säljer inom 6 och 8 m från gatuposten 12–18. Därför har han alnen bara på förmiddagen, och Rohese Skell tar över den klockan 12.
+  Byter punkten medan någon är på väg går den promenaden klart, och nästa beslut siktar om.
+* **Långt från posten,** upp till 105 m att gå: lagens folk (`leads_of`), folkräkningen och vägen tillbaka från brunnen (`service_sources`) frågar tabellen.
+* **Regnet:** den som har arbete under tak stannar där, eller går dit, och får höra att det är tak över dem. De vid graven, bordet, stafflet och vägtavlan går undan som andra.
+* **Strövare** väljer ingen plats inom 1,5 m från en punkt i tabellen.
+* **Samtal:** alla ser mot sitt arbete. Den som spelaren talar med vänder sig om, och sedan tillbaka.
+* **Platsens namn:** i prompten heter rummet till exempel "The third cloth hall of the Draper's Reach". `areas.json` är orörd, för platsernas ljud och sparningarnas avtryck hänger på den.
+* **Bönesorlet** vid Saint Maren's räknar inte längre dem som gräver. Rutan i `soundscape.rs` slutar vid långhusets södra vägg.
+* **Prov:** `round/city_tests.rs` (öppet, nåbart, fritt från vagnar, gång och varandra, regn, lag, räkning, brunn, riktning, i båda städerna) och
+  `checkpoints/at_work.rs` (en hel arbetsdag med sparning, regn och byte av plats klockan 12).
+
+**Sakerna i rummen:** maren gör den öppna graven med spade och städet i `f0145`, drapers mössorna och hosorna på borden i hall 4. Graven är 2,0 × 0,7 m med mitten i
+(−150,25; −287,5), och jordhögen ligger på sidan mot −Z.
 
 **Inte prövat:** hur långt var och en hinner före klockslaget, hur köpen påverkas, och hur det ser ut. Jonet och Rohese Sparr står 0,7 m från varandra på gatan, vilket kan se trångt ut.
 
@@ -355,7 +361,7 @@ först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gäst
 **8. Prövning** (integr): hela sviten, även de långsamma, alibits tre dygn med `--coherence` i båda städerna, räkningen av köp och
 vagnmöten, `prova.sh`, och bilder där folk går genom de nya öppningarna.
 
-**9. Folk in i rummen,** i en egen incheckning när näten är godkända: "Vem som går in i rummen". Den behöver ingen ny bakning. De 28 i The Hungry Ox går in
+**9. Folk in i rummen:** skrivet, till 49 ("Vem som går in i rummen"). Det behövde ingen ny bakning. De 28 i The Hungry Ox går in
 av sig själva när nätet leder dit.
 
 **10. Den andra bakningen** (beslut 2026-12-26). Den blir billig, för numren och platserna står kvar också då, men den nekar sparningarna en gång
