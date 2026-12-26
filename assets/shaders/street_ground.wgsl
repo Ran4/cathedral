@@ -40,7 +40,8 @@ struct GroundKind {
     // Which stone the mesh is laid with, or none if the picture says it. How wet the city is.
     // How much a puddle mirrors now. The last is how much mud there is.
     now: vec4<f32>,
-    // How much it mirrors, in the first place. The second is 1 if it is to have no ruts.
+    // How much it mirrors, in the first place. The second is 1 if it is to have no ruts, and the third
+    // is how far it lies under a street.
     mirrors: vec4<f32>,
 }
 
@@ -89,6 +90,8 @@ var<private> mine: GroundRow;
 var<private> corner: vec4<f32>;
 // For measuring only: the ground without the ruts of the wagons.
 var<private> unworn: bool;
+// How far this ground lies under a street.
+var<private> under: f32;
 
 // What the picture of the streets says of a place.
 fn streets_at(at: vec2<f32>) -> vec4<f32> {
@@ -99,14 +102,14 @@ fn streets_at(at: vec2<f32>) -> vec4<f32> {
 #endif
 }
 
-// Whether its second layer has anything to say there. Of most places it has not.
-fn has_traffic(at: vec2<f32>) -> bool {
+// What its second layer says there: the way of the wagons, how worn it is, the trodden ground, and
+// how far it is to Tanners' Slip. Of most places it says nothing.
+fn traffic_near(at: vec2<f32>) -> vec4<f32> {
 #ifdef BINDLESS
-    let said = textureSampleLevel(bindless_textures_2d_array[mine.streets], bindless_samplers_filtering[mine.streets_sampler], at, 1, 0.0);
+    return textureSampleLevel(bindless_textures_2d_array[mine.streets], bindless_samplers_filtering[mine.streets_sampler], at, 1, 0.0);
 #else
-    let said = textureSampleLevel(streets, streets_sampler, at, 1, 0.0);
+    return textureSampleLevel(streets, streets_sampler, at, 1, 0.0);
 #endif
-    return said.r < 1.0 || said.b > 0.0;
 }
 
 // One pixel of its second layer, which says who goes there.
@@ -194,6 +197,19 @@ const PIXELS = 2.0;
 const FILM = vec3<f32>(0.78, 0.745, 0.70);
 // A rut is so deep.
 const RUT_DEEP = 0.045;
+// Tanners' Slip is laid from wall to wall with worn slabs, in rows across it, and is kept dry for the
+// hides. How far the second layer counts to either side of its edge (SLIP_M in scripts/gator/mask.py),
+// the side of the square that the picture covers there, how the rows lie, where it turns, and which
+// way it is from that corner to its long part.
+const SLIP = 2.0;
+const SLIP_SLABS = 7.8;
+const SLIP_WAY = mat2x2<f32>(0.413, 0.911, -0.911, 0.413);
+const SLIP_TURN = vec2<f32>(-292.0, -211.5);
+const SLIP_LONG = vec2<f32>(0.676, 0.737);
+const SLIP_STONE = vec3<f32>(0.480, 0.442, 0.440);
+// So far beyond its edge the cobbles lie as its slabs do.
+const SLIP_OUT = 0.7;
+const BARK = vec3<f32>(0.150, 0.082, 0.045);
 // Streets are laid a piece at a time, some of them this way.
 const OTHER_WAY = mat2x2<f32>(0.53, 0.848, -0.848, 0.53);
 
@@ -403,7 +419,23 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
-fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
+fn lay(p_: vec2<f32>, face_: vec2<f32>, view: vec3<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
+    var p = p_;
+    var face = face_;
+    var there = vec4(1.0, 0.0, 0.0, 1.0);
+    if kind < CUT {
+        there = traffic_near((p - corner.xy) * corner.zw);
+    }
+    var from_slip = (there.a - 0.5) * 2.0 * SLIP;
+    if under > 0.0 && from_slip < 0.95 * SLIP {
+        // The mesh of a street lies over the ground beside it, and its edge would break the slabs
+        // that go on there. So the ground is drawn as if it lay as high.
+        let over = under * view.xz / max(view.y, 0.12) * flat_ * (1.0 - smoothstep(SLIP_OUT, 0.95 * SLIP, from_slip));
+        p += over;
+        face += over;
+        from_slip = (traffic_near((p - corner.xy) * corner.zw).a - 0.5) * 2.0 * SLIP;
+    }
+    let slip = 1.0 - smoothstep(-0.2, 0.2, from_slip);
     let near = streets_at((p - corner.xy) * corner.zw);
     let wall = near.r * 4.0;
     let side = near.g * 8.0 - 4.0;
@@ -420,16 +452,24 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     // the picture says that all of it is one.
     let indoors = 1.0 - smoothstep(0.02, 0.07, wall);
 
+
     // Pieces of ten or twenty metres, with a line between them that wanders.
     var way = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
-    let piece = sin(p.x * 0.29 + 1.7 * sin(p.y * 0.17)) + sin(p.y * 0.25 + 1.3 * sin(p.x * 0.21));
-    if kind < CUT && flat_ > 0.5 && piece < 0.0 {
+    var piece = sin(p.x * 0.29 + 1.7 * sin(p.y * 0.17)) + sin(p.y * 0.25 + 1.3 * sin(p.x * 0.21));
+    var size = select(SPAN, SLABS, kind == CUT);
+    if from_slip < SLIP_OUT && flat_ > 0.5 {
+        let turned = dot(p - SLIP_TURN, SLIP_LONG) + 0.25 * (middle - 0.5);
+        piece = min(abs(turned), SLIP_OUT - from_slip);
+        size = SLIP_SLABS;
+        if turned > 0.0 {
+            way = SLIP_WAY;
+        }
+    } else if kind < CUT && flat_ > 0.5 && piece < 0.0 {
         way = OTHER_WAY;
     }
     // How many metres of the ground one pixel takes, the long way.
     let coarse = max(length(dpdx(p)), length(dpdy(p)));
     // Only what is to be seen at a place is read from the pictures there.
-    let size = select(SPAN, SLABS, kind == CUT);
     let dx = way * dpdx(face) / size;
     let dy = way * dpdy(face) / size;
     let at = way * face / size;
@@ -437,7 +477,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     // Where the stone ends the earth first fills its joints and then closes over it.
     var bare = 0.0;
     if kind == 0u {
-        bare = 1.0 - paved;
+        bare = (1.0 - paved) * smoothstep(-0.3, 0.6, from_slip);
         bare = clamp(bare + (0.55 * middle + 0.45 * fine - 0.5) * 4.0 * bare * (1.0 - bare), 0.0, 1.0);
     }
 
@@ -451,6 +491,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     } else if kind == FLAGS {
         joint = min(joint, 0.5 - side);
     }
+    joint = min(joint, from_slip + 0.3 * wander);
     var flags = 1.0;
     var seam = 0.0;
     var meet = false;
@@ -487,7 +528,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     var tone = vec3(1.0);
     if kind < CUT {
         soil = mix(STREET, YARD, smoothstep(-1.0, 1.6, side + wander));
-        tone = mix(soil, SQUARE, flags);
+        tone = mix(soil, mix(SQUARE, SLIP_STONE, slip), flags);
     }
     laid = vec4(mix(laid.rgb, MUD, 0.8 * seam), laid.a * (1.0 - 0.8 * seam));
     let covered = smoothstep(-0.05, 0.05, bare * 1.3 - 0.15 - laid.a * 0.9);
@@ -495,9 +536,10 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     // Dirt gathers along the walls, in the gutter at the edge of the street and in hollows, and
     // wheels keep the middle of the street clean. The gutter wanders, and is trodden full here
     // and there.
-    let foot = (1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall)) * (1.0 - 0.7 * indoors);
+    let foot = max((1.0 - smoothstep(0.0, 0.9 + 0.9 * middle, wall)) * (1.0 - 0.7 * indoors),
+        0.85 * slip * (1.0 - smoothstep(0.0, 0.5 + 0.9 * middle, -from_slip)));
     let from_edge = (side - 0.12 + wander) / 0.26;
-    var gutter = exp(-from_edge * from_edge) * smoothstep(0.42, 0.56, broad);
+    var gutter = exp(-from_edge * from_edge) * smoothstep(0.42, 0.56, broad) * (1.0 - slip);
     // Where the wagons go, and where the ground is trodden to dark earth.
     var rut = Rut(0.0, 0.0, 0.0, 0.0, 0.0);
     // The way from the middle of the wagons to the side.
@@ -510,7 +552,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     let broad_ = mix(0.12, 0.17, middle) * (1.35 - 0.70 * laid.a);
     let east = dpdx(p);
     let south = dpdy(p);
-    if kind < CUT && !unworn && has_traffic((p - corner.xy) * corner.zw) {
+    if !unworn && (there.r < 1.0 || there.b > 0.0) {
         // The card itself goes from pixel to pixel in 256 steps, and these are half a metre wide.
         let place = (p - corner.xy) * PIXELS - 0.5;
         let pixel = vec2<i32>(floor(place));
@@ -573,7 +615,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     let thick = mix(0.35 + 0.65 * filth, 1.0, max(foul, 0.55 * f32(kind == CUT)));
     let mud = smoothstep(-0.10, 0.14, filth - laid.a * 0.85) * thick;
     // Grass and weeds grow at the foot of a wall, where nobody treads.
-    let weeds = flat_ * f32(kind < CUT) * (1.0 - calm) * (1.0 - indoors) * (1.0 - smoothstep(0.06, 0.34, wall + 0.30 * (fine - 0.5)))
+    let weeds = flat_ * f32(kind < CUT) * (1.0 - calm) * (1.0 - slip) * (1.0 - indoors) * (1.0 - smoothstep(0.06, 0.34, wall + 0.30 * (fine - 0.5)))
         * smoothstep(0.38, 0.62, 0.6 * middle + 0.4 * broad);
 
     var out: Laid;
@@ -593,7 +635,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         let straw = relief_at(turned * at + 0.31, 2, turned * dx, turned * dy).a;
         let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot + 0.30 * foul) * straw
             * (1.0 - 0.5 * f32(kind == CUT)) * (1.0 - rut.deep);
-        out.colour = mix(out.colour, STRAW * soil, 0.75 * littered);
+        out.colour = mix(out.colour, mix(STRAW, BARK, slip) * soil, 0.75 * littered);
         out.colour = mix(out.colour, GRASS * soil * (0.55 + 0.9 * fine + 1.1 * straw), 0.75 * weeds);
     }
     out.lean = (bumps.rg * 2.0 - 1.0) * (1.0 - 0.35 * mud) * (1.0 - 0.4 * trod);
@@ -615,7 +657,7 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
         - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
     let lower = low + 0.34 * gutter + mix(mix(0.02, 0.30, wet), mix(0.26, 0.40, wet), bed) * rut.deep + 0.10 * track;
     let water = mix(water_on(low, wet), water_on(lower, wet), 1.0 - smoothstep(0.12, 0.45, coarse));
-    out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors)
+    out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors) * (1.0 - slip * (1.0 - 0.4 * wet))
         * mix(1.0, wet, f32(kind >= DRESSED)) * level;
     let damp = max(out.pool, 0.8 * water.y);
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
@@ -669,6 +711,7 @@ fn fragment(
     pbr_input.specular_occlusion = saturate(pow(facing + seen, exp2(-16.0 * roughness - 1.0)) - 1.0 + seen);
 #endif
     unworn = own.mirrors.y > 0.5;
+    under = own.mirrors.z;
     let wet = own.now.y;
     let up = normalize(pbr_input.world_normal);
     let p = in.world_position.xyz;
@@ -690,7 +733,7 @@ fn fragment(
 #endif
         laid = worked(p.xz, face, flat_, smoothstep(0.975, 0.990, up.y), edges, wet, own.now.w);
     } else {
-        laid = lay(p.xz, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
+        laid = lay(p.xz, face, pbr_input.V, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
     }
     // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
     // colour stays what it is, or the lanterns would light the ground less.

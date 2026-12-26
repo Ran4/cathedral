@@ -475,6 +475,8 @@ struct Said {
     way: f32,
     worn: f32,
     trodden: f32,
+    /// How far it is to Tanners' Slip.
+    slip: f32,
 }
 
 fn said(picture: &Image, at: Vec2) -> Said {
@@ -493,6 +495,7 @@ fn said(picture: &Image, at: Vec2) -> Said {
         way: of_traffic(0) * 4.0,
         worn: of_traffic(1),
         trodden: of_traffic(2),
+        slip: of_traffic(3) * 4.0 - 2.0,
     }
 }
 
@@ -632,6 +635,39 @@ fn the_wagons_have_worn_the_streets_where_they_go() {
         let door = |x: f32, z: f32| said(&pictures[own], Vec2::new(x, z)).trodden;
         assert!(door(-203.0, -137.6) > 0.9 && door(-224.0, -68.4) > 0.9);
         assert!(door(-207.0, -137.6) == 0.0 && door(-203.0, 100.0) == 0.0);
+    }
+}
+
+/// Tanners' Slip is laid with slabs from wall to wall, round its corner too, and nothing else is.
+#[test]
+fn the_slabs_of_the_tanners_lie_in_their_slip_alone() {
+    for path in ["city/streets_level.ktx2", "city/streets_terraces.ktx2"] {
+        let picture = read(path, false);
+        let slip = |x: f32, z: f32| said(&picture, Vec2::new(x, z)).slip;
+        for (x, z) in [
+            (-257.0, -190.0),
+            (-276.0, -201.0),
+            (-293.0, -213.0),
+            (-299.0, -230.0),
+        ] {
+            assert!(slip(x, z) < -1.0, "{path}: {x} {z}: {}", slip(x, z));
+        }
+        for (x, z) in [
+            (-250.0, -192.0),
+            (-276.0, -212.0),
+            (-306.0, -220.0),
+            (0.0, 0.0),
+        ] {
+            assert!(slip(x, z) > 1.0, "{path}: {x} {z}: {}", slip(x, z));
+        }
+        let size = picture.size();
+        let pixels = (0..size.x).flat_map(|x| (0..size.y).map(move |y| UVec3::new(x, y, 1)));
+        let laid = pixels.filter(|&at| picture.pixel_bytes(at).unwrap()[3] < 128);
+        let square_metres = laid.count() as f32 * 0.25;
+        assert!(
+            (640.0..700.0).contains(&square_metres),
+            "{path}: {square_metres}"
+        );
     }
 }
 
@@ -782,6 +818,7 @@ fn a_shape_that_others_have_too_stays_as_it_is_for_them() {
         laid: Laid::Dressed,
         colour: [1.0; 3],
         dirt: 1.0,
+        under: 0.0,
         alike: false,
         response: WetResponse::PAVING,
     };
@@ -1162,6 +1199,7 @@ fn the_shader_has_the_same_numbers() {
     let mask = include_str!("../../../scripts/gator/mask.py");
     assert!(shader.contains("const EARTH = 0.2;") && mask.contains("\nEARTH = 0.2\n"));
     assert!(shader.contains("const WAY = 4.0;") && mask.contains("\nWAY_M = 4.0\n"));
+    assert!(shader.contains("const SLIP = 2.0;") && mask.contains("\nSLIP_M = 2.0\n"));
     assert!(shader.contains("const PIXELS = 2.0;") && mask.contains(", (1600, 1792), 0.5\n"));
     // The ruts are as far apart as the wheels.
     let team = include_str!("../../smart_actors/road_carts/team.rs");
