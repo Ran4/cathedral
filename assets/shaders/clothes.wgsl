@@ -61,6 +61,10 @@ fn fragment(
 #endif
 #endif
 
+    // By a fire each cloth gives back the glow of the room in its own colour (body/firelight.rs).
+    let glow = pbr_input.material.emissive;
+    pbr_input.material.emissive = vec4(glow.rgb * pbr_input.material.base_color.rgb, glow.a);
+
 #ifdef PREPASS_PIPELINE
     let out = deferred_output(in, pbr_input);
 #else

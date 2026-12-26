@@ -119,6 +119,20 @@ fn the_corners_have_the_light_of_the_room() {
             door > 0.1 && door > 4.0 * deep,
             "{door} at the door, {deep} within"
         );
+        // The way in has light to its end, on the floor and on the steps before the room.
+        let stone = &batch("stone").mesh;
+        for from in (29..35).map(|k| k as f32 * 0.5) {
+            let corners = stone.positions.iter().zip(&stone.colors);
+            let there = corners.filter(|([x, y, z], _)| {
+                let at = own(CORNER + vec2(*x, *z));
+                let between = (9.2..10.8).contains(&at.x) && (from..from + 0.5).contains(&at.y);
+                between && *y < up + 0.02
+            });
+            let mut shine: Vec<f32> = there.map(|(_, &c)| bright(c)).collect();
+            shine.sort_by(f32::total_cmp);
+            let middle = shine[shine.len() / 2];
+            assert!(middle > 0.01, "climbs={climbs}: {middle} at {from}");
+        }
     }
 }
 
@@ -841,6 +855,34 @@ fn the_doorways_have_the_colour_of_the_hour() {
     assert!(noon.red > noon.blue && evening.blue > 1.5 * evening.red);
     assert!(noon.luminance() > 3.5 * evening.luminance());
     assert!(evening.luminance() > night.luminance() && night.luminance() > 0.1);
+}
+
+/// The sky comes in at the doors, and a few steps from them there is hardly any left. Outside nobody
+/// is asked.
+#[test]
+fn the_sky_stays_by_the_doors() {
+    let sky = |x: f32, y: f32| sky_within(from_own(vec2(x, y)));
+    for (x, y) in [(20.8, 22.2), (12.3, 28.6), (10.0, -0.6), (4.0, 10.0)] {
+        assert_eq!(sky(x, y), None, "{x} {y}");
+    }
+    for (x, y) in [(19.5, 22.25), (10.0, 0.5), (18.55, 27.5)] {
+        assert!(sky(x, y).unwrap() > 0.25, "{x} {y}: {:?}", sky(x, y));
+    }
+    for (x, y) in [(14.0, 22.0), (11.0, 20.0), (10.0, 12.0)] {
+        assert!(sky(x, y).unwrap() < 0.05, "{x} {y}: {:?}", sky(x, y));
+    }
+}
+
+/// The lamps for those within hang in the room itself, under its boards, and hardly reach the lane.
+#[test]
+fn the_lamps_for_the_guests_are_in_the_room() {
+    let lane = from_own(vec2(15.0, 30.0));
+    for (at, _, range) in LIGHT_WITHIN {
+        let plan = CORNER + at.xz();
+        assert!(ROOM.contains(own(plan)) && at.y < CEILING, "{at}");
+        let way = plan.distance(lane) / range;
+        assert!(way > 0.7, "{at} is {way} of its way from the lane");
+    }
 }
 
 /// Wherever the room is, so is its shade. The street outside keeps its own.
