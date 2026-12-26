@@ -17,9 +17,9 @@ For each place and name it tells
   corners  millions of them that the card works out for the picture, and for the shadow maps
 
 A window counts if the computer was as fast in it as it can be (src/perf/machine.rs): the main thread
-on the large cores for nine tenths of it, the yardstick within 6 per cent of the best, no more than 1.5
-cores taken by other programs, and next to no slowing down for the heat. --all counts all of them.
-Last it tells what was the matter with the others.
+on the large cores for nine tenths of it, and not on one that it shared or that had a low clock, no
+more than 1.5 cores taken by other programs, and next to no slowing down for the heat. --all counts
+all of them. Last it tells what was the matter with the others.
 
 --passes lists every pass. --place "262 0 -4" keeps the places with that in their name.
 """
@@ -37,7 +37,8 @@ CHANGES = re.compile(
 )
 # After these one is somewhere else.
 LEAVES = ("quit", "frame", "hold", "load")
-SLOWER = 1.06
+# So much longer than at the best of times may the yardsticks take.
+YARDSTICKS = {"chain_us": (1.15, "low clock"), "wide_us": (1.25, "shared core")}
 ON_SMALL_CORES = 0.1
 OTHERS = 1.5
 THROTTLED_MS = 100
@@ -99,14 +100,26 @@ def halves(values: dict[str, float]) -> tuple[float, float]:
     return sum(values.values()) - shadows, shadows
 
 
-def matter(window: dict, best: float | None) -> list[str]:
+def best_of(windows: list[dict]) -> dict[str, float]:
+    """What each yardstick takes when nothing is the matter: a tenth of the windows are as fast."""
+    best = {}
+    for name in YARDSTICKS:
+        times = sorted(us for w in windows if (us := (w.get("machine") or {}).get(name)))
+        if times:
+            best[name] = times[len(times) // 10]
+    return best
+
+
+def matter(window: dict, best: dict[str, float]) -> list[str]:
     """What the computer was at in a window that does not count."""
     machine = window.get("machine") or {}
     found = []
     if (machine.get("on_small_cores") or 0) > ON_SMALL_CORES:
         found.append("small cores")
-    elif best and (machine.get("yardstick_us") or 0) > SLOWER * best:
-        found.append("slow processor")
+    else:
+        for name, (slower, what) in YARDSTICKS.items():
+            if (machine.get(name) or 0) > slower * best.get(name, float("inf")):
+                found.append(what)
     if (machine.get("cores_of_others") or 0) > OTHERS:
         found.append("other programs")
     if (machine.get("throttled_ms") or 0) > THROTTLED_MS:
@@ -133,10 +146,8 @@ def main() -> None:
     if not runs:
         raise SystemExit("no run there has both a drive with a tp and perf_stages.jsonl")
     windows = [window for _, windows in runs for _, window in windows]
-    yard = [(w.get("machine") or {}).get("yardstick_us") for w in windows]
-    yard = sorted(us for us in yard if us)
-    best = yard[len(yard) // 10] if yard else None
-    if best is None:
+    best = best_of(windows)
+    if not any(window.get("machine") for window in windows):
         print("These runs are from before the computer was measured too: every window counts.")
     elif not all(window.get("machine") for window in windows):
         print("Some of these runs are from before the computer was measured too. All their windows")
@@ -190,13 +201,13 @@ def main() -> None:
                     many = f" {corners[own] / 1e6:8.2f} million corners" if own in corners else ""
                     print(f"      {ms:7.3f} {own}{many}")
 
-    if best is not None:
+    if any(window.get("machine") for window in windows):
         disturbed(runs, best)
     if options.json:
         options.json.write_text(json.dumps(told, indent=1, ensure_ascii=False))
 
 
-def disturbed(runs: list, best: float) -> None:
+def disturbed(runs: list, best: dict[str, float]) -> None:
     """How much slower the slow windows are than the others of their place and round, and why."""
     kinds = defaultdict(list)
     for _, found in runs:
@@ -210,14 +221,17 @@ def disturbed(runs: list, best: float) -> None:
             for ms, window in zip(frames, own):
                 machine = window["machine"]
                 slower = ms / median(calm) if calm else None
-                yard = machine.get("yardstick_us")
+                yards = [
+                    machine[name] / best[name] if machine.get(name) and name in best else None
+                    for name in YARDSTICKS
+                ]
                 kind = " and ".join(matter(window, best))
                 if not kind:
                     kind = "none, but slow" if slower > 1.15 else "calm"
                 kinds[kind].append(
                     [
                         slower,
-                        yard / best if yard else None,
+                        *yards,
                         machine.get("on_small_cores"),
                         machine.get("cores_of_others"),
                         machine.get("throttled_ms"),
@@ -226,11 +240,11 @@ def disturbed(runs: list, best: float) -> None:
                 )
     whole = sum(map(len, kinds.values()))
     print("\nWhat was the matter with the computer (medians)")
-    heads = ("part", "frame", "yard", "small", "others", "hot ms", "°C")
+    heads = ("part", "frame", "chain", "wide", "small", "others", "hot ms", "°C")
     print("  " + " ".join(f"{head:>7}" for head in heads))
     for kind, rows in sorted(kinds.items(), key=lambda kind: -len(kind[1])):
         text = f"  {100 * len(rows) / whole:6.0f}%"
-        for column in range(6):
+        for column in range(len(heads) - 1):
             values = [row[column] for row in rows if row[column] is not None]
             text += f" {median(values):7.2f}" if values else f" {'-':>7}"
         print(f"{text}  {kind}")

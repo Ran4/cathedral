@@ -1,13 +1,17 @@
 //! How fast the computer goes just then, and what else it is at.
 //!
 //! The same frame can take a third longer for some seconds, though the game does nothing more in it.
-//! Then every part of it is slower, by as much. A processor of two kinds of cores does that when the
-//! system moves a thread to a small one: a sum takes about as long there, but what is looked up in
-//! memory half as long again. So it is written down how often the main thread was on one.
+//! Then every part of it is slower, by as much. That is so when the threads have to fight for the
+//! large cores of the processor. One can be moved to a small core, where work in memory takes half as
+//! long again, or have to share a large one with another thread, which gives each of them little more
+//! than half of it.
 //!
-//! Beside it there is a yardstick, a sum that is always the same and takes longer only when the clock
-//! of the processor is low. What other programs take is there too, for they share the caches and
-//! drive the threads from core to core, and how long the heat has slowed the processor down.
+//! So there are two yardsticks, sums that are always the same, and laid on the main thread now and
+//! then. In the one each step waits for the one before. It takes more than twice as long on a small
+//! core, and longer when the clock is low, but does not notice who shares the core. The other has as
+//! much to do at once as a core can take, and does notice. Beside them it says how often the main
+//! thread was on a small core, what other programs took, and for how long the heat slowed the
+//! processor down.
 //!
 //! What this computer does not tell is null.
 
@@ -15,9 +19,8 @@ use std::{fs, hint::black_box, time::Duration, time::Instant};
 
 use serde_json::{Value, json};
 
-/// The yardstick is laid on one frame in so many. It takes some eight microseconds.
+/// The yardsticks are laid on one frame in so many. Together they take some fifteen microseconds.
 const EVERY: u32 = 4;
-const STEPS: u32 = 4_000;
 /// How long the whole processor has been slowed down for its heat since the start, in ms.
 const THROTTLED: &str =
     "/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_total_time_ms";
@@ -26,8 +29,9 @@ const SMALL_CORES: &str = "/sys/devices/cpu_atom/cpus";
 
 pub(super) struct Machine {
     frame: u32,
-    /// What the yardstick took, in microseconds.
-    yardstick: Vec<f64>,
+    /// What each of the yardsticks took, in microseconds.
+    chain: Vec<f64>,
+    wide: Vec<f64>,
     small_cores: Vec<usize>,
     /// How many of those times the main thread was on one of them.
     on_small: usize,
@@ -52,7 +56,8 @@ impl Machine {
         let small_cores = fs::read_to_string(SMALL_CORES).unwrap_or_default();
         let mut machine = Self {
             frame: 0,
-            yardstick: Vec::new(),
+            chain: Vec::new(),
+            wide: Vec::new(),
             small_cores: listed(&small_cores),
             on_small: 0,
             heat: heat.map(|zone| format!("{zone}/temp")),
@@ -65,7 +70,8 @@ impl Machine {
 
     /// A new window begins.
     pub(super) fn begin(&mut self) {
-        self.yardstick.clear();
+        self.chain.clear();
+        self.wide.clear();
         self.on_small = 0;
         self.all = fs::read_to_string("/proc/stat")
             .ok()
@@ -77,7 +83,8 @@ impl Machine {
     pub(super) fn measure(&mut self) {
         self.frame += 1;
         if self.frame.is_multiple_of(EVERY) {
-            self.yardstick.push(yardstick().as_secs_f64() * 1e6);
+            self.chain.push(chain().as_secs_f64() * 1e6);
+            self.wide.push(wide().as_secs_f64() * 1e6);
             let small = core().is_some_and(|core| self.small_cores.contains(&core));
             self.on_small += usize::from(small);
         }
@@ -87,9 +94,8 @@ impl Machine {
     /// processor in it.
     pub(super) fn take(&mut self, length: Duration, own: Duration) -> Value {
         let (all, throttled) = (self.all, self.throttled);
-        let mut times = std::mem::take(&mut self.yardstick);
-        times.sort_by(f64::total_cmp);
-        let on_small = self.on_small as f64 / times.len().max(1) as f64;
+        let on_small = self.on_small as f64 / self.chain.len().max(1) as f64;
+        let [chain, wide] = [&mut self.chain, &mut self.wide].map(|times| upper_quarter(times));
         self.begin();
         let since = self
             .all
@@ -98,7 +104,8 @@ impl Machine {
         let others = since.map(|all| all.saturating_sub(own).as_secs_f64() / length.as_secs_f64());
         let throttled = self.throttled.zip(throttled);
         json!({
-            "yardstick_us": times.get(times.len() / 2),
+            "chain_us": chain,
+            "wide_us": wide,
             "on_small_cores": (!self.small_cores.is_empty()).then_some(on_small),
             "cores_of_others": others,
             "throttled_ms": throttled.map(|(now, then)| now.saturating_sub(then)),
@@ -107,14 +114,35 @@ impl Machine {
     }
 }
 
-/// Each step has to wait for the one before it, so nothing but the speed of the core counts.
-fn yardstick() -> Duration {
+/// A quarter of the times are longer than this, so a spell of half a second in a window of two shows.
+fn upper_quarter(times: &mut [f64]) -> Option<f64> {
+    times.sort_by(f64::total_cmp);
+    times.get(times.len() * 3 / 4).copied()
+}
+
+/// Each step has to wait for the one before it.
+fn chain() -> Duration {
     let started = Instant::now();
     let mut sum = 1_u64;
-    for _ in 0..STEPS {
+    for _ in 0..4_000 {
         sum = black_box(sum.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1));
     }
     black_box(sum);
+    started.elapsed()
+}
+
+/// Sixteen of them side by side, more than a core has hands for.
+fn wide() -> Duration {
+    let started = Instant::now();
+    let mut lanes: [u64; 16] = black_box(std::array::from_fn(|lane| lane as u64 + 1));
+    for _ in 0..1_000 {
+        for lane in &mut lanes {
+            *lane ^= *lane << 13;
+            *lane ^= *lane >> 7;
+            *lane ^= *lane << 17;
+        }
+    }
+    black_box(lanes);
     started.elapsed()
 }
 
@@ -179,18 +207,36 @@ mod tests {
     }
 
     #[test]
-    fn a_window_has_its_own_yardstick() {
+    fn a_short_spell_shows_in_the_upper_quarter() {
+        assert_eq!(
+            upper_quarter(&mut [2.0, 9.0, 2.0, 2.0, 2.0, 2.0, 9.0, 2.0]),
+            Some(9.0)
+        );
+        assert_eq!(
+            upper_quarter(&mut [2.0, 9.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]),
+            Some(2.0)
+        );
+        assert_eq!(upper_quarter(&mut []), None);
+    }
+
+    #[test]
+    fn a_window_has_its_own_yardsticks() {
         let mut machine = Machine::new();
         for _ in 0..3 * EVERY {
             machine.measure();
         }
-        assert_eq!(machine.yardstick.len(), 3);
+        assert_eq!([machine.chain.len(), machine.wide.len()], [3; 2]);
         let second = Duration::from_secs(1);
         let line = machine.take(second, Duration::ZERO);
-        assert!(line["yardstick_us"].as_f64().unwrap() > 0.0, "{line}");
+        for yardstick in ["chain_us", "wide_us"] {
+            assert!(line[yardstick].as_f64().unwrap() > 0.0, "{line}");
+        }
         // The game cannot have had more than all of them together.
         let line = machine.take(second, Duration::from_secs(1_000_000));
-        assert!(line["yardstick_us"].is_null(), "{line}");
+        assert!(
+            line["chain_us"].is_null() && line["wide_us"].is_null(),
+            "{line}"
+        );
         assert!(
             line["cores_of_others"]
                 .as_f64()
