@@ -1,8 +1,9 @@
 """Shade the corners of the Draper's Reach and pack it.
 
-    DRAPERS_GROUND=FILE.npz blender --background --threads 2 --python scripts/drapers/pack.py -- OUT.npz [--draft] [--only 3,5]
+    DRAPERS_GROUND=FILE.npz blender --background --threads 2 --python scripts/drapers/pack.py -- OUT.npz [--draft] [--only 3,5] [--site tanners]
 
-look.py draws from the file. With `--only` the other halls stay in it as they were.
+look.py draws from the file. With `--only` the other halls stay in it as they were. With `--site` it packs the form of
+another place that is made with the same tools.
 """
 import importlib.util
 import sys
@@ -13,7 +14,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+SITE = sys.argv[sys.argv.index("--site") + 1] if "--site" in sys.argv else "drapers"
+sys.path.insert(0, str(HERE.parent / SITE))
 sys.dont_write_bytecode = True
 import form  # noqa: E402
 
@@ -126,7 +128,7 @@ def shade(tools, meshes, others, n):
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
-    only = [int(n) for n in args[args.index("--only") + 1].split(",")] if "--only" in args else None
+    only = [int(n) if n.isdigit() else n for n in args[args.index("--only") + 1].split(",")] if "--only" in args else None
     out = Path(args[0])
     tools = borrowed()
     made = dict(np.load(out, allow_pickle=False)) if only and out.exists() else {}
