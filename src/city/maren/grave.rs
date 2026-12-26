@@ -1,11 +1,9 @@
-//! The open grave by the choir, as far as it has been dug: the pit, the turf and the earth out of
-//! it, and the spade. There is room for those who work there on the side that is free and at the foot.
+//! The open grave by the choir, as far as it has been dug: the pit, and the turf and the earth out of
+//! it. There is room for those who work there, each with a spade in hand, on the side that is free and
+//! at the foot.
 
 use super::{shape::*, yard};
-use crate::city::{
-    cathedral::carve::*,
-    ilvane::stone::{beam, chance},
-};
+use crate::city::{cathedral::carve::*, ilvane::stone::chance};
 use bevy::{
     math::{vec2, vec3},
     prelude::*,
@@ -28,7 +26,6 @@ pub(super) fn build(b: &mut Batches, grass: &dyn Fn(Vec2) -> f32) {
     heap(&mut b.turf, grass);
     clods(&mut b.turf, grass);
     sods(&mut b.turf, grass);
-    spade(b, grass);
 }
 
 /// Does no grass grow here?
@@ -206,41 +203,4 @@ fn sods(m: &mut Carving, grass: &dyn Fn(Vec2) -> f32) {
             }
         }
     }
-}
-
-/// It stands in the heap, where it was left.
-fn spade(b: &mut Batches, grass: &dyn Fn(Vec2) -> f32) {
-    let foot = vec2(HEAP[0] + 0.24, HEAP[1] - 0.10);
-    let foot = vec3(foot.x, grass(foot) + 0.27, foot.y);
-    let way = vec3(-0.16, 1., -0.13).normalize();
-    let side = way.cross(vec3(0.5, 0., 1.)).normalize();
-    let face = side.cross(way);
-    b.iron.brush([1., 1., 1.]);
-    beam(
-        &mut b.iron,
-        [foot, foot + way * 0.27],
-        [0.095, 0.007],
-        face,
-        3,
-    );
-    limb(
-        &mut b.iron,
-        foot + way * 0.25,
-        foot + way * 0.40,
-        [0.024, 0.02],
-    );
-    b.wood.brush([0.62, 0.52, 0.40]);
-    limb(
-        &mut b.wood,
-        foot + way * 0.38,
-        foot + way * 1.04,
-        [0.018, 0.016],
-    );
-    let head = foot + way * 1.03;
-    limb(
-        &mut b.wood,
-        head - side * 0.075,
-        head + side * 0.075,
-        [0.016, 0.016],
-    );
 }
