@@ -308,7 +308,9 @@ owner is held in conversation gets one `system:` excuse-yourself line, and the
 body walks on the next cadence. The hold records what was owed when it began
 (`Round.owed_at_hold`, saved with the round: the leg's destination and whether
 the lamp window was open), so a duty already owed then still waits, across any
-bell that starts no new leg or names the same place again. Stock visits and
+bell that starts no new leg or names the same place again. Those who work in an
+open house have a place of their own at their post, by the hour
+(`round/at_work.rs`), and a bell that changes only that breaks a talk too. Stock visits and
 production stay paused by talk on purpose.
 
 ## Two cities, one plane (`nav/terraces.rs`, `terrain.rs`)

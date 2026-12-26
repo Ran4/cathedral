@@ -1350,7 +1350,8 @@ pub struct Round {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 struct OwedAtHold {
     /// Where the round (rung 9) was sending them: the post they were stopped
-    /// on the way to, or `None` when no leg was live.
+    /// on the way to, or their own place there if they work in an open house
+    /// ([`Round::due_point`]). `None` when no leg was live.
     leg: Option<Vec3>,
     /// Whether the lamp window was open, so a keeper's beat was already owed.
     lamps: bool,
@@ -8158,7 +8159,8 @@ fn delivery_point(person: &Townsperson, office: Office, weekday: Weekday) -> Vec
 /// come due since, is given
 /// [`DUTY_PRESSURE`] and the one excuse turn. A duty already owed when the talk
 /// began — the post they were stopped on the way to, the taper put down to
-/// answer — still waits for the lapse, across any bell that starts no new leg.
+/// answer — still waits for the lapse, across any bell that starts no new leg
+/// and gives them no other place at the same post.
 /// The hold set does not say who is talking to the player, so two NPCs deep in
 /// talk part at the bell as well.
 fn run_ladder(
