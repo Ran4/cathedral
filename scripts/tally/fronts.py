@@ -111,9 +111,9 @@ class Street:
         # to over the floor. No window, knee, awning or board of ours comes there.
         self.kept = {}
         # The upper storey of these is glass from end to end, one half of these has fallen (which of the two), and
-        # these are nailed up. A line with a basket goes from the first of these houses to the other, and on these
+        # these are nailed up (where along the wall they had a shop). A line with a basket goes from the first of these houses to the other, and on these
         # walls hang the boards that masons cut stone by: where along them (`portway.py`).
-        self.glazed, self.ruined, self.vacant, self.lines, self.moulds = set(), {}, set(), [], {}
+        self.glazed, self.ruined, self.vacant, self.lines, self.moulds = set(), {}, {}, [], {}
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
@@ -505,8 +505,8 @@ def front(k, h, r):
             foot = p.feet[storey]
             head = p.feet[storey + 1] if storey + 1 < h.levels else h.eave - 0.2
             if n == fallen:
-                h.storeys.append([p.a, p.b, foot, h.eave, out])
-                portway.bones(k, wood, h, p, (foot, head), out, r, 1 if n == 0 else -1)
+                sill = portway.bones(k, wood, h, p, (foot, head), out, r, 1 if n == 0 else -1)
+                h.storeys.append([p.a, p.b, sill, h.eave, out])
                 continue
             # A wall that goes straight on up has no joists under it.
             sill = foot + (0.22 if out - before > 0.05 else 0.0)

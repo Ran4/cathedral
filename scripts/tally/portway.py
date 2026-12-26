@@ -62,10 +62,10 @@ def burning_glass(k, h, way):
     ring = [at(t, rad) for t in turns[:-1]]
     for side in (1, -1):
         # The sky in its upper half, small and upside down, as a lens has it.
-        k.dark.brush = vec(0.170, 0.225, 0.225) / vec(0.08, 0.07, 0.06)
+        k.dark.brush = vec(0.085, 0.118, 0.124) / vec(0.08, 0.07, 0.06)
         for i in range(16):
             j = (i + 1) % 16
-            k.dark.face([at(0, 0, 0.055 * side), ring[i], ring[j]], s.along * side, [(0, 0)] * 3, tones=[1.0, 1.15 - 0.65 * sin(turns[i]), 1.15 - 0.65 * sin(turns[j])])
+            k.dark.face([at(0, 0, 0.055 * side), ring[i], ring[j]], s.along * side, [(0, 0)] * 3, tones=[1.0, 1.2 - 0.75 * sin(turns[i]), 1.2 - 0.75 * sin(turns[j])])
     for t in (-0.26, 0.26):
         k.pole(at(pi / 2 + t, rad), s.at(u, h.eave + 0.24, d - 0.2 * np.sign(t)), 0.011, vec(1.2, 1.0, 0.9), k.iron, 4, 1.0, ends=False)
 
@@ -133,51 +133,66 @@ def old_boards(k, s, u, line, foot, base, r, gaps=0.08):
 
 
 def bones(k, wood, h, p, y, out, r, inward):
-    """The storey that fell: joists without a floor, posts without walls, and boards over the room behind.
-    `inward` is the side where the house still stands."""
-    s, (foot, head) = h.side, y
+    """The storey that fell: joists without a floor, posts without walls, and boards over the room behind. `y` is from
+    under the joists up to the head beam, and `inward` the side where the house still stands. Gives where its wall begins."""
+    s, (under, head) = h.side, y
+    foot = under + 0.22
     face, back = s.moved(out), s.moved(0.10)
     outer, inner = (p.a, p.b) if inward > 0 else (p.b, p.a)
     at = lambda t: outer + (inner - outer) * t
-    wood.dark(s, (p.a, p.b), (foot - 0.24, h.eave + 0.06), 0.03)
+    # The dark between the joists, as in every jetty (`Framer.jetty`), and another behind the boards.
+    wood.dark(s, (p.a, p.b), (under - 0.02, foot), 0.02)
+    wood.dark(s, (p.a, p.b), (foot - 0.03, h.eave + 0.06), 0.03)
     middle = at(0.42)
     a, b = sorted((middle, inner))
     wood.framed(back, (a, b), (foot - 0.05, h.eave + 0.02), (), 1.0, base=p.oak * 0.8, lime=p.lime * vec(0.62, 0.60, 0.56), seed=int(r.integers(90)))
     a, b = sorted((outer, middle))
     old_boards(k, back, (a, b), lambda u: h.eave + 0.04, foot - 0.12, p.oak * 0.9, r)
+    # One sees them from the side as well. Nobody looks in past them.
+    end = Side(s.at(outer, 0, 0), s.out, s.along * -inward)
+    k.tint(k.oak, p.oak * 0.7, 0.05)
+    k.oak.quad(end.at(-0.08, foot - 0.12), end.at(0.135, foot - 0.12), end.at(0.135, h.eave + 0.05), end.at(-0.08, h.eave + 0.05), normal=end.out)
     for t0, t1, v in ((0.0, 0.46, 0.55), (0.03, 0.44, 0.24), (0.30, 0.95, 0.80)):
         q = (at(t0), foot + (head - foot) * v), (at(t1), foot + (head - foot) * (v + r.uniform(-0.05, 0.05)))
         wood.timber(back.at(*q[0], 0.075), back.at(*q[1], 0.075), 0.20, 0.035, OLD * r.uniform(0.40, 0.62), s.out)
     # The joists, some of them broken off.
     n = 5
     for i in range(n + 1):
-        t = i / n
+        u = at(i / n) + 0.10 * (1 - 2 * i / n) * inward
         reach = out + 0.10 if i not in (0, 2) else out * (0.45 if i == 0 else 0.74)
-        wood.timber(s.at(at(t) + 0.10 * (0.5 - t) * 2 * (1 if inward > 0 else -1), foot - 0.11, 0), s.at(at(t) + 0.10 * (0.5 - t) * 2 * (1 if inward > 0 else -1), foot - 0.11 - (0.10 if i == 0 else 0.0), reach), 0.17, 0.22, p.oak * r.uniform(0.75, 1.0), -UP, ends=True)
+        wood.timber(s.at(u, foot - 0.11, 0), s.at(u, foot - 0.11 - (0.06 if i == 0 else 0.0), reach), 0.17, 0.22, p.oak * r.uniform(0.75, 1.0), -UP, ends=True)
     # The sill and the head beam reach only as far as a post still carries them.
     span = lambda t0, t1: tuple(sorted((at(t0), at(t1))))
     wood.rail(face, span(0.30, 1.0), foot + 0.10, 0.22, 0.20, p.oak)
     wood.rail(face, span(0.16, 1.0), head - 0.10, 0.21, 0.20, p.oak)
-    for t, top in ((0.34, head - 0.18), (0.68, head - 0.18)):
-        wood.stud(face, at(t), (foot + 0.18, top), 0.20, 0.18, p.oak)
+    for t in (0.34, 0.68):
+        wood.stud(face, at(t), (foot + 0.18, head - 0.18), 0.20, 0.18, p.oak)
     wood.brace(face, (at(0.36), head - 0.85), (at(0.60), head - 0.20), 0.15, 0.13, p.oak)
-    # The shores of the Bench: new timber, from the foot of the storey up to the half that stands.
-    front = s.moved(out + 0.21)
-    for t0, t1, rise in ((0.02, 0.98, 1.0), (0.44, 1.05, 0.62)):
-        lo, hi = (at(t0), foot - 0.05), (at(t1), foot + (head - foot) * rise + 0.12)
+    # The shores of the Bench, of new timber. A sill of oak lies under the ends of the joists, on struts that go back to the
+    # posts at the wall (`dead_shores`). Two shores stand on it, and lean on the half of the house that is whole.
+    front, low = s.moved(out + 0.21), under - 0.02
+    k.beam(front.at(at(-0.02), low + 0.13, -0.02), front.at(at(1.02), low + 0.13, -0.02), 0.26, 0.28, NEW * 0.92, up=UP, chip=0.02)
+    for t in SHORED:
+        lean = min(0.62, low - 0.02 - (max(h.under["reach"], h.street.bank) + 2.64))
+        k.beam(s.at(at(t), low - lean, 0.10), s.at(at(t), low + 0.05, out + 0.12), 0.20, 0.20, NEW * r.uniform(0.86, 0.96), up=s.along, chip=0.014)
+    for t0, t1, rise, v in ((0.03, 0.985, 1.0, 0.33), (0.45, 1.05, 0.62, 0.30)):
+        lo, hi = (at(t0), low + 0.25), (at(t1), foot + (head - foot) * rise + 0.06)
         k.beam(front.at(*lo, 0), front.at(*hi, 0), 0.28, 0.24, NEW * r.uniform(0.92, 1.0), up=s.out, chip=0.018)
-        # A cleat at the head, that the shore is wedged against.
-        k.plain(k.oak, front.frame(hi[0] + 0.03 * inward, hi[1], 0), (-0.17, 0.17), (-0.14, 0.24), (-0.20, 0.13), NEW * 0.85, skip="b")
-    k.beam(front.at(at(-0.02), foot - 0.10, -0.02), front.at(at(1.02), foot - 0.10, -0.02), 0.22, 0.24, NEW * 0.92, up=UP, chip=0.018)
-    # The mark of the Bench in red ochre, once on each: nobody may take them away.
-    for t0, t1, rise, v in ((0.02, 0.98, 1.0, 0.33), (0.44, 1.05, 0.62, 0.30)):
-        lo, hi = front.at(at(t0), foot - 0.05), front.at(at(t1), foot + (head - foot) * rise + 0.12)
+        # A block on the sill, that its foot cannot slip from, and a cleat with a wedge at its head.
+        k.plain(k.oak, front.frame(lo[0] - 0.21 * inward, low + 0.27, -0.02), (-0.11, 0.11), (0.0, 0.17), (-0.13, 0.13), NEW * 0.8, skip="d")
+        k.plain(k.oak, front.frame(hi[0] + 0.03 * inward, hi[1], 0), (-0.17, 0.17), (-0.14, 0.26), (-0.22, 0.13), NEW * 0.85, skip="b")
+        # The mark of the Bench in red ochre: nobody may take them away.
         k.dark.brush = vec(0.135, 0.040, 0.026) / vec(0.08, 0.07, 0.06)
-        way = (hi - lo) / np.linalg.norm(hi - lo)
+        a, b = front.at(*lo), front.at(*hi)
+        long = float(np.linalg.norm(b - a))
+        way = (b - a) / long
         side = np.cross(way, s.out)
-        long = float(np.linalg.norm(hi - lo))
-        c = [lo + way * long * e + side * f + s.out * 0.127 for e, f in ((v, -0.135), (v, 0.135), (v + 0.10 / long, 0.135), (v + 0.10 / long, -0.135))]
-        k.dark.quad(*c, normal=s.out)
+        k.dark.quad(*(a + way * long * e + side * f + s.out * 0.127 for e, f in ((v, -0.135), (v, 0.135), (v + 0.10 / long, 0.135), (v + 0.10 / long, -0.135))), normal=s.out)
+    return foot
+
+
+# Where the posts under the fallen half stand, from its outer end to the other.
+SHORED = (0.10, 0.52, 0.96)
 
 
 def rafters(k, wood, h, p, r, inward):
@@ -211,7 +226,7 @@ def rafters(k, wood, h, p, r, inward):
     c, e = (s.at(u(0.98), peak + 0.12, d) for d in (out * 0.60, 0.05))
     wood.slope(a, b, c, e, sag=0.02, step=0.8, rolls=0.7, base=p.tiles * 0.85, seed=int(r.integers(90)), verge="r")
     sail(k, s, outer, mid, (eave, rise), out, r)
-    h.tents.append((p.a, p.b, mid, -0.9, out * 0.62, peak + 0.1, rise / half))
+    # The rain comes in here, and ends on the roof of the house. A narrow house has one tent (`fronts/tests.rs`).
 
 
 def sail(k, s, outer, mid, y, out, r):
@@ -243,10 +258,10 @@ def dead_shores(k, h, city, r):
     """Posts flat against the wall under the storey that fell, on plates and wedges, and the order of the Bench."""
     s, n = h.side, h.street.ruined[h.id]
     p = h.parts[n]
-    top = p.feet[1] - 0.22
+    top = p.feet[1] - 0.02
     inward = 1 if n == 0 else -1
     outer, inner = (p.a, p.b) if inward > 0 else (p.b, p.a)
-    places = [outer + (inner - outer) * t for t in (0.10, 0.52, 0.96)]
+    places = [outer + (inner - outer) * t for t in SHORED]
     for u in places:
         ground = min(h.foot(u - 0.1, city), h.foot(u + 0.1, city))
         k.beam(s.at(u, ground + 0.12, 0.085), s.at(u, top, 0.085), 0.21, 0.145, NEW * r.uniform(0.85, 1.0), up=s.out, chip=0.012, ends=False)
@@ -273,22 +288,33 @@ def shut(wood, s, c, f, w, h, base):
 
 
 def nailed(k, h, city, r):
-    """Boards over the windows at the street of a house where nobody is at home."""
-    from fronts import city_windows
-
-    s = h.side
-    way = 1 if (np.array(h.plan["polygon"][(h.edge + 1) % 4]) - np.array(h.plan["polygon"][h.edge])) @ np.array((s.along[0], s.along[2])) > 0 else -1
-    for along, y, w, t in city_windows(h.plan, h.edge, h.under["door"]):
-        if y > 3:
-            continue
-        u = (along - h.wide / 2) * way
-        for v in (-0.36, 0.02, 0.38):
-            k.tint(k.oak, OLD * r.uniform(0.40, 0.66), 0.1)
-            lean = r.uniform(-0.05, 0.05)
-            ring = [(u - w / 2 - 0.20, y + v * t - 0.13 - lean), (u + w / 2 + 0.20, y + v * t - 0.13 + lean), (u + w / 2 + 0.20, y + v * t + 0.10 + lean), (u - w / 2 - 0.20, y + v * t + 0.10 - lean)]
-            k.oak.face([s.at(*q, 0.158) for q in ring], s.out, [(q[1], -q[0]) for q in ring])
-            low, high = ring[0], ring[1]
-            k.oak.face([s.at(*low, 0.158), s.at(*high, 0.158), s.at(*high, 0.12), s.at(*low, 0.12)], -UP, [(0, 0), (0, 1), (0.04, 1), (0.04, 0)])
+    """The shop of one who is away: its opening boarded up from the ground to the lintel. The window of the house that is
+    behind it has no light then, for the game leaves out what is covered."""
+    s, u, half = h.side, h.street.vacant[h.id], 0.98
+    ground = min(h.foot(u - half, city), h.foot(u + half, city)) - 0.04
+    top = ground + 2.34
+    f = s.frame(u, ground, 0)
+    k.dark.brush = vec(0.16, 0.14, 0.12) * 0.5
+    k.dark.quad(f.at(-half, -0.3, 0.02), f.at(half, -0.3, 0.02), f.at(half, 2.34, 0.02), f.at(-half, 2.34, 0.02), normal=s.out)
+    for way in (-1, 1):
+        k.plain(k.oak, f, sorted((way * half, way * (half + 0.17))), (-0.3, 2.42), (0, 0.13), OLD * 0.46, skip="bd")
+    k.plain(k.oak, f, (-half - 0.26, half + 0.26), (2.34, 2.56), (0, 0.155), OLD * 0.50, skip="b", grain=0)
+    # The shutters behind, and what was nailed over them in haste.
+    x = -half
+    while x < half - 0.03:
+        to = min(x + r.uniform(0.19, 0.30), half)
+        k.tint(k.oak, OLD * r.uniform(0.34, 0.50), 0.1)
+        ring = [(x + 0.005, -0.3), (to - 0.005, -0.3), (to - 0.005, 2.33), (x + 0.005, 2.33)]
+        k.oak.face([f.at(*q, 0.05) for q in ring], s.out, [(q[0], -q[1]) for q in ring])
+        x = to
+    for y, lean in ((0.52, 0.05), (1.02, -0.09), (1.50, 0.03), (1.98, -0.04)):
+        lean, wide = lean + r.uniform(-0.03, 0.03), r.uniform(0.17, 0.25)
+        k.tint(k.oak, OLD * r.uniform(0.52, 0.80), 0.1)
+        ring = [(-half - 0.09, y - lean), (half + 0.09, y + lean), (half + 0.09, y + lean + wide), (-half - 0.09, y - lean + wide)]
+        k.oak.face([f.at(*q, 0.158) for q in ring], s.out, [(q[1], -q[0]) for q in ring])
+        a, b = ring[0], ring[1]
+        k.oak.face([f.at(*a, 0.158), f.at(*b, 0.158), f.at(*b, 0.05), f.at(*a, 0.05)], -UP, [(0, 0), (0, 2), (0.1, 2), (0.1, 0)])
+    h.covered.append((u - half - 0.2, u + half + 0.2, ground, ground + 2.56))
 
 
 def line(k, first, second, more, r):
