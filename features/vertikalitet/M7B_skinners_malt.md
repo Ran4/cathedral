@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Formen är godkänd (835) och spelkoden är skriven på `vertical/t10-skinners`, till bygge 49, efter nätbaket. Den är inte byggd, provkörd eller sedd i spelet. ⟨par 35⟩
+Status: 2026-12-26 · Formen är godkänd (835) och spelkoden är skriven på `vertical/t10-skinners`, till bygge 49, efter nätbaket. 48 är inslagen. Den är inte byggd, provkörd eller sedd i spelet. ⟨par 35⟩
 
 # M7B · Genom Malt Passage till Skinners' Court
 
@@ -58,6 +58,7 @@ Grannhuset `omb_i0465` har nock 17,2. De nya husen är alltså lägre än det.
 * **61 572 trianglar.** De ersätter inget, för gården var tom.
 * 21 900 trianglar ritas alltid, och 12 700 av dem kastar skugga: väggar, tak, golv och grovt virke. Resten (räcken, brädor, hudar,
   säckar, korgar, järn) ritas bara inom omkring 65 m och utan skugga. Bortom 120 m tar stadens egen regel vid (`src/city/afar.rs`).
+* `CATHEDRAL_NO_SKINNERS=1` ritar inte platsen eller dess ljus, för att mäta med och utan. Kropparna och regnskydden står kvar.
 * Inga nya texturer och inga nya materialsorter. Materialen är Bellstands sten, ek, tegel och järn, Wickmarkets puts och
   korgflätning, Tallys säckväv och Ilvanes hällar.
 * Fem ljus utan skugga: en lykta i infarten och tre i Malt Passage (700 000 lumen var, lite under The Needles lykta) och elden i kölnan
