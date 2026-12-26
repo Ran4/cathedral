@@ -42,8 +42,8 @@ gatans går över i gårdens tvärs över kanten.
 **The Cut** är lagd med stora hällar, två tredjedelar av ytan, och leran ligger i fogarna, i svackorna och längs
 kantstenen. En brun hinna av det hjulen drar med sig ligger över mitten. Spåren är 24 till 34 cm breda, smalare
 över en hård häll och bredare i fogarna, med lera i botten och uppkastad längs sidorna, och efter regn står
-vattnet i dem. Vid de fyra stora portarna är banken upptrampad till mörk jord 2,6 m ut, vid de andra portarna och
-bodarna 1,5 m. Allt räknas ur platsen, så det finns ingen skarv mellan gatans bitar och inget nät eller någon höjd
+vattnet i dem. Vid de stora portarna är banken upptrampad till mörk jord 2,6 m ut, vid de andra portarna och
+bodarna 1,5 m och i gränden norr om Z 105 en meter. Under lasterna på östra sidan ligger lite spill. Allt räknas ur platsen, så det finns ingen skarv mellan gatans bitar och inget nät eller någon höjd
 är ändrad.
 
 **De andra vagnsgatorna** har spår där vagnarna går, och de går ihop med landsvägarnas i de två portarna.

@@ -77,13 +77,19 @@ RUNS = [("The Wool Gate", "WOOL_LOFTS", "Seven Lofts"), ("The Stone Gate", "STON
 # metres out.
 THROUGH = {"The Wool Gate": ((0.0, -1.0), (-24.5, 362.0)), "The Stone Gate": ((-1.0, 0.0), (351.5, 94.5))}
 # The gates and the stalls along the Cut, from and to in Z, west and east, and how far out from the
-# wall they have trodden the bank. The four great gates have the most of it.
+# wall they have trodden the bank. The great gates have the most of it.
 CUT_DOORS = [[(-9.8, -2.0), (-22.0, -18.6), (-15.2, -11.8), (-40.2, -32.1), (-49.3, -42.3), (-58.6, -53.4), (-69.9, -62.1),
-              (-102.9, -96.6), (-115.1, -107.2), (-124.0, -117.6), (-137.2, -128.0), (-151.5, -139.7), (-164.7, -154.1)],
+              (-102.9, -96.6), (-115.1, -107.2), (-124.0, -117.6), (-137.2, -128.0), (-151.5, -139.7), (-164.7, -154.1),
+              (114.3, 118.2), (127.2, 131.9), (137.7, 144.6), (147.1, 158.9), (161.3, 170.4)],
              [(-32.8, -25.8), (-43.2, -34.6), (-53.6, -46.9), (-66.3, -56.1), (-76.7, -69.3), (-86.1, -79.5), (-95.3, -88.4),
-              (-100.7, -97.4), (-119.6, -111.2), (-133.3, -129.7), (-143.5, -136.1), (-170.8, -159.9)]]
-GREAT_DOORS = [(-68.4, -113.6), (-137.6, -48.4)]
-DOOR_OUT_M, GREAT_OUT_M = 1.5, 2.6
+              (-100.7, -97.4), (-119.6, -111.2), (-133.3, -129.7), (-143.5, -136.1), (-170.8, -159.9),
+              (110.1, 114.2), (115.2, 118.9), (121.0, 129.9), (133.7, 138.5), (141.2, 143.0), (148.5, 156.6), (159.0, 165.0),
+              (167.4, 178.8)]]
+GREAT_DOORS = [(-68.4, -113.6, 165.8), (-137.6, -48.4, 128.4)]
+# In the lane west of the Cut, north of here, people go close along the wall.
+DOOR_OUT_M, GREAT_OUT_M, LANE_OUT_M, LANE_FROM_Z = 1.5, 2.6, 1.0, 105.0
+# What falls from the loads under the hoists of the Cut, so far round each.
+SPILLS, SPILL_M = [(-206.9, 109.8), (-206.9, 140.9), (-206.9, 147.7), (-206.9, 169.9)], 0.8
 # The cobbles that are left out between the terraces: NO_COBBLES in src/city/terrain_trial/land.rs.
 NO_COBBLES = [
     [(-75.3, 184.0), (-73.9, 182.4), (-72.2, 182.2), (-69.6, 179.8), (-43.4, 203.9), (-47.7, 208.6)],
@@ -193,9 +199,13 @@ def traffic(terraced, square):
     for wall, out, doors, great in zip(CUT_BANKS, (1, -1), CUT_DOORS, GREAT_DOORS):
         for low, high in doors:
             far, much = (GREAT_OUT_M, 1.0) if any(low - 1 < at < high + 1 for at in great) else (DOOR_OUT_M, 0.75)
+            if out > 0 and low > LANE_FROM_Z:
+                far = LANE_OUT_M
             off = np.maximum(np.maximum(low - z, z - high)[None], ((x - wall) * out - far)[:, None])
             here = ((x - wall) * out > -0.5)[:, None] & (off < 1.0)
             trodden = np.maximum(trodden, np.where(here, much * (1 - step(off, -0.6, 0.6)), 0))
+    for at_x, at_z in SPILLS:
+        trodden = np.maximum(trodden, 0.8 * (1 - step(np.hypot((x - at_x)[:, None], (z - at_z)[None]), 0.3, SPILL_M + 0.3)))
     return dict(way=way.d, wear=wear, trodden=trodden)
 
 

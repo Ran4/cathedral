@@ -44,6 +44,7 @@ VIEWS |= {
     # The Cut as the_cut_001.png has it, and streets that the wagons take.
     "cutlore": ((-215.5, -166), (180, 7)), "doors": towards((-207.0, -131.5), (-203.0, -137.6), -20),
     "gate": towards((-207.6, -135.6), (-202.0, -137.9), -17),
+    "greatgate": towards((-207.6, 134.0), (-202.5, 127.0), -14), "cutlane": towards((-221.6, 171.5), (-223.9, 163.0), -12),
     # The darkest ground of the city: the lane at Ilvane Chapel, and the Cut below Tally Bridge.
     "lane": ((148.66, -68.853), (152.18, 4.57)), "bridge": ((-213.5, 71), (0, 2)),
     # A stair of Crookneck from its foot, and the tops of three walls: over Cinder Row,
