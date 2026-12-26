@@ -69,6 +69,8 @@ class Street:
         # of those over it. Then the most of all storeys, and of the gable and its brow.
         self.last, self.first, self.step, self.most = (1.2, 1.5), (1.0, 1.25), (0.42, 0.65), 2.45
         self.brow, self.brow_most = (0.28, 0.42), 2.75
+        # A house of one storey carries out its gable alone, so far.
+        self.loft = (0.95, 1.2)
         # How much farther out one half of a broad house stands than the other.
         self.halves = (0.55, 0.8)
         # The tip of a beam with a load, how high it starts over the eaves and how much it rises, and the
@@ -644,10 +646,13 @@ def pent(k, wood, h, p, ends, r):
 def gable(k, wood, h, p, ends, r, single, boarded, below):
     """A gable of its own under the ridge of the house, with a roof that goes back into the old one."""
     s = h.side
-    out = min(p.top + r.uniform(*h.street.brow), h.street.brow_most)
+    loft = h.levels == 1
+    out = min(p.top + r.uniform(*(h.street.loft if loft else h.street.brow)), h.street.brow_most)
     p.front = out
     rise = h.rise if single else min(p.wide / 2 * 1.12, h.rise - 0.3)
-    wood.jetty(s.moved(p.top), (p.a, p.b), h.eave - 0.2, out - p.top, 1.2, base=p.oak * 0.9, high=0.2, drop=0.4, avoid=below)
+    # Over the heads of the people there is little room for knees under a loft.
+    drop = min(0.4, h.eave - 0.45 - h.under["reach"] - CLEAR) if loft else 0.4
+    wood.jetty(s.moved(p.top), (p.a, p.b), h.eave - 0.2, out - p.top, 1.0 if loft else 1.2, base=p.oak * 0.9, high=0.2, drop=drop, knees=drop > 0.2, avoid=below)
     face = Side(s.at(p.mid, 0, out), s.along, s.out)
     half = p.wide / 2
     peak = h.eave + rise
@@ -928,7 +933,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -956,6 +961,8 @@ def arm(k, h, where, what, r):
         k.tint(k.sack, SACKING * 0.7, 0.1)
         k.lathe(k.sack, load, [(rad * 0.98, high * 0.9), (rad * 0.7, high + 0.12), (rad * 0.3, high + 0.2), (0.0, high + 0.21)], 12)
         size = (2 * rad * 0.86, high, 2 * rad * 0.86)
+    elif what == "coils":
+        coils(k, load, size, r)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -965,9 +972,13 @@ def arm(k, h, where, what, r):
         size = (0.80, 1.05, 0.80)
     # The ropes go down along the sides and cross under it, and meet in an iron ring.
     knot = load.at(0, size[1] + sling, 0)
+    if what == "coils":
+        # They hang in a loop through their eyes.
+        for way in (-1, 1):
+            k.rope([knot, load.at(0, size[1] * 0.80, way * size[2] * 0.62), load.at(0, size[1] * 0.80, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     # Round loads have them on their own round, and the bale on its rounded corners.
-    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)))[what]
-    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+    wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30))).get(what, (None, None))
+    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what != "coils" else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)
@@ -976,6 +987,21 @@ def arm(k, h, where, what, r):
     k.rope([head, head - UP * 0.35, knot + UP * 0.3, knot], 0.030, base=(0.30, 0.22, 0.145), n=4)
     k.rope([end.at(0, -0.1, -0.15), s.at(u, root - 0.6, wall(root - 0.6) + 0.05)], 0.022, base=(0.30, 0.22, 0.145), slack=0.15, n=4, parts=4)
     return True
+
+
+def coils(k, f, size, r):
+    """New rope from the walk behind the houses: three thick coils that hang side by side, each held
+    together by two lashings."""
+    wide, high, deep = size
+    for n, z in enumerate((-deep / 3, 0.0, deep / 3)):
+        tone = vec(0.62, 0.47, 0.30) * r.uniform(0.75, 1.05)
+        half, tall, turn = wide / 2 * r.uniform(0.88, 0.96), high / 2 * r.uniform(0.90, 0.98), 14
+        at = lambda t, e=1.0: f.at(half * e * cos(t), high - tall + tall * e * sin(t), z)
+        for i in range(turn):
+            a, b = 2 * pi * i / turn, 2 * pi * (i + 1) / turn
+            k.pole(at(a, 0.80), at(b, 0.80), 0.085, tone, k.sack, 6, 1.0, ends=False, spread=0.04)
+        for t in (0.35, pi - 0.2):
+            k.lashing(at(t, 0.80), at(t + 0.1, 0.80) - at(t, 0.80), 0.10, 0.12, tone * 0.6)
 
 
 def sign(k, h, where, over, picture, r):
@@ -1252,10 +1278,11 @@ def build(street):
                 part = next((p for p in h.parts if p.a <= u <= p.b), None)
                 if part is None or kind == "work" or kind == "gate" and r.random() < 0.6 or kind == "stall" and h.id not in h.street.shops and r.random() < 0.12:
                     continue
-                near, top = part.outs[1], part.feet[1] + 0.12
+                # From the front of the first storey, or of the loft over a house that has no more.
+                near, top = (part.outs[1], part.feet[1] + 0.12) if h.levels > 1 else (part.front, h.eave - 0.08)
                 half = min(w + r.uniform(0.2, 0.4), u - part.a, part.b - u)
                 bridge = street.bridge and h.id == street.bridge[1] and abs(u - h.along(street.bridge[2])) < half + 1.2
-                if top - (h.under["cloth"] + CLEAR + 0.17) > (0.5 if street.lean else 0.28) and half > 0.9 and not bridge and h.free((u - half, u + half), (2.6, top)):
+                if top - (h.under["cloth"] + CLEAR + 0.17) > (0.5 if street.lean and h.levels > 1 else 0.28) and half > 0.9 and not bridge and h.free((u - half, u + half), (2.6, top)):
                     h.sails.append((u, half, top, near + 0.1, int(r.integers(9999))))
         if h.id in street.arms and not arm(k, h, *street.arms[h.id], r):
             print("no room for a load at", h.id)
