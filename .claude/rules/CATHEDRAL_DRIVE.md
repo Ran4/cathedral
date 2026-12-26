@@ -651,6 +651,8 @@ in the level city at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 
 204 at 20000, where the engine pump — the sim, not the puppets — is 179 ms of
 it. `cathedral-headless --extra-ambient n` is the same knob with no renderer in
 the way),
+`CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
+and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving
 before the west front, in the authored rest pose and untouched by the sim, for
 A/B-ing the NPC models themselves: 14 for the clothes at z 100, 7 outfit

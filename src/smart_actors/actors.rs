@@ -17,6 +17,7 @@ use crate::{controller::PlayerCamera, fonts::CathedralFonts, ground::Land};
 
 use super::body::averted_gaze::{LANTHORN, Visitors, clear_lanthorn_at};
 use super::body::figures::ClothesMaterial;
+use super::body::firelight::FireLit;
 use super::body::wall_rest::Idler;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
 use super::name_sight::{Between, NameSight};
@@ -144,7 +145,8 @@ fn label_layer(
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActorOutfit(pub(super) ActorId);
 
-/// The clothes of every body: the cloth itself, and the number that dyes it.
+/// The clothes of every body: the cloth itself, and the number that dyes it. Those within the
+/// Hungry Ox wear others, and get their own back when they go.
 type OutfitParts<'w, 's> = Query<
     'w,
     's,
@@ -153,6 +155,7 @@ type OutfitParts<'w, 's> = Query<
         &'static mut MeshTag,
         &'static mut MeshMaterial3d<ClothesMaterial>,
     ),
+    Without<FireLit<ClothesMaterial>>,
 >;
 
 /// Reconciles stationary NPC roots, primitive bodies, anchors, and name labels.
@@ -171,14 +174,17 @@ pub(crate) fn reconcile_actor_views(
     mut labels: Query<(Entity, &ActorNameLabel, &mut Text)>,
     indicators: Query<(Entity, &ThinkingIndicator)>,
     mut outfits: OutfitParts,
-    mut faces: Query<(
-        &super::body::ActorFace,
+    mut faces: Query<
         (
-            &mut MeshMaterial3d<StandardMaterial>,
-            &mut super::body::heads::HeadForm,
-            &mut Mesh3d,
+            &super::body::ActorFace,
+            (
+                &mut MeshMaterial3d<StandardMaterial>,
+                &mut super::body::heads::HeadForm,
+                &mut Mesh3d,
+            ),
         ),
-    )>,
+        Without<FireLit<StandardMaterial>>,
+    >,
     // The two UI layers the labels hang from. They are created on the frame
     // the first actor appears rather than at startup, because this module
     // owns no `Startup` system of its own; `Commands::spawn` reserves the

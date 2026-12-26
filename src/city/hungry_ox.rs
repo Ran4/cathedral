@@ -307,11 +307,50 @@ pub(crate) fn within(at: Vec3) -> bool {
     at.y < 4.8 && [ROOM, PASSAGE].iter().any(|part| part.contains(plan))
 }
 
+/// For measuring only: with `CATHEDRAL_SKY_WITHIN=1` those in the room keep all the light of the sky,
+/// as before, and it has no lamps for them.
+pub(crate) fn sky_goes_within() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("CATHEDRAL_SKY_WITHIN").is_some())
+}
+
+/// How much of the sky somebody has before them who stands here in the room or the passage, from none
+/// of it to half. It comes in at the doors and the windows alone. Over the lane there is a roof.
+pub(crate) fn sky_within(plan: Vec2) -> Option<f32> {
+    let at = own(plan);
+    if ![ROOM, PASSAGE].iter().any(|part| part.contains(at)) {
+        return None;
+    }
+    let share = |hole: &Hole| {
+        // How far the wall is, and where one is along it.
+        let (far, along) = match hole.edge {
+            0 => (at.y, at.x),
+            1 => (SIZE.x - at.x, at.y),
+            _ => (SIZE.y - at.y, SIZE.x - at.x),
+        };
+        let aside = |edge: f32| (edge - along).atan2(far);
+        let half = (hole.y[1] - hole.y[0]) * 0.5;
+        let wide = aside(hole.along[1]) - aside(hole.along[0]);
+        let open = if hole.edge == 2 { 0.5 } else { 1.0 };
+        wide * half / half.hypot(far) * open / std::f32::consts::PI
+    };
+    Some(HOLES.iter().map(share).sum())
+}
+
 // ------------------------------------------------------------------ what is drawn
 
 /// What is only drawn when somebody can see it.
 #[derive(Component)]
 struct Within;
+
+/// What the candles and the hearth give to those within. The surfaces of the room have their light
+/// already and take no more. Where each lamp is, as in the file, its lumens and how far it goes: the
+/// ring of candles over the long table, the one towards the kitchen, and the hearth.
+const LIGHT_WITHIN: [(Vec3, f32, f32); 3] = [
+    (vec3(18.19, 2.50, 22.10), 1_200_000.0, 7.0),
+    (vec3(15.12, 2.50, 21.51), 950_000.0, 7.0),
+    (vec3(18.60, 0.95, 24.90), 650_000.0, 5.0),
+];
 
 /// The surfaces that have the colour of the sky.
 #[derive(Resource)]
@@ -439,6 +478,23 @@ pub(super) fn furnish(
 
     let up = Vec3::Y * if trial.is_some() { RISE } else { 0.0 };
     fire::light(commands, meshes, palette, place, up);
+    let lamps = LIGHT_WITHIN.into_iter().filter(|_| !sky_goes_within());
+    for (at, intensity, range) in lamps {
+        commands.spawn((
+            Name::new("Light within the Hungry Ox"),
+            Within,
+            PointLight {
+                color: Color::linear_rgb(1.0, 0.66, 0.34),
+                intensity,
+                range,
+                radius: 0.2,
+                shadow_maps_enabled: false,
+                contact_shadows_enabled: false,
+                ..default()
+            },
+            Transform::from_translation(place.translation + at + up),
+        ));
+    }
     for lamp in told("light") {
         // For those who stand in the lane. What is within has its light already.
         commands.spawn((

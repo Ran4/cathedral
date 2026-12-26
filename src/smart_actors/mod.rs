@@ -1081,6 +1081,7 @@ impl Plugin for SmartActorsPlugin {
         body::awning::install(app);
         #[cfg(debug_assertions)]
         body::itch::capture::install(app);
+        body::firelight::install(app);
         body::lanterns::install(app);
         body::one_shadow::install(app);
         body::pillory::install(app);

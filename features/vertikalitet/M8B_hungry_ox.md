@@ -46,7 +46,8 @@ Förlagan är Gaunt, som redan har ett uthugget rum.
 
 ## Ljus och kostnad
 
-* **Ingen egen materialsort.** Allt inne ritas med stadens vanliga `StandardMaterial` utan ljusberäkning (`unlit`). Ljuset från elden, ljusen och dörrarna är uträknat i förväg och ligger i hörnens färg. Ingen lampa behövs inne.
+* **Ingen egen materialsort.** Allt inne ritas med stadens vanliga `StandardMaterial` utan ljusberäkning (`unlit`). Ljuset från elden, ljusen och dörrarna är uträknat i förväg och ligger i hörnens färg. Rummet självt behöver ingen lampa.
+* **Folket inne har rummets ljus och inte himlens** (till 48, `src/smart_actors/body/firelight.rs`). Kameran har ett enda skuggljus för hela staden, och på kvällen är det blått. Den som är inne bär därför en kopia av sina vanliga material, samma sort med andra tal: 3 till 65 % av himlens ljus, efter hur nära dörrarna hen står, och ett svagt varmt sken från alla håll. Tre lampor utan skuggor, över långbordet, mot köket och vid elden, ger resten. De tänds och släcks med rummet, och rummets ytor påverkas inte. Styrkan är anpassad till ljuskällorna i `bake.py`. Katedralen dämpar i stället allt som kameran ser, men här skulle gatan i dörrarna bli svart. Spak för mätning: `CATHEDRAL_SKY_WITHIN=1`.
 * Dagen och kvällen i dörrarna är ett tunt lager till, som läggs ovanpå (`AlphaMode::Add`) och får himlens färg. Katedralen gör likadant med ljuset från fönstren (`src/scene/nave/stains.rs`).
 * Taket över gränden, lyktorna ute och hällarna får vanliga, belysta material. Fem riktiga ljus utan skuggkartor: tre lyktor i gränden, grytan och lyktan över dörren mot The Cut. De behövs för att folkets ansikten ska bli varma.
 * Lågorna är genomskinliga band som slocknar mot kanten. Elden räknas om för varje bildruta som någon ser den, med en enda ritning.
