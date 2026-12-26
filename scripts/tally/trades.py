@@ -14,9 +14,9 @@ from square import OLD
 
 HEMP, STRAW, BIRCH = vec(0.62, 0.47, 0.30), vec(0.80, 0.62, 0.34), vec(0.34, 0.25, 0.17)
 # How much of the wall each of them takes.
-WIDE = dict(hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6)
+WIDE = dict(hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6, lenses=1.5, packs=1.7, baskets=1.5)
 # The least that they need under the joists.
-LEAST = 0.42
+LEAST, SMALL = 0.42, dict(lenses=0.30, baskets=0.30)
 
 
 def dull(albedo):
@@ -52,7 +52,7 @@ def hang(k, h, what, clear, r):
         # Under the loft, or under the eaves.
         top, d = (h.eave - 0.25, p.front * 0.55) if p.front > 0.3 else (h.eave - 0.27, 0.27)
     room = top - clear
-    if room < LEAST:
+    if room < SMALL.get(what, LEAST):
         return False
     wide = WIDE[what]
     if what not in ("planks", "shield"):
@@ -184,6 +184,50 @@ def food(k, f, room, r):
         k.lathe(k.dark, f.on(x, 0, 0), [(0.0, -long), (0.090, -long * 0.90), (0.055, -long * 0.40), (0.018, -0.06), (0.0, 0.0)], n=6)
 
 
+def lenses(k, f, room, r):
+    """Round glasses in rings of brass, from a burning glass down to those for the eyes, two and two."""
+    brass, glass = dull((0.170, 0.110, 0.034)), dull((0.150, 0.205, 0.200))
+    for x, wide in ((-0.58, 0.125), (-0.22, 0.100), (0.10, 0.135), (0.42, 0.062), (0.56, 0.062)):
+        wide = min(wide, (room - 0.06) / 2)
+        g = f.on(x, -0.05 - wide, 0, turn=r.uniform(-32, 32))
+        ring(k, g.on(0, wide, 0), wide, 0.014, brass, k.dark, 12)
+        k.dark.brush = glass
+        for way in (1, -1):
+            k.dark.face([g.at(wide * cos(t), wide * sin(t), 0.002 * way) for t in np.linspace(0, 2 * pi, 13)[:-1]], g.z * way, [(0, 0)] * 12, tones=[1.0 + 0.75 * max(0.0, cos(t - 2.2)) for t in np.linspace(0, 2 * pi, 13)[:-1]])
+        k.pole(g.at(0, wide + 0.05, 0), g.at(0, wide, 0), 0.006, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
+
+
+def packs(k, f, room, r):
+    """The frames that porters carry on their backs, with their straps, and a coil of rope."""
+    long = min(room - 0.04, 0.74)
+    for x, turn in ((-0.50, 14), (0.10, -10)):
+        g = f.on(x, -0.02, 0, turn=turn)
+        for way in (-1, 1):
+            k.pole(g.at(way * 0.17, 0, 0), g.at(way * 0.21, -long, 0), 0.020, OLD * 0.72, n=5)
+            k.pole(g.at(way * 0.21, -long, 0), g.at(way * 0.20, -long + 0.02, 0.24), 0.018, OLD * 0.72, n=5)
+        for v in (0.12, 0.42, 0.72):
+            k.pole(g.at(-0.19, -long * v, 0), g.at(0.19, -long * v, 0), 0.014, OLD * 0.62, n=4, ends=False)
+        k.dark.brush = dull((0.060, 0.036, 0.022))
+        for way in (-1, 1):
+            k.dark.quad(g.at(way * 0.10 - 0.025, -0.06, -0.03), g.at(way * 0.10 + 0.025, -0.06, -0.03), g.at(way * 0.13 + 0.025, -long * 0.9, -0.09), g.at(way * 0.13 - 0.025, -long * 0.9, -0.09), normal=-g.z)
+    g = f.on(0.62, -0.02, 0, turn=24)
+    wide = min(0.21, room / 2 - 0.06)
+    for shrink, side in ((0.0, 0.0), (0.040, 0.03)):
+        ring(k, g.on(0, -shrink, side), wide - shrink, 0.026, HEMP * r.uniform(0.7, 0.9), k.sack, 10)
+
+
+def baskets(k, f, room, r):
+    """What one who has run errands all her life still has by the door."""
+    wicker = OLD * vec(0.52, 0.42, 0.29)
+    for x, wide, deep in ((-0.50, 0.20, 0.24), (-0.02, 0.16, 0.20), (0.44, 0.19, 0.16)):
+        deep = min(deep, room - 0.13)
+        g = f.on(x, -0.12 - deep, 0, turn=r.uniform(-30, 30), roll=r.uniform(-6, 6))
+        k.tint(k.oak, wicker * r.uniform(0.8, 1.1), 0.05)
+        k.lathe(k.oak, g, [(0.0, 0.0), (wide * 0.74, 0.004), (wide, deep), (wide * 0.90, deep), (wide * 0.70, 0.06)], n=9)
+        for a, b in zip(np.linspace(0, pi, 6), np.linspace(0, pi, 6)[1:]):
+            k.pole(g.at(wide * 0.95 * cos(a), deep + 0.12 * sin(a), 0), g.at(wide * 0.95 * cos(b), deep + 0.12 * sin(b), 0), 0.011, wicker, n=4, ends=False)
+
+
 def banner(k, h, r):
     """The long cloth of an office, down the front from the sill of the highest storey."""
     p = max(h.parts, key=lambda p: p.wide)
@@ -202,4 +246,4 @@ def banner(k, h, r):
     return True
 
 
-MADE = dict(hoops=hoops, tools=tools, ropes=ropes, brooms=brooms, lamps=lamps, planks=planks, shield=shield, food=food)
+MADE = dict(hoops=hoops, tools=tools, ropes=ropes, brooms=brooms, lamps=lamps, planks=planks, shield=shield, food=food, lenses=lenses, packs=packs, baskets=baskets)

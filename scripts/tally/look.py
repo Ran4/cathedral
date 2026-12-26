@@ -4,7 +4,8 @@
         [--sun morning|noon|evening|grey] [--half] [--tex DIRECTORY] [--ground FILE.npz]
 
 `--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
-and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. The houses are boxes and the people are posts: only the place itself is as in
+and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. `--behind 1.35` puts the red so far
+into the houses, where the dark behind an open hatch hides it. The houses are boxes and the people are posts: only the place itself is as in
 the game. The light is about that of the game: a sky that no roof keeps out, but for the shade that
 pack.py put in the corners, no light from one thing to another, no face from behind, and the tone
 curve of the game.
@@ -28,7 +29,7 @@ from fronts import city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", half=False)
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -336,7 +337,7 @@ def burn(street):
     mesh("blaze", a["p"], a["n"], a["uv"], a["c"], a["i"], added("blaze"))
 
 
-BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
+BEHIND, FORWARD, LENGTHS, HOLES, COVERED = {}, {}, {}, {}, {}
 own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0), both=True)
 for street in [ROW] if STREET or ON_CUT or ON_NORTH else []:
@@ -348,7 +349,9 @@ for street in [ROW] if STREET or ON_CUT or ON_NORTH else []:
         _, stretch, cities, kind, parts, simple, covered, panes, tents, storeys = take("<u4", 10)
         middle, out = take("<f4", 2), take("<f4", 2)
         along = np.array((-out[1], out[0]))
-        take("<f4", covered, 4)
+        hides = take("<f4", covered, 4)
+        if cities & (1 if grid is None else 2):
+            COVERED.setdefault(house_id, []).extend(hides.tolist())
         lift = 0.0 if grid is None else float(LIFTS[house_id]) - BASE
         # The windows, which the game makes. A pane in the wall has a frame round it.
         for u, foot, wide, high, far, room in take("<f4", panes, 6):
@@ -566,12 +569,20 @@ def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
             continue
         for u, v, s, t in pierced(*whole[:4], holes):
             c, d, paint = a + way * u, a + way * v, whole[4]
+            if paint is RED:
+                inside = np.array((way[1], -way[0])) * float(OPT["behind"])
+                inside = inside if inside @ (INWARD[name] - a) > 0 else -inside
+                c, d = c + inside, d + inside
             p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
             mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
 
 
+INWARD = {}
+
+
 def house(b):
     q = np.array(b["polygon"]) - PLACE
+    INWARD[b["id"]] = q.mean(0)
     if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > 55 if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else 60 if ON_NORTH else -10)).max() > (190 if ON_CUT else 170)):
         return
     low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
@@ -607,12 +618,18 @@ def house(b):
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            if ROW.houses.get(b["id"]) == e:
+            fronted = ROW.houses.get(b["id"]) == e and b["id"] in BEHIND
+            if ROW.houses.get(b["id"]) == e and not fronted:
                 continue
             way = (z - a) / np.linalg.norm(z - a)
             out = np.array((way[1], -way[0]))
             out = out if out @ (a - ring.mean(0)) > 0 else -out
             for along, y, wide, high in city_windows(b, e):
+                if fronted:
+                    # Under a front the wall has the windows that nothing hides.
+                    u = (along - np.linalg.norm(z - a) / 2) * (1 if (way @ np.array((-out[1], out[0]))) > 0 else -1)
+                    if y > 3 or any(u + wide / 2 > lo and u - wide / 2 < hi and y + high / 2 > f and y - high / 2 < t for lo, hi, f, t in COVERED.get(b["id"], ())):
+                        continue
                 for more, depth, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.35)):
                     p = [(*(a + way * (along + x) + out * depth - PLACE), low + y + t) for x, t in ((-wide / 2 - more, -high / 2 - more), (wide / 2 + more, -high / 2 - more), (wide / 2 + more, high / 2 + more), (-wide / 2 - more, high / 2 + more))]
                     p = np.array([(x, t, v) for x, v, t in p], np.float32)

@@ -8,6 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import portway
 from kit import UP, Kit, Side, vec
 
 # The plain material (`tally::Stuff::dark`), and what the others look like on average: the tint of each
@@ -72,6 +73,9 @@ def front(h):
     for n, p in enumerate(h.parts):
         other = h.parts[1 - n] if len(h.parts) > 1 else None
         wood = p.oak * 0.8
+        if p.roof[0] == "bones":
+            portway.far_bones(k, h, p, wood)
+            continue
         for storey in sorted(p.outs):
             out, before = p.outs[storey], p.outs.get(storey - 1, 0.0)
             foot = p.feet[storey]
@@ -92,7 +96,7 @@ def front(h):
             for u in posts:
                 flat(k.oak, s, (u - 0.09, u + 0.09), (foot + 0.3, head - 0.1), out - 0.01, wood)
             for e, way in ((p.a, -1), (p.b, 1)):
-                inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
+                inner = 0.0 if other is None or other.roof[0] == "bones" or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
                     side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.75)
                     side(k.oak, s, e + 0.01 * way, (foot, head), (out - 0.18, out + 0.03), way, wood)
