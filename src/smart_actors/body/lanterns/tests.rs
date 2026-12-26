@@ -194,15 +194,25 @@ fn late_lamplight_both_moons_a_stale_last_step_and_dawn() {
 #[test]
 fn nobody_needs_a_lantern_within_the_hungry_ox() {
     for (z, lanterns) in [(-331.4, 0), (-322.4, 1)] {
-        let mut town = scene(&["p002t"]);
-        town.actors[0].position_m = Position::new(-231.0, 0.91, z).unwrap();
-        let mut app = puppets(&town);
-        let world = app.world_mut();
-        let mut camera = world.query_filtered::<&mut Transform, With<PlayerCamera>>();
-        camera.single_mut(world).unwrap().translation = vec3(-231.0, 1.6, z + 3.0);
-        walk(&mut app, 8);
-        assert_eq!(count::<Lantern>(&mut app), lanterns, "at {z}");
-        assert_eq!(count::<PointLight>(&mut app), lanterns);
+        let arms = [12.0, 21.5].map(|hour| {
+            let mut town = scene(&["p002t"]);
+            town.actors[0].position_m = Position::new(-231.0, 0.91, z).unwrap();
+            let mut app = puppets(&town);
+            app.insert_resource(clock(2, hour));
+            let world = app.world_mut();
+            let mut camera = world.query_filtered::<&mut Transform, With<PlayerCamera>>();
+            camera.single_mut(world).unwrap().translation = vec3(-231.0, 1.6, z + 3.0);
+            walk(&mut app, 8);
+            let wanted = if hour > 20.0 { lanterns } else { 0 };
+            assert_eq!(count::<Lantern>(&mut app), wanted, "at {z}, {hour}");
+            assert_eq!(count::<PointLight>(&mut app), wanted);
+            let who = actor(&mut app, "p002t");
+            let arm = app.world().get::<BodyRig>(who).unwrap().right_upper_arm;
+            app.world().get::<Transform>(arm).unwrap().rotation
+        });
+        // Where there is none, the arm swings as it does by day.
+        let apart = arms[0].angle_between(arms[1]);
+        assert_eq!(apart > 0.1, lanterns == 1, "{apart} at {z}");
     }
 }
 

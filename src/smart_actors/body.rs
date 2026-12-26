@@ -2703,7 +2703,7 @@ pub(crate) struct PoseTimer {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn animate_body_pose(
     time: Res<Time>,
-    clock: Option<Res<super::WorldClockState>>,
+    (clock, land): (Option<Res<super::WorldClockState>>, crate::ground::Land),
     engine: Option<NonSend<super::local_engine::LocalEngine>>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
     hush: Option<Res<crate::soundscape::OxHush>>,
@@ -2799,6 +2799,7 @@ pub(crate) fn animate_body_pose(
     for (entity, actor_id, transform, rig, mut state, at_stocks, seat, idler) in &mut roots {
         let seated = seat.filter(|s| s.active());
         let wall = idler.and_then(wall_rest::Idler::pose);
+        let dark = dark && lanterns::is_dark_at(&land, transform.translation);
         #[cfg(debug_assertions)]
         if show_hands && state.tier == PoseTier::A {
             idle_arms::observe(actor_id, transform, &state, now);

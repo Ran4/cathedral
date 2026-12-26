@@ -98,6 +98,11 @@ pub(super) fn can_carry(state: &BodyPoseState) -> bool {
         && state.talk_blend <= 0.001
 }
 
+/// In the room of the Ox there is light enough, and the tables are close.
+pub(super) fn is_dark_at(land: &Ground, at: Vec3) -> bool {
+    !hungry_ox::within(land.level(at))
+}
+
 pub(super) fn clear_hem(pose: &mut PoseDeltas) {
     // Keep the normal fore-and-aft swing. Open the arm a little further
     // when the torso tips inwards on a turn or a drunken step.
@@ -412,8 +417,7 @@ fn sync(
             && *visible != Visibility::Hidden
             && worker.is_none_or(|man| man.tread.is_none())
             && can_carry(state)
-            // In the room of the Ox there is light enough, and the tables are close.
-            && !hungry_ox::within(land.level(parts.get(owner).unwrap().translation))
+            && is_dark_at(&land, parts.get(owner).unwrap().translation)
         {
             let distance = eye
                 .translation()
