@@ -9215,7 +9215,7 @@ fn decide_with_clock(
             };
         }
         // Between the bells some are out.
-        if let Some(stop) = round.outing(nav, id, time) {
+        if let Some(stop) = round.outing(world, nav, id, time) {
             let place = round.own_place(world, nav, id, stop).unwrap_or(stop);
             return if position.distance(place) <= standing::AT_PLACE_M {
                 (Decision::Stay, None)

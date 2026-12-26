@@ -278,10 +278,10 @@ const LOADS: [Load; 7] = [
 ];
 
 /// By the clock: from when and until when they are out, and how long after the one before them in
-/// the list somebody leaves. They have all had time to eat, in the morning and at noon.
+/// the list somebody leaves. They have had time to eat in the morning, and most of them at noon.
 const OUT: [[f64; 3]; 2] = [[8.5, 12.0, 0.25], [13.0, 15.0, 0.1]];
-/// Whoever is out at noon looks for the same stalls as they did from their post.
-const SAME_STALLS: std::ops::Range<f64> = 8.5..12.25;
+/// So long after the bell of noon somebody who had stayed at their post would still be near it.
+const OFF_THE_POST: f64 = 12.25;
 /// Everybody who is at a stop stands within this of the middle of it.
 const AT_STOP_M: f64 = 6.0;
 
@@ -329,11 +329,13 @@ pub(super) fn is_stop(target: Vec3) -> bool {
     stops.any(|(stop, _)| stop.at == target)
 }
 
-/// Where a walk of `who` that ends at `end` takes them, and what for, if it is one of these.
-pub(crate) fn bound_for(who: &ActorId, end: Vec3) -> Option<String> {
-    let (_, _, way) = way_of(who.as_str())?;
-    let mut stops = way.climbing.iter().chain(way.level);
-    let (stop, _) = stops.find(|(stop, _)| stop.at.distance(end) <= AT_STOP_M)?;
+/// Where a walk of `who` that ends at `end` takes them, and what for, if they are out.
+pub(crate) fn bound_for(world: &World, who: &ActorId, end: Vec3) -> Option<String> {
+    let (nth, _, way) = way_of(who.as_str())?;
+    let stop = way.now(nth, world.nav.as_ref()?.is_terraced(), world.current_time?)?;
+    if stop.at.distance(end) > AT_STOP_M {
+        return None;
+    }
     let why = match way.errand {
         Errand::Message => "with a message",
         Errand::Load => "on work for the building of the Lanthorn",
@@ -341,6 +343,14 @@ pub(crate) fn bound_for(who: &ActorId, end: Vec3) -> Option<String> {
         Errand::Look => "to have a look at the building of the Lanthorn",
     };
     Some(format!("{}, {why}", stop.name))
+}
+
+/// Whether somebody who is called home at noon has yet to eat there. Whoever is home eats their fill,
+/// and whoever is on the way there or out again turns back only when they are hungry.
+fn wants_dinner(actor: &Character, home: Vec3) -> bool {
+    let is_home = actor.position_m().distance(home) <= HOME_ARRIVE_RADIUS_M;
+    let enough = if is_home { HUNGER_MAX } else { HUNGER_HUNGRY };
+    actor.needs().hunger < enough
 }
 
 /// Somebody who is out.
@@ -354,6 +364,7 @@ pub struct Out {
 impl Round {
     fn way_now(
         &self,
+        world: &World,
         nav: &NavData,
         id: &ActorId,
         time: WorldTime,
@@ -364,27 +375,47 @@ impl Round {
         if !leg.is_home && leg.label != post {
             return None;
         }
+        if leg.is_home && wants_dinner(world.characters.get(id)?, leg.at) {
+            return None;
+        }
         let stop = way.now(nth, nav.is_terraced(), time)?;
         Some((way, stop))
     }
 
     /// The stop that `id` is bound for or at between the bells.
-    pub(super) fn outing(&self, nav: &NavData, id: &ActorId, time: WorldTime) -> Option<Vec3> {
-        self.way_now(nav, id, time).map(|(_, stop)| stop.at)
+    pub(super) fn outing(
+        &self,
+        world: &World,
+        nav: &NavData,
+        id: &ActorId,
+        time: WorldTime,
+    ) -> Option<Vec3> {
+        self.way_now(world, nav, id, time).map(|(_, stop)| stop.at)
     }
 
-    /// Where `id` looks for a stall from. Whoever is out finds those by the post, and no others: what
-    /// is baked in the morning is for those who came by before.
+    /// Where `id` looks for a stall from. What is baked is for those who come by from their posts
+    /// and from home, so whoever is out finds the stalls near there, and no others.
     pub(super) fn food_from(&self, id: &ActorId, position: Vec3, time: WorldTime) -> Vec3 {
+        let market = self.market_of(id, time);
+        market.unwrap_or_else(|| self.looks_from(id, position))
+    }
+
+    /// Where `id` would be if they had not gone out.
+    fn market_of(&self, id: &ActorId, time: WorldTime) -> Option<Vec3> {
         let hour = time.fraction * 24.0;
-        let out = SAME_STALLS.contains(&hour) && time.weekday != Weekday::Bellday;
-        let post = way_of(id.as_str())
-            .filter(|_| out)
-            .and_then(|(_, post, _)| {
-                let mut legs = self.people.get(id)?.legs.iter();
-                legs.find(|leg| leg.label == post).map(|leg| leg.at)
-            });
-        post.unwrap_or_else(|| self.looks_from(id, position))
+        let (_, post, _) = way_of(id.as_str())?;
+        let person = self.people.get(id)?;
+        let leg = round_leg(person, time)?;
+        let [[from, ..], [again, until, _]] = OUT;
+        if time.weekday == Weekday::Bellday || !(from..until).contains(&hour) {
+            return None;
+        }
+        if hour < OFF_THE_POST {
+            let mut legs = person.legs.iter();
+            return legs.find(|leg| leg.label == post).map(|leg| leg.at);
+        }
+        // On the way home at noon they come past the stalls as ever.
+        (!leg.is_home || hour >= again).then_some(leg.at)
     }
 
     /// Everybody who is out now.
@@ -395,7 +426,7 @@ impl Round {
         let who = WAYS.iter().flat_map(|way| way.who);
         let out = |(who, _): &(&'static str, &'static str)| {
             let (id, _) = self.people.get_key_value(*who)?;
-            let (way, stop) = self.way_now(nav, id, time)?;
+            let (way, stop) = self.way_now(world, nav, id, time)?;
             let at = world.characters.get(id)?.position_m();
             let near = at.distance(stop.at) <= AT_STOP_M;
             let out = Out {
@@ -424,7 +455,7 @@ impl Round {
                 let Some((id, person)) = self.people.get_key_value(*who) else {
                     continue;
                 };
-                let bound = self.way_now(nav, id, time).map(|(_, stop)| stop.at);
+                let bound = self.way_now(world, nav, id, time).map(|(_, stop)| stop.at);
                 let (Some(actor), Some(at)) = (world.characters.get(id), bound) else {
                     continue;
                 };
@@ -470,8 +501,11 @@ pub fn everybody() -> impl Iterator<Item = (&'static str, &'static str)> {
     WAYS.iter().flat_map(|way| way.who).copied()
 }
 
-/// For the tests: every way in one of the cities.
+/// For the tests: every way in one of the cities, with those who go it.
 #[cfg(test)]
-pub(super) fn ways(terraced: bool) -> impl Iterator<Item = &'static [(Stop, f64)]> {
-    WAYS.iter().map(move |way| way.stops(terraced))
+pub(super) fn ways(
+    terraced: bool,
+) -> impl Iterator<Item = (Vec<&'static str>, &'static [(Stop, f64)])> {
+    let who = |way: &'static Way| way.who.iter().map(|(who, _)| *who).collect();
+    WAYS.iter().map(move |way| (who(way), way.stops(terraced)))
 }

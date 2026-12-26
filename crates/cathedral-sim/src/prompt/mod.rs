@@ -1780,7 +1780,7 @@ fn on_your_way(world: &World, actor: &Character, strings: &PromptStrings) -> Opt
     // Beside a cloth hall the nearest place can be the door of somebody they do not know.
     let name = crate::round::at_work::post_of(actor.id(), end)
         .map(str::to_owned)
-        .or_else(|| crate::round::outings::bound_for(actor.id(), end))
+        .or_else(|| crate::round::outings::bound_for(world, actor.id(), end))
         .or_else(|| nearest().map(|place| place.name.clone()))
         .or_else(|| world.area_map.location_description(end))?;
     Some(strings.walking_to.replacen("%s", &name, 1))
