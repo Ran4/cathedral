@@ -76,6 +76,23 @@ struct Hill {
     /// The rows of stone beside them, in the same way.
     shoulders: Vec<(Rect, &'static Shoulder)>,
     floors: [Floor; HOUSES.len() + OX_FLOORS.len()],
+    /// The stones of each open house, in the box around it.
+    laid: Vec<(Rect, Vec<Stone>)>,
+}
+
+/// A flat stone of the floor of an open house: its outline, which is convex, and its top.
+pub(crate) struct Stone {
+    pub ring: Vec<Vec2>,
+    pub top: f32,
+}
+
+/// What somebody stands on in a house.
+struct Under {
+    y: f32,
+    /// As `Floor::low`.
+    low: bool,
+    /// There are steps here.
+    steps: bool,
 }
 
 /// The floor of a house, whatever the ground does under it.
@@ -164,7 +181,28 @@ impl Ground {
             stairs: stairs.collect(),
             shoulders: shoulders.collect(),
             floors,
+            laid: Vec::new(),
         })))
+    }
+
+    /// The same with these stones in it, a house at a time. Where a house is open the land goes
+    /// on under its floor, which is as low as the street.
+    pub fn with_floors(mut self, houses: Vec<Vec<Stone>>) -> Self {
+        let hill = self.0.as_mut().and_then(Arc::get_mut);
+        let hill = hill.expect("a city that climbs, and nobody has its ground yet");
+        let around = |stones: Vec<Stone>| {
+            let mut corners = stones.iter().flat_map(|stone| &stone.ring);
+            let first = *corners.next().expect("a stone with corners");
+            let bounds = corners.fold((first, first), |(low, high), &at| {
+                (low.min(at), high.max(at))
+            });
+            (
+                Rect::from_corners(bounds.0, bounds.1).inflate(SEAM_M),
+                stones,
+            )
+        };
+        hill.laid = houses.into_iter().map(around).collect();
+        self
     }
 
     /// The height of the street at a point of the plan. In a room as low as the street
@@ -173,7 +211,7 @@ impl Ground {
     /// `CutMarginProfile`'s to add.
     pub fn y(&self, plan: Vec2) -> f32 {
         self.0.as_ref().map_or(0.0, |hill| match hill.floor(plan) {
-            Some(floor) if floor.low => floor.y(plan),
+            Some(floor) if floor.low => floor.y,
             _ => hill.walk(plan),
         })
     }
@@ -200,11 +238,9 @@ impl Ground {
         let plan = at.as_vec3().xz();
         let street = || f64::from(hill.walk(plan));
         let y = match hill.floor(plan) {
-            Some(floor) if floor.low => at.y + f64::from(floor.y(plan)),
+            Some(floor) if floor.low => at.y + f64::from(floor.y),
             // The lowest treads of a stair can lie under the street that they meet.
-            Some(floor) if off_plane(at) => {
-                (at.y + f64::from(floor.y(plan))).max(street() + WALK_Y)
-            }
+            Some(floor) if off_plane(at) => (at.y + f64::from(floor.y)).max(street() + WALK_Y),
             _ => at.y + street(),
         };
         SimVec3 { y, ..at }
@@ -229,11 +265,11 @@ impl Ground {
             ..at
         };
         let on = |y: f64| (at.y - y - WALK_Y).abs() < 0.35;
-        match hill.floor(plan).map(|floor| (floor, floor.y(plan))) {
+        match hill.floor(plan) {
             // Who climbs a stair is up to a step and a half off its slope, and is on the
             // plane all the same. So is who stands on the stones beside it.
-            Some((floor, y)) if floor.y[0] != floor.y[1] && on(y.into()) => at.with_y(WALK_Y),
-            Some((floor, y)) if floor.low || off_plane(over(y)) => over(y),
+            Some(floor) if floor.steps && on(floor.y.into()) => at.with_y(WALK_Y),
+            Some(floor) if floor.low || off_plane(over(floor.y)) => over(floor.y),
             _ => match hill.stone(plan) {
                 Some(stone) if on(stone) => at.with_y(WALK_Y),
                 _ => over(hill.walk(plan)),
@@ -346,9 +382,35 @@ impl Floor {
     }
 }
 
+/// The stones of a floor lie this near to each other.
+const SEAM_M: f32 = 0.08;
+
+impl Stone {
+    fn holds(&self, plan: Vec2) -> bool {
+        let sides = self.ring.iter().zip(self.ring.iter().cycle().skip(1));
+        // How far to the left of each side the point is. The outline can go round either way.
+        let mut left = sides.map(|(&a, &b)| (b - a).normalize_or_zero().perp_dot(plan - a));
+        left.clone().all(|off| off >= -SEAM_M) || left.all(|off| off <= SEAM_M)
+    }
+}
+
 impl Hill {
-    fn floor(&self, plan: Vec2) -> Option<&Floor> {
-        self.floors.iter().find(|floor| floor.holds(plan))
+    fn floor(&self, plan: Vec2) -> Option<Under> {
+        let open = self.laid.iter().filter(|(around, _)| around.contains(plan));
+        let mut stones = open.flat_map(|(_, stones)| stones);
+        if let Some(stone) = stones.find(|stone| stone.holds(plan)) {
+            return Some(Under {
+                y: stone.top,
+                low: true,
+                steps: false,
+            });
+        }
+        let floor = self.floors.iter().find(|floor| floor.holds(plan))?;
+        Some(Under {
+            y: floor.y(plan),
+            low: floor.low,
+            steps: floor.y[0] != floor.y[1],
+        })
     }
 
     /// The stair at a point. A landing reaches a little farther than its own edge, over
@@ -720,6 +782,34 @@ mod tests {
             let drawn = ground.raise(level);
             assert!((drawn.y - WALK_Y - f64::from(ground.y(p))).abs() < 1e-5);
             assert!((ground.lower(drawn).y - WALK_Y).abs() < 1e-5);
+        }
+    }
+
+    /// In the cloth halls and in the workshops of the glaziers people walk on the stones, and not
+    /// on the land, which has steps of its own there.
+    #[test]
+    fn whoever_goes_into_an_open_house_walks_on_its_stones() {
+        let view = crate::city::terrain_trial::View::terraces();
+        let houses = crate::city::laid_floors(&view);
+        assert_eq!(houses.len(), 9);
+        let land = Ground::on(view.feet());
+        let ground = Ground::on(view.feet()).with_floors(crate::city::laid_floors(&view));
+        let mut deepest = 0.0_f32;
+        for stone in houses.iter().flatten() {
+            let middle = stone.ring.iter().sum::<Vec2>() / stone.ring.len() as f32;
+            let off = ground.y(middle) - stone.top;
+            // Two can meet at a corner.
+            assert!(off.abs() < 0.06, "{off:.3} at {middle}");
+            deepest = deepest.max((land.y(middle) - stone.top).abs());
+            let level = at(middle.x.into(), WALK_Y, middle.y.into());
+            let drawn = ground.raise(level);
+            assert!((ground.lower(drawn).y - WALK_Y).abs() < 1e-5);
+        }
+        println!("LIV_STONES deepest={deepest:.3}");
+        assert!(deepest > 0.15, "{deepest:.3}");
+        // Nothing else has moved: a street, the room of the Ox and the Stone House.
+        for plan in [vec2(60.75, 233.6), vec2(-232.0, -330.0), vec2(44.5, -207.2)] {
+            assert_eq!(ground.y(plan), land.y(plan), "{plan}");
         }
     }
 

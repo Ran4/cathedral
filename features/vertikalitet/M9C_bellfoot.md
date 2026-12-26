@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop (43) och är sedd i spelet. Kvar: folk tar vägen först när gångvägarna bakas om, och fartmätning.
+Status: 2026-12-24 · Finns i develop (43) och är sedd i spelet. Kvar: folk tar vägen först efter den andra bakningen, med egna regler för dem som väntar ut regnet där.
 
 # M9C · Bellfoot-gången, vägen under trappan till torget
 

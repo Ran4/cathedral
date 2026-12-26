@@ -2,7 +2,7 @@
 
 use super::{Ground, Lift, footing};
 use crate::city::{
-    CityMaterials, MeshData, add_oriented_box, building_tint, building_verticals,
+    CityMaterials, MeshData, add_oriented_box, building_tint, building_verticals, green,
     plan::{self, CityPlan, Site},
     point_in_polygon, spawn_batch, tally,
 };
@@ -132,8 +132,9 @@ pub(super) fn square_arcades(
             woodwork.set_brush(tint);
             hoods.set_brush(tint);
             let door_here = door_edge == Some(edge_index);
-            // The toll tower stands before a part of its house.
-            let runs = tally::arcade(building, edge_index, length);
+            // The toll tower stands before a part of its house, and Maren's Green has a gate.
+            let runs = green::arcade(building, edge_index)
+                .unwrap_or_else(|| tally::arcade(building, edge_index, length));
             let count = ((length - 1.6) / 2.4).floor().max(1.0) as usize;
             for index in 0..count {
                 let along = length * (index as f32 + 1.0) / (count as f32 + 1.0);

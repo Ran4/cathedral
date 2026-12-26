@@ -32,12 +32,19 @@ struct WalkEstimate {
     minutes: f64,
 }
 
+const HERE: WalkEstimate = WalkEstimate {
+    distance_m: 0.0,
+    minutes: 0.0,
+};
+
 pub(super) fn known_places<'a>(world: &'a World, actor: &Character) -> Vec<PlaceRef<'a>> {
     let position = actor.position_m();
     let origin = world.nav.as_deref().and_then(|nav| {
         nav.nearest_node(position.x, position.z)
             .map(|node| (nav, node))
     });
+    // The street node of the place can be eighty metres from their work there.
+    let work = crate::round::at_work::post_of(actor.id(), position);
     // Resolve only held handles. Missing handles remain silently skipped and
     // knowledge never grows just because the cache contains another place.
     let mut places: Vec<_> = actor
@@ -48,7 +55,11 @@ pub(super) fn known_places<'a>(world: &'a World, actor: &Character) -> Vec<Place
         .map(|place| PlaceRef {
             place_id: &place.id,
             name: &place.name,
-            walk: origin.and_then(|(nav, node)| walking_estimate(nav, node, position, place)),
+            walk: if work == Some(place.name.as_str()) {
+                Some(HERE)
+            } else {
+                origin.and_then(|(nav, node)| walking_estimate(nav, node, position, place))
+            },
         })
         .collect();
     places.sort_by(|left, right| {
@@ -70,10 +81,7 @@ fn walking_estimate(
     let street_m = nav.cached_distance_m(start, goal)?;
     let inside = place.point == LANTHORN && nav.nave_door(position).is_some();
     if inside || position.distance(place.point) <= PLACE_ARRIVE_RADIUS_M {
-        return Some(WalkEstimate {
-            distance_m: 0.0,
-            minutes: 0.0,
-        });
+        return Some(HERE);
     }
     let from = Vec3::new(position.x, WALK_Y, position.z);
     let to = Vec3::new(place.point.x, WALK_Y, place.point.z);

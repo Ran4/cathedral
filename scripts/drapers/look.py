@@ -1,7 +1,7 @@
 """Draw the Draper's Reach in its street, in either city, about as the game lights it.
 
     DRAPERS_GROUND=FILE.npz blender --background --threads 2 --python scripts/drapers/look.py -- OUT.. --pack FILE.npz
-        --tex DIRECTORY[:DIRECTORY..] VIEW ... [--city terraces] [--sun noon] [--half] [--church DIRECTORY]
+        --tex DIRECTORY[:DIRECTORY..] VIEW ... [--city terraces] [--sun noon] [--half] [--church DIRECTORY] [--site tanners]
 
 The houses round it are those of scripts/gator/town.py, and the ground is that of the city. The light is a sky
 that no roof keeps out, but for the shade that pack.py put in the corners, the sun with its shadows, no light
@@ -26,7 +26,7 @@ sys.path.append(str(ROOT / "scripts/gator"))
 from town import Town  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", church="", pack="", far="75", hour="", folk="", half=False, empty=False, today=False, plain=False, samples="16")
+OPT = dict(city="level", sun="noon", tex="", church="", pack="", far="75", hour="", folk="", half=False, empty=False, today=False, plain=False, samples="16", site="")
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -80,6 +80,17 @@ VIEWS = {
     "far": spot(4.0, 262.0, -62, 5, 40),
     "ell": hall(3, 2.3, 0.75, (6.0, -1.0), -9, 58, 1.62),
 }
+
+EXTENT, FOLK_AT = (-38, 288, 62, 338), [(3, 29.5, 4.5), (3, 30.6, 3.4), (3, 31.5, 5.6), (3, 6.1, 0.25), (3, 4.7, -1.45), (3, 16.4, 0.2), (3, 12.2, -0.4), (3, 24.2, 0.4), (5, 6.0, -0.2), (5, 12.5, 0.1), (5, 20.4, -0.3), (5, 31, 3), (6, 9, -1.2), (6, 15, -1.6),
+                               (1, 6.0, -2.7), (1, 12.0, -3.4), (1, 17.5, -2.2), (2, 20, 6.0), (2, 10, 7.0), (4, 24, 5.0), (4, 9, 8.0), (4, 22, 11), (5, 10, 9)]
+FOLK_AT = [(*HALLS[n].plan(s, d), None) for n, s, d in FOLK_AT]
+if OPT["site"]:
+    # Another place that is made with the same tools says where it is, and from where one looks at it.
+    sys.path.insert(0, str(HERE.parent / OPT["site"]))
+    import scene as site  # noqa: E402
+
+    HALLS, VIEWS, O, EXTENT, FOLK_AT = site.HOUSES, site.VIEWS, np.array(site.MIDDLE), site.EXTENT, site.FOLK
+    BASE = float(ground(*O)) if CLIMBS else 0.0
 
 for old in list(bpy.data.objects):
     bpy.data.objects.remove(old)
@@ -224,21 +235,39 @@ if not OPT["today"]:
     made = np.load(OPT["pack"])
     for n, h in HALLS.items():
         lift = (h.lift - BASE) if CLIMBS else 0.0
-        by = np.array([h.place[0] - O[0], lift, h.place[1] - O[1]])
+        stands = h.place + (0 if CLIMBS else getattr(h, "level", 0))
+        by = np.array([stands[0] - O[0], lift, stands[1] - O[1]])
         for name in {key.split("/")[1] for key in made.files if key.startswith(f"{n}/") and key.count("/") == 2}:
             a = {key: made[f"{n}/{name}/{key}"] for key in ("p", "n", "uv", "c", "i", "h")}
             p = a["p"].astype(float) + by
             if CLIMBS:
                 p[:, 1] += a["h"]
-            o = mesh(f"{n} {name}", p, a["n"], a["uv"], a["c"], a["i"], own[name])
-            if name in NEAR:
+            o = mesh(f"{n} {name}", p, a["n"], a["uv"], a["c"], a["i"], own[name.lstrip("~")])
+            if OPT["site"]:
+                # One form near by, and another from afar.
+                BY_REACH.append((o, h.place, site.reach(name)))
+            elif name in NEAR:
                 BY_REACH.append((o, h.place, NEAR[name]))
             # The game throws shadows from the plain form alone.
-            o.visible_shadow = name in ("core", "plaster", "rubble", "tile")
+            o.visible_shadow = name.lstrip("~") in ("core", "plaster", "rubble", "tile")
+
+
+# The low walls of the city that climbs, where the site has some.
+for n, (a, b, wide, high) in enumerate(getattr(site, "PARAPETS", ()) if CLIMBS else ()):
+    way = (b - a) / np.linalg.norm(b - a)
+    side = np.array([way[1], -way[0]]) * wide / 2
+    k = max(2, round(float(np.linalg.norm(b - a))))
+    for t0, t1 in zip(np.linspace(0, 1, k)[:-1], np.linspace(0, 1, k)[1:]):
+        ring = [a + (b - a) * t + s * side for t, s in ((t0, 1), (t1, 1), (t1, -1), (t0, -1))]
+        top = max(float(street(*(q + side * s))) for q in ring for s in (-2, 2)) + high
+        p = np.array([(q[0] - O[0], y, q[1] - O[1]) for y in (top - high - 4, top) for q in ring], float)
+        f = np.array([(0, 4, 1), (1, 4, 5), (1, 5, 2), (2, 5, 6), (2, 6, 3), (3, 6, 7), (3, 7, 0), (0, 7, 4), (4, 7, 5), (5, 7, 6)])
+        p = p[f].reshape(-1, 3)
+        mesh(f"parapet {n}", p, None, np.stack([p[:, 2] / 2, p[:, 1] / 2], 1), np.full((len(p), 3), 0.6), np.arange(len(p)).reshape(-1, 3), own["stone"])
 
 
 # What the city itself hangs on the halls: the leaves of the doors, and the map of the roads.
-if not OPT["today"]:
+if not OPT["today"] and not OPT["site"]:
     leaf = material("leaf", (0.055, 0.040, 0.028), both=True)
     chart = material("chart", (0.9, 0.9, 0.9), T / "road_supply_routes.png", both=True)
 
@@ -256,7 +285,7 @@ if not OPT["today"]:
 
 # The other houses.
 names = dict(roofs="terracotta")
-halls = {h.id for h in HALLS.values()}
+halls = {h.id for h in HALLS.values()} if not OPT["site"] else set()
 DARKER = dict(fieldstone=1.0)
 eyes = np.array([VIEWS[name][0] for name in NAMES])
 for house in PLAN["buildings"]:
@@ -289,7 +318,7 @@ for house in PLAN["buildings"]:
         k = np.arange(len(ring)) * 4
         mesh("foot", np.array(p), None, np.array(uv) / 5.0, np.ones((len(p), 3)), np.concatenate([np.stack([k, k + 1, k + 2], 1), np.stack([k, k + 2, k + 3], 1)]), bank)
 
-xs, zs = np.arange(-38, 288, 0.5), np.arange(62, 338, 0.5)
+xs, zs = np.arange(*EXTENT[:2], 0.5), np.arange(*EXTENT[2:], 0.5)
 X, Z = np.meshgrid(xs, zs, indexing="ij")
 Y = street(X, Z)
 p = np.stack([X - O[0], Y, Z - O[1]], -1).reshape(-1, 3)
@@ -397,14 +426,12 @@ if not OPT["empty"]:
     for patch in nav["resident_places"]["patches"]:
         for q in patch["spots"]:
             x, z = q["xz"]
-            if np.min(np.hypot(*(eyes - (x, z)).T)) < 1.6 or np.hypot(x - 100, z - 205) > 110 or r.random() < 0.55:
+            if np.min(np.hypot(*(eyes - (x, z)).T)) < 1.6 or np.hypot(x - O[0], z - O[1]) > 110 or r.random() < 0.55:
                 continue
             person(x, z, q["facing_yaw"] + r.uniform(-0.8, 0.8), folk[int(r.integers(6))], folk[int(r.integers(6))])
-    for n, s, d in ((3, 29.5, 4.5), (3, 30.6, 3.4), (3, 31.5, 5.6), (3, 6.1, 0.25), (3, 4.7, -1.45), (3, 16.4, 0.2), (3, 12.2, -0.4), (3, 24.2, 0.4), (5, 6.0, -0.2), (5, 12.5, 0.1), (5, 20.4, -0.3), (5, 31, 3), (6, 9, -1.2), (6, 15, -1.6),
-                    (1, 6.0, -2.7), (1, 12.0, -3.4), (1, 17.5, -2.2), (2, 20, 6.0), (2, 10, 7.0), (4, 24, 5.0), (4, 9, 8.0), (4, 22, 11), (5, 10, 9)):
-        x, z = HALLS[n].plan(s, d)
+    for x, z, yaw in FOLK_AT:
         if np.min(np.hypot(*(eyes - (x, z)).T)) > 1.6:
-            person(x, z, r.uniform(0, 6.28), folk[int(r.integers(6))], folk[int(r.integers(6))])
+            person(x, z, r.uniform(0, 6.28) if yaw is None else yaw, folk[int(r.integers(6))], folk[int(r.integers(6))])
 
 
 def sunlight(hour):
@@ -444,7 +471,7 @@ for name in NAMES:
     (x, z), yaw, pitch, angle, high = VIEWS[name]
     y = float(street(x, z)) + high
     for o, place_, (low, far) in BY_REACH:
-        o.hide_render = OPT["plain"] != (o.name.endswith("veil")) if OPT["plain"] else not low <= np.hypot(*(place_ - (x, z))) < far
+        o.hide_render = (low == 0 if OPT["site"] else not o.name.endswith("veil")) if OPT["plain"] else not low <= np.hypot(*(place_ - (x, z))) < far
     a, b = radians(yaw), radians(pitch)
     gaze = (-sin(a) * cos(b), sin(b), -cos(a) * cos(b))
     cam = bpy.data.cameras.new(name)

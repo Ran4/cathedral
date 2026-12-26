@@ -193,7 +193,12 @@ impl CharacterDebug {
             control_is_llm: character.control().is_llm(),
             significance: character.significance(),
             bio: character.lore().map(bio_from_lore),
-            location: world.area_map.location_description(character.position_m()),
+            location: cathedral_sim::round::at_work::room_of(
+                character.id(),
+                character.position_m(),
+            )
+            .map(str::to_owned)
+            .or_else(|| world.area_map.location_description(character.position_m())),
             goal: character.goal().to_string(),
             thirst: character.needs().thirst,
             hunger: character.needs().hunger,

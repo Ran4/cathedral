@@ -1,12 +1,13 @@
 use super::{
-    works::{prism, told},
+    works::{BEATS, beat, prism, told},
     *,
 };
 use crate::{
     city::{
         CHAMBER, WallKind, add_building_roof, add_building_walls, building_verticals,
-        cut_margin_profile, door_edges, footings::Foot, gator, jetty_bands, plan,
-        plan_facade_openings, point_in_polygon, segment_distance_squared, shop_signs, wall_kind,
+        cut_margin_profile, door_edges, footings::Foot, gator, hungry_ox::fire::Hearth,
+        jetty_bands, plan, plan_facade_openings, point_in_polygon, segment_distance_squared,
+        shop_signs, wall_kind,
     },
     controller::{CollisionWorld, WALK_BAND_HI},
 };
@@ -1318,6 +1319,12 @@ fn solids(street: &Street, word: &str, trial: Option<&View>) -> Vec<Solid> {
     solids.collect()
 }
 
+/// Whatever people have put out on a street, also what the net does not know of yet.
+fn put_out(street: &Street, trial: Option<&View>) -> Vec<Solid> {
+    let [known, later] = ["thing", "later"].map(|word| solids(street, word, trial));
+    [known, later].concat()
+}
+
 /// How far a place is from an outline, and 0 in it.
 fn from_ring(at: Vec2, ring: &[[f32; 2]]) -> f32 {
     if point_in_polygon(at, ring) {
@@ -1351,7 +1358,7 @@ fn what_stands_on_the_street_stops_a_body() {
         let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
         for (name, view) in cities() {
             let view = view.as_ref();
-            let things = solids(street, "thing", view);
+            let things = put_out(street, view);
             for front in fronts.iter().filter(|front| front.kind == Kind::Stand) {
                 if front.cities & city(front.house, view) == 0 {
                     continue;
@@ -1392,8 +1399,10 @@ fn the_lane_has_its_things_where_there_is_a_lane() {
     let street = STREETS
         .iter()
         .find(|street| street.file == "cut_to_shambles");
-    let count = cities().map(|(_, view)| solids(street.unwrap(), "thing", view.as_ref()).len());
-    assert_eq!(count, [0, 8]);
+    let count = |word| cities().map(|(_, view)| solids(street.unwrap(), word, view.as_ref()).len());
+    assert_eq!(count("later"), [0, 8]);
+    // The net does not know of them, so `build_city` must not.
+    assert_eq!(count("thing"), [0, 0]);
 }
 
 /// How broad the wall is that a front hangs on.
@@ -1413,7 +1422,7 @@ fn what_stands_on_the_street_is_in_nobodys_way() {
         let nav = NavData::from_parts(json, bits).unwrap();
         let things = STREETS
             .iter()
-            .flat_map(|street| solids(street, "thing", view.as_ref()));
+            .flat_map(|street| put_out(street, view.as_ref()));
         let rings: Vec<_> = things.map(|(_, ring, _)| ring).collect();
         assert!(rings.len() > 25, "{name}: {}", rings.len());
         let xz = |p: [f64; 2]| vec2(p[0] as f32, p[1] as f32);
@@ -1488,6 +1497,7 @@ fn one_can_walk_into_a_workshop() {
                 });
                 let mut all = solids(street.unwrap(), "shell", view);
                 all.extend(solids(street.unwrap(), "thing", view));
+                all.extend(solids(street.unwrap(), "later", view));
                 let own = all.iter().filter(|(house, ..)| *house == front.house);
                 let own: Vec<_> = own.collect();
                 // Does a body that stands on this height meet anything here?
@@ -1602,4 +1612,72 @@ fn a_lantern_lights_the_lane_that_it_hangs_in() {
         }
     }
     assert_eq!(lamps, 2);
+}
+
+/// The flames go round and round in a row of meshes. Where it begins anew they move no farther than
+/// anywhere else in it, and they stay where the renderer thinks that they are.
+#[test]
+fn a_flame_goes_round_without_a_jump() {
+    let fires = STREETS.iter().flat_map(|street| told(street, "fire"));
+    let sizes: BTreeSet<_> = fires
+        .map(|line| [line.numbers[3], line.numbers[4]].map(|m| (m * 1000.0).round() as u32))
+        .collect();
+    assert_eq!(sizes.len(), 2, "great fires and small ones");
+    for size in sizes {
+        let [wide, high] = size.map(|mm| mm as f32 / 1000.0);
+        let hearth = Hearth {
+            at: Vec3::ZERO,
+            wide,
+            high,
+        };
+        let row: Vec<_> = (0..BEATS).map(|k| beat(&hearth, k).positions).collect();
+        let step = |k: usize| {
+            let pairs = row[k].iter().zip(&row[(k + 1) % BEATS]);
+            let far = pairs.map(|(a, b)| Vec3::from(*a).distance(Vec3::from(*b)));
+            far.fold(0.0, f32::max)
+        };
+        let most = (0..BEATS - 1).map(step).fold(0.0, f32::max);
+        let last = step(BEATS - 1);
+        println!("FRONTS a fire of {wide} by {high}: {most} from beat to beat, {last} at the end");
+        assert!(last <= most && most < 0.1, "{last} {most}");
+        for at in row.iter().flatten() {
+            let at = Vec3::from(*at);
+            assert!((-0.01..high * 1.1).contains(&at.y), "{at}");
+            assert!(at.xz().abs().max_element() < wide + 0.4, "{at}");
+        }
+    }
+}
+
+/// The anvil stands in one workshop in either city, with room for the two smiths and for whoever comes
+/// in by the arch ("Vem som går in i rummen" in `features/gangvagarna_bakas_om.md`).
+#[test]
+fn there_is_room_at_the_anvil() {
+    let places = [
+        ("Sven", vec2(-95.875, 146.875)),
+        ("in the arch", vec2(-95.2, 147.33)),
+        ("Petronel Rud", vec2(-96.375, 144.125)),
+    ];
+    for (name, view) in cities() {
+        let view = view.as_ref();
+        let row = STREETS.iter().find(|street| street.file == "cinder_row");
+        let anvils = solids(row.unwrap(), "later", view);
+        assert_eq!(anvils.len(), 1, "{name}");
+        let (house, ring, [low, high]) = &anvils[0];
+        assert_eq!(*house, "omb_f0145", "{name}");
+        assert!((0.7..0.95).contains(&(high - low)), "{name}: {low} {high}");
+        for (who, at) in places {
+            let room = from_ring(at, ring);
+            assert!(room > 0.5, "{name}: {who} has {room} m");
+        }
+        // Within a step of the smith who has it.
+        assert!(from_ring(places[0].1, ring) < 1.0, "{name}");
+        // Control: it stands in its room.
+        let front = of(house).iter().find(|front| {
+            front.cities & city(house, view) != 0 && front.workshops().next().is_some()
+        });
+        for at in ring {
+            let [along, out] = front.unwrap().along_and_out(Vec2::from(*at));
+            assert!((-2.2..-0.5).contains(&out), "{name}: {along} {out}");
+        }
+    }
 }

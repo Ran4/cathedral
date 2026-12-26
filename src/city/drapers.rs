@@ -7,16 +7,15 @@
 //! A plain form of all six is always drawn, and it alone throws shadows. The broken edges, the
 //! cloth and the wares are drawn near only.
 //!
-//! The streets were baked when the houses were whole, and they stay as they were: only the
-//! player comes in past the old walls (`carved.rs`). What stands before them stands clear of
-//! every way and of everybody's place (`tests.rs`).
+//! What stands in the halls and before them stands clear of every way and of everybody's place
+//! (`tests.rs`).
 
-mod pack;
+pub(super) mod pack;
 #[cfg(test)]
 pub(super) mod tests;
 
 use super::{CollisionWorld, MeshData, pack::numbers, smoke, terrain_trial::View, wickmarket};
-use crate::materials::load_repeating_texture;
+use crate::{ground::Stone, materials::load_repeating_texture};
 use bevy::{
     camera::visibility::VisibilityRange,
     light::NotShadowCaster,
@@ -205,6 +204,24 @@ pub(super) fn stand(world: &mut CollisionWorld, house: &str, trial: Option<&View
     }
 }
 
+/// The stones under the floor of each hall in the city that climbs.
+pub(super) fn floors() -> Vec<Vec<Stone>> {
+    let halls = pack::halls(false).into_iter().zip(&HALLS);
+    let stones = halls.map(|(hall, place)| {
+        let under = hall.solids.iter().filter(|solid| solid.high <= 0.0);
+        let stones = under.map(|solid| Stone {
+            ring: solid
+                .ring
+                .iter()
+                .map(|&at| hall.place + Vec2::from(at))
+                .collect(),
+            top: place.floor + solid.rise + solid.high,
+        });
+        stones.collect()
+    });
+    stones.collect()
+}
+
 /// The hearths of the counting rooms, for the smoke. The house that they are counted with is
 /// lifted afterwards.
 pub(super) fn chimneys(house: &str) -> Vec<smoke::ChimneyAnchor> {
@@ -225,16 +242,16 @@ pub(super) fn chimneys(house: &str) -> Vec<smoke::ChimneyAnchor> {
 }
 
 /// The surfaces of the halls. `look.py` has the same.
-struct Stuff {
-    oak: Handle<StandardMaterial>,
+pub(super) struct Stuff {
+    pub(super) oak: Handle<StandardMaterial>,
     flags: Handle<StandardMaterial>,
-    cloth: Handle<StandardMaterial>,
+    pub(super) cloth: Handle<StandardMaterial>,
     /// The ends of the bolts, willow, rope and iron, in one picture.
-    small: Handle<StandardMaterial>,
+    pub(super) small: Handle<StandardMaterial>,
 }
 
 impl Stuff {
-    fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
+    pub(super) fn new(assets: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
         let rough = |face, relief: Option<&'static str>, roughness, reflectance| StandardMaterial {
             base_color_texture: Some(load_repeating_texture(assets, face)),
             normal_map_texture: relief
@@ -276,12 +293,10 @@ impl Stuff {
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    asset_server: &AssetServer,
-    materials: &mut Assets<StandardMaterial>,
+    stuff: &Stuff,
     chandlery: &wickmarket::Stuff,
     trial: Option<&View>,
 ) {
-    let stuff = Stuff::new(asset_server, materials);
     // The plain form of the whole street, by material.
     let mut plain: BTreeMap<&str, (MeshData, Vec<[f32; 4]>)> = BTreeMap::new();
     for hall in pack::halls(true) {
