@@ -73,8 +73,7 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 
 * **En rad i `STREETS`** i `src/city/fronts.rs` och en i `RULES` i dess prov. Allt annat är samma kod som de andra gatorna.
 * **Lyfthuset** är ett eget stycke som bara finns i den klättrande staden. Tre kroppar i `assets/places/river_west_lane.tsv` stoppar den som kommer åt
-  stolparna. Regnet går igenom taket tills vidare, för väderproven kräver samma tak i båda städerna. Rättningen ligger på `vertical/t10-lyfthusets-regn` och
-  väntar på bild. Provet `the_hoist_stands_on_the_wall_of_the_terrace` vaktar att det står på muren och att fatet hänger högt.
+  stolparna, och under taket är det torrt. Provet `the_hoist_stands_on_the_wall_of_the_terrace` vaktar att det står på muren och att fatet hänger högt.
 * **Galleriets två fönster** sitter i husets egen vägg, bakom lakanen. Rummen bakom dem går in genom hålet som våningen fyller, så provet
   `the_glass_is_in_the_frames` har en egen regel för dem. För alla andra fönster är kravet detsamma som förut.
 

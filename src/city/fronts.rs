@@ -706,10 +706,7 @@ impl Roofs {
         let city = if terraced { TERRACES } else { LEVEL };
         let lifts = terraced.then(|| column(TERRACED, "floor", FLOORS));
         let mut squares = HashMap::<_, Vec<_>>::new();
-        // The house of the hoist is only in the city that climbs. The rain does not end on it, for the
-        // weather wants the same roofs in both cities.
         let fronts = KNOWN.houses.values().flatten();
-        let fronts = fronts.filter(|front| front.kind != Kind::Stand);
         for front in fronts.filter(|front| front.cities & city != 0) {
             let floor = lifts
                 .as_ref()
