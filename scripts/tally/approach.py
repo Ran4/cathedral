@@ -307,7 +307,8 @@ def dipper(k, h, city, r):
         for p, q in zip(arms, arms[1:]):
             if r.random() < 0.94:
                 candles(k, s.at(p + 0.06, 3.125, d), s.at(q - 0.06, 3.125, d), 0.085, 0.36, r)
-    lamp(k, s.at(0.45, 3.28, 0.60), 0.9)
+    # Before the rows and the racks, so that it falls on them and not on the wall.
+    lamp(k, s.at(0.45, line(1.12) - 0.06, 1.12), 0.9)
 
 
 def wing(k, h, city, r, u, near):
@@ -427,9 +428,11 @@ def miller(k, h, city, r):
 
 def packs(k, h, city, r):
     """Where the pack trains are counted: a floor of planks with the fleeces that they brought, a post with rings, and hay."""
-    if not city:
-        return
     s = h.side
+    # Fleeces are counted in the morning and at dusk. The arm goes out under the storey that leans over the wall.
+    k.beam(s.at(-1.9, 3.42, 0), s.at(-1.9, 3.42, 1.95), 0.10, 0.12, OLD * 0.5, chip=0.012)
+    k.beam(s.at(-1.9, 2.75, 0.02), s.at(-1.9, 3.38, 0.75), 0.08, 0.10, OLD * 0.5, up=s.along, chip=0, ends=False)
+    lamp(k, s.at(-1.9, 3.37, 1.86), 1.0)
     u, d = -0.4, 3.7
     g = h.land(u, d, city)
     f = s.frame(u, g, d)
