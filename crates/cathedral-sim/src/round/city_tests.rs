@@ -1052,10 +1052,14 @@ fn whoever_turns_from_the_work_lets_it_be() {
             (state.position_m, state.facing_yaw) = (place.at, place.yaw());
         }
         let busy = |world: &World| -> BTreeSet<&str> {
-            let these = round.busy(world).into_iter();
+            let these = round.busy(world, None).into_iter();
             these.map(|(_, place)| place.who).collect()
         };
         assert_eq!(busy(&world), all, "{city}");
+        // The player may stand on the other side of the table.
+        let vell = ActorId::from_raw("p004j");
+        let talks = round.busy(&world, Some(&vell));
+        assert!(talks.len() == all.len() - 1 && talks.iter().all(|(id, _)| *id != vell));
 
         let turn = |world: &mut World, by: f64| {
             let vell = world.characters.get_mut("p004j").unwrap();

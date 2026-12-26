@@ -119,6 +119,7 @@ const ALL_DAY: &[Office] = &[
     Office::Waning,
 ];
 const MORNING: &[Office] = &[Office::Kindling, Office::Dayspring];
+const UNTIL_WANING: &[Office] = &[Office::Kindling, Office::Dayspring, Office::HighWick];
 const DAWN: &[Office] = &[Office::Kindling];
 const FROM_DAYSPRING: &[Office] = &[Office::Dayspring, Office::HighWick, Office::Waning];
 const FROM_NOON: &[Office] = &[Office::HighWick, Office::Waning];
@@ -145,7 +146,7 @@ const fn place(
 
 /// Measured on the models of the rooms (`features/folket_arbetar.md`). In the city that climbs the
 /// table in the street is three centimetres higher over the feet, and in the other as much lower.
-pub static PLACES: [Place; 32] = [
+pub static PLACES: [Place; 33] = [
     // The Sparrs. Jonet lights the second hearth and is at the table in the street from then on.
     // Rohese paints at the easel in the morning and fires what she has painted in the afternoon.
     place("p004j", SPARR, WORK, [-94.375, 158.375], 102.0).does(Craft::Fire, [0.49, 0.91, 0.84]),
@@ -197,7 +198,10 @@ pub static PLACES: [Place; 32] = [
     // The grave they dig is two metres long, with its middle at (-150.25, -287.5). One is beside
     // it and one at its foot, and neither has to walk over it. By the lore the dead are in the
     // ground by the afternoon, and then the name is chalked over the charnel door.
-    place("a8ewf", GRAVES, ALL_DAY, [-150.125, -286.625], 8.0).does(Craft::Dig, [0.53, 0.88, 0.0]),
+    place("a8ewf", GRAVES, UNTIL_WANING, [-150.125, -286.625], 8.0)
+        .does(Craft::Dig, [0.53, 0.88, 0.0]),
+    place("a8ewf", GRAVES, AFTERNOON, [-150.125, -286.625], 8.0)
+        .does(Craft::Lean, [0.53, 0.35, 0.0]),
     place("ax5nf", GRAVES, MORNING, [-151.875, -287.375], -86.0)
         .does(Craft::Lean, [0.63, 0.35, 0.0]),
     place("ax5nf", GRAVES, NOON, [-148.875, -277.875], -105.0),
@@ -209,8 +213,9 @@ pub static PLACES: [Place; 32] = [
 /// stood in the mouth of one would shut its smith in.
 const KEEP_OFF_M: f64 = 1.5;
 
-/// From here on people look for a roof, and those who find none let the work be.
-const RAIN_STOPS_WORK: f64 = 0.08;
+/// So much rain sends people under a roof, and those who find none let the work be. In a drizzle
+/// they go on.
+const RAIN_STOPS_WORK: f64 = 0.22;
 
 /// So near their place somebody is at work, or has just come or left.
 const ABOUT_WORK_M: f64 = 20.0;
@@ -369,14 +374,16 @@ impl Round {
     }
 
     /// Those of them whose hands are at it now: there is something to do, they have turned to it, and
-    /// it does not rain on them. Whoever talks with the player has turned away from it.
-    pub fn busy(&self, world: &World) -> Vec<(ActorId, &'static Place)> {
+    /// it does not rain on them. `talks` is whoever talks with the player, and may look straight over
+    /// the table while they do.
+    pub fn busy(&self, world: &World, talks: Option<&ActorId>) -> Vec<(ActorId, &'static Place)> {
         let rain = world.current_weather;
         let rain = rain.is_some_and(|weather| weather.precipitation >= RAIN_STOPS_WORK);
         let mut all = self.at_work(world);
         all.retain(|(id, place)| {
             let who = &world.characters[id];
             place.craft != Craft::Idle
+                && talks != Some(id)
                 && (place.is_dry() || !rain)
                 && who.speed() == 0.0
                 && (who.facing_yaw() - place.yaw()).cos() > 0.999
