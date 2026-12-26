@@ -565,3 +565,22 @@ Skrivet 2026-12-26. Byggs samtidigt som gränden på muren (`vertikalitet/M5B_so
 **Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 4 cm mer än regeln kräver, vid flaket).
 
 **Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/reed_route.tsv`, och gatan har `baked=False` i `scripts/tally/streets.py`.
+
+## Till den andra bakningen: gården bakom tullmagasinet och River Cartway (wickmarket)
+
+Skrivet 2026-12-26 (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
+
+| Hinder, vid väggen | Var (X; Z) | Höjd |
+|---|---|---|
+| Två tunnor under ett segel, `omb_f0361` | −283,42 till −281,62; 69,63 till 70,60 | 1,1 m |
+| Bänk, `omb_f0085` | −311,18 till −309,88; −86,53 till −86,17 | 0,5 m |
+| Pall med korg, `omb_i0177` | −292,33 till −291,82; −100,92 till −100,50 | 0,6 m |
+| Tre bärkorgar, `omb_i0177` | −293,76 till −292,85; −100,90 till −100,36 | 0,7 m |
+| Huggkubbe och korg, `omb_f0090` | −277,07 till −276,00; −85,14 till −84,52 | 0,9 m |
+| Repslagarens hjul, `omb_f0087` | −274,16 till −272,91; −95,97 till −95,33 | 1,5 m |
+
+**Inget av det står i en väg eller på en invånarplats** (räknat på näten i bygge 49, båda städerna: minst 12 cm mer än regeln kräver på gården och 62 cm på
+River Cartway).
+
+**Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/bonded_yard.tsv` och `river_cartway.tsv`, och gatorna har `baked=False` i
+`scripts/tally/streets.py`.

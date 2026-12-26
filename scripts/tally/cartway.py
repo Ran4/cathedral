@@ -1,8 +1,8 @@
 """River Cartway, which every load from the river comes up by, and the yard behind the bonded warehouse.
 
-What they who live there have at their houses: the lodgers air their beds, the rope-walker his rope, and the meat
-seller has a side of beef in the beam. The warden of the watch has a rope to hold on to from his door, for his
-knee, though he calls it something else. Behind the warehouse two casks of the merchant stand by themselves under a
+What they who live there have at their houses: the lodgers air their beds, the rope-walker hangs new rope out to
+dry, and the meat seller has a side of beef in the beam. The warden of the watch has a lame knee, and a rope along
+the wall to hold on to. Behind the warehouse two casks of the merchant stand by themselves under a
 sail, two in ten, and the boots and the oar of the laundress's husband are where he left them two winters ago.
 """
 from math import cos, pi, radians, sin
@@ -367,8 +367,7 @@ def block(k, f, r):
 
 
 def rope_wheel(k, f, r):
-    """The wheel that twists the yarn: he turns it, and she who walks backwards with the hemp is somewhere up the
-    road."""
+    """The wheel that twists the yarn. One turns it, and another walks backwards up the road with the hemp."""
     tone = OLD * 0.46
     for z in (-0.15, 0.15):
         k.beam(f.at(-0.42, 0.0, z), f.at(0.0, 0.98, z), 0.07, 0.07, tone, up=f.z, chip=0, ends=False)
