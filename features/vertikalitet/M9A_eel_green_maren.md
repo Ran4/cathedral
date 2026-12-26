@@ -37,6 +37,7 @@ Grundplanen är 45 × 62 m, för stor för en låg sockenkyrka. Därför står e
 * **Kyrkogården** kan spelaren gå in på genom stigluckan. **Känd begränsning:** ingen annan kan gå dit förrän gångvägarna räknas om, så en vakt som följer efter blir stående vid muren.
 * **Solider:** kyrkan räknas som urholkad i `src/city/carved.rs`. Grindens och förstukvistens stolpar står utanför planen och ställs dit efter att gångnätet är räknat, som i `ilvane::stand`.
 * **Den öppna graven** (i 49): söder om koret finns en grav som är 85 cm djup, med jordhög och två högar torv (`src/city/maren/grave.rs`).  I den platta staden är markens yta delad runt hålet. I den klättrande ligger jorden en meter ner, så djupare får den inte bli. Spelaren stoppas vid kanten.
+* **Liggande gravhällar** ritas med stigen (till 50), som får tillbaka ljuset i skuggan och i mörkret. I murens nät var de 6 av 255 klockan 20, mot gräsets 20.
 * **Två gallerier** som låg osynliga inne i det gamla huset byggs inte längre.
 * **Regnet** faller på kyrkogården och inte på dem som står vid norra porten eller i stigluckan (`src/weather/cover.rs`, leverans 625 och 635). Ändras kyrkans rutor, porten eller grinden måste samma tal ändras där.
 * **Kod:** `src/city/maren.rs` och `src/city/maren/`. Stenen är Ilvanes och teglet stadens, så inga nya texturer behövs.
