@@ -78,7 +78,7 @@ pub(in crate::city) fn add_solids(
     true
 }
 
-/// What people have put out on the street and in the lane. The walking net is baked from the solids of
+/// What the workshops have put out on the street. The walking net is baked from the solids of
 /// `build_city`. All this came later, and leaves the net as it is.
 pub(in crate::city) fn stand(
     mut collision_world: ResMut<CollisionWorld>,

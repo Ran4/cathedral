@@ -363,5 +363,12 @@ och den platta stadens nät ändras inte. Allt står i `assets/places/cut_to_sha
 **Inget av det står i en väg, på en ståplats eller för en dörr** (räknat på den klättrande stadens nät: minst 8 cm mer än regeln kräver till närmaste
 gånglinje, som går längs husen vid bänken). Den som lämnar vägen kan gå rakt igenom dem tills nätet vet om dem.
 
-**Vid bakningen:** `bake_terrace_navigation.py` läser den platta stadens hinder. De fyra raderna ovan måste läggas till där, som det Wickmarket flyttar
-(`MOVED`), annars förblir golvet under dem gångbart.
+**Vid bakningen:** `bake_terrace_navigation.py` läser den platta stadens hinder, och där finns de inte. `MOVED` räcker inte, för den flyttar bara det
+som redan står där. Lägg till dem i `footprints()`, före `return made`, annars förblir golvet under dem gångbart:
+
+```python
+for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines():
+    word, _, _, _, _, *ring = line.split("\t")
+    if word == "thing":
+        made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
+```
