@@ -115,7 +115,6 @@ pub(super) struct Land {
 /// The triangles of the street by the metre that they reach into. Everybody who walks asks
 /// for the height under their feet twenty times a second, and the squares of the surface
 /// itself have eighteen triangles each to look through, and up to 256.
-#[derive(Default)]
 struct Metres {
     /// Where the triangles of each metre begin in `ids`, and where the last ones end.
     first: Vec<u32>,
@@ -285,9 +284,13 @@ impl Land {
     /// height of the ground. A piece can be empty or without area.
     fn cut(&self, paving: [Point; 3]) -> impl Iterator<Item = Vec<DVec3>> + '_ {
         let side = turn(paving).signum();
+        // All in the squares that the stone reaches into, and not only what it touches: the
+        // rounding can leave a piece just beyond the tip of a sliver.
+        let square = |v: f64| (v / CELL_M).floor() * CELL_M;
         let along = |k: usize| paving.into_iter().map(move |p| p[k]);
-        let lo = [0, 1].map(|k| along(k).fold(f64::INFINITY, f64::min));
-        let hi = [0, 1].map(|k| along(k).fold(f64::NEG_INFINITY, f64::max));
+        let lo = [0, 1].map(|k| square(along(k).fold(f64::INFINITY, f64::min)));
+        let hi = [0, 1].map(|k| square(along(k).fold(f64::NEG_INFINITY, f64::max)) + CELL_M);
+        let hi = hi.map(f64::next_down);
         let mut ids = Vec::new();
         self.surface.visit_bounds(ROAD, lo, hi, |id| ids.push(id));
         ids.sort_unstable();

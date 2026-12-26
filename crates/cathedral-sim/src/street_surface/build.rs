@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) type Edges<'a> = BTreeMap<u32, Boundary<'a>>;
 
 /// Far more than the rounding of a distance in a city. What misses by more than this needs no
-/// closer look, and nothing comes out otherwise than if it had one.
+/// closer look: no height and no spacing comes out otherwise than if it had one. Two borders that
+/// go on in one line are only no longer taken for a crossing by their rounding.
 pub(super) const SPARE: f64 = 1e-6;
 
 #[derive(Clone, Copy)]
