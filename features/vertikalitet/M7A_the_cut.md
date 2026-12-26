@@ -164,7 +164,7 @@ hänger 3,5 m över gatan, inte över gränden.
    Tunnorna, bänken och veden stoppar en kropp men står inte i någons väg. Nätet känner dem först efter den andra bakningen
    (`../gangvagarna_bakas_om.md`).
 
-**Räknat:** 31 052 trianglar i den platta staden och 33 791 i den klättrande, 1 923 på håll. De östra gatorna har 51 000 till 59 000 och
+**Räknat:** 31 028 trianglar i den platta staden och 33 767 i den klättrande, 1 923 på håll. De östra gatorna har 51 000 till 59 000 och
 kostar 0,16 till 0,19 ms.
 
 **I spelkoden:**
