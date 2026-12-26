@@ -208,7 +208,7 @@ hinder och på det som står utanför. Den som arbetar vid härden ser in i elde
 | Den som blyar rutan, mellan bordet och väggen | (−92,85; 163,05) **går inte att stå på i näten** | gatan |
 | Den som ser på eller köper, på gatusidan | (−91,36; 162,85) | bordet. Bara 0,29 m fritt till vagnarnas väg, så inte för någon som står kvar |
 | Bordets norra ände | (−91,92; 164,39) | bordet |
-| Vid stafflet med den stora rutan | (−92,96; 163,37) **går inte att stå på**. I stället (−92,625; 164,375), drygt en meter från rutan | rutan |
+| Vid stafflet med den stora rutan | (−92,96; 163,37) **går inte att stå på**. I stället (−92,625; 164,625), drygt en meter från rutan | rutan |
 
 **Vem som ska stå var** står i "Vem som går in i rummen" nedan. Där har Dunstan Crake och Ansel Vell bytt rum mot marens första förslag.
 
@@ -219,94 +219,104 @@ Posterna är kvar att göra.
 
 ## Vem som går in i rummen
 
-Förslag 2026-12-26, ingen kod är skriven. Bladen för alla glasmästare, tyghandlare, vävare och sömmare och alla som hör till Saint Maren's är lästa. Inga nya
-personer, och ingen byter hem. **25 personer kan gå in i rummen vid den gata där de redan arbetar.** Alla punkter är öppna i dagens nät i båda städerna, så den
-delen behöver ingen ny bakning.
+Förslag 2026-12-26, ingen kod är skriven. Bladen för alla glasmästare, tyghandlare, vävare och sömmare och alla som hör till Saint Maren's är lästa, och en granskare
+har försökt fälla förslaget. Inga nya personer, och ingen byter hem.
 
-### Går in, med samma arbetsplats som i dag
+**23 personer kan få en egen plats i eller vid rummen, på samma gata där de redan arbetar.** Alla punkter är öppna i dagens nät i båda städerna, så den delen behöver
+ingen ny bakning.
 
-Klockslagen är när de är där. Dagsarbetare går hem 12–15, och på Bellday är de lediga om inget annat sägs.
+### Egen plats, med samma arbetsplats som i dag
+
+Dagsarbetare går hem 12–15 och är lediga på Bellday. Tyghandlarna är borta på marknadsdagar som i dag.
 
 | Rum | Vem | När | Punkt (X; Z) | Gör |
 |---|---|---|---|---|
-| Cinder Row `f0144`, Sparrs | Ansel Vell (`p004j`), mästare i lön hos Sparrs | 05–12, 15–18 | (−94,47; 158,47) | eldar vid stora härden |
-| | Ede Pike (`p004i`) | samma | (−93,97; 159,57) | skär och blyar vid bänken |
-| | Jonet Sparr (`cj9sp`), mästaren | 05–07, sedan till 18, alla dagar utom 12–15 på Highmarket | (−94,87; 155,45), sedan bordets ände (−91,92; 164,39) | tänder andra härden, tar emot vid bordet |
-| | Rohese Sparr (`c7kbd`), glasmålare | 05–12, sedan 15–18 | stafflet (−92,625; 164,375), sedan andra härden | målar, bränner |
+| Cinder Row `f0144`, Sparrs | Ansel Vell (`p004j`), glasmästare | 05–12, 15–18 | (−94,47; 158,47) | stora härden |
+| | Ede Pike (`p004i`), glasarbetare | samma | (−93,97; 159,57) | skär och blyar vid bänken |
+| | Jonet Sparr (`cj9sp`), mästaren | 05–07 | (−94,87; 155,45) | tänder andra härden |
+| | | 07–18, alla dagar utom 12–15 på Highmarket | (−91,92; 164,39), på gatan | tar emot vid bordets ände |
+| | Rohese Sparr (`c7kbd`), glasmålare | 05–12 | (−92,625; 164,625), på gatan | målar vid stafflet |
+| | | 15–18 | (−94,87; 155,45) | bränner i andra härden |
 | Cinder Row `f0143`, Crakes | Dunstan Crake (`c3wnk`), mästaren | 05–12, 15–18 | (−74,29; 172,40) | egen ugn |
 | | Tobin Crake (`c5tbo`), lärling | samma | (−75,41; 171,85) | bänken. Aldrig vid elden |
 | Cinder Row `f0145` | Ewart Bram (`p007t`), låssmed | samma | (−95,61; 149,90) | filar vid liten eld |
-| Hall 3 | Ewart Skell (`e1skl`), tyghandlare | **bara 05–12,** alla dagar | (83,1; 233,9) | mäter vid järnalnen |
-| | Clemence Hobbe (`e5hob`), väverska | 05–12, 15–18 | (82,2; 235,4) | får sitt tyg mätt |
-| | Rohese Pell (`p002l`), sömmerska | samma | (79,7; 235,1) | linnebänken |
-| Hall 1, sedan hall 3 | Rohese Skell (`e2rhs`), mäter tyg | 05–12, sedan 12–18. Marknadsdagar som i dag | (38,3; 251,4), sedan alnen | räkenskaper, sedan mäter |
-| Hall 1 | Osanne Mott (`p0068`) och Aubin Quern (`p006k`), skräddare och lärling | 05–12, 15–18 | (30,8; 253,5) och (31,7; 252,9) | bänken |
-| Hall 2 | Lise Kern (`p004k`), mäter tyg | 05–18. Marknadsdagar som i dag | (60,5; 239,0) | lämnar ut ull vid dörren med saxen |
-| Hall 4 | Osanne Pike (`p002m`), väverska | 05–12, 15–18 | (115,0; 221,7) | bordet i västra arkaden |
-| | Clemence Mere (`p0069`) och Idonea Nett (`p006a`), mössor och hosor | samma | (126,6; 211,1) och (128,8; 209,1) | säljer i östra arkaden |
+| Hall 3 | Ewart Skell (`e1skl`), tyghandlare | **bara 05–12,** inte på Bellday | (83,125; 234,125) | mäter vid järnalnen |
+| | Rohese Pell (`p002l`), sömmerska | 05–12, 15–18 | (79,7; 235,1) | linnebänken |
+| Hall 1, sedan hall 3 | Rohese Skell (`e2rhs`), mäter tyg | 05–12, sedan 12–18 | (38,3; 251,4), sedan alnens västra ände (82,2; 235,4) | räkenskaper, sedan mäter |
+| Hall 1 | Osanne Mott (`p0068`), skräddare, och Aubin Quern (`p006k`), skräddarlärling | 05–12, 15–18 | (30,8; 253,5) och (31,7; 252,9) | bänken |
+| Hall 2 | Lise Kern (`p004k`), mäter tyg | 05–18 | (60,5; 239,0), på gatan | lämnar ut ull vid dörren med saxen |
+| Hall 4 | Clemence Mere (`p0069`) och Idonea Nett (`p006a`), mössor och hosor | 05–12, 15–18 | (126,6; 211,1) och (128,8; 209,1) | säljer i östra arkaden |
 | | Rohese Varn (`p006e`), lagar kläder | samma | (119,2; 212,4), på gatan | läser vägtavlan |
-| Hall 5 | Sible Toll (`p006d`) skär, Noll Thorn (`p006l`) håller | samma | (142,3; 202,1) och (141,4; 203,9) | första sträckbordet |
-| | Hamel Rud (`p006j`) skär, Havise Skep (`p006h`) håller | samma | (152,6; 193,7) och (151,7; 195,6) | andra sträckbordet |
+| Hall 5 | Sible Toll (`p006d`) och Noll Thorn (`p006l`), skärare och lärling | samma | (142,3; 202,1) och (141,4; 203,9) | första sträckbordet |
+| | Hamel Rud (`p006j`) och Havise Skep (`p006h`), skärare och lärling | samma | (152,6; 193,7) och (151,7; 195,6) | andra sträckbordet |
 | Kyrkogården | Ewart Fitch (`a8ewf`), dödgrävare | 05–18, alla dagar | (−149,6; −286,6) | den tomma marken vid koret |
-| | Noll Fitch (`ax5nf`), kyrkvaktmästare | 05–12, 12–15, 15–18, alla dagar | (−149,4; −288,4), klockstapeln (−149,0; −278,0), bendörren mot torget (−190,3; −248,6) | gräver, ringer, kritar tavlan |
+| | Noll Fitch (`ax5nf`), kyrkvaktmästare | 05–12, 12–15, 15–18, alla dagar | (−149,4; −288,4), klockstapeln (−149,0; −278,0), bendörren mot torget (−190,3; −248,6) | gräver, står vid klockan, kritar tavlan |
 | | Warin Skell (`p004g`), bär de döda | 05–18, alla dagar | (−174,5; −272,4) | väntar under grindens tak |
 
-**Därför bytte Crake och Vell rum.** Sparrs och Crakes är gatans två rivaler. Marens förslag satte Dunstan Crake i rummet bakom Jonet Sparrs bord, och lärlingen Tobin
-fyra meter från Rohese Sparr. De två vänder bort huvudet när de är inom sex meter från varandra (`averted_gaze.rs`), så Rohese hade målat med bortvänt ansikte hela dagen.
+* **Crake och Vell har bytt rum mot marens första förslag.** Sparrs och Crakes är gatans två rivaler. Med det gamla förslaget stod Dunstan Crake i rummet bakom Jonet Sparrs bord, och
+  lärlingen Tobin fyra meter från Rohese Sparr. De två vänder bort huvudet när de är inom sex meter från varandra (`averted_gaze.rs`), så Rohese hade målat med bortvänt ansikte.
+* **Ingen av de två väverskorna passar i hallarna.** Clemence Hobbe (`e5hob`) har fyra vävstolar i utbyggnaden över The Needle och köper i smyg ull som Ewart Skell inte får höra om. Osanne Pike
+  (`p002m`) är gravid och har feber, och känner två av dem som står kvar på gården. I hallarna finns ingen vävstol. Båda står kvar där de står i dag.
+* **Flera känner inte varandra** enligt bladen, fast de skulle arbeta ihop: Jonet Sparr och de två vid hennes härd, skräddaren och lärlingen, och paren vid sträckborden. Antingen får de lära känna varandra
+  i bladen, eller så förblir de främlingar för varandra i samtal. Familjen Sparrs text säger att de tar in folk utifrån, bland dem en Vell.
 
 ### Vad som händer på gatan
 
-| Plats | Klockan | I dag | Kvar ute | Går in |
-|---|---|---:|---:|---:|
-| Cinder Row | 05, 07 och 15, vardagar | 26 | 19 | 7 |
-| | 12 | 1 | 0 | 1 |
-| The Draper's Reach | 05 och 07, vanliga dagar | 22 | 7 | 15 |
-| | 07, marknadsdagar | 20 | 7 | 13 |
-| | 15, vanliga dagar | 22 | 8 och ullvagnen | 14 |
-| | 12 | 4 | 2 | 2 |
-| Gränden utanför kyrkogården | hela dagen | 2 | **0** | 2 |
-| Saint Marens norra port | hela dagen | 2 | 1 | 1 |
+| Plats | Klockan | Vid gatuposten i dag | Kvar där | Egen plats | Varav under tak |
+|---|---|---:|---:|---:|---:|
+| Cinder Row | 05, vardagar | 26 | 19 | 7 | 6 |
+| | 07 / 15, vardagar | 26 | 19 | 7 | 5 / 6 |
+| | 12 | 1 | 0 | 1 | 0 |
+| The Draper's Reach | 05 och 07, vanliga dagar | 22 | 9 | 13 | 11 |
+| | 07, marknadsdagar | 20 | 9 | 11 | 10 |
+| | 15, vanliga dagar | 22 | 10 | 12 | 10 |
+| | 12, vanliga dagar | 4 | 2 | 2 | 1 |
+| Gränden utanför kyrkogården | 05–18 | 2 | **0** | 2 | 0 |
+| Saint Marens norra port | 05–18 | 2 | 1 | 1 | 1 |
 
-* **Cinder Row och The Draper's Reach mår bra av det.** Där står i dag 26 och 22 personer inom fem meter från en enda punkt.
-* **Gränden vid kyrkogården blir tom.** Den är en väg folk går igenom och ingen plats att vara på. De två hör till gården innanför.
-* **Hall 6 blir också tom** tills torkloftet byggs, om inte ullbonden nedan flyttar dit.
+* **Cinder Row och The Draper's Reach mår bra av det.** Där står i dag 26 och 22 personer inom fem meter från en enda punkt. Ingen annan plats i staden mister någon.
+* **Gränden vid kyrkogården blir tom.** Folk går igenom den, men den är ingen plats att vara på. De två hör till gården innanför.
+* **Hall 6 och hall 2:s arkader blir utan folk** tills vidare.
+* **Kvar på gatan:** krukmakarna, för ingen av härdarna är en brännugn. Målarna och linssliparna behöver ingen eld.
 
 ### Står på fel plats enligt sitt eget blad
 
 De här arbetar i dag någon annanstans än där bladet säger. De behöver en ändring i `rounds.json`, så **var och en är ett eget beslut**.
 
-| Vem | Bladet | I dag | Ändring | Platsen som mister någon, 07 på vanliga dagar |
+| Vem | Bladet | I dag | Ändring | Mister någon, klockan 07 på vanliga dagar |
 |---|---|---|---|---|
-| **Renn Hobbe** (`a9rnh`), präst | Saint Maren of the Reeds | The Lanthorn | lägg till `Saint Maren's church` för `candor_cleric`. Flyttar ingen annan | The Lanthorn 12 → 11 |
-| **Petronel Rud** (`p002w`), smedslärling | smed i Cinder Ward, 190 m från Cinder Row | Coswald's Yard, 450 m bort | lägg till `Cinder Row` för `smith`. Warin Brant (`p002x`), gammal mästare, följer med | Coswald's Yard 29 → 27 |
-| **Sven** (`sv3n1`), smedslärling | smedja på Cinder Row | Coswald's Yard | egen rond | Coswald's Yard 27 → 26 |
-| **Ansel of Brede** (`ecbrd`), ullbonde | säljer ull under The Draper's Reach | The Wool Gate | egen rond, till hall 6 (175,6; 179,3) | The Wool Gate 10 → 9 |
-| Averil Nett (`bn7an`), sömmerska och bisittare | tyggatorna | The Tallage | egen rond på förmiddagen, till hall 3 | The Tallage 39 → 38 |
-| Nan of Salorge (`dnnsl`), kock | lagar mat åt tygfolket | The Bellstand | egen rond, till hall 5 | The Bellstand 18 → 17 |
-| Tilman Rue (`ar5tl`), spanar åt Custody | Saint Marens bendörr | The Tallage | egen rond, men marknadsdagens dockteater behöver Tilman på Wickmarket | The Tallage 39 → 38 |
-| Ansel och Averil Hobbe (`a4anh`, `a6avh`), ringare | The Lanthorns torn | The Bellstand | lägg till `The Lanthorn` för `bell_ringer` | The Bellstand 18 → 16 |
+| **Renn Hobbe** (`a9rnh`), präst | Saint Maren of the Reeds | The Lanthorn | lägg till `Saint Maren's church` för `candor_cleric`. Flyttar ingen annan. Står då vid norra porten | The Lanthorn 12 → 11 |
+| **Petronel Rud** (`p002w`), smedslärling | smed i Cinder Ward, 190 m från Cinder Row | Coswald's Yard, 450 m bort | lägg till `Cinder Row` för `smith`. Warin Brant (`p002x`), gammal mästare, följer med och står på gatan | Coswald's Yard 29 → 27 |
+| **Sven** (`sv3n1`), smedslärling | smedja på Cinder Row | Coswald's Yard | egna ben i mallen (`only_for`) | Coswald's Yard 27 → 26 |
+| **Ansel of Brede** (`ecbrd`), ullbonde | säljer ull under The Draper's Reach | The Wool Gate | samma, till hall 6 (175,6; 179,3) | The Wool Gate 10 → 9 |
+| Averil Nett (`bn7an`), sömmerska och bisittare | tyggatorna | The Tallage | egna förmiddagar i hall 3 | The Tallage 39 → 38 |
+| Nan of Salorge (`dnnsl`), kock | lagar mat åt tygfolket | The Bellstand | egna ben, till hall 5 | The Bellstand 18 → 17 |
+| Tilman Rue (`ar5tl`), spanar åt Custody | Saint Marens bendörr | The Tallage | egna ben, men Highmarkets dockteater behöver Tilman på Wickmarket | The Tallage 39 → 38 |
+| Ansel och Averil Hobbe (`a4anh`, `a6avh`), ringare | The Lanthorns torn | The Bellstand | `The Lanthorn` för `bell_ringer` ställer dem bland de bedjande i långhuset. Tornet har ingen plats än | The Bellstand 18 → 16 |
 
 **Jag föreslår de tre första.** Då får kyrkan sin präst, och `f0145` blir smedja: Sven vid mittersta härden (−96,00; 146,98) och Petronel vid den södra (−96,39; 144,05).
-Härdarna där är öppna kolbäddar, rätt för en smed.
+Härdarna är öppna kolbäddar, rätt för en smed.
 
-**Blir kvar på gatan:** krukmakarna, för ingen av härdarna är en brännugn. Målarna och linssliparna behöver ingen eld. Skräddarna, sömmerskorna och mössmakarna som inte står i tabellen
-håller gården mellan hall 3 och 4 levande.
+**Får de en egen rond i stället faller prov med avsikt:** listan över egna ronder i `round/tests.rs`, och för Tilman Rue `checkpoints/puppet_booth.rs`.
 
 ### Vad koden behöver
 
-* **En tabell** med person, plats, klockslag, punkt och riktning, läst i `Round::fixed_place` som krogens gäster. Posten i ronden är kvar, så inga sparningar nekas och
-  de prov som räknar egna ronder rörs inte.
-* **Långt från posten.** I krogen är platserna högst 9 m från gatuposten, här upp till 80. Folkräkningen (`CENSUS_POST_RADIUS_M`, 9 m) måste räkna den egna platsen som posten.
+* **En tabell** med person, plats, klockslag, punkt och riktning, läst på samma sätt som krogens. Posten i ronden är kvar, så inga sparningar nekas. `Round::fixed_place` vet i dag varken
+  klockslag eller riktning och måste få båda. Annars ställs Ewart Skell vid alnen även när kunderna väntar på gården.
 * **Ewart Skell** väver och säljer inom 6 och 8 m från gatuposten 12–18. Därför bara förmiddagar vid alnen.
-* **Regnet:** hallarna och verkstäderna räknas inte som tak i `round.rs`, så den som arbetar där skulle gå ut och söka skydd.
+* **Byte av punkt inom samma post** måste märkas: en promenad som pågår siktas om, och ett samtal släpper vid klockan som annars.
+* **Långt från posten.** I krogen är platserna högst 9 m från gatuposten, här upp till 80. Den egna platsen måste räknas som posten på tre ställen till: folkräkningen (`CENSUS_POST_RADIUS_M`),
+  lagens folk som söker någon (`leads_of`) och vägen tillbaka från brunnen (`service_sources`).
+* **Regnet:** hallarna, verkstäderna och kyrkogårdens grind räknas inte som tak, varken för den som är där eller för den som är på väg dit. Vid graven, bordet, stafflet och vägtavlan regnar det, så där går folk undan som i dag.
 * **Strövare:** ingen annan ska ställa sig i verkstäderna. Samma regel som för krogen i `leaves_room`.
-* **Kyrkans bönesorl** börjar när fyra personer är i rutan kring kyrkan (`soundscape.rs`). Utan prästen blir det tre, med prästen fyra. Rutan måste krympas innan Renn Hobbe flyttar.
-* **Prov:** varje punkt är öppen i båda städerna, ligger minst 0,5 m från gången genom hallen och minst 0,7 m från nästa person.
+* **Samtal:** den som arbetar vänd mot elden ska få vända sig om när spelaren talar.
+* **Platsens namn i samtalen:** `areas.json` har bara en ruta runt gatuposten. I hall 1 skulle folk säga att de är nära Wickmarket. Nya rutor behövs, men platsernas ljud hänger på samma rutor.
+* **Kyrkans bönesorl** börjar när fyra personer är i rutan kring kyrkan (`soundscape.rs`). Utan prästen är det högst tre, med prästen fyra. Rutan måste krympas innan Renn Hobbe flyttar.
+* **Prov:** varje punkt är öppen i båda städerna, minst 0,5 m från gångens länk och minst 0,7 m från nästa person, vid varje klockslag.
 
-**Saknas i rummen,** så att det de gör inte syns: en öppen grav och en spade på kyrkogården, ett städ i `f0145`, och mössor och hosor på borden i hall 4. Det finns ingen vävstol i hallarna, så
-väverskorna kommer dit med färdigt tyg.
+**Saknas i rummen,** så att det de gör inte syns: en öppen grav och en spade på kyrkogården, ett städ i `f0145`, och mössor och hosor på borden i hall 4.
 
-**Inte prövat:** hur långt var och en hinner före klockslaget, hur köpen påverkas, och hur det ser ut.
+**Inte prövat:** hur långt var och en hinner före klockslaget, hur köpen påverkas, och hur det ser ut. Jonet och Rohese Sparr står 0,7 m från varandra på gatan, vilket kan se trångt ut.
 
 ## Gamla sparningar
 
