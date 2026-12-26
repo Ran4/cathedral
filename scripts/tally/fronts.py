@@ -988,7 +988,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1018,6 +1018,8 @@ def arm(k, h, where, what, r):
         size = (2 * rad * 0.86, high, 2 * rad * 0.86)
     elif what == "coils":
         coils(k, load, size, r)
+    elif what == "bell":
+        bell(k, load, size)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -1031,9 +1033,11 @@ def arm(k, h, where, what, r):
         # They hang in a loop through their eyes.
         for way in (-1, 1):
             k.rope([knot, load.at(0, size[1] * 0.80, way * size[2] * 0.62), load.at(0, size[1] * 0.80, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
+    if what == "bell":
+        k.rope([knot, load.at(0, size[1] * 0.96, 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
     wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30))).get(what, (None, None))
-    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what != "coils" else ():
+    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)
@@ -1057,6 +1061,23 @@ def coils(k, f, size, r):
             k.pole(at(a, 0.80), at(b, 0.80), 0.085, tone, k.sack, 6, 1.0, ends=False, spread=0.04)
         for t in (0.35, pi - 0.2):
             k.lashing(at(t, 0.80), at(t + 0.1, 0.80) - at(t, 0.80), 0.10, 0.12, tone * 0.6)
+
+
+def bell(k, f, size):
+    """A new bell from the yard of the founders, by its crown. It is still dull from the clay."""
+    wide, high = size[0] / 2, size[1] * 0.86
+    bronze = vec(0.150, 0.098, 0.044)
+    k.dark.shift = np.zeros(2)
+    k.dark.brush = glaziers.colour(bronze)
+    k.lathe(k.dark, f, [(wide, 0.0), (wide * 0.985, high * 0.05), (wide * 0.80, high * 0.22), (wide * 0.66, high * 0.48), (wide * 0.60, high * 0.76), (wide * 0.50, high * 0.93), (wide * 0.20, high), (0.0, high)], n=14)
+    k.dark.brush = glaziers.colour(bronze * 1.5)
+    k.lathe(k.dark, f, [(wide * 0.715, high * 0.40), (wide * 0.735, high * 0.42), (wide * 0.70, high * 0.45)], n=14)
+    k.dark.brush = glaziers.colour(bronze * 0.4)
+    k.lathe(k.dark, f, [(0.0, high * 0.86), (wide * 0.46, high * 0.80), (wide * 0.56, high * 0.45), (wide * 0.72, high * 0.18), (wide, 0.0)], n=14)
+    # The loop that it hangs by, and the clapper.
+    for a, b in (((-0.10, high - 0.02), (-0.07, high + 0.12)), ((-0.07, high + 0.12), (0.07, high + 0.12)), ((0.07, high + 0.12), (0.10, high - 0.02))):
+        k.pole(f.at(*a, 0), f.at(*b, 0), 0.030, glaziers.colour(bronze), k.dark, 5, 1.0, ends=False)
+    k.pole(f.at(0, high * 0.8, 0), f.at(0.02, 0.05, 0), 0.022, (1.2, 1.0, 0.9), k.iron, 5, 1.6)
 
 
 def sign(k, h, where, over, picture, r):
