@@ -16,7 +16,7 @@ use crate::{
     ground::{Ground, Land},
 };
 
-use super::{hud::SmartActorStatusPanel, local_engine::LocalEngine};
+use super::{actors::labels_for_everybody, hud::SmartActorStatusPanel, local_engine::LocalEngine};
 
 const BOX_LABEL_WIDTH_PX: f32 = 280.0;
 const BOX_LABEL_Y_OFFSET_PX: f32 = 25.0;
@@ -56,6 +56,7 @@ type BoxLabelQuery<'w, 's> = Query<
     'w,
     's,
     (
+        Entity,
         &'static AreaBoxLabel,
         &'static mut Node,
         &'static mut Visibility,
@@ -69,19 +70,14 @@ type PlayerLabelQuery<'w, 's> = Query<
     (With<PlayerAreaDescription>, Without<AreaBoxLabel>),
 >;
 
-/// Build the static UI labels from the already parsed map. Their anchors and
-/// text are presentation caches only; every wire box and every location lookup
-/// still reads the map itself each frame.
+/// Build the line that says where the player is. The boxes have labels only while
+/// the layer is on: Bevy lays out hidden ones in every frame too.
 pub(super) fn spawn_area_debug_ui(
     mut commands: Commands,
     engine: NonSend<LocalEngine>,
     land: Land,
     fonts: Option<Res<CathedralFonts>>,
 ) {
-    let body_font = fonts
-        .as_deref()
-        .map(CathedralFonts::body)
-        .unwrap_or_default();
     let display_font = fonts
         .as_deref()
         .map(CathedralFonts::display)
@@ -112,16 +108,28 @@ pub(super) fn spawn_area_debug_ui(
         Visibility::Hidden,
     ));
 
-    let Some(map) = engine.area_map() else {
-        return;
-    };
+    if let Some(map) = engine.area_map().filter(|_| labels_for_everybody()) {
+        spawn_box_labels(&mut commands, map, &land, fonts.as_deref());
+    }
+}
+
+/// Build the static UI labels from the already parsed map. Their anchors and
+/// text are presentation caches only; every wire box and every location lookup
+/// still reads the map itself each frame.
+fn spawn_box_labels(
+    commands: &mut Commands,
+    map: &AreaMap,
+    ground: &Ground,
+    fonts: Option<&CathedralFonts>,
+) {
+    let body_font = fonts.map(CathedralFonts::body).unwrap_or_default();
     for (area_index, area) in map.areas.iter().enumerate() {
         for (box_index, bounds) in area.boxes.iter().enumerate() {
             commands.spawn((
                 Name::new(format!("Area debug: {} box {box_index}", area.id)),
                 AreaBoxLabel {
                     area_id: area.id.clone(),
-                    anchor_m: land.over(box_label_anchor(bounds)),
+                    anchor_m: ground.over(box_label_anchor(bounds)),
                 },
                 Text::new(box_label_text(area, box_index)),
                 TextFont {
@@ -149,7 +157,10 @@ pub(super) fn spawn_area_debug_ui(
 
 /// Toggle the layer, update the live player description, and project each box
 /// label's world anchor into UI space.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn update_area_debug_ui(
+    mut commands: Commands,
+    fonts: Option<Res<CathedralFonts>>,
     keyboard: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<AreaDebugState>,
     engine: NonSend<LocalEngine>,
@@ -174,7 +185,13 @@ pub(super) fn update_area_debug_ui(
     if !state.enabled {
         state.visible_area_ids.clear();
         player_visibility.set_if_neq(Visibility::Hidden);
-        hide_box_labels(&mut box_labels);
+        if labels_for_everybody() {
+            hide_box_labels(&mut box_labels);
+        } else {
+            for (label, ..) in &box_labels {
+                commands.entity(label).try_despawn();
+            }
+        }
         return;
     }
     player_visibility.set_if_neq(Visibility::Inherited);
@@ -185,6 +202,10 @@ pub(super) fn update_area_debug_ui(
         hide_box_labels(&mut box_labels);
         return;
     };
+    // They are there from the next frame on.
+    if box_labels.is_empty() {
+        spawn_box_labels(&mut commands, map, &land, fonts.as_deref());
+    }
     let Ok(player) = players.single() else {
         state.visible_area_ids.clear();
         set_text(&mut player_text, "AREA DEBUG  ·  player transform unavailable");
@@ -214,7 +235,7 @@ pub(super) fn update_area_debug_ui(
         hide_box_labels(&mut box_labels);
         return;
     };
-    for (label, mut node, mut visibility) in &mut box_labels {
+    for (_, label, mut node, mut visibility) in &mut box_labels {
         if !state.visible_area_ids.contains(&label.area_id) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -310,7 +331,7 @@ fn visible_area_ids(map: &AreaMap, position: SimVec3) -> BTreeSet<String> {
 }
 
 fn hide_box_labels(labels: &mut BoxLabelQuery) {
-    for (_, _, mut visibility) in labels {
+    for (_, _, _, mut visibility) in labels {
         visibility.set_if_neq(Visibility::Hidden);
     }
 }

@@ -8,6 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
+use std::sync::OnceLock;
 
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
@@ -31,6 +32,10 @@ const MAX_STRANGER_NAME_LABEL_DISTANCE_M: f32 = 15.0;
 const NAME_LABEL_BACKGROUND_ALPHA: f32 = 0.78;
 const NAME_LABEL_SHADOW_ALPHA: f32 = 0.75;
 const MAX_VISIBLE_NAME_LABELS: usize = 20;
+/// Only who is near has a label at all. It is made this much further off than a name is seen, so
+/// that it is ready before anybody sees it, and it goes at the second distance.
+const LABEL_AHEAD_M: f32 = 3.0;
+const LABEL_KEPT_M: f32 = 45.0;
 /// Draw order for the two label layers. These were the labels' own `ZIndex`es
 /// while each was a UI root; they moved to the layers so the sorted root list
 /// puts the whole group exactly where the individual labels used to sit.
@@ -76,17 +81,31 @@ pub(crate) struct NameAnchor(pub(super) ActorId);
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActorNameLabel(pub(super) ActorId);
 
-/// Small animated thought bubble projected above one actor's head.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ThinkingIndicator(ActorId);
+/// Small animated thought bubble above whoever is thinking. That is one at a time, so there is one.
+#[derive(Component, Debug)]
+pub(crate) struct ThinkingIndicator;
 
 /// The single parent every [`ActorNameLabel`] hangs from.
 #[derive(Component, Debug)]
 pub(crate) struct NameLabelLayer;
 
-/// The single parent every [`ThinkingIndicator`] hangs from.
+/// The parent of the [`ThinkingIndicator`].
 #[derive(Component, Debug)]
 pub(crate) struct ThinkingIndicatorLayer;
+
+/// For measuring only, and nothing looks different: with `CATHEDRAL_ALL_LABELS=1` everybody in the
+/// city has a name and three dots on the screen, hidden, and so has every box of the area debug
+/// layer, as before. Bevy lays out all of them anew in every frame, seen or not.
+pub(super) fn labels_for_everybody() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let asked = std::env::var_os("CATHEDRAL_ALL_LABELS").is_some();
+        if asked {
+            info!("[labels] CATHEDRAL_ALL_LABELS: a hidden name and three dots for everybody");
+        }
+        asked
+    })
+}
 
 /// The one full-viewport, invisible container a whole class of actor labels
 /// hangs from, created on first use and remembered in `slot`.
@@ -98,6 +117,9 @@ pub(crate) struct ThinkingIndicatorLayer;
 /// `ui_layout_system` runs a separate taffy root layout *and* a recursive
 /// geometry walk per root. One root per actor made that a ~1,000-root bill
 /// every frame for labels that are hidden almost all of the time.
+///
+/// It prices every node as well, a fifth of a microsecond in the layout alone. So only who is near
+/// has a label ([`position_actor_name_labels`]).
 ///
 /// Hanging them off two layers leaves two roots and changes nothing else. The
 /// layer is absolutely positioned at the origin and sized to the viewport, so
@@ -172,7 +194,6 @@ pub(crate) fn reconcile_actor_views(
     land: Land,
     mut roots: Query<(Entity, &ActorId, &mut Transform, Has<Idler>), With<ActorView>>,
     mut labels: Query<(Entity, &ActorNameLabel, &mut Text)>,
-    indicators: Query<(Entity, &ThinkingIndicator)>,
     mut outfits: OutfitParts,
     mut faces: Query<
         (
@@ -213,10 +234,7 @@ pub(crate) fn reconcile_actor_views(
         .map(|actor| (actor.id.clone(), *actor))
         .collect();
 
-    let name_font = fonts
-        .as_deref()
-        .map(CathedralFonts::display)
-        .unwrap_or_default();
+    let name_font = label_font(fonts.as_deref());
     let pavement = land.y(LANTHORN);
     let mut existing_ids = HashSet::new();
     for (entity, actor_id, mut transform, resident) in &mut roots {
@@ -268,6 +286,7 @@ pub(crate) fn reconcile_actor_views(
             "Actor name labels",
             NAME_LABEL_Z_INDEX,
         );
+        let first = indicator_layer.is_none();
         let indicators = label_layer(
             &mut commands,
             &mut indicator_layer,
@@ -275,15 +294,15 @@ pub(crate) fn reconcile_actor_views(
             "Actor thinking indicators",
             THINKING_INDICATOR_Z_INDEX,
         );
-        spawn_actor(
-            &mut commands,
-            &body_assets,
-            name_font.clone(),
-            actor,
-            names,
-            indicators,
-            pavement,
-        );
+        if first {
+            let dots = thinking_indicator(indicators, name_font.clone());
+            commands.spawn((ThinkingIndicator, dots));
+        }
+        spawn_actor(&mut commands, &body_assets, actor, pavement);
+        if labels_for_everybody() {
+            spawn_name_label(&mut commands, names, name_font.clone(), actor, 0, None);
+            commands.spawn(thinking_indicator(indicators, name_font.clone()));
+        }
     }
 
     for (entity, label, mut text) in &mut labels {
@@ -293,12 +312,6 @@ pub(crate) fn reconcile_actor_views(
                 text.0 = nameplate_text.to_owned();
             }
         } else if !desired_ids.contains(&label.0) {
-            commands.entity(entity).despawn();
-        }
-    }
-
-    for (entity, indicator) in &indicators {
-        if !desired_ids.contains(&indicator.0) {
             commands.entity(entity).despawn();
         }
     }
@@ -465,14 +478,10 @@ fn lerp_angle(from: f32, to: f32, t: f32) -> f32 {
 fn spawn_actor(
     commands: &mut Commands,
     body_assets: &super::body::BodyAssets,
-    name_font: FontSource,
     actor: &super::model::ActorSnapshot,
-    name_layer: Entity,
-    indicator_layer: Entity,
     pavement: f32,
 ) {
     let actor_id = actor.id.clone();
-    let nameplate_text = actor_nameplate_text(actor);
     // M7: dither-fade the crowd out between 120 and 150 m
     // (`features/performance_improvements.md` item 8; see `body::crowd_fade`).
     // The fog already owns depth at that distance, and the name labels
@@ -522,11 +531,28 @@ fn spawn_actor(
         ));
         root.spawn((
             Name::new("Actor speech anchor"),
-            SpeechAnchor(actor_id.clone()),
+            SpeechAnchor(actor_id),
             Transform::from_xyz(0.0, SPEECH_ANCHOR_Y - head_drop, 0.0),
         ));
     });
+}
 
+fn label_font(fonts: Option<&CathedralFonts>) -> FontSource {
+    fonts.map(CathedralFonts::display).unwrap_or_default()
+}
+
+/// The label of one actor, hidden. `at` is where its anchor is on the screen, if it is there. Of
+/// two labels on top of each other the one with the higher `order` is seen.
+fn spawn_name_label(
+    commands: &mut Commands,
+    name_layer: Entity,
+    name_font: FontSource,
+    actor: &super::model::ActorSnapshot,
+    order: i32,
+    at: Option<Vec2>,
+) {
+    let nameplate_text = actor_nameplate_text(actor);
+    let [left, top] = at.map_or([Val::Auto; 2], name_label_corner);
     // UI text is projected from the world anchor each frame. Unlike Text2d it
     // is rendered by the existing 3D + UI feature set and always faces the eye.
     // It hangs from the shared layer rather than standing as its own UI root —
@@ -534,10 +560,10 @@ fn spawn_actor(
     commands.spawn((
         ChildOf(name_layer),
         Name::new(format!("Actor name: {nameplate_text}")),
-        ActorNameLabel(actor_id.clone()),
+        ActorNameLabel(actor.id.clone()),
         Text::new(nameplate_text),
         TextFont {
-            font: name_font.clone(),
+            font: name_font,
             font_size: FontSize::Px(18.0),
             ..default()
         },
@@ -546,6 +572,8 @@ fn spawn_actor(
         TextShadow::default(),
         Node {
             position_type: PositionType::Absolute,
+            left,
+            top,
             width: Val::Px(108.0),
             padding: UiRect::axes(Val::Px(5.0), Val::Px(2.0)),
             border_radius: BorderRadius::all(Val::Px(5.0)),
@@ -557,19 +585,21 @@ fn spawn_actor(
             0.040,
             NAME_LABEL_BACKGROUND_ALPHA,
         )),
-        // No `ZIndex` of its own: the layer carries the group's order now, and
-        // every sibling here is equal, which is exactly what a shared `ZIndex`
-        // gave them while they were roots.
+        // Among the labels alone. The layer carries the order of the whole group.
+        ZIndex(order),
         Visibility::Hidden,
     ));
+}
 
-    commands.spawn((
+/// Where the corner of a label goes for an anchor here on the screen.
+fn name_label_corner(anchor: Vec2) -> [Val; 2] {
+    [Val::Px(anchor.x - 54.0), Val::Px(anchor.y - 34.0)]
+}
+
+fn thinking_indicator(indicator_layer: Entity, name_font: FontSource) -> impl Bundle {
+    (
         ChildOf(indicator_layer),
-        Name::new(format!(
-            "Actor thinking indicator: {}",
-            actor.name_for_player
-        )),
-        ThinkingIndicator(actor_id),
+        Name::new("Actor thinking indicator"),
         Text::new("..."),
         TextFont {
             font: name_font,
@@ -589,13 +619,20 @@ fn spawn_actor(
         },
         BackgroundColor(Color::srgba(0.96, 0.90, 0.72, 0.94)),
         Visibility::Hidden,
-    ));
+    )
 }
 
 /// Projects actor name anchors to screen space, producing billboarded labels. Only who
-/// the player sees or has just talked with has one.
-#[allow(clippy::too_many_arguments)]
+/// the player sees or has just talked with has one that is drawn.
+///
+/// It also makes the labels, for those who come near, and takes them away again. A label that is
+/// made here is there in the next frame. Without the layer that they hang from, as in most tests,
+/// there are those that somebody else has made.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn position_actor_name_labels(
+    mut commands: Commands,
+    fonts: Option<Res<CathedralFonts>>,
+    layers: Query<Entity, With<NameLabelLayer>>,
     time: Option<Res<Time>>,
     mirror: Res<WorldMirror>,
     doors: Option<Res<super::home_doors::HomeDoors>>,
@@ -607,6 +644,7 @@ pub(crate) fn position_actor_name_labels(
     cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
     anchors: Query<(&NameAnchor, &GlobalTransform)>,
     mut labels: Query<(
+        Entity,
         &ActorNameLabel,
         &mut Node,
         &mut Visibility,
@@ -616,7 +654,7 @@ pub(crate) fn position_actor_name_labels(
     )>,
 ) {
     let Ok((camera, camera_transform)) = cameras.single() else {
-        for (_, _, mut visibility, _, _, _) in &mut labels {
+        for (_, _, _, mut visibility, _, _, _) in &mut labels {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
@@ -630,25 +668,39 @@ pub(crate) fn position_actor_name_labels(
     // The decks are asked about at the heights of the Bellfoot's own street.
     let bellfoot = Vec3::Y * land.y(vec2(37.5, -167.0));
     let mut nearest: Vec<(&ActorId, Vec3, bool, f32)> = Vec::new();
+    let layer = layers.iter().next().filter(|_| !labels_for_everybody());
+    // Those whose label stays, and those who are to have one.
+    let mut kept: HashSet<&ActorId> = HashSet::new();
+    let mut ready: Vec<(&ActorId, Vec3)> = Vec::new();
     for (anchor, transform) in &anchors {
         let position = transform.translation();
         let distance_squared = camera_position.distance_squared(position);
-        // The wider of the two radii is a strict superset of the narrower one,
-        // so the free distance test comes first and the mirror lookup and the
+        // The free distance test comes first and the mirror lookup and the
         // strangerhood string test are paid only by the couple of dozen
         // anchors that could possibly qualify — not by the whole cast, most of
         // which is hundreds of metres away. Same visible set either way.
-        if distance_squared > MAX_NAME_LABEL_DISTANCE_M * MAX_NAME_LABEL_DISTANCE_M
-            || doors.as_ref().is_some_and(|doors| doors.hidden(&anchor.0))
-        {
+        if distance_squared > LABEL_KEPT_M * LABEL_KEPT_M {
+            continue;
+        }
+        if layer.is_some() {
+            kept.insert(&anchor.0);
+        }
+        if distance_squared > (MAX_NAME_LABEL_DISTANCE_M + LABEL_AHEAD_M).powi(2) {
             continue;
         }
         let stranger = mirror
             .actor(&anchor.0)
             .is_some_and(actor_is_stranger_to_player);
-        if stranger
-            && distance_squared
-                > MAX_STRANGER_NAME_LABEL_DISTANCE_M * MAX_STRANGER_NAME_LABEL_DISTANCE_M
+        let reach = if stranger {
+            MAX_STRANGER_NAME_LABEL_DISTANCE_M
+        } else {
+            MAX_NAME_LABEL_DISTANCE_M
+        };
+        if distance_squared <= (reach + LABEL_AHEAD_M).powi(2) {
+            ready.push((&anchor.0, position));
+        }
+        if distance_squared > reach * reach
+            || doors.as_ref().is_some_and(|doors| doors.hidden(&anchor.0))
         {
             continue;
         }
@@ -699,7 +751,25 @@ pub(crate) fn position_actor_name_labels(
         })
         .collect();
 
+    if let Some(layer) = layer {
+        let labelled: HashSet<&ActorId> = labels.iter().map(|(_, label, ..)| &label.0).collect();
+        for (actor_id, position) in ready {
+            if labelled.contains(actor_id) {
+                continue;
+            }
+            // As they come in the cast, which is how they lay on each other when all had one.
+            let mut cast = mirror.actors().zip(0..);
+            let Some((actor, order)) = cast.find(|(actor, _)| actor.id == *actor_id) else {
+                continue;
+            };
+            let at = camera.world_to_viewport(camera_transform, position).ok();
+            let font = label_font(fonts.as_deref());
+            spawn_name_label(&mut commands, layer, font, actor, order, at);
+        }
+    }
+
     for (
+        entity,
         label,
         mut node,
         mut visibility,
@@ -708,7 +778,11 @@ pub(crate) fn position_actor_name_labels(
         mut text_shadow,
     ) in &mut labels
     {
-        // Every write below is compare-guarded: ~500 resident labels are
+        if layer.is_some() && !kept.contains(&label.0) {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        // Every write below is compare-guarded: most labels are
         // hidden on any given frame, and re-flagging their UI components
         // would keep taffy busy for nothing.
         let Some((world_position, stranger, shown)) = visible.get(&label.0).copied() else {
@@ -725,8 +799,7 @@ pub(crate) fn position_actor_name_labels(
             continue;
         };
 
-        let left = Val::Px(viewport_position.x - 54.0);
-        let top = Val::Px(viewport_position.y - 34.0);
+        let [left, top] = name_label_corner(viewport_position);
         if node.left != left || node.top != top {
             node.left = left;
             node.top = top;
@@ -771,12 +844,12 @@ pub(crate) fn update_thinking_indicators(
     between: Between,
     names: Query<(&ActorNameLabel, &Visibility), Without<ThinkingIndicator>>,
     mut indicators: Query<
-        (&ThinkingIndicator, &mut Text, &mut Node, &mut Visibility),
-        Without<ActorNameLabel>,
+        (&mut Text, &mut Node, &mut Visibility),
+        (With<ThinkingIndicator>, Without<ActorNameLabel>),
     >,
 ) {
     let Ok((camera, camera_transform)) = cameras.single() else {
-        for (_, _, _, mut visibility) in &mut indicators {
+        for (_, _, mut visibility) in &mut indicators {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
@@ -803,18 +876,14 @@ pub(crate) fn update_thinking_indicators(
     });
     let dots = thinking_dots(time.elapsed_secs());
 
-    for (indicator, mut text, mut node, mut visibility) in &mut indicators {
-        let shown = active_actor == Some(&indicator.0)
-            && active_position.is_some_and(|world_position| {
-                thinking_indicator_in_range(camera_transform.translation(), world_position)
-            });
-        if !shown {
+    let active_position = active_position.filter(|&world_position| {
+        thinking_indicator_in_range(camera_transform.translation(), world_position)
+    });
+    for (mut text, mut node, mut visibility) in &mut indicators {
+        let Some(world_position) = active_position else {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
-            continue;
-        }
-        let Some(world_position) = active_position else {
             continue;
         };
         let Ok(viewport_position) = camera.world_to_viewport(camera_transform, world_position)
@@ -938,10 +1007,28 @@ mod tests {
         assert!(mid.abs() > 0.99 * PI, "took the long way: {mid}");
     }
 
-    #[test]
-    fn a_name_disappears_behind_the_walk_and_returns_over_the_square() {
+    fn wide_camera() -> Camera {
         use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
 
+        Camera {
+            computed: ComputedCameraValues {
+                target_info: Some(RenderTargetInfo {
+                    physical_size: UVec2::new(1920, 1080),
+                    scale_factor: 1.,
+                }),
+                clip_from_view: Mat4::perspective_infinite_reverse_rh(
+                    70_f32.to_radians(),
+                    16. / 9.,
+                    0.1,
+                ),
+                ..default()
+            },
+            ..default()
+        }
+    }
+
+    #[test]
+    fn a_name_disappears_behind_the_walk_and_returns_over_the_square() {
         // Use the actual projection pass, including changes back to visible on
         // the same UI entity. The camera always looks straight at the anchor.
         let mut app = App::new();
@@ -967,25 +1054,7 @@ mod tests {
             ))
             .id();
         let camera = world
-            .spawn((
-                PlayerCamera,
-                Camera {
-                    computed: ComputedCameraValues {
-                        target_info: Some(RenderTargetInfo {
-                            physical_size: UVec2::new(1920, 1080),
-                            scale_factor: 1.,
-                        }),
-                        clip_from_view: Mat4::perspective_infinite_reverse_rh(
-                            70_f32.to_radians(),
-                            16. / 9.,
-                            0.1,
-                        ),
-                        ..default()
-                    },
-                    ..default()
-                },
-                GlobalTransform::default(),
-            ))
+            .spawn((PlayerCamera, wide_camera(), GlobalTransform::default()))
             .id();
         let mut check = |eye: Vec3, name: Vec3, expected: Visibility| {
             let at = Transform::from_translation(eye).looking_at(name, Vec3::Y);
@@ -1369,17 +1438,11 @@ mod tests {
 
         {
             let world = app.world_mut();
-            let indicators: Vec<_> = world
-                .query::<(&ThinkingIndicator, &Visibility)>()
-                .iter(world)
-                .map(|(indicator, visibility)| (indicator.0.clone(), *visibility))
-                .collect();
-            assert_eq!(indicators.len(), 3);
-            assert!(
-                indicators
-                    .iter()
-                    .all(|(_, visibility)| *visibility == Visibility::Hidden)
-            );
+            let dots = world
+                .query_filtered::<&Visibility, With<ThinkingIndicator>>()
+                .single(world)
+                .expect("one set of dots for everybody");
+            assert_eq!(*dots, Visibility::Hidden);
         }
 
         {
@@ -1468,13 +1531,19 @@ mod tests {
             .unwrap();
 
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
             .init_asset::<Image>()
             .insert_resource(mirror)
             .add_systems(Startup, super::super::body::setup_body_assets)
-            .add_systems(Update, reconcile_actor_views);
+            .add_systems(Update, reconcile_actor_views)
+            .add_systems(
+                PostUpdate,
+                position_actor_name_labels.after(TransformSystems::Propagate),
+            );
+        let eye = Transform::from_xyz(0.0, 1.56, 105.0).looking_to(Vec3::Z, Vec3::Y);
+        app.world_mut().spawn((PlayerCamera, wide_camera(), eye));
         app.update();
 
         // A later arrival joins the layers already standing — the layers are
@@ -1490,7 +1559,9 @@ mod tests {
                 ],
             ))
             .unwrap();
-        app.update();
+        for _ in 0..3 {
+            app.update();
+        }
 
         let world = app.world_mut();
         let name_layer = world
@@ -1511,13 +1582,11 @@ mod tests {
         assert_eq!(labels.len(), 3);
         assert!(labels.iter().all(|parent| *parent == name_layer));
 
-        let indicators: Vec<_> = world
-            .query::<(&ThinkingIndicator, &ChildOf)>()
-            .iter(world)
-            .map(|(_, parent)| parent.parent())
-            .collect();
-        assert_eq!(indicators.len(), 3);
-        assert!(indicators.iter().all(|parent| *parent == indicator_layer));
+        let dots = world
+            .query_filtered::<&ChildOf, With<ThinkingIndicator>>()
+            .single(world)
+            .expect("one set of dots for everybody");
+        assert_eq!(dots.parent(), indicator_layer);
 
         // The layers inherit the draw order the labels used to carry, and must
         // not swallow the clicks of every UI element beneath them: a
@@ -1535,6 +1604,94 @@ mod tests {
             assert_eq!(node.width, Val::Percent(100.0));
             assert_eq!(node.height, Val::Percent(100.0));
             assert!(world.get::<ChildOf>(entity).is_none(), "the layer is the root");
+        }
+    }
+
+    #[test]
+    fn only_who_is_near_has_a_label_and_it_is_ready_before_it_is_seen() {
+        // Down the street from the player: a stranger, and Ilse, who has told her name.
+        let person = |id: &str, name: &str, control, z| ActorSnapshot {
+            resident: None,
+            id: ActorId(id.into()),
+            name_for_player: name.into(),
+            control,
+            position_m: Position::new(0.0, 0.91, z).unwrap(),
+            facing_yaw: 0.0,
+            appearance: Default::default(),
+            holds: vec![],
+            active_gesture: None,
+            statuses: Vec::new(),
+            pockets: Vec::new(),
+        };
+        let mut mirror = WorldMirror::default();
+        mirror
+            .replace_snapshot(WorldSnapshot {
+                world_revision: 1,
+                player_id: ActorId("player".into()),
+                actors: vec![
+                    person("player", "You", ActorControl::Player, 0.0),
+                    person("k0fb1", "Ilse", ActorControl::Llm, 0.0),
+                    person("p006v", "a stranger (id p006v)", ActorControl::Llm, 0.0),
+                ],
+                items: vec![],
+                offers: vec![],
+                road_carts: vec![],
+                marks: Vec::new(),
+                doors: Vec::new(),
+            })
+            .unwrap();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<Image>()
+            .insert_resource(mirror)
+            .add_systems(Startup, super::super::body::setup_body_assets)
+            .add_systems(Update, reconcile_actor_views)
+            .add_systems(
+                PostUpdate,
+                position_actor_name_labels.after(TransformSystems::Propagate),
+            );
+        let camera = app
+            .world_mut()
+            .spawn((PlayerCamera, wide_camera(), Transform::default()))
+            .id();
+        // Whose label there is so many metres away from both, and whether it is drawn.
+        let mut from = |metres: f32| {
+            let eye = Transform::from_xyz(0.0, 1.81, -metres).looking_to(Vec3::Z, Vec3::Y);
+            app.world_mut().entity_mut(camera).insert(eye);
+            for _ in 0..2 {
+                app.update();
+            }
+            let world = app.world_mut();
+            let mut labels: Vec<_> = world
+                .query::<(&ActorNameLabel, &Text, &Visibility)>()
+                .iter(world)
+                .map(|(_, text, visibility)| (text.0.clone(), *visibility != Visibility::Hidden))
+                .collect();
+            labels.sort();
+            labels
+        };
+        let ilse = |drawn| ("Ilse".to_string(), drawn);
+        let stranger = |drawn| ("A stranger".to_string(), drawn);
+        assert!(from(200.0).is_empty(), "the crowd of a whole city has none");
+        assert!(from(39.0).is_empty());
+        assert_eq!(from(37.0), [ilse(false)], "ready, and not seen yet");
+        assert_eq!(from(34.0), [ilse(true)]);
+        assert_eq!(from(17.0), [stranger(false), ilse(true)]);
+        assert_eq!(from(10.0), [stranger(true), ilse(true)]);
+        // Nobody who walks up and down at the edge has theirs made anew each time.
+        assert_eq!(from(44.0), [stranger(false), ilse(false)]);
+        assert!(from(46.0).is_empty());
+        // Whoever is suddenly there has theirs in the next frame, and in its place.
+        assert_eq!(from(10.0), [stranger(true), ilse(true)]);
+        let world = app.world_mut();
+        for (_, node) in world.query::<(&ActorNameLabel, &Node)>().iter(world) {
+            let (Val::Px(left), Val::Px(top)) = (node.left, node.top) else {
+                panic!("a label without a place");
+            };
+            // In the middle of the picture.
+            assert!(Vec2::new(left, top).distance(Vec2::new(906.0, 506.0)) < 0.1);
         }
     }
 }

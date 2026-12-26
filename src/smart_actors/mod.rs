@@ -8045,6 +8045,8 @@ mod tests {
                 .single(world)
                 .expect("the actor status panel exists");
             assert_eq!(*visibility, Visibility::Hidden);
+            let labels = world.query::<&area_debug::AreaBoxLabel>().iter(world).count();
+            assert_eq!(labels, 0, "no labels for boxes that nobody looks at");
         }
 
         app.world_mut()
