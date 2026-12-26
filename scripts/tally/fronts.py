@@ -143,8 +143,6 @@ class Street:
         # Houses finer than the others (`chapter.py`): 1 has the small arches along the first storey, and 2 along
         # them all. Which bays have a spire, where the banners hang and in what colour, and the slates by the doors.
         self.carved, self.spires, self.flags, self.slates = 0, set(), {}, {}
-        # Those that are hung out only on the holy day of the week.
-        self.feasts = {}
         # Whether the plaster has the colour that the city gives the house, so that one knows it again.
         self.washed = False
         # Which of the other walls of a house get a few timbers, by their number, and from which height if not from
@@ -1496,10 +1494,9 @@ def build(street):
             print("no room for a trade at", h.id)
         for where, over, picture in street.signs.get(h.id, ()):
             sign(k, h, where, over, picture, r)
-        for hung, feast in ((street.flags, False), (street.feasts, True)):
-            for where, dye in hung.get(h.id, ()):
-                if not chapter.flag(k, h, where, dye, r, CLEAR, feast):
-                    print("no room for a banner at", h.id)
+        for where, dye in street.flags.get(h.id, ()):
+            if not chapter.flag(k, h, where, dye, r, CLEAR):
+                print("no room for a banner at", h.id)
         if h.id in street.slates:
             chapter.slate(k, h, street.slates[h.id])
         if h.id in street.poled:

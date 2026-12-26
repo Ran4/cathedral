@@ -1802,59 +1802,6 @@ fn there_is_room_at_the_anvil() {
     }
 }
 
-/// Most of the banners by the Gradine are out only on the holy day of the week.
-#[test]
-fn the_banners_are_out_on_the_holy_day() {
-    let pieces = |street: &Street| {
-        let fronts = pack::fronts(street.pack, street.name).fronts;
-        let hung = |front: &&Front| front.batches.iter().any(|batch| batch.name == "feast");
-        fronts.iter().filter(hung).count()
-    };
-    let with: Vec<_> = STREETS
-        .iter()
-        .map(|street| (street.file, pieces(street)))
-        .filter(|(_, count)| *count > 0)
-        .collect();
-    let wanted = [
-        ("fabric_south_cross", 4),
-        ("gradine", 2),
-        ("great_stair", 3),
-    ];
-    assert_eq!(with, wanted);
-
-    let mut app = App::new();
-    app.add_systems(Update, hang_out);
-    let banner = app.world_mut().spawn((HolyDay, Visibility::Hidden)).id();
-    let other = app.world_mut().spawn(Visibility::Inherited).id();
-    let mut seen = |clock: Option<WorldClockState>| {
-        if let Some(clock) = clock {
-            app.insert_resource(clock);
-        }
-        app.update();
-        let seen = |entity| *app.world().get::<Visibility>(entity).unwrap();
-        assert_eq!(seen(other), Visibility::Inherited);
-        seen(banner)
-    };
-    let on = |weekday| {
-        Some(WorldClockState {
-            present: true,
-            weekday,
-            ..default()
-        })
-    };
-    assert_eq!(seen(None), Visibility::Hidden);
-    // Before the engine has said what day it is.
-    assert_eq!(seen(Some(default())), Visibility::Hidden);
-    for day in Weekday::ALL.into_iter().chain([Weekday::Bellday]) {
-        let wanted = if day == Weekday::Bellday {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        assert_eq!(seen(on(day)), wanted, "{day:?}");
-    }
-}
-
 /// How far the colour of the plaster on a street is from that of the walls of its houses, at the
 /// most, however light it is.
 fn off_colour(plan: &CityPlan, file: &str) -> f32 {

@@ -80,6 +80,25 @@ WHERE = {
         ("omb_f0203", -2.4),  # the brewer
         ("omb_f0216", -0.8),  # a great gate
     ],
+    "fabric_south_cross": [
+        ("omb_f0419", -1.2),  # the tavern
+        ("omb_f0421", 0.6),  # the house of the scales
+        ("omb_f0426", -0.6),  # the licensed beds for pilgrims
+        ("omb_f0430", 2.0),  # the last house, and the way on to the Stone Gate
+    ],
+    "gradine": [
+        ("omb_f0421/3", 1.6),  # by the door of the house of the scales
+        ("omb_f0423", 0.0),  # over against the porch of the cathedral
+    ],
+    "great_stair": [
+        ("omb_f0059", 2.0),  # the seller of candles, where the steps begin
+        ("omb_f0416", -2.4),  # over against that
+    ],
+    "fabric_way_upper": [
+        ("omb_f0080", 2.4),  # the mason
+        ("omb_f0076", -1.0),  # a house with a painted board
+        ("omb_f0075", 0.5),  # the last house before Coswald's Yard
+    ],
 }
 
 

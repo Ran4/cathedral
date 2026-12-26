@@ -62,9 +62,8 @@ def wash(k, a, b, floor, clear, r):
     return lowest
 
 
-def piece(k, at, ends, deep, dye, r, shirt=False, cloth=None):
+def piece(k, at, ends, deep, dye, r, shirt=False):
     """A cloth over the line, in soft folds. A shirt hangs by its hem, with its sleeves down."""
-    cloth = k.cloth if cloth is None else cloth
     m, rows = 5, 2
     ts = np.linspace(*ends, m + 1)
     way = at(ts[-1]) - at(ts[0])
@@ -83,7 +82,7 @@ def piece(k, at, ends, deep, dye, r, shirt=False, cloth=None):
     for corners, uv in strips:
         up = np.cross(corners[1] - corners[0], corners[3] - corners[0])
         for face in (1, -1):
-            cloth.brush, cloth.shift = dye / CANVAS, np.zeros(2)
+            k.cloth.brush, k.cloth.shift = dye / CANVAS, np.zeros(2)
             tones = [0.90 + 0.10 * sin(float(p @ way) * 5.0 + fold[0]) for p in corners]
-            cloth.face([p + up / np.linalg.norm(up) * 0.003 * face for p in corners], up * face, uv, tones=tones)
+            k.cloth.face([p + up / np.linalg.norm(up) * 0.003 * face for p in corners], up * face, uv, tones=tones)
     return float(min(p[1] for corners, _ in strips for p in corners))

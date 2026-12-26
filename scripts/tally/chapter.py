@@ -80,10 +80,9 @@ def spire(k, wood, face, c, half, deep, foot, high, tiles, tone, rolls):
     knob(k, peak, tone, 0.42, 0.10)
 
 
-def flag(k, h, where, dye, r, clear, feast=False, deep=2.05, long=0.98):
+def flag(k, h, where, dye, r, clear, deep=2.05, long=0.98):
     """The banner of a procession, on a pole that comes out of the wall over the heads of the people. A sun is
-    sewn on it. For a `feast` only the pole is there on other days: the game hides the cloth
-    (`src/city/fronts.rs`). Gives whether there was room."""
+    sewn on it. Gives whether there was room."""
     s, u = h.side, where * h.wide
     p = next((p for p in h.parts if p.a <= u <= p.b), h.parts[0])
     y = max(p.feet[min(p.feet)] + 2.35, h.under["cloth"] + clear + deep + 0.1, h.under["street"] + h.street.load + deep + 0.1)
@@ -93,20 +92,20 @@ def flag(k, h, where, dye, r, clear, feast=False, deep=2.05, long=0.98):
     tip = d + long + 0.32
     k.pole(s.at(u, y - 0.05, d - 0.1), s.at(u, y + 0.10, tip), 0.028, OLD * 0.55, n=5)
     line = lambda t: s.at(u, y - 0.02 + 0.13 * t, d + 0.24 + long * t)
-    colour, cloth = DYES[dye], k.feast if feast else k.cloth
+    colour = DYES[dye]
     edge = GOLD if dye != "gold" else DYES["red"]
     for a, b, tone, drop in ((0.0, 0.12, edge, deep - 0.12), (0.12, 0.88, colour, deep), (0.88, 1.0, edge, deep - 0.12)):
-        yard.piece(k, lambda t, a=a, b=b: line(a + (b - a) * t), (0.0, 1.0), drop, tone, np.random.default_rng(7), cloth=cloth)
+        yard.piece(k, lambda t, a=a, b=b: line(a + (b - a) * t), (0.0, 1.0), drop, tone, np.random.default_rng(7))
     # Eight rays.
     c = line(0.5) - UP * deep * 0.42
     for way in (-1, 1):
-        cloth.brush, cloth.shift = (edge if dye != "gold" else colour * 0.3) / yard.CANVAS, np.zeros(2)
+        k.cloth.brush, k.cloth.shift = (edge if dye != "gold" else colour * 0.3) / yard.CANVAS, np.zeros(2)
         for i in range(8):
             t = i * pi / 4
             ray, across = s.out * cos(t) + UP * sin(t), -s.out * sin(t) + UP * cos(t)
             reach = 0.36 if i % 2 == 0 else 0.23
             corners = [c + s.along * way * 0.035 + v for v in (across * 0.06, ray * reach, -across * 0.06)]
-            cloth.face(corners, s.along * way, [(0, 0), (0.1, 0.1), (0, 0.1)])
+            k.cloth.face(corners, s.along * way, [(0, 0), (0.1, 0.1), (0, 0.1)])
     return True
 
 

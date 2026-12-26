@@ -28,7 +28,7 @@ from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", lanterns="", bare="", fine="", red="", feast="", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", lanterns="", bare="", fine="", red="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -417,7 +417,7 @@ def hang(street):
 
 
 BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
-own["flame"], own["feast"] = added("flame"), own["cloth"]
+own["flame"] = added("flame")
 RED = material("missing", (4.0, 0.0, 0.0) if OPT["red"] != "no" else (0.01, 0.01, 0.01), both=True)
 for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []:
     burn(street)
@@ -468,7 +468,7 @@ for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []
                 strips = (size[:, 1] >= 0.2) & (size[:, 1] < 0.3) & (np.hypot(size[:, 0], size[:, 2]) > 0.6) & (c[i][:, :, :3] < 0.1).all((1, 2))
                 c = c.copy()
                 c[np.unique(i[strips]), :3] = (0.42, 0.29, 0.18)
-            if cities & (1 if grid is None else 2) and (name != "feast" or OPT["feast"] == "yes"):
+            if cities & (1 if grid is None else 2):
                 p += np.float32((mx - PLACE[0], lift, mz - PLACE[1]))
                 made = mesh(house_id, p, n, uv, c, i, own[name])
                 if change:

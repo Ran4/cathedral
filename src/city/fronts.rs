@@ -33,14 +33,12 @@ use super::{
     tally::Stuff,
     terrain_trial::View,
 };
-use crate::smart_actors::WorldClockState;
 use bevy::{
     camera::visibility::VisibilityRange,
     light::NotShadowCaster,
     math::{ivec2, vec2, vec3},
     prelude::*,
 };
-use cathedral_sim::Weekday;
 use std::{
     collections::{BTreeMap, HashMap},
     ops::Range,
@@ -907,31 +905,7 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
 }
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Update, (works::burn, hang_out));
-}
-
-/// The cloth of the banners that hang by the Gradine only on the holy day of the week, when the
-/// trades close and the nave fills. Their poles are always there.
-#[derive(Component)]
-struct HolyDay;
-
-fn hang_out(
-    clock: Option<Res<WorldClockState>>,
-    mut banners: Query<&mut Visibility, With<HolyDay>>,
-    mut last: Local<Option<bool>>,
-) {
-    let holy = clock.is_some_and(|clock| clock.present && clock.weekday == Weekday::Bellday);
-    if last.replace(holy) == Some(holy) {
-        return;
-    }
-    let seen = if holy {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
-    for mut banner in &mut banners {
-        banner.set_if_neq(seen);
-    }
+    app.add_systems(Update, works::burn);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -962,7 +936,6 @@ pub(super) fn spawn(
                 "plaster" => (&city.plaster, "plaster", true),
                 "tile" => (&stuff.tile, "tiles", true),
                 "cloth" => (&city.canvas, "awnings", true),
-                "feast" => (&city.canvas, "banners of the holy day", true),
                 "sack" => (&stuff.sacking, "loads", true),
                 "cut" => (&stuff.cut, "stones", false),
                 "dark" => (&stuff.dark, "dark", false),
@@ -993,9 +966,6 @@ pub(super) fn spawn(
             ));
             if !shadow {
                 batch.insert(NotShadowCaster);
-            }
-            if length.material == "feast" {
-                batch.insert((HolyDay, Visibility::Hidden));
             }
             if let Some(range) = length.range {
                 batch.insert(range);

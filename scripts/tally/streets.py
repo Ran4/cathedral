@@ -395,9 +395,9 @@ CHAPTER = Street(
     signs={
         "omb_f0419": [(0.3, -1.0, (1, 0))], "omb_f0424": [(-0.32, -1.6, (2, 0))], "omb_f0425": [(0.3, -1.0, (0, 2))], "omb_f0426": [(0.34, -1.0, (2, 3))],
     },
-    # Two on other days, and two on the side of the square. On the holy day of the week there are many more.
+    # Two here and two on the side of the square, and no more. The great banners of the old picture hang from poles
+    # of their own along the stair.
     flags={"omb_f0425": [(-0.36, "red")], "omb_f0428": [(-0.42, "white")]},
-    feasts={"omb_f0424": [(0.36, "blue")], "omb_f0426": [(-0.40, "gold")], "omb_f0430": [(-0.38, "blue")], "omb_f0423": [(0.36, "red")]},
     kept={
         # The gallery over the street, the awning of a shop, and where the washing is made fast.
         "omb_f0416": [(-1.53, 1.57, 3.9, 7.2)], "omb_f0419": [(-4.13, -1.03, 4.4, 7.8)], "omb_f0425": [(-1.4, 1.4, 2.0, 3.0)],
@@ -421,7 +421,6 @@ GRADINE = Street(
     trades={"omb_f0421": "badges"}, kept={"omb_f0421/3": [(-0.1, 0.1, 2.4, 3.42)]},
     signs={"omb_f0421": [(0.32, -1.4, (1, 3))]},
     flags={"omb_f0421": [(-0.40, "gold")], "omb_f0423": [(0.36, "blue")]},
-    feasts={"omb_f0421/3": [(-0.38, "red")], "omb_f0423/1": [(-0.30, "white")]},
     taken={"omb_f0423": (-9.0, 9.0), "omb_f0423/1": (-9.0, 9.0), "omb_f0421/3": (-2.2, -1.2)},
 )
 
@@ -433,11 +432,10 @@ STAIR = Street(
     # The steps rise nine metres past these walls, close by the one on the right.
     width=3.8, high={"omb_i0499", "omb_i0499/1", "omb_f0060"}, dice=(13760, 131000, 132000, 13790, 13820),
     last=(0.6, 0.8), first=(0.5, 0.65), step=(0.18, 0.3), most=1.1, brow_most=1.4, halves=(0.2, 0.3),
-    arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=100.0, homes=0.4, few=0.5, carved=2, **_FINE,
+    arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=76.0, homes=0.4, few=0.5, carved=2, **_FINE,
     bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416"}, spires={"omb_f0059", "omb_f0059/1"},
     trades={"omb_f0059": "candles"}, signs={"omb_f0059": [(0.32, -1.4, (0, 2))]},
-    # From the head of the stair one looks up at the rose, so there is no banner by it on other days.
-    feasts={"omb_f0059": [(-0.36, "gold")], "omb_f0060/1": [(-0.36, "red"), (0.36, "white")], "omb_i0499/1": [(0.3, "blue")]},
+    # From the head of the stair one looks up at the rose, so no banner hangs here.
     taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0)},
 )
 
