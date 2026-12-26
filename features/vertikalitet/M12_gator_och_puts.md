@@ -32,6 +32,7 @@ görs av `scripts/gator/mask.py` ur planen, dörrarna och terrassernas murar:
 | The Cut, hela vägen | stora hällar med lera i fogarna och fyra hjulspår |
 | Där de två vagnarna går | två hjulspår i gatstenen, efter vagnarnas verkliga väg |
 | Gångvägarna mellan husen, inne i kvarteren | gatsten, smalare än längs gatorna |
+| Tanners' Slip, från vägg till vägg | nötta hällar i rader tvärs över, 0,5–1 m |
 | Gårdar mer än 5,5–9 m från en gata, utanför stadsmuren | jord |
 | Gatorna innanför stadsmuren | sten i mitten, jord på sidorna |
 
@@ -57,6 +58,14 @@ Skuggaren läser det lagret bildpunkt för bildpunkt och räknar själv övergå
 steg, och här är en bildpunkt en halv meter, så spårens kanter blev ett rutnät. Spårens skärpa går efter hur mycket av
 marken en bildpunkt tar *tvärs över* spåret. Ser man längs gatan är det mycket mindre än på längden.
 `CATHEDRAL_NO_RUTS=1` tar bort spåren och den upptrampade jorden, bara för mätning. Hällarna ligger kvar.
+
+**Tanners' Slip** är lagd från vägg till vägg med nötta hällar i grått och gulbrunt, i ojämna rader tvärs över
+gränden, och raderna vrider sig i kröken. Där finns ingen rännsten, och pölar står det bara i regn: hudarna ska
+hållas torra. Damm och barkspill ligger längs kanterna. Formen står i `mask.py` (`SLIP`), i kartans fjärde kanal. Den
+hör ihop med husen i `src/city/tanners.rs` och ska inte in utan dem.
+
+Gatans nät ligger 5,9 cm över den bara marken och 1,2 cm över en gård, och kanten högg av de stora hällarna. Där
+ritas därför marken som om den låg lika högt: mönstret flyttas längs blicken. Djupen står i `src/city/gator.rs`.
 
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
 väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står i den och blir fler när det
