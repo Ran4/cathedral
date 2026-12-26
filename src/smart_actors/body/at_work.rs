@@ -22,6 +22,8 @@ const COME_S: f32 = 1.0;
 const GO_S: f32 = 0.22;
 /// The round is asked every so many frames.
 const FRAMES: u32 = 6;
+/// So far the wrist goes from the shoulder before the back bends after it. The arm is 56 cm.
+const STRETCH_M: f32 = 0.535;
 /// The middle of a shaft in a hand that is shut round it, from the wrist, with the thumb outwards.
 const SHAFT: Vec3 = Vec3::new(0.0, -0.074, -0.024);
 /// What a flat hand rests on, how far its wrist is raised, and how a hand at rest is rolled in.
@@ -41,6 +43,8 @@ pub(crate) struct Worker {
     busy: bool,
     /// How far the hands have come, from 0 to 1.
     reach: f32,
+    /// How much further down than others they lean, to have their hands there.
+    further: f32,
     tool: Option<Entity>,
     /// Whether the hands are shut round it.
     shut: bool,
@@ -130,29 +134,42 @@ fn follow_round(
         return;
     }
     for (root, id, transform) in &standing {
-        let Some(&place) = here.get(id) else {
-            continue;
-        };
-        let tool = tool(place.craft).zip(place.bench).map(|(key, bench)| {
-            let at = frame_of(place, transform) * laid(place.craft, Work::of(bench));
-            let tool = (
-                Name::new("Tool at the work"),
-                Mesh3d(assets.model(key)),
-                MeshMaterial3d(assets.painted.clone()),
-                at,
-                crowd_fade(),
-                NotShadowCaster,
-            );
-            commands.spawn(tool).id()
-        });
-        commands.entity(root).try_insert(Worker {
-            place,
-            busy: busy.contains(id),
-            reach: 0.0,
-            tool,
-            shut: false,
-        });
+        if let Some(place) = here.get(id) {
+            let busy = busy.contains(id);
+            begin(&mut commands, &assets, root, transform, place, busy);
+        }
     }
+}
+
+/// Somebody has come to their place. What they need lies there.
+fn begin(
+    commands: &mut Commands,
+    assets: &ItemPropAssets,
+    root: Entity,
+    transform: &Transform,
+    place: &'static Place,
+    busy: bool,
+) {
+    let tool = tool(place.craft).zip(place.bench).map(|(key, bench)| {
+        let at = frame_of(place, transform) * laid(place.craft, Work::of(bench));
+        let tool = (
+            Name::new("Tool at the work"),
+            Mesh3d(assets.model(key)),
+            MeshMaterial3d(assets.painted.clone()),
+            at,
+            crowd_fade(),
+            NotShadowCaster,
+        );
+        commands.spawn(tool).id()
+    });
+    commands.entity(root).try_insert(Worker {
+        place,
+        busy,
+        reach: 0.0,
+        further: 0.0,
+        tool,
+        shut: false,
+    });
 }
 
 /// The place itself, as high as whoever stands there. Whoever turns to the player leaves the work
@@ -222,13 +239,24 @@ fn laid(craft: Craft, work: Work) -> Transform {
     match craft {
         Craft::Fire => {
             let Work { ahead, up } = work.within(0.88, 0.92);
-            pointing(vec3(-0.10, up + 0.03, -ahead - 0.12), vec3(-0.55, 0.0, -0.83))
+            pointing(
+                vec3(-0.10, up + 0.03, -ahead - 0.12),
+                vec3(-0.55, 0.0, -0.83),
+            )
         }
         _ => {
             let Work { ahead, up } = work.within(0.47, 0.50);
-            pointing(vec3(0.10, up + 0.014, -ahead - 0.05), vec3(-0.97, 0.0, -0.24))
+            pointing(
+                vec3(0.10, up + 0.014, -ahead - 0.05),
+                vec3(-0.97, 0.0, -0.24),
+            )
         }
     }
+}
+
+/// Nobody keeps time with their neighbour.
+fn clock(now: f64, seed: u32) -> f32 {
+    ((now + 1.7 * f64::from(seed % 977)) % 3_600.0) as f32
 }
 
 fn moment(craft: Craft, work: Work, t: f32) -> Moment {
@@ -302,7 +330,11 @@ fn shears(Work { ahead, up }: Work, t: f32) -> Moment {
     let on = smoothstep(0.0, 0.8, u) - smoothstep(0.86, 1.0, u);
     // Every snip is a small push.
     let snip = 0.006 * (t * 5.0).sin();
-    let tip = vec3(0.03 - 0.11 * on + snip, up + 0.03, -ahead - 0.03 - 0.03 * on);
+    let tip = vec3(
+        0.03 - 0.11 * on + snip,
+        up + 0.03,
+        -ahead - 0.03 - 0.03 * on,
+    );
     Moment {
         tool: pointing(tip, vec3(-0.95, -0.20, -0.05)),
         hands: [
@@ -354,6 +386,8 @@ struct Arm {
     upper: Quat,
     fore: Quat,
     hand: Quat,
+    /// From the shoulder to the wrist.
+    stretch: f32,
 }
 
 /// The left side is -1 and the right one 1. `wrist` counts from the shoulder.
@@ -370,8 +404,14 @@ fn grasp(side: f32, at: Vec3, shaft: Vec3, elbow: Vec3) -> Arm {
     let along = |fore: Vec3| {
         let back = -(fore - shaft * fore.dot(shaft)).normalize();
         let hand = Quat::from_mat3(&Mat3::from_cols(thumb, back, thumb.cross(back)));
-        let [upper, fore] = arm_to(side, at - hand * SHAFT, elbow);
-        Arm { upper, fore, hand }
+        let wrist = at - hand * SHAFT;
+        let [upper, fore] = arm_to(side, wrist, elbow);
+        Arm {
+            upper,
+            fore,
+            hand,
+            stretch: wrist.length(),
+        }
     };
     let mut arm = along(at.normalize());
     for _ in 0..3 {
@@ -387,9 +427,14 @@ fn rest_on(side: f32, at: Vec3, up: Vec3, fingers: Vec3, elbow: Vec3) -> Arm {
     let (fingers, up) = (flat * cos - up * sin, up * cos + flat * sin);
     let across = (-fingers).cross(up);
     let hand = Quat::from_mat3(&Mat3::from_cols(across, -fingers, up));
-    let [upper, fore] = arm_to(side, at - hand * FINGERTIPS, elbow);
-    let hand = hand * Quat::from_rotation_y(side * ROLL_RAD);
-    Arm { upper, fore, hand }
+    let wrist = at - hand * FINGERTIPS;
+    let [upper, fore] = arm_to(side, wrist, elbow);
+    Arm {
+        upper,
+        fore,
+        hand: hand * Quat::from_rotation_y(side * ROLL_RAD),
+        stretch: wrist.length(),
+    }
 }
 
 type Parts<'w, 's, 'a> = Query<'w, 's, &'a mut Transform, Without<ActorView>>;
@@ -407,7 +452,11 @@ fn shut(which: [bool; 2], rig: &BodyRig, palms: &mut needle::Palms) {
     let assets = &palms.assets;
     let at_rest = [&assets.left_hand_mesh, &assets.right_hand_mesh];
     for (k, palm) in [rig.left_palm, rig.right_palm].into_iter().enumerate() {
-        let shape = if which[k] { &assets.shut_hands[k] } else { at_rest[k] };
+        let shape = if which[k] {
+            &assets.shut_hands[k]
+        } else {
+            at_rest[k]
+        };
         if let Ok(mut mesh) = palms.meshes.get_mut(palm)
             && mesh.0 != *shape
         {
@@ -503,8 +552,7 @@ impl Worker {
             return;
         }
         let w = smoothstep(0.0, 1.0, self.reach);
-        // Nobody keeps time with their neighbour.
-        let t = ((now + 1.7 * f64::from(seed % 977)) % 3_600.0) as f32;
+        let t = clock(now, seed);
         let work = moment(self.place.craft, Work::of(bench), t);
         // They have a hand on it before it moves.
         let held = smoothstep(0.55, 1.0, self.reach);
@@ -517,7 +565,8 @@ impl Worker {
         self.lay(tool, root, parts);
 
         let breath = 0.010 * (t * 1.5).sin();
-        let bow = Quat::from_rotation_y(work.twist) * Quat::from_rotation_x(-work.lean - breath);
+        let lean = work.lean + self.further + breath;
+        let bow = Quat::from_rotation_y(work.twist) * Quat::from_rotation_x(-lean);
         pose.torso.blend_over(JointDelta::from_rotation(bow), w);
         let head = Quat::from_rotation_x(-work.head) * Quat::from_rotation_y(-0.8 * work.twist);
         pose.head.blend_over(JointDelta::from_rotation(head), w);
@@ -530,6 +579,7 @@ impl Worker {
         let to_chest = chest.inverse() * frame_of(self.place, root).compute_affine();
         let way = |way: Vec3| to_chest.transform_vector3(way).normalize();
 
+        let mut stretch = 0.0_f32;
         let mut round_it = [false; 2];
         for (k, side) in [-1.0, 1.0].into_iter().enumerate() {
             let (upper, fore, shoulder, elbow, palm) = if k == 0 {
@@ -562,12 +612,18 @@ impl Worker {
                     rest_on(side, at, way(Vec3::Y), way(fingers), work.elbows[k])
                 }
             };
+            stretch = stretch.max(arm.stretch);
             let lift = smoothstep(0.0, 0.85, self.reach);
-            let joint = |rest: Transform, turn| JointDelta::from_rotation(rest.rotation.inverse() * turn);
+            let joint =
+                |rest: Transform, turn| JointDelta::from_rotation(rest.rotation.inverse() * turn);
             upper.blend_over(joint(shoulder, arm.upper), lift);
             fore.blend_over(joint(elbow, arm.fore), lift);
             let wrist = (arm.upper * arm.fore).inverse() * arm.hand;
             turn(palm, Quat::IDENTITY.slerp(wrist, w), parts);
+        }
+        if self.reach == 1.0 {
+            let enough = (self.further + (stretch - STRETCH_M) * 2.5).clamp(0.0, 0.45);
+            self.further = move_toward(self.further, enough, dt * 0.6);
         }
         let any = round_it != [false; 2];
         if any || self.shut {

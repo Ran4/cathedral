@@ -667,6 +667,9 @@ the way),
 dots on the screen, hidden, and so has every box of the `B` layer. Bevy lays out hidden nodes too, in every frame.
 Without it only who is within some 40 m has a label, `src/smart_actors/actors.rs`. The line `[labels]` in the log says
 that it took),
+`CATHEDRAL_NO_WORK_POSES=1` (for measuring: those who work in the open houses of Cinder Row and the Draper's Reach
+stand there with their hands at the belt, as before, and without tools, `src/smart_actors/body/at_work.rs`. The line
+`[work]` in the log says that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
 and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving

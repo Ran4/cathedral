@@ -50,7 +50,11 @@ pub(super) fn shears() -> Mesh {
             Ring::new(0.138, 0.004, 0.0030).at(side * 0.010, 0.0),
         ]);
         pieces.push((STEEL, blade));
-        let shank = rod(vec3(side * 0.010, 0.134, 0.0), vec3(side * 0.009, 0.232, 0.0), 0.004);
+        let shank = rod(
+            vec3(side * 0.010, 0.134, 0.0),
+            vec3(side * 0.009, 0.232, 0.0),
+            0.004,
+        );
         pieces.push((IRON, shank));
     }
     // The bow is a little wider than the shanks are apart.
