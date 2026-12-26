@@ -104,11 +104,9 @@ LINKS = [
 # node yet joins the nearest one in sight. A way is left out for as long as something shuts it.
 # A room that is a cul-de-sac needs none: people walk thirty metres off the streets on their own.
 WAYS = {
-    # The way by the mouth to where people wait for the rain to end. The rules for that place
-    # name its nodes (`src/city/bellfoot_wait.rs`), and there is a shorter one by the arch.
-    "Bellfoot, by the mouth": [(35.875, -167.125), (35.625, -163.125), (35.125, -162.875), (34.375, -162.875),
-                               (33.625, -163.875), (25.875, -174.125)],
-    "Bellfoot, to the yard": [(35.875, -167.125), (37.5, -169.625), (42.875, -169.625), (68.875, -159.125)],
+    # In at the gate and round the church to the far end of its yard, which is more than thirty metres in.
+    "Saint Maren's churchyard": [(-178.625, -271.875), (-169.125, -271.875), (-159.875, -271.625), (-159.125, -272.875),
+                                 (-158.875, -279.375), (-154.875, -285.125)],
     # Under the long roofs of the Draper's Reach, from gable to gable between the posts and the wares.
     "The first cloth hall": [(24.6, 259.1), (44.5, 245.7)],
     "The third cloth hall": [(79.5, 236.4), (100.7, 218.0)],
@@ -174,6 +172,12 @@ def collision_footprints():
             "  cargo test export_collision_footprints -- --ignored --nocapture"
         )
     return json.loads(COLLISION_PATH.read_text())["footprints"]
+
+
+def whole_houses(plan):
+    """The plan of every house that stands on the ground, in the numbers of the export."""
+    solid = (b for b in plan["buildings"] if b["id"] not in SKIP_DOOR_IDS and b.get("use") != "bridge")
+    return [[[float(str(np.float32(v))) for v in point] for point in b["polygon"]] for b in solid]
 
 
 def build_walkable(plan, grid, *, nave=False, footprints=None):
@@ -677,7 +681,7 @@ def bake():
                 Path(sys.argv[index]).write_text(json.dumps(measurements, indent=2) + '\n')
             log(f"route clearance: {measurements['edges']} edges, {len(measurements['repaired_edges'])} repairs")
         from bake_resident_places import bake_resident_places
-        doc["resident_places"] = bake_resident_places(plan, Surface(grid, main), doc, ROOT)
+        doc["resident_places"] = bake_resident_places(plan, Surface(grid, main), doc, ROOT, old=dict(doc))
         OUT_JSON.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
         patches = doc["resident_places"]["patches"]
         log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
@@ -686,7 +690,12 @@ def bake():
     main = build_walkable(plan, grid)
     surface = Surface(grid, main)
 
-    graph = build_graph(plan, surface)
+    # The roads of the plan keep out of the houses, also where one has a room that is open: a road
+    # drawn across Saint Maren's would go in at the gate of its yard, and out again. What leads
+    # through a house is in `WAYS`.
+    streets = build_walkable(plan, grid, footprints=collision_footprints() + whole_houses(plan))
+    graph = build_graph(plan, Surface(grid, streets))
+    graph.surface = surface
 
     # A place stays where it was for as long as one can stand there, also when ground is opened
     # nearer to the middle of it. Whoever goes to the church stands before it and not among the
@@ -814,7 +823,7 @@ def bake():
     from bake_route_clearance import refine_routes
     refine_routes(surface, doc)
     from bake_resident_places import bake_resident_places
-    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT)
+    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT, old=old)
     patches = doc["resident_places"]["patches"]
     log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
     if old:

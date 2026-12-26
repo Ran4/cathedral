@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     city::{
-        coswald::tests::{BODY_M, away, beside, cities, meets},
+        coswald::tests::{BODY_M, away, beside, cities, meets, stone},
         pack::Solid,
         plan,
     },
@@ -534,7 +534,7 @@ fn the_square_still_looks_up_to_the_lanthorn() {
     }
 }
 
-/// A dog goes wherever the street net is open, and it was baked when the square was empty.
+/// A dog goes wherever the street net is open.
 #[test]
 fn the_dog_of_the_square_goes_through_nothing() {
     for (city, view, nav) in cities() {
@@ -543,7 +543,7 @@ fn the_dog_of_the_square_goes_through_nothing() {
             .filter(|s| s.low < 1.0)
             .collect();
         // The way of some hundred strolls.
-        let through = |dog: Dog| {
+        let through = |dog: Dog, standing: &[Solid]| {
             let mut dog = [dog];
             (0..80_000).any(|_| {
                 step_dogs(&mut dog, 0.25, &nav);
@@ -553,11 +553,11 @@ fn the_dog_of_the_square_goes_through_nothing() {
             })
         };
         let mut pack = seed_pack(&nav).into_iter();
-        let mut dog = pack.find(|dog| dog.id.as_str() == "dog_wick").unwrap();
-        assert!(!through(dog.clone()), "{city:?}");
-        // Control: the leash it had before.
-        dog.leash_m = 30.0;
-        assert!(through(dog), "{city:?}");
+        let dog = pack.find(|dog| dog.id.as_str() == "dog_wick").unwrap();
+        assert!(!through(dog.clone(), &standing), "{city:?}");
+        // Control: a stone at its home that the net does not know.
+        let stone = stone(vec2(dog.base.x as f32, dog.base.z as f32));
+        assert!(through(dog, &[stone]), "{city:?}");
     }
 }
 

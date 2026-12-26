@@ -4,6 +4,7 @@ use crate::{
         bell_square, create_materials, pack::Solid, plan, point_in_polygon, reactive_materials,
         segment_distance_squared,
     },
+    controller::{WALK_BAND_HI, WALK_BAND_LO},
     ground::City,
     smart_actors::WorldClockState,
     weather::{WeatherPlugin, WeatherSettings},
@@ -303,14 +304,15 @@ fn everybody_walks_where_they_did() {
     }
 }
 
-/// A dog goes wherever the street net is open, and it was baked when the yard was empty.
+/// A dog goes wherever the street net is open.
 #[test]
 fn the_dog_of_the_yard_goes_through_nothing() {
     let standing: Vec<_> = solids().into_iter().filter(|s| s.low < 1.0).collect();
     for (city, _, nav) in cities() {
-        let through = |dog: Dog, steps: usize| {
+        let through = |dog: Dog, standing: &[Solid]| {
             let mut dog = [dog];
-            (0..steps).any(|_| {
+            // Some hundred strolls.
+            (0..80_000).any(|_| {
                 step_dogs(&mut dog, 0.25, &nav);
                 let at = dog[0].position_m;
                 let at = vec2(at.x as f32, at.z as f32);
@@ -318,12 +320,21 @@ fn the_dog_of_the_yard_goes_through_nothing() {
             })
         };
         let mut pack = seed_pack(&nav).into_iter();
-        let mut dog = pack.find(|dog| dog.id.as_str() == "dog_coswald").unwrap();
-        // Some hundred strolls.
-        assert!(!through(dog.clone(), 80_000), "{city:?}");
-        // Control: the leash it had before.
-        dog.leash_m = 32.0;
-        assert!(through(dog, 400_000), "{city:?}");
+        let dog = pack.find(|dog| dog.id.as_str() == "dog_coswald").unwrap();
+        assert!(!through(dog.clone(), &standing), "{city:?}");
+        // Control: a stone at its home that the net does not know.
+        let stone = stone(vec2(dog.base.x as f32, dog.base.z as f32));
+        assert!(through(dog, &[stone]), "{city:?}");
+    }
+}
+
+/// A stone a metre and a half across.
+pub(in crate::city) fn stone(at: Vec2) -> Solid {
+    let corners = [[-0.75, -0.75], [0.75, -0.75], [0.75, 0.75], [-0.75, 0.75]];
+    Solid {
+        ring: corners.map(|[x, z]| [at.x + x, at.y + z]).to_vec(),
+        low: 0.0,
+        high: 0.5,
     }
 }
 

@@ -29,13 +29,9 @@ const BURDEN_M: f32 = 2.5;
 /// The platform of the crier in the plan.
 const BOARDS: [f32; 4] = [10.3, -171.0, 23.3, -163.0];
 
-/// Bellfoot Passage, and its two walls as if they were whole.
+/// Bellfoot Passage.
 const PORCH: [f32; 4] = [34.45, -176.5, 40.65, -163.5];
-const WALLS: [[f32; 4]; 2] = [
-    [34.45, -176.5, 35.15, -163.5],
-    [39.95, -176.5, 40.65, -163.5],
-];
-/// From where to where along Z each of them is open: the arch to the square, and the gate.
+/// From where to where along Z each of its walls is open: the arch to the square, and the gate.
 const OPENINGS: [[f32; 2]; 2] = [[-169.1, -164.9], [-171.26, -167.86]];
 /// The table and the planks in there. They stand by the walls.
 const ASIDE: [[f32; 4]; 2] = [
@@ -103,7 +99,7 @@ pub(in crate::city) fn porch() -> Vec<Solid> {
 }
 
 fn by_the_walls(solid: &Solid) -> bool {
-    let mut plans = WALLS.iter().chain(&ASIDE);
+    let mut plans = PORCH_WALLS.iter().chain(&ASIDE);
     plans.any(|plan| on(&solid.ring, *plan))
 }
 
@@ -154,9 +150,8 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     assert!(shadows < 75_000, "{shadows} in the shadow map");
 }
 
-/// The streets were baked round the block of the plan, the platform and the walls of the porch.
-/// Nothing that stops a body is anywhere else but what stands close by those walls, so nobody has
-/// less room than before.
+/// Nothing that stops a body is outside the block of the plan, the platform and the walls of the
+/// porch, but what stands close by those walls. So the lanes round them keep their breadth.
 #[test]
 fn nothing_low_stands_outside_the_old_plan() {
     let block = block();
@@ -180,7 +175,7 @@ fn nothing_low_stands_outside_the_old_plan() {
 #[test]
 fn the_porch_is_open_at_the_arch_and_at_the_gate_only() {
     let porch = porch();
-    for ([x0, z0, x1, z1], [from, to]) in WALLS.into_iter().zip(OPENINGS) {
+    for ([x0, z0, x1, z1], [from, to]) in PORCH_WALLS.into_iter().zip(OPENINGS) {
         let count = ((z1 - z0) / 0.1) as usize;
         let mut open = 0;
         for k in 0..count {
@@ -228,9 +223,8 @@ fn nobody_walks_into_what_stands_in_the_porch() {
         bodies.retain(meets_a_body);
         let [low, high] = [-0.5, 0.5].map(|half| CRATE_CENTER + CRATE_SIZE * half);
         bodies.push(boxed([low.x, low.z, high.x, high.z], low.y, high.y));
-        let around = |(x, z, r, top): (f32, f32, f32, f32)| {
-            boxed([x - r, z - r, x + r, z + r], 0.0, top)
-        };
+        let around =
+            |(x, z, r, top): (f32, f32, f32, f32)| boxed([x - r, z - r, x + r, z + r], 0.0, top);
         bodies.extend(BASKETS.map(around));
         assert_eq!(walked_into(&bodies), 0, "{city}");
         // Control: a table twice as broad as others.

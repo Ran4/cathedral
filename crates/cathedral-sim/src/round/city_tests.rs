@@ -612,8 +612,8 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
     }
 }
 
-/// Bellfoot Passage has an arch to the square and a gate to the yard, by X and Z. Townspeople do
-/// not know them until the next bake, but whoever plays goes through.
+/// Bellfoot Passage has an arch to the square and a gate to the yard, by X and Z. To townspeople
+/// both walls are whole (`src/city/carved.rs`), but whoever plays goes through.
 const OPENINGS: [[f64; 4]; 2] = [
     [34.45, -169.1, 35.15, -164.9],
     [39.95, -171.26, 40.65, -167.86],

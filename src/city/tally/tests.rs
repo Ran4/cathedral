@@ -3,6 +3,7 @@ use crate::{
     city::{
         add_rotated_box_collider, building_verticals,
         carved::{Footprints, footprints},
+        coswald::tests::stone,
         door_edges,
         pack::Solid,
         plan, plan_facade_openings, point_in_polygon, segment_distance_squared,
@@ -149,20 +150,31 @@ const CART: [[f32; 2]; 12] = [
 ];
 const WHEELS_M: f32 = 1.232;
 
-/// Every way under the bridge is as open as when the streets were baked: the links in their whole
-/// breadth, the room round the three posts and by the hoist, the places of the crowd and the cart.
+/// Every way under the bridge is open: the links in their whole breadth, the room round the three
+/// posts and by the hoist, the places of the crowd and the cart.
 #[test]
 fn everybody_walks_and_stands_where_they_did() {
     let standing: Vec<_> = solids().into_iter().filter(|s| s.low < HEAD_M).collect();
     assert!(standing.len() >= 4);
     let stand = old_stands();
-    // The pier is where nobody could go before either.
+    // The pier is where a stand of the plan was, nearer to the post than the rest.
     let in_the_stand = |solid: &Solid| {
         let inside = |p: &[f32; 2]| point_in_polygon(Vec2::from(*p), &stand[0]);
         solid.ring.iter().all(inside)
     };
     let piers = standing.iter().filter(|solid| in_the_stand(solid));
     assert_eq!(piers.count(), 1);
+    // What stands out of a wall by less than a hand's breadth is in nobody's way.
+    let houses = plan::load().buildings;
+    let on_a_wall = |solid: &Solid| {
+        let by = |house: &plan::Building| {
+            let mut corners = solid.ring.iter();
+            corners.all(|&at| away(&house.polygon, at.into()) < 0.1)
+        };
+        houses.iter().any(by)
+    };
+    let free = standing.iter().filter(|solid| !on_a_wall(solid)).count();
+    assert!(free > 20, "{free} of {}", standing.len());
     for (city, nav) in streets() {
         let links = nav.adjacency();
         let at = |node: usize| {
@@ -187,16 +199,7 @@ fn everybody_walks_and_stands_where_they_did() {
             .map(|spot| vec2(spot.xz[0] as f32, spot.xz[1] as f32))
             .collect();
         assert!(spots.len() > 500);
-        for solid in &standing {
-            // What stands out of a wall by less than a hand's breadth was never walked on.
-            let walked = solid.ring.iter().any(|&[x, z]| {
-                [-0.02, 0.02]
-                    .iter()
-                    .any(|e| nav.is_walkable(f64::from(x + e), f64::from(z + e)))
-            });
-            if !walked && !in_the_stand(solid) {
-                continue;
-            }
+        for solid in standing.iter().filter(|solid| !on_a_wall(solid)) {
             assert!(blocks(&solid.ring).is_none(), "{city}: {:?}", solid.ring);
             if !in_the_stand(solid) {
                 for post in &posts {
@@ -234,13 +237,13 @@ fn everybody_walks_and_stands_where_they_did() {
     }
 }
 
-/// A dog goes wherever the street net is open, and it was baked before all of this.
+/// A dog goes wherever the street net is open.
 #[test]
 fn the_dog_of_the_square_goes_through_nothing() {
     let standing: Vec<_> = solids().into_iter().filter(|s| s.low < 1.0).collect();
     for (city, nav) in streets() {
         // The way of some hundred strolls.
-        let through = |dog: Dog| {
+        let through = |dog: Dog, standing: &[Solid]| {
             let mut dog = [dog];
             (0..80_000).any(|_| {
                 step_dogs(&mut dog, 0.25, &nav);
@@ -250,11 +253,11 @@ fn the_dog_of_the_square_goes_through_nothing() {
             })
         };
         let mut pack = seed_pack(&nav).into_iter();
-        let mut dog = pack.find(|dog| dog.id.as_str() == "dog_tallage").unwrap();
-        assert!(!through(dog.clone()), "{city}");
-        // Control: the leash it had before.
-        dog.leash_m = 28.0;
-        assert!(through(dog), "{city}");
+        let dog = pack.find(|dog| dog.id.as_str() == "dog_tallage").unwrap();
+        assert!(!through(dog.clone(), &standing), "{city}");
+        // Control: a stone at its home that the net does not know.
+        let stone = stone(vec2(dog.base.x as f32, dog.base.z as f32));
+        assert!(through(dog, &[stone]), "{city}");
     }
 }
 

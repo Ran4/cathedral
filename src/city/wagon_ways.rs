@@ -1,6 +1,6 @@
 //! The wagons of the road parties against all that stands in the streets. Their runs lie in the
 //! simulation (`round/cart_road.rs`). It knows the streets as they were baked, and nothing of
-//! what a place has set in them since.
+//! what a place has set in them since, or outside `build_city`.
 
 use super::{
     built_collision_world, built_terraces, plan,

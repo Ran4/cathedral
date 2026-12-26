@@ -7,7 +7,8 @@
 //! The square is level in both cities, and all of it is as high as the tower.
 //!
 //! Under those stairs is Bellfoot Passage, after `bellfoot_passage_001.png`. It has an arch to the
-//! square, and the low wall on its other side is open between two posts.
+//! square, and the low wall on its other side is open between two posts. Only whoever plays goes
+//! through those: to the streets both walls are whole (`carved.rs`).
 //!
 //! The plan has one great block for the tower. The tower is a narrow one in its north-west
 //! corner, and nothing of it is outside the block lower than a man can reach. Where its walls
@@ -43,6 +44,13 @@ pub(super) const OPEN: [[f32; 4]; 3] = [
     [33.8, -190.25, 35.3, -176.5],
     [33.8, -201.5, 34.9, -190.25],
     [46.5, -177.1, 55.8, -176.5],
+];
+
+/// The two walls of Bellfoot Passage, as if they were whole.
+#[cfg(test)]
+pub(super) const PORCH_WALLS: [[f32; 4]; 2] = [
+    [34.45, -176.5, 35.15, -163.5],
+    [39.95, -176.5, 40.65, -163.5],
 ];
 
 /// The form counts from here.

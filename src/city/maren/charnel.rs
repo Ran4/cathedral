@@ -62,7 +62,7 @@ const DOOR_HIGH: f32 = 2.05;
 const SLATE: [Span; 2] = [[-0.72, 0.72], [2.5, 2.98]];
 /// The lantern on its iron: along the wall, up to the middle of its flame, and out.
 pub(super) const LANTERN: [f32; 3] = [-1.75, 2.86, 0.62];
-/// The broom and the basket stand in the strip by the wall that the walking net leaves free.
+/// The broom and the basket, which stand close by the wall.
 pub(super) const TOOLS: [Span; 3] = [[1.05, 1.95], [-0.3, 0.55], [-0.02, 0.33]];
 
 /// The burnt wall seen from the Green, with `u` = 0 in the middle of its door.

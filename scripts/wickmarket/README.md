@@ -34,7 +34,8 @@ A piece of ware (`@ware` in `works.py`) is made in two forms: as it is, and with
 `self.far` is set. The game draws the second from twelve metres on. So a new ware needs both, and in both it has to ask
 for as many random numbers. `look.py --wares fine` and `--wares simple` draw one of them everywhere, to lay side by side.
 
-The streets were baked when the square was open, so nothing that stops a body may stand in anybody's way: not in a
+The streets go round what stops a body here, and after a change to the solids they have to be baked anew
+(`scripts/terrain/README.md`). Nothing of it may stand in anybody's way: not in a
 lane, not where somebody has a place of their own, and not within six metres of the middle, where everybody works. The
 near end of the row and the pound-house are open below for that reason. `src/city/wickmarket/tests.rs` holds all of
 that, and it wants a solid for whatever is drawn between knee and head.

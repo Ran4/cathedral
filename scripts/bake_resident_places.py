@@ -187,8 +187,9 @@ def exclusion_mask(plan, surface, doc, root):
     return np.array(image)>0
 
 
-def bake_resident_places(plan, surface, doc, root, also=None):
-    """`also` is a mask of more cells where nobody may stand."""
+def bake_resident_places(plan, surface, doc, root, also=None, old=None):
+    """`also` is a mask of more cells where nobody may stand. A spot under a roof that `old` has
+    stays for as long as one can stand there: the rules for some roofs count on where they are."""
     g = surface.grid
     forbidden = exclusion_mask(plan,surface,doc,root)
     if also is not None:
@@ -281,6 +282,15 @@ def bake_resident_places(plan, surface, doc, root, also=None):
             return sum((a[1]>z)!=(b[1]>z) and x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]
                        for a,b in zip(poly,poly[1:]+poly[:1])) % 2 == 1
         count = 0
+        for slot in (old or {}).get('resident_places',{}).get('shelter_spots',[]):
+            point = tuple(slot['spot']['xz'])
+            if slot['shelter'] != shelter['id'] or not surface.walkable_cell(*g.cell(*point)):
+                continue
+            if also is not None and also[g.cell(*point)] or not inside(point) or not collision_clear(point):
+                continue
+            positions[math.floor(point[0]/SPACING),math.floor(point[1]/SPACING)].append(point)
+            shelter_spots.append(slot)
+            count += 1
         for row in range(math.floor(min(p[1] for p in poly)/2),math.ceil(max(p[1] for p in poly)/2)):
             for col in range(math.floor(min(p[0] for p in poly)/2),math.ceil(max(p[0] for p in poly)/2)):
                 r,c = g.cell(col*2+.5,row*2+.5)

@@ -243,8 +243,8 @@ fn the_yard_is_walled_in_and_the_player_can_reach_the_door() {
     });
 }
 
-/// What stands before the old walls stands where nobody walks, in either city, but for the
-/// outer post of the porch: that is beyond the places where people wait out the rain.
+/// What stands before the old walls stands where nobody walks, in either city. The outer post of
+/// the porch is beyond the places where people wait out the rain.
 #[test]
 fn the_posts_are_in_nobodys_way() {
     let solids = street_solids(&|_| 0.);
@@ -255,6 +255,8 @@ fn the_posts_are_in_nobodys_way() {
     for (city, json, bits) in NETS {
         let nav = NavData::from_parts(json, bits).unwrap();
         let grid = nav.grid();
+        // Control: a post in the lane before the gate.
+        let lane = upright([-179., -272., -178.5, -271.5], [0., 2.5]);
         let (mut cells, mut caught) = (0, 0);
         for row in 0..grid.h {
             for col in 0..grid.w {
@@ -266,12 +268,9 @@ fn the_posts_are_in_nobodys_way() {
                 }
                 cells += 1;
                 for (ring, _) in &solids {
-                    if from_solid(p, ring) > 0. {
-                        continue;
-                    }
-                    caught += 1;
-                    assert!(p.distance(outer) < 0.3, "{city}: {p} in {ring:?}");
+                    assert!(from_solid(p, ring) > 0., "{city}: {p} in {ring:?}");
                 }
+                caught += usize::from(from_solid(p, &lane.0) == 0.);
             }
         }
         assert!(cells > 20_000, "{city}: {cells}");

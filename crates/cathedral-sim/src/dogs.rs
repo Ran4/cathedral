@@ -204,8 +204,7 @@ const PACK: &[DogSeedRow] = &[
         description: "a rangy brindle dog",
         coat: DogCoat::Brindle,
         build: 1.0,
-        // In the open middle of the square. The street net does not know the houses and the
-        // stalls round it, and a longer leash leads through them.
+        // In the open middle of the square, between the houses and the stalls.
         x: -14.0,
         z: 245.0,
         leash_m: 9.0,
@@ -217,8 +216,7 @@ const PACK: &[DogSeedRow] = &[
         coat: DogCoat::Black,
         build: 1.12,
         x: -222.6,
-        // The street net does not know the bridge's pier, the balance or the goods. This much
-        // of the square is clear of them.
+        // This much of the square is clear of the bridge's pier, the balance and the goods.
         z: 58.0,
         leash_m: 9.0,
     },
@@ -228,9 +226,8 @@ const PACK: &[DogSeedRow] = &[
         description: "a smoke-grey wolfhound",
         coat: DogCoat::Grey,
         build: 1.15,
-        // The corner of the yard where the masons have nothing: the street net does not
-        // know what they have built since, and a longer leash leads through it. In the
-        // level city it would also lead round half the town, from one node to the next.
+        // The corner of the yard where the masons have nothing. In the level city a longer
+        // leash would lead round half the town, from one node to the next.
         x: 252.4,
         z: 128.5,
         leash_m: 8.0,

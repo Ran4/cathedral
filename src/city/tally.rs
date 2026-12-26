@@ -7,9 +7,8 @@
 //! towards the square goes with the floor of that house ([`HANGS`]). The oxen under the yoke are
 //! those of `smart_actors/oxen.rs`.
 //!
-//! The streets were baked when the bridge was a floor in the air, and they stay as they were.
-//! The pier stands where a stall was, and the tower and the goods where nobody walks
-//! (`tests.rs`). The way along the toll-house goes through under the tower, and so does the one
+//! The pier stands where the plan has a stall, and the tower and the goods where nobody walks
+//! (`tests.rs`). The streets go round them, so they have to be baked anew when one moves. The way along the toll-house goes through under the tower, and so does the one
 //! from the bridge to its door.
 
 #[cfg(test)]
