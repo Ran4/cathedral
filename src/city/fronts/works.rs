@@ -92,9 +92,9 @@ pub(in crate::city) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     put(world, trial, "thing");
 }
 
-/// What has come since the net was baked: the anvil of the smithy, and what people have in the lane
-/// under the Cut. It comes after `build_city` until the net is baked again ("En andra bakning" in
-/// `features/gangvagarna_bakas_om.md`).
+/// What has come since the net was baked: the anvil of the smithy, what people have in the lane under
+/// the Cut, and what the workshops within the Stone Gate have put out. It comes after `build_city`
+/// until the net is baked again ("En andra bakning" in `features/gangvagarna_bakas_om.md`).
 pub(in crate::city) fn set_down(
     mut collision_world: ResMut<CollisionWorld>,
     trial: Option<Res<View>>,

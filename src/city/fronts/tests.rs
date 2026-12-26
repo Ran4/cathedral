@@ -1402,7 +1402,7 @@ fn seen<'a>(
 /// Does a face that is turned to an eye lie between that and a place?
 fn crosses(eye: Vec3, at: Vec3, [a, b, c]: &[Vec3; 3]) -> bool {
     let way = at - eye;
-    let normal = (*b - *a).cross(*c - *a);
+    let normal = (*b - *a).cross(*c - *a).normalize_or_zero();
     let facing = normal.dot(way);
     // `along` goes to the left of one who looks at the wall, so the faces are the other way round.
     if facing <= 1e-9 {
@@ -1415,7 +1415,7 @@ fn crosses(eye: Vec3, at: Vec3, [a, b, c]: &[Vec3; 3]) -> bool {
     let on = eye + way * far;
     [(a, b), (b, c), (c, a)]
         .into_iter()
-        .all(|(p, q)| (*q - *p).cross(on - *p).dot(normal) >= -1e-6)
+        .all(|(p, q)| (*q - *p).cross(on - *p).dot(normal) >= -1e-5)
 }
 
 const NETS: [(&str, &[u8]); 2] = [

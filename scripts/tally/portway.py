@@ -39,9 +39,13 @@ def glass_end(k, wood, end, d, y, p, r):
     wide, low, high = d[1] - d[0] - 0.42, foot + 0.52, head - foot - 0.52 - 0.42
     mid = (d[0] + d[1]) / 2
     wood.framed(end, d, (foot, head), [(mid, low, wide, high, "lattice")], 1.3, base=p.oak, lime=p.lime * 0.92, seed=int(r.integers(90)))
-    k.dark.brush = vec(0.052, 0.070, 0.082) / vec(0.08, 0.07, 0.06)
+    # The bar goes on round the corner from those of the front (`glass_storey`), and one more stands under it.
+    wood.rail(end, (d[0] + 0.12, d[1] - 0.12), low + high * 0.64, 0.11, 0.17, p.oak, 0.005)
+    wood.stud(end, mid, (low - 0.02, low + high * 0.64), 0.07, 0.12, p.oak)
+    # The game makes glass only over the street. Here it is painted, with the light of the sky in its upper half.
+    k.dark.brush = vec(0.120, 0.150, 0.172) / vec(0.08, 0.07, 0.06)
     a, b = mid - wide / 2 - 0.08, mid + wide / 2 + 0.08
-    k.dark.quad(end.at(a, low - 0.08, -0.105), end.at(b, low - 0.08, -0.105), end.at(b, low + high + 0.08, -0.105), end.at(a, low + high + 0.08, -0.105), normal=end.out)
+    k.dark.face([end.at(a, low - 0.08, -0.06), end.at(b, low - 0.08, -0.06), end.at(b, low + high + 0.08, -0.06), end.at(a, low + high + 0.08, -0.06)], end.out, [(0, 0)] * 4, tones=[0.55, 0.55, 1.15, 1.15])
 
 
 def burning_glass(k, h, way):

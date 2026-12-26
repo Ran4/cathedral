@@ -329,7 +329,7 @@ PORT = Street(
     # All of it on the side where nobody walks along the walls: a bench, and what the workshops have put out.
     baked=False,
     stands=[
-        ("omb_f0066", 2.45, 0.22, 0, "bench"), ("omb_f0069", 3.25, 0.42, 3, "crates"), ("omb_f0070", 3.30, 0.55, -4, "blocks"), ("omb_f0070", 2.30, 0.30, 0, "small tub"),
+        ("omb_f0066", 2.45, 0.22, 0, "bench"), ("omb_f0069", 3.25, 0.42, 3, "crates"), ("omb_f0070", 3.30, 0.35, -4, "blocks"), ("omb_f0070", 2.30, 0.30, 0, "small tub"),
         ("omb_f0071", 3.45, 0.42, 0, "wood"),
     ],
     # A chest, sacks and crates stand by these walls. The shores stand along the whole of Crake's, and nobody

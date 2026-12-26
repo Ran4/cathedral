@@ -187,7 +187,7 @@ def food(k, f, room, r):
 
 def lenses(k, f, room, r):
     """Round glasses in rings of brass, from a burning glass down to those for the eyes, two and two."""
-    brass, glass = dull((0.170, 0.110, 0.034)), dull((0.150, 0.205, 0.200))
+    brass, glass = dull((0.170, 0.110, 0.034)), dull((0.085, 0.118, 0.124))
     for x, wide in ((-0.58, 0.125), (-0.22, 0.100), (0.10, 0.135), (0.42, 0.062), (0.56, 0.062)):
         wide = min(wide, (room - 0.06) / 2)
         g = f.on(x, -0.05 - wide, 0, turn=r.uniform(-32, 32))
