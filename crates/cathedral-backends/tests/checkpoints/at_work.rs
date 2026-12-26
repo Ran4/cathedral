@@ -100,7 +100,16 @@ fn a_day_at_work(nav: &Arc<NavData>) {
     let loaded = City::restore_under(saved, city.spatial_seq, setup()).expect("restores");
     assert_eq!(ids(&at_work(&loaded)), ids(&there));
 
-    // The rain sends the gravedigger under the porch, and nobody out of a shop or a hall.
+    // At this hour those who pass Saint Maren's on their way to work fill the porch in the first
+    // seconds of rain, and whoever finds no room stays where they are. By nine they are past.
+    let fed = |city: &mut City, _: usize| {
+        feed(city);
+        Vec::new()
+    };
+    city.step_until(700, "nine o'clock", fed, |city, _| city.now >= 300.0);
+
+    // The rain sends the gravedigger under a roof, and nobody out of a shop or a hall.
+    let there = at_work(&city);
     let dry = there.iter().filter(|(_, place)| place.is_dry());
     let dry: Vec<ActorId> = dry.map(|(id, _)| id.clone()).collect();
     let digger = ActorId::from_raw("a8ewf");
@@ -114,7 +123,9 @@ fn a_day_at_work(nav: &Arc<NavData>) {
     for id in &dry {
         assert!(wet.contains(id), "{id} has left for the rain");
     }
-    assert!(!wet.contains(&digger));
+    let world = city.engine.world();
+    let roof = city.engine.round().weather_shelter(world, &digger);
+    assert!(roof.is_some() && !wet.contains(&digger), "{roof:?}");
 
     // From noon some have another place: Rohese Skell measures at the ell, and Noll Fitch is
     // among the graves by the apse.
