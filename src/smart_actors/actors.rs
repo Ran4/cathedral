@@ -21,7 +21,7 @@ use super::body::figures::ClothesMaterial;
 use super::body::firelight::FireLit;
 use super::body::wall_rest::Idler;
 use super::model::{ActorControl, ActorId, MovementInbox, WorldMirror};
-use super::name_sight::{Between, NameSight};
+use super::name_sight::{Between, NameSight, Sign};
 use super::targeting::{ActorFocus, ActorTarget};
 use super::{HEARING_RADIUS_M, SmartActorRuntime};
 
@@ -29,6 +29,8 @@ pub(super) const NAME_ANCHOR_Y: f32 = 0.9;
 const MAX_NAME_LABEL_DISTANCE_M: f32 = 35.0;
 const FULL_STRANGER_NAME_LABEL_DISTANCE_M: f32 = 8.0;
 const MAX_STRANGER_NAME_LABEL_DISTANCE_M: f32 = 15.0;
+/// Where over a label the place of the name is, from its corner. The label is 108 pixels wide.
+const NAME_LABEL_ANCHOR: Vec2 = Vec2::new(54.0, 34.0);
 const NAME_LABEL_BACKGROUND_ALPHA: f32 = 0.78;
 const NAME_LABEL_SHADOW_ALPHA: f32 = 0.75;
 const MAX_VISIBLE_NAME_LABELS: usize = 20;
@@ -78,8 +80,8 @@ pub struct SpeechAnchor(pub ActorId);
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NameAnchor(pub(super) ActorId);
 
-/// Beside the [`NameAnchor`]: how many bodies were made before this one. Of two names on top of
-/// each other, that of whoever came last is seen.
+/// Beside the [`NameAnchor`]: how many bodies were made before this one. While one of two names on
+/// top of each other fades, that of whoever came last lies over the other.
 #[derive(Component, Debug)]
 pub(crate) struct LabelOrder(i32);
 
@@ -617,7 +619,7 @@ fn name_label_colors(opacity: f32) -> (Color, Color, Color) {
 
 /// Where the corner of a label goes for an anchor here on the screen.
 fn name_label_corner(anchor: Vec2) -> [Val; 2] {
-    [Val::Px(anchor.x - 54.0), Val::Px(anchor.y - 34.0)]
+    (anchor - NAME_LABEL_ANCHOR).to_array().map(Val::Px)
 }
 
 fn thinking_indicator(indicator_layer: Entity, name_font: FontSource) -> impl Bundle {
@@ -670,6 +672,7 @@ pub(crate) fn position_actor_name_labels(
     mut labels: Query<(
         Entity,
         &ActorNameLabel,
+        &ComputedNode,
         &mut Node,
         &mut Visibility,
         &mut TextColor,
@@ -678,7 +681,7 @@ pub(crate) fn position_actor_name_labels(
     )>,
 ) {
     let Ok((camera, camera_transform)) = cameras.single() else {
-        for (_, _, _, mut visibility, _, _, _) in &mut labels {
+        for (_, _, _, _, mut visibility, _, _, _) in &mut labels {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
@@ -765,6 +768,33 @@ pub(crate) fn position_actor_name_labels(
         let place = camera.world_to_ndc(camera_transform, name);
         place.is_some_and(|at| at.z > 0.0 && at.x.abs().max(at.y.abs()) < 1.0)
     });
+    // How large every label is, by the last layout. One that has had none yet is in nobody's way.
+    let labelled: HashMap<&ActorId, Vec2> = labels
+        .iter()
+        .map(|(_, label, laid_out, ..)| {
+            let size = laid_out.size() * laid_out.inverse_scale_factor();
+            (&label.0, size)
+        })
+        .collect();
+    let signs: Vec<Option<Sign>> = nearest
+        .iter()
+        .zip(&shown)
+        .map(|(&(actor_id, position, stranger, squared), shown)| {
+            let size = labelled.get(actor_id).filter(|size| size.x > 0.0)?;
+            if *shown <= 0.0 {
+                return None;
+            }
+            let at = camera.world_to_viewport(camera_transform, position).ok()?;
+            let corner = at - NAME_LABEL_ANCHOR;
+            let distance_m = squared.sqrt();
+            Some(Sign {
+                place: Rect::from_corners(corner, corner + *size),
+                distance_m,
+                strength: name_label_opacity(distance_m, stranger),
+            })
+        })
+        .collect();
+    sight.make_way(&people, &signs, &mut shown, seconds);
     let visible: HashMap<&ActorId, (Vec3, bool, f32)> = nearest
         .iter()
         .zip(shown)
@@ -776,9 +806,8 @@ pub(crate) fn position_actor_name_labels(
         .collect();
 
     if let Some(layer) = layer {
-        let labelled: HashSet<&ActorId> = labels.iter().map(|(_, label, ..)| &label.0).collect();
         for (actor_id, position, order) in ready {
-            if labelled.contains(actor_id) {
+            if labelled.contains_key(actor_id) {
                 continue;
             }
             let Some(actor) = mirror.actor(actor_id) else {
@@ -797,6 +826,7 @@ pub(crate) fn position_actor_name_labels(
     for (
         entity,
         label,
+        _,
         mut node,
         mut visibility,
         mut text_color,
