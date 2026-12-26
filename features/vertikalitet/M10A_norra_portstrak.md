@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Orkestratorn har sagt ja till formen (906) och bild med tre krav (909). Spelkoden är skriven till bygge 50, inte byggd.** Gren: `vertical/t10-norrport`, ovanpå `vertical/t0-49`.
+Status: 2026-12-26 · **Orkestratorn har sagt ja till formen (906) och bild med tre krav (909). Spelkoden är skriven till bygge 50, inte byggd.** Gren: `vertical/t10-norrport`, ovanpå `vertical/t0-bygge-50`.
 Utkastet från 2026-12-19 ligger på `vertical/m10a-norrport` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10A · Portvägen, från Stone Gate ner till Coswalds gård
@@ -35,7 +35,7 @@ Räknat på alla vägar som stadens personer går en vanlig dag, på näten till
 | `omb_f0064`, två våningar | Bertran Crake, en av kvarterets två bencher | **Den halva ruinen.** Han kom hem till sin farbrors hus, "half fallen and half claimed", och processar om väggarna. Halva huset står. Andra halvan är bara stolpar, avbrutna bjälkar och takstolar under ett gammalt segel, och hålls av stöttor av nytt virke med domstolens märke i rödockra |
 | `omb_f0065`, en våning, närmast gården | Magasin | Kalk i en korg i lyftbommen |
 | `omb_f0066`, två våningar | Aldith Sedge, sex år, springflicka | En bänk, och **linan med korgen** från hennes fönster |
-| `omb_f0067`, två våningar | Betriss Skell, som sitter i Stone House | **Igenspikat.** Alla luckor är stängda med en planka över |
+| `omb_f0067`, två våningar | Betriss Skell, som sitter i Stone House | **Igenspikat.** Alla luckor är stängda med en planka över, och boden är igenbrädad från marken till överliggaren |
 | `omb_f0068`, två våningar | Sible Sedge, Aldiths mor, springflicka på äldre dagar | Korgar under utskjuten, och linans andra ände. Den går över det stängda huset |
 | `omb_f0069`, två våningar | Verkstad, ingen bor där | Verktyg under utskjuten och hammaren på skylten |
 | `omb_f0070`, en våning | Verkstad, ingen bor där | Murarnas mallar på väggen, sten på marken |
@@ -51,7 +51,7 @@ Räknat på alla vägar som stadens personer går en vanlig dag, på näten till
 | | Platt | Klättrande | Harne Road (46) |
 |---|---|---|---|
 | Hus | 11 | 11 | 28 |
-| Trianglar nära | 20 452 | 20 324 | 51 523–59 094 på östergatorna |
+| Trianglar nära | 20 418 | 20 418 | 51 523–59 094 på östergatorna |
 | Trianglar på håll, från 90 m | 1 213 | 1 213 | 3 479–4 165 |
 | Mätt kostnad | inte mätt | inte mätt | 0,16–0,19 ms |
 
@@ -63,12 +63,17 @@ Räknat på alla vägar som stadens personer går en vanlig dag, på näten till
   Alla har minst 60 cm mer fritt än regeln kräver till närmaste väg och ståplats, i båda städernas nät. De är nya hinder, får kollision och går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
 * **Fritt över vagnarna:** minst 5,5 m under stöttan. Linan med korgen hänger 1,9 m från väggen, utanför vagnarnas väg.
 
+## Prov
+
+* `nobody_looks_into_the_houses_within_the_gate`: från gatans mitt ser ingen hålet i väggen bakom våningarna, inte heller genom ruinen. Utan bräderna och mörkret bakom dem faller det.
+* Gatan har en rad i `RULES` i `src/city/fronts/tests.rs` och går genom alla prov som gäller de andra gatorna.
+* `fabric_way_on_the_shipped_clock` följer nu Grigor Vells två fönster i fronten, för de gamla på övervåningen finns inte längre.
+
 ## Kvar
 
-1. Ja eller nej på formen.
-2. Raden i `STREETS` i `src/city/fronts.rs` och i `RULES` i dess prov, med prov för ruinen (inget hål in i huset), linan och stöttorna.
-3. Bygge, prov och bilder i spelet, dag, kväll, natt och regn i båda städerna.
-4. Mätning med och utan `CATHEDRAL_NO_FRONTS=fabric_way` i samma jobb. Gränsen är 0,2 ms.
+1. Bygge, prov och bilder i spelet, dag, kväll, natt och regn i båda städerna.
+2. Mätning med och utan `CATHEDRAL_NO_FRONTS=fabric_way` i samma jobb. Gränsen är 0,2 ms.
+3. `north_cross_2`, efter sista biten mot Bellstand (`M9D_sista_biten_mot_bellstand.md`).
 
 ## Ur utkastet från 2026-12-19
 
