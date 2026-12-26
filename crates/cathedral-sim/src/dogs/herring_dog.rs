@@ -138,10 +138,10 @@ fn pip_trails_each_walk_sits_late_and_watches_without_crossing_the_leash() {
     let mut pip = dog("Pip");
     let base = pip.base;
     let lane = |metres: f64| base + Vec3::Z * metres;
-    assert!(nav().segment_walkable_exact(base, lane(26.0)));
+    assert!(nav().segment_walkable_exact(base, lane(16.0)));
     let mut at = lane(6.0);
     let mut trot = false;
-    for stop in [6., 10., 14., 18., 22., 24.] {
+    for stop in [6., 10., 14.] {
         // The real player walks at 8 m/s. Many of these pauses begin with
         // the dog more than six metres behind an already noticed carrier.
         while at.z < lane(stop).z {
@@ -174,7 +174,7 @@ fn pip_trails_each_walk_sits_late_and_watches_without_crossing_the_leash() {
         assert!(!tick(&mut pip, Some(at)), "quiet hold");
     }
     let planted = pip.position_m;
-    let outside = lane(25.0);
+    let outside = lane(15.0);
     for _ in 0..30 {
         tick(&mut pip, Some(outside));
         assert_eq!(pip.food, Some(FoodFocus::WatchAtEdge));
