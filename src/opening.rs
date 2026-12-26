@@ -19,7 +19,7 @@ use std::{
 };
 
 use bevy::{
-    camera::visibility::NoCpuCulling,
+    camera::visibility::{NoCpuCulling, VisibilitySystems},
     core_pipeline::blit::{BlitPipeline, BlitPipelineKey},
     ecs::system::SystemParam,
     light::AtmosphereEnvironmentMapLight,
@@ -34,6 +34,7 @@ use bevy::{
     },
     shader::Shader,
     text::LetterSpacing,
+    transform::TransformSystems,
     ui_render::{UiPipeline, UiPipelineKey},
 };
 
@@ -41,6 +42,7 @@ use crate::{
     controller::PlayerCamera,
     fonts::CathedralFonts,
     smart_actors::{ConnectionUiState, SmartActorHudState, SmartActorSet, saving::WorldLoaded},
+    start,
 };
 
 /// Frames in a row with nothing left to wait for. The renderer asks for the programs of
@@ -143,6 +145,8 @@ struct Counts {
     /// pictures have been read.
     surfaces: AtomicUsize,
     programs: AtomicUsize,
+    /// All programs that have been asked for, ready or not.
+    known: AtomicUsize,
 }
 
 impl Missing {
@@ -151,6 +155,7 @@ impl Missing {
             asked: AtomicBool::new(true),
             surfaces: AtomicUsize::new(usize::MAX),
             programs: AtomicUsize::new(usize::MAX),
+            known: AtomicUsize::new(0),
         }))
     }
 
@@ -173,6 +178,13 @@ fn count_what_is_missing(
     missing.0.surfaces.store(bare.count(), Ordering::Release);
     let waiting = programs.waiting_pipelines().count();
     missing.0.programs.store(waiting, Ordering::Release);
+    let known = programs.pipelines().count();
+    missing.0.known.store(known, Ordering::Release);
+}
+
+/// Run condition, for the renderer: the city is still waited for.
+fn is_waited_for(missing: Res<Missing>) -> bool {
+    missing.0.asked.load(Ordering::Acquire)
 }
 
 /// Builds the two programs of the picture, the one that draws it and the one that lays the
@@ -252,6 +264,14 @@ impl Plugin for OpeningPlugin {
                         .after(RenderSystems::ExtractCommands)
                         .before(RenderSystems::PrepareAssets),
                     count_what_is_missing.in_set(RenderSystems::Cleanup),
+                    (|| start::done("pictures sent"))
+                        .after(RenderSystems::PrepareAssets)
+                        .before(RenderSystems::PrepareMeshes)
+                        .run_if(is_waited_for),
+                    (|| start::done("meshes sent"))
+                        .after(RenderSystems::PrepareMeshes)
+                        .before(RenderSystems::Prepare)
+                        .run_if(is_waited_for),
                 ),
             );
             let early = read_early(app.world().resource::<AssetServer>());
@@ -272,6 +292,16 @@ impl Plugin for OpeningPlugin {
                     .chain()
                     // The frame that brings another city must not show it.
                     .after(SmartActorSet::DrainBridge),
+            )
+            // Where the first frame, which is as long as a hundred, spends its time.
+            .add_systems(
+                PostUpdate,
+                (
+                    (|| start::done("transforms")).after(TransformSystems::Propagate),
+                    (|| start::done("bounds")).after(VisibilitySystems::CalculateBounds),
+                    (|| start::done("visibility")).after(VisibilitySystems::CheckVisibility),
+                )
+                    .run_if(is_dark),
             );
     }
 }
@@ -343,6 +373,7 @@ fn look_everywhere_in_the_dark(
     mut cameras: Query<(Entity, &mut Camera), With<PlayerCamera>>,
 ) {
     for (entity, mut camera) in &mut cameras {
+        start::done("all built");
         camera.clear_color = ClearColorConfig::Custom(Color::BLACK);
         commands.entity(entity).insert((
             NoCpuCulling,
@@ -386,6 +417,9 @@ fn wait_and_fade(
     mut cameras: Query<(Entity, &mut Camera), With<PlayerCamera>>,
 ) {
     let whole = city.is_whole();
+    if opening.is_dark() && city.missing.now()[0] == 0 {
+        start::done("pictures");
+    }
     let now = opening.after(whole, clock.delta(), time.delta_secs());
     if let Opening::Dark { waited, .. } = *opening
         && !now.is_dark()
@@ -399,6 +433,11 @@ fn wait_and_fade(
                 "[opening] the city is shown after {seconds:.1} s, although {surfaces} surfaces \
                  and {programs} programs are not ready"
             );
+        }
+        start::done("programs");
+        if let Some(steps) = start::told() {
+            let known = city.missing.0.known.load(Ordering::Acquire);
+            info!("[start] ms from the first line of the game: {steps}. {known} programs");
         }
         for (entity, mut camera) in &mut cameras {
             camera.clear_color = ClearColorConfig::Default;

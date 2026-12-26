@@ -1131,11 +1131,26 @@ fn only_one_sign_hung_in_a_front() {
     assert_eq!(under, 7);
 }
 
+/// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
+fn over_the_edge(front: &Front, at: Vec2) -> bool {
+    const HANG_M: f32 = 0.04;
+    let [along, out] = front.along_and_out(at);
+    let beyond = |&[from, to, _, near, far, ..]: &[f32; 7]| {
+        (from - along)
+            .max(along - to)
+            .max(near - out)
+            .max(out - far)
+    };
+    let beyond = front.tents.iter().map(beyond).fold(f32::MAX, f32::min);
+    beyond > 0.0 && beyond < HANG_M
+}
+
 #[test]
 fn the_rain_ends_on_the_fronts() {
     let view = View::terraces();
     for terraced in [false, true] {
         let roofs = Roofs::new(terraced);
+        let mut hanging = BTreeSet::new();
         for (rules, street) in streets() {
             let (mut met, mut all) = (0, 0);
             for front in street
@@ -1151,9 +1166,18 @@ fn the_rain_ends_on_the_fronts() {
                 let tiles = front.batches.iter().filter(|batch| batch.name == "tile");
                 for &[x, y, z] in tiles.flat_map(|batch| &batch.mesh.positions) {
                     // The tiles hang a hair beyond the edges.
-                    let Some(top) = roofs.over(street.middle.x + x, street.middle.y + z) else {
+                    let at = street.middle + vec2(x, z);
+                    let Some(top) = roofs.over(at.x, at.y) else {
                         continue;
                     };
+                    // Then the rain goes past them, and ends on a lower roof if one is there.
+                    if over_the_edge(front, at) {
+                        assert!(y + lift > top + 0.6, "{} at {y}, {top}", front.house);
+                        // Control: a tile a hand farther out would have no roof of its own.
+                        assert!(!over_the_edge(front, at + front.out * 0.1));
+                        hanging.insert(front.house);
+                        continue;
+                    }
                     all += 1;
                     assert!(y + lift < top + 0.6, "{} at {y}, {top}", front.house);
                     met += usize::from((y + lift - top).abs() < 0.6);
@@ -1165,6 +1189,9 @@ fn the_rain_ends_on_the_fronts() {
             );
             assert!(all > rules.tiles && met * 10 > all * 7, "{met} of {all}");
         }
+        // Only the merchant's house has a lower roof under its eaves: that of its hoist.
+        let wanted = terraced.then_some("omb_f0361");
+        assert_eq!(hanging, BTreeSet::from_iter(wanted));
         // The Cut itself lies in the rain, but for the deck of the bridge.
         let dry = |z: &i32| roofs.over(-213.5, *z as f32).is_some();
         assert_eq!(
@@ -1802,6 +1829,7 @@ fn a_flame_goes_round_without_a_jump() {
 fn there_is_room_at_the_anvil() {
     let places = [
         ("Sven", vec2(-95.875, 146.875)),
+        ("Sven at the anvil", vec2(-95.875, 147.125)),
         ("in the arch", vec2(-95.2, 147.33)),
         ("Petronel Rud", vec2(-96.375, 144.125)),
     ];
@@ -1817,8 +1845,8 @@ fn there_is_room_at_the_anvil() {
             let room = from_ring(at, ring);
             assert!(room > 0.5, "{name}: {who} has {room} m");
         }
-        // Within a step of the smith who has it.
-        assert!(from_ring(places[0].1, ring) < 1.0, "{name}");
+        // Within reach of the smith who has it.
+        assert!(from_ring(places[1].1, ring) < 0.8, "{name}");
         // Control: it stands in its room.
         let front = of(house).iter().find(|front| {
             front.cities & city(house, view) != 0 && front.workshops().next().is_some()

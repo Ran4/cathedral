@@ -100,8 +100,10 @@ Actions (each fires ~0.5 s after the previous):
   material in the city can be drawn: a second or two, and longer the first time a
   new version runs. The clock and the people stand still behind it, and the player
   cannot move. Without `wait-online` first, a `shot` shows the picture. The
-  `[opening]` lines in `logs.jsonl` say in which frame it could first be drawn and how
-  long it was up.
+  `[start]` line in `logs.jsonl` has every step of the start in ms from the first line of
+  the game, and the `[opening]` lines, which count from the first frame after the city is
+  built, say in which frame it could first be drawn and how
+  long it was up. `scripts/perf_start.py SESSION` tells how long the whole wait was.
 - `seed-fact <fact_id> [-> <ward>]` — tell the player an authored `facts.json`
   row so its receipt can be read without waiting for the city's next event.
   Without a ward it comes at one remove from a nearby mouth when one is
@@ -218,6 +220,7 @@ Actions (each fires ~0.5 s after the previous):
   4 m+ and skip the `sleep`. A handle matching nobody is logged and skipped.
   The name over them is drawn only where the camera sees them past the walls and
   the shut doors, or within some ten seconds of words between them and the player.
+  Of names that lie on top of each other only the nearest is drawn.
 - `frame @resident-moving`, `frame @resident-lingering`,
   `frame @resident-sheltered`, and `frame @resident-resting` select the nearest
   present resident in that authoritative state; `frame @last` follows the actor last framed. These use
@@ -658,6 +661,8 @@ there stops it all the same),
 `CATHEDRAL_ALL_TANGENTS=1` (for measuring only, and nothing looks different: the meshes of the
 places keep their tangents also where no relief asks for them. The line `[tangents]` in the log is
 missing then),
+`CATHEDRAL_FOUR_BUILDERS=1` (for measuring only: four threads build the programs of the graphics card at the start, as
+Bevy has it, and not twelve. Only the first run of a new version has many to build),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine
@@ -665,6 +670,13 @@ in the level city at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 
 204 at 20000, where the engine pump — the sim, not the puppets — is 179 ms of
 it. `cathedral-headless --extra-ambient n` is the same knob with no renderer in
 the way),
+`CATHEDRAL_ALL_LABELS=1` (for measuring only, and nothing looks different: everybody in the city has a name and three
+dots on the screen, hidden, and so has every box of the `B` layer. Bevy lays out hidden nodes too, in every frame.
+Without it only who is within some 40 m has a label, `src/smart_actors/actors.rs`. The line `[labels]` in the log says
+that it took),
+`CATHEDRAL_NO_WORK_POSES=1` (for measuring: those who work in the open houses of Cinder Row and the Draper's Reach
+stand there with their hands at the belt, as before, and without tools, `src/smart_actors/body/at_work.rs`. The line
+`[work]` in the log says that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
 and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving

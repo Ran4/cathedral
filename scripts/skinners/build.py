@@ -9,6 +9,9 @@ import court  # noqa: E402
 
 # The pack counts from here in the plan.
 PLACE = (122.0, 118.0)
+# The corners of the boards under the malt-house, by their batch. The game has a ceiling there too, which has never been in
+# the shade of what stands below, so these are not either.
+OVER = {}
 
 
 def build():
@@ -19,6 +22,7 @@ def build():
     ends = [first for _, first, _ in k.parts[1:]] + [{name: len(b.p) for name, b in k.batches.items()}]
     solids = [n for _, _, n in k.parts[1:]] + [len(k.solids)]
     parts = [(where, {name: (first[name], last[name]) for name in meshes if last[name] > first[name]}, (n, m)) for (where, first, n), last, m in zip(k.parts, ends, solids)]
+    OVER.update(parts[k.over][1])
     return meshes, k.solids, parts, k.lamps
 
 

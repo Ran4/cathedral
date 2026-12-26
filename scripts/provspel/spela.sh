@@ -67,7 +67,8 @@ fi
 
 echo "Provspel: $([[ $stad == terraces ]] && echo 'den nya staden' || echo 'den platta staden'), $(sed -n 's/^jobb=/jobb /p' "$program/INFO"), inlagt $(sed -n 's/^inlagt=//p' "$program/INFO"). Det tar omkring tio sekunder innan staden syns."
 rc=0
-env -u TMPDIR -u CATHEDRAL_LOAD BEVY_ASSET_ROOT="$plats" CATHEDRAL_CITY="$stad" RUST_BACKTRACE=1 \
+# Vid en krasch skrivs spårningen ändå. Utan RUST_LIB_BACKTRACE=0 sparar grafikbiblioteket en vid varje lås det tar.
+env -u TMPDIR -u CATHEDRAL_LOAD BEVY_ASSET_ROOT="$plats" CATHEDRAL_CITY="$stad" RUST_BACKTRACE=1 RUST_LIB_BACKTRACE=0 \
     "${lada[@]}" "$program/cathedralbevy" || rc=$?
 echo "Slut (kod $rc). Loggar och skärmbilder: $arbete/logs/latest_session"
 exit "$rc"

@@ -317,6 +317,132 @@ fn a_crowd_has_only_the_names_that_there_is_room_for() {
     assert_eq!(left, [0, 1, 2]);
 }
 
+/// Of names on top of each other only the nearest is whole. The others fade, and come back when
+/// there is room. Where the two are a little apart, or as near as each other, nothing blinks.
+#[test]
+fn a_name_makes_way_for_a_nearer_one() {
+    let ids: Vec<ActorId> = (0..3).map(|i| ActorId(format!("p{i}"))).collect();
+    // How far to the right the name is, how far off its owner, and how strong it is there.
+    let frame = |sight: &mut NameSight, names: &[(f32, f32, f32)]| {
+        let people = ids.iter().zip(names);
+        let people: Vec<(&ActorId, Vec3)> = people
+            .map(|(id, (_, far, _))| (id, Vec3::Z * *far))
+            .collect();
+        let signs = names.iter().map(|&(x, distance_m, strength)| {
+            let corner = Vec2::new(x, 500.0);
+            Some(Sign {
+                place: Rect::from_corners(corner, corner + Vec2::new(108.0, 26.0)),
+                distance_m,
+                strength,
+            })
+        });
+        let signs: Vec<Option<Sign>> = signs.collect();
+        let mut shown = sight.look(&people, 0.05, |_| false, |_, _| false);
+        sight.make_way(&people, &signs, &mut shown, 0.05);
+        shown
+    };
+
+    let mut sight = NameSight::default();
+    let near = (100.0, 4.0, 1.0);
+    let mut last = frame(&mut sight, &[near, (300.0, 5.0, 1.0)]);
+    assert_eq!(last, [1.0, 1.0]);
+    // The second walks behind the first, stops just beside, and goes on.
+    for (x, frames, left) in [
+        (150.0, 5, 0.0),
+        (212.0, 9, 0.0),
+        (215.0, 5, 1.0),
+        (206.0, 9, 1.0),
+        (204.0, 5, 0.0),
+    ] {
+        for _ in 0..frames {
+            let shown = frame(&mut sight, &[near, (x, 5.0, 1.0)]);
+            assert!((shown[1] - last[1]).abs() < 0.26, "{x}: {last:?} {shown:?}");
+            assert_eq!(shown[0], 1.0, "{x}");
+            last = shown;
+        }
+        assert_eq!(last[1], left, "{x}");
+    }
+
+    // Two who stand side by side sway, and the one who has the name keeps it.
+    let mut sight = NameSight::default();
+    assert_eq!(
+        frame(&mut sight, &[(100.0, 4.0, 1.0), (150.0, 4.1, 1.0)]),
+        [1.0, 0.0],
+        "whoever comes into the picture has the name at once, or not at all"
+    );
+    for i in 0..100 {
+        let sway = 0.2 * (i as f32 * 0.7).sin();
+        let shown = frame(
+            &mut sight,
+            &[
+                (100.0 + 14.0 * sway, 4.0 + sway, 1.0),
+                (150.0, 4.1 - sway, 1.0),
+            ],
+        );
+        assert_eq!(shown, [1.0, 0.0], "{i}");
+    }
+    for _ in 0..5 {
+        last = frame(&mut sight, &[(100.0, 4.0, 1.0), (150.0, 3.0, 1.0)]);
+    }
+    assert_eq!(last, [0.0, 1.0]);
+
+    // Who has made way takes no room, and neither does a name that can hardly be read.
+    let row = [100.0, 180.0, 260.0].map(|x| (x, x / 20.0, 1.0));
+    assert_eq!(frame(&mut NameSight::default(), &row), [1.0, 0.0, 1.0]);
+    let faint = [(100.0, 14.0, 0.14), (120.0, 20.0, 1.0)];
+    assert_eq!(frame(&mut NameSight::default(), &faint), [0.0, 1.0]);
+    // Whoever talks with the player has the name before a nearer one who does not.
+    let mut sight = NameSight::default();
+    let pair = [near, (120.0, 5.0, 1.0)];
+    frame(&mut sight, &pair);
+    for _ in 0..5 {
+        sight.people.get_mut(&ids[1]).unwrap().talk_s = TALK_S;
+        last = frame(&mut sight, &pair);
+    }
+    assert_eq!(last, [0.0, 1.0]);
+}
+
+/// The same on the screen, by the size that the last layout gave the labels.
+#[test]
+fn a_name_on_the_screen_makes_way_for_a_nearer_one() {
+    let mut street = Street::new();
+    let nearer = ActorId("nearer".into());
+    let world = street.app.world_mut();
+    let at = |x: f32| GlobalTransform::from_xyz(x, NAME_M, 5.0);
+    let anchor = world.spawn((NameAnchor(nearer.clone()), at(0.0))).id();
+    let label = world
+        .spawn((
+            ActorNameLabel(nearer),
+            Node::default(),
+            Visibility::Hidden,
+            TextColor::default(),
+            BackgroundColor::default(),
+            TextShadow::default(),
+        ))
+        .id();
+    assert_eq!(street.after(6), 1.0, "without a layout there is no size");
+    let world = street.app.world_mut();
+    world.entity_mut(anchor).insert(at(3.0));
+    for label in [label, street.label] {
+        world.entity_mut(label).insert(ComputedNode {
+            size: Vec2::new(216.0, 94.0),
+            inverse_scale_factor: 0.5,
+            ..default()
+        });
+    }
+    assert_eq!(street.after(1), 1.0, "beside each other there is room");
+    street.app.world_mut().entity_mut(anchor).insert(at(0.0));
+    let fading = street.after(1);
+    assert!(fading > 0.5 && fading < 1.0, "{fading}");
+    assert_eq!(street.after(5), 0.0);
+    assert_eq!(
+        street.app.world().get::<Visibility>(label),
+        Some(&Visibility::Inherited)
+    );
+    street.app.world_mut().entity_mut(anchor).insert(at(3.0));
+    assert_eq!(street.after(6), 1.0);
+}
+
 /// The crowd is who is in the picture. Two just beside it are nearer than anybody in it, and
 /// yet the resident is one of the nearest three.
 #[test]

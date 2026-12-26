@@ -683,7 +683,7 @@ fn every_light_has_its_flame() {
             corners.map(|at| at + vec3(PLACE.x, 0.0, PLACE.y)).collect()
         };
         let (glass, embers) = (corners("glow"), corners("ember"));
-        assert_eq!(lamps.len(), 5, "{city:?}");
+        assert_eq!(lamps.len(), 7, "{city:?}");
         for lamp in &lamps {
             let near = |flames: &[Vec3]| {
                 let far = flames.iter().map(|at| at.distance(lamp.at));

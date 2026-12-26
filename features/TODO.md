@@ -32,6 +32,7 @@ features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [ett längre utkast f
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
+features/folket_arbetar.md ⟨solo⟩ [förslag, till 50: de i rummen ska arbeta och inte stå med händerna i sidan. Folk och figurer]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [i develop (48). Kvar: poster i hallarna och på Cinder Row (49), och en andra bakning med Bellfoot, Maren's Green, Skinners' Court och Tanners' Slip]
 
 # Vänta med dessa tills användaren säger till

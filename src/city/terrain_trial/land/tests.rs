@@ -2,6 +2,8 @@ use super::*;
 use cathedral_sim::terrain::walls;
 use std::{f64::consts::PI, time::Instant};
 
+mod sums;
+
 /// The finer table finds the very triangle that the surface does, or none where it has none.
 #[test]
 fn the_street_is_found_by_the_metre_as_by_the_surface() {
@@ -314,7 +316,8 @@ fn the_paving_goes_on_to_the_front_of_the_church() {
     for i in 0..200 {
         for k in 0..60 {
             let at = [-49.75 + 0.5 * i as f32, 81.1 + 0.5 * k as f32];
-            let stones = city::FORECOURT.into_iter().filter(|&rect| covers(rect, at));
+            let stones = city::paving::FORECOURT.into_iter();
+            let stones = stones.filter(|&rect| covers(rect, at));
             let stones =
                 stones.count() + usize::from(city::point_in_polygon(at.into(), &square.polygon));
             // Two at one height would tear each other apart in the picture.
