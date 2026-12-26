@@ -1083,18 +1083,37 @@ def arm(k, h, where, what, r):
 
 
 def coils(k, f, size, r):
-    """New rope from the walk behind the houses: three thick coils that hang side by side, each held
-    together by two lashings."""
+    """New rope from the walk behind the houses: three coils that hang side by side, each of three turns
+    that are held together by two lashings."""
     wide, high, deep = size
-    for n, z in enumerate((-deep / 3, 0.0, deep / 3)):
+    for z in (-deep / 3, 0.0, deep / 3):
         tone = vec(0.62, 0.47, 0.30) * r.uniform(0.75, 1.05)
-        half, tall, turn = wide / 2 * r.uniform(0.88, 0.96), high / 2 * r.uniform(0.90, 0.98), 14
-        at = lambda t, e=1.0: f.at(half * e * cos(t), high - tall + tall * e * sin(t), z)
-        for i in range(turn):
-            a, b = 2 * pi * i / turn, 2 * pi * (i + 1) / turn
-            k.pole(at(a, 0.80), at(b, 0.80), 0.085, tone, k.sack, 6, 1.0, ends=False, spread=0.04)
+        half, tall = wide / 2 * r.uniform(0.88, 0.96), high / 2 * r.uniform(0.90, 0.98)
+        at = lambda t, e=0.80, side=0.0: f.at(half * e * cos(t), high - tall + tall * e * sin(t), z + side)
+        for e, side in ((0.78, -0.036), (0.79, 0.036), (0.90, 0.0)):
+            loose, first = r.uniform(-0.03, 0.03, 2), r.uniform(0, 6)
+            laid(k, lambda t: at(t + first, e + loose[0] * cos(t + first) + loose[1] * sin(2 * (t + first)), side), 0.041, tone * r.uniform(0.92, 1.06), f.z)
         for t in (0.35, pi - 0.2):
-            k.lashing(at(t, 0.80), at(t + 0.1, 0.80) - at(t, 0.80), 0.10, 0.12, tone * 0.6)
+            k.lashing(at(t, 0.83), at(t + 0.1, 0.83) - at(t, 0.83), 0.083, 0.06, tone * 0.6)
+
+
+def laid(k, at, thick, tone, side, turn=15, n=5):
+    """A closed turn of laid rope. It is one piece all the way round, and its strands wind about it:
+    from each ring to the next they go on by one corner. `at` is its middle, for an angle."""
+    angles = [2 * pi * i / turn for i in range(turn)]
+    middle = [at(t) for t in angles]
+    rings = []
+    for i, p in enumerate(middle):
+        out = unit(np.cross(middle[(i + 1) % turn] - middle[i - 1], side))
+        rings.append([(p, out * cos(a) + side * sin(a)) for a in (2 * pi * (i + j) / n for j in range(n))])
+    k.sack.brush, k.sack.shift = np.asarray(tone, float), np.zeros(2)
+    light = (1.10, 0.66, 1.04, 0.70, 0.92)
+    long = float(np.linalg.norm(middle[1] - middle[0]))
+    for i in range(turn):
+        for j in range(n):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            ways = [rings[a % turn][b % n] for a, b in q]
+            k.sack.face([p + w * thick for p, w in ways], sum(w for _, w in ways), [(long * a, 2 * pi * thick * b / n) for a, b in q], normals=[w for _, w in ways], tones=[light[b % n] for _, b in q])
 
 
 def bell(k, f, size):
