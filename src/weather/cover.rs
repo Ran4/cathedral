@@ -424,12 +424,6 @@ impl PrecipitationOcclusionMap {
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }
-        // The houses in Skinners' Court have one height, and the court falls away between them.
-        if let Some(y) = crate::city::skinners::roof(x, z) {
-            sample.impact_y = self.ground.y(crate::city::skinners::COURT) + y;
-            sample.material = CoverMaterial::Tile;
-            sample.sheltered_listener = true;
-        }
         // The Hungry Ox stands askew to the cells, and the lane behind it is no wider than one.
         if let Some((y, material)) = crate::city::hungry_ox::roof(x, z) {
             sample.impact_y = street + y;
@@ -443,6 +437,12 @@ impl PrecipitationOcclusionMap {
         }
         if let Some(y) = crate::city::wickmarket::roof(x, z) {
             sample.impact_y = street + y;
+            sample.material = CoverMaterial::Tile;
+            sample.sheltered_listener = true;
+        }
+        // The houses in Skinners' Court have one height, and the court falls away between them.
+        if let Some(y) = crate::city::skinners::roof(x, z) {
+            sample.impact_y = self.ground.y(crate::city::skinners::COURT) + y;
             sample.material = CoverMaterial::Tile;
             sample.sheltered_listener = true;
         }

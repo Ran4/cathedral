@@ -277,6 +277,11 @@ pub(super) fn spawn(
     for solid in solids {
         collision_world.add_convex_prism(&solid.ring, solid.low, solid.high);
     }
+    // For measuring only: what stops a body is there all the same, and the rain ends where it did.
+    if std::env::var_os("CATHEDRAL_NO_SKINNERS").is_some() {
+        info!("[skinners] CATHEDRAL_NO_SKINNERS: Skinners' Court and Malt Passage are not drawn");
+        return;
+    }
     // The flags of the lane by the Ilvane. Those under a roof have no pools that show a sky.
     let flags = materials.add(ilvane::flagstones(assets));
     let dry = materials.add(StandardMaterial {

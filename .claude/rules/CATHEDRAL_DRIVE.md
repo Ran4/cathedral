@@ -641,6 +641,8 @@ clothes and hats has a bind group of its own. The line `[figures]` in the log sa
 `CATHEDRAL_FINE_EVERYWHERE=1` (for measuring only: no mesh of the city has a simple shape from 120 m on,
 `src/city/afar.rs`; `=2` takes back only what came last, the ground in larger pieces and what the
 builders of the houses say is small. The line `[afar]` in the log says how many have one, and which it is),
+`CATHEDRAL_NO_SKINNERS=1` (for measuring only: Skinners' Court and Malt Passage are not drawn, nor their lights. What stops a body
+there stops it all the same),
 `CATHEDRAL_ALL_TANGENTS=1` (for measuring only, and nothing looks different: the meshes of the
 places keep their tangents also where no relief asks for them. The line `[tangents]` in the log is
 missing then),
