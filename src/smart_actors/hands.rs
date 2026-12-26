@@ -202,6 +202,15 @@ fn carry_grip(key: &str) -> CarryGrip {
     }
 }
 
+/// What a guest puts by at a table that is laid. It is not drawn before they get up again.
+pub(super) fn too_big_for_a_table(key: &str) -> bool {
+    matches!(
+        key,
+        "blanket" | "coat" | "bundle" | "wool_bale" | "cloth_bolt" | "hide" | "leather"
+            | "rope_coil" | "tool" | "shoes"
+    )
+}
+
 /// One anchor and local transform for both a held item and a flight's landing.
 /// The shoulder socket lives in torso space so it inherits the carrier's build,
 /// stature, lean and stride without inheriting the arm's rotation.

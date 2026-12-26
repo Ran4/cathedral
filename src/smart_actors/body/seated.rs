@@ -16,6 +16,7 @@ use cathedral_sim::round::{ox_room::Spot, seated::Work};
 mod models;
 #[cfg(test)]
 mod tests;
+mod ware;
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
     app.add_systems(Startup, models::setup).add_systems(
@@ -97,6 +98,8 @@ const BOARD: Vec3 = Vec3::new(0.0, 0.065, -0.345);
 const PROP: f32 = 0.12;
 /// The tables of the Ox (`long_table` in scripts/hungry_ox/tools.py).
 const TABLE: f32 = 0.76;
+/// Where the elbows of a guest are at a table, to either side and before the hips.
+const ELBOW: [f32; 2] = [0.30, -0.21];
 
 #[derive(Component)]
 pub(crate) struct Seat {
@@ -109,6 +112,12 @@ pub(crate) struct Seat {
     stature: f32,
     /// A guest who has a table before them.
     table: bool,
+    /// Where in the city the seat is, and which way it looks.
+    place: Vec2,
+    yaw: f32,
+    /// Where the hands lie on the table, from the middle of the board. None is in the lap.
+    laid: [Option<Vec2>; 2],
+    lean: f32,
     feet: [Entity; 2],
     kit: Option<Kit>,
     at: Option<Vec3>,
@@ -119,6 +128,8 @@ pub(crate) struct Seat {
     paper: bool,
     /// The paper, or what a guest has in the left hand.
     carries: bool,
+    /// Too big for a laid table, or without a place on it. It is out of sight meanwhile.
+    aside: bool,
     stroke: Stroke,
 }
 
@@ -136,6 +147,10 @@ impl Seat {
             high: HEIGHT,
             stature: 1.,
             table: false,
+            place: Vec2::ZERO,
+            yaw: 0.,
+            laid: [None; 2],
+            lean: 0.10,
             feet,
             kit: None,
             at: None,
@@ -144,6 +159,7 @@ impl Seat {
             changed: false,
             paper: false,
             carries: false,
+            aside: false,
             stroke: Stroke::default(),
         }
     }
@@ -163,7 +179,59 @@ impl Seat {
         (self.to.x, self.to.z) = (far.x, far.z);
         self.high = seat.high as f32;
         self.table = seat.table;
+        (self.place, self.yaw) = (seat.at.as_vec3().xz(), spot.yaw() as f32);
         self.at = Some(spot.at.as_vec3());
+    }
+
+    /// Not everybody sits alike at a table, and nobody has a hand in a bowl.
+    fn lay_the_hands(&mut self, way: u32) {
+        let (own, lean) = match way {
+            0 => ([Some(vec2(-0.15, -0.13)), Some(vec2(0.15, -0.09))], 0.10),
+            // The fingers together.
+            1 => ([Some(vec2(-0.05, -0.16)), Some(vec2(0.06, -0.15))], 0.17),
+            // One hand in the lap.
+            2 => ([Some(vec2(-0.10, -0.15)), None], 0.10),
+            // Leaning on both arms.
+            _ => ([Some(vec2(-0.12, -0.19)), Some(vec2(0.13, -0.17))], 0.25),
+        };
+        self.lean = lean;
+        self.laid = [None; 2];
+        if self.table {
+            self.laid[0] = own[0].and_then(|own| self.beside_the_ware(-1., own));
+            self.laid[1] = own[1].and_then(|own| self.beside_the_ware(1., own));
+        }
+    }
+
+    /// The nearest place for a hand where nothing stands, if there is one that it would go to.
+    fn beside_the_ware(&self, side: f32, own: Vec2) -> Option<Vec2> {
+        let other = self.laid[0].filter(|_| side > 0.);
+        let free = |at: &Vec2| {
+            other.is_none_or(|other| at.distance(other) > 0.095) && self.room(side, *at) > 0.005
+        };
+        if free(&own) {
+            return Some(own);
+        }
+        let places = (1..16).flat_map(|x| (0..9).map(move |z| (x as f32, z as f32)));
+        places
+            .map(|(x, z)| vec2(side * 0.02 * x, -0.03 - 0.02 * z))
+            .filter(|at| at.distance(own) <= 0.17 && free(at))
+            .min_by(|a, b| a.distance(own).total_cmp(&b.distance(own)))
+    }
+
+    /// How far it is from a hand and its forearm to the nearest thing on the table.
+    fn room(&self, side: f32, at: Vec2) -> f32 {
+        let turn = Quat::from_rotation_y(self.yaw);
+        let there = |x, z| self.place + (turn * vec3(x, 0., z) * self.stature).xz();
+        let elbow = there(side * ELBOW[0], ELBOW[1]);
+        let palm = there(at.x, BOARD.z + at.y);
+        let fingers = palm + (palm - elbow).normalize() * 0.085;
+        let arm = fingers - elbow;
+        let to = |&[x, z, wide]: &[f32; 3]| {
+            let thing = vec2(x, z);
+            let along = ((thing - elbow).dot(arm) / arm.length_squared()).clamp(0., 1.);
+            thing.distance(elbow + arm * along) - wide
+        };
+        ware::WARE.iter().map(to).fold(f32::MAX, f32::min) - 0.040
     }
 
     /// A child has not as far down to a bench as a grown person, and a small one climbs up.
@@ -243,10 +311,11 @@ fn prepare(
     mut loads: MessageReader<WorldLoaded>,
     models: Res<models::Furniture>,
     items: Res<ItemPropAssets>,
-    props: Query<&HeldProp>,
+    props: Query<(Entity, &HeldProp)>,
     mut people: Query<
         (
             Entity,
+            &ActorId,
             &Transform,
             &BodyRig,
             &BodyPoseState,
@@ -263,12 +332,12 @@ fn prepare(
 ) {
     let now = time.elapsed_secs_f64();
     let snap = loads.read().count() > 0;
-    let paper = props.iter().any(|prop| {
+    let paper = props.iter().any(|(_, prop)| {
         prop.actor.0 == Work::Letter.who()
             && prop.side == BodySide::Left
             && prop.visual_key == "letter"
     });
-    for (root, transform, rig, state, children, mut target, mut seat) in &mut people {
+    for (root, id, transform, rig, state, children, mut target, mut seat) in &mut people {
         let seat = &mut *seat;
         if seat.job.is_none() {
             seat.measure(state.rest.pelvis.scale.y);
@@ -307,10 +376,31 @@ fn prepare(
         if !seat.active() && old == 0. {
             continue;
         }
+        let way = state.seed / 37 % 4;
         if snap || old == 0. {
             seat.planted = *transform;
+            if seat.job.is_none() {
+                seat.lay_the_hands(way);
+            }
         }
         let w = seat.weight();
+        if seat.job.is_none() {
+            let held = props
+                .iter()
+                .find(|(_, prop)| prop.actor == *id && prop.side == BodySide::Left);
+            seat.aside = seat.table
+                && held.is_some_and(|(_, prop)| {
+                    seat.laid[0].is_none() || hands::too_big_for_a_table(&prop.visual_key)
+                });
+            if let Some((prop, _)) = held {
+                let shown = if seat.aside && w > 0.5 {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                };
+                visible.get_mut(prop).unwrap().set_if_neq(shown);
+            }
+        }
         if seat.changed {
             let hips = seat.offset();
             let drop = head_drop(state.rest.pelvis.scale.y) - hips.y;
@@ -355,7 +445,7 @@ fn prepare(
             let t = now as f32 + (state.seed % 37) as f32;
             seat.stroke = seat
                 .job
-                .map_or_else(|| seat.at_ease(state.seed / 37 % 4, t), |job| stroke(job, t));
+                .map_or_else(|| seat.at_ease(way, t), |job| stroke(job, t));
         }
         // The room has its own furniture.
         let Some(job) = seat.job else { continue };
@@ -496,19 +586,20 @@ fn stroke(job: Work, t: f32) -> Stroke {
 }
 
 impl Seat {
-    /// Both hands on the table, or on the knees where there is none. Not everybody sits alike.
+    /// Both hands on the table, or on the knees where there is none.
     fn at_ease(&self, way: u32, t: f32) -> Stroke {
         // The fingertips touch the table, whoever's they are. A child's arms go higher.
         let hips = self.high - 0.015 - self.stature * PELVIS_CROTCH_Y;
         let up = (TABLE + 0.049 - hips) / self.stature - BOARD.y;
         let (left, right, lean) = match (self.table, way) {
-            (true, 0) => (vec3(-0.15, up, -0.13), vec3(0.15, up, -0.09), 0.10),
-            // The fingers together.
-            (true, 1) => (vec3(-0.05, up, -0.16), vec3(0.06, up, -0.15), 0.17),
-            // One hand in the lap.
-            (true, 2) => (vec3(-0.10, up, -0.15), vec3(0.13, 0.02, 0.06), 0.10),
-            // Leaning on both arms.
-            (true, _) => (vec3(-0.12, up, -0.19), vec3(0.13, up, -0.17), 0.25),
+            (true, _) => {
+                let [left, right] = self.laid.map(|at| at.map(|at| vec3(at.x, up, at.y)));
+                (
+                    left.unwrap_or(vec3(-0.13, 0.02, 0.06)),
+                    right.unwrap_or(vec3(0.13, 0.02, 0.06)),
+                    self.lean,
+                )
+            }
             (false, 0 | 2) => (vec3(-0.13, 0.01, 0.05), vec3(0.13, 0.01, 0.09), 0.12),
             // Bent towards the fire.
             (false, _) => (vec3(-0.05, 0.07, -0.06), vec3(0.06, 0.06, -0.04), 0.42),
@@ -611,7 +702,7 @@ impl Seat {
                 * (BOARD + hand - rest.torso.translation - pose.torso.translation)
                 / scale;
             let sheet = side < 0. && self.paper;
-            let load = side < 0. && self.carries;
+            let load = side < 0. && self.carries && !self.aside;
             let reach = if load {
                 -HAND_ANCHOR_Y
             } else {
@@ -657,7 +748,7 @@ impl Seat {
             } else if side < 0. && self.job.is_none() {
                 // Any other thing was made level for the arm of who stands, and stays so.
                 let level = level_in_hand(BodySide::Left, CarryGrip::Palm).inverse();
-                let turn = if load {
+                let turn = if self.carries {
                     (torso * arm * bend).inverse() * level
                 } else {
                     Quat::IDENTITY

@@ -6,6 +6,7 @@ use super::{
     PoseDeltas, PoseTier, TIER_B_DISTANCE_M, Wheelman, crowd_fade, merge_meshes,
 };
 use crate::{
+    city::hungry_ox,
     controller::PlayerCamera,
     ground::{Ground, Land},
     smart_actors::{SmartActorSet, WorldClockState, hands::PROP_IN_HAND_Y},
@@ -411,6 +412,8 @@ fn sync(
             && *visible != Visibility::Hidden
             && worker.is_none_or(|man| man.tread.is_none())
             && can_carry(state)
+            // In the room of the Ox there is light enough, and the tables are close.
+            && !hungry_ox::within(land.level(parts.get(owner).unwrap().translation))
         {
             let distance = eye
                 .translation()
