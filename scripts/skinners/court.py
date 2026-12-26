@@ -894,8 +894,48 @@ def basket(k, x, z, r, high, y=0.0, base=WICKER, full=None):
     k.lathe(k.wicker, f, [(r * 0.80, 0), (r * 0.98, high * 0.5), (r, high), (r * 1.05, high + 0.03), (r * 0.94, high + 0.03), *inner], 12)
     if full is not None:
         # Wet hides thrown in one on the other, with their edges over the rim.
-        for i in range(2):
-            draped(k, f.on(y=high + 0.02, turn=70 * i), r * (1.5 - 0.3 * i), r * (2.0 - 0.35 * i), (0.20 - 0.06 * i, 0.13), np.array(full) * (1.0, 0.72)[i], int(100 * r) + i, 0.045 * i)
+        limp(k, f.on(y=high + 0.02), r * 1.04, 0.10, (0.05, 0.19), full, int(100 * r) + int(abs(x) * 10))
+        limp(k, f.on(x=0.12 * r, y=high + 0.085, z=-0.10 * r, turn=70), r * 0.72, 0.07, (0.02, 0.07), np.array(full) * 0.62, int(100 * r) + 7)
+
+
+def limp(k, f, r, high, hang, colour, seed):
+    """A wet hide that lies in a heap in a basket: soft folds, and an edge that hangs over the rim, here more and there less.
+    It is round all over, for wet leather has no corners."""
+    n, rings = 14, 5
+    own = np.random.default_rng(seed).uniform(0, 2 * pi, 4)
+    lobe = lambda a: 0.5 + 0.28 * sin(2 * a + own[0]) + 0.22 * sin(3 * a + own[1])
+    fold = lambda a, t: (0.030 * sin(4 * a + own[2] + 2.2 * t) + 0.018 * sin(7 * a + own[3] - 3 * t)) * t
+
+    def at(i, j):
+        a, t = 2 * pi * i / n, j / (rings - 1)
+        if j == rings:
+            # The edge turns under, so that nobody looks at the back of it.
+            p = at(i, j - 1)
+            return p * vec(0.93, 1, 0.93) + UP * 0.012
+        top = min(t / 0.62, 1.0)
+        over = max(0.0, (t - 0.62) / 0.38)
+        far = r * (0.95 * top + (0.13 + 0.05 * sin(5 * a + own[0])) * over ** 0.6)
+        y = high * (1 - top ** 2.2) + fold(a, t) * (1 - over) - (hang[0] + (hang[1] - hang[0]) * lobe(a)) * over ** 1.4
+        return vec(far * cos(a), y, far * sin(a))
+
+    p = np.array([[at(i % n, j) for j in range(rings + 1)] for i in range(n)])
+    along, out = np.roll(p, -1, 0) - np.roll(p, 1, 0), np.gradient(p, axis=1)
+    normal = np.cross(along, out)
+    normal[:, 0] = UP
+    normal *= np.where((normal * (p * vec(1, 0, 1) + UP * 0.25)).sum(-1) < 0, -1, 1)[..., None]
+    spot = np.concatenate([p[..., :1] / r, p[..., 2:] / r, np.full((n, rings + 1, 1), 0.31 * seed)], -1).reshape(-1, 3)
+    tone = 1.0 + 0.30 * noise(spot * (1.7, 1.7, 1), seed).reshape(n, rings + 1)
+    # The hair is still on part of it.
+    hair = np.clip(noise(spot * (1.1, 1.1, 1), seed + 3).reshape(n, rings + 1) * 4 + 0.2, 0, 1)
+    tone = tone * (1 - 0.55 * hair)
+    tone[:, rings - 1] *= 0.70
+    tone[:, rings] *= 0.45
+    k.tint(k.paper, np.array(colour), 0.05)
+    for i in range(n):
+        for j in range(rings):
+            c = [(i, j), (i, j + 1), ((i + 1) % n, j + 1)] + ([((i + 1) % n, j)] if j else [])
+            way_ = sum(normal[q] for q in c)
+            k.paper.face([f.at(*p[q]) for q in c], f.way(*way_), [(0, 0)] * len(c), [f.way(*normal[q]) for q in c], [tone[q] for q in c])
 
 
 def draped(k, f, wide, deep, hang, colour, seed, lift=0.0):
@@ -1306,11 +1346,17 @@ def kiln(k):
     g = f.on(x=long / 2, z=-1.08)
     k.slab(k.rubble, g.at(-half, 0.1, 0), g.at(half, 0.1, 0), g.at(half, 1.75, 0), g.at(-half, 1.75, 0), g.z, RUBBLE * (1.5, 0.62, 0.22), 1, None)
     # Embers, and the straw that feeds them.
-    k.tint(k.ember, (1.0, 1.0, 1.0), 0)
-    e = f.on(x=long / 2, y=0.19, z=-0.62)
-    for i in range(12):
-        a, r = 2.4 * i, 0.06 * i
-        k.lathe(k.ember, e.on(x=r * cos(a), z=0.7 * r * sin(a)), [(0.15, 0.0), (0.10, 0.07), (0.0, 0.10)], 6)
+    # Nothing lights these: their own colour is what one sees, from a dull red to the yellow in the middle of the fire.
+    e, r = f.on(x=long / 2, y=0.185, z=-0.60), np.random.default_rng(41)
+    for i in range(46):
+        far = r.uniform(0, 1) ** 0.6
+        a, size = r.uniform(0, 2 * pi), r.uniform(0.026, 0.060) * (1.25 - 0.4 * far)
+        heat = np.clip(1.15 - 0.95 * far + r.uniform(-0.30, 0.20), 0.05, 1.15)
+        g = e.on(x=0.66 * far * cos(a), y=0.10 * (1 - far) ** 1.2, z=0.36 * far * sin(a), turn=r.uniform(0, 90), pitch=r.uniform(-24, 24))
+        k.plain(k.ember, g, (-size, size), (-0.03, size * r.uniform(0.6, 1.0)), (-size, size), (heat, 0.20 * heat * heat, 0.014 * heat), skip="d", spread=0)
+    for u, w, turn_ in ((-0.22, 0.06, 24), (0.20, -0.04, -31), (0.02, 0.10, 78)):
+        g = e.on(x=u, y=0.13, z=w, turn=turn_)
+        k.pole(g.at(-0.30, -0.02, 0), g.at(0.30, 0.05, 0), 0.040, OAK * 0.10, n=6, thin=0.9)
     # These lie on the street, and that is not quite level.
     k.part((153.0, 94.0))
     straw(k, (x0 + 0.5, x1 - 1.6), (z1 + 0.15, z1 + 1.1), 60, y=0.053, base=(1.2, 1.0, 0.62))
@@ -1330,8 +1376,57 @@ def kiln(k):
 POSTS = ((143.0, 86.6), (142.2, 104.6), (149.6, 87.2), (149.2, 105.2), (158.2, 88.2), (157.2, 105.8))
 
 
+HOUSE = np.array(((138.512, 80.409), (165.410, 82.762), (161.488, 127.591), (134.590, 125.238)))
+
+
+def underside(k):
+    """What one walks under: the boards of the malting floor on their joists, in the grain that the game's own flat ones lack,
+    and a plate all round it, for between the wall and the ceiling of the game one saw the sky."""
+    a, b, c, d = HOUSE
+    ends = (a + b) / 2, (d + c) / 2
+    run, wide = np.linalg.norm(ends[1] - ends[0]), np.linalg.norm(b - a)
+    along, across = (ends[1] - ends[0]) / run, (b - a) / wide
+    at = lambda s, t, y: vec(*(ends[0] + along * s + across * t), y)[[0, 2, 1]]
+    lengthy, sideways = vec(along[0], 0, along[1]), vec(across[0], 0, across[1])
+    # The joists of the game lie at these places (`build_covered_passages`). Each gets a sleeve.
+    n = int((run - 1.6) // 1.7)
+    places = [run * (i + 1) / (n + 1) for i in range(n)]
+    half = wide / 2 - 0.14
+    for s in places:
+        k.tint(k.oak, OAK * 0.46, 0.16)
+        cuts = np.linspace(-half, half, 5)
+        for t0, t1 in zip(cuts, cuts[1:]):
+            tone = k.r.uniform(0.88, 1.12)
+            for q, way_, u in (
+                ([(-0.103, 3.612), (0.103, 3.612)], -UP, 0.0),
+                ([(-0.103, 3.76), (-0.103, 3.612)], -lengthy, 0.2),
+                ([(0.103, 3.612), (0.103, 3.76)], lengthy, 0.4),
+            ):
+                (e0, y0), (e1, y1) = q
+                k.oak.face([at(s + e0, t0, y0), at(s + e1, t0, y1), at(s + e1, t1, y1), at(s + e0, t1, y0)], way_, [(u, -t0), (u + 0.2, -t0), (u + 0.2, -t1), (u, -t1)], tones=[tone] * 4)
+    # The boards lie across the joists, and butt on every fifth.
+    rows = round(wide / 0.45)
+    step = wide / rows
+    for i in range(rows):
+        t0, t1 = -wide / 2 + step * i + 0.007, -wide / 2 + step * (i + 1) - 0.007
+        stops = [0.0] + [places[j] for j in range(i * 2 % 5, n, 5)] + [run]
+        for s0, s1 in zip(stops, stops[1:]):
+            k.tint(k.oak, OAK * 0.40, 0.34)
+            y = 3.752 - k.r.uniform(0, 0.006)
+            k.oak.face([at(s0 + 0.003, t0, y), at(s0 + 0.003, t1, y), at(s1 - 0.003, t1, y), at(s1 - 0.003, t0, y)], -UP, [(0, -s0), (t1 - t0, -s0), (t1 - t0, -s1), (0, -s1)])
+    middle = HOUSE.mean(0)
+    for p, q in zip(HOUSE, np.roll(HOUSE, -1, 0)):
+        d_ = (q - p) / np.linalg.norm(q - p)
+        in_ = np.array((-d_[1], d_[0]))
+        in_ = in_ if (middle - p) @ in_ > 0 else -in_
+        p, q = p + in_ * 0.09 + d_ * 0.02, q + in_ * 0.09 - d_ * 0.02
+        k.beam(vec(p[0], 3.735, p[1]), vec(q[0], 3.735, q[1]), 0.15, 0.26, OAK * 0.44, chip=0, m=k.core, cut=5.0)
+
+
 def malt(k):
     """Malt Passage: the posts that bear the floors, warm sacks, and the hatch that they go up through."""
+    k.part("named_malt_house")
+    underside(k)
     for i, (x, z) in enumerate(POSTS):
         k.part("named_malt_house")
         f = Frame(x, z, -5)
@@ -1392,6 +1487,11 @@ def malt(k):
     for x in ALONG[:3]:
         k.lantern(Frame(x - 0.28, 118.35, 10, 2.66), 0.17)
         k.lamps.append(((x - 0.28, 2.2, 118.2), 700000, 10.0))
+    # One more on a long hook over the way to the kiln, where it was too dark to see the flags at night.
+    x, z = 154.4, 110.6
+    k.pole(vec(x, 3.74, z), vec(x, 2.64, z), 0.009, (1.3, 1.1, 1.0), k.iron, 4, 1.0, ends=False)
+    k.lantern(Frame(x, z, 10, 2.66), 0.17)
+    k.lamps.append(((x, 2.2, z), 900000, 12.0))
     # Further in hang the three old lanterns of the passage, which the game has.
     # A breast of boards from post to post keeps the carts and the grain apart from those who go through.
     for (x0, z0), (x1, z1) in (((143.0, 106.9), (151.3, 107.6)), ((157.0, 108.1), (160.6, 108.4))):

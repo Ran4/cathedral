@@ -39,7 +39,7 @@ def shade(meshes, n):
     under a roof and far in on a loft, so the shade there has to be in the colours."""
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
-        if name in ("mud", "earth", "flags", "dry", "glow"):
+        if name in ("mud", "earth", "flags", "dry", "glow", "ember"):
             continue
         corners.append(a["p"])
         faces.append(a["i"] + first)
@@ -47,7 +47,7 @@ def shade(meshes, n):
     tree = BVHTree.FromPolygons(np.concatenate(corners).tolist(), np.concatenate(faces).tolist())
     fan = rays(n)
     for name, a in meshes.items():
-        if name == "glow":
+        if name in ("glow", "ember"):
             continue
         # Corners at one place with one normal get the same light.
         key = np.round(np.concatenate([a["p"] * 100, a["n"] * 12], 1)).astype(np.int64)
