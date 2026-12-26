@@ -440,7 +440,7 @@ def gate(k, r, deep=8.4):
     half, high = 2.35, 4.30
     tone = OAK * 0.27
     g = s.frame(0, 0, 0)
-    lamps = [(vec(-1.7, 2.7, 3.9), 2.3), (vec(2.3, 3.6, 6.6), 1.5)]
+    lamps = [(vec(-1.7, 2.7, 3.9), 5.0), (vec(2.3, 3.6, 6.6), 4.2), (vec(1.6, 2.2, 1.7), 1.6)]
     room = Hall(k, s, (-4.1, 4.1), 5.0, deep, 0.5, lamps, r)
     room.shell([(-half, half, 0.0, high)], 0.75, 1.15)
     # A gallery across the back, with a rail and a ladder to it.
@@ -458,10 +458,10 @@ def gate(k, r, deep=8.4):
         room.quad(((x, 0, 5.3), (x + 0.06, 0, 5.3), (x + 0.06, 2.95, 6.02), (x, 2.95, 6.02)), (0, 0.23, -0.97), 0.55, 0.9)
     stacks = ((-3.3, 2.0, 0.62, 1.1), (-3.35, 3.4, 0.55, 0.62), (3.3, 1.9, 0.62, 1.35), (3.25, 3.3, 0.66, 0.9), (3.2, 4.8, 0.6, 1.7), (-3.2, 5.2, 0.7, 1.4), (-1.0, 7.3, 0.7, 1.0), (1.9, 7.4, 0.8, 1.3))
     for x, d, w, h in stacks:
-        room.box((x - w, x + w), (0, h), (d - w * 0.9, d + w * 0.9), r.uniform(0.5, 0.95), skip="d", step=0.5)
+        room.box((x - w, x + w), (0, h), (d - w * 0.9, d + w * 0.9), r.uniform(0.9, 1.5), skip="d", step=0.5)
         room.solids.append(((x - w, x + w), (d - w * 0.9, d + w * 0.9), (0, h)))
         if h < 1.2:
-            room.box((x - w * 0.7, x + w * 0.5), (h, h + 0.45), (d - w * 0.6, d + w * 0.5), r.uniform(0.6, 1.0), skip="d", step=0.5)
+            room.box((x - w * 0.7, x + w * 0.5), (h, h + 0.45), (d - w * 0.6, d + w * 0.5), r.uniform(1.0, 1.6), skip="d", step=0.5)
     for x, y, d in ((-1.7, 2.7, 3.9), (2.3, 3.6, 6.6)):
         k.lantern(s.frame(x, y + 0.42, -d), 0.13)
     # The frame of the gate, with braces, and its leaves folded back against the wall.

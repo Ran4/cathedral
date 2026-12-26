@@ -25,10 +25,10 @@ OUT = [
     (-20.9, 12.6, 3, "slab herring"), (-23.2, 12.0, -6, "slab split"),
     (-18.75, 12.9, 0, "basket"), (-18.2, 12.45, 0, "cask"), (-22.1, 13.35, 0, "crate"), (-24.9, 13.4, 20, "casks"),
     (-7.35, 13.3, 0, "basket"), (-6.7, 13.95, 0, "basket small"), (-7.45, 14.3, 0, "cask open"), (-8.6, 12.6, 0, "basket"), (-13.7, 12.2, -8, "crates"),
-    (-16.0, 7.6, 12, "wagon"), (-11.7, 9.6, -28, "handcart"),
+    (-16.0, 7.6, 12, "wagon"), (-12.9, 9.7, -28, "handcart"),
     # The bench by the steps of the fish hall, and the roof of boards where wares are sold. Whoever sells there
     # stands before them, on the side of the Cut.
-    (-5.0, 9.6, 82, "herbs"), (-5.0, 11.0, 0, "basket small"),
+    (-5.0, 9.6, 82, "herbs"), (-5.0, 11.0, 0, "basket small"), (-5.6, 8.1, 14, "crate"), (-5.2, 7.35, 0, "basket"), (-6.0, 7.0, 0, "basket small"), (-7.3, 6.7, -8, "crates"), (-6.4, 6.2, 0, "net"),
     (-8.2, 3.0, 90, "booth"), (-9.3, 4.0, 96, "slab herring"), (-9.3, 1.7, 85, "slab split"), (-9.6, 5.7, 0, "basket"), (-8.7, 5.6, 0, "basket"), (-10.4, 2.9, 90, "crates"), (-10.3, 0.6, 0, "cask open"), (-8.0, 5.4, 0, "basket small"), (-10.6, 5.2, 12, "crate"),
     # The ground between the stalls.
     (6.7, 7.4, 4, "crates"), (6.6, 5.9, -10, "basket"), (7.3, 6.4, 0, "basket small"), (6.3, 4.6, 0, "net"), (6.2, 1.2, 88, "slab herring"), (6.3, -0.8, 0, "basket"),
@@ -44,6 +44,8 @@ OUT = [
 RACKS = [(9.5, -3.4, -19.5), (26.5, -15.7, -8.9)]
 # And more of them, where the smoke drifts over the Cut.
 MORE = [(8.2, 29.6, 84), (11.6, 30.4, 88)]
+# A short one before the counter of the hall, where the light falls on it.
+SHORT = (-9.9, 11.2, 8)
 
 
 def put(k, f, what, r):
@@ -102,8 +104,10 @@ def build():
         wares.rack(k, Frame(x, z, turn), r, cover=False)
     for n, (x, z, turn) in enumerate(MORE):
         wares.rack(k, Frame(x, z, turn), r, cover=n == 0)
+    x, z, turn = SHORT
+    wares.rack(k, Frame(x, z, turn), r, half=1.15, high=2.6, cover=False)
     # Those that hang along the counter of the hall, over everybody's heads.
-    for z, y in ((13.05, 3.22), (12.72, 3.10)):
+    for z, y in ((13.05, 3.22), (12.15, 3.02)):
         wares.pole_of_fish(k, np.array((-13.5, y, z)), np.array((-8.1, y, z)), r, "both", 0.13)
     for x in (-13.5, -10.8, -8.1):
         k.beam(np.array((x, 3.28, 14.0)), np.array((x, 3.08, 12.55)), 0.09, 0.10, houses.OAK * 0.3, chip=0)
