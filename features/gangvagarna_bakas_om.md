@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Bakat i båda städerna, till bygge 48** (`vertical/t3c-natbak`). Steg 1 till 7 i Ordning är gjorda. Prövningen, steg 8, är kvar.
+Status: 2026-12-26 · **Bakat, prövat och i develop sedan bygge 48** (`44c4d5c`), i båda städerna. Tre dygn med alibit utan fel, och köpen är 621 och 675 mot 624 och 676 före.
 Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green och Skinners' Court väntar på den andra bakningen, steg 10.
 
 # Baka om gångvägarna, en gång i båda städerna

@@ -23,15 +23,15 @@ features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [klar i develop]
 features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [Z −173 till 0 i develop, Z 106 till 180: förhandsbild pågår]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [förhandsbilden godkänd, spelkoden skrivs på vertical/t10-skinners, till 49]
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [hallarna i develop (47), kvar: torkloftet]
-features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [gästrummet i develop (46), gästerna kommer när gångvägarna bakas om]
+features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [klar i develop med gästerna (48), kvar: småsaker till 49]
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren i develop, Maren's Green levererad på vertical/t10-green, till 49]
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klar i develop]
-features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [i develop, kvar: folk tar vägen när gångvägarna bakas om]
+features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [i develop, kvar: folk tar vägen efter den andra bakningen]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10a-norrport]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
-features/gangvagarna_bakas_om.md ⟨solo⟩ [bakat i båda städerna på vertical/t3c-natbak, till 48; prövas. Kvar: poster i hallarna och på Cinder Row, och en andra bakning med Bellfoot, Maren's Green och Skinners' Court]
+features/gangvagarna_bakas_om.md ⟨solo⟩ [i develop (48). Kvar: poster i hallarna och på Cinder Row (49), och en andra bakning med Bellfoot, Maren's Green, Skinners' Court och Tanners' Slip]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
