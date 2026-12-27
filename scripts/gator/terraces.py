@@ -1534,7 +1534,7 @@ def edges(mesh, rows):
     return rows
 
 
-CHURCH_STONE = 1.38, 1.42, 1.50
+CHURCH_STONE = 1.24, 1.25, 1.27
 
 
 def as_built(mesh):

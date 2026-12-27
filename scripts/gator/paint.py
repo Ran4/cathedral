@@ -235,34 +235,41 @@ def soil():
 def rubble():
     """The wall of a common house: field stones and rough sandstone, in lime as old as they are."""
     s = Sheet(4603, SIZE, STONE_SPAN)
-    joint, sid, count = s.rubble((0.15, 0.27), (0.17, 0.48), 0.016, 0.040, 0.22)
-    joint = joint + 0.005 * s.noise(0.06) + 0.003 * s.noise(0.02)
-    grain = s.clouds(0.05, 0.02, 0.009)
+    joint, sid, count = s.rubble((0.15, 0.27), (0.17, 0.48), 0.020, 0.030, 0.22)
+    # Neither grain has a grid in it, which one would see: two metres to a thousand pixels.
+    grain, sand = s.drift(0.09, 0.006, 1.1), s.drift(0.02, 0.003, 1.4)
     of = lambda lo, hi: s.r.uniform(lo, hi, count).astype(F)[sid]
-    face = step(joint, 0.005, 0.021)
+    # How far in on its stone a place is. The lime between two is one to four centimetres broad.
+    inner = joint - 0.008 - 0.004 * s.noise(0.35) - of(-0.002, 0.004) + 0.006 * s.noise(0.055) + 0.0045 * s.noise(0.024) + 0.003 * grain
+    face = step(inner, 0.0, 0.008)
     x, y = np.meshgrid(s.at, s.at)
     lean = of(-1, 1) * np.sin(2 * np.pi * x / s.span * 4) + of(-1, 1) * np.sin(2 * np.pi * y / s.span * 6)
-    height = np.sqrt(np.clip(joint / 0.050, 0, 1)) * (0.015 + of(-0.006, 0.006)) + 0.003 * lean * face
-    height += face * (0.0050 * s.noise(0.17) + 0.0034 * s.noise(0.075) + 0.0018 * s.noise(0.030) + 0.0008 * s.noise(0.012))
-    height += (1 - face) * 0.0030 * grain
+    # Broken, not worn: nearly flat, with edges where a flake has gone.
+    rough = 0.0050 * s.noise(0.15) + 0.0050 * np.abs(s.noise(0.085)) + 0.0032 * np.abs(s.noise(0.040)) + 0.0026 * grain + 0.0012 * sand
+    height = face * (0.009 + of(-0.004, 0.006) + 0.004 * np.sqrt(np.clip(inner / 0.030, 0, 1)) + 0.003 * lean + rough)
+    height += (1 - face) * (0.0022 * sand + 0.0030 * s.noise(0.06))
     # Grey for the most part and some brown, and none that one would know again.
-    rgb = tones(s, count, [(98, 94, 87), (92, 90, 86), (103, 96, 85), (86, 83, 79), (106, 93, 76), (95, 87, 76)], 0.085, 0.012)[sid].astype(F)
-    rgb *= (1 + 0.24 * grain + 0.12 * s.drift(1.2, 0.04, 0.8) + 0.07 * s.noise(0.22, 0.03))[..., None]
+    rgb = tones(s, count, [(97, 92, 85), (92, 88, 83), (101, 94, 84), (84, 81, 77), (106, 93, 77), (95, 87, 77)], 0.070, 0.008)[sid].astype(F)
+    rgb *= (1 + 0.24 * grain + 0.12 * sand + 0.13 * s.drift(1.2, 0.04, 0.8) + 0.08 * s.noise(0.22, 0.03))[..., None]
     # Here and there soot, and a pale lichen on the faces.
-    rgb *= (1 - 0.20 * step(s.drift(0.8, 0.02, 0.9), 0.10, 0.55))[..., None]
-    lichen = step(s.drift(0.5, 0.012, 1.0), 0.42, 0.62) * face
-    rgb = mix(rgb, np.array([118, 114, 98], F) * (1 + 0.25 * grain)[..., None], 0.40 * lichen)
-    lime = np.array([104, 96, 82], F) * (1 + 0.30 * grain + 0.10 * s.drift(1.0, 0.05, 0.8))[..., None]
-    rgb = mix(rgb, lime, 1 - face)
+    rgb *= (1 - 0.22 * step(s.drift(0.8, 0.02, 0.9), 0.10, 0.55))[..., None]
+    lichen = step(s.drift(0.5, 0.012, 1.0), 0.40, 0.62) * face
+    rgb = mix(rgb, np.array([116, 113, 101], F) * (1 + 0.25 * grain)[..., None], 0.40 * lichen)
+    lime = np.array([112, 106, 96], F) * (1 + 0.34 * sand + 0.16 * grain)[..., None]
+    lime = mix(lime, np.array([70, 63, 53], F) * (1 + 0.30 * grain)[..., None], 0.85 * step(s.drift(0.9, 0.03, 0.9), -0.15, 0.45))
+    # It has run out over the edges of the stones, and there it is thin.
+    smear = 0.6 * (1 - step(inner + 0.010 * s.noise(0.05) + 0.006 * grain, 0.000, 0.022))
+    rgb = mix(rgb, lime, np.maximum(1 - face, smear))
     # No light falls on it in the game that knows these heights, so their shade is painted: it is
     # dark in the joints, and more so under a stone than on it.
     shape = relief(height, s.span) / 255
-    rgb *= (shape[..., 2] * (1 - 0.55 * np.clip(2 * shape[..., 1] - 1, -0.6, 0.6)))[..., None].astype(F)
+    rgb *= ((0.45 + 0.55 * shape[..., 2]) * (1 - 0.60 * np.clip(2 * shape[..., 1] - 1, -0.35, 0.5)))[..., None].astype(F)
     # The tones of the houses were chosen for the fieldstone, so it gives back as much as that.
     from PIL import Image
     before = np.asarray(Image.open(OUT / "ombreval_fieldstone.png").convert("RGB"), F) / 255
     light = (np.clip(rgb, 0, 255) / 255) ** 2.2
-    return 255 * np.clip(light * (before**2.2).mean((0, 1)) / light.mean((0, 1)), 0, 1) ** (1 / 2.2), height
+    print("the fieldstone", (before**2.2).mean((0, 1)).round(4), "this before", light.mean((0, 1)).round(4))
+    return 255 * np.clip(light * ((before**2.2).mean() / light.mean()), 0, 1) ** (1 / 2.2), height
 
 
 def relief(height, span):

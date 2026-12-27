@@ -20,7 +20,7 @@ mod tests;
 /// their colour. It is cut and laid as they are. It had the picture of the walls of the church,
 /// whose courses are so much smaller than a step that the stair looked plaited.
 const CHURCH_Y: f64 = 29.5;
-const CHURCH_STONE: [f32; 3] = [1.38, 1.42, 1.50];
+const CHURCH_STONE: [f32; 3] = [1.24, 1.25, 1.27];
 /// How far the paving is drawn above the ground.
 const PAVING_M: f32 = 0.024;
 /// The fieldstone has this scale on the houses.

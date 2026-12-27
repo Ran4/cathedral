@@ -476,6 +476,7 @@ class Town:
             t = np.array(triangles, float)
             edge = hem(t, middle) if name != "soil" else None
             if self.land:
+                edge = edge and self.clear(*edge, middle)
                 t = self.land.lay(t, middle, far)
                 # The sheets lie farther from each other than they do in the game, for they are not quite as round as the ground.
                 y = {"soil": -0.06, "paving": 0.002, "yard": 0.002}.get(name, y)
@@ -487,6 +488,18 @@ class Town:
                 high, normal = self.land.ground.many(p, True) if self.land else (np.zeros(n), np.tile((0.0, 1.0, 0.0), (n, 1)))
                 q, deep = p + out, 0.9 * np.hypot(*out.T)
                 self.mesh(name).done.append(np.column_stack([q[:, 0], high + y - deep, q[:, 1], normal, (p + 2 * out) / tile, np.tile((3.0, 0, 1, 1, 1, 1), (n, 1))]).astype(np.float32))
+
+    def clear(self, places, outs, middle):
+        """Those of the edges that lie where no wall and no stair is."""
+        rings = self.land.walls.holes + [stair.outline for stair in self.land.stairs]
+        p = (places + outs).reshape(-1, 6, 2).mean(1)
+        p, taken = p[:, 0] + 1j * p[:, 1], np.zeros(len(p), bool)
+        for ring in rings:
+            if abs(ring[0] - complex(*middle)) < 90:
+                turns = np.array([((b - a).conjugate() * (p - a)).imag for a, b in zip(ring, ring[1:] + ring[:1])])
+                taken |= (turns >= 0).all(0) | (turns <= 0).all(0)
+        keep = np.repeat(~taken, 6)
+        return places[keep], outs[keep]
 
 
 def hem(triangles, middle, near=45.0):
