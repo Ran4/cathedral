@@ -369,4 +369,29 @@ SLIP = Street(
     ],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP)}
+# From the Wool Gate to the gate of wax at the Wickmarket. Here the pack trains are counted before they go on, and
+# it is the first that a traveller sees of the city. The road is wide, so nothing goes over it, and the houses
+# stand at an angle to one another. What comes from who lives there is in `YARDS` and `approach.py`.
+WOOL = Street(
+    "west_approach", (-20.0, 306.0), {"omb_i0245": 2, "omb_f0336": 3, "omb_f0057": 3, "omb_f0058": 3},
+    width=20.0, dice=(10760, 101000, 102000, 10790, 10820),
+    last=(1.0, 1.25), first=(0.8, 1.05), step=(0.32, 0.48), most=1.75, brow=(0.22, 0.34), brow_most=2.0, halves=(0.3, 0.45),
+    arm=4.0, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.35), sail=(0.95, 1.25), board=(0.95, 1.1),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=95.0, boarded=0.08, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.25,
+    bays={"omb_f0057"}, oriels={"omb_f0057": (2.05, 1.0)}, numbers={"omb_f0057": 4, "omb_f0058": 5},
+    arms={"omb_i0245": (0.0, "bale"), "omb_f0058": (0.0, "cask")},
+    # Firewood lies by the door of the miller.
+    taken={"omb_f0336": (1.5, 3.0)},
+)
+
+# What only those who live there would have, before four houses of the same road: the gallery of the inn, the eaves
+# of the woman who dips candles, a wing of the mill, and the fleeces that are counted. The game sets this before
+# houses that it builds as ever, so none of it is a front.
+YARDS = Street(
+    "wool_yards", (-20.0, 306.0), {"omb_i0245": 2, "omb_f0336": 3, "omb_f0230": 3, "omb_f0231": 2},
+    width=20.0, dice=(10760, 101000, 102000, 10790, 10820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+    own={"omb_f0230": "inn", "omb_f0231": "dipper", "omb_f0336": "miller", "omb_i0245": "packs"},
+    baked=False,
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, WOOL, YARDS)}
