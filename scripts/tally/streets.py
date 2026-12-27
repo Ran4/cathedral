@@ -536,4 +536,55 @@ YARDS = Street(
     baked=False,
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, CHAIN, SLUICE)}
+# From the Stone Gate down to Coswald's Yard, the first of Fabric Way, ten metres and a half from wall to wall. Stone,
+# lime and long timber come in here on heavy carts, so nothing hangs low over the middle. A mistress of lenses,
+# a porter and one of the ward's two benchers live on the left as one comes in, and an old errand child and her
+# daughter on the right. Nobody lives in the three workshops below them. The master of the masons does right
+# behind, so they have what masons use.
+# (Names of their own: what `rise` of the Cut looks up is looked up when it is called.)
+_GATE_WEST = {f"omb_f{n:04}": 2 for n in range(61, 66)}
+_GATE_EAST = {f"omb_f{n:04}": 0 for n in range(66, 72)}
+PORT = Street(
+    "fabric_way", (302.0, 98.4), _GATE_WEST | _GATE_EAST,
+    width=10.4, dice=(10760, 101000, 102000, 10790, 10820),
+    last=(0.95, 1.2), first=(0.75, 1.0), step=(0.28, 0.45), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
+    arm=3.6, rise=lambda h: (1.5, 1.55) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.75, 1.0), board=(0.95, 1.1),
+    carts=(2.0, 3.1), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=60.0, far=90.0, boarded=0.14, limes=(0.32, 0.26, 0.16, 0.22, 0.04), homes=0.5, few=0.6,
+    past=0.35, glazed={"omb_f0061"}, ruined={"omb_f0064": 0}, vacant={"omb_f0067": -0.31}, lines=[("omb_f0066", "omb_f0068")],
+    moulds={"omb_f0070": -2.45, "omb_f0071": 2.75},
+    high={"omb_f0062", "omb_f0071"},
+    arms={"omb_f0062": (0.0, "planks"), "omb_f0065": (0.0, "basket"), "omb_f0071": (0.0, "stone")},
+    trades={"omb_f0061": "lenses", "omb_f0063": "packs", "omb_f0068": "baskets", "omb_f0069": "tools"},
+    signs={"omb_f0069": [(-0.3, 1.0, (1, 2))]},
+    shores=[("omb_f0063", "omb_f0069", (298.4, 98.4), 6.35, 10048)],
+    # All of it on the side where nobody walks along the walls: a bench, and what the workshops have put out. Before
+    # `omb_f0070` the men beside the horse of the Lantern Road come within half a metre of the wall.
+    baked=False,
+    stands=[
+        ("omb_f0066", 2.45, 0.22, 0, "bench"), ("omb_f0069", 3.25, 0.42, 3, "crates"), ("omb_f0070", 3.95, 0.20, 0, "blocks"), ("omb_f0071", 2.35, 0.30, 0, "small tub"),
+        ("omb_f0071", 3.45, 0.42, 0, "wood"),
+    ],
+    # A chest, sacks and crates stand by these walls. The shores stand along the whole of Crake's, and nobody
+    # opens anything at the house of the woman in the Stone House. The porters have nothing to sell.
+    taken={"omb_f0061": (1.2, 2.5), "omb_f0065": (-2.3, 2.8), "omb_f0064": (-9.0, 9.0), "omb_f0067": (-9.0, 9.0), "omb_f0063": (-9.0, 9.0), "omb_f0070": (-3.9, -0.9), "omb_f0071": (1.2, 3.9)},
+)
+
+# The last stretch towards the Bellstand, from the arc in the north east: four houses round a narrow place, and two where
+# one turns and has the tower before one. They stand at all angles, and each front knows only its own wall. In `omb_i0350`
+# the edicts are copied before Jos Brant cries them. Ewart Bram, who makes locks, lodges with others in `omb_i0186`, and Sibbe
+# Dask keeps doves and sells fowl in `omb_i0321`. Before the wall of `omb_f0094` stands the corner of another house.
+TURN = Street(
+    "bell_approach", (107.0, -137.0),
+    {"omb_i0350": 3, "omb_i0047": 3, "omb_i0002": 0, "omb_i0186": 1, "omb_i0321": 3, "omb_i0020": 2},
+    width=8.0, dice=(12760, 121000, 122000, 12790, 12820), walk=[(144, -105), (130, -113), (110, -128), (90, -142), (80, -147), (49, -143)], past=0.28,
+    last=(0.66, 0.80), first=(0.65, 0.85), step=(0.26, 0.42), most=1.45, brow=(0.16, 0.28), brow_most=1.5, halves=(0.2, 0.34),
+    arm=3.2, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.7, 0.9), board=(0.85, 1.0),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.30, 0.26, 0.16, 0.24, 0.04), homes=0.4, few=0.6,
+    drying={"omb_i0350"}, posted={"omb_i0350": (-1.6, 3.2)}, doves={"omb_i0321": 1}, airy={"omb_i0186"},
+    high={"omb_i0047"}, hatches={"omb_i0047"}, shops={"omb_i0002"},
+    arms={"omb_i0047": (0.0, "bale")},
+    trades={"omb_i0186": "keys", "omb_i0321": "fowl"},
+    taken={"omb_i0350": (-9.0, 9.0), "omb_i0186": (-9.0, 9.0), "omb_i0321": (-9.0, 9.0)},
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE)}

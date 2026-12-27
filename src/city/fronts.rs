@@ -9,10 +9,10 @@
 //! in the one that climbs.
 //!
 //! No way through the city is another than it was: whatever is lower than 2.6 m lies within a hand
-//! of the wall, or it is what the glaziers of Cinder Row have put out, or those who live in a lane,
-//! or it carries the house of a hoist and stands on the wall of a terrace. That stops a body and
-//! stands in nobody's way (`tests.rs`). The workshops of the glaziers are open, and the player can
-//! walk in (`works.rs`).
+//! of the wall, or it is what the glaziers of Cinder Row have put out, or the workshops within the
+//! Stone Gate, or those who live in a lane, or it carries the house of a hoist and stands on the wall
+//! of a terrace. That stops a body and stands in nobody's way (`tests.rs`). The workshops of the
+//! glaziers are open, and the player can walk in (`works.rs`).
 //!
 //! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
 //! row here, and `all` every street, to measure what each of them costs.
@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 19] = [
+static STREETS: [Street; 21] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -155,6 +155,18 @@ static STREETS: [Street; 19] = [
         name: "the way in from the Wool Gate",
         file: "west_approach",
         pack: include_bytes!("../../assets/places/west_approach.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way in from the Stone Gate",
+        file: "fabric_way",
+        pack: include_bytes!("../../assets/places/fabric_way.bin"),
+        told: include_str!("../../assets/places/fabric_way.tsv"),
+    },
+    Street {
+        name: "the last stretch towards the Bellstand",
+        file: "bell_approach",
+        pack: include_bytes!("../../assets/places/bell_approach.bin"),
         told: "",
     },
     Street {

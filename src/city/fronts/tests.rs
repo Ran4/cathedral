@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 19] = [
+const RULES: [Rules; 21] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -331,6 +331,41 @@ const RULES: [Rules; 19] = [
         tiles: 700,
         least: 8_000,
         most: [60_000, 5_000],
+    },
+    // Only the houses by the gate. One of them is half a ruin, and in one all is nailed up.
+    Rules {
+        file: "fabric_way",
+        walls: 5.2,
+        carts: 2.0,
+        banks: 3.1,
+        loads: 2.4,
+        houses: [5, 6],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 45,
+        joists: 14,
+        near: 20,
+        tiles: 1_800,
+        least: 18_000,
+        most: [30_000, 3_000],
+    },
+    // Six houses that stand at all angles to each other, none quite opposite the first, so that they
+    // count as one row. No wagon comes there.
+    Rules {
+        file: "bell_approach",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [6, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 75,
+        joists: 22,
+        near: 0,
+        tiles: 1_400,
+        least: 17_000,
+        most: [30_000, 3_000],
     },
     Rules {
         file: "cut_to_chain_bridge",
@@ -1189,7 +1224,9 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    assert_eq!(galleries, BTreeSet::from(["omb_f0362"]));
+    // Washing hangs in two of them, and written leaves in one.
+    let wanted = ["omb_f0362", "omb_i0186", "omb_i0350"];
+    assert_eq!(galleries, BTreeSet::from(wanted));
 }
 
 /// The boards of the shops hang under the storeys, and only the one that is left out would hang
@@ -1432,6 +1469,8 @@ fn a_street_can_be_left_out() {
         "great_stair",
         "fabric_way_upper",
         "west_approach",
+        "fabric_way",
+        "bell_approach",
         "cut_to_chain_bridge",
         "cut_to_old_sluice",
     ];
@@ -1491,6 +1530,8 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0024",
         "omb_f0033",
         "omb_f0034",
+        "omb_f0065",
+        "omb_f0070",
         "omb_f0128",
         "omb_f0167",
         "omb_f0315",
@@ -1525,7 +1566,129 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 20);
+    assert_eq!(gables, 23);
+}
+
+/// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
+/// house there: past all that its front has, and past only what is neither of oak nor dark.
+fn looks_into(file: &str) -> Vec<(&'static str, [usize; 2])> {
+    const EYE_M: f32 = 1.6;
+    let plan = plan::load();
+    let doors = door_edges();
+    let street = STREETS.iter().find(|street| street.file == file).unwrap();
+    let rules = RULES.iter().find(|rules| rules.file == file).unwrap();
+    let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
+    let mut looks = Vec::new();
+    for house in plan.buildings.iter().filter(|house| has_storeys(&house.id)) {
+        let own = fronts.iter().filter(|front| front.house == house.id);
+        let own: Vec<_> = own.filter(|front| front.cities & LEVEL != 0).collect();
+        let Some(front) = own.iter().find(|front| front.kind == Kind::House) else {
+            continue;
+        };
+        // What one sees of it, as places along the wall, over the floor and out from the wall.
+        let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
+        glaze_front(&mut windows, &mut rooms, front);
+        let mut faces = Vec::new();
+        for batch in own.iter().flat_map(|front| &front.batches) {
+            faces.extend(seen(&batch.mesh, front, middle).map(|face| (batch.name, face)));
+        }
+        faces.extend(seen(&windows, front, Vec2::ZERO).map(|face| ("glass", face)));
+        let (base, eave) = building_verticals(house);
+        let mut openings = plan_facade_openings(house, doors.get(&house.id).copied(), base, eave);
+        wall_up(house, &mut openings, None);
+        let walls = walls(house);
+        let wall = walls.iter().find(|wall| wall.edge == front.edge).unwrap();
+        let holes = open(house, &openings);
+        let hole = holes[wall.edge].last().unwrap();
+        let along = front.along_and_out(wall.corner + wall.on * hole.along)[0];
+        let mut through = [0; 2];
+        for (row, column) in (0..12).flat_map(|row| (0..24).map(move |column| (row, column))) {
+            let part = |k: usize, of: usize| (k as f32 + 0.5) / of as f32;
+            let at = vec3(
+                along + hole.width * (part(column, 24) - 0.5),
+                hole.min_y() + hole.height * part(row, 12),
+                0.0,
+            );
+            for side in [-9.0, -4.0, 0.0, 4.0, 9.0] {
+                let eye = vec3(at.x + side, EYE_M, rules.walls);
+                let before = faces.iter().filter(|(_, face)| crosses(eye, at, face));
+                let before: Vec<_> = before.map(|(name, _)| *name).collect();
+                through[0] += usize::from(before.is_empty());
+                let other = before.iter().any(|name| !matches!(*name, "oak" | "dark"));
+                through[1] += usize::from(!other);
+            }
+        }
+        looks.push((front.house, through));
+    }
+    println!("FRONTS looks into {file}: {looks:?}");
+    looks
+}
+
+/// A house of which one half has fallen stands within the Stone Gate, and beside it are houses with
+/// open gables and one that is nailed up. Whoever looks past the shores from the street sees boards or
+/// a wall, and never the hole behind them.
+#[test]
+fn nobody_looks_into_the_houses_within_the_gate() {
+    const RUIN: &str = "omb_f0064";
+    let looks = looks_into("fabric_way");
+    assert_eq!(looks.len(), 9);
+    for (house, [through, without]) in looks {
+        assert_eq!(through, 0, "{house}");
+        // Control: without the boards and the dark behind them one looks into the ruin.
+        assert!(house != RUIN || without > 200, "{without}");
+    }
+    // Nobody lives in the half that has fallen, and it has no window.
+    let panes = || of(RUIN).iter().flat_map(|front| &front.panes);
+    let from = panes().map(|pane| pane[0]).fold(f32::MAX, f32::min);
+    let to = panes().map(|pane| pane[0]).fold(f32::MIN, f32::max);
+    assert!(from > 0.0 || to < 0.0, "{from} {to}");
+}
+
+/// Where the edicts are copied the leaves dry in an open storey, and behind them is a wall.
+#[test]
+fn nobody_looks_into_the_houses_on_the_way_to_the_bellstand() {
+    const COPIED: &str = "omb_i0350";
+    let looks = looks_into("bell_approach");
+    assert_eq!(looks.len(), 6);
+    for (house, [through, without]) in looks {
+        assert_eq!(through, 0, "{house}");
+        // Control: without the boards of the gallery one looks into the house.
+        assert!(house != COPIED || without > 100, "{without}");
+    }
+}
+
+/// The faces of a mesh, with their corners along a wall, over the floor and out from it.
+fn seen<'a>(
+    mesh: &'a MeshData,
+    front: &'a Front,
+    middle: Vec2,
+) -> impl Iterator<Item = [Vec3; 3]> + 'a {
+    mesh.indices.chunks_exact(3).map(move |face| {
+        [0, 1, 2].map(|k| {
+            let [x, y, z] = mesh.positions[face[k] as usize];
+            let [along, out] = front.along_and_out(middle + vec2(x, z));
+            vec3(along, y, out)
+        })
+    })
+}
+
+/// Does a face that is turned to an eye lie between that and a place?
+fn crosses(eye: Vec3, at: Vec3, [a, b, c]: &[Vec3; 3]) -> bool {
+    let way = at - eye;
+    let normal = (*b - *a).cross(*c - *a).normalize_or_zero();
+    let facing = normal.dot(way);
+    // `along` goes to the left of one who looks at the wall, so the faces are the other way round.
+    if facing <= 1e-9 {
+        return false;
+    }
+    let far = normal.dot(*a - eye) / facing;
+    if !(0.0..1.0).contains(&far) {
+        return false;
+    }
+    let on = eye + way * far;
+    [(a, b), (b, c), (c, a)]
+        .into_iter()
+        .all(|(p, q)| (*q - *p).cross(on - *p).dot(normal) >= -1e-5)
 }
 
 /// What is set before the houses within the Wool Gate is no front: the city builds the houses as ever.

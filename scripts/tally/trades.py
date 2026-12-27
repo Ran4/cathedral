@@ -8,6 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import bellside
 import yard
 from kit import UP, vec
 from square import OLD
@@ -17,9 +18,11 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
     skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, herbs=1.4, simples=2.8, reeds=1.7, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
+    lenses=1.5, packs=1.7, baskets=1.5, fowl=1.7,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
+SHORTER = {"lenses": 0.30, "baskets": 0.30}
 # From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
 BOARDS = 0.27
 SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "herbs", "simples", "reeds", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
@@ -66,7 +69,7 @@ def hang(k, h, what, clear, r):
         # Under the loft, or under the eaves, where the ends of the rafters come lower.
         top, d = (h.eave - 0.25, p.front * 0.55) if p.front > 0.3 else (h.eave - 0.45, 0.27)
     room = top - clear
-    if room < (SHORT if what in SMALL else LEAST):
+    if room < SHORTER.get(what, SHORT if what in SMALL else LEAST):
         return False
     wide = WIDE[what]
     if what in SMALL - NO_POLE and room > 0.75:
@@ -570,6 +573,50 @@ def fruit(k, f, room, r):
         beads(k, f.on(x, 0, 0), min(room, 0.50) * r.uniform(0.86, 1.0), tone, 0.046, r, 1.75, round=True)
 
 
+def lenses(k, f, room, r):
+    """Round glasses in rings of brass, from a burning glass down to those for the eyes, two and two."""
+    brass, glass = dull((0.170, 0.110, 0.034)), dull((0.085, 0.118, 0.124))
+    for x, wide in ((-0.58, 0.125), (-0.22, 0.100), (0.10, 0.135), (0.42, 0.062), (0.56, 0.062)):
+        wide = min(wide, (room - 0.06) / 2)
+        g = f.on(x, -0.05 - wide, 0, turn=r.uniform(-32, 32))
+        ring(k, g.on(0, wide, 0), wide, 0.014, brass, k.dark, 12)
+        k.dark.brush = glass
+        for way in (1, -1):
+            k.dark.face([g.at(wide * cos(t), wide * sin(t), 0.002 * way) for t in np.linspace(0, 2 * pi, 13)[:-1]], g.z * way, [(0, 0)] * 12, tones=[1.0 + 0.75 * max(0.0, cos(t - 2.2)) for t in np.linspace(0, 2 * pi, 13)[:-1]])
+        k.pole(g.at(0, wide + 0.05, 0), g.at(0, wide, 0), 0.006, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
+
+
+def packs(k, f, room, r):
+    """The frames that porters carry on their backs, with their straps, and a coil of rope."""
+    long = min(room - 0.04, 0.74)
+    for x, turn in ((-0.50, 14), (0.10, -10)):
+        g = f.on(x, -0.02, 0, turn=turn)
+        for way in (-1, 1):
+            k.pole(g.at(way * 0.17, 0, 0), g.at(way * 0.21, -long, 0), 0.020, OLD * 0.72, n=5)
+            k.pole(g.at(way * 0.21, -long, 0), g.at(way * 0.20, -long + 0.02, 0.24), 0.018, OLD * 0.72, n=5)
+        for v in (0.12, 0.42, 0.72):
+            k.pole(g.at(-0.19, -long * v, 0), g.at(0.19, -long * v, 0), 0.014, OLD * 0.62, n=4, ends=False)
+        k.dark.brush = dull((0.060, 0.036, 0.022))
+        for way in (-1, 1):
+            k.dark.quad(g.at(way * 0.10 - 0.025, -0.06, -0.03), g.at(way * 0.10 + 0.025, -0.06, -0.03), g.at(way * 0.13 + 0.025, -long * 0.9, -0.09), g.at(way * 0.13 - 0.025, -long * 0.9, -0.09), normal=-g.z)
+    g = f.on(0.62, -0.02, 0, turn=24)
+    wide = min(0.21, room / 2 - 0.06)
+    for shrink, side in ((0.0, 0.0), (0.040, 0.03)):
+        ring(k, g.on(0, -shrink, side), wide - shrink, 0.026, HEMP * r.uniform(0.7, 0.9), k.sack, 10)
+
+
+def baskets(k, f, room, r):
+    """What one who has run errands all her life still has by the door."""
+    wicker = OLD * vec(0.52, 0.42, 0.29)
+    for x, wide, deep in ((-0.50, 0.20, 0.24), (-0.02, 0.16, 0.20), (0.44, 0.19, 0.16)):
+        deep = min(deep, room - 0.13)
+        g = f.on(x, -0.12 - deep, 0, turn=r.uniform(-30, 30), roll=r.uniform(-6, 6))
+        k.tint(k.oak, wicker * r.uniform(0.8, 1.1), 0.05)
+        k.lathe(k.oak, g, [(0.0, 0.0), (wide * 0.74, 0.004), (wide, deep), (wide * 0.90, deep), (wide * 0.70, 0.06)], n=9)
+        for a, b in zip(np.linspace(0, pi, 6), np.linspace(0, pi, 6)[1:]):
+            k.pole(g.at(wide * 0.95 * cos(a), deep + 0.12 * sin(a), 0), g.at(wide * 0.95 * cos(b), deep + 0.12 * sin(b), 0), 0.011, wicker, n=4, ends=False)
+
+
 def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
     """The long cloth of an office, down the front from the sill of the highest storey. That of a
     bencher is smaller."""
@@ -592,4 +639,5 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
     moulds, chisels, plumbs, cakes, irons, hides, herbs, simples, reeds, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
+    lenses, packs, baskets, bellside.fowl,
 )}

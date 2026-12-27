@@ -29,8 +29,8 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 
 | Fil i `assets/places` | Vad | Väggar | Trianglar nära | På håll |
 |---|---|---:|---:|---:|
-| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 44 341 | 2 493 |
-| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 019 | 809 |
+| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 44 341 | 2 959 |
+| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 019 | 927 |
 | `great_stair` | husen vid stora trappan, från Wickmarket upp till krönet | 8 | 20 521 | 1 055 |
 | `fabric_way_upper` | Fabric Way ovanför tanners del | 10 | 26 039 | 1 554 |
 
