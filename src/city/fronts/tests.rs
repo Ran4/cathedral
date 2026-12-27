@@ -248,6 +248,72 @@ const RULES: [Rules; 16] = [
         least: 11_000,
         most: [60_000, 5_000],
     },
+    Rules {
+        file: "fabric_south_cross",
+        walls: 3.5,
+        carts: 1.2,
+        banks: 2.2,
+        loads: 1.4,
+        houses: [9, 7],
+        broad: 4,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 170,
+        joists: 40,
+        near: 16,
+        tiles: 3_000,
+        least: 35_000,
+        most: [60_000, 5_000],
+    },
+    // The walls of houses round the Gradine and by the great stair, up to three of each. The first row
+    // has also those that stand square to it, and no load hangs over them.
+    Rules {
+        file: "gradine",
+        walls: 1.9,
+        carts: 1.2,
+        banks: 1.9,
+        loads: 0.0,
+        houses: [5, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 70,
+        joists: 18,
+        near: 0,
+        tiles: 1_200,
+        least: 12_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "great_stair",
+        walls: 1.9,
+        carts: 1.2,
+        banks: 1.9,
+        loads: 0.0,
+        houses: [4, 4],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 100,
+        joists: 18,
+        near: 0,
+        tiles: 1_600,
+        least: 17_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "fabric_way_upper",
+        walls: 5.2,
+        carts: 1.9,
+        banks: 3.1,
+        loads: 2.2,
+        houses: [7, 3],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 90,
+        joists: 20,
+        near: 14,
+        tiles: 2_000,
+        least: 20_000,
+        most: [60_000, 5_000],
+    },
 ];
 
 fn cities() -> [(&'static str, Option<View>); 2] {
@@ -364,8 +430,8 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             // well, or two.
             let count = match front.house {
                 "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
-                "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422"
-                | "omb_f0424" | "omb_i0499" => 2,
+                "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422" | "omb_f0424"
+                | "omb_i0499" => 2,
                 _ => 1,
             };
             assert_eq!(walls.len(), count, "{}", front.house);
@@ -1140,6 +1206,12 @@ fn the_rain_ends_on_the_fronts() {
                     let Some(top) = roofs.over(at.x, at.y) else {
                         continue;
                     };
+                    // The back of a gable lies in the roof of its own house, and where two fronts meet
+                    // at a corner the other one can have its roof there.
+                    let back = front.tents.iter().map(|tent| tent[3]).reduce(f32::min);
+                    if front.along_and_out(at)[1] < back.unwrap() - HAIR_M {
+                        continue;
+                    }
                     // Then the rain goes past them, and ends on a lower roof if one is there.
                     if over_the_edge(front, at) {
                         assert!(y + lift > top + 0.6, "{} at {y}, {top}", front.house);

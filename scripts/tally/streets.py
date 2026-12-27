@@ -432,7 +432,8 @@ STAIR = Street(
     # The steps rise nine metres past these walls, close by the one on the right.
     width=3.8, high={"omb_i0499", "omb_i0499/1", "omb_f0060"}, dice=(13760, 131000, 132000, 13790, 13820),
     last=(0.62, 0.8), first=(0.62, 0.72), step=(0.18, 0.3), most=1.15, brow_most=1.4, halves=(0.2, 0.3),
-    arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=76.0, homes=0.4, few=0.5, carved=2, **_FINE,
+    # No cart comes here, so nothing has to hang higher than a head.
+    arm=2.9, load=2.7, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=76.0, homes=0.4, few=0.5, carved=2, **_FINE,
     bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416", "omb_f0059/3"}, spires={"omb_f0059", "omb_f0059/1"},
     trades={"omb_f0059": "candles"}, signs={"omb_f0059": [(0.32, -1.4, (0, 2))]},
     # The city hangs a board over the door of this one.
@@ -481,7 +482,7 @@ MASONS = Street(
     # Two stonecutters, a mason, a worker of wax and one who tends a furnace. Stones hang over the way to them.
     trades={"omb_f0073": "moulds", "omb_f0074": "chisels", "omb_f0080": "plumbs", "omb_f0079": "cakes", "omb_f0081": "irons"},
     arms={"omb_f0074": (0.25, "stone"), "omb_f0078": (0.0, "bale"), "omb_f0075": (-0.2, "cask"), "omb_f0080": (0.28, "stone")},
-    signs={"omb_f0072": [(0.28, -1.0, (1, 2))], "omb_f0076": [(-0.3, 0.9, (0, 1))]},
+    signs={"omb_f0072": [(0.28, -1.0, (1, 2))], "omb_f0076": [(-0.3, 0.9, (1, 3))]},
     # The balcony of the mason.
     kept={"omb_f0080": [(-3.95, -0.5, 2.3, 5.3)]},
     taken={"omb_f0075": (1.4, 2.4), "omb_f0077": (1.5, 2.5)},

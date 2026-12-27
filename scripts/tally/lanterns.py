@@ -82,17 +82,17 @@ WHERE = {
     ],
     "fabric_south_cross": [
         ("omb_f0419", -1.2),  # the tavern
-        ("omb_f0421", 0.6),  # the house of the scales
+        ("omb_f0428", -1.0),  # the seller of fish
         ("omb_f0426", -0.6),  # the licensed beds for pilgrims
         ("omb_f0430", 2.0),  # the last house, and the way on to the Stone Gate
     ],
     "gradine": [
         ("omb_f0421", 2.0),  # the house of the scales, towards the square
-        ("omb_f0423", 0.0),  # over against the porch of the cathedral
+        ("omb_f0423/1", 0.0),  # the last house on the square
     ],
     "great_stair": [
-        ("omb_f0059", 2.0),  # the seller of candles, where the steps begin
-        ("omb_f0416", -2.4),  # over against that
+        ("omb_f0059/3", -5.0),  # the seller of candles, at the corner where the steps begin
+        ("omb_i0499", 0.0),  # halfway up, over the slope beside the steps
     ],
     "fabric_way_upper": [
         ("omb_f0080", 2.4),  # the mason
