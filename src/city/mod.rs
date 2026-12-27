@@ -300,6 +300,9 @@ struct CityMaterials {
     hewn_stone: Handle<StandardMaterial>,
     lanthorn_stone: Handle<StandardMaterial>,
     fieldstone: Handle<StandardMaterial>,
+    /// The walls of the common houses that are of stone, and what is built on to them. A
+    /// picture of it lies over seven metres.
+    rubble: Handle<StandardMaterial>,
     /// The fieldstone of the houses, for the parts of the churches that are boxes and
     /// have no brush.
     church_stone: Handle<StandardMaterial>,
@@ -1118,6 +1121,7 @@ fn create_materials(
         Color::srgb(0.72, 0.69, 0.65),
         0.91,
     );
+    let rubble = gator::rubble(materials.get(&fieldstone).unwrap(), asset_server);
     let mut church_stone = materials.get(&fieldstone).unwrap().clone();
     let lighter = church_stone.base_color.to_linear() * HOUSE_STONE;
     church_stone.base_color = lighter.with_alpha(1.0).into();
@@ -1179,6 +1183,7 @@ fn create_materials(
         ),
         lanthorn_stone: materials.add(cathedral::limestone(asset_server)),
         fieldstone,
+        rubble: materials.add(rubble),
         church_stone: materials.add(church_stone),
         plaster: textured(
             materials,
@@ -1812,7 +1817,7 @@ fn build_buildings(
     for (kind, mesh) in walls {
         let (material, name) = match kind {
             WallKind::Limestone => (&materials.limestone, "Limestone buildings"),
-            WallKind::Fieldstone => (&materials.fieldstone, "Fieldstone buildings"),
+            WallKind::Fieldstone => (&materials.rubble, "Fieldstone buildings"),
             WallKind::Plaster => (&materials.plaster, "Plastered buildings"),
             WallKind::HalfTimber => (&materials.half_timber, "Half-timbered buildings"),
         };
@@ -1829,7 +1834,7 @@ fn build_buildings(
     spawn_batch(
         commands,
         meshes,
-        &materials.fieldstone,
+        &materials.rubble,
         bases,
         "House footings",
     );

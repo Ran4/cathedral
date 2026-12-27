@@ -551,7 +551,7 @@ pub(super) type Walls = Over<WallExtension>;
 
 /// So many kinds of ground are there. They differ in numbers alone, so that one material does for
 /// all, and the [`MeshTag`] of a mesh says which of them it is.
-const KINDS: usize = 10;
+const KINDS: usize = 11;
 
 /// What one kind of ground is now: `GroundKind` in the shader.
 #[derive(ShaderType, Reflect, Debug, Clone, Copy, PartialEq, Default)]
@@ -738,30 +738,12 @@ struct Face {
     dirt: Colour,
     /// Its corners do not know yet how high over the street they are.
     stands: bool,
-    /// It is laid with [`RUBBLE`], and not with the picture of its source.
-    rubble: bool,
 }
 
 impl Face {
     /// Whether one material does for both.
     fn looks_like(&self, other: &Self) -> bool {
-        self.source == other.source
-            && self.washed == other.washed
-            && self.dirt == other.dirt
-            && self.rubble == other.rubble
-    }
-
-    /// What it is built in, with its own dirt and its own picture.
-    fn base(&self, given: &StandardMaterial, assets: &AssetServer) -> StandardMaterial {
-        let base = soiled(given, self.dirt);
-        if !self.rubble {
-            return base;
-        }
-        StandardMaterial {
-            base_color_texture: Some(load_repeating_texture(assets, RUBBLE)),
-            uv_transform: Affine2::from_scale(Vec2::splat(RUBBLE_TIMES)),
-            ..base
-        }
+        self.source == other.source && self.washed == other.washed && self.dirt == other.dirt
     }
 }
 
@@ -772,10 +754,15 @@ impl Face {
 const RUBBLE: &str = "textures/wall_stone.ktx2";
 const RUBBLE_TIMES: f32 = 1.5;
 
-/// For looking only: with `CATHEDRAL_COARSE_STONE` the houses keep the picture of the fieldstone,
-/// to lay two pictures side by side.
-fn coarse_stone() -> bool {
-    std::env::var_os("CATHEDRAL_COARSE_STONE").is_some()
+/// The material of that stone, which is the fieldstone but for its picture. For looking only: with
+/// `CATHEDRAL_COARSE_STONE` it keeps that too, to lay two pictures side by side.
+pub(super) fn rubble(fieldstone: &StandardMaterial, assets: &AssetServer) -> StandardMaterial {
+    let mut rubble = fieldstone.clone();
+    if std::env::var_os("CATHEDRAL_COARSE_STONE").is_none() {
+        rubble.base_color_texture = Some(load_repeating_texture(assets, RUBBLE));
+        rubble.uv_transform = Affine2::from_scale(Vec2::splat(RUBBLE_TIMES));
+    }
+    rubble
 }
 
 impl Paving {
@@ -815,11 +802,6 @@ impl Sources {
             washed,
             dirt,
             stands: false,
-            rubble: false,
-        };
-        let house_stone = |name| Face {
-            rubble: !coarse_stone(),
-            ..face(&city.fieldstone, name, stone, clean)
         };
         Self {
             streets: [
@@ -833,9 +815,15 @@ impl Sources {
                 },
                 paving(&city.cobbles, Laid::Cobbles, asked, WetResponse::GROUND),
                 Paving {
-                    only: &["Named paved places", "Old Sluice paving"],
+                    only: &["Named paved places"],
                     dirt: 1.15,
                     under: STREET_Y - YARD_Y,
+                    ..paving(&city.paving, Laid::Flags, asked, WetResponse::PAVING)
+                },
+                // This lies as high as a street.
+                Paving {
+                    only: &["Old Sluice paving"],
+                    dirt: 1.15,
                     ..paving(&city.paving, Laid::Flags, asked, WetResponse::PAVING)
                 },
                 Paving {
@@ -884,8 +872,8 @@ impl Sources {
             houses: [
                 face(&city.plaster, "Plastered buildings", plaster, clean),
                 face(&city.half_timber, "Half-timbered buildings", plaster, clean),
-                house_stone("Fieldstone buildings"),
-                house_stone("House footings"),
+                face(&city.rubble, "Fieldstone buildings", stone, clean),
+                face(&city.rubble, "House footings", stone, clean),
                 face(&city.limestone, "Limestone buildings", stone, clean),
                 // Every foot and wheel goes over the kerb of the Cut.
                 face(&city.limestone, "The Cut kerb", stone, worn),
@@ -1121,7 +1109,7 @@ fn lay(
         let own = match before.find(|(other, _)| other.looks_like(face)) {
             Some((_, own)) => own.clone(),
             None => walls.add(Walls::new(
-                face.base(given, &assets),
+                soiled(given, face.dirt),
                 WallExtension {
                     washed: face.washed,
                     weather: weather.clone(),
@@ -1549,12 +1537,7 @@ fn follow_the_weather(
             continue;
         };
         if let Some(now) = now {
-            // The weather changes no picture, and a wall can have one of its own.
-            own.base = StandardMaterial {
-                base_color_texture: own.base.base_color_texture.take(),
-                uv_transform: own.base.uv_transform,
-                ..soiled(now, face.dirt)
-            };
+            own.base = soiled(now, face.dirt);
         }
         // The rain wets the walls with the streets.
         if let Some(wet) = wet.filter(|wet| *wet != own.extension.washed.z) {

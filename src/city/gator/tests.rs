@@ -723,7 +723,7 @@ fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 13], C
         ("Terrace coping [0,0]", &city.paving),
         ("Terrace wall [0,0]", &city.fieldstone),
         ("Reed Cistern raised apron", &city.paving),
-        ("House footings [0,0]", &city.fieldstone),
+        ("House footings [0,0]", &city.rubble),
     ]
     .map(|(name, material)| {
         let shape = Cuboid::new(2.0, 1.0, 0.4);
@@ -942,40 +942,26 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
 }
 
-/// The stone of the common houses has a picture of its own. It goes by the same material of the
-/// city as the walls of the terraces, which the rain and the night change.
+/// The stone of the common houses has a picture of its own, and is the fieldstone in all else.
 #[test]
-fn the_stone_of_a_house_keeps_its_picture_in_the_rain() {
-    let (mut app, [.., terrace, _, footing], city) = laid();
-    let now = |app: &App, wall: Entity| {
+fn the_stone_of_a_house_is_the_fieldstone_with_another_picture() {
+    let (app, [.., terrace, _, footing], _) = laid();
+    let base = |wall: Entity| {
         let own = app.world().get::<MeshMaterial3d<Walls>>(wall).unwrap();
         let walls = app.world().resource::<Assets<Walls>>();
-        walls.get(&own.0).unwrap().base.clone()
+        &walls.get(&own.0).unwrap().base
     };
-    let picture = |wall: &StandardMaterial| wall.base_color_texture.clone().unwrap();
-    let dry = now(&app, footing);
-    let path = picture(&dry).path().map(|path| path.path().to_owned());
-    assert_eq!(path.as_deref(), Some(Path::new(RUBBLE)));
-    assert_eq!(dry.uv_transform.matrix2.x_axis.x, RUBBLE_TIMES);
-    let beside = now(&app, terrace);
-    assert_ne!(picture(&beside), picture(&dry));
+    let picture = |wall: &StandardMaterial| {
+        let picture = wall.base_color_texture.as_ref().unwrap();
+        picture.path().unwrap().path().to_owned()
+    };
+    let [house, beside] = [footing, terrace].map(base);
+    assert_eq!(picture(house), Path::new(RUBBLE));
+    assert_eq!(house.uv_transform.matrix2.x_axis.x, RUBBLE_TIMES);
+    assert_ne!(picture(beside), picture(house));
     assert_eq!(beside.uv_transform, Affine2::IDENTITY);
-    assert_eq!(beside.base_color, dry.base_color);
-
-    let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
-    materials
-        .get_mut(&city.fieldstone)
-        .unwrap()
-        .perceptual_roughness = 0.4;
-    app.update();
-    app.update();
-    let wet = now(&app, footing);
-    assert_eq!(
-        (dry.perceptual_roughness, wet.perceptual_roughness),
-        (0.91, 0.4)
-    );
-    assert_eq!(picture(&wet), picture(&dry));
-    assert_eq!(wet.uv_transform, dry.uv_transform);
+    assert_eq!(beside.base_color, house.base_color);
+    assert_eq!(beside.perceptual_roughness, house.perceptual_roughness);
 }
 
 /// A wall of a terrace has a street on either side of it, one of them two metres down.

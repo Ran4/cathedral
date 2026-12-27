@@ -73,7 +73,8 @@ Gatans nät ligger 5,9 cm över den bara marken och 1,2 cm över en gård eller 
 10 cm ut och 9 cm ner i det som ligger under (`hem` i `src/city/terrain_trial/land.rs`). Stenarna följde förut med
 ner över kanten och började om på andra sidan. Mitt i en gata såg det ut som ett veck, en smal rand där raderna
 kröks (leverans 954, punkt 5). Därför ritas all mark, kanten också, som om den låg i gatans höjd: varje sten ligger där
-blicken möter den höjden, och mönstret går rakt över. Djupen står i `src/city/gator.rs`. Kantens bild går dubbelt så fort som
+blicken möter den höjden, och mönstret går rakt över. Bara det som växer och samlas vid foten av en vägg står kvar
+vid väggen, annars gled det in under den när man gick bakåt. Djupen står i `src/city/gator.rs`. Kantens bild går dubbelt så fort som
 platsen, och på skillnaden ser skuggaren hur långt ner på kanten den är. Ett prov håller talen lika.
 
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
@@ -110,8 +111,9 @@ Bottenvåningarna, grunderna och de hus som är av gråsten har en egen bild, `w
 (`rubble`). De hade fältstenens. Den är gjord för 3,5 m men låg på 7 m av en vägg, så stenarna blev tre fjärdedels meter långa och suddiga
 på nära håll. Bilden visar dessutom samma stenar två gånger åt varje håll, så de vita bland dem kom igen var 3,5 m (leverans
 954, punkt 9). Den nya har stenar på 17 till 48 cm i ojämna skift, var femte delad i två låga, och ingen som man känner
-igen. Den är i snitt lika ljus som den gamla, så husens toner gäller som förut. Materialet är detsamma, bara bilden och dess skala
-skiljer (`RUBBLE` i `src/city/gator.rs`). Terrassernas murar har kvar fältstenen, som där ligger i sin rätta skala.
+igen. Den är i snitt lika ljus som den gamla, så husens toner gäller som förut. Den är ett eget material i staden, `CityMaterials::rubble`,
+som skiljer sig från fältstenen bara i bilden och dess skala (`RUBBLE` i `src/city/gator.rs`). **Det som byggs till ett vanligt
+hus, i väggens plan eller intill den, ska vara av `rubble`** och ha 7 m per bild som väggen. Terrassernas murar har kvar fältstenen, som där ligger i sin rätta skala.
 `CATHEDRAL_COARSE_STONE=1` tar tillbaka den gamla på husen, för att jämföra två bilder.
 
 ## Terrasserna
@@ -144,7 +146,7 @@ Två saker är ändrade, och ingen av dem ska synas:
 * **En grupp per sort.** `Ground`, `Walls` och Ilvanes `Flags` är bindless: 26 grupper blir 3. Sorterna är
   `Over<E>` i `src/materials.rs`, ett skal runt `ExtendedMaterial`. Det vänder ordningen på två tabeller,
   för annars läcker Bevy 0.19 minne varje gång vädret ändrar ett sådant material. Titta där vid byte av Bevy.
-* **Färre material.** Markens tio skiljer bara i tal, så talen ligger i en tabell i ett enda material och
+* **Färre material.** Markens elva skiljer bara i tal, så talen ligger i en tabell i ett enda material och
   nätets `MeshTag` säger vilken rad som gäller. Väggar som är lika i allt delar material. 26 material blir 13.
 
 `CATHEDRAL_OWN_GROUPS=1` och `CATHEDRAL_OWN_MATERIALS=1` tar tillbaka var sin del i samma program, bara

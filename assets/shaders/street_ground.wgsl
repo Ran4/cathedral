@@ -48,7 +48,7 @@ struct GroundKind {
 struct StreetGround {
     // The corner of the picture of the streets, and one over its size.
     streets: vec4<f32>,
-    kinds: array<GroundKind, 10>,
+    kinds: array<GroundKind, 11>,
 }
 
 const COBBLES = 1u;
@@ -431,7 +431,8 @@ fn water_on(low: f32, wet: f32) -> vec2<f32> {
 // `p` is a place in the plan. `face` is the same on the ground, and on the side of a step or a
 // kerb a place on that side. `flat_` is 1 on the ground and 0 on a side, and `level` is 1 only
 // where water would not run off.
-fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
+// `below` is where the ground itself is, which differs from `p` where it lies under the street.
+fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f32, wet: f32, muck: f32) -> Laid {
     var there = vec4(1.0, 0.0, 0.0, 1.0);
     if kind < CUT {
         there = traffic_near((p - corner.xy) * corner.zw);
@@ -439,7 +440,13 @@ fn lay(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, kind: u32, tint: f
     let from_slip = (there.a - 0.5) * 2.0 * SLIP;
     let slip = 1.0 - smoothstep(-0.2, 0.2, from_slip);
     let near = streets_at((p - corner.xy) * corner.zw);
-    let wall = near.r * 4.0;
+    var wall = near.r * 4.0;
+    if under > 0.02 {
+        // What grows and gathers at the foot of a wall stays there. By `p` alone it would slide in
+        // under the wall as one goes away from it.
+        let foot = streets_at((below - corner.xy) * corner.zw).r * 4.0;
+        wall = mix(foot, wall, smoothstep(0.2, 0.7, foot));
+    }
     let side = near.g * 8.0 - 4.0;
     // Of the pictures of the stones, the opacity of the reliefs is for noise.
     let broad = clouds(p / 47.0, 0);
@@ -739,9 +746,11 @@ fn fragment(
     // is where the eye meets that height. So no row is bent where it goes down, or broken beyond.
     var deep = under;
 #ifdef VERTEX_UVS_A
-    // The picture on an edge runs ahead of its place, by as much as that is out from the stone.
-    let beyond = length(in.uv * PICTURE - p.xz);
-    deep += select(0.0, EDGE * beyond, kind <= CUT && beyond < 0.15);
+    // The picture on an edge runs ahead of its place, by as much as that is out from the stone. It
+    // goes down from where it begins, also where the ground beside it rises or falls.
+    let away = in.uv * PICTURE - p.xz;
+    let beyond = length(away);
+    deep += select(0.0, EDGE * beyond - dot(away, up.xz) / max(up.y, 0.6), kind <= CUT && beyond < 0.15);
 #endif
     let spot = p.xz + deep * flat_ * pbr_input.V.xz * up.y / max(dot(up, pbr_input.V), 0.05);
     let face = mix(vec2(dot(p.xz, along), -p.y), spot, flat_);
@@ -756,7 +765,7 @@ fn fragment(
 #endif
         laid = worked(p.xz, face, flat_, smoothstep(0.975, 0.990, up.y), edges, wet, own.now.w);
     } else {
-        laid = lay(spot, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
+        laid = lay(spot, p.xz, face, flat_, level, kind, pbr_input.material.base_color.g, wet, own.now.w);
     }
     // By day the light in the shade is warm, or white under clouds. In the dark it is blue, and the
     // colour stays what it is, or the lanterns would light the ground less.
