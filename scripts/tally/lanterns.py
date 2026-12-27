@@ -7,8 +7,8 @@ a tavern, a well or a great gate, and at the ends of a street. It takes the free
 nearest to the one asked for: no knee, awning, sign, washing or trade is there, and it is over the heads of
 all who pass in both cities.
 
-In every third open stall a small one hangs under the lintel, over the highest wares. Within the Wool Gate four hang
-from hooks under what the houses have there, and have no arm (`hook` in `approach.py`).
+In every third open stall a small one hangs under the lintel, over the highest wares. Within the Wool Gate and by
+Maren's Green some hang from hooks under what the houses have there, and have no arm (`hook` in `approach.py`).
 """
 import sys
 from pathlib import Path
@@ -84,6 +84,8 @@ WHERE = {
     # They have hooks of their own.
     "west_approach": [],
     "wool_yards": [],
+    "cut_by_the_green": [],
+    "green_stores": [],
 }
 
 

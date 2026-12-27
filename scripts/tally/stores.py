@@ -14,7 +14,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "green"))
 
 import far  # noqa: E402
 import wares  # noqa: E402
-from approach import HEMP, hook, stops  # noqa: E402
+from approach import HEMP, chamber, hook, rail, stops  # noqa: E402
 from frame import OLD  # noqa: E402
 from kit import UP, Mason, Side, unit, vec  # noqa: E402
 
@@ -193,21 +193,94 @@ def store(k, h, city, r):
     hook(k, s.at(c - 0.75, PEAK - 0.81, OUT + 0.56), s.out)
 
 
+# The loft where the bencher writes: from where to where along the wall, its floor, how far out it goes, and its roof.
+DESK = (-1.85, 1.75, 3.40, 1.45)
+LINE = (6.38, 0.40)
 # The hoops: where along the wall, and how large.
 HOOPS = ((-2.95, 0.46), (-2.02, 0.39), (-1.24, 0.32), (1.18, 0.26), (1.75, 0.21))
 
 
+def box(k, m, f, x, y, z, tone, **more):
+    m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
+    k.plain(m, f, x, y, z, tone, spread=0.05, **more)
+
+
+def desk(k, wood, h, oak, r):
+    """A roof on two posts, and under it a desk with the book. From there one sees the bridge, the lane and whoever comes
+    up it."""
+    from fronts import BEHIND
+
+    s, (a, b, floor, out) = h.side, DESK
+    tone = lambda: oak * r.uniform(0.85, 1.13)
+    beam = lambda p, q, w, t, up=UP, **m: k.beam(p, q, w, t, tone(), up=up, chip=0.012, **m)
+    line = lambda d: LINE[0] - LINE[1] * d
+    # The floor, what carries it, and the edge of its boards.
+    for y, way, shade in ((floor, UP, 0.9), (floor - 0.045, -UP, 0.5)):
+        k.tint(k.oak, oak * shade, 0.08)
+        k.oak.quad(s.at(a, y, 0), s.at(b, y, 0), s.at(b, y, out), s.at(a, y, out), normal=way)
+    k.plain(k.oak, s.frame(0, floor, out), (a, b), (-0.05, 0.0), (0, 0.02), tone(), skip="b", grain=0)
+    for u in np.linspace(a + 0.12, b - 0.12, 5):
+        beam(s.at(u, floor - 0.13, 0), s.at(u, floor - 0.13, out + 0.12), 0.13, 0.16)
+    beam(s.at(a - 0.08, floor - 0.30, out - 0.14), s.at(b + 0.08, floor - 0.30, out - 0.14), 0.18, 0.20)
+    for u in (a + 0.12, (a + b) / 2, b - 0.12):
+        wood.knee(s, u, floor - 0.40, out * 0.84, 0.40, oak)
+    front, posts = out - 0.10, (a + 0.10, b - 0.10)
+    for u in posts:
+        beam(s.at(u, floor, front), s.at(u, line(front) - 0.20, front), 0.16, 0.16, s.out)
+        k.beam(s.at(u, line(front) - 0.10, front), s.at(u, line(0.0) - 0.10, 0.0), 0.12, 0.14, tone(), chip=0, ends=False)
+        way = 1 if u < 0 else -1
+        k.beam(s.at(u + way * 0.06, line(front) - 0.78, front), s.at(u + way * 0.52, line(front) - 0.24, front), 0.10, 0.12, tone(), up=s.out, chip=0, ends=False)
+    beam(s.at(a - 0.1, line(front) - 0.17, front), s.at(b + 0.1, line(front) - 0.17, front), 0.16, 0.18)
+    d = out + 0.42
+    wood.slope(s.at(a - 0.32, line(d), d), s.at(b + 0.32, line(d), d), s.at(b + 0.32, line(0.0), 0.0), s.at(a - 0.32, line(0.0), 0.0), sag=0.04, step=1.6, rolls=0.45, base=vec(0.94, 0.93, 0.92), seed=int(r.integers(90)), verge="lr")
+    h.tents.append((a - 0.32, b + 0.32, (a + b) / 2, BEHIND, d + 0.05, line(d / 2), 0.0))
+    rail(k, wood, s.moved(front), (posts[0], posts[1]), floor, tone, 0.30)
+    for u in posts:
+        rail(k, wood, Side(s.at(u, 0, 0), s.out, s.along), (0.05, front), floor, tone, 0.30)
+    chamber(k, wood, s, 0.98, floor, tone, True)
+    # The desk leans on the rail, with the book open on it. The next ones lie on a shelf by the door.
+    c, half, near, far_ = -0.72, 0.50, front - 0.60, front + 0.02
+    low, high = floor + 0.98, floor + 1.19
+    k.tint(k.oak, oak * 1.25, 0.06)
+    k.oak.quad(s.at(c - half, low, near), s.at(c + half, low, near), s.at(c + half, high, far_), s.at(c - half, high, far_), normal=UP - s.out * 0.3)
+    k.oak.quad(s.at(c - half, low - 0.05, near), s.at(c + half, low - 0.05, near), s.at(c + half, high - 0.05, far_), s.at(c - half, high - 0.05, far_), normal=-UP)
+    k.plain(k.oak, s.frame(c, high, far_), (-half, half), (-0.24, 0.03), (0.0, 0.03), oak * 1.2, skip="b")
+    for way in (-1, 1):
+        beam(s.at(c + way * (half - 0.06), floor, near + 0.05), s.at(c + way * (half - 0.06), low - 0.03, near + 0.05), 0.07, 0.07, s.out)
+    up = lambda t: s.out * (far_ - near) * t + UP * (high - low) * t
+    for way in (-1, 1):
+        k.cut.brush, k.cut.shift = vec(0.52, 0.45, 0.32) * (1.0 if way > 0 else 0.9) / far.ALBEDO["cut"], np.zeros(2)
+        q = [s.at(c + 0.004 * way, low + 0.02, near) + up(0.22), s.at(c + way * 0.27, low + 0.045, near) + up(0.22), s.at(c + way * 0.27, low + 0.045, near) + up(0.86), s.at(c + 0.004 * way, low + 0.02, near) + up(0.86)]
+        k.cut.face(q, UP - s.out * 0.3, [(0, 0), (0.2, 0), (0.2, 0.3), (0, 0.3)])
+    k.plain(k.oak, s.frame(-1.38, floor + 1.18, 0.02), (-0.20, 0.20), (-0.03, 0.0), (0.0, 0.26), oak, skip="b")
+    for i, dye in enumerate((vec(0.105, 0.050, 0.030), vec(0.075, 0.062, 0.040), vec(0.120, 0.080, 0.045))):
+        box(k, k.dark, s.frame(-1.38, floor + 1.18 + 0.065 * i, 0.03).on(turn=r.uniform(-9, 9)), (-0.15, 0.15), (0.0, 0.06), (0.0, 0.21), dye / far.DARK, skip="db")
+    k.tint(k.oak, oak, 0.05)
+    k.lathe(k.oak, s.frame(c + 0.1, floor, near - 0.42), [(0.13, 0.0), (0.15, 0.50), (0.0, 0.52)], 8)
+    # Tallies: sticks of hazel that are notched for every cask and split, one half for each. They hang from the beam.
+    for start, count in ((-0.05, 9), (0.95, 7)):
+        k.rope([s.at(start - 0.04, line(front) - 0.36, front + 0.02), s.at(start + 0.075 * count, line(front) - 0.36, front + 0.02)], 0.009, base=HEMP, n=3)
+        for i in range(count):
+            u, long = start + 0.075 * i, r.uniform(0.27, 0.40)
+            k.pole(s.at(u, line(front) - 0.36, front + 0.02), s.at(u + r.uniform(-0.03, 0.03), line(front) - 0.36 - long, front + 0.02 + r.uniform(-0.03, 0.03)), 0.014, WITHY * r.uniform(1.0, 1.35), n=3, ends=False)
+    hook(k, s.at(c + 0.62, line(front) - 0.27, front - 0.22), s.out)
+
+
 def ledgers(k, h, city, r):
-    """The wall of the bencher's house towards the bridge: hoops of every size that a cask can have, for whoever asks what
-    is owed, the board that it is counted on, and two casks that nobody has paid for yet."""
-    s, oak = h.side, OLD * 0.52
+    """The gable of the bencher's house towards the bridge, with the loft where she writes. Below hang hoops of every size
+    that a cask can have, for whoever asks what is owed, and the board that it is counted on, and there are two casks that
+    nobody has paid for yet."""
+    from fronts import Framer
+
+    s, oak = h.side, OLD * 0.72
     if city:
         for u, d, wide, high in ((-3.05, 0.36, 0.30, 0.82), (-2.36, 0.33, 0.26, 0.68)):
             f = s.frame(u, h.land(u, d, city) - 0.03, d)
             k.barrel(f, wide, high, OLD * r.uniform(0.44, 0.56), n=12, solid=False)
             stops(k, s, (u - wide - 0.02, u + wide + 0.02), (d - wide - 0.02, d + wide + 0.02), f.o[1] - 0.3, f.o[1] + high + 0.03)
         return
-    y = 2.62
+    desk(k, Framer(k, Mason(k), True), h, oak, r)
+    y = 2.50
     k.beam(s.at(-3.3, y, 0.04), s.at(-0.85, y, 0.04), 0.07, 0.10, oak * 0.9, chip=0)
     k.beam(s.at(0.90, y, 0.04), s.at(2.05, y, 0.04), 0.07, 0.10, oak * 0.9, chip=0)
     for u, wide in HOOPS:
@@ -234,10 +307,6 @@ def ledgers(k, h, city, r):
             if n == 5:
                 k.dark.quad(f.at(x - 0.025, v + 0.018, 0.040), f.at(x - 0.02, v + 0.004, 0.040), f.at(x + 0.135, v + 0.085, 0.040), f.at(x + 0.13, v + 0.10, 0.040), normal=s.out)
             x += 0.215
-    # And a light over it, for the reckoning is done in the evening.
-    k.beam(s.at(2.72, 3.36, 0.0), s.at(2.72, 3.36, 0.98), 0.09, 0.11, oak, chip=0.01)
-    k.beam(s.at(2.72, 2.88, 0.02), s.at(2.72, 3.32, 0.52), 0.07, 0.09, oak, up=s.along, chip=0, ends=False)
-    hook(k, s.at(2.72, 3.30, 0.90), s.out)
 
 
 def store_afar(k, h, city):
@@ -272,16 +341,25 @@ def store_afar(k, h, city):
 
 
 def ledgers_afar(k, h, city):
-    """The casks, the rail with the hoops and the arm with the lantern."""
+    """The loft with its roof and its posts, the casks, and the rail with the hoops."""
     s, oak = h.side, OLD * 0.45
     if city:
         for u, d, wide, high in ((-3.05, 0.36, 0.30, 0.82), (-2.36, 0.33, 0.26, 0.68)):
             k.plain(k.oak, s.frame(u, h.land(u, d, city) - 0.03, d), (-wide * 0.9, wide * 0.9), (0.0, high), (-wide * 0.9, wide * 0.9), oak, skip="db", spread=0)
         return
     for a, b in ((-3.3, -0.85), (0.90, 2.05)):
-        far.flat(k.oak, s, (a, b), (2.57, 2.67), 0.09, oak, 0)
+        far.flat(k.oak, s, (a, b), (2.45, 2.55), 0.09, oak, 0)
     far.flat(k.dark, s, (2.25, 3.19), (1.37, 2.17), 0.07, vec(0.36, 0.33, 0.30))
-    k.beam(s.at(2.72, 3.36, 0.0), s.at(2.72, 3.36, 0.98), 0.10, 0.12, oak, chip=0, ends=False)
+    a, b, floor, out = DESK
+    line, d = lambda e: LINE[0] - LINE[1] * e, out + 0.42
+    far.tiles(k.tile, s.at(a - 0.32, line(d), d), s.at(b + 0.32, line(d), d), s.at(b + 0.32, line(0.0), 0.0), s.at(a - 0.32, line(0.0), 0.0), vec(0.86, 0.85, 0.84))
+    far.under(k.oak, s, (a, b), floor - 0.2, (0.0, out), oak * 0.5)
+    far.flat(k.oak, s, (a, b), (floor - 0.2, floor), out, oak, 0)
+    far.flat(k.oak, s, (a, b), (floor + 0.86, floor + 1.04), out - 0.1, oak, 0)
+    for way, u in ((-1, a), (1, b)):
+        far.side(k.oak, s, u, (floor + 0.86, floor + 1.04), (0.0, out - 0.1), way, oak)
+        e = u - way * 0.1
+        k.beam(s.at(e, floor, out - 0.1), s.at(e, line(out) - 0.1, out - 0.1), 0.17, 0.17, oak, up=s.out, chip=0, ends=False)
 
 
 PIECES = dict(store=store, ledgers=ledgers)
