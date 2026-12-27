@@ -576,11 +576,12 @@ Skrivet 2026-12-26. Byggs till 50 (`vertikalitet/M10A_norra_portstrak.md`). Lika
 |---|---|---|
 | Bänk vid väggen till `omb_f0066` | 321,77 till 323,07; 91,10 till 91,48 | 0,5 m |
 | Två lårar vid `omb_f0069` | 294,35 till 295,45; 93,15 till 93,87 | 1,2 m |
-| Huggna block vid `omb_f0070` | 284,75 till 285,47; 94,02 till 94,45 | 0,3 m |
-| Balja vid `omb_f0070` | 286,01 till 286,50; 93,80 till 94,30 | 0,5 m |
+| Huggna block vid `omb_f0070` | 284,10 till 284,79; 93,92 till 94,32 | 0,3 m |
+| Balja vid `omb_f0071` | 276,66 till 277,15; 94,50 till 94,99 | 0,5 m |
 | Virke vid `omb_f0071` | 275,05 till 276,58; 94,65 till 95,27 | 0,9 m |
 
 Allt står på den norra sidan, där ingen har sin gånglinje längs väggen. Räknat på båda näten: varje linje och ståplats har minst 0,60 m mer fritt än provet
-`what_stands_on_the_street_is_in_nobodys_way` kräver. Stöttorna under `omb_f0064` ligger inom 16 cm från väggen och är inget hinder.
+`what_stands_on_the_street_is_in_nobodys_way` kräver. Vagnen på Lantern Road med dem som leder hästen går 13 cm från blocken, och
+längre från allt annat. Stöttorna under `omb_f0064` ligger inom 16 cm från väggen och är inget hinder.
 
 **Vid bakningen** blir `later` till `thing`: `baked=False` tas bort från `PORT` i `scripts/tally/streets.py`, och gatan packas om.
