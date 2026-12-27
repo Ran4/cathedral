@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 19] = [
+const RULES: [Rules; 20] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -366,6 +366,23 @@ const RULES: [Rules; 19] = [
         tiles: 1_400,
         least: 17_000,
         most: [30_000, 3_000],
+    },
+    // Houses on hardly more than one side, and two of those are in `YARDS`.
+    Rules {
+        file: "north_cross_2",
+        walls: 3.75,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [1, 3],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 26,
+        joists: 6,
+        near: 1,
+        tiles: 950,
+        least: 8_000,
+        most: [20_000, 2_000],
     },
 ];
 
@@ -1439,6 +1456,7 @@ fn a_street_can_be_left_out() {
         "west_approach",
         "fabric_way",
         "bell_approach",
+        "north_cross_2",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1505,6 +1523,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0335",
         "omb_f0356",
         "omb_f0363",
+        "omb_f0373",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -1529,7 +1548,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 18);
+    assert_eq!(gables, 20);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -1654,12 +1673,59 @@ fn crosses(eye: Vec3, at: Vec3, [a, b, c]: &[Vec3; 3]) -> bool {
         .all(|(p, q)| (*q - *p).cross(on - *p).dot(normal) >= -1e-5)
 }
 
+/// The tallies of the lime carts, the hatch for the lime and the drawings of a child are flat on walls
+/// that the city builds as ever, and cover none of their windows.
+#[test]
+fn nothing_on_the_shed_of_the_warden_is_over_a_window() {
+    let yard = &YARDS[1];
+    let Fronts { middle, fronts, .. } = pack::fronts(yard.pack, yard.name);
+    let houses: BTreeSet<_> = fronts.iter().map(|front| front.house).collect();
+    assert_eq!(houses, BTreeSet::from(["omb_f0370", "omb_f0371"]));
+    let plan = plan::load();
+    let doors = door_edges();
+    let over = |shift: f32| {
+        let mut over = 0;
+        for front in &fronts {
+            let house = house(&plan, front);
+            let (base, eave) = building_verticals(house);
+            let door = doors.get(&house.id).copied();
+            let openings = plan_facade_openings(house, door, base, eave);
+            let ring = &house.polygon;
+            let [corner, next] =
+                [0, 1].map(|k| Vec2::from_array(ring[(front.edge + k) % ring.len()]));
+            let on = (next - corner).normalize();
+            assert!(!openings[front.edge].is_empty(), "{}", front.house);
+            for window in &openings[front.edge] {
+                let centre = front.along_and_out(corner + on * window.along)[0];
+                over += corners(middle, front)
+                    .filter(|at| {
+                        let [along, _] = front.along_and_out(at.xz());
+                        (along + shift - centre).abs() < window.width * 0.5
+                            && (at.y - window.center_y).abs() < window.height * 0.5
+                    })
+                    .count();
+            }
+        }
+        over
+    };
+    assert_eq!(over(0.0), 0);
+    // Control: a step to the side they would be.
+    assert!(over(1.5) > 0);
+    for front in &fronts {
+        assert!(front.kind == Kind::Stand && front.tents.is_empty());
+        assert!(!fronted(front.house), "{}", front.house);
+        let mut outs =
+            corners(middle, front).map(|at| (front.along_and_out(at.xz())[1], front.house));
+        assert!(outs.all(|(out, _)| (-0.01..FLAT_M).contains(&out)));
+    }
+}
+
 /// What is set before the houses within the Wool Gate is no front: the city builds the houses as ever.
 /// The rain ends on the gallery of the inn and on the eaves over the candles, the lever leaves all of it
 /// out, and it has its simple form for whoever is far away.
 #[test]
 fn the_yards_leave_their_houses_as_they_are() {
-    let [yard] = &YARDS;
+    let yard = &YARDS[0];
     let Fronts { middle, fronts, .. } = pack::fronts(yard.pack, yard.name);
     let houses: BTreeSet<_> = fronts.iter().map(|front| front.house).collect();
     let wanted = ["omb_f0230", "omb_f0231", "omb_f0336", "omb_i0245"];
@@ -1696,9 +1762,11 @@ fn the_yards_leave_their_houses_as_they_are() {
         }
         assert_eq!(dry, 3);
     }
-    assert_eq!(Known::without("the_cut").yards.len(), 1);
+    assert_eq!(Known::without("the_cut").yards.len(), YARDS.len());
     let left = Known::without("wool_yards");
-    assert!(left.yards.is_empty() && left.yard_pieces.is_empty());
+    assert_eq!(left.yards.len(), YARDS.len() - 1);
+    let mut pieces = left.yard_pieces.iter();
+    assert!(!pieces.any(|piece| houses.contains(piece.house)));
     assert_eq!(left.streets.len(), STREETS.len());
     // They are drawn in both cities, and what is on the ground there only in its own.
     let plan = plan::load();

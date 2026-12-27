@@ -519,10 +519,10 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // Lane, eight past the bellfounders and six on the way from Saint Maren's, and one on each side
     // of the lane behind the bonded warehouse and of Maren's Slip. Five beside the Gradine, one on it,
     // two by the great stair and four at the upper end of Fabric Way. Within the Wool Gate there is
-    // one, within the Stone Gate four, and on the way to the Bellstand two.
+    // one, within the Stone Gate four, on the way to the Bellstand two, and behind the workshops one.
     assert_eq!(
         nobody,
-        11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2 + 5 + 1 + 2 + 4 + 1 + 4 + 2
+        11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2 + 5 + 1 + 2 + 4 + 1 + 4 + 2 + 1
     );
     let yard = Bay {
         downstairs: Some(usize::MAX),
