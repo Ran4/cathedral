@@ -27,7 +27,7 @@ features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [klar i develop med gästern
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren i develop, Maren's Green levererad på vertical/t10-green, till 49]
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klar i develop]
 features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [i develop, kvar: folk tar vägen efter den andra bakningen]
-features/vertikalitet/M9D_sista_biten_mot_bellstand.md [beställd 2026-12-26 ur promenaden, före north_cross_2, till 51]
+features/vertikalitet/M9D_sista_biten_mot_bellstand.md [spelkoden skriven till 51 på vertical/t10-mot-bellstand, inte byggd]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [portvägen skriven till 50 på vertical/t10-norrport, kvar: north_cross_2]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [ett längre utkast finns på grenen vertical/m10b-handelsgard]
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
