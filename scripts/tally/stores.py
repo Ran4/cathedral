@@ -187,10 +187,10 @@ def store(k, h, city, r):
         loft(k, wood, h, c, lading, r)
     for u in (-6.75, -1.55, 0.10, 6.10):
         trap(k, s, u, 3.03, 0.24, r)
-    # A lantern under the brow of the loft that has the beam.
-    c = LOFTS[1]
-    k.pole(s.at(c - 0.75, PEAK - 0.80, OUT), s.at(c - 0.75, PEAK - 0.78, OUT + 0.62), 0.03, OLD * 0.5, n=5)
-    hook(k, s.at(c - 0.75, PEAK - 0.81, OUT + 0.56), s.out)
+    # A lantern over the wood, on a short pole out of the floor of the first loft.
+    u = LOFTS[0] + 0.95
+    k.pole(s.at(u, 3.47, OUT - 0.05), s.at(u, 3.50, OUT + 0.55), 0.035, OLD * 0.5, n=5)
+    hook(k, s.at(u, 3.45, OUT + 0.48), s.out)
 
 
 # The loft where the bencher writes: from where to where along the wall, its floor, how far out it goes, and its roof.

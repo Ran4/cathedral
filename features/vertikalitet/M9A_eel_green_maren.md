@@ -111,7 +111,7 @@ bredvid det nya rökeriet. Gren `vertical/t10-cut-green`.
 * **Form:** raderna `REEDS` och `STORES` i `scripts/tally/streets.py`, och `scripts/tally/stores.py`. Filerna blir `cut_by_the_green` och `green_stores`.
 * **Trianglar:** omkring 16 100 nära i vardera staden och 475 på håll, från 95 m.
 * **Nytt på marken,** som `later` till den andra bakningen: tre vedtravar, huggkubben och två fat. Minst 0,22 m fritt till en ståplats.
-* **Två lyktor,** på kroken under loftets nock och under skrivloftets tak.
+* **Två lyktor,** på en stång över den stora vedtraven och under skrivloftets tak.
 
 ## Vad som skulle fälla det
 
