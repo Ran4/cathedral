@@ -1239,9 +1239,10 @@ fn some_are_out_between_the_bells_and_nobody_at_noon() {
             });
             bound.count()
         };
-        // On level ground it is too far for two of them.
+        // On level ground it is too far for two of them, and three with a home keep their post at
+        // noon.
         let all = if nav.is_terraced() { 30 } else { 28 };
-        for (hour, many) in [(8.4, 0), (11.0, all), (12.5, 0), (14.0, all), (15.5, 0)] {
+        for (hour, many) in [(8.4, 0), (11.0, all), (12.5, 0), (14.0, all - 3), (15.5, 0)] {
             assert_eq!(out(&world, hour, Weekday::Second), many, "{city} {hour}");
         }
         assert_eq!(out(&world, 11.0, Weekday::Bellday), 0, "{city}");
@@ -1341,11 +1342,19 @@ fn a_load_goes_from_the_yard_to_the_works() {
         assert_eq!(bears(9.7, street, there), None, "{city}: back from a meal");
         assert_eq!(bears(12.1, yard, there), None, "{city}: noon");
 
+        // A save has the walk and not the load: whoever is late goes on after it too.
+        let nav = world.nav.clone().unwrap();
+        world.characters.get_mut(&id).unwrap().state.position_m = street;
+        round.people.get_mut(&id).unwrap().travel_target = there;
+        round.loads.clear();
+        let late = round.outing(&world, &nav, &id, at_hour(9.5, Weekday::Second));
+        assert_eq!(late, there, "{city}: after a save");
+        round.people.get_mut(&id).unwrap().travel_target = None;
+
         // No bell finds anybody on the way with a load.
         for (who, _) in outings::everybody() {
             let id = ActorId::from_raw(who);
             world.characters.get_mut(&id).unwrap().state.needs = Default::default();
-            let nav = world.nav.clone().unwrap();
             let stop = |minute: i32| {
                 let time = at_hour(f64::from(minute) / 60.0, Weekday::Second);
                 round.outing(&world, &nav, &id, time)

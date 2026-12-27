@@ -26,13 +26,13 @@ I den platta staden är vägen mellan Bellstand och Coswald's Yard en lång omv�
 
 ## Regler
 
-* **Klockslaget ensamt säger var var och en ska vara** (`round/outings.rs`). Därför sparas ingenting, och gamla sparningar går att ladda. Lasten syns inte direkt efter en laddning, utan nästa gång
+* **Klockslaget säger var var och en ska vara** (`round/outings.rs`). Därför sparas inget nytt, och gamla sparningar går att ladda. En sen bärare går klart sin väg, och det syns redan på den gång som sparas. Lasten syns inte direkt efter en laddning, utan nästa gång
   någon lämnar gården.
 * **Posten i rundan är orörd.** Hunger, törst, regn, lagen och ett samtal går före ärendet, och nästa stopp avbryter inget samtal.
 * **Den som är hungrig vid middagen går hem och äter sig mätt först,** och går ut sedan.
 * **Köpen ska inte ändras:** den som är ute letar efter mat från sin vanliga post, eller från hemmet på eftermiddagen. Ingen av dem säljer, vaktar en brunn eller har en plats i de öppna husen.
 * **Ingen av dem hämtar vatten.** Den som gör det vänder hem efter en dryg timme. Därför är tjänarna på The Wickmarket inte med, som de var i förslaget.
-* **Ingen går ut i regnet från en torr bostad,** och ingen vänder om på vägen hem till middagen.
+* **Ingen går ut i regnet från en torr bostad,** och ingen vänder om på vägen hem till middagen. Tre som har ett hem men står kvar på posten vid middagen går bara ut på förmiddagen.
 * **Lasten är bara bild,** aldrig ett föremål. De tar upp den när de går från gården, behåller den om de stannar på vägen och har ställt ned den när de är framme. Den som inte hinner fram före
   klockan stannar på gården. I den platta staden, där vägen är dubbelt så lång, bär ingen något på eftermiddagen.
 * **Den som frågar får veta vart de är på väg,** till exempel "the bend of Fabric Way, with a message".

@@ -6,8 +6,8 @@
 //! between the bells: with a message, with a load for the works, to mend something, or to have a
 //! look at the building of the Lanthorn.
 //!
-//! Where somebody is bound goes by the clock alone, so nothing of it is saved, and the round keeps
-//! its posts. Hunger, thirst, rain, the law and a talk all come before it.
+//! Where somebody is bound goes by the clock, so nothing of it is saved, and the round keeps its
+//! posts. Hunger, thirst, rain, the law and a talk all come before it.
 use super::*;
 
 /// What takes somebody out.
@@ -330,10 +330,10 @@ pub(super) fn is_stop(who: &ActorId, target: Vec3) -> bool {
 /// Where a walk of `who` that ends at `end` takes them, and what for, if they are out.
 pub(crate) fn bound_for(world: &World, who: &ActorId, end: Vec3) -> Option<String> {
     let (nth, _, way) = way_of(who.as_str())?;
-    let stop = way.now(nth, world.nav.as_ref()?.is_terraced(), world.current_time?)?;
-    if stop.at.distance(end) > AT_STOP_M {
-        return None;
-    }
+    let terraced = world.nav.as_ref()?.is_terraced();
+    way.now(nth, terraced, world.current_time?)?;
+    let mut stops = way.stops(terraced).iter();
+    let (stop, _) = stops.find(|(stop, _)| stop.at.distance(end) <= AT_STOP_M)?;
     let why = match way.errand {
         Errand::Message => "with a message",
         Errand::Load => "on work for the building of the Lanthorn",
@@ -393,10 +393,17 @@ impl Round {
         if leg.is_home && stays_home(person, actor, leg.at, world.current_weather) {
             return None;
         }
+        // A few keep their post at noon and still go home for their meals, all afternoon.
+        if time.office == Office::HighWick && !leg.is_home && person.home.is_some() {
+            return None;
+        }
         let stop = way.now(nth, nav.is_terraced(), time)?;
-        // Whoever was kept on the way with a load brings it there all the same.
-        let bears = self.loads.contains_key(id);
-        Some((way, if bears { WORKS } else { stop }))
+        // Whoever was kept on the way to the works goes on there all the same.
+        let late = way.errand == Errand::Load
+            && person.travel_target == Some(WORKS.at)
+            && !person.travel_for_intent
+            && actor.position_m().distance(WORKS.at) > AT_STOP_M;
+        Some((way, if late { WORKS } else { stop }))
     }
 
     /// The stop that `id` is bound for or at between the bells.
@@ -443,7 +450,7 @@ impl Round {
         } else {
             round_leg(person, time)?
         };
-        if leg.label == post {
+        if leg.label == post && (hour < OFF_THE_POST || person.home.is_none()) {
             // Farther off than their way goes they have not been at the post.
             let stops = way.stops(nav.is_terraced()).iter();
             let far = stops.map(|(stop, _)| stop.at.distance(leg.at));
