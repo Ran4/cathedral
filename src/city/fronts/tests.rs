@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 14] = [
+const RULES: [Rules; 15] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -246,6 +246,24 @@ const RULES: [Rules; 14] = [
         near: 2,
         tiles: 1_000,
         least: 11_000,
+        most: [60_000, 5_000],
+    },
+    // Four houses at an angle to each other along a broad way, and nothing goes over it. The third
+    // has a gable over its bay as well.
+    Rules {
+        file: "west_approach",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [4, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 40,
+        joists: 7,
+        near: 0,
+        tiles: 700,
+        least: 8_000,
         most: [60_000, 5_000],
     },
     // Only the houses by the gate. One of them is half a ruin, and in one all is nailed up.
@@ -1330,6 +1348,7 @@ fn a_street_can_be_left_out() {
         "maren_to_bell",
         "river_west_lane",
         "reed_route",
+        "west_approach",
         "fabric_way",
         "bell_approach",
     ];
@@ -1344,6 +1363,7 @@ fn a_street_can_be_left_out() {
     }
     let none = Known::without("all");
     assert!(none.streets.is_empty() && none.houses.is_empty() && none.rows.is_empty());
+    assert!(none.yards.is_empty() && none.yard_pieces.is_empty());
     let unknown = std::panic::catch_unwind(|| Known::without("harne"));
     assert!(unknown.is_err(), "a street that is not there");
 }
@@ -1543,6 +1563,80 @@ fn crosses(eye: Vec3, at: Vec3, [a, b, c]: &[Vec3; 3]) -> bool {
         .all(|(p, q)| (*q - *p).cross(on - *p).dot(normal) >= -1e-5)
 }
 
+/// What is set before the houses within the Wool Gate is no front: the city builds the houses as ever.
+/// The rain ends on the gallery of the inn and on the eaves over the candles, the lever leaves all of it
+/// out, and it has its simple form for whoever is far away.
+#[test]
+fn the_yards_leave_their_houses_as_they_are() {
+    let [yard] = &YARDS;
+    let Fronts { middle, fronts, .. } = pack::fronts(yard.pack, yard.name);
+    let houses: BTreeSet<_> = fronts.iter().map(|front| front.house).collect();
+    let wanted = ["omb_f0230", "omb_f0231", "omb_f0336", "omb_i0245"];
+    assert_eq!(houses, BTreeSet::from(wanted));
+    for front in &fronts {
+        let own = front.kind == Kind::Stand && front.storeys.is_empty() && front.panes.is_empty();
+        assert!(own && front.covered.is_empty(), "{}", front.house);
+        assert!(!front.simple.is_empty(), "{}", front.house);
+    }
+    for id in ["omb_f0230", "omb_f0231"] {
+        assert!(!fronted(id), "{id}");
+    }
+    let view = View::terraces();
+    for (terraced, roofs) in [false, true].map(|city| (city, Roofs::new(city))) {
+        let mut dry = 0;
+        for front in &fronts {
+            let lift = if terraced {
+                view.town_lift(front.house)
+            } else {
+                0.0
+            };
+            for &[from, to, _, _, far, high, _] in &front.tents {
+                let at = front.place((from + to) * 0.5, far - 0.3);
+                let over = roofs.over(at.x, at.y);
+                assert!(
+                    over.is_some_and(|over| (over - lift - high).abs() < 0.01),
+                    "{at}"
+                );
+                // Control: before it, it rains.
+                let before = front.place((from + to) * 0.5, far + 1.5);
+                assert!(roofs.over(before.x, before.y).is_none(), "{before}");
+                dry += 1;
+            }
+        }
+        assert_eq!(dry, 3);
+    }
+    assert_eq!(Known::without("the_cut").yards.len(), 1);
+    let left = Known::without("wool_yards");
+    assert!(left.yards.is_empty() && left.yard_pieces.is_empty());
+    assert_eq!(left.streets.len(), STREETS.len());
+    // They are drawn in both cities, and what is on the ground there only in its own.
+    let plan = plan::load();
+    for (name, view) in cities() {
+        let all = lengths(yard, &plan, view.as_ref());
+        let far = |length: &&Length| {
+            let range = length.range.as_ref();
+            range.is_some_and(|range| range.start_margin.end > 0.0)
+        };
+        let count = |all: Vec<&Length>| -> usize {
+            all.iter().map(|length| length.mesh.indices.len() / 3).sum()
+        };
+        let (far, near): (Vec<_>, Vec<_>) = all.iter().partition(far);
+        let [near, far] = [count(near), count(far)];
+        println!("FRONTS {} {name} triangles={near} far={far}", yard.file);
+        assert!((10_000..=25_000).contains(&near) && (100..=1_000).contains(&far));
+        let high = all.iter().flat_map(|length| {
+            let up = length.middle;
+            length
+                .mesh
+                .positions
+                .iter()
+                .map(move |&at| Vec3::from(at) + up)
+        });
+        let mut away = high.map(|at| at.xz().distance(middle));
+        assert!(away.all(|away| away < 45.0), "{name}");
+    }
+}
+
 const NETS: [(&str, &[u8]); 2] = [
     (
         include_str!("../../../assets/world/navigation.json"),
@@ -1602,7 +1696,7 @@ fn touches(at: Vec2, ring: &[[f32; 2]]) -> bool {
 #[test]
 fn what_stands_on_the_street_stops_a_body() {
     let mut found = 0;
-    for street in &STREETS {
+    for street in STREETS.iter().chain(&YARDS) {
         let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
         for (name, view) in cities() {
             let view = view.as_ref();
@@ -1718,6 +1812,7 @@ fn what_stands_on_the_street_is_in_nobodys_way() {
         let nav = NavData::from_parts(json, bits).unwrap();
         let things = STREETS
             .iter()
+            .chain(&YARDS)
             .flat_map(|street| put_out(street, view.as_ref()));
         let rings: Vec<_> = things.map(|(_, ring, _)| ring).collect();
         assert!(rings.len() > 25, "{name}: {}", rings.len());

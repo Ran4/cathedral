@@ -517,9 +517,12 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // each side of Cinder Row. In the Needle there are not three gables in a row. Over the Cut down
     // to the Shambles there are two in the west and three in the east. Then six over Crookneck
     // Lane, eight past the bellfounders and six on the way from Saint Maren's, one on each side of
-    // the lane behind the bonded warehouse and of Maren's Slip, four within the Stone Gate, and one on
-    // the way to the Bellstand.
-    assert_eq!(nobody, 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2 + 4 + 1);
+    // the lane behind the bonded warehouse and of Maren's Slip, one within the Wool Gate, four within
+    // the Stone Gate, and one on the way to the Bellstand.
+    assert_eq!(
+        nobody,
+        11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2 + 1 + 4 + 1
+    );
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()
