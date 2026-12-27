@@ -81,6 +81,25 @@ WHERE = {
         ("omb_f0203", -2.4),  # the brewer
         ("omb_f0216", -0.8),  # a great gate
     ],
+    "fabric_south_cross": [
+        ("omb_f0419", -1.2),  # the tavern
+        ("omb_f0428", -1.0),  # the seller of fish
+        ("omb_f0426", -0.6),  # the licensed beds for pilgrims
+        ("omb_f0430", 2.0),  # the last house, and the way on to the Stone Gate
+    ],
+    "gradine": [
+        ("omb_f0421", 2.0),  # the house of the scales, towards the square
+        ("omb_f0423/1", 0.0),  # the last house on the square
+    ],
+    "great_stair": [
+        ("omb_f0059/3", -5.0),  # the seller of candles, on the side towards the Wickmarket
+        ("omb_i0499", 0.0),  # halfway up, over the slope beside the steps
+    ],
+    "fabric_way_upper": [
+        ("omb_f0080", 2.4),  # the mason
+        ("omb_f0076", -1.0),  # a house with a painted board
+        ("omb_f0075", 0.5),  # the last house before Coswald's Yard
+    ],
     # They have hooks of their own.
     "west_approach": [],
     "wool_yards": [],
@@ -160,7 +179,7 @@ def main():
         def add(h, u, y, away, *what):
             at, out = h.side.at(u, y, away), h.side.out
             x, z = at[0] + street.middle[0], at[2] + street.middle[1]
-            lines.append("\t".join([name, h.id, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
+            lines.append("\t".join([name, h.house, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
             return x, z
 
         for house, wish in places:

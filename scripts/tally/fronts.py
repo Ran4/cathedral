@@ -27,10 +27,12 @@ sys.dont_write_bytecode = True
 import alley  # noqa: E402
 import approach  # noqa: E402
 import bellside  # noqa: E402
+import chapter  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
 import portway  # noqa: E402
+import sides  # noqa: E402
 import slip  # noqa: E402
 import trades  # noqa: E402
 import ways  # noqa: E402
@@ -58,6 +60,11 @@ CLOTHS = [vec(0.150, 0.128, 0.100), vec(0.120, 0.105, 0.085), vec(0.185, 0.165, 
 MADDER = vec(0.175, 0.062, 0.048)
 LIMES = [vec(0.34, 0.305, 0.245), vec(0.29, 0.25, 0.195), vec(0.235, 0.205, 0.165), vec(0.40, 0.37, 0.31), vec(0.17, 0.142, 0.110)]
 STONE = vec(0.86, 0.72, 0.55)
+# The washes of the city, and how many houses have each: white, cream, grey, umber, yellow, smoke, ochre, brick and green.
+WASHES = [
+    ((0.285, 0.252, 0.200), 7.0), ((0.240, 0.202, 0.148), 6.0), ((0.205, 0.190, 0.162), 6.0), ((0.150, 0.118, 0.084), 4.0), ((0.160, 0.122, 0.080), 3.0),
+    ((0.115, 0.100, 0.083), 3.0), ((0.235, 0.160, 0.078), 2.4), ((0.200, 0.122, 0.082), 1.6), ((0.148, 0.151, 0.100), 1.6),
+]
 NIGHT = vec(0.16, 0.14, 0.12)
 
 
@@ -79,7 +86,7 @@ class Street:
         # A house of one storey carries out its gable alone, so far.
         self.loft = (0.95, 1.2)
         # How far the roof of a gable goes out beside the house, where no neighbour is near.
-        self.beside = 0.42
+        self.past = 0.42
         # How much farther out one half of a broad house stands than the other.
         self.halves = (0.55, 0.8)
         # The tip of a beam with a load, how high it starts over the eaves and how much it rises, and the
@@ -153,6 +160,14 @@ class Street:
         self.dish = 0.0
         # How light the stones round a door are.
         self.stones = 1.0
+        # Houses finer than the others (`chapter.py`): 1 has the small arches along the first storey, and 2 along
+        # them all. Which bays have a spire, where the banners hang and in what colour, and the slates by the doors.
+        self.carved, self.spires, self.flags, self.slates = 0, set(), {}, {}
+        # Whether the plaster has the colour that the city gives the house, so that one knows it again.
+        self.washed = False
+        # Which of the other walls of a house get a few timbers, by their number, and from which height if not from
+        # the foot of the first storey (`sides.py`).
+        self.beside = {}
         # A lane so narrow that the walls take the light from each other. It has walls of its own (`alley.py`).
         self.lane = False
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
@@ -192,7 +207,9 @@ class House:
         p = np.array(plan["polygon"], float)
         assert len(p) == 4, plan["id"]
         self.street, self.edge = street, edge
-        self.id, self.levels, self.use, self.plan = plan["id"], plan["levels"], plan["use"], plan
+        # A house with more than one front has the number of the wall in its name, for the tables: `omb_f0421/3`.
+        self.house, self.levels, self.use, self.plan = plan["id"], plan["levels"], plan["use"], plan
+        self.id = plan["id"] if street.houses.get(plan["id"]) == edge else f'{plan["id"]}/{edge}'
         a, b = p[edge], p[(edge + 1) % 4]
         self.middle = (a + b) / 2
         self.wide = hypot(*(b - a))
@@ -216,7 +233,7 @@ class House:
         # And what the rain meets, as (u0, u1, ridge, d0, d1, top, slope): how it falls on both sides of
         # the ridge, over the floor of the house.
         self.covered, self.panes, self.tents, self.holes = [], [], [], []
-        self.gap = [street.beside] * 2
+        self.gap = [street.past] * 2
         # Is there no house as high as this one beside each end of its wall?
         self.bare = [True, True]
         self.kept = street.kept.get(self.id, [])
@@ -268,6 +285,21 @@ def stable(text):
     return h
 
 
+def city_wash(name):
+    """The colour of the plaster of a house, as `Look::of` in src/city/gator.rs has it."""
+    own = stable(name)
+
+    def share(salt):
+        v = own ^ (salt * 0x9E3779B9 & 0xFFFFFFFF)
+        v = ((v ^ (v >> 15)) * 0x85EBCA6B) & 0xFFFFFFFF
+        v = ((v ^ (v >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+        return ((v ^ (v >> 16)) & 0xFFFF) / 65536
+
+    left = share(1) * sum(weight for _, weight in WASHES)
+    colour = next((c for n, (c, _) in enumerate(WASHES) if left < sum(w for _, w in WASHES[:n + 1])), WASHES[-1][0])
+    return vec(*colour) * (0.86 + 0.28 * share(2) + (0.14 if share(12) < 0.32 else 0.0))
+
+
 def city_windows(plan, edge, door=False):
     """The windows that the game sets in a wall of a house (`plan_facade_openings`), as (metres from the
     first corner of the wall, middle, breadth, height)."""
@@ -296,19 +328,20 @@ def city_windows(plan, edge, door=False):
 def houses(street):
     plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
     by_id = {b["id"]: b for b in plan["buildings"]}
-    made = [House(street, by_id[name], edge) for name, edge in street.houses.items()]
+    made = [House(street, by_id[name.split("/")[0]], edge) for name, edge in street.houses.items()]
     for h in made:
         for b in plan["buildings"]:
             q = [np.array(corner, float) - h.middle for corner in b["polygon"]]
             along = [x * h.side.along[0] + z * h.side.along[2] for x, z in q]
             out = max(x * h.side.out[0] + z * h.side.out[2] for x, z in q)
-            if b["id"] == h.id or abs(out) > 1.5:
+            if b["id"] == h.house or abs(out) > 1.5:
                 continue
             for end, gap in ((1, min(along) - h.wide / 2), (0, -h.wide / 2 - max(along))):
                 if 0 < gap < 2:
                     h.bare[end] = h.bare[end] and b["levels"] < h.levels
                     h.gap[end] = min(0.42, max(0.06, gap / 2 - 0.05))
-                    if street.lean and gap < 2 * EAVES + 0.03:
+                    # The tiles go a hand farther out than the eaves. On the older streets no two houses stand so.
+                    if street.lean and gap < 2 * EAVES + (0.25 if street.washed else 0.03):
                         # Too near for the roof of a gable to grow as broad as that of the house.
                         h.gap[end] = min(0.40, h.gap[end])
     return made
@@ -317,7 +350,7 @@ def houses(street):
 class Framer(Carpenter):
     """The same carpenter, but for walls that nobody sees from behind. High up the edges are sharp."""
 
-    fine, lean, gloom = True, False, 1.0
+    fine, lean, gloom, carved = True, False, 1.0, 0
 
     def __init__(self, k, mason, lean=False):
         super().__init__(k, mason)
@@ -379,6 +412,8 @@ class Framer(Carpenter):
         a, b = c - w / 2, c + w / 2
         # The glass and the room behind it are those of the city (`window_candles.rs` lights them).
         self.mason.hollow(s, (a, b), (f, f + h), 0.08, sides=k.oak, back=None)
+        if self.carved:
+            chapter.head(k, s, c, f, w, h, base)
         if kind == "shutters":
             self.shutter(s, a, f, w * 0.5, h, -1, k.r.uniform(130, 170), base * 0.85)
             self.shutter(s, b, f, w * 0.5, h, 1, k.r.uniform(130, 170) if k.r.random() < 0.7 else k.r.uniform(8, 25), base * 0.85)
@@ -487,10 +522,13 @@ class Part:
 def front(k, h, r):
     """Everything that a house carries over the street."""
     wood = Framer(k, Mason(k), h.street.lean)
-    wood.gloom = h.street.gloom
+    wood.gloom, wood.carved = h.street.gloom, h.street.carved
     s = h.side
     first = 2 if h.id in h.street.high and h.levels > 2 else 1
     oak = OLD * r.uniform(0.52, 0.72) * vec(1, 0.98, 0.94)
+    if h.street.carved:
+        # Older and blacker.
+        oak = oak * vec(0.70, 0.71, 0.74)
     # The game gives the tiles the colour of the roof behind them.
     tiles = vec(1, 1, 1) * r.uniform(0.92, 1.06)
     pick = lambda: LIMES[int(r.choice(5, p=h.street.limes))] / PLASTER * r.uniform(0.9, 1.08)
@@ -505,6 +543,9 @@ def front(k, h, r):
         split = (0.06 if fallen == 0 else -0.06) * h.wide
         two = [(0.0, 0.0), (0.18, 0.0)] if fallen == 0 else [(0.18, 0.0), (0.0, 0.0)]
         h.parts = [Part(a, b, *e, pick(), oak, tiles) for (a, b), e in zip(((-h.half, split), (split, h.half)), two)]
+    if h.street.washed:
+        for n, p in enumerate(h.parts):
+            p.lime = city_wash(h.house) / PLASTER * (1.06 if n % 2 else 1.0)
     lift = r.uniform(0.0, 0.35) if h.levels > 2 or h.under["reach"] < 0.8 else 0.0
     low = h.under["reach"] + 3.06 + lift
     # Over the sign of the house.
@@ -518,6 +559,11 @@ def front(k, h, r):
     for storey in range(first + 1, h.levels):
         steps.append(0.0 if flat else r.uniform(*h.street.step))
     boarded = r.random(h.levels + 1) < h.street.boarded
+    # The finer houses have their bay on the first half that is broad enough, and the others on the first or none.
+    least = 5.7 if h.street.carved else 6.0
+    bay_on = next((n for n, p in enumerate(h.parts) if p.wide > least), None) if h.street.carved else 0 if h.parts[0].wide > least else None
+    if h.id in h.street.bays and bay_on is None:
+        print("no room for a bay at", h.id)
     for n, p in enumerate(h.parts):
         out = p.more
         for storey, step in zip(range(first, h.levels), steps):
@@ -554,15 +600,18 @@ def front(k, h, r):
                 shared = [(seam - 0.35, seam + 0.35)] if other is not None and p.more < other.more else []
                 if long:
                     # Over a gate they are shorter, or gone where there is no room for them.
-                    drop = r.uniform(1.6, 2.05)
+                    drop = min(r.uniform(1.6, 2.05), foot - h.under["reach"] - CLEAR - 0.605)
                     for u, w, kind in h.openings:
                         crown = max(h.foot(e, city) for e in (u - w, u + w) for city in (LEVEL, TERRACES)) + (GREAT[1] + GREAT[2] + 0.42 if kind == "great" else 2.75)
                         if foot - crown - 0.65 > 1.15:
                             drop = min(drop, foot - crown - 0.65)
                             gates = [q for q in gates if not q[0] < u < q[1]]
                 kept = [(a - 0.15, b + 0.15) for a, b, lo, hi in h.kept if lo < foot and hi > foot - drop - 0.4]
-                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
-            bay = h.id in h.street.bays and n == 0 and storey == h.levels - 1 and p.wide > 6 and h.free((p.a, p.b), (foot, head))
+                # Without knees more light comes in between the joists.
+                wood.gloom = h.street.gloom * (1.0 if drop > 0.2 else 0.5)
+                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, knees=drop > 0.2, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
+                wood.gloom = h.street.gloom
+            bay = h.id in h.street.bays and n == bay_on and storey == h.levels - 1 and h.free((p.a, p.b), (foot, head))
             if h.id in h.street.glazed and storey == h.levels - 1:
                 boarded[storey] = p.boarded[storey] = False
                 below = portway.glass_storey(k, wood, h, p, (sill, head), out, r)
@@ -699,6 +748,11 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     near = h.street.dense(h)
     wood.studs = []
     wood.framed(face, (p.a, p.b), (foot, head), windows, 0.74 if near else 1.4 if h.street.lean else 0.95, joined=h.street.lean, mid=foot + 0.62 if r.random() < (0.35 if h.street.lean else 0.6) and tall > 2.2 else None, braces=braces, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
+    if h.street.carved == 2 or h.street.carved and storey == min(p.outs):
+        # As high as there is room for between the beam that the storey stands on and its windows.
+        top = min([f for _, f, *_ in windows], default=foot + 0.9) - 0.16
+        if top - foot - 0.25 > 0.2:
+            chapter.arcade(k, face, (p.a + 0.2, p.b - 0.2), (max(foot + 0.25, top - 0.44), top), p.oak)
     # A panel here and there has lost its plaster and got boards, from stud to stud.
     tall_ones = sorted(u for u, lo, hi in wood.studs if hi - lo > tall * 0.7)
     for a, b in zip(tall_ones, tall_ones[1:]):
@@ -731,6 +785,10 @@ def closed_bay(k, wood, face, c, half, deep, foot, head, p, h, r, gabled=False):
         wood.framed(end, (0, deep), (low, top), beside, 1.2, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
         for u, f, a, b, _ in beside:
             wood.dark(end, (u - a / 2, u + a / 2), (f, f + b), -0.05, vec(0.05, 0.05, 0.052) / vec(0.08, 0.07, 0.06))
+    if h.id in h.street.spires and not h.across and h.id not in h.street.pents:
+        # Under eaves there is no room for one.
+        chapter.spire(k, wood, face, c, half, deep, top - 0.06, min(chapter.SPIRE, h.rise * 0.6), p.tiles, p.oak, h.street.rolls)
+        return
     e = half + 0.2
     if gabled:
         return approach.head(k, wood, h, p, face, box, c, half, deep, top, r)
@@ -843,6 +901,8 @@ def gable(k, wood, h, p, ends, r, single, boarded, below):
         wood.brace(face.moved(0.33), (e0, low(e0) - 0.05), (0, peak - 0.04), 0.24, 0.06, p.oak * 0.85)
     wood.ridge(s.at(p.mid, peak + 0.07, out + 0.42), s.at(p.mid, peak + 0.07, VERGE - 0.12 if single else -1.2), sag=0.02, base=p.tiles, **(dict(piece=(0.8, 0.95), sides=3) if h.street.lean else {}))
     h.tents.append((p.mid - half - ends[0], p.mid + half + ends[1], p.mid, BEHIND, out + 0.50, peak + ridge, slope))
+    if h.street.carved:
+        chapter.knob(k, s.at(p.mid, peak + 0.10, out + 0.36), p.oak)
     if not single:
         # Behind it goes down into the old roof.
         k.tile.brush = p.tiles * 0.8
@@ -1534,6 +1594,11 @@ def build(street):
             portway.burning_glass(k, h, 1)
         for where, over, picture in street.signs.get(h.id, ()):
             sign(k, h, where, over, picture, r)
+        for where, dye in street.flags.get(h.id, ()):
+            if not chapter.flag(k, h, where, dye, r, CLEAR):
+                print("no room for a banner at", h.id)
+        if h.id in street.slates:
+            chapter.slate(k, h, street.slates[h.id])
         if h.id in street.poled:
             slip.poles(k, h, r)
         old_plaster(k, h, np.random.default_rng(plasters + n))
@@ -1541,6 +1606,12 @@ def build(street):
         if street.lean:
             far.fold(k, ("rope", "iron", "clay"))
         made.append((h, LEVEL | TERRACES, k, (), h.panes, h.tents, h.storeys, HOUSE, "", far.front(h) if simple else None))
+        if h.id in street.beside:
+            # They are on other walls than the front, so what holds for that says nothing about them.
+            k = Kit(street.dice[4] + 900 + n)
+            for edge, *foot in street.beside[h.id]:
+                sides.dress(k, h, edge, Framer, city_windows(h.plan, edge), np.random.default_rng(street.dice[4] + 900 + 10 * n + edge), *foot)
+            made.append((h, LEVEL | TERRACES, k, (), (), (), (), STAND, "", None))
         for city in (LEVEL, TERRACES):
             k = Kit(grounds + n)
             below(k, h, city, np.random.default_rng(walls + n))

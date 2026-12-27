@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 15] = [
+static STREETS: [Street; 19] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -126,6 +126,30 @@ static STREETS: [Street; 15] = [
         file: "reed_route",
         pack: include_bytes!("../../assets/places/reed_route.bin"),
         told: include_str!("../../assets/places/reed_route.tsv"),
+    },
+    Street {
+        name: "the street beside the Gradine",
+        file: "fabric_south_cross",
+        pack: include_bytes!("../../assets/places/fabric_south_cross.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Gradine",
+        file: "gradine",
+        pack: include_bytes!("../../assets/places/gradine.bin"),
+        told: "",
+    },
+    Street {
+        name: "the great stair",
+        file: "great_stair",
+        pack: include_bytes!("../../assets/places/great_stair.bin"),
+        told: "",
+    },
+    Street {
+        name: "the upper end of Fabric Way",
+        file: "fabric_way_upper",
+        pack: include_bytes!("../../assets/places/fabric_way_upper.bin"),
+        told: "",
     },
     Street {
         name: "the way in from the Wool Gate",
@@ -206,7 +230,7 @@ struct Known {
 }
 
 /// A house in one of the rows along a street, by the wall that it has there. The house between
-/// Cinder Row and the Needle has one on each.
+/// Cinder Row and the Needle has one on each, and those by the Gradine have up to three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Home {
     pub house: &'static str,
@@ -253,9 +277,11 @@ impl Known {
             let mut sides = [Vec::<Home>::new(), Vec::new()];
             let mut first = None;
             for front in pack::pieces(street.pack, street.name).fronts {
-                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
+                // By the Gradine some walls stand square to the others. They are with the first ones.
+                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < -0.3);
                 let row = &mut sides[side];
-                let at = row.iter().position(|home| home.house == front.house);
+                let mine = |home: &Home| home.house == front.house && home.edge == front.edge;
+                let at = row.iter().position(mine);
                 let at = at.unwrap_or_else(|| {
                     row.push(Home {
                         house: front.house,
@@ -352,9 +378,13 @@ pub(super) fn depth(id: &str, at: Vec2, [low, high]: [f32; 2]) -> f32 {
     /// Ropes are made fast this far inside the wall.
     const INSIDE_M: f32 = 2.5;
     let mut depth = 0.0_f32;
-    for front in of(id).iter().filter(|front| front.kind == Kind::House) {
+    let fronts = || of(id).iter().filter(|front| front.kind == Kind::House);
+    // A house by the Gradine has fronts on walls that meet. It is the wall that the place is nearest to.
+    let nearest = fronts().map(|front| front.along_and_out(at)[1]);
+    let nearest = nearest.fold(f32::MIN, f32::max);
+    for front in fronts() {
         let [along, out] = front.along_and_out(at);
-        if out < -INSIDE_M {
+        if out < -INSIDE_M || out < nearest {
             continue;
         }
         let mut eave = 0.0_f32;

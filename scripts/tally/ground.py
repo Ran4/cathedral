@@ -36,12 +36,12 @@ def main(name):
     lifts = dict(line.split("\t")[:2] for line in (ROOT / "src/city/foundations/houses.tsv").read_text().splitlines()[1:])
     doors = {(d["building"], d["edge"]) for d in json.loads((ROOT / "assets/world/navigation.json").read_text())["doors"]}
     street.land = {name: None for name in street.houses}
-    made = {h.id: h for h in (House(street, plan[name], edge) for name, edge in street.houses.items())}
+    made = {h.id: h for h in (House(street, plan[name.split("/")[0]], edge) for name, edge in street.houses.items())}
     # The bank is that of the plan, and the carts go between the two.
     bank = street.bank - 0.03
     out = {}
     for h in made.values():
-        s, lift = h.side, float(lifts[h.id])
+        s, lift = h.side, float(lifts[h.house])
         width = street.width
 
         def high(u, d):
@@ -56,7 +56,7 @@ def main(name):
         u = np.linspace(-h.wide / 2 + 0.1, h.wide / 2 - 0.1, 9)
         out[h.id] = dict(
             lift=lift, reach=top(min(2.9, width / 2)), cloth=top(min(3.9, width / 2)), street=top(min(8.0, width - 0.3)),
-            door=(h.id, h.edge) in doors, foot=[round(float(y), 2) for y in high(u, [0.45] * 9)], over=[],
+            door=(h.house, h.edge) in doors, foot=[round(float(y), 2) for y in high(u, [0.45] * 9)], over=[],
         )
         if h.id in street.own:
             us, ds = np.arange(-h.wide / 2 - 0.5, h.wide / 2 + 0.51, 0.5), np.arange(0.25, 6.6, 0.5)

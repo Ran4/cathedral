@@ -207,11 +207,14 @@ class Carpenter:
             out = k.r.uniform(0.03, 0.09)
             near = [e - rise * out + along * 0.062 * cos(w) + up * (0.075 * sin(w) + 0.004) for w in turn]
             far = [p + rise * (0.62 + out) - up * 0.03 for p in near]
+            # Its lower corners end at the edge of the roof. From the street one looks up into what goes on past it,
+            # and an open tile was only a thin hook against the sky.
+            near[0], near[3] = near[0] + rise * out, near[3] + rise * out
             for j in range(3):
                 w = (turn[j] + turn[j + 1]) / 2
                 m.face([near[j], near[j + 1], far[j + 1], far[j]], along * cos(w) + up * sin(w), [(j * 0.07, 0), (j * 0.07 + 0.07, 0), (j * 0.07 + 0.07, -0.6), (j * 0.07, -0.6)],
                        [along * cos(turn[c]) + up * sin(turn[c]) for c in (j, j + 1, j + 1, j)])
-            m.face(near, -rise, [(0.07 * j, 0.0) for j in range(4)], tones=[0.5] * 4)
+            m.face(near, unit(-rise * 0.065 - up * out), [(0.07 * j, 0.0) for j in range(4)], tones=[0.5] * 4)
         for end, i, way in (("l", 0, -along), ("r", nu, along)):
             if end in verge:
                 for j in range(nv):
