@@ -91,7 +91,7 @@ WHERE = {
         ("omb_f0423/1", 0.0),  # the last house on the square
     ],
     "great_stair": [
-        ("omb_f0059/3", -5.0),  # the seller of candles, at the corner where the steps begin
+        ("omb_f0059/3", -5.0),  # the seller of candles, on the side towards the Wickmarket
         ("omb_i0499", 0.0),  # halfway up, over the slope beside the steps
     ],
     "fabric_way_upper": [

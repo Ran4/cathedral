@@ -2,7 +2,8 @@
 
 A wall that the city built of plaster or stone gets posts at its corners, a beam at every floor and braces that
 keep clear of its windows and their shutters. Its gable gets struts, boards along the edges of the roof and, by
-the cathedral, a knob. All of it lies within a hand of the wall. `streets.py` says which walls (`beside`).
+the cathedral, a knob. All of it but the boards and the knob under the roof lies within a hand of the wall.
+`streets.py` says which walls (`beside`).
 """
 import numpy as np
 
@@ -38,7 +39,8 @@ def dress(k, h, edge, framer, windows, r, foot=FOOT):
     tone, half = OLD * r.uniform(0.40, 0.50) * np.array((0.96, 0.97, 1.0)), wide / 2
     holes = [(at(u), w / 2, y - t / 2, y + t / 2) for u, y, w, t in windows]
     taken = lambda u, lo, hi, room: any(abs(u - v) < e + room and lo < d + 0.25 and hi > c - 0.25 for v, e, c, d in holes)
-    for way in (-1, 1):
+    # Where only the gable gets timbers a post would end in the middle of the wall.
+    for way in (-1, 1) if h.eave - foot > 1.5 else ():
         wood.stud(s, way * (half - 0.10), (foot, h.eave), 0.22, 0.16, tone)
     floors = [y for y in (FOOT + 0.06, *(3.15 * n for n in range(2, h.levels)), h.eave - 0.10) if y > foot]
     for y in floors:

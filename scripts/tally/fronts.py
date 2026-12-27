@@ -520,6 +520,11 @@ def front(k, h, r):
     for storey in range(first + 1, h.levels):
         steps.append(0.0 if flat else r.uniform(*h.street.step))
     boarded = r.random(h.levels + 1) < h.street.boarded
+    # The finer houses have their bay on the first half that is broad enough, and the others on the first or none.
+    least = 5.7 if h.street.carved else 6.0
+    bay_on = next((n for n, p in enumerate(h.parts) if p.wide > least), None) if h.street.carved else 0 if h.parts[0].wide > least else None
+    if h.id in h.street.bays and bay_on is None:
+        print("no room for a bay at", h.id)
     for n, p in enumerate(h.parts):
         out = p.more
         for storey, step in zip(range(first, h.levels), steps):
@@ -559,8 +564,11 @@ def front(k, h, r):
                             drop = min(drop, foot - crown - 0.65)
                             gates = [q for q in gates if not q[0] < u < q[1]]
                 kept = [(a - 0.15, b + 0.15) for a, b, lo, hi in h.kept if lo < foot and hi > foot - drop - 0.4]
-                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
-            bay = h.id in h.street.bays and n == 0 and storey == h.levels - 1 and p.wide > 6 and h.free((p.a, p.b), (foot, head))
+                # Without knees more light comes in between the joists.
+                wood.gloom = h.street.gloom * (1.0 if drop > 0.2 else 0.5)
+                wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, knees=drop > 0.2, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
+                wood.gloom = h.street.gloom
+            bay = h.id in h.street.bays and n == bay_on and storey == h.levels - 1 and h.free((p.a, p.b), (foot, head))
             if h.id in h.street.airy and storey == h.levels - 1:
                 lane.gallery(k, wood, h, p, (sill, head), out, r)
                 below = []

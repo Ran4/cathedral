@@ -361,7 +361,7 @@ def cakes(k, f, room, r):
 
 
 def irons(k, f, room, r):
-    """The pipes and rods of a glass furnace, laid up under the joists."""
+    """The rods and pokers of a furnace, laid up under the joists."""
     loops(k, f, (-0.42, 0.44), -0.20, 0.13)
     for i in range(5):
         z, y = -0.09 + 0.045 * i, -0.175 + 0.012 * (i % 2)

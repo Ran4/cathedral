@@ -369,7 +369,7 @@ SLIP = Street(
     ],
 )
 
-# Along the east side of the Gradine, over against the cathedral. These are the finest of the houses with fronts:
+# Along the north side of the Gradine. These are the finest of the houses with fronts:
 # licensed lodgings for pilgrims and those who sell to them, dark oak with knobs, spires and banners. The row on
 # the far side lies three metres under the Gradine, so that one looks into its storeys over the rail.
 _ROW = {f"omb_f0{n}": 0 for n in (418, 419, 424, 425, 426, 427, 428, 429, 430)}
@@ -393,14 +393,14 @@ CHAPTER = Street(
     slates={"omb_f0426": -1.55}, beside={"omb_f0417": [(1,), (3,)], "omb_f0418": [(1,), (3,)]},
     arms={"omb_f0429": (0.0, "stone"), "omb_f0417": (0.25, "bale")},
     signs={
-        "omb_f0419": [(0.3, -1.0, (1, 0))], "omb_f0424": [(-0.32, -1.6, (2, 0))], "omb_f0425": [(0.3, -1.0, (0, 2))], "omb_f0426": [(0.34, -1.0, (2, 3))],
+        "omb_f0419": [(0.3, -1.0, (1, 0))], "omb_f0424": [(-0.32, -1.6, (0, 2))], "omb_f0425": [(0.3, -1.0, (2, 0))], "omb_f0426": [(0.34, -1.0, (2, 3))],
     },
     # Two here and two on the side of the square, and no more. The great banners of the old picture hang from poles
     # of their own along the stair.
     flags={"omb_f0425": [(-0.36, "red")], "omb_f0428": [(-0.42, "white")]},
     kept={
-        # The gallery over the street, the awning of a shop, and where the washing is made fast.
-        "omb_f0416": [(-1.53, 1.57, 3.9, 7.2)], "omb_f0419": [(-4.13, -1.03, 4.4, 7.8)], "omb_f0425": [(-1.4, 1.4, 2.0, 3.0)],
+        # The gallery over the street, and where the washing is made fast.
+        "omb_f0416": [(-1.53, 1.57, 3.9, 7.2)], "omb_f0419": [(-4.13, -1.03, 4.4, 7.8)],
         "omb_f0421": [(-3.25, -3.01, 3.9, 4.6)], "omb_f0428": [(1.39, 1.63, 4.3, 5.8)], "omb_f0423": [(1.86, 2.1, 4.7, 5.2)], "omb_f0430": [(6.2, 6.43, 4.9, 6.1)],
     },
     # What stands by the doors, and where a wall of the terraces ends at the house.
@@ -425,8 +425,8 @@ GRADINE = Street(
 )
 
 # The great stair, where every pilgrim comes up from the Wickmarket: the house at its foot, those that stand by
-# the steps, and what they show the Gradine over the walls of the terrace. Nobody lives in them. They belong to
-# the trade, and the one at the foot sells candles to those who go up.
+# the steps, and what they show the Gradine over the walls of the terrace. Nobody lives in them. They are
+# workshops, and the one at the foot is a shop that sells candles to those who go up.
 STAIR = Street(
     "great_stair", (0.0, 176.0), {"omb_f0059": 2, "omb_i0499": 2, "omb_f0059/1": 1, "omb_i0499/1": 1, "omb_f0060/1": 1, "omb_f0060": 0, "omb_f0416": 3, "omb_f0059/3": 3},
     # The steps rise nine metres past these walls, close by the one on the right.
@@ -434,7 +434,7 @@ STAIR = Street(
     last=(0.62, 0.8), first=(0.62, 0.72), step=(0.18, 0.3), most=1.15, brow_most=1.4, halves=(0.2, 0.3),
     # No cart comes here, so nothing has to hang higher than a head.
     arm=2.9, load=2.7, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=76.0, homes=0.4, few=0.5, carved=2, **_FINE,
-    bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416", "omb_f0059/3"}, spires={"omb_f0059", "omb_f0059/1"},
+    bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416", "omb_f0059/3"}, spires={"omb_f0059"},
     trades={"omb_f0059": "candles"}, signs={"omb_f0059": [(0.32, -1.4, (0, 2))]},
     # The city hangs a board over the door of this one.
     kept={"omb_f0416": [(-0.1, 0.1, 2.4, 3.42)]},
@@ -483,8 +483,6 @@ MASONS = Street(
     trades={"omb_f0073": "moulds", "omb_f0074": "chisels", "omb_f0080": "plumbs", "omb_f0079": "cakes", "omb_f0081": "irons"},
     arms={"omb_f0074": (0.25, "stone"), "omb_f0078": (0.0, "bale"), "omb_f0075": (-0.2, "cask"), "omb_f0080": (0.28, "stone")},
     signs={"omb_f0072": [(0.28, -1.0, (1, 2))], "omb_f0076": [(-0.3, 0.9, (1, 3))]},
-    # The balcony of the mason.
-    kept={"omb_f0080": [(-3.95, -0.5, 2.3, 5.3)]},
     taken={"omb_f0075": (1.4, 2.4), "omb_f0077": (1.5, 2.5)},
 )
 

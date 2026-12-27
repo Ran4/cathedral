@@ -14,7 +14,7 @@ Samma verktyg och samma regler som på de andra gatorna, se [M5A](M5A_ostra_husr
 
 | Ordning | Gata | Passager per dag | Hus utan front | Vad som syns |
 |---|---|---:|---:|---|
-| 1 | `fabric_south_cross`, längs Gradines östra sida | 119 | 16 | husen mitt emot katedralen: finare, med knoppar, spetsiga fönster och fanor |
+| 1 | `fabric_south_cross`, längs Gradines norra sida | 119 | 16 | husen bredvid torget: finare, med knoppar, spetsiga fönster och fanor |
 | 2 | `fabric_way`, den övre delen vid katedralen | 80 | 11 | stenhuggarna och muraren. De första 55 metrarna från Stone Gate är [M10A](M10A_norra_portstrak.md) |
 | 3 | The Cut, båda ändarna, den södra först | 51 | 21 | |
 
@@ -29,10 +29,10 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 
 | Fil i `assets/places` | Vad | Väggar | Trianglar nära | På håll |
 |---|---|---:|---:|---:|
-| `fabric_south_cross` | gatan längs torgets östra sida, tre meter lägre | 16 | 43 866 | 2 481 |
-| `gradine` | sidorna som tre av husen har mot torget | 5 | 14 806 | 803 |
-| `great_stair` | husen vid stora trappan, från Wickmarket upp till krönet | 8 | 20 587 | 1 055 |
-| `fabric_way_upper` | Fabric Way ovanför tanners del | 10 | 25 815 | 1 552 |
+| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 44 341 | 2 493 |
+| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 019 | 809 |
+| `great_stair` | husen vid stora trappan, från Wickmarket upp till krönet | 8 | 20 521 | 1 055 |
+| `fabric_way_upper` | Fabric Way ovanför tanners del | 10 | 26 039 | 1 554 |
 
 **Det som är nytt mot de andra gatorna**
 
@@ -57,7 +57,7 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 | `omb_f0073`, `omb_f0074` | Gile Fitch och Gude Marle, stenhuggare | mallar hos Gile, klubbor och mejslar hos Gude |
 | `omb_f0080` | Bertran Brant, murare | vattenpass och lod |
 | `omb_f0079` | Ewart Brant, vaxarbetare | vaxkakor på snören |
-| `omb_f0081` | Ansel Dask, ugnsdräng | järn och pipor |
+| `omb_f0081` | Ansel Dask, ugnsdräng | eldjärn |
 
 **Att veta:** `omb_f0059` skymmer kupolen från Wickmarket redan i dag. Fronten gör det omkring en meter bredare åt trappan men inte högre. Om
 användaren väljer att sänka huset till två våningar måste fronten göras om.
