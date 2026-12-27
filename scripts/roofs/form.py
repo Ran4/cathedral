@@ -241,20 +241,28 @@ class Roof:
             self.board(tip - way * 0.10, tip - way * 0.10 - np.array((0, 0.75, 0)), 0.03, 0.015, way)
             self.board(tip - way * 0.10 + np.array((0, -0.72, 0)), tip - way * 0.10 - np.array((0, 0.92, 0)), 0.10, 0.05, way, shade=0.3)
             return
-        n = max(1, round((2 * half - 0.3) / 0.95))
-        step, y0, y1 = (2 * half - 0.28) / n, base + 0.24, low - 0.10
         if face == "slats":
-            self.wall(flat(-half + 0.14, half - 0.14, y0 - 0.1, y1, 0.015), way, "oak", 0.12)
+            y0, y1 = base + 0.14, low - 0.10
+            self.wall(flat(-half + 0.14, half - 0.14, y0, y1, 0.015), way, "oak", 0.12)
             for i in range(4):
-                y = y0 - 0.02 + (y1 - y0) * (i + 0.5) / 4
+                y = y0 + 0.08 + (y1 - y0) * (i + 0.5) / 4
                 self.board(off(front(-half + 0.12, y), 0.02), off(front(half - 0.12, y), 0.02), 0.13, 0.035, way, shade=0.8)
             return
+        # Panes no wider than those of the storeys below, with the wall to be seen round them, and one more under a high gable.
+        if top - low > 1.25:
+            self.pane(front, off, flat, way, -0.29, 0.29, low + 0.20, low + 0.20 + min(0.72, (top - low) * 0.42))
+        n = max(1, round((2 * half - 0.5) / 1.05))
+        step, y0, y1 = (2 * half - 0.36) / n, base + 0.34, low - 0.06
         for i in range(n):
-            x0 = -half + 0.14 + step * i + 0.05
-            x1 = x0 + step - 0.10
-            self.add("glass", flat(x0, x1, y0, y1, 0.02), way, [(0, 0.3), (0.3, 0.3), (0.3, 0), (0, 0)])
-            for a, b in (((x0, y0), (x0, y1)), ((x1, y0), (x1, y1)), ((x0 - 0.04, y0), (x1 + 0.04, y0)), ((x0, y1), (x1, y1)), (((x0 + x1) / 2, y0), ((x0 + x1) / 2, y1))):
-                self.board(off(front(*a), 0.02), off(front(*b), 0.02), 0.07, 0.035, way)
+            pane = min(0.80, step - 0.22)
+            x0 = -half + 0.18 + step * (i + 0.5) - pane / 2
+            x1 = x0 + pane
+            self.pane(front, off, flat, way, x0, x1, y0, y1)
+
+    def pane(self, front, off, flat, way, x0, x1, y0, y1):
+        self.add("glass", flat(x0, x1, y0, y1, 0.02), way, [(0, 0.3), (0.3, 0.3), (0.3, 0), (0, 0)])
+        for a, b in (((x0, y0), (x0, y1)), ((x1, y0), (x1, y1)), ((x0 - 0.04, y0), (x1 + 0.04, y0)), ((x0, y1), (x1, y1)), (((x0 + x1) / 2, y0), ((x0 + x1) / 2, y1))):
+            self.board(off(front(*a), 0.02), off(front(*b), 0.02), 0.07, 0.035, way)
 
     def stack(self, s, count, wide=0.36):
         """A chimney on the ridge, with a course that stands out and a pot for every flue."""
@@ -472,49 +480,57 @@ def plan(house, k, trades=(), street=0, free=lambda ring: True, plain=False, end
             return True
         return False
 
+    # A window that somebody stands at is as large as one of the storeys below, and a long roof has more of them.
+    window = lambda n: 1.75 + 0.40 * of(n)
+    many = lambda every: max(1, int((k.span[1] - k.span[0]) / every))
     row = lambda n: [k.span[0] + (k.span[1] - k.span[0]) * (i + 0.5) / n for i in range(n)]
     a, b = faces
     if not plain:
         if use in ("storage", "industrial") and k.rise > 1.8:
-            for s in row(2) if long > 17 else [middle + (of(9) - 0.5) * 0.25 * long]:
-                across(a, s, 2.1, 1.45 if k.rise > 2.7 else 1.0, "hatch") or across(b, s, 2.1, 1.45 if k.rise > 2.7 else 1.0, "hatch")
-            if long > 9 and of(10) < 0.7:
-                light(b, middle + (of(11) - 0.5) * 0.3 * long, 1.8 + 1.4 * of(12), 0.62, 0.42, "slats")
+            walls = 1.55 if k.rise > 2.9 else 1.25 if k.rise > 2.3 else 0.9
+            for s in row(many(10)) if long > 15 else [middle + (of(9) - 0.5) * 0.25 * long]:
+                across(a, s, 2.5, walls, "hatch") or across(b, s, 2.5, walls, "hatch") or dormer(a, s, 2.0, 0.80, 1.1, "hatch")
+            for s in row(many(11)) if long > 9 and of(10) < 0.8 else ():
+                light(b, s + (of(11) - 0.5) * 1.6, 2.4 + 1.6 * of(12), 0.62, 0.55, "slats")
         elif trades & DRAUGHT:
             light(b, middle, 0.45 * long, 0.66, 0.60, "slats")
-            dormer(a, middle + (of(9) - 0.5) * 0.3 * long, 1.35, 0.70, 0.95)
+            dormer(a, middle + (of(9) - 0.5) * 0.3 * long, window(13), 0.76, 1.12)
         elif trades & LIGHT:
-            light(a, middle, min(4.6, 0.5 * long), 0.72, 0.85)
-            dormer(b, middle + (of(9) - 0.5) * 0.4 * long, 1.35, 0.70, 0.95)
+            light(a, middle, min(5.4, 0.55 * long), 0.78, 1.05)
+            dormer(b, middle + (of(9) - 0.5) * 0.4 * long, window(13), 0.76, 1.12)
         elif use in ("trade", "tavern", "lodging"):
-            done = floors >= 2 and of(9) < 0.72 and across(a, middle + (of(10) - 0.5) * 0.22 * long, min(3.5, 0.34 * long), 0.85, "panes")
-            if done and long > 12:
-                for s in (k.span[0] + 1.3, k.span[1] - 1.3):
-                    dormer(a, s, 1.25, 0.66, 0.90)
-            if not done:
-                for s in row(3 if long > 13 else 2):
-                    dormer(a, s, 1.35, 0.72, 0.95)
-            if of(11) < 0.6:
-                for s in row(2 if long > 11 else 1):
-                    dormer(b, s, 1.25, 0.68, 0.90)
+            # Whoever sells shows a gable to the street, and a large house two.
+            done, wide = False, min(4.6, max(2.8, 0.38 * long))
+            for s in row(2) if long > 16 else [middle + (of(10) - 0.5) * 0.18 * long]:
+                done |= floors >= 2 and of(9) < 0.82 and across(a, s, wide, 1.2 if k.rise > 3.1 else 1.0 if k.rise > 2.7 else 0.7, "panes")
+            if done:
+                for s in (k.span[0] + 1.35, k.span[1] - 1.35):
+                    dormer(a, s, 1.6, 0.74, 1.05)
+            else:
+                for s in row(max(2, many(5.5))):
+                    dormer(a, s, window(13), 0.76, 1.12)
+            if of(11) < 0.7:
+                for s in row(many(6.5)):
+                    dormer(b, s, window(14), 0.76, 1.12)
         elif use == "workshop":
-            light(a, middle, min(3.8, 0.42 * long), 0.70, 0.75) if of(9) < 0.6 else dormer(a, middle, 1.5, 0.74, 1.0, "hatch")
-            if of(10) < 0.4:
-                dormer(b, middle + (of(11) - 0.5) * 0.4 * long, 1.25, 0.68, 0.90)
+            light(a, middle, min(4.8, 0.5 * long), 0.78, 1.0) if of(9) < 0.6 else across(a, middle, 2.4, 1.3 if k.rise > 2.7 else 0.9, "hatch")
+            if of(10) < 0.5:
+                dormer(b, middle + (of(11) - 0.5) * 0.4 * long, window(13), 0.76, 1.12)
         elif floors >= 2 and not poor:
-            n = 0 if of(9) < 0.22 else 1 if of(9) < 0.66 or long < 10 else 2
-            for s in row(n):
-                dormer(a, s + (of(12) - 0.5) * 0.8, 1.25 + 0.2 * of(13), 0.70, 0.92)
-            if of(10) < 0.45:
-                dormer(b, middle + (of(11) - 0.5) * 0.4 * long, 1.25, 0.68, 0.90)
+            n = 0 if of(9) < 0.18 else 1 if of(9) < 0.60 or long < 10 else 2
+            if not (floors >= 3 and of(15) < 0.28 and across(a, middle, min(3.8, max(2.6, 0.32 * long)), 0.8, "panes")):
+                for s in row(n):
+                    dormer(a, s + (of(12) - 0.5) * 0.8, window(13), 0.76, 1.12)
+            if of(10) < 0.5:
+                dormer(b, middle + (of(11) - 0.5) * 0.4 * long, window(14), 0.76, 1.12)
     # The fires stay where they were, for the smoke comes from there.
     if long >= 2.5:
         two = long > 15.0 and h % 3 == 0
         for i in range(2 if two else 1):
             s = long * (0.26 + 0.48 * i if two else 0.28 + (h % 45) / 100)
             s = min(max(s, k.span[0] + 0.3), k.span[1] - 0.3)
-            many = 3 if trades & FIRE or use == "tavern" else 2 if floors >= 3 or use in ("trade", "lodging") or of(14 + i) < 0.3 else 1
-            k.stack(s, 1 if use == "storage" else many)
+            flues = 3 if trades & FIRE or use == "tavern" else 2 if floors >= 3 or use in ("trade", "lodging") or of(14 + i) < 0.3 else 1
+            k.stack(s, 1 if use == "storage" else flues)
     for i in range(0 if kept else 1 + (of(16) < 0.45) + 2 * poor):
         w = 1 if of(20 + i) < 0.5 else -1
         wide, tall = 1.1 + 1.5 * of(24 + i), 0.7 + 0.9 * of(28 + i)

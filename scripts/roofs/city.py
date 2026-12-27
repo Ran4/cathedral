@@ -47,7 +47,8 @@ MIDDLE = {i: np.mean(b["polygon"], 0) for i, b in HOUSES.items()}
 
 
 def ordinary(house):
-    return house["id"].startswith("omb_") and len(house["polygon"]) == 4
+    """The houses that nobody has built by hand: all with a number, and those with a name that still have the plain roof."""
+    return len(house["polygon"]) == 4 and (house["id"].startswith("omb_") or house["id"] not in OWN and house["use"] in ("trade", "storage", "industrial", "workshop", "residential", "tavern", "lodging"))
 
 
 def hull(ring, far):
