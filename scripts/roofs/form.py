@@ -200,7 +200,7 @@ class Roof:
         for x in (-1, 1):
             self.tiles([self.at(s + (half + aside) * x, w, ahead, droop), self.at(s, w, ahead, top), self.at(s, w, back(top), top), self.at(s + (half + aside) * x, w, back(droop), droop)])
             # The boards that cover the ends of the tiles.
-            self.board(self.at(s + (half + aside) * x, w, ahead, droop - 0.05), self.at(s, w, ahead, top - 0.05), 0.15, 0.03, way, small=False)
+            self.board(self.at(s + (half + aside) * x, w, ahead, droop - 0.05), self.at(s, w, ahead, top - 0.05), 0.15, 0.03, way)
         self.cap([self.at(s, w, ahead, top), self.at(s, w, back(top), top)], small=True)
         self.front(front, way, half, base, low, top, face)
         return top
@@ -218,7 +218,7 @@ class Roof:
         ahead = t + 0.26 / self.half[w]
         droop = low - (top - low) / (t - end) * (ahead - t)
         self.tiles([self.at(s - half - 0.16, w, ahead, droop + 0.03), self.at(s + half + 0.16, w, ahead, droop + 0.03), self.at(s + half + 0.16, w, end, top + 0.03), self.at(s - half - 0.16, w, end, top + 0.03)])
-        self.board(self.at(s - half - 0.16, w, ahead, droop - 0.03), self.at(s + half + 0.16, w, ahead, droop - 0.03), 0.13, 0.03, way, small=False)
+        self.board(self.at(s - half - 0.16, w, ahead, droop - 0.03), self.at(s + half + 0.16, w, ahead, droop - 0.03), 0.13, 0.03, way)
         self.front(front, way, half, base, low, low, face)
 
     def front(self, front, way, half, base, low, top, face):
