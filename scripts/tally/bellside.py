@@ -67,12 +67,12 @@ def drying(k, wood, h, p, y, out, r):
             level = head - 0.36
             k.pole(face.at(a + 0.1, level, d), face.at(b - 0.1, level, d), 0.010, vec(0.34, 0.27, 0.19), k.batches["rope"] if "rope" in k.batches else k.rope_batch(), 4, 1.0, ends=False)
             u = a + 0.30
-            while u < b - 0.26:
-                wide = r.uniform(0.29, 0.36)
+            while u < b - 0.30:
+                wide = r.uniform(0.36, 0.46)
                 if r.random() < share:
-                    high = wide * r.uniform(1.30, 1.50)
+                    high = wide * r.uniform(1.35, 1.60)
                     leaf(k, lambda x, y_, e, u=u, d=d, level=level: face.at(u + x, level + 0.01 + y_, d + e), wide, high, LEAF[int(r.integers(3))] * r.uniform(0.92, 1.05), r, lines=4 if d > -0.3 else 0, bend=0.06)
-                u += wide + r.uniform(0.05, 0.13)
+                u += wide + r.uniform(0.03, 0.09)
 
 
 def posted(k, h, u, city, r):
@@ -110,37 +110,42 @@ def posted(k, h, u, city, r):
     h.covered.append((a - 0.42, b + 0.42, min(ground) - 0.3, top + 0.14))
 
 
-def dovecote(k, wood, h, p, face, half, top, out, r):
-    """A gable of limed boards with holes for doves in rows, each row with a ledge that they land on."""
-    s, eave = h.side, h.eave
-    line = lambda u: eave + top * max(0.0, 1 - abs(u) / half)
-    across = lambda y: half * (1 - (y - eave) / top)
-    k.dark.brush, k.dark.shift = vec(0.05, 0.045, 0.04), np.zeros(2)
-    k.dark.face([face.at(-half, eave, -0.045), face.at(half, eave, -0.045), face.at(0, eave + top, -0.045)], s.out, [(0, 0)] * 3)
-    lime = vec(0.62, 0.59, 0.52)
-    x = -half
-    while x < half - 0.02:
-        to = min(x + r.uniform(0.22, 0.31), half)
-        # Under the ridge a board has its top on either side of it.
-        tops = [(x, line(x))] + ([(0.0, line(0.0))] if x < 0 < to else []) + [(to, line(to))]
+def dovecote(k, wood, h, p, y, out, r):
+    """A storey of limed boards with holes for doves in rows, each row with a ledge that they land on. There is one small
+    window, for her who gathers the eggs."""
+    s, (foot, head) = h.side, y
+    face = s.moved(out)
+    wood.dark(face, (p.a, p.b), (foot - 0.02, head + 0.02), -0.045)
+    lime = vec(0.60, 0.57, 0.50)
+    x = p.a
+    while x < p.b - 0.02:
+        to = min(x + r.uniform(0.22, 0.31), p.b)
         k.tint(k.oak, lime * r.uniform(0.86, 1.04), 0.06)
         d = r.uniform(-0.022, 0.0)
-        ring = [(x + 0.004, eave), (to - 0.004, eave)] + tops[::-1]
-        k.oak.face([face.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring], probes=[face.at(q[0] * 0.9, eave + (q[1] - eave) * 0.6 + 0.15, d) for q in ring])
+        ring = [(x + 0.004, foot), (to - 0.004, foot), (to - 0.004, head), (x + 0.004, head)]
+        k.oak.face([face.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring])
         x = to
-    y = eave + 0.34
-    while across(y + 0.34) > 0.42:
-        wide = across(y + 0.34) - 0.16
-        count = max(1, int(2 * wide / 0.40))
-        k.plain(k.oak, face.frame(0, y - 0.045, 0), (-wide, wide), (0.0, 0.045), (0.0, 0.19), p.oak * 1.15, skip="b", grain=0)
+    wood.rail(face, (p.a, p.b), foot + 0.10, 0.22, 0.20, p.oak, 0.012)
+    wood.rail(face, (p.a, p.b), head - 0.10, 0.20, 0.18, p.oak, 0.012)
+    for e in (p.a + 0.10, p.b - 0.10):
+        wood.stud(face, e, (foot + 0.2, head - 0.18), 0.20, 0.18, p.oak, 0.012)
+    # The window is at the end that is nearer to the middle of the house.
+    way = 1 if abs(p.b) < abs(p.a) else -1
+    u, w, low, tall = (p.b if way > 0 else p.a) - way * 0.72, 0.62, foot + 0.62, 0.95
+    k.dark.brush, k.dark.shift = vec(0.05, 0.045, 0.04), np.zeros(2)
+    wood.window(face, u, low, w, tall, "lattice", p.oak)
+    h.panes.append((u, low, w, tall, out - 0.065, out - 0.065 - 0.15))
+    a, b = (p.a + 0.32, u - w / 2 - 0.30) if way > 0 else (u + w / 2 + 0.30, p.b - 0.32)
+    level = foot + 0.42
+    while level + 0.30 < head - 0.2:
+        count = max(2, int((b - a) / 0.40))
+        k.plain(k.oak, face.frame((a + b) / 2, level - 0.045, 0), (-(b - a) / 2, (b - a) / 2), (0.0, 0.045), (0.0, 0.19), p.oak * 1.1, skip="b", grain=0)
         for i in range(count):
-            u = (i - (count - 1) / 2) * 2 * wide / count
+            v = a + (b - a) * (i + 0.5) / count
             k.dark.brush = vec(0.05, 0.045, 0.04)
             hole = ((-0.078, 0.0), (0.078, 0.0), (0.078, 0.12), (0.045, 0.175), (-0.045, 0.175), (-0.078, 0.12))
-            k.dark.face([face.at(u + a, y + b, 0.006) for a, b in hole], s.out, [(0, 0)] * 6)
-        for way in (-1, 1):
-            wood.brace(face, (way * wide * 0.72, y - 0.24), (way * wide * 0.72, y - 0.05), 0.07, 0.10, p.oak, 0.02)
-        y += 0.52
+            k.dark.face([face.at(v + e, level + f, 0.006) for e, f in hole], s.out, [(0, 0)] * 6)
+        level += 0.50
 
 
 def fowl(k, f, room, r):

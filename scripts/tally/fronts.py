@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
 import alley  # noqa: E402
+import bellside  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
@@ -93,7 +94,8 @@ class Street:
         # These begin a storey up, over a wall of stone or plaster, on long knees.
         self.high = set()
         # A closed bay stands out from these, and these have a roof with its eaves to the street.
-        self.bays, self.pents = set(), set()
+        # And these have a great hatch for goods on every storey, one over the other.
+        self.bays, self.pents, self.hatches = set(), set(), set()
         # A beam with a load: where along the house, and what hangs in it.
         self.arms = {}
         # What hangs out under the first storey to show what the people of the house live by (`trades.py`).
@@ -122,9 +124,14 @@ class Street:
         # Hides dry in the upper storey of these, behind boards that turn, and eels hang in the smoke in the
         # loft of these: which half of the house. And these have the poles of the boatmen on their front.
         self.tanned, self.smoked, self.poled = {}, {}, set()
+        # Written leaves dry in the open upper storey of these, the edicts are posted on the wall of these (from
+        # where to where), and doves live in the upper storey of these (which half of the house, `bellside.py`).
+        self.drying, self.posted, self.doves = set(), {}, {}
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
+        # The way one walks between them, for the pictures, where the plan has no road with the name of the file.
+        self.walk = None
         # Which of them are smithies, each as its house and where along it.
         self.smithies = ()
         # What they have put out: the house, where along it, how far out, which way it is turned, and what.
@@ -547,6 +554,13 @@ def front(k, h, r):
                 lane.gallery(k, wood, h, p, (sill, head), out, r)
                 below = []
                 boarded[storey] = False
+            elif h.id in h.street.drying and storey == h.levels - 1:
+                bellside.drying(k, wood, h, p, (sill, head), out, r)
+                below = []
+                boarded[storey] = False
+            elif h.street.doves.get(h.id) == n and storey == h.levels - 1:
+                bellside.dovecote(k, wood, h, p, (sill, head), out, r)
+                below = []
             elif h.street.tanned.get(h.id) == n and storey == h.levels - 1:
                 slip.louvres(k, wood, h, p, (sill, head), out, r)
                 below = []
@@ -629,7 +643,7 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     bridge = h.street.bridge
     at_bridge = h.along(bridge[2]) if bridge and h.id in bridge[:2] else 99.0
     count = max(1, round(p.wide / 3.3))
-    hatch = h.goods and r.random() < 0.30 and not bay
+    hatch = (h.goods and r.random() < 0.30 or h.id in h.street.hatches) and not bay
     for i in range(count):
         u = p.a + p.wide * (i + 0.5) / count + r.uniform(-0.12, 0.12) * (count > 1)
         if bay and abs(u - c) < 2.1 or abs(u - at_bridge) < 1.9:
@@ -905,6 +919,8 @@ def below(k, h, city, r):
         portway.dead_shores(k, h, city, r)
     if h.id in h.street.vacant:
         portway.nailed(k, h, city, r)
+    if h.id in h.street.posted:
+        bellside.posted(k, h, h.street.posted[h.id], city, r)
     if h.id in h.street.moulds:
         portway.moulds(k, h, h.street.moulds[h.id], city, r)
     if h.id in h.street.works:

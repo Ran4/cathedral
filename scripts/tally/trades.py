@@ -8,6 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import bellside
 import yard
 from kit import UP, vec
 from square import OLD
@@ -17,7 +18,7 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
     skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82,
-    lenses=1.5, packs=1.7, baskets=1.5,
+    lenses=1.5, packs=1.7, baskets=1.5, fowl=1.7,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
@@ -517,5 +518,5 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
     skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
-    lenses, packs, baskets,
+    lenses, packs, baskets, bellside.fowl,
 )}

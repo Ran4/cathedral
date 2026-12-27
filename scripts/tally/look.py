@@ -495,7 +495,7 @@ def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
 
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 line = lambda a, b, s=2.0: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
-road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == STREET.name), None)
+road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == STREET.name), None if not (STREET and STREET.walk) else np.array(STREET.walk, float))
 
 
 def on_road(s, points=None):
@@ -804,7 +804,8 @@ def stairs(row):
                 p.append((q[0] - PLACE[0], h + 0.01, q[1] - PLACE[1]))
                 uv.append((e * 2 / 4, (t * n * 0.45 + h) / 4))
             idx += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
-    mesh("stairs", np.array(p), None, np.array(uv), np.full((len(p), 3), 1.0), np.array(idx), city["limestone"])
+    if p:
+        mesh("stairs", np.array(p), None, np.array(uv), np.full((len(p), 3), 1.0), np.array(idx), city["limestone"])
 
 
 for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:] if STREET and grid is not None else ():
