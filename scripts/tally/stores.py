@@ -1,5 +1,5 @@
 """Across from the smokehouses of Maren's Green: the store that they have by the Cut, and the house of the bencher who
-keeps the books of a cooperage.
+keeps the books of a cooperage. And by the Ilvane Chapel the gallery of a wick-priest with an infant.
 
 As in `approach.py`, each piece is made once for the house and once for the ground of each city, and then the same for
 one who sees it from far away. The city builds the houses as ever.
@@ -14,13 +14,14 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "green"))
 
 import far  # noqa: E402
 import wares  # noqa: E402
-from approach import HEMP, chamber, hook, rail, stops  # noqa: E402
+from approach import CANVAS, HEMP, chamber, hook, rail, stops  # noqa: E402
 from frame import OLD  # noqa: E402
 from kit import UP, Mason, Side, unit, vec  # noqa: E402
 
 # Alder is orange where it is cut, and turns grey.
 ALDER, BARK = vec(1.05, 0.72, 0.46), vec(0.30, 0.27, 0.23)
 WITHY = vec(0.62, 0.48, 0.31)
+LINEN, COVER = vec(0.400, 0.368, 0.300), vec(0.135, 0.165, 0.200)
 # The lofts on the long roof of the store: the middle, half the breadth, how far out they stand, their foot, the top of
 # their wall, and that of their gable.
 LOFTS = (-4.15, 3.55)
@@ -205,15 +206,14 @@ def box(k, m, f, x, y, z, tone, **more):
     k.plain(m, f, x, y, z, tone, spread=0.05, **more)
 
 
-def desk(k, wood, h, oak, r):
-    """A roof on two posts, and under it a desk with the book. From there one sees the bridge, the lane and whoever comes
-    up it."""
+def balcony(k, wood, h, where, line, oak, r):
+    """A floor on knees before a chamber, with a rail and a roof on two posts. `where` is from where to where along the
+    wall it goes, its floor and how far out, and `line` how high the roof is there. Gives how far out the posts are."""
     from fronts import BEHIND
 
-    s, (a, b, floor, out) = h.side, DESK
+    s, (a, b, floor, out) = h.side, where
     tone = lambda: oak * r.uniform(0.85, 1.13)
     beam = lambda p, q, w, t, up=UP, **m: k.beam(p, q, w, t, tone(), up=up, chip=0.012, **m)
-    line = lambda d: LINE[0] - LINE[1] * d
     # The floor, what carries it, and the edge of its boards.
     for y, way, shade in ((floor, UP, 0.9), (floor - 0.045, -UP, 0.5)):
         k.tint(k.oak, oak * shade, 0.08)
@@ -237,6 +237,16 @@ def desk(k, wood, h, oak, r):
     rail(k, wood, s.moved(front), (posts[0], posts[1]), floor, tone, 0.30)
     for u in posts:
         rail(k, wood, Side(s.at(u, 0, 0), s.out, s.along), (0.05, front), floor, tone, 0.30)
+    return front
+
+
+def desk(k, wood, h, oak, r):
+    """A desk under a roof, with the book. From there one sees the bridge, the lane and whoever comes up it."""
+    s, floor = h.side, DESK[2]
+    tone = lambda: oak * r.uniform(0.85, 1.13)
+    beam = lambda p, q, w, t, up=UP: k.beam(p, q, w, t, tone(), up=up, chip=0.012)
+    line = lambda d: LINE[0] - LINE[1] * d
+    front = balcony(k, wood, h, DESK, line, oak, r)
     chamber(k, wood, s, 0.98, floor, tone, True)
     # The desk leans on the rail, with the book open on it. The next ones lie on a shelf by the door.
     c, half, near, far_ = -0.72, 0.50, front - 0.60, front + 0.02
@@ -309,6 +319,90 @@ def ledgers(k, h, city, r):
             x += 0.215
 
 
+def band(k, at, wide, deep, dye, way, r):
+    """A long strip of linen over a line, down on both sides of it."""
+    swing, phase = r.uniform(-0.05, 0.05), r.uniform(0, 6)
+    out = np.cross(way, UP)
+    for side, long in ((1, deep), (-1, deep * r.uniform(0.6, 0.9))):
+        point = lambda e, t: at + way * wide * e - UP * long * t + out * side * (0.012 + 0.02 * sin(phase + 3.5 * t)) + way * swing * t * t
+        for a, b in zip(np.linspace(0, 1, 5), np.linspace(0, 1, 5)[1:]):
+            for face in (1, -1):
+                k.cloth.brush, k.cloth.shift = dye / CANVAS, np.zeros(2)
+                q = [point(0, a), point(1, a), point(1, b), point(0, b)]
+                k.cloth.face([p + out * 0.003 * face for p in q], out * face, [(0, -long * a), (wide, -long * a), (wide, -long * b), (0, -long * b)], tones=[1.0 - 0.10 * sin(phase + 5 * t) for t in (a, a, b, b)])
+
+
+# The gallery of the wick-priest.
+NURSERY = (-3.80, -0.80, 3.42, 1.10)
+
+
+def nursery(k, h, city, r):
+    """What a mother who has to be at the altar by dawn has before her chamber: a cradle that hangs from the beam, where
+    the air is good and she hears it from within, and the long bands of linen that a child is wound in."""
+    from fronts import Framer
+
+    if city:
+        return
+    s, wood, oak, (a, b, floor, _) = h.side, Framer(k, Mason(k), True), OLD * 0.66, NURSERY
+    line = lambda d: 6.30 - 0.42 * d
+    front = balcony(k, wood, h, NURSERY, line, oak, r)
+    chamber(k, wood, s, b - 0.62, floor, lambda: oak * r.uniform(0.85, 1.13), True)
+    # Two lines with bands, one under the beam and one farther in.
+    for d, u, v in ((front - 0.02, a + 0.22, b - 1.38), (0.45, a + 0.2, b - 1.5)):
+        y = line(d) - 0.34
+        k.pole(s.at(u, y, d), s.at(v, y - 0.03, d), 0.010, HEMP, k.rope_batch, 4, 1.0, ends=False)
+        u += r.uniform(0.06, 0.12)
+        while u < v - 0.12:
+            band(k, s.at(u, y, d), r.uniform(0.10, 0.13), r.uniform(1.0, 1.55), LINEN * r.uniform(0.92, 1.06), s.along, r)
+            u += r.uniform(0.17, 0.30)
+    # The cradle, over the rail so that one sees it from the lane.
+    f, half, tone = s.frame(b - 0.78, floor + 1.16, front - 0.30).on(turn=r.uniform(-5, 5)), 0.43, vec(0.80, 0.64, 0.45)
+    form = [(-0.13, 0.0), (0.13, 0.0), (0.22, 0.33), (0.205, 0.33), (0.115, 0.03), (-0.115, 0.03), (-0.205, 0.33), (-0.22, 0.33)]
+    for (z0, y0), (z1, y1) in zip(form, form[1:] + form[:1]):
+        k.tint(k.oak, tone, 0.08)
+        k.oak.quad(f.at(-half, y0, z0), f.at(half, y0, z0), f.at(half, y1, z1), f.at(-half, y1, z1), normal=f.way(0, z0 - z1, y1 - y0))
+    head = [(-0.13, 0.0), (0.13, 0.0), (0.24, 0.42), (0.0, 0.52), (-0.24, 0.42)]
+    for way in (-1, 1):
+        for d, side in ((0.0, 1), (0.03, -1)):
+            k.tint(k.oak, tone * 1.1, 0.05)
+            k.oak.face([f.at(way * (half - d), y, z) for z, y in head], f.x * way * side, [(z, -y) for z, y in head])
+        top = s.at(b - 0.78 + way * (half + 0.06), line(front - 0.3) - 0.14, front - 0.30)
+        for z in (-0.21, 0.21):
+            k.pole(f.at(way * (half - 0.01), 0.38, z), top, 0.012, HEMP, k.rope_batch, 4, 1.0, ends=False)
+    # Its cover hangs over the side.
+    for corners, up, dye in (
+        ([(-half + 0.03, 0.27, -0.19), (half - 0.30, 0.27, -0.19), (half - 0.30, 0.27, 0.19), (-half + 0.03, 0.27, 0.19)], f.y, COVER),
+        ([(half - 0.30, 0.26, -0.17), (half - 0.06, 0.29, -0.17), (half - 0.06, 0.29, 0.17), (half - 0.30, 0.26, 0.17)], f.y, LINEN),
+        ([(-half + 0.06, 0.10, 0.238), (half - 0.34, 0.08, 0.238), (half - 0.34, 0.345, 0.232), (-half + 0.06, 0.345, 0.232)], f.z, COVER),
+        ([(-half + 0.06, 0.10, 0.232), (half - 0.34, 0.08, 0.232), (half - 0.34, 0.345, 0.226), (-half + 0.06, 0.345, 0.226)], -f.z, COVER),
+    ):
+        k.cloth.brush, k.cloth.shift = dye / CANVAS, np.zeros(2)
+        k.cloth.quad(*(f.at(*c) for c in corners), normal=up)
+    hook(k, s.at(a + 0.55, line(front) - 0.27, front - 0.16), s.out)
+
+
+def nursery_afar(k, h, city):
+    """The gallery with its roof, and the linen as pale strips."""
+    if city:
+        return
+    s, oak, (a, b, floor, out) = h.side, OLD * 0.45, NURSERY
+    balcony_afar(k, s, NURSERY, lambda d: 6.30 - 0.42 * d, oak)
+    for u in (a + 0.45, a + 0.85, a + 1.35):
+        far.flat(k.dark, s, (u, u + 0.14), (floor + 1.05, floor + 2.05), out - 0.12, LINEN * 0.9 / far.DARK)
+
+
+def balcony_afar(k, s, where, line, oak):
+    (a, b, floor, out), d = where, where[3] + 0.42
+    far.tiles(k.tile, s.at(a - 0.32, line(d), d), s.at(b + 0.32, line(d), d), s.at(b + 0.32, line(0.0), 0.0), s.at(a - 0.32, line(0.0), 0.0), vec(0.86, 0.85, 0.84))
+    far.under(k.oak, s, (a, b), floor - 0.2, (0.0, out), oak * 0.5)
+    far.flat(k.oak, s, (a, b), (floor - 0.2, floor), out, oak, 0)
+    far.flat(k.oak, s, (a, b), (floor + 0.86, floor + 1.04), out - 0.1, oak, 0)
+    for way, u in ((-1, a), (1, b)):
+        far.side(k.oak, s, u, (floor + 0.86, floor + 1.04), (0.0, out - 0.1), way, oak)
+        e = u - way * 0.1
+        k.beam(s.at(e, floor, out - 0.1), s.at(e, line(out) - 0.1, out - 0.1), 0.17, 0.17, oak, up=s.out, chip=0, ends=False)
+
+
 def store_afar(k, h, city):
     """The lofts with their roofs, and the wood as a pale strip."""
     s, oak = h.side, OLD * 0.42
@@ -350,17 +444,8 @@ def ledgers_afar(k, h, city):
     for a, b in ((-3.3, -0.85), (0.90, 2.05)):
         far.flat(k.oak, s, (a, b), (2.45, 2.55), 0.09, oak, 0)
     far.flat(k.dark, s, (2.25, 3.19), (1.37, 2.17), 0.07, vec(0.36, 0.33, 0.30))
-    a, b, floor, out = DESK
-    line, d = lambda e: LINE[0] - LINE[1] * e, out + 0.42
-    far.tiles(k.tile, s.at(a - 0.32, line(d), d), s.at(b + 0.32, line(d), d), s.at(b + 0.32, line(0.0), 0.0), s.at(a - 0.32, line(0.0), 0.0), vec(0.86, 0.85, 0.84))
-    far.under(k.oak, s, (a, b), floor - 0.2, (0.0, out), oak * 0.5)
-    far.flat(k.oak, s, (a, b), (floor - 0.2, floor), out, oak, 0)
-    far.flat(k.oak, s, (a, b), (floor + 0.86, floor + 1.04), out - 0.1, oak, 0)
-    for way, u in ((-1, a), (1, b)):
-        far.side(k.oak, s, u, (floor + 0.86, floor + 1.04), (0.0, out - 0.1), way, oak)
-        e = u - way * 0.1
-        k.beam(s.at(e, floor, out - 0.1), s.at(e, line(out) - 0.1, out - 0.1), 0.17, 0.17, oak, up=s.out, chip=0, ends=False)
+    balcony_afar(k, s, DESK, lambda e: LINE[0] - LINE[1] * e, oak)
 
 
-PIECES = dict(store=store, ledgers=ledgers)
-AFAR = dict(store=store_afar, ledgers=ledgers_afar)
+PIECES = dict(store=store, ledgers=ledgers, nursery=nursery)
+AFAR = dict(store=store_afar, ledgers=ledgers_afar, nursery=nursery_afar)
