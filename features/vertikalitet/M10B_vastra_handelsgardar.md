@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Vägen in från Wool Gate är skriven i spelkod och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (951). Gren: `vertical/t10-maren-50`, ovanpå bygge 50.
+Status: 2026-12-26 · **Vägen in från Wool Gate är levererad till bygge 50, räknad och ritad men inte byggd.** Orkestratorn sa ja till förhandsbilden (951). Gren: `vertical/t10-maren-50`.
 Utkastet från 2026-12-19 ligger på `vertical/m10b-handelsgard` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10B · Handelsgårdarna innanför Wool Gate
@@ -43,7 +43,7 @@ Två filer, för två av husen har ingen front utan bara det som deras folk har 
 | Fil i `assets/places` | Vad | Trianglar nära, i vardera staden | På håll, från 95 m |
 |---|---|---:|---:|
 | `west_approach` | fyra vanliga fronter: `omb_i0245`, `omb_f0336`, `omb_f0057` och `omb_f0058` | 9 260 | 439 |
-| `wool_yards` | loftgången, Edes tak och ställ, vingen och stenarna, ullen och höet | 15 780 | 320 |
+| `wool_yards` | loftgången, Edes tak och ställ, vingen och stenarna, ullen och höet | 15 780 | 328 |
 
 * **Fronterna** är gatornas verktyg (`scripts/tally`, M5A) med raden `WOOL` i `streets.py`. Osannes burspråk har fått en egen gavel (`oriels`).
 * **Gårdarna** är raden `YARDS` och formen i `scripts/tally/approach.py`. I spelet är de `YARDS` i `src/city/fronts.rs`. **Staden bygger husen som förut,** med egna fönster
