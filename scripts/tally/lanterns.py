@@ -105,6 +105,11 @@ WHERE = {
         ("omb_i0326", 1.6),  # the workshop, in the middle
         ("omb_f0026", -1.8),  # by the door of the seamstress, at the Chain Bridge
     ],
+    "cut_to_old_sluice": [
+        ("omb_f0051", 3.0),  # the seller of herbs, nearest to the Green
+        ("omb_f0055", 0.0),  # a great house of the river trade
+        ("omb_f0025", -0.9),  # the last house before the Old Sluice
+    ],
     # They have hooks of their own.
     "west_approach": [],
     "wool_yards": [],

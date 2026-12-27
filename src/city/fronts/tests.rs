@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 18] = [
+const RULES: [Rules; 19] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -346,6 +346,22 @@ const RULES: [Rules; 18] = [
         near: 2,
         tiles: 1_000,
         least: 14_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "cut_to_old_sluice",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [8, 6],
+        broad: 4,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 70,
+        joists: 16,
+        near: 20,
+        tiles: 2_200,
+        least: 22_000,
         most: [60_000, 5_000],
     },
 ];
@@ -1417,6 +1433,7 @@ fn a_street_can_be_left_out() {
         "fabric_way_upper",
         "west_approach",
         "cut_to_chain_bridge",
+        "cut_to_old_sluice",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1469,6 +1486,9 @@ fn a_low_house_carries_out_its_gable_alone() {
     let names: BTreeSet<_> = low.iter().map(|house| house.id.as_str()).collect();
     let wanted = [
         "omb_f0003",
+        "omb_f0020",
+        "omb_f0023",
+        "omb_f0024",
         "omb_f0033",
         "omb_f0034",
         "omb_f0128",
@@ -1505,7 +1525,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 15);
+    assert_eq!(gables, 20);
 }
 
 /// What is set before the houses within the Wool Gate is no front: the city builds the houses as ever.
@@ -2049,6 +2069,7 @@ fn a_front_has_the_colour_of_its_house() {
         "great_stair",
         "fabric_way_upper",
         "cut_to_chain_bridge",
+        "cut_to_old_sluice",
     ];
     for file in washed {
         let off = off_colour(&plan, file);

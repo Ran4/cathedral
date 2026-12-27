@@ -138,9 +138,10 @@ def lengths(k, h, u, r, clear):
     for way in (-1, 1):
         k.beam(s.at(c + way * half, high + 0.02, p.top - 0.15), s.at(c + way * half, high + 0.02, out + 0.10), 0.12, 0.14, tone, chip=0.01)
         k.beam(s.at(c + way * half, high - 0.52, p.top - 0.02), s.at(c + way * half, high - 0.04, out - 0.04), 0.09, 0.09, tone * 0.9, chip=0, ends=False)
-    deep = high - low
     for a, wide, share, dye in ((-1.45, 0.92, 1.0, (0.330, 0.290, 0.215)), (-0.42, 0.86, 0.86, (0.165, 0.110, 0.070)), (0.55, 0.90, 0.95, (0.200, 0.190, 0.165))):
-        yard.piece(k, lambda t, a=a, wide=wide: s.at(c + a + wide * t, high - 0.07, out), (0.0, 1.0), deep * share, np.array(dye), r)
+        # Over an awning it ends on that.
+        under = [top + 0.12 for u, half, top, *_ in h.sails if u - half - 0.1 < c + a + wide and c + a < u + half + 0.1]
+        yard.piece(k, lambda t, a=a, wide=wide: s.at(c + a + wide * t, high - 0.07, out), (0.0, 1.0), min((high - low) * share, high - 0.07 - max([low, *under])), np.array(dye), r)
     return True
 
 

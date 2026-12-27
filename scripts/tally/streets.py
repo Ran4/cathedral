@@ -444,8 +444,8 @@ STAIR = Street(
     taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0), "omb_f0059": (1.2, 2.0), "omb_f0416": (-3.35, -1.85)},
 )
 
-# The other end of the Cut, at the Chain Bridge, where one comes in from the Outer wards. Those who work with cloth
-# lodge here together: Osanne Pike weaves, and Rohese Brant, Havise Vell and Hamel Quern sew for others.
+# The other end of the Cut, at the Chain Bridge, where one comes in from the Outer wards. Four who work with cloth
+# live here, each in a house of their own: Osanne Pike weaves, and Rohese Brant, Havise Vell and Hamel Quern sew.
 CHAIN = Street(
     "cut_to_chain_bridge", (-213.5, 250.0),
     {"omb_f0030": 0, "omb_f0029": 0, "omb_f0028": 0, "omb_i0326": 0, "omb_f0027": 0, "omb_f0026": 0, "omb_i0572": 3},
@@ -460,6 +460,8 @@ CHAIN = Street(
     woven={"omb_f0027": 0.12}, shops={"omb_f0027"},
     aired={"omb_f0026": (0.36, "shirts"), "omb_f0028": (-0.02, "blanket"), "omb_i0572": (-0.36, "hose")},
     beside={"omb_i0572": [(0,), (2,)], "omb_f0028": [(1,), (3,)]},
+    # Boxes, a cask and firewood stand there.
+    taken={"omb_i0326": (1.8, 2.8), "omb_i0572": (-2.2, 3.05), "omb_f0026": (1.7, 2.9)},
 )
 
 # The end of the Cut by the Old Sluice, from the square before Maren's Green, where the river trade comes in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
@@ -469,20 +471,24 @@ _SLUICE_WEST = {f"omb_f00{n}": 2 for n in range(20, 26)}
 SLUICE = Street(
     "cut_to_old_sluice", (-213.5, -300.0), _SLUICE_EAST | _SLUICE_WEST,
     bank=0.28, dice=(14760, 141000, 142000, 14790, 14820),
-    first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6,
-    rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.4 if h.id in _SLUICE_WEST else 1.7),
+    first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6, loft=(0.75, 1.05),
+    rise=lambda h: (0.9, 1.05) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.2 if h.id in _SLUICE_WEST else 1.7),
     dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=90.0, far=95.0, boarded=0.14, washed=True,
     high={"omb_f0055"},
     bays={"omb_f0050", "omb_f0054", "omb_f0021"},
     pents={"omb_f0052"},
     arms={
-        "omb_f0049": (0.24, "bale"), "omb_f0052": (0.0, "coils"), "omb_f0055": (0.24, "cask"), "omb_f0056": (-0.25, "basket"),
+        "omb_f0049": (0.24, "basket"), "omb_f0052": (0.0, "coils"), "omb_f0055": (0.24, "cask"), "omb_f0056": (-0.25, "bale"),
         "omb_f0025": (0.0, "cask"), "omb_f0022": (0.0, "cask"),
     },
     signs={
         "omb_f0050": [(-0.28, -1.0, (1, 0))], "omb_f0054": [(0.28, 0.9, (1, 1))], "omb_f0021": [(0.0, -1.1, (1, 0))], "omb_f0056": [(0.3, 0.9, (1, 3))],
     },
-    trades={"omb_f0051": "herbs", "omb_f0053": "fish"},
+    trades={"omb_f0051": "simples", "omb_f0053": "reeds"},
+    # The ends of the two rows, that one sees from the Green.
+    beside={"omb_f0050": [(1,)], "omb_f0021": [(3,)]},
+    # A box and firewood by the door of the labourer.
+    taken={"omb_f0023": (-2.5, 2.8)},
 )
 
 # The upper end of Fabric Way, before the cathedral: those who build it live here, and those who light it. The

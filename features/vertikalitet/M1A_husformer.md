@@ -1,4 +1,4 @@
-Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1: rad 1 och 2 och halva rad 3 är skrivna till bygge 51 men inte byggda · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
+Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1 är skriven till bygge 51 men inte byggd · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
 
 # M1A · Hus som bildar olika gaturum
 
@@ -64,8 +64,8 @@ användaren väljer att sänka huset till två våningar måste fronten göras o
 
 ### Skrivet 2026-12-27: The Cut vid Chain Bridge
 
-Filen `cut_to_chain_bridge`, sju hus: 17 984 trianglar nära och 1 346 på håll. Gren `vertical/t10-cut-andar`. **Inte byggt.** Här bor de som
-arbetar med tyg i ett gemensamt logi, och det syns:
+Filen `cut_to_chain_bridge`, sju hus: 17 664 trianglar nära och 1 330 på håll. Gren `vertical/t10-cut-andar`. **Inte byggt.** Här bor fyra
+som arbetar med tyg, i var sitt hus, och det syns:
 
 | Hus | Vem | Vad |
 |---|---|---|
@@ -80,7 +80,19 @@ Den släta långsidan på `omb_f0031` har fått bjälkar.
 **Rättat på alla gator:** i den enkla formen på håll var gavlarna nästan svarta, och under branta tak såg man himlen. Båda felen satt i
 `scripts/tally/far.py`.
 
-**Kvar:** The Cuts andra ände, vid Old Sluice. Tabellen `cut_to_old_sluice` i `streets.py` är skriven men marken inte mätt.
+### Skrivet 2026-12-27: The Cut vid Old Sluice
+
+Filen `cut_to_old_sluice`, fjorton hus från torget vid Maren's Green till slussen: 29 477 trianglar nära och 1 825 på håll. Samma gren. **Inte byggt.**
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0051` | Gude, 66 år, säljer örter | knippen på tork längs fronten |
+| `omb_f0053` | Sibbe Skell, 15 år, i lära hos sin mor Averil i rökeriet | ål uppträdd på kluven vass |
+| `omb_f0023` | Renna Ashe, daglönare | inget yrke syns |
+| `omb_f0021`, `f0022`, `f0050`, `f0054` | krogar, ingen bor där | stop eller fisk på skylten, fat i bommen |
+| de andra sju | magasin, verkstäder och handelshus | rep, korg, bal och fat i bommarna |
+
+Därmed har The Cut fronter i hela sin längd.
 
 ## 2 · Taken
 

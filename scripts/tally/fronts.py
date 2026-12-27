@@ -332,6 +332,9 @@ def houses(street):
                     if street.lean and gap < 2 * EAVES + (0.25 if street.washed else 0.03):
                         # Too near for the roof of a gable to grow as broad as that of the house.
                         h.gap[end] = min(0.40, h.gap[end])
+        if street.washed and h.levels == 1 and h.under["reach"] > 0.45:
+            # The ground is high here, and the edge of so low a roof must not come down on anybody's head.
+            h.gap = [min(0.22, gap) for gap in h.gap]
     return made
 
 
