@@ -471,7 +471,7 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 def kindling(k, f, room, r):
     """Sticks for the morning's fires in bundles, each tied with a cord that somebody has dyed blue. They hang out of the
     rain."""
-    blue = vec(0.075, 0.125, 0.230)
+    blue = vec(0.062, 0.095, 0.160)
     for x in (-0.62, -0.21, 0.21, 0.62):
         long, wide = min(room - 0.10, r.uniform(0.50, 0.60)), r.uniform(0.115, 0.135)
         g = f.on(x + r.uniform(-0.03, 0.03), -0.10, r.uniform(-0.05, 0.05), turn=r.uniform(0, 90))

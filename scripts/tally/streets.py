@@ -428,9 +428,11 @@ ILVANE = Street(
     width=20.0, dice=(12760, 121000, 122000, 12790, 12820),
     last=(0.95, 1.15), first=(0.75, 1.0), step=(0.30, 0.46), most=1.6, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42),
     arm=3.8, rise=lambda h: (0.6, 1.4), sail=(0.85, 1.1), board=(0.9, 1.05),
-    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.12, limes=(0.32, 0.27, 0.13, 0.22, 0.06), homes=0.1,
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.12, limes=(0.32, 0.27, 0.13, 0.22, 0.06), homes=1.0,
     arms={"omb_f0376": (0.24, "stone"), "omb_f0375": (0.0, "planks"), "omb_i0300": (0.0, "cask")},
     trades={"omb_i0022": "kindling", "omb_i0001": "cloaks"}, bays={"omb_i0022"},
+    # Nobody sells anything where the boy and the pilgrims live. There is a gate to the yard of theirs.
+    taken={"omb_i0022": (-7.4, 7.4), "omb_i0001": (-5.7, 2.6), "omb_f0375": (-6.2, -1.6)},
 )
 
 # The fourth house comes within a step of the next one, so it has no front but a short gallery where there is room.

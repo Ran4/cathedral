@@ -228,7 +228,7 @@ def balcony(k, wood, h, where, line, oak, r):
     for u in posts:
         beam(s.at(u, floor, front), s.at(u, line(front) - 0.20, front), 0.16, 0.16, s.out)
         k.beam(s.at(u, line(front) - 0.10, front), s.at(u, line(0.0) - 0.10, 0.0), 0.12, 0.14, tone(), chip=0, ends=False)
-        way = 1 if u < 0 else -1
+        way = 1 if u == posts[0] else -1
         k.beam(s.at(u + way * 0.06, line(front) - 0.78, front), s.at(u + way * 0.52, line(front) - 0.24, front), 0.10, 0.12, tone(), up=s.out, chip=0, ends=False)
     beam(s.at(a - 0.1, line(front) - 0.17, front), s.at(b + 0.1, line(front) - 0.17, front), 0.16, 0.18)
     d = out + 0.42
@@ -346,17 +346,17 @@ def nursery(k, h, city, r):
     s, wood, oak, (a, b, floor, _) = h.side, Framer(k, Mason(k), True), OLD * 0.66, NURSERY
     line = lambda d: 6.30 - 0.42 * d
     front = balcony(k, wood, h, NURSERY, line, oak, r)
-    chamber(k, wood, s, b - 0.62, floor, lambda: oak * r.uniform(0.85, 1.13), True)
+    chamber(k, wood, s, b - 0.62, floor, lambda: oak * r.uniform(0.85, 1.13))
     # Two lines with bands, one under the beam and one farther in.
     for d, u, v in ((front - 0.02, a + 0.22, b - 1.38), (0.45, a + 0.2, b - 1.5)):
         y = line(d) - 0.34
         k.pole(s.at(u, y, d), s.at(v, y - 0.03, d), 0.010, HEMP, k.rope_batch, 4, 1.0, ends=False)
         u += r.uniform(0.06, 0.12)
         while u < v - 0.12:
-            band(k, s.at(u, y, d), r.uniform(0.10, 0.13), r.uniform(1.0, 1.55), LINEN * r.uniform(0.92, 1.06), s.along, r)
+            band(k, s.at(u, y, d), r.uniform(0.10, 0.13), r.uniform(1.15, 1.75), LINEN * r.uniform(0.98, 1.12), s.along, r)
             u += r.uniform(0.17, 0.30)
     # The cradle, over the rail so that one sees it from the lane.
-    f, half, tone = s.frame(b - 0.78, floor + 1.16, front - 0.30).on(turn=r.uniform(-5, 5)), 0.43, vec(0.80, 0.64, 0.45)
+    f, half, tone = s.frame(b - 0.80, floor + 1.16, front - 0.26).on(turn=r.uniform(-5, 5)), 0.46, vec(1.15, 0.92, 0.64)
     form = [(-0.13, 0.0), (0.13, 0.0), (0.22, 0.33), (0.205, 0.33), (0.115, 0.03), (-0.115, 0.03), (-0.205, 0.33), (-0.22, 0.33)]
     for (z0, y0), (z1, y1) in zip(form, form[1:] + form[:1]):
         k.tint(k.oak, tone, 0.08)
@@ -366,7 +366,7 @@ def nursery(k, h, city, r):
         for d, side in ((0.0, 1), (0.03, -1)):
             k.tint(k.oak, tone * 1.1, 0.05)
             k.oak.face([f.at(way * (half - d), y, z) for z, y in head], f.x * way * side, [(z, -y) for z, y in head])
-        top = s.at(b - 0.78 + way * (half + 0.06), line(front - 0.3) - 0.14, front - 0.30)
+        top = s.at(b - 0.80 + way * (half + 0.06), line(front - 0.26) - 0.14, front - 0.26)
         for z in (-0.21, 0.21):
             k.pole(f.at(way * (half - 0.01), 0.38, z), top, 0.012, HEMP, k.rope_batch, 4, 1.0, ends=False)
     # Its cover hangs over the side.
