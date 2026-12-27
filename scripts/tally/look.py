@@ -522,12 +522,12 @@ if STREET:
     sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"])
     if grid is not None:
         # Close by it is measured every 25 cm. What falls steeply is a wall, and the stairs lie on it.
-        fine = np.load(OPT["fine"])
+        fine = np.load(OPT["fine"] or OPT["ground"])
         F, x_, z_ = fine["h"].copy(), fine["x0"] + fine["step"] * np.arange(fine["h"].shape[0]), fine["z0"] + fine["step"] * np.arange(fine["h"].shape[1])
         X, Z = np.meshgrid(x_, z_, indexing="ij")
         steep = np.zeros((len(x_) - 1, len(z_) - 1), bool)
         q = np.stack([F[:-1, :-1], F[1:, :-1], F[1:, 1:], F[:-1, 1:]])
-        steep |= q.max(0) - q.min(0) > 0.28
+        steep |= q.max(0) - q.min(0) > 0.28 * fine["step"] / 0.25
         for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:]:
             fx, fz, hx, hz, n, fl, fr, hl, hr, *_ = map(float, row.split("\t"))
             way = np.array((hx - fx, hz - fz)); long = np.linalg.norm(way); way /= long
