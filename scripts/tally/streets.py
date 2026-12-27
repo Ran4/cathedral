@@ -70,6 +70,8 @@ SHAMBLES = Street(
         "omb_f0002": [(0.25, 0.9, (1, 3))], "omb_f0003": [(0.2, 0.95, (2, 1))], "omb_f0035": [(-0.28, -1.0, (1, 2))],
         "omb_f0033": [(-0.33, 0.95, (0, 2))], "omb_f0032": [(0.0, -1.1, (2, 2))],
     },
+    # The long wall that one sees from the Chain Bridge.
+    beside={"omb_f0031": [(3,)]},
     # Sacks lie by these doors.
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
@@ -442,28 +444,55 @@ STAIR = Street(
     taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0), "omb_f0059": (1.2, 2.0), "omb_f0416": (-3.35, -1.85)},
 )
 
-# The south end of the Cut, from the square before Maren's Green down to the Old Sluice, where the river trade comes
-# in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
+# The other end of the Cut, at the Chain Bridge, where one comes in from the Outer wards. Four who work with cloth
+# live here, each in a house of their own: Osanne Pike weaves, and Rohese Brant, Havise Vell and Hamel Quern sew.
+CHAIN = Street(
+    "cut_to_chain_bridge", (-213.5, 250.0),
+    {"omb_f0030": 0, "omb_f0029": 0, "omb_f0028": 0, "omb_i0326": 0, "omb_f0027": 0, "omb_f0026": 0, "omb_i0572": 3},
+    bank=0.28, dice=(15760, 151000, 152000, 15790, 15820),
+    first=(0.95, 1.2), last=(1.1, 1.4), step=(0.36, 0.54), most=2.1, brow_most=2.4,
+    rise=lambda h: (1.1 if h.levels == 2 else 0.55, 1.7),
+    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=120.0, far=100.0, boarded=0.10, washed=True,
+    high={"omb_f0030"},
+    bays={"omb_f0029"},
+    arms={"omb_f0030": (0.0, "bale"), "omb_f0029": (0.25, "basket"), "omb_i0326": (-0.24, "cask")},
+    signs={"omb_f0029": [(-0.3, -1.0, (1, 3))], "omb_f0028": [(0.3, 0.9, (0, 1))]},
+    woven={"omb_f0027": 0.12}, shops={"omb_f0027"},
+    aired={"omb_f0026": (0.36, "shirts"), "omb_f0028": (-0.02, "blanket"), "omb_i0572": (-0.36, "hose")},
+    beside={"omb_i0572": [(0,), (2,)], "omb_f0028": [(1,), (3,)]},
+    # Boxes, a cask and firewood stand there.
+    taken={"omb_i0326": (1.8, 2.8), "omb_i0572": (-2.2, 3.05), "omb_f0026": (1.7, 2.9)},
+    # As the seventh in the row what plaster it had was mostly the dirty foot of it, and had not the colour of the house.
+    # With these dice its storey is of boards.
+    numbers={"omb_i0572": 44},
+)
+
+# The end of the Cut by the Old Sluice, from the square before Maren's Green, where the river trade comes in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
 # mother, and a labourer. Between the first three houses and the others is the Green.
 _SLUICE_EAST = {f"omb_f00{n}": 0 for n in range(49, 57)}
 _SLUICE_WEST = {f"omb_f00{n}": 2 for n in range(20, 26)}
 SLUICE = Street(
     "cut_to_old_sluice", (-213.5, -300.0), _SLUICE_EAST | _SLUICE_WEST,
     bank=0.28, dice=(14760, 141000, 142000, 14790, 14820),
-    first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6,
-    rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.4 if h.id in _SLUICE_WEST else 1.7),
+    first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6, loft=(0.75, 1.05),
+    rise=lambda h: (0.9, 1.05) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.2 if h.id in _SLUICE_WEST else 1.7),
     dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=90.0, far=95.0, boarded=0.14, washed=True,
     high={"omb_f0055"},
     bays={"omb_f0050", "omb_f0054", "omb_f0021"},
     pents={"omb_f0052"},
     arms={
-        "omb_f0049": (0.24, "bale"), "omb_f0052": (0.0, "coils"), "omb_f0055": (0.24, "cask"), "omb_f0056": (-0.25, "basket"),
+        "omb_f0049": (0.24, "basket"), "omb_f0052": (0.0, "coils"), "omb_f0055": (0.24, "cask"), "omb_f0056": (-0.25, "bale"),
         "omb_f0025": (0.0, "cask"), "omb_f0022": (0.0, "cask"),
     },
     signs={
         "omb_f0050": [(-0.28, -1.0, (1, 0))], "omb_f0054": [(0.28, 0.9, (1, 1))], "omb_f0021": [(0.0, -1.1, (1, 0))], "omb_f0056": [(0.3, 0.9, (1, 3))],
     },
-    trades={"omb_f0051": "herbs", "omb_f0053": "fish"},
+    trades={"omb_f0051": "simples", "omb_f0053": "reeds"},
+    # The ends of the two rows, that one sees from the Green.
+    beside={"omb_f0050": [(1,)], "omb_f0021": [(3,)]},
+    # A box and firewood by the door of the labourer, and there and before Sibbe's the city has a block of stone with
+    # a grating (`CUT_FURNITURE` in `src/city/mod.rs`).
+    taken={"omb_f0023": (-2.5, 3.75), "omb_f0053": (-3.2, -1.9)},
 )
 
 # The upper end of Fabric Way, before the cathedral: those who build it live here, and those who light it. The
@@ -516,10 +545,11 @@ YARDS = Street(
 # a porter and one of the ward's two benchers live on the left as one comes in, and an old errand child and her
 # daughter on the right. Nobody lives in the three workshops below them. The master of the masons does right
 # behind, so they have what masons use.
-_WEST = {f"omb_f{n:04}": 2 for n in range(61, 66)}
-_EAST = {f"omb_f{n:04}": 0 for n in range(66, 72)}
+# (Names of their own: what `rise` of the Cut looks up is looked up when it is called.)
+_GATE_WEST = {f"omb_f{n:04}": 2 for n in range(61, 66)}
+_GATE_EAST = {f"omb_f{n:04}": 0 for n in range(66, 72)}
 PORT = Street(
-    "fabric_way", (302.0, 98.4), _WEST | _EAST,
+    "fabric_way", (302.0, 98.4), _GATE_WEST | _GATE_EAST,
     width=10.4, dice=(10760, 101000, 102000, 10790, 10820),
     last=(0.95, 1.2), first=(0.75, 1.0), step=(0.28, 0.45), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
     arm=3.6, rise=lambda h: (1.5, 1.55) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.75, 1.0), board=(0.95, 1.1),
@@ -584,4 +614,4 @@ SHED = Street(
     own={"omb_f0370": "drawn", "omb_f0371": "shed"},
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, WARDEN, SHED, SLUICE)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED)}

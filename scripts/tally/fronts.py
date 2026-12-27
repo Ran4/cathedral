@@ -167,6 +167,8 @@ class Street:
         # Houses finer than the others (`chapter.py`): 1 has the small arches along the first storey, and 2 along
         # them all. Which bays have a spire, where the banners hang and in what colour, and the slates by the doors.
         self.carved, self.spires, self.flags, self.slates = 0, set(), {}, {}
+        # Where along the front a weaver hangs out new cloth, and where there is a pole with what (`chapter.AIRED`).
+        self.woven, self.aired = {}, {}
         # Whether the plaster has the colour that the city gives the house, so that one knows it again.
         self.washed = False
         # Which of the other walls of a house get a few timbers, by their number, and from which height if not from
@@ -348,6 +350,9 @@ def houses(street):
                     if street.lean and gap < 2 * EAVES + (0.25 if street.washed else 0.03):
                         # Too near for the roof of a gable to grow as broad as that of the house.
                         h.gap[end] = min(0.40, h.gap[end])
+        if street.washed and h.levels == 1 and h.under["reach"] > 0.45:
+            # The ground is high here, and the edge of so low a roof must not come down on anybody's head.
+            h.gap = [min(0.22, gap) for gap in h.gap]
     return made
 
 
@@ -1611,6 +1616,10 @@ def build(street):
                 print("no room for a banner at", h.id)
         if h.id in street.slates:
             chapter.slate(k, h, street.slates[h.id])
+        if h.id in street.woven and not chapter.lengths(k, h, street.woven[h.id], r, CLEAR):
+            print("no room for the cloth at", h.id)
+        if h.id in street.aired and not chapter.airing(k, h, *street.aired[h.id], r, CLEAR):
+            print("no room for a pole at", h.id)
         if h.id in street.poled:
             slip.poles(k, h, r)
         old_plaster(k, h, np.random.default_rng(plasters + n))
@@ -1623,7 +1632,8 @@ def build(street):
             k = Kit(street.dice[4] + 900 + n)
             for edge, *foot in street.beside[h.id]:
                 sides.dress(k, h, edge, Framer, city_windows(h.plan, edge), np.random.default_rng(street.dice[4] + 900 + 10 * n + edge), *foot)
-            made.append((h, LEVEL | TERRACES, k, (), (), (), (), STAND, "", None))
+            # They are few, and from far away the bare wall would still show without them.
+            made.append((h, LEVEL | TERRACES, k, (), (), (), (), STAND, "", k if simple else None))
         for city in (LEVEL, TERRACES):
             k = Kit(grounds + n)
             below(k, h, city, np.random.default_rng(walls + n))

@@ -103,7 +103,7 @@ Förut var det en lång låg mur utan något på. **Kranens ögonblick är orör
 |---|---|
 | Trianglar nära | 8 590 i fronterna, 777 på de låga husen |
 | Trianglar på håll, från 90 m | 422 och 10 |
-| Lägst över marken | 2,61 m |
+| Lägst över marken | 2,64 m |
 | Mätt kostnad | inte mätt, gränsen är 0,2 ms |
 
 **Prov:** `nothing_on_the_shed_of_the_warden_is_over_a_window`, och raden i `RULES`. Provet för gårdarna vid Wool Gate gäller nu en gård av två.

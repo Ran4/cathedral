@@ -123,3 +123,53 @@ def slate(k, h, u):
             k.dark.brush = glaziers.colour(vec(0.42, 0.41, 0.38) * r.uniform(0.6, 1.0))
             k.dark.face([f.at(*p, 0.056) for p in ((x, y), (min(x + long, 0.21), y + 0.004), (min(x + long, 0.21), y + 0.022), (x, y + 0.018))], s.out, [(0, 0)] * 4)
             x += long + 0.035
+
+
+def lengths(k, h, u, r, clear):
+    """New cloth of a weaver, in long lengths from a beam under the gable down over the front, to hang out its
+    folds. Gives whether there was room."""
+    s, p = h.side, next((p for p in h.parts if p.a <= u * h.wide <= p.b), h.parts[0])
+    c, half, out = u * h.wide, 1.55, p.top + 0.42
+    high, low = h.eave - 0.02, max(h.under["cloth"], h.street.bank) + clear + 0.35
+    if high - low < 2.2:
+        return False
+    tone = p.oak * 0.95
+    k.beam(s.at(c - half - 0.25, high, out), s.at(c + half + 0.25, high, out), 0.13, 0.13, tone, chip=0.02)
+    for way in (-1, 1):
+        k.beam(s.at(c + way * half, high + 0.02, p.top - 0.15), s.at(c + way * half, high + 0.02, out + 0.10), 0.12, 0.14, tone, chip=0.01)
+        k.beam(s.at(c + way * half, high - 0.52, p.top - 0.02), s.at(c + way * half, high - 0.04, out - 0.04), 0.09, 0.09, tone * 0.9, chip=0, ends=False)
+    for a, wide, share, dye in ((-1.45, 0.92, 1.0, (0.330, 0.290, 0.215)), (-0.42, 0.86, 0.86, (0.165, 0.110, 0.070)), (0.55, 0.90, 0.95, (0.200, 0.190, 0.165))):
+        # Over an awning it ends on that.
+        under = [top + 0.12 for u, half, top, *_ in h.sails if u - half - 0.1 < c + a + wide and c + a < u + half + 0.1]
+        yard.piece(k, lambda t, a=a, wide=wide: s.at(c + a + wide * t, high - 0.07, out), (0.0, 1.0), min((high - low) * share, high - 0.07 - max([low, *under])), np.array(dye), r)
+    return True
+
+
+SHIRT, RUSSET, GREY, BROWN = (0.330, 0.300, 0.235), (0.200, 0.105, 0.070), (0.120, 0.118, 0.112), (0.130, 0.090, 0.060)
+# What hangs on the pole: from and to along it, how far it comes down, its colour, and whether it is a shirt.
+AIRED = dict(
+    # What a seamstress has sewn, and one shirt so small that it is for somebody not yet born.
+    shirts=((0.0, 0.30, 0.86, SHIRT, True), (0.40, 0.68, 0.80, RUSSET, True), (0.82, 0.92, 0.27, SHIRT, True)),
+    # A blanket with two stripes, that has to be dry before the curfew.
+    blanket=tuple((a, b, 1.20, dye, False) for a, b, dye in ((0.05, 0.24, (0.190, 0.165, 0.125)), (0.24, 0.31, RUSSET), (0.31, 0.63, (0.190, 0.165, 0.125)), (0.63, 0.70, RUSSET), (0.70, 0.89, (0.190, 0.165, 0.125)))),
+    # Hose in pairs, by their waists.
+    hose=tuple((a + leg, a + leg + 0.08, deep, dye, False) for a, deep, dye in ((0.02, 0.98, GREY), (0.36, 0.92, BROWN), (0.70, 0.84, GREY)) for leg in (0.0, 0.095)),
+)
+
+
+def airing(k, h, where, what, r, clear):
+    """A pole out of the first storey with what those who live there have washed or sewn. Gives whether there was
+    room."""
+    s, u = h.side, where * h.wide
+    p = next((p for p in h.parts if p.a <= u <= p.b), h.parts[0])
+    first = min(p.feet)
+    y, d, long = p.feet[first] + 1.85, p.outs[first], 1.75
+    room = y - 0.05 - max(h.under["cloth"], h.street.bank) - clear - 0.06
+    if room < 1.2:
+        return False
+    k.pole(s.at(u, y - 0.05, d - 0.1), s.at(u, y + 0.12, d + long + 0.40), 0.024, OLD * 0.55, n=5)
+    line = lambda t: s.at(u, y - 0.03 + 0.12 * t, d + 0.20 + long * t)
+    for a, b, deep, dye, shirt in AIRED[what]:
+        # The sleeves of a shirt come down under its hem.
+        yard.piece(k, lambda t, a=a, b=b: line(a + (b - a) * t), (0.0, 1.0), min(deep, room - (0.32 if shirt else 0.0)), np.array(dye), np.random.default_rng(7), shirt)
+    return True

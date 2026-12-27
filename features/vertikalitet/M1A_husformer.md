@@ -1,4 +1,4 @@
-Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1: rad 1 och 2 är skrivna till bygge 51 men inte byggda, rad 3 är kvar · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
+Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1 är skriven till bygge 51 men inte byggd · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
 
 # M1A · Hus som bildar olika gaturum
 
@@ -16,9 +16,9 @@ Samma verktyg och samma regler som på de andra gatorna, se [M5A](M5A_ostra_husr
 |---|---|---:|---:|---|
 | 1 | `fabric_south_cross`, längs Gradines norra sida | 119 | 16 | husen bredvid torget: finare, med knoppar, spetsiga fönster och fanor |
 | 2 | `fabric_way`, den övre delen vid katedralen | 80 | 11 | stenhuggarna och muraren. De första 55 metrarna från Stone Gate är [M10A](M10A_norra_portstrak.md) |
-| 3 | The Cut, båda ändarna, den södra först | 51 | 21 | |
+| 3 | The Cut, båda ändarna, den vid Chain Bridge först | 51 | 21 | |
 
-**De släta långsidorna** där en front slutar tas med: några bjälkar till, en stötta eller en vedtrave. The Cuts södra ände är först.
+**De släta långsidorna** där en front slutar tas med: några bjälkar till. Först den som syns från Chain Bridge (`T14`).
 
 **Godkännande.** Förhandsbild av den första gatan till orkestratorn före koden. Därefter samma väg som de andra gatorna: räknade
 regler, prov, bygge, bilder ur spelet i båda städerna, och högst 60 000 trianglar och 0,2 ms per gata.
@@ -29,8 +29,8 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 
 | Fil i `assets/places` | Vad | Väggar | Trianglar nära | På håll |
 |---|---|---:|---:|---:|
-| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 44 341 | 2 493 |
-| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 019 | 809 |
+| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 44 341 | 2 959 |
+| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 019 | 927 |
 | `great_stair` | husen vid stora trappan, från Wickmarket upp till krönet | 8 | 20 521 | 1 055 |
 | `fabric_way_upper` | Fabric Way ovanför tanners del | 10 | 26 039 | 1 554 |
 
@@ -62,7 +62,38 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 **Att veta:** `omb_f0059` skymmer kupolen från Wickmarket redan i dag. Fronten gör det omkring en meter bredare åt trappan men inte högre. Om
 användaren väljer att sänka huset till två våningar måste fronten göras om.
 
-**Kvar:** The Cuts södra ände (tabellen `cut_to_old_sluice` i `streets.py` är skriven men marken inte mätt), sedan den norra.
+### Skrivet 2026-12-27: The Cut vid Chain Bridge
+
+Filen `cut_to_chain_bridge`, sju hus: 17 582 trianglar nära och 1 324 på håll. Gren `vertical/t10-51-ihop-2`. **Inte byggt.** Här bor fyra
+som arbetar med tyg, i var sitt hus, och det syns:
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0027` | Osanne Pike, väverska | tre långa stycken nytt tyg från en bom under gaveln |
+| `omb_f0026` | Rohese Brant, sömmerska som väntar barn | två skjortor och en mycket liten på en stång |
+| `omb_f0028` | Havise Vell, sömmerska i lära | en filt som ska torka före aftonringningen, och en sax på skylten |
+| `omb_i0572` | Hamel Quern, 16 år, sömmare | hosor i par |
+| `omb_f0029`, `omb_f0030`, `omb_i0326` | handelshus, magasin och verkstad, ingen bor där | våg på skylten, bal, korg och fat i bommarna |
+
+Den släta långsidan på `omb_f0031` har fått bjälkar.
+
+**Rättat på alla gator:** i den enkla formen på håll var gavlarna nästan svarta, och under branta tak såg man himlen. Båda felen satt i
+`scripts/tally/far.py`.
+
+### Skrivet 2026-12-27: The Cut vid Old Sluice
+
+Filen `cut_to_old_sluice`, fjorton hus från torget vid Maren's Green till slussen: 29 348 trianglar nära och 1 815 på håll. Samma gren. **Inte byggt.**
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0051` | Gude, 66 år, säljer örter | knippen på tork längs fronten |
+| `omb_f0053` | Sibbe Skell, 15 år, i lära hos sin mor Averil i rökeriet | ål uppträdd på kluven vass |
+| `omb_f0023` | Renna Ashe, daglönare | inget yrke syns |
+| `omb_f0021`, `f0050`, `f0054` | krogar, ingen bor där | stop eller fisk på skylten |
+| `omb_f0022` | krog, ingen bor där | fat i bommen |
+| de andra sju | magasin, verkstäder och handelshus | rep, korg, bal och fat i bommarna, en våg på skylten |
+
+Därmed har alla vanliga hus längs The Cut en front. Kvar som de var är bara hus med egna namn, som Alder Moorings.
 
 ## 2 · Taken
 

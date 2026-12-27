@@ -17,7 +17,7 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 # How much of the wall each of them takes.
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
-    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, herbs=1.4, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
+    skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, herbs=1.4, simples=2.8, reeds=1.7, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
     lenses=1.5, packs=1.7, baskets=1.5, fowl=1.7,
 )
 # The least that they need under the joists. What is short needs less.
@@ -25,7 +25,7 @@ LEAST, SHORT = 0.42, 0.36
 SHORTER = {"lenses": 0.30, "baskets": 0.30}
 # From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
 BOARDS = 0.27
-SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "herbs", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
+SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "herbs", "simples", "reeds", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel"}
 # These lie in loops of rope, or have a line of their own.
 NO_POLE = {"irons", "planks", "shield", "oars", "wheel"}
 
@@ -395,6 +395,20 @@ def herbs(k, f, room, r):
         k.lathe(k.dark, g, [(0.0, -long), (0.050, -long * 0.94), (0.082, -long * 0.74), (0.050, -long * 0.58)], n=6)
 
 
+def simples(k, f, room, r):
+    """All that an old seller of herbs has cut on the south wall, in a row as long as her front."""
+    for x in (-0.68, 0.68):
+        herbs(k, f.on(x, 0, 0), room, r)
+
+
+def reeds(k, f, room, r):
+    """Eels threaded on two split reeds, on their way to the smoke-hall."""
+    import slip
+
+    for z, long in ((0.09, 0.54), (-0.09, 0.46)):
+        slip.eels(k, f.at(-0.78, 0.0, z), f.at(0.78, 0.0, z), min(room - 0.04, long), r, f.z, gap=0.15)
+
+
 def badges(k, f, room, r):
     """Badges of tin and lead for the pilgrims, sewn in rows on dark cloth."""
     long = min(room, 0.62)
@@ -624,6 +638,6 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
 
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
-    moulds, chisels, plumbs, cakes, irons, hides, herbs, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
+    moulds, chisels, plumbs, cakes, irons, hides, herbs, simples, reeds, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
     lenses, packs, baskets, bellside.fowl,
 )}

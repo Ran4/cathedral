@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 20] = [
+const RULES: [Rules; 22] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -366,6 +366,38 @@ const RULES: [Rules; 20] = [
         tiles: 1_400,
         least: 17_000,
         most: [30_000, 3_000],
+    },
+    Rules {
+        file: "cut_to_chain_bridge",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [6, 1],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 50,
+        joists: 12,
+        near: 2,
+        tiles: 1_000,
+        least: 14_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "cut_to_old_sluice",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [8, 6],
+        broad: 4,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 70,
+        joists: 16,
+        near: 20,
+        tiles: 2_200,
+        least: 22_000,
+        most: [60_000, 5_000],
     },
     // Houses on hardly more than one side, and two of those are in `YARDS`.
     Rules {
@@ -1456,6 +1488,8 @@ fn a_street_can_be_left_out() {
         "west_approach",
         "fabric_way",
         "bell_approach",
+        "cut_to_chain_bridge",
+        "cut_to_old_sluice",
         "north_cross_2",
     ];
     assert_eq!(names, others);
@@ -1509,6 +1543,9 @@ fn a_low_house_carries_out_its_gable_alone() {
     let names: BTreeSet<_> = low.iter().map(|house| house.id.as_str()).collect();
     let wanted = [
         "omb_f0003",
+        "omb_f0020",
+        "omb_f0023",
+        "omb_f0024",
         "omb_f0033",
         "omb_f0034",
         "omb_f0065",
@@ -1548,7 +1585,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 20);
+    assert_eq!(gables, 25);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -2263,6 +2300,9 @@ fn a_front_has_the_colour_of_its_house() {
         "gradine",
         "great_stair",
         "fabric_way_upper",
+        "cut_to_chain_bridge",
+        "cut_to_old_sluice",
+        "north_cross_2",
     ];
     for file in washed {
         let off = off_colour(&plan, file);
