@@ -245,6 +245,7 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
             Doing::Pinching,
             Doing::Blessing,
             Doing::Holding,
+            Doing::Gripping,
         ] {
             let (at, parts) = inside_out::parts_of(&busy_hand(doing, side));
             // A palm, four fingers and a thumb.

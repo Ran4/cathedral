@@ -3,6 +3,7 @@
 use super::{View, land::NO_COBBLES};
 use crate::city::{self, MeshData};
 use bevy::prelude::*;
+use std::thread;
 
 pub(super) type Point = [f64; 2];
 
@@ -56,9 +57,11 @@ impl View {
         cut: &mut MeshData,
     ) -> MeshData {
         let mut banks = super::land::part_roads(cobbles, cut, city::FLOOR_TEXTURE_SPAN_METERS);
-        self.lay(cobbles, &NO_COBBLES);
-        self.lay(cut, &[]);
-        self.lay(&mut banks, &[]);
+        thread::scope(|scope| {
+            scope.spawn(|| self.lay(cut, &[]));
+            scope.spawn(|| self.lay(&mut banks, &[]));
+            self.lay(cobbles, &NO_COBBLES);
+        });
         banks
     }
 }

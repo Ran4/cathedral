@@ -22,6 +22,7 @@
 //! assembled from one reviewed stroke rather than baked
 //! (`lore/second_sun/design/06` §1) and are never pitch-shifted.
 
+mod anvil;
 mod cockcrow;
 mod fiddler;
 mod home_doors;
@@ -568,6 +569,7 @@ impl Plugin for SoundscapePlugin {
             return;
         }
 
+        anvil::install(app);
         fiddler::install(app);
         home_doors::install(app);
         app.add_systems(Startup, load_soundscape_assets)

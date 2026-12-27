@@ -101,6 +101,12 @@ fn favourites(id: &str, class: OutfitClass, seed: u32) -> [Stance; 2] {
 #[derive(Debug)]
 pub(super) struct Habit {
     pair: [Stance; 2],
+    /// Which of them they have now: their own, or those of whoever waits.
+    stands: [Stance; 2],
+    /// Somebody at their post with nothing to do. The hands lie in one another.
+    pub(super) waits: bool,
+    /// The hands go to their work from where they are, and need not hurry out of the stance.
+    pub(super) to_work: bool,
     build: Build,
     stout: bool,
     period: f32,
@@ -126,6 +132,9 @@ impl Habit {
         };
         Self {
             pair,
+            stands: pair,
+            waits: false,
+            to_work: false,
             build: look.build,
             stout: figures::is_stout(look),
             period: 53.0 + 14.0 * hash01(seed, 41),
@@ -151,7 +160,7 @@ impl Habit {
         let t = cycles.fract() as f32;
         let edge = t.min(1.0 - t) * self.period;
         (
-            self.pair[usize::from(second)],
+            self.stands[usize::from(second)],
             self.left_over ^ second,
             (edge / 1.15).min(1.0),
         )
@@ -191,18 +200,24 @@ impl Habit {
             // Loose hands are halfway to a prayer already. They need not go by way of a stance.
             self.prayer = self.prayer.max(0.5);
         }
+        let loose = !self.active();
+        let step = dt / if self.to_work { 0.45 } else { GESTURE_RAMP_IN_S };
         if rest > 0. && self.hands_free {
             // A scheduled scratch gives the clasp time to unfold first.
             self.blend = (self.blend + dt / 0.95).min(rest);
-        } else if self.blend <= dt / GESTURE_RAMP_IN_S {
+        } else if self.blend <= step {
             self.release(rig, parts);
             return;
         } else {
-            self.blend -= dt / GESTURE_RAMP_IN_S;
+            self.blend -= step;
         }
 
         let toward = if self.praying { 1.0 } else { 0.0 };
         self.prayer = move_toward(self.prayer, toward, dt / FOLD_SECONDS);
+        // From one stance to another by way of loose arms.
+        if loose || self.blend.min(self.sample(now).2) < 0.05 {
+            self.stands = if self.waits { [Belly, Behind] } else { self.pair };
+        }
         let (mut stance, left_over, amount) = self.sample(now);
         let mut reach = self.blend.min(amount).min(1.0 - 2.0 * self.prayer);
         if self.prayer >= 0.5 {

@@ -45,6 +45,7 @@ mod morris;
 mod north_tower;
 mod oven;
 mod pack;
+mod paving;
 pub(crate) mod pillory;
 mod plan;
 mod post_mill;
@@ -97,6 +98,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     f32::consts::{FRAC_1_SQRT_2, PI, SQRT_2},
     ops::Range,
+    thread,
 };
 
 use bevy::{
@@ -115,10 +117,12 @@ use crate::{
         FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
         load_repeating_texture, one_layout,
     },
+    start,
     weather::{WeatherReactiveMaterials, WetResponse},
 };
 
 use monuments::build_approach_monuments;
+use paving::Paving;
 use plan::{Building, CityPlan, Fixture, Road, Site};
 #[cfg(test)]
 use spans::BRIDGE_PIER_DEPTH;
@@ -607,31 +611,35 @@ fn build_city(
         &mut collision_world,
         trial,
     );
-    build_sites_and_roads(
-        &mut commands,
-        &mut meshes,
-        &city_materials,
-        &plan.sites,
-        &plan.roads,
-        trial,
-    );
+    mark_sites_and_roads(&mut commands, &plan.sites, &plan.roads);
     let city_nav = engine.as_ref().and_then(|engine| engine.navigation());
     #[cfg(test)]
     let city_nav = city_nav.or(trial.and_then(|view| view.nav.as_ref()));
-    let (rendered_plan_buildings, mut chimney_anchors, windows) = build_buildings(
-        &mut commands,
-        &mut meshes,
-        &city_materials,
-        &mut materials,
-        &plan,
-        &doors,
-        &mut collision_world,
-        city_nav,
-        &ground,
-        &lift,
-        &landing,
-        trial,
-    );
+    start::done("materials");
+    // Neither needs the other, and each of them takes a while.
+    let (houses, paving) = thread::scope(|scope| {
+        let paving = scope.spawn(|| Paving::of(&plan.sites, &plan.roads, trial));
+        let houses = build_buildings(
+            &mut commands,
+            &mut meshes,
+            &city_materials,
+            &mut materials,
+            &plan,
+            &doors,
+            &mut collision_world,
+            city_nav,
+            &ground,
+            &lift,
+            &landing,
+            trial,
+        );
+        start::done("houses");
+        let paving = paving.join();
+        let paving = paving.unwrap_or_else(|fault| std::panic::resume_unwind(fault));
+        (houses, paving)
+    });
+    let (rendered_plan_buildings, mut chimney_anchors, windows) = houses;
+    paving.lay(&mut commands, &mut meshes, &city_materials);
     // Collision-only tests build the same geometry without a render device.
     if let Some(mut buffers) = batches.p0() {
         windows.bind(
@@ -793,6 +801,7 @@ fn build_city(
         &asset_server,
         &city_materials,
         &bridge,
+        &chandlery,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);
@@ -808,6 +817,7 @@ fn build_city(
         &mut collision_world,
         trial,
     );
+    start::done("places");
     build_named_details(
         &mut commands,
         &city_meshes,
@@ -921,6 +931,7 @@ fn build_city(
         &ground,
         &lift,
     );
+    start::done("passages");
     if let Some(view) = trial {
         wall_ground::stand::build(
             &mut commands,
@@ -1007,6 +1018,7 @@ fn build_city(
         fixtures: plan.fixtures.len(),
         wharf_sheds: 11,
     });
+    start::done("city");
 }
 
 /// The pointed roof that the small towers, the wells and the lanterns share. Its corners stand over
@@ -1362,26 +1374,11 @@ fn build_ground_context(
     collision_world: &mut CollisionWorld,
     trial: Option<&terrain_trial::View>,
 ) {
-    let mut ground = MeshData::default();
-    let sheet = [GROUND_MIN_X, GROUND_MAX_X, GROUND_MIN_Z, GROUND_MAX_Z];
-    for [x0, x1, z0, z1] in maren::round_the_grave(sheet) {
-        add_surface_quad(&mut ground, x0, x1, z0, z1, -0.035, 9.0);
-    }
     let west = GROUND_MIN_X;
-    if let Some(view) = trial {
-        view.trim_soil(&mut ground);
-    }
     // In the whole-town view the land ends at the bank, and the wharf owner's
     // bed, wharves and water take the place of everything beyond it.
     let serle = trial.map(|view| quay_ground::Serle::new(&|at| view.terrain(at)[0]));
     let west = serle.as_ref().map_or(west, |_| terrain_trial::BANK_X);
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.ground,
-        ground,
-        "Ombreval ground",
-    );
     collision_world.add_box(
         Vec3::new(west, -1.2, GROUND_MIN_Z),
         Vec3::new(GROUND_MAX_X, 0.0, GROUND_MAX_Z),
@@ -1453,25 +1450,8 @@ fn build_ground_context(
     }
 }
 
-/// The paving before the west doors, from the Gradine to the doorstep of the church, and
-/// beside that on to the corners of its front: X from and to, then Z.
-const FORECOURT: [[f32; 4]; 3] = [
-    [-50.0, 50.0, 84.4, 105.0],
-    [-50.0, -42.9, 81.0, 84.4],
-    [42.9, 50.0, 81.0, 84.4],
-];
-
-fn build_sites_and_roads(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &CityMaterials,
-    sites: &[Site],
-    roads: &[Road],
-    trial: Option<&terrain_trial::View>,
-) {
-    let mut paved_sites = MeshData::default();
-    let mut yard_sites = MeshData::default();
-
+/// Where the sites and the roads are, by their names. `paving` draws them.
+fn mark_sites_and_roads(commands: &mut Commands, sites: &[Site], roads: &[Road]) {
     for site in sites {
         let center = polygon_center(&site.polygon);
         commands.spawn((
@@ -1479,43 +1459,7 @@ fn build_sites_and_roads(
             Transform::from_xyz(center.x, 0.012, center.y),
             Visibility::default(),
         ));
-        // The cathedral has its own non-overlapping floor and apron meshes.
-        if site.id == "lanthorn_precinct" {
-            continue;
-        }
-        let target = match site.kind.as_str() {
-            "square" | "monument" | "precinct" => &mut paved_sites,
-            _ => &mut yard_sites,
-        };
-        add_polygon_surface(target, &site.polygon, 0.012, FLOOR_TEXTURE_SPAN_METERS);
     }
-    for [x0, x1, z0, z1] in FORECOURT {
-        let ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-        add_polygon_surface(&mut paved_sites, &ring, 0.012, FLOOR_TEXTURE_SPAN_METERS);
-    }
-    match trial {
-        Some(view) => view.lay_sites(&mut paved_sites, &mut yard_sites),
-        None => [&mut paved_sites, &mut yard_sites]
-            .into_iter()
-            .for_each(terrain_trial::hem_level),
-    }
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.paving,
-        paved_sites,
-        "Named paved places",
-    );
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.yard,
-        yard_sites,
-        "Named working grounds",
-    );
-
-    let mut cobbles = MeshData::default();
-    let mut cut = MeshData::default();
     for road in roads {
         let marker = road.points[road.points.len() / 2];
         let prefix = if road.label { "Named route" } else { "Street" };
@@ -1524,35 +1468,7 @@ fn build_sites_and_roads(
             Transform::from_xyz(marker[0], 0.024, marker[1]),
             Visibility::default(),
         ));
-        let target = if road.tier == "cut" {
-            &mut cut
-        } else {
-            &mut cobbles
-        };
-        add_road_ribbon(target, road, 0.024);
     }
-    let banks = match trial {
-        Some(view) => view.trim_roads(&mut cobbles, &mut cut),
-        None => {
-            terrain_trial::level_roads(&mut cobbles, &mut cut);
-            MeshData::default()
-        }
-    };
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cobbles,
-        cobbles,
-        "The forty-eight streets of Ombreval",
-    );
-    spawn_batch(commands, meshes, &materials.dry_cut, cut, "The dry Cut");
-    spawn_batch(
-        commands,
-        meshes,
-        &materials.cut_margin,
-        banks,
-        "The banks of the Cut",
-    );
 }
 
 /// The building → door-edge map baked into `navigation.json`. The renderer draws
@@ -11325,7 +11241,7 @@ mod tests {
     /// below. A wall that ends above the soil has a black line under it.
     #[test]
     fn walls_and_roofs_face_the_day_and_the_walls_meet_the_soil() {
-        // As `build_ground_context` lays it.
+        // As `paving` lays it.
         const SOIL_Y: f32 = -0.035;
         let faces = |mesh: &MeshData| {
             let triangles = mesh.indices.chunks_exact(3);

@@ -24,6 +24,7 @@ use super::{
     smoke, stable_hash,
     tally::Stuff,
     terrain_trial::View,
+    wickmarket,
 };
 use crate::{controller::CollisionWorld, weather::CoverMaterial};
 use bevy::{
@@ -262,6 +263,10 @@ fn left_out() -> bool {
     std::env::var_os(LEVER).is_some()
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the oak is that of the bridge and the glass that of the Wickmarket"
+)]
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -269,6 +274,7 @@ pub(super) fn spawn(
     assets: &AssetServer,
     city: &CityMaterials,
     stuff: &Stuff,
+    chandlery: &wickmarket::Stuff,
     trial: Option<&View>,
 ) {
     if left_out() {
@@ -289,6 +295,11 @@ pub(super) fn spawn(
         lights.map(|(what, at)| (what, up(&at), at[3])),
         told("fire").map(|at| (up(&at), [at[3], at[4]])),
     );
+    // These are dark by day, unlike the one in the warehouse.
+    for at in told("evening") {
+        let mut lantern = commands.spawn(wickmarket::lantern(up(&at), at[3], at[4]));
+        lantern.insert(Name::new("Maren's Green lantern light"));
+    }
     let small = VisibilityRange {
         start_margin: 0.0..0.0,
         end_margin: FAR_M,
@@ -317,6 +328,7 @@ pub(super) fn spawn(
             "iron" => (&city.iron, "ironwork", false),
             "hearth" => (&lit.hearth, "hall", false),
             "glow" => (&lit.glow, "embers", false),
+            "lit" => (&chandlery.lit, "evening lanterns", false),
             "flame" => (&lit.flame, "lantern flames", false),
             other => panic!("no material for {other}"),
         };

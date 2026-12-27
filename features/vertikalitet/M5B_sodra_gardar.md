@@ -57,7 +57,7 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 
 | | Platt | Klättrande | En östergata (46) |
 |---|---|---|---|
-| Trianglar nära | 16 176 | 18 804 | 51 523–59 094 |
+| Trianglar nära | 17 026 | 19 654 | 51 523–59 094 |
 | Trianglar på håll, från 90 m | 654 | 1 100 | 3 479–4 165 |
 | Mätt kostnad | inte mätt | inte mätt | 0,16–0,19 ms |
 
@@ -99,7 +99,7 @@ hör till muren.
 
 | Hus | Vem | Vad |
 |---|---|---|
-| `omb_f0128`, en våning | Averil Skell, 52, röker ål och lånar ut pengar | **Ett rökloft:** sotiga bräder, en öppen lucka med ålar på stänger och spjälor överst där röken går ut. Tre ställ med ål på väggen |
+| `omb_f0128`, en våning | Averil Skell, 52, röker ål och lånar ut pengar | **Ett rökloft:** sotiga bräder, en öppen lucka med ålar på stänger och spjälor överst där röken går ut. Tre ställ med ål på väggen. De var först för orange och såg ut som morötter; sedan bilds svar (916) är de mörkbruna med blank rygg, och några hänger snett |
 | `omb_f0369`, två våningar | Gile Tarn, 63, garvare med trasig höft | **Ett torkloft:** höga bräder på tappar från stolpe till stolpe, några rader öppna, och hudar på tork bakom. Två hudar är uppspända i ramar på väggen. Nedanför en bänk, där Old Nan sitter med honom på kvällen, och ett barkfat |
 | `omb_f0167`, en våning | Warin Underbridge, 27, kör åt andra och vill ha en egen kärra | **Kärran som inte är färdig:** ett hjul i lyftbommen, ett mot väggen, och flaket på ända bredvid |
 | `omb_f0129`, tre våningar | Ingen. Handel | **Båtsmännens stänger** i repöglor under första våningen, med järn på fötterna, en bod och rep i bommen |
@@ -114,7 +114,7 @@ hör till muren.
 
 | | Platt | Klättrande |
 |---|---|---|
-| Trianglar nära | 13 944 | 13 944 |
+| Trianglar nära | 15 046 | 15 046 |
 | Trianglar på håll, från 90 m | 466 | 466 |
 | Mätt kostnad | inte mätt | inte mätt |
 

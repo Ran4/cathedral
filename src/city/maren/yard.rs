@@ -560,7 +560,12 @@ fn headstone(b: &mut Batches, grave: &[f32; 6], ground: &dyn Fn(Vec2) -> f32, se
         up,
         out,
     };
-    let m = &mut b.stone;
+    // One that lies in the grass is drawn with the path, or it is black at night (`LIFTED`).
+    let m = if shape > CROSS {
+        &mut b.path
+    } else {
+        &mut b.stone
+    };
     m.shift = Vec2::ZERO;
     let tone = 0.55 + 0.13 * chance(seed + 4, 1);
     let green = 0.06 * chance(seed + 6, 2);

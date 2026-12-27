@@ -25,6 +25,7 @@ use super::{
     MeshData,
     gator::{Ground, LeftPlain, Walls},
 };
+use crate::start;
 use bevy::{
     camera::{
         primitives::{Aabb, MeshAabb},
@@ -41,7 +42,7 @@ use bevy::{
     tasks::ComputeTaskPool,
 };
 use form::Form;
-use std::sync::OnceLock;
+use std::{cmp::Reverse, sync::OnceLock};
 
 /// Nearer than this every part of a mesh is as it was built.
 const NEAR_M: f32 = 120.0;
@@ -358,7 +359,9 @@ fn stand_in(
         }
     }
     let sources: HashSet<Source> = things.iter().map(|(_, source, ..)| *source).collect();
-    let sources: Vec<Source> = sources.into_iter().collect();
+    let mut sources: Vec<Source> = sources.into_iter().collect();
+    // The longest first, or all would wait for one of them at the end.
+    sources.sort_by_cached_key(|source| Reverse(all.get(source.mesh).map_or(0, triangles)));
     let simple = ComputeTaskPool::get().scope(|scope| {
         for &source in &sources {
             scope.spawn(async move { Afar::of(source, all) });
@@ -418,4 +421,5 @@ fn stand_in(
         "[afar] {things} things have a simple shape from {NEAR_M} m on: {after} triangles in \
          place of {before}. Drawn finely all the way: {fine:?}"
     );
+    start::done("simple shapes");
 }
