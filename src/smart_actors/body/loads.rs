@@ -119,7 +119,19 @@ impl Laid {
     }
 }
 
+/// For measuring: with `CATHEDRAL_NO_LOADS=1` they go to the works with empty hands.
+fn empty_handed() -> bool {
+    let asked = std::env::var_os("CATHEDRAL_NO_LOADS").is_some();
+    if asked {
+        info!("[loads] CATHEDRAL_NO_LOADS: nobody bears anything to the works");
+    }
+    asked
+}
+
 pub(in crate::smart_actors) fn install(app: &mut App) {
+    if empty_handed() {
+        return;
+    }
     app.init_resource::<Bound>()
         .init_resource::<Borne>()
         .add_systems(

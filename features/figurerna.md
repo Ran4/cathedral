@@ -139,6 +139,7 @@ bär vad (`Round::loads`). Koden är `body/loads.rs` och modellerna `hands/model
   någon annan står. Okets hinkar går först och stången sist, var för sig.
 - **Den ligger kvar** tills spelaren är 150 m bort. Nästa planka läggs på den förra och nästa säck bredvid, upp till tre.
 - **Säcken, hinkarna och stången har egna modeller för marken.** Plankorna är desamma.
+- Spak: `CATHEDRAL_NO_LOADS=1`.
 
 Förhandsbilder, också av hur bördorna tas upp och ställs ned, ritas ur Rust-källan med
 `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/barare2.py`.
