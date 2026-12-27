@@ -455,7 +455,7 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
     p = max(h.parts, key=lambda p: p.wide)
     storey = max(p.outs)
     y, d = p.feet[storey] + 0.30, p.outs[storey] + 0.16
-    middle = next((u for u in sorted(np.linspace(p.a + 0.7, p.b - 0.7, 60), key=lambda u: abs(u - p.mid)) if all(abs(u - v) > w / 2 + 0.52 or f > y + 0.05 for v, f, w, *_ in h.panes) and all(abs(u - v) > 0.55 for _, v, *_ in h.hooks) and all(abs(u - v) > 0.55 for v, *_ in h.long)), None)
+    middle = next((u for u in sorted(np.linspace(p.a + 0.7, p.b - 0.7, 60), key=lambda u: abs(u - p.mid)) if all(abs(u - v) > w / 2 + 0.52 or f > y + 0.05 for v, f, w, *_ in h.panes) and all(abs(u - v) > 0.55 for _, v, *_ in h.hooks) and all(abs(u - v) > 0.55 for v, *_ in h.long) and h.free((u - half, u + half), (clear, y))), None)
     if middle is None:
         return False
     s, long = h.side, min(long, y - clear - 0.05)

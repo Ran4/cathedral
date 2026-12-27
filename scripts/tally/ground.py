@@ -55,7 +55,7 @@ def main(name):
 
         u = np.linspace(-h.wide / 2 + 0.1, h.wide / 2 - 0.1, 9)
         out[h.id] = dict(
-            lift=lift, reach=top(min(2.9, width / 2)), cloth=top(min(3.9, width / 2)), street=top(min(8.0, width - 0.3)),
+            lift=lift, reach=top(min(2.9, width / 2, street.close.get(h.id, 9.0))), cloth=top(min(3.9, width / 2, street.close.get(h.id, 9.0))), street=top(min(8.0, width - 0.3)),
             door=(h.id, h.edge) in doors, foot=[round(float(y), 2) for y in high(u, [0.45] * 9)], over=[],
         )
         if h.id in street.own:

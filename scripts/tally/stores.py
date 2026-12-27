@@ -1,0 +1,288 @@
+"""Across from the smokehouses of Maren's Green: the store that they have by the Cut, and the house of the bencher who
+keeps the books of a cooperage.
+
+As in `approach.py`, each piece is made once for the house and once for the ground of each city, and then the same for
+one who sees it from far away. The city builds the houses as ever.
+"""
+import sys
+from math import cos, pi, sin
+from pathlib import Path
+
+import numpy as np
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "green"))
+
+import far  # noqa: E402
+import wares  # noqa: E402
+from approach import HEMP, hook, stops  # noqa: E402
+from frame import OLD  # noqa: E402
+from kit import UP, Mason, Side, unit, vec  # noqa: E402
+
+# Alder is orange where it is cut, and turns grey.
+ALDER, BARK = vec(1.05, 0.72, 0.46), vec(0.30, 0.27, 0.23)
+WITHY = vec(0.62, 0.48, 0.31)
+# The lofts on the long roof of the store: the middle, half the breadth, how far out they stand, their foot, the top of
+# their wall, and that of their gable.
+LOFTS = (-4.15, 3.55)
+HALF, OUT, FOOT, TOP, PEAK = 1.22, 0.60, 3.16, 5.40, 6.55
+HATCH = (0.66, 3.74, 5.16)
+# The stacks: from where to where along the wall, and how high. They end below the sills of the windows.
+STACKS = ((-7.15, -5.55, 1.75), (-5.48, -1.5, 1.38), (2.45, 4.0, 1.30))
+DEEP = 0.46
+
+
+def roof_of(h):
+    """Where the lofts meet the old roof: how steep it is, and how far back their eaves and their ridge go."""
+    slope = h.rise / (h.deep / 2)
+    low = TOP - 0.24 * (PEAK - TOP) / HALF
+    return slope, low, (low - h.eave) / slope + 0.12, (PEAK - h.eave) / slope + 0.12
+
+
+def loft(k, wood, h, c, lading, r):
+    """A loft that stands out from the roof over the wall, of grey boards, with an open hatch."""
+    from fronts import BEHIND
+
+    s, oak = h.side, OLD * 0.50
+    face = Side(s.at(c, 0, OUT), s.along, s.out)
+    slope, low, eaves, back = roof_of(h)
+    rise = PEAK - TOP
+    a, foot, head = HATCH
+    # Its floor on knees, and the boards.
+    wood.jetty(s, (c - HALF, c + HALF), FOOT - 0.16, OUT, 0.8, base=oak * 0.9, high=0.16, drop=0.24, every=1)
+    wood.boards(face, (-HALF, HALF), (FOOT, TOP), [(-a, a, foot, head)], oak)
+    n = 8
+    for i in range(n):
+        x, to = (-HALF + 2 * HALF * e / n for e in (i, i + 1))
+        k.tint(k.oak, oak, 0.22)
+        up = lambda u: TOP + rise * (1 - abs(u) / HALF)
+        q = [(x + 0.005, TOP), (to - 0.005, TOP), (to - 0.005, up(to)), (x + 0.005, up(x))]
+        k.oak.face([face.at(u, y, r.uniform(-0.02, 0.0)) for u, y in q], s.out, [(u, -y) for u, y in q])
+    wood.rail(face, (-HALF, HALF), TOP, 0.17, 0.12, oak * 1.15, 0.02)
+    for u in (-HALF + 0.07, HALF - 0.07, -a - 0.07, a + 0.07):
+        wood.stud(face, u, (FOOT if abs(u) > a + 0.1 else foot - 0.1, TOP if abs(u) > a + 0.1 else head + 0.1), 0.14, 0.12, oak * 1.15, 0.02)
+    wood.rail(face, (-a - 0.16, a + 0.16), foot - 0.06, 0.13, 0.18, oak * 1.3, 0.03)
+    wood.rail(face, (-a - 0.16, a + 0.16), head + 0.06, 0.13, 0.12, oak * 1.3, 0.02)
+    # Within it is dark, but not so dark that one does not see the floor.
+    k.dark.brush = vec(0.20, 0.17, 0.14)
+    k.dark.quad(face.at(-a, foot, -0.52), face.at(a, foot, -0.52), face.at(a, head, -0.52), face.at(-a, head, -0.52), normal=s.out)
+    for way in (-1, 1):
+        k.tint(k.oak, oak * 0.35, 0.05)
+        k.oak.quad(face.at(way * a, foot, -0.52), face.at(way * a, foot, 0.0), face.at(way * a, head, 0.0), face.at(way * a, head, -0.52), normal=-s.along * way)
+    for y, way, shade in ((foot, UP, 0.62), (head, -UP, 0.3)):
+        k.tint(k.oak, oak * shade, 0.05)
+        k.oak.quad(face.at(-a, y, -0.52), face.at(a, y, -0.52), face.at(a, y, 0.0), face.at(-a, y, 0.0), normal=way)
+    # The leaves of the hatch stand open against the boards.
+    for way in (-1, 1):
+        u = sorted((way * (a + 0.03), way * (a + 0.50)))
+        k.plain(k.oak, face.frame(0, foot, 0.06), u, (0.03, head - foot - 0.05), (0.0, 0.035), oak * 0.72, skip="b", spread=0.2)
+        for t in (0.18, 0.80):
+            k.plain(k.oak, face.frame(0, foot + (head - foot) * t, 0.095), u, (-0.05, 0.05), (0.0, 0.025), oak, skip="b", grain=0)
+    # The sides go back until the old roof meets them.
+    for way in (-1, 1):
+        end = Side(s.at(c + way * HALF, 0, 0), s.out, s.along * way)
+        cuts = np.linspace(-(TOP - h.eave) / slope - 0.05, OUT, 11)
+        for x, to in zip(cuts, cuts[1:]):
+            floor = lambda d: max(FOOT, h.eave - d * slope - 0.10)
+            k.tint(k.oak, oak * 0.92, 0.22)
+            q = [(x + 0.004, floor(x)), (to - 0.004, floor(to)), (to - 0.004, TOP + 0.02), (x + 0.004, TOP + 0.02)]
+            k.oak.face([end.at(d, y, 0) for d, y in q], end.out, [(d, -y) for d, y in q])
+    near, e = OUT + 0.36, HALF + 0.24
+    tiles = vec(0.93, 0.92, 0.91)
+    for way in (-1, 1):
+        wood.slope(s.at(c + way * e, low, near), s.at(c + way * e, low, -eaves), s.at(c, PEAK + 0.05, -back), s.at(c, PEAK + 0.05, near), sag=0.02, step=1.6, rolls=0.6, base=tiles, seed=int(r.integers(90)), verge="l")
+        wood.brace(face.moved(0.28), (way * e, low - 0.06), (0, PEAK - 0.05), 0.20, 0.06, oak * 0.9)
+    wood.ridge(s.at(c, PEAK + 0.07, near), s.at(c, PEAK + 0.07, -back), sag=0.01, base=tiles, piece=(0.8, 0.95), sides=3)
+    h.tents.append((c - e, c + e, c, BEHIND, near, PEAK + 0.10, rise / HALF))
+    if not lading:
+        # Nets that dry, and a basket on the floor.
+        wares.net(k, face.at(-a + 0.04, head - 0.06, -0.14), face.at(a - 0.04, head - 0.04, -0.10), r, 1.0, 8, 4)
+        wares.basket(k, face.frame(0.22, foot, -0.27), r, 0.25, 0.30, "net")
+        return
+    # Baskets for the eels, and the beam that they come up by.
+    for u, d, wide in ((-0.34, -0.26, 0.27), (0.30, -0.30, 0.25)):
+        wares.basket(k, face.frame(u, foot, d), r, wide, 0.32, "net")
+    k.beam(face.at(0, TOP + 0.16, -0.4), face.at(0, TOP + 0.30, 1.35), 0.15, 0.17, oak * 1.1, chip=0.012)
+    tip = face.at(0, TOP + 0.20, 1.18)
+    k.pulley(face.frame(0, 0, 0).on(0, TOP + 0.16, 1.18, turn=90), 0.10, oak)
+    at = face.frame(0, 3.62, 1.18)
+    wares.basket(k, at, r, 0.33, 0.40, "fish")
+    k.rope([tip - UP * 0.24, at.at(0, 0.95, 0)], 0.017, base=HEMP, n=4)
+    for t in (0.5, 0.5 + 2 * pi / 3, 0.5 + 4 * pi / 3):
+        k.rope([at.at(0, 0.95, 0), at.at(0.33 * cos(t), 0.40, 0.33 * sin(t))], 0.012, base=HEMP, n=3)
+
+
+def trap(k, s, u, y, d, r):
+    """A trap for eels, of withies: long and round, with a wide mouth and a narrow end. It hangs under the eaves."""
+    way = 1 if r.random() < 0.5 else -1
+    f = s.frame(u - way * 0.62, y, d).on(roll=-90 * way)
+    rings = [(0.155, 0.0), (0.130, 0.06), (0.135, 0.30), (0.120, 0.62), (0.075, 1.0), (0.040, 1.20)]
+    for i, (p, q) in enumerate(zip(rings, rings[1:])):
+        k.tint(k.oak, WITHY * r.uniform(0.75, 1.0) * (1.1 if i % 2 else 0.85), 0.1)
+        k.lathe(k.oak, f, [p, q], 9)
+    # Its mouth goes in like a funnel.
+    k.dark.brush = vec(0.14, 0.11, 0.09)
+    k.lathe(k.dark, f, [(0.0, 0.16), (0.150, 0.004)], 9)
+    for t in (0.22, 0.90):
+        k.lashing(f.at(0, t, 0), f.y, 0.135 if t < 0.5 else 0.10, 0.04, HEMP)
+        k.rope([f.at(0, t, 0) + UP * 0.10, f.at(0, t, 0) + UP * 0.42], 0.011, base=HEMP, n=3)
+
+
+def stack(k, h, city, u, v, high, r):
+    """Alder for the smoke, split and stacked against the wall, with its ends to the lane."""
+    s = h.side
+    g = min(h.land(u, 0.3, city), h.land(v, 0.3, city)) - 0.03
+    rise = lambda x: h.land(x, 0.3, city) - 0.02
+    k.dark.brush = vec(0.13, 0.10, 0.08)
+    k.dark.quad(s.at(u, g, DEEP - 0.07), s.at(v, g, DEEP - 0.07), s.at(v, rise(v) + high - 0.06, DEEP - 0.07), s.at(u, rise(u) + high - 0.06, DEEP - 0.07), normal=s.out)
+    y, row = 0.07, 0
+    while y < high:
+        x = u + 0.07 + 0.07 * (row % 2)
+        while x < v - 0.05:
+            size, d = r.uniform(0.066, 0.086), DEEP + r.uniform(-0.05, 0.02)
+            here, turn, sides = s.at(x, rise(x) + y + r.uniform(-0.012, 0.012), d), r.uniform(0, 6), 4 + int(r.integers(3))
+            at = [here + (s.along * cos(turn + 2 * pi * j / sides) + UP * sin(turn + 2 * pi * j / sides)) * size * r.uniform(0.88, 1.08) for j in range(sides)]
+            k.tint(k.oak, ALDER * r.uniform(0.55, 0.92), 0.08)
+            k.oak.face(at, s.out, [((p - here) @ s.along, (p - here)[1]) for p in at])
+            if y + 0.14 >= high:
+                # Those on top are seen from above as well.
+                k.tint(k.oak, BARK * r.uniform(0.7, 1.2), 0.1)
+                for a, b, up in ((-size, 0.0, 0.0), (0.0, size, 0.0)):
+                    k.oak.quad(*(here + s.along * e + UP * (size * 0.9 if e == 0 else up) - s.out * t for e, t in ((a, 0), (b, 0), (b, DEEP - 0.02), (a, DEEP - 0.02))), normal=UP + s.along * (a + b) / size)
+            x += 0.150
+        y += 0.128
+        row += 1
+    for x in (u - 0.02, v + 0.02):
+        for d in (0.10, DEEP - 0.06):
+            k.beam(s.at(x, rise(x) - 0.05, d), s.at(x, rise(x) + high + 0.16, d), 0.07, 0.07, OLD * r.uniform(0.40, 0.55), up=s.out, chip=0)
+        way = -1 if x < u else 1
+        for i in range(int(high / 0.128)):
+            # The outermost logs from their side.
+            k.tint(k.oak, BARK * r.uniform(0.7, 1.2), 0.1)
+            y = rise(x) + 0.01 + 0.128 * i
+            k.oak.quad(s.at(x - way * 0.03, y, 0.0), s.at(x - way * 0.03, y, DEEP), s.at(x - way * 0.03, y + 0.12, DEEP), s.at(x - way * 0.03, y + 0.12, 0.0), normal=s.along * way)
+    stops(k, s, (u - 0.07, v + 0.07), (0.01, DEEP + 0.06), g - 0.3, max(rise(u), rise(v)) + high + 0.18)
+
+
+def store(k, h, city, r):
+    """The store of the smokehouses. Two lofts look out from its long roof, with the baskets and the nets, traps for eels
+    hang under the eaves, and along the wall is the wood that the smoke is made of."""
+    from fronts import Framer
+
+    s, wood = h.side, Framer(k, Mason(k), True)
+    if city:
+        for u, v, high in STACKS:
+            stack(k, h, city, u, v, high, r)
+        # Where it is split.
+        u, d = -0.55, 0.42
+        f = s.frame(u, h.land(u, d, city) - 0.02, d)
+        k.tint(k.oak, BARK, 0.1)
+        k.lathe(k.oak, f, [(0.25, 0.0), (0.235, 0.46)], 10)
+        k.tint(k.oak, ALDER * 0.75, 0.05)
+        k.lathe(k.oak, f, [(0.235, 0.46), (0.0, 0.46)], 10)
+        k.pole(f.at(0.03, 0.47, 0.02), f.at(-0.34, 0.98, 0.10), 0.018, OLD * 0.8, n=5)
+        k.plain(k.dark, f.on(0.03, 0.45, 0.02, turn=20), (-0.03, 0.03), (0.0, 0.11), (-0.09, 0.10), far.plain("iron", vec(1.6, 1.5, 1.4)), skip="d")
+        stops(k, s, (u - 0.36, u + 0.26), (d - 0.26, d + 0.26), f.o[1] - 0.3, f.o[1] + 1.0)
+        return
+    for c, lading in zip(LOFTS, (False, True)):
+        loft(k, wood, h, c, lading, r)
+    for u in (-6.75, -1.55, 0.10, 6.10):
+        trap(k, s, u, 3.03, 0.24, r)
+    # A lantern under the brow of the loft that has the beam.
+    c = LOFTS[1]
+    k.pole(s.at(c - 0.75, PEAK - 0.80, OUT), s.at(c - 0.75, PEAK - 0.78, OUT + 0.62), 0.03, OLD * 0.5, n=5)
+    hook(k, s.at(c - 0.75, PEAK - 0.81, OUT + 0.56), s.out)
+
+
+# The hoops: where along the wall, and how large.
+HOOPS = ((-2.95, 0.46), (-2.02, 0.39), (-1.24, 0.32), (1.18, 0.26), (1.75, 0.21))
+
+
+def ledgers(k, h, city, r):
+    """The wall of the bencher's house towards the bridge: hoops of every size that a cask can have, for whoever asks what
+    is owed, the board that it is counted on, and two casks that nobody has paid for yet."""
+    s, oak = h.side, OLD * 0.52
+    if city:
+        for u, d, wide, high in ((-3.05, 0.36, 0.30, 0.82), (-2.36, 0.33, 0.26, 0.68)):
+            f = s.frame(u, h.land(u, d, city) - 0.03, d)
+            k.barrel(f, wide, high, OLD * r.uniform(0.44, 0.56), n=12, solid=False)
+            stops(k, s, (u - wide - 0.02, u + wide + 0.02), (d - wide - 0.02, d + wide + 0.02), f.o[1] - 0.3, f.o[1] + high + 0.03)
+        return
+    y = 2.62
+    k.beam(s.at(-3.3, y, 0.04), s.at(-0.85, y, 0.04), 0.07, 0.10, oak * 0.9, chip=0)
+    k.beam(s.at(0.90, y, 0.04), s.at(2.05, y, 0.04), 0.07, 0.10, oak * 0.9, chip=0)
+    for u, wide in HOOPS:
+        middle, n = s.at(u, y + 0.02 - wide, 0.10), 16
+        for turn in range(2 if wide > 0.3 else 1):
+            tone = WITHY * r.uniform(0.75, 1.05)
+            at = [middle + (s.along * cos(t) + UP * sin(t)) * (wide - 0.018 * turn) + s.out * 0.022 * turn for t in np.linspace(0, 2 * pi, n + 1)]
+            for a, b in zip(at, at[1:]):
+                k.pole(a, b, 0.015, tone, k.oak, 4, 1.0, ends=False, spread=0.05)
+        k.pole(s.at(u, y + 0.01, 0.05), s.at(u, y + 0.03, 0.15), 0.013, oak, n=4)
+    # The board, black, with what she has counted in fives.
+    f = s.frame(2.72, 1.42, 0.03)
+    k.plain(k.oak, f, (-0.47, 0.47), (-0.05, 0.75), (0.0, 0.035), oak * 1.1, skip="b")
+    k.dark.brush = vec(0.30, 0.29, 0.28)
+    k.dark.quad(f.at(-0.42, 0.0, 0.037), f.at(0.42, 0.0, 0.037), f.at(0.42, 0.70, 0.037), f.at(-0.42, 0.70, 0.037), normal=s.out)
+    k.dark.brush = np.minimum(vec(0.42, 0.41, 0.38) / far.DARK, far.BRIGHT)
+    for row in range(4):
+        v, x = 0.56 - 0.155 * row, -0.36
+        for group in range(int(r.integers(2, 4))):
+            n = 5 if group == 0 or r.random() < 0.6 else int(r.integers(1, 5))
+            for i in range(min(n, 4)):
+                a, b = x + 0.035 * i, 0.007
+                k.dark.quad(f.at(a - b, v, 0.039), f.at(a + b, v, 0.039), f.at(a + b + 0.006, v + 0.105, 0.039), f.at(a - b + 0.006, v + 0.105, 0.039), normal=s.out)
+            if n == 5:
+                k.dark.quad(f.at(x - 0.025, v + 0.018, 0.040), f.at(x - 0.02, v + 0.004, 0.040), f.at(x + 0.135, v + 0.085, 0.040), f.at(x + 0.13, v + 0.10, 0.040), normal=s.out)
+            x += 0.215
+    # And a light over it, for the reckoning is done in the evening.
+    k.beam(s.at(2.72, 3.36, 0.0), s.at(2.72, 3.36, 0.98), 0.09, 0.11, oak, chip=0.01)
+    k.beam(s.at(2.72, 2.88, 0.02), s.at(2.72, 3.32, 0.52), 0.07, 0.09, oak, up=s.along, chip=0, ends=False)
+    hook(k, s.at(2.72, 3.30, 0.90), s.out)
+
+
+def store_afar(k, h, city):
+    """The lofts with their roofs, and the wood as a pale strip."""
+    s, oak = h.side, OLD * 0.42
+    if city:
+        for u, v, high in STACKS:
+            g = [h.land(e, 0.3, city) - 0.05 for e in (u, v)]
+            k.oak.brush, k.oak.shift = ALDER * 0.62, np.zeros(2)
+            k.oak.quad(s.at(u, g[0], DEEP), s.at(v, g[1], DEEP), s.at(v, g[1] + high, DEEP), s.at(u, g[0] + high, DEEP), normal=s.out)
+            k.oak.brush = BARK
+            k.oak.quad(s.at(u, g[0] + high, DEEP), s.at(v, g[1] + high, DEEP), s.at(v, g[1] + high, 0.0), s.at(u, g[0] + high, 0.0), normal=UP)
+        return
+    slope, low, eaves, back = roof_of(h)
+    a, foot, head = HATCH
+    near, e = OUT + 0.36, HALF + 0.24
+    for c in LOFTS:
+        far.flat(k.oak, s, (c - HALF, c + HALF), (FOOT - 0.1, TOP), OUT, oak)
+        k.oak.brush, k.oak.shift = oak, np.zeros(2)
+        k.oak.face([s.at(c - HALF, TOP, OUT), s.at(c + HALF, TOP, OUT), s.at(c, PEAK, OUT)], s.out, [(0, 0), (1, 0), (0.5, -1)])
+        far.under(k.oak, s, (c - HALF, c + HALF), FOOT - 0.1, (0.0, OUT), oak * 0.5)
+        k.dark.brush, k.dark.shift = vec(0.20, 0.17, 0.14), np.zeros(2)
+        k.dark.quad(s.at(c - a, foot, OUT + 0.02), s.at(c + a, foot, OUT + 0.02), s.at(c + a, head, OUT + 0.02), s.at(c - a, head, OUT + 0.02), normal=s.out)
+        for way in (-1, 1):
+            k.oak.brush = oak * 0.9
+            q = [(OUT, FOOT - 0.1), (OUT, TOP), (-(TOP - h.eave) / slope, TOP)]
+            k.oak.face([s.at(c + way * HALF, y, d) for d, y in q], s.along * way, [(d, -y) for d, y in q])
+            far.tiles(k.tile, s.at(c + way * e, low, near), s.at(c + way * e, low, -eaves), s.at(c, PEAK + 0.05, -back), s.at(c, PEAK + 0.05, near), vec(0.86, 0.85, 0.84))
+    c = LOFTS[1]
+    k.beam(s.at(c, TOP + 0.2, OUT), s.at(c, TOP + 0.3, OUT + 1.35), 0.16, 0.17, oak, chip=0, ends=False)
+    k.plain(k.oak, s.frame(c, 3.62, OUT + 1.18), (-0.27, 0.27), (0.0, 0.42), (-0.27, 0.27), oak * 1.2, spread=0)
+
+
+def ledgers_afar(k, h, city):
+    """The casks, the rail with the hoops and the arm with the lantern."""
+    s, oak = h.side, OLD * 0.45
+    if city:
+        for u, d, wide, high in ((-3.05, 0.36, 0.30, 0.82), (-2.36, 0.33, 0.26, 0.68)):
+            k.plain(k.oak, s.frame(u, h.land(u, d, city) - 0.03, d), (-wide * 0.9, wide * 0.9), (0.0, high), (-wide * 0.9, wide * 0.9), oak, skip="db", spread=0)
+        return
+    for a, b in ((-3.3, -0.85), (0.90, 2.05)):
+        far.flat(k.oak, s, (a, b), (2.57, 2.67), 0.09, oak, 0)
+    far.flat(k.dark, s, (2.25, 3.19), (1.37, 2.17), 0.07, vec(0.36, 0.33, 0.30))
+    k.beam(s.at(2.72, 3.36, 0.0), s.at(2.72, 3.36, 0.98), 0.10, 0.12, oak, chip=0, ends=False)
+
+
+PIECES = dict(store=store, ledgers=ledgers)
+AFAR = dict(store=store_afar, ledgers=ledgers_afar)

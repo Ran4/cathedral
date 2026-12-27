@@ -394,4 +394,30 @@ YARDS = Street(
     baked=False,
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, WOOL, YARDS)}
+# Where the Cut comes to Maren's Green, across from the smokehouses: the store that they have there, two houses with
+# their backs to Tanners' Slip, and the home of a bencher of the Reed Ward, behind them. They stand at an angle to
+# one another, as within the Wool Gate.
+REEDS = Street(
+    "cut_by_the_green", (-240.0, -212.0), {"omb_f0020": 2, "omb_f0165": 2, "omb_f0166": 2, "omb_i0389": 3},
+    width=20.0, dice=(11760, 111000, 112000, 11790, 11820),
+    last=(1.0, 1.25), first=(0.8, 1.05), step=(0.32, 0.48), most=1.75, brow=(0.22, 0.34), brow_most=2.0, halves=(0.3, 0.45),
+    arm=4.0, rise=lambda h: (2.0, 1.75) if h.levels == 1 else (0.5, 1.4), sail=(0.95, 1.25), board=(0.95, 1.1),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=95.0, boarded=0.2, limes=(0.34, 0.30, 0.08, 0.24, 0.04), homes=0.0,
+    # Hides dry over the yards of the tanners, and what they live by is behind this house. In the store hang the
+    # baskets for the eels.
+    tanned={"omb_f0165": 0}, arms={"omb_f0020": (0.0, "basket"), "omb_f0166": (0.0, "bale")},
+    bays={"omb_i0389"}, trades={"omb_i0389": "bench"},
+    # Three poles of the dead of her family hang over her door (`src/city/reed_poles.rs`).
+    kept={"omb_i0389": [(-2.75, 2.75, 2.6, 3.10)]},
+    taken={"omb_f0020": (-5.3, 5.3)}, close={"omb_i0389": 2.6},
+)
+
+# And what stands and hangs there that is no front: the firewood for the smoke, along the store, with its lofts and
+# the traps for the eels, and the hoops of the cooperage whose books the bencher keeps.
+STORES = Street(
+    "green_stores", (-240.0, -212.0), {"omb_f0020": 1, "omb_i0389": 2},
+    width=20.0, dice=(11760, 111000, 112000, 11790, 11820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+    own={"omb_f0020": "store", "omb_i0389": "ledgers"}, baked=False,
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, WOOL, YARDS, REEDS, STORES)}
