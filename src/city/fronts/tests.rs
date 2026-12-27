@@ -2237,7 +2237,7 @@ fn a_front_has_the_colour_of_its_house() {
     for file in washed {
         let off = off_colour(&plan, file);
         println!("FRONTS {file} colour off={off}");
-        assert!(off < 0.1, "{file}: {off}");
+        assert!(off < 0.08, "{file}: {off}");
     }
     // Control: the older streets have plaster of their own.
     let off = off_colour(&plan, "harne_road");

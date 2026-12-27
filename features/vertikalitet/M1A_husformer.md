@@ -64,7 +64,7 @@ användaren väljer att sänka huset till två våningar måste fronten göras o
 
 ### Skrivet 2026-12-27: The Cut vid Chain Bridge
 
-Filen `cut_to_chain_bridge`, sju hus: 17 664 trianglar nära och 1 330 på håll. Gren `vertical/t10-51-ihop-2`. **Inte byggt.** Här bor fyra
+Filen `cut_to_chain_bridge`, sju hus: 17 582 trianglar nära och 1 324 på håll. Gren `vertical/t10-51-ihop-2`. **Inte byggt.** Här bor fyra
 som arbetar med tyg, i var sitt hus, och det syns:
 
 | Hus | Vem | Vad |

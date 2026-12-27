@@ -566,7 +566,7 @@ mod tests {
                 );
                 stalls += 1;
             }
-            assert!((20..=80).contains(&stalls), "{stalls}");
+            assert!((20..=60).contains(&stalls), "{stalls}");
         }
     }
 

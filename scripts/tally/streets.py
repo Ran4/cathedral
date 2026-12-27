@@ -462,6 +462,9 @@ CHAIN = Street(
     beside={"omb_i0572": [(0,), (2,)], "omb_f0028": [(1,), (3,)]},
     # Boxes, a cask and firewood stand there.
     taken={"omb_i0326": (1.8, 2.8), "omb_i0572": (-2.2, 3.05), "omb_f0026": (1.7, 2.9)},
+    # As the seventh in the row what plaster it had was mostly the dirty foot of it, and had not the colour of the house.
+    # With these dice its storey is of boards.
+    numbers={"omb_i0572": 44},
 )
 
 # The end of the Cut by the Old Sluice, from the square before Maren's Green, where the river trade comes in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
