@@ -561,4 +561,27 @@ TURN = Street(
     taken={"omb_i0350": (-9.0, 9.0), "omb_i0186": (-9.0, 9.0), "omb_i0321": (-9.0, 9.0)},
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, SLUICE)}
+# Behind the three workshops within the Stone Gate, with houses on hardly more than one side: the backs of the workshops are
+# on the other, and past them one sees the crane of Coswald's Yard. Hamel Stott, warden of the masons, lives in `omb_f0372`,
+# and the long low house before it is his shed for lime, where his daughter keeps the tallies. Segwin Thorn, nine years old,
+# lives in `omb_f0370`. Both have their eaves so low over the street that no front has room there: they are in `SHED`, and the
+# city builds them as ever. Nobody lives in the others. `omb_f0375` and `omb_f0376` belong to the way to Ilvane.
+WARDEN = Street(
+    "north_cross_2", (279.5, 61.8),
+    {"omb_i0564": 2, "omb_f0372": 0, "omb_f0373": 0, "omb_f0374": 0},
+    width=7.5, dice=(14760, 141000, 142000, 14790, 14820), past=0.30, washed=True,
+    last=(0.80, 1.0), first=(0.65, 0.85), step=(0.26, 0.42), most=1.45, brow=(0.16, 0.28), brow_most=1.6, halves=(0.2, 0.34),
+    arm=3.4, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.7, 0.9), board=(0.85, 1.0),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.30, 0.26, 0.16, 0.24, 0.04), homes=0.4, few=0.6,
+    plumbed={"omb_f0372"}, corbelled={"omb_f0372": (-4.6, -3.0, -1.02, 1.02, 3.0, 4.6)},
+    shops={"omb_f0373"}, arms={"omb_i0564": (0.0, "planks")},
+    trades={"omb_f0373": "chisels", "omb_f0374": "ropes"},
+    taken={"omb_f0372": (-9.0, 9.0), "omb_f0374": (-9.0, 3.7)},
+)
+SHED = Street(
+    "north_cross_yards", (295.0, 58.0), {"omb_f0370": 0, "omb_f0371": 0},
+    width=7.5, dice=(15760, 151000, 152000, 15790, 15820), carts=(1.4, 2.4), lean=True, stretch=60.0, far=90.0,
+    own={"omb_f0370": "drawn", "omb_f0371": "shed"},
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, WARDEN, SHED, SLUICE)}

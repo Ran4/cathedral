@@ -35,6 +35,7 @@ import portway  # noqa: E402
 import sides  # noqa: E402
 import slip  # noqa: E402
 import trades  # noqa: E402
+import warden  # noqa: E402
 import ways  # noqa: E402
 import yard  # noqa: E402
 from bridge import gate  # noqa: E402
@@ -126,6 +127,9 @@ class Street:
         # these are nailed up (where along the wall they had a shop). A line with a basket goes from the first of these houses to the other, and on these
         # walls hang the boards that masons cut stone by: where along them (`portway.py`).
         self.glazed, self.ruined, self.vacant, self.lines, self.moulds = set(), {}, {}, [], {}
+        # A plumb line hangs from the ridge of these, and stones carry the storeys of these: where along the wall
+        # (`warden.py`).
+        self.plumbed, self.corbelled = set(), {}
         # The upper storey of these is an open gallery where washing hangs, and out of these a house for a
         # hoist goes over the street and stands on the wall of the terrace: where along the front.
         self.airy, self.hoists = set(), {}
@@ -593,6 +597,8 @@ def front(k, h, r):
             if out - before > 0.05:
                 long = first == 2 and storey == 2
                 drop = 1.9 if long else 0.55 if storey == first else 0.72
+                if storey == first and h.id in h.street.corbelled:
+                    drop = 0.0
                 gates = [(u - w - (0.55 if long else 0.1), u + w + (0.55 if long else 0.1)) for u, w, *_ in h.openings] if storey == first else []
                 windows = [(a, b) for a, b, lo, hi in below if hi > foot - drop - 0.2]
                 # In the seam between two halves the one that reaches farther out has the knee.
@@ -611,6 +617,8 @@ def front(k, h, r):
                 wood.gloom = h.street.gloom * (1.0 if drop > 0.2 else 0.5)
                 wood.jetty(s.moved(before), (p.a, p.b), foot, out - before, 1.1 if long else (1.35 if storey == first else 1.8) if h.street.lean else 1.05, base=p.oak * 0.9, drop=drop, knees=drop > 0.2, avoid=[*windows, *gates, *shared, *kept], every=3 if h.street.lean else 2)
                 wood.gloom = h.street.gloom
+                if storey == first and h.id in h.street.corbelled:
+                    warden.corbels(k, h, foot, out, np.random.default_rng(47), h.street.corbelled[h.id])
             bay = h.id in h.street.bays and n == bay_on and storey == h.levels - 1 and h.free((p.a, p.b), (foot, head))
             if h.id in h.street.glazed and storey == h.levels - 1:
                 boarded[storey] = p.boarded[storey] = False
@@ -1561,7 +1569,7 @@ def build(street):
         n, r = street.numbers.get(h.id, place), casts[place]
         if h.id in street.own:
             # What its people have before the house and nothing else: the city builds the house as ever.
-            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES, approach.AFAR))
+            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | warden.PIECES, approach.AFAR | warden.AFAR))
             by_id[h.id], h.openings, h.parts, h.sails = h, [], [], []
             for city in (None, LEVEL, TERRACES):
                 k, simple = Kit(fronts + n if city is None else grounds + 300 + n), Kit(1)
@@ -1592,6 +1600,10 @@ def build(street):
             print("no room for a trade at", h.id)
         if h.id in street.glazed:
             portway.burning_glass(k, h, 1)
+        if h.id in street.plumbed:
+            warden.plumb(k, h, r)
+        if h.id in street.corbelled:
+            warden.doorway(k, plain_mason(k), h, r)
         for where, over, picture in street.signs.get(h.id, ()):
             sign(k, h, where, over, picture, r)
         for where, dye in street.flags.get(h.id, ()):
