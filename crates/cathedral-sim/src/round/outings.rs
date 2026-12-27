@@ -326,12 +326,12 @@ impl Way {
     }
 }
 
-/// Whether a walk to `target` is to one of these stops.
-pub(super) fn is_stop(target: Vec3) -> bool {
-    let mut stops = WAYS
-        .iter()
-        .flat_map(|way| way.climbing.iter().chain(way.level));
-    stops.any(|(stop, _)| stop.at == target)
+/// Whether `target` is a stop on the way of `who`. The door of somebody else can lie there.
+pub(super) fn is_stop(who: &ActorId, target: Vec3) -> bool {
+    way_of(who.as_str()).is_some_and(|(_, _, way)| {
+        let mut stops = way.climbing.iter().chain(way.level);
+        stops.any(|(stop, _)| stop.at == target)
+    })
 }
 
 /// Where a walk of `who` that ends at `end` takes them, and what for, if they are out.
@@ -350,12 +350,27 @@ pub(crate) fn bound_for(world: &World, who: &ActorId, end: Vec3) -> Option<Strin
     Some(format!("{}, {why}", stop.name))
 }
 
-/// Whether somebody who is called home at noon has yet to eat there. Whoever is home eats their fill,
-/// and whoever is on the way there or out again turns back only when they are hungry.
-fn wants_dinner(actor: &Character, home: Vec3) -> bool {
+/// Whether somebody is on the way home, or has come there and not left again.
+fn goes_home(person: &Townsperson, home: Vec3) -> bool {
+    person.motion_cause == motion::MotionCause::Domestic
+        && person.travel_target == Some(home)
+        && !person.travel_for_intent
+}
+
+/// Whether somebody who is called home at noon has yet to go out again. They eat their fill first,
+/// and do not leave a dry house for the rain. Once they are out they turn back only when they are
+/// hungry.
+fn stays_home(
+    person: &Townsperson,
+    actor: &Character,
+    home: Vec3,
+    weather: Option<WeatherSample>,
+) -> bool {
     let is_home = actor.position_m().distance(home) <= HOME_ARRIVE_RADIUS_M;
-    let enough = if is_home { HUNGER_MAX } else { HUNGER_HUNGRY };
-    actor.needs().hunger < enough
+    let eats = is_home || goes_home(person, home);
+    let enough = if eats { HUNGER_MAX } else { HUNGER_HUNGRY };
+    let wet = weather_shelter_threshold(actor, actor.id(), weather).is_some();
+    actor.needs().hunger < enough || is_home && wet
 }
 
 /// Somebody who is out.
@@ -375,16 +390,20 @@ impl Round {
         time: WorldTime,
     ) -> Option<(&'static Way, Stop)> {
         let (nth, post, way) = way_of(id.as_str())?;
-        let leg = round_leg(self.people.get(id)?, time)?;
+        let person = self.people.get(id)?;
+        let leg = round_leg(person, time)?;
         // Whose day has been changed has something else to do.
         if leg.label != post && !(leg.is_home && time.office == Office::HighWick) {
             return None;
         }
-        if leg.is_home && wants_dinner(world.characters.get(id)?, leg.at) {
+        let actor = world.characters.get(id)?;
+        if leg.is_home && stays_home(person, actor, leg.at, world.current_weather) {
             return None;
         }
         let stop = way.now(nth, nav.is_terraced(), time)?;
-        Some((way, stop))
+        // Whoever was kept on the way with a load brings it there all the same.
+        let bears = self.loads.contains_key(id);
+        Some((way, if bears { WORKS } else { stop }))
     }
 
     /// The stop that `id` is bound for or at between the bells.
@@ -400,27 +419,46 @@ impl Round {
 
     /// Where `id` looks for a stall from. What is baked is for those who come by from their posts
     /// and from home, so whoever is out finds the stalls near there, and no others.
-    pub(super) fn food_from(&self, id: &ActorId, position: Vec3, time: WorldTime) -> Vec3 {
-        let market = self.market_of(id, time);
+    pub(super) fn food_from(
+        &self,
+        nav: &NavData,
+        id: &ActorId,
+        position: Vec3,
+        time: WorldTime,
+    ) -> Vec3 {
+        let market = self.market_of(nav, id, position, time);
         market.unwrap_or_else(|| self.looks_from(id, position))
     }
 
     /// Where `id` would be if they had not gone out.
-    fn market_of(&self, id: &ActorId, time: WorldTime) -> Option<Vec3> {
+    fn market_of(
+        &self,
+        nav: &NavData,
+        id: &ActorId,
+        position: Vec3,
+        time: WorldTime,
+    ) -> Option<Vec3> {
         let hour = time.fraction * 24.0;
-        let (_, post, _) = way_of(id.as_str())?;
+        let (_, post, way) = way_of(id.as_str())?;
         let person = self.people.get(id)?;
-        let leg = round_leg(person, time)?;
         let [[from, ..], [again, until, _]] = OUT;
         if time.weekday == Weekday::Bellday || !(from..until).contains(&hour) {
             return None;
         }
-        if hour < OFF_THE_POST {
-            let mut legs = person.legs.iter();
-            return legs.find(|leg| leg.label == post).map(|leg| leg.at);
+        let leg = if hour < OFF_THE_POST {
+            active_leg(&person.legs, Office::Dayspring, time.weekday)?
+        } else {
+            round_leg(person, time)?
+        };
+        if leg.label == post {
+            // Farther off than their way goes they have not been at the post.
+            let stops = way.stops(nav.is_terraced()).iter();
+            let far = stops.map(|(stop, _)| stop.at.distance(leg.at));
+            let far = far.fold(0.0, f64::max) + AT_STOP_M;
+            return (position.distance(leg.at) <= far).then_some(leg.at);
         }
-        // On the way home at noon they come past the stalls as ever.
-        (!leg.is_home || hour >= again).then_some(leg.at)
+        // On the way home they come past the stalls as ever.
+        (leg.is_home && hour >= again && !goes_home(person, leg.at)).then_some(leg.at)
     }
 
     /// Everybody who is out now.
@@ -448,37 +486,45 @@ impl Round {
         &self.loads
     }
 
-    /// Whoever is bound for the works takes up a load when they walk off from the yard, and bears
-    /// it until they are there.
+    /// Whoever sets out from the yard for the works takes up a load, and bears it until they are
+    /// there, or somebody leads them elsewhere, or the bell rings.
     pub(crate) fn bear_loads(&mut self, world: &World) {
-        let before = std::mem::take(&mut self.loads);
-        let (Some(time), Some(nav)) = (world.current_time, world.nav.as_deref()) else {
-            return;
-        };
-        for way in WAYS.iter().filter(|way| way.errand == Errand::Load) {
-            for ((who, post), load) in way.who.iter().zip(LOADS) {
-                let Some((id, person)) = self.people.get_key_value(*who) else {
-                    continue;
-                };
-                let bound = self.way_now(world, nav, id, time).map(|(_, stop)| stop.at);
-                let (Some(actor), Some(at)) = (world.characters.get(id), bound) else {
-                    continue;
-                };
-                let near = |place: Vec3| actor.position_m().distance(place) <= AT_STOP_M;
-                let from_post = |leg: &RoundLeg| leg.label == *post && near(leg.at);
-                let sets_out = || {
-                    let mut legs = person.legs.iter();
-                    actor.is_walking() && (near(COSWALD.at) || legs.any(from_post))
-                };
-                if at == WORKS.at
-                    && !near(at)
-                    && !world.custody.holds(id)
-                    && (before.contains_key(id) || sets_out())
-                {
-                    self.loads.insert(id.clone(), load);
+        let mut loads = BTreeMap::new();
+        if let (Some(time), Some(nav)) = (world.current_time, world.nav.as_deref()) {
+            for way in WAYS.iter().filter(|way| way.errand == Errand::Load) {
+                for ((who, post), load) in way.who.iter().zip(LOADS) {
+                    if let Some(id) = self.bears(world, nav, who, post, time) {
+                        loads.insert(id, load);
+                    }
                 }
             }
         }
+        self.loads = loads;
+    }
+
+    /// `who`, if they bear something now.
+    fn bears(
+        &self,
+        world: &World,
+        nav: &NavData,
+        who: &str,
+        post: &str,
+        time: WorldTime,
+    ) -> Option<ActorId> {
+        let (id, person) = self.people.get_key_value(who)?;
+        let actor = world.characters.get(id)?;
+        let (_, stop) = self.way_now(world, nav, id, time)?;
+        let off = |place: Vec3| actor.position_m().distance(place);
+        let led_away = actor.state.intent.is_some() || world.custody.holds(id);
+        if stop.at != WORKS.at || off(WORKS.at) <= AT_STOP_M || led_away {
+            return None;
+        }
+        let from_post = |leg: &RoundLeg| leg.label == post && off(leg.at) <= CENSUS_POST_RADIUS_M;
+        let sets_out = person.phase == Phase::Travelling
+            && person.travel_target == Some(WORKS.at)
+            && !person.travel_for_intent
+            && (off(COSWALD.at) <= AT_STOP_M || person.legs.iter().any(from_post));
+        (sets_out || self.loads.contains_key(id)).then(|| id.clone())
     }
 
     /// Those who have come for it look at the tower that is building, but not whoever `talks` with

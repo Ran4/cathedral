@@ -8324,7 +8324,7 @@ fn run_ladder(
                         && !spare_shadow::is_mark(&id, *target)
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
-                        && !outings::is_stop(*target)
+                        && !outings::is_stop(&id, *target)
                         && !seated::is_pitch(&id, *target)
                         && !pie_basket::is_pitch(&id, *target)
                         && hungry_ox::stand(&id) != Some(*target)
@@ -8781,7 +8781,7 @@ fn decide_with_clock(
     let person = &round.people[id];
     let character = &world.characters[id];
     let position = character.position_m();
-    let looks = || round.food_from(id, position, time);
+    let looks = || round.food_from(nav, id, position, time);
     let water = person
         .source
         .map(|source| (character.needs().thirst, round.sources[source].queue.len()));
