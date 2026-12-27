@@ -70,6 +70,8 @@ SHAMBLES = Street(
         "omb_f0002": [(0.25, 0.9, (1, 3))], "omb_f0003": [(0.2, 0.95, (2, 1))], "omb_f0035": [(-0.28, -1.0, (1, 2))],
         "omb_f0033": [(-0.33, 0.95, (0, 2))], "omb_f0032": [(0.0, -1.1, (2, 2))],
     },
+    # The long wall that one sees from the Chain Bridge.
+    beside={"omb_f0031": [(3,)]},
     # Sacks lie by these doors.
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
@@ -442,8 +444,25 @@ STAIR = Street(
     taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0), "omb_f0059": (1.2, 2.0), "omb_f0416": (-3.35, -1.85)},
 )
 
-# The south end of the Cut, from the square before Maren's Green down to the Old Sluice, where the river trade comes
-# in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
+# The other end of the Cut, at the Chain Bridge, where one comes in from the Outer wards. Those who work with cloth
+# lodge here together: Osanne Pike weaves, and Rohese Brant, Havise Vell and Hamel Quern sew for others.
+CHAIN = Street(
+    "cut_to_chain_bridge", (-213.5, 250.0),
+    {"omb_f0030": 0, "omb_f0029": 0, "omb_f0028": 0, "omb_i0326": 0, "omb_f0027": 0, "omb_f0026": 0, "omb_i0572": 3},
+    bank=0.28, dice=(15760, 151000, 152000, 15790, 15820),
+    first=(0.95, 1.2), last=(1.1, 1.4), step=(0.36, 0.54), most=2.1, brow_most=2.4,
+    rise=lambda h: (1.1 if h.levels == 2 else 0.55, 1.7),
+    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=120.0, far=100.0, boarded=0.10, washed=True,
+    high={"omb_f0030"},
+    bays={"omb_f0029"},
+    arms={"omb_f0030": (0.0, "bale"), "omb_f0029": (0.25, "basket"), "omb_i0326": (-0.24, "cask")},
+    signs={"omb_f0029": [(-0.3, -1.0, (1, 3))], "omb_f0028": [(0.3, 0.9, (0, 1))]},
+    woven={"omb_f0027": 0.12}, shops={"omb_f0027"},
+    aired={"omb_f0026": (0.36, "shirts"), "omb_f0028": (-0.02, "blanket"), "omb_i0572": (-0.36, "hose")},
+    beside={"omb_i0572": [(0,), (2,)], "omb_f0028": [(1,), (3,)]},
+)
+
+# The end of the Cut by the Old Sluice, from the square before Maren's Green, where the river trade comes in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
 # mother, and a labourer. Between the first three houses and the others is the Green.
 _SLUICE_EAST = {f"omb_f00{n}": 0 for n in range(49, 57)}
 _SLUICE_WEST = {f"omb_f00{n}": 2 for n in range(20, 26)}
@@ -511,4 +530,4 @@ YARDS = Street(
     baked=False,
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, SLUICE)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, CHAIN, SLUICE)}

@@ -143,6 +143,13 @@ fabric_way_upper	omb_f0078	1	stall	120.6418	2.4100	63.9031	-0.0627	0.9980
 fabric_way_upper	omb_f0078	2	stall	120.6418	2.4969	63.9031	-0.0627	0.9980
 fabric_way_upper	omb_f0074	1	stall	100.4550	2.4100	72.8744	0.0627	-0.9980
 fabric_way_upper	omb_f0074	2	stall	100.4550	2.0646	72.8744	0.0627	-0.9980
+cut_to_chain_bridge	omb_f0030	3	arm	-202.6000	3.6900	206.2447	-1.0000	-0.0000
+cut_to_chain_bridge	omb_i0326	3	arm	-202.1045	3.7517	248.6911	-0.9991	-0.0427
+cut_to_chain_bridge	omb_f0026	3	arm	-202.6000	3.8400	313.4892	-1.0000	-0.0000
+cut_to_chain_bridge	omb_f0028	1	stall	-201.8900	2.6600	241.0433	-1.0000	-0.0000
+cut_to_chain_bridge	omb_f0028	2	stall	-201.8900	1.9485	241.0433	-1.0000	-0.0000
+cut_to_chain_bridge	omb_i0572	1	stall	-226.7708	2.6600	256.9265	0.9975	0.0701
+cut_to_chain_bridge	omb_i0572	2	stall	-226.7708	2.6503	256.9265	0.9975	0.0701
 west_approach	omb_f0057	3	hook	-29.0925	8.0710	290.9108	0.0000	1.0000
 wool_yards	omb_i0245	3	hook	-33.9562	3.3600	322.1162	0.9931	0.1173
 wool_yards	omb_f0230	3	hook	-8.8546	3.2900	302.1795	-0.9999	-0.0137

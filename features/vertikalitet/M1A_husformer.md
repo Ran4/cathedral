@@ -1,4 +1,4 @@
-Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1: rad 1 och 2 är skrivna till bygge 51 men inte byggda, rad 3 är kvar · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
+Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1: rad 1 och 2 och halva rad 3 är skrivna till bygge 51 men inte byggda · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
 
 # M1A · Hus som bildar olika gaturum
 
@@ -16,9 +16,9 @@ Samma verktyg och samma regler som på de andra gatorna, se [M5A](M5A_ostra_husr
 |---|---|---:|---:|---|
 | 1 | `fabric_south_cross`, längs Gradines norra sida | 119 | 16 | husen bredvid torget: finare, med knoppar, spetsiga fönster och fanor |
 | 2 | `fabric_way`, den övre delen vid katedralen | 80 | 11 | stenhuggarna och muraren. De första 55 metrarna från Stone Gate är [M10A](M10A_norra_portstrak.md) |
-| 3 | The Cut, båda ändarna, den södra först | 51 | 21 | |
+| 3 | The Cut, båda ändarna, den vid Chain Bridge först | 51 | 21 | |
 
-**De släta långsidorna** där en front slutar tas med: några bjälkar till, en stötta eller en vedtrave. The Cuts södra ände är först.
+**De släta långsidorna** där en front slutar tas med: några bjälkar till. Först den som syns från Chain Bridge (`T14`).
 
 **Godkännande.** Förhandsbild av den första gatan till orkestratorn före koden. Därefter samma väg som de andra gatorna: räknade
 regler, prov, bygge, bilder ur spelet i båda städerna, och högst 60 000 trianglar och 0,2 ms per gata.
@@ -62,7 +62,25 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 **Att veta:** `omb_f0059` skymmer kupolen från Wickmarket redan i dag. Fronten gör det omkring en meter bredare åt trappan men inte högre. Om
 användaren väljer att sänka huset till två våningar måste fronten göras om.
 
-**Kvar:** The Cuts södra ände (tabellen `cut_to_old_sluice` i `streets.py` är skriven men marken inte mätt), sedan den norra.
+### Skrivet 2026-12-27: The Cut vid Chain Bridge
+
+Filen `cut_to_chain_bridge`, sju hus: 17 984 trianglar nära och 1 346 på håll. Gren `vertical/t10-cut-andar`. **Inte byggt.** Här bor de som
+arbetar med tyg i ett gemensamt logi, och det syns:
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0027` | Osanne Pike, väverska | tre långa stycken nytt tyg från en bom under gaveln |
+| `omb_f0026` | Rohese Brant, sömmerska som väntar barn | två skjortor och en mycket liten på en stång |
+| `omb_f0028` | Havise Vell, sömmerska i lära | en filt som ska torka före aftonringningen, och en sax på skylten |
+| `omb_i0572` | Hamel Quern, 16 år, sömmare | hosor i par |
+| `omb_f0029`, `omb_f0030`, `omb_i0326` | handelshus, magasin och verkstad, ingen bor där | våg på skylten, bal, korg och fat i bommarna |
+
+Den släta långsidan på `omb_f0031` har fått bjälkar.
+
+**Rättat på alla gator:** i den enkla formen på håll var gavlarna nästan svarta, och under branta tak såg man himlen. Båda felen satt i
+`scripts/tally/far.py`.
+
+**Kvar:** The Cuts andra ände, vid Old Sluice. Tabellen `cut_to_old_sluice` i `streets.py` är skriven men marken inte mätt.
 
 ## 2 · Taken
 

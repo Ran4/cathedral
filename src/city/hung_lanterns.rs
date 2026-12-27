@@ -459,7 +459,7 @@ mod tests {
                 .or_default()
                 .push(lantern.ring);
         }
-        assert_eq!(streets.len(), 12, "{:?}", streets.keys());
+        assert_eq!(streets.len(), 13, "{:?}", streets.keys());
         for (street, places) in streets {
             let most = if street == "bellfounder_spur" { 7 } else { 4 };
             assert!(

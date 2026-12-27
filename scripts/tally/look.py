@@ -494,7 +494,7 @@ def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
 
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 line = lambda a, b, s=2.0: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
-road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == dict(fabric_way_upper="fabric_way", cut_to_old_sluice="the_cut").get(STREET.name, STREET.name)), None)
+road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == dict(fabric_way_upper="fabric_way", cut_to_old_sluice="cut", cut_to_chain_bridge="cut").get(STREET.name, STREET.name)), None)
 
 
 def on_road(s, points=None):
