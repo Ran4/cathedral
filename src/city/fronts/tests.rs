@@ -1714,9 +1714,10 @@ fn nothing_on_the_shed_of_the_warden_is_over_a_window() {
     for front in &fronts {
         assert!(front.kind == Kind::Stand && front.tents.is_empty());
         assert!(!fronted(front.house), "{}", front.house);
-        let mut outs =
-            corners(middle, front).map(|at| (front.along_and_out(at.xz())[1], front.house));
-        assert!(outs.all(|(out, _)| (-0.01..FLAT_M).contains(&out)));
+        for at in corners(middle, front) {
+            let out = front.along_and_out(at.xz())[1];
+            assert!((-0.01..FLAT_M).contains(&out), "{}: {out}", front.house);
+        }
     }
 }
 

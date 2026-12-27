@@ -1,4 +1,5 @@
 Status: 2026-12-26 · **Orkestratorn har sagt ja till formen (906) och bild med tre krav (909). Spelkoden är skriven till bygge 50, inte byggd.** Gren: `vertical/t10-norrport`, ovanpå `vertical/t0-bygge-50`.
+**2026-12-27: `north_cross_2` är skriven till bygge 51, inte byggd.** Gren: `vertical/t10-north-cross-2`. Se avsnittet "Murarmästarens gata" nedan.
 Utkastet från 2026-12-19 ligger på `vertical/m10a-norrport` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10A · Portvägen, från Stone Gate ner till Coswalds gård
@@ -74,6 +75,40 @@ Räknat på alla vägar som stadens personer går en vanlig dag, på näten till
 1. Bygge, prov och bilder i spelet, dag, kväll, natt och regn i båda städerna.
 2. Mätning med och utan `CATHEDRAL_NO_FRONTS=fabric_way` i samma jobb. Gränsen är 0,2 ms.
 3. `north_cross_2`, efter sista biten mot Bellstand (`M9D_sista_biten_mot_bellstand.md`).
+
+## Murarmästarens gata, `north_cross_2`
+
+Gatan bakom de tre verkstäderna, från (315; 56) till (255; 74) och vidare mot (220; 56). Hus står på bara ena sidan. På andra sidan är verkstädernas baksidor, och förbi
+dem dyker kranen i Coswalds gård upp. 28 passager om dagen i den klättrande staden, 24 i den platta.
+
+Förut var det en lång låg mur utan något på. **Kranens ögonblick är orört:** allt nytt står på motsatta sidan.
+
+| Hus och vägg | Vem | Vad |
+|---|---|---|
+| `omb_f0372`, vägg 0, tre våningar | **Hamel Stott** (`b4hst`), murarmästare och murarnas föreståndare | **Ett lod från nocken ner längs hela fronten,** med en sten stor som ett huvud. Hen "hold a grudge as straight as a plumb-line". Kragstenar bär utskjuten där andra hus har ek, och dörren har en rad huggna stenar över sig |
+| `omb_f0371`, vägg 0, en våning | Ingen, verkstad. Här är den Hamels kalkbod | **Räknestickor höga som en vuxen,** med skåror breda som en hand, och en lucka för kalken. Dottern Sibbe (`b1sbb`) för räkningen över kalkvagnarna, för hennes far kan inte läsa en vanlig räknesticka längre |
+| `omb_f0370`, vägg 0, en våning | **Segwin Thorn** (`p0061`), nio år, springer ärenden | Kolteckningar i barnhöjd: kranen med karlen i hjulet, en häst med för många ben, och nyckeln som Segwin letar efter |
+| `omb_f0373`, vägg 0, en våning | Ingen, handel | Två bodar, mejslar under skärmen |
+| `omb_f0374`, vägg 0, två våningar | Ingen, handel | Port och rep |
+| `omb_i0564`, vägg 2, två våningar | Ingen, handel | Bod, och plank i lyftbommen |
+
+* **Att kalkboden är Hamels** är mitt antagande. Loren säger att kalkvagnarna står "in your own yard", och huset ligger vägg i vägg med hans. Ingen annan bor där.
+* **Hemligheten är kvar:** ingen text i spelet säger varför stickorna är så stora.
+* **`omb_f0375` och `omb_f0376`** hör till vägen till Ilvane (982).
+* **De två låga husen har ingen front.** Takfoten sitter på 3,6 m, och marken stiger 0,7 m längs den ena, så en skärm hade hängt för lågt. Staden bygger husen som förut och sakerna sitter
+  platt på muren, på samma sätt som gårdarna innanför Wool Gate.
+* **Formerna** ligger i `scripts/tally/warden.py`, raderna `WARDEN` och `SHED` i `streets.py`. Egen spak: `CATHEDRAL_NO_FRONTS=north_cross_2,north_cross_yards`.
+
+| | Båda städerna |
+|---|---|
+| Trianglar nära | 8 590 i fronterna, 777 på de låga husen |
+| Trianglar på håll, från 90 m | 422 och 10 |
+| Lägst över marken | 2,61 m |
+| Mätt kostnad | inte mätt, gränsen är 0,2 ms |
+
+**Prov:** `nothing_on_the_shed_of_the_warden_is_over_a_window`, och raden i `RULES`. Provet för gårdarna vid Wool Gate gäller nu en gård av två.
+
+**Kvar:** bygge, bilder i spelet och mätning.
 
 ## Ur utkastet från 2026-12-19
 

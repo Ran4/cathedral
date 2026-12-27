@@ -42,8 +42,8 @@ def corbels(k, h, foot, out, r, places):
         base = STONE * r.uniform(0.82, 1.02)
         wide = r.uniform(0.30, 0.36)
         for i, part in enumerate((0.86, 0.58, 0.30)):
-            top = foot - 0.02 - 0.155 * i
-            k.plain(k.cut, h.side.frame(u, 0, 0), (-wide / 2, wide / 2), (top - 0.15, top), (0.0, out * part), base * r.uniform(0.92, 1.06), skip="b")
+            top = foot - 0.02 - 0.145 * i
+            k.plain(k.cut, h.side.frame(u, 0, 0), (-wide / 2, wide / 2), (top - 0.14, top), (0.0, out * part), base * r.uniform(0.92, 1.06), skip="b")
 
 
 def doorway(k, mason, h, r):
