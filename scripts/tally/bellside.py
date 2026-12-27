@@ -108,7 +108,8 @@ def posted(k, h, u, city, r):
                 n += 1
         x += wide + r.uniform(0.03, 0.12)
     # The course of stone ends a quarter of a metre inside this, behind the posts (`COURSE_IN_M` in `fronts.rs`).
-    h.covered.append((a - 0.32, b + 0.32, min(ground) - 0.3, top + 0.14))
+    # Nor is it as high as a gate, which that file knows by its height.
+    h.covered.append((a - 0.32, b + 0.32, min(ground) - 0.1, top + 0.14))
 
 
 def dovecote(k, wood, h, p, y, out, r):
