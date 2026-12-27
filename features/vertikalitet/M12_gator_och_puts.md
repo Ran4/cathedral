@@ -147,7 +147,7 @@ Två saker är ändrade, och ingen av dem ska synas:
   `Over<E>` i `src/materials.rs`, ett skal runt `ExtendedMaterial`. Det vänder ordningen på två tabeller,
   för annars läcker Bevy 0.19 minne varje gång vädret ändrar ett sådant material. Titta där vid byte av Bevy.
 * **Färre material.** Markens elva skiljer bara i tal, så talen ligger i en tabell i ett enda material och
-  nätets `MeshTag` säger vilken rad som gäller. Väggar som är lika i allt delar material. 26 material blir 13.
+  nätets `MeshTag` säger vilken rad som gäller. Väggar som är lika i allt delar material. 27 material blir 14.
 
 `CATHEDRAL_OWN_GROUPS=1` och `CATHEDRAL_OWN_MATERIALS=1` tar tillbaka var sin del i samma program, bara
 för mätning. `CATHEDRAL_PLAIN_MATERIALS=1` ger staden dess vanliga material och är golvet att jämföra med.
@@ -231,5 +231,5 @@ tabellerna i `scripts/terrain`. Skuggans ljus är inställt efter en spelbild av
 
 `src/city/gator/tests.rs`: grannar skiljer sig, regnet rinner under varje fönster utan att väggen
 får hål, varje vägg i båda städerna vet sin höjd över gatan, varje huggen sten vet sina kanter, ådringen
-följer virket, kartorna stämmer med gator, dörrar och hus, och materialen följer regn och natt. Husens sten behåller sin
-bild i regn. `src/city/street_ground/steps/tests.rs`: varje trappa är av en enda sort sten, och bara kyrkans är blekare.
+följer virket, kartorna stämmer med gator, dörrar och hus, och materialen följer regn och natt. Husens sten är
+fältstenen i allt utom bilden. `src/city/street_ground/steps/tests.rs`: varje trappa är av en enda sort sten, och bara kyrkans är blekare.
