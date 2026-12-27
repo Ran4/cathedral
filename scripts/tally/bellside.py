@@ -107,7 +107,8 @@ def posted(k, h, u, city, r):
                 leaf(k, lambda q, y_, e, x=x, level=level + r.uniform(-0.05, 0.03), depth=depth: f.at(x + q, level + y_, depth + abs(e)), wide, high, LEAF[int(r.integers(3))] * r.uniform(0.72, 1.0), r, lines=5, bend=0.03, back=False)
                 n += 1
         x += wide + r.uniform(0.03, 0.12)
-    h.covered.append((a - 0.42, b + 0.42, min(ground) - 0.3, top + 0.14))
+    # The course of stone ends a quarter of a metre inside this, behind the posts (`COURSE_IN_M` in `fronts.rs`).
+    h.covered.append((a - 0.32, b + 0.32, min(ground) - 0.3, top + 0.14))
 
 
 def dovecote(k, wood, h, p, y, out, r):
@@ -115,7 +116,11 @@ def dovecote(k, wood, h, p, y, out, r):
     window, for her who gathers the eggs."""
     s, (foot, head) = h.side, y
     face = s.moved(out)
-    wood.dark(face, (p.a, p.b), (foot - 0.02, head + 0.02), -0.045)
+    # The window is at the end that is nearer to the middle of the house.
+    way = 1 if abs(p.b) < abs(p.a) else -1
+    u, w, low, tall = (p.b if way > 0 else p.a) - way * 0.72, 0.62, foot + 0.62, 0.95
+    for a, b, lo, hi in ((p.a, u - w / 2, foot - 0.02, head + 0.02), (u + w / 2, p.b, foot - 0.02, head + 0.02), (u - w / 2, u + w / 2, foot - 0.02, low), (u - w / 2, u + w / 2, low + tall, head + 0.02)):
+        wood.dark(face, (a, b), (lo, hi), -0.045)
     # Limed every year: far lighter than any other wood on the street.
     lime = vec(1.75, 1.66, 1.48)
     x = p.a
@@ -123,18 +128,21 @@ def dovecote(k, wood, h, p, y, out, r):
         to = min(x + r.uniform(0.22, 0.31), p.b)
         k.tint(k.oak, lime * r.uniform(0.86, 1.04), 0.06)
         d = r.uniform(-0.022, 0.0)
-        ring = [(x + 0.004, foot), (to - 0.004, foot), (to - 0.004, head), (x + 0.004, head)]
-        # Their ends go in behind the beams, where it is black.
-        k.oak.face([face.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring], probes=[face.at(q[0], foot + (head - foot) * (0.35 if q[1] == foot else 0.72), 0.24) for q in ring])
+        beside = to < u - w / 2 + 0.02 or x > u + w / 2 - 0.02
+        for lo, hi in ((foot, head),) if beside else ((foot, low), (low + tall, head)):
+            ring = [(x + 0.004, lo), (to - 0.004, lo), (to - 0.004, hi), (x + 0.004, hi)]
+            # Their ends go in behind the beams, where it is black.
+            k.oak.face([face.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring], probes=[face.at(q[0], lo + (hi - lo) * (0.35 if q[1] == lo else 0.72), 0.24) for q in ring])
         x = to
     wood.rail(face, (p.a, p.b), foot + 0.10, 0.22, 0.20, p.oak, 0.012)
     wood.rail(face, (p.a, p.b), head - 0.10, 0.20, 0.18, p.oak, 0.012)
     for e in (p.a + 0.10, p.b - 0.10):
         wood.stud(face, e, (foot + 0.2, head - 0.18), 0.20, 0.18, p.oak, 0.012)
-    # The window is at the end that is nearer to the middle of the house.
-    way = 1 if abs(p.b) < abs(p.a) else -1
-    u, w, low, tall = (p.b if way > 0 else p.a) - way * 0.72, 0.62, foot + 0.62, 0.95
     k.dark.brush, k.dark.shift = vec(0.05, 0.045, 0.04), np.zeros(2)
+    for v in (u - w / 2 - 0.07, u + w / 2 + 0.07):
+        wood.stud(face, v, (low - 0.1, low + tall + 0.1), 0.14, 0.10, p.oak * 1.1, 0.02)
+    for v in (low - 0.07, low + tall + 0.07):
+        wood.rail(face, (u - w / 2 - 0.16, u + w / 2 + 0.16), v, 0.14, 0.13, p.oak * 1.3, 0.025)
     wood.window(face, u, low, w, tall, "lattice", p.oak)
     h.panes.append((u, low, w, tall, out - 0.065, out - 0.065 - 0.15))
     a, b = (p.a + 0.32, u - w / 2 - 0.30) if way > 0 else (u + w / 2 + 0.30, p.b - 0.32)

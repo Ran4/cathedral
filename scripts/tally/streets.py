@@ -401,15 +401,15 @@ PORT = Street(
     taken={"omb_f0061": (1.2, 2.5), "omb_f0065": (-2.3, 2.8), "omb_f0064": (-9.0, 9.0), "omb_f0067": (-9.0, 9.0), "omb_f0063": (-9.0, 9.0), "omb_f0070": (-3.9, -0.9), "omb_f0071": (1.2, 3.9)},
 )
 
-# The last stretch towards the Bellstand, from the arc in the north east: four high houses round a narrow place, and
-# three where one turns and has the tower before one. They stand at all angles, and each front knows only its own wall. In
-# the first of them the edicts are copied before Jos Brant cries them. Ewart Bram, who makes locks, lodges with others in the
-# next but three, and beside him Sibbe Dask keeps doves and sells fowl.
+# The last stretch towards the Bellstand, from the arc in the north east: four houses round a narrow place, and two where
+# one turns and has the tower before one. They stand at all angles, and each front knows only its own wall. In `omb_i0350`
+# the edicts are copied before Jos Brant cries them. Ewart Bram, who makes locks, lodges with others in `omb_i0186`, and Sibbe
+# Dask keeps doves and sells fowl in `omb_i0321`. Before the wall of `omb_f0094` stands the corner of another house.
 TURN = Street(
     "bell_approach", (107.0, -137.0),
-    {"omb_i0350": 3, "omb_i0047": 3, "omb_f0094": 2, "omb_i0002": 0, "omb_i0186": 1, "omb_i0321": 3, "omb_i0020": 2},
-    width=8.0, dice=(12760, 121000, 122000, 12790, 12820), walk=[(144, -105), (130, -113), (110, -128), (90, -142), (80, -147), (49, -143)],
-    last=(0.85, 1.05), first=(0.65, 0.85), step=(0.26, 0.42), most=1.45, brow=(0.16, 0.28), brow_most=1.7, halves=(0.2, 0.34),
+    {"omb_i0350": 3, "omb_i0047": 3, "omb_i0002": 0, "omb_i0186": 1, "omb_i0321": 3, "omb_i0020": 2},
+    width=8.0, dice=(12760, 121000, 122000, 12790, 12820), walk=[(144, -105), (130, -113), (110, -128), (90, -142), (80, -147), (49, -143)], beside=0.28,
+    last=(0.66, 0.80), first=(0.65, 0.85), step=(0.26, 0.42), most=1.45, brow=(0.16, 0.28), brow_most=1.5, halves=(0.2, 0.34),
     arm=3.2, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.7, 0.9), board=(0.85, 1.0),
     carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.30, 0.26, 0.16, 0.24, 0.04), homes=0.4, few=0.6,
     drying={"omb_i0350"}, posted={"omb_i0350": (-1.6, 3.2)}, doves={"omb_i0321": 1}, airy={"omb_i0186"},
