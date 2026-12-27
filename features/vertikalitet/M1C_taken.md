@@ -26,6 +26,7 @@ Husets slag säger vilken form det får, den som bor där ändrar den, och huset
 * **Avvalmade gavlar** på en tredjedel av husen, mest bostäder, verkstäder och värdshus.
 * **Nocken hänger** 4–26 cm mellan gavlarna. Vid gavlarna är den lika hög som i dag.
 * **Lagade ställen:** några skift tegel av annan bränning, utan mossa.
+* **Trettio namngivna hus** som ingen har byggt för hand och som har samma raka tak får det också: magasin, verkstäder och handelshus.
 * **Tallages magasin:** tre sadeltak bredvid varandra med rännor emellan, lika höga som dagens nock.
 * **The Gaunts:** fem sadeltak nedsänkta bakom murkrönet. Murarna är lika höga som i dag, så från gatan syns ingen skillnad. Två skorstenar
   är nya och når 1,2 m över murkrönet. **Orkestratorn avgör om de får stå kvar.**
@@ -70,17 +71,20 @@ Husets slag säger vilken form det får, den som bor där ändrar den, och huset
 
 ## Trianglar
 
-Räknat 2026-12-26 med tallys nya fronter vid Gradine inräknade, innan de smala listerna gjordes till en yta var. Räknas om före leverans.
+Räknat 2026-12-27 ur förhandsbildens form, med tallys nya fronter vid Gradine inräknade.
 
-| | I dag | Nära | På håll |
-|---|---:|---:|---:|
-| Alla 1 043 vanliga hus | 37 454 | 276 057 | 128 577 |
-| Tallages magasin | 34 | 788 | 526 |
-| The Gaunts | 10 | 806 | 502 |
+| | Hus | I dag | Nära | På håll |
+|---|---:|---:|---:|---:|
+| Vanliga hus | 1 043 | 38 174 | 186 857 | 107 587 |
+| Namngivna hus med samma raka tak | 30 | 1 236 | 10 001 | 5 317 |
+| Tallages magasin | 1 | 34 | 716 | 418 |
+| The Gaunts | 1 | 10 | 750 | 450 |
+
+Det ger 1 346 fönsterkvistar, 178 tvärgavlar, 290 luckor, 142 fönsterrader, 210 ventiler av spjälor och 346 hus med avvalmad gavel.
 
 ## Ordning
 
 1. Prov med femton hus som syns från Gradines västra halva, samma vy före och efter, till orkestratorn och bild. Tallys sjutton hus med
    front är inte bland dem.
-2. Rättelser, och samma vyer från Lanthorn (954) över hela staden.
+2. Samma vyer från Lanthorn (954) och T04 över hela staden. Ritade 2026-12-27.
 3. Spelkod, prov och leverans till 51, tidigast efter ett ja på bilderna. Husen närmast katedralen går först om kostnaden inte räcker till alla.
