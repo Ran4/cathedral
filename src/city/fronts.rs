@@ -896,6 +896,8 @@ pub(super) fn spawn(
                 "sack" => (&stuff.sacking, "loads", true),
                 "cut" => (&stuff.cut, "stones", false),
                 "dark" => (&stuff.dark, "dark", false),
+                // The bare stone of the Needle is drawn at less than half its size already.
+                "stone" if street.file == "needle" => (&city.fieldstone, "rubble", false),
                 "stone" => (&city.rubble, "rubble", false),
                 "paint" => (&city.sign_paint, "signs", false),
                 "clay" => (&stuff.clay, "jars", false),
