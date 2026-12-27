@@ -487,8 +487,9 @@ SLUICE = Street(
     trades={"omb_f0051": "simples", "omb_f0053": "reeds"},
     # The ends of the two rows, that one sees from the Green.
     beside={"omb_f0050": [(1,)], "omb_f0021": [(3,)]},
-    # A box and firewood by the door of the labourer.
-    taken={"omb_f0023": (-2.5, 2.8)},
+    # A box and firewood by the door of the labourer, and there and before Sibbe's the city has a block of stone with
+    # a grating (`CUT_FURNITURE` in `src/city/mod.rs`).
+    taken={"omb_f0023": (-2.5, 3.75), "omb_f0053": (-3.2, -1.9)},
 )
 
 # The upper end of Fabric Way, before the cathedral: those who build it live here, and those who light it. The

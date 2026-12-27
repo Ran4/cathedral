@@ -64,7 +64,7 @@ användaren väljer att sänka huset till två våningar måste fronten göras o
 
 ### Skrivet 2026-12-27: The Cut vid Chain Bridge
 
-Filen `cut_to_chain_bridge`, sju hus: 17 664 trianglar nära och 1 330 på håll. Gren `vertical/t10-cut-andar`. **Inte byggt.** Här bor fyra
+Filen `cut_to_chain_bridge`, sju hus: 17 664 trianglar nära och 1 330 på håll. Gren `vertical/t10-51-ihop-2`. **Inte byggt.** Här bor fyra
 som arbetar med tyg, i var sitt hus, och det syns:
 
 | Hus | Vem | Vad |
@@ -82,17 +82,18 @@ Den släta långsidan på `omb_f0031` har fått bjälkar.
 
 ### Skrivet 2026-12-27: The Cut vid Old Sluice
 
-Filen `cut_to_old_sluice`, fjorton hus från torget vid Maren's Green till slussen: 29 477 trianglar nära och 1 825 på håll. Samma gren. **Inte byggt.**
+Filen `cut_to_old_sluice`, fjorton hus från torget vid Maren's Green till slussen: 29 348 trianglar nära och 1 815 på håll. Samma gren. **Inte byggt.**
 
 | Hus | Vem | Vad |
 |---|---|---|
 | `omb_f0051` | Gude, 66 år, säljer örter | knippen på tork längs fronten |
 | `omb_f0053` | Sibbe Skell, 15 år, i lära hos sin mor Averil i rökeriet | ål uppträdd på kluven vass |
 | `omb_f0023` | Renna Ashe, daglönare | inget yrke syns |
-| `omb_f0021`, `f0022`, `f0050`, `f0054` | krogar, ingen bor där | stop eller fisk på skylten, fat i bommen |
-| de andra sju | magasin, verkstäder och handelshus | rep, korg, bal och fat i bommarna |
+| `omb_f0021`, `f0050`, `f0054` | krogar, ingen bor där | stop eller fisk på skylten |
+| `omb_f0022` | krog, ingen bor där | fat i bommen |
+| de andra sju | magasin, verkstäder och handelshus | rep, korg, bal och fat i bommarna, en våg på skylten |
 
-Därmed har The Cut fronter i hela sin längd.
+Därmed har alla vanliga hus längs The Cut en front. Kvar som de var är bara hus med egna namn, som Alder Moorings.
 
 ## 2 · Taken
 
