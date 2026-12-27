@@ -105,10 +105,7 @@ impl Yard {
         let stands = *self.app.world().get::<Transform>(root).unwrap();
         let before = stands.transform_point(vec3(0.0, 0.7, -3.0));
         let camera = Transform::from_translation(before);
-        self.app
-            .world_mut()
-            .entity_mut(self.camera)
-            .insert(camera);
+        self.app.world_mut().entity_mut(self.camera).insert(camera);
     }
 
     fn run(&mut self, seconds: f32) {
@@ -156,7 +153,9 @@ impl Yard {
         let points = mesh.unwrap().attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
         let there = self.global(thing);
         let points = points.as_float3().unwrap().iter();
-        points.map(|p| there.transform_point3(Vec3::from_array(*p))).collect()
+        points
+            .map(|p| there.transform_point3(Vec3::from_array(*p)))
+            .collect()
     }
 
     fn shut(&self, palms: [Entity; 2]) -> [bool; 2] {
@@ -167,7 +166,9 @@ impl Yard {
     fn laid(&mut self) -> Vec<(Entity, Transform)> {
         let world = self.app.world_mut();
         let mut laid = world.query::<(Entity, &Laid)>();
-        laid.iter(world).map(|(thing, laid)| (thing, laid.to)).collect()
+        laid.iter(world)
+            .map(|(thing, laid)| (thing, laid.to))
+            .collect()
     }
 
     fn has_their_own(&mut self, who: &str) -> bool {
@@ -264,7 +265,10 @@ fn a_load_is_put_down_and_ones_own_taken_up_again() {
         yard.walk(ANSEL, 1.2);
     }
     lies.sort_by(f32::total_cmp);
-    assert!(lies[2] - lies[0] > 0.05, "one plank is in the other: {lies:?}");
+    assert!(
+        lies[2] - lies[0] > 0.05,
+        "one plank is in the other: {lies:?}"
+    );
 
     let away = Transform::from_xyz(0.0, 1.6, 500.0);
     let camera = yard.camera;

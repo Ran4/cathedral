@@ -38,15 +38,21 @@ const STOOP_RAD: f32 = 0.55;
 /// What has been put down is taken away when the player is so far off.
 const OUT_OF_SIGHT_M: f32 = 60.0;
 
-/// Where the middle of the lower plank lies, over the shoulder.
-const PLANKS: Vec3 = Vec3::new(-0.205, 0.415, -0.05);
+/// Where the middle of the lower plank lies on the shoulder, and how far that slopes outwards.
+const PLANKS: Vec3 = Vec3::new(-0.205, 0.390, -0.05);
+const SHOULDER_RAD: f32 = 0.18;
+const PLANKS_LEAN_RAD: f32 = 0.05;
 /// The neck of the sack, where the right hand is round it and where the left one is.
-pub(in crate::smart_actors) const NECK: [Vec3; 2] =
-    [Vec3::new(-0.128, 0.365, -0.135), Vec3::new(-0.120, 0.262, -0.190)];
+pub(in crate::smart_actors) const NECK: [Vec3; 2] = [
+    Vec3::new(-0.128, 0.365, -0.135),
+    Vec3::new(-0.120, 0.262, -0.190),
+];
 pub(in crate::smart_actors) const YOKE_LEAN_RAD: f32 = 0.09;
 /// The right rope of the yoke, from the beam down to the pail. The left one is its mirror.
-pub(in crate::smart_actors) const ROPE: [Vec3; 2] =
-    [Vec3::new(0.585, 0.432, 0.045), Vec3::new(0.585, -0.346, -0.025)];
+pub(in crate::smart_actors) const ROPE: [Vec3; 2] = [
+    Vec3::new(0.585, 0.404, 0.045),
+    Vec3::new(0.585, -0.361, -0.024),
+];
 
 /// Who is to bear what now, as the round has it.
 #[derive(Resource, Default, PartialEq)]
@@ -124,7 +130,13 @@ fn take_up_and_put_down(
     inbox: Res<MovementInbox>,
     mut loaded: MessageReader<WorldLoaded>,
     mut bearers: Query<
-        (&ActorId, &Transform, &BodyRig, &mut BodyPoseState, &mut Burden),
+        (
+            &ActorId,
+            &Transform,
+            &BodyRig,
+            &mut BodyPoseState,
+            &mut Burden,
+        ),
         With<ActorView>,
     >,
     mut others: Query<
@@ -249,9 +261,10 @@ fn down(load: Load) -> &'static str {
 /// Where it is on the chest.
 fn sits(load: Load) -> Transform {
     match load {
-        // Level, whoever leans under it.
-        Load::Plank => Transform::from_translation(PLANKS)
-            .with_rotation(Quat::from_rotation_x(bearing(load).lean)),
+        // Level from end to end, whoever leans under it.
+        Load::Plank => Transform::from_translation(PLANKS).with_rotation(
+            Quat::from_rotation_x(PLANKS_LEAN_RAD) * Quat::from_rotation_z(SHOULDER_RAD),
+        ),
         Load::Sack | Load::Yoke => Transform::IDENTITY,
     }
 }
@@ -313,7 +326,11 @@ fn hold(
             && let Ok(mut thing) = parts.get_mut(thing)
         {
             let up = ((now - burden.since) / TAKE_UP_S) as f32;
-            let at = between(comes(burden.load), sits(burden.load), smoothstep(0.0, 1.0, up));
+            let at = between(
+                comes(burden.load),
+                sits(burden.load),
+                smoothstep(0.0, 1.0, up),
+            );
             thing.set_if_neq(at);
         }
         let has_it = matches!(state.carry_grip, CarryGrip::Load(_));
@@ -391,8 +408,12 @@ fn grips(load: Load) -> [Option<Grip>; 2] {
     match load {
         // Round the outer edge, with the fingers on top.
         Load::Plank => {
-            let edge = PLANKS + vec3(-0.083, 0.0, -0.25);
-            [Some((edge, Vec3::Z, vec3(0.4, -1.0, -0.1))), None]
+            let it = sits(load);
+            let edge = it.transform_point(vec3(-0.083, 0.0, -0.25));
+            [
+                Some((edge, it.rotation * Vec3::Z, vec3(0.3, -1.0, -0.4))),
+                None,
+            ]
         }
         // One hand over the other, with the thumbs up.
         Load::Sack => {
@@ -400,7 +421,7 @@ fn grips(load: Load) -> [Option<Grip>; 2] {
             let up = high - low;
             [
                 Some((low, up, vec3(1.0, -0.7, 0.1))),
-                Some((high, up, vec3(1.0, -0.8, -0.1))),
+                Some((high, up, vec3(1.1, -0.5, -0.3))),
             ]
         }
         // On the ropes, to keep the pails from swinging.
@@ -409,7 +430,7 @@ fn grips(load: Load) -> [Option<Grip>; 2] {
             let at = crown.lerp(top, 0.57);
             let hand = |side: f32| {
                 let mirror = vec3(side, 1.0, 1.0);
-                Some((at * mirror, (top - crown) * mirror, vec3(0.3, -1.0, 0.6)))
+                Some((at * mirror, (top - crown) * mirror, vec3(0.3, -1.0, 0.3)))
             };
             [hand(-1.0), hand(1.0)]
         }
@@ -431,7 +452,7 @@ impl Bearing {
             })
         });
         let (lean, aslant, head) = match load {
-            Load::Plank => (0.05, -0.04, 0.0),
+            Load::Plank => (PLANKS_LEAN_RAD, -0.04, 0.0),
             Load::Sack => (0.38, -0.05, 0.6),
             Load::Yoke => (YOKE_LEAN_RAD, 0.0, 0.5),
         };
@@ -447,7 +468,9 @@ impl Bearing {
 /// The left arm of whoever bears this, upper arm and forearm.
 pub(super) fn left_arm(load: Load) -> (Quat, Quat) {
     let arm = bearing(load).arms[0].as_ref();
-    arm.map_or((Quat::IDENTITY, Quat::IDENTITY), |arm| (arm.upper, arm.fore))
+    arm.map_or((Quat::IDENTITY, Quat::IDENTITY), |arm| {
+        (arm.upper, arm.fore)
+    })
 }
 
 /// Lays the stance over a pose, as far as it has come. `right` is how far the right hand is on it, for
@@ -455,8 +478,18 @@ pub(super) fn left_arm(load: Load) -> (Quat, Quat) {
 pub(super) fn bear(pose: &mut PoseDeltas, load: Load, weight: f32, right: f32, gaze: f32) {
     let bearing = bearing(load);
     for (arm, upper, fore, weight) in [
-        (&bearing.arms[0], &mut pose.left_upper_arm, &mut pose.left_forearm, weight),
-        (&bearing.arms[1], &mut pose.right_upper_arm, &mut pose.right_forearm, right),
+        (
+            &bearing.arms[0],
+            &mut pose.left_upper_arm,
+            &mut pose.left_forearm,
+            weight,
+        ),
+        (
+            &bearing.arms[1],
+            &mut pose.right_upper_arm,
+            &mut pose.right_forearm,
+            right,
+        ),
     ] {
         if let Some(arm) = arm {
             upper.blend_over(JointDelta::from_rotation(arm.upper), weight);
