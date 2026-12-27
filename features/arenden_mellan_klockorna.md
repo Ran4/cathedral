@@ -22,7 +22,7 @@ personer har sin post där.
 
 I den platta staden är vägen mellan Bellstand och Coswald's Yard en lång omväg, så där är turerna kortare.
 
-**Det bärarna bär:** plankor (Ansel Dask, Colm Quern, Gile Crake), säckar (Sibbe Stott, Aldith Marle) och ok med hinkar (Renna Crake, Noll Hobbe). Aldith Marle ser dåligt och får därför ingen planka.
+**Det bärarna bär:** plankor (Ansel Dask, Colm Quern, Gile Crake), säckar (Sibbe Stott, Ewart Lark) och ok med hinkar (Renna Crake, Noll Hobbe).
 
 ## Regler
 
@@ -31,7 +31,8 @@ I den platta staden är vägen mellan Bellstand och Coswald's Yard en lång omv�
 * **Posten i rundan är orörd.** Hunger, törst, regn, lagen och ett samtal går före ärendet, och nästa stopp avbryter inget samtal.
 * **Den som är hungrig vid middagen går hem och äter sig mätt först,** och går ut sedan.
 * **Köpen ska inte ändras:** den som är ute letar efter mat från sin vanliga post, eller från hemmet på eftermiddagen. Ingen av dem säljer, vaktar en brunn eller har en plats i de öppna husen.
-* **Lasten är bara bild,** aldrig ett föremål. De tar upp den när de går från gården, behåller den om de stannar på vägen och har ställt ned den när de är framme.
+* **Lasten är bara bild,** aldrig ett föremål. De tar upp den när de går från gården, behåller den om de stannar på vägen och har ställt ned den när de är framme. Den som inte hinner fram före
+  klockan stannar på gården. I den platta staden, där vägen är dubbelt så lång, bär ingen något på eftermiddagen.
 * **Den som frågar får veta vart de är på väg,** till exempel "the bend of Fabric Way, with a message".
 
 ## Räknat, inte sett i spelet

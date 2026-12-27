@@ -78,8 +78,8 @@ fn a_forenoon_in_the_streets(nav: &Arc<NavData>) {
         bore.len()
     );
     assert_eq!((out.len(), bore.len()), (30, 7));
-    assert!(came[0] >= 12, "{came:?}");
-    assert!(!nav.is_terraced() || came[1] >= 8, "{came:?}");
+    assert!(came[0] >= 24, "{came:?}");
+    assert!(!nav.is_terraced() || came[1] >= 18, "{came:?}");
 
     // At noon the bell calls them home.
     city.step_until(100, "noon", sixty_times, |city, _| hour(city) >= 12.1);

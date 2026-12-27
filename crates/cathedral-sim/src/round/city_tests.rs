@@ -1316,6 +1316,21 @@ fn a_load_goes_from_the_yard_to_the_works() {
         assert_eq!(bears(8.9, works, true), None, "{city}: they are there");
         assert_eq!(bears(9.0, street, true), None, "{city}: out for a meal");
         assert_eq!(bears(12.1, yard, true), None, "{city}: noon");
+
+        // No bell finds anybody on the way with a load.
+        for (who, _) in outings::everybody() {
+            let id = ActorId::from_raw(who);
+            world.characters.get_mut(&id).unwrap().state.needs = Default::default();
+            let nav = world.nav.clone().unwrap();
+            let stop = |minute: i32| {
+                let time = at_hour(f64::from(minute) / 60.0, Weekday::Second);
+                round.outing(&world, &nav, &id, time)
+            };
+            for minute in 8 * 60..15 * 60 {
+                let rings = stop(minute) == Some(works) && stop(minute + 1).is_none();
+                assert!(!rings, "{city}: {who} after minute {minute}");
+            }
+        }
     }
 }
 

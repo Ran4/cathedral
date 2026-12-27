@@ -191,7 +191,7 @@ static WAYS: [Way; 9] = [
             ("p000d", YARD),
             ("p000i", YARD),
             ("p000f", YARD),
-            ("p002a", YARD),
+            ("p007l", YARD),
             ("b3glc", YARD),
         ],
         climbing: &[(WORKS, 40.0), (COSWALD, 42.0)],
@@ -265,8 +265,8 @@ static WAYS: [Way; 9] = [
     },
 ];
 
-/// What each of those with a load has, in the order of their list. Sibbe Stott sieves the lime and
-/// Gile Crake mends the bridges. Aldith Marle sees badly, and is better off without a plank.
+/// What each of those with a load has, in the order of their list. Sibbe Stott sieves the lime, and
+/// Gile Crake mends the bridges.
 const LOADS: [Load; 7] = [
     Load::Yoke,
     Load::Sack,
@@ -301,7 +301,7 @@ impl Way {
     fn now(&self, nth: usize, terraced: bool, time: WorldTime) -> Option<Stop> {
         let hour = time.fraction * 24.0;
         let mut spans = OUT.into_iter();
-        let [from, _, step] = spans.find(|[from, to, _]| (*from..*to).contains(&hour))?;
+        let [from, to, step] = spans.find(|[from, to, _]| (*from..*to).contains(&hour))?;
         let mut since = (hour - from - step * nth as f64) * 60.0;
         if since < 0.0 || time.weekday == Weekday::Bellday {
             return None;
@@ -313,10 +313,15 @@ impl Way {
             since += whole - stops[stops.len() - 1].1;
         }
         since %= whole;
+        let left = (to - hour) * 60.0;
+        let (home, _) = stops[stops.len() - 1];
         stops.iter().find_map(|(stop, minutes)| {
             let here = since < *minutes;
+            // Nobody sets out with a load that they would have to put down half way when the bell
+            // rings. They stay in the yard.
+            let late = self.errand == Errand::Load && minutes - since > left;
             since -= minutes;
-            here.then_some(*stop)
+            here.then_some(if late { home } else { *stop })
         })
     }
 }
