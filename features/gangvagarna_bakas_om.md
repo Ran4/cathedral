@@ -581,7 +581,7 @@ Skrivet 2026-12-26. Byggs till 50 (`vertikalitet/M10A_norra_portstrak.md`). Lika
 | Virke vid `omb_f0071` | 275,05 till 276,58; 94,65 till 95,27 | 0,9 m |
 
 Allt står på den norra sidan, där ingen har sin gånglinje längs väggen. Räknat på båda näten: varje linje och ståplats har minst 0,60 m mer fritt än provet
-`what_stands_on_the_street_is_in_nobodys_way` kräver. Vagnen på Lantern Road med dem som leder hästen går 13 cm från blocken, och
+`what_stands_on_the_street_is_in_nobodys_way` kräver. Vagnen på Lantern Road med dem som leder hästen går 7 cm från blocken, och
 längre från allt annat. Stöttorna under `omb_f0064` ligger inom 16 cm från väggen och är inget hinder.
 
 **Vid bakningen** blir `later` till `thing`: `baked=False` tas bort från `PORT` i `scripts/tally/streets.py`, och gatan packas om.
