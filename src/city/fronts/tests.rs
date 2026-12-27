@@ -363,8 +363,8 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             // One house stands between two of the streets, and some have a front to the Gradine as
             // well, or two.
             let count = match front.house {
-                "omb_f0421" | "omb_f0423" => 3,
-                "omb_f0059" | "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422"
+                "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
+                "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422"
                 | "omb_f0424" | "omb_i0499" => 2,
                 _ => 1,
             };
@@ -1089,14 +1089,16 @@ fn only_one_sign_hung_in_a_front() {
         if !on_street(house, doors[&house.id]) {
             continue;
         }
-        let storeys = of(&house.id).iter().flat_map(|front| &front.storeys);
+        let over_the_door = of(&house.id).iter();
+        let over_the_door = over_the_door.filter(|front| front.edge == doors[&house.id]);
+        let storeys = over_the_door.flat_map(|front| &front.storeys);
         let lowest = storeys.map(|storey| storey[2]).fold(f32::MAX, f32::min);
         // The arm of a sign, with the joists over it (`shop_signs.rs`).
         assert!(lowest - 0.22 > 3.35, "{}: {lowest}", house.id);
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 6);
+    assert_eq!(under, 8);
 }
 
 #[test]

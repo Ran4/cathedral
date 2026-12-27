@@ -307,6 +307,11 @@ def houses(street):
             if b["id"] == h.house or abs(out) > 1.5:
                 continue
             for end, gap in ((1, min(along) - h.wide / 2), (0, -h.wide / 2 - max(along))):
+                if 0 < gap < 2 and street.washed:
+                    # They can be turned a little from each other, and then the other one has less room.
+                    ring = [np.array(corner, float) for corner in b["polygon"]]
+                    own = [np.array(corner, float) for corner in h.plan["polygon"]]
+                    gap = min([gap] + [float(np.linalg.norm(p - q)) for p in own for q in ring])
                 if 0 < gap < 2:
                     h.bare[end] = h.bare[end] and b["levels"] < h.levels
                     h.gap[end] = min(0.42, max(0.06, gap / 2 - 0.05))

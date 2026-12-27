@@ -381,7 +381,7 @@ _FINE = dict(
 CHAPTER = Street(
     "fabric_south_cross", (50.0, 150.0), _ROW | _NEAR | {"omb_f0424/3": 3},
     width=7.0, dice=(10760, 101000, 102000, 10790, 10820),
-    last=(0.8, 1.05), first=(0.6, 0.85), step=(0.22, 0.36), most=1.25, brow_most=1.45, halves=(0.2, 0.32),
+    last=(0.8, 1.05), first=(0.62, 0.85), step=(0.22, 0.36), most=1.25, brow_most=1.45, halves=(0.2, 0.32),
     arm=2.9, sail=(0.6, 0.8), board=(0.8, 0.95), stretch=92.0, far=95.0, homes=0.4, few=0.5, carved=1, **_FINE,
     high={"omb_f0424", "omb_f0429"},
     bays={"omb_f0424", "omb_f0426", "omb_f0430", "omb_f0421", "omb_f0417"},
@@ -428,15 +428,17 @@ GRADINE = Street(
 # the steps, and what they show the Gradine over the walls of the terrace. Nobody lives in them. They belong to
 # the trade, and the one at the foot sells candles to those who go up.
 STAIR = Street(
-    "great_stair", (0.0, 176.0), {"omb_f0059": 2, "omb_i0499": 2, "omb_f0059/1": 1, "omb_i0499/1": 1, "omb_f0060/1": 1, "omb_f0060": 0, "omb_f0416": 3},
+    "great_stair", (0.0, 176.0), {"omb_f0059": 2, "omb_i0499": 2, "omb_f0059/1": 1, "omb_i0499/1": 1, "omb_f0060/1": 1, "omb_f0060": 0, "omb_f0416": 3, "omb_f0059/3": 3},
     # The steps rise nine metres past these walls, close by the one on the right.
     width=3.8, high={"omb_i0499", "omb_i0499/1", "omb_f0060"}, dice=(13760, 131000, 132000, 13790, 13820),
-    last=(0.6, 0.8), first=(0.5, 0.65), step=(0.18, 0.3), most=1.1, brow_most=1.4, halves=(0.2, 0.3),
+    last=(0.62, 0.8), first=(0.62, 0.72), step=(0.18, 0.3), most=1.15, brow_most=1.4, halves=(0.2, 0.3),
     arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=76.0, homes=0.4, few=0.5, carved=2, **_FINE,
-    bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416"}, spires={"omb_f0059", "omb_f0059/1"},
+    bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416", "omb_f0059/3"}, spires={"omb_f0059", "omb_f0059/1"},
     trades={"omb_f0059": "candles"}, signs={"omb_f0059": [(0.32, -1.4, (0, 2))]},
+    # The city hangs a board over the door of this one.
+    kept={"omb_f0416": [(-0.1, 0.1, 2.4, 3.42)]},
     # From the head of the stair one looks up at the rose, so no banner hangs here.
-    taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0)},
+    taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0), "omb_f0059": (1.2, 2.0), "omb_f0416": (-3.35, -1.85)},
 )
 
 # The south end of the Cut, from the square before Maren's Green down to the Old Sluice, where the river trade comes
@@ -477,7 +479,7 @@ MASONS = Street(
     bays={"omb_f0076", "omb_f0079", "omb_f0074"},
     pents={"omb_f0077"},
     # Two stonecutters, a mason, a worker of wax and one who tends a furnace. Stones hang over the way to them.
-    trades={"omb_f0073": "chisels", "omb_f0074": "moulds", "omb_f0080": "plumbs", "omb_f0079": "cakes", "omb_f0081": "irons"},
+    trades={"omb_f0073": "moulds", "omb_f0074": "chisels", "omb_f0080": "plumbs", "omb_f0079": "cakes", "omb_f0081": "irons"},
     arms={"omb_f0074": (0.25, "stone"), "omb_f0078": (0.0, "bale"), "omb_f0075": (-0.2, "cask"), "omb_f0080": (0.28, "stone")},
     signs={"omb_f0072": [(0.28, -1.0, (1, 2))], "omb_f0076": [(-0.3, 0.9, (0, 1))]},
     # The balcony of the mason.

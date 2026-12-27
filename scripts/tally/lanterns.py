@@ -87,7 +87,7 @@ WHERE = {
         ("omb_f0430", 2.0),  # the last house, and the way on to the Stone Gate
     ],
     "gradine": [
-        ("omb_f0421/3", 1.6),  # by the door of the house of the scales
+        ("omb_f0421", 2.0),  # the house of the scales, towards the square
         ("omb_f0423", 0.0),  # over against the porch of the cathedral
     ],
     "great_stair": [

@@ -69,11 +69,9 @@ def spire(k, wood, face, c, half, deep, foot, high, tiles, tone, rolls):
     peak = face.at(c, foot + high, deep * 0.42)
     keep, k.r = k.r, np.random.default_rng(31)
     for a, b in zip(corner, corner[1:]):
-        middle = (a + b) / 2
-        nudge = peak - middle
-        nudge[1] = 0.0
-        nudge = -nudge / np.linalg.norm(nudge) * 0.02
-        wood.slope(a, b, peak + nudge, peak, sag=0.0, step=2.0, rolls=9.0, base=tiles, seed=31)
+        # At the point it is a hair wide, the same way as below, or its last faces would be turned.
+        nudge = (b - a) / np.linalg.norm(b - a) * 0.01
+        wood.slope(a, b, peak + nudge, peak - nudge, sag=0.0, step=2.0, rolls=9.0, base=tiles, seed=31)
     for p in corner[1:3]:
         k.pole(p + UP * 0.02, peak + UP * 0.02, 0.05, tiles * 0.9, k.tile, 5, 0.8, ends=False)
     k.r = keep
