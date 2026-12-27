@@ -91,7 +91,7 @@ def posted(k, h, u, city, r):
         to = min(y + r.uniform(0.19, 0.27), top)
         k.tint(k.oak, oak * r.uniform(0.62, 0.82), 0.1)
         ring = [(-half, y + 0.004), (half, y + 0.004), (half, to - 0.004), (-half, to - 0.004)]
-        k.oak.face([f.at(*q, 0.05) for q in ring], s.out, [(q[1], -q[0]) for q in ring])
+        k.oak.face([f.at(*q, 0.05) for q in ring], s.out, [(q[1], -q[0]) for q in ring], probes=[f.at(q[0] * 0.9, q[1], 0.18) for q in ring])
         y = to
     for way in (-1, 1):
         k.plain(k.oak, f, sorted((way * half, way * (half + 0.14))), (min(ground) - 0.3, top + 0.08), (0, 0.13), oak * 0.66, skip="bd")
@@ -116,14 +116,16 @@ def dovecote(k, wood, h, p, y, out, r):
     s, (foot, head) = h.side, y
     face = s.moved(out)
     wood.dark(face, (p.a, p.b), (foot - 0.02, head + 0.02), -0.045)
-    lime = vec(0.60, 0.57, 0.50)
+    # Limed every year: far lighter than any other wood on the street.
+    lime = vec(1.75, 1.66, 1.48)
     x = p.a
     while x < p.b - 0.02:
         to = min(x + r.uniform(0.22, 0.31), p.b)
         k.tint(k.oak, lime * r.uniform(0.86, 1.04), 0.06)
         d = r.uniform(-0.022, 0.0)
         ring = [(x + 0.004, foot), (to - 0.004, foot), (to - 0.004, head), (x + 0.004, head)]
-        k.oak.face([face.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring])
+        # Their ends go in behind the beams, where it is black.
+        k.oak.face([face.at(*q, d) for q in ring], s.out, [(q[0], -q[1]) for q in ring], probes=[face.at(q[0], foot + (head - foot) * (0.35 if q[1] == foot else 0.72), 0.24) for q in ring])
         x = to
     wood.rail(face, (p.a, p.b), foot + 0.10, 0.22, 0.20, p.oak, 0.012)
     wood.rail(face, (p.a, p.b), head - 0.10, 0.20, 0.18, p.oak, 0.012)
@@ -136,16 +138,31 @@ def dovecote(k, wood, h, p, y, out, r):
     wood.window(face, u, low, w, tall, "lattice", p.oak)
     h.panes.append((u, low, w, tall, out - 0.065, out - 0.065 - 0.15))
     a, b = (p.a + 0.32, u - w / 2 - 0.30) if way > 0 else (u + w / 2 + 0.30, p.b - 0.32)
-    level = foot + 0.42
-    while level + 0.30 < head - 0.2:
-        count = max(2, int((b - a) / 0.40))
-        k.plain(k.oak, face.frame((a + b) / 2, level - 0.045, 0), (-(b - a) / 2, (b - a) / 2), (0.0, 0.045), (0.0, 0.19), p.oak * 1.1, skip="b", grain=0)
+    level, row = foot + 0.46, 0
+    while level + 0.36 < head - 0.2:
+        count = max(2, int((b - a) / 0.52))
+        # One stands under them, and a broad ledge would hide the holes.
+        k.plain(k.oak, face.frame((a + b) / 2, level - 0.040, 0), (-(b - a) / 2, (b - a) / 2), (0.0, 0.040), (0.0, 0.115), p.oak * 0.9, skip="b", grain=0)
         for i in range(count):
             v = a + (b - a) * (i + 0.5) / count
             k.dark.brush = vec(0.05, 0.045, 0.04)
-            hole = ((-0.078, 0.0), (0.078, 0.0), (0.078, 0.12), (0.045, 0.175), (-0.045, 0.175), (-0.078, 0.12))
+            hole = ((-0.105, 0.02), (0.105, 0.02), (0.105, 0.19), (0.062, 0.265), (-0.062, 0.265), (-0.105, 0.19))
             k.dark.face([face.at(v + e, level + f, 0.006) for e, f in hole], s.out, [(0, 0)] * 6)
-        level += 0.50
+            if (i * 5 + row * 3) % 7 == 1:
+                dove(k, face.frame(v + (b - a) / count * 0.5, level, 0.055), 1 if (i + row) % 2 else -1, r)
+        level, row = level + 0.62, row + 1
+
+
+def dove(k, f, way, r):
+    """One that sits, with its head to the side that `way` says."""
+    import trades
+
+    white = trades.dull(vec(0.46, 0.45, 0.42) * r.uniform(0.75, 1.0))
+    k.dark.brush = white
+    # Its body lies along the ledge, and rises towards the breast.
+    body = f.on(-0.17 * way, 0.055, 0, roll=-78 * way)
+    k.lathe(k.dark, body, [(0.0, 0.0), (0.016, 0.01), (0.022, 0.10), (0.052, 0.17), (0.056, 0.23), (0.030, 0.285), (0.0, 0.30)], n=6)
+    k.lathe(k.dark, f.on(0.105 * way, 0.125, 0), [(0.0, 0.0), (0.026, 0.012), (0.027, 0.036), (0.0, 0.056)], n=6)
 
 
 def fowl(k, f, room, r):

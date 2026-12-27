@@ -643,7 +643,7 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     bridge = h.street.bridge
     at_bridge = h.along(bridge[2]) if bridge and h.id in bridge[:2] else 99.0
     count = max(1, round(p.wide / 3.3))
-    hatch = (h.goods and r.random() < 0.30 or h.id in h.street.hatches) and not bay
+    hatch = (h.goods and r.random() < 0.30 and h.id not in h.street.drying or h.id in h.street.hatches) and not bay
     for i in range(count):
         u = p.a + p.wide * (i + 0.5) / count + r.uniform(-0.12, 0.12) * (count > 1)
         if bay and abs(u - c) < 2.1 or abs(u - at_bridge) < 1.9:
