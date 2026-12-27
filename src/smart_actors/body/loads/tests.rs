@@ -21,7 +21,7 @@ const WHO: [(&str, Load); 7] = [
     ("p000d", Load::Plank),
     ("p000i", Load::Yoke),
     ("p000f", Load::Plank),
-    ("p007l", Load::Sack),
+    ("p007g", Load::Sack),
     ("b3glc", Load::Plank),
 ];
 /// He has a blanket of his own over his arm.
@@ -298,6 +298,23 @@ fn a_load_is_put_down_and_ones_own_taken_up_again() {
     assert_eq!(yard.things("load_planks"), 0);
 }
 
+/// Whoever comes late has turned round before they stood, and does not bear it home again.
+#[test]
+fn nobody_bears_a_load_away_from_the_works() {
+    let mut yard = Yard::open();
+    let root = yard.root(ANSEL);
+    yard.look_at(root);
+    yard.walk(ANSEL, 2.1);
+    yard.bind(ANSEL, Some(Load::Plank));
+    yard.run(1.5);
+    yard.bind(ANSEL, None);
+    yard.run(5.0);
+    assert!(yard.laid().is_empty());
+    yard.run(4.0);
+    assert!(yard.get::<Burden>(root).is_none());
+    assert_eq!(yard.laid().len(), 1);
+}
+
 /// Whoever is far off lets it go without a trace, and so does everybody when another game is loaded.
 #[test]
 fn nothing_is_left_of_a_load_that_nobody_sees_put_down() {
@@ -315,7 +332,10 @@ fn nothing_is_left_of_a_load_that_nobody_sees_put_down() {
         } else {
             yard.app.world_mut().write_message(WorldLoaded);
         }
-        yard.run(1.0);
+        for _ in 0..20 {
+            yard.run(0.05);
+            assert!(yard.laid().is_empty(), "far off: {far}");
+        }
         assert!(yard.get::<Burden>(root).is_none());
         assert_eq!(yard.things("load_planks"), 0);
     }

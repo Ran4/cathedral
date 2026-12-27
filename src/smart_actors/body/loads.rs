@@ -30,6 +30,9 @@ const FRAMES: u32 = 6;
 /// They stand when no step of theirs has been heard of for so long. The round never says that
 /// somebody has stopped, and some wait a moment to let others by.
 const STOOD_S: f64 = 0.8;
+/// From where the round has them there it is eleven metres at the most to their own place. Whoever
+/// walks still after this has turned round, or is led elsewhere.
+const LAST_STEPS_S: f64 = 7.0;
 /// So long it takes to get it up, and to put it down.
 const TAKE_UP_S: f64 = 0.6;
 const PUT_DOWN_S: f64 = 0.7;
@@ -83,8 +86,9 @@ struct Burden {
     thing: Option<Entity>,
     /// The same afterwards, for the one frame that it takes until the other is drawn.
     old: Option<Entity>,
-    /// When they took it up.
+    /// When they took it up, and when the round had them there with it.
     since: f64,
+    over: Option<f64>,
     /// The last that was heard of their walk, and when they last took a step.
     step: u64,
     stepped: f64,
@@ -101,6 +105,18 @@ struct Laid {
     from: Transform,
     to: Transform,
     since: f64,
+}
+
+impl Laid {
+    /// Places all over the ground that it takes.
+    fn spots(&self) -> impl Iterator<Item = Vec3> {
+        let at = self.place * beside(self.load, self.nth);
+        let half = half(self.load);
+        (0..25).map(move |k| {
+            let [x, z] = [k % 5, k / 5].map(|i| i as f32 / 2.0 - 1.0);
+            at.transform_point(vec3(half.x * x, 0.0, half.y * z))
+        })
+    }
 }
 
 pub(in crate::smart_actors) fn install(app: &mut App) {
@@ -196,9 +212,15 @@ fn take_up_and_put_down(
             all.insert(id.clone(), None);
             continue;
         };
+        let over = (!still).then(|| burden.over.unwrap_or(now));
+        if burden.over != over {
+            burden.over = over;
+        }
         // They go the last steps to their own place with it.
         let seen = near(stands.translation) && !another_world;
-        if still || seen && now - burden.stepped < STOOD_S {
+        let goes_on =
+            now - burden.stepped < STOOD_S && over.is_some_and(|over| now - over < LAST_STEPS_S);
+        if still || seen && goes_on {
             all.insert(id.clone(), Some(burden.load));
             continue;
         }
@@ -230,11 +252,23 @@ fn take_up_and_put_down(
         let place = place.unwrap_or_else(|| {
             let here = |at: &Vec3| at.distance(stands.translation) < 4.0;
             let people = people.iter().map(|at| at.translation);
-            let things = laid.iter().map(|(_, there)| there.place.translation);
+            let things = laid.iter().flat_map(|(_, there)| there.spots());
             let taken: Vec<Vec3> = people.chain(things).filter(here).collect();
             place_for(load, stands, &land, &taken)
         });
         let nth = nth.unwrap_or(0);
+        let lies = place * beside(load, nth);
+        // What others have laid where this one comes to lie has been used.
+        let room = half(load) + 0.1;
+        for (old, there) in &laid {
+            let in_the_way = there.spots().any(|spot| {
+                let off = lies.rotation.inverse() * (spot - lies.translation);
+                off.x.abs() < room.x && off.z.abs() < room.y
+            });
+            if there.who != *id && in_the_way {
+                commands.entity(old).try_despawn();
+            }
+        }
         for piece in pieces(load) {
             let from = hands::flight_pose(&chest.mul_transform(piece.worn));
             commands.spawn((
@@ -250,7 +284,7 @@ fn take_up_and_put_down(
                     place,
                     nth,
                     from,
-                    to: place * beside(load, nth) * piece.lies,
+                    to: lies * piece.lies,
                     since: now + piece.late,
                 },
             ));
@@ -282,6 +316,7 @@ fn take_up_and_put_down(
                 thing: Some(thing),
                 old: None,
                 since: now,
+                over: None,
                 step: 0,
                 stepped: now,
             });
@@ -317,9 +352,9 @@ fn sits(load: Load) -> Transform {
 fn comes(load: Load) -> Transform {
     let mut at = sits(load);
     at.translation += match load {
-        Load::Plank => vec3(-0.20, -1.0, -0.10),
-        Load::Sack => vec3(0.0, -0.55, 0.10),
-        Load::Yoke => vec3(0.0, -0.30, 0.22),
+        Load::Plank => vec3(-0.20, -1.39, -0.10),
+        Load::Sack => vec3(0.0, -0.87, 0.10),
+        Load::Yoke => vec3(0.0, -0.26, 0.22),
     };
     at
 }
@@ -370,6 +405,15 @@ fn pieces(load: Load) -> Vec<Piece> {
     }
 }
 
+/// Half of the ground that one of these takes, across and along.
+fn half(load: Load) -> Vec2 {
+    match load {
+        Load::Plank => vec2(0.10, 1.16),
+        Load::Sack => vec2(0.21, 0.16),
+        Load::Yoke => vec2(0.74, 0.17),
+    }
+}
+
 /// Where the next one goes: on the planks, beside the sack or behind the pails.
 fn beside(load: Load, nth: usize) -> Transform {
     let nth = nth as f32;
@@ -383,21 +427,16 @@ fn beside(load: Load, nth: usize) -> Transform {
 /// A place for it beside or behind whoever puts it down, so that nothing goes through them on the
 /// way there, and where nobody stands and nothing lies.
 fn place_for(load: Load, stands: &Transform, land: &Ground, taken: &[Vec3]) -> Transform {
-    let (half, asides) = match load {
-        Load::Plank => (
-            vec2(0.10, 1.16),
-            [[-0.46, 0.35], [-0.46, 1.45], [-0.90, 0.35]],
-        ),
-        Load::Sack => (
-            vec2(0.21, 0.16),
-            [[-0.45, 0.28], [-0.45, 0.75], [-0.90, 0.28]],
-        ),
-        Load::Yoke => (vec2(0.74, 0.17), [[0.0, 0.48], [0.0, 0.85], [0.0, 1.25]]),
+    let room = half(load) + 0.2;
+    let asides = match load {
+        Load::Plank => [[-0.46, 0.35], [-0.46, 1.45], [-0.90, 0.35]],
+        Load::Sack => [[-0.45, 0.28], [-0.45, 0.75], [-0.90, 0.28]],
+        Load::Yoke => [[0.0, 0.48], [0.0, 0.90], [0.0, 1.30]],
     };
     let free = |[x, z]: &[f32; 2]| {
         taken.iter().all(|at| {
             let off = stands.rotation.inverse() * (*at - stands.translation);
-            (off.x - x).abs() > half.x + 0.2 || (off.z - z).abs() > half.y + 0.2
+            (off.x - x).abs() > room.x || (off.z - z).abs() > room.y
         })
     };
     let [x, z] = asides.into_iter().find(free).unwrap_or(asides[0]);
