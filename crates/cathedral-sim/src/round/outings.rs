@@ -42,11 +42,12 @@ const fn stop(x: f64, z: f64, name: &'static str) -> Stop {
     }
 }
 
-const WICKMARKET: Stop = stop(-13.875, 272.125, "The Wickmarket");
+const KILNS: Stop = stop(-63.375, 142.625, "Cinder Row");
 const GRADINE: Stop = stop(27.125, 127.125, "The Gradine");
 const SIDE_STREET: Stop = stop(53.875, 132.875, "the street above the great stair");
 const BEND: Stop = stop(80.625, 66.625, "the bend of Fabric Way");
 const WORKS: Stop = stop(76.125, 55.125, "the north side of the Lanthorn");
+const CHAPTER: Stop = stop(80.625, -22.375, "the lane to the Chapter house");
 const COSWALD: Stop = stop(197.125, 75.125, "Coswald's Yard");
 const CORNER: Stop = stop(220.625, 56.125, "the corner below Coswald's Yard");
 const CROOKNECK: Stop = stop(201.875, 25.625, "Crookneck Lane");
@@ -71,31 +72,27 @@ struct Way {
 
 const YARD: &str = "Coswald's Yard";
 const BELL: &str = "The Bellstand";
-const WICK: &str = "The Wickmarket";
+const PRESS: &str = "Chapter house and Grey Press";
+const ROW: &str = "Cinder Row";
 
 static WAYS: [Way; 9] = [
     Way {
         errand: Errand::Message,
         who: &[
-            ("p0064", WICK),
-            ("p005z", WICK),
-            ("p005y", WICK),
-            ("p005x", WICK),
+            ("p0045", PRESS),
+            ("p0046", PRESS),
+            ("p0047", PRESS),
+            ("p004f", PRESS),
         ],
         climbing: &[
-            (SIDE_STREET, 43.0),
-            (BEND, 22.0),
+            (BEND, 30.0),
+            (GRADINE, 30.0),
+            (BEND, 30.0),
             (COSWALD, 30.0),
-            (BEND, 27.0),
-            (SIDE_STREET, 24.0),
-            (WICKMARKET, 44.0),
+            (BEND, 28.0),
+            (CHAPTER, 29.0),
         ],
-        level: &[
-            (SIDE_STREET, 90.0),
-            (BEND, 42.0),
-            (SIDE_STREET, 42.0),
-            (WICKMARKET, 92.0),
-        ],
+        level: &[(BEND, 33.0), (GRADINE, 48.0), (BEND, 48.0), (CHAPTER, 33.0)],
     },
     Way {
         errand: Errand::Message,
@@ -191,7 +188,7 @@ static WAYS: [Way; 9] = [
             ("p000d", YARD),
             ("p000i", YARD),
             ("p000f", YARD),
-            ("p007l", YARD),
+            ("p007g", YARD),
             ("b3glc", YARD),
         ],
         climbing: &[(WORKS, 40.0), (COSWALD, 42.0)],
@@ -199,23 +196,19 @@ static WAYS: [Way; 9] = [
     },
     Way {
         errand: Errand::Look,
-        who: &[("p005h", WICK), ("p0058", WICK)],
+        who: &[("p007a", ROW), ("p007b", ROW)],
         climbing: &[
             (GRADINE, 60.0),
             (SIDE_STREET, 30.0),
             (GRADINE, 26.0),
-            (WICKMARKET, 60.0),
+            (KILNS, 55.0),
         ],
-        level: &[
-            (GRADINE, 110.0),
-            (SIDE_STREET, 30.0),
-            (GRADINE, 26.0),
-            (WICKMARKET, 100.0),
-        ],
+        // It is too far to go: they stay at their post.
+        level: &[],
     },
     Way {
         errand: Errand::Look,
-        who: &[("p0041", "The Gradine"), ("p006g", "The Draper's Reach")],
+        who: &[("p0041", "The Gradine"), ("p003u", "The Gradine")],
         climbing: &[
             (SIDE_STREET, 45.0),
             (BEND, 45.0),
@@ -307,14 +300,14 @@ impl Way {
             return None;
         }
         let stops = self.stops(terraced);
+        let (home, last) = *stops.last()?;
         let whole: f64 = stops.iter().map(|(_, minutes)| minutes).sum();
         // From home in the afternoon, whoever bears something has to fetch it first.
         if from > 12.0 && self.errand == Errand::Load {
-            since += whole - stops[stops.len() - 1].1;
+            since += whole - last;
         }
         since %= whole;
         let left = (to - hour) * 60.0;
-        let (home, _) = stops[stops.len() - 1];
         stops.iter().find_map(|(stop, minutes)| {
             let here = since < *minutes;
             // Nobody sets out with a load that they would have to put down half way when the bell
@@ -454,7 +447,7 @@ impl Round {
             // Farther off than their way goes they have not been at the post.
             let stops = way.stops(nav.is_terraced()).iter();
             let far = stops.map(|(stop, _)| stop.at.distance(leg.at));
-            let far = far.fold(0.0, f64::max) + AT_STOP_M;
+            let far = far.reduce(f64::max)? + AT_STOP_M;
             return (position.distance(leg.at) <= far).then_some(leg.at);
         }
         // On the way home they come past the stalls as ever.

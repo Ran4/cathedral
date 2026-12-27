@@ -1143,7 +1143,7 @@ fn there_is_time_to_walk_from_one_stop_to_the_next() {
     for (city, nav) in cities_with_rooms() {
         let mut closest = f64::INFINITY;
         for (_, stops) in outings::ways(nav.is_terraced()) {
-            let before = stops.iter().cycle().skip(stops.len() - 1);
+            let before = stops.last().into_iter().chain(stops);
             for ((from, _), (to, minutes)) in before.zip(stops) {
                 assert!(nav.segment_walkable_exact(to.at, to.at), "{city} {to:?}");
                 let way = nav.connected_route(from.at, to.at, 0.0);
@@ -1239,7 +1239,9 @@ fn some_are_out_between_the_bells_and_nobody_at_noon() {
             });
             bound.count()
         };
-        for (hour, many) in [(8.4, 0), (11.0, 30), (12.5, 0), (14.0, 30), (15.5, 0)] {
+        // On level ground it is too far for two of them.
+        let all = if nav.is_terraced() { 30 } else { 28 };
+        for (hour, many) in [(8.4, 0), (11.0, all), (12.5, 0), (14.0, all), (15.5, 0)] {
             assert_eq!(out(&world, hour, Weekday::Second), many, "{city} {hour}");
         }
         assert_eq!(out(&world, 11.0, Weekday::Bellday), 0, "{city}");

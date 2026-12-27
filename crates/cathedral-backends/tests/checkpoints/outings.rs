@@ -77,7 +77,9 @@ fn a_forenoon_in_the_streets(nav: &Arc<NavData>) {
         out.len(),
         bore.len()
     );
-    assert_eq!((out.len(), bore.len()), (30, 7));
+    // On level ground it is too far for two of them.
+    let all = if nav.is_terraced() { 30 } else { 28 };
+    assert_eq!((out.len(), bore.len()), (all, 7));
     assert!(came[0] >= 24, "{came:?}");
     assert!(!nav.is_terraced() || came[1] >= 18, "{came:?}");
 
