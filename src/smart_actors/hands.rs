@@ -1167,7 +1167,8 @@ pub(super) mod models {
         add("load_sack", loads::sack());
         add("load_sack_down", loads::sack_down());
         add("load_yoke", loads::yoke());
-        add("load_yoke_down", loads::yoke_down());
+        add("load_pails", loads::pails());
+        add("load_beam", loads::beam_down());
         add("ladle_pot", ladle_pot());
         add("pie_basket", pies::basket());
         add("pie_lids", pies::pies());

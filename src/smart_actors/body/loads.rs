@@ -27,16 +27,18 @@ mod tests;
 
 /// The round is asked every so many frames.
 const FRAMES: u32 = 6;
-/// They go the last steps to their own place with it, but no longer than this.
-const CARRY_ON_S: f64 = 12.0;
+/// They stand when no step of theirs has been heard of for so long. The round never says that
+/// somebody has stopped, and some wait a moment to let others by.
+const STOOD_S: f64 = 0.8;
 /// So long it takes to get it up, and to put it down.
 const TAKE_UP_S: f64 = 0.6;
 const PUT_DOWN_S: f64 = 0.7;
 /// And so long they are bent for it.
 const STOOP_S: f64 = 0.9;
-const STOOP_RAD: f32 = 0.55;
-/// What has been put down is taken away when the player is so far off.
-const OUT_OF_SIGHT_M: f32 = 60.0;
+/// Nobody sees anything of it from farther off (`crowd_fade`), and what lies there is taken away.
+const OUT_OF_SIGHT_M: f32 = 150.0;
+/// So many of theirs lie in one place. Then these have been used.
+const HEAP: usize = 3;
 
 /// Where the middle of the lower plank lies on the shoulder, and how far that slopes outwards.
 const PLANKS: Vec3 = Vec3::new(-0.205, 0.390, -0.05);
@@ -53,6 +55,10 @@ pub(in crate::smart_actors) const ROPE: [Vec3; 2] = [
     Vec3::new(0.585, 0.404, 0.045),
     Vec3::new(0.585, -0.361, -0.024),
 ];
+/// From the crown of the bail to the bottom of a pail.
+pub(in crate::smart_actors) const PAIL_M: f32 = 0.404;
+/// So much lower than on the shoulders the beam lies on the pails.
+pub(in crate::smart_actors) const BEAM_DOWN_M: f32 = 0.125;
 
 /// Who is to bear what now, as the round has it.
 #[derive(Resource, Default, PartialEq)]
@@ -75,16 +81,23 @@ struct Burden {
     load: Load,
     /// What they have on them, until they put it down.
     thing: Option<Entity>,
+    /// The same afterwards, for the one frame that it takes until the other is drawn.
+    old: Option<Entity>,
     /// When they took it up.
     since: f64,
-    /// When the round had them there with it.
-    over: Option<f64>,
+    /// The last that was heard of their walk, and when they last took a step.
+    step: u64,
+    stepped: f64,
 }
 
 /// A load on its way to the ground, and there.
 #[derive(Component)]
 struct Laid {
     who: ActorId,
+    load: Load,
+    /// Where they have put down the first of these, and how many lay there before this one.
+    place: Transform,
+    nth: usize,
     from: Transform,
     to: Transform,
     since: f64,
@@ -123,7 +136,7 @@ fn follow_round(mut frame: Local<u32>, engine: NonSend<LocalEngine>, mut bound: 
 fn take_up_and_put_down(
     mut commands: Commands,
     time: Res<Time>,
-    bound: Res<Bound>,
+    mut bound: ResMut<Bound>,
     mut borne: ResMut<Borne>,
     assets: Res<ItemPropAssets>,
     land: Land,
@@ -143,11 +156,16 @@ fn take_up_and_put_down(
         (Entity, &ActorId, &BodyRig, &mut BodyPoseState),
         (With<ActorView>, Without<Burden>),
     >,
+    people: Query<&Transform, With<ActorView>>,
     laid: Query<(Entity, &Laid)>,
     places: Query<&GlobalTransform>,
     camera: Query<&GlobalTransform, With<PlayerCamera>>,
 ) {
+    // The people of another game have nothing on them, and have put nothing down.
     let another_world = loaded.read().count() > 0;
+    if another_world {
+        bound.0.clear();
+    }
     if bound.0.is_empty() && borne.0.is_empty() && bearers.is_empty() && laid.is_empty() {
         return;
     }
@@ -163,46 +181,77 @@ fn take_up_and_put_down(
     let mut wanted = bound.0.clone();
     let mut all = HashMap::new();
     for (id, stands, rig, mut state, mut burden) in &mut bearers {
+        let sample = inbox.0.get(id);
+        if let Some(sample) = sample.filter(|sample| sample.seq != burden.step) {
+            burden.step = sample.seq;
+            if sample.speed > SETTLED_SPEED_MPS as f32 {
+                burden.stepped = now;
+            }
+        }
         let still = wanted.remove(id) == Some(burden.load);
         let Some(thing) = burden.thing else {
+            if let Some(old) = burden.old.take() {
+                commands.entity(old).try_despawn();
+            }
             all.insert(id.clone(), None);
             continue;
         };
-        if still {
-            if burden.over.is_some() {
-                burden.over = None;
-            }
-            all.insert(id.clone(), Some(burden.load));
-            continue;
-        }
-        let over = *burden.over.get_or_insert(now);
-        let sample = inbox.0.get(id);
-        let walks = sample.is_some_and(|sample| sample.speed > SETTLED_SPEED_MPS as f32);
-        if walks && now - over < CARRY_ON_S {
+        // They go the last steps to their own place with it.
+        let seen = near(stands.translation) && !another_world;
+        if still || seen && now - burden.stepped < STOOD_S {
             all.insert(id.clone(), Some(burden.load));
             continue;
         }
         burden.thing = None;
+        burden.old = Some(thing);
         all.insert(id.clone(), None);
-        commands.entity(thing).try_despawn();
-        if !near(stands.translation) {
+        let Ok(chest) = places.get(rig.torso) else {
+            continue;
+        };
+        if !seen {
             continue;
         }
-        state.stoops_at(now);
-        if let Ok(chest) = places.get(rig.torso) {
-            let nth = laid.iter().filter(|(_, there)| there.who == *id).count();
-            let from = hands::flight_pose(&chest.mul_transform(leaves(burden.load)));
+        let load = burden.load;
+        state.stoops(now, if load == Load::Yoke { 0.30 } else { 0.55 });
+
+        let theirs = laid.iter().filter(|(_, there)| {
+            let near_by = there.place.translation.distance(stands.translation) < 2.5;
+            there.who == *id && there.load == load && near_by
+        });
+        let theirs: Vec<_> = theirs.collect();
+        let mut nth = theirs.iter().map(|(_, there)| there.nth + 1).max();
+        if nth.is_some_and(|nth| nth >= HEAP) {
+            for (thing, _) in &theirs {
+                commands.entity(*thing).try_despawn();
+            }
+            nth = Some(0);
+        }
+        let place = theirs.first().map(|(_, there)| there.place);
+        let place = place.unwrap_or_else(|| {
+            let here = |at: &Vec3| at.distance(stands.translation) < 4.0;
+            let people = people.iter().map(|at| at.translation);
+            let things = laid.iter().map(|(_, there)| there.place.translation);
+            let taken: Vec<Vec3> = people.chain(things).filter(here).collect();
+            place_for(load, stands, &land, &taken)
+        });
+        let nth = nth.unwrap_or(0);
+        for piece in pieces(load) {
+            let from = hands::flight_pose(&chest.mul_transform(piece.worn));
             commands.spawn((
                 Name::new("A load for the works, put down"),
-                Mesh3d(assets.model(down(burden.load))),
+                Mesh3d(assets.model(piece.model)),
                 MeshMaterial3d(assets.painted.clone()),
                 from,
+                GlobalTransform::from(from),
                 crowd_fade(),
                 Laid {
                     who: id.clone(),
+                    load,
+                    place,
+                    nth,
                     from,
-                    to: on_the_ground(burden.load, stands, &land, nth),
-                    since: now,
+                    to: place * beside(load, nth) * piece.lies,
+                    since: now + piece.late,
                 },
             ));
         }
@@ -213,15 +262,15 @@ fn take_up_and_put_down(
             let Some(load) = wanted.remove(id) else {
                 continue;
             };
-            // What is their own goes first.
-            if state.carry_blend > 0.01 {
+            // What is their own goes first, and the hands come out of the belt.
+            if state.carry_blend > 0.01 || state.idle_arms.active() {
                 all.insert(id.clone(), None);
                 continue;
             }
             let thing = commands
                 .spawn((
                     Name::new("A load for the works"),
-                    Mesh3d(assets.model(worn(load))),
+                    Mesh3d(assets.model(model(load))),
                     MeshMaterial3d(assets.painted.clone()),
                     comes(load),
                     crowd_fade(),
@@ -231,30 +280,25 @@ fn take_up_and_put_down(
             commands.entity(root).try_insert(Burden {
                 load,
                 thing: Some(thing),
+                old: None,
                 since: now,
-                over: None,
+                step: 0,
+                stepped: now,
             });
-            state.stoops_at(now);
+            // Pails would swing far out behind whoever bent down with them.
+            state.stoops(now, if load == Load::Yoke { 0.15 } else { 0.55 });
             all.insert(id.clone(), Some(load));
         }
     }
     borne.set_if_neq(Borne(all));
 }
 
-/// Its name among the models, on somebody and on the ground.
-fn worn(load: Load) -> &'static str {
+/// Its name among the models.
+fn model(load: Load) -> &'static str {
     match load {
         Load::Plank => "load_planks",
         Load::Sack => "load_sack",
         Load::Yoke => "load_yoke",
-    }
-}
-
-fn down(load: Load) -> &'static str {
-    match load {
-        Load::Plank => "load_planks",
-        Load::Sack => "load_sack_down",
-        Load::Yoke => "load_yoke_down",
     }
 }
 
@@ -269,35 +313,99 @@ fn sits(load: Load) -> Transform {
     }
 }
 
-/// From where it comes when they take it up.
+/// From where it comes when they take it up: from the ground beside them or behind their back.
 fn comes(load: Load) -> Transform {
     let mut at = sits(load);
     at.translation += match load {
         Load::Plank => vec3(-0.20, -1.0, -0.10),
         Load::Sack => vec3(0.0, -0.55, 0.10),
-        Load::Yoke => Vec3::NEG_Y * 0.30,
+        Load::Yoke => vec3(0.0, -0.30, 0.22),
     };
     at
 }
 
-/// Where that which will stand on the ground is when they let go of the other.
-fn leaves(load: Load) -> Transform {
+/// A part of a load that goes to the ground by itself.
+struct Piece {
+    model: &'static str,
+    /// Where it is on the chest, and where on its place on the ground.
+    worn: Transform,
+    lies: Transform,
+    /// How much later than the others it goes.
+    late: f64,
+}
+
+fn pieces(load: Load) -> Vec<Piece> {
     match load {
-        Load::Plank => sits(load),
-        Load::Sack => Transform::from_xyz(0.0, -0.12, 0.25),
-        Load::Yoke => Transform::from_xyz(0.0, -0.75, -0.02),
+        Load::Plank => vec![Piece {
+            model: model(load),
+            worn: sits(load),
+            lies: Transform::from_xyz(0.0, 0.016, 0.0),
+            late: 0.0,
+        }],
+        Load::Sack => vec![Piece {
+            model: "load_sack_down",
+            worn: Transform::from_xyz(0.0, -0.12, 0.25),
+            lies: Transform::IDENTITY,
+            late: 0.0,
+        }],
+        // The pails first, and then the beam on them.
+        Load::Yoke => {
+            let hangs = Transform::from_translation(ROPE[1].with_x(0.0))
+                .with_rotation(Quat::from_rotation_x(YOKE_LEAN_RAD));
+            vec![
+                Piece {
+                    model: "load_pails",
+                    worn: hangs * Transform::from_xyz(0.0, -PAIL_M, 0.0),
+                    lies: Transform::IDENTITY,
+                    late: 0.0,
+                },
+                Piece {
+                    model: "load_beam",
+                    worn: Transform::IDENTITY,
+                    lies: Transform::from_xyz(0.0, -BEAM_DOWN_M, 0.0),
+                    late: 0.15,
+                },
+            ]
+        }
     }
 }
 
-/// Where it comes to lie, beside or before whoever puts it down. The next one of theirs lies on the
-/// planks that are there, or beside the sack.
-fn on_the_ground(load: Load, stands: &Transform, land: &Ground, nth: usize) -> Transform {
+/// Where the next one goes: on the planks, beside the sack or behind the pails.
+fn beside(load: Load, nth: usize) -> Transform {
     let nth = nth as f32;
-    let (aside, high) = match load {
-        Load::Plank => (vec3(-0.46, 0.0, 0.35), 0.015 + 0.056 * nth),
-        Load::Sack => (vec3(-0.34 - 0.44 * nth, 0.0, -0.42), 0.0),
-        Load::Yoke => (vec3(0.0, 0.0, -0.60 - 0.42 * nth), 0.0),
+    match load {
+        Load::Plank => Transform::from_xyz(0.0, 0.056 * nth, 0.0),
+        Load::Sack => Transform::from_xyz(-0.44 * nth, 0.0, 0.0),
+        Load::Yoke => Transform::from_xyz(0.0, 0.0, 0.42 * nth),
+    }
+}
+
+/// A place for it beside or behind whoever puts it down, so that nothing goes through them on the
+/// way there, and where nobody stands and nothing lies.
+fn place_for(load: Load, stands: &Transform, land: &Ground, taken: &[Vec3]) -> Transform {
+    let (half, asides) = match load {
+        Load::Plank => (
+            vec2(0.10, 1.16),
+            [[-0.46, 0.35], [-0.46, 1.45], [-0.90, 0.35]],
+        ),
+        Load::Sack => (
+            vec2(0.21, 0.16),
+            [[-0.45, 0.28], [-0.45, 0.75], [-0.90, 0.28]],
+        ),
+        Load::Yoke => (vec2(0.74, 0.17), [[0.0, 0.48], [0.0, 0.85], [0.0, 1.25]]),
     };
+    let free = |[x, z]: &[f32; 2]| {
+        taken.iter().all(|at| {
+            let off = stands.rotation.inverse() * (*at - stands.translation);
+            (off.x - x).abs() > half.x + 0.2 || (off.z - z).abs() > half.y + 0.2
+        })
+    };
+    let [x, z] = asides.into_iter().find(free).unwrap_or(asides[0]);
+    on_the_ground(stands, vec3(x, 0.0, z), land)
+}
+
+/// The ground there, as steep as it is.
+fn on_the_ground(stands: &Transform, aside: Vec3, land: &Ground) -> Transform {
     let feet = stands.translation.y + GROUND_Y;
     // Not over the edge of a terrace, nor up on a wall.
     let ground = |at: Vec3| {
@@ -308,7 +416,7 @@ fn on_the_ground(load: Load, stands: &Transform, land: &Ground, nth: usize) -> T
     let slope = |way: Vec3| ((ground(at + way) - ground(at - way)) / 2.0).atan();
     let tilt = Quat::from_rotation_z(slope(*stands.right()))
         * Quat::from_rotation_x(slope(*stands.forward()));
-    Transform::from_xyz(at.x, ground(at) + high, at.z).with_rotation(stands.rotation * tilt)
+    Transform::from_xyz(at.x, ground(at), at.z).with_rotation(stands.rotation * tilt)
 }
 
 /// Brings it up on them, and keeps the hands on it.
@@ -333,8 +441,7 @@ fn hold(
             );
             thing.set_if_neq(at);
         }
-        let has_it = matches!(state.carry_grip, CarryGrip::Load(_));
-        let left = if has_it { state.carry_blend } else { 0.0 };
+        let left = state.has_the_load();
         let right = left * (1.0 - state.offer_blend);
         let mut shapes = [Shape::Loose; 2];
         let hands = [(rig.left_palm, left), (rig.right_palm, right)];
@@ -348,7 +455,7 @@ fn hold(
             }
         }
         give_shape(shapes, rig, &mut palms);
-        if burden.thing.is_none() && left == 0.0 {
+        if burden.thing.is_none() && burden.old.is_none() && left == 0.0 {
             commands.entity(root).try_remove::<Burden>();
         }
     }
@@ -504,10 +611,15 @@ pub(super) fn bear(pose: &mut PoseDeltas, load: Load, weight: f32, right: f32, g
     pose.head.rotation = Quat::from_rotation_x(up) * pose.head.rotation;
 }
 
-/// Bends the back of whoever has just taken something up or put it down.
-pub(super) fn stoop(pose: &mut PoseDeltas, age: f64) {
+/// How far it is up on them so long after they took it up. The hands are on it when it is there.
+pub(super) fn risen(age: f64) -> f32 {
+    smoothstep(0.25, 1.0, (age / TAKE_UP_S) as f32)
+}
+
+/// Bends the back of whoever has just taken something up or put it down, this far at the most.
+pub(super) fn stoop(pose: &mut PoseDeltas, age: f64, most: f32) {
     if (0.0..STOOP_S).contains(&age) {
-        let bent = STOOP_RAD * (PI * (age / STOOP_S) as f32).sin().powi(2);
+        let bent = most * (PI * (age / STOOP_S) as f32).sin().powi(2);
         pose.torso.rotation *= Quat::from_rotation_x(-bent);
         pose.head.rotation = Quat::from_rotation_x(0.4 * bent) * pose.head.rotation;
     }

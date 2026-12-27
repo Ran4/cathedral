@@ -1,12 +1,10 @@
 //! What is borne to the works (`body/loads.rs`). A sack and a yoke are modelled as they are worn, and
 //! count from the waist as the chest does. What has been put down stands on the ground at the origin.
 use super::*;
-use crate::smart_actors::body::loads::{NECK, ROPE, YOKE_LEAN_RAD};
+use crate::smart_actors::body::loads::{BEAM_DOWN_M, NECK, PAIL_M, ROPE, YOKE_LEAN_RAD};
 
 /// Slaked lime, for the mortar.
 const LIME: Dye = [212, 205, 190];
-/// From the crown of the bail to the bottom of a pail.
-const PAIL_M: f32 = 0.404;
 
 /// A thing along a bent line, so wide and so deep at each corner of that. `side` is the way of its
 /// breadth.
@@ -162,8 +160,8 @@ pub(super) fn sack_down() -> Mesh {
     ])
 }
 
-/// A beam cut to go round the neck, and a pail of lime on a rope from each end of it.
-pub(super) fn yoke() -> Mesh {
+/// A beam cut to go round the neck.
+fn beam() -> Mesh {
     let half = [
         (vec3(0.625, 0.402, 0.045), 0.014, 0.014),
         (vec3(0.600, 0.404, 0.045), 0.021, 0.019),
@@ -176,54 +174,69 @@ pub(super) fn yoke() -> Mesh {
     let mut line = mirrored.to_vec();
     line.push((vec3(0.0, 0.397, 0.128), 0.034, 0.022));
     line.extend(half.iter().rev());
-    let mut parts = vec![(PINE, swept(&line, Vec3::Z))];
+    swept(&line, Vec3::Z)
+}
+
+/// Two pails of lime on the ground, as far apart as they hang. The bails stand across, for the beam
+/// goes under them.
+fn two_pails() -> Vec<(Dye, Mesh)> {
+    let across = Quat::from_rotation_y(FRAC_PI_2);
+    let mut parts = Vec::new();
+    for side in [-1.0, 1.0] {
+        let stands = vec3(side * ROPE[1].x, PAIL_M, 0.0);
+        let pail = pail_parts(Some(LIME), false).into_iter();
+        parts.extend(pail.map(|(dye, part)| (dye, part.rotated_by(across).translated_by(stands))));
+    }
+    parts
+}
+
+pub(super) fn pails() -> Mesh {
+    painted(two_pails())
+}
+
+/// Where the ropes are knotted round the beam.
+fn knots() -> [(Dye, Mesh); 2] {
+    [-1.0, 1.0].map(|side| {
+        let knot = hoop(0.026, 0.006).rotated_by(Quat::from_rotation_z(FRAC_PI_2));
+        (HEMP, knot.translated_by(ROPE[0] * vec3(side, 1.0, 1.0)))
+    })
+}
+
+pub(super) fn yoke() -> Mesh {
+    // The pails hang straight down from somebody who leans a little forwards.
+    let hangs = Quat::from_rotation_x(YOKE_LEAN_RAD);
+    let crown = ROPE[1].with_x(0.0);
+    let pails = two_pails().into_iter().map(|(dye, part)| {
+        let part = part.translated_by(Vec3::NEG_Y * PAIL_M).rotated_by(hangs);
+        (dye, part.translated_by(crown))
+    });
+    let mut parts: Vec<_> = pails.collect();
+    parts.push((PINE, beam()));
+    parts.extend(knots());
     for side in [-1.0, 1.0] {
         let [top, crown] = ROPE.map(|at| at * vec3(side, 1.0, 1.0));
         parts.push((HEMP, rod(crown, top, 0.007)));
-        let noose = hoop(0.026, 0.006).rotated_by(Quat::from_rotation_z(FRAC_PI_2));
-        parts.push((HEMP, noose.translated_by(top)));
-        // It hangs straight down from somebody who leans a little forwards.
-        let hangs = Quat::from_rotation_x(YOKE_LEAN_RAD);
-        let pail = pail_parts(Some(LIME), false).into_iter();
-        parts.extend(pail.map(|(dye, part)| (dye, part.rotated_by(hangs).translated_by(crown))));
     }
     painted(parts)
 }
 
-/// The pails side by side on the ground, with the beam across them and the ropes loose.
-pub(super) fn yoke_down() -> Mesh {
-    const OUT_M: f32 = 0.30;
-    const HIGH_M: f32 = 0.278;
-    let beam: Vec<_> = [
-        (0.625, 0.014),
-        (0.555, 0.018),
-        (0.360, 0.021),
-        (0.170, 0.030),
-        (0.0, 0.028),
-    ]
-    .map(|(out, thick)| (vec3(out, HIGH_M, 0.0), thick, 0.020))
-    .to_vec();
-    let mirrored = beam
-        .iter()
-        .map(|&(at, wide, deep)| (at * vec3(-1.0, 1.0, 1.0), wide, deep));
-    let mut line: Vec<_> = mirrored.collect();
-    line.extend(beam.iter().rev().skip(1));
-    let mut parts = vec![(PINE, swept(&line, Vec3::Z))];
+/// The beam as it lies across the pails, with the ropes loose. It is still as high as on the
+/// shoulders.
+pub(super) fn beam_down() -> Mesh {
+    let mut parts = vec![(PINE, beam())];
+    parts.extend(knots());
     for side in [-1.0, 1.0] {
+        // Down beside the pail and along the ground.
         let rope = [
-            vec3(0.585, HIGH_M, 0.022),
-            vec3(0.560, 0.050, 0.070),
-            vec3(0.520, 0.007, 0.150),
-            vec3(0.440, 0.060, 0.170),
-            vec3(OUT_M + 0.010, PAIL_M, 0.012),
+            vec3(0.610, 0.280, 0.050),
+            vec3(0.700, 0.120, 0.080),
+            vec3(0.745, 0.007, 0.130),
+            vec3(0.725, 0.007, 0.235),
+            vec3(0.610, 0.007, 0.290),
+            vec3(0.470, 0.007, 0.250),
         ]
-        .map(|at| at * vec3(side, 1.0, 1.0));
+        .map(|at| (at + Vec3::Y * BEAM_DOWN_M) * vec3(side, 1.0, 1.0));
         parts.extend(rope.windows(2).map(|p| (HEMP, rod(p[0], p[1], 0.007))));
-        // The bail stands over the beam.
-        let across = Quat::from_rotation_y(FRAC_PI_2);
-        let stands = vec3(side * OUT_M, PAIL_M, 0.0);
-        let pail = pail_parts(Some(LIME), false).into_iter();
-        parts.extend(pail.map(|(dye, part)| (dye, part.rotated_by(across).translated_by(stands))));
     }
     painted(parts)
 }

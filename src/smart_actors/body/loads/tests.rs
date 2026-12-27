@@ -21,7 +21,7 @@ const WHO: [(&str, Load); 7] = [
     ("p000d", Load::Plank),
     ("p000i", Load::Yoke),
     ("p000f", Load::Plank),
-    ("p002a", Load::Sack),
+    ("p007l", Load::Sack),
     ("b3glc", Load::Plank),
 ];
 /// He has a blanket of his own over his arm.
@@ -100,12 +100,24 @@ impl Yard {
         people.find(|(_, id)| id.0 == who).unwrap().0
     }
 
+    fn look_from(&mut self, at: Vec3) {
+        let camera = Transform::from_translation(at);
+        let world = self.app.world_mut();
+        world.entity_mut(self.camera).insert(camera);
+    }
+
+    /// How many of these there are, on somebody or on the ground.
+    fn things(&mut self, model: &str) -> usize {
+        let world = self.app.world_mut();
+        let mesh = world.resource::<ItemPropAssets>().model(model);
+        let mut all = world.query::<&Mesh3d>();
+        all.iter(world).filter(|this| this.0 == mesh).count()
+    }
+
     /// The player three metres before them.
     fn look_at(&mut self, root: Entity) {
         let stands = *self.app.world().get::<Transform>(root).unwrap();
-        let before = stands.transform_point(vec3(0.0, 0.7, -3.0));
-        let camera = Transform::from_translation(before);
-        self.app.world_mut().entity_mut(self.camera).insert(camera);
+        self.look_from(stands.transform_point(vec3(0.0, 0.7, -3.0)));
     }
 
     fn run(&mut self, seconds: f32) {
@@ -120,6 +132,13 @@ impl Yard {
                 sample.seq += 1;
                 sample.gait_phase += sample.speed * 0.036;
             }
+            self.app.update();
+        }
+    }
+
+    /// They have come there, and nobody says so: the last that was heard of them is a step.
+    fn arrive(&mut self) {
+        for _ in 0..44 {
             self.app.update();
         }
     }
@@ -240,8 +259,12 @@ fn a_load_is_put_down_and_ones_own_taken_up_again() {
         yard.bind(ANSEL, None);
         yard.run(1.0);
         assert!(yard.get::<Burden>(root).unwrap().thing.is_some());
-        yard.walk(ANSEL, 0.0);
-        yard.run(1.6);
+        if round == 1 {
+            yard.walk(ANSEL, 0.0);
+            yard.run(2.2);
+        } else {
+            yard.arrive();
+        }
         assert!(yard.get::<Burden>(root).is_none());
         assert!(yard.has_their_own(ANSEL));
         let rig = yard.get::<BodyRig>(root).unwrap();
@@ -252,7 +275,8 @@ fn a_load_is_put_down_and_ones_own_taken_up_again() {
             assert!(hand.angle_between(Quat::IDENTITY) < 1e-2, "{hand}");
         }
         let laid = yard.laid();
-        assert_eq!(laid.len(), round);
+        // The one that was on the shoulder is gone.
+        assert_eq!((laid.len(), yard.things("load_planks")), (round, round));
         let mut low = f32::MAX;
         for (thing, to) in laid {
             assert_eq!(*yard.get::<Transform>(thing).unwrap(), to);
@@ -269,35 +293,76 @@ fn a_load_is_put_down_and_ones_own_taken_up_again() {
         lies[2] - lies[0] > 0.05,
         "one plank is in the other: {lies:?}"
     );
-
-    let away = Transform::from_xyz(0.0, 1.6, 500.0);
-    let camera = yard.camera;
-    yard.app.world_mut().entity_mut(camera).insert(away);
+    yard.look_from(Vec3::new(0.0, 1.6, 900.0));
     yard.run(0.2);
-    assert!(yard.laid().is_empty());
+    assert_eq!(yard.things("load_planks"), 0);
 }
 
-/// At the works in the city that climbs, whichever way they stand there.
+/// Whoever is far off lets it go without a trace, and so does everybody when another game is loaded.
 #[test]
-fn what_is_put_down_lies_on_the_slope_of_the_street() {
+fn nothing_is_left_of_a_load_that_nobody_sees_put_down() {
+    let mut yard = Yard::open();
+    let root = yard.root(ANSEL);
+    for far in [true, false] {
+        yard.look_at(root);
+        yard.walk(ANSEL, 1.2);
+        yard.bind(ANSEL, Some(Load::Plank));
+        yard.run(1.5);
+        assert_eq!(yard.things("load_planks"), 1);
+        if far {
+            yard.look_from(Vec3::new(0.0, 1.6, 900.0));
+            yard.bind(ANSEL, None);
+        } else {
+            yard.app.world_mut().write_message(WorldLoaded);
+        }
+        yard.run(1.0);
+        assert!(yard.get::<Burden>(root).is_none());
+        assert_eq!(yard.things("load_planks"), 0);
+    }
+}
+
+/// The pails are put down from where they hang and not from beside there. A place where somebody
+/// stands is left to them, and all of it lies on the slope of the street at the works, whichever way
+/// one stands there.
+#[test]
+fn what_is_put_down_goes_from_where_it_was_to_the_slope_of_the_street() {
     let mut meshes = Assets::<Mesh>::default();
     let models = hands::models::build(&mut meshes);
+    let points = |model: &str| -> Vec<Vec3> {
+        let points = meshes.get(&models[model]).unwrap();
+        let points = points.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        let points = points.as_float3().unwrap().iter();
+        points.map(|p| Vec3::from_array(*p)).collect()
+    };
+    let parts = pieces(Load::Yoke);
+    let pails = &parts[0];
+    let yoke = points("load_yoke");
+    for (at, hung) in points("load_pails").iter().zip(&yoke) {
+        let off = pails.worn.transform_point(*at).distance(*hung);
+        assert!(off < 1e-4, "a pail jumps {off} m");
+    }
+
     let land = Ground::of(City::Terraces);
+    let at = vec2(76.125, 55.125);
     for load in [Load::Plank, Load::Sack, Load::Yoke] {
-        let mesh = meshes.get(&models[down(load)]).unwrap();
-        let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
-        let points = points.as_float3().unwrap();
         for eighth in 0..8 {
-            let at = vec2(76.125, 55.125);
             let stands = Transform::from_xyz(at.x, land.y(at) - GROUND_Y, at.y)
                 .with_rotation(Quat::from_rotation_y(eighth as f32 * TAU / 8.0));
-            let lies = on_the_ground(load, &stands, &land, 0);
-            let over = points.iter().map(|p| {
-                let p = lies.transform_point(Vec3::from_array(*p));
-                p.y - land.y(p.xz())
-            });
-            let low = over.fold(f32::MAX, f32::min);
-            assert!(low.abs() < 0.05, "{load:?} is {low} m over the ground");
+            let alone = place_for(load, &stands, &land, &[stands.translation]);
+            let there = [stands.translation, alone.translation + Vec3::Y * 0.9];
+            let beside = place_for(load, &stands, &land, &there);
+            assert!(alone.translation.distance(beside.translation) > 0.3);
+            for place in [alone, beside] {
+                let mut low = f32::MAX;
+                for piece in pieces(load) {
+                    let lies = place * piece.lies;
+                    for p in points(piece.model) {
+                        let p = lies.transform_point(p);
+                        low = low.min(p.y - land.y(p.xz()));
+                    }
+                }
+                assert!(low.abs() < 0.06, "{load:?} is {low} m over the ground");
+            }
         }
     }
 }

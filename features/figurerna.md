@@ -133,9 +133,15 @@ bär vad (`Round::loads`). Koden är `body/loads.rs` och modellerna `hands/model
 - **Ryggen följer med:** under säcken lutar de sig 22 grader och lyfter blicken. På långt håll syns samma hållning.
 - **Bördorna är inga föremål.** Det de äger och annars bär är undanlagt så länge. Händerna blir tomma emellan, så att armen inte
   hoppar från det ena till det andra.
-- **De går de sista stegen med den** och ställer ned den när de står på sin egen plats. Den ligger kvar tills spelaren är 60 m
-  bort. Nästa planka läggs på den förra, och nästa säck bredvid.
-- **Säcken och oket har en egen modell för marken.** Plankorna är desamma.
+- **De går de sista stegen med den** och ställer ned den när inget steg har hörts från dem på 0,8 sekunder. Simuleringen
+  säger aldrig att någon har stannat.
+- **Den som ställer ned något bockar sig,** och bördan går till marken bredvid eller bakom dem, aldrig genom dem och inte där
+  någon annan står. Okets hinkar går först och stången sist, var för sig.
+- **Den ligger kvar** tills spelaren är 150 m bort. Nästa planka läggs på den förra och nästa säck bredvid, upp till tre.
+- **Säcken, hinkarna och stången har egna modeller för marken.** Plankorna är desamma.
+
+Förhandsbilder, också av hur bördorna tas upp och ställs ned, ritas ur Rust-källan med
+`~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/barare2.py`.
 
 ## Till bords i The Hungry Ox
 
