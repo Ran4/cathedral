@@ -172,7 +172,7 @@ def write_fronts(street, made):
         out += batches(meshes) + batches(more["far"])
     file = OUT.with_name(f"{street.name}.bin")
     file.write_bytes(b"".join(out))
-    told = [(word, house.house, str(cities), *(f"{e:.4f}" for e in on_the_map(street, word, numbers))) for house, cities, *_, more in made for word, *numbers in more["told"]]
+    told = [(word, house.house, str(cities), *(f"{e:.4f}" for e in on_the_map(street, word, numbers))) for house, cities, *_, more in made for word, *numbers in more["told"] if word != "hook"]
     if told:
         file.with_suffix(".tsv").write_text("".join("\t".join(row) + "\n" for row in told))
     count = lambda which: sum(len(a["i"]) for piece in made for a in which(piece).values())

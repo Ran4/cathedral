@@ -432,6 +432,20 @@ rader som heter `later` (gränden under The Cut, sist i filen).
 **Nio glasramar och kolhögar på Cinder Row** har flyttat sig sedan bakningen, högst 17 cm, när ramarna slutade gå genom varandra. `MOVED` i `carved.rs` ger
 exporten de gamla hörnen. Listan töms före bakningen, annars skrivs de gamla platserna in igen.
 
+### Innanför Wool Gate (maren)
+
+Skrivet 2026-12-26. Byggs till 50 eller 51 (`vertikalitet/M10B_vastra_handelsgardar.md`). Alla heter `later` i `assets/places/wool_yards.tsv`, med eget mått för varje stad.
+
+| Hinder | Var (X; Z) | Fritt till närmaste väg eller ståplats |
+|---|---|---|
+| Kvarnvingen på sina stöd, framför `omb_f0336` | −31,4 till −27,8; 299,8 till 302,5 | 1,40 m |
+| Två kvarnstenar | −30,0 till −28,6; 303,2 till 305,2 | 1,71 m |
+| Ullbryggan, stolpen med ringar och höhäcken, framför `omb_i0245` | −33,3 till −31,3; 319,7 till 326,1 | 1,14 m |
+| Loftgångens fyra stolpar, framför `omb_f0230` | X −10,3 till −9,8; Z 304,3, 306,6, 308,6 och 310,9 | 0,35 m |
+| Edes tre ställ och karet, vid väggen av `omb_f0231` | 1,4 till 11,4; 311,2 till 311,9 | 0,27 m |
+
+**Vid bakningen:** `later` blir `thing` (`stops` i `scripts/tally/approach.py`), och `put` i `src/city/fronts/works.rs` tar dem då med i `build_city`.
+
 ### Skinners' Court och Malt Passage: hindren till den andra bakningen
 
 Gården var öppen mark när näten bakades. Husen och bodarna står där nu, men i näten är omkring 4 940 rutor (300 m²) under dem
