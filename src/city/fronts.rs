@@ -896,7 +896,7 @@ pub(super) fn spawn(
                 "sack" => (&stuff.sacking, "loads", true),
                 "cut" => (&stuff.cut, "stones", false),
                 "dark" => (&stuff.dark, "dark", false),
-                "stone" => (&city.fieldstone, "rubble", false),
+                "stone" => (&city.rubble, "rubble", false),
                 "paint" => (&city.sign_paint, "signs", false),
                 "clay" => (&stuff.clay, "jars", false),
                 "rope" => (&city.linen, "ropes", false),
