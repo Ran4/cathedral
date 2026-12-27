@@ -561,10 +561,11 @@ def miller_afar(k, h, city):
 
 
 def packs_afar(k, h, city):
-    """The fleeces and the hay."""
-    if not city:
-        return
+    """The fleeces and the hay, and the arm with the lantern."""
     s = h.side
+    if not city:
+        k.beam(s.at(-1.9, 3.42, 0), s.at(-1.9, 3.42, 1.95), 0.10, 0.12, OLD * 0.5, chip=0, ends=False)
+        return
     f = s.frame(-0.4, h.land(-0.4, 3.7, city), 3.7)
     k.plain(k.oak, f, (-1.6, 1.6), (0.0, 0.23), (-0.8, 0.8), OLD * 0.5, skip="d", spread=0)
     for x, y in (((-1.45, 0.85), (0.23, 0.92)), ((-0.95, 0.15), (0.92, 1.58))):
