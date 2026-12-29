@@ -308,8 +308,8 @@ def stone_house(k, foot, r):
 def held(k, foot, s, g, cage, r):
     """What is held. A cart is chained by its wheel to the bars."""
     # It has been tipped back on its tail, with the shafts in the air.
-    big, lean = 0.70, 33.0
-    a, d = 41.55, DEEP - 0.26 - 0.20 - 0.80
+    big, lean = 0.70, 39.7
+    a, d = 41.85, DEEP - 0.26 - 0.20 - 0.80
     f = s.frame(a, foot.under_side(s, a, d), d)
     c = cart(k, foot, f, r, big, long=2.3, tilt=lean, shafts=1.8)
     foot.stops(k, s, (a - 1.75, a + 2.85), (d - 1.10, d + 0.95), 2.75)
@@ -538,7 +538,7 @@ def boom(k, foot, r):
         a = pi / 4 + pi / 2 * i
         k.rope([f.at(0.35 * cos(a), 0.50, 0.35 * sin(a)), butt], 0.013, vec(0.62, 0.47, 0.30), n=4)
     tip = p + way * 6.15
-    k.rope([tip, tip - UP * 1.4 + s.along * 0.05, tip - UP * 2.75], 0.013, vec(0.62, 0.47, 0.30), n=4)
+    k.rope([tip, tip - UP * 1.6 + s.along * 0.05, tip - UP * 3.25], 0.013, vec(0.62, 0.47, 0.30), n=4)
 
 
 def waiting(k, foot, r):
@@ -824,12 +824,14 @@ def slips(k, foot, r):
     rows(k, foot, first[0] + 0.7, (1.6, ENDS[0] - 1.5), ("leek", "kale", "cabbage", "leek", "beans", "cabbage", "leek", "kale"), r)
     if not foot.afar:
         for i in range(8):
-            for d in (1.3, ENDS[0] - 1.2):
+            # But for the outer one of the last, which would stand in the gate.
+            for d in (1.3, ENDS[0] - 1.2)[: 1 if i == 7 else 2]:
                 label(k, foot, s, first[0] + 0.7 + 0.475 + 1.37 * i, d, r)
-    for u in ((first[1] + 4.1, first[1] + 7.5), (first[1] + 8.2, first[2] - 0.6)):
-        flax(k, foot, u, (1.2, ENDS[0] - 0.9), r)
+    # The second field is shorter, for the gate opens there.
+    for u, end in (((first[1] + 4.1, first[1] + 7.5), ENDS[0] - 0.9), ((first[1] + 8.2, first[2] - 0.6), ENDS[0] - 2.9)):
+        flax(k, foot, u, (1.2, end), r)
     shed(k, foot, first[1] + 0.35, 3.1, 2.5, back=3.4, front=2.65, roof="thatch", sides=("wattle", "wattle"), within=filled("tools"), r=r)
-    squares(k, foot, first[2] + 0.95, 1.5, r)
+    squares(k, foot, first[2] + 0.95, 1.35, r)
 
 
 @place("wall_sacks", 0)
@@ -915,7 +917,7 @@ def bark_mill(k, foot, r):
             q = p + (spot(ROOFED, t + w * 4.4) - p) * 0.24
             k.beam(p + UP * (head - 0.72), q + UP * (head - 0.08), 0.10, 0.12, wood * 0.85, up=s.out, chip=0, ends=False)
     cone(k, foot, c, ROOFED + 0.85, head - 0.02, 5.20, r)
-    for along, out in (((u - 2.5, u + 2.5), 5.6), ((u - 5.6, u - 2.5), 2.5), ((u + 2.5, u + 5.6), 2.5)):
+    for along, out in (((u - 2.35, u + 2.35), 5.68), ((u - 4.35, u - 2.35), 4.35), ((u + 2.35, u + 4.35), 4.35), ((u - 5.68, u - 4.35), 2.35), ((u + 4.35, u + 5.68), 2.35)):
         foot.dry(s, along, (d - out, d + out), g + 4.0)
     k.pole(c - UP * 0.3, c + UP * 4.9, 0.19, wood * 1.1, n=6 if foot.afar else 10, thin=0.85, ends=False)
     # The trough: two rings of stone with the bark between them.
@@ -969,9 +971,9 @@ def bark_mill(k, foot, r):
         for a, b, w in ((u - 0.95, d + 5.75, 0.42), (u - 0.02, d + 5.85, 0.36)):
             h = s.frame(a, foot.under_side(s, a, b), b)
             k.barrel(h, w, 0.66, GREY * 1.25, wares.colour(GROUND_BARK) * vec(0.26, 0.27, 0.30), n=12, solid=False)
-        a, b = u - 1.62, d + 5.95
+        a, b = u - 1.52, d + 5.95
         low = foot.under_side(s, a, b)
-        k.pole(s.at(a, low + 0.05, b), s.at(u - 1.28, low + 1.28, d + 5.72), 0.020, SPLIT * 0.75, n=5)
+        k.pole(s.at(a, low + 0.05, b), s.at(u - 1.18, low + 1.28, d + 5.72), 0.020, SPLIT * 0.75, n=5)
         k.plain(k.oak, s.frame(a, low, b), (-0.11, 0.11), (0.0, 0.30), (-0.014, 0.014), GREY * 1.1)
         foot.stops(k, s, (u - 1.78, u + 0.45), (d + 5.25, d + 6.25), 1.35)
         for a, b, t in ((u + 0.78, d + 5.72, 8), (u + 1.45, d + 5.85, -12), (u + 1.10, d + 5.75, 30)):
@@ -1260,7 +1262,7 @@ def boat(k, foot, r):
         for j, x in enumerate((0.0, 0.32, 0.62)):
             p = legs[3] - 0.9 + x
             k.beam(s.at(p, foot.under_side(s, p, mid + 1.95) + 0.02, mid + 1.72), s.at(p + 0.1, floor + 0.55, mid + 1.47), 0.26, 0.035, dyes[(i + 3 * j) % len(dyes)], up=s.out, chip=0)
-        k.ladder(s.at(c + 0.75, foot.under_side(s, c + 0.75, mid + 1.75), mid + 1.70), s.at(c + 0.75, floor + 0.75, mid + 1.22), 0.46, GREY * 1.5)
+        k.ladder(s.at(c + 0.75, foot.under_side(s, c + 0.75, mid + 2.05), mid + 2.05), s.at(c + 0.75, floor + 0.75, mid + 1.25), 0.46, GREY * 1.5)
         for t in (-0.55, -0.2, 0.2, 0.55):
             for side in (-1, 1):
                 rib = [at(t, q, side, -0.06) for q in (0.0, 0.4, 0.8, 0.99)]
@@ -1428,19 +1430,20 @@ def barrow_house(k, foot, r):
     # The barrow, with its shafts towards the street.
     a, b = u[0] + 0.02, mid
     f = Side(s.at(a, 0, b), -s.along, -s.out).frame(0, foot.under_side(s, a, b), 0)
-    c = cart(k, foot, f, r, 0.52, 0.62, 2.3, OAKEN * 1.35, 1.35, -8.0)
+    c = cart(k, foot, f, r, 0.52, 0.62, 2.3, OAKEN * 1.35, 1.35, -11.5)
     if not foot.afar:
-        # One shaft is lashed and the other has a strap of iron, a board and a spoke are new, and the tail is from somebody's door.
+        # One shaft is lashed and the other has a strap of iron, a board and a spoke are new, and one board is from somebody's door. What is on
+        # a side is on that to the lane.
         k.lashing(c.at(1.55, 0.05, -0.291), c.x, 0.078, 0.20)
         k.plain(k.iron, c, (1.82, 1.98), (-0.020, 0.108), (0.228, 0.338), RUST)
-        k.beam(c.at(-1.21, 0.62, 0.540), c.at(0.42, 0.62, 0.540), 0.035, 0.105, SPLIT * 1.15, chip=0)
-        k.beam(f.at(0.02, 0.56, 0.655), f.at(-0.09, 1.00, 0.655), 0.060, 0.040, SPLIT * 1.25, up=f.z, chip=0)
-        k.plain(k.oak, c, (-1.215, -1.180), (0.20, 0.74), (-0.36, 0.20), RED * 0.55)
+        k.beam(c.at(-0.20, 0.62, -0.540), c.at(1.21, 0.62, -0.540), 0.035, 0.105, SPLIT * 1.15, chip=0)
+        k.beam(f.at(0.02, 0.56, -0.655), f.at(-0.09, 1.00, -0.655), 0.060, 0.040, SPLIT * 1.25, up=f.z, chip=0)
+        k.beam(c.at(-0.35, 0.42, -0.521), c.at(1.18, 0.42, -0.521), 0.035, 0.110, RED * 0.55, chip=0)
     foot.stops(k, s, (a - 2.65, a + 1.4), (b - 0.80, b + 0.80), 1.3)
     if not foot.afar:
         # A cloth hangs over the shaft.
         k.cloth.brush, k.cloth.shift = vec(0.62, 0.95, 2.1), np.zeros(2)
-        for (y0, z0), (y1, z1), way in (((0.114, 0.236), (0.114, 0.348), c.y), ((0.114, 0.348), (-0.21, 0.362), c.z), ((0.114, 0.236), (-0.16, 0.224), -c.z)):
+        for (y0, z0), (y1, z1), way in (((0.114, 0.236), (0.114, 0.348), c.y), ((0.114, 0.348), (-0.14, 0.362), c.z), ((0.114, 0.236), (-0.11, 0.224), -c.z)):
             k.cloth.quad(c.at(1.36, y0, z0), c.at(1.66, y0, z0), c.at(1.67, y1, z1), c.at(1.35, y1 - 0.02, z1), normal=way)
     # What did not get in, and has to be taken off first.
     for (a, b, w), what in (((98.6, 17.2, 1.6), "bales"), ((102.3, 17.4, 1.8), "crates")):
