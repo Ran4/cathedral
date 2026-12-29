@@ -68,7 +68,7 @@ impl Market {
             round
                 .stalls
                 .iter()
-                .filter(|s| s.bread_line.is_some())
+                .filter(|s| s.is_bread_board())
                 .count(),
             1
         );

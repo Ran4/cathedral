@@ -45,6 +45,7 @@ pub mod procession;
 pub mod residents;
 pub mod seated;
 pub mod spare_shadow;
+mod stand_table;
 pub mod standing;
 mod wagon;
 mod waiting;
@@ -1348,6 +1349,13 @@ pub struct Round {
     /// save they go without until they leave the yard again.
     #[serde(skip)]
     loads: BTreeMap<ActorId, outings::Load>,
+    /// Where each of the cast stands at each of their posts: the post, and their place there. It is
+    /// shared out once, so that nobody's is in somebody else's ([`Round::share_out_places`]).
+    #[serde(default)]
+    own_places: BTreeMap<ActorId, Vec<[Vec3; 2]>>,
+    /// Only in a test: people stand in each other ([`Round::stand_in_each_other`]).
+    #[serde(skip)]
+    crowded: bool,
 }
 
 /// The duties a held person already owed when their talk began
@@ -3558,6 +3566,7 @@ impl Round {
         // their weekday. Runs last: it reads the enrolled `people`'s legs to bind.
         self.last_office_days = clock.game_days(now);
         self.seed_food(world, nav, &resolver, &mut diagnostics);
+        self.share_out_places(world, nav);
         let time = clock.at(now);
         self.bind_vendors(world, time.weekday);
         self.restock(world, time.day);
@@ -7196,7 +7205,7 @@ fn service_stalls(
             let ordinary_open =
                 stall.open.is_open(time.office, time.weekday) && stall.staffed(world);
             let weather_open = stall_weather_open(world, stall);
-            let paused = !weather_open && (stall.bread_line.is_none() || ordinary_open);
+            let paused = !weather_open && (!stall.is_bread_board() || ordinary_open);
             (ordinary_open && weather_open, paused)
         })
         .collect();
@@ -8638,7 +8647,11 @@ fn choose_weather_shelter(
         let target = if refined {
             waiting::candidate(round, world, nav, id, index)
         } else {
-            shelter_spread_target(nav, shelter, id, index)
+            // Under the small roof of a well there is not room for everybody at one point.
+            shelter_spread_target(nav, shelter, id, index).and_then(|at| {
+                let reach = shelter.spread_radius_m;
+                round.free_near(world, nav, id, at, reach, |p| shelter.contains(p))
+            })
         };
         let Some(target) = target else {
             continue;
@@ -9216,8 +9229,8 @@ fn decide_with_clock(
         }
         // Between the bells some are out.
         if let Some(stop) = round.outing(world, nav, id, time) {
-            let place = round.own_place(world, nav, id, stop).unwrap_or(stop);
-            return if position.distance(place) <= standing::AT_PLACE_M {
+            // Another can have their place there, and then they stand beside it.
+            return if at_post(nav, position, stop, ROUND_ARRIVE_RADIUS_M) {
                 (Decision::Stay, None)
             } else {
                 (Decision::Travel(stop), None)
@@ -9410,7 +9423,12 @@ fn apply_decision(
             }
             let draw_point = round.sources[source].draw_point;
             let position = world.characters[id].position_m();
-            match route_path(nav, id, position, draw_point) {
+            // Round the curb there is room for more than one.
+            let reach = WELL_ARRIVE_RADIUS_M - 0.4;
+            let spot = round.free_near(world, nav, id, draw_point, reach, |_| true);
+            let spot = spot.filter(|spot| *spot != draw_point);
+            let path = spot.and_then(|spot| route_path_to_point(nav, id, position, spot));
+            match path.or_else(|| route_path(nav, id, position, draw_point)) {
                 Some(path) => {
                     set_route(world, id, path);
                     round.people.get_mut(id).expect("person exists").phase = Phase::Approaching;
@@ -9433,6 +9451,15 @@ fn apply_decision(
                 return;
             };
             let position = world.characters[id].position_m();
+            // Where no line is laid they stand about the board.
+            let pitch = match round.stalls[stall].bread_line {
+                Some(_) => pitch,
+                None => {
+                    let reach = STALL_ARRIVE_RADIUS_M - 0.4;
+                    let spot = round.free_near(world, nav, id, pitch, reach, |_| true);
+                    spot.unwrap_or(pitch)
+                }
+            };
             // Idle + a food errand: the water phase is left standing (they draw
             // no water) and `run_ladder` skips them while the errand lives.
             {
@@ -9495,7 +9522,7 @@ fn apply_decision(
                 route_path_to_point(nav, id, position, target)
             } else {
                 round
-                    .own_place(world, nav, id, target)
+                    .stand_at(world, nav, id, target)
                     .and_then(|place| route_path_to_point(nav, id, position, place))
                     .or_else(|| route_path(nav, id, position, target))
             };
@@ -10052,6 +10079,7 @@ fn apply_round_edits(round: &mut Round, world: &mut World, now: f64) {
             }
         }
     }
+    let moved = !edits.is_empty();
     for (id, edit) in edits {
         let Some(entry) = world.places.get(&edit.place_id) else {
             continue;
@@ -10098,6 +10126,9 @@ fn apply_round_edits(round: &mut Round, world: &mut World, now: f64) {
             .expect("the author is in the world")
             .state
             .daily_round = lines;
+    }
+    if moved && let Some(nav) = world.nav.clone() {
+        round.share_out_places(world, &nav);
     }
 }
 

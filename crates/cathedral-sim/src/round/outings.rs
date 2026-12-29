@@ -327,6 +327,12 @@ pub(super) fn is_stop(who: &ActorId, target: Vec3) -> bool {
     })
 }
 
+/// Everywhere that `who` goes between the bells in this city.
+pub(super) fn stops_of(who: &ActorId, terraced: bool) -> impl Iterator<Item = Vec3> {
+    let way = way_of(who.as_str()).map(|(_, _, way)| way.stops(terraced));
+    way.into_iter().flatten().map(|(stop, _)| stop.at)
+}
+
 /// Where a walk of `who` that ends at `end` takes them, and what for, if they are out.
 pub(crate) fn bound_for(world: &World, who: &ActorId, end: Vec3) -> Option<String> {
     let (nth, _, way) = way_of(who.as_str())?;

@@ -1,5 +1,7 @@
-//! Standing places at the Wickmarket bread board. The stall's FIFO is the
-//! only reservation list. The places are derived again on restore.
+//! Standing places in the lines at the stalls. The stall's FIFO is the
+//! only reservation list. The places are derived again on restore. At the
+//! Wickmarket bread board the line is straight; the others bend where the
+//! ground asks for it (`stand_table.rs`).
 
 use super::*;
 use crate::nav::LocalPathBudget;
@@ -20,9 +22,42 @@ pub(super) struct BreadLine {
     along: Vec3,
     side: Vec3,
     capacity: usize,
+    /// Every place of a line that bends.
+    bends: Option<&'static stand_table::Line>,
 }
 
 impl BreadLine {
+    /// The line that is worked out for a stall, if all of it is open ground here.
+    fn bending(nav: &NavData, pitch: Vec3, line: &'static stand_table::Line) -> Option<Self> {
+        let front = *line.places.first()?;
+        let open = |pair: &[Vec3]| nav.segment_walkable_exact(pair[0], pair[1]);
+        let whole = open(&[pitch, front])
+            && line.places.windows(2).all(open)
+            && line.keeper.is_none_or(|keeper| open(&[pitch, keeper]));
+        let along = (front - pitch).try_normalize()?;
+        whole.then_some(Self {
+            keeper: line.keeper.unwrap_or(pitch),
+            front,
+            along,
+            side: Vec3::Y.cross(along),
+            capacity: line.places.len(),
+            bends: Some(line),
+        })
+    }
+
+    /// Whether the keeper has a place of their own behind the board.
+    fn has_keeper(self) -> bool {
+        self.bends.is_none_or(|line| line.keeper.is_some())
+    }
+
+    /// What whoever has the place `index` looks at: the board, or whoever is before them where the
+    /// line bends.
+    fn ahead(self, index: usize, pitch: Vec3) -> Vec3 {
+        let before = index.checked_sub(1);
+        let bends = self.bends.zip(before);
+        bends.map_or(pitch, |(line, before)| line.places[before])
+    }
+
     fn layout(nav: &NavData, pitch: Vec3) -> Self {
         // North leads away from the square's other trades. Check both versions
         // of each place and the shuffle between them on the eroded surface.
@@ -34,6 +69,7 @@ impl BreadLine {
             along: Vec3::X,
             side: Vec3::NEG_Z,
             capacity: 0,
+            bends: None,
         };
         for along in [Vec3::X, Vec3::NEG_Z, Vec3::NEG_X, Vec3::Z] {
             let keeper = pitch - along * BOARD_REACH_M;
@@ -64,6 +100,7 @@ impl BreadLine {
                 along,
                 side,
                 capacity,
+                bends: None,
             };
             if capacity >= 5 {
                 return line;
@@ -78,6 +115,9 @@ impl BreadLine {
     fn place(self, index: usize, count: usize) -> Option<Vec3> {
         if index >= self.capacity {
             return None;
+        }
+        if let Some(line) = self.bends {
+            return Some(line.places[index]);
         }
         let aside = if index > 0 && index + 1 == count {
             PEEK_M
@@ -119,6 +159,11 @@ impl BreadLine {
 impl FoodStall {
     /// Whether somebody who stands at `p` is out of the way of the buyers here.
     pub(super) fn leaves_room(&self, p: Vec3) -> bool {
+        if let Some(line) = self.bread_line.and_then(|line| line.bends) {
+            let mut places = line.places.iter().chain(&line.keeper);
+            return p.distance(self.pitch) > ROOM_M
+                && places.all(|place| p.distance(*place) > ROOM_M);
+        }
         let [from, to] = match self.bread_line {
             Some(line) => {
                 let long = line.capacity as f64 * STEP_M;
@@ -138,15 +183,32 @@ impl FoodStall {
             }
             let actor = &world.characters[id];
             match self.bread_line {
-                Some(line) => {
+                Some(line) if line.bends.is_none() => {
                     line.capacity > 0
                         && !world.custody.holds(id)
                         && !actor.is_walking()
                         && actor.position_m().distance(line.keeper) <= AT_PLACE_M
                 }
-                None => actor.position_m().distance(self.pitch) <= STALL_PITCH_REACH_M,
+                _ => actor.position_m().distance(self.pitch) <= STALL_PITCH_REACH_M,
             }
         })
+    }
+
+    /// Whether this is Averil's board, where one sells only from the very place behind it.
+    pub(super) fn is_bread_board(&self) -> bool {
+        self.bread_line.is_some_and(|line| line.bends.is_none())
+    }
+
+    /// As near to that as whoever has their post at `at` gets without leaving it.
+    pub(super) fn beside(&self, at: Vec3) -> Vec3 {
+        let way = self.keeper_place() - at;
+        at + way * (standing::OWN_PLACE_M / way.length()).min(1.0)
+    }
+
+    /// Where whoever keeps the stall stands.
+    pub(super) fn keeper_place(&self) -> Vec3 {
+        let line = self.bread_line.filter(|line| line.has_keeper());
+        line.map_or(self.pitch, |line| line.keeper)
     }
 
     pub(super) fn join_point(&self) -> Option<Vec3> {
@@ -230,14 +292,20 @@ impl FoodStall {
             // Eating takes longer than one sale. Leave room on either side
             // for two overlapping meals, preferring the less crowded side.
             let exits = [from - line.side * EXIT_M, from + line.side * EXIT_M];
+            let nav = world.nav.as_deref();
+            let open = |p: &Vec3| nav.is_none_or(|nav| nav.segment_walkable_exact(from, *p));
+            // Nobody eats in somebody else.
+            let free = |p: Vec3| {
+                let beside = |nav: &NavData| {
+                    let clear = |p| self.leaves_room(p) && nav.segment_walkable_exact(from, p);
+                    standing::free_beside(world, nav, id, p, EXIT_M, clear)
+                };
+                nav.and_then(beside).unwrap_or(p)
+            };
             if let Some(exit) = exits
                 .into_iter()
-                .filter(|p| {
-                    world
-                        .nav
-                        .as_ref()
-                        .is_none_or(|nav| nav.segment_walkable_exact(from, *p))
-                })
+                .filter(open)
+                .map(free)
                 .min_by_key(|p| world.characters_within_refs(*p, STEP_M, Some(id)).len())
             {
                 set_route(world, id, vec![exit]);
@@ -249,8 +317,23 @@ impl FoodStall {
 impl Round {
     pub(crate) fn lay_bread_line(&mut self, nav: &NavData) {
         for stall in &mut self.stalls {
-            if stall.trade == "bread" && stall.site == "The Wickmarket" {
-                stall.bread_line = Some(BreadLine::layout(nav, stall.pitch));
+            stall.bread_line = if stall.trade == "bread" && stall.site == "The Wickmarket" {
+                Some(BreadLine::layout(nav, stall.pitch))
+            } else {
+                stand_table::line(&stall.name)
+                    .and_then(|line| BreadLine::bending(nav, stall.pitch, line))
+            };
+        }
+    }
+
+    /// For the tests alone: everybody goes to the very point again, as before
+    /// `features/ingen_star_i_nagon.md`.
+    #[doc(hidden)]
+    pub fn stand_in_each_other(&mut self) {
+        self.crowded = true;
+        for stall in &mut self.stalls {
+            if !stall.is_bread_board() {
+                stall.bread_line = None;
             }
         }
     }
@@ -263,7 +346,9 @@ impl Round {
         time: WorldTime,
     ) -> Option<Vec3> {
         let stall = self.stalls.iter().find(|stall| {
-            stall.bread_line.is_some_and(|line| line.capacity > 0)
+            stall
+                .bread_line
+                .is_some_and(|line| line.capacity > 0 && line.has_keeper())
                 && stall.vendor.as_ref() == Some(id)
                 && stall.site == leg.label
                 && stall.open.is_open(time.office, time.weekday)
@@ -321,7 +406,7 @@ impl Round {
             {
                 continue;
             }
-            let mut face = |id: &ActorId, place: Vec3| {
+            let mut face = |id: &ActorId, place: Vec3, toward: Vec3| {
                 if !world.is_present(id) || world.custody.holds(id) {
                     return;
                 }
@@ -329,7 +414,7 @@ impl Round {
                 if actor.is_walking() || actor.position_m().distance(place) > AT_PLACE_M {
                     return;
                 }
-                let to = stall.pitch - actor.position_m();
+                let to = toward - actor.position_m();
                 let yaw = (-to.x).atan2(-to.z);
                 if actor.facing_yaw() != yaw || actor.speed() != 0.0 {
                     actor.state.facing_yaw = yaw;
@@ -341,12 +426,12 @@ impl Round {
                     moved.insert(id.clone());
                 }
             };
-            if let Some(keeper) = &stall.vendor {
-                face(keeper, line.keeper);
+            if let Some(keeper) = stall.vendor.as_ref().filter(|_| line.has_keeper()) {
+                face(keeper, line.keeper, stall.pitch);
             }
             for (index, id) in stall.queue.iter().enumerate() {
                 if let Some(place) = line.place(index, stall.queue.len()) {
-                    face(id, place);
+                    face(id, place, line.ahead(index, stall.pitch));
                 }
             }
         }
