@@ -59,8 +59,8 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
 * **I 53: korta ärenden för 80 av de extra** (`round/residents/visits.rs`), 08:00–11:30 och 12:30–15:30, inte på Bellday och inte i regn. De går till en ledig plats vid en dörr på andra
   sidan en tom gata, står där 20–60 sekunder och går hem. Högst 36 är ute samtidigt. Platsen är en av de bakade, så ingen kan stå i någon. Gatorna är de som var tomma på bilds promenad genom
   52 (1117).
-* **Till 54, skrivet 2026-12-29, inte byggt: 20 till,** alltså högst 100, och högst 48 ute samtidigt. De går längs The Cut norrut och vägen bakom Wickmarket (1145). De 80 första går som förut.
-  I den platta staden är trappan och vägen till Ilvane avskurna, och ingen har närmaste vägen längs The Cut. Där går omkring 44.
+* **Till 54, skrivet 2026-12-29, inte byggt: 20 till,** alltså högst 100, och högst 48 ute samtidigt. De går längs The Cut norr om Tally Bridge, åtta vid bron och tolv vid repslagarbanan. De 80 första går som förut.
+  Vägen bakom Wickmarket har redan folk (1166). I den platta staden är trappan och vägen till Ilvane avskurna, och ingen har närmaste vägen längs The Cut. Där går omkring 35, som i 53.
 * **I 53: grupperna byts ut** (`round/residents/turns.rs`). De 43 som står tillsammans (45 i den platta staden) har ingen ledig plats bland sig, så ingen av dem rörde sig på hela
   dagen. Nu går en i taget bort till en grannes hus mellan 07:30 och 14:30, och den grannen står i stället för dem i en till två timmar. Var och en går en gång om dagen innan någon går igen, och alla är tillbaka före 18. På natten går de in genom
   sin egen dörr, som alla som har en. Det ritar spelet redan i 52, men i spelmotorns spår ser det ut som att de står kvar.
@@ -80,10 +80,10 @@ Andel av tiden mellan 9 och 12 när någon alls syns i bilds kameror, med 1 000 
 Sextio bilder ur 53 bekräftar det i stort (1164). Räkningen känner inte till trappans sidomurar, så `002` är 8 av 10 i bilderna. På själva trappstegen är någon 64 % av tiden i den nedre
 trappan och 71 % i den övre.
 
-Nedåt var det tomt i 53. För 54 är det en modell i Python på spåret från 53 (`turer_ner.py`), med tre slumptal:
+Norr om Tally Bridge räknade spåret till ingen före middag i 53. I bilderna gick där en eller två (1166). För 54 är det en modell i Python på spåret från 53 (`turer_ner.py`), med ett enda slumptal:
 
 | Kamera | 53 | 54, modell |
 |---|---:|---:|
-| The Cut norr om Tally Bridge (`ner-011`) | 0 % | 79–87 % |
-| The Cut vid repslagarbanan (`ner-012`) | 0 % | 68–73 % |
-| Därifrån mot Wickmarket (`ner-013`) | 0 % | 74–87 % |
+| The Cut norr om Tally Bridge (`ner-011`) | 0 % | 90 % |
+| The Cut vid repslagarbanan (`ner-012`) | 0 % | 83 % |
+| Därifrån mot Wickmarket (`ner-013`) | 0 % | 83 % |
