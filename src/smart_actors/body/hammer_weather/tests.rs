@@ -349,6 +349,7 @@ fn one_observer_then_a_chandler_then_the_square_and_back_to_work() {
             let transform = |e| *world.get::<Transform>(e).unwrap();
             let mut idle = body::PoseDeltas::default();
             body::apply_idle(&mut idle, 1., state.last_eval, state.seed, state.carriage);
+            state.footing.lay(&mut idle, &state.rest);
             assert_eq!(transform(root), poses[i].1);
             assert_eq!(
                 transform(rig.torso).rotation,
@@ -359,7 +360,10 @@ fn one_observer_then_a_chandler_then_the_square_and_back_to_work() {
                 transform(rig.left_upper_arm),
                 ease.left_upper_arm.over(&state.rest.left_upper_arm)
             );
-            assert_eq!(transform(rig.right_thigh), state.rest.right_thigh);
+            assert_eq!(
+                transform(rig.right_thigh),
+                idle.right_thigh.over(&state.rest.right_thigh)
+            );
             if now < start || now > end + 0.3 {
                 assert!(state.gaze_blend < 0.001);
                 assert_eq!(
