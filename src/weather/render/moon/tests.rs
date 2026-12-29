@@ -652,13 +652,14 @@ fn the_sun_goes_down_in_gold() {
     assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
 }
 
-const ALL_VEILS: [Veil; 6] = [
+const ALL_VEILS: [Veil; 7] = [
     Veil::Closed,
     Veil::Dark,
     Veil::Low,
     Veil::Air,
     Veil::Glow,
     Veil::Edge,
+    Veil::Land,
 ];
 
 fn corner_colors(mesh: &Mesh) -> &[[f32; 4]] {
@@ -860,6 +861,130 @@ fn the_haze_has_the_tone_of_the_sky_where_they_meet() {
     }
 }
 
+/// The colour of a dome so many degrees over the horizon, or in the glow so many from the sun.
+fn at_height(kind: Veil, height: f32, beside: f32) -> Vec4 {
+    let mesh = veil_mesh(kind);
+    let height = match kind {
+        Veil::Glow => 90.0 - beside,
+        _ => height,
+    };
+    let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+    let corners = places.as_float3().unwrap().iter().zip(corner_colors(&mesh));
+    // A row goes all the way round, and ends where it began.
+    let rows: Vec<_> = corners
+        .step_by(33)
+        .take(12)
+        .map(|(place, color)| {
+            let up = (place[1] / VEIL_M).clamp(-1.0, 1.0).asin().to_degrees();
+            (up, Vec4::from(*color))
+        })
+        .collect();
+    let pairs = rows.windows(2).map(|pair| (pair[0], pair[1]));
+    let mut around = pairs.filter(|(low, high)| (low.0..=high.0).contains(&height));
+    around.next().map_or(Vec4::ZERO, |(low, high)| {
+        low.1.lerp(high.1, (height - low.0) / (high.0 - low.0))
+    })
+}
+
+/// The glow of the sun is over the sky. It shone on the land behind the domes too, but not on the
+/// land before them, and where the two met there was a line under the sun.
+#[test]
+fn the_glow_does_not_shine_on_the_land() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    // How much lighter than the haze it is there, looking towards the sun, red, green and blue.
+    let seen = |app: &mut App, kinds: &[Veil], height: f32| {
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let haze = fog.single(world).unwrap().color.to_linear().to_vec3();
+        let mut veils = world.query::<(Entity, &Veil, &Transform, &Visibility)>();
+        let there: Vec<_> = veils
+            .iter(world)
+            .filter(|(_, veil, ..)| kinds.contains(veil))
+            .map(|(entity, veil, pose, visibility)| (entity, *veil, *pose, *visibility))
+            .collect();
+        let (.., pose, _) = there
+            .iter()
+            .find(|(_, veil, ..)| *veil == Veil::Glow)
+            .unwrap();
+        let sun = (pose.rotation * Vec3::Y).y.asin().to_degrees();
+        let mut there: Vec<_> = there
+            .iter()
+            .filter(|(.., visibility)| *visibility != Visibility::Hidden)
+            .map(|(entity, veil, ..)| (material(world, *entity), *veil))
+            .collect();
+        there.sort_by(|(a, _), (b, _)| a.depth_bias.total_cmp(&b.depth_bias));
+        let light = there.iter().fold(haze, |behind, (look, veil)| {
+            let corner = at_height(*veil, height, (height - sun).abs());
+            let color = look.base_color.to_linear().to_vec4() * corner;
+            // The haze before them hides all of their own colour, so far off.
+            let shown = if look.fog_enabled {
+                haze
+            } else {
+                color.truncate()
+            };
+            match look.alpha_mode {
+                AlphaMode::Blend => behind.lerp(shown, color.w),
+                AlphaMode::Add => behind + shown * color.w,
+                other => panic!("{other:?}"),
+            }
+        });
+        light / haze
+    };
+    // As the sun rises and long after it has set there is little of the glow.
+    for hour in [5.06, 5.5, 18.5, 19.0, 19.5, 19.9, 20.08, 20.65] {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let strong = (5.5..20.1).contains(&hour);
+        // The land before the domes has the air before it as well, which is not much.
+        for height in [-2.0, -1.0, -0.2] {
+            let land = seen(&mut app, &ALL_VEILS, height);
+            let alike = land.min_element() > 0.8 && land.max_element() < 1.2;
+            assert!(alike, "{hour}, {height}: {land}");
+            // Control: without the haze over it the glow is on it.
+            let lit = seen(&mut app, &ALL_VEILS[..6], height);
+            assert!(
+                !strong || lit.max_element() > 1.5,
+                "{hour}, {height}: {lit}"
+            );
+        }
+        // It comes up over the horizon with no edge.
+        let rows = (0..=12).map(|quarter| quarter as f32 / 4.0);
+        let red: Vec<_> = rows.map(|up| seen(&mut app, &ALL_VEILS, up).x).collect();
+        let most = red.iter().fold(0.0_f32, |most, &red| most.max(red));
+        for (up, pair) in red.windows(2).enumerate() {
+            let step = (pair[1] - pair[0]) / (most - 1.0);
+            assert!(step < 0.35, "{hour}, {up} quarters of a degree: {step}");
+        }
+    }
+
+    // Broken clouds leave half of the glow, and none of that on the land either.
+    let broken = WeatherSample {
+        cloud_cover: 0.55,
+        ..WeatherSample::CLEAR
+    };
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(broken, 0.25);
+    for _ in 0..80 {
+        app.update();
+    }
+    for hour in [19.5, 19.75, 20.25] {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let land = seen(&mut app, &ALL_VEILS, -1.0);
+        let alike = land.min_element() > 0.8 && land.max_element() < 1.2;
+        assert!(alike, "{hour}, broken clouds: {land}");
+        let lit = seen(&mut app, &ALL_VEILS[..6], -1.0);
+        assert!(lit.max_element() > 1.3, "{hour}, broken clouds: {lit}");
+    }
+}
+
 /// From a tower the land ends lower than where the blue of the night begins. Between them is the
 /// haze in which the land lies, in the evening and on a night with no moon as by day, and nowhere
 /// the black of the atmosphere.
@@ -890,7 +1015,7 @@ fn from_a_tower_there_is_no_black_line_at_the_end_of_the_land() {
             let whole = share.min_element() > 0.8 && share.max_element() < 1.2;
             assert!(whole, "{day}, {hour}: {share}");
         }
-        // Control: the five others leave it black before the moon is up.
+        // Control: the first five leave it black before the moon is up.
         let share = seen(&mut app, &ALL_VEILS[..5], day, 20.9);
         assert!(share.max_element() < 0.2, "{day}: {share}");
     }
