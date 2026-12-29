@@ -144,3 +144,13 @@ städerna, dag och kväll. **Godkänd 2026-12-26.** I spelet är den `src/city/t
 * Att gränden ser ner mot vatten, eller att något ser blött ut.
 * Att de boende i husen norr om gränden får en vägg framför dörren.
 * Springor under golv och murar, eller hål där man faller ner vid stödmuren.
+
+## Vindarnas tak på Alder Moorings, till 52
+
+Skrivet 2026-12-29 av bellstand efter bilds dom (1060, `TK08`), inte byggt.
+
+* **De tre vindarna har magasinens eget tegel** i stället för blek ekspån. De läggs i samma nät som husets tak (`alder::tile_lofts`), så färg, ålder
+  och mossa följer med.
+* **Hammarbandet på vindarnas sidor** stack upp genom taket vid takfoten. Virket slutar nu under brädorna.
+* **Trianglar:** 819 i stället för 8 184.
+* **Porthuset och Eel Bridge** har kvar sina spån.

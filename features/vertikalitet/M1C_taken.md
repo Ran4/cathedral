@@ -93,3 +93,18 @@ Räknat 2026-12-29 ur tabellen.
 
 Det är 139 hus med tvärgavel, 100 med flygel, 88 avtrappade, 54 valmade och 40 med två tak i rad, alltså 421. 316 har halvvalmade gavlar, en del av
 dem på en flygel eller ett avtrappat tak. På taken står omkring 1 020 fönsterkvistar, 230 luckor, 100 fönsterrader och 140 ventiler av spjälor.
+
+## Rättat till 52
+
+Skrivet 2026-12-29 efter bilds dom över 51 (1060, 1065), inte byggt.
+
+* **The old Gaunt house:** alla fem taken slutar nu på samma höjd. Förut låg två av rännorna i olika höjd, och genom steget såg man in under det
+  högre taket. Under murens krön fanns också en öppen glipa på 8 cm runt hela huset.
+* **De låga takljusen** har kinder och framkant av samma tegel som taket. Brädorna var upp till elva gånger ljusare än teglet, så från sidan
+  syntes bara ett V. Det gäller alla 241 takljus på 209 hus.
+* **Vindarna på Alder Moorings** har magasinens eget tegel, färg och mossa (`alder::tile_lofts`, `roofs::brush`).
+* **Sökt på alla 1 076 taken** med 5,4 miljoner strålar från 15 grader och uppåt. Ingen annan springa hittades. Kontroll: Gaunt före rättningen
+  gav 118 träffar på samma sökning, och nu 0.
+* **Nya prov:** `nobody_sees_in_under_the_roofs_of_the_old_gaunt_house` och `a_low_light_is_hung_with_the_tiles_of_its_roof`.
+* **Kör inte `plan.py` rakt av.** På den här grenen ändrar den hus vid Gradinen, för den känner inte till alla fronter. De två raderna för Gaunt är
+  ändrade för hand, och skriptet ger samma rader.
