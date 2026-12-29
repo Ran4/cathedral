@@ -1747,8 +1747,8 @@ fn crosses(eye: Vec3, at: Vec3, [a, b, c]: &[Vec3; 3]) -> bool {
         .all(|(p, q)| (*q - *p).cross(on - *p).dot(normal) >= -1e-5)
 }
 
-/// The tallies of the lime carts, the hatch for the lime and the drawings of a child are flat on walls
-/// that the city builds as ever, and cover none of their windows.
+/// The tallies of the lime carts, the hatch for the lime, the ladder of the ward and the drawings of a
+/// child are flat on walls that the city builds as ever, and cover none of their windows.
 #[test]
 fn nothing_on_the_shed_of_the_warden_is_over_a_window() {
     let yard = &YARDS[1];
@@ -1790,7 +1790,8 @@ fn nothing_on_the_shed_of_the_warden_is_over_a_window() {
         assert!(!fronted(front.house), "{}", front.house);
         for at in corners(middle, front) {
             let out = front.along_and_out(at.xz())[1];
-            assert!((-0.01..FLAT_M).contains(&out), "{}: {out}", front.house);
+            // No farther out than an open shutter, for people walk close along the walls.
+            assert!((-0.01..0.135).contains(&out), "{}: {out}", front.house);
         }
     }
 }
