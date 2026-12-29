@@ -8,6 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import afar
 import parts
 from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Gate, Side, noise, vec
 from stone import stroke
@@ -137,13 +138,7 @@ def own(k, gate, openings):
 
 
 def own_afar(k, gate):
-    x, foot = gate.grate
-    arch = parts.span(gate.inner, gate.half)
-    k.oak.brush, k.oak.shift = OAK * 0.55, np.zeros(2)
-    for way in (-1, 1):
-        zs = np.linspace(-5.4, 5.4, 9)
-        for a, b in zip(zs, zs[1:]):
-            k.oak.quad(vec(x, foot - 0.1, a), vec(x, foot - 0.1, b), vec(x, arch.high(b), b), vec(x, arch.high(a), a), normal=vec(way, 0, 0))
+    afar.portcullis(k, gate, 5.16)
 
 
 def store_afar(k, gate):

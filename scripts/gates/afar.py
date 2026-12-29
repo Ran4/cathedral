@@ -101,15 +101,33 @@ def towers(k, gate, outlines):
             a, b = ring[e], ring[(e + 1) % 4]
             long, out = float(np.linalg.norm(b - a)), np.cross(b - a, UP)
             s = Side(a, b - a, out if out @ (a - inside) > 0 else -out)
-            sheet(k, k.wall, s, np.linspace(0, long, 4), (-0.05, 2.5, 8.0, 14.0, gate.tower_eave), WALL * 0.98 * vec(*gate.tone), gate.seed + 31 + 10 * t + e, gate.tower_eave, 0.0)
+            us, seed = np.linspace(0, long, 4), gate.seed + 31 + 10 * t + e
+            foot = gate.boulders - 0.2 if gate.boulders else 2.5
+            sheet(k, k.wall, s, us, (foot, 8.0, 14.0, gate.tower_eave), WALL * 0.98 * vec(*gate.tone), seed, gate.tower_eave, 0.0)
+            sheet(k, *((k.stone, s, us, (-0.05, foot), RUBBLE * 0.9) if gate.boulders else (k.wall, s, us, (-0.05, foot), WALL * 0.98 * vec(*gate.tone))), seed, gate.tower_eave, 0.0)
             k.plain(k.cut, s.frame(), (0, long), (gate.tower_eave - 0.8, gate.tower_eave - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
             rise = gable(ring, e)
             if rise:
                 q = [(0, gate.tower_eave - 0.2), (long, gate.tower_eave - 0.2), (long / 2, gate.tower_eave + rise)]
                 k.wall.face([s.at(*p, 0.02) for p in q], s.out, [(u, -y) for u, y in q], tones=[0.95, 0.95, 0.75])
             for x in ((0, 0.7), (long - 0.7, long)):
-                k.cut.brush, k.cut.shift = CUT * 0.80, np.zeros(2)
-                k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], 0.0), (x[1], 0.0), (x[1], gate.tower_eave - 0.8), (x[0], gate.tower_eave - 0.8))), normal=s.out)
+                for y0, y1 in ((0.0, 2.4), (2.4, gate.tower_eave - 0.8)):
+                    k.cut.brush, k.cut.shift = CUT * 0.80, np.zeros(2)
+                    k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], y0), (x[1], y0), (x[1], y1), (x[0], y1))), normal=s.out)
+
+
+def portcullis(k, gate, half):
+    """Half as many bars, twice as broad. `half` is how far to each side it is seen."""
+    x, foot = gate.grate
+    arch = span(gate.inner, gate.half)
+    rows = [y for y in np.arange(foot + 0.35, arch.y + arch.b - 0.3, 1.2)]
+    for way in (-1, 1):
+        k.oak.brush, k.oak.shift = OAK * 0.75, np.zeros(2)
+        for z in np.arange(-half, half + 0.01, 0.86):
+            k.oak.quad(vec(x, foot - 0.25, z - 0.12), vec(x, foot - 0.25, z + 0.12), vec(x, arch.high(z), z + 0.12), vec(x, arch.high(z), z - 0.12), normal=vec(way, 0, 0))
+        for y in rows:
+            wide = max(z for z in np.linspace(0, gate.half, 100) if arch.high(z) > y)
+            k.oak.quad(vec(x, y - 0.13, -wide), vec(x, y - 0.13, wide), vec(x, y + 0.13, wide), vec(x, y + 0.13, -wide), normal=vec(way, 0, 0))
 
 
 def leaf(k, gate, side):

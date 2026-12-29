@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **River Gate och Stone Gate är skrivna till 53** på `vertical/t10-gates-53`, inte byggda ännu. **Wool Gate och Harne Gate finns som förhandsbild** och ska också till 53, med uppdraget fällgaller som inte stoppar någon. Reed Postern vilar.
+Status: 2026-12-29 · **River Gate, Stone Gate, Wool Gate och Harne Gate är skrivna till 53** på `vertical/t10-gates-53`, inte byggda ännu. Reed Postern vilar.
 
 # M13 · Stadsportarna, River Gate först
 
@@ -83,19 +83,19 @@ loads." (`lore/places/03_new_places_and_infrastructure.md`)
 * **Till fots:** ett tak på konsoler, en sidodörr som är en bild, räknebrädan och ramarna som blocken mäts mot.
 * **Marken:** räfflad sten där vagnarna bromsar, och hjulspår där de kör i spelet. Kalkdammet på gatan är gators (1096).
 
-Räknat: 21 030 trianglar nära och 674 på håll. Bladen och spikarna går fria i hela svängen. Inget under 1,81 m står ut mer än 19 cm från
+Räknat: 20 950 trianglar nära och 706 på håll. Bladen och spikarna går fria i hela svängen. Inget under 1,81 m står ut mer än 19 cm från
 väggen. Ytterbladen täcker åtta av tornens fönster mot landet.
 
 ## De andra portarna: ett eget drag var
 
 | Port | Loren | Eget drag | Trianglar nära / på håll |
 |---|---|---|---:|
-| **Stone Gate** | "The largest timber cannot pass under a decorative barbican … paired outer and inner doors … a side wicket and inspection shelter" | Ett enda högt valv, vitt av kalk och skrapat av långt timmer. Avvisarstenar vid hörnen. Ett andra par blad som står öppet på utsidan | 23 000 / 1 500, och 5 000 till för de yttre bladen |
-| **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ett ullmagasin i korsvirke och lertegel över ett brett valv, med säckar i luckorna. En bricka på snöre för varje packtåg som är inne. Väggarna är mörka av ullfett där djuren går. Colm Vells (`p00a8`) flyttade korg hänger i lyftkroken. Gallret hänger uppe i valvet | 17 000 / 520 |
-| **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: en hög spetsbåge på en fot av gråsten, trasiga tinnar, och vaktens stuga på muren med skorsten och tvätt på lina. Renn Skell (`hrnsk`) vill hellre vara forman, och har ritat vagnar och hundar i krita. De 48 gnistor hen är skyldig på tärning är ristade i muren mittemot. Bommarna står resta vid sidorna | 13 000 / 520 |
+| **Stone Gate** (se ovan) | "The largest timber cannot pass under a decorative barbican … paired outer and inner doors … a side wicket and inspection shelter" | Ett enda högt valv, vitt av kalk och skrapat av långt timmer. Avvisarstenar vid hörnen. Ett andra par blad som står öppet på utsidan | 20 950 / 706 |
+| **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ett ullmagasin i korsvirke och lertegel över ett brett valv, med säckar i luckorna. En bricka på snöre för varje packtåg som är inne. Väggarna är mörka av ullfett där djuren går. Colm Vells (`p00a8`) flyttade korg hänger i lyftkroken. Gallret hänger uppe i valvet | 18 300 / 590 |
+| **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: en hög spetsbåge på en fot av gråsten, trasiga tinnar, och vaktens stuga på muren med rök ur skorstenen och tvätt på lina. Renn Skell (`hrnsk`) vill hellre vara forman, och har ritat vagnar och hundar i krita. De 48 gnistor hen är skyldig på tärning är ristade i muren mittemot. Bommarna står resta vid sidorna | 13 000 / 590 |
 | **Reed Postern** | "A work entrance in flood-scarred masonry", för bärare och begravningar | En smal, stängd dörr i tornets båda sidor, med vattenlinjer efter gamla floder | 5 500 / 500 |
 
-River Gate har 24 400 nära och 650 på håll. Talen är räknade ur formen, utom Reed Posterns som är en uppskattning.
+River Gate har 24 400 nära och 690 på håll. Talen är räknade ur formen, utom Reed Posterns som är en uppskattning.
 
 **Bara en port åt gången är nära.** Det är minst 280 m mellan två portar, och den enkla formen tar över långt före det. Alla fem
 kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 för de andra tillsammans.
@@ -109,7 +109,5 @@ kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 f
 
 ## Ordning
 
-1. River Gate till 53.
-2. Stone Gate därefter, för den har redan blad och delar kod med River Gate. Först en förhandsbild (orkestratorn, 2026-12-29).
-3. Wool Gate och Harne Gate tillsammans. De har samma mått.
-4. Reed Postern vilar tills någon har bestämt om den ska gå att gå igenom.
+1. River Gate, Stone Gate, Wool Gate och Harne Gate till 53, i en packning (orkestratorn, 2026-12-29).
+2. Reed Postern vilar tills någon har bestämt om den ska gå att gå igenom.

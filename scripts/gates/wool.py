@@ -8,6 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import afar
 import parts
 from parts import CUT, DARK, OAK, RUST, UP, WALL, Frame, Gate, Side, noise, vec
 
@@ -193,10 +194,7 @@ def own(k, gate, openings):
 
 
 def own_afar(k, gate):
-    x, foot = gate.grate
-    k.oak.brush, k.oak.shift = OAK * 0.55, np.zeros(2)
-    for way in (-1, 1):
-        k.oak.quad(vec(x, foot - 0.1, -4.4), vec(x, foot - 0.1, 4.4), vec(x, 8.2, 3.0), vec(x, 8.2, -3.0), normal=vec(way, 0, 0))
+    afar.portcullis(k, gate, 4.3)
 
 
 def store_afar(k, gate):
@@ -208,15 +206,16 @@ def store_afar(k, gate):
         for floor in range(2):
             y0, y1 = foot + 0.20 + FLOOR * floor, min(foot + 0.20 + FLOOR * (floor + 1), gate.eave - 0.05)
             k.tint(k.oak, OAK * 0.95, 0)
-            k.oak.quad(*(face.at(u, y, 0.02) for u, y in ((-half, y0 - 0.1), (half, y0 - 0.1), (half, y0 + 0.24), (-half, y0 + 0.24))), normal=face.out)
+            k.oak.quad(*(face.at(u, y, 0.02) for u, y in ((-half, y0 - 0.45 * (floor == 0) - 0.1), (half, y0 - 0.45 * (floor == 0) - 0.1), (half, y0 + 0.24), (-half, y0 + 0.24))), normal=face.out)
             for i in range(8):
                 a, b = -half + pitch * i, -half + pitch * (i + 1)
                 q = [face.at(u, y, 0.0) for u, y in ((a + 0.09, y0 + 0.2), (b - 0.09, y0 + 0.2), (b - 0.09, y1), (a + 0.09, y1))]
                 if (i + floor + seed) % 2 == 1:
-                    k.dark.brush = vec(0.30, 0.26, 0.20)
-                    k.dark.quad(*q, normal=face.out)
+                    # Sacks and shutters, and the dark behind them.
+                    k.tint(k.oak, OAK * 0.70, 0)
+                    k.oak.quad(*q, normal=face.out)
                 else:
-                    k.plaster.brush = LIMED * 0.85
+                    k.plaster.brush = LIMED * 0.74
                     k.plaster.quad(*q, normal=face.out)
             k.tint(k.oak, OAK * 0.95, 0)
             for i in range(9):
