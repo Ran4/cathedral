@@ -736,13 +736,18 @@ WEST = Street(
     trades={"omb_f0432": "lamp_and_bell", "omb_f0433": "pawned", "omb_f0440": "tools", "omb_f0438": "hoops", "omb_f0436": "ropes"},
     signs={"omb_f0434": [(-0.3, 0.9, (1, 2))]},
     shops={"omb_f0433", "omb_f0434"},
-    # What they who live there have by the wall lies flat on it, or stands where nobody goes.
+    # Everybody goes close by the walls, so what they have there lies flat on them, but for the form and the chest.
+    # The covered way comes into the wall of the teacher, and into that across from it.
+    kept={"omb_f0435": [(1.74, 4.24, 4.5, 7.5)], "omb_f0437": [(-1.99, 0.51, 3.92, 6.92)], "omb_f0439": [(-0.1, 0.1, 2.4, 3.42)], "omb_f0434": [(-0.95, -0.71, 3.9, 4.6), (5.31, 5.55, 3.9, 4.6)], "omb_f0436": [(-4.79, -4.55, 3.9, 4.6), (1.47, 1.71, 3.9, 4.6)]},
+    taken={
+        "omb_f0435": (0.6, 4.68), "omb_f0435/1": (-9.0, 9.0), "omb_f0431": (-9.0, 9.0), "omb_f0432": (-9.0, 9.0), "omb_f0433": (1.9, 9.0), "omb_f0440": (-2.6, 2.2),
+    },
     baked=False,
     stands=[
-        ("omb_i0559", 2.95, 0.42, 0, "cask"), ("omb_i0559", 3.65, 0.40, 0, "cask"), ("omb_i0559", -3.10, 0.40, 0, "crate"),
-        ("omb_f0435/1", 1.10, 0.0, 0, "letters"), ("omb_f0435/1", 2.35, 0.0, 0, "strap"), ("omb_f0435/1", 1.10, 0.62, 0, "form"),
+        # The teacher has his school under the covered way, where it is dry.
+        ("omb_f0435", 2.95, 0.0, 0, "letters"), ("omb_f0435", 1.75, 0.0, 0, "strap"), ("omb_f0435", 2.95, 0.42, 0, "form"),
         ("omb_f0433", 3.20, 0.0, 0, "pie board"), ("omb_f0432", 2.10, 0.0, 0, "lamp ladder"),
-        ("omb_f0431", 1.60, 0.32, 0, "chest"), ("omb_f0431", 3.10, 0.0, 0, "tray"),
+        ("omb_f0431", -5.80, 0.36, 0, "chest"), ("omb_f0431", -3.85, 0.0, 0, "tray"),
     ],
 )
 
