@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 26] = [
+const RULES: [Rules; 27] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -1574,6 +1574,7 @@ fn a_street_can_be_left_out() {
         "way_to_ilvane",
         "bonded_yard",
         "river_cartway",
+        "cinder_west_cross",
     ];
     assert_eq!(names, others);
     assert_eq!(
