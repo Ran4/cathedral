@@ -236,8 +236,8 @@ struct Laid {
     // How many times the light of the shade it gives back by day, and in the dark.
     lift: f32,
     lift_dark: f32,
-    // The same of the water in the dark, over what it gives back already. This is for the light that
-    // it scatters and not for what it mirrors.
+    // The same of water and of wet stone in the dark, over what they give back already. This is for the
+    // light that they scatter and not for what they mirror.
     glow: f32,
 }
 
@@ -418,8 +418,9 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32
     out.open = (0.80 + 0.20 * here) * (1.0 - 0.45 * seam) * (1.0 - 0.25 * corner);
     out.pool = 0.0;
     out.lift = mix(1.0, LIFT_STAIR, stair);
-    out.lift_dark = mix(1.0, 1.0 / rained, stair);
-    out.glow = 0.0;
+    out.lift_dark = 1.0;
+    // As the stones of the street, or the steps would be black beside it.
+    out.glow = stair * wet * (1.0 / rained - 1.0);
     return out;
 }
 
@@ -692,16 +693,20 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     let earthen = tint * PICTURES.z * soil.g;
     let own = mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered);
     let earthy = max(mud, covered);
-    let slabs = max(bed, slip);
-    let asked = mix(max(stones / rained, slabs * DARK_SLABS), DARK_EARTH, earthy);
-    // Where the rain stands between the stones they are darker again. The slabs are light enough.
-    let drier = mix(1.0 / (1.0 - 0.45 * damp * wet), 1.0, slabs);
-    let damper = mix(drier, 1.0 + DARK_DAMP * max(damp, wet), max(earthy, bed));
+    let asked = mix(max(stones, max(bed, slip) * DARK_SLABS), DARK_EARTH, earthy);
+    let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
     let in_dark = clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper;
     out.lift_dark = mix(1.0, in_dark, lifted);
     // Water has only a black sky to show there, and was a hole in the ground. It is as light as the
     // ground round it. Its colour is WATER of that.
     out.glow = f32(kind != INDOORS) * (1.0 - indoors) * max(in_dark / mix(1.0, WATER, out.pool) - out.lift_dark, 0.0) * smoothstep(0.0, 0.2, out.pool);
+    // In the rain there is no moon, and the stones are darker for the wet. They give back as much as
+    // when they are dry, here and not in `lift_dark`, or a lantern would glint less in them. Some
+    // places are damp in any weather. A pool sees more of the sky than the stone in it.
+    let ever = 0.8 * water_on(lower, 0.0).y;
+    let as_dry = (1.0 - 0.45 * ever) / (rained * (1.0 - 0.45 * damp) * (1.0 - 0.38 * out.pool));
+    let clean = (1.0 - indoors) * (1.0 - max(earthy, max(bed, slip)));
+    out.glow = max(out.glow, f32(kind != INDOORS) * clean * wet * (as_dry - out.lift_dark));
     return out;
 }
 
