@@ -780,8 +780,8 @@ def bridge(k, h, other, d=-6.3, wide=2.1, y=3.62, high=2.35, open_=False):
             continue
         k.frame_wall(w, long, high, [hole], OAK * 0.9, wash, lit=1.0, shutters=0, braces=True, stud=0.8)
     for side in (-1, 1):
-        k.slope(f.on(0, 0, 0, turn=-90), (side * (wide / 2 + 0.35), high - 0.22), (0, high + 0.95), (-0.05, long + 0.05), TILE[6], sag=0.02, thick=0.06, boards=0.3)
-    k.ridge(f.on(0, 0, 0, turn=-90), 0, high + 0.97, (0, long), sag=0.0)
+        k.slope(f.on(0, 0, 0, turn=90), (side * (wide / 2 + 0.35), high - 0.22), (0, high + 0.95), (0.04, long + 0.05), TILE[6], sag=0.02, thick=0.06, boards=0.3)
+    k.ridge(f.on(0, 0, 0, turn=90), 0, high + 0.97, (0, long), sag=0.0)
     if not open_:
         k.solid(f, (0.05, long - 0.25), (-wide / 2 - 0.1, wide / 2 + 0.1), (-0.3, high + 0.6))
         return

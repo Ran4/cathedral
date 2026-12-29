@@ -30,7 +30,10 @@ OVER, HEADROOM = 3.20, 2.30
 SHAFT = (0.12, 1.42)
 # All that is up there is so many times lighter than its shade. No light comes from one thing to another in the game, and
 # by day one has to read the floor and the cloth without a lamp.
-LIGHT = 1.7
+LIGHT = 1.35
+# The roof of the house sinks between its ends, and has boards of its own on its under side. The one that is seen from
+# within hangs so far below its line.
+SINK = 0.20
 LIME = vec(0.92, 0.86, 0.74)
 DUSTY, BOARDS = OAK * 1.02, BOARD * 0.62
 
@@ -180,9 +183,9 @@ def shell(k, h, loft):
         k.solid(g, (a, b), s, (FLOOR + HIGH, EAVE + 0.2))
     parts = np.linspace(0, half, 7)
     for t0, t1 in zip(parts, parts[1:]):
-        low = EAVE + loft.rise * t0 / half - 0.15
+        low = EAVE - SINK + loft.rise * t0 / half - 0.15
         for d in ((front - t1, front - t0), (back + t0, back + t1)):
-            k.solid(g, d, (0, h.L), (low, low + loft.rise / 6 + 0.45))
+            k.solid(g, d, (0, h.L), (low, low + loft.rise / 6 + 0.60))
     # Nobody comes in between the slope and the ridge.
     k.solid(g, (mid - 0.6, mid + 0.6), (0, h.L), (EAVE + loft.rise - 0.25, EAVE + loft.rise))
 
@@ -284,7 +287,8 @@ def roof(k, g, h, loft):
     """The frames, the rafters and the boards under the tiles."""
     deep = h.W + loft.front
     mid, half = loft.front - deep / 2, deep / 2
-    under = lambda d: EAVE + loft.rise * (1 - abs(d - mid) / half)
+    foot = EAVE - SINK
+    under = lambda d: foot + loft.rise * (1 - abs(d - mid) / half)
     slope = loft.rise / half
     posts = (loft.front - deep / 3, loft.front - 2 * deep / 3)
     ties = [h.L * i / loft.bays for i in range(2, loft.bays - (0 if loft.bays % 2 else 1), 2)]
@@ -301,16 +305,16 @@ def roof(k, g, h, loft):
         d0, d1 = posts
         k.beam(g.at(d1, under(d1) - 0.42, s), g.at(d0, under(d0) - 0.42, s), 0.20, 0.24, wood * 0.92, chip=0)
         for side in (-1, 1):
-            k.beam(g.at(mid + side * (half - 0.15), EAVE + 0.02, s), g.at(mid + side * 0.04, under(mid) - 0.38, s), 0.18, 0.22, wood * 0.88, chip=0, cut=1.6)
+            k.beam(g.at(mid + side * (half - 0.15), foot + 0.02, s), g.at(mid + side * 0.04, under(mid) - 0.38, s), 0.18, 0.22, wood * 0.88, chip=0, cut=1.6)
     for d in (*posts, mid + half * 0.02):
         y = under(d) - 0.30
         k.beam(g.at(d, y, 0.1), g.at(d, y, h.L - 0.1), 0.20, 0.22, OAK * 0.92, chip=0, cut=2.0)
     for d in (loft.front - 0.22, -h.W + 0.22):
-        k.beam(g.at(d, EAVE - 0.02, 0.1), g.at(d, EAVE - 0.02, h.L - 0.1), 0.22, 0.22, OAK * 0.92, chip=0, cut=2.0)
+        k.beam(g.at(d, foot - 0.02, 0.1), g.at(d, foot - 0.02, h.L - 0.1), 0.22, 0.22, OAK * 0.92, chip=0, cut=2.0)
     for s in np.arange(0.35, h.L - 0.2, 0.62):
         for side in (-1, 1):
             tone = OAK * k.r.uniform(0.66, 0.92)
-            k.beam(g.at(mid + side * (half - 0.05), EAVE + 0.02 - 0.18, s), g.at(mid + side * 0.03, under(mid) - 0.20, s), 0.10, 0.13, tone, chip=0, ends=False, cut=2.4)
+            k.beam(g.at(mid + side * (half - 0.05), foot + 0.02 - 0.18, s), g.at(mid + side * 0.03, under(mid) - 0.20, s), 0.10, 0.13, tone, chip=0, ends=False, cut=2.4)
     for side in (-1, 1):
         s = 0.1
         while s < h.L - 0.12:
@@ -463,7 +467,7 @@ def furnish(k, h):
             k.solid(g, (d - 0.14, d + 0.14), (s - 0.14, s + 0.14), (FLOOR, EAVE))
     deep = h.W + loft.front
     mid, half = loft.front - deep / 2, deep / 2
-    under = lambda d: EAVE + loft.rise * (1 - abs(d - mid) / half) - 0.42
+    under = lambda d: EAVE - SINK + loft.rise * (1 - abs(d - mid) / half) - 0.42
     tied = lambda d: EAVE - 0.24
     with k.part("ware"):
         # By the louvres: short lengths, with ways through between them.
