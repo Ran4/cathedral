@@ -569,7 +569,7 @@ def mend(doc, graph, pinned, steps, surface, was):
         way = shortest(surface, graph.nodes[p], graph.nodes[q], limit)
         if way:
             graph.lay(p, q, way)
-            return length(way)
+        return bool(way)
 
     doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, again)
     log(f"ways of before that were laid again: {len(doc['kept_ways'])}")
@@ -666,9 +666,10 @@ def bake(opened_only=False):
         return Surface(grid, main)
 
     # What stands beside the doors, as in the level city. What a wall took a door from is let be.
+    was = json.loads((OUT / "navigation.json").read_text()) if (OUT / "navigation.json").exists() else None
     streets = surface(False)
-    kept = door_props.kept(ROOT, grid, stands_of(doc), doc)
-    main, cleared = door_props.put_out(streets.main, grid, door_props.things(ROOT, True), kept, log)
+    kept = door_props.kept(ROOT, grid, stands_of(doc), doc) + list(door_props.by_the_ways(grid, KEPT))
+    main, cleared = door_props.put_out(streets.main, grid, door_props.things(ROOT, True), kept, was, log)
     shut, streets = streets.main & ~main, Surface(grid, main)
 
     def whole():
@@ -685,9 +686,9 @@ def bake(opened_only=False):
     if (bare & streets.main).any():
         log(f"the ground steps without a wall in {(bare & streets.main).sum()} open cells")
     graph = Graph(doc, streets)
-    was = json.loads((OUT / "navigation.json").read_text()) if (OUT / "navigation.json").exists() else None
     pinned = lay_again(doc, graph)
     use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets), was))
+    doc["laid"] = len(graph.nodes)
     see_rooms(graph)
     reach_everywhere(graph)
     astray = [n for n in pinned if math.dist(graph.nodes[n], doc["nodes"][n]) > 1.3]

@@ -663,8 +663,8 @@ def with_things(plan, grid, stands, doc):
     """The ground of the streets with the things beside the doors on it, what they take of it, and
     the names of those that are not put out."""
     bare = build_walkable(plan, grid)
-    kept = door_props.kept(ROOT, grid, stands, doc)
-    main, cleared = door_props.put_out(bare, grid, door_props.things(ROOT, False), kept, log)
+    kept = door_props.kept(ROOT, grid, stands, doc) + list(door_props.by_the_ways(grid, WAYS.values()))
+    main, cleared = door_props.put_out(bare, grid, door_props.things(ROOT, False), kept, doc, log)
     return main, bare & ~main, cleared
 
 
@@ -859,9 +859,7 @@ def bake():
         cells = [grid.cell(*graph.nodes[n]) for n in (p, q)]
         path = surface.astar(*cells) or []
         run = sum(math.dist(u, v) for u, v in zip(path, path[1:])) * CELL
-        if 0 < run <= limit:
-            graph.connect_cells(*cells, 0.6)
-            return run
+        return 0 < run <= limit and graph.connect_cells(*cells, 0.6) is not None
 
     edges = lambda: ((a, b) for a in graph.adj for b in graph.adj[a])
     kept_ways = keep_ways(old, graph.nodes, edges, forecourt, again)

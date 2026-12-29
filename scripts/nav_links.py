@@ -47,13 +47,15 @@ class Links:
         return seen
 
 
-def chains(doc):
-    """The links between the street's own nodes, each with the nodes along it."""
+def chains(doc, own=None):
+    """The links between the street's own nodes, each with the nodes along it. Those are the first
+    of the nodes, `own` of them, and every crossing and end."""
+    own = doc["endpoint_nodes"] if own is None else own
     near = defaultdict(list)
     for k, (a, b, _) in enumerate(doc["edges"]):
         near[a].append((b, k))
         near[b].append((a, k))
-    joint = [n < doc["endpoint_nodes"] or len(near[n]) != 2 for n in range(len(doc["nodes"]))]
+    joint = [n < own or len(near[n]) != 2 for n in range(len(doc["nodes"]))]
     seen = set()
     for a in range(len(doc["nodes"])):
         for b, k in near[a] if joint[a] else ():
@@ -74,7 +76,7 @@ def keep_ways(old, nodes, edges, start, lay):
     lays them first, so that it makes the same streets from the file that this one writes.
 
     `edges()` are the links between `nodes`, and `lay(p, q, limit)` adds the shortest way between two
-    of them to both and tells how long it is, or adds nothing if that is over the limit."""
+    of them to both and tells if it did. It does not if that is over the limit."""
     if not old:
         return []
     kept = []
@@ -82,7 +84,11 @@ def keep_ways(old, nodes, edges, start, lay):
     def look():
         now = Links(nodes, edges())
         linked = sorted(now.reached(start))
-        return now, linked, cKDTree([nodes[n] for n in linked])
+        tree = cKDTree([nodes[n] for n in linked])
+        # Where two ways cross, each can have a node in the same place.
+        for a, b in tree.query_pairs(1e-6):
+            now.add(linked[a], linked[b], 0.0)
+        return now, linked, tree
 
     now, linked, tree = look()
 
@@ -95,19 +101,25 @@ def keep_ways(old, nodes, edges, start, lay):
         p, q = node(a), node(b)
         if p is None or q is None or p == q or not is_lost(p, q):
             return
-        run = lay(p, q, limit)
-        if run is not None:
+        if lay(p, q, limit):
             # It can go over nodes that were there, and has some of its own.
             now, linked, tree = look()
-            kept.append([list(nodes[p]), list(nodes[q]), round(run, 3)])
+            # Of two that are as short, how far it may be decides which one is found.
+            kept.append([list(nodes[p]), list(nodes[q]), limit])
 
-    for a, b, run in old.get("kept_ways", []):
-        again(a, b, run + 1.0, lambda p, q: True)
+    for a, b, limit in old.get("kept_ways", []):
+        again(a, b, limit, lambda p, q: True)
     places, rows = old["nodes"], []
-    for chain in chains(old):
+    # What was laid after these, to a room or to a place that nothing led to, is not there yet.
+    links = Links(places, old["edges"]).near
+    late = lambda n: n >= old.get("laid", len(places)) or n >= old["endpoint_nodes"] and len(links[n]) == 1
+    # A node that no link needed has been put in the middle of another, and is no end of a way.
+    for chain in chains(old, 0):
+        if late(chain[0]) or late(chain[-1]):
+            continue
         run = sum(math.dist(places[a], places[b]) for a, b in zip(chain, chain[1:]))
         rows.append((run, places[chain[0]], places[chain[-1]]))
     for run, a, b in sorted(rows):
-        limit = max(run + FURTHER_M, run * FURTHER)
-        again(a, b, run * ABOUT + ABOUT_M, lambda p, q: now.between(p, q, limit) > limit)
+        round_m = max(run + FURTHER_M, run * FURTHER)
+        again(a, b, run * ABOUT + ABOUT_M, lambda p, q: now.between(p, q, round_m) > round_m)
     return kept

@@ -1,6 +1,7 @@
 use super::*;
 use crate::city::{
-    MeshData, build_street_props_for, create_materials, door_edges, plan, terrain_trial::View,
+    MeshData, build_street_props_for, cats, create_materials, door_edges, missing_hen, plan,
+    terrain_trial::View,
 };
 use bevy::prelude::*;
 use cathedral_sim::NavData;
@@ -55,10 +56,34 @@ fn put_out(view: Option<&View>, nav: Option<&NavData>) -> Vec<DoorProp> {
     props
 }
 
+/// The barrels that two of the cats and the hen have for themselves. There is always one of each.
+fn casks(view: Option<&View>) -> Vec<DoorProp> {
+    /// Two hoops with ten sides, and four corners to a side.
+    const HOOPS: usize = 2 * 10 * 4;
+    let [mut timber, mut iron] = [MeshData::default(), MeshData::default()];
+    let plan = plan::load();
+    cats::build_perches(&plan, &door_edges(), &mut timber, &mut iron, view);
+    missing_hen::Perches::new(&plan, &mut timber, &mut iron, view);
+    assert_eq!(iron.positions.len(), 3 * HOOPS);
+    let casks = iron.positions.chunks(HOOPS).enumerate();
+    let casks = casks.map(|(k, hoops)| {
+        let places = || hoops.iter().map(|p| Vec2::new(p[0], p[2]));
+        let lo = places().fold(Vec2::MAX, Vec2::min);
+        let hi = places().fold(Vec2::MIN, Vec2::max);
+        DoorProp {
+            at: (lo + hi) / 2.0,
+            name: format!("cask.{k}"),
+            ring: Some([lo, Vec2::new(hi.x, lo.y), hi, Vec2::new(lo.x, hi.y)]),
+        }
+    });
+    casks.collect()
+}
+
 /// Everything that the two cities would put out if there were room for all of it.
 fn table() -> serde_json::Value {
     let [level, terraces] = [None, Some(View::terraces())].map(|view| {
         let props = put_out(view.as_ref(), None).into_iter();
+        let props = props.chain(casks(view.as_ref()));
         let drawn = props.filter_map(|prop| Some((prop.name, prop.ring?)));
         drawn.collect::<std::collections::BTreeMap<_, _>>()
     });
@@ -167,6 +192,12 @@ fn people_go_round_what_stands_beside_the_doors() {
         }
         let mut through = Vec::new();
         for row in &rows {
+            // In a narrow passage people brush against a cask that is always there.
+            let near = if row["name"].as_str().unwrap().starts_with("cask.") {
+                0.0
+            } else {
+                0.15
+            };
             if gone.iter().any(|name| row["name"] == **name) {
                 continue;
             }
@@ -176,7 +207,7 @@ fn people_go_round_what_stands_beside_the_doors() {
                 let off = [step % 17, step / 17].map(|k| k as f32 * 0.125 - 1.0);
                 let p = middle + Vec2::from_array(off);
                 // The middle of a cell is up to 18 cm from here.
-                if away(&ring, p) < 0.15 && nav.is_walkable(p.x.into(), p.y.into()) {
+                if away(&ring, p) <= near && nav.is_walkable(p.x.into(), p.y.into()) {
                     through.push(format!("{} at {p:.2}", row["name"]));
                     break;
                 }
