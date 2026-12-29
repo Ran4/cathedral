@@ -356,7 +356,7 @@ först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gäst
 * de två avtrycken i `navigation_the_saves_of_both_cities_still_load` och det ena i
   `a_save_of_the_level_city_has_the_number_of_its_streets_and_names_no_city`. `avtryck.py` räknar ut dem ur filerna, se sist
 * antalen i `THE_CROWD_KNOB.md`, och i proven: platser med eget hus och hur många som är längre bort än 20 m (7 091 och 26), hus med dörr som går upp
-  (987, varav 930 för invånarna) och cellerna i varje rum (`ROOMS` i `street_surface/tests/city.rs`)
+  (988, varav 931 för invånarna) och cellerna i varje rum (`ROOMS` i `street_surface/tests/city.rs`)
 * gatornas slitage: `uv run --script scripts/gator/mask.py`
 
 **7. Allt i en incheckning.** Nya nät med gamla nålar skickar folk till fel hus, upp till 900 m bort. Det hände 2026-07-28.

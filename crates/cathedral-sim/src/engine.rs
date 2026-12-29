@@ -4250,6 +4250,12 @@ impl Engine {
                 MOVEMENT_TICK_SECONDS * slices as f64,
                 &mut moved_ids,
             );
+            self.round.face_residents(
+                &mut self.world,
+                talks.as_ref(),
+                MOVEMENT_TICK_SECONDS * slices as f64,
+                &mut moved_ids,
+            );
             let talk = talks.zip(stage);
             self.round.face_work(
                 &mut self.world,
