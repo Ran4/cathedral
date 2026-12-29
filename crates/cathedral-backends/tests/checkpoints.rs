@@ -7881,5 +7881,8 @@ mod ox_room;
 #[path = "checkpoints/at_work.rs"]
 mod at_work;
 
+#[path = "checkpoints/outings.rs"]
+mod outings;
+
 #[path = "checkpoints/rain_work.rs"]
 mod rain_work;

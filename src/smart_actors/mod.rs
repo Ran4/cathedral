@@ -1092,6 +1092,7 @@ impl Plugin for SmartActorsPlugin {
         body::idle_arms::install(app);
         body::at_work::install(app);
         body::fists::install(app);
+        body::loads::install(app);
         body::spare_shadow::install(app);
         hands::pie_basket::install(app);
         hands::procession::install(app);

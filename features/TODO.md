@@ -34,6 +34,7 @@ features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [husen innanför
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
 features/folket_arbetar.md ⟨solo⟩ [alla fem rörelserna i develop (50) och godkända i spelet, kvar: tre småfel till 51]
+features/arenden_mellan_klockorna.md ⟨solo⟩ [beslutad till 51: trettio går ut mellan klockorna, så att Fabric Way och Ilvane inte är tomma. Folk, och figurer för lasten]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [i develop (48), folk i verkstäder, hallar och kyrkogård sedan 49. Kvar: en andra bakning med Bellfoot, Maren's Green, Skinners' Court, Tanners' Slip och sakerna som heter later]
 
 # Vänta med dessa tills användaren säger till
