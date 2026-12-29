@@ -733,7 +733,7 @@ WEST = Street(
     airy={"omb_i0559": (1, "glass")}, oiled={"omb_f0435/1"},
     bays={"omb_f0435/1", "omb_f0437"},
     arms={"omb_i0559": (0.0, "panes"), "omb_f0349": (0.0, "bale"), "omb_f0438": (0.0, "coils"), "omb_f0436": (0.25, "cask")},
-    trades={"omb_f0432": "lamp_and_bell", "omb_f0433": "pawned", "omb_f0440": "tools", "omb_f0438": "hoops", "omb_f0436": "ropes"},
+    trades={"omb_f0433": "pawned", "omb_f0440": "tools", "omb_f0438": "irons"},
     signs={"omb_f0434": [(-0.3, 0.9, (1, 2))]},
     shops={"omb_f0433", "omb_f0434"},
     # Everybody goes close by the walls, so what they have there lies flat on them, but for the form and the chest.
@@ -746,7 +746,7 @@ WEST = Street(
     stands=[
         # The teacher has his school under the covered way, where it is dry.
         ("omb_f0435", 2.95, 0.0, 0, "letters"), ("omb_f0435", 1.75, 0.0, 0, "strap"), ("omb_f0435", 2.95, 0.42, 0, "form"),
-        ("omb_f0433", 3.20, 0.0, 0, "pie board"), ("omb_f0432", 2.10, 0.0, 0, "lamp ladder"),
+        ("omb_f0433", 3.20, 0.0, 0, "pie board"), ("omb_f0432", 3.20, 0.0, 0, "lamp ladder"), ("omb_f0432", 0.60, 0.0, 0, "lamp row"),
         ("omb_f0431", -5.80, 0.36, 0, "chest"), ("omb_f0431", -3.85, 0.0, 0, "tray"),
     ],
 )

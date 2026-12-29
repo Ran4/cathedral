@@ -240,6 +240,29 @@ def lamp_ladder(k, f, r):
         k.pole(a, b, 0.009, dull((0.052, 0.034, 0.021)), k.dark, 4, 1.0, ends=False)
 
 
+def lamp_row(k, f, r):
+    """The small lanterns of the round on their hooks, and one that has no taper, for he leaves one dark every night. At
+    the end hangs a bell of bronze that he has cast himself, no longer than a hand."""
+    iron, half, high = dull((0.016, 0.015, 0.014)), 0.060, 0.20
+    k.plain(k.oak, f, (-0.98, 0.98), (2.16, 2.23), (0.0, 0.030), OLD * 0.45, skip="b", grain=0)
+    for i, x in enumerate((-0.80, -0.42, -0.04, 0.34)):
+        k.pole(f.at(x, 2.185, 0.025), f.at(x, 2.205, 0.090), 0.009, iron, k.dark, 4, 1.0)
+        g = f.on(x, 2.17 - high - half - 0.06, 0.084, roll=r.uniform(-2, 2))
+        k.plain(k.dark, g, (-half, half), (0.0, 0.018), (-half, half), iron, skip="b")
+        for sx in (-1, 1):
+            k.plain(k.dark, g, sorted((sx * half, sx * (half - 0.012))), (0.018, high), (half - 0.012, half), iron, skip="dub")
+        inner = half - 0.009
+        k.plain(k.dark, g, (-inner, inner), (0.018, high), (-inner, inner), dull((0.020, 0.019, 0.018) if i == 2 else (0.110, 0.082, 0.038)), skip="dub", spread=0.05)
+        k.dark.brush = iron
+        k.lathe(k.dark, g, [(half * 1.40, high), (half * 0.40, high + half * 0.8), (0.0, high + half * 0.9)], n=4)
+        k.pole(g.at(0, high + half * 0.7, 0), g.at(0, high + half + 0.06, 0), 0.006, iron, k.dark, 4, 1.0, ends=False)
+    k.pole(f.at(0.80, 2.185, 0.025), f.at(0.80, 2.205, 0.090), 0.009, iron, k.dark, 4, 1.0)
+    g = f.on(0.80, 2.17, 0.084)
+    k.dark.shift, k.dark.brush = np.zeros(2), dull(BRONZE)
+    k.lathe(k.dark, g, [(0.0, 0.0), (0.032, -0.008), (0.040, -0.065), (0.050, -0.125), (0.072, -0.168), (0.060, -0.164), (0.0, -0.08)], n=12)
+    k.pole(g.at(0, -0.08, 0), g.at(0.004, -0.188, 0), 0.007, iron, k.dark, 4, 1.0)
+
+
 def pie_board(k, f, r):
     """The board that the pies are sold from, at the edge of the market. At night it hangs by its strap at home."""
     g = f.on(0, 0.92, 0.018, roll=-3.0)
@@ -255,24 +278,11 @@ def pie_board(k, f, r):
 
 
 # These lie as flat on the wall as its timbers.
-FLAT = {"letters", "strap", "tray", "lamp ladder", "pie board"}
-THINGS = {"letters": letters, "strap": strap, "form": form, "chest": chest, "tray": tray, "lamp ladder": lamp_ladder, "pie board": pie_board}
+FLAT = {"letters", "strap", "tray", "lamp ladder", "lamp row", "pie board"}
+THINGS = {"letters": letters, "strap": strap, "form": form, "chest": chest, "tray": tray, "lamp ladder": lamp_ladder, "lamp row": lamp_row, "pie board": pie_board}
 
 
 # What hangs under the joists (`trades.hang`).
-
-
-def lamp_and_bell(k, f, room, r):
-    """Two lanterns of the round, and between them a bell of bronze no longer than a hand. One of the lanterns has no
-    taper in it, for he leaves one dark every night."""
-    import trades
-
-    trades.lamps(k, f, room, r, at=((-0.52, 0.105, True), (0.50, 0.105, False)))
-    high, g = min(0.24, room - 0.10), f.on(0.0, -0.07, 0)
-    k.dark.shift, k.dark.brush = np.zeros(2), dull(BRONZE)
-    k.lathe(k.dark, g, [(0.0, 0.0), (0.050, -0.010), (0.062, -high * 0.35), (0.080, -high * 0.72), (0.118, -high), (0.100, -high + 0.006), (0.0, -high * 0.4)], n=12)
-    k.pole(g.at(0, 0.08, 0), g.at(0, -0.01, 0), 0.010, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
-    k.pole(g.at(0, -high * 0.4, 0), g.at(0.006, -high - 0.030, 0), 0.010, dull(IRON), k.dark, 4, 1.0)
 
 
 def pawned(k, f, room, r):

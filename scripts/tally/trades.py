@@ -19,14 +19,14 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
     skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, herbs=1.4, simples=2.8, reeds=1.7, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
-    lenses=1.5, packs=1.7, baskets=1.5, fowl=1.7, kindling=1.6, cloaks=2.85, lamp_and_bell=1.5, pawned=1.4,
+    lenses=1.5, packs=1.7, baskets=1.5, fowl=1.7, kindling=1.6, cloaks=2.85, pawned=1.4,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
 SHORTER = {"lenses": 0.30, "baskets": 0.30}
 # From the foot of the joists up to the boards of the floor, where the ropes are made fast between two of them.
 BOARDS = 0.27
-SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "herbs", "simples", "reeds", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel", "lamp_and_bell", "pawned"}
+SMALL = {"moulds", "chisels", "plumbs", "cakes", "irons", "hides", "herbs", "simples", "reeds", "badges", "skeins", "fish", "pans", "candles", "keys", "knives", "eggs", "pails", "fruit", "wheel", "pawned"}
 # These lie in loops of rope, or have a line of their own.
 NO_POLE = {"irons", "planks", "shield", "oars", "wheel"}
 
@@ -138,10 +138,10 @@ def brooms(k, f, room, r):
         k.lathe(k.sack, g, [(0.060, -long + 0.27), (0.066, -long + 0.29), (0.056, -long + 0.32)], n=7)
 
 
-def lamps(k, f, room, r, at=((-0.46, 0.095, True), (0.0, 0.115, True), (0.44, 0.095, True))):
+def lamps(k, f, room, r):
     """Lanterns that wait to be hung out in the evening. None of them burns, for it is day when they are here."""
     iron = dull((0.016, 0.015, 0.014))
-    for x, size, taper in at:
+    for x, size in ((-0.46, 0.095), (0.0, 0.115), (0.44, 0.095)):
         high = min(0.34 * size / 0.115, room - 0.08 - size)
         g = f.on(x, -0.05 - high - size, 0, turn=r.uniform(15, 75))
         k.plain(k.dark, g, (-size, size), (0.0, 0.025), (-size, size), iron, skip="")
@@ -149,7 +149,7 @@ def lamps(k, f, room, r, at=((-0.46, 0.095, True), (0.0, 0.115, True), (0.44, 0.
             for sz in (-1, 1):
                 k.plain(k.dark, g, sorted((sx * size, sx * (size - 0.016))), (0.02, high), sorted((sz * size, sz * (size - 0.016))), iron, skip="du")
         inner = size - 0.012
-        k.plain(k.dark, g, (-inner, inner), (0.025, high), (-inner, inner), dull((0.110, 0.082, 0.038) if taper else (0.020, 0.019, 0.018)), skip="du", spread=0.05)
+        k.plain(k.dark, g, (-inner, inner), (0.025, high), (-inner, inner), dull((0.110, 0.082, 0.038)), skip="du", spread=0.05)
         k.dark.brush = iron
         k.lathe(k.dark, g, [(size * 1.42, high), (size * 0.40, high + size * 0.75), (0.0, high + size * 0.85)], n=4)
         k.pole(g.at(0, high + size * 0.7, 0), g.at(0, high + size + 0.05, 0), 0.008, iron, k.dark, 4, 1.0, ends=False)
@@ -675,5 +675,5 @@ def cloaks(k, f, room, r):
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
     moulds, chisels, plumbs, cakes, irons, hides, herbs, simples, reeds, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
-    lenses, packs, baskets, bellside.fowl, kindling, cloaks, westway.lamp_and_bell, westway.pawned,
+    lenses, packs, baskets, bellside.fowl, kindling, cloaks, westway.pawned,
 )}
