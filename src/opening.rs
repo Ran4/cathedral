@@ -23,14 +23,14 @@ use bevy::{
     core_pipeline::blit::{BlitPipeline, BlitPipelineKey},
     ecs::system::SystemParam,
     light::{AtmosphereEnvironmentMapLight, EnvironmentMapLight},
-    pbr::{PreparedMaterial, RenderMaterialInstances, RenderViewLightProbes},
+    pbr::{LightProbeComponent, PreparedMaterial, RenderMaterialInstances, RenderViewLightProbes},
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
         camera::ExtractedCamera,
         erased_render_asset::ErasedRenderAssets,
         mesh::{RenderMesh, allocator::allocate_and_free_meshes},
-        render_asset::{ExtractedAssets, RenderAsset, prepare_assets},
+        render_asset::{ExtractedAssets, RenderAsset, RenderAssets, prepare_assets},
         render_resource::{PipelineCache, SpecializedRenderPipelines, TextureFormat},
         texture::GpuImage,
         view::{ColorGrading, ColorGradingGlobal, ExtractedView},
@@ -264,11 +264,12 @@ fn expect_the_light_of_the_sky(
             Without<RenderViewLightProbes<EnvironmentMapLight>>,
         ),
     >,
+    images: Res<RenderAssets<GpuImage>>,
 ) {
     for view in &views {
-        commands
-            .entity(view)
-            .insert(RenderViewLightProbes::<EnvironmentMapLight>::default());
+        // As the renderer makes the list of a view that has no light of its own.
+        let none = EnvironmentMapLight::create_render_view_light_probes(None, &images);
+        commands.entity(view).insert(none);
     }
 }
 
