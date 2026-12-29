@@ -916,10 +916,14 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
             now,
             mirrors,
         } = material.extension.kinds[kind];
+        // Dry they are white here. What the rain takes of that the shader gives back in the dark.
+        assert_eq!(mirrors.w, colour.y);
         (colour.y, colour.w, mirrors.x, now.y)
     };
     let dry = now(&app);
     assert_eq!(dry.3, 0.0);
+    let shader = include_str!("../../../assets/shaders/street_ground.wgsl");
+    assert!(shader.contains(&format!("const DRY_MIRROR = {};", dry.2)));
     // As `weather/materials.rs` leaves the cobbles in a downpour at night.
     let response = WetResponse::GROUND;
     let mirrors = response.mirrors.unwrap().by_night;

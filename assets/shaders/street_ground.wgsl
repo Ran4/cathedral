@@ -21,6 +21,7 @@
 #else
 #import bevy_pbr::{
     forward_io::{VertexOutput, FragmentOutput},
+    lighting::F_AB,
     mesh_view_bindings::lights,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
@@ -40,8 +41,8 @@ struct GroundKind {
     // Which stone the mesh is laid with, or none if the picture says it. How wet the city is.
     // How much a puddle mirrors now. The last is how much mud there is.
     now: vec4<f32>,
-    // How much it mirrors, in the first place. The second is 1 if it is to have no ruts, and the third
-    // is how far it lies under a street.
+    // How much it mirrors, in the first place. The second is 1 if it is to have no ruts, the third
+    // is how far it lies under a street, and the last how much of its colour the rain has left.
     mirrors: vec4<f32>,
 }
 
@@ -92,6 +93,8 @@ var<private> corner: vec4<f32>;
 var<private> unworn: bool;
 // How far this ground lies under a street.
 var<private> under: f32;
+// How much of its colour the rain has left it.
+var<private> rained: f32;
 // So many metres does the picture that is no longer seen take on a street, and so steep does the
 // edge of one go down (FLOOR_TEXTURE_SPAN_METERS, and `hem` in src/city/terrain_trial/land.rs).
 const PICTURE = 6.0;
@@ -172,7 +175,8 @@ const LIFT_MUD = 1.9;
 const LIFT_FILM = 1.25;
 // In the dark the moon leaves earth and mud in the shade as black as pitch, and the slabs of the Cut
 // and of Tanners' Slip nearly so. There they give back as much of the light as if they were so
-// light, in green, whatever colour they have, and more where they are damp. Other stone can be seen as it is.
+// light, in green, whatever colour they have, and more where they are damp. Other stone can be seen as
+// it is while it is dry. In the rain there is no moon, and it gives back as much as when it was dry.
 const DARK_EARTH = 0.100;
 const DARK_SLABS = 0.073;
 const DARK_DAMP = 0.5;
@@ -181,6 +185,11 @@ const WATER = 0.45;
 // So much of the colour does Bevy count for the light of the shade that comes from all sides
 // (F_AB of a wholly rough surface in pbr_ambient.wgsl).
 const ALL_ROUND = 0.45;
+// And so much do all of them mirror when they are dry, and so rough is then the stone of a yard, of a
+// street and of a stair. In the rain by night they mirror next to nothing of that light, seen from
+// above (`Mirrors` in src/weather/materials.rs), or they looked snowed over.
+const DRY_MIRROR = 0.28;
+const DRY_ROUGH = vec3<f32>(0.74, 0.70, 0.80);
 // The green of the pictures of cobbles, flags and earth, on the whole.
 const PICTURES = vec3<f32>(0.0705, 0.1018, 0.0801);
 // That much of the light on an open square is the same, in the sun and under a closed sky. There
@@ -233,10 +242,23 @@ struct Laid {
     // How many times the light of the shade it gives back by day, and in the dark.
     lift: f32,
     lift_dark: f32,
-    // The same of the water in the dark, over what it gives back already. This is for the light that
-    // it scatters and not for what it mirrors.
+    // The same of water and of wet stone in the dark, over what they give back already. This is for the
+    // light that they scatter and not for what they mirror.
     glow: f32,
+    // How much of it is stone that the rain has made darker.
+    soaked: f32,
 }
+
+#ifdef PREPASS_PIPELINE
+#else
+// What a surface mirrors of the light of the shade, seen aslant by so much (`ambient_light` in
+// pbr_ambient.wgsl).
+fn mirrored(reflectance: f32, rough: f32, aslant: f32) -> f32 {
+    let head_on = 0.16 * reflectance * reflectance;
+    let share = F_AB(rough, aslant);
+    return (head_on * share.x + share.y) * saturate(49.5 * head_on);
+}
+#endif
 
 // What a wheel has worn: how much of the depth of the rut there is at a place, how much its
 // middle is rubbed smooth, and how much mud lies along it.
@@ -416,7 +438,9 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32
     out.pool = 0.0;
     out.lift = mix(1.0, LIFT_STAIR, stair);
     out.lift_dark = 1.0;
-    out.glow = 0.0;
+    // As the stones of the street, or the steps would be black beside it.
+    out.soaked = stair * wet;
+    out.glow = out.soaked * (1.0 / rained - 1.0);
     return out;
 }
 
@@ -672,7 +696,8 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     let low = 0.55 * middle + 0.45 * broad + 0.10 * fine + 0.06 * foot
         - 0.16 * mix(laid.a, 0.4, max(mud, covered)) - (1.0 - flat_);
     let lower = low + 0.34 * gutter + mix(mix(0.02, 0.30, wet), mix(0.26, 0.40, wet), bed) * rut.deep + 0.10 * track;
-    let water = mix(water_on(low, wet), water_on(lower, wet), 1.0 - smoothstep(0.12, 0.45, coarse));
+    let near_by = 1.0 - smoothstep(0.12, 0.45, coarse);
+    let water = mix(water_on(low, wet), water_on(lower, wet), near_by);
     out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors) * (1.0 - slip * (1.0 - 0.4 * wet))
         * mix(1.0, wet, f32(kind >= DRESSED)) * level;
     let damp = max(out.pool, 0.8 * water.y);
@@ -696,6 +721,14 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     // Water has only a black sky to show there, and was a hole in the ground. It is as light as the
     // ground round it. Its colour is WATER of that.
     out.glow = f32(kind != INDOORS) * (1.0 - indoors) * max(in_dark / mix(1.0, WATER, out.pool) - out.lift_dark, 0.0) * smoothstep(0.0, 0.2, out.pool);
+    // In the rain there is no moon, and the stones are darker for the wet. They give back as much as
+    // when they are dry, here and not in `lift_dark`, or a lantern would glint less in them. Some
+    // places are damp in any weather. A pool sees more of the sky than the stone in it.
+    let in_the_dry = low + 0.34 * gutter + 0.02 * rut.deep + 0.10 * track;
+    let ever = 0.8 * mix(water_on(low, 0.0), water_on(in_the_dry, 0.0), near_by).y;
+    let as_dry = (1.0 - 0.45 * ever) / (rained * (1.0 - 0.45 * damp) * (1.0 - 0.38 * out.pool));
+    out.soaked = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - max(earthy, max(bed, slip))) * wet;
+    out.glow = max(out.glow, out.soaked * (as_dry - out.lift_dark));
     return out;
 }
 
@@ -732,6 +765,7 @@ fn fragment(
 #endif
     unworn = own.mirrors.y > 0.5;
     under = own.mirrors.z;
+    rained = max(own.mirrors.w, 0.05);
     let wet = own.now.y;
     let up = normalize(pbr_input.world_normal);
     let p = in.world_position.xyz;
@@ -788,7 +822,15 @@ fn fragment(
     pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
     // To lift the shade on water would make it mirror more too, as pale as snow.
     let shade = lights.ambient_color.rgb * pbr_input.diffuse_occlusion * laid.open;
-    pbr_input.material.emissive = vec4(pbr_input.material.base_color.rgb * shade * ALL_ROUND * laid.glow * (1.0 - day), 1.0);
+    // Dry stone also mirrors more of it, and that has the colour of the light and not of the stone. Seen
+    // along the ground the water mirrors more than dry stone, and then it has so much less to give back:
+    // together it is never more than when it is dry.
+    let aslant = max(dot(pbr_input.N, pbr_input.V), 0.0001);
+    let dry_rough = select(select(DRY_ROUGH.y, DRY_ROUGH.x, kind == 0u), DRY_ROUGH.z, kind == WORKED);
+    let missed = laid.soaked * (mirrored(DRY_MIRROR, dry_rough, aslant)
+        - mirrored(pbr_input.material.reflectance.g, pbr_input.material.perceptual_roughness, aslant) * lift);
+    let given_back = max(pbr_input.material.base_color.rgb * ALL_ROUND * laid.glow + missed, vec3(0.0));
+    pbr_input.material.emissive = vec4(given_back * shade * (1.0 - day), 1.0);
     pbr_input.diffuse_occlusion *= laid.open * lift;
     pbr_input.specular_occlusion *= laid.open * lift;
 
