@@ -488,6 +488,9 @@ def shoe(k, g, leg, tone):
 
 def shoes(k, f, room, r):
     """Shoes and boots in pairs, by their laces."""
+    import stock
+
+    first, start = len(k.dark.p), len(k.dark.i)
     for i, (x, leg, tone) in enumerate(((-0.42, 0.20, (0.105, 0.052, 0.026)), (-0.14, 0.07, (0.060, 0.036, 0.024)), (0.14, 0.24, (0.070, 0.036, 0.022)), (0.42, 0.07, (0.125, 0.070, 0.034)))):
         # Low enough to be seen before the wall, and not among the joists.
         drop = max(0.06, room - leg - 0.10 - 0.06 * (i % 2))
@@ -497,6 +500,7 @@ def shoes(k, f, room, r):
             g = pair.on(way * 0.050, 0.012 * way, 0.02 * way, turn=r.uniform(-7, 7), pitch=r.uniform(8, 20))
             shoe(k, g, leg, np.array(tone) * r.uniform(0.92, 1.08))
             k.pole(g.at(0, 0.075 + leg, -0.045), f.at(x, 0, 0), 0.005, HEMP * 0.6, k.sack, 3, 1.0, ends=False)
+    stock.seen(k.dark, first, start, f.z, stands=False)
 
 
 def pots(k, f, room, r):

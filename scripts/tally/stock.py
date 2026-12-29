@@ -39,13 +39,13 @@ def dye(k, tone, r, spread=0.14):
 def loaf(k, f, x, y, r, wide=0.115):
     dye(k, CRUST[int(r.integers(3))], r)
     high = wide * r.uniform(0.72, 0.9)
-    k.lathe(k.dark, flat(f, x, y, wide), [(wide * 0.86, 0.0), (wide, high * 0.42), (wide * 0.62, high * 0.88), (0.0, high)], 7)
+    k.lathe(k.dark, flat(f, x, y, wide), [(wide * 0.92, 0.0), (wide * 0.94, high * 0.55), (0.0, high)], 8)
     return high
 
 
 def jug(k, f, x, y, r, high, wide):
     dye(k, GLAZE[int(r.integers(4))], r)
-    k.lathe(k.dark, flat(f, x, y, wide), [(wide * 0.62, 0.0), (wide, high * 0.38), (wide * 0.52, high * 0.78), (wide * 0.62, high), (wide * 0.40, high * 0.96)], 7)
+    k.lathe(k.dark, flat(f, x, y, wide), [(wide * 0.62, 0.0), (wide, high * 0.38), (wide * 0.52, high * 0.78), (wide * 0.62, high)], 7)
 
 
 def plate(k, f, x, y, r, wide=0.125):
@@ -74,19 +74,19 @@ def pile(k, f, x, y, r, n, wide=0.17):
 def cheese(k, f, x, y, r, wide=0.125):
     high = r.uniform(0.085, 0.115)
     dye(k, RIND if r.random() < 0.5 else CHEESE, r)
-    k.lathe(k.dark, flat(f, x, y, wide), [(wide * 0.97, 0.0), (wide, high * 0.5), (wide * 0.95, high), (0.0, high)], 9)
+    k.lathe(k.dark, flat(f, x, y, wide), [(wide, 0.0), (wide * 0.97, high), (0.0, high)], 9)
     return high
 
 
 def basket(k, f, x, y, r, wide=0.15):
     dye(k, WICKER, r)
     g = flat(f, x, y, wide)
-    k.lathe(k.dark, g, [(wide * 0.72, 0.0), (wide, 0.12), (wide * 0.86, 0.12), (0.0, 0.09)], 8)
+    k.lathe(k.dark, g, [(wide * 0.72, 0.0), (wide, 0.12), (0.0, 0.10)], 8)
     tone = FRUIT[int(r.integers(3))]
     for i, (u, v) in enumerate(((-0.62, 0.115), (-0.22, 0.125), (0.20, 0.120), (0.60, 0.115), (-0.40, 0.185), (0.02, 0.195), (0.42, 0.185))):
         dye(k, tone, r, 0.25)
         half = wide * 0.27
-        k.lathe(k.dark, flat(f, x + u * wide, y + v, half), [(0.0, -half), (half, 0.0), (0.0, half)], 5)
+        k.lathe(k.dark, flat(f, x + u * wide, y + v, half), [(half * 0.7, -half * 0.6), (half, 0.0), (0.0, half)], 5)
 
 
 def candles(k, f, x, y, r, n=5):
@@ -94,7 +94,7 @@ def candles(k, f, x, y, r, n=5):
     for i in range(n):
         dye(k, WAX, r, 0.10)
         at, long = x + 0.052 * (i - (n - 1) / 2), r.uniform(0.21, 0.27)
-        k.pole(f.at(at, y - 0.05 - long, OUT), f.at(at, y - 0.05, OUT), 0.013, k.dark.brush, k.dark, 4, 0.7, spread=0.0)
+        k.pole(f.at(at, y - 0.05 - long, OUT), f.at(at, y - 0.05, OUT), 0.014, k.dark.brush, k.dark, 4, 0.7, ends=False, spread=0.0)
 
 
 def bread(k, f, a, b, r):
@@ -175,9 +175,23 @@ KINDS = (bread, cloth, pots, cheeses, pewter, fruit)
 OF = dict(candles=wax, cakes=wax, pots=pots, pans=pewter, skeins=cloth, badges=pewter, fruit=fruit, food=bread, spices=pots, kegs=pots, lenses=pewter)
 
 
-def fill(k, side, u, wide, posts, kind, r):
-    """Lay it all out between the posts of a stall (`stall` in `fronts.py`)."""
-    f = side.frame(u, 0, 0)
+def seen(b, first, start, out, stands=True):
+    """Leave out of a mesh what of it, from this corner and this face on, looks to the wall or lies on a board: nobody
+    sees that from the street. What hangs can be seen from below."""
+    kept = [face for face in b.i[start:] if max(b.n[c] @ out for c in face) > -0.05 and not (stands and max(b.n[c][1] for c in face) < -0.95)]
+    corners = sorted({c for face in kept for c in face})
+    again = {c: first + n for n, c in enumerate(corners)}
+    for row in (b.p, b.s, b.n, b.uv, b.c):
+        row[first:] = [row[c] for c in corners]
+    b.i[start:] = [tuple(again[c] for c in face) for face in kept]
+
+
+def fill(k, side, u, wide, posts, kind, r, at=None):
+    """Lay it all out between the posts of a stall (`stall` in `fronts.py`), or only where its lantern hangs."""
+    f, b = side.frame(u, 0, 0), k.dark
+    first, start = len(b.p), len(b.i)
     places = np.linspace(-wide / 2, wide / 2, posts)
-    for a, b in zip(places, places[1:]):
-        kind(k, f, a + 0.09, b - 0.09, r)
+    for lo, hi in zip(places, places[1:]):
+        if at is None or lo < at < hi:
+            kind(k, f, lo + 0.09, hi - 0.09, r)
+    seen(b, first, start, side.out)

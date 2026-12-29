@@ -40,7 +40,7 @@ CUT = Street(
     # They are in the middle of the old picture.
     shops={"omb_f0045", "omb_f0046", "omb_f0038"},
     bare={"omb_f0047": 1},
-    ajar="omb_f0047",
+    ajar="omb_f0047", full=True,
     # A block of stone with a grating stands before the wall here.
     taken={"omb_f0046": (-4.2, -2.9)},
     bridge=("omb_f0015", "omb_f0045", (-213.5, -119.0), 10.15),
@@ -93,7 +93,7 @@ SHAMBLES = Street(
 _NORTH = {f"omb_f0{n}": 2 for n in (175, 176, 179, 180, 181, 186, 187, 188, 189, 195, 196, 197)}
 _SOUTH = {f"omb_f0{n}": 0 for n in (177, 178, 182, 183, 184, 185, 190, 191, 192, 193, 194, 198, 199, 200)}
 BELL = Street(
-    "east_cut_to_bell", (-98.0, -150.0), _NORTH | _SOUTH,
+    "east_cut_to_bell", (-98.0, -150.0), _NORTH | _SOUTH, full=True,
     width=8.4, dice=(1760, 11000, 12000, 1790, 1820),
     last=(0.85, 1.1), first=(0.7, 0.95), step=(0.26, 0.42), most=1.5, brow=(0.18, 0.28), brow_most=1.7, halves=(0.22, 0.38),
     arm=3.3, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.75, 1.0), board=(0.85, 1.0),
@@ -124,7 +124,7 @@ BELL = Street(
 _NORTH = {f"omb_f0{n}": 2 for n in ("096", 100, 101, 102, 103, 104, 105, 106, 107, 115, 116, 117, 118, 119, 120)}
 _SOUTH = {f"omb_f0{n}": 0 for n in ("097", "098", "099", 108, 109, 110, 111, 112, 121, 122, 123, 124, 126)}
 HARNE = Street(
-    "harne_road", (29.0, -311.0), _NORTH | _SOUTH,
+    "harne_road", (29.0, -311.0), _NORTH | _SOUTH, full=True,
     width=9.9, dice=(2760, 21000, 22000, 2790, 2820),
     last=(0.95, 1.25), first=(0.75, 1.0), step=(0.28, 0.45), most=1.7, brow=(0.2, 0.32), brow_most=1.95, halves=(0.25, 0.42),
     arm=3.8, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.95, 1.25), board=(0.95, 1.1),

@@ -2313,3 +2313,45 @@ fn a_front_has_the_colour_of_its_house() {
     let off = off_colour(&plan, "harne_road");
     assert!(off > 0.2, "{off}");
 }
+
+/// From the Wickmarket one sees the Great Rose of the Lanthorn over the house at the foot of the stair.
+/// It has two storeys for that alone (`LOWERED` in `scripts/generate_top_down_map.py`).
+#[test]
+fn the_rose_stands_over_the_house_at_the_foot_of_the_stair() {
+    const FOOT: &str = "omb_f0059";
+    /// The rose over the floor of the church, and how far the fronts and their roofs go out.
+    const ROSE: (Vec3, f32) = (vec3(0.0, 32.6, 78.0), 7.65);
+    const OUT_M: f32 = 1.4;
+    let plan = plan::load();
+    let house = plan.buildings.iter().find(|b| b.id == FOOT).unwrap();
+    let view = View::terraces();
+    let (_, eave) = building_verticals(house);
+    let ring: Vec<Vec2> = house.polygon.iter().map(|&p| p.into()).collect();
+    let middle = ring.iter().sum::<Vec2>() / 4.0;
+    // Its ridge goes along the longer side.
+    let [short, long] = [ring[1] - ring[0], ring[3] - ring[0]];
+    let half = [long, short].map(|side| side.length() * 0.5);
+    let ways = [long, short].map(Vec2::normalize);
+    let rise = (short.length() * 0.32 + 0.65).clamp(1.25, 4.2);
+    let hidden = |at: Vec2, more: f32| {
+        let eye = at.extend(view.ground(at) + 1.6).xzy();
+        let looks = (0..60).filter(|&k| {
+            let way = Vec2::from_angle(k as f32 * 2.399_963) * ROSE.1 * (k as f32 / 60.0).sqrt();
+            let aim = ROSE.0 + vec3(way.x, view.church() + way.y, 0.0);
+            (0..400).any(|step| {
+                let on = eye.lerp(aim, step as f32 / 400.0);
+                let [u, v] = ways.map(|way| way.dot(on.xz() - middle).abs());
+                let roof = view.town_lift(FOOT) + eave + more + rise * (1.0 - v / half[1]);
+                u < half[0] + OUT_M && v < half[1] + OUT_M && on.y < roof
+            })
+        });
+        looks.count()
+    };
+    // Control: with two storeys more it is as it was.
+    for (at, before) in [([-10.5, 243.0], 35), ([-17.4, 248.4], 50)] {
+        let [now, then] = [0.0, 2.0 * 3.15].map(|more| hidden(at.into(), more));
+        println!("FRONTS the rose from {at:?}: {now} of 60 hidden, and {then} with four storeys");
+        assert!(now < 6, "{at:?}: {now}");
+        assert!(then > before, "{at:?}: {then}");
+    }
+}

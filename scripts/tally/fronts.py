@@ -182,6 +182,9 @@ class Street:
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
         # with less to spend.
         self.rolls, self.grids, self.wares = 0.4, (0.9, 1.15), 1.0
+        # Has it so many triangles that there is hardly room for more? Then the backs of the pots in its stalls are left
+        # out, and only the place under a lantern gets better wares.
+        self.full = False
         # With `lean` the stones of the gates are plain, every third joist has a knee, and there are fewer
         # gates and shops: this share of the homes has one, and most walls no more than one.
         # How often a wall on such a street is left with the first of them.
@@ -1040,7 +1043,7 @@ def below(k, h, city, r):
             # The wall is open there, and the room so deep.
             h.holes.append((u, ground, 2 * w, top, 0.0, -glaziers.DEEP))
         elif kind == "stall":
-            stall(k, at, u, 2 * w, r, h.street.wares)
+            stall(k, at, u, 2 * w, r, h.street.wares, h.street.full)
             h.covered.append((u - w - 0.2, u + w + 0.2, ground, ground + 2.75))
         elif kind == "great":
             behind(k, at, u, *GREAT)
@@ -1097,7 +1100,7 @@ def behind(k, s, u, half, foot, rise):
     k.dark.face([s.at(u + x, y, 0.022) for x, y in ring], s.out, [(0, 0)] * len(ring))
 
 
-def stall(k, s, u, wide, r, wares=1.0):
+def stall(k, s, u, wide, r, wares=1.0, full=False):
     """The window of a shop: a deep frame with posts and shelves, and what is sold there."""
     f = s.frame(u, 0, 0)
     a, foot, head = wide / 2, 0.92, 2.42
@@ -1125,23 +1128,34 @@ def stall(k, s, u, wide, r, wares=1.0):
             else:
                 k.plain(k.sack, f, (x - 0.12, x + 0.12), (shelf, shelf + high * 0.6), (0.02, 0.13), SACKING * r.uniform(0.35, 0.75), skip="bd")
             x += r.uniform(0.34, 0.75) / wares
+    if full:
+        for name, b in k.batches.items():
+            stock.seen(b, *before[name], s.out)
     # Where they are in the meshes, for a stall that gets others (`restock`).
     k.__dict__.setdefault("wares", {})[round(float(u), 4)] = {name: (*before[name], len(b.p), len(b.i)) for name, b in k.batches.items() if len(b.i) > before[name][1]}
 
 
-def restock(k, h, u, half, city, kind, r):
-    """Take what lies in a stall out of it, and fill it with what one sees by its lantern."""
+def restock(k, h, u, half, city, kind, r, at):
+    """Take what lies in a stall out of it, and fill it with what one sees by its lantern, which hangs at `at`. On a
+    street that is `full` the wares are only there, and the others stay as they are."""
+    alone = at - u if h.street.full else None
     for name, (p0, i0, p1, i1) in k.wares.pop(round(float(u), 4)).items():
-        b, n = k.batches[name], p1 - p0
-        for corners in (b.p, b.s, b.n, b.uv, b.c):
-            del corners[p0:p1]
-        b.i = [face if face[0] < p0 else tuple(e - n for e in face) for face in b.i[:i0] + b.i[i1:]]
+        b = k.batches[name]
+        posts = np.linspace(-half, half, (3 if 2 * half > 3.4 else 2) + 1)
+        inside = lambda face: alone is None or any(lo < alone < hi and lo < (np.mean([b.p[c] for c in face], 0) - h.side.o) @ h.side.along - u < hi for lo, hi in zip(posts, posts[1:]))
+        rest = [face for face in b.i[i0:i1] if not inside(face)]
+        corners = sorted({c for face in rest for c in face})
+        again, gone = {c: p0 + n for n, c in enumerate(corners)}, p1 - p0 - len(corners)
+        for row in (b.p, b.s, b.n, b.uv, b.c):
+            row[p0:p1] = [row[c] for c in corners]
+        less = i1 - i0 - len(rest)
+        b.i = b.i[:i0] + [tuple(again[c] for c in face) for face in rest] + [tuple(c - gone for c in face) for face in b.i[i1:]]
         # What came after them in this mesh has moved up.
         for marks in k.wares.values():
             if name in marks and marks[name][0] >= p1:
-                marks[name] = tuple(e - gone for e, gone in zip(marks[name], (n, i1 - i0, n, i1 - i0)))
+                marks[name] = tuple(e - moved for e, moved in zip(marks[name], (gone, less, gone, less)))
     ground = min(h.foot(u - half, city), h.foot(u + half, city))
-    stock.fill(k, Side(h.side.at(0, ground - 0.04, 0), h.side.along, h.side.out), u, 2 * half, (3 if 2 * half > 3.4 else 2) + 1, kind, r)
+    stock.fill(k, Side(h.side.at(0, ground - 0.04, 0), h.side.along, h.side.out), u, 2 * half, (3 if 2 * half > 3.4 else 2) + 1, kind, r, alone)
 
 
 def sail(k, h, u, half, top, near, city, r):
@@ -1670,10 +1684,10 @@ def build(street):
     import lanterns
 
     hooks = [row[1:] for *_, k, _, _, _, _, _, _, _ in made for row in k.told if row[0] == "hook"]
-    for n, (h, _, _, (u, half)) in enumerate(lanterns.lit(street, by_id, hooks)[1]):
+    for n, (h, at, _, (u, half)) in enumerate(lanterns.lit(street, by_id, hooks)[1]):
         kind = stock.OF.get(street.trades.get(h.id), stock.KINDS[(n + street.dice[4] // 1000) % len(stock.KINDS)])
         for city in (LEVEL, TERRACES):
-            restock(low[h.id, city], h, u, half, city, kind, np.random.default_rng(street.dice[4] + 1700 + n))
+            restock(low[h.id, city], h, u, half, city, kind, np.random.default_rng(street.dice[4] + 1700 + n), at)
     if street.lean:
         for k in low.values():
             far.fold(k, ("rope", "iron", "clay", "sack"))
