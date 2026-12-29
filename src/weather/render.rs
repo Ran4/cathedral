@@ -103,7 +103,8 @@ pub(super) enum Veil {
     Glow,
     /// The haze over the edge of the land when it is dark. The blue behind the night begins at
     /// the horizon, but from a tower the land ends half a degree lower, and between them lay a
-    /// black line. It is low, for higher up it would hide the last blue.
+    /// black line. It goes over into the blue in three degrees, for higher up it would hide the
+    /// last light of the evening.
     Edge,
 }
 
@@ -643,7 +644,7 @@ fn veil_mesh(veil: Veil) -> Mesh {
         -8.0, -0.15, 0.0, 0.5, 1.0, 1.6, 2.3, 3.0, 4.0, 5.0, 6.0, 90.0,
     ];
     const EDGE_DEG: [f32; 12] = [
-        -8.0, -0.15, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 90.0,
+        -8.0, -0.15, 0.0, 0.25, 0.5, 0.8, 1.15, 1.5, 2.0, 2.5, 3.0, 90.0,
     ];
     /// Degrees from the sun.
     const BESIDE_DEG: [f32; 12] = [
@@ -675,7 +676,7 @@ fn veil_mesh(veil: Veil) -> Mesh {
             // as a light line along the horizon.
             Veil::Dark => [1.0, 1.0, 1.0, if height < 0.0 { 0.0 } else { low }],
             Veil::Low | Veil::Air => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 6.0)],
-            Veil::Edge => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 0.8)],
+            Veil::Edge => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 3.0)],
             Veil::Glow => {
                 let share = glow(90.0 - height) - glow(BESIDE_DEG[0]);
                 [share, share, share, 1.0]
@@ -940,6 +941,9 @@ pub(super) fn compose_environment(
     let closed = smoothstep((cloud - 0.6) / 0.35).max(smoothstep(mist / 0.45));
     // The moon lights the low sky itself.
     let dark = smoothstep((sky.night - 0.1) / 0.7) * (1.0 - silver) * (1.0 - closed);
+    // As far as the blue of the night stands behind the land, the haze over the land has it too.
+    let blue = (night_sky.to_linear() * HAZE_BEFORE_THE_NIGHT).with_alpha(1.0);
+    let haze = haze.mix(&blue.into(), dark);
     // The lower the sun, the more gold is in its light. In steps, for each of them touches the
     // material of the glow.
     let step = |share: f32| (share * 32.0).round() / 32.0;
@@ -1053,6 +1057,11 @@ pub(super) fn compose_environment(
 /// until half past seven in the evening it was twice as light as that sky, and the houses at the
 /// end of a street shone. So would the clouds before it.
 const HAZE_DIMS: f32 = 0.75;
+
+/// So much of the light of the blue behind the night is in the haze before it. In its own grey it
+/// lay as another field against the blue, seen from a tower. With all of the light, the houses that
+/// stand in it would be lost in the sky.
+const HAZE_BEFORE_THE_NIGHT: f32 = 0.8;
 
 /// How dense the two fog banks are in full fog. The sun loses its light over the whole
 /// breadth of a bank before it lights any of it, so a dense one is dark and blackens the
