@@ -119,3 +119,18 @@ Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
 
 * **Hällarnas kant var en svart hackig trappa** ute mot gatan. Varje hörn sänks nu för sig, så att de yttersta går ner i jorden.
 * **Stenarna vid strävans fot såg ut som säckar.** De är kantigare.
+
+## Ett streck för varje vers, till 52
+
+Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt.
+
+Den som kommer till gluggen med en ärlig nyhet får en vers, och har alltid ristat ett streck i muren för den, fem och
+fem. **Att de ristas är vår tolkning.** Loren säger att Dame Aldith betalar nyheter med verser, att barnen också gör det,
+och att cellen har varit bebodd utan avbrott sedan F.211.
+
+* **54 grupper,** hälften inom 35 cm från gluggen och bara fyra längre bort än 70. Åtta av dem är barnens och sitter längst ner.
+* **Tre åldrar:** de äldsta är nästan utslitna, de nya har ljus kant. Djupet ligger i en egen relief, så solen avgör vad som syns.
+* **De ligger på en sten var, aldrig över en fog.** Skriptet läser fogarna ur samma bild som muren har.
+* **Kritans plats är fri.** Spelaren kan krita egna streck till vänster om gluggen (`chalk_lies_on_stone`).
+* **Kostar** 108 trianglar, ett nät och två små bilder.
+* **Filer:** `scripts/generate_ilvane_verses.py` gör bilderna och `src/city/ilvane/verses.rs`. `verses` i `cell.rs` lägger dem på muren.

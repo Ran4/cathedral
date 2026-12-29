@@ -85,3 +85,16 @@ Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
 * **Kalken** har form i solen i stället för att vara utfrätt.
 
 Trianglar: 156 924, förut 156 775. Hindren är oförändrade.
+
+## Helgonet som muren behöll, till 52
+
+Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt.
+
+Coswald the Wall-Wright höll den gröna muren med ryggen en hel natt, och på morgonen hade bruket stelnat om honom. Under
+provfönstret, på gårdens baksida, provar murarna honom i muren.
+
+* Armarna går ner och bakåt mot stenarna, och huvudet är sänkt. **Inga utbredda armar,** för då läses han som ett krucifix.
+* Muren sväller ut runt honom i fyra skift till bältet, med ett femte vid hans högra hand, som den redan har slukat.
+* Han når högst 15 cm ut under 1,9 m och behöver inget eget hinder.
+* **Gården har nu 159 500 trianglar av 160 000.** Allt nytt måste betalas med något annat. Undersidor som vilar på sten och
+  en femtedel av nätet i masverket är borttagna för att ge plats.

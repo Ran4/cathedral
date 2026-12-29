@@ -79,3 +79,14 @@ Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
 - Man såg himlen genom en springa i det smala huset till höger, och dörrkarmen på baksidan skar i stenen bredvid.
 - Lasten på handkärran var kantig som en slipad sten. Där ligger tre säckar.
 - De slitna hällarna framför porten var fyra gånger så ljusa som gatan och såg ut som utlagda papper. De är knappt dubbelt så ljusa.
+
+## Den sista båten, till 52
+
+Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt. **Båten är vår.** Loren säger att floden gick här och leddes om.
+
+- En båt hänger i lyfthjulets kedjor där vattnet stod, 3,55 m över gatan, lite på sned. Kedjorna går runt under skrovet
+  upp till en ring, och båda ändarna av hjulets kedja sitter i den.
+- Porten är mörkare upp till samma höjd, med en grå rand av slam. Ingen grön ton, för loren vill inte ha något sken här.
+- Lägsta punkten är 3,03 m, så ingen kan gå in i den och den har inget hinder.
+- Den syns fritt från The Cut: 88 bildpunkter bred på 38 m och 38 på 90 m, i en bild som är 1920 bred.
+- Trianglar: 96 856, gränsen är 110 000.
