@@ -96,9 +96,9 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
         // stone. Check both winding and the actual interpolated normal.
         let ray = Ray3d::new(at, Dir3::new(wall).unwrap());
         let facing_fire = props.iter(world).any(|(name, handle, pose)| {
-            // The walls of the River Gate are its own (`gates/works.rs`).
+            // The walls of the great gates are their own (`gates/works.rs`).
             let city = name.as_str().starts_with("Limestone buildings [");
-            if !city && name.as_str() != "River Gate walls" {
+            if !city && !name.as_str().ends_with(" Gate walls") {
                 return false;
             }
             let mesh = meshes.get(&handle.0).unwrap();

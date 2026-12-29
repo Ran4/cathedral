@@ -6,7 +6,7 @@ The stones, the timbers and the irons are those of the Tally Bridge (`scripts/ta
 """
 import sys
 from dataclasses import dataclass, field
-from math import asin, ceil, cos, pi, sin
+from math import acos, asin, ceil, cos, pi, sin
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +46,33 @@ class Segment(Arch):
         return self.low + ((self.r + grow) ** 2 - u * u) ** 0.5
 
 
+class Pointed(Arch):
+    """Two rounds that meet in a point, over one another's feet or a little farther out."""
+
+    def __init__(self, y, a, b):
+        super().__init__(0.0, y, a, b)
+        self.r = (a * a + b * b) / (2 * a)
+        self.aside, self.low = self.r - a, y
+        self.turn = acos(self.aside / self.r)
+
+    def at(self, turn, grow=0.0):
+        r = self.r + grow
+        e = min(turn, pi - turn) * 2 / pi * acos(self.aside / r)
+        return (r * cos(e) - self.aside) * (1 if turn < pi / 2 else -1), self.y + r * sin(e)
+
+    def angle(self, turn):
+        e = min(turn, pi - turn) * 2 / pi * self.turn
+        return e if turn < pi / 2 else pi - e
+
+    def high(self, u, grow=0.0):
+        return self.y + max((self.r + grow) ** 2 - (abs(u) + self.aside) ** 2, 0.0) ** 0.5
+
+
+def span(form, half):
+    """The arch over a passage: its springing and its rise, and a third word if it is pointed."""
+    return (Pointed if len(form) > 2 else Segment)(form[0], half, form[1])
+
+
 @dataclass
 class Leaves:
     """They hang in the middle of the wall and open towards the city."""
@@ -73,6 +100,8 @@ class Gate:
     leaves: Leaves | None = None
     # Where the bar is across, and how high when the gate is open.
     bar: tuple = ()
+    # Where the grate hangs in the vault, and how high its points are. It is up, and stops nobody.
+    grate: tuple = ()
     string: float = 12.35
     eave: float = 15.5
     ridge: float = 18.7
@@ -87,6 +116,9 @@ class Gate:
     # How seldom a wall was mended with rubble, and how many stones of an arch are new.
     mend: float = 0.30
     fresh: float = 0.0
+    # The colour of its walls, times that of the others, and how high the towers stand on an older wall of boulders.
+    tone: tuple = (1.0, 1.0, 1.0)
+    boulders: float = 0.0
     seed: int = 1060
     extra: list = field(default_factory=list)
 
@@ -271,14 +303,15 @@ def vault(k, s, arch, d, base, n=32, seed=8, step=1.1, soot=()):
 
 
 def stones(gate, arch, wide=0.56):
-    """How many stones an arch has."""
-    return max(9, round(arch.r * 2 * arch.turn / wide)) | 1
+    """How many stones an arch has. A pointed one has a joint in its point, and has it in half as many too."""
+    n = max(9, round(arch.r * 2 * arch.turn / wide))
+    return 8 * round(n / 8) if isinstance(arch, Pointed) else n | 1
 
 
 def arches(k, gate, fires=()):
     """The low arch towards the country, that the leaves shut against, and the high one that they open under. Without leaves
     one arch goes right through."""
-    inner = Segment(gate.inner[0], gate.half, gate.inner[1])
+    inner = span(gate.inner, gate.half)
     n = stones(gate, inner)
     r, c, m = gate.middle_wall, gate.city, gate.country
     if gate.outer:
@@ -303,7 +336,7 @@ def arches(k, gate, fires=()):
     ring(k, c, inner, (0.0, 0.46), (-0.42, -0.08), n, CUT * 0.90, lip=False, fresh=gate.fresh)
     ring(k, c, inner, (0.98, 1.12), (0.0, 0.20), n // 2, CUT * 0.90, uneven=0.008)
     for s, arch, grow, seed in sides:
-        coursed(k, s, (-gate.half, gate.half), (arch.y, gate.string), step=1.1, seed=gate.seed + seed, top=gate.string, low=lambda u: arch.high(u, grow), new=mended(seed, gate.mend), most=3)
+        coursed(k, s, (-gate.half, gate.half), (arch.y, gate.string), WALL * vec(*gate.tone), step=1.1, seed=gate.seed + seed, top=gate.string, low=lambda u: arch.high(u, grow), new=mended(seed, gate.mend), most=3)
     # Each arch comes down on stones that stand out of the tower.
     for way in (-1, 1):
         f = Frame(0, way * gate.half)
@@ -320,6 +353,57 @@ def arches(k, gate, fires=()):
             for i, out in enumerate((0.07, 0.14)):
                 y = outer.y - 0.44 + 0.22 * i
                 k.plain(k.cut, f, (0.02 - gate.deep, gate.rebate - 0.02), (y, y + 0.215), reach(out), CUT * (0.72 + 0.05 * i), skip="u", spread=0.06)
+
+
+def tip(k, x, y, z, long, wide):
+    """The iron point of a stake, downwards."""
+    c = [(-wide, -wide), (wide, -wide), (wide, wide), (-wide, wide)]
+    k.iron.brush = RUST * 1.1
+    for (a, b), (e, f) in zip(c, c[1:] + c[:1]):
+        k.iron.face([vec(x + a, y, z + b), vec(x + e, y, z + f), vec(x, y - long, z)], vec(a + e, -wide * 0.4, b + f), [(0, 0), (0.1, 0), (0.05, 0.3)])
+
+
+def portcullis(k, gate):
+    """A grate of oak that hangs in its slot, with its points under the vault."""
+    x, foot = gate.grate
+    arch = span(gate.inner, gate.half)
+    zs = np.linspace(-gate.half + 0.24, gate.half - 0.24, round((2 * gate.half - 0.48) / 0.43) + 1)
+    for z in zs:
+        top = arch.high(z) + 0.30
+        if top - foot > 0.45:
+            k.plain(k.oak, Frame(x, z), (-0.055, 0.055), (foot, top), (-0.055, 0.055), OAK * 0.95, skip="ud", spread=0.2)
+            k.plain(k.iron, Frame(x, z), (-0.064, 0.064), (foot - 0.02, foot + 0.12), (-0.064, 0.064), RUST, skip="u")
+            tip(k, x, foot - 0.02, z, 0.30, 0.055)
+    y = foot + 0.30
+    while y < arch.y + arch.b + 0.1:
+        inside = [z for z in np.linspace(0, gate.half, 200) if arch.high(z) + 0.2 > y]
+        if inside and inside[-1] > 0.4:
+            k.plain(k.oak, Frame(x + 0.075), (-0.035, 0.035), (y - 0.065, y + 0.065), (-inside[-1], inside[-1]), OAK * 0.85, skip="fb", spread=0.2)
+        y += 0.60
+    # The slot that it goes up in.
+    k.dark.brush = vec(0.03, 0.027, 0.024)
+    turn = np.linspace(pi, 0, 25)
+    for a, b in zip(turn, turn[1:]):
+        (u0, y0), (u1, y1) = arch.at(a, -0.012), arch.at(b, -0.012)
+        way = -cos((arch.angle(a) + arch.angle(b)) / 2), -sin((arch.angle(a) + arch.angle(b)) / 2)
+        k.dark.quad(vec(x - 0.15, y0, u0), vec(x + 0.17, y0, u0), vec(x + 0.17, y1, u1), vec(x - 0.15, y1, u1), normal=vec(0, way[1], way[0]))
+
+
+def merlon(k, s, u, y, out, base, seed, wide=1.40, high=1.0, cap=True):
+    """One of the teeth of a parapet."""
+    c, m = u, wide / 2
+    coursed(k, s, (c - m, c + m), (y, y + high), base, step=1.5, seed=seed, top=y + high + 0.5, d=out, most=2)
+    k.plain(k.cut, s.frame(c, 0, 0), (-m, m), (y, y + high), (out - 0.42, out - 0.004), CUT * 0.80, skip="fd" + ("u" if cap else ""))
+    if cap:
+        k.plain(k.cut, s.frame(c, y + high, 0), (-m - 0.07, m + 0.07), (0, 0.15), (out - 0.50, out + 0.08), CUT * k.r.uniform(0.84, 1.0))
+
+
+def ringed(k, s, u, y):
+    """An iron ring to tie a beast to."""
+    k.plain(k.iron, s.frame(u, y, 0), (-0.03, 0.03), (-0.03, 0.05), (0, 0.05), RUST, skip="b")
+    for i in range(8):
+        a, b = 2 * pi * i / 8, 2 * pi * (i + 1) / 8
+        k.pole(s.at(u + 0.09 * cos(a), y - 0.09 + 0.09 * sin(a), 0.03), s.at(u + 0.09 * cos(b), y - 0.09 + 0.09 * sin(b), 0.03), 0.010, RUST * 1.4, k.iron, 3, 1.0, ends=False)
 
 
 # The store.
@@ -481,7 +565,8 @@ def towers(k, gate, openings):
             away = abs((a + b)[2] / 2) > abs(inside[2]) + 1
             loops = [] if away else [(long * (i + 0.5) / 5, 15.6) for i in range(5) if (i + e + t) % 3]
             slots = [(u - 0.13, u + 0.13, y, y + 1.10) for u, y in loops]
-            coursed(k, s, (0, long), (-0.05, gate.tower_eave), WALL * 1.02, holes + slots, 3.2 if away else 2.2, seed, gate.tower_eave, 0.0)
+            old = (lambda u, y: y < gate.boulders + 1.5 * noise([(u * 0.23, 0.0, seed)], 9)[0]) if gate.boulders else None
+            coursed(k, s, (0, long), (-0.05, gate.tower_eave), WALL * 1.02 * vec(*gate.tone), holes + slots, 3.2 if away else 2.2, seed, gate.tower_eave, 0.0, new=old)
             for u, y, w, h, kind in openings[name][e]:
                 if away:
                     continue
@@ -511,7 +596,7 @@ def towers(k, gate, openings):
             rise = gable(ring_, e)
             if rise:
                 line = lambda u: gate.tower_eave + rise * (1 - abs(2 * u / long - 1))
-                coursed(k, s, (0, long), (gate.tower_eave - 0.22, gate.tower_eave + rise), WALL, step=2.4, seed=seed + 5, top=gate.tower_eave + rise + 0.5, high=line, d=0.02)
+                coursed(k, s, (0, long), (gate.tower_eave - 0.22, gate.tower_eave + rise), WALL * vec(*gate.tone), step=2.4, seed=seed + 5, top=gate.tower_eave + rise + 0.5, high=line, d=0.02)
 
 
 def gable(ring_, e):
@@ -703,7 +788,7 @@ def bar(k, gate, locked):
     """The bar of three baulks scarfed into one, from its middle, and the chains that lift it into the vault. They are as long
     as they have to be when it is down, and the rest of them is in the store when it is up."""
     _, raised = gate.bar
-    inner = Segment(gate.inner[0], gate.half, gate.inner[1])
+    inner = span(gate.inner, gate.half)
     long = gate.half + 0.9
     cuts = [-long, -long * 0.33, long * 0.35, long]
     for a, b in zip(cuts, cuts[1:]):
@@ -723,7 +808,7 @@ def bar(k, gate, locked):
 def slots(k, gate):
     """What the chains go up through, and the chases that the ends of the bar go down in."""
     x, raised = gate.bar
-    inner = Segment(gate.inner[0], gate.half, gate.inner[1])
+    inner = span(gate.inner, gate.half)
     k.dark.brush = vec(0.03, 0.027, 0.024)
     for e in (-0.70, -0.21, 0.21, 0.70):
         z = gate.half * e

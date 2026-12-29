@@ -1,9 +1,9 @@
 """Shade the corners of the gates and pack them for the game.
 
-    blender --background --threads 2 --python scripts/gates/packer.py [-- --draft] [--only stone FILE]
+    blender --background --threads 2 --python scripts/gates/packer.py [-- --draft] [--only wool,harne FILE]
 
 Writes assets/places/gates.bin, which src/city/gates/works.rs and scene.py read. Each part is written as a cloth hall is
-(`scripts/drapers/write.py`), so that one reader does for both. `--only` packs one gate into a file of its own, to look at it. The masonry gets its shade without the leaves and the bar, and
+(`scripts/drapers/write.py`), so that one reader does for both. `--only` packs some of them into a file of its own, to look at them. The masonry gets its shade without the leaves and the bar, and
 these without the masonry, for they move.
 """
 import importlib.util
@@ -23,7 +23,7 @@ OUT = ROOT / "assets/places/gates.bin"
 MAGIC = b"GATES001"
 # The game has the walls in the limestone of the city, and the tools in that of the Tally Bridge, which is darker.
 LIMESTONE = np.array((0.62, 0.60, 0.57)) / np.array((0.7874, 0.7305, 0.6038))
-ORDER = ("wall", "cut", "stone", "slate", "oak", "iron", "dark", "rope", "sack")
+ORDER = ("wall", "cut", "stone", "slate", "tile", "plaster", "oak", "iron", "dark", "rope", "sack")
 
 
 def of(name, file):
@@ -72,7 +72,7 @@ if __name__ == "__main__":
     records, total, names = [], {}, list(gatehouse.GATES)
     if "--only" in sys.argv:
         only, out = sys.argv[sys.argv.index("--only") + 1 :][:2]
-        names, OUT = [only], Path(out)
+        names, OUT = only.split(","), Path(out)
     for name in names:
         gate = gatehouse.ALL[name].GATE
         for part, meshes in gatehouse.build(name)[0].items():

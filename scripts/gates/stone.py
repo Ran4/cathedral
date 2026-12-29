@@ -20,8 +20,8 @@ GATE = Gate(
     name="stone", middle=(346.5, 94.5), turn=180.0, half=12.0, inner=(8.6, 2.4),
     leaves=Leaves(long=11.92), lanes=(-3.2, 3.2), towers=("gate_stone_1", "gate_stone_2"), seed=1090, mend=0.42, fresh=0.10,
 )
-# Where the watch has its fire, along the wall and in from the face towards the country.
-FIRES = ((-11.15, -1.60),)
+# Where the watch has its fire, along the wall and in from the face towards the city.
+FIRES = ((-11.15, -5.40),)
 DEEP = 12.0
 # The wicket: where it is along the passage, and how wide and high.
 WICKET = (-4.75, 1.12, 2.10)
@@ -326,6 +326,49 @@ def leaf(k, gate, side):
             k.iron.face([s.at(u + a, high - 0.02, 0.13 + b), s.at(u + e, high - 0.02, 0.13 + f), s.at(u, tip, 0.13)], s.way((a + e) / 2, 0.004, (b + f) / 2), [(0, 0), (0.06, 0), (0.03, 0.5)])
     d = Side((-gate.leaves.thick / 2 + 0.058, 0, 0), (0, 0, side), (-1, 0, 0))
     scars(k, d, (0.6, long - 0.5), (1.1, 2.9), 14, 30 + side, OAK * 1.9, wood=True)
+
+
+def store_afar(k, gate):
+    """The crown from a hundred metres on: the row of dark arches, the merlons and the roof behind them."""
+    half, foot = gate.half, gate.string
+    crown = foot + 2.05
+    for s, out in ((gate.country, 0.70), (gate.city, 0.24)):
+        k.plain(k.cut, s.frame(), (-half, half), (foot - 0.22, foot + 0.02), (0.0, 0.24), CUT * 0.85, skip="blr", spread=0)
+        if out > 0.5:
+            k.dark.brush = vec(0.11, 0.10, 0.085)
+            k.dark.quad(*(s.at(u, y, 0.10) for u, y in ((-half, foot), (half, foot), (half, foot + 1.36), (-half, foot + 1.36))), normal=s.out)
+            for c in np.linspace(-half, half, 17):
+                k.tint(k.cut, CUT * 0.80, 0)
+                a, b = max(c - 0.21, -half), min(c + 0.21, half)
+                k.cut.quad(*(s.at(u, y, 0.60) for u, y in ((a, foot), (b, foot), (b, foot + 0.90), (a, foot + 0.90))), normal=s.out)
+        k.wall.brush, k.wall.shift = WALL * 0.96, np.zeros(2)
+        low = foot + (1.18 if out > 0.5 else 0.0)
+        k.wall.quad(*(s.at(u, y, out) for u, y in ((-half, low), (half, low), (half, crown + 0.1), (-half, crown + 0.1))), normal=s.out)
+        wide = 2 * half / 10
+        for i in range(10):
+            c = -half + wide * (i + 0.5)
+            k.plain(k.wall, s.frame(c, 0, 0), (-0.74, 0.74), (crown + 0.1, foot + 3.12), (out - 0.42, out), WALL * 0.92, skip="bd", spread=0)
+        d = 2.35 - gate.deep
+        k.oak.brush, k.oak.shift = OAK * 0.8, np.zeros(2)
+        k.oak.quad(*(s.at(u, y, d) for u, y in ((-half, crown - 0.4), (half, crown - 0.4), (half, foot + 2.95), (-half, foot + 2.95))), normal=s.out)
+        k.slate.brush, k.slate.shift = vec(1, 1, 1) * 0.97, np.zeros(2)
+        e, r = foot + 2.90, foot + 5.28
+        k.slate.face([s.at(-half, e, d + 0.45), s.at(half, e, d + 0.45), s.at(half, r, -gate.deep), s.at(-half, r, -gate.deep)], s.way(0, 2.8, 2.4), [(0, 0), (24, 0), (24, -3.6), (0, -3.6)])
+
+
+def own_afar(k, gate):
+    """The outer leaves, and the roof over those who wait."""
+    for way in (-1, 1):
+        s = Side((-DEEP, 0, way * gate.half), (0, 0, way), (-1, 0, 0))
+        k.plain(k.oak, s.frame(), (0, 11.8), (0.16, 6.42), (0.0, 0.16), OAK * 1.12, skip="bd", spread=0)
+        for y in (0.95, 4.7):
+            k.iron.brush = RUST
+            k.iron.quad(*(s.at(u, v, 0.175) for u, v in ((0, y - 0.09), (9.4, y - 0.09), (9.4, y + 0.09), (0, y + 0.09))), normal=s.out)
+    s = north(gate)
+    k.slate.brush, k.slate.shift = vec(1, 1, 1) * 1.05, np.zeros(2)
+    k.slate.face([s.at(-9.45, 3.08, 1.62), s.at(-0.75, 3.08, 1.62), s.at(-0.75, 4.02, 0), s.at(-9.45, 4.02, 0)], s.way(0, 1.42, 1), [(0, 0), (8.7, 0), (8.7, -1.9), (0, -1.9)])
+    k.oak.brush = DARK * 0.5
+    k.oak.face([s.at(-9.45, 3.03, 1.62), s.at(-0.75, 3.03, 1.62), s.at(-0.75, 3.97, 0), s.at(-9.45, 3.97, 0)], s.way(0, -1.42, -1), [(0, 0), (8.7, 0), (8.7, -1.9), (0, -1.9)])
 
 
 def finish(gate, meshes, moving=False):

@@ -3,7 +3,7 @@ from math import pi
 
 import numpy as np
 
-from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Segment, Side, gable, noise, soiled, stains, vec
+from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Side, gable, noise, soiled, span, stains, vec
 
 
 def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=()):
@@ -40,11 +40,11 @@ def over(k, m, s, base, low, high, half, n, seed, top):
 
 def masonry(k, gate):
     half, n = gate.half, max(8, round(gate.half * 0.9))
-    inner = Segment(gate.inner[0], half, gate.inner[1])
+    inner = span(gate.inner, half)
     m, c, r = gate.country, gate.city, gate.middle_wall
     first = inner
     if gate.outer:
-        first = Segment(gate.outer[0], half, gate.outer[1])
+        first = span(gate.outer, half)
         strip(k, k.cut, m, first, (0.0, 1.2), (gate.rebate * -1 - gate.deep, 0.08), CUT * 0.90, n, True)
         strip(k, k.cut, r, first, (0.0, 0.62), (0.0, 0.03), CUT * 0.76, n, False)
         over(k, k.wall, r, WALL * 0.76, lambda u: min(first.high(u, 0.6), inner.high(u)), inner.high, half, n, 13, inner.y + inner.b)
@@ -101,7 +101,7 @@ def towers(k, gate, outlines):
             a, b = ring[e], ring[(e + 1) % 4]
             long, out = float(np.linalg.norm(b - a)), np.cross(b - a, UP)
             s = Side(a, b - a, out if out @ (a - inside) > 0 else -out)
-            sheet(k, k.wall, s, np.linspace(0, long, 4), (-0.05, 2.5, 8.0, 14.0, gate.tower_eave), WALL * 0.98, gate.seed + 31 + 10 * t + e, gate.tower_eave, 0.0)
+            sheet(k, k.wall, s, np.linspace(0, long, 4), (-0.05, 2.5, 8.0, 14.0, gate.tower_eave), WALL * 0.98 * vec(*gate.tone), gate.seed + 31 + 10 * t + e, gate.tower_eave, 0.0)
             k.plain(k.cut, s.frame(), (0, long), (gate.tower_eave - 0.8, gate.tower_eave - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
             rise = gable(ring, e)
             if rise:

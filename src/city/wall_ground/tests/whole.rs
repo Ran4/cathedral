@@ -467,9 +467,9 @@ fn on_level_ground_each_solid_is_an_old_one_with_a_deeper_foot() {
         assert_eq!(old.len() + 1, count, "{outline:?} {bottom} {top}");
     }
     let world = app.world_mut();
-    // That of the River Gate is drawn by `gates::works`.
-    assert_eq!(names_with(world, "Gate upper store"), 3);
-    assert_eq!(names_with(world, " roof"), 27);
+    // Those of the River Gate and the Stone Gate are drawn by `gates::works`.
+    assert_eq!(names_with(world, "Gate upper store"), 2);
+    assert_eq!(names_with(world, " roof"), 26);
 }
 
 fn names_with(world: &mut World, end: &str) -> usize {

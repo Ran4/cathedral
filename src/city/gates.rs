@@ -345,8 +345,9 @@ pub(super) fn animate_gate_mechanisms(
     for (leaf, mut transform) in &mut leaves {
         let openness = match leaf.gate {
             GateKind::Stone => runtime.stone_leaves.value,
-            GateKind::River => works::held().unwrap_or(runtime.river_leaves.value),
+            GateKind::River => runtime.river_leaves.value,
         };
+        let openness = works::held(leaf.gate).unwrap_or(openness);
         let rotation = Quat::from_rotation_y(leaf.open_yaw * openness);
         // Settled gates would otherwise re-flag their ~20-plank subtrees for
         // transform propagation every frame of the day.
@@ -355,7 +356,8 @@ pub(super) fn animate_gate_mechanisms(
         }
     }
     // The bar is down only when the leaves are shut.
-    let lift = works::held().map_or(runtime.river_bar.value, |open| f32::from(open > 0.0));
+    let lift =
+        works::held(GateKind::River).map_or(runtime.river_bar.value, |open| f32::from(open > 0.0));
     for mut transform in &mut bars {
         let y = RIVER_BAR_LOCKED_Y + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * lift;
         let y = if let Some(view) = view.as_deref() {

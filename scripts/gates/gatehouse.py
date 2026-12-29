@@ -16,16 +16,18 @@ sys.dont_write_bytecode = True
 
 import afar  # noqa: E402
 import parts  # noqa: E402
+import harne  # noqa: E402
 import river  # noqa: E402
 import stone  # noqa: E402
+import wool  # noqa: E402
 from parts import ROOT, Carpenter, Mason, Works  # noqa: E402
 
 sys.path.append(str(ROOT / "scripts/gator"))
 import town  # noqa: E402
 
 # Those that the game has, and those that are only drawn yet.
-GATES = {gate.GATE.name: gate for gate in (river,)}
-DRAFTS = {gate.GATE.name: gate for gate in (stone,)}
+GATES = {gate.GATE.name: gate for gate in (river, stone)}
+DRAFTS = {gate.GATE.name: gate for gate in (wool, harne)}
 ALL = GATES | DRAFTS
 HOUSES = {b["id"]: b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"]}
 
@@ -81,10 +83,15 @@ def build(name):
         "stone",
         ("arches", lambda k: parts.arches(k, gate, own.FIRES)), ("store", lambda k: getattr(own, "store", parts.store)(k, gate, wood(k))), ("towers", lambda k: parts.towers(k, held, holes)),
         ("sill", lambda k: parts.sill(k, gate)), ("own", lambda k: own.own(k, gate, holes)), *((("slots", lambda k: parts.slots(k, gate)),) if gate.bar else ()),
+        *((("grate", lambda k: parts.portcullis(k, gate)),) if gate.grate else ()),
     )
     for finish in filter(None, (getattr(own, "finish", None),)):
         finish(gate, out["stone"])
-    far = part("~stone", ("arches", lambda k: afar.masonry(k, gate)), ("store", lambda k: afar.store(k, gate)), ("towers", lambda k: afar.towers(k, gate, rings)))
+    more = getattr(own, "own_afar", None)
+    far = part("~stone", ("arches", lambda k: afar.masonry(k, gate)), ("store", lambda k: getattr(own, "store_afar", afar.store)(k, gate)), ("towers", lambda k: afar.towers(k, gate, rings)),
+               *((("own", lambda k: more(k, gate)),) if more else ()))
+    if hasattr(own, "finish"):
+        own.finish(gate, far)
     out["stone"] |= {"~" + m: a for m, a in far.items()}
     if gate.leaves:
         for side, label in ((1, "south"), (-1, "north")):
@@ -92,7 +99,10 @@ def build(name):
             out[label] = part(label, ("leaf", lambda k: parts.leaf(k, gate, side, side == 1)), ("more", lambda k: more(k, gate, side)), seed=70 + side)
             if hasattr(own, "finish"):
                 own.finish(gate, out[label], moving=True)
-            out[label] |= {"~" + m: a for m, a in part("~" + label, ("leaf", lambda k: afar.leaf(k, gate, side))).items()}
+            far = part("~" + label, ("leaf", lambda k: afar.leaf(k, gate, side)))
+            if hasattr(own, "finish"):
+                own.finish(gate, far, moving=True)
+            out[label] |= {"~" + m: a for m, a in far.items()}
     if gate.bar:
         out["bar"] = part("bar", ("bar", lambda k: parts.bar(k, gate, own.LOCKED)), seed=99)
         out["bar"] |= {"~" + m: a for m, a in part("~bar", ("bar", lambda k: afar.bar(k, gate))).items()}

@@ -19,7 +19,7 @@ BACK = np.array([[cos(radians(-GATE.turn)), 0, sin(radians(GATE.turn))], [0, 1, 
 SHUT = 1.0 - float(OPT["open"] or 1)
 AT = np.array((GATE.middle[0] - PLACE[0], float(ground(*GATE.middle)) - BASE, GATE.middle[1] - PLACE[1]))
 city["slate"] = material("slate", linear((0.72, 0.75, 0.78)), T / "ombreval_slate.png", both=True)
-STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"])
+STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"], tile=own["tile"], plaster=city["plaster"])
 
 
 def records(data):
@@ -72,7 +72,7 @@ for name, _, rows in records(Path(os.environ.get("GATES_BIN", ROOT / "assets/pla
     for kind, p, n, uv, c, i in rows:
         if kind.startswith("~") == (OPT["far"] == "yes"):
             o = mesh(f"{name} {kind}", (p @ spin.T + by) @ BACK.T + AT, n @ spin.T @ BACK.T, uv, c, i, STUFF[kind.lstrip("~")])
-            o.visible_shadow = kind.lstrip("~") in ("wall", "stone", "slate", "oak")
+            o.visible_shadow = kind.lstrip("~") in ("wall", "stone", "slate", "oak", "tile", "plaster")
 
 # The windows and the doors that the city hangs in the towers.
 for tower, sides in gatehouse.openings(GATE).items():
@@ -164,3 +164,16 @@ if GATE.name == "stone":
     dust = np.exp(-(((Z - 94.5) / 9.0) ** 2)).ravel()[:, None] * np.exp(-np.maximum(X - 360, 0) / 45).ravel()[:, None]
     mesh("road", p, None, np.stack([X, Z], -1).reshape(-1, 2) / 7.0, (1 - dust) * np.array((0.95, 0.88, 0.72)) + dust * np.array((1.9, 1.86, 1.75)), np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)]), city["yard_ground"])
     laid(np.arange(333.0, 358.6, 0.75), np.arange(80.0, 109.1, 0.75), lambda X, Z: np.full(np.shape(X), AT[1] - 0.02))
+elif GATE.name in ("wool", "harne"):
+    # The same, on the side that the gate has them.
+    (mx, mz), out = GATE.middle, 1 if GATE.name == "wool" else -1
+    wall = tuple(sorted((mz - 3.0, mz + 3.0)))
+    for x in ((mx - 140.0, mx - 29.0), (mx + 29.0, mx + 140.0)):
+        crate(x, (-1, 13), wall, city["limestone"])
+    laid(np.arange(mx - 7.6, mx + 7.7, 0.5), np.arange(mz - 14.0, mz + 14.1, 0.5), lambda X, Z: np.full(np.shape(X), AT[1] - 0.02))
+    near, far, end = mz + out * 12.5, mz + out * 90.0, mz + out * 560.0
+    p = np.array([(mx - 400, -0.05, near), (mx + 400, -0.05, near), (mx + 400, -0.05, far), (mx - 400, -0.05, far), (mx + 400, 16.0, end), (mx - 400, 16.0, end)]) + (-PLACE[0], AT[1], -PLACE[1])
+    faces = np.array([(0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5)])
+    mesh("fields", p, None, np.array([(0, 0), (80, 0), (80, 9), (0, 9), (80, 57), (0, 57)], float), np.full((6, 3), (0.62, 0.72, 0.40)), faces if out < 0 else faces[:, ::-1], city["yard_ground"])
+    q = np.array([(mx - 6, -0.03, near), (mx + 6, -0.03, near), (mx + 4, -0.03, far), (mx - 4, -0.03, far)]) + (-PLACE[0], AT[1], -PLACE[1])
+    mesh("road", q, None, np.array([(0, 0), (1.7, 0), (1.5, 11), (0.2, 11)], float), np.full((4, 3), (1.0, 0.92, 0.76)), np.array([(0, 1, 2), (0, 2, 3)])[:, :: 1 if out < 0 else -1], city["yard_ground"])
