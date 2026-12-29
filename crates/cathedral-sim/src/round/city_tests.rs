@@ -290,7 +290,28 @@ fn the_cast_stand_apart_at_their_posts() {
             "CITY_PLACES {city} people={} without={without} before={before} now={now}",
             stand[0].len()
         );
-        assert!(before >= 5000 && now <= 500 && without <= 40, "{city}");
+        // Those without are the keepers of the stalls and the visitors below.
+        assert!(before >= 5000 && now <= 60 && without <= 40, "{city}");
+
+        // At any hour of any day nobody's place is in somebody else's.
+        let mine = |id: &ActorId| {
+            let mine = round.own_places.get(id).into_iter().flatten();
+            mine.map(|[_, place]| *place).collect::<Vec<_>>()
+        };
+        let mut nearest = f64::INFINITY;
+        for (k, id) in round.people.keys().enumerate() {
+            for other in round.people.keys().take(k) {
+                for (a, b) in mine(id)
+                    .iter()
+                    .flat_map(|a| mine(other).into_iter().map(move |b| (a, b)))
+                {
+                    nearest = nearest.min(a.distance(b));
+                }
+            }
+        }
+        let places: usize = round.own_places.values().map(Vec::len).sum();
+        println!("CITY_OWN_PLACES {city} places={places} nearest={nearest:.2}");
+        assert!(places > 900 && nearest >= 0.6, "{city}: {places} {nearest}");
 
         // The game draws these eight on places reckoned from the street node.
         let lanthorn = nav.node_point(nav.place("The Lanthorn").unwrap().node);
@@ -769,6 +790,80 @@ fn whoever_works_in_an_open_house_has_room_there() {
         let reach = nav.node_point(nav.place("The Draper's Reach").unwrap().node);
         let on = |day| round.work_place(&skell, reach, Office::Dayspring, day);
         assert!(on(Weekday::Bellday).is_none() && on(Weekday::Second).is_some());
+    }
+}
+
+/// Whoever comes to buy stands behind the last one, and the line shuts neither the street nor the
+/// way of the wagons.
+#[test]
+fn there_is_a_line_at_every_stall() {
+    for (city, nav) in cities_with_rooms() {
+        let (_, round) = the_cast(&nav);
+        let streets: Vec<[Vec3; 2]> = (0..nav.node_count())
+            .flat_map(|node| {
+                nav.adjacency()[node]
+                    .iter()
+                    .map(move |edge| [node, edge.to])
+            })
+            // One end is only a mark on the map where it leads nowhere.
+            .filter(|ends| {
+                ends[0] < ends[1] && ends.iter().all(|end| nav.adjacency()[*end].len() > 1)
+            })
+            .map(|ends| ends.map(|node| nav.node_point(node)))
+            .collect();
+        let off_the_street = |p: Vec3| {
+            let off = |[a, b]: &[Vec3; 2]| {
+                let way = *b - *a;
+                let part = (p - *a).dot(way) / way.length_squared().max(1e-9);
+                p.distance(*a + way * part.clamp(0.0, 1.0))
+            };
+            streets.iter().map(off).fold(f64::INFINITY, f64::min)
+        };
+        let lines: Vec<(&str, Vec<Vec3>)> = round
+            .stalls
+            .iter()
+            .filter(|stall| !stall.is_bread_board())
+            .map(|stall| {
+                let line = stand_table::line(&stall.name).expect("a line");
+                assert!(
+                    stall.bread_line.is_some(),
+                    "{city}: {} is shut in",
+                    stall.name
+                );
+                (stall.name.as_str(), line.places.clone())
+            })
+            .collect();
+        assert_eq!(lines.len(), 12);
+        for (stall, line) in &lines {
+            assert!(line.len() >= 9, "{city} {stall}: {}", line.len());
+            for (k, place) in line.iter().enumerate() {
+                let behind = line[..k].iter().map(|other| other.distance(*place));
+                let nearest = behind.fold(f64::INFINITY, f64::min);
+                assert!(
+                    nearest >= stand_table::APART_M - 1e-9,
+                    "{city} {stall} {k}: {nearest}"
+                );
+                assert!(cart_road::leaves_room(&nav, *place), "{city} {stall} {k}");
+                // The board itself can lie on the street node.
+                let off = off_the_street(*place);
+                assert!(
+                    k < 3 || off >= 0.9,
+                    "{city} {stall} {k}: {off:.2} m from the street"
+                );
+                let others = lines.iter().filter(|(other, _)| other != stall);
+                let mut others = others.flat_map(|(_, line)| line);
+                assert!(
+                    others.all(|other| other.distance(*place) > 1.0),
+                    "{city} {stall} {k}"
+                );
+            }
+        }
+        // Control: the pot at the Bellstand is in the middle of the street.
+        let pot = round
+            .stalls
+            .iter()
+            .find(|stall| stall.name == "The Bell and Ladle pot");
+        assert!(off_the_street(pot.unwrap().pitch) < 0.1, "{city}");
     }
 }
 

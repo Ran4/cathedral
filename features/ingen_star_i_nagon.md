@@ -1,0 +1,42 @@
+# Ingen står i någon annan
+
+**Status:** skriven 2026-12-29 på `vertical/t3c-52`, till bygge 52. Inte byggd än.
+
+## Problemet
+
+Bild såg två personer i varandra klockan 10:49. Räknat ur spåren från bygge 50 (34 klocktimmar, båda
+städerna) stod två stilla närmare än 60 cm omkring 3 300 gånger, 460 av 510 personer var med om det, och
+det längsta varade en halvtimme på spelets klocka gånger tio. Med 1 000 extra blir det lika mycket: de
+extra har platser som är reserverade för dem. Det var rollistan som stod i varandra, av fyra skäl:
+
+1. **Vid stånden** gick alla köpare till samma punkt, köade där och åt där. Klockan sju stod 24 i en
+   punkt vid matståndet på Wickmarket.
+2. **Säljarna** hade ingen egen plats, så de stod tillsammans på torgets nod.
+3. **I regn** gick alla till samma punkt under de små taken vid brunnarna.
+4. **Egna platser** valdes av var och en för sig, så två kunde få nästan samma.
+
+## Reglerna
+
+- **Köer.** Varje stånd har en kö som är lagd i förväg (`round/stand_table.rs`), 70 cm mellan var och en,
+  en rad eller en båge från disken. Den håller sig 90 cm från gatorna och 1,6 m från vagnarnas spår.
+  Averils brödkö är som förut (`round/bread_line.rs`). Den som har handlat äter bredvid, inte i någon.
+- **Säljaren** står bakom sin disk, eller så nära den som posten tillåter när ståndet är stängt. De två
+  grytorna har sina kockar vid elden, på gatunoden.
+- **Egna platser** delas ut en gång, när staden börjar (`share_out_places` i `round/standing.rs`): först den
+  som inte får gå längre än ett steg, sedan efter id, och aldrig närmare än 60 cm från en annans plats.
+  De sparas i spelet och är desamma varje dag. Får någon en ny post får de en plats där.
+- **Är platsen tagen just då** ställer sig den som kommer bredvid, på det håll de kommer från. Det gäller
+  också vid brunnar, under tak i regn och framför hemdörren på dagen.
+- På natten räknas inte den som är hemma: spelet ritar dem inomhus.
+
+## Prov
+
+- `there_is_a_line_at_every_stall` och `the_cast_stand_apart_at_their_posts` i `round/city_tests.rs`.
+- `slow::nobody_stands_in_anybody_all_day` räknar i båda städerna, ett helt dygn, hur länge två står stilla
+  närmare än 60 cm. `slow::without_the_rule_they_stand_in_each_other` är motfallet med reglerna av
+  (`Round::stand_in_each_other`).
+
+## När något flyttas
+
+Flyttas ett stånd, en gata eller något som står i vägen säger `there_is_a_line_at_every_stall` ifrån. Lägg
+om kön i `LINES`.

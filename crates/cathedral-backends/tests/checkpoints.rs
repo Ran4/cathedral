@@ -7735,6 +7735,18 @@ fn a_crowded_city_checkpoint_costs() {
 mod slow {
     #[test]
     #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn nobody_stands_in_anybody_all_day() {
+        super::apart::nobody_stands_in_anybody_all_day()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn without_the_rule_they_stand_in_each_other() {
+        super::apart::without_the_rule_they_stand_in_each_other()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
     fn an_idle_city_at_sixty_times_rings_in_the_night_identically() {
         super::an_idle_city_at_sixty_times_rings_in_the_night_identically()
     }
@@ -7883,6 +7895,9 @@ mod at_work;
 
 #[path = "checkpoints/outings.rs"]
 mod outings;
+
+#[path = "checkpoints/apart.rs"]
+mod apart;
 
 #[path = "checkpoints/rain_work.rs"]
 mod rain_work;

@@ -2632,6 +2632,12 @@ impl Engine {
         &mut self.world
     }
 
+    /// For the tests alone: [`Round::stand_in_each_other`].
+    #[doc(hidden)]
+    pub fn stand_in_each_other(&mut self) {
+        self.round.stand_in_each_other();
+    }
+
     pub fn scheduler(&self) -> &NpcScheduler {
         &self.scheduler
     }
