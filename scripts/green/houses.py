@@ -181,15 +181,16 @@ class Home:
                     before, u = self.side(way, len(self.feet) - 1)
                     wood.jetty(before, u, self.eave - 0.2, brow, 1.2, base=self.oak * 0.9, high=0.2, drop=0.4, knees=False)
                 self.gable(s, mid, half, peak, len(self.feet) in self.boarded)
-        near, far_ = z0 - 0.40 * ("n" in ends), z1 + 0.36 * ("s" in ends)
+        near, far_, roofs = z0 - 0.40 * ("n" in ends), z1 + 0.36 * ("s" in ends), {}
         for way, more in ((-1, over[0]), (1, over[1])):
             e = mid + way * (half + more)
             low = self.eave - more * slope + 0.05
-            wood.slope(vec(e, low, near), vec(e, low, far_), vec(mid, peak + 0.06, far_), vec(mid, peak + 0.06, near), sag=0.09, step=1.5, rolls=0.6, base=self.tiles, seed=int(r.integers(90)), verge="lr")
+            roofs[way] = wood.slope(vec(e, low, near), vec(e, low, far_), vec(mid, peak + 0.06, far_), vec(mid, peak + 0.06, near), sag=0.09, step=1.5, rolls=0.6, base=self.tiles, seed=int(r.integers(90)), verge="lr")
             for end, at in (("n", z0), ("s", z1)):
                 if end in ends:
                     wood.brace(face(end, at).moved(0.30), (e, low - 0.10), (mid, peak - 0.04), 0.24, 0.06, self.oak * 0.85)
-        wood.ridge(vec(mid, peak + 0.08, near), vec(mid, peak + 0.08, far_), sag=0.09, base=self.tiles, piece=(0.7, 0.85), sides=3)
+        # From the north to the south: the way out of a wall that looks south.
+        wood.seated_ridge(Side((0, 0, 0), (1, 0, 0), (0, 0, 1)), mid, roofs, (near, far_), self.tiles, (0.7, 0.85), 3)
         return mid, peak
 
     def gable(self, s, mid, half, peak, boards):
@@ -626,12 +627,12 @@ def gate(k, more, r, deep=8.4):
         k.oak.face([top.at(*e, r.uniform(-0.03, 0)) for e in q], s.out, [(e[0], -e[1]) for e in q])
         at = to
     wood.rail(top, (-w, w), eave - 0.02, 0.22, 0.2, oak * 1.2, 0.02)
-    slope = (peak - eave) / w
+    slope, tiles, roofs = (peak - eave) / w, vec(0.86, 0.80, 0.72), {}
     for way in (-1, 1):
         e, low = way * (w + 0.5), eave - 0.5 * slope
-        wood.slope(s.at(e, low, far_ + 0.7), s.at(e, low, -1.2), s.at(0, peak + 0.06, -7.0), s.at(0, peak + 0.06, far_ + 0.7), sag=0.05, step=1.5, rolls=0.6, base=vec(0.86, 0.80, 0.72), seed=9 + way, verge="l")
+        roofs[way] = wood.slope(s.at(e, low, far_ + 0.7), s.at(e, low, -1.2), s.at(0, peak + 0.06, -7.0), s.at(0, peak + 0.06, far_ + 0.7), sag=0.05, step=1.5, rolls=0.6, base=tiles, seed=9 + way, verge="l")
         wood.brace(top.moved(0.38), (e, low - 0.1), (0, peak - 0.04), 0.25, 0.06, oak)
-    wood.ridge(s.at(0, peak + 0.08, far_ + 0.7), s.at(0, peak + 0.08, -7.0), sag=0.05, base=vec(0.86, 0.80, 0.72), piece=(0.7, 0.85), sides=3)
+    wood.seated_ridge(s, 0.0, roofs, (far_ + 0.7, -7.0), tiles, (0.7, 0.85), 3)
     # The beam, and a net with bales on its way up.
     k.beam(s.at(0, 10.0, far_ - 0.4), s.at(0, 10.15, 3.6), 0.24, 0.28, tone, chip=0.02)
     k.beam(s.at(0, 8.75, far_ + 0.2), s.at(0, 9.95, 2.7), 0.16, 0.18, tone, chip=0)

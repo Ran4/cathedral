@@ -826,6 +826,15 @@ fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
     let c = City::from_checkpoint(read.checkpoint, a.spatial_seq).expect("restores");
     let restored = started.elapsed();
     let _ = std::fs::remove_dir_all(&dir);
+    // An engine hashes its map once. Both saves carry what a load would hash now.
+    let host = config(Office::Dayspring);
+    let map = cathedral_sim::geometry_fingerprint(
+        host.nav.as_deref(),
+        &assets().areas,
+        &host.shelters,
+    );
+    assert_eq!(game.checkpoint.geometry, map);
+    assert_eq!(c.engine.checkpoint(c.now).geometry, map);
     eprintln!(
         "[checkpoint] authored city ({}): capture {:.1} ms, encode+check+gzip {:.1} ms, \
          write {:.1} ms, read+decode {:.1} ms, restore {:.1} ms, {} bytes JSON, {} bytes on disk",

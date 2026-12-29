@@ -5,8 +5,8 @@ use super::solids::{ARCH, BEAMS, GATE_Z, all, wall_x};
 use super::*;
 use crate::{
     city::{
-        CollisionWorld, add_footprint_colliders, building_verticals, built_collision_world,
-        built_terraces, plan, plan_facade_openings, point_in_polygon,
+        CollisionWorld, MeshData, add_footprint_colliders, building_verticals,
+        built_collision_world, built_terraces, gator, plan, plan_facade_openings, point_in_polygon,
     },
     ground::{City, Ground},
 };
@@ -382,6 +382,32 @@ fn only_what_looked_into_the_room_is_walled_up() {
     }
     let count = |id: &str| gone.iter().filter(|(house, _)| house == id).count();
     assert_eq!([count(HOUSE), count(NEIGHBOUR)], [6, 5], "{gone:?}");
+}
+
+/// The first builds had a grey ledge along the whole left side of the room, half a metre up: the
+/// course under Ferrant's plaster, which stands out a centimetre more than the stone before it.
+#[test]
+fn no_course_of_the_house_next_door_comes_through_the_wall() {
+    let plan = plan::load();
+    let house = plan.buildings.iter().find(|house| house.id == NEIGHBOUR);
+    let house = house.expect("Doctor Ferrant's house");
+    let ledges = |stops: &[Vec<FacadeOpening>]| {
+        let mut stone = MeshData::default();
+        gator::add_course(&mut stone, &house.polygon, 0.65, stops);
+        assert!(!stone.positions.is_empty());
+        let seen = stone.positions.chunks(4).filter(|quad| {
+            let from = quad.iter().map(|p| p[2]).fold(f32::MAX, f32::min);
+            let to = quad.iter().map(|p| p[2]).fold(f32::MIN, f32::max);
+            // The stone is 0.025 m before the plaster where it is thinnest.
+            let proud = quad.iter().any(|p| p[0] - ferrant_x(p[2]) > 0.025);
+            proud && to > -5.6 && from < 20.45
+        });
+        seen.count()
+    };
+    let mut stops = vec![Vec::new(); house.polygon.len()];
+    assert!(ledges(&stops) > 0);
+    stop(house, &mut stops);
+    assert_eq!(ledges(&stops), 0);
 }
 
 #[test]

@@ -492,13 +492,11 @@ def wheel(w):
     i.round(on(0, 0, -0.42), on(0, 0, 0.42), 0.055, n=8, base=RUST)
     for d in (-0.33, 0.33):
         i.beam(on(0, 0, d), vec(hub[0], 14.7, hub[2]) + face * d, 0.09, 0.03, RUST * 0.8, up=x)
-    # The chain over the drum: one end loose, the other made fast to a ring in the wall.
-    for dx, foot in ((-0.28, 2.75), (0.26, 3.1)):
+    # The chain goes over the drum, and both its ends are made fast to the ring that the boat hangs from.
+    for dx in (-0.28, 0.26):
         for d in (-0.09, 0.10):
             top = hub + x * dx + face * d
-            chain(i, w.iron, top, vec(top[0] + 0.05, foot + (0.35 if d > 0 else 0.0), top[2] - 0.12), link=0.16, bar=0.018, base=RUST * 0.8)
-    hook = vec(hub[0] - 0.25, 2.7, hub[2] - 0.2)
-    i.round(hook, hook + vec(0.0, -0.18, 0.0), 0.045, 0.03, n=6, base=RUST)
+            chain(i, w.iron, top, vec(-7.33 + dx * 0.20, WATER + 2.43, -0.14 + d * 0.4), link=0.16, bar=0.018, base=RUST * 0.8)
 
 
 def boards(w, wall, u, y, d, base, wide=(0.17, 0.30), top=None):
@@ -841,6 +839,9 @@ def storeys(w, front, x0, x1, base, levels, eave, ridge, tiles):
         out += step
         seen = [spot for spot in spots if spot[2] not in ("shut", "none")]
         framed(w, front, (0, n), (lo + 0.05, hi), out, posts, base, seen, braces, (lo + 0.95,) if len(posts) > 2 else ())
+        # The plaster begins a hand's breadth over the storey below. Without this one saw the sky through the house,
+        # from far up the street, where no floor beams stand out before it.
+        w.plaster.flat(front, [(0, lo), (n, lo), (n, lo + 0.05), (0, lo + 0.05)], out)
         for u, y, kind in spots:
             if kind == "shut":
                 hatch(w, front, u, y, out)
@@ -848,6 +849,7 @@ def storeys(w, front, x0, x1, base, levels, eave, ridge, tiles):
             a, b = (x, RIGHT_Z - 8.2), (x, RIGHT_Z + out)
             side = Wall.between(a, b) if facing < 0 else Wall.between(b, a)
             k = side.length
+            w.plaster.flat(side, [(0, lo), (k, lo), (k, lo + 0.05), (0, lo + 0.05)], 0)
             near = lambda t: k - t if facing < 0 else t
             framed(w, side, (0, k), (lo + 0.05, hi), 0, [near(t) for t in (0.1, 1.6, 3.3)], base * 0.96, (),
                    [((near(1.4), hi - 0.2), (near(0.2), lo + 0.3))] if len(posts) > 2 else (), (lo + 0.95,) if len(posts) > 2 else ())
@@ -980,13 +982,15 @@ def rear(w):
         if a < 0 < b:
             holes.append((b - 0.675, b + 0.675, DEEP, 2.5))
             holes += [slit(w, wall, b + u, (1.7, 2.5)) for u in (-4.2, 4.2)] + [slit(w, wall, b + u, (5.0, 6.0), 0, 0.42) for u in (-5.0, -1.4, 2.0, 5.2)]
+            # The city lines the doorway with oak at 0.675 and 2.5. The stones stand a little back from it,
+            # for in one plane with it they flickered.
             for side in (-1, 1):
-                e, y = b + side * 0.675, DEEP
+                e, y = b + side * 0.69, DEEP
                 while y < 2.48:
                     to = min(2.5, y + s.r.uniform(0.3, 0.5))
                     s.block(wall, tuple(sorted((e, e + side * s.r.uniform(0.24, 0.45)))), (y + 0.004, to - 0.004), (-0.2, 0.05), PALE * 0.85)
                     y = to
-            s.block(wall, (b - 1.1, b + 1.1), (2.5, 2.86), (-0.2, 0.07), PALE * 0.85)
+            s.block(wall, (b - 1.1, b + 1.1), (2.515, 2.86), (-0.2, 0.07), PALE * 0.85)
         else:
             holes += [slit(w, wall, u, (1.7, 2.6)) for u in np.arange(2.6, n - 1, 4.4)]
             holes += [slit(w, wall, u, (4.3, 5.1), 0, 0.36) for u in np.arange(4.8, n - 1, 4.4)]
@@ -1010,6 +1014,122 @@ def rear(w):
         s.panel(inner, (0, n), (4.0, eave), 0, base=WARM * 0.9, cell=2.0, uneven=0)
     chimney(w, vec(4.6, 9.8, z + 6.5), 13.4)
     w.box((-WIDE, WIDE), (-LONG, REAR), (DEEP, 8.0))
+
+
+# How high the water stood while the Cut still ran.
+WATER = 3.55
+
+
+def boat(w):
+    """The last boat was in the chains when the water was let out, and nobody has taken it down. It hangs where
+    it floated, and whoever stands under it stands on the bed of the Cut."""
+    m, j, i = w.wood, w.joiner, w.smith
+    turn, lean, roll = 0.62, 0.115, 0.13
+    mid = vec(-7.33, WATER - 0.24, -0.14)
+    along = vec(cos(turn) * cos(lean), sin(lean), sin(turn) * cos(lean))
+    side0 = unit(np.cross(UP, along))
+    up = unit(np.cross(along, side0))
+    side, up = side0 * cos(roll) + up * sin(roll), up * cos(roll) - side0 * sin(roll)
+    at = lambda x, y, z: mid + along * x + up * y + side * z
+    long = 2.2
+    # Half its breadth at the gunwale, the height of that, the bottom and half the breadth there.
+    def rib(s):
+        wide = 0.66 * (1 - max(0, s) ** 2.7 * 0.95) * (1 - 0.30 * max(0, -s) ** 2)
+        return wide, 0.52 + 0.20 * s * s + 0.07 * max(0, s) ** 3, 0.02 + 0.16 * max(0, s) ** 4, wide * (0.70 - 0.25 * max(0, s) ** 2)
+    n, strakes = 14, 4
+    stations = np.linspace(-1, 1, n + 1)
+    def skin(s, t, z, out):
+        wide, top, low, flat = rib(s)
+        bulge = 0.09 * sin(pi * min(1, t * 1.05)) * (1 - max(0, s) ** 3)
+        return at(s * long + 0.16 * max(0, s) ** 3 * t, low + (top - low) * t, z * (flat + (wide - flat) * t + bulge + out))
+    for z in (-1, 1):
+        for k in range(strakes):
+            t0, t1 = k / strakes, (k + 1) / strakes
+            tone = (TAR * 1.5 if k < 2 else GREY_OAK * 0.52) * j.r.uniform(0.85, 1.12)
+            for a, b in zip(stations, stations[1:]):
+                # Clinker: the lower edge of each plank laps over the one below.
+                q = [skin(a, t0, z, 0.030), skin(b, t0, z, 0.030), skin(b, t1, z, 0.008), skin(a, t1, z, 0.008)]
+                m.brush = tone
+                m.shift = vec(0.13 * k, 0.21 * z)
+                uv = [(0.0, -a * long), (0.0, -b * long), (0.16, -b * long), (0.16, -a * long)]
+                m.face(q, side * z, uv)
+                under = [skin(a, t0, z, 0.0), skin(b, t0, z, 0.0), q[1], q[0]]
+                m.brush = tone * 0.4
+                m.face(under, -up, uv)
+                m.brush = GREY_OAK * 0.34
+                m.face([skin(a, t0, z, -0.022), skin(b, t0, z, -0.022), skin(b, t1, z, -0.022), skin(a, t1, z, -0.022)], -side * z, uv)
+        rim = [skin(s, 1.0, z, 0.012) for s in stations]
+        for p, q in zip(rim, rim[1:]):
+            j.beam(p, q, 0.075, 0.055, GREY_OAK * 0.62, up=up, chip=0.01)
+    for a, b in zip(stations, stations[1:]):
+        fa, fb = rib(a), rib(b)
+        q = [at(a * long, fa[2], -fa[3]), at(b * long, fb[2], -fb[3]), at(b * long, fb[2], fb[3]), at(a * long, fa[2], fa[3])]
+        uv = [(0, -a * long), (0, -b * long), (0.9, -b * long), (0.9, -a * long)]
+        m.brush = TAR * 1.6
+        m.face(q, -up, uv)
+        m.brush = GREY_OAK * 0.30
+        m.face([p + up * 0.03 for p in q], up, uv)
+    # The transom, the stem and the thwarts.
+    w0, t0, l0, f0 = rib(-1)
+    stern = [at(-long, l0, -f0), at(-long, l0, f0), skin(-1, 0.5, 1, 0.01), at(-long, t0 + 0.04, w0), at(-long, t0 + 0.04, -w0), skin(-1, 0.5, -1, 0.01)]
+    m.brush = GREY_OAK * 0.52
+    m.face(stern, -along, [((p - mid) @ side, -(p - mid) @ up) for p in stern])
+    m.face([p + along * 0.04 for p in stern], along, [((p - mid) @ side, -(p - mid) @ up) for p in stern])
+    j.beam(at(long * 0.985, 0.10, 0), at(long + 0.20, 0.96, 0), 0.10, 0.13, GREY_OAK * 0.6, up=along, chip=0.02)
+    for s in (-0.55, 0.02, 0.52):
+        wide = rib(s)[0]
+        j.beam(at(s * long, 0.40, -wide), at(s * long, 0.40, wide), 0.23, 0.04, GREY_OAK * 0.6, up=up, chip=0.008)
+    for s in (-0.8, -0.28, 0.27, 0.72):
+        for z in (-1, 1):
+            j.beam(skin(s, 0.05, z, -0.05), skin(s, 0.95, z, -0.05), 0.05, 0.05, GREY_OAK * 0.45, up=along, chip=0.01)
+    j.beam(at(-long * 0.98, 0.08, 0), at(long * 0.8, 0.10, 0), 0.10, 0.09, TAR * 1.5, up=up, chip=0.02)
+    # Two slings of chain go round under her and up to the ring that the wheel let down.
+    ringed = vec(-7.33, WATER + 2.35, -0.14)
+    for s in (-0.60, 0.56):
+        low, flat = rib(s)[2:]
+        under = [at(s * long, low - 0.035, z * flat * 0.98) for z in (-1, 1)]
+        sides = [[skin(s, t, z, 0.050) for t in (0.0, 0.35, 0.70)] + [skin(s, 1.0, z, 0.075) + up * 0.05] for z in (-1, 1)]
+        path = [ringed - UP * 0.09, *sides[0][::-1], *under, *sides[1], ringed - UP * 0.09]
+        for p, q in zip(path, path[1:]):
+            chain(i, w.iron, p, q, link=0.14, bar=0.014, base=RUST * 0.75)
+        # Her rail is worn down under the chain, and shod.
+        for z in (-1, 1):
+            i.beam(skin(s - 0.03, 1.0, z, 0.030) + up * 0.034, skin(s + 0.03, 1.0, z, 0.030) + up * 0.034, 0.12, 0.014, RUST * 0.7, up=up)
+    n = 12
+    for k in range(n):
+        a, b = 2 * pi * k / n, 2 * pi * (k + 1) / n
+        i.round(ringed + vec(0.11 * cos(a), 0.11 * sin(a), 0), ringed + vec(0.11 * cos(b), 0.11 * sin(b), 0), 0.024, n=5, base=RUST * 0.8, ends=False)
+    # Grey silt round the gate, as high as the water stood. Its upper edge is level and sharp, as water leaves it,
+    # with a pale rim of lime over it. Downwards the rain has taken more and more of it.
+    foot = ring(FOOT)
+    front = foot[2].moved(foot[2].length / 2)
+    ragged = lambda u, y: 0.5 + 0.5 * float(noise(vec(u * 1.3, y * 0.5, 3)[None], 31)[0])
+    silt = lambda u, y: float(np.clip(0.86 - 0.50 * (WATER - y) / 1.5 - 0.30 * ragged(u, y) * (WATER - y) / 0.5, 0.0, 1))
+    rim = lambda u, y: 0.75 * (0.4 + 0.6 * ragged(u, y)) * (y < WATER + 0.05)
+    for wall, span, d in ((foot[1], (0, foot[1].length), 0.026), (foot[3], (0, foot[3].length), 0.026),
+                          (front, (-FOOT[0], -SLOT[1]), 0.026), (front, (SLOT[1], FOOT[0]), 0.026), (front, (-2.12, 2.12), BAY_BACK - 0.12),
+                          (front, (-BAY, -2.14), BAY_BACK + 0.026), (front, (2.14, BAY), BAY_BACK + 0.026)):
+        w.lime.brush = vec(0.24, 0.24, 0.235)
+        w.mason.lime(w.lime, wall, span, (WATER - 1.5, WATER), d, silt, cell=0.42)
+        w.lime.brush = vec(1.10, 1.09, 1.05)
+        w.mason.lime(w.lime, wall, span, (WATER, WATER + 0.10), d, rim, cell=0.42)
+    # Grass has seeded itself in what blew into her.
+    r = np.random.default_rng(12)
+    g = w.plaster
+    for _ in range(46):
+        s, z = r.uniform(-0.9, 0.55), r.uniform(-0.85, 0.85)
+        foot = at(s * long, 0.30, z * rib(s)[0] * 0.8)
+        tip = foot + up * r.uniform(0.28, 0.62) + vec(r.uniform(-0.16, 0.16), 0, r.uniform(-0.16, 0.16))
+        bend = (foot + tip) / 2 + UP * 0.05
+        across = unit(np.cross(tip - foot, vec(r.uniform(-1, 1), 0, 1)))
+        g.brush = vec(0.78, 0.66, 0.30) * r.uniform(0.5, 0.95)
+        # Three sides that close round nothing: a blade of two would be seen through from its edge.
+        deep = unit(np.cross(tip - foot, across))
+        edges = [across * 0.011, deep * 0.005 - across * 0.011, -deep * 0.005 - across * 0.011]
+        for p, q in zip(edges, edges[1:] + edges[:1]):
+            out = p + q
+            g.face([foot + p, foot + q, bend + q * 0.8, bend + p * 0.8], out, [(0, 0)] * 4)
+            g.face([bend + p * 0.8, bend + q * 0.8, tip], out, [(0, 0)] * 3)
 
 
 def goods(w):
@@ -1126,10 +1246,11 @@ def flag(m, r, x, z):
     top, n = r.uniform(0.040, 0.050), len(rim)
     m.shift = r.uniform(0, 1, 2)
     inner = [p + unit(middle - p) * 0.085 + UP * top for p in rim]
-    m.brush = vec(0.74, 0.69, 0.59) * r.uniform(0.88, 1.12)
+    # Not much lighter than the street, or they look like sheets of paper laid out on it.
+    m.brush = vec(0.31, 0.287, 0.243) * r.uniform(0.80, 1.22)
     m.face(inner, UP, [(p[0], p[2]) for p in inner])
     # The worn edge has the colour of the dust.
-    m.brush = vec(0.74, 0.69, 0.56)
+    m.brush = vec(0.25, 0.22, 0.17)
     for k in range(n):
         p, q = rim[k] + UP * 0.012, rim[(k + 1) % n] + UP * 0.012
         m.face([p, q, inner[(k + 1) % n], inner[k]], UP + unit((p + q) / 2 - middle) * 0.25, [(v[0], v[2]) for v in (p, q, inner[(k + 1) % n], inner[k])])
@@ -1160,8 +1281,53 @@ def basket(w, at, r, h, full):
         j.round(a, a + vec(0.16 * cos(t + 1), w.mason.r.uniform(0.4, 0.75), 0.16 * sin(t + 1)), 0.013, 0.007, n=5, base=GREY_OAK * w.mason.r.uniform(0.5, 0.9))
 
 
+def sack(m, at, long, size, turn, tone, seed):
+    """A full sack that lies: a flat seam at one end, and at the other the cord and the mouth above it.
+    `size` is half its breadth and its height."""
+    along, around = 20, 18
+    s, t = np.meshgrid(np.linspace(0, 1, along + 1), np.linspace(0, 2 * pi, around + 1), indexing="ij")
+    neck = 0.88
+    # How full it is: the seam is broad and flat, the cord pulls it together.
+    body = np.clip(s / neck, 0, 1)
+    broad = np.where(s < neck, 0.70 + 0.30 * np.sin(pi * body) ** 0.7 - 0.52 * np.clip((body - 0.72) / 0.28, 0, 1) ** 2, 0.18 + 0.22 * (s - neck) / (1 - neck))
+    tall = np.where(s < neck, 0.10 + 0.90 * np.sin(pi * np.clip(body * 0.93 + 0.01, 0, 1)) ** 0.55, 0.0)
+    tall = np.maximum(tall * (1 - 0.55 * np.clip((body - 0.72) / 0.28, 0, 1) ** 2), 0.18 + 0.20 * np.clip((s - neck) / (1 - neck), 0, 1))
+    lump = noise(np.stack([s * 3.4, np.cos(t) * 1.1, np.sin(t) * 1.1], -1).reshape(-1, 3), 60 + seed).reshape(s.shape)
+    pull = np.exp(-((s - neck) / 0.17) ** 2)
+    folds = np.sin(7 * t + 2.0 * np.sin(t + seed)) * pull
+    wide = size[0] * broad * (1 + 0.09 * lump + 0.13 * folds)
+    high = size[1] * tall * (1 + 0.09 * lump + 0.13 * folds)
+    # It is flat below, where it lies.
+    x, y, z = long * (s - 0.5) + 0.03 * lump, high * (np.maximum(np.sin(t), -0.5) + 0.5) / 1.5 + 0.10 * size[1] * np.clip((s - 0.7) / 0.3, 0, 1), wide * np.cos(t)
+    x[:, -1], y[:, -1], z[:, -1] = x[:, 0], y[:, 0], z[:, 0]
+    p = np.stack([at[0] + x * cos(turn) - z * sin(turn), at[1] + y, at[2] + x * sin(turn) + z * cos(turn)], -1)
+    over = np.concatenate([p[:, -2:-1], p, p[:, 1:2]], 1)
+    n = np.cross(np.gradient(p, axis=0), (over[:, 2:] - over[:, :-2]) / 2)
+    middle = p[:, :-1].mean(1, keepdims=True)
+    n = n * np.where((n * (p - middle)).sum(-1, keepdims=True) < 0, -1, 1)
+    n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    shade = tone * (0.86 + 0.14 * np.clip(n[..., 1], -1, 1)) * (1 + 0.16 * lump + 0.30 * folds)
+    first = len(m.p)
+    for i in range(along + 1):
+        for k in range(around + 1):
+            m.p.append(p[i, k])
+            m.n.append(n[i, k])
+            m.uv.append(vec(k * 0.09, i * long / along) / m.tile + 0.31 * seed)
+            m.c.append(vec(0.74, 0.64, 0.48) * shade[i, k])
+    for i in range(along):
+        for k in range(around):
+            q = [first + (i + a) * (around + 1) + k + b for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+            way = np.cross(m.p[q[2]] - m.p[q[0]], m.p[q[3]] - m.p[q[1]]) @ sum(m.n[v] for v in q)
+            m.i += [(q[0], q[1], q[2]), (q[0], q[2], q[3])] if way > 0 else [(q[0], q[2], q[1]), (q[0], q[3], q[2])]
+    # The seam and the mouth are shut.
+    for i, out in ((0, -1), (along, 1)):
+        m.brush = vec(0.74, 0.64, 0.48) * tone * 0.45
+        ring = [p[i, k] for k in range(around)]
+        m.face(ring, vec(cos(turn), 0, sin(turn)) * out, [(0, 0)] * around)
+
+
 def cart(w):
-    """A handcart with a full sack, its shafts to the left, set down out of the way."""
+    """A handcart with full sacks, its shafts to the left, set down out of the way."""
     j, i = w.joiner, w.smith
     x0, x1, half, bed = -0.95, 0.95, 0.44, 0.70
     for z in (-half, half):
@@ -1187,25 +1353,11 @@ def cart(w):
                 j.beam(on(t, 0.05), on(t, 0.47), 0.035, 0.05, OAK * 1.15, up=vec(0, 0, 1))
         j.round(vec(axle[0], axle[1], z - 0.09), vec(axle[0], axle[1], z + 0.09), 0.085, n=10, base=OAK)
         i.round(vec(axle[0], axle[1], z - 0.11), vec(axle[0], axle[1], z + 0.11), 0.03, n=8, base=RUST)
-    # The sacks sag over the slats.
-    m = w.cloth
-    for c, size, tone in ((vec(0.15, bed + 0.40, 0.02), (0.74, 0.40, 0.46), 1.0), (vec(-0.52, bed + 0.30, -0.03), (0.40, 0.27, 0.42), 0.82)):
-        m.brush = vec(0.74, 0.64, 0.48) * tone
-        rows, around, grid = 7, 14, []
-        for a in range(rows + 1):
-            f = pi * a / rows
-            line = []
-            for b in range(around + 1):
-                t = 2 * pi * (b % around) / around
-                p = vec(size[0] * cos(f), size[1] * sin(f) * sin(t), size[2] * sin(f) * cos(t))
-                p *= 1 + 0.11 * float(noise(p * 3.1 + 7 * tone, 3)[0])
-                p[1] = max(p[1], -0.30)
-                line.append(p)
-            grid.append(line)
-        for a in range(rows):
-            for b in range(around):
-                q = [grid[a][b], grid[a + 1][b], grid[a + 1][b + 1], grid[a][b + 1]]
-                m.face([c + p for p in q], sum(q) / 4, [(b * 0.2, a * 0.2), (b * 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2)])
+    # Two sacks side by side, and one thrown across them.
+    lie = bed + 0.085
+    sack(w.cloth, vec(0.02, lie, -0.22), 1.52, (0.235, 0.33), 0.03, 0.92, 1)
+    sack(w.cloth, vec(-0.06, lie, 0.23), 1.46, (0.225, 0.31), pi - 0.04, 1.0, 2)
+    sack(w.cloth, vec(0.08, lie + 0.255, 0.02), 1.34, (0.265, 0.33), 0.16, 1.06, 3)
     w.box((x0 - 0.05, x1 + 0.05), (-half - 0.2, half + 0.2), (DEEP, 1.45))
     w.box((x0 - 0.75, x0 - 0.05), (-half, half), (DEEP, 0.78))
 
@@ -1233,6 +1385,9 @@ def weather(name, a):
     light -= 0.20 * foot + 0.26 * np.where(p[:, 1] < 1.7, 1 - p[:, 1] / 1.7, 0).clip(0, 1)
     light = np.where(up > 0.4, light - 0.12 + 0.05 * run, light)
     light = np.where(up < -0.5, light - 0.28, light)
+    # Under the old line of the water the gate is darker, as far as the houses beside it.
+    wet = side & (np.abs(p[:, 0]) + p[:, 2] < 5.45) & (p[:, 1] < WATER) & (p[:, 2] > -7)
+    light = np.where(wet, light * 0.66, light)
     light = np.maximum(light - 0.55 * soot.clip(0, 1), 0.20)
     moss = np.where(up > 0.4, 0.08, 0)
     c[:, 0] *= light
@@ -1245,7 +1400,7 @@ def build():
     """The meshes by material, the runs of corners in them that do not stand with the front, the
     places that things stand on, and the solids with the number of their place."""
     w = Works()
-    for part in (gatehouse, roof_of_slate, wheel, left, right, ranges, goods):
+    for part in (gatehouse, roof_of_slate, wheel, boat, left, right, ranges, goods):
         part(w)
     with w.stand(1):
         rear(w)

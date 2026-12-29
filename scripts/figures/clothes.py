@@ -56,6 +56,12 @@ def cut(length, worn, swapped=""):
     return length, worn.split(), swapped.split()
 
 
+# What they have on their feet, men and women: laced shoes to the ankle, boots to the calf, low shoes,
+# or low ones with a pointed toe. All are as long, for the game stands them on walls and stools.
+SHOES = dict(
+    cleric=("laced", "low"), merchant=("pointed", "pointed"), craftsman=("tall", "low"), laborer=("low", "low"),
+    watch=("tall", "tall"), notable=("pointed", "pointed"), poor=("laced", "low"),
+)
 # How people of a class are dressed, for men and for women: how long the skirt is beside the one that
 # was modelled, what is worn and what is of the other colour. Everybody has one of these for good. The
 # first is the plainest: the few with a dress of their own wear it, and those who work sitting. Of the
@@ -685,10 +691,12 @@ class Figure:
         # How much of the way it goes with the arm: on the seam as the chest does there.
         with_arm = np.concatenate([SEAM_SHARE + (1 - SEAM_SHARE) * smoothstep(0, 1, k[:, 0, 0]), np.ones(len(P) - len(k))])
         if self.detail != "far":  # the edge of the cuff
-            lip = tube([end + 2, end - 1, end - 26], [wide(end) - 3, wide(end) - 7, wide(end) - 8], 0 * turn[None])
-            P = np.concatenate([P, lip])
-            with_arm = np.append(with_arm, np.ones(3))
-        inner = 3 if self.detail != "far" else 0
+            lip = [(end + 2, wide(end) - 3), (end - 1, wide(end) - 7), (end - 26, wide(end) - 8)]
+            if sleeves != "wide" and self.near:  # closed inside, or one sees through it when the wrist is bent
+                lip.append((end - 32, 4))
+            P = np.concatenate([P, tube(*map(list, zip(*lip)), 0 * turn[None])])
+            with_arm = np.append(with_arm, np.ones(len(lip)))
+        inner = len(lip) if self.detail != "far" else 0
         v = np.clip((np.concatenate([s, np.full(inner, 558.0)]) + 52) / 610, 0, 1)
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
         uv = self.picture("sleeve", u, np.broadcast_to(v[:, None], P.shape[:2]))
@@ -741,7 +749,10 @@ class Figure:
         back = curve([-840, -690, -560, -470, -430, -300, -40], [0, -6, -13, -4, 3, 4, 0])(y)
         knee = np.exp(-(((y + 432) / 30) ** 2))
         wrinkle = 1.7 * (np.exp(-(((y + 475) / 40) ** 2)) + np.exp(-(((y + 790) / 40) ** 2)))[:, None] * np.sin(y[:, None] / 7 + np.sin(turn) * 1.5)
-        r = wrinkle + 4.5 * knee[:, None] * np.maximum(np.cos(turn), 0) ** 3
+        # Thinner where the coat always hides it, so that it stays in there when somebody stands on
+        # the other leg.
+        hidden = (13 * smoothstep(-330, -225, y) + 9 * smoothstep(-235, -195, y))[:, None]
+        r = wrinkle - hidden + 4.5 * knee[:, None] * np.maximum(np.cos(turn), 0) ** 3
         P = np.stack([x0 + (half[:, None] + r) * np.sin(turn), np.broadcast_to(y[:, None], (len(y), cols)), back[:, None] + (deep[:, None] + r) * np.cos(turn)], -1)
         P[:, 0] = P[:, -1]
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
@@ -769,6 +780,9 @@ class Figure:
         # Along the foot: how far forward, half width, the height of the instep over the ground,
         # and how the toe swings in towards the other foot.
         rows = [(-58, 21, 40, 0), (-52, 30, 62, 0), (-30, 38, 84, 0), (0, 41, 88, 0), (32, 42, 74, 0), (64, 45, 58, 1), (98, 47, 45, 2), (128, 43, 36, 5), (152, 32, 28, 9), (168, 14, 17, 12)]
+        kind = SHOES[c.name][0 if c.male else 1]
+        if kind == "pointed":
+            rows[-4:] = [(98, 43, 42, 3), (126, 33, 31, 7), (150, 18, 21, 10), (168, 5, 12, 13)]
         if self.detail != "near":
             rows = [rows[k] for k in ((0, 2, 4, 7, 9) if self.detail == "mid" else (0, 3, 9))]
         a = np.linspace(0, 2 * np.pi, cols)
@@ -787,13 +801,18 @@ class Figure:
         u = np.broadcast_to(a / (2 * np.pi), P.shape[:2])
         v = np.broadcast_to(np.linspace(0, 1, len(P))[:, None], P.shape[:2])
         self.sheet(P, self.picture("shoe", u, v), {foot: 1.0}, name, PLAIN)
-        if self.detail == "far":
+        if self.detail == "far" and kind != "tall":
             return
         # The shaft round the ankle, its top turned down.
         turn = np.linspace(-np.pi, np.pi, cols)
-        rings = [(-846, 38, 46, 2), (-815, 38, 43, 0), (-785, 40, 45, -2), (-764, 43, 48, -4), (-757, 45, 50, -4), (-762, 48, 53, -4), (-782, 48, 53, -3)]
+        rings = dict(
+            laced=[(-846, 38, 46, 2), (-815, 38, 43, 0), (-785, 40, 45, -2), (-764, 43, 48, -4), (-757, 45, 50, -4), (-762, 48, 53, -4), (-782, 48, 53, -3)],
+            tall=[(-846, 38, 46, 2), (-815, 38, 43, 0), (-745, 42, 49, -5), (-680, 49, 57, -11), (-622, 57, 66, -13), (-612, 60, 69, -13), (-650, 61, 70, -13)],
+            low=[(-846, 38, 46, 2), (-830, 38, 44, 1), (-818, 38, 43, 0), (-811, 39, 44, 0), (-808, 41, 46, 0), (-811, 42, 47, 0), (-822, 42, 47, 0)],
+            pointed=[(-846, 38, 46, 2), (-815, 38, 43, 0), (-785, 40, 45, -2), (-778, 41, 46, -3), (-774, 42, 47, -3), (-777, 44, 49, -3), (-792, 44, 49, -2)],
+        )[kind]
         if not self.near:
-            rings = [rings[k] for k in (0, 2, 4)]
+            rings = [rings[k] for k in ((0, 2, 4) if self.detail == "mid" else (0, 4))]
         P = np.stack([np.stack([x0 + (h + 1.5 * np.sin(turn * 3 + y)) * np.sin(turn), np.full(cols, float(y)), f + (d + 1.5 * np.sin(turn * 2 + y)) * np.cos(turn)], -1) for y, h, d, f in rings])
         P[:, 0] = P[:, -1]
         low = smoothstep(ANKLE + 34, ANKLE - 8, P[..., 1])
@@ -849,9 +868,11 @@ class Figure:
         if self.detail != "far":  # and its back, for it hangs lower than a tunic
             self.sheet(P * [0.985, 1, 0.985], uv, weights, "skirt", PLAIN, flip=True)
 
-    def laid_over(self, Q):
+    def laid_over(self, Q, deep=False):
         """Cloth laid on somebody whose arms hang goes where what is under it goes, or that would come
-        through. Its weights, and where it is in the file, which holds everybody with raised arms."""
+        through. Its weights, and where it is in the file, which holds everybody with raised arms.
+        What reaches `deep` down the back lies still there when an arm goes forward, or it is drawn in
+        between the ribs, and goes further with the arm in front of the shoulder."""
         worn = [p for p in self.parts if p[5] in ("trunk", "l_arm", "r_arm") and p[6] != SKIN]
         P, N, w = (np.concatenate([p[k] for p in worn]) for k in (0, 2, 4))
         ease = at_ease(self.cut.male)
@@ -862,6 +883,12 @@ class Figure:
         gap = np.linalg.norm(flat[:, None] - under[None], axis=2)
         near = np.exp(-(((gap - gap.min(1, keepdims=True)) / 26) ** 2))
         w = near @ w / near.sum(1, keepdims=True)
+        if deep:
+            x, z = np.abs(flat[:, 0]), flat[:, 2]
+            goes = 1 - smoothstep(0, -60, z) * smoothstep(170, 110, x)
+            goes = goes * (1 + 0.45 * smoothstep(0, 60, z) * smoothstep(90, 150, x))
+            w[:, 1:] *= np.minimum(goes, 1 / np.maximum(w[:, 1:].sum(1), 1e-6))[:, None]
+            w[:, 0] = 1 - w[:, 1:].sum(1)
         # How each joint moves what goes with it, found by moving a corner and three edges.
         corner = np.concatenate([np.zeros((1, 3)), np.eye(3)])
         M, move = np.zeros((len(flat), 3, 3)), np.zeros((len(flat), 3))
@@ -938,7 +965,7 @@ class Figure:
             P = np.concatenate([under_it, P])
             v = np.concatenate([np.zeros(len(under_it)), v])
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
-        P, weights = self.laid_over(P)
+        P, weights = self.laid_over(P, deep=not collar)
         box, region = ("collar", LINEN) if collar else ("cape", DYE_B)
         self.sheet(P, self.picture(box, u, np.broadcast_to(v[:, None], P.shape[:2])), weights, "trunk", region)
         if kind == "fur" and self.detail != "far":  # a roll of fur round the neck
@@ -981,6 +1008,16 @@ def slimmer(P, those):
     return P
 
 
+def tucked(P, those, hem):
+    """Under a cape the chest is thinner as well, from a little over the hem of that up to the neck."""
+    P = P.copy()
+    y = P[those, 1]
+    out = P[those] * [1, 0, 1]
+    far = np.maximum(np.linalg.norm(out, axis=1), 1e-6)
+    P[those] -= out / far[:, None] * (22 * smoothstep(hem + 30, hem + 90, y) * smoothstep(500, 440, y))[:, None]
+    return P
+
+
 def tailor(mesh, name, male, k=0):
     """Take off what cut k does not have, as `tailor` in figures.rs does it: for pictures and checks."""
     P, T, N, uv, w, kind, counts = mesh
@@ -1004,6 +1041,9 @@ def tailor(mesh, name, male, k=0):
         kind[turn] = kind[turn] // 8 * 8 + (DYE_A + DYE_B - kind[turn] % 8)
         if option in ("sleeves", "others") and "cape" in worn:
             P = slimmer(P, mine & sleeve)
+        if option == "always" and "cape" in worn:
+            at = sum(counts[: OPTIONS.index("cape")])
+            P = tucked(P, mine & (kind == DYE_A), P[T[at : at + counts[OPTIONS.index("cape")]], 1].min())
         if option == "collar" and "collar" in swapped:
             kind[mine] = kind[mine] // 8 * 8 + DYE_B
         if option in ("always", "apron") and length != 1:

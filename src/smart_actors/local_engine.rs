@@ -1035,6 +1035,7 @@ impl LocalEngine {
                 }
                 for (slot, host) in saves {
                     self.capture(slot, host, now);
+                    laps.done(Probe::PumpSaving);
                 }
             }
             Err(payload) => {

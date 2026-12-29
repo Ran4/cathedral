@@ -116,7 +116,7 @@ use bevy::{
 use crate::{
     controller::CollisionWorld,
     materials::{
-        FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
+        DOOR_WOOD, FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
         load_repeating_texture, one_layout,
     },
     start,
@@ -218,6 +218,7 @@ impl Plugin for CityPlugin {
         cathedral::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
+        drapers::loft::install(app);
         dung_heap::install(app);
         fishing_rod::install(app);
         fronts::install(app);
@@ -1123,7 +1124,7 @@ fn create_materials(
 
     let timber = textured(
         materials,
-        "textures/ombreval_timber.png",
+        DOOR_WOOD,
         Color::srgb(0.72, 0.65, 0.56),
         0.88,
     );
@@ -1618,6 +1619,8 @@ fn build_buildings(
                 let openings = cut.as_ref().unwrap_or(&openings);
                 let mut gates = fronts::gates(building, trial);
                 gates.extend(green::gate(building, trial));
+                let mut stops = fronts::stops(building, openings, trial);
+                gaunt::stop(building, &mut stops);
                 add_building_walls(
                     &mut walls,
                     &mut timber_frames,
@@ -1629,7 +1632,7 @@ fn build_buildings(
                     tint,
                     // Behind the storeys of a front there is no wall to draw.
                     &fronts::open(building, openings),
-                    &fronts::stops(building, openings, trial),
+                    &stops,
                     &gates,
                 );
                 building.polygon.clone()
