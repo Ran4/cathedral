@@ -9,10 +9,10 @@
 //! in the one that climbs.
 //!
 //! No way through the city is another than it was: whatever is lower than 2.6 m lies within a hand
-//! of the wall, or it is what the glaziers of Cinder Row have put out, or those who live in a lane,
-//! or it carries the house of a hoist and stands on the wall of a terrace. That stops a body and
-//! stands in nobody's way (`tests.rs`). The workshops of the glaziers are open, and the player can
-//! walk in (`works.rs`).
+//! of the wall, or it is what the glaziers of Cinder Row have put out, or the workshops within the
+//! Stone Gate, or those who live in a lane, or the wood of the smokehouses, or it carries the house of
+//! a hoist and stands on the wall of a terrace. That stops a body and stands in nobody's way (`tests.rs`). The workshops of the
+//! glaziers are open, and the player can walk in (`works.rs`).
 //!
 //! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
 //! row here, and `all` every street, to measure what each of them costs.
@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 13] = [
+static STREETS: [Street; 24] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -128,21 +128,107 @@ static STREETS: [Street; 13] = [
         told: include_str!("../../assets/places/reed_route.tsv"),
     },
     Street {
+        name: "the street beside the Gradine",
+        file: "fabric_south_cross",
+        pack: include_bytes!("../../assets/places/fabric_south_cross.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Gradine",
+        file: "gradine",
+        pack: include_bytes!("../../assets/places/gradine.bin"),
+        told: "",
+    },
+    Street {
+        name: "the great stair",
+        file: "great_stair",
+        pack: include_bytes!("../../assets/places/great_stair.bin"),
+        told: "",
+    },
+    Street {
+        name: "the upper end of Fabric Way",
+        file: "fabric_way_upper",
+        pack: include_bytes!("../../assets/places/fabric_way_upper.bin"),
+        told: "",
+    },
+    Street {
         name: "the way in from the Wool Gate",
         file: "west_approach",
         pack: include_bytes!("../../assets/places/west_approach.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way in from the Stone Gate",
+        file: "fabric_way",
+        pack: include_bytes!("../../assets/places/fabric_way.bin"),
+        told: include_str!("../../assets/places/fabric_way.tsv"),
+    },
+    Street {
+        name: "the last stretch towards the Bellstand",
+        file: "bell_approach",
+        pack: include_bytes!("../../assets/places/bell_approach.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Cut at the Chain Bridge",
+        file: "cut_to_chain_bridge",
+        pack: include_bytes!("../../assets/places/cut_to_chain_bridge.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Cut at the Old Sluice",
+        file: "cut_to_old_sluice",
+        pack: include_bytes!("../../assets/places/cut_to_old_sluice.bin"),
+        told: "",
+    },
+    Street {
+        name: "the street behind the workshops of the Stone Gate",
+        file: "north_cross_2",
+        pack: include_bytes!("../../assets/places/north_cross_2.bin"),
+        told: "",
+    },
+    Street {
+        name: "the houses across from the smokehouses",
+        file: "cut_by_the_green",
+        pack: include_bytes!("../../assets/places/cut_by_the_green.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way to the Ilvane Chapel",
+        file: "way_to_ilvane",
+        pack: include_bytes!("../../assets/places/way_to_ilvane.bin"),
         told: "",
     },
 ];
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 1] = [Street {
-    name: "the yards within the Wool Gate",
-    file: "wool_yards",
-    pack: include_bytes!("../../assets/places/wool_yards.bin"),
-    told: include_str!("../../assets/places/wool_yards.tsv"),
-}];
+static YARDS: [Street; 4] = [
+    Street {
+        name: "the yards within the Wool Gate",
+        file: "wool_yards",
+        pack: include_bytes!("../../assets/places/wool_yards.bin"),
+        told: include_str!("../../assets/places/wool_yards.tsv"),
+    },
+    Street {
+        name: "the shed of the warden of the masons and the house beside it",
+        file: "north_cross_yards",
+        pack: include_bytes!("../../assets/places/north_cross_yards.bin"),
+        told: "",
+    },
+    Street {
+        name: "the store of the smokehouses and the loft of the bencher",
+        file: "green_stores",
+        pack: include_bytes!("../../assets/places/green_stores.bin"),
+        told: include_str!("../../assets/places/green_stores.tsv"),
+    },
+    Street {
+        name: "the gallery of the wick-priest",
+        file: "ilvane_nursery",
+        pack: include_bytes!("../../assets/places/ilvane_nursery.bin"),
+        told: "",
+    },
+];
 
 /// Leaves out the fronts of the streets that it names.
 const LEVER: &str = "CATHEDRAL_NO_FRONTS";
@@ -194,7 +280,7 @@ struct Known {
 }
 
 /// A house in one of the rows along a street, by the wall that it has there. The house between
-/// Cinder Row and the Needle has one on each.
+/// Cinder Row and the Needle has one on each, and those by the Gradine have up to three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Home {
     pub house: &'static str,
@@ -241,9 +327,11 @@ impl Known {
             let mut sides = [Vec::<Home>::new(), Vec::new()];
             let mut first = None;
             for front in pack::pieces(street.pack, street.name).fronts {
-                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
+                // By the Gradine some walls stand square to the others. They are with the first ones.
+                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < -0.3);
                 let row = &mut sides[side];
-                let at = row.iter().position(|home| home.house == front.house);
+                let mine = |home: &Home| home.house == front.house && home.edge == front.edge;
+                let at = row.iter().position(mine);
                 let at = at.unwrap_or_else(|| {
                     row.push(Home {
                         house: front.house,
@@ -340,9 +428,13 @@ pub(super) fn depth(id: &str, at: Vec2, [low, high]: [f32; 2]) -> f32 {
     /// Ropes are made fast this far inside the wall.
     const INSIDE_M: f32 = 2.5;
     let mut depth = 0.0_f32;
-    for front in of(id).iter().filter(|front| front.kind == Kind::House) {
+    let fronts = || of(id).iter().filter(|front| front.kind == Kind::House);
+    // A house by the Gradine has fronts on walls that meet. It is the wall that the place is nearest to.
+    let nearest = fronts().map(|front| front.along_and_out(at)[1]);
+    let nearest = nearest.fold(f32::MIN, f32::max);
+    for front in fronts() {
         let [along, out] = front.along_and_out(at);
-        if out < -INSIDE_M {
+        if out < -INSIDE_M || out < nearest {
             continue;
         }
         let mut eave = 0.0_f32;

@@ -8,6 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import portway
 from kit import UP, Kit, Side, vec
 
 # The plain material (`tally::Stuff::dark`), and what the others look like on average: the tint of each
@@ -72,6 +73,9 @@ def front(h):
     for n, p in enumerate(h.parts):
         other = h.parts[1 - n] if len(h.parts) > 1 else None
         wood = p.oak * 0.8
+        if p.roof[0] == "bones":
+            portway.far_bones(k, h, p, wood)
+            continue
         for storey in sorted(p.outs):
             out, before = p.outs[storey], p.outs.get(storey - 1, 0.0)
             foot = p.feet[storey]
@@ -92,7 +96,7 @@ def front(h):
             for u in posts:
                 flat(k.oak, s, (u - 0.09, u + 0.09), (foot + 0.3, head - 0.1), out - 0.01, wood)
             for e, way in ((p.a, -1), (p.b, 1)):
-                inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
+                inner = 0.0 if other is None or other.roof[0] == "bones" or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
                     side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.75)
                     side(k.oak, s, e + 0.01 * way, (foot, head), (out - 0.18, out + 0.03), way, wood)
@@ -153,7 +157,10 @@ def top(k, h, p, wood):
         under(k.oak, s, (p.a, p.b), h.eave - 0.2, (p.top, out + 0.02), wood * 0.4)
     face = k.oak if p.boarded[-1] else k.plaster
     face.brush, face.shift = (p.oak * 0.7 if p.boarded[-1] else p.lime * 0.8), np.zeros(2)
-    face.face([s.at(p.mid - half, h.eave, out - 0.06), s.at(p.mid + half, h.eave, out - 0.06), s.at(p.mid, peak, out - 0.06)], s.out, [(-half, 0), (half, 0), (0, h.eave - peak)])
+    ring = [(-half, h.eave), (half, h.eave), (0.0, peak)]
+    # Its corners are all under the roof, and there the whole gable would be black.
+    lit = [(x * 0.35, y * 0.35 + (h.eave * 2 + peak) / 3 * 0.65) for x, y in ring]
+    face.face([s.at(p.mid + x, y, out - 0.06) for x, y in ring], s.out, [(x, h.eave - y) for x, y in ring], probes=[s.at(p.mid + x, y, out - 0.06) for x, y in lit])
     flat(k.oak, s, (p.a, p.b), (h.eave - 0.2, h.eave + 0.2), out + 0.015, wood, 0)
     for t in (0.0, -0.4, 0.4):
         flat(k.oak, s, (p.mid + half * t - 0.08, p.mid + half * t + 0.08), (h.eave + 0.2, h.eave + (peak - h.eave) * (1 - abs(t))), out - 0.01, wood)
@@ -165,7 +172,7 @@ def top(k, h, p, wood):
         # The boards under its edge, that one sees from the street, and the edge itself.
         k.oak.brush, k.oak.shift = wood * 0.45, np.zeros(2)
         down = UP * 0.12
-        k.oak.quad(q[0] - down, s.at(p.mid + e, low(e), out), s.at(p.mid, peak, out), q[3] - down, normal=s.way(way * slope, -1, 0))
+        k.oak.quad(q[0] - down, s.at(p.mid + e, low(e), out), s.at(p.mid, peak, out), q[3] - down, normal=s.way(-way * slope, -1, 0))
         k.oak.brush = wood
         k.oak.quad(q[0] - UP * 0.2, q[0], q[3], q[3] - UP * 0.2, normal=s.out)
 

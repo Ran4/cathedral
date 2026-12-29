@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green är byggd och godkänd i 49e. Tre kvällslyktor är levererade till 50 från `vertical/t10-green-50`, inte byggda än.
+Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green är byggd och godkänd i 49e. Tre kvällslyktor är levererade till 50 från `vertical/t10-green-50`, inte byggda än. Husen mitt emot rökerierna (steg 3) är skrivna till 51 på `vertical/t10-cut-green`, inte byggda.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 
@@ -95,12 +95,12 @@ Mått i planen (X; Z). Bron och kyrkan ligger åt var sitt håll, så lorens bil
 
 ## Steg 3 · Husen mitt emot rökerierna
 
-**Förhandsbild 2026-12-27, ingen spelkod.** Punkt 13 i bilds promenad (954): från torget såg man en rad grå stenhus med små fönster
-bredvid det nya rökeriet. Gren `vertical/t10-cut-green`.
+**Skrivet till 51 den 2026-12-29, inte byggt.** Orkestratorn sade ja till formen och till de sex hindren. Punkt 13 i bilds promenad (954): från
+torget såg man en rad grå stenhus med små fönster bredvid det nya rökeriet. Gren `vertical/t10-cut-green`.
 
 | Hus | Vem | Vad |
 |---|---|---|
-| `omb_f0020`, lager | ingen bor där | **Rökeriernas förråd.** Två lofter i det långa taket mot torget, med ålkorgar i en lyftbom och nät på tork. Al till röken i trave längs väggen, huggkubb och yxa, ålkupor under takfoten. Mot The Cut går gaveln ut över gatan med en korg i bommen |
+| `omb_f0020`, lager | ingen bor där | **Rökeriernas förråd.** Två lofter i det långa taket mot torget, med ålkorgar i en lyftbom och nät på tork. Al till röken i trave längs väggen, huggkubb och yxa, ålkupor under takfoten. **Gaveln mot The Cut** är med på Tallys gata vid Old Sluice (`SLUICE`), som tog hela raden |
 | `omb_i0389`, bostad | Idonea Tarn, bänkare för Reed Ward, för ett tunnbinderis böcker | **Ett skrivloft** på gaveln mot Eel Bridge: tak på två stolpar, pulpet med boken, räknestickor i rad. Under det tunnband i fem storlekar, en svart tavla med streck och två obetalda fat. Bänkarens duk hänger på framsidan, som hos de två på The Cut |
 | `omb_f0165`, industri | ingen bor där | torkloft med hudar bakom ställbara bräder. På andra sidan huset ligger Tanners' Slip |
 | `omb_f0166`, lager | ingen bor där | vanlig front med en bal i bommen |

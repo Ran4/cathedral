@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop, sedd i spelet och godkänd. Den omarbetade stenen (`ca8a10a`) är sedd i bygge 38 och var för ljus. Den mörkare och varmare tonen och de slutna hällarna är sedda bara i Blender och går till bygge 39.
+Status: 2026-12-24 · Finns i develop, sedd i spelet och godkänd. Den omarbetade stenen (`ca8a10a`) är sedd i bygge 38 och var för ljus. Den mörkare och varmare tonen och de slutna hällarna är sedda bara i Blender och går till bygge 39. **2026-12-29:** husen på vägen dit är skrivna till 51 på `vertical/t10-cut-green`, inte byggda.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
@@ -86,8 +86,8 @@ Cellen har den enda skorstenen.
 
 ## Vägen dit
 
-**Förhandsbild 2026-12-27, ingen spelkod.** Punkt 6 i bilds promenad (954): från Fabric Way till kapellet gick man mellan stora grå stenhus
-med likadana fönster i rutnät. Gren `vertical/t10-cut-green`.
+**Skrivet till 51 den 2026-12-29, inte byggt.** Orkestratorn sade ja till formen. Punkt 6 i bilds promenad (954): från Fabric Way till
+kapellet gick man mellan stora grå stenhus med likadana fönster i rutnät. Gren `vertical/t10-cut-green`.
 
 | Hus | Vem | Vad |
 |---|---|---|

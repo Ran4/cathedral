@@ -1,8 +1,12 @@
-Status: Köad 2026-12-19 · ⟨par 29⟩ · förstudie på bb7abe8 klar. Mått för avstämning med M1A och M2. Spelkod, ombakningsbeslut, gångprov och integration återstår.
+Status: Stängd 2026-12-26 (943, orkestratorn) · Bellfoots slinga är byggd och godkänd (`82d1af7`). Gradines träbro utgår.
 
 Gången under Bellfoots trappa, med valvet mot torget, står i [M9C](M9C_bellfoot.md). Trappan själv står kvar här.
 
 # M1B · Sammanhängande gångnivåer
+
+**Vad det blev.** Vid Bellfoot går man upp till vaktplanet och ner på utsidan, med gången under. Därefter fick hela staden
+terrasser, med omkring 80 trappor och 250 stödmurar, så att man går upp, vidare och ner på många ställen. Det som står nedan är
+underlaget från 2026-12-19 och 2026-12-20.
 
 Samma ägare följer gångnivåer från analys till verifierat resultat. Utgå från
 originalspecen och aktuell develop. Kartlägg hur spelare, invånare, rutter,
@@ -127,37 +131,11 @@ Se samlad acceptans på `82d1af7` under Bellfoot i
 `/home/ran/src/rust/cathedralbevy/features/vertikalitet/M2_samordning.md`. Gradines bro, mark, regnytor,
 sparprov och gemensamma bakning återstår.
 
-## 2 · Gradine, från stenfot till sned träbro
+## 2 · Gradines träbro utgår
 
-G05 visar verkstadens ensamma fönsteraxel och G06 handelshusets två med luckor
-nedtill. G07 och G08 går på tvären framför dem med himmel och stånd i sidoljus.
-Låt spelaren välja mellan ett skuggigt stråk i samma riktning och att stiga över
-handeln för att se torget, arbetet vid fönstren och vägen vidare. G09 ger riktningen
-mot rosen. Där syns bara en del av den genom en öppning. Kontrollera sikt igen
-från mark och från ovan när motivet är laddat.
-
-* Från västinfarten vid (−10 / 155,50) går en bred stentrappa i −X till −17,36.
-  23 steg à 0,18 upp och 0,32 i plan till Y 4,14. Hela foten är sluten inom
-  X −17,36…−10 och Z 154,30–156,70. Vänd på ett 2,40 brett plan X −19,76…−17,36,
-  fortsätt i +Z till gången längs verkstaden på Z 158,50–160,90. Lämna ljus mellan
-  trappryggen och huset. Den tidigare tänkta foten på Z 159,70 träffade G07.
-* Följ gången till (−25,50 / 159,70). Den sneda bron går till (−37,25 / 162,38),
-  12,05 lång. Håll ±1,20 i Z och 0,15 per räcke, alltså 2,10 fritt på rak del
-  och ca 2,05 vinkelrätt på bron. Bär med parvisa synliga träfackverk i sidorna,
-  tvärbjälkar och konsoler från bärande väggfält. Håll öppet för blicken mellan
-  strävorna. Däck med balkar högst 0,44 djupt i spännvidden. Minst 3,70 fritt
-  över X −34…−28, stöd vid husen tidigast Y 2,70. Inga pelare i stråket.
-* Handelshusets utsiktsplan X −44…−37,25, Z 161,18–163,58. Sväng ned i −Z på
-  X −41. Från mark vid Z 154,14 räknat blir det 22 plansteg à 0,32 och 23 steg
-  à 0,18 inklusive anslutningen till planet. Sluten stenfot under de första 14,
-  X −42,20…−39,80, Z 154,14–158,62. Steg 15 börjar på Y 2,70 med minst 2,40
-  under. Bär övre loppet mellan sten och landning. G06 får stå kvar under det.
-* Gå under snedbron i båda riktningarna mellan Z 145 och 177 på X −31
-  (6 m reserverat, 3 072 av 3 072 gångbara cellcentra). Förbind även dörr 2566
-  med 3820 via 9326–9328. Markvägen längs husen X −47…−5, Z 159–161 är fri
-  i dagens karta (1 344 av 1 344). Reserv utanför båda fötterna på Z 150–153
-  (2 016 av 2 016), mot nod 118 och Tallage. Lämna västinfartens 7 m, duvorna
-  på (0 / 129), processionen X 1,55, entrén, statyerna och kyrkans silhuett fria.
+Bron skulle låta spelaren stiga över handeln och se ut över staden. Gradine ligger nu på 30 meter, och den utsikten finns från
+torgets kant och från den stora trappan. Brons två stenfötter skulle ta 28 m² gångbar mark, och näten är frysta. Måtten gällde
+den platta staden. De finns i den här filens historia före 2026-12-26.
 
 ## Reservation för M1A och anrop från M2
 

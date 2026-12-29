@@ -1,23 +1,109 @@
-Status: Köad 2026-12-19 · ⟨par 29⟩ · analys först, genomförande efter bildavstämning.
+Status: Beslutad 2026-12-26 (943, orkestratorn) · del 1 är skriven till bygge 51 men inte byggd · del 2 pågår hos bellstand · ersätter uppdragstexten från 2026-12-19
 
 # M1A · Hus som bildar olika gaturum
 
-Samma ägare följer vanliga hus från inventering till verifierat resultat. Utgå från
-originalspecen och aktuell develop. Läs byggnadsplanen, väggar, tak, utkragningar,
-öppningar och deras konsumenter. Jämför verkliga gatusektioner och kvarter.
+Texten från 2026-12-19 skrevs före terrasserna och fronterna och bad först om en inventering av alla vanliga hus. Den behövs
+inte längre: räkningen nedan säger var arbetet gör nytta.
 
-**Första leverans.** Redovisa kort i denna fil vad som faktiskt upprepas bland de
-1 043 vanliga husen, vilka större formförändringar som ryms och var de bör utebli.
-Visa en föreslagen fördelning av volymer, takfall och indrag eller överhäng med
-grannhänsyn, skyddade hus, kostnad och egna testfall. Ange gränsen mot platsägare.
-Stäm av mot förstudien och dess promenadvyer innan spelkod ändras.
+**Räknat 2026-12-26.** Staden har 1 043 vanliga hus med fyra hörn. 178 av dem har en front, på tio gator. Alla 1 043 får sitt
+tak ur samma funktion, `add_building_roof` i `src/city/mod.rs`: ett rakt sadeltak med en skorsten, ibland två.
 
-**Därefter.** Äg husform och tak i egen modul med egna tester. Bevara kopplingen
-till dörrar, fönster, luckor, skyltar, ljus och skorstenar. Marknivåer, nav,
-namngivna särbyggen och områdenas koordinater tillhör andra. Integratören äger
-gemensam inkoppling, delade filer, kö, byggjobb och slutkontroll.
+## 1 · Fronter där folk går, närmast katedralen först
 
-**Godkännande.** Visa före och efter i flera vanliga kvarter från marken och i
-siluett, även när man går runt hörnet. Kontrollera determinism, fria öppningar,
-takmöten, sikt, LOD och kostnad. Rätta fynd efter oberoende granskning.
-Registrera vad som återstår tills resultatet är integrerat och verifierat.
+Samma verktyg och samma regler som på de andra gatorna, se [M5A](M5A_ostra_husrader.md).
+
+| Ordning | Gata | Passager per dag | Hus utan front | Vad som syns |
+|---|---|---:|---:|---|
+| 1 | `fabric_south_cross`, längs Gradines norra sida | 119 | 16 | husen bredvid torget: finare, med knoppar, spetsiga fönster och fanor |
+| 2 | `fabric_way`, den övre delen vid katedralen | 80 | 11 | stenhuggarna och muraren. De första 55 metrarna från Stone Gate är [M10A](M10A_norra_portstrak.md) |
+| 3 | The Cut, båda ändarna, den vid Chain Bridge först | 51 | 21 | |
+
+**De släta långsidorna** där en front slutar tas med: några bjälkar till. Först den som syns från Chain Bridge (`T14`).
+
+**Godkännande.** Förhandsbild av den första gatan till orkestratorn före koden. Därefter samma väg som de andra gatorna: räknade
+regler, prov, bygge, bilder ur spelet i båda städerna, och högst 60 000 trianglar och 0,2 ms per gata.
+
+### Skrivet 2026-12-27: husen runt Gradine, stora trappan och övre Fabric Way
+
+Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte sett i spelet, farten inte mätt.**
+
+| Fil i `assets/places` | Vad | Väggar | Trianglar nära | På håll |
+|---|---|---:|---:|---:|
+| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 44 341 | 2 959 |
+| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 019 | 927 |
+| `great_stair` | husen vid stora trappan, från Wickmarket upp till krönet | 8 | 20 521 | 1 055 |
+| `fabric_way_upper` | Fabric Way ovanför tanners del | 10 | 26 039 | 1 554 |
+
+**Det som är nytt mot de andra gatorna**
+
+- **Finare hus runt torget** (`scripts/tally/chapter.py`): mörk ek, knoppar på gavlarna, spetsiga fönster, små snidade bågar under dem, burspråk med egen spira.
+- **Fronter på flera väggar av samma hus.** `omb_f0059`, `f0421` och `f0423` har tre, för de syns från alla håll. Där väggen inte bär en front får den några bjälkar (`scripts/tally/sides.py`).
+- **Putsen har stadens egen färg för huset** (`city_wash` i `fronts.py`), så att man känner igen det. De äldre gatorna har kvar sina kalkfärger.
+- **Fyra fanor på torget** och ingen vid trappan. Stora fanor på stänger längs trappan, som i loren, är en egen uppgift.
+- **Elva lyktor** och nio i bodarna, släckta klockan 21 som de andra.
+
+**Vem som bor där, och vad som syns**
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0418` | Jonet Kett, bencher | bänkens lilla fana |
+| `omb_f0420` | Aubin Rasp, ljusstöpare | ljus i par |
+| `omb_f0426` | Clemence Pike, bencher, de licensierade pilgrimsbäddarna | nyckel på skylten, priserna i krita vid dörren |
+| `omb_f0428` | Conny säljer fisk | torkad fisk |
+| `omb_f0429` | Jonet Pike i stenbrottet | en sten i lyftbommen |
+| `omb_f0430` | Tobin Tarn bär hudar | våta hudar över en stång |
+| `omb_f0421`, `omb_f0427` | handelshus, ingen bor där | pilgrimsmärken av tenn på mörkt tyg |
+| `omb_f0059` | handelshus, ingen bor där | ljus åt dem som går upp till katedralen |
+| `omb_f0073`, `omb_f0074` | Gile Fitch och Gude Marle, stenhuggare | mallar hos Gile, klubbor och mejslar hos Gude |
+| `omb_f0080` | Bertran Brant, murare | vattenpass och lod |
+| `omb_f0079` | Ewart Brant, vaxarbetare | vaxkakor på snören |
+| `omb_f0081` | Ansel Dask, ugnsdräng | eldjärn |
+
+**Att veta:** `omb_f0059` skymmer kupolen från Wickmarket redan i dag. Fronten gör det omkring en meter bredare åt trappan men inte högre. Om
+användaren väljer att sänka huset till två våningar måste fronten göras om.
+
+### Skrivet 2026-12-27: The Cut vid Chain Bridge
+
+Filen `cut_to_chain_bridge`, sju hus: 17 582 trianglar nära och 1 324 på håll. Gren `vertical/t10-51-ihop-2`. **Inte byggt.** Här bor fyra
+som arbetar med tyg, i var sitt hus, och det syns:
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0027` | Osanne Pike, väverska | tre långa stycken nytt tyg från en bom under gaveln |
+| `omb_f0026` | Rohese Brant, sömmerska som väntar barn | två skjortor och en mycket liten på en stång |
+| `omb_f0028` | Havise Vell, sömmerska i lära | en filt som ska torka före aftonringningen, och en sax på skylten |
+| `omb_i0572` | Hamel Quern, 16 år, sömmare | hosor i par |
+| `omb_f0029`, `omb_f0030`, `omb_i0326` | handelshus, magasin och verkstad, ingen bor där | våg på skylten, bal, korg och fat i bommarna |
+
+Den släta långsidan på `omb_f0031` har fått bjälkar.
+
+**Rättat på alla gator:** i den enkla formen på håll var gavlarna nästan svarta, och under branta tak såg man himlen. Båda felen satt i
+`scripts/tally/far.py`.
+
+### Skrivet 2026-12-27: The Cut vid Old Sluice
+
+Filen `cut_to_old_sluice`, fjorton hus från torget vid Maren's Green till slussen: 29 348 trianglar nära och 1 815 på håll. Samma gren. **Inte byggt.**
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0051` | Gude, 66 år, säljer örter | knippen på tork längs fronten |
+| `omb_f0053` | Sibbe Skell, 15 år, i lära hos sin mor Averil i rökeriet | ål uppträdd på kluven vass |
+| `omb_f0023` | Renna Ashe, daglönare | inget yrke syns |
+| `omb_f0021`, `f0050`, `f0054` | krogar, ingen bor där | stop eller fisk på skylten |
+| `omb_f0022` | krog, ingen bor där | fat i bommen |
+| de andra sju | magasin, verkstäder och handelshus | rep, korg, bal och fat i bommarna, en våg på skylten |
+
+Därmed har alla vanliga hus längs The Cut en front. Kvar som de var är bara hus med egna namn, som Alder Moorings.
+
+## 2 · Taken
+
+Från Gradine, Bellstand och de stora trapporna ser man ner på taken. Där ska de sluta se ut som klossar: kvistar med lucka på
+magasinen, tvärgavlar och fönsterkvistar på handelshusen, avvalmade gavlar, nockar som svackar lite och skorstenar i grupp.
+
+**Krav (bild, 945):** ingen nock högre än i dag, inget tak som sticker ut genom grannens, regnet slutar vid de nya ytorna, och
+den enklare formen på håll (`src/city/afar.rs`) har samma siluett. Först ett prov med tio till femton hus som syns från Gradines
+kant, med samma vy före och efter.
+
+## Det som utgår
+
+Indragna bottenvåningar och flyttade fasader, eftersom näten är frysta. Högre hus, efter användarens beslut.
