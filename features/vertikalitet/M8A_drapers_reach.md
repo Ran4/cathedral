@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Hallarna finns i develop (47), sedda i spelet i båda städerna och godkända. Folk går genom dem när gångvägarna har räknats om (48). Kvar: torkloftet, som blir ett eget steg, och samma fläck i fack efter fack i putsen. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-29 · Hallarna finns i develop (47), sedda i spelet i båda städerna och godkända. Folk går genom dem sedan 48. Kvar: torkloftet, ritat som förhandsbild och väntar på ja, och samma fläck i fack efter fack i putsen. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 
@@ -37,6 +37,51 @@ Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickm
   kraftiga stag, och hagelskadade halvor av taken är lägre uppbyggda igen.
 * **Höjden:** det som står på marken följer gatan i den klättrande staden, och det som sitter i huset följer huset. Hur
   mycket varje hörn lyfts räknas i `scripts/drapers` och följer med i filen.
+
+## Torkloftet, till bygge 52
+
+**Läge 2026-12-29: orkestratorn har sagt ja till formen och till att bron flyttas upp (1016). Spelkoden är skriven men inte byggd.** Gren:
+`vertical/t10-torkloft`. Formen ligger i `scripts/drapers/loft.py`, spelkoden i `src/city/drapers/loft.rs`.
+
+Loren: "Above is the tenter loft, reached by stairs at both ends. Louvres overlook the gallery. An overhead bridge at the north end joins the neighbouring
+block. Cloth work ends at dusk; light in the loft after dark is visible from Coswald's Yard."
+
+| Del | Vad |
+|---|---|
+| **Loftet** | I våningen där spjälorna redan sitter i hall 5 och 6, 6,46 m över hallens golv, öppet upp till nocken. Hall 5 är 27 × 13 m, hall 6 är 23 × 10,6 m |
+| **Trapporna** | Sex steg längs väggen i galleriet, en dörr i stenmuren, och 25 steg i mörkret mellan två brädväggar. En i var ände: hall 5 mot Wickmarket, hall 6 mot Coswalds gård |
+| **Tygerna** | Korta våder på stång vid spjälorna, fem meter långa våder under nocken, och tyg spänt på ramar mellan stolparna |
+| **Ljuset** | Solen faller in i ränder genom spjälorna. Nya spjälor i varannan bakvägg och i gavlarna, för luften ska gå igenom och det blir för mörkt annars |
+| **Bron** | Samma bro som i dag men 2,84 m högre upp, så att den går mellan loften. Öppna gluggar i stället för fönster. 6,1 m fritt under den, förut 3,3 |
+| **Mot gården** | En lykta vid spjälorna i hall 6 syns från Coswalds gård efter mörkrets inbrott |
+
+* **Trapporna står i vägen för ingen,** räknat på båda städernas nät: minst 2,1 m fritt utöver kravet till närmaste gångväg, 3,4 m till närmaste ståplats.
+  Motfall: tre meter längre ut stänger trappan i hall 5 en gångväg.
+* **Bara spelaren går upp.** Näten, noderna och personerna rörs inte.
+* **Det som försvinner:** första bordet i hall 5, där trappan börjar, och den långa trappan i hall 6 som inte gick att gå i. Där står en hylla med tyg.
+* **Trianglar:** 47 744 i loftet, i tio nät som bara ritas när man är där uppe. På nära håll utifrån är hallarna 210 168, mot 210 349 förut: 1 440 för
+  spjälorna, och mindre tyg och ett bord mindre. På långt håll 24 893 (krav: högst 25 000).
+* **Ljuset på dagen:** golven är 29 till 33 av 255 i skuggan i förhandsbilderna, och 24 på bron. Lyktorna tänds 18:03, när solens ränder är på väg bort.
+* **Inga nya material.** Spjälorna måste kasta skugga, och det gör bara den enkla stommen i dag.
+* **Hemligheten:** loren har loftet som mötesplats på dagen. I bortre änden av hall 6 står en bänk och två balar kring en kista. Ingen text säger varför.
+* **Väntar:** flykten över taken. Från spjälorna är det 1,8 m ner till galleriets tak, som är brantare än man kan gå på.
+
+**Kraven från orkestratorn, och hur de hålls:**
+
+| Krav | Hur |
+|---|---|
+| Ingen som arbetar i hall 5 tappar sitt bord | `p006l` och `p006d` står vid bordet mitt i hallen. Bordet som försvann användes av ingen. Provet `nobody_who_works_in_the_fifth_hall_loses_their_table` |
+| Bron stänger inte gränden | 6,16 m fritt i den platta staden och minst 5,78 i den klättrande, mot 3,32 förut. Solen når lika mycket av marken som förut (39,8 procent mot 40,0, snitt 07 till 19). Provet `the_bridge_is_high_over_the_lane` |
+| Man kommer upp, över och ner i båda städerna och fastnar inte | Provet `one_can_go_up_over_the_bridge_and_down_again` låter en kropp gå överallt, och kräver en väg ut från varje plats. **Tyget stoppar ingen:** man går rakt igenom det |
+| Inga hål | `the_loft_has_no_holes`: strålar åt alla håll från femton platser i varje loft |
+| Högst 0,2 ms från gatan | Loftet ritas bara för den som är där uppe, på bron eller inom tre meter från en av dörrarna. Spaken är `CATHEDRAL_NO_LOFT=1` |
+
+* **Hinder:** huskropparna i hall 5 och 6 var massiva. Nu är de väggar, golv, tak och ett trappschakt, men lika täta nere vid marken som förut.
+* **Steget mellan loften:** i den klättrande staden ligger hall 5 20 cm högre än hall 6, så det är ett steg upp vid brons ena ände.
+* **Regnet** slutar på takens tegel och på brons tak.
+* **Brons tak** låg åt fel håll i formen, inne i hall 6, där ingen såg det. Nu ligger det över gränden. Takkupans tak hängde ner i loftet och slutar nu vid
+  innertaket (`only_over` i `tools.py`).
+* **Ny packning:** `pack.py` med `--only 5,6` packar hallen och loftet tillsammans, på en minut var. `write.py` skriver först de sex hallarna och sedan de två loften.
 
 ## Vad som är fryst
 
@@ -102,6 +147,7 @@ Alla sex hallarna tar omkring sex minuter att skugga. `--plain` visar den enkla 
 |---|---|
 | `src/city/drapers.rs` | ritar, stoppar kroppar, regnets tak, lyktor och skorstenar |
 | `src/city/carved.rs` | sex rader: var husen är öppna i dag men hela i näten |
+| `src/city/drapers/loft.rs` | torkloftet: när det ritas, regnets tak, spaken. Proven ligger i `loft/tests.rs` |
 | `src/city/drapers/tests.rs` | gånglinjer, ståplatser, golv, instängda hörn, regn, ljus och trianglar |
 | `crates/cathedral-sim/src/round/standing.rs` | en rad i `THINGS`: ingen får sin plats i hörnstolpen vid nod 539 |
 
@@ -110,5 +156,4 @@ Alla sex hallarna tar omkring sex minuter att skugga. `--plain` visar den enkla 
 1. Bygge, hela sviten och bilder ur spelet i båda städerna: dag, kväll och regn.
 2. Fartmätning: högst 0,2 ms.
 3. Näten: noderna och posterna står i [gangvagarna_bakas_om.md](../gangvagarna_bakas_om.md).
-4. Torkloftet, ett eget steg: trappan i hall 6 går att gå i, en till i andra änden, vägen genom loften, och bron över gränden.
-   I dag stoppar trappan spelaren.
+4. Torkloftet: bygge 52, sedan bilder ur spelet och en mätning från gatan med och utan `CATHEDRAL_NO_LOFT=1`.
