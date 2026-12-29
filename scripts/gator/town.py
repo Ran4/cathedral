@@ -59,8 +59,8 @@ class Mesh:
 def lime_on_the_road(d, x, in_rut):
     """The share of white at `d` metres out from the arch and `x` to the side."""
     t = min(max((d - 12.0) / 13.5, 0.0), 1.0)
-    patches = 0.80 + 0.30 * np.sin(d * 1.9 + x * 0.8) * np.sin(d * 0.73 - x * 1.7)
-    return min((0.55 * patches + (0.30 if in_rut else 0.0)) * (1 - t * t * (3 - 2 * t)), 0.9)
+    patches = 0.80 + 0.45 * np.sin(d * 1.9 + x * 0.8) * np.sin(d * 0.73 - x * 1.7)
+    return min((0.38 * patches + (0.42 if in_rut else 0.0)) * (1 - t * t * (3 - 2 * t)), 0.9)
 
 
 def area(ring):
@@ -123,7 +123,7 @@ class Town:
     """Everything within `far` of a place. `new` is with the work of gator.rs, and `land` the
     terraces of terraces.py, if the city stands on them."""
 
-    def __init__(self, middle, far, new, land=None, limed=True):
+    def __init__(self, middle, far, new, land=None, limed=False):
         self.m, self.new, self.land = {}, new, land
         for house in PLAN["buildings"]:
             c = np.mean(house["polygon"], 0)
@@ -146,7 +146,7 @@ class Town:
         """What throws its shade in the gate, and the road outside as `lane` in src/city/rye/land.rs has it."""
         over = lambda x, z: self.land.ground(complex(x, z)) if self.land else 0.0
         self.mesh("limestone").box((346.5, 12.0 + over(346.5, 94.5), 94.5), (34, 3.5, 3.5), (0, 1))
-        dust, rut, grass, white = (np.array(c) for c in ((2.28, 1.94, 1.43), (0.58, 0.43, 0.31), (0.47, 0.60, 0.26), (3.25, 3.91, 5.50)))
+        dust, rut, grass, white = (np.array(c) for c in ((2.28, 1.94, 1.43), (0.58, 0.43, 0.31), (0.47, 0.60, 0.26), (2.11, 2.49, 3.36)))
         lane, before = self.mesh("lane"), None
         for d in np.arange(0, 40) * 1.5:
             track, rough = 0.09 * np.sin(d * 0.31), 0.03 * np.cos(d * 1.76)

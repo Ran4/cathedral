@@ -62,6 +62,11 @@ ingen har lagt den.
 `mask.py` läser vagnarnas vägar ur `round/cart_road.rs` och gångnätet, och skriver dem i kartans andra lager med hur
 slitna de är. De är tydligast i en snäv sväng, där hjulen skrapar, och svagast på ett torg, där de inte går i samma
 spår. Däremellan kommer och går de. I gatstenen är de bara en svacka, och stenarna syns genom hela spåret.
+
+**Under Stone Gates valv** är marken vit av kalkdamm från stenbrottens lass (`lime_at` i shadern). Mest ligger i hjulspåren, sedan i
+fogarna och längs väggarna, och stenarnas ovansidor har bara en hinna. Mellan tornen ligger det från vägg till vägg. In mot staden
+följer det vagnarna och är borta tolv meter innanför tornen, ut mot landet efter tretton och en halv. I regn blir det grå sörja
+utan glans. Rutan står i `LIME_GATE` och ett prov håller den mot tornen. Med `CATHEDRAL_NO_RUTS` är också kalken borta.
 **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är detsamma som vagnens (`TRACK`), och ett prov
 håller ihop dem.
 

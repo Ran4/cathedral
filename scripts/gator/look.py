@@ -445,7 +445,7 @@ def main():
     p.add_argument("--far", type=float, default=170, help="how far there are houses")
     p.add_argument("--city", default="terraces", choices=("terraces", "level"))
     p.add_argument("--coarse", action="store_true", help="the houses with the picture of the fieldstone, as with CATHEDRAL_COARSE_STONE")
-    p.add_argument("--no-lime", action="store_true", help="the road outside the Stone Gate without its lime")
+    p.add_argument("--limed-road", action="store_true", help="lime on the road outside the Stone Gate too, which the game has not")
     p.add_argument("--shaders", type=Path, default=SHADERS, help="those of another version, to lay beside these")
     a = p.parse_args()
     globals()["SHADERS"] = a.shaders
@@ -455,7 +455,7 @@ def main():
     artist.coarse = a.coarse
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
-        town = Town((x, z), a.far, not a.old, land, not a.no_lime)
+        town = Town((x, z), a.far, not a.old, land, a.limed_road)
         street = land.ground(complex(x, z)) if land else 0.0
         path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}{'-natt' if a.night else ''}{'' if land else '-platt'}.png"
         artist.draw(town, (x, street + (high[0] if high else 1.65), z), yaw, pitch, tuple(map(int, a.size.split("x"))), path, a.fov)

@@ -229,12 +229,12 @@ const SLIP_OUT = 0.7;
 const BARK = vec3<f32>(0.150, 0.082, 0.045);
 // The quarries send their stone and lime in through the Stone Gate, and it is white with the dust.
 // From where to where its towers reach, its middle and half its breadth, and how far the dust goes
-// on beyond them, into the city and out on the road. `LIME` in src/city/rye/land.rs is the same.
+// on beyond them, into the city and out on the road.
 const LIME_GATE = vec4<f32>(334.5, 358.5, 94.5, 12.0);
 const LIME_GOES = vec2<f32>(12.0, 13.5);
 // Where it lies thick, and the slush that the rain makes of it.
-const LIME = vec3<f32>(0.578, 0.546, 0.485);
-const SLUSH = vec3<f32>(0.205, 0.200, 0.190);
+const LIME = vec3<f32>(0.375, 0.348, 0.296);
+const SLUSH = vec3<f32>(0.160, 0.155, 0.145);
 // Streets are laid a piece at a time, some of them this way.
 const OTHER_WAY = mat2x2<f32>(0.53, 0.848, -0.848, 0.53);
 const STRAIGHT = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
@@ -784,8 +784,10 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     }
     if lime > 0.0 {
         limy = mix(LIME, SLUSH, wet);
-        let stays = 1.35 - 1.05 * mix(laid.a, 0.4, max(mud, covered)) + 0.30 * foot + 0.90 * max(rut.deep, 0.5 * rut.verge);
-        lime = clamp(lime * stays * (0.30 + 0.85 * middle + 0.55 * fine), 0.0, 0.95) * mix(1.0, 0.75, wet);
+        let joints = 1.0 - smoothstep(0.12, 0.58, mix(laid.a, 0.4, max(mud, covered)));
+        let patches = 0.40 + smoothstep(0.34, 0.66, 0.6 * middle + 0.4 * fine);
+        let ground_in = 1.10 * max(rut.deep, 0.45 * rut.verge);
+        lime = clamp(lime * ((0.18 + 0.70 * joints + 0.25 * foot) * patches + ground_in), 0.0, 0.92) * mix(1.0, 0.75, wet);
         out.colour = mix(out.colour, limy, lime);
         out.lean *= 1.0 - 0.5 * lime;
         out.rough = mix(out.rough, mix(0.97, 1.9, wet), lime);
