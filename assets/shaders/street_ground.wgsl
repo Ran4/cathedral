@@ -533,9 +533,13 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     var next_size = SPAN;
     let bends = vec2(p.x * 0.29 + 1.7 * sin(p.y * 0.17), p.y * 0.25 + 1.3 * sin(p.x * 0.21));
     let piece = sin(bends.x) + sin(bends.y);
-    let steep = vec2(0.29 * cos(bends.x) + 0.273 * cos(p.x * 0.21) * cos(bends.y),
-        0.289 * cos(p.y * 0.17) * cos(bends.x) + 0.25 * cos(bends.y));
-    var off = abs(piece) / max(length(steep), 0.1);
+    // It is twice the sine of the one times the cosine of the other of these, and so there are two
+    // sets of lines. Where they cross, one distance to both would be too short.
+    let halves = 0.5 * vec2(bends.x + bends.y, bends.x - bends.y);
+    let bend_x = vec2(0.29, 0.289 * cos(p.y * 0.17));
+    let bend_y = vec2(0.273 * cos(p.x * 0.21), 0.25);
+    var off = min(abs(sin(halves.x)) / max(0.5 * length(bend_x + bend_y), 0.05),
+        abs(cos(halves.y)) / max(0.5 * length(bend_x - bend_y), 0.05));
     // The slabs of Tanners' Slip have a straight joint where it turns.
     var turned = 1.0;
     if pieces {
@@ -597,10 +601,10 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     if bare < 1.0 {
         stones_ = stones_laid(way, size, face, face_east, face_south, joint, meet);
         // Between two pieces the stones reach in between each other too. A line across them was as
-        // if cut with a saw. From far off nobody sees which way they lie.
-        if pieces && off < TEETH && coarse < 0.2 {
+        // if cut with a saw. From far off nobody sees which way they lie, and they do it less and less.
+        if pieces && off < TEETH && coarse < 0.35 {
             let next = stones_laid(next_way, next_size, face, face_east, face_south, joint, meet);
-            let higher = next.laid.a - stones_.laid.a - off / TEETH;
+            let higher = next.laid.a - stones_.laid.a - off / TEETH - 1.4 * smoothstep(0.12, 0.35, coarse);
             let part = smoothstep(-0.06, 0.06, higher);
             let bumps = vec3(way * transpose(next_way) * (next.bumps.rg - 0.5) + 0.5, next.bumps.b);
             stones_.laid = mix(stones_.laid, next.laid, part);
