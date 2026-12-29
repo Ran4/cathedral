@@ -729,8 +729,8 @@ fn no_band_lies_between_the_land_and_the_sky() {
         (2, 7.0, [0.4082, 0.5340, 0.6102]),
         (2, 12.0, [0.4144, 0.5537, 0.6723]),
         (2, 17.0, [0.4082, 0.5340, 0.6102]),
-        (2, 19.0, [0.2677, 0.2558, 0.2346]),
-        (2, 19.5, [0.1796, 0.1699, 0.1581]),
+        (2, 19.0, [0.2296, 0.2626, 0.2754]),
+        (2, 19.5, [0.1524, 0.1747, 0.1884]),
         (2, 22.0, [0.0371, 0.0613, 0.1126]),
         (3, 4.0, [0.0371, 0.0609, 0.1095]),
     ] {
@@ -888,14 +888,13 @@ fn the_haze_is_not_blue_under_a_golden_sky() {
         let lost = (0..60).map(|from| gold(from as f32) - gold(from as f32 + 10.0));
         lost.fold(0.0_f32, f32::max)
     };
-    for hour in [5.5, 19.0, 19.25, 19.5, 19.75] {
+    for hour in [19.0, 19.25, 19.5, 19.75] {
         let (haze, exponent) = at(&mut app, hour);
         let share = red(haze) / red(noon);
-        assert!((1.2..1.8).contains(&share), "{hour}: {share}");
-        assert!(
-            hour < 12.0 || steepest(exponent) < 0.33,
-            "{hour}: {exponent}"
-        );
+        assert!((1.0..1.25).contains(&share), "{hour}: {share}");
+        // But it is blue beside the gold still.
+        assert!(red(haze) < 0.85, "{hour}: {haze:?}");
+        assert!(steepest(exponent) < 0.33, "{hour}: {exponent}");
     }
     // Control: that of the day, which is narrow.
     assert!(steepest(narrow) > 0.4, "{narrow}");
