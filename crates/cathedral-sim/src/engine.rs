@@ -1713,6 +1713,9 @@ impl Engine {
             crate::dogs::rehome(&mut world.dogs, nav);
         }
         world.shelters = config.shelters.clone();
+        if let Some(nav) = &world.nav {
+            round.share_out_if_new(&world, nav);
+        }
         world.places.reindex();
         // Earlier saves can lack the derived stature, portrait group or
         // gait. Recover them from the saved sheet before the first snapshot.
@@ -2645,6 +2648,12 @@ impl Engine {
     /// For tests and the headless runner, which drive NPC actions directly.
     pub fn world_mut(&mut self) -> &mut World {
         &mut self.world
+    }
+
+    /// For the tests alone: [`Round::stand_in_each_other`].
+    #[doc(hidden)]
+    pub fn stand_in_each_other(&mut self) {
+        self.round.stand_in_each_other();
     }
 
     pub fn scheduler(&self) -> &NpcScheduler {

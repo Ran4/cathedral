@@ -3579,9 +3579,10 @@ fn a_trade_drawer_returns_to_their_workshop_not_home() {
         world.characters[&fuller].needs().thirst >= THIRST_MAX - 1.0,
         "the draw refilled their thirst before the return leg"
     );
+    let own = round.own_place(&world, &nav, &fuller, workshop);
     assert!(
-        end.distance(workshop) < 1.0,
-        "the full trade vessel is carried to the workshop, not to {end:?}"
+        own.is_some_and(|own| end.distance(own) < 0.1),
+        "the full trade vessel is carried to their place at the workshop, not to {end:?}"
     );
     assert!(end.distance(home) > 1.0, "and certainly not home first");
 }

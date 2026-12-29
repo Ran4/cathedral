@@ -65,11 +65,7 @@ impl Market {
         assert_eq!(round.stalls[stall].vendor, Some(averil()));
         assert_eq!(round.stalls[stall].join_point(), Some(FRONT));
         assert_eq!(
-            round
-                .stalls
-                .iter()
-                .filter(|s| s.bread_line.is_some())
-                .count(),
+            round.stalls.iter().filter(|s| s.is_bread_board()).count(),
             1
         );
         world
@@ -502,4 +498,37 @@ fn stationary_turns_reach_the_hot_channel_and_the_line_survives_restore() {
         1
     );
     assert!(restored.world().characters[&customer].is_walking());
+}
+
+/// She goes to the board as others go to their post. Only a bell can call her away from somebody
+/// who speaks to her on the way.
+#[test]
+fn a_keeper_who_is_spoken_to_on_the_way_stays_and_answers() {
+    let mut m = Market::new(Office::Dayspring, 0);
+    let on_the_way = KEEPER + Vec3::new(4.0, 0.0, 0.0);
+    let talk = BTreeSet::from([averil()]);
+    let state = &mut m.world.characters.get_mut(&averil()).unwrap().state;
+    state.position_m = on_the_way;
+    state.movement = None;
+    let turns = |m: &mut Market, from: usize, talk: &BTreeSet<ActorId>| {
+        for n in from..from + 400 {
+            m.world.step_movement(DT, &m.nav, Some(BOARD));
+            tick(
+                &mut m.round,
+                &mut m.world,
+                &m.nav,
+                &m.clock,
+                n as f64 * DT,
+                &player(),
+                talk,
+            );
+        }
+        m.world.characters[&averil()].position_m()
+    };
+    assert_eq!(turns(&mut m, 0, &talk), on_the_way);
+    let inbox = &m.world.characters[&averil()].state.inbox;
+    assert!(inbox.is_empty(), "{inbox:?}");
+    // Control: once they have spoken she goes on.
+    let there = turns(&mut m, 400, &BTreeSet::new());
+    assert!(there.distance(KEEPER) < 0.1, "{there}");
 }
