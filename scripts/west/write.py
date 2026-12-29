@@ -41,7 +41,7 @@ def main():
         file.write_bytes(b"".join(out))
         rows += [(word, 1 << number, *numbers) for word, *numbers in told]
         print("packed", file.name, file.stat().st_size, "bytes,", sum(len(a["i"]) for a in meshes.values()), "triangles,", len(solids), "solids")
-    (ROOT / "assets/places/west.tsv").write_text("".join("\t".join((word, str(cities), *(f"{e:.4f}" for e in numbers))) + "\n" for word, cities, *numbers in rows))
+    (ROOT / "assets/places/west.tsv").write_text("".join("\t".join((word, str(cities), *(f"{float(e):.4f}" for e in numbers))) + "\n" for word, cities, *numbers in rows))
 
 
 if __name__ == "__main__":

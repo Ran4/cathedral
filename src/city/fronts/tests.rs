@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 26] = [
+const RULES: [Rules; 27] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -486,6 +486,24 @@ const RULES: [Rules; 26] = [
         least: 26_000,
         most: [60_000, 5_000],
     },
+    // No street but two open plots, with houses on all sides of them. Two of the houses have fronts on
+    // two of their walls.
+    Rules {
+        file: "west_field",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [7, 3],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 80,
+        joists: 20,
+        near: 6,
+        tiles: 2_500,
+        least: 18_000,
+        most: [25_000, 2_000],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
@@ -607,6 +625,7 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             let count = match front.house {
                 "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
                 "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_i0499" => 2,
+                "omb_f0244" | "omb_f0252" => 2,
                 between if BETWEEN.contains(&between) => 2,
                 _ => 1,
             };
@@ -1587,6 +1606,7 @@ fn a_street_can_be_left_out() {
         "way_to_ilvane",
         "bonded_yard",
         "river_cartway",
+        "west_field",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -2421,6 +2441,7 @@ fn a_front_has_the_colour_of_its_house() {
         "north_cross_2",
         "cut_by_the_green",
         "way_to_ilvane",
+        "west_field",
     ];
     for file in washed {
         let off = off_colour(&plan, file);

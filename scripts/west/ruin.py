@@ -14,21 +14,23 @@ from wares import WITHY, basket, colour, embers, planks
 # X and Z of the walls from their middles, the wall between the two rooms, and how thick they are.
 X, Z, BETWEEN, THICK = (7.6, 17.4), (2.0, 8.7), 12.7, 0.46
 # The stack: its middle, and half its size in the wall and across it.
+# Where the wall by the way is down to its last course, and how high that is: whoever plays goes up 22 cm at a step.
+GAP, SILL = (10.0, 11.15), 0.13
 STACK, HALF = (12.7, 5.35), (0.62, 1.28)
-TOP = 7.5
+TOP = 9.5
 DOOR = (14.05, 15.05)
 CUT, RUBBLE, SOOT = vec(0.50, 0.455, 0.395), vec(1.0, 0.97, 0.92), vec(0.10, 0.09, 0.085)
 OCHRE, ROSE = vec(0.62, 0.42, 0.20), vec(0.50, 0.20, 0.15)
 
 
-def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends=""):
+def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends="", loose=True):
     """What is left of a wall between two places. `tops` are its heights from one end to the other. Stones lie loose on it."""
     m, (ax, az), (bx, bz) = k.stone, a, b
     long = float(np.hypot(bx - ax, bz - az))
     ux, uz = (bx - ax) / long, (bz - az) / long
     n = max(2, round(long / 0.42))
     cuts = np.linspace(0, long, n + 1)
-    highs = np.interp(cuts, np.linspace(0, long, len(tops)), tops) + k.r.uniform(-0.05, 0.05, n + 1)
+    highs = np.interp(cuts, np.linspace(0, long, len(tops)), tops) + k.r.uniform(-0.05, 0.05, n + 1) * (1 if loose else 0.3)
     out = lambda side: plot.f.way(-uz * side, 0, ux * side)
     wide = [thick / 2 * (1 + k.r.uniform(-0.07, 0.05)) for _ in cuts]
     place = lambda i, side, y, more=0.0: plot.at(ax + ux * cuts[i] - uz * side * (wide[i] + more), y, az + uz * cuts[i] + ux * side * (wide[i] + more))
@@ -45,7 +47,7 @@ def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends=""):
         m.brush = RUBBLE * (moss if k.r.random() < 0.4 else 1.0) * k.r.uniform(0.92, 1.10)
         m.face([place(i, -1, highs[i]), place(j, -1, highs[j]), place(j, 1, highs[j]), place(i, 1, highs[i])], UP, [(cuts[i], 0), (cuts[j], 0), (cuts[j], thick), (cuts[i], thick)])
         # What lies on it, now one stone and now two.
-        if k.r.random() < 0.62:
+        if loose and k.r.random() < 0.62:
             t, w = (cuts[i] + cuts[j]) / 2, k.r.uniform(0.13, 0.21)
             e = k.r.uniform(-0.05, 0.05)
             g = plot.spot(ax + ux * t - uz * e, az + uz * t + ux * e, np.degrees(np.arctan2(-uz, ux)) + k.r.uniform(-9, 9))
@@ -59,7 +61,13 @@ def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends=""):
     for i in range(pieces):
         t0, t1 = long * i / pieces, long * (i + 1) / pieces
         top = max(h for c, h in zip(cuts, highs) if t0 - 0.43 <= c <= t1 + 0.43)
-        k.solid(plot.spot(ax + ux * (t0 + t1) / 2, az + uz * (t0 + t1) / 2, turn), (-(t1 - t0) / 2, (t1 - t0) / 2), (-thick / 2, thick / 2), (-0.4, float(top) + 0.05))
+        k.solid(plot.spot(ax + ux * (t0 + t1) / 2, az + uz * (t0 + t1) / 2, turn), (-(t1 - t0) / 2, (t1 - t0) / 2), (-thick / 2, thick / 2), (-0.4, float(top) + (0.05 if loose else 0.01)))
+
+
+def roof_row(plot, kind, y, x, z):
+    """Where the rain ends on something, so high over the street: on tiles (0) or on boards (1). Its corners are on the map."""
+    corners = [plot.f.at(a, 0, b) for a, b in ((x[0], z[0]), (x[1], z[0]), (x[1], z[1]), (x[0], z[1]))]
+    return ("roof", kind, y, *(float(e) for p in corners for e in (p[0], p[2])))
 
 
 def ragged(r, n, low, high):
@@ -124,11 +132,13 @@ def stack(k, plot, r):
     upper = (-0.42, 0.42, 3.22, 4.05)
     second = prism(k, mason, f, 0.50, 0.90, (2.95, 5.15), {"x": [upper]}, RUBBLE * 1.02, 13)
     shoulder(k, f, (0.50, 0.90), (0.40, 0.50), (5.15, 5.65), CUT * 0.85)
-    prism(k, mason, f, 0.40, 0.50, (5.65, 6.95), {}, RUBBLE * 0.92, 17, quoins=False)
+    # It went up through the attic and out over the ridge, and so it stands higher than the roofs about it.
+    prism(k, mason, f, 0.40, 0.50, (5.65, 8.95), {}, RUBBLE * 0.92, 17, quoins=False)
+    k.plain(k.cut, f, (-0.45, 0.45), (7.62, 7.75), (-0.55, 0.55), CUT * 0.80)
     # Its head has gone on one side, with the pots.
-    k.plain(k.cut, f, (-0.47, 0.47), (6.93, 7.08), (-0.57, 0.57), CUT * 0.82)
-    k.plain(k.cut, f, (-0.40, 0.40), (7.08, 7.30), (-0.50, 0.06), CUT * 0.72, skip="d")
-    k.plain(k.cut, f, (-0.38, 0.05), (7.30, TOP), (-0.48, -0.10), CUT * 0.66, skip="d")
+    k.plain(k.cut, f, (-0.47, 0.47), (8.93, 9.08), (-0.57, 0.57), CUT * 0.82)
+    k.plain(k.cut, f, (-0.40, 0.40), (9.08, 9.30), (-0.50, 0.06), CUT * 0.72, skip="d")
+    k.plain(k.cut, f, (-0.38, 0.05), (9.30, TOP), (-0.48, -0.10), CUT * 0.66, skip="d")
     # The two hearths on the ground, with a beam of stone over each.
     for name, (a, b, c, d) in (("x", hole), ("-x", (-0.62, 0.62, 0.10, 1.25))):
         s = sides[name][0]
@@ -292,7 +302,7 @@ def hurdle(k, plot, a, b, r, high=0.85):
     tops = [high * r.uniform(0.92, 1.12) for _ in range(n + 1)]
     for i, y in enumerate(tops):
         k.pole(at(i / n, -0.12), at(i / n, y + 0.08), 0.022, WITHY * 0.70, n=4)
-    rows = 6
+    rows = 5
     m = k.oak
     for j in range(rows):
         y0 = 0.05 + (high - 0.10) * j / rows
@@ -301,12 +311,11 @@ def hurdle(k, plot, a, b, r, high=0.85):
         for i in range(n):
             sag = lambda e: 0.02 * sin(e * 1.9 + j)
             # Now before a stake and now behind it.
-            d = 0.026 * (1 if (i + j) % 2 else -1)
-            q = [at(i / n, y0 + sag(i)), at((i + 1) / n, y0 + sag(i + 1)), at((i + 1) / n, y1 + sag(i + 1)), at(i / n, y1 + sag(i))]
-            mid = [(q[0] + q[1]) / 2 + out * d, (q[3] + q[2]) / 2 + out * d]
-            for c in ([q[0], mid[0], mid[1], q[3]], [mid[0], q[1], q[2], mid[1]]):
-                for face in (1, -1):
-                    m.quad(*(p + out * 0.004 * face for p in c), normal=out * face, long=0)
+            d = 0.028 * (1 if (i + j) % 2 else -1)
+            a_, b_ = at(i / n, 0) + out * d, at((i + 1) / n, 0) - out * d
+            q = [a_ + UP * (y0 + sag(i)), b_ + UP * (y0 + sag(i + 1)), b_ + UP * (y1 + sag(i + 1)), a_ + UP * (y1 + sag(i))]
+            for face in (1, -1):
+                m.quad(*(p + out * 0.004 * face for p in q), normal=out * face, long=0)
     g = plot.spot((ax + bx) / 2, (az + bz) / 2, np.degrees(np.arctan2(-(bz - az), bx - ax)))
     k.solid(g, (-long / 2, long / 2), (-0.05, 0.05), (-0.3, high))
 
@@ -369,11 +378,14 @@ def trap(k, plot, x, z, door, r):
     k.solid(f, (-0.34, 0.34), (-0.34, 0.40), (-0.3, 0.45))
 
 
-def build(k, plot, r):
+def build(k, w, plot, r):
+    """`w` gets what is too small to be seen from far away."""
     (x0, x1), (z0, z1) = X, Z
     a, b = DOOR
-    # Along the way, with the door in it. The corner by the crossing is the lowest: that is where one steps over.
-    low_wall(k, plot, (x0, z0), (BETWEEN, z0), ragged(r, 8, 0.32, 0.62), seed=5, ends="a")
+    # Along the way, with the door in it, and a gap that is worn down to the last course: that is where one steps over.
+    low_wall(k, plot, (x0, z0), (GAP[0], z0), ragged(r, 4, 0.34, 0.60), seed=5, ends="a")
+    low_wall(k, plot, (GAP[0], z0), (GAP[1], z0), [SILL, SILL], seed=4, loose=False)
+    low_wall(k, plot, (GAP[1], z0), (BETWEEN, z0), [0.42, 0.60, 0.72], seed=3)
     low_wall(k, plot, (BETWEEN, z0), (a - 0.22, z0), [0.72, 0.95, 1.12], seed=6)
     low_wall(k, plot, (b + 0.22, z0), (x1, z0), [1.05, 0.82, 0.70, 0.92], seed=7)
     low_wall(k, plot, (x1, z0), (x1, z1), [1.25, 0.96, 0.70, 0.62, 0.55, 0.78, 0.95, 1.22, 1.50, 1.92], seed=8)
@@ -381,30 +393,35 @@ def build(k, plot, r):
     low_wall(k, plot, (x0 + 1.4, z1), (x0, z1), [0.42, 0.55], seed=10, ends="a")
     low_wall(k, plot, (x0, z1), (x0, z0), ragged(r, 9, 0.30, 0.66), seed=12)
     low_wall(k, plot, (BETWEEN, z0), (BETWEEN, STACK[1] - HALF[1]), [0.72, 0.55, 0.60], thick=0.36, seed=13)
-    low_wall(k, plot, (BETWEEN, STACK[1] + HALF[1]), (BETWEEN, z1), [0.95, 0.70, 0.50], thick=0.36, seed=14)
+    low_wall(k, plot, (BETWEEN, STACK[1] + HALF[1]), (BETWEEN, z1), [SILL, SILL], thick=0.36, seed=15, loose=False)
     f = stack(k, plot, r)
     # The room towards the crossing: the tree, and cabbages in rows where there was a floor.
     plants.pear_tree(k, plot.spot(9.35, 6.55), r)
     k.solid(plot.spot(9.35, 6.55), (-0.2, 0.2), (-0.2, 0.2), (-0.3, 2.4))
     for i, x in enumerate((8.40, 9.60, 10.80)):
-        plants.bed(k, plot, (x - 0.42, x + 0.42), (2.55, 5.0 if i == 1 else 5.3), r)
-        for z in np.arange(2.90, 4.9 if i == 1 else 5.2, 0.52):
+        plants.bed(w, plot, (x - 0.42, x + 0.42), (2.55 if i == 0 else 3.1, 5.0 if i == 1 else 5.3), r)
+        for z in np.arange(2.90 if i == 0 else 3.42, 4.9 if i == 1 else 5.2, 0.52):
             for side in (-0.2, 0.2):
                 if r.random() < 0.90:
-                    plants.cabbage(k, plot.spot(x + side + r.uniform(-0.03, 0.03), z + 0.13 * np.sign(side)).on(0, 0.13, 0), r, r.uniform(0.17, 0.24))
+                    plants.cabbage(w, plot.spot(x + side + r.uniform(-0.03, 0.03), z + 0.13 * np.sign(side)).on(0, 0.13, 0), r, r.uniform(0.17, 0.24))
     # The other room is hers who bakes. She has no leave to sell, and nobody sees the oven from the way.
     hearth = Side(f.at(HALF[0], 0, 0), -f.z, f.x)
     fire = f.on(HALF[0] - 0.24, 0.10, 0, turn=90)
     embers(k, fire, (0.42, 0.15), r, stones=False)
     k.told.append(("fire", *fire.at(0, 0.04, 0), 0.34, 0.62))
     k.told.append(("light", *f.at(HALF[0] + 0.40, 0.70, 0), 420_000.0))
+    k.told.append(roof_row(plot, 1, 2.35, (13.2, 16.7), (4.1, 7.0)))
+    # In the evening the fire shows on the smoke as it comes out. Its light is down in the flue, so that no stone outside has it.
     k.told.append(("chimney", *f.at(0.0, TOP + 0.05, 0.2)))
+    k.told.append(("evening", *f.at(0.0, TOP - 0.65, 0.10), 6.5, 1.0))
     # A pot on a hook over it.
     k.rope([hearth.at(0.15, 1.38, -0.22), hearth.at(0.15, 0.86, -0.22)], 0.012, base=(0.05, 0.05, 0.05), n=4)
     k.tint(k.iron, (1.5, 1.4, 1.3), 0.05)
     k.lathe(k.iron, Frame().on(*hearth.at(0.15, 0.50, -0.22)), [(0.0, 0.0), (0.11, 0.02), (0.155, 0.12), (0.15, 0.22), (0.12, 0.28), (0.135, 0.31)], 10)
-    oven(k, plot.spot(14.15, 7.70, 15), r)
-    pies(k, plot.spot(16.05, 5.35, 82), r)
+    oven(k, plot.spot(15.55, 7.72, 15), r)
+    # It leaks smoke at its top, and the light of the fire is on that.
+    k.told.append(("smoke", *plot.at(15.55, 1.40, 7.72), 0.42))
+    pies(w, plot.spot(16.05, 5.35, 82), r)
     # A roof of old boards over her table, on two posts and the stack.
     roof = plot.spot(14.95, 5.55, 90)
     planks(k, roof, (-1.35, 1.35), (-1.55, 2.62), (1.75, 2.18), r, OLD * vec(0.36, 0.34, 0.28))
@@ -415,33 +432,34 @@ def build(k, plot, r):
     k.beam(roof.at(-1.4, 2.56, -1.48), roof.at(1.4, 2.56, -1.48), 0.10, 0.13, OLD * 0.36, chip=0.01)
     doorway(k, plot, r)
     for x, z in ((16.9, 3.0), (8.1, 8.35), (15.6, 8.40), (11.9, 8.35)):
-        plants.weeds(k, plot.spot(x, z), r)
+        plants.weeds(w, plot.spot(x, z), r)
 
 
-def leases(k, plot, r):
+def leases(k, w, plot, r):
     """Three strips further down, each with a fence of its own and something else in it."""
     x0, x1, z0, z1 = 23.4, 34.2, 2.0, 9.6
     cuts = (x0, 27.0, 30.6, x1)
     hurdle(k, plot, (x0, z0), (x1, z0), r, 0.92)
     for i, x in enumerate(cuts):
         hurdle(k, plot, (x, z0), (x, z1), r, 0.92 if i in (0, 3) else 0.62)
-    # To the doors behind they are open but for a pole.
+    # To the doors behind they have a pole across, which is lifted off.
     for a, b in zip(cuts, cuts[1:]):
-        k.pole(plot.at(a + 0.05, 0.62, z1), plot.at(b - 1.3, 0.60, z1), 0.032, OLD * 0.42, n=5)
+        k.pole(plot.at(a + 0.03, 0.64, z1), plot.at(b - 0.03, 0.61, z1), 0.032, OLD * 0.42, n=5)
+        k.solid(plot.spot((a + b) / 2, z1), ((a - b) / 2, (b - a) / 2), (-0.05, 0.05), (-0.3, 0.68))
     # Leeks and onions.
     for x in (24.05, 25.2, 26.35):
-        plants.bed(k, plot, (x - 0.40, x + 0.40), (2.6, 8.9), r)
-        for z in np.arange(2.85, 8.8, 0.27):
+        plants.bed(w, plot, (x - 0.40, x + 0.40), (2.6, 8.9), r)
+        for z in np.arange(2.85, 8.8, 0.32):
             for side in (-0.20, 0.20):
                 if r.random() < 0.88:
-                    plants.leek(k, plot.spot(x + side, z).on(0, 0.12, 0), r)
+                    plants.leek(w, plot.spot(x + side, z).on(0, 0.12, 0), r)
     # Beans up their poles.
     for x, z in ((27.95, 3.5), (29.6, 3.7), (27.95, 5.4), (29.6, 5.6), (27.95, 7.3), (29.6, 7.5)):
-        plants.beans(k, plot.spot(x, z, r.uniform(0, 70)), r)
+        plants.beans(w, plot.spot(x, z, r.uniform(0, 70)), r)
     # Bees, and earth that has just been dug, with the spade in it.
     skeps(k, plot.spot(32.4, 8.8, 180), r)
     for x in (31.4, 32.5, 33.5):
-        plants.bed(k, plot, (x - 0.42, x + 0.42), (2.6, 6.9), r, 0.17)
+        plants.bed(w, plot, (x - 0.42, x + 0.42), (2.6, 6.9), r, 0.17)
     g = plot.spot(32.5, 4.6, 40)
     k.pole(g.at(0, 0.10, 0), g.at(0.07, 1.02, 0.05), 0.018, OLD * 0.5, n=6)
     k.beam(g.at(-0.05, 1.03, 0.05), g.at(0.19, 1.03, 0.05), 0.035, 0.035, OLD * 0.5, chip=0)

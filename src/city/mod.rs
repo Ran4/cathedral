@@ -87,6 +87,7 @@ mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
 pub mod water;
+pub(crate) mod west_field;
 pub(crate) mod wickmarket;
 mod willow;
 mod window_candles;
@@ -246,6 +247,7 @@ impl Plugin for CityPlugin {
         swallows::install(app);
         tobin::install(app);
         treadwheel::install(app);
+        west_field::install(app);
         wickmarket::install(app);
         window_candles::install(app);
         yard_capital::install(app);
@@ -656,6 +658,7 @@ fn build_city(
     }
     chimney_anchors.extend(wickmarket::chimneys(trial));
     chimney_anchors.extend(green::smokes(trial));
+    chimney_anchors.extend(west_field::smokes(trial));
     chimney_anchors.extend(gates::works::chimneys(trial));
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
@@ -810,6 +813,16 @@ fn build_city(
         &city_materials,
         &bridge,
         &chandlery,
+        trial,
+    );
+    west_field::stand(&mut collision_world, trial);
+    west_field::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &asset_server,
+        &city_materials,
+        &bridge,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);

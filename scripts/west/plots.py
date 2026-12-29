@@ -24,19 +24,22 @@ from kit import Batch, Kit  # noqa: E402
 def parts(city):
     """The meshes by material, the solids, and what the game makes itself. The same dice for both cities."""
     land = place.Land(city)
-    k = Kit(5401)
+    k, w = Kit(5401), Kit(5403)
     # Leaves have the plain dark material, like all that is painted in the corners, but they throw a shadow.
-    k.batches["leaf"] = Batch(1.0)
+    for kit in (k, w):
+        kit.batches["leaf"] = Batch(1.0)
     r = np.random.default_rng(5402)
     a = place.ruin(land)
-    ruin.build(k, a, r)
-    ruin.leases(k, a, r)
+    ruin.build(k, w, a, r)
+    ruin.leases(k, w, a, r)
     # From the boy's trap to his door.
-    ruin.trap(k, a, 9.7, 9.75, a.own(175.5, 297.75), r)
-    span.build(k, place.yard(land), r)
+    ruin.trap(w, a, 9.7, 9.75, a.own(175.5, 297.75), r)
+    span.build(k, w, place.yard(land), r)
     span.trunks(k, place.logs(land), r)
-    poles.build(k, place.poles(land), r)
-    return arrays(k), k.solids, k.told
+    poles.build(k, w, place.poles(land), r)
+    # What is gone from sight a hundred metres off has a name of its own (`src/city/west_field.rs`).
+    meshes = arrays(k) | {"g_" + name: a for name, a in arrays(w).items()}
+    return meshes, k.solids + w.solids, k.told + w.told
 
 
 if __name__ == "__main__":

@@ -46,40 +46,41 @@ def limb(k, points, radii, sides, tone):
             m.face([c[0] for c in q], q[0][1] + q[1][1], [c[2] for c in q], [c[1] for c in q], tones=[0.82 + 0.25 * sin(5 * j) ** 2 for _ in q])
 
 
-def pear_tree(k, f, r, leaves=1450):
+def pear_tree(k, f, r, leaves=1080):
     """A pear tree of some twenty years. It was somebody's core once, so nobody has pruned it, and it leans towards the
     light, away from the stack beside it."""
     lean = vec(-0.35, 0, 0.12)
     at = lambda x, y, z: f.at(x, y, z)
     trunk = [at(0, -0.2, 0), at(-0.03, 0.35, 0.02), at(-0.14, 1.0, 0.0), at(-0.16, 1.7, 0.08), at(-0.30, 2.35, 0.10)]
     limb(k, trunk, [0.21, 0.155, 0.13, 0.12, 0.115], 9, BARK)
-    fork, tips = trunk[-1], []
+    fork, twigs = trunk[-1], []
     for n in range(6):
         a = 2 * pi * (n + r.uniform(-0.25, 0.25)) / 6
         rise, wide = r.uniform(1.5, 2.6), r.uniform(0.9, 1.7)
         way = lambda t: fork + f.way(cos(a) * wide * t + lean[0] * t, rise * (0.35 * t + 0.65 * t * t) + 0.12 * t, sin(a) * wide * t + lean[2] * t)
         path = [way(t) for t in (0.0, 0.35, 0.7, 1.0)]
         limb(k, path, [0.085, 0.062, 0.042, 0.018], 6, BARK * 1.05)
-        for t in (0.45, 0.7, 0.9):
+        for t in (0.40, 0.58, 0.76, 0.92):
             b = a + r.uniform(-1.3, 1.3)
             root = way(t)
             tip = root + f.way(cos(b) * r.uniform(0.5, 0.95), r.uniform(0.15, 0.75), sin(b) * r.uniform(0.5, 0.95))
             limb(k, [root, (root + tip) / 2 + UP * 0.05, tip], [0.028, 0.018, 0.007], 4, BARK * 1.1)
-            tips += [(root * 0.45 + tip * 0.55, 0.42), (tip, 0.46)]
-        tips.append((path[-1], 0.50))
+            twigs.append((root, tip))
+        twigs.append((path[-2], path[-1]))
+    # A leaf begins close to its twig, or it hangs in the air.
     for n in range(leaves):
-        c, wide = tips[int(r.integers(len(tips)))]
-        d = unit(r.normal(size=3)) * wide * r.uniform(0.35, 1.0)
-        p = c + d * vec(1.15, 0.85, 1.15)
+        a, b = twigs[int(r.integers(len(twigs)))]
+        d = unit(r.normal(size=3)) * r.uniform(0.02, 0.17)
+        p = a + (b - a) * r.uniform(0.25, 1.0) + d
         out = unit(d + UP * r.uniform(-0.5, 0.3))
         long = r.uniform(0.19, 0.29)
         side = unit(np.cross(out, unit(r.normal(size=3)))) * long * 0.34
         deep = 0.55 + 0.45 * min(1.0, np.linalg.norm(p - (fork + UP * 1.3)) / 1.6)
         blade(k, p, p + out * long - UP * long * 0.35, side, PEAR[int(r.integers(4))] * r.uniform(0.8, 1.2) * deep)
     for n in range(16):
-        c, wide = tips[int(r.integers(len(tips)))]
+        a, b = twigs[int(r.integers(len(twigs)))]
         g = f.on()
-        g.o = c + vec(*r.uniform(-0.25, 0.25, 3)) - UP * 0.22
+        g.o = a + (b - a) * r.uniform(0.4, 1.0) - UP * 0.085
         k.leaf.brush, k.leaf.shift = colour(vec(0.205, 0.175, 0.045) * r.uniform(0.8, 1.15)), np.zeros(2)
         k.lathe(k.leaf, g, [(0.0, -0.045), (0.038, -0.02), (0.034, 0.02), (0.012, 0.06), (0.0, 0.065)], 6)
     # Those that have fallen.
@@ -137,7 +138,7 @@ def beans(k, f, r, high=2.05, poles=5):
         foot = f.at(0.42 * cos(a), -0.1, 0.42 * sin(a))
         tip = top + (top - foot) * 0.12
         k.pole(foot, tip, 0.017, vec(0.62, 0.52, 0.40), n=4, ends=False)
-        for t in np.arange(0.08, 0.95, 0.075):
+        for t in np.arange(0.08, 0.95, 0.10):
             for _ in range(2):
                 b = r.uniform(0, 2 * pi)
                 out = f.way(cos(b), 0, sin(b))
@@ -146,7 +147,7 @@ def beans(k, f, r, high=2.05, poles=5):
     k.lashing(top, UP, 0.045, 0.07)
 
 
-def weeds(k, f, r, n=9, high=0.45):
+def weeds(k, f, r, n=6, high=0.45):
     """Nettles by a wall."""
     for _ in range(n):
         g = f.on(r.uniform(-0.45, 0.45), 0, r.uniform(-0.10, 0.10))

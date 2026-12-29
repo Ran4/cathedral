@@ -10,6 +10,7 @@ import numpy as np
 
 from fronts import Framer
 from kit import UP, Mason, Side, unit, vec
+from ruin import roof_row
 from square import OLD
 from wares import colour
 
@@ -53,6 +54,8 @@ def trestle(k, plot, x, r):
             foot = plot.at(x + way * 0.36, -0.08, z * 1.12)
             k.beam(foot, head.at(x + way * 0.05, 0, z) * (1, 0, 1) + UP * (top - 0.02), 0.13, 0.13, tone * 1.1, up=head.z, chip=0.012, ends=False)
         k.beam(plot.at(x - 0.27, 0.22, z * 1.09), plot.at(x + 0.27, 0.22, z * 1.09), 0.05, 0.10, tone, chip=0)
+    g = plot.spot(x, 0)
+    k.solid(g, (-0.42, 0.42), (-1.62, 1.62), (-0.3, float(top - g.o[1]) + 0.12))
 
 
 def rafters(k, at, r, tone, mark, z_out=True):
@@ -82,7 +85,7 @@ class _Tilted:
         return self.s.o + self.s.along * u + self.up * y + self.out * d
 
 
-def build(k, plot, r):
+def build(k, w, plot, r):
     f = plot.f.on()
     f.o = f.o * (1, 0, 1) + UP * plot.y(0, 0)
     wood = Framer(k, Mason(k), True)
@@ -154,13 +157,18 @@ def build(k, plot, r):
     wood.seated_ridge(s, 0.0, roofs, (LONG + 0.30, 0.25), tiles, (0.55, 0.70), 4)
     k.beam(f.at(-LONG + 1.0, over + RIDGE - 0.03, 0), f.at(0.4, over + RIDGE - 0.03, 0), 0.10, 0.14, NEW, chip=0)
     # Steps of sawn blocks up to it, and a pole across the other end, where it goes no further.
-    for i, (x, y) in enumerate(((LONG + 1.15, 0.25), (LONG + 0.72, 0.50), (LONG + 0.29, 0.76))):
+    # All are as high as each other, from the ground as it is there, and the floor is the last. Whoever plays goes up
+    # 22 cm at a time.
+    low = plot.y(LONG + 1.61, 0)
+    rise = plot.y(0, 0) + FLOOR - low
+    for n in range(5):
+        x, y = LONG + 0.17 + 0.32 * (4 - n), rise * (n + 1) / 6
         g = plot.spot(x, 0, r.uniform(-3, 3))
-        foot = plot.y(0, 0) - g.o[1]
+        foot = low - g.o[1]
         for j in range(3):
             z0 = -0.72 + 0.48 * j
-            k.plain(k.oak, g, (-0.20, 0.20), (-0.2, foot + y - r.uniform(0.0, 0.015)), (z0 + 0.006, z0 + 0.474), NEW * r.uniform(0.7, 0.95), spread=0.12, skip="d")
-        k.solid(g, (-0.21, 0.21), (-0.73, 0.73), (-0.3, foot + y))
+            k.plain(k.oak, g, (-0.155, 0.155), (-0.2, foot + y - r.uniform(0.0, 0.015)), (z0 + 0.006, z0 + 0.474), NEW * r.uniform(0.7, 0.95), spread=0.12, skip="d")
+        k.solid(g, (-0.165, 0.165), (-0.73, 0.73), (-0.3, foot + y))
     k.rope([f.at(-LONG + 0.12, FLOOR + 0.62, -WIDE), f.at(-LONG + 0.12, FLOOR + 0.62, WIDE)], 0.014, slack=0.10, parts=6)
     shears(k, plot, f, over, r)
     # What stops a body: the floor, and the two sides of it.
@@ -169,7 +177,8 @@ def build(k, plot, r):
         k.solid(f, (-LONG, LONG), sorted((way * (WIDE - 0.10), way * (WIDE + 0.12))), (-0.5, FLOOR + 1.08))
     k.solid(f, (-LONG, LONG), (-WIDE, WIDE), (over, over + RIDGE))
     timber(k, plot, r)
-    bench(k, plot, r)
+    bench(w, plot, r)
+    k.told.append(roof_row(plot, 0, over + 0.6, (0.25, LONG + 0.3), (-WIDE - EAVE, WIDE + EAVE)))
 
 
 def shears(k, plot, f, over, r):
@@ -245,12 +254,12 @@ def trunks(k, plot, r):
             if begun:
                 k.beam(p, q, 1.55 * big, 1.5 * big, NEW * 0.95, chip=0.05, cut=2.3)
                 continue
-            k.pole(p, q, big, bark, n=9, thin=0.80, ends=False, spread=0.10)
+            k.pole(p, q, big, bark, n=12, thin=0.80, ends=False, spread=0.10)
             axis = unit(q - p)
             x = unit(np.cross(axis, UP))
             for e, way, wide in ((p, -axis, big), (q, axis, big * 0.80)):
                 # The sawn end, with the ring of bark about it.
-                ring = [x * cos(t) + UP * sin(t) for t in np.linspace(0, 2 * pi, 10)[:-1]]
+                ring = [x * cos(t) + UP * sin(t) for t in np.linspace(0, 2 * pi, 13)[:-1]]
                 k.tint(k.oak, bark * 0.7, 0.05)
                 k.oak.face([e + o * wide for o in ring], way, [(o @ x * wide, o @ UP * wide) for o in ring])
                 k.tint(k.oak, NEW * r.uniform(0.75, 1.0), 0.05)

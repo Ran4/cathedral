@@ -724,7 +724,7 @@ FIELD = Street(
     carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.14, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.0, washed=True,
     walk=[(214, 254), (203, 281), (192, 304.5), (172, 311.8), (154, 318.5)],
     arms={"omb_f0252/3": (0.0, "basket"), "omb_i0297": (0.0, "bale"), "omb_f0250": (0.0, "planks")},
-    trades={"omb_f0251": "tools", "omb_i0319": "ropes"}, bays={"omb_f0243", "omb_f0251"},
+    trades={"omb_f0251": "tools", "omb_i0319": "ropes"},
 )
 
 STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, FIELD)}
