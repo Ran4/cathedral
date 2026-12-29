@@ -928,50 +928,5 @@ def sill(k, gate):
                 flag(k, [at(a + gap, radius + r0, STREET + y0), at(b - gap, radius + r0, STREET + y0), at(b - gap, radius + r1, STREET + y1), at(a + gap, radius + r1, STREET + y1)], tone, [t0, t0, t1, t1], 0.03)
 
 
-# The wall of the city.
-
-
 # The game has the walls in the limestone of the city, and the tools in that of the Tally Bridge, which is darker.
 LIMESTONE = np.array((0.62, 0.60, 0.57)) / np.array((0.7874, 0.7305, 0.6038))
-# How thick it is, how high its walk lies, and how far this stone stands out from the old. What stops a body goes half a
-# metre farther out than that.
-THICK, WALK, COAT = 3.2, 14.0, 0.03
-
-
-def town(way):
-    """The side of the wall that lies towards the city."""
-    out = np.cross(vec(way[0], 0, way[1]), UP)
-    return out if out[0] > 0 else -out
-
-
-def wall_end(k, gate, at, way, long, seed, pier):
-    """The wall of the city where it ends beside a gate, in the stone of the towers, for `long` metres from its end `at`. The old
-    stone is behind it. A `pier` stands where the two meet."""
-    d, side = unit(vec(way[0], 0, way[1])), town(way)
-    first, half, tone = vec(at[0], 0, at[1]) - d * COAT, THICK / 2 + COAT, WALL * 1.02 * vec(*gate.tone)
-    for n, out in enumerate((side, -side)):
-        s = Side(first + out * half, d, out)
-        coursed(k, s, (0, long + COAT), (-0.4, WALK), tone, step=2.2, seed=seed + n, top=WALK, foot=0.0)
-        ledge(k, s, (0, long), WALK - 0.30, 0.28, 0.20, CUT * 0.92, 4.0)
-        corbels(k, s, (0, long), WALK - 0.72, 0.42, 0.34, CUT * 0.84, 1.3)
-        quoins(k, first + out * half, (d, -out), (0.0, WALK - 0.30))
-        y = 0.0
-        while pier and n == 0 and y < WALK - 0.8:
-            high = k.r.uniform(0.40, 0.66)
-            a, b = long - 1.0 + k.r.uniform(-0.10, 0.10), long + k.r.uniform(-0.04, 0.04)
-            k.plain(k.cut, s.frame(), (a, b), (y + 0.004, min(y + high, WALK - 0.72) - 0.004), (0.0, 0.11 + k.r.uniform(-0.012, 0.012)), CUT * 0.98, skip="bud", spread=0.14)
-            y += high
-    s = Side(first - side * half, side, -d)
-    coursed(k, s, (0, 2 * half), (-0.4, WALK), tone, step=1.7, seed=seed + 2, top=WALK, foot=0.0)
-    ledge(k, s, (0, 2 * half), WALK - 0.30, 0.28, 0.12, CUT * 0.92, 4.0)
-
-
-def wall_tower(k, gate, middle, reach, high, seed):
-    """The side of a tower on the wall that one sees from the gate. The tower stands with a corner towards the city."""
-    near, corner, back = (vec(middle[0] + x * reach, 0, middle[1] + z * reach) for x, z in ((0, -1), (1, 0), (0, 1)))
-    out = unit(vec(1, 0, -1)) * COAT
-    s, long = Side(near + out, corner - near, out), reach * 2**0.5
-    coursed(k, s, (0, long), (-0.4, high), WALL * 1.02 * vec(*gate.tone), step=2.4, seed=seed, top=high, foot=0.0)
-    ledge(k, s, (0, long), high - 0.40, 0.26, 0.20, CUT * 0.92, 4.0)
-    corbels(k, s, (0, long), high - 0.82, 0.42, 0.18, CUT * 0.84, 1.7)
-    quoins(k, corner + vec(COAT * 1.42, 0, 0), (near - corner, back - corner), (0.0, high - 0.82), base=CUT * 0.90)

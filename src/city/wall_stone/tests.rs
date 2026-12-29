@@ -1,6 +1,6 @@
 use super::*;
 use crate::city::{coswald::tests::cities, plan, wall_ground::Rect};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, f32::consts::SQRT_2};
 
 fn faces(part: &Hall, afar: bool) -> usize {
     let own = part.batches.iter();
@@ -15,6 +15,19 @@ fn corners(part: &Hall, afar: bool) -> impl Iterator<Item = Vec3> {
     let place = Vec3::new(part.place.x, 0.0, part.place.y);
     own.flat_map(|batch| &batch.mesh.positions)
         .map(move |&at| Vec3::from(at) + place)
+}
+
+fn triangles(part: &Hall, afar: bool) -> impl Iterator<Item = [Vec3; 3]> {
+    let own = part.batches.iter();
+    let own = own.filter(move |batch| batch.name.starts_with('~') == afar);
+    let place = Vec3::new(part.place.x, 0.0, part.place.y);
+    own.flat_map(move |batch| {
+        let mesh = &batch.mesh;
+        let faces = mesh.indices.chunks_exact(3);
+        faces.map(move |face| {
+            [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]) + place)
+        })
+    })
 }
 
 fn ring(view: Option<&View>) -> Vec<Masonry> {
@@ -72,6 +85,65 @@ fn every_bay_and_every_tower_has_its_stone() {
             assert!(part.place.distance(middle) < 0.01, "tower {number}");
         }
     }
+}
+
+/// At a gate one sees the end of the wall, and it is hollow.
+#[test]
+fn the_wall_is_shut_where_it_stops_at_a_gate() {
+    let parts = parts(true);
+    let masonry = ring(None);
+    let place = |[x, z]: [f64; 2]| Vec2::new(x as f32, z as f32);
+    let towers: Vec<_> = masonry
+        .iter()
+        .filter(|body| matches!(body.part, Part::Tower(_)))
+        .map(|body| body.outline.map(place).iter().sum::<Vec2>() / 4.0)
+        .collect();
+    let mut seen = 0;
+    for body in &masonry {
+        let (Part::Curtain { edge, .. }, Form::Curtain { ends, .. }) = (body.part, body.form)
+        else {
+            continue;
+        };
+        let [a, b, c, d] = body.outline.map(place);
+        for (stops, from, to, inward) in [(ends[0], a, d, b), (ends[1], b, c, a)] {
+            // At the corners of the city it stops within a tower, that stands with a corner to every side.
+            let middle = from.midpoint(to);
+            let hidden = towers.iter().any(|tower| {
+                let far = (middle - *tower).abs();
+                far.x + far.y < 6.0 * SQRT_2 - 2.4
+            });
+            if !stops || hidden {
+                continue;
+            }
+            seen += 1;
+            let out = (from - inward).normalize();
+            let (along, long) = (to - from).normalize_and_length();
+            for afar in [false, true] {
+                let own = parts.iter().filter(|(of, _)| *of == Of::Side(edge));
+                let faces: Vec<_> = own
+                    .flat_map(|(_, part)| triangles(part, afar))
+                    .map(|face| face.map(|at| (Vec2::new(at.x, at.z) - from, at.y)))
+                    .filter(|face| face.iter().all(|(at, _)| at.dot(out).abs() < 0.015))
+                    .map(|face| face.map(|(at, y)| Vec2::new(at.dot(along), y)))
+                    .collect();
+                for y in [-0.9, 0.5, 3.1, 7.3, 13.8] {
+                    for share in [0.03, 0.31, 0.52, 0.97] {
+                        let at = Vec2::new(long * share, y);
+                        assert!(
+                            faces.iter().any(|face| covers(face, at)),
+                            "side {edge}, afar: {afar}: a hole in the end at {middle}, {at}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!((6..=12).contains(&seen), "{seen}");
+}
+
+fn covers(&[a, b, c]: &[Vec2; 3], at: Vec2) -> bool {
+    let sides = [(a, b), (b, c), (c, a)].map(|(p, q)| (q - p).perp_dot(at - p));
+    sides.iter().all(|side| *side >= -1e-4) || sides.iter().all(|side| *side <= 1e-4)
 }
 
 /// It goes with the ends of the bays, for the walk and what stops a body do.
@@ -149,7 +221,7 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
                 [low.min(at), high.max(at)]
             })
         });
-        let most = if matches!(of, Of::Side(_)) { 400 } else { 80 };
+        let most = if matches!(of, Of::Side(_)) { 400 } else { 130 };
         assert!(faces(part, true) <= most, "{}", part.house);
         assert!(faces(part, false) < 12_000, "{}", part.house);
         near += faces(part, false);
@@ -163,5 +235,5 @@ fn from_afar_it_is_the_same_wall_in_few_faces() {
     }
     println!("near={near} afar={plain}");
     assert!((150_000..=340_000).contains(&near), "{near}");
-    assert!((4_000..=12_000).contains(&plain), "{plain}");
+    assert!((4_000..=14_000).contains(&plain), "{plain}");
 }

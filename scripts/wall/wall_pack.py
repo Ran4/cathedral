@@ -65,16 +65,17 @@ if __name__ == "__main__":
     records, count, corners = [], [0, 0], 0
     for n, (what, near, far, over) in enumerate(all_):
         beside = [m for m, (low, high) in enumerate(boxes) if m != n and np.all(low - BESIDE < boxes[n][1]) and np.all(high + BESIDE > boxes[n][0])]
-        shade(near, rays, near=[*over, *(q for m in beside for q in (*bare[m], *all_[m][3]))])
+        gates.lit(near, far, rays, shade, [*over, *(q for m in beside for q in (*bare[m], *all_[m][3]))])
         rows = []
         for mark, meshes in (("", near), ("~", far)):
             assert not set(meshes) - set(gates.ORDER), set(meshes)
             for m in (m for m in gates.ORDER if m in meshes):
                 a = meshes[m]
                 a["p"] = a["p"] - np.array((what.middle[0], 0, what.middle[1]), a["p"].dtype)
-                a = gates.weld(a)
                 if m == "wall":
                     a["c"][:, :3] *= parts.LIMESTONE.astype(np.float32)
+                build.packed(a)
+                a = gates.weld(a)
                 a["h"] = np.zeros(len(a["p"]))
                 rows.append(batch(mark + m, a))
                 count[mark == "~"] += len(a["i"])

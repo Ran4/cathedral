@@ -22,6 +22,43 @@ from wall_plan import REACH, THICK, WALK  # noqa: E402
 TOWERS = wall_plan.towers()
 
 
+def ends(piece):
+    """Where the wall stops at a gate: as the place along the side, and the way from there into the wall. At the corners of the city
+    it stops within a tower, where nobody sees it."""
+    a, d, _, _ = wall_plan.side(piece.edge)
+    run = [p for p in wall_plan.pieces() if (p.edge, p.run) == (piece.edge, piece.run)]
+    marks = ((piece.u0, 1, min(p.u0 for p in run)), (piece.u1, -1, max(p.u1 for p in run)))
+    # A tower stands with a corner to every side of the plan, and the wall is 1.6 m broad to each side of its middle.
+    within = lambda at: any(np.abs(t.middle - at).sum() < REACH - 1.5 * THICK / 2 for t in TOWERS)
+    return [(u, way) for u, way, last in marks if abs(u - last) < 1e-6 and not within(a + d * u)]
+
+
+def close(k, piece, u, way, crown, far=False):
+    """The end of the wall, with cornerstones up both its edges."""
+    city, country = w.faces(piece)
+    s = Side(city.at(u, 0), -city.out, -city.along * way)
+    tone, seed = w.campaign(piece.edge, True)(u + way, 3.0), 5900 + 20 * piece.edge + 2 * piece.run + (way > 0)
+    if far:
+        k.wall.brush, k.wall.shift = tone, np.zeros(2)
+        for y0, y1 in ((w.FOOT, 2.0), (2.0, WALK)):
+            q = [(0, y0), (THICK, y0), (THICK, y1), (0, y1)]
+            p = [s.at(*e) for e in q]
+            k.wall.face(p, s.out, [(x, -y) for x, y in q], tones=list(soiled(stains(p, WALK, 0.0, 3))))
+        for x in ((0.0, 0.6), (THICK - 0.6, THICK)):
+            k.cut.brush, k.cut.shift = CUT * 0.72, np.zeros(2)
+            k.cut.quad(s.at(x[0], 0, 0.02), s.at(x[1], 0, 0.02), s.at(x[1], WALK, 0.02), s.at(x[0], WALK, 0.02), normal=s.out)
+    else:
+        w.coursed(k, s, (0, THICK), (w.FOOT, WALK), tone, step=1.6, seed=seed, top=WALK, foot=0.0, clear=0.08)
+        w.ledge(k, s, (0, THICK), WALK - 0.30, 0.28, 0.12, CUT * 0.92, 4.0)
+        for f in (city, country):
+            w.quoins(k, f.at(u, 0), (f.along * way, -f.out), (0.0, WALK - 0.30))
+    if crown and piece.edge != 2:
+        # And the end of the battlements.
+        y, d = WALK + w.FLOOR, (w.OVER - 0.46, w.OVER)
+        k.wall.brush, k.wall.shift = tone * 0.96, np.zeros(2)
+        k.wall.quad(country.at(u, y, d[0]), country.at(u, y, d[1]), country.at(u, y + 0.72, d[1]), country.at(u, y + 0.72, d[0]), normal=s.out)
+
+
 def piers(piece, inner, bare):
     """Where buttresses stand: some twenty-five metres apart, and nowhere near a tower or a gate."""
     a, d, long, _ = wall_plan.side(piece.edge)
@@ -56,6 +93,8 @@ def near(piece, crown=True):
             w.crown(k, piece, s)
     if piece.edge == 2:
         wall_traits.roofed(k, piece, w.faces(piece)[0])
+    for u, way in ends(piece):
+        close(k, piece, u, way, crown)
     return k
 
 
@@ -96,7 +135,8 @@ def far(piece, crown=True):
                 c = piece.u0 + pitch * (i + 0.5)
                 full = w.noise([(c * 0.045, 0.0, piece.edge)], 51)[0] > 0.22
                 lost = r.random() < 0.07
-                r.random(2 if lost else 1)
+                # As many as `crown` draws for a tooth, or others would be lost here.
+                r.random(4 if full else 2)
                 if not lost:
                     half = pitch / 2 if full else 0.80
                     w.slab(k, k.wall, s, (c - half, c + half), (y + 0.72, y + 1.95), d, base(c, 9.0) * 0.97, "fb", 42, y + 2.3)
@@ -110,6 +150,8 @@ def far(piece, crown=True):
                 q = [mid.at(a, y + 2.15, way * 2.7), mid.at(b, y + 2.15, way * 2.7), mid.at(b, y + 4.0, 0), mid.at(a, y + 4.0, 0)]
                 k.oak.quad(*q, normal=mid.way(0, 2.4, way * 1.7))
                 k.oak.quad(*(p - vec(0, 0.05, 0) for p in q), normal=-mid.way(0, 2.4, way * 1.7))
+    for u, way in ends(piece):
+        close(k, piece, u, way, crown, far=True)
     return k
 
 
@@ -132,10 +174,25 @@ def far_tower(t):
                 q = [(u0, y0), (u1, y0), (u1, y1), (u0, y1)]
                 p = [s.at(*c) for c in q]
                 m.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, t.high, 0.0, 3))))
+        # Broader than they are, or one would not see them from there.
+        for u, y in w.loops(t)[e]:
+            k.dark.brush = vec(0.05, 0.043, 0.036)
+            k.dark.quad(s.at(u - 0.19, y, 0.02), s.at(u + 0.19, y, 0.02), s.at(u + 0.19, y + 1.10, 0.02), s.at(u - 0.19, y + 1.10, 0.02), normal=s.out)
         for x in ((0, 0.6), (11.4, 12)):
             k.cut.brush, k.cut.shift = CUT * 0.78, np.zeros(2)
             k.cut.quad(s.at(x[0], 0, 0.02), s.at(x[1], 0, 0.02), s.at(x[1], t.high - 0.9, 0.02), s.at(x[0], t.high - 0.9, 0.02), normal=s.out)
     return k
+
+
+def packed(a):
+    """What the file can hold: no colour over 4, but the hue it had, and pictures that are counted from where the face is and not from
+    the corner of the city, five hundred metres off."""
+    c, uv, i = a["c"][:, :3], a["uv"], a["i"].astype(int)
+    c /= np.maximum(c.max(1, keepdims=True) / 4.0, 1.0)
+    # Every face has corners of its own, and all its triangles begin at the first of them.
+    first = np.arange(len(uv))
+    first[i.reshape(-1)] = np.repeat(i[:, 0], 3)
+    a["uv"] = uv - 8 * np.round(uv[first] / 8)
 
 
 def made(k):

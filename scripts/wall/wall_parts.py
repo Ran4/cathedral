@@ -191,6 +191,13 @@ def corners(tower):
     return [vec(x + a * REACH, 0, z + b * REACH) for a, b in ((0, -1), (1, 0), (0, 1), (-1, 0))]
 
 
+def loops(t):
+    """The slits of a tower on each of its sides, as (along, foot). Both of its forms have them."""
+    r = np.random.default_rng(800 + t.index)
+    rows = [t.high - 3.4] + ([9.2] if r.random() < 0.6 or t.corner else [])
+    return [[(12.0 * (i + 0.5) / n, y) for y, n in zip(rows, (3, 2)) for i in range(n) if r.random() < 0.85] for _ in range(4)]
+
+
 def tower(k, t):
     """A tower on the wall. "Foundation, repair date, roof, stair, and attached use differ" (`lore/places/03_new_places_and_infrastructure.md`)."""
     ring, r = corners(t), np.random.default_rng(300 + t.index)
@@ -199,17 +206,15 @@ def tower(k, t):
     tone = vec(*TONES[edge]) * r.uniform(0.92, 1.06)
     # The oldest stand on boulders. Those at the corners are of that kind.
     boulders = r.uniform(2.6, 5.4) if t.corner else (r.uniform(1.2, 3.2) if r.random() < 0.35 else 0.0)
-    string = 14.35 + 0.0 * t.index
-    rows = [t.high - 3.4] + ([9.2] if r.random() < 0.6 or t.corner else [])
-    for e in range(4):
+    string = 14.35
+    for e, slits in enumerate(loops(t)):
         a, b = ring[e], ring[(e + 1) % 4]
         out = unit(np.cross(b - a, UP))
         out = out if out @ (a - middle) > 0 else -out
         s, long, seed = Side(a, b - a, out), 12.0, 3100 + 10 * t.index + e
         inward = out @ vec(*np.insert(wall_plan.RING.mean(0) - t.middle, 1, 0)) > 0
-        loops = [(long * (i + 0.5) / n, y) for y, n in zip(rows, (3, 2)) for i in range(n) if r.random() < 0.85]
-        slots = [(u - 0.13, u + 0.13, y, y + 1.10) for u, y in loops]
-        soot = [(u, y, 0.13, r.uniform(1.4, 3.0)) for u, y in loops if r.random() < 0.6]
+        slots = [(u - 0.13, u + 0.13, y, y + 1.10) for u, y in slits]
+        soot = [(u, y, 0.13, r.uniform(1.4, 3.0)) for u, y in slits if r.random() < 0.6]
         old = (lambda u, y, seed=seed: y < boulders + 1.6 * noise([(u * 0.23, 0.0, seed)], 9)[0]) if boulders else None
         coursed(k, s, (0, long), (FOOT, t.high), WALL * tone, slots, 2.0, seed, t.high, 0.0, new=old, soot=soot)
         for u0, u1, y0, y1 in slots:

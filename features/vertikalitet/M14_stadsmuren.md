@@ -40,4 +40,8 @@ och precis i tornens yta, och allt nytt ryms där eller sitter högre än 1,81 m
 * Höjderna räknas från murens egen linje. I den klättrande staden lyfts varje hörn så som facket lutar (högst 5,6 %), i den platta inte alls.
 * Den enkla formen tar över på håll från början. Den har kvar siluetten: krönen, taket och tornen.
 * Den gamla stenen ritas inte längre. Gången, tornens tak och alla hinder är orörda.
-* Muren vid Wool Gate i `gates.bin` (1140) tas bort igen, för den blir en del av det här.
+* Muren vid Wool Gate i `gates.bin` (1140) är borttagen igen, för den är en del av det här.
+* Där muren slutar vid en port har den en gavel med hörnkedjor. Muren är ihålig, så utan den ser man in i den.
+* Den enkla formen får sitt ljus av den nära, medelvärdet över några meter. Tornens gluggar och strävpelarna finns i båda.
+* `CATHEDRAL_OLD_WALL=1` ritar de gamla lådorna, för att mäta och jämföra.
+* Filen packas med `blender --background --threads 2 --python scripts/wall/wall_pack.py` till `assets/places/wall.bin`.

@@ -79,7 +79,8 @@ def pieces():
             count = ceil((u1 - u0) / 8 - 1e-9)
             bay = (u1 - u0) / count
             first = ceil((over + THICK * 0.65) / bay) if over > 0 and u0 == 0 else 0
-            parts = max(1, round((count - first) / PIECE))
+            # How far off a piece is, is measured from its middle, so none may be much longer than the others.
+            parts = max(round((count - first) / PIECE), ceil((count - first) / 10))
             marks = [first + round((count - first) * i / parts) for i in range(parts + 1)]
             out += [Piece(edge, run, a, b - a, bay, u0 + a * bay) for a, b in zip(marks, marks[1:])]
     return out
