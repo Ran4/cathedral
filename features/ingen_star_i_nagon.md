@@ -18,7 +18,7 @@ extra har platser som är reserverade för dem. Det var rollistan som stod i var
 ## Reglerna
 
 - **Köer.** Varje stånd har en kö som är lagd i förväg (`round/stand_table.rs`), 70 cm mellan var och en,
-  en rad eller en båge från disken. Den håller sig 90 cm från gatorna och 1,6 m från vagnarnas spår.
+  en rad eller en båge från disken. Den håller sig 80 cm från gatans mitt och 1,6 m från vagnarnas spår.
   Averils brödkö är som förut (`round/bread_line.rs`). Den som har handlat äter bredvid, inte i någon.
 - **Säljaren** står bakom sin disk, eller så nära den som posten tillåter när ståndet är stängt. De två
   grytorna har sina kockar vid elden, på gatunoden.

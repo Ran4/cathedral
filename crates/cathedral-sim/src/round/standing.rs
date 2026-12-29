@@ -14,6 +14,11 @@ use crate::weather::ShelterCover;
 /// A place of one's own is this near the post, well inside [`ROUND_ARRIVE_RADIUS_M`].
 pub(super) const OWN_PLACE_M: f64 = 5.0;
 const OWN_PLACE_ATTEMPTS: u64 = 96;
+/// There is not room for everybody so near on a market day. The last of them stand farther out on
+/// the square, and are at their post there.
+const OUT_ON_THE_SQUARE_M: f64 = 9.0;
+/// Whoever finds such a place taken stands within this of it.
+const BESIDE_IT_M: f64 = 2.0;
 /// Nobody sets out for a point nearer than this to somebody else.
 const ELBOW_ROOM_M: f64 = 0.6;
 /// How far apart the points lie that somebody chooses between when theirs is taken.
@@ -193,7 +198,8 @@ impl Round {
         }
         if let Some(own) = own.or_else(|| self.by_the_stall(id, at)) {
             let may = |p: Vec3| {
-                p.distance(at) < ROUND_ARRIVE_RADIUS_M - 0.4 && self.leaves_room(world, nav, p)
+                let near = p.distance(at) < ROUND_ARRIVE_RADIUS_M - 0.4;
+                (near || p.distance(own) < BESIDE_IT_M - 0.1) && self.leaves_room(world, nav, p)
             };
             return self
                 .free_near(world, nav, id, own, OWN_PLACE_M, may)
@@ -205,6 +211,16 @@ impl Round {
         let home = person.home == Some(at) && by_day;
         let beside = home.then(|| self.free_near(world, nav, id, at, DOORSTEP_M, |_| true));
         beside.flatten().filter(|p| *p != at)
+    }
+
+    /// Whether `id` is at their post although they stand far out on the square: on their own place
+    /// there or beside it.
+    pub(super) fn is_out_on_the_square(&self, id: &ActorId, at: Vec3, position: Vec3) -> bool {
+        let mut own = self.own_places.get(id).into_iter().flatten();
+        own.any(|[post, place]| {
+            let far = *post == at && place.distance(at) > OWN_PLACE_M;
+            far && place.distance(position) <= BESIDE_IT_M
+        })
     }
 
     /// Whoever keeps a stall is at their post beside it, as near as the post lets them.
@@ -258,7 +274,7 @@ impl Round {
 
     /// Gives everybody a place at each post of their round, so far from everybody else's that
     /// nobody stands in anybody while all are where they belong. Whoever may go only a step from
-    /// their post chooses first. A place stays the same from then on. When somebody's round
+    /// their post chooses first, and then whoever sells there. A place stays the same from then on. When somebody's round
     /// changes they get one at the new post, clear of all the others.
     pub(super) fn share_out_places(&mut self, world: &World, nav: &NavData) {
         let mut shared = std::mem::take(&mut self.own_places);
@@ -266,7 +282,11 @@ impl Round {
         taken.extend(shared.values().flatten().map(|[_, place]| *place));
         let mut people: Vec<_> = self.people.iter().collect();
         let reach = |person: &Townsperson| person.leash_m.min(OWN_PLACE_M);
-        people.sort_by(|(_, a), (_, b)| reach(a).total_cmp(&reach(b)));
+        let sells = |id: &ActorId| self.counters.values().any(|counter| counter.seller == *id);
+        people.sort_by(|(one, a), (other, b)| {
+            let first = reach(a).total_cmp(&reach(b));
+            first.then_with(|| sells(other).cmp(&sells(one)))
+        });
         for (id, person) in people {
             let stops = outings::stops_of(id, nav.is_terraced());
             for at in person.legs.iter().map(|leg| leg.at).chain(stops) {
@@ -291,7 +311,12 @@ impl Round {
     fn kept_for_somebody(&self, world: &World, nav: &NavData) -> Vec<Vec3> {
         let fixed = self.people.iter().flat_map(|(id, person)| {
             let posts = person.legs.iter().map(|leg| leg.at);
-            posts.filter_map(|at| self.fixed_place(world, nav, id, at, None))
+            // Whoever may not take a step stands on the very point.
+            let pinned = person.leash_m <= 0.0;
+            posts.filter_map(move |at| {
+                let fixed = self.fixed_place(world, nav, id, at, None);
+                fixed.or_else(|| pinned.then_some(at))
+            })
         });
         let keepers = self.stalls.iter().filter_map(|stall| {
             let site = nav.place(&stall.site)?;
@@ -309,7 +334,13 @@ impl Round {
         at: Vec3,
         taken: &[Vec3],
     ) -> Option<Vec3> {
-        let near = self.people[id].leash_m.min(OWN_PLACE_M);
+        let leash = self.people[id].leash_m;
+        let near = leash.min(OWN_PLACE_M);
+        let far = if leash > OWN_PLACE_M {
+            leash.min(OUT_ON_THE_SQUARE_M)
+        } else {
+            near
+        };
         let posts = self.posts_about(at);
         let clear = |place: Vec3| {
             let off = |mark: &Vec3| place.distance(*mark) > POST_ROOM_M;
@@ -324,7 +355,7 @@ impl Round {
                 && nav.segment_walkable_exact(at, place)
         };
         wander_target(nav, id, 0, at, near, OWN_PLACE_ATTEMPTS, clear)
-            .or_else(|| rings(at, 0.0, SEARCH_M, near).find(|place| clear(*place)))
+            .or_else(|| rings(at, 0.0, SEARCH_M, far).find(|place| clear(*place)))
     }
 
     /// Where `id` stays until the next bell, if they do: the watch of a station, whoever prays
@@ -425,7 +456,7 @@ impl Round {
 
     /// The other posts and doors that somebody's round goes to near `at`.
     fn posts_about(&self, at: Vec3) -> Vec<Vec3> {
-        let near = OWN_PLACE_M + POST_ROOM_M;
+        let near = OUT_ON_THE_SQUARE_M + POST_ROOM_M;
         let legs = self.people.values().flat_map(|person| &person.legs);
         let posts = legs.map(|leg| leg.at).filter(|post| *post != at);
         posts.filter(|post| post.distance(at) <= near).collect()

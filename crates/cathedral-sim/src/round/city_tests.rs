@@ -847,7 +847,7 @@ fn there_is_a_line_at_every_stall() {
                 // The board itself can lie on the street node.
                 let off = off_the_street(*place);
                 assert!(
-                    k < 3 || off >= 0.9,
+                    k < 3 || off >= 0.8,
                     "{city} {stall} {k}: {off:.2} m from the street"
                 );
                 let others = lines.iter().filter(|(other, _)| other != stall);

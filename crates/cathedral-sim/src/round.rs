@@ -9230,7 +9230,8 @@ fn decide_with_clock(
         // Between the bells some are out.
         if let Some(stop) = round.outing(world, nav, id, time) {
             // Another can have their place there, and then they stand beside it.
-            return if at_post(nav, position, stop, ROUND_ARRIVE_RADIUS_M) {
+            let there = at_post(nav, position, stop, ROUND_ARRIVE_RADIUS_M);
+            return if there || round.is_out_on_the_square(id, stop, position) {
                 (Decision::Stay, None)
             } else {
                 (Decision::Travel(stop), None)
@@ -9259,8 +9260,9 @@ fn decide_with_clock(
         } else {
             ROUND_ARRIVE_RADIUS_M
         };
-        if !at_post(nav, position, leg.at, radius)
-            || round.is_in_the_way_at_the_ox(id, leg.at, position)
+        let there = at_post(nav, position, leg.at, radius)
+            || round.is_out_on_the_square(id, leg.at, position);
+        if !there || round.is_in_the_way_at_the_ox(id, leg.at, position)
         {
             // After the fourth return, disperse across the square by
             // the same open apron. Snapping back to the street graph
