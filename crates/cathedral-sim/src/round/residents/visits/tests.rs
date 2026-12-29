@@ -39,7 +39,7 @@ fn those_who_go_come_over_the_quiet_streets() {
     for (name, nav) in cities() {
         let (_, round) = crowded(&nav);
         let patches = &nav.resident_places().patches;
-        let middles = STREETS.map(|street| on_the_street(&nav, street).unwrap());
+        let middles = STREETS.map(|(street, _)| on_the_street(&nav, street).unwrap());
         let mut over = [0; STREETS.len()];
         let callers = &round.residents.callers;
         for (id, doors) in callers {
@@ -47,21 +47,21 @@ fn those_who_go_come_over_the_quiet_streets() {
             assert_eq!(doors.len(), DOORS, "{name}: {id}");
             for door in doors {
                 let route = nav.route_nodes(home, patches[*door].graph_node).unwrap();
-                assert!(route.length_m < 215.0, "{name}: {id} {}", route.length_m);
+                assert!(route.length_m < 265.0, "{name}: {id} {}", route.length_m);
                 for (over, middle) in over.iter_mut().zip(middles) {
                     *over += usize::from(route.nodes.contains(&middle));
                 }
             }
         }
         println!("VISITS {name} callers={} over={over:?}", callers.len());
+        // In the city on level ground the great stair and the way to the Ilvane are cut off.
+        let [least, wanted] = if nav.is_terraced() { [70, 5] } else { [20, 3] };
         assert!(
-            (40..=CALLERS).contains(&callers.len()),
+            (least..=CALLERS).contains(&callers.len()),
             "{name}: {}",
             callers.len()
         );
-        // In the city on level ground some of these streets are cut off.
         let used = over.iter().filter(|ways| **ways >= 8).count();
-        let wanted = if nav.is_terraced() { 8 } else { 4 };
         assert!(used >= wanted, "{name}: {over:?}");
     }
 }

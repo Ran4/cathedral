@@ -3,36 +3,41 @@
 //! borrow a free place there, so nobody stands in anybody
 //! (`features/arenden_mellan_klockorna.md`).
 use super::*;
-use std::ops::RangeInclusive;
+use std::{cmp::Reverse, collections::BinaryHeap, ops::RangeInclusive};
 
 /// So many of them go, though never more than one in ten, and so many are out at a time.
 const CALLERS: usize = 80;
-const OUT: usize = 20;
-/// The middles of the ways where few came by: the great stair, the Gradine, Fabric Way, and from
-/// there past the Ilvane anchorhold to the back of the cathedral.
-const STREETS: [[f64; 2]; 9] = [
-    [0.1, 165.0],
-    [26.0, 128.0],
-    [80.0, 85.0],
-    [123.0, 70.0],
-    [176.0, 80.0],
-    [195.0, 18.0],
-    [158.0, -14.0],
-    [129.5, -120.5],
-    [90.0, -142.0],
+const OUT: usize = 36;
+/// The middles of the ways that were still empty in build 52, and how many go over each: the great
+/// stair, its foot, the alley from the Gradine to Fabric Way, the way to the Ilvane anchorhold, and
+/// from there to the Bellstand. Fabric Way itself and the Gradine have their companies.
+const STREETS: [([f64; 2], usize); 5] = [
+    ([0.1, 157.0], 24),
+    ([-8.4, 205.9], 8),
+    ([62.9, 127.4], 14),
+    ([149.0, -23.0], 26),
+    ([80.1, -146.6], 8),
 ];
 /// How far they live from there, and how far they go on from there, over the streets.
-const FROM_M: RangeInclusive<f64> = 10.0..=130.0;
-const BEYOND_M: RangeInclusive<f64> = 10.0..=80.0;
+const FROM_M: RangeInclusive<f64> = 10.0..=160.0;
+const BEYOND_M: RangeInclusive<f64> = 10.0..=100.0;
 /// A way that is this much shorter does not go over the street.
 const ROUND_M: f64 = 4.0;
 /// So many doors each of them knows.
 const DOORS: usize = 4;
-/// They set out between these hours. The longest errand takes an hour and three quarters, so
-/// nobody is out when the evening comes.
-const HOURS: [[f64; 2]; 2] = [[9.0, 10.5], [13.0, 16.0]];
+/// They set out between these hours. The longest errand takes two hours and a quarter, so nobody
+/// is out when the evening comes.
+const HOURS: [[f64; 2]; 2] = [[8.0, 11.5], [12.5, 15.5]];
+/// How readily they do.
+const OFTEN: f64 = 0.7;
 /// Seconds that they stand at the door.
 const STAY: [f64; 2] = [20.0, 60.0];
+/// And whoever stands in for one of a company ([`turns`]): an hour to a little over two.
+const STAND_IN: [f64; 2] = [150.0, 330.0];
+/// Nobody stands at another's place after this hour.
+pub(super) const HOME_BY: f64 = 17.0;
+/// How soon they look again when there is no room at home, in seconds.
+const LOOK_AGAIN_S: f64 = 5.0;
 
 /// Where one is going, or stands.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -44,27 +49,28 @@ pub(super) struct Visit {
 }
 
 impl Visit {
-    /// It is evening, as it soon is when the clock runs fast: they stand there no longer.
+    /// It rains, or it is evening, as it soon is when the clock runs fast: they stand there no
+    /// longer.
     pub(super) fn end(&mut self, now: f64) {
         self.until = self.until.map(|until| until.min(now));
     }
 }
 
-/// How far it is over the streets to every node within `far` metres of `from`.
-fn around(nav: &NavData, from: usize, far: f64) -> BTreeMap<usize, f64> {
-    let mut found = BTreeMap::new();
+/// How far it is over the streets to every node within `far` metres of `from`, and infinitely far
+/// to all the others.
+pub(super) fn around(nav: &NavData, from: usize, far: f64) -> Vec<f64> {
+    let mut found = vec![f64::INFINITY; nav.node_count()];
     // Millimetres, so that they can be sorted.
-    let mut next = BTreeSet::from([(0_u64, from)]);
-    while let Some((way, node)) = next.pop_first() {
-        if found.contains_key(&node) {
+    let mut next = BinaryHeap::from([Reverse((0_u64, from))]);
+    while let Some(Reverse((way, node))) = next.pop() {
+        if found[node].is_finite() {
             continue;
         }
-        found.insert(node, way as f64 / 1000.0);
+        found[node] = way as f64 / 1000.0;
         for link in &nav.adjacency()[node] {
-            let step = nav.node_point(node).distance(nav.node_point(link.to));
-            let way = way + (step * 1000.0) as u64;
-            if way as f64 <= far * 1000.0 && !found.contains_key(&link.to) {
-                next.insert((way, link.to));
+            let way = way + (link.cost * 1000.0) as u64;
+            if way as f64 <= far * 1000.0 && found[link.to].is_infinite() {
+                next.push(Reverse((way, link.to)));
             }
         }
     }
@@ -91,13 +97,17 @@ pub(super) fn callers(
         return BTreeMap::new();
     }
     let mut callers: BTreeMap<ActorId, Vec<usize>> = BTreeMap::new();
-    for (nth, street) in STREETS.into_iter().enumerate() {
+    let mut asked = 0;
+    for (street, share) in STREETS {
+        // What one street has too few for the next ones get, but none gets more than twice its own.
+        asked += share;
+        let share = (asked * most / CALLERS).min(callers.len() + 2 * share);
         let Some(middle) = on_the_street(nav, street) else {
             continue;
         };
         let streets = around(nav, middle, *FROM_M.end());
         let far = |patch: usize, reach: RangeInclusive<f64>| {
-            let far = *streets.get(&patches[patch].graph_node)?;
+            let far = streets[patches[patch].graph_node];
             reach.contains(&far).then_some(far)
         };
         // Those who stand together stay together, and there is never room for one more.
@@ -112,9 +122,6 @@ pub(super) fn callers(
             .collect();
         let lot = |id: &ActorId| hash01("resident_caller", id, 0);
         near.sort_by(|a, b| lot(a.0).total_cmp(&lot(b.0)));
-        // What one street has too few for the next ones get, but none gets more than twice its own.
-        let fair = most.div_ceil(STREETS.len());
-        let share = (most * (nth + 1) / STREETS.len()).min(callers.len() + 2 * fair);
         for (id, home, here) in near {
             if callers.len() >= share {
                 break;
@@ -123,8 +130,8 @@ pub(super) fn callers(
             let over: Vec<usize> = doors
                 .iter()
                 .filter(|(door, there)| {
-                    let way = ways.get(&patches[*door].graph_node);
-                    way.is_some_and(|way| *way >= here + there - ROUND_M)
+                    let way = ways[patches[*door].graph_node];
+                    way.is_finite() && way >= here + there - ROUND_M
                 })
                 .map(|(door, _)| *door)
                 .collect();
@@ -137,6 +144,24 @@ pub(super) fn callers(
         }
     }
     callers
+}
+
+/// The first free place of `patch`, from the `turn`th on.
+pub(super) fn free_spot(
+    world: &World,
+    nav: &NavData,
+    people: &Residents,
+    id: &ActorId,
+    patch: usize,
+    turn: usize,
+) -> Option<usize> {
+    let spots = &nav.resident_places().patches[patch].spots;
+    (0..spots.len())
+        .map(|n| (turn + n) % spots.len())
+        .find(|&spot| {
+            people.reservations.is_available(&spots[spot].id)
+                && clear_destination(world, id, &spots[spot])
+        })
 }
 
 /// Sets out, if it is the hour for it, it does not rain, and a place at the door is free.
@@ -153,32 +178,49 @@ pub(super) fn leave(
         return false;
     };
     let hour = time.fraction * 24.0;
+    let patches = &nav.resident_places().patches;
+    let errand = |other: &Resident| {
+        let visit = other.visit.map(|visit| [visit.patch, other.patch]);
+        visit.is_some_and(|ends| ends.iter().all(|&patch| !patches[patch].is_company()))
+    };
     if !HOURS.iter().any(|[from, to]| (*from..*to).contains(&hour))
         || time.weekday == Weekday::Bellday
-        || hash01("resident_errand", id, r.epoch) >= 0.5
-        || people.people.values().filter(|r| r.visit.is_some()).count() >= OUT
-        || weather_shelter_threshold(&world.characters[id], id, world.current_weather).is_some()
+        || hash01("resident_errand", id, r.epoch) >= OFTEN
+        || people.people.values().filter(|other| errand(other)).count() >= OUT
+        || is_wet(world, id)
     {
         return false;
     }
     let turn = r.epoch as usize;
     let patch = known[turn % known.len()];
-    let spots = &nav.resident_places().patches[patch].spots;
-    let free = (0..spots.len())
-        .map(|n| (turn + n) % spots.len())
-        .find(|&spot| {
-            people.reservations.is_available(&spots[spot].id)
-                && clear_destination(world, id, &spots[spot])
-        });
-    let Some(spot) = free else {
+    let Some(spot) = free_spot(world, nav, people, id, patch, turn) else {
         return false;
     };
+    set_out(round, world, nav, people, id, r, (patch, spot))
+}
+
+/// Whether they would rather be under a roof.
+pub(super) fn is_wet(world: &World, id: &ActorId) -> bool {
+    weather_shelter_threshold(&world.characters[id], id, world.current_weather).is_some()
+}
+
+/// Goes to a free place of another patch.
+pub(super) fn set_out(
+    round: &mut Round,
+    world: &mut World,
+    nav: &NavData,
+    people: &mut Residents,
+    id: &ActorId,
+    r: &mut Resident,
+    (patch, spot): (usize, usize),
+) -> bool {
+    let place = &nav.resident_places().patches[patch].spots[spot];
     let from = world.characters[id].position_m();
-    let to = spots[spot].position();
+    let to = place.position();
     let Some(route) = nav.connected_route(from, to, lane_fraction(id)) else {
         return false;
     };
-    if !people.reservations.reserve_destination(id, &spots[spot].id) {
+    if !people.reservations.reserve_destination(id, &place.id) {
         return false;
     }
     let actor = world.characters.get_mut(id).unwrap();
@@ -219,9 +261,11 @@ pub(super) fn go_on(
     match visit.until {
         None if people.reservations.settle(id, here) => {
             stop_owned(round, world, people, id, r);
-            let place = &nav.resident_places().patches[visit.patch].spots[visit.spot];
+            let patch = &nav.resident_places().patches[visit.patch];
+            let place = &patch.spots[visit.spot];
             people.turning.insert(id.clone(), place.facing_yaw);
-            let stay = STAY[0] + hash01("resident_stay", id, r.epoch) * (STAY[1] - STAY[0]);
+            let [least, most] = if patch.is_company() { STAND_IN } else { STAY };
+            let stay = least + hash01("resident_stay", id, r.epoch) * (most - least);
             r.visit = Some(Visit {
                 until: Some(now + stay),
                 ..visit
@@ -229,6 +273,14 @@ pub(super) fn go_on(
             return true;
         }
         Some(until) if now < until => return true,
+        // Somebody stands at home in their place, and they stay where they are until it is free.
+        Some(_) if free_spot(world, nav, people, id, r.patch, 0).is_none() => {
+            r.visit = Some(Visit {
+                until: Some(now + LOOK_AGAIN_S),
+                ..visit
+            });
+            return true;
+        }
         _ => {}
     }
     stop_owned(round, world, people, id, r);

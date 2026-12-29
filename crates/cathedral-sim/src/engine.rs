@@ -1715,6 +1715,7 @@ impl Engine {
         world.shelters = config.shelters.clone();
         if let Some(nav) = &world.nav {
             round.share_out_if_new(&world, nav);
+            round.acquaint_residents(nav);
         }
         world.places.reindex();
         // Earlier saves can lack the derived stature, portrait group or

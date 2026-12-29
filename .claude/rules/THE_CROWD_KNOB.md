@@ -37,11 +37,16 @@ destinations, reservations and a 15 m routed budget, with at most 10% of
 eligible residents admitted at once and one optional departure per small
 patch. Arrival starts another dwell. A failed route or unavailable place
 means waiting. Up to 80 of them, and never more than one in ten, also go on
-errands (`round/residents/visits.rs`): between 09:00 and 10:30 and between
-13:00 and 16:00, not on Bellday and not in rain, over one of nine quiet
-streets to a free place by a door up to 210 m away, where they stand 20–60
-seconds before they go home. At most 20 are out at once, and
-`CATHEDRAL_NO_VISITS=1` keeps them all at home. Residents do not inherit the occupational recall radius,
+errands (`round/residents/visits.rs`): between 08:00 and 11:30 and between
+12:30 and 15:30, not on Bellday and not in rain, over one of five quiet
+streets to a free place by a door up to 260 m away, where they stand 20–60
+seconds before they go home. At most 36 are out at once. The 45 (43 in the
+level city) who stand together by the great stair and along Fabric Way have
+no free place among them. Between 07:30 and 14:30 one of a company at a time
+goes off to a neighbour's house, and that neighbour stands in for one to two
+hours (`round/residents/turns.rs`). At night they go in at their own door like
+all who have one. `CATHEDRAL_NO_VISITS=1` stops both the errands and the
+turns. Residents do not inherit the occupational recall radius,
 generic wander roll or a city-wide workplace commute.
 
 Household or neighbourhood provision satisfies needs locally at meal
