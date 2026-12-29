@@ -367,6 +367,16 @@ struct EngineSeed {
     loaded: Option<SaveGame>,
 }
 
+/// For measuring: with `CATHEDRAL_NO_VISITS=1` none of the extra residents goes on an errand
+/// between the bells.
+fn measured(mut engine: Engine) -> Engine {
+    if std::env::var_os("CATHEDRAL_NO_VISITS").is_some() {
+        info!("[visits] CATHEDRAL_NO_VISITS: the extra residents stay at their places");
+        engine.keep_residents_home();
+    }
+    engine
+}
+
 /// The authority. A `NonSend` resource: `Engine` owns `Box<dyn Cognition>` and
 /// friends, which are deliberately not `Send` (the sim is single-threaded by
 /// construction — D22).
@@ -1201,7 +1211,7 @@ impl LocalEngine {
         crate::session_log::log_line("engine", "INFO", &line);
         self.send(BridgeEvent::Loaded(Ok(format!("Loaded slot {slot}: {label}"))));
         self.send_restored(&engine, host);
-        self.engine = Some(engine);
+        self.engine = Some(measured(engine));
         Ok(())
     }
 
@@ -1324,7 +1334,7 @@ impl LocalEngine {
             );
             self.time_offset = saved_now - now;
             self.send_restored(&engine, host);
-            self.engine = Some(engine);
+            self.engine = Some(measured(engine));
             return;
         }
         let facing_yaw = world
@@ -1347,7 +1357,7 @@ impl LocalEngine {
             spatial_seq.min(i64::MAX as u64) as i64,
             now,
         ) {
-            Ok(engine) => self.engine = Some(engine),
+            Ok(engine) => self.engine = Some(measured(engine)),
             Err(error) => self.fail(format!("the actor engine could not start: {error}")),
         }
     }

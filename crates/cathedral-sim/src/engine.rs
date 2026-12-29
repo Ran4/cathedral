@@ -2650,6 +2650,11 @@ impl Engine {
         &mut self.world
     }
 
+    /// For measuring: no resident goes on an errand between the bells.
+    pub fn keep_residents_home(&mut self) {
+        self.round.keep_residents_home();
+    }
+
     /// For the tests alone: [`Round::stand_in_each_other`].
     #[doc(hidden)]
     pub fn stand_in_each_other(&mut self) {

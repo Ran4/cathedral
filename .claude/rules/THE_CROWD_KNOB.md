@@ -36,7 +36,12 @@ then change position within the same frontage. Optional walks use exact
 destinations, reservations and a 15 m routed budget, with at most 10% of
 eligible residents admitted at once and one optional departure per small
 patch. Arrival starts another dwell. A failed route or unavailable place
-means waiting. Residents do not inherit the occupational recall radius,
+means waiting. Up to 80 of them, and never more than one in ten, also go on
+errands (`round/residents/visits.rs`): between 09:00 and 11:00 and between
+13:00 and 16:00, not on Bellday and not in rain, over one of nine quiet
+streets to a free place by a door up to 210 m away, where they stand 20–60
+seconds before they go home. At most 20 are out at once, and
+`CATHEDRAL_NO_VISITS=1` keeps them all at home. Residents do not inherit the occupational recall radius,
 generic wander roll or a city-wide workplace commute.
 
 Household or neighbourhood provision satisfies needs locally at meal

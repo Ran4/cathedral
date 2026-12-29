@@ -692,6 +692,8 @@ stand there with their hands at the belt, as before, and without tools, `src/sma
 `src/smart_actors/body/footing.rs`. The line `[footing]` in the log says that it took),
 `CATHEDRAL_NO_LOADS=1` (for measuring: those who bring planks, sacks and pails from Coswald's Yard to the works go with
 empty hands, `src/smart_actors/body/loads.rs`. The line `[loads]` in the log says that it took),
+`CATHEDRAL_NO_VISITS=1` (for measuring: none of the extra residents goes on an errand between the bells,
+`crates/cathedral-sim/src/round/residents/visits.rs`; `cathedral-headless` has it too. The line `[visits]` in the log says that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
 and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving

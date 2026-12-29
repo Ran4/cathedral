@@ -22,6 +22,8 @@ pub enum ResidentPhase {
     Interrupted,
     Sheltering,
     WaitingToReturn,
+    /// On an errand to a door across the street ([`visits`]).
+    Visiting,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -37,6 +39,8 @@ pub(super) struct Resident {
     pub support_was_eligible: bool,
     pub missed_meal: bool,
     pub recovery_remaining: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    visit: Option<visits::Visit>,
     weather: Option<ResidentWeather>,
     weather_retry_until: f64,
 }
@@ -63,6 +67,9 @@ pub(super) struct Residents {
     /// Who has just come to their place, and which way one looks there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     turning: BTreeMap<ActorId, f64>,
+    /// Who goes on errands, and to which patches.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    callers: BTreeMap<ActorId, Vec<usize>>,
 }
 
 /// Read-only integration seam for prompts, debug panels and motion evidence.
@@ -92,6 +99,7 @@ impl ResidentStatus {
             ResidentPhase::Returning => "returning to the familiar frontage",
             ResidentPhase::Interrupted => "routine paused for another activity",
             ResidentPhase::WaitingToReturn => "waiting to return to the familiar frontage",
+            ResidentPhase::Visiting => "on an errand to a neighbour's door nearby",
             ResidentPhase::Sheltering => {
                 if self.sheltered {
                     "waiting under local cover"
@@ -213,6 +221,11 @@ impl Round {
             let left = *yaw - world.characters[id].facing_yaw();
             left.sin().atan2(left.cos()).abs() > 1e-6
         });
+    }
+
+    /// For measuring: nobody goes on an errand ([`visits`]).
+    pub(crate) fn keep_residents_home(&mut self) {
+        self.residents.callers.clear();
     }
 
     pub(crate) fn drain_resident_updates(
@@ -368,6 +381,7 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
                 // One bounded share of household provision settles that initial
                 // need at the normal refill rate; never a per-poll full gauge.
                 recovery_remaining: HUNGER_MAX,
+                visit: None,
                 weather: None,
                 weather_retry_until: 0.0,
             },
@@ -394,6 +408,7 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
         ];
     }
     residents.order = residents.people.keys().cloned().collect();
+    residents.callers = visits::callers(nav, &residents.people);
     round.residents = residents;
     project(round, world, nav, now);
 }
@@ -471,7 +486,8 @@ fn stop_owned(
     r: &mut Resident,
 ) {
     let claimed_target = r.target.take().is_some();
-    let claimed = r.weather.take().is_some() || claimed_target;
+    let claimed_visit = r.visit.take().is_some();
+    let claimed = r.weather.take().is_some() || claimed_target || claimed_visit;
     // tick_intents or custody may already have replaced the path this poll.
     // Reservation ownership alone is not ownership of the current feet.
     let owned = claimed
@@ -982,6 +998,11 @@ pub(super) fn tick(
         if due {
             round.people.get_mut(&id).unwrap().next_decision = now + decision_jitter(&id, r.epoch);
         }
+        // They go through with it also when it begins to rain.
+        if visits::go_on(round, world, nav, &mut residents, &id, &mut r, now) {
+            residents.people.insert(id, r);
+            continue;
+        }
         if weather_tick(
             round,
             world,
@@ -1094,6 +1115,10 @@ pub(super) fn tick(
             residents.people.insert(id, r);
             continue;
         }
+        if !r.retiring && visits::leave(round, world, nav, &mut residents, &id, &mut r, time) {
+            residents.people.insert(id, r);
+            continue;
+        }
         if !r.retiring
             && residents.optional.len() < cap
             && !residents.departing.contains(&r.patch)
@@ -1134,3 +1159,4 @@ pub(super) fn tick(
 
 #[cfg(test)]
 mod tests;
+mod visits;

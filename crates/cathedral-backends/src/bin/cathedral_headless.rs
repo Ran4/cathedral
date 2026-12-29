@@ -667,7 +667,7 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
     )?;
     let capabilities = Capabilities::new(true, false, false, false, false, TtsBackendKind::Off);
     // A slot goes on from the time it was saved at; a fresh world starts at 0.
-    let (engine, now) = match &args.load {
+    let (mut engine, now) = match &args.load {
         Some(slot) => {
             let saves = args.city.below(Path::new("saves"));
             let game = save::read_slot(&saves, slot).map_err(|error| {
@@ -716,6 +716,10 @@ fn run(args: &Args, config: BackendsConfig) -> Result<ExitCode, String> {
             (engine, 0.0)
         }
     };
+    if std::env::var_os("CATHEDRAL_NO_VISITS").is_some() {
+        println!("[visits] CATHEDRAL_NO_VISITS: the extra residents stay at their places");
+        engine.keep_residents_home();
+    }
 
     let mut runner = Runner {
         engine,
