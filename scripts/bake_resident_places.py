@@ -313,3 +313,10 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
                     'id':f'rs_{shelter["id"]}_{row}_{col}', 'xz':list(point), 'facing_yaw':0.}})
                 count += 1
     return {'patches':patches+company, 'shelter_spots':shelter_spots}
+
+
+def without_people(old, new):
+    """The houses that people had places by in the streets of before, and have not in the new ones.
+    A house without them has a door that does not open, unless somebody of the cast lives there."""
+    has = lambda doc: {p['home_building'] for p in doc['resident_places']['patches']} if doc else set()
+    return sorted(has(old) - has(new) - {None})

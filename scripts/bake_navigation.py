@@ -661,11 +661,11 @@ def choose_door_edge(building, surface, hangs=None):
 # --------------------------------------------------------------------------- #
 def with_things(plan, grid, stands, doc):
     """The ground of the streets with the things beside the doors on it, what they take of it, and
-    the names of those that are not put out."""
+    what the file of the streets has to say of those that had to yield."""
     bare = build_walkable(plan, grid)
     kept = door_props.kept(ROOT, grid, stands, doc) + list(door_props.by_the_ways(grid, WAYS.values()))
-    main, cleared = door_props.put_out(bare, grid, door_props.things(ROOT, False), kept, doc, log)
-    return main, bare & ~main, cleared
+    main, cleared, yielded = door_props.put_out(bare, grid, door_props.things(ROOT, False), kept, doc, log)
+    return main, bare & ~main, {"cleared_props": cleared, "props_for_homes": yielded}
 
 
 def stands_of(doc):
@@ -709,7 +709,8 @@ def bake():
 
     if "--opened-only" in sys.argv:
         doc = json.loads(OUT_JSON.read_text())
-        _, shut, doc["cleared_props"] = with_things(plan, grid, stands_of(doc), doc)
+        _, shut, told = with_things(plan, grid, stands_of(doc), doc)
+        doc.update(told)
         raw, hashes = walkable_bitset(plan, grid, shut)
         only_opened(OUT_BIN.read_bytes(), raw, doc, hashes)
         OUT_BIN.write_bytes(raw)
@@ -762,7 +763,7 @@ def bake():
         if b["id"] in SKIP_DOOR_IDS or b.get("use") == "bridge":
             continue  # renderer draws no door here (Lanthorn, malt-house, bridges)
         chosen[b["id"]] = choose_door_edge(b, bare, hang.get(b["id"]))
-    main, shut_by_things, cleared = with_things(plan, grid, [c[1] for c in chosen.values() if c], old)
+    main, shut_by_things, told = with_things(plan, grid, [c[1] for c in chosen.values() if c], old)
     surface = Surface(grid, main)
 
     # The roads of the plan keep out of the houses, also where one has a room that is open: a road
@@ -914,15 +915,16 @@ def bake():
         "sites": sites,
         "doors": doors,
         "reference": {"forecourt": forecourt},
-        "cleared_props": cleared,
+        **told,
         "kept_ways": kept_ways,
     }
     from bake_route_clearance import refine_routes
     refine_routes(surface, doc)
-    from bake_resident_places import bake_resident_places
+    from bake_resident_places import bake_resident_places, without_people
     doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT, old=old)
     patches = doc["resident_places"]["patches"]
     log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
+    log(f"houses that have lost their people: {', '.join(without_people(old, doc)) or 'none'}")
     if old:
         from nav_numbers import keep_numbers, moved
         keep_numbers(doc, old)

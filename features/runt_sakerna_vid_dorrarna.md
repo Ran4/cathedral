@@ -11,6 +11,9 @@ tunnan på Fabric Way (1166).
 * **Båda bakningarna leder folk runt dem** (`scripts/door_props.py`), en halv meter från saken där det går, annars 35 cm som från en vägg.
 * **Vägen går före saken.** En sak som skulle stänga en gränd, en dörr eller en plats, eller lämna mindre än 1,6 m till väggen mitt emot, ställs inte ut i den staden. Namnet står i `cleared_props` i stadens
   `navigation.json`, så nät och saker kan inte skilja sig åt. Detsamma gäller tunnan vid `omb_i0253`, som vagnen annars går 15 cm ifrån.
+* **Ett hus får behålla platsen där dess folk står.** Annars går dess dörr inte att öppna. En sak som tar husets två sista platser, eller sikten mellan dem, får stå kvar bara om folk kan gå närmare den. Annars ställs
+  den inte ut. De sakerna står också i `props_for_homes` och viker även i nästa bakning, tills någon tar bort namnet. Allt annat prövas på nytt varje gång. Bakningen skriver ut vilka hus som ändå har blivit av med sitt folk.
+* **Tre tunnor står alltid ute:** två som katterna sitter på och hönans i Gaunt Passage. Där får folk gå ända ned till 20 cm från tunnan. Stänger en av dem vägen stannar bakningen.
 * **En väg som fanns finns kvar** (`scripts/nav_links.py`). En länk i nätet kan försvinna för att en tunna skymmer, fast marken är öppen. Då läggs vägen om, i stället för att folk får gå runt kvarteret.
 * **Spelaren går igenom som förut.** Sakerna är fortfarande inga hinder i `CollisionWorld`.
 * **Den vilsna hönan** (`src/city/missing_hen.rs`) står på tunnornas lock. Hon frågar nu om marken från platsen bredvid tunnan, för under den är den stängd.

@@ -14,6 +14,9 @@ closed: at the walls between the terraces, at their buttresses and rails, and wh
 the ground steps without a wall. It is open where a stair goes through a wall. The links that pass there are laid again close by or
 taken out, and short links are added where that would send people a long way round.
 
+The file that is written over is a source as well: which things beside the doors have yielded to
+the people of a house, the ways that were laid again, and the places where people stand.
+
 Every node keeps the number that it has in assets/world/navigation.json, so homes,
 places and shelters are the same files for both cities. Nodes that no link needs any
 more lie on the new links, and further ones come last. Nothing is written for the
@@ -40,7 +43,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import door_props  # noqa: E402
 from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable,  # noqa: E402
                              collision_footprints, only_opened, stands_of)
-from bake_resident_places import STANDING_COLLISION_CLEARANCE, bake_resident_places, segment_exact  # noqa: E402
+from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_places,  # noqa: E402
+                                  segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
 from nav_links import Links, chains, keep_ways  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
@@ -669,7 +673,7 @@ def bake(opened_only=False):
     was = json.loads((OUT / "navigation.json").read_text()) if (OUT / "navigation.json").exists() else None
     streets = surface(False)
     kept = door_props.kept(ROOT, grid, stands_of(doc), doc) + list(door_props.by_the_ways(grid, KEPT))
-    main, cleared = door_props.put_out(streets.main, grid, door_props.things(ROOT, True), kept, was, log)
+    main, cleared, yielded = door_props.put_out(streets.main, grid, door_props.things(ROOT, True), kept, was, log)
     shut, streets = streets.main & ~main, Surface(grid, main)
 
     def whole():
@@ -679,7 +683,7 @@ def bake(opened_only=False):
     if opened_only:
         raw, hashes = bits(whole())
         doc = json.loads((OUT / "navigation.json").read_text())
-        doc["cleared_props"] = cleared
+        doc["cleared_props"], doc["props_for_homes"] = cleared, yielded
         only_opened((OUT / "navigation.bin").read_bytes(), raw, doc, hashes)
         return files(doc, raw)
     streets.ways = [(*a, *b) for wall in ground.walls for a, b in zip(wall, wall[1:])]
@@ -698,7 +702,7 @@ def bake(opened_only=False):
     for a, b in graph.edges:
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
     raw, hashes = bits(whole())
-    doc["cleared_props"] = cleared
+    doc["cleared_props"], doc["props_for_homes"] = cleared, yielded
     doc["generated_by"] = "scripts/terrain/bake_terrace_navigation.py"
     doc["ground"] = "terraces"
     doc["nodes"] = [list(p) for p in graph.nodes]
@@ -707,6 +711,7 @@ def bake(opened_only=False):
     doc["grid"]["bitset_file"] = "terraces/navigation.bin"
     doc["grid"].update(hashes)
     doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, was)
+    log(f"houses that have lost their people: {', '.join(without_people(was, doc)) or 'none'}")
     patches = doc["resident_places"]["patches"]
     log(f"{len(doc['nodes'])} nodes, {len(doc['edges'])} edges, {len(patches)} resident patches "
         f"with {sum(p['capacity'] for p in patches)} spots, {len(doc['resident_places']['shelter_spots'])} under roofs")

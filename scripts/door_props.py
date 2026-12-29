@@ -7,14 +7,17 @@ written by `cargo test export_collision_footprints` from what the game draws.
 A way comes before a thing. A thing that would shut an alley, or leave a door or a named place
 without a way to it, is not put out in that city: its name goes into `cleared_props` of the streets,
 and `build_street_props_for` in src/city/mod.rs leaves it out. Nor is one that would take the last
-place where the people of a house can stand, for without them its door does not open. What was left
-out for that is left out by the next bake too, which no longer sees why.
+place where the people of a house can stand, for without them its door does not open. Those are in
+`props_for_homes` as well, and yield in the next bake too, until somebody takes the name out of the
+streets of that city. Every other thing is tried anew each time.
 """
 import json
 import math
 
 import numpy as np
 from scipy import ndimage
+
+from bake_resident_places import segment_exact
 
 # From the side of a thing to the middle of whoever goes by. The first where there is room for it,
 # and the second, which is as near as they go to a wall, where there is not.
@@ -28,8 +31,11 @@ LANE_M = 0.75
 # The wheels of the wagon between the Lofts and the Draper's Reach come within 15 cm of this one.
 UNDER_WHEELS = {"omb_i0253.0"}
 # Nobody chooses to stand nearer than this to where one cannot walk, and two stand by a house at the
-# least (`bake_resident_places.py`).
-STANDING_M, PLACES = 0.5, 2
+# least (`bake_resident_places.py`). Those who stand together may stand closer
+# (`bake_resident_groups.py`).
+STANDING_M, CLOSE_M, PLACES = 0.5, 0.25, 2
+# A thing further than this from all the places of a patch takes none of them, nor the sight between.
+NEAR_M = 1.5
 # So far round a thing its ways are looked at, and so much ground behind it is only a corner.
 ROUND_M, CORNER_M2 = 4.0, 0.75
 
@@ -64,35 +70,57 @@ def by_the_ways(grid, ways):
     return cells
 
 
-class Households:
-    """Where the people of every house stand, in the streets of before."""
+class Ground:
+    """What `segment_exact` asks of a surface."""
 
-    def __init__(self, grid, was):
-        self.grid, self.places, self.of = grid, {}, {}
+    def __init__(self, grid, main):
+        self.grid, self.main = grid, main
+
+    def walkable_cell(self, row, col):
+        return self.grid.in_bounds(row, col) and bool(self.main[row, col])
+
+
+class Households:
+    """Where the people of every house stood in the streets of before, and how many of those places
+    the ground of today leaves them."""
+
+    def __init__(self, grid, main, was):
+        self.grid, self.patches, self.of = grid, [], {}
         for patch in was["resident_places"]["patches"] if was else ():
             house = patch["home_building"]
             if house:
-                self.places[patch["id"]] = {grid.cell(*spot["xz"]) for spot in patch["spots"]}
-                self.of.setdefault(house, []).append(patch["id"])
-        self.house = {patch: house for house, patches in self.of.items() for patch in patches}
+                room = CLOSE_M if patch["id"].startswith("rg_") else STANDING_M
+                self.of.setdefault(house, []).append(len(self.patches))
+                self.patches.append((house, room, [tuple(spot["xz"]) for spot in patch["spots"]]))
+        ends = [(*np.min(places, 0), *np.max(places, 0)) for _, _, places in self.patches]
+        self.ends = np.reshape(ends, (-1, 4))
+        # As it is before anything is put out: a wall that is new can have taken some already.
+        self.left = {k: self.standing(main, k) for k in range(len(self.patches))}
 
-    def without(self, now, box):
-        """What is left of the places if this is the ground in the box, by patch, or None if a
-        house has lost its last."""
-        top, left = box[0].start, box[1].start
-        room = ndimage.distance_transform_edt(np.pad(now, 1, "edge"))[1:-1, 1:-1] * self.grid.cell_m >= STANDING_M
-        within = lambda r, c: 0 <= r - top < now.shape[0] and 0 <= c - left < now.shape[1]
-        less = {}
-        for patch, cells in self.places.items():
-            stay = {(r, c) for r, c in cells if not within(r, c) or room[r - top, c - left]}
-            if len(stay) < len(cells):
-                less[patch] = stay
-        for house in {self.house[patch] for patch in less}:
-            had = max(len(self.places[patch]) for patch in self.of[house])
-            has = max(len(less.get(patch, self.places[patch])) for patch in self.of[house])
-            if had >= PLACES > has:
+    def standing(self, main, k):
+        """In how many places of a patch people can stand: with room round them, and in sight of the
+        first of those, as `bake_resident_places` has it."""
+        _, room, places = self.patches[k]
+        cells = np.array([self.grid.cell(*place) for place in places])
+        pad = math.ceil(1.0 / self.grid.cell_m)
+        top, left = np.maximum(cells.min(0) - pad, 0)
+        low, right = cells.max(0) + pad + 1
+        free = np.pad(main[top:low, left:right], 1, "edge")
+        free = ndimage.distance_transform_edt(free)[1:-1, 1:-1] * self.grid.cell_m >= room
+        stay = [place for place, (r, c) in zip(places, cells) if free[r - top, c - left]]
+        return sum(segment_exact(Ground(self.grid, main), stay[0], place) for place in stay) if stay else 0
+
+    def beside(self, main, ring):
+        """How many places the patches round a thing have when this is the ground, or None if a house
+        has lost its last by it."""
+        (x0, z0), (x1, z1) = np.min(ring, 0) - NEAR_M, np.max(ring, 0) + NEAR_M
+        near = (self.ends[:, 0] <= x1) & (self.ends[:, 2] >= x0) & (self.ends[:, 1] <= z1) & (self.ends[:, 3] >= z0)
+        now = {int(k): self.standing(main, k) for k in np.flatnonzero(near)}
+        for house in {self.patches[k][0] for k in now}:
+            mine = self.of[house]
+            if max(self.left[k] for k in mine) >= PLACES > max(now.get(k, self.left[k]) for k in mine):
                 return None
-        return less
+        return now
 
 
 def largest(ground):
@@ -129,8 +157,9 @@ def shuts(was, now, least):
 
 
 def put_out(main, grid, things, kept, was, log):
-    """The ground that is left when the things stand on it, and the names of those that cannot. `was`
-    are the streets of this city from before."""
+    """The ground that is left when the things stand on it, the names of those that cannot, and what
+    has yielded to the people of a house: how near they go to it, or None if it is not put out.
+    `was` are the streets of this city from before."""
     cell = grid.cell_m
     main, cleared = main.copy(), []
     least = round(CORNER_M2 / cell**2)
@@ -140,15 +169,20 @@ def put_out(main, grid, things, kept, was, log):
         pins[row, col] = True
     pins &= main
     near = {margin: 0 for margin in (*MARGINS, BRUSH_M)}
-    homes, gone = Households(grid, was), {*UNDER_WHEELS, *((was or {}).get("cleared_props", ()))}
+    homes, before_this = Households(grid, main, was), (was or {}).get("props_for_homes", {})
+    yielded = {}
     for name, ring in things:
         x, z = zip(*ring)
         lo, hi = grid.cell(min(x), min(z)), grid.cell(max(x), max(z))
         pad = math.ceil((ROUND_M + MARGINS[0]) / cell)
         box = np.s_[max(0, lo[0] - pad):min(grid.h, hi[0] + pad + 1), max(0, lo[1] - pad):min(grid.w, hi[1] + pad + 1)]
-        before = main[box]
-        margins = () if name in gone else (*MARGINS, BRUSH_M) if name.startswith(CASK) else MARGINS
-        for margin in margins:
+        before = main[box].copy()
+        margins = (*MARGINS, BRUSH_M) if name.startswith(CASK) else MARGINS
+        # The next bake finds people only where this one left them, and no longer sees what for.
+        for_a_house, why = name in before_this, "the wheels of a wagon"
+        if for_a_house:
+            margins = [margin for margin in margins if margin <= (before_this[name] or 0)]
+        for margin in margins if name not in UNDER_WHEELS else ():
             now = before & ~beside(grid, ring, margin, box)
             # What the thing cuts off is a corner that nobody comes to.
             parts, _ = ndimage.label(now)
@@ -156,24 +190,37 @@ def put_out(main, grid, things, kept, was, log):
             small[0] = False
             alone = small[parts] & ~touches(parts)
             now &= ~alone
-            if (pins[box] & ~now).any() or shuts(before, now, least):
+            if (pins[box] & ~now).any():
+                why = "a door, a place or a way"
+                continue
+            if shuts(before, now, least):
+                why = "an alley"
                 continue
             if margin != BRUSH_M and shuts(lane(before), lane(now), least):
+                why = "the room to get by"
                 continue
-            left = homes.without(now, box)
-            if left is None:
-                continue
-            homes.places.update(left)
             main[box] = now
+            left = homes.beside(main, ring)
+            if left is None:
+                main[box] = before
+                for_a_house, why = True, "the people of a house"
+                continue
+            homes.left.update(left)
             near[margin] += 1
+            if for_a_house:
+                yielded[name] = margin
             break
         else:
             if name.startswith(CASK):
-                raise SystemExit(f"a cat or the hen has {name}, and it shuts the way")
+                raise SystemExit(f"a cat or the hen has {name}, and it takes {why}")
             cleared.append(name)
+            if for_a_house:
+                yielded[name] = None
     log(f"things beside the doors: {near[MARGINS[0]]} with half a metre, {near[MARGINS[1]]} closer, "
         f"{near[BRUSH_M]} brushed against, {len(cleared)} not put out")
-    return largest(main), cleared
+    log(f"of these, {len(yielded)} have yielded to the people of a house, "
+        f"{sum(margin is None for margin in yielded.values())} of them altogether")
+    return largest(main), cleared, yielded
 
 
 def touches(parts):

@@ -76,7 +76,9 @@ or to a stair.
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
 `navigation.bin` from the graph of the level city, the ground and its walls. It is shut
 where a wall, a buttress, a rail or a stone beside a stair stands, and open where a stair
-goes through a wall. That takes about a minute and 1.2 GB of memory.
+goes through a wall. That takes about a minute and 1.2 GB of memory. The file that it writes
+over is a source as well: for what beside the doors has yielded to the people of a house, the
+ways that were laid again, and the places where people stand.
 
 ```sh
 uv run --script scripts/terrain/bake_terrace_navigation.py
@@ -117,7 +119,9 @@ The streets of this city come last of all. Begin where the change is.
    house, also one with rooms. A way through an opened house has a row in `WAYS`, for
    otherwise nodes only lie along those streets. The log names the ways that something shuts.
    What stands beside a door and would shut an alley, a door or a place goes into `cleared_props`,
-   and the game does not put it out in that city (`scripts/door_props.py`). A way that people had,
+   and the game does not put it out in that city (`scripts/door_props.py`). So does one that would
+   take the last place where the people of a house can stand. That one is in `props_for_homes` as
+   well and yields in every bake after that, so take its name out when the door has moved. A way that people had,
    and that the ground still lets be, is laid again if the streets would lead them a long way
    round (`scripts/nav_links.py`). If a door has moved, what stands beside it has moved too: then
    take steps 1 and 2 once more. The tests in `src/city/door_props` tell.

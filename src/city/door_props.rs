@@ -1,7 +1,8 @@
 //! What stands beside the doors: barrels, crates, sacks and firewood. The player walks through
 //! it, for it is in no `CollisionWorld`, but the people of the city go round it. So the bakes of
 //! the streets read where each thing stands in `assets/world/door_props.json`, and tell in the
-//! streets which of them leave no room to get by (`scripts/door_props.py`). Those are not put out.
+//! streets which of them leave no room to get by, or take the last place where the people of a house
+//! can stand (`scripts/door_props.py`). Those are not put out.
 use bevy::math::Vec2;
 
 /// One of them.
