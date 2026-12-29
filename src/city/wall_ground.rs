@@ -138,8 +138,8 @@ pub(super) fn plan(
         return Err(WallFault::InvalidPlan);
     }
 
-    // Even the first two approaches need the old box on the adjacent wall
-    // edge. It intrudes into each throat well beyond the visual masonry.
+    // Each approach needs the boxes of the wall on both sides of it. They reach
+    // into the throat beyond the visual masonry.
     let layout = ring::layout(&input.city.wall_polygon_xz)?;
     let mut masonry = Vec::new();
     let mut gates = Vec::new();

@@ -266,8 +266,8 @@ fn city() -> App {
 }
 
 fn gate_eye(road: Road) -> Vec3 {
-    // The curtain turns at (353.5, 91). From the centre of Fabric Way
-    // its end hides the far rick. Stand inside the right leaf to see both.
+    // Stand inside the right leaf of the Stone Gate to see both ricks. From the
+    // centre of Fabric Way the end of the curtain hid the far one, while it stood there.
     let eye = WALK_Y + EYE_OFFSET;
     match road {
         Road::Lantern => vec3(337.5, eye, 102.1),
@@ -416,9 +416,8 @@ fn inspect_ground(world: &mut World) {
                         .all(|&(at, half)| ((p.xz() - at).abs() - half).max_element() > 0.35)
             };
             // Measure a continuous 4.8 m passage across the actual opening.
-            // At the Stone jamb the left shoulder ends at Z = 93.08 and
-            // the extra room is on the right. Keep both wheels clear and
-            // insist on the full 2.4 m each side out among the strips.
+            // Keep both wheels clear and insist on the full 2.4 m each side
+            // out among the strips.
             assert!(clear(0.), "{road:?} centre blocked at {d} m");
             let limit_dm = if d < 16 { 35 } else { 24 };
             let [left, right] = [-1., 1.].map(|sign| {

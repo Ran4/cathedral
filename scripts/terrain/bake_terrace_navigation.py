@@ -6,6 +6,8 @@
 
     bake_terrace_navigation.py            write assets/world/terraces/navigation.json and .bin
     bake_terrace_navigation.py --check    compare the two files with what it would write
+    bake_terrace_navigation.py --opened-only    write the ground alone, when something that stood
+                                                in the way is gone and no cell has shut
 
 The simulation walks on a plane in both cities. What differs is where the plane is
 closed: at the walls between the terraces, at their buttresses and rails, and wherever
@@ -36,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable,  # noqa: E402
-                             collision_footprints)
+                             collision_footprints, only_opened)
 from bake_resident_places import STANDING_COLLISION_CLEARANCE, bake_resident_places, segment_exact  # noqa: E402
 from bake_route_clearance import corridor  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
@@ -685,7 +687,7 @@ def use_up(graph, lost):
         log(f"nodes left over, now in the middle of a link: {len(lost)}")
 
 
-def bake():
+def bake(opened_only=False):
     plan = json.loads(PLAN_PATH.read_text())
     doc = json.loads((WORLD / "navigation.json").read_text())
     grid = Grid(plan)
@@ -707,6 +709,11 @@ def bake():
         log(f"open to a body: {main.sum() * CELL**2 / 1e4:.1f} ha, cut off {(free & ~main).sum() * CELL**2:.0f} m2")
         return Surface(grid, main)
 
+    if opened_only:
+        raw, hashes = bits(surface(True))
+        doc = json.loads((OUT / "navigation.json").read_text())
+        only_opened((OUT / "navigation.bin").read_bytes(), raw, doc, hashes)
+        return files(doc, raw)
     streets = surface(False)
     streets.ways = [(*a, *b) for wall in ground.walls for a, b in zip(wall, wall[1:])]
     if (bare & streets.main).any():
@@ -722,31 +729,41 @@ def bake():
     width = corridor(streets)
     for a, b in graph.edges:
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
-    raw = np.packbits(surface(True).main.reshape(-1)).tobytes()
+    raw, hashes = bits(surface(True))
     doc["generated_by"] = "scripts/terrain/bake_terrace_navigation.py"
     doc["ground"] = "terraces"
     doc["nodes"] = [list(p) for p in graph.nodes]
     doc["edges"] = [[a, b, width(graph.nodes[a], graph.nodes[b])]
                     for a, b in sorted({(min(e), max(e)) for e in graph.edges})]
     doc["grid"]["bitset_file"] = "terraces/navigation.bin"
-    doc["grid"]["bitset_sha256"] = hashlib.sha256(raw).hexdigest()
-    fnv = 14695981039346656037
-    for byte in raw:
-        fnv = ((fnv ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
-    doc["grid"]["bitset_fnv1a"] = fnv
+    doc["grid"].update(hashes)
     was = OUT / "navigation.json"
     doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, json.loads(was.read_text()) if was.exists() else None)
     patches = doc["resident_places"]["patches"]
     log(f"{len(doc['nodes'])} nodes, {len(doc['edges'])} edges, {len(patches)} resident patches "
         f"with {sum(p['capacity'] for p in patches)} spots, {len(doc['resident_places']['shelter_spots'])} under roofs")
+    return files(doc, raw)
+
+
+def bits(surface):
+    """The ground as it lies in the file, and the two numbers that the streets know it by."""
+    raw = np.packbits(surface.main.reshape(-1)).tobytes()
+    fnv = 14695981039346656037
+    for byte in raw:
+        fnv = ((fnv ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return raw, {"bitset_sha256": hashlib.sha256(raw).hexdigest(), "bitset_fnv1a": fnv}
+
+
+def files(doc, raw):
     return {"navigation.json": (json.dumps(doc, separators=(",", ":")) + "\n").encode(), "navigation.bin": raw}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--opened-only", action="store_true")
     options = parser.parse_args()
-    made = bake()
+    made = bake(options.opened_only)
     if options.check:
         wrong = [name for name, raw in made.items() if (OUT / name).read_bytes() != raw]
         sys.exit(f"not what the script makes: {wrong}" if wrong else 0)

@@ -8262,10 +8262,11 @@ fn build_fortifications(
     plan: &CityPlan,
     collision_world: &mut CollisionWorld,
 ) {
-    for (start, end) in plan
+    for (edge, (start, end)) in plan
         .wall_polygon_xz
         .iter()
         .zip(plan.wall_polygon_xz.iter().cycle().skip(1))
+        .enumerate()
     {
         let start = Vec2::from_array(*start);
         let end = Vec2::from_array(*end);
@@ -8277,6 +8278,7 @@ fn build_fortifications(
                 collision_world,
                 segment_start,
                 segment_end,
+                bays_in_a_gate(&plan.wall_polygon_xz, edge, segment_start, segment_end),
             );
         }
     }
@@ -8405,6 +8407,32 @@ fn wall_ranges_around_gates(start: Vec2, end: Vec2, openings: &[(Vec2, f32)]) ->
     ranges
 }
 
+/// The Stone Gate and the River Gate lie at a corner of the wall, and their openings go on round it, where
+/// `wall_ranges_around_gates` does not follow. How many bays of this run stand in such an opening, from the
+/// corner that the run begins at. They are left out whole, so that every other bay is where it was.
+fn bays_in_a_gate(polygon: &[[f32; 2]], edge: usize, start: Vec2, end: Vec2) -> usize {
+    let corner = Vec2::from_array(polygon[edge]);
+    if start != corner {
+        return 0;
+    }
+    let before = Vec2::from_array(polygon[(edge + polygon.len() - 1) % polygon.len()]);
+    let side = corner - before;
+    let length = side.length();
+    let over = WALL_OPENINGS.iter().filter_map(|(gate, width)| {
+        let t = (*gate - before).dot(side) / side.length_squared();
+        let near = (before + side * t).distance(*gate) <= 32.0;
+        ((0.0..=1.0).contains(&t) && near).then_some((t - 1.0) * length + width * 0.5)
+    });
+    let over = over.fold(0.0, f32::max);
+    if over == 0.0 {
+        return 0;
+    }
+    let run = start.distance(end);
+    let bay = run / (run / 8.0).ceil();
+    // What stops a body goes farther than the stone of a bay (`spawn_wall_segment`).
+    ((over + WALL_THICKNESS * 0.65) / bay).ceil() as usize
+}
+
 /// The stretches of curtain the gates take out, in world space — the complement
 /// of what `wall_ranges_around_gates` leaves standing, and on the same terms
 /// (an opening only belongs to the edge it projects onto within 32 m).  Nothing
@@ -8441,13 +8469,18 @@ fn spawn_wall_segment(
     collision_world: &mut CollisionWorld,
     start: Vec2,
     end: Vec2,
+    // So many bays at its start are not built.
+    left_out: usize,
 ) {
     let edge = end - start;
     let length = edge.length();
     if length < 0.2 {
         return;
     }
-    let center = (start + end) * 0.5;
+    let chunks = (length / 8.0).ceil().max(1.0) as usize;
+    let first = start.lerp(end, left_out as f32 / chunks as f32);
+    let length = first.distance(end);
+    let center = (first + end) * 0.5;
     let yaw = -edge.y.atan2(edge.x);
     spawn_masonry(
         commands,
@@ -8470,8 +8503,7 @@ fn spawn_wall_segment(
         "Ombreval wall walk",
     );
 
-    let chunks = (length / 8.0).ceil().max(1.0) as usize;
-    for chunk in 0..chunks {
+    for chunk in left_out..chunks {
         let a = start.lerp(end, chunk as f32 / chunks as f32);
         let b = start.lerp(end, (chunk + 1) as f32 / chunks as f32);
         let min = a.min(b) - Vec2::splat(WALL_THICKNESS * 0.65);

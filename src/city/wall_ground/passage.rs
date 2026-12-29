@@ -48,8 +48,8 @@ impl Rect {
     }
 }
 
-/// Straight common strip over the entire approach. The sides can be wall
-/// boxes on a neighbouring polygon edge, even where the vault is wider.
+/// Straight common strip over the entire approach. The sides can be the ends of
+/// the curtain, even where the vault is wider.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Opening {
     pub strip: Rect,

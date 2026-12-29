@@ -43,6 +43,10 @@ murlag på två till fem skift. Varje lag tas från ett eget ställe i bilden, o
 **Sotet:** regnet har dragit ut det under gluggarna i svaga ränder. Ljuset i muren intill ett hål mäts en bit ut från väggen, för
 annars ligger mätpunkten bakom sidostenarna och rutan blir svart.
 
+**Murstumparna i Stone Gate och River Gate är borta** (2026-12-29). Båda portarna ligger i ett hörn av muren, och öppningen skars bara
+ut på den ena sidan av hörnet. `bays_in_a_gate` i `src/city/mod.rs` lämnar de två första facken på nästa sida obyggda, hela, så att
+alla andra fack ligger där de låg. Stone Gate gick från 13,4 till 24 m och River Gate från 24,9 till 33 m.
+
 **Muren vid Wool Gate** går förbi bakom båda tornen, 17,5 m närmare staden än portens mitt. Stenen övergår i den gamla murens på 16
 till 18 m. Hela muren i den nya stenen är ett eget steg (54).
 
