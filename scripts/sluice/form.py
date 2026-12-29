@@ -841,6 +841,9 @@ def storeys(w, front, x0, x1, base, levels, eave, ridge, tiles):
         out += step
         seen = [spot for spot in spots if spot[2] not in ("shut", "none")]
         framed(w, front, (0, n), (lo + 0.05, hi), out, posts, base, seen, braces, (lo + 0.95,) if len(posts) > 2 else ())
+        # The plaster begins a hand's breadth over the storey below. Without this one saw the sky through the house,
+        # from far up the street, where no floor beams stand out before it.
+        w.plaster.flat(front, [(0, lo), (n, lo), (n, lo + 0.05), (0, lo + 0.05)], out)
         for u, y, kind in spots:
             if kind == "shut":
                 hatch(w, front, u, y, out)
@@ -848,6 +851,7 @@ def storeys(w, front, x0, x1, base, levels, eave, ridge, tiles):
             a, b = (x, RIGHT_Z - 8.2), (x, RIGHT_Z + out)
             side = Wall.between(a, b) if facing < 0 else Wall.between(b, a)
             k = side.length
+            w.plaster.flat(side, [(0, lo), (k, lo), (k, lo + 0.05), (0, lo + 0.05)], 0)
             near = lambda t: k - t if facing < 0 else t
             framed(w, side, (0, k), (lo + 0.05, hi), 0, [near(t) for t in (0.1, 1.6, 3.3)], base * 0.96, (),
                    [((near(1.4), hi - 0.2), (near(0.2), lo + 0.3))] if len(posts) > 2 else (), (lo + 0.95,) if len(posts) > 2 else ())
@@ -980,13 +984,15 @@ def rear(w):
         if a < 0 < b:
             holes.append((b - 0.675, b + 0.675, DEEP, 2.5))
             holes += [slit(w, wall, b + u, (1.7, 2.5)) for u in (-4.2, 4.2)] + [slit(w, wall, b + u, (5.0, 6.0), 0, 0.42) for u in (-5.0, -1.4, 2.0, 5.2)]
+            # The city lines the doorway with oak at 0.675 and 2.5. The stones stand a little back from it,
+            # for in one plane with it they flickered.
             for side in (-1, 1):
-                e, y = b + side * 0.675, DEEP
+                e, y = b + side * 0.69, DEEP
                 while y < 2.48:
                     to = min(2.5, y + s.r.uniform(0.3, 0.5))
                     s.block(wall, tuple(sorted((e, e + side * s.r.uniform(0.24, 0.45)))), (y + 0.004, to - 0.004), (-0.2, 0.05), PALE * 0.85)
                     y = to
-            s.block(wall, (b - 1.1, b + 1.1), (2.5, 2.86), (-0.2, 0.07), PALE * 0.85)
+            s.block(wall, (b - 1.1, b + 1.1), (2.515, 2.86), (-0.2, 0.07), PALE * 0.85)
         else:
             holes += [slit(w, wall, u, (1.7, 2.6)) for u in np.arange(2.6, n - 1, 4.4)]
             holes += [slit(w, wall, u, (4.3, 5.1), 0, 0.36) for u in np.arange(4.8, n - 1, 4.4)]

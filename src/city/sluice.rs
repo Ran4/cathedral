@@ -80,6 +80,8 @@ struct Pack {
 
 /// The back, among the places.
 const BACK: usize = 1;
+/// How many metres the picture of the walls covers. As `Works.rough` in `form.py`.
+const WALL_M: f32 = 7.2;
 
 fn bytes(rest: &mut &'static [u8], count: usize) -> &'static [u8] {
     let (part, after) = rest.split_at(count);
@@ -357,8 +359,16 @@ pub(super) fn spawn(
     } in pack.batches
     {
         for [first, last, on] in runs {
+            let lift = levels[on] - front;
             for corner in &mut mesh.positions[first..last] {
-                corner[1] += levels[on] - front;
+                corner[1] += lift;
+            }
+            // The courses of the wall go on from the front to the back, though the back stands on
+            // the floor of the house and the front on the street.
+            if name == "rough" && on == BACK {
+                for uv in &mut mesh.uvs[first..last] {
+                    uv[1] -= lift / WALL_M;
+                }
             }
         }
         if name == "flakes" {

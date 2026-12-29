@@ -184,8 +184,8 @@ fn things(bottom: f32) -> Vec<Solid> {
         // Its shafts, down on the setts.
         cart(vec2(-0.46, -2.75), vec2(0.46, -1.43), 0.76),
         // Two sacks and two tubs.
-        around(-156.38, -3.12, 0.44, [bottom, 0.74]),
-        around(-156.98, -3.52, 0.26, [bottom, 0.44]),
+        around(-156.38, -3.12, 0.45, [bottom, 0.76]),
+        around(-156.98, -3.52, 0.30, [bottom, 0.50]),
         around(-156.28, -2.10, 0.32, [bottom, 0.48]),
         around(-161.02, -7.52, 0.29, [bottom, 0.44]),
         // The shovel and the plank by the post, and the brace of the post.

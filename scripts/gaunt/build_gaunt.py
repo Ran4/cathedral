@@ -395,27 +395,51 @@ def sack(at, half, turn, seed, colour=LINEN * 0.6, tile=0.9, fine=(27, 25)):
 
 
 def slumped(at, radius, high, seed, colour, lean=(0, 0)):
-    """A big sack that has sunk down on its own foot, with its mouth twisted shut."""
+    """A big sack that has sunk down on its own foot. The salt has settled low and to one side, the cloth
+    lies in deep folds from the cord that shuts it, and a ruff of cloth stands up over the cord. As a round
+    dome with shallow creases it looked like an egg."""
     r = np.random.default_rng(seed)
     ph = r.uniform(0, 6.28, 6)
-    rough = np.array([(0.0, 0.0), (0.80, 0.0), (0.96, 0.06), (1.03, 0.17), (1.04, 0.32), (0.98, 0.48), (0.86, 0.64), (0.70, 0.79), (0.50, 0.90), (0.31, 0.96), (0.17, 0.985), (0.09, 0.98), (0.0, 0.95)])
+    # From the foot up to the cord, and then the ruff, which opens again.
+    rough = np.array([(0.0, 0.0), (0.86, 0.0), (1.02, 0.05), (1.10, 0.15), (1.09, 0.27), (0.99, 0.39), (0.83, 0.50), (0.63, 0.60),
+                      (0.42, 0.68), (0.25, 0.74), (0.14, 0.79), (0.115, 0.82), (0.17, 0.88), (0.25, 0.95), (0.29, 1.0), (0.22, 0.97), (0.08, 0.86), (0.0, 0.84)])
     fine = np.linspace(0, len(rough) - 1, 2 * len(rough) - 1)
     profile = np.stack([np.interp(fine, np.arange(len(rough)), rough[:, k]) for k in (0, 1)], 1)
-
-    turn, k = np.meshgrid(np.linspace(0, 2 * np.pi, 41), np.linspace(0, 1, len(profile)), indexing="ij")
-    # Pleats that fan out from the mouth, and creases where it has folded under its weight.
-    pleat = np.sin(10 * turn + ph[0] + 1.6 * np.sin(2 * turn + ph[4])) * np.clip((k - 0.50) / 0.4, 0, 1)
-    groove = lambda v, w: np.exp(-(np.sin(v) / w)**2)
-    folds = groove(3.6 * k + 1.1 * np.sin(turn + ph[1]), 0.15) * np.clip(k * 5, 0, 1) + 0.8 * groove(2.6 * k + 1.5 * np.sin(2 * turn + ph[4]), 0.12) * np.clip(k * 5, 0, 1)
-    size = 1 + 0.13 * pleat - 0.075 * np.minimum(folds, 1.3) + 0.09 * np.sin(turn + ph[5] + 2.2 * k) + 0.07 * np.sin(2 * turn + ph[2] + 1.5 * k)
+    cord = 22                                   # the ring of the profile where the cord is
+    turn, k = np.meshgrid(np.linspace(0, 2 * np.pi, 47), np.arange(len(profile)) / cord, indexing="ij")
+    # Seven or eight deep folds fan out from the cord. They are sharp in the hollows and round on the backs.
+    fan = turn + 0.35 * np.sin(2 * turn + ph[4]) + 0.25 * np.sin(k * 2.6 + ph[0])
+    hollow = np.abs(np.sin(3.5 * fan + ph[1]))**0.55
+    hollow = np.where(turn > np.pi, np.abs(np.sin(4.0 * fan + ph[2]))**0.55, hollow)
+    seam = np.clip(np.minimum(np.abs(turn - np.pi), np.minimum(turn, 2 * np.pi - turn)) / 0.25, 0, 1)
+    hollow = 1 - (1 - hollow) * seam
+    deep = np.interp(k, [0.0, 0.25, 0.62, 0.9, 1.0, 1.3], [0.0, 0.10, 0.30, 0.42, 0.25, 0.45])
+    # And two where it has buckled under its weight, that run round it.
+    groove = lambda v, w: np.exp(-(v / w)**2)
+    buckle = groove(k - 0.30 - 0.07 * np.sin(turn + ph[3]) - 0.03 * np.sin(3 * turn + ph[0]), 0.040) * np.clip(np.sin(turn + ph[5]) * 2 + 0.6, 0, 1) \
+        + groove(k - 0.47 - 0.08 * np.sin(turn + ph[2]), 0.045) * np.clip(-np.sin(turn + ph[5]) * 2 + 0.4, 0, 1)
+    body = np.clip((1 - k) / 0.35, 0, 1)
+    size = 1 - deep * (1 - hollow) - 0.12 * buckle + body * (0.13 * np.sin(turn + ph[5]) + 0.08 * np.sin(2 * turn + ph[2] + 1.5 * k))
+    # The two corners of the seam at the foot stand out like ears.
+    for corner in (ph[3], ph[3] + 2.7):
+        off = np.abs((turn - corner + np.pi) % (2 * np.pi) - np.pi)
+        size += 0.20 * np.exp(-(off / 0.20)**2) * np.exp(-((profile[None, :, 1] - 0.05) / 0.075)**2)
     size[-1] = size[0]
     wide, up = profile[None, :, 0] * radius * size, profile[:, 1] * high
-    axis = np.asarray(at, float) + unit((lean[0], 1, lean[1])) * up[:, None]
+    # The neck hangs over to the side that it leans to, the more the higher up.
+    over = profile[:, 1]**1.7 * high
+    axis = np.asarray(at, float) + UP * up[:, None] + np.array([lean[0], 0, lean[1]]) * over[:, None]
     p = axis + np.stack([wide * np.cos(turn), 0 * wide, wide * np.sin(turn)], -1)
-    tone = np.clip(0.60 + 0.55 * profile[None, :, 1], 0, 1.0) + 0.22 * pleat - 0.30 * np.minimum(folds, 1.3) + 0.07 * np.sin(5 * turn + 9 * k + ph[3])
+    p[..., 1] -= 0.10 * high * body * np.clip(k * 3, 0, 1) * (0.5 + 0.5 * np.sin(turn + ph[5] + 2.0))
+    p[..., 1] = np.maximum(p[..., 1], at[1])
+    tone = 0.62 + 0.50 * np.clip(profile[None, :, 1] * 1.6, 0, 1) - 0.62 * np.clip(deep * 2.2, 0, 1) * (1 - hollow) - 0.34 * buckle + 0.06 * np.sin(5 * turn + 9 * k + ph[3])
     run = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(profile * np.array([radius, high]), axis=0).T))])
     uv = np.stack([turn / (2 * np.pi) * 3, np.broadcast_to(run / 0.9, turn.shape)], -1)
-    b["cloth"].grid(p, uv, np.asarray(at, float) + UP * 0.45 * high, np.asarray(colour) * np.clip(tone, 0.2, 1.2)[..., None], close=True)
+    b["cloth"].grid(p, uv, np.asarray(at, float) + UP * 0.40 * high, np.asarray(colour) * np.clip(tone, 0.2, 1.2)[..., None], close=True)
+    # Three turns of cord.
+    a = np.linspace(0, 6.28 * 3, 40)
+    about = axis[cord]
+    b["cloth"].rope([about + np.array([np.cos(t) * 0.135 * radius, (i / 39 - 0.5) * 0.030, np.sin(t) * 0.135 * radius]) for i, t in enumerate(a)], 0.008, 0.25, (0.45, 0.42, 0.44), 5)
 
 
 def wheel(at, radius, seed):
@@ -617,8 +641,8 @@ def things():
         hanging(x, z, low, long, wide, 320 + i)
     cart()
     # By the post: full sacks, a shovel and a plank against the wall, a tub.
-    slumped((-156.38, 0.0, -3.12), 0.44, 0.62, 340, np.array([0.40, 0.45, 0.76]), (-0.16, 0.20))
-    slumped((-156.98, 0.0, -3.52), 0.27, 0.38, 341, np.array([0.44, 0.50, 0.86]), (-0.22, -0.16))
+    slumped((-156.38, 0.0, -3.12), 0.42, 0.74, 340, np.array([0.52, 0.585, 0.96]), (-0.30, 0.16))
+    slumped((-156.98, 0.0, -3.52), 0.27, 0.48, 341, np.array([0.56, 0.635, 1.04]), (-0.30, -0.24))
     tub((-156.28, 0.0, -2.10), 0.30, 0.46, 5)
     tub((-161.02, 0.0, -7.52), 0.27, 0.42, 6)
     t = b["timber"]

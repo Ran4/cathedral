@@ -217,10 +217,10 @@ def tracery(k, f, base):
         c = middle * s
         within = np.hypot(u - c[0], v - c[1])
         face -= 0.007 * ease((0.150 - within) / 0.012)
-        foils = np.max([0.0505 - np.hypot(u - c[0] - 0.066 * cos(a), v - c[1] - 0.066 * sin(a)) for a in (s * 1.2 + 2 * pi * i / 3 for i in range(3))], 0)
+        foils = np.max([0.0585 - np.hypot(u - c[0] - 0.0635 * cos(a), v - c[1] - 0.0635 * sin(a)) for a in (s * 1.2 + 2 * pi * i / 3 for i in range(3))], 0)
         face += 0.007 * np.exp(-(((foils + 0.007) / 0.006) ** 2)) - 0.056 * ease(foils / 0.012)
         # A leaf lies on the ground of each foil.
-        face += 0.020 * ease((foils - 0.018) / 0.026)
+        face += 0.018 * ease((foils - 0.024) / 0.028)
         # The dagger between the round and the edge. One of them is only scratched on.
         x, y = u + s * 0.015 - s * 0.03, v - s * 0.150
         x, y = x * cos(0.5) - y * sin(0.5) * 0.4, y + 0.25 * x
@@ -233,8 +233,9 @@ def tracery(k, f, base):
     # The outline: straight along the sides, broken at the ends, and one corner gone.
     end, side = np.abs(u / half[0]) ** 5, np.abs(v / half[1]) ** 5
     lost = np.clip(-u / half[0] + v / half[1] - 1.45, 0, None)
-    x = u - np.sign(u) * end * (0.020 + 0.022 * rough) + 0.16 * lost
-    y = v - np.sign(v) * side * (0.004 + 0.007 * rough) - 0.10 * lost
+    ragged = noise(np.stack([u * 13, v * 13, u * 0], -1).reshape(-1, 3), 7).reshape(u.shape)
+    x = u - np.sign(u) * end * (0.016 + 0.016 * ragged + 0.004 * rough) + 0.09 * lost
+    y = v - np.sign(v) * side * (0.003 + 0.004 * ragged + 0.0015 * rough) - 0.055 * lost
     p = np.stack([x, y, face], -1)
     along, over = np.gradient(p, axis=0), np.gradient(p, axis=1)
     normal = np.cross(along, over)

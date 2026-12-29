@@ -756,7 +756,7 @@ pub(in crate::city) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, 
         let bump = if k == TIERS {
             1.
         } else {
-            1. + 0.13 * chance(seed + k, i % SIDES)
+            1. + 0.20 * chance(seed + k, i % SIDES)
         };
         let level = rise.min(FRAC_PI_2).cos() * bump;
         let way = w.along * (turn.cos() * level * size.x)
@@ -776,6 +776,11 @@ pub(in crate::city) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, 
                 knot(i + 1, k + 1),
                 knot(i, k + 1),
             ];
+            // Broken faces with worn edges between them. As round as an egg they looked like sacks.
+            let flat = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
+            let flat = flat.normalize_or_zero();
+            let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
+            let flat = flat * (middle - at).dot(flat).signum();
             let normals = corners.map(|p| {
                 let out = p - at;
                 let [x, y, z] = [out.dot(w.along), out.dot(w.up), out.dot(w.out)];
@@ -784,7 +789,8 @@ pub(in crate::city) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, 
                     y / (size.y * size.y),
                     z / (size.z * size.z),
                 ];
-                (w.along * x + w.up * y + w.out * z).normalize_or(Vec3::Y)
+                let round = (w.along * x + w.up * y + w.out * z).normalize_or(Vec3::Y);
+                (round * 0.4 + flat).normalize_or(Vec3::Y)
             });
             let uv =
                 |i: usize, k: usize| bed + vec2(0.07 * i as f32 - 0.28, 0.06 * k as f32 - 0.12);

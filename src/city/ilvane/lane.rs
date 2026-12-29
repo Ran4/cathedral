@@ -10,9 +10,9 @@ use bevy::{math::vec2, prelude::*};
 const FLAGS_M: f32 = 5.6;
 /// The flags lie so far over the street, to be clear of the roads that are drawn on it.
 const OVER: f32 = 0.035;
-/// Out by the end of the paving they lie as low as they can and still show: the roads are
-/// drawn 2.4 cm over the street.
-const LOWEST: f32 = 0.028;
+/// Out by the end of the paving they go down into the dirt, each corner by itself. When the last
+/// ones lay on the ground whole, one saw their sides, black, in steps like those of a stair.
+const SUNK: f32 = -0.012;
 /// Where the paving ends, as `beyond` counts it: 0.7 m outside `WAY`. There the stone of the
 /// streets begins, for `scripts/gator/mask.py` leaves out what lies nearer.
 const END: f32 = 1.15;
@@ -120,13 +120,13 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
                         continue;
                     }
                     // Towards the end they lie lower, and carts have broken their corners.
-                    let loose = ((out - 0.6) / 0.5).clamp(0., 1.);
+                    let loose = |out: f32| ((out - 0.5) / (END - 0.5)).clamp(0., 1.);
                     let corners = [low, vec2(low.x, high.y), high, vec2(high.x, low.y)];
+                    let over = corners.map(|p| OVER + (SUNK - OVER) * loose(beyond(p)));
                     let corners = [0_usize, 1, 2, 3].map(|c| {
-                        let pull = 0.030 + 0.025 * chance(seed + 41 * c, place + 3);
-                        corners[c] + (middle - corners[c]).normalize() * pull * loose
+                        let pull = 0.012 + 0.012 * chance(seed + 41 * c, place + 3);
+                        corners[c] + (middle - corners[c]).normalize() * pull * loose(out)
                     });
-                    let over = OVER + (LOWEST - OVER) * loose;
                     flag(m, corners, over, out > 0.45, ground, &light);
                 }
             }
@@ -134,26 +134,30 @@ fn paving(m: &mut Carving, cell: &[Wall], chapel: &[Wall], ground: &dyn Fn(Vec2)
     }
 }
 
-/// One flag, with its sides where the next one may be missing.
+/// One flag, each corner so far `over` the street, with its sides where the next one may be missing.
 fn flag(
     m: &mut Carving,
     corners: [Vec2; 4],
-    over: f32,
+    over: [f32; 4],
     sides: bool,
     ground: &dyn Fn(Vec2) -> f32,
     light: &dyn Fn(Vec2) -> f32,
 ) {
-    let top = corners.map(|p| p.extend(ground(p) + over).xzy());
+    let top = [0, 1, 2, 3].map(|c| {
+        let p = corners[c];
+        p.extend(ground(p) + over[c]).xzy()
+    });
     let first = m.mesh.positions.len();
     m.face(top, Vec3::Y, corners);
     if sides {
         let ways = [Vec3::NEG_X, Vec3::Z, Vec3::X, Vec3::NEG_Z];
         for (i, way) in ways.into_iter().enumerate() {
-            let (a, b) = (top[i], top[(i + 1) % 4]);
-            let down = Vec3::Y * (over + 0.02);
+            let j = (i + 1) % 4;
+            let (a, b) = (top[i], top[j]);
+            let [low, far] = [i, j].map(|c| Vec3::Y * (over[c] + 0.03));
             // Cut from the same stone as its face.
             let middle = (corners[0] + corners[2]) / 2.;
-            m.face([a, b, b - down, a - down], way, [middle; 4]);
+            m.face([a, b, b - far, a - low], way, [middle; 4]);
         }
     }
     let places = m.mesh.positions[first..].iter();
