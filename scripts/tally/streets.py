@@ -734,6 +734,13 @@ def wall_foot(name, middle, house, edge, site, walk):
 
 
 # All the parts side by side, which is not in the game.
+# In the south, the west and the north-west corner (`wallfoot_south.py`).
+RIVER = wall_foot("wall_river", (-338.0, -22.0), "omb_i0261", 0, (-360.0, -314.0, -60.0, 48.0), [(-336, -58), (-331, 22)])
+SACKS = wall_foot("wall_sacks", (326.0, 256.0), "omb_i0016", 1, (284.0, 345.0, 200.0, 318.0), [(319, 296), (325, 214)])
+RICKS = wall_foot("wall_bark", (-331.0, -224.0), "omb_i0007", 0, (-350.0, -305.0, -270.0, -190.0), [(-333, -262), (-336, -196)])
+SHORES = wall_foot("wall_shores", (158.0, 331.0), "omb_i0319", 0, (136.0, 182.0, 310.0, 344.0), [(140, 335), (178, 336)])
+BOAT = wall_foot("wall_boat", (-322.0, -320.0), "omb_f0369", 0, (-345.0, -285.0, -345.0, -300.0), [(-323, -340), (-325, -300)])
+SADDLES = wall_foot("wall_saddles", (32.0, 326.0), "omb_f0232", 1, (5.0, 60.0, 296.0, 344.0), [(8, 326), (56, 326)])
 PROOF = wall_foot("wall_proof", (-81.0, -455.0), "omb_i0519", 1, (-138.0, -28.0, -470.0, -432.0), [(-30, -447), (-133, -444.5)])
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, PROOF)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, RIVER, SACKS, RICKS, SHORES, BOAT, SADDLES, PROOF)}
