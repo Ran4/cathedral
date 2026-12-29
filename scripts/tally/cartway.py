@@ -200,7 +200,7 @@ def beef(k, f, size):
         back, belly, thick = at(t)
         x = -back + (back + belly) * a
         inside = thick * max(0.0, 1 - (2 * a - 1) ** 2) ** 0.31
-        room = np.clip((t - CHEST[0] + 0.045) / 0.05, 0, 1) * np.clip((CHEST[1] + 0.05 - t) / 0.06, 0, 1)
+        room = np.clip((t - CHEST[0] + 0.095) / 0.12, 0, 1) * np.clip((CHEST[1] + 0.05 - t) / 0.06, 0, 1)
         leg = np.clip((0.27 - t) / 0.08, 0, 1)
         return vec(x, 1 - t, inside * (0.80 * room * np.clip((a - 0.15) / 0.13, 0, 1) - 0.9 * leg)) * long
 
@@ -220,12 +220,12 @@ def beef(k, f, size):
         return HOOF if t < 0.045 else HAIR if t < 0.060 else BONE * 0.95
 
     # A rib and then a gap, on and on, that bend down towards the belly.
-    slant = lambda t: (lambda a: t + (0.050 * a + 0.018 * sin(pi * a)) * np.clip((t - 0.47) / 0.06, 0, 1) * np.clip((0.93 - t) / 0.06, 0, 1))
+    slant = lambda t: (lambda a: t + (0.050 * a + 0.030 * sin(pi * a)) * np.clip((t - 0.47) / 0.06, 0, 1) * np.clip((0.93 - t) / 0.06, 0, 1))
     rows = [*ox[:12, 0], 0.490]
     kinds = ["foot"] * 7 + ["meat"] * 5
-    step = (CHEST[1] - CHEST[0]) / RIBS
+    step, ends = (CHEST[1] - CHEST[0]) / RIBS, own.uniform(0.66, 0.90, 60)
     for i in range(RIBS):
-        a, b = own.uniform(-0.06, 0.06), own.uniform(0.44, 0.60)
+        a, b = own.uniform(-0.10, 0.10), own.uniform(0.40, 0.62)
         rows += [CHEST[0] + step * (i + a), CHEST[0] + step * (i + a + b)]
         kinds += ["meat" if i == 0 else "gap", "rib"]
     rows += [CHEST[1] + 0.008, 0.890, 0.930, 0.975, 1.0]
@@ -235,9 +235,9 @@ def beef(k, f, size):
         kind = kinds[i]
         if kind == "foot":
             return foot((rows[i] + rows[i + 1]) / 2)
-        # It was a lean ox: the ribs show from this side too, between the fat of the back and that of the belly.
+        # It was a lean ox: below the fat of the back its ribs show from this side too, but for the last two, that the shoulder covers.
         if kind in ("rib", "gap") and 0.20 < a < 0.80 and i < len(kinds) - 9:
-            return FAT * 0.95 if kind == "rib" else LEAN * 0.85
+            return (FAT if kind == "rib" else LEAN) * (1.0 - 0.25 * abs(a - 0.45))
         # Fat over the back and the loin, and red where the legs and the neck begin.
         fat = np.clip((t - 0.25) / 0.08, 0, 1) * np.clip((0.90 - t) / 0.08, 0, 1) * np.clip((0.90 - a) / 0.50, 0.20, 1)
         fat *= 0.78 + 0.22 * sin(31 * t + 5 * a) * cos(9 * a - 13 * t)
@@ -254,15 +254,15 @@ def beef(k, f, size):
             # The fat round the kidney.
             lump = np.exp(-(((t - 0.500) / 0.045) ** 2) - ((a - 0.33) / 0.22) ** 2)
             return FAT * 0.9 if a > 0.88 else LEAN * (0.85 + 0.30 * sin(37 * t + 7 * a)) * (1 - 0.6 * lump) + FAT * 0.6 * lump
-        if a > 0.80:
+        if a > ends[i // 2]:
             return LEAN * 0.55 + FAT * 0.45
         return BONE * (1.12 - 0.35 * a) if kind == "rib" else DEEP
 
     sheet(hide, [slant(t) for t in rows], 8, 1, outer)
     sheet(hollow, [slant(t) for t in rows], 7, -1, inner)
-    # Half of the hip bone, long and slanting, and the seams of fat between the great muscles of the thigh.
+    m.face([f.at(*hide(0.0, j / 8)) for j in range(9)] + [f.at(*hollow(0.0, j / 7)) for j in range(6, 0, -1)], f.y, [(0, 0)] * 15, tones=[dull(HOOF)] * 15)
+    # The seams of fat between the great muscles of the thigh.
     lay = lambda t, a: f.at(*(hollow(t, a) - vec(0, 0, 0.0022 * long)))
-    m.face([lay(0.408 + 0.050 * cos(e), 0.250 + 0.070 * sin(e) + 0.055 * cos(e)) for e in np.linspace(0, 2 * pi, 10)[:-1]], -f.z, [(0, 0)] * 9, tones=[dull(BONE * 1.1)] * 9)
     for (t0, a0), (t1, a1), (t2, a2) in (((0.300, 0.40), (0.360, 0.60), (0.430, 0.66)), ((0.300, 0.66), (0.350, 0.76), (0.400, 0.80))):
         line = [((1 - s) ** 2 * t0 + 2 * s * (1 - s) * t1 + s * s * t2, (1 - s) ** 2 * a0 + 2 * s * (1 - s) * a1 + s * s * a2) for s in np.linspace(0, 1, 5)]
         for (t, a), (t_, a_) in zip(line, line[1:]):
@@ -294,7 +294,7 @@ def beef(k, f, size):
             if 0 < a < 1:
                 skin = hide(t_, np.arccos(1 - 2 * a) / pi)[2] - 0.004 * long
                 q[2] = max(q[2] if rings else min(q[2], skin), min(hollow(t_, a)[2] + 0.010 * long, skin))
-                if q[2] <= skin + 1e-9:
+                if q[2] <= skin + 1e-9 and a < 0.95:
                     hidden.add(tuple(q))
         rings.append(ring)
     for (p, a), (q, b) in zip(zip(rings, hue), zip(rings[1:], hue[1:])):
@@ -392,8 +392,8 @@ LASHED = 0.47
 
 
 def tuns(k, f, r):
-    """Two casks of the merchant with an old sail over them, lashed down, so that nobody has to ask. It hangs askew, and
-    their feet show."""
+    """Two casks of the merchant with an old sail over them, lashed down, so that nobody has to ask. It hangs askew, lowest
+    to the yard, and their feet show."""
     for z in (-0.355, 0.350):
         # As far up as one can look in under the sail.
         g = f.on(r.uniform(-0.02, 0.02), 0, z)
@@ -405,7 +405,7 @@ def tuns(k, f, r):
             k.lathe(k.iron, g, [(at, 0.92 * t - 0.02), (at + 0.004, 0.92 * t), (at, 0.92 * t + 0.02)], 12)
     own = np.random.default_rng(int(1e6 * r.uniform(0, 6, 2)[0]))
     casks = [(0.0, -0.355, 0.316, 0.930), (0.0, 0.350, 0.316, 0.800)]
-    p, flat = drape(casks, 1.70, 2.24, radians(9), (0.0, 0.03), own)
+    p, flat = drape(casks, 1.66, 2.10, radians(6), (0.07, -0.04), own)
     # It stays on the ground that the casks have.
     p[..., 0], p[..., 2] = np.clip(p[..., 0], -0.475, 0.485), np.clip(p[..., 2], -0.875, 0.900)
     along, down = np.gradient(p, axis=0), np.gradient(p, axis=1)
@@ -421,10 +421,10 @@ def tuns(k, f, r):
             patch = 5 <= i < 8 and 17 <= j < 20
             # One looks in under its hem, and into a fold that hangs over.
             middle = sum(p[q] for q in ring) / 4
-            away = middle - vec(0, min(middle[1], 0.80), np.clip(middle[2], -0.335, 0.335))
+            away = middle - vec(0, min(middle[1], 0.80), np.clip(middle[2], -0.355, 0.350))
             hem = max(p[q][1] for q in ring) < LASHED + 0.10 or min(out[q] @ away for q in ring) < 0.20 * np.linalg.norm(away)
             for face in (1, -1) if hem else (1,):
-                m.brush, m.shift = SAIL / yard.CANVAS * (vec(0.70, 0.80, 0.95) if patch else 1.0) * (1.0 if face > 0 else 0.5), np.zeros(2)
+                m.brush, m.shift = SAIL / yard.CANVAS * (vec(0.78, 0.74, 0.68) if patch else 1.0) * (1.0 if face > 0 else 0.5), np.zeros(2)
                 for part in ((0, 1, 2), (0, 2, 3)):
                     q = [ring[e] for e in part]
                     m.face([f.at(*(p[e] + out[e] * 0.004 * face)) for e in q], f.way(*(sum(out[e] for e in q) * face)), [flat[e] for e in q], normals=[f.way(*(out[e] * face)) for e in q], tones=[dirt[e] for e in q])
