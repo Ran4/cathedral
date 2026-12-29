@@ -4,9 +4,9 @@
 
 use super::*;
 use crate::city::{
-    CollisionWorld, add_extruded_walls, add_jettied_walls, build_city, building_verticals,
-    built_terraces, coswald, create_materials, door_edges, jetty_bands, plan, point_in_polygon,
-    reactive_materials, terrain_trial,
+    CollisionWorld, add_building_walls, add_extruded_walls, add_jettied_walls, build_city,
+    building_verticals, built_terraces, coswald, create_materials, door_edges, jetty_bands, plan,
+    point_in_polygon, reactive_materials, terrain_trial, wall_kind,
 };
 use crate::materials::{WindowGlassMaterial, rows_over};
 use bevy::{
@@ -277,10 +277,20 @@ fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
     assert!(roofs.is_empty());
 
     // The grain goes along every beam and every stud.
+    let [along, across] = grain(&framing);
+    assert!(along > 200, "{along}");
+    assert_eq!(across, 0);
+}
+
+/// How many of the long faces of these timbers have the grain along them, and how many across.
+fn grain(timbers: &MeshData) -> [usize; 2] {
+    // A third of a millimetre of wood. The strip under the eaves has a single line of the picture
+    // on its underside, and what is left of its width there is rounding.
+    const NO_WIDTH: f32 = 1e-4;
     let (mut along, mut across) = (0, 0);
-    for t in framing.indices.chunks_exact(3) {
-        let place = |i: usize| Vec3::from_array(framing.positions[t[i] as usize]);
-        let picture = |i: usize| Vec2::from_array(framing.uvs[t[i] as usize]);
+    for t in timbers.indices.chunks_exact(3) {
+        let place = |i: usize| Vec3::from_array(timbers.positions[t[i] as usize]);
+        let picture = |i: usize| Vec2::from_array(timbers.uvs[t[i] as usize]);
         let sides = [(0, 1), (1, 2), (2, 0)];
         let long = |(a, b): &(usize, usize)| place(*a).distance(place(*b));
         let (a, b) = *sides
@@ -297,11 +307,75 @@ fn a_house_is_dressed_once_and_its_neighbour_not_at_all() {
                 .min_by(|p, q| long(p).total_cmp(&long(q)))
                 .unwrap();
             let over = (picture(d) - picture(c)).abs();
-            across += usize::from(over.y > over.x);
+            across += usize::from(over.y > over.x.max(NO_WIDTH));
         }
     }
-    assert!(along > 200, "{along}");
-    assert_eq!(across, 0);
+    [along, across]
+}
+
+/// All of them, for which two come first in the plan changes with every street that gets its
+/// fronts.
+#[test]
+fn the_grain_goes_along_the_timbers_of_every_house() {
+    let mut houses = [0, 0];
+    for house in &plan::load().buildings {
+        if wall_kind(&house.material) != WallKind::HalfTimber {
+            continue;
+        }
+        let (mut walls, mut roofs) = (BTreeMap::new(), BTreeMap::new());
+        let [mut bases, mut frames, mut framing] = [(); 3].map(|_| MeshData::default());
+        let before = Before::house(&walls, &roofs, [&bases, &frames, &framing]);
+        let (base, eave) = building_verticals(house);
+        let tint = building_tint(house);
+        let blind = vec![Vec::new(); house.polygon.len()];
+        let bands = jetty_bands(house, base, eave);
+        houses[usize::from(bands.is_some())] += 1;
+        match bands {
+            Some(bands) => add_jettied_walls(
+                &mut walls,
+                &mut frames,
+                &mut framing,
+                stable_hash(&house.id),
+                &bands,
+                tint,
+                base,
+                &blind,
+            ),
+            None => add_building_walls(
+                &mut walls,
+                &mut framing,
+                house,
+                WallKind::HalfTimber,
+                base,
+                eave,
+                0.65,
+                tint,
+                &blind,
+                &blind,
+                &[],
+            ),
+        }
+        before.dress(
+            house,
+            eave,
+            Batches {
+                walls: &mut walls,
+                roofs: &mut roofs,
+                bases: &mut bases,
+                frames: &mut frames,
+                framing: &mut framing,
+            },
+            &level,
+        );
+        let [along, across] = grain(&framing);
+        assert!(
+            along > 0 && across == 0,
+            "{}: {along} along, {across} across",
+            house.id
+        );
+    }
+    // Those that step out over the street, and those that do not.
+    assert!(houses.iter().all(|count| *count > 200), "{houses:?}");
 }
 
 /// Every wall of the city knows how high over its street it is.
