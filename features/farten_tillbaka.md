@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Målet är nått på en ledig dator, i bygge 47:** ingen mätt plats ligger mer än 0,5 ms över 38. Kvar: samma mätning med en webbläsare igång, och starten.
+Status: 2026-12-29 · **Målet är nått på en ledig dator, i bygge 47,** och 50 är snabbare än 49: 6,84 ms mot 7,07 i snitt på sex platser i release. Fulla krogen tar 1 ms mindre. Från start till spel tar det 8,4 s första gången och 7,0 därefter. Kvar: samma mätning med en webbläsare igång, och snabbare mark till 51.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 

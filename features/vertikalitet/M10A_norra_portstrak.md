@@ -1,5 +1,4 @@
-Status: 2026-12-26 · **Orkestratorn har sagt ja till formen (906) och bild med tre krav (909). Spelkoden är skriven till bygge 50, inte byggd.** Gren: `vertical/t10-norrport`, ovanpå `vertical/t0-bygge-50`.
-**2026-12-27: `north_cross_2` är skriven till bygge 51, inte byggd.** Gren: `vertical/t10-north-cross-2`. Se avsnittet "Murarmästarens gata" nedan.
+Status: 2026-12-29 · **Portvägen innanför Stone Gate finns i develop sedan 50,** sedd i spelet i båda städerna och mätt till 0,06 ms på grafikkortet. **Murarmästarens gata (`north_cross_2`) är skriven till 51, inte byggd.** Gren: `vertical/t10-north-cross-2`. Se avsnittet med det namnet nedan.
 Utkastet från 2026-12-19 ligger på `vertical/m10a-norrport` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10A · Portvägen, från Stone Gate ner till Coswalds gård

@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Beslutat till bygge 50,** alla fem i ordningen nedan. Folks del är skriven på `vertical/t3c-50`, inte byggd: punkterna, arbetet och arbetsytan. Rörelserna är kvar. Kroppen ägs av figurer, platserna och klockslagen av folk.
+Status: 2026-12-29 · **I develop sedan 50,** alla fem rörelserna, sedda i spelet i båda städerna och godkända (997, 1008). Kvar till 51: den som stryker tyg i hall 5 når bänken och inte tyget, Svens hammare följer med när järnet lyfts, och Rohese Sparrs pensel.
 
 # Folket arbetar
 

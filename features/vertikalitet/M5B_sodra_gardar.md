@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Gränden på muren är skriven och räknad, inte byggd.** Orkestratorn sa ja till förhandsbilden (873). Gren: `vertical/t10-sodra-gardar`, ovanpå bygge 49 (`05d41e3`), till bygge 50. **Maren's Slip** (`reed_route`) är skriven på samma gren.
+Status: 2026-12-29 · **Gränden på muren och Maren's Slip finns i develop sedan 50,** sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. Resten av bakgatorna skrivs till 51.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där
