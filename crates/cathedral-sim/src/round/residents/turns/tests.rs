@@ -133,7 +133,15 @@ fn day(nav: &NavData, turns: bool, stop: bool) -> Day {
             let there = there.contains(*id);
             !there && residents.people[*id].visit.is_some() && world.characters[*id].is_walking()
         });
-        if !stopped && let Some(id) = off.cloned() {
+        // The neighbour is on the way, and there is no going back.
+        let taken = patches[company].spots.iter().any(|spot| {
+            let owner = residents.reservations.owner(&spot.id);
+            owner.is_some_and(|who| !members.contains(who))
+        });
+        if !stopped
+            && taken
+            && let Some(id) = off.cloned()
+        {
             interrupt(&mut round, &mut world, &id);
             stopped = true;
         }
@@ -158,7 +166,8 @@ fn a_neighbour_stands_in_for_whoever_goes_off() {
         seen.full,
         seen.looks
     );
-    assert!(!seen.off.is_empty() && !seen.stood_in.is_empty());
+    assert_eq!(seen.off.len(), 3, "each of them once a day");
+    assert!(!seen.stood_in.is_empty());
     assert!(seen.full * 2 > seen.looks, "{} {}", seen.full, seen.looks);
     assert_eq!(seen.lost, 0.0);
     // Control: as it was in build 52.

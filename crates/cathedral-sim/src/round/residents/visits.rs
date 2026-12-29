@@ -37,7 +37,10 @@ const STAND_IN: [f64; 2] = [150.0, 330.0];
 /// Nobody stands at another's place after this hour.
 pub(super) const HOME_BY: f64 = 17.0;
 /// How soon they look again when there is no room at home, in seconds.
-const LOOK_AGAIN_S: f64 = 5.0;
+pub(super) const LOOK_AGAIN_S: f64 = 5.0;
+/// They walk as fast as ever when the clock runs fast, and would come home in the middle of the
+/// night. So nobody sets out unless a day takes at least so many seconds.
+pub(super) const LONG_DAY_S: f64 = 3_000.0;
 
 /// Where one is going, or stands.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -85,6 +88,20 @@ fn on_the_street(nav: &NavData, [x, z]: [f64; 2]) -> Option<usize> {
         .min_by(|&a, &b| far(a).total_cmp(&far(b)))
 }
 
+/// Which patches have a place more than residents. Nobody goes to any other, and so there is always
+/// room at home for whoever comes back: two who stood at each other's could wait for good. A
+/// company has never room.
+pub(super) fn has_room(nav: &NavData, people: &BTreeMap<ActorId, Resident>) -> Vec<bool> {
+    let patches = &nav.resident_places().patches;
+    let mut left: Vec<usize> = patches.iter().map(|patch| patch.spots.len()).collect();
+    for r in people.values() {
+        left[r.patch] = left[r.patch].saturating_sub(1);
+    }
+    let room = patches.iter().zip(left);
+    room.map(|(patch, left)| left > 0 && !patch.is_company())
+        .collect()
+}
+
 /// Who goes, and to which patches. The shortest way from their home to each of those doors leads
 /// over the middle of one of the streets.
 pub(super) fn callers(
@@ -96,6 +113,7 @@ pub(super) fn callers(
     if most == 0 {
         return BTreeMap::new();
     }
+    let room = has_room(nav, people);
     let mut callers: BTreeMap<ActorId, Vec<usize>> = BTreeMap::new();
     let mut asked = 0;
     for (street, share) in STREETS {
@@ -110,9 +128,8 @@ pub(super) fn callers(
             let far = streets[patches[patch].graph_node];
             reach.contains(&far).then_some(far)
         };
-        // Those who stand together stay together, and there is never room for one more.
         let doors: Vec<(usize, f64)> = (0..patches.len())
-            .filter(|&patch| !patches[patch].is_company())
+            .filter(|&patch| room[patch])
             .filter_map(|patch| Some((patch, far(patch, BEYOND_M)?)))
             .collect();
         let mut near: Vec<(&ActorId, usize, f64)> = people

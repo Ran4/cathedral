@@ -44,6 +44,9 @@ pub(super) struct Resident {
     /// The company where they are to stand in for somebody, and until when they try ([`turns`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     called: Option<(usize, f64)>,
+    /// The day when they last had somebody stand in for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    turned: Option<i64>,
     weather: Option<ResidentWeather>,
     weather_retry_until: f64,
 }
@@ -396,6 +399,7 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
                 recovery_remaining: HUNGER_MAX,
                 visit: None,
                 called: None,
+                turned: None,
                 weather: None,
                 weather_retry_until: 0.0,
             },
@@ -1133,13 +1137,14 @@ pub(super) fn tick(
                     break;
                 }
             }
-            if !moved && !turns::wait_near(round, world, nav, &mut residents, &id, &mut r) {
+            if !moved && !turns::wait_near(round, world, nav, &mut residents, &id, &mut r, now) {
                 settle(&mut r, &id, now);
             }
             residents.people.insert(id, r);
             continue;
         }
         if !r.retiring
+            && clock.seconds_per_day() / clock.scale() >= visits::LONG_DAY_S
             && (visits::leave(round, world, nav, &mut residents, &id, &mut r, time)
                 || turns::change_places(
                     round,
@@ -1156,7 +1161,9 @@ pub(super) fn tick(
             residents.people.insert(id, r);
             continue;
         }
+        // A company has its turns, and each of them their own place.
         if !r.retiring
+            && !patch.is_company()
             && residents.optional.len() < cap
             && !residents.departing.contains(&r.patch)
             && hash01("resident_move", &id, r.epoch) < 0.65

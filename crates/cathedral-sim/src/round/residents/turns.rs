@@ -5,16 +5,17 @@
 //!
 //! [`ResidentPatch::is_company`]: crate::nav::residents::ResidentPatch::is_company
 use super::{
-    visits::{around, free_spot, is_wet, set_out},
+    visits::{LOOK_AGAIN_S, around, free_spot, has_room, is_wet, set_out},
     *,
 };
 use std::ops::RangeInclusive;
 
 /// They change places between these hours, so that all are back before the evening.
 const HOURS: std::ops::Range<f64> = 7.5..14.5;
-/// How readily they do, each time they have stood a while. Only one of a company is off at a time.
+/// Only one of a company is off at a time, and each of them once a day before anybody goes again.
+/// Then they go so readily, each time they have stood a while.
 const OFTEN: f64 = 0.35;
-/// How far off the neighbours live, over the streets, and how many of them each company knows.
+/// How far off the neighbours live, over the streets, and how many of the nearest each company knows.
 const NEAR_M: RangeInclusive<f64> = 15.0..=160.0;
 const NEIGHBOURS: usize = 6;
 /// So long a neighbour waits for the place to be free, in seconds. It takes the other two steps.
@@ -31,20 +32,18 @@ pub(super) fn neighbours(
         .map(|r| r.patch)
         .filter(|&patch| patches[patch].is_company())
         .collect();
+    let room = has_room(nav, people);
     let known = |company: usize| {
         let streets = around(nav, patches[company].graph_node, *NEAR_M.end());
-        let lot = |id: &ActorId| hash01("resident_neighbour", id, company as u64);
-        let mut near: Vec<&ActorId> = people
+        let mut near: Vec<(f64, &ActorId)> = people
             .iter()
-            .filter(|(_, r)| {
-                let patch = &patches[r.patch];
-                !patch.is_company() && NEAR_M.contains(&streets[patch.graph_node])
-            })
-            .map(|(id, _)| id)
+            .filter(|(_, r)| room[r.patch])
+            .map(|(id, r)| (streets[patches[r.patch].graph_node], id))
+            .filter(|(far, _)| NEAR_M.contains(far))
             .collect();
-        near.sort_by(|a, b| lot(a).total_cmp(&lot(b)));
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
         near.truncate(NEIGHBOURS);
-        near.into_iter().cloned().collect()
+        near.into_iter().map(|(_, id)| id.clone()).collect()
     };
     companies
         .into_iter()
@@ -69,8 +68,11 @@ pub(super) fn change_places(
         return false;
     };
     let others = || people.people.values();
+    let today = Some(time.day);
+    let again = r.turned == today;
     if !HOURS.contains(&(time.fraction * 24.0))
-        || hash01("resident_turn", id, r.epoch) >= OFTEN
+        || again && hash01("resident_turn", id, r.epoch) >= OFTEN
+        || again && others().any(|other| other.patch == r.patch && other.turned != today)
         // All the others are at their places.
         || others().any(|other| {
             other.patch == r.patch && (other.visit.is_some() || other.spot.is_none())
@@ -108,6 +110,7 @@ pub(super) fn change_places(
     if !set_out(round, world, nav, people, id, r, place) {
         return false;
     }
+    r.turned = today;
     let neighbour = people.people.get_mut(&neighbour).unwrap();
     neighbour.called = Some((r.patch, now + CALLED_S));
     true
@@ -146,11 +149,13 @@ pub(super) fn wait_near(
     people: &mut Residents,
     id: &ActorId,
     r: &mut Resident,
+    now: f64,
 ) -> bool {
     let claims = people.reservations.claims(id);
     if claims.is_some_and(|claims| claims.occupied.is_some()) {
         // They have a place there already.
-        return false;
+        r.dwell_until = now + LOOK_AGAIN_S;
+        return true;
     }
     let known = people.neighbours.get(&r.patch).into_iter().flatten();
     let place = known

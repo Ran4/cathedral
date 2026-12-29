@@ -55,13 +55,14 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
 
 * Bygge, prov och tre dygn i båda städerna, med köpen och alibigåtan jämförda mot bygget före.
 * **I 52 (1064):** buden från Grey Press går ända ner till Wickmarket, för stora trappan var den tommaste vägen av alla. Räknat blir det 12 passager mitt i trappan
-  mellan 08:24 och 11:30. De 1 000 extra får 45 platser i grupper om två och tre vid trappan och längs Fabric Way (`features/gangvagarna_bakas_om.md`, den andra bakningen).
+  mellan 08:24 och 11:30. De extra får 43 platser (45 i den platta staden) i grupper om två och tre vid trappan och längs Fabric Way (`features/gangvagarna_bakas_om.md`, den andra bakningen).
 * **Till 53, skrivet 2026-12-29, inte byggt: korta ärenden för högst 80 av de extra** (`round/residents/visits.rs`), 08:00–11:30 och 12:30–15:30, inte på Bellday och inte i regn.
   De går till en ledig plats vid en dörr på andra sidan en tom gata, står där 20–60 sekunder och går hem. Högst 36 är ute samtidigt. Platsen är en av de bakade, så ingen kan stå i någon.
   Gatorna är de som fortfarande var tomma på bilds promenad genom 52 (1117). I den platta staden är trappan och vägen till Ilvane avskurna, så där blir de färre än 80.
-* **Till 53, skrivet 2026-12-29, inte byggt: grupperna byts ut** (`round/residents/turns.rs`). De 45 som står tillsammans har ingen ledig plats bland sig, så ingen av dem rörde sig på hela
-  dagen. Nu går en i taget bort till en grannes hus mellan 07:30 och 14:30, och den grannen står i stället för dem i en till två timmar. Alla är tillbaka före 18. På natten går de in genom
+* **Till 53, skrivet 2026-12-29, inte byggt: grupperna byts ut** (`round/residents/turns.rs`). De 43 som står tillsammans (45 i den platta staden) har ingen ledig plats bland sig, så ingen av dem rörde sig på hela
+  dagen. Nu går en i taget bort till en grannes hus mellan 07:30 och 14:30, och den grannen står i stället för dem i en till två timmar. Var och en går en gång om dagen innan någon går igen, och alla är tillbaka före 18. På natten går de in genom
   sin egen dörr, som alla som har en. Det ritar spelet redan i 52, men i spelmotorns spår ser det ut som att de står kvar.
+* **När klockan går fort** (T-tangenten) ger sig ingen av, för de går lika sakta ändå och skulle komma hem mitt i natten. Ingen går heller till en plats där alla platser har en boende.
 * Spaken för båda är `CATHEDRAL_NO_VISITS=1`. Över 0,3 ms per bildruta tas ärendena bort igen.
 
 Andel av tiden mellan 9 och 12 när någon alls syns i bilds kameror, med 1 000 extra i den klättrande staden. 51 och 52 är räknade av bild. 53 är en modell i Python på spåret från 52
