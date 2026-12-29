@@ -20,11 +20,16 @@ extra har platser som är reserverade för dem. Det var rollistan som stod i var
 - **Köer.** Varje stånd har en kö som är lagd i förväg (`round/stand_table.rs`), 70 cm mellan var och en,
   en rad eller en båge från disken. Den håller sig 80 cm från gatans mitt och 1,6 m från vagnarnas spår.
   Averils brödkö är som förut (`round/bread_line.rs`). Den som har handlat äter bredvid, inte i någon.
-- **Säljaren** står bakom sin disk, eller så nära den som posten tillåter när ståndet är stängt. De två
-  grytorna har sina kockar vid elden, på gatunoden.
+- **Säljaren** står bakom sin disk medan ståndet är öppet, och annars så nära den som posten tillåter. De
+  två kockarna rör sig som förut mellan elden och gästerna, men ställer sig aldrig i någon. En säljare som
+  blir tilltalad på väg till disken stannar och svarar, som andra på väg till sin post.
+- **Full kö.** Den som inte skulle få plats, när alla som redan är på väg har kommit fram, väljer ett annat
+  stånd eller äter hemma.
 - **Egna platser** delas ut en gång, när staden börjar (`share_out_places` i `round/standing.rs`): först den
   som inte får gå längre än ett steg, sedan efter id, och aldrig närmare än 60 cm från en annans plats.
   De sparas i spelet och är desamma varje dag. Får någon en ny post får de en plats där.
+  På Wickmarket och the Tallage räcker marken inte inom 5 m, så de sista står upp till 9 m ut på torget
+  och räknas som framme där.
 - **Är platsen tagen just då** ställer sig den som kommer bredvid, på det håll de kommer från. Det gäller
   också vid brunnar, under tak i regn och framför hemdörren på dagen.
 - På natten räknas inte den som är hemma: spelet ritar dem inomhus.

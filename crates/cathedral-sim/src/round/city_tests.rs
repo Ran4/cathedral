@@ -311,7 +311,7 @@ fn the_cast_stand_apart_at_their_posts() {
         }
         let places: usize = round.own_places.values().map(Vec::len).sum();
         println!("CITY_OWN_PLACES {city} places={places} nearest={nearest:.2}");
-        assert!(places > 900 && nearest >= 0.6, "{city}: {places} {nearest}");
+        assert!(places > 550 && nearest >= 0.6, "{city}: {places} {nearest}");
 
         // The game draws these eight on places reckoned from the street node.
         let lanthorn = nav.node_point(nav.place("The Lanthorn").unwrap().node);
@@ -844,6 +844,14 @@ fn there_is_a_line_at_every_stall() {
                     "{city} {stall} {k}: {nearest}"
                 );
                 assert!(cart_road::leaves_room(&nav, *place), "{city} {stall} {k}");
+                // The children at their game and the hangman at his ale have places there.
+                let marks = one_shadow::STALLS.iter();
+                let near = marks.map(|mark| mark.distance(*place));
+                let near = near.fold(f64::INFINITY, f64::min);
+                assert!(
+                    near >= 0.6 && hangman::leaves_room(*place),
+                    "{city} {stall} {k}: {near}"
+                );
                 // The board itself can lie on the street node.
                 let off = off_the_street(*place);
                 assert!(

@@ -57,29 +57,30 @@ fn pairs(city: &City, lanthorn: Vec3) -> Vec<([ActorId; 2], Vec3)> {
     found
 }
 
-/// For how long who stood in whom, from eight o'clock and so many hours on.
+/// For how long who stood in whom, for so many `hours` after they have come where they belong from
+/// where the city sets them down at `start`.
 fn stood_in_each_other(
     nav: &Arc<NavData>,
     crowded: bool,
+    (start, settle): (Office, f64),
     hours: f64,
 ) -> BTreeMap<[ActorId; 2], f64> {
     let setup = EngineConfig {
         nav: Some(Arc::clone(nav)),
-        clock: WorldClock::new(3_600.0, Office::Dayspring, 1, DEFAULT_NIGHT_BRIGHTNESS),
-        ..config(Office::Dayspring)
+        clock: WorldClock::new(3_600.0, start, 1, DEFAULT_NIGHT_BRIGHTNESS),
+        ..config(start)
     };
     let mut city = City::build(setup, &assets().seed, FAR_CORNER);
     if crowded {
         city.engine.stand_in_each_other();
     }
     city.step_seconds = WALK_STEP;
-    let from = Office::Dayspring.start_fraction() + 1.0 / 24.0;
+    let from = start.start_fraction() + settle / 24.0;
     let lanthorn = nav.node_point(nav.place("The Lanthorn").unwrap().node);
     let mut since: BTreeMap<[ActorId; 2], f64> = BTreeMap::new();
     let mut seen = BTreeMap::new();
     let mut last_look = 0.0;
     city.step_until(12_000, "the same hour again", none, |city, _| {
-        // They come from their beds in the first hour.
         let day = city.engine.world().current_time.unwrap().game_days() - 1.0;
         if day >= from && city.now - last_look >= LOOK_S {
             last_look = city.now;
@@ -107,7 +108,8 @@ fn stood_in_each_other(
 
 pub(super) fn nobody_stands_in_anybody_all_day() {
     for nav in cities() {
-        let since = stood_in_each_other(&nav, false, 24.0);
+        // From the bell of nine, when some are drawn for the taverns of the evening after.
+        let since = stood_in_each_other(&nav, false, (Office::Lamplight, 3.0), 24.0);
         let sum: f64 = since.values().sum();
         let longest = since.values().copied().fold(0.0, f64::max);
         assert!(
@@ -120,7 +122,7 @@ pub(super) fn nobody_stands_in_anybody_all_day() {
 /// Control: without the rule it takes one morning to break it many times over.
 pub(super) fn without_the_rule_they_stand_in_each_other() {
     for nav in cities() {
-        let since = stood_in_each_other(&nav, true, 3.0);
+        let since = stood_in_each_other(&nav, true, (Office::Dayspring, 1.0), 3.0);
         let sum: f64 = since.values().sum();
         assert!(sum > 4.0 * PAIR_SECONDS, "{sum}");
     }

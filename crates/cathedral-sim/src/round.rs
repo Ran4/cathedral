@@ -1697,6 +1697,10 @@ impl Round {
                     .daily_round = lines;
             }
         }
+        // Whoever goes out tonight gets a place there, clear of those who are there every evening.
+        if let Some(nav) = world.nav.clone() {
+            self.share_out_places(world, &nav);
+        }
         moved
     }
 
@@ -7772,7 +7776,7 @@ fn nearest_open_stall(
             continue;
         }
         let distance = position.distance(stall.pitch);
-        if distance > STALL_SEEK_RADIUS_M {
+        if distance > STALL_SEEK_RADIUS_M || !round.has_room_in_line(s, id) {
             continue;
         }
         let sparks = *purse.get_or_insert_with(|| world.spendable_sparks(id));
@@ -8079,7 +8083,10 @@ fn service_sources(
             {
                 route_path_to_point(nav, &drawer, position, target)
             } else {
-                route_path(nav, &drawer, position, target)
+                let place = round.stand_at(world, nav, &drawer, target);
+                place
+                    .and_then(|place| route_path_to_point(nav, &drawer, position, place))
+                    .or_else(|| route_path(nav, &drawer, position, target))
             };
             match path {
                 Some(path) => set_route(world, &drawer, path),
@@ -8339,6 +8346,11 @@ fn run_ladder(
                         && hungry_ox::stand(&id) != Some(*target)
                 }
                 Decision::WalkToLamp(_) | Decision::LightLamp(_) => !owed.lamps,
+                // Whoever keeps a stall goes to its board as others go to their post.
+                Decision::ErrandWalk(target) if round.has_their_board_at(&id, *target) => {
+                    let leg = round_leg(&round.people[&id], time);
+                    owed.leg != leg.map(|leg| round.due_point(&id, leg.at, time))
+                }
                 Decision::ErrandWalk(_) | Decision::ErrandAct => !owed.errand,
                 _ => false,
             });
@@ -8647,10 +8659,12 @@ fn choose_weather_shelter(
         let target = if refined {
             waiting::candidate(round, world, nav, id, index)
         } else {
-            // Under the small roof of a well there is not room for everybody at one point.
+            // Under the small roof of a well there is not room for everybody at one point, and
+            // under that of a stall there are its keeper and the first of the line.
             shelter_spread_target(nav, shelter, id, index).and_then(|at| {
-                let reach = shelter.spread_radius_m;
-                round.free_near(world, nav, id, at, reach, |p| shelter.contains(p))
+                let reach = 2.0 * shelter.spread_radius_m;
+                let aside = |p| round.stalls.iter().all(|stall| stall.leaves_room(p));
+                round.free_near(world, nav, id, at, reach, |p| shelter.contains(p) && aside(p))
             })
         };
         let Some(target) = target else {
@@ -9334,7 +9348,7 @@ fn decide_with_clock(
         return (step.map_or(Decision::Stay, Decision::LocalWander), None);
     }
     let local = |target| space.filter(|s| s.near(position) || s.near(target));
-    let apart = leg.is_some_and(|leg| round.stands_apart(nav, id, leg.at));
+    let apart = leg.is_some_and(|leg| round.has_a_post_at(nav, id, leg.at));
     let allowed = |target| {
         let open = |space: hangman::Space| space.allows(nav, position, target);
         local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))

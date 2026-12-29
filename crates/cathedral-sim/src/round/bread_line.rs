@@ -326,6 +326,25 @@ impl Round {
         }
     }
 
+    /// Whether `id` would find a place in the line at a stall, also when all who are on their way
+    /// there have come.
+    pub(super) fn has_room_in_line(&self, stall: usize, id: &ActorId) -> bool {
+        let Some(line) = self.stalls[stall].bread_line else {
+            return true;
+        };
+        let coming = self.people.iter().filter(|(who, person)| {
+            let errand = person.food.as_ref().filter(|errand| errand.stall == stall);
+            *who != id && errand.is_some_and(|errand| errand.phase == FoodPhase::Approaching)
+        });
+        self.stalls[stall].queue.len() + coming.count() < line.capacity
+    }
+
+    /// Whether `target` is where `id` keeps a stall.
+    pub(super) fn has_their_board_at(&self, id: &ActorId, target: Vec3) -> bool {
+        let mut stalls = self.stalls.iter();
+        stalls.any(|stall| stall.vendor.as_ref() == Some(id) && stall.keeper_place() == target)
+    }
+
     /// For the tests alone: everybody goes to the very point again, as before
     /// `features/ingen_star_i_nagon.md`.
     #[doc(hidden)]
