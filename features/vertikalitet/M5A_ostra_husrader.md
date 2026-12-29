@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Tre till är med i bygge 49: `crookneck`, `bellfounder_spur` och `maren_to_bell`. Yrkena på de äldre gatorna är skrivna till 50 men inte byggda. Utkastet från 2026-12-19 står kvar längre ner.
+Status: 2026-12-29 · Tre gator finns i develop sedan 46: `harne_road`, `east_cut_to_bell` och `east_residential_1`, högst 0,19 ms var. Tre till finns sedan 49: `crookneck`, `bellfounder_spur` och `maren_to_bell`, högst 0,12 ms på grafikkortet. Yrkena på de äldre gatorna är skrivna till 50. Utkastet från 2026-12-19 står kvar längre ner.
 
 # M5A · Från bostadsrad till öppen verkstadsgata
 

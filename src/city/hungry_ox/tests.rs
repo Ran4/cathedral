@@ -544,6 +544,17 @@ impl Drawn {
     /// Where a ray from within the house leaves it, if nothing stops it before and it does not go
     /// out by one of the holes: there one looks past the room into the empty house, or at the sky.
     fn leaks(&self, from: Vec3, way: Vec3, up: f32) -> Option<Vec3> {
+        self.leaks_but(from, way, up, |_| true)
+    }
+
+    /// The same when only some of the holes are ways out.
+    fn leaks_but(
+        &self,
+        from: Vec3,
+        way: Vec3,
+        up: f32,
+        open: impl Fn(&Hole) -> bool,
+    ) -> Option<Vec3> {
         let low = vec3(0.0, -0.06, 0.0);
         let high = vec3(SIZE.x, CEILING + up + 0.3, SIZE.y);
         let side = Vec3::select(way.cmpgt(Vec3::ZERO), high, low);
@@ -552,7 +563,7 @@ impl Drawn {
         let at = from + way * most;
         // A hair at the very edge of a hole is nothing.
         const HAIR: f32 = 0.004;
-        let out = HOLES.iter().any(|hole| {
+        let out = HOLES.iter().filter(|hole| open(hole)).any(|hole| {
             let y = at.y - if hole.of_the_room { up } else { 0.0 };
             let (along, off) = match hole.edge {
                 0 => (at.x, at.z),
@@ -658,6 +669,106 @@ fn the_room_has_no_holes() {
             assert!(holes.count() > 5, "a hole at {part:?} is not found");
         }
     }
+}
+
+/// The shadow maps rest on this (`src/scene/unseen.rs`): whoever is within sees out by the five doors
+/// alone, for nobody looks out through the glass, and all of the room is in the two blocks.
+#[test]
+fn whoever_is_within_sees_out_by_the_doors_alone() {
+    for (climbs, pack) in packs() {
+        let up = if climbs { RISE } else { 0.0 };
+        let room = Taproom(up);
+        for batch in &pack.batches {
+            for at in &batch.mesh.positions {
+                let [x, y, z] = *at;
+                let at = vec3(vec2(x, z).dot(ALONG), y, vec2(x, z).dot(INTO));
+                let held = BLOCKS.iter().any(|[low, high]| {
+                    let high = high.with_y(high.y + up) + 1e-3;
+                    at.cmpge(*low - 1e-3).all() && at.cmple(high).all()
+                });
+                // The lanterns in the lane and by the Cut are seen by the doors.
+                let outside = at.x > 20.05 || at.z > 28.05 || batch.name.starts_with("out ");
+                assert!(held || outside, "{} {at}", batch.name);
+            }
+        }
+
+        let drawn = Drawn::of(pack);
+        let here = Place::of(climbs);
+        let [_, reached] = here.walk(0.05);
+        let (mut eyes, mut leaks) = (0, Vec::new());
+        for cell in reached.iter().filter(|cell| *cell % 10 == IVec2::ZERO) {
+            let plan = place(*cell);
+            let floor = here.floor(plan) - here.floor;
+            let plan = own(plan);
+            for high in [0.9, 1.6, 2.2] {
+                let eye = vec3(plan.x, floor + high, plan.y);
+                if !room.holds(eye) {
+                    continue;
+                }
+                eyes += 1;
+                for way in all_about(600) {
+                    let leak = drawn.leaks_but(eye, way, up, |hole| !hole.has_glass());
+                    leaks.extend(leak.map(|at| (eye, at)));
+                }
+            }
+        }
+        assert!(eyes > 60, "{eyes}");
+        // A ray may slip between two boards that meet in a line.
+        assert!(leaks.len() <= 3, "climbs={climbs}: from and to {leaks:?}");
+
+        // Out here, in the walls and over the boards it does not hold.
+        for eye in [
+            vec3(15.0, up + 1.6, 29.0),
+            vec3(10.0, 1.6, -0.5),
+            vec3(19.8, up + 1.6, 22.0),
+            vec3(14.0, up + 3.3, 22.0),
+            vec3(14.0, up + 1.6, 12.0),
+        ] {
+            assert!(!room.holds(eye), "{eye}");
+        }
+    }
+}
+
+/// The doors are where the holes are, and the house over the way is where the plan has it.
+#[test]
+fn the_doors_and_the_warehouse_are_those_of_the_plan() {
+    let house = vec3(CORNER.x, 4.0, CORNER.y);
+    let eye = from_own(MIDDLE);
+    let eye = vec3(eye.x, 4.0 + RISE + 1.6, eye.y);
+    let prospect = Taproom(RISE).prospect(house, eye).unwrap();
+    assert_eq!(prospect.doors.len(), 5);
+    for WayOut {
+        corners,
+        out,
+        over_the_way,
+    } in &prospect.doors
+    {
+        let middle = corners.iter().sum::<Vec3>() / 4.0;
+        let just = |off: f32| own((middle + *out * off).xz());
+        let within = |at: Vec2| at.cmpge(Vec2::ZERO).all() && at.cmple(SIZE).all();
+        assert!(within(just(-0.1)) && !within(just(0.1)), "{middle}");
+        assert!(out.is_normalized() && corners.iter().all(|at| at.y >= 4.0));
+        // From the lane alone one sees the warehouse.
+        assert_eq!(over_the_way.is_some(), just(0.0).y > 27.9);
+    }
+
+    let plan = plan::load().buildings;
+    let warehouse = plan.iter().find(|house| house.id == "named_moorings_2");
+    let warehouse = warehouse.unwrap();
+    for (at, want) in warehouse.polygon.iter().zip(WAREHOUSE) {
+        let at = own(Vec2::from(*at));
+        assert!(at.distance(want) < 0.02, "{at} is not {want}");
+    }
+    // Its corner is the last that one sees of it, for its side goes back from there.
+    let side = own(Vec2::from(warehouse.polygon[2])) - WAREHOUSE[1];
+    assert!(side.x < 0.0 && side.y > 0.0, "{side}");
+    let (foot, eaves) = building_verticals(warehouse);
+    let view = View::terraces();
+    let higher = view.town_lift("named_moorings_2") - view.town_lift(HOUSE);
+    assert!(
+        foot == 0.0 && higher > 0.0 && WAREHOUSE_EAVES < eaves,
+        "{eaves}"
+    );
 }
 
 /// Where somebody stands in the room, in the bays and in the passage, with eyes at this height.

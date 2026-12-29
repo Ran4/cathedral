@@ -369,4 +369,61 @@ SLIP = Street(
     ],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP)}
+# From the Wool Gate to the gate of wax at the Wickmarket. Here the pack trains are counted before they go on, and
+# it is the first that a traveller sees of the city. The road is wide, so nothing goes over it, and the houses
+# stand at an angle to one another. What comes from who lives there is in `YARDS` and `approach.py`.
+WOOL = Street(
+    "west_approach", (-20.0, 306.0), {"omb_i0245": 2, "omb_f0336": 3, "omb_f0057": 3, "omb_f0058": 3},
+    width=20.0, dice=(10760, 101000, 102000, 10790, 10820),
+    last=(1.0, 1.25), first=(0.8, 1.05), step=(0.32, 0.48), most=1.75, brow=(0.22, 0.34), brow_most=2.0, halves=(0.3, 0.45),
+    arm=4.0, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.35), sail=(0.95, 1.25), board=(0.95, 1.1),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=95.0, boarded=0.08, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.25,
+    bays={"omb_f0057"}, oriels={"omb_f0057": (2.05, 1.0)}, numbers={"omb_f0057": 4, "omb_f0058": 5},
+    arms={"omb_i0245": (0.0, "bale"), "omb_f0058": (0.0, "cask")},
+    # Firewood lies by the door of the miller.
+    taken={"omb_f0336": (1.5, 3.0)},
+)
+
+# What only those who live there would have, before four houses of the same road: the gallery of the inn, the eaves
+# of the woman who dips candles, a wing of the mill, and the fleeces that are counted. The game sets this before
+# houses that it builds as ever, so none of it is a front.
+YARDS = Street(
+    "wool_yards", (-20.0, 306.0), {"omb_i0245": 2, "omb_f0336": 3, "omb_f0230": 3, "omb_f0231": 2},
+    width=20.0, dice=(10760, 101000, 102000, 10790, 10820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+    own={"omb_f0230": "inn", "omb_f0231": "dipper", "omb_f0336": "miller", "omb_i0245": "packs"},
+    baked=False,
+)
+
+# From the Stone Gate down to Coswald's Yard, the first of Fabric Way, ten metres and a half from wall to wall. Stone,
+# lime and long timber come in here on heavy carts, so nothing hangs low over the middle. A mistress of lenses,
+# a porter and one of the ward's two benchers live on the left as one comes in, and an old errand child and her
+# daughter on the right. Nobody lives in the three workshops below them. The master of the masons does right
+# behind, so they have what masons use.
+_WEST = {f"omb_f{n:04}": 2 for n in range(61, 66)}
+_EAST = {f"omb_f{n:04}": 0 for n in range(66, 72)}
+PORT = Street(
+    "fabric_way", (302.0, 98.4), _WEST | _EAST,
+    width=10.4, dice=(10760, 101000, 102000, 10790, 10820),
+    last=(0.95, 1.2), first=(0.75, 1.0), step=(0.28, 0.45), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
+    arm=3.6, rise=lambda h: (1.5, 1.55) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.75, 1.0), board=(0.95, 1.1),
+    carts=(2.0, 3.1), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=60.0, far=90.0, boarded=0.14, limes=(0.32, 0.26, 0.16, 0.22, 0.04), homes=0.5, few=0.6,
+    beside=0.35, glazed={"omb_f0061"}, ruined={"omb_f0064": 0}, vacant={"omb_f0067": -0.31}, lines=[("omb_f0066", "omb_f0068")],
+    moulds={"omb_f0070": -2.45, "omb_f0071": 2.75},
+    high={"omb_f0062", "omb_f0071"},
+    arms={"omb_f0062": (0.0, "planks"), "omb_f0065": (0.0, "basket"), "omb_f0071": (0.0, "stone")},
+    trades={"omb_f0061": "lenses", "omb_f0063": "packs", "omb_f0068": "baskets", "omb_f0069": "tools"},
+    signs={"omb_f0069": [(-0.3, 1.0, (1, 2))]},
+    shores=[("omb_f0063", "omb_f0069", (298.4, 98.4), 6.35, 10048)],
+    # All of it on the side where nobody walks along the walls: a bench, and what the workshops have put out. Before
+    # `omb_f0070` the men beside the horse of the Lantern Road come within half a metre of the wall.
+    baked=False,
+    stands=[
+        ("omb_f0066", 2.45, 0.22, 0, "bench"), ("omb_f0069", 3.25, 0.42, 3, "crates"), ("omb_f0070", 3.95, 0.20, 0, "blocks"), ("omb_f0071", 2.35, 0.30, 0, "small tub"),
+        ("omb_f0071", 3.45, 0.42, 0, "wood"),
+    ],
+    # A chest, sacks and crates stand by these walls. The shores stand along the whole of Crake's, and nobody
+    # opens anything at the house of the woman in the Stone House. The porters have nothing to sell.
+    taken={"omb_f0061": (1.2, 2.5), "omb_f0065": (-2.3, 2.8), "omb_f0064": (-9.0, 9.0), "omb_f0067": (-9.0, 9.0), "omb_f0063": (-9.0, 9.0), "omb_f0070": (-3.9, -0.9), "omb_f0071": (1.2, 3.9)},
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, WOOL, YARDS, PORT)}
