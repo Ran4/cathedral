@@ -69,8 +69,13 @@ gränden, och raderna vrider sig i kröken. Där finns ingen rännsten, och pöl
 hållas torra. Damm och barkspill ligger längs kanterna. Formen står i `mask.py` (`SLIP`), i kartans fjärde kanal. Den
 hör ihop med husen i `src/city/tanners.rs` och ska inte in utan dem.
 
-Gatans nät ligger 5,9 cm över den bara marken och 1,2 cm över en gård, och kanten högg av de stora hällarna. Där
-ritas därför marken som om den låg lika högt: mönstret flyttas längs blicken. Djupen står i `src/city/gator.rs`.
+Gatans nät ligger 5,9 cm över den bara marken och 1,2 cm över en gård eller ett torg, och runt varje nät går en kant
+10 cm ut och 9 cm ner i det som ligger under (`hem` i `src/city/terrain_trial/land.rs`). Stenarna följde förut med
+ner över kanten och började om på andra sidan. Mitt i en gata såg det ut som ett veck, en smal rand där raderna
+kröks (leverans 954, punkt 5). Därför ritas all mark, kanten också, som om den låg i gatans höjd: varje sten ligger där
+blicken möter den höjden, och mönstret går rakt över. Bara det som växer och samlas vid foten av en vägg står kvar
+vid väggen, annars gled det in under den när man gick bakåt. Djupen står i `src/city/gator.rs`. Kantens bild går dubbelt så fort som
+platsen, och på skillnaden ser skuggaren hur långt ner på kanten den är. Ett prov håller talen lika.
 
 Smuts och halm samlas längs väggar, i rännstenen vid gatans kant och i fickor, och gräs växer vid
 väggfoten. Rännstenen vandrar och är igentrampad här och där. Pölar står i den och blir fler när det
@@ -100,6 +105,17 @@ skulle lyktorna lysa sämre på marken. Annan sten är som den var.
 * **Taken** får sex toner, sot, mossa på de gamla och nylagda pannor här och där. Skiffern är
   gråare än förut.
 
+## Husens sten
+
+Bottenvåningarna, grunderna och de hus som är av gråsten har en egen bild, `wall_stone.ktx2`, målad av `paint.py`
+(`rubble`). De hade fältstenens. Den är gjord för 3,5 m men låg på 7 m av en vägg, så stenarna blev tre fjärdedels meter långa och suddiga
+på nära håll. Bilden visar dessutom samma stenar två gånger åt varje håll, så de vita bland dem kom igen var 3,5 m (leverans
+954, punkt 9). Den nya har stenar på 17 till 48 cm i ojämna skift, var femte delad i två låga, och ingen som man känner
+igen. Den är i snitt lika ljus som den gamla, så husens toner gäller som förut. Den är ett eget material i staden, `CityMaterials::rubble`,
+som skiljer sig från fältstenen bara i bilden och dess skala (`RUBBLE` i `src/city/gator.rs`). **Det som byggs till ett vanligt
+hus, i väggens plan eller intill den, ska vara av `rubble`** och ha 7 m per bild som väggen. Terrassernas murar har kvar fältstenen, som där ligger i sin rätta skala.
+`CATHEDRAL_COARSE_STONE=1` tar tillbaka den gamla på husen, för att jämföra två bilder.
+
 ## Terrasserna
 
 I staden som klättrar har murarna, trapporna och räckena samma väder som husen:
@@ -109,6 +125,9 @@ I staden som klättrar har murarna, trapporna och räckena samma väder som huse
   drygt tre decimeter. Varje krönsten har sin egen ton, med rinnmärken på sidorna och lav på toppen.
 * **I trappor** ligger smutsen där plansteget möter nästa steg. Det översta steget möter inget, så där ligger
   ingen. Nerifrån är det smutsen man skiljer stegen åt på. Kantstenar i gatan och stolparnas fötter är mörka av fötter.
+* **Trapporna upp till kyrkan** är huggna och lagda som de andra, av en blekare sten (`CHURCH_STONE` i
+  `src/city/street_ground/steps.rs`). De hade kyrkans egen väggbild, vars skift är mycket lägre än ett steg, och då såg trappan
+  flätad ut (leverans 954, punkt 8). De mörknar nu i regn som de andra.
 * **Murarna** får stänk och smuts efter höjden över gatan på sin egen sida.
 * **Räckena** är grå ek som husens timmer.
 
@@ -127,8 +146,8 @@ Två saker är ändrade, och ingen av dem ska synas:
 * **En grupp per sort.** `Ground`, `Walls` och Ilvanes `Flags` är bindless: 26 grupper blir 3. Sorterna är
   `Over<E>` i `src/materials.rs`, ett skal runt `ExtendedMaterial`. Det vänder ordningen på två tabeller,
   för annars läcker Bevy 0.19 minne varje gång vädret ändrar ett sådant material. Titta där vid byte av Bevy.
-* **Färre material.** Markens tio skiljer bara i tal, så talen ligger i en tabell i ett enda material och
-  nätets `MeshTag` säger vilken rad som gäller. Väggar som är lika i allt delar material. 26 material blir 13.
+* **Färre material.** Markens elva skiljer bara i tal, så talen ligger i en tabell i ett enda material och
+  nätets `MeshTag` säger vilken rad som gäller. Väggar som är lika i allt delar material. 27 material blir 14.
 
 `CATHEDRAL_OWN_GROUPS=1` och `CATHEDRAL_OWN_MATERIALS=1` tar tillbaka var sin del i samma program, bara
 för mätning. `CATHEDRAL_PLAIN_MATERIALS=1` ger staden dess vanliga material och är golvet att jämföra med.
@@ -199,6 +218,9 @@ renderaren har där spelaren står, i förpasset, i huvudpasset och i skuggorna.
     uv run --script scripts/gator/mask.py --png KATALOG
     LP_NUM_THREADS=2 uv run --script scripts/gator/look.py UT --tex KATALOG T08 T14
 
+`paint.py --only wall_stone` målar bara husens sten. `look.py --coarse` ritar husen med den gamla, och `--shaders KATALOG`
+tar skuggarna från en annan version, för att lägga två bilder bredvid varandra.
+
 Den ritar staden som klättrar, eller den platta med `--city level`. Murar, krön, räcken, trappor, socklar
 och mark räknar `scripts/gator/terraces.py` ut på samma sätt som spelets kod. Det tar tre minuter första
 gången och sparas som `terraces.npz` bland bilderna. Ändras murarna, trapporna eller marken: ta bort den
@@ -209,4 +231,5 @@ tabellerna i `scripts/terrain`. Skuggans ljus är inställt efter en spelbild av
 
 `src/city/gator/tests.rs`: grannar skiljer sig, regnet rinner under varje fönster utan att väggen
 får hål, varje vägg i båda städerna vet sin höjd över gatan, varje huggen sten vet sina kanter, ådringen
-följer virket, kartorna stämmer med gator, dörrar och hus, och materialen följer regn och natt.
+följer virket, kartorna stämmer med gator, dörrar och hus, och materialen följer regn och natt. Husens sten är
+fältstenen i allt utom bilden. `src/city/street_ground/steps/tests.rs`: varje trappa är av en enda sort sten, och bara kyrkans är blekare.

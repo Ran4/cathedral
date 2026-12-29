@@ -103,8 +103,15 @@ fn a_stair_is_stone_from_end_to_end_and_the_street_meets_it() {
         let street = |at: Vec2| drawn(&field, &mesh, at);
         raise(&mut stone, number, stair, &street, ground.walls());
         let flight = Flight::new(stair, &street);
-        assert_eq!(stone.light.is_empty(), stair.at(1.0, 0.0) <= CHURCH_Y);
-        assert_eq!(stone.paving.is_empty(), !stone.light.is_empty());
+        // All of a stair is of one stone, and that of the church is the only one with a hue.
+        let mut colours = stone.paving.colors.iter();
+        assert_ne!(colours.len(), 0);
+        let hue = |[red, _, blue, _]: &[f32; 4]| red != blue;
+        if of_the_church(stair) {
+            assert!(colours.all(hue), "{number}");
+        } else {
+            assert!(!colours.any(hue), "{number}");
+        }
 
         let axis = Axis {
             from: stair.foot,
@@ -219,7 +226,7 @@ fn a_row_of_stones_comes_down_to_the_kerb_at_its_ends() {
     for (number, row) in shoulders().iter().enumerate() {
         let mut stone = StepStone::default();
         shoulder(&mut stone, number, row, &street, ground.walls());
-        let corners = stone.light.positions.iter().chain(&stone.paving.positions);
+        let corners = stone.paving.positions.iter();
         let corners: Vec<[f64; 3]> = corners.map(|p| p.map(f64::from)).collect();
         let solids = [stone.solids.first(), stone.solids.last()];
         let solids = solids.map(|solid| f64::from(solid.unwrap().1[1]));

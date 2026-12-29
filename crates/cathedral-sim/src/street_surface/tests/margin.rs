@@ -560,6 +560,74 @@ fn a_way_along_a_wall_or_out_from_it_does_not_go_through_it() {
     }
 }
 
+/// It comes to the same, to the last bit, as to ask every pad.
+#[test]
+fn a_pad_out_of_reach_has_no_say_in_a_height() {
+    use build::{Bounds, Plan};
+    let outline = |[x, z]: Xz| {
+        [
+            [x, z],
+            [x + 1.4, z + 0.3],
+            [x + 1.1, z + 1.7],
+            [x - 0.3, z + 1.4],
+        ]
+    };
+    let outlines = [[0., 0.], [2.5, 0.4], [-4., 3.], [5., -6.]].map(outline);
+    let pads: Vec<_> = (1..)
+        .zip(&outlines)
+        .zip([0., 3., 8., 5.])
+        .map(|((id, xz), blend_m)| Pad {
+            id,
+            support: STREET,
+            xz,
+            world_y: hill(xz[0]).unwrap()[0] + 0.1 * f64::from(id),
+            blend_m,
+        })
+        .collect();
+    let plan = |all: bool, gentle: bool| Plan {
+        patch: ground(1, &ONE, 1.),
+        rings: Vec::new(),
+        pads: pads
+            .iter()
+            .map(|&pad| {
+                let everywhere = Bounds {
+                    min: [f64::NEG_INFINITY; 2],
+                    max: [f64::INFINITY; 2],
+                };
+                (if all { everywhere } else { Bounds::of(pad.xz) }, pad)
+            })
+            .collect(),
+        walls: vec![rect([1.6, -3., 2., 6.])],
+        bounds: Bounds::of(&OUTER),
+        gentle,
+    };
+
+    let mut points: Vec<Xz> = (0..90)
+        .flat_map(|i| (0..90).map(move |j| [i, j].map(|v| f64::from(v) * 0.37 - 16.)))
+        .collect();
+    // Right where a blend ends, and beside the edge of a pad that has none.
+    for pad in &pads {
+        let ends = [pad.blend_m, fill::NEAR, 0.];
+        for (corner, end) in pad.xz.iter().flat_map(|p| ends.map(|end| (p, end))) {
+            for over in [-2e-6, -1e-9, 0., 1e-9, 9e-7, 2e-6, 3e-5] {
+                let away = end + over;
+                let [x, z] = *corner;
+                points.extend([[x + away, z], [x - away, z], [x, z + away], [x, z - away]]);
+            }
+        }
+    }
+    for gentle in [false, true] {
+        let (near, all) = (plan(false, gentle), plan(true, gentle));
+        let mut moved = 0;
+        for &p in &points {
+            let [near, all] = [&near, &all].map(|plan| plan.height(p, hill(p), &hill).unwrap());
+            assert_eq!(near.to_bits(), all.to_bits(), "{p:?} {gentle}");
+            moved += usize::from(all != hill(p).unwrap()[0]);
+        }
+        assert!((1_000..points.len() - 1_000).contains(&moved), "{moved}");
+    }
+}
+
 #[test]
 fn a_gentle_blend_does_not_double_the_slope_by_a_door() {
     let ground = divide(LIMITS, &[]);

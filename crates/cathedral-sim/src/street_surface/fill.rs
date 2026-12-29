@@ -3,7 +3,7 @@
 //! Each named boundary is divided once, before any patch is filled. Rows of a
 //! fixed world raster supply the interior points. Both sides of a seam
 //! therefore hold the same corners by construction, in any order of the records.
-use super::build::{Bounds, Edges, Plan};
+use super::build::{Bounds, Edges, Plan, SPARE};
 use super::cdt::{FRAME, Fault, Net};
 use super::geometry::*;
 use super::{Crew, ErrorKind, Margin, Pad, Profile, SupportId, SurfaceError, Xz};
@@ -33,7 +33,10 @@ pub(super) type Runs = BTreeMap<(u32, usize), Vec<Xz>>;
 
 /// One patch in triangles, and the runs of its own boundaries.
 pub(super) struct Draft {
-    pub faces: Vec<[Xz; 3]>,
+    /// No two of them have the same key.
+    pub corners: Vec<Xz>,
+    /// By their places among the corners.
+    pub faces: Vec<[u32; 3]>,
     pub runs: Runs,
 }
 
@@ -114,6 +117,10 @@ impl<'a> Size<'a> {
         let near = self.cells.get(&cell(p)).map(Vec::as_slice);
         near.unwrap_or_default().iter().fold(step, |size, &i| {
             let part = &self.list[i];
+            // So far out it asks for nothing finer than the widest spacing.
+            if part.reach.misses(p, SPARE) {
+                return size;
+            }
             size.min(part.fine + 0.5 * (away(p, part.xz) - part.blend).max(0.0))
         })
     }
@@ -141,7 +148,7 @@ impl<'a> Size<'a> {
 
 /// The sides of the pads, which the triangles must follow.
 fn guides(plan: &Plan<'_>) -> Vec<Line> {
-    let sides = plan.pads.iter().flat_map(|pad| sides(pad.xz));
+    let sides = plan.pads.iter().flat_map(|(_, pad)| sides(pad.xz));
     sides.map(|(a, b)| [a, b]).collect()
 }
 
@@ -343,7 +350,8 @@ impl Fill<'_, '_> {
         Ok(())
     }
 
-    fn triangles(self) -> Result<Vec<[Xz; 3]>> {
+    /// The corners and the triangles between them.
+    fn triangles(self) -> Result<(Vec<Xz>, Vec<[u32; 3]>)> {
         // Neighbours in a band follow each other, so each walk stays short.
         let band = |p: Xz| (p[1] / (4.0 * self.plan.patch.spacing_m)).floor();
         let mut order: Vec<_> = self.raw.iter().map(|(&k, &p)| (k.xz(), p)).collect();
@@ -400,13 +408,10 @@ impl Fill<'_, '_> {
                 open.push(m as u32);
             }
         }
-        Ok(net
-            .faces
-            .iter()
-            .zip(inside)
-            .filter(|&(_, v)| v == Some(true))
-            .map(|(face, _)| face.map(|i| raw[(i - FRAME) as usize]))
-            .collect())
+        let faces = net.faces.iter().zip(inside);
+        let faces = faces.filter(|&(_, v)| v == Some(true));
+        let faces = faces.map(|(face, _)| face.map(|i| i - FRAME)).collect();
+        Ok((raw, faces))
     }
 }
 
@@ -429,7 +434,7 @@ pub(super) fn generate(
         found.widest = found.widest.max(plan.patch.spacing_m);
         found
             .pads
-            .extend(plan.pads.iter().map(|&pad| (pad.id, pad)));
+            .extend(plan.pads.iter().map(|&(_, pad)| (pad.id, pad)));
         if let Profile::Raised { margin } | Profile::Climb { margin, .. } = plan.patch.profile
             && !found.margins.iter().any(|&m| std::ptr::eq(m, margin))
         {
@@ -508,11 +513,15 @@ pub(super) fn generate(
             s *= 0.5;
             fill.raster(s, false)?;
         }
-        let faces = fill.triangles()?;
+        let (corners, faces) = fill.triangles()?;
         if faces.is_empty() {
             return Err(plan.error(ErrorKind::PrecisionLoss));
         }
-        Ok(Draft { faces, runs: own })
+        Ok(Draft {
+            corners,
+            faces,
+            runs: own,
+        })
     };
     crew.each(plans.len(), draft).into_iter().collect()
 }

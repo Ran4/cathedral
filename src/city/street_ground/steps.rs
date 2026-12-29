@@ -16,12 +16,11 @@ use crate::controller::CollisionWorld;
 #[cfg(test)]
 mod tests;
 
-/// A flight up to the church is of its own light stone. The others are of the stone
-/// of the streets, which gets as dark as they do in the rain.
+/// A flight up to the church is of a paler stone than the others, and colder: so many times
+/// their colour. It is cut and laid as they are. It had the picture of the walls of the church,
+/// whose courses are so much smaller than a step that the stair looked plaited.
 const CHURCH_Y: f64 = 29.5;
-/// That stone is limestone, and the sun turns it white beside the dark street. This leaves it
-/// lighter than the street and no more.
-const CHURCH_STONE: [f32; 3] = [0.60, 0.59, 0.57];
+const CHURCH_STONE: [f32; 3] = [1.24, 1.25, 1.27];
 /// How far the paving is drawn above the ground.
 const PAVING_M: f32 = 0.024;
 /// The fieldstone has this scale on the houses.
@@ -115,7 +114,6 @@ impl Axis {
 /// top.
 #[derive(Default)]
 pub(super) struct StepStone {
-    pub light: MeshData,
     pub paving: MeshData,
     pub sides: MeshData,
     pub solids: Vec<([[f32; 2]; 4], [f32; 2])>,
@@ -270,12 +268,8 @@ fn raise(
     let beside = beside.map(|(share, side)| axis.at(long * share, side).map(|v| v as f32));
     let beside = beside.map(|at| street(Vec2::from_array(at)));
     let bottom = beside.fold(lowest, f32::min) - BELOW_M;
-    let light = stair.at(1.0, 0.0) > CHURCH_Y;
-    let mesh = if light {
-        &mut out.light
-    } else {
-        &mut out.paving
-    };
+    let mesh = &mut out.paving;
+    let first = mesh.colors.len();
     if stair.steps == 0 {
         landing(mesh, number, stair, &axis);
     } else {
@@ -284,6 +278,9 @@ fn raise(
             let side = Side::new(number, &flight, right, walls);
             draw_kerb(mesh, &side, &side.kerb(street));
         }
+    }
+    if of_the_church(stair) {
+        make_pale(mesh, first);
     }
 
     let corner = |along: f64, side: f64| {
@@ -874,14 +871,8 @@ fn shoulder(
     };
     let [first, last] = eased.map(|ease| ease.map(|[_, run]| run));
     let bends = [first, last.map(|run| long - run)];
-    let mut churches = stairs()
-        .iter()
-        .filter(|stair| stair.at(1.0, 0.0) > CHURCH_Y);
-    let mesh = if churches.any(|stair| inner.iter().any(|&p| stair.holds(p))) {
-        &mut out.light
-    } else {
-        &mut out.paving
-    };
+    let mesh = &mut out.paving;
+    let begun = mesh.colors.len();
     // On to the next row.
     let end = if goes_on {
         long + SUNK_M
@@ -943,6 +934,23 @@ fn shoulder(
         }
     }
     mesh.reset_brush();
+    let mut churches = stairs().iter().filter(|stair| of_the_church(stair));
+    if churches.any(|stair| inner.iter().any(|&p| stair.holds(p))) {
+        make_pale(mesh, begun);
+    }
+}
+
+fn of_the_church(stair: &Stair) -> bool {
+    stair.at(1.0, 0.0) > CHURCH_Y
+}
+
+/// Turns all that was drawn from this corner on into the stone of the church.
+fn make_pale(mesh: &mut MeshData, first: usize) {
+    for colour in &mut mesh.colors[first..] {
+        for (part, tone) in colour.iter_mut().zip(CHURCH_STONE) {
+            *part *= tone;
+        }
+    }
 }
 
 /// An upright face of fieldstone. Its foot goes to the right for whoever looks at it.
@@ -997,11 +1005,6 @@ pub(super) fn step_stone(street: &dyn Fn(Vec2) -> f32, walls: &[Quad]) -> StepSt
     for (number, row) in shoulders().iter().enumerate() {
         shoulder(&mut stone, number, row, street, walls);
     }
-    for colour in &mut stone.light.colors {
-        for (part, tone) in colour.iter_mut().zip(CHURCH_STONE) {
-            *part *= tone;
-        }
-    }
     stone
 }
 
@@ -1023,11 +1026,6 @@ pub(in crate::city) fn build_steps(
         collision_world.add_convex_prism(&outline, bottom, top);
     }
     for (material, data, name) in [
-        (
-            &materials.limestone,
-            stone.light,
-            "Terrace stairs to the church",
-        ),
         (&materials.paving, stone.paving, "Terrace stairs"),
         (&materials.fieldstone, stone.sides, "Terrace stair sides"),
     ] {
