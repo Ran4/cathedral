@@ -639,7 +639,7 @@ second every kind of ground and of wall a material of its own, also where one do
 several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
 `CATHEDRAL_COARSE_STONE=1` (for looking only: the stone of the common houses has the picture of the fieldstone
 as before, three times as coarse, to lay two pictures side by side),
-`CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons and the ground
+`CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons, the lime under the Stone Gate and the ground
 trodden to earth before the gates of the Cut; the slabs of the Cut and of Tanners' Slip stay),
 `CATHEDRAL_NO_LANTERNS=harne_road,the_cut` (leaves out the lanterns of the streets with these files, on
 iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they cost; `all` for every one. They burn from
@@ -652,6 +652,10 @@ without the fronts of `src/city/fronts.rs`, as they were before, to measure what
 whoever walks into them. The line `[tanners]` in the log says that it took),
 `CATHEDRAL_NO_LOFT=1` (for measuring only: the tenter loft over the fifth and sixth cloth halls is not drawn, nor the louvres before it.
 What stops a body there stops it all the same. The line `[loft]` in the log says that it took),
+`CATHEDRAL_OLD_GATES=1` (for measuring, or to lay two pictures side by side: the great gates are the plain boxes and planks that they were,
+`src/city/gates/works.rs`. What stops a body is the same with it and without. The line `[gates]` in the log says that it took),
+`CATHEDRAL_RIVER_GATE=0.5` and `CATHEDRAL_STONE_GATE=0.5` (for looking only: the leaves of that gate are held half open. 1 is open, and 0 is
+shut, at the River Gate with the bar down. What stops a body, the sounds and the clock do not ask),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
 what they cost. Their solids stay, and so does the hole in the wall of the warehouse),
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the

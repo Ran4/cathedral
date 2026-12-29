@@ -656,6 +656,7 @@ fn build_city(
     }
     chimney_anchors.extend(wickmarket::chimneys(trial));
     chimney_anchors.extend(green::smokes(trial));
+    chimney_anchors.extend(gates::works::chimneys(trial));
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
         &mut meshes,
@@ -979,6 +980,7 @@ fn build_city(
             &mut collision_world,
         );
     }
+    gates::works::spawn(&mut commands, &mut meshes, &city_materials, &bridge, trial);
     gate_fires::spawn(
         &mut commands,
         &mut meshes,
@@ -1584,6 +1586,8 @@ fn build_buildings(
         let at_marens = maren::carves(&building.id);
         // The cloth halls are `drapers`'s own, but for their doors.
         let is_hall = drapers::carves(&building.id);
+        // The walls of the towers of a gate are `gates`'s, but not their windows and roofs.
+        let is_gate = gates::works::carves(&building.id);
         if is_sluice || is_tower || at_marens || is_hall {
             sluice::keep_door(&mut openings);
         } else if !carved {
@@ -1615,8 +1619,10 @@ fn build_buildings(
                     .clone()
             }
             None if carved || at_marens => building.polygon.clone(),
-            // Their walls and roofs are `sluice`'s, `tally`'s, `bell_square`'s and `drapers`'s own.
-            None if is_sluice || is_tally || is_tower || is_hall => building.polygon.clone(),
+            // Their walls are `sluice`'s, `tally`'s, `bell_square`'s, `drapers`'s and `gates`'s own.
+            None if is_sluice || is_tally || is_tower || is_hall || is_gate => {
+                building.polygon.clone()
+            }
             None => {
                 let openings = cut.as_ref().unwrap_or(&openings);
                 let mut gates = fronts::gates(building, trial);
@@ -8506,7 +8512,9 @@ fn build_gatehouses(
         ),
     ];
     for (name, center, size) in houses {
-        spawn_upper_store(commands, assets, materials, center, size, name);
+        if !gates::works::covers(name) {
+            spawn_upper_store(commands, assets, materials, center, size, name);
+        }
         collision_world.add_box(center - size * 0.5, center + size * 0.5 + Vec3::Y * 3.5);
     }
 }

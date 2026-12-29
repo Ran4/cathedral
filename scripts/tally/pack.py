@@ -92,44 +92,98 @@ def shade(meshes, n, near=(), floor=0.0):
 SOLID, BURIED = ("oak", "dark", "cut", "plaster", "tile", "sack", "clay"), ("oak", "dark", "cut", "plaster")
 # A face lies against another if that is so near everywhere, seen from points so far apart.
 AGAINST, POINTS = 0.012, 0.08
+# One looks into a crack if a line goes out of it that far, leaning so little from its side. What one sees there
+# is dark in any case if something is so near behind it, also for one who looks aslant.
+OPEN, LEAN, BEHIND = 0.30, 0.06, 0.30
 
 
-def bury(meshes):
+def spots(q):
+    """The way out of the triangle `q`, and places all over it. One without a surface has none."""
+    way = np.cross(q[1] - q[0], q[2] - q[0])
+    size = np.linalg.norm(way)
+    if size < 1e-9:
+        return Vector(), []
+    way = way / size
+    n = int(min(60, np.ceil(max(np.linalg.norm(q[k] - q[k - 1]) for k in range(3)) / POINTS))) + 1
+    middle, out = q.mean(0), []
+    for i in range(n + 1):
+        for j in range(n + 1 - i):
+            p = q[0] + (q[1] - q[0]) * (i / n) + (q[2] - q[0]) * (j / n)
+            # Up to its edges, but not on them.
+            out.append(Vector(p + (middle - p) * min(0.05, 0.004 / max(np.linalg.norm(middle - p), 1e-9)) + way * 0.0004))
+    return Vector(way), out
+
+
+def lies_against(tree, q):
+    """Whether something of `tree` lies against all of the triangle `q`."""
+    way, places = spots(q)
+    return all(tree.ray_cast(p, way, AGAINST)[0] is not None for p in places)
+
+
+def seen_past(whole, rest, q, wall, out, ground):
+    """Whether one who looks into the crack before the triangle `q` would see far past it if it were gone. All the
+    faces are in `whole`, and in `rest` those that are left. The wall of the house is in neither. Nobody looks out
+    through it at what is before it, nor up through the `ground`, which has a height at a place. A gate may stand
+    open, with its leaves behind the wall."""
+    way, places = spots(q)
+    x = way.orthogonal().normalized()
+    z = way.cross(x)
+    fan = [(x * np.cos(t) + z * np.sin(t) + way * LEAN).normalized() for t in np.arange(24) * pi / 12]
+    for p in places:
+        soil, before = ground(p), (p - wall).dot(out) > -0.02
+        if p.y < soil:
+            continue
+        # Straight from above or below one looks only at the end of a crack.
+        for d in (d for d in fan if abs(d.y) < 0.97):
+            end = p + d * OPEN
+            if end.y < soil or (before and (end - wall).dot(out) < 0) or whole.ray_cast(p, d, OPEN)[0] is not None:
+                continue
+            at, far = p, 0.0
+            while far < BEHIND:
+                hit, normal, _, on = rest.ray_cast(at, -d, BEHIND - far)
+                if hit is None:
+                    return True
+                # The game does not draw what turns its back.
+                if normal.dot(d) > 0:
+                    break
+                at, far = hit - d * 0.0002, far + on + 0.0002
+            else:
+                return True
+    return False
+
+
+def bury(house, cities, meshes):
     """Leave out the faces that lie against others all over, as the back of a stud does on its wall. Gives how many."""
-    solid = [a for name, a in meshes.items() if name in SOLID]
+    import fronts
+
+    wall, along, out = Vector(house.side.at(0, 0, 0)), Vector(house.side.at(1, 0, 0)) - Vector(house.side.at(0, 0, 0)), Vector(house.side.out)
+    # What both cities have hangs over the street in both.
+    ground = lambda p: min(house.foot((p - wall).dot(along), c) for c in (fronts.LEVEL, fronts.TERRACES) if cities & c)
+    solid = {name: a for name, a in meshes.items() if name in SOLID}
     if not solid:
         return 0
-    first = np.cumsum([0] + [len(a["p"]) for a in solid])
-    tree = BVHTree.FromPolygons(np.concatenate([a["p"] for a in solid]).tolist(), np.concatenate([a["i"] + n for a, n in zip(solid, first)]).tolist())
+    first = dict(zip(solid, np.cumsum([0] + [len(a["p"]) for a in solid.values()])))
+    places = np.concatenate([a["p"] for a in solid.values()]).tolist()
+    tree = lambda left: BVHTree.FromPolygons(places, np.concatenate([a["i"][left[name]] + first[name] for name, a in solid.items()]).tolist())
+    faces = lambda name: enumerate(solid[name]["p"][solid[name]["i"]].astype(float))
+    stays = {name: np.ones(len(a["i"]), bool) for name, a in solid.items()}
+    whole = tree(stays)
+    for name in solid:
+        if name in BURIED:
+            stays[name] = np.array([not lies_against(whole, q) for _, q in faces(name)], bool)
+    # Two that face each other over a crack are both gone now. There one saw into the boards on both sides of it,
+    # and out behind them, if nothing else closes it.
+    rest = tree(stays)
+    for name in solid:
+        if name in BURIED:
+            back = [k for k, q in faces(name) if not stays[name][k] and not lies_against(rest, q) and seen_past(whole, rest, q, wall, out, ground)]
+            stays[name][back] = True
     gone = 0
-    for name, a in meshes.items():
+    for name in solid:
         if name not in BURIED:
             continue
-        kept = []
-        for face in a["i"]:
-            q = a["p"][face].astype(float)
-            way = np.cross(q[1] - q[0], q[2] - q[0])
-            size = np.linalg.norm(way)
-            if size < 1e-9:
-                continue
-            way = Vector(way / size)
-            n = int(min(60, np.ceil(max(np.linalg.norm(q[k] - q[k - 1]) for k in range(3)) / POINTS))) + 1
-            middle = q.mean(0)
-            seen = False
-            for i in range(n + 1):
-                for j in range(n + 1 - i):
-                    p = q[0] + (q[1] - q[0]) * (i / n) + (q[2] - q[0]) * (j / n)
-                    # Up to its edges, but not on them.
-                    p = p + (middle - p) * min(0.05, 0.004 / max(np.linalg.norm(middle - p), 1e-9))
-                    if tree.ray_cast(Vector(p) + way * 0.0004, way, AGAINST)[0] is None:
-                        seen = True
-                        break
-                if seen:
-                    break
-            if seen:
-                kept.append(face)
+        a, kept = solid[name], solid[name]["i"][stays[name]]
         gone += len(a["i"]) - len(kept)
-        kept = np.array(kept, a["i"].dtype).reshape(-1, 3)
         corners, again = np.unique(kept, return_inverse=True)
         for key in list(a):
             if key != "i":
@@ -258,7 +312,7 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
     street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
     made = [piece for piece in fronts.build(street) if piece[2]]
     if street.full:
-        print("against others:", sum(bury(meshes) for _, _, meshes, *_ in made))
+        print("against others:", sum(bury(house, cities, meshes) for house, cities, meshes, *_ in made))
     for house, cities, meshes, *_, more in made:
         near, floor = (), 0.0
         if street.works or street.lane:

@@ -69,6 +69,9 @@ VIEWS |= {
     "reach": towards((139.0, 193.0), (179.0, 166.5), -8), "stonegate": towards((308.0, 95.0), (271.25, 97.75), -8),
     "woolgate": towards((-24.3, 336.0), (-24.25, 307.0), -8), "totallage": towards((-119.0, 95.5), (-153.5, 98.0), -8),
     "forecourt": towards((52.0, 102.0), (-2.0, 125.0), -10),
+    # The Stone Gate: from the street, from the road outside, and the ground under it.
+    "lime": towards((318.5, 96.5), (346.5, 94.5), -9), "limeout": towards((376.0, 97.0), (346.5, 94.5), -7), "limenear": towards((337.0, 92.0), (343.0, 95.5), -24),
+    "limeaway": towards((338.5, 98.5), (331.4, 113.0), -16),
     # Where two pieces of a street meet: across it from a house on River Cartway, and beside it.
     "pieces": ((-284.5, -92.0), (212, -8)), "piecesnear": towards((-281.2, -91.0), (-280.35, -87.6), -26),
 }
@@ -344,6 +347,9 @@ class Artist:
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]
             return self.ground, "fragment", (1, 1, 1, 1), (rough, reflect, 0, 0), None, own
+        if name == "lane":
+            picture, tint, rough = old["cut"]
+            tint, rough = wet(tint, 0.31 * (0.5 if self.night else 1)), rough + (0.34 - rough) * self.wet
         if name == "kerb":
             picture, tint, rough = old["limestone"]
             if self.new:
@@ -440,6 +446,7 @@ def main():
     p.add_argument("--far", type=float, default=170, help="how far there are houses")
     p.add_argument("--city", default="terraces", choices=("terraces", "level"))
     p.add_argument("--coarse", action="store_true", help="the houses with the picture of the fieldstone, as with CATHEDRAL_COARSE_STONE")
+    p.add_argument("--no-lime", action="store_true", help="the road outside the Stone Gate without its lime, for the shaders of an older version")
     p.add_argument("--shaders", type=Path, default=SHADERS, help="those of another version, to lay beside these")
     a = p.parse_args()
     globals()["SHADERS"] = a.shaders
@@ -449,7 +456,7 @@ def main():
     artist.coarse = a.coarse
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
-        town = Town((x, z), a.far, not a.old, land)
+        town = Town((x, z), a.far, not a.old, land, not a.no_lime)
         street = land.ground(complex(x, z)) if land else 0.0
         path = a.out / f"{name}-{'fore' if a.old else 'efter'}{'-vat' if a.wet else ''}{'-natt' if a.night else ''}{'' if land else '-platt'}.png"
         artist.draw(town, (x, street + (high[0] if high else 1.65), z), yaw, pitch, tuple(map(int, a.size.split("x"))), path, a.fov)
