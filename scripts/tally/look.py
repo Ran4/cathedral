@@ -30,7 +30,7 @@ from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", wall="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -908,6 +908,30 @@ if STREET:
 
 if OPT["gate"]:
     exec((ROOT / "scripts/gates/scene.py").read_text())
+
+if OPT["wall"]:
+    # The wall of the city as `scripts/wall` builds it, which has that folder here: the pieces near the road, as the ground goes.
+    sys.path[:0] = [OPT["wall"]]
+    import wall_build
+    import wall_plan
+
+    for piece in wall_plan.pieces():
+        if off_road(np.array(piece.middle)) < 75:
+            a_, d_, _, _ = wall_plan.side(piece.edge)
+            for name, a in wall_build.made(wall_build.near(piece)).items():
+                p = a["p"].copy()
+                u_ = (p[:, [0, 2]] - a_) @ d_
+                foot_ = a_ + d_ * u_[:, None]
+                p[:, 1] += ground(foot_[:, 0], foot_[:, 1]) - BASE
+                p[:, [0, 2]] -= np.float32(PLACE)
+                mesh(piece.name, p, a["n"], a["uv"], a["c"], a["i"], own[name])
+    for tower_ in wall_plan.towers():
+        if off_road(np.array(tower_.middle)) < 90:
+            for name, a in wall_build.made(wall_build.tower(tower_)).items():
+                p = a["p"].copy()
+                p[:, 1] += float(ground(*tower_.middle)) - BASE
+                p[:, [0, 2]] -= np.float32(PLACE)
+                mesh(tower_.name, p, a["n"], a["uv"], a["c"], a["i"], own.get(name) or own["tile"])
 
 # People, for the scale of it.
 folk = material("folk", (0.10, 0.075, 0.055))

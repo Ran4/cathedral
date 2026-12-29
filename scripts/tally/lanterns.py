@@ -121,6 +121,8 @@ WHERE = {
         ("omb_i0001", 2.2),  # the gate of the pilgrims
     ],
     "ilvane_nursery": [],
+    # Under the roof of the gate.
+    "parish_close": [],
 }
 
 

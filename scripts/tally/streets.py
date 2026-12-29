@@ -712,4 +712,28 @@ CARTWAY = Street(
     ],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY)}
+# Round the small church in the north east, where there was nothing but paving between the houses: a wall with hives, a
+# roofed gate, an old tree, a shed for the wood of the poor, and two walls with a step between them that nobody has
+# (`parish.py`). It is told by the walls of two houses across the way, that the city builds as ever.
+PARISH = Street(
+    "parish_close", (226.0, -234.0), {"omb_f0293": 0, "omb_f0290": 3},
+    width=20.0, dice=(16760, 161000, 162000, 16790, 16820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+    own={"omb_f0293": "close", "omb_f0290": "strip"}, site=(200.0, 252.0, -278.0, -188.0),
+    walk=[(266, -251), (257, -254), (238, -255), (214, -262), (204, -266)],
+)
+
+
+def wall_foot(name, middle, house, edge, site, walk):
+    """A length of the ground along the foot of the city wall (`wallfoot.py`). It is told by a wall of a house across the lane, that the city
+    builds as ever: `edge` is the number of that wall. `site` is where its ground is measured, from and to along X and along Z, `middle`
+    is its middle on the map, and one walks along `walk` in the pictures. The piece with the same name builds it."""
+    return Street(
+        name, middle, {house: edge}, width=20.0, dice=(17760, 171000, 172000, 17790, 17820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+        own={house: name}, site=site, walk=walk,
+    )
+
+
+# All the parts side by side, which is not in the game.
+PROOF = wall_foot("wall_proof", (-81.0, -455.0), "omb_i0519", 1, (-138.0, -28.0, -470.0, -432.0), [(-30, -447), (-133, -444.5)])
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, PROOF)}
