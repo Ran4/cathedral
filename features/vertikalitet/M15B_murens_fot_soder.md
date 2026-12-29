@@ -55,7 +55,7 @@ Räknat för 145 ytor mot båda städernas gångnät (de före bakningen i 54), 
 | 4 | 142 till 174 | 328 till 338 | 6 m | 4,4 m, som i dag | över huvudet |
 | 5 | −320 till −314 | −326 till −313 | 4,3 m | 6,8 m | 2,4 m |
 | 6 | 11 till 52 | 328 till 332 | 3,0 m | 5,6 m | 1,4 m |
-| 7 | −349 till −331 | 13 till 41 | 2,9 m | 10 m | 6,1 m |
+| 7 | −349 till −331 | 12 till 41 | 2,9 m | 10 m | 3,6 m |
 
 * **Fritt under det som hänger:** minst 2,6 m under säckarna och tvätten och 3,4 m under stöttorna. Bommen hänger inte över gatan.
 * **Dörrar:** minst 4,4 m bort. **Platser där folk står:** minst 2,0 m bort. **Portarnas öppningar:** minst 26 m bort.
