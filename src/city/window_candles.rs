@@ -1,7 +1,8 @@
 //! A household takes its light upstairs. The sim owns the addresses and
 //! clock. No door, puppet, weather input or saved state belongs to this layer.
 //! The storeys higher up have a light of their own, for a tall house has more under its roof than
-//! the one household. Where nobody lives it is dark all the way up.
+//! the one household. Where nobody lives it is dark all the way up, but for the taverns and the
+//! lodging houses.
 
 use super::{
     BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, fronts,
@@ -63,6 +64,8 @@ pub(super) struct Layout {
     buildings: HashMap<String, Vec<Bay>>,
     /// Those who sit up on the storeys over the two that the household has.
     above: HashMap<String, Vec<Household>>,
+    /// The company in each tavern and lodging house.
+    taverns: HashMap<String, Household>,
     street: Vec<Pane>,
     /// Those that are lit whenever it is dark.
     late: Vec<usize>,
@@ -208,6 +211,15 @@ impl Layout {
                 ..column.bay
             });
         }
+        if matches!(building.use_name.as_str(), "tavern" | "lodging") {
+            // One hall behind all its windows, and at bedtime a guest in every room over it.
+            let rooms = bays.iter().map(|bay| Bay { gain: 1.0, ..*bay });
+            let company = Household {
+                seed: stable_hash(&building.id),
+                rooms: rooms.collect(),
+            };
+            self.taverns.insert(building.id.clone(), company);
+        }
         self.buildings.insert(building.id.clone(), bays);
     }
 
@@ -267,6 +279,7 @@ impl Layout {
             buffer,
             households: Vec::new(),
             clerks: Vec::new(),
+            taverns: Vec::new(),
             above: Vec::new(),
             census: None,
             last: None,
@@ -327,8 +340,8 @@ impl Layout {
     /// would show no light to the street, somebody sits late over the tallies in the last of those
     /// houses. They go home when others go upstairs. The row is taken from the south, where the
     /// broad houses stand.
-    fn clerks(&self, households: &[Household]) -> Vec<Household> {
-        let rooms = households.iter().flat_map(|home| &home.rooms);
+    fn clerks<'a>(&self, households: impl IntoIterator<Item = &'a Household>) -> Vec<Household> {
+        let rooms = households.into_iter().flat_map(|home| &home.rooms);
         let burning: HashSet<usize> = rooms.filter_map(|bay| bay.downstairs).collect();
         let mut clerks = Vec::new();
         for row in fronts::rows() {
@@ -438,6 +451,8 @@ struct Candles {
     lit: Vec<Pane>,
     households: Vec<Household>,
     clerks: Vec<Household>,
+    /// In the taverns and the lodging houses where nobody lives. Whoever lives in one lights it.
+    taverns: Vec<Household>,
     /// Higher up in the houses where somebody lives.
     above: Vec<Household>,
     census: Option<(usize, usize)>,
@@ -458,8 +473,13 @@ impl Candles {
             let residents = town.map(Layout::residents).unwrap_or_default();
             let above = residents.keys().filter_map(|&id| self.layout.above.get(id));
             self.above = above.flatten().cloned().collect();
+            let taverns = self.layout.taverns.iter();
+            let taverns =
+                taverns.filter(|(id, _)| town.is_some() && !residents.contains_key(id.as_str()));
+            self.taverns = taverns.map(|(_, company)| company.clone()).collect();
             self.households = self.layout.households(residents);
-            let clerks = town.map(|_| self.layout.clerks(&self.households));
+            let lit = self.households.iter().chain(&self.taverns);
+            let clerks = town.map(|_| self.layout.clerks(lit));
             self.clerks = clerks.unwrap_or_default();
             self.census = census;
             self.last = None;
@@ -482,7 +502,7 @@ impl Candles {
         self.samples[0] = daylight;
         if minute > 0.0 {
             let below = self.households.iter().chain(&self.clerks);
-            for home in below.chain(&self.above) {
+            for home in below.chain(&self.taverns).chain(&self.above) {
                 home.light(day, minute, &mut self.samples);
             }
         }
