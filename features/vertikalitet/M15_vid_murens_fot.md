@@ -1,4 +1,5 @@
-Status: 2026-12-29 · **plan, väntar på ja.** Delarna är skrivna och räknade på `vertical/t10-murfot-55`. Inget är ritat, byggt eller sett i spelet.
+Status: 2026-12-30 · **planen är godkänd (1172). Alla platser är skrivna i en första form på `vertical/t10-murfot-55`** och tre av dem är ritade som utkast. Inget är
+kompilerat, provkört, mätt eller sett i spelet.
 
 # M15 · Vid murens fot, norr och öster
 
@@ -48,13 +49,34 @@ Nummer 1 och 8 är wickmarkets. `kv-OM-02` ser rakt in mot tallys nya kyrkogård
 * **Längsta tomma sträcka längs muren blir 27 m.** Regeln är högst 60.
 * **Vagnarna** från Stone Gate svänger av vid (331; 118) och kommer inte in på någon av ytorna.
 * **Marken** är nästan plan tvärs över gatan, 1 m på 25. Längs med faller den sex meter mellan Harne Gate och slusshuset, och där går trädgården i steg.
-* **Farten:** tio sträckor på 25 till 70 m. Tak: 15 000 trianglar nära och 1 000 på håll per sträcka. Den enkla formen tar över på 95 m, och spelaren har
-  högst tre sträckor nära på en gång. Mäts med `CATHEDRAL_NO_FRONTS=NAMN`.
+* **Farten:** tretton sträckor på 14 till 82 m. Tak: 15 000 trianglar nära och 1 000 på håll per sträcka, och provet
+  `what_stands_by_the_wall_leaves_the_houses_as_they_are` kräver det. Den enkla formen tar över på 95 m. Mäts med `CATHEDRAL_NO_FRONTS=NAMN`.
 
 ## Så görs det
 
 * **Delarna:** `scripts/tally/wallfoot.py`. **Platserna:** `scripts/tally/wallfoot_north.py`. Provbiten med alla delar: `wallfoot_proof.py`, som inte är med i spelet.
 * **I spelet:** en rad per sträcka i `YARDS` i `src/city/fronts.rs`. Ingen ny materialsort.
-* **Hindren** är `thing` i `assets/places/wall_*.tsv` och kräver en bakning. Listan över ytor med mått: `/home/ran/tmp/cathedralbevy/underlag/evidence/murfot/platser55.py`.
+* **Husen:** varje sträcka berättas från en vägg på ett hus över gatan, och bara en sträcka får använda samma hus. Väggen står ofta snett mot muren, och då
+  delas taken för regnet i remsor (`Foot.dry`).
+* **Muren** har egna smala strävpelare, 0,42 m ut, med 17 till 34 m mellanrum (tanners, 54). Det som står mot muren går fritt från dem eller börjar 0,5 m ut.
+* **Det mjuka:** löv och gräs (`plaster`) och tvätten (`cloth`) stoppar ingen. Allt annat mellan 0,22 och 2,58 m har ett hinder.
+* **Grindarna** står öppna minst 88 grader, för annars kommer spelaren inte in. Bara suggans grind är stängd.
+* **Hindren** är `thing` i `assets/places/wall_*.tsv` och kräver en bakning.
+
+| Sträcka | Vad som finns där | Kant och meter från hörnet |
+|---|---|---|
+| `wall_masons` | murarna, valvbågen, lyftbocken, virket | 0 · 142–206 |
+| `wall_stone_gate` | första trappan, täppan med halmskjul, en strävpelare | 1 · 45–95 |
+| `wall_wheels` | hjulen, vagnen på bockar, järnplåten | 1 · 120–142 |
+| `wall_kiln` | ugnen, torkskjulet, skärvorna | 1 · 154–184 |
+| `wall_muster` | trappan, pålarna, spjutstället med tre tomma krokar | 1 · 204–285 |
+| `wall_sleeper` | trappan med sovplatsen under | 1 · 383–412 |
+| `wall_fire` | brandskjulet och linan över gatan | nordöstra platsen |
+| `wall_moulds` | klockformarna | 3 · 71–96 |
+| `wall_rakers` | fähuset och gaturensarnas fack | 3 · 119–171 |
+| `wall_bakers` | bagarnas ris och linan över gatan | 3 · 253–284 |
+| `wall_leases` | lott 1 och 2, stian, garnet över gatan | 3 · 291–321 |
+| `wall_low_leases` | lott 3 och 4 | 3 · 337–357 |
+| `wall_river_gates` | portarna, vinschhjulet, tvätten | 3 · 367–414 |
 * **Det som inte görs:** inget altare och ingen skylt vid bräschen, inga namn på kyrkor eller torn, ingen öppen dörr genom muren, inget öppet vatten, inga högre hus, inga
   nya personer.

@@ -778,11 +778,11 @@ BRICK, POT, SLIP = vec(0.190, 0.083, 0.045), vec(0.215, 0.105, 0.055), vec(0.170
 def pot(k, f, size, r, tone, kind):
     k.clay.brush, k.clay.shift = tone * r.uniform(0.8, 1.15) / CLAY, np.zeros(2)
     if kind == "jug":
-        k.lathe(k.clay, f, [(0.06 * size, 0), (0.13 * size, 0.10 * size), (0.13 * size, 0.18 * size), (0.065 * size, 0.29 * size), (0.075 * size, 0.34 * size), (0.055 * size, 0.33 * size)], 7)
+        k.lathe(k.clay, f, [(0.06 * size, 0), (0.13 * size, 0.10 * size), (0.13 * size, 0.18 * size), (0.065 * size, 0.29 * size), (0.075 * size, 0.34 * size), (0.055 * size, 0.33 * size)], 6)
     elif kind == "bowl":
-        k.lathe(k.clay, f, [(0.06 * size, 0), (0.16 * size, 0.11 * size), (0.17 * size, 0.13 * size), (0.145 * size, 0.12 * size), (0.0, 0.03 * size)], 8)
+        k.lathe(k.clay, f, [(0.06 * size, 0), (0.16 * size, 0.11 * size), (0.17 * size, 0.13 * size), (0.145 * size, 0.12 * size), (0.0, 0.03 * size)], 7)
     else:
-        k.lathe(k.clay, f, [(0.10 * size, 0), (0.16 * size, 0.14 * size), (0.15 * size, 0.26 * size), (0.11 * size, 0.30 * size), (0.125 * size, 0.33 * size), (0.09 * size, 0.31 * size)], 8)
+        k.lathe(k.clay, f, [(0.10 * size, 0), (0.16 * size, 0.14 * size), (0.15 * size, 0.26 * size), (0.11 * size, 0.30 * size), (0.125 * size, 0.33 * size), (0.09 * size, 0.31 * size)], 7)
 
 
 def kiln(k, foot, u, d, turn, r, size=2.25):
@@ -867,8 +867,8 @@ def potters(k, foot, r):
                 if j == 0 and x > (u[0] + u[1]) / 2:
                     # Roof tiles on edge, a dozen at a time.
                     k.clay.brush, k.clay.shift = POT * r.uniform(0.75, 1.1) / CLAY, np.zeros(2)
-                    for i in range(7):
-                        k.plain(k.clay, s.frame(x + 0.045 * i, g + y, deep - 0.28).on(roll=8), (0, 0.022), (0, 0.27), (-0.10, 0.10), POT * r.uniform(0.8, 1.1) / CLAY, skip="d")
+                    for i in range(5):
+                        k.plain(k.clay, s.frame(x + 0.063 * i, g + y, deep - 0.28).on(roll=8), (0, 0.030), (0, 0.27), (-0.10, 0.10), POT * r.uniform(0.8, 1.1) / CLAY, skip="d")
                     x += 0.46
                     continue
                 if r.random() > 0.10:
@@ -910,7 +910,7 @@ def heap_of_pots(k, foot, u, d, wide, high, r, old):
     for i in range(70):
         a, t = r.uniform(0, 2 * pi), r.random() ** 0.6
         p = f.at(wide[0] * t * cos(a), high * (1 - t ** 1.7) + 0.02, wide[1] * t * sin(a))
-        if i < 9:
+        if i < 6:
             # Whole, but for a crack or a side that has sunk.
             g = f.on(*((p - f.o) @ np.stack([f.x, f.y, f.z], 1)), turn=r.uniform(0, 90), pitch=r.uniform(-70, 70), roll=r.uniform(-60, 60))
             pot(k, g, r.uniform(0.9, 1.2), r, tone, ("jug", "bowl", "jar")[i % 3])
@@ -1189,29 +1189,29 @@ def sow(k, foot, u, d, turn, r, size=1.0, tone=vec(0.215, 0.135, 0.105)):
         k.pole(f.at(x * size, 0.09 * size, 0.18 * size), f.at((x + 0.05) * size, 0.05 * size, 0.46 * size), 0.035 * size, tone * 0.75 / far.DARK, m, n=5, thin=0.7)
 
 
+def butt(k, foot, u, d, r):
+    """A cask that the rain fills."""
+    foot.stops(k, foot.side(u, d), (-0.38, 0.38), (-0.38, 0.38), 1.0)
+    f = foot.side(u, d).frame(0, foot.ground(u, d), 0)
+    if foot.afar:
+        k.plain(k.oak, f, (-0.28, 0.28), (0, 0.9), (-0.28, 0.28), GREY)
+    else:
+        k.barrel(f, 0.33, 0.92, GREY * r.uniform(1.2, 1.6), full=vec(0.09, 0.10, 0.10), n=11, solid=False)
+
+
 @place("wall_leases", 3)
 def leases(k, foot, r):
-    """Four gardens as wide as four steps, each with a fence of its own kind, down the hill from the Harne Gate. The last has gone to nettles since
-    its tenant did not come back. Where the tower meets the wall there is a sty."""
-    from parish import nettle
-
-    def butt(u, d):
-        foot.stops(k, foot.side(u, d), (-0.38, 0.38), (-0.38, 0.38), 1.0)
-        f = foot.side(u, d).frame(0, foot.ground(u, d), 0)
-        if foot.afar:
-            k.plain(k.oak, f, (-0.28, 0.28), (0, 0.9), (-0.28, 0.28), GREY)
-        else:
-            k.barrel(f, 0.33, 0.92, GREY * r.uniform(1.2, 1.6), full=vec(0.09, 0.10, 0.10), n=11, solid=False)
-
+    """The two upper ones of four gardens as wide as four steps, each with a fence of its own kind, down the hill from the Harne Gate. Where the
+    tower meets the wall there is a sty."""
     # 1. Wattle, and all of it in rows.
     fence(k, foot, [(290.8, 0.5), (290.8, 13.4), (300.4, 13.4)], "wattle", 1.15, gate=(20.6, 1.4, 94), r=r)
     beds(k, foot, 291.6, (1.4, 12.2), ("cabbage", "leek", "beans", "cabbage", "kale", "leek"), r)
-    butt(299.6, 1.0)
+    butt(k, foot, 299.6, 1.0, r)
     # 2. Whatever there was: doors, a shutter, the end of a bed. She is seventy-one, and grows most of all.
     fence(k, foot, [(300.8, 0.5), (300.8, 13.9), (310.6, 13.9), (310.6, 0.5)], "doors", 1.15, gate=(21.4, 1.4, 88), r=r)
     beds(k, foot, 301.7, (3.8, 12.6), ("beans", "cabbage", "kale", "beans", "leek", "cabbage"), r)
     shed(k, foot, 301.6, 2.9, 2.3, back=2.9, front=2.0, roof="boards", sides=("boards", "boards"), before="doors", r=r)
-    butt(305.4, 1.0)
+    butt(k, foot, 305.4, 1.0, r)
     # The sty: two low walls, a roof of turf, a trough, and two that sleep.
     fence(k, foot, [(312.4, 0.5), (312.4, 7.4), (321.0, 8.2)], "stones", 0.95, gate=(12.2, 1.1, 0), r=r)
     a, b = 313.0, 316.0
@@ -1256,15 +1256,22 @@ def leases(k, foot, r):
     sow(k, foot, 317.6, 2.1, 24, r, 1.12)
     sow(k, foot, 317.2, 3.7, -160, r, 0.86, vec(0.170, 0.125, 0.105))
     foot.stops(k, foot.side(317.5, 2.9), (-0.8, 0.8), (-1.2, 1.2), 0.5)
+    line(k, foot, (-86.7, -436.3), (311.4, 13.9), r, hung="yarn", seed=33)
+
+
+@place("wall_low_leases", 3)
+def low_leases(k, foot, r):
+    """The two below the tower. The last has gone to nettles since its tenant did not come back."""
+    from parish import nettle
+
     # 3. Pales, with a row of beans against the sun.
     fence(k, foot, [(336.8, 0.5), (336.8, 13.2), (346.6, 13.2)], "pales", 1.2, gate=(20.6, 1.4, 90), r=r)
     beds(k, foot, 337.6, (3.4, 12.0), ("leek", "cabbage", "bare", "beans", "kale", "cabbage"), r)
     shed(k, foot, 341.4, 4.2, 2.6, back=3.2, front=2.1, roof="thatch", sides=("wattle", "low"), within=filled("tools"), r=r)
-    butt(340.4, 1.0)
+    butt(k, foot, 340.4, 1.0, r)
     # 4. Nobody's now.
     fence(k, foot, [(347.0, 0.5), (347.0, 12.9), (356.6, 12.7), (356.6, 0.5)], "rails", 1.1, gate=(20.0, 1.6, 95), r=r, tone=0.85)
     beds(k, foot, 348.0, (1.6, 11.6), ("fallow", "fallow", "kale", "fallow", "fallow", "fallow"), r)
     if not foot.afar:
-        for _ in range(64):
+        for _ in range(52):
             nettle(k, foot, *foot.xz(r.uniform(348.0, 356.0), 1.0 + 11.0 * r.random() ** 1.7), r.uniform(0.45, 1.05), r)
-    line(k, foot, (-86.7, -436.3), (311.4, 13.9), r, hung="yarn", seed=33)

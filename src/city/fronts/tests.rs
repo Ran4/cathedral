@@ -1957,53 +1957,31 @@ fn the_yards_leave_their_houses_as_they_are() {
 }
 
 /// So does what stands along the foot of the wall of the city, in the north and the east. The walls of those houses
-/// are askew to it, and so its roofs are told in strips.
+/// are askew to it, and so its roofs are told in strips. Each stretch keeps to what the plan gave it: at most 15,000
+/// triangles close by and 1,000 far away.
 #[test]
 fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
-    let places: [(&str, &str, usize, [RangeInclusive<usize>; 2]); 12] = [
-        (
-            "wall_masons",
-            "omb_f0246",
-            16,
-            [9_500..=16_000, 410..=1_200],
-        ),
-        (
-            "wall_stone_gate",
-            "omb_i0246",
-            11,
-            [7_500..=13_000, 130..=400],
-        ),
-        ("wall_wheels", "omb_i0037", 6, [7_000..=12_000, 330..=950]),
-        ("wall_kiln", "omb_i0358", 11, [12_000..=20_000, 240..=700]),
-        ("wall_muster", "omb_i0566", 22, [6_500..=11_000, 130..=400]),
-        ("wall_sleeper", "omb_i0406", 5, [3_000..=6_000, 20..=100]),
-        ("wall_fire", "omb_i0428", 1, [2_500..=5_000, 30..=150]),
-        (
-            "wall_moulds",
-            "omb_i0204",
-            6,
-            [11_000..=18_000, 470..=1_350],
-        ),
-        ("wall_rakers", "omb_i0445", 1, [6_500..=11_000, 190..=600]),
-        ("wall_bakers", "omb_i0248", 3, [14_500..=24_000, 90..=300]),
-        (
-            "wall_leases",
-            "omb_i0525",
-            4,
-            [23_500..=38_000, 480..=1_400],
-        ),
-        (
-            "wall_river_gates",
-            "omb_i0357",
-            4,
-            [7_500..=13_000, 250..=750],
-        ),
+    /// The file, the house that it is told by, its strips of roof, and the least that it is drawn with close by.
+    const PLACES: [(&str, &str, usize, usize); 13] = [
+        ("wall_masons", "omb_f0246", 16, 9_000),
+        ("wall_stone_gate", "omb_i0246", 11, 6_000),
+        ("wall_wheels", "omb_i0037", 6, 7_000),
+        ("wall_kiln", "omb_i0358", 11, 10_000),
+        ("wall_muster", "omb_i0566", 22, 6_500),
+        ("wall_sleeper", "omb_i0406", 5, 2_500),
+        ("wall_fire", "omb_i0428", 1, 2_500),
+        ("wall_moulds", "omb_i0204", 6, 11_000),
+        ("wall_rakers", "omb_i0445", 1, 6_500),
+        ("wall_bakers", "omb_i0248", 3, 10_000),
+        ("wall_leases", "omb_i0525", 2, 8_000),
+        ("wall_low_leases", "omb_i0166", 1, 5_000),
+        ("wall_river_gates", "omb_i0357", 4, 7_000),
     ];
-    for (file, house, roofs, triangles) in places {
-        leaves_its_houses(file, &[house], roofs, triangles);
+    for (file, house, roofs, least) in PLACES {
+        leaves_its_houses(file, &[house], roofs, [least..=15_000, 20..=1_000]);
     }
     let by_the_wall = YARDS.iter().filter(|yard| yard.file.starts_with(WALL));
-    assert_eq!(by_the_wall.count(), 12);
+    assert_eq!(by_the_wall.count(), PLACES.len());
 }
 
 /// The houses of a yard, how many roofs it has in a city, and how many triangles, close by and far away.
@@ -2274,7 +2252,7 @@ fn one_goes_in_at_the_gates_by_the_wall() {
             [-72.6, -451.1],
         ),
         (
-            "wall_leases",
+            "wall_low_leases",
             &[
                 [-110.6, -446.2],
                 [-113.1, -449.2],
@@ -2284,7 +2262,7 @@ fn one_goes_in_at_the_gates_by_the_wall() {
             [-109.6, -451.1],
         ),
         (
-            "wall_leases",
+            "wall_low_leases",
             &[
                 [-120.6, -446.1],
                 [-122.9, -449.4],
