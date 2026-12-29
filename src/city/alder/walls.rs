@@ -16,8 +16,9 @@ use bevy::{
 };
 
 /// Plaster between timbers: `u` and `y` are the edges of the wall, `lines` where the studs
-/// stand. The plaster has fallen off and been put on again.
-fn timbered(b: &mut Works, w: &Wall, [u, y]: [Span; 2], lines: &[f32], seed: usize) {
+/// stand, and `under` how far below its upper edge the timber along that is, where a roof comes
+/// down over it. The plaster has fallen off and been put on again.
+fn timbered(b: &mut Works, w: &Wall, [u, y]: [Span; 2], lines: &[f32], under: f32, seed: usize) {
     b.lime.brush(DAUB.map(|c| c * 0.92));
     let corners = [
         vec2(u[0], y[0]),
@@ -39,6 +40,7 @@ fn timbered(b: &mut Works, w: &Wall, [u, y]: [Span; 2], lines: &[f32], seed: usi
     }
     let m = &mut b.wood;
     m.brush(TARRED);
+    let y = [y[0], y[1] - under];
     for (i, line) in lines.iter().enumerate() {
         beam(
             m,
@@ -143,6 +145,14 @@ pub(super) const LOFTS: [Loft; 3] = [
     },
 ];
 
+/// The loft with this number has timber and boards of its own.
+pub(super) fn grain(i: usize) -> usize {
+    331 + 200 * i
+}
+
+/// And so its gable.
+const GABLE: usize = 90;
+
 impl Loft {
     /// The wall that it hangs on, with `u` = 0 in its middle.
     pub(super) fn wall(&self) -> Wall {
@@ -170,11 +180,14 @@ pub(super) fn gabled(b: &mut Works, spec: &Loft, seed: usize) {
     for (i, (y, deep)) in floors.iter().enumerate() {
         let (y, deep, seed) = (*y, *deep, seed + 40 * i);
         let w = &front(deep);
+        // Under the roof the timbers end below its boards, on the sides more than in front.
+        let under = if y[1] == eaves { [0.14, 0.37] } else { [0.; 2] };
         timbered(
             b,
             w,
             [[-half, half], y],
             &[-half, -half * 0.36, half * 0.36, half],
+            under[0],
             seed,
         );
         let u = if i == 0 && back > 0. { half * 0.68 } else { 0. };
@@ -195,7 +208,14 @@ pub(super) fn gabled(b: &mut Works, spec: &Loft, seed: usize) {
             let flank = Wall::new(w.at(side * half, 0., 0.), w.along * side);
             // Along the flank a place counts back from the front, by the turn of its side.
             let back = beside(0., side, [0., deep]);
-            timbered(b, &flank, [back, y], &[side * deep * 0.55], seed + 20);
+            timbered(
+                b,
+                &flank,
+                [back, y],
+                &[side * deep * 0.55],
+                under[1],
+                seed + 20,
+            );
         }
         let m = &mut b.wood;
         m.brush(TARRED.map(|c| c * 0.8));
@@ -217,12 +237,32 @@ pub(super) fn gabled(b: &mut Works, spec: &Loft, seed: usize) {
         ];
         beam(m, ends, [0.1, 0.12], wall.along, seed + 30);
     }
-    gable(b, &front(spec.reach), half, [eaves, ridge], seed + 90);
+    gable(b, &front(spec.reach), half, [eaves, ridge], seed + GABLE);
 }
 
-/// The gable of a loft with its window, and over it a roof, and a beam with a wheel.
+/// How high the wall of a gable is under its roof.
+fn head(half: f32, [eaves, ridge]: Span, u: f32) -> f32 {
+    ridge - 0.12 - (ridge - eaves) / (half + 0.05) * u.abs()
+}
+
+/// The two sides of the roof over a gable, which go back into the roof of the house.
+fn pitches(w: &Wall, half: f32, [eaves, ridge]: Span, seed: usize) -> [Slope; 2] {
+    let wide = half + 0.38;
+    let line = head(half, [eaves, ridge], wide) + 0.1;
+    [-1_f32, 1.].map(|side| {
+        let edge = |u: f32, y: f32, d: f32| w.at(side * u, y, d);
+        Slope {
+            eaves: [edge(wide, line, 0.45), edge(wide, line, -5.)],
+            ridge: [edge(0., ridge, 0.45), edge(0., ridge, -5.)],
+            sag: 0.1,
+            seed: seed + 11 + usize::from(side > 0.),
+        }
+    })
+}
+
+/// The gable of a loft with its window, and over it the boards of a roof, and a beam with a wheel.
 fn gable(b: &mut Works, w: &Wall, half: f32, [eaves, ridge]: Span, seed: usize) {
-    let top = |u: f32| ridge - 0.12 - (ridge - eaves) / (half + 0.05) * u.abs();
+    let top = |u: f32| head(half, [eaves, ridge], u);
     let m = &mut b.lime;
     m.brush(DAUB.map(|c| c * 1.05));
     for [a, z] in split([-half, half], 0.44) {
@@ -264,23 +304,109 @@ fn gable(b: &mut Works, w: &Wall, half: f32, [eaves, ridge]: Span, seed: usize) 
         ];
         beam(m, ends, [0.1, 0.025], w.out, seed + 7);
     }
-    for (i, side) in [-1_f32, 1.].into_iter().enumerate() {
-        let edge = |u: f32, y: f32, d: f32| w.at(side * u, y, d);
-        let wide = half + 0.38;
-        let line = top(wide) + 0.1;
-        let slope = Slope {
-            eaves: [edge(wide, line, 0.45), edge(wide, line, -5.)],
-            ridge: [edge(0., ridge, 0.45), edge(0., ridge, -5.)],
-            sag: 0.1,
-            seed: seed + 11 + i,
-        };
-        shingled(b, RED, &slope, seed + 13 + 40 * i);
+    // The tiles on them are those of the house ([`tiled`]).
+    for slope in pitches(w, half, [eaves, ridge], seed) {
+        sheathed(&mut b.wood, SHINGLES, &slope);
     }
     let hook = w.at(0., ridge - 0.62, 1.1);
     pulley(b, hook - Vec3::Y * 0.3, w.along);
     let m = &mut b.plain;
     rope(m, [hook - Vec3::Y * 0.4, hook - Vec3::Y * 4.6], 0., 0.016);
     hank(m, hook - Vec3::Y * 4.5, w.along, 0.16, seed + 19);
+}
+
+/// The tiles over a loft, of the colour of those on its warehouse. Heights are over the floor of that.
+pub(super) fn tiled(m: &mut Carving, i: usize, colour: [f32; 3]) {
+    /// They lie so far over the middle of the boards, and those are so thick below it.
+    const OVER: f32 = 0.035;
+    const UNDER: f32 = 0.06;
+    let spec = &LOFTS[i];
+    let wall = spec.wall();
+    let w = &Wall::new(wall.at(0., 0., spec.reach), wall.out);
+    let [_, _, eaves, ridge] = spec.y;
+    let slopes = pitches(w, spec.half, [eaves, ridge], grain(i) + GABLE);
+    // As the boards are cut, so that none comes through.
+    let (along, up) = (|| split([0., 1.], 0.12), || split([0., 1.], 0.2));
+    for slope in &slopes {
+        let out = upwards(slope);
+        let long = slope.eaves[0].distance(slope.eaves[1]);
+        let tall = slope.eaves[0].distance(slope.ridge[0]);
+        // The lower edge of a tile is further down in the picture.
+        let picture = |s: f32, t: f32| vec2(s * long, -t * tall);
+        for [s, z] in along() {
+            for [t, u] in up() {
+                let places = [(s, t), (z, t), (z, u), (s, u)];
+                m.brush(colour);
+                m.face(
+                    places.map(|(s, t)| slope.at(s, t) + out * OVER),
+                    out,
+                    places.map(|(s, t)| picture(s, t)),
+                );
+            }
+        }
+        // One sees how thick they are along the eaves and over the gable.
+        let mut edge = |[a, b]: [(f32, f32); 2], way: Vec3| {
+            let [p, q] = [a, b].map(|(s, t)| slope.at(s, t));
+            let points = [
+                p + out * OVER,
+                q + out * OVER,
+                q - out * UNDER,
+                p - out * UNDER,
+            ];
+            let [a, b] = [a, b].map(|(s, t)| picture(s, t));
+            m.brush(colour.map(|c| c * 0.6));
+            m.face(points, way, [a, b, b, a]);
+        };
+        for [s, z] in along() {
+            edge(
+                [(s, 0.), (z, 0.)],
+                (slope.eaves[0] - slope.ridge[0]).normalize(),
+            );
+        }
+        for [t, u] in up() {
+            edge([(0., t), (0., u)], w.out);
+        }
+    }
+    // The round tiles along the ridge, over the higher of its two sides.
+    let steep = (ridge - eaves) / (spec.half + 0.05);
+    let crest = |s: f32| {
+        let [a, b] = [0, 1].map(|k| slopes[k].at(s, 1.));
+        a.with_y(a.y.max(b.y))
+    };
+    let round = |at: Vec3| {
+        let low = Vec3::Y * (0.08 - 0.15 * steep);
+        [
+            at + Vec3::Y * 0.10,
+            at + w.along * 0.15 + low,
+            at - w.along * 0.15 + low,
+        ]
+    };
+    m.brush(colour.map(|c| c * 0.92));
+    for [s, z] in along() {
+        let (from, to) = (round(crest(s)), round(crest(z)));
+        for side in [1, 2] {
+            let way = (from[side] - from[0]).cross(to[0] - from[0]).normalize();
+            let way = if way.y < 0. { -way } else { way };
+            let wide = from[0].distance(from[side]);
+            let long = from[0].distance(to[0]);
+            m.face(
+                [from[0], to[0], to[side], from[side]],
+                way,
+                [
+                    vec2(0., 0.),
+                    vec2(long, 0.),
+                    vec2(long, wide),
+                    vec2(0., wide),
+                ],
+            );
+        }
+    }
+    m.brush(colour.map(|c| c * 0.6));
+    m.face(
+        round(crest(0.)),
+        w.out,
+        [Vec2::ZERO, Vec2::X * 0.1, Vec2::Y * 0.1],
+    );
 }
 
 /// What there is on a long wall besides its few windows: two leaves of old boards before a

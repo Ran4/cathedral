@@ -33,7 +33,7 @@ const TABLE: &str = include_str!("../../assets/places/roofs.tsv");
 const LEVER: &str = "CATHEDRAL_PLAIN_ROOFS";
 
 /// One picture covers so much of a wall or a roof, and of the timber.
-const PICTURE_M: f32 = 7.0;
+pub(super) const PICTURE_M: f32 = 7.0;
 const PLANK_M: f32 = 3.5;
 /// A pane without a light behind it, times the timber that it is drawn with.
 const DARK: [f32; 3] = [0.50, 0.90, 1.90];
@@ -1327,6 +1327,24 @@ pub(super) fn raise(building: &Building, ring: &[[f32; 2]], eave: f32) -> Option
     Some(out)
 }
 
+/// What a new colour is times an old one that is laid over it later.
+fn over(new: [f32; 3], old: [f32; 3]) -> [f32; 3] {
+    [0, 1, 2].map(|k| new[k] / old[k])
+}
+
+/// The brush for tiles that have a colour of their own, or for those of the house. `gator::Before::dress`
+/// gives them the colour of the house over this.
+fn tiled(own: Option<[f32; 3]>, kind: RoofKind, look: &Look, tint: [f32; 3]) -> [f32; 3] {
+    let own = own.filter(|_| kind == RoofKind::Terracotta);
+    own.map_or(tint, |own| over(own, look.roof))
+}
+
+/// The brush for what others build on to a house and cover with the same tiles.
+pub(super) fn brush(building: &Building, kind: RoofKind, tint: [f32; 3]) -> [f32; 3] {
+    let own = known(building).and_then(|known| known.roofs[0].tiles[0]);
+    tiled(own, kind, &Look::of(building), tint)
+}
+
 /// The meshes of the city that a roof goes into.
 pub(super) struct Batches<'a> {
     pub walls: &'a mut BTreeMap<WallKind, MeshData>,
@@ -1351,7 +1369,6 @@ impl Raised {
         // `gator::Before::dress` gives the tiles and the timber their colour over this.
         let look = Look::of(building);
         let times = |colour: [f32; 3], shade: f32| colour.map(|channel| channel * shade);
-        let over = |new: [f32; 3], old: [f32; 3]| [0, 1, 2].map(|k: usize| new[k] / old[k]);
         let tiles = roofs.entry(roof_kind).or_default();
         let mut clean = Vec::new();
         let mut small = Vec::new();
@@ -1360,8 +1377,7 @@ impl Raised {
             match piece.skin.of {
                 Of::Tile(own) => {
                     let first = tiles.positions.len();
-                    let own = own.filter(|_| roof_kind == RoofKind::Terracotta);
-                    let colour = own.map_or(tint, |own| over(own, look.roof));
+                    let colour = tiled(own, roof_kind, &look, tint);
                     polygon(tiles, piece, times(colour, shade));
                     if piece.skin.clean {
                         clean.push(first..tiles.positions.len());
