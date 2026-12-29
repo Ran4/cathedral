@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green är byggd och godkänd i 49e. Tre kvällslyktor är levererade till 50 från `vertical/t10-green-50`, inte byggda än.
+Status: 2026-12-29 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green finns i develop sedan 49, sedd i spelet i båda städerna och mätt till 0,16 ms. Tre kvällslyktor är skrivna till 50. Husen mitt emot rökerierna (steg 3) är skrivna till 51 på `vertical/t10-cut-green`, inte byggda.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 
@@ -92,6 +92,26 @@ Mått i planen (X; Z). Bron och kyrkan ligger åt var sitt håll, så lorens bil
 
 * **Husen står på mark som nätet kallar gångbar.** Ingen av nätets vägar eller ståplatser rör dem, men den som lämnar vägen, till exempel för att
   prata med spelaren, kan gå rakt igenom. Det rättas i den andra bakningen (`../gangvagarna_bakas_om.md`).
+
+## Steg 3 · Husen mitt emot rökerierna
+
+**Skrivet till 51 den 2026-12-29, inte byggt.** Orkestratorn sade ja till formen och till de sex hindren. Punkt 13 i bilds promenad (954): från
+torget såg man en rad grå stenhus med små fönster bredvid det nya rökeriet. Gren `vertical/t10-cut-green`.
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0020`, lager | ingen bor där | **Rökeriernas förråd.** Två lofter i det långa taket mot torget, med ålkorgar i en lyftbom och nät på tork. Al till röken i trave längs väggen, huggkubb och yxa, ålkupor under takfoten. **Gaveln mot The Cut** är med på Tallys gata vid Old Sluice (`SLUICE`), som tog hela raden |
+| `omb_i0389`, bostad | Idonea Tarn, bänkare för Reed Ward, för ett tunnbinderis böcker | **Ett skrivloft** på gaveln mot Eel Bridge: tak på två stolpar, pulpet med boken, räknestickor i rad. Under det tunnband i fem storlekar, en svart tavla med streck och två obetalda fat. Bänkarens duk hänger på framsidan, som hos de två på The Cut |
+| `omb_f0165`, industri | ingen bor där | torkloft med hudar bakom ställbara bräder. På andra sidan huset ligger Tanners' Slip |
+| `omb_f0166`, lager | ingen bor där | vanlig front med en bal i bommen |
+
+* **Idoneas tre stakar** över dörren (`reed_poles.rs`) är kvar, och fronten lämnar plats åt dem.
+* **Det hon vet men inte säger** om bärarna på Maren's Slip (`the_dry_boatmen.md`) syns inte. Inga skottkärror står hos henne.
+* **Tanners' utbyggnader** på andra sidan av `omb_f0165` och `omb_f0166` är orörda.
+* **Form:** raderna `REEDS` och `STORES` i `scripts/tally/streets.py`, och `scripts/tally/stores.py`. Filerna blir `cut_by_the_green` och `green_stores`.
+* **Trianglar:** 14 870 nära i vardera staden och 413 på håll, från 95 m. Gaveln på `omb_f0020` räknas till Tallys gata.
+* **Nytt på marken,** som `later` till den andra bakningen: tre vedtravar, huggkubben och två fat. Minst 0,22 m fritt till en ståplats.
+* **Två lyktor,** på en stång över den stora vedtraven och under skrivloftets tak.
 
 ## Vad som skulle fälla det
 

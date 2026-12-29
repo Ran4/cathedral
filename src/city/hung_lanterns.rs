@@ -413,10 +413,10 @@ mod tests {
         told().filter(|lantern| lantern.arm)
     }
 
-    /// Within the Wool Gate there are four, over the heads of all who pass in either city, and each
-    /// before a wall of its own house.
+    /// Within the Wool Gate there are four, by Maren's Green two and by the Ilvane Chapel one, over the
+    /// heads of all who pass in either city, and each before a wall of its own house.
     #[test]
-    fn four_hang_from_hooks_within_the_gate() {
+    fn seven_hang_from_hooks() {
         let plan = super::super::plan::load();
         let mut houses = Vec::new();
         for lantern in told().filter(|lantern| !lantern.arm && !lantern.stall) {
@@ -445,7 +445,16 @@ mod tests {
             houses.push(house);
         }
         houses.sort_unstable();
-        assert_eq!(houses, ["omb_f0057", "omb_f0230", "omb_f0231", "omb_i0245"]);
+        let wanted = [
+            "omb_f0020",
+            "omb_f0057",
+            "omb_f0230",
+            "omb_f0231",
+            "omb_i0245",
+            "omb_i0379",
+            "omb_i0389",
+        ];
+        assert_eq!(houses, wanted);
     }
 
     /// Two to four on each street, seven where it is longest, and never two together.
@@ -459,7 +468,7 @@ mod tests {
                 .or_default()
                 .push(lantern.ring);
         }
-        assert_eq!(streets.len(), 14, "{:?}", streets.keys());
+        assert_eq!(streets.len(), 15, "{:?}", streets.keys());
         for (street, places) in streets {
             let most = if street == "bellfounder_spur" { 7 } else { 4 };
             assert!(

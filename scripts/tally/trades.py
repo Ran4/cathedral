@@ -19,7 +19,7 @@ HEMP, BIRCH = vec(0.62, 0.47, 0.30), vec(0.34, 0.25, 0.17)
 WIDE = dict(
     hoops=1.75, tools=1.5, ropes=1.2, brooms=1.1, lamps=1.3, planks=2.5, shield=1.9, food=1.6,
     skeins=1.5, oars=1.5, fish=1.1, tubs=1.3, kegs=1.5, pans=1.4, candles=1.1, shoes=1.2, pots=1.4, spices=1.3, wheel=1.0, keys=1.1, knives=1.2, eggs=1.1, pails=1.3, fruit=1.2, salt=0.82, hides=1.6, herbs=1.4, simples=2.8, reeds=1.7, badges=1.2, moulds=1.55, chisels=1.3, plumbs=1.4, cakes=1.2, irons=1.4,
-    lenses=1.5, packs=1.7, baskets=1.5, fowl=1.7, lamp_and_bell=1.5, pawned=1.4,
+    lenses=1.5, packs=1.7, baskets=1.5, fowl=1.7, kindling=1.6, cloaks=2.85, lamp_and_bell=1.5, pawned=1.4,
 )
 # The least that they need under the joists. What is short needs less.
 LEAST, SHORT = 0.42, 0.36
@@ -626,7 +626,7 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
     p = max(h.parts, key=lambda p: p.wide)
     storey = max(p.outs)
     y, d = p.feet[storey] + 0.30, p.outs[storey] + 0.16
-    middle = next((u for u in sorted(np.linspace(p.a + 0.7, p.b - 0.7, 60), key=lambda u: abs(u - p.mid)) if all(abs(u - v) > w / 2 + 0.52 or f > y + 0.05 for v, f, w, *_ in h.panes) and all(abs(u - v) > 0.55 for _, v, *_ in h.hooks) and all(abs(u - v) > 0.55 for v, *_ in h.long)), None)
+    middle = next((u for u in sorted(np.linspace(p.a + 0.7, p.b - 0.7, 60), key=lambda u: abs(u - p.mid)) if all(abs(u - v) > w / 2 + 0.52 or f > y + 0.05 for v, f, w, *_ in h.panes) and all(abs(u - v) > 0.55 for _, v, *_ in h.hooks) and all(abs(u - v) > 0.55 for v, *_ in h.long) and h.free((u - half, u + half), (clear, y))), None)
     if middle is None:
         return False
     s, long = h.side, min(long, y - clear - 0.05)
@@ -639,8 +639,41 @@ def banner(k, h, r, half=0.40, long=1.72, clear=0.0):
     return True
 
 
+def kindling(k, f, room, r):
+    """Sticks for the morning's fires in bundles, each tied with a cord that somebody has dyed blue. They hang out of the
+    rain."""
+    blue = vec(0.062, 0.095, 0.160)
+    for x in (-0.62, -0.21, 0.21, 0.62):
+        long, wide = min(room - 0.10, r.uniform(0.50, 0.60)), r.uniform(0.115, 0.135)
+        g = f.on(x + r.uniform(-0.03, 0.03), -0.10, r.uniform(-0.05, 0.05), turn=r.uniform(0, 90))
+        for i in range(11):
+            a, d = 2 * pi * i / 8 + 0.3, wide if i < 8 else wide * 0.45
+            top, low = (g.at(cos(a) * d * e, y + r.uniform(-0.03, 0.03), sin(a) * d * e) for e, y in ((1.05, 0.0), (0.95, -long)))
+            k.pole(top, low, r.uniform(0.017, 0.026), OLD * vec(0.95, 0.80, 0.62) * r.uniform(0.6, 1.15), n=4, thin=0.8)
+        for y in (-long * 0.25, -long * 0.72):
+            k.dark.brush, k.dark.shift = dull(blue), np.zeros(2)
+            k.lathe(k.dark, g.on(0, y, 0), [(wide * 1.22, -0.022), (wide * 1.24, 0.022)], 8)
+        k.dark.brush = dull(blue)
+        k.pole(g.at(0, -long * 0.2, 0), f.at(x, 0.0, 0), 0.010, dull(blue), k.dark, 3, 1.0, ends=False)
+
+
+def cloaks(k, f, room, r):
+    """The cloaks of those who have walked here to see the light, from the longest to the least. The last belongs to
+    somebody of two years, and it has lost a button."""
+    x = -1.36
+    for wide, deep, dye in ((0.58, 1.0, vec(0.105, 0.080, 0.055)), (0.54, 0.96, vec(0.150, 0.140, 0.120)), (0.52, 0.90, vec(0.062, 0.078, 0.098)), (0.44, 0.80, vec(0.125, 0.098, 0.060)), (0.27, 0.48, vec(0.210, 0.046, 0.036))):
+        line = lambda t, x=x, wide=wide: f.at(x + wide * t, -0.02, 0.0)
+        yard.piece(k, line, (0.0, 1.0), min(room, 0.85) * deep, dye * 1.35, r)
+        x += wide + 0.09
+    # Three buttons of wood, and where the fourth was there is a thread.
+    for i in range(4):
+        at = f.at(x - 0.09 - 0.135, -0.10 - 0.075 * i, 0.045)
+        if i != 2:
+            k.pole(at, at + f.z * 0.014, 0.017, OLD * 1.6, n=6, thin=1.0)
+
+
 MADE = {made.__name__: made for made in (
     hoops, tools, ropes, brooms, lamps, planks, shield, food,
     moulds, chisels, plumbs, cakes, irons, hides, herbs, simples, reeds, badges, skeins, oars, fish, tubs, kegs, pans, candles, shoes, pots, spices, wheel, keys, knives, eggs, pails, fruit, salt,
-    lenses, packs, baskets, bellside.fowl, westway.lamp_and_bell, westway.pawned,
+    lenses, packs, baskets, bellside.fowl, kindling, cloaks, westway.lamp_and_bell, westway.pawned,
 )}

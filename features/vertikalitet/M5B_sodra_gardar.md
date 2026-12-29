@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Gränden på muren** och **Maren's Slip** går till bygge 50 (`d8c0d70`, bild har sagt ja till formen). **Gården bakom tullmagasinet** och **River Cartway** är skrivna och räknade på `vertical/t10-sodra-2`, inte byggda.
+Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** är byggda i 50, och bild har sagt ja till dem i spelet (995, 998). **Gården bakom tullmagasinet** och **River Cartway** är packade och räknade på `vertical/t10-sodra-2`, till bygge 51, inte byggda.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där
@@ -67,6 +67,8 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 * **Gränden behöver inget av det.** Allt nytt som inte står vid väggen hänger minst 2,6 m över marken. Lyfthusets stolpar står på murkrönet, där ingen kan gå.
 * **Ett undantag:** bänken, baljorna, veden och tunnorna vid väggen, högst 0,85 m ut, är nya hinder. De har kollision och står inte i någon väg eller på någon
   invånarplats (räknat på båda städernas nät, 47 och 48). De går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
+* **Nockpannorna på lyfthuset** ligger med fötterna nere i taket på båda sidor (`crest` i `scripts/tally/lane.py`). I den första packningen hängde de 3 till 5 cm över det, och eftersom spelet inte
+  ritar baksidor såg man himlen genom själva pannan från trappans fot (998). Rättat till 50.
 * **Fritt över trappan** under lyfthuset: omkring 5,5 m, och 3,7 m intill stolparna där strävorna går ner.
 
 ## Så är det byggt
@@ -86,7 +88,7 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 # Maren's Slip
 
 `reed_route` i planen: den branta vägen från Reed Postern upp till Maren's Green. Hamnens bärare går här med fisk och korgar, och de döda bärs hem den vägen.
-Orkestratorn gav den utan förhandsbild (873). **Skriven på `vertical/t10-sodra-gardar`, inte byggd.**
+Orkestratorn gav den utan förhandsbild (873). **Byggd i 50,** och bild har sagt ja till den i spelet (995, 998).
 
 **Bara backen är med,** från (−306; −361) till (−281; −330). De övre 60 metrarna går mellan Alder Moorings och Eel Bridge, som redan är byggda (M6B). Reed Postern
 hör till muren.
@@ -121,7 +123,7 @@ hör till muren.
 # Gården bakom tullmagasinet
 
 Steg två för gränden på muren: baksidan av samma tre hus. Alla tre dörrarna vetter hit, så det är här de boende går ut och in. Orkestratorn bad om de två mest
-gångna som återstod (svar på 910). **Skriven på `vertical/t10-sodra-2`, inte byggd.**
+gångna som återstod (svar på 910). **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
 
 Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande staden,** 6 av 5 i den platta. Det är flest av allt som återstod söder om The Cut.
 
@@ -139,7 +141,7 @@ Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande st
 
 # River Cartway
 
-`river_cartway` i planen: vägen från River Gate upp till The Cut. Allt gods från kajerna går den här vägen. **Skriven på `vertical/t10-sodra-2`, inte byggd.**
+`river_cartway` i planen: vägen från River Gate upp till The Cut. Allt gods från kajerna går den här vägen. **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
 
 Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande staden, 151 av 40 i den platta.
 
@@ -153,13 +155,14 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 | `omb_f0084`, `f0091` | Ingen. Verkstäder | Tunnband och en tunna i bommen. Smidda verktyg under den skylt med hammare som redan fanns |
 | `omb_f0083`, `f0086`, `f0088`, `f0089`, `f0092` | Ingen. Magasin och handel | Bodar, balar, korg och rep i bommarna |
 
+* **Vaktmästarens långa sida** mot River Gate, det första man ser av gatan, har fått bjälkar (`beside` i `streets.py`).
 * **Balkongen på `omb_f0082`** som staden själv hängde upp försvinner, för fronten tar den väggen.
 * **Lasten** hänger minst 4,2 m över gatan (kravet är 3,5 m).
 * Egen spak: `CATHEDRAL_NO_FRONTS=river_cartway`.
 
 | | Gården, båda städerna | River Cartway, båda städerna |
 |---|---|---|
-| Trianglar nära | 12 927 | 31 885 |
+| Trianglar nära | 12 961 | 31 885 |
 | Trianglar på håll, från 90 m | 264 | 1 305 |
 | Mätt kostnad | inte mätt | inte mätt |
 
