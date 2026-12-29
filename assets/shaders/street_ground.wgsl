@@ -227,6 +227,14 @@ const SLIP_STONE = vec3<f32>(0.480, 0.442, 0.440);
 // So far beyond its edge the cobbles lie as its slabs do.
 const SLIP_OUT = 0.7;
 const BARK = vec3<f32>(0.150, 0.082, 0.045);
+// The quarries send their stone and lime in through the Stone Gate, and it is white with the dust.
+// From where to where its towers reach, its middle and half its breadth, and how far the dust goes
+// on beyond them, into the city and out on the road. `LIME` in src/city/rye/land.rs is the same.
+const LIME_GATE = vec4<f32>(334.5, 358.5, 94.5, 12.0);
+const LIME_GOES = vec2<f32>(12.0, 13.5);
+// Where it lies thick, and the slush that the rain makes of it.
+const LIME = vec3<f32>(0.578, 0.546, 0.485);
+const SLUSH = vec3<f32>(0.205, 0.200, 0.190);
 // Streets are laid a piece at a time, some of them this way.
 const OTHER_WAY = mat2x2<f32>(0.53, 0.848, -0.848, 0.53);
 const STRAIGHT = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
@@ -480,6 +488,21 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32
     out.soaked = stair * wet;
     out.glow = out.soaked * (1.0 / rained - 1.0);
     return out;
+}
+
+// How much lime lies at a place, which is so far from the way of the wagons.
+fn lime_at(p: vec2<f32>, from_way: f32) -> f32 {
+    let beyond = vec2(LIME_GATE.x - p.x, p.x - LIME_GATE.y);
+    let aside = abs(p.y - LIME_GATE.z);
+    if unworn || aside > LIME_GATE.w + 2.0 || any(beyond > LIME_GOES) {
+        return 0.0;
+    }
+    // Between the towers it lies from wall to wall, and beyond them only where the wagons go.
+    let within = mix(0.75, 0.55, smoothstep(4.0, LIME_GATE.w, aside)) * (1.0 - smoothstep(-1.5, 2.5, max(beyond.x, beyond.y)))
+        * (1.0 - smoothstep(LIME_GATE.w, LIME_GATE.w + 2.0, aside));
+    let into = 0.75 * (1.0 - smoothstep(1.2, 3.6, from_way)) * (1.0 - smoothstep(0.0, LIME_GOES.x, beyond.x));
+    let out = 0.60 * (1.0 - smoothstep(2.4, 4.6, aside)) * (1.0 - smoothstep(0.0, LIME_GOES.y, beyond.y));
+    return max(within, select(out, into, beyond.x > beyond.y));
 }
 
 // How much water stands on ground that is so low, and how damp it is there.
@@ -751,6 +774,22 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     out.open = bumps.b * mix(0.62, 1.0, max(indoors, smoothstep(0.0, 0.8, wall)));
     // The tops of the stones are rubbed smooth.
     out.rough = mix(0.80, 0.97, max(mud, covered)) - 0.10 * laid.a * (1.0 - mud) * (1.0 - covered) - 0.12 * rut.rubbed;
+    // Lime falls off the loads in patches. Feet rub it off the tops of the stones, and it stays in the
+    // joints, along the walls and most of all in the ruts, where the wheels grind it. The rain makes a
+    // grey slush of it that does not shine.
+    var lime = 0.0;
+    var limy = LIME;
+    if kind < CUT && flat_ > 0.5 {
+        lime = lime_at(p, there.r * WAY);
+    }
+    if lime > 0.0 {
+        limy = mix(LIME, SLUSH, wet);
+        let stays = 1.35 - 1.05 * mix(laid.a, 0.4, max(mud, covered)) + 0.30 * foot + 0.90 * max(rut.deep, 0.5 * rut.verge);
+        lime = clamp(lime * stays * (0.30 + 0.85 * middle + 0.55 * fine), 0.0, 0.95) * mix(1.0, 0.75, wet);
+        out.colour = mix(out.colour, limy, lime);
+        out.lean *= 1.0 - 0.5 * lime;
+        out.rough = mix(out.rough, mix(0.97, 1.9, wet), lime);
+    }
 
     // In dry weather water stands in the deepest ruts and gutters only, on less than one part in
     // a hundred of the streets. Right after rain it is one part in twenty. Those lines are thin.
@@ -761,20 +800,20 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     let near_by = 1.0 - smoothstep(0.12, 0.45, coarse);
     let water = mix(water_on(low, wet), water_on(lower, wet), near_by);
     out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors) * (1.0 - slip * (1.0 - 0.4 * wet))
-        * mix(1.0, wet, f32(kind >= DRESSED)) * level;
+        * mix(1.0, wet, f32(kind >= DRESSED)) * level * (1.0 - lime);
     let damp = max(out.pool, 0.8 * water.y);
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
     out.lean *= 1.0 - 0.94 * out.pool;
     out.open = mix(out.open, 1.0, 0.7 * out.pool);
     // Water shows the sky as it is.
-    let lifted = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - out.pool);
+    let lifted = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - out.pool) * (1.0 - lime);
     let darker = mix(mix(1.0, LIFT_FILM, film), LIFT_MUD, f32(kind == CUT) * mud);
     out.lift = mix(1.0, (LIFT + LIFT_DAMP * max(damp, wet)) * darker, lifted);
     // How light the ground is here without its grain, and how light it shall seem in the dark.
     let stones = tint * mix(PICTURES.x, PICTURES.y, flags) * tone.g;
     let earthen = tint * PICTURES.z * soil.g;
-    let own = mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered);
+    let own = mix(mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered), tint * limy.g, lime);
     let earthy = max(mud, covered);
     let asked = mix(max(stones, max(bed, slip) * DARK_SLABS), DARK_EARTH, earthy);
     let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
@@ -789,7 +828,7 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     let in_the_dry = low + 0.34 * gutter + 0.02 * rut.deep + 0.10 * track;
     let ever = 0.8 * mix(water_on(low, 0.0), water_on(in_the_dry, 0.0), near_by).y;
     let as_dry = (1.0 - 0.45 * ever) / (rained * (1.0 - 0.45 * damp) * (1.0 - 0.38 * out.pool));
-    out.soaked = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - max(earthy, max(bed, slip))) * wet;
+    out.soaked = f32(kind != INDOORS) * (1.0 - indoors) * (1.0 - max(earthy, max(bed, slip))) * (1.0 - lime) * wet;
     out.glow = max(out.glow, out.soaked * (as_dry - out.lift_dark));
     return out;
 }
