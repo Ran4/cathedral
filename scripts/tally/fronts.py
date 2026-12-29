@@ -1239,7 +1239,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.62, 1.30, 0.62))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1281,7 +1281,8 @@ def arm(k, h, where, what, r):
     elif what == "wheel":
         glaziers.wheel(k, load.on(0, 0.55, 0), 0.55, OLD * 0.52, n=16, spokes=10)
     elif what == "beef":
-        cartway.beef(k, load, size)
+        # Open towards those who come up from the gate.
+        cartway.beef(k, load.on(turn=100), size)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.

@@ -12,14 +12,14 @@ import numpy as np
 import glaziers
 import yard
 from frame import OLD
-from kit import UP, vec
+from kit import UP, unit, vec
 from square import SACKING, bundle
 
 HEMP = vec(0.62, 0.47, 0.30)
 WOOL = [vec(0.165, 0.150, 0.125), vec(0.120, 0.085, 0.050), vec(0.095, 0.110, 0.120), vec(0.230, 0.205, 0.160)]
 TICKING = vec(0.330, 0.290, 0.215)
 IRON = (0.030, 0.029, 0.028)
-SAIL = vec(0.265, 0.225, 0.165)
+SAIL = vec(0.175, 0.125, 0.078)
 
 
 def dull(albedo):
@@ -163,63 +163,287 @@ def hank(k, f, long, tone, r):
     k.plain(k.sack, f, (-wide - 0.012, wide + 0.012), (-long * 0.42, -long * 0.31), (-0.045, 0.072), tone * 0.72, skip="")
 
 
+# Half an ox that hangs by its hock: how far down in parts of its length, how far its back and its belly stand from the rope,
+# and how thick it is there.
+OX = [
+    (0.000, 0.014, 0.014, 0.022), (0.022, 0.026, 0.022, 0.036), (0.050, 0.020, 0.018, 0.030), (0.100, 0.021, 0.021, 0.030), (0.150, 0.046, 0.036, 0.048),
+    (0.205, 0.096, 0.080, 0.082), (0.270, 0.136, 0.116, 0.108), (0.335, 0.146, 0.106, 0.112), (0.395, 0.142, 0.060, 0.092), (0.450, 0.137, 0.046, 0.078),
+    (0.510, 0.136, 0.092, 0.080), (0.580, 0.138, 0.160, 0.090), (0.660, 0.141, 0.204, 0.098), (0.740, 0.140, 0.214, 0.100), (0.805, 0.134, 0.190, 0.100),
+    (0.860, 0.122, 0.134, 0.090), (0.920, 0.104, 0.074, 0.072), (0.970, 0.090, 0.046, 0.060), (1.000, 0.076, 0.030, 0.046),
+]
+LEAN, DEEP, FAT, BONE = vec(0.120, 0.026, 0.019), vec(0.040, 0.009, 0.007), vec(0.330, 0.225, 0.125), vec(0.400, 0.305, 0.195)
+RIBS, CHEST = 9, (0.475, 0.815)
+
+
 def beef(k, f, size):
-    """A side of beef, by its shank."""
-    long, wide = size[1], size[0] / 2
-    flesh, fat = vec(0.098, 0.030, 0.023), vec(0.270, 0.195, 0.120)
-    ring = [(0.0, 0.0), (0.42, 0.03), (0.80, 0.16), (0.98, 0.34), (0.78, 0.52), (0.94, 0.70), (0.62, 0.84), (0.26, 0.93), (0.17, 1.0), (0.0, 1.0)]
-    k.dark.shift = np.zeros(2)
-    k.dark.brush = dull(flesh)
-    k.lathe(k.dark, f, [(wide * a, long * b) for a, b in ring], n=9)
-    # The fat along its back, and the ribs.
-    k.dark.brush = dull(fat)
-    for t in (-0.32, 0.0, 0.32):
-        at = lambda a, b: f.at(wide * a * sin(t) * 1.03, long * b, wide * a * cos(t) * 1.03)
-        for (a0, b0), (a1, b1) in zip(ring[2:7], ring[3:8]):
-            k.pole(at(a0, b0), at(a1, b1), 0.030, dull(fat), k.dark, 4, 1.0, ends=False, spread=0.05)
-    for i in range(5):
-        b = 0.24 + 0.075 * i
-        a = float(np.interp(b, [e for _, e in ring[1:]], [e for e, _ in ring[1:]]))
-        turn = np.linspace(pi * 0.62, pi * 1.38, 5)
-        path = [f.at(wide * a * sin(t) * 1.02, long * (b + 0.02 * cos(t * 2)), wide * a * cos(t) * 1.02) for t in turn]
-        for q0, q1 in zip(path, path[1:]):
-            k.pole(q0, q1, 0.013, dull(fat * 0.85), k.dark, 4, 1.0, ends=False, spread=0.05)
+    """Half an ox by its hock. `x` goes from its back to its belly, and `z` out through its hide: the other way one looks into
+    it, on the ribs. The foreleg stands out, for nobody takes a sack for something with a leg."""
+    long = size[1]
+    ox = np.array(OX)
+    at = lambda t: [float(np.interp(t, ox[:, 0], ox[:, j])) for j in (1, 2, 3)]
+    m = k.dark
+    m.shift = np.zeros(2)
+    m.brush = np.ones(3)
+
+    def hide(t, a):
+        """The hide side, `a` from the back at 0 to the belly at 1."""
+        back, belly, thick = at(t)
+        turn = pi * a
+        return vec((belly - back) / 2 - (back + belly) / 2 * cos(turn), 1 - t, thick * sin(turn) ** 0.62) * long
+
+    def hollow(t, a):
+        """The side that was sawn: flat down the back, and hollow where the ribs are."""
+        back, belly, thick = at(t)
+        x = -back + (back + belly) * a
+        inside = thick * max(0.0, 1 - (2 * a - 1) ** 2) ** 0.31
+        room = np.clip((t - CHEST[0] + 0.045) / 0.05, 0, 1) * np.clip((CHEST[1] + 0.05 - t) / 0.06, 0, 1)
+        return vec(x, 1 - t, 0.80 * inside * room * np.clip((a - 0.15) / 0.13, 0, 1)) * long
+
+    def sheet(place, ts, many, way, colour):
+        """The skin over a grid, with the corners of each piece in their own colour."""
+        grid = [[place(t(j / many), j / many) for j in range(many + 1)] for t in ts]
+        for i in range(len(ts) - 1):
+            for j in range(many):
+                ring = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+                p = [grid[a][b] for a, b in ring]
+                n = np.cross(p[2] - p[0], p[3] - p[1])
+                n = n if n[2] * way > 0 or abs(n[2]) < 1e-9 and n[1] < 0 else -n
+                m.face([f.at(*q) for q in p], f.way(*n), [(0, 0)] * 4, tones=[dull(colour(i, ts[a](b / many), b / many)) for a, b in ring])
+
+    def outer(i, t, a):
+        # Fat over the back and the loin, and red where the legs and the neck begin. The ribs show through it.
+        fat = np.clip((t - 0.20) / 0.12, 0, 1) * np.clip((0.86 - t) / 0.12, 0, 1) * np.clip((0.80 - a) / 0.45, 0.12, 1)
+        fat *= 0.62 + 0.30 * sin(23 * t + 5 * a) * cos(9 * a - 11 * t)
+        if CHEST[0] < t < CHEST[1] and 0.22 < a < 0.88:
+            fat *= 0.62 + 0.38 * cos(2 * pi * (RIBS * (t - CHEST[0] - 0.05 * a) / (CHEST[1] - CHEST[0])))
+        return LEAN * (1 - fat) + FAT * fat if t > 0.115 else BONE * 0.72
+
+    sheet(hide, [lambda a, t=t: t for t in np.sort(np.r_[ox[:, 0], np.linspace(0.49, 0.80, 10)])], 8, 1, outer)
+
+    # Within: a rib and then a gap, on and on, that slant down towards the belly.
+    slant = lambda t: (lambda a: t + 0.055 * a * np.clip((t - 0.40) / 0.08, 0, 1) * np.clip((0.90 - t) / 0.06, 0, 1))
+    rows, kinds = [0.0, 0.022, 0.05, 0.10, 0.15, 0.205, 0.27, 0.335, 0.395, 0.435], ["bone"] * 3 + ["meat"] * 6
+    step = (CHEST[1] - CHEST[0]) / RIBS
+    for i in range(RIBS):
+        rows += [CHEST[0] + step * (i - 0.02), CHEST[0] + step * (i + 0.52)]
+        kinds += ["meat" if i == 0 else "gap", "rib"]
+    rows += [CHEST[1] + 0.01, 0.875, 0.92, 0.97, 1.0]
+    kinds += ["gap"] + ["meat"] * 4
+
+    def inner(i, t, a):
+        kind = kinds[i]
+        if kind == "bone":
+            return BONE * 0.72
+        # The spine is sawn through, and the fat goes along the edge of the meat.
+        if a < 0.13:
+            return (FAT if t < 0.42 else BONE * (1.0 if i % 2 else 0.62))
+        if kind == "meat":
+            # The fat round the kidney.
+            lump = np.exp(-(((t - 0.435) / 0.040) ** 2) - ((a - 0.33) / 0.24) ** 2)
+            return FAT * 0.9 if a > 0.88 else LEAN * (0.80 + 0.30 * sin(40 * t + 7 * a)) * (1 - lump) + FAT * lump
+        if a > 0.90:
+            return FAT * 0.8
+        return BONE * (0.95 - 0.35 * a) if kind == "rib" else DEEP
+
+    sheet(hollow, [slant(t) for t in rows], 7, -1, inner)
+    # The thigh bone where it was sawn, and the foreleg from the shoulder to the knee.
+    disc = [f.at(*(vec(-0.004 + 0.022 * cos(e), 1 - 0.262 + 0.022 * sin(e), -0.0022) * long)) for e in np.linspace(0, 2 * pi, 8)[:-1]]
+    m.face(disc, -f.z, [(0, 0)] * 7, tones=[dull(BONE * 1.1)] * 7)
+    leg = [(0.030, 0.770, 0.060, 0.078), (0.130, 0.815, 0.070, 0.074), (0.215, 0.856, 0.062, 0.054), (0.275, 0.888, 0.056, 0.033), (0.330, 0.916, 0.053, 0.0215), (0.346, 0.924, 0.052, 0.029), (0.364, 0.933, 0.051, 0.022)]
+    hue = [LEAN * 0.9, LEAN * 0.75 + FAT * 0.25, LEAN, LEAN * 0.8 + BONE * 0.2, BONE * 0.55 + LEAN * 0.2, BONE * 0.9, BONE]
+    rings = []
+    for (x, t, z, wide) in leg:
+        o, along = vec(x, 1 - t, z) * long, vec(0.80, -0.60, -0.05)
+        side = np.cross(along, (0, 0, 1.0))
+        side /= np.linalg.norm(side)
+        up = np.cross(side, along)
+        ring = [o + (side * cos(e) + up * sin(e)) * wide * long for e in np.linspace(0, 2 * pi, 8)[:-1]] + [o]
+        # It begins in the meat, and must not come through between the ribs.
+        for q in ring:
+            t_ = 1 - q[1] / long
+            back, belly, _ = at(t_)
+            a = (q[0] / long + back) / (back + belly)
+            if 0 < a < 1:
+                q[2] = max(q[2], hollow(t_, a)[2] + 0.010 * long)
+        rings.append(ring)
+    for (p, a), (q, b) in zip(zip(rings, hue), zip(rings[1:], hue[1:])):
+        for i in range(7):
+            j = (i + 1) % 7
+            ring = [p[i], p[j], q[j], q[i]]
+            m.face([f.at(*e) for e in ring], f.way(*(sum(ring) / 4 - (p[7] + q[7]) / 2)), [(0, 0)] * 4, tones=[dull(e) for e in (a, a, b, b)])
+    m.face([f.at(*e) for e in rings[-1][:7]], f.way(0.80, -0.60, 0), [(0, 0)] * 7, tones=[dull(BONE * 1.15)] * 7)
+    # The neck was cut across, and one stands under it.
+    neck = [hide(1.0, j / 8) for j in range(9)]
+    m.face([f.at(*q) for q in neck], -f.y, [(0, 0)] * 9, tones=[dull(LEAN * 0.8)] * 9)
+    m.face([f.at(*(vec(-0.022 + 0.016 * cos(e), -0.0012, 0.020 + 0.011 * sin(e)) * long)) for e in np.linspace(0, 2 * pi, 7)[:-1]], -f.y, [(0, 0)] * 6, tones=[dull(BONE)] * 6)
+    # The rope is drawn tight between the hock and the heel.
+    for y in (0.060, 0.074):
+        ring = [f.at(*(vec(0.029 * cos(e), 1 - y, 0.014 + 0.027 * sin(e)) * long)) for e in np.linspace(0, 2 * pi, 7)]
+        for a, b in zip(ring, ring[1:]):
+            k.pole(a, b, 0.017, HEMP * 0.6, k.rope_batch, 4, 1.0, ends=False, spread=0.0)
 
 
 # What stands on the ground or lies on the wall (`glaziers.stand`). `f` is at the wall, and its z goes out.
 
 
+def drape(casks, wide, deep, high, turn, shift, r, cell=0.105, stiff=0.8, room=0.030):
+    """An old sail that falls over the `casks` (their places and how broad they are) and is lashed round them: the places of
+    its corners in a grid, and how it lay before. It is let down as cloth, for no curve by hand has the folds that a rope
+    makes."""
+    nu, nv = round(wide / cell), round(deep / cell)
+    flat = np.array([[(-wide / 2 + wide * i / nu, -deep / 2 + deep * j / nv) for j in range(nv + 1)] for i in range(nu + 1)])
+    c, s = cos(turn), sin(turn)
+    p = np.stack([flat[..., 0] * c - flat[..., 1] * s + shift[0], np.full(flat.shape[:2], high + 0.03), flat[..., 0] * s + flat[..., 1] * c + shift[1]], -1)
+    p[..., 1] += r.uniform(-0.004, 0.004, p.shape[:2])
+    old = p.copy()
+    # What holds each thread to the next, the slope between them, and the stiffness of the canvas.
+    ties = []
+    for di, dj, hard in ((1, 0, 1.0), (0, 1, 1.0), (1, 1, 0.35), (1, -1, 0.35), (2, 0, stiff), (0, 2, stiff)):
+        for first in range(2 * max(di, 1) if di else 2 * dj):
+            i, j = np.meshgrid(np.arange(nu + 1 - di), np.arange(max(0, -dj), nv + 1 - max(0, dj)), indexing="ij")
+            step = (i // max(di, 1)) % 2 + 2 * (i % di) if di == 2 else (i % 2 if di else ((j // dj) % 2 + 2 * (j % dj) if dj == 2 else j % 2))
+            on = step == first
+            if on.any():
+                a, b = (i[on], j[on]), (i[on] + di, j[on] + dj)
+                ties.append((a, b, np.linalg.norm(flat[a] - flat[b], axis=1), hard))
+    for n in range(900):
+        speed = (p - old) * 0.965
+        old = p.copy()
+        p += speed
+        p[..., 1] -= 0.0011
+        lash = np.clip((n - 420) / 200, 0, 1)
+        for _ in range(3):
+            for a, b, long, hard in ties:
+                d = p[b] - p[a]
+                far = np.linalg.norm(d, axis=1)
+                # Cloth can be pushed together, but not drawn out.
+                pull = d * ((far - long) / np.maximum(far, 1e-9) * 0.5 * np.where(far > long, 1.0, 0.25) * hard)[:, None]
+                p[a] += pull
+                p[b] -= pull
+            for x, z, wide_ in casks:
+                d = np.stack([p[..., 0] - x, p[..., 2] - z], -1)
+                away = np.linalg.norm(d, axis=-1)
+                within = (away < wide_) & (p[..., 1] < high)
+                over = within & (high - p[..., 1] < np.minimum(wide_ - away, 0.09) + 0.02)
+                p[..., 1] = np.where(over, high, p[..., 1])
+                side = within & ~over
+                out = wide_ / np.maximum(away, 1e-6)
+                p[..., 0], p[..., 2] = np.where(side, x + d[..., 0] * out, p[..., 0]), np.where(side, z + d[..., 1] * out, p[..., 2])
+            if lash > 0:
+                # The rope: whatever hangs in its way comes in against the casks.
+                a, b = casks[0][:2], casks[-1][:2]
+                line = np.array(b) - np.array(a)
+                q = np.stack([p[..., 0] - a[0], p[..., 2] - a[1]], -1)
+                t = np.clip((q @ line) / (line @ line), 0, 1)
+                off = q - t[..., None] * line
+                away = np.linalg.norm(off, axis=-1)
+                near = np.exp(-(((p[..., 1] - LASHED) / 0.055) ** 2))
+                most = casks[0][2] + room + 0.5 * (1 - lash)
+                back = np.where(away > most, 1 - (1 - most / np.maximum(away, 1e-6)) * near, 1.0)
+                p[..., 0], p[..., 2] = a[0] + t * line[0] + off[..., 0] * back, a[1] + t * line[1] + off[..., 1] * back
+            p[..., 1] = np.maximum(p[..., 1], 0.012)
+        ground = p[..., 1] < 0.02
+        old[ground] = p[ground]
+    return p, flat
+
+
+LASHED = 0.47
+
+
 def tuns(k, f, r):
-    """Two casks with a sail over them, so that nobody has to ask."""
+    """Two casks of the merchant with an old sail over them, lashed down, so that nobody has to ask. It hangs askew, and
+    their feet show."""
     for z in (-0.335, 0.335):
-        k.barrel(f.on(r.uniform(-0.02, 0.02), 0, z), 0.30, 0.92, OLD * 0.42, n=12, solid=False)
-    n, rows = 20, [(0.0, 0.985), (0.62, 0.975), (0.97, 0.94), (1.08, 0.70), (1.14, 0.44)]
-    edge = lambda t, share: np.array((0.42 * np.sign(cos(t)) * abs(cos(t)) ** 0.50, 0.77 * np.sign(sin(t)) * abs(sin(t)) ** 0.50)) * share
-    waves = r.uniform(0, 6, 2)
+        # As far up as one can look in under the sail.
+        g = f.on(r.uniform(-0.02, 0.02), 0, z)
+        k.tint(k.oak, OLD * 0.42, 0.1)
+        k.lathe(k.oak, g, [(0.30 * (0.93 + 0.09 * sin(pi * t)), 0.92 * t) for t in (0.0, 0.2, 0.4, 0.6)], 12)
+        for t in (0.13, 0.36):
+            k.tint(k.iron, (1.6, 1.3, 1.1), 0.1)
+            at = 0.30 * (0.93 + 0.09 * sin(pi * t)) + 0.006
+            k.lathe(k.iron, g, [(at, 0.92 * t - 0.02), (at + 0.004, 0.92 * t), (at, 0.92 * t + 0.02)], 12)
+    own = np.random.default_rng(int(1e6 * r.uniform(0, 6, 2)[0]))
+    casks = [(0.0, -0.335, 0.318), (0.0, 0.335, 0.318)]
+    p, flat = drape(casks, 1.95, 2.35, 0.945, radians(9), (0.03, 0.04), own)
+    # It stays on the ground that the casks have.
+    p[..., 0], p[..., 2] = np.clip(p[..., 0], -0.485, 0.485), np.clip(p[..., 2], -0.89, 0.89)
+    along, down = np.gradient(p, axis=0), np.gradient(p, axis=1)
+    out = np.cross(down, along)
+    out /= np.maximum(np.linalg.norm(out, axis=2), 1e-9)[..., None]
+    nu, nv = p.shape[0] - 1, p.shape[1] - 1
+    # Soot and rain, and the earth along its hem.
+    dirt = own.uniform(0.86, 1.06, (nu + 1, nv + 1)) * (0.62 + 0.38 * np.clip(p[..., 1] / 0.45, 0, 1))
+    m = k.cloth
+    for i in range(nu):
+        for j in range(nv):
+            ring = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            patch = 5 <= i < 8 and 17 <= j < 20
+            # One looks in under its hem, and into a fold that hangs over.
+            middle = sum(p[q] for q in ring) / 4
+            away = middle - vec(0, min(middle[1], 0.80), np.clip(middle[2], -0.335, 0.335))
+            hem = max(p[q][1] for q in ring) < LASHED + 0.10 or min(out[q] @ away for q in ring) < 0.20 * np.linalg.norm(away)
+            for face in (1, -1) if hem else (1,):
+                m.brush, m.shift = SAIL / yard.CANVAS * (vec(0.70, 0.80, 0.95) if patch else 1.0) * (1.0 if face > 0 else 0.5), np.zeros(2)
+                for part in ((0, 1, 2), (0, 2, 3)):
+                    q = [ring[e] for e in part]
+                    m.face([f.at(*(p[e] + out[e] * 0.004 * face)) for e in q], f.way(*(sum(out[e] for e in q) * face)), [flat[e] for e in q], normals=[f.way(*(out[e] * face)) for e in q], tones=[dirt[e] for e in q])
+    # The cloths it was sewn from.
+    for j in (round(nv * 0.24), round(nv * 0.72)):
+        for i in range(nu):
+            a, b = (p[e, j] + out[e, j] * 0.007 for e in (i, i + 1))
+            side = unit(np.cross(b - a, out[i, j])) * 0.006
+            m.brush = SAIL / yard.CANVAS * 0.45
+            m.face([f.at(*q) for q in (a - side, a + side, b + side, b - side)], f.way(*out[i, j]), [(0, 0)] * 4)
+    lashings(k, f, p)
 
-    def point(i, j):
-        t, (share, y) = 2 * pi * i / n, rows[j]
-        fold = 0.030 * sin(5 * t + waves[0]) * (j >= 3) * (j - 2)
-        x, z = edge(t, share + fold)
-        low = 0.10 * sin(3 * t + waves[1]) * (j == 4) + 0.02 * sin(7 * t) * (j == 1)
-        return f.at(x, y + low, z)
 
-    for i in range(n):
-        for j in range(len(rows) - 1):
-            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
-            q = q if j else [q[0], q[2], q[3]]
-            at = [point(*e) for e in q]
-            t = 2 * pi * (i + 0.5) / n
-            way = f.way(cos(t), 1.6 if j < 2 else 0.15, sin(t))
-            # Both sides are cut along the same line, or the dark one would come out through the other.
-            for part in ((0, 1, 2), (0, 2, 3)) if len(q) == 4 else ((0, 1, 2),):
-                for face in (1, -1) if j == 3 else (1,):
-                    k.cloth.brush, k.cloth.shift = SAIL / yard.CANVAS * (1.0 if face > 0 else 0.45), np.zeros(2)
-                    k.cloth.face([at[e] + way * 0.004 * face for e in part], way * face, [(0.32 * q[e][0], 0.45 * q[e][1]) for e in part], tones=[0.86 + 0.16 * sin(5 * 2 * pi * q[e][0] / n + waves[0]) * (q[e][1] >= 2) for e in part])
-    # A rope round both.
-    ring = [f.at(*(lambda e: (e[0], 0.62, e[1]))(edge(2 * pi * i / n, 1.12))) for i in range(n + 1)]
-    for a, b in zip(ring, ring[1:]):
-        k.pole(a, b, 0.012, HEMP * 0.6, k.sack, 4, 1.0, ends=False)
+def taut(p, height, across):
+    """How a tight rope runs round the sail `p` in a plane: from hill to hill, and never in under a fold. `height` tells how far
+    a place lies over the plane, and `across` where it lies in it."""
+    tri = np.concatenate([np.stack([p[:-1, :-1], p[1:, :-1], p[1:, 1:]], 2).reshape(-1, 3, 3), np.stack([p[:-1, :-1], p[1:, 1:], p[:-1, 1:]], 2).reshape(-1, 3, 3)])
+    found = []
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        q0, q1 = tri[:, a], tri[:, b]
+        h0, h1 = height(q0), height(q1)
+        cut = h0 * h1 < 0
+        found.append(across(q0[cut] + (q1 - q0)[cut] * (h0 / np.where(cut, h0 - h1, 1.0))[cut][:, None]))
+    dots = sorted(map(tuple, np.concatenate(found).round(4).tolist()))
+    turned = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    rim = []
+    for row in (dots, dots[::-1]):
+        half = []
+        for q in row:
+            while len(half) > 1 and turned(half[-2], half[-1], q) <= 0:
+                half.pop()
+            half.append(q)
+        rim += half[:-1]
+    kept = rim[:1]
+    for q in rim[1:]:
+        if np.hypot(q[0] - kept[-1][0], q[1] - kept[-1][1]) > 0.045:
+            kept.append(q)
+    return np.array(kept)
+
+
+def lashings(k, f, p):
+    """The rope round both casks, twice, one over the sail between them, and the knot."""
+
+    def path(places):
+        for q0, q1 in zip(places, places[1:]):
+            k.pole(f.at(*q0), f.at(*q1), 0.0130, HEMP * 0.55, k.rope_batch, 4, 1.0, ends=False, spread=0.0)
+
+    for y, tilt in ((LASHED + 0.014, 0.045), (LASHED - 0.024, -0.030)):
+        ring = taut(p, lambda q, y=y, tilt=tilt: q[:, 1] - y - tilt * q[:, 2], lambda q: q[:, [0, 2]])
+        ring = ring * (1 + 0.012 / np.maximum(np.hypot(*ring.T), 0.1))[:, None]
+        ring = [vec(x, y + tilt * z, z) for x, z in ring]
+        path(ring + ring[:1])
+    # Over the sail, down between the casks, and made fast to the others.
+    ring = taut(p, lambda q: q[:, 2], lambda q: q[:, [0, 1]])
+    ring = [vec(x, y + 0.012, 0.0) for x, y in ring[np.argsort(-ring[:, 0])] if y > LASHED + 0.05]
+    low = lambda way: vec(way * 0.335, LASHED, 0.0)
+    path([low(1)] + ring + [low(-1)])
+    for way in (-1, 1):
+        k.pole(f.at(*(low(1) + vec(0.012, 0.02, 0.03 * way))), f.at(*(low(1) + vec(0.03, -0.16 - 0.03 * way, 0.06 * way))), 0.011, HEMP * 0.55, k.rope_batch, 4, 0.8, spread=0.0)
+    k.pole(f.at(*(low(1) + vec(0.004, -0.03, -0.028))), f.at(*(low(1) + vec(0.004, 0.032, 0.028))), 0.026, HEMP * 0.5, k.rope_batch, 5, 1.0, spread=0.0)
 
 
 def boots(k, f, r):
