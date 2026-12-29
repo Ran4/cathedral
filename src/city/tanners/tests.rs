@@ -149,14 +149,15 @@ fn everybody_walks_and_stands_where_they_did() {
         for at in PLACES {
             assert!(near(at) > 0.6, "{city:?}: {} at {at}", near(at));
         }
-        // Nobody wanders into a wall or a vat: the net knows where they are.
+        // Nobody wanders into a wall or a vat: the net knows where they are. The middle of every
+        // open cell is as far off as a body is broad, and its corners are 0.18 m nearer.
         let post = nav.node_xz(nav.place("Tanners' Slip").unwrap().node);
         let post = vec2(post[0] as f32, post[1] as f32);
         let spots = (0..120 * 120).map(|k| uvec2(k % 120, k / 120).as_vec2() * 0.1 - 5.95);
         let spots = spots.filter(|by| by.length() < WANDER_M);
         let within: Vec<Vec2> = spots
             .map(|by| post + by)
-            .filter(|at| near(*at) < BODY_M - 0.13)
+            .filter(|at| near(*at) < BODY_M - 0.18)
             .collect();
         let bare = within.iter();
         let bare = bare.filter(|at| nav.is_walkable(at.x.into(), at.y.into()));

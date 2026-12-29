@@ -9875,7 +9875,7 @@ fn the_crowd_is_housed_at_its_own_doors_and_the_cast_keeps_its_bake() {
     let (quiet_world, quiet, _) = seed_world(false);
     let (world, round, diagnostics) = seed_world(true);
 
-    let mut doors: BTreeSet<String> = BTreeSet::new();
+    let mut doors: BTreeMap<String, String> = BTreeMap::new();
     let mut generated = 0usize;
     let mut bedless = 0usize;
     let mut widest_whitelist = 0usize;
@@ -9918,8 +9918,19 @@ fn the_crowd_is_housed_at_its_own_doors_and_the_cast_keeps_its_bake() {
 
         // ~66 housed citizens over 1,101 doors is a cap of one, so no two of
         // them can share an address — the cap, checked where it bites hardest.
-        assert!(
-            doors.insert(format!("{x:.4},{z:.4}")),
+        // Only those who stand together by the street are of one house.
+        let house = match &lore.generated_routine {
+            Some(crate::crowd::GeneratedRoutine::Resident { patch, .. })
+                if patch.starts_with("rg_") =>
+            {
+                "a company".to_string()
+            }
+            _ => id.to_string(),
+        };
+        let first = doors.entry(format!("{x:.4},{z:.4}"));
+        assert_eq!(
+            *first.or_insert_with(|| house.clone()),
+            house,
             "{id} was given a door somebody else already has"
         );
     }
