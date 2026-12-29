@@ -1,0 +1,94 @@
+Status: 2026-12-29 · River Gate har ja som förhandsbild (1081) och skrivs till 53 på `vertical/t10-river-gate-53`. De andra fyra portarna är förslag och väntar på beslut.
+
+# M13 · Stadsportarna, River Gate först
+
+I dag är fyra av stadens fem portar samma lådor: två släta torn och en slät stenlåda mellan dem på 8,5 meters höjd.
+River Gate får den första riktiga formen. Den görs av delar som de andra portarna kan ta med egna mått.
+
+## Vilka portar det gäller
+
+| Port | Mitt | Passage | Torn | Låda över | Blad | Bom |
+|---|---|---:|---:|---|---|---|
+| River Gate | (−353,5; −94,5) | 33 m | 2 | ja | två, 16,4 m var | ja |
+| Stone Gate | (346,5; 94,5) | 24 m | 2 | ja | två, 11,9 m var | nej |
+| Wool Gate | (−24,5; 357) | 14 m | 2 | ja | **inga** | nej |
+| Harne Gate | (10,5; −465,5) | 14 m | 2 | ja | **inga** | nej |
+| Reed Postern | (−318,5; −374,5) | 0 m | 1 | nej | inga | nej |
+
+* **Lådorna** kommer ur en enda lista, `build_gatehouses` i `src/city/mod.rs`. **Tornen** är vanliga hus i planen
+  (`gate_wool_1` och så vidare) med takfoten på 20 m, Reed Posterns på 17 m.
+* **Bladen** i River Gate och Stone Gate görs av samma funktion, `spawn_paired_leaves` i `src/city/gates.rs`, bara olika långa.
+* **Wool Gate och Harne Gate är öppna hål dygnet runt.** Vakterna står där, men det finns inget att stänga.
+* **Reed Postern går inte att gå igenom.** Tornet står mitt i öppningen i muren, och provet i `src/city/wall_ground/tests/ring.rs`
+  håller fast att det är stängt (`blocked_by`).
+
+## Delarna
+
+De ligger i `scripts/gates/parts.py` och tar måtten ur en `Gate`: passagens bredd, djupet, tornens plan, bladens längd och höjd,
+valvens vederlag och pilhöjd. X går från utsidan mot staden och Z längs muren, så att samma del passar alla väderstreck.
+
+| Del | Vad den gör | Vad porten bestämmer |
+|---|---|---|
+| Valv | flackt stickbågigt valv av huggna stenar i två eller tre ordningar, med undersida, sot och murfyllning | bredd, vederlag, pilhöjd, antal ordningar, ett eller två valv |
+| Blad | ekplankor av olika bredd, sparkbräder, järnband, nitar, dragstag, hjul och en liten dörr | längd, höjd, om dörren finns och var |
+| Järn och bom | skarvad bom, band och kedjor genom valvet | om den finns, höjderna |
+| Krön | bröstvärn med igenmurade krön, rasade och lagade delar, brädor, takfot och lastlucka | antal krön, vilka som rasat, var luckan sitter |
+| Torn | väggar av olika murlag, hörnstenar, gluggar, list och tak | planen, takfoten, var gluggarna sitter |
+| Mark | tröskel med hjulspår och bågarna efter bladens hjul | körfälten |
+
+**Upprepningen på tornen:** väggens bild är 5 m hög, och på en 20 m hög vägg syns den som fyra vågräta band. Nu delas väggen i
+murlag på två till fem skift. Varje lag tas från ett eget ställe i bilden, och skarven ligger alltid i en fog.
+
+## River Gate
+
+**Loren:** "the broadest working gate, with paired leaves, a porter wicket, toll shelter, dung ruts, and room for one cart to wait
+while another passes" (`lore/places/00_city_plan.md`). Porten stängs vid högvatten, och resan ska synligt förlora floden där.
+
+* **Två valv.** Ett lågt mot floden, från 2,95 m vid tornen till 7,1 m i mitten, som bladen stänger mot. Ett högt mot staden,
+  från 8,2 till 11,0 m, som de öppnas under.
+* **Bladen** är lika långa, höga och tjocka som förut, med samma gångjärn. Södra bladet har bärarnas dörr. Den är en bild och
+  går inte att öppna. Bredvid den står tullens kritstreck.
+* **Bommen** är tre skarvade stockar i fyra kedjor som går upp i valvet.
+* **Magasinet** står på en bröstvärn som murats igen. Några krön har rasat och lagats med småsten. En lastlucka hänger över gatan.
+* **Sidorna:** tullens lucka i norra väggen och högvattnets märken i den södra, utan att något står ut i vägen.
+* **Marken:** en nött tröskel med spår för två vagnar, och bågarna som hjulen under bladen har slitit.
+* **Vem:** Colm Bram (`p00ad`) vaktar, Tobin Tarn (`ebhid`) bär otullade knyten efter mörkret, och Gile of Harne (`hgiha`) äter där.
+
+**Får inte ändras:** gångjärnen, bladens yttre mått, bommens höjder, tiderna och ljuden, `DynamicBarrier`, noderna, platserna
+där folk står, regnskyddet i valvet och eldkorgen. Inget nytt hinder under 1,81 m.
+
+**Krav**
+
+* Högst 30 000 trianglar nära och 2 000 på håll. Högst 0,2 ms per bildruta, mätt med och utan spaken i samma jobb.
+* Inga nya materialsorter.
+* Sedd i spelet öppen, halvvägs och stängd, från gatan och från kajen, i båda städerna.
+* Bladen och bommen går fritt från valven i hela rörelsen, med ett motfall i provet.
+
+**Spakar:** `CATHEDRAL_OLD_GATES=1` ritar lådorna och bladen som förut, för att mäta. `CATHEDRAL_RIVER_GATE=0.5` håller bladen
+halvvägs, för att titta: 1 är öppen och 0 är stängd. Hindret och klockan bryr sig inte om den.
+
+## De andra portarna: ett eget drag var
+
+| Port | Loren | Eget drag | Trianglar nära / på håll |
+|---|---|---|---:|
+| **Stone Gate** | "The largest timber cannot pass under a decorative barbican … paired outer and inner doors … a side wicket and inspection shelter" | Ett enda högt valv, vitt av kalk och skrapat av långt timmer. Avvisarstenar vid hörnen. Ett andra par blad som står öppet på utsidan | 23 000 / 1 500, och 5 000 till för de yttre bladen |
+| **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ullmagasinet: säckar i luckorna, ull som fastnat i gluggarna, och vaktens räknesnören. Ett fällgaller som hänger uppe i valvet | 15 000 / 1 200 |
+| **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: ett spetsigt valv från en tidigare mur, och ett vakthus med skorsten i krönet. Budens lykta. Renn Skell (`hrnsk`) vaktar på sin fars tjänst | 15 000 / 1 200 |
+| **Reed Postern** | "A work entrance in flood-scarred masonry", för bärare och begravningar | En smal, stängd dörr i tornets båda sidor, med vattenlinjer efter gamla floder | 5 500 / 500 |
+
+Talen är räknade ur River Gates delar: valv och krön växer med passagens bredd, ett torn kostar omkring 4 000.
+
+**Bara en port åt gången är nära.** Det är minst 280 m mellan två portar, och den enkla formen tar över långt före det. Alla fem
+kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 för de andra tillsammans.
+
+**Hinder:** inget av detta behöver ett nytt hinder under 1,81 m, utom två saker som kräver ett eget beslut och en ny bakning:
+
+* **Blad som stänger i Wool Gate och Harne Gate.** Då möter vagnar, folk och spelaren en stängd port på natten.
+* **En öppen Reed Postern.** Då måste tornets kropp delas och nätet dras igenom. Loren vill det: "a working door".
+
+## Ordning
+
+1. River Gate till 53.
+2. Stone Gate därefter, för den har redan blad och delar kod med River Gate.
+3. Wool Gate och Harne Gate tillsammans. De har samma mått.
+4. Reed Postern sist, helst när någon har bestämt om den ska gå att gå igenom.
