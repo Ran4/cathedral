@@ -721,14 +721,15 @@ fn no_band_lies_between_the_land_and_the_sky() {
     };
     let without = [Veil::Closed, Veil::Dark, Veil::Low, Veil::Glow];
     // The land as far off as the veils, in linear light: Bevy's atmosphere and the haze, reckoned
-    // apart from the game on the average of all directions. In pictures of the game at 12:05 and
-    // 18:30 it is about two steps of 255 from this at most.
+    // apart from the game on the average of all directions. In pictures of the game at 12:05, and
+    // at 18:30 while the haze kept the colours of the day until later, it was about two steps of
+    // 255 from this at most.
     for (day, hour, land) in [
         (2, 7.0, [0.4082, 0.5340, 0.6102]),
         (2, 12.0, [0.4144, 0.5537, 0.6723]),
         (2, 17.0, [0.4082, 0.5340, 0.6102]),
-        (2, 18.5, [0.3942, 0.5020, 0.5444]),
-        (2, 19.5, [0.3791, 0.4792, 0.5179]),
+        (2, 19.0, [0.2065, 0.2668, 0.2994]),
+        (2, 19.5, [0.1359, 0.1776, 0.2062]),
         (2, 22.0, [0.0403, 0.0657, 0.1179]),
         (3, 4.0, [0.0401, 0.0649, 0.1138]),
     ] {
@@ -757,6 +758,67 @@ fn no_band_lies_between_the_land_and_the_sky() {
     materials.get_mut(&low).unwrap().base_color = LinearRgba::from_vec3(land).into();
     let painted = band(&mut app, &without, land);
     assert!(painted > 0.12, "{painted}");
+}
+
+/// In the evening the far houses stand dark before the sky, as by day, and do not shine.
+#[test]
+fn the_haze_grows_dark_with_the_sky() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let haze = |app: &mut App, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        fog.single(world).unwrap().color.to_linear().luminance()
+    };
+    let noon = haze(&mut app, 12.0);
+    // The sky low over the roofs, in linear light, from pictures of the game.
+    for (hour, sky) in [(19.5, 0.2415), (19.85, 0.1923), (19.92, 0.1600)] {
+        let share = haze(&mut app, hour) / sky;
+        assert!((0.5..0.9).contains(&share), "{hour}: {share}");
+        // Control: that of the day shines.
+        assert!(noon / sky > 1.9, "{hour}: {}", noon / sky);
+    }
+    // By day it does not change, and it never grows lighter as the night comes.
+    assert!((haze(&mut app, 17.9) / noon - 1.0).abs() < 0.001);
+    let mut last = noon;
+    for minute in (0..180).step_by(5) {
+        let hour = 18.0 + f64::from(minute) / 60.0;
+        let level = haze(&mut app, hour);
+        assert!(level <= last + 1e-6, "{hour}: {level} after {last}");
+        last = level;
+    }
+
+    // Nor do the clouds shine before a sky that is closed.
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(overcast, 0.25);
+    for _ in 0..80 {
+        app.update();
+    }
+    let mut before = |hour: f64| {
+        let behind = haze(&mut app, hour);
+        let world = app.world_mut();
+        let mut sheets = world.query_filtered::<Entity, With<CloudLayer>>();
+        let sheet = sheets.iter(world).next().unwrap();
+        let cloud = material(world, sheet).base_color.to_linear().luminance();
+        cloud / behind
+    };
+    let noon = before(12.0);
+    for hour in [18.5, 19.25, 20.0, 20.5] {
+        let share = before(hour) / noon;
+        assert!((0.8..1.25).contains(&share), "{hour}: {share}");
+    }
 }
 
 /// From a tower the land ends lower than where the blue of the night begins. Between them is the

@@ -561,8 +561,8 @@ pub(crate) struct GroundKind {
     /// What the mesh is laid with, as a [`Laid`], how wet it is, how much a puddle mirrors,
     /// and how much dirt there is.
     now: Vec4,
-    /// How much it mirrors, in the first place, 1 if it is to have no ruts, and how far it lies
-    /// under a street.
+    /// How much it mirrors, in the first place, 1 if it is to have no ruts, how far it lies
+    /// under a street, and how much of its colour the rain has left.
     mirrors: Vec4,
 }
 
@@ -575,7 +575,12 @@ impl GroundKind {
         Self {
             colour: Vec4::new(red, green, blue, now.perceptual_roughness),
             now: Vec4::new(laid, dry.wetness(now), puddle, paving.dirt),
-            mirrors: Vec4::new(now.reflectance, f32::from(unworn()), paving.under, 0.0),
+            mirrors: Vec4::new(
+                now.reflectance,
+                f32::from(unworn()),
+                paving.under,
+                dry.kept(now),
+            ),
         }
     }
 }
@@ -949,15 +954,18 @@ impl Dry {
         ((self.roughness - now.perceptual_roughness) / range.max(0.01)).clamp(0.0, 1.0)
     }
 
-    fn colour(&self, now: &StandardMaterial) -> Color {
-        let now = now.base_color.to_linear();
-        // The rain darkens all three as much.
-        let wet = if self.given.green > 0.0 {
-            now.green / self.given.green
+    /// How much of its colour the rain has left. It darkens all three as much.
+    fn kept(&self, now: &StandardMaterial) -> f32 {
+        if self.given.green > 0.0 {
+            now.base_color.to_linear().green / self.given.green
         } else {
             1.0
-        };
-        let [red, green, blue] = self.colour.map(|channel| channel * wet);
+        }
+    }
+
+    fn colour(&self, now: &StandardMaterial) -> Color {
+        let kept = self.kept(now);
+        let [red, green, blue] = self.colour.map(|channel| channel * kept);
         Color::linear_rgb(red, green, blue)
     }
 }

@@ -156,16 +156,29 @@ impl Workshop {
         self.is(palm, |assets| assets.shut_hands.clone())
     }
 
-    /// How high the lowest part of a hand is.
-    fn lowest(&self, palm: Entity) -> f32 {
+    /// Every corner of a hand, as it is drawn.
+    fn corners(&self, palm: Entity) -> Vec<Vec3> {
         let world = self.app.world();
         let mesh = &world.get::<Mesh3d>(palm).unwrap().0;
         let mesh = world.resource::<Assets<Mesh>>().get(mesh).unwrap();
         let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
         let hand = self.global(palm);
-        let high = |p: &[f32; 3]| hand.transform_point3(Vec3::from_array(*p)).y;
-        let points = points.as_float3().unwrap().iter().map(high);
-        points.fold(f32::MAX, f32::min)
+        let here = |p: &[f32; 3]| hand.transform_point3(Vec3::from_array(*p));
+        points.as_float3().unwrap().iter().map(here).collect()
+    }
+
+    /// How high the lowest part of a hand is.
+    fn lowest(&self, palm: Entity) -> f32 {
+        let points = self.corners(palm).into_iter();
+        points.map(|p| p.y).fold(f32::MAX, f32::min)
+    }
+
+    fn hand_is_flat(&self, palm: Entity) -> bool {
+        self.is(palm, |assets| assets.flat_hands.clone())
+    }
+
+    fn hand_pinches(&self, palm: Entity) -> bool {
+        self.is(palm, |assets| assets.itching.pinching().map(Clone::clone))
     }
 }
 
@@ -194,7 +207,7 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
             assert!(worker.reach == 1.0 && !state.idle_arms.active(), "{who}");
             let now = moment(place.craft, work, worker.time(state.last_eval, state.seed));
             let stands = world.get::<Transform>(root).unwrap();
-            let frame = frame_of(place, stands).compute_affine();
+            let frame = frame_of(place, stands.translation.y).compute_affine();
             for (tool, now) in worker.tools.into_iter().zip(now.tools) {
                 let Some(tool) = tool else {
                     continue;
@@ -220,8 +233,26 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
                         let at = tool.transform_point3(hand.transform_point3(SHAFT));
                         at.distance(Vec3::Y * along)
                     }
+                    Hold::Pen { which, along } => {
+                        assert!(shop.hand_pinches(palm), "{who}");
+                        let tool = shop.global(worker.tools[which].unwrap()).inverse();
+                        let nip = NIP * vec3([-1.0, 1.0][k], 1.0, 1.0);
+                        let at = tool.transform_point3(hand.transform_point3(nip));
+                        at.distance(Vec3::Y * along)
+                    }
+                    Hold::Under { which, at, .. } => {
+                        assert!(shop.hand_is_flat(palm), "{who}");
+                        let tool = shop.global(worker.tools[which].unwrap()).inverse();
+                        // It touches the glass from below and does not come through.
+                        let points = shop.corners(palm).into_iter();
+                        let points = points.map(|p| tool.transform_point3(p).z);
+                        let high = points.fold(f32::MIN, f32::max);
+                        assert!((-0.006..0.0025).contains(&high), "{who}: {high}");
+                        tool.transform_point3(hand.transform_point3(PALM))
+                            .distance(at)
+                    }
                     Hold::Flat { at, .. } => {
-                        assert!(shop.is(palm, |assets| assets.flat_hands.clone()), "{who}");
+                        assert!(shop.hand_is_flat(palm), "{who}");
                         let at = frame.transform_point3(at);
                         // What counts is the hand that is drawn. It is on it and not in it.
                         let over = shop.lowest(palm) - at.y;
@@ -313,7 +344,7 @@ fn whoever_is_spoken_to_lets_the_work_be() {
         if let Some(tool) = worker.tools[0] {
             let stands = world.get::<Transform>(root).unwrap();
             let [lies, _] = laid(craft, Work::of(place, City::Level).unwrap());
-            let wanted = frame_of(place, stands) * lies;
+            let wanted = frame_of(place, stands.translation.y) * lies;
             let is = world.get::<Transform>(tool).unwrap();
             assert!(is.translation.distance(wanted.translation) < 1e-4);
         }
@@ -326,7 +357,7 @@ fn whoever_is_spoken_to_lets_the_work_be() {
         assert!(!shop.app.world().get::<Worker>(root).unwrap().active());
         for palm in palms {
             assert!(!shop.hand_is_shut(palm));
-            assert!(!shop.is(palm, |assets| assets.flat_hands.clone()));
+            assert!(!shop.hand_is_flat(palm));
             assert_eq!(stand(&shop, palm).rotation, Quat::IDENTITY);
         }
         shop.close(root);
@@ -407,12 +438,12 @@ fn their_own_knife_is_in_the_fist_again() {
     assert!(in_the_fist(&shop));
 }
 
-/// Whoever digs, leans on a spade or strikes keeps hold of it when the player speaks to them. They
-/// turn round and stand there with it, and the spade stands on the ground before them.
+/// Whoever digs, leans on a spade, strikes or paints keeps hold of it when the player speaks to them.
+/// They turn round and stand there with it, and the spade stands on the ground before them.
 #[test]
 fn they_turn_round_with_the_tools_in_their_hands() {
     let mut shop = Workshop::open();
-    for craft in [Craft::Dig, Craft::Lean, Craft::Anvil] {
+    for craft in [Craft::Dig, Craft::Lean, Craft::Anvil, Craft::Paint] {
         let place = places().find(|place| place.craft == craft).unwrap();
         let root = shop.at(place);
         let rig = shop.app.world().get::<BodyRig>(root).unwrap();
@@ -426,6 +457,10 @@ fn they_turn_round_with_the_tools_in_their_hands() {
         ];
         let turns = |shop: &Workshop| {
             arms.map(|arm| shop.app.world().get::<Transform>(arm).unwrap().rotation)
+        };
+        let have_it = |shop: &Workshop| match craft {
+            Craft::Paint => shop.hand_is_flat(palms[0]) && shop.hand_pinches(palms[1]),
+            _ => palms.iter().all(|&palm| shop.hand_is_shut(palm)),
         };
         let ground = place.at.as_vec3().y + GROUND_Y;
         // Wherever they are in it when they are spoken to.
@@ -447,7 +482,7 @@ fn they_turn_round_with_the_tools_in_their_hands() {
             for _ in 0..30 {
                 shop.app.update();
                 assert!(shop.worker(root).reach == 1.0, "{craft:?} lets go");
-                assert!(palms.iter().all(|&palm| shop.hand_is_shut(palm)));
+                assert!(have_it(&shop), "{craft:?}");
                 let now = turns(&shop);
                 for (a, b) in before.iter().zip(&now) {
                     let turned = a.angle_between(*b);
@@ -455,7 +490,7 @@ fn they_turn_round_with_the_tools_in_their_hands() {
                 }
                 before = now;
             }
-            if craft != Craft::Anvil {
+            if matches!(craft, Craft::Dig | Craft::Lean) {
                 let spade = shop.global(shop.worker(root).tools[0].unwrap());
                 let body = shop.global(root).inverse();
                 let tip = body.transform_point3(spade.transform_point3(Vec3::ZERO));
@@ -511,6 +546,54 @@ fn a_blow_lands_and_a_clod_flies_to_the_heap() {
     assert_eq!(clod(5.0).scale, Vec3::ZERO);
 }
 
+/// While he looks at the iron the hammer hangs beside him, lower than the anvil. It is on its way
+/// there before the iron comes up, and nothing goes through anything.
+#[test]
+fn the_hammer_sinks_aside_while_he_looks() {
+    let place = places().find(|place| place.craft == Craft::Anvil).unwrap();
+    let work = Work::of(place, City::Level).unwrap();
+    for i in 0..=30 {
+        let v = 5.0 + i as f32 * 0.1;
+        let [hammer, iron] = moment(Craft::Anvil, work, v).tools;
+        let head = hammer.translation;
+        let along = (head - iron.translation).dot(iron.rotation * Vec3::Y);
+        let nearest = iron.transform_point(Vec3::Y * along.max(0.0));
+        assert!(head.distance(nearest) > 0.06, "{v}: {head}");
+        if (5.7..7.1).contains(&v) {
+            assert!(head.x > 0.15 && head.y < work.up - 0.05, "{v}: {head}");
+        }
+        if (6.0..6.9).contains(&v) {
+            assert!(iron.translation.y > work.up + 0.17, "{v}");
+        }
+    }
+}
+
+/// Whose table is bare there has a cloth of their own on it, as wide as the hands go. It hangs down
+/// clear of the edge.
+#[test]
+fn nobody_strokes_bare_wood() {
+    let bare: Vec<_> = places().filter(|p| brings_cloth(p.who)).collect();
+    assert_eq!(bare.len(), 2);
+    for place in bare {
+        let work = Work::of(place, City::Level).unwrap();
+        let [cloth, _] = laid(place.craft, work);
+        let edge = -cloth.translation.z - 0.155;
+        assert!(edge < place.bench.unwrap().edge as f32 - 0.03, "{edge}");
+        for i in 0..182 {
+            let now = moment(place.craft, work, i as f32 * 0.1);
+            assert_eq!(now.tools[0], cloth);
+            for hand in now.hands {
+                let Hold::Flat { at, .. } = hand else {
+                    panic!("{} has something in their hands", place.who)
+                };
+                let on = at - cloth.translation;
+                assert!(on.x.abs() < 0.25 && (-0.13..0.11).contains(&on.z), "{on}");
+                assert!((CLOTH_M..CLOTH_M + 0.031).contains(&on.y), "{on}");
+            }
+        }
+    }
+}
+
 /// Two works on one spot are never for the same hour, or nobody could tell which it is.
 #[test]
 fn nobody_has_two_works_at_once() {
@@ -558,7 +641,7 @@ fn every_blow_is_told_of() {
 #[test]
 fn a_tool_that_is_left_lies_on_something() {
     let left = places().filter(|place| !keeps_hold(place.craft));
-    for place in left.filter(|place| tools(place.craft)[0].is_some()) {
+    for place in left.filter(|place| tools(place)[0].is_some() && !brings_cloth(place.who)) {
         let bench = place.bench.unwrap();
         let work = Work::of(place, City::Level).unwrap();
         let [lies, _] = laid(place.craft, work);
