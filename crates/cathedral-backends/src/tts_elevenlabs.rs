@@ -46,14 +46,12 @@ use tokio_tungstenite::{
 };
 
 use crate::{
-    config::{Secret, SpeechSettings, timeout_duration},
+    config::{NO_VOICE_KEY, Secret, SpeechSettings, timeout_duration},
     tts::{PcmChunk, StreamCompletion, validate_tts_text},
     voice_roster::{CastVoice, VoiceRoster},
     wav::MAX_PCM_CHUNK_BYTES,
     worker::{log, truncate},
 };
-
-pub const NO_KEY_MESSAGE: &str = "ELEVENLABS_API_KEY is not configured for NPC voices";
 
 const SAMPLE_RATE: u32 = 24_000;
 const MAX_CHUNK_SAMPLES: usize = MAX_PCM_CHUNK_BYTES / 2;
@@ -64,7 +62,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 /// Between two pieces of a line that has begun. Before the first piece the wait
 /// is `SPEECH_TIMEOUT_SECONDS`: a voice the account has not used for a while
 /// takes 5–12 s to wake.
-const STALL_TIMEOUT: Duration = Duration::from_secs(10);
+const STALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// The provider hangs up when it has heard nothing from us for twenty seconds,
+/// also while it is the one speaking.
+const KEEP_ALIVE: Duration = Duration::from_secs(8);
 const MAX_ATTEMPTS: u32 = 2;
 const RETRY_PAUSE: Duration = Duration::from_millis(300);
 /// A fault that took longer than this to show itself is not tried again: the
@@ -128,6 +129,10 @@ impl FaultKind {
         let says = |needles: &[&str]| needles.iter().any(|needle| words.contains(needle));
         if status == Some(402) || says(&["quota", "credit", "payment_required"]) {
             Self::OutOfCredits
+        } else if matches!(status, Some(429 | 500..=599)) {
+            // Before the voice: a service that is down says that voices are
+            // unavailable, and no voice is lost by that.
+            Self::Busy
         } else if words.contains("voice")
             && says(&[
                 "not_found",
@@ -146,16 +151,14 @@ impl FaultKind {
             || says(&["api_key", "api key", "authenti", "unauthorized", "permission"])
         {
             Self::KeyRefused
-        } else if matches!(status, Some(429 | 500..=599))
-            || says(&[
-                "too_many",
-                "concurrent",
-                "rate_limit",
-                "busy",
-                "internal_error",
-                "service_unavailable",
-            ])
-        {
+        } else if says(&[
+            "too_many",
+            "concurrent",
+            "rate_limit",
+            "busy",
+            "internal_error",
+            "service_unavailable",
+        ]) {
             Self::Busy
         } else {
             Self::Refused
@@ -360,17 +363,20 @@ impl ElevenLabsTts {
     ) -> Result<StreamCompletion, SpeechError> {
         validate_tts_text(&request.text)?;
         let Some(key) = &self.api_key else {
-            return Err(SpeechError::new(NO_KEY_MESSAGE));
+            return Err(SpeechError::new(NO_VOICE_KEY));
         };
         let _session = self.sessions.acquire().await.expect("never closed");
         // Asked only now: a line that waited its turn learns what the one
         // before it met.
-        if let Some(kind) = self.rest.lock().expect("rest").current(Instant::now()) {
-            return Err(SpeechError::new(kind.presentable()));
+        let who = format!("{} {}", request.event_id.0, request.speaker.actor_id);
+        let resting = self.rest.lock().expect("rest").current(Instant::now());
+        if let Some(kind) = resting {
+            let reason = kind.presentable();
+            log("tts", &format!("{who}: not spoken, the cloud voices rest: {reason}"));
+            return Err(SpeechError::new(reason));
         }
 
         let casting = self.roster.casting(&request.speaker, &request.voice_key);
-        let who = format!("{} {}", request.event_id.0, request.speaker.actor_id);
         let mut voice = casting.voice;
         if self.is_gone(voice) {
             voice = casting.reserve;
@@ -465,6 +471,8 @@ impl ElevenLabsTts {
         take: &mut Take<F>,
     ) -> Result<(), Fault> {
         let began = Instant::now();
+        // Nothing is left over from an attempt that broke off.
+        take.half = None;
         let mut socket = self.open(key, &voice.voice.voice_id).await?;
         take.connecting = began.elapsed();
         take.factor = 10f32.powf(voice.voice.gain_db / 20.0);
@@ -500,7 +508,10 @@ impl ElevenLabsTts {
             let status = response.status();
             if status != StatusCode::SWITCHING_PROTOCOLS {
                 let body = response.text().await.unwrap_or_default();
-                return Err(self.refusal(Some(status.as_u16()), &format!("{status}: {body}")));
+                return Err(Fault {
+                    kind: FaultKind::of_refusal(Some(status.as_u16()), &body),
+                    detail: self.scrub(&format!("{status}: {body}")),
+                });
             }
             let expected = derive_accept_key(websocket_key.as_bytes());
             if response
@@ -548,14 +559,25 @@ impl ElevenLabsTts {
             }
         }
 
+        let mut keep_alive = Instant::now() + KEEP_ALIVE;
         loop {
-            let frame = timeout_at(deadline, socket.next())
-                .await
-                .map_err(|_| Fault::new(FaultKind::TimedOut, "silence"))?;
+            let Ok(frame) = timeout_at(deadline.min(keep_alive), socket.next()).await else {
+                if Instant::now() < deadline {
+                    let message = json!({"keep_alive": true}).to_string();
+                    // If this fails the next read says why.
+                    let _ = timeout_at(deadline, socket.send(Message::text(message))).await;
+                    keep_alive = Instant::now() + KEEP_ALIVE;
+                    continue;
+                }
+                return Err(match take.first_sound {
+                    None => Fault::new(FaultKind::TimedOut, "silence"),
+                    Some(_) => Fault::new(FaultKind::Dropped, "it fell silent"),
+                });
+            };
             let raw = match frame {
                 Some(Ok(Message::Text(raw))) => raw,
                 Some(Ok(Message::Close(Some(close)))) if !close.reason.is_empty() => {
-                    let fault = self.refusal(None, close.reason.as_str());
+                    let fault = self.refusal(close.reason.as_str());
                     return Err(match fault.kind {
                         FaultKind::Refused => Fault {
                             kind: FaultKind::Dropped,
@@ -574,27 +596,24 @@ impl ElevenLabsTts {
                 .map_err(|_| Fault::new(FaultKind::Refused, "an answer that cannot be read"))?;
             if let Some(error) = message.error {
                 let words = format!("{error}: {}", message.message.unwrap_or_default());
-                return Err(self.refusal(None, &words));
+                return Err(self.refusal(&words));
             }
             if let Some(audio) = message.audio.filter(|audio| !audio.is_empty()) {
                 take.hear(&audio)?;
                 deadline = Instant::now() + STALL_TIMEOUT.min(self.first_sound_timeout);
             }
-            // `new_turn` closes the turn before this one, so an end that comes
-            // before any sound is not the end of this line.
-            let turn_over = message.is_final_audio_for_turn == Some(true);
-            if take.first_sound.is_some() && (turn_over || message.is_final == Some(true)) {
-                return Ok(());
-            }
-            if message.is_final == Some(true) {
-                return Err(Fault::new(FaultKind::Refused, "it ended without a sound"));
+            if message.is_final_audio_for_turn == Some(true) || message.is_final == Some(true) {
+                return match take.first_sound {
+                    Some(_) => Ok(()),
+                    None => Err(Fault::new(FaultKind::Refused, "it ended without a sound")),
+                };
             }
         }
     }
 
-    fn refusal(&self, status: Option<u16>, words: &str) -> Fault {
+    fn refusal(&self, words: &str) -> Fault {
         Fault {
-            kind: FaultKind::of_refusal(status, words),
+            kind: FaultKind::of_refusal(None, words),
             detail: self.scrub(words),
         }
     }
@@ -772,18 +791,17 @@ mod tests {
         assert_eq!(heard, [0x0201, 0x0403]);
     }
 
-    /// `new_turn` ends the turn before, which on a fresh connection is empty.
+    /// A sigh that comes out as nothing must not hold up whoever speaks next.
     #[test]
-    fn the_end_of_an_earlier_turn_is_not_the_end_of_the_line() {
+    fn a_line_that_ends_without_a_sound_is_over_at_once() {
         let server = MockVoices::start(vec![VoiceScript::Answer(vec![
-            json!({"is_final_audio_for_turn": true}),
-            audio(&[1, 2, 3]),
             json!({"is_final_audio_for_turn": true}),
         ])]);
         let runtime = BackendRuntime::new().expect("runtime");
-        let (outcome, chunks) = speak(&runtime, &client(&server.url(), &[]), "Well?");
-        assert_eq!(outcome.expect("spoken").chunk_count, 1);
-        assert_eq!(chunks.len(), 1);
+        let began = Instant::now();
+        let (outcome, chunks) = speak(&runtime, &client(&server.url(), &[]), "Hm.");
+        assert_eq!(refused(outcome), "ElevenLabs could not speak the line");
+        assert!(chunks.is_empty() && began.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
@@ -887,24 +905,25 @@ mod tests {
 
     #[test]
     fn a_voice_that_never_answers_is_given_up() {
-        for script in [
-            VoiceScript::Silent,
-            VoiceScript::Answer(vec![audio(&[1, 2])]),
+        for (script, reason) in [
+            (VoiceScript::Silent, "ElevenLabs sent no sound in time"),
+            (
+                VoiceScript::Answer(vec![audio(&[1, 2])]),
+                "ElevenLabs broke off the line",
+            ),
         ] {
             let server = MockVoices::start(vec![script]);
             let runtime = BackendRuntime::new().expect("runtime");
             let client = client(&server.url(), &[("SPEECH_TIMEOUT_SECONDS", "0.2")]);
-            let (outcome, _) = speak(&runtime, &client, "Hello?");
-            assert_eq!(refused(outcome), "ElevenLabs sent no sound in time");
+            assert_eq!(refused(speak(&runtime, &client, "Hello?").0), reason);
         }
     }
 
     #[test]
     fn a_dead_network_costs_one_line_and_not_the_whole_street() {
-        // A port that was open a moment ago, and that nobody listens to now.
-        let nowhere = MockVoices::start(vec![VoiceScript::Silent]).url();
+        // Port 1, which no test and no ordinary program can listen to.
         let runtime = BackendRuntime::new().expect("runtime");
-        let client = client(&nowhere, &[]);
+        let client = client("ws://127.0.0.1:1/voices", &[]);
         let (outcome, _) = speak(&runtime, &client, "Hello?");
         assert_eq!(refused(outcome), "ElevenLabs cannot be reached");
         let began = Instant::now();
@@ -920,7 +939,7 @@ mod tests {
         let without_a_key = client(&server.url(), &[("ELEVENLABS_API_KEY", " ")]);
         assert!(!without_a_key.available());
         let (outcome, _) = speak(&runtime, &without_a_key, "Hello?");
-        assert_eq!(refused(outcome), NO_KEY_MESSAGE);
+        assert_eq!(refused(outcome), NO_VOICE_KEY);
 
         let client = client(&server.url(), &[]);
         assert!(speak(&runtime, &client, "   ").0.is_err());
@@ -965,7 +984,7 @@ mod tests {
             (None, "invalid_request: The voice does not exist.", UnknownVoice),
             (Some(429), "", Busy),
             (None, "too_many_concurrent_requests", Busy),
-            (Some(503), "", Busy),
+            (Some(503), "the voice service is unavailable", Busy),
             (None, "invalid_request: malformed", Refused),
         ] {
             assert_eq!(FaultKind::of_refusal(status, words), kind, "{status:?} {words}");

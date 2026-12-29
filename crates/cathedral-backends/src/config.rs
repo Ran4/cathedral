@@ -71,6 +71,8 @@ pub const DEFAULT_REALTIME_STT_MODEL: &str = "gpt-realtime-whisper";
 pub const DEFAULT_REALTIME_URL: &str = "wss://api.openai.com/v1/realtime?intent=transcription";
 /// The cloud voices. ElevenLabs serves v4 Turbo on this address alone.
 pub const ELEVENLABS_KEY_ENV: &str = "ELEVENLABS_API_KEY";
+/// What the player reads when the cloud voices are asked for without their key.
+pub const NO_VOICE_KEY: &str = "Cloud NPC voices need ELEVENLABS_API_KEY in .env; voices are off";
 pub const DEFAULT_ELEVENLABS_URL: &str =
     "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input";
 pub const DEFAULT_ELEVENLABS_MODEL: &str = "eleven_v4_turbo";
@@ -587,6 +589,8 @@ pub fn select_tts_backend(
     };
     if available {
         (selected, None)
+    } else if selected == TtsBackendKind::Cloud {
+        (TtsBackendKind::Off, Some(NO_VOICE_KEY.to_string()))
     } else {
         (
             TtsBackendKind::Off,
@@ -1086,6 +1090,11 @@ mod tests {
                     "Configured local NPC voice backend is unavailable; voices are off".to_string()
                 )
             )
+        );
+        assert_eq!(
+            select_tts_backend("cloud", none),
+            (TtsBackendKind::Off, Some(NO_VOICE_KEY.to_string())),
+            "the one thing that is missing is named"
         );
         assert_eq!(
             select_tts_backend("kokoro", BackendCapabilities::all()),

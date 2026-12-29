@@ -1676,6 +1676,23 @@ fn only_an_audible_voiced_npc_line_is_ever_synthesized() {
     assert!(!harness.engine.floor_busy(harness.now));
 }
 
+/// "…" is a line to read. Sent to a voice it is a wait for a sound that never
+/// comes, with everybody else's lines behind it.
+#[test]
+fn a_line_without_a_word_in_it_is_only_read() {
+    let tts = VoiceProbe::available();
+    let mut harness = Builder::default()
+        .voices(TtsBackendKind::Cloud, tts.clone())
+        .build();
+    harness.npc("k0fb1", "say", json!({"text": "…"}));
+    let messages = harness.poll();
+    assert!(messages.iter().any(|message| matches!(message, EngineMessage::Speech { .. })));
+    assert!(!messages.iter().any(|message| matches!(message, EngineMessage::TtsFailed { .. })));
+    assert!(tts.submitted().is_empty());
+    harness.advance(speech_reading_seconds("…") + 0.01);
+    assert!(!harness.engine.floor_busy(harness.now));
+}
+
 /// 19. `test_tts_mode_is_captured_when_each_utterance_is_queued`
 #[test]
 fn the_voice_backend_is_captured_when_the_utterance_is_queued() {

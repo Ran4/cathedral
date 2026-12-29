@@ -48,8 +48,8 @@ use std::{
 use bevy::prelude::*;
 use cathedral_backends::{
     BackendCapabilities, BackendEvent, BackendRuntime, BackendsConfig, BackendsHandle,
-    BackendsOptions, HttpCognition, LlmConfigError, LlmSettings, PromptExchange, PromptLog,
-    SessionDir, backend_channel,
+    BackendsOptions, HttpCognition, LlmConfigError, LlmSettings, NO_VOICE_KEY, PromptExchange,
+    PromptLog, SessionDir, backend_channel,
     save::{self, HostSave, LoadOutcome, SaveGame, SaveWriter},
     world_data::load_world_seed,
 };
@@ -1768,8 +1768,8 @@ fn to_seq(spatial_seq: u64) -> i64 {
 /// `server.py:493-513`: resolve the configured voice against what this run can
 /// actually speak, and say why when the answer is "nothing".
 ///
-/// The two messages are Python's, verbatim — the HUD renders them as a toast, so
-/// a mute cast is explained rather than merely mute.
+/// The HUD shows the message, so a mute cast is explained rather than merely
+/// mute. The cloud voices lack one thing only, their key, and it is named.
 fn select_tts_backend(
     configured: &str,
     capabilities: &Capabilities,
@@ -1793,6 +1793,8 @@ fn select_tts_backend(
     };
     if available {
         (wanted, None)
+    } else if wanted == TtsBackendKind::Cloud {
+        (TtsBackendKind::Off, Some(NO_VOICE_KEY.to_string()))
     } else {
         (
             TtsBackendKind::Off,
@@ -2587,7 +2589,7 @@ mod tests {
             select_tts_backend("cloud", &speaks(false, true)),
             (
                 TtsBackendKind::Off,
-                Some("Configured cloud NPC voice backend is unavailable; voices are off".into())
+                Some(NO_VOICE_KEY.into())
             )
         );
         // A typo is not a backend.

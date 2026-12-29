@@ -626,13 +626,16 @@ pub fn receive_tts_failures(
         }
         if state.audio_order.len() != before {
             notify_speech_presented(handle.as_deref(), &message.event_id);
-            voice_toast(
-                Some(&mut hud),
-                format!(
-                    "NPC voice failed: {}; text remains available",
-                    message.reason
-                ),
-            );
+            // The status row before this one put the reason on the panel.
+            if !hud.tells_npc_voice_problem(&message.reason) {
+                voice_toast(
+                    Some(&mut hud),
+                    format!(
+                        "NPC voice failed: {}; text remains available",
+                        message.reason
+                    ),
+                );
+            }
         }
     }
 }

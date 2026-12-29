@@ -151,7 +151,9 @@ pub use scheduler::{
 pub use seed::{ItemSeed, PlayerKnowledge, SeedError, WorldConfig, WorldSeed, build_world};
 pub use snapshot::{ActorSnapshot, ItemSnapshot, OfferSnapshot, PublicSnapshot};
 pub use sounds::{AmbientSound, Sound, SoundCatalog, SoundCatalogError};
-pub use speech_router::{DegradeReason, SpeechContext, SpeechRouter, has_unsupported_characters};
+pub use speech_router::{
+    DegradeReason, SpeechContext, SpeechRouter, has_unsupported_characters, is_speakable,
+};
 pub use status::{StatusEvent, Subsystem};
 pub use traits::{
     Cognition, CognitionBusy, CognitionError, Completion, NullSight, NullTranscription, NullTts,

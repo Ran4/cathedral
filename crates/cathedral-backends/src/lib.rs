@@ -51,8 +51,8 @@ use crossbeam_channel::Receiver;
 
 pub use config::{
     BackendCapabilities, BackendsConfig, BackendsOptions, ElevenLabsSettings, Environment,
-    LlmConfigError, LlmSettings, PROVIDERS, Provider, ProviderSpec, RealtimeSettings, Secret,
-    SpeechSettings, select_tts_backend,
+    LlmConfigError, LlmSettings, NO_VOICE_KEY, PROVIDERS, Provider, ProviderSpec, RealtimeSettings,
+    Secret, SpeechSettings, select_tts_backend,
 };
 pub use events::{BackendEvent, BackendSender, backend_channel};
 pub use fake::{DEFAULT_FAKE_TRANSCRIPT, FakeSpeech};

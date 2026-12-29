@@ -10,9 +10,9 @@
 //!
 //! The local voice runs on **one** worker thread, exactly like Python's
 //! `_DaemonWorker`: the Pocket worker can only serve one request at a time. Each
-//! cloud line is a task of its own, so that a voice which takes ten seconds to
-//! wake keeps nobody else waiting. The game puts them in order: every piece of
-//! sound carries the id of its line. Together they hold at most 32 lines beside
+//! cloud line is a task of its own, so the next one is made while a slow voice
+//! still wakes. The game puts them in order: every piece of sound carries the id
+//! of its line, and they are played one after the other, as they were said. Together they hold at most 32 lines beside
 //! the one being spoken.
 
 use std::{
@@ -560,9 +560,9 @@ mod tests {
         );
     }
 
-    /// A voice that is slow to wake keeps nobody else waiting.
+    /// The second line is ready while the first voice still wakes.
     #[test]
-    fn two_people_speak_at_once() {
+    fn two_lines_are_made_at_once() {
         let server = MockVoices::start(vec![
             VoiceScript::Silent,
             VoiceScript::speaking(&[7, 8, 9]),

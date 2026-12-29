@@ -847,6 +847,7 @@ mod tests {
         runtime.tts_available = true;
         runtime.tts_selected = TtsBackend::Local;
         assert_eq!(tts_status_line(&hud_state, Some(&runtime)).0, "Working");
+        runtime.tts_selected = TtsBackend::Cloud;
         hud_state.apply_npc_voice_status("degraded", Some("ElevenLabs is out of credits"));
         assert_eq!(
             tts_status_line(&hud_state, Some(&runtime)).0,

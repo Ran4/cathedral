@@ -401,6 +401,12 @@ impl SmartActorHudState {
         }
     }
 
+    /// Whether the panel already gives this reason.
+    pub(super) fn tells_npc_voice_problem(&self, reason: &str) -> bool {
+        self.npc_voice_problem()
+            .is_some_and(|problem| reason.starts_with(problem))
+    }
+
     pub(super) fn npc_voice_problem(&self) -> Option<&str> {
         (!self.npc_voice_problem.is_empty()).then_some(self.npc_voice_problem.as_str())
     }

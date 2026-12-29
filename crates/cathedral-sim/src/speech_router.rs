@@ -1107,6 +1107,9 @@ impl SpeechRouter {
         if speaker.control() == Control::Player || !event.recipient_ids.contains(ctx.player_id) {
             return false;
         }
+        if !is_speakable(text) {
+            return false;
+        }
         let selected = ctx.tts_selected;
         if selected == TtsBackendKind::Off {
             return false;
@@ -1500,6 +1503,12 @@ pub fn has_unsupported_characters(text: &str) -> bool {
         let code = character as u32;
         (code < 0x20 && character != '\n' && character != '\t') || (0x7F..=0x9F).contains(&code)
     })
+}
+
+/// Whether there is anything in a line to say aloud. "…" is a line the cast is
+/// allowed, and one to read.
+pub fn is_speakable(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
 }
 
 fn elapsed_ms(start: f64, end: f64) -> i64 {
