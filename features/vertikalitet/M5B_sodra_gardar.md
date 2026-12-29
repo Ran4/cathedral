@@ -67,7 +67,7 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 * **Gränden behöver inget av det.** Allt nytt som inte står vid väggen hänger minst 2,6 m över marken. Lyfthusets stolpar står på murkrönet, där ingen kan gå.
 * **Ett undantag:** bänken, baljorna, veden och tunnorna vid väggen, högst 0,85 m ut, är nya hinder. De har kollision och står inte i någon väg eller på någon
   invånarplats (räknat på båda städernas nät, 47 och 48). De går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
-* **Nockpannorna på lyfthuset** ligger med fötterna nere i taket på båda sidor (`crest` i `scripts/tally/lane.py`). I den första packningen hängde de 3 till 5 cm över det, och eftersom spelet inte
+* **Nockpannorna på lyfthuset** ligger med fötterna nere i taket på båda sidor (`seated_ridge` i `scripts/tally/frame.py`, som gavlarna på alla gator använder från 51). I den första packningen hängde de 3 till 5 cm över det, och eftersom spelet inte
   ritar baksidor såg man himlen genom själva pannan från trappans fot (998). Rättat till 50.
 * **Fritt över trappan** under lyfthuset: omkring 5,5 m, och 3,7 m intill stolparna där strävorna går ner.
 
@@ -162,8 +162,8 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 
 | | Gården, båda städerna | River Cartway, båda städerna |
 |---|---|---|
-| Trianglar nära | 12 961 | 31 885 |
-| Trianglar på håll, från 90 m | 264 | 1 305 |
+| Trianglar nära | 12 973 | 32 061 |
+| Trianglar på håll, från 90 m | 264 | 1 379 |
 | Mätt kostnad | inte mätt | inte mätt |
 
 **Formerna** ligger i `scripts/tally/cartway.py`. Inga nya materialsorter.
