@@ -185,11 +185,11 @@ const WATER = 0.45;
 // So much of the colour does Bevy count for the light of the shade that comes from all sides
 // (F_AB of a wholly rough surface in pbr_ambient.wgsl).
 const ALL_ROUND = 0.45;
-// And so much do the streets and the stairs mirror when they are dry, and so rough is the stone of
-// both then. In the rain by night they mirror next to nothing of that light (`Mirrors` in
-// src/weather/materials.rs), or they looked snowed over.
+// And so much do all of them mirror when they are dry, and so rough is then the stone of a yard, of a
+// street and of a stair. In the rain by night they mirror next to nothing of that light, seen from
+// above (`Mirrors` in src/weather/materials.rs), or they looked snowed over.
 const DRY_MIRROR = 0.28;
-const DRY_ROUGH = vec2<f32>(0.70, 0.80);
+const DRY_ROUGH = vec3<f32>(0.74, 0.70, 0.80);
 // The green of the pictures of cobbles, flags and earth, on the whole.
 const PICTURES = vec3<f32>(0.0705, 0.1018, 0.0801);
 // That much of the light on an open square is the same, in the sun and under a closed sky. There
@@ -249,6 +249,8 @@ struct Laid {
     soaked: f32,
 }
 
+#ifdef PREPASS_PIPELINE
+#else
 // What a surface mirrors of the light of the shade, seen aslant by so much (`ambient_light` in
 // pbr_ambient.wgsl).
 fn mirrored(reflectance: f32, rough: f32, aslant: f32) -> f32 {
@@ -256,6 +258,7 @@ fn mirrored(reflectance: f32, rough: f32, aslant: f32) -> f32 {
     let share = F_AB(rough, aslant);
     return (head_on * share.x + share.y) * saturate(49.5 * head_on);
 }
+#endif
 
 // What a wheel has worn: how much of the depth of the rut there is at a place, how much its
 // middle is rubbed smooth, and how much mud lies along it.
@@ -819,11 +822,15 @@ fn fragment(
     pbr_input.N = normalize(lies + right * laid.lean.x + down * laid.lean.y);
     // To lift the shade on water would make it mirror more too, as pale as snow.
     let shade = lights.ambient_color.rgb * pbr_input.diffuse_occlusion * laid.open;
-    // Dry stone also mirrors more of it. That has the colour of the light and not of the stone.
+    // Dry stone also mirrors more of it, and that has the colour of the light and not of the stone. Seen
+    // along the ground the water mirrors more than dry stone, and then it has so much less to give back:
+    // together it is never more than when it is dry.
     let aslant = max(dot(pbr_input.N, pbr_input.V), 0.0001);
-    let missed = laid.soaked * max(mirrored(DRY_MIRROR, select(DRY_ROUGH.x, DRY_ROUGH.y, kind == WORKED), aslant)
-        - mirrored(pbr_input.material.reflectance.g, pbr_input.material.perceptual_roughness, aslant) * lift, 0.0);
-    pbr_input.material.emissive = vec4((pbr_input.material.base_color.rgb * ALL_ROUND * laid.glow + missed) * shade * (1.0 - day), 1.0);
+    let dry_rough = select(select(DRY_ROUGH.y, DRY_ROUGH.x, kind == 0u), DRY_ROUGH.z, kind == WORKED);
+    let missed = laid.soaked * (mirrored(DRY_MIRROR, dry_rough, aslant)
+        - mirrored(pbr_input.material.reflectance.g, pbr_input.material.perceptual_roughness, aslant) * lift);
+    let given_back = max(pbr_input.material.base_color.rgb * ALL_ROUND * laid.glow + missed, vec3(0.0));
+    pbr_input.material.emissive = vec4(given_back * shade * (1.0 - day), 1.0);
     pbr_input.diffuse_occlusion *= laid.open * lift;
     pbr_input.specular_occlusion *= laid.open * lift;
 
