@@ -29,10 +29,10 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 
 | Fil i `assets/places` | Vad | Väggar | Trianglar nära | På håll |
 |---|---|---:|---:|---:|
-| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 44 341 | 2 959 |
-| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 019 | 927 |
-| `great_stair` | husen vid stora trappan, från Wickmarket upp till krönet | 8 | 14 811 | 729 |
-| `fabric_way_upper` | Fabric Way ovanför tanners del | 10 | 26 039 | 1 554 |
+| `fabric_south_cross` | gatan längs torgets norra sida, tre meter lägre | 16 | 47 276 | 2 959 |
+| `gradine` | sidorna som tre av husen har mot torget | 5 | 15 839 | 927 |
+| `great_stair` | husen vid stora trappan, från Wickmarket upp till krönet | 8 | 14 829 | 729 |
+| `fabric_way_upper` | Fabric Way ovanför tanners del | 10 | 27 701 | 1 554 |
 
 **Det som är nytt mot de andra gatorna**
 
@@ -40,7 +40,8 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 - **Fronter på flera väggar av samma hus.** `omb_f0059`, `f0421` och `f0423` har tre, för de syns från alla håll. Där väggen inte bär en front får den några bjälkar (`scripts/tally/sides.py`).
 - **Putsen har stadens egen färg för huset** (`city_wash` i `fronts.py`), så att man känner igen det. De äldre gatorna har kvar sina kalkfärger.
 - **Fyra fanor på torget** till vardags. På Bellday hänger det också stora fanor på stänger längs trappan, se [M1D](M1D_fanorna_vid_trappan.md).
-- **Elva lyktor** och nio i bodarna, släckta klockan 21 som de andra.
+- **Elva lyktor** och nio i bodarna, släckta klockan 21 som de andra. Boden under en lykta har mer och ljusare varor än de andra, och bröd, tyg, krus, ostar, tenn eller
+  frukt efter vad huset säljer (`scripts/tally/stock.py`). Det gäller alla gator.
 
 **Vem som bor där, och vad som syns**
 
@@ -80,7 +81,7 @@ Kupolen syns bara lite över västfronten från torget, vilka hus som än står 
 
 ### Skrivet 2026-12-27: The Cut vid Chain Bridge
 
-Filen `cut_to_chain_bridge`, sju hus: 17 582 trianglar nära och 1 324 på håll. Gren `vertical/t10-51-ihop-2`. **Inte byggt.** Här bor fyra
+Filen `cut_to_chain_bridge`, sju hus: 18 556 trianglar nära och 1 324 på håll. Gren `vertical/t10-51-ihop-2`. **Inte byggt.** Här bor fyra
 som arbetar med tyg, i var sitt hus, och det syns:
 
 | Hus | Vem | Vad |
@@ -98,11 +99,11 @@ Den släta långsidan på `omb_f0031` har fått bjälkar.
 
 ### Skrivet 2026-12-27: The Cut vid Old Sluice
 
-Filen `cut_to_old_sluice`, fjorton hus från torget vid Maren's Green till slussen: 29 348 trianglar nära och 1 815 på håll. Samma gren. **Inte byggt.**
+Filen `cut_to_old_sluice`, fjorton hus från torget vid Maren's Green till slussen: 30 922 trianglar nära och 1 815 på håll. Samma gren. **Inte byggt.**
 
 | Hus | Vem | Vad |
 |---|---|---|
-| `omb_f0051` | Gude, 66 år, säljer örter | knippen på tork längs fronten |
+| `omb_f0051` | Gude, 66 år, säljer örter | knippen på tork: sju stora under gaveln, mellan fönstren, och en rad under utskjutet |
 | `omb_f0053` | Sibbe Skell, 15 år, i lära hos sin mor Averil i rökeriet | ål uppträdd på kluven vass |
 | `omb_f0023` | Renna Ashe, daglönare | inget yrke syns |
 | `omb_f0021`, `f0050`, `f0054` | krogar, ingen bor där | stop eller fisk på skylten |
