@@ -70,7 +70,7 @@ impl HeadForm {
     }
 }
 
-/// Where a bare head ends, in metres from the joint of the neck: hands and walls have to know.
+/// Where a bare head ends, in metres from the joint of the neck: a hand on it has to know.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Landmarks {
     /// Over the hair.

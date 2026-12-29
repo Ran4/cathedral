@@ -108,15 +108,16 @@ const NECK_JOINT_Y: f32 = 0.445;
 /// Middle of the head above the neck pivot. Hats hang here, and the pupils of
 /// every modelled head sit 5 mm above it.
 const HEAD_CENTER_ABOVE_NECK: f32 = 0.119;
-/// The lower edge of the neck that a head brings with it, from that pivot and in the head's own measures.
+/// From there to the crown and to the chin, on average. Each sitter's own
+/// measures are in [`heads::landmarks`].
+const HEAD_HALF_HEIGHT: f32 = 0.112;
+/// The lower edge of the neck that a head brings with it, from the neck pivot and in the head's own
+/// measures.
 const NECK_EDGE: Vec3 = Vec3::new(0.0, -0.048, 0.024);
 /// Down in the collar, where the neck bends from. The rings of `neck` in clothes.py stand on it.
 const NECK_FOOT: Vec3 = Vec3::new(0.0, -0.095, 0.024);
 /// Whoever looks up has the back of the collar in the way, and the neck goes only so much of it.
 const NECK_BACK: f32 = 0.35;
-/// From there to the crown and to the chin, on average. Each sitter's own
-/// measures are in [`heads::landmarks`].
-const HEAD_HALF_HEIGHT: f32 = 0.112;
 
 const UPPER_ARM_LENGTH: f32 = 0.30;
 /// Elbow, upper-arm-local.
@@ -3461,12 +3462,9 @@ pub(crate) fn animate_body_pose(
                 state.gaze_pitch += (pitch - state.gaze_pitch) * track;
             }
             if state.gaze_blend > 1e-3 {
-                let pitch = if wall.is_some() {
-                    // A brim can't tilt back through the masonry.
-                    state.gaze_pitch.min(0.06)
-                } else {
-                    state.gaze_pitch
-                };
+                let pitch = wall.map_or(state.gaze_pitch, |f| {
+                    state.gaze_pitch.min(f.highest_look())
+                });
                 pose.head.blend_over(
                     JointDelta::from_rotation(
                         Quat::from_rotation_y(state.gaze_yaw) * Quat::from_rotation_x(pitch),

@@ -31,7 +31,6 @@ pub(in crate::smart_actors::body) struct Frame {
     fold: f32,
     weight: f32,
     brace: f32,
-    head: Vec3,
     legs: [Leg; 2],
 }
 
@@ -59,7 +58,6 @@ impl Frame {
             fold: 0.,
             weight: 0.,
             brace: 0.,
-            head: Vec3::ZERO,
             legs: default(),
         }
     }
@@ -194,8 +192,8 @@ impl Frame {
         let floor = (root.translation.y + GROUND_Y).lerp(ground, back);
         self.body.translation = vec3(at.x, floor - GROUND_Y + (height + GROUND_Y) * stature, at.y);
 
-        self.head = neck_gives(rest, self.bowed()) + self.stands_out();
-        let neck = rest.head.translation + self.head;
+        let head = neck_gives(rest, self.bowed()) + self.stands_out();
+        let neck = rest.head.translation + head;
         let shift = rest.pelvis.scale
             * (Quat::from_rotation_x(PITCH * self.brace) * (neck * chest)
                 - rest.head.translation * chest);
@@ -270,6 +268,11 @@ impl Frame {
 
     fn stands_out(&self) -> Vec3 {
         Vec3::NEG_Z * (self.out * self.brace)
+    }
+
+    /// A brim can't tilt back through the masonry once they lean on it.
+    pub fn highest_look(&self) -> f32 {
+        GAZE_PITCH_CLAMP_RAD.lerp(0.06, self.brace)
     }
 
     /// Bends the neck of somebody whose shoulders are on the wall, after head tracking.
