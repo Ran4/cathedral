@@ -5,7 +5,6 @@ from math import cos, pi, sin
 import numpy as np
 
 import far
-from glaziers import mound
 from kit import UP, Frame, unit, vec
 from square import OLD
 
@@ -152,24 +151,36 @@ def planks(k, f, x, back, front, r, tone=None):
         k.beam(f.at(e, y0 - 0.05, z0), f.at(e, y1 - 0.05, z1), 0.05, 0.12, tone * 0.7, chip=0)
 
 
-def herring(k, p, way, long, r, tone=1.0):
-    """A whole fish that lies on its side, silver under a dark back."""
+def herring(k, p, way, long, r, tone=1.0, fine=False):
+    """A whole fish that lies on its side, silver under a dark back: one piece from its snout to the tips of its
+    tail. With `fine` it is rounder, for those that one looks down on."""
     way = unit(np.asarray(way, float))
-    side = np.cross(UP, way)
+    side = unit(np.cross(UP, way))
+    up = np.cross(way, side)
     m = k.dark
     m.shift, m.brush = np.zeros(2), vec(1, 1, 1)
-    rings = ((0.0, 0.34), (0.32, 1.0), (0.90, 0.20))
+    rings = ((0.0, 0.0), (0.13, 0.66), (0.40, 1.0), (0.86, 0.24)) if fine else ((0.0, 0.0), (0.33, 1.0), (0.86, 0.24))
     turn = (0.0, pi / 2, pi)
-    at = lambda t, fat, a: p + way * long * (t - 0.5) + side * long * 0.135 * fat * cos(a) + UP * (long * 0.050 * (1 + fat * sin(a)))
-    shade = lambda a: (SILVER * 1.15 if cos(a) < -0.2 else SILVER * 0.55 if cos(a) < 0.55 else BACK) * tone
+    at = lambda t, fat, a: p + way * long * (t - 0.5) + side * long * 0.135 * fat * cos(a) + up * long * (0.012 + 0.088 * fat * sin(a))
+    shade = lambda a: (SILVER if cos(a) < -0.2 else SILVER * 0.55 if cos(a) < 0.55 else BACK) * tone
     for (t0, f0), (t1, f1) in zip(rings, rings[1:]):
         for a, b in zip(turn, turn[1:]):
             # The side it lies on is not seen.
-            q = [at(t0, f0, a), at(t0, f0, b), at(t1, f1, b), at(t1, f1, a)]
-            nn = [side * cos(e) + UP * (sin(e) + 0.25) for e in (a, b, b, a)]
-            m.face(q, sum(nn), [(0, 0)] * 4, nn, [colour(shade(e)) for e in (a, b, b, a)])
-    tail = p + way * long * 0.40 + UP * long * 0.05
-    m.face([tail, tail + way * long * 0.15 + side * long * 0.10, tail + way * long * 0.15 - side * long * 0.10], UP, [(0, 0)] * 3, tones=[colour(BACK * 1.5 * tone)] * 3)
+            ring = [(t0, f0, a), (t0, f0, b), (t1, f1, b), (t1, f1, a)] if f0 else [(t0, f0, (a + b) / 2), (t1, f1, b), (t1, f1, a)]
+            nn = [side * cos(e) + up * (sin(e) + 0.25) for _, _, e in ring]
+            m.face([at(*q) for q in ring], sum(nn), [(0, 0)] * len(ring), nn, [colour(shade(e)) for _, _, e in ring])
+    # The tail goes on from the body, and is forked.
+    (t, fat) = rings[-1]
+    back, ridge, belly = (at(t, fat, a) for a in turn)
+    tips = [p + way * long * 0.56 + side * long * 0.120 * e + up * long * 0.020 for e in (1, -1)]
+    fork = p + way * long * 0.455 + up * long * 0.022
+    dye = {0: BACK * 1.3, 1: SILVER * 0.55, 2: SILVER * 0.9, 3: SILVER * 0.42}
+    if not fine:
+        # Among many others one does not see that it is forked.
+        m.face([back, tips[0], tips[1], belly], up, [(0, 0)] * 4, tones=[colour(dye[c] * tone) for c in (0, 3, 3, 2)])
+        return
+    for q in (((ridge, 1), (back, 0), (tips[0], 3)), ((ridge, 1), (tips[0], 3), (fork, 3)), ((ridge, 1), (fork, 3), (tips[1], 3)), ((ridge, 1), (tips[1], 3), (belly, 2))):
+        m.face([e for e, _ in q], up, [(0, 0)] * 3, tones=[colour(dye[c] * tone) for _, c in q])
 
 
 def slab(k, f, r, half=1.05, deep=0.42, high=0.84, what="herring"):
@@ -213,12 +224,20 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
     k.tint(m, WITHY * 0.42, 0.08)
     k.lathe(m, f, [(wide * 0.99, high - 0.015), (wide * 1.05, high + 0.022), (wide * 0.90, high)], n)
     # Full to the brim, and those on top one by one.
-    k.dark.brush, k.dark.shift = colour(HEAP if full == "fish" else (0.030, 0.026, 0.022)), np.zeros(2)
-    k.lathe(k.dark, f, [(wide * 0.93, high * 0.90), (wide * 0.45, high * 1.04), (0.0, high * 1.08)] if full == "fish" else [(wide * 0.93, high * 0.92), (0.0, high * 0.74)], n)
+    k.dark.brush, k.dark.shift = colour(HEAP * 1.6 if full == "fish" else (0.030, 0.026, 0.022)), np.zeros(2)
+    k.lathe(k.dark, f, [(wide * 0.93, high * 0.89), (0.0, high * 1.06)] if full == "fish" else [(wide * 0.93, high * 0.92), (0.0, high * 0.74)], n)
     if full == "fish":
-        for i in range(int(wide * 24)):
-            a, t = r.uniform(0, 2 * pi), wide * 0.62 * r.random() ** 0.6
-            herring(k, f.at(t * cos(a), high * 0.98 + (wide * 0.65 - t) * 0.22, t * sin(a)), f.way(cos(a * 3 + i), 0, sin(a * 3 + i)), r.uniform(0.26, 0.34), r, r.uniform(0.7, 1.05))
+        # A ring of them round the heap, each half over the edge of the next, and a few across the top.
+        lot = [(r.uniform(0, 2 * pi), r.random(), r.uniform(0.26, 0.34), r.uniform(0.7, 1.05)) for _ in range(int(wide * 24))]
+        lies = lambda t: high * float(np.interp(t / wide, (0.0, 0.45, 0.93), (1.08, 1.04, 0.90)))
+        for i, (_, a, long, tone) in enumerate(lot):
+            turn = 2 * pi * (i + 0.5 * a) / len(lot)
+            t, lean = wide * 0.52, 0.35 + 0.5 * a
+            fall = (lies(t + 0.03) - lies(t - 0.03)) / 0.06
+            tangent, away = f.way(-sin(turn), 0, cos(turn)), f.way(cos(turn), fall, sin(turn))
+            herring(k, f.at(t * cos(turn), lies(t) + 0.004, t * sin(turn)), tangent * cos(lean) + away * sin(lean), min(long, wide * 0.86), r, tone)
+        for i, (a, _, long, tone) in enumerate(lot[:2]):
+            herring(k, f.at((i - 0.5) * wide * 0.24, high * 1.08 + 0.010 * i, 0.03 * (i - 0.5)), f.way(cos(a * 0.3 + 1.2), 0, sin(a * 0.3 + 1.2)) * (-1) ** i, min(long, wide * 0.86), r, tone, True)
     elif full == "roots":
         for _ in range(9):
             a, t = r.uniform(0, 2 * pi), wide * 0.6 * r.random() ** 0.5
@@ -227,7 +246,9 @@ def basket(k, f, r, wide=0.34, high=0.40, full="fish"):
             k.dark.brush = colour(vec(0.12, 0.078, 0.042) * r.uniform(0.7, 1.3))
             k.lathe(k.dark, g, [(s, 0.0), (s * 0.9, s * 0.9), (0.0, s * 1.2)], 6)
     elif full == "net":
-        mound(k, f.on(0, high * 0.80, 0), (wide * 0.95, wide * 0.95), 0.15, (0.036, 0.029, 0.020), r, 9)
+        # As many dice as before, so that all else on the square lies where it lay.
+        r.uniform(size=54)
+        netting(k, f.on(0, high * 0.80, 0), (wide * 0.93, wide * 0.93), 0.17, int(1000 * wide), rings=3, n=14, gap=0.12)
 
 
 def crate(k, f, size, r, full="fish"):
@@ -240,13 +261,28 @@ def crate(k, f, size, r, full="fish"):
     for i in range(rows):
         y = h * (i + 0.10) / rows, h * (i + 0.84) / rows
         for sz in (-1, 1):
-            k.plain(k.oak, f, (-w / 2 - 0.015, w / 2 + 0.015), y, sorted((sz * d / 2, sz * (d / 2 + 0.02))), tone, grain=0, spread=0.2, skip="b" if sz > 0 else "f")
+            k.plain(k.oak, f, (-w / 2 - 0.015, w / 2 + 0.015), y, sorted((sz * d / 2, sz * (d / 2 + 0.02))), tone, grain=0, spread=0.2, skip="lrbd" if sz > 0 else "lrfd")
         for sx in (-1, 1):
-            k.plain(k.oak, f, sorted((sx * w / 2, sx * (w / 2 + 0.02))), y, (-d / 2, d / 2), tone, spread=0.2, skip="l" if sx > 0 else "r")
-    k.plain(k.dark, f, (-w / 2 + 0.02, w / 2 - 0.02), (0.02, h * 0.72), (-d / 2 + 0.02, d / 2 - 0.02), HEAP if full == "fish" else SOOT * 0.5, skip="dlrbf")
+            k.plain(k.oak, f, sorted((sx * w / 2, sx * (w / 2 + 0.02))), y, (-d / 2, d / 2), tone, spread=0.2, skip="ld" if sx > 0 else "rd")
+    # Under those that one sees lie others, not a hole.
     if full == "fish":
-        for i in range(int(w * d * 22)):
-            herring(k, f.at(r.uniform(-0.38, 0.38) * w, h * 0.74 + 0.01 * (i % 5), r.uniform(-0.32, 0.32) * d), f.way(cos(i * 2.1), 0, sin(i * 2.1)), r.uniform(0.27, 0.36), r, r.uniform(0.7, 1.05))
+        k.tint(k.dark, colour(HEAP * 1.7), 0.1)
+        us, vs = np.linspace(-w / 2 + 0.02, w / 2 - 0.02, 4), np.linspace(-d / 2 + 0.02, d / 2 - 0.02, 3)
+        for a, b in zip(us, us[1:]):
+            for c, e in zip(vs, vs[1:]):
+                k.dark.quad(f.at(a, h * 0.68, c), f.at(b, h * 0.68, c), f.at(b, h * 0.68, e), f.at(a, h * 0.68, e), normal=f.y)
+    else:
+        k.plain(k.dark, f, (-w / 2 + 0.02, w / 2 - 0.02), (0.02, h * 0.68), (-d / 2 + 0.02, d / 2 - 0.02), SOOT * 0.5, skip="dlrbf")
+    if full == "fish":
+        # Side by side in two rows, head to tail, and a few that were thrown in on top.
+        lot = [(r.uniform(-0.38, 0.38), r.uniform(-0.32, 0.32), r.uniform(0.27, 0.36), r.uniform(0.7, 1.05)) for _ in range(int(w * d * 22))]
+        n = int((w - 0.10) / 0.092)
+        for i in range(2 * n):
+            u, v, _, tone = lot[i % len(lot)]
+            x, z = -w / 2 + 0.05 + (w - 0.10) * (i % n + 0.5) / n, d * (0.245 if i < n else -0.245)
+            herring(k, f.at(x + 0.02 * u, h * 0.70 + 0.012 * abs(v), z + 0.05 * v), f.way(0.5 * v, 0, 1 if (i + i // n) % 2 else -1), d * 0.49, r, tone)
+        for i, (u, v, long, tone) in enumerate(lot[:2]):
+            herring(k, f.at((i - 0.5) * w * 0.52 + 0.1 * u, h * 0.70 + 0.030, 0.5 * v * d), f.way(cos(2.1 * i + u), 0, sin(2.1 * i + u)), min(long, 0.30), r, tone, True)
     elif full == "lid":
         for i in range(4):
             k.plain(k.oak, f, (-w / 2 - 0.02, w / 2 + 0.02), (h, h + 0.025), (-d / 2 + d * i / 4 + 0.004, -d / 2 + d * (i + 1) / 4 - 0.004), tone, grain=0, spread=0.2, skip="d")
@@ -254,14 +290,14 @@ def crate(k, f, size, r, full="fish"):
 
 def cask(k, f, r, wide=0.30, high=0.78, lid=True):
     k.tint(k.oak, OLD * r.uniform(0.22, 0.34), 0.1)
-    rings = [(wide * 0.82, 0.0), (wide * 0.97, high * 0.3), (wide, high * 0.5), (wide * 0.97, high * 0.7), (wide * 0.84, high), (wide * 0.76, high)]
-    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=9)
+    rings = [(wide * 0.82, 0.0), (wide * 0.985, high * 0.36), (wide * 0.985, high * 0.64), (wide * 0.84, high), (wide * 0.76, high)]
+    k.lathe(k.oak, f, rings + ([(wide * 0.76, high - 0.05), (0.0, high - 0.05)] if lid else [(wide * 0.74, high * 0.7)]), n=8)
     if not lid:
         k.dark.brush, k.dark.shift = colour((0.055, 0.060, 0.058)), np.zeros(2)
-        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=9)
+        k.lathe(k.dark, f, [(wide * 0.9, high * 0.80), (0.0, high * 0.80)], n=8)
     for y, a in ((0.12, 0.885), (0.34, 0.99), (0.80, 0.94)):
         k.dark.brush = colour(IRON)
-        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=9)
+        k.lathe(k.dark, f, [(wide * a + 0.006, high * y - 0.02), (wide * a + 0.008, high * y + 0.02)], n=8)
 
 
 def wheel(k, f, big, tone, n=14, spokes=8):
@@ -387,11 +423,13 @@ def herbs(k, f, r, half=0.95):
         k.lathe(k.dark, f.on(x, 0.81, -0.2), [(0.055, 0), (0.085, 0.08), (0.06, 0.17), (0.07, 0.19), (0.0, 0.20)], 8)
 
 
-def sack(k, f, size, base, r, n=12, m=5):
-    """A bale of sacking, drawn in by the cord round its middle."""
+def sack(k, f, size, base, r, n=11, m=5, under=False):
+    """A bale of sacking, drawn in by the cord round its middle. `under` closes its foot, where one sees it from below."""
     (w, h, d), grid = size, {}
     k.tint(k.sack, base, 0.08)
-    lumps = r.uniform(-1, 1, (m + 1, n)) * 0.045
+    # One die more than there are corners to the larger ones, so that all else on the square lies where it lay.
+    lumps = r.uniform(-1, 1, (m + 1, n + (n > 9)))[:, :n] * 0.045
+    lumps[[0, m]] = 0
     for i in range(m + 1):
         t = i / m
         fat = sin(pi * min(max(t, 0.02), 0.98)) ** 0.36 * (0.93 if i in (2, 3) else 1.0)
@@ -401,6 +439,9 @@ def sack(k, f, size, base, r, n=12, m=5):
             out = max(abs(c), abs(s)) ** -0.66 * fat * (1 + lumps[i, j])
             grid[i, j] = f.at(w / 2 * c * out, h * (0.5 - 0.5 * cos(pi * t)), d / 2 * s * out)
     mid = f.at(0, h / 2, 0)
+    # It is shut at the top, for one looks down on most of them.
+    for i, way, tone in ((m, 1, 0.94), (0, -1, 0.5)) if under else ((m, 1, 0.94),):
+        k.sack.face([grid[i, j] for j in range(n)], f.y * way, [(0.1 * cos(2 * pi * j / n), 0.1 * sin(2 * pi * j / n)) for j in range(n)], tones=[tone] * n)
     for i in range(m):
         for j in range(n):
             at = [(i, j), (i, (j + 1) % n), (i + 1, (j + 1) % n), (i + 1, j)]
@@ -429,12 +470,76 @@ def coil(k, f, r, big=0.34, turns=4):
         k.lathe(k.rope_batch, f.on(r.uniform(-0.02, 0.02), y, r.uniform(-0.02, 0.02)), [(out, 0.0), (out + 0.028, 0.03), (out, 0.06), (out - 0.05, 0.055)], 12)
 
 
+def netting(k, f, size, high, seed, rings=6, n=26, gap=0.095):
+    """A heap of nets: dark folds that wind out from its middle, and over them the meshes, line by line. Gives the
+    place on it of a point in the plan, with how it leans there."""
+    dice = np.random.default_rng(seed)
+    a0, a1, a2, a3 = dice.uniform(0, 2 * pi, 4)
+
+    def lies(x, z):
+        """The height at a place, from -1 to 1 both ways, how light the fold is there, and how far out it lies."""
+        a, t = np.arctan2(z, x), np.hypot(x, z)
+        t = t / (1 + 0.10 * sin(3 * a + a0) + 0.05 * sin(7 * a + a1))
+        fold = 0.5 + 0.5 * sin(6 * a + 4.5 * t + a2 + sin(2 * a + a3))
+        return high * max(0.0, 1 - t * t) ** 0.8 * (0.70 + 0.36 * fold * min(1.0, 3 * t)), fold, t
+
+    def on(x, z):
+        up = lambda u, v: lies(u, v)[0]
+        e = 0.03
+        way = f.way(-(up(x + e, z) - up(x - e, z)) / (2 * e * size[0]), 1.0, -(up(x, z + e) - up(x, z - e)) / (2 * e * size[1]))
+        return f.at(size[0] * x, up(x, z), size[1] * z), unit(way)
+
+    m = k.dark
+    m.shift, m.brush = np.zeros(2), vec(1, 1, 1)
+    out = np.linspace(0, 1, rings + 1) ** 0.85
+
+    def corner(i, j):
+        a = 2 * pi * j / n
+        t = out[i] * (1 + 0.10 * sin(3 * a + a0) + 0.05 * sin(7 * a + a1))
+        x, z = t * cos(a), t * sin(a)
+        return *on(x, z), colour(vec(0.050, 0.039, 0.025) * (0.45 + 0.95 * lies(x, z)[1]))
+
+    for i in range(rings):
+        for j in range(n):
+            q = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1)] + ([corner(i, j + 1)] if i else [])
+            m.face([e[0] for e in q], sum(e[1] for e in q), [(0, 0)] * len(q), [e[1] for e in q], [e[2] for e in q])
+    # The meshes. Each line goes straight over the plan, and up and down with the folds.
+    for turn in (0.62, -0.62):
+        way, across = np.array((cos(turn), sin(turn))), np.array((-sin(turn), cos(turn)))
+        far_ = max(size) * 1.1
+        for c in np.arange(-far_, far_, gap):
+            last = None
+            for v in np.arange(-far_, far_ + 0.01, 0.115):
+                x, z = (way * v + across * (c + 0.012 * sin(9 * v + c * 20))) / size
+                here = on(x, z) if lies(x, z)[2] < 1.0 else None
+                if here and last:
+                    (p, a), (q, b) = last, here
+                    wide = unit(np.cross(q - p, a)) * 0.0048
+                    dye = colour(vec(0.170, 0.125, 0.078) * (0.45 + 0.75 * lies(x, z)[1]))
+                    m.face([p - wide + a * 0.007, p + wide + a * 0.007, q + wide + b * 0.007, q - wide + b * 0.007], a + b, [(0, 0)] * 4, [a, a, b, b], [dye] * 4)
+                last = here
+    return on
+
+
 def nets(k, f, r, size=(0.85, 0.62), high=0.27):
-    """Nets thrown in a heap to be mended, with the corks of their lines on top."""
-    mound(k, f, size, high, (0.038, 0.030, 0.020), r, 12)
-    k.dark.brush = colour((0.20, 0.135, 0.075))
+    """Nets thrown in a heap to be mended, with the line of corks that winds over them."""
+    # As many dice as before, so that all else on the square lies where it lay.
+    r.uniform(size=90)
+    k.r.uniform(size=36)
+    keep, k.r = k.r, np.random.default_rng(6265)
+    on = netting(k, f, size, high, 6264)
+    path = lambda s: (lambda a, t: on(t * cos(a), t * sin(a)))(0.5 + 4.7 * s, 0.86 - 0.56 * s)
+    line = [p + n * 0.022 for p, n in (path(s) for s in np.linspace(0, 1, 23))]
+    for a, b in zip(line, line[1:]):
+        k.pole(a, b, 0.010, (0.30, 0.22, 0.145), k.rope_batch, 4, 1.0, ends=False, spread=0.04)
     for i in range(9):
-        a = 0.7 * i + r.uniform(-0.2, 0.2)
-        t = 0.35 + 0.05 * i
-        g = f.on(size[0] * t * cos(a), high * (1 - t * t) * 0.92, size[1] * t * sin(a), turn=r.uniform(0, 90))
-        k.plain(k.dark, g, (-0.045, 0.045), (-0.02, 0.035), (-0.03, 0.03), colour((0.20, 0.135, 0.075)), skip="d")
+        s = 0.03 + 0.115 * i
+        (p, up), (q, _) = path(s), path(s + 0.02)
+        g = Frame()
+        g.y = unit(q - p)
+        g.x = unit(np.cross(g.y, up))
+        g.z = np.cross(g.x, g.y)
+        g.o = p + up * 0.034
+        k.dark.brush, k.dark.shift = colour(vec(0.270, 0.170, 0.088) * k.r.uniform(0.75, 1.15)), np.zeros(2)
+        k.lathe(k.dark, g, [(0.0, -0.036), (0.045, -0.020), (0.045, 0.020), (0.0, 0.036)], 8)
+    k.r = keep

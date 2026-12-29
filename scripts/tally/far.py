@@ -8,6 +8,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
+import portway
 from kit import UP, Kit, Side, vec
 
 # The plain material (`tally::Stuff::dark`), and what the others look like on average: the tint of each
@@ -72,6 +73,9 @@ def front(h):
     for n, p in enumerate(h.parts):
         other = h.parts[1 - n] if len(h.parts) > 1 else None
         wood = p.oak * 0.8
+        if p.roof[0] == "bones":
+            portway.far_bones(k, h, p, wood)
+            continue
         for storey in sorted(p.outs):
             out, before = p.outs[storey], p.outs.get(storey - 1, 0.0)
             foot = p.feet[storey]
@@ -92,7 +96,7 @@ def front(h):
             for u in posts:
                 flat(k.oak, s, (u - 0.09, u + 0.09), (foot + 0.3, head - 0.1), out - 0.01, wood)
             for e, way in ((p.a, -1), (p.b, 1)):
-                inner = 0.0 if other is None or abs(e) > h.half - 0.01 else other.outs[storey]
+                inner = 0.0 if other is None or other.roof[0] == "bones" or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
                     side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.75)
                     side(k.oak, s, e + 0.01 * way, (foot, head), (out - 0.18, out + 0.03), way, wood)
@@ -106,7 +110,18 @@ def front(h):
         under(k.oak, s, (c - half, c + half), foot, (out, out + deep), oak * 0.35)
         for way in (-1, 1):
             side(k.plaster, s, c + half * way, (foot, head - 0.5), (out, out + deep), way, lime * 0.75)
+        if any(c == at for at, *_ in h.heads):
+            continue
         tiles(k.tile, *(s.at(*q) for q in ((c - half - 0.2, head - 0.6, out + deep + 0.26), (c + half + 0.2, head - 0.6, out + deep + 0.26), (c + half + 0.2, head - 0.05, out), (c - half - 0.2, head - 0.05, out))), tone)
+    for c, half, foot, peak, wall, near, back in h.heads:
+        p, e = h.parts[0], half + 0.3
+        k.plaster.brush, k.plaster.shift = p.lime * 0.8, np.zeros(2)
+        k.plaster.face([s.at(c - half, foot, wall - 0.05), s.at(c + half, foot, wall - 0.05), s.at(c, peak, wall - 0.05)], s.out, [(-half, 0), (half, 0), (0, foot - peak)])
+        low = foot - 0.3 * (peak - foot) / half
+        for way in (-1, 1):
+            tiles(k.tile, s.at(c + way * e, low, near), s.at(c + way * e, low, wall - 1.0), s.at(c, peak + 0.05, back), s.at(c, peak + 0.05, near), p.tiles * 0.9)
+            k.oak.brush, k.oak.shift = p.oak * 0.8, np.zeros(2)
+            k.oak.quad(s.at(c + way * e, low - 0.2, near), s.at(c + way * e, low, near), s.at(c, peak + 0.05, near), s.at(c, peak - 0.15, near), normal=s.out)
     for u, foot, drop, out in h.long:
         k.beam(s.at(u, foot - drop, 0.08), s.at(u, foot, out * 0.8), 0.16, 0.18, h.parts[0].oak * 0.8, chip=0, ends=False)
     for u, root, tip, reach, wall, low, size, tone in h.hung:

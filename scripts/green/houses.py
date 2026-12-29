@@ -28,6 +28,24 @@ def face(way, at):
     return Side((at, 0, 0), (0, 0, 1), (1 if way == "e" else -1, 0, 0))
 
 
+def evening(k, root, tip, drop, strong):
+    """A lantern on an arm of oak, which hangs `drop` under its tip. It burns with those of the Wickmarket, from when
+    the sun leaves the street until it is back, and `lit` is their glass."""
+    root, tip = np.asarray(root, float), np.asarray(tip, float)
+    k.beam(root, tip, 0.07, 0.10, OLD * 0.3, chip=0)
+    f = Frame()
+    f.o = tip + (root - tip) * 0.08 / np.linalg.norm(tip - root) - UP * drop
+    iron, half, high = (1.3, 1.1, 1.0), 0.085, 0.27
+    k.pole(f.at(0, high / 2 + 0.05, 0), f.at(0, drop - 0.04, 0), 0.010, iron, k.iron, 3, 1.0, ends=False)
+    k.lathe(k.iron, f, [(half * 1.55, high / 2), (0.0, high / 2 + 0.12)], 6)
+    k.lathe(k.iron, f, [(0.0, -high / 2 - 0.03), (half * 1.45, -high / 2 - 0.03), (half * 1.45, -high / 2)], 6)
+    for i in range(4):
+        x, z = half * 1.05 * cos(pi / 4 + pi / 2 * i), half * 1.05 * sin(pi / 4 + pi / 2 * i)
+        k.pole(f.at(x, -high / 2, z), f.at(x, high / 2, z), 0.009, iron, k.iron, 3, 1.0, ends=False)
+    k.lathe(k.batches["lit"], f, [(half * 0.86, -high / 2), (half * 0.92, high / 2)], 6)
+    k.told.append(("evening", *f.o, 7.5, strong))
+
+
 class Hall(Room):
     """A room with more than one fire or lamp in it, from `x[0]` to `x[1]` along the wall."""
 
@@ -257,6 +275,8 @@ def lofts(k, r):
         ("e", 2): lattice((16.0, 0.68, 1.05), (16.85, 0.68, 1.05), (21.2, 0.68, 1.05)),
     })
     one.roof(0.26, (0.10, 0.42), "ns")
+    # Under the corner that leans out over the square, for what is sold at its foot.
+    evening(k, (-8.05, 3.22, 14.05), (-7.22, 3.22, 13.22), 0.42, 1.2)
     two = Home(k, r, (-18.8, -13.6), (14.0, 24.0), [3.60, 6.30], 9.0, 3.1, dict(n=(0.62, 1.02)), "ns", lime(1, 1.25), oak * 1.1, (0.86, 0.90, 0.80), (1,))
     two.storeys({
         ("n", 0): lattice((-17.3, 0.70, 1.05), (-16.45, 0.70, 1.05), (-14.7, 0.70, 1.05)),
@@ -422,6 +442,8 @@ def sheds(k, r):
         wood.boards(e, (a, b), (0.62, 3.42), (), oak)
     wood.boards(e, z, (3.40, eave + 0.05), (), oak * 1.1)
     k.told.append(("light", x[1] + 0.7, 1.9, 29.0, 420_000.0))
+    # Beside the first bay, for the lane between the racks.
+    evening(k, e.at(24.28, 3.62, 0.0), e.at(24.28, 3.62, 0.86), 0.55, 0.8)
     s, w = face("s", z[1]), face("w", x[0])
     stone_wall(k, s, x, (-0.9, 0.62), [], vec(0.8, 0.78, 0.74), 12)
     stone_wall(k, w, z, (-0.9, 0.62), [], vec(0.8, 0.78, 0.74), 13)
@@ -526,6 +548,15 @@ def gate(k, more, r, deep=8.4):
     # shade that pack.py lays over it has to leave enough: what lies deeper in is painted lighter.
     room = Barn(k, s, (-4.1, 4.1), 5.0, deep, 0.5, r)
     room.inside((-half, half, 0.0, high))
+    # The sides of the gate and what is over one's head in it, from the wall of the room out to the frame. Without
+    # them one looks past the frame, into the open.
+    keep, room.r, room.m = (room.r, room.m), np.random.default_rng(6263), k.stone
+    dull = vec(0.80, 0.77, 0.72) * 0.8
+    for way in (-1, 1):
+        a_, b_ = way * (half + 0.002), way * (half - 0.004)
+        room.quad(((a_, 0, 0.5), (b_, 0, 0.27), (b_, high, 0.27), (a_, high, 0.5)), (-way, 0, 0), dull)
+    room.quad(((-half, high + 0.002, 0.5), (half, high + 0.002, 0.5), (half, high - 0.004, 0.27), (-half, high - 0.004, 0.27)), (0, -1, 0), dull)
+    room.r, room.m = keep
     # A gallery across the back, with a rail and a ladder to it.
     beam = lambda x, y, d, t, **m: k.plain(k.oak, g, x, y, (-d[1], -d[0]), OLD * t * room.lift(d[0]), **m)
     beam((-4.1, 4.1), (2.72, 2.90), (6.0, deep), 0.30, skip="lrb", grain=0)
@@ -556,10 +587,9 @@ def gate(k, more, r, deep=8.4):
         more.pole(s.at(x, y + 0.48, -d), s.at(x, 5.0, -d), 0.010, (1, 1, 1), more.iron, 3, 1.0, ends=False)
     # The frame of the gate, with braces, and its leaves folded back against the wall.
     for way in (-1, 1):
-        k.plain(k.oak, g, sorted((way * half, way * (half + 0.34))), (-0.3, high), (-0.3, 0.13), tone, skip="bd")
-        p = [(way * (half + 0.02), high - 1.15), (way * (half - 0.42), high - 0.42), (way * (half - 1.15), high - 0.02)]
-        for q, v in zip(p, p[1:]):
-            k.beam(s.at(*q, -0.05), s.at(*v, -0.05), 0.24, 0.20, tone, up=s.out, chip=0, ends=False)
+        # A little into the way: the wall of the house ends at `half`, and its edge would shine through in dots.
+        k.plain(k.oak, g, sorted((way * (half - 0.012), way * (half + 0.34))), (-0.3, high), (-0.3, 0.13), tone, skip="bd")
+        crook(k, s, way, half, high, tone)
         n = 6
         for i in range(n):
             u = sorted((way * (half + 0.36 + 2.15 * (i + 0.02) / n), way * (half + 0.36 + 2.15 * (i + 0.97) / n)))
@@ -568,7 +598,7 @@ def gate(k, more, r, deep=8.4):
             k.plain(k.oak, g, sorted((way * (half + 0.36), way * (half + 2.48))), (y - 0.1, y + 0.1), (0.085, 0.13), tone * 1.1, skip="b", grain=0)
             k.plain(k.dark, g, sorted((way * (half + 0.30), way * (half + 1.7))), (y - 0.035, y + 0.035), (0.13, 0.142), colour(wares.IRON), skip="b", grain=0)
         k.beam(s.at(way * (half + 0.5), 0.65, 0.107), s.at(way * (half + 2.35), 2.05, 0.107), 0.14, 0.045, tone * 1.05, up=s.out, chip=0, ends=False)
-    k.plain(k.oak, g, (-half - 0.62, half + 0.62), (high, high + 0.36), (-0.3, 0.17), tone * 1.1, skip="b", grain=0)
+    k.plain(k.oak, g, (-half - 0.62, half + 0.62), (high - 0.012, high + 0.36), (-0.3, 0.17), tone * 1.1, skip="b", grain=0)
     k.plain(k.cut, g, (-half, half), (-0.4, 0.055), (-0.5, 0.10), STONE * 0.8, skip="bd")
     # The loft over it, boarded, on long knees. Its roof goes back into that of the warehouse.
     wood = Framer(k, Mason(k), True)
@@ -613,16 +643,51 @@ def gate(k, more, r, deep=8.4):
     k.told.append(("hole", GATE_AT - half, GATE_AT + half, 0.0, high))
     k.told.append(("room", *room.x, room.wall, deep, room.top))
     k.told.append(("lamp", *s.at(0.2, 3.2, -3.2), 900_000.0))
+    # On the beam over the gate, on the side of the stall.
+    evening(k, s.at(-2.88, 4.44, 0.10), s.at(-2.88, 4.44, 0.98), 1.05, 0.8)
     for (x0, x1), (d0, d1), y in room.solids:
         ring = [s.at(x, 0, -d)[[0, 2]] for x, d in ((x0, d0), (x1, d0), (x1, d1), (x0, d1))]
         k.solids.append((ring, y[0], y[1]))
     return s
 
 
+def crook(k, s, way, half, high, tone):
+    """The brace in a corner of the gate: one timber that grew bent, let into the post and into the beam over it, with
+    boards behind it up to the corner."""
+    a, b, c = np.array((half + 0.08, high - 1.36)), np.array((half - 0.20, high - 0.20)), np.array((half - 1.36, high + 0.08))
+    n = 7
+    ts = np.linspace(0, 1, n + 1)
+    line = [a * (1 - t) ** 2 + b * 2 * t * (1 - t) + c * t * t for t in ts]
+    along = [(b - a) * (1 - t) + (c - b) * t for t in ts]
+    side = [np.array((v[1], -v[0])) / np.hypot(*v) for v in along]
+    near, far_ = ([p + e * w for p, e in zip(line, side)] for w in (-0.12, 0.12))
+    # The one that lies on the side of the corner is the farther.
+    corner = np.array((half + 0.08, high + 0.08))
+    if np.hypot(*(near[n // 2] - corner)) < np.hypot(*(far_[n // 2] - corner)):
+        near, far_ = far_, near
+    at = lambda q, d: s.at(way * q[0], q[1], d)
+    front, back = 0.05, -0.15
+    k.tint(k.oak, tone, 0.14)
+    run = 0.0
+    for i in range(n):
+        step = float(np.hypot(*(line[i + 1] - line[i])))
+        uv = [(0.0, -run), (0.24, -run), (0.24, -run - step), (0.0, -run - step)]
+        for d, look in ((front, s.out), (back, -s.out)):
+            k.oak.face([at(near[i], d), at(far_[i], d), at(far_[i + 1], d), at(near[i + 1], d)], look, uv)
+        down = near[i] - far_[i] + near[i + 1] - far_[i + 1]
+        k.oak.face([at(near[i], back), at(near[i], front), at(near[i + 1], front), at(near[i + 1], back)], s.way(way * down[0], down[1], 0), uv)
+        run += step
+    k.tint(k.oak, tone * 0.75, 0.14)
+    for i in range(n):
+        for d, look in ((front - 0.05, s.out), (back + 0.05, -s.out)):
+            q = [corner, (far_[i] + line[i]) / 2, (far_[i + 1] + line[i + 1]) / 2]
+            k.oak.face([at(e, d) for e in q], look, [(e[0], -e[1]) for e in q])
+
+
 def bundle_in_net(k, f, r):
     """What is hoisted: sacks in a net, drawn together in a ring."""
     for x, y, z in ((-0.22, 0.05, 0.05), (0.26, 0.02, -0.10), (0.02, 0.48, 0.0)):
-        wares.sack(k, f.on(x, y, z, turn=r.uniform(-30, 30)), (0.62, 0.52, 0.56), SACKING * r.uniform(0.55, 0.85), r)
+        wares.sack(k, f.on(x, y, z, turn=r.uniform(-30, 30)), (0.62, 0.52, 0.56), SACKING * r.uniform(0.55, 0.85), r, under=True)
     n, rows = 9, 4
     fat = lambda t: 0.10 + 0.62 * sin(pi * min(1.0, 0.10 + 0.80 * t)) ** 0.7 if t < 0.72 else 0.62 * (1 - t) / 0.28 * 0.92 + 0.03
     at = lambda i, t: f.at(fat(t) * cos(2 * pi * i / n), -0.10 + 1.62 * t, fat(t) * sin(2 * pi * i / n) * 0.9)

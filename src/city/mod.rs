@@ -31,6 +31,7 @@ pub(crate) mod gator;
 pub(crate) mod gaunt;
 pub(crate) mod green;
 pub(crate) mod home_doors;
+mod hung_lanterns;
 pub(crate) mod hungry_ox;
 mod ilvane;
 mod laundry;
@@ -224,6 +225,7 @@ impl Plugin for CityPlugin {
         fronts::install(app);
         gator::install(app);
         gaunt::install(app);
+        hung_lanterns::install(app);
         hungry_ox::install(app);
         ilvane::install(app);
         laundry::install(app);
@@ -759,6 +761,14 @@ fn build_city(
     );
     drapers::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
     tanners::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
+    hung_lanterns::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &city_materials,
+        &chandlery,
+        trial,
+    );
     hungry_ox::furnish(
         &mut commands,
         &mut meshes,
@@ -794,6 +804,7 @@ fn build_city(
         &asset_server,
         &city_materials,
         &bridge,
+        &chandlery,
         trial,
     );
     bell_square::spawn(&mut commands, &mut meshes, &city_materials, &bells, trial);

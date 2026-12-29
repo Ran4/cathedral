@@ -34,20 +34,26 @@ def rays(n):
     return np.stack([r * np.cos(t), np.sqrt(1 - r * r), r * np.sin(t)], 1)
 
 
-def shade(meshes, n):
+def shade(meshes, n, over=None):
     """How much of the sky each corner sees. The game lights every place with the whole of it, also
-    under a roof and far in on a loft, so the shade there has to be in the colours."""
-    corners, faces, first = [], [], 0
+    under a roof and far in on a loft, so the shade there has to be in the colours. What `over` names,
+    as the first and the last corner in a batch, shades nothing but itself."""
+    over = over or {}
+    corners, faces, below, first = [], [], [], 0
     for name, a in meshes.items():
-        if name in ("mud", "earth", "flags", "dry", "glow"):
+        if name in ("mud", "earth", "flags", "dry", "glow", "ember"):
             continue
         corners.append(a["p"])
         faces.append(a["i"] + first)
+        low, high = over.get(name, (0, 0))
+        below.append(faces[-1][(a["i"][:, 0] < low) | (a["i"][:, 0] >= high)])
         first += len(a["p"])
-    tree = BVHTree.FromPolygons(np.concatenate(corners).tolist(), np.concatenate(faces).tolist())
+    corners = np.concatenate(corners).tolist()
+    whole = BVHTree.FromPolygons(corners, np.concatenate(faces).tolist())
+    rest = BVHTree.FromPolygons(corners, np.concatenate(below).tolist()) if over else whole
     fan = rays(n)
     for name, a in meshes.items():
-        if name == "glow":
+        if name in ("glow", "ember"):
             continue
         # Corners at one place with one normal get the same light.
         key = np.round(np.concatenate([a["p"] * 100, a["n"] * 12], 1)).astype(np.int64)
@@ -56,6 +62,8 @@ def shade(meshes, n):
         turn = np.random.default_rng(5).uniform(0, 2 * pi, len(at))
         for k, v in enumerate(at):
             p, up = a["p"][v].astype(float), a["n"][v].astype(float)
+            low, high = over.get(name, (0, 0))
+            tree = whole if low <= v < high else rest
             if p[1] < -0.25:
                 light[k] = 0.4
                 continue

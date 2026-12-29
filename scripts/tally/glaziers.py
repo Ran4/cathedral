@@ -13,6 +13,7 @@ from math import cos, pi, sin, tan
 import numpy as np
 
 import far
+import slip
 import yard
 from kit import UP, Arch, Side, unit, vec
 from square import OLD, chain
@@ -194,8 +195,8 @@ class Room:
             self.lit(rings[-1], way, albedo, shine)
 
     def anvil(self, x, d):
-        """An anvil on the stump of an oak, with the hammer on it. Whoever works at the hearth has it a
-        step to their left."""
+        """An anvil on the stump of an oak. Whoever works at the hearth has it a step to their left, and
+        the hammer in the hand."""
         around = lambda r, y, n=12: [(x + r * cos(2 * pi * (i + 0.5) / n), y, d + r * sin(2 * pi * (i + 0.5) / n)) for i in range(n)]
         bark, wood, iron = (0.17, 0.15, 0.135), (0.36, 0.33, 0.28), (0.075, 0.09, 0.115)
         self.loft([around(0.245, 0.0), around(0.225, 0.12), around(0.215, 0.50)], bark, top=False)
@@ -209,13 +210,6 @@ class Room:
         # The horn, round and pointed.
         ring = lambda a, r, y: [(x + a, y + r * sin(2 * pi * i / 8), d + r * cos(2 * pi * i / 8)) for i in range(8)]
         self.loft([ring(0.13, 0.058, 0.762), ring(0.20, 0.050, 0.770), ring(0.28, 0.034, 0.784), ring(0.35, 0.012, 0.800)], iron, 0.55)
-        # The hammer lies where it was put down, with its handle out over the edge.
-        way, side = vec(-0.42, 0, -0.91), vec(0.91, 0, -0.42)
-        head, foot = vec(x - 0.04, 0.842, d + 0.02), vec(x - 0.04, 0.838, d + 0.02) + way * 0.34
-        turn = lambda q, along, r, n: [tuple(q + np.cross(along, vec(0, 1, 0)) * r * cos(2 * pi * (i + 0.5) / n) + vec(0, r * sin(2 * pi * (i + 0.5) / n), 0)) for i in range(n)]
-        self.loft([turn(head - side * 0.062, side, 0.030, 4), turn(head + side * 0.062, side, 0.030, 4)], iron, 0.55)
-        self.lit(turn(head - side * 0.062, side, 0.030, 4), -side, iron, 0.55)
-        self.loft([turn(head, way, 0.012, 5), turn(foot, way, 0.014, 5)], (0.34, 0.27, 0.19))
         self.later.append(((x - 0.24, x + 0.24), (d - 0.24, d + 0.24), (0, 0.82)))
 
     def bench(self, x):
@@ -642,8 +636,8 @@ def stand(k, f, what, r):
     put_out(k, f, what, r)
     p = np.array([p for name, b in k.batches.items() for p in b.p[first[name]:]]) - f.o
     x, y, z = p @ f.x, p[:, 1], p @ f.z
-    if what == "rack":
-        # It lies as flat on the wall as the timbers do.
+    if what in ("rack", "eels", "hide"):
+        # They lie as flat on the wall as the timbers do.
         return
     ring = [f.at(a, 0, b) for a, b in ((x.min(), z.min()), (x.max(), z.min()), (x.max(), z.max()), (x.min(), z.max()))]
     k.told.append(("thing", f.o[1] - 0.3, f.o[1] + y.max(), *(e for q in ring for e in (q[0], q[2]))))
@@ -687,5 +681,13 @@ def put_out(k, f, what, r):
         panels(k, f, r, ((0.56, 1.25),), (warm,))
     elif what == "bench":
         yard.bench(k, f, r)
+    elif what == "eels":
+        slip.rack(k, f, r)
+    elif what == "hide":
+        slip.stretched(k, f, r)
+    elif what == "cart bed":
+        slip.cart_bed(k, f, r)
+    elif what == "wheel":
+        slip.cartwheel(k, f, r)
     else:
         raise KeyError(what)

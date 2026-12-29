@@ -220,6 +220,7 @@ Actions (each fires ~0.5 s after the previous):
   4 m+ and skip the `sleep`. A handle matching nobody is logged and skipped.
   The name over them is drawn only where the camera sees them past the walls and
   the shut doors, or within some ten seconds of words between them and the player.
+  Of names that lie on top of each other only the nearest is drawn.
 - `frame @resident-moving`, `frame @resident-lingering`,
   `frame @resident-sheltered`, and `frame @resident-resting` select the nearest
   present resident in that authoritative state; `frame @last` follows the actor last framed. These use
@@ -612,9 +613,9 @@ the computer itself was slow),
 that climbs; `config.ron: city` for one run. The level one has its saves in `saves`,
 the other in `saves/terraces`; `scripts/provspel/prova.sh` takes a built game up and
 down the great stair on foot),
-`CATHEDRAL_WHOLE_SHADOWS=1` (within the cathedral, draw into the shadow maps also what casts
-no shadow in sight, for measuring and for laying two pictures side by side; `sun` or `lamps`
-for those alone),
+`CATHEDRAL_WHOLE_SHADOWS=1` (within the cathedral and the Hungry Ox, draw into the shadow maps also
+what casts no shadow in sight, for measuring and for laying two pictures side by side; `sun` or `lamps`
+for those alone, and `ox` only within the Hungry Ox),
 `CATHEDRAL_BANKS_IN_RAIN=1` (march through the two fog banks in thin mist and in the rain of
 `weather rain` too, as before, to measure what it takes) and `CATHEDRAL_NO_VOLUMETRIC_FOG=1`
 (never, not even in fog),
@@ -640,6 +641,9 @@ several. The line `[gator] … kinds of ground in … materials` in the log says
 as before, three times as coarse, to lay two pictures side by side),
 `CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons and the ground
 trodden to earth before the gates of the Cut; the slabs of the Cut and of Tanners' Slip stay),
+`CATHEDRAL_NO_LANTERNS=harne_road,the_cut` (leaves out the lanterns of the streets with these files, on
+iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they cost; `all` for every one. They burn from
+the dusk to 21:00, so a picture of them is taken between 19:30 and 20:55),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
 `CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
@@ -668,6 +672,13 @@ in the level city at 1280x720: p50 frame 7.2 ms at 0, 9.4 at 500, 16.8 at 2000, 
 204 at 20000, where the engine pump — the sim, not the puppets — is 179 ms of
 it. `cathedral-headless --extra-ambient n` is the same knob with no renderer in
 the way),
+`CATHEDRAL_ALL_LABELS=1` (for measuring only, and nothing looks different: everybody in the city has a name and three
+dots on the screen, hidden, and so has every box of the `B` layer. Bevy lays out hidden nodes too, in every frame.
+Without it only who is within some 40 m has a label, `src/smart_actors/actors.rs`. The line `[labels]` in the log says
+that it took),
+`CATHEDRAL_NO_WORK_POSES=1` (for measuring: those who work in the open houses of Cinder Row and the Draper's Reach
+stand there with their hands at the belt, as before, and without tools, `src/smart_actors/body/at_work.rs`. The line
+`[work]` in the log says that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
 and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving

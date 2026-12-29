@@ -40,7 +40,7 @@ own["flags"] = material("flags", (1.95, 1.95, 1.95), raw("ilvane_flags"), raw("i
 own["core"] = own["oak"]
 # The candles behind the windows are lit in the evening only.
 own["lit"] = material("lit", (0.030, 0.028, 0.026)) if OPT["sun"] != "evening" else material("lit", (1.0, 0.47, 0.135), glow=3.4)
-own["ember"] = material("ember", (1.0, 0.34, 0.064), glow=5.0)
+own["ember"] = material("ember", (1.0, 1.0, 1.0), glow=1.0)
 own["lime"] = own["flake"] = material("plaster", (0.95, 0.94, 0.95), raw("wickmarket_plaster"), raw("wickmarket_plaster_relief"))
 own["cloth"] = material("sacking", (0.95, 0.95, 0.95), raw("tally_sacking"), raw("tally_sacking_relief"), both=True)
 own["wicker"] = material("wicker", (0.8, 0.8, 0.8), raw("wickmarket_wicker"))

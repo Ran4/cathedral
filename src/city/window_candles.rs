@@ -1,5 +1,7 @@
 //! A household takes its light upstairs. The sim owns the addresses and
 //! clock. No door, puppet, weather input or saved state belongs to this layer.
+//! The storeys higher up have a light of their own, for a tall house has more under its roof than
+//! the one household. Where nobody lives it is dark all the way up.
 
 use super::{
     BUILDING_FLOOR_HEIGHT, Building, CityMaterials, MeshData, WindowGlassMaterial, fronts,
@@ -11,7 +13,7 @@ use crate::{
 };
 use bevy::{prelude::*, render::storage::ShaderBuffer};
 use cathedral_sim::{Office, World as Town};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[cfg(test)]
 mod tests;
@@ -59,6 +61,8 @@ struct Pane {
 pub(super) struct Layout {
     panes: usize,
     buildings: HashMap<String, Vec<Bay>>,
+    /// Those who sit up on the storeys over the two that the household has.
+    above: HashMap<String, Vec<Household>>,
     street: Vec<Pane>,
     /// Those that are lit whenever it is dark.
     late: Vec<usize>,
@@ -67,6 +71,45 @@ pub(super) struct Layout {
 /// How bright those are. Two of them stand side by side, with a lantern over them.
 const LATE: f32 = 0.6;
 
+/// How much of a light in the next room comes through the doorway.
+const NEXT_ROOM: f32 = 0.23;
+
+/// A pane over the two lowest storeys: how high up it is and the way out.
+struct High {
+    storey: i32,
+    out: Vec2,
+    slot: usize,
+}
+
+/// Three in five of the storeys higher up have a light in the evening, each at its own hours. As
+/// further down, one window on each side is bright.
+fn rooms_above(id: &str, panes: &[High]) -> Vec<Household> {
+    let storeys: BTreeSet<i32> = panes.iter().map(|pane| pane.storey).collect();
+    let mut homes = Vec::new();
+    for storey in storeys {
+        let seed = stable_hash(&format!("{storey} over {id}"));
+        if seed % 5 > 2 {
+            continue;
+        }
+        let row = || panes.iter().filter(move |pane| pane.storey == storey);
+        let rooms = row().map(|pane| {
+            let side = row().filter(|other| other.out.dot(pane.out) > 0.999);
+            let side: Vec<usize> = side.map(|other| other.slot).collect();
+            let bright = side[(seed >> 16) as usize % side.len()] == pane.slot;
+            Bay {
+                downstairs: Some(pane.slot),
+                gain: if bright { 1.0 } else { NEXT_ROOM },
+                ..default()
+            }
+        });
+        homes.push(Household {
+            seed,
+            rooms: rooms.collect(),
+        });
+    }
+    homes
+}
+
 impl Layout {
     /// The glass is that of the house on level ground. In the terraced city the house is
     /// lifted afterwards, by `lift`.
@@ -74,6 +117,7 @@ impl Layout {
         // Look at the actual quads, after jetty offsets, skipped openings
         // and the doorway cut. Jitter is at most 0.7 m between two rows.
         let mut columns: Vec<Column> = Vec::new();
+        let mut high: Vec<High> = Vec::new();
         let count = glass.positions.len() / 4;
         for i in self.panes..count {
             let first = i * 4;
@@ -86,10 +130,19 @@ impl Layout {
             let over = fronts::over_the_street(&building.id, at.xz());
             let over = over.filter(|_| floor >= 1);
             let front = over.is_some();
-            if floor < 0 || (floor > 1 && !front) {
+            if floor < 0 {
                 continue;
             }
             let out = Vec3::from_array(glass.normals[first]).xz();
+            let slot = glass.uvs_b[first][0] as usize;
+            if floor > 1 && !front {
+                high.push(High {
+                    storey: floor,
+                    out,
+                    slot,
+                });
+                continue;
+            }
             // The fronts have their windows in pairs, and seldom one under them. The first of a
             // pair is that of the hall, and the other that of the chamber.
             let reach = if front { 1.2 } else { 1.0 };
@@ -117,7 +170,6 @@ impl Layout {
                     columns.len() - 1
                 });
             let bay = &mut columns[index].bay;
-            let slot = glass.uvs_b[first][0] as usize;
             // The light of a window higher up does not reach the street.
             if floor <= 1 {
                 self.street.push(Pane {
@@ -133,6 +185,10 @@ impl Layout {
             }
         }
         self.panes = count;
+        if !high.is_empty() {
+            let homes = rooms_above(&building.id, &high);
+            self.above.insert(building.id.clone(), homes);
+        }
         if columns.is_empty() {
             return;
         }
@@ -147,7 +203,7 @@ impl Layout {
                 .iter()
                 .any(|other| column.storey == other.storey && column.out.dot(other.out) > 0.999);
             bays.push(Bay {
-                gain: if secondary { 0.23 } else { 1.0 },
+                gain: if secondary { NEXT_ROOM } else { 1.0 },
                 front: column.front,
                 ..column.bay
             });
@@ -211,14 +267,16 @@ impl Layout {
             buffer,
             households: Vec::new(),
             clerks: Vec::new(),
+            above: Vec::new(),
             census: None,
             last: None,
         });
     }
 
-    fn households(&self, town: &Town) -> Vec<Household> {
+    /// Who lives in each house, by its door.
+    fn residents(town: &Town) -> HashMap<&str, Vec<&str>> {
         let Some(nav) = town.nav.as_deref() else {
-            return Vec::new();
+            return HashMap::new();
         };
         let key = |p: cathedral_sim::Vec3| p.to_array().map(f64::to_bits);
         let mut addresses = HashMap::new();
@@ -228,7 +286,7 @@ impl Layout {
                 .and_modify(|entry| *entry = None)
                 .or_insert(Some(door.building.as_str()));
         }
-        let mut residents = HashMap::<_, Vec<_>>::new();
+        let mut residents = HashMap::<&str, Vec<&str>>::new();
         for id in town.characters.keys() {
             if let Some(place) = town.places.home_of(id)
                 && let Some(&Some(building)) = addresses.get(&key(place.point))
@@ -236,6 +294,10 @@ impl Layout {
                 residents.entry(building).or_default().push(id.as_str());
             }
         }
+        residents
+    }
+
+    fn households(&self, residents: HashMap<&str, Vec<&str>>) -> Vec<Household> {
         let mut households = Vec::new();
         for (building, mut people) in residents {
             let Some(bays) = self.buildings.get(building) else {
@@ -302,6 +364,7 @@ impl Layout {
 /// So many dark gables beside each other are too many. A broad house has two.
 const DARK_GABLES: usize = 3;
 
+#[derive(Clone)]
 struct Household {
     seed: u32,
     rooms: Vec<Bay>,
@@ -375,6 +438,8 @@ struct Candles {
     lit: Vec<Pane>,
     households: Vec<Household>,
     clerks: Vec<Household>,
+    /// Higher up in the houses where somebody lives.
+    above: Vec<Household>,
     census: Option<(usize, usize)>,
     buffer: Handle<ShaderBuffer>,
     samples: Vec<f32>,
@@ -390,7 +455,10 @@ impl Candles {
     ) -> bool {
         let census = town.map(|t| (t.characters.len(), t.places.len()));
         if loaded || self.census != census {
-            self.households = town.map_or_else(Vec::new, |t| self.layout.households(t));
+            let residents = town.map(Layout::residents).unwrap_or_default();
+            let above = residents.keys().filter_map(|&id| self.layout.above.get(id));
+            self.above = above.flatten().cloned().collect();
+            self.households = self.layout.households(residents);
             let clerks = town.map(|_| self.layout.clerks(&self.households));
             self.clerks = clerks.unwrap_or_default();
             self.census = census;
@@ -413,7 +481,8 @@ impl Candles {
         self.samples.fill(0.0);
         self.samples[0] = daylight;
         if minute > 0.0 {
-            for home in self.households.iter().chain(&self.clerks) {
+            let below = self.households.iter().chain(&self.clerks);
+            for home in below.chain(&self.above) {
                 home.light(day, minute, &mut self.samples);
             }
         }

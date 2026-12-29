@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green är levererad till 49 från `vertical/t10-green`; räknad och läst, inte byggd och inte sedd i spelet.
+Status: 2026-12-29 · Saint Marens kyrka, kyrkogård och benhus finns i develop (42). Eel Bridge finns i develop sedan 43 och står i [M6B](M6B_tanners_alder.md). Maren's Green finns i develop sedan 49, sedd i spelet i båda städerna och mätt till 0,16 ms. Tre kvällslyktor är skrivna till 50.
 
 # M9A · Saint Marens kyrka, sedan Maren's Green
 
@@ -36,8 +36,8 @@ Grundplanen är 45 × 62 m, för stor för en låg sockenkyrka. Därför står e
 * **Klockan svänger** med slagen när hon ringer för de döda (`bell knell` i drive).
 * **Kyrkogården** kan spelaren gå in på genom stigluckan. **Känd begränsning:** ingen annan kan gå dit förrän gångvägarna räknas om, så en vakt som följer efter blir stående vid muren.
 * **Solider:** kyrkan räknas som urholkad i `src/city/carved.rs`. Grindens och förstukvistens stolpar står utanför planen och ställs dit efter att gångnätet är räknat, som i `ilvane::stand`.
-* **Den öppna graven** (till 49, inte byggd): söder om koret finns en grav som är 85 cm djup, med jordhög, spade och två högar torv (`src/city/maren/grave.rs`).
-  I den platta staden är markens yta delad runt hålet. I den klättrande ligger jorden en meter ner, så djupare får den inte bli. Spelaren stoppas vid kanten.
+* **Den öppna graven** (i 49): söder om koret finns en grav som är 85 cm djup, med jordhög och två högar torv (`src/city/maren/grave.rs`). Spaden i högen är borta från 50, för dödgrävaren och kyrkvaktmästaren har varsin i händerna. I den platta staden är markens yta delad runt hålet. I den klättrande ligger jorden en meter ner, så djupare får den inte bli. Spelaren stoppas vid kanten.
+* **Liggande gravhällar** ritas med stigen (till 50), som får tillbaka ljuset i skuggan och i mörkret. I murens nät var de 6 av 255 klockan 20, mot gräsets 20.
 * **Två gallerier** som låg osynliga inne i det gamla huset byggs inte längre.
 * **Regnet** faller på kyrkogården och inte på dem som står vid norra porten eller i stigluckan (`src/weather/cover.rs`, leverans 625 och 635). Ändras kyrkans rutor, porten eller grinden måste samma tal ändras där.
 * **Kod:** `src/city/maren.rs` och `src/city/maren/`. Stenen är Ilvanes och teglet stadens, så inga nya texturer behövs.
@@ -81,9 +81,11 @@ Mått i planen (X; Z). Bron och kyrkan ligger åt var sitt håll, så lorens bil
 
 * `scripts/green/form.py` gör formen, `write.py` räknar skuggan och skriver `assets/places/green.bin` och `green.tsv`, och `src/city/green.rs` ställer
   upp det. Samma format och samma material som Tally Bridge och gatorna.
-* **59 000 trianglar** på nära håll. Från 120 m tar `afar.rs` över, och det som är utställt på torget försvinner i diset vid 125–145 m.
+* **59 800 trianglar** på nära håll. Från 120 m tar `afar.rs` över, och det som är utställt på torget försvinner i diset vid 125–145 m.
 * Tre av planens rökställ (`maren_fixture_02`–`04`) ritas inte längre, för det står nya med fisk på samma platser.
 * Rök går på dagen från rökställen, hallen, rökerierna och tre skorstenar. Två eldar och fyra ljus, utan skuggor.
+* **Tre lyktor brinner bara på kvällen** (till 50): under fiskhallens hörn, vid det första facket i rökerierna och på bjälken över magasinets port. De tänds och släcks
+  med Wickmarkets (`wickmarket::lantern`) och har samma glas. Raderna heter `evening` i `green.tsv`.
 * `CATHEDRAL_NO_GREEN=1` ritar inget av det, för att mäta farten.
 
 ### Känd begränsning

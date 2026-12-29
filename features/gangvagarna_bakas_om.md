@@ -426,10 +426,25 @@ Skrivet 2026-12-26. Byggs till 49. De som ska stå där har sina punkter i `crat
 | Städet på sin stubbe i smedjan, det mittersta rummet i `omb_f0145` | omkring (−96,13; 148,07), en halv meter i fyrkant | Sven 0,93 m |
 
 **Vid bakningen:** `maren::dig` och `fronts::set_down` läggs till efter `build_city` och syns inte i exporten. Gravens hinder flyttas till `street_solids`, och ordet
-`later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). Sedan tas de två funktionerna bort.
+`later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). `maren::dig` tas sedan bort, och `fronts::set_down` när inte heller någon annan gata har
+rader som heter `later` (gränden under The Cut, sist i filen).
 
 **Nio glasramar och kolhögar på Cinder Row** har flyttat sig sedan bakningen, högst 17 cm, när ramarna slutade gå genom varandra. `MOVED` i `carved.rs` ger
 exporten de gamla hörnen. Listan töms före bakningen, annars skrivs de gamla platserna in igen.
+
+### Innanför Wool Gate (maren)
+
+Skrivet 2026-12-26. Byggs till 50 eller 51 (`vertikalitet/M10B_vastra_handelsgardar.md`). Alla heter `later` i `assets/places/wool_yards.tsv`, med eget mått för varje stad.
+
+| Hinder | Var (X; Z) | Fritt till närmaste väg eller ståplats |
+|---|---|---|
+| Kvarnvingen på sina stöd, framför `omb_f0336` | −31,4 till −27,8; 299,8 till 302,5 | 1,40 m |
+| Två kvarnstenar | −30,0 till −28,6; 303,2 till 305,2 | 1,71 m |
+| Ullbryggan, stolpen med ringar och höhäcken, framför `omb_i0245` | −33,3 till −31,3; 319,7 till 326,1 | 1,14 m |
+| Loftgångens fyra stolpar, framför `omb_f0230` | X −10,3 till −9,8; Z 304,3, 306,6, 308,6 och 310,9 | 0,35 m |
+| Edes tre ställ och karet, vid väggen av `omb_f0231` | 1,4 till 11,4; 311,2 till 311,9 | 0,27 m |
+
+**Vid bakningen:** `later` blir `thing` (`stops` i `scripts/tally/approach.py`), och `put` i `src/city/fronts/works.rs` tar dem då med i `build_city`.
 
 ### Skinners' Court och Malt Passage: hindren till den andra bakningen
 
@@ -531,3 +546,56 @@ for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines(
     if word in ("thing", "later"):
         made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
 ```
+
+## Till den andra bakningen: gränden på muren (wickmarket)
+
+Skrivet 2026-12-26. Byggs till 50, eller 49 om det hinner (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
+
+| Hinder, vid väggen mot gränden | Var (X; Z) | Höjd |
+|---|---|---|
+| Bänk, `omb_f0362` | −296,79 till −296,49; 64,67 till 65,96 | 0,5 m |
+| Två baljor, `omb_f0362` | −297,12 till −296,52; 66,24 till 67,49 | 0,6 m |
+| Vedtrave, `omb_f0362` | −297,07 till −296,54; 59,91 till 61,41 | 0,9 m |
+| Två tunnor och en balja, `omb_f0363` | −297,28 till −296,64; 54,79 till 56,67 | 0,8 m |
+
+**Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 15 cm mer än regeln kräver).
+
+**Vid bakningen:** raderna heter `later` i `assets/places/river_west_lane.tsv` och ställs ut av `fronts::set_down`, efter `build_city`, så de syns inte i
+exporten. Gatan har `baked=False` i `scripts/tally/streets.py`. Ta bort den raden och packa om, så blir ordet `thing` och `fronts::stand` ställer ut dem i
+`build_city`. Den klättrande stadens skript läser den platta stadens hinder, och där står de på samma ställen, så inget mer behövs.
+
+**Lyfthusets stolpar behöver inget.** De står bara i den klättrande staden, på krönet av terrassmuren vid (−301,9; 77,2), där nätet redan är stängt.
+
+## Till den andra bakningen: Maren's Slip (wickmarket)
+
+Skrivet 2026-12-26. Byggs samtidigt som gränden på muren (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
+
+| Hinder, vid väggen | Var (X; Z) | Höjd |
+|---|---|---|
+| Kärrans flak på ända, `omb_f0167` | −276,87 till −275,49; −334,75 till −333,48 | 2,5 m |
+| Kärrhjul mot väggen, `omb_f0167` | −277,72 till −276,67; −335,44 till −334,62 | 1,1 m |
+| Bänk, `omb_f0369` | −292,57 till −292,12; −325,52 till −324,21 | 0,5 m |
+| Tunna, `omb_f0369` | −291,18 till −290,48; −335,81 till −335,11 | 0,8 m |
+
+**Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 4 cm mer än regeln kräver, vid flaket).
+
+**Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/reed_route.tsv`, och gatan har `baked=False` i `scripts/tally/streets.py`.
+
+## Till den andra bakningen: portvägen innanför Stone Gate (tanners)
+
+Skrivet 2026-12-26. Byggs till 50 (`vertikalitet/M10A_norra_portstrak.md`). Lika i båda städerna, bara höjden skiljer. Raderna heter `later` i
+`assets/places/fabric_way.tsv` och ställs ut av `fronts::set_down`, efter `build_city`, så de syns inte i exporten.
+
+| Hinder | Var (X; Z) | Höjd |
+|---|---|---|
+| Bänk vid väggen till `omb_f0066` | 321,77 till 323,07; 91,10 till 91,48 | 0,5 m |
+| Två lårar vid `omb_f0069` | 294,35 till 295,45; 93,15 till 93,87 | 1,2 m |
+| Huggna block vid `omb_f0070` | 284,10 till 284,79; 93,92 till 94,32 | 0,3 m |
+| Balja vid `omb_f0071` | 276,66 till 277,15; 94,50 till 94,99 | 0,5 m |
+| Virke vid `omb_f0071` | 275,05 till 276,58; 94,65 till 95,27 | 0,9 m |
+
+Allt står på den norra sidan, där ingen har sin gånglinje längs väggen. Räknat på båda näten: varje linje och ståplats har minst 0,60 m mer fritt än provet
+`what_stands_on_the_street_is_in_nobodys_way` kräver. Vagnen på Lantern Road med dem som leder hästen går 7 cm från blocken, och
+längre från allt annat. Stöttorna under `omb_f0064` ligger inom 16 cm från väggen och är inget hinder.
+
+**Vid bakningen** blir `later` till `thing`: `baked=False` tas bort från `PORT` i `scripts/tally/streets.py`, och gatan packas om.

@@ -354,6 +354,29 @@ fn every_grave_has_its_place() {
     }
 }
 
+/// A slab that looks up at the sky has only half its light (`dull`), and at night it looked like one
+/// more open grave. The path is lifted out of the dark, and so are they.
+#[test]
+fn the_stones_that_lie_in_the_grass_are_lifted_with_the_path() {
+    let lying = |grave: &[f32; 6]| (grave[5] > yard::CROSS).then(|| vec2(grave[0], grave[1]));
+    let lying: Vec<Vec2> = yard::graves().iter().filter_map(lying).collect();
+    assert!(!lying.is_empty());
+    in_both(|city, street, base| {
+        let b = carved(street, base);
+        let over = |mesh: &MeshData, at: Vec2| {
+            let level = |[a, b, c]: &[Vec3; 3]| (b - a).cross(c - a).normalize_or_zero().y > 0.9;
+            let holds = |t: [Vec3; 3]| point_in_polygon(at, &t.map(|p| [p.x, p.z]));
+            corners(mesh).filter(level).any(holds)
+        };
+        for &at in &lying {
+            // Off the line between the two halves of its upper side.
+            let at = at + vec2(0.07, 0.03);
+            assert!(over(&b.path.mesh, at), "{city}: {at} is not of the path");
+            assert!(!over(&b.stone.mesh, at), "{city}: {at} is of the walls");
+        }
+    });
+}
+
 /// The grass and the fence fade far away, and the shader measures that from their zero.
 #[test]
 fn whoever_stands_at_the_gate_sees_all_of_it() {

@@ -17,7 +17,7 @@ import far  # noqa: E402
 import houses  # noqa: E402
 import wares  # noqa: E402
 from form_ import arrays  # noqa: E402
-from kit import Frame, Kit  # noqa: E402
+from kit import Batch, Frame, Kit  # noqa: E402
 
 # What has been put out: X and Z from the middle, which way it is turned, and what.
 OUT = [
@@ -103,6 +103,7 @@ def parts():
     """The houses and the wares, each with its meshes by material. Then the solids, and what the game makes itself:
     smoke, fires and lights."""
     k, w = Kit(6260), Kit(6262)
+    k.batches["lit"] = Batch(1.0)
     r = np.random.default_rng(6261)
     houses.lofts(k, r)
     houses.fish_hall(k, r)
