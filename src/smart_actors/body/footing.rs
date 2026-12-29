@@ -201,6 +201,8 @@ pub(super) struct Footing {
     settles: f32,
     still: f32,
     weight: f32,
+    /// How far the feet had gone with the hips when they began to settle.
+    swayed: f32,
     /// Whether the feet are turned on the shins.
     turned: bool,
 }
@@ -220,6 +222,7 @@ impl Footing {
             settles: SETTLE_S[0] + (SETTLE_S[1] - SETTLE_S[0]) * hash01(seed, 55),
             still: 0.0,
             weight: 0.0,
+            swayed: 0.0,
             turned: false,
         }
     }
@@ -283,6 +286,13 @@ impl Footing {
         before != (self.weight, self.way, self.changed)
     }
 
+    /// Until they settle the feet go with the hips, and from there they step.
+    pub(super) fn sways(&mut self, hips: f32, rest: &RestPose) {
+        if self.weight == 0.0 {
+            self.swayed = hips * rest.pelvis.scale.y / rest.pelvis.scale.x;
+        }
+    }
+
     /// So far off nobody sees how they stand. Says whether they stood in a way of their own.
     pub(super) fn leave(&mut self) -> bool {
         self.still = 0.0;
@@ -294,7 +304,12 @@ impl Footing {
         if self.weight == 0.0 {
             return [Quat::IDENTITY; 2];
         }
-        let (way, lifts) = way(self.from).towards(way(self.way), self.changed);
+        let mut from = way(self.from);
+        if self.from == BY_ITSELF {
+            from.feet[0].x -= self.swayed;
+            from.feet[1].x += self.swayed;
+        }
+        let (way, lifts) = from.towards(way(self.way), self.changed);
         way.lay(lifts, pose, rest, smoothstep(0.0, 1.0, self.weight))
     }
 

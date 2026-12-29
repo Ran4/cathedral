@@ -3207,6 +3207,7 @@ pub(crate) fn animate_body_pose(
         if idle_weight > 1e-3 {
             apply_idle(&mut pose, idle_weight, now, state.seed, state.carriage);
         }
+        state.footing.sways(pose.pelvis.translation.x, &state.rest);
         let feet = state.footing.lay(&mut pose, &state.rest);
         state.footing.turn_feet(feet, rig, &mut parts);
         if let Some((man, _)) = tread {
