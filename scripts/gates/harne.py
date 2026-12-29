@@ -13,8 +13,8 @@ from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Gate, Side, noi
 from stone import stroke
 
 GATE = Gate(
-    name="harne", middle=(10.5, -465.5), turn=-90.0, half=7.0, inner=(3.4, 7.75, "pointed"), towers=("gate_harne_1", "gate_harne_2"),
-    grate=(-1.3, 7.55), seed=3090, lanes=(0.0,), mend=0.16, tone=(0.90, 0.90, 0.88), boulders=3.0,
+    name="harne", middle=(10.5, -465.5), turn=-90.0, half=7.0, inner=(3.35, 9.3, "pointed"), towers=("gate_harne_1", "gate_harne_2"),
+    string=14.0, grate=(-1.3, 8.05), seed=3090, lanes=(0.0,), track=1.1, mend=0.16, tone=(0.90, 0.90, 0.88), boulders=3.0,
 )
 FIRES = ((-6.15, -2.35),)
 # The hut on the wall, along it.
@@ -37,7 +37,7 @@ def store(k, gate, wood):
     k.cut.quad(vec(-3.2, foot + 0.1, -half), vec(3.2, foot + 0.1, -half), vec(3.2, foot + 0.1, half), vec(-3.2, foot + 0.1, half), normal=UP)
     hut(k, gate)
     # What the watch has washed.
-    a, b = vec(1.2, foot + 2.45, HUT[1]), vec(0.4, foot + 2.75, half)
+    a, b = vec(0.6, foot + 5.0, sum(HUT) / 2 + 1.45), vec(0.4, foot + 5.25, half)
     k.rope([a + (b - a) * t - UP * 0.35 * sin(pi * t) for t in np.linspace(0, 1, 7)], 0.012, n=3)
     for t, wide, long, tone in ((0.18, 0.62, 0.85, (0.86, 0.82, 0.72)), (0.36, 0.55, 1.05, (0.42, 0.46, 0.52)), (0.56, 0.70, 0.75, (0.80, 0.70, 0.58)), (0.74, 0.30, 0.62, (0.86, 0.84, 0.78))):
         c = a + (b - a) * t - UP * (0.35 * sin(pi * t) + 0.01)
@@ -84,6 +84,11 @@ def hut(k, gate):
     k.plain(k.cut, f, (-0.45, 0.45), (ridge + 0.80, ridge + 0.98), (-0.41, 0.41), CUT * 0.85, spread=0.05)
     k.dark.brush = vec(0.03, 0.027, 0.024)
     k.dark.quad(f.at(-0.2, ridge + 1.056, -0.17), f.at(0.2, ridge + 1.056, -0.17), f.at(0.2, ridge + 1.056, 0.17), f.at(-0.2, ridge + 1.056, 0.17), normal=UP)
+
+
+def flues(gate):
+    """Where the smoke of the watch comes out (`hut`)."""
+    return [(0.6, gate.string + 0.1 + 4.35 + 1.05, sum(HUT) / 2 + 1.15)]
 
 
 def cart(k, s, u, y, size):
@@ -162,7 +167,7 @@ def store_afar(k, gate):
     k.plain(k.cut, Frame(0.6, c + 1.15), (-0.36, 0.36), (eave + 0.4, ridge + 1.05), (-0.32, 0.32), CUT * 0.72, skip="d", spread=0)
 
 
-def finish(gate, meshes, moving=False):
+def finish(gate, meshes, moving=False, afar=False):
     """It lies in the wind and the rain from the river: moss at its foot and on everything that lies flat."""
     for name in ("wall", "cut", "stone"):
         a = meshes.get(name)

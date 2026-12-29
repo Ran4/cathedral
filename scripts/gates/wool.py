@@ -13,12 +13,14 @@ from parts import CUT, DARK, OAK, RUST, UP, WALL, Frame, Gate, Side, noise, vec
 
 GATE = Gate(
     name="wool", middle=(-24.5, 357.0), turn=90.0, half=7.0, inner=(5.98, 2.34), towers=("gate_wool_1", "gate_wool_2"),
-    string=9.55, eave=15.2, ridge=18.4, grate=(-1.3, 7.42), seed=2090, lanes=(0.0,), mend=0.36, tone=(1.06, 1.0, 0.90),
+    string=9.55, eave=15.2, ridge=18.4, grate=(-1.3, 7.42), seed=2090, lanes=(0.0,), track=1.1, mend=0.36, tone=(1.06, 1.0, 0.90),
 )
 FIRES = ((-6.15, -1.9),)
 OUT, FLOOR = 0.46, 2.86
 FLEECE = vec(1.55, 1.48, 1.30)
-LIMED = vec(1.0, 0.93, 0.78)
+# Old lime. The plaster of the city is ochre in itself.
+LIMED = vec(0.44, 0.39, 0.31) / vec(0.378, 0.306, 0.182)
+SACK = vec(0.62, 0.50, 0.35)
 
 
 def bag(k, at, r, high, base, turn=0.0):
@@ -35,14 +37,14 @@ def bag(k, at, r, high, base, turn=0.0):
             k.sack.face(q, out[i] + out[i + 1] + slope, [(i / n * 2, -y0), ((i + 1) / n * 2, -y0), ((i + 1) / n * 2, -y1), (i / n * 2, -y1)], ns)
 
 
-def tuft(k, at, size):
-    """Wool that has caught on something."""
-    k.rope_batch.brush = FLEECE * k.r.uniform(0.75, 1.0)
-    m, t = k.rope_batch, k.r.uniform(0, pi)
-    for a in (t, t + pi / 2):
-        x = vec(cos(a), 0, sin(a)) * size
-        for way in (-1, 1):
-            m.face([at - x, at + UP * size * 0.7, at + x * 0.8, at - UP * size * 1.3], np.cross(x, UP) * way, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)])
+def tuft(k, s, u, y, d, size):
+    """Wool that has caught on something: a rag of it, that hangs a little."""
+    m = k.rope_batch
+    m.brush = FLEECE * vec(0.62, 0.58, 0.50) * k.r.uniform(0.75, 1.1)
+    n = 7
+    ring = [(size * k.r.uniform(0.35, 1.0) * cos(2 * pi * i / n), size * k.r.uniform(0.5, 1.7) * sin(2 * pi * i / n) - size * 0.4) for i in range(n)]
+    for side in (-1, 1) if d > 0.05 else (1,):
+        m.face([s.at(u + a, y + b, d) for a, b in ring], s.out * side, [(a, b) for a, b in ring], tones=list(k.r.uniform(0.7, 1.1, n)))
 
 
 def store(k, gate, wood):
@@ -56,6 +58,8 @@ def store(k, gate, wood):
             k.plain(k.oak, s.frame(u, foot, 0), (-0.08, 0.08), (0.0, 0.20), (0.0, OUT + 0.12), OAK * 0.95, skip="bu")
         k.oak.brush = DARK * 0.35
         k.oak.quad(s.at(-half, foot + 0.2, 0), s.at(half, foot + 0.2, 0), s.at(half, foot + 0.2, OUT), s.at(-half, foot + 0.2, OUT), normal=-UP)
+        # Between the joists.
+        k.oak.quad(s.at(-half, foot - 0.03, 0.01), s.at(half, foot - 0.03, 0.01), s.at(half, foot + 0.2, 0.01), s.at(-half, foot + 0.2, 0.01), normal=s.out)
         for floor in range(2):
             y0, y1 = foot + 0.20 + FLOOR * floor, foot + 0.20 + FLOOR * (floor + 1)
             y1 = min(y1, gate.eave - 0.05)
@@ -69,28 +73,37 @@ def store(k, gate, wood):
                 a, b = -half + pitch * i, -half + pitch * (i + 1)
                 c, hatch = (a + b) / 2, (i + floor + seed) % 2 == 1
                 if not hatch:
-                    # Lime between the timbers, with a brace. Rain has washed it under the eaves and it is grey at the foot.
-                    k.plaster.brush, k.plaster.shift = LIMED * k.r.uniform(0.88, 1.08), k.r.uniform(0, 1, 2)
-                    q = [(a, y0 + 0.2), (b, y0 + 0.2), (b, y1 - 0.15), (a, y1 - 0.15)]
-                    k.plaster.face([face.at(u, y, -0.02) for u, y in q], face.out, [(u, -y) for u, y in q], tones=[0.72, 0.72, 0.95, 0.95])
+                    # Lime between the timbers, with a brace. Rain runs down it from the rail above, the dust of the road
+                    # comes up from below, and each panel was limed in a year of its own.
+                    k.plaster.brush, k.plaster.shift = LIMED * k.r.uniform(0.72, 1.12) * vec(1, k.r.uniform(0.93, 1.0), k.r.uniform(0.82, 1.0)), k.r.uniform(0, 1, 2)
+                    low, high = y0 + 0.2, y1 - 0.15
+                    us, ys = np.linspace(a, b, 5), np.linspace(low, high, 6)
+                    streak = 0.45 + 0.55 * k.r.random(5) ** 0.7
+                    grime = lambda i, j: (1 - 0.55 * np.exp(-(high - ys[j]) / 0.55) * streak[i]) * (1 - 0.42 * np.exp(-(ys[j] - low) / 0.45)) * k_[i, j]
+                    k_ = k.r.uniform(0.84, 1.08, (5, 6))
+                    for m in range(4):
+                        for j in range(5):
+                            c_ = [(m, j), (m + 1, j), (m + 1, j + 1), (m, j + 1)]
+                            tones = np.array([grime(*e) for e in c_])
+                            k.plaster.face([face.at(us[e], ys[f], -0.02) for e, f in c_], face.out, [(us[e], -ys[f]) for e, f in c_], tones=list(np.stack([tones, tones**1.12, tones**1.4], -1)))
                     way = 1 if (i + seed) % 4 < 2 else -1
                     k.beam(face.at(c - way * 0.70, y0 + 0.30, 0.0), face.at(c + way * 0.70, y1 - 0.24, 0.0), 0.14, 0.14, OAK * 0.95, up=face.out, chip=0, ends=False)
                     continue
                 # A hatch as wide as a sack, with its shutters open or not.
                 k.dark.brush = vec(0.10, 0.082, 0.062)
-                k.dark.quad(*(face.at(u, y, -0.55) for u, y in ((a, y0 + 0.2), (b, y0 + 0.2), (b, y1 - 0.1), (a, y1 - 0.1))), normal=face.out)
+                k.dark.quad(*(face.at(u, y, -0.55) for u, y in ((a, y0 + 0.2), (b, y0 + 0.2), (b, y1 + 0.35), (a, y1 + 0.35))), normal=face.out)
                 for u, way in ((a + 0.09, 1), (b - 0.09, -1)):
                     k.oak.brush = OAK * 0.45
                     k.oak.quad(face.at(u, y0 + 0.2, 0), face.at(u, y1 - 0.1, 0), face.at(u, y1 - 0.1, -0.55), face.at(u, y0 + 0.2, -0.55), normal=face.way(way, 0, 0))
                 k.plain(k.oak, face.frame(c, 0, 0), (-pitch / 2 + 0.1, pitch / 2 - 0.1), (y0 + 0.24, y0 + 0.86), (-0.06, 0.0), OAK * k.r.uniform(0.9, 1.3), skip="blr")
                 if k.r.random() < 0.72:
-                    for e, lift in ((-0.34, 0.0), (0.33, 0.10)):
-                        bag(k, face.at(c + e, y0 + 0.62 + lift, -0.12 + k.r.uniform(-0.05, 0.08)), 0.36, 0.98, vec(0.92, 0.86, 0.72) * k.r.uniform(0.85, 1.15), k.r.uniform(0, 1))
+                    for e, lift, r in ((-0.36, 0.0, 0.43), (0.37, 0.05, 0.42), (0.04 + k.r.uniform(-0.2, 0.2), 0.62, 0.42)):
+                        bag(k, face.at(c + e, y0 + 0.58 + lift, -0.10 + k.r.uniform(-0.05, 0.08)), r, 0.74, SACK * k.r.uniform(0.8, 1.25), k.r.uniform(0, 1))
                 else:
                     k.plain(k.oak, face.frame(c, 0, 0), (-pitch / 2 + 0.1, -0.01), (y0 + 0.86, y1 - 0.2), (-0.05, -0.01), OAK * 1.25, skip="b")
                     k.plain(k.oak, face.frame(c, 0, 0), (0.01, pitch / 2 - 0.1), (y0 + 0.86, y1 - 0.2), (-0.05, -0.01), OAK * 1.1, skip="b")
                 for _ in range(2):
-                    tuft(k, face.at(c + k.r.uniform(-0.6, 0.6), y0 + 0.86, 0.03), k.r.uniform(0.05, 0.10))
+                    tuft(k, face, c + k.r.uniform(-0.6, 0.6), y0 + 0.80, 0.012, k.r.uniform(0.05, 0.10))
         # A beam and a hook under the eaves for the sacks.
         u = -half + pitch * (3.5 if seed else 4.5)
         top = gate.eave - 0.30
@@ -100,7 +113,7 @@ def store(k, gate, wood):
         if seed:
             low = top - 3.1
             k.rope([face.at(u, top - 0.34, 1.55), face.at(u, low + 1.18, 1.55)], 0.022, n=3)
-            bag(k, face.at(u, low, 1.55), 0.42, 1.18, vec(0.95, 0.88, 0.74))
+            bag(k, face.at(u, low, 1.55), 0.42, 1.18, SACK * 1.15)
             for y in (0.35, 0.80):
                 k.rope([face.at(u + 0.43 * cos(e), low + y, 1.55 + 0.43 * sin(e)) for e in np.linspace(0, 2 * pi, 9)], 0.014, n=3)
         else:
@@ -171,11 +184,12 @@ def own(k, gate, openings):
         for u in (-10.4, -9.3, 9.6, 10.7):
             parts.ringed(k, side, u, 0.95)
         # Where the flanks of the beasts go along the wall, wool is left in the joints.
-        for _ in range(26):
-            tuft(k, side.at(k.r.uniform(-11.8, 11.8), k.r.uniform(0.62, 1.38), 0.02), k.r.uniform(0.03, 0.07))
+        for _ in range(20):
+            tuft(k, side, k.r.uniform(-11.8, 11.8), k.r.uniform(0.62, 1.38), 0.012, k.r.uniform(0.02, 0.05))
     x, foot = gate.grate
+    grate = Side((x, 0, 0), (0, 0, 1), (1, 0, 0))
     for z in k.r.uniform(-4.4, 4.4, 9):
-        tuft(k, vec(x, foot - 0.18, z), k.r.uniform(0.05, 0.10))
+        tuft(k, grate, z, foot - 0.12, 0.08, k.r.uniform(0.05, 0.10))
 
 
 def own_afar(k, gate):
@@ -217,7 +231,7 @@ def store_afar(k, gate):
             k.tile.face(q, vec(side * rise, over, 0), [(a, 0), (b, 0), (b, -5.5), (a, -5.5)])
 
 
-def finish(gate, meshes, moving=False):
+def finish(gate, meshes, moving=False, afar=False):
     """The flanks of the pack beasts have made the walls dark and smooth with the grease of the wool."""
     for name in ("wall", "cut", "stone"):
         a = meshes.get(name)

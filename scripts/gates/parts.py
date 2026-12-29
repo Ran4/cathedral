@@ -113,6 +113,8 @@ class Gate:
     towers: tuple = ()
     tower_eave: float = 20.0
     lanes: tuple = ()
+    # Half as far apart as the wheels of a cart are.
+    track: float = 0.74
     # How seldom a wall was mended with rubble, and how many stones of an arch are new.
     mend: float = 0.30
     fresh: float = 0.0
@@ -823,7 +825,7 @@ def slots(k, gate):
 def sill(k, gate):
     """The sill of the gate, greasy and hollow from wheels, and the tracks that the toe of each leaf has worn."""
     half, f = gate.half, Frame()
-    ruts = [c + e for c in gate.lanes for e in (-0.74, 0.74)]
+    ruts = [c + e for c in gate.lanes for e in (-gate.track, gate.track)]
     z = -half + 0.02
     while z < half - 0.05:
         long = min(k.r.uniform(0.8, 1.6), half - z)

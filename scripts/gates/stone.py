@@ -18,7 +18,7 @@ from parts import CUT, DARK, OAK, RUST, UP, WALL, Gate, Leaves, Side, noise, vec
 
 GATE = Gate(
     name="stone", middle=(346.5, 94.5), turn=180.0, half=12.0, inner=(8.6, 2.4),
-    leaves=Leaves(long=11.92), lanes=(-3.2, 3.2), towers=("gate_stone_1", "gate_stone_2"), seed=1090, mend=0.42, fresh=0.10,
+    leaves=Leaves(long=11.92), lanes=(0.0,), track=1.1, towers=("gate_stone_1", "gate_stone_2"), seed=1090, mend=0.42, fresh=0.10,
 )
 # Where the watch has its fire, along the wall and in from the face towards the city.
 FIRES = ((-11.15, -5.40),)
@@ -371,7 +371,7 @@ def own_afar(k, gate):
     k.oak.face([s.at(-9.45, 3.03, 1.62), s.at(-0.75, 3.03, 1.62), s.at(-0.75, 3.97, 0), s.at(-9.45, 3.97, 0)], s.way(0, -1.42, -1), [(0, 0), (8.7, 0), (8.7, -1.9), (0, -1.9)])
 
 
-def finish(gate, meshes, moving=False):
+def finish(gate, meshes, moving=False, afar=False):
     """The lime lies on everything that the wagons go past, thickest where the dust is thrown up, and less the higher and the farther in."""
     scar = meshes.pop("scar", None)
     for name, a in meshes.items():
@@ -385,7 +385,8 @@ def finish(gate, meshes, moving=False):
             aside = np.exp(-np.maximum(np.abs(p[:, 2]) - gate.half - 0.1, 0) / 5.0)
             share = (0.60 if name == "oak" else 0.95) * fall * aside * (np.abs(p[:, 0]) < DEEP + 0.8)
             # They whitewash the vault, so that the porters see what is on top of a load.
-            under = (np.abs(p[:, 0]) < gate.deep - 0.1) & (n[:, 1] < -0.3) & (p[:, 1] > 8.4) & (p[:, 1] < 11.2)
+            # The plain form has only the two edges of it.
+            under = (np.abs(p[:, 0]) < gate.deep + (0.2 if afar else -0.1)) & (n[:, 1] < -0.3) & (p[:, 1] > 8.4) & (p[:, 1] < 11.2)
             share = np.where(under, 0.80, share)
             share = np.where(p[:, 1] < 0.06, 0.45, share)
         cloud = noise(p * (0.55, 0.35, 0.55), gate.seed) * 0.6 + noise(p * (1.7, 0.8, 1.7), gate.seed + 1) * 0.4

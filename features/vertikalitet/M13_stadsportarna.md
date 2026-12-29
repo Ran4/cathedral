@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **River Gate är levererad till 53** (1088), inte byggd ännu. **Stone Gate finns som förhandsbild** (`scripts/gates/stone.py`) och väntar på ja. Wool Gate och Harne Gate får ett fällgaller som inte stoppar någon, och Reed Postern vilar.
+Status: 2026-12-29 · **River Gate och Stone Gate är skrivna till 53** på `vertical/t10-gates-53`, inte byggda ännu. **Wool Gate och Harne Gate finns som förhandsbild** och ska också till 53, med uppdraget fällgaller som inte stoppar någon. Reed Postern vilar.
 
 # M13 · Stadsportarna, River Gate först
 
@@ -67,7 +67,7 @@ där folk står, regnskyddet i valvet och eldkorgen. Inget nytt hinder under 1,8
 **Spakar:** `CATHEDRAL_OLD_GATES=1` ritar lådorna och bladen som förut, för att mäta. `CATHEDRAL_RIVER_GATE=0.5` håller bladen
 halvvägs, för att titta: 1 är öppen och 0 är stängd. Hindret och klockan bryr sig inte om den.
 
-## Stone Gate, som förhandsbild
+## Stone Gate
 
 **Loren:** "The largest timber cannot pass under a decorative barbican full of sharp turns. The defense therefore uses paired outer and
 inner doors with a straight but steeply controlled throat. A side wicket and inspection shelter keep foot traffic away from moving
@@ -81,9 +81,9 @@ loads." (`lore/places/03_new_places_and_infrastructure.md`)
   slitna ekbalkar.
 * **Krönet** är öppet, med tinnar och en rad skottgluggar på utsidan.
 * **Till fots:** ett tak på konsoler, en sidodörr som är en bild, räknebrädan och ramarna som blocken mäts mot.
-* **Marken:** räfflad sten där vagnarna bromsar.
+* **Marken:** räfflad sten där vagnarna bromsar, och hjulspår där de kör i spelet. Kalkdammet på gatan är gators (1096).
 
-Räknat: 21 030 trianglar nära och 510 på håll. Bladen och spikarna går fria i hela svängen. Inget under 1,81 m står ut mer än 19 cm från
+Räknat: 21 030 trianglar nära och 674 på håll. Bladen och spikarna går fria i hela svängen. Inget under 1,81 m står ut mer än 19 cm från
 väggen. Ytterbladen täcker åtta av tornens fönster mot landet.
 
 ## De andra portarna: ett eget drag var
@@ -91,12 +91,11 @@ väggen. Ytterbladen täcker åtta av tornens fönster mot landet.
 | Port | Loren | Eget drag | Trianglar nära / på håll |
 |---|---|---|---:|
 | **Stone Gate** | "The largest timber cannot pass under a decorative barbican … paired outer and inner doors … a side wicket and inspection shelter" | Ett enda högt valv, vitt av kalk och skrapat av långt timmer. Avvisarstenar vid hörnen. Ett andra par blad som står öppet på utsidan | 23 000 / 1 500, och 5 000 till för de yttre bladen |
-| **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ullmagasinet: säckar i luckorna, ull som fastnat i gluggarna, och vaktens räknesnören. Ett fällgaller som hänger uppe i valvet | 15 000 / 1 200 |
-| **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: ett spetsigt valv från en tidigare mur, och ett vakthus med skorsten i krönet. Budens lykta. Renn Skell (`hrnsk`) vaktar på sin fars tjänst | 15 000 / 1 200 |
+| **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ett ullmagasin i korsvirke och lertegel över ett brett valv, med säckar i luckorna. En bricka på snöre för varje packtåg som är inne. Väggarna är mörka av ullfett där djuren går. Colm Vells (`p00a8`) flyttade korg hänger i lyftkroken. Gallret hänger uppe i valvet | 17 000 / 520 |
+| **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: en hög spetsbåge på en fot av gråsten, trasiga tinnar, och vaktens stuga på muren med skorsten och tvätt på lina. Renn Skell (`hrnsk`) vill hellre vara forman, och har ritat vagnar och hundar i krita. De 48 gnistor hen är skyldig på tärning är ristade i muren mittemot. Bommarna står resta vid sidorna | 13 000 / 520 |
 | **Reed Postern** | "A work entrance in flood-scarred masonry", för bärare och begravningar | En smal, stängd dörr i tornets båda sidor, med vattenlinjer efter gamla floder | 5 500 / 500 |
 
-River Gate är byggd: 24 400 nära och 650 på håll. De andra talen är räknade ur dess delar: valv och krön växer med passagens
-bredd, och ett torn kostar omkring 4 500.
+River Gate har 24 400 nära och 650 på håll. Talen är räknade ur formen, utom Reed Posterns som är en uppskattning.
 
 **Bara en port åt gången är nära.** Det är minst 280 m mellan två portar, och den enkla formen tar över långt före det. Alla fem
 kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 för de andra tillsammans.

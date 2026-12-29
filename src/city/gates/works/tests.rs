@@ -17,20 +17,41 @@ struct Rules {
     key: &'static str,
     /// Half the passage.
     half: f32,
-    /// How high the spikes on its leaves go.
+    /// Whether it has leaves, and how high the spikes on them go.
+    shuts: bool,
     spikes: Option<f32>,
+    /// How far down its grate comes.
+    grate: Option<f32>,
 }
 
-const RULES: [Rules; 2] = [
+const RULES: [Rules; 4] = [
     Rules {
         key: "river",
         half: (RIVER_MAX_Z - RIVER_MIN_Z) * 0.5,
+        shuts: true,
         spikes: None,
+        grate: None,
     },
     Rules {
         key: "stone",
         half: (STONE_MAX_Z - STONE_MIN_Z) * 0.5,
+        shuts: true,
         spikes: Some(7.76),
+        grate: None,
+    },
+    Rules {
+        key: "wool",
+        half: 7.0,
+        shuts: false,
+        spikes: None,
+        grate: Some(7.0),
+    },
+    Rules {
+        key: "harne",
+        half: 7.0,
+        shuts: false,
+        spikes: None,
+        grate: Some(7.6),
     },
 ];
 
@@ -39,7 +60,7 @@ const RULES: [Rules; 2] = [
 const WICKET: (&str, usize, f32, f32) = ("gate_stone_1", 2, 7.25, 0.56);
 
 fn part(key: &str, what: &str) -> Hall {
-    let own = parts()
+    let own = parts(true)
         .into_iter()
         .find(|(site, own, _)| site.key == key && *own == what);
     own.unwrap_or_else(|| panic!("no {key} {what}")).2
@@ -64,7 +85,7 @@ fn bounds(batches: &[Batch], which: impl Fn(&str) -> bool) -> [Vec3; 2] {
 fn a_gate_has_few_faces_and_hardly_any_from_afar() {
     for site in &SITES {
         let [mut near, mut afar] = [0, 0];
-        for (_, _, part) in parts()
+        for (_, _, part) in parts(true)
             .into_iter()
             .filter(|(own, _, _)| own.key == site.key)
         {
@@ -88,7 +109,7 @@ fn a_gate_has_few_faces_and_hardly_any_from_afar() {
 /// be just as large.
 #[test]
 fn the_leaves_and_the_bar_are_as_large_as_what_the_clock_moves() {
-    for rules in &RULES {
+    for rules in RULES.iter().filter(|rules| rules.shuts) {
         for (what, side) in [("south", 1.0), ("north", -1.0)] {
             let name = format!("{} {what}", rules.key);
             let leaf = part(rules.key, what);
@@ -196,7 +217,7 @@ fn struck(
 /// them.
 #[test]
 fn nothing_is_in_the_way_of_the_leaves_and_the_bar() {
-    for rules in &RULES {
+    for rules in RULES.iter().filter(|rules| rules.shuts) {
         let (key, half) = (rules.key, rules.half);
         let faces = in_the_passage(rules);
         let wood = [-0.24, 0.24];
@@ -206,8 +227,11 @@ fn nothing_is_in_the_way_of_the_leaves_and_the_bar() {
         let higher = [0.06, top + 1.8];
         assert!(struck(&faces, half, higher, wood, 0.3).is_some(), "{key}");
         if let Some(tip) = rules.spikes {
-            let spikes = [LEAF_HEIGHT, tip];
-            assert_eq!(struck(&faces, half, spikes, [-0.17, -0.09], 0.0), None);
+            let out = [-0.17, -0.09];
+            let spikes = |tip: f32| struck(&faces, half, [LEAF_HEIGHT, tip], out, 0.0);
+            assert_eq!(spikes(tip), None, "{key}");
+            // Control: longer ones would meet the stones that the arch comes down on.
+            assert!(spikes(tip + 0.4).is_some(), "{key}");
         }
         if key != "river" {
             continue;
@@ -240,6 +264,58 @@ fn nobody_walks_into_what_a_gate_has_on_its_walls() {
             });
             assert_eq!(far, None, "{} {from}", stone.house);
         }
+    }
+}
+
+/// The Wool Gate and the Harne Gate stand open day and night: that is a rule of the city, and their grates only
+/// hang there.
+#[test]
+fn the_grates_are_up_and_stop_nobody() {
+    for rules in &RULES {
+        let faces = in_the_passage(rules);
+        // Nothing but the arch is lower than this in the middle of the passage, over the ground.
+        let hangs = |low: f32, high: f32| {
+            meets(&faces, |at| {
+                at.x.abs() < 3.0 && at.z.abs() < 4.0 && (low..high).contains(&at.y)
+            })
+        };
+        assert_eq!(
+            hangs(0.05, rules.grate.unwrap_or(6.0)),
+            None,
+            "{}",
+            rules.key
+        );
+        let Some(low) = rules.grate else { continue };
+        // And the points are right over that.
+        assert!(hangs(low, low + 0.5).is_some(), "{}", rules.key);
+    }
+}
+
+/// The smoke of the watch comes out of the stack that is drawn, in both cities.
+#[test]
+fn the_smoke_comes_out_of_the_hut_on_the_wall() {
+    let cities = cities();
+    for (city, view, _) in &cities {
+        let anchors = chimneys(view.as_ref());
+        assert_eq!(anchors.len(), 1, "{city:?}");
+        let stone = part("harne", "stone");
+        let site = SITES.iter().find(|site| site.key == "harne").unwrap();
+        let foot = view
+            .as_ref()
+            .map_or(0.0, |view| view.town_lift(&site.tower()));
+        let middle = Vec3::new(stone.place.x, foot, stone.place.y);
+        let top = site.turned().inverse() * (anchors[0].top - middle);
+        // Between the four sides of the stack, and as high as the highest of its stones.
+        let near = stone.batches.iter().filter(|batch| batch.name == "cut");
+        let corners = near.flat_map(triangles).flatten();
+        let stack: Vec<Vec3> = corners.filter(|at| at.distance(top) < 0.8).collect();
+        for way in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+            let beside = stack.iter().any(|at| (*at - top).dot(way) > 0.25);
+            assert!(beside, "{city:?}: no stone at {way} of {top}");
+        }
+        let high = stack.iter().map(|at| at.y).fold(f32::MIN, f32::max);
+        assert!((high - top.y).abs() < 0.05, "{city:?}: {high} {top}");
+        assert_eq!(anchors[0].seed % 4, 0);
     }
 }
 

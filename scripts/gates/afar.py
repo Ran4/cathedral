@@ -119,7 +119,7 @@ def leaf(k, gate, side):
     k.oak.brush, k.oak.shift = OAK * 0.80, np.zeros(2)
     for out, tone in ((f, 1.0), (Side((0, 0, 0), (0, 0, side), (1, 0, 0)), 0.85)):
         for y0, y1, e in ((0.1, 0.72, 0.5), (0.72, tall, 1.0)):
-            k.oak.brush = OAK * 0.85 * tone * e
+            k.oak.brush = OAK * 0.66 * tone * e
             k.oak.quad(*(out.at(u, y, d - 0.06) for u, y in ((0, y0), (long, y0), (long, y1), (0, y1))), normal=out.out)
     k.plain(k.oak, f.frame(), (0, long), (0.1, tall), (-d + 0.06, d - 0.06), OAK * 0.75, skip="bfd", spread=0)
     for y, share in ((1.62, 0.79), (3.95, 0.70), (6.25, 0.83)):

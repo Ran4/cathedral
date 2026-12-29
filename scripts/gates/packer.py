@@ -92,6 +92,8 @@ if __name__ == "__main__":
                         key = f"{name} {'afar' if mark else 'near'}"
                         total[key] = total.get(key, 0) + len(a["i"])
                 assert not set(all_) - set(ORDER), set(all_)
-            records.append(f"{name} {part}".encode().ljust(24, b"\0") + pack("<2f4I", *stands, len(rows), 0, 0, 0) + b"".join(rows))
+            flues = gatehouse.flues(name) if part == "stone" else []
+            head = f"{name} {part}".encode().ljust(24, b"\0") + pack("<2f4I", *stands, len(rows), 0, 0, len(flues))
+            records.append(head + b"".join(rows) + b"".join(pack("<3f", *at) for at in flues))
     OUT.write_bytes(MAGIC + pack("<I", len(records)) + b"".join(records))
     print("packed", OUT.name, OUT.stat().st_size, "bytes", total)

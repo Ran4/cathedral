@@ -656,6 +656,7 @@ fn build_city(
     }
     chimney_anchors.extend(wickmarket::chimneys(trial));
     chimney_anchors.extend(green::smokes(trial));
+    chimney_anchors.extend(gates::works::chimneys(trial));
     let smoking = smoke::build_chimney_smoke(
         &mut commands,
         &mut meshes,

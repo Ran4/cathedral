@@ -27,7 +27,7 @@ def records(data):
     at = 12
     for _ in range(unpack("<I", data, 8)[0]):
         name = data[at: at + 24].rstrip(b"\0").decode()
-        x, z, count, *_ = unpack("<2f4I", data, at + 24)
+        x, z, count, _, _, flues = unpack("<2f4I", data, at + 24)
         at += 48
         rows = []
         for _ in range(count):
@@ -41,6 +41,7 @@ def records(data):
             i = np.frombuffer(data, "<u2", indices, at + corners * 24).reshape(-1, 3).astype(int)
             at += corners * 24 + indices * 2
             rows.append((kind, p, n, uv, c, i))
+        at += 12 * flues
         yield name, (x, z), rows
 
 

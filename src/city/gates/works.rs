@@ -14,7 +14,7 @@ use crate::city::{
     CityMaterials,
     afar::near_and_far,
     drapers::pack::{Batch, Hall, Rest},
-    tally,
+    smoke, stable_hash, tally,
     terrain_trial::View,
 };
 use bevy::{
@@ -44,7 +44,7 @@ struct Site {
     leaves: Option<GateKind>,
 }
 
-const SITES: [Site; 2] = [
+const SITES: [Site; 4] = [
     Site {
         key: "river",
         title: "River Gate",
@@ -57,9 +57,27 @@ const SITES: [Site; 2] = [
         turn: 180.0,
         leaves: Some(GateKind::Stone),
     },
+    // These two have nothing that shuts. Their grates are up, and are a part of the masonry.
+    Site {
+        key: "wool",
+        title: "Wool Gate",
+        turn: 90.0,
+        leaves: None,
+    },
+    Site {
+        key: "harne",
+        title: "Harne Gate",
+        turn: -90.0,
+        leaves: None,
+    },
 ];
 
 impl Site {
+    /// The first of its towers, in the plan.
+    fn tower(&self) -> String {
+        format!("gate_{}_1", self.key)
+    }
+
     fn turned(&self) -> Quat {
         Quat::from_rotation_y(self.turn.to_radians())
     }
@@ -80,11 +98,12 @@ impl Site {
 /// Every part of every gate, as "river stone", "river south", "river north" and "river bar". The masonry
 /// counts from the middle of the passage. A leaf counts from its hinge as it hangs when it is shut, and
 /// the bar from its middle. South and north are those of the forms: at the Stone Gate they are turned round.
-fn parts() -> Vec<(&'static Site, &'static str, Hall)> {
+/// Without `meshes` they have only their places and their smoke.
+fn parts(meshes: bool) -> Vec<(&'static Site, &'static str, Hall)> {
     let mut rest = Rest::of(FILE, MAGIC, PATH);
     let parts = (0..rest.word())
         .map(|_| {
-            let hall = rest.hall(true);
+            let hall = rest.hall(meshes);
             let (key, what) = hall.house.split_once(' ').expect("a gate and a part");
             let site = SITES.iter().find(|site| site.key == key);
             (site.unwrap_or_else(|| panic!("no gate {key}")), what, hall)
@@ -113,6 +132,29 @@ pub(in crate::city) fn covers(store: &str) -> bool {
     !old() && SITES.iter().any(|site| store.starts_with(site.title))
 }
 
+/// The hearth of the watch in its hut on the wall at the Harne Gate, for the smoke.
+pub(in crate::city) fn chimneys(trial: Option<&View>) -> Vec<smoke::ChimneyAnchor> {
+    if old() {
+        return Vec::new();
+    }
+    let parts = parts(false).into_iter();
+    let flues = parts.flat_map(|(site, _, part)| {
+        let foot = trial.map_or(0.0, |view| view.town_lift(&site.tower()));
+        let middle = Vec3::new(part.place.x, foot, part.place.y);
+        let out = part.flues.into_iter();
+        out.map(move |at| middle + site.turned() * at)
+    });
+    let anchor = |(k, top): (usize, Vec3)| smoke::ChimneyAnchor {
+        top,
+        // Only a seed that four divides is lit.
+        seed: stable_hash(&format!("smoke-gates-{k}")) & !3,
+        early: false,
+        cold: false,
+        size: 1.0,
+    };
+    flues.enumerate().map(anchor).collect()
+}
+
 /// Something that is drawn on a thing that moves.
 struct Piece {
     site: &'static Site,
@@ -138,9 +180,8 @@ pub(in crate::city) fn spawn(
     let [near, afar] = near_and_far(NEAR_M, f32::INFINITY);
     let [small, _] = near_and_far(SMALL_M, SMALL_M);
     let mut moving = Vec::new();
-    for (site, what, part) in parts() {
-        let tower = format!("gate_{}_1", site.key);
-        let foot = trial.map_or(0.0, |view| view.town_lift(&tower));
+    for (site, what, part) in parts(true) {
+        let foot = trial.map_or(0.0, |view| view.town_lift(&site.tower()));
         let stands = Transform::from_xyz(part.place.x, foot, part.place.y);
         for batch in part.batches {
             let Batch {

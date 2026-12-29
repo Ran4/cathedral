@@ -26,8 +26,8 @@ sys.path.append(str(ROOT / "scripts/gator"))
 import town  # noqa: E402
 
 # Those that the game has, and those that are only drawn yet.
-GATES = {gate.GATE.name: gate for gate in (river, stone)}
-DRAFTS = {gate.GATE.name: gate for gate in (wool, harne)}
+GATES = {gate.GATE.name: gate for gate in (river, stone, wool, harne)}
+DRAFTS = {}
 ALL = GATES | DRAFTS
 HOUSES = {b["id"]: b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"]}
 
@@ -53,6 +53,11 @@ def openings(gate):
                 x = lambda u: float(a[0] + np.sign(b[0] - a[0]) * u)
                 out["hatch"] += [(x(u), y, w, h) for u, y, w, h, kind in row if kind == "window" and y < 3 and -gate.deep < x(u) < gate.rebate]
     return out
+
+
+def flues(name):
+    """Where smoke comes out, if somebody has a fire on the wall."""
+    return getattr(ALL[name], "flues", lambda gate: [])(ALL[name].GATE)
 
 
 def made(k):
@@ -91,7 +96,7 @@ def build(name):
     far = part("~stone", ("arches", lambda k: afar.masonry(k, gate)), ("store", lambda k: getattr(own, "store_afar", afar.store)(k, gate)), ("towers", lambda k: afar.towers(k, gate, rings)),
                *((("own", lambda k: more(k, gate)),) if more else ()))
     if hasattr(own, "finish"):
-        own.finish(gate, far)
+        own.finish(gate, far, afar=True)
     out["stone"] |= {"~" + m: a for m, a in far.items()}
     if gate.leaves:
         for side, label in ((1, "south"), (-1, "north")):
@@ -101,7 +106,7 @@ def build(name):
                 own.finish(gate, out[label], moving=True)
             far = part("~" + label, ("leaf", lambda k: afar.leaf(k, gate, side)))
             if hasattr(own, "finish"):
-                own.finish(gate, far, moving=True)
+                own.finish(gate, far, moving=True, afar=True)
             out[label] |= {"~" + m: a for m, a in far.items()}
     if gate.bar:
         out["bar"] = part("bar", ("bar", lambda k: parts.bar(k, gate, own.LOCKED)), seed=99)
