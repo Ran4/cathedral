@@ -193,6 +193,21 @@ const DUST: Vec3 = vec3(2.28, 1.94, 1.43);
 const RUT: Vec3 = vec3(0.58, 0.43, 0.31);
 const GRASS: Vec3 = vec3(0.47, 0.60, 0.26);
 
+// The lime of the quarries, as light as `LIME` in street_ground.wgsl.
+const LIME: Vec3 = vec3(2.11, 2.49, 3.36);
+
+/// How white the road is with it, so far out from the arch and to its right. It lies under the Stone
+/// Gate and goes on for some metres, most in the ruts.
+fn lime(road: Road, out: f32, right: f32, rut: bool) -> f32 {
+    if road != Road::Lantern {
+        return 0.;
+    }
+    let t = ((out - 12.) / 13.5).clamp(0., 1.);
+    let patches = 0.8 + 0.45 * (out * 1.9 + right * 0.8).sin() * (out * 0.73 - right * 1.7).sin();
+    let most = 0.38 * patches + if rut { 0.42 } else { 0. };
+    most * (1. - t * t * (3. - 2. * t))
+}
+
 fn lane(mesh: &mut MeshData, road: Road) {
     // The entire cross-section shares vertices. The ruts are shallow
     // hollows with raised lips, at the wagon's 1.10 m hub offset. Start
@@ -229,7 +244,8 @@ fn lane(mesh: &mut MeshData, road: Road) {
             (width + 0.81, SOIL + 0.002, GRASS * 0.45),
         ];
         for (x, y, colour) in section {
-            mesh.set_brush(colour.to_array());
+            let white = lime(road, d, x, colour == RUT);
+            mesh.set_brush(colour.lerp(LIME, white).to_array());
             let p = road.at(d, x).with_y(y);
             let j = mesh.vertex(p, Vec3::Y, p.xz() / 4.5);
             if let Some(prev) = previous

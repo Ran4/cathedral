@@ -123,7 +123,7 @@ class Town:
     """Everything within `far` of a place. `new` is with the work of gator.rs, and `land` the
     terraces of terraces.py, if the city stands on them."""
 
-    def __init__(self, middle, far, new, land=None, limed=False):
+    def __init__(self, middle, far, new, land=None, limed=True):
         self.m, self.new, self.land = {}, new, land
         for house in PLAN["buildings"]:
             c = np.mean(house["polygon"], 0)
