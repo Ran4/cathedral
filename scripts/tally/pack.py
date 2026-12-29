@@ -88,6 +88,56 @@ def shade(meshes, n, near=(), floor=0.0):
         a["c"][:, :3] *= (0.11 + 0.89 * light[back.reshape(-1)] ** 1.3)[:, None].astype(np.float32)
 
 
+# What nobody can look through, and which of it is looked over.
+SOLID, BURIED = ("oak", "dark", "cut", "plaster", "tile", "sack", "clay"), ("oak", "dark", "cut", "plaster")
+# A face lies against another if that is so near everywhere, seen from points so far apart.
+AGAINST, POINTS = 0.012, 0.08
+
+
+def bury(meshes):
+    """Leave out the faces that lie against others all over, as the back of a stud does on its wall. Gives how many."""
+    solid = [a for name, a in meshes.items() if name in SOLID]
+    if not solid:
+        return 0
+    first = np.cumsum([0] + [len(a["p"]) for a in solid])
+    tree = BVHTree.FromPolygons(np.concatenate([a["p"] for a in solid]).tolist(), np.concatenate([a["i"] + n for a, n in zip(solid, first)]).tolist())
+    gone = 0
+    for name, a in meshes.items():
+        if name not in BURIED:
+            continue
+        kept = []
+        for face in a["i"]:
+            q = a["p"][face].astype(float)
+            way = np.cross(q[1] - q[0], q[2] - q[0])
+            size = np.linalg.norm(way)
+            if size < 1e-9:
+                continue
+            way = Vector(way / size)
+            n = int(min(60, np.ceil(max(np.linalg.norm(q[k] - q[k - 1]) for k in range(3)) / POINTS))) + 1
+            middle = q.mean(0)
+            seen = False
+            for i in range(n + 1):
+                for j in range(n + 1 - i):
+                    p = q[0] + (q[1] - q[0]) * (i / n) + (q[2] - q[0]) * (j / n)
+                    # Up to its edges, but not on them.
+                    p = p + (middle - p) * min(0.05, 0.004 / max(np.linalg.norm(middle - p), 1e-9))
+                    if tree.ray_cast(Vector(p) + way * 0.0004, way, AGAINST)[0] is None:
+                        seen = True
+                        break
+                if seen:
+                    break
+            if seen:
+                kept.append(face)
+        gone += len(a["i"]) - len(kept)
+        kept = np.array(kept, a["i"].dtype).reshape(-1, 3)
+        corners, again = np.unique(kept, return_inverse=True)
+        for key in list(a):
+            if key != "i":
+                a[key] = a[key][corners]
+        a["i"] = again.reshape(-1, 3).astype(kept.dtype)
+    return gone
+
+
 def tangents(a):
     """Which way the picture runs over each corner, for its relief. The fourth number is the hand of it
     as the game has it, with the green of a relief towards the top of the picture."""
@@ -207,6 +257,8 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
 
     street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
     made = [piece for piece in fronts.build(street) if piece[2]]
+    if street.full:
+        print("against others:", sum(bury(meshes) for _, _, meshes, *_ in made))
     for house, cities, meshes, *_, more in made:
         near, floor = (), 0.0
         if street.works or street.lane:

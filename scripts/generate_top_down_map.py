@@ -1214,6 +1214,13 @@ GATE_BUILDING_IDS = {
 
 BUILDINGS = generate_buildings()
 
+# Lowered by hand after the dice: with four storeys it stood between the Wickmarket and the Great Rose of the
+# cathedral. Nobody lives there. Only its height is other than the dice had it, so nothing that is baked from the
+# footprints changes.
+LOWERED = {"omb_f0059": 2}
+for _building in BUILDINGS:
+    _building.levels = LOWERED.get(_building.id, _building.levels)
+
 # The walls that close the court behind the pawnshop, as (x0, x1, z0, z1) in the
 # shrunk frame. `src/city/tallage.rs` is the source of truth and builds them, so
 # they are drawn on the map and are no entry in BUILDINGS.

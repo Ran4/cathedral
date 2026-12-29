@@ -291,11 +291,13 @@ const RULES: [Rules; 26] = [
         houses: [4, 4],
         broad: 0,
         over: [OVER_CARTS_M, OVER_BANKS_M],
-        panes: 100,
-        joists: 18,
+        // The house at its foot was lowered by two storeys, with 47 windows and 8 storeys in its three
+        // fronts: 71 are left and 14. These are the same shares of that as of 118 and 22 before.
+        panes: 60,
+        joists: 11,
         near: 0,
         tiles: 1_600,
-        least: 17_000,
+        least: 12_300,
         most: [60_000, 5_000],
     },
     Rules {
@@ -2421,4 +2423,47 @@ fn a_front_has_the_colour_of_its_house() {
     // Control: the older streets have plaster of their own.
     let off = off_colour(&plan, "harne_road");
     assert!(off > 0.2, "{off}");
+}
+
+/// From the Wickmarket one sees three quarters and more of the Great Rose of the Lanthorn over the house at
+/// the foot of the stair. It has two storeys for that alone (`LOWERED` in `scripts/generate_top_down_map.py`).
+#[test]
+fn the_rose_stands_over_the_house_at_the_foot_of_the_stair() {
+    const FOOT: &str = "omb_f0059";
+    /// The rose over the floor of the church, and how far the fronts and their roofs go out.
+    const ROSE: (Vec3, f32) = (vec3(0.0, 32.5, 78.0), 6.97);
+    const OUT_M: f32 = 1.4;
+    let plan = plan::load();
+    let house = plan.buildings.iter().find(|b| b.id == FOOT).unwrap();
+    let view = View::terraces();
+    let (_, eave) = building_verticals(house);
+    let ring: Vec<Vec2> = house.polygon.iter().map(|&p| p.into()).collect();
+    let middle = ring.iter().sum::<Vec2>() / 4.0;
+    // Its ridge goes along the longer side.
+    let [short, long] = [ring[1] - ring[0], ring[3] - ring[0]];
+    let half = [long, short].map(|side| side.length() * 0.5);
+    let ways = [long, short].map(Vec2::normalize);
+    let rise = (short.length() * 0.32 + 0.65).clamp(1.25, 4.2);
+    let hidden = |at: Vec2, more: f32| {
+        let eye = at.extend(view.ground(at) + 1.6).xzy();
+        let looks = (0..60).filter(|&k| {
+            let way = Vec2::from_angle(k as f32 * 2.399_963) * ROSE.1 * (k as f32 / 60.0).sqrt();
+            let aim = ROSE.0 + vec3(way.x, view.church() + way.y, 0.0);
+            (0..400).any(|step| {
+                let on = eye.lerp(aim, step as f32 / 400.0);
+                let [u, v] = ways.map(|way| way.dot(on.xz() - middle).abs());
+                let roof = view.town_lift(FOOT) + eave + more + rise * (1.0 - v / half[1]);
+                u < half[0] + OUT_M && v < half[1] + OUT_M && on.y < roof
+            })
+        });
+        looks.count()
+    };
+    // Rays in Blender, with the fronts and the cathedral as they are drawn, found 79 and 89 percent of it free.
+    for at in [[-10.5, 243.0], [-17.4, 248.4]] {
+        let [now, one, two] = [0.0, 3.15, 6.3].map(|more| hidden(at.into(), more));
+        println!("FRONTS the rose from {at:?}: of 60 hidden {now}, a storey more {one}, two {two}");
+        assert!(now * 4 < 60, "{at:?}: {now}");
+        // Control: one storey more hides more than half of it, and the two that it had more still.
+        assert!(one * 2 > 60 && two > one, "{at:?}: {one} {two}");
+    }
 }

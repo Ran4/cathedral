@@ -35,6 +35,7 @@ import lane  # noqa: E402
 import portway  # noqa: E402
 import sides  # noqa: E402
 import slip  # noqa: E402
+import stock  # noqa: E402
 import stores  # noqa: E402
 import trades  # noqa: E402
 import warden  # noqa: E402
@@ -174,6 +175,8 @@ class Street:
         self.carved, self.spires, self.flags, self.slates = 0, set(), {}, {}
         # Where along the front a weaver hangs out new cloth, and where there is a pole with what (`chapter.AIRED`).
         self.woven, self.aired = {}, {}
+        # Great bunches of herbs dry under the gable of these.
+        self.dried = set()
         # Whether the plaster has the colour that the city gives the house, so that one knows it again.
         self.washed = False
         # Which of the other walls of a house get a few timbers, by their number, and from which height if not from
@@ -184,6 +187,9 @@ class Street:
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
         # with less to spend.
         self.rolls, self.grids, self.wares = 0.4, (0.9, 1.15), 1.0
+        # Has it so many triangles that there is hardly room for more? Then the backs of the pots in its stalls are left
+        # out, and only the place under a lantern gets better wares.
+        self.full = False
         # With `lean` the stones of the gates are plain, every third joist has a knee, and there are fewer
         # gates and shops: this share of the homes has one, and most walls no more than one.
         # How often a wall on such a street is left with the first of them.
@@ -1043,7 +1049,7 @@ def below(k, h, city, r):
             # The wall is open there, and the room so deep.
             h.holes.append((u, ground, 2 * w, top, 0.0, -glaziers.DEEP))
         elif kind == "stall":
-            stall(k, at, u, 2 * w, r, h.street.wares)
+            stall(k, at, u, 2 * w, r, h.street.wares, h.street.full)
             h.covered.append((u - w - 0.2, u + w + 0.2, ground, ground + 2.75))
         elif kind == "great":
             behind(k, at, u, *GREAT)
@@ -1100,7 +1106,7 @@ def behind(k, s, u, half, foot, rise):
     k.dark.face([s.at(u + x, y, 0.022) for x, y in ring], s.out, [(0, 0)] * len(ring))
 
 
-def stall(k, s, u, wide, r, wares=1.0):
+def stall(k, s, u, wide, r, wares=1.0, full=False):
     """The window of a shop: a deep frame with posts and shelves, and what is sold there."""
     f = s.frame(u, 0, 0)
     a, foot, head = wide / 2, 0.92, 2.42
@@ -1118,15 +1124,55 @@ def stall(k, s, u, wide, r, wares=1.0):
     for i in range(n):
         k.plain(k.oak, f, (-a + wide * i / n + 0.09 * (i == 0) + 0.005, -a + wide * (i + 1) / n - 0.09 * (i == n - 1) - 0.005), (-0.3, foot - 0.12), (0, 0.06), tone * 0.8, spread=0.2, skip="bdu")
     k.plain(k.oak, f, (-a, a), (1.62, 1.66), (0, 0.13), tone, skip="b", grain=0)
+    before, things = {name: (len(b.p), len(b.i)) for name, b in k.batches.items()}, []
     for shelf in (foot, 1.66):
         x = -a + 0.25
         while x < a - 0.2:
+            things.append(f.at(x, shelf, 0.075))
             size, high = r.uniform(0.045, 0.062), r.uniform(0.13, 0.42)
             if r.random() < 0.6:
                 k.pole(f.at(x, shelf, 0.075), f.at(x, shelf + high, 0.075), size, vec(0.27, 0.155, 0.10) * r.uniform(0.6, 1.2), k.clay, 5, r.uniform(0.6, 1.0))
             else:
                 k.plain(k.sack, f, (x - 0.12, x + 0.12), (shelf, shelf + high * 0.6), (0.02, 0.13), SACKING * r.uniform(0.35, 0.75), skip="bd")
             x += r.uniform(0.34, 0.75) / wares
+    if full:
+        for name, b in k.batches.items():
+            stock.seen(b, *before[name], s.out)
+    # Where they are in the meshes, for a stall that gets others (`restock`).
+    k.__dict__.setdefault("things", {})[round(float(u), 4)] = things
+    k.__dict__.setdefault("wares", {})[round(float(u), 4)] = {name: (*before[name], len(b.p), len(b.i)) for name, b in k.batches.items() if len(b.i) > before[name][1]}
+
+
+def restock(k, h, u, half, city, kind, r, at):
+    """Take what lies in a stall out of it, and fill it with what one sees by its lantern, which hangs at `at`. On a
+    street that is `full` the wares are only there, and the others stay as they are."""
+    alone = at - u if h.street.full else None
+    things, posts = k.things.pop(round(float(u), 4)), np.linspace(-half, half, (3 if 2 * half > 3.4 else 2) + 1)
+
+    def inside(face):
+        """Is this of a thing that lies between the posts where the lantern is? A sack goes whole or not at all."""
+        if alone is None:
+            return True
+        p = np.mean([b.p[c] for c in face], 0)
+        own = min((thing for thing in things if -0.05 < p[1] - thing[1] < 0.6), key=lambda thing: abs((thing - p) @ h.side.along))
+        x = (own - h.side.o) @ h.side.along - u
+        return any(lo < alone < hi and lo < x < hi for lo, hi in zip(posts, posts[1:]))
+
+    for name, (p0, i0, p1, i1) in k.wares.pop(round(float(u), 4)).items():
+        b = k.batches[name]
+        rest = [face for face in b.i[i0:i1] if not inside(face)]
+        corners = sorted({c for face in rest for c in face})
+        again, gone = {c: p0 + n for n, c in enumerate(corners)}, p1 - p0 - len(corners)
+        for row in (b.p, b.s, b.n, b.uv, b.c):
+            row[p0:p1] = [row[c] for c in corners]
+        less = i1 - i0 - len(rest)
+        b.i = b.i[:i0] + [tuple(again[c] for c in face) for face in rest] + [tuple(c - gone for c in face) for face in b.i[i1:]]
+        # What came after them in this mesh has moved up.
+        for marks in k.wares.values():
+            if name in marks and marks[name][0] >= p1:
+                marks[name] = tuple(e - moved for e, moved in zip(marks[name], (gone, less, gone, less)))
+    ground = min(h.foot(u - half, city), h.foot(u + half, city))
+    stock.fill(k, Side(h.side.at(0, ground - 0.04, 0), h.side.along, h.side.out), u, 2 * half, len(posts), kind, r, alone)
 
 
 def sail(k, h, u, half, top, near, city, r):
@@ -1575,6 +1621,8 @@ def build(street):
     windows and its roofs. Then the storeys that hide the wall, what kind of piece it is, the house at its
     other end, and its meshes for far away."""
     made, by_id = [], {}
+    # What each house has along the ground, in either city.
+    low = {}
     every = houses(street)
     casts = cast_all(street, every)
     fronts, grounds, walls, plasters = street.dice[1:]
@@ -1626,6 +1674,8 @@ def build(street):
             chapter.slate(k, h, street.slates[h.id])
         if h.id in street.woven and not chapter.lengths(k, h, street.woven[h.id], r, CLEAR):
             print("no room for the cloth at", h.id)
+        if h.id in street.dried and not chapter.dried(k, h, r):
+            print("no room for the herbs at", h.id)
         if h.id in street.aired and not chapter.airing(k, h, *street.aired[h.id], r, CLEAR):
             print("no room for a pole at", h.id)
         if h.id in street.poled:
@@ -1649,10 +1699,19 @@ def build(street):
             below(k, h, city, np.random.default_rng(walls + n))
             for u, half, top, near, seed in h.sails:
                 sail(k, h, u, half, top, near, city, np.random.default_rng(seed))
-            if street.lean:
-                far.fold(k, ("rope", "iron", "clay", "sack"))
+            low[h.id, city] = k
             made.append((h, city, k, h.covered, h.holes, (), (), GROUND, "", far.below(h, city, GREAT) if simple else None))
             h.covered, h.holes = [], []
+    import lanterns
+
+    hooks = [row[1:] for *_, k, _, _, _, _, _, _, _ in made for row in k.told if row[0] == "hook"]
+    for n, (h, at, _, (u, half)) in enumerate(lanterns.lit(street, by_id, hooks)[1]):
+        kind = stock.OF.get(street.trades.get(h.id), stock.KINDS[(n + street.dice[4] // 1000) % len(stock.KINDS)])
+        for city in (LEVEL, TERRACES):
+            restock(low[h.id, city], h, u, half, city, kind, np.random.default_rng(street.dice[4] + 1700 + n), at)
+    if street.lean:
+        for k in low.values():
+            far.fold(k, ("rope", "iron", "clay", "sack"))
     for city in (LEVEL, TERRACES):
         if street.bridge:
             k, (first, second, _, _) = Kit(17), street.bridge

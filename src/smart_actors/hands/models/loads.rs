@@ -8,7 +8,7 @@ const LIME: Dye = [212, 205, 190];
 
 /// A thing along a bent line, so wide and so deep at each corner of that. `side` is the way of its
 /// breadth.
-fn swept(line: &[(Vec3, f32, f32)], side: Vec3) -> Mesh {
+pub(super) fn swept(line: &[(Vec3, f32, f32)], side: Vec3) -> Mesh {
     let last = line.len() - 1;
     let mut reach = vec![0.0_f32];
     for leg in line.windows(2) {
@@ -52,7 +52,7 @@ fn swept(line: &[(Vec3, f32, f32)], side: Vec3) -> Mesh {
 }
 
 /// The same line with a corner between every two, on the curve through them.
-fn rounded(line: &[(Vec3, f32, f32)]) -> Vec<(Vec3, f32, f32)> {
+pub(super) fn rounded(line: &[(Vec3, f32, f32)]) -> Vec<(Vec3, f32, f32)> {
     let last = line.len() - 1;
     let mut round = vec![line[0]];
     for i in 0..last {

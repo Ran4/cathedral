@@ -18,6 +18,8 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `sides.py` | Några bjälkar på de släta väggarna bredvid en front |
 | `trades.py` | Det som hänger under första våningen och visar vad de som bor där lever av |
 | `lanterns.py` | Var gatornas lyktor hänger, till `assets/places/lanterns.tsv` |
+| `stock.py` | Varorna i de bodar som har en lykta: bröd, tyg, krus, ostar, tenn och frukt. De andra bodarna har kvar några mörka krukor |
+| `banners.py` | Fanorna längs stora trappan på Bellday, till `assets/places/stair_banners.bin` (`M1D_fanorna_vid_trappan.md`) |
 | `far.py` | Samma fronter så som man ser dem på håll, med en femtondel av trianglarna |
 | `lane.py` | Köpmannens lyfthus och tvätterskans torkgalleri i gränden på muren (`M5B_sodra_gardar.md`) |
 | `slip.py` | Rökloftet, torkloftet, stängerna och kärran på Maren's Slip (`M5B_sodra_gardar.md`) |
@@ -38,6 +40,12 @@ först när de levereras.
 
 **Rita alltid i båda städerna,** med `--city terraces --ground HÖJDER.npz` först. Den klättrande är spelets förval, och där
 ligger husen olika högt: det som följer ett hus kan inte ställas på torgets höjd.
+
+`look.py` har också `--around METER` (hur långt från vägen husen ritas), `--bellday yes` (fanorna vid stora trappan) och `--church MAPP`
+(katedralen, ur de nät som dess byggare har skrivit ut ur sin källa).
+
+**En gata som är nära sitt tak** har `full=True` i `streets.py`. Då utelämnas ytor som ligger tätt mot andra (`bury` i `pack.py`), och bara
+facket under lyktan får nya varor. Det gäller The Cut, `east_cut_to_bell` och Harne Road.
 
 Flyttas vågens arm ska `PIVOT` ändras på tre ställen: `square.py`, `look.py` och `src/city/tally.rs`. Där står också
 skorstenarnas mynningar, lyktorna och takens höjder, och proven i `src/city/tally/tests.rs` håller dem mot formen.

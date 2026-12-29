@@ -29,7 +29,7 @@ from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -52,6 +52,8 @@ ROW = STREET or (streets.SHAMBLES if ON_NORTH else streets.CUT)
 # And those of another street, `--with NAME`: a house can have a front on two of its sides.
 ROWS = [ROW] + [streets.STREETS[name] for name in OPT["with"].split(",") if name]
 PLACE = STREET.middle if STREET else (-213.5, 73.5)
+# How far from the street there are houses and walls of terraces.
+AROUND = float(OPT["around"] or 55)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
     "lore": ((-218.8, 52.8), (177.0, 14.0), 62),
@@ -712,7 +714,7 @@ INWARD = {}
 def house(b):
     q = np.array(b["polygon"]) - PLACE
     INWARD[b["id"]] = q.mean(0)
-    if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > 55 if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else 60 if ON_NORTH else -10)).max() > (190 if ON_CUT else 170)):
+    if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > AROUND if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else 60 if ON_NORTH else -10)).max() > (190 if ON_CUT else 170)):
         return
     low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
     area = sum(q[k][0] * q[(k + 1) % len(q)][1] - q[(k + 1) % len(q)][0] * q[k][1] for k in range(len(q)))
@@ -788,12 +790,47 @@ def house(b):
              np.ones((6, 3)) * (city_wash(b["id"]) / PLASTER if STREET else 1.0), np.array([(0, 1, 2), (3, 4, 5)]), city[over] if over in ("plaster",) else city["plaster"])
 
 
+def church(folder):
+    """The cathedral, from the meshes that `rust-modell` of its builder made of its source: `--church FOLDER`."""
+    folder = Path(folder)
+    look = dict(
+        stone=material("church", linear((0.86, 0.82, 0.75)), folder / "kalksten.png"), glass=material("panes", (1, 1, 1), folder / "glas.png", rough=0.3),
+        rose=material("rose", (1, 1, 1), folder / "rose_window.png", rough=0.3), lead=material("lead", (0.12, 0.13, 0.145), rough=0.55), wood=material("scaffold", (0.5, 0.45, 0.4)),
+    )
+    for name, m in dict(stone="stone", fine="stone", thin="stone", glass="glass", rose="rose", lead="lead", wood="wood").items():
+        d = np.load(folder / f"{name}.npz")
+        at = np.array((-PLACE[0], float(LIFTS["named_lanthorn"]) - BASE if grid is not None else -BASE, -PLACE[1]))
+        mesh("church " + name, d["pos"] + at, d["nrm"], d["uv"], d["col"], d["idx"], look[m])
+
+
+if OPT["church"]:
+    church(OPT["church"])
+
+
+def hang_banners():
+    """What hangs along the great stair on Bellday (`banners.py`): `--bellday yes`."""
+    import banners
+
+    looks, meshes = {"pole": city["timber"]}, banners.build()
+    for x, z, turn, name in banners.places():
+        f = banners.frame(x - PLACE[0], banners.step(x, z)[1] - BASE, z - PLACE[1])
+        a = radians(turn)
+        turned = np.array(((cos(a), 0, -sin(a)), (0, 1, 0), (sin(a), 0, cos(a))))
+        for what, up in (("pole", (0, 0, 0)), (name, (0, banners.BAR, banners.BEFORE))):
+            m = meshes[what]
+            mesh("banner " + what, (m["p"] + np.array(up)) @ turned + f.o, m["n"] @ turned, m["uv"], m["c"], m["i"], looks.get(what, city["canvas"]))
+
+
+if OPT["bellday"]:
+    hang_banners()
+
+
 def terrace(points):
     """A wall of the terraces with its rail, where the city that climbs has one."""
     points = np.array(points, float)
     for (p, way), (q, _) in zip(*(lambda all_: (all_, all_[1:]))([on_road(s, points) for s in np.arange(0, np.linalg.norm(np.diff(points, axis=0), axis=1).sum() + 1.9, 2.0)])):
         long = np.linalg.norm(q - p)
-        if long < 0.1 or not (abs(p[0] - PLACE[0]) < 45 and abs(p[1] - PLACE[1]) < 60 if STREET else -245 < p[0] < -190 and 95 < p[1] < 215):
+        if long < 0.1 or not (abs(p[0] - PLACE[0]) < AROUND - 10 and abs(p[1] - PLACE[1]) < AROUND + 5 if STREET else -245 < p[0] < -190 and 95 < p[1] < 215):
             continue
         way = (q - p) / long
         middle, out = (p + q) / 2, np.array((-way[1], way[0]))

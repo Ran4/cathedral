@@ -19,6 +19,11 @@ pub(in crate::smart_actors::body) struct Hands {
 }
 
 impl Hands {
+    /// The left one and the right one, with something small between thumb and forefinger.
+    pub(in crate::smart_actors::body) fn pinching(&self) -> [&Handle<Mesh>; 2] {
+        [&self.left, &self.right]
+    }
+
     pub(in crate::smart_actors::body) fn new(meshes: &mut Assets<Mesh>) -> Self {
         let mut hand = |doing, side| meshes.add(figures::busy_hand(doing, side));
         Self {

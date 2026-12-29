@@ -1,7 +1,11 @@
 //! The tools of those who work in the open houses (`body/at_work.rs`). Each stands on its tip, which
 //! is at the origin, and has its shaft straight up. Where a hand goes round it, it is no more than
 //! 26 mm thick.
-use super::*;
+use super::{
+    loads::{rounded, swept},
+    *,
+};
+use crate::smart_actors::body::at_work::CLOTH_M;
 
 /// Iron that has just come out of the coals.
 const HOT: Dye = [236, 112, 50];
@@ -112,5 +116,92 @@ pub(super) fn clod() -> Mesh {
             CLAY,
             oval(vec3(0.040, 0.046, 0.030), vec3(-0.032, -0.028, 0.024)),
         ),
+    ])
+}
+
+/// Cloth, unrolled over the front of a table. The origin is on the table under the middle of it, and
+/// it hangs down 15 cm before the origin, towards +Z.
+pub(super) fn cloth() -> Mesh {
+    let lies = CLOTH_M / 2.0;
+    let line = |wide: f32, thick: f32, from: usize| {
+        let way = [
+            (vec3(0.0, 0.003, -0.148), 0.92 * wide, 0.4 * thick),
+            (vec3(0.0, lies, -0.120), 0.98 * wide, thick),
+            (vec3(0.0, lies, 0.000), wide, thick),
+            (vec3(0.0, lies, 0.110), 0.99 * wide, thick),
+            (vec3(0.0, -0.006, 0.152), 0.98 * wide, thick),
+            (vec3(0.0, -0.060, 0.163), 0.95 * wide, thick),
+            (vec3(0.0, -0.110, 0.160), 0.97 * wide, thick),
+            (vec3(0.0, -0.128, 0.166), 0.97 * wide, thick),
+            (vec3(0.0, -0.150, 0.170), 0.96 * wide, 0.5 * thick),
+        ];
+        swept(&rounded(&way[from..]), Vec3::X)
+    };
+    // The hem is a little thicker than the rest, and undyed.
+    painted([
+        (BLUE, line(0.280, lies, 0)),
+        (LINEN, line(0.282, 0.0065, 7)),
+    ])
+}
+
+/// Glass with a leaf on it in dark lines, not yet fired. Its middle is at the origin and the side
+/// with the paint is towards +Z.
+pub(super) fn pane() -> Mesh {
+    const GLASS: Dye = [148, 214, 188];
+    const TRACED: Dye = [44, 34, 28];
+    let line = |[ax, ay]: [f32; 2], [bx, by]: [f32; 2], wide: f32| {
+        let way = vec2(bx - ax, by - ay);
+        block(vec3(way.length() + wide, wide, 0.0012), Vec3::ZERO)
+            .rotated_by(Quat::from_rotation_z(way.y.atan2(way.x)))
+            .translated_by(vec3((ax + bx) / 2.0, (ay + by) / 2.0, 0.0030))
+    };
+    let mut parts = vec![(GLASS, block(vec3(0.150, 0.190, 0.005), Vec3::ZERO))];
+    let stem = [
+        [-0.030, -0.085],
+        [-0.012, -0.040],
+        [-0.004, 0.010],
+        [0.012, 0.062],
+    ];
+    parts.extend(stem.windows(2).map(|p| (TRACED, line(p[0], p[1], 0.0050))));
+    // Three leaves on either side.
+    for (root, side, long) in [
+        ([-0.020, -0.060], -1.0, 0.040),
+        ([-0.016, -0.050], 1.0, 0.056),
+        ([-0.009, -0.018], -1.0, 0.050),
+        ([-0.007, -0.006], 1.0, 0.060),
+        ([-0.003, 0.018], -1.0, 0.046),
+        ([0.003, 0.034], 1.0, 0.048),
+    ] {
+        let [x, y] = root;
+        let tip = [x + side * long, y + 0.45 * long];
+        let bow = [x + side * 0.45 * long, y + 0.52 * long];
+        let under = [x + side * 0.60 * long, y + 0.10 * long];
+        for (a, b, wide) in [
+            (root, bow, 0.0036),
+            (bow, tip, 0.0036),
+            (root, under, 0.0024),
+            (under, tip, 0.0024),
+        ] {
+            parts.push((TRACED, line(a, b, wide)));
+        }
+    }
+    painted(parts)
+}
+
+/// Hair of a badger in a quill, on a handle of wood.
+pub(super) fn brush() -> Mesh {
+    const HAIR: Dye = [58, 46, 38];
+    painted([
+        (
+            HAIR,
+            solid(&[
+                Ring::new(0.000, 0.0006, 0.0006),
+                Ring::new(0.014, 0.0040, 0.0040),
+                Ring::new(0.030, 0.0056, 0.0056),
+                Ring::new(0.038, 0.0044, 0.0044),
+            ]),
+        ),
+        (BONE, rod(Vec3::Y * 0.034, Vec3::Y * 0.058, 0.0054)),
+        (PINE, rod(Vec3::Y * 0.056, Vec3::Y * 0.225, 0.0044)),
     ])
 }
