@@ -291,11 +291,13 @@ const RULES: [Rules; 22] = [
         houses: [4, 4],
         broad: 0,
         over: [OVER_CARTS_M, OVER_BANKS_M],
-        panes: 100,
-        joists: 18,
+        // The house at its foot was lowered by two storeys, with 47 windows and 8 storeys in its three
+        // fronts: 71 are left and 14. These are the same shares of that as of 118 and 22 before.
+        panes: 60,
+        joists: 11,
         near: 0,
         tiles: 1_600,
-        least: 17_000,
+        least: 12_300,
         most: [60_000, 5_000],
     },
     Rules {

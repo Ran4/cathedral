@@ -8,6 +8,7 @@ features/forsamlingen_i_katedralen.md [klar i develop, fartmätt: håller gräns
 features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 2026-12-24, 47 i develop, kvar av platserna: se raderna nedan]
 features/vertikalitet/M12_gator_och_puts.md [i develop och mätt, kvar: körbanan i The Cut]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
+features/vertikalitet/M1D_fanorna_vid_trappan.md [spelkoden skriven till 51 på vertical/t10-51-f0059, inte byggd]
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [i develop, kvar: småfel]
