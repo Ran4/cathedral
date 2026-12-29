@@ -18,6 +18,8 @@ that climbs are made from these. So a node keeps the number that it has in the f
 is written over (`nav_numbers.py`): that file is a source of the bake as well. "After a
 change" in scripts/terrain/README.md has the order of the bakes.
 
+    bake_navigation.py --opened-only   when something that stood in the way is gone: the ground alone
+
 Design: features/implemented/movement/02_navigation.md. The load-bearing rules:
 
   * "roads win" is *not* a blind carve. A road cell under a ground-level solid
@@ -662,10 +664,34 @@ def walkable_bitset(plan, grid):
     return raw, {"bitset_sha256": hashlib.sha256(raw).hexdigest(), "bitset_fnv1a": fnv}
 
 
+def only_opened(old, raw, doc, hashes):
+    """Something that stood in the way is gone. Every street, door and place of before is as good
+    as it was, so this changes nothing but the ground: no number gets another place, and the saves
+    still load. Where a cell has shut, or the old ground is not that of the file, it stops."""
+    if hashlib.sha256(old).hexdigest() != doc["grid"]["bitset_sha256"]:
+        raise SystemExit("the ground is not that of the streets; run the full bake")
+    was, now = (np.unpackbits(np.frombuffer(b, np.uint8), count=doc["grid"]["bitset_bits"]) for b in (old, raw))
+    if (was > now).any():
+        raise SystemExit(f"{(was > now).sum()} cells have shut; run the full bake")
+    row, col = np.divmod(np.flatnonzero(now > was), doc["grid"]["w"])
+    tens = {(int(x), int(z)) for x, z in zip((doc["grid"]["x0"] + col * CELL) // 10 * 10,
+                                            (doc["grid"]["z0"] + row * CELL) // 10 * 10)}
+    log(f"opened: {len(row)} cells, {len(row) * CELL**2:.0f} m2, in the tens of metres from {sorted(tens)}")
+    doc["grid"].update(hashes)
+
+
 def bake():
     plan = json.loads(PLAN_PATH.read_text())
     grid = Grid(plan)
     log(f"grid {grid.w} x {grid.h} = {grid.w * grid.h / 1e6:.1f}M cells @ {CELL} m")
+
+    if "--opened-only" in sys.argv:
+        doc = json.loads(OUT_JSON.read_text())
+        raw, hashes = walkable_bitset(plan, grid)
+        only_opened(OUT_BIN.read_bytes(), raw, doc, hashes)
+        OUT_BIN.write_bytes(raw)
+        OUT_JSON.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
+        return
 
     if "--nave-only" in sys.argv:
         # Reproduce just the final surface when no street geometry changed.

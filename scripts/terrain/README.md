@@ -125,6 +125,14 @@ The streets of this city come last of all. Begin where the change is.
    moves that one to another house, and `p00a4` and `p00aj` in their turn.
 5. Steps 7 to 9 below. The ground stays.
 
+**Something that stood in the way in both cities is gone, and nothing new stands there:**
+
+Everybody can still walk as before, so the streets, the doors and the places can stay as they
+are. After step 1, `bake_navigation.py --opened-only` and then `bake_terrace_navigation.py
+--opened-only` write the new ground alone. They stop if a cell has shut. No number gets another
+place, and the saves from before still load. The streets do not make use of the new ground until
+the next full bake, and until then `--check` without `--opened-only` says that they differ.
+
 **The ground, a wall or a stair:**
 
 6. `make_city_ground.py DESIGN --around=X,Z` for one place, or `--stairs` if only
