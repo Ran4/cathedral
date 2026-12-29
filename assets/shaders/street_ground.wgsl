@@ -232,6 +232,7 @@ const BARK = vec3<f32>(0.150, 0.082, 0.045);
 // on beyond them, into the city and out on the road.
 const LIME_GATE = vec4<f32>(334.5, 358.5, 94.5, 12.0);
 const LIME_GOES = vec2<f32>(12.0, 13.5);
+const LIME_BEND = 8.0;
 // Where it lies thick, and the slush that the rain makes of it.
 const LIME = vec3<f32>(0.375, 0.348, 0.296);
 const SLUSH = vec3<f32>(0.160, 0.155, 0.145);
@@ -494,13 +495,15 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32
 fn lime_at(p: vec2<f32>, from_way: f32) -> f32 {
     let beyond = vec2(LIME_GATE.x - p.x, p.x - LIME_GATE.y);
     let aside = abs(p.y - LIME_GATE.z);
-    if unworn || aside > LIME_GATE.w + 2.0 || any(beyond > LIME_GOES) {
+    // So far is it from the mouth of the gate. One way of the wagons turns off right inside it.
+    let mouth = length(max(vec2(beyond.x, aside - LIME_BEND), vec2(0.0)));
+    if unworn || mouth > LIME_GOES.x || beyond.y > LIME_GOES.y {
         return 0.0;
     }
     // Between the towers it lies from wall to wall, and beyond them only where the wagons go.
     let within = mix(0.75, 0.55, smoothstep(4.0, LIME_GATE.w, aside)) * (1.0 - smoothstep(-1.5, 2.5, max(beyond.x, beyond.y)))
         * (1.0 - smoothstep(LIME_GATE.w, LIME_GATE.w + 2.0, aside));
-    let into = 0.75 * (1.0 - smoothstep(1.2, 3.6, from_way)) * (1.0 - smoothstep(0.0, LIME_GOES.x, beyond.x));
+    let into = 0.75 * (1.0 - smoothstep(1.2, 3.6, from_way)) * (1.0 - smoothstep(0.0, LIME_GOES.x, mouth));
     let out = 0.60 * (1.0 - smoothstep(2.4, 4.6, aside)) * (1.0 - smoothstep(0.0, LIME_GOES.y, beyond.y));
     return max(within, select(out, into, beyond.x > beyond.y));
 }

@@ -71,6 +71,7 @@ VIEWS |= {
     "forecourt": towards((52.0, 102.0), (-2.0, 125.0), -10),
     # The Stone Gate: from the street, from the road outside, and the ground under it.
     "lime": towards((318.5, 96.5), (346.5, 94.5), -9), "limeout": towards((376.0, 97.0), (346.5, 94.5), -7), "limenear": towards((337.0, 92.0), (343.0, 95.5), -24),
+    "limeaway": towards((338.5, 98.5), (331.4, 113.0), -16),
     # Where two pieces of a street meet: across it from a house on River Cartway, and beside it.
     "pieces": ((-284.5, -92.0), (212, -8)), "piecesnear": towards((-281.2, -91.0), (-280.35, -87.6), -26),
 }

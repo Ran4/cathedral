@@ -65,8 +65,8 @@ spår. Däremellan kommer och går de. I gatstenen är de bara en svacka, och st
 
 **Under Stone Gates valv** är marken vit av kalkdamm från stenbrottens lass (`lime_at` i shadern). Mest ligger i hjulspåren, sedan i
 fogarna och längs väggarna, och stenarnas ovansidor har bara en hinna. Mellan tornen ligger det från vägg till vägg. In mot staden
-följer det vagnarna och är borta tolv meter innanför tornen, ut mot landet efter tretton och en halv. I regn blir det grå sörja
-utan glans. Rutan står i `LIME_GATE` och ett prov håller den mot tornen. Med `CATHEDRAL_NO_RUTS` är också kalken borta.
+följer det vagnarna och är borta tolv meter innanför tornen, ut mot landet efter tretton och en halv. Landsvägen där ute är ett
+eget nät (`src/city/rye/land.rs`) som shadern inte ritar, så på den ligger ingen kalk än. I regn blir det grå sörja utan glans. Rutan står i `LIME_GATE` och ett prov håller den mot tornen. Med `CATHEDRAL_NO_RUTS` är också kalken borta.
 **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är detsamma som vagnens (`TRACK`), och ett prov
 håller ihop dem.
 
