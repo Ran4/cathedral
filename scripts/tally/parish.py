@@ -29,21 +29,23 @@ CUT = vec(0.66, 0.58, 0.46)
 TILES = vec(0.86, 0.84, 0.82)
 BARK, SPLIT = vec(0.34, 0.30, 0.25), vec(1.0, 0.74, 0.48)
 GREY = OLD * 0.46
-APPLE, ELDER, GRASS, NETTLE = vec(0.070, 0.088, 0.032), vec(0.050, 0.072, 0.034), vec(0.098, 0.102, 0.042), vec(0.052, 0.078, 0.034)
+APPLE, ELDER, GRASS, NETTLE = vec(0.068, 0.078, 0.030), vec(0.050, 0.072, 0.034), vec(0.098, 0.102, 0.042), vec(0.052, 0.078, 0.034)
 
 # The wall with the hives, from the church to the gate, and how thick and high it is. It goes down in steps with the ground.
-HIVES = ((243.5, -228.3), (242.5, -244.4))
+HIVES = ((242.2, -228.4), (241.3, -243.4))
 THICK, TALL, STEPS = 0.80, 2.02, 4
 # The gate: its middle, which way one goes in through it, how wide it is, and where the low walls beside it begin and end.
-GATE, GATE_IN, GATE_WIDE = (240.55, -247.75), (-0.80, 0.60), 2.0
-LOW_EAST = [(239.45, -249.2), (238.6, -250.1), (232.0, -251.8), (225.0, -253.2), (220.6, -253.0), (217.0, -250.3), (214.6, -245.6), (213.0, -239.0), (211.8, -231.0), (210.6, -223.6)]
+# The way of the wall goes on to the church through it.
+GATE, GATE_IN, GATE_WIDE = (237.35, -249.75), (-0.152, 0.988), 2.1
+LOW_NORTH = [(241.25, -243.6), (241.0, -246.6), (240.1, -248.7)]
+LOW_EAST = [(234.3, -250.5), (232.0, -251.0), (225.0, -253.2), (220.6, -253.0), (217.0, -250.3), (214.6, -245.6), (213.0, -239.0), (211.8, -231.0), (210.6, -223.6)]
 LOW_WEST = [(208.7, -200.2), (210.6, -196.4), (213.6, -193.6), (217.3, -192.6)]
 TREE = (229.2, -241.2)
 # The shed: the foot of its back wall from end to end, how deep it is, and how full each bay is.
 SHED = ((210.35, -222.9), (208.75, -203.4))
 DEEP, BAYS = 2.25, (1.0, 0.92, 0.0, 0.42, 0.0, 1.0, 0.0, 0.0, 0.78, 0.16, 0.0, 1.0)
 # The old well where the ways meet, under a lid.
-WELL = (250.6, -243.4)
+WELL = (252.0, -245.6)
 # The two walls beside the way.
 MINE, YOURS = ((222.6, -266.3), (210.4, -268.3)), ((222.4, -267.75), (210.2, -269.75))
 
@@ -291,7 +293,8 @@ def nettle(k, land, x, z, tall, r):
 def skep(k, f, r, wide=0.235, high=0.40, tone=1.0, hackle=False):
     """A hive of coiled straw, with its small door at the foot."""
     m, n, coils = k.rope_batch, 12, 9
-    base = STRAW * tone / far.ALBEDO["rope"]
+    # It stands in a hole, and one has to see it from the way.
+    base = STRAW * tone * 1.7 / far.ALBEDO["rope"]
     for i in range(coils):
         t0, t1 = i / coils, (i + 1) / coils
         round_ = lambda t: wide * (1 - max(0.0, (t - 0.42) / 0.58) ** 2.3) ** 0.5
@@ -338,7 +341,7 @@ def hives(k, land, wood, r):
         holes = [Arch(u, sill + spring, half, rise - spring) for u in NICHES[n]]
         us = sorted({*np.linspace(0, long, 7), *(e for hole in holes for t in np.linspace(pi, 0, 9) for e in (hole.at(t)[0],))})
         shift = r.uniform(0, 1, 2)
-        tones = lambda pts: soiled(stains(np.array(pts), top, low, 3 + n))
+        tones = lambda pts: 0.55 + 0.60 * soiled(stains(np.array(pts), top, None, 3 + n))
         for u, v in zip(us, us[1:]):
             if v - u < 1e-4:
                 continue
@@ -389,7 +392,7 @@ def hives(k, land, wood, r):
 
 def maker(k, land, r):
     """A hive that is half made, on a stool before the wall, with the straw that it is coiled of."""
-    f = land.frame(239.5, -236.4, 12)
+    f = land.frame(238.2, -236.4, 12)
     for t in (0.4, 2.5, 4.6):
         k.pole(f.at(0.17 * cos(t), -0.03, 0.17 * sin(t)), f.at(0.11 * cos(t), 0.40, 0.11 * sin(t)), 0.022, GREY * 1.6, n=5)
     k.tint(k.oak, GREY * 1.9, 0.05)
@@ -403,10 +406,16 @@ def maker(k, land, r):
     # The end of the coil hangs down to the straw on the ground.
     k.rope([g.at(0.225, 0.20, 0.03), g.at(0.36, 0.10, 0.10), g.at(0.40, -0.20, 0.16), g.at(0.52, -0.40, 0.22)], 0.018, base=base, n=5)
     for i in range(3):
-        h = land.frame(239.1 - 0.13 * i, -235.55 - 0.05 * i, 30 + 25 * i, 0.10 + 0.13 * (i == 2))
+        h = land.frame(237.8 - 0.13 * i, -235.55 - 0.05 * i, 30 + 25 * i, 0.10 + 0.13 * (i == 2))
         k.tint(m, base * 0.9, 0.05)
         k.pole(h.at(-0.45, 0, 0), h.at(0.45, 0.02, 0), 0.10, base * r.uniform(0.8, 1.0), m, 7, 1.15)
         k.lashing(h.at(0, 0.01, 0), h.x, 0.112, 0.04, HEMP)
+
+
+def beside_gate(land, s):
+    """Where the low walls meet the posts of the gate, on the map: towards the hives, and away from them."""
+    ends = (s.at(way * (GATE_WIDE / 2 + 0.36), 0, 0) for way in (-1, 1))
+    return sorted(((q[0] + land.middle[0], q[2] + land.middle[1]) for q in ends), reverse=True)
 
 
 def gate(k, land, wood, r):
@@ -570,7 +579,7 @@ def shed(k, land, wood, r):
         k.beam(s.at(a - 0.05, front - 0.10, DEEP - 0.12), s.at(b + 0.05, front - 0.10, DEEP - 0.12), 0.15, 0.17, GREY * 1.3, chip=0.012, cut=2.4)
         k.beam(s.at(a, back - 0.06, 0.09), s.at(b, back - 0.06, 0.09), 0.13, 0.14, GREY * 1.2, chip=0, cut=2.4)
         f = s.frame(0, 0, 0)
-        wares.planks(k, f, (a - 0.12, b + 0.12), (-0.22, back + 0.06), (DEEP + 0.34, front - 0.03), r, GREY * 1.25)
+        wares.planks(k, f, (a - 0.12, b + 0.12), (-0.22, back + 0.06), (DEEP + 0.34, front - 0.03), r, GREY * vec(0.98, 1.0, 0.92))
         stop(k, land, [(q[0] + land.middle[0], q[2] + land.middle[1]) for q in (s.at(a, 0, -0.08), s.at(b, 0, -0.08), s.at(b, 0, DEEP), s.at(a, 0, DEEP))], top - 1.2, back)
     for i, full in enumerate(BAYS):
         a, b, front, back = next(q for q, (x, y) in zip(roofs, parts) if x <= i < y)
@@ -645,7 +654,7 @@ def logs(k, land, s, u, v, high, r):
 
 def within(x, z):
     """Whether a place is on the ground of the church, between its east wall and the low wall."""
-    ring = [(221.4, -231.0), HIVES[0], HIVES[1], *LOW_EAST[:6], (219.4, -231.0)]
+    ring = [(221.4, -231.0), HIVES[0], *LOW_NORTH, *LOW_EAST[:6], (219.4, -231.0)]
     found = False
     for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1]):
         if (b > z) != (d > z) and x < (c - a) * (z - b) / (d - b) + a:
@@ -655,7 +664,7 @@ def within(x, z):
 
 def gone_over(k, land, r):
     """What grows on the ground of the church: long grass by the walls and under the tree."""
-    for line, inset in ((LOW_EAST[1:], 0.45), (HIVES, 0.62), (LOW_WEST, 0.42)):
+    for line, inset in ((LOW_NORTH, 0.45), (LOW_EAST, 0.45), (HIVES, 0.62), (LOW_WEST, 0.42)):
         for (a, _), (b, _) in zip(along(line, 0.26), along(line, 0.26)[1:]):
             way = (b - a) / np.linalg.norm(b - a)
             side = np.array((-way[1], way[0]))
@@ -667,7 +676,7 @@ def gone_over(k, land, r):
         # Nobody mows it. It is thin where one walks from the gate to the hives, and there is none by the way.
         t, d = r.uniform(0, 2 * pi), 0.5 + 8.6 * r.random() ** 0.62
         x, z = TREE[0] - 0.8 + d * cos(t) * 0.92, TREE[1] + 1.3 + d * sin(t)
-        if within(x, z) and hypot(x - 239.0, z + 241.0) > 3.4:
+        if within(x, z) and abs(x - 236.3 - 0.152 * (z + 243.0)) > 2.2 and (x < 236 or hypot(x - 239.5, z + 237.0) > 2.6):
             tuft(k, land, x, z, r.uniform(0.10, 0.34), r)
     # The wall of the church and the back of the shed have it too.
     for a, b, n in (((220.0, -230.6), (243.2, -228.6), 34), ((216.9, -193.5), (219.9, -229.0), 46), ((211.0, -222.0), (209.3, -204.5), 26)):
@@ -687,12 +696,11 @@ def close(k, h, city, r):
     low_wall(k, land, LOW_WEST, 1.05, 0.50, r, seed=6)
     hives(k, land, wood, r)
     maker(k, land, r)
-    # The short wall between the hives and the gate.
     s, eave, ridge, ends, wide = gate(k, land, wood, r)
-    a, b = s.at(-GATE_WIDE / 2 - 0.36, 0, 0), s.at(GATE_WIDE / 2 + 0.36, 0, 0)
-    a, b = ((q[0] + land.middle[0], q[2] + land.middle[1]) for q in sorted((a, b), key=lambda q: -q[0]))
-    low_wall(k, land, [HIVES[1], a], 1.08, 0.46, r, seed=7, step=0.6)
-    low_wall(k, land, [b, LOW_EAST[0]], 1.08, 0.46, r, seed=8, step=0.6)
+    # From the hives round to the gate, and on from it.
+    a, b = beside_gate(land, s)
+    low_wall(k, land, [*LOW_NORTH, a], 1.08, 0.50, r, seed=7, step=0.8)
+    low_wall(k, land, [b, LOW_EAST[0]], 1.08, 0.50, r, seed=8, step=0.6)
     well(k, land, r)
     apple_tree(k, land, r)
     _, roofs = shed(k, land, wood, r)
@@ -780,7 +788,10 @@ def close_afar(k, h, city):
     if not city:
         return
     land = Land(h, city)
-    for line in (LOW_EAST, LOW_WEST):
+    into = unit(vec(GATE_IN[0], 0, GATE_IN[1]))
+    s = Side(vec(GATE[0] - land.middle[0], 0, GATE[1] - land.middle[1]), vec(-into[2], 0, into[0]), -into)
+    a, b = beside_gate(land, s)
+    for line in ([*LOW_NORTH, a], [b, *LOW_EAST], LOW_WEST):
         low_wall_afar(k, land, line, 1.08, 0.50)
     half, rise, _ = HOLE
     count = 0
