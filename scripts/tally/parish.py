@@ -29,6 +29,7 @@ CUT = vec(0.66, 0.58, 0.46)
 TILES = vec(0.86, 0.84, 0.82)
 BARK, SPLIT = vec(0.34, 0.30, 0.25), vec(1.0, 0.74, 0.48)
 GREY = OLD * 0.46
+HIVE = vec(0.300, 0.212, 0.098)
 APPLE, ELDER, GRASS, NETTLE = vec(0.068, 0.078, 0.030), vec(0.050, 0.072, 0.034), vec(0.098, 0.102, 0.042), vec(0.052, 0.078, 0.034)
 
 # The wall with the hives, from the church to the gate, and how thick and high it is. It goes down in steps with the ground.
@@ -194,7 +195,7 @@ def low_wall_afar(k, land, line, high, thick, base=STONE):
         k.stone.quad(up(ring[0], ya + high + 0.12), up(ring[1], yb + high + 0.12), up(ring[2], yb + high + 0.12), up(ring[3], ya + high + 0.12), normal=UP)
 
 
-def leaves(m, centre, size, n, tone, r, big=(0.26, 0.42), flat=0.62):
+def leaves(m, centre, size, n, tone, r, big=(0.20, 0.34), flat=0.62):
     """A cloud of leaves round a place: each is a small folded piece, turned mostly outwards. Light gets in from outside."""
     way = r.normal(size=(n, 3))
     way /= np.linalg.norm(way, axis=1)[:, None]
@@ -238,7 +239,7 @@ def apple_tree(k, land, r):
             tip = c + r.normal(size=3) * size * 0.45
             tip[1] = max(tip[1], 2.95)
             limb(k, [at(*(middle + (c - middle) * 0.6)), at(*tip)], (0.035, 0.012), BARK, 4)
-        leaves(k.plaster, at(*c), vec(size, size * 0.72, size), int(235 * size**2), APPLE, r)
+        leaves(k.plaster, at(*c), vec(size, size * 0.72, size), int(330 * size**2), APPLE, r)
         for _ in range(int(3 + 3 * size)):
             w = unit(r.normal(size=3) * vec(1, 0.6, 1) - UP * 0.35)
             q = at(*c) + w * size * vec(0.98, 0.72, 0.98)
@@ -312,8 +313,8 @@ def nettle(k, land, x, z, tall, r):
 def skep(k, f, r, wide=0.235, high=0.40, tone=1.0, hackle=False):
     """A hive of coiled straw, with its small door at the foot."""
     m, n, coils = k.rope_batch, 12, 9
-    # It stands in a hole, and one has to see it from the way.
-    base = STRAW * tone * 1.7 / far.ALBEDO["rope"]
+    # As light as the plain material goes, for it stands in a hole and one has to see it from the way.
+    base = HIVE * tone / far.ALBEDO["rope"]
     for i in range(coils):
         t0, t1 = i / coils, (i + 1) / coils
         round_ = lambda t: wide * (1 - max(0.0, (t - 0.42) / 0.58) ** 2.3) ** 0.5
@@ -366,11 +367,12 @@ def hives(k, land, wood, r):
                 continue
             hole = next((e for e in holes if e.u - half - 1e-6 <= u and v <= e.u + half + 1e-6), None)
             arc = lambda x: hole.y + hole.b * max(0.0, 1 - ((x - hole.u) / half) ** 2) ** 0.5
-            for lows, highs in (((low - 0.35,) * 2, (sill,) * 2), ((arc(u), arc(v)), (top,) * 2)) if hole else (((low - 0.35,) * 2, (high + 0.9,) * 2), ((high + 0.9,) * 2, (top,) * 2)):
+            under = ((low - 0.35,) * 2, (low + 0.15,) * 2), ((low + 0.15,) * 2, (sill - 0.28,) * 2)
+            for lows, highs in (*under, ((sill - 0.28,) * 2, (sill,) * 2), ((arc(u), arc(v)), (top,) * 2)) if hole else (*under, ((sill - 0.28,) * 2, (sill + 0.4,) * 2), ((sill + 0.4,) * 2, (top,) * 2)):
                 ring = [(u, lows[0]), (v, lows[1]), (v, highs[1]), (u, highs[0])]
                 pts = [front.at(*e) for e in ring]
                 k.stone.brush, k.stone.shift = STONE, shift
-                k.stone.face(pts, s.out, [(a, -b) for a, b in ring], tones=list(tones(pts)), probes=[e + s.out * 0.06 for e in pts])
+                k.stone.face(pts, s.out, [(a, -b) for a, b in ring], tones=list(tones(pts)), probes=[e + s.out * 0.17 - UP * 0.12 * (b > sill - 0.01) for e, (_, b) in zip(pts, ring)])
         mason.wall(k.stone, back, (0, long), (low - 0.35, top), step=1.0, base=STONE * 0.94, top=top, foot=low, seed=9 + n)
         for e, way in ((0, -1), (long, 1)):
             end = Side(s.at(e, 0, 0), s.out, s.along * way)
@@ -394,7 +396,7 @@ def hives(k, land, wood, r):
                 k.tint(k.rope_batch, STRAW * 0.6 / far.ALBEDO["rope"], 0.05)
                 k.lathe(k.rope_batch, f, [(0.235, 0.0), (0.245, 0.022), (0.215, 0.040), (0.195, 0.01)], 12)
             else:
-                skep(k, f.on(turn=r.uniform(-8, 8)), r, tone=0.62 if count in WORN else r.uniform(0.86, 1.05), hackle=count in HOODED)
+                skep(k, f.on(turn=r.uniform(-8, 8)), r, tone=0.62 if count in WORN else r.uniform(0.88, 1.0), hackle=count in HOODED)
             count += 1
         # A small roof of tiles, that hangs over on both sides.
         eave, ridge, wide, roofs = top - 0.02, top + 0.33, THICK / 2 + 0.17, []
@@ -419,7 +421,7 @@ def maker(k, land, r):
     stop(k, land, strip(*on_map(land, f.at(0, 0, 0), f.at(0.40, 0, 0.17)), 0.84, 0.42), f.o[1] - 0.3, f.o[1] + 0.75)
     stop(k, land, strip((237.25, -235.45), (238.15, -235.65), 1.24, 0.05), f.o[1] - 0.4, f.o[1] + 0.6)
     g = f.on(0, 0.437, 0)
-    m, base = k.rope_batch, STRAW * 1.12 / far.ALBEDO["rope"]
+    m, base = k.rope_batch, HIVE * 0.96 / far.ALBEDO["rope"]
     for i in range(5):
         k.tint(m, base * r.uniform(0.92, 1.08), 0.04)
         k.lathe(m, g, [(0.222, 0.042 * i), (0.244, 0.042 * i + 0.021), (0.222, 0.042 * (i + 1))], 12)
