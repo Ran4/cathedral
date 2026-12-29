@@ -91,7 +91,14 @@ mycket att mark i solen är som förut. Golv inomhus ändras inte.
 På natten gäller det bara jord och lera, hällarna i Tanners' Slip och The Cuts gamla hällar, som låg på 4 och 10 av 255 i månskugga
 (leverans 706). Där ger marken tillbaka så mycket av skuggans ljus som om den vore av en bestämd ljushet
 (`DARK_EARTH` och `DARK_SLABS` i `street_ground.wgsl`), vilken färg den än har. Färgen sänks inte, för då
-skulle lyktorna lysa sämre på marken. Annan sten är som den var.
+skulle lyktorna lysa sämre på marken. Annan sten är som den var, så länge den är torr.
+
+Blöt gatsten var svart på natten, 4 till 5 av 255 mot 12 när den är torr (leverans 999). Nattens skuggljus är lika
+starkt i regn som under klar himmel, så hela skillnaden är att regnet tar en tredjedel av stenens färg, och mer där vattnet
+står. Materialet säger till skuggaren hur mycket av färgen som är kvar (`GroundKind::mirrors`, sista talet), och i mörkret
+ger blöt sten tillbaka lika mycket spritt ljus som torr, aldrig mer. Det ligger i `glow` och inte i `lift_dark`,
+för det senare tas igen i speglingen, och då skulle lyktorna glänsa svagare i en blöt gata. Trappornas steg har
+samma. Jord, lera, The Cut och Tanners' Slip rörs inte av det.
 
 ## Putsen och timret
 
