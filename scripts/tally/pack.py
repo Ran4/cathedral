@@ -8,7 +8,7 @@ rays, for a quick look.
 import sys
 from math import pi
 from pathlib import Path
-from struct import pack
+from struct import pack, unpack_from
 
 import numpy as np
 from mathutils import Vector
@@ -283,6 +283,33 @@ def write_fronts(street, made):
     print("packed", file.name, file.stat().st_size, "bytes,", count(lambda p: p[2]), "triangles and far away", count(lambda p: p[-1]["far"]))
 
 
+def write_far(street, made):
+    """New simple forms in the file of a street. All else in it stays as it is, to the byte."""
+    file = OUT.with_name(f"{street.name}.bin")
+    data, at = file.read_bytes(), 32
+    out = [data[:at]]
+
+    def past(count):
+        nonlocal at
+        for _ in range(count):
+            corners, indices = unpack_from("<2I", data, at + 8)
+            at += 16 + 32 * corners + 4 * indices
+
+    for house, cities, *_, more in made:
+        head, name = at, data[at:at + 16].rstrip(b"\0").decode()
+        edge, _, has, kind, near, far, *rows = unpack_from("<10I", data, at + 32)
+        if (name, edge, has, kind) != (house.house, house.edge, cities, more["kind"]):
+            raise SystemExit(f"{file.name} has {name} where {house.house} stands now: pack all of it")
+        at += 32 + 40 + 16 + 4 * sum(count * wide for count, wide in zip(rows, (4, 6, 7, 5)))
+        past(near)
+        out += [data[head:head + 52], pack("<I", len(more["far"])), data[head + 56:at], *batches(more["far"])]
+        past(far)
+    if at != len(data):
+        raise SystemExit(f"{file.name} has more pieces than the street: pack all of it")
+    file.write_bytes(b"".join(out))
+    print("packed", file.name, file.stat().st_size, "bytes, far away", sum(len(a["i"]) for *_, more in made for a in more["far"].values()))
+
+
 def write(meshes, solids):
     out = [MAGIC, pack("<2I", len(meshes), len(solids)), *batches(meshes)]
     for ring, low, high in solids:
@@ -311,7 +338,9 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
 
     street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
     made = [piece for piece in fronts.build(street) if piece[2]]
-    if street.full:
+    # Only the forms for far away, after a change in `far.py`. The rest takes ten times as long.
+    only_far = "--far" in sys.argv
+    if street.full and not only_far:
         print("against others:", sum(bury(house, cities, meshes) for house, cities, meshes, *_ in made))
     for house, cities, meshes, *_, more in made:
         near, floor = (), 0.0
@@ -320,10 +349,11 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
             if cities == city:
                 floor = min(house.foot(u, city) for u in (-house.half, 0.0, house.half))
             near = beside(house, city, made) if street.lane else ()
-        shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
+        if not only_far:
+            shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
         if more["far"]:
             shade(more["far"], 12 if "--draft" in sys.argv else 24)
-    write_fronts(street, made)
+    (write_far if only_far else write_fronts)(street, made)
 elif __name__ == "__main__":
     meshes, solids = form.build()
     # The arm of the balance gets its shade where it hangs, and counts from its pivot.

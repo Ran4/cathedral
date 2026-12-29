@@ -22,6 +22,12 @@ ALBEDO = dict(
 BRIGHT = 4.0
 
 
+# What the near form shows in the places where this one has the material, against what it has there itself: before the
+# plaster there are more posts, braces and frames than are drawn here, and in the oak there are cracks. Without this
+# the walls would light up where the one takes over from the other.
+SEEN = dict(plaster=vec(0.70, 0.65, 0.60), oak=vec(0.75, 0.755, 0.77), tile=vec(1.08, 1.19, 1.22))
+
+
 def plain(name, colour):
     """A colour of another material, as one for the plain one."""
     return np.minimum(np.asarray(colour, float) * ALBEDO[name] / DARK, BRIGHT)
@@ -43,10 +49,34 @@ def fold(k, names):
         b.p, b.s, b.n, b.uv, b.c, b.i = [], [], [], [], [], []
 
 
+# The corners of a plain face lie in its worst shade: a post between two rails would be black all along. Measured in
+# the four places that stand for a whole face, so far from its middle and clear of the timbers beside them, the shade
+# of the corners has the mean of the face.
+INNER, CLEAR = 0.577, 0.12
+
+
+def probes(ring, way):
+    middle = sum(ring) / len(ring)
+    return [middle + (p - middle) * INNER + np.asarray(way, float) * CLEAR for p in ring]
+
+
+def coarse(k, least=0.03):
+    """Leave out the faces that are smaller than so many square metres, such as the broken edges of a beam."""
+    for b in k.batches.values():
+        p = np.array(b.p).reshape(-1, 3)
+        b.i = [t for t in b.i if np.linalg.norm(np.cross(p[t[1]] - p[t[0]], p[t[2]] - p[t[0]])) > 2 * least]
+        used = sorted({n for t in b.i for n in t})
+        again = {n: m for m, n in enumerate(used)}
+        b.p, b.s, b.n, b.uv, b.c = ([q[n] for n in used] for q in (b.p, b.s, b.n, b.uv, b.c))
+        b.i = [tuple(again[n] for n in t) for t in b.i]
+    return k
+
+
 def flat(m, s, u, y, d, tone, long=1):
     """An upright piece that looks out to the street."""
     m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
-    m.quad(s.at(u[0], y[0], d), s.at(u[1], y[0], d), s.at(u[1], y[1], d), s.at(u[0], y[1], d), normal=s.out, long=long)
+    ring = [s.at(u[0], y[0], d), s.at(u[1], y[0], d), s.at(u[1], y[1], d), s.at(u[0], y[1], d)]
+    m.quad(*ring, normal=s.out, long=long, probes=probes(ring, s.out))
 
 
 def under(m, s, u, y, d, tone):
@@ -58,7 +88,8 @@ def under(m, s, u, y, d, tone):
 def side(m, s, u, y, d, way, tone):
     """An end of it, that looks along the street."""
     m.brush, m.shift = np.asarray(tone, float), np.zeros(2)
-    m.quad(s.at(u, y[0], d[0]), s.at(u, y[0], d[1]), s.at(u, y[1], d[1]), s.at(u, y[1], d[0]), normal=s.along * way)
+    ring = [s.at(u, y[0], d[0]), s.at(u, y[0], d[1]), s.at(u, y[1], d[1]), s.at(u, y[1], d[0])]
+    m.quad(*ring, normal=s.along * way, probes=probes(ring, s.along * way))
 
 
 def tiles(m, a, b, c, d, tone):
@@ -87,14 +118,27 @@ def front(h):
             if out - before > 0.05:
                 under(k.oak, s, (p.a, p.b), foot, (before, out + 0.03), wood * 0.4)
             panes = [(u, w, f, t) for u, f, w, t, d, _ in h.panes if p.a < u < p.b and foot < f < head and abs(d - (out - 0.065)) < 0.02]
-            for u, w, f, t in panes:
-                flat(k.oak, s, (u - w / 2 - 0.13, u + w / 2 + 0.13), (f - 0.14, f + t + 0.12), out - 0.08, wood)
-            posts = [p.a + 0.1, p.b - 0.1]
-            for u in np.linspace(p.a + 0.1, p.b - 0.1, max(2, round(p.wide / 1.5)) + 1)[1:-1]:
-                if not boards and all(abs(u - v) > w / 2 + 0.2 for v, w, *_ in panes):
-                    posts.append(u)
-            for u in posts:
-                flat(k.oak, s, (u - 0.09, u + 0.09), (foot + 0.3, head - 0.1), out - 0.01, wood)
+            # Those beside each other have one frame.
+            frames = []
+            for u, w, f, t in sorted(panes):
+                if frames and u - w / 2 - frames[-1][1] < 0.3 and frames[-1][2:] == [f, t]:
+                    frames[-1][1] = u + w / 2
+                else:
+                    frames.append([u - w / 2, u + w / 2, f, t])
+            for a, b, f, t in frames:
+                flat(k.oak, s, (a - 0.13, b + 0.13), (f - 0.14, f + t + 0.12), out - 0.08, wood)
+            # The same timbers as near by, but for the short ones under the windows.
+            studs, braces, rail = p.timbers.get(storey, ((), (), None)) if not boards else ((), (), None)
+            tall = [q for q in studs if q[2] - q[1] > 1.1 and not any(a < q[0] < b for a, b, *_ in frames)]
+            for u, low, high in tall or [(u, foot + 0.3, head - 0.1) for u in (p.a + 0.1, p.b - 0.1)]:
+                flat(k.oak, s, (u - 0.09, u + 0.09), (low, high), out - 0.01, p.oak)
+            for u0, y0, u1, y1 in braces:
+                lean = 0.09 * np.hypot(u1 - u0, y1 - y0) / abs(y1 - y0)
+                ring = [s.at(u0 - lean, y0, out - 0.02), s.at(u0 + lean, y0, out - 0.02), s.at(u1 + lean, y1, out - 0.02), s.at(u1 - lean, y1, out - 0.02)]
+                k.oak.brush, k.oak.shift = p.oak, np.zeros(2)
+                k.oak.quad(*ring, normal=s.out, probes=probes(ring, s.out))
+            if rail is not None:
+                flat(k.oak, s, (p.a, p.b), (rail - 0.075, rail + 0.075), out - 0.03, wood, 0)
             for e, way in ((p.a, -1), (p.b, 1)):
                 inner = 0.0 if other is None or other.roof[0] == "bones" or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
@@ -132,6 +176,9 @@ def front(h):
     for u, arm_y, out, near, wide, high, middle, tone in h.boards:
         k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0, ends=False)
         k.plain(k.dark, s.frame(u, middle, 0), (-0.035, 0.035), (-high / 2, high / 2), (near, near + wide), vec(0.75, 0.34, 0.26), skip="ud", spread=0)
+    for name, share in SEEN.items():
+        b = k.batches[name]
+        b.c = [np.asarray(colour, float)[:3] * share for colour in b.c]
     return k
 
 
@@ -175,6 +222,13 @@ def top(k, h, p, wood):
         k.oak.quad(q[0] - down, s.at(p.mid + e, low(e), out), s.at(p.mid, peak, out), q[3] - down, normal=s.way(-way * slope, -1, 0))
         k.oak.brush = wood
         k.oak.quad(q[0] - UP * 0.2, q[0], q[3], q[3] - UP * 0.2, normal=s.out)
+        # And those behind it. One who stands higher up on the other side of the house sees in under the roof there.
+        k.oak.brush = wood * 0.45
+        k.oak.quad(q[0] - down, q[1] - down, q[2] - down, q[3] - down, normal=s.way(-way * slope, -1, 0))
+    if not single:
+        # Behind it goes down into the old roof, as the near one does. Without this one saw the sky through it.
+        k.tile.brush, k.tile.shift = p.tiles * 0.8, np.zeros(2)
+        k.tile.face([s.at(p.mid - half, h.eave, -1.2), s.at(p.mid + half, h.eave, -1.2), s.at(p.mid, peak, -1.2)], -s.out, [(-half, 0), (half, 0), (0, h.eave - peak)])
 
 
 def below(h, city, great):
@@ -209,6 +263,7 @@ def below(h, city, great):
         way = np.cross(q[1] - q[0], q[3] - q[0])
         way = way if way[1] > 0 else -way
         for turn, share in ((1, 0.85), (-1, 0.45)):
-            k.dark.brush = plain("cloth", colour * share)
+            # The colour is that of the cloth as one sees it, with its picture.
+            k.dark.brush = np.minimum(colour * share / DARK, BRIGHT)
             k.dark.quad(*(p + UP * 0.01 * turn for p in q), normal=way * turn)
     return k

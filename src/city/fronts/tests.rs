@@ -1526,6 +1526,8 @@ fn the_simple_form_takes_over_where_the_other_ends() {
                 continue;
             }
             let change = far[0].range.as_ref().unwrap().start_margin.clone();
+            // At once. Dot by dot a street would be a net to one who stands still there.
+            assert!(change.is_empty(), "{}: {change:?}", street.file);
             for length in &far {
                 let range = length.range.as_ref().unwrap();
                 assert!(!range.use_aabb && range.start_margin == change);
@@ -1550,7 +1552,7 @@ fn the_simple_form_takes_over_where_the_other_ends() {
             assert!((high - low).cmpge((near_high - near_low) * 0.8).all());
             // One who stands in the street sees the near form of all that is around.
             let reach = (near_high - near_low).max_element() * 0.5;
-            assert!(change.start > reach + 30.0, "{change:?} {reach}");
+            assert!(change.start > reach + 34.0, "{change:?} {reach}");
         }
     }
 }

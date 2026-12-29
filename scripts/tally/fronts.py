@@ -528,6 +528,8 @@ class Part:
         self.lime, self.oak, self.tiles = lime, oak, tiles
         self.mid, self.wide = (a + b) / 2, b - a
         self.outs, self.feet = {}, {}
+        # The studs, the braces and the rail of each storey that has a frame, for `far.py`.
+        self.timbers = {}
         self.boarded, self.roof = (), ("none",)
 
     def over(self, parts):
@@ -768,7 +770,9 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
                 braces.append((e, head - 0.95, e + way * reach, head - 0.18) if r.random() < 0.5 else (e + way * reach, foot + 0.2, e, foot + 1.15))
     near = h.street.dense(h)
     wood.studs = []
-    wood.framed(face, (p.a, p.b), (foot, head), windows, 0.74 if near else 1.4 if h.street.lean else 0.95, joined=h.street.lean, mid=foot + 0.62 if r.random() < (0.35 if h.street.lean else 0.6) and tall > 2.2 else None, braces=braces, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
+    mid = foot + 0.62 if r.random() < (0.35 if h.street.lean else 0.6) and tall > 2.2 else None
+    wood.framed(face, (p.a, p.b), (foot, head), windows, 0.74 if near else 1.4 if h.street.lean else 0.95, joined=h.street.lean, mid=mid, braces=braces, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
+    p.timbers[storey] = (wood.studs, braces, mid)
     if h.street.carved == 2 or h.street.carved and storey == min(p.outs):
         # As high as there is room for between the beam that the storey stands on and its windows.
         top = min([f for _, f, *_ in windows], default=foot + 0.9) - 0.16
@@ -1725,7 +1729,15 @@ def build(street):
                 h = by_id[first]
                 glaziers.dish(k, h.side.at(h.along(place), y + 0.05, street.width / 2), street.dish)
                 far.fold(k, ("iron",))
-            made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, k if street.far else None))
+            simple = None
+            if street.far:
+                simple = Kit(dice)
+                shore(simple, by_id[first], by_id[second], place, y, city, np.random.default_rng(dice))
+                far.coarse(simple)
+                if street.dish and dice == street.shores[0][4]:
+                    glaziers.dish(simple, h.side.at(h.along(place), y + 0.05, street.width / 2), street.dish)
+                    far.fold(simple, ("iron",))
+            made.append((by_id[first], city, k, (), (), (), (), CROSSING, second, simple))
         for n, (first, second) in enumerate(street.lines):
             k, (one, other) = Kit(street.dice[4] + 850 + n), (by_id[first], by_id[second])
             more = 0.0 if city == LEVEL else other.under["lift"] - one.under["lift"]
