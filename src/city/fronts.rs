@@ -9,10 +9,10 @@
 //! in the one that climbs.
 //!
 //! No way through the city is another than it was: whatever is lower than 2.6 m lies within a hand
-//! of the wall, or it is what the glaziers of Cinder Row have put out, or those who live in a lane,
-//! or it carries the house of a hoist and stands on the wall of a terrace. That stops a body and
-//! stands in nobody's way (`tests.rs`). The workshops of the glaziers are open, and the player can
-//! walk in (`works.rs`).
+//! of the wall, or it is what the glaziers of Cinder Row have put out, or the workshops within the
+//! Stone Gate, or those who live in a lane, or it carries the house of a hoist and stands on the wall
+//! of a terrace. That stops a body and stands in nobody's way (`tests.rs`). The workshops of the
+//! glaziers are open, and the player can walk in (`works.rs`).
 //!
 //! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
 //! row here, and `all` every street, to measure what each of them costs.
@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 14] = [
+static STREETS: [Street; 24] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -128,6 +128,66 @@ static STREETS: [Street; 14] = [
         told: include_str!("../../assets/places/reed_route.tsv"),
     },
     Street {
+        name: "the street beside the Gradine",
+        file: "fabric_south_cross",
+        pack: include_bytes!("../../assets/places/fabric_south_cross.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Gradine",
+        file: "gradine",
+        pack: include_bytes!("../../assets/places/gradine.bin"),
+        told: "",
+    },
+    Street {
+        name: "the great stair",
+        file: "great_stair",
+        pack: include_bytes!("../../assets/places/great_stair.bin"),
+        told: "",
+    },
+    Street {
+        name: "the upper end of Fabric Way",
+        file: "fabric_way_upper",
+        pack: include_bytes!("../../assets/places/fabric_way_upper.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way in from the Wool Gate",
+        file: "west_approach",
+        pack: include_bytes!("../../assets/places/west_approach.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way in from the Stone Gate",
+        file: "fabric_way",
+        pack: include_bytes!("../../assets/places/fabric_way.bin"),
+        told: include_str!("../../assets/places/fabric_way.tsv"),
+    },
+    Street {
+        name: "the last stretch towards the Bellstand",
+        file: "bell_approach",
+        pack: include_bytes!("../../assets/places/bell_approach.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Cut at the Chain Bridge",
+        file: "cut_to_chain_bridge",
+        pack: include_bytes!("../../assets/places/cut_to_chain_bridge.bin"),
+        told: "",
+    },
+    Street {
+        name: "the Cut at the Old Sluice",
+        file: "cut_to_old_sluice",
+        pack: include_bytes!("../../assets/places/cut_to_old_sluice.bin"),
+        told: "",
+    },
+    Street {
+        name: "the street behind the workshops of the Stone Gate",
+        file: "north_cross_2",
+        pack: include_bytes!("../../assets/places/north_cross_2.bin"),
+        told: "",
+    },
+    Street {
         name: "the yard behind the bonded warehouse",
         file: "bonded_yard",
         pack: include_bytes!("../../assets/places/bonded_yard.bin"),
@@ -138,6 +198,23 @@ static STREETS: [Street; 14] = [
         file: "river_cartway",
         pack: include_bytes!("../../assets/places/river_cartway.bin"),
         told: include_str!("../../assets/places/river_cartway.tsv"),
+    },
+];
+
+/// What people have before houses that are no fronts: the city builds the house as ever, with its
+/// own windows and in its own colour, and this is set before it. The file is like that of a street.
+static YARDS: [Street; 2] = [
+    Street {
+        name: "the yards within the Wool Gate",
+        file: "wool_yards",
+        pack: include_bytes!("../../assets/places/wool_yards.bin"),
+        told: include_str!("../../assets/places/wool_yards.tsv"),
+    },
+    Street {
+        name: "the shed of the warden of the masons and the house beside it",
+        file: "north_cross_yards",
+        pack: include_bytes!("../../assets/places/north_cross_yards.bin"),
+        told: "",
     },
 ];
 
@@ -181,6 +258,9 @@ const BROW_M: f32 = 0.5;
 #[derive(Default)]
 struct Known {
     streets: Vec<&'static Street>,
+    yards: Vec<&'static Street>,
+    /// What is in the yards, without the meshes.
+    yard_pieces: Vec<Front>,
     /// The fronts without their meshes, by their houses.
     houses: HashMap<&'static str, Vec<Front>>,
     /// The houses on each side of each street, in the order they stand in there.
@@ -189,7 +269,7 @@ struct Known {
 
 /// A house in one of the rows along a street, by the wall that it has there. The house between
 /// Cinder Row and the Needle has one on each, and so have the three between the bonded yard and the
-/// lane.
+/// lane. Those by the Gradine have up to three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Home {
     pub house: &'static str,
@@ -215,7 +295,8 @@ impl Known {
             .filter(|name| !name.is_empty())
             .collect();
         for name in &left_out {
-            let known = *name == "all" || STREETS.iter().any(|street| street.file == *name);
+            let mut all = STREETS.iter().chain(&YARDS);
+            let known = *name == "all" || all.any(|street| street.file == *name);
             assert!(known, "{LEVER}: no street has the file {name}");
         }
         let built = |street: &&Street| {
@@ -224,15 +305,22 @@ impl Known {
         };
         let mut known = Self {
             streets: STREETS.iter().filter(built).collect(),
+            yards: YARDS.iter().filter(built).collect(),
             ..default()
         };
+        for yard in &known.yards {
+            let pieces = pack::pieces(yard.pack, yard.name).fronts;
+            known.yard_pieces.extend(pieces);
+        }
         for street in &known.streets {
             let mut sides = [Vec::<Home>::new(), Vec::new()];
             let mut first = None;
             for front in pack::pieces(street.pack, street.name).fronts {
-                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < 0.0);
+                // By the Gradine some walls stand square to the others. They are with the first ones.
+                let side = usize::from(first.get_or_insert(front.out).dot(front.out) < -0.3);
                 let row = &mut sides[side];
-                let at = row.iter().position(|home| home.house == front.house);
+                let mine = |home: &Home| home.house == front.house && home.edge == front.edge;
+                let at = row.iter().position(mine);
                 let at = at.unwrap_or_else(|| {
                     row.push(Home {
                         house: front.house,
@@ -249,6 +337,11 @@ impl Known {
             known.rows.extend(sides);
         }
         known
+    }
+
+    /// The streets and the yards.
+    fn all(&self) -> impl Iterator<Item = &'static Street> {
+        self.streets.iter().chain(&self.yards).copied()
     }
 }
 
@@ -324,9 +417,13 @@ pub(super) fn depth(id: &str, at: Vec2, [low, high]: [f32; 2]) -> f32 {
     /// Ropes are made fast this far inside the wall.
     const INSIDE_M: f32 = 2.5;
     let mut depth = 0.0_f32;
-    for front in of(id).iter().filter(|front| front.kind == Kind::House) {
+    let fronts = || of(id).iter().filter(|front| front.kind == Kind::House);
+    // A house by the Gradine has fronts on walls that meet. It is the wall that the place is nearest to.
+    let nearest = fronts().map(|front| front.along_and_out(at)[1]);
+    let nearest = nearest.fold(f32::MIN, f32::max);
+    for front in fronts() {
         let [along, out] = front.along_and_out(at);
-        if out < -INSIDE_M {
+        if out < -INSIDE_M || out < nearest {
             continue;
         }
         let mut eave = 0.0_f32;
@@ -719,7 +816,7 @@ impl Roofs {
         let city = if terraced { TERRACES } else { LEVEL };
         let lifts = terraced.then(|| column(TERRACED, "floor", FLOORS));
         let mut squares = HashMap::<_, Vec<_>>::new();
-        let fronts = KNOWN.houses.values().flatten();
+        let fronts = KNOWN.houses.values().flatten().chain(&KNOWN.yard_pieces);
         for front in fronts.filter(|front| front.cities & city != 0) {
             let floor = lifts
                 .as_ref()
@@ -826,9 +923,11 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         ..
     } = pack::fronts(street.pack, street.name);
     let lift = |front: &Front| trial.map_or(0.0, |view| view.town_lift(front.house));
-    // Where each stretch has its middle.
+    // Where each stretch has its middle. In a yard there are no houses among the pieces.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
-    for front in fronts.iter().filter(|front| front.kind == Kind::House) {
+    let housed = fronts.iter().any(|front| front.kind == Kind::House);
+    let middles = |front: &&Front| front.kind == Kind::House || !housed;
+    for front in fronts.iter().filter(middles) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
         *sum += front.middle.extend(lift(front) + HALFWAY_M).xzy();
         *count += 1.0;
@@ -903,7 +1002,7 @@ pub(super) fn spawn(
     trial: Option<&View>,
 ) {
     let lit = works::Lit::new(palette, pictures);
-    for street in &KNOWN.streets {
+    for street in KNOWN.all() {
         works::light(commands, assets, &lit.flame, street, trial);
         // The meshes and the triangles close by, and those for far away.
         let mut count = [[0; 2]; 2];

@@ -94,8 +94,8 @@ pub(in crate::city) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
 
 /// What has come since the net was baked: the anvil of the smithy, and what people have by their
 /// walls in the lane under the Cut, in the one behind the bonded warehouse and in the yard there, on
-/// Maren's Slip and on River Cartway. It comes after `build_city` until the net is baked again ("En
-/// andra bakning" in `features/gangvagarna_bakas_om.md`).
+/// Maren's Slip, on River Cartway and within the Wool Gate and the Stone Gate. It comes after
+/// `build_city` until the net is baked again ("En andra bakning" in `features/gangvagarna_bakas_om.md`).
 pub(in crate::city) fn set_down(
     mut collision_world: ResMut<CollisionWorld>,
     trial: Option<Res<View>>,
@@ -105,7 +105,7 @@ pub(in crate::city) fn set_down(
 
 /// The solids with this word in the city that there is.
 fn put(world: &mut CollisionWorld, view: Option<&View>, word: &'static str) {
-    let lines = KNOWN.streets.iter().flat_map(|street| told(street, word));
+    let lines = KNOWN.all().flat_map(|street| told(street, word));
     for line in lines.filter(|line| line.cities & city(line.house, view) != 0) {
         let lift = view.map_or(0.0, |view| view.town_lift(line.house));
         let (ring, [low, high]) = prism(&line.numbers);
