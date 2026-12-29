@@ -128,24 +128,20 @@ def scars(k, s, u, y, count, seed, base, wood=False):
 
 
 def guards(k, gate):
-    """Stones at the corners that throw a hub off, and iron over them. They stand out as little as a sill, for people walk there."""
+    """Stones at the corners that throw a hub off. They stand out as little as a sill, for people walk there."""
     for x in (-1, 1):
         for z in (-1, 1):
             corner = vec(x * DEEP, 0, z * gate.half)
             for along, out in ((vec(-x, 0, 0), vec(0, 0, -z)), (vec(0, 0, z), vec(x, 0, 0))):
                 # The city side has its leaves on the wall of the passage.
-                front = out[0] < 0
                 s = Side(corner, along, out)
-                if not front:
-                    # Round where the hubs meet it.
+                # An outer leaf lies over the others.
+                if out[0] >= 0:
                     k.tint(k.cut, CUT * 1.05, 0.06)
                     low, high, foot, head = 0.62, 0.40, 0.16, 0.05
                     k.cut.quad(s.at(0, 0, foot), s.at(low, 0, foot), s.at(high, 0.98, head), s.at(0, 0.98, head), normal=s.way(0, 0.12, 1))
                     k.cut.quad(s.at(low, 0, foot), s.at(low + 0.20, 0, 0), s.at(high + 0.14, 0.98, 0), s.at(high, 0.98, head), normal=s.way(0.6, 0.1, 0.8))
                     k.cut.quad(s.at(0, 0.98, head), s.at(high, 0.98, head), s.at(high + 0.14, 1.06, 0), s.at(0, 1.06, 0), normal=UP)
-                k.plain(k.iron, s.frame(), (-0.03, 0.10), (1.06, 3.4), (0.027, 0.041), RUST * 1.5, skip="b", spread=0.1)
-                for y in (1.3, 1.9, 2.5, 3.1):
-                    parts.nail(k, s, 0.055, y, 0.041, 0.022)
 
 
 def ribs(k):
@@ -209,7 +205,8 @@ def shelter(k, gate, wood):
     y, high, out = 2.98, 3.98, 1.42
     for u in np.linspace(a + 0.25, b - 0.25, 5):
         k.beam(s.at(u, y - 0.02, 0.0), s.at(u, y - 0.02, out - 0.02), 0.13, 0.15, OAK * 1.0, chip=0)
-        k.beam(s.at(u, y - 0.86, 0.06), s.at(u, y - 0.12, out - 0.42), 0.11, 0.13, OAK * 0.95, chip=0, ends=False)
+        # Nobody knocks a head on them.
+        k.beam(s.at(u, y - 0.40, 0.06), s.at(u, y - 0.10, out - 0.62), 0.11, 0.13, OAK * 0.95, chip=0, ends=False)
         k.beam(s.at(u, y + 0.07, out - 0.06), s.at(u, high - 0.05, 0.02), 0.09, 0.11, OAK * 0.85, chip=0, ends=False)
     wood.rail(s.moved(out), (a, b), y + 0.05, 0.13, 0.14, OAK * 1.05, chip=0)
     low, top = (y + 0.10, out + 0.20), (high + 0.04, 0.0)
@@ -259,28 +256,29 @@ def marks(k, gate):
 
 
 def folded(k, gate, way):
-    """An outer leaf, folded back on the front of its tower. It has not been shut for as long as anyone knows."""
+    """An outer leaf, folded back on the front of its tower. It has not been shut for as long as anyone knows. The boards go over
+    the sills of the windows behind it, that stand out 14 cm."""
     s = Side((-DEEP, 0, way * gate.half), (0, 0, way), (-1, 0, 0))
     long, foot, tall, r = 11.8, 0.16, 6.3, k.r
     k.oak.brush, k.oak.shift = DARK * 0.12, np.zeros(2)
-    k.oak.quad(s.at(0, foot, 0.075), s.at(long, foot, 0.075), s.at(long, tall, 0.075), s.at(0, tall, 0.075), normal=s.out)
+    k.oak.quad(s.at(0, foot, 0.12), s.at(long, foot, 0.12), s.at(long, tall, 0.12), s.at(0, tall, 0.12), normal=s.out)
     u = 0.0
     while u < long - 0.02:
         wide = r.uniform(0.30, 0.50)
         wide = long - u if long - u - wide < 0.2 else wide
-        parts.board(k, s, (u + 0.009, u + wide - 0.009), (foot + abs(r.normal(0, 0.05)), tall - 0.02), 0.095 + r.uniform(-0.01, 0.01), OAK * r.uniform(0.95, 1.55) * vec(0.96, 0.99, 1.03))
+        parts.board(k, s, (u + 0.009, u + wide - 0.009), (foot + abs(r.normal(0, 0.05)), tall - 0.02), 0.148 + r.uniform(-0.004, 0.004), OAK * r.uniform(0.95, 1.55) * vec(0.96, 0.99, 1.03))
         u += wide
     for a, b, y0, y1 in ((0, 0.30, foot, tall), (long - 0.28, long, foot, tall), (0, long, tall - 0.04, tall + 0.12), (0.30, long - 0.28, 3.0, 3.26)):
-        k.plain(k.oak, s.frame(), (a, b), (y0, y1), (0.0, 0.155), OAK * 1.25, skip="b", spread=0.1)
+        k.plain(k.oak, s.frame(), (a, b), (y0, y1), (0.0, 0.165), OAK * 1.25, skip="b", spread=0.1)
     for y in (0.95, 4.7):
-        parts.strap(k, s, -0.02, long * 0.8, y, 0.108)
+        parts.strap(k, s, -0.02, long * 0.8, y, 0.153)
     for y in (0.95, 3.13, 4.7):
-        k.plain(k.iron, s.frame(0, y, 0), (-0.05, 0.34), (-0.13, 0.13), (0.15, 0.163), RUST, skip="b")
-        k.pole(s.at(-0.05, y - 0.22, 0.09), s.at(-0.05, y + 0.22, 0.09), 0.055, RUST, k.iron, 6, 1.0)
+        k.plain(k.iron, s.frame(0, y, 0), (-0.05, 0.34), (-0.13, 0.13), (0.16, 0.172), RUST, skip="b")
+        k.pole(s.at(-0.05, y - 0.22, 0.11), s.at(-0.05, y + 0.22, 0.11), 0.055, RUST, k.iron, 6, 1.0)
     # What the setters-out of the quarries draw there in chalk: the stones of an arch, with their numbers.
     if way < 0:
         k.cut.brush, k.cut.shift = vec(1.15, 1.15, 1.12), np.zeros(2)
-        c, low = np.array((5.4, 0.75)), 0.112
+        c, low = np.array((5.4, 0.75)), 0.156
         ring = lambda t, q: c + q * np.array((cos(t), sin(t)))
         for q in (1.45, 1.95):
             for i in range(12):

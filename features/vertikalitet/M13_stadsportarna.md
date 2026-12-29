@@ -1,4 +1,4 @@
-Status: 2026-12-29 · River Gate har ja som förhandsbild (1081) och skrivs till 53 på `vertical/t10-river-gate-53`. Stone Gate är näst på tur, med egen förhandsbild. Wool Gate och Harne Gate får ett fällgaller som inte stoppar någon, och Reed Postern vilar.
+Status: 2026-12-29 · **River Gate är levererad till 53** (1088), inte byggd ännu. **Stone Gate finns som förhandsbild** (`scripts/gates/stone.py`) och väntar på ja. Wool Gate och Harne Gate får ett fällgaller som inte stoppar någon, och Reed Postern vilar.
 
 # M13 · Stadsportarna, River Gate först
 
@@ -66,6 +66,25 @@ där folk står, regnskyddet i valvet och eldkorgen. Inget nytt hinder under 1,8
 
 **Spakar:** `CATHEDRAL_OLD_GATES=1` ritar lådorna och bladen som förut, för att mäta. `CATHEDRAL_RIVER_GATE=0.5` håller bladen
 halvvägs, för att titta: 1 är öppen och 0 är stängd. Hindret och klockan bryr sig inte om den.
+
+## Stone Gate, som förhandsbild
+
+**Loren:** "The largest timber cannot pass under a decorative barbican full of sharp turns. The defense therefore uses paired outer and
+inner doors with a straight but steeply controlled throat. A side wicket and inspection shelter keep foot traffic away from moving
+loads." (`lore/places/03_new_places_and_infrastructure.md`)
+
+* **Ett valv** rakt igenom, från 8,6 till 11,0 m, kalkat vitt på undersidan. Inget hänger under det.
+* **Bladen** är de som klockan stänger i dag, med samma mått. Över dem är det öppet, så de har spikar på överkanten.
+* **Ytterbladen** gjordes för en belägring. De ligger uppfällda mot tornens utsida och går inte att stänga. Stensättarna ritar valv i
+  krita på det ena.
+* **Kalken** ligger på allt som vagnarna går förbi, tjockast längst ner. **Virket** har skrapat sig genom den, och längs väggarna sitter
+  slitna ekbalkar.
+* **Krönet** är öppet, med tinnar och en rad skottgluggar på utsidan.
+* **Till fots:** ett tak på konsoler, en sidodörr som är en bild, räknebrädan och ramarna som blocken mäts mot.
+* **Marken:** räfflad sten där vagnarna bromsar.
+
+Räknat: 21 030 trianglar nära och 510 på håll. Bladen och spikarna går fria i hela svängen. Inget under 1,81 m står ut mer än 19 cm från
+väggen. Ytterbladen täcker åtta av tornens fönster mot landet.
 
 ## De andra portarna: ett eget drag var
 
