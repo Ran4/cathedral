@@ -2,8 +2,9 @@
 
 Whoever becomes a master of the guild makes a light for it, and it hangs here, where all who go to the Wickmarket see it:
 three to a bay, in niches with lime behind them, under a roof of tiles for the hail. In F.288 the lodge of the masons
-had three journeymen put to the Question, for sorcery in glass. Two came home and one did not. For them the guild
-has the middle bay. Two of its lights are of glass without any colour, and the third is an empty frame.
+accused the guild of sorcery in glass, and three journeymen were put to the Question. Two were carried home and one to
+his grave. For them the guild has the middle bay: two of its lights are of glass without any colour, and between them
+is an empty frame.
 
 Beside them the court of the statue sheds its rain through a beast of stone, and one who sells to the pilgrims there lets
 a basket down to those who go by below. Farther on, where the wall looks out on the Wickmarket, the chandlers have
