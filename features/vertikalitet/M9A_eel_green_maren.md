@@ -113,6 +113,18 @@ torget såg man en rad grå stenhus med små fönster bredvid det nya rökeriet.
 * **Nytt på marken,** som `later` till den andra bakningen: tre vedtravar, huggkubben och två fat. Minst 0,22 m fritt till en ståplats.
 * **Två lyktor,** på en stång över den stora vedtraven och under skrivloftets tak.
 
+## Vedtravarna vid dörrarna
+
+**Skrivet till 52 den 2026-12-29, inte byggt.** Bild (1060): travarna var mörkgrå och släta, som plast. De hör inte till någon gatas fil, utan
+staden sätter ut dem vid 248 dörrar (`build_street_props_for` i `src/city/mod.rs`), så alla gator får de nya på en gång.
+
+* **Formen** är `src/city/firewood.rs`: ek kluven i fjärdedelar, halvmeterslång, fem rader med de sågade ändarna mot gatan. Ett och annat runt
+  trä ligger emellan. Ingen trave är lik en annan, och av översta raden är två till fem fack kvar.
+* **Virket** är stadens vanliga (`ombreval_timber.png`). Dess mörka springor blir barkens kant på ändträt, fårorna i barken och ådringen på
+  klyvytorna. Inget nytt material, ingen ny bild.
+* **Det som andra trän döljer ritas inte.** 156 till 176 trianglar per trave, förut 168, och i hela staden 40 904 mot 41 664.
+* **Platsen är densamma,** 1,05 × 0,53 m och 0,7 m hög. Travarna stoppar ingen, som förut.
+
 ## Vad som skulle fälla det
 
 * Något fast under 2,5 m som stänger en gånglinje eller en plats där någon står, i någon av städerna.
