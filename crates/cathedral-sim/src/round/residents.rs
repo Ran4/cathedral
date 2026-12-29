@@ -22,6 +22,8 @@ pub enum ResidentPhase {
     Interrupted,
     Sheltering,
     WaitingToReturn,
+    /// On an errand to a door across the street ([`visits`]).
+    Visiting,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -37,6 +39,14 @@ pub(super) struct Resident {
     pub support_was_eligible: bool,
     pub missed_meal: bool,
     pub recovery_remaining: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    visit: Option<visits::Visit>,
+    /// The company where they are to stand in for somebody, and until when they try ([`turns`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    called: Option<(usize, f64)>,
+    /// The day when they last had somebody stand in for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    turned: Option<i64>,
     weather: Option<ResidentWeather>,
     weather_retry_until: f64,
 }
@@ -63,6 +73,12 @@ pub(super) struct Residents {
     /// Who has just come to their place, and which way one looks there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     turning: BTreeMap<ActorId, f64>,
+    /// Who goes on errands, and to which patches. It follows from where they live, so no save has it.
+    #[serde(skip)]
+    callers: BTreeMap<ActorId, Vec<usize>>,
+    /// Who can stand in for one of those who stand together, by their patch.
+    #[serde(skip)]
+    neighbours: BTreeMap<usize, Vec<ActorId>>,
 }
 
 /// Read-only integration seam for prompts, debug panels and motion evidence.
@@ -92,6 +108,7 @@ impl ResidentStatus {
             ResidentPhase::Returning => "returning to the familiar frontage",
             ResidentPhase::Interrupted => "routine paused for another activity",
             ResidentPhase::WaitingToReturn => "waiting to return to the familiar frontage",
+            ResidentPhase::Visiting => "on an errand to a neighbour's door nearby",
             ResidentPhase::Sheltering => {
                 if self.sheltered {
                     "waiting under local cover"
@@ -213,6 +230,18 @@ impl Round {
             let left = *yaw - world.characters[id].facing_yaw();
             left.sin().atan2(left.cos()).abs() > 1e-6
         });
+    }
+
+    /// For measuring: nobody goes on an errand ([`visits`]) or changes places ([`turns`]).
+    pub(crate) fn keep_residents_home(&mut self) {
+        self.residents.callers.clear();
+        self.residents.neighbours.clear();
+    }
+
+    /// Finds out who goes on errands, and who can stand in for whom.
+    pub(crate) fn acquaint_residents(&mut self, nav: &NavData) {
+        self.residents.callers = visits::callers(nav, &self.residents.people);
+        self.residents.neighbours = turns::neighbours(nav, &self.residents.people);
     }
 
     pub(crate) fn drain_resident_updates(
@@ -368,6 +397,9 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
                 // One bounded share of household provision settles that initial
                 // need at the normal refill rate; never a per-poll full gauge.
                 recovery_remaining: HUNGER_MAX,
+                visit: None,
+                called: None,
+                turned: None,
                 weather: None,
                 weather_retry_until: 0.0,
             },
@@ -395,6 +427,7 @@ pub(super) fn seed(round: &mut Round, world: &mut World, nav: &NavData, time: Wo
     }
     residents.order = residents.people.keys().cloned().collect();
     round.residents = residents;
+    round.acquaint_residents(nav);
     project(round, world, nav, now);
 }
 
@@ -471,7 +504,8 @@ fn stop_owned(
     r: &mut Resident,
 ) {
     let claimed_target = r.target.take().is_some();
-    let claimed = r.weather.take().is_some() || claimed_target;
+    let claimed_visit = r.visit.take().is_some();
+    let claimed = r.weather.take().is_some() || claimed_target || claimed_visit;
     // tick_intents or custody may already have replaced the path this poll.
     // Reservation ownership alone is not ownership of the current feet.
     let owned = claimed
@@ -982,6 +1016,17 @@ pub(super) fn tick(
         if due {
             round.people.get_mut(&id).unwrap().next_decision = now + decision_jitter(&id, r.epoch);
         }
+        // They go all the way also when it begins to rain, but then they do not stand there.
+        let late = should_rest || time.fraction * 24.0 >= visits::HOME_BY;
+        if let Some(visit) = &mut r.visit
+            && (late || visits::is_wet(world, &id))
+        {
+            visit.end(now);
+        }
+        if visits::go_on(round, world, nav, &mut residents, &id, &mut r, now) {
+            residents.people.insert(id, r);
+            continue;
+        }
         if weather_tick(
             round,
             world,
@@ -1074,6 +1119,10 @@ pub(super) fn tick(
             // same verified household frontage is already a truthful rest proxy.
             settle(&mut r, &id, now);
         }
+        if turns::answer(round, world, nav, &mut residents, &id, &mut r, now) {
+            residents.people.insert(id, r);
+            continue;
+        }
         if now < r.dwell_until || (r.retiring && r.spot.is_some()) {
             residents.people.insert(id, r);
             continue;
@@ -1088,13 +1137,33 @@ pub(super) fn tick(
                     break;
                 }
             }
-            if !moved {
+            if !moved && !turns::wait_near(round, world, nav, &mut residents, &id, &mut r, now) {
                 settle(&mut r, &id, now);
             }
             residents.people.insert(id, r);
             continue;
         }
         if !r.retiring
+            && clock.seconds_per_day() / clock.scale() >= visits::LONG_DAY_S
+            && (visits::leave(round, world, nav, &mut residents, &id, &mut r, time)
+                || turns::change_places(
+                    round,
+                    world,
+                    nav,
+                    &mut residents,
+                    &id,
+                    &mut r,
+                    time,
+                    now,
+                    held,
+                ))
+        {
+            residents.people.insert(id, r);
+            continue;
+        }
+        // A company has its turns, and each of them their own place.
+        if !r.retiring
+            && !patch.is_company()
             && residents.optional.len() < cap
             && !residents.departing.contains(&r.patch)
             && hash01("resident_move", &id, r.epoch) < 0.65
@@ -1134,3 +1203,5 @@ pub(super) fn tick(
 
 #[cfg(test)]
 mod tests;
+mod turns;
+mod visits;

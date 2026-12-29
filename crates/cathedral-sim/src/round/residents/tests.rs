@@ -21,6 +21,8 @@ fn fixture(count: usize, office: Office) -> (World, Round, WorldClock) {
     let clock = WorldClock::new(3600.0, office, 2, 0.0);
     let mut round = Round::new();
     round.seed(&mut world, nav(), 0.0, &clock);
+    // The errands have their own tests, in `visits`.
+    round.keep_residents_home();
     (world, round, clock)
 }
 fn slice(
