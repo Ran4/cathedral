@@ -1,5 +1,5 @@
 //! The porch with its arch and its gate open to everybody, as the second bake has it. What asks the
-//! streets of both cities needs the two ways of Bellfoot in `WAYS` (`scripts/bake_navigation.py`).
+//! streets of both cities needs the ways of Bellfoot in `WAYS` (`scripts/bake_navigation.py`).
 use super::{
     rows::{distance_to_leg, full_rows},
     *,
@@ -111,7 +111,6 @@ fn body(world: &mut World, id: String, at: Point, path: Vec<Point>) -> ActorId {
     ActorId::from_raw(id)
 }
 
-/// Needs the second bake.
 #[test]
 fn bellfoot_whoever_passes_comes_through_while_eighteen_wait() {
     for (city, nav) in cities() {
@@ -164,7 +163,6 @@ fn bellfoot_whoever_passes_comes_through_while_eighteen_wait() {
     }
 }
 
-/// Needs the second bake.
 #[test]
 fn bellfoot_whoever_waits_comes_and_goes_by_all_three_doors() {
     for (city, nav) in cities() {
@@ -184,6 +182,13 @@ fn bellfoot_whoever_waits_comes_and_goes_by_all_three_doors() {
             }));
             let near = nearest(&path, others);
             assert!(near >= 0.65, "{city} {from:?} to {to:?}: {near}");
+            path
+        };
+        // How often a walk goes in or out.
+        let changes = |walk: &[Point]| {
+            let under = |p: Point| aisles::inside(p, true) || aisles::inside(p, false);
+            let legs = walk.windows(2);
+            legs.filter(|leg| under(leg[0]) != under(leg[1])).count()
         };
         let (mut by_an_opening, mut straight) = (0, f64::INFINITY);
         // From the square, the yard and Bell Way, and right beside the corners.
@@ -215,18 +220,25 @@ fn bellfoot_whoever_waits_comes_and_goes_by_all_three_doors() {
         // Control: the way over the ground alone leads over somebody.
         assert!(straight < 0.2, "{city}: {straight}");
 
-        // From so far away that they come along the streets, on either side of them.
+        // From so far away that they come along the streets, on either side of them. Nobody goes in
+        // by the gate, out to the square and in again.
+        let mut round_about = 0;
         for far in [[3.625, -178.625], ENDS[1]].map(point) {
             for &seat in &seats {
                 let others = without(&seats, seat);
                 for lane in [-1.0, 1.0] {
                     let come = nav.connected_route(far, seat, lane).unwrap().points;
-                    check(WaitingLeg::Arriving, &come, &others);
                     let go = nav.connected_route(seat, far, lane).unwrap().points;
-                    check(WaitingLeg::Leaving, &go, &others);
+                    for (leg, way) in [(WaitingLeg::Arriving, come), (WaitingLeg::Leaving, go)] {
+                        round_about += usize::from(changes(&way) > 1);
+                        let walk = check(leg, &way, &others);
+                        assert_eq!(changes(&walk), 1, "{city}: {walk:?}");
+                    }
                 }
             }
         }
+        // Control: the streets alone would lead some of them so.
+        assert!(round_about > 4, "{city}: {round_about}");
         // And from one place to another, on both sides of the wall.
         for &a in &seats {
             for &b in seats.iter().filter(|&&b| b != a) {
