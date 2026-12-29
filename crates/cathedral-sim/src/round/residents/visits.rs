@@ -18,7 +18,7 @@ const STREETS: [[f64; 2]; 9] = [
     [176.0, 80.0],
     [195.0, 18.0],
     [158.0, -14.0],
-    [130.0, -113.0],
+    [129.5, -120.5],
     [90.0, -142.0],
 ];
 /// How far they live from there, and how far they go on from there, over the streets.
@@ -28,8 +28,9 @@ const BEYOND_M: RangeInclusive<f64> = 10.0..=80.0;
 const ROUND_M: f64 = 4.0;
 /// So many doors each of them knows.
 const DOORS: usize = 4;
-/// They set out between these hours, and are home before the noon meal and the evening.
-const HOURS: [[f64; 2]; 2] = [[9.0, 11.0], [13.0, 16.0]];
+/// They set out between these hours. The longest errand takes an hour and three quarters, so
+/// nobody is out when the evening comes.
+const HOURS: [[f64; 2]; 2] = [[9.0, 10.5], [13.0, 16.0]];
 /// Seconds that they stand at the door.
 const STAY: [f64; 2] = [20.0, 60.0];
 
@@ -40,6 +41,13 @@ pub(super) struct Visit {
     spot: usize,
     /// Since they came: when they go home.
     until: Option<f64>,
+}
+
+impl Visit {
+    /// It is evening, as it soon is when the clock runs fast: they stand there no longer.
+    pub(super) fn end(&mut self, now: f64) {
+        self.until = self.until.map(|until| until.min(now));
+    }
 }
 
 /// How far it is over the streets to every node within `far` metres of `from`.
@@ -79,6 +87,9 @@ pub(super) fn callers(
 ) -> BTreeMap<ActorId, Vec<usize>> {
     let patches = &nav.resident_places().patches;
     let most = CALLERS.min(people.len() / 10);
+    if most == 0 {
+        return BTreeMap::new();
+    }
     let mut callers: BTreeMap<ActorId, Vec<usize>> = BTreeMap::new();
     for (nth, street) in STREETS.into_iter().enumerate() {
         let Some(middle) = on_the_street(nav, street) else {
@@ -89,12 +100,13 @@ pub(super) fn callers(
             let far = *streets.get(&patches[patch].graph_node)?;
             reach.contains(&far).then_some(far)
         };
+        // Those who stand together stay together, and there is never room for one more.
         let doors: Vec<(usize, f64)> = (0..patches.len())
+            .filter(|&patch| !patches[patch].is_company())
             .filter_map(|patch| Some((patch, far(patch, BEYOND_M)?)))
             .collect();
         let mut near: Vec<(&ActorId, usize, f64)> = people
             .iter()
-            // Those who stand together stay together.
             .filter(|(id, r)| !patches[r.patch].is_company() && !callers.contains_key(*id))
             .filter_map(|(id, r)| Some((id, r.patch, far(r.patch, FROM_M)?)))
             .collect();
@@ -222,9 +234,12 @@ pub(super) fn go_on(
     stop_owned(round, world, people, id, r);
     r.spot = None;
     settle(r, id, now);
-    let own = nav.resident_places().patches[r.patch].spots.len();
+    let (first, own) = (
+        r.preferred_spot,
+        nav.resident_places().patches[r.patch].spots.len(),
+    );
     (0..own)
-        .map(|n| (r.preferred_spot + n) % own)
+        .map(|n| (first + n) % own)
         .any(|spot| start_move(round, world, nav, people, id, r, spot, false))
 }
 

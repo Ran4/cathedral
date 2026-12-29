@@ -37,7 +37,7 @@ destinations, reservations and a 15 m routed budget, with at most 10% of
 eligible residents admitted at once and one optional departure per small
 patch. Arrival starts another dwell. A failed route or unavailable place
 means waiting. Up to 80 of them, and never more than one in ten, also go on
-errands (`round/residents/visits.rs`): between 09:00 and 11:00 and between
+errands (`round/residents/visits.rs`): between 09:00 and 10:30 and between
 13:00 and 16:00, not on Bellday and not in rain, over one of nine quiet
 streets to a free place by a door up to 210 m away, where they stand 20–60
 seconds before they go home. At most 20 are out at once, and

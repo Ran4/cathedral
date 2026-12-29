@@ -56,7 +56,7 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
 * Bygge, prov och tre dygn i båda städerna, med köpen och alibigåtan jämförda mot bygget före.
 * **Till 52, skrivet 2026-12-29 (1064):** buden från Grey Press går ända ner till Wickmarket, för stora trappan var den tommaste vägen av alla. Räknat blir det 12 passager mitt i trappan
   mellan 08:24 och 11:30. De 1 000 extra får 45 platser i grupper om två och tre vid trappan och längs Fabric Way (`features/gangvagarna_bakas_om.md`, den andra bakningen).
-* **Till 53, skrivet 2026-12-29, inte byggt:** korta ärenden för högst 80 av de extra (`round/residents/visits.rs`), 09–11 och 13–16. De går över en av nio tomma gator till en ledig
+* **Till 53, skrivet 2026-12-29, inte byggt:** korta ärenden för högst 80 av de extra (`round/residents/visits.rs`), 09:00–10:30 och 13–16. De går över en av nio tomma gator till en ledig
   plats vid en dörr på andra sidan, står där 20–60 sekunder och går hem. Högst 20 är ute samtidigt. Platsen är en av de bakade, så ingen kan stå i någon. Räknat ger det 2 till 10 fler
   förbipasserande i timmen på varje gata i den klättrande staden. I den platta staden är trappan och vägen till Ilvane avskurna, så där går de längs Fabric Way och bakom katedralen.
-  Spaken är `CATHEDRAL_NO_VISITS=1`. Över 0,3 ms per bildruta tas de bort igen.
+  Spaken är `CATHEDRAL_NO_VISITS=1`. Mät från en ny värld, för vilka som går bestäms när staden börjar. Över 0,3 ms per bildruta tas de bort igen.

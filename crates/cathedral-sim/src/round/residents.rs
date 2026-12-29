@@ -999,6 +999,9 @@ pub(super) fn tick(
             round.people.get_mut(&id).unwrap().next_decision = now + decision_jitter(&id, r.epoch);
         }
         // They go through with it also when it begins to rain.
+        if should_rest && let Some(visit) = &mut r.visit {
+            visit.end(now);
+        }
         if visits::go_on(round, world, nav, &mut residents, &id, &mut r, now) {
             residents.people.insert(id, r);
             continue;
