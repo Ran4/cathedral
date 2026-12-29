@@ -108,6 +108,12 @@ const NECK_JOINT_Y: f32 = 0.445;
 /// Middle of the head above the neck pivot. Hats hang here, and the pupils of
 /// every modelled head sit 5 mm above it.
 const HEAD_CENTER_ABOVE_NECK: f32 = 0.119;
+/// The lower edge of the neck that a head brings with it, from that pivot and in the head's own measures.
+const NECK_EDGE: Vec3 = Vec3::new(0.0, -0.048, 0.024);
+/// Down in the collar, where the neck bends from. The rings of `neck` in clothes.py stand on it.
+const NECK_FOOT: Vec3 = Vec3::new(0.0, -0.095, 0.024);
+/// Whoever looks up has the back of the collar in the way, and the neck goes only so much of it.
+const NECK_BACK: f32 = 0.35;
 /// From there to the crown and to the chin, on average. Each sitter's own
 /// measures are in [`heads::landmarks`].
 const HEAD_HALF_HEIGHT: f32 = 0.112;
@@ -1325,6 +1331,8 @@ struct PoseDeltas {
     pelvis: JointDelta,
     torso: JointDelta,
     head: JointDelta,
+    /// The neck inside the collar. [`PoseDeltas::bend_neck`] lays it after the head.
+    neck: JointDelta,
     left_upper_arm: JointDelta,
     right_upper_arm: JointDelta,
     left_forearm: JointDelta,
@@ -1363,6 +1371,19 @@ impl PoseDeltas {
             right_forearm,
             ..default()
         }
+    }
+
+    /// Lets the neck go with the head, the last thing before the pose is written.
+    fn bend_neck(&mut self, rest: &RestPose) {
+        let shift = neck_gives(rest, self.head.rotation);
+        let tilt = tilt_of(self.head.rotation);
+        let pivot = rest.head.translation;
+        self.head.translation = shift;
+        self.neck = JointDelta {
+            rotation: tilt,
+            translation: shift + (pivot - tilt * pivot),
+            ..default()
+        };
     }
 
     /// The step of someone in a long skirt.
@@ -1690,6 +1711,7 @@ impl BodyPoseState {
             self.lay_on(&mut pose, 1.0);
         }
         self.idle_arms.fold_far(&mut pose);
+        pose.bend_neck(&self.rest);
         (pose, feet)
     }
 
@@ -2750,6 +2772,26 @@ fn tier_a_cut<T: Copy + Eq + std::hash::Hash>(candidates: &mut Vec<(f32, T)>) ->
     candidates.iter().map(|(_, key)| *key).collect()
 }
 
+/// How far a head leans, whichever way it is turned.
+fn tilt_of(head: Quat) -> Quat {
+    Quat::from_rotation_arc(Vec3::Y, head * Vec3::Y)
+}
+
+/// How far a head goes with its neck when it leans, in the chest's measures. Turned about its own
+/// pivot alone, a head bowed over a table lifts the back of its neck out of the collar. So the
+/// neck's edge bends half as far about a foot in the collar, and the head goes along.
+fn neck_gives(rest: &RestPose, head: Quat) -> Vec3 {
+    let tilt = tilt_of(head);
+    let edge = NECK_EDGE * rest.head.scale;
+    let neck = edge - NECK_FOOT * rest.head.scale;
+    // Exactly nothing for a head held straight.
+    let mut shift = (Quat::IDENTITY.slerp(tilt, 0.5) * neck - neck) + (edge - tilt * edge);
+    if shift.z > 0.0 {
+        shift.z *= NECK_BACK;
+    }
+    shift
+}
+
 /// Writes `rest ∘ delta` to every animated part of one rig.
 fn write_pose(
     parts: &mut Query<&mut Transform, Without<ActorView>>,
@@ -2768,6 +2810,7 @@ fn write_pose(
     write(rig.pelvis, &rest.pelvis, &pelvis);
     write(rig.torso, &rest.torso, &pose.torso);
     write(rig.head, &rest.head, &pose.head);
+    write(rig.neck, &Transform::IDENTITY, &pose.neck);
     write(rig.left_upper_arm, &rest.left_upper_arm, &pose.left_upper_arm);
     write(rig.right_upper_arm, &rest.right_upper_arm, &pose.right_upper_arm);
     write(rig.left_forearm, &rest.left_forearm, &pose.left_forearm);
@@ -3497,9 +3540,6 @@ pub(crate) fn animate_body_pose(
             if let Some((since, most)) = state.stooped {
                 loads::stoop(&mut pose, now - since, most);
             }
-            if let Some(f) = wall {
-                f.collar(&mut pose, rig, &mut parts);
-            }
         } else if state.carry_target && !seated.is_some_and(seated::Seat::has_the_hands) {
             state.lay_on(&mut pose, 1.0);
         }
@@ -3507,6 +3547,10 @@ pub(crate) fn animate_body_pose(
             limps::support(state, transform, &mut pose, &mut parts, &mut visibility);
         } else if dark && tread.is_none() && lanterns::can_carry(state) {
             lanterns::clear_hem(&mut pose);
+        }
+        match wall.filter(|_| tier == PoseTier::A) {
+            Some(f) => f.collar(&mut pose, &state.rest),
+            None => pose.bend_neck(&state.rest),
         }
         write_pose(&mut parts, rig, &state.rest, &pose);
         state.at_rest = false;

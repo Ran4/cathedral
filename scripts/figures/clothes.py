@@ -478,12 +478,17 @@ class Figure:
         if not cols:
             return
         turn = np.linspace(-np.pi, np.pi, cols)
-        # Slender enough for a child's neck, whose head brings a thinner one down to the collar.
-        rings = [(462, 48, 44, -18), (520, 35, 32, -18), (560, 32, 29, -15), (588, 30, 28, -12)]
-        P = np.stack([np.stack([h * np.sin(turn), np.full(cols, float(y)), f + d * np.cos(turn)], -1) for y, h, d, f in rings])
+        # Its foot stays in the collar and its top goes with the head, just inside the neck of that.
+        # The last is how much of the way (`bend_neck` in body.rs).
+        rings = [(478, 52, 40, -26, 0), (530, 53, 41, -25, 0.08), (554, 49, 40, -22, 0.30), (574, 46, 39, -18, 0.60), (592, 44, 37, -14, 0.88), (610, 41, 33, -11, 1)]
+        if not self.near:
+            rings = [rings[k] for k in (0, 2, 3, 5)]
+        thin = 0 if self.cut.male and self.cut.shape != "child" else 6
+        P = np.stack([np.stack([(h - thin) * np.sin(turn), np.full(cols, float(y)), f + (d - thin * 0.6) * np.cos(turn)], -1) for y, h, d, f, _ in rings])
         P[:, 0] = P[:, -1]
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
-        self.sheet(P, self.picture("forearm", u, np.full(P.shape[:2], 0.02)), dict(neck=1.0), "trunk", SKIN, flip=True)
+        goes = np.broadcast_to(np.array([ring[-1] for ring in rings], float)[:, None], P.shape[:2])
+        self.sheet(P, self.picture("forearm", u, np.full(P.shape[:2], 0.02)), dict(torso=1 - goes, neck=goes), "trunk", SKIN, flip=True)
 
     @staticmethod
     def skirt_weights(P, hem):
