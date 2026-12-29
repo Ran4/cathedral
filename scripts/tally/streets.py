@@ -735,12 +735,18 @@ def wall_foot(name, middle, house, edge, site, walk):
 
 # All the parts side by side, which is not in the game.
 # In the south, the west and the north-west corner (`wallfoot_south.py`).
-RIVER = wall_foot("wall_river", (-338.0, -22.0), "omb_i0261", 0, (-360.0, -314.0, -60.0, 48.0), [(-336, -58), (-331, 22)])
-SACKS = wall_foot("wall_sacks", (326.0, 256.0), "omb_i0016", 1, (284.0, 345.0, 200.0, 318.0), [(319, 296), (325, 214)])
-RICKS = wall_foot("wall_bark", (-331.0, -224.0), "omb_i0007", 0, (-350.0, -305.0, -270.0, -190.0), [(-333, -262), (-336, -196)])
-SHORES = wall_foot("wall_shores", (158.0, 331.0), "omb_i0319", 0, (136.0, 182.0, 310.0, 344.0), [(140, 335), (178, 336)])
-BOAT = wall_foot("wall_boat", (-322.0, -320.0), "omb_f0369", 0, (-345.0, -285.0, -345.0, -300.0), [(-323, -340), (-325, -300)])
-SADDLES = wall_foot("wall_saddles", (32.0, 326.0), "omb_f0232", 1, (5.0, 60.0, 296.0, 344.0), [(8, 326), (56, 326)])
+RIVER = wall_foot("wall_river", (-338.0, -22.0), "omb_i0261", 0, (-360.0, -314.0, -60.0, 56.0), [(-336, -58), (-331, 22)])
+SACKS = wall_foot("wall_sacks", (326.0, 256.0), "omb_i0016", 1, (284.0, 347.0, 200.0, 336.0), [(319, 296), (325, 214)])
+RICKS = wall_foot("wall_bark", (-331.0, -224.0), "omb_i0007", 0, (-356.0, -305.0, -270.0, -132.0), [(-333, -262), (-336, -196)])
+SHORES = wall_foot("wall_shores", (158.0, 331.0), "omb_i0319", 0, (120.0, 212.0, 310.0, 344.0), [(140, 335), (178, 336)])
+BOAT = wall_foot("wall_boat", (-322.0, -320.0), "omb_i0304", 3, (-346.0, -285.0, -346.0, -300.0), [(-323, -340), (-325, -300)])
+SADDLES = wall_foot("wall_saddles", (32.0, 326.0), "omb_f0232", 1, (5.0, 100.0, 296.0, 344.0), [(8, 326), (56, 326)])
+REED = wall_foot("wall_reed", (-306.0, -426.0), "omb_i0303", 0, (-326.0, -285.0, -446.0, -410.0), [(-303, -443), (-309, -408)])
+YARN = wall_foot("wall_yarn", (-335.0, 122.0), "omb_f0353", 0, (-354.0, -314.0, 62.0, 184.0), [(-337, 66), (-330, 178)])
+CORNER = wall_foot("wall_corner", (-325.0, 309.0), "omb_i0557", 0, (-342.0, -306.0, 284.0, 334.0), [(-324, 286), (-318, 330)])
+WEST = wall_foot("wall_west", (-272.0, 326.0), "omb_i0298", 3, (-324.0, -220.0, 312.0, 344.0), [(-320, 330), (-222, 330)])
+OVENS = wall_foot("wall_ovens", (-128.0, 326.0), "omb_i0344", 0, (-196.0, -62.0, 312.0, 344.0), [(-194, 331), (-64, 331)])
+STEPS = wall_foot("wall_stair", (275.0, 326.0), "omb_i0301", 0, (230.0, 328.0, 306.0, 344.0), [(232, 331), (322, 330)])
 PROOF = wall_foot("wall_proof", (-81.0, -455.0), "omb_i0519", 1, (-138.0, -28.0, -470.0, -432.0), [(-30, -447), (-133, -444.5)])
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, RIVER, SACKS, RICKS, SHORES, BOAT, SADDLES, PROOF)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, RIVER, SACKS, RICKS, SHORES, BOAT, SADDLES, REED, YARN, CORNER, WEST, OVENS, STEPS, PROOF)}

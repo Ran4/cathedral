@@ -11,7 +11,10 @@ import cartway
 import far
 import wares
 from kit import UP, Mason, Side, noise, soiled, spread, stains, unit, vec
-from wallfoot import BARK, CUT, GREY, SPLIT, STONE, beds, buttress, casks, cordwood, faggots, fence, filled, hay, line, lumber, place, plain_roof, shed, stair, weeds, ROOFS  # noqa: F401
+from wallfoot import (
+    BARK, CUT, GREY, ROOFS, SPLIT, STONE, WALK, beds, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber, place,
+    plain_roof, shed, stair, weeds,
+)
 
 RUST, OAKEN = vec(1.9, 1.25, 0.85), GREY * 1.15
 # The old walls are of a paler stone than the houses, and were limed on their inner side.
@@ -292,7 +295,9 @@ def stone_house(k, foot, r):
     for x, end in ((-5.24, DEEP - 0.1), (-4.38, 3.3), (-1.80, DEEP - 0.1), (-0.94, DEEP - 0.1), (1.64, 2.2), (4.22, DEEP - 0.1), (5.08, 4.1)):
         a = 47.0 + x
         whole = end > DEEP - 1
-        k.beam(s.at(a, g + HIGH, 0.0), s.at(a, g + HIGH - (0.05 if whole else 0.30), end), 0.20, 0.23, OAKEN * (0.80 if whole else 0.62), chip=0 if foot.afar else 0.025, cut=0 if foot.afar else 2.3)
+        # The city wall has its holes for them three metres and five centimetres over its own line, which goes with the ground.
+        hole = crown(foot, a) - WALK + HIGH
+        k.beam(s.at(a, hole, -0.05), s.at(a, (g + HIGH - 0.05) if whole else hole - 0.30, end), 0.20, 0.23, OAKEN * (0.80 if whole else 0.62), chip=0 if foot.afar else 0.025, cut=0 if foot.afar else 2.3)
     held(k, foot, s, g, cage, r)
     if not foot.afar:
         weeds(k, foot, (39.0, 54.8), (DEEP + 0.03, DEEP + 0.45), 46, r)
@@ -575,6 +580,9 @@ def river(k, foot, r):
     boom(k, foot, r)
     waiting(k, foot, r)
     barrow_house(k, foot, r)
+    buttress(k, foot, 132.4, r, time="rains")
+    over_lane(k, foot, 117.8, "omb_i0520", 116.3, r, hung="wash", seed=4)
+    over_lane(k, foot, 122.7, "omb_i0520", 124.3, r, hung="wash", seed=8)
 
 
 # 2. "Small productive gardens survive along the inner wall where defense and poor ground prevented full building. They are narrow leases."
@@ -816,6 +824,7 @@ def leases(k, foot, r):
     rows(k, foot, second[2] + 0.8, (1.6, ENDS[1] - 2.5), ("fallow", None, "fallow", None, None, "fallow"), r)
     weeds(k, foot, (second[2] + 0.3, second[3] + 0.6), (0.6, ENDS[1] + 0.3), 80, r, (0.30, 0.80))
     weeds(k, foot, (first[0], first[3]), (ENDS[0] + 0.05, ENDS[0] + 0.35), 40, r)
+    shed(k, foot, 9.1, 8.0, 4.6, back=4.0, front=2.45, roof="shakes", sides=("boards", "boards"), before="low", within=filled("tools", share=0.6), r=r)
     for i, u in enumerate((61.22, 68.72, 76.22, 83.72, 91.22)):
         sacks(k, foot, u, (13.52, 22.7), r, seed=20 + i)
     wash_place(k, foot, 78.6, 19.9, r)
@@ -1047,6 +1056,8 @@ def bark(k, foot, r):
     rick(k, foot, (220.6, 227.0), (11.6, 16.6), 1.35, r, show=(-1,))
     rick(k, foot, (228.8, 235.0), (11.6, 16.6), 0.95, r, show=(1,))
     buttress(k, foot, 203.1, r, time="old")
+    stair(k, foot, 296.0, r)
+    shed(k, foot, 317.0, 8.0, 4.6, back=4.0, front=2.4, roof="boards", sides=("boards", "low"), within=filled("tools"), r=r)
 
 
 # 4. Shoring, and what was agreed about it.
@@ -1126,6 +1137,8 @@ def prop(k, foot, u, house, high, n, r):
 def shores(k, foot, r):
     for u, house, high, n in SHORES:
         prop(k, foot, u, house, high, n, r)
+    free_shed(k, foot, (457.1, 464.1), (8.4, 11.4), 3.3, "boards", r, filled("casks", share=0.7))
+    lumber(k, foot, (531.1, 540.1), (1.2, 2.8), 1.3, r)
 
 
 # 5. The dry room of Renn.
@@ -1236,6 +1249,7 @@ def boat(k, foot, r):
 @place("wall_boat", 4)
 def bank(k, foot, r):
     boat(k, foot, r)
+    buttress(k, foot, 122.1, r, time="hammering")
 
 
 # 6. Saddles of those who came in by the Wool Gate.
@@ -1352,6 +1366,10 @@ def saddles(k, foot, r):
         if not foot.afar:
             k.rope([f.at(-0.10, 0.09, 0.03), f.at(0.10, 0.09, 0.03)], 0.018, vec(0.34, 0.22, 0.14), n=4)
             k.rope([f.at(-0.05, -0.74, 0.02), f.at(0.05, -0.74, 0.02), f.at(0.07, -1.0, 0.04)], 0.016, vec(0.34, 0.22, 0.14), n=3)
+    # Beside the church there is a seat under a roof, and what the bell-ringer grows.
+    free_shed(k, foot, (407.1, 415.1), (6.6, 9.2), 3.2, "shakes", r, bench, sides=("low", "boards"))
+    fence(k, foot, [(418.1, 9.7), (418.1, 7.4), (425.6, 7.4), (425.6, 9.7)], "pales", 1.0, r=r, inside=-1)
+    rows(k, foot, 418.6, (7.7, 9.7), ("leek", "cabbage", "kale", "leek", "cabbage"), r)
 
 
 # 7. A house for a barrow.
@@ -1421,3 +1439,90 @@ def planking(k, foot, t, u, top, r, tone):
             at = [t.at(x, y, 0.02 * way) for x, y in ring]
             k.oak.face(at, t.out * way, [(x, -y) for x, y in ring], tones=[0.6, 0.6] + [1.0] * (len(ring) - 2), probes=far.probes(at, t.out * way) if foot.afar else None)
         a = b
+
+
+# What stands between them, and belongs to those who live across the lane.
+
+
+def free_shed(k, foot, u, d, high, roof, r, within=None, sides=("boards", "boards"), before="open"):
+    """A shed that leans on nothing: where a tower stands out of the wall, the lane goes behind it."""
+    s = foot.side(u[0], d[0], 0.0)
+    wide = u[1] - u[0]
+    planking(k, foot, Side(s.at(0, 0, 0.04), s.along, s.out), (0.0, wide), lambda a: foot.spans(s, (0.0, wide), (0.0, d[1] - d[0]))[1] + high - 0.05, r, GREY * 1.15)
+    shed(k, foot, 0.0, wide, d[1] - d[0], back=high, front=high - 0.85, roof=roof, sides=sides, before=before, within=within, r=r, s=s)
+
+
+def bench(k, foot, s, u, d, high, r):
+    """A seat of one plank on two logs, and what is left of a game on it."""
+    a, b, y = (u[0] + u[1]) / 2, d[1] - 0.9, max(foot.under_side(s, e, d[1] - 0.9) for e in u)
+    k.beam(s.at(a - 1.5, y + 0.46, b), s.at(a + 1.5, y + 0.46, b), 0.32, 0.07, SPLIT * 0.7, chip=0)
+    for x in (-1.2, 1.2):
+        k.pole(s.at(a + x, y - 0.1, b), s.at(a + x, y + 0.43, b), 0.15, BARK * 1.6, n=4 if foot.afar else 7, thin=1.0)
+    if not foot.afar:
+        for i in range(5):
+            f = s.frame(a - 0.5 + 0.13 * i + r.uniform(-0.03, 0.03), y + 0.497, b + r.uniform(-0.08, 0.08))
+            k.lathe(k.oak, f, [(0.028, 0.0), (0.028, 0.02), (0.0, 0.02)], 6)
+
+
+def over_lane(k, foot, u, house, end, r, hung="yarn", seed=3, high=4.3):
+    """A line from a house to a post by the wall."""
+    d = house_face(foot, u, house)
+    line(k, foot, foot.xz(u, d), (end, 0.5), r, high=high, hung=hung, tall=4.6, seed=seed)
+
+
+@place("wall_reed", 4)
+def reed(k, foot, r):
+    shed(k, foot, 24.0, 7.0, 4.8, back=4.2, front=2.5, roof="thatch", sides=("wattle", "boards"), within=filled("casks", start=0.1, share=0.8), r=r)
+    cordwood(k, foot, (35.0, 43.0), (1.8, 2.95), 1.65, r)
+    weeds(k, foot, (24.0, 43.0), (0.7, 1.6), 24, r)
+
+
+@place("wall_yarn", 5)
+def yarn(k, foot, r):
+    lumber(k, foot, (154.3, 162.3), (1.5, 3.1), 1.35, r)
+    leaning(k, foot, (163.4, 167.0), 7, 6.0, r)
+    over_lane(k, foot, 181.3, "omb_i0106", 182.7, r, seed=5)
+    over_lane(k, foot, 193.4, "omb_i0439", 191.8, r, seed=11)
+    faggots(k, foot, (231.3, 239.3), (1.5, 2.9), 4, r)
+    fence(k, foot, [(251.3, 0.6), (251.3, 6.6), (263.3, 6.6), (263.3, 0.6)], "rails", 1.15, gate=(16.5, 2.3, 75), r=r, inside=-1)
+    shed(k, foot, 253.3, 6.2, 4.0, back=3.9, front=2.35, roof="thatch", sides=("wattle", "wattle"), before="low", within=filled("hay", up=0.8), r=r)
+
+
+@place("wall_corner", 5)
+def corner(k, foot, r):
+    fence(k, foot, [(376.3, 0.6), (376.3, 6.8), (391.3, 6.8), (391.3, 0.6)], "pales", 1.15, gate=(18.6, 2.3, 70), r=r, inside=-1)
+    shed(k, foot, 378.0, 7.2, 4.4, back=4.1, front=2.4, roof="shakes", sides=("boards", "low"), within=filled("wood", share=0.8), r=r)
+    faggots(k, foot, (405.3, 412.3), (1.5, 2.9), 4, r)
+
+
+@place("wall_west", 6)
+def west(k, foot, r):
+    shed(k, foot, 13.1, 7.0, 4.6, back=4.0, front=2.4, roof="thatch", sides=("boards", "low"), r=r)
+    shed(k, foot, 47.1, 8.0, 4.8, back=4.2, front=2.5, roof="boards", sides=("boards", "boards"), before="low", within=filled("tools"), r=r)
+    buttress(k, foot, 80.2, r, time="hammering")
+    lumber(k, foot, (100.1, 107.1), (1.5, 3.1), 1.2, r)
+
+
+@place("wall_ovens", 6)
+def ovens(k, foot, r):
+    cordwood(k, foot, (141.1, 150.1), (1.6, 2.8), 1.5, r)
+    buttress(k, foot, 180.2, r, time="old", high=7.6, wide=2.2)
+    over_lane(k, foot, 210.1, "omb_i0492", 210.4, r, hung="wash", seed=7)
+    # By the oven that they share: what is his, and what is hers, and a fence between that both have paid for.
+    for line_, kind in (([(241.1, 12.3), (241.1, 7.4), (249.7, 7.4)], "wattle"), ([(253.1, 7.3), (253.1, 12.6)], "pales"), ([(256.5, 7.4), (265.6, 7.4), (265.6, 12.4)], "rails")):
+        fence(k, foot, line_, kind, 1.25 if kind != "pales" else 1.75, r=r, inside=-1)
+    faggots(k, foot, (242.4, 248.0), (10.0, 11.4), 4, r)
+    s = foot.side()
+    casks(k, foot, s, (257.6, 262.6), (10.0, 11.6), 1.0, r)
+    foot.stops(k, s, (257.6, 262.6), (10.6, 11.6), 1.0)
+
+
+@place("wall_stair", 6)
+def up(k, foot, r):
+    cordwood(k, foot, (567.1, 575.1), (1.6, 2.8), 1.7, r)
+    stair(k, foot, 587.1, r)
+    fence(k, foot, [(611.1, 0.6), (611.1, 8.0), (625.1, 8.0), (625.1, 0.6)], "wattle", 1.15, gate=(16.8, 1.3, 65), r=r, inside=-1)
+    shed(k, foot, 615.1, 7.0, 4.2, back=4.0, front=2.4, roof="thatch", sides=("boards", "wattle"), within=filled("casks", share=0.5), r=r)
+    rows(k, foot, 612.0, (4.9, 7.4), ("kale", "leek"), r)
+    rows(k, foot, 622.6, (1.4, 7.2), ("beans",), r)
+    buttress(k, foot, 649.2, r, time="rains")
