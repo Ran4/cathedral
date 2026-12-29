@@ -212,9 +212,13 @@ def rafters(k, wood, h, p, r, inward):
     sides = ((outer, "outer"), (inner, "inner"))
     for n, d in enumerate((out - 0.02, out * 0.52, 0.16)):
         for e, side in sides:
-            share = 0.52 if n == 0 and side == "outer" else 1.0
-            tip = (e + (mid - e) * share, eave + rise * share)
-            wood.timber(s.at(e, eave - 0.02, d), s.at(*tip, d), 0.15, 0.17, p.oak * r.uniform(0.8, 1.05), s.out, ends=True)
+            tone = p.oak * r.uniform(0.8, 1.05)
+            if n == 0 and side == "outer":
+                # Nothing is left there that would bear the foremost rafter. In its place the end of the old plate comes out of
+                # the wall, under the feet of the two behind it, and the sail is lashed to it.
+                wood.timber(s.at(e, eave - 0.17, 0.05), s.at(e, eave - 0.17, out * 0.74), 0.15, 0.17, tone, UP, ends=True)
+                continue
+            wood.timber(s.at(e, eave - 0.02, d), s.at(mid, peak, d), 0.15, 0.17, tone, s.out, ends=True)
         if n < 2:
             wood.timber(s.at(outer + (mid - outer) * 0.62, eave + rise * 0.62 - 0.05, d), s.at(inner + (mid - inner) * 0.62, eave + rise * 0.62 - 0.05, d), 0.12, 0.13, p.oak * 0.9, s.out, ends=True)
     wood.timber(s.at(mid, peak - 0.03, 0.05), s.at(mid, peak - 0.03, out + 0.30), 0.14, 0.17, p.oak, UP, ends=True)
@@ -409,8 +413,8 @@ def far_bones(k, h, p, wood):
     for t in (0.34, 0.68):
         beam((at(t), foot, out), (at(t), h.eave - 0.2, out), 0.2, wood)
     beam((at(0.02), foot - 0.05, out + 0.21), (at(0.98), h.eave - 0.1, out + 0.21), 0.24, NEW * 0.9)
-    for e in (p.a, p.b):
-        beam((e, h.eave, out), (p.mid, peak, out), 0.16, wood)
+    for e, d in ((outer, out * 0.52), (inner, out)) if n == 0 else ((inner, out), (outer, out * 0.52)):
+        beam((e, h.eave, d), (p.mid, peak, d), 0.16, wood)
     mid = p.mid
     k.dark.brush = vec(0.255, 0.228, 0.175) / vec(0.08, 0.07, 0.06)
     for way in (1, -1):
