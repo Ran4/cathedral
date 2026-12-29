@@ -10,7 +10,7 @@ features/vertikalitet/M12_gator_och_puts.md [i develop och mätt, kvar: körbana
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [i develop, kvar: småfel]
-features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [i develop, kvar: småfel]
+features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [i develop, kvar: småfel, husen på vägen dit skrivna till 51 på vertical/t10-cut-green, inte byggda]
 features/vertikalitet/M4A_sluice.md ⟨par 31⟩ [i develop, kvar: småfel]
 features/vertikalitet/M4B_coswald.md ⟨par 31⟩ [i develop, båda omgångarna, kvar: småfel]
 features/vertikalitet/M11_wickmarket.md [klar i develop, med enklare former på håll (47)]
@@ -24,7 +24,7 @@ features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [Z −173 till 0 i develop, Z 
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [förhandsbilden godkänd, spelkoden skrivs på vertical/t10-skinners, till 49]
 features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [hallarna i develop (47), kvar: torkloftet]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [klar i develop med gästerna (48), kvar: småsaker till 49]
-features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren i develop, Maren's Green levererad på vertical/t10-green, till 49]
+features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren och Maren's Green i develop, husen mitt emot rökerierna skrivna till 51 på vertical/t10-cut-green, inte byggda]
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klar i develop]
 features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [i develop, kvar: folk tar vägen efter den andra bakningen]
 features/vertikalitet/M9D_sista_biten_mot_bellstand.md [spelkoden skriven till 51 på vertical/t10-mot-bellstand, inte byggd]

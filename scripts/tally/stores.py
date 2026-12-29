@@ -198,7 +198,9 @@ def store(k, h, city, r):
 DESK = (-1.85, 1.75, 3.40, 1.45)
 LINE = (6.38, 0.40)
 # The hoops: where along the wall, and how large.
-HOOPS = ((-2.95, 0.46), (-2.02, 0.39), (-1.24, 0.32), (1.18, 0.26), (1.75, 0.21))
+# Between them the city has a window, with a shutter on each side.
+HOOPS = ((-2.95, 0.46), (-2.02, 0.39), (-1.24, 0.32), (1.36, 0.26), (1.90, 0.21))
+RAILS = ((-3.3, -0.85), (1.08, 2.15))
 
 
 def box(k, m, f, x, y, z, tone, **more):
@@ -206,7 +208,7 @@ def box(k, m, f, x, y, z, tone, **more):
     k.plain(m, f, x, y, z, tone, spread=0.05, **more)
 
 
-def balcony(k, wood, h, where, line, oak, r):
+def balcony(k, wood, h, where, line, oak, r, knees=3):
     """A floor on knees before a chamber, with a rail and a roof on two posts. `where` is from where to where along the
     wall it goes, its floor and how far out, and `line` how high the roof is there. Gives how far out the posts are."""
     from fronts import BEHIND
@@ -222,7 +224,7 @@ def balcony(k, wood, h, where, line, oak, r):
     for u in np.linspace(a + 0.12, b - 0.12, 5):
         beam(s.at(u, floor - 0.13, 0), s.at(u, floor - 0.13, out + 0.12), 0.13, 0.16)
     beam(s.at(a - 0.08, floor - 0.30, out - 0.14), s.at(b + 0.08, floor - 0.30, out - 0.14), 0.18, 0.20)
-    for u in (a + 0.12, (a + b) / 2, b - 0.12):
+    for u in np.linspace(a + 0.12, b - 0.12, knees):
         wood.knee(s, u, floor - 0.40, out * 0.84, 0.40, oak)
     front, posts = out - 0.10, (a + 0.10, b - 0.10)
     for u in posts:
@@ -246,7 +248,8 @@ def desk(k, wood, h, oak, r):
     tone = lambda: oak * r.uniform(0.85, 1.13)
     beam = lambda p, q, w, t, up=UP: k.beam(p, q, w, t, tone(), up=up, chip=0.012)
     line = lambda d: LINE[0] - LINE[1] * d
-    front = balcony(k, wood, h, DESK, line, oak, r)
+    # Under the middle of it is the window.
+    front = balcony(k, wood, h, DESK, line, oak, r, knees=2)
     chamber(k, wood, s, 0.98, floor, tone, True)
     # The desk leans on the rail, with the book open on it. The next ones lie on a shelf by the door.
     c, half, near, far_ = -0.72, 0.50, front - 0.60, front + 0.02
@@ -291,8 +294,8 @@ def ledgers(k, h, city, r):
         return
     desk(k, Framer(k, Mason(k), True), h, oak, r)
     y = 2.50
-    k.beam(s.at(-3.3, y, 0.04), s.at(-0.85, y, 0.04), 0.07, 0.10, oak * 0.9, chip=0)
-    k.beam(s.at(0.90, y, 0.04), s.at(2.05, y, 0.04), 0.07, 0.10, oak * 0.9, chip=0)
+    for a, b in RAILS:
+        k.beam(s.at(a, y, 0.04), s.at(b, y, 0.04), 0.07, 0.10, oak * 0.9, chip=0)
     for u, wide in HOOPS:
         middle, n = s.at(u, y + 0.02 - wide, 0.10), 16
         for turn in range(2 if wide > 0.3 else 1):
@@ -441,7 +444,7 @@ def ledgers_afar(k, h, city):
         for u, d, wide, high in ((-3.05, 0.36, 0.30, 0.82), (-2.36, 0.33, 0.26, 0.68)):
             k.plain(k.oak, s.frame(u, h.land(u, d, city) - 0.03, d), (-wide * 0.9, wide * 0.9), (0.0, high), (-wide * 0.9, wide * 0.9), oak, skip="db", spread=0)
         return
-    for a, b in ((-3.3, -0.85), (0.90, 2.05)):
+    for a, b in RAILS:
         far.flat(k.oak, s, (a, b), (2.45, 2.55), 0.09, oak, 0)
     far.flat(k.dark, s, (2.25, 3.19), (1.37, 2.17), 0.07, vec(0.36, 0.33, 0.30))
     balcony_afar(k, s, DESK, lambda e: LINE[0] - LINE[1] * e, oak)
