@@ -108,7 +108,10 @@ class Households:
         free = np.pad(main[top:low, left:right], 1, "edge")
         free = ndimage.distance_transform_edt(free)[1:-1, 1:-1] * self.grid.cell_m >= room
         stay = [place for place, (r, c) in zip(places, cells) if free[r - top, c - left]]
-        return sum(segment_exact(Ground(self.grid, main), stay[0], place) for place in stay) if stay else 0
+        # A company stands there whole or not at all.
+        if not stay or room == CLOSE_M and len(stay) < len(places):
+            return 0
+        return sum(segment_exact(Ground(self.grid, main), stay[0], place) for place in stay)
 
     def beside(self, main, ring):
         """How many places the patches round a thing have when this is the ground, or None if a house
