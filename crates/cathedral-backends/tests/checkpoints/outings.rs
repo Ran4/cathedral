@@ -9,6 +9,8 @@ use cathedral_sim::{
 /// comes through to the second.
 const BEND: [f64; 2] = [80.6, 66.6];
 const ANCHORHOLD: [f64; 2] = [146.4, -64.1];
+/// The middle of the great stair, which only the four from the Grey Press come down.
+const STAIR: [f64; 2] = [0.1, 165.0];
 /// Shortly before the first of them goes out, and shortly before noon.
 const HOURS: [f64; 2] = [8.4, 11.5];
 
@@ -50,12 +52,12 @@ fn a_forenoon_in_the_streets(nav: &Arc<NavData>) {
         actor.state.needs.thirst = THIRST_MAX;
     }
 
-    let mut there: [BTreeSet<ActorId>; 2] = Default::default();
-    let mut came = [0; 2];
+    let mut there: [BTreeSet<ActorId>; 3] = Default::default();
+    let mut came = [0; 3];
     let mut bore = BTreeSet::new();
     city.step_until(1500, "nearly noon", none, |city, _| {
         let world = city.engine.world();
-        for (k, [x, z]) in [BEND, ANCHORHOLD].into_iter().enumerate() {
+        for (k, [x, z]) in [BEND, ANCHORHOLD, STAIR].into_iter().enumerate() {
             let middle = Vec3::new(x, WALK_Y, z);
             let near = world
                 .characters
@@ -70,10 +72,11 @@ fn a_forenoon_in_the_streets(nav: &Arc<NavData>) {
     });
     let out = city.engine.round().out(city.engine.world());
     println!(
-        "OUTINGS terraced={} bend={} anchorhold={} out={} bore={}",
+        "OUTINGS terraced={} bend={} anchorhold={} stair={} out={} bore={}",
         nav.is_terraced(),
         came[0],
         came[1],
+        came[2],
         out.len(),
         bore.len()
     );
@@ -82,6 +85,7 @@ fn a_forenoon_in_the_streets(nav: &Arc<NavData>) {
     assert_eq!((out.len(), bore.len()), (all, 7));
     assert!(came[0] >= 24, "{came:?}");
     assert!(!nav.is_terraced() || came[1] >= 18, "{came:?}");
+    assert!(!nav.is_terraced() || came[2] >= 8, "{came:?}");
 
     // At noon the bell calls them home.
     city.step_until(100, "noon", sixty_times, |city, _| hour(city) >= 12.1);

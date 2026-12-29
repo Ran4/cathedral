@@ -1,5 +1,5 @@
-Status: 2026-12-26 · **Bakat, prövat och i develop sedan bygge 48** (`44c4d5c`), i båda städerna. Tre dygn med alibit utan fel, och köpen är 621 och 675 mot 624 och 676 före.
-Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green och Skinners' Court väntar på den andra bakningen, steg 10.
+Status: 2026-12-29 · **Den andra bakningen är gjord på `vertical/t3c-52`, till bygge 52,** men inte prövad än. Den första är i develop sedan bygge 48 (`44c4d5c`).
+Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green, Skinners' Court, Tanners' Slip och allt som stod ute på gatorna är med nu.
 
 # Baka om gångvägarna, en gång i båda städerna
 
@@ -55,8 +55,8 @@ staden ger samma filer igen, i en kopia. Skriptet för den klättrande staden s�
 * **Vägar genom det som öppnats** står i tabellen `WAYS` i `bake_navigation.py`. Bakningen lägger annars bara noder längs planens
   gator, så en öppnad gång blir gångbar men ingen går där. En väg som något stänger lämnas ute och skrivs i loggen. **Efter
   bakningen ska den listan vara tom.** Rum där folk bara har ett ärende behöver ingen väg, för alla hittar själva 30 m från gatan.
-  I dag har den fem rader: kyrkogården och hall 1, 3, 5 och 6. Kyrkogården står också i `CULS_DE_SAC`: den vägen slutar vid sin sista
-  punkt, för annars leds den vidare ut på andra sidan och folk går genom kyrkan.
+  I dag har den åtta rader: kyrkogården, hall 1, 3, 5 och 6, och Bellfoots mynning, valv och grind. Kyrkogården och mynningen står också i
+  `CULS_DE_SAC`: de vägarna slutar vid sin sista punkt, för annars leds de vidare ut på andra sidan.
 
 ## Vad som är fastnålat
 
@@ -76,11 +76,8 @@ staden ger samma filer igen, i en kopia. Skriptet för den klättrande staden s�
 ## Vad som är öppet efter bakningen, och vad som inte är det
 
 * **`src/city/carved.rs`** har en rad för varje hus med ett rum där bara spelaren går in, och exporten skriver dem hela. Kvar är
-  Gaunts hus och Old Sluice. Till 49 kommer tre saker tillbaka fram till den andra bakningen, alla från Maren's Green och Cinder Row: raden för magasinet,
-  `GONE` med en bropelare i det, och `MOVED` med nio saker på gatan som har flyttat sig.
-* **Bellfoot-gången förblir spelarens i den här bakningen** (`WALLED` i samma fil: båda murarna skrivs hela). Reglerna för dem som väntar
-  ut regnet där (`bellfoot_wait.rs`) räknar med en enda väg in. Öppnas valvet och grinden utan nya regler kan folk låsa fast varandra där.
-  Det är ett eget steg, se sist i Ordning.
+  Gaunts hus och Old Sluice.
+* **Bellfoot-gången** var spelarens i den första bakningen och är öppen för alla sedan den andra.
 * **Det som stod utanför exporten** är nu med i `build_city`: Saint Marens grindstolpar, det som verkstäderna på Cinder Row har ställt ut,
   och Bellfoots två korgar och låda, som har fått kroppar.
 * **Ilvanes stenar** och Aldermoorings efterläggningar ligger kvar utanför. Deras egna prov visar att ingen går där.
@@ -123,8 +120,8 @@ på ett eget lager.
 Tagna av orkestratorn 2026-12-24:
 
 1. **Folk får gå in** på kyrkogården, så att vakter kan följa efter, och i passagen vid Bellstands torn. Hörnen
-   vid Old Sluice och Gaunts rum förblir spelarens. **Bellfoot-gången är också spelarens i den här bakningen** (ändrat 2026-12-26) och öppnas i
-   den andra, se steg 10.
+   vid Old Sluice och Gaunts rum förblir spelarens. **Bellfoot-gången** var spelarens i den första bakningen (ändrat 2026-12-26) och öppnades i
+   den andra.
 2. **Platsen "Saint Maren's church" ligger kvar** vid dagens punkt, (−117,875; −257,125). Annars hoppar den 33 m, in bland
    gravarna, och de som ska till kyrkan med den. Skriptet får en rad som håller den där.
 3. **Gamla sparningar behöver inte ladda** (användaren, 2026-12-26). Kravet från 2026-12-24 är struket.
@@ -338,7 +335,7 @@ deras prov). Kvar är hundarnas nya vägval: en hund vars väg är stängd går 
 
 ## Ordning
 
-Steg 1 till 7 är gjorda 2026-12-26 och står kvar för den andra bakningen.
+Steg 1 till 7 är gjorda 2026-12-26, och en gång till 2026-12-29 för den andra bakningen.
 
 **1. Koden.** Se "Vad som är öppet efter bakningen".
 
@@ -358,7 +355,7 @@ först. The Hungry Ox står i `ROOMS`, så att ingen lägger en gata genom gäst
 * jämförelserna under "Vad som ändrades" igen, och `tappade2.py` i båda städerna: ingen dörr får ha längre till en annan om marken däremellan är öppen
 * de två avtrycken i `navigation_the_saves_of_both_cities_still_load` och det ena i
   `a_save_of_the_level_city_has_the_number_of_its_streets_and_names_no_city`. `avtryck.py` räknar ut dem ur filerna, se sist
-* antalen i `THE_CROWD_KNOB.md`, och i proven: platser med eget hus och hur många som är längre bort än 20 m (7 065 och 26), hus med dörr som går upp
+* antalen i `THE_CROWD_KNOB.md`, och i proven: platser med eget hus och hur många som är längre bort än 20 m (7 091 och 26), hus med dörr som går upp
   (987, varav 930 för invånarna) och cellerna i varje rum (`ROOMS` i `street_surface/tests/city.rs`)
 * gatornas slitage: `uv run --script scripts/gator/mask.py`
 
@@ -370,125 +367,45 @@ vagnmöten, `prova.sh`, och bilder där folk går genom de nya öppningarna.
 **9. Folk in i rummen:** skrivet, till 49 ("Vem som går in i rummen"). Det behövde ingen ny bakning. De 28 i The Hungry Ox går in
 av sig själva när nätet leder dit.
 
-**10. Den andra bakningen** (beslut 2026-12-26). Den blir billig, för numren och platserna står kvar också då, men den nekar sparningarna en gång
-till. Fyra saker går med. Vem som går in i de rum som redan är öppna står i "Vem som går in i rummen", och det kan göras före den här bakningen:
+**10. Den andra bakningen** är gjord 2026-12-29, till bygge 52. Se "Den andra bakningen" nedan. Den tar omkring två minuter för båda städerna, med 1,2 GB minne på en tråd.
 
-* **Bellfoot för folk,** ett eget steg i den: nya regler för dem som väntar ut regnet, för tre vägar in, bort med `WALLED` och två vägar i `WAYS`.
-* **Maren's Green:** fiskhallen, rökerierna, magasinets port och det som står ute på torget (`vertikalitet/M9A_eel_green_maren.md`). Till dess
-  går den som ska fram till någon rakt igenom dem. Hunden Pip har fått 14 m koppel och når inte husen (`vertical/t3c-pip`), men 38 av de 65 lösa
-  sakerna står innanför det. När nätet känner dem går Pip runt. Provet där Pip följer den som bär sill går då genom ett fiskbord och får en annan väg.
-* **Skinners' Court** (`vertikalitet/M7B_skinners_malt.md`).
-* **Tanners' Slip** (`vertikalitet/M6B_tanners_alder.md`), när platsen är inne: tretton nya byggnader på fältet, som inte finns i planen. Till dess går
-  den som ska fram till någon rakt igenom dem. **Hindren** ställs efter `build_city` och ska då med i exporten. **Dörrar och poster:** inga nya
-  dörrar och inga nya personer. Husens dörrar är bara bilder. De tre garvarna och Cobb Hawser står kvar där de står. Garvarna kan få poster vid bänken i
-  det öppna arbetsrummet och vid karen i skjulet, som båda går att gå in i.
+## Den andra bakningen, 2026-12-29
 
-Själva bakningen tar omkring en minut per stad och 1,2 GB minne, på en tråd.
+Till bygge 52, på `vertical/t3c-52`. Räknat i Python på de färdiga näten mot dem i 48–51. **Inget prov är kört på dem än.**
 
-## En andra bakning
-
-Beslut av orkestratorn 2026-12-26: det som byggs till 49 väntar på en bakning till, tillsammans med Skinners' Court. Samma ordning som ovan. Här står vad som
-ska med i den och vad som då ändras i koden.
-
-### Maren's Green (maren)
-
-Skrivet 2026-12-26. Byggs till 49 (`vertikalitet/M9A_eel_green_maren.md`). Mått i planen (X; Z), samma i båda städerna.
-
-| Hinder | Var | I dag |
+| | Platt | Klättrande |
 |---|---|---|
-| Fiskhallen med lofterna | X −238 till −222, Z −241 till −231. Tredje loftet slutar vid Z −234,6 | bar mark, gångbar i nätet |
-| Rökerierna | X −233,4 till −222, Z −231 till −221 | bar mark, gångbar |
-| Sju rökställ, ett brädtak och 60 bord, korgar, lårar och tunnor | hela torget, i `assets/places/green.bin` | bara tre stolprader ur planen, utan kropp |
-| Magasinets rum bakom porten | `named_moorings_3`, 19,9–28,1 m längs östra väggen, 8,4 m in | helt hus |
+| Hinder | 2 595 → 3 012 | samma, och åtta till i gränden under The Cut |
+| Noder i nätet | 10 232 → 10 246 | 14 484 → 14 525 |
+| Nummer som får en annan plats | 46, inget som koden, proven, hemmen eller skydden använder | samma 46 |
+| Hem med ny dörr, av 413, och hus med ny dörr, av 1 101 | 0 | 0 |
+| Platser som flyttar, av 70 | 0 | 0 |
+| Vägar från dörr till dörr, av 685 035: längst längre | 7,3 m | 4,8 m |
+| Vägar som blev mer än 10 m kortare | 2 574 | 33 |
+| Invånarnas platser | 9 105 → 9 135 | 7 214 → 7 250 |
+| Väntplatser under tak | 159 → 158 | 136 → 135 |
 
-**Inget av det står i en väg, på en ståplats eller där någon säljer** (räknat på båda näten, provet `everybody_walks_and_stands_where_they_did`).
-Den som lämnar vägen, till exempel för att gå fram till spelaren, kan däremot gå rakt genom husen tills nätet vet om dem. Hunden Pip får 14 m koppel
-tills dess och når inte husen, men väl en del av borden och korgarna (`vertical/t3c-pip`, folk).
+Två körningar ger samma filer, och `--check` godkänner den klättrande staden. Ingen väg i `WAYS` är stängd.
 
-**Vid bakningen:**
+**Med gick:**
 
-* Raden för `named_moorings_3` i `CARVED` tas bort, annars förblir rummet stängt. Med den går `GONE`, fältet `by`, `green::OPEN`, `green::own` och raden om
-  `carved::CARVED` i `green/tests.rs`.
-* `green::stand` läggs till efter `build_city` och syns inte i exporten. Den måste in före, som `fronts::stand` på Cinder Row.
-* **Golv.** Fiskhallens golv ligger 0,50 m över torget, med tre steg framför (X −231,8 till −228,4, Z −242 till −241). Magasinets golv är jämnt med torget,
-  0,25 m över husets eget golv i den klättrande staden. Båda behöver en rad i `src/ground.rs`.
-* **Platser att stå på:** i hallen vid eldarna (−230,6; −237,6) och (−224,0; −238,0), vid rensbordet (−226,1; −239,0), och i magasinet vid stegen
-  (−242,0; −260,5) och innanför porten (−239,5; −261,7).
+* **Bellfoot för folk.** Murarna skrivs med sina öppningar, och `WALLED` är borta. Tre vägar i `WAYS`: mynningen, valvet och grinden. De arton väntplatserna
+  är kvar, och ingen väntar på vägen mellan valvet och grinden (`src/city/bellfoot_wait/aisles.rs`). Mynningen och valvet läggs **före** platserna (`FIRST`). Annars
+  leds platsen i gången rakt genom valvet, över dem som väntar, och vägen från mynningen försvinner. Grinden läggs efter dörrarna, för annars byter ett hus öster om tornet sin
+  väg mot den och får 100 m längre till grannen.
+* **Maren's Green:** fiskhallen, rökerierna, borden och tunnorna är hinder nu, och magasinets rum är öppet. Fiskhallen är stängd för folk, för golvet ligger
+  tre steg upp, och nätet är platt. Två av köerna går runt borden (`round/stand_table.rs`). Pip har kvar sina 14 m.
+* **Skinners' Court, Malt Passage och Tanners' Slip,** som husen står.
+* **Graven, städet och allt som hette `later`** på nio gator. Ordet finns inte längre: en ny sak på en gata heter `thing`.
+* **Grupper om två och tre** vid stora trappan och längs Fabric Way (`scripts/bake_resident_groups.py`), 45 platser i den platta staden och 43 i den klättrande. De fylls före alla
+  andra när spelet har extra invånare, varje grupp av ett hushåll från en dörr intill. De står vända mot varandra, minst sju meter från nästa grupp, utanför trappans bredd
+  och blicken mot rosen, och 2,2 m från vagnarna.
 
-### Graven och städet (maren)
+**Tre prov är omskrivna för att nätet nu känner till torget:** `everybody_walks_round_what_stands_here` på Maren's Green kräver att nätet är stängt mitt i varje sak och att
+magasinet är öppet, `tanners` detsamma för sina hus, och provet där Pip följer den som bär sill går mot magasinet, för fiskborden skymmer den gamla platsen.
 
-Skrivet 2026-12-26. Byggs till 49. De som ska stå där har sina punkter i `crates/cathedral-sim/src/round/at_work.rs` (folk).
-
-| Hinder | Var (X; Z) | Närmaste punkt |
-|---|---|---|
-| Öppen grav på Saint Marens kyrkogård, 85 cm djup | −151,25 till −149,25; −287,85 till −287,15 | Ewart Fitch 0,52 m, Noll Fitch 0,63 m |
-| Jordhögen med spaden | −151,06 till −149,35; −289,12 till −288,12 | Noll Fitch 1,1 m |
-| Städet på sin stubbe i smedjan, det mittersta rummet i `omb_f0145` | omkring (−96,13; 148,07), en halv meter i fyrkant | Sven 0,93 m |
-
-**Vid bakningen:** `maren::dig` och `fronts::set_down` läggs till efter `build_city` och syns inte i exporten. Gravens hinder flyttas till `street_solids`, och ordet
-`later` i `assets/places/cinder_row.tsv` blir `shell` (`scripts/tally/glaziers.py`). `maren::dig` tas sedan bort, och `fronts::set_down` när inte heller någon annan gata har
-rader som heter `later` (gränden under The Cut, sist i filen).
-
-**Nio glasramar och kolhögar på Cinder Row** har flyttat sig sedan bakningen, högst 17 cm, när ramarna slutade gå genom varandra. `MOVED` i `carved.rs` ger
-exporten de gamla hörnen. Listan töms före bakningen, annars skrivs de gamla platserna in igen.
-
-### Innanför Wool Gate (maren)
-
-Skrivet 2026-12-26. Byggs till 50 eller 51 (`vertikalitet/M10B_vastra_handelsgardar.md`). Alla heter `later` i `assets/places/wool_yards.tsv`, med eget mått för varje stad.
-
-| Hinder | Var (X; Z) | Fritt till närmaste väg eller ståplats |
-|---|---|---|
-| Kvarnvingen på sina stöd, framför `omb_f0336` | −31,4 till −27,8; 299,8 till 302,5 | 1,40 m |
-| Två kvarnstenar | −30,0 till −28,6; 303,2 till 305,2 | 1,71 m |
-| Ullbryggan, stolpen med ringar och höhäcken, framför `omb_i0245` | −33,3 till −31,3; 319,7 till 326,1 | 1,14 m |
-| Loftgångens fyra stolpar, framför `omb_f0230` | X −10,3 till −9,8; Z 304,3, 306,6, 308,6 och 310,9 | 0,35 m |
-| Edes tre ställ och karet, vid väggen av `omb_f0231` | 1,4 till 11,4; 311,2 till 311,9 | 0,27 m |
-
-**Vid bakningen:** `later` blir `thing` (`stops` i `scripts/tally/approach.py`), och `put` i `src/city/fronts/works.rs` tar dem då med i `build_city`.
-
-### Mitt emot rökerierna (maren)
-
-Skrivet 2026-12-29. Byggs till 51 (`vertikalitet/M9A_eel_green_maren.md`, steg 3). Alla heter `later` i `assets/places/green_stores.tsv`, med eget mått för varje stad.
-
-| Hinder | Var (X; Z) | Höjd | Fritt till närmaste väg eller ståplats |
-|---|---|---|---|
-| Tre vedtravar längs `omb_f0020` | −241,1 till −239,3, −239,4 till −235,3 och −231,5 till −229,8; Z −208,9 till −208,3 | 1,8, 1,4 och 1,3 m | 0,25 m |
-| Huggkubben, samma vägg | −234,7 till −234,1; −209,0 till −208,5 | 0,5 m, och yxan till 1,0 | 0,22 m |
-| Två fat vid `omb_i0389` | −261,7 till −260,3; −229,6 till −228,5 | 0,8 och 0,7 m | 0,27 m |
-
-**Vid bakningen:** som innanför Wool Gate. `baked=False` tas bort från `STORES` i `scripts/tally/streets.py`, och filen packas om.
-
-### Skinners' Court och Malt Passage: hindren till den andra bakningen
-
-Gården var öppen mark när näten bakades. Husen och bodarna står där nu, men i näten är omkring 4 940 rutor (300 m²) under dem
-fortfarande gångbara. Ingen länk, vagnväg, post, invånarplats eller invånares regnplats ligger där (`skinners::tests`). Den som strosar fritt
-mellan två punkter kan ändå gå genom en vägg tills näten är bakade igen.
-
-Kropparna ligger i `assets/places/skinners.bin` och ställs av `skinners::spawn`, så exporten får med dem av sig själv. Talen är X och Z
-i planen.
-
-| Hinder | Var | Mått |
-|---|---|---|
-| Torkloftet | hörnet (121,2; 125,4), vridet 14° | 10 × 4,3 m. De främre 2,3 m är en öppen valvgång bakom fyra stenstolpar, stängd i båda ändar |
-| Hörnhuset | X 114,8–121,2, Z 120,5–132,0 | 6,4 × 11,5 m |
-| Tornet | X 118,4–122,6, Z 103,7–108,4 | 4,2 × 4,7 m |
-| Gångens och trappavsatsens stolpar | X 118,7, 121,1 och 123,5, Z 114,7–117,1 | sex stycken, 0,3 m |
-| Trappan | X 123,6–129,6, Z 114,6–116,3 | under steget går ingen in |
-| Infartens två väggar | mellan gården och Malt Passage, 10 m djupa | 4,2 och 1,3 m tjocka, med 5,25 m öppning emellan |
-| Spannmålsboden | X 147,35–157,4, Z 119,4–126,55 | 10,1 × 7,2 m. En av spelets gamla stolpar under mälteriet står inne i hörnet |
-| Kölnan | X 151,2–156,4, Z 88,9–93,3 | 5,2 × 4,4 m, eldhålet mot norr, veden, säckarna och kornet bredvid |
-| Mälteriets stolpar | sex vid Z 87 och 105, sex vid Z 114,6 och 119,9 | 0,5–0,6 m |
-| Brädväggar och räcken | Z 114,6: X 148,4–153,2 och 158,0–162,8. Z 107–108: X 143,0–151,3 och 157,0–160,6 | 0,2 m tjocka |
-| Löst: bänkar, fyra spännramar, kar, tunnor, korgar, säckar, korn | intill väggarna | högst 2,6 m |
-
-* **Öppningar som folk ska få:** valvgången under loftet, gången under den täckta bron, infarten (öppen redan i dag) och den lagda
-  vägen från Malt Passage till eldstaden, X 151,5–157 mellan räckena.
-* **Trappan och loftgången** är bara för den som spelar. Inga noder läggs där uppe.
-* **De namngivnas regnplatser** väljs i nätet, inom 6 m från (149; 104,5) under mälteriet. Till dess får omkring två av hundra sin plats i
-  brädräcket vid Z 107. Bakningen rättar det, för platsen måste vara gångbar.
-* **Efter den andra bakningen:** `skinners::tests::before_the_work` och `skinners::tests::stands_at` tas bort, och de två rader i
-  `src/city/mod.rs` som anropar dem.
-* Räknat, inte provat: hindren stänger in en enda gångbar ruta, 0,25 m bred, under loftet. Det är lika i båda städerna.
+Skripten till räkningarna ligger i `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/17-andra-bakningen`: `baka.sh` är hela bakningen, `tal.py` och `rum.py` räknar det som proven
+bär på, `ivagen.py` mäter varje väg och plats mot de nya hindren, och `stangt_nu.py` letar efter punkter i kod och data som har stängts.
 
 ## The Hungry Ox och Draper's Reach: svar på deras önskemål
 
@@ -531,102 +448,3 @@ Omkring 50 provfiler läser näten. Platsernas ägare får de som faller, och in
 
 Skripten till jämförelserna ligger i `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/09-baka-om` och `/home/ran/tmp/cathedralbevy/underlag/evidence/terrang/t3c/14-natbak`:
 `baka.sh` är hela bakningen, `avtryck.py` räknar avtrycken, `gangar.py` och `ronder.py` säger vem som går genom hallarna och när.
-
-## Till den andra bakningen: gränden under The Cut (tally)
-
-Skrivet 2026-12-26. Byggs till 49 (`vertikalitet/M7A_the_cut.md`). **Bara den klättrande staden:** i den platta finns ingen gränd, så exporten av hinder
-och den platta stadens nät ändras inte. Allt står i `assets/places/cut_to_shambles.tsv`. Raderna heter `later` och ställs ut av `fronts::set_down`,
-efter `build_city`, så de syns inte i exporten.
-
-| Hinder | Var (X; Z) | Höjd |
-|---|---|---|
-| Bänk vid väggen till `omb_f0002` | −225,14 till −224,86; 150,90 till 152,18 | 0,5 m |
-| Två tunnor och en balja vid `omb_f0001` | −225,13 till −224,49; 170,71 till 172,62 | 0,8 m |
-| Två tunnor och en balja vid terrassmuren, mitt emot `omb_f0004` | −222,50 till −221,39; 128,96 till 130,29 | 0,8 m |
-| Vedtrave vid terrassmuren, mitt emot `omb_f0005` | −221,89 till −221,38; 115,50 till 116,98 | 0,9 m |
-
-**Inget av det står i en väg, på en ståplats eller för en dörr** (räknat på den klättrande stadens nät: minst 8 cm mer än regeln kräver till närmaste
-gånglinje, som går längs husen vid bänken). Den som lämnar vägen kan gå rakt igenom dem tills nätet vet om dem.
-
-**Vid bakningen:** ta bort `baked=False` för gatan i `scripts/tally/streets.py` och packa om, så blir ordet `thing` och `fronts::stand` ställer ut dem i
-`build_city`. `fronts::set_down` kan tas bort först när inga rader heter `later` längre. `bake_terrace_navigation.py` läser den platta stadens hinder, och där finns de inte. `MOVED` räcker inte, för den flyttar bara det
-som redan står där. Lägg till dem i `footprints()`, före `return made`, annars förblir golvet under dem gångbart:
-
-```python
-for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines():
-    word, _, _, _, _, *ring = line.split("\t")
-    if word in ("thing", "later"):
-        made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
-```
-
-## Till den andra bakningen: gränden på muren (wickmarket)
-
-Skrivet 2026-12-26. Byggs till 50, eller 49 om det hinner (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
-
-| Hinder, vid väggen mot gränden | Var (X; Z) | Höjd |
-|---|---|---|
-| Bänk, `omb_f0362` | −296,79 till −296,49; 64,67 till 65,96 | 0,5 m |
-| Två baljor, `omb_f0362` | −297,12 till −296,52; 66,24 till 67,49 | 0,6 m |
-| Vedtrave, `omb_f0362` | −297,07 till −296,54; 59,91 till 61,41 | 0,9 m |
-| Två tunnor och en balja, `omb_f0363` | −297,28 till −296,64; 54,79 till 56,67 | 0,8 m |
-
-**Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 15 cm mer än regeln kräver).
-
-**Vid bakningen:** raderna heter `later` i `assets/places/river_west_lane.tsv` och ställs ut av `fronts::set_down`, efter `build_city`, så de syns inte i
-exporten. Gatan har `baked=False` i `scripts/tally/streets.py`. Ta bort den raden och packa om, så blir ordet `thing` och `fronts::stand` ställer ut dem i
-`build_city`. Den klättrande stadens skript läser den platta stadens hinder, och där står de på samma ställen, så inget mer behövs.
-
-**Lyfthusets stolpar behöver inget.** De står bara i den klättrande staden, på krönet av terrassmuren vid (−301,9; 77,2), där nätet redan är stängt.
-
-## Till den andra bakningen: Maren's Slip (wickmarket)
-
-Skrivet 2026-12-26. Byggs samtidigt som gränden på muren (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
-
-| Hinder, vid väggen | Var (X; Z) | Höjd |
-|---|---|---|
-| Kärrans flak på ända, `omb_f0167` | −276,87 till −275,49; −334,75 till −333,48 | 2,5 m |
-| Kärrhjul mot väggen, `omb_f0167` | −277,72 till −276,67; −335,44 till −334,62 | 1,1 m |
-| Bänk, `omb_f0369` | −292,57 till −292,12; −325,52 till −324,21 | 0,5 m |
-| Tunna, `omb_f0369` | −291,18 till −290,48; −335,81 till −335,11 | 0,8 m |
-
-**Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 4 cm mer än regeln kräver, vid flaket).
-
-**Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/reed_route.tsv`, och gatan har `baked=False` i `scripts/tally/streets.py`.
-
-## Till den andra bakningen: gården bakom tullmagasinet och River Cartway (wickmarket)
-
-Skrivet 2026-12-26 (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** på samma ställen.
-
-| Hinder, vid väggen | Var (X; Z) | Höjd |
-|---|---|---|
-| Två tunnor under ett segel, `omb_f0361` | −283,45 till −281,63; 69,61 till 70,62 | 1,1 m |
-| Bänk, `omb_f0085` | −311,18 till −309,88; −86,53 till −86,17 | 0,5 m |
-| Pall med korg, `omb_i0177` | −292,33 till −291,82; −100,92 till −100,50 | 0,6 m |
-| Tre bärkorgar, `omb_i0177` | −293,76 till −292,85; −100,90 till −100,36 | 0,7 m |
-| Huggkubbe och korg, `omb_f0090` | −277,07 till −276,00; −85,14 till −84,52 | 0,9 m |
-| Repslagarens hjul, `omb_f0087` | −274,16 till −272,91; −95,97 till −95,33 | 1,5 m |
-
-**Inget av det står i en väg eller på en invånarplats** (räknat på näten i bygge 49, båda städerna: minst 12 cm mer än regeln kräver på gården och 62 cm på
-River Cartway).
-
-**Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/bonded_yard.tsv` och `river_cartway.tsv`, och gatorna har `baked=False` i
-`scripts/tally/streets.py`.
-
-## Till den andra bakningen: portvägen innanför Stone Gate (tanners)
-
-Skrivet 2026-12-26. Byggs till 50 (`vertikalitet/M10A_norra_portstrak.md`). Lika i båda städerna, bara höjden skiljer. Raderna heter `later` i
-`assets/places/fabric_way.tsv` och ställs ut av `fronts::set_down`, efter `build_city`, så de syns inte i exporten.
-
-| Hinder | Var (X; Z) | Höjd |
-|---|---|---|
-| Bänk vid väggen till `omb_f0066` | 321,77 till 323,07; 91,10 till 91,48 | 0,5 m |
-| Två lårar vid `omb_f0069` | 294,35 till 295,45; 93,15 till 93,87 | 1,2 m |
-| Huggna block vid `omb_f0070` | 284,10 till 284,79; 93,92 till 94,32 | 0,3 m |
-| Balja vid `omb_f0071` | 276,66 till 277,15; 94,50 till 94,99 | 0,5 m |
-| Virke vid `omb_f0071` | 275,05 till 276,58; 94,65 till 95,27 | 0,9 m |
-
-Allt står på den norra sidan, där ingen har sin gånglinje längs väggen. Räknat på båda näten: varje linje och ståplats har minst 0,60 m mer fritt än provet
-`what_stands_on_the_street_is_in_nobodys_way` kräver. Vagnen på Lantern Road med dem som leder hästen går 7 cm från blocken, och
-längre från allt annat. Stöttorna under `omb_f0064` ligger inom 16 cm från väggen och är inget hinder.
-
-**Vid bakningen** blir `later` till `thing`: `baked=False` tas bort från `PORT` i `scripts/tally/streets.py`, och gatan packas om.

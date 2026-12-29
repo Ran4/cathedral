@@ -89,7 +89,7 @@ static WAYS: [Way; 9] = [
         climbing: &[
             (BEND, 30.0),
             (GRADINE, 30.0),
-            (MARKET, 32.0),
+            (MARKET, 34.0),
             (GRADINE, 34.0),
             (BEND, 30.0),
             (CHAPTER, 29.0),
