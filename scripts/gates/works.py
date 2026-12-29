@@ -1,0 +1,94 @@
+"""The gates as the game gets them: the masonry, that stands, and the leaves and the bar, that move.
+
+    uv run --no-project --with numpy python scripts/gates/works.py
+
+counts the triangles of every gate, close by and from afar.
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
+
+import afar  # noqa: E402
+import parts  # noqa: E402
+import river  # noqa: E402
+from parts import ROOT, Carpenter, Mason, Works  # noqa: E402
+
+sys.path.append(str(ROOT / "scripts/gator"))
+import town  # noqa: E402
+
+GATES = {gate.GATE.name: gate for gate in (river,)}
+HOUSES = {b["id"]: b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"]}
+
+
+def outline(gate, name):
+    return [(x - gate.middle[0], z - gate.middle[1]) for x, z in HOUSES[name]["polygon"]]
+
+
+def openings(gate):
+    """The windows and the doors that the city hangs in the towers, by tower and side. And the window in the north side of
+    the passage, before the leaves: as (x, y, wide, high)."""
+    out = {"hatch": []}
+    for name in gate.towers:
+        rows = town.openings(HOUSES[name], town.DOORS.get(name), gate.tower_eave)
+        out[name] = [[(o["at"], o["y"], o["w"], o["h"], o["kind"]) for o in row] for row in rows]
+        ring = outline(gate, name)
+        for e, row in enumerate(out[name]):
+            a, b = np.array(ring[e]), np.array(ring[(e + 1) % 4])
+            if a[1] == b[1] == gate.half:
+                x = lambda u: float(a[0] + np.sign(b[0] - a[0]) * u)
+                out["hatch"] += [(x(u), y, w, h) for u, y, w, h, kind in row if kind == "window" and y < 3 and -gate.deep < x(u) < gate.rebate]
+    return out
+
+
+def made(k):
+    return {name: b.arrays() for name, b in k.batches.items() if b.i}
+
+
+def build(name):
+    """By part: its meshes by material. What begins with `~` is for whoever is far away."""
+    own = GATES[name]
+    gate, holes = own.GATE, openings(own.GATE)
+    rings = [outline(gate, tower) for tower in gate.towers]
+    count, out = {}, {}
+
+    def part(what, *makes, seed=0):
+        k = Works(gate.seed + seed)
+        for label, make in makes:
+            before = sum(len(b.i) for b in k.batches.values())
+            make(k)
+            count[f"{what} {label}"] = sum(len(b.i) for b in k.batches.values()) - before
+        return made(k)
+
+    wood = lambda k: Carpenter(k, Mason(k))
+    held = parts.Gate(**{**gate.__dict__, "towers": tuple(zip(gate.towers, rings))})
+    out["stone"] = part(
+        "stone",
+        ("arches", lambda k: parts.arches(k, gate, own.FIRES)), ("store", lambda k: parts.store(k, gate, wood(k))), ("towers", lambda k: parts.towers(k, held, holes)),
+        ("sill", lambda k: parts.sill(k, gate)), ("own", lambda k: own.own(k, gate, holes)), *((("slots", lambda k: parts.slots(k, gate)),) if gate.bar else ()),
+    )
+    far = part("~stone", ("arches", lambda k: afar.masonry(k, gate)), ("store", lambda k: afar.store(k, gate)), ("towers", lambda k: afar.towers(k, gate, rings)))
+    out["stone"] |= {"~" + m: a for m, a in far.items()}
+    if gate.leaves:
+        for side, label in ((1, "south"), (-1, "north")):
+            out[label] = part(label, ("leaf", lambda k: parts.leaf(k, gate, side, side == 1)), seed=70 + side)
+            out[label] |= {"~" + m: a for m, a in part("~" + label, ("leaf", lambda k: afar.leaf(k, gate, side))).items()}
+    if gate.bar:
+        out["bar"] = part("bar", ("bar", lambda k: parts.bar(k, gate, own.LOCKED)), seed=99)
+        out["bar"] |= {"~" + m: a for m, a in part("~bar", ("bar", lambda k: afar.bar(k, gate))).items()}
+    return out, count
+
+
+if __name__ == "__main__":
+    for name in GATES:
+        meshes, count = build(name)
+        for mark in ("", "~"):
+            own = {what: n for what, n in count.items() if what.startswith("~") == bool(mark)}
+            print(name, "afar" if mark else "near", sum(own.values()), own)
+        print("  by material", {f"{part} {m}": len(a["i"]) for part, all_ in meshes.items() for m, a in all_.items() if not m.startswith("~")})
+        print("  hatch", openings(GATES[name].GATE)["hatch"])

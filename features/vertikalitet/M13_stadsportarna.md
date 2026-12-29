@@ -1,4 +1,4 @@
-Status: 2026-12-29 · River Gate har ja som förhandsbild (1081) och skrivs till 53 på `vertical/t10-river-gate-53`. De andra fyra portarna är förslag och väntar på beslut.
+Status: 2026-12-29 · River Gate har ja som förhandsbild (1081) och skrivs till 53 på `vertical/t10-river-gate-53`. Stone Gate är näst på tur, med egen förhandsbild. Wool Gate och Harne Gate får ett fällgaller som inte stoppar någon, och Reed Postern vilar.
 
 # M13 · Stadsportarna, River Gate först
 
@@ -83,12 +83,14 @@ kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 f
 
 **Hinder:** inget av detta behöver ett nytt hinder under 1,81 m, utom två saker som kräver ett eget beslut och en ny bakning:
 
-* **Blad som stänger i Wool Gate och Harne Gate.** Då möter vagnar, folk och spelaren en stängd port på natten.
+* **Blad som stänger i Wool Gate och Harne Gate.** Då möter vagnar, folk och spelaren en stängd port på natten. Det är en
+  spelregel, och den avgör användaren. Tills dess hänger ett fällgaller uppe i valvet, som inte stoppar någon.
 * **En öppen Reed Postern.** Då måste tornets kropp delas och nätet dras igenom. Loren vill det: "a working door".
+  Orkestratorn låter den vara tills vidare (2026-12-29).
 
 ## Ordning
 
 1. River Gate till 53.
-2. Stone Gate därefter, för den har redan blad och delar kod med River Gate.
+2. Stone Gate därefter, för den har redan blad och delar kod med River Gate. Först en förhandsbild (orkestratorn, 2026-12-29).
 3. Wool Gate och Harne Gate tillsammans. De har samma mått.
-4. Reed Postern sist, helst när någon har bestämt om den ska gå att gå igenom.
+4. Reed Postern vilar tills någon har bestämt om den ska gå att gå igenom.
