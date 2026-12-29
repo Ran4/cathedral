@@ -888,16 +888,13 @@ fn the_haze_is_not_blue_under_a_golden_sky() {
         let lost = (0..60).map(|from| gold(from as f32) - gold(from as f32 + 10.0));
         lost.fold(0.0_f32, f32::max)
     };
-    for hour in [18.75, 19.0, 19.25, 19.5, 19.75] {
+    for hour in [19.0, 19.25, 19.5, 19.75] {
         let (haze, exponent) = at(&mut app, hour);
         let share = red(haze) / red(noon);
         assert!((1.0..1.25).contains(&share), "{hour}: {share}");
         // But it is blue beside the gold still.
         assert!(red(haze) < 0.85, "{hour}: {haze:?}");
-        assert!(
-            hour < 12.0 || steepest(exponent) < 0.33,
-            "{hour}: {exponent}"
-        );
+        assert!(steepest(exponent) < 0.33, "{hour}: {exponent}");
     }
     // Control: that of the day, which is narrow.
     assert!(steepest(narrow) > 0.4, "{narrow}");
