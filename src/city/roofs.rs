@@ -944,6 +944,18 @@ impl Roof {
         out.face(skin, &corners[..points.len()], None);
     }
 
+    /// Tiles hung on something upright that looks `way`, as those on the roof.
+    fn hung(&self, out: &mut Raised, skin: Skin, points: &[Vec3], way: Vec3) {
+        let from = self.at(0.0, 1, 1.0);
+        let level = way.cross(Vec3::Y);
+        let mut corners = [(Vec3::ZERO, Vec2::ZERO); 5];
+        for (corner, &point) in corners.iter_mut().zip(points) {
+            let place = vec2((point - from).dot(level), from.y - point.y);
+            *corner = (point, place / PICTURE_M);
+        }
+        out.face(skin, &corners[..points.len()], Some(way));
+    }
+
     /// The round tiles along a ridge.
     fn cap(&self, out: &mut Raised, skin: Skin, line: &[Vec3]) {
         for pair in line.windows(2) {
@@ -1185,10 +1197,16 @@ impl Roof {
             way: self.away(side),
         };
         out.sheet(WALL, &front, [-half, half], [base - 0.05, low], 0.0);
+        // Its cheeks are hung with tiles. Of boards they were paler than the roof, and from the side one saw
+        // nothing of it but them.
+        let tiles = |shade: f32| Skin {
+            shade,
+            ..self.tiles(side)
+        };
         for x in [-1.0, 1.0] {
             let back = self.raised(s + half * x, side, end, top);
             let cheek = [place(half * x, base - 0.05), place(half * x, low), back];
-            out.wall(skin(Of::Oak, 0.85), &cheek, self.level() * x);
+            self.hung(out, tiles(0.8), &cheek, self.level() * x);
         }
         let [ahead, droop, high] = self.lid(s, side, t, walls, end);
         let aside = [s - half - 0.16, s + half + 0.16];
@@ -1199,8 +1217,9 @@ impl Roof {
             self.raised(aside[0], side, end, high),
         ];
         self.tile(out, self.tiles(side), &lid);
-        let ends = [lid[0], lid[1]].map(|end| end - Vec3::Y * 0.06);
-        out.board(1.0, ends, [0.13, 0.03], front.way);
+        let below = [lid[0], lid[1]].map(|end| end - Vec3::Y * 0.12);
+        let edge = [below[0], below[1], lid[1], lid[0]];
+        self.hung(out, tiles(0.55), &edge, front.way);
         out.small(&front, half, [base, low, low], face);
     }
 
@@ -1303,6 +1322,11 @@ fn coping(out: &mut Raised, ring: &[[f32; 2]], top: f32) {
         let head = head.map(|at| (at.extend(top).xzy(), at / PICTURE_M));
         // It has tiles on it, like any wall that the rain falls on.
         out.face(skin(Of::Tile(None), 1.0), &head, Some(Vec3::Y));
+        let [a, b] = [corner(k), corner(k + 1)];
+        let low = top - COPING_Y;
+        let front = [(a, low), (b, low), (b, top), (a, top)];
+        let front = front.map(|(at, y)| at.extend(y).xzy());
+        out.wall(WALL, &front, outward.extend(0.0).xzy());
         let [a, b] = [inner(k), inner(k + 1)];
         let low = top - BEHIND_M;
         let back = [(a, low), (b, low), (b, top), (a, top)];

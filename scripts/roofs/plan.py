@@ -580,12 +580,14 @@ def sunk(house):
     their ridges no higher than the lid was. No chimney stands higher than those of the city do over their ridges."""
     h = stable(house["id"])
     of = lambda n: share(h, n)
-    out = []
-    for i, ((x0, x1), (z0, z1)) in enumerate(form.GAUNT):
+    out, last = [], len(form.GAUNT) - 1
+    across = [(z0 + (COPING if i == 0 else 0), z1 - (COPING if i == last else 0)) for i, (_, (z0, z1)) in enumerate(form.GAUNT)]
+    rises = [min(4.2, max(1.25, (d - c) * 0.32 + 0.65)) for c, d in across]
+    # All end at one height: between two that did not, one saw in under the higher.
+    foot = 0.08 - 0.09 - max(rises)
+    for i, (((x0, x1), _), (c, d), rise) in enumerate(zip(form.GAUNT, across, rises)):
         a, b = x0 + COPING, x1 - COPING
-        c, d = z0 + (COPING if i == 0 else 0), z1 - (COPING if i == len(form.GAUNT) - 1 else 0)
-        rise = min(4.2, max(1.25, (d - c) * 0.32 + 0.65))
-        out.append(say("sunk", a, c, b, d, 0.08 - 0.09 - rise, rise, 0.10 + 0.16 * of(60 + i), 0.7 * (of(66 + i) - 0.5), 6))
+        out.append(say("sunk", a, c, b, d, foot, rise, 0.10 + 0.16 * of(60 + i), 0.7 * (of(66 + i) - 0.5), 6))
         long = b - a
         for w in (0, 1):
             for j in range(3):
