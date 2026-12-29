@@ -487,7 +487,7 @@ SLUICE = Street(
     signs={
         "omb_f0050": [(-0.28, -1.0, (1, 0))], "omb_f0054": [(0.28, 0.9, (1, 1))], "omb_f0021": [(0.0, -1.1, (1, 0))], "omb_f0056": [(0.3, 0.9, (1, 3))],
     },
-    trades={"omb_f0051": "simples", "omb_f0053": "reeds"},
+    trades={"omb_f0051": "simples", "omb_f0053": "reeds"}, dried={"omb_f0051"},
     # The ends of the two rows, that one sees from the Green.
     beside={"omb_f0050": [(1,)], "omb_f0021": [(3,)]},
     # A box and firewood by the door of the labourer, and there and before Sibbe's the city has a block of stone with

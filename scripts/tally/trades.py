@@ -395,10 +395,33 @@ def herbs(k, f, room, r):
         k.lathe(k.dark, g, [(0.0, -long), (0.050, -long * 0.94), (0.082, -long * 0.74), (0.050, -long * 0.58)], n=6)
 
 
+# What the heads of a great bunch look like when they are dry: yarrow, wormwood, lavender and tansy.
+DRIED = ((0.175, 0.160, 0.115), (0.100, 0.115, 0.075), (0.105, 0.092, 0.118), (0.165, 0.128, 0.058))
+
+
+def sheaf(k, g, long, wide, head, r):
+    """A great bunch with its heads down: a dark heart, and round that the stalks, of which no two end together."""
+    k.pole(g.at(0, 0.04, 0), g.at(0, -0.10, 0), 0.010, HEMP, k.sack, 4, 1.0, ends=False)
+    k.dark.brush = dull((0.050, 0.052, 0.032))
+    k.lathe(k.dark, g, [(0.0, -long * 0.84), (wide * 0.60, -long * 0.70), (0.030, -0.10), (0.0, -0.05)], n=5)
+    count = 9
+    for i in range(count):
+        t = 2 * pi * (i + r.uniform(-0.2, 0.2)) / count
+        at = lambda out, y, across: g.at(sin(t) * out + cos(t) * across, y, cos(t) * out - sin(t) * across)
+        belly, tip, spread = -long * r.uniform(0.52, 0.64), -long * r.uniform(0.82, 1.04), wide * r.uniform(0.72, 1.12)
+        look = g.way(sin(t), 0.25, cos(t))
+        k.dark.brush = dull(vec(0.092, 0.092, 0.054) * r.uniform(0.75, 1.15))
+        k.dark.quad(at(0.034, -0.07, -0.012), at(wide * 0.74, belly, -wide * 0.20), at(wide * 0.74, belly, wide * 0.20), at(0.034, -0.07, 0.012), normal=look)
+        k.dark.brush = dull(vec(*DRIED[head % 4]) * r.uniform(0.72, 1.15))
+        k.dark.face([at(wide * 0.74, belly, -wide * 0.20), at(spread, (belly + tip) / 2, -wide * 0.27), at(spread * 0.92, tip, 0.0), at(spread, (belly + tip) / 2, wide * 0.27), at(wide * 0.74, belly, wide * 0.20)], look, [(0, 0)] * 5)
+
+
 def simples(k, f, room, r):
-    """All that an old seller of herbs has cut on the south wall, in a row as long as her front."""
-    for x in (-0.68, 0.68):
-        herbs(k, f.on(x, 0, 0), room, r)
+    """All that an old seller of herbs has cut on the south wall, as long as there is room for. The longest hang
+    higher up (`chapter.dried`)."""
+    for i in range(7):
+        g = f.on(-1.17 + 0.39 * i, 0, 0, turn=r.uniform(0, 60), roll=r.uniform(-4, 4))
+        sheaf(k, g, min(room - 0.04, r.uniform(0.50, 0.62)), r.uniform(0.135, 0.165), i * 3, r)
 
 
 def reeds(k, f, room, r):

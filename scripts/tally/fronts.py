@@ -169,6 +169,8 @@ class Street:
         self.carved, self.spires, self.flags, self.slates = 0, set(), {}, {}
         # Where along the front a weaver hangs out new cloth, and where there is a pole with what (`chapter.AIRED`).
         self.woven, self.aired = {}, {}
+        # Great bunches of herbs dry under the gable of these.
+        self.dried = set()
         # Whether the plaster has the colour that the city gives the house, so that one knows it again.
         self.washed = False
         # Which of the other walls of a house get a few timbers, by their number, and from which height if not from
@@ -1618,6 +1620,8 @@ def build(street):
             chapter.slate(k, h, street.slates[h.id])
         if h.id in street.woven and not chapter.lengths(k, h, street.woven[h.id], r, CLEAR):
             print("no room for the cloth at", h.id)
+        if h.id in street.dried and not chapter.dried(k, h, r):
+            print("no room for the herbs at", h.id)
         if h.id in street.aired and not chapter.airing(k, h, *street.aired[h.id], r, CLEAR):
             print("no room for a pole at", h.id)
         if h.id in street.poled:
