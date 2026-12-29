@@ -1119,9 +1119,11 @@ def boat(w):
         across = unit(np.cross(tip - foot, vec(r.uniform(-1, 1), 0, 1))) * 0.011
         g.brush = vec(0.78, 0.66, 0.30) * r.uniform(0.5, 0.95)
         for way in (-1, 1):
-            face = np.cross(across, tip - foot) * way
-            g.face([foot - across, foot + across, bend + across * 0.8, bend - across * 0.8], face, [(0, 0)] * 4)
-            g.face([bend - across * 0.8, bend + across * 0.8, tip], face, [(0, 0)] * 3)
+            # Its two sides are a hair apart. In the same place, one sees either of them.
+            face = unit(np.cross(across, tip - foot)) * way
+            a, b, c, d, e = (q + face * 0.0015 for q in (foot - across, foot + across, bend + across * 0.8, bend - across * 0.8, tip))
+            g.face([a, b, c, d], face, [(0, 0)] * 4)
+            g.face([d, c, e], face, [(0, 0)] * 3)
 
 
 def goods(w):
