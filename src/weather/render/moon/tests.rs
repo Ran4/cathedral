@@ -1,7 +1,7 @@
 use super::{
     super::{
         CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, INDOORS, NIGHT_SHADE, VEIL_M, Veil,
-        shade_light, veil_mesh,
+        in_low_sun, shade_light, veil_mesh,
     },
     *,
 };
@@ -729,8 +729,8 @@ fn no_band_lies_between_the_land_and_the_sky() {
         (2, 7.0, [0.4082, 0.5340, 0.6102]),
         (2, 12.0, [0.4144, 0.5537, 0.6723]),
         (2, 17.0, [0.4082, 0.5340, 0.6102]),
-        (2, 19.0, [0.2065, 0.2668, 0.2994]),
-        (2, 19.5, [0.1359, 0.1776, 0.2062]),
+        (2, 19.0, [0.2677, 0.2558, 0.2346]),
+        (2, 19.5, [0.1796, 0.1699, 0.1581]),
         (2, 22.0, [0.0371, 0.0613, 0.1126]),
         (3, 4.0, [0.0371, 0.0609, 0.1095]),
     ] {
@@ -859,6 +859,73 @@ fn the_haze_has_the_tone_of_the_sky_where_they_meet() {
         // Control: in the grey of the hour before, it lies as another field.
         assert!(grey / tone(sky) < 0.7, "{day}, {hour}: {grey}");
     }
+}
+
+/// The sky over the land is brown and golden all round when the sun is low. The haze under it
+/// stayed as blue as at noon, and where the gold round the sun ended in it there stood an edge.
+#[test]
+fn the_haze_is_not_blue_under_a_golden_sky() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let at = |app: &mut App, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let fog = fog.single(world).unwrap();
+        (fog.color.to_linear(), fog.directional_light_exponent)
+    };
+    let red = |haze: LinearRgba| haze.red / haze.blue;
+    let (noon, narrow) = at(&mut app, 12.0);
+    // How much of the gold is lost in ten degrees, where it is most.
+    let steepest = |exponent: f32| {
+        let gold = |degrees: f32| degrees.to_radians().cos().powf(exponent);
+        let lost = (0..60).map(|from| gold(from as f32) - gold(from as f32 + 10.0));
+        lost.fold(0.0_f32, f32::max)
+    };
+    for hour in [5.5, 19.0, 19.25, 19.5, 19.75] {
+        let (haze, exponent) = at(&mut app, hour);
+        let share = red(haze) / red(noon);
+        assert!((1.2..1.8).contains(&share), "{hour}: {share}");
+        assert!(
+            hour < 12.0 || steepest(exponent) < 0.33,
+            "{hour}: {exponent}"
+        );
+    }
+    // Control: that of the day, which is narrow.
+    assert!(steepest(narrow) > 0.4, "{narrow}");
+
+    // The haze is as light as before, and by day and in the night it has its own colour.
+    let color = Color::srgb(0.4, 0.5, 0.6);
+    let warm = in_low_sun(color, 1.0).to_linear();
+    let light = warm.luminance() / color.to_linear().luminance();
+    assert!((light - 1.0).abs() < 0.001, "{light}");
+    let plain = in_low_sun(color, 0.0).to_linear().to_vec3();
+    assert!(plain.distance(color.to_linear().to_vec3()) < 0.001);
+    let (day, _) = at(&mut app, 15.0);
+    assert!((red(day) / red(noon) - 1.0).abs() < 0.02, "{day:?}");
+    let (night, _) = at(&mut app, 23.0);
+    assert!(red(night) < red(noon), "{night:?}");
+
+    // Control: under a closed sky there is no gold.
+    let overcast = WeatherTimeline::new(WeatherConfig {
+        mode: WeatherMode::Forced(WeatherKind::Overcast),
+        ..default()
+    })
+    .sample(2.9);
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(overcast, 0.25);
+    for _ in 0..80 {
+        app.update();
+    }
+    let (closed, _) = at(&mut app, 19.5);
+    assert!(red(closed) < red(noon), "{closed:?}");
 }
 
 /// The colour of a dome so many degrees over the horizon, or in the glow so many from the sun.
