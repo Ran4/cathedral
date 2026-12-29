@@ -38,9 +38,9 @@ features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
 features/folket_arbetar.md ⟨solo⟩ [alla fem rörelserna i develop (50) och godkända i spelet, kvar: tre småfel till 51]
 features/arenden_mellan_klockorna.md ⟨solo⟩ [trettio går ut mellan klockorna sedan 51. Kvar till 53: korta ärenden för 80 av de extra, och byten i grupperna]
-features/runt_sakerna_vid_dorrarna.md ⟨solo⟩ [folk går runt tunnor, lådor, säckar och ved vid dörrarna. Skrivet till 54, bakas 2026-12-30]
 features/ingen_star_i_nagon.md ⟨solo⟩ [byggd till 52: riktiga köer vid stånden och en plats per person, så att ingen står i någon annan. Kvar: 52 i develop]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [i develop (48), folk i verkstäder, hallar och kyrkogård sedan 49. Den andra bakningen, med Bellfoot, Maren's Green, Skinners' Court och Tanners' Slip, är gjord till 52. Kvar: 52 i develop]
+features/runt_sakerna_vid_dorrarna.md ⟨solo⟩ [folk går runt tunnor, lådor, säckar och ved vid dörrarna. Skrivet till 54, bakas 2026-12-30]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
