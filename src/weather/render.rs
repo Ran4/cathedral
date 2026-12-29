@@ -1147,7 +1147,10 @@ const FIRST_LIGHT: Vec3 = Vec3::new(0.83, 0.72, 0.29);
 /// How the haze is coloured by the low sun. The sky over the land is brown and golden then all
 /// round, and the haze under it was as blue as at noon. Where the gold round the sun came to an
 /// end in it there stood an upright edge.
-const LOW_SUN: Vec3 = Vec3::new(1.32, 0.95, 0.76);
+///
+/// It is less than half of what the sky has, for the haze is to be blue beside the gold still. With
+/// more it was as grey as smoke.
+const LOW_SUN: Vec3 = Vec3::new(1.12, 0.98, 0.91);
 
 /// The haze with so much of the colour of the low sun, and as light as before.
 fn in_low_sun(haze: Color, share: f32) -> Color {
