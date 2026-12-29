@@ -73,8 +73,6 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     assert!((40_000..110_000).contains(&faces), "{faces} triangles");
 }
 
-/// The first pictures from the game had the relief as a colour. The walls got no sun at noon,
-/// and only the upper edge of each stone was lit.
 /// In the lane one sees where the front ends and the back begins, half a metre lower in the city
 /// that climbs. The picture of the stone keeps its height over the street, so no course breaks off.
 #[test]
@@ -112,6 +110,8 @@ fn the_courses_run_on_from_the_front_to_the_back() {
     assert!(most(mesh) > 0.09);
 }
 
+/// The first pictures from the game had the relief as a colour. The walls got no sun at noon,
+/// and only the upper edge of each stone was lit.
 #[test]
 fn the_relief_is_read_as_numbers() {
     let mut settings = ImageLoaderSettings::default();
