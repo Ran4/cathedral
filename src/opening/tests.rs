@@ -154,8 +154,10 @@ fn in_the_dark_the_camera_takes_in_the_whole_city_and_shows_none_of_it() {
 fn a_view_expects_the_light_of_the_sky_until_it_has_it() {
     type Lights = RenderViewLightProbes<EnvironmentMapLight>;
     let mut world = World::new();
+    world.init_resource::<RenderAssets<GpuImage>>();
     let first = world.spawn(Camera3d::default()).id();
-    let mut light = Lights::default();
+    let mut light =
+        EnvironmentMapLight::create_render_view_light_probes(None, &RenderAssets::default());
     light
         .main_entity_to_render_light_probe_index
         .insert(first.into(), 0);
