@@ -670,6 +670,42 @@ fn the_watch_leave_the_middle_of_a_station_to_whoever_is_kept() {
     }
 }
 
+/// The keeper of the Stone House is not sent after anybody while she is due there, also when she has
+/// not come there yet (`orders::pursue`).
+#[test]
+fn whoever_is_on_the_way_to_a_cell_is_due_there() {
+    let nav = nav();
+    let [keeper, kept] = ["p009w", "kept0"].map(ActorId::from_raw);
+    let mut world = base_world();
+    world.nav = Some(std::sync::Arc::new(nav.clone()));
+    let start = nav.node_point(nav.place("The Wickmarket").unwrap().node);
+    for (id, job) in [(&keeper, "bailiff_and_gaoler"), (&kept, "mason")] {
+        world.add_character(person(id.as_str(), start, Some(job), Significance::Minor));
+    }
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock_on(Office::Dayspring, 1));
+    let due = |world: &World, id: &ActorId, office| {
+        round.is_due_at_a_cell(world, id, at_office(office, Weekday::Second))
+    };
+    // Nobody is kept there yet.
+    assert!(!due(&world, &keeper, Office::Dayspring));
+    let station = crate::custody::stone_house(&world.places).unwrap();
+    let guard = keeper.clone();
+    world.custody.seize(kept.clone(), guard, None, station, 0.0);
+    assert!(
+        !due(&world, &keeper, Office::Dayspring),
+        "only on the way there"
+    );
+    assert!(world.custody.commit(&kept, 0.0).is_some());
+    assert!(
+        !crate::custody::keeps_a_post(&world, &keeper),
+        "she is at the Wickmarket"
+    );
+    assert!(due(&world, &keeper, Office::Dayspring));
+    // Control: somebody whose work is elsewhere.
+    assert!(!due(&world, &kept, Office::Dayspring));
+}
+
 /// Bellfoot Passage has an arch to the square and a gate to the yard, by X and Z, and the streets
 /// lead through both.
 const OPENINGS: [[f64; 4]; 2] = [

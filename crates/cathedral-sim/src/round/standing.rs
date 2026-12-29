@@ -170,6 +170,11 @@ impl Round {
             && (self.crowded || taken_about(world, id, target, 0.0).is_empty())
     }
 
+    /// Whether somebody stands at `at`, or is on the way there.
+    pub(super) fn is_taken(&self, world: &World, id: &ActorId, at: Vec3) -> bool {
+        !self.crowded && !taken_about(world, id, at, 0.0).is_empty()
+    }
+
     /// [`free_beside`], unless a test wants the city as it was before.
     pub(super) fn free_near(
         &self,
@@ -228,13 +233,14 @@ impl Round {
 
     /// Where `id`, who is where they belong at `anchor`, steps when they stand in somebody. That one
     /// stays: whoever is the first to notice it moves. `None` when nobody is there, or there is no
-    /// room beside them.
+    /// room beside them that is `open`.
     pub(super) fn step_out_of(
         &self,
         world: &World,
         nav: &NavData,
         id: &ActorId,
         anchor: Vec3,
+        open: impl Fn(Vec3) -> bool,
     ) -> Option<Vec3> {
         // A step of a few centimetres is left to the crowd.
         const TOUCH_M: f64 = ELBOW_ROOM_M - 0.05;
@@ -261,7 +267,10 @@ impl Round {
             false => ROUND_ARRIVE_RADIUS_M,
         };
         let far = here.distance(anchor).max(radius - 0.1);
-        let may = |p: Vec3| p.distance(anchor) <= far && (!post || self.leaves_room(world, nav, p));
+        let may = |p: Vec3| {
+            let near = p.distance(anchor) <= far;
+            near && open(p) && (!post || self.leaves_room(world, nav, p))
+        };
         free_beside(world, nav, id, here, DOORSTEP_M, may)
     }
 
