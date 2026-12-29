@@ -405,6 +405,51 @@ fn local_phase_and_cause_updates_leave_the_cold_world_revision_alone() {
 }
 
 #[test]
+fn whoever_comes_to_a_place_turns_the_way_one_looks_there() {
+    let (mut world, mut round, clock) = fixture(1, Office::Dayspring);
+    let id = round.residents.order[0].clone();
+    let mut residents = std::mem::take(&mut round.residents);
+    let mut r = residents.people.remove(&id).unwrap();
+    let patch = &nav().resident_places().patches[r.patch];
+    let target = (r.preferred_spot + 1) % patch.spots.len();
+    assert!(start_move(
+        &mut round,
+        &mut world,
+        nav(),
+        &mut residents,
+        &id,
+        &mut r,
+        target,
+        true
+    ));
+    residents.people.insert(id.clone(), r);
+    round.residents = residents;
+    let yaw = patch.spots[target].facing_yaw;
+    let off = |world: &World| {
+        let left = yaw - world.characters[&id].facing_yaw();
+        left.sin().atan2(left.cos()).abs()
+    };
+    let mut told = false;
+    for step in 1..=200 {
+        let now = step as f64 * 0.05;
+        slice(&mut world, &mut round, &clock, now, &BTreeSet::new());
+        let mut moved = BTreeSet::new();
+        round.face_residents(&mut world, None, 0.05, &mut moved);
+        told |= moved.contains(&id);
+        if round.residents.people[&id].spot == Some(target) && off(&world) < 1e-6 {
+            break;
+        }
+    }
+    assert_eq!(round.residents.people[&id].spot, Some(target));
+    assert!(told && off(&world) < 1e-6, "{told} {}", off(&world));
+    // Control: who talks with the player goes on looking at them.
+    round.residents.turning.insert(id.clone(), yaw + 1.0);
+    let mut moved = BTreeSet::new();
+    round.face_residents(&mut world, Some(&id), 0.05, &mut moved);
+    assert!(moved.is_empty() && round.residents.turning.is_empty());
+}
+
+#[test]
 fn removing_a_nonmoving_patchmate_preserves_the_active_departure_claim() {
     let (mut world, mut round, clock) = fixture(1, Office::Dayspring);
     let id = round.residents.order[0].clone();

@@ -126,19 +126,28 @@ pub(super) fn from_an_opening(
                 .iter()
                 .any(|&[x0, z0, x1, z1]| (x0..=x1).contains(&p.x) && (z0..=z1).contains(&p.z))
     };
-    let (start, end, at, door) = if leaving {
-        let i = path.iter().position(|p| !within(p));
-        let i = i.unwrap_or(path.len() - 1);
-        let back = path[..=i].iter().rev().copied().chain([from]);
-        (0, i, path[i], Door::first(back)?)
+    // From the outer end to the place, whether one comes or goes.
+    let whole: Vec<Point> = if leaving {
+        path.iter().rev().copied().chain([from]).collect()
     } else {
-        let start = path.iter().rposition(|p| !within(p)).map_or(0, |k| k + 1);
-        let at = if start > 0 { path[start - 1] } else { from };
-        let on = std::iter::once(at).chain(path[start..].iter().copied());
-        (start, path.len(), at, Door::first(on)?)
+        std::iter::once(from).chain(path.iter().copied()).collect()
     };
-    let place = if leaving { from } else { *path.last()? };
+    let place = *whole.last()?;
     let west = place.x < 34.45;
+    let door = |k: usize| Door::first(whole[k..].iter().copied());
+    // The street nearest to a place can lie across a wall from it. The way there from the yard leads
+    // in by the gate, out to the square and in again. Whoever is in stays in.
+    let first = whole.iter().position(within);
+    let first = first.and_then(|k| k.checked_sub(1));
+    let first = first.filter(|&k| door(k).is_some_and(|door| door != Door::Mouth));
+    let last = || whole[..path.len()].iter().rposition(|p| !within(p));
+    let k = first.or_else(last).unwrap_or(0);
+    let (at, door) = (whole[k], door(k)?);
+    let (start, end) = if leaving {
+        (0, path.len() - 1 - k)
+    } else {
+        (k, path.len())
+    };
     let in_the_porch = inside(at, false) && (35.15..39.95).contains(&at.x);
     let same_side = if west { at.x < 35.15 } else { in_the_porch };
 

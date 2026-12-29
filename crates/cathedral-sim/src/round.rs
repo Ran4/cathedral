@@ -9347,6 +9347,10 @@ fn decide_with_clock(
         let step = space.step_aside(nav, character, anchor, person.leash_m);
         return (step.map_or(Decision::Stay, Decision::LocalWander), None);
     }
+    // A household wakes up at one door, and a walk can end where somebody already stands.
+    if let Some(aside) = round.step_out_of(world, nav, id, anchor) {
+        return (Decision::LocalWander(aside), None);
+    }
     let local = |target| space.filter(|s| s.near(position) || s.near(target));
     let apart = leg.is_some_and(|leg| round.has_a_post_at(nav, id, leg.at));
     let allowed = |target| {

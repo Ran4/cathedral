@@ -5502,6 +5502,11 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         logged(said, &reviewed) > 0
     });
     slower(&mut a);
+    // She has come to her post across the city by then. On her way there she can run into
+    // whoever is sent, and then she is in the Stone House before the sergeant has heard of it.
+    let state = &mut a.engine.world_mut().characters.get_mut(&singer).unwrap().state;
+    state.position_m = Vec3::new(180.5, 4.06, -460.0);
+    state.movement = None;
     let (notice, _) = order_of(a.engine.world(), ordering).expect("the singer ordered taken");
     a.step_until(1_500, "the bench sergeant has the order", none, |city, _| {
         order_of(city.engine.world(), ordering)
@@ -5524,7 +5529,14 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         let off = planar(at, city.position_of(keeper.as_str()));
         escorting && !off_plane(at) && off > 3.0 * cathedral_sim::HEARING_RADIUS_M
     };
+    let mut steps = 0;
     a.step_until(4_000, "the singer walked out into the street", none, |city, _| {
+        if let Some((_, order)) = order_of(city.engine.world(), ordering) {
+            for step in &order.log[steps..] {
+                eprintln!("  {:?}: {step:?}", clock(city).hour_minute());
+            }
+            steps = order.log.len();
+        }
         walking_in(city)
     });
     let record = a.engine.world().custody.get(&singer).cloned().expect("in charge");
