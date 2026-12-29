@@ -374,8 +374,9 @@ fn the_grain_goes_along_the_timbers_of_every_house() {
             house.id
         );
     }
-    // Those that step out over the street, and those that do not.
-    assert!(houses.iter().all(|count| *count > 200), "{houses:?}");
+    // Those that do not step out over the street, and those that do. The latter grow fewer with
+    // every street that gets its fronts.
+    assert!(houses[0] + houses[1] > 600 && houses[1] > 0, "{houses:?}");
 }
 
 /// Every wall of the city knows how high over its street it is.
