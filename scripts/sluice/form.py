@@ -1099,15 +1099,20 @@ def boat(w):
     for k in range(n):
         a, b = 2 * pi * k / n, 2 * pi * (k + 1) / n
         i.round(ringed + vec(0.11 * cos(a), 0.11 * sin(a), 0), ringed + vec(0.11 * cos(b), 0.11 * sin(b), 0), 0.024, n=5, base=RUST * 0.8, ends=False)
-    # A grey line of silt round the gate, where the water stood.
+    # Grey silt round the gate, as high as the water stood. Its upper edge is level and sharp, as water leaves it,
+    # with a pale rim of lime over it. Downwards the rain has taken more and more of it.
     foot = ring(FOOT)
     front = foot[2].moved(foot[2].length / 2)
-    w.lime.brush = vec(0.84, 0.835, 0.81)
-    silt = lambda u, y: float(np.clip(0.80 + 0.5 * noise(vec(u * 1.7, 0, 3)[None], 31)[0] - abs(y - WATER + 0.02) / 0.13, 0, 1))
+    ragged = lambda u, y: 0.5 + 0.5 * float(noise(vec(u * 1.3, y * 0.5, 3)[None], 31)[0])
+    silt = lambda u, y: float(np.clip(0.86 - 0.50 * (WATER - y) / 1.5 - 0.30 * ragged(u, y) * (WATER - y) / 0.5, 0.0, 1))
+    rim = lambda u, y: 0.75 * (0.4 + 0.6 * ragged(u, y)) * (y < WATER + 0.05)
     for wall, span, d in ((foot[1], (0, foot[1].length), 0.026), (foot[3], (0, foot[3].length), 0.026),
                           (front, (-FOOT[0], -SLOT[1]), 0.026), (front, (SLOT[1], FOOT[0]), 0.026), (front, (-2.12, 2.12), BAY_BACK - 0.12),
                           (front, (-BAY, -2.14), BAY_BACK + 0.026), (front, (2.14, BAY), BAY_BACK + 0.026)):
-        w.mason.lime(w.lime, wall, span, (WATER - 0.16, WATER + 0.12), d, silt, cell=0.14)
+        w.lime.brush = vec(0.24, 0.24, 0.235)
+        w.mason.lime(w.lime, wall, span, (WATER - 1.5, WATER), d, silt, cell=0.42)
+        w.lime.brush = vec(1.10, 1.09, 1.05)
+        w.mason.lime(w.lime, wall, span, (WATER, WATER + 0.10), d, rim, cell=0.42)
     # Grass has seeded itself in what blew into her.
     r = np.random.default_rng(12)
     g = w.plaster
@@ -1382,7 +1387,7 @@ def weather(name, a):
     light = np.where(up < -0.5, light - 0.28, light)
     # Under the old line of the water the gate is darker, as far as the houses beside it.
     wet = side & (np.abs(p[:, 0]) + p[:, 2] < 5.45) & (p[:, 1] < WATER) & (p[:, 2] > -7)
-    light = np.where(wet, light * 0.68, light)
+    light = np.where(wet, light * 0.66, light)
     light = np.maximum(light - 0.55 * soot.clip(0, 1), 0.20)
     moss = np.where(up > 0.4, 0.08, 0)
     c[:, 0] *= light
