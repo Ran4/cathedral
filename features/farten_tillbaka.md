@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Målet är nått på en ledig dator, i bygge 47,** och 50 är snabbare än 49: 6,84 ms mot 7,07 i snitt på sex platser i release. Fulla krogen tar 1 ms mindre. Från start till spel tar det 8,4 s första gången och 7,0 därefter. Kvar: samma mätning med en webbläsare igång, och snabbare mark till 51.
+Status: 2026-12-29 · **Målet är nått på en ledig dator, i bygge 47,** och 50 är snabbare än 49: 6,84 ms mot 7,07 i snitt på sex platser i release. Fulla krogen tar 1 ms mindre. Från start till spel tar det 8,4 s första gången och 7,0 därefter. Kvar: samma mätning med en webbläsare igång, snabbare mark till 51, och två saker i starten till 52.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 
@@ -57,7 +57,14 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
    triangel, och tabellerna räknades efter varandra. Marken ska bli densamma till sista biten: provet `slow::the_ground_has_sums` skriver
    ut summor som jämförs mellan två byggen. Håller marken ändå upp starten mer än 0,3 s (`ground` minus `card` i `[start]`) bakas den
    till en fil (929).
-   **Kvar att pröva:** spelets egen kod byggs med `opt-level = 1`, och nästan hela byggtiden före bilden är sådan kod.
+   **Mätt i 50, release** (`measure-n50e-release`): hela väntan 8,4 s kallt och 7,0 varmt. De två största stegen är bilder och nät till
+   grafikkortet, 1,64 s, och grafikkortets program, 1,18 s varmt och 2,47 kallt.
+   **Programmen och bilderna, skrivet till 52, inte mätt** (leverans 1029). Himlens ljus kommer till kameran omkring 0,55 s efter att
+   materialen är klara, och då beställdes varje program i huvudbilden en gång till. Nu får ritaren veta det från första bildrutan
+   (`CATHEDRAL_LATE_SKY=1` ger det gamla). Antalet program sist på `[start]`-raden var 196 och ska sjunka. Bilderna lämnas över till
+   ritaren i stället för att kopieras (`CATHEDRAL_KEEP_PICTURES=1` ger det gamla). `[start]` har tre nya tider: `handed over`, när
+   ritaren tar över, `pictures up` och `meshes up`, när bilderna och näten är skickade, var för sig. En rad
+   `[opening] to the graphics card in one frame` säger hur många MB det var av varje.
 6. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
 
 **Tills orsaken är känd: inga nya materialsorter.** En ny plats använder dem som finns.
@@ -91,6 +98,58 @@ Regeln för hus på långt håll står för 0,57 av det. Hörnen där gick från
 * **Skillnader på 0,2 ms går inte att se i bildrutans tal.** Korta stötar tog omkring 15 % av tiden, orsaken är okänd.
 * **Skuggpassen mäts inte för sig än.** Gator bygger det, så att två varv räcker.
 * **Inte mätt:** samma sak på dagen med en webbläsare, som delar grafikkortet. Där låg 46 2,3 ms över 38 på Wickmarket.
+
+## Möjligt senare: bilderna packade på grafikkortet (BC7)
+
+Status: inte påbörjat. Beslutas när `pictures up` och `meshes up` är mätta i 52. **Är det bilderna som tar uppladdningens tid är det här
+nästa steg, är det näten ger det nästan ingenting i starten.** Talen är räknade ur filerna 2026-12-29. Hela spelets minne på kortet är inte mätt;
+läs det med `nvidia-smi --query-gpu=memory.used` i ett mätjobb, före och efter.
+
+Alla bilder ligger okomprimerade på kortet i dag, 4 byte per bildpunkt. BC7 och BC5 är kortets egna format med 1 byte.
+
+| Bilder | Filer | På kortet nu, MB | Packade, MB | Format |
+|---|---:|---:|---:|---|
+| Färger: sten, trä, golv, puts | 34 | 498 | 124 | BC7 |
+| Folk, kläder och djur | 57 | 154 | 39 | BC7 |
+| Reliefer | 20 | 144 | 36 | BC5, bara lutningen i två led |
+| Hur våta golven är | 3 | 33 | 8 | BC7 |
+| Glasmålningarna och rosfönstret | 3 | 17 | 17 | som nu |
+| Gatans relief och väggarnas slitage | 2 | 22 | 22 | som nu |
+| Stadens gatukarta, en stad i taget | 1 | 31 | 31 | som nu |
+| **Summa** | **120** | **899** | **277** | |
+
+Dessutom finns omkring 0,1 GB PNG-bilder. De kan packas på samma sätt om de först görs om till KTX2. På disken blir filerna högst lika stora
+som på kortet, 277 MB mot 304 nu.
+
+**Vad provet visade.** Varje fil är prövad på ett litet utsnitt, med en egen enkel packare som bara använder ett av formatets åtta lägen. Ett
+färdigt verktyg ger lika bra eller bättre bilder.
+
+* **Färgerna klarar det,** folk och kläder också. Vid full storlek är 99 % av bildpunkterna högst 5 steg fel av 255, och bredvid den gamla bilden
+  syns ingen skillnad. Sämst av dem är gatstenen och Coswalds lera.
+* **Glaset klarar det inte.** Blyspröjsen är smala och skarpa mot starka färger, och där blev felen upp till 215 av 255.
+* **Relieferna klarar inte BC7.** Lutningen blir i snitt 1 till 4 grader fel, och mest i fogarna, där ljuset syns. De ska ha BC5, som packar två
+  led var för sig. Bevy känner igen formatet och räknar ut det tredje ledet, och ingen av stadens egna skuggare läser dem.
+* **Gatukartan, gatans relief och väggarnas slitage lämnas.** De har fyra tal i varje bildpunkt som inte hör ihop, och i de mindre kopiorna blev felen upp
+  till 172 av 255. Gatornas kanter hade hamnat fel.
+
+**Vad det kräver:**
+
+1. **En packare.** Det finns inget verktyg på datorn, och inget laddas ner. Provets packare räknar rätt men skriver ingen fil. Alla bilder tar
+   uppskattningsvis 6 till 7 minuter på en tråd.
+2. **Originalen kvar.** Målarskripten skriver okomprimerat, och förhandsritarna läser filerna direkt. Antingen lär de sig formatet eller så sparas båda.
+3. **Ett grafikkort som kan formatet.** Alla vanliga datorkort kan det. Ett kort som inte kan det visar ingen bild alls där.
+4. **Omkring 200 MB nya filer i Git LFS,** en gång. Checka in dem först när bild sagt ja.
+
+**Vad bild behöver se,** samma kameror före och efter, i full storlek:
+
+* gatstenen och husens sten på två meters håll, torrt och vått, i lågt sidoljus
+* saltväggen i Gaunt Passage och putsen, där mjuka övergångar kan få trappsteg
+* murgrönan och löven på Ilvane, där kanten är genomskinlig: på håll blev felen upp till 81 av 255
+* leran i Coswald's Yard, torr och våt, för att hur våt den är ligger i samma bild som färgen
+* fyra ansikten och två dräkter på en meters håll
+
+**Det fäller:** synliga rutor på fyra bildpunkter, färgtrappor i puts eller himmel, reliefer som ser kantiga ut i släpljus, eller mindre än 0,3 s
+kortare start.
 
 ## Klart när
 

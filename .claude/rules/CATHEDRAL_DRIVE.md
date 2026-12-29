@@ -650,6 +650,8 @@ without the fronts of `src/city/fronts.rs`, as they were before, to measure what
 `add_building_roof` in place of its own roof, `src/city/roofs.rs`, and all have the tiles that they had. The rain falls as before, too),
 `CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
 whoever walks into them. The line `[tanners]` in the log says that it took),
+`CATHEDRAL_NO_LOFT=1` (for measuring only: the tenter loft over the fifth and sixth cloth halls is not drawn, nor the louvres before it.
+What stops a body there stops it all the same. The line `[loft]` in the log says that it took),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
 what they cost. Their solids stay, and so does the hole in the wall of the warehouse),
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
@@ -667,6 +669,11 @@ places keep their tangents also where no relief asks for them. The line `[tangen
 missing then),
 `CATHEDRAL_FOUR_BUILDERS=1` (for measuring only: four threads build the programs of the graphics card at the start, as
 Bevy has it, and not twelve. Only the first run of a new version has many to build),
+`CATHEDRAL_LATE_SKY=1` (for measuring only, and nothing looks different: the renderer is not told from its first frame on
+that the camera gets the light of the sky, which comes most of a second later, and builds the programs of the whole view
+twice. `src/opening.rs`. A line that begins `[opening] the programs are not told` in the log says that it took),
+`CATHEDRAL_KEEP_PICTURES=1` (for measuring only, and nothing looks different: the renderer gets a copy of every picture and
+the game keeps its own, most of a gigabyte, `src/materials.rs`. The line `[pictures]` in the log says that it took),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine
@@ -681,6 +688,8 @@ that it took),
 `CATHEDRAL_NO_WORK_POSES=1` (for measuring: those who work in the open houses of Cinder Row and the Draper's Reach
 stand there with their hands at the belt, as before, and without tools, `src/smart_actors/body/at_work.rs`. The line
 `[work]` in the log says that it took),
+`CATHEDRAL_NO_FOOTING=1` (for measuring: everybody stands straight on both legs, as before, and not in one of the five ways of
+`src/smart_actors/body/footing.rs`. The line `[footing]` in the log says that it took),
 `CATHEDRAL_NO_LOADS=1` (for measuring: those who bring planks, sacks and pails from Coswald's Yard to the works go with
 empty hands, `src/smart_actors/body/loads.rs`. The line `[loads]` in the log says that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,

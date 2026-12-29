@@ -8,7 +8,7 @@ light and dark lie where the cloth goes out and in.
 import numpy as np
 
 import skin_paint
-from clothes import BELT, BOXES, Cut, Figure, SIZE, UPPER, waves
+from clothes import BELT, BOXES, SHOES, Cut, Figure, SIZE, UPPER, waves
 from field import smoothstep
 from paint import blur, grain, resize
 
@@ -16,6 +16,14 @@ NEUTRAL = 182.0
 # The sun of the game draws colours out: these are paler than they should look.
 LEATHER = np.array([92, 74, 58.0])
 DARK_LEATHER = np.array([62, 50, 41.0])
+# The leather on their feet beside that, men and women: a guard has it black, a merchant red, and a
+# day labourer untreated.
+TANNED = {name: [np.array(tone) for tone in tones] for name, tones in dict(
+    cleric=((0.62, 0.60, 0.62), (0.70, 0.68, 0.68)), merchant=((0.84, 0.52, 0.45), (0.82, 0.55, 0.48)),
+    craftsman=((0.86, 0.80, 0.76), (0.95, 0.95, 1.0)), laborer=((1.40, 1.22, 1.02), (1.30, 1.15, 1.0)),
+    watch=((0.50, 0.47, 0.48), (0.50, 0.47, 0.48)), notable=((0.55, 0.34, 0.32), (0.60, 0.36, 0.34)),
+    poor=((1.0, 1.0, 1.0), (1.10, 1.02, 0.95)),
+).items()}
 LINEN = np.array([156, 146, 127.0])
 ROPE = np.array([150, 126, 88.0])
 FUR = np.array([112, 95, 76.0])
@@ -209,16 +217,19 @@ class Cloth:
 
     def small_things(self):
         c = self.cut
-        u, v, p = self.hide("shoe", DARK_LEATHER, 1.0)
+        kind = SHOES[c.name][0 if c.male else 1]
+        tanned = DARK_LEATHER * TANNED[c.name][0 if c.male else 1]
+        u, v, p = self.hide("shoe", tanned, 1.0)
         h, w = u.shape
         sole = np.minimum(np.abs(u - 0.25), np.abs(u - 0.75)) * w
         p *= self.seam(sole, 2.2)[..., None]
         p *= np.where((u > 0.27) & (u < 0.73), 0.6, 1.0)[..., None]
         p *= self.seam((v - 0.45) * h + 12 * np.cos(u * 2 * np.pi), 1.5)[..., None]
         self.put("shoe", p * self.dirt(u.shape, 0.55 * smoothstep(0.0, 0.25, np.minimum(u, 1 - u))))
-        u, v, p = self.hide("shaft", DARK_LEATHER * 1.12, 0.8)
-        lace = np.abs((v * 7 + np.abs(u - 0.5) * 9) % 1 - 0.5) < 0.09
-        p *= np.where(lace & (np.abs(u - 0.5) < 0.09), 1.7, 1.0)[..., None]
+        u, v, p = self.hide("shaft", tanned * 1.12, 0.8)
+        if kind in ("laced", "tall"):
+            lace = np.abs((v * 7 + np.abs(u - 0.5) * 9) % 1 - 0.5) < 0.09
+            p *= np.where(lace & (np.abs(u - 0.5) < 0.09), 1.7, 1.0)[..., None]
         self.put("shaft", p * self.dirt(u.shape, 0.35 * v))
         u, v, p = self.hide("pouch", LEATHER, 0.8)
         flap = v - 0.42 - 0.10 * np.cos((u * 2) * 2 * np.pi)

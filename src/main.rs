@@ -238,11 +238,8 @@ fn game() -> App {
         MapPlugin,
         WeatherPlugin::new(weather.clone()),
         perf::PerfPlugin,
+        materials::PicturesPlugin,
     ))
-    .add_systems(
-        PostUpdate,
-        materials::add_smaller_copies.after(bevy::asset::AssetEventSystems),
-    )
     // `CATHEDRAL_LOAD=<slot>` starts from a save. Read here, in the real
     // game's startup only, so no test ever boots from the developer's slot.
     .add_plugins(

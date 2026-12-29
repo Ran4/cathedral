@@ -79,11 +79,16 @@ fn leaning_resident_keeps_folded_arms() {
     let start = begin(&mut app, e, 4);
     for age in [0.12, 1.6, 2.3, 3.8] {
         seek(&mut app, start + age);
-        ordinary(&app, e);
+        assert!(!state(&app, e).itch.active());
         let w = app.world();
         assert!(w.get::<wall_rest::Idler>(e).unwrap().pose().unwrap().fold() > 0.99);
         assert!(state(&app, e).idle_arms.active());
         let rig = w.get::<BodyRig>(e).unwrap();
+        // Both hands stay closed on the folded arms.
+        let closed = &w.resource::<BodyAssets>().closed_hands;
+        for (palm, closed) in [rig.left_palm, rig.right_palm].into_iter().zip(closed) {
+            assert_eq!(w.get::<Mesh3d>(palm).unwrap().0, *closed);
+        }
         for (hand, side) in [(rig.left_palm, -1.), (rig.right_palm, 1.)] {
             let wrist = point(w, rig.torso, hand, Vec3::ZERO);
             assert!(wrist.x * side < 0. && wrist.z < -0.07, "{wrist:?}");

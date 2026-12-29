@@ -40,6 +40,20 @@ def ware(make):
     return made
 
 
+def clipped(over, points, *rows):
+    """What is left of a flat piece where `over` is more than nothing, and of the numbers of its corners."""
+    far = [over(p) for p in points]
+    out = [[] for _ in range(len(rows) + 1)]
+    for k, a in enumerate(far):
+        j = (k + 1) % len(far)
+        shares = ([0.0] if a >= 0 else []) + ([a / (a - far[j])] if (a >= 0) != (far[j] >= 0) else [])
+        for t in shares:
+            for row, new in zip((points, *rows), out):
+                if row is not None:
+                    new.append(np.asarray(row[k], float) * (1 - t) + np.asarray(row[j], float) * t)
+    return out[0], *(None if row is None else new for row, new in zip(rows, out[1:]))
+
+
 class Raised(Batch):
     """A mesh that knows how far each corner goes up with the street in the city that climbs."""
 
@@ -47,9 +61,13 @@ class Raised(Batch):
         super().__init__(tile)
         self.h, self.owner = [], owner
 
-    def face(self, *a, **more):
+    def face(self, points, normal, uv, normals=None, tones=None):
         first = len(self.p)
-        super().face(*a, **more)
+        if self.owner.over:
+            points, uv, normals, tones = clipped(self.owner.over, points, uv, normals, tones)
+            if len(points) < 3:
+                return
+        super().face(points, normal, uv, normals, tones)
         self.h += [self.owner.rise(p) for p in self.p[first:]]
 
     def arrays(self):
@@ -62,7 +80,7 @@ class Drapers(Works):
     # their edges broken, and `ware` is the oak that nobody misses even before that. A `veil` hangs only afar,
     # where a length of cloth hangs near.
     # The picture of the plaster is large, so that the same stain is not in bay after bay.
-    TILES = dict(Works.TILES, plaster=6.7, oak=2.6, ware=2.6, core=2.6, curb=Works.TILES["stone"], flags=1.0, wool=1.1, veil=1.1, roll=1.0)
+    TILES = dict(Works.TILES, plaster=6.7, oak=2.6, ware=2.6, core=2.6, slats=2.6, curb=Works.TILES["stone"], flags=1.0, wool=1.1, veil=1.1, roll=1.0)
 
     def __init__(self, seed, hall):
         super().__init__(seed)
@@ -72,6 +90,8 @@ class Drapers(Works):
         self.wood = 0.60
         self.distant = self.leaded = False
         self.plain_too = True
+        self.open_doors = False
+        self.over = None
         self.batches = {name: Raised(tile, self) for name, tile in self.TILES.items()}
 
     # How much work goes into a thing.
@@ -82,6 +102,13 @@ class Drapers(Works):
         old, self.distant = self.distant, True
         yield
         self.distant = old
+
+    @contextmanager
+    def only_over(self, over):
+        """What is made here ends where `over` a place is less than nothing."""
+        old, self.over = self.over, over
+        yield
+        self.over = old
 
     @contextmanager
     def part(self, name):
@@ -194,6 +221,14 @@ class Drapers(Works):
     def panel(self, w, long, high, holes=(), base=(1, 1, 1), top=None, m=None, z=-0.03, step=1.0, grime=1.0, foot=0.0):
         # In the back wall the windows lie flat on the plaster.
         super().panel(w, long, high, holes if self.plain_too else (), base, top, m, z, max(step, 2.7) if self.distant else step, grime, foot)
+
+    def frame_wall(self, w, long, high, windows=(), base=OAK, wash=(1, 1, 1), sill=True, inner=(), **more):
+        """In a door that one walks through there is no sill to climb over."""
+        doors = sorted(hole[:2] for hole in inner if hole[2] <= 0.0) if self.open_doors else []
+        if sill and doors:
+            for a, b in zip([-0.02, *(x1 + 0.03 for _, x1 in doors)], [*(x0 - 0.03 for x0, _ in doors), long + 0.02]):
+                self.beam(w.at(a, 0.11, 0.012), w.at(b, 0.11, 0.012), 0.20, 0.22, base, cut=2.2)
+        super().frame_wall(w, long, high, windows, base, wash, sill=sill and not doors, inner=inner, **more)
 
     def slope(self, f, eave, ridge, z, base=(1, 1, 1), sag=0.07, step=1.1, thick=0.09, seed=None, boards=0.45):
         super().slope(f, eave, ridge, z, base, sag, max(step, 2.9) if self.distant else step, thick, seed, boards)

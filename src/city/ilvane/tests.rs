@@ -312,29 +312,36 @@ fn nothing_before_the_walls_is_in_the_way() {
     );
 }
 
+/// The nodes of the door of the cell and of the cell, before its north wall.
+const AT_CELL: [Vec2; 2] = [vec2(146.375, -64.125), vec2(145.875, -64.375)];
+
+/// The middle of what is chalked on a wall from a node. It is aimed along one of the axes.
+fn chalked(w: &Wall, node: Vec2) -> Vec3 {
+    let axis = if w.out.x.abs() > 0.5 {
+        Vec3::X
+    } else {
+        Vec3::Z
+    };
+    let from = node.extend(1.46).xzy();
+    let far = (w.at(0., 0., 0.) - from).dot(w.out) / axis.dot(w.out);
+    from + axis * far
+}
+
 /// The places where people chalk lie in the plane of the solid, on plain stone.
 #[test]
 fn chalk_lies_on_stone() {
     let plan = plan::load();
     let all = pieces(&mut carved(&plan, 0.));
     let [chapel, cell] = houses(&plan).map(walls);
-    // From the nodes of the door of the cell, the cell, the chapel and its walled door.
+    // Those of the cell, then the chapel and its walled door.
     let nodes = [
-        (&cell[1], vec2(146.375, -64.125)),
-        (&cell[1], vec2(145.875, -64.375)),
+        (&cell[1], AT_CELL[0]),
+        (&cell[1], AT_CELL[1]),
         (&chapel[1], vec2(139.375, -49.125)),
         (&chapel[2], vec2(121.625, -38.125)),
     ];
     for (w, node) in nodes {
-        // Chalk is aimed from a place on the net along one of the axes.
-        let axis = if w.out.x.abs() > 0.5 {
-            Vec3::X
-        } else {
-            Vec3::Z
-        };
-        let from = node.extend(1.46).xzy();
-        let far = (w.at(0., 0., 0.) - from).dot(w.out) / axis.dot(w.out);
-        let middle = from + axis * far;
+        let middle = chalked(w, node);
         for (du, dy) in [
             (0., 0.),
             (-0.17, -0.17),
@@ -349,6 +356,55 @@ fn chalk_lies_on_stone() {
             assert!((-0.02..0.0065).contains(&d), "{name} lies {d} out at {p}");
         }
     }
+}
+
+/// The strokes round the squint are drawn on the plain face of the last wall. They leave room for
+/// what the player chalks there, lie close by the opening and grow few farther out.
+#[test]
+fn the_verses_are_cut_in_bare_stone() {
+    // Half of what a group takes of its square, along and up.
+    const HALF: Vec2 = vec2(0.036, 0.033);
+    let plan = plan::load();
+    let all = pieces(&mut carved(&plan, 0.));
+    let w = &walls(houses(&plan)[1])[1];
+    let bare = |at: Vec2| {
+        let (name, away) = first(&all, w.at(at.x, at.y, 1.), -w.out).expect("a wall");
+        name == "ashlar" && (1. - away).abs() < 0.002
+    };
+    let foot = w.at(0., 0., 0.);
+    let chalk = AT_CELL.map(|node| {
+        let middle = chalked(w, node) - foot;
+        vec2(middle.dot(w.along), middle.y)
+    });
+    let free = |at: Vec2, half: Vec2| {
+        let mut marks = chalk.iter().map(|mark| (at - mark).abs());
+        marks.all(|off| off.x > 0.17 + half.x || off.y > 0.17 + half.y)
+    };
+    let [u, y] = cell::SQUINT;
+    let away = |at: Vec2| {
+        let near = at.clamp(vec2(u[0], y[0]), vec2(u[1], y[1]));
+        near.distance(at)
+    };
+    let (mut close, mut far) = (0, 0);
+    for ([x, y], size, ..) in verses::VERSES {
+        let (at, half) = (vec2(x, y), HALF * size);
+        for side in [vec2(-1., -1.), vec2(1., -1.), vec2(1., 1.), vec2(-1., 1.)] {
+            assert!(bare(at + half * side), "{at} is on no bare stone");
+        }
+        assert!(free(at, half), "{at} lies where people chalk");
+        match away(at) {
+            ..0.35 => close += 1,
+            0.7.. => far += 1,
+            _ => {}
+        }
+    }
+    assert!(
+        close >= 25 && far <= 6,
+        "{close} close by and {far} far out"
+    );
+    // The shelf is no bare stone, nor are those over the opening, and the chalk has its place.
+    assert!(!bare(vec2(10.3, 1.36)) && !bare(vec2(10.3, 1.85)));
+    assert!(!free(vec2(9.5, 1.46), HALF));
 }
 
 #[test]
@@ -413,7 +469,7 @@ fn whoever_stands_in_the_lane_sees_all_of_it() {
         );
         names.push(name.as_str().to_owned());
     }
-    for part in ["ironwork", "cell", "flags", "leaves", "candle"] {
+    for part in ["ironwork", "cell", "flags", "leaves", "verses", "candle"] {
         assert!(names.contains(&format!("Ilvane {part}")), "{part}");
     }
 }

@@ -1373,6 +1373,9 @@ pub struct Engine {
     tts: Box<dyn Tts>,
     sight: Box<dyn Sight>,
     config: EngineConfig,
+    /// [`geometry_fingerprint`] of the map this run walks on, for its saves. The map
+    /// never changes under a running engine, so it is hashed once and not at every save.
+    geometry: u64,
     capabilities: Capabilities,
     /// Mutable at runtime (the X key / the Esc menu), unlike the rest of config.
     tts_selected: TtsBackendKind,
@@ -1534,6 +1537,7 @@ impl Engine {
             capabilities: _,
             tts_selected: _,
             config,
+            geometry,
             scheduler,
             floor,
             last_player_sound_at,
@@ -1578,7 +1582,7 @@ impl Engine {
             .map(|area| area.label.clone());
         Checkpoint {
             version: CHECKPOINT_VERSION,
-            geometry: geometry_fingerprint(config.nav.as_deref(), &world.area_map, &config.shelters),
+            geometry: *geometry,
             terraced: config.nav.as_deref().is_some_and(NavData::is_terraced),
             now,
             label: CheckpointLabel {
@@ -1667,6 +1671,13 @@ impl Engine {
         sight: Box<dyn Sight>,
         capabilities: Capabilities,
     ) -> Self {
+        // The caller has seen that it is also that of this run's map.
+        let geometry = checkpoint.geometry;
+        debug_assert_eq!(
+            geometry,
+            geometry_fingerprint(config.nav.as_deref(), &area_map, &config.shelters),
+            "a checkpoint is verified before it is restored"
+        );
         let EngineState {
             mut world,
             mut scheduler,
@@ -1745,6 +1756,7 @@ impl Engine {
             tts: warm(tts, tts_selected),
             sight,
             config,
+            geometry,
             capabilities,
             tts_selected,
             last_snapshot_revision: 0,
@@ -2048,6 +2060,8 @@ impl Engine {
         }
 
         let config = settle(config);
+        let geometry =
+            geometry_fingerprint(config.nav.as_deref(), &world.area_map, &config.shelters);
         let tts_selected = config.tts_selected;
         // Captured before `config` is moved into the struct below (`WorldClock`
         // is `Copy`); the live clock starts as the configured one.
@@ -2066,6 +2080,7 @@ impl Engine {
             tts,
             sight,
             config,
+            geometry,
             capabilities,
             tts_selected,
             last_snapshot_revision: 0,

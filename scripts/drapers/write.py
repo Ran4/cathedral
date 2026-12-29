@@ -24,7 +24,7 @@ from reach import HALLS, ROOT  # noqa: E402
 MAGIC = b"DRAPERS1"
 # The largest colour that a corner can have.
 BRIGHT = 4.0
-ORDER = ("core", "curb", "plaster", "rubble", "tile", "flags", "pane", "lit", "oak", "stone", "ware", "wool", "small", "veil")
+ORDER = ("core", "curb", "plaster", "rubble", "tile", "flags", "pane", "lit", "oak", "stone", "ware", "wool", "small", "slats", "veil")
 
 
 def tangents(a):
@@ -65,14 +65,20 @@ def batch(name, a):
 if __name__ == "__main__":
     made = np.load(sys.argv[1])
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "assets/places/drapers.bin"
-    data, total, corners = [MAGIC, pack("<I", len(HALLS))], {}, 0
-    for n, h in HALLS.items():
-        meshes = {name: {key: made[f"{n}/{name}/{key}"] for key in ("p", "n", "uv", "c", "i", "h")} for name in ORDER if f"{n}/{name}/i" in made.files}
-        solids, lights, flues = made[f"{n}/solids"], made[f"{n}/lights"], made[f"{n}/flues"]
+    data, total, corners = [MAGIC], {}, 0
+    # First the six halls, and then what is within the lofts over two of them, each with its count before it.
+    lofts = [n for n in HALLS if f"{n}/~lights" in made.files]
+    for k, (mark, n) in enumerate([*(("", n) for n in HALLS), *(("~", n) for n in lofts)]):
+        if k in (0, len(HALLS)):
+            data.append(pack("<I", len(lofts) if mark else len(HALLS)))
+        h = HALLS[n]
+        meshes = {name: {key: made[f"{n}/{mark}{name}/{key}"] for key in ("p", "n", "uv", "c", "i", "h")} for name in ORDER if f"{n}/{mark}{name}/i" in made.files}
+        solids, lights = made[f"{n}/{mark}solids"], made[f"{n}/{mark}lights"]
+        flues = np.zeros((0, 4)) if mark else made[f"{n}/flues"]
         data.append(h.id.encode().ljust(24, b"\0") + pack("<2f4I", *h.place, len(meshes), len(solids), len(lights), len(flues)))
         for name, a in meshes.items():
             data.append(batch(name, a))
-            total[name] = total.get(name, 0) + len(a["i"])
+            total[mark + name] = total.get(mark + name, 0) + len(a["i"])
             corners += len(a["p"])
         for row in solids:
             ring = row[:16][~np.isnan(row[:16])]

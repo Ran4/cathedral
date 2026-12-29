@@ -1,5 +1,6 @@
 //! Reads `assets/places/drapers.bin`, which `scripts/drapers/write.py` writes: six halls, each
-//! with its meshes by their material, its solids, its lanterns and its chimneys. The houses of
+//! with its meshes by their material, its solids, its lanterns and its chimneys, and after them the
+//! two lofts in the same way. The houses of
 //! Tanners' Slip are written the same way (`tanners/pack.rs`).
 
 use crate::city::MeshData;
@@ -177,10 +178,26 @@ fn way(b: [u8; 4]) -> [f32; 4] {
     way.to_array()
 }
 
+/// The six halls, and what is within the lofts over two of them.
+fn read(meshes: bool) -> [Vec<Hall>; 2] {
+    let mut rest = Rest::of(FILE, MAGIC, PATH);
+    let both = [(), ()].map(|()| {
+        let count = rest.word();
+        (0..count).map(|_| rest.hall(meshes)).collect()
+    });
+    rest.end(PATH);
+    both
+}
+
 /// The six halls from the Wickmarket on, with their meshes or without.
 pub(super) fn halls(meshes: bool) -> Vec<Hall> {
-    let mut rest = Rest::of(FILE, MAGIC, PATH);
-    let halls = (0..rest.word()).map(|_| rest.hall(meshes)).collect();
-    rest.end(PATH);
+    let [halls, _] = read(meshes);
     halls
+}
+
+/// What stands and hangs within the tenter loft, over the fifth hall and the sixth. Their walls,
+/// their floors and the way up are with the halls.
+pub(super) fn lofts(meshes: bool) -> Vec<Hall> {
+    let [_, lofts] = read(meshes);
+    lofts
 }

@@ -28,7 +28,7 @@ const MAGIC: &[u8] = b"BODIES\x02\0";
 /// in two details, and the two doing each thing in [`Doing`].
 const BODIES: usize = 7 * 2 * 3;
 const SHAPES: usize = 3;
-const BLOCKS: usize = SHAPES * BODIES + 4 + 2 * 5;
+const BLOCKS: usize = SHAPES * BODIES + 4 + 2 * 6;
 /// The sitters with the broadest faces. They have bodies to match.
 const BROAD: [usize; 3] = [7, 14, 18];
 const METRES: f32 = 1e-3 / 30.0;
@@ -438,6 +438,18 @@ impl Vertex {
         self.at = axis + (self.at - axis) * (1.0 - 0.40 * hidden);
     }
 
+    /// The chest under a cape is thinner as well, from a little over the hem of that up to the neck
+    /// (`tucked` in clothes.py).
+    fn tuck(&mut self, hem: f32) {
+        if self.piece() == Piece::Trunk && self.kind & 7 == DYE_A {
+            let y = self.at.y;
+            let neck = 1.0 - smoothstep(0.440, 0.500, y);
+            let hidden = smoothstep(hem + 0.030, hem + 0.090, y) * neck;
+            let out = self.at.with_y(0.0).normalize_or_zero();
+            self.at -= out * 0.022 * hidden;
+        }
+    }
+
     /// How the cloth of a skirt goes with the legs beneath it (`skirt_weights` in clothes.py).
     fn swing(&mut self, long: bool) {
         let Vec3 { x, y, .. } = self.at;
@@ -546,12 +558,14 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
     let mut triangles = Vec::with_capacity(indices);
     let mut place = vec![u16::MAX; count];
     let mut rest = &everything[..];
+    let (mut coat, mut hem) = (0, f32::MAX);
     for (option, &triangles_of_it) in of_each.iter().enumerate() {
         let (mine, others) = rest.split_at(3 * usize::from(triangles_of_it));
         rest = others;
         if !cut.wears(option) {
             continue;
         }
+        let first = vertices.len();
         for k in mine.iter().map(|&k| usize::from(k)) {
             if place[k] == u16::MAX {
                 place[k] = vertices.len() as u16;
@@ -559,6 +573,17 @@ pub(super) fn tailor(form: BodyForm) -> (Vec<Vertex>, Vec<u16>) {
             }
             triangles.push(place[k]);
         }
+        match option {
+            ALWAYS => coat = vertices.len(),
+            CAPE => {
+                let cape = vertices[first..].iter();
+                hem = cape.map(|v| v.at.y).fold(hem, f32::min);
+            }
+            _ => {}
+        }
+    }
+    if cut.wears(CAPE) {
+        vertices[..coat].iter_mut().for_each(|v| v.tuck(hem));
     }
     if matches!(form.tailoring, Tailoring::Seated | Tailoring::Peg) {
         let hem = vertices
@@ -755,6 +780,8 @@ pub(super) enum Doing {
     Holding,
     /// Shut round a shaft that lies across the palm.
     Gripping,
+    /// Loosely round the other hand, a wrist or an arm.
+    Clasping,
 }
 
 /// A hand at rest.

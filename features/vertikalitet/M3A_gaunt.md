@@ -78,3 +78,16 @@ med tolv platser, saltbäraren Cobb Hobbe och hörseln på 20 m.
    På nära håll syns den från (−159,85, 1,50, −14,35), vriden 8 grader åt vänster och 19 nedåt.
 3. **Om någon vill närmare loren:** saltmuren och golvet vid valvet är mörkare än i bilden. Ett starkare
    dagsljus i bakningen är provat och gav nästan ingenting.
+
+## Småfel rättade till 52
+
+Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
+
+* **En grå list stack ut genom vänstra väggen,** en halv meter upp längs hela gången. Det var stenlisten under doktor
+  Ferrants puts, som skjuter ut 4,5 cm där stenväggen står 3,5 cm utanför. Den slutar nu där stenen börjar
+  (`CLAD` och `stop` i `src/city/gaunt.rs`), och ett prov håller den borta.
+* **Väggens fot lyste** i arkaden. Bakningen såg himlen under golvet, och i staden som klättrar ligger golvet lite lägre.
+  `under_the_floor` i `build_gaunt.py` ger det som är under golvet samma ljus som väggen ovanför.
+* **Säckarna var släta ägg.** De har veck från knuten, krage, snöre och sömmar.
+
+Trianglar: 111 330, förut 108 134.

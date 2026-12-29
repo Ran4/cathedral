@@ -115,6 +115,10 @@ fn cloth(points: &[Vec3], triangles: &[u16], p: Vec3) -> Option<f32> {
         .chunks_exact(3)
         .filter_map(|t| {
             let [a, b, c] = [t[0], t[1], t[2]].map(|k| points[usize::from(k)]);
+            // The way out is level, and meets only what reaches its height.
+            if a.y.min(b.y).min(c.y) > p.y || a.y.max(b.y).max(c.y) < p.y {
+                return None;
+            }
             let (e1, e2) = (b - a, c - a);
             let h = way.cross(e2);
             let det = e1.dot(h);
@@ -246,6 +250,7 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
             Doing::Blessing,
             Doing::Holding,
             Doing::Gripping,
+            Doing::Clasping,
         ] {
             let (at, parts) = inside_out::parts_of(&busy_hand(doing, side));
             // A palm, four fingers and a thumb.
@@ -348,6 +353,54 @@ fn the_legs_stay_inside_the_cloth_through_a_stride() {
     }
 }
 
+/// Whoever holds out an arm has the cape lying still on the back. It is not drawn in through the coat
+/// behind the armpit.
+#[test]
+fn a_cape_stays_on_the_back_when_an_arm_goes_forward() {
+    let plain = |form: &BodyForm| form.tailoring == Tailoring::Plain;
+    let mut seen = 0;
+    for (look, form) in standing().filter(|(_, form)| plain(form)) {
+        let cut = Cut::of(form);
+        // With the colours changed about nothing tells the cape from the coat.
+        if !cut.wears(CAPE) || cut.swapped != 0 {
+            continue;
+        }
+        seen += 1;
+        let (vertices, triangles) = tailor(form);
+        let is = |k: u16, dye: u8| {
+            let v = vertices[usize::from(k)];
+            v.piece() == Piece::Trunk && v.kind & 7 == dye
+        };
+        let coat = triangles.chunks_exact(3).filter(|t| is(t[0], DYE_A));
+        let coat: Vec<u16> = coat.flatten().copied().collect();
+        let rest = rest_pose(&figure_scales(&look), 1.0);
+        // How far inside the coat each corner of the cape is, and where.
+        let sunk = |pose: &PoseDeltas| -> Vec<(Vec3, f32)> {
+            let points = skin(&vertices, stand(&rest, pose));
+            let cape = (0..vertices.len() as u16).filter(|&k| is(k, DYE_B));
+            let cape = cape.map(|k| points[usize::from(k)]);
+            cape.map(|p| {
+                (
+                    p,
+                    cloth(&points, &coat, p).map_or(-1.0, |out| out - p.xz().length()),
+                )
+            })
+            .collect()
+        };
+        let hanging = sunk(&PoseDeltas::at_ease(&rest, 3));
+        let mut pose = PoseDeltas::at_ease(&rest, 3);
+        apply_offer(&mut pose, 1.0, 0.3, 0.1);
+        let further: f32 = hanging
+            .iter()
+            .zip(sunk(&pose))
+            .filter(|((p, _), (_, now))| p.z > 0.02 && *now > 0.0)
+            .map(|((_, before), (_, now))| (now - before.max(-0.003)).max(0.0))
+            .sum();
+        assert!(further < 0.15, "{form:?}: {further}");
+    }
+    assert!(seen > 10, "{seen}");
+}
+
 /// Idle hands hang beside the skirts and not inside them.
 #[test]
 fn idle_hands_clear_the_skirts() {
@@ -369,6 +422,64 @@ fn idle_hands_clear_the_skirts() {
                     let p = joints[forearm].transform_point3(Vec3::from(p) + Vec3::Y * WRIST_Y);
                     if let Some(out) = cloth(&points, &hem, p) {
                         assert!(p.xz().length() > out - 0.004, "{look:?}: {p} inside {out}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// However somebody stands and whatever they do with their arms, the legs stay under the cloth and
+/// the hands before it. The thumb of one of them is in the belt.
+#[test]
+fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
+    let hands = |closed: bool, side: BodySide| -> Vec<Vec3> {
+        let hand = if closed {
+            busy_hand(Doing::Clasping, side)
+        } else {
+            hand_mesh(side, false)
+        };
+        inside_out::parts_of(&hand).0.into_iter().step_by(5).collect()
+    };
+    let hands = [false, true]
+        .map(|closed| [BodySide::Left, BodySide::Right].map(|side| hands(closed, side)));
+    for (look, form) in standing() {
+        let (vertices, triangles) = tailor(form);
+        let hem = skirt(&vertices, &triangles);
+        let rest = rest_pose(&figure_scales(&look), 1.0);
+        let ways = footing::every_way(&PoseDeltas::at_ease(&rest, 3), &rest);
+        for (way, pose) in ways.iter().enumerate() {
+            // Seen from the middle of the hips, which are not over the root any more.
+            let middle = pose.pelvis.translation.with_y(0.0);
+            let points = skin(&vertices, stand(&rest, pose));
+            let points: Vec<Vec3> = points.into_iter().map(|p| p - middle).collect();
+            let low = hem
+                .iter()
+                .map(|&k| points[usize::from(k)].y)
+                .fold(f32::MAX, f32::min);
+            for (v, &p) in vertices.iter().zip(&points).step_by(5) {
+                let leg = matches!(
+                    v.piece(),
+                    Piece::LeftLeg | Piece::RightLeg | Piece::RightShin
+                );
+                if leg
+                    && p.y > low + 0.045
+                    && let Some(out) = cloth(&points, &hem, p)
+                {
+                    let through = p.xz().length() - out;
+                    assert!(through < 0.006, "{form:?} in way {way}: a leg is {through} m out");
+                }
+            }
+            for (posed, wrists, closed) in idle_arms::by_the_skirts(&look, pose) {
+                let joints = stand(&rest, &posed);
+                for k in 0..2 {
+                    for &p in &hands[usize::from(closed[k])][k] {
+                        let p = joints[4 + k].transform_point3(wrists[k] * p + Vec3::Y * WRIST_Y)
+                            - middle;
+                        if let Some(out) = cloth(&points, &hem, p) {
+                            let within = out - p.xz().length();
+                            assert!(within < 0.021, "{form:?} in way {way}: a hand is {within} m in");
+                        }
                     }
                 }
             }

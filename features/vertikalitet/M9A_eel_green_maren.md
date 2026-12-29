@@ -81,7 +81,7 @@ Mått i planen (X; Z). Bron och kyrkan ligger åt var sitt håll, så lorens bil
 
 * `scripts/green/form.py` gör formen, `write.py` räknar skuggan och skriver `assets/places/green.bin` och `green.tsv`, och `src/city/green.rs` ställer
   upp det. Samma format och samma material som Tally Bridge och gatorna.
-* **59 800 trianglar** på nära håll. Från 120 m tar `afar.rs` över, och det som är utställt på torget försvinner i diset vid 125–145 m.
+* **59 900 trianglar** på nära håll, och provets tak är 60 000. Nockarna ligger nere i sina tak sedan 52 (`seated_ridge` i `scripts/tally/frame.py`), så att ingen himmel syns genom pannorna. Från 120 m tar `afar.rs` över, och det som är utställt på torget försvinner i diset vid 125–145 m.
 * Tre av planens rökställ (`maren_fixture_02`–`04`) ritas inte längre, för det står nya med fisk på samma platser.
 * Rök går på dagen från rökställen, hallen, rökerierna och tre skorstenar. Två eldar och fyra ljus, utan skuggor.
 * **Tre lyktor brinner bara på kvällen** (till 50): under fiskhallens hörn, vid det första facket i rökerierna och på bjälken över magasinets port. De tänds och släcks
