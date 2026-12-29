@@ -9,7 +9,9 @@ who own the ground there have never agreed on whose the step is. An elder has gr
 
 All places are on the map. The ground of the city that climbs comes from `ground/parish_close.json`.
 """
+import json
 import sys
+from functools import cache
 from math import atan2, cos, degrees, hypot, pi, radians, sin
 from pathlib import Path
 
@@ -52,6 +54,35 @@ WELL = (252.0, -245.6)
 MINE, YOURS = ((221.5, -265.0), (209.9, -266.9)), ((221.27, -266.45), (209.67, -268.35))
 
 
+# How high `build_city` lays the cobbles, the flags and the bare ground (`src/city/gator.rs`).
+COBBLES, FLAGS, EARTH = 0.024, 0.012, -0.035
+
+
+@cache
+def plan():
+    return json.loads((Path(__file__).resolve().parents[2] / "lore/places/ombreval_buildings.json").read_text())
+
+
+@cache
+def laid(x, z):
+    """The height of what covers the ground at a place of the plan."""
+    at = np.array((x, z))
+    for road in plan()["roads"]:
+        line = np.array(road["points"], float)
+        for a, b in zip(line, line[1:]):
+            t = min(max((at - a) @ (b - a) / ((b - a) @ (b - a)), 0.0), 1.0)
+            if np.hypot(*(at - a - (b - a) * t)) < road["width_m"] / 2:
+                return COBBLES
+    for site in plan()["sites"]:
+        ring, found = site["polygon"], False
+        for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1]):
+            if (b > z) != (d > z) and x < (c - a) * (z - b) / (d - b) + a:
+                found = not found
+        if found:
+            return FLAGS
+    return EARTH
+
+
 class Land:
     """The ground of a city, by the floor of the house that all this is told of."""
 
@@ -67,6 +98,14 @@ class Land:
         i, j = min(max(int(u), 0), self.high.shape[0] - 2), min(max(int(v), 0), self.high.shape[1] - 2)
         a, b, q = u - i, v - j, self.high
         return float((q[i, j] * (1 - a) + q[i + 1, j] * a) * (1 - b) + (q[i, j + 1] * (1 - a) + q[i + 1, j + 1] * a) * b) + self.bank - self.lift
+
+    def skin(self, x, z):
+        """What one sees of the ground here: the cobbles of a street, the flags of a site or the bare earth, by the
+        heights that the game lays them at. Close to an edge it is the lower one, so that nothing hangs in the air."""
+        return self.y(x, z) - self.bank + min(laid(x + a, z + b) for a in (-0.5, 0.0, 0.5) for b in (-0.5, 0.0, 0.5))
+
+    def on(self, x, z, up=0.0):
+        return vec(x - self.middle[0], self.skin(x, z) + up, z - self.middle[1])
 
     def at(self, x, z, up=0.0):
         return vec(x - self.middle[0], self.y(x, z) + up, z - self.middle[1])
@@ -236,7 +275,9 @@ def apple_tree(k, land, r):
         middle = fork + (c - fork) * 0.5 + UP * max(bend * 0.6, 0.0)
         limb(k, [at(*fork), at(*middle), at(*(c - UP * 0.15))], (0.115, 0.03), BARK * 1.05, 5)
         for _ in range(3):
-            tip = c + r.normal(size=3) * size * 0.45
+            # It ends among the leaves.
+            way = r.normal(size=3) * 0.45
+            tip = c + way * min(1.0, 0.62 / np.linalg.norm(way)) * vec(size, size * 0.72, size)
             tip[1] = max(tip[1], 2.95)
             limb(k, [at(*(middle + (c - middle) * 0.6)), at(*tip)], (0.035, 0.012), BARK, 4)
         leaves(k.plaster, at(*c), vec(size, size * 0.72, size), int(330 * size**2), APPLE, r)
@@ -260,7 +301,7 @@ def apple_tree(k, land, r):
         a, d = r.uniform(0, 2 * pi), r.uniform(0.7, 3.2)
         x, z = TREE[0] + d * cos(a), TREE[1] + d * sin(a)
         k.plaster.brush = vec(0.150, 0.070, 0.028) * r.uniform(0.6, 1.2) / PLASTER
-        ball(k.plaster, land.at(x, z, 0.03), 0.040)
+        ball(k.plaster, land.on(x, z, 0.034), 0.040)
     # The stem leans, and its limbs begin over the heads of all but the tallest.
     stem = f.o[1]
     (a, _), (b, _) = ((q, 0) for q in on_map(land, at(-0.75, 0, 0), at(0.05, 0, 0.05)))
@@ -282,7 +323,7 @@ def ball(m, p, size, n=5):
 
 def tuft(k, land, x, z, tall, r, tone=GRASS, blades=9, wide=0.016):
     """A tuft of long grass. The plaster of the city is seen from both sides, so each blade is one face."""
-    p, m = land.at(x, z, -0.03), k.plaster
+    p, m = land.on(x, z, -0.03), k.plaster
     for _ in range(blades):
         a, lean = r.uniform(0, 2 * pi), r.uniform(0.15, 0.65)
         out, high = vec(cos(a), 0, sin(a)), tall * r.uniform(0.6, 1.15)
@@ -296,9 +337,12 @@ def tuft(k, land, x, z, tall, r, tone=GRASS, blades=9, wide=0.016):
 
 def nettle(k, land, x, z, tall, r):
     """A nettle: a stalk with leaves in pairs."""
-    p = land.at(x, z, -0.03)
+    p = land.on(x, z, -0.03)
     top = p + UP * tall + vec(r.uniform(-0.1, 0.1), 0, r.uniform(-0.1, 0.1))
     m = k.plaster
+    m.brush = NETTLE * vec(1.5, 1.1, 0.9) / PLASTER
+    for x_ in (vec(0.009, 0, 0), vec(0, 0, 0.009)):
+        m.face([p - x_, p + x_, top], unit(vec(x_[2], 0, x_[0])), [(0, 0), (0.02, 0), (0.01, -tall)], probes=[p + UP * 0.5] * 3)
     for i in range(int(tall / 0.10)):
         t = (i + 1.5) / (tall / 0.10 + 1)
         q, a = p + (top - p) * t, i * 1.6 + r.uniform(-0.2, 0.2)
@@ -411,15 +455,33 @@ def hives(k, land, wood, r):
         stop(k, land, strip(p, q, THICK + 0.58, 0.10), low - 0.5, ridge + 0.2)
 
 
+def sheaf(k, f, base, r):
+    """A bundle of long straw with a string round its middle. It is thinnest there, and its ends are ragged."""
+    m, n = k.rope_batch, 13
+    for way in (1, -1):
+        for i in range(n):
+            a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n
+            at = lambda t, x, size: f.at(x * way, sin(t) * size, cos(t) * size)
+            long, size = r.uniform(0.38, 0.50), r.uniform(0.105, 0.130)
+            k.tint(m, base * r.uniform(0.55, 1.45) * vec(1, r.uniform(0.94, 1.04), r.uniform(0.80, 1.05)), 0.04)
+            ring = [at(a, 0.0, 0.066), at(b, 0.0, 0.066), at(b, long, size * 0.95), at(a, long + r.uniform(-0.05, 0.05), size)]
+            m.quad(*ring, normal=ring[0] + ring[2] - 2 * f.o)
+            # The straws in the end of it, a little further in.
+            k.tint(m, base * r.uniform(0.35, 0.8), 0.04)
+            m.face([f.at(0.33 * way, 0, 0), at(a, 0.36, 0.11), at(b, 0.36, 0.11)], f.x * way, [(0, 0), (0.1, 0), (0.1, 0.05)])
+    k.lashing(f.at(0, 0, 0), f.x, 0.074, 0.05, HEMP * 0.8)
+
+
 def maker(k, land, r):
     """A hive that is half made, on a stool before the wall, with the straw that it is coiled of."""
     f = land.frame(238.2, -236.4, 12)
+    f.o = land.on(238.2, -236.4)
     for t in (0.4, 2.5, 4.6):
         k.pole(f.at(0.17 * cos(t), -0.03, 0.17 * sin(t)), f.at(0.11 * cos(t), 0.40, 0.11 * sin(t)), 0.022, GREY * 1.6, n=5)
     k.tint(k.oak, GREY * 1.9, 0.05)
     k.lathe(k.oak, f, [(0.0, 0.395), (0.19, 0.395), (0.19, 0.435), (0.0, 0.437)], 10)
     stop(k, land, strip(*on_map(land, f.at(0, 0, 0), f.at(0.40, 0, 0.17)), 0.80, 0.36), f.o[1] - 0.3, f.o[1] + 0.75)
-    stop(k, land, strip((237.25, -235.45), (238.15, -235.65), 1.24, 0.22), f.o[1] - 0.4, f.o[1] + 0.6)
+    stop(k, land, strip((237.25, -235.45), (238.15, -235.65), 1.44, 0.22), f.o[1] - 0.4, f.o[1] + 0.6)
     g = f.on(0, 0.437, 0)
     m, base = k.rope_batch, HIVE * 0.96 / far.ALBEDO["rope"]
     for i in range(5):
@@ -429,10 +491,9 @@ def maker(k, land, r):
     # The end of the coil hangs down to the straw on the ground.
     k.rope([g.at(0.225, 0.20, 0.03), g.at(0.36, 0.10, 0.10), g.at(0.40, -0.20, 0.16), g.at(0.52, -0.425, 0.22)], 0.018, base=base, n=5)
     for i in range(3):
-        h = land.frame(237.8 - 0.13 * i, -235.55 - 0.05 * i, 30 + 25 * i, 0.10 + 0.13 * (i == 2))
-        k.tint(m, base * 0.9, 0.05)
-        k.pole(h.at(-0.45, 0, 0), h.at(0.45, 0.02, 0), 0.10, base * r.uniform(0.8, 1.0), m, 7, 1.15)
-        k.lashing(h.at(0, 0.01, 0), h.x, 0.112, 0.04, HEMP)
+        h = Frame(turn=30 + 25 * i)
+        h.o = land.on(237.8 - 0.13 * i, -235.55 - 0.05 * i, 0.10 + 0.14 * (i == 2))
+        sheaf(k, h, base * 0.62, r)
 
 
 def beside_gate(land, s):
@@ -530,20 +591,24 @@ def well(k, land, r):
     for x in (-1.02, 1.02):
         k.plain(k.dark, f, (x - 0.025, x + 0.025), (0.30, lid + 0.11), (-0.075, 0.075), iron, skip="d")
     # Broad stones round it, sunk in the ground.
+    pails = (1.72, -0.55, 10), (1.86, 0.32, 40)
     for i in range(13):
-        a = (i + r.uniform(-0.15, 0.15)) * 2 * pi / 13
-        d = r.uniform(1.52, 1.66)
-        p = land.at(WELL[0] + d * cos(a), WELL[1] + d * sin(a))
-        ring = [p + vec(cos(t) * r.uniform(0.27, 0.36), 0, sin(t) * r.uniform(0.27, 0.36)) for t in np.arange(6) * pi / 3 + a]
+        # The first two are those that the pails stand on.
+        a = (i + (r.uniform(-0.15, 0.15) if i > 1 else 0.0)) * 2 * pi / 13 + atan2(pails[0][1], pails[0][0])
+        d = r.uniform(1.52, 1.66) if i > 1 else hypot(*pails[i][:2])
+        p = land.on(WELL[0] + d * cos(a), WELL[1] + d * sin(a))
+        turn = np.arange(7) * 2 * pi / 7 + a + r.uniform(-0.28, 0.28, 7)
+        ring = [p + vec(cos(t), 0, sin(t)) * r.uniform(0.25, 0.37) for t in turn]
         for q in ring:
-            q[1] = land.under(q) + 0.022
+            q[1] = land.on(q[0] + land.middle[0], q[2] + land.middle[1])[1] + 0.030
         k.cut.brush, k.cut.shift = CUT * r.uniform(0.70, 0.98), r.uniform(0, 1, 2)
         k.cut.face(ring, UP, [(q[0], q[2]) for q in ring])
         for q, w in zip(ring, ring[1:] + ring[:1]):
             k.cut.quad(q, w, w - UP * 0.08, q - UP * 0.08, normal=(q + w) / 2 - p)
     # The two pails and the yoke, that somebody has set down.
-    for x, z, turn in ((1.72, -0.55, 10), (1.86, 0.32, 40)):
-        g = land.frame(WELL[0] + x, WELL[1] + z, turn, 0.022)
+    for x, z, turn in pails:
+        g = Frame(turn=turn)
+        g.o = land.on(WELL[0] + x, WELL[1] + z, 0.026)
         for rows, m, tone in (([(0.145, 0.0), (0.175, 0.32), (0.160, 0.32), (0.132, 0.02)], k.oak, GREY * 1.9), ([(0.158, 0.22), (0.0, 0.22)], k.dark, vec(0.55, 0.75, 0.95))):
             k.tint(m, tone, 0.05)
             k.lathe(m, g, rows, 11)
@@ -551,7 +616,7 @@ def well(k, land, r):
             k.tint(k.dark, iron, 0.02)
             k.lathe(k.dark, g, [(0.150 + 0.094 * y, y), (0.153 + 0.094 * y, y + 0.03)], 11)
         k.rope([g.at(0.17 * cos(t), 0.31 + 0.17 * sin(t), 0) for t in np.linspace(0, pi, 7)], 0.010, base=HEMP, n=4)
-    k.pole(f.at(0.35, lid + 0.13, -0.62), f.at(1.62, 0.06 - level + land.y(WELL[0] + 1.62, WELL[1] - 0.05), -0.10), 0.036, GREY * 2.0, n=6, thin=0.9)
+    k.pole(f.at(0.35, lid + 0.13, -0.62), f.at(1.62, 0.05 - level + land.on(WELL[0] + 1.62, WELL[1] - 0.10)[1], -0.10), 0.036, GREY * 2.0, n=6, thin=0.9)
     stop(k, land, around(*WELL, 1.20), level - 0.7, level + lid + 0.22)
     stop(k, land, strip((WELL[0] + 1.62, WELL[1] - 0.78), (WELL[0] + 1.98, WELL[1] + 0.56), 0.52), level - 0.6, level + 0.55)
     stop(k, land, strip((WELL[0] + 1.0, WELL[1] - 0.40), (WELL[0] + 1.66, WELL[1] - 0.09), 0.16), level - 0.6, level + 0.8)
@@ -620,7 +685,8 @@ def shed(k, land, wood, r):
         else:
             for _ in range(int(r.integers(1, 4))):
                 x, d, t = r.uniform(u + 0.3, v - 0.3), r.uniform(0.5, 1.6), r.uniform(0, pi)
-                p = s.at(x, ground(x, d) + 0.05, d)
+                p = s.at(x, 0, d)
+                p = land.on(p[0] + land.middle[0], p[2] + land.middle[1], 0.045)
                 way = (s.along * cos(t) + s.out * sin(t)) * 0.24
                 k.pole(p - way, p + way, 0.05, BARK, n=5, thin=0.9)
         # The board with the sign, on the beam.
@@ -635,7 +701,8 @@ def shed(k, land, wood, r):
                 k.dark.quad(*(g.at(*e, 0.032) for e in (p - side, q - side, q + side, p + side)), normal=g.z)
     # Where it is split, at the end towards the church's gate.
     x, d = long + 0.75, 1.35
-    f = s.frame(x, ground(x, d) - 0.03, d)
+    skin = lambda p: land.on(p[0] + land.middle[0], p[2] + land.middle[1])[1]
+    f = s.frame(x, skin(s.at(x, 0, d)) - 0.02, d)
     k.tint(k.oak, BARK, 0.1)
     k.lathe(k.oak, f, [(0.26, 0.0), (0.24, 0.48)], 10)
     k.tint(k.oak, SPLIT * 0.8, 0.05)
@@ -645,7 +712,7 @@ def shed(k, land, wood, r):
     for _ in range(26):
         t, e = r.uniform(0, 2 * pi), r.uniform(0.3, 1.0)
         p = f.at(e * cos(t), 0, e * sin(t))
-        p[1] = land.under(p) + 0.012
+        p[1] = skin(p) + 0.010
         w = vec(cos(t * 3), 0, sin(t * 3)) * r.uniform(0.03, 0.07)
         k.tint(k.oak, SPLIT * r.uniform(0.6, 1.0), 0.1)
         k.oak.quad(p - w, p + vec(w[2], 0, -w[0]) * 0.4, p + w, p - vec(w[2], 0, -w[0]) * 0.4, normal=UP)
@@ -656,7 +723,7 @@ def shed(k, land, wood, r):
 def logs(k, land, s, u, v, high, r):
     """Split wood in a bay, with its ends to the lane. The topmost row is not full."""
     deep, near = 1.05, DEEP - 0.36
-    ground = lambda x, d: land.under(s.at(x, 0, d))
+    ground = lambda x, d: land.on(*on_map(land, s.at(x, 0, d))[0])[1]
     k.dark.brush = vec(0.42, 0.33, 0.25)
     g = [ground(u, near), ground(v, near)]
     k.dark.quad(s.at(u, g[0] - 0.05, near - 0.07), s.at(v, g[1] - 0.05, near - 0.07), s.at(v, g[1] + high - 0.05, near - 0.07), s.at(u, g[0] + high - 0.05, near - 0.07), normal=s.out)
@@ -857,13 +924,13 @@ def close_afar(k, h, city):
     for i in range(8):
         a, b = (i * pi / 4, (i + 1) * pi / 4)
         p, q = (vec(1.12 * cos(t), 0, 1.12 * sin(t)) for t in (a, b))
-        k.dark.brush, k.dark.shift = far.plain("cut", CUT * 0.85), np.zeros(2)
+        k.dark.brush, k.dark.shift = far.plain("cut", CUT * vec(0.74, 0.78, 0.62)), np.zeros(2)
         k.dark.quad(f.o + p - UP * 0.3, f.o + q - UP * 0.3, f.o + q + UP * 0.6, f.o + p + UP * 0.6, normal=p + q)
-        k.oak.brush, k.oak.shift = GREY * 1.5, np.zeros(2)
+        k.oak.brush, k.oak.shift = GREY * 1.15, np.zeros(2)
         k.oak.face([f.o + UP * 0.61, f.o + p + UP * 0.61, f.o + q + UP * 0.61], UP, [(0, 0), (1, 0), (1, 1)])
     f = land.frame(*TREE, turn=20)
     for c, size in CROWN:
-        cloud(k, f.at(*c), vec(size, size * 0.75, size), APPLE * 0.78)
+        cloud(k, f.at(*c), vec(size, size * 0.75, size), APPLE * vec(1.0, 0.92, 0.86))
     k.beam(f.at(-0.7, -0.1, 0), f.at(0.05, 2.6, 0), 0.40, 0.40, BARK * 0.8, chip=0, ends=False)
     s, long = shed_side(land)
     bay = long / len(BAYS)
