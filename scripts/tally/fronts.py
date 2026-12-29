@@ -1281,8 +1281,10 @@ def arm(k, h, where, what, r):
     elif what == "wheel":
         glaziers.wheel(k, load.on(0, 0.55, 0), 0.55, OLD * 0.52, n=16, spokes=10)
     elif what == "beef":
-        # Open towards those who come up from the gate.
-        cartway.beef(k, load.on(turn=100), size)
+        # Open towards those who come up from the gate, and with its foreleg out over the street, against the sky.
+        half_ox = load.on(turn=100)
+        half_ox.x = -half_ox.x
+        cartway.beef(k, half_ox, size)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.

@@ -19,7 +19,7 @@ HEMP = vec(0.62, 0.47, 0.30)
 WOOL = [vec(0.165, 0.150, 0.125), vec(0.120, 0.085, 0.050), vec(0.095, 0.110, 0.120), vec(0.230, 0.205, 0.160)]
 TICKING = vec(0.330, 0.290, 0.215)
 IRON = (0.030, 0.029, 0.028)
-SAIL = vec(0.175, 0.125, 0.078)
+SAIL = vec(0.205, 0.150, 0.095)
 
 
 def dull(albedo):
@@ -216,22 +216,10 @@ def beef(k, f, size):
                 m.face([f.at(*q) for q in p], f.way(*n), [(0, 0)] * 4, tones=[dull(colour(i, ts[a](b / many), b / many)) for a, b in ring])
 
     def foot(t):
-        """The hoof, and the skin that they left on above it."""
-        return HOOF if t < 0.045 else HAIR if t < 0.135 else BONE * 0.8 + LEAN * 0.2
+        """The hoof, a rim of the skin above it, and the bare shank."""
+        return HOOF if t < 0.045 else HAIR if t < 0.060 else BONE * 0.95
 
-    def outer(i, t, a):
-        if t < 0.215:
-            return foot((ox[i, 0] + ox[min(i + 1, len(ox) - 1), 0]) / 2)
-        # Fat over the back and the loin, and red where the legs and the neck begin. The ribs show through it.
-        fat = np.clip((t - 0.25) / 0.10, 0, 1) * np.clip((0.90 - t) / 0.12, 0, 1) * np.clip((0.90 - a) / 0.50, 0.20, 1)
-        fat *= 0.78 + 0.22 * sin(31 * t + 5 * a) * cos(9 * a - 13 * t)
-        if CHEST[0] < t < CHEST[1] - 0.05 and 0.2 < a < 0.9:
-            fat *= 0.55 + 0.45 * cos(2 * pi * (RIBS * (t - CHEST[0] - 0.05 * a) / (CHEST[1] - CHEST[0])))
-        return LEAN * (1 - fat) + FAT * fat
-
-    sheet(hide, [lambda a, t=t: t for t in np.sort(np.r_[ox[:, 0], np.linspace(0.565, 0.80, 9)])], 8, 1, lambda i, t, a: outer(int(np.searchsorted(ox[:, 0], t + 1e-9)) - 1, t, a))
-
-    # Within: a rib and then a gap, on and on, that bend down towards the belly.
+    # A rib and then a gap, on and on, that bend down towards the belly.
     slant = lambda t: (lambda a: t + (0.050 * a + 0.018 * sin(pi * a)) * np.clip((t - 0.47) / 0.06, 0, 1) * np.clip((0.93 - t) / 0.06, 0, 1))
     rows = [*ox[:12, 0], 0.490]
     kinds = ["foot"] * 7 + ["meat"] * 5
@@ -243,6 +231,18 @@ def beef(k, f, size):
     rows += [CHEST[1] + 0.008, 0.890, 0.930, 0.975, 1.0]
     kinds += ["gap"] + ["meat"] * 4
 
+    def outer(i, t, a):
+        kind = kinds[i]
+        if kind == "foot":
+            return foot((rows[i] + rows[i + 1]) / 2)
+        # It was a lean ox: the ribs show from this side too, between the fat of the back and that of the belly.
+        if kind in ("rib", "gap") and 0.20 < a < 0.80 and i < len(kinds) - 9:
+            return FAT * 0.95 if kind == "rib" else LEAN * 0.85
+        # Fat over the back and the loin, and red where the legs and the neck begin.
+        fat = np.clip((t - 0.25) / 0.08, 0, 1) * np.clip((0.90 - t) / 0.08, 0, 1) * np.clip((0.90 - a) / 0.50, 0.20, 1)
+        fat *= 0.78 + 0.22 * sin(31 * t + 5 * a) * cos(9 * a - 13 * t)
+        return LEAN * (1 - fat) + FAT * fat
+
     def inner(i, t, a):
         kind = kinds[i]
         if kind == "foot":
@@ -253,11 +253,12 @@ def beef(k, f, size):
         if kind == "meat":
             # The fat round the kidney.
             lump = np.exp(-(((t - 0.500) / 0.045) ** 2) - ((a - 0.33) / 0.22) ** 2)
-            return FAT * 0.9 if a > 0.88 else LEAN * (0.85 + 0.30 * sin(37 * t + 7 * a)) * (1 - lump) + FAT * lump
+            return FAT * 0.9 if a > 0.88 else LEAN * (0.85 + 0.30 * sin(37 * t + 7 * a)) * (1 - 0.6 * lump) + FAT * 0.6 * lump
         if a > 0.80:
             return LEAN * 0.55 + FAT * 0.45
         return BONE * (1.12 - 0.35 * a) if kind == "rib" else DEEP
 
+    sheet(hide, [slant(t) for t in rows], 8, 1, outer)
     sheet(hollow, [slant(t) for t in rows], 7, -1, inner)
     # Half of the hip bone, long and slanting, and the seams of fat between the great muscles of the thigh.
     lay = lambda t, a: f.at(*(hollow(t, a) - vec(0, 0, 0.0022 * long)))
@@ -272,7 +273,7 @@ def beef(k, f, size):
         (0.110, 0.795, 0.070, 0.058), (0.180, 0.826, 0.066, 0.052), (0.238, 0.858, 0.060, 0.038), (0.276, 0.890, 0.056, 0.025), (0.290, 0.908, 0.055, 0.024),
         (0.306, 0.936, 0.054, 0.0165), (0.318, 0.960, 0.053, 0.0185), (0.324, 0.970, 0.053, 0.0235), (0.336, 0.994, 0.053, 0.0285),
     ]
-    hue = [LEAN, LEAN * 0.8 + FAT * 0.2, LEAN * 0.9, LEAN * 0.5 + BONE * 0.5, HAIR, HAIR, HAIR * 0.8, HOOF, HOOF]
+    hue = [LEAN, LEAN * 0.8 + FAT * 0.2, LEAN * 0.9, BONE * 0.8 + LEAN * 0.2, BONE, BONE * 0.95, BONE * 0.7 + HAIR * 0.3, HOOF, HOOF]
     # Close rings where it leaves the body, so that it follows the wall between the ribs and the hide.
     ways = np.r_[np.linspace(0, 2, 8), 3:len(leg)]
     leg = np.stack([np.interp(ways, range(len(leg)), row) for row in np.array(leg).T], 1)
@@ -470,7 +471,7 @@ def lashings(k, f, p):
 
     def path(places):
         for q0, q1 in zip(places, places[1:]):
-            k.pole(f.at(*q0), f.at(*q1), 0.0130, HEMP * 0.55, k.rope_batch, 4, 1.0, ends=False, spread=0.0)
+            k.pole(f.at(*q0), f.at(*q1), 0.0140, HEMP, k.rope_batch, 4, 1.0, ends=False, spread=0.0)
 
     for y, tilt in ((LASHED + 0.014, 0.045), (LASHED - 0.024, -0.030)):
         ring = taut(p, lambda q, y=y, tilt=tilt: q[:, 1] - y - tilt * q[:, 2], lambda q: q[:, [0, 2]])
@@ -483,8 +484,8 @@ def lashings(k, f, p):
     low = lambda way: vec(way * 0.362, LASHED, 0.0)
     path([low(1)] + ring + [low(-1)])
     for way in (-1, 1):
-        k.pole(f.at(*(low(1) + vec(0.012, 0.02, 0.03 * way))), f.at(*(low(1) + vec(0.03, -0.16 - 0.03 * way, 0.06 * way))), 0.011, HEMP * 0.55, k.rope_batch, 4, 0.8, spread=0.0)
-    k.pole(f.at(*(low(1) + vec(0.004, -0.03, -0.028))), f.at(*(low(1) + vec(0.004, 0.032, 0.028))), 0.026, HEMP * 0.5, k.rope_batch, 5, 1.0, spread=0.0)
+        k.pole(f.at(*(low(1) + vec(0.012, 0.02, 0.03 * way))), f.at(*(low(1) + vec(0.03, -0.16 - 0.03 * way, 0.06 * way))), 0.012, HEMP, k.rope_batch, 4, 0.8, spread=0.0)
+    k.pole(f.at(*(low(1) + vec(0.004, -0.03, -0.028))), f.at(*(low(1) + vec(0.004, 0.032, 0.028))), 0.026, HEMP * 0.9, k.rope_batch, 5, 1.0, spread=0.0)
 
 
 def boots(k, f, r):
