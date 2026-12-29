@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Eel Bridge och Alder Moorings finns i develop (43) och är sedda i spelet. Tanners' Slip är godkänd som förhandsbild och skriven i Rust på `vertical/t10-tanners`, inte byggd.
+Status: 2026-12-29 · Eel Bridge och Alder Moorings finns i develop (43) och är sedda i spelet. Tanners' Slip finns i develop sedan 49, sedd i spelet i båda städerna och mätt till 0,00 ms.
 
 # M6B · Eel Bridge, Alder Moorings och Tanners' Slip
 

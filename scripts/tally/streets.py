@@ -614,4 +614,53 @@ SHED = Street(
     own={"omb_f0370": "drawn", "omb_f0371": "shed"},
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED)}
+# Where the Cut comes to Maren's Green, across from the smokehouses: two houses with their backs to Tanners' Slip, and
+# the home of a bencher of the Reed Ward, behind them. They stand at an angle to one another, as within the Wool Gate.
+# The store of the smokehouses is beside them. Its gable over the Cut is in `SLUICE`, and the rest in `STORES`.
+REEDS = Street(
+    "cut_by_the_green", (-240.0, -212.0), {"omb_f0165": 2, "omb_f0166": 2, "omb_i0389": 3},
+    width=20.0, dice=(11760, 111000, 112000, 11790, 11820),
+    last=(1.0, 1.25), first=(0.8, 1.05), step=(0.32, 0.48), most=1.75, brow=(0.22, 0.34), brow_most=2.0, halves=(0.3, 0.45),
+    arm=4.0, rise=lambda h: (0.5, 1.4), sail=(0.95, 1.25), board=(0.95, 1.1),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=95.0, boarded=0.2, limes=(0.34, 0.30, 0.08, 0.24, 0.04), homes=0.0, washed=True,
+    walk=[(-213.5, -120), (-213.5, -262)],
+    # Hides dry over the yards of the tanners, and what they live by is behind this house.
+    tanned={"omb_f0165": 0}, arms={"omb_f0166": (0.0, "bale")},
+    bays={"omb_i0389"}, trades={"omb_i0389": "bench"},
+    # Three poles of the dead of her family hang over her door (`src/city/reed_poles.rs`).
+    kept={"omb_i0389": [(-2.75, 2.75, 2.6, 3.10)]},
+    close={"omb_i0389": 2.6},
+)
+
+# And what stands and hangs there that is no front: the firewood for the smoke, along the store, with its lofts and
+# the traps for the eels, and the hoops of the cooperage whose books the bencher keeps.
+STORES = Street(
+    "green_stores", (-240.0, -212.0), {"omb_f0020": 1, "omb_i0389": 2},
+    width=20.0, dice=(11760, 111000, 112000, 11790, 11820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+    own={"omb_f0020": "store", "omb_i0389": "ledgers"}, baked=False,
+)
+
+# From Fabric Way to the Ilvane Chapel, between two workshops of the Wallwright Ward and past four houses that stand as
+# they like. In three of them lives one who has nobody else there: a boy who runs errands, a pilgrim of two years, and
+# a wick-priest with an infant.
+ILVANE = Street(
+    "way_to_ilvane", (190.0, 14.0), {"omb_f0376": 3, "omb_f0375": 1, "omb_i0022": 1, "omb_i0300": 3, "omb_i0001": 3},
+    width=20.0, dice=(12760, 121000, 122000, 12790, 12820),
+    last=(0.95, 1.15), first=(0.75, 1.0), step=(0.30, 0.46), most=1.6, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42),
+    arm=3.8, rise=lambda h: (0.6, 1.4), sail=(0.85, 1.1), board=(0.9, 1.05),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.12, limes=(0.32, 0.27, 0.13, 0.22, 0.06), homes=1.0, washed=True,
+    walk=[(222, 80), (224, 42), (196, 12), (172, -8), (150, -28), (132, -50)],
+    arms={"omb_f0376": (0.24, "stone"), "omb_f0375": (0.0, "planks"), "omb_i0300": (0.0, "cask")},
+    trades={"omb_i0022": "kindling", "omb_i0001": "cloaks"}, bays={"omb_i0022"},
+    # Nobody sells anything where the boy and the pilgrims live. There is a gate to the yard of theirs.
+    taken={"omb_i0022": (-7.4, 7.4), "omb_i0001": (-5.7, 2.6), "omb_f0375": (-6.2, -1.6)},
+)
+
+# The fourth house comes within a step of the next one, so it has no front but a short gallery where there is room.
+NURSERY = Street(
+    "ilvane_nursery", (160.0, -14.0), {"omb_i0379": 0},
+    width=20.0, dice=(12760, 121000, 122000, 12790, 12820), carts=(2.0, 3.2), lean=True, stretch=60.0, far=95.0,
+    own={"omb_i0379": "nursery"}, baked=False,
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY)}

@@ -10,8 +10,8 @@
 //!
 //! No way through the city is another than it was: whatever is lower than 2.6 m lies within a hand
 //! of the wall, or it is what the glaziers of Cinder Row have put out, or the workshops within the
-//! Stone Gate, or those who live in a lane, or it carries the house of a hoist and stands on the wall
-//! of a terrace. That stops a body and stands in nobody's way (`tests.rs`). The workshops of the
+//! Stone Gate, or those who live in a lane, or the wood of the smokehouses, or it carries the house of
+//! a hoist and stands on the wall of a terrace. That stops a body and stands in nobody's way (`tests.rs`). The workshops of the
 //! glaziers are open, and the player can walk in (`works.rs`).
 //!
 //! `CATHEDRAL_NO_FRONTS=harne_road,the_cut` builds the streets with these files as if they had no
@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 22] = [
+static STREETS: [Street; 24] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -187,11 +187,23 @@ static STREETS: [Street; 22] = [
         pack: include_bytes!("../../assets/places/north_cross_2.bin"),
         told: "",
     },
+    Street {
+        name: "the houses across from the smokehouses",
+        file: "cut_by_the_green",
+        pack: include_bytes!("../../assets/places/cut_by_the_green.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way to the Ilvane Chapel",
+        file: "way_to_ilvane",
+        pack: include_bytes!("../../assets/places/way_to_ilvane.bin"),
+        told: "",
+    },
 ];
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 2] = [
+static YARDS: [Street; 4] = [
     Street {
         name: "the yards within the Wool Gate",
         file: "wool_yards",
@@ -202,6 +214,18 @@ static YARDS: [Street; 2] = [
         name: "the shed of the warden of the masons and the house beside it",
         file: "north_cross_yards",
         pack: include_bytes!("../../assets/places/north_cross_yards.bin"),
+        told: "",
+    },
+    Street {
+        name: "the store of the smokehouses and the loft of the bencher",
+        file: "green_stores",
+        pack: include_bytes!("../../assets/places/green_stores.bin"),
+        told: include_str!("../../assets/places/green_stores.tsv"),
+    },
+    Street {
+        name: "the gallery of the wick-priest",
+        file: "ilvane_nursery",
+        pack: include_bytes!("../../assets/places/ilvane_nursery.bin"),
         told: "",
     },
 ];
