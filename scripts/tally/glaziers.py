@@ -631,6 +631,10 @@ def dish(k, at, long):
     chain(k, ring, at, r=0.013, link=0.14, base=iron)
 
 
+# The box of what has changed its shape since the net that people walk on was baked round it: along the wall, out from it, and up.
+BAKED = {"tuns": ((-0.489707, 0.498955), (-0.888972, 0.917132), 1.0014)}
+
+
 def stand(k, f, what, r):
     """One of the things on the street, by its name in `streets.py`, and the box that stops a body there."""
     first = {name: len(b.p) for name, b in k.batches.items()}
@@ -640,8 +644,11 @@ def stand(k, f, what, r):
     if what in ("rack", "eels", "hide", *cartway.FLAT):
         # They lie as flat on the wall as the timbers do.
         return
-    ring = [f.at(a, 0, b) for a, b in ((x.min(), z.min()), (x.max(), z.min()), (x.max(), z.max()), (x.min(), z.max()))]
-    k.told.append(("thing", f.o[1] - 0.3, f.o[1] + y.max(), *(e for q in ring for e in (q[0], q[2]))))
+    (x0, x1), (z0, z1), top = BAKED.get(what, ((x.min(), x.max()), (z.min(), z.max()), y.max()))
+    if x.min() < x0 or x.max() > x1 or z.min() < z0 or z.max() > z1 or y.max() > top:
+        raise SystemExit(f"{what} has grown out of the box that the net was baked round")
+    ring = [f.at(a, 0, b) for a, b in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
+    k.told.append(("thing", f.o[1] - 0.3, f.o[1] + top, *(e for q in ring for e in (q[0], q[2]))))
 
 
 def put_out(k, f, what, r):

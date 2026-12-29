@@ -129,7 +129,7 @@ Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande st
 
 | Hus | Vem | Vad |
 |---|---|---|
-| `omb_f0361`, tre våningar | Ansel of Salorge, 33, köpman | **Ett öppet varugalleri:** småtunnor och balar ovanför räcket och ett rött tyg att titta på. Runt hörnet står **två tunnor under ett segel,** de två av tio som inte kommer till vågen |
+| `omb_f0361`, tre våningar | Ansel of Salorge, 33, köpman | **Ett öppet varugalleri:** småtunnor och balar ovanför räcket och ett rött tyg att titta på. Runt hörnet står **två tunnor under ett gammalt segel, surrat med rep,** de två av tio som inte kommer till vågen |
 | `omb_f0362`, tre våningar | Ede Hobbe, 24, tvätterska | **Hamels stövlar** på en hylla vid dörren och **hans åra** på andra sidan. Han for till Salorge för två vintrar sedan, och ingen har flyttat dem |
 | `omb_f0363`, en våning | Bertran Hobbe, 49, mjölnare, Edes far | **En utsliten kvarnsten** mot väggen vid dörren |
 | `omb_f0451`, en våning | Ingen. Magasin | Ny takfot, inget annat |
@@ -150,7 +150,7 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 | `omb_f0082`, två våningar | Corin Skell, 57, vaktmästare vid Bellstand, med ett knä som är slut | **Ett grovt handrep** i järnringar från dörren till hörnet. Vaktens hillebarder i ett ställ (en är ute), **rullan** med en pinne för varje man, och lyktor som väntar på kvällen |
 | `omb_f0085`, två våningar | Corin Kern, 44, säsongsarbetare i ett delat hushåll | **En öppen svalgång med sängarna på vädring** över räcket. På en stolpe hänger rocken med den röda lappen på vänster ärm |
 | `omb_f0087`, två våningar | Dunstan Rill, 23, repslagare | **Nya rep i härvor längs hela fronten,** och hjulet som tvinnar garnet vid väggen |
-| `omb_f0090`, två våningar | Ewart Sedge, 35, köttförsäljare | **En halv oxe i lyftbommen,** huggkubben, och korgen med det trasiga handtaget. Skinkor och lök under våningen |
+| `omb_f0090`, två våningar | Ewart Sedge, 35, köttförsäljare | **En halv oxe i lyftbommen,** två meter lång, med revbenen mot dem som kommer från porten, huggkubben, och korgen med det trasiga handtaget. Skinkor och lök under våningen |
 | `omb_i0177`, två våningar | Aldith Skep, 76, fiskgumma som slutat | **Tre bärkorgar** som staplats undan, och en pall med ett enda äpple kvar att sälja |
 | `omb_f0084`, `f0091` | Ingen. Verkstäder | Tunnband och en tunna i bommen. Smidda verktyg under den skylt med hammare som redan fanns |
 | `omb_f0083`, `f0086`, `f0088`, `f0089`, `f0092` | Ingen. Magasin och handel | Bodar, balar, korg och rep i bommarna |
