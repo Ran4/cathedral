@@ -864,8 +864,8 @@ fn the_street_has_its_windows_in_the_fronts_and_not_behind_them() {
 }
 
 /// How many triangles the walls of a house have, with the timbers on them: on the wall that its
-/// front hangs on, behind the storeys, and in all.
-fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> [usize; 2] {
+/// front hangs on, behind the storeys, and in all. And how many square metres they are.
+fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> ([usize; 2], f32) {
     let (base, eave) = building_verticals(house);
     let kind = wall_kind(&house.material);
     let (mut walls, mut timber) = (BTreeMap::new(), MeshData::default());
@@ -883,11 +883,13 @@ fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> [usi
         openings,
         &[],
     );
-    let (mut behind, mut all) = (0, 0);
+    let (mut behind, mut all, mut area) = (0, 0, 0.0);
     for mesh in walls.values().chain([&timber]) {
         for face in mesh.indices.chunks_exact(3) {
             let corners = [0, 1, 2].map(|k| Vec3::from(mesh.positions[face[k] as usize]));
             let middle = corners.iter().sum::<Vec3>() / 3.0;
+            let [a, b, c] = corners;
+            area += (b - a).cross(c - a).length() * 0.5;
             all += 1;
             behind += usize::from(of(&house.id).iter().any(|front| {
                 let [along, out] = front.along_and_out(middle.xz());
@@ -899,7 +901,7 @@ fn drawn(house: &Building, plinth: f32, openings: &[Vec<FacadeOpening>]) -> [usi
             }));
         }
     }
-    [behind, all]
+    ([behind, all], area)
 }
 
 /// Does the front of a house have storeys, and not only a gable?
@@ -917,6 +919,7 @@ fn no_wall_is_drawn_behind_a_front() {
         let ground = |at: Vec2| view.map_or(0.0, |view| view.ground(at));
         for (street, rows) in STREETS.iter().zip(rows().chunks_exact(2)) {
             let (mut before, mut after) = ([0; 2], [0; 2]);
+            let mut area = [0.0_f32; 2];
             for &Home { house: id, .. } in rows.iter().flatten() {
                 let house = plan.buildings.iter().find(|house| house.id == id).unwrap();
                 let (base, eave) = building_verticals(house);
@@ -925,8 +928,9 @@ fn no_wall_is_drawn_behind_a_front() {
                 let openings = cut(house, &openings, view).unwrap_or(openings);
                 let lift = view.map_or(0.0, |view| view.town_lift(id));
                 let plinth = Foot::new(house, lift, &ground).plinth();
-                let whole = drawn(house, plinth, &openings);
-                let left = drawn(house, plinth, &open(house, &openings));
+                let (whole, wall) = drawn(house, plinth, &openings);
+                let (left, rest) = drawn(house, plinth, &open(house, &openings));
+                area = [area[0] + wall, area[1] + rest];
                 // The gable that a house of one storey carries out hides no wall.
                 let storeys = has_storeys(id);
                 assert_eq!(whole[0] > 0, storeys, "{name}: {id} had no wall");
@@ -944,10 +948,17 @@ fn no_wall_is_drawn_behind_a_front() {
                 assert!(more.eq(wanted), "{name}: {id}");
             }
             println!(
-                "FRONTS {} {name} walls before={before:?} after={after:?}",
+                "FRONTS {} {name} walls before={before:?} after={after:?} area={area:.1?}",
                 street.file
             );
-            assert!(after[1] < before[1]);
+            // Not how many triangles: round a hole the wall that is left is in more pieces, and there
+            // can be more of them than were behind the front. A wall that is only cut up is as large
+            // as it was, but for the rounding.
+            assert!(
+                area[0] - area[1] > 1.0,
+                "{} {name}: {area:?} m2 of wall",
+                street.file
+            );
         }
     }
     // Control: a house without a front keeps its wall.
