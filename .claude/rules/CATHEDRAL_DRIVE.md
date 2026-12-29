@@ -190,7 +190,7 @@ Actions (each fires ~0.5 s after the previous):
   CATHEDRAL_FAKE_BACKEND=1 CATHEDRAL_DRIVE='wait-online; \
     key KeyT; key KeyT; key KeyT; weather clear; \
     chalk ward_sign -> The Wickmarket; sleep 30; \
-    tp -17.375 1.46 247.3 180 -45; sleep 1; shot chalked; \
+    tp -17.375 0.95 246.8 180 -45; sleep 1; shot chalked; \
     scrub The Wickmarket; sleep 1; shot scrubbed; quit' cargo run
   ```
 
