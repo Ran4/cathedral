@@ -15,6 +15,7 @@ import numpy as np
 import cartway
 import far
 import slip
+import westway
 import yard
 from kit import UP, Arch, Side, unit, vec
 from square import OLD, chain
@@ -637,7 +638,7 @@ def stand(k, f, what, r):
     put_out(k, f, what, r)
     p = np.array([p for name, b in k.batches.items() for p in b.p[first[name]:]]) - f.o
     x, y, z = p @ f.x, p[:, 1], p @ f.z
-    if what in ("rack", "eels", "hide", *cartway.FLAT):
+    if what in ("rack", "eels", "hide", *cartway.FLAT, *westway.FLAT):
         # They lie as flat on the wall as the timbers do.
         return
     ring = [f.at(a, 0, b) for a, b in ((x.min(), z.min()), (x.max(), z.min()), (x.max(), z.max()), (x.min(), z.max()))]
@@ -691,4 +692,4 @@ def put_out(k, f, what, r):
     elif what == "wheel":
         slip.cartwheel(k, f, r)
     else:
-        cartway.THINGS[what](k, f, r)
+        (cartway.THINGS | westway.THINGS)[what](k, f, r)
