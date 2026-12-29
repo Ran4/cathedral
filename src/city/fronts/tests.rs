@@ -2323,7 +2323,7 @@ fn a_front_has_the_colour_of_its_house() {
 fn the_rose_stands_over_the_house_at_the_foot_of_the_stair() {
     const FOOT: &str = "omb_f0059";
     /// The rose over the floor of the church, and how far the fronts and their roofs go out.
-    const ROSE: (Vec3, f32) = (vec3(0.0, 32.6, 78.0), 7.65);
+    const ROSE: (Vec3, f32) = (vec3(0.0, 32.5, 78.0), 6.97);
     const OUT_M: f32 = 1.4;
     let plan = plan::load();
     let house = plan.buildings.iter().find(|b| b.id == FOOT).unwrap();

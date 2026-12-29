@@ -463,8 +463,9 @@ def shoe(k, g, leg, tone):
     k.dark.brush, k.dark.shift = dull(tone), np.zeros(2)
     for (z0, *_), (z1, *_), a, b in zip(last, last[1:], rings, rings[1:]):
         for j in range(4):
-            mx, my = (a[j][0] + a[j + 1][0]) / 2, (a[j][1] + a[j + 1][1]) / 2
-            k.dark.face([g.at(*a[j], z0), g.at(*a[j + 1], z0), g.at(*b[j + 1], z1), g.at(*b[j], z1)], g.way(mx / 0.04, my / 0.05, (a[2][1] - b[2][1]) / (z1 - z0) * 0.6), [(0, 0)] * 4)
+            q = [g.at(*a[j], z0), g.at(*a[j + 1], z0), g.at(*b[j + 1], z1), g.at(*b[j], z1)]
+            look = np.cross(q[2] - q[0], q[3] - q[1])
+            k.dark.face(q, look * np.sign(look @ (sum(q) / 4 - g.at(0, 0.01, (z0 + z1) / 2))) / np.linalg.norm(look), [(0, 0)] * 4)
     for ring_, z, way in ((rings[0], last[0][0], -1), (rings[-1], last[-1][0], 1)):
         k.dark.face([g.at(*q, z) for q in ring_], g.way(0, 0, way), [(0, 0)] * 5)
     # The sole, which one sees from below, and the thread round it.
@@ -488,9 +489,6 @@ def shoe(k, g, leg, tone):
 
 def shoes(k, f, room, r):
     """Shoes and boots in pairs, by their laces."""
-    import stock
-
-    first, start = len(k.dark.p), len(k.dark.i)
     for i, (x, leg, tone) in enumerate(((-0.42, 0.20, (0.105, 0.052, 0.026)), (-0.14, 0.07, (0.060, 0.036, 0.024)), (0.14, 0.24, (0.070, 0.036, 0.022)), (0.42, 0.07, (0.125, 0.070, 0.034)))):
         # Low enough to be seen before the wall, and not among the joists.
         drop = max(0.06, room - leg - 0.10 - 0.06 * (i % 2))
@@ -500,7 +498,6 @@ def shoes(k, f, room, r):
             g = pair.on(way * 0.050, 0.012 * way, 0.02 * way, turn=r.uniform(-7, 7), pitch=r.uniform(8, 20))
             shoe(k, g, leg, np.array(tone) * r.uniform(0.92, 1.08))
             k.pole(g.at(0, 0.075 + leg, -0.045), f.at(x, 0, 0), 0.005, HEMP * 0.6, k.sack, 3, 1.0, ends=False)
-    stock.seen(k.dark, first, start, f.z, stands=False)
 
 
 def pots(k, f, room, r):

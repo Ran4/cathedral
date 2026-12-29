@@ -1214,8 +1214,8 @@ GATE_BUILDING_IDS = {
 
 BUILDINGS = generate_buildings()
 
-# Lowered by hand after the dice: with four storeys it stood between the middle of the Wickmarket and the lantern of
-# the cathedral. Nobody lives there. Only its height is other than the dice had it, so nothing that is baked from the
+# Lowered by hand after the dice: with four storeys it stood between the Wickmarket and the Great Rose of the
+# cathedral. Nobody lives there. Only its height is other than the dice had it, so nothing that is baked from the
 # footprints changes.
 LOWERED = {"omb_f0059": 2}
 for _building in BUILDINGS:

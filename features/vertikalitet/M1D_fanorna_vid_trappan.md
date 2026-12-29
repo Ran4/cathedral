@@ -11,20 +11,21 @@ inget om fanor på Bellday. Det är orkestratorns beslut, och det syns varje vec
 
 | x; z | Färg | Plats |
 |---|---|---|
-| −4,0; 160,2 | blå | övre loppet, västra muren, vid krönet |
-| −4,0; 166,0 | blekblå | västra muren |
-| −4,0; 171,0 | röd | västra muren |
-| −4,0; 175,3 | blå | västra muren, vid foten |
-| 4,0; 160,0 | guld | övre loppet, östra muren, vid krönet |
-| 4,24; 177,7 | vit | östra muren, vid foten |
+| −4,0; 160,2 | blå | övre loppet, södra muren, vid krönet |
+| −4,0; 166,0 | blekblå | södra muren |
+| −4,0; 171,0 | röd | södra muren |
+| −4,0; 175,3 | blå | södra muren, vid foten |
+| 4,0; 160,0 | guld | övre loppet, norra muren, vid krönet |
+| 4,24; 177,7 | vit | norra muren, vid foten |
 | −5,4; 213,2 | guld | nedre loppet, högra muren |
 | −5,18; 210,9 | blå | nedre loppet, högra muren |
 
-Mitt på den östra muren står ingen: där skjuter fronten på `omb_f0060` ut.
+Mitt på den norra muren står ingen: där skjuter fronten på `omb_f0060` ut.
 
-- **Stången** är 6,3 m över steget och står i muren, där ingen kan gå. Den har tvärslå, snören och förgylld knopp.
-- **Tyget** är 1,1 × 2,95 m med guldkant, en stjärna med åtta strålar och tre romber. Det är alltid en enda stjärna: kyrkan tillåter ingen bild av två ljus.
-- **Vinden** lyfter tyget, högst 13 grader. I lugnt väder hänger det rakt.
+- **Stången** är 6,3 m över steget och står i muren, där nätet inte har någon väg. Den har tvärslå, snören och förgylld knopp. Vid tre av platserna, (4,24; 177,7)
+  och de två i nedre loppet, är muren troligen bara en låg kantsten som spelaren kliver över. Därför stoppar varje stång spelaren, men bara på Bellday.
+- **Tyget** är 1,1 × 2,95 m med kant, en stjärna med åtta strålar och tre romber: i guld, och i krapprött på de två guldfärgade. Det är alltid en enda stjärna: kyrkan tillåter ingen bild av två ljus.
+- **Vinden** lyfter tyget från stången, högst 13 grader. I lugnt väder och motvind hänger det rakt.
 - **Rosen är fri** mellan dem, både från trappan och från Wickmarket.
 
 ## Hur
@@ -33,7 +34,7 @@ Mitt på den östra muren står ingen: där skjuter fronten på `omb_f0060` ut.
 - `src/city/stair_banners.rs` ställer ut dem i den klättrande staden, visar dem från midnatt till midnatt på Bellday och rör tyget. Mönstret är stenen i Coswald's
   Yard (`yard_capital.rs`), som byts efter veckodag.
 - **Den platta staden har inga.** Där finns ingen trappa och ingen mur att ställa dem i.
-- Stadens egna material (`timber` och `canvas`), inga nya hinder, inga ändringar i näten.
+- Stadens egna material (`timber` och `canvas`), inga ändringar i näten. Det enda nya hindret är stängerna, och det finns bara på Bellday (`DynamicBarrier`).
 
 ## Så tittar man
 

@@ -61,16 +61,9 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 
 **`omb_f0059` har två våningar i stället för fyra** (orkestratorn 2026-12-29), så att man ser rosfönstret från Wickmarket. Ingen bor där. Takfoten är nu 6,75 m
 och nocken 10,20. Höjden står i `LOWERED` i `scripts/generate_top_down_map.py`, för annars kommer de fyra våningarna tillbaka nästa gång kartan görs. Näten, golven och
-grannarna är orörda. Så mycket av rosfönstret är fritt, räknat med dagens katedral och fronter i den klättrande staden:
+grannarna är orörda. Nocken skymmer fortfarande rosfönstrets nederkant.
 
-| Plats på torget | Förut | Nu |
-|---|---:|---:|
-| mitten (−10,5; 243) | 26 % | 98 % |
-| (−17,4; 248,4) | 4 % | 100 % |
-| (−10; 262) | 72 % | 100 % |
-| västra kanten (−24; 262) | 51 % | 100 % |
-| nära trappan (−8; 232) | 57 % | 87 % |
-| nära trappan (−11; 230) | 5 % | 44 % |
+TABELL-RÄKNAS-OM
 
 Kupolen syns bara lite över västfronten från torget, vilka hus som än står där.
 

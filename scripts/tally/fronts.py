@@ -1118,10 +1118,11 @@ def stall(k, s, u, wide, r, wares=1.0, full=False):
     for i in range(n):
         k.plain(k.oak, f, (-a + wide * i / n + 0.09 * (i == 0) + 0.005, -a + wide * (i + 1) / n - 0.09 * (i == n - 1) - 0.005), (-0.3, foot - 0.12), (0, 0.06), tone * 0.8, spread=0.2, skip="bdu")
     k.plain(k.oak, f, (-a, a), (1.62, 1.66), (0, 0.13), tone, skip="b", grain=0)
-    before = {name: (len(b.p), len(b.i)) for name, b in k.batches.items()}
+    before, things = {name: (len(b.p), len(b.i)) for name, b in k.batches.items()}, []
     for shelf in (foot, 1.66):
         x = -a + 0.25
         while x < a - 0.2:
+            things.append(f.at(x, shelf, 0.075))
             size, high = r.uniform(0.045, 0.062), r.uniform(0.13, 0.42)
             if r.random() < 0.6:
                 k.pole(f.at(x, shelf, 0.075), f.at(x, shelf + high, 0.075), size, vec(0.27, 0.155, 0.10) * r.uniform(0.6, 1.2), k.clay, 5, r.uniform(0.6, 1.0))
@@ -1132,6 +1133,7 @@ def stall(k, s, u, wide, r, wares=1.0, full=False):
         for name, b in k.batches.items():
             stock.seen(b, *before[name], s.out)
     # Where they are in the meshes, for a stall that gets others (`restock`).
+    k.__dict__.setdefault("things", {})[round(float(u), 4)] = things
     k.__dict__.setdefault("wares", {})[round(float(u), 4)] = {name: (*before[name], len(b.p), len(b.i)) for name, b in k.batches.items() if len(b.i) > before[name][1]}
 
 
@@ -1139,10 +1141,19 @@ def restock(k, h, u, half, city, kind, r, at):
     """Take what lies in a stall out of it, and fill it with what one sees by its lantern, which hangs at `at`. On a
     street that is `full` the wares are only there, and the others stay as they are."""
     alone = at - u if h.street.full else None
+    things, posts = k.things.pop(round(float(u), 4)), np.linspace(-half, half, (3 if 2 * half > 3.4 else 2) + 1)
+
+    def inside(face):
+        """Is this of a thing that lies between the posts where the lantern is? A sack goes whole or not at all."""
+        if alone is None:
+            return True
+        p = np.mean([b.p[c] for c in face], 0)
+        own = min((thing for thing in things if -0.05 < p[1] - thing[1] < 0.6), key=lambda thing: abs((thing - p) @ h.side.along))
+        x = (own - h.side.o) @ h.side.along - u
+        return any(lo < alone < hi and lo < x < hi for lo, hi in zip(posts, posts[1:]))
+
     for name, (p0, i0, p1, i1) in k.wares.pop(round(float(u), 4)).items():
         b = k.batches[name]
-        posts = np.linspace(-half, half, (3 if 2 * half > 3.4 else 2) + 1)
-        inside = lambda face: alone is None or any(lo < alone < hi and lo < (np.mean([b.p[c] for c in face], 0) - h.side.o) @ h.side.along - u < hi for lo, hi in zip(posts, posts[1:]))
         rest = [face for face in b.i[i0:i1] if not inside(face)]
         corners = sorted({c for face in rest for c in face})
         again, gone = {c: p0 + n for n, c in enumerate(corners)}, p1 - p0 - len(corners)
@@ -1155,7 +1166,7 @@ def restock(k, h, u, half, city, kind, r, at):
             if name in marks and marks[name][0] >= p1:
                 marks[name] = tuple(e - moved for e, moved in zip(marks[name], (gone, less, gone, less)))
     ground = min(h.foot(u - half, city), h.foot(u + half, city))
-    stock.fill(k, Side(h.side.at(0, ground - 0.04, 0), h.side.along, h.side.out), u, 2 * half, (3 if 2 * half > 3.4 else 2) + 1, kind, r, alone)
+    stock.fill(k, Side(h.side.at(0, ground - 0.04, 0), h.side.along, h.side.out), u, 2 * half, len(posts), kind, r, alone)
 
 
 def sail(k, h, u, half, top, near, city, r):

@@ -5,7 +5,7 @@ use cathedral_sim::{NavData, Office, WorldClock};
 /// How much is free over the heads of those who pass.
 const FREE: f32 = 2.6;
 /// The Great Rose of the Lanthorn over the floor of the church: its middle and its radius.
-const ROSE: (Vec3, f32) = (vec3(0.0, 32.6, 78.0), 7.65);
+const ROSE: (Vec3, f32) = (vec3(0.0, 32.5, 78.0), 6.97);
 
 fn mesh(name: &str) -> super::super::MeshData {
     let mut batches = pack::read(PACK, MAGIC, "stair_banners.bin")
@@ -18,8 +18,12 @@ fn mesh(name: &str) -> super::super::MeshData {
 fn shown(app: &mut App) -> usize {
     app.update();
     let world = app.world_mut();
-    let mut all = world.query::<&Visibility>();
-    let seen = all.iter(world).filter(|one| **one != Visibility::Hidden);
+    let mut all = world.query::<(&Visibility, &DynamicBarrier)>();
+    let seen = all.iter(world).filter(|(one, barrier)| {
+        let there = **one != Visibility::Hidden;
+        assert_eq!(barrier.active, there, "what is not seen stops nobody");
+        there
+    });
     seen.count()
 }
 
@@ -29,7 +33,12 @@ fn they_hang_there_on_bellday_alone() {
     let mut app = App::new();
     app.add_systems(PostUpdate, show);
     for _ in 0..3 {
-        app.world_mut().spawn((Festive, Visibility::Hidden));
+        let barrier = DynamicBarrier {
+            half_size: STOP,
+            active: false,
+        };
+        app.world_mut()
+            .spawn((Festive, barrier, Visibility::Hidden));
     }
     assert_eq!(shown(&mut app), 0);
     let unknown = WorldClockState::default();
@@ -63,7 +72,8 @@ fn they_hang_there_on_bellday_alone() {
     assert_eq!(shown(&mut app), 0);
 }
 
-/// Each pole stands in the wall beside a flight, where nobody can walk, and its cloth is over the heads.
+/// Each pole stands in the wall beside a flight, where the net has no way. Its cloth is over the heads, and
+/// before the pole.
 #[test]
 fn nobody_walks_into_them() {
     let nav = NavData::from_parts(
@@ -84,9 +94,13 @@ fn nobody_walks_into_them() {
         for angle in SWING {
             let turned = Quat::from_rotation_x(-angle);
             let corners = mesh(cloth).positions.into_iter().map(Vec3::from);
-            let low = corners.map(|corner| (turned * corner).y);
-            let low = BAR.y + low.fold(f32::MAX, f32::min);
+            let corners: Vec<Vec3> = corners.map(|corner| BAR + turned * corner).collect();
+            let low = corners.iter().map(|corner| corner.y).fold(f32::MAX, f32::min);
             assert!((FREE..3.2).contains(&low), "{at}: {low}");
+            // The pole is 0.047 m thick from its middle at the foot, and thinner higher up.
+            let middle = corners.iter().filter(|corner| corner.x.abs() < 0.1);
+            let near = middle.map(|corner| corner.z).fold(f32::MAX, f32::min);
+            assert!(near > 0.045, "{at}: {near}");
         }
         flights[usize::from(at.y > 200.0)] += 1;
     }
@@ -102,7 +116,7 @@ fn the_rose_is_free_between_them() {
     let hung = told().map(|Told { at, turn, cloth }| {
         let pose = Transform::from_xyz(at.x, step(at).0, at.y);
         let pose = pose.with_rotation(Quat::from_rotation_y(turn));
-        let tall = mesh(cloth).positions.iter().map(|p| p[1]);
+        let tall = mesh(cloth).positions.into_iter().map(|p| p[1]);
         (
             pose.compute_affine().inverse(),
             tall.fold(0.0_f32, f32::min),

@@ -20,7 +20,7 @@ OUT, HALF = 0.078, 0.052
 CRUST = ((0.300, 0.165, 0.070), (0.235, 0.120, 0.048), (0.345, 0.215, 0.105))
 GLAZE = ((0.205, 0.105, 0.052), (0.110, 0.135, 0.060), (0.260, 0.190, 0.105), (0.135, 0.075, 0.045))
 CLOTHS = ((0.175, 0.045, 0.035), (0.045, 0.062, 0.125), (0.330, 0.295, 0.220), (0.260, 0.180, 0.060), (0.085, 0.110, 0.062))
-PEWTER, CHEESE, RIND, WICKER, WAX = (0.235, 0.240, 0.245), (0.400, 0.285, 0.105), (0.270, 0.150, 0.060), (0.215, 0.145, 0.075), (0.420, 0.370, 0.250)
+PEWTER, CHEESE, RIND, WICKER, WAX = (0.235, 0.240, 0.245), (0.280, 0.200, 0.074), (0.270, 0.150, 0.060), (0.215, 0.145, 0.075), (0.285, 0.250, 0.170)
 FRUIT = ((0.290, 0.060, 0.035), (0.235, 0.215, 0.055), (0.330, 0.200, 0.070))
 
 
@@ -28,7 +28,10 @@ def flat(f, x, y, wide, turn=0.0):
     """A frame on a board, in which what is as deep as it is `wide` is no deeper than the stall."""
     g = f.on(x, y, OUT, roll=turn)
     made = Frame()
-    made.o, made.x, made.y, made.z = g.o, g.x, g.y, g.z * min(1.0, HALF / wide)
+    share = min(1.0, HALF / wide)
+    made.o, made.x, made.y, made.z = g.o, g.x, g.y, g.z * share
+    # What is pressed flat looks more straight out than it did.
+    made.way = lambda x, y, z: g.x * x + g.y * y + g.z * z / share
     return made
 
 
@@ -50,7 +53,7 @@ def jug(k, f, x, y, r, high, wide):
 
 def plate(k, f, x, y, r, wide=0.125):
     """It stands on its edge and leans on the wall."""
-    ring = lambda share, d: [f.at(x + wide * share * cos(t), y + wide + wide * share * sin(t), d - 0.03 * sin(t)) for t in np.linspace(0, 2 * pi, 11)[:-1]]
+    ring = lambda share, d: [f.at(x + wide * share * cos(t), y + wide + wide * share * sin(t), d - 0.03 * share * sin(t)) for t in np.linspace(0, 2 * pi, 11)[:-1]]
     look = f.way(0, 0.25, 1)
     dye(k, PEWTER, r, 0.10)
     k.dark.face(ring(1.0, 0.085), look, [(0, 0)] * 10, tones=[1.0 + 0.35 * sin(t) for t in np.linspace(0, 2 * pi, 11)[:-1]])
@@ -175,10 +178,10 @@ KINDS = (bread, cloth, pots, cheeses, pewter, fruit)
 OF = dict(candles=wax, cakes=wax, pots=pots, pans=pewter, skeins=cloth, badges=pewter, fruit=fruit, food=bread, spices=pots, kegs=pots, lenses=pewter)
 
 
-def seen(b, first, start, out, stands=True):
+def seen(b, first, start, out):
     """Leave out of a mesh what of it, from this corner and this face on, looks to the wall or lies on a board: nobody
-    sees that from the street. What hangs can be seen from below."""
-    kept = [face for face in b.i[start:] if max(b.n[c] @ out for c in face) > -0.05 and not (stands and max(b.n[c][1] for c in face) < -0.95)]
+    sees that from the street."""
+    kept = [face for face in b.i[start:] if max(b.n[c] @ out for c in face) > -0.05 and max(b.n[c][1] for c in face) >= -0.95]
     corners = sorted({c for face in kept for c in face})
     again = {c: first + n for n, c in enumerate(corners)}
     for row in (b.p, b.s, b.n, b.uv, b.c):

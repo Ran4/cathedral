@@ -5,10 +5,13 @@
 //! meshes, and `stair_banners.tsv` says where they stand. The level city has no such stair.
 //!
 //! They hang there from midnight to midnight, so nobody sees them come and go. Then the wind moves them.
-//! They are over the heads of all who pass, and the poles stand in stone where nobody walks.
+//! They are over the heads of all who pass, and the poles stand in the walls, where the net has no way. Some
+//! of these are no more than a kerb that the player steps over, so on that day a pole stops them.
 
 use super::{CityMaterials, pack};
-use crate::{smart_actors::WorldClockState, weather::SmoothedWeather};
+use crate::{
+    controller::DynamicBarrier, smart_actors::WorldClockState, weather::SmoothedWeather,
+};
 use bevy::{camera::visibility::VisibilitySystems, math::vec3, prelude::*};
 use cathedral_sim::{Weekday, terrain};
 use std::{collections::BTreeMap, f64::consts::TAU};
@@ -17,14 +20,17 @@ use std::{collections::BTreeMap, f64::consts::TAU};
 mod tests;
 
 static PACK: &[u8] = include_bytes!("../../assets/places/stair_banners.bin");
-/// Where each pole stands on the map, how many degrees it is turned from the south, and which cloth it has.
+/// Where each pole stands on the map, how many degrees it is turned from the west, and which cloth it has.
 const LIST: &str = include_str!("../../assets/places/stair_banners.tsv");
 const MAGIC: &[u8] = b"BANNER01";
 
 /// Where the bar is that a cloth hangs from: over the step beside the pole, and before the pole.
 const BAR: Vec3 = vec3(0.0, 5.78, 0.085);
-/// How far the wind lifts a cloth from its pole, at the most, and how far it presses it back.
-const SWING: [f32; 2] = [-0.02, 0.22];
+/// How far the wind lifts a cloth from its pole, at the least and at the most. It never presses it back,
+/// for there the pole is.
+const SWING: [f32; 2] = [0.0, 0.22];
+/// Half of what stops a body at a pole, from as deep below the step as it goes over it.
+const STOP: Vec3 = vec3(0.05, 3.0, 0.05);
 /// From this wind on it does not lift them farther, in metres a second.
 const STRONG: f32 = 11.0;
 
@@ -103,6 +109,10 @@ pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, city: &C
             Mesh3d(made["pole"].clone()),
             MeshMaterial3d(city.timber.clone()),
             pole,
+            DynamicBarrier {
+                half_size: STOP,
+                active: false,
+            },
             Visibility::Hidden,
         ));
         commands.spawn((
@@ -122,7 +132,7 @@ pub(super) fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, city: &C
 
 fn show(
     clock: Option<Res<WorldClockState>>,
-    mut banners: Query<&mut Visibility, With<Festive>>,
+    mut banners: Query<(&mut Visibility, Option<&mut DynamicBarrier>), With<Festive>>,
     mut last: Local<Option<bool>>,
 ) {
     // Before the clock is known it says Bellday.
@@ -132,12 +142,15 @@ fn show(
         return;
     }
     *last = Some(today);
-    for mut visibility in &mut banners {
+    for (mut visibility, barrier) in &mut banners {
         *visibility = if today {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+        if let Some(mut barrier) = barrier {
+            barrier.active = today;
+        }
     }
 }
 

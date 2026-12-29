@@ -3,8 +3,8 @@
     blender --background --threads 2 --python scripts/tally/banners.py
 
 The old picture of the Gradine has them: narrow and as long as two people are high, each from a bar across a pole with a
-gilded knob, in madder, two blues, weld and bleached linen, with one gold star with eight rays and no letters. One star:
-the Church allows no picture of two lights.
+gilded knob, in madder, two blues, weld and bleached linen, with one star with eight rays and no letters. Star and
+edge are gold, and madder on the two of weld. One star: the Church allows no picture of two lights.
 
 `assets/places/stair_banners.tsv` says where they stand, how they are turned and which it is. A pole counts from the step
 beside it, and a cloth from the bar that it hangs from, since it swings about that (`src/city/stair_banners.rs`).
@@ -59,6 +59,22 @@ def pole():
     return k
 
 
+def halves(ring, axis, line):
+    """What of a convex ring lies on each side of a line across the cloth."""
+    found = []
+    for way in (1, -1):
+        kept = []
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            p, q = (a[axis] - line) * way, (b[axis] - line) * way
+            if p >= 0:
+                kept.append(a)
+            if p * q < 0:
+                kept.append(tuple(c + (d - c) * p / (p - q) for c, d in zip(a, b)))
+        if abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(kept, kept[1:] + kept[:1]))) > 1e-6:
+            found.append(kept)
+    return found
+
+
 def cloth(name, seed):
     """A cloth from the bar at 0 down to `-LONG`. It falls in folds that grow on the way down."""
     k, r = Kit(5), np.random.default_rng(seed)
@@ -66,7 +82,9 @@ def cloth(name, seed):
     turns, swell = r.uniform(0, 2 * pi, 3), r.uniform(0.85, 1.15)
 
     def depth(u, v):
-        return swell * v * (0.062 * sin(u * 8.2 + turns[0]) + 0.030 * sin(u * 15.0 + turns[1])) + 0.050 * sin(v * 2.6 + turns[2]) * v
+        deep = swell * v * (0.062 * sin(u * 8.2 + turns[0]) + 0.030 * sin(u * 15.0 + turns[1])) + 0.050 * sin(v * 2.6 + turns[2]) * v
+        # In the middle it does not go back into its pole.
+        return max(deep, -0.025) if abs(u) < 0.1 else deep
 
     def at(u, v, off=0.0):
         # In the folds it is a little narrower at the foot.
@@ -90,6 +108,19 @@ def cloth(name, seed):
                 k.cloth.brush, k.cloth.shift = (edge if rim else colour) / CANVAS, np.zeros(2)
                 tones = [(0.88 + 1.9 * depth(u, v) * way) * (1.0 - 0.16 * max(0.0, v - 0.7) / 0.3) for u, v in places]
                 k.cloth.face([at(u, v, 0.002 * way) for u, v in places], look((a + b) / 2, (c + d) / 2) * way, [(u * WIDE, v * LONG) for u, v in places], normals=[look(u, v) * way for u, v in places], tones=tones)
+
+    def sewn(ring, way):
+        """What is sewn on lies on the cloth as that is drawn, flat between its lines."""
+        parts = [ring]
+        for axis, lines in enumerate((us, vs)):
+            for line in lines[1:-1]:
+                parts = [half for part in parts for half in halves(part, axis, line)]
+        for part in parts:
+            places = [at(u, v) for u, v in part]
+            for p, (u, v) in zip(places, part):
+                p[2] = np.interp(u, us, [np.interp(v, vs, [depth(a, b) for b in vs]) for a in us]) + 0.012 * way
+            k.cloth.face(places, vec(0, 0, way), [(u * WIDE, v * LONG) for u, v in part])
+
     # The star: four long rays and four short, in the upper half.
     share = WIDE / LONG
     middle = 0.36
@@ -99,12 +130,12 @@ def cloth(name, seed):
             t, long = i * pi / 4, 0.385 if i % 2 == 0 else 0.225
             ray = [(0.075, t - pi / 8), (long, t), (0.075, t + pi / 8)]
             places = [(0.0, middle), *((q * sin(e), middle + q * cos(e) * share) for q, e in ray)]
-            k.cloth.face([at(u, v, 0.012 * way) for u, v in places], vec(0, 0, way), [(u * WIDE, v * LONG) for u, v in places])
+            sewn(places, way)
         # Under it a row of three lozenges.
         for i in range(3):
             v = 0.66 + 0.085 * i
             places = [(-0.062, v), (0.0, v - 0.030), (0.062, v), (0.0, v + 0.030)]
-            k.cloth.face([at(u, w, 0.012 * way) for u, w in places], vec(0, 0, way), [(u * WIDE, w * LONG) for u, w in places])
+            sewn(places, way)
     return k
 
 
