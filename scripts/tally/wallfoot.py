@@ -679,7 +679,9 @@ def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True):
             k.pole(a, b, size, base, n=6, thin=1.0, spread=0.1, ends=False)
         k.tint(k.oak, base * 0.8, 0.1)
         ring = [(cos(pi * i / 3), sin(pi * i / 3)) for i in range(6)]
-        k.oak.face([b + (x * c + y * s) * size for c, s in ring], axis, [(c * size, s * size) for c, s in ring])
+        # The other end is seen only where one comes round the pile.
+        for e, way in ((b, axis), (a, -axis))[: 2 if bare else 1]:
+            k.oak.face([e + (x * c + y * s) * size for c, s in ring], way, [(c * size, s * size) for c, s in ring])
     for i in range(5):
         w = 2 * pi * i / 5 + r.uniform(-0.3, 0.3)
         out = x * cos(w) + y * sin(w)
@@ -867,8 +869,9 @@ def many(*all_):
 
 
 def crown(foot, u):
-    """How high the walk lies over a place, over the floor of the house: the wall goes with the ground under it."""
-    return foot.ground(u, -THICK / 2) + WALK
+    """How high the walk lies over a place, over the floor of the house: the wall goes with the ground under it, and that is what one walks on
+    and not the earth that one sees."""
+    return foot.ground(u, -THICK / 2) - EARTH + WALK
 
 
 def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False):
@@ -1241,7 +1244,8 @@ def crop(k, foot, s, u, d, what, r):
                     green(k, p + (q - p) * t, vec(cos(w), 0, sin(w)), r.uniform(0.14, 0.20), r.uniform(0.15, 0.22), BEAN * r.uniform(0.7, 1.35), r.uniform(-0.8, 0.4))
     elif what == "fallow":
         for _ in range(int((d[1] - d[0]) * 4)):
-            tuft(k, foot, *on_map(foot, s.at(r.uniform(*u), 0, r.uniform(*d)))[0], r.uniform(0.10, 0.32), r, blades=5)
+            # It has the height of the bed to get through as well.
+            tuft(k, foot, *on_map(foot, s.at(r.uniform(*u), 0, r.uniform(*d)))[0], r.uniform(0.10, 0.32) + high, r, blades=5)
 
 
 def beds(k, foot, u, d, crops, r, wide=0.95, path=0.42, tone=1.0):

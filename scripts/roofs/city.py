@@ -46,6 +46,9 @@ FRONTS = fronts()
 # The others with a name in a pack are all built by somebody else.
 OWN = set()
 for f in (ROOT / "assets/places").glob("*.bin"):
+    if f.name.startswith("wall_"):
+        # Told by a house, but not built on it.
+        continue
     data = f.read_bytes()
     OWN |= {i for i in HOUSES if i.encode() in data and i not in FRONTS}
 MIDDLE = {i: np.mean(b["polygon"], 0) for i, b in HOUSES.items()}

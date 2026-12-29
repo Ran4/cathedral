@@ -207,24 +207,26 @@ def shards(k, foot, u, d, wide, high, r, old=0.0, count=50):
 def moulds(k, foot, r):
     """Where the founders by the wall throw the moulds when a bell has come out of them. The oldest are too heavy to cart away, so they
     are the wall of the yard, with their insides to the lane. Two of them have the mottos of bells that ring in the Lanthorn, and one
-    the name of the bell of Saint Maren's. Within lies what is broken of this year."""
-    cope(k, foot, 75.6, 20.0, 1.24, 208, -24, r, "SICCA TRANSIVI", old=0.9, letter=0.205, sunk=0.12, seed=1)
-    cope(k, foot, 79.9, 20.4, 1.00, 172, -14, r, "PONDUS", old=0.65, letter=0.215, sunk=0.10, lean=-4, seed=2)
-    cope(k, foot, 82.9, 20.5, 1.00, 168, -8, r, "IUSTUM", old=0.6, letter=0.215, sunk=0.16, lean=-3, seed=3)
-    cope(k, foot, 91.6, 20.6, 0.80, 182, -20, r, "MAREN", old=0.45, letter=0.20, sunk=0.06, seed=4)
+    the name of the bell of Saint Maren's. Within lies what has come out of the pit in the last years. Only one of those is still red, for large
+    bells are seldom cast (lore/places/03_new_places_and_infrastructure.md)."""
+    cope(k, foot, 75.6, 20.0, 1.24, 208, -24, r, "SICCA TRANSIVI", old=0.88, letter=0.205, sunk=0.12, seed=1)
+    cope(k, foot, 79.9, 20.4, 1.00, 172, -14, r, "PONDUS", old=0.60, letter=0.215, sunk=0.10, lean=-4, seed=2)
+    cope(k, foot, 82.9, 20.5, 1.00, 168, -8, r, "IUSTUM", old=0.55, letter=0.215, sunk=0.16, lean=-3, seed=3)
+    # The oldest of them, and no larger than the bell that hangs there.
+    cope(k, foot, 91.6, 20.6, 0.60, 182, -20, r, "MAREN", old=0.95, letter=0.15, sunk=0.05, seed=4)
     fence(k, foot, [(71.4, 0.5), (71.4, 19.6), (74.2, 20.1)], "stones", 0.95, r=r)
     fence(k, foot, [(77.1, 20.4), (78.8, 20.5)], "stones", 0.95, r=r)
     fence(k, foot, [(84.1, 20.6), (85.9, 20.7)], "stones", 0.95, r=r)
-    fence(k, foot, [(88.9, 20.8), (90.7, 20.8)], "stones", 0.95, r=r)
-    fence(k, foot, [(92.6, 20.7), (96.0, 20.5), (96.0, 5.0)], "stones", 0.95, r=r)
-    # What came out of the pit this year, still red, and what stood within the bells.
-    cope(k, foot, 86.4, 8.4, 0.78, 200, -34, r, old=0.0, seed=5)
-    cope(k, foot, 90.6, 3.0, 0.62, 165, -40, r, old=0.05, lean=-10, seed=6)
+    fence(k, foot, [(88.9, 20.8), (90.9, 20.8)], "stones", 0.95, r=r)
+    fence(k, foot, [(92.35, 20.7), (96.0, 20.5), (96.0, 5.0)], "stones", 0.95, r=r)
+    # The smaller ones, and what stood within the bells.
+    cope(k, foot, 86.4, 8.4, 0.78, 200, -34, r, old=0.38, seed=5)
+    cope(k, foot, 90.6, 3.0, 0.62, 165, -40, r, old=0.32, lean=-10, seed=6)
     cope(k, foot, 92.8, 4.6, 0.46, 190, -20, r, old=0.0, seed=8)
     core(k, foot, 83.6, 5.4, 0.72, 0.9, r, old=0.4)
     core(k, foot, 83.2, 11.0, 0.46, 1.0, r)
-    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.15, count=90)
-    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, count=60)
+    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=90)
+    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=60)
     shards(k, foot, 76.4, 14.4, (1.7, 1.1), 0.45, r, old=0.75, count=26)
     # Clay, straw and dung for the next.
     shed(k, foot, 73.4, 5.4, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
@@ -339,7 +341,8 @@ def pell(k, foot, u, d, r, hat=False):
 
 @place("wall_muster", 1)
 def muster(k, foot, r):
-    """Where the muster drills, before the rounds of lime that the masons of the wall have painted for it. All who serve live round here."""
+    """Where the muster drills, before the rounds of lime that the masons of the wall have painted for it. Those who have it for a trade
+    live in this quarter, and the files of the other wards come here."""
     rack(k, foot, 270.4, r)
     for i, (u, d) in enumerate(((253.4, 9.6), (257.6, 9.2), (261.8, 9.7), (253.0, 13.6), (257.4, 13.9), (261.6, 13.5))):
         pell(k, foot, u, d, r, hat=i == 4)
@@ -450,7 +453,7 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
             k.dark.brush, k.dark.shift = vec(0.200, 0.180, 0.135) / far.DARK * 0.62, np.zeros(2)
             k.dark.quad(at(a, y0 - 0.02, 0.071), at(b, y1 - 0.02, 0.071), at(b, y1 + 0.02, 0.071), at(a, y0 + 0.02, 0.071), normal=front)
     if worn:
-        # Children slide down it, and have for a hundred years.
+        # Children slide down it, and have since their grandmothers were small.
         x, w = half - 0.95, 0.24
         for y0, y1 in zip(np.linspace(0.62, high * 0.35, 7), np.linspace(0.62, high * 0.35, 7)[1:]):
             k.oak.brush, k.oak.shift = SPLIT * 0.62, np.zeros(2)
@@ -969,7 +972,8 @@ def where_one_may_lie(k, foot, r):
     weeds(k, foot, (383.0, 412.0), (0.55, 1.3), 70, r)
 
 
-# The hooks and ladders. The ward hand looks at the seal of the cask (lore/places/03_new_places_and_infrastructure.md).
+# The hooks and ladders. They are in lore/places/03_new_places_and_infrastructure.md. The ward hand seals what is kept for a fire
+# (lore/core_lore/ward_politics.md), and so the cask has a seal here.
 
 
 @place("wall_fire", 2)
