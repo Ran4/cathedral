@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna, bredden och nackens böjning levereras till 52. Det som medvetet lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna, bredden och nackens böjning kom i 52. Nackens skarv och kjolens foder levereras till 54. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -182,14 +182,21 @@ vilade mot en vägg hade huvudet löst 9 till 15 cm framför bröstet. Till bygg
 - **Huvudet följer med halsen** (`neck_gives` och `bend_neck` i `body.rs`). Halsens nederkant böjer sig hälften så mycket som
   huvudet kring en punkt nere i kragen: 40 mm framåt och 25 ner vid 35 grader. Bakåt går den bara en tredjedel
   av vägen, för där är kragen. Det gäller alla som nickar, ber, arbetar eller ser på någon.
-- **En inre hals fyller kragen** (`neck` i `clothes.py`): nedtill sitter den fast i bröstet, upptill följer den huvudet, och den
-  har nackens ton.
+- **En inre hals fyller kragen** (`neck` i `clothes.py`): nedtill sitter den fast i bröstet, upptill följer den huvudet. Sedan 54
+  har den varje huvuds egen nackton (`FACE_NAPE_TONES`, färgslag 5 i `clothes.wgsl`) och är smalare upptill, så att skarven
+  inte syns på nära håll.
 - **Mot en vägg böjs huvudet** (`bow` i `wall_rest/pose.rs`) så mycket att hatt och hår går fria, 6 till 23 grader, i stället för att
   skjutas fram. Den som bär slöja får ändå 45 mm.
 - **Fingret som kliar i nacken** följer med ner till kragen, och handen vid Nålen följer ansiktet.
 - Räknat för alla klädslag och kroppar: kanten ligger 3 till 20 mm innanför kragen
   (`the_neck_stays_in_the_collar_when_the_head_bends`). Den som ser rakt upp och samtidigt vrider sig kan ha den 17 mm
   utanför, mot 27 förut.
+
+## Kjolen underifrån
+
+Den som såg någon nedifrån i en trappa såg rakt igenom kjolen, för fodret innanför fållen är 11 cm högt och där ovanför
+ritar spelet inga insidor. Sedan 54 har fodret ett tak (`skirt` i `clothes.py`), på nära håll och mellanhåll. Bortom 40 m finns
+varken foder eller tak.
 
 ## Till bords i The Hungry Ox
 
