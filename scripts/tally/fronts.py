@@ -34,6 +34,7 @@ import lane  # noqa: E402
 import portway  # noqa: E402
 import sides  # noqa: E402
 import slip  # noqa: E402
+import stock  # noqa: E402
 import trades  # noqa: E402
 import warden  # noqa: E402
 import ways  # noqa: E402
@@ -1114,6 +1115,7 @@ def stall(k, s, u, wide, r, wares=1.0):
     for i in range(n):
         k.plain(k.oak, f, (-a + wide * i / n + 0.09 * (i == 0) + 0.005, -a + wide * (i + 1) / n - 0.09 * (i == n - 1) - 0.005), (-0.3, foot - 0.12), (0, 0.06), tone * 0.8, spread=0.2, skip="bdu")
     k.plain(k.oak, f, (-a, a), (1.62, 1.66), (0, 0.13), tone, skip="b", grain=0)
+    before = {name: (len(b.p), len(b.i)) for name, b in k.batches.items()}
     for shelf in (foot, 1.66):
         x = -a + 0.25
         while x < a - 0.2:
@@ -1123,6 +1125,23 @@ def stall(k, s, u, wide, r, wares=1.0):
             else:
                 k.plain(k.sack, f, (x - 0.12, x + 0.12), (shelf, shelf + high * 0.6), (0.02, 0.13), SACKING * r.uniform(0.35, 0.75), skip="bd")
             x += r.uniform(0.34, 0.75) / wares
+    # Where they are in the meshes, for a stall that gets others (`restock`).
+    k.__dict__.setdefault("wares", {})[round(float(u), 4)] = {name: (*before[name], len(b.p), len(b.i)) for name, b in k.batches.items() if len(b.i) > before[name][1]}
+
+
+def restock(k, h, u, half, city, kind, r):
+    """Take what lies in a stall out of it, and fill it with what one sees by its lantern."""
+    for name, (p0, i0, p1, i1) in k.wares.pop(round(float(u), 4)).items():
+        b, n = k.batches[name], p1 - p0
+        for corners in (b.p, b.s, b.n, b.uv, b.c):
+            del corners[p0:p1]
+        b.i = [face if face[0] < p0 else tuple(e - n for e in face) for face in b.i[:i0] + b.i[i1:]]
+        # What came after them in this mesh has moved up.
+        for marks in k.wares.values():
+            if name in marks and marks[name][0] >= p1:
+                marks[name] = tuple(e - gone for e, gone in zip(marks[name], (n, i1 - i0, n, i1 - i0)))
+    ground = min(h.foot(u - half, city), h.foot(u + half, city))
+    stock.fill(k, Side(h.side.at(0, ground - 0.04, 0), h.side.along, h.side.out), u, 2 * half, (3 if 2 * half > 3.4 else 2) + 1, kind, r)
 
 
 def sail(k, h, u, half, top, near, city, r):
@@ -1569,6 +1588,8 @@ def build(street):
     windows and its roofs. Then the storeys that hide the wall, what kind of piece it is, the house at its
     other end, and its meshes for far away."""
     made, by_id = [], {}
+    # What each house has along the ground, in either city.
+    low = {}
     every = houses(street)
     casts = cast_all(street, every)
     fronts, grounds, walls, plasters = street.dice[1:]
@@ -1643,10 +1664,19 @@ def build(street):
             below(k, h, city, np.random.default_rng(walls + n))
             for u, half, top, near, seed in h.sails:
                 sail(k, h, u, half, top, near, city, np.random.default_rng(seed))
-            if street.lean:
-                far.fold(k, ("rope", "iron", "clay", "sack"))
+            low[h.id, city] = k
             made.append((h, city, k, h.covered, h.holes, (), (), GROUND, "", far.below(h, city, GREAT) if simple else None))
             h.covered, h.holes = [], []
+    import lanterns
+
+    hooks = [row[1:] for *_, k, _, _, _, _, _, _, _ in made for row in k.told if row[0] == "hook"]
+    for n, (h, _, _, (u, half)) in enumerate(lanterns.lit(street, by_id, hooks)[1]):
+        kind = stock.OF.get(street.trades.get(h.id), stock.KINDS[(n + street.dice[4] // 1000) % len(stock.KINDS)])
+        for city in (LEVEL, TERRACES):
+            restock(low[h.id, city], h, u, half, city, kind, np.random.default_rng(street.dice[4] + 1700 + n))
+    if street.lean:
+        for k in low.values():
+            far.fold(k, ("rope", "iron", "clay", "sack"))
     for city in (LEVEL, TERRACES):
         if street.bridge:
             k, (first, second, _, _) = Kit(17), street.bridge

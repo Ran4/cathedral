@@ -35,9 +35,9 @@ const FADE_M: f32 = 10.0;
 /// holds it back, so it must not go through a house. First of one on an arm, then of one in a stall.
 const STRONG: [f32; 2] = [0.85, 0.24];
 const REACH_M: [f32; 2] = [7.5, 4.5];
-/// Out from the flame and down from it is where the light of one in a stall comes from. The boards
-/// right beside it would be white.
-const BEFORE_M: [f32; 2] = [0.34, 0.25];
+/// Out from the flame and down from it is where the light comes from, or the plaster beside one on an
+/// arm and the boards behind one in a stall would be white. First of one on an arm, then in a stall.
+const BEFORE_M: [[f32; 2]; 2] = [[0.20, 0.0], [0.34, 0.25]];
 /// So many minutes it takes until all are out.
 const PUT_OUT_MIN: f64 = 3.0;
 
@@ -158,9 +158,12 @@ pub(super) fn spawn(
         let mut at = ring - Vec3::Y * lantern.drop();
         if lantern.stall {
             place.scale = Vec3::splat(SMALL);
-            at += vec3(lantern.out.x, 0.0, lantern.out.y) * BEFORE_M[0] - Vec3::Y * BEFORE_M[1];
         } else if lantern.arm {
             lay(metal, &arm, &place);
+        }
+        if lantern.stall || lantern.arm {
+            let [before, below] = BEFORE_M[usize::from(lantern.stall)];
+            at += vec3(lantern.out.x * before, -below, lantern.out.y * before);
         }
         lay(metal, &iron, &place);
         lay(glass, &panes, &place);

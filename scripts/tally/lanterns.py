@@ -165,26 +165,36 @@ def in_stalls(street, by_id, arms):
                 continue
             at = h.side.at(u, 0, 0)[[0, 2]]
             high = [min(h.foot(u - half, city), h.foot(u + half, city)) + LINTEL for city in (LEVEL, TERRACES)]
+            stall = u, half
             # Between two posts.
             u += 0.0 if 2 * half > 3.4 else -half / 2
-            found.append((float(at @ way), h, u, high, at))
+            found.append((float(at @ way), h, u, high, at, stall))
     found.sort(key=lambda one: one[0])
     made, since = [], 1
-    for _, h, u, high, at in found:
+    for _, h, u, high, at, stall in found:
         since += 1
         if since >= 3 and all(np.hypot(*(at - arm)) > APART for arm in arms):
-            made.append((h, u, high))
+            made.append((h, u, high, stall))
             since = 0
     return made, len(found)
 
 
+def lit(street, by_id, hooks=()):
+    """The lanterns on arms, as the house, where along it and how high. Those in stalls, with the middle of the stall
+    and half its breadth. And how many stalls there are."""
+    arms = [(by_id[house], wish, *hang(by_id[house], wish)) for house, wish in WHERE.get(street.name, ())]
+    places = [h.side.at(u, 0, 0)[[0, 2]] for h, _, u, _ in arms] + [np.array((x, z)) for x, _, z, *_ in hooks]
+    return arms, *(in_stalls(street, by_id, places) if by_id and street.name in WHERE and not street.own else ([], 0))
+
+
 def main():
     lines = []
-    for name, places in WHERE.items():
+    for name in WHERE:
         street = streets.STREETS[name]
         made = build(street)
         by_id = {h.id: h for h, *_ in made}
-        arms = []
+        hooks = [(h, cities, numbers) for h, cities, *_, more in made for word, *numbers in more["told"] if word == "hook"]
+        arms, small, of = lit(street, by_id, [numbers for _, _, numbers in hooks])
 
         def add(h, u, y, away, *what):
             at, out = h.side.at(u, y, away), h.side.out
@@ -192,20 +202,14 @@ def main():
             lines.append("\t".join([name, h.house, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
             return x, z
 
-        for house, wish in places:
-            h = by_id[house]
-            u, y = hang(h, wish)
-            arms.append(h.side.at(u, 0, 0)[[0, 2]])
+        for h, wish, u, y in arms:
             x, z = add(h, u, y, ARM, "3", "arm")
-            print(f"{name} {house}: asked for {wish:+.1f} and got {u:+.2f}, {y - DEEP - max(h.under['reach'], street.bank):.2f} m free, at {x:.1f} {z:.1f}")
-        for h, cities, *_, more in made:
-            for x, y, z, *out in (numbers for word, *numbers in more["told"] if word == "hook"):
-                at = [x + street.middle[0], y, z + street.middle[1], *out]
-                lines.append("\t".join([name, h.id, str(cities), "hook", *(f"{v:.4f}" for v in at)]))
-                arms.append(np.array((x, z)))
-                print(f"{name} {h.id}: from a hook at {at[0]:.1f} {at[2]:.1f}, {y - DEEP - max(0.0, h.under["reach"]):.2f} m free over the highest ground by the wall")
-        small, of = in_stalls(street, by_id, arms) if by_id and not street.own else ([], 0)
-        for h, u, high in small:
+            print(f"{name} {h.id}: asked for {wish:+.1f} and got {u:+.2f}, {y - DEEP - max(h.under['reach'], street.bank):.2f} m free, at {x:.1f} {z:.1f}")
+        for h, cities, (x, y, z, *out) in hooks:
+            at = [x + street.middle[0], y, z + street.middle[1], *out]
+            lines.append("\t".join([name, h.id, str(cities), "hook", *(f"{v:.4f}" for v in at)]))
+            print(f"{name} {h.id}: from a hook at {at[0]:.1f} {at[2]:.1f}, {y - DEEP - max(0.0, h.under["reach"]):.2f} m free over the highest ground by the wall")
+        for h, u, high, _ in small:
             if abs(high[0] - high[1]) < 1e-4:
                 add(h, u, high[0], INSIDE, "3", "stall")
             else:
