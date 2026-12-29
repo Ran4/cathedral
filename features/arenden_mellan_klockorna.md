@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **I bygge 51** (`08aebc2`), och trettio är ute mellan klockorna. Buden till Wickmarket är i 52. De extras ärenden och bytena i grupperna är skrivna till 53, inte byggda. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
+Status: 2026-12-29 · **I bygge 51** (`08aebc2`), och trettio är ute mellan klockorna. Buden till Wickmarket är i 52. De extras ärenden och bytena i grupperna är i 53. Tjugo ärenden till är skrivna till 54, inte byggda. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
 
 # Ärenden mellan klockorna
 
@@ -56,22 +56,34 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
 * Bygge, prov och tre dygn i båda städerna, med köpen och alibigåtan jämförda mot bygget före.
 * **I 52 (1064):** buden från Grey Press går ända ner till Wickmarket, för stora trappan var den tommaste vägen av alla. Räknat blir det 12 passager mitt i trappan
   mellan 08:24 och 11:30. De extra får 43 platser (45 i den platta staden) i grupper om två och tre vid trappan och längs Fabric Way (`features/gangvagarna_bakas_om.md`, den andra bakningen).
-* **Till 53, skrivet 2026-12-29, inte byggt: korta ärenden för högst 80 av de extra** (`round/residents/visits.rs`), 08:00–11:30 och 12:30–15:30, inte på Bellday och inte i regn.
-  De går till en ledig plats vid en dörr på andra sidan en tom gata, står där 20–60 sekunder och går hem. Högst 36 är ute samtidigt. Platsen är en av de bakade, så ingen kan stå i någon.
-  Gatorna är de som fortfarande var tomma på bilds promenad genom 52 (1117). I den platta staden är trappan och vägen till Ilvane avskurna, så där blir de färre än 80.
-* **Till 53, skrivet 2026-12-29, inte byggt: grupperna byts ut** (`round/residents/turns.rs`). De 43 som står tillsammans (45 i den platta staden) har ingen ledig plats bland sig, så ingen av dem rörde sig på hela
+* **I 53: korta ärenden för 80 av de extra** (`round/residents/visits.rs`), 08:00–11:30 och 12:30–15:30, inte på Bellday och inte i regn. De går till en ledig plats vid en dörr på andra
+  sidan en tom gata, står där 20–60 sekunder och går hem. Högst 36 är ute samtidigt. Platsen är en av de bakade, så ingen kan stå i någon. Gatorna är de som var tomma på bilds promenad genom
+  52 (1117).
+* **Till 54, skrivet 2026-12-29, inte byggt: 20 till,** alltså högst 100, och högst 48 ute samtidigt. De går längs The Cut norrut och vägen bakom Wickmarket (1145). De 80 första går som förut.
+  I den platta staden är trappan och vägen till Ilvane avskurna, och ingen har närmaste vägen längs The Cut. Där går omkring 44.
+* **I 53: grupperna byts ut** (`round/residents/turns.rs`). De 43 som står tillsammans (45 i den platta staden) har ingen ledig plats bland sig, så ingen av dem rörde sig på hela
   dagen. Nu går en i taget bort till en grannes hus mellan 07:30 och 14:30, och den grannen står i stället för dem i en till två timmar. Var och en går en gång om dagen innan någon går igen, och alla är tillbaka före 18. På natten går de in genom
   sin egen dörr, som alla som har en. Det ritar spelet redan i 52, men i spelmotorns spår ser det ut som att de står kvar.
 * **När klockan går fort** (T-tangenten) ger sig ingen av, för de går lika sakta ändå och skulle komma hem mitt i natten. Ingen går heller till en plats där alla platser har en boende.
 * Spaken för båda är `CATHEDRAL_NO_VISITS=1`. Över 0,3 ms per bildruta tas ärendena bort igen.
 
-Andel av tiden mellan 9 och 12 när någon alls syns i bilds kameror, med 1 000 extra i den klättrande staden. 51 och 52 är räknade av bild. 53 är en modell i Python på spåret från 52
-(`turer.py`), utan att grupperna byts ut:
+Andel av tiden mellan 9 och 12 när någon alls syns i bilds kameror, med 1 000 extra i den klättrande staden, räknat ur simuleringens spår:
 
-| Kamera | 51 | 52 | 53, modell |
+| Kamera | 51 | 52 | 53 |
 |---|---:|---:|---:|
-| Trappan nerifrån (`002`) | 36 % | 48 % | 77 % |
-| Mitt i trappan (`003`) | 17 % | 29 % | 81 % |
-| Gränden vid Fabric Way (`005`) | 57 % | 38 % | 74 % |
-| Vägen till Ilvane (`013`) | 33 % | 31 % | 52 % |
-| Mot Bellstand (`016`) | 45 % | 48 % | 71 % |
+| Trappan nerifrån (`002`) | 36 % | 48 % | 93 % |
+| Mitt i trappan (`003`) | 17 % | 29 % | 69 % |
+| Gränden vid Fabric Way (`005`) | 57 % | 38 % | 81 % |
+| Vägen till Ilvane (`013`) | 33 % | 31 % | 64 % |
+| Mot Bellstand (`016`) | 45 % | 48 % | 69 % |
+
+Sextio bilder ur 53 bekräftar det i stort (1164). Räkningen känner inte till trappans sidomurar, så `002` är 8 av 10 i bilderna. På själva trappstegen är någon 64 % av tiden i den nedre
+trappan och 71 % i den övre.
+
+Nedåt var det tomt i 53. För 54 är det en modell i Python på spåret från 53 (`turer_ner.py`), med tre slumptal:
+
+| Kamera | 53 | 54, modell |
+|---|---:|---:|
+| The Cut norr om Tally Bridge (`ner-011`) | 0 % | 79–87 % |
+| The Cut vid repslagarbanan (`ner-012`) | 0 % | 68–73 % |
+| Därifrån mot Wickmarket (`ner-013`) | 0 % | 74–87 % |

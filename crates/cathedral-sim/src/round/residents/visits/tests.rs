@@ -54,8 +54,9 @@ fn those_who_go_come_over_the_quiet_streets() {
             }
         }
         println!("VISITS {name} callers={} over={over:?}", callers.len());
-        // In the city on level ground the great stair and the way to the Ilvane are cut off.
-        let [least, wanted] = if nav.is_terraced() { [70, 5] } else { [20, 3] };
+        // In the city on level ground the great stair and the way to the Ilvane are cut off, and
+        // nobody has the shortest way along the Cut.
+        let [least, wanted] = if nav.is_terraced() { [85, 8] } else { [30, 4] };
         assert!(
             (least..=CALLERS).contains(&callers.len()),
             "{name}: {}",
