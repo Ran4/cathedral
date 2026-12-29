@@ -644,6 +644,8 @@ iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they c
 the dusk to 21:00, so a picture of them is taken between 19:30 and 20:55),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
+`CATHEDRAL_PLAIN_ROOFS=1` (for measuring only, or to lay two pictures side by side: every ordinary house has the plain gable of
+`add_building_roof` in place of its own roof, `src/city/roofs.rs`, and all have the tiles that they had. The rain falls as before, too),
 `CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
 whoever walks into them. The line `[tanners]` in the log says that it took),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
