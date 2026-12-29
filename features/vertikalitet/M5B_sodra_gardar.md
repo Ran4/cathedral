@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** finns i develop sedan 50, sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. **Gården bakom tullmagasinet** och **River Cartway** är packade och räknade på `vertical/t10-sodra-2`, till bygge 51, inte byggda.
+Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** finns i develop sedan 50, sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. **Gården bakom tullmagasinet** och **River Cartway** finns i bygge 51, sedda i spelet dag och kväll (1060, 1065), farten inte mätt. Oxen och seglet är omgjorda till 52 på `vertical/t10-cartway-52`, inte byggda.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där
@@ -123,13 +123,13 @@ hör till muren.
 # Gården bakom tullmagasinet
 
 Steg två för gränden på muren: baksidan av samma tre hus. Alla tre dörrarna vetter hit, så det är här de boende går ut och in. Orkestratorn bad om de två mest
-gångna som återstod (svar på 910). **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
+gångna som återstod (svar på 910). **Finns i bygge 51.**
 
 Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande staden,** 6 av 5 i den platta. Det är flest av allt som återstod söder om The Cut.
 
 | Hus | Vem | Vad |
 |---|---|---|
-| `omb_f0361`, tre våningar | Ansel of Salorge, 33, köpman | **Ett öppet varugalleri:** småtunnor och balar ovanför räcket och ett rött tyg att titta på. Runt hörnet står **två tunnor under ett segel,** de två av tio som inte kommer till vågen |
+| `omb_f0361`, tre våningar | Ansel of Salorge, 33, köpman | **Ett öppet varugalleri:** småtunnor och balar ovanför räcket och ett rött tyg att titta på. Runt hörnet står **två tunnor under ett gammalt segel, surrat med rep,** de två av tio som inte kommer till vågen |
 | `omb_f0362`, tre våningar | Ede Hobbe, 24, tvätterska | **Hamels stövlar** på en hylla vid dörren och **hans åra** på andra sidan. Han for till Salorge för två vintrar sedan, och ingen har flyttat dem |
 | `omb_f0363`, en våning | Bertran Hobbe, 49, mjölnare, Edes far | **En utsliten kvarnsten** mot väggen vid dörren |
 | `omb_f0451`, en våning | Ingen. Magasin | Ny takfot, inget annat |
@@ -141,7 +141,7 @@ Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande st
 
 # River Cartway
 
-`river_cartway` i planen: vägen från River Gate upp till The Cut. Allt gods från kajerna går den här vägen. **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
+`river_cartway` i planen: vägen från River Gate upp till The Cut. Allt gods från kajerna går den här vägen. **Finns i bygge 51.**
 
 Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande staden, 151 av 40 i den platta.
 
@@ -150,7 +150,7 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 | `omb_f0082`, två våningar | Corin Skell, 57, vaktmästare vid Bellstand, med ett knä som är slut | **Ett grovt handrep** i järnringar från dörren till hörnet. Vaktens hillebarder i ett ställ (en är ute), **rullan** med en pinne för varje man, och lyktor som väntar på kvällen |
 | `omb_f0085`, två våningar | Corin Kern, 44, säsongsarbetare i ett delat hushåll | **En öppen svalgång med sängarna på vädring** över räcket. På en stolpe hänger rocken med den röda lappen på vänster ärm |
 | `omb_f0087`, två våningar | Dunstan Rill, 23, repslagare | **Nya rep i härvor längs hela fronten,** och hjulet som tvinnar garnet vid väggen |
-| `omb_f0090`, två våningar | Ewart Sedge, 35, köttförsäljare | **En halv oxe i lyftbommen,** huggkubben, och korgen med det trasiga handtaget. Skinkor och lök under våningen |
+| `omb_f0090`, två våningar | Ewart Sedge, 35, köttförsäljare | **En halv oxe i lyftbommen,** två meter lång, med revbenen mot dem som kommer från porten, huggkubben, och korgen med det trasiga handtaget. Skinkor och lök under våningen |
 | `omb_i0177`, två våningar | Aldith Skep, 76, fiskgumma som slutat | **Tre bärkorgar** som staplats undan, och en pall med ett enda äpple kvar att sälja |
 | `omb_f0084`, `f0091` | Ingen. Verkstäder | Tunnband och en tunna i bommen. Smidda verktyg under den skylt med hammare som redan fanns |
 | `omb_f0083`, `f0086`, `f0088`, `f0089`, `f0092` | Ingen. Magasin och handel | Bodar, balar, korg och rep i bommarna |
@@ -162,7 +162,7 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 
 | | Gården, båda städerna | River Cartway, båda städerna |
 |---|---|---|
-| Trianglar nära | 12 969 | 32 009 |
+| Trianglar nära | 13 833 | 33 040 |
 | Trianglar på håll, från 90 m | 264 | 1 379 |
 | Mätt kostnad | inte mätt | inte mätt |
 
