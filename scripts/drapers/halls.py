@@ -95,7 +95,7 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
             k.frame_wall(g, n, high, rows, GREYED * 1.02, wash, stud=1.35 if name != "back" else 1.6, lit=0.35, shutters=0.4 if storey == 0 and name != "back" else 0.12, braces=name != "back", inner=inner)
             k.leaded, k.plain_too = False, True
             if loft and storey == 1 and name == "front":
-                loft_front(k, g, n, high, bool(ways))
+                loft_front(k, g, n, high, bool(ways), n - lofty.LAMP if h.n == 6 and ways else None)
             if name == "back" and inner:
                 louvres(k, g, inner)
     # Its roof, with the ridge along the street.
@@ -128,13 +128,15 @@ def louvres(k, w, holes):
             k.slats(w.on(0, 0, 0.05), x0, x1, y0 + 0.05, y1 - 0.10, step=0.22, lean=0.09, base=OAK * 0.9, wide=0.15)
 
 
-def loft_front(k, w, long, high, open_=False):
+def loft_front(k, w, long, high, open_=False, lamp=None):
     """The tenter loft: louvres from end to end, with cloth that dries behind them. Of an `open_` one somebody may be
-    within: from there the dark behind the louvres is not seen, and they let the sun in between them."""
+    within: from there the dark behind the louvres is not seen, and they let the sun in between them. After dark a
+    `lamp` is seen behind them, at a place along the wall."""
     bays = round(long / 2.6)
     for i in range(bays):
         x0, x1 = long * i / bays + 0.22, long * (i + 1) / bays - 0.22
-        dark = k.pane if open_ else k.core
+        near = lamp is not None and x0 - 0.3 < lamp < x1 + 0.3
+        dark = (k.lit if near else k.pane) if open_ else k.core
         k.tint(dark, OAK * 0.42 if not open_ else (1, 1, 1), 0.0)
         dark.quad(w.at(x0, 0.75, 0.018), w.at(x1, 0.75, 0.018), w.at(x1, 2.55, 0.018), w.at(x0, 2.55, 0.018), normal=w.z)
         with k.part("slats" if open_ else "oak"):

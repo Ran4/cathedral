@@ -50,6 +50,8 @@ LOFTS = {5: Loft(5, -3.0, 4.9, 1, 3.05, 10), 6: Loft(6, -4.4, 4.6, -1, 20.07, 9)
 # Where the bridge comes in, from the front wall of the plan.
 BRIDGE = {5: -5.6, 6: -6.3}
 WIDE, HIGH = 1.24, 2.06
+# Along the sixth hall, the lamp by the louvres that is seen from Coswald's Yard.
+LAMP = 8.9
 # Louvres in both gables let the light in under the ridge: how broad they are, and from where to where over the eaves.
 PEAK = (1.3, 0.70, 2.05)
 
@@ -137,6 +139,13 @@ def boards(k, g, h, loft, y, tone):
         m.quad(g.at(d0, y - 0.025, s0), g.at(d1, y - 0.025, s0), g.at(d1, y - 0.025, s1), g.at(d0, y - 0.025, s1), normal=UP)
 
 
+def screen(k, wall, long, high, holes, top=None):
+    """The back of an inner wall, which nobody sees. The windows of the street are painted on the wall before it, and without
+    this the sun shines in by them."""
+    with k.part("ware"):
+        k.panel(wall.on(long, 0, -0.02, turn=180), long, high, [(long - b, long - a, c, d) for a, b, c, d in holes], OAK * 0.2, top=top and (lambda x: top(long - x)), m=k.oak, step=20.0, z=0.0)
+
+
 def walls(k, g, h, loft):
     """The insides of the four walls: limewash between the posts, and the holes for the light, the bridge and the hatch."""
     deep, high, wash = h.W + loft.front, EAVE - FLOOR, LIME * 0.92
@@ -146,7 +155,9 @@ def walls(k, g, h, loft):
     # The way along the back wall runs against that along the front.
     behind = [(h.L - b, h.L - a) for a, b in loft.behind(h.L)]
     for wall, holes, step in ((front, louvres, 1.3), (back, behind, 1.5)):
-        k.panel(wall, h.L, high + 0.25, [(a, b, 0.74, 2.54) for a, b in holes], wash, step=step, z=0.0)
+        holes = [(a, b, 0.74, 2.54) for a, b in holes]
+        k.panel(wall, h.L, high + 0.25, holes, wash, step=step, z=0.0)
+        screen(k, wall, h.L, high + 0.25, holes)
     for front, a, b in (*((front, a, b) for a, b in louvres), *((back, a, b) for a, b in behind)):
         for s in (a - 0.07, b + 0.07):
             k.beam(front.at(s, 0, 0.03), front.at(s, high, 0.03), 0.14, 0.14, DUSTY, up=front.z, chip=0, cut=1.1)
@@ -169,6 +180,7 @@ def walls(k, g, h, loft):
         long = deep - 0.2
         peak = (long / 2 - PEAK[0] / 2, long / 2 + PEAK[0] / 2, high + PEAK[1], high + PEAK[2])
         k.panel(frame, long, high + loft.rise, [*holes, peak], wash, top=top, step=1.4, z=0.0)
+        screen(k, frame, long, high + loft.rise, [*holes, peak], top)
         for x in peak[:2]:
             k.beam(frame.at(x, peak[2] - 0.1, -0.02), frame.at(x, peak[3] + 0.1, -0.02), 0.12, 0.22, DUSTY * 0.9, up=frame.z, chip=0)
         for y in peak[2:]:
@@ -224,6 +236,10 @@ def roof(k, g, h, loft):
             for (x0, y0), (x1, y1) in zip(line, line[1:]):
                 k.oak.quad(g.at(x0, y0, s), g.at(x0, y0, e - 0.007), g.at(x1, y1, e - 0.007), g.at(x1, y1, s), normal=g.way(-side * slope, -1, 0))
             s = e
+        # What is over the cracks: no sky is seen between two boards.
+        k.tint(k.oak, OAK * 0.12, 0.0)
+        low, top = (mid + side * half, under(mid + side * half) - 0.115), (mid, under(mid) - 0.115)
+        k.oak.quad(g.at(*low, 0.05), g.at(*low, h.L - 0.05), g.at(*top, h.L - 0.05), g.at(*top, 0.05), normal=g.way(-side * slope, -1, 0))
     return posts, ties
 
 
@@ -388,6 +404,12 @@ def furnish(k, h):
         k.board(t, 1.9, 0.72, 0.82)
         k.rumple(t.on(0.2, 0.82, 0.0), 1.0, 0.66, 0.10, CREAM, over=0.4)
         k.stack(t.on(-0.62, 0.82, 0.28), 0.5, 0.5, 4, (OAT, BRICK, BLUE, CREAM))
+    if loft.n == 6:
+        # At the end where the stair turns its back: a bench and two bales round a chest, where a few can sit and see both ways out.
+        k.chest(g.on(-10.9, FLOOR, 20.6, turn=84), 0.95, 0.50, 0.46, solid=False)
+        k.board(g.on(-9.75, FLOOR, 20.7, turn=88), 1.7, 0.34, 0.45)
+        k.bale(g.on(-10.9, FLOOR, 22.05, turn=4), 1.15, 0.80, 0.58)
+        k.bale(g.on(-12.15, FLOOR, 20.4, turn=95), 1.15, 0.80, 0.58)
     # The chimney of the counting room goes up through it.
     c = g.on(mid - 1.4, FLOOR, h.L * 0.7)
     for turn, w, off in ((0, 0.95, 0.40), (180, 0.95, 0.40), (90, 0.80, 0.475), (-90, 0.80, 0.475)):
@@ -397,5 +419,5 @@ def furnish(k, h):
         k.lamp(g.on(d, FLOOR + 2.45, s), 0.16, 8.0, 0.8)
     if loft.n == 6:
         # The one that is seen from the yard.
-        k.rope([g.at(loft.front - 0.95, FLOOR + 2.40, 8.6), g.at(loft.front - 0.95, EAVE + 0.4, 8.6)], 0.012, HEMP)
-        k.lamp(g.on(loft.front - 0.95, FLOOR + 2.40, 8.6), 0.17, 8.0, 0.9)
+        k.rope([g.at(loft.front - 0.95, FLOOR + 2.40, LAMP), g.at(loft.front - 0.95, EAVE + 0.4, LAMP)], 0.012, HEMP)
+        k.lamp(g.on(loft.front - 0.95, FLOOR + 2.40, LAMP), 0.17, 8.0, 0.9)

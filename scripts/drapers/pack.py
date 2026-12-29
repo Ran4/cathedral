@@ -180,7 +180,7 @@ if __name__ == "__main__":
         ware = meshes.pop("ware")
         meshes["oak"] = {key: np.concatenate([meshes["oak"][key], v + (len(meshes["oak"]["p"]) if key == "i" else 0)]) for key, v in ware.items()}
         louvres = {"slats": {key: made[f"{n}/slats/{key}"] for key in ("p", "i")}}
-        shade(tools, meshes, louvres, 12 if "--draft" in args else 48, 34.0, 0.20, 1.0)
+        shade(tools, meshes, louvres, 12 if "--draft" in args else 48, 34.0, 0.26, 1.0)
         for a in meshes.values():
             a["c"], a["h"] = a["c"][:, :4], a["c"][:, 4]
         into_one(meshes)

@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Hallarna finns i develop (47), sedda i spelet i båda städerna och godkända. Folk går genom dem när gångvägarna har räknats om (48). Kvar: torkloftet, som blir ett eget steg, och samma fläck i fack efter fack i putsen. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
+Status: 2026-12-29 · Hallarna finns i develop (47), sedda i spelet i båda städerna och godkända. Folk går genom dem sedan 48. Kvar: torkloftet, ritat som förhandsbild och väntar på ja, och samma fläck i fack efter fack i putsen. Kartläggningen från 2026-12-19 finns kvar i incheckningen `30b22b0`.
 
 # M8A · Draper's Reach, tyghallarna mellan Wickmarket och Coswalds gård
 
@@ -37,6 +37,35 @@ Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickm
   kraftiga stag, och hagelskadade halvor av taken är lägre uppbyggda igen.
 * **Höjden:** det som står på marken följer gatan i den klättrande staden, och det som sitter i huset följer huset. Hur
   mycket varje hörn lyfts räknas i `scripts/drapers` och följer med i filen.
+
+## Torkloftet, förslag 2026-12-29
+
+**Läge: formen är ritad som förhandsbild och väntar på orkestratorns ja. Ingen spelkod är skriven.** Gren: `vertical/t10-torkloft`. Formen ligger i
+`scripts/drapers/loft.py`.
+
+Loren: "Above is the tenter loft, reached by stairs at both ends. Louvres overlook the gallery. An overhead bridge at the north end joins the neighbouring
+block. Cloth work ends at dusk; light in the loft after dark is visible from Coswald's Yard."
+
+| Del | Vad |
+|---|---|
+| **Loftet** | I våningen där spjälorna redan sitter i hall 5 och 6, 6,46 m över hallens golv, öppet upp till nocken. Hall 5 är 27 × 13 m, hall 6 är 23 × 10,6 m |
+| **Trapporna** | Sex steg längs väggen i galleriet, en dörr i stenmuren, och 25 steg i mörkret mellan två brädväggar. En i var ände: hall 5 mot Wickmarket, hall 6 mot Coswalds gård |
+| **Tygerna** | Korta våder på stång vid spjälorna, fem meter långa våder under nocken, och tyg spänt på ramar mellan stolparna |
+| **Ljuset** | Solen faller in i ränder genom spjälorna. Nya spjälor i varannan bakvägg och i gavlarna, för luften ska gå igenom och det blir för mörkt annars |
+| **Bron** | Samma bro som i dag men 2,84 m högre upp, så att den går mellan loften. Öppna gluggar i stället för fönster. 6,1 m fritt under den, förut 3,3 |
+| **Mot gården** | En lykta vid spjälorna i hall 6 syns från Coswalds gård efter mörkrets inbrott |
+
+* **Trapporna står i vägen för ingen,** räknat på båda städernas nät: minst 2,1 m fritt utöver kravet till närmaste gångväg, 3,4 m till närmaste ståplats.
+  Motfall: tre meter längre ut stänger trappan i hall 5 en gångväg.
+* **Bara spelaren går upp.** Näten, noderna och personerna rörs inte.
+* **Det som försvinner:** första bordet i hall 5, där trappan börjar, och den långa trappan i hall 6 som inte gick att gå i. Där står en hylla med tyg.
+* **Trianglar:** omkring 47 000 i loftet, i tio nät som bara ritas när man är där uppe. Utifrån är det 1 500 till på nära håll, för spjälorna.
+* **Inga nya material.** Spjälorna måste kasta skugga, och det gör bara den enkla stommen i dag.
+* **Hemligheten:** loren har loftet som mötesplats på dagen. I bortre änden av hall 6 står en bänk och två balar kring en kista. Ingen text säger varför.
+* **Väntar:** flykten över taken. Från spjälorna är det 1,8 m ner till galleriets tak, som är brantare än man kan gå på.
+
+**Kvar efter ett ja:** golv, väggar och trappor som stoppar kroppar i två våningar, regnets tak och ljudet där uppe, prov för trappan i båda städerna,
+strålsökning efter hål, och mätning med egen spak.
 
 ## Vad som är fryst
 
