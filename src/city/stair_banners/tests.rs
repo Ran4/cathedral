@@ -95,7 +95,10 @@ fn nobody_walks_into_them() {
             let turned = Quat::from_rotation_x(-angle);
             let corners = mesh(cloth).positions.into_iter().map(Vec3::from);
             let corners: Vec<Vec3> = corners.map(|corner| BAR + turned * corner).collect();
-            let low = corners.iter().map(|corner| corner.y).fold(f32::MAX, f32::min);
+            let low = corners
+                .iter()
+                .map(|corner| corner.y)
+                .fold(f32::MAX, f32::min);
             assert!((FREE..3.2).contains(&low), "{at}: {low}");
             // The pole is 0.047 m thick from its middle at the foot, and thinner higher up.
             let middle = corners.iter().filter(|corner| corner.x.abs() < 0.1);

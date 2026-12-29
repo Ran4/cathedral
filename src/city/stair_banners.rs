@@ -9,9 +9,7 @@
 //! of these are no more than a kerb that the player steps over, so on that day a pole stops them.
 
 use super::{CityMaterials, pack};
-use crate::{
-    controller::DynamicBarrier, smart_actors::WorldClockState, weather::SmoothedWeather,
-};
+use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, weather::SmoothedWeather};
 use bevy::{camera::visibility::VisibilitySystems, math::vec3, prelude::*};
 use cathedral_sim::{Weekday, terrain};
 use std::{collections::BTreeMap, f64::consts::TAU};

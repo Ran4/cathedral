@@ -63,7 +63,18 @@ Gren `vertical/t10-gradine`. **Räknat och ritat i Blender. Inte byggt, inte set
 och nocken 10,20. Höjden står i `LOWERED` i `scripts/generate_top_down_map.py`, för annars kommer de fyra våningarna tillbaka nästa gång kartan görs. Näten, golven och
 grannarna är orörda. Nocken skymmer fortfarande rosfönstrets nederkant.
 
-TABELL-RÄKNAS-OM
+Så mycket av det är fritt, räknat med strålar i Blender med dagens katedral och fronter i den klättrande staden:
+
+| Plats på torget | Förut | Nu |
+|---|---:|---:|
+| mitten (−10,5; 243) | 24 % | 79 % |
+| (−17,4; 248,4) | 0 % | 89 % |
+| (−10; 262) | 52 % | 100 % |
+| södra kanten (−24; 262) | 8 % | 100 % |
+| nära trappan (−8; 232) | 62 % | 76 % |
+| nära trappan (−11; 230) | 6 % | 12 % |
+
+En våning till hade skymt mer än hälften från mitten.
 
 Kupolen syns bara lite över västfronten från torget, vilka hus som än står där.
 

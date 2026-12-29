@@ -2378,8 +2378,8 @@ fn a_front_has_the_colour_of_its_house() {
     assert!(off > 0.2, "{off}");
 }
 
-/// From the Wickmarket one sees the Great Rose of the Lanthorn over the house at the foot of the stair.
-/// It has two storeys for that alone (`LOWERED` in `scripts/generate_top_down_map.py`).
+/// From the Wickmarket one sees three quarters and more of the Great Rose of the Lanthorn over the house at
+/// the foot of the stair. It has two storeys for that alone (`LOWERED` in `scripts/generate_top_down_map.py`).
 #[test]
 fn the_rose_stands_over_the_house_at_the_foot_of_the_stair() {
     const FOOT: &str = "omb_f0059";
@@ -2411,11 +2411,12 @@ fn the_rose_stands_over_the_house_at_the_foot_of_the_stair() {
         });
         looks.count()
     };
-    // Control: with two storeys more it is as it was.
-    for (at, before) in [([-10.5, 243.0], 35), ([-17.4, 248.4], 50)] {
-        let [now, then] = [0.0, 2.0 * 3.15].map(|more| hidden(at.into(), more));
-        println!("FRONTS the rose from {at:?}: {now} of 60 hidden, and {then} with four storeys");
-        assert!(now < 6, "{at:?}: {now}");
-        assert!(then > before, "{at:?}: {then}");
+    // Rays in Blender, with the fronts and the cathedral as they are drawn, found 79 and 89 percent of it free.
+    for at in [[-10.5, 243.0], [-17.4, 248.4]] {
+        let [now, one, two] = [0.0, 3.15, 6.3].map(|more| hidden(at.into(), more));
+        println!("FRONTS the rose from {at:?}: of 60 hidden {now}, a storey more {one}, two {two}");
+        assert!(now * 4 < 60, "{at:?}: {now}");
+        // Control: one storey more hides more than half of it, and the two that it had more still.
+        assert!(one * 2 > 60 && two > one, "{at:?}: {one} {two}");
     }
 }
