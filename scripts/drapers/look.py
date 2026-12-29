@@ -478,12 +478,15 @@ scene.render.engine = "CYCLES"
 scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = "CPU", int(OPT["samples"]), True
 scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces, scene.cycles.transparent_max_bounces = 4, 0, 1, 8
 scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
+# The lanterns are lit from 18:03 on and burn as they will by 19:30: `flame` in `src/city/wickmarket.rs`.
+lit = min(1.0, max(0.0, (0.95 * (hour - 17) / 4 - 0.25) / 0.35))
+lit = 520 * lit * lit * (3 - 2 * lit) if OPT["hour"] else 520 if OPT["sun"] == "dusk" else 200
 if OPT["sun"] in ("dusk", "evening") and not OPT["today"]:
     for n, h in HALLS.items():
         lift = (h.lift - BASE) if CLIMBS else 0.0
         for x, y, z, far, strong, fire in (*made[f"{n}/lights"], *(made[f"{n}/~lights"] if f"{n}/~lights" in made.files else ())):
             lamp = bpy.data.lights.new("lamp", "POINT")
-            lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = strong * (520 if OPT["sun"] == "dusk" else 200), (1.0, 0.56, 0.24), 0.08, False
+            lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = strong * lit, (1.0, 0.56, 0.24), 0.08, False
             lamp.use_custom_distance, lamp.cutoff_distance = True, far
             o = bpy.data.objects.new("lamp", lamp)
             scene.collection.objects.link(o)

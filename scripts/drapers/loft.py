@@ -338,14 +338,11 @@ def stairwell(k, g, h, loft):
     d0, d1 = loft.front - SHAFT[0], loft.front - SHAFT[1]
     start, long = loft.start, 2 * HALF
     spot = lambda t: loft.edge + way * t
+    # Close to each other: there is nothing under them.
     for i in range(5):
         s = sorted((start + way * long * i / 5, start + way * long * (i + 1) / 5))
         k.tint(k.oak, BOARDS, 0.15)
-        k.oak.quad(g.at(d1, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[1] - 0.005), g.at(d1, LAND, s[1] - 0.005), normal=UP, long=0)
-    # What is under its cracks, as in the loft.
-    s = sorted((start, start + way * long))
-    k.tint(k.oak, OAK * 0.12, 0.0)
-    k.oak.quad(g.at(d1, LAND - 0.02, s[0]), g.at(loft.front, LAND - 0.02, s[0]), g.at(loft.front, LAND - 0.02, s[1]), g.at(d1, LAND - 0.02, s[1]), normal=UP)
+        k.oak.quad(g.at(d1, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[1]), g.at(d1, LAND, s[1]), normal=UP, long=0)
     for j in range(count):
         y, a, b = LAND + rise * (j + 1), spot(run * j), spot(run * (j + 1))
         k.tint(k.oak, BOARDS * 1.1, 0.12)
