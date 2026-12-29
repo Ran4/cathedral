@@ -70,8 +70,10 @@ const CLOUDS_GO_ROUND: f32 = 0.03;
 const VEIL_M: f32 = 2_300.0;
 /// The haze over the glow is gone so many degrees up.
 const HAZE_OVER_GLOW_DEG: f32 = 7.0;
-/// Where the shine of the sun in the haze is seen. Whatever is nearer stands dark before it.
-const AUREOLE_M: f32 = 700.0;
+/// How far off the sun in the haze is seen, and the rim of the shine round it. Whatever is nearer
+/// stands dark before them. All of the shine as far off as the sun ended in an edge on the land,
+/// for whoever stands thirty metres over that.
+const AUREOLE_M: [f32; 2] = [700.0, 250.0];
 /// From about this height one looks out over the terraced city.
 const TERRACES_EYE_M: f32 = 20.0;
 /// The volumetric fog/light passes are forced on (at near-zero density) for
@@ -786,8 +788,11 @@ fn veil_mesh(veil: Veil) -> Mesh {
     ];
     const AROUND: u32 = 32;
     let near = |beside: f32| 0.8 * (-beside / 0.7).exp() + 0.75 * (-beside / 2.6).exp();
-    let far = match veil {
-        Veil::Aureole => AUREOLE_M,
+    let far = |height: f32| match veil {
+        Veil::Aureole => {
+            let [sun, rim] = AUREOLE_M;
+            sun + (rim - sun) * ((90.0 - height - 0.5) / 6.5).clamp(0.0, 1.0)
+        }
         _ => VEIL_M,
     };
     let glow = |beside: f32| {
@@ -836,13 +841,13 @@ fn veil_mesh(veil: Veil) -> Mesh {
         };
         for step in 0..=AROUND {
             let (z, x) = (TAU * step as f32 / AROUND as f32).sin_cos();
-            positions.push((Vec3::new(x * out, up, z * out) * far).to_array());
+            positions.push((Vec3::new(x * out, up, z * out) * far(height)).to_array());
             colors.push(color);
         }
     }
     // No face has this corner. It puts the middle of the mesh, by which it is sorted, in the
     // eye and not a thousand metres over it.
-    positions.push([0.0, -far, 0.0]);
+    positions.push([0.0, -far(90.0), 0.0]);
     colors.push([0.0; 4]);
     let row = AROUND + 1;
     // Where there is nothing of it, it is not drawn. That is most of the sky.

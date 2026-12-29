@@ -520,7 +520,7 @@ fn a_closed_sky_is_grey_and_a_dark_one_not_black() {
         })
     };
     // Bevy sorts by the middle of a mesh, and that is to be in the eye.
-    for kind in ALL_VEILS {
+    for kind in ALL_VEILS.into_iter().chain([Veil::Aureole]) {
         let mesh = veil_mesh(kind);
         // No time goes to what is not there.
         let colors = corner_colors(&mesh);
