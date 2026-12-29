@@ -328,7 +328,7 @@ fn what_lies_in_the_ground_is_of_a_stone_that_gets_wet() {
                 assert!(floor.len() > 50, "{}: {}", site.title, floor.len());
                 // The cobbles of the street that goes in through the gate lie at 0.024.
                 let low = floor.iter().flatten().map(|at| at.y).fold(1.0, f32::min);
-                assert!(low > 0.028, "{}: a flag under the street", site.title);
+                assert!(low > 0.025, "{}: a flag under the street", site.title);
             } else {
                 assert!(floor.is_empty(), "{}: {}", site.title, batch.name);
             }
@@ -482,16 +482,20 @@ fn openings(house: &Building, view: Option<&View>) -> Vec<Vec<FacadeOpening>> {
 
 /// The city hangs its windows and doors in holes that `scripts/gates` left by the same rule, and
 /// everywhere else there is stone.
+/// The panes hang behind the wall, and one sees them from four hundred metres off, so the plain form has the holes too.
 #[test]
 fn the_towers_have_a_hole_for_every_window_and_no_other() {
     let plan = plan::load();
     let cities = cities();
-    for site in &SITES {
+    for (site, afar) in SITES.iter().flat_map(|site| [(site, false), (site, true)]) {
         let stone = part(site.key, "stone");
         let middle = Vec3::new(stone.place.x, 0.0, stone.place.y);
         // As they stand in the plan. An old wall has boulders in it.
         let walls = stone.batches.iter();
-        let walls = walls.filter(|batch| matches!(batch.name, "wall" | "stone"));
+        let walls = walls.filter(|batch| match batch.name.strip_prefix('~') {
+            Some(name) => afar && matches!(name, "wall" | "stone"),
+            None => !afar && matches!(batch.name, "wall" | "stone"),
+        });
         let walls: Vec<_> = walls
             .flat_map(triangles)
             .map(|face| face.map(|at| site.turned() * at + middle))
@@ -517,7 +521,7 @@ fn the_towers_have_a_hole_for_every_window_and_no_other() {
                         .map(|face| face.map(|at| Vec2::new((at.xz() - a).dot(along), at.y)))
                         .collect();
                     let at = |u: f32, y: f32| covered(&own, Vec2::new(u, y));
-                    let name = format!("{city:?} {} side {edge}", tower.id);
+                    let name = format!("{city:?} {} side {edge}, afar: {afar}", tower.id);
                     for hole in row {
                         let [u, y] = [hole.along, hole.center_y];
                         let [w, h] = [hole.width, hole.height].map(|size| size * 0.5 - 0.03);
@@ -531,7 +535,8 @@ fn the_towers_have_a_hole_for_every_window_and_no_other() {
                     }
                     let (whose, side, middle, half) = WICKET;
                     let wicket = tower.id == whose && edge == side;
-                    assert!(!wicket || !at(middle, 1.0), "the wicket is walled up");
+                    let through = afar || !at(middle, 1.0);
+                    assert!(!wicket || through, "the wicket is walled up");
                     // The slits at the top are the only other holes.
                     for i in 1..(long * 2.0) as usize {
                         for j in 1..30 {

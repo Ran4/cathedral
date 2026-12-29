@@ -749,7 +749,7 @@ def leaf(k, gate, side, wicket):
     disc(k, s, hub, 0.36, 0.34, front - 0.08, front)
     if door:
         porters(k, s, door, front)
-    else:
+    if side == -1:
         cover(k, s, gate, front, foot, tall)
     # Its other side: ledgers and posts, with braces between them.
     for y in (0.75, 3.6, 6.45):

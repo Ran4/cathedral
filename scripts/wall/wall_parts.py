@@ -38,11 +38,11 @@ def campaign(edge, inner):
     ends, tones, u = [], [], -20.0
     while u < 700:
         ends.append(u)
-        tones.append(vec(*TONES[edge]) * r.choice([0.76, 0.86, 0.95, 1.04, 1.14]) * r.uniform(0.96, 1.04) * vec(1, r.uniform(0.95, 1.01), r.uniform(0.86, 1.05)))
+        tones.append(vec(*TONES[edge]) * r.choice([0.76, 0.86, 0.95, 1.04, 1.14]) * r.uniform(0.96, 1.04) * vec(1, r.uniform(0.95, 1.0), r.uniform(0.84, 0.97)))
         u += r.uniform(12, 38)
 
     def base(u, y):
-        at = u + 3.0 * noise([(round(y / 0.8) * 0.9, 0.0, edge + 5.0 * inner)], 21)[0]
+        at = u + 5.5 * noise([(round(y / 0.8) * 1.37, 0.0, edge + 5.0 * inner)], 21)[0]
         tone = tones[int(np.searchsorted(ends, at)) - 1]
         # The hail of F.415 broke the uppermost courses, and they were laid anew.
         crown = 1.14 if y > 11.6 + 1.4 * noise([(u * 0.09, 0.0, edge)], 22)[0] and noise([(u * 0.05, 1.0, edge)], 23)[0] > -0.15 else 1.0
@@ -56,7 +56,9 @@ def mended(edge, inner, share=0.56):
 
     def new(u, y):
         row = round(y / 0.75)
-        return y < 11 and noise([((u + 0.5 * (row % 2)) * 0.20, row * 0.30, 4.0 * edge + inner)], 31)[0] > share
+        # Every course ends somewhere else, or it would look like a cloth hung on the wall.
+        at = u + 2.6 * noise([(row * 1.71, 3.0, 4.0 * edge + inner)], 32)[0]
+        return y < 11 and noise([(at * 0.20, row * 0.34, 4.0 * edge + inner)], 31)[0] > share
 
     return new
 
@@ -95,7 +97,8 @@ def plinth(k, s, piece, free=lambda x: True, high=0.62, out=0.15):
     for a, b in zip(us, us[1:]):
         if not free((a + b) / 2):
             continue
-        base = WALL * vec(*TONES[piece.edge]) * 0.80
+        # By the river it stood in the mud every spring.
+        base = WALL * vec(*TONES[piece.edge]) * (vec(0.44, 0.50, 0.40) if piece.edge == 4 else 0.80)
         k.wall.brush, k.wall.shift = base, np.zeros(2)
         for (y0, d0), (y1, d1) in (((FOOT, out), (high, out)), ((high, out), (high + 0.16, 0.0))):
             q = [s.at(a, y0, d0), s.at(b, y0, d0), s.at(b, y1, d1), s.at(a, y1, d1)]
@@ -172,10 +175,10 @@ def crown(k, piece, s, bare=()):
         top = y + (0.72 + r.uniform(0.15, 0.5) if lost else 1.86)
         slab(k, k.wall, s, tooth, (y + 0.72, top), d, tone * r.uniform(0.92, 1.06), "fblr" + ("u" if lost else ""), 42, top + 0.4)
         if not lost:
-            k.plain(k.cut, s.frame(c, top, 0), (-0.84, 0.84), (0, 0.13), (d[0] - 0.05, d[1] + 0.06), CUT * r.uniform(0.84, 1.05), skip="d")
+            k.plain(k.cut, s.frame(c, top, 0), (-0.84, 0.84), (0, 0.13), (d[0] - 0.05, d[1] + 0.06), CUT * vec(1.0, 0.96, 0.88) * r.uniform(0.62, 0.80), skip="d")
         for lo, hi in ((a, tooth[0]), (tooth[1], a + pitch)):
             if gap > 0.22:
-                slab(k, k.stone, s, (lo, hi), (y + 0.72, y + 1.78 + r.uniform(-0.12, 0.05)), (d[0] + 0.05, d[1] - 0.06), RUBBLE * 0.92, "fbu", 43, y + 2.2)
+                slab(k, k.stone, s, (lo, hi), (y + 0.72, y + 1.78 + r.uniform(-0.12, 0.05)), (d[0] + 0.05, d[1] - 0.06), RUBBLE * vec(1.9, 1.75, 1.5), "fbu", 43, y + 4.0)
             else:
                 slab(k, k.cut, s, (lo, hi), (y + 0.70, y + 0.76), (d[0] - 0.03, d[1] + 0.03), CUT * 0.86, "fbu", 44)
 
@@ -240,7 +243,7 @@ def slit(k, s, u0, u1, y0, y1):
 def recess(k, s, hole, deep, base, arch=0.0):
     """What one sees in a hole in the wall: its back and its four sides, and a stone frame if it is to be looked at."""
     u0, u1, y0, y1 = hole
-    k.wall.brush, k.wall.shift = np.asarray(base, float) * 0.6, np.zeros(2)
+    k.wall.brush, k.wall.shift = np.asarray(base, float), np.zeros(2)
     k.wall.quad(s.at(u0, y0, -deep), s.at(u1, y0, -deep), s.at(u1, y1, -deep), s.at(u0, y1, -deep), normal=s.out)
     for p, q, way in (((u0, y0), (u0, y1), (1, 0)), ((u1, y0), (u1, y1), (-1, 0)), ((u0, y0), (u1, y0), (0, 1)), ((u0, y1), (u1, y1), (0, -1))):
         k.wall.quad(s.at(*p, 0), s.at(*q, 0), s.at(*q, -deep), s.at(*p, -deep), normal=s.way(*way, 0))

@@ -1,12 +1,12 @@
 """What each side of the wall has that no other has. The lore behind it is in features/vertikalitet/M14_stadsmuren.md.
 
-0  from the north-west corner to the Stone Gate   the breach of the old siege, that Coswald held
+0  from the north-west corner to the Stone Gate   leases along the wall, with bees in it, and the breach that Coswald held
 1  the north                                      where the muster drills, and three spearheads that nobody has missed aloud
 2  the corner by the militia                      the walk has a roof, and the hoardings are stored under it
 3  the east, past the Harne Gate                  the arch that the Cut left the city through, filled when the river was turned
 4  from the Reed Postern to the River Gate        lines of old floods, in salt and silt
 5  from the River Gate west                       the shell of the first Stone House, that the hail took
-6  the west, past the Wool Gate                   leases along the wall, with bees in it
+6  the west, past the Wool Gate                   nothing: houses will lean on it, and it is smooth where their beams come
 
 Each trait gives the holes that it needs in the stone, and what it adds. Everything lies in the face of the wall, or higher than a
 head, so nothing here stops a body.
@@ -20,12 +20,42 @@ from wall_parts import CUT, OAK, RUBBLE, RUST, UP, WALL, Side, noise, parts, soi
 from wall_plan import THICK, WALK
 
 GOLD = vec(3.2, 2.1, 0.5)
-LIME = vec(1.30, 1.24, 1.08)
+LIME = vec(0.98, 0.95, 0.85)
+# The same lime in the plaster of the city, whose picture is ochre.
+WASH = vec(1.24, 1.26, 1.42)
 
 
 def patch(k, m, s, points, base, d, flat=None, tones=None):
     m.brush, m.shift = np.asarray(base, float), np.zeros(2)
     m.face([s.at(u, y, d) for u, y in points], s.out, flat or [(u, -y) for u, y in points], tones=tones)
+
+
+def flake(k, m, s, us, ys, coat, tone, d=0.011, seed=5):
+    """A coat that has let go in places: it lies where `coat` of a place is over nought, and is thin where it ends."""
+    U, Y = np.meshgrid(us, ys, indexing="ij")
+    c = np.vectorize(coat)(U, Y)
+    rough = np.random.default_rng(seed).uniform(-0.24, 0.24, (2, *U.shape)) * (us[1] - us[0]) * (c < 0.35)
+    at = np.stack([U + rough[0], Y + rough[1]], -1)
+    m.shift = np.zeros(2)
+
+    def laid(points, thick):
+        middle = np.mean(points, 0)
+        m.brush = np.asarray(tone(*middle), float)
+        m.face([s.at(*p, d) for p in points], s.out, [(p[0], -p[1]) for p in points], tones=[0.55 + 0.45 * min(max(t, 0) / 0.35, 1) for t in thick])
+
+    for j in range(len(ys) - 1):
+        for i in range(len(us) - 1):
+            corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            points, thick = [], []
+            for a, b in zip(corners, corners[1:] + corners[:1]):
+                if c[a] > 0:
+                    points.append(at[a])
+                    thick.append(c[a])
+                if (c[a] > 0) != (c[b] > 0):
+                    points.append(at[a] + (at[b] - at[a]) * c[a] / (c[a] - c[b]))
+                    thick.append(0.0)
+            if len(points) > 2:
+                laid(points, thick)
 
 
 def scratch(k, s, p, q, wide, base, d=0.012):
@@ -51,20 +81,22 @@ def breach(k, s, inner):
 
     r = np.random.default_rng(1100 + inner)
     y, row, places = -0.5, 0, []
-    bend = lambda u, v: -0.75 * max(v, 0) / 10 * (1 - min(abs(u - BREACH) / open_at(v), 1) ** 2)
-    while y < 13.3:
-        high = r.uniform(0.26, 0.46)
+    bend = lambda u, v: -0.72 * max(v, 0) / 10 * min(max(13.7 - v, 0) / 3.4, 1) * (1 - min(abs(u - BREACH) / open_at(v), 1) ** 2)
+    while y < 13.62:
+        high = min(r.uniform(0.28, 0.54), 13.68 - y)
         half = open_at(y)
         u = BREACH - half + r.uniform(-0.3, 0.3)
         while u < BREACH + half:
-            long = r.uniform(0.38, 0.95)
+            long = r.uniform(0.42, 1.25) * (0.7 + high)
             end = u + long
             q = [(u + 0.012, y + 0.012), (end - 0.012, y + 0.012), (end - 0.012, y + high - 0.012), (u + 0.012, y + high - 0.012)]
             lies = [(a, b + bend(a, b)) for a, b in q]
             d = 0.030 + r.uniform(-0.012, 0.03)
             kind = r.random()
             # Whatever was at hand: broken stones of the old wall, boulders from the fields, a grave slab.
-            tone = CUT * r.uniform(0.62, 1.12) * vec(1.0, r.uniform(0.95, 1.0), r.uniform(0.86, 1.02)) if kind < 0.72 else CUT * vec(0.62, 0.42, 0.33) if kind < 0.82 else CUT * vec(0.42, 0.45, 0.50)
+            tone = CUT * r.uniform(0.62, 1.02) * vec(1.0, r.uniform(0.94, 0.99), r.uniform(0.82, 0.95))
+            if kind > 0.86:
+                tone = CUT * r.uniform(0.85, 1.1) * (vec(0.66, 0.52, 0.42) if kind < 0.94 else vec(0.50, 0.52, 0.53))
             k.cut.brush, k.cut.shift = tone, r.uniform(0, 1, 2)
             p = [s.at(*e, d) for e in lies]
             k.cut.face(p, s.out, [(a, -b) for a, b in q], tones=list(soiled(stains(p, WALK, 0.0, 5))))
@@ -75,7 +107,7 @@ def breach(k, s, inner):
     # What the stones lie in.
     ys = np.linspace(-0.5, 13.5, 18)
     for a, b in zip(ys, ys[1:]):
-        patch(k, k.cut, s, [(BREACH - open_at(a) - 0.1, a), (BREACH + open_at(a) + 0.1, a), (BREACH + open_at(b) + 0.1, b), (BREACH - open_at(b) - 0.1, b)], CUT * 0.30, 0.008)
+        patch(k, k.cut, s, [(BREACH - open_at(a) + 0.25, a), (BREACH + open_at(a) - 0.05, a), (BREACH + open_at(b) - 0.05, b), (BREACH - open_at(b) + 0.25, b)], CUT * 0.40, 0.008)
     order = r.permutation(len(places))[:16]
     for n, i in enumerate(order):
         u, v, high = places[i]
@@ -85,7 +117,7 @@ def breach(k, s, inner):
     if inner:
         # "Coswald's wage, the coin a mason sets in the first course." Many hands have rubbed the stone round it.
         n, at = 10, (BREACH - 0.35, 0.92)
-        patch(k, k.cut, s, [(at[0] + 0.24 * cos(2 * pi * i / n), at[1] + 0.17 * sin(2 * pi * i / n)) for i in range(n)], CUT * 1.25, 0.064)
+        patch(k, k.cut, s, [(at[0] + 0.11 * cos(2 * pi * i / n), at[1] + 0.09 * sin(2 * pi * i / n)) for i in range(n)], CUT * 0.62, 0.064)
         patch(k, k.cut, s, [(at[0] + 0.030 * cos(2 * pi * i / n), at[1] + 0.030 * sin(2 * pi * i / n)) for i in range(n)], GOLD, 0.068)
 
 
@@ -100,18 +132,19 @@ def drill(k, s, inner):
     r = np.random.default_rng(1200)
     for i, (c, y, size) in enumerate(((DRILL - 6.2, 1.62, 0.62), (DRILL, 1.70, 0.86), (DRILL + 6.0, 1.58, 0.62))):
         # Three rounds of lime on the wall, that long poles are thrust at. They have worn hollows in the middle.
-        for a, b, tone in ((0.0, 0.30, 0.42), (0.30, 0.52, 0.86), (0.52, 0.80, 0.55), (0.80, 1.0, 0.92)):
+        for a, b, tone in ((0.0, 0.30, 0.50), (0.30, 0.52, 0.82), (0.52, 0.80, 0.60), (0.80, 1.0, 0.88)):
             n = 20
             for j in range(n):
                 t0, t1 = 2 * pi * j / n, 2 * pi * (j + 1) / n
-                if tone > 0.8 and noise([(c + cos(t0), y + sin(t0), 5.0 * b)], 71)[0] > 0.34:
+                # Rain and poles have taken some of every round.
+                if a and noise([(c + 1.6 * cos(t0), y + 1.6 * sin(t0), 5.0 * b)], 71)[0] > (0.02 if tone > 0.8 else 0.26):
                     continue
                 q = [(c + size * e * cos(t), y + size * e * sin(t)) for e, t in ((a, t0), (b, t0), (b, t1), (a, t1))]
-                patch(k, k.cut, s, q if a else q[1:], CUT * 0.42 if tone < 0.8 else LIME * tone, 0.012)
-        for _ in range(26):
-            t, e = r.uniform(0, 2 * pi), size * 1.5 * r.random() ** 0.8
-            u, v, h = c + e * cos(t), y + e * sin(t) * 0.8, r.uniform(0.02, 0.06)
-            patch(k, k.cut, s, [(u - h, v), (u, v - h), (u + h, v), (u, v + h * 0.8)], CUT * r.choice([0.25, 1.3]), 0.018)
+                patch(k, k.cut, s, q if a else q[1:], CUT * vec(0.70, 0.52, 0.41) * r.uniform(0.9, 1.08) if tone < 0.8 else LIME * tone * r.uniform(0.86, 1.04), 0.012)
+        for _ in range(34):
+            t, e = r.uniform(0, 2 * pi), size * 1.25 * r.random()
+            u, v, h, n = c + e * cos(t), y + e * sin(t) * 0.85, r.uniform(0.012, 0.034), 5
+            patch(k, k.cut, s, [(u + h * r.uniform(0.6, 1.2) * cos(2 * pi * j / n), v + h * r.uniform(0.6, 1.2) * sin(2 * pi * j / n)) for j in range(n)], CUT * r.choice([0.24, 0.32, 0.95]), 0.018)
     # And the three that somebody threw instead, far too high.
     for u, y, lean, long in ((DRILL - 2.4, 6.35, 0.35, 0.42), (DRILL + 1.1, 7.6, -0.2, 0.0), (DRILL + 3.3, 5.7, 0.55, 0.85)):
         a = s.at(u, y, -0.05)
@@ -122,7 +155,8 @@ def drill(k, s, inner):
         for _ in range(3):
             e, f = r.uniform(-0.1, 0.1, 2)
             patch(k, k.cut, s, [(u + e - 0.07, y + f), (u + e, y + f - 0.05), (u + e + 0.07, y + f), (u + e, y + f + 0.06)], CUT * 1.3, 0.014)
-        patch(k, k.iron, s, [(u - 0.012, y - 0.05), (u + 0.012, y - 0.05), (u + 0.02, y - 0.9 - 0.4 * long), (u - 0.01, y - 0.8 - 0.4 * long)], vec(5.0, 2.4, 1.1), 0.012)
+        # Rust has run down from it.
+        patch(k, k.cut, s, [(u - 0.030, y - 0.04), (u + 0.030, y - 0.04), (u + 0.045, y - 0.7), (u + 0.01, y - 1.3 - 0.4 * long), (u - 0.035, y - 0.8)], CUT * vec(0.66, 0.44, 0.31), 0.011)
 
 
 # 2. "Wall walks roofed in exposed stretches, and timber hoardings stored rather than permanently mounted."
@@ -147,12 +181,14 @@ def roofed(k, piece, s_in):
         # Boards from the ridge to the eaves, silver of weather. Some are new and some have slipped.
         u = piece.u0
         while u < piece.u1 - 0.05:
-            e = min(u + r.uniform(0.24, 0.40), piece.u1)
-            slip, lift = (r.uniform(0.05, 0.3) if r.random() < 0.10 else 0.0), r.uniform(0.0, 0.03)
+            e = min(u + r.uniform(0.26, 0.42), piece.u1)
+            slip, lift = (r.uniform(0.05, 0.3) if r.random() < 0.06 else 0.0), r.uniform(0.0, 0.03)
+            # The boards meet, but for one here and there that has dried.
+            gap = -0.022 if r.random() < 0.10 else 0.004
             tone = OAK * vec(1.5, 1.55, 1.65) * r.uniform(0.75, 1.25) if r.random() > 0.07 else OAK * vec(2.3, 1.9, 1.4)
             k.oak.brush, k.oak.shift = tone, r.uniform(0, 1, 2)
             low, high = (wide + 0.28 + slip, eave - 0.20 - slip * 0.7 + lift), (0.0, ridge + lift - slip * 0.7)
-            q = [mid.at(u + 0.008, low[1], way * low[0]), mid.at(e - 0.008, low[1], way * low[0]), mid.at(e - 0.008, high[1], way * high[0]), mid.at(u + 0.008, high[1], way * high[0])]
+            q = [mid.at(u - 0.004, low[1], way * low[0]), mid.at(e + gap, low[1], way * low[0]), mid.at(e + gap, high[1], way * high[0]), mid.at(u - 0.004, high[1], way * high[0])]
             k.oak.quad(*q, normal=mid.way(0, wide, way * (ridge - eave)))
             k.oak.brush = OAK * 0.55
             k.oak.quad(*(p - UP * 0.035 for p in q), normal=-mid.way(0, wide, way * (ridge - eave)))
@@ -222,7 +258,7 @@ def water(k, s, inner):
 
 # 4. Flood history belongs below waist height.
 
-FLOODS = ((0.42, 0.10, 0.9), (0.78, 0.05, 1.25), (1.12, 0.12, 1.0), (1.62, 0.05, 1.45), (2.06, 0.08, 1.15))
+FLOODS = ((0.36, 0.035, 0.62), (0.84, 0.045, 0.95), (1.16, 0.075, 0.85), (1.62, 0.045, 1.15), (2.06, 0.06, 1.0))
 
 
 def silt(base):
@@ -230,24 +266,26 @@ def silt(base):
 
     def under(u, y):
         deep = np.clip((2.3 + 0.5 * noise([(u * 0.12, 0.0, 1.0)], 81)[0] - y) / 1.6, 0, 1)
-        return base(u, y) * (1 - deep * vec(0.40, 0.33, 0.42))
+        return base(u, y) * (1 - deep * vec(0.52, 0.44, 0.56))
 
     return under
 
 
 def floods(k, s, piece, inner):
     """Every flood left its line of salt. The highest are the oldest, and have worn away in most places."""
-    r = np.random.default_rng(1500 + piece.first + 100 * inner)
+    step = 0.55
+    us = np.arange(piece.u0, piece.u1 + 0.01, step)
     for n, (y, high, tone) in enumerate(FLOODS):
-        u = piece.u0 + r.uniform(0, 1)
-        while u < piece.u1 - 0.4:
-            long = min(r.uniform(0.7, 2.6), piece.u1 - 0.05 - u)
-            if noise([(u * 0.10, float(n), 2.0 + inner)], 82)[0] > -0.30 + 0.10 * n:
-                a, b = (y + 0.05 * noise([(x * 0.4, float(n), 0.0)], 83)[0] for x in (u, u + long))
-                d = 0.158 if y < 0.60 else 0.013
-                h0, h1 = high * r.uniform(0.4, 1.2), high * r.uniform(0.4, 1.2)
-                patch(k, k.cut, s, [(u, a), (u + long * 0.5, (a + b) / 2 - 0.01), (u + long, b), (u + long * 0.96, b + h1), (u + long * 0.5, (a + b) / 2 + max(h0, h1)), (u + long * 0.04, a + h0)], CUT * vec(1.0, 1.02, 1.06) * tone, d)
-            u += long + r.uniform(0.0, 0.5)
+        side = float(n) + 10 * inner
+        line = [y + 0.07 * a + 0.025 * b for a, b in zip(noise([(u * 0.16, side, 0.0) for u in us], 83), noise([(u * 1.1, side, 0.0) for u in us], 84))]
+        kept = noise([(u * 0.21, side, 2.0) for u in us], 82) + 0.35 * noise([(u * 1.3, side, 5.0) for u in us], 85) + 0.22 - 0.13 * n
+        for i in range(len(us) - 1):
+            a, b = max(kept[i], 0), max(kept[i + 1], 0)
+            if a + b <= 0:
+                continue
+            d = 0.158 if y < 0.60 else 0.013
+            t0, t1 = high * min(a * 1.6, 1) + 0.004, high * min(b * 1.6, 1) + 0.004
+            patch(k, k.cut, s, [(us[i], line[i] - t0 * 0.35), (us[i + 1], line[i + 1] - t1 * 0.35), (us[i + 1], line[i + 1] + t1), (us[i], line[i] + t0)], CUT * vec(1.0, 1.0, 0.98) * tone * 0.92, d)
 
 
 # 5. "The old shell still stands by the water."
@@ -269,19 +307,19 @@ def gaol(k, s):
     roof = lambda u: top + 3.1 * (1 - abs(u - GAOL) / (WIDE / 2))
     holes = gaol_holes()
     # Its lime, room by room. The lower one was blacker, for they had a fire there.
-    step = 0.62
-    for u in np.arange(left, right - 0.1, step):
-        for y in np.arange(0.1, roof(GAOL), step):
-            c = (u + step / 2, y + step / 2)
-            if c[1] > roof(c[0]) - 0.3 or abs(c[1] % STOREY) < 0.22 or any(h[0] - 0.3 < c[0] < h[1] + 0.3 and h[2] - 0.3 < c[1] < h[3] + 0.3 for h in holes):
-                continue
-            wear = noise([(u * 0.42, y * 0.42, 4.0)], 91)[0] + 0.5 * noise([(u * 1.1, y * 1.1, 2.0)], 92)[0]
-            if wear < (0.02 if y < STOREY else -0.12 if y < 2 * STOREY else 0.20):
-                continue
-            black = np.exp(-(((u - GAOL - 5.0) / 1.6) ** 2)) * (0.75 if y < STOREY else 0.5)
-            tone = LIME * (0.62 if y < STOREY else 0.80) * (1 - black) * r.uniform(0.92, 1.05)
-            g = [c_ + r.uniform(-0.05, 0.05) for c_ in (0, 0, 0, 0)]
-            patch(k, k.plaster, s, [(u - 0.03 + g[0], y - 0.03), (u + step + 0.03, y - 0.03 + g[1]), (u + step + 0.03 + g[2], y + step + 0.03), (u - 0.03, y + step + 0.03 + g[3])], tone, 0.011)
+    def coat(u, y):
+        wear = noise([(u * 0.30, y * 0.36, 4.0)], 91)[0] + 0.55 * noise([(u * 0.95, y * 0.95, 2.0)], 92)[0] + 0.30 * noise([(u * 2.6, y * 2.6, 7.0)], 93)[0]
+        level = 0.02 if y < STOREY else 0.16 if y < 2 * STOREY else -0.10
+        edge = min(roof(u) - 0.12 - y, u - left, right - u, abs(y - round(y / STOREY) * STOREY) - 0.20 if y > 1.5 else y - 0.1)
+        for h in holes[:2]:
+            edge = min(edge, max(h[0] - 0.36 - u, u - h[1] - 0.36, h[2] - 0.24 - y, y - h[3] - 0.32))
+        return min(wear + level, edge * 2.5)
+
+    def tone(u, y):
+        smoke = np.exp(-(((u - GAOL - 5.0) / 1.7) ** 2)) * (0.78 if y < STOREY else 0.55)
+        return WASH * (0.42 if y < STOREY else 0.66 if y < 2 * STOREY else 0.58) * (1 - smoke) * (1 + 0.12 * noise([(u * 0.5, y * 0.5, 1.0)], 94)[0])
+
+    flake(k, k.plaster, s, np.arange(left, right + 0.01, 0.30), np.arange(0.1, roof(GAOL) + 0.3, 0.30), coat, tone)
     for h in holes[2:]:
         w.recess(k, s, h, 0.22, WALL * 0.5)
         if r.random() < 0.2:
@@ -330,31 +368,34 @@ def gaol(k, s):
         patch(k, k.stone, c, [(a, -0.4), (b, -0.4), (b, arch.high(b, 0.02)), (a, arch.high(a, 0.02))], RUBBLE * 0.85, 0.013)
 
 
-# 6. "Small productive gardens survive along the inner wall. They are narrow leases."
+# 0 again. "Small productive gardens survive along the inner wall. They are narrow leases." The sun is on this side from noon,
+# and never on the inside of the west. These are the middles of the rows, each within a lease.
 
-LEASES = (505.0, 513.5, 522.0, 530.5, 539.0)
+LEASES = (40.4, 64.8, 95.9, 120.2)
+# Where beams will go from the west wall to the houses over the lane.
+BEAMS = (472.0, 516.0)
 
 
 def bee_holes():
     return [(c + x - 0.33, c + x + 0.33, 1.02, 1.80) for c in LEASES for x in (-1.65, -0.55, 0.55, 1.65)]
 
 
-def bees(k, s):
-    """Boles for the hives, a row to every lease, and a pear or a vine against the warm stone beside them."""
-    r = np.random.default_rng(1700)
-    for n, (u0, u1, y0, y1) in enumerate(bee_holes()):
-        w.recess(k, s, (u0, u1, y0, y1), 0.52, WALL * 0.9)
-        k.plain(k.cut, s.frame(), (u0 - 0.06, u1 + 0.06), (y0 - 0.12, y0), (-0.02, 0.09), CUT * 0.92, skip="b", spread=0.14)
-        k.plain(k.cut, s.frame(), (u0 - 0.16, u1 + 0.16), (y1, y1 + 0.22), (0.0, 0.035), CUT * 0.90, skip="b", spread=0.14)
+def bees(k, s, piece):
+    """Boles for the hives, a row to a lease, and a pear or a vine against the warm stone beside them."""
+    r = np.random.default_rng(1700 + piece.first)
+    for u0, u1, y0, y1 in (h for h in bee_holes() if piece.u0 < h[0] < piece.u1):
+        w.recess(k, s, (u0, u1, y0, y1), 0.52, WALL * 0.95)
+        k.plain(k.cut, s.frame(), (u0 - 0.06, u1 + 0.06), (y0 - 0.12, y0), (-0.02, 0.09), CUT * vec(1.0, 0.95, 0.86) * 0.74, skip="b", spread=0.18)
+        k.plain(k.cut, s.frame(), (u0 - 0.16, u1 + 0.16), (y1, y1 + 0.22), (0.0, 0.035), CUT * vec(1.0, 0.95, 0.86) * 0.72, skip="b", spread=0.18)
         for x in ((u0 - 0.15, u0), (u1, u1 + 0.15)):
-            k.plain(k.cut, s.frame(), x, (y0, y1), (0.0, 0.03), CUT * 0.84, skip="b", spread=0.14)
+            k.plain(k.cut, s.frame(), x, (y0, y1), (0.0, 0.03), CUT * vec(1.0, 0.95, 0.86) * 0.70, skip="b", spread=0.18)
         if r.random() < 0.80:
             w.skep(k, s.at((u0 + u1) / 2, y0 + 0.02, -0.27), 0.24, 0.42)
             patch(k, k.dark, s, [((u0 + u1) / 2 - 0.04, y0 + 0.03), ((u0 + u1) / 2 + 0.04, y0 + 0.03), ((u0 + u1) / 2, y0 + 0.09)], vec(0.05, 0.04, 0.03), -0.022)
         else:
             # An empty one has a board before it, till a swarm is found.
             k.plain(k.oak, s.frame(), (u0 + 0.02, u1 - 0.02), (y0, y1 - 0.05), (-0.12, -0.08), OAK * r.uniform(0.9, 1.4), skip="b")
-    for c in LEASES:
+    for c in (c for c in LEASES if piece.u0 < c < piece.u1):
         # Whose it is, burnt into a board, and laths that the branches are tied to.
         a, b = c + 2.35, c + 6.1
         k.plain(k.oak, s.frame(), (c - 0.35, c + 0.35), (2.22, 2.42), (0.0, 0.035), OAK * 1.6, skip="b")
@@ -398,8 +439,10 @@ def of(edge, u0, u1, inner):
         holes += [h for h in gaol_holes() if here(*h[:2])]
         bare.append((GAOL - 8.3, GAOL + 11.5))
         more.append(lambda k, s, p: gaol(k, s))
-    if edge == 6 and inner and here(LEASES[0] - 3, LEASES[-1] + 7):
+    if edge == 0 and inner and any(here(c - 3, c + 7) for c in LEASES):
         holes += [h for h in bee_holes() if here(*h[:2])]
-        bare.append((LEASES[0] - 3.0, LEASES[-1] + 7.0))
-        more.append(lambda k, s, p: bees(k, s))
+        bare += [(c - 3.0, c + 7.0) for c in LEASES]
+        more.append(bees)
+    if edge == 6 and inner:
+        bare.append(BEAMS)
     return holes, bare, more, sag, base

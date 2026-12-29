@@ -82,6 +82,11 @@ def far(piece, crown=True):
                 q = [(a, y0), (b, y0), (b, y1), (a, y1)]
                 p = [s.at(*e) for e in q]
                 k.wall.face(p, s.out, [(u + 0.7 * y0, -y) for u, y in q], tones=list(soiled(stains(p, WALK, 0.0, 3))))
+        # The buttresses are what one sees of it from the side, however far off.
+        for u, wide, top, tone, _ in piers(piece, inner, wall_traits.of(piece.edge, piece.u0, piece.u1, inner)[1]):
+            half = wide / 2
+            for y0, y1, d in ((-0.3, top * 0.52, 0.42), (top * 0.52, top + 0.2, 0.24)):
+                k.plain(k.cut, s.frame(), (u - half, u + half), (y0, y1), (0.0, d), CUT * tone * 0.80, skip="bd", spread=0)
         if not inner and crown and piece.edge != 2:
             r = np.random.default_rng(900 + 31 * piece.edge + piece.first)
             y, d, pitch = WALK + w.FLOOR, (w.OVER - 0.46, w.OVER), piece.bay / 3

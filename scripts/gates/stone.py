@@ -370,7 +370,9 @@ def own_afar(k, gate):
     """The outer leaves, and the roof over those who wait."""
     for way in (-1, 1):
         s = Side((-DEEP, 0, way * gate.half), (0, 0, way), (-1, 0, 0))
-        k.plain(k.oak, s.frame(), (0, 11.8), (0.16, 6.42), (0.0, 0.16), OAK * 1.12, skip="bd", spread=0)
+        # The gaps between its boards make it as dark as that, and no two of them are alike.
+        for i, tone in enumerate((0.72, 0.92, 0.80, 0.66, 0.95, 0.76, 0.88, 0.70)):
+            k.plain(k.oak, s.frame(), (11.8 / 8 * i, 11.8 / 8 * (i + 1)), (0.16, 6.42), (0.0, 0.16), OAK * tone, skip="bd" + ("l" if i else "") + ("r" if i < 7 else ""), spread=0)
         for y in (0.95, 4.7):
             k.iron.brush = RUST
             k.iron.quad(*(s.at(u, v, 0.175) for u, v in ((0, y - 0.09), (9.4, y - 0.09), (9.4, y + 0.09), (0, y + 0.09))), normal=s.out)

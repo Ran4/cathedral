@@ -68,6 +68,7 @@ def build(name):
     """By part: its meshes by material. What begins with `~` is for whoever is far away."""
     own = ALL[name]
     gate, holes = own.GATE, openings(own.GATE)
+    city = [holes[tower] for tower in own.GATE.towers]
     # What the gate has of its own beside the windows of the city.
     for tower, more in getattr(own, "holes", lambda gate, rings: {})(gate, {tower: outline(gate, tower) for tower in gate.towers}).items():
         holes[tower] = [row + extra for row, extra in zip(holes[tower], more)]
@@ -93,7 +94,7 @@ def build(name):
     for finish in filter(None, (getattr(own, "finish", None),)):
         finish(gate, out["stone"])
     more = getattr(own, "own_afar", None)
-    far = part("~stone", ("arches", lambda k: afar.masonry(k, gate)), ("store", lambda k: getattr(own, "store_afar", afar.store)(k, gate)), ("towers", lambda k: afar.towers(k, gate, rings)),
+    far = part("~stone", ("arches", lambda k: afar.masonry(k, gate)), ("store", lambda k: getattr(own, "store_afar", afar.store)(k, gate)), ("towers", lambda k: afar.towers(k, gate, rings, city)),
                *((("own", lambda k: more(k, gate)),) if more else ()))
     if hasattr(own, "finish"):
         own.finish(gate, far, afar=True)

@@ -654,6 +654,7 @@ whoever walks into them. The line `[tanners]` in the log says that it took),
 What stops a body there stops it all the same. The line `[loft]` in the log says that it took),
 `CATHEDRAL_OLD_GATES=1` (for measuring, or to lay two pictures side by side: the great gates are the plain boxes and planks that they were,
 `src/city/gates/works.rs`. What stops a body is the same with it and without. The line `[gates]` in the log says that it took),
+`CATHEDRAL_OLD_WALL=1` (the same for the wall of the city and its towers, `src/city/wall_stone.rs`. The line `[wall]` in the log says that it took),
 `CATHEDRAL_RIVER_GATE=0.5` and `CATHEDRAL_STONE_GATE=0.5` (for looking only: the leaves of that gate are held half open. 1 is open, and 0 is
 shut, at the River Gate with the bar down. What stops a body, the sounds and the clock do not ask),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure

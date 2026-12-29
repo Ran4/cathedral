@@ -93,7 +93,23 @@ def store(k, gate):
         k.slate.face([s.at(*low, -2.9), s.at(*low, 0.47), s.at(*up, 0.47), s.at(*up, -2.9)], s.way(way * 0.8, 1, 0), [(0, 0), (3.3, 0), (3.3, -2.3), (0, -2.3)])
 
 
-def towers(k, gate, outlines):
+def holed(k, s, long, ys, holes, brush, seed, top):
+    """A wall in few squares that leaves the windows open, as (u, y, wide, high). The city hangs its panes 19 cm behind the wall, and
+    one sees them, and the light in them, four hundred metres off. `brush` tells the material and its colour by the height."""
+    edges = sorted({*ys, *(round(y + way * h / 2, 3) for _, y, _, h in holes for way in (-1, 1) if ys[0] < y + way * h / 2 < ys[-1])})
+    edges = [edges[0]] + [b for a, b in zip(edges, edges[1:]) if b - a > 0.02]
+    for y0, y1 in zip(edges, edges[1:]):
+        mid = (y0 + y1) / 2
+        here = sorted((u - w / 2, u + w / 2) for u, y, w, h in holes if abs(y - mid) < h / 2)
+        # Without a window it is one piece, as broad as the corners of the near form allow.
+        at = [0.0, *(e for hole in here for e in hole), long] if here else [0.0, long / 2, long / 2, long]
+        for a, b in zip(at[::2], at[1::2]):
+            if b - a > 0.02:
+                m, base = brush(mid)
+                sheet(k, m, s, (a, b), (y0, y1), base, seed, top, 0.0)
+
+
+def towers(k, gate, outlines, openings):
     for t, outline in enumerate(outlines):
         ring = [vec(x, 0, z) for x, z in outline]
         inside = sum(ring) / 4
@@ -101,10 +117,15 @@ def towers(k, gate, outlines):
             a, b = ring[e], ring[(e + 1) % 4]
             long, out = float(np.linalg.norm(b - a)), np.cross(b - a, UP)
             s = Side(a, b - a, out if out @ (a - inside) > 0 else -out)
-            us, seed = np.linspace(0, long, 4), gate.seed + 31 + 10 * t + e
-            foot = gate.boulders - 0.2 if gate.boulders else 2.5
-            sheet(k, k.wall, s, us, (foot, 8.0, 14.0, gate.tower_eave), WALL * 0.98 * vec(*gate.tone), seed, gate.tower_eave, 0.0)
-            sheet(k, *((k.stone, s, us, (-0.05, foot), RUBBLE * 0.9) if gate.boulders else (k.wall, s, us, (-0.05, foot), WALL * 0.98 * vec(*gate.tone))), seed, gate.tower_eave, 0.0)
+            seed, foot = gate.seed + 31 + 10 * t + e, gate.boulders - 0.2 if gate.boulders else 0.0
+            wall = lambda y: (k.stone, RUBBLE * 0.9) if y < foot else (k.wall, WALL * 0.98 * vec(*gate.tone))
+            holed(k, s, long, (-0.05, *((foot,) if foot else ()), 14.0, gate.tower_eave), [o[:4] for o in openings[t][e]], wall, seed, gate.tower_eave)
+            # The slits at the top, where the near form has them.
+            away = abs((a + b)[2] / 2) > abs(inside[2]) + 1
+            for i in range(0 if away else 5):
+                if (i + e + t) % 3:
+                    k.dark.brush, u = vec(0.05, 0.043, 0.036), long * (i + 0.5) / 5
+                    k.dark.quad(*(s.at(u + x, 15.6 + y, 0.02) for x, y in ((-0.15, 0), (0.15, 0), (0.15, 1.1), (-0.15, 1.1))), normal=s.out)
             k.plain(k.cut, s.frame(), (0, long), (gate.tower_eave - 0.8, gate.tower_eave - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
             rise = gable(ring, e)
             if rise:
