@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 21] = [
+static STREETS: [Street; 22] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -181,16 +181,30 @@ static STREETS: [Street; 21] = [
         pack: include_bytes!("../../assets/places/cut_to_old_sluice.bin"),
         told: "",
     },
+    Street {
+        name: "the street behind the workshops of the Stone Gate",
+        file: "north_cross_2",
+        pack: include_bytes!("../../assets/places/north_cross_2.bin"),
+        told: "",
+    },
 ];
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 1] = [Street {
-    name: "the yards within the Wool Gate",
-    file: "wool_yards",
-    pack: include_bytes!("../../assets/places/wool_yards.bin"),
-    told: include_str!("../../assets/places/wool_yards.tsv"),
-}];
+static YARDS: [Street; 2] = [
+    Street {
+        name: "the yards within the Wool Gate",
+        file: "wool_yards",
+        pack: include_bytes!("../../assets/places/wool_yards.bin"),
+        told: include_str!("../../assets/places/wool_yards.tsv"),
+    },
+    Street {
+        name: "the shed of the warden of the masons and the house beside it",
+        file: "north_cross_yards",
+        pack: include_bytes!("../../assets/places/north_cross_yards.bin"),
+        told: "",
+    },
+];
 
 /// Leaves out the fronts of the streets that it names.
 const LEVER: &str = "CATHEDRAL_NO_FRONTS";
