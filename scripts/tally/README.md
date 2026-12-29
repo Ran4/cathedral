@@ -20,10 +20,11 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `lanterns.py` | Var gatornas lyktor hänger, till `assets/places/lanterns.tsv` |
 | `stock.py` | Varorna i de bodar som har en lykta: bröd, tyg, krus, ostar, tenn och frukt. De andra bodarna har kvar några mörka krukor |
 | `banners.py` | Fanorna längs stora trappan på Bellday, till `assets/places/stair_banners.bin` (`M1D_fanorna_vid_trappan.md`) |
-| `far.py` | Samma fronter så som man ser dem på håll, med en femtondel av trianglarna |
+| `far.py` | Samma fronter så som man ser dem på håll, med en tiondel av trianglarna. Den tar över tvärt, så den ska vara lika ljus som den nära: `SEEN` är uppmätt |
 | `lane.py` | Köpmannens lyfthus och tvätterskans torkgalleri i gränden på muren (`M5B_sodra_gardar.md`) |
 | `slip.py` | Rökloftet, torkloftet, stängerna och kärran på Maren's Slip (`M5B_sodra_gardar.md`) |
 | `cartway.py` | Det som de boende har vid River Cartway och på gården bakom tullmagasinet: sängkläder, rep, vaktens handrep, köpmannens varor (`M5B_sodra_gardar.md`) |
+| `parish.py` | Runt den lilla kyrkan i nordost: muren med bikuporna, grinden med tak, äppelträdet, vedskjulet och de två murarna om en remsa som ingen äger (`M5D_kyrkans_gard.md`). Räknar i kartans mått, med marken ur `ground/parish_close.json` |
 | `ways.py` | Väggarna i de täckta gångar som går mellan två hus med front |
 | `ground.py` | Mäter marken framför husen i den klättrande staden och skriver `ground/GATA.json` |
 | `market.py` | Frukten, ostarna och vaxet på stadens gemensamma stånd (`src/city/market_stalls.rs`). Packas med `pack.py -- --market` till `assets/places/market.bin` |
@@ -61,6 +62,7 @@ skorstenarnas mynningar, lyktorna och takens höjder, och proven i `src/city/tal
    reglerna. Raderna `WRONG` ska vara borta.
 4. `pack.py -- --fronts GATA --draft` och sedan `look.py -- UTMAPP on-40 back-90 up-60 --street GATA` ritar den. `on-40` står
    40 meter in på vägen och ser framåt. Rött i bilden är där man ser in genom hålet bakom fronten.
+   Har bara `far.py` ändrats räcker `pack.py -- --fronts GATA --far`: den byter de enkla formerna i filen och låter allt annat vara, på några sekunder.
 5. `pack.py -- --fronts GATA` skriver filen till spelet. Lägg sedan gatan i `STREETS` i `src/city/fronts.rs` och i
    `RULES` i dess prov.
 

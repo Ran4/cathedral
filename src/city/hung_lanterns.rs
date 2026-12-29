@@ -412,6 +412,9 @@ mod tests {
         assert_eq!(flame(None), 0.0);
     }
 
+    /// Where there is a gate between the houses (`scripts/tally/parish.py`).
+    const CLOSE: &str = "parish_close";
+
     fn on_arms() -> impl Iterator<Item = Told> {
         told().filter(|lantern| lantern.arm)
     }
@@ -422,7 +425,8 @@ mod tests {
     fn seven_hang_from_hooks() {
         let plan = super::super::plan::load();
         let mut houses = Vec::new();
-        for lantern in told().filter(|lantern| !lantern.arm && !lantern.stall) {
+        let hooks = told().filter(|lantern| !lantern.arm && !lantern.stall);
+        for lantern in hooks.filter(|lantern| lantern.street != CLOSE) {
             let Told {
                 house, ring, out, ..
             } = lantern;
@@ -458,6 +462,27 @@ mod tests {
             "omb_i0389",
         ];
         assert_eq!(houses, wanted);
+    }
+
+    /// The small church in the north east has one light, under the roof of its gate. That stands on the ground, so it
+    /// hangs at another height in each city.
+    #[test]
+    fn one_hangs_in_the_gate_of_the_close() {
+        for terraced in [false, true] {
+            let view = terraced.then(View::terraces);
+            let here = told().filter(|lantern| lantern.street == CLOSE);
+            let here: Vec<_> = here.filter(|one| one.hangs(view.as_ref())).collect();
+            let [Told { house, ring, .. }] = here[..] else {
+                panic!("{} lanterns", here.len());
+            };
+            let lift = view.as_ref().map_or(0.0, |view| view.town_lift(house));
+            let ground = view.as_ref().map_or(0.0, |view| view.ground(ring.xz()));
+            let low = ring.y + lift + LOWEST * SIZE - ground;
+            assert!((2.58..3.0).contains(&low), "{low}");
+            let roof = super::super::fronts::Roofs::new(terraced).over(ring.x, ring.z);
+            let over = roof.expect("the roof of the gate") - lift - ring.y;
+            assert!((0.0..1.0).contains(&over), "{over}");
+        }
     }
 
     /// Two to four on each street, seven where it is longest, and never two together.
