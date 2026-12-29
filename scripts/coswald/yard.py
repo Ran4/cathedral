@@ -206,7 +206,7 @@ def tracery(k, f, base):
     of two rounds with a moulded edge, three deep foils with points between them in each, a dagger on either
     side. One corner still has the rough stone on it, and both ends are broken as they came from the bed."""
     line, middle = scroll()
-    half, deep, count = (0.365, 0.225), 0.10, (88, 54)
+    half, deep, count = (0.365, 0.225), 0.10, (80, 48)
     u, v = np.meshgrid(*(np.linspace(-h, h, n + 1) for h, n in zip(half, count)), indexing="ij")
     ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     rough = noise(np.stack([u * 34, v * 34, u * 0], -1).reshape(-1, 3), 5).reshape(u.shape)
@@ -635,7 +635,7 @@ def heap_of_stone(k, f, top):
                 if half - b < 0.4:
                     b = half
                 out = r.uniform(0.012, 0.05)
-                k.block(g, (a + 0.005, b - 0.005), (y0 + 0.004 - (0.03 if i == 0 else 0), y1 - 0.003), (deep - 0.3, deep + out), PALE * r.uniform(0.82, 1.04), 0.018, skip="b" if i == 3 else "bu")
+                k.block(g, (a + 0.005, b - 0.005), (y0 + 0.004 - (0.03 if i == 0 else 0), y1 - 0.003), (deep - 0.3, deep + out), PALE * r.uniform(0.82, 1.04), 0.018, skip=("b", "bu", "bud")[(i < 3) + (i == 0)])
                 a = b
     if not top:
         return
@@ -648,9 +648,9 @@ def heap_of_stone(k, f, top):
                 h = r.uniform(0.02, 0.05) if r.random() < 0.5 else r.uniform(0.26, 0.34)
                 if h > 0.2:
                     k.solid(f, (a, b), (z0, z1), (high - 0.05, high + h))
-                k.block(f.on(turn=r.uniform(-1.5, 1.5)), (a + 0.008, b - 0.008), (high - 0.02, high + h), (z0 + 0.008, z1 - 0.008), PALE * r.uniform(0.86, 1.06), 0.018)
+                k.block(f.on(turn=r.uniform(-1.5, 1.5)), (a + 0.008, b - 0.008), (high - 0.02, high + h), (z0 + 0.008, z1 - 0.008), PALE * r.uniform(0.86, 1.06), 0.018, skip="d")
             else:
-                k.block(f, (a + 0.008, b - 0.008), (high - 0.02, high + 0.012), (z0 + 0.008, z1 - 0.008), PALE * 0.9, 0.018)
+                k.block(f, (a + 0.008, b - 0.008), (high - 0.02, high + 0.012), (z0 + 0.008, z1 - 0.008), PALE * 0.9, 0.018, skip="d")
         a = b
 
 

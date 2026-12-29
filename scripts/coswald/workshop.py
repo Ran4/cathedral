@@ -754,6 +754,190 @@ def lattice(k, f, axis, marks, rows, tops, seed, planks):
     k.rope([top, far], 0.016, slack=0.5, parts=8)
 
 
+def saint(k, f):
+    """Coswald the Wall-Wright, as the lodge tells it: he held the green wall with his back, and in the morning the
+    mortar had set about him. The masons try the figure in the wall under the window. He leans back on
+    it with his hands behind him, and the courses have come as high as his belt."""
+    own, k.r = k.r, np.random.default_rng(5)
+    low = 0.22
+    # The body in cells of 2.5 cm, and the head and the hand that one sees in finer ones.
+    head, hand = ((-0.200, 0.200), (1.60, 2.05)), ((0.550, 0.775), (0.950, 1.200))
+    carve(k, f, low, (-0.775, 0.775), (0.950, 1.750), 0.025, (head, hand))
+    carve(k, f, low, *head, 0.010, ())
+    carve(k, f, low, *hand, 0.0125, ())
+    # Four courses, each stone a little out of the line of the next. On his right the wall has his hand.
+    courses = [((0.0, 0.325), (-1.03, -0.49, 0.05, 0.57, 1.01)), ((0.325, 0.655), (-0.93, -0.35, 0.21, 0.87)),
+               ((0.655, 0.975), (-0.86, -0.42, 0.13, 0.80)), ((0.975, 1.280), (-0.83, -0.385, 0.075, 0.475))]
+    for (y0, y1), joints in courses:
+        for a, b in zip(joints, joints[1:]):
+            top = y1 - k.r.uniform(0.008, 0.022)
+            k.block(f, (a + 0.006, b - 0.006), (y0 + 0.005, top), (-0.05, k.r.uniform(0.118, 0.146)), PALE * k.r.uniform(0.92, 1.07), 0.014, worn=0.03)
+        # The mortar between them has been pressed out and struck off.
+        k.tint(k.fine, PALE * 1.16, 0.0)
+        k.fine.quad(f.at(joints[0] + 0.02, y0, 0.103), f.at(joints[-1] - 0.02, y0, 0.103), f.at(joints[-1] - 0.02, y1 - 0.012, 0.103), f.at(joints[0] + 0.02, y1 - 0.012, 0.103), normal=f.z)
+    k.r = own
+
+
+def carve(k, f, low, across, upright, cell, but):
+    """A part of the saint in cells of a size, less the parts `but` that are cut finer. The outermost
+    corners are drawn in to his outline, or it would have steps."""
+    us, vs = (np.linspace(a, b, round((b - a) / cell) + 1) for a, b in (across, upright))
+    pad = 6
+    more = lambda a: np.concatenate([a[0] - cell * np.arange(pad, 0, -1), a, a[-1] + cell * np.arange(1, pad + 1)])
+    u, v = np.meshgrid(more(us), more(vs), indexing="ij")
+    h = saint_height(u, v)
+    e = 0.004
+    du = (saint_height(u + e, v) - saint_height(u - e, v)) / (2 * e)
+    dv = (saint_height(u, v + e) - saint_height(u, v - e)) / (2 * e)
+    # Dust lies in the folds, and it is darkest where the stone goes in to the wall.
+    flat, wide = np.clip(h, -0.03, None), max(1, round(0.022 / cell))
+    mean = np.mean([np.roll(flat, (i, j), (0, 1)) for i in range(-wide, wide + 1) for j in range(-wide, wide + 1)], 0)
+    dust = np.clip(0.86 + 15 * (flat - mean), 0.34, 1.10) * np.clip(0.62 + h / 0.09, 0.55, 1)
+    stone = h > 0
+    x, y, z = u.copy(), v.copy(), np.maximum(h, 0)
+    fine = lambda i, j: any(a[0] - 1e-6 < u[i, j] < a[1] + 1e-6 and b[0] - 1e-6 < v[i, j] < b[1] + 1e-6 for a, b in but)
+    rim = lambda i, j: i in (pad, pad + len(us) - 1) or j in (pad, pad + len(vs) - 1)
+    for i in range(pad, pad + len(us)):
+        for j in range(pad, pad + len(vs)):
+            # Where two parts meet, both keep to the line between them.
+            if stone[i, j] or fine(i, j) or rim(i, j):
+                continue
+            met = []
+            for a, b in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+                if stone[i + a, j + b]:
+                    t, s = 0.0, 1.0
+                    for _ in range(9):
+                        m = (t + s) / 2
+                        t, s = (t, m) if saint_height(np.array([[u[i, j] + a * m * cell]]), np.array([[v[i, j] + b * m * cell]]))[0, 0] > 0 else (m, s)
+                    met.append((s * np.hypot(a, b), u[i, j] + a * s * cell, v[i, j] + b * s * cell))
+            if met:
+                _, x[i, j], y[i, j] = min(met)
+    steep = np.minimum(1, 2.2 / np.maximum(np.hypot(du, dv), 1e-6))
+    du, dv = du * steep, dv * steep
+    full = stone[:-1, :-1] | stone[1:, :-1] | stone[1:, 1:] | stone[:-1, 1:]
+    inside = lambda a, b: any(p[0] < a < p[1] and q[0] < b < q[1] for p, q in but)
+    here = lambda i, j: pad <= i < pad + len(us) - 1 and pad <= j < pad + len(vs) - 1 and full[i, j]
+    m = k.fine
+    k.tint(m, PALE * 1.12, 0.0)
+    for i in range(pad, pad + len(us) - 1):
+        for j in range(pad, pad + len(vs) - 1):
+            if not here(i, j) or inside(u[i, j] + cell / 2, v[i, j] + cell / 2):
+                continue
+            c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            m.face([f.at(x[q], low + y[q], z[q]) for q in c], f.z, [(x[q], -y[q]) for q in c],
+                   [f.way(-du[q], -dv[q], 1) for q in c], [dust[q] for q in c])
+            for (p, q), (a, b), way in (((0, 1), (0, -1), -f.y), ((1, 2), (1, 0), f.x), ((2, 3), (0, 1), f.y), ((3, 0), (-1, 0), -f.x)):
+                if full[i + a, j + b]:
+                    continue
+                p, q = c[p], c[q]
+                side = [f.at(x[q], low + y[q], z[q]), f.at(x[p], low + y[p], z[p]), f.at(x[p], low + y[p], -0.02), f.at(x[q], low + y[q], -0.02)]
+                if np.linalg.norm(side[0] - side[1]) > 1e-4:
+                    m.quad(*side, normal=way)
+
+
+def saint_height(u, v):
+    """How far he stands out from the wall, `u` across from the middle of him and `v` up from the ground he stood on.
+    What is lower than his belt is behind the stones."""
+    parts = []
+
+    def limb(a, b, r0, r1, l0, l1=None, flat=1.0):
+        """A round piece from a to b, half sunk in the wall: `l0` and `l1` say how far its ends are out."""
+        a, b = np.array(a, float), np.array(b, float)
+        t = np.clip(((u - a[0]) * (b - a)[0] + (v - a[1]) * (b - a)[1]) / max((b - a) @ (b - a), 1e-9), 0, 1)
+        r, lift = r0 + (r1 - r0) * t, l0 + ((l0 if l1 is None else l1) - l0) * t
+        d = np.hypot(u - a[0] - (b - a)[0] * t, v - a[1] - (b - a)[1] * t)
+        parts.append(np.where(d < r, lift + flat * np.sqrt(np.clip(r * r - d * d, 0, None)), lift - (d - r) * 4))
+
+    def cloth(low, high, wide, deep, lift=-0.02):
+        """A gown or a breast: half as broad and as deep as the lists say, from its lower edge to its upper."""
+        marks = np.linspace(low, high, len(wide))
+        w, d = np.interp(v, marks, wide), np.interp(v, marks, deep)
+        off = np.maximum(np.maximum(np.abs(u) - w, low - v), v - high)
+        parts.append(np.where(off < 0, lift + d * np.clip(1 - np.abs(u / w) ** 2.4, 0, None) ** 0.5, lift - 4 * off))
+
+    s = np.abs(u)
+    cloth(0.80, 1.15, [0.27, 0.235, 0.20], [0.125, 0.12, 0.115])
+    # He has filled his lungs, and his shoulders are drawn back.
+    cloth(1.10, 1.62, [0.190, 0.222, 0.240, 0.205], [0.115, 0.142, 0.140, 0.085])
+    limb((-0.19, 1.555), (0.19, 1.555), 0.086, 0.086, -0.012)
+    limb((0, 1.73), (0, 1.61), 0.068, 0.088, 0.03, 0.01)
+    for w in (-1, 1):
+        # The arms go down and back, and the hands lie flat on the stones beside him.
+        limb((w * 0.215, 1.545), (w * 0.405, 1.285), 0.088, 0.068, -0.006, -0.006)
+        limb((w * 0.405, 1.285), (w * 0.575, 1.120), 0.064, 0.043, -0.004, 0.002)
+        limb((w * 0.585, 1.108), (w * 0.625, 1.070), 0.045, 0.050, 0.004, 0.0, 0.62)
+        for i, (x, y) in enumerate(((0.728, 1.102), (0.742, 1.058), (0.728, 1.012), (0.694, 0.978))):
+            limb((w * (0.652 - 0.011 * i), 1.088 - 0.019 * i), (w * x, y), 0.0170, 0.0125, 0.010, 0.004)
+        limb((w * 0.600, 1.125), (w * 0.648, 1.168), 0.0185, 0.0140, 0.010, 0.006)
+        # The wide sleeve has slid up from the wrist and hangs behind the elbow.
+        limb((w * 0.455, 1.235), (w * 0.505, 1.190), 0.078, 0.060, -0.010, -0.006, 0.85)
+        limb((w * 0.385, 1.235), (w * 0.415, 1.115), 0.080, 0.034, -0.040, -0.030, 0.75)
+    # His head is sunk to one side with the weight of it. All of the face goes by its own axes.
+    lean = 0.17
+    x, y = u + 0.004, v - 1.700
+    hu, hv = x * cos(lean) + y * sin(lean), 1.722 + y * cos(lean) - x * sin(lean)
+    hs = np.abs(hu)
+
+    def lock(a, b, r0, r1, lift, flat):
+        a, b = np.array(a, float), np.array(b, float)
+        t = np.clip(((hu - a[0]) * (b - a)[0] + (hv - a[1]) * (b - a)[1]) / ((b - a) @ (b - a)), 0, 1)
+        r, d = r0 + (r1 - r0) * t, np.hypot(hu - a[0] - (b - a)[0] * t, hv - a[1] - (b - a)[1] * t)
+        parts.append(np.where(d < r, lift + flat * np.sqrt(np.clip(r * r - d * d, 0, None)), lift - (d - r) * 4))
+
+    skull = np.hypot(hu / 0.108, (hv - 1.878) / 0.152)
+    parts.append(np.where(skull < 1, 0.045 + 0.112 * np.sqrt(np.clip(1 - skull * skull, 0, None)), 0.045 - (skull - 1) * 0.45))
+    for w in (-1, 1):
+        lock((w * 0.082, 1.90), (w * 0.104, 1.69), 0.040, 0.030, 0.045, 0.9)
+    body = np.max(parts, 0)
+    # The pieces run together, as in a stone that has been rubbed down.
+    soft = np.log(np.sum(np.exp(np.clip(np.array(parts), -0.06, 1) * 90), 0)) / 90
+    face = np.where(body > 0.0, np.minimum(soft, body + 0.010), body)
+    on = body > 0.005
+
+    bell = lambda x, y, a, b: np.exp(-((hs - x) / a) ** 2 - ((hv - y) / b) ** 2)
+    ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
+    oval = np.hypot(hu / 0.078, (hv - 1.868) / 0.112)
+    # The face lies deeper than the hair, which is parted and combed down in locks.
+    locks = np.sin((hs + 0.10 * np.clip(hv - 1.90, 0, 1) - 0.12 * np.clip(1.90 - hv, 0, 1)) * 330 + 0.8 * np.sin(hv * 45))
+    hair = ease((oval - 0.96) / 0.12) * (hv > 1.66) * on * (hs < 0.145)
+    face += hair * (0.012 + 0.0045 * locks) - 0.010 * np.exp(-((hu / 0.004) ** 2)) * (hv > 1.975) * on
+    inner = 1 - ease((oval - 0.90) / 0.14)
+    # The brows are drawn together, and the eyes are shut.
+    eye, brow = 1.888, 1.9085 + 0.16 * (hs - 0.030) - 7.0 * (hs - 0.036) ** 2
+    face += inner * (0.012 * np.exp(-(((hv - brow) / 0.0080) ** 2)) * ease((hs - 0.004) / 0.01) * (1 - ease((hs - 0.066) / 0.012)) - 0.020 * bell(0.036, eye, 0.023, 0.015))
+    face -= inner * 0.006 * np.exp(-(((hs - 0.0065) / 0.0026) ** 2)) * ease((hv - 1.905) / 0.006) * (1 - ease((hv - 1.930) / 0.010))
+    lid = np.clip(1 - ((hs - 0.037) / 0.0215) ** 2 - ((hv - eye + 0.002) / 0.0115) ** 2, 0, None)
+    face += 0.0150 * np.sqrt(lid) - 0.007 * np.exp(-(((hv - eye + 0.0065 - 5.0 * (hs - 0.037) ** 2) / 0.0026) ** 2)) * (np.abs(hs - 0.037) < 0.022)
+    face += inner * (0.008 * bell(0.050, 1.850, 0.020, 0.017) - 0.007 * bell(0.036, 1.826, 0.014, 0.018))
+    # The nose is a long wedge that ends sharply.
+    t = np.clip((1.915 - hv) / 0.082, 0, 1)
+    broad = 0.0085 + 0.0115 * t ** 2
+    face += (0.007 + 0.028 * t ** 1.3) * np.sqrt(np.clip(1 - (hs / broad) ** 2, 0, None)) * ease((hv - 1.829) / 0.005) * (hv < 1.925)
+    # A moustache, the mouth under it, and a beard in two points.
+    lip = 1.822 - 0.42 * hs
+    whisker = np.clip(1 - ((hv - lip) / 0.0095) ** 2, 0, None) * ease((hs - 0.001) / 0.006) * (1 - ease((hs - 0.040) / 0.012))
+    face += 0.010 * np.sqrt(whisker) - 0.011 * np.exp(-(((hv - 1.8065 + 5.0 * hs ** 2) / 0.0036) ** 2)) * (hs < 0.021) + 0.006 * bell(0, 1.7985, 0.015, 0.005)
+    edge = 1.794 + 0.022 * np.clip(hs / 0.07, 0, 1) ** 2
+    foot = 1.635 + 1.6 * np.abs(hs - 0.026) + 0.4 * np.clip(hs - 0.04, 0, 1)
+    beard = ease((edge - hv) / (0.010 + 0.30 * hs)) * ease((hv - foot) / 0.012) * (hs < 0.090)
+    curl = np.sin(hu * 300 + 2.4 * np.sin(hv * 58) * np.sign(hu))
+    face += beard * (0.030 * ease((hv - 1.62) / 0.05) + 0.0050 * curl)
+    # Folds across the breast, drawn towards the shoulders, in the sleeves, and the belt.
+    skirt = np.clip((1.10 - v) / 0.04, 0, 1) * on * (s < 0.27)
+    face += skirt * (0.022 * np.abs(np.sin(u * 34)) ** 0.55 - 0.012)
+    chest = np.clip((v - 1.14) / 0.05, 0, 1) * np.clip((1.54 - v) / 0.05, 0, 1) * (s < 0.23) * (1 - beard)
+    face += chest * 0.013 * (np.abs(np.sin((v - 0.75 * s) * 18)) ** 0.7 - 0.5)
+    along = (s - 0.215) * 0.59 + (1.545 - v) * 0.81
+    sleeve = on * ease((s - 0.21) / 0.05) * (1 - ease((s - 0.53) / 0.03)) * (v < 1.60)
+    face += sleeve * 0.011 * (np.abs(np.sin(along * 31)) ** 0.7 - 0.5)
+    face += 0.018 * np.clip(1 - ((v - 1.125) / 0.024) ** 2, 0, None) ** 0.5 * (s < 0.200)
+    # The mortar has risen about him over the last course, and set.
+    rough = noise(np.stack([u * 14, v * 14, u * 0], -1).reshape(-1, 3), 11).reshape(u.shape)
+    risen = 1.078 + 0.016 * rough - 1.1 * np.clip(s - 0.21, 0, 1)
+    face = np.where(v < risen, np.maximum(face, np.minimum(0.112 + 0.010 * rough, (risen - v) * 3)), face)
+    return face + 0.0012 * noise(np.stack([u * 45, v * 45, u * 0], -1).reshape(-1, 3), 9).reshape(u.shape)
+
+
 def trial_window(k, f):
     """Behind the house a window is put together on trial, before its stones go to the north tower."""
     r = k.r
@@ -824,6 +1008,7 @@ def trial_window(k, f):
         k.beam(g.at(half - 0.1, sill, z * 2.2), g.at(half - 0.1, spring - 0.4, z * 2.2), 0.13, 0.13, OAK, up=g.z, chip=0.01, cut=1.5)
         k.beam(g.at(-half + 0.2, spring - 0.3, z * 2.2), g.at(0, apex - 0.6, z * 2.2), 0.1, 0.16, OAK, chip=0.01, cut=1.5)
         k.beam(g.at(half - 0.2, spring - 0.3, z * 2.2), g.at(0, apex - 0.6, z * 2.2), 0.1, 0.16, OAK, chip=0.01, cut=1.5)
+    saint(k, g.on(-1.05, 0, thick / 2))
     k.solid(g, (-w, w), (-thick / 2, thick / 2), (-0.4, sill))
     # Between it and the house there is only room for boards.
     k.solid(f, (WIDE / 2 - w, WIDE / 2 + w), (-18.98, -17.9), (-0.4, 2.2))
