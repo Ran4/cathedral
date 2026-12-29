@@ -50,8 +50,10 @@ class Roofed(Town):
         for p in k.pieces:
             if self.shape and p["small"]:
                 continue
-            mesh = self.mesh({"roof": kind, "wall": wall, "stone": "fieldstone", "oak": "sills", "glass": "glass"}[p["of"]])
-            r, g, b, age = {"roof": paint["roof"], "wall": paint[wall], "stone": paint["fieldstone"], "oak": paint["timber"], "glass": (1, 1, 1, 1)}[p["of"]]
+            mesh = self.mesh({"roof": kind, "wall": wall, "stone": "fieldstone", "oak": "sills", "dark": "sills"}[p["of"]])
+            r, g, b, age = {"roof": paint["roof"], "wall": paint[wall], "stone": paint["fieldstone"], "oak": paint["timber"], "dark": (*form.DARK, 1)}[p["of"]]
+            if p["of"] == "roof" and p["tile"]:
+                r, g, b = p["tile"]
             mesh.colour = (r * p["shade"], g * p["shade"], b * p["shade"], 0.03 if p["clean"] else age)
             for i in range(2, len(p["points"])):
                 pick = lambda row: [row[0], row[i - 1], row[i]]
