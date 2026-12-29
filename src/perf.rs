@@ -66,6 +66,8 @@ pub enum Probe {
     PumpTurns,
     PumpPublishing,
     PumpHandOver,
+    /// The copy of the city for a save. Only in a frame with one.
+    PumpSaving,
     BridgeDrain,
     BodyPose,
     ActorViews,
@@ -89,6 +91,7 @@ pub const PROBE_NAMES: [&str; Probe::COUNT] = [
     "pump: turns",
     "pump: publishing",
     "pump: hand-over",
+    "pump: saving",
     "bridge drain",
     "body pose",
     "actor views",
@@ -104,13 +107,13 @@ pub const PROBE_NAMES: [&str; Probe::COUNT] = [
 ];
 
 impl Probe {
-    pub const COUNT: usize = 20;
+    pub const COUNT: usize = 21;
 }
 
 /// The pump and its parts, which are written down for every frame. The simulation steps in
 /// one frame of three or six, and a mean over frames does not show what such a step takes.
 /// They are the first of the probes, so many of them.
-const PUMP: usize = Probe::PumpHandOver as usize + 1;
+const PUMP: usize = Probe::PumpSaving as usize + 1;
 
 /// Nanoseconds charged to each probe so far this frame. Systems run on the
 /// scheduler's thread pool, so this has to be shared state rather than a
@@ -597,7 +600,7 @@ mod tests {
     fn every_probe_has_a_name() {
         assert_eq!(PROBE_NAMES.len(), Probe::COUNT);
         assert_eq!(PROBE_NAMES[Probe::EnginePump as usize], "engine pump");
-        assert_eq!(PROBE_NAMES[PUMP - 1], "pump: hand-over");
+        assert_eq!(PROBE_NAMES[PUMP - 1], "pump: saving");
         let parts = PROBE_NAMES.iter().filter(|name| name.contains("pump"));
         assert_eq!(parts.count(), PUMP);
         // The last variant must land on the last name, which is what catches a
