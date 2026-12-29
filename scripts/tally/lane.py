@@ -207,14 +207,15 @@ def hoist_house(k, h, c, r, far=False):
         # Its leaves stand open against the front.
         for way in (-1, 1):
             wood.shutter(front, way * gate, floor + 0.05, gate - 0.03, lintel - floor - 0.08, way, 148 + 14 * way, oak * 0.9)
+    roofs = {}
     for way in (-1, 1):
         e = c + way * (half + 0.42)
         lower = eave - 0.30
-        wood.slope(s.at(e, lower, inner - 0.25), s.at(e, lower, outer + 0.55), s.at(c, peak + 0.05, outer + 0.55), s.at(c, peak + 0.05, inner - 0.25), sag=0.04, step=3.0 if far else 1.3, rolls=9.0 if far else 0.6, base=tiles, seed=int(r.integers(90)), verge="lr")
+        roofs[way] = wood.slope(s.at(e, lower, inner - 0.25), s.at(e, lower, outer + 0.55), s.at(c, peak + 0.05, outer + 0.55), s.at(c, peak + 0.05, inner - 0.25), sag=0.04, step=3.0 if far else 1.3, rolls=9.0 if far else 0.6, base=tiles, seed=int(r.integers(90)), verge="lr")
         if not far:
             for d in (outer + 0.5, inner - 0.2):
                 k.beam(s.at(e, lower - 0.07, d), s.at(c, peak - 0.02, d), 0.06, 0.2, tone(), up=UP, chip=0)
-    wood.ridge(s.at(c, peak + 0.07, inner - 0.25), s.at(c, peak + 0.07, outer + 0.55), base=tiles, sag=0.02, piece=(0.8, 0.95), sides=3)
+    ridge_tiles(k, s, c, roofs, (inner - 0.25, outer + 0.55), tiles)
     # The beam, the wheel, the rope and a cask on its way up.
     tip, y = outer + 1.15, eave + 0.55
     beam(s.at(c, y, outer - 1.6), s.at(c, y + 0.12, tip), 0.24, 0.30)
@@ -239,6 +240,32 @@ def hoist_house(k, h, c, r, far=False):
     k.rope([end.at(0, -0.1, -0.15), s.at(c, floor + 1.2, outer - 0.9)], 0.024, base=hemp, slack=0.05, n=4, parts=3)
     roof = lambda wide, low, high, a, b: (c - wide, c + wide, c, a, b, high, (high - low) / wide)
     return [roof(slim + 0.42, floor + 2.05 - 0.12, floor + 2.05 + 0.95, near - 0.35, inner), roof(half + 0.42, eave - 0.30, peak + 0.05, inner - 0.25, outer + 0.55)]
+
+
+def ridge_tiles(k, s, c, roofs, d, base, piece=(0.8, 0.95)):
+    """Half round tiles over the ridge of the two slopes in `roofs`. Their feet lie in the tiles on either side, however
+    those sag. The game shows no face from behind, so past a foot that hangs in the air one sees the sky, through the
+    tile itself."""
+    place = lambda p: (abs(float((p - s.o) @ s.along) - c), float(p[1] - s.o[1]), float((p - s.o) @ s.out))
+    rows = {way: np.array([[place(p) for p in row] for row in grid]) for way, grid in roofs.items()}
+    high = lambda way, across, at: float(np.interp(at, rows[way][:, 0, 2], [np.interp(-across, -row[:, 0], row[:, 1]) for row in rows[way]]))
+    m, long, at = k.tile, d[1] - d[0], 0.0
+    while at < long - 0.05:
+        to = min(at + k.r.uniform(*piece), long)
+        k.tint(m, base, 0.18)
+        rings = []
+        for e, wide, over in ((at, 0.201, 0.055), (to + 0.03, 0.175, 0.042)):
+            top = max(high(way, 0.0, d[0] + e) for way in (-1, 1)) + over
+            ring = [(wide, high(1, wide, d[0] + e) - 0.045), (wide * 0.49, top), (-wide * 0.49, top), (-wide, high(-1, wide, d[0] + e) - 0.045)]
+            rings.append([s.at(c + x, y, d[0] + e) for x, y in ring])
+        p, q = rings
+        ways = [s.way(x, y, 0) for x, y in ((0.95, 0.31), (0.45, 0.89), (-0.45, 0.89), (-0.95, 0.31))]
+        for i in range(3):
+            m.face([p[i], p[i + 1], q[i + 1], q[i]], ways[i] + ways[i + 1], [(i * 0.12, 0), (i * 0.12 + 0.12, 0), (i * 0.12 + 0.12, -0.4), (i * 0.12, -0.4)], [ways[j] for j in (i, i + 1, i + 1, i)])
+        # They are closed at their ends, where one looks into them from the street.
+        for ring, way in ((p, -1), (q, 1)) if to >= long else ((p, -1),):
+            m.face(ring, s.out * way, [(0.12 * j, 0.0) for j in range(4)], tones=[0.55] * 4)
+        at = to
 
 
 def flat(k, side, u, y, base):
