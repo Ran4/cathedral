@@ -68,6 +68,10 @@ const CLOUDS_GO_ROUND: f32 = 0.03;
 /// How far off the veils of the sky are: behind all houses and whatever land is seen through
 /// the haze, before the far plane.
 const VEIL_M: f32 = 2_300.0;
+/// The haze over the glow is gone so many degrees up.
+const HAZE_OVER_GLOW_DEG: f32 = 7.0;
+/// Where the shine of the sun in the haze is seen. Whatever is nearer stands dark before it.
+const AUREOLE_M: f32 = 700.0;
 /// From about this height one looks out over the terraced city.
 const TERRACES_EYE_M: f32 = 20.0;
 /// The volumetric fog/light passes are forced on (at near-zero density) for
@@ -119,6 +123,10 @@ pub(super) enum Veil {
     /// The haze once more, over the glow. That shone on the land that goes on behind the domes and
     /// not on the land before them, and the two met in a line under the sun.
     Land,
+    /// The sun in the haze: its disc and the shine close round it. The haze over the glow hid both
+    /// as it went down. It is as much as the haze takes, and it lies before the land far off,
+    /// which is all haze too, so that nothing of it is cut off at the horizon.
+    Aureole,
     /// The heaps of cloud of a clear day, a picture of them all round the sky. It was empty then,
     /// half of every view. When the sky closes they give way to the sheets.
     Clouds,
@@ -326,6 +334,7 @@ pub(super) fn setup_weather_rendering(
         Veil::Glow,
         Veil::Edge,
         Veil::Land,
+        Veil::Aureole,
     ] {
         commands.spawn((
             Name::new(match veil {
@@ -336,6 +345,7 @@ pub(super) fn setup_weather_rendering(
                 Veil::Glow => "Weather glow round the sun",
                 Veil::Edge => "Weather haze over the horizon by night",
                 Veil::Land => "Weather haze over the land under the sun",
+                Veil::Aureole => "Weather sun in the haze",
                 Veil::Clouds => unreachable!("they have a dome of their own"),
             }),
             veil,
@@ -346,7 +356,7 @@ pub(super) fn setup_weather_rendering(
                     Veil::Closed | Veil::Low | Veil::Air | Veil::Edge | Veil::Land => {
                         AlphaMode::Blend
                     }
-                    Veil::Dark | Veil::Glow => AlphaMode::Add,
+                    Veil::Dark | Veil::Glow | Veil::Aureole => AlphaMode::Add,
                     Veil::Clouds => unreachable!(),
                 },
                 unlit: true,
@@ -365,6 +375,7 @@ pub(super) fn setup_weather_rendering(
                     Veil::Land => -1_382.0,
                     // The land under the sun has it before its haze as all the other land has.
                     Veil::Air => -1_380.0,
+                    Veil::Aureole => -1_378.0,
                     Veil::Clouds => unreachable!(),
                 },
                 double_sided: true,
@@ -752,13 +763,33 @@ fn veil_mesh(veil: Veil) -> Mesh {
         -8.0, -0.15, 0.0, 0.8, 1.6, 2.6, 3.7, 5.0, 6.4, 8.0, 10.0, 90.0,
     ];
     const LAND_DEG: [f32; 12] = [
-        -8.0, -0.15, 0.0, 0.5, 1.1, 1.8, 2.6, 3.5, 4.5, 5.6, 7.0, 90.0,
+        -8.0,
+        -0.15,
+        0.0,
+        0.5,
+        1.1,
+        1.8,
+        2.6,
+        3.5,
+        4.5,
+        5.6,
+        HAZE_OVER_GLOW_DEG,
+        90.0,
     ];
     /// Degrees from the sun.
     const BESIDE_DEG: [f32; 12] = [
         54.0, 40.0, 30.0, 22.0, 16.0, 11.0, 7.0, 4.0, 2.5, 1.5, 0.7, 0.0,
     ];
+    /// The same in the haze. The disc of the sun is a little more than half a degree broad.
+    const AUREOLE_DEG: [f32; 12] = [
+        7.0, 5.4, 4.1, 3.1, 2.3, 1.65, 1.15, 0.75, 0.45, 0.31, 0.26, 0.0,
+    ];
     const AROUND: u32 = 32;
+    let near = |beside: f32| 0.8 * (-beside / 0.7).exp() + 0.75 * (-beside / 2.6).exp();
+    let far = match veil {
+        Veil::Aureole => AUREOLE_M,
+        _ => VEIL_M,
+    };
     let glow = |beside: f32| {
         [(3.0, 1.5), (0.9, 6.0), (0.4, 18.0)]
             .map(|(light, reach)| light * (-beside / reach).exp())
@@ -767,6 +798,7 @@ fn veil_mesh(veil: Veil) -> Mesh {
     };
     let heights = match veil {
         Veil::Glow => BESIDE_DEG.map(|beside| 90.0 - beside),
+        Veil::Aureole => AUREOLE_DEG.map(|beside| 90.0 - beside),
         Veil::Low | Veil::Air => HAZE_DEG,
         Veil::Edge => EDGE_DEG,
         Veil::Land => LAND_DEG,
@@ -794,17 +826,23 @@ fn veil_mesh(veil: Veil) -> Mesh {
                 let share = glow(90.0 - height) - glow(BESIDE_DEG[0]);
                 [share, share, share, 1.0]
             }
+            Veil::Aureole => {
+                let beside = 90.0 - height;
+                let disc = if beside < 0.3 { 12.0 } else { 0.0 };
+                let share = near(beside) - near(AUREOLE_DEG[0]) + disc;
+                [share, share, share, 1.0]
+            }
             Veil::Clouds => unreachable!(),
         };
         for step in 0..=AROUND {
             let (z, x) = (TAU * step as f32 / AROUND as f32).sin_cos();
-            positions.push((Vec3::new(x * out, up, z * out) * VEIL_M).to_array());
+            positions.push((Vec3::new(x * out, up, z * out) * far).to_array());
             colors.push(color);
         }
     }
     // No face has this corner. It puts the middle of the mesh, by which it is sorted, in the
     // eye and not a thousand metres over it.
-    positions.push([0.0, -VEIL_M, 0.0]);
+    positions.push([0.0, -far, 0.0]);
     colors.push([0.0; 4]);
     let row = AROUND + 1;
     // Where there is nothing of it, it is not drawn. That is most of the sky.
@@ -861,7 +899,7 @@ pub(super) struct Sky {
     /// Where the sun is.
     sun: Vec3,
     /// The colours of the domes, in the order of `Veil`. No alpha: it is not there.
-    veils: [Color; 8],
+    veils: [Color; 9],
 }
 
 impl Sky {
@@ -932,7 +970,7 @@ pub(super) fn compose_environment(
         far: (lit / HAZE_DIMS).min(1.0),
         moon: moon::Moon::at(clock, &weather),
         sun: solar_direction(fraction),
-        veils: [Color::NONE; 8],
+        veils: [Color::NONE; 9],
     };
     // What there is of light in the air, where the full sun outside it is one.
     let mut key = LinearRgba::BLACK;
@@ -1078,6 +1116,10 @@ pub(super) fn compose_environment(
     let air = air_before_the_land(haze, key, step(high));
     let noon = LinearRgba::rgb(1.0, 0.93, 0.80);
     let glow = noon.mix(&LinearRgba::rgb(1.0, 0.56, 0.18), gold) * (0.25 + 0.75 * gold);
+    // As much of the sun as the haze over the glow hides, until it is under the land.
+    let sun_deg = sky.sun.y.asin().to_degrees();
+    let hidden = 1.0 - smoothstep(sun_deg / HAZE_OVER_GLOW_DEG);
+    let aureole = step(shining * hidden * smoothstep((sun_deg + 0.27) / 0.8));
     let fair = if bare_sky() {
         0.0
     } else {
@@ -1095,6 +1137,7 @@ pub(super) fn compose_environment(
         haze.with_alpha((6.0 * dark).min(1.0)),
         // As soon as there is any of the glow, which grows in as many steps, all of this is there.
         haze.with_alpha((32.0 * shining).min(1.0)),
+        Color::from(glow).with_alpha(aureole),
         clouds.with_alpha(fair),
     ];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
@@ -1461,7 +1504,7 @@ pub(super) fn animate_sky(
         // Bevy sorts by where a mesh was when it or its material last changed. The domes lie so
         // close that they would trade places as one walks.
         mesh.set_changed();
-        if *veil == Veil::Glow {
+        if matches!(veil, Veil::Glow | Veil::Aureole) {
             transform.rotation = Quat::from_rotation_arc(Vec3::Y, sky.sun);
         }
         if *veil == Veil::Clouds {

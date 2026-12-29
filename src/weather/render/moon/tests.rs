@@ -652,7 +652,8 @@ fn the_sun_goes_down_in_gold() {
     assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
 }
 
-/// Those that are air and light. The clouds are a picture, which ends above the horizon.
+/// Those that are air and light all round the sky. The clouds are a picture, which ends above the
+/// horizon, and the sun in the haze is to be seen before the land far off.
 const ALL_VEILS: [Veil; 7] = [
     Veil::Closed,
     Veil::Dark,
@@ -1174,6 +1175,55 @@ fn the_haze_ends_in_no_line() {
         let lost = steepest(&|up| 1.0 - smoothstep(up / end));
         assert!(lost > 0.45, "{end}: {lost}");
     }
+}
+
+/// The sun goes down in the haze over the land, and is seen in it until it is gone. The haze over
+/// the glow left a red dot of it.
+#[test]
+fn the_sun_is_seen_as_it_goes_down() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let shown = |app: &mut App, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let haze = fog.single(world).unwrap().color.to_linear().luminance();
+        let mut veils = world.query::<(Entity, &Veil, &Transform, &Visibility)>();
+        let (sun, _, pose, there) = veils
+            .iter(world)
+            .find(|(_, veil, ..)| **veil == Veil::Aureole)
+            .unwrap();
+        let (there, high) = (*there != Visibility::Hidden, (pose.rotation * Vec3::Y).y);
+        there.then(|| (material(world, sun).base_color.to_linear(), high, haze))
+    };
+    // High in the sky the glow is enough, and when it has set there is no disc before the land.
+    for hour in [12.0, 17.0, 20.1, 22.0] {
+        assert!(shown(&mut app, hour).is_none(), "{hour}");
+    }
+    let (early, ..) = shown(&mut app, 19.25).unwrap();
+    assert!((0.05..0.3).contains(&early.alpha), "{early:?}");
+    let (late, high, haze) = shown(&mut app, 19.85).unwrap();
+    assert!(
+        late.alpha > 0.9 && (0.0..0.02).contains(&high),
+        "{late:?}, {high}"
+    );
+
+    // From its rim inwards it grows lighter, and the disc is much lighter than all of that.
+    let mesh = veil_mesh(Veil::Aureole);
+    let rows: Vec<f32> = corner_colors(&mesh)
+        .chunks_exact(33)
+        .map(|row| row[0][0])
+        .collect();
+    assert!(rows.len() == 12 && rows[0] == 0.0, "{rows:?}");
+    assert!(rows.windows(2).all(|pair| pair[0] <= pair[1]), "{rows:?}");
+    let [shine, disc] = [rows[9], rows[11]].map(|share| share * late.luminance() / haze);
+    assert!(shine > 3.0 && disc > 5.0 * shine, "{shine}, {disc}");
 }
 
 /// A clear sky was an empty one. It has heaps of cloud, in the light of the hour, and they give
