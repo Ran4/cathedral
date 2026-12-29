@@ -12,7 +12,7 @@ const FLAGS_M: f32 = 5.6;
 const OVER: f32 = 0.035;
 /// Out by the end of the paving they go down into the dirt, each corner by itself. When the last
 /// ones lay on the ground whole, one saw their sides, black, in steps like those of a stair.
-const SUNK: f32 = -0.012;
+const SUNK: f32 = -0.045;
 /// Where the paving ends, as `beyond` counts it: 0.7 m outside `WAY`. There the stone of the
 /// streets begins, for `scripts/gator/mask.py` leaves out what lies nearer.
 const END: f32 = 1.15;
@@ -154,7 +154,8 @@ fn flag(
         for (i, way) in ways.into_iter().enumerate() {
             let j = (i + 1) % 4;
             let (a, b) = (top[i], top[j]);
-            let [low, far] = [i, j].map(|c| Vec3::Y * (over[c] + 0.03));
+            // Down past the earth, which lies 0.035 m under the street.
+            let [low, far] = [i, j].map(|c| Vec3::Y * (over[c] + 0.055));
             // Cut from the same stone as its face.
             let middle = (corners[0] + corners[2]) / 2.;
             m.face([a, b, b - far, a - low], way, [middle; 4]);

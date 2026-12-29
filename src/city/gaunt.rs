@@ -67,7 +67,7 @@ const BLIND: [(&str, usize, [f32; 2]); 6] = [
 
 /// Where the stone of the room stands before Ferrant's plaster, on two sides of his corner. The
 /// course of stone that his plaster ends on is prouder than that wall, and came through it.
-const CLAD: [(usize, [f32; 2]); 2] = [(0, [16.5, 18.1]), (1, [-0.1, 26.05])];
+const CLAD: [(usize, [f32; 2]); 2] = [(0, [16.9, 18.1]), (1, [-0.1, 26.05])];
 
 /// Take away the windows that would look into the room, before anything is built from them.
 pub(super) fn wall_up(building: &Building, openings: &mut [Vec<FacadeOpening>]) {
