@@ -1163,6 +1163,9 @@ pub(super) mod models {
         add("work_spade", crafts::spade());
         add("work_hammer", crafts::hammer());
         add("work_clod", crafts::clod());
+        add("work_cloth", crafts::cloth());
+        add("work_pane", crafts::pane());
+        add("work_brush", crafts::brush());
         add("load_planks", loads::planks());
         add("load_sack", loads::sack());
         add("load_sack_down", loads::sack_down());

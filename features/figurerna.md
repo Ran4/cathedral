@@ -99,7 +99,10 @@ inom 40 m. Koden är `body/at_work.rs`.
 
 - **Fem rörelser:** spaden och hammaren beskrivs nedan. De tre första är järnet i elden med båda händerna på stången, arbete vid bordet med skärjärn eller sax, och händer som
   stryker över tyget. Rundan säger vem som gör vad och hur långt fram bordet är. `cloth_of` säger var på bordet tyget
-  ligger för var och en i hallarna, mätt på modellen.
+  ligger för var och en i hallarna, mätt på modellen. **Den måste mätas om när något läggs om på borden.** I 50 fick två bord
+  i hall 4 mössor och hosor, och händerna blev hängande upp till 28 cm över dem. Verktyget är
+  `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/bordkarta.py`.
+- **Den som har ett bart bord framför sig** har ett eget tyg på det (`brings_cloth`, `p006h` och `p006l` i hall 5).
 - **Platta händer** (`holding` i `hand.py`) ligger på tyget och glaset. Provet mäter det nät som ritas, inte en konstant.
 - **Blicken** är på arbetet. Den som blir tilltalad tittar upp först, och sedan släpper händerna.
 - **Den som går därifrån** har armarna med sig. De räknas från platsen bara medan kroppen är vänd mot den.
@@ -108,18 +111,22 @@ inom 40 m. Koden är `body/at_work.rs`.
 - **Verktygen är inga föremål** och har ingen skugga. De ligger kvar på bordet eller i glöden när någon talar med den som
   arbetar, och tas bort först när spelaren är 60 m bort. Det man annars bär är undanlagt så länge.
 - **Spaden:** Ewart Fitch gräver med böjda knän, lyfter upp en jordklump och kastar den på högen. Noll Fitch lutar sig på
-  sin. **Hammaren:** Sven slår fem slag på järnet som vänster hand håller, lyfter det och tittar. De lägger inte ifrån sig
-  redskapen när man talar med dem, utan vänder sig med dem i händerna (`keeps_hold`).
+  sin. **Hammaren:** Sven slår fem slag på järnet som vänster hand håller. Sedan sjunker hammaren ned vid sidan, mellan Sven
+  och ässjan, och järnet lyfts och synas. De lägger inte ifrån sig redskapen när man talar med dem, utan vänder sig med dem
+  i händerna (`keeps_hold`).
+- **Penseln:** Rohese Sparr har en liten ruta på vänster handflata och målar blad på den med fyra drag. Sedan ser hon upp mot den
+  stora rutan på staffliet. Penseln hålls som en penna, med den nypande handen ur `body/itch`. Mellan passen ligger båda på
+  Jonets bord.
 - **Den som väntar** har händerna i varandra, framför sig eller bakom ryggen, och inte tummarna i bältet.
 - **En sluten hand** (`gripping` i `hand.py`) håller om skaften. Samma hand bär kniven och hammaren, med tummen uppåt
   (`body/fists.rs`). Handflatan var öppen nedtill i alla händer med böjda fingrar. Den är stängd nu.
 - Spak: `CATHEDRAL_NO_WORK_POSES=1`.
 - **Ljudet av hammaren** görs i koden (`src/soundscape/anvil.rs`) och hörs 26 m. Posen säger när slaget faller. Det går
   inte genom `catalog.toml`, för då hör alla i närheten det och någon svarar.
-- Kvar: Rohese Sparrs pensel.
+- Kvar: ärmlinningen som man ser igenom när en handled är böjd.
 
 Förhandsbilder ritas mot platsens riktiga nät med
-`~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/arbete.py`.
+`~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/arbete3.py` och `pensel.py`.
 
 ## Bördorna till bygget
 
