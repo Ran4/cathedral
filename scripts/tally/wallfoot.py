@@ -216,7 +216,7 @@ def wattle(k, foot, line, high, r, tone, inside):
     """Hazel rods woven between stakes."""
     barred(k, foot, line, high + 0.18)
     if foot.afar:
-        return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 1.6 / OLD)
+        return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD)
     rows, tone = round(high / 0.135), tone * BRUSH * 2.0 / OLD
     cells = stations(line, 0.50)
     shades = [r.uniform(0.72, 1.28) for _ in range(rows)]
@@ -685,11 +685,11 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
     high = rows * 0.29 + 0.05
     if foot.afar:
         g = min(foot.under_side(s, u[0], d[1]), foot.under_side(s, u[1], d[1]))
-        far.flat(k.oak, s, u, (g - 0.05, g + high - 0.2), d[1], BRUSH * 1.25 * tone)
-        far.flat(k.oak, s, (u[0] + 0.12 * rows, u[1] - 0.12 * rows), (g + high - 0.2, g + high), d[1] - 0.05, BRUSH * 1.25 * tone)
-        k.oak.brush = BRUSH * 1.6 * tone
+        far.flat(k.oak, s, u, (g - 0.05, g + high - 0.2), d[1], BRUSH * 0.80 * tone)
+        far.flat(k.oak, s, (u[0] + 0.12 * rows, u[1] - 0.12 * rows), (g + high - 0.2, g + high), d[1] - 0.05, BRUSH * 0.85 * tone)
+        k.oak.brush = BRUSH * 1.10 * tone
         k.oak.quad(s.at(u[0], g + high - 0.1, d[1]), s.at(u[1], g + high - 0.1, d[1]), s.at(u[1], g + high - 0.1, d[0]), s.at(u[0], g + high - 0.1, d[0]), normal=UP)
-        return ends_of(k, foot, s, u, d, high - 0.1, BRUSH * 1.3 * tone)
+        return ends_of(k, foot, s, u, d, high - 0.1, BRUSH * 0.95 * tone)
     # In between them it is dark.
     a, b, top = u[0] + size, u[1] - size, (rows - 1) * 0.29 + size
     slope_ = 0.17 * (rows - 1)
@@ -892,8 +892,14 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
                 p = [s.at(x(land1), top + y, d), s.at(x(end), crown(foot, x(end)) + y, d), s.at(x(end), crown(foot, x(end)) + y + t, d), s.at(x(land1), top + y + t, d)]
                 k.oak.brush, k.oak.shift = GREY * 1.05, np.zeros(2)
                 k.oak.quad(*p, normal=s.out * out, probes=far.probes(p, s.out * out))
-        k.oak.brush = GREY * 0.45
-        k.oak.quad(s.at(x(land1), top - 0.16, d0), s.at(x(end), crown(foot, x(end)) - 0.16, d0), s.at(x(end), crown(foot, x(end)) - 0.16, d1), s.at(x(land1), top - 0.16, d1), normal=s.way(way * 0.6, -1, 0))
+        # The treads, of which one sees more the flatter one looks at them: a board and a gap by turns.
+        steps = max(4, round((end - land1) / 1.1))
+        for i in range(steps):
+            a, b = (land1 + (end - land1) * (i + e) / steps for e in (0.12, 0.72))
+            q = [(a, d0), (b, d0), (b, d1), (a, d1)]
+            for out, tone in ((1, 0.95), (-1, 1.50)):
+                k.oak.brush, k.oak.shift = GREY * tone, np.zeros(2)
+                k.oak.quad(*(s.at(x(e), top + (e - land1) * (crown(foot, x(end)) - top) / (end - land1) + 0.02 * out, d) for e, d in q), normal=s.way(-way * 0.9 * out, out, 0))
         for t in np.linspace(land1 + 1.2, end - 0.4, 4):
             y = top + (t - land1) * slope_ - 0.1
             k.beam(s.at(x(t), y - 1.5, 0.0), s.at(x(t), y, d1 - 0.05), 0.15, 0.15, GREY, chip=0, ends=False)
@@ -1165,12 +1171,20 @@ def crop(k, foot, s, u, d, what, r):
     """Plants in a bed, along `d`."""
     mid, high = (u[0] + u[1]) / 2, 0.12
     ground = lambda a, b: s.at(a, foot.under_side(s, a, b) + high, b)
+    if foot.afar and what == "beans":
+        # One sees through between the poles.
+        for b in np.arange(d[0] + 0.35, d[1] - 0.2, 0.93):
+            for way in (1, -1):
+                p = [ground(mid, b - 0.15) + s.along * way * 0.05, ground(mid, b + 0.15) + s.along * way * 0.05, ground(mid, b) + UP * 1.95]
+                k.plaster.brush, k.plaster.shift = BEAN * 0.60 / PLASTER, np.zeros(2)
+                k.plaster.face(p, s.along * way, [(0, 0)] * 3, probes=[q + s.along * way * 0.3 for q in p])
+        return
     if foot.afar:
-        tone, tall = dict(cabbage=(CABBAGE, 0.32), leek=(LEEK, 0.50), beans=(BEAN, 1.9), kale=(CABBAGE * 0.8, 0.8), fallow=(GRASS, 0.15)).get(what, (GRASS, 0.2))
+        tone, tall = dict(cabbage=(CABBAGE, 0.32), leek=(LEEK, 0.50), kale=(CABBAGE * 0.7, 0.62), fallow=(GRASS, 0.15)).get(what, (GRASS, 0.2))
         for way in (1, -1):
             t = Side(s.at(mid, 0, 0), s.out, s.along * way)
             g = [foot.under_side(s, mid, e) for e in d]
-            k.plaster.brush, k.plaster.shift = tone * (0.55 if what == "beans" else 0.85) / PLASTER, np.zeros(2)
+            k.plaster.brush, k.plaster.shift = tone * 0.85 / PLASTER, np.zeros(2)
             p = [t.at(d[0], g[0] + 0.05, 0.02), t.at(d[1], g[1] + 0.05, 0.02), t.at(d[1], g[1] + high + tall, 0.02), t.at(d[0], g[0] + high + tall, 0.02)]
             k.plaster.quad(*p, normal=t.out, probes=far.probes(p, t.out))
         return

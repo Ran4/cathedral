@@ -501,7 +501,8 @@ def washing(k, foot, places, r, seed, share=0.85, big=1.0):
             if e > 0.96:
                 break
             if not skip:
-                m, rows, phase = (1, 1, 0.0) if foot.afar else (max(3, round(wide / 0.22)), 3, dice.uniform(0, 6))
+                phase = dice.uniform(0, 6)
+                m, rows = (1, 1) if foot.afar else (max(3, round(wide / 0.22)), 3)
                 spot = lambda x, y, way: at(t + (e - t) * x) - UP * (down * y + 0.01) + s.out * (0.07 * y * sin(7.0 * wide * x + phase) + 0.16 * y * y + 0.003 * way if not foot.afar else 0.05 * y + 0.003 * way)
                 for ix in range(m):
                     for iy in range(rows):
