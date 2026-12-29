@@ -55,6 +55,12 @@ def hall(n, s, d, to=None, pitch=3.0, fov=62, eye=1.62):
     return here, degrees(atan2(here[0] - there[0], here[1] - there[1])), pitch, fov, eye
 
 
+def up_there(n, s, d, to, pitch=3.0, fov=68, floor=6.46):
+    """An eye in the loft over a hall."""
+    here, yaw, pitch, fov, _ = hall(n, s, d, to, pitch, fov)
+    return here, yaw, pitch, fov, HALLS[n].lift * CLIMBS - BASE + floor + 1.62 - float(street(*here))
+
+
 def spot(x, z, yaw, pitch=3.0, fov=62, eye=1.62):
     return np.array([x, z]), yaw, pitch, fov, eye
 
@@ -81,6 +87,16 @@ VIEWS = {
     "end3": spot(96.0, 218.0, -70.6, 3, 62),
     "far": spot(4.0, 262.0, -62, 5, 40),
     "ell": hall(3, 2.3, 0.75, (6.0, -1.0), -9, 58, 1.62),
+    "loft-stair": up_there(5, 9.7, -3.75, (24, -4.35), 6),
+    "loft-nave": up_there(5, 10.8, -9.6, (25, -9.4), 14, 72),
+    "loft-louvres": up_there(5, 21.9, -3.9, (6, -4.6), 4),
+    "loft-hatch": up_there(6, 14.6, -8.6, (23, -9.9), 5),
+    "loft-bridge": up_there(6, 2.9, -6.0, (-12, -6.6), 1, 64),
+    "loft-dark": up_there(5, 3.9, -3.7, (12, -3.75), 22, 72, 1.42),
+    "steps5": hall(5, -1.6, 0.6, (5.2, -2.6), 5, 62),
+    "steps6": hall(6, 24.4, -0.2, (17.0, -3.4), 6, 62),
+    "lane": hall(5, 24.0, 8.5, (29.6, -5.0), 14, 62),
+    "yard": hall(6, 40.0, -2.0, (23.0, -8.5), 9, 50),
 }
 
 EXTENT, FOLK_AT = (-38, 288, 62, 338), [(3, 29.5, 4.5), (3, 30.6, 3.4), (3, 31.5, 5.6), (3, 6.1, 0.25), (3, 4.7, -1.45), (3, 16.4, 0.2), (3, 12.2, -0.4), (3, 24.2, 0.4), (5, 6.0, -0.2), (5, 12.5, 0.1), (5, 20.4, -0.3), (5, 31, 3), (6, 9, -1.2), (6, 15, -1.6),
@@ -226,13 +242,13 @@ own = dict(
     pane=material("pane", (0.012, 0.016, 0.022), rough=0.25),
     lit=material("lit", (1.0, 0.56, 0.20), glow=GLOWS) if OPT["sun"] in ("evening", "dusk") else material("lit", (0.03, 0.028, 0.026), rough=0.25),
 )
-own["ware"] = own["core"] = own["oak"]
+own["ware"] = own["core"] = own["slats"] = own["oak"]
 own["curb"], own["veil"] = own["stone"], own["wool"]
 soil = material("street", (2.5, 2.3, 2.05), raw("street_stone_0"), raw("street_relief_0"), both=True)
 bank = material("bank", (0.7, 0.7, 0.7), raw("ilvane_rubble"), both=True)
 
 # What the game leaves out by how far the eye is from the middle of a hall: from and to where it is drawn.
-NEAR = dict(ware=(0, 52), small=(0, 52), oak=(0, 64), stone=(0, 64), wool=(0, 64), veil=(64, 1e9))
+NEAR = dict(ware=(0, 52), small=(0, 52), oak=(0, 64), stone=(0, 64), wool=(0, 64), slats=(0, 64), veil=(64, 1e9))
 BY_REACH = []
 if not OPT["today"]:
     made = np.load(OPT["pack"])
@@ -252,7 +268,7 @@ if not OPT["today"]:
             elif name in NEAR:
                 BY_REACH.append((o, h.place, NEAR[name]))
             # The game throws shadows from the plain form alone.
-            o.visible_shadow = name.lstrip("~") in ("core", "plaster", "rubble", "tile")
+            o.visible_shadow = name.lstrip("~") in ("core", "plaster", "rubble", "tile", "slats") or name in ("~oak", "~wool")
 
 
 # The low walls of the city that climbs, where the site has some.
@@ -463,7 +479,7 @@ scene.render.image_settings.file_format, scene.render.image_settings.color_depth
 if OPT["sun"] in ("dusk", "evening") and not OPT["today"]:
     for n, h in HALLS.items():
         lift = (h.lift - BASE) if CLIMBS else 0.0
-        for x, y, z, far, strong, fire in made[f"{n}/lights"]:
+        for x, y, z, far, strong, fire in (*made[f"{n}/lights"], *(made[f"{n}/~lights"] if f"{n}/~lights" in made.files else ())):
             lamp = bpy.data.lights.new("lamp", "POINT")
             lamp.energy, lamp.color, lamp.shadow_soft_size, lamp.use_shadow = strong * (520 if OPT["sun"] == "dusk" else 200), (1.0, 0.56, 0.24), 0.08, False
             lamp.use_custom_distance, lamp.cutoff_distance = True, far

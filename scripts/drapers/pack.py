@@ -84,10 +84,11 @@ def copy(a):
     return {key: v.copy() for key, v in a.items()}
 
 
-def shade(tools, meshes, others, n):
+def shade(tools, meshes, others, n, reach=REACH, floor=None):
     """How much of the sky each corner of `meshes` sees past them and `others`, in the colours. It is that of the
     Wickmarket, but the light falls off otherwise: it is dark in under the roof and light by the open side, and
-    that is what draws one along the hall."""
+    that is what draws one along the hall. Within a house no light comes from above, and with a long `reach` the way to
+    the louvres counts. `floor` is what comes to the darkest corner."""
     corners, faces, first = [], [], 0
     for name, a in (*meshes.items(), *others.items()):
         if name not in tools.SHINE:
@@ -114,8 +115,8 @@ def shade(tools, meshes, others, n):
             x, z = x * c + z * s, z * c - x * s
             start, dark = Vector(p + up * AWAY.get(name, 0.012)), 0.0
             for d in fan[:, :1] * x + fan[:, 1:2] * up + fan[:, 2:] * z:
-                far = tree.ray_cast(start, Vector(d), REACH)[3]
-                own = 0.0 if far is None else (1 - far / REACH) ** 0.45
+                far = tree.ray_cast(start, Vector(d), reach)[3]
+                own = 0.0 if far is None else (1 - far / reach) ** 0.45
                 if d[1] < -1e-3:
                     down = (p[1] + 0.01) / -d[1]
                     if down < tools.GROUND_REACH and (far is None or down < far):
@@ -123,7 +124,7 @@ def shade(tools, meshes, others, n):
                 dark += own
             light[k] = max(0.0, 1 - dark / len(fan))
         # A dye that gets no light at all is black, and nobody would know it for cloth.
-        least = 0.17 if name in ("wool", "veil", "roll") else 0.12
+        least = floor or (0.17 if name in ("wool", "veil", "roll") else 0.12)
         a["c"][:, :3] *= (least + (1.08 - least) * light[back.reshape(-1)] ** 1.40)[:, None].astype(np.float32)
 
 
@@ -143,13 +144,15 @@ if __name__ == "__main__":
         veil = {"cloth": meshes.pop("veil")} if "veil" in meshes else {}
         near = {("cloth" if name == "wool" else name): copy(a) for name, a in meshes.items()}
         far = {name: copy(meshes[name]) for name in PLAIN if name in meshes}
+        # The louvres of the loft are seen from both sides.
+        louvres = {name: near.pop(name) for name in ("slats",) if name in near}
         # Near, the plain timbers stand within the others. Afar, nothing stands before them.
         tools.leave_out_unseen(near)
         tools.leave_out_unseen(far)
         # The sides of a floor are hardly seen at all, but without them one looks in under it.
         if "flags" in far:
             far["flags"] = copy(meshes["flags"])
-        meshes = {("wool" if name == "cloth" else name): a for name, a in near.items() if name not in PLAIN} | far
+        meshes = {("wool" if name == "cloth" else name): a for name, a in near.items() if name not in PLAIN} | far | louvres
         rays = 12 if "--draft" in args else 64
         bare = {name: meshes.pop(name) for name in ("core", "curb") if name in meshes}
         shade(tools, meshes, bare, rays)
@@ -169,5 +172,23 @@ if __name__ == "__main__":
         made[f"{n}/solids"] = np.array([(*np.pad(np.array(ring).ravel(), (0, 16 - 2 * len(ring)), constant_values=np.nan), low, high, up) for ring, low, high, up in solids], np.float32)
         print("shaded", n, "triangles", count, "->", sum(len(a["i"]) for a in meshes.values()), "corners", sum(len(a["p"]) for a in meshes.values()),
               "plain", sum(len(a["i"]) for name, a in meshes.items() if name in (*PLAIN, "veil")), {name: len(a["i"]) for name, a in meshes.items()}, flush=True)
+    # What is within the loft lies in the same file with a mark before its name.
+    for n, (meshes, _, lights) in getattr(form, "lofts", lambda only: {})(only).items():
+        for a in meshes.values():
+            a["c"] = np.concatenate([a["c"], a.pop("h")[:, None]], 1)
+        # The planks and the timbers are one wood here.
+        ware = meshes.pop("ware")
+        meshes["oak"] = {key: np.concatenate([meshes["oak"][key], v + (len(meshes["oak"]["p"]) if key == "i" else 0)]) for key, v in ware.items()}
+        louvres = {"slats": {key: made[f"{n}/slats/{key}"] for key in ("p", "i")}}
+        shade(tools, meshes, louvres, 12 if "--draft" in args else 48, 34.0, 0.15)
+        for a in meshes.values():
+            a["c"], a["h"] = a["c"][:, :4], a["c"][:, 4]
+        into_one(meshes)
+        for name, a in meshes.items():
+            weld(a)
+            for key, v in a.items():
+                made[f"{n}/~{name}/{key}"] = v
+        made[f"{n}/~lights"] = np.array(lights, np.float32).reshape(-1, 6)
+        print("shaded the loft over", n, {name: len(a["i"]) for name, a in meshes.items()}, "corners", sum(len(a["p"]) for a in meshes.values()), flush=True)
     np.savez(out, **made)
     print("packed", out)

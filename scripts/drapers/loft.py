@@ -1,0 +1,406 @@
+"""The tenter loft, over the fifth hall and the sixth.
+
+One goes up from the gallery by a few steps along its wall, through a door in the stone, and on in the dark between two
+walls of boards. The loft lies in the storey with the louvres and is open to the ridge. Wet cloth hangs there from poles:
+long lengths under the ridge, short ones by the louvres, and between the great posts it is stretched on tenters. A bridge
+over the lane joins the two. The gable at Coswald's Yard has a hatch, and the light in it is seen from the yard.
+
+Everything here is seen by those alone who are in it. `halls.py` has what the street sees. A place is (s, y, d), as in
+`reach.py`.
+"""
+from math import hypot, pi, sin
+
+import numpy as np
+
+from kit import UP, noise, unit, vec
+from tools import BLUE, BOARD, BRICK, CREAM, GOLD, GREY, HEMP, IRON, MADDER, NAVY, OAK, OAT, OCHRE, PLUM, RUSSET, SAFFRON, STONE, WINE, WOAD
+
+# The floor of the loft, and the eaves over it.
+FLOOR, EAVE = 6.46, 9.75
+# The landing before the door in the stone wall, and how high the door is.
+LAND, HEAD = 1.20, 3.16
+OUT, IN = (6, 0.28), (24, 0.25)
+# How broad the stair within is, and where its walls stand from the front of the house.
+SHAFT = (0.12, 1.24)
+LIME = vec(0.92, 0.86, 0.74)
+DUSTY, BOARDS = OAK * 1.02, BOARD * 0.62
+
+
+class Loft:
+    def __init__(self, n, front, rise, way, land, bays, hatch=False):
+        """`way` is 1 if one climbs away from the Wickmarket, and `land` the middle of the landing."""
+        self.n, self.front, self.rise, self.way, self.land, self.bays, self.hatch = n, front, rise, way, land, bays, hatch
+        self.door = (land - 0.43, land + 0.43)
+        self.edge = land + way * 0.5
+        self.top = self.edge + way * IN[0] * IN[1]
+        # From where on nobody hits their head on the floor.
+        self.hole = tuple(sorted((self.edge + way * 3.15, self.top)))
+
+    def louvres(self, long):
+        return [(long * i / self.bays + 0.22, long * (i + 1) / self.bays - 0.22) for i in range(self.bays)]
+
+
+LOFTS = {5: Loft(5, -3.0, 4.9, 1, 3.05, 10), 6: Loft(6, -4.4, 4.6, -1, 20.07, 9, hatch=True)}
+# Where the bridge comes in, from the front wall of the plan.
+BRIDGE = {5: -5.6, 6: -6.3}
+WIDE, HIGH = 1.24, 2.06
+
+
+def ways(n, long, deep):
+    """The holes in the timbered walls of a house, by wall and storey, in the way of `houses.sides`."""
+    loft = LOFTS[n]
+    out = {("front", 1): [(a, b, 0.75, 2.55) for a, b in loft.louvres(long)]}
+    if n == 5:
+        x = BRIDGE[5] + deep - loft.front
+        out["left", 1] = [(x - WIDE / 2, x + WIDE / 2, 0.0, HIGH)]
+    else:
+        x = loft.front - BRIDGE[6]
+        out["right", 1] = [(x - WIDE / 2, x + WIDE / 2, 0.0, HIGH)]
+        out["left", 1] = [(deep / 2 - 0.85, deep / 2 + 0.85, 0.0, 2.15)]
+    return out
+
+
+# What one sees from the gallery.
+
+
+def flight(k, h, loft):
+    """The steps in the gallery, up to the landing, and the door in the wall."""
+    count, run = OUT
+    rise, way = LAND / count, loft.way
+    # Z runs back down the steps, and `side` is where the gallery is.
+    foot = loft.land - way * (0.5 + count * run)
+    f = h.g.on(loft.front + 0.60, 0, foot, turn=0 if way < 0 else 180)
+    side = 1 if way < 0 else -1
+    wood = BOARD * 0.62
+    with k.between(loft.land, loft.front + 0.6, LAND):
+        for j in range(count):
+            y, z = rise * (j + 1), -run * j
+            k.plain(k.oak, f, (-0.50, 0.50), (y - 0.05, y), (z - run, z + 0.025), wood)
+            k.plain(k.oak, f, (-0.48, 0.48), (y - rise, y - 0.05), (z - 0.03, z - 0.01), wood * 0.55, skip="lrud")
+        for x in (-0.53, 0.53):
+            k.beam(f.at(x, 0.0, 0.10), f.at(x, LAND - 0.06, -run * count), 0.07, 0.30, OAK * 0.85, chip=0.01)
+        rail = side * 0.53
+        k.beam(f.at(rail, 0.0, 0.06), f.at(rail, 1.08, 0.06), 0.11, 0.11, OAK * 0.9, up=f.z, chip=0.012)
+        k.beam(f.at(rail, 1.02, 0.06), f.at(rail, LAND + 0.98, -run * count), 0.08, 0.09, OAK * 0.95, chip=0.012)
+        k.beam(f.at(rail, 0.55, 0.06), f.at(rail, LAND + 0.50, -run * count), 0.045, 0.07, OAK * 0.85, chip=0)
+        end = f.on(0, LAND, -run * count)
+        for i in range(4):
+            k.plain(k.oak, end, (-0.60, 0.55), (-0.06, 0.0), (-0.25 * (i + 1) + 0.006, -0.25 * i), wood * k.r.uniform(0.85, 1.15))
+        for x, z in ((side * 0.52, -0.06), (side * 0.52, -0.96)):
+            k.beam(end.at(x, -LAND - 0.1, z), end.at(x, 1.02, z), 0.11, 0.11, OAK * 0.9, up=f.z, chip=0.012)
+        k.beam(end.at(side * 0.52, 0.98, 0.02), end.at(side * 0.52, 0.98, -1.02), 0.08, 0.09, OAK * 0.95, chip=0.012)
+        k.beam(end.at(side * 0.52, 0.50, 0.02), end.at(side * 0.52, 0.50, -1.02), 0.045, 0.07, OAK * 0.85, chip=0)
+        k.beam(end.at(-0.55, 0.98, -0.97), end.at(side * 0.52, 0.98, -0.97), 0.08, 0.09, OAK * 0.95, chip=0.012)
+    # The frame of the door.
+    g = h.g
+    for s in loft.door:
+        e = 0.09 if s > loft.land else -0.09
+        k.beam(g.at(loft.front + 0.04, LAND, s + e), g.at(loft.front + 0.04, HEAD, s + e), 0.18, 0.16, OAK * 0.8, up=g.z, chip=0.012)
+    k.beam(g.at(loft.front + 0.05, HEAD + 0.07, loft.door[0] - 0.24), g.at(loft.front + 0.05, HEAD + 0.07, loft.door[1] + 0.24), 0.20, 0.20, OAK * 0.8, chip=0.015)
+
+
+def hatch(k, h, loft):
+    """The hatch in the gable at the yard: two leaves that stand open, a bar, and a beam with its wheel over it."""
+    mid = loft.front - (h.W + loft.front) / 2
+    f = h.g.on(mid, FLOOR, h.L + 0.05)
+    for side in (-1, 1):
+        leaf = f.on(side * 0.90, 0, 0.10, turn=-side * 24)
+        for i in range(3):
+            a, b = side * 0.29 * i, side * 0.29 * (i + 1)
+            k.plain(k.oak, leaf, (min(a, b) + 0.004, max(a, b) - 0.004), (0.02, 2.10), (0.0, 0.045), BOARD * 0.75 * k.r.uniform(0.85, 1.15))
+        for y in (0.4, 1.7):
+            k.beam(leaf.at(side * 0.02, y, 0.06), leaf.at(side * 0.84, y, 0.06), 0.02, 0.10, OAK * 0.8, chip=0)
+    k.beam(f.at(-0.92, 1.0, 0.06), f.at(0.92, 1.0, 0.06), 0.09, 0.10, OAK, chip=0)
+    k.beam(f.at(0, 2.75, -0.8), f.at(0, 2.80, 1.05), 0.18, 0.20, OAK * 0.95, chip=0)
+    k.strut(f.at(0, 2.28, 0.06), f.at(0, 2.70, 0.70), 0.12, 0.14, OAK * 0.9, bow=0.05, parts=2)
+    k.pulley(f.on(0, 2.62, 0.86, turn=90), 0.12)
+
+
+# What one sees up there.
+
+
+def boards(k, g, h, loft, y, tone):
+    """The floor, in planks along the house, but for the hole of the stair."""
+    back, front = -h.W + 0.10, loft.front - 0.10
+    n = round((front - back) / 0.31)
+    ds = np.linspace(back, front, n + 1)
+    edge = loft.front - SHAFT[1]
+    ds[np.argmin(np.abs(ds - edge))] = edge
+    a, b = loft.hole
+    m = k.oak
+    for d0, d1 in zip(ds, ds[1:]):
+        over = d0 >= edge - 1e-6
+        for s0, s1 in ((0.10, a), (b, h.L - 0.10)) if over else ((0.10, h.L - 0.10),):
+            at = s0
+            while at < s1 - 1e-6:
+                end = min(s1, at + k.r.uniform(2.6, 4.6))
+                end = s1 if s1 - end < 0.8 else end
+                k.tint(m, tone, 0.16)
+                parts = np.linspace(at, end, max(1, round((end - at) / 1.5)) + 1)
+                for p, q in zip(parts, parts[1:]):
+                    lo, hi = p + (0.004 if p == at else 0), q - (0.004 if q == end else 0)
+                    m.quad(g.at(d0 + 0.003, y, lo), g.at(d1 - 0.003, y, lo), g.at(d1 - 0.003, y, hi), g.at(d0 + 0.003, y, hi), normal=UP, long=1)
+                at = end
+    # What is under the cracks.
+    k.tint(m, OAK * 0.12, 0.0)
+    for d0, d1, s0, s1 in ((back, edge, 0.1, h.L - 0.1), (edge, front, 0.1, a), (edge, front, b, h.L - 0.1)):
+        m.quad(g.at(d0, y - 0.025, s0), g.at(d1, y - 0.025, s0), g.at(d1, y - 0.025, s1), g.at(d0, y - 0.025, s1), normal=UP)
+
+
+def walls(k, g, h, loft):
+    """The insides of the four walls: limewash between the posts, and the holes for the light, the bridge and the hatch."""
+    deep, high, wash = h.W + loft.front, EAVE - FLOOR, LIME * 0.92
+    louvres = loft.louvres(h.L)
+    front = g.on(loft.front - 0.10, FLOOR, 0, turn=-90)
+    k.panel(front, h.L, high + 0.25, [(a, b, 0.74, 2.54) for a, b in louvres], wash, step=1.3, z=0.0)
+    for a, b in louvres:
+        for s in (a - 0.07, b + 0.07):
+            k.beam(front.at(s, 0, 0.03), front.at(s, high, 0.03), 0.14, 0.14, DUSTY, up=front.z, chip=0, cut=1.1)
+        for y in (0.68, 2.60):
+            k.beam(front.at(a, y, 0.02), front.at(b, y, 0.02), 0.16, 0.12, DUSTY, chip=0)
+        # The sides of the hole.
+        k.tint(k.oak, OAK * 0.7, 0.05)
+        for p, q, look in (((a, 0.74), (a, 2.54), front.x), ((b, 0.74), (b, 2.54), -front.x), ((a, 0.74), (b, 0.74), UP), ((a, 2.54), (b, 2.54), -UP)):
+            k.oak.quad(front.at(*p, -0.10), front.at(*q, -0.10), front.at(*q, 0.0), front.at(*p, 0.0), normal=look)
+    k.panel(g.on(-h.W + 0.10, FLOOR, h.L, turn=90), h.L, high + 0.25, (), wash, step=1.6, z=0.0)
+    top = lambda x: high + loft.rise * (1 - abs(x - deep / 2 + 0.1) / (deep / 2)) - 0.10
+    for s, frame in ((0.10, g.on(-h.W + 0.10, FLOOR, 0.10)), (h.L - 0.10, g.on(loft.front - 0.10, FLOOR, h.L - 0.10, turn=180))):
+        far = s > 1
+        holes = []
+        if loft.n == 5 and far:
+            x = loft.front - 0.10 - BRIDGE[5]
+            holes = [(x - WIDE / 2, x + WIDE / 2, 0.0, HIGH)]
+        if loft.n == 6 and not far:
+            x = BRIDGE[6] + h.W - 0.10
+            holes = [(x - WIDE / 2, x + WIDE / 2, 0.0, HIGH)]
+        if loft.hatch and far:
+            holes = [(deep / 2 - 0.95, deep / 2 + 0.75, 0.0, 2.15)]
+        long = deep - 0.2
+        k.panel(frame, long, high + loft.rise, holes, wash, top=top, step=1.4, z=0.0)
+        for x in np.linspace(0.1, long - 0.1, 7):
+            if any(a - 0.2 < x < b + 0.2 for a, b, *_ in holes):
+                continue
+            k.beam(frame.at(x, 0, 0.03), frame.at(x, top(x) - 0.1, 0.03), 0.16, 0.12, DUSTY, up=frame.z, chip=0, cut=1.4)
+        k.beam(frame.at(0, high, 0.04), frame.at(long, high, 0.04), 0.18, 0.22, DUSTY, chip=0, cut=1.6)
+        for a, b, _, y1 in holes:
+            for x in (a - 0.08, b + 0.08):
+                k.beam(frame.at(x, 0, -0.02), frame.at(x, y1 + 0.16, -0.02), 0.16, 0.28, DUSTY * 0.95, up=frame.z, chip=0)
+            k.beam(frame.at(a - 0.2, y1 + 0.09, -0.02), frame.at(b + 0.2, y1 + 0.09, -0.02), 0.28, 0.18, DUSTY * 0.95, chip=0)
+
+
+def roof(k, g, h, loft):
+    """The frames, the rafters and the boards under the tiles."""
+    deep = h.W + loft.front
+    mid, half = loft.front - deep / 2, deep / 2
+    under = lambda d: EAVE + loft.rise * (1 - abs(d - mid) / half)
+    slope = loft.rise / half
+    posts = (loft.front - deep / 3, loft.front - 2 * deep / 3)
+    ties = [h.L * i / loft.bays for i in range(2, loft.bays - (0 if loft.bays % 2 else 1), 2)]
+    for s in ties:
+        wood = OAK * k.r.uniform(0.92, 1.10)
+        y = EAVE - 0.08
+        k.beam(g.at(-h.W + 0.1, y, s), g.at(loft.front - 0.1, y, s), 0.28, 0.32, wood, chip=0, cut=1.5)
+        for d in posts:
+            k.beam(g.at(d, FLOOR, s), g.at(d, y - 0.15, s), 0.27, 0.27, wood * 0.96, up=g.z, chip=0.025, cut=0.8)
+            for side in (-1, 1):
+                k.strut(g.at(d + side * 0.10, y - 1.25, s), g.at(d + side * 1.12, y - 0.12, s), 0.15, 0.20, wood * 0.9, bow=0.12, ends=(False, False), chip=0, parts=4)
+                k.beam(g.at(d, y - 0.14, s), g.at(d, under(d) - 0.36, s), 0.20, 0.20, wood * 0.9, up=g.z, chip=0)
+        # The collar between the queen posts, and the principals.
+        d0, d1 = posts
+        k.beam(g.at(d1, under(d1) - 0.42, s), g.at(d0, under(d0) - 0.42, s), 0.20, 0.24, wood * 0.92, chip=0)
+        for side in (-1, 1):
+            k.beam(g.at(mid + side * (half - 0.15), EAVE + 0.02, s), g.at(mid + side * 0.04, under(mid) - 0.38, s), 0.18, 0.22, wood * 0.88, chip=0, cut=1.6)
+    for d in (*posts, mid + half * 0.02):
+        y = under(d) - 0.30
+        k.beam(g.at(d, y, 0.1), g.at(d, y, h.L - 0.1), 0.20, 0.22, OAK * 0.92, chip=0, cut=2.0)
+    for d in (loft.front - 0.22, -h.W + 0.22):
+        k.beam(g.at(d, EAVE - 0.02, 0.1), g.at(d, EAVE - 0.02, h.L - 0.1), 0.22, 0.22, OAK * 0.92, chip=0, cut=2.0)
+    for s in np.arange(0.35, h.L - 0.2, 0.62):
+        for side in (-1, 1):
+            tone = OAK * k.r.uniform(0.66, 0.92)
+            k.beam(g.at(mid + side * (half - 0.05), EAVE + 0.02 - 0.18, s), g.at(mid + side * 0.03, under(mid) - 0.20, s), 0.10, 0.13, tone, chip=0, ends=False, cut=2.4)
+    for side in (-1, 1):
+        s = 0.1
+        while s < h.L - 0.12:
+            e = min(h.L - 0.1, s + k.r.uniform(0.26, 0.36))
+            k.tint(k.oak, OAK * 0.62, 0.2)
+            line = [(mid + side * (half - 0.05) * (1 - t), under(mid + side * (half - 0.05) * (1 - t)) - 0.135) for t in np.linspace(0, 1, 5)]
+            for (x0, y0), (x1, y1) in zip(line, line[1:]):
+                k.oak.quad(g.at(x0, y0, s), g.at(x0, y0, e - 0.007), g.at(x1, y1, e - 0.007), g.at(x1, y1, s), normal=g.way(-side * slope, -1, 0))
+            s = e
+    return posts, ties
+
+
+def stairwell(k, g, h, loft):
+    """The way up between two walls of boards, in the dark, with the light of the loft at its end."""
+    count, run = IN
+    rise, way = (FLOOR - LAND) / count, loft.way
+    d0, d1 = loft.front - SHAFT[0], loft.front - SHAFT[1]
+    start = loft.land - way * 0.5
+    spot = lambda t: loft.edge + way * t
+    for i in range(4):
+        s = sorted((start + way * 0.25 * i, start + way * 0.25 * (i + 1)))
+        k.tint(k.oak, BOARDS, 0.15)
+        k.oak.quad(g.at(d1, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[1] - 0.005), g.at(d1, LAND, s[1] - 0.005), normal=UP, long=0)
+    for j in range(count):
+        y, a, b = LAND + rise * (j + 1), spot(run * j), spot(run * (j + 1))
+        k.tint(k.oak, BOARDS * 1.1, 0.12)
+        k.oak.quad(g.at(d1, y, a - way * 0.025), g.at(d0, y, a - way * 0.025), g.at(d0, y, b), g.at(d1, y, b), normal=UP, long=0)
+        k.oak.quad(g.at(d1, y - 0.05, a - way * 0.025), g.at(d0, y - 0.05, a - way * 0.025), g.at(d0, y, a - way * 0.025), g.at(d1, y, a - way * 0.025), normal=-g.z * way, long=0)
+        k.oak.brush = k.oak.brush * 0.6
+        k.oak.quad(g.at(d1, y - rise, a), g.at(d0, y - rise, a), g.at(d0, y - 0.05, a), g.at(d1, y - 0.05, a), normal=-g.z * way, long=0)
+    # The walls, as high as the floor. The ceiling goes up with the steps.
+    head = lambda t: min(FLOOR - 0.03, LAND + 2.12 + max(0.0, t) * rise / run)
+    level = lambda t: LAND + max(0.0, t) * rise / run
+    ts = [-1.0, 0.0, *np.linspace(0.75, count * run, 8)]
+    for d, look, m, tone in ((d1, g.x, k.oak, BOARDS * 0.9), (d0, -g.x, k.plaster, LIME * 0.8)):
+        k.tint(m, tone, 0.04)
+        for t0, t1 in zip(ts, ts[1:]):
+            q = [(t0, level(t0) - 0.02), (t1, level(t1) - 0.02), (t1, head(t1)), (t0, head(t0))]
+            holes = []
+            if m is k.plaster and t0 < 0:
+                # Beside the door and over it.
+                lo, hi = -0.93, -0.07
+                parts = [((-1.0, lo), (LAND - 0.02, head(0))), ((hi, 0.0), (LAND - 0.02, head(0))), ((lo, hi), (HEAD, head(0)))]
+                for (a, b), (y0, y1) in parts:
+                    m.quad(g.at(d, y0, spot(a)), g.at(d, y0, spot(b)), g.at(d, y1, spot(b)), g.at(d, y1, spot(a)), normal=look)
+                continue
+            m.face([g.at(d, y, spot(t)) for t, y in q], look, [(t, -y) for t, y in q])
+    k.tint(k.oak, BOARDS * 0.8, 0.05)
+    k.oak.quad(g.at(d1, LAND, start), g.at(d0, LAND, start), g.at(d0, head(0), start), g.at(d1, head(0), start), normal=g.z * way, long=0)
+    k.tint(k.oak, BOARDS * 0.55, 0.05)
+    for t0, t1 in ((-1.0, 0.0), (0.0, 1.5), (1.5, 3.15)):
+        k.oak.quad(g.at(d1, head(t0), spot(t0)), g.at(d0, head(t0), spot(t0)), g.at(d0, head(t1), spot(t1)), g.at(d1, head(t1), spot(t1)), normal=-UP, long=0)
+    # The sides of the door, and its leaf, which stands open against the wall of boards.
+    k.tint(k.oak, OAK * 0.6, 0.05)
+    for s, look in ((loft.door[0], g.z), (loft.door[1], -g.z)):
+        k.oak.quad(g.at(d0, LAND, s), g.at(loft.front + 0.02, LAND, s), g.at(loft.front + 0.02, HEAD, s), g.at(d0, HEAD, s), normal=look)
+    k.oak.quad(g.at(d0, HEAD, loft.door[0]), g.at(loft.front + 0.02, HEAD, loft.door[0]), g.at(loft.front + 0.02, HEAD, loft.door[1]), g.at(d0, HEAD, loft.door[1]), normal=-UP)
+    leaf = g.on(d0 - 0.02, LAND, start + way * 0.07, turn=0)
+    for i in range(3):
+        k.plain(k.oak, leaf, (-0.28 * (i + 1) + 0.004, -0.28 * i), (0.02, HEAD - LAND - 0.04), (-0.022, 0.022), BOARD * 0.6 * k.r.uniform(0.85, 1.15))
+    # What frames the hole, and the rail round it.
+    a, b = loft.hole
+    dark = a if way > 0 else b
+    for p, q in (((d1, a), (d1, b)), ((d1, dark), (d0, dark))):
+        k.beam(g.at(p[0], FLOOR - 0.10, p[1]), g.at(q[0], FLOOR - 0.10, q[1]), 0.12, 0.24, DUSTY * 0.9, chip=0, cut=1.2)
+    r0 = d1 - 0.05
+    for s in np.linspace(a, b, 4):
+        k.beam(g.at(r0, FLOOR, s), g.at(r0, FLOOR + 1.05, s), 0.09, 0.09, DUSTY, up=g.z, chip=0.01)
+    k.beam(g.at(d0, FLOOR, dark), g.at(d0, FLOOR + 1.05, dark), 0.09, 0.09, DUSTY, up=g.z, chip=0.01)
+    for y in (0.55, 1.02):
+        k.beam(g.at(r0, FLOOR + y, a), g.at(r0, FLOOR + y, b), 0.06, 0.09, DUSTY, chip=0.01, cut=1.0)
+        k.beam(g.at(r0, FLOOR + y, dark), g.at(d0, FLOOR + y, dark), 0.06, 0.09, DUSTY, chip=0.01)
+
+
+WET = (OCHRE * 1.25, CREAM, BRICK * 1.2, BLUE * 1.35, OAT, OCHRE * 1.1, WOAD * 1.7, CREAM, MADDER * 1.4, OAT, GOLD, PLUM * 1.35, CREAM, BLUE * 1.3, SAFFRON)
+
+
+def row(k, g, ends, d, high, foot, wide, dyes, gaps=(), rows=6, slack=0.0, fine=3.4):
+    """Lengths of cloth side by side on a pole along the house."""
+    s, n = ends[0], 0
+    while s < ends[1] - 0.45:
+        w = min(k.r.uniform(*wide), ends[1] - s)
+        if any(a < s + w and s < b for a, b in gaps):
+            s = max(b for a, b in gaps if a < s + w and s < b)
+            continue
+        f = g.on(d + k.r.uniform(-slack, slack), FLOOR, s, turn=-90)
+        k.hanging(f, w, high, k.r.uniform(*foot), dyes[n % len(dyes)] * k.r.uniform(0.94, 1.08), "hooks" if n % 4 != 3 else "thrown", rows=rows, fine=fine)
+        s += w + k.r.uniform(0.02, 0.10)
+        n += 1
+
+
+def pole(k, g, s0, s1, d, y, ties, up):
+    """A pole on ropes from the beams."""
+    k.pole(g.at(d, FLOOR + y + 0.03, s0), g.at(d, FLOOR + y + 0.03, s1), 0.036, OAK * 0.95, n=6, thin=1.0)
+    for s in ties:
+        if s0 < s < s1:
+            k.rope([g.at(d, FLOOR + y + 0.03, s), g.at(d, up(d), s)], 0.013, HEMP)
+
+
+def tenter(k, g, s0, s1, d, dye, count, foot=0.34, head=2.10):
+    """A web of cloth that is stretched to dry on two rails full of hooks. It is as flat as a wall, but between its hooks the
+    edges draw in."""
+    f = g.on(d, FLOOR, s0, turn=-90)
+    long = s1 - s0
+    for y in (foot - 0.10, head + 0.10):
+        k.beam(f.at(0, y, 0), f.at(long, y, 0), 0.09, 0.13, DUSTY, chip=0.012, cut=1.2)
+    for x in np.linspace(0, long, count + 1)[1:-1]:
+        k.beam(f.at(x, 0, -0.07), f.at(x, head + 0.30, -0.07), 0.10, 0.10, DUSTY * 0.95, up=f.z, chip=0.01, cut=0.9)
+    k.dye(dye, 0.05)
+    k.wool.shift = k.r.uniform(0, 1, 2)
+    seed = int(k.r.integers(1 << 30))
+    n = max(4, round(long / 0.26))
+    us, ts = np.linspace(0.05, long - 0.05, 2 * n + 1), np.linspace(0, 1, 6)
+    grid, uv, tone = [], [], []
+    for j, x in enumerate(us):
+        draw = 0.035 * (j % 2)
+        line = [(foot + draw) + (head - foot - 2 * draw) * t for t in ts]
+        bulge = [0.035 * sin(pi * t) * float(noise([(x * 0.8, t * 1.5, 2.0)], seed)[0]) + 0.012 * float(noise([(x * 3.0, t * 4.0, 5.0)], seed)[0]) for t in ts]
+        grid.append([f.at(x, y, 0.055 + z) for y, z in zip(line, bulge)])
+        uv.append([(x, (head - foot) * (1 - t)) for t in ts])
+        tone.append([(0.92 + 0.10 * float(noise([(x * 0.6, t * 1.2, 8.0)], seed)[0])) * (1 - 0.16 * (1 - t) ** 3) for t in ts])
+    k.sheet(grid, uv, tone)
+    k.tint(k.iron, IRON * 1.5, 0.05)
+    for x in us[::4]:
+        for y in (foot - 0.02, head + 0.02):
+            k.iron.quad(f.at(x - 0.008, y - 0.035, 0.062), f.at(x + 0.008, y - 0.035, 0.062), f.at(x + 0.008, y + 0.035, 0.062), f.at(x - 0.008, y + 0.035, 0.062), normal=f.z)
+
+
+def furnish(k, h):
+    """All that is within, in a kit of its own."""
+    loft, g = LOFTS[h.n], h.g
+    boards(k, g, h, loft, FLOOR, BOARD * 0.72)
+    walls(k, g, h, loft)
+    posts, ties = roof(k, g, h, loft)
+    stairwell(k, g, h, loft)
+    deep = h.W + loft.front
+    mid, half = loft.front - deep / 2, deep / 2
+    under = lambda d: EAVE + loft.rise * (1 - abs(d - mid) / half) - 0.42
+    a, b = loft.hole
+    beside = [EAVE - 0.24, under]
+    with k.part("ware"):
+        # By the louvres: short lengths, with ways through between them.
+        if loft.n == 5:
+            short, long_, frames = [(0.8, 5.9), (10.6, 15.6), (16.8, 21.2), (22.2, 25.6)], [(6.0, 10.2), (11.4, 15.6), (17.0, 20.9)], [(5.4, 10.8, OCHRE * 1.35), (16.2, 21.6, CREAM)]
+        else:
+            short, long_, frames = [(2.2, 6.4), (7.6, 12.4)], [(3.0, 9.6), (10.9, 14.7)], [(5.11, 10.22, BRICK * 1.25), (15.33, 20.44, OAT)]
+        d = loft.front - 2.15
+        for n, (s0, s1) in enumerate(short):
+            pole(k, g, s0 - 0.15, s1 + 0.15, d, 2.66, [s0 + 0.2, *ties, s1 - 0.2], lambda _: beside[0])
+            row(k, g, (s0, s1), d, 2.66, (0.22, 0.55), (0.75, 1.25), WET[3 * n + h.n:] + WET, slack=0.05)
+        # Under the ridge: the whole length of a web, folded over a pole high up.
+        for n, (s0, s1) in enumerate(long_):
+            for side in (-0.75, 0.80):
+                d, y = mid + side, 5.35
+                pole(k, g, s0 - 0.2, s1 + 0.2, d, y, [s0 + 0.2, *ties, s1 - 0.2], under)
+                row(k, g, (s0, s1), d, y, (0.35, 1.3), (0.8, 1.5), WET[5 * n + (4 if side > 0 else 9):] + WET, rows=9, slack=0.10, fine=2.8)
+        for s0, s1, dye in frames:
+            tenter(k, g, s0 + 0.14, s1 - 0.14, posts[0], dye, 4)
+        # Along the back: what is dry, and what is still to go up.
+        back = -h.W + 0.10
+        for s in ((3.0, 12.6, 20.4) if loft.n == 5 else (4.2, 13.0)):
+            for j in range(2):
+                k.bale(g.on(back + 0.75, FLOOR, s + j * 1.35, turn=90 + k.r.uniform(-5, 5)), 1.25, 0.90, 0.70)
+            k.bale(g.on(back + 0.72, FLOOR + 0.68, s + 0.65, turn=90 + k.r.uniform(-6, 6)), 1.2, 0.86, 0.66)
+        for s in ((7.6, 16.6) if loft.n == 5 else (8.4, 18.2)):
+            k.pile(g.on(back + 0.62, FLOOR, s, turn=90), 3, 1.9, 0.13, (OAT, BLUE, CREAM, BRICK, SAFFRON, OAT))
+            k.basket(g.on(back + 0.6, FLOOR, s + 1.5), 0.30, 0.42)
+        # A table by the louvres where the lengths are looked over.
+        s = 12.9 if loft.n == 5 else 3.6
+        t = g.on(loft.front - 0.62, FLOOR, s, turn=-90)
+        k.board(t, 1.9, 0.72, 0.82)
+        k.rumple(t.on(0.2, 0.82, 0.0), 1.0, 0.66, 0.10, CREAM, over=0.4)
+        k.stack(t.on(-0.62, 0.82, 0.28), 0.5, 0.5, 4, (OAT, BRICK, BLUE, CREAM))
+    stand = h.L * 0.7
+    if abs(stand - (a + b) / 2) > 0:
+        # The chimney of the counting room goes up through it.
+        c = g.on(mid - 1.4, 0, stand)
+        for turn, w, off in ((0, 0.95, 0.40), (180, 0.95, 0.40), (90, 0.80, 0.475), (-90, 0.80, 0.475)):
+            f = c.on(0, FLOOR, 0, turn=turn)
+            k.panel(f.on(-w / 2, 0, off), w, 7.2, (), LIME * 0.85, step=1.4, z=0.0)
+    for s, d in (((loft.top + loft.way * 0.9), loft.front - 1.30), ((h.L - 1.6) if loft.n == 5 else 1.7, BRIDGE[h.n] + 0.9)):
+        k.rope([g.at(d, FLOOR + 2.45, s), g.at(d, EAVE - 0.2, s)], 0.012, HEMP)
+        k.lamp(g.on(d, FLOOR + 2.45, s), 0.16, 8.0, 0.8)
+    if loft.hatch:
+        k.lamp(g.on(mid, FLOOR + 2.60, h.L - 0.75), 0.18, 9.0, 1.0)

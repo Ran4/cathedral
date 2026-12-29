@@ -62,7 +62,7 @@ class Drapers(Works):
     # their edges broken, and `ware` is the oak that nobody misses even before that. A `veil` hangs only afar,
     # where a length of cloth hangs near.
     # The picture of the plaster is large, so that the same stain is not in bay after bay.
-    TILES = dict(Works.TILES, plaster=6.7, oak=2.6, ware=2.6, core=2.6, curb=Works.TILES["stone"], flags=1.0, wool=1.1, veil=1.1, roll=1.0)
+    TILES = dict(Works.TILES, plaster=6.7, oak=2.6, ware=2.6, core=2.6, slats=2.6, curb=Works.TILES["stone"], flags=1.0, wool=1.1, veil=1.1, roll=1.0)
 
     def __init__(self, seed, hall):
         super().__init__(seed)
