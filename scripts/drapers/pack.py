@@ -84,7 +84,7 @@ def copy(a):
     return {key: v.copy() for key, v in a.items()}
 
 
-def shade(tools, meshes, others, n, reach=REACH, floor=None):
+def shade(tools, meshes, others, n, reach=REACH, floor=None, fall=1.40):
     """How much of the sky each corner of `meshes` sees past them and `others`, in the colours. It is that of the
     Wickmarket, but the light falls off otherwise: it is dark in under the roof and light by the open side, and
     that is what draws one along the hall. Within a house no light comes from above, and with a long `reach` the way to
@@ -125,7 +125,7 @@ def shade(tools, meshes, others, n, reach=REACH, floor=None):
             light[k] = max(0.0, 1 - dark / len(fan))
         # A dye that gets no light at all is black, and nobody would know it for cloth.
         least = floor or (0.17 if name in ("wool", "veil", "roll") else 0.12)
-        a["c"][:, :3] *= (least + (1.08 - least) * light[back.reshape(-1)] ** 1.40)[:, None].astype(np.float32)
+        a["c"][:, :3] *= (least + (1.08 - least) * light[back.reshape(-1)] ** fall)[:, None].astype(np.float32)
 
 
 if __name__ == "__main__":
@@ -180,7 +180,7 @@ if __name__ == "__main__":
         ware = meshes.pop("ware")
         meshes["oak"] = {key: np.concatenate([meshes["oak"][key], v + (len(meshes["oak"]["p"]) if key == "i" else 0)]) for key, v in ware.items()}
         louvres = {"slats": {key: made[f"{n}/slats/{key}"] for key in ("p", "i")}}
-        shade(tools, meshes, louvres, 12 if "--draft" in args else 48, 34.0, 0.15)
+        shade(tools, meshes, louvres, 12 if "--draft" in args else 48, 34.0, 0.20, 1.0)
         for a in meshes.values():
             a["c"], a["h"] = a["c"][:, :4], a["c"][:, 4]
         into_one(meshes)

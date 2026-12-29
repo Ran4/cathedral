@@ -4,7 +4,7 @@ from math import cos, pi, sin
 import numpy as np
 
 import gallery
-import loft
+import loft as lofty
 from gallery import OUTER, POST, Roof, floor, kerb, post, quoin, sill, tackle
 from houses import gables, lights, sides
 from kit import UP, vec
@@ -96,6 +96,8 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
             k.leaded, k.plain_too = False, True
             if loft and storey == 1 and name == "front":
                 loft_front(k, g, n, high, bool(ways))
+            if name == "back" and inner:
+                louvres(k, g, inner)
     # Its roof, with the ridge along the street.
     rise = rise or deep / 2 * 0.72
     g = h.g
@@ -104,7 +106,10 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
     top = lambda x: max(0.0, rise * (1 - abs(x - deep / 2) / (deep / 2)))
     for name in ("left", "right"):
         w, n = sides(m, long, deep, (0, 0, 0, 0))[name]
-        k.frame_wall(w.on(0, eave, 0), n, rise, [(n / 2, 1.2, 0.7, 2.0)], GREYED * 1.02, wash * 0.96, top=top, stud=1.3, lit=ends[0 if name == "right" else 1], shutters=0, rail=0.25)
+        g = w.on(0, eave, 0)
+        peak = [(n / 2 - lofty.PEAK[0] / 2, n / 2 + lofty.PEAK[0] / 2, *lofty.PEAK[1:])] if ways else ()
+        k.frame_wall(g, n, rise, [(n / 2, 1.2, 0.7, 2.0)] if not ways else (), GREYED * 1.02, wash * 0.96, top=top, stud=1.3, lit=ends[0 if name == "right" else 1], shutters=0, rail=0.25, inner=peak)
+        louvres(k, g, peak)
     k.gable_roof(g, span, (0, h.L), eave, rise, 0.55, 0.4, tile, GREYED * 0.80, sag=0.12)
     mid = g.on((span[0] + span[1]) / 2, 0, 0)
     slope = lambda y: deep / 2 * (1 - (y - eave) / rise)
@@ -114,16 +119,25 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
     k.solid(g, span, (0, h.L), (-1.0, eave + rise * 0.55))
 
 
-def loft_front(k, w, long, high, lofty=False):
-    """The tenter loft: louvres from end to end, with cloth that dries behind them. Of a `lofty` one somebody may be
+def louvres(k, w, holes):
+    """Louvres in the back wall of the loft, plainer than those to the street."""
+    for x0, x1, y0, y1 in holes:
+        k.pane.brush = np.ones(3)
+        k.pane.quad(w.at(x0, y0, 0.018), w.at(x1, y0, 0.018), w.at(x1, y1, 0.018), w.at(x0, y1, 0.018), normal=w.z)
+        with k.part("slats"):
+            k.slats(w.on(0, 0, 0.05), x0, x1, y0 + 0.05, y1 - 0.10, step=0.22, lean=0.09, base=OAK * 0.9, wide=0.15)
+
+
+def loft_front(k, w, long, high, open_=False):
+    """The tenter loft: louvres from end to end, with cloth that dries behind them. Of an `open_` one somebody may be
     within: from there the dark behind the louvres is not seen, and they let the sun in between them."""
     bays = round(long / 2.6)
     for i in range(bays):
         x0, x1 = long * i / bays + 0.22, long * (i + 1) / bays - 0.22
-        dark = k.pane if lofty else k.core
-        k.tint(dark, OAK * 0.42 if not lofty else (1, 1, 1), 0.0)
+        dark = k.pane if open_ else k.core
+        k.tint(dark, OAK * 0.42 if not open_ else (1, 1, 1), 0.0)
         dark.quad(w.at(x0, 0.75, 0.018), w.at(x1, 0.75, 0.018), w.at(x1, 2.55, 0.018), w.at(x0, 2.55, 0.018), normal=w.z)
-        with k.part("slats" if lofty else "oak"):
+        with k.part("slats" if open_ else "oak"):
             k.slats(w.on(0, 0, 0.05), x0, x1, 0.80, 2.45, step=0.22, lean=0.09, base=OAK, wide=0.15)
         for x in (x0 - 0.04, x1 + 0.04):
             k.beam(w.at(x, 0.65, 0.06), w.at(x, 2.62, 0.06), 0.12, 0.14, OAK * 0.85, up=w.z, chip=0)
@@ -609,9 +623,9 @@ def fourth(k, h):
 def fifth(k, h):
     """The long hall before the tenter loft, with the widest roof."""
     d0, d1, tie = -3.0, 4.6, 4.1
-    up = loft.LOFTS[5]
+    up = lofty.LOFTS[5]
     form = dict(door=("left", h.W - 8.675, h.W - 7.325), loft=True, dormers=((13.5, 2.2),), rise=4.9, ends=(0, 1))
-    anew(k, lambda: house(k, h, d0, **form), lambda: house(k, h, d0, **form, ways=loft.ways(5, h.L, h.W + d0), openings=dict(front=((h.L - up.door[1], h.L - up.door[0], loft.LAND, loft.HEAD),))))
+    anew(k, lambda: house(k, h, d0, **form), lambda: house(k, h, d0, **form, ways=lofty.ways(5, h.L, h.W + d0), openings=dict(front=((h.L - up.door[1], h.L - up.door[0], lofty.LAND, lofty.HEAD),))))
     k.turn = 2
     one, two, ss = roofs(k, h, d0, d1, tie, (0.2, 13.4, 4, 0.92), (13.4, 26.8, 4, 0.62), stout=(4, 5))
     one.tiles([(-9, 6.6, TILE[5]), (6.6, 13.4, TILE[5] * 1.12)], ends=(0.45, 0.22))
@@ -650,15 +664,15 @@ def fifth(k, h):
     lamps(k, h, ((ss[2], d0 + 2.25), (ss[5], d0 + 2.25)), tie - 0.2)
     tackle(k, h, 6.2, d1 - 0.05, tie, 2.0)
     tackle(k, h, 21.4, d1 - 0.05, tie, 1.8, load=True)
-    loft.flight(k, h, up)
+    lofty.flight(k, h, up)
 
 
 def sixth(k, h):
     """The end at Coswald's Yard. A stair goes up to the loft, and its louvres look over to the yard."""
     d0, d1, tie = -4.4, 2.4, 4.4
-    up = loft.LOFTS[6]
+    up = lofty.LOFTS[6]
     form = dict(door=("back", h.L - 12.175, h.L - 10.825), loft=True, dormers=((7.0, 1.7),), rise=4.6, ends=(1, 1))
-    anew(k, lambda: house(k, h, d0, **form), lambda: house(k, h, d0, **form, ways=loft.ways(6, h.L, h.W + d0), openings=dict(front=((h.L - up.door[1], h.L - up.door[0], loft.LAND, loft.HEAD),))))
+    anew(k, lambda: house(k, h, d0, **form), lambda: house(k, h, d0, **form, ways=lofty.ways(6, h.L, h.W + d0), openings=dict(front=((h.L - up.door[1], h.L - up.door[0], lofty.LAND, lofty.HEAD),))))
     roof = Roof(k, h, 0.6, 22.8, d0, d1, tie, 7)
     roof.frame(stout=(2,))
     roof.tiles([(-9, 9.0, TILE[6]), (9.0, 12.4, SLATE), (12.4, 99, TILE[6] * 0.94)], light=(4.0, 8.4))
@@ -675,14 +689,13 @@ def sixth(k, h):
     kinds = ("table hang", "shelves pile", "table hang", "shelves table", "bales hang")
     for s0, s1, kind in zip(roof.ss, roof.ss[1:], kinds):
         bay(k, h, s0, s1, d0, kind, PLAIN if "bales" in kind else BRIGHT, tie)
-    anew(k, lambda: stair(k, h, roof.ss[5] + 0.4, 22.3, d0, tie), lambda: loft.flight(k, h, up))
-    anew(k, lambda: bridge(k, h, HALLS[5]), lambda: bridge(k, h, HALLS[5], y=loft.FLOOR, open_=True))
+    anew(k, lambda: stair(k, h, roof.ss[5] + 0.4, 22.3, d0, tie), lambda: lofty.flight(k, h, up))
+    anew(k, lambda: bridge(k, h, HALLS[5]), lambda: bridge(k, h, HALLS[5], y=lofty.FLOOR, open_=True))
     low_table(k, h, 3.6, -0.62, 2.1, 3, 0.135, (PLUM, SAFFRON, OAT, BLUE, OAT, PLUM))
     with k.on(9.6, -0.9):
         k.barrow(along(h, 9.8, -0.9, turn=5), (BRICK, OAT, BLUE, SAFFRON))
     corner_goods(k, h, 13.4, -0.4)
     lamps(k, h, ((roof.ss[2], d0 + 2.3), (roof.ss[5], d0 + 2.3)), tie - 0.2)
-    loft.hatch(k, h, up)
     # Where the long stair was.
     with k.on(roof.ss[5] + 1.5, d0 + 0.6):
         loose(k.shelves.__func__)(k, along(h, roof.ss[6] - 0.12, d0 + 0.06), roof.ss[6] - roof.ss[5] - 0.6, 2.3, 0.6, (*PLAIN, *PLAIN[:4], *BRIGHT[:6]))
