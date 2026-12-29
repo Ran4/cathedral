@@ -2954,7 +2954,9 @@ pub(crate) fn animate_body_pose(
             {
                 state.at_rest = false;
             }
-            state.idle_arms.close_hands(rig, &mut palms);
+            if last_tier == PoseTier::A {
+                state.idle_arms.close_hands(rig, &mut palms);
+            }
             palms.leave(&mut state.needle, rig, &mut parts);
             if let Some(worker) = &mut worker {
                 worker.leave(rig, &mut palms, &mut parts);
@@ -2990,7 +2992,9 @@ pub(crate) fn animate_body_pose(
                 // L0 only, every other frame; the parity is seeded so the
                 // skipped half of the crowd differs frame to frame.
                 // A planted tip must follow even a skipped root sample.
-                if !lowering_hand
+                // Nor is the first frame of whoever comes into sight.
+                if last_tier != PoseTier::C
+                    && !lowering_hand
                     && !state.uses_stick()
                     && (frame.wrapping_add(u64::from(state.seed))) & 1 == 1
                 {
@@ -3129,7 +3133,8 @@ pub(crate) fn animate_body_pose(
         let stands = locomotion_weight <= 1e-3
             && speed < SETTLED_SPEED_MPS as f32
             && crossing.is_none()
-            && seated.is_none()
+            // Nor do those who have a stool, for they get up from it with their feet where they were.
+            && seat.is_none()
             && wall.is_none()
             && tread.is_none()
             && !(at_stocks || playing || bears)
@@ -3138,9 +3143,7 @@ pub(crate) fn animate_body_pose(
             && state.dance_blend <= 1e-3
             // At the practice of the procession he keeps one foot off the ground.
             && actor_id.0 != cathedral_sim::round::procession::PROVOST
-            && !worker
-                .as_ref()
-                .is_some_and(|worker| worker.active() || worker.wants());
+            && worker.as_ref().is_none_or(|worker| worker.waits());
         let laden = cradling
             || state.carry_target
             || state.carry_blend > 1e-3
@@ -3223,7 +3226,7 @@ pub(crate) fn animate_body_pose(
         // readability test anyway. M4 extends the one-shot catalog.
         if tier == PoseTier::A {
             if let Some(f) = wall {
-                f.pose(&mut pose, &state.rest, transform, rig, &mut parts);
+                f.pose(&mut pose, &state.rest, transform, rig, &mut parts, feet);
             }
             let facing = wall.map_or(transform, |f| &f.body);
             // L1 hands go underneath every activity. An incidental glance

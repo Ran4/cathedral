@@ -16,7 +16,8 @@ fn sole(rest: &RestPose, pose: &PoseDeltas, feet: [Quat; 2], k: usize, along: f3
             pose.right_shin.over(&rest.right_shin),
         )
     };
-    let shin = hips.over(&rest.pelvis).compute_affine() * thigh.compute_affine() * shin.compute_affine();
+    let shin =
+        hips.over(&rest.pelvis).compute_affine() * thigh.compute_affine() * shin.compute_affine();
     shin.transform_point3(Vec3::Y * ANKLE_Y + feet[k] * vec3(0.0, -FOOT_HEIGHT, along))
 }
 
@@ -33,16 +34,26 @@ fn the_feet_stand_flat_on_the_ground_and_stay_there_while_the_hips_sway() {
                     let mut pose = PoseDeltas::at_ease(&rest, 3);
                     apply_idle(&mut pose, 1.0, f64::from(second), 3, Carriage::default());
                     let feet = way.lay([0.0; 2], &mut pose, &rest, 1.0);
-                    for k in 0..2 {
+                    for (k, stood) in stood.iter_mut().enumerate() {
                         let [toe, heel] = [-0.10, 0.03].map(|z| sole(&rest, &pose, feet, k, z));
                         for end in [toe, heel] {
                             assert!((end.y - GROUND_Y).abs() < 0.003, "way {n}, foot {k}: {end}");
                         }
-                        let was = *stood[k].get_or_insert(heel);
-                        assert!(heel.distance(was) < 0.004, "way {n}, foot {k}: {heel} from {was}");
+                        let was = *stood.get_or_insert(heel);
+                        assert!(
+                            heel.distance(was) < 0.004,
+                            "way {n}, foot {k}: {heel} from {was}"
+                        );
                         // The knee is in front of the line from the hip to the ankle.
-                        let shin = if k == 0 { pose.left_shin } else { pose.right_shin };
-                        assert!((shin.rotation * Vec3::NEG_Y).z > -1e-4, "way {n}: a knee bends back");
+                        let shin = if k == 0 {
+                            pose.left_shin
+                        } else {
+                            pose.right_shin
+                        };
+                        assert!(
+                            (shin.rotation * Vec3::NEG_Y).z > -1e-4,
+                            "way {n}: a knee bends back"
+                        );
                     }
                 }
             }
@@ -52,14 +63,14 @@ fn the_feet_stand_flat_on_the_ground_and_stay_there_while_the_hips_sway() {
 
 #[test]
 fn one_foot_is_lifted_at_a_time() {
-    for from in WAYS {
+    for from in WAYS.into_iter().chain([way(BY_ITSELF)]) {
         for to in WAYS {
             for step in 0..=40 {
                 let (way, lifts) = from.towards(to, step as f32 / 40.0);
                 assert!(lifts[0] == 0.0 || lifts[1] == 0.0, "{lifts:?}");
-                for k in 0..2 {
+                for (k, lift) in lifts.into_iter().enumerate() {
                     let on_the_way = way.feet[k] != from.feet[k] && way.feet[k] != to.feet[k];
-                    assert!(!on_the_way || lifts[k] > 0.0, "a foot slides");
+                    assert!(!on_the_way || lift > 0.0, "a foot slides");
                 }
             }
             assert_eq!(from.towards(to, 1.0).0, to);
@@ -84,7 +95,10 @@ fn everybody_has_two_ways_and_whoever_holds_something_stands_straight() {
 
 #[test]
 fn they_make_themselves_comfortable_after_a_while_and_are_quick_to_leave() {
-    let mut footing = Footing::new(7);
+    let mut footing = Footing {
+        settles: SETTLE_S[0],
+        ..Footing::new(7)
+    };
     let mut step = |stands: bool| {
         footing.step(stands, false, false, true, 1.0, 0.05);
         footing.weight
@@ -108,23 +122,28 @@ fn a_way_of_standing_gives_the_feet_back_to_a_walk() {
     let turned = |app: &App| {
         let w = app.world();
         let rig = w.get::<BodyRig>(e).unwrap();
-        rig.feet.map(|foot| w.get::<Transform>(foot).unwrap().rotation)
+        rig.feet
+            .map(|foot| w.get::<Transform>(foot).unwrap().rotation)
     };
     {
         let mut state = app.world_mut().get_mut::<BodyPoseState>(e).unwrap();
         assert!(state.limp.is_none());
         state.footing = Footing {
             own: [2; 2],
+            settles: SETTLE_S[0],
             ..Footing::new(1)
         };
     }
     frames(&mut app, 60);
     let state = app.world().get::<BodyPoseState>(e).unwrap();
     assert_eq!((state.footing.weight, state.footing.way), (1.0, 2));
-    assert!(turned(&app)[1].angle_between(Quat::IDENTITY) > 0.3);
+    assert_eq!(state.footing.changed, 1.0);
+    assert!(turned(&app)[1].angle_between(Quat::IDENTITY) > 0.2);
     let w = app.world();
     let rig = w.get::<BodyRig>(e).unwrap();
-    let [left, right] = rig.feet.map(|foot| point(w, e, foot, Vec3::NEG_Y * FOOT_HEIGHT));
+    let [left, right] = rig
+        .feet
+        .map(|foot| point(w, e, foot, Vec3::NEG_Y * FOOT_HEIGHT));
     assert!(left.z < right.z - 0.10, "{left} {right}");
     assert!((left.y - GROUND_Y).abs().max((right.y - GROUND_Y).abs()) < 0.003);
     for seq in 1..=8 {

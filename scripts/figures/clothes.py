@@ -692,7 +692,7 @@ class Figure:
         with_arm = np.concatenate([SEAM_SHARE + (1 - SEAM_SHARE) * smoothstep(0, 1, k[:, 0, 0]), np.ones(len(P) - len(k))])
         if self.detail != "far":  # the edge of the cuff
             lip = [(end + 2, wide(end) - 3), (end - 1, wide(end) - 7), (end - 26, wide(end) - 8)]
-            if sleeves != "wide":  # closed inside, or one sees through it when the wrist is bent
+            if sleeves != "wide" and self.near:  # closed inside, or one sees through it when the wrist is bent
                 lip.append((end - 32, 4))
             P = np.concatenate([P, tube(*map(list, zip(*lip)), 0 * turn[None])])
             with_arm = np.append(with_arm, np.ones(len(lip)))

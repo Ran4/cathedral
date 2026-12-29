@@ -15,6 +15,8 @@ const WEIGHER: &str = "fe2tn";
 const FOLD_SECONDS: f32 = 1.9;
 /// How far into a stance the hands close on what they hold.
 const CLOSE_AT: f32 = 0.7;
+/// A hand at rest is modelled rolled in by this (`ROLL` in hand.py), and a closed one is not.
+const ROLL_RAD: f32 = 0.419;
 /// How far the head goes down in prayer.
 const PRAYER_BOW_RAD: f32 = 0.24;
 const SERGEANTS: [&str; 3] = ["p00a3", "p009x", "p009z"];
@@ -245,7 +247,8 @@ impl Habit {
             Self::bow(pose, reach);
         }
         self.closed = stance.closes(left_over).map(|closes| closes && reach > CLOSE_AT);
-        Self::pose_pair(pose, rig, parts, stance.arms(self.build, self.stout, left_over), reach);
+        let arms = stance.arms(self.build, self.stout, left_over);
+        Self::pose_pair(pose, rig, parts, arms, self.closed, reach);
     }
 
     /// The hands close on one another as they come together, and open before they part.
@@ -293,7 +296,7 @@ impl Habit {
         let moved = (self.prayer, self.blend) != before;
         if moved && self.active() {
             let arms = Prayer.arms(self.build, self.stout, false);
-            Self::turn_palms(rig, parts, arms, self.prayer_weight());
+            Self::turn_palms(rig, parts, arms, [false; 2], self.prayer_weight());
         }
         moved
     }
@@ -335,6 +338,7 @@ impl Habit {
             rig,
             parts,
             Cross.arms(self.build, self.stout, self.left_over),
+            self.closed,
             reach,
         );
     }
@@ -344,10 +348,11 @@ impl Habit {
         rig: &BodyRig,
         parts: &mut Query<&mut Transform, Without<ActorView>>,
         arms: [Option<Arm>; 2],
+        closed: [bool; 2],
         reach: f32,
     ) {
         Self::lay_arms(pose, arms, reach);
-        Self::turn_palms(rig, parts, arms, reach);
+        Self::turn_palms(rig, parts, arms, closed, reach);
     }
 
     /// An arm that the stance does not take goes on hanging.
@@ -372,14 +377,23 @@ impl Habit {
         rig: &BodyRig,
         parts: &mut Query<&mut Transform, Without<ActorView>>,
         [left, right]: [Option<Arm>; 2],
+        closed: [bool; 2],
         reach: f32,
     ) {
         let fold = wrist_fold(reach);
-        for (arm, palm) in [(left, rig.left_palm), (right, rig.right_palm)] {
+        // The roll of the hand that was open goes on the rest of the way.
+        let roll = ROLL_RAD * (1.0 - smoothstep(CLOSE_AT, 1.0, reach));
+        for (arm, palm, closed, side) in [
+            (left, rig.left_palm, closed[0], -1.0),
+            (right, rig.right_palm, closed[1], 1.0),
+        ] {
             if let Ok(mut hand) = parts.get_mut(palm) {
                 let angle = match arm {
                     None => Quat::IDENTITY,
                     Some(arm) if fold == 1.0 => arm.wrist,
+                    Some(arm) if closed => {
+                        Quat::IDENTITY.slerp(arm.wrist, fold) * Quat::from_rotation_y(side * roll)
+                    }
                     Some(arm) => Quat::IDENTITY.slerp(arm.wrist, fold),
                 };
                 if hand.rotation != angle {

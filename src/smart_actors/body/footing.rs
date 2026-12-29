@@ -7,9 +7,10 @@ use super::*;
 #[cfg(test)]
 mod tests;
 
-/// How long somebody has stood before they make themselves comfortable.
-const SETTLE_S: f32 = 1.2;
-const COME_S: f32 = 0.6;
+/// How long somebody has stood, at least and at most, before they make themselves comfortable. Nobody
+/// does it in the same moment as the others.
+const SETTLE_S: [f32; 2] = [1.2, 3.8];
+const COME_S: f32 = 0.2;
 const GO_S: f32 = 0.25;
 /// From one way to the other, and how high a foot is lifted for it.
 const CHANGE_S: f32 = 1.1;
@@ -43,14 +44,20 @@ const WAYS: [Way; 5] = [
         hips: Vec2::new(-0.040, -0.012),
         tips: -0.070,
         leans: -0.100,
-        feet: [Vec3::new(0.078, -0.004, 0.17), Vec3::new(0.114, 0.045, 0.56)],
+        feet: [
+            Vec3::new(0.078, -0.004, 0.17),
+            Vec3::new(0.114, 0.045, 0.56),
+        ],
     },
     // One foot a step behind.
     Way {
         hips: Vec2::new(-0.014, -0.012),
         tips: -0.026,
         leans: -0.026,
-        feet: [Vec3::new(0.084, 0.058, 0.10), Vec3::new(0.092, -0.085, 0.59)],
+        feet: [
+            Vec3::new(0.084, 0.058, 0.10),
+            Vec3::new(0.092, -0.085, 0.59),
+        ],
     },
     // The feet together.
     Way {
@@ -69,6 +76,17 @@ const WAYS: [Way; 5] = [
 ];
 /// The first of those in which the chest is straight, for whoever has something in their hands.
 const STRAIGHT: usize = 3;
+/// How the rig stands by itself. They come from there with a step like any other.
+const BY_ITSELF: usize = WAYS.len();
+
+fn way(k: usize) -> Way {
+    WAYS.get(k).copied().unwrap_or(Way {
+        hips: Vec2::ZERO,
+        tips: 0.0,
+        leans: 0.0,
+        feet: [Vec3::new(0.113, 0.0, 0.0); 2],
+    })
+}
 
 impl Way {
     /// On the way to another one: the hips all along, first the left foot and then the right.
@@ -112,8 +130,18 @@ impl Way {
         let to_hips = hips.over(&rest.pelvis).compute_affine().inverse();
         let turned = pose.pelvis.rotation.inverse();
         let legs = [
-            (-1.0, &mut pose.left_thigh, &mut pose.left_shin, &rest.left_thigh),
-            (1.0, &mut pose.right_thigh, &mut pose.right_shin, &rest.right_thigh),
+            (
+                -1.0,
+                &mut pose.left_thigh,
+                &mut pose.left_shin,
+                &rest.left_thigh,
+            ),
+            (
+                1.0,
+                &mut pose.right_thigh,
+                &mut pose.right_shin,
+                &rest.right_thigh,
+            ),
         ];
         let mut feet = [Quat::IDENTITY; 2];
         for (k, (side, thigh, shin, hip)) in legs.into_iter().enumerate() {
@@ -139,8 +167,7 @@ impl Way {
 fn leg(to: Vec3, ahead: Vec3) -> [Quat; 2] {
     let axis = to.normalize();
     let reach = to.length().min(THIGH_LENGTH + SHIN_LENGTH - 0.0015);
-    let along =
-        (THIGH_LENGTH.powi(2) - SHIN_LENGTH.powi(2) + reach * reach) / (2.0 * reach);
+    let along = (THIGH_LENGTH.powi(2) - SHIN_LENGTH.powi(2) + reach * reach) / (2.0 * reach);
     let out = (ahead - axis * ahead.dot(axis)).normalize();
     let knee = axis * along + out * (THIGH_LENGTH.powi(2) - along * along).max(0.0).sqrt();
     [knee, axis * reach - knee].map(|bone| {
@@ -169,7 +196,9 @@ pub(super) struct Footing {
     way: usize,
     from: usize,
     changed: f32,
-    /// How long they have stood still, and how much of it is laid over the pose.
+    /// How long it takes them to settle, how long they have stood still, and how much of it is laid
+    /// over the pose.
+    settles: f32,
     still: f32,
     weight: f32,
     /// Whether the feet are turned on the shins.
@@ -188,6 +217,7 @@ impl Footing {
             way: first,
             from: first,
             changed: 1.0,
+            settles: SETTLE_S[0] + (SETTLE_S[1] - SETTLE_S[0]) * hash01(seed, 55),
             still: 0.0,
             weight: 0.0,
             turned: false,
@@ -221,14 +251,18 @@ impl Footing {
         self.still = if !stands {
             0.0
         } else if already {
-            SETTLE_S
+            self.settles
         } else {
-            (self.still + dt).min(SETTLE_S)
+            (self.still + dt).min(self.settles)
         };
-        let settled = self.still >= SETTLE_S;
+        let settled = self.still >= self.settles;
         if self.weight == 0.0 {
             self.way = self.wanted(laden, now);
-            (self.from, self.changed) = (self.way, 1.0);
+            (self.from, self.changed) = if already || !shifts {
+                (self.way, 1.0)
+            } else {
+                (BY_ITSELF, 0.0)
+            };
         } else if !shifts {
             self.changed = 1.0;
         } else if self.changed < 1.0 {
@@ -260,7 +294,7 @@ impl Footing {
         if self.weight == 0.0 {
             return [Quat::IDENTITY; 2];
         }
-        let (way, lifts) = WAYS[self.from].towards(WAYS[self.way], self.changed);
+        let (way, lifts) = way(self.from).towards(way(self.way), self.changed);
         way.lay(lifts, pose, rest, smoothstep(0.0, 1.0, self.weight))
     }
 

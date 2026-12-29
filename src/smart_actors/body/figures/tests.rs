@@ -115,6 +115,10 @@ fn cloth(points: &[Vec3], triangles: &[u16], p: Vec3) -> Option<f32> {
         .chunks_exact(3)
         .filter_map(|t| {
             let [a, b, c] = [t[0], t[1], t[2]].map(|k| points[usize::from(k)]);
+            // The way out is level, and meets only what reaches its height.
+            if a.y.min(b.y).min(c.y) > p.y || a.y.max(b.y).max(c.y) < p.y {
+                return None;
+            }
             let (e1, e2) = (b - a, c - a);
             let h = way.cross(e2);
             let det = e1.dot(h);

@@ -214,7 +214,7 @@ fn the_weigher_the_sergeants_and_the_scaffold_apprentice_have_their_own_habits()
         if ![TOBIN, WEIGHER].contains(&id) && !SERGEANTS.contains(&id) {
             let ways = ways(actor.appearance.outfit);
             assert!(h.pair.iter().all(|stance| ways.contains(stance)), "{id}");
-            let class = figures::class_index(actor.appearance.outfit);
+            let class = class_index(actor.appearance.outfit);
             first.entry(class).or_default().push(h.pair[0]);
         }
         assert!((53.0..=67.0).contains(&h.period));
