@@ -2920,7 +2920,7 @@ pub(crate) fn animate_body_pose(
             }
             palms.leave(&mut state.needle, rig, &mut parts);
             if let Some(worker) = &mut worker {
-                worker.leave(transform, rig, &mut palms, &mut parts);
+                worker.leave(rig, &mut palms, &mut parts);
             }
             // A carried object is visible in every tier. Preserve contact when
             // crossing the tier boundary in either direction.
