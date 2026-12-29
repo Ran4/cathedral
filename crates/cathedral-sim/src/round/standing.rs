@@ -25,7 +25,8 @@ const ELBOW_ROOM_M: f64 = 0.6;
 const SIDESTEP_M: f64 = 0.65;
 /// And when there is nothing left among the first places somebody thinks of.
 const SEARCH_M: f64 = 0.2;
-/// Those of one house stand about its door by day, well inside [`HOME_ARRIVE_RADIUS_M`].
+/// Those of one house stand about its door by day, well inside [`HOME_ARRIVE_RADIUS_M`], and so do
+/// those who have their work or their corner in one place that has no name.
 const DOORSTEP_M: f64 = 2.0;
 /// Nobody has a place nearer than this to a post or a mark where somebody else stands.
 const POST_ROOM_M: f64 = 1.0;
@@ -212,11 +213,16 @@ impl Round {
                 .free_near(world, nav, id, own, OWN_PLACE_M, may)
                 .or(Some(own));
         }
-        // At night the houses take in whoever lives there, and nobody sees them at the door.
+        // The game draws the visitors at the Lanthorn apart.
+        if LANTHORN_VISITORS.contains(&id.as_str()) && at == LANTHORN {
+            return None;
+        }
+        // At night the houses take in whoever lives there, and nobody sees them at the door. But
+        // the door of one can be the work of another, as Ansel's oven is, and those without a
+        // house share corners.
         let person = &self.people[id];
-        let by_day = !person.under_curfew(world.current_time?);
-        let home = person.home == Some(at) && by_day;
-        let beside = home.then(|| self.free_near(world, nav, id, at, DOORSTEP_M, |_| true));
+        let within = person.home == Some(at) && person.under_curfew(world.current_time?);
+        let beside = (!within).then(|| self.free_near(world, nav, id, at, DOORSTEP_M, |_| true));
         beside.flatten().filter(|p| *p != at)
     }
 

@@ -110,7 +110,7 @@ const TALLAGE_TURN: &[Bend] = &[
 // and no axle on them climbs more than one in seven. The Tallage is reached over
 // the forecourt of the cathedral, past the foot of the crane.
 const TERRACED_STONE_TALLAGE: &[Bend] = &[
-    (284.75, 95.75),
+    (284.75, 96.5), // clear of the hewn blocks at (284.8, 94.3)
     (279.75, 97.25),
     (264.25, 96.75),
     (243.25, 92.25),

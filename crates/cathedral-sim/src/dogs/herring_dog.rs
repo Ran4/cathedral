@@ -137,18 +137,21 @@ fn only_pip_and_bracken_break_their_drift_and_only_inside_six_metres() {
 fn pip_trails_each_walk_sits_late_and_watches_without_crossing_the_leash() {
     let mut pip = dog("Pip");
     let base = pip.base;
-    let lane = |metres: f64| base + Vec3::Z * metres;
+    // Towards the warehouse. On the other sides of the square the fish tables are in the way.
+    let out = Vec3::new(-15.4, 0.0, -7.2).normalize();
+    let lane = |metres: f64| base + out * metres;
     assert!(nav().segment_walkable_exact(base, lane(16.0)));
-    let mut at = lane(6.0);
+    let mut gone = 6.0;
     let mut trot = false;
     for stop in [6., 10., 14.] {
         // The real player walks at 8 m/s. Many of these pauses begin with
         // the dog more than six metres behind an already noticed carrier.
-        while at.z < lane(stop).z {
-            at.z = (at.z + 8.0 * DT).min(lane(stop).z);
-            tick(&mut pip, Some(at));
+        while gone < stop {
+            gone = f64::min(gone + 8.0 * DT, stop);
+            tick(&mut pip, Some(lane(gone)));
             assert!(pip.food.is_some());
         }
+        let at = lane(gone);
         assert!(pip.position_m.distance(at) > SIT_M + 1.0);
         let mut sat = false;
         for _ in 0..140 {
@@ -170,7 +173,8 @@ fn pip_trails_each_walk_sits_late_and_watches_without_crossing_the_leash() {
         assert!(sat && trot);
         assert_eq!(pip.speed, 0.0);
         assert!((pip.position_m.distance(at) - SIT_M).abs() < 0.01);
-        assert!(pip.facing_yaw.cos() < -0.999);
+        let (sin, cos) = pip.facing_yaw.sin_cos();
+        assert!(Vec3::new(-sin, 0.0, -cos).dot(out) > 0.999);
         assert!(!tick(&mut pip, Some(at)), "quiet hold");
     }
     let planted = pip.position_m;
@@ -191,15 +195,28 @@ fn pip_trails_each_walk_sits_late_and_watches_without_crossing_the_leash() {
 #[test]
 fn a_real_drift_is_interrupted_and_a_long_gap_breaks_the_stare() {
     let mut pip = dog("Pip");
-    for _ in 0..400 {
+    // A side where one walks out of his sight over open ground, and not out of his circle.
+    let open_side = |pip: &Dog| {
+        let ways = (0..16).map(|k| (f64::from(k) * std::f64::consts::TAU / 16.0).sin_cos());
+        let mut ways = ways.map(|(x, z)| Vec3::new(x, 0.0, z));
+        ways.find(|way| {
+            let far = pip.position_m + *way * (LOSE_SIGHT_M + 0.01);
+            far.distance(pip.base) < pip.leash_m
+                && nav().segment_walkable_exact(pip.position_m, far)
+        })
+    };
+    let mut side = None;
+    for _ in 0..4000 {
         tick(&mut pip, None);
-        if pip.is_moving() {
+        side = open_side(&pip).filter(|_| pip.is_moving());
+        if side.is_some() {
             break;
         }
     }
-    assert!(pip.is_moving() && !pip.path.is_empty());
+    let side = side.expect("he comes by an open side");
+    assert!(!pip.path.is_empty());
     let here = pip.position_m;
-    let at = here + Vec3::Z * SIT_M;
+    let at = here + side * SIT_M;
     for _ in 0..9 {
         tick(&mut pip, Some(at));
         assert_eq!(pip.food, Some(FoodFocus::Notice));
@@ -214,10 +231,11 @@ fn a_real_drift_is_interrupted_and_a_long_gap_breaks_the_stare() {
         tick(&mut pip, Some(at));
     }
     assert_eq!(pip.food, Some(FoodFocus::Sit));
-    assert!(!tick(&mut pip, Some(at + Vec3::X * 0.6)), "head only");
-    let far = here + Vec3::Z * (LOSE_SIGHT_M + 0.01);
-    assert!(far.distance(pip.base) < pip.leash_m);
-    assert!(nav().segment_walkable_exact(here, far));
+    assert!(
+        !tick(&mut pip, Some(at + side.cross(Vec3::Y) * 0.6)),
+        "head only"
+    );
+    let far = here + side * (LOSE_SIGHT_M + 0.01);
     assert!(tick(&mut pip, Some(far)));
     assert_eq!(pip.food, None);
     assert_eq!(pip.position_m, here);
