@@ -1689,6 +1689,7 @@ fn the_voice_backend_is_captured_when_the_utterance_is_queued() {
     let first = speech_event_id(&messages);
     assert_eq!(tts.submitted()[0].kind, TtsBackendKind::Local);
     assert_eq!(tts.submitted()[0].voice_key, "ilse");
+    assert_eq!(tts.submitted()[0].speaker.actor_id.as_str(), "k0fb1");
 
     // The player switches to the cloud voice while the first line is still
     // synthesizing. That must not re-route the line already in flight…
@@ -1713,6 +1714,7 @@ fn the_voice_backend_is_captured_when_the_utterance_is_queued() {
     let messages = harness.poll();
     let second = speech_event_id(&messages);
     assert_eq!(tts.submitted()[1].kind, TtsBackendKind::Cloud);
+    assert_eq!(tts.submitted()[1].speaker.actor_id.as_str(), "cb947");
 
     let samples: Arc<[i16]> = Arc::from([1, 2]);
     let messages = harness.send(EngineCommand::Tts(TtsOutcome::Chunk {

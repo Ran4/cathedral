@@ -34,8 +34,9 @@ pub mod stt_local;
 pub mod stt_realtime;
 pub mod transcription;
 pub mod tts;
-pub mod tts_cloud;
+pub mod tts_elevenlabs;
 pub mod tts_local;
+pub mod voice_roster;
 pub mod wav;
 pub mod worker;
 pub mod world_data;
@@ -49,8 +50,9 @@ use cathedral_sim::{Transcription, Tts, TtsBackendKind};
 use crossbeam_channel::Receiver;
 
 pub use config::{
-    BackendCapabilities, BackendsConfig, BackendsOptions, Environment, LlmConfigError, LlmSettings,
-    PROVIDERS, Provider, ProviderSpec, RealtimeSettings, SpeechSettings, select_tts_backend,
+    BackendCapabilities, BackendsConfig, BackendsOptions, ElevenLabsSettings, Environment,
+    LlmConfigError, LlmSettings, PROVIDERS, Provider, ProviderSpec, RealtimeSettings, Secret,
+    SpeechSettings, select_tts_backend,
 };
 pub use events::{BackendEvent, BackendSender, backend_channel};
 pub use fake::{DEFAULT_FAKE_TRANSCRIPT, FakeSpeech};
@@ -63,8 +65,9 @@ pub use stt_local::CanaryTranscriber;
 pub use stt_realtime::{RealtimeSttHandle, RealtimeTransport, TransportFactory};
 pub use transcription::{STT_QUEUE_CAPACITY, SttEngine};
 pub use tts::{PcmChunk, StreamCompletion, TTS_QUEUE_CAPACITY, TtsEngine};
-pub use tts_cloud::CloudTts;
+pub use tts_elevenlabs::ElevenLabsTts;
 pub use tts_local::PocketTts;
+pub use voice_roster::VoiceRoster;
 pub use wav::{
     MAX_PCM_CHUNK_BYTES, MAX_WAV_BYTES, WavError, WavInfo, accept_wav_bytes, safe_session_path,
     validate_wav_bytes, wav_duration_seconds,
@@ -172,8 +175,8 @@ impl BackendsHandle {
         ))
     }
 
-    /// The cast's voice: streaming cloud WAVs and the local streaming Pocket
-    /// worker — or silence-shaped fakes.
+    /// The cast's voice: ElevenLabs in the cloud and the local Pocket worker,
+    /// both streaming — or silence-shaped fakes.
     pub fn tts(&self) -> Box<dyn Tts + Send> {
         if self.config.fake_mode {
             return Box::new(self.fake_speech());

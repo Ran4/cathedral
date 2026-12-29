@@ -1,4 +1,5 @@
-Status: M0 och M1 ska byggas, M0 före 2027-01-06. M2 och M3 är förslag som användaren inte har beställt.
+Status: M0 är skriven på `vertical/t11-roster` (2026-12-30), inte byggd eller provad än. M1 därefter. M0 ska vara i
+develop före 2027-01-06. M2 och M3 är förslag som användaren inte har beställt.
 
 # Röster från ElevenLabs
 
@@ -24,7 +25,7 @@ I dag delar 1 519 personer på tre röster, och alla kvinnor har samma (`default
 
 | Fil | Vad |
 |---|---|
-| `voices.json` | 63 röster (`pool`) och vem som har vilken (`cast`, alla 519 författade personer med en reserv) |
+| `assets/world/voices.json` | 63 röster (`pool`) och vem som har vilken (`cast`, alla 519 författade personer med en reserv) |
 | `cast_voices.py` | gör `voices.json`. Huvudpersonerna är valda för hand i `MAIN`, resten efter kön, ålder och sätt att tala |
 | `wake_voices.py` | anropar varje röst en gång, se *Kalla röster* |
 

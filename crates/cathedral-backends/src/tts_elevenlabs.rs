@@ -1,0 +1,974 @@
+//! The cloud voices: ElevenLabs v4 Turbo over its Text to Dialogue websocket.
+//!
+//! One connection carries one voice. The first message names it, the next has
+//! the line, and `flush` asks for the sound at once instead of after some forty
+//! characters. What comes back is base64 of 16 bit mono at 24 kHz, until
+//! `is_final_audio_for_turn`.
+//! <https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd.md>
+//!
+//! **The key.** `reqwest` opens the connection and the websocket takes over from
+//! there, because tungstenite's own client writes the whole opening request,
+//! headers and all, to the log at `trace`. Redirects are refused for the same
+//! reason: `reqwest` would carry `xi-api-key` along to wherever they point. And
+//! what the provider says about a failure is scrubbed before anybody sees it.
+//!
+//! **Failures.** A line that fails before any of it was heard is tried once
+//! more if the fault may pass. A voice the provider no longer has gives way to
+//! the reserve. No credits, a refused key and a dead network put the cloud
+//! voices to rest for a while, so that the lines of a whole street do not each
+//! wait for the same answer. In every case the line stays on screen as text.
+
+use std::{collections::HashSet, fmt, sync::Mutex, time::Duration};
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use cathedral_sim::{SpeechError, TtsRequest};
+use futures_util::{SinkExt, StreamExt};
+use reqwest::{
+    StatusCode,
+    header::{
+        CONNECTION, HeaderValue, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_VERSION,
+        UPGRADE,
+    },
+};
+use serde::Deserialize;
+use serde_json::json;
+use tokio::{
+    sync::Semaphore,
+    time::{Instant, sleep, timeout, timeout_at},
+};
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{
+        Message,
+        handshake::{client::generate_key, derive_accept_key},
+        protocol::Role,
+    },
+};
+
+use crate::{
+    config::{Secret, SpeechSettings, timeout_duration},
+    tts::{PcmChunk, StreamCompletion, validate_tts_text},
+    voice_roster::{CastVoice, VoiceRoster},
+    wav::MAX_PCM_CHUNK_BYTES,
+    worker::{log, truncate},
+};
+
+pub const NO_KEY_MESSAGE: &str = "ELEVENLABS_API_KEY is not configured for NPC voices";
+
+const SAMPLE_RATE: u32 = 24_000;
+const MAX_CHUNK_SAMPLES: usize = MAX_PCM_CHUNK_BYTES / 2;
+/// Three minutes. The longest line the city allows takes under one.
+const MAX_LINE_SAMPLES: usize = SAMPLE_RATE as usize * 180;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
+/// Between two pieces of a line that has begun. Before the first piece the wait
+/// is `SPEECH_TIMEOUT_SECONDS`: a voice the account has not used for a while
+/// takes 5–12 s to wake.
+const STALL_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_ATTEMPTS: u32 = 2;
+const RETRY_PAUSE: Duration = Duration::from_millis(300);
+/// A fault that took longer than this to show itself is not tried again: the
+/// line would come too late to be an answer.
+const RETRY_WITHIN: Duration = Duration::from_secs(2);
+/// Lines spoken at once. The account allows 35 open connections.
+const MAX_SESSIONS: usize = 4;
+/// How long the voices rest when only the account's owner can mend the fault.
+const ACCOUNT_REST: Duration = Duration::from_secs(60);
+/// The longest rest after a network fault; the first is two seconds.
+const MAX_NETWORK_REST: Duration = Duration::from_secs(30);
+/// How much of what the provider said goes into the log.
+const MAX_DETAIL_CHARS: usize = 200;
+
+/// Above this share of full scale a raised sample is bent toward the ceiling
+/// instead of being cut off by it.
+const KNEE: f32 = 0.7;
+
+type Socket = WebSocketStream<reqwest::Upgraded>;
+
+// --------------------------------------------------------------------- faults
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FaultKind {
+    OutOfCredits,
+    KeyRefused,
+    UnknownVoice,
+    Busy,
+    Unreachable,
+    TimedOut,
+    Dropped,
+    Refused,
+    BadAudio,
+}
+
+impl FaultKind {
+    /// What the player reads, on the voice panel and in the toast.
+    fn presentable(self) -> &'static str {
+        match self {
+            Self::OutOfCredits => "ElevenLabs is out of credits",
+            Self::KeyRefused => "ElevenLabs refused ELEVENLABS_API_KEY",
+            Self::UnknownVoice => "ElevenLabs no longer has this voice",
+            Self::Busy => "ElevenLabs is busy",
+            Self::Unreachable => "ElevenLabs cannot be reached",
+            Self::TimedOut => "ElevenLabs sent no sound in time",
+            Self::Dropped => "ElevenLabs broke off the line",
+            Self::Refused => "ElevenLabs could not speak the line",
+            Self::BadAudio => "ElevenLabs sent sound that cannot be played",
+        }
+    }
+
+    fn may_pass(self) -> bool {
+        matches!(self, Self::Busy | Self::Unreachable | Self::Dropped)
+    }
+
+    /// Reads a refusal. The words are the provider's machine-readable name for
+    /// the fault and its message, which are not all documented, so several ways
+    /// of saying the same thing count.
+    fn of_refusal(status: Option<u16>, words: &str) -> Self {
+        let words = words.to_ascii_lowercase();
+        let says = |needles: &[&str]| needles.iter().any(|needle| words.contains(needle));
+        if status == Some(402) || says(&["quota", "credit", "payment_required"]) {
+            Self::OutOfCredits
+        } else if words.contains("voice")
+            && says(&[
+                "not_found",
+                "not found",
+                "not_exist",
+                "not exist",
+                "invalid",
+                "unavailable",
+                "not available",
+                "not allowed",
+                "denied",
+            ])
+        {
+            Self::UnknownVoice
+        } else if matches!(status, Some(401 | 403))
+            || says(&["api_key", "api key", "authenti", "unauthorized", "permission"])
+        {
+            Self::KeyRefused
+        } else if matches!(status, Some(429 | 500..=599))
+            || says(&[
+                "too_many",
+                "concurrent",
+                "rate_limit",
+                "busy",
+                "internal_error",
+                "service_unavailable",
+            ])
+        {
+            Self::Busy
+        } else {
+            Self::Refused
+        }
+    }
+}
+
+/// What went wrong, and what the provider said about it. The detail is scrubbed
+/// already and is for the log alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Fault {
+    kind: FaultKind,
+    detail: String,
+}
+
+impl Fault {
+    fn new(kind: FaultKind, detail: &str) -> Self {
+        Self {
+            kind,
+            detail: detail.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} ({})", self.kind.presentable(), self.detail)
+    }
+}
+
+/// The pause after a fault that the next line would only meet again.
+#[derive(Debug, Default)]
+struct Rest {
+    after: Option<(FaultKind, Instant)>,
+    network_faults: u32,
+}
+
+impl Rest {
+    fn current(&self, now: Instant) -> Option<FaultKind> {
+        self.after
+            .filter(|(_, until)| now < *until)
+            .map(|(kind, _)| kind)
+    }
+
+    fn note(&mut self, kind: FaultKind, now: Instant) {
+        let pause = match kind {
+            FaultKind::OutOfCredits | FaultKind::KeyRefused => ACCOUNT_REST,
+            FaultKind::Unreachable => {
+                self.network_faults = (self.network_faults + 1).min(5);
+                Duration::from_secs(1 << self.network_faults).min(MAX_NETWORK_REST)
+            }
+            _ => return,
+        };
+        self.after = Some((kind, now + pause));
+    }
+}
+
+// ---------------------------------------------------------------------- sound
+
+/// One sample at the loudness of its voice. Lowering is exact; raising bends
+/// whatever would pass the ceiling, so a loud word in a quiet voice never
+/// crackles.
+fn level(sample: i16, factor: f32) -> i16 {
+    if factor <= 1.0 {
+        return (f32::from(sample) * factor).round() as i16;
+    }
+    let value = f32::from(sample) / 32_768.0 * factor;
+    let size = value.abs();
+    let size = if size <= KNEE {
+        size
+    } else {
+        KNEE + (1.0 - KNEE) * ((size - KNEE) / (1.0 - KNEE)).tanh()
+    };
+    (size.copysign(value) * 32_767.0).round() as i16
+}
+
+/// One line on its way to the player.
+struct Take<F> {
+    submitted: Instant,
+    on_chunk: F,
+    factor: f32,
+    /// Half a sample, when a message ended in the middle of one.
+    half: Option<u8>,
+    chunks: u32,
+    samples: usize,
+    connecting: Duration,
+    first_sound: Option<Duration>,
+}
+
+impl<F: FnMut(PcmChunk)> Take<F> {
+    fn new(submitted: Instant, on_chunk: F) -> Self {
+        Self {
+            submitted,
+            on_chunk,
+            factor: 1.0,
+            half: None,
+            chunks: 0,
+            samples: 0,
+            connecting: Duration::ZERO,
+            first_sound: None,
+        }
+    }
+
+    fn hear(&mut self, audio: &str) -> Result<(), Fault> {
+        let bytes = STANDARD
+            .decode(audio)
+            .map_err(|_| Fault::new(FaultKind::BadAudio, "not base64"))?;
+        let bytes: Vec<u8> = self.half.take().into_iter().chain(bytes).collect();
+        let pairs = bytes.chunks_exact(2);
+        self.half = pairs.remainder().first().copied();
+        let samples: Vec<i16> = pairs
+            .map(|pair| level(i16::from_le_bytes([pair[0], pair[1]]), self.factor))
+            .collect();
+        self.samples += samples.len();
+        if self.samples > MAX_LINE_SAMPLES {
+            return Err(Fault::new(FaultKind::BadAudio, "the line never ends"));
+        }
+        for chunk in samples.chunks(MAX_CHUNK_SAMPLES) {
+            self.first_sound
+                .get_or_insert_with(|| self.submitted.elapsed());
+            (self.on_chunk)(PcmChunk {
+                seq: self.chunks,
+                sample_rate: SAMPLE_RATE,
+                samples: chunk.into(),
+            });
+            self.chunks += 1;
+        }
+        Ok(())
+    }
+
+    fn seconds(&self) -> f64 {
+        self.samples as f64 / f64::from(SAMPLE_RATE)
+    }
+}
+
+/// Every message the provider sends is some of these fields.
+#[derive(Debug, Default, Deserialize)]
+struct ServerMessage {
+    audio: Option<String>,
+    is_final_audio_for_turn: Option<bool>,
+    is_final: Option<bool>,
+    error: Option<String>,
+    message: Option<String>,
+}
+
+// --------------------------------------------------------------------- client
+
+/// The cloud TTS client.
+#[derive(Debug)]
+pub struct ElevenLabsTts {
+    http: reqwest::Client,
+    api_key: Option<Secret>,
+    url: String,
+    model: String,
+    first_sound_timeout: Duration,
+    roster: &'static VoiceRoster,
+    sessions: Semaphore,
+    rest: Mutex<Rest>,
+    /// Voices the provider has said it no longer has.
+    gone: Mutex<HashSet<String>>,
+}
+
+impl ElevenLabsTts {
+    pub fn new(settings: &SpeechSettings) -> Self {
+        let cloud = &settings.elevenlabs;
+        // The upgrade to a websocket is made by `reqwest`, which knows the
+        // address by its HTTP name: `wss://` is `https://`, `ws://` is `http://`.
+        let url = match cloud.url.strip_prefix("ws") {
+            Some(rest) => format!("http{rest}"),
+            None => cloud.url.clone(),
+        };
+        let http = reqwest::Client::builder()
+            .http1_only()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("a client without files or certificates of its own");
+        Self {
+            http,
+            api_key: cloud.api_key.clone(),
+            url,
+            model: cloud.model.clone(),
+            first_sound_timeout: timeout_duration(settings.timeout_seconds),
+            roster: VoiceRoster::shipped(),
+            sessions: Semaphore::new(MAX_SESSIONS),
+            rest: Mutex::default(),
+            gone: Mutex::default(),
+        }
+    }
+
+    /// Whether there is a key. The network is not asked.
+    pub fn available(&self) -> bool {
+        self.api_key.is_some()
+    }
+
+    /// One line, handing on each piece of sound as it arrives. `submitted` is
+    /// when the city said it, which is what the wait is counted from.
+    pub async fn speak(
+        &self,
+        request: &TtsRequest,
+        submitted: Instant,
+        on_chunk: impl FnMut(PcmChunk) + Send,
+    ) -> Result<StreamCompletion, SpeechError> {
+        validate_tts_text(&request.text)?;
+        let Some(key) = &self.api_key else {
+            return Err(SpeechError::new(NO_KEY_MESSAGE));
+        };
+        let _session = self.sessions.acquire().await.expect("never closed");
+        // Asked only now: a line that waited its turn learns what the one
+        // before it met.
+        if let Some(kind) = self.rest.lock().expect("rest").current(Instant::now()) {
+            return Err(SpeechError::new(kind.presentable()));
+        }
+
+        let casting = self.roster.casting(&request.speaker, &request.voice_key);
+        let who = format!("{} {}", request.event_id.0, request.speaker.actor_id);
+        let mut voice = casting.voice;
+        if self.is_gone(voice) {
+            voice = casting.reserve;
+        }
+        let mut take = Take::new(submitted, on_chunk);
+        let mut attempts = 0;
+        let outcome = loop {
+            attempts += 1;
+            let began = Instant::now();
+            match self.perform(key, voice, &request.text, &mut take).await {
+                Ok(()) => break Ok(()),
+                // What was heard once is not said again.
+                Err(fault) if take.first_sound.is_some() => break Err(fault),
+                Err(fault)
+                    if fault.kind == FaultKind::UnknownVoice
+                        && voice.key != casting.reserve.key =>
+                {
+                    log(
+                        "tts",
+                        &format!(
+                            "{who}: voice {} ({}) is gone, {} speaks instead: {}",
+                            voice.key, voice.voice.voice_id, casting.reserve.key, fault.detail
+                        ),
+                    );
+                    let mut gone = self.gone.lock().expect("gone voices");
+                    gone.insert(voice.voice.voice_id.clone());
+                    voice = casting.reserve;
+                    attempts = 0;
+                }
+                Err(fault)
+                    if fault.kind.may_pass()
+                        && attempts < MAX_ATTEMPTS
+                        && began.elapsed() < RETRY_WITHIN =>
+                {
+                    sleep(RETRY_PAUSE).await;
+                }
+                Err(fault) => break Err(fault),
+            }
+        };
+
+        let spoken = format!("{who}: voice {} ({})", voice.key, voice.voice.voice_id);
+        match (outcome, take.first_sound) {
+            (Ok(()), Some(first_sound)) => {
+                *self.rest.lock().expect("rest") = Rest::default();
+                log(
+                    "tts",
+                    &format!(
+                        "{spoken}, first sound after {} ms, {} ms of them to connect; {:.1} s of \
+                         speech, {} characters",
+                        first_sound.as_millis(),
+                        take.connecting.as_millis(),
+                        take.seconds(),
+                        request.text.chars().count(),
+                    ),
+                );
+                Ok(StreamCompletion {
+                    chunk_count: take.chunks,
+                    first_chunk_ms: first_sound.as_millis().min(u128::from(u32::MAX)) as u32,
+                })
+            }
+            (outcome, _) => {
+                let fault = outcome
+                    .err()
+                    .unwrap_or_else(|| Fault::new(FaultKind::Refused, "no sound"));
+                self.rest
+                    .lock()
+                    .expect("rest")
+                    .note(fault.kind, Instant::now());
+                log(
+                    "tts",
+                    &format!(
+                        "{spoken} failed after {} ms and {:.1} s of speech: {fault}",
+                        submitted.elapsed().as_millis(),
+                        take.seconds(),
+                    ),
+                );
+                Err(SpeechError::new(fault.kind.presentable()))
+            }
+        }
+    }
+
+    fn is_gone(&self, voice: CastVoice<'_>) -> bool {
+        let gone = self.gone.lock().expect("gone voices");
+        gone.contains(&voice.voice.voice_id)
+    }
+
+    async fn perform<F: FnMut(PcmChunk)>(
+        &self,
+        key: &Secret,
+        voice: CastVoice<'_>,
+        text: &str,
+        take: &mut Take<F>,
+    ) -> Result<(), Fault> {
+        let began = Instant::now();
+        let mut socket = self.open(key, &voice.voice.voice_id).await?;
+        take.connecting = began.elapsed();
+        take.factor = 10f32.powf(voice.voice.gain_db / 20.0);
+        let said = self
+            .say(&mut socket, &voice.voice.voice_id, text, take)
+            .await;
+        hang_up(socket);
+        said
+    }
+
+    /// Open a connection that speaks with one voice.
+    async fn open(&self, key: &Secret, voice_id: &str) -> Result<Socket, Fault> {
+        let mut api_key = HeaderValue::from_str(key.expose())
+            .map_err(|_| Fault::new(FaultKind::KeyRefused, "the key cannot be sent"))?;
+        api_key.set_sensitive(true);
+        let websocket_key = generate_key();
+        let opening = async {
+            let response = self
+                .http
+                .get(&self.url)
+                .query(&[
+                    ("model_id", self.model.as_str()),
+                    ("output_format", "pcm_24000"),
+                ])
+                .header("xi-api-key", api_key)
+                .header(CONNECTION, "Upgrade")
+                .header(UPGRADE, "websocket")
+                .header(SEC_WEBSOCKET_VERSION, "13")
+                .header(SEC_WEBSOCKET_KEY, &websocket_key)
+                .send()
+                .await
+                .map_err(|error| self.fault(FaultKind::Unreachable, &error))?;
+            let status = response.status();
+            if status != StatusCode::SWITCHING_PROTOCOLS {
+                let body = response.text().await.unwrap_or_default();
+                return Err(self.refusal(Some(status.as_u16()), &format!("{status}: {body}")));
+            }
+            let expected = derive_accept_key(websocket_key.as_bytes());
+            if response
+                .headers()
+                .get(SEC_WEBSOCKET_ACCEPT)
+                .is_none_or(|accept| accept.as_bytes() != expected.as_bytes())
+            {
+                return Err(Fault::new(FaultKind::Unreachable, "not a websocket"));
+            }
+            let stream = response
+                .upgrade()
+                .await
+                .map_err(|error| self.fault(FaultKind::Unreachable, &error))?;
+            let mut socket = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
+            socket
+                .send(Message::text(json!({"voices": [voice_id]}).to_string()))
+                .await
+                .map_err(|error| self.fault(FaultKind::Dropped, &error))?;
+            Ok(socket)
+        };
+        timeout(CONNECT_TIMEOUT, opening)
+            .await
+            .unwrap_or_else(|_| Err(Fault::new(FaultKind::Unreachable, "no answer in time")))
+    }
+
+    /// Say one line on an open connection and hear it to its end.
+    async fn say<F: FnMut(PcmChunk)>(
+        &self,
+        socket: &mut Socket,
+        voice_id: &str,
+        text: &str,
+        take: &mut Take<F>,
+    ) -> Result<(), Fault> {
+        let line = json!({
+            "inputs": [{"text": format!("{text} "), "voice_id": voice_id, "new_turn": true}],
+        });
+        let mut deadline = Instant::now() + self.first_sound_timeout;
+        for message in [line, json!({"flush": true})] {
+            let sending = socket.send(Message::text(message.to_string()));
+            match timeout_at(deadline, sending).await {
+                Ok(Ok(())) => {}
+                // The provider has hung up. Its reason is still to be read.
+                Ok(Err(_)) => break,
+                Err(_) => return Err(Fault::new(FaultKind::TimedOut, "the line was not taken")),
+            }
+        }
+
+        loop {
+            let frame = timeout_at(deadline, socket.next())
+                .await
+                .map_err(|_| Fault::new(FaultKind::TimedOut, "silence"))?;
+            let raw = match frame {
+                Some(Ok(Message::Text(raw))) => raw,
+                Some(Ok(Message::Close(Some(close)))) if !close.reason.is_empty() => {
+                    let fault = self.refusal(None, close.reason.as_str());
+                    return Err(match fault.kind {
+                        FaultKind::Refused => Fault {
+                            kind: FaultKind::Dropped,
+                            ..fault
+                        },
+                        _ => fault,
+                    });
+                }
+                Some(Ok(Message::Close(_))) | None => {
+                    return Err(Fault::new(FaultKind::Dropped, "the connection closed"));
+                }
+                Some(Ok(_)) => continue,
+                Some(Err(error)) => return Err(self.fault(FaultKind::Dropped, &error)),
+            };
+            let message: ServerMessage = serde_json::from_str(raw.as_str())
+                .map_err(|_| Fault::new(FaultKind::Refused, "an answer that cannot be read"))?;
+            if let Some(error) = message.error {
+                let words = format!("{error}: {}", message.message.unwrap_or_default());
+                return Err(self.refusal(None, &words));
+            }
+            if let Some(audio) = message.audio.filter(|audio| !audio.is_empty()) {
+                take.hear(&audio)?;
+                deadline = Instant::now() + STALL_TIMEOUT.min(self.first_sound_timeout);
+            }
+            // `new_turn` closes the turn before this one, so an end that comes
+            // before any sound is not the end of this line.
+            let turn_over = message.is_final_audio_for_turn == Some(true);
+            if take.first_sound.is_some() && (turn_over || message.is_final == Some(true)) {
+                return Ok(());
+            }
+            if message.is_final == Some(true) {
+                return Err(Fault::new(FaultKind::Refused, "it ended without a sound"));
+            }
+        }
+    }
+
+    fn refusal(&self, status: Option<u16>, words: &str) -> Fault {
+        Fault {
+            kind: FaultKind::of_refusal(status, words),
+            detail: self.scrub(words),
+        }
+    }
+
+    fn fault(&self, kind: FaultKind, error: &dyn std::error::Error) -> Fault {
+        // `reqwest` keeps the cause ("connection refused") one level down.
+        let mut words = error.to_string();
+        let mut cause = error.source();
+        while let Some(error) = cause {
+            words = format!("{words}: {error}");
+            cause = error.source();
+        }
+        Fault {
+            kind,
+            detail: self.scrub(&words),
+        }
+    }
+
+    /// The provider's words, fit for a log: without the key, on one line, short.
+    fn scrub(&self, words: &str) -> String {
+        let words = match &self.api_key {
+            Some(key) => words.replace(key.expose(), "***"),
+            None => words.to_string(),
+        };
+        let words: Vec<&str> = words.split_whitespace().collect();
+        truncate(&words.join(" "), MAX_DETAIL_CHARS)
+    }
+}
+
+/// Close on the side: the line is over, and nobody waits for a courtesy.
+fn hang_up(mut socket: Socket) {
+    tokio::spawn(async move {
+        let _ = timeout(Duration::from_secs(1), socket.close(None)).await;
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        config::{BackendsConfig, BackendsOptions, Environment},
+        runtime::BackendRuntime,
+        testing::{MockVoices, VoiceScript, audio},
+    };
+    use cathedral_sim::{ActorId, SpeechEventId, TtsBackendKind, TtsSpeaker};
+    use serde_json::Value;
+    use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+
+    const KEY: &str = "xi-never-in-a-log";
+
+    fn client(url: &str, more: &[(&str, &str)]) -> ElevenLabsTts {
+        let vars: BTreeMap<String, String> = [("ELEVENLABS_API_KEY", KEY), ("ELEVENLABS_TTS_URL", url)]
+            .iter()
+            .chain(more)
+            .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+            .collect();
+        let config = BackendsConfig::resolve(
+            &Environment::from_map(vars),
+            &BackendsOptions {
+                dotenv_path: None,
+                workers_dir: PathBuf::from("/nonexistent"),
+                uv_binary: "uv".to_string(),
+                fake_mode: false,
+            },
+        );
+        ElevenLabsTts::new(&config.speech)
+    }
+
+    /// Renna Tapster, whose voice is `poppy` with `talia` in reserve.
+    fn line(text: &str) -> TtsRequest {
+        TtsRequest {
+            event_id: SpeechEventId("speech-1".to_string()),
+            text: text.to_string(),
+            voice_key: "ilse".to_string(),
+            speaker: TtsSpeaker {
+                actor_id: ActorId::from_raw("gr8tp"),
+                gender: Some("f".to_string()),
+                age: Some(40),
+            },
+            kind: TtsBackendKind::Cloud,
+        }
+    }
+
+    fn renna() -> (&'static str, &'static str) {
+        let casting = VoiceRoster::shipped().casting(&line("").speaker, "ilse");
+        (&casting.voice.voice.voice_id, &casting.reserve.voice.voice_id)
+    }
+
+    type Heard = (Result<StreamCompletion, SpeechError>, Vec<PcmChunk>);
+
+    fn speak(runtime: &Arc<BackendRuntime>, client: &ElevenLabsTts, text: &str) -> Heard {
+        let mut chunks = Vec::new();
+        let outcome = runtime.block_on(client.speak(&line(text), Instant::now(), |chunk| {
+            chunks.push(chunk);
+        }));
+        (outcome, chunks)
+    }
+
+    fn refused(outcome: Result<StreamCompletion, SpeechError>) -> String {
+        outcome.expect_err("no voice").presentable
+    }
+
+    #[test]
+    fn a_line_is_spoken_in_the_voice_of_whoever_says_it() {
+        let server = MockVoices::start(vec![VoiceScript::Answer(vec![
+            audio(&[1_000, -1_000]),
+            audio(&[500]),
+            json!({"is_final_audio_for_turn": true}),
+        ])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = client(&server.url(), &[]);
+        assert!(client.available());
+
+        let (outcome, chunks) = speak(&runtime, &client, "Sit down, then.");
+        let completion = outcome.expect("spoken");
+        assert_eq!(completion.chunk_count, 2);
+        assert_eq!(chunks.iter().map(|chunk| chunk.seq).collect::<Vec<_>>(), [0, 1]);
+        assert!(chunks.iter().all(|chunk| chunk.sample_rate == 24_000));
+
+        let asked = &server.conversations()[0];
+        assert_eq!(
+            asked.address,
+            "/v1/text-to-dialogue/stream-input?model_id=eleven_v4_turbo&output_format=pcm_24000"
+        );
+        assert_eq!(asked.api_key.as_deref(), Some(KEY));
+        let (voice, _) = renna();
+        assert_eq!(
+            asked.messages,
+            [
+                json!({"voices": [voice]}),
+                json!({"inputs": [
+                    {"text": "Sit down, then. ", "voice_id": voice, "new_turn": true}
+                ]}),
+                json!({"flush": true}),
+            ],
+            "the voice first, one line, and the sound at once"
+        );
+    }
+
+    /// Poppy is recorded 2 dB too loud, by the roster.
+    #[test]
+    fn every_voice_is_played_at_its_own_correction() {
+        let server = MockVoices::start(vec![VoiceScript::speaking(&[10_000, -10_000])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let (_, chunks) = speak(&runtime, &client(&server.url(), &[]), "Two sparks.");
+        assert_eq!(chunks[0].samples.as_ref(), &[7_943, -7_943]);
+    }
+
+    #[test]
+    fn a_raised_voice_is_bent_and_never_cut() {
+        assert_eq!(level(i16::MIN, 1.0), i16::MIN, "untouched at 0 dB");
+        assert_eq!(level(12_345, 1.0), 12_345);
+        assert_eq!(level(-20_000, 0.5), -10_000);
+        // 8 dB, the largest in the roster.
+        let factor = 10f32.powf(8.0 / 20.0);
+        assert_eq!(level(4_000, factor), 10_047, "below the knee it is a plain gain");
+        let raised: Vec<i16> = (0..=i16::MAX).step_by(97).map(|s| level(s, factor)).collect();
+        assert!(raised.is_sorted(), "a louder sample never comes out quieter");
+        assert!(level(i16::MIN, factor) < -32_000);
+        assert_eq!(level(20_000, factor), -level(-20_000, factor));
+    }
+
+    /// Nothing promises that a message ends on a whole sample.
+    #[test]
+    fn a_sample_split_between_two_messages_is_put_together() {
+        let mut heard: Vec<i16> = Vec::new();
+        let mut take = Take::new(Instant::now(), |chunk: PcmChunk| {
+            heard.extend_from_slice(&chunk.samples);
+        });
+        for bytes in [&[0x01u8][..], &[0x02, 0x03], &[0x04]] {
+            take.hear(&STANDARD.encode(bytes)).expect("sound");
+        }
+        assert!(take.hear("not base64!").is_err());
+        assert_eq!(take.chunks, 2);
+        assert_eq!(heard, [0x0201, 0x0403]);
+    }
+
+    /// `new_turn` ends the turn before, which on a fresh connection is empty.
+    #[test]
+    fn the_end_of_an_earlier_turn_is_not_the_end_of_the_line() {
+        let server = MockVoices::start(vec![VoiceScript::Answer(vec![
+            json!({"is_final_audio_for_turn": true}),
+            audio(&[1, 2, 3]),
+            json!({"is_final_audio_for_turn": true}),
+        ])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let (outcome, chunks) = speak(&runtime, &client(&server.url(), &[]), "Well?");
+        assert_eq!(outcome.expect("spoken").chunk_count, 1);
+        assert_eq!(chunks.len(), 1);
+    }
+
+    #[test]
+    fn a_voice_that_is_gone_gives_way_to_the_reserve() {
+        let server = MockVoices::start(vec![
+            VoiceScript::error("voice_not_found", "A voice with that ID was not found."),
+            VoiceScript::speaking(&[1]),
+        ]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = client(&server.url(), &[]);
+        assert!(speak(&runtime, &client, "Who goes?").0.is_ok());
+        assert!(speak(&runtime, &client, "Who goes?").0.is_ok());
+
+        let (voice, reserve) = renna();
+        let asked: Vec<Value> = server
+            .conversations()
+            .iter()
+            .map(|conversation| conversation.messages[0]["voices"][0].clone())
+            .collect();
+        assert_eq!(asked, [voice, reserve, reserve], "asked for once, not every time");
+    }
+
+    #[test]
+    fn when_the_reserve_is_gone_too_the_line_stays_text() {
+        let server = MockVoices::start(vec![VoiceScript::error("voice_not_found", "Gone.")]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let (outcome, _) = speak(&runtime, &client(&server.url(), &[]), "Who goes?");
+        assert_eq!(refused(outcome), "ElevenLabs no longer has this voice");
+        assert_eq!(server.conversations().len(), 2);
+    }
+
+    /// The provider may say it before the websocket or on it.
+    #[test]
+    fn running_out_of_credits_is_said_in_plain_words_and_not_asked_again_at_once() {
+        for script in [
+            VoiceScript::Refuse(
+                401,
+                r#"{"detail":{"status":"quota_exceeded","message":"You have 0 credits left"}}"#,
+            ),
+            VoiceScript::Refuse(402, "{}"),
+            VoiceScript::error("quota_exceeded", "This request exceeds your quota."),
+        ] {
+            let server = MockVoices::start(vec![script]);
+            let runtime = BackendRuntime::new().expect("runtime");
+            let client = client(&server.url(), &[]);
+            for _ in 0..3 {
+                let (outcome, _) = speak(&runtime, &client, "Two sparks.");
+                assert_eq!(refused(outcome), "ElevenLabs is out of credits");
+            }
+            assert_eq!(server.conversations().len(), 1, "the voices rest");
+        }
+    }
+
+    #[test]
+    fn the_voices_come_back_after_their_rest() {
+        let now = Instant::now();
+        let mut rest = Rest::default();
+        assert_eq!(rest.current(now), None);
+        rest.note(FaultKind::TimedOut, now);
+        assert_eq!(rest.current(now), None, "one slow voice silences nobody else");
+
+        rest.note(FaultKind::OutOfCredits, now);
+        assert_eq!(rest.current(now), Some(FaultKind::OutOfCredits));
+        assert_eq!(rest.current(now + ACCOUNT_REST), None);
+
+        let mut rest = Rest::default();
+        let mut pauses = Vec::new();
+        for _ in 0..6 {
+            rest.note(FaultKind::Unreachable, now);
+            pauses.push((rest.after.expect("a rest").1 - now).as_secs());
+        }
+        assert_eq!(pauses, [2, 4, 8, 16, 30, 30]);
+    }
+
+    /// The words that were heard are kept, and are not said a second time.
+    #[test]
+    fn a_line_cut_off_in_the_middle_is_not_begun_again() {
+        let server = MockVoices::start(vec![VoiceScript::AnswerAndDrop(vec![audio(&[1, 2])])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let (outcome, chunks) = speak(&runtime, &client(&server.url(), &[]), "I was about to—");
+        assert_eq!(refused(outcome), "ElevenLabs broke off the line");
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(server.conversations().len(), 1);
+    }
+
+    #[test]
+    fn a_connection_lost_before_any_sound_is_tried_once_more() {
+        let server = MockVoices::start(vec![
+            VoiceScript::AnswerAndDrop(Vec::new()),
+            VoiceScript::speaking(&[1]),
+        ]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        assert!(speak(&runtime, &client(&server.url(), &[]), "Well?").0.is_ok());
+        assert_eq!(server.conversations().len(), 2);
+
+        let server = MockVoices::start(vec![VoiceScript::AnswerAndDrop(Vec::new())]);
+        let (outcome, _) = speak(&runtime, &client(&server.url(), &[]), "Well?");
+        assert_eq!(refused(outcome), "ElevenLabs broke off the line");
+        assert_eq!(server.conversations().len(), 2, "and only once");
+    }
+
+    #[test]
+    fn a_voice_that_never_answers_is_given_up() {
+        for script in [
+            VoiceScript::Silent,
+            VoiceScript::Answer(vec![audio(&[1, 2])]),
+        ] {
+            let server = MockVoices::start(vec![script]);
+            let runtime = BackendRuntime::new().expect("runtime");
+            let client = client(&server.url(), &[("SPEECH_TIMEOUT_SECONDS", "0.2")]);
+            let (outcome, _) = speak(&runtime, &client, "Hello?");
+            assert_eq!(refused(outcome), "ElevenLabs sent no sound in time");
+        }
+    }
+
+    #[test]
+    fn a_dead_network_costs_one_line_and_not_the_whole_street() {
+        // A port that was open a moment ago, and that nobody listens to now.
+        let nowhere = MockVoices::start(vec![VoiceScript::Silent]).url();
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = client(&nowhere, &[]);
+        let (outcome, _) = speak(&runtime, &client, "Hello?");
+        assert_eq!(refused(outcome), "ElevenLabs cannot be reached");
+        let began = Instant::now();
+        let (outcome, _) = speak(&runtime, &client, "Hello?");
+        assert_eq!(refused(outcome), "ElevenLabs cannot be reached");
+        assert!(began.elapsed() < RETRY_PAUSE, "it did not try");
+    }
+
+    #[test]
+    fn nothing_unspeakable_becomes_a_paid_call() {
+        let server = MockVoices::start(vec![VoiceScript::speaking(&[1])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let without_a_key = client(&server.url(), &[("ELEVENLABS_API_KEY", " ")]);
+        assert!(!without_a_key.available());
+        let (outcome, _) = speak(&runtime, &without_a_key, "Hello?");
+        assert_eq!(refused(outcome), NO_KEY_MESSAGE);
+
+        let client = client(&server.url(), &[]);
+        assert!(speak(&runtime, &client, "   ").0.is_err());
+        assert!(speak(&runtime, &client, "bad\0nul").0.is_err());
+        assert!(speak(&runtime, &client, &"x".repeat(501)).0.is_err());
+        assert!(server.conversations().is_empty());
+    }
+
+    /// A provider that repeats the request back must not get the key printed.
+    #[test]
+    fn the_key_reaches_neither_the_player_nor_the_log() {
+        let runtime = BackendRuntime::new().expect("runtime");
+        let server = MockVoices::start(vec![VoiceScript::Refuse(
+            400,
+            r#"{"detail":"cannot use xi-never-in-a-log"}"#,
+        )]);
+        let client = client(&server.url(), &[]);
+        let fault = runtime
+            .block_on(client.open(&Secret::new(KEY), "abc"))
+            .err()
+            .expect("refused");
+        assert!(fault.to_string().contains("cannot use ***"), "{fault}");
+        assert!(!format!("{fault:?} {client:?}").contains(KEY));
+        let (outcome, _) = speak(&runtime, &client, "Hello?");
+        assert_eq!(refused(outcome), "ElevenLabs could not speak the line");
+
+        // Not even when the cut falls in the middle of it.
+        let long = format!("{}{KEY}", "x".repeat(MAX_DETAIL_CHARS - 5));
+        assert!(!client.scrub(&long).contains("xi-"));
+    }
+
+    #[test]
+    fn a_refusal_is_read_by_what_it_says() {
+        use FaultKind::*;
+        for (status, words, kind) in [
+            (Some(401), "quota_exceeded", OutOfCredits),
+            (None, "payment_required: Add credits", OutOfCredits),
+            (Some(401), "invalid_api_key", KeyRefused),
+            (Some(403), "missing_permissions: lacks voices_read", KeyRefused),
+            (None, "authentication_required: Send a key", KeyRefused),
+            (Some(404), "voice_not_found", UnknownVoice),
+            (None, "invalid_request: The voice does not exist.", UnknownVoice),
+            (Some(429), "", Busy),
+            (None, "too_many_concurrent_requests", Busy),
+            (Some(503), "", Busy),
+            (None, "invalid_request: malformed", Refused),
+        ] {
+            assert_eq!(FaultKind::of_refusal(status, words), kind, "{status:?} {words}");
+        }
+    }
+}

@@ -8,9 +8,12 @@
 //! was never queued) or cut a line off mid-word. Everything after the accept is
 //! asynchronous and arrives on the backend channel.
 //!
-//! Synthesis runs on **one** worker thread, capacity 32, exactly like Python's
-//! `_DaemonWorker`: utterances must be spoken in the order the world produced
-//! them, and the Pocket worker can only serve one request at a time anyway.
+//! The local voice runs on **one** worker thread, exactly like Python's
+//! `_DaemonWorker`: the Pocket worker can only serve one request at a time. Each
+//! cloud line is a task of its own, so that a voice which takes ten seconds to
+//! wake keeps nobody else waiting. The game puts them in order: every piece of
+//! sound carries the id of its line. Together they hold at most 32 lines beside
+//! the one being spoken.
 
 use std::{
     collections::HashSet,
@@ -23,12 +26,13 @@ use cathedral_sim::{
     TtsSubmitError,
 };
 use crossbeam_channel::{Sender, TrySendError, bounded};
+use tokio::time::Instant;
 
 use crate::{
-    config::{DEFAULT_OPENAI_VOICES, LOGICAL_NPC_VOICES, SpeechSettings},
+    config::{LOGICAL_NPC_VOICES, SpeechSettings},
     events::{BackendEvent, BackendSender},
     runtime::BackendRuntime,
-    tts_cloud::{CloudSynthesis, CloudTts},
+    tts_elevenlabs::ElevenLabsTts,
     tts_local::PocketTts,
 };
 
@@ -36,8 +40,6 @@ use crate::{
 pub const TTS_QUEUE_CAPACITY: usize = 32;
 /// `speech_client.py:95` — the cap the sim enforces on player speech too.
 pub const MAX_SPEECH_TEXT_CHARS: usize = 500;
-/// A resolved provider voice may not be a path, a flag, or a novel.
-const MAX_VOICE_CHARS: usize = 64;
 
 /// One decoded mono PCM chunk, ready for the game's streaming audio sink.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,45 +95,6 @@ pub fn logical_voice(voice_key: &str) -> Result<String, SpeechError> {
     Ok(key)
 }
 
-/// `_resolve_voice` for provider `openai` (`speech_client.py:110-134`).
-///
-/// Precedence: `TTS_OPENAI_VOICE_<KEY>`, then the legacy `TTS_VOICE_<KEY>`
-/// (cloud only — it predates there being more than one provider), then the
-/// default cast. The result is validated: a voice name is `[A-Za-z0-9_-]{1,64}`,
-/// which is what stops a configured voice from being a path traversal.
-pub fn resolve_openai_voice(
-    settings: &SpeechSettings,
-    voice_key: &str,
-) -> Result<String, SpeechError> {
-    let key = logical_voice(voice_key)?;
-    let upper = key.to_uppercase();
-
-    let voice = settings
-        .voice_overrides
-        .get(&format!("TTS_OPENAI_VOICE_{upper}"))
-        .or_else(|| settings.voice_overrides.get(&format!("TTS_VOICE_{upper}")))
-        .cloned()
-        .unwrap_or_else(|| {
-            DEFAULT_OPENAI_VOICES
-                .iter()
-                .find(|(logical, _)| *logical == key)
-                .map(|(_, voice)| (*voice).to_string())
-                .expect("every logical voice has a default")
-        });
-
-    let valid = !voice.is_empty()
-        && voice.chars().count() <= MAX_VOICE_CHARS
-        && voice.chars().all(|character| {
-            character.is_ascii_alphanumeric() || character == '_' || character == '-'
-        });
-    if !valid {
-        return Err(SpeechError::new(
-            "configured voice contains invalid characters",
-        ));
-    }
-    Ok(voice)
-}
-
 // ------------------------------------------------------------------- the engine
 
 enum Job {
@@ -140,15 +103,20 @@ enum Job {
     Warm,
 }
 
+type InFlight = Arc<Mutex<HashSet<SpeechEventId>>>;
+
 /// The [`Tts`] the engine speaks through.
 pub struct TtsEngine {
-    cloud: Option<Arc<CloudTts>>,
-    local: Option<Arc<PocketTts>>,
+    runtime: Arc<BackendRuntime>,
+    cloud: Arc<ElevenLabsTts>,
+    local: Arc<PocketTts>,
+    events: BackendSender,
+    /// Work for the local voice.
     jobs: Sender<Job>,
     /// Event ids currently queued or synthesizing. Python reserved the output
     /// *path* (`<event_id>.wav`); in-process there is no file, but the same
     /// collision is still a bug worth refusing (`PathInUse`).
-    in_flight: Arc<Mutex<HashSet<SpeechEventId>>>,
+    in_flight: InFlight,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -156,8 +124,8 @@ impl std::fmt::Debug for TtsEngine {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("TtsEngine")
-            .field("cloud", &self.cloud.is_some())
-            .field("local", &self.local.is_some())
+            .field("cloud", &self.cloud.available())
+            .field("local", &self.local.available())
             .finish_non_exhaustive()
     }
 }
@@ -168,41 +136,29 @@ impl TtsEngine {
         settings: &SpeechSettings,
         events: BackendSender,
     ) -> Self {
-        let cloud = Some(Arc::new(CloudTts::new(settings)));
-        let local = Some(Arc::new(PocketTts::new(settings, events.clone())));
-        Self::with_backends(runtime, cloud, local, events)
-    }
-
-    fn with_backends(
-        runtime: Arc<BackendRuntime>,
-        cloud: Option<Arc<CloudTts>>,
-        local: Option<Arc<PocketTts>>,
-        events: BackendSender,
-    ) -> Self {
+        let cloud = Arc::new(ElevenLabsTts::new(settings));
+        let local = Arc::new(PocketTts::new(settings, events.clone()));
         let (jobs, inbox) = bounded::<Job>(TTS_QUEUE_CAPACITY);
-        let in_flight: Arc<Mutex<HashSet<SpeechEventId>>> = Arc::new(Mutex::new(HashSet::new()));
+        let in_flight = InFlight::default();
 
         let worker = {
-            let cloud = cloud.clone();
-            let local = local.clone();
+            let local = Arc::clone(&local);
             let in_flight = Arc::clone(&in_flight);
+            let events = events.clone();
             std::thread::Builder::new()
                 .name("cathedral-tts".to_string())
                 .spawn(move || {
                     // The channel closing (the engine dropped) ends the thread.
                     for job in inbox {
                         match job {
-                            Job::Warm => warm(local.as_deref(), &events),
+                            Job::Warm => warm(&local, &events),
                             Job::Synthesize(request) => {
-                                let event_id = request.event_id.clone();
-                                synthesize(
-                                    &runtime,
-                                    cloud.as_deref(),
-                                    local.as_deref(),
-                                    request,
-                                    &events,
+                                let outcome = local.synthesize_stream(
+                                    &request.text,
+                                    &request.voice_key,
+                                    |chunk| publish_chunk(&events, &request.event_id, chunk),
                                 );
-                                in_flight.lock().expect("tts in flight").remove(&event_id);
+                                finish(&events, &in_flight, request.event_id, outcome);
                             }
                         }
                     }
@@ -211,19 +167,38 @@ impl TtsEngine {
         };
 
         Self {
+            runtime,
             cloud,
             local,
+            events,
             jobs,
             in_flight,
             worker: Some(worker),
         }
     }
+
+    /// Speak one line with the cloud voice, beside whatever else is spoken.
+    fn speak_in_the_cloud(&self, request: TtsRequest) {
+        let cloud = Arc::clone(&self.cloud);
+        let events = self.events.clone();
+        let in_flight = Arc::clone(&self.in_flight);
+        let submitted = Instant::now();
+        // The task holds no handle to the runtime: the last one must not be
+        // dropped on one of the runtime's own threads.
+        self.runtime.spawn(async move {
+            let outcome = cloud
+                .speak(&request, submitted, |chunk| {
+                    publish_chunk(&events, &request.event_id, chunk);
+                })
+                .await;
+            finish(&events, &in_flight, request.event_id, outcome);
+        });
+    }
 }
 
 /// `_warm_local_tts` (`server.py:1796-1817`): a warmup failure is a degraded
 /// pill, never a dead engine — the player can still switch to cloud or off.
-fn warm(local: Option<&PocketTts>, events: &BackendSender) {
-    let Some(local) = local else { return };
+fn warm(local: &PocketTts, events: &BackendSender) {
     if let Err(error) = local.warm() {
         events.send(StatusEvent {
             subsystem: Subsystem::Tts,
@@ -239,84 +214,15 @@ fn warm(local: Option<&PocketTts>, events: &BackendSender) {
     }
 }
 
-fn synthesize(
-    runtime: &BackendRuntime,
-    cloud: Option<&CloudTts>,
-    local: Option<&PocketTts>,
-    request: TtsRequest,
-    events: &BackendSender,
-) {
-    let TtsRequest {
-        event_id,
-        text,
-        voice_key,
-        kind,
-    } = request;
-
-    match kind {
-        TtsBackendKind::Cloud => {
-            let Some(cloud) = cloud else {
-                return fail(events, &event_id, unavailable(kind), kind);
-            };
-            let streamed_to = event_id.clone();
-            let outcome = runtime.block_on(cloud.synthesize_stream(&text, &voice_key, |chunk| {
-                events.send(BackendEvent::TtsChunk {
-                    event_id: streamed_to.clone(),
-                    seq: chunk.seq,
-                    sample_rate: chunk.sample_rate,
-                    samples: chunk.samples,
-                });
-            }));
-            match outcome {
-                Ok(CloudSynthesis::Streamed(completion)) => {
-                    events.send(BackendEvent::TtsStreamEnd {
-                        event_id,
-                        chunk_count: completion.chunk_count,
-                        first_chunk_ms: completion.first_chunk_ms,
-                    })
-                }
-                Ok(CloudSynthesis::Buffered(wav)) => events.send(BackendEvent::TtsDone {
-                    event_id,
-                    result: Ok(wav),
-                }),
-                Err(error) => fail(events, &event_id, error, kind),
-            }
-        }
-        TtsBackendKind::Local => {
-            let Some(local) = local else {
-                return fail(events, &event_id, unavailable(kind), kind);
-            };
-            let streamed_to = event_id.clone();
-            let outcome = local.synthesize_stream(&text, &voice_key, |chunk| {
-                // Chunks reach the game the moment they exist: this is the whole
-                // point of the local voice.
-                events.send(BackendEvent::TtsChunk {
-                    event_id: streamed_to.clone(),
-                    seq: chunk.seq,
-                    sample_rate: chunk.sample_rate,
-                    samples: chunk.samples,
-                });
-            });
-            match outcome {
-                Ok(completion) => events.send(BackendEvent::TtsStreamEnd {
-                    event_id,
-                    chunk_count: completion.chunk_count,
-                    first_chunk_ms: completion.first_chunk_ms,
-                }),
-                // A stream that died halfway is still a failure: the game has
-                // played some samples, and the floor must be released.
-                Err(error) => fail(events, &event_id, error, kind),
-            }
-        }
-        TtsBackendKind::Off => fail(events, &event_id, unavailable(kind), kind),
-    }
-}
-
-fn unavailable(kind: TtsBackendKind) -> SpeechError {
-    SpeechError::new(format!(
-        "{} NPC voice backend is unavailable",
-        kind.as_str()
-    ))
+/// Sound reaches the game the moment it exists: this is the whole point of a
+/// voice that streams.
+fn publish_chunk(events: &BackendSender, event_id: &SpeechEventId, chunk: PcmChunk) {
+    events.send(BackendEvent::TtsChunk {
+        event_id: event_id.clone(),
+        seq: chunk.seq,
+        sample_rate: chunk.sample_rate,
+        samples: chunk.samples,
+    });
 }
 
 /// The **only** thing a finished synthesis publishes is its outcome.
@@ -330,25 +236,33 @@ fn unavailable(kind: TtsBackendKind) -> SpeechError {
 /// degrade above — which is what Python's driver queue published.
 ///
 /// `TtsDone(Err)` is what releases the conversation floor (the engine turns it
-/// into `TtsFailed`): a failed utterance must never hold the cast silent.
-fn fail(
+/// into `TtsFailed`): a failed utterance must never hold the cast silent. A
+/// stream that died halfway is a failure too: the game has played some of it.
+fn finish(
     events: &BackendSender,
-    event_id: &SpeechEventId,
-    error: SpeechError,
-    kind: TtsBackendKind,
+    in_flight: &InFlight,
+    event_id: SpeechEventId,
+    outcome: Result<StreamCompletion, SpeechError>,
 ) {
-    let _ = kind;
-    events.send(BackendEvent::TtsDone {
-        event_id: event_id.clone(),
-        result: Err(error),
+    in_flight.lock().expect("tts in flight").remove(&event_id);
+    events.send(match outcome {
+        Ok(completion) => BackendEvent::TtsStreamEnd {
+            event_id,
+            chunk_count: completion.chunk_count,
+            first_chunk_ms: completion.first_chunk_ms,
+        },
+        Err(error) => BackendEvent::TtsDone {
+            event_id,
+            result: Err(error),
+        },
     });
 }
 
 impl Tts for TtsEngine {
     fn available(&self, kind: TtsBackendKind) -> bool {
         match kind {
-            TtsBackendKind::Cloud => self.cloud.as_ref().is_some_and(|cloud| cloud.available()),
-            TtsBackendKind::Local => self.local.as_ref().is_some_and(|local| local.available()),
+            TtsBackendKind::Cloud => self.cloud.available(),
+            TtsBackendKind::Local => self.local.available(),
             TtsBackendKind::Off => false,
         }
     }
@@ -356,33 +270,35 @@ impl Tts for TtsEngine {
     /// Synchronous accept/refuse (D7). Every refusal is a `tts_failed` upstream,
     /// which releases the floor — the cast reads the line instead of speaking it.
     fn submit(&mut self, request: TtsRequest) -> Result<(), TtsSubmitError> {
-        if request.kind == TtsBackendKind::Off || !self.available(request.kind) {
+        if !self.available(request.kind) {
             return Err(TtsSubmitError::Unavailable);
         }
         let event_id = request.event_id.clone();
         {
             let mut in_flight = self.in_flight.lock().expect("tts in flight");
-            if !in_flight.insert(event_id.clone()) {
+            if in_flight.contains(&event_id) {
                 return Err(TtsSubmitError::PathInUse);
             }
-        }
-        match self.jobs.try_send(Job::Synthesize(request)) {
-            Ok(()) => Ok(()),
-            Err(TrySendError::Full(_)) => {
-                self.in_flight
-                    .lock()
-                    .expect("tts in flight")
-                    .remove(&event_id);
-                Err(TtsSubmitError::QueueFull)
+            // One is being spoken, and the rest wait for it.
+            if in_flight.len() > TTS_QUEUE_CAPACITY {
+                return Err(TtsSubmitError::QueueFull);
             }
-            Err(TrySendError::Disconnected(_)) => {
-                self.in_flight
-                    .lock()
-                    .expect("tts in flight")
-                    .remove(&event_id);
-                Err(TtsSubmitError::Unavailable)
-            }
+            in_flight.insert(event_id.clone());
         }
+        if request.kind == TtsBackendKind::Cloud {
+            self.speak_in_the_cloud(request);
+            return Ok(());
+        }
+        let refusal = match self.jobs.try_send(Job::Synthesize(request)) {
+            Ok(()) => return Ok(()),
+            Err(TrySendError::Full(_)) => TtsSubmitError::QueueFull,
+            Err(TrySendError::Disconnected(_)) => TtsSubmitError::Unavailable,
+        };
+        self.in_flight
+            .lock()
+            .expect("tts in flight")
+            .remove(&event_id);
+        Err(refusal)
     }
 
     fn warm(&mut self, kind: TtsBackendKind) {
@@ -398,13 +314,11 @@ impl Drop for TtsEngine {
     fn drop(&mut self) {
         // Kill the child first: the worker thread may be blocked reading its
         // stdout, and closing that pipe is what unblocks it.
-        if let Some(local) = &self.local {
-            local.close();
-        }
+        self.local.close();
         // Closing the queue ends the thread once it has drained. Deliberately
-        // **not** joined: a provider call with 30 seconds left on its timeout
-        // must not hold the game's exit open (Python joined for 0.1 s and moved
-        // on for the same reason).
+        // **not** joined: a line that is still being made must not hold the
+        // game's exit open (Python joined for 0.1 s and moved on for the same
+        // reason). Cloud lines end with the runtime.
         let (dead, _) = bounded(0);
         drop(std::mem::replace(&mut self.jobs, dead));
         self.worker.take();
@@ -417,8 +331,10 @@ mod tests {
     use crate::{
         config::{BackendsConfig, BackendsOptions, Environment},
         events::backend_channel,
+        testing::{MockVoices, VoiceScript},
         worker::tests::StubWorker,
     };
+    use cathedral_sim::{ActorId, TtsSpeaker};
     use crossbeam_channel::Receiver;
     use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 
@@ -448,28 +364,28 @@ mod tests {
             event_id: event(sequence),
             text: "Two coppers, and not one less.".to_string(),
             voice_key: "sven".to_string(),
+            speaker: TtsSpeaker {
+                actor_id: ActorId::from_raw("sv3n1"),
+                gender: Some("m".to_string()),
+                age: Some(40),
+            },
             kind,
         }
     }
 
-    fn streamed_wav_body() -> Vec<u8> {
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(b"RIFF");
-        bytes.extend_from_slice(&u32::MAX.to_le_bytes());
-        bytes.extend_from_slice(b"WAVE");
-        bytes.extend_from_slice(b"fmt ");
-        bytes.extend_from_slice(&16u32.to_le_bytes());
-        bytes.extend_from_slice(&1u16.to_le_bytes());
-        bytes.extend_from_slice(&1u16.to_le_bytes());
-        bytes.extend_from_slice(&24_000u32.to_le_bytes());
-        bytes.extend_from_slice(&48_000u32.to_le_bytes());
-        bytes.extend_from_slice(&2u16.to_le_bytes());
-        bytes.extend_from_slice(&16u16.to_le_bytes());
-        bytes.extend_from_slice(b"data");
-        bytes.extend_from_slice(&u32::MAX.to_le_bytes());
-        bytes.extend_from_slice(&100i16.to_le_bytes());
-        bytes.extend_from_slice(&(-200i16).to_le_bytes());
-        bytes
+    /// An engine with the mock for a cloud and no local worker.
+    fn cloud_engine(server: &MockVoices) -> (TtsEngine, Receiver<BackendEvent>) {
+        let (sender, events) = backend_channel();
+        let speech = settings(
+            &[
+                ("ELEVENLABS_API_KEY", "xi-test"),
+                ("ELEVENLABS_TTS_URL", &server.url()),
+            ],
+            PathBuf::from("/nonexistent"),
+            "uv",
+        );
+        let runtime = BackendRuntime::new().expect("runtime");
+        (TtsEngine::new(runtime, &speech, sender), events)
     }
 
     fn next(events: &Receiver<BackendEvent>) -> BackendEvent {
@@ -484,20 +400,8 @@ mod tests {
     /// every row twice.
     #[test]
     fn a_cloud_utterance_streams_pcm_chunks_on_the_channel() {
-        let server = crate::testing::MockServer::start(vec![crate::testing::MockServer::ok_bytes(
-            &streamed_wav_body(),
-        )]);
-        let runtime = BackendRuntime::new().expect("runtime");
-        let (sender, events) = backend_channel();
-        let speech = settings(
-            &[
-                ("OPENAI_API_KEY", "sk"),
-                ("OPENAI_BASE_URL", &server.base_url()),
-            ],
-            PathBuf::from("/nonexistent"),
-            "uv",
-        );
-        let mut tts = TtsEngine::new(runtime, &speech, sender);
+        let server = MockVoices::start(vec![VoiceScript::speaking(&[100, -200])]);
+        let (mut tts, events) = cloud_engine(&server);
 
         assert!(tts.available(TtsBackendKind::Cloud));
         assert!(!tts.available(TtsBackendKind::Local), "no worker script");
@@ -538,21 +442,8 @@ mod tests {
     /// and it is the only thing published. The `degraded` pill is the router's.
     #[test]
     fn a_failed_utterance_reports_a_failure_the_floor_can_release() {
-        let server = crate::testing::MockServer::start(vec![
-            crate::testing::MockServer::status(503, "down"),
-            crate::testing::MockServer::status(503, "down"),
-        ]);
-        let runtime = BackendRuntime::new().expect("runtime");
-        let (sender, events) = backend_channel();
-        let speech = settings(
-            &[
-                ("OPENAI_API_KEY", "sk"),
-                ("OPENAI_BASE_URL", &server.base_url()),
-            ],
-            PathBuf::from("/nonexistent"),
-            "uv",
-        );
-        let mut tts = TtsEngine::new(runtime, &speech, sender);
+        let server = MockVoices::start(vec![VoiceScript::Refuse(503, "down")]);
+        let (mut tts, events) = cloud_engine(&server);
         tts.submit(request(2, TtsBackendKind::Cloud))
             .expect("accepted");
 
@@ -631,23 +522,12 @@ mod tests {
     /// the floor decides whether to wait on that answer alone.
     #[test]
     fn submit_refuses_synchronously_when_the_queue_is_full() {
-        // A provider that accepts the connection and never answers: the worker
-        // thread stays inside the first utterance for the whole test.
-        let server = crate::testing::MockServer::start(vec![crate::testing::MockServer::hang()]);
-        let runtime = BackendRuntime::new().expect("runtime");
-        let (sender, _events) = backend_channel();
-        let speech = settings(
-            &[
-                ("OPENAI_API_KEY", "sk"),
-                ("OPENAI_BASE_URL", &server.base_url()),
-            ],
-            PathBuf::from("/nonexistent"),
-            "uv",
-        );
-        let mut tts = TtsEngine::new(runtime, &speech, sender);
+        // A provider that takes the connection and never says a word.
+        let server = MockVoices::start(vec![VoiceScript::Silent]);
+        let (mut tts, _events) = cloud_engine(&server);
 
-        // The provider never answers, so the worker never comes back for more:
-        // one utterance in its hands, thirty-two in the queue, and no more.
+        // No line is ever finished: thirty-two beside the one being spoken, and
+        // no more.
         let mut accepted = 0;
         let mut refusals = Vec::new();
         for sequence in 0..(TTS_QUEUE_CAPACITY as i64 + 4) {
@@ -656,10 +536,7 @@ mod tests {
                 Err(error) => refusals.push(error),
             }
         }
-        assert!(
-            accepted <= TTS_QUEUE_CAPACITY + 1,
-            "thirty-two queued plus the one being spoken: {accepted}"
-        );
+        assert_eq!(accepted, TTS_QUEUE_CAPACITY + 1);
         assert!(!refusals.is_empty(), "the queue has a bottom");
         assert!(
             refusals
@@ -672,18 +549,8 @@ mod tests {
     /// The same utterance twice is a bug in the caller, and a refusal here.
     #[test]
     fn the_same_event_cannot_be_synthesized_twice_at_once() {
-        let server = crate::testing::MockServer::start(vec![crate::testing::MockServer::hang()]);
-        let runtime = BackendRuntime::new().expect("runtime");
-        let (sender, _events) = backend_channel();
-        let speech = settings(
-            &[
-                ("OPENAI_API_KEY", "sk"),
-                ("OPENAI_BASE_URL", &server.base_url()),
-            ],
-            PathBuf::from("/nonexistent"),
-            "uv",
-        );
-        let mut tts = TtsEngine::new(runtime, &speech, sender);
+        let server = MockVoices::start(vec![VoiceScript::Silent]);
+        let (mut tts, _events) = cloud_engine(&server);
 
         tts.submit(request(7, TtsBackendKind::Cloud))
             .expect("accepted");
@@ -691,6 +558,30 @@ mod tests {
             tts.submit(request(7, TtsBackendKind::Cloud)),
             Err(TtsSubmitError::PathInUse),
         );
+    }
+
+    /// A voice that is slow to wake keeps nobody else waiting.
+    #[test]
+    fn two_people_speak_at_once() {
+        let server = MockVoices::start(vec![
+            VoiceScript::Silent,
+            VoiceScript::speaking(&[7, 8, 9]),
+        ]);
+        let (mut tts, events) = cloud_engine(&server);
+        tts.submit(request(1, TtsBackendKind::Cloud))
+            .expect("accepted");
+        server.wait_for_connections(1);
+        tts.submit(request(2, TtsBackendKind::Cloud))
+            .expect("accepted");
+
+        assert!(matches!(
+            next(&events),
+            BackendEvent::TtsChunk { event_id, seq: 0, .. } if event_id == event(2)
+        ));
+        assert!(matches!(
+            next(&events),
+            BackendEvent::TtsStreamEnd { event_id, .. } if event_id == event(2)
+        ));
     }
 
     #[test]
@@ -739,50 +630,10 @@ mod tests {
     }
 
     #[test]
-    fn voice_resolution_prefers_the_qualified_override_and_rejects_hostile_names() {
-        let plain = settings(&[], PathBuf::from("/nonexistent"), "uv");
-        assert_eq!(
-            resolve_openai_voice(&plain, "ilse").expect("a voice"),
-            "nova"
-        );
-        assert_eq!(
-            resolve_openai_voice(&plain, " SVEN ").expect("a voice"),
-            "onyx"
-        );
-        assert_eq!(
-            resolve_openai_voice(&plain, "conny").expect("a voice"),
-            "echo"
-        );
-        assert!(resolve_openai_voice(&plain, "gandalf").is_err());
-        assert!(resolve_openai_voice(&plain, "").is_err());
-
-        let overridden = settings(
-            &[
-                ("TTS_VOICE_SVEN", "alloy"),
-                ("TTS_OPENAI_VOICE_ILSE", "shimmer"),
-            ],
-            PathBuf::from("/nonexistent"),
-            "uv",
-        );
-        assert_eq!(
-            resolve_openai_voice(&overridden, "sven").expect("a voice"),
-            "alloy"
-        );
-        assert_eq!(
-            resolve_openai_voice(&overridden, "ilse").expect("a voice"),
-            "shimmer"
-        );
-
-        let hostile = settings(
-            &[("TTS_VOICE_ILSE", "../../bad")],
-            PathBuf::from("/nonexistent"),
-            "uv",
-        );
-        assert_eq!(
-            resolve_openai_voice(&hostile, "ilse")
-                .expect_err("a path is not a voice")
-                .presentable,
-            "configured voice contains invalid characters"
-        );
+    fn the_local_backend_knows_three_voices_by_name() {
+        assert_eq!(logical_voice(" SVEN ").expect("a voice"), "sven");
+        assert_eq!(logical_voice("ilse").expect("a voice"), "ilse");
+        assert!(logical_voice("gandalf").is_err());
+        assert!(logical_voice("").is_err());
     }
 }

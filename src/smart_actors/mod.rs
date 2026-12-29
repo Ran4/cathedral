@@ -89,6 +89,8 @@ pub struct SmartActorsConfig {
     /// Still needed: the local speech models (Canary-Qwen, Pocket TTS) run as
     /// `uv` worker subprocesses. Nothing else is spawned any more.
     pub uv_binary: String,
+    /// NPC voices at startup: "cloud" (ElevenLabs), "local" (Pocket TTS) or
+    /// "off".
     pub tts_backend: String,
     /// Player transcription at startup: "cloud" (OpenAI) or "local"
     /// (Canary-Qwen FP16).
@@ -2510,6 +2512,9 @@ fn apply_status(
         && let Some(backend) = backend.as_deref()
     {
         hud.apply_transcription_status(backend, &state, message.as_deref());
+    }
+    if subsystem == "tts" {
+        hud.apply_npc_voice_status(&state, message.as_deref());
     }
     if matches!(state.as_str(), "degraded" | "unavailable")
         && let Some(message) = message

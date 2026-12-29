@@ -6,7 +6,9 @@
 //! * **Real environment variables win over `prompt_playgound/.env`**
 //!   (python-dotenv's no-override default; llm-headless.md §1.1). The `.env`
 //!   keeps being read from that directory so the ML workers and the Rust engine
-//!   never disagree about where the keys live (risk 9).
+//!   never disagree about where the keys live (risk 9). The key of the cloud
+//!   voices is the exception: it lives in the `.env` of the repo root, with the
+//!   scripts that already use it, and nothing else is read from there.
 //! * **Capabilities are probed without touching the network** (llm-headless.md
 //!   §1.8, risk 13): a key that exists but is wrong still reports `llm: true`
 //!   and degrades at the first completion, exactly as today.
@@ -22,6 +24,9 @@ use cathedral_sim::TtsBackendKind;
 
 /// `prompt_playgound/.env`, relative to the repo root (the game's cwd).
 pub const DEFAULT_DOTENV_PATH: &str = "prompt_playgound/.env";
+/// The repo root's own `.env`, which the scripts read. The game takes the key
+/// of the cloud voices from it and nothing else.
+pub const VOICE_DOTENV_PATH: &str = ".env";
 /// Where the uv worker scripts live until P7 relocates them.
 pub const DEFAULT_WORKERS_DIR: &str = "prompt_playgound";
 /// `speech_client.py:706` — local STT worker.
@@ -64,7 +69,11 @@ pub const DEFAULT_STT_MODEL: &str = "gpt-4o-transcribe";
 pub const DEFAULT_LOCAL_STT_MODEL: &str = "nvidia/canary-qwen-2.5b";
 pub const DEFAULT_REALTIME_STT_MODEL: &str = "gpt-realtime-whisper";
 pub const DEFAULT_REALTIME_URL: &str = "wss://api.openai.com/v1/realtime?intent=transcription";
-pub const DEFAULT_TTS_MODEL: &str = "tts-1";
+/// The cloud voices. ElevenLabs serves v4 Turbo on this address alone.
+pub const ELEVENLABS_KEY_ENV: &str = "ELEVENLABS_API_KEY";
+pub const DEFAULT_ELEVENLABS_URL: &str =
+    "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input";
+pub const DEFAULT_ELEVENLABS_MODEL: &str = "eleven_v4_turbo";
 /// The OpenAI SDK's default base URL, spelled out (it is a field so the tests
 /// can point the client at a loopback mock).
 pub const DEFAULT_SPEECH_BASE_URL: &str = "https://api.openai.com/v1";
@@ -82,9 +91,6 @@ pub const MIN_STREAM_GRACE_SECONDS: f64 = 0.2;
 /// The three logical NPC voices (`speech_client.py:38-43`). Order is the
 /// prompt's cast order.
 pub const LOGICAL_NPC_VOICES: [&str; 3] = ["sven", "conny", "ilse"];
-/// `DEFAULT_OPENAI_VOICES` (`speech_client.py:38-42`).
-pub const DEFAULT_OPENAI_VOICES: [(&str, &str); 3] =
-    [("sven", "onyx"), ("conny", "echo"), ("ilse", "nova")];
 /// Python pins both workers to 3.12 by default (`speech_client.py:258, 711`).
 pub const DEFAULT_WORKER_PYTHON: &str = "3.12";
 
@@ -202,7 +208,10 @@ impl Environment {
             for (key, value) in entries.flatten() {
                 if let std::collections::btree_map::Entry::Vacant(slot) = vars.entry(key.clone()) {
                     slot.insert(value.clone());
-                    dotenv_only.insert(key, value);
+                    // The workers have no use for the key of the cloud voices.
+                    if key != ELEVENLABS_KEY_ENV {
+                        dotenv_only.insert(key, value);
+                    }
                 }
             }
         }
@@ -211,6 +220,20 @@ impl Environment {
             dotenv_only,
             home: home_dir(),
         }
+    }
+
+    /// Take the key of the cloud voices from `path` if neither the process nor
+    /// `prompt_playgound/.env` has it. The other names in that file belong to
+    /// the scripts: read here, they could change which model the cast thinks
+    /// with.
+    pub fn with_voice_key_from(mut self, path: &Path) -> Self {
+        if self.trimmed(ELEVENLABS_KEY_ENV).is_none()
+            && let Ok(entries) = dotenvy::from_path_iter(path)
+            && let Some((key, value)) = entries.flatten().find(|(key, _)| key == ELEVENLABS_KEY_ENV)
+        {
+            self.vars.insert(key, value);
+        }
+        self
     }
 
     /// A deterministic environment for tests.
@@ -330,7 +353,8 @@ impl LlmSettings {
 /// Non-network availability, as reported at the handshake (`server.py:837-846`).
 ///
 /// Each subsystem degrades independently: a missing `MOONSHOT_API_KEY` never
-/// takes speech down, and a missing `OPENAI_API_KEY` never takes cognition down.
+/// takes speech down, and a missing `OPENAI_API_KEY` never takes cognition or
+/// the cloud voices down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BackendCapabilities {
     pub llm: bool,
@@ -391,21 +415,48 @@ impl Default for RealtimeSettings {
     }
 }
 
+/// A key that no `{:?}` can put into a log.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    /// The key itself, for the request that needs it.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Secret(***)")
+    }
+}
+
+/// The cloud voices (`tts_elevenlabs.rs`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ElevenLabsSettings {
+    /// Without it the cloud voices are unavailable, and nothing else is.
+    pub api_key: Option<Secret>,
+    pub url: String,
+    pub model: String,
+}
+
 /// Everything the speech backends read from the environment
 /// (`speech-python.md` §6), resolved once at startup.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpeechSettings {
-    /// Cloud STT/TTS/realtime all hang off this one key; without it they are
+    /// Cloud STT and realtime hang off this one key; without it they are
     /// unavailable and the local workers carry on regardless.
     pub api_key: Option<String>,
     pub base_url: String,
     pub stt_model: String,
-    pub tts_model: String,
     pub timeout_seconds: f64,
     pub realtime: RealtimeSettings,
-    /// Raw `TTS_OPENAI_VOICE_*` / legacy `TTS_VOICE_*` overrides, resolved and
-    /// validated per request (`_resolve_voice`, `speech_client.py:110-134`).
-    pub voice_overrides: BTreeMap<String, String>,
+    pub elevenlabs: ElevenLabsSettings,
     /// uv worker launch knobs.
     pub uv_binary: String,
     pub workers_dir: PathBuf,
@@ -425,19 +476,6 @@ pub struct SpeechSettings {
 
 impl SpeechSettings {
     fn resolve(environment: &Environment, options: &BackendsOptions) -> Self {
-        let mut voice_overrides = BTreeMap::new();
-        for key in LOGICAL_NPC_VOICES {
-            let upper = key.to_uppercase();
-            for variable in [
-                format!("TTS_OPENAI_VOICE_{upper}"),
-                format!("TTS_VOICE_{upper}"),
-            ] {
-                if let Some(value) = environment.trimmed(&variable) {
-                    voice_overrides.insert(variable, value.to_string());
-                }
-            }
-        }
-
         let grace_milliseconds = environment.float(
             "STT_STREAM_COMPLETION_GRACE_MS",
             DEFAULT_STREAM_GRACE_SECONDS * 1_000.0,
@@ -452,10 +490,6 @@ impl SpeechSettings {
             stt_model: environment
                 .trimmed("STT_MODEL")
                 .unwrap_or(DEFAULT_STT_MODEL)
-                .to_string(),
-            tts_model: environment
-                .trimmed("TTS_MODEL")
-                .unwrap_or(DEFAULT_TTS_MODEL)
                 .to_string(),
             timeout_seconds: environment
                 .float("SPEECH_TIMEOUT_SECONDS", DEFAULT_SPEECH_TIMEOUT_SECONDS),
@@ -483,7 +517,17 @@ impl SpeechSettings {
                     .filter(|count| *count > 0)
                     .unwrap_or(DEFAULT_REALTIME_MAX_IN_FLIGHT),
             },
-            voice_overrides,
+            elevenlabs: ElevenLabsSettings {
+                api_key: environment.trimmed(ELEVENLABS_KEY_ENV).map(Secret::new),
+                url: environment
+                    .trimmed("ELEVENLABS_TTS_URL")
+                    .unwrap_or(DEFAULT_ELEVENLABS_URL)
+                    .to_string(),
+                model: environment
+                    .trimmed("ELEVENLABS_TTS_MODEL")
+                    .unwrap_or(DEFAULT_ELEVENLABS_MODEL)
+                    .to_string(),
+            },
             uv_binary: options.uv_binary.clone(),
             workers_dir: options.workers_dir.clone(),
             local_stt_python: environment
@@ -612,7 +656,10 @@ impl std::error::Error for LlmConfigError {}
 impl BackendsConfig {
     /// Read the process environment (plus `.env`) and probe the disk.
     pub fn load(options: &BackendsOptions) -> Self {
-        let environment = Environment::from_process(options.dotenv_path.as_deref());
+        let mut environment = Environment::from_process(options.dotenv_path.as_deref());
+        if !options.fake_mode {
+            environment = environment.with_voice_key_from(Path::new(VOICE_DOTENV_PATH));
+        }
         Self::resolve(&environment, options)
     }
 
@@ -630,7 +677,7 @@ impl BackendsConfig {
                 llm: llm.is_ok(),
                 stt_cloud: cloud_speech,
                 stt_local: uv && options.workers_dir.join(CANARY_WORKER_SCRIPT).is_file(),
-                tts_cloud: cloud_speech,
+                tts_cloud: environment.trimmed(ELEVENLABS_KEY_ENV).is_some(),
                 tts_local: uv && options.workers_dir.join(POCKET_WORKER_SCRIPT).is_file(),
             }
         };
@@ -852,9 +899,11 @@ mod tests {
         let config = BackendsConfig::resolve(&env(&[("OPENAI_API_KEY", "sk-o")]), &options);
         let capabilities = config.capabilities();
         // No MOONSHOT key and the default provider is moonshot: cognition is out,
-        // speech is not.
+        // the microphone is not. The cloud voices have a key of their own.
         assert!(!capabilities.llm);
-        assert!(capabilities.stt_cloud && capabilities.tts_cloud);
+        assert!(capabilities.stt_cloud && !capabilities.tts_cloud);
+        let voices = BackendsConfig::resolve(&env(&[(ELEVENLABS_KEY_ENV, "xi-o")]), &options);
+        assert!(voices.capabilities().tts_cloud && !voices.capabilities().stt_cloud);
         assert!(capabilities.tts_local, "pocket worker script exists");
         assert!(!capabilities.stt_local, "canary worker script does not");
         assert!(capabilities.stt() && capabilities.tts());
@@ -873,7 +922,12 @@ mod tests {
         let speech = BackendsConfig::resolve(&env(&[]), &options()).speech;
         assert_eq!(speech.api_key, None, "no key, no cloud speech");
         assert_eq!(speech.stt_model, "gpt-4o-transcribe");
-        assert_eq!(speech.tts_model, "tts-1");
+        assert_eq!(speech.elevenlabs.api_key, None);
+        assert_eq!(speech.elevenlabs.model, "eleven_v4_turbo");
+        assert_eq!(
+            speech.elevenlabs.url,
+            "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input"
+        );
         assert_eq!(speech.timeout_seconds, 30.0);
         assert_eq!(speech.base_url, "https://api.openai.com/v1");
         assert_eq!(speech.local_stt_python, "3.12");
@@ -893,7 +947,11 @@ mod tests {
             &env(&[
                 ("OPENAI_API_KEY", " sk-speech \n"),
                 ("STT_MODEL", "whisper-next"),
-                ("TTS_MODEL", "tts-2"),
+                // OpenAI's old voice model, which some `.env` may still name.
+                ("TTS_MODEL", "tts-1"),
+                ("ELEVENLABS_API_KEY", " xi-voices \n"),
+                ("ELEVENLABS_TTS_MODEL", "eleven_v5_turbo"),
+                ("ELEVENLABS_TTS_URL", "ws://127.0.0.1:9/voices"),
                 ("SPEECH_TIMEOUT_SECONDS", "12"),
                 ("LOCAL_STT_PYTHON", "3.13"),
                 ("LOCAL_TTS_PYTHON", "3.11"),
@@ -908,14 +966,15 @@ mod tests {
                 ("STT_REALTIME_MAX_IN_FLIGHT", "9"),
                 ("STT_STREAM_COMPLETION_GRACE_MS", "3500"),
                 ("SMART_ACTORS_TTS_BACKEND", "  CLOUD "),
-                ("TTS_VOICE_SVEN", "alloy"),
             ]),
             &options(),
         )
         .speech;
         assert_eq!(speech.api_key.as_deref(), Some("sk-speech"), "trimmed");
         assert_eq!(speech.stt_model, "whisper-next");
-        assert_eq!(speech.tts_model, "tts-2");
+        assert_eq!(speech.elevenlabs.api_key, Some(Secret::new("xi-voices")));
+        assert_eq!(speech.elevenlabs.model, "eleven_v5_turbo");
+        assert_eq!(speech.elevenlabs.url, "ws://127.0.0.1:9/voices");
         assert_eq!(speech.timeout_seconds, 12.0);
         assert_eq!(speech.local_stt_python, "3.13");
         assert_eq!(speech.local_tts_python, "3.11");
@@ -930,13 +989,42 @@ mod tests {
         assert_eq!(speech.realtime.max_in_flight, 9);
         assert_eq!(speech.stream_grace_seconds, 3.5);
         assert_eq!(speech.tts_backend, "cloud", "trimmed and lowercased");
-        assert_eq!(
-            speech
-                .voice_overrides
-                .get("TTS_VOICE_SVEN")
-                .map(String::as_str),
-            Some("alloy")
+        assert!(
+            !format!("{speech:?}").contains("xi-voices"),
+            "the key of the voices never reaches a log by way of {{:?}}"
         );
+    }
+
+    /// The key lives in the repo root's `.env`, next to names that are the
+    /// scripts' own and must not reach the game.
+    #[test]
+    fn the_voice_key_is_all_that_is_taken_from_the_root_dotenv() {
+        let directory = tempdir("voice-key");
+        let root = directory.join("root.env");
+        std::fs::write(
+            &root,
+            "OPENAI_API_KEY=sk-scripts\nELEVENLABS_API_KEY=xi-root\nLLM_PROVIDER=openai\n",
+        )
+        .expect("dotenv");
+        let key = |environment: Environment| {
+            let environment = environment.with_voice_key_from(&root);
+            assert_eq!(environment.get("OPENAI_API_KEY"), None);
+            assert_eq!(environment.get("LLM_PROVIDER"), None);
+            assert!(environment.worker_env().is_empty(), "the workers get no key");
+            environment.get(ELEVENLABS_KEY_ENV).map(str::to_string)
+        };
+        assert_eq!(key(env(&[])).as_deref(), Some("xi-root"));
+        assert_eq!(key(env(&[(ELEVENLABS_KEY_ENV, "  ")])).as_deref(), Some("xi-root"));
+        assert_eq!(
+            key(env(&[(ELEVENLABS_KEY_ENV, "xi-process")])).as_deref(),
+            Some("xi-process"),
+            "a real environment variable wins"
+        );
+
+        // No such file: no key, and nothing to complain about.
+        let none = env(&[]).with_voice_key_from(&directory.join("nowhere.env"));
+        assert_eq!(none.get(ELEVENLABS_KEY_ENV), None);
+        std::fs::remove_dir_all(&directory).ok();
     }
 
     /// A grace window shorter than 200 ms is a fallback storm (`server.py:570-576`).

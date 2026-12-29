@@ -23,7 +23,10 @@ One JSON object per line, chronological. Fields:
   - `"engine"` — the in-process actor engine's diagnostics (the `[smart actors]
     …` lines) and its failures
   - `"stt"` / `"tts"` — a local speech worker's stderr (Canary-Qwen, Pocket
-    TTS), one record per line; only present when a local backend is in use
+    TTS), one record per line. `"tts"` also has the cloud voices, a line per
+    utterance (`speech-12#0 gr8tp: voice poppy (…), first sound after 182 ms, …`,
+    or why it failed), and for every kind of voice when it began to be heard
+    (`starting NPC voice speech-12 201 ms after its text`)
   - `"drive"` — `CATHEDRAL_DRIVE` script evidence lines, e.g. `[drive] 1.0s key F5`
 - `level` — `INFO` / `WARN` / `ERROR` (non-rust sources are `INFO` unless failing)
 - `message` — the log text

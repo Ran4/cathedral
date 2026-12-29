@@ -157,7 +157,7 @@ pub use traits::{
     Cognition, CognitionBusy, CognitionError, Completion, NullSight, NullTranscription, NullTts,
     PovFrame, RealtimeResult, Sight, SpeechError, SttBackendKind, SttSubmitError, Transcription,
     TranscriptionJobId, TranscriptionOutcome, Tts, TtsBackendKind, TtsOutcome, TtsRequest,
-    TtsSubmitError,
+    TtsSpeaker, TtsSubmitError,
 };
 pub use weather::{
     LightningStrike, PrecipitationKind, Shelter, ShelterAccess, ShelterCover, ShelterError,

@@ -46,7 +46,7 @@ use crate::{
     traits::{
         RealtimeResult, SpeechError, SttBackendKind, SttSubmitError, Transcription,
         TranscriptionJobId, TranscriptionOutcome, Tts, TtsBackendKind, TtsOutcome, TtsRequest,
-        TtsSubmitError,
+        TtsSpeaker, TtsSubmitError,
     },
     world::{SpatialActorUpdate, World},
 };
@@ -1117,6 +1117,11 @@ impl SpeechRouter {
             event_id: event_id.clone(),
             text: text.to_string(),
             voice_key: voice_key.to_string(),
+            speaker: TtsSpeaker {
+                actor_id: actor_id.clone(),
+                gender: speaker.lore().map(|lore| lore.gender.clone()),
+                age: speaker.lore().map(|lore| lore.age),
+            },
             // Queue-time capture (test 19): a mode switch while this line is
             // synthesizing must not re-route it.
             kind: selected,

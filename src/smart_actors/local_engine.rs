@@ -650,9 +650,10 @@ fn with_extra_ambient(
 /// do.
 ///
 /// The capabilities are the probe's, unedited (`server.py:837-846`): a missing
-/// `OPENAI_API_KEY` costs the player his microphone and the cast its cloud
-/// voice, and nothing else — cognition, the local Canary worker and the local
-/// Pocket voice each stand or fall on their own. `fake_backend` replaces every
+/// `OPENAI_API_KEY` costs the player his microphone, a missing
+/// `ELEVENLABS_API_KEY` costs the cast its cloud voices, and neither costs
+/// anything else — cognition, the local Canary worker and the local Pocket
+/// voice each stand or fall on their own. `fake_backend` replaces every
 /// provider with an offline stand-in and therefore reports everything available.
 fn build(
     city: City,

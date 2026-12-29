@@ -831,6 +831,7 @@ pub fn start_ready_audio(
         let timed_out = now - expected.queued_at > TTS_WAIT_SECONDS;
         let event_id = expected.event_id.clone();
         let position = expected.position;
+        let queued_at = expected.queued_at;
         let pcm_ready = state
             .pcm_streams
             .get(&event_id)
@@ -941,9 +942,15 @@ pub fn start_ready_audio(
             event_id: event_id.clone(),
             started_at: now,
         });
-        println!(
-            "[smart actors/audio] starting NPC voice {event_id}: distance={distance:.2}m gain={gain:.3}"
+        // What the player waited, in the log as well: with everything between
+        // the provider's first sound and the loudspeaker, and with the line
+        // before this one if that was still being spoken.
+        let line = format!(
+            "[smart actors/audio] starting NPC voice {event_id} {:.0} ms after its text: distance={distance:.2}m gain={gain:.3}",
+            (now - queued_at) * 1_000.0
         );
+        println!("{line}");
+        crate::session_log::log_line("tts", "INFO", &line);
         return;
     }
 }

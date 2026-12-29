@@ -127,7 +127,7 @@ pub(super) fn spawn_config_menu(mut commands: Commands, fonts: Option<Res<Cathed
                         panel,
                         SettingRow::NpcVoices,
                         "NPC voices' text to speech (TTS) model",
-                        "Cloud OpenAI",
+                        "Cloud ElevenLabs",
                         "Local Pocket TTS",
                         &body_font,
                     );
@@ -630,7 +630,7 @@ pub(super) fn update_config_menu(
 
     for (row, mut text, mut color) in &mut statuses {
         let (value, value_color) = match row.0 {
-            SettingRow::NpcVoices => tts_status_line(hud_state.connection, runtime),
+            SettingRow::NpcVoices => tts_status_line(&hud_state, runtime),
             SettingRow::PlayerVoice => {
                 stt_status_line(hud_state.connection, &hud_state, stt_selected)
             }
@@ -643,10 +643,10 @@ pub(super) fn update_config_menu(
 }
 
 fn tts_status_line(
-    connection: ConnectionUiState,
+    hud_state: &SmartActorHudState,
     runtime: Option<&SmartActorRuntime>,
 ) -> (String, Color) {
-    match connection {
+    match hud_state.connection {
         ConnectionUiState::Disabled => ("Disabled in config.ron".into(), hud::OFFLINE),
         ConnectionUiState::Starting => ("Starting…".into(), hud::DEGRADED),
         ConnectionUiState::Offline => ("Actor service offline".into(), hud::OFFLINE),
@@ -658,7 +658,10 @@ fn tts_status_line(
                 ("Off — press X to cycle".into(), hud::MUTED)
             }
             Some(runtime) if !runtime.tts_available => ("Unavailable".into(), hud::OFFLINE),
-            Some(_) => ("Working".into(), hud::ONLINE),
+            Some(_) => match hud_state.npc_voice_problem() {
+                Some(problem) => (problem.into(), hud::OFFLINE),
+                None => ("Working".into(), hud::ONLINE),
+            },
             None => ("Unavailable".into(), hud::OFFLINE),
         },
     }
@@ -830,31 +833,33 @@ mod tests {
 
     #[test]
     fn tts_status_reports_lifecycle() {
+        let mut hud_state = SmartActorHudState::default();
         let mut runtime = SmartActorRuntime::starting(false);
+        hud_state.connection = ConnectionUiState::Offline;
         assert_eq!(
-            tts_status_line(ConnectionUiState::Offline, Some(&runtime)).0,
+            tts_status_line(&hud_state, Some(&runtime)).0,
             "Actor service offline"
         );
+        hud_state.connection = ConnectionUiState::Online;
 
         runtime.connected = true;
         runtime.ready = true;
         runtime.tts_available = true;
         runtime.tts_selected = TtsBackend::Local;
+        assert_eq!(tts_status_line(&hud_state, Some(&runtime)).0, "Working");
+        hud_state.apply_npc_voice_status("degraded", Some("ElevenLabs is out of credits"));
         assert_eq!(
-            tts_status_line(ConnectionUiState::Online, Some(&runtime)).0,
-            "Working"
+            tts_status_line(&hud_state, Some(&runtime)).0,
+            "ElevenLabs is out of credits"
         );
 
         runtime.tts_selection_pending = Some(("tts-mode-1".into(), TtsBackend::Cloud));
-        assert_eq!(
-            tts_status_line(ConnectionUiState::Online, Some(&runtime)).0,
-            "Switching…"
-        );
+        assert_eq!(tts_status_line(&hud_state, Some(&runtime)).0, "Switching…");
 
         runtime.tts_selection_pending = None;
         runtime.tts_selected = TtsBackend::Off;
         assert_eq!(
-            tts_status_line(ConnectionUiState::Online, Some(&runtime)).0,
+            tts_status_line(&hud_state, Some(&runtime)).0,
             "Off — press X to cycle"
         );
     }

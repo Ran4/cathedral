@@ -304,11 +304,25 @@ pub enum TtsSubmitError {
     PathInUse,
 }
 
+/// Who is speaking: what a backend with a voice for every person casts by.
+///
+/// It is read off the world when the line is queued, never out of a stored
+/// voice, so a city saved before the voices were cast speaks with the new ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TtsSpeaker {
+    pub actor_id: ActorId,
+    /// `f` or `m`, as the lore sheet has it; `None` for somebody without one.
+    pub gender: Option<String>,
+    pub age: Option<u16>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TtsRequest {
     pub event_id: SpeechEventId,
     pub text: String,
+    /// One of the three logical voices, which is all the local backend has.
     pub voice_key: String,
+    pub speaker: TtsSpeaker,
     pub kind: TtsBackendKind,
 }
 

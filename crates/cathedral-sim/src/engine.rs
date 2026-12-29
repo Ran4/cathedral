@@ -135,7 +135,8 @@ const STATE_SELECTED: &str = "selected";
 /// What this engine can actually do (`server.py:837-849`).
 ///
 /// Three independent capabilities, computed once at construction: a missing
-/// `OPENAI_API_KEY` must take voices down without taking cognition with it. The
+/// `ELEVENLABS_API_KEY` must take the cloud voices down without taking the
+/// microphone or cognition with it. The
 /// derived `stt`/`tts` ORs are kept so the HUD does not re-derive them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {

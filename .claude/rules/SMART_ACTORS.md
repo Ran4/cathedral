@@ -14,9 +14,16 @@ people" rule) are in `crates/cathedral-sim/AGENTS.md`. So is what the city that 
 simulation, which is flat in both cities.
 
 Three capabilities are probed at startup and reported independently: LLM cognition, player speech-to-text
-(cloud OpenAI gpt-4o-transcribe or local Canary-Qwen), and NPC voices (streaming local Pocket TTS, streaming cloud OpenAI, or off). Each degrades on its own — a missing API key never takes the others down. The Esc settings
+(cloud OpenAI gpt-4o-transcribe or local Canary-Qwen), and NPC voices (streaming local Pocket TTS, streaming cloud ElevenLabs v4 Turbo, or off). Each degrades on its own — a missing API key never takes the others down. The Esc settings
 menu switches STT/TTS backends at runtime and persists the choice to `config.ron`; the X key cycles the NPC
 voice backend.
+
+In the cloud every person has a voice of their own: `assets/world/voices.json` has 63 voices and who has
+which, and whoever is not in it gets one by a hash of their id
+(`crates/cathedral-backends/src/voice_roster.rs`). The voice is looked up by the speaker's id when the line is
+sent, never out of a save. `ELEVENLABS_API_KEY` is read from the environment, `prompt_playgound/.env` or the
+repo root's `.env`. The local model keeps its three voices, chosen by sex. `logs.jsonl` (source `tts`) has a
+line per cloud utterance with the voice and the time to the first sound.
 
 LLM turns are spent only on NPCs the player can see, hear or talk to: the idle rotation is gated on the
 player's neighborhood (`crates/cathedral-sim/src/attention.rs`), while speech and sounds still reach anyone,

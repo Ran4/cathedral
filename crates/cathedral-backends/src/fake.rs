@@ -24,7 +24,8 @@ pub const DEFAULT_FAKE_TRANSCRIPT: &str = "What's your name?";
 /// audio file.
 pub const FAKE_TRANSCRIPT_ENV: &str = "SMART_ACTORS_FAKE_TRANSCRIPT";
 
-/// `server.py:370-377` — the whole-WAV (cloud-shaped) synthesis.
+/// `server.py:370-377` — the whole-WAV synthesis. The real cloud voice streams;
+/// this keeps the game's path for a finished WAV in use.
 const CLOUD_SAMPLE_RATE: u32 = 16_000;
 /// `server.py:385-390` — the streaming (local-shaped) synthesis.
 const LOCAL_SAMPLE_RATE: u32 = 24_000;
@@ -179,7 +180,16 @@ pub fn speech_event_id(sequence: i64) -> SpeechEventId {
 mod tests {
     use super::*;
     use crate::events::backend_channel;
+    use cathedral_sim::{ActorId, TtsSpeaker};
     use std::path::PathBuf;
+
+    fn speaker() -> TtsSpeaker {
+        TtsSpeaker {
+            actor_id: ActorId::from_raw("k0fb1"),
+            gender: None,
+            age: None,
+        }
+    }
 
     #[test]
     fn a_recording_transcribes_to_the_canned_line() {
@@ -215,6 +225,7 @@ mod tests {
                 event_id: speech_event_id(2),
                 text: "hello".to_string(),
                 voice_key: "ilse".to_string(),
+                speaker: speaker(),
                 kind: TtsBackendKind::Cloud,
             })
             .expect("accepted");
@@ -245,6 +256,7 @@ mod tests {
                 // 200 chars * 40 = 8000, over the 6000-sample ceiling.
                 text: "x".repeat(200),
                 voice_key: "sven".to_string(),
+                speaker: speaker(),
                 kind: TtsBackendKind::Local,
             })
             .expect("accepted");
@@ -284,6 +296,7 @@ mod tests {
                 event_id: speech_event_id(1),
                 text: "hi".to_string(),
                 voice_key: "conny".to_string(),
+                speaker: speaker(),
                 kind: TtsBackendKind::Off,
             }),
             Err(TtsSubmitError::Unavailable),
