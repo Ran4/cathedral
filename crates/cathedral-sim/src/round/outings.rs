@@ -44,6 +44,7 @@ const fn stop(x: f64, z: f64, name: &'static str) -> Stop {
 
 const KILNS: Stop = stop(-63.375, 142.625, "Cinder Row");
 const GRADINE: Stop = stop(27.125, 127.125, "The Gradine");
+const MARKET: Stop = stop(-13.625, 225.125, "the Wickmarket, below the great stair");
 const SIDE_STREET: Stop = stop(53.875, 132.875, "the street above the great stair");
 const BEND: Stop = stop(80.625, 66.625, "the bend of Fabric Way");
 const WORKS: Stop = stop(76.125, 55.125, "the north side of the Lanthorn");
@@ -84,12 +85,13 @@ static WAYS: [Way; 9] = [
             ("p0047", PRESS),
             ("p004f", PRESS),
         ],
+        // Nobody else goes all the way down the great stair.
         climbing: &[
             (BEND, 30.0),
             (GRADINE, 30.0),
+            (MARKET, 34.0),
+            (GRADINE, 34.0),
             (BEND, 30.0),
-            (COSWALD, 30.0),
-            (BEND, 28.0),
             (CHAPTER, 29.0),
         ],
         level: &[(BEND, 33.0), (GRADINE, 48.0), (BEND, 48.0), (CHAPTER, 33.0)],

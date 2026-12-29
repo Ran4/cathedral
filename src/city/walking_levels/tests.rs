@@ -246,10 +246,15 @@ fn the_two_posts_and_ten_low_steps_match_the_ordered_export() {
             .any(|run| run == measured.as_slice()),
         "{measured:?}"
     );
-    // Both walls are whole to the streets.
-    for [x0, z0, x1, z1] in city::bell_square::PORCH_WALLS {
-        let whole = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-        assert!(polys.iter().any(|ring| *ring == whole), "{whole:?}");
+    // The streets go through both walls, by the arch and by the gate.
+    for ([x0, x1], [from, to]) in [
+        ([34.45, 35.15], [-169.1, -164.9]),
+        ([39.95, 40.65], [-171.26, -167.86]),
+    ] {
+        for [z0, z1] in [[-176.5, from], [to, -163.5]] {
+            let part = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+            assert!(polys.iter().any(|ring| *ring == part), "{part:?}");
+        }
     }
     assert!(world.contains_point(vec3(40.30, 2.25, -163.50)));
     assert!(!world.contains_point(vec3(40.30, 3.10, -163.50)));

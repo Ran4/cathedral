@@ -229,17 +229,17 @@ impl Market {
     }
 
     fn leave_square(&mut self) {
+        // Before the warehouse. The fish tables and the hall hide every other edge of his circle
+        // from most of it.
         let pip = self.green();
-        let apron = pip.base + Vec3::new(8.0, 0.0, 13.0);
-        let outside = pip.base + Vec3::Z * (pip.leash_m + 3.0);
-        for point in [apron, outside] {
-            let nav = self.engine.world().unwrap().nav.as_ref().unwrap();
-            let route = nav
-                .local_route(self.position(), point, sim::nav::LocalPathBudget::VISIT)
-                .expect("paved way round the stalls");
-            for step in route.points.into_iter().skip(1) {
-                self.walk(step, None);
-            }
+        let to_the_warehouse = Vec3::new(-14.7, 0.0, -8.5).normalize();
+        let outside = pip.base + to_the_warehouse * (pip.leash_m + 3.0);
+        let nav = self.engine.world().unwrap().nav.as_ref().unwrap();
+        let route = nav
+            .local_route(self.position(), outside, sim::nav::LocalPathBudget::VISIT)
+            .expect("paved way over the square");
+        for step in route.points.into_iter().skip(1) {
+            self.walk(step, None);
         }
     }
 

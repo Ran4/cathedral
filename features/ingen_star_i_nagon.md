@@ -1,6 +1,6 @@
 # Ingen står i någon annan
 
-Status: skriven 2026-12-29 på `vertical/t3c-52`, till bygge 52. Granskad två gånger, inte byggd än.
+Status: skriven 2026-12-29 på `vertical/t3c-52`, till bygge 52. Granskad två gånger och byggd; de snabba proven är gröna, dygnet i `checkpoints/apart.rs` är inte kört än.
 
 ## Problemet
 

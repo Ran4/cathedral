@@ -4,7 +4,7 @@
 that by the great stair and along Fabric Way: the walls are close, and what is open is the way. So
 here they stand in threes, turned to each other, and in twos, one by the house and one before it.
 Nobody stands in the way of those who walk, of the wagons or of the banners on Bellday, nor where
-somebody on the stair looks up at the rose. Each group has the door of a house near by, and the
+somebody on the stair looks up at the rose. Each group is the household of a door near by, and the
 crowd fills these places first (`crates/cathedral-sim/src/crowd.rs`).
 """
 import heapq
@@ -23,9 +23,10 @@ CELL = 0.25
 WAY = [(-8.375, 205.875), (0.125, 157.125), (27.125, 127.125), (53.875, 132.875), (80.625, 66.625), (197.125, 75.125)]
 # Below this point of it whoever goes up has the rose before them.
 ROSE, UP_TO = (0.0, 78.83), (0.125, 131.125)
-SIGHT_M = 2.5
+SIGHT_M = 4.2
 # So many groups, spread over all of the way, and how far from the middle of it they stand.
-GROUPS, REACH_M = 18, (1.2, 9.0)
+# Two groups never stand nearer each other than this.
+GROUPS, REACH_M, BETWEEN_M = 18, (1.2, 9.0), 7.0
 # How many of the breadth of a link its walkers use (`NavData::offset_route`), and two bodies.
 LANE, BODIES = 0.7, 0.75
 DOOR_M, POST_M, WAGON_M, BANNER_M = 1.4, 9.0, 2.2, 1.5
@@ -195,6 +196,9 @@ def bake_groups(plan, surface, doc, root, also=None):
                 if path:
                     home = door["building"], path
                     break
+            # Whoever stands together lives together, and goes in at night.
+            if not home:
+                continue
             order = np.argsort(np.hypot(*(nodes - anchor).T), kind="stable")[:16]
             ways = ((int(n), local_path(surface, anchor, tuple(map(float, nodes[n])), 20)) for n in order)
             node, way = next(((n, w) for n, w in ways if w), (None, None))
@@ -202,13 +206,15 @@ def bake_groups(plan, surface, doc, root, also=None):
                 continue
             name = f"rg_{len(found):02}"
             found.append({
-                "id": name, "building": home[0] if home else "",
-                "description": f"with neighbours beside the street in {buildings[home[0]].get('district', 'the city') if home else 'the city'}",
+                "id": name, "building": home[0],
+                "description": f"with neighbours beside the street in {buildings[home[0]].get('district', 'the city')}",
                 "capacity": len(made), "graph_node": node, "graph_path": way,
                 "spots": [{"id": f"{name}_s{k}", "xz": list(p), "facing_yaw": yaw} for k, (p, yaw) in enumerate(made)],
-                "home_building": home[0] if home else None, "home_path": home[1] if home else []})
+                "home_building": home[0], "home_path": home[1]})
             # Where there is no room for a while the next one is not made to wait as well.
             last = max(here - apart / 2, last + apart)
+            for p, _ in made:
+                free &= np.hypot(*np.moveaxis(at - np.array(p), -1, 0)) >= BETWEEN_M
         run += long
     return found
 

@@ -27,7 +27,7 @@ FLEECE = vec(0.46, 0.40, 0.30)
 
 
 def stops(k, s, u, d, low, high):
-    """What stops a body: an upright box by the wall, which the net that people walk on does not know of yet."""
+    """What stops a body: an upright box by the wall, and what the net that people walk on goes round."""
     ring = [s.at(a, 0, b) for a, b in ((u[0], d[0]), (u[1], d[0]), (u[1], d[1]), (u[0], d[1]))]
     k.told.append(("thing", low, high, *(e for q in ring for e in (q[0], q[2]))))
 

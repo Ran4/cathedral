@@ -60,6 +60,9 @@ pub(super) struct Residents {
     changed: BTreeSet<ActorId>,
     departing: BTreeSet<usize>,
     local_shelters: BTreeMap<usize, Vec<(usize, usize)>>,
+    /// Who has just come to their place, and which way one looks there.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    turning: BTreeMap<ActorId, f64>,
 }
 
 /// Read-only integration seam for prompts, debug panels and motion evidence.
@@ -189,6 +192,29 @@ pub(super) fn retiring(id: &ActorId, time: WorldTime) -> bool {
 }
 
 impl Round {
+    /// Whoever has come to their place turns to those they stand with, or to the street. Whoever
+    /// the player talks with looks at the player instead.
+    pub(crate) fn face_residents(
+        &mut self,
+        world: &mut World,
+        talks: Option<&ActorId>,
+        dt: f64,
+        moved: &mut BTreeSet<ActorId>,
+    ) {
+        self.residents.turning.retain(|id, yaw| {
+            let stands = world
+                .characters
+                .get(id)
+                .is_some_and(|who| !who.is_walking());
+            if !stands || talks == Some(id) || !world.is_present(id) || world.custody.holds(id) {
+                return false;
+            }
+            seated::turn(world, id, *yaw, dt, moved);
+            let left = *yaw - world.characters[id].facing_yaw();
+            left.sin().atan2(left.cos()).abs() > 1e-6
+        });
+    }
+
     pub(crate) fn drain_resident_updates(
         &mut self,
         world: &World,
@@ -992,9 +1018,8 @@ pub(super) fn tick(
             }
             stop_owned(round, world, &mut residents, &id, &mut r);
             if arrived && let Some(spot) = target {
-                // They turn to those they stand with, or to the street.
                 let spot = &nav.resident_places().patches[r.patch].spots[spot];
-                world.characters.get_mut(&id).unwrap().state.facing_yaw = spot.facing_yaw;
+                residents.turning.insert(id.clone(), spot.facing_yaw);
             }
             settle(&mut r, &id, now);
             // Failure is a long backoff at the actual position, never arrival
@@ -1017,6 +1042,10 @@ pub(super) fn tick(
                         break;
                     }
                 }
+            }
+            if let Some(spot) = r.spot {
+                let yaw = patch.spots[spot].facing_yaw;
+                residents.turning.insert(id.clone(), yaw);
             }
             settle(&mut r, &id, now);
         }

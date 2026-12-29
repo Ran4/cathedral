@@ -1,4 +1,4 @@
-Status: 2026-12-27 · **Beslutat till bygge 51** (958). Skriven på `vertical/t3c-51`, inte byggd. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
+Status: 2026-12-29 · **I bygge 51** (`08aebc2`), och trettio är ute mellan klockorna. Buden till Wickmarket är skrivna till 52, inte byggda. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
 
 # Ärenden mellan klockorna
 
@@ -13,7 +13,7 @@ personer har sin post där.
 
 | Ärende | Vem | Den klättrande staden | Den platta staden |
 |---|---|---|---|
-| Bud | tre skrivare och en präst från Grey Press | kröken på Fabric Way, Gradine, Coswald's Yard, och tillbaka | kröken, Gradine och tillbaka |
+| Bud | tre skrivare och en präst från Grey Press | kröken på Fabric Way, Gradine, nedför stora trappan till Wickmarket, och tillbaka (från bygge 52, förut Coswald's Yard) | kröken, Gradine och tillbaka |
 | Bud | fyra budbärare på The Bellstand | Bell Way, bakom katedralen, Ilvane, Crookneck, Coswald's Yard, och tillbaka | Bell Way till husen bakom katedralen |
 | Bud | Mote på Coswald's Yard | samma väg åt andra hållet | till gatan ovanför stora trappan |
 | Laga något | fem vagnmakare och snickare | Coswald's Yard till husen bakom katedralen | till hörnet nedanför gården och till kröken |
@@ -54,4 +54,6 @@ Personer som passerar per timme, klockan 9 till 12, i Python med riktiga gångti
 ## Kvar
 
 * Bygge, prov och tre dygn i båda städerna, med köpen och alibigåtan jämförda mot bygget före.
-* Resten av staden står fortfarande still mellan klockorna. Orkestratorn avgör om fler ska gå i bygge 52.
+* **Till 52, skrivet 2026-12-29 (1064):** buden från Grey Press går ända ner till Wickmarket, för stora trappan var den tommaste vägen av alla. Räknat blir det 12 passager mitt i trappan
+  mellan 08:24 och 11:30. De 1 000 extra får 45 platser i grupper om två och tre vid trappan och längs Fabric Way (`features/gangvagarna_bakas_om.md`, den andra bakningen).
+* **Efter 52:** korta ärenden för omkring 80 av de extra, bakom en spak så att kostnaden går att mäta. Över 0,3 ms per bildruta tas de bort igen.

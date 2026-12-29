@@ -113,15 +113,22 @@ WAYS = {
     "The third cloth hall": [(79.5, 236.4), (100.7, 218.0)],
     "The fifth cloth hall": [(137.5, 205.0), (158.4, 188.0)],
     "The sixth cloth hall": [(161.8, 185.5), (180.8, 172.6)],
-    # Bellfoot Passage, from the middle of the square in by the arch, and out by the gate and over the yard behind the
+    # Into Bellfoot Passage from the square by the mouth of it, round the end of the wall.
+    "Bellfoot mouth": [(25.875, -174.125), (33.625, -163.875), (34.375, -162.875), (35.125, -162.875), (35.625, -163.125),
+                       (35.875, -167.125)],
+    # And from the middle of the square in by the arch, and out by the gate and over the yard behind the
     # tower. Nobody who waits there stands on it (`THROUGH` in src/city/bellfoot_wait/aisles.rs has the same line). The
     # arch comes first: it makes the node between the two, which the gate begins at.
     "Bellfoot arch": [(25.875, -174.125), (31.625, -168.125), (34.875, -168.125), (37.375, -168.375), (35.875, -167.125)],
     "Bellfoot gate": [(37.375, -168.375), (40.375, -168.875), (41.875, -168.875), (68.875, -159.125)],
 }
 # These end at their last point. Led on from there, the way round the church would come out
-# again on the far side, and people would take the church for a street.
-CULS_DE_SAC = {"Saint Maren's churchyard"}
+# again on the far side, and people would take the church for a street. The one into the passage
+# would go straight through the arch, over those who wait there.
+CULS_DE_SAC = {"Saint Maren's churchyard", "Bellfoot mouth"}
+# These are laid before the places are led to a street, and the place in the passage is led to one
+# by them. The rest come after the doors, which keep the ways that they had.
+FIRST = {"Bellfoot mouth", "Bellfoot arch"}
 
 
 def log(msg):
@@ -717,11 +724,36 @@ def bake():
         at = stood.get((kind, name))
         return at if at and surface.walkable_point(*at) else anchor
 
+    shut = []
+
+    def lay_ways(names):
+        for name, way in WAYS.items():
+            if name not in names:
+                continue
+            cells = [grid.cell(*point) for point in way]
+            stretches = list(zip(cells, cells[1:]))
+            if not all(surface.segment_walkable(*stretch) for stretch in stretches):
+                shut.append(name)
+                continue
+            for end in cells[:1] if name in CULS_DE_SAC else (cells[0], cells[-1]):
+                if end not in graph.node_at:
+                    graph.attach_leaf(*grid.world(*end))
+                assert graph.adj[graph.node_at[end]], f"{name} is led to no street"
+            for stretch in stretches:
+                graph.connect_cells(*stretch, 0.6)
+
+    lay_ways(FIRST)
+    led = {WAYS[name][-1] for name in FIRST - set(shut)}
+
     # Places — the 69 named_place_index anchors, snapped to walkable ground.
     places = []
     unreachable = []
     for p in sorted(plan["named_place_index"], key=lambda p: p["number"]):
-        node = graph.attach_leaf(*stays("places", p["name"], p["anchor"]), max_r_m=PLACE_SNAP_M)
+        at = stays("places", p["name"], p["anchor"])
+        if tuple(at) in led:
+            node = graph.node_at[grid.cell(*at)]
+        else:
+            node = graph.attach_leaf(*at, max_r_m=PLACE_SNAP_M)
         if node is None:
             unreachable.append(p["name"])
             continue
@@ -764,19 +796,7 @@ def bake():
         assert all(graph.nodes[n] == end for n, end in zip((a, b), ends)), ends
         graph.connect_cells(grid.cell(*graph.nodes[a]), grid.cell(*graph.nodes[b]), 0.6)
 
-    shut = []
-    for name, way in WAYS.items():
-        cells = [grid.cell(*point) for point in way]
-        stretches = list(zip(cells, cells[1:]))
-        if not all(surface.segment_walkable(*stretch) for stretch in stretches):
-            shut.append(name)
-            continue
-        for end in cells[:1] if name in CULS_DE_SAC else (cells[0], cells[-1]):
-            if end not in graph.node_at:
-                graph.attach_leaf(*grid.world(*end))
-            assert graph.adj[graph.node_at[end]], f"{name} is led to no street"
-        for stretch in stretches:
-            graph.connect_cells(*stretch, 0.6)
+    lay_ways(set(WAYS) - FIRST)
     if shut:
         log(f"ways left out, for something shuts them: {', '.join(shut)}")
 
