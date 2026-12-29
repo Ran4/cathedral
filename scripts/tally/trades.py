@@ -717,7 +717,7 @@ def cloaks(k, f, room, r):
         line = lambda t, x=x, wide=wide: f.at(x + wide * t, -0.02, 0.0)
         yard.piece(k, line, (0.0, 1.0), min(room, 0.85) * deep, dye * 1.35, r)
         x += wide + 0.09
-    # Three buttons of wood, and where the fourth was there is a thread.
+    # Three buttons of wood, and nothing where the fourth was.
     for i in range(4):
         at = f.at(x - 0.09 - 0.135, -0.10 - 0.075 * i, 0.045)
         if i != 2:
