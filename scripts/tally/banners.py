@@ -106,8 +106,10 @@ def cloth(name, seed):
             places = [(u, v + (low[u] if v == 1.0 else 0.0)) for u, v in ring]
             for way in (1, -1):
                 k.cloth.brush, k.cloth.shift = (edge if rim else colour) / CANVAS, np.zeros(2)
-                tones = [(0.88 + 1.9 * depth(u, v) * way) * (1.0 - 0.16 * max(0.0, v - 0.7) / 0.3) for u, v in places]
-                k.cloth.face([at(u, v, 0.002 * way) for u, v in places], look((a + b) / 2, (c + d) / 2) * way, [(u * WIDE, v * LONG) for u, v in places], normals=[look(u, v) * way for u, v in places], tones=tones)
+                # Both sides bend along the same line, or the one behind would come out through the other.
+                for part in (places[:3], [places[0], *places[2:]]):
+                    tones = [(0.88 + 1.9 * depth(u, v) * way) * (1.0 - 0.16 * max(0.0, v - 0.7) / 0.3) for u, v in part]
+                    k.cloth.face([at(u, v, 0.002 * way) for u, v in part], look((a + b) / 2, (c + d) / 2) * way, [(u * WIDE, v * LONG) for u, v in part], normals=[look(u, v) * way for u, v in part], tones=tones)
 
     def sewn(ring, way):
         """What is sewn on lies on the cloth as that is drawn, flat between its lines."""

@@ -180,8 +180,13 @@ OF = dict(candles=wax, cakes=wax, pots=pots, pans=pewter, skeins=cloth, badges=p
 
 def seen(b, first, start, out):
     """Leave out of a mesh what of it, from this corner and this face on, looks to the wall or lies on a board: nobody
-    sees that from the street."""
-    kept = [face for face in b.i[start:] if max(b.n[c] @ out for c in face) > -0.05 and max(b.n[c][1] for c in face) >= -0.95]
+    sees that from the street. What looks up one sees from close by."""
+
+    def shows(face):
+        high = max(b.n[c][1] for c in face)
+        return high >= -0.95 and (high > 0.5 or max(b.n[c] @ out for c in face) > -0.05)
+
+    kept = [face for face in b.i[start:] if shows(face)]
     corners = sorted({c for face in kept for c in face})
     again = {c: first + n for n, c in enumerate(corners)}
     for row in (b.p, b.s, b.n, b.uv, b.c):
