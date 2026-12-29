@@ -9875,7 +9875,7 @@ fn the_crowd_is_housed_at_its_own_doors_and_the_cast_keeps_its_bake() {
     let (quiet_world, quiet, _) = seed_world(false);
     let (world, round, diagnostics) = seed_world(true);
 
-    let mut doors: BTreeSet<String> = BTreeSet::new();
+    let mut doors: BTreeMap<String, String> = BTreeMap::new();
     let mut generated = 0usize;
     let mut bedless = 0usize;
     let mut widest_whitelist = 0usize;
@@ -9918,8 +9918,19 @@ fn the_crowd_is_housed_at_its_own_doors_and_the_cast_keeps_its_bake() {
 
         // ~66 housed citizens over 1,101 doors is a cap of one, so no two of
         // them can share an address — the cap, checked where it bites hardest.
-        assert!(
-            doors.insert(format!("{x:.4},{z:.4}")),
+        // Only those who stand together by the street are of one house.
+        let house = match &lore.generated_routine {
+            Some(crate::crowd::GeneratedRoutine::Resident { patch, .. })
+                if patch.starts_with("rg_") =>
+            {
+                "a company".to_string()
+            }
+            _ => id.to_string(),
+        };
+        let first = doors.entry(format!("{x:.4},{z:.4}"));
+        assert_eq!(
+            *first.or_insert_with(|| house.clone()),
+            house,
             "{id} was given a door somebody else already has"
         );
     }
@@ -9964,6 +9975,41 @@ fn the_crowd_is_housed_at_its_own_doors_and_the_cast_keeps_its_bake() {
             .any(|line| line.contains(&format!("{housed} housed"))),
         "no line reports {housed} housed: {diagnostics:?}"
     );
+}
+
+/// Two can end in one point: a household wakes up at its door, and a walk ends where somebody
+/// already is. The first to notice it steps aside, and the other stays.
+#[test]
+fn whoever_stands_in_somebody_steps_aside() {
+    let nav = nav();
+    let at = crate::crowd::spread_over_walkable(&nav, 8)[3];
+    let mut world = base_world();
+    let [one, other] = ["cast0", "cast1"].map(|id| {
+        world.add_character(person(id, at, None, Significance::Ambient));
+        ActorId::from_raw(id)
+    });
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock_at(Office::Dayspring));
+    for id in [&one, &other] {
+        world.characters.get_mut(id).unwrap().state.position_m = at;
+    }
+    let anywhere = |_: Vec3| true;
+    let aside = round.step_out_of(&world, &nav, &one, at, anywhere).expect("room beside");
+    assert!((0.6..=2.0).contains(&aside.distance(at)), "{aside:?}");
+    // Not to where Gile has his three metres.
+    let elsewhere = |p: Vec3| p.distance(aside) > 0.5;
+    let other_side = round.step_out_of(&world, &nav, &one, at, elsewhere).unwrap();
+    assert!(other_side.distance(aside) > 0.5, "{other_side:?}");
+    // No walk ends where somebody stands.
+    assert!(round.is_taken(&world, &one, at) && !round.is_taken(&world, &one, aside));
+    // While that one goes there, the other has no reason to move.
+    set_route(&mut world, &one, vec![aside]);
+    assert_eq!(round.step_out_of(&world, &nav, &other, at, anywhere), None);
+    // Control: nobody moves for somebody who stands a step away.
+    let first = world.characters.get_mut(&one).unwrap();
+    first.state.movement = None;
+    first.state.position_m = aside;
+    assert_eq!(round.step_out_of(&world, &nav, &other, at, anywhere), None);
 }
 
 /// The payoff, pinned where it actually happens: with a bed, `build_legs` stops

@@ -5524,7 +5524,24 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         let off = planar(at, city.position_of(keeper.as_str()));
         escorting && !off_plane(at) && off > 3.0 * cathedral_sim::HEARING_RADIUS_M
     };
+    let (mut steps, mut polls) = (0, 0);
     a.step_until(4_000, "the singer walked out into the street", none, |city, _| {
+        if let Some((_, order)) = order_of(city.engine.world(), ordering) {
+            for step in &order.log[steps..] {
+                eprintln!("  {:?}: {step:?}", clock(city).hour_minute());
+            }
+            steps = order.log.len();
+            if order.state() == OrderState::Escorting && polls % 50 == 0 {
+                let at = city.position_of(singer.as_str());
+                eprintln!(
+                    "  {:?}: she is at {at:.1}, {:.1} m from the keeper, led by {:?}",
+                    clock(city).hour_minute(),
+                    planar(at, city.position_of(keeper.as_str())),
+                    order.officer
+                );
+            }
+        }
+        polls += 1;
         walking_in(city)
     });
     let record = a.engine.world().custody.get(&singer).cloned().expect("in charge");
@@ -5532,6 +5549,8 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
     let world = a.engine.world();
     assert!(cathedral_sim::orders::is_pursuer(&world.characters[&guard]), "{guard}");
     eprintln!("{guard} ({}) walks the singer in", world.characters[&guard].name());
+    // The keeper had the order first, on her way to the Stone House.
+    assert_ne!(guard, keeper, "somebody has to keep the cell");
 
     // Her matter's second review, brought near.
     let now = clock(&a).game_days();
