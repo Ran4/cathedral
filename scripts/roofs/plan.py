@@ -41,6 +41,12 @@ POOR = {"general_labourer", "scavenger", "sanitation_worker", "cargo_worker", "p
 # A cat sits at the end of the ridge here (src/city/cats/perches.rs).
 CATS = {"omb_f0170", "omb_f0436", "omb_f0164", "omb_f0232"}
 
+# On these sides others have built lofts that go into the roof: at the Alder Moorings (src/city/alder/walls.rs) and over the gate of
+# Maren's Green (scripts/green/houses.py). There it stays as it was, as behind a front.
+LOFTS = {"named_moorings_1": 1, "named_moorings_3": 1, "named_moorings_4": 0}
+# These have rows of their own below.
+GREAT = ("named_bonded_warehouse", "named_toll_house", "named_gaunt_house")
+
 # The tiles that the city has (`ROOFS` in src/city/gator.rs): red, brown, faded, grey green, black with smoke, and new.
 TILES = ((1.00, 1.02, 1.02), (0.90, 1.25, 1.50), (1.45, 2.00, 2.40), (0.78, 1.40, 1.50), (0.52, 0.70, 0.88), (1.40, 1.35, 1.25))
 LEVELS = (0.85, 1.0, 1.2)
@@ -79,6 +85,10 @@ class House:
         self.street = sides[door] if door in sides else city.open_side(self.plan, self.k)
         # A beam of the hoists of the city stands out of this end, a little over the eaves (src/city/spans/hoists.rs).
         self.beam = self.door_end if self.use in ("trade", "storage") and self.floors > 1 and stable("gantry-" + self.id) % 8 == 0 else None
+        if self.id == "named_malt_house":
+            self.beam = 0
+        if self.id in LOFTS:
+            self.sides.add(LOFTS[self.id])
 
     def of(self, n):
         return share(self.hash, 100 + n)
@@ -95,7 +105,7 @@ class House:
             out["great"] = 3.4 if trade else 2.8 if self.use == "residential" else 1.8
         if self.sides:
             return out
-        if not self.ends and half * 2 > 10.6 and long > 8:
+        if not self.ends and self.beam is None and half * 2 > 10.6 and long > 8:
             out["double"] = 5.0 if store else 3.5
         if len(self.ends) < 2 and self.wing() + 4.2 < long and self.wing_end() is not None:
             out["wing"] = 3.4 if trade else 2.8
@@ -119,7 +129,7 @@ class House:
 def special(houses):
     """Which of them get another outline: one in three, no two of them next to each other, and never the same one twice in a row."""
     chosen = {}
-    order = sorted(houses.values(), key=lambda h: share(h.hash, 7))
+    order = sorted((h for h in houses.values() if h.id not in GREAT), key=lambda h: share(h.hash, 7))
     middle = {i: city.MIDDLE[i] for i in houses}
     names = list(houses)
     at = np.array([middle[i] for i in names])
@@ -154,7 +164,9 @@ class Lines:
         k.ends, k.reach, k.sag, k.lean, k.straight = ends, reach, sag, lean, straight
         parts = 1 if sag < 0.05 or k.long < 5 else 3 if sag < 0.14 else 4 if sag < 0.25 else 6
         tiles = [c or (0.0, 0.0, 0.0) for c in self.tiles]
-        self.first = [say("roof", float(u0), float(u1), float(v0), float(v1), int(turn), float(low), float(k.rise), *map(float, (*ends[0], *ends[1], *reach, sag, lean, *straight)), parts, *map(float, (*tiles[0], *tiles[1])))]
+        # A hip has to meet the head of the wall to a hair.
+        fine = [f"{v:.6f}".rstrip("0").rstrip(".") for v in (*ends[0], *ends[1])]
+        self.first = [say("roof", float(u0), float(u1), float(v0), float(v1), int(turn), float(low), float(k.rise), *fine, *map(float, (*reach, sag, lean, *straight)), parts, *map(float, (*tiles[0], *tiles[1])))]
         self.first += [say("notch", w, float(a), float(b)) for w, a, b in notches]
         for w, a, b in notches:
             self.busy[w].append((a, b))
@@ -454,10 +466,12 @@ def roofs(h, shape, tiles):
         return out + k.lines()
 
     if shape == "hipped":
+        main.k.rise = rise = round(rise, 3)
         deep = rise / PITCH
-        verge = min(VERGE, deep * EAVES / half)
+        verge = round(min(VERGE, deep * EAVES / half), 6)
         ends = ((verge, 1 + verge / deep, PITCH),) * 2
-        main.head(*whole, 0.0, ends, (EAVES, EAVES), min(bend, 0.25), lean)
+        # The ridge hangs between the hips, which are straight.
+        main.head(*whole, 0.0, ends, (EAVES, EAVES), min(bend, 0.25), lean, (deep, deep))
         if main.span[1] - main.span[0] < 1.2:
             middle = long / 2
             main.span = [middle - 0.6, middle + 0.6]
@@ -542,6 +556,8 @@ def rows(house, count, slats, hatches):
             for j in range(3):
                 s = long * (j + 0.5 + 0.24 * (of(66 + 8 * i + 3 * (2 * w - 1) + j) - 0.5)) / 3
                 if outer and hatches:
+                    # The house of the hoist and the Tally Bridge go into this side (scripts/tally/bridge.py).
+                    s = (5.5, s, 30.5)[j] if w == 1 else s
                     k.put("gabled", w, s, 2.3, 0.82, 1.35, 0.9, 0.24, "hatch")
                     k.take(w, s, 2.8)
                 elif not outer and slats and (i + j + w) % 2 == 0:
@@ -593,6 +609,8 @@ def main():
     shapes, colours = special(houses), tiles(houses)
     text, count = [HEAD], Counter()
     for h in houses.values():
+        if h.id in GREAT:
+            continue
         shape = shapes.get(h.id, "plain")
         lines = roofs(h, shape, colours[h.id])
         count[shape] += 1

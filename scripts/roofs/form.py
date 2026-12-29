@@ -16,6 +16,8 @@ EAVES, VERGE = 0.55, 0.32
 TILE = 7.0
 # The colour of a pane without a light behind it, times the timber that it is drawn with.
 DARK = (0.50, 0.90, 1.90)
+# The same for a pot of burnt clay, which is so small that it goes with the timber.
+POT = (6.6, 4.4, 4.2)
 # How far the timbers in a gable stand out.
 PROUD = 0.05
 
@@ -60,6 +62,20 @@ def part(ring, u0, u1, v0, v1, turn):
     if turn:
         return (at(u0, v0), at(u0, v1)), (at(u1, v0), at(u1, v1))
     return (at(u0, v0), at(u1, v0)), (at(u0, v1), at(u1, v1))
+
+
+def upward(points):
+    """A face of four corners that is not quite flat is cut along the diagonal that lies higher, so that nothing of it is lower than
+    the beams beneath it. The cut goes from the first corner."""
+    if len(points) != 4:
+        return points
+    a, b, c, d = points
+    cross = lambda p, q: p[0] * q[2] - p[2] * q[0]
+    area = cross(c - a, d - b)
+    if abs(area) < 1e-6:
+        return points
+    s, t = cross(b - a, d - b) / area, cross(b - a, c - a) / area
+    return points if a[1] + (c[1] - a[1]) * s >= b[1] + (d[1] - b[1]) * t else [b, c, d, a]
 
 
 class Roof:
@@ -151,12 +167,12 @@ class Roof:
             return
         way = unit(turn) if way is None else unit(np.asarray(way, float))
         if turn @ way < 0:
-            points, uv = points[::-1], uv[::-1]
+            points, uv = points[:1] + points[:0:-1], uv[:1] + uv[:0:-1]
         self.pieces.append(dict(of=of, points=points, normals=[way] * len(points), uv=uv, shade=shade, small=small, clean=clean, tile=self.tiles[side or 0]))
 
     def tile(self, w, points, shade=1.0, clean=False):
         """A piece of roof: the courses run level, and the lower edge of a tile has the higher v."""
-        points = [np.asarray(q, float) for q in points]
+        points = upward([np.asarray(q, float) for q in points])
         n = sum((np.cross(a - points[0], b - points[0]) for a, b in zip(points[1:], points[2:])), np.zeros(3))
         n = unit(n if n[1] > 0 else -n)
         level = unit(np.cross(n, (0, 1, 0)))
@@ -170,16 +186,17 @@ class Roof:
         level = unit(np.cross((0, 1, 0), way))
         self.add(of, points, way, [(q @ level / TILE, q[1] / TILE) for q in (np.asarray(q, float) for q in points)], shade, small=small)
 
-    def board(self, a, b, wide, deep, way, small=True, shade=1.0):
-        """A squared timber with its face towards `way`. Nobody sees the back of it, and of a small one not its edges either."""
+    def board(self, a, b, wide, deep, way, small=True, shade=1.0, edges=False):
+        """A squared timber with its face towards `way`. Nobody sees the back of it, and seldom its edges. A small one is not to be seen
+        from far away."""
         a, b, way = np.asarray(a, float), np.asarray(b, float), unit(np.asarray(way, float))
         axis = unit(b - a)
         side = unit(np.cross(way, axis)) * wide / 2
         long = np.linalg.norm(b - a) / 3.5
         front = way * deep
         self.add("oak", [a - side + front, b - side + front, b + side + front, a + side + front], way, [(0, 0), (0, long), (wide / 3.5, long), (wide / 3.5, 0)], shade, small=small)
-        for s in () if small else (-1, 1):
-            self.add("oak", [a + side * s, b + side * s, b + side * s + front, a + side * s + front], side * s, [(0, 0), (0, long), (deep / 3.5, long), (deep / 3.5, 0)], shade * 0.8)
+        for s in (-1, 1) if edges else ():
+            self.add("oak", [a + side * s, b + side * s, b + side * s + front, a + side * s + front], side * s, [(0, 0), (0, long), (deep / 3.5, long), (deep / 3.5, 0)], shade * 0.8, small=small)
 
     def cap(self, w, points):
         """The round tiles along a ridge."""
@@ -203,10 +220,12 @@ class Roof:
             bends = [-verges[0], *bends]
         if fb:
             bends = [*bends, self.long + verges[1]]
+        # Under a hip there is a bend over the corner of the walls as well.
+        corners = [s for s, f in ((0.0, fa), (self.long, fb)) if f]
         head = lambda s: fa if fa and s == -verges[0] else fb if fb and s == self.long + verges[1] else 0.0
         for w in (0, 1):
             low = 1 + self.reach[w] / self.half[w]
-            cuts = [s for notch in self.notches[w] for s in notch if bends[0] < s < bends[-1]]
+            cuts = corners + [s for notch in self.notches[w] for s in notch if bends[0] < s < bends[-1]]
             keep = [s for i, s in enumerate(bends) if i in (0, len(bends) - 1) or s in (sa, sb) or all(abs(s - c) > 0.25 for c in cuts)]
             for s0, s1 in zip(sorted(keep + cuts), sorted(keep + cuts)[1:]):
                 foot = 1.0 if any(p <= (s0 + s1) / 2 <= q for p, q in self.notches[w]) else low
@@ -225,8 +244,6 @@ class Roof:
                 continue
             tip, sides = self.at(s, 1, 0), [self.at(edge, w, f) for w in (0, 1)]
             self.tile(e, [sides[0], sides[1], tip])
-            for q in sides:
-                self.cap(e, [q, tip])
             # The wall goes up under the hip, and the hip is this high there.
             y = self.height(edge, f) + (self.ridge(s) - self.height(edge, f)) * verges[e] / abs(s - edge)
             if y > 0.05:
@@ -260,9 +277,9 @@ class Roof:
             self.tile(w, [self.at(s + (half + aside) * x, w, ahead, droop), self.at(s, w, ahead, top), self.at(s, w, back(top), top), self.at(s + (half + aside) * x, w, min(rear, ahead), droop)])
             # The boards that cover the ends of the tiles.
             self.board(self.at(s + (half + aside) * x, w, ahead, droop - 0.05), self.at(s, w, ahead, top - 0.05), 0.15, 0.03, way)
-        self.cap(w, [self.at(s, w, ahead, top), self.at(s, w, back(top), top)])
         self.over.append((w, s, half + aside, ahead, back(top), top, steep, None))
         if face.startswith("great"):
+            self.cap(w, [self.at(s, w, ahead, top), self.at(s, w, back(top), top)])
             self.great(front, way, half, walls, top, steep, face)
         else:
             self.face(front, way, half, base, low, top, face)
@@ -356,8 +373,8 @@ class Roof:
             self.sheet(front, way, *sorted((0.015 * x, wide * x)), y0, y1, 0.03, "oak", 0.55)
             self.board(front(0.06 * x, (y0 + y1) / 2) + way * 0.03, front(wide * x, (y0 + y1) / 2) + way * 0.03, 0.07, 0.015, way, shade=0.25)
         tip = front(0, beam) + way * 0.95
-        self.board(front(0, beam), tip, 0.15, 0.08, (0, 1, 0), small=False)
-        self.board(front(0, beam), tip, 0.15, 0.08, (0, -1, 0), small=False)
+        self.board(front(0, beam), tip, 0.15, 0.08, (0, 1, 0), edges=True)
+        self.board(front(0, beam), tip, 0.15, 0.08, (0, -1, 0), edges=True)
         rope = tip - way * 0.10
         self.board(rope, rope - (0, 0.75, 0), 0.03, 0.015, way)
         self.board(rope - (0, 0.72, 0), rope - (0, 0.92, 0), 0.10, 0.05, way, shade=0.3)
@@ -376,16 +393,17 @@ class Roof:
         d = np.array((self.along[0], 0, self.along[1]))
         n = np.array((-d[2], 0, d[0]))
         long = wide * (1 + 0.62 * (flues - 1))
-        def box(y0, y1, u, v, of="stone", shade=1.0, at=0.0):
+        def box(y0, y1, u, v, of="stone", at=0.0, lid=True):
             c = [o + d * (a * u + at) + n * b * v for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             for i in range(4):
                 p, q = c[i], c[(i + 1) % 4]
-                self.wall([p + (0, y0, 0), q + (0, y0, 0), q + (0, y1, 0), p + (0, y1, 0)], (p + q) / 2 - (o + d * at), of, shade)
-            self.add(of, [q + np.array((0, y1, 0)) for q in c], (0, 1, 0), [(0, 0), (u / 3.5, 0), (u / 3.5, v / 3.5), (0, v / 3.5)], shade * 0.6)
-        box(-0.75, 0.94, long, wide)
+                self.wall([p + (0, y0, 0), q + (0, y0, 0), q + (0, y1, 0), p + (0, y1, 0)], (p + q) / 2 - (o + d * at), of, small=of == "pot")
+            if lid:
+                self.add(of, [q + np.array((0, y1, 0)) for q in c], (0, 1, 0), [(0, 0), (u / 3.5, 0), (u / 3.5, v / 3.5), (0, v / 3.5)], 0.6 if of == "stone" else 0.15, small=of == "pot")
+        box(-0.75, 0.94, long, wide, lid=False)
         box(0.94, 1.16, long + 0.07, wide + 0.07)
         for i in range(flues):
-            box(1.16, 1.38, 0.13, 0.13, "roof", 1.1, (i - (flues - 1) / 2) * wide * 1.24)
+            box(1.16, 1.38, 0.13, 0.13, "pot", (i - (flues - 1) / 2) * wide * 1.24)
 
     def patch(self, w, s, t, wide, high, shade, clean):
         """Where the roof was mended: some courses of tiles of another firing, with ragged ends."""
@@ -461,7 +479,8 @@ def coping(k, ring, top):
     at = lambda q, y: np.array((q[0], y, q[1]))
     for i in range(len(p)):
         a, b, c, d = p[i], p[(i + 1) % len(p)], inner[(i + 1) % len(p)], inner[i]
-        k.add("wall", [at(q, top) for q in (a, b, c, d)], (0, 1, 0), [(q[0] / TILE, q[1] / TILE) for q in (a, b, c, d)])
+        # It has tiles on it, like any wall that the rain falls on.
+        k.add("roof", [at(q, top) for q in (a, b, c, d)], (0, 1, 0), [(q[0] / TILE, q[1] / TILE) for q in (a, b, c, d)])
         k.wall([at(d, top - 4.3), at(c, top - 4.3), at(c, top), at(d, top)], -np.array((out[i][0], 0, out[i][1])), shade=0.8)
 
 

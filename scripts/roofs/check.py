@@ -96,7 +96,7 @@ def main():
         else:
             grid = grid[outside(ring, grid) < -0.05]
         # Not where a chimney is.
-        tiles = [p for p in k.pieces if p["of"] == "roof" and p["shade"] not in (1.1, 1.1 * 0.6)]
+        tiles = [p for p in k.pieces if p["of"] == "roof"]
         drawn = top(faces(tiles), grid) - eave
         if np.isinf(drawn).any():
             wrong["open to the sky"].append((i, int(np.isinf(drawn).sum()), grid[np.isinf(drawn)][0].round(2).tolist()))
@@ -107,8 +107,16 @@ def main():
         places += len(off)
         if off.mean() > 0.03:
             wrong["rain off"].append((i, int(off.sum()), len(off), grid[:: 1 if len(ids) < 50 else 3][off][0].round(2).tolist(), float(rain[off][0].round(2)), float(drawn[:: 1 if len(ids) < 50 else 3][off][0].round(2))))
-        # Behind a front the roof is as it was.
+        # No tile is lower than the head of the wall, or than the beam on it that stands 13 cm out and ends 13 cm lower.
         p, way, out, long = edges(ring)
+        every = faces([p for p in k.pieces if p["of"] == "roof"])
+        for e in range(len(p)) if i != GAUNT else ():
+            along = np.concatenate([np.linspace(0, long[e], 60), [0.1, long[e] - 0.1]])[:, None]
+            for far, low in ((0.0, 0.0001), (0.13, 0.13)):
+                over = top(every, p[e] + way[e] * along + out[e] * far) - eave + low
+                if far == 0 and np.isinf(over).any() or over[~np.isinf(over)].min(initial=1) < 0:
+                    wrong["timber through the tiles"].append((i, e, far, round(float(over.min()), 4)))
+        # Behind a front the roof is as it was.
         for e in city.FRONTS.get(i, ()):
             for deep in (0.1, 0.5, 1.0, 1.4):
                 at = p[e] + way[e] * np.arange(0.7, long[e], 0.7)[:, None] - out[e] * deep

@@ -50,8 +50,8 @@ class Roofed(Town):
         for p in k.pieces:
             if self.shape and p["small"]:
                 continue
-            mesh = self.mesh({"roof": kind, "wall": wall, "stone": "fieldstone", "oak": "sills", "dark": "sills"}[p["of"]])
-            r, g, b, age = {"roof": paint["roof"], "wall": paint[wall], "stone": paint["fieldstone"], "oak": paint["timber"], "dark": (*form.DARK, 1)}[p["of"]]
+            mesh = self.mesh({"roof": kind, "wall": wall, "stone": "fieldstone", "oak": "sills", "dark": "sills", "pot": "sills"}[p["of"]])
+            r, g, b, age = {"roof": paint["roof"], "wall": paint[wall], "stone": paint["fieldstone"], "oak": paint["timber"], "dark": (*form.DARK, 1), "pot": (*form.POT, 1)}[p["of"]]
             if p["of"] == "roof" and p["tile"]:
                 r, g, b = p["tile"]
             mesh.colour = (r * p["shade"], g * p["shade"], b * p["shade"], 0.03 if p["clean"] else age)
@@ -80,6 +80,11 @@ def main():
     land = Terraces(a.tex / "terraces.npz") if a.city == "terraces" else None
     artist = look.Artist(a.tex, True, 0.0, a.hour, 1.0, False, a.city)
     for name in a.views:
+        # A view of its own is NAME=X,Z,YAW,PITCH,HEIGHT, with the height over the street.
+        if "=" in name:
+            name, view = name.split("=")
+            x, z, yaw, pitch, up = map(float, view.split(","))
+            VIEWS[name] = ((x, z), (yaw, pitch), up)
         (x, z), (yaw, pitch), *high = VIEWS[name]
         street = land.ground(complex(x, z)) if land else 0.0
         eye = (x, high[1] if len(high) > 1 else street + (high[0] if high else 1.65), z)
