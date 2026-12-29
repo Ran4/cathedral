@@ -972,8 +972,9 @@ impl Roof {
         let [first, last] = [plan.straight[0], self.long - plan.straight[1]];
         // The ridge bends in so many places.
         let mut bends = vec![tips[0]];
-        let steps = (0..=plan.parts).map(|i| first + (last - first) * i as f32 / plan.parts as f32);
-        bends.extend(steps.filter(|s| (tips[0] + 0.25..tips[1] - 0.25).contains(s)));
+        let steps = (0..=plan.parts).filter(|_| plan.sag > 0.0);
+        let steps = steps.map(|i| first + (last - first) * i as f32 / plan.parts as f32);
+        bends.extend(steps.filter(|s| (tips[0] + 0.15..tips[1] - 0.15).contains(s)));
         bends.push(tips[1]);
         let line: Vec<Vec3> = bends.iter().map(|&s| self.at(s, 1, 0.0)).collect();
         // Under a hip the slope ends in a line from the tip of the ridge down to the edge.

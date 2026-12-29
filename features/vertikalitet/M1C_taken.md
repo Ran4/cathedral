@@ -65,3 +65,31 @@ hade ett platt lock, och Tallages magasin och tullhus var sitt tak som var näst
 * **Regnet:** `cover.rs` frågar `roofs::Rain` om höjden på varje plats. Den som står under takfoten är fortfarande ute i regnet.
 * **Lagade ställen** får sin ålder efter `gator::Before::dress`, så att det inte växer mossa på dem.
 * **Spak:** `CATHEDRAL_PLAIN_ROOFS=1` ritar de gamla taken.
+
+## Prov
+
+`src/city/roofs/tests.rs`, för alla hus i tabellen:
+
+* Ingen nock, takfot eller skorsten är högre eller når längre ut än på det gamla taket, och ingen bom är inne i en grannes hus.
+* Alla ytor är vända utåt och ingen är tom.
+* Ingen plats i huset är öppen mot himlen, och regnet slutar där teglet ritas. Motfall: det gamla platta locket.
+* Bakom en front är taket som det var, 1,4 m in. Motfall: många av de andra väggarna har en valm eller en gavel där.
+* En front som tabellen inte känner till ger huset det gamla taket.
+* Samma eldstäder brinner som förut, och röken kommer ur piporna.
+* Virket i väggarna kommer inte upp genom teglet.
+* Nytt tegel har ingen mossa.
+
+## Trianglar
+
+Räknat 2026-12-29 ur tabellen.
+
+| | Hus | Förut | Nära | På håll |
+|---|---:|---:|---:|---:|
+| Vanliga hus | 1 043 | 38 174 | 166 757 | 95 365 |
+| Namngivna hus med samma raka tak | 30 | 1 236 | 8 577 | 4 605 |
+| Tallages magasin | 1 | 34 | 660 | 366 |
+| Tallages tullhus | 1 | 34 | 204 | 174 |
+| The Gaunts | 1 | 10 | 702 | 460 |
+
+Det är 139 hus med tvärgavel, 100 med flygel, 88 avtrappade, 54 valmade och 40 med två tak i rad, alltså 421. 316 har halvvalmade gavlar, en del av
+dem på en flygel eller ett avtrappat tak. På taken står omkring 1 020 fönsterkvistar, 230 luckor, 100 fönsterrader och 140 ventiler av spjälor.

@@ -161,8 +161,11 @@ class Lines:
 
     def head(self, u0, u1, v0, v1, turn, low, ends, reach, sag=0.0, lean=0.0, straight=(0.0, 0.0), notches=()):
         k = self.k
+        # One that is kept is as straight as when it was new.
+        if sag < 0.10 or k.long < 5:
+            sag = lean = 0.0
         k.ends, k.reach, k.sag, k.lean, k.straight = ends, reach, sag, lean, straight
-        parts = 1 if sag < 0.05 or k.long < 5 else 3 if sag < 0.14 else 4 if sag < 0.25 else 6
+        parts = 1 if sag == 0 else 3 if sag < 0.16 else 4 if sag < 0.27 else 6
         tiles = [c or (0.0, 0.0, 0.0) for c in self.tiles]
         # A hip has to meet the head of the wall to a hair.
         fine = [f"{v:.6f}".rstrip("0").rstrip(".") for v in (*ends[0], *ends[1])]

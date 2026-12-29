@@ -214,8 +214,8 @@ class Roof:
         (sa, fa), (sb, fb) = self.tips()
         verges = [max(verge, 0.0) for verge, _, _ in self.ends]
         first, last = self.straight[0], self.long - self.straight[1]
-        bends = [sa, *(first + (last - first) * i / self.parts for i in range(self.parts + 1)), sb]
-        bends = [s for i, s in enumerate(bends) if s in (sa, sb) and i in (0, len(bends) - 1) or sa + 0.25 < s < sb - 0.25]
+        bends = [sa, *(first + (last - first) * i / self.parts for i in range(self.parts + 1) if self.sag), sb]
+        bends = [s for i, s in enumerate(bends) if s in (sa, sb) and i in (0, len(bends) - 1) or sa + 0.15 < s < sb - 0.15]
         if fa:
             bends = [-verges[0], *bends]
         if fb:
