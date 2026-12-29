@@ -29,17 +29,16 @@ const FRAME_DEPTH_M: f32 = 0.20;
 const MAP_FACE_OFFSET_M: f32 = BACKING_DEPTH_M * 0.5 + 0.012;
 /// Air between the backing's rear face and the masonry it is bolted to, so the
 /// board reads as a hung panel rather than a decal and never z-fights the wall.
-#[cfg(test)]
 const BOARD_STANDOFF_M: f32 = 0.03;
 /// A placement's `position` therefore sits this far out from the plane of the
 /// façade edge it is seated on — the number every placement below is derived
 /// with, and the one `every_board_is_flush_on_a_real_facade` measures back.
-#[cfg(test)]
 const BOARD_SEAT_OFFSET_M: f32 = BACKING_DEPTH_M * 0.5 + BOARD_STANDOFF_M;
 /// Half the timber backing, frame included: how far the board reaches sideways
 /// along the façade from `position`.
-#[cfg(test)]
 const BOARD_HALF_SPAN_M: f32 = (BOARD_WIDTH_M + FRAME_WIDTH_M * 2.0) * 0.5;
+/// How far beside the frame a lantern hangs (`hung_lanterns.rs`).
+const LANTERN_BESIDE_M: f32 = 0.72;
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct RoadSupplyRouteBoard {
@@ -113,6 +112,18 @@ const PLACEMENTS: [BoardPlacement; 4] = [
         front_xz: [-0.669131, -0.743145],
     },
 ];
+
+/// Where a lantern comes out of the wall by each map: the house, the place on its wall and the way
+/// out. It is to the left of whoever reads, for the words are there.
+pub(super) fn beside() -> impl Iterator<Item = (&'static str, Vec2, Vec2)> {
+    PLACEMENTS.into_iter().map(|board| {
+        let out = Vec2::from_array(board.front_xz).normalize();
+        let left = Vec2::new(-out.y, out.x);
+        let middle = Vec2::new(board.position[0], board.position[2]) - out * BOARD_SEAT_OFFSET_M;
+        let at = middle + left * (BOARD_HALF_SPAN_M + LANTERN_BESIDE_M);
+        (board.building, at, out)
+    })
+}
 
 pub(super) fn spawn_route_boards(
     commands: &mut Commands,
@@ -219,21 +230,20 @@ fn load_map_texture(asset_server: &AssetServer) -> Handle<Image> {
         .load(TEXTURE_PATH)
 }
 
-/// Unlit presentation preserves the authored orange/blue ink in shadowed gate
-/// tunnels instead of multiplying it by the surrounding stone's light level.
+/// Paper, in the light of the wall that it hangs on. It gave out a light of its own, for the ink to
+/// be read in the shade of a gate, and shone like a window at night. By day the shade is light
+/// enough to read it in, and in the evening there is a lantern beside it.
 fn map_material(texture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
         base_color: Color::WHITE,
         base_color_texture: Some(texture),
         perceptual_roughness: 1.0,
         reflectance: 0.0,
-        unlit: true,
         ..default()
     }
 }
 
-/// Past this range the lettering is below useful screen size.  Fading the
-/// whole prop avoids a bright unlit postage stamp on the distant skyline.
+/// Past this range the lettering is below useful screen size.
 fn board_fade() -> VisibilityRange {
     VisibilityRange {
         start_margin: 0.0..0.0,
@@ -451,13 +461,38 @@ mod tests {
         }
     }
 
+    /// The lantern hangs clear of the frame, to the left of whoever reads, on the same wall. Its light
+    /// reaches 7.5 m, which is the whole of the map, though there is little of it at the other end.
+    #[test]
+    fn the_lantern_is_beside_the_frame() {
+        assert_eq!(beside().count(), PLACEMENTS.len());
+        for (placement, (building, at, out)) in PLACEMENTS.iter().zip(beside()) {
+            assert_eq!(placement.building, building);
+            let position = Vec2::new(placement.position[0], placement.position[2]);
+            // The map is turned as it is where it is hung.
+            let turn = Quat::from_rotation_y(out.x.atan2(out.y));
+            let right = (turn * Vec3::X).xz();
+            let from = at - position;
+            let gap = -right.dot(from) - BOARD_HALF_SPAN_M;
+            assert!((0.5..1.0).contains(&gap), "{building}: {gap}");
+            assert!(
+                (out.dot(from) + BOARD_SEAT_OFFSET_M).abs() < 1e-3,
+                "{building}"
+            );
+            let far = BOARD_HALF_SPAN_M + gap + BOARD_WIDTH_M * 0.5;
+            assert!(far < 7.0, "{building}: {far}");
+        }
+    }
+
     #[test]
     fn artwork_material_preserves_the_reviewed_colors() {
         let texture = Handle::<Image>::default();
         let material = map_material(texture.clone());
         assert_eq!(material.base_color_texture, Some(texture));
         assert_eq!(material.base_color, Color::WHITE);
-        assert!(material.unlit);
         assert_eq!(material.reflectance, 0.0);
+        // It shone at night, when nothing shone on it.
+        assert!(!material.unlit);
+        assert_eq!(material.emissive, LinearRgba::BLACK);
     }
 }
