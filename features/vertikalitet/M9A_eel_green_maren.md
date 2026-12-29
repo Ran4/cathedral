@@ -109,7 +109,7 @@ torget såg man en rad grå stenhus med små fönster bredvid det nya rökeriet.
 * **Det hon vet men inte säger** om bärarna på Maren's Slip (`the_dry_boatmen.md`) syns inte. Inga skottkärror står hos henne.
 * **Tanners' utbyggnader** på andra sidan av `omb_f0165` och `omb_f0166` är orörda.
 * **Form:** raderna `REEDS` och `STORES` i `scripts/tally/streets.py`, och `scripts/tally/stores.py`. Filerna blir `cut_by_the_green` och `green_stores`.
-* **Trianglar:** omkring 16 100 nära i vardera staden och 475 på håll, från 95 m.
+* **Trianglar:** 14 870 nära i vardera staden och 413 på håll, från 95 m. Gaveln på `omb_f0020` räknas till Tallys gata.
 * **Nytt på marken,** som `later` till den andra bakningen: tre vedtravar, huggkubben och två fat. Minst 0,22 m fritt till en ståplats.
 * **Två lyktor,** på en stång över den stora vedtraven och under skrivloftets tak.
 
