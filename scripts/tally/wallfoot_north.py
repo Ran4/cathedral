@@ -1040,7 +1040,7 @@ def hooks_and_ladders(k, foot, r):
             k.plain(k.oak, f, (x - e, x + e), (-0.05, 0.55), (z - w, z + w), GREY * 1.25)
         k.heap(k.dark, f.on(0, 0.38, 0), (0.70, 0.39), 0.12, vec(0.26, 0.21, 0.13) / far.DARK, n=10, rings=3, seed=6)
         foot.stops(k, s, (a + 0.4, a + 2.0), (deep + 0.3, deep + 1.2), 0.6)
-    line(k, foot, (252.9, -438.2), foot_of(foot, 251.4, -424.6), r, hung="wash", seed=12)
+    line(k, foot, (252.9, -437.25), foot_of(foot, 251.4, -424.6), r, hung="wash", seed=12)
 
 
 def foot_of(foot, x, z):

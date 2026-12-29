@@ -1979,7 +1979,21 @@ fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
         leaves_its_houses(file, &[house], roofs, [least..=15_000, 20..=1_000]);
     }
     let by_the_wall = YARDS.iter().filter(|yard| yard.file.starts_with(WALL));
-    assert_eq!(by_the_wall.count(), PLACES.len());
+    assert_eq!(by_the_wall.clone().count(), PLACES.len());
+    let plan = plan::load();
+    for yard in by_the_wall {
+        let middle = pack::fronts(yard.pack, yard.name).middle;
+        for length in lengths(yard, &plan, None) {
+            // The simple form takes over so far from here, and not from the house across the lane.
+            assert_eq!(length.middle.xz(), middle, "{}", yard.file);
+            let change = length.range.map(|range| {
+                let [start, end] = [range.start_margin.end, range.end_margin.start];
+                if start > 0.0 { start } else { end }
+            });
+            // And so far that nobody sees it from less than 45 m, wherever in the yard the thing stands.
+            assert!(change.is_none_or(|change| change >= 90.0), "{}", yard.file);
+        }
+    }
 }
 
 /// The houses of a yard, how many roofs it has in a city, and how many triangles, close by and far away.
@@ -2224,7 +2238,9 @@ fn one_goes_in_at_the_gate_of_the_close_and_round_it() {
 /// The gates of the gardens and of the byre by the wall stand open wide enough to go in at. That of the sty does not.
 #[test]
 fn one_goes_in_at_the_gates_by_the_wall() {
-    let ways: [(&str, &[[f32; 2]], [f32; 2]); 6] = [
+    /// The file, the way in, and a place in the fence beside it.
+    type Way = (&'static str, &'static [[f32; 2]], [f32; 2]);
+    let ways: [Way; 6] = [
         (
             "wall_stone_gate",
             &[[332.5, 5.9], [339.3, 7.8], [340.2, 15.3]],

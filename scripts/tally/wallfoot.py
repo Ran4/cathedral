@@ -23,7 +23,7 @@ import wares  # noqa: E402
 from approach import CANVAS, HEMP, MADDER, UNDYED, WOAD  # noqa: E402
 from frame import OLD  # noqa: E402
 from kit import UP, Mason, Side, noise, soiled, stains, unit, vec  # noqa: E402
-from parish import BARK, CUT, GRASS, GREY, MOSSY, PLASTER, SPLIT, STONE, Land, along, around, ball, leaves, low_wall, low_wall_afar, on_map, stop, strip, tuft  # noqa: E402,F401
+from parish import BARK, CUT, EARTH, GRASS, GREY, MOSSY, PLASTER, SPLIT, STONE, Land, along, around, ball, leaves, low_wall, low_wall_afar, on_map, stop, strip, tuft  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parents[2]
 RING = np.array(json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["wall_polygon_xz"], float)
@@ -54,6 +54,14 @@ class Foot(Land):
         self.h, self.edge, self.afar = h, edge, afar
         self.middle = np.array(self.middle, float)
         self.corner, self.way, self.long, self.into = side_of(edge)
+
+    def y(self, x, z):
+        """The bare earth that one sees here. The game lays it 3.5 cm under what one walks on, and whatever stands on the other hangs
+        in the air."""
+        return super().y(x, z) - self.bank + EARTH
+
+    # There are no cobbles and no flags between the lane and the wall.
+    skin = y
 
     def xz(self, u, d):
         """A place on the map."""

@@ -1036,6 +1036,9 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
     // Where each stretch has its middle. In a yard there are no houses among the pieces.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
     let housed = fronts.iter().any(|front| front.kind == Kind::House);
+    // What stands by the wall of the city is told by one house, across the lane. How far away it is counts from
+    // the thing, and not from there.
+    let told_from_afar = !housed && fronts.iter().all(|front| front.house == fronts[0].house);
     let middles = |front: &&Front| front.kind == Kind::House || !housed;
     for front in fronts.iter().filter(middles) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
@@ -1050,7 +1053,10 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         let house = plan.buildings.iter().find(|house| house.id == front.house);
         let look = Look::of(house.unwrap_or_else(|| panic!("no {}", front.house)));
         let (sum, count) = stretches[&front.stretch];
-        let from = sum / count;
+        let mut from = sum / count;
+        if told_from_afar {
+            from = vec3(middle.x, from.y, middle.y);
+        }
         let step = vec3(middle.x, lift(&front), middle.y) - from;
         let near = front.batches.into_iter().map(|batch| (false, batch));
         let simple = front.simple.into_iter().map(|batch| (true, batch));
