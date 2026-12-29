@@ -968,12 +968,12 @@ pub fn keeps_a_post(world: &World, actor_id: &ActorId) -> bool {
         .characters
         .get(actor_id)
         .filter(|actor| crate::notices::is_law(actor))
-        .is_some_and(|actor| {
-            world
-                .custody
-                .iter()
-                .any(|(_, record)| attends(actor.position_m(), record))
-        })
+        .is_some_and(|actor| is_a_cell(world, actor.position_m()))
+}
+
+/// Whether somebody is kept at the post at `at`.
+pub(crate) fn is_a_cell(world: &World, at: Vec3) -> bool {
+    world.custody.iter().any(|(_, record)| attends(at, record))
 }
 
 // ------------------------------------------------- the city's standing inmates

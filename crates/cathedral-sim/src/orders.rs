@@ -796,16 +796,17 @@ fn pursue(world: &mut World, round: &Round, mut chase: Chase<'_>) {
         // Nobody who goes out after anybody has it yet.
         return;
     }
-    // Nobody keeping a cell at their post goes after them, by sending or by
-    // sight: the cell would go unkept, and its fee and its door with it. They
-    // say where they saw them instead. An officer already on the order is not
-    // kept from it by passing such a post.
+    // Nobody keeping a cell at their post, or due there now, goes after them, by
+    // sending or by sight: the cell would go unkept, and its fee and its door
+    // with it. They say where they saw them instead. An officer already on the
+    // order is not kept from it by passing such a post.
     let free: Vec<ActorId> = pursuers
         .iter()
         .filter(|pursuer| {
             is_free(world, pursuer, chase.notice_id)
                 && (order.officer.as_ref() == Some(*pursuer)
-                    || !crate::custody::keeps_a_post(world, pursuer))
+                    || !crate::custody::keeps_a_post(world, pursuer)
+                        && !round.is_due_at_a_cell(world, pursuer, chase.time))
         })
         .cloned()
         .collect();
