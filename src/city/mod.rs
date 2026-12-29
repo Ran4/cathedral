@@ -1703,6 +1703,12 @@ fn build_buildings(
                 add_chimneys(stacks, building, ridge, &mut chimney_anchors);
                 stacks.reset_brush();
             }
+            // The lofts over the yard of the Moorings hang on a house, and have its tiles.
+            alder::tile_lofts(
+                building,
+                roofs.entry(roof_kind).or_default(),
+                roofs::brush(building, roof_kind, tint),
+            );
             if building.id == hungry_ox::HOUSE {
                 // Only a seed that four divides is lit, and here the pot never cools.
                 for hearth in &mut chimney_anchors[hearths..] {

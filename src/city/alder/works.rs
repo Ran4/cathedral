@@ -21,9 +21,8 @@ const WICKER_M: f32 = 0.8;
 pub(super) const TARRED: [f32; 3] = [0.40, 0.44, 0.54];
 pub(super) const OAK: [f32; 3] = [0.81, 0.88, 1.02];
 pub(super) const GREY: [f32; 3] = [0.955, 1.10, 1.365];
-/// Shingles of all ages, and the redder ones of the loft.
+/// Shingles of all ages.
 pub(super) const SHINGLES: [f32; 3] = [0.73, 0.79, 0.89];
-pub(super) const RED: [f32; 3] = [0.78, 0.775, 0.80];
 /// Lime that is not very white any more.
 pub(super) const DAUB: [f32; 3] = [1.24, 1.25, 1.32];
 pub(super) const ROPE: [f32; 3] = [0.235, 0.175, 0.095];
@@ -172,18 +171,17 @@ fn planks(
     m.mesh.brush = brush;
 }
 
-/// Split shingles in rows, brown at first and grey after forty winters, with moss below.
-pub(super) fn shingled(b: &mut Works, tint: [f32; 3], slope: &Slope, seed: usize) {
-    const ROW: f32 = 0.25;
-    let long = slope.eaves[0].distance(slope.eaves[1]);
-    let tall = slope.eaves[0].distance(slope.ridge[0]);
-    let (n, rows) = ((long / 0.34).ceil() as usize, (tall / ROW).ceil() as usize);
+/// Straight up out of a roof.
+pub(super) fn upwards(slope: &Slope) -> Vec3 {
     let out = (slope.eaves[1] - slope.eaves[0])
         .cross(slope.ridge[0] - slope.eaves[0])
         .normalize();
-    let out = if out.y < 0. { -out } else { out };
-    // Boards under them, which sink with the roof.
-    let m = &mut b.wood;
+    if out.y < 0. { -out } else { out }
+}
+
+/// The boards under a roof, which sink with it. They throw its shadow.
+pub(super) fn sheathed(m: &mut Carving, tint: [f32; 3], slope: &Slope) {
+    let out = upwards(slope);
     m.shift = Vec2::ZERO;
     m.brush(tint.map(|c| c * 0.28));
     for [t, u] in split([0., 1.], 0.2) {
@@ -198,6 +196,16 @@ pub(super) fn shingled(b: &mut Works, tint: [f32; 3], slope: &Slope, seed: usize
             m.face(points.map(|p| p - out * 0.06), -out, [Vec2::ZERO; 4]);
         }
     }
+}
+
+/// Split shingles in rows, brown at first and grey after forty winters, with moss below.
+pub(super) fn shingled(b: &mut Works, tint: [f32; 3], slope: &Slope, seed: usize) {
+    const ROW: f32 = 0.25;
+    let long = slope.eaves[0].distance(slope.eaves[1]);
+    let tall = slope.eaves[0].distance(slope.ridge[0]);
+    let (n, rows) = ((long / 0.34).ceil() as usize, (tall / ROW).ceil() as usize);
+    let out = upwards(slope);
+    sheathed(&mut b.wood, tint, slope);
     let m = &mut b.roof;
     for k in 0..rows {
         // Every other row starts half a shingle in.

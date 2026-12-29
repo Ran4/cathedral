@@ -17,6 +17,8 @@ WRIST = 0.97
 DIRT = np.array([0.62, 0.50, 0.38])
 BLOOD = np.array([1.030, 0.965, 0.950])
 VEIN = np.array([0.915, 0.950, 0.955])
+# The nape as the heads have it painted, which sees less sun and more blood than an arm.
+NAPE = np.array([0.993, 0.948, 0.885])
 
 
 def bump(x, wide):
@@ -83,7 +85,7 @@ def forearm(r, u, v, male, work):
     c *= 1 - np.clip(0.55 * grime, 0, 0.5)[..., None] * (1 - DIRT)
     # The neck between collar and head is painted with the top of it, which no one sees on an arm.
     top = smoothstep(0.055, 0.035, v)[..., None]
-    return NEUTRAL * (c * (1 - top) + 0.95 * top * (1 + 0.02 * grain(r, h, w, 1.2))[..., None])
+    return NEUTRAL * (c * (1 - top) + NAPE * top * (1 + 0.008 * grain(r, h, w, 1.2))[..., None])
 
 
 def palm_and_back(r, u, v):

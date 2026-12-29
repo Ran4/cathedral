@@ -342,6 +342,14 @@ fn contact(w: &World, e: Entity) {
             "{wrist:?}"
         );
     }
+    // The head hangs forward, and the end of its neck is still down in the collar.
+    let id = w.get::<ActorId>(e).unwrap();
+    let look = &w.resource::<WorldMirror>().actor(id).unwrap().appearance;
+    let head = w.get::<GlobalTransform>(rig.head).unwrap();
+    for p in heads::edge_of_the_neck(face_index(look)) {
+        let p = torso.transform_point3(head.transform_point(p));
+        assert!(p.y < 0.432, "the neck is out of the collar at {p}");
+    }
 }
 
 /// The yard as it is, and all of it fourteen metres up: people use the walls in both.

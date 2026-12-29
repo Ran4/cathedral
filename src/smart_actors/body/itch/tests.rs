@@ -349,9 +349,12 @@ fn stone_house_hood_nape_armpit_and_meeting_thumbnails() {
                     p.z
                 }
                 Target::Nape => {
-                    assert!((pad.y - 0.461).abs() < 0.004 && pad.z > 0.045, "{pad:?}");
-                    assert!((0.055..0.066).contains(&pad.xz().length()), "{pad:?}");
-                    // On the skin of the modelled neck: not off it, not in it.
+                    // The bowed head has taken the nape forwards with it.
+                    assert!((pad.y - 0.455).abs() < 0.004 && pad.z > 0.015, "{pad:?}");
+                    let round = pad.xz() - vec2(0., -0.012);
+                    assert!((0.040..0.048).contains(&round.length()), "{pad:?}");
+                    // On the skin that comes up out of the collar there, a little outside the
+                    // modelled neck.
                     let touch = finger(w, rig.head, rig.right_palm);
                     // Nobody picks the details here, and the middling head has its
                     // vertices too far apart to measure a touch against.
@@ -364,8 +367,8 @@ fn stone_house_hood_nape_armpit_and_meeting_thumbnails() {
                     let skin = vertices(near)
                         .map(|v| v.distance(touch))
                         .fold(f32::MAX, f32::min);
-                    assert!(skin < 0.012, "{skin} from the nape at {touch:?}");
-                    assert!(point(w, rig.torso, rig.right_palm, Vec3::ZERO).z > 0.13);
+                    assert!(skin < 0.017, "{skin} from the nape at {touch:?}");
+                    assert!(point(w, rig.torso, rig.right_palm, Vec3::ZERO).z > 0.105);
                     pad.x
                 }
                 Target::Armpit => {

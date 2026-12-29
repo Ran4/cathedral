@@ -70,12 +70,13 @@ impl HeadForm {
     }
 }
 
-/// Where a bare head ends, in metres from the joint of the neck: hands and walls have to know.
+/// Where a bare head ends, in metres from the joint of the neck: a hand on it has to know.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Landmarks {
     /// Over the hair.
     pub(super) crown: f32,
     /// Behind it, the knot of a woman's hair included.
+    #[cfg(test)]
     pub(super) back: f32,
     #[cfg(test)]
     pub(super) chin: f32,
@@ -91,6 +92,7 @@ pub(super) fn landmarks(portrait: usize) -> Landmarks {
     let metres = |k: usize| f32::from_le_bytes(PACK[at + 4 * k..at + 4 * k + 4].try_into().unwrap());
     Landmarks {
         crown: metres(0),
+        #[cfg(test)]
         back: metres(1),
         #[cfg(test)]
         chin: metres(4),
@@ -295,6 +297,14 @@ pub(super) fn linen_on_the_back() -> Vec<Vec3> {
         .filter(|(_, share)| *share > 0.98)
         .map(|(v, _)| chest.transform_point3(place(v, true)))
         .collect()
+}
+
+/// The lower edge of the neck that comes with a head.
+#[cfg(test)]
+pub(super) fn edge_of_the_neck(portrait: usize) -> Vec<Vec3> {
+    let (points, _) = shape(portrait * FORMS);
+    let points = points.chunks_exact(STRIDE).map(|v| place(v, false));
+    points.filter(|p| p.y < NECK_EDGE.y + 0.002).collect()
 }
 
 pub(super) struct Heads {

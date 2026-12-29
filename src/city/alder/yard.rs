@@ -6,7 +6,7 @@
 
 use super::{
     goods::goods,
-    walls::{LOFTS, gabled, warehouses},
+    walls::{LOFTS, gabled, grain, warehouses},
     works::*,
 };
 use crate::city::{
@@ -115,7 +115,7 @@ pub(super) fn build(b: &mut Works, floors: Floors, ground: &dyn Fn(Vec2) -> f32)
     warehouses(b, floors);
     for (i, spec) in LOFTS.iter().enumerate() {
         let first = lengths(b);
-        gabled(b, spec, 331 + 200 * i);
+        gabled(b, spec, grain(i));
         // The last hangs on the first warehouse, and the others on the fourth.
         if i < 2 {
             raise(b, first, floors.fourth - floors.first);

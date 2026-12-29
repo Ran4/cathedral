@@ -21,15 +21,16 @@ pub(in crate::smart_actors::body) struct Frame {
     check_at: f64,
     pub(super) right: bool,
     duration: f32,
-    /// How far the chin comes forward for what is behind the head.
-    chin: f32,
+    /// How far they bow their heads, for what is behind them.
+    bow: f32,
+    /// How far out the head stands beyond where the neck brings it.
+    out: f32,
     /// What meets the wall: height over the waist and depth, in the chest's own measure.
     pub(super) shoulder: Vec2,
     leaving: bool,
     fold: f32,
     weight: f32,
     brace: f32,
-    head: Vec3,
     legs: [Leg; 2],
 }
 
@@ -46,13 +47,17 @@ impl Frame {
             check_at: 0.,
             right: hash01(seed, 51) < 0.5,
             duration: 1.12 + 0.23 * hash01(seed, 52),
-            chin: chin(look),
+            bow: bow(look),
+            // An open veil falls behind the neck however the head is bowed, and covers the neck.
+            out: match heads::Hat::of(look) {
+                Some(heads::Hat::Veil) => 0.045,
+                _ => 0.015,
+            },
             shoulder: figures::shoulder(look, PITCH),
             leaving: false,
             fold: 0.,
             weight: 0.,
             brace: 0.,
-            head: Vec3::ZERO,
             legs: default(),
         }
     }
@@ -187,8 +192,8 @@ impl Frame {
         let floor = (root.translation.y + GROUND_Y).lerp(ground, back);
         self.body.translation = vec3(at.x, floor - GROUND_Y + (height + GROUND_Y) * stature, at.y);
 
-        self.head = vec3(0., -0.035, -self.chin) * self.brace;
-        let neck = rest.head.translation + self.head;
+        let head = neck_gives(rest, self.bowed()) + self.stands_out();
+        let neck = rest.head.translation + head;
         let shift = rest.pelvis.scale
             * (Quat::from_rotation_x(PITCH * self.brace) * (neck * chest)
                 - rest.head.translation * chest);
@@ -256,46 +261,50 @@ impl Frame {
         }
     }
 
-    /// Applied after head tracking. Cancel the waist pitch, then let the
-    /// existing neck span from its buried base to the new head pivot.
-    pub fn collar(
-        &self,
-        pose: &mut PoseDeltas,
-        rig: &BodyRig,
-        parts: &mut Query<&mut Transform, Without<ActorView>>,
-    ) {
-        pose.head.translation += self.head;
-        pose.head.rotation = Quat::from_rotation_x(-PITCH * self.brace) * pose.head.rotation;
-        let base = 0.340;
-        let span = NECK_JOINT_Y - base;
-        let to = Vec3::Y * span + self.head;
-        let tilt = Quat::from_rotation_arc(Vec3::Y, to.normalize());
-        let stretch = to.length() / span;
-        if let Ok(mut neck) = parts.get_mut(rig.neck) {
-            neck.set_if_neq(
-                Transform::from_translation(Vec3::Y * base - tilt * (Vec3::Y * (base * stretch)))
-                    .with_rotation(tilt)
-                    .with_scale(vec3(1., stretch, 1.)),
-            );
-        }
+    /// The waist pitch is made up for, and the head is bowed beyond that.
+    fn bowed(&self) -> Quat {
+        Quat::from_rotation_x(-(PITCH + self.bow) * self.brace)
+    }
+
+    fn stands_out(&self) -> Vec3 {
+        Vec3::NEG_Z * (self.out * self.brace)
+    }
+
+    /// A brim can't tilt back through the masonry once they lean on it.
+    pub fn highest_look(&self) -> f32 {
+        GAZE_PITCH_CLAMP_RAD.lerp(0.06, self.brace)
+    }
+
+    /// Bends the neck of somebody whose shoulders are on the wall, after head tracking.
+    pub fn collar(&self, pose: &mut PoseDeltas, rest: &RestPose) {
+        pose.head.rotation = self.bowed() * pose.head.rotation;
+        pose.bend_neck(rest);
+        pose.head.translation += self.stands_out();
+        pose.neck.translation += self.stands_out();
     }
 }
 
-/// The chin comes forward over the collar. A felt brim and loose cloth both need more
-/// room behind the head than bare hair does, and among the bare heads a woman's knot of
-/// hair needs the most.
-fn chin(look: &AppearanceSnapshot) -> f32 {
+/// Nobody stands with the back of the head in the wall: the shoulders are on it and the head is
+/// bowed, further under a wide brim, which comes up behind then. A woman's back is thinner than a
+/// man's, her knot of hair needs room as well, and a child's head is large for its body.
+fn bow(look: &AppearanceSnapshot) -> f32 {
     use heads::Hat::*;
-    match heads::Hat::of(look) {
-        Some(Brim | Kettle) => 0.146,
-        Some(Straw) => 0.152,
-        Some(Knotted | Wrapped) => 0.105,
-        Some(Rolled | Veil) => 0.112,
-        Some(Hood) => 0.116,
-        Some(Coif) => 0.087,
-        // How far this head reaches behind the joint of its neck, hair and all.
-        None => (heads::landmarks(face_index(look)).back - 0.026).max(0.087),
-    }
+    let woman = look.build == Build::Female;
+    let worn = match heads::Hat::of(look) {
+        Some(Straw) => 0.33,
+        Some(Brim) => 0.30,
+        Some(Kettle) => 0.26,
+        Some(Veil) => 0.23,
+        Some(Knotted) => 0.18,
+        Some(Hood | Rolled) => 0.15,
+        Some(Coif) => 0.10,
+        // One end of it lies on the shoulders, between them and the wall.
+        Some(Wrapped) => 0.03,
+        None if woman => 0.21,
+        None => 0.10,
+    };
+    let small = look.stature() < 1.0;
+    worn + if woman { 0.07 } else { 0.0 } + if small { 0.10 } else { 0.0 }
 }
 
 fn bend(to: Vec3, pitch: f32, side: f32) -> Leg {
@@ -323,9 +332,7 @@ pub(in crate::smart_actors::body) fn restore(
             t.rotation = Quat::IDENTITY;
         }
     }
-    for id in [rig.neck, rig.skirt] {
-        if let Ok(mut t) = parts.get_mut(id) {
-            t.set_if_neq(Transform::IDENTITY);
-        }
+    if let Ok(mut t) = parts.get_mut(rig.skirt) {
+        t.set_if_neq(Transform::IDENTITY);
     }
 }

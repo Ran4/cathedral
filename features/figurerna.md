@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna och bredden levereras till 52. Det som medvetet lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna, bredden och nackens böjning levereras till 52. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -173,6 +173,23 @@ Förut stod alla likadant: fötterna isär, raka ben och armbågarna rakt ut, so
 - **Kåpan ligger still på ryggen** när armarna går framåt. Förut följde den armen in i tuniken. Bålen är 22 mm smalare där
   kåpan döljer den (`tucked` i `clothes.py`, `Vertex::tuck` i spelet), och låren där tunikan döljer dem.
 - **Måtten är räknade** på alla klädslag, kroppar och fotställningar (`nobody_stands_with_a_hand_or_a_leg_through_the_cloth`).
+
+## Nacken
+
+Förut vreds huvudet stelt i sin led, och den som böjde sig över ett bord fick halsens avhuggna bakkant ut ur kragen. Den som
+vilade mot en vägg hade huvudet löst 9 till 15 cm framför bröstet. Till bygge 52:
+
+- **Huvudet följer med halsen** (`neck_gives` och `bend_neck` i `body.rs`). Halsens nederkant böjer sig hälften så mycket som
+  huvudet kring en punkt nere i kragen: 40 mm framåt och 25 ner vid 35 grader. Bakåt går den bara en tredjedel
+  av vägen, för där är kragen. Det gäller alla som nickar, ber, arbetar eller ser på någon.
+- **En inre hals fyller kragen** (`neck` i `clothes.py`): nedtill sitter den fast i bröstet, upptill följer den huvudet, och den
+  har nackens ton.
+- **Mot en vägg böjs huvudet** (`bow` i `wall_rest/pose.rs`) så mycket att hatt och hår går fria, 6 till 23 grader, i stället för att
+  skjutas fram. Den som bär slöja får ändå 45 mm.
+- **Fingret som kliar i nacken** följer med ner till kragen, och handen vid Nålen följer ansiktet.
+- Räknat för alla klädslag och kroppar: kanten ligger 3 till 20 mm innanför kragen
+  (`the_neck_stays_in_the_collar_when_the_head_bends`). Den som ser rakt upp och samtidigt vrider sig kan ha den 17 mm
+  utanför, mot 27 förut.
 
 ## Till bords i The Hungry Ox
 

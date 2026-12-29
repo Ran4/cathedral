@@ -39,9 +39,18 @@ fn released(w: &World, e: Entity) {
     let rig = w.get::<BodyRig>(e).unwrap();
     assert!(w.get::<Idler>(e).unwrap().pose().is_none());
     assert_eq!(w.get::<ActorTarget>(e).unwrap().center, Vec3::ZERO);
-    for part in [rig.skirt, rig.neck] {
-        assert_eq!(*w.get::<Transform>(part).unwrap(), Transform::IDENTITY);
-    }
+    assert_eq!(*w.get::<Transform>(rig.skirt).unwrap(), Transform::IDENTITY);
+    // The neck goes with the head again, and no longer with the wall.
+    let rest = &w.get::<BodyPoseState>(e).unwrap().rest;
+    let head = w.get::<Transform>(rig.head).unwrap();
+    let mut own = PoseDeltas::default();
+    own.head.rotation = head.rotation;
+    own.bend_neck(rest);
+    assert!(head.translation.abs_diff_eq(own.head.over(&rest.head).translation, 1e-5));
+    let neck = w.get::<Transform>(rig.neck).unwrap();
+    assert!(neck.translation.abs_diff_eq(own.neck.translation, 1e-5));
+    assert!(neck.rotation.abs_diff_eq(own.neck.rotation, 1e-5));
+    assert!(neck.scale.abs_diff_eq(Vec3::ONE, 1e-5));
     for foot in rig.feet {
         assert_eq!(w.get::<Transform>(foot).unwrap().rotation, Quat::IDENTITY);
     }

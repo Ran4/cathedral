@@ -181,6 +181,12 @@ class Roof:
         o = self.at(0, 1, 1)
         self.add("roof", points, n, [((q - o) @ level / TILE, (q - o) @ down / TILE) for q in points], shade, side=w, clean=clean)
 
+    def hung(self, w, points, way, shade):
+        """Tiles hung on something upright that looks `way`, as those on the roof."""
+        way = unit(np.asarray(way, float))
+        level, o = np.cross(way, (0, 1, 0)), self.at(0, 1, 1)
+        self.add("roof", points, way, [((q - o) @ level / TILE, (o[1] - q[1]) / TILE) for q in (np.asarray(q, float) for q in points)], shade, side=w)
+
     def wall(self, points, way, of="wall", shade=1.0, small=False):
         way = unit(np.asarray(way, float))
         level = unit(np.cross((0, 1, 0), way))
@@ -292,13 +298,15 @@ class Roof:
         way = np.array((self.out[w][0], 0, self.out[w][1]))
         level = np.array((self.along[0], 0, self.along[1]))
         self.wall([front(-half, base - 0.05), front(half, base - 0.05), front(half, low), front(-half, low)], way)
+        # Its cheeks are hung with tiles. Of boards they were paler than the roof, and from the side one saw nothing of it but them.
         for x in (-1, 1):
-            self.wall([front(half * x, base - 0.05), front(half * x, low), self.at(s + half * x, w, end, top)], level * x, "oak", 0.85)
+            self.hung(w, [front(half * x, base - 0.05), front(half * x, low), self.at(s + half * x, w, end, top)], level * x, 0.8)
         ahead = t + 0.26 / self.half[w]
         droop = low - (top - low) / (t - end) * (ahead - t)
         half += 0.16
         self.tile(w, [self.at(s - half, w, ahead, droop + 0.03), self.at(s + half, w, ahead, droop + 0.03), self.at(s + half, w, end, top + 0.03), self.at(s - half, w, end, top + 0.03)])
-        self.board(self.at(s - half, w, ahead, droop - 0.03), self.at(s + half, w, ahead, droop - 0.03), 0.13, 0.03, way)
+        edge = [self.at(s + x, w, ahead, droop + y) for x, y in ((-half, -0.09), (half, -0.09), (half, 0.03), (-half, 0.03))]
+        self.hung(w, edge, way, 0.55)
         self.over.append((w, s, half, ahead, end, 0.0, None, (top + 0.03, droop + 0.03)))
         self.face(front, way, half - 0.16, base, low, low, face)
 
@@ -462,12 +470,13 @@ def build(lines, ring, eave):
             else:
                 raise ValueError(word)
     if lines[0][0] == "sunk":
-        coping(roofs[0][0], ring, eave + 0.08)
+        coping(roofs[0][0], ring, eave + HEAD)
     return Pieces([k for k, _ in roofs])
 
 
-# How thick the head of the wall of the old Gaunt house is.
+# How thick the head of the wall of the old Gaunt house is, and how far its top is over the eaves.
 COPING = 0.42
+HEAD = 0.08
 
 
 def coping(k, ring, top):
@@ -481,6 +490,7 @@ def coping(k, ring, top):
         a, b, c, d = p[i], p[(i + 1) % len(p)], inner[(i + 1) % len(p)], inner[i]
         # It has tiles on it, like any wall that the rain falls on.
         k.add("roof", [at(q, top) for q in (a, b, c, d)], (0, 1, 0), [(q[0] / TILE, q[1] / TILE) for q in (a, b, c, d)])
+        k.wall([at(a, top - HEAD), at(b, top - HEAD), at(b, top), at(a, top)], (out[i][0], 0, out[i][1]))
         k.wall([at(d, top - 4.3), at(c, top - 4.3), at(c, top), at(d, top)], -np.array((out[i][0], 0, out[i][1])), shade=0.8)
 
 
