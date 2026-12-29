@@ -62,9 +62,9 @@ fn between(a: [f32; 3], b: [f32; 3], step: f64) -> impl Iterator<Item = [f64; 3]
 fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit {
     let mut out = Audit::default();
     let land = |x: f64, z: f64| f64::from(ground(Vec2::new(x as f32, z as f32)));
-    out.check("walks", "ring", fit.caps.len() as f64, [358.; 2]);
-    out.check("solids", "ring", fit.solids.len() as f64, [386.; 2]);
-    out.check("faces", "ring", fit.skirts.len() as f64, [832.; 2]);
+    out.check("walks", "ring", fit.caps.len() as f64, [354.; 2]);
+    out.check("solids", "ring", fit.solids.len() as f64, [382.; 2]);
+    out.check("faces", "ring", fit.skirts.len() as f64, [824.; 2]);
     out.check("gates", "ring", fit.gates.len() as f64, [5.; 2]);
 
     // The stone reaches into the ground along every face, and the curtain
@@ -210,9 +210,9 @@ fn audit(plan: &WallPlan, fit: &WallFit, ground: &dyn Fn(Vec2) -> f32) -> Audit 
         let side = 1 - deep;
         let margin = (lane.min[side] - opening.strip.min[side])
             .min(opening.strip.max[side] - lane.max[side]);
-        // Stone Gate leaves 0.233 m beside the wagon and its companion, as on
-        // the old level ground.
-        out.check("cart in the throat", id, margin, [0.2, 20.]);
+        // Stone Gate left 0.233 m beside the wagon and its companion while the end
+        // of the curtain stood in it. Now Wool and Harne are the narrowest.
+        out.check("cart in the throat", id, margin, [5., 20.]);
         // The way in and the way out, four metres at a time. Beyond the River
         // Gate the wharves begin at X -402.5.
         let line = (lane.min[side] + lane.max[side]) * 0.5;
@@ -335,7 +335,7 @@ fn one_misplaced_stone_is_found_under_its_own_name() {
         ("threshold", &|f| {
             f.gates[stone].barrier.as_mut().unwrap().bottom_y = 0.;
         }),
-        ("faces", &|f| f.skirts.truncate(831)),
+        ("faces", &|f| f.skirts.truncate(823)),
     ];
     for (what, change) in spoil {
         let mut fit = stand::raise(&plan, &ground);
@@ -453,7 +453,7 @@ fn erected(model: Model) -> App {
 fn on_level_ground_each_solid_is_an_old_one_with_a_deeper_foot() {
     let mut app = erected(Model::Flat);
     let new = app.world().resource::<CollisionWorld>().solids();
-    assert_eq!(new.len(), 386);
+    assert_eq!(new.len(), 382);
     let mut old = city::built_collision_world().solids();
     for (outline, bottom, top) in new {
         let old_bottom = if bottom > 0. {

@@ -1,4 +1,5 @@
 use super::*;
+use bevy::prelude::Vec2;
 
 #[test]
 fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
@@ -27,13 +28,13 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
         let terrain = Terrain::new(model).unwrap();
         let p = plan(&input(&reversed, true), |xz| terrain.sample(xz)).unwrap();
         assert_eq!(p.gates.len(), 5);
-        assert_eq!(p.masonry.len(), 358 + 24 + 9);
-        let geometry = run(&p.masonry[0], 358)
+        assert_eq!(p.masonry.len(), 354 + 24 + 9);
+        let geometry = run(&p.masonry[0], 354)
             .iter()
-            .chain(run(&p.masonry[358], 24))
-            .chain(run(&p.masonry[358 + 24], 9));
+            .chain(run(&p.masonry[354], 24))
+            .chain(run(&p.masonry[354 + 24], 9));
         let faces = p.masonry.iter().flat_map(Masonry::faces).count();
-        assert_eq!(faces, 2 * 358 + 2 * 10 + 4 * (24 + 9));
+        assert_eq!(faces, 2 * 354 + 2 * 10 + 4 * (24 + 9));
         let mut omitted: BTreeSet<_> = (1..=28).collect();
         let mut previous = None;
         for (body, expected) in p.masonry.iter().zip(geometry) {
@@ -85,11 +86,12 @@ fn old_export_keeps_all_chunks_diamonds_and_gate_towers_in_place() {
 
 #[test]
 fn five_actual_throats_and_no_passage_through_reed() {
-    for (gate, width, ends) in [
-        (Gate::River, 24.92, [-111., -86.08]),
-        (Gate::Stone, 13.42, [93.08, 106.5]),
-        (Gate::Wool, 13.84, [-31.42, -17.58]),
-        (Gate::Harne, 13.836628, [3.528822, 17.36545]),
+    // The first two are as wide as the space between their towers, and of the others the ends of the wall take a little.
+    for (gate, width, ends, by_the_wall) in [
+        (Gate::River, 33., [-111., -78.], false),
+        (Gate::Stone, 24., [82.5, 106.5], false),
+        (Gate::Wool, 13.84, [-31.42, -17.58], true),
+        (Gate::Harne, 13.836628, [3.528822, 17.36545], true),
     ] {
         let g = gate_at(gate);
         let opening = g.opening.unwrap();
@@ -99,12 +101,8 @@ fn five_actual_throats_and_no_passage_through_reed() {
         close(opening.strip.max[cross], ends[1]);
         assert_eq!(g.store.unwrap().bottom_y, 8.5);
         assert_eq!(g.store.unwrap().top_y, 19.0);
-        assert!(
-            opening
-                .sides
-                .iter()
-                .any(|side| matches!(side, Part::Curtain { .. }))
-        );
+        let wall = |side: &Part| matches!(side, Part::Curtain { .. });
+        assert_eq!(opening.sides.iter().any(wall), by_the_wall, "{gate:?}");
         let wrong = GateRequest {
             lane: Some([ends[0] - 0.1, ends[0] + 1.]),
             ..request(gate)
@@ -135,6 +133,67 @@ fn five_actual_throats_and_no_passage_through_reed() {
             ..
         })
     ));
+}
+
+/// Both gates at a corner of the wall had the end of its next side standing between their towers, until the
+/// fifty-third build. Two bays of each went, and no other.
+#[test]
+fn the_wall_does_not_go_on_into_a_gate_round_the_corner() {
+    let p = plan(&input(&Gate::ALL.map(request), true), |_| Some([0.; 3])).unwrap();
+    let bays = |edge: u32| {
+        let own = p.masonry.iter().filter_map(move |body| match body.part {
+            Part::Curtain {
+                edge: at,
+                run: 0,
+                bay,
+            } if at == edge => Some(bay),
+            _ => None,
+        });
+        own.collect::<Vec<_>>()
+    };
+    let polygon = &city().wall_polygon_xz;
+    for (gate, edge) in [(Gate::Stone, 1), (Gate::River, 5)] {
+        let [start, end] = [edge, edge + 1].map(|i| Vec2::from_array(polygon[i]));
+        assert_eq!(crate::city::bays_in_a_gate(polygon, edge, start, end), 2);
+        let count = (start.distance(end) / 8.).ceil() as u32;
+        assert_eq!(bays(edge as u32), (2..count).collect::<Vec<_>>());
+
+        // Between the towers there is nothing left of it, and both that went stood there.
+        let towers = [1, 2].map(|n| {
+            let own = |body: &&Masonry| body.part == Part::Flank(gate, n);
+            Rect::bounds(&p.masonry.iter().find(own).unwrap().outline)
+        });
+        let [a, b] = if towers[0].min[1] < towers[1].min[1] {
+            towers
+        } else {
+            [towers[1], towers[0]]
+        };
+        let passage = Rect {
+            min: [a.min[0], a.max[1]],
+            max: [a.max[0], b.min[1]],
+        };
+        for body in &p.masonry {
+            if matches!(body.part, Part::Curtain { .. }) {
+                let room = body.margin(passage).unwrap();
+                assert!(room >= 0., "{:?} is {room} m into {gate:?}", body.part);
+            }
+        }
+        let bay = start.distance(end) / count as f32;
+        let way = (end - start).normalize();
+        for n in 0..2 {
+            let [u, v] = [n, n + 1].map(|k| start + way * bay * k as f32);
+            let pad = Vec2::splat(0.65 * 3.2);
+            let old = Rect {
+                min: (u.min(v) - pad).as_dvec2().to_array(),
+                max: (u.max(v) + pad).as_dvec2().to_array(),
+            };
+            assert!(old.touches(passage), "bay {n} of {gate:?}");
+        }
+    }
+    // The other sides begin at a corner without a gate, or at the far side of one.
+    for edge in [0, 2, 3, 4, 6] {
+        assert_eq!(bays(edge)[0], 0, "edge {edge}");
+    }
 }
 
 #[test]
