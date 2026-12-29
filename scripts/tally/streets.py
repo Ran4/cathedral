@@ -736,4 +736,20 @@ def wall_foot(name, middle, house, edge, site, walk):
 # All the parts side by side, which is not in the game.
 PROOF = wall_foot("wall_proof", (-81.0, -455.0), "omb_i0519", 1, (-138.0, -28.0, -470.0, -432.0), [(-30, -447), (-133, -444.5)])
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, PROOF)}
+# The places in the north and the east (`wallfoot_north.py`).
+NORTH_WALL = (
+    wall_foot("wall_masons", (343.0, 165.0), "omb_f0246", 2, (328.0, 354.0, 126.0, 206.0), [(327, 215), (332.5, 150), (332.5, 110)]),
+    wall_foot("wall_stone_gate", (341.0, 20.0), "omb_i0246", 3, (328.0, 354.0, -12.0, 54.0), [(332.5, 66), (332.5, -20)]),
+    wall_foot("wall_wheels", (340.0, -40.0), "omb_i0037", 3, (326.0, 352.0, -58.0, -20.0), [(332, 0), (322, -100)]),
+    wall_foot("wall_kiln", (337.0, -78.0), "omb_i0358", 2, (322.0, 349.0, -100.0, -56.0), [(327, -45), (318, -130)]),
+    wall_foot("wall_sleeper", (328.0, -308.0), "omb_i0406", 3, (314.0, 337.0, -330.0, -284.0), [(309, -260), (305, -340)]),
+    wall_foot("wall_fire", (258.0, -428.0), "omb_i0428", 2, (238.0, 278.0, -444.0, -410.0), [(290, -427), (220, -436)]),
+    wall_foot("wall_moulds", (147.0, -460.0), "omb_i0204", 0, (128.0, 164.0, -474.0, -446.0), [(172, -442), (100, -446)]),
+    wall_foot("wall_muster", (329.0, -152.0), "omb_i0566", 2, (310.0, 347.0, -204.0, -94.0), [(322, -90), (315, -154), (312, -210)]),
+    wall_foot("wall_rakers", (86.0, -460.0), "omb_i0445", 1, (54.0, 118.0, -473.0, -444.0), [(125, -445), (40, -448)]),
+    wall_foot("wall_bakers", (-38.0, -455.0), "omb_i0248", 1, (-62.0, -16.0, -470.0, -432.0), [(0, -448), (-80, -446)]),
+    wall_foot("wall_leases", (-92.0, -455.0), "omb_i0525", 1, (-134.0, -54.0, -469.0, -432.0), [(-45, -447), (-140, -444)]),
+    wall_foot("wall_river_gates", (-156.0, -455.0), "omb_i0357", 0, (-192.0, -126.0, -468.0, -440.0), [(-120, -445), (-185, -441)]),
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, PROOF, *NORTH_WALL)}
