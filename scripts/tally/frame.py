@@ -217,9 +217,12 @@ class Carpenter:
             m.face(near, unit(-rise * 0.065 - up * out), [(0.07 * j, 0.0) for j in range(4)], tones=[0.5] * 4)
         for end, i, way in (("l", 0, -along), ("r", nu, along)):
             if end in verge:
+                # The boards under the tiles go in one piece from the eaves to the ridge, and so does the foot of this edge,
+                # a little past them. If it followed the tiles, one would see the sky between it and the boards.
+                foot = [grid[i, 0] + (grid[i, nv] - grid[i, 0]) * j / nv + low * 1.06 for j in range(nv + 1)]
                 for j in range(nv):
                     p, q = grid[i, j], grid[i, j + 1]
-                    m.face([p, q, q + low, p + low], way, [(uv(p)[1], 0), (uv(q)[1], 0), (uv(q)[1], thick), (uv(p)[1], thick)], tones=[0.8] * 4)
+                    m.face([p, q, foot[j + 1], foot[j]], way, [(uv(p)[1], 0), (uv(q)[1], 0), (uv(q)[1], thick), (uv(p)[1], thick)], tones=[0.8] * 4)
         if under:
             k.tint(k.oak, DARK * 0.8, 0.03)
             for i in range(nu):
@@ -260,6 +263,39 @@ class Carpenter:
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
                             [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)],
                             [side * cos(turn[j]) + up * sin(turn[j]) for j in (i, i + 1, i + 1, i)])
+            at = to
+
+    def seated_ridge(self, s, c, roofs, d, base, piece=(0.36, 0.43), sides=5):
+        """Half round tiles over the ridge of two slopes, from one place to another out from the wall `s`. `roofs` has what
+        `slope` gave for the one on each side, by -1 and 1. The feet of the tiles lie in the roof, however that sags. The game
+        shows no face from behind, so past a foot that hangs in the air one sees the sky, through the tile itself."""
+        k, m = self.k, self.k.tile
+        place = lambda p: (abs(float((p - s.o) @ s.along) - c), float(p[1] - s.o[1]), float((p - s.o) @ s.out))
+        rows = {}
+        for way, grid in roofs.items():
+            rows[way] = np.array([[place(p) for p in row] for row in grid])
+            if rows[way][0, 0, 2] > rows[way][-1, 0, 2]:
+                rows[way] = rows[way][::-1]
+        high = lambda way, across, at: float(np.interp(at, rows[way][:, 0, 2], [np.interp(-across, -row[:, 0], row[:, 1]) for row in rows[way]]))
+        long, on, at = abs(d[1] - d[0]), 1.0 if d[1] > d[0] else -1.0, 0.0
+        turn = np.linspace(0, pi, sides + 1)
+        ways = [s.way(cos(t), max(sin(t), 0.3), 0) for t in turn]
+        while at < long - 0.05:
+            to = min(at + k.r.uniform(*piece), long)
+            k.tint(m, base, 0.18)
+            rings = []
+            for e, wide, over in ((at, 0.201, 0.055), (to + 0.03, 0.175, 0.042)):
+                out = d[0] + on * e
+                top = max(high(way, 0.0, out) for way in (-1, 1)) + over
+                y = [top + 0.258 * (sin(t) - sin(turn[sides // 2])) for t in turn]
+                y[0], y[-1] = (high(way, wide, out) - 0.045 for way in (1, -1))
+                rings.append([s.at(c + wide * cos(t), e_, out) for t, e_ in zip(turn, y)])
+            p, q = rings
+            for i in range(sides):
+                m.face([p[i], p[i + 1], q[i + 1], q[i]], ways[i] + ways[i + 1], [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)], [ways[j] for j in (i, i + 1, i + 1, i)])
+            # Each is closed where it begins, for from the street one looks in between it and the one before, and so is the last.
+            for ring, way in [(p, -on)] + [(q, on)] * (to >= long):
+                m.face(ring, s.out * way, [(0.09 * j, 0.0) for j in range(sides + 1)], tones=[0.55] * (sides + 1))
             at = to
 
     def rafters(self, a, b, up, long=0.7, step=0.55, base=OLD, drop=0.17):

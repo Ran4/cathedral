@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Gränden på muren och Maren's Slip finns i develop sedan 50,** sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. Resten av bakgatorna skrivs till 51.
+Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** finns i develop sedan 50, sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. **Gården bakom tullmagasinet** och **River Cartway** är packade och räknade på `vertical/t10-sodra-2`, till bygge 51, inte byggda.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där
@@ -67,6 +67,8 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 * **Gränden behöver inget av det.** Allt nytt som inte står vid väggen hänger minst 2,6 m över marken. Lyfthusets stolpar står på murkrönet, där ingen kan gå.
 * **Ett undantag:** bänken, baljorna, veden och tunnorna vid väggen, högst 0,85 m ut, är nya hinder. De har kollision och står inte i någon väg eller på någon
   invånarplats (räknat på båda städernas nät, 47 och 48). De går med i den andra bakningen (`features/gangvagarna_bakas_om.md`).
+* **Nockpannorna på lyfthuset** ligger med fötterna nere i taket på båda sidor (`seated_ridge` i `scripts/tally/frame.py`, som gavlarna på alla gator använder från 51). I den första packningen hängde de 3 till 5 cm över det, och eftersom spelet inte
+  ritar baksidor såg man himlen genom själva pannan från trappans fot (998). Rättat till 50.
 * **Fritt över trappan** under lyfthuset: omkring 5,5 m, och 3,7 m intill stolparna där strävorna går ner.
 
 ## Så är det byggt
@@ -81,12 +83,12 @@ Tre personer bor i de tre husen, och det får avgöra hur de ser ut. **Tvätters
 
 1. Bygge, prov och bilder i spelet.
 2. Mätning med och utan `CATHEDRAL_NO_FRONTS=river_west_lane` i samma jobb. Gränsen är 0,2 ms.
-3. Steg två, egen omgång: gården mellan de tre husen och tullmagasinet, dit alla tre dörrarna vetter.
+3. ~~Steg två: gården mellan de tre husen och tullmagasinet.~~ Skriven, se nedan.
 
 # Maren's Slip
 
 `reed_route` i planen: den branta vägen från Reed Postern upp till Maren's Green. Hamnens bärare går här med fisk och korgar, och de döda bärs hem den vägen.
-Orkestratorn gav den utan förhandsbild (873). **Skriven på `vertical/t10-sodra-gardar`, inte byggd.**
+Orkestratorn gav den utan förhandsbild (873). **Byggd i 50,** och bild har sagt ja till den i spelet (995, 998).
 
 **Bara backen är med,** från (−306; −361) till (−281; −330). De övre 60 metrarna går mellan Alder Moorings och Eel Bridge, som redan är byggda (M6B). Reed Postern
 hör till muren.
@@ -117,6 +119,68 @@ hör till muren.
 | Trianglar nära | 15 046 | 15 046 |
 | Trianglar på håll, från 90 m | 466 | 466 |
 | Mätt kostnad | inte mätt | inte mätt |
+
+# Gården bakom tullmagasinet
+
+Steg två för gränden på muren: baksidan av samma tre hus. Alla tre dörrarna vetter hit, så det är här de boende går ut och in. Orkestratorn bad om de två mest
+gångna som återstod (svar på 910). **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
+
+Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande staden,** 6 av 5 i den platta. Det är flest av allt som återstod söder om The Cut.
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0361`, tre våningar | Ansel of Salorge, 33, köpman | **Ett öppet varugalleri:** småtunnor och balar ovanför räcket och ett rött tyg att titta på. Runt hörnet står **två tunnor under ett segel,** de två av tio som inte kommer till vågen |
+| `omb_f0362`, tre våningar | Ede Hobbe, 24, tvätterska | **Hamels stövlar** på en hylla vid dörren och **hans åra** på andra sidan. Han for till Salorge för två vintrar sedan, och ingen har flyttat dem |
+| `omb_f0363`, en våning | Bertran Hobbe, 49, mjölnare, Edes far | **En utsliten kvarnsten** mot väggen vid dörren |
+| `omb_f0451`, en våning | Ingen. Magasin | Ny takfot, inget annat |
+
+* **Gången går tätt intill väggarna,** så allt utom tunnorna hänger platt. Tunnorna står i hörnet mellan två hus, 12 cm längre från vägen än provet kräver.
+* **Husen har två fronter,** en mot gränden och en hit, som huset mellan Cinder Row och the Needle. Väggarna är 13 till 16 m isär.
+* **Tvättlinan** från Edes hus till magasinet hänger kvar där den var.
+* Egen spak: `CATHEDRAL_NO_FRONTS=bonded_yard`.
+
+# River Cartway
+
+`river_cartway` i planen: vägen från River Gate upp till The Cut. Allt gods från kajerna går den här vägen. **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
+
+Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande staden, 151 av 40 i den platta.
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0082`, två våningar | Corin Skell, 57, vaktmästare vid Bellstand, med ett knä som är slut | **Ett grovt handrep** i järnringar från dörren till hörnet. Vaktens hillebarder i ett ställ (en är ute), **rullan** med en pinne för varje man, och lyktor som väntar på kvällen |
+| `omb_f0085`, två våningar | Corin Kern, 44, säsongsarbetare i ett delat hushåll | **En öppen svalgång med sängarna på vädring** över räcket. På en stolpe hänger rocken med den röda lappen på vänster ärm |
+| `omb_f0087`, två våningar | Dunstan Rill, 23, repslagare | **Nya rep i härvor längs hela fronten,** och hjulet som tvinnar garnet vid väggen |
+| `omb_f0090`, två våningar | Ewart Sedge, 35, köttförsäljare | **En halv oxe i lyftbommen,** huggkubben, och korgen med det trasiga handtaget. Skinkor och lök under våningen |
+| `omb_i0177`, två våningar | Aldith Skep, 76, fiskgumma som slutat | **Tre bärkorgar** som staplats undan, och en pall med ett enda äpple kvar att sälja |
+| `omb_f0084`, `f0091` | Ingen. Verkstäder | Tunnband och en tunna i bommen. Smidda verktyg under den skylt med hammare som redan fanns |
+| `omb_f0083`, `f0086`, `f0088`, `f0089`, `f0092` | Ingen. Magasin och handel | Bodar, balar, korg och rep i bommarna |
+
+* **Vaktmästarens långa sida** mot River Gate, det första man ser av gatan, har fått bjälkar (`beside` i `streets.py`).
+* **Balkongen på `omb_f0082`** som staden själv hängde upp försvinner, för fronten tar den väggen.
+* **Lasten** hänger minst 4,2 m över gatan (kravet är 3,5 m).
+* Egen spak: `CATHEDRAL_NO_FRONTS=river_cartway`.
+
+| | Gården, båda städerna | River Cartway, båda städerna |
+|---|---|---|
+| Trianglar nära | 12 973 | 32 061 |
+| Trianglar på håll, från 90 m | 264 | 1 379 |
+| Mätt kostnad | inte mätt | inte mätt |
+
+**Formerna** ligger i `scripts/tally/cartway.py`. Inga nya materialsorter.
+
+## Kvar av de södra bakgatorna
+
+I ordning efter passager i den klättrande staden (näten i bygge 49, de mest gångna 50 metrarna av varje gata):
+
+| Gata | Klättrande: passager, personer | Platt: passager, personer | |
+|---|---|---|---|
+| `reed_cross` | 22, 10 | 53, 31 | |
+| `south_inner_wall` | 21, 9 | 205, 65 | går längs stadsmuren |
+| `eelback` | 18, 24 | 11, 3 | bakom Eel Bridge |
+| `cut_south_mid` | 13, 13 | 3, 1 | |
+| `river_ward_cross` | 12, 4 | 279, 81 | bara tre låga magasin och ett handelshus |
+| `tanners_slip` | 8, 3 | 64, 31 | husen är redan byggda (Tanners' Slip) |
+| `cut_south_west`, `river_east_lane`, `west_cut_link` | 7, 7 och 3 | 105, 28 och 116 | |
 
 # Ur utkastet från 2026-12-19
 
