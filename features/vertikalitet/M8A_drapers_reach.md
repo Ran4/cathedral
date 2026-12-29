@@ -38,10 +38,10 @@ Mått i varje halls eget system: s längs framsidan från hörnet närmast Wickm
 * **Höjden:** det som står på marken följer gatan i den klättrande staden, och det som sitter i huset följer huset. Hur
   mycket varje hörn lyfts räknas i `scripts/drapers` och följer med i filen.
 
-## Torkloftet, förslag 2026-12-29
+## Torkloftet, till bygge 52
 
-**Läge: formen är ritad som förhandsbild och väntar på orkestratorns ja. Ingen spelkod är skriven.** Gren: `vertical/t10-torkloft`. Formen ligger i
-`scripts/drapers/loft.py`.
+**Läge 2026-12-29: orkestratorn har sagt ja till formen och till att bron flyttas upp (1016). Spelkoden är skriven men inte byggd.** Gren:
+`vertical/t10-torkloft`. Formen ligger i `scripts/drapers/loft.py`, spelkoden i `src/city/drapers/loft.rs`.
 
 Loren: "Above is the tenter loft, reached by stairs at both ends. Louvres overlook the gallery. An overhead bridge at the north end joins the neighbouring
 block. Cloth work ends at dusk; light in the loft after dark is visible from Coswald's Yard."
@@ -64,11 +64,19 @@ block. Cloth work ends at dusk; light in the loft after dark is visible from Cos
 * **Hemligheten:** loren har loftet som mötesplats på dagen. I bortre änden av hall 6 står en bänk och två balar kring en kista. Ingen text säger varför.
 * **Väntar:** flykten över taken. Från spjälorna är det 1,8 m ner till galleriets tak, som är brantare än man kan gå på.
 
-**Kända fel i förhandsbilden:** ytterväggens fönster stack fram genom loftets innervägg (väggen är flyttad 8 cm in, inte omritad), och en svart glipa vid stolpen intill bron
-söks upp med strålar innan något packas på riktigt.
+**Kraven från orkestratorn, och hur de hålls:**
 
-**Kvar efter ett ja:** golv, väggar och trappor som stoppar kroppar i två våningar, regnets tak och ljudet där uppe, prov för trappan i båda städerna,
-strålsökning efter hål, och mätning med egen spak.
+| Krav | Hur |
+|---|---|
+| Ingen som arbetar i hall 5 tappar sitt bord | `p006l` och `p006d` står vid bordet mitt i hallen. Bordet som försvann användes av ingen. Provet `nobody_who_works_in_the_fifth_hall_loses_their_table` |
+| Bron stänger inte gränden | 6,16 m fritt i den platta staden och minst 5,78 i den klättrande, mot 3,32 förut. Provet `the_bridge_is_high_over_the_lane` |
+| Man kommer upp, över och ner i båda städerna och fastnar inte | Provet `one_can_go_up_over_the_bridge_and_down_again` låter en kropp gå överallt, och kräver en väg ut från varje plats. **Tyget stoppar ingen:** man går rakt igenom det |
+| Inga hål | `the_loft_has_no_holes`: strålar åt alla håll från femton platser i varje loft |
+| Högst 0,2 ms från gatan | Loftet ritas bara för den som är där uppe, på bron eller inom tre meter från en av dörrarna. Spaken är `CATHEDRAL_NO_LOFT=1` |
+
+* **Hinder:** huskropparna i hall 5 och 6 var massiva. Nu är de väggar, golv, tak och ett trappschakt, men lika täta nere vid marken som förut.
+* **Steget mellan loften:** i den klättrande staden ligger hall 5 20 cm högre än hall 6, så det är ett steg upp vid brons ena ände.
+* **Regnet** slutar på takens tegel, och bron har fått ett eget tak.
 
 ## Vad som är fryst
 
@@ -134,6 +142,7 @@ Alla sex hallarna tar omkring sex minuter att skugga. `--plain` visar den enkla 
 |---|---|
 | `src/city/drapers.rs` | ritar, stoppar kroppar, regnets tak, lyktor och skorstenar |
 | `src/city/carved.rs` | sex rader: var husen är öppna i dag men hela i näten |
+| `src/city/drapers/loft.rs` | torkloftet: när det ritas, regnets tak, spaken. Proven ligger i `loft/tests.rs` |
 | `src/city/drapers/tests.rs` | gånglinjer, ståplatser, golv, instängda hörn, regn, ljus och trianglar |
 | `crates/cathedral-sim/src/round/standing.rs` | en rad i `THINGS`: ingen får sin plats i hörnstolpen vid nod 539 |
 
@@ -142,5 +151,4 @@ Alla sex hallarna tar omkring sex minuter att skugga. `--plain` visar den enkla 
 1. Bygge, hela sviten och bilder ur spelet i båda städerna: dag, kväll och regn.
 2. Fartmätning: högst 0,2 ms.
 3. Näten: noderna och posterna står i [gangvagarna_bakas_om.md](../gangvagarna_bakas_om.md).
-4. Torkloftet, ett eget steg: trappan i hall 6 går att gå i, en till i andra änden, vägen genom loften, och bron över gränden.
-   I dag stoppar trappan spelaren.
+4. Torkloftet: bygge 52, sedan bilder ur spelet och en mätning från gatan med och utan `CATHEDRAL_NO_LOFT=1`.
