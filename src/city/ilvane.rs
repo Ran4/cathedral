@@ -13,6 +13,7 @@ mod lane;
 pub(super) mod stone;
 #[cfg(test)]
 mod tests;
+mod verses;
 
 use super::{
     Building, CityMaterials, MeshData,
@@ -46,6 +47,9 @@ const FLAGS_LIGHT: f32 = 1.3;
 /// streets do the same (`LIFT` and `lift_dark` in `street_ground.wgsl`), or one sees where the
 /// flags end. In the dark they come up to the stone beyond them, and no further.
 const LIFTED: [(&str, [f32; 2]); 1] = [(FLAGS, [1.8, 1.7])];
+/// The lane has little sun. So many times lighter the walls in it come out as light as those in the
+/// picture of the lore, measured in pictures from the game.
+const LANE_LIGHT: [f32; 3] = [1.40, 1.43, 1.54];
 /// The pictures of its two kinds of masonry, each with its relief.
 pub(super) const ASHLAR: [&str; 2] = [
     "textures/ilvane_ashlar.ktx2",
@@ -104,9 +108,7 @@ fn carved(plan: &CityPlan, step: f32) -> Works {
     chapel::build(&mut all, &at_chapel);
     let mut low = Works::new();
     cell::build(&mut low, &at_cell);
-    // The lane has little sun. With this the walls in it come out as light as those in the
-    // picture of the lore, measured in pictures from the game.
-    brighten(&mut low.ashlar.mesh, [1.40, 1.43, 1.54]);
+    brighten(&mut low.ashlar.mesh, LANE_LIGHT);
     brighten(&mut low.rubble.mesh, [1.18, 1.20, 1.28]);
     // Rain runs black from the eaves.
     for stone in [&mut all.ashlar, &mut all.rubble] {
@@ -207,6 +209,8 @@ struct Stuff {
     flags: Handle<StandardMaterial>,
     growth: Handle<StandardMaterial>,
     soot: Handle<StandardMaterial>,
+    /// The strokes round the squint. `scripts/generate_ilvane_verses.py` cuts them.
+    verses: Handle<StandardMaterial>,
 }
 
 /// A picture of numbers and not of colours: a relief, or how wet the flags are.
@@ -284,6 +288,14 @@ impl Stuff {
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,
                 cull_mode: None,
+                ..default()
+            }),
+            verses: materials.add(StandardMaterial {
+                base_color_texture: picture("textures/ilvane_verses.ktx2"),
+                normal_map_texture: table(assets, "textures/ilvane_verses_relief.ktx2"),
+                perceptual_roughness: 0.94,
+                reflectance: 0.2,
+                alpha_mode: AlphaMode::Blend,
                 ..default()
             }),
         }
@@ -432,6 +444,8 @@ pub(super) fn spawn(
     let street = |at: Vec2| ground(at) - floor;
     let lane = lane::build(&at_cell, &at_chapel, &street);
     lane::basket(&mut works, &at_cell[1], &street);
+    let mut verses = MeshData::default();
+    join(&mut verses, cell::verses(&at_cell[1]).mesh, low - floor);
     let place = Transform::from_xyz(0., floor, 0.);
     let relief = |part: MeshData| embossed(part);
     let plain = |part: MeshData| part.into_mesh();
@@ -466,6 +480,7 @@ pub(super) fn spawn(
             false,
         ),
         (plain(works.soot.mesh), &stuff.soot, "Ilvane soot", false),
+        (relief(verses), &stuff.verses, "Ilvane verses", false),
     ] {
         let mut batch = commands.spawn((
             Name::new(name),

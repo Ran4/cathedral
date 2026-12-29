@@ -492,13 +492,11 @@ def wheel(w):
     i.round(on(0, 0, -0.42), on(0, 0, 0.42), 0.055, n=8, base=RUST)
     for d in (-0.33, 0.33):
         i.beam(on(0, 0, d), vec(hub[0], 14.7, hub[2]) + face * d, 0.09, 0.03, RUST * 0.8, up=x)
-    # The chain over the drum: one end loose, the other made fast to a ring in the wall.
-    for dx, foot in ((-0.28, 2.75), (0.26, 3.1)):
+    # The chain goes over the drum, and both its ends are made fast to the ring that the boat hangs from.
+    for dx in (-0.28, 0.26):
         for d in (-0.09, 0.10):
             top = hub + x * dx + face * d
-            chain(i, w.iron, top, vec(top[0] + 0.05, foot + (0.35 if d > 0 else 0.0), top[2] - 0.12), link=0.16, bar=0.018, base=RUST * 0.8)
-    hook = vec(hub[0] - 0.25, 2.7, hub[2] - 0.2)
-    i.round(hook, hook + vec(0.0, -0.18, 0.0), 0.045, 0.03, n=6, base=RUST)
+            chain(i, w.iron, top, vec(-7.33 + dx * 0.20, WATER + 2.43, -0.14 + d * 0.4), link=0.16, bar=0.018, base=RUST * 0.8)
 
 
 def boards(w, wall, u, y, d, base, wide=(0.17, 0.30), top=None):
@@ -1018,6 +1016,112 @@ def rear(w):
     w.box((-WIDE, WIDE), (-LONG, REAR), (DEEP, 8.0))
 
 
+# How high the water stood while the Cut still ran.
+WATER = 3.55
+
+
+def boat(w):
+    """The last boat was in the chains when the water was let out, and nobody has taken it down. It hangs where
+    it floated, and whoever stands under it stands on the bed of the Cut."""
+    m, j, i = w.wood, w.joiner, w.smith
+    turn, lean, roll = 0.62, 0.115, 0.13
+    mid = vec(-7.33, WATER - 0.24, -0.14)
+    along = vec(cos(turn) * cos(lean), sin(lean), sin(turn) * cos(lean))
+    side0 = unit(np.cross(UP, along))
+    up = unit(np.cross(along, side0))
+    side, up = side0 * cos(roll) + up * sin(roll), up * cos(roll) - side0 * sin(roll)
+    at = lambda x, y, z: mid + along * x + up * y + side * z
+    long = 2.2
+    # Half its breadth at the gunwale, the height of that, the bottom and half the breadth there.
+    def rib(s):
+        wide = 0.66 * (1 - max(0, s) ** 2.7 * 0.95) * (1 - 0.30 * max(0, -s) ** 2)
+        return wide, 0.52 + 0.20 * s * s + 0.07 * max(0, s) ** 3, 0.02 + 0.16 * max(0, s) ** 4, wide * (0.70 - 0.25 * max(0, s) ** 2)
+    n, strakes = 14, 4
+    stations = np.linspace(-1, 1, n + 1)
+    def skin(s, t, z, out):
+        wide, top, low, flat = rib(s)
+        bulge = 0.09 * sin(pi * min(1, t * 1.05)) * (1 - max(0, s) ** 3)
+        return at(s * long + 0.16 * max(0, s) ** 3 * t, low + (top - low) * t, z * (flat + (wide - flat) * t + bulge + out))
+    for z in (-1, 1):
+        for k in range(strakes):
+            t0, t1 = k / strakes, (k + 1) / strakes
+            tone = (TAR * 1.5 if k < 2 else GREY_OAK * 0.52) * j.r.uniform(0.85, 1.12)
+            for a, b in zip(stations, stations[1:]):
+                # Clinker: the lower edge of each plank laps over the one below.
+                q = [skin(a, t0, z, 0.030), skin(b, t0, z, 0.030), skin(b, t1, z, 0.008), skin(a, t1, z, 0.008)]
+                m.brush = tone
+                m.shift = vec(0.13 * k, 0.21 * z)
+                uv = [(0.0, -a * long), (0.0, -b * long), (0.16, -b * long), (0.16, -a * long)]
+                m.face(q, side * z, uv)
+                under = [skin(a, t0, z, 0.0), skin(b, t0, z, 0.0), q[1], q[0]]
+                m.brush = tone * 0.4
+                m.face(under, -up, uv)
+                m.brush = GREY_OAK * 0.34
+                m.face([skin(a, t0, z, -0.022), skin(b, t0, z, -0.022), skin(b, t1, z, -0.022), skin(a, t1, z, -0.022)], -side * z, uv)
+        rim = [skin(s, 1.0, z, 0.012) for s in stations]
+        for p, q in zip(rim, rim[1:]):
+            j.beam(p, q, 0.075, 0.055, GREY_OAK * 0.62, up=up, chip=0.01)
+    for a, b in zip(stations, stations[1:]):
+        fa, fb = rib(a), rib(b)
+        q = [at(a * long, fa[2], -fa[3]), at(b * long, fb[2], -fb[3]), at(b * long, fb[2], fb[3]), at(a * long, fa[2], fa[3])]
+        uv = [(0, -a * long), (0, -b * long), (0.9, -b * long), (0.9, -a * long)]
+        m.brush = TAR * 1.6
+        m.face(q, -up, uv)
+        m.brush = GREY_OAK * 0.30
+        m.face([p + up * 0.03 for p in q], up, uv)
+    # The transom, the stem and the thwarts.
+    w0, t0, l0, f0 = rib(-1)
+    stern = [at(-long, l0, -f0), at(-long, l0, f0), skin(-1, 0.5, 1, 0.01), at(-long, t0 + 0.04, w0), at(-long, t0 + 0.04, -w0), skin(-1, 0.5, -1, 0.01)]
+    m.brush = GREY_OAK * 0.52
+    m.face(stern, -along, [((p - mid) @ side, -(p - mid) @ up) for p in stern])
+    m.face([p + along * 0.04 for p in stern], along, [((p - mid) @ side, -(p - mid) @ up) for p in stern])
+    j.beam(at(long * 0.985, 0.10, 0), at(long + 0.20, 0.96, 0), 0.10, 0.13, GREY_OAK * 0.6, up=along, chip=0.02)
+    for s in (-0.55, 0.02, 0.52):
+        wide = rib(s)[0]
+        j.beam(at(s * long, 0.40, -wide), at(s * long, 0.40, wide), 0.23, 0.04, GREY_OAK * 0.6, up=up, chip=0.008)
+    for s in (-0.8, -0.28, 0.27, 0.72):
+        for z in (-1, 1):
+            j.beam(skin(s, 0.05, z, -0.05), skin(s, 0.95, z, -0.05), 0.05, 0.05, GREY_OAK * 0.45, up=along, chip=0.01)
+    j.beam(at(-long * 0.98, 0.08, 0), at(long * 0.8, 0.10, 0), 0.10, 0.09, TAR * 1.5, up=up, chip=0.02)
+    # Two slings of chain go round under her and up to the ring that the wheel let down.
+    ringed = vec(-7.33, WATER + 2.35, -0.14)
+    for s in (-0.60, 0.56):
+        low, flat = rib(s)[2:]
+        under = [at(s * long, low - 0.035, z * flat * 0.98) for z in (-1, 1)]
+        sides = [[skin(s, t, z, 0.050) for t in (0.0, 0.35, 0.70)] + [skin(s, 1.0, z, 0.075) + up * 0.05] for z in (-1, 1)]
+        path = [ringed - UP * 0.09, *sides[0][::-1], *under, *sides[1], ringed - UP * 0.09]
+        for p, q in zip(path, path[1:]):
+            chain(i, w.iron, p, q, link=0.14, bar=0.014, base=RUST * 0.75)
+        # Her rail is worn down under the chain, and shod.
+        for z in (-1, 1):
+            i.beam(skin(s - 0.03, 1.0, z, 0.030) + up * 0.034, skin(s + 0.03, 1.0, z, 0.030) + up * 0.034, 0.12, 0.014, RUST * 0.7, up=up)
+    n = 12
+    for k in range(n):
+        a, b = 2 * pi * k / n, 2 * pi * (k + 1) / n
+        i.round(ringed + vec(0.11 * cos(a), 0.11 * sin(a), 0), ringed + vec(0.11 * cos(b), 0.11 * sin(b), 0), 0.024, n=5, base=RUST * 0.8, ends=False)
+    # A grey line of silt round the gate, where the water stood.
+    foot = ring(FOOT)
+    front = foot[2].moved(foot[2].length / 2)
+    w.lime.brush = vec(0.84, 0.835, 0.81)
+    silt = lambda u, y: float(np.clip(0.80 + 0.5 * noise(vec(u * 1.7, 0, 3)[None], 31)[0] - abs(y - WATER + 0.02) / 0.13, 0, 1))
+    for wall, span, d in ((foot[1], (0, foot[1].length), 0.026), (foot[3], (0, foot[3].length), 0.026),
+                          (front, (-FOOT[0], -SLOT[1]), 0.026), (front, (SLOT[1], FOOT[0]), 0.026), (front, (-2.12, 2.12), BAY_BACK - 0.12),
+                          (front, (-BAY, -2.14), BAY_BACK + 0.026), (front, (2.14, BAY), BAY_BACK + 0.026)):
+        w.mason.lime(w.lime, wall, span, (WATER - 0.16, WATER + 0.12), d, silt, cell=0.14)
+    # Grass has seeded itself in what blew into her.
+    r = np.random.default_rng(12)
+    g = w.plaster
+    for _ in range(46):
+        s, z = r.uniform(-0.9, 0.55), r.uniform(-0.85, 0.85)
+        foot = at(s * long, 0.30, z * rib(s)[0] * 0.8)
+        tip = foot + up * r.uniform(0.28, 0.62) + vec(r.uniform(-0.16, 0.16), 0, r.uniform(-0.16, 0.16))
+        bend = (foot + tip) / 2 + UP * 0.05
+        across = unit(np.cross(tip - foot, vec(r.uniform(-1, 1), 0, 1))) * 0.011
+        g.brush = vec(0.78, 0.66, 0.30) * r.uniform(0.5, 0.95)
+        for way in (-1, 1):
+            g.face([foot - across, foot + across, bend + across * 0.8, tip, bend - across * 0.8], np.cross(across, tip - foot) * way, [(0, 0)] * 5)
+
+
 def goods(w):
     """What people have set down in the two corners, where the wall leaves room, and as far
     forward there as the old line of the wall lets it, for it is seen from the Cut."""
@@ -1271,6 +1375,9 @@ def weather(name, a):
     light -= 0.20 * foot + 0.26 * np.where(p[:, 1] < 1.7, 1 - p[:, 1] / 1.7, 0).clip(0, 1)
     light = np.where(up > 0.4, light - 0.12 + 0.05 * run, light)
     light = np.where(up < -0.5, light - 0.28, light)
+    # Under the old line of the water the gate is darker.
+    wet = gate & side & (p[:, 1] < WATER) & (p[:, 2] > -7)
+    light = np.where(wet, light * 0.68, light)
     light = np.maximum(light - 0.55 * soot.clip(0, 1), 0.20)
     moss = np.where(up > 0.4, 0.08, 0)
     c[:, 0] *= light
@@ -1283,7 +1390,7 @@ def build():
     """The meshes by material, the runs of corners in them that do not stand with the front, the
     places that things stand on, and the solids with the number of their place."""
     w = Works()
-    for part in (gatehouse, roof_of_slate, wheel, left, right, ranges, goods):
+    for part in (gatehouse, roof_of_slate, wheel, boat, left, right, ranges, goods):
         part(w)
     with w.stand(1):
         rear(w)
