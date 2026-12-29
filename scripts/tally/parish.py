@@ -19,12 +19,12 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "green"))
 
 import far  # noqa: E402
 import wares  # noqa: E402
-from approach import HEMP, STRAW  # noqa: E402
+from approach import HEMP, STRAW, hook  # noqa: E402
 from frame import OLD  # noqa: E402
 from kit import UP, Arch, Frame, Mason, Side, noise, soiled, stains, unit, vec  # noqa: E402
 
 PLASTER = vec(0.378, 0.306, 0.182)
-STONE, MOSSY = vec(0.98, 0.90, 0.76), vec(0.74, 0.76, 0.52)
+STONE, MOSSY = vec(1.52, 1.42, 1.24), vec(1.15, 1.20, 0.80)
 CUT = vec(0.66, 0.58, 0.46)
 TILES = vec(0.86, 0.84, 0.82)
 BARK, SPLIT = vec(0.34, 0.30, 0.25), vec(1.0, 0.74, 0.48)
@@ -42,6 +42,8 @@ TREE = (229.2, -241.2)
 # The shed: the foot of its back wall from end to end, how deep it is, and how full each bay is.
 SHED = ((210.35, -222.9), (208.75, -203.4))
 DEEP, BAYS = 2.25, (1.0, 0.92, 0.0, 0.42, 0.0, 1.0, 0.0, 0.0, 0.78, 0.16, 0.0, 1.0)
+# The old well where the ways meet, under a lid.
+WELL = (250.6, -243.4)
 # The two walls beside the way.
 MINE, YOURS = ((222.6, -266.3), (210.4, -268.3)), ((222.4, -267.75), (210.2, -269.75))
 
@@ -122,7 +124,7 @@ def low_wall(k, land, line, high, thick, r, base=STONE, cap="cocks", seed=5, ste
     m.shift = r.uniform(0, 1, 2)
     lean = 0.055
     for e in (1, -1):
-        rows = [(-0.35, 0.0), (0.0, 0.0), (0.45, lean * 0.45), (1.0, lean)]
+        rows = [(-0.35, 0.0), (0.0, 0.0), (0.5, lean * 0.5), (1.0, lean)]
         grid = np.array([[body(i, e * (thick / 2 - inset), foot[i] + t if t <= 0 else foot[i] + (top[i] - foot[i]) * t) for t, inset in rows] for i in range(len(p))])
         tone = soiled(stains(grid.reshape(-1, 3), max(top), None, seed)).reshape(len(p), len(rows), 3)
         for i in range(len(p) - 1):
@@ -134,7 +136,9 @@ def low_wall(k, land, line, high, thick, r, base=STONE, cap="cocks", seed=5, ste
     for i, e in ((0, -1), (len(p) - 1, 1)):
         out = vec(way[i][0], 0, way[i][1]) * e
         m.brush = base * 0.95
-        m.face([body(i, -thick / 2, foot[i] - 0.3), body(i, thick / 2, foot[i] - 0.3), body(i, thick / 2 - lean, top[i]), body(i, -thick / 2 + lean, top[i])], out, [(0, 0), (thick, 0), (thick, -high), (0, -high)])
+        edge = [(-0.35, thick / 2), (0.0, thick / 2), (high, thick / 2 - lean)]
+        ring = [(d, t) for t, d in edge] + [(-d, t) for t, d in edge[::-1]]
+        m.face([body(i, d, foot[i] + t if t < high else top[i]) for d, t in ring], out, [(d, -t) for d, t in ring])
     # What lies on it.
     total, s = places[-1][1], 0.04
     ss = [q for _, q in places]
@@ -175,7 +179,7 @@ def low_wall_afar(k, land, line, high, thick, base=STONE):
         k.stone.quad(up(ring[0], ya + high + 0.12), up(ring[1], yb + high + 0.12), up(ring[2], yb + high + 0.12), up(ring[3], ya + high + 0.12), normal=UP)
 
 
-def leaves(m, centre, size, n, tone, r, big=(0.15, 0.25), flat=0.55):
+def leaves(m, centre, size, n, tone, r, big=(0.26, 0.42), flat=0.62):
     """A cloud of leaves round a place: each is a small folded piece, turned mostly outwards. Light gets in from outside."""
     way = r.normal(size=(n, 3))
     way /= np.linalg.norm(way, axis=1)[:, None]
@@ -200,7 +204,7 @@ def limb(k, points, thick, base, n=6):
         k.pole(a, b + unit(b - a) * 0.02, r0, base, n=n, thin=r1 / r0, ends=i == len(points) - 2, spread=0.08)
 
 
-CROWN = [((-1.5, 3.55, 0.2), 1.25), ((-0.2, 4.30, -0.7), 1.35), ((1.2, 3.85, 0.3), 1.30), ((0.3, 3.70, 1.5), 1.20), ((2.35, 3.05, 1.0), 1.0), ((-2.5, 2.95, -0.7), 0.95), ((1.6, 3.35, -1.5), 1.05), ((-1.0, 3.25, 1.75), 0.95)]
+CROWN = [((-1.8, 3.75, 0.3), 1.45), ((-0.3, 4.75, -0.8), 1.60), ((1.5, 4.25, 0.3), 1.50), ((0.2, 4.05, 1.9), 1.40), ((3.0, 3.25, 1.1), 1.15), ((-3.1, 3.05, -0.9), 1.10), ((1.9, 3.55, -1.9), 1.25), ((-1.4, 3.35, 2.2), 1.05), ((-1.2, 3.60, -2.0), 1.15)]
 
 
 def apple_tree(k, land, r):
@@ -211,21 +215,21 @@ def apple_tree(k, land, r):
     for q in (0.0, 1.9, 3.7, 5.0):
         k.pole(at(-0.75 + 0.14 * cos(q), 0.12, 0.14 * sin(q)), at(-0.75 + 0.52 * cos(q), -0.10, 0.52 * sin(q)), 0.10, BARK * 0.9, n=5, thin=0.4)
     fork = vec(0.05, 1.75, 0.05)
-    for (c, size), bend in zip(CROWN, (0.4, 0.1, 0.2, 0.3, -0.3, -0.35, 0.15, 0.2)):
+    for (c, size), bend in zip(CROWN, (0.4, 0.1, 0.2, 0.3, -0.3, -0.35, 0.15, 0.2, 0.25)):
         c = np.array(c)
         middle = fork + (c - fork) * 0.5 + UP * bend * 0.6
         limb(k, [at(*fork), at(*middle), at(*(c - UP * 0.15))], (0.115, 0.03), BARK * 1.05, 5)
         for _ in range(3):
             tip = c + r.normal(size=3) * size * 0.45
             limb(k, [at(*(middle + (c - middle) * 0.6)), at(*tip)], (0.035, 0.012), BARK, 4)
-        leaves(k.plaster, at(*c), vec(size, size * 0.72, size), int(330 * size**2), APPLE, r)
+        leaves(k.plaster, at(*c), vec(size, size * 0.72, size), int(235 * size**2), APPLE, r)
         for _ in range(int(3 + 3 * size)):
             w = unit(r.normal(size=3) * vec(1, 0.6, 1) - UP * 0.35)
             q = at(*c) + w * size * vec(0.98, 0.72, 0.98)
             k.dark.brush = np.minimum((vec(0.200, 0.070, 0.030) if r.random() < 0.6 else vec(0.200, 0.150, 0.045)) * r.uniform(0.8, 1.2) / far.DARK, far.BRIGHT)
             ball(k.dark, q, 0.042)
     # The crutches.
-    for (x, z), (tx, ty, tz) in (((2.75, 1.35), (1.75, 2.72, 0.72)), ((-2.75, -1.05), (-1.75, 2.55, -0.42))):
+    for (x, z), (tx, ty, tz) in (((3.15, 1.45), (2.05, 2.75, 0.78)), ((-3.2, -1.15), (-2.1, 2.50, -0.55))):
         foot, head = at(x, 0, z), at(tx, ty, tz)
         foot[1] = land.under(foot) - 0.1
         k.pole(foot, head, 0.055, GREY * 1.5, n=6, thin=0.85)
@@ -254,7 +258,7 @@ def ball(m, p, size, n=5):
             m.face([p + e * size for e in q], sum(q), [(0, 0)] * len(q), [unit(e) for e in q], probes=[p + UP * size * 2] * len(q))
 
 
-def tuft(k, land, x, z, tall, r, tone=GRASS, blades=7, wide=0.012):
+def tuft(k, land, x, z, tall, r, tone=GRASS, blades=9, wide=0.016):
     """A tuft of long grass. The plaster of the city is seen from both sides, so each blade is one face."""
     p, m = land.at(x, z, -0.03), k.plaster
     for _ in range(blades):
@@ -445,6 +449,8 @@ def gate(k, land, wood, r):
             for way in (1, -1):
                 k.tint(k.oak, oak * 0.9, 0.2)
                 k.oak.face([s.at(u + 0.012 * way, y, d) for d, y in q], s.along * way, [(d, -y) for d, y in q])
+    # The one light that this church has of its own hangs under the roof.
+    hook(k, s.at(0, head + 0.10, deep - 0.02), s.out)
     # The leaf, low and of pales, turned in against the wall.
     leaf = s.frame(-half + 0.13, base + 0.10, -deep).on(turn=-78)
     for y in (0.18, 0.78):
@@ -453,6 +459,63 @@ def gate(k, land, wood, r):
         a = 0.03 + (GATE_WIDE - 0.33) * i / 9
         k.plain(k.oak, leaf, (a, a + 0.085), (0.0, 1.02 + 0.10 * sin(pi * i / 9)), (0.025, 0.047), oak * 1.25, spread=0.2)
     return s, eave, ridge, ends, wide
+
+
+def well(k, land, r):
+    """A well that was given up and covered long ago, as there are more of in the city. It is two hundred steps to the one
+    that has water, so whoever comes from there with a yoke sets the pails down here."""
+    f = land.frame(*WELL)
+    level = max(land.y(WELL[0] + 1.2 * cos(t), WELL[1] + 1.2 * sin(t)) for t in np.arange(8) * pi / 4)
+    f.o[1] = level
+    outer, inner = 1.12, 0.80
+    for row, (y0, y1, out) in enumerate(((-0.55, 0.30, 0.04), (0.30, 0.56, 0.0))):
+        n = 11
+        for i in range(n):
+            a = (i + 0.5 * row) * 2 * pi / n
+            g = f.on((outer + out) * cos(a), 0, (outer + out) * sin(a), turn=90 - degrees(a))
+            half = (outer + out) * sin(pi / n) * 1.0
+            e = r.uniform(-0.012, 0.012)
+            k.block(g, (-half + 0.006, half - 0.006), (y0 + e, y1 + e - 0.006), (-(outer - inner), 0.0), CUT * r.uniform(0.82, 1.08) * (vec(0.86, 0.92, 0.74) if row == 0 else 1.0), 0.03, spread=0.12, worn=0.25, skip="d")
+    # The lid: planks in two leaves, dark at the edge and rubbed pale where people sit, with irons over them and a bar.
+    n, lid = 9, 0.60
+    for i in range(n):
+        x0, x1 = -0.98 + 1.96 * i / n, -0.98 + 1.96 * (i + 1) / n
+        long = min((0.99**2 - x * x) ** 0.5 for x in (x0 * 0.98, x1 * 0.98))
+        e = r.uniform(-0.008, 0.008)
+        k.plain(k.oak, f, (x0 + 0.006, x1 - 0.006), (lid - 0.07 + e, lid + e), (-long, long), GREY * (2.0 if abs(i - 4) < 3 else 1.5), spread=0.14)
+    iron = far.plain("iron", vec(1.5, 1.35, 1.2))
+    for z in (-0.52, 0.52):
+        k.plain(k.dark, f, (-0.80, 0.80), (lid, lid + 0.014), (z - 0.035, z + 0.035), iron, skip="d")
+        for x in np.linspace(-0.70, 0.70, 5):
+            k.plain(k.dark, f, (x - 0.018, x + 0.018), (lid + 0.014, lid + 0.026), (z - 0.018, z + 0.018), iron, skip="d")
+    k.beam(f.at(-1.16, lid + 0.05, 0.04), f.at(1.16, lid + 0.05, -0.04), 0.09, 0.09, GREY * 1.4, chip=0.01)
+    for x in (-1.02, 1.02):
+        k.plain(k.dark, f, (x - 0.025, x + 0.025), (0.30, lid + 0.11), (-0.075, 0.075), iron, skip="d")
+    # Broad stones round it, sunk in the ground.
+    for i in range(13):
+        a = (i + r.uniform(-0.15, 0.15)) * 2 * pi / 13
+        d = r.uniform(1.52, 1.66)
+        p = land.at(WELL[0] + d * cos(a), WELL[1] + d * sin(a))
+        ring = [p + vec(cos(t) * r.uniform(0.27, 0.36), 0, sin(t) * r.uniform(0.27, 0.36)) for t in np.arange(6) * pi / 3 + a]
+        for q in ring:
+            q[1] = land.under(q) + 0.022
+        k.cut.brush, k.cut.shift = CUT * r.uniform(0.70, 0.98), r.uniform(0, 1, 2)
+        k.cut.face(ring, UP, [(q[0], q[2]) for q in ring])
+        for q, w in zip(ring, ring[1:] + ring[:1]):
+            k.cut.quad(q, w, w - UP * 0.08, q - UP * 0.08, normal=(q + w) / 2 - p)
+    # The two pails and the yoke, that somebody has set down.
+    for x, z, turn in ((1.72, -0.55, 10), (1.86, 0.32, 40)):
+        g = land.frame(WELL[0] + x, WELL[1] + z, turn, 0.022)
+        for rows, m, tone in (([(0.145, 0.0), (0.175, 0.32), (0.160, 0.32), (0.132, 0.02)], k.oak, GREY * 1.9), ([(0.158, 0.22), (0.0, 0.22)], k.dark, vec(0.55, 0.75, 0.95))):
+            k.tint(m, tone, 0.05)
+            k.lathe(m, g, rows, 11)
+        for y in (0.06, 0.25):
+            k.tint(k.dark, iron, 0.02)
+            k.lathe(k.dark, g, [(0.150 + 0.094 * y, y), (0.153 + 0.094 * y, y + 0.03)], 11)
+        k.rope([g.at(0.17 * cos(t), 0.31 + 0.17 * sin(t), 0) for t in np.linspace(0, pi, 7)], 0.010, base=HEMP, n=4)
+    k.pole(f.at(0.35, lid + 0.13, -0.62), f.at(1.62, 0.06 - level + land.y(WELL[0] + 1.62, WELL[1] - 0.05), -0.10), 0.036, GREY * 2.0, n=6, thin=0.9)
+    turn = [(WELL[0] + 1.18 * cos(t), WELL[1] + 1.18 * sin(t)) for t in np.arange(8) * pi / 4 + pi / 8]
+    stop(k, land, turn, level - 0.6, level + lid)
 
 
 # The signs over the bays, as lines in a square of two by two.
@@ -507,7 +570,7 @@ def shed(k, land, wood, r):
         k.beam(s.at(a - 0.05, front - 0.10, DEEP - 0.12), s.at(b + 0.05, front - 0.10, DEEP - 0.12), 0.15, 0.17, GREY * 1.3, chip=0.012, cut=2.4)
         k.beam(s.at(a, back - 0.06, 0.09), s.at(b, back - 0.06, 0.09), 0.13, 0.14, GREY * 1.2, chip=0, cut=2.4)
         f = s.frame(0, 0, 0)
-        wares.planks(k, f, (a - 0.12, b + 0.12), (back + 0.06, -0.22), (front - 0.03, DEEP + 0.34), r, GREY * 1.25)
+        wares.planks(k, f, (a - 0.12, b + 0.12), (-0.22, back + 0.06), (DEEP + 0.34, front - 0.03), r, GREY * 1.25)
         stop(k, land, [(q[0] + land.middle[0], q[2] + land.middle[1]) for q in (s.at(a, 0, -0.08), s.at(b, 0, -0.08), s.at(b, 0, DEEP), s.at(a, 0, DEEP))], top - 1.2, back)
     for i, full in enumerate(BAYS):
         a, b, front, back = next(q for q, (x, y) in zip(roofs, parts) if x <= i < y)
@@ -554,7 +617,7 @@ def logs(k, land, s, u, v, high, r):
     """Split wood in a bay, with its ends to the lane. The topmost row is not full."""
     deep, near = 1.05, DEEP - 0.36
     ground = lambda x, d: land.under(s.at(x, 0, d))
-    k.dark.brush = vec(0.16, 0.12, 0.09)
+    k.dark.brush = vec(0.42, 0.33, 0.25)
     g = [ground(u, near), ground(v, near)]
     k.dark.quad(s.at(u, g[0] - 0.05, near - 0.07), s.at(v, g[1] - 0.05, near - 0.07), s.at(v, g[1] + high - 0.05, near - 0.07), s.at(u, g[0] + high - 0.05, near - 0.07), normal=s.out)
     y, row = 0.08, 0
@@ -564,9 +627,11 @@ def logs(k, land, s, u, v, high, r):
             if y + 0.15 >= high and r.random() < 0.35:
                 x += 0.165
                 continue
-            size, d = r.uniform(0.072, 0.094), near + r.uniform(-0.07, 0.03)
-            here, turn, sides = s.at(x, ground(x, near) + y + r.uniform(-0.013, 0.013), d), r.uniform(0, 6), 3 + int(r.integers(3))
-            at = [here + (s.along * cos(turn + 2 * pi * j / sides) + UP * sin(turn + 2 * pi * j / sides)) * size * r.uniform(0.9, 1.12) for j in range(sides)]
+            size, d = r.uniform(0.094, 0.112), near + r.uniform(-0.07, 0.03)
+            here, turn = s.at(x, ground(x, near) + y + r.uniform(-0.013, 0.013), d), r.uniform(0, 6)
+            # A split log has a round back and two flat sides.
+            ring = [(0.0, 0.62)] + [(e, 1.0) for e in np.linspace(2.0, 4.3, 4)] if r.random() < 0.7 else [(e, 0.92) for e in np.linspace(0, 2 * pi, 7)[:-1]]
+            at = [here + (s.along * cos(turn + e) + UP * sin(turn + e)) * size * d_ * r.uniform(0.95, 1.10) for e, d_ in ring]
             k.tint(k.oak, SPLIT * r.uniform(0.42, 0.86), 0.08)
             k.oak.face(at, s.out, [((p - here) @ s.along, (p - here)[1]) for p in at])
             if y + 0.15 >= high:
@@ -578,19 +643,32 @@ def logs(k, land, s, u, v, high, r):
         row += 1
 
 
+def within(x, z):
+    """Whether a place is on the ground of the church, between its east wall and the low wall."""
+    ring = [(221.4, -231.0), HIVES[0], HIVES[1], *LOW_EAST[:6], (219.4, -231.0)]
+    found = False
+    for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1]):
+        if (b > z) != (d > z) and x < (c - a) * (z - b) / (d - b) + a:
+            found = not found
+    return found
+
+
 def gone_over(k, land, r):
     """What grows on the ground of the church: long grass by the walls and under the tree."""
     for line, inset in ((LOW_EAST[1:], 0.45), (HIVES, 0.62), (LOW_WEST, 0.42)):
-        for (a, _), (b, _) in zip(along(line, 0.55), along(line, 0.55)[1:]):
+        for (a, _), (b, _) in zip(along(line, 0.26), along(line, 0.26)[1:]):
             way = (b - a) / np.linalg.norm(b - a)
             side = np.array((-way[1], way[0]))
             side = side if side @ (np.array((226.0, -225.0)) - a) > 0 else -side
             if r.random() < 0.85:
                 q = a + (b - a) * r.random() + side * (inset + r.uniform(-0.12, 0.35))
                 tuft(k, land, *q, r.uniform(0.16, 0.42), r)
-    for _ in range(80):
-        t, d = r.uniform(0, 2 * pi), 0.5 + 4.2 * r.random() ** 0.8
-        tuft(k, land, TREE[0] - 0.5 + d * cos(t), TREE[1] + d * sin(t), r.uniform(0.10, 0.30), r)
+    for _ in range(420):
+        # Nobody mows it. It is thin where one walks from the gate to the hives, and there is none by the way.
+        t, d = r.uniform(0, 2 * pi), 0.5 + 8.6 * r.random() ** 0.62
+        x, z = TREE[0] - 0.8 + d * cos(t) * 0.92, TREE[1] + 1.3 + d * sin(t)
+        if within(x, z) and hypot(x - 239.0, z + 241.0) > 3.4:
+            tuft(k, land, x, z, r.uniform(0.10, 0.34), r)
     # The wall of the church and the back of the shed have it too.
     for a, b, n in (((220.0, -230.6), (243.2, -228.6), 34), ((216.9, -193.5), (219.9, -229.0), 46), ((211.0, -222.0), (209.3, -204.5), 26)):
         for _ in range(n):
@@ -615,6 +693,7 @@ def close(k, h, city, r):
     a, b = ((q[0] + land.middle[0], q[2] + land.middle[1]) for q in sorted((a, b), key=lambda q: -q[0]))
     low_wall(k, land, [HIVES[1], a], 1.08, 0.46, r, seed=7, step=0.6)
     low_wall(k, land, [b, LOW_EAST[0]], 1.08, 0.46, r, seed=8, step=0.6)
+    well(k, land, r)
     apple_tree(k, land, r)
     _, roofs = shed(k, land, wood, r)
     gone_over(k, land, r)
@@ -636,7 +715,7 @@ def strip_walls(k, h, city, r):
     if not city:
         return
     land = Land(h, city)
-    low_wall(k, land, list(MINE), 1.22, 0.42, r, base=STONE * vec(1.12, 1.08, 1.0), cap="flat", seed=31, solid=False)
+    low_wall(k, land, list(MINE), 1.22, 0.42, r, base=STONE * vec(1.18, 1.14, 1.06), cap="flat", seed=31, solid=False)
     a, b = (np.array(q) for q in YOURS)
     c = a + (b - a) * 0.60
     low_wall(k, land, [a, c], 0.98, 0.48, r, base=STONE * vec(0.72, 0.70, 0.64), seed=32, solid=False)
@@ -653,7 +732,7 @@ def strip_walls(k, h, city, r):
         c_ = np.array(c_)
         root = vec(0.10 * np.sign(c_[0]), -0.1, 0)
         limb(k, [f.at(*root), f.at(*(root + (c_ - root) * vec(0.25, 0.45, 0.25) + UP * bend)), f.at(*c_)], (0.075, 0.025), BARK * 1.25, 5)
-        leaves(k.plaster, f.at(*c_), vec(size, size * 0.8, size), int(300 * size**2), ELDER, r, big=(0.13, 0.22), flat=0.45)
+        leaves(k.plaster, f.at(*c_), vec(size, size * 0.8, size), int(420 * size**2), ELDER, r, big=(0.16, 0.27), flat=0.55)
         for _ in range(4):
             # Its berries, in flat heads.
             w = unit(r.normal(size=3) * vec(1, 0.3, 1) + UP * 0.5)
@@ -730,6 +809,14 @@ def close_afar(k, h, city):
         t = Side(s.at(0, 0, 0), s.along, s.out * way)
         far.tiles(k.tile, t.at(-1.63, base + 2.55, 1.30), t.at(1.63, base + 2.55, 1.30), t.at(1.63, base + 3.65, 0), t.at(-1.63, base + 3.65, 0), TILES)
         far.under(k.oak, t, (-1.6, 1.6), base + 2.5, (0.0, 1.28), GREY * 0.6)
+    f = land.frame(*WELL)
+    for i in range(8):
+        a, b = (i * pi / 4, (i + 1) * pi / 4)
+        p, q = (vec(1.12 * cos(t), 0, 1.12 * sin(t)) for t in (a, b))
+        k.dark.brush, k.dark.shift = far.plain("cut", CUT * 0.85), np.zeros(2)
+        k.dark.quad(f.o + p - UP * 0.3, f.o + q - UP * 0.3, f.o + q + UP * 0.6, f.o + p + UP * 0.6, normal=p + q)
+        k.oak.brush, k.oak.shift = GREY * 1.5, np.zeros(2)
+        k.oak.face([f.o + UP * 0.61, f.o + p + UP * 0.61, f.o + q + UP * 0.61], UP, [(0, 0), (1, 0), (1, 1)])
     f = land.frame(*TREE, turn=20)
     for c, size in CROWN:
         cloud(k, f.at(*c), vec(size, size * 0.75, size), APPLE * 0.78)
