@@ -215,7 +215,7 @@ static STREETS: [Street; 26] = [
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 4] = [
+static YARDS: [Street; 5] = [
     Street {
         name: "the yards within the Wool Gate",
         file: "wool_yards",
@@ -239,6 +239,12 @@ static YARDS: [Street; 4] = [
         file: "ilvane_nursery",
         pack: include_bytes!("../../assets/places/ilvane_nursery.bin"),
         told: "",
+    },
+    Street {
+        name: "the close of the small church in the north east",
+        file: "parish_close",
+        pack: include_bytes!("../../assets/places/parish_close.bin"),
+        told: include_str!("../../assets/places/parish_close.tsv"),
     },
 ];
 

@@ -1944,6 +1944,13 @@ fn the_yards_leave_their_houses_as_they_are() {
         [6_000..=12_000, 50..=500],
     );
     leaves_its_houses("ilvane_nursery", &["omb_i0379"], 1, [800..=2_000, 20..=200]);
+    // The roof of the gate, and that of the shed in three lengths.
+    leaves_its_houses(
+        CLOSE,
+        &["omb_f0290", "omb_f0293"],
+        4,
+        [40_000..=60_000, 500..=2_500],
+    );
     for id in ["omb_f0230", "omb_f0231", "omb_i0379"] {
         assert!(!fronted(id), "{id}");
     }
@@ -2077,6 +2084,21 @@ fn touches(at: Vec2, ring: &[[f32; 2]]) -> bool {
     })
 }
 
+/// The close in the north east, between the houses. There the leaves and the grass, and nothing else, are of
+/// the plaster of the city, which one sees from both sides. They stop nobody.
+const CLOSE: &str = "parish_close";
+/// How high the player steps.
+const STEP_M: f32 = 0.22;
+
+/// The corners of a piece that are no leaf and no grass.
+fn hard(street: &Street, middle: Vec2, front: &Front) -> impl Iterator<Item = Vec3> {
+    let soft = street.file == CLOSE;
+    let all = front.batches.iter();
+    let all = all.filter(move |batch| !soft || batch.name != "plaster");
+    let all = all.flat_map(|batch| &batch.mesh.positions);
+    all.map(move |&[x, y, z]| vec3(middle.x + x, y, middle.y + z))
+}
+
 /// Whatever a front has low over the ground and farther out than a hand is in one of the solids.
 #[test]
 fn what_stands_on_the_street_stops_a_body() {
@@ -2092,9 +2114,13 @@ fn what_stands_on_the_street_stops_a_body() {
                 }
                 let lift = view.map_or(0.0, |view| view.town_lift(front.house));
                 let half = 0.5 * street_wall(front);
-                for at in corners(middle, front) {
+                for at in hard(street, middle, front) {
                     let [along, out] = front.along_and_out(at.xz());
                     let ground = view.map_or(0.0, |view| view.ground(at.xz())) - lift;
+                    if street.file == CLOSE && at.y - ground < STEP_M {
+                        // The flags round the well, and the line that they measure with.
+                        continue;
+                    }
                     // Flat on this wall, or on the one round the corner.
                     let flat = if out < 0.0 {
                         along.abs() < half + FLAT_M
@@ -2117,6 +2143,46 @@ fn what_stands_on_the_street_stops_a_body() {
     }
     println!("FRONTS corners that stand on the street: {found}");
     assert!(found > 5_000, "{found}");
+}
+
+/// The gate of the close stands open. One goes in there to the wall with the hives, past it on the north, and through
+/// the lane on the south, where the shed for the wood is.
+#[test]
+fn one_goes_in_at_the_gate_of_the_close_and_round_it() {
+    let yard = YARDS.iter().find(|yard| yard.file == CLOSE).unwrap();
+    for (name, view) in cities() {
+        let things = put_out(yard, view.as_ref());
+        assert!(things.len() > 25, "{name}: {}", things.len());
+        let free = |at: Vec2| !things.iter().any(|(_, ring, _)| touches(at, ring));
+        let ways: [&[[f32; 2]]; 3] = [
+            &[
+                [238.2, -256.0],
+                [237.35, -249.75],
+                [236.4, -244.0],
+                [239.4, -239.6],
+                [239.7, -231.0],
+            ],
+            &[[240.5, -253.5], [243.4, -249.0], [244.2, -229.5]],
+            &[
+                [228.0, -258.5],
+                [215.4, -254.6],
+                [210.2, -241.0],
+                [206.2, -224.0],
+                [203.6, -203.0],
+            ],
+        ];
+        for way in ways {
+            for pair in way.windows(2) {
+                let [from, to] = [pair[0], pair[1]].map(Vec2::from);
+                for step in 0..=100 {
+                    let at = from.lerp(to, step as f32 / 100.0);
+                    assert!(free(at), "{name}: {at}");
+                }
+            }
+        }
+        // Control: beside the gate there is the wall, on both sides.
+        assert!(!free(vec2(240.6, -248.0)) && !free(vec2(233.0, -250.8)));
+    }
 }
 
 /// What people have in the lane under the Cut is only there in the city that climbs. In the other one

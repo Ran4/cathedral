@@ -716,7 +716,7 @@ CARTWAY = Street(
 # roofed gate, an old tree, a shed for the wood of the poor, and two walls with a step between them that nobody has
 # (`parish.py`). It is told by the walls of two houses across the way, that the city builds as ever.
 PARISH = Street(
-    "parish_close", (226.0, -234.0), {"omb_f0293": 3, "omb_f0290": 3},
+    "parish_close", (226.0, -234.0), {"omb_f0293": 0, "omb_f0290": 3},
     width=20.0, dice=(16760, 161000, 162000, 16790, 16820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
     own={"omb_f0293": "close", "omb_f0290": "strip"}, site=(200.0, 252.0, -278.0, -188.0),
     walk=[(266, -251), (257, -254), (238, -255), (214, -262), (204, -266)],
