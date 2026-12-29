@@ -79,7 +79,7 @@ pub(super) fn callers(
 ) -> BTreeMap<ActorId, Vec<usize>> {
     let patches = &nav.resident_places().patches;
     let most = CALLERS.min(people.len() / 10);
-    let mut callers = BTreeMap::new();
+    let mut callers: BTreeMap<ActorId, Vec<usize>> = BTreeMap::new();
     for (nth, street) in STREETS.into_iter().enumerate() {
         let Some(middle) = on_the_street(nav, street) else {
             continue;
