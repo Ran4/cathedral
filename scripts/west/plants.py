@@ -8,7 +8,7 @@ from wares import colour
 
 BARK = vec(0.36, 0.33, 0.29)
 PEAR = [vec(0.060, 0.082, 0.026), vec(0.078, 0.100, 0.030), vec(0.045, 0.064, 0.022), vec(0.110, 0.108, 0.032)]
-SOIL = vec(0.052, 0.036, 0.024)
+SOIL = vec(0.030, 0.021, 0.014)
 
 
 def blade(k, a, b, side, tone, fold=0.25, both=True):
@@ -121,12 +121,12 @@ def cabbage(k, f, r, wide=0.24):
 
 
 def leek(k, f, r):
-    tone = vec(0.050, 0.080, 0.045) * r.uniform(0.85, 1.2)
+    tone = vec(0.088, 0.118, 0.052) * r.uniform(0.85, 1.2)
     a0 = r.uniform(0, pi)
     for n in range(4):
         a = a0 + (pi if n % 2 else 0) + r.uniform(-0.2, 0.2)
         out = f.way(cos(a), 0, sin(a))
-        blade(k, f.at(0, 0.0, 0), f.at(0, 0.34 + 0.05 * n, 0) + out * (0.20 - 0.03 * n), np.cross(out, UP) * 0.028, tone, 0.4)
+        blade(k, f.at(0, 0.0, 0), f.at(0, 0.34 + 0.05 * n, 0) + out * (0.20 - 0.03 * n), np.cross(out, UP) * 0.034, tone, 0.4)
 
 
 def beans(k, f, r, high=2.05, poles=5):
@@ -142,7 +142,7 @@ def beans(k, f, r, high=2.05, poles=5):
                 b = r.uniform(0, 2 * pi)
                 out = f.way(cos(b), 0, sin(b))
                 p = foot + (tip - foot) * t
-                blade(k, p, p + out * r.uniform(0.11, 0.17) - UP * 0.05, np.cross(out, UP) * 0.055, vec(0.052, 0.085, 0.030) * r.uniform(0.75, 1.25), 0.3)
+                blade(k, p, p + out * r.uniform(0.15, 0.23) - UP * 0.06, np.cross(out, UP) * 0.080, vec(0.060, 0.092, 0.030) * r.uniform(0.75, 1.25), 0.3)
     k.lashing(top, UP, 0.045, 0.07)
 
 

@@ -335,10 +335,10 @@ def skeps(k, f, r):
 def trap(k, plot, x, z, door, r):
     """A basket on a stick, corn under it, and a string from the stick to a door. A boy of eight has set it for a hen that
     somebody has lost."""
-    f = plot.spot(x, z, 25)
-    # Upside down and tipped up on one side.
+    f = plot.spot(x, z, 215)
+    # Upside down and tipped up on one side, open towards whoever comes from the crossing.
     g = f.on(0, 0.40, 0.03, pitch=-28)
-    tone = vec(0.72, 0.56, 0.36)
+    tone = vec(1.25, 0.98, 0.64)
     for y0, y1, w0, w1 in ((-0.36, -0.24, 0.34, 0.33), (-0.24, -0.12, 0.33, 0.30), (-0.12, 0.0, 0.30, 0.24)):
         for face in (1, -1):
             k.tint(k.oak, tone * r.uniform(0.42, 0.56) * (1.0 if face > 0 else 0.5), 0.03)
@@ -396,8 +396,8 @@ def build(k, plot, r):
     hearth = Side(f.at(HALF[0], 0, 0), -f.z, f.x)
     fire = f.on(HALF[0] - 0.24, 0.10, 0, turn=90)
     embers(k, fire, (0.42, 0.15), r, stones=False)
-    k.told.append(("fire", *fire.at(0, 0.04, 0), 0.20, 0.42))
-    k.told.append(("light", *f.at(HALF[0] + 0.45, 0.55, 0), 9000.0))
+    k.told.append(("fire", *fire.at(0, 0.04, 0), 0.34, 0.62))
+    k.told.append(("light", *f.at(HALF[0] + 0.40, 0.70, 0), 420_000.0))
     k.told.append(("chimney", *f.at(0.0, TOP + 0.05, 0.2)))
     # A pot on a hook over it.
     k.rope([hearth.at(0.15, 1.38, -0.22), hearth.at(0.15, 0.86, -0.22)], 0.012, base=(0.05, 0.05, 0.05), n=4)
