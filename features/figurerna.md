@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Det som medvetet lämnas, och det som ser sämst ut, står sist.
+Status: 2026-12-29 · Allt i F1–F4 finns i develop: huvuden, kroppar, händer som gör något och hundarna (37–39), och huvudbonader, hud, axlar, byst och olika snitt per person (40, `3dca8d0`). Håret på barhuvade, flätorna och lindebarnet kom i 42. Hårets släta frisyrer kom i 43. Hållningarna, fotställningarna, skorna och bredden levereras till 52. Det som medvetet lämnas, och det som ser sämst ut, står sist.
 
 # Figurerna ska se ut som människor
 
@@ -118,7 +118,7 @@ inom 40 m. Koden är `body/at_work.rs`.
 - **Penseln:** Rohese Sparr har en liten ruta på vänster handflata och målar blad på den med fyra drag. Sedan ser hon upp mot den
   stora rutan på staffliet. Penseln hålls som en penna, med den nypande handen ur `body/itch`. Mellan passen ligger båda på
   Jonets bord.
-- **Den som väntar** har händerna i varandra, framför sig eller bakom ryggen, och inte tummarna i bältet.
+- **Den som väntar** har händerna i varandra, lågt framför sig eller bakom ryggen.
 - **En sluten hand** (`gripping` i `hand.py`) håller om skaften. Samma hand bär kniven och hammaren, med tummen uppåt
   (`body/fists.rs`). Handflatan var öppen nedtill i alla händer med böjda fingrar. Den är stängd nu.
 - Spak: `CATHEDRAL_NO_WORK_POSES=1`.
@@ -151,6 +151,28 @@ bär vad (`Round::loads`). Koden är `body/loads.rs` och modellerna `hands/model
 
 Förhandsbilder, också av hur bördorna tas upp och ställs ned, ritas ur Rust-källan med
 `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/barare2.py`.
+
+## Hur folk står
+
+Förut stod alla likadant: fötterna isär, raka ben och armbågarna rakt ut, som om de hade ont i magen. Till bygge 52:
+
+- **Fem vilohållningar för armarna** (`body/idle_arms.rs`): händerna löst ihop lågt framför sig, höger tumme i bältet,
+  armarna hängande, armarna i kors och en hand om den andra handleden. Vakterna håller dem helst bakom ryggen, och Tobin
+  har sina i ärmarna. Var och en har två egna ur en lista på fyra för sitt klädslag och byter ungefär en gång i minuten.
+  I bältet är det alltid höger hand, för börsen sitter till vänster.
+- **En hand som sluter löst om något** (`clasping` i `hand.py`). Den övre handen ligger om den undre, om handleden eller mot
+  överarmen, och händerna öppnar sig innan de släpper.
+- **Fem sätt att stå** (`body/footing.rs`): tyngden på höger eller vänster ben, ett steg isär, fötterna ihop och brett. Benen
+  räknas ut mot fötter som står still, så att höften rör sig över dem. Förut gled fötterna ett par centimeter med höften.
+  Var och en har två egna och byter ett par gånger i minuten, en fot i taget. Det börjar en dryg sekund efter att de stannat.
+- **Bara den som står still.** Den som går, arbetar, sitter, haltar, dansar, bär en börda eller lutar sig mot en vägg har benen
+  som förut. Den som har något i händerna står med rak bål. Längre bort än 120 m står alla rakt.
+- **Bålen vrids inte**, för blickarna räknas från roten.
+- **Bredden skiljer** med −5 till +6 procent. De som har en arbetsplats är undantagna, för deras händer är inpassade vid borden.
+- **Fyra sorters skor** (`SHOES` i `clothes.py`): snörda, stövlar till vaden, låga och spetsiga, med läder i egen färg.
+- **Kåpan ligger still på ryggen** när armarna går framåt. Förut följde den armen in i tuniken. Bålen är 22 mm smalare där
+  kåpan döljer den (`tucked` i `clothes.py`, `Vertex::tuck` i spelet), och låren där tunikan döljer dem.
+- **Måtten är räknade** på alla klädslag, kroppar och fotställningar (`nobody_stands_with_a_hand_or_a_leg_through_the_cloth`).
 
 ## Till bords i The Hungry Ox
 
@@ -199,8 +221,8 @@ Förhandsbilder, också av hur bördorna tas upp och ställs ned, ritas ur Rust-
   en barhuvad form, så inget nät tillkommer. Kvinnorna behåller sina dukar.
 - **Bål och ärm hänger ihop.** Bålen har två ärmhål, och ärmens första varv är hålets kant med samma ledvikter. En skjorta
   kommer fram under rockens invikta kant. Kåpan får sina ledvikter av tyget närmast under, och överarmen är smalare
-  där kåpan döljer den. Armarna sticker inte längre igenom i vila, bakom ryggen eller på magen, men 10 till 30 mm syns
-  fortfarande med korsade armar och upp till 50 mm när en arm sträcks rakt fram.
+  där kåpan döljer den. Armarna sticker inte längre igenom i vila, bakom ryggen eller på magen, men 10 till 30 mm syntes
+  fortfarande med korsade armar och upp till 50 mm när en arm sträcktes rakt fram. Det är rättat till 52, se *Hur folk står*.
 - **Händer och armar är målade**: knogar, senor, ådror, naglar och handens linjer i en liten bild för alla händer,
   `skin.ktx2` (`skin_paint.py`). Hudens färg tas ur de målade huvudena och inte ur porträtten. Ett barn hade händer som var en tredjedel
   mörkare än ansiktet.
@@ -251,10 +273,9 @@ Förhandsbilder, också av hur bördorna tas upp och ställs ned, ritas ur Rust-
 
 I den ordning jag skulle ta det, efter förhandsbilderna till 40:
 
-1. **Alla står likadant**, med fötterna brett isär och raka ben. Lite olika fotställning och tyngd på ena benet skulle märkas i
-   varje grupp.
-2. **Skorna är ett enda par** för hela staden, från prästen till dagkarlen.
-3. **Handen är kantig där fingrarna lämnar den.** De sticker in i handflatan som egna rör, så som ärmarna gjorde i axeln.
-4. **Alla är lika långa och breda** så när som på barn och kraftiga. Längden bestäms i simuleringen, men några procents bredd
-   kan ritas.
-5. **Kjolen veckas lika** i alla snitt i ett klädslag, eftersom de skärs ur samma form.
+1. **Handen är kantig där fingrarna lämnar den.** De sticker in i handflatan som egna rör, så som ärmarna gjorde i axeln.
+2. **Kjolen veckas lika** i alla snitt i ett klädslag, eftersom de skärs ur samma form.
+3. **Alla är lika långa** så när som på barnen. Längden bestäms i simuleringen.
+4. **De som arbetar står med raka ben**, bredvid folk som nu står på ett.
+
+Fotställningen, skorna och bredden stod först i listan och kom till 52.
