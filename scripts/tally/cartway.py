@@ -163,41 +163,46 @@ def hank(k, f, long, tone, r):
     k.plain(k.sack, f, (-wide - 0.012, wide + 0.012), (-long * 0.42, -long * 0.31), (-0.045, 0.072), tone * 0.72, skip="")
 
 
-# Half an ox that hangs by its hock: how far down in parts of its length, how far its back and its belly stand from the rope,
+# Half an ox that hangs by a hind leg: how far down in parts of its length, how far its back and its belly stand from the rope,
 # and how thick it is there.
 OX = [
-    (0.000, 0.014, 0.014, 0.022), (0.022, 0.026, 0.022, 0.036), (0.050, 0.020, 0.018, 0.030), (0.100, 0.021, 0.021, 0.030), (0.150, 0.046, 0.036, 0.048),
-    (0.205, 0.096, 0.080, 0.082), (0.270, 0.136, 0.116, 0.108), (0.335, 0.146, 0.106, 0.112), (0.395, 0.142, 0.060, 0.092), (0.450, 0.137, 0.046, 0.078),
-    (0.510, 0.136, 0.092, 0.080), (0.580, 0.138, 0.160, 0.090), (0.660, 0.141, 0.204, 0.098), (0.740, 0.140, 0.214, 0.100), (0.805, 0.134, 0.190, 0.100),
-    (0.860, 0.122, 0.134, 0.090), (0.920, 0.104, 0.074, 0.072), (0.970, 0.090, 0.046, 0.060), (1.000, 0.076, 0.030, 0.046),
+    (0.000, 0.010, 0.022, 0.013), (0.010, 0.023, 0.031, 0.024), (0.038, 0.021, 0.023, 0.022), (0.052, 0.017, 0.018, 0.019), (0.105, 0.016, 0.016, 0.017),
+    (0.150, 0.022, 0.019, 0.022), (0.172, 0.035, 0.022, 0.027), (0.205, 0.031, 0.031, 0.034), (0.250, 0.060, 0.062, 0.060), (0.310, 0.106, 0.108, 0.094),
+    (0.370, 0.134, 0.130, 0.112), (0.430, 0.141, 0.128, 0.108), (0.490, 0.140, 0.124, 0.096), (0.550, 0.139, 0.142, 0.090), (0.620, 0.141, 0.174, 0.094),
+    (0.700, 0.143, 0.196, 0.100), (0.770, 0.141, 0.198, 0.102), (0.830, 0.133, 0.176, 0.100), (0.880, 0.120, 0.132, 0.090), (0.930, 0.104, 0.090, 0.074),
+    (0.975, 0.092, 0.062, 0.062), (1.000, 0.080, 0.046, 0.048),
 ]
 LEAN, DEEP, FAT, BONE = vec(0.120, 0.026, 0.019), vec(0.040, 0.009, 0.007), vec(0.290, 0.198, 0.110), vec(0.278, 0.222, 0.148)
-RIBS, CHEST = 9, (0.475, 0.815)
+HOOF, HAIR = vec(0.030, 0.024, 0.019), vec(0.085, 0.042, 0.022)
+RIBS, CHEST = 10, (0.535, 0.845)
 
 
 def beef(k, f, size):
-    """Half an ox by its hock. `x` goes from its back to its belly, and `z` out through its hide: the other way one looks into
-    it, on the ribs. The foreleg stands out, for nobody takes a sack for something with a leg."""
+    """Half an ox by a hind leg. `x` goes from its back to its belly, and `z` out through its side: the other way one looks into
+    it, on the ribs. It has its hooves on, and the foreleg stands out, for nobody takes a sack for something with a hoof."""
     long = size[1]
     ox = np.array(OX)
     at = lambda t: [float(np.interp(t, ox[:, 0], ox[:, j])) for j in (1, 2, 3)]
+    own = np.random.default_rng(11)
     m = k.dark
     m.shift = np.zeros(2)
     m.brush = np.ones(3)
 
     def hide(t, a):
-        """The hide side, `a` from the back at 0 to the belly at 1."""
+        """The outer side, `a` from the back at 0 to the belly at 1. The shoulder swells where the foreleg begins."""
         back, belly, thick = at(t)
         turn = pi * a
-        return vec((belly - back) / 2 - (back + belly) / 2 * cos(turn), 1 - t, thick * sin(turn) ** 0.62) * long
+        swell = 0.040 * np.exp(-(((t - 0.795) / 0.055) ** 2) - ((a - 0.66) / 0.20) ** 2) * sin(turn) ** 0.5
+        return vec((belly - back) / 2 - (back + belly) / 2 * cos(turn), 1 - t, thick * sin(turn) ** 0.62 + swell) * long
 
     def hollow(t, a):
-        """The side that was sawn: flat down the back, and hollow where the ribs are."""
+        """The side that was sawn: round down the leg, then flat, and hollow where the ribs are."""
         back, belly, thick = at(t)
         x = -back + (back + belly) * a
         inside = thick * max(0.0, 1 - (2 * a - 1) ** 2) ** 0.31
         room = np.clip((t - CHEST[0] + 0.045) / 0.05, 0, 1) * np.clip((CHEST[1] + 0.05 - t) / 0.06, 0, 1)
-        return vec(x, 1 - t, 0.80 * inside * room * np.clip((a - 0.15) / 0.13, 0, 1)) * long
+        leg = np.clip((0.27 - t) / 0.08, 0, 1)
+        return vec(x, 1 - t, inside * (0.80 * room * np.clip((a - 0.15) / 0.13, 0, 1) - 0.9 * leg)) * long
 
     def sheet(place, ts, many, way, colour):
         """The skin over a grid, with the corners of each piece in their own colour."""
@@ -210,63 +215,86 @@ def beef(k, f, size):
                 n = n if n[2] * way > 0 or abs(n[2]) < 1e-9 and n[1] < 0 else -n
                 m.face([f.at(*q) for q in p], f.way(*n), [(0, 0)] * 4, tones=[dull(colour(i, ts[a](b / many), b / many)) for a, b in ring])
 
+    def foot(t):
+        """The hoof, and the skin that they left on above it."""
+        return HOOF if t < 0.045 else HAIR if t < 0.135 else BONE * 0.8 + LEAN * 0.2
+
     def outer(i, t, a):
+        if t < 0.215:
+            return foot((ox[i, 0] + ox[min(i + 1, len(ox) - 1), 0]) / 2)
         # Fat over the back and the loin, and red where the legs and the neck begin. The ribs show through it.
-        fat = np.clip((t - 0.20) / 0.12, 0, 1) * np.clip((0.86 - t) / 0.12, 0, 1) * np.clip((0.80 - a) / 0.45, 0.12, 1)
-        fat *= 0.62 + 0.30 * sin(23 * t + 5 * a) * cos(9 * a - 11 * t)
-        if CHEST[0] < t < CHEST[1] and 0.22 < a < 0.88:
-            fat *= 0.62 + 0.38 * cos(2 * pi * (RIBS * (t - CHEST[0] - 0.05 * a) / (CHEST[1] - CHEST[0])))
-        return LEAN * (1 - fat) + FAT * fat if t > 0.115 else BONE * 0.72
+        fat = np.clip((t - 0.25) / 0.10, 0, 1) * np.clip((0.90 - t) / 0.12, 0, 1) * np.clip((0.90 - a) / 0.50, 0.20, 1)
+        fat *= 0.78 + 0.22 * sin(31 * t + 5 * a) * cos(9 * a - 13 * t)
+        if CHEST[0] < t < CHEST[1] - 0.05 and 0.2 < a < 0.9:
+            fat *= 0.55 + 0.45 * cos(2 * pi * (RIBS * (t - CHEST[0] - 0.05 * a) / (CHEST[1] - CHEST[0])))
+        return LEAN * (1 - fat) + FAT * fat
 
-    sheet(hide, [lambda a, t=t: t for t in np.sort(np.r_[ox[:, 0], np.linspace(0.49, 0.80, 10)])], 8, 1, outer)
+    sheet(hide, [lambda a, t=t: t for t in np.sort(np.r_[ox[:, 0], np.linspace(0.565, 0.80, 9)])], 8, 1, lambda i, t, a: outer(int(np.searchsorted(ox[:, 0], t + 1e-9)) - 1, t, a))
 
-    # Within: a rib and then a gap, on and on, that slant down towards the belly.
-    slant = lambda t: (lambda a: t + 0.055 * a * np.clip((t - 0.40) / 0.08, 0, 1) * np.clip((0.90 - t) / 0.06, 0, 1))
-    rows, kinds = [0.0, 0.022, 0.05, 0.10, 0.15, 0.205, 0.27, 0.335, 0.395, 0.435], ["bone"] * 3 + ["meat"] * 6
+    # Within: a rib and then a gap, on and on, that bend down towards the belly.
+    slant = lambda t: (lambda a: t + (0.050 * a + 0.018 * sin(pi * a)) * np.clip((t - 0.47) / 0.06, 0, 1) * np.clip((0.93 - t) / 0.06, 0, 1))
+    rows = [*ox[:12, 0], 0.490]
+    kinds = ["foot"] * 7 + ["meat"] * 5
     step = (CHEST[1] - CHEST[0]) / RIBS
     for i in range(RIBS):
-        rows += [CHEST[0] + step * (i - 0.02), CHEST[0] + step * (i + 0.52)]
+        a, b = own.uniform(-0.06, 0.06), own.uniform(0.44, 0.60)
+        rows += [CHEST[0] + step * (i + a), CHEST[0] + step * (i + a + b)]
         kinds += ["meat" if i == 0 else "gap", "rib"]
-    rows += [CHEST[1] + 0.01, 0.875, 0.92, 0.97, 1.0]
+    rows += [CHEST[1] + 0.008, 0.890, 0.930, 0.975, 1.0]
     kinds += ["gap"] + ["meat"] * 4
 
     def inner(i, t, a):
         kind = kinds[i]
-        if kind == "bone":
-            return BONE * 0.72
+        if kind == "foot":
+            return foot((rows[i] + rows[i + 1]) / 2)
         # The spine is sawn through, and the fat goes along the edge of the meat.
         if a < 0.13:
-            return (FAT if t < 0.42 else BONE * (1.0 if i % 2 else 0.62))
+            return FAT if t < 0.47 else BONE * (1.0 if i % 2 else 0.62)
         if kind == "meat":
             # The fat round the kidney.
-            lump = np.exp(-(((t - 0.435) / 0.040) ** 2) - ((a - 0.33) / 0.24) ** 2)
-            return FAT * 0.9 if a > 0.88 else LEAN * (0.80 + 0.30 * sin(40 * t + 7 * a)) * (1 - lump) + FAT * lump
-        if a > 0.90:
-            return FAT * 0.8
+            lump = np.exp(-(((t - 0.500) / 0.045) ** 2) - ((a - 0.33) / 0.22) ** 2)
+            return FAT * 0.9 if a > 0.88 else LEAN * (0.85 + 0.30 * sin(37 * t + 7 * a)) * (1 - lump) + FAT * lump
+        if a > 0.80:
+            return LEAN * 0.55 + FAT * 0.45
         return BONE * (1.12 - 0.35 * a) if kind == "rib" else DEEP
 
     sheet(hollow, [slant(t) for t in rows], 7, -1, inner)
-    # The thigh bone where it was sawn, and the foreleg from the shoulder to the knee.
-    disc = [f.at(*(vec(-0.004 + 0.022 * cos(e), 1 - 0.262 + 0.022 * sin(e), -0.0022) * long)) for e in np.linspace(0, 2 * pi, 8)[:-1]]
-    m.face(disc, -f.z, [(0, 0)] * 7, tones=[dull(BONE * 1.1)] * 7)
-    leg = [(0.030, 0.770, 0.060, 0.078), (0.130, 0.815, 0.070, 0.074), (0.215, 0.856, 0.062, 0.054), (0.275, 0.888, 0.056, 0.033), (0.330, 0.916, 0.053, 0.0215), (0.346, 0.924, 0.052, 0.029), (0.364, 0.933, 0.051, 0.022)]
-    hue = [LEAN * 0.9, LEAN * 0.75 + FAT * 0.25, LEAN, LEAN * 0.8 + BONE * 0.2, BONE * 0.55 + LEAN * 0.2, BONE * 0.9, BONE]
+    # Half of the hip bone, long and slanting, and the seams of fat between the great muscles of the thigh.
+    lay = lambda t, a: f.at(*(hollow(t, a) - vec(0, 0, 0.0022 * long)))
+    m.face([lay(0.408 + 0.050 * cos(e), 0.250 + 0.070 * sin(e) + 0.055 * cos(e)) for e in np.linspace(0, 2 * pi, 10)[:-1]], -f.z, [(0, 0)] * 9, tones=[dull(BONE * 1.1)] * 9)
+    for (t0, a0), (t1, a1), (t2, a2) in (((0.300, 0.40), (0.360, 0.60), (0.430, 0.66)), ((0.300, 0.66), (0.350, 0.76), (0.400, 0.80))):
+        line = [((1 - s) ** 2 * t0 + 2 * s * (1 - s) * t1 + s * s * t2, (1 - s) ** 2 * a0 + 2 * s * (1 - s) * a1 + s * s * a2) for s in np.linspace(0, 1, 5)]
+        for (t, a), (t_, a_) in zip(line, line[1:]):
+            m.face([lay(t, a - 0.012), lay(t, a + 0.012), lay(t_, a_ + 0.012), lay(t_, a_ - 0.012)], -f.z, [(0, 0)] * 4, tones=[dull(FAT * 0.85)] * 4)
+
+    # The foreleg, from the shoulder over the knee to the hoof.
+    leg = [
+        (0.110, 0.795, 0.070, 0.058), (0.180, 0.826, 0.066, 0.052), (0.238, 0.858, 0.060, 0.038), (0.276, 0.890, 0.056, 0.025), (0.290, 0.908, 0.055, 0.024),
+        (0.306, 0.936, 0.054, 0.0165), (0.318, 0.960, 0.053, 0.0185), (0.324, 0.970, 0.053, 0.0235), (0.336, 0.994, 0.053, 0.0285),
+    ]
+    hue = [LEAN, LEAN * 0.8 + FAT * 0.2, LEAN * 0.9, LEAN * 0.5 + BONE * 0.5, HAIR, HAIR, HAIR * 0.8, HOOF, HOOF]
+    # Close rings where it leaves the body, so that it follows the wall between the ribs and the hide.
+    ways = np.r_[np.linspace(0, 2, 8), 3:len(leg)]
+    leg = np.stack([np.interp(ways, range(len(leg)), row) for row in np.array(leg).T], 1)
+    hue = np.stack([np.interp(ways, range(len(hue)), row) for row in np.array(hue).T], 1)
     rings, hidden = [], set()
-    for (x, t, z, wide) in leg:
-        o, along = vec(x, 1 - t, z) * long, vec(0.80, -0.60, -0.05)
+    line = np.array([(x, 1 - t, z) for x, t, z, _ in leg]) * long
+    for (_, _, _, wide), o, along in zip(leg, line, np.gradient(line, axis=0)):
+        along /= np.linalg.norm(along)
         side = np.cross(along, (0, 0, 1.0))
         side /= np.linalg.norm(side)
         up = np.cross(side, along)
         ring = [o + (side * cos(e) + up * sin(e)) * wide * long for e in np.linspace(0, 2 * pi, 8)[:-1]] + [o]
-        # It begins in the meat: there it must not come through between the ribs, nor stand open on the hide.
+        # It begins in the meat: there it must not come through between the ribs, nor stand open on the outer side.
         for q in ring:
             t_ = 1 - q[1] / long
             back, belly, _ = at(t_)
             a = (q[0] / long + back) / (back + belly)
             if 0 < a < 1:
-                skin = hide(t_, np.arccos(1 - 2 * a) / pi)[2]
-                q[2] = max(q[2] if rings else min(q[2], skin - 0.004 * long), min(hollow(t_, a)[2] + 0.010 * long, skin - 0.004 * long))
-                hidden.add(tuple(q)) if q[2] < skin else None
+                skin = hide(t_, np.arccos(1 - 2 * a) / pi)[2] - 0.004 * long
+                q[2] = max(q[2] if rings else min(q[2], skin), min(hollow(t_, a)[2] + 0.010 * long, skin))
+                if q[2] <= skin + 1e-9:
+                    hidden.add(tuple(q))
         rings.append(ring)
     for (p, a), (q, b) in zip(zip(rings, hue), zip(rings[1:], hue[1:])):
         for i in range(7):
@@ -277,28 +305,31 @@ def beef(k, f, size):
             n = np.cross(ring[2] - ring[0], ring[3] - ring[1])
             n = n if n @ (sum(ring) / 4 - (p[7] + q[7]) / 2) > 0 else -n
             m.face([f.at(*e) for e in ring], f.way(*n), [(0, 0)] * 4, tones=[dull(e) for e in (a, a, b, b)])
-    m.face([f.at(*e) for e in rings[-1][:7]], f.way(0.80, -0.60, 0), [(0, 0)] * 7, tones=[dull(BONE * 1.15)] * 7)
+    m.face([f.at(*e) for e in rings[-1][:7]], f.way(0.3, -1.0, 0), [(0, 0)] * 7, tones=[dull(HOOF * 0.7)] * 7)
     # The neck was cut across, and one stands under it.
     neck = [hide(1.0, j / 8) for j in range(9)]
     m.face([f.at(*q) for q in neck], -f.y, [(0, 0)] * 9, tones=[dull(LEAN * 0.8)] * 9)
-    m.face([f.at(*(vec(-0.022 + 0.016 * cos(e), -0.0012, 0.020 + 0.011 * sin(e)) * long)) for e in np.linspace(0, 2 * pi, 7)[:-1]], -f.y, [(0, 0)] * 6, tones=[dull(BONE)] * 6)
-    # The rope is drawn tight between the hock and the heel.
-    for y in (0.060, 0.074):
-        ring = [f.at(*(vec(0.029 * cos(e), 1 - y, 0.014 + 0.027 * sin(e)) * long)) for e in np.linspace(0, 2 * pi, 7)]
+    m.face([f.at(*(vec(-0.026 + 0.016 * cos(e), -0.0012, 0.022 + 0.011 * sin(e)) * long)) for e in np.linspace(0, 2 * pi, 7)[:-1]], -f.y, [(0, 0)] * 6, tones=[dull(BONE)] * 6)
+    # The rope goes round the leg over the hoof, and up on both sides of it.
+    for y in (0.066, 0.079):
+        ring = [f.at(*(vec(0.024 * cos(e), 1 - y, 0.001 + 0.024 * sin(e)) * long)) for e in np.linspace(0, 2 * pi, 7)]
         for a, b in zip(ring, ring[1:]):
-            k.pole(a, b, 0.017, HEMP * 0.6, k.rope_batch, 4, 1.0, ends=False, spread=0.0)
+            k.pole(a, b, 0.015, HEMP * 0.6, k.rope_batch, 4, 1.0, ends=False, spread=0.0)
+    for way in (-1, 1):
+        k.rope([f.at(0, long * 1.055, 0), f.at(0, long * 0.985, way * 0.032 * long), f.at(0, long * 0.930, way * 0.024 * long)], 0.017, base=(0.30, 0.22, 0.145), n=4)
 
 
 # What stands on the ground or lies on the wall (`glaziers.stand`). `f` is at the wall, and its z goes out.
 
 
-def drape(casks, wide, deep, high, turn, shift, r, cell=0.105, stiff=0.8, room=0.030):
-    """An old sail that falls over the `casks` (their places and half their breadth) and is lashed round them: the places of
+def drape(casks, wide, deep, turn, shift, r, cell=0.105, stiff=0.8, room=0.024):
+    """An old sail that falls over the `casks` (their places, half their breadth and how high) and is lashed round them: the places of
     its corners in a grid, and how it lay before. It is let down as cloth, for no curve by hand has the folds that a rope
     makes."""
     nu, nv = round(wide / cell), round(deep / cell)
     flat = np.array([[(-wide / 2 + wide * i / nu, -deep / 2 + deep * j / nv) for j in range(nv + 1)] for i in range(nu + 1)])
     c, s = cos(turn), sin(turn)
+    high = max(e[3] for e in casks)
     p = np.stack([flat[..., 0] * c - flat[..., 1] * s + shift[0], np.full(flat.shape[:2], high + 0.03), flat[..., 0] * s + flat[..., 1] * c + shift[1]], -1)
     p[..., 1] += r.uniform(-0.004, 0.004, p.shape[:2])
     old = p.copy()
@@ -326,7 +357,7 @@ def drape(casks, wide, deep, high, turn, shift, r, cell=0.105, stiff=0.8, room=0
                 pull = d * ((far - long) / np.maximum(far, 1e-9) * 0.5 * np.where(far > long, 1.0, 0.25) * hard)[:, None]
                 p[a] += pull
                 p[b] -= pull
-            for x, z, wide_ in casks:
+            for x, z, wide_, high in casks:
                 d = np.stack([p[..., 0] - x, p[..., 2] - z], -1)
                 away = np.linalg.norm(d, axis=-1)
                 within = (away < wide_) & (p[..., 1] < high)
@@ -343,10 +374,13 @@ def drape(casks, wide, deep, high, turn, shift, r, cell=0.105, stiff=0.8, room=0
                 t = np.clip((q @ line) / (line @ line), 0, 1)
                 off = q - t[..., None] * line
                 away = np.linalg.norm(off, axis=-1)
-                near = np.exp(-(((p[..., 1] - LASHED) / 0.055) ** 2))
+                near = np.exp(-(((p[..., 1] - LASHED) / 0.070) ** 2))
                 most = casks[0][2] + room + 0.5 * (1 - lash)
                 back = np.where(away > most, 1 - (1 - most / np.maximum(away, 1e-6)) * near, 1.0)
                 p[..., 0], p[..., 2] = a[0] + t * line[0] + off[..., 0] * back, a[1] + t * line[1] + off[..., 1] * back
+                # And the one that goes over draws it down between them.
+                between = np.exp(-((p[..., 2] / 0.060) ** 2)) * (p[..., 1] > LASHED + 0.1)
+                p[..., 1] -= np.maximum(p[..., 1] - 0.70, 0) * between * 0.25 * lash
             p[..., 1] = np.maximum(p[..., 1], 0.012)
         ground = p[..., 1] < 0.02
         old[ground] = p[ground]
@@ -359,7 +393,7 @@ LASHED = 0.47
 def tuns(k, f, r):
     """Two casks of the merchant with an old sail over them, lashed down, so that nobody has to ask. It hangs askew, and
     their feet show."""
-    for z in (-0.335, 0.335):
+    for z in (-0.355, 0.350):
         # As far up as one can look in under the sail.
         g = f.on(r.uniform(-0.02, 0.02), 0, z)
         k.tint(k.oak, OLD * 0.42, 0.1)
@@ -369,10 +403,10 @@ def tuns(k, f, r):
             at = 0.30 * (0.93 + 0.09 * sin(pi * t)) + 0.006
             k.lathe(k.iron, g, [(at, 0.92 * t - 0.02), (at + 0.004, 0.92 * t), (at, 0.92 * t + 0.02)], 12)
     own = np.random.default_rng(int(1e6 * r.uniform(0, 6, 2)[0]))
-    casks = [(0.0, -0.335, 0.318), (0.0, 0.335, 0.318)]
-    p, flat = drape(casks, 1.95, 2.35, 0.945, radians(9), (0.03, 0.04), own)
+    casks = [(0.0, -0.355, 0.316, 0.930), (0.0, 0.350, 0.316, 0.800)]
+    p, flat = drape(casks, 1.70, 2.24, radians(9), (0.0, 0.03), own)
     # It stays on the ground that the casks have.
-    p[..., 0], p[..., 2] = np.clip(p[..., 0], -0.485, 0.485), np.clip(p[..., 2], -0.89, 0.89)
+    p[..., 0], p[..., 2] = np.clip(p[..., 0], -0.475, 0.485), np.clip(p[..., 2], -0.875, 0.900)
     along, down = np.gradient(p, axis=0), np.gradient(p, axis=1)
     out = np.cross(down, along)
     out /= np.maximum(np.linalg.norm(out, axis=2), 1e-9)[..., None]
@@ -405,14 +439,15 @@ def tuns(k, f, r):
 
 def taut(p, height, across):
     """How a tight rope runs round the sail `p` in a plane: from hill to hill, and never in under a fold. `height` tells how far
-    a place lies over the plane, and `across` where it lies in it."""
+    a place lies over the plane, and `across` where it lies in it. The rope is as thick as three such planes."""
     tri = np.concatenate([np.stack([p[:-1, :-1], p[1:, :-1], p[1:, 1:]], 2).reshape(-1, 3, 3), np.stack([p[:-1, :-1], p[1:, 1:], p[:-1, 1:]], 2).reshape(-1, 3, 3)])
     found = []
-    for a, b in ((0, 1), (1, 2), (2, 0)):
-        q0, q1 = tri[:, a], tri[:, b]
-        h0, h1 = height(q0), height(q1)
-        cut = h0 * h1 < 0
-        found.append(across(q0[cut] + (q1 - q0)[cut] * (h0 / np.where(cut, h0 - h1, 1.0))[cut][:, None]))
+    for up in (-0.014, 0.0, 0.014):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            q0, q1 = tri[:, a], tri[:, b]
+            h0, h1 = height(q0) - up, height(q1) - up
+            cut = h0 * h1 < 0
+            found.append(across(q0[cut] + (q1 - q0)[cut] * (h0 / np.where(cut, h0 - h1, 1.0))[cut][:, None]))
     dots = sorted(map(tuple, np.concatenate(found).round(4).tolist()))
     turned = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
     rim = []
