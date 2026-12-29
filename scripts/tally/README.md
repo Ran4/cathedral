@@ -45,7 +45,8 @@ ligger husen olika högt: det som följer ett hus kan inte ställas på torgets 
 (katedralen, ur de nät som dess byggare har skrivit ut ur sin källa).
 
 **En gata som är nära sitt tak** har `full=True` i `streets.py`. Då utelämnas ytor som ligger tätt mot andra (`bury` i `pack.py`), och bara
-facket under lyktan får nya varor. Det gäller The Cut, `east_cut_to_bell` och Harne Road.
+facket under lyktan får nya varor. Två brädor på var sida om en springa skulle ta bort varandras sidor. Det får de bara om något annat stänger
+springan inom 30 cm, som den mörka skivan bakom ett stånd. Annars ser man förbi dem, och då är sidorna kvar. Det gäller The Cut, `east_cut_to_bell` och Harne Road.
 
 Flyttas vågens arm ska `PIVOT` ändras på tre ställen: `square.py`, `look.py` och `src/city/tally.rs`. Där står också
 skorstenarnas mynningar, lyktorna och takens höjder, och proven i `src/city/tally/tests.rs` håller dem mot formen.
