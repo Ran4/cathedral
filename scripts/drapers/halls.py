@@ -57,6 +57,7 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
     m = h.f.on(0, 0, front)
     long, deep = h.L, h.W + front
     openings = openings or {}
+    k.open_doors = bool(ways)
     for name, (w, n) in sides(m, long, deep, (0, 0, 0, 0)).items():
         holes = list(openings.get(name, ()))
         if door and door[0] == name:
@@ -116,7 +117,12 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
     for s, wide in dormers:
         k.dormer(mid, slope, s, wide, 1.25, y=eave + 0.65, side=1, base=tile, wash=wash, lit=r.random() < 0.5)
     k.chimney(mid, -1.4, h.L * chimney, (eave + rise - 2.2, eave + rise + 0.9))
-    k.solid(g, span, (0, h.L), (-1.0, eave + rise * 0.55))
+    k.open_doors = False
+    if ways:
+        lofty.below(k, h, lofty.LOFTS[h.n])
+        lofty.shell(k, h, lofty.LOFTS[h.n])
+    else:
+        k.solid(g, span, (0, h.L), (-1.0, eave + rise * 0.55))
 
 
 def louvres(k, w, holes):
@@ -139,7 +145,8 @@ def loft_front(k, w, long, high, open_=False, lamp=None):
         dark = (k.lit if near else k.pane) if open_ else k.core
         k.tint(dark, OAK * 0.42 if not open_ else (1, 1, 1), 0.0)
         dark.quad(w.at(x0, 0.75, 0.018), w.at(x1, 0.75, 0.018), w.at(x1, 2.55, 0.018), w.at(x0, 2.55, 0.018), normal=w.z)
-        with k.part("slats" if open_ else "oak"):
+        # Those before the lamp are seen from as far as its light.
+        with k.part(("core" if near else "slats") if open_ else "oak"):
             k.slats(w.on(0, 0, 0.05), x0, x1, 0.80, 2.45, step=0.22, lean=0.09, base=OAK, wide=0.15)
         for x in (x0 - 0.04, x1 + 0.04):
             k.beam(w.at(x, 0.65, 0.06), w.at(x, 2.62, 0.06), 0.12, 0.14, OAK * 0.85, up=w.z, chip=0)
@@ -666,7 +673,7 @@ def fifth(k, h):
     lamps(k, h, ((ss[2], d0 + 2.25), (ss[5], d0 + 2.25)), tie - 0.2)
     tackle(k, h, 6.2, d1 - 0.05, tie, 2.0)
     tackle(k, h, 21.4, d1 - 0.05, tie, 1.8, load=True)
-    lofty.flight(k, h, up)
+    lofty.way_up(k, h, up)
 
 
 def sixth(k, h):
@@ -691,7 +698,7 @@ def sixth(k, h):
     kinds = ("table hang", "shelves pile", "table hang", "shelves table", "bales hang")
     for s0, s1, kind in zip(roof.ss, roof.ss[1:], kinds):
         bay(k, h, s0, s1, d0, kind, PLAIN if "bales" in kind else BRIGHT, tie)
-    anew(k, lambda: stair(k, h, roof.ss[5] + 0.4, 22.3, d0, tie), lambda: lofty.flight(k, h, up))
+    anew(k, lambda: stair(k, h, roof.ss[5] + 0.4, 22.3, d0, tie), lambda: lofty.way_up(k, h, up))
     anew(k, lambda: bridge(k, h, HALLS[5]), lambda: bridge(k, h, HALLS[5], y=lofty.FLOOR, open_=True))
     low_table(k, h, 3.6, -0.62, 2.1, 3, 0.135, (PLUM, SAFFRON, OAT, BLUE, OAT, PLUM))
     with k.on(9.6, -0.9):
@@ -775,7 +782,13 @@ def bridge(k, h, other, d=-6.3, wide=2.1, y=3.62, high=2.35, open_=False):
     for side in (-1, 1):
         k.slope(f.on(0, 0, 0, turn=-90), (side * (wide / 2 + 0.35), high - 0.22), (0, high + 0.95), (-0.05, long + 0.05), TILE[6], sag=0.02, thick=0.06, boards=0.3)
     k.ridge(f.on(0, 0, 0, turn=-90), 0, high + 0.97, (0, long), sag=0.0)
-    k.solid(f, (0.05, long - 0.25), (-wide / 2 - 0.1, wide / 2 + 0.1), (-0.3, high + 0.6))
+    if not open_:
+        k.solid(f, (0.05, long - 0.25), (-wide / 2 - 0.1, wide / 2 + 0.1), (-0.3, high + 0.6))
+        return
+    k.solid(f, (-0.05, long - 0.05), (-wide / 2 - 0.1, wide / 2 + 0.1), (-0.3, 0.0))
+    k.solid(f, (-0.05, long - 0.05), (-wide / 2 - 0.1, wide / 2 + 0.1), (high - 0.05, high + 0.6))
+    for side in (-1, 1):
+        k.solid(f, (-0.05, long - 0.05), tuple(sorted((side * (wide / 2 - 0.11), side * (wide / 2 + 0.1)))), (0.0, high))
 
 
 ALL = {1: first, 2: second, 3: third, 4: fourth, 5: fifth, 6: sixth}

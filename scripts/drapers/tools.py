@@ -72,6 +72,7 @@ class Drapers(Works):
         self.wood = 0.60
         self.distant = self.leaded = False
         self.plain_too = True
+        self.open_doors = False
         self.batches = {name: Raised(tile, self) for name, tile in self.TILES.items()}
 
     # How much work goes into a thing.
@@ -194,6 +195,14 @@ class Drapers(Works):
     def panel(self, w, long, high, holes=(), base=(1, 1, 1), top=None, m=None, z=-0.03, step=1.0, grime=1.0, foot=0.0):
         # In the back wall the windows lie flat on the plaster.
         super().panel(w, long, high, holes if self.plain_too else (), base, top, m, z, max(step, 2.7) if self.distant else step, grime, foot)
+
+    def frame_wall(self, w, long, high, windows=(), base=OAK, wash=(1, 1, 1), sill=True, inner=(), **more):
+        """In a door that one walks through there is no sill to climb over."""
+        doors = sorted(hole[:2] for hole in inner if hole[2] <= 0.0) if self.open_doors else []
+        if sill and doors:
+            for a, b in zip([-0.02, *(x1 + 0.03 for _, x1 in doors)], [*(x0 - 0.03 for x0, _ in doors), long + 0.02]):
+                self.beam(w.at(a, 0.11, 0.012), w.at(b, 0.11, 0.012), 0.20, 0.22, base, cut=2.2)
+        super().frame_wall(w, long, high, windows, base, wash, sill=sill and not doors, inner=inner, **more)
 
     def slope(self, f, eave, ridge, z, base=(1, 1, 1), sag=0.07, step=1.1, thick=0.09, seed=None, boards=0.45):
         super().slope(f, eave, ridge, z, base, sag, max(step, 2.9) if self.distant else step, thick, seed, boards)
