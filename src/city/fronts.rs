@@ -953,7 +953,7 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         ..
     } = pack::fronts(street.pack, street.name);
     let lift = |front: &Front| trial.map_or(0.0, |view| view.town_lift(front.house));
-    // Where each stretch has its middle. In a yard there are no houses among the pieces.
+    // Where each stretch has its middle, that of its houses.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
     let housed = fronts.iter().any(|front| front.kind == Kind::House);
     let middles = |front: &&Front| front.kind == Kind::House || !housed;
@@ -961,6 +961,23 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         let (sum, count) = stretches.entry(front.stretch).or_default();
         *sum += front.middle.extend(lift(front) + HALFWAY_M).xzy();
         *count += 1.0;
+    }
+    if !housed {
+        // In a yard there are no houses among the pieces, and what stands there may be far from the walls that it is
+        // told of. There it is the middle of all that one sees, or the simple form came too near to some of it.
+        for (stretch, (sum, count)) in &mut stretches {
+            let pieces = fronts.iter().filter(|front| front.stretch == *stretch);
+            let batches = pieces.flat_map(|front| &front.batches);
+            let corners = batches.flat_map(|batch| &batch.mesh.positions);
+            let [low, high] = corners.fold([Vec2::MAX, Vec2::MIN], |[low, high], &[x, _, z]| {
+                let at = middle + vec2(x, z);
+                [low.min(at), high.max(at)]
+            });
+            if low.cmple(high).all() {
+                let there = (low + high) * 0.5 * *count;
+                *sum = vec3(there.x, sum.y, there.y);
+            }
+        }
     }
     let mut lengths = BTreeMap::<_, Length>::new();
     for front in fronts {
@@ -1047,7 +1064,7 @@ pub(super) fn spawn(
             *triangles += length.mesh.indices.len() / 3;
             // Whether it throws a shadow.
             let (material, title, shadow) = match length.material {
-                "oak" => (&stuff.oak, "oak", !simple),
+                "oak" => (&stuff.oak, "oak", !simple || free),
                 "plaster" => (&city.plaster, "plaster", true),
                 "tile" => (&stuff.tile, "tiles", true),
                 "cloth" => (&city.canvas, "awnings", true),

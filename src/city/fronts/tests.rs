@@ -1557,6 +1557,30 @@ fn the_simple_form_takes_over_where_the_other_ends() {
     }
 }
 
+/// In a yard too one sees the near form of all that is around. What stands there may be far from the walls that it is
+/// told of, so the distance is from the middle of what is drawn.
+#[test]
+fn a_yard_changes_its_form_far_from_all_that_stands_there() {
+    let plan = plan::load();
+    let mut found = 0;
+    for (name, view) in cities() {
+        for yard in &YARDS {
+            let change = pack::fronts(yard.pack, yard.name).change;
+            if change == 0.0 {
+                continue;
+            }
+            for length in lengths(yard, &plan, view.as_ref()) {
+                let places = length.mesh.positions.iter();
+                let out = places.map(|&[x, _, z]| vec2(x, z).length());
+                let reach = out.fold(0.0, f32::max);
+                assert!(change > reach + 34.0, "{name} {}: {reach}", yard.file);
+                found += 1;
+            }
+        }
+    }
+    assert!(found > 20, "{found}");
+}
+
 /// From behind a house with two gables one sees the backs of both over its old roof. The simple form closes
 /// them as the other does: without that the sky came through it, seen from the Bellstand.
 #[test]

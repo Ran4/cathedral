@@ -1,6 +1,7 @@
 """Round the small church in the north east, which has no saint and no name yet (`lore/places/03`). It is there for the
-people by the wall, for carters and small smiths, and has no income, so it lives by its bees: each parish is a wick of
-the one flame, and wax is what a wick needs. The Skeps, who have their name from the straw hive, live across the way.
+people by the wall, for carters and small smiths. What it is to live by nobody has settled. Here it has bees: each parish
+is a wick of the one flame, and wax is what a wick needs. Clemence Skep, who sells honey in the Wickmarket, wants room for
+a second stand of hives before winter, and her family, who have their name from the straw hive, live across the way.
 
 A low wall goes round what is the church's own ground, with a roofed gate where the ways meet. Within it is the wall with
 the hives, that looks south, and an old apple tree on crutches. Towards the south the wall ends in a long shed where the
@@ -35,14 +36,17 @@ HIVE = vec(0.300, 0.212, 0.098)
 APPLE, ELDER, GRASS, NETTLE = vec(0.068, 0.078, 0.030), vec(0.050, 0.072, 0.034), vec(0.098, 0.102, 0.042), vec(0.052, 0.078, 0.034)
 
 # The wall with the hives, from the church to the gate, and how thick and high it is. It goes down in steps with the ground.
-HIVES = ((242.2, -228.4), (241.3, -243.4))
+HIVES = ((242.22, -228.0), (241.3, -243.4))
 THICK, TALL, STEPS = 0.80, 2.02, 4
+# On level ground it goes down in steps as well, though smaller ones, and so does the roof of the shed. Where two lengths
+# of a roof lap over each other they would be in one plane otherwise.
+STAIR = 0.12
 # The gate: its middle, which way one goes in through it, how wide it is, and where the low walls beside it begin and end.
 # The way of the wall goes on to the church through it.
 GATE, GATE_IN, GATE_WIDE = (237.35, -249.75), (-0.143, 0.990), 2.75
 LOW_NORTH = [(241.25, -243.6), (241.0, -246.6), (240.1, -248.7)]
 LOW_EAST = [(234.0, -250.9), (231.6, -252.2), (225.2, -254.5), (220.4, -253.9), (216.9, -250.6), (214.6, -245.6), (213.2, -239.0), (212.0, -231.0), (211.1, -223.3)]
-LOW_WEST = [(208.4, -200.2), (210.6, -196.4), (213.6, -193.6), (217.3, -192.6)]
+LOW_WEST = [(208.4, -200.2), (210.6, -196.4), (213.6, -193.6), (217.6, -192.52)]
 TREE = (229.2, -241.2)
 # The shed: the foot of its back wall from end to end, how deep it is, and how full each bay is.
 # It lies along the wall of the house that it is told of, so that the rain knows its roof.
@@ -50,6 +54,7 @@ SHED = ((210.95, -222.83), (208.15, -203.47))
 DEEP, BAYS = 2.25, (1.0, 0.92, 0.0, 0.42, 0.0, 1.0, 0.0, 0.0, 0.78, 0.16, 0.0, 1.0)
 # The old well where the ways meet, under a lid.
 WELL = (252.0, -245.6)
+PAILS = (1.72, -0.55), (1.86, 0.32)
 # The two walls beside the way.
 MINE, YOURS = ((221.5, -265.0), (209.9, -266.9)), ((221.27, -266.45), (209.67, -268.35))
 
@@ -230,6 +235,12 @@ def low_wall_afar(k, land, line, high, thick, base=STONE):
             out = vec(*((ring[0] - ring[3]) * e).tolist()[:1], 0, ((ring[0] - ring[3]) * e)[1])
             k.stone.brush, k.stone.shift = base * 0.80, np.zeros(2)
             k.stone.quad(up(p, yp - 0.2), up(q, yq - 0.2), up(q, yq + high + 0.1), up(p, yp + high + 0.1), normal=out)
+        for (p, q, y), at, on in (((ring[0], ring[3], ya), places[0], a), ((ring[1], ring[2], yb), places[-1], b)):
+            # The two ends of the wall.
+            if on is at:
+                k.stone.brush = base * 0.76
+                out = (a - b) if on is a else (b - a)
+                k.stone.quad(up(p, y - 0.2), up(q, y - 0.2), up(q, y + high + 0.1), up(p, y + high + 0.1), normal=vec(out[0], 0, out[1]))
         k.stone.brush = base * 0.85
         k.stone.quad(up(ring[0], ya + high + 0.12), up(ring[1], yb + high + 0.12), up(ring[2], yb + high + 0.12), up(ring[3], ya + high + 0.12), normal=UP)
 
@@ -262,6 +273,10 @@ def limb(k, points, thick, base, n=6):
 CROWN = [((-1.8, 3.75, 0.3), 1.45), ((-0.3, 4.75, -0.8), 1.60), ((1.5, 4.25, 0.3), 1.50), ((0.2, 4.05, 1.9), 1.40), ((3.0, 3.25, 1.1), 1.15), ((-3.1, 3.05, -0.9), 1.10), ((1.9, 3.55, -1.9), 1.25), ((-1.4, 3.35, 2.2), 1.05), ((-1.2, 3.60, -2.0), 1.15)]
 
 
+# Where the crutches stand by it, and where they hold it.
+CRUTCHES = ((2.75, 1.35), (2.05, 2.95, 0.78)), ((-2.85, -1.0), (-2.1, 2.72, -0.55))
+
+
 def apple_tree(k, land, r):
     """An old apple tree that would have fallen long ago. Two forked poles hold up its limbs."""
     f = land.frame(*TREE, turn=20)
@@ -287,7 +302,7 @@ def apple_tree(k, land, r):
             k.plaster.brush = (vec(0.200, 0.070, 0.030) if r.random() < 0.6 else vec(0.200, 0.150, 0.045)) * r.uniform(0.8, 1.2) / PLASTER
             ball(k.plaster, q, 0.042)
     # The crutches.
-    for (x, z), (tx, ty, tz) in (((2.75, 1.35), (2.05, 2.95, 0.78)), ((-2.85, -1.0), (-2.1, 2.72, -0.55))):
+    for (x, z), (tx, ty, tz) in CRUTCHES:
         foot, head = at(x, 0, z), at(tx, ty, tz)
         foot[1] = land.under(foot) - 0.1
         k.pole(foot, head, 0.055, GREY * 1.5, n=6, thin=0.85)
@@ -371,8 +386,8 @@ def skep(k, f, r, wide=0.235, high=0.40, tone=1.0, hackle=False):
     if hackle:
         # A hood of straw against the rain, tied at the top.
         k.tint(m, base * 0.86, 0.06)
-        k.lathe(m, f, [(wide + 0.085, high * 0.42), (wide + 0.02, high * 0.80), (0.075, high * 1.36), (0.048, high * 1.45), (0.085, high * 1.62), (0.0, high * 1.60)], 10)
-        k.lashing(f.at(0, high * 1.44, 0), f.y, 0.054, 0.035, HEMP)
+        k.lathe(m, f, [(wide + 0.085, high * 0.42), (wide + 0.02, high * 0.80), (0.075, high * 1.27), (0.048, high * 1.34), (0.080, high * 1.47), (0.0, high * 1.45)], 10)
+        k.lashing(f.at(0, high * 1.33, 0), f.y, 0.054, 0.035, HEMP)
         for i in range(18):
             t = 2 * pi * i / 18 + r.uniform(-0.1, 0.1)
             way = f.way(cos(t), 0, sin(t))
@@ -393,7 +408,7 @@ def hive_steps(land):
     for n in range(STEPS):
         p, q = a + (b - a) * n / STEPS, a + (b - a) * (n + 1) / STEPS
         ys = [land.y(*(p + (q - p) * t)) for t in (0, 0.5, 1)]
-        yield n, land.side(p, q, (230.0, -238.0)), float(np.linalg.norm(q - p)), min(ys), max(ys), p, q
+        yield n, land.side(p, q, (230.0, -238.0)), float(np.linalg.norm(q - p)), min(ys), max(ys) + land.flat * STAIR * (STEPS - 1 - n), p, q
 
 
 def hives(k, land, wood, r):
@@ -502,6 +517,13 @@ def beside_gate(land, s):
     return sorted(((q[0] + land.middle[0], q[2] + land.middle[1]) for q in ends), reverse=True)
 
 
+def gate_leaf(land, s, base):
+    """The leaf of the gate stands open into the garth, by the wall on its left. It has to pass over the ground there."""
+    f = s.frame(-GATE_WIDE / 2 + 0.02, base + 0.10, -0.90).on(turn=112)
+    f.o = f.o + UP * max(0.0, *(land.under(f.at(x, 0, 0)) - base for x in (0.0, 1.3, GATE_WIDE - 0.2)))
+    return f
+
+
 def gate(k, land, wood, r):
     """A gate with a roof of its own, where those wait who bring something or want something. It stands open."""
     x, z = GATE
@@ -549,14 +571,14 @@ def gate(k, land, wood, r):
     k.rope([s.at(0, ridge - 0.30, 0), s.at(0, base + 3.28, 0)], 0.010, base=HEMP, n=4)
     hook(k, s.at(0, base + 3.26, 0), s.out)
     # The leaf, low and of pales, turned in against the wall.
-    leaf = s.frame(-half + 0.13, base + 0.10, -deep - 0.12).on(turn=-78)
+    leaf = gate_leaf(land, s, base)
     for y in (0.18, 0.78):
         k.plain(k.oak, leaf, (0.0, GATE_WIDE - 0.2), (y, y + 0.10), (-0.025, 0.025), oak * 1.2, grain=0)
     for i in range(10):
         a = 0.03 + (GATE_WIDE - 0.33) * i / 9
         k.plain(k.oak, leaf, (a, a + 0.085), (0.0, 1.02 + 0.10 * sin(pi * i / 9)), (0.025, 0.047), oak * 1.25, spread=0.2)
     a, b = on_map(land, leaf.at(0, 0, 0), leaf.at(GATE_WIDE - 0.2, 0, 0))
-    stop(k, land, strip(a, b, 0.14, 0.05), base - 0.4, base + 1.4)
+    stop(k, land, strip(a, b, 0.14, 0.05), base - 0.4, leaf.o[1] + 1.3)
     return s, eave, ridge, ends, wide
 
 
@@ -591,7 +613,7 @@ def well(k, land, r):
     for x in (-1.02, 1.02):
         k.plain(k.dark, f, (x - 0.025, x + 0.025), (0.30, lid + 0.11), (-0.075, 0.075), iron, skip="d")
     # Broad stones round it, sunk in the ground.
-    pails = (1.72, -0.55, 10), (1.86, 0.32, 40)
+    pails = [(*place, turn) for place, turn in zip(PAILS, (10, 40))]
     for i in range(13):
         # The first two are those that the pails stand on.
         a = (i + (r.uniform(-0.15, 0.15) if i > 1 else 0.0)) * 2 * pi / 13 + atan2(pails[0][1], pails[0][0])
@@ -647,9 +669,9 @@ def shed(k, land, wood, r):
     # The ground falls along it, so the roof goes down in three lengths.
     parts = [(0, 4), (4, 8), (8, 12)]
     roofs = []
-    for first, last in parts:
+    for n, (first, last) in enumerate(parts):
         a, b = first * bay, last * bay
-        top = max(ground(u, d) for u in np.linspace(a, b, 5) for d in (0.1, DEEP))
+        top = max(ground(u, d) for u in np.linspace(a, b, 5) for d in (0.1, DEEP)) + land.flat * STAIR * (2 - n)
         front, back = top + 1.98, top + 2.82
         roofs.append((a, b, front, back))
         # Boards behind it, on both sides, on stones.
@@ -845,8 +867,8 @@ def strip_walls(k, h, city, r):
             k.plaster.brush = vec(0.022, 0.011, 0.015) / PLASTER
             for _ in range(5):
                 ball(k.plaster, q + vec(r.uniform(-0.07, 0.07), r.uniform(-0.02, 0.02), r.uniform(-0.07, 0.07)), 0.022, 4)
-    # What lies there: half a wheel, a jug without its neck, a basket without its bottom.
-    wares.wheel(k, land.frame(*mid(0.76, 0.42), turn=100, up=0.36).on(pitch=0, roll=14), 0.42, GREY * 1.3)
+    # What lies there: a wheel that has sunk in to its nave, and a jug without its neck.
+    wares.wheel(k, land.frame(*mid(0.76, 0.48), turn=100, up=-0.09).on(roll=14), 0.42, GREY * 1.3)
     q = land.frame(*mid(0.17), up=0.0)
     k.tint(k.clay, vec(0.85, 0.62, 0.45), 0.05)
     k.lathe(k.clay, q.on(0, 0.10, 0, roll=70), [(0.0, 0.0), (0.09, 0.0), (0.135, 0.12), (0.12, 0.22), (0.10, 0.25)], 9)
@@ -883,6 +905,26 @@ def cloud(k, p, size, tone):
             k.plaster.face([p + e * size for e in q], sum(q), [(e[0], e[1]) for e in q], [unit(e) for e in q], tones=[0.85 + 0.3 * e[1] for e in q], probes=[p + unit(e) * size * 1.3 for e in q])
 
 
+def grass_afar(k, land):
+    """Some of the tufts by the walls and under the tree, each as one face."""
+    r, m = np.random.default_rng(16771), k.plaster
+    places = []
+    for line in (LOW_NORTH, LOW_EAST, HIVES):
+        for q, _ in along(line, 1.3)[1:-1]:
+            inward = np.array((228.0, -238.0)) - q
+            places.append(q + inward / np.linalg.norm(inward) * (0.55 if line is not HIVES else 0.75))
+    while len(places) < 95:
+        t, d = r.uniform(0, 2 * pi), 0.5 + 8.6 * r.random() ** 0.62
+        q = np.array((TREE[0] - 0.8 + d * cos(t) * 0.92, TREE[1] + 1.3 + d * sin(t)))
+        if within(*q) and abs(q[0] - 236.3 - 0.152 * (q[1] + 243.0)) > 2.2:
+            places.append(q)
+    for q in places:
+        t, tall, p = r.uniform(0, pi), r.uniform(0.18, 0.34), land.on(*q, -0.03)
+        w = vec(cos(t), 0, sin(t)) * r.uniform(0.10, 0.17)
+        m.brush, m.shift = GRASS * r.uniform(0.75, 1.1) / PLASTER, np.zeros(2)
+        m.face([p - w, p + w, p + UP * tall], unit(vec(-w[2], 0, w[0]) + UP * 0.2), [(0, 0), (0.3, 0), (0.15, -tall)], tones=[0.7, 0.7, 1.1], probes=[p + UP * 0.45] * 3)
+
+
 def close_afar(k, h, city):
     """The walls as bare strips, the roofs, the holes of the hives, and the tree as some clouds."""
     if not city:
@@ -902,6 +944,10 @@ def close_afar(k, h, city):
             far.flat(k.stone, t, (0, long), (low - 0.3, top), THICK / 2, STONE * 0.78)
             far.tiles(k.tile, t.at(-0.05, top - 0.02, THICK / 2 + 0.17), t.at(long + 0.05, top - 0.02, THICK / 2 + 0.17), t.at(long + 0.05, top + 0.36, 0), t.at(-0.05, top + 0.36, 0), TILES)
         far.side(k.stone, s, 0 if n == 0 else long, (low - 0.3, top), (-THICK / 2, THICK / 2), -1 if n == 0 else 1, STONE * 0.75)
+        for e, way in ((-0.05, -1), (long + 0.05, 1)):
+            # What closes the small roof at its ends.
+            k.stone.brush, k.stone.shift = STONE * 0.66, np.zeros(2)
+            k.stone.face([s.at(e, top - 0.02, -THICK / 2 - 0.17), s.at(e, top - 0.02, THICK / 2 + 0.17), s.at(e, top + 0.36, 0)], s.along * way, [(0, 0), (1.1, 0), (0.55, -0.4)])
         for u in NICHES[n]:
             far.flat(k.dark, s, (u - half, u + half), (sill, sill + rise), THICK / 2 + 0.02, (0.9, 0.85, 0.75))
             if count not in EMPTY:
@@ -920,6 +966,23 @@ def close_afar(k, h, city):
         t = Side(s.at(0, 0, 0), s.along, s.out * way)
         far.tiles(k.tile, t.at(-1.63, base + 2.55, 1.30), t.at(1.63, base + 2.55, 1.30), t.at(1.63, base + 3.65, 0), t.at(-1.63, base + 3.65, 0), TILES)
         far.under(k.oak, t, (-1.6, 1.6), base + 2.5, (0.0, 1.28), GREY * 0.6)
+    # Its boards to sit on, and its leaf: two rails with some broad pales.
+    for u in (-1, 1):
+        k.plain(k.oak, s.frame(u * (GATE_WIDE / 2 - 0.13), base + 0.44, 0), (-0.15, 0.15), (-0.05, 0.0), (-0.73, 0.73), GREY * 1.4, grain=0)
+    leaf = gate_leaf(land, s, base)
+    k.oak.brush, k.oak.shift = GREY * 1.3, np.zeros(2)
+    for x, y in (((0.0, GATE_WIDE - 0.2), (0.18, 0.28)), ((0.0, GATE_WIDE - 0.2), (0.78, 0.88)), *(((q, q + 0.20), (0.0, 1.08)) for q in np.linspace(0.03, GATE_WIDE - 0.45, 5))):
+        for way in (1, -1):
+            k.oak.quad(*(leaf.at(a, b, 0.03) for a, b in ((x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1]))), normal=leaf.z * way)
+    # What stands about: the stool with the hive, the block that wood is split on, and the pails.
+    f = land.frame(238.2, -236.4, 12)
+    k.plain(k.dark, f, (-0.21, 0.21), (0.40, 0.65), (-0.21, 0.21), STRAW * 0.42 / far.DARK)
+    side, end = shed_side(land)
+    f = side.frame(end + 0.75, land.under(side.at(end + 0.75, 0, 1.35)) - 0.05, 1.35)
+    k.plain(k.oak, f, (-0.22, 0.22), (0.0, 0.50), (-0.22, 0.22), BARK * 1.3)
+    for x, z in PAILS:
+        k.plain(k.oak, land.frame(WELL[0] + x, WELL[1] + z), (-0.15, 0.15), (-0.05, 0.30), (-0.15, 0.15), GREY * 1.6)
+    grass_afar(k, land)
     f = land.frame(*WELL)
     for i in range(8):
         a, b = (i * pi / 4, (i + 1) * pi / 4)
@@ -932,11 +995,15 @@ def close_afar(k, h, city):
     for c, size in CROWN:
         cloud(k, f.at(*c), vec(size, size * 0.75, size), APPLE * vec(1.0, 0.92, 0.86))
     k.beam(f.at(-0.7, -0.1, 0), f.at(0.05, 2.6, 0), 0.40, 0.40, BARK * 0.8, chip=0, ends=False)
+    for (x, z), head in CRUTCHES:
+        foot = f.at(x, 0, z)
+        foot[1] = land.under(foot) - 0.1
+        k.beam(foot, f.at(*head), 0.11, 0.11, GREY * 1.5, chip=0, ends=False)
     s, long = shed_side(land)
     bay = long / len(BAYS)
-    for first in (0, 4, 8):
+    for n, first in enumerate((0, 4, 8)):
         a, b = first * bay, (first + 4) * bay
-        g = max(land.under(s.at(u, 0, d)) for u in np.linspace(a, b, 5) for d in (0.1, DEEP))
+        g = max(land.under(s.at(u, 0, d)) for u in np.linspace(a, b, 5) for d in (0.1, DEEP)) + land.flat * STAIR * (2 - n)
         low = min(land.under(s.at(u, 0, d)) for u in (a, b) for d in (0.1, DEEP))
         t = Side(s.at(0, 0, 0), s.along, -s.out)
         far.flat(k.oak, t, (a, b), (low, g + 2.84), 0.0, GREY * 0.75)
@@ -948,6 +1015,8 @@ def close_afar(k, h, city):
         far.flat(k.oak, s, (a, b), (g + 1.80, g + 1.97), DEEP - 0.05, GREY, 0)
         for i in range(first, first + 4):
             far.flat(k.oak, s, (i * bay - 0.07, i * bay + 0.07), (low, g + 1.9), DEEP - 0.06, GREY)
+            # The board with the sign.
+            far.flat(k.oak, s, ((i + 0.5) * bay - 0.17, (i + 0.5) * bay + 0.17), (g + 1.73, g + 2.05), DEEP + 0.02, GREY * 1.8, 0)
             if BAYS[i]:
                 far.flat(k.oak, s, (i * bay + 0.1, (i + 1) * bay - 0.1), (low, low + (g + 1.7 - low) * BAYS[i]), DEEP - 0.34, SPLIT * 0.42)
 
@@ -964,6 +1033,10 @@ def strip_afar(k, h, city):
     for q, size in (((-0.9, 2.5, 0.35), 0.98), ((0.2, 3.05, -0.1), 1.05), ((1.35, 2.5, 0.3), 0.95), ((0.1, 2.2, 0.0), 1.15)):
         cloud(k, f.at(*q), vec(size, size * 0.8, size), ELDER * 0.78)
     k.beam(f.at(0, -0.1, 0), f.at(0, 1.8, 0), 0.22, 0.22, BARK, up=f.z, chip=0, ends=False)
+    for t in (-0.035, 1.03):
+        # The stones at its ends.
+        p = [(a[i] + (b[i] - a[i]) * t + c[i] + (d[i] - c[i]) * t) / 2 for i in (0, 1)]
+        k.plain(k.dark, land.frame(*p, turn=9), (-0.13, 0.13), (-0.1, 0.62), (-0.10, 0.10), far.plain("cut", CUT * 0.85))
 
 
 PIECES = dict(close=close, strip=strip_walls)
