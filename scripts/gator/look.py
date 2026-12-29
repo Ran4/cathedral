@@ -131,6 +131,16 @@ fn pbr_input_from_standard_material(in: VertexOutput, is_front: bool) -> PbrInpu
     return out;
 }
 
+// As in pbr_lighting.wgsl.
+fn F_AB(rough: f32, nv: f32) -> vec2<f32> {
+    let r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    return max(vec2(-1.04, 1.04) * a + r.zw, vec2(0.00005));
+}
+// 1 by night, when Artist has the light of the shade as the game has it, and counts what is mirrored of
+// it as Bevy does. The day is set by a picture from the game.
+const AS_BEVY = 0.0;
+
 fn sunlit(p: vec3<f32>, n: vec3<f32>) -> f32 {
     let q = view.light * vec4(p + n * 0.05, 1.0);
     var sum = 0.0;
@@ -171,7 +181,8 @@ fn apply_pbr_lighting(i: PbrInput) -> vec4<f32> {
     let ab = vec2(-1.04, 1.04) * a + c.zw;
     let mirror = reflect(-i.V, i.N);
     out += (f0 * ab.x + ab.y * clamp(50.0 * f0.y, 0.0, 1.0)) 
-        * (i.specular_occlusion * skylight(mix(mirror, i.N, rough)) + i.diffuse_occlusion * view.shade.rgb);
+        * (i.specular_occlusion * skylight(mix(mirror, i.N, rough)) + (1.0 - AS_BEVY) * i.diffuse_occlusion * view.shade.rgb);
+    out += AS_BEVY * (f0 * ab.x + ab.y) * clamp(49.5 * f0.y, 0.0, 1.0) * i.diffuse_occlusion * view.shade.rgb / 0.4524;
     // Bevy counts 0.45 of the light of the shade for a rough surface, and that is in `view.shade` here.
     out += i.material.emissive.rgb * view.shade.g / (0.45 * lights.ambient_color.g);
     return vec4(out, 1.0);
@@ -264,7 +275,7 @@ class Artist:
         self.repeat = d.create_sampler(address_mode_u="repeat", address_mode_v="repeat", mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.clamp = d.create_sampler(mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.compare = d.create_sampler(compare="less-equal", mag_filter="linear", min_filter="linear")
-        prelude = PRELUDE.replace("1.121, 0.986, 0.762", "0.62, 1.02, 1.87") if night else PRELUDE
+        prelude = PRELUDE.replace("1.121, 0.986, 0.762", "0.62, 1.02, 1.87").replace("AS_BEVY = 0.0", "AS_BEVY = 1.0") if night else PRELUDE
         self.plain = d.create_shader_module(code=prelude)
         self.pictures = {}
         if new:
@@ -324,7 +335,8 @@ class Artist:
             # GROUND and PAVING in src/weather/materials.rs, and half as much in the dark.
             tint = wet(tone, (0.24 if name in ("paving", "margin", "coping", "stairs") else 0.31) * (0.5 if self.night else 1))
             kept = linear(tint)[1] / linear(tone)[1]
-            rough, reflect = 0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
+            dry = dict(cobbles=0.9, paving=0.86, coping=0.86, stairs=0.86, margin=0.95, cut=0.98).get(name, 0.97)
+            rough, reflect = dry + ((0.28 if name in ("paving", "margin", "coping", "stairs") else 0.34) - dry) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
             kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012, paving=0.022 if self.land else 0.012).get(name, 0), kept)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), *kind, *[(0, 0, 0, 0)] * 30)}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
@@ -362,7 +374,8 @@ class Artist:
             (project @ see).T.ravel(), (ortho @ cast).T.ravel(), [*eye, 1], [*sun, 0],
             # Lux of the sun through the air, as the camera takes them in.
             [(0.02 if self.night else 12.9 * low) * v for v in (1.0, 0.945, 0.86)] + [0],
-            [0.58 * v for v in (0.62, 1.02, 1.87)] + [0] if self.night else [0.66 * v for v in (1.121, 0.986, 0.762)] + [0],
+            # NIGHT_SHADE in src/weather/render.rs in the camera, and what a rough surface gives back of it.
+            [0.58 * 0.4524 * v for v in (0.62, 1.02, 1.87)] + [0] if self.night else [0.66 * v for v in (1.121, 0.986, 0.762)] + [0],
             # Both as light as the lane at Ilvane Chapel is in the game at four o'clock.
             [0.004 if self.night else 0.34, 0, 0, 0],
             [*linear((0.23, 0.29, 0.38) if self.night else (0.67, 0.75, 0.79)), 1.731 / 420]]).astype(np.float32)
