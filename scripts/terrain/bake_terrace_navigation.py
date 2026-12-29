@@ -37,10 +37,12 @@ from scipy.spatial import cKDTree
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import door_props  # noqa: E402
 from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable,  # noqa: E402
-                             collision_footprints, only_opened)
+                             collision_footprints, only_opened, stands_of)
 from bake_resident_places import STANDING_COLLISION_CLEARANCE, bake_resident_places, segment_exact  # noqa: E402
 from bake_route_clearance import corridor  # noqa: E402
+from nav_links import Links, chains, keep_ways  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
                               between)
 
@@ -439,61 +441,6 @@ def shortest(surface, a, b, limit):
 # --------------------------------------------------------------------------- #
 # The graph
 # --------------------------------------------------------------------------- #
-class Links:
-    """Lengths between nodes, for asking how far it is from one to another."""
-
-    def __init__(self, nodes, edges):
-        self.near = defaultdict(dict)
-        for a, b, *_ in edges:
-            self.add(a, b, math.dist(nodes[a], nodes[b]))
-
-    def add(self, a, b, run):
-        self.near[a][b] = self.near[b][a] = min(run, self.near[a].get(b, math.inf))
-
-    def between(self, a, b, limit):
-        far, heap = {a: 0.0}, [(0.0, a)]
-        while heap:
-            d, n = heapq.heappop(heap)
-            if n == b:
-                return d
-            if d > far[n]:
-                continue
-            for m, run in self.near[n].items():
-                if d + run <= limit and d + run < far.get(m, math.inf):
-                    far[m] = d + run
-                    heapq.heappush(heap, (d + run, m))
-        return math.inf
-
-    def reached(self, start):
-        seen, stack = {start}, [start]
-        while stack:
-            fresh = [m for m in self.near[stack.pop()] if m not in seen]
-            seen.update(fresh)
-            stack += fresh
-        return seen
-
-
-def chains(doc):
-    """The links between the street's own nodes, each with the nodes along it."""
-    near = defaultdict(list)
-    for k, (a, b, _) in enumerate(doc["edges"]):
-        near[a].append((b, k))
-        near[b].append((a, k))
-    joint = [n < doc["endpoint_nodes"] or len(near[n]) != 2 for n in range(len(doc["nodes"]))]
-    seen = set()
-    for a in range(len(doc["nodes"])):
-        for b, k in near[a] if joint[a] else ():
-            if k in seen:
-                continue
-            chain = [a, b]
-            seen.add(k)
-            while not joint[chain[-1]]:
-                b, k = next(e for e in near[chain[-1]] if e[1] not in seen)
-                chain.append(b)
-                seen.add(k)
-            yield chain
-
-
 class Graph:
     """The nodes and links of the city while they are laid."""
 
@@ -579,7 +526,7 @@ def past_the_rooms(plan, streets):
     return Surface(grid, streets.main & (np.array(within) == 0))
 
 
-def mend(doc, graph, pinned, steps, surface):
+def mend(doc, graph, pinned, steps, surface, was):
     """Add links over the surface where the graph sends people a long way round: where a
     wall took a link out, and where the graph of the level city has a gap of its own."""
     now = Links(graph.nodes, graph.edges)
@@ -617,6 +564,15 @@ def mend(doc, graph, pinned, steps, surface):
         graph.lay(p, q, way)
         count, runs = count + 1, runs + length(way)
     log(f"links added: {count}, {runs:.0f} m")
+
+    def again(p, q, limit):
+        way = shortest(surface, graph.nodes[p], graph.nodes[q], limit)
+        if way:
+            graph.lay(p, q, way)
+            return length(way)
+
+    doc["kept_ways"] = keep_ways(was, graph.nodes, now, graph.start, again)
+    log(f"ways of before that were laid again: {len(doc['kept_ways'])}")
 
     # A street node that nothing leads to any more is as spare as those between them.
     reached = Links(graph.nodes, graph.edges).reached(graph.start)
@@ -709,18 +665,29 @@ def bake(opened_only=False):
         log(f"open to a body: {main.sum() * CELL**2 / 1e4:.1f} ha, cut off {(free & ~main).sum() * CELL**2:.0f} m2")
         return Surface(grid, main)
 
+    # What stands beside the doors, as in the level city. What a wall took a door from is let be.
+    streets = surface(False)
+    kept = door_props.kept(ROOT, grid, stands_of(doc), doc)
+    main, cleared = door_props.put_out(streets.main, grid, door_props.things(ROOT, True), kept, log)
+    shut, streets = streets.main & ~main, Surface(grid, main)
+
+    def whole():
+        ground = surface(True)
+        return Surface(grid, ground.main & ~shut)
+
     if opened_only:
-        raw, hashes = bits(surface(True))
+        raw, hashes = bits(whole())
         doc = json.loads((OUT / "navigation.json").read_text())
+        doc["cleared_props"] = cleared
         only_opened((OUT / "navigation.bin").read_bytes(), raw, doc, hashes)
         return files(doc, raw)
-    streets = surface(False)
     streets.ways = [(*a, *b) for wall in ground.walls for a, b in zip(wall, wall[1:])]
     if (bare & streets.main).any():
         log(f"the ground steps without a wall in {(bare & streets.main).sum()} open cells")
     graph = Graph(doc, streets)
+    was = json.loads((OUT / "navigation.json").read_text()) if (OUT / "navigation.json").exists() else None
     pinned = lay_again(doc, graph)
-    use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets)))
+    use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets), was))
     see_rooms(graph)
     reach_everywhere(graph)
     astray = [n for n in pinned if math.dist(graph.nodes[n], doc["nodes"][n]) > 1.3]
@@ -729,7 +696,8 @@ def bake(opened_only=False):
     width = corridor(streets)
     for a, b in graph.edges:
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
-    raw, hashes = bits(surface(True))
+    raw, hashes = bits(whole())
+    doc["cleared_props"] = cleared
     doc["generated_by"] = "scripts/terrain/bake_terrace_navigation.py"
     doc["ground"] = "terraces"
     doc["nodes"] = [list(p) for p in graph.nodes]
@@ -737,8 +705,7 @@ def bake(opened_only=False):
                     for a, b in sorted({(min(e), max(e)) for e in graph.edges})]
     doc["grid"]["bitset_file"] = "terraces/navigation.bin"
     doc["grid"].update(hashes)
-    was = OUT / "navigation.json"
-    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, json.loads(was.read_text()) if was.exists() else None)
+    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, was)
     patches = doc["resident_places"]["patches"]
     log(f"{len(doc['nodes'])} nodes, {len(doc['edges'])} edges, {len(patches)} resident patches "
         f"with {sum(p['capacity'] for p in patches)} spots, {len(doc['resident_places']['shelter_spots'])} under roofs")

@@ -1,0 +1,20 @@
+Status: 2026-12-29 · skrivet till bygge 54, inte byggt. Provbakat på en räknad lista. Den riktiga bakningen görs 2026-12-30 efter 22:00 på integrs export.
+
+# Folk går runt sakerna vid dörrarna
+
+Vid ungefär varannan dörr står det en tunna, en låda, säckar eller ved. De är inga hinder i spelet, och gångnätet har aldrig vetat om dem. När de extra invånarna fick ärenden i 53 såg man folk gå rakt igenom
+tunnan på Fabric Way (1166).
+
+## Så fungerar det
+
+* **Spelet skriver var sakerna står.** Provet `export_collision_footprints` skriver också `assets/world/door_props.json`: varje sak med sina fyra hörn, lästa ur det som ritas.
+* **Båda bakningarna leder folk runt dem** (`scripts/door_props.py`), en halv meter från saken där det går, annars 35 cm som från en vägg.
+* **Vägen går före saken.** En sak som skulle stänga en gränd, en dörr eller en plats, eller lämna mindre än 1,6 m till väggen mitt emot, ställs inte ut i den staden. Namnet står i `cleared_props` i stadens
+  `navigation.json`, så nät och saker kan inte skilja sig åt. Detsamma gäller tunnan vid `omb_i0253`, som vagnen annars går 15 cm ifrån.
+* **En väg som fanns finns kvar** (`scripts/nav_links.py`). En länk i nätet kan försvinna för att en tunna skymmer, fast marken är öppen. Då läggs vägen om, i stället för att folk får gå runt kvarteret.
+* **Spelaren går igenom som förut.** Sakerna är fortfarande inga hinder i `CollisionWorld`.
+* **Den vilsna hönan** (`src/city/missing_hen.rs`) står på tunnornas lock. Hon frågar nu om marken från platsen bredvid tunnan, för under den är den stängd.
+
+## När något ändras
+
+Flyttar en dörr så flyttar tunnan med. Provet `the_table_of_the_streets_has_what_stands_beside_the_doors` faller då, och exporten och bakningen görs om: "After a change" i `scripts/terrain/README.md`.

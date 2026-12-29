@@ -106,7 +106,8 @@ The streets of this city come last of all. Begin where the change is.
 **A house, or something else that stops a body, in both cities:**
 
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
-   `collision_footprints.json`. A house with a room that only the player goes into has a row
+   `collision_footprints.json`, and `door_props.json` with the barrels, crates, sacks and firewood
+   beside the doors. Those stop nobody, but people go round them. A house with a room that only the player goes into has a row
    in `src/city/carved.rs` and is written whole. What is put in the city after `build_city` is
    not in the file, and people walk through it.
 2. Keep a copy of `navigation.json`, and then `uv run scripts/bake_navigation.py` makes the
@@ -115,6 +116,11 @@ The streets of this city come last of all. Begin where the change is.
    roof, and a door hangs on the wall where it hung. The streets of the plan go round every
    house, also one with rooms. A way through an opened house has a row in `WAYS`, for
    otherwise nodes only lie along those streets. The log names the ways that something shuts.
+   What stands beside a door and would shut an alley, a door or a place goes into `cleared_props`,
+   and the game does not put it out in that city (`scripts/door_props.py`). A way that people had,
+   and that the ground still lets be, is laid again if the streets would lead them a long way
+   round (`scripts/nav_links.py`). If a door has moved, what stands beside it has moved too: then
+   take steps 1 and 2 once more. The tests in `src/city/door_props` tell.
    **Before you try once more, take back the `navigation.json` of both cities** with
    `git checkout`. Otherwise what a faulty bake moved stays where that put it.
 3. `uv run scripts/bake_places.py`. Then `uv run scripts/nav_numbers.py COPY` tells which

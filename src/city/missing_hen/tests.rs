@@ -139,7 +139,7 @@ impl Scene {
 }
 
 #[test]
-fn all_thirty_perches_have_support_and_a_clear_escape_in_the_built_city() {
+fn every_perch_has_support_and_a_clear_escape_in_the_built_city() {
     let mut scene = Scene::new();
     let world = scene.app.world_mut();
     let mut params = SystemState::<Street>::new(world);
@@ -147,7 +147,12 @@ fn all_thirty_perches_have_support_and_a_clear_escape_in_the_built_city() {
     let street = params.get(world).unwrap();
     let nav = &street.nav.as_ref().unwrap().0;
     let spots = &street.perches.spots;
-    assert_eq!(spots.len(), 30);
+    assert_eq!(spots.len(), DOORS.len() + 2);
+    let terraced = NavData::terraced().unwrap();
+    for name in nav.cleared_props().iter().chain(terraced.cleared_props()) {
+        let house = name.split('.').next().unwrap();
+        assert!(!DOORS.contains(&house), "her cask by {house} is in the way");
+    }
     let gaunt = nav
         .node_point(nav.place("Gaunt Passage").unwrap().node)
         .as_vec3();
@@ -191,7 +196,10 @@ fn all_thirty_perches_have_support_and_a_clear_escape_in_the_built_city() {
             .unwrap_or_else(|| panic!("no escape from {from:?}"));
         assert!((2.49..3.01).contains(&from.xz().distance(to.xz())));
         if to.y != STAGE {
-            assert!(nav.segment_walkable_exact(from.as_dvec3(), to.as_dvec3()));
+            let on = past_the_cask(nav, from, to);
+            assert!(nav.segment_walkable_exact(on.as_dvec3(), to.as_dvec3()));
+            // She does not come down in the middle of another cask, nor on this one.
+            assert!(nav.is_walkable(to.x.into(), to.z.into()));
         }
     }
 }

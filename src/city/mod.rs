@@ -19,6 +19,7 @@ mod cats;
 pub(crate) mod coswald;
 mod crew;
 pub(crate) mod dev_house;
+mod door_props;
 pub(crate) mod drapers;
 pub(crate) mod dung_heap;
 mod firewood;
@@ -906,14 +907,16 @@ fn build_city(
         &mut collision_world,
         trial,
     );
-    let clutter = build_street_props_for(
+    let props = build_street_props_for(
         &mut commands,
         &mut meshes,
         &city_materials,
         &plan,
         &doors,
         trial,
+        city_nav,
     );
+    let clutter: Vec<Vec2> = props.iter().map(|prop| prop.at).collect();
     build_shopfront_awnings(
         &mut commands,
         &mut meshes,
@@ -6491,7 +6494,8 @@ fn build_wharf_cranes(commands: &mut Commands, meshes: &CityMeshes, materials: &
 
 /// The street-life kit: barrels, crates, sacks, firewood and hanging signs
 /// hugging the façades beside doors. Everything is batched by material.
-/// None of it collides, so the baked navigation stays valid.
+/// None of it collides, but the people of the city go round it, and what
+/// leaves them no room is not put out (`door_props`).
 ///
 /// Each clutter spot stands on the sampled street ground rather than on
 /// `y = 0`: the Cut's raised margin (`CutMarginProfile`, M3) runs its flags
@@ -6506,7 +6510,8 @@ fn build_street_props(
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
 ) -> Vec<Vec2> {
-    build_street_props_for(commands, meshes, materials, plan, door_edges, None)
+    let props = build_street_props_for(commands, meshes, materials, plan, door_edges, None, None);
+    props.iter().map(|prop| prop.at).collect()
 }
 
 fn build_street_props_for(
@@ -6516,7 +6521,9 @@ fn build_street_props_for(
     plan: &CityPlan,
     door_edges: &HashMap<String, usize>,
     trial: Option<&terrain_trial::View>,
-) -> Vec<Vec2> {
+    nav: Option<&cathedral_sim::NavData>,
+) -> Vec<door_props::DoorProp> {
+    let cleared = nav.map_or(&[][..], |nav| nav.cleared_props());
     let mut timber = MeshData::default();
     let mut iron = MeshData::default();
     commands.insert_resource(cats::build_perches(
@@ -6531,7 +6538,7 @@ fn build_street_props_for(
     let mut paint = MeshData::default();
     let mut sacks = MeshData::default();
     let mut placed = 0;
-    let mut clutter = Vec::new();
+    let mut props = Vec::new();
     let cut_profile = cut_margin_profile(plan);
 
     for building in &plan.buildings {
@@ -6598,29 +6605,25 @@ fn build_street_props_for(
                 continue;
             }
             let starts = [&timber, &iron, &dark_wood, &sacks].map(|b| b.positions.len());
-            clutter.push(position2);
+            let name = format!("{}.{spot}", building.id);
+            let stands = !cleared.contains(&name);
+            #[cfg_attr(not(test), allow(unused_mut))]
+            let mut prop = door_props::DoorProp::new(&name, position2);
             let lift = cut_profile.ground_lift(position2.x, position2.y);
             let lift = trial.map_or(lift, |view| view.ground(position2) + view.bank(position2));
             let position = Vec3::new(position2.x, lift, position2.y);
-            perches.record_cluster(&building.id, position, normal, spot_hash % 4 == 0);
+            let barrel = stands && spot_hash % 4 == 0;
+            perches.record_cluster(&building.id, position, normal, barrel);
             // Nobody sets anything down by a door that was walled up long ago. Its place is
             // still counted, so that the hens and the people by the walls keep theirs.
             if ilvane::carves(&building.id) {
+                props.push(prop);
                 continue;
             }
             match spot_hash % 4 {
-                // A barrel, sometimes two.
-                0 => {
-                    add_barrel(&mut timber, &mut iron, position);
-                    if spot_hash % 7 == 0 {
-                        clutter.push(position2 + direction * side * 0.72);
-                        add_barrel(
-                            &mut timber,
-                            &mut iron,
-                            position + Vec3::new(direction.x, 0.0, direction.y) * side * 0.72,
-                        );
-                    }
-                }
+                // Nor where nobody would get by.
+                _ if !stands => {}
+                0 => add_barrel(&mut timber, &mut iron, position),
                 // Crates, stacked when the hash feels like it.
                 1 => {
                     let skew = rotate2(direction, (spot_hash % 7) as f32 * 0.1);
@@ -6647,6 +6650,33 @@ fn build_street_props_for(
                 // A stack of firewood against the plinth.
                 _ => add_firewood(&mut timber, position, direction, normal),
             }
+            #[cfg(test)]
+            prop.drawn(
+                [&timber, &iron, &dark_wood, &sacks],
+                starts,
+                [direction, normal],
+            );
+            props.push(prop);
+            // Sometimes there are two barrels.
+            if spot_hash % 4 == 0 && spot_hash % 7 == 0 {
+                #[cfg(test)]
+                let second = [&timber, &iron, &dark_wood, &sacks].map(|b| b.positions.len());
+                let name = name + "+";
+                let on = direction * side * 0.72;
+                #[cfg_attr(not(test), allow(unused_mut))]
+                let mut prop = door_props::DoorProp::new(&name, position2 + on);
+                if !cleared.contains(&name) {
+                    let on = Vec3::new(on.x, 0.0, on.y);
+                    add_barrel(&mut timber, &mut iron, position + on);
+                }
+                #[cfg(test)]
+                prop.drawn(
+                    [&timber, &iron, &dark_wood, &sacks],
+                    second,
+                    [direction, normal],
+                );
+                props.push(prop);
+            }
             if let Some(view) = trial {
                 let ground = |at: Vec2| view.ground(at);
                 let slope = terrain_trial::props::slope(&ground, position2, direction, normal);
@@ -6655,7 +6685,7 @@ fn build_street_props_for(
                     terrain_trial::props::lean(batch, start, position2, slope);
                 }
             }
-            placed += 1;
+            placed += usize::from(stands);
         }
     }
 
@@ -6696,7 +6726,7 @@ fn build_street_props_for(
     );
     commands.insert_resource(perches);
     info!("scattered {placed} doorway prop clusters");
-    clutter
+    props
 }
 
 /// Sloped canvas awnings over a quarter of the trade-house doors — the
@@ -10692,6 +10722,7 @@ mod tests {
         );
         std::fs::write(path, serde_json::to_string(&doc).unwrap()).expect("write footprints");
         println!("wrote {} footprints to {path}", footprints.len());
+        door_props::tests::export();
     }
 
     /// Re-running the deterministic bake reproduces the committed artifact byte
