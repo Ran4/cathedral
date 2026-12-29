@@ -1133,10 +1133,10 @@ def flag(m, r, x, z):
     m.shift = r.uniform(0, 1, 2)
     inner = [p + unit(middle - p) * 0.085 + UP * top for p in rim]
     # Not much lighter than the street, or they look like sheets of paper laid out on it.
-    m.brush = vec(0.47, 0.435, 0.365) * r.uniform(0.80, 1.20)
+    m.brush = vec(0.31, 0.287, 0.243) * r.uniform(0.80, 1.22)
     m.face(inner, UP, [(p[0], p[2]) for p in inner])
     # The worn edge has the colour of the dust.
-    m.brush = vec(0.42, 0.375, 0.29)
+    m.brush = vec(0.25, 0.22, 0.17)
     for k in range(n):
         p, q = rim[k] + UP * 0.012, rim[(k + 1) % n] + UP * 0.012
         m.face([p, q, inner[(k + 1) % n], inner[k]], UP + unit((p + q) / 2 - middle) * 0.25, [(v[0], v[2]) for v in (p, q, inner[(k + 1) % n], inner[k])])
