@@ -1,6 +1,6 @@
 # Ingen står i någon annan
 
-**Status:** skriven 2026-12-29 på `vertical/t3c-52`, till bygge 52. Inte byggd än.
+Status: skriven 2026-12-29 på `vertical/t3c-52`, till bygge 52. Inte byggd än.
 
 ## Problemet
 
