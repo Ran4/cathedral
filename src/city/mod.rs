@@ -116,7 +116,7 @@ use bevy::{
 use crate::{
     controller::CollisionWorld,
     materials::{
-        FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
+        DOOR_WOOD, FLOOR_TEXTURE_SPAN_METERS, OwnKinds, WindowGlassExtension, WindowGlassMaterial,
         load_repeating_texture, one_layout,
     },
     start,
@@ -1125,7 +1125,7 @@ fn create_materials(
 
     let timber = textured(
         materials,
-        "textures/ombreval_timber.png",
+        DOOR_WOOD,
         Color::srgb(0.72, 0.65, 0.56),
         0.88,
     );

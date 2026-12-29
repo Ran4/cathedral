@@ -1,6 +1,9 @@
 //! Shared material helpers for world-scale, repeating surfaces.
 
+use std::path::Path;
+
 use bevy::{
+    asset::{AssetEventSystems, RenderAssetUsages, io::AssetSourceId},
     ecs::system::SystemParamItem,
     image::{
         ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
@@ -278,6 +281,47 @@ pub fn load_repeating_texture(asset_server: &AssetServer, path: &'static str) ->
         .load(path)
 }
 
+/// The wood of the front doors. It is looked at once more after it has been read
+/// (`home_doors::reflected_grain`).
+pub const DOOR_WOOD: &str = "textures/ombreval_timber.png";
+
+/// What is done with the pictures of the city between the disk and the graphics card.
+pub struct PicturesPlugin;
+
+impl Plugin for PicturesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(PostUpdate, add_smaller_copies.after(AssetEventSystems));
+        if std::env::var_os("CATHEDRAL_KEEP_PICTURES").is_some() {
+            info!("[pictures] the renderer gets a copy of each, and the game keeps its own");
+        } else {
+            app.add_systems(PostUpdate, give_pictures_away.after(AssetEventSystems));
+        }
+    }
+}
+
+/// Lets the renderer have every picture that has been read from a file, and not a copy of it. The
+/// first frame has most of a gigabyte of them, and nothing here looks at them again. What the
+/// game paints for itself says for itself who needs it. It runs after `AssetEventSystems`, in the
+/// frame a picture is loaded and before it goes to the renderer.
+///
+/// `CATHEDRAL_KEEP_PICTURES=1` leaves it out, for measuring.
+fn give_pictures_away(
+    mut loaded: MessageReader<AssetEvent<Image>>,
+    files: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for event in loaded.read() {
+        if let AssetEvent::Added { id } = event
+            && let Some(file) = files.get_path(*id)
+            && *file.source() == AssetSourceId::Default
+            && file.path() != Path::new(DOOR_WOOD)
+            && let Some(image) = images.get_mut_untracked(*id)
+        {
+            image.asset_usage = RenderAssetUsages::RENDER_WORLD;
+        }
+    }
+}
+
 /// Gives every repeating picture that came without them its smaller copies, in the frame it is
 /// loaded and before it goes to the graphics card. A pixel far off takes in whole stones, and
 /// without the copies it showed one grain of them picked at random: walls, roofs and timber
@@ -397,9 +441,10 @@ pub fn with_smaller_copies(mut image: Image) -> Image {
 mod tests {
     use super::*;
     use bevy::{
-        asset::{AssetEventSystems, RenderAssetUsages},
+        image::{CompressedImageFormats, ImageLoader},
         render::render_resource::{Extent3d, TextureDimension},
     };
+    use std::time::{Duration, Instant};
 
     #[test]
     fn the_city_is_plain_only_for_who_asks() {
@@ -430,6 +475,42 @@ mod tests {
         sampler.set_address_mode(address);
         image.sampler = ImageSampler::Descriptor(sampler);
         image
+    }
+
+    /// Only pictures from files are given away, and not the one that the front doors look at.
+    #[test]
+    fn the_renderer_gets_the_pictures_themselves_and_the_doors_keep_their_wood() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .register_asset_loader(ImageLoader::new(CompressedImageFormats::NONE))
+            .add_systems(PostUpdate, give_pictures_away.after(AssetEventSystems));
+        let files = app.world().resource::<AssetServer>().clone();
+        let wood = load_repeating_texture(&files, DOOR_WOOD);
+        let smoke: Handle<Image> = files.load("textures/ombreval_smoke.png");
+        let mut own = picture([1, 1], ImageAddressMode::Repeat, vec![9; 4]);
+        own.asset_usage = RenderAssetUsages::default();
+        let own = app.world_mut().resource_mut::<Assets<Image>>().add(own);
+        let started = Instant::now();
+        while [&wood, &smoke]
+            .iter()
+            .any(|file| !files.is_loaded(file.id()))
+        {
+            assert!(started.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(5));
+            app.update();
+        }
+        app.update();
+        let images = app.world().resource::<Assets<Image>>();
+        for (image, usage) in [
+            (&wood, RenderAssetUsages::default()),
+            (&smoke, RenderAssetUsages::RENDER_WORLD),
+            (&own, RenderAssetUsages::default()),
+        ] {
+            let image = images.get(image).unwrap();
+            assert_eq!(image.asset_usage, usage);
+            assert!(image.data.is_some());
+        }
     }
 
     #[test]
