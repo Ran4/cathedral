@@ -9,7 +9,10 @@
 //!
 //! What stands in the halls and before them stands clear of every way and of everybody's place
 //! (`tests.rs`).
+//!
+//! Whoever plays can go up into the tenter loft over the last two (`loft.rs`).
 
+pub(super) mod loft;
 pub(super) mod pack;
 #[cfg(test)]
 pub(super) mod tests;
@@ -166,10 +169,10 @@ pub(super) fn carves(house: &str) -> bool {
     HALLS.iter().any(|hall| hall.house == house)
 }
 
-/// How high the rain ends before the houses, in the city that climbs or in the level one. The
-/// roofs go with the houses, and not with the street below them.
+/// How high the rain ends before the houses and over the loft, in the city that climbs or in the
+/// level one. The roofs go with the houses, and not with the street below them.
 pub(crate) fn roof(x: f32, z: f32, climbs: bool) -> Option<f32> {
-    HALLS.iter().find_map(|hall| {
+    let gallery = HALLS.iter().find_map(|hall| {
         let roof = hall.roof.as_ref()?;
         let at = hall.of(vec2(x, z));
         // The tiles reach a little over the posts and the ends.
@@ -180,16 +183,20 @@ pub(crate) fn roof(x: f32, z: f32, climbs: bool) -> Option<f32> {
         let pitch = roof.pitch[usize::from(at.x > roof.cut)];
         let floor = if climbs { hall.floor } else { 0.0 };
         under.then_some(floor + roof.foot + fall * pitch)
-    })
+    });
+    gallery.or_else(|| loft::roof(vec2(x, z), climbs))
 }
 
 /// The solids of a hall, in the place of the whole block.
 pub(super) fn stand(world: &mut CollisionWorld, house: &str, trial: Option<&View>) {
-    let halls = pack::halls(false);
-    let hall = halls.iter().find(|hall| hall.house == house);
-    let hall = hall.expect("a cloth hall");
+    let all = pack::halls(false).into_iter().chain(pack::lofts(false));
+    let own: Vec<_> = all.filter(|hall| hall.house == house).collect();
+    assert!(!own.is_empty(), "{house} is no cloth hall");
     let floor = trial.map_or(0.0, |view| view.town_lift(house));
-    for solid in &hall.solids {
+    let solids = own
+        .iter()
+        .flat_map(|h| h.solids.iter().map(move |s| (h, s)));
+    for (hall, solid) in solids {
         // The stone under the floors. The streets of the city that climbs end at the walls of
         // its houses, and the level one is level everywhere.
         if trial.is_none() && solid.high <= 0.0 {
@@ -297,6 +304,7 @@ pub(super) fn spawn(
     chandlery: &wickmarket::Stuff,
     trial: Option<&View>,
 ) {
+    let open = loft::spawn(commands, meshes, stuff, chandlery, trial);
     // The plain form of the whole street, by material.
     let mut plain: BTreeMap<&str, (MeshData, Vec<[f32; 4]>)> = BTreeMap::new();
     for hall in pack::halls(true) {
@@ -334,7 +342,12 @@ pub(super) fn spawn(
                 along.extend(tangents);
                 continue;
             }
+            if name == "slats" && !open {
+                continue;
+            }
             let (material, title, reach) = match name {
+                // Whoever is behind them sees the sun fall in between.
+                "slats" => (&stuff.oak, "Cloth hall louvres", FAR_M),
                 "oak" => (&stuff.oak, "Cloth hall timbers", FAR_M),
                 "stone" => (&chandlery.stone, "Cloth hall dressed stones", FAR_M),
                 "wool" => (&stuff.cloth, "Cloth of the halls", FAR_M),
@@ -358,14 +371,16 @@ pub(super) fn spawn(
                 },
             };
             let mesh = mesh.into_mesh();
-            commands.spawn((
+            let mut part = commands.spawn((
                 Name::new(title),
                 Mesh3d(meshes.add(mesh.with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents))),
                 MeshMaterial3d(material.clone()),
                 Transform::from_translation(place),
-                NotShadowCaster,
                 range,
             ));
+            if name != "slats" {
+                part.insert(NotShadowCaster);
+            }
         }
         for Lamp { at, reach, strong } in lamps {
             commands.spawn(wickmarket::lantern(place + at, reach, strong));

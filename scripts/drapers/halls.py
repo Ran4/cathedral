@@ -107,10 +107,10 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
     top = lambda x: max(0.0, rise * (1 - abs(x - deep / 2) / (deep / 2)))
     for name in ("left", "right"):
         w, n = sides(m, long, deep, (0, 0, 0, 0))[name]
-        g = w.on(0, eave, 0)
+        gable = w.on(0, eave, 0)
         peak = [(n / 2 - lofty.PEAK[0] / 2, n / 2 + lofty.PEAK[0] / 2, *lofty.PEAK[1:])] if ways else ()
-        k.frame_wall(g, n, rise, [(n / 2, 1.2, 0.7, 2.0)] if not ways else (), GREYED * 1.02, wash * 0.96, top=top, stud=1.3, lit=ends[0 if name == "right" else 1], shutters=0, rail=0.25, inner=peak)
-        louvres(k, g, peak)
+        k.frame_wall(gable, n, rise, [(n / 2, 1.2, 0.7, 2.0)] if not ways else (), GREYED * 1.02, wash * 0.96, top=top, stud=1.3, lit=ends[0 if name == "right" else 1], shutters=0, rail=0.25, inner=peak)
+        louvres(k, gable, peak)
     k.gable_roof(g, span, (0, h.L), eave, rise, 0.55, 0.4, tile, GREYED * 0.80, sag=0.12)
     mid = g.on((span[0] + span[1]) / 2, 0, 0)
     slope = lambda y: deep / 2 * (1 - (y - eave) / rise)

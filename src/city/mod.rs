@@ -220,6 +220,7 @@ impl Plugin for CityPlugin {
         cathedral::install(app);
         cats::install(app);
         dev_house::add_door_sync(app);
+        drapers::loft::install(app);
         dung_heap::install(app);
         fishing_rod::install(app);
         fronts::install(app);

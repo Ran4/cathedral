@@ -95,7 +95,7 @@ def flight(k, h, loft):
 
         def stop(x, z, high, over=0.0):
             """A solid whose top goes up with what it is drawn as."""
-            k.solid(f, tuple(sorted(x)), z, (-1.0, high + over))
+            k.solid(f, tuple(sorted(x)), z, (0.0, high + over))
             ring, low, top, _ = k.solids[-1]
             k.solids[-1] = (ring, low, top, up * (1 - high / LAND))
 
