@@ -347,7 +347,9 @@ class Kit:
                 flat = unit(np.cross(q[2] - q[0], q[3] - q[1]))
                 flat = flat if flat[1] > 0 else -flat
                 nn = [unit(vec(p[0] / wide[0] ** 2, 0.55 / max(wide) + p[1], p[2] / wide[1] ** 2)) + flat for p in q]
-                m.face([f.at(*p) for p in q], f.way(*flat), [(p[0], p[2]) for p in q], [f.way(*v) for v in nn])
+                # Trodden in to the ground at its edge, and with runs where it has slid.
+                tones = [min(1, 0.62 + 0.55 * max(p[1], 0) / high) * (1 + 0.10 * float(noise([(p[0] * 9, p[1] * 5, p[2] * 9)], seed + 2)[0])) for p in q]
+                m.face([f.at(*p) for p in q], f.way(*flat), [(p[0], p[2]) for p in q], [f.way(*v) for v in nn], tones)
 
     def carved(self, f, size, count, high, holds=lambda u, v: True, deep=0.1, base=(1, 1, 1), m=None):
         """A face cut in relief: `high(u, v)` is its height over the plane z = 0 of the frame, `u` and

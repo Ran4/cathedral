@@ -1132,10 +1132,11 @@ def flag(m, r, x, z):
     top, n = r.uniform(0.040, 0.050), len(rim)
     m.shift = r.uniform(0, 1, 2)
     inner = [p + unit(middle - p) * 0.085 + UP * top for p in rim]
-    m.brush = vec(0.74, 0.69, 0.59) * r.uniform(0.88, 1.12)
+    # Not much lighter than the street, or they look like sheets of paper laid out on it.
+    m.brush = vec(0.47, 0.435, 0.365) * r.uniform(0.80, 1.20)
     m.face(inner, UP, [(p[0], p[2]) for p in inner])
     # The worn edge has the colour of the dust.
-    m.brush = vec(0.74, 0.69, 0.56)
+    m.brush = vec(0.42, 0.375, 0.29)
     for k in range(n):
         p, q = rim[k] + UP * 0.012, rim[(k + 1) % n] + UP * 0.012
         m.face([p, q, inner[(k + 1) % n], inner[k]], UP + unit((p + q) / 2 - middle) * 0.25, [(v[0], v[2]) for v in (p, q, inner[(k + 1) % n], inner[k])])
@@ -1166,8 +1167,53 @@ def basket(w, at, r, h, full):
         j.round(a, a + vec(0.16 * cos(t + 1), w.mason.r.uniform(0.4, 0.75), 0.16 * sin(t + 1)), 0.013, 0.007, n=5, base=GREY_OAK * w.mason.r.uniform(0.5, 0.9))
 
 
+def sack(m, at, long, size, turn, tone, seed):
+    """A full sack that lies: a flat seam at one end, and at the other the cord and the mouth above it.
+    `size` is half its breadth and its height."""
+    along, around = 20, 18
+    s, t = np.meshgrid(np.linspace(0, 1, along + 1), np.linspace(0, 2 * pi, around + 1), indexing="ij")
+    neck = 0.88
+    # How full it is: the seam is broad and flat, the cord pulls it together.
+    body = np.clip(s / neck, 0, 1)
+    broad = np.where(s < neck, 0.70 + 0.30 * np.sin(pi * body) ** 0.7 - 0.52 * np.clip((body - 0.72) / 0.28, 0, 1) ** 2, 0.18 + 0.22 * (s - neck) / (1 - neck))
+    tall = np.where(s < neck, 0.10 + 0.90 * np.sin(pi * np.clip(body * 0.93 + 0.01, 0, 1)) ** 0.55, 0.0)
+    tall = np.maximum(tall * (1 - 0.55 * np.clip((body - 0.72) / 0.28, 0, 1) ** 2), 0.18 + 0.20 * np.clip((s - neck) / (1 - neck), 0, 1))
+    lump = noise(np.stack([s * 3.4, np.cos(t) * 1.1, np.sin(t) * 1.1], -1).reshape(-1, 3), 60 + seed).reshape(s.shape)
+    pull = np.exp(-((s - neck) / 0.17) ** 2)
+    folds = np.sin(7 * t + 2.0 * np.sin(t + seed)) * pull
+    wide = size[0] * broad * (1 + 0.09 * lump + 0.13 * folds)
+    high = size[1] * tall * (1 + 0.09 * lump + 0.13 * folds)
+    # It is flat below, where it lies.
+    x, y, z = long * (s - 0.5) + 0.03 * lump, high * (np.maximum(np.sin(t), -0.5) + 0.5) / 1.5 + 0.10 * size[1] * np.clip((s - 0.7) / 0.3, 0, 1), wide * np.cos(t)
+    x[:, -1], y[:, -1], z[:, -1] = x[:, 0], y[:, 0], z[:, 0]
+    p = np.stack([at[0] + x * cos(turn) - z * sin(turn), at[1] + y, at[2] + x * sin(turn) + z * cos(turn)], -1)
+    over = np.concatenate([p[:, -2:-1], p, p[:, 1:2]], 1)
+    n = np.cross(np.gradient(p, axis=0), (over[:, 2:] - over[:, :-2]) / 2)
+    middle = p[:, :-1].mean(1, keepdims=True)
+    n = n * np.where((n * (p - middle)).sum(-1, keepdims=True) < 0, -1, 1)
+    n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    shade = tone * (0.86 + 0.14 * np.clip(n[..., 1], -1, 1)) * (1 + 0.16 * lump + 0.30 * folds)
+    first = len(m.p)
+    for i in range(along + 1):
+        for k in range(around + 1):
+            m.p.append(p[i, k])
+            m.n.append(n[i, k])
+            m.uv.append(vec(k * 0.09, i * long / along) / m.tile + 0.31 * seed)
+            m.c.append(vec(0.74, 0.64, 0.48) * shade[i, k])
+    for i in range(along):
+        for k in range(around):
+            q = [first + (i + a) * (around + 1) + k + b for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+            way = np.cross(m.p[q[2]] - m.p[q[0]], m.p[q[3]] - m.p[q[1]]) @ sum(m.n[v] for v in q)
+            m.i += [(q[0], q[1], q[2]), (q[0], q[2], q[3])] if way > 0 else [(q[0], q[2], q[1]), (q[0], q[3], q[2])]
+    # The seam and the mouth are shut.
+    for i, out in ((0, -1), (along, 1)):
+        m.brush = vec(0.74, 0.64, 0.48) * tone * 0.45
+        ring = [p[i, k] for k in range(around)]
+        m.face(ring, vec(cos(turn), 0, sin(turn)) * out, [(0, 0)] * around)
+
+
 def cart(w):
-    """A handcart with a full sack, its shafts to the left, set down out of the way."""
+    """A handcart with full sacks, its shafts to the left, set down out of the way."""
     j, i = w.joiner, w.smith
     x0, x1, half, bed = -0.95, 0.95, 0.44, 0.70
     for z in (-half, half):
@@ -1193,25 +1239,11 @@ def cart(w):
                 j.beam(on(t, 0.05), on(t, 0.47), 0.035, 0.05, OAK * 1.15, up=vec(0, 0, 1))
         j.round(vec(axle[0], axle[1], z - 0.09), vec(axle[0], axle[1], z + 0.09), 0.085, n=10, base=OAK)
         i.round(vec(axle[0], axle[1], z - 0.11), vec(axle[0], axle[1], z + 0.11), 0.03, n=8, base=RUST)
-    # The sacks sag over the slats.
-    m = w.cloth
-    for c, size, tone in ((vec(0.15, bed + 0.40, 0.02), (0.74, 0.40, 0.46), 1.0), (vec(-0.52, bed + 0.30, -0.03), (0.40, 0.27, 0.42), 0.82)):
-        m.brush = vec(0.74, 0.64, 0.48) * tone
-        rows, around, grid = 7, 14, []
-        for a in range(rows + 1):
-            f = pi * a / rows
-            line = []
-            for b in range(around + 1):
-                t = 2 * pi * (b % around) / around
-                p = vec(size[0] * cos(f), size[1] * sin(f) * sin(t), size[2] * sin(f) * cos(t))
-                p *= 1 + 0.11 * float(noise(p * 3.1 + 7 * tone, 3)[0])
-                p[1] = max(p[1], -0.30)
-                line.append(p)
-            grid.append(line)
-        for a in range(rows):
-            for b in range(around):
-                q = [grid[a][b], grid[a + 1][b], grid[a + 1][b + 1], grid[a][b + 1]]
-                m.face([c + p for p in q], sum(q) / 4, [(b * 0.2, a * 0.2), (b * 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2 + 0.2), (b * 0.2 + 0.2, a * 0.2)])
+    # Two sacks side by side, and one thrown across them.
+    lie = bed + 0.085
+    sack(w.cloth, vec(0.02, lie, -0.22), 1.52, (0.235, 0.33), 0.03, 0.92, 1)
+    sack(w.cloth, vec(-0.06, lie, 0.23), 1.46, (0.225, 0.31), pi - 0.04, 1.0, 2)
+    sack(w.cloth, vec(0.08, lie + 0.255, 0.02), 1.34, (0.265, 0.33), 0.16, 1.06, 3)
     w.box((x0 - 0.05, x1 + 0.05), (-half - 0.2, half + 0.2), (DEEP, 1.45))
     w.box((x0 - 0.75, x0 - 0.05), (-half, half), (DEEP, 0.78))
 

@@ -460,14 +460,15 @@ def lime_pit(k):
         a = 2 * pi * i / n
         g = f.on(1.22 * cos(a), 0, 1.22 * sin(a), turn=-a * 180 / pi + 90 + r.uniform(-7, 7))
         k.block(g, (-0.29, 0.29), (-0.05, 0.2 + r.uniform(-0.03, 0.07)), (-0.17, 0.17), PALE * vec(1.1, 1.1, 1.12), 0.03)
-    k.tint(k.lime, (1.12, 1.12, 1.10), 0.0)
+    # White, but not so white that the sun leaves no shape in it.
+    k.tint(k.lime, (0.90, 0.89, 0.86), 0.0)
     k.lathe(k.lime, f, [(1.12, 0.10), (0.7, 0.115), (0.3, 0.105), (0.0, 0.11)], 18)
     k.drum(f, 1.42, (0, 0.24), n=12)
-    k.heap(k.lime, here(204.35, 109.0), (0.95, 0.75), 0.55, (1.1, 1.1, 1.07), seed=5)
+    k.heap(k.lime, here(204.35, 109.0), (0.95, 0.75), 0.55, (0.88, 0.87, 0.83), seed=5)
     k.drum(here(204.35, 109.0), 0.72, (0, 0.5))
-    k.heap(k.lime, here(207.6, 108.5), (0.55, 0.45), 0.2, (1.05, 1.05, 1.02), seed=8)
-    k.barrel(here(205.0, 111.2), 0.42, 0.66, OLD, full=(1.2, 1.2, 1.18))
-    k.barrel(here(207.9, 109.75), 0.24, 0.42, OLD, full=(1.25, 1.25, 1.22))
+    k.heap(k.lime, here(207.6, 108.5), (0.55, 0.45), 0.2, (0.82, 0.80, 0.75), seed=8)
+    k.barrel(here(205.0, 111.2), 0.42, 0.66, OLD, full=(0.94, 0.93, 0.90))
+    k.barrel(here(207.9, 109.75), 0.24, 0.42, OLD, full=(0.96, 0.95, 0.92))
     # The hoe lies over the rim.
     k.pole(f.at(-0.1, 0.14, 0.25), f.at(1.85, 0.36, 1.0), 0.02, OAK, n=6, thin=1.0)
     k.beam(f.at(-0.24, 0.12, 0.1), f.at(-0.04, 0.12, 0.42), 0.18, 0.02, (1.6, 1.4, 1.2), chip=0, m=k.iron)
