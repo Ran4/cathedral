@@ -3,8 +3,8 @@ use bevy::prelude::*;
 
 // Courses from the ground up. Each gives height, radius and the colour
 // of the band leading up to it, in linear multiples of the thatch.
-const HAY: Vec3 = vec3(5.41, 3.28, 1.17);
-const CAP: Vec3 = vec3(3.43, 1.92, 0.96);
+pub(super) const HAY: Vec3 = vec3(4.20, 3.30, 1.45);
+pub(super) const CAP: Vec3 = vec3(3.00, 2.10, 1.20);
 const WITHY: Vec3 = vec3(0.47, 0.27, 0.16);
 const RICK: &[(f32, f32, Vec3)] = &[
     (-0.05, 2.25, HAY),

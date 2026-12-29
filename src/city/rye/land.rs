@@ -259,17 +259,20 @@ fn lane(mesh: &mut MeshData, road: Road) {
     }
 }
 
+/// Rye, stubble, a green crop and barley, as tints on the beaten earth. They give back no more
+/// light than such fields do, or they shine in the dark.
+pub(super) const FIELDS: [Vec3; 4] = [
+    vec3(1.34, 0.96, 0.34),
+    vec3(1.18, 0.94, 0.46),
+    vec3(0.88, 0.99, 0.32),
+    vec3(1.29, 0.92, 0.31),
+];
+
 // Broad alternating furlongs beyond the detailed crop. Run well past
 // clear-weather visibility, including the longer view from under a vault.
 fn outfields(mesh: &mut MeshData, road: Road, side: f32, town: bool) {
     let edges = [
         4.25, 11., 20., 33., 51., 74., 93., 119., 158., 193., 235., 292.,
-    ];
-    let tints = [
-        vec3(2.36, 1.42, 0.34),
-        vec3(1.48, 1.10, 0.49),
-        vec3(0.88, 0.99, 0.32),
-        vec3(1.95, 1.24, 0.26),
     ];
     for (i, pair) in edges.windows(2).enumerate() {
         let start = if i < 3 {
@@ -277,7 +280,7 @@ fn outfields(mesh: &mut MeshData, road: Road, side: f32, town: bool) {
         } else {
             20. + (i % 3) as f32 * 3.
         };
-        let tint = tints[(i + usize::from(side > 0.)) % tints.len()];
+        let tint = FIELDS[(i + usize::from(side > 0.)) % FIELDS.len()];
         let section = |d: f32| {
             let shift = 0.11 * (d * 0.27).sin();
             [pair[0] + shift, pair[1] - 0.68 + shift].map(|w| road.at(d, w * side).with_y(-0.018))
