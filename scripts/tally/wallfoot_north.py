@@ -6,7 +6,7 @@ from math import cos, pi, radians, sin
 import numpy as np
 
 import far
-import wares
+import glaziers
 from approach import HEMP as HEMP_
 from kit import UP, Side, noise, unit, vec
 from wallfoot import (
@@ -139,9 +139,9 @@ def cope(k, foot, u, d, size, span, turn, r, text="", old=0.0, lean=0.0, sunk=0.
             x += (wide + 0.17) * 0.92
     if foot.afar:
         return
-    corner = [at(a, 0.4, thick) for a in np.linspace(-half, half, 5)] + [at(half, 0.4, 0.0), at(-half, 0.4, 0.0)]
     # What stops a body goes from end to end: nobody creeps into a mould.
-    ring = on_map(foot, *hull([q for q in corner]))
+    edge = [at(angle(i, j) * 1.02, level(i, j), e) for i in range(n + 1) for j in range(m + 1) for e in (0.0, rough(i, j) + 0.03)]
+    ring = on_map(foot, *hull(edge))
     stop(k, foot, ring, f.o[1] - 0.3, f.o[1] + max(crest) + 0.05)
 
 
@@ -174,7 +174,7 @@ def core(k, foot, u, d, size, tall, r, old=0.0):
     k.clay.brush = vec(0.150, 0.070, 0.042) / CLAY
     k.lathe(k.clay, f, [rings[-1], (rings[-1][0] * 0.35, y[-1] + 0.02), (0.0, y[-1] - 0.06)], n)
     if not foot.afar:
-        stop(k, foot, around(*foot.xz(u, d), size * 0.95), f.o[1] - 0.3, f.o[1] + y[-1])
+        stop(k, foot, around(*foot.xz(u, d), size * 0.98), f.o[1] - 0.3, f.o[1] + y[-1] + 0.05)
 
 
 def shards(k, foot, u, d, wide, high, r, old=0.0, count=50):
@@ -200,7 +200,7 @@ def shards(k, foot, u, d, wide, high, r, old=0.0, count=50):
         k.clay.brush = tone * 0.6 / CLAY
         for q, w in zip(ring, ring[1:] + ring[:1]):
             k.clay.quad(q, w, w - up * 0.05, q - up * 0.05, normal=np.cross(w - q, up) if np.cross(w - q, up) @ ((q + w) / 2 - p) > 0 else -np.cross(w - q, up))
-    foot.stops(k, foot.side(u, d), (-wide[0] * 0.8, wide[0] * 0.8), (-wide[1] * 0.8, wide[1] * 0.8), high * 0.8)
+    foot.stops(k, foot.side(u, d), (-wide[0] * 0.98, wide[0] * 0.98), (-wide[1] * 0.98, wide[1] * 0.98), high * 1.25 + 0.15)
 
 
 @place("wall_moulds", 3)
@@ -233,8 +233,9 @@ def moulds(k, foot, r):
     weeds(k, foot, (74.4, 84.4), (21.3, 22.1), 26, r)
     if not foot.afar:
         s, g = foot.side(91.0, 14.6, -65), foot.ground(91.0, 14.6)
-        wares.handcart(k, s.frame(0, g, 0), r)
-        foot.stops(k, s, (-0.75, 0.75), (-1.3, 1.3), 1.1)
+        # Wood for the fire that dries the moulds.
+        glaziers.handcart(k, s.frame(0, g, 0), r)
+        foot.stops(k, s, (-0.90, 1.55), (-0.66, 0.66), 1.15)
 
 
 # The muster: "Find three missing muster spearheads" (lore/characters/militia_and_soldier/p00a4_rohese_bram.json).
@@ -316,7 +317,7 @@ def pell(k, foot, u, d, r, hat=False):
     if foot.afar:
         k.beam(f.at(0, -0.2, 0), f.at(0, 1.85, 0), 0.24, 0.24, BARK * 1.6, up=f.z, chip=0, ends=False)
         return
-    foot.stops(k, foot.side(u, d), (-0.17, 0.17), (-0.17, 0.17), 1.95)
+    foot.stops(k, foot.side(u, d), (-0.25, 0.25), (-0.25, 0.25), 2.15)
     lean = r.uniform(-0.05, 0.05)
     k.tint(k.oak, BARK * 1.7, 0.1)
     k.lathe(k.oak, f, [(0.15, -0.3), (0.145, 0.85), (0.098, 1.10), (0.092, 1.32), (0.135, 1.52), (0.13, 1.84 + lean), (0.0, 1.88)], 8)
@@ -354,12 +355,12 @@ def muster(k, foot, r):
     for e, way in ((ds[0], -1), (ds[-1], 1)):
         k.dark.brush = vec(0.090, 0.076, 0.046) / far.DARK
         k.dark.face([s.at(x, foot.under_side(s, x, e) + y, e) for x, y in prof], s.out * way, [(0, 0)] * len(prof))
-    foot.stops(k, s, (-0.95, 1.0), (3.0, 13.0), 1.05)
+    foot.stops(k, s, (-0.98, 1.02), (2.95, 13.05), 1.35)
     weeds(k, foot, (282.6, 283.9), (3.2, 12.8), 34, r, tall=(0.9, 1.35))
     # A log by the lane, where one waits for his file and others look on.
     a, b = foot.p(266.2, 17.8, 0.21), foot.p(271.8, 17.5, 0.23)
     k.pole(a, b, 0.22, BARK * 1.5, n=5 if foot.afar else 9, thin=0.88)
-    foot.stops(k, foot.side(), (266.2, 271.8), (17.35, 18.0), 0.5)
+    foot.stops(k, foot.side(), (266.1, 271.9), (17.25, 18.08), 0.55)
     fence(k, foot, [(249.0, 0.5), (249.0, 15.6), (252.6, 16.2)], "rails", 1.2, r=r)
     fence(k, foot, [(276.0, 16.6), (281.6, 16.6)], "rails", 1.2, r=r)
     weeds(k, foot, (249.2, 250.4), (1.0, 15.0), 46, r)
@@ -389,7 +390,7 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
         t = y / high + 0.03 * float(noise([(x * 0.7, y * 0.6, seed)], 95)[0])
         return vec(0.50, 0.62, 0.40) * 0.62 if t < 0.24 else vec(0.62, 0.66, 0.50) * 0.80 if t < 0.52 else vec(1.0, 1.0, 0.98) * 1.10
     base = GREY * 1.10
-    foot.stops(k, foot.side(u, 0.0, turn), (-half - 0.1, half + 0.1), (0.0, lean + 0.35), high * 0.93)
+    foot.stops(k, foot.side(u, 0.0, turn), (-half - 0.35, half + 0.35), (0.0, lean + 0.62), high * 0.93)
     if foot.afar:
         for y0, y1 in ((0, high * 0.24), (high * 0.24, high * 0.52), (high * 0.52, high)):
             k.oak.brush, k.oak.shift = base * stain((y0 + y1) / 2) * 0.80, np.zeros(2)
@@ -474,7 +475,7 @@ def windlass(k, foot, u, d, r, size=1.05):
         k.beam(f.at(0, 0, 0), f.at(size * 0.9 * cos(t), size * 0.9 * sin(t), 0), 0.07, 0.05, rust, up=f.z, chip=0, m=k.iron, ends=False)
     if not foot.afar:
         k.pole(f.at(0, 0, -0.14), f.at(0, 0, 0.22), 0.11, rust * 0.9, k.iron, n=8, thin=1.0)
-        foot.stops(k, s, (-size, size), (-0.35, 0.35), size * 1.9)
+        foot.stops(k, s, (-size - 0.05, size + 0.05), (-0.42, 0.42), size * 2.05)
 
 
 def washing(k, foot, places, r, seed, share=0.85, big=1.0):
@@ -486,14 +487,14 @@ def washing(k, foot, places, r, seed, share=0.85, big=1.0):
     for (u0, d0, h0), (u1, d1, h1) in zip(places, places[1:]):
         a, b = foot.p(u0, d0, h0), foot.p(u1, d1, h1)
         s, long = foot.plane(*on_map(foot, a, b))
-        sag = 0.035 * long
+        sag = 0.030 * long
         at = lambda t: a + (b - a) * t - UP * sag * 4 * t * (1 - t)
         if not foot.afar:
             k.rope([at(t) for t in np.linspace(0, 1, 9)], 0.011, HEMP * 1.2, n=4)
         t = 0.05
         while t < 0.95:
             wide = dice.uniform(0.6, 1.9) * big
-            down = min(dice.uniform(1.0, 1.9), at(t)[1] - foot.under(at(t)) - 0.25)
+            down = min(dice.uniform(1.3, 2.2), at(t)[1] - foot.under(at(t)) - 0.25)
             dye, skip = dyes[int(dice.integers(len(dyes)))], dice.random() > share
             e = t + wide / long
             if e > 0.96:
@@ -517,7 +518,7 @@ def post(k, foot, u, d, high, r, thick=0.10, arm=True):
     k.pole(f.at(0, -0.4, 0), f.at(0, high, 0), thick, GREY * 1.15, n=4 if foot.afar else 8, thin=0.8)
     if arm:
         k.beam(f.at(-0.6, high - 0.12, 0), f.at(0.6, high - 0.12, 0), 0.09, 0.10, GREY * 1.1, chip=0 if foot.afar else 0.012)
-    foot.stops(k, foot.side(u, d), (-0.12, 0.12), (-0.12, 0.12), high)
+    foot.stops(k, foot.side(u, d), (-0.14, 0.14), (-0.14, 0.14), high)
 
 
 @place("wall_river_gates", 3)
@@ -527,12 +528,13 @@ def river_gates(k, foot, r):
     paddle(k, foot, 401.6, r, seed=1, worn=True)
     paddle(k, foot, 407.6, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
-    posts = [(376.0, 4.2, 2.75), (376.6, 12.6, 2.85), (387.0, 8.6, 2.95), (397.2, 12.4, 2.85)]
+    posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.15), (387.0, 8.6, 3.30), (397.2, 12.4, 3.15)]
     for u, d, high in posts:
         post(k, foot, u, d, high, r)
-    ring = (399.6, 1.75, 3.1)
-    washing(k, foot, [(376.0, 4.2, 2.62), (387.0, 8.6, 2.82), ring], r, 5)
-    washing(k, foot, [(376.6, 12.6, 2.72), (387.0, 8.6, 2.76), (397.2, 12.4, 2.72)], r, 8)
+    ring = (399.6, 1.6, 3.3)
+    # The lines hang over the heads of all. A sheet stops nobody.
+    washing(k, foot, [(376.0, 4.2, 2.98), (387.0, 8.6, 3.18), ring], r, 5)
+    washing(k, foot, [(376.6, 12.6, 3.03), (387.0, 8.6, 3.12), (397.2, 12.4, 3.03)], r, 8)
     # Her copper, under a roof of boards, with a tub and wood.
     def boil(k, foot, s, u, d, high, r):
         c, b = u[0] + 1.0, d[1] - 0.95
@@ -560,6 +562,7 @@ def centring(k, foot, u0, u1, spring, deep, r, laid=7, stones=13):
     s, g = foot.side(), foot.spans(foot.side(), (u0, u1), (0.0, deep))[1]
     c, half, y0 = (u0 + u1) / 2, (u1 - u0) / 2, g + spring
     at = lambda t, e, d: s.at(c - (half + e) * cos(t), y0 + (half + e) * 0.86 * sin(t), d)
+    foot.stops(k, s, (u0 - 0.05, u1 + 0.05), (0.0, deep + 0.06), spring + half + 0.6)
     turn = np.linspace(0, pi, 6 if foot.afar else 14)
     for d in (0.25, deep - 0.18):
         for a, b in zip(turn, turn[1:]):
@@ -593,7 +596,8 @@ def sheers(k, foot, u, d, r, high=6.2):
         a = f.at(x, 0, z)
         a[1] = foot.under(a) - 0.1
         k.pole(a, head + unit(head - a) * 0.35, 0.095, SPLIT * 0.62, n=4 if foot.afar else 8, thin=0.75)
-        foot.stops(k, foot.side(*((u + x, d + z) if f.x @ foot.side().along > 0 else (u - x, d + z))), (-0.14, 0.14), (-0.14, 0.14), 2.6)
+        foot.stops(k, foot.side(*((u + x, d + z) if f.x @ foot.side().along > 0 else (u - x, d + z))), (-0.62, 0.62), (-0.45, 0.45), 2.7)
+    foot.stops(k, foot.side(u, d), (-0.62, 0.62), (-0.62, 0.62), 3.2)
     y = 1.35
     g = f.on(0, y, 0, turn=24)
     if foot.afar:
@@ -609,6 +613,7 @@ def sheers(k, foot, u, d, r, high=6.2):
     for e in (-0.05, 0.05):
         k.rope([f.at(e, y + 1.55, 0), f.at(e, high - 0.45, 0)], 0.014)
     end = foot.p(u + 1.7, d + 2.5, 0.35)
+    foot.stops(k, foot.side(u + 1.7, d + 2.5), (-0.12, 0.12), (-0.12, 0.12), 0.7)
     k.rope([f.at(0.10, high - 0.45, 0), end], 0.014)
     k.pole(end - UP * 0.6, end + UP * 0.25, 0.06, GREY, n=6)
 
@@ -676,7 +681,8 @@ def on_blocks(k, foot, u, d, turn, r):
     """A cart with one wheel off, up on blocks."""
     s, g = foot.side(u, d, turn), foot.ground(u, d)
     f = s.frame(0, g, 0)
-    foot.stops(k, s, (-1.0, 1.0), (-1.75, 1.75), 1.5)
+    foot.stops(k, s, (-1.15, 1.15), (-1.6, 1.5), 1.6)
+    foot.stops(k, s, (-0.60, 0.60), (1.4, 3.40), 1.05)
     tone = GREY * 1.2
     chip = 0 if foot.afar else 0.012
     for x in (-0.50, 0.50):
@@ -711,7 +717,8 @@ def wheels(k, foot, r):
     for i, size in enumerate(sizes):
         leaned(k, foot, x + size, size, r, tone=(1.0, 1.15, 0.85, 1.0, 1.9, 0.9, 1.1, 1.0)[i], spokes=12 if size > 0.7 else 10 if size > 0.5 else 8)
         x += 2 * size + 0.10
-    foot.stops(k, foot.side(), (131.5, x), (0.0, 0.85), 1.75)
+    foot.stops(k, foot.side(), (131.5, x), (0.0, 0.85), 1.85)
+    foot.stops(k, foot.side(), (138.4, 140.3), (0.0, 1.95), 1.55)
     on_blocks(k, foot, 126.4, 8.4, 62, r)
     # The plate where the hot tyres are put on, with a ring that is waiting, and the fire's black round.
     s, (u, d) = foot.side(134.2, 7.6), (134.2, 7.6)
@@ -720,7 +727,7 @@ def wheels(k, foot, r):
     k.tint(k.cut, CUT * 0.72, 0.04)
     k.lathe(k.cut, f, [(1.02, -0.1), (1.0, 0.20), (0.16, 0.21), (0.15, 0.05)], n)
     k.lathe(k.iron, f, [(0.80, 0.215), (0.80, 0.285), (0.765, 0.285), (0.765, 0.215)], n)
-    foot.stops(k, s, (-0.95, 0.95), (-0.95, 0.95), 0.3)
+    foot.stops(k, s, (-1.03, 1.03), (-1.03, 1.03), 0.33)
     if not foot.afar:
         for i, size in enumerate((0.70, 0.62, 0.55)):
             q = foot.side(139.3 + 0.12 * i, 1.35 + 0.07 * i, 0).frame(0, foot.ground(139.3, 1.4) + size * 0.98, 0)
@@ -756,7 +763,7 @@ def wheels(k, foot, r):
     for i, (u, d) in enumerate(((138.2, 9.6), (138.9, 10.4), (137.6, 10.7))):
         a, b = foot.p(u, d, 0.24), foot.p(u + 2.6, d + 0.5, 0.24)
         k.pole(a, b, 0.25, BARK * 1.4, n=5 if foot.afar else 9, thin=0.9)
-    foot.stops(k, foot.side(), (137.6, 141.4), (9.3, 11.4), 0.55)
+    foot.stops(k, foot.side(), (137.4, 141.7), (9.3, 11.5), 0.6)
     weeds(k, foot, (120.7, 121.7), (4.4, 14.0), 26, r)
 
 
@@ -818,7 +825,7 @@ def kiln(k, foot, u, d, turn, r, size=2.25):
         k.dark.brush, k.dark.shift = vec(0.16, 0.13, 0.12), np.zeros(2)
         k.dark.quad(t.at(-0.45, -0.05, d0 - 0.55), t.at(0.45, -0.05, d0 - 0.55), t.at(0.45, 0.95, d0 - 0.55), t.at(-0.45, 0.95, d0 - 0.55), normal=t.out)
         k.heap(k.dark, t.frame(0, 0.0, d0 + 0.25), (0.40, 0.55), 0.13, vec(1.5, 1.4, 1.3), n=9, rings=2, seed=4)
-        foot.stops(k, t, (-0.76, 0.76), (d0 - 0.3, d0 + 0.54), 1.2)
+        foot.stops(k, t, (-0.84, 0.84), (d0 - 0.6, d0 + 0.58), 1.35)
     if foot.afar:
         return
     # The door that it is filled by, walled up with raw bricks for each firing, and bands of iron that hold it together.
@@ -894,7 +901,7 @@ def heap_of_pots(k, foot, u, d, wide, high, r, old):
     f = foot.side(u, d).frame(0, foot.ground(u, d) - 0.04, 0)
     tone = POT * (1 - 0.45 * old)
     k.heap(k.clay, f, wide, high, tone * 0.60 / CLAY, n=7 if foot.afar else 12, rings=2 if foot.afar else 4, rough=0.2, seed=int(u))
-    foot.stops(k, foot.side(u, d), (-wide[0] * 0.85, wide[0] * 0.85), (-wide[1] * 0.85, wide[1] * 0.85), high * 0.85)
+    foot.stops(k, foot.side(u, d), (-wide[0] * 1.12, wide[0] * 1.12), (-wide[1] * 1.12, wide[1] * 1.12), high * 1.25 + 0.40)
     if foot.afar:
         return
     for i in range(70):
@@ -927,7 +934,7 @@ def by_the_gate(k, foot, r):
     weeds(k, foot, (70.8, 81.8), (12.0, 12.6), 34, r)
     if not foot.afar:
         k.barrel(foot.side(79.4, 2.3).frame(0, foot.ground(79.4, 2.3), 0), 0.34, 0.95, GREY * 1.4, full=vec(0.09, 0.10, 0.10), n=12, solid=False)
-        foot.stops(k, foot.side(79.4, 2.3), (-0.34, 0.34), (-0.34, 0.34), 0.95)
+        foot.stops(k, foot.side(79.4, 2.3), (-0.38, 0.38), (-0.38, 0.38), 1.0)
     buttress(k, foot, 94.0, r, time="hammering", high=7.6, wide=2.5)
 
 
@@ -1052,7 +1059,7 @@ def rakers(k, foot, r):
     for u, tone, high, what in ((152.15, vec(0.115, 0.082, 0.042), 1.35, "dung"), (156.05, vec(0.185, 0.178, 0.165), 0.85, "ash"), (159.95, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         f = foot.side(u, 2.1).frame(0, foot.ground(u, 2.1), 0)
         k.heap(k.dark, f, (1.70, 2.0), high, tone / far.DARK, n=7 if foot.afar else 14, rings=2 if foot.afar else 5, rough=0.16, seed=int(u))
-        foot.stops(k, foot.side(u, 2.1), (-1.6, 1.6), (-1.6, 1.8), high * 0.8)
+        foot.stops(k, foot.side(u, 2.1), (-1.95, 1.95), (-2.1, 2.45), high * 1.3 + 0.15)
         if what == "dung" and not foot.afar:
             for _ in range(90):
                 a, t = r.uniform(0, 2 * pi), r.random() ** 0.6
@@ -1077,6 +1084,7 @@ def rakers(k, foot, r):
             for e in (-0.09, 0.0, 0.09):
                 k.pole(f.at(e, 0.34, -0.22), f.at(e * 1.3, 0.0, 0.02), 0.010, (1.8, 1.5, 1.2), k.iron, n=4, thin=0.4)
     foot.stops(k, foot.side(148.9, 6.0), (-0.12, 0.12), (-0.12, 0.12), 1.7)
+    foot.stops(k, foot.side(), (162.7, 164.9), (0.0, 1.45), 1.8)
     fence(k, foot, [(147.8, 0.5), (147.8, 18.4), (155.0, 18.6)], "pales", 1.2, r=r, tone=0.9)
     fence(k, foot, [(161.6, 18.7), (170.6, 18.9), (170.6, 0.5)], "pales", 1.2, r=r, tone=0.9)
     # The byre.
@@ -1104,7 +1112,8 @@ def on_its_shafts(k, foot, u, d, turn, r):
     f = s.frame(0, foot.ground(u, d) + 0.66, 0).on(pitch=17)
     if f.at(0, 0, 2.9)[1] > f.at(0, 0, -1)[1]:
         f = s.frame(0, foot.ground(u, d) + 0.66, 0).on(pitch=-17)
-    foot.stops(k, s, (-0.95, 0.95), (-1.2, 2.7), 1.4)
+    foot.stops(k, s, (-1.0, 1.0), (-1.35, 1.35), 2.1)
+    foot.stops(k, s, (-0.55, 0.55), (1.3, 2.85), 1.1)
     tone = GREY * vec(0.95, 0.90, 0.80)
     if foot.afar:
         k.plain(k.oak, f, (-0.60, 0.60), (0.08, 0.72), (-1.05, 1.05), tone)
@@ -1184,7 +1193,7 @@ def leases(k, foot, r):
     from parish import nettle
 
     def butt(u, d):
-        foot.stops(k, foot.side(u, d), (-0.33, 0.33), (-0.33, 0.33), 0.95)
+        foot.stops(k, foot.side(u, d), (-0.38, 0.38), (-0.38, 0.38), 1.0)
         f = foot.side(u, d).frame(0, foot.ground(u, d), 0)
         if foot.afar:
             k.plain(k.oak, f, (-0.28, 0.28), (0, 0.9), (-0.28, 0.28), GREY)
@@ -1223,7 +1232,7 @@ def leases(k, foot, r):
     k.oak.quad(*(q - UP * 0.05 for q in ring), normal=-UP)
     k.dark.brush = vec(0.22, 0.18, 0.14)
     k.dark.quad(hut.at(a, g - 0.2, 0.5), hut.at(b, g - 0.2, 0.5), hut.at(b, g + 1.2, 0.5), hut.at(a, g + 1.2, 0.5), normal=hut.out)
-    foot.stops(k, hut, (a - 0.35, b + 0.35), (0.0, 2.9), 1.7)
+    foot.stops(k, hut, (a - 0.38, b + 0.38), (0.0, 3.0), 2.35)
     if not foot.afar:
         for _ in range(26):
             i, j = r.uniform(0.3, n - 0.3), r.uniform(0.3, n - 0.3)

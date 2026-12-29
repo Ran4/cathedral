@@ -155,11 +155,12 @@ def sheet(m, foot, line, low, high, tone):
             m.quad(*ring, normal=s.out, probes=far.probes(ring, s.out))
 
 
-def barred(k, foot, line, high, thick=0.16):
+def barred(k, foot, line, high, thick=0.18, more=0.08):
+    """What a fence stops: all of it, with its posts."""
     if not foot.afar:
         for a, b in zip(line, line[1:]):
             ends = foot.y(*a), foot.y(*b)
-            stop(k, foot, strip(a, b, thick, 0.05), min(ends) - 0.4, max(ends) + high)
+            stop(k, foot, strip(a, b, thick, more), min(ends) - 0.4, max(ends) + high)
 
 
 def stations(line, step):
@@ -174,7 +175,7 @@ def stations(line, step):
 
 def pales(k, foot, line, high, r, tone, inside):
     """Cleft boards that stand side by side, no two of a height, nailed to two rails."""
-    barred(k, foot, line, high + 0.05)
+    barred(k, foot, line, high + 0.14, 0.36, 0.10)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone)
     for a, b, last in stations(line, 2.2):
@@ -201,7 +202,7 @@ def pales(k, foot, line, high, r, tone, inside):
 
 def wattle(k, foot, line, high, r, tone, inside):
     """Hazel rods woven between stakes."""
-    barred(k, foot, line, high + 0.05)
+    barred(k, foot, line, high + 0.18)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 1.6 / OLD)
     rows, tone = round(high / 0.135), tone * BRUSH * 2.0 / OLD
@@ -225,7 +226,7 @@ def wattle(k, foot, line, high, r, tone, inside):
 
 def rails(k, foot, line, high, r, tone, inside):
     """Split rails between posts, for what has four legs."""
-    barred(k, foot, line, high + 0.05)
+    barred(k, foot, line, high + 0.16, 0.26, 0.24)
     if foot.afar:
         for y in (0.42, high - 0.08):
             sheet(k.oak, foot, line, y - 0.06, y + 0.06, tone)
@@ -245,12 +246,14 @@ def stones(k, foot, line, high, r, tone, inside):
     base = STONE * float(np.mean(tone / GREY))
     if foot.afar:
         return low_wall_afar(k, foot, line, high, 0.46, base)
-    low_wall(k, foot, line, high, 0.46, r, base=base, cap="cocks" if inside > 0 else "flat", seed=int(line[0][0]) % 90 + 5)
+    low_wall(k, foot, line, high, 0.46, r, base=base, cap="cocks" if inside > 0 else "flat", seed=int(line[0][0]) % 90 + 5, solid=False)
+    # What it stops is as wide as the stones that lie on it, and goes on over its corners.
+    barred(k, foot, line, high + 0.42, 0.62, 0.32)
 
 
 def doors(k, foot, line, high, r, tone, inside):
     """Whatever stood somewhere else before: old doors on their sides and on end, a shutter, the end of a bed."""
-    barred(k, foot, line, high + 0.25)
+    barred(k, foot, line, high + 0.34, 0.24, 0.10)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high + 0.05, tone)
     paints = (vec(1.0, 1.0, 1.0), vec(0.55, 0.85, 1.15), vec(1.0, 0.95, 0.9), vec(1.25, 0.55, 0.42), vec(0.80, 1.05, 0.72), vec(1.1, 1.0, 0.85))
@@ -313,7 +316,7 @@ def leaf(k, foot, a, b, open_, high, kind, r, tone, inside):
     w = np.array((w[0] * cos(t) + w[1] * sin(t), w[1] * cos(t) - w[0] * sin(t)))
     s, wide = foot.plane(a, np.array(a, float) + w, inside)
     u0, u1, g = 0.10, wide - 0.09, max(foot.y(*a), foot.y(*(np.array(a, float) + w))) + 0.07
-    foot.stops(k, s, (u0, u1), (-0.05, 0.05), high + 0.05)
+    foot.stops(k, s, (u0 - 0.03, u1 + 0.03), (-0.08, 0.08), high + 0.14)
     if foot.afar:
         for way in (1, -1):
             far.flat(k.oak, Side(s.o, s.along, s.out * way), (u0, u1), (g, g + high), 0.01, tone * (0.75 if kind in ("pales", "stones", "doors") else 0.5))
@@ -468,11 +471,11 @@ def shed(k, foot, u, wide, deep, back=3.7, front=2.35, roof="shakes", sides=("bo
     s, wood = s or foot.side(), GREY * 1.15 * tone
     low, g = foot.spans(s, (u, u + wide), (0.0, deep))
     make, far_tone = ROOFS[roof]
-    fall = (back - front) / (deep - 0.02)
-    over = 0.24
+    fall, over = (back - front) / (deep - 0.02), 0.24
     eave = g + front - fall * reach + 0.08
     ring = [s.at(u - over, eave, deep + reach), s.at(u + wide + over, eave, deep + reach), s.at(u + wide + over, g + back + 0.08, 0.02), s.at(u - over, g + back + 0.08, 0.02)]
-    foot.stops(k, s, (u - 0.12, u + wide + 0.12), (0.0, deep + 0.12), front + 0.1)
+    # As far out as its eaves, for those are lower than a tall man.
+    foot.stops(k, s, (u - over - 0.10, u + wide + over + 0.10), (0.0, deep + reach + 0.14), max(front, 2.62) + 0.1)
     foot.dry(s, (u - over, u + wide + over), (0.0, deep + reach), (eave + g + back) / 2)
     n = max(1, round(wide / bay))
     posts = [u + 0.08 + (wide - 0.16) * i / n for i in range(n + 1)]
@@ -614,7 +617,7 @@ def ends_of(k, foot, s, u, d, high, tone):
 def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
     """A pile of split wood by itself, between stakes, under some boards. It lies along the wall, or along `s`."""
     s, wide = foot.side(u[0], 0.0, turn) if s is None else Side(s.at(u[0], 0), s.along, s.out), u[1] - u[0]
-    foot.stops(k, s, (-0.12, wide + 0.12), (d[0] - 0.05, d[1] + 0.05), high + 0.22)
+    foot.stops(k, s, (-0.20, wide + 0.20), (d[0] - 0.13, d[1] + 0.15), high + 0.42)
     billets(k, foot, s, (0.0, wide), d, high, r, True, tone)
     if foot.afar:
         return ends_of(k, foot, s, (0.0, wide), d, high, BARK)
@@ -665,7 +668,7 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
     """Brushwood for the ovens, in bundles, laid up like tiles: a row less wide on every other. Its ends look at the lane."""
     if s is None:
         s, u = foot.side(u[0], 0.0, turn), (0.0, u[1] - u[0])
-        foot.stops(k, s, (u[0] - 0.05, u[1] + 0.05), (d[0], d[1] + 0.12), rows * 0.29 + 0.15)
+        foot.stops(k, s, (u[0] - 0.12, u[1] + 0.12), (d[0] - 0.14, d[1] + 0.42), rows * 0.29 + 0.42)
     size, long = 0.17, d[1] - d[0]
     high = rows * 0.29 + 0.05
     if foot.afar:
@@ -697,7 +700,7 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
 def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
     """Sawn boards that dry on sticks, with the length along `u`."""
     s, wide = foot.side(u[0], 0.0, turn) if s is None else Side(s.at(u[0], 0), s.along, s.out), u[1] - u[0]
-    foot.stops(k, s, (-0.25, wide + 0.25), (d[0], d[1]), high + 0.15)
+    foot.stops(k, s, (-0.25, wide + 0.25), (d[0] - 0.02, d[1] + 0.02), high + 0.15)
     g = max(foot.under_side(s, a, b) for a in (0, wide) for b in d)
     if foot.afar:
         for way, e in ((1, d[1]), (-1, d[0])):
@@ -726,7 +729,7 @@ def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
 def leaning(k, foot, u, n, tall, r, tone=1.0, away=1.7, s=None):
     """Long poles that stand against the wall, or against `s`."""
     s = s or foot.side()
-    foot.stops(k, s, (u[0] - 0.1, u[1] + 0.1), (0.0, away + 0.45), 2.7)
+    foot.stops(k, s, (u[0] - 0.35, u[1] + 0.35), (0.0, away + 0.47), 2.7)
     for i in range(n if not foot.afar else max(3, n // 2)):
         t = (i + 0.5) / (n if not foot.afar else max(3, n // 2))
         a = u[0] + (u[1] - u[0]) * t + (0.0 if foot.afar else r.uniform(-0.10, 0.10))
@@ -862,8 +865,8 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
     # What stops a body, as the steps go.
     for i in range(4):
         a, b = land1 * i / 4, land1 * (i + 1) / 4
-        foot.stops(k, s, sorted((x(a - 0.05), x(b))), (0.0, d1 + 0.06), g + min(b / tread * rise, stone) + 0.1 - foot.spans(s, sorted((x(a), x(b))), (0.0, d1))[1])
-    foot.stops(k, s, sorted((x(-0.25), x(0.25))), (0.0, d1 + 0.12), 2.35)
+        foot.stops(k, s, sorted((x(a - 0.05), x(b + (0.10 if i == 3 else 0.04)))), (0.0, d1 + 0.12), g + min(b / tread * rise + rise, stone) + 0.1 - foot.spans(s, sorted((x(a), x(b))), (0.0, d1))[1])
+    foot.stops(k, s, sorted((x(-0.25), x(0.25))), (0.0, d1 + 0.24), 2.62)
     foot.dry(s, sorted((x(land0), x(end + 1.2))), (d0, d1), top)
     f0 = s.moved(d1)
     if foot.afar:
@@ -1077,7 +1080,7 @@ def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=
     b = foot.p(*post, tall)
     s, long = foot.plane(*on_map(foot, a, b))
     sag = min(0.045 * long, 0.42)
-    foot.stops(k, foot.side(*post), (-0.12, 0.12), (-0.12, 0.12), tall)
+    foot.stops(k, foot.side(*post), (-0.17, 0.17), (-0.17, 0.17), tall)
     k.pole(b - UP * (tall + 0.4), b + UP * 0.12, 0.085, GREY * 1.1, n=4 if foot.afar else 7, thin=0.75)
     at = lambda t: a + (b - a) * t - UP * sag * 4 * t * (1 - t)
     rng = np.random.default_rng(seed)
@@ -1087,6 +1090,9 @@ def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=
         out = unit((a - b) * vec(1, 0, 1))
         k.beam(a + out * 0.10, a - out * 0.16, 0.06, 0.09, GREY, chip=0)
         # A stay against the pull, and a cleat that the end is made fast to.
+        a_, b_ = on_map(foot, b, b - out * 1.35)
+        g = min(foot.y(*a_), foot.y(*b_))
+        stop(k, foot, strip(a_, b_, 0.14, 0.02), g - 0.3, g + 2.75)
         k.pole(b - UP * 1.0, foot.under(b - out * 1.25) * UP + (b - out * 1.25) * vec(1, 0, 1) - UP * 0.1, 0.045, GREY * 1.05, n=5)
         k.lashing(b - UP * 0.05, UP, 0.095, 0.12, HEMP)
         k.beam(b - UP * 3.2 + s.along * 0.09 - s.out * 0.13, b - UP * 3.2 + s.along * 0.09 + s.out * 0.13, 0.035, 0.04, GREY * 1.3, chip=0)
@@ -1163,7 +1169,7 @@ def crop(k, foot, s, u, d, what, r):
                 continue
             p, size, turn = ground(mid + r.uniform(-0.05, 0.05), b), r.uniform(0.8, 1.15), r.uniform(0, 6)
             if tall:
-                k.pole(p - UP * 0.05, p + UP * tall * size, 0.02, BRUSH * 2.5, n=4, ends=False)
+                k.pole(p - UP * 0.05, p + UP * tall * size, 0.02, vec(0.13, 0.12, 0.075) / PLASTER, k.plaster, n=4, ends=False)
             tone = CABBAGE * (vec(1, 1, 1) if tall == 0 else vec(0.72, 0.85, 0.70)) * r.uniform(0.85, 1.2)
             for i in range(7 if tall == 0 else 9):
                 w = turn + i * 2.4
@@ -1173,7 +1179,7 @@ def crop(k, foot, s, u, d, what, r):
         for b in np.arange(d[0] + 0.2, d[1] - 0.1, 0.22):
             for a in (mid - 0.15, mid + 0.15):
                 p, turn = ground(a, b + r.uniform(-0.03, 0.03)), r.uniform(0, 6)
-                k.pole(p, p + UP * 0.16, 0.016, vec(3.2, 3.6, 3.0), n=4, thin=1.0, ends=False)
+                k.pole(p, p + UP * 0.16, 0.016, vec(0.32, 0.33, 0.24) / PLASTER, k.plaster, n=4, thin=1.0, ends=False)
                 for i in range(4):
                     w = turn + i * pi / 2
                     green(k, p + UP * 0.14, vec(cos(w), 0, sin(w)), 0.035, r.uniform(0.17, 0.27), LEEK * r.uniform(0.8, 1.25), 1.5)
@@ -1181,6 +1187,7 @@ def crop(k, foot, s, u, d, what, r):
         # Poles that lean together over the bed, tied to a ridge.
         places = np.arange(d[0] + 0.35, d[1] - 0.2, 0.62)
         top = lambda b: ground(mid, b) + UP * 1.75
+        foot.stops(k, s, (mid - 0.40, mid + 0.40), (places[0] - 0.25, places[-1] + 0.25), 2.2)
         k.pole(top(places[0]) - s.out * 0.2, top(places[-1]) + s.out * 0.2, 0.018, BRUSH * 2.6, n=5)
         for b in places:
             for way in (-1, 1):
