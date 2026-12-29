@@ -14,7 +14,11 @@ use crate::{
     city::{terrain_trial::View, wickmarket},
     controller::PlayerCamera,
 };
-use bevy::{light::NotShadowCaster, math::vec3, prelude::*};
+use bevy::{
+    light::NotShadowCaster,
+    math::{vec2, vec3},
+    prelude::*,
+};
 use pack::{Batch, Lamp};
 
 /// The floor of the loft over that of the hall, and the eaves.

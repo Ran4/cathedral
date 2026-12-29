@@ -4,8 +4,8 @@
 //! half out over the street, and two an arcade below their own floors. `scripts/drapers` makes
 //! the form, shades it and writes it with its solids and its lights.
 //!
-//! A plain form of all six is always drawn, and it alone throws shadows. The broken edges, the
-//! cloth and the wares are drawn near only.
+//! A plain form of all six is always drawn, and it alone throws shadows, with the louvres of the
+//! loft. The broken edges, the cloth and the wares are drawn near only.
 //!
 //! What stands in the halls and before them stands clear of every way and of everybody's place
 //! (`tests.rs`).

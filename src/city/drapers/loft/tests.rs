@@ -6,6 +6,7 @@ use crate::{
     },
     ground::City,
 };
+use bevy::math::ivec2;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// How high a step a body takes, and how tall it is.

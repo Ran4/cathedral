@@ -69,14 +69,15 @@ block. Cloth work ends at dusk; light in the loft after dark is visible from Cos
 | Krav | Hur |
 |---|---|
 | Ingen som arbetar i hall 5 tappar sitt bord | `p006l` och `p006d` står vid bordet mitt i hallen. Bordet som försvann användes av ingen. Provet `nobody_who_works_in_the_fifth_hall_loses_their_table` |
-| Bron stänger inte gränden | 6,16 m fritt i den platta staden och minst 5,78 i den klättrande, mot 3,32 förut. Provet `the_bridge_is_high_over_the_lane` |
+| Bron stänger inte gränden | 6,16 m fritt i den platta staden och minst 5,78 i den klättrande, mot 3,32 förut. Solen når lika mycket av marken som förut (39,8 procent mot 40,0, snitt 07 till 19). Provet `the_bridge_is_high_over_the_lane` |
 | Man kommer upp, över och ner i båda städerna och fastnar inte | Provet `one_can_go_up_over_the_bridge_and_down_again` låter en kropp gå överallt, och kräver en väg ut från varje plats. **Tyget stoppar ingen:** man går rakt igenom det |
 | Inga hål | `the_loft_has_no_holes`: strålar åt alla håll från femton platser i varje loft |
 | Högst 0,2 ms från gatan | Loftet ritas bara för den som är där uppe, på bron eller inom tre meter från en av dörrarna. Spaken är `CATHEDRAL_NO_LOFT=1` |
 
 * **Hinder:** huskropparna i hall 5 och 6 var massiva. Nu är de väggar, golv, tak och ett trappschakt, men lika täta nere vid marken som förut.
 * **Steget mellan loften:** i den klättrande staden ligger hall 5 20 cm högre än hall 6, så det är ett steg upp vid brons ena ände.
-* **Regnet** slutar på takens tegel, och bron har fått ett eget tak.
+* **Regnet** slutar på takens tegel och på brons tak.
+* **Brons tak** låg åt fel håll i formen, inne i hall 6, där ingen såg det. Nu ligger det över gränden.
 
 ## Vad som är fryst
 
