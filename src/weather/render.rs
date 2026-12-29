@@ -957,19 +957,19 @@ pub(super) fn compose_environment(
     let dark = smoothstep((sky.night - 0.1) / 0.7) * (1.0 - silver) * (1.0 - closed);
     // As far as the blue of the night stands behind the land, the haze over the land has it too.
     let blue = (night_sky.to_linear() * HAZE_BEFORE_THE_NIGHT).with_alpha(1.0);
-    let haze = haze.mix(&blue.into(), dark);
     // The lower the sun, the more gold is in its light. In steps, for each of them touches the
     // material of the glow.
     let step = |share: f32| (share * 32.0).round() / 32.0;
     let gold = step(smoothstep((0.5 - sky.sun.y) / 0.4));
-    let high = sky.moon.map_or(sky.sun.y, |moon| moon.direction.y);
-    let air = air_before_the_land(haze, key, step(high));
     let shining = if sky.moon.is_some() {
         0.0
     } else {
         let set = smoothstep((sky.sun.y + 0.15) / 0.15) * smoothstep(lit / 0.2);
         step(open * (1.0 - closed) * set)
     };
+    let haze = in_low_sun(haze, gold * gold * shining).mix(&blue.into(), dark);
+    let high = sky.moon.map_or(sky.sun.y, |moon| moon.direction.y);
+    let air = air_before_the_land(haze, key, step(high));
     let noon = LinearRgba::rgb(1.0, 0.93, 0.80);
     let glow = noon.mix(&LinearRgba::rgb(1.0, 0.56, 0.18), gold) * (0.25 + 0.75 * gold);
     sky.veils = [
@@ -1000,7 +1000,7 @@ pub(super) fn compose_environment(
             Color::srgba(0.59, 0.73, 0.95, 0.035 * (1.0 - cloud)),
         );
         // As wide as the glow over it, which is broad when the sun is low.
-        fog.directional_light_exponent = 20.0 - 8.0 * gold;
+        fog.directional_light_exponent = 20.0 - 11.0 * gold;
         fog.falloff = FogFalloff::from_visibility_squared(visibility);
         if let Some(mut environment) = environment {
             environment.intensity = (0.65 * (1.0 - cloud * 0.60)).max(0.18);
@@ -1133,6 +1133,19 @@ const AIR_TAKES: Vec3 = Vec3::new(0.023, 0.040, 0.082);
 /// directions.
 const AIR_LENDS: Vec3 = Vec3::new(0.042, 0.109, 0.291);
 const AIR_DIMS: Vec3 = Vec3::new(0.214, 0.379, 0.601);
+
+/// How the haze is coloured by the low sun. The sky over the land is brown and golden then all
+/// round, and the haze under it was as blue as at noon. Where the gold round the sun came to an
+/// end in it there stood an upright edge.
+const LOW_SUN: Vec3 = Vec3::new(1.32, 0.95, 0.76);
+
+/// The haze with so much of the colour of the low sun, and as light as before.
+fn in_low_sun(haze: Color, share: f32) -> Color {
+    let before = haze.to_linear();
+    let warm = LinearRgba::from_vec3(before.to_vec3() * Vec3::ONE.lerp(LOW_SUN, share));
+    let warm = warm * (before.luminance() / warm.luminance());
+    Srgba::from(warm.with_alpha(1.0)).into()
+}
 
 /// The air as a thin veil before the haze over the edge of the land, for the haze there to look
 /// as the land does. `key` is the light of the sun or the moon, and `high` how high it stands.
