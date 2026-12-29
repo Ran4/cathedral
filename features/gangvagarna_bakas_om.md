@@ -454,7 +454,7 @@ Skrivet 2026-12-29. Byggs till 51 (`vertikalitet/M9A_eel_green_maren.md`, steg 3
 |---|---|---|---|
 | Tre vedtravar längs `omb_f0020` | −241,1 till −239,3, −239,4 till −235,3 och −231,5 till −229,8; Z −208,9 till −208,3 | 1,8, 1,4 och 1,3 m | 0,25 m |
 | Huggkubben, samma vägg | −234,7 till −234,1; −209,0 till −208,5 | 0,5 m, och yxan till 1,0 | 0,22 m |
-| Två fat vid `omb_i0389` | −261,7 till −260,3; −229,6 till −228,5 | 0,8 och 0,7 m | 0,25 m |
+| Två fat vid `omb_i0389` | −261,7 till −260,3; −229,6 till −228,5 | 0,8 och 0,7 m | 0,27 m |
 
 **Vid bakningen:** som innanför Wool Gate. `baked=False` tas bort från `STORES` i `scripts/tally/streets.py`, och filen packas om.
 

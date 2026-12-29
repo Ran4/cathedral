@@ -623,6 +623,7 @@ REEDS = Street(
     last=(1.0, 1.25), first=(0.8, 1.05), step=(0.32, 0.48), most=1.75, brow=(0.22, 0.34), brow_most=2.0, halves=(0.3, 0.45),
     arm=4.0, rise=lambda h: (0.5, 1.4), sail=(0.95, 1.25), board=(0.95, 1.1),
     carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=95.0, boarded=0.2, limes=(0.34, 0.30, 0.08, 0.24, 0.04), homes=0.0, washed=True,
+    walk=[(-213.5, -120), (-213.5, -262)],
     # Hides dry over the yards of the tanners, and what they live by is behind this house.
     tanned={"omb_f0165": 0}, arms={"omb_f0166": (0.0, "bale")},
     bays={"omb_i0389"}, trades={"omb_i0389": "bench"},
@@ -648,6 +649,7 @@ ILVANE = Street(
     last=(0.95, 1.15), first=(0.75, 1.0), step=(0.30, 0.46), most=1.6, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42),
     arm=3.8, rise=lambda h: (0.6, 1.4), sail=(0.85, 1.1), board=(0.9, 1.05),
     carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.12, limes=(0.32, 0.27, 0.13, 0.22, 0.06), homes=1.0, washed=True,
+    walk=[(222, 80), (224, 42), (196, 12), (172, -8), (150, -28), (132, -50)],
     arms={"omb_f0376": (0.24, "stone"), "omb_f0375": (0.0, "planks"), "omb_i0300": (0.0, "cask")},
     trades={"omb_i0022": "kindling", "omb_i0001": "cloaks"}, bays={"omb_i0022"},
     # Nobody sells anything where the boy and the pilgrims live. There is a gate to the yard of theirs.

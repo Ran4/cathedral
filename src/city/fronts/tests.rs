@@ -426,27 +426,28 @@ const RULES: [Rules; 24] = [
         houses: [3, 0],
         broad: 0,
         over: [OVER_CARTS_M, OVER_BANKS_M],
-        panes: 15,
-        joists: 3,
+        panes: 18,
+        joists: 4,
         near: 0,
-        tiles: 500,
-        least: 5_000,
+        tiles: 700,
+        least: 6_000,
         most: [20_000, 2_000],
     },
-    // Five that stand each its own way as well, two of them workshops at the end by Fabric Way.
+    // Five that stand each its own way as well, two of them workshops at the end by Fabric Way. None is
+    // quite opposite the first, so that they count as one row.
     Rules {
         file: "way_to_ilvane",
         walls: 10.0,
         carts: 2.0,
         banks: 8.0,
         loads: 7.0,
-        houses: [3, 2],
+        houses: [5, 0],
         broad: 0,
         over: [OVER_CARTS_M, OVER_BANKS_M],
-        panes: 55,
-        joists: 13,
+        panes: 60,
+        joists: 15,
         near: 0,
-        tiles: 1_200,
+        tiles: 1_500,
         least: 12_000,
         most: [30_000, 3_000],
     },
@@ -1812,12 +1813,7 @@ fn the_yards_leave_their_houses_as_they_are() {
         3,
         [6_000..=12_000, 50..=500],
     );
-    leaves_its_houses(
-        "ilvane_nursery",
-        &["omb_i0379"],
-        1,
-        [800..=2_000, 20..=200],
-    );
+    leaves_its_houses("ilvane_nursery", &["omb_i0379"], 1, [800..=2_000, 20..=200]);
     for id in ["omb_f0230", "omb_f0231", "omb_i0379"] {
         assert!(!fronted(id), "{id}");
     }
