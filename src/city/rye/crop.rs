@@ -98,18 +98,22 @@ pub(super) fn plant(
     }
 }
 
-// Linear tints on the dark thatch. The standing surface rolls down to
+// Linear tints on the dark thatch. With these it gives back what ripe straw does, about two fifths
+// of the red light and a fifth as much of the blue. With less of the blue the fields were yellow at
+// midnight, when all else is blue.
+const STANDING: Vec3 = vec3(3.60, 3.00, 1.24);
+const STUBBLE: Vec3 = vec3(3.13, 2.62, 1.51);
+/// The stalks and ears as they are painted.
+const EAR: Vec3 = vec3(197., 157., 84.);
+
+// The standing surface rolls down to
 // the soil on all four sides, between the first two ranks of stems.
 fn bed(mesh: &mut MeshData, strip: Strip, cut: bool) {
     let length = strip.end - strip.start;
     let width = (strip.outer - strip.inner).abs();
     let rows = (length / 1.7).ceil() as u32;
     let cols = (width / 1.1).ceil() as u32;
-    let colour = if cut {
-        vec3(3.13, 2.62, 1.51)
-    } else {
-        vec3(5.18, 3.17, 0.72)
-    };
+    let colour = if cut { STUBBLE } else { STANDING };
     for row in 0..=rows {
         let out = strip.start + length * row as f32 / rows as f32;
         for col in 0..=cols {
@@ -205,17 +209,14 @@ fn stalks() -> Image {
                 for u in (x - radius).round() as i32..=(x + radius).round() as i32 {
                     if (0..SIZE as i32).contains(&u) {
                         let k = ((SIZE - 1 - y) * SIZE + u as usize) * 4;
-                        pixels[k..k + 4].copy_from_slice(&[
-                            (237. * tone) as u8,
-                            (177. * tone) as u8,
-                            (68. * tone) as u8,
-                            255,
-                        ]);
+                        let [r, g, b] = (EAR * tone).to_array().map(|part| part as u8);
+                        pixels[k..k + 4].copy_from_slice(&[r, g, b, 255]);
                     }
                 }
             };
             if t < 0.79 {
-                paint(axis, 0.62, 0.56 + t * 0.57);
+                // The foot stands in the shade of the others.
+                paint(axis, 0.62, 0.42 + t * 0.71);
                 if (0.34..0.61).contains(&t) {
                     let f = (t - 0.34) / 0.27;
                     paint(axis + leaf * 14. * f, 1.32 * (1. - f), 0.84);
@@ -241,4 +242,41 @@ fn stalks() -> Image {
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     )
+}
+
+/// What straw and the fields give back of the light, red, green and blue. They were so yellow that
+/// they shone by moonlight, beside gates of pale stone that did not.
+#[test]
+fn neither_straw_nor_the_fields_shine_in_the_dark() {
+    // The means of the pictures that they are laid on, in linear light.
+    const THATCH: Vec3 = vec3(0.100, 0.077, 0.057);
+    const EARTH: Vec3 = vec3(0.372, 0.331, 0.286);
+    let painted = stalks().data.unwrap();
+    let ink: Vec<_> = painted.chunks_exact(4).filter(|p| p[3] > 0).collect();
+    let light = ink.iter().map(|p| {
+        let colour = Color::srgb_u8(p[0], p[1], p[2]).to_linear();
+        vec3(colour.red, colour.green, colour.blue)
+    });
+    let ears = light.sum::<Vec3>() / ink.len() as f32;
+    let dull = |back: Vec3| back.x < 0.55 && back.z > 0.14 * back.x;
+    for (what, back) in [
+        ("ears", ears),
+        ("standing", STANDING * THATCH),
+        ("stubble", STUBBLE * THATCH),
+        ("hay", stacks::HAY * THATCH),
+        ("caps", stacks::CAP * THATCH),
+    ] {
+        assert!(dull(back), "{what}: {back}");
+        // Ripe rye is golden still.
+        assert!(
+            back.x > 1.2 * back.y && back.z < 0.45 * back.x,
+            "{what}: {back}"
+        );
+    }
+    for tint in super::land::FIELDS {
+        assert!(dull(tint * EARTH), "{tint}");
+    }
+    // Control: as they were.
+    assert!(!dull(vec3(5.18, 3.17, 0.72) * THATCH));
+    assert!(!dull(vec3(2.36, 1.42, 0.34) * EARTH));
 }
