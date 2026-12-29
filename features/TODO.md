@@ -31,6 +31,7 @@ features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren och Maren
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klar i develop]
 features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [i develop, kvar: folk tar vägen efter den andra bakningen]
 features/vertikalitet/M9D_sista_biten_mot_bellstand.md [formen godkänd av bild (992), skriven till 51, inte byggd]
+features/vertikalitet/M15_vid_murens_fot.md [till 55: gatan innanför muren, planen för norr och öster väntar på ja, delarna skrivna]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [portvägen innanför Stone Gate i develop (50), murarmästarens gata godkänd som förhandsbild (992) och skriven till 51, inte byggd]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [husen innanför Wool Gate i develop (50)]
 features/vertikalitet/M13_stadsportarna.md [River Gate godkänd som förhandsbild (1081) och skrivs till 53, Stone Gate, Wool Gate, Harne Gate och Reed Postern är förslag och väntar på beslut]
