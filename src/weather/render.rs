@@ -106,6 +106,9 @@ pub(super) enum Veil {
     /// black line. It goes over into the blue in three degrees, for higher up it would hide the
     /// last light of the evening.
     Edge,
+    /// The haze once more, over the glow. That shone on the land that goes on behind the domes and
+    /// not on the land before them, and the two met in a line under the sun.
+    Land,
 }
 
 type VeilQuery<'w, 's> = Query<
@@ -304,6 +307,7 @@ pub(super) fn setup_weather_rendering(
         Veil::Air,
         Veil::Glow,
         Veil::Edge,
+        Veil::Land,
     ] {
         commands.spawn((
             Name::new(match veil {
@@ -313,20 +317,23 @@ pub(super) fn setup_weather_rendering(
                 Veil::Air => "Weather air before the horizon",
                 Veil::Glow => "Weather glow round the sun",
                 Veil::Edge => "Weather haze over the horizon by night",
+                Veil::Land => "Weather haze over the land under the sun",
             }),
             veil,
             Mesh3d(meshes.add(veil_mesh(veil))),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: Color::NONE,
                 alpha_mode: match veil {
-                    Veil::Closed | Veil::Low | Veil::Air | Veil::Edge => AlphaMode::Blend,
+                    Veil::Closed | Veil::Low | Veil::Air | Veil::Edge | Veil::Land => {
+                        AlphaMode::Blend
+                    }
                     Veil::Dark | Veil::Glow => AlphaMode::Add,
                 },
                 unlit: true,
                 // It is all behind the haze, and has its colours without it. Only over the
                 // land the haze is to be as golden towards the sun as in front of it. So far
                 // off nothing but the haze is seen of those, whatever their own colour is.
-                fog_enabled: matches!(veil, Veil::Low | Veil::Edge),
+                fog_enabled: matches!(veil, Veil::Low | Veil::Edge | Veil::Land),
                 // Drawn before the sheets, the rain and the smoke. Bevy keeps the place they had
                 // when their colour last changed, so the bias is to reach across the city.
                 depth_bias: match veil {
@@ -334,8 +341,10 @@ pub(super) fn setup_weather_rendering(
                     Veil::Dark => -1_410.0,
                     Veil::Low => -1_390.0,
                     Veil::Edge => -1_387.0,
-                    Veil::Air => -1_385.0,
-                    Veil::Glow => -1_380.0,
+                    Veil::Glow => -1_384.0,
+                    Veil::Land => -1_382.0,
+                    // The land under the sun has it before its haze as all the other land has.
+                    Veil::Air => -1_380.0,
                 },
                 double_sided: true,
                 cull_mode: None,
@@ -646,6 +655,9 @@ fn veil_mesh(veil: Veil) -> Mesh {
     const EDGE_DEG: [f32; 12] = [
         -8.0, -0.15, 0.0, 0.25, 0.5, 0.8, 1.15, 1.5, 2.0, 2.5, 3.0, 90.0,
     ];
+    const LAND_DEG: [f32; 12] = [
+        -8.0, -0.15, 0.0, 0.15, 0.35, 0.6, 0.85, 1.1, 1.4, 1.7, 2.0, 90.0,
+    ];
     /// Degrees from the sun.
     const BESIDE_DEG: [f32; 12] = [
         54.0, 40.0, 30.0, 22.0, 16.0, 11.0, 7.0, 4.0, 2.5, 1.5, 0.7, 0.0,
@@ -661,6 +673,7 @@ fn veil_mesh(veil: Veil) -> Mesh {
         Veil::Glow => BESIDE_DEG.map(|beside| 90.0 - beside),
         Veil::Low | Veil::Air => HAZE_DEG,
         Veil::Edge => EDGE_DEG,
+        Veil::Land => LAND_DEG,
         Veil::Closed | Veil::Dark => HEIGHTS_DEG,
     };
     let (mut positions, mut colors) = (Vec::new(), Vec::new());
@@ -677,6 +690,7 @@ fn veil_mesh(veil: Veil) -> Mesh {
             Veil::Dark => [1.0, 1.0, 1.0, if height < 0.0 { 0.0 } else { low }],
             Veil::Low | Veil::Air => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 6.0)],
             Veil::Edge => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 3.0)],
+            Veil::Land => [1.0, 1.0, 1.0, 1.0 - smoothstep(height / 2.0)],
             Veil::Glow => {
                 let share = glow(90.0 - height) - glow(BESIDE_DEG[0]);
                 [share, share, share, 1.0]
@@ -747,7 +761,7 @@ pub(super) struct Sky {
     /// Where the sun is.
     sun: Vec3,
     /// The colours of the domes, in the order of `Veil`. No alpha: it is not there.
-    veils: [Color; 6],
+    veils: [Color; 7],
 }
 
 impl Sky {
@@ -818,7 +832,7 @@ pub(super) fn compose_environment(
         far: (lit / HAZE_DIMS).min(1.0),
         moon: moon::Moon::at(clock, &weather),
         sun: solar_direction(fraction),
-        veils: [Color::NONE; 6],
+        veils: [Color::NONE; 7],
     };
     // What there is of light in the air, where the full sun outside it is one.
     let mut key = LinearRgba::BLACK;
@@ -967,6 +981,8 @@ pub(super) fn compose_environment(
         Color::from(glow).with_alpha(shining),
         // It is closed long before the one that lies there by day is gone.
         haze.with_alpha((6.0 * dark).min(1.0)),
+        // As soon as there is any of the glow, which grows in as many steps, all of this is there.
+        haze.with_alpha((32.0 * shining).min(1.0)),
     ];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
         let sheltered = cover.is_sheltered(transform.translation());
@@ -983,7 +999,8 @@ pub(super) fn compose_environment(
             ),
             Color::srgba(0.59, 0.73, 0.95, 0.035 * (1.0 - cloud)),
         );
-        fog.directional_light_exponent = 20.0;
+        // As wide as the glow over it, which is broad when the sun is low.
+        fog.directional_light_exponent = 20.0 - 8.0 * gold;
         fog.falloff = FogFalloff::from_visibility_squared(visibility);
         if let Some(mut environment) = environment {
             environment.intensity = (0.65 * (1.0 - cloud * 0.60)).max(0.18);
