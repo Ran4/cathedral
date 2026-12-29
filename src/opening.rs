@@ -272,7 +272,8 @@ fn expect_the_light_of_the_sky(
     }
 }
 
-/// Says how much goes to the graphics card in this frame, if it is much.
+/// Says how much goes to the graphics card in this frame, if it is much. The smoke and the
+/// animals send their shapes anew in every frame, but those are small.
 fn weigh_what_is_sent(
     pictures: Res<ExtractedAssets<GpuImage>>,
     meshes: Res<ExtractedAssets<RenderMesh>>,
@@ -288,7 +289,7 @@ fn weigh_what_is_sent(
         .iter()
         .filter_map(|(_, mesh)| RenderMesh::byte_len(mesh))
         .sum();
-    if megabytes(of_pictures + of_meshes) > 0 {
+    if megabytes(of_pictures + of_meshes) > 4 {
         info!(
             "[opening] to the graphics card in one frame: {} pictures, {} MB, and {} meshes, {} MB",
             pictures.extracted.len(),
