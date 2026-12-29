@@ -22,14 +22,17 @@ use bevy::{
     camera::visibility::{NoCpuCulling, VisibilitySystems},
     core_pipeline::blit::{BlitPipeline, BlitPipelineKey},
     ecs::system::SystemParam,
-    light::AtmosphereEnvironmentMapLight,
-    pbr::{PreparedMaterial, RenderMaterialInstances},
+    light::{AtmosphereEnvironmentMapLight, EnvironmentMapLight},
+    pbr::{LightProbeComponent, PreparedMaterial, RenderMaterialInstances, RenderViewLightProbes},
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
         camera::ExtractedCamera,
         erased_render_asset::ErasedRenderAssets,
+        mesh::{RenderMesh, allocator::allocate_and_free_meshes},
+        render_asset::{ExtractedAssets, RenderAsset, RenderAssets, prepare_assets},
         render_resource::{PipelineCache, SpecializedRenderPipelines, TextureFormat},
+        texture::GpuImage,
         view::{ColorGrading, ColorGradingGlobal, ExtractedView},
     },
     shader::Shader,
@@ -243,6 +246,61 @@ fn build_the_title_first(
     }
 }
 
+/// Tells the renderer from its first frame on that the sky lights what the camera sees.
+///
+/// The light itself comes most of a second later (`attach_sky_probe_once_rendering` in
+/// src/controller.rs), and a program built for a view without it is no good for one that has it.
+/// So everything that the camera sees was built for nothing first, and then once more. An empty
+/// list of such lights gives none, as no list does, and the real one takes its place.
+///
+/// `CATHEDRAL_LATE_SKY=1` leaves it out, for measuring.
+#[allow(clippy::type_complexity)]
+fn expect_the_light_of_the_sky(
+    mut commands: Commands,
+    views: Query<
+        Entity,
+        (
+            With<Camera3d>,
+            Without<RenderViewLightProbes<EnvironmentMapLight>>,
+        ),
+    >,
+    images: Res<RenderAssets<GpuImage>>,
+) {
+    for view in &views {
+        // As the renderer makes the list of a view that has no light of its own.
+        let none = EnvironmentMapLight::create_render_view_light_probes(None, &images);
+        commands.entity(view).insert(none);
+    }
+}
+
+/// Says how much goes to the graphics card in this frame, if it is much. The smoke and the
+/// animals send their shapes anew in every frame, but those are small.
+fn weigh_what_is_sent(
+    pictures: Res<ExtractedAssets<GpuImage>>,
+    meshes: Res<ExtractedAssets<RenderMesh>>,
+) {
+    let megabytes = |bytes: usize| bytes / 1_000_000;
+    let of_pictures: usize = pictures
+        .extracted
+        .iter()
+        .filter_map(|(_, picture)| GpuImage::byte_len(picture))
+        .sum();
+    let of_meshes: usize = meshes
+        .extracted
+        .iter()
+        .filter_map(|(_, mesh)| RenderMesh::byte_len(mesh))
+        .sum();
+    if megabytes(of_pictures + of_meshes) > 4 {
+        info!(
+            "[opening] to the graphics card in one frame: {} pictures, {} MB, and {} meshes, {} MB",
+            pictures.extracted.len(),
+            megabytes(of_pictures),
+            meshes.extracted.len(),
+            megabytes(of_meshes)
+        );
+    }
+}
+
 /// Keeps what was read early until the renderer asks for it.
 #[derive(Resource)]
 struct ReadEarly(#[allow(dead_code)] Handle<Shader>);
@@ -264,6 +322,22 @@ impl Plugin for OpeningPlugin {
                         .after(RenderSystems::ExtractCommands)
                         .before(RenderSystems::PrepareAssets),
                     count_what_is_missing.in_set(RenderSystems::Cleanup),
+                    (|| start::done("handed over"))
+                        .before(RenderSystems::ExtractCommands)
+                        .run_if(is_waited_for),
+                    weigh_what_is_sent
+                        .after(RenderSystems::ExtractCommands)
+                        .before(RenderSystems::PrepareAssets)
+                        .run_if(is_waited_for),
+                    // These two go to the card beside each other, so each is told by itself.
+                    (|| start::done("pictures up"))
+                        .in_set(RenderSystems::PrepareAssets)
+                        .after(prepare_assets::<GpuImage>)
+                        .run_if(is_waited_for),
+                    (|| start::done("meshes up"))
+                        .in_set(RenderSystems::PrepareAssets)
+                        .after(allocate_and_free_meshes)
+                        .run_if(is_waited_for),
                     (|| start::done("pictures sent"))
                         .after(RenderSystems::PrepareAssets)
                         .before(RenderSystems::PrepareMeshes)
@@ -274,6 +348,16 @@ impl Plugin for OpeningPlugin {
                         .run_if(is_waited_for),
                 ),
             );
+            if std::env::var_os("CATHEDRAL_LATE_SKY").is_some() {
+                info!("[opening] the programs are not told of the light of the sky");
+            } else {
+                render.add_systems(
+                    Render,
+                    expect_the_light_of_the_sky
+                        .after(RenderSystems::ExtractCommands)
+                        .before(RenderSystems::PrepareAssets),
+                );
+            }
             let early = read_early(app.world().resource::<AssetServer>());
             app.insert_resource(early);
         }
@@ -393,8 +477,8 @@ fn look_everywhere_in_the_dark(
 struct City<'w, 's> {
     missing: Res<'w, Missing>,
     cast: Option<Res<'w, SmartActorHudState>>,
-    /// The light of the sky comes to the camera a little after the start, and then
-    /// every program in sight is built once more for it.
+    /// The light of the sky comes to the camera a little after the start, and the city is
+    /// not shown without it.
     lit: Query<'w, 's, (), (With<PlayerCamera>, With<AtmosphereEnvironmentMapLight>)>,
 }
 

@@ -826,6 +826,15 @@ fn the_shipped_city_round_trips_through_a_save_slot_unchanged() {
     let c = City::from_checkpoint(read.checkpoint, a.spatial_seq).expect("restores");
     let restored = started.elapsed();
     let _ = std::fs::remove_dir_all(&dir);
+    // An engine hashes its map once. Both saves carry what a load would hash now.
+    let host = config(Office::Dayspring);
+    let map = cathedral_sim::geometry_fingerprint(
+        host.nav.as_deref(),
+        &assets().areas,
+        &host.shelters,
+    );
+    assert_eq!(game.checkpoint.geometry, map);
+    assert_eq!(c.engine.checkpoint(c.now).geometry, map);
     eprintln!(
         "[checkpoint] authored city ({}): capture {:.1} ms, encode+check+gzip {:.1} ms, \
          write {:.1} ms, read+decode {:.1} ms, restore {:.1} ms, {} bytes JSON, {} bytes on disk",
@@ -7735,6 +7744,18 @@ fn a_crowded_city_checkpoint_costs() {
 mod slow {
     #[test]
     #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn nobody_stands_in_anybody_all_day() {
+        super::apart::nobody_stands_in_anybody_all_day()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
+    fn without_the_rule_they_stand_in_each_other() {
+        super::apart::without_the_rule_they_stand_in_each_other()
+    }
+
+    #[test]
+    #[ignore = "slow: the acceptance gate runs it with -- --ignored slow::"]
     fn an_idle_city_at_sixty_times_rings_in_the_night_identically() {
         super::an_idle_city_at_sixty_times_rings_in_the_night_identically()
     }
@@ -7883,6 +7904,9 @@ mod at_work;
 
 #[path = "checkpoints/outings.rs"]
 mod outings;
+
+#[path = "checkpoints/apart.rs"]
+mod apart;
 
 #[path = "checkpoints/rain_work.rs"]
 mod rain_work;

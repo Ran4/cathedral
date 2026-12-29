@@ -131,7 +131,13 @@ alla 28 skydd, i båda städernas nät.
 
 **Möjligt senare, behövs inte nu** (orkestratorns beslut 2026-12-25):
 
-* **Ögonblicksbilden i bildrutan efter rundan,** som rörelsen redan görs. Den tar 4 ms och är det som är kvar av topparna.
+* **Ögonblicksbilden i bildrutan efter rundan,** som rörelsen redan görs. Det är bilden av staden som simuleringen skickar till
+  det som ritas, inte en sparning. Den tog 4 ms i utvecklingsbygget. I release tar den omkring 2,6 ms, ungefär varannan sekund,
+  och bildrutan blir inte längre av den (50, leverans 1022). Där är det rundan som är kvar av topparna.
+* **Sparningen** är något annat. Spelet sparar bara med F6 eller i ett manus, aldrig av sig självt. Kopian av
+  staden tas på huvudtråden. Den tog oftast 2,3 till 5 ms i utvecklingsbygget, då kontrollsumman över gatunätet räknades om varje gång
+  (till och med 51). Med `CATHEDRAL_PERF` står den som `pump: saving` i `perf_frames.jsonl`. Den
+  delas inte upp på flera bildrutor (orkestratorns beslut 2026-12-29), om den inte tar mer än 10 ms med 1 000 extra invånare.
 * **Avståndstabellerna** i förväg i stället för första gången någon frågar. De gav de längsta `turns` i 45, 10,0 ms.
 * **Full optimering av simuleringen** (`opt-level = 3`, incheckningen `50a33e7` på `vertical/t3c-jonet-och-opt`). Den är inte med
   i 45, så vinsten ovan är nådd utan den. Den ger alla program nya filnamn och kostar omkring 28 GB i byggytorna.
@@ -174,7 +180,7 @@ klockslaget lika gärna som på platsen. I den platta staden finns det inte alls
 
 1. **Hacket.** Skrivet, se ovan.
 2. **Tid på delarna av en tick.** Skrivet. Med `CATHEDRAL_PERF` har varje del en egen prob (`pump: movement`,
-   `law`, `rumours`, `round`, `turns`, `publishing`, `hand-over`), och `perf_frames.jsonl` har dem för varje
+   `law`, `rumours`, `round`, `turns`, `publishing`, `hand-over`, och `saving` när någon sparar), och `perf_frames.jsonl` har dem för varje
    bildruta. Tiden mellan två bildrutor delas i väntan på renderartråden, överlämningen och resten.
 3. **Rörelsen och rundan i var sin bildruta.** Skrivet. Efter ett steg väntar rundan till nästa bildruta, när
    spelet ritar fler än 43 i sekunden. Räknat vid 116: förut 69 av 386 rundor i samma bildruta som ett steg,

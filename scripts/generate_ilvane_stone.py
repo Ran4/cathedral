@@ -119,13 +119,19 @@ def repaired(c, span, sid, count, joint, up, edge, n_big, round_m):
     return count, found
 
 
-def ashlar(n=2048, span=5.4, seed=29064, largest=False):
-    """Low courses of one warm stone, no two blocks of it quite alike, with great stains and
-    soft runs of rain that go across the joints."""
+def ashlar_stones(n=2048, span=5.4, seed=29064):
+    """Where each stone of the ashlar lies. `generate_ilvane_verses.py` cuts its strokes in them."""
     c = Cloth(n, seed)
-    r, noise = c.r, c.noise
     sid, count, joint, up, edge, _ = masonry(c, span, [0.125, 0.15, 0.18, 0.215], [1.1, 1.6, 2.2, 2.9], 0.009, 0.028, 0.006)
     count, found = repaired(c, span, sid, count, joint, up, edge, 12, 0.03)
+    return c, sid, count, joint, up, found
+
+
+def ashlar(n=2048, span=5.4, largest=False):
+    """Low courses of one warm stone, no two blocks of it quite alike, with great stains and
+    soft runs of rain that go across the joints."""
+    c, sid, count, joint, up, found = ashlar_stones(n, span)
+    r, noise = c.r, c.noise
     j = joint + 0.004 * noise(220) + 0.003 * noise(520)
     open_ = np.clip(1 - (j - 0.0035) / 0.005, 0, 1)
     worn = np.clip(1 - (j - 0.003) / 0.022, 0, 1)

@@ -69,6 +69,8 @@ VIEWS |= {
     "reach": towards((139.0, 193.0), (179.0, 166.5), -8), "stonegate": towards((308.0, 95.0), (271.25, 97.75), -8),
     "woolgate": towards((-24.3, 336.0), (-24.25, 307.0), -8), "totallage": towards((-119.0, 95.5), (-153.5, 98.0), -8),
     "forecourt": towards((52.0, 102.0), (-2.0, 125.0), -10),
+    # Where two pieces of a street meet: across it from a house on River Cartway, and beside it.
+    "pieces": ((-284.5, -92.0), (212, -8)), "piecesnear": towards((-281.2, -91.0), (-280.35, -87.6), -26),
 }
 
 PRELUDE = """

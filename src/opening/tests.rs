@@ -1,4 +1,7 @@
-use bevy::{core_pipeline::blit::BlitPlugin, shader::ShaderLoader, time::TimeUpdateStrategy};
+use bevy::{
+    core_pipeline::blit::BlitPlugin, ecs::system::RunSystemOnce, shader::ShaderLoader,
+    time::TimeUpdateStrategy,
+};
 
 use super::*;
 use crate::fonts::CathedralFontsPlugin;
@@ -144,6 +147,28 @@ fn in_the_dark_the_camera_takes_in_the_whole_city_and_shows_none_of_it() {
     frames(&mut app, QUIET_FRAMES);
     assert!(!opening(&app).is_dark());
     assert_eq!(eyes(&mut app), (false, 0.0, true));
+}
+
+/// The programs of the city are built for a view with a light of the sky or for one without.
+#[test]
+fn a_view_expects_the_light_of_the_sky_until_it_has_it() {
+    type Lights = RenderViewLightProbes<EnvironmentMapLight>;
+    let mut world = World::new();
+    world.init_resource::<RenderAssets<GpuImage>>();
+    let first = world.spawn(Camera3d::default()).id();
+    let mut light =
+        EnvironmentMapLight::create_render_view_light_probes(None, &RenderAssets::default());
+    light
+        .main_entity_to_render_light_probe_index
+        .insert(first.into(), 0);
+    let lit = world.spawn((Camera3d::default(), light)).id();
+    let shadow = world.spawn_empty().id();
+    world.run_system_once(expect_the_light_of_the_sky).unwrap();
+    let lights = |thing: Entity| {
+        let lights = world.get::<Lights>(thing)?;
+        Some(lights.main_entity_to_render_light_probe_index.len())
+    };
+    assert_eq!([first, lit, shadow].map(lights), [Some(0), Some(1), None]);
 }
 
 /// The path is the renderer's own. If it moved, the title would come late again, and only

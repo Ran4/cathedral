@@ -6,7 +6,11 @@
 //! the masons left the squint. Nobody walks nearer than a quarter of a metre, and nothing
 //! under 2.5 m stands further out than that.
 
-use super::stone::*;
+use super::{
+    LANE_LIGHT,
+    stone::*,
+    verses::{CELL_M, SIDE, VERSES},
+};
 use crate::city::cathedral::carve::*;
 use bevy::{math::vec2, prelude::*};
 
@@ -428,6 +432,31 @@ fn squint(b: &mut Works, w: &Wall) {
         ];
         beam(m, ends, [0.006, 0.006], w.out, 4 + i);
     }
+}
+
+/// Whoever brings honest news to the squint gets a verse for it, and cuts a stroke in the wall there,
+/// five and five. The oldest are all but worn away. Those low down are the children's. The picture
+/// has the depth of them, so that they lie in the stone and not on it.
+pub(super) fn verses(w: &Wall) -> Carving {
+    let mut m = Carving::new(1.);
+    for ([u, y], size, turn, place) in VERSES {
+        // As light as the stone they are cut in, which is darker towards its foot. The rain and the
+        // moss come later, as on the wall.
+        let light = 0.84 + 0.16 * ((y + 0.1) / 1.2).clamp(0., 1.);
+        m.brush(LANE_LIGHT.map(|c| c * light));
+        let half = CELL_M / 2. * size;
+        let (sin, cos) = (turn.sin(), turn.cos());
+        let corners = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]];
+        m.face(
+            corners.map(|[a, b]| {
+                let along = u + (a * cos - b * sin) * half;
+                w.at(along, y + (a * sin + b * cos) * half, 0.003)
+            }),
+            w.out,
+            corners.map(|[a, b]| vec2(place[0] + 0.5 + a * 0.5, place[1] + 0.5 - b * 0.5) / SIDE),
+        );
+    }
+    m
 }
 
 /// Elbows and bowls have worn a hollow in the shelf. It is one stone of the wall that was

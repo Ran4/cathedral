@@ -107,6 +107,8 @@ def wall():
     cloud = s.clouds(1.6, 0.6, 0.24)
     ragged = joint + 0.0045 * s.noise(0.03) + 0.003 * s.noise(0.0125)
     face = step(ragged, 0.002, 0.014)
+    # For the relief a stone rounds off over the breadth of a finger.
+    dome = step(ragged, -0.002, 0.036)
     light = np.clip(r.normal(0, 0.055, count), -0.16, 0.12)
     warm = np.clip(r.normal(0, 0.008, count), -0.016, 0.022)
     tone = np.array([175, 167, 155], F) * (1 + light[:, None])
@@ -137,11 +139,11 @@ def wall():
 
     out = r.normal(0, 0.006, count).astype(F)[stone]
     lean = r.normal(0, 0.0025, count).astype(F)[stone] * s.noise(0.9)
-    high = face * (0.015 + out + lean) + 0.0035 * grain * (0.35 + face)
+    high = dome * (0.015 + out + lean) + 0.0035 * grain * (0.35 + face)
     high += 0.0042 * s.noise(0.11) * face - 0.0055 * pits - 0.006 * gone * (1 - face)
     high += 0.008 * smear * (1 - face)
     high *= RELIEF
-    return np.uint8(np.clip(rgb + 0.5, 0, 255)), relief(high, s)
+    return np.uint8(np.clip(rgb + 0.5, 0, 255)), relief(high, s, 0.42)
 
 
 def block():
@@ -171,13 +173,15 @@ def lime():
     return np.uint8(np.clip(np.dstack([rgb, alpha * 255]) + 0.5, 0, 255))
 
 
-def relief(high, s):
-    """The normals of a height in metres, at half the size. Green points up in the picture."""
+def relief(high, s, most):
+    """The normals of a height in metres, at half the size. Green points up in the picture. No slope is
+    steeper than `most`: the sun strokes along the wall of the lane, and lit every steep edge like a wire."""
     high = high.reshape(s.n // 2, 2, s.n // 2, 2).mean(axis=(1, 3))
     k = s.n / (4 * s.span)
     dx = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) * k
     dy = (np.roll(high, -1, 0) - np.roll(high, 1, 0)) * k
-    n = np.stack([-dx, dy, np.ones_like(dx)], -1)
+    ease = 1 / np.sqrt(1 + (dx * dx + dy * dy) / most**2)
+    n = np.stack([-dx * ease, dy * ease, np.ones_like(dx)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     return np.uint8(np.clip(n * 127.5 + 128, 0, 255))
 

@@ -347,7 +347,9 @@ class Kit:
                 flat = unit(np.cross(q[2] - q[0], q[3] - q[1]))
                 flat = flat if flat[1] > 0 else -flat
                 nn = [unit(vec(p[0] / wide[0] ** 2, 0.55 / max(wide) + p[1], p[2] / wide[1] ** 2)) + flat for p in q]
-                m.face([f.at(*p) for p in q], f.way(*flat), [(p[0], p[2]) for p in q], [f.way(*v) for v in nn])
+                # Trodden in to the ground at its edge, and with runs where it has slid.
+                tones = [min(1, 0.62 + 0.55 * max(p[1], 0) / high) * (1 + 0.10 * float(noise([(p[0] * 9, p[1] * 5, p[2] * 9)], seed + 2)[0])) for p in q]
+                m.face([f.at(*p) for p in q], f.way(*flat), [(p[0], p[2]) for p in q], [f.way(*v) for v in nn], tones)
 
     def carved(self, f, size, count, high, holds=lambda u, v: True, deep=0.1, base=(1, 1, 1), m=None):
         """A face cut in relief: `high(u, v)` is its height over the plane z = 0 of the frame, `u` and
@@ -395,10 +397,14 @@ class Kit:
                 c = [(i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)] if i else [(0, 0), (1, k), (1, k + 1)]
                 m.face([f.at(*at[a][b], h[a][b]) for a, b in c], f.z, [(at[a][b][0], -at[a][b][1]) for a, b in c], [n[a][b] for a, b in c],
                        [dust[a][b] for a, b in c])
+        run = 0.0
         for k in range(spokes):
             p, q = at[rings][k], at[rings][k + 1]
-            out = f.way(p[0] + q[0], p[1] + q[1], 0)
-            m.quad(f.at(*p, h[rings][k]), f.at(*q, h[rings][k + 1]), f.at(*q, -deep), f.at(*p, -deep), normal=out)
+            out, step = f.way(p[0] + q[0], p[1] + q[1], 0), hypot(q[0] - p[0], q[1] - p[1])
+            # The picture runs on round the edge. When each piece began it anew the stone had the tread of a tyre.
+            ends = [(run, -h[rings][k]), (run + step, -h[rings][k + 1]), (run + step, deep), (run, deep)]
+            m.face([f.at(*p, h[rings][k]), f.at(*q, h[rings][k + 1]), f.at(*q, -deep), f.at(*p, -deep)], out, ends)
+            run += step
         m.face([f.at(*p, -deep) for p in at[rings][:-1]], -f.z, at[rings][:-1])
 
     # Things.

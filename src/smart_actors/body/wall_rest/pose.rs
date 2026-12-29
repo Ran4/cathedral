@@ -207,6 +207,7 @@ impl Frame {
         root: &Transform,
         rig: &BodyRig,
         parts: &mut Query<&mut Transform, Without<ActorView>>,
+        feet: [Quat; 2],
     ) {
         let local = self.local(root, self.body.translation);
         pose.pelvis = JointDelta {
@@ -243,7 +244,7 @@ impl Frame {
             );
             shin.blend_over(JointDelta::from_rotation(leg.shin), self.weight);
             if let Ok(mut foot) = parts.get_mut(rig.feet[i]) {
-                foot.rotation = Quat::IDENTITY.slerp(leg.boot, self.weight);
+                foot.rotation = feet[i].slerp(leg.boot, self.weight);
             }
         }
         // Tip the hem around the waist so the raised knee has cloth

@@ -73,3 +73,29 @@ gårdens solider med. Då kan undantagen för gården i `no_walkable_cell_is_sol
 `city::coswald::tests` håller måtten ovan i båda städerna, med motfall för gånglinjerna, fickorna och kollisionen. Bilder
 tas i ögonhöjd från Stone Gate, ritgolvet, Fabric Way, logen, södra sidan och inne under loftet, dag och kväll, i båda
 städerna.
+
+## Småfel rättade till 52
+
+Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
+
+* **Marken såg ut som konfetti.** Flisorna är färre, grå och delvis nedtrampade i mörkare lera.
+* **Den huggna rosetten på bänken liknade ett bildäck.** Där ligger ett stycke masverk med två trepass, som i loren.
+* **Stenskrotet är grå sten** i stället för bruna klossar, och **repen** är mörka och lindade i stället för gula ringar.
+* **Himlen syntes genom loftet,** som vita streck mellan golvbräderna och en springa längs väggens fot. Båda är täta.
+* **Kalken** har form i solen i stället för att vara utfrätt.
+
+Trianglar: 156 924, förut 156 775. Hindren är oförändrade.
+
+## Helgonet som muren behöll, till 52
+
+Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt.
+
+Coswald the Wall-Wright gick in i bräschen och bad dem lägga skiften fram till honom. I tre anfall höll han den gröna
+muren, och den behöll honom. Under provfönstret, på gårdens baksida, provar murarna honom i muren.
+
+* Armarna går ner och bakåt mot stenarna, och huvudet är sänkt. **Medvetet avsteg:** loren säger "with his back and spread
+  arms", men med utbredda armar läses han som ett krucifix. Orkestratorn valde de sänkta (2026-12-29).
+* Muren sväller ut runt honom i fyra skift till bältet, med ett femte vid hans högra hand, som den redan har slukat.
+* Han når högst 15 cm ut under 1,9 m och behöver inget eget hinder.
+* **Gården har nu 159 500 trianglar av 160 000.** Allt nytt måste betalas med något annat. Undersidor som vilar på sten och
+  en femtedel av nätet i masverket är borttagna för att ge plats.
