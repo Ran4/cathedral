@@ -38,6 +38,7 @@ import slip  # noqa: E402
 import stock  # noqa: E402
 import stores  # noqa: E402
 import trades  # noqa: E402
+import trialwall  # noqa: E402
 import warden  # noqa: E402
 import westway  # noqa: E402
 import ways  # noqa: E402
@@ -1636,7 +1637,7 @@ def build(street):
         n, r = street.numbers.get(h.id, place), casts[place]
         if h.id in street.own:
             # What its people have before the house and nothing else: the city builds the house as ever.
-            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | stores.PIECES | warden.PIECES, approach.AFAR | stores.AFAR | warden.AFAR))
+            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | stores.PIECES | warden.PIECES | trialwall.PIECES, approach.AFAR | stores.AFAR | warden.AFAR | trialwall.AFAR))
             by_id[h.id], h.openings, h.parts, h.sails = h, [], [], []
             for city in (None, LEVEL, TERRACES):
                 k, simple = Kit(fronts + n if city is None else grounds + 300 + n), Kit(1)

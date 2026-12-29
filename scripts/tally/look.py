@@ -481,12 +481,16 @@ for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []
                     LENGTHS.setdefault((street.name, int(stretch)), ([], [], change))[int(part >= parts)].append((made, p.mean(0)))
 
 
-def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1)):
-    """A piece of level or climbing ground, by the plan."""
+def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1), but=None):
+    """A piece of level or climbing ground, by the plan, without what lies in the square `but`."""
     X, Z = np.meshgrid(xs, zs, indexing="ij")
     p = np.stack([X - PLACE[0], ground(X, Z) - BASE + lift, Z - PLACE[1]], -1).reshape(-1, 3)
     k = np.arange(len(xs) * len(zs)).reshape(len(xs), len(zs))
     a, b, c, d = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel(), k[:-1, 1:].ravel()
+    if but is not None:
+        x0, x1, z0, z1 = but
+        own = ~((X.ravel()[a] > x0) & (X.ravel()[c] < x1) & (Z.ravel()[a] > z0) & (Z.ravel()[c] < z1))
+        a, b, c, d = a[own], b[own], c[own], d[own]
     i = np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)])
     mesh(name, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile, np.ones_like(p) * tint, i, m)
 
@@ -528,10 +532,12 @@ def off_road(p):
 
 if STREET:
     low, high_ = road.min(0) - 60, road.max(0) + 60
-    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"])
+    # Under the finer ground it would come up through the street at the foot of a wall, as great heaps.
+    fine = np.load(OPT["fine"] or OPT["ground"]) if grid is not None else None
+    near_by = None if grid is None else [float(e) for at, n in ((fine["x0"], fine["h"].shape[0]), (fine["z0"], fine["h"].shape[1])) for e in (at, at + fine["step"] * (n - 1))]
+    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"], but=near_by)
     if grid is not None:
         # Close by it is measured every 25 cm. What falls steeply is a wall, and the stairs lie on it.
-        fine = np.load(OPT["fine"] or OPT["ground"])
         F, x_, z_ = fine["h"].copy(), fine["x0"] + fine["step"] * np.arange(fine["h"].shape[0]), fine["z0"] + fine["step"] * np.arange(fine["h"].shape[1])
         X, Z = np.meshgrid(x_, z_, indexing="ij")
         steep = np.zeros((len(x_) - 1, len(z_) - 1), bool)
@@ -848,6 +854,17 @@ for b in plan["buildings"]:
     house(b)
 for row in (ROOT / "crates/cathedral-sim/src/terrain/walls.tsv").read_text().splitlines()[1:] if (ON_NORTH or STREET) and grid is not None else ():
     terrace([tuple(map(float, p.split(","))) for p in row.split("\t")])
+# The buttresses of those walls.
+for row in (ROOT / "scripts/terrain/buttresses.tsv").read_text().splitlines()[1:] if STREET and grid is not None else ():
+    q = np.array(list(map(float, row.split("\t")))).reshape(4, 2)
+    if off_road(q.mean(0)) < AROUND:
+        n_ = (q[1] - q[0]) / max(np.linalg.norm(q[1] - q[0]), 1e-6)
+        ends = [q.mean(0) + e * np.linalg.norm(d) * d / np.linalg.norm(d) for d in (q[1] - q[0], q[2] - q[1]) for e in (-0.9, 0.9)]
+        hi, lo = (f(float(ground(*e)) for e in ends) for f in (max, min))
+        size = np.linalg.norm(q[1] - q[0]) / 2, np.linalg.norm(q[2] - q[1]) / 2
+        box((-size[0], size[0]), (lo - BASE - 0.3, hi - BASE - 0.25), (-size[1], size[1]), city["fieldstone"], degrees(atan2(-n_[1], n_[0])), q.mean(0), tint=(3, 3, 3))
+
+
 def stairs(row):
     """A great stair of the terraces, step by step, with a low wall on both sides."""
     fx, fz, hx, hz, n, fl, fr, hl, hr, *ys = map(float, row.split("\t"))
