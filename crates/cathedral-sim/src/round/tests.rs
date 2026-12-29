@@ -9977,6 +9977,34 @@ fn the_crowd_is_housed_at_its_own_doors_and_the_cast_keeps_its_bake() {
     );
 }
 
+/// Two can end in one point: a household wakes up at its door, and a walk ends where somebody
+/// already is. The first to notice it steps aside, and the other stays.
+#[test]
+fn whoever_stands_in_somebody_steps_aside() {
+    let nav = nav();
+    let at = crate::crowd::spread_over_walkable(&nav, 8)[3];
+    let mut world = base_world();
+    let [one, other] = ["cast0", "cast1"].map(|id| {
+        world.add_character(person(id, at, None, Significance::Ambient));
+        ActorId::from_raw(id)
+    });
+    let mut round = Round::new();
+    round.seed(&mut world, &nav, 0.0, &clock_at(Office::Dayspring));
+    for id in [&one, &other] {
+        world.characters.get_mut(id).unwrap().state.position_m = at;
+    }
+    let aside = round.step_out_of(&world, &nav, &one, at).expect("room beside");
+    assert!((0.6..=2.0).contains(&aside.distance(at)), "{aside:?}");
+    // While that one goes there, the other has no reason to move.
+    set_route(&mut world, &one, vec![aside]);
+    assert_eq!(round.step_out_of(&world, &nav, &other, at), None);
+    // Control: nobody moves for somebody who stands a step away.
+    let first = world.characters.get_mut(&one).unwrap();
+    first.state.movement = None;
+    first.state.position_m = aside;
+    assert_eq!(round.step_out_of(&world, &nav, &other, at), None);
+}
+
 /// The payoff, pinned where it actually happens: with a bed, `build_legs` stops
 /// dropping the archetype's `"home"` leg, so a generated tradesman has an
 /// evening leg that walks them into a residential lane. The no-trade cohort

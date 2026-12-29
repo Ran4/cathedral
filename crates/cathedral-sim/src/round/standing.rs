@@ -226,6 +226,45 @@ impl Round {
         beside.flatten().filter(|p| *p != at)
     }
 
+    /// Where `id`, who is where they belong at `anchor`, steps when they stand in somebody. That one
+    /// stays: whoever is the first to notice it moves. `None` when nobody is there, or there is no
+    /// room beside them.
+    pub(super) fn step_out_of(
+        &self,
+        world: &World,
+        nav: &NavData,
+        id: &ActorId,
+        anchor: Vec3,
+    ) -> Option<Vec3> {
+        // A step of a few centimetres is left to the crowd.
+        const TOUCH_M: f64 = ELBOW_ROOM_M - 0.05;
+        let here = world.characters[id].position_m();
+        // At home at night they are drawn within, and whoever is in custody stands where the law
+        // puts them.
+        let seen = |who: &ActorId| {
+            !world.characters[who].is_walking()
+                && !world.custody.holds(who)
+                && self.home_rest(world, who).is_none()
+        };
+        let near = world.characters_within_refs(here, TOUCH_M, Some(id));
+        if self.crowded || !near.into_iter().any(seen) || !seen(id) {
+            return None;
+        }
+        // Whoever keeps a stall has to be at its board, and the visitors are drawn apart.
+        let visits = LANTHORN_VISITORS.contains(&id.as_str()) && anchor == LANTHORN;
+        if visits || self.by_the_stall(id, anchor).is_some() {
+            return None;
+        }
+        let post = self.has_a_post_at(nav, id, anchor);
+        let radius = match self.people[id].home == Some(anchor) {
+            true => HOME_ARRIVE_RADIUS_M,
+            false => ROUND_ARRIVE_RADIUS_M,
+        };
+        let far = here.distance(anchor).max(radius - 0.1);
+        let may = |p: Vec3| p.distance(anchor) <= far && (!post || self.leaves_room(world, nav, p));
+        free_beside(world, nav, id, here, DOORSTEP_M, may)
+    }
+
     /// Whether `id` is at their post although they stand far out on the square: on their own place
     /// there or beside it.
     pub(super) fn is_out_on_the_square(&self, id: &ActorId, at: Vec3, position: Vec3) -> bool {
