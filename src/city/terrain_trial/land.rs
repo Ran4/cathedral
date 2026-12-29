@@ -23,7 +23,7 @@ use cathedral_sim::{
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    thread,
+    panic, thread,
 };
 
 #[cfg(test)]
@@ -44,11 +44,11 @@ const UNDER_HOUSES_M: f32 = 1.;
 const UNDER_STONE_M: f64 = 0.04;
 /// At the edge of the paving its stone goes so far out and so far down, into the soil, so
 /// that nobody sees in under it.
-const HEM_M: f64 = 0.1;
-const HEM_DEEP_M: f32 = 0.09;
+pub(in crate::city) const HEM_M: f64 = 0.1;
+pub(in crate::city) const HEM_DEEP_M: f32 = 0.09;
 /// The pattern goes this much faster out over that edge than over the plan. The edge is seen
 /// nearly straight on and the paving inside it aslant, so its stones looked drawn out.
-const HEM_PATTERN: f32 = 2.;
+pub(in crate::city) const HEM_PATTERN: f32 = 2.;
 /// In the level city the Cut lies so much over the streets that cross it.
 const CUT_OVER_M: f32 = 0.002;
 
@@ -109,15 +109,12 @@ pub(super) struct Land {
     /// The same without the raised bank of the Cut, whose flags are drawn by
     /// their own builder.
     street: Vec<f64>,
-    /// The triangles of the ground by the square they reach into.
-    cells: HashMap<[i32; 2], Vec<u32>>,
     metres: Metres,
 }
 
 /// The triangles of the street by the metre that they reach into. Everybody who walks asks
 /// for the height under their feet twenty times a second, and the squares of the surface
 /// itself have eighteen triangles each to look through, and up to 256.
-#[derive(Default)]
 struct Metres {
     /// Where the triangles of each metre begin in `ids`, and where the last ones end.
     first: Vec<u32>,
@@ -181,6 +178,14 @@ fn cells(points: &[Point]) -> Vec<[i32; 2]> {
         .collect()
 }
 
+/// The corners of a triangle of the surface, on the plan.
+fn corners(surface: &StreetSurface, id: u32) -> [Point; 3] {
+    surface.triangles()[id as usize].corners.map(|i| {
+        let [x, _, z] = surface.vertices()[i as usize];
+        [x, z].map(f64::from)
+    })
+}
+
 /// Twice the area of a triangle, with the sign of its turn.
 fn turn([a, b, c]: [Point; 3]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
@@ -220,35 +225,33 @@ impl Land {
 
     fn of(surface: StreetSurface, ground: &StreetGround) -> Self {
         let top: Vec<f64> = surface.vertices().iter().map(|v| v[1].into()).collect();
-        let street = surface.vertices().iter().zip(&top).map(|(v, y)| {
-            let [x, _, z] = v.map(f64::from);
-            y - ground.bank_y([x, z])
+        // Neither needs the other.
+        let (street, metres) = thread::scope(|scope| {
+            let metres = scope.spawn(|| {
+                let faces = (0..).zip(surface.triangles());
+                let faces = faces.filter(|(_, face)| face.support == ROAD);
+                let faces = faces.map(|(id, _)| (id, corners(&surface, id)));
+                Metres::new(&faces.collect::<Vec<_>>())
+            });
+            let street = surface.vertices().iter().zip(&top).map(|(v, y)| {
+                let [x, _, z] = v.map(f64::from);
+                y - ground.bank_y([x, z])
+            });
+            let street = street.collect();
+            let metres = metres.join();
+            let metres = metres.unwrap_or_else(|fault| panic::resume_unwind(fault));
+            (street, metres)
         });
-        let street = street.collect();
-        let mut land = Self {
+        Self {
             surface,
             top,
             street,
-            cells: HashMap::new(),
-            metres: Metres::default(),
-        };
-        let faces = (0..).zip(land.surface.triangles());
-        let faces = faces.filter(|(_, face)| face.support == ROAD);
-        let faces: Vec<_> = faces.map(|(id, _)| (id, land.corners(id))).collect();
-        for (id, corners) in &faces {
-            for cell in cells(corners) {
-                land.cells.entry(cell).or_default().push(*id);
-            }
+            metres,
         }
-        land.metres = Metres::new(&faces);
-        land
     }
 
     fn corners(&self, id: u32) -> [Point; 3] {
-        self.surface.triangles()[id as usize].corners.map(|i| {
-            let [x, _, z] = self.surface.vertices()[i as usize];
-            [x, z].map(f64::from)
-        })
+        corners(&self.surface, id)
     }
 
     fn street_corners(&self, id: u32) -> [f64; 3] {
@@ -281,15 +284,16 @@ impl Land {
     /// height of the ground. A piece can be empty or without area.
     fn cut(&self, paving: [Point; 3]) -> impl Iterator<Item = Vec<DVec3>> + '_ {
         let side = turn(paving).signum();
-        let squares = cells(&paving);
-        let mut ids: Vec<u32> = squares
-            .iter()
-            .filter_map(|cell| self.cells.get(cell))
-            .flatten()
-            .copied()
-            .collect();
+        // All in the squares that the stone reaches into, and not only what it touches: the
+        // rounding can leave a piece just beyond the tip of a sliver.
+        let square = |v: f64| (v / CELL_M).floor() * CELL_M;
+        let along = |k: usize| paving.into_iter().map(move |p| p[k]);
+        let lo = [0, 1].map(|k| square(along(k).fold(f64::INFINITY, f64::min)));
+        let hi = [0, 1].map(|k| square(along(k).fold(f64::NEG_INFINITY, f64::max)) + CELL_M);
+        let hi = hi.map(f64::next_down);
+        let mut ids = Vec::new();
+        self.surface.visit_bounds(ROAD, lo, hi, |id| ids.push(id));
         ids.sort_unstable();
-        ids.dedup();
         ids.into_iter().map(move |id| {
             let ground = self.corners(id);
             let mut piece = ground.to_vec();

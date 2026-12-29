@@ -442,6 +442,7 @@ fn the_stones_are_three_layers_with_all_their_sizes() {
         ("textures/street_stone.ktx2", true, 3),
         ("textures/street_relief.ktx2", false, 3),
         ("textures/wall_weather.ktx2", false, 1),
+        (RUBBLE, true, 1),
         ("city/streets_level.ktx2", false, 2),
         ("city/streets_terraces.ktx2", false, 2),
     ] {
@@ -675,7 +676,7 @@ fn the_slabs_of_the_tanners_lie_in_their_slip_alone() {
 }
 
 /// Lays a small city: one street, one wall, and a thing of plaster that is no house.
-fn laid() -> (App, [Entity; 12], CityMaterials) {
+fn laid() -> (App, [Entity; 13], CityMaterials) {
     laid_by(false, as_played)
 }
 
@@ -686,7 +687,7 @@ fn as_played(app: &mut App) {
         .add_systems(Update, follow_the_weather);
 }
 
-fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 12], CityMaterials) {
+fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 13], CityMaterials) {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
         .init_asset::<Image>()
@@ -722,6 +723,7 @@ fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 12], C
         ("Terrace coping [0,0]", &city.paving),
         ("Terrace wall [0,0]", &city.fieldstone),
         ("Reed Cistern raised apron", &city.paving),
+        ("House footings [0,0]", &city.rubble),
     ]
     .map(|(name, material)| {
         let shape = Cuboid::new(2.0, 1.0, 0.4);
@@ -765,7 +767,7 @@ fn a_plain_city_keeps_its_materials_and_has_the_same_shapes() {
         made_ready += usize::from(there[1].is_some() && there[2].is_some());
     }
     // All but the thing of plaster and the tracks, which are neither walls nor ground.
-    assert_eq!(made_ready, 10);
+    assert_eq!(made_ready, 11);
 }
 
 /// The renderer draws in one set only what tells the same of its corners.
@@ -854,6 +856,7 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
         coping,
         terrace,
         plinth,
+        footing,
     ] = things;
     let world = app.world();
     let old = |entity| {
@@ -890,6 +893,7 @@ fn the_streets_and_the_walls_get_their_own_materials_and_nothing_else_does() {
     assert_eq!(washed(house), Vec4::new(1.0, 0.0, 0.0, 1.0));
     assert_eq!(washed(roof), Vec4::new(0.0, 1.0, 0.0, 1.0));
     assert_eq!(washed(terrace), Vec4::new(0.0, 0.0, 0.0, 0.66));
+    assert_eq!(washed(footing), washed(terrace));
     assert!(!old(street) && !old(house) && !old(soil));
     assert!(old(thing) && world.get::<MeshMaterial3d<Walls>>(thing).is_none());
 }
@@ -936,6 +940,28 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
     assert_eq!(walls.extension.washed, Vec4::new(1.0, 0.0, 1.0, 1.0));
     assert!((wet.0 / dry.0 - 0.6).abs() < 0.01, "{wet:?} {dry:?}");
     assert_eq!((wet.1, wet.2, wet.3), (response.smooth_to, mirrors, 1.0));
+}
+
+/// The stone of the common houses has a picture of its own, and is the fieldstone in all else.
+#[test]
+fn the_stone_of_a_house_is_the_fieldstone_with_another_picture() {
+    let (app, [.., terrace, _, footing], _) = laid();
+    let base = |wall: Entity| {
+        let own = app.world().get::<MeshMaterial3d<Walls>>(wall).unwrap();
+        let walls = app.world().resource::<Assets<Walls>>();
+        &walls.get(&own.0).unwrap().base
+    };
+    let picture = |wall: &StandardMaterial| {
+        let picture = wall.base_color_texture.as_ref().unwrap();
+        picture.path().unwrap().path().to_owned()
+    };
+    let [house, beside] = [footing, terrace].map(base);
+    assert_eq!(picture(house), Path::new(RUBBLE));
+    assert_eq!(house.uv_transform.matrix2.x_axis.x, RUBBLE_TIMES);
+    assert_ne!(picture(beside), picture(house));
+    assert_eq!(beside.uv_transform, Affine2::IDENTITY);
+    assert_eq!(beside.base_color, house.base_color);
+    assert_eq!(beside.perceptual_roughness, house.perceptual_roughness);
 }
 
 /// A wall of a terrace has a street on either side of it, one of them two metres down.
@@ -1088,7 +1114,7 @@ fn one_material_does_for_all_that_differ_in_numbers_alone() {
             world.resource::<Assets<Ground>>(),
             world.resource::<Assets<Walls>>(),
         );
-        let wanted = if apart { [KINDS, 13] } else { [1, 9] };
+        let wanted = if apart { [KINDS, 13] } else { [1, 10] };
         assert_eq!([grounds.len(), walls.len()], wanted);
         things.map(|thing| {
             let own = world.get::<MeshMaterial3d<Ground>>(thing)?;
@@ -1204,6 +1230,16 @@ fn the_shader_has_the_same_numbers() {
     assert!(shader.contains("const WAY = 4.0;") && mask.contains("\nWAY_M = 4.0\n"));
     assert!(shader.contains("const SLIP = 2.0;") && mask.contains("\nSLIP_M = 2.0\n"));
     assert!(shader.contains("const PIXELS = 2.0;") && mask.contains(", (1600, 1792), 0.5\n"));
+    // The picture on the edge of a street says how far out on it a place is, and so how deep.
+    let span = crate::materials::FLOOR_TEXTURE_SPAN_METERS;
+    let steep = terrain_trial::land::HEM_DEEP_M / terrain_trial::land::HEM_M as f32;
+    assert_eq!(terrain_trial::land::HEM_PATTERN, 2.0);
+    for line in [
+        format!("const PICTURE = {span:.1};"),
+        format!("const EDGE = {steep:.1};"),
+    ] {
+        assert!(shader.contains(&line), "{line}");
+    }
     // The ruts are as far apart as the wheels.
     let team = include_str!("../../smart_actors/road_carts/team.rs");
     assert!(shader.contains("const TRACK = 1.10;") && team.contains("const TRACK: f32 = 1.10;"));

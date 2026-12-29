@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Listan är från bygge 49. Punkterna 3, 14 och 15 är skrivna till 50, resten till 51. Inget är sett i spelet än.
+Status: 2026-12-29 · Listan är från bygge 49. I develop sedan 50: punkt 14 (säckarna), punkt 3 (fönster som lyser på fler våningar) och punkt 15 (horisonten). Resten är skrivet eller skrivs till 51.
 
 # Promenaden: det som stör mest i bygge 49
 
