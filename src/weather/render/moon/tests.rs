@@ -153,10 +153,10 @@ fn compositor_tracks_clouds_camera_and_phase_then_restores_the_sun() {
         .query_filtered::<Entity, With<Disc>>()
         .single(world)
         .unwrap();
-    let cloud = world
-        .query_filtered::<Entity, With<CloudLayer>>()
+    let (cloud, _) = world
+        .query::<(Entity, &Veil)>()
         .iter(world)
-        .next()
+        .find(|(_, veil)| **veil == Veil::Clouds)
         .unwrap();
     let day_cloud = material(world, cloud).base_color.to_srgba();
     let day_sky = world.resource::<ClearColor>().0;
@@ -652,6 +652,7 @@ fn the_sun_goes_down_in_gold() {
     assert!(shown(&mut app, Veil::Glow, 18.5).is_none());
 }
 
+/// Those that are air and light. The clouds are a picture, which ends above the horizon.
 const ALL_VEILS: [Veil; 7] = [
     Veil::Closed,
     Veil::Dark,
@@ -1134,16 +1135,6 @@ fn from_a_tower_there_is_no_black_line_at_the_end_of_the_land() {
         let share = seen(&mut app, &ALL_VEILS[..5], day, 20.9);
         assert!(share.max_element() < 0.2, "{day}: {share}");
     }
-    // And it hides nothing of the sky over the roofs of a street.
-    let highest = |kind: Veil| {
-        let mesh = veil_mesh(kind);
-        let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
-        let places = places.as_float3().unwrap().iter().zip(corner_colors(&mesh));
-        let there = places.filter(|(_, color)| color[3] > 0.0);
-        there.map(|(place, _)| place[1]).fold(0.0, f32::max)
-    };
-    assert!(highest(Veil::Edge) < VEIL_M * 3.0_f32.to_radians());
-
     // The haze thins out slowly from the horizon. One degree up nearly all of that of the day is
     // left, and most of the other.
     for (kind, least) in [(Veil::Low, 0.9), (Veil::Edge, 0.7)] {
@@ -1157,6 +1148,90 @@ fn from_a_tower_there_is_no_black_line_at_the_end_of_the_land() {
             rows += 1;
         }
         assert!(rows > 100, "{rows}");
+    }
+}
+
+/// From a tower the land far off is all haze, and so is the sky just over it. Where that haze came
+/// to an end two or three degrees up, the sky began at a level line across the whole view.
+#[test]
+fn the_haze_ends_in_no_line() {
+    // How much of it is lost in a degree, where that is most.
+    let steepest = |left: &dyn Fn(f32) -> f32| {
+        let steps = (0..32).map(|half| half as f32 / 2.0);
+        let lost = steps.map(|up| left(up) - left(up + 1.0));
+        lost.fold(0.0_f32, f32::max)
+    };
+    for kind in [Veil::Low, Veil::Air, Veil::Edge, Veil::Land] {
+        let left = |up: f32| at_height(kind, up, 0.0).w;
+        assert!(left(-1.0) > 0.999 && left(0.0) > 0.999);
+        let lost = steepest(&left);
+        assert!(lost < 0.23, "{lost}");
+        // High over the roofs of a street there is nothing of it.
+        assert!(left(14.5) < 0.001, "{}", left(14.5));
+    }
+    // Control: as that over the glow and that of the night were.
+    for end in [2.0, 3.0] {
+        let lost = steepest(&|up| 1.0 - smoothstep(up / end));
+        assert!(lost > 0.45, "{end}: {lost}");
+    }
+}
+
+/// A clear sky was an empty one. It has heaps of cloud, in the light of the hour, and they give
+/// way to the two grey sheets when it closes.
+#[test]
+fn a_clear_sky_has_clouds() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    // The clouds and the haze, and whether the clouds and the first sheet are there.
+    let shown = |app: &mut App, day: i64, hour: f64| {
+        app.insert_resource(clock(day, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let haze = fog.single(world).unwrap().color.to_linear();
+        let mut veils = world.query::<(Entity, &Veil, &Visibility)>();
+        let (clouds, _, there) = veils
+            .iter(world)
+            .find(|(_, veil, _)| **veil == Veil::Clouds)
+            .unwrap();
+        let there = *there != Visibility::Hidden;
+        let mut sheets = world.query_filtered::<&Visibility, With<CloudLayer>>();
+        let sheet = *sheets.iter(world).next().unwrap() != Visibility::Hidden;
+        let color = material(world, clouds).base_color.to_linear();
+        (color, haze, there, sheet)
+    };
+    let (noon, haze, there, sheet) = shown(&mut app, 2, 12.0);
+    assert!(there && !sheet && noon.alpha > 0.85, "{noon:?}");
+    assert!(noon.luminance() > 2.0 * haze.luminance(), "{noon:?}");
+    // They are redder when the sun is low.
+    let warm = |color: LinearRgba| color.red / color.blue;
+    let (evening, ..) = shown(&mut app, 2, 19.25);
+    assert!(warm(evening) > 1.2 * warm(noon), "{evening:?}");
+    // The moon lights them, and with no moon they do not shine.
+    let (moonlit, haze, ..) = shown(&mut app, 2, 22.0);
+    let light = moonlit.luminance();
+    assert!(light > 1.2 * haze.luminance() && light < 0.25 * noon.luminance());
+    let (dark, haze, ..) = shown(&mut app, 16, 22.0);
+    assert!(dark.luminance() < 1.05 * haze.luminance(), "{dark:?}");
+
+    for (cover, clouds, sheets) in [(0.5, true, true), (0.95, false, true)] {
+        let sample = WeatherSample {
+            cloud_cover: cover,
+            ..WeatherSample::CLEAR
+        };
+        app.world_mut()
+            .resource_mut::<WorldWeatherState>()
+            .receive(sample, 0.25);
+        for _ in 0..80 {
+            app.update();
+        }
+        let (.., there, sheet) = shown(&mut app, 2, 12.0);
+        assert_eq!((there, sheet), (clouds, sheets), "{cover}");
     }
 }
 
