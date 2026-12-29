@@ -57,4 +57,8 @@ framför eldstaden har samma pajer, några under duk. Den bortsprungna hönan (`
 ## Kvar
 
 * Se det i spelet, dag, kväll och regn, i båda städerna, och mäta det.
-* Näten bakas om av folk. `everybody_walks_round_what_stands_here` är röd tills dess.
+* Näten bakas om av folk. **Röda tills dess:** `everybody_walks_round_what_stands_here`, `the_cut_collides_exactly_the_riser_and_the_bollards` (jämför stadens hinder
+  med `collision_footprints.json`) och det långsamma `no_walkable_cell_is_solid`. `names_are_seen_along_the_streets_and_not_through_the_terraces` kan bli det.
+* Efter bakningen får två prov i `home_doors` nya tal, eftersom de räknar platserna i nätet: `src/smart_actors/home_doors/tests.rs` och
+  `src/city/home_doors/tests.rs`.
+* Taket i `the_city_is_drawn_in_fewer_corners_from_where_it_was_measured` berörs i vyn "The Cut", som ser hit genom husen på 617 meters håll.

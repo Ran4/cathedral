@@ -120,9 +120,11 @@ pub(super) fn smokes(trial: Option<&View>) -> Vec<smoke::ChimneyAnchor> {
     anchors.collect()
 }
 
-/// The roofs over the bridge, over her table and over the ropes: their corners on the map, how high
-/// the rain ends on them over the street, and on what.
-static ROOFS: LazyLock<Vec<([[f32; 2]; 4], f32, CoverMaterial)>> = LazyLock::new(|| {
+/// The corners of a roof on the map, how high the rain ends on it over the street, and on what.
+type Roof = ([[f32; 2]; 4], f32, CoverMaterial);
+
+/// Those over the bridge, over her table and over the ropes.
+static ROOFS: LazyLock<Vec<Roof>> = LazyLock::new(|| {
     let roofs = told("roof", false).map(|roof| {
         let corner = |k: usize| [PLACE.x + roof[2 + 2 * k], PLACE.y + roof[3 + 2 * k]];
         let material = if roof[0] == 0.0 {
