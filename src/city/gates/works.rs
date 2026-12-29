@@ -204,8 +204,8 @@ pub(in crate::city) fn spawn(
             let (material, title, shadow) = match kind {
                 "wall" => (&city.limestone, "walls", true),
                 "stone" => (&city.rubble, "rubble", true),
-                // The rain makes the stone of the squares dark, and the cut stones it leaves as they are.
-                "paving" => (&city.paving, "flags", false),
+                // The rain makes them dark, and the cut stones it leaves as they are.
+                "paving" => (&stuff.flags, "flags", false),
                 "slate" => (&city.slate, "slates", true),
                 "tile" => (&stuff.tile, "tiles", true),
                 "plaster" => (&city.plaster, "plaster", true),

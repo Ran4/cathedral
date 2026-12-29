@@ -34,7 +34,7 @@ valvens vederlag och pilhöjd. X går från utsidan mot staden och Z längs mure
 | Järn och bom | skarvad bom, band och kedjor genom valvet | om den finns, höjderna |
 | Krön | bröstvärn med igenmurade krön, rasade och lagade delar, brädor, takfot och lastlucka | antal krön, vilka som rasat, var luckan sitter |
 | Torn | väggar och gavlar av olika murlag, hörnstenar, gluggar och list. Staden lägger taket och skorstenarna och hänger fönster och dörrar som förut | planen, takfoten, var gluggarna sitter |
-| Mark | tröskel med hjulspår och bågarna efter bladens hjul, i torgens sten (`city.paving`), för den mörknar i regn | körfälten, hur ljusa hällarna är |
+| Mark | tröskel med hjulspår och bågarna efter bladens hjul, i en egen kopia av torgens sten (`tally::Stuff::flags`). Den mörknar i regn, och gatukoden tar den inte | körfälten, hur ljusa hällarna är |
 | Stadsmuren | där den slutar intill en port får den tornens sten, hörnkedjor och kragstenar, 3 cm utanför den gamla | var änden är, hur långt stenen går innan den är som murens |
 
 **Upprepningen på tornen:** väggens bild är 5 m hög, och på en 20 m hög vägg syns den som fyra vågräta band. Nu delas väggen i
