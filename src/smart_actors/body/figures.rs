@@ -28,7 +28,7 @@ const MAGIC: &[u8] = b"BODIES\x02\0";
 /// in two details, and the two doing each thing in [`Doing`].
 const BODIES: usize = 7 * 2 * 3;
 const SHAPES: usize = 3;
-const BLOCKS: usize = SHAPES * BODIES + 4 + 2 * 5;
+const BLOCKS: usize = SHAPES * BODIES + 4 + 2 * 6;
 /// The sitters with the broadest faces. They have bodies to match.
 const BROAD: [usize; 3] = [7, 14, 18];
 const METRES: f32 = 1e-3 / 30.0;
@@ -780,6 +780,8 @@ pub(super) enum Doing {
     Holding,
     /// Shut round a shaft that lies across the palm.
     Gripping,
+    /// Loosely round the other hand, a wrist or an arm.
+    Clasping,
 }
 
 /// A hand at rest.

@@ -51,6 +51,7 @@ pub(super) mod faces;
 pub(super) mod figures;
 pub(super) mod firelight;
 pub(super) mod fists;
+mod footing;
 pub(super) mod hammer_weather;
 pub(super) mod heads;
 pub(super) mod idle_arms;
@@ -343,6 +344,8 @@ pub(crate) struct BodyAssets {
     shut_hands: [Handle<Mesh>; 2],
     /// Flat on what lies there.
     flat_hands: [Handle<Mesh>; 2],
+    /// Loosely round the other hand, a wrist or an arm.
+    closed_hands: [Handle<Mesh>; 2],
     left_fist: Handle<Mesh>,
     portraits: [Portrait; FACE_COUNT],
 }
@@ -480,6 +483,8 @@ pub(crate) fn setup_body_assets(
             .map(|side| meshes.add(figures::busy_hand(figures::Doing::Gripping, side))),
         flat_hands: [BodySide::Left, BodySide::Right]
             .map(|side| meshes.add(figures::busy_hand(figures::Doing::Holding, side))),
+        closed_hands: [BodySide::Left, BodySide::Right]
+            .map(|side| meshes.add(figures::busy_hand(figures::Doing::Clasping, side))),
         left_fist: meshes.add(fists::fist()),
         portraits,
     });
@@ -527,6 +532,17 @@ fn figure_scales(look: &AppearanceSnapshot) -> BuildScales {
         scales.hip *= STOUT_BREADTH;
     }
     scales
+}
+
+/// Nobody is quite as broad as the next one. The hands rest where they do on the others, since the
+/// clothes are as broad.
+fn breadth(id: &ActorId) -> f32 {
+    use cathedral_sim::round::{at_work::PLACES, seated::Work};
+    // The hands of these were fitted to their tables.
+    if Work::of(&id.0).is_some() || PLACES.iter().any(|place| place.who == id.0) {
+        return 1.0;
+    }
+    0.95 + 0.11 * hash01(fnv1a(id.0.as_bytes()), 53)
 }
 
 /// The authored joint-local transforms every pose is expressed against.
@@ -623,7 +639,11 @@ pub(super) fn spawn_body(
     appearance: &AppearanceSnapshot,
     fade: &VisibilityRange,
 ) -> BodyRig {
-    let rest = rest_pose(&figure_scales(appearance), appearance.stature());
+    let mut scales = figure_scales(appearance);
+    let breadth = breadth(actor_id);
+    scales.shoulder *= breadth;
+    scales.hip *= breadth;
+    let rest = rest_pose(&scales, appearance.stature());
     let mut state = BodyPoseState::new(actor_id, rest, appearance);
     let ease = state.resting_pose();
     let Portrait { face, skin } = assets.portrait(appearance);
@@ -1451,6 +1471,7 @@ pub(crate) struct BodyPoseState {
     /// When they last bent down to take up a load, or to put it down, and how far.
     stooped: Option<(f64, f32)>,
     idle_arms: idle_arms::Habit,
+    footing: footing::Footing,
     itch: itch::Habit,
     // -- L2 activity (M2), targets written by `hands::reconcile_hand_props`
     // (state-driven, ReconcileMirror) and blended here (cosmetic, Present).
@@ -1568,6 +1589,7 @@ impl BodyPoseState {
             rest,
             seed,
             idle_arms: idle_arms::Habit::new(&actor_id.0, appearance, seed),
+            footing: footing::Footing::new(seed),
             itch: itch::Habit::new(appearance, seed),
             walk_blend: 0.0,
             yaw_rate: 0.0,
@@ -1657,12 +1679,26 @@ impl BodyPoseState {
 
     /// Distant stationary actors still need to support their visible loads.
     fn resting_pose(&self) -> PoseDeltas {
+        self.resting().0
+    }
+
+    /// The same, and how the feet are turned on the shins.
+    fn resting(&self) -> (PoseDeltas, [Quat; 2]) {
         let mut pose = PoseDeltas::at_ease(&self.rest, self.seed);
+        let feet = self.footing.lay(&mut pose, &self.rest);
         if self.carry_target {
             self.lay_on(&mut pose, 1.0);
         }
         self.idle_arms.fold_far(&mut pose);
-        pose
+        (pose, feet)
+    }
+
+    /// Writes that pose, which then stays until something changes.
+    fn lay_down(&mut self, rig: &BodyRig, parts: &mut Query<&mut Transform, Without<ActorView>>) {
+        let (pose, feet) = self.resting();
+        write_pose(parts, rig, &self.rest, &pose);
+        self.footing.turn_feet(feet, rig, parts);
+        self.at_rest = true;
     }
 
     /// A short vendor hand-over pulse toward `at` — the `sale`
@@ -2918,6 +2954,7 @@ pub(crate) fn animate_body_pose(
             {
                 state.at_rest = false;
             }
+            state.idle_arms.close_hands(rig, &mut palms);
             palms.leave(&mut state.needle, rig, &mut parts);
             if let Some(worker) = &mut worker {
                 worker.leave(rig, &mut palms, &mut parts);
@@ -2937,9 +2974,8 @@ pub(crate) fn animate_body_pose(
                 if let Some(walk) = &mut state.limp {
                     walk.settle(&mut parts, &mut visibility);
                 }
-                if !state.at_rest {
-                    write_pose(&mut parts, rig, &state.rest, &state.resting_pose());
-                    state.at_rest = true;
+                if state.footing.leave() || !state.at_rest {
+                    state.lay_down(rig, &mut parts);
                 }
                 continue;
             }
@@ -3083,10 +3119,43 @@ pub(crate) fn animate_body_pose(
         {
             walk.settle(&mut parts, &mut visibility);
         }
+        // A way of standing is for those who stand still and need their legs for nothing else.
+        let cradling = motion.is_some_and(|sample| sample.swaddle_lift.is_some());
+        // The stamping pair own their arms and legs on their afternoon errand.
+        let playing =
+            waning && cathedral_sim::round::one_shadow::CHILDREN.contains(&actor_id.0.as_str());
+        let bears = matches!(state.carry_grip, CarryGrip::Load(_))
+            && (state.carry_target || state.carry_blend > 1e-3);
+        let stands = locomotion_weight <= 1e-3
+            && speed < SETTLED_SPEED_MPS as f32
+            && crossing.is_none()
+            && seated.is_none()
+            && wall.is_none()
+            && tread.is_none()
+            && !(at_stocks || playing || bears)
+            && state.limp.is_none()
+            && !state.dance
+            && state.dance_blend <= 1e-3
+            // At the practice of the procession he keeps one foot off the ground.
+            && actor_id.0 != cathedral_sim::round::procession::PROVOST
+            && !worker
+                .as_ref()
+                .is_some_and(|worker| worker.active() || worker.wants());
+        let laden = cradling
+            || state.carry_target
+            || state.carry_blend > 1e-3
+            || state.idle_arms.prayer_weight() > 0.0;
+        let shifted = state.footing.step(
+            stands,
+            laden,
+            last_tier == PoseTier::C && tier == PoseTier::B,
+            tier == PoseTier::A,
+            now,
+            dt,
+        );
         if locomotion_weight <= 1e-3 && idle_weight <= 1e-3 && tread.is_none() {
-            if !state.at_rest {
-                write_pose(&mut parts, rig, &state.rest, &state.resting_pose());
-                state.at_rest = true;
+            if shifted || !state.at_rest {
+                state.lay_down(rig, &mut parts);
             }
             continue;
         }
@@ -3135,6 +3204,8 @@ pub(crate) fn animate_body_pose(
         if idle_weight > 1e-3 {
             apply_idle(&mut pose, idle_weight, now, state.seed, state.carriage);
         }
+        let feet = state.footing.lay(&mut pose, &state.rest);
+        state.footing.turn_feet(feet, rig, &mut parts);
         if let Some((man, _)) = tread {
             man.plant_feet(
                 &mut pose,
@@ -3157,10 +3228,6 @@ pub(crate) fn animate_body_pose(
             let facing = wall.map_or(transform, |f| &f.body);
             // L1 hands go underneath every activity. An incidental glance
             // can play independently, even in a crowd full of listeners.
-            let cradling = motion.is_some_and(|sample| sample.swaddle_lift.is_some());
-            // The stamping pair own their arms on their afternoon errand.
-            let playing =
-                waning && cathedral_sim::round::one_shadow::CHILDREN.contains(&actor_id.0.as_str());
             let reserved = at_stocks
                 || seated.is_some()
                 || cradling
@@ -3213,8 +3280,10 @@ pub(crate) fn animate_body_pose(
             }
             if reserved {
                 state.idle_arms.release(rig, &mut parts);
+                state.idle_arms.close_hands(rig, &mut palms);
             } else if let Some(reach) = wall.map(|f| f.fold()).filter(|&reach| reach > 0.) {
                 state.idle_arms.fold(&mut pose, rig, &mut parts, reach);
+                state.idle_arms.close_hands(rig, &mut palms);
             } else {
                 let rest = if free {
                     scratch.map_or(1., itch::Beat::rest)
@@ -3224,6 +3293,7 @@ pub(crate) fn animate_body_pose(
                 state
                     .idle_arms
                     .apply(&mut pose, rig, &mut parts, now, dt, rest);
+                state.idle_arms.close_hands(rig, &mut palms);
                 if let Some(beat) = scratch {
                     let bare = state.idle_arms.bareheaded();
                     state
@@ -5319,8 +5389,8 @@ mod tests {
         // 2 hands and 9 hats near and far, swaddle, stole, 2 palms,
         // the Needle's two extended fingers, Tobin's long sleeve, stick,
         // peg, one scratching hand, two hands for the thumbnail pinch, two shut round a tool, two
-        // flat on a cloth and the fist round a knife.
-        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 38);
+        // flat on a cloth, two loosely round another hand and the fist round a knife.
+        assert_eq!(meshes.len(), 6 * FACE_COUNT + (6 + 1 + 1 + 3 + 3) * 3 * 14 + 40);
 
         // The bespoke majors are dyed in colours of their own.
         let assets = app.world().resource::<BodyAssets>();

@@ -194,30 +194,28 @@ fn habit(id: &str) -> Habit {
 #[test]
 fn the_weigher_the_sergeants_and_the_scaffold_apprentice_have_their_own_habits() {
     use OutfitClass::*;
-    for (id, class, first) in [
-        ("fe2tn", Notable, Belt),
-        ("p00a3", Watch, Behind),
-        ("p009x", Watch, Behind),
-        ("p009z", Watch, Behind),
-        ("fa4sg", Merchant, Belly),
-        ("fr5as", Merchant, Belly),
-        ("p0002", Poor, Ribs),
-        ("p003s", Cleric, Heart),
-        ("bt4hb", Craftsman, Sleeves),
-        ("bd7hb", Craftsman, Belt),
+    for (id, class, pair) in [
+        ("fe2tn", Notable, [Hook, Hook]),
+        ("p00a3", Watch, [Behind, Hook]),
+        ("p009x", Watch, [Behind, Hook]),
+        ("p009z", Watch, [Behind, Hook]),
+        ("bt4hb", Craftsman, [Sleeves, Sleeves]),
     ] {
         assert_eq!(sheet(id).appearance.outfit, class, "{id}");
-        assert_eq!(habit(id).pair[0], first, "{id}");
+        assert_eq!(habit(id).pair, pair, "{id}");
     }
-    let mut labourer = false;
+    let mut first = std::collections::HashMap::<_, Vec<Stance>>::new();
     for actor in &opening().actors {
         let id = actor.id.0.as_str();
         let h = Habit::new(id, &actor.appearance, fnv1a(id.as_bytes()));
         assert_eq!(h.pair.contains(&Sleeves), id == TOBIN);
-        assert_eq!(h.pair[0] == h.pair[1], id == TOBIN);
-        if actor.appearance.outfit == Laborer {
-            labourer = true;
-            assert_eq!(h.pair[0], Ribs);
+        assert_eq!(h.pair[0] == h.pair[1], [TOBIN, WEIGHER].contains(&id));
+        assert!(!h.pair.contains(&Prayer));
+        if ![TOBIN, WEIGHER].contains(&id) && !SERGEANTS.contains(&id) {
+            let ways = ways(actor.appearance.outfit);
+            assert!(h.pair.iter().all(|stance| ways.contains(stance)), "{id}");
+            let class = figures::class_index(actor.appearance.outfit);
+            first.entry(class).or_default().push(h.pair[0]);
         }
         assert!((53.0..=67.0).contains(&h.period));
         let first = (2.5 - f64::from(h.offset)) * f64::from(h.period);
@@ -229,18 +227,24 @@ fn the_weigher_the_sergeants_and_the_scaffold_apprentice_have_their_own_habits()
         );
         assert_eq!(h.sample(first + 2. * f64::from(h.period)), (pose, side, 1.));
     }
-    assert!(labourer);
-    // Two merchants can agree on the clasp without copying cadence,
-    // leading hand or the next pose.
+    // In no class do most of them stand alike.
+    assert_eq!(first.len(), 7);
+    for (class, first) in first.iter().filter(|(_, first)| first.len() > 20) {
+        for stance in first {
+            let alike = first.iter().filter(|other| *other == stance).count();
+            assert!(alike * 2 < first.len(), "{alike} of {} in class {class}: {stance:?}", first.len());
+        }
+    }
+    // Two merchants copy neither stance, cadence nor leading hand.
     let (a, b) = (habit("p003m"), habit("p003n"));
-    assert_ne!(a.pair[1], b.pair[1]);
+    assert_ne!(a.pair[0], b.pair[0]);
     assert_ne!(a.left_over, b.left_over);
     assert!((a.period - b.period).abs() > 5.);
     assert_eq!(a.sample(84.5), habit("p003m").sample(84.5));
     export_bellday();
 }
 
-fn scene(ids: &[&str]) -> WorldSnapshot {
+pub(in crate::smart_actors::body) fn scene(ids: &[&str]) -> WorldSnapshot {
     let actors: Vec<_> = ids
         .iter()
         .copied()
@@ -271,7 +275,7 @@ fn scene(ids: &[&str]) -> WorldSnapshot {
     }
 }
 
-fn present(snapshot: &WorldSnapshot) -> App {
+pub(in crate::smart_actors::body) fn present(snapshot: &WorldSnapshot) -> App {
     let mut mirror = WorldMirror::default();
     mirror.replace_snapshot(snapshot.clone()).unwrap();
     let mut app = App::new();
@@ -301,13 +305,13 @@ fn present(snapshot: &WorldSnapshot) -> App {
     app
 }
 
-fn frames(app: &mut App, n: usize) {
+pub(in crate::smart_actors::body) fn frames(app: &mut App, n: usize) {
     for _ in 0..n {
         app.update();
     }
 }
 
-fn root(app: &mut App, id: &str) -> Entity {
+pub(in crate::smart_actors::body) fn root(app: &mut App, id: &str) -> Entity {
     let w = app.world_mut();
     w.query_filtered::<(Entity, &ActorId), With<ActorView>>()
         .iter(w)
@@ -316,7 +320,12 @@ fn root(app: &mut App, id: &str) -> Entity {
         .0
 }
 
-fn point(w: &World, frame: Entity, part: Entity, local: Vec3) -> Vec3 {
+pub(in crate::smart_actors::body) fn point(
+    w: &World,
+    frame: Entity,
+    part: Entity,
+    local: Vec3,
+) -> Vec3 {
     let at = |e| w.get::<GlobalTransform>(e).unwrap();
     at(frame)
         .affine()
@@ -369,59 +378,77 @@ fn check_cuffs(w: &World, rig: &BodyRig) {
 }
 
 #[test]
-fn six_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs() {
-    // At 1.25 s the six stand in the order of the sketch, without any
-    // phase override. Read propagated skin transforms, not pose constants.
-    let mut app = present(&scene(&[
-        "fe2tn", "fr5as", "p009x", "p003s", "p0017", TOBIN, "bd7hb",
-    ]));
-    for (id, stance) in [
-        ("fe2tn", Belt),
-        ("fr5as", Belly),
+fn seven_distinct_silhouettes_on_the_moving_rigs_and_only_tobin_has_long_cuffs() {
+    // Read propagated skin transforms, not pose constants. Whose stance it is does not matter
+    // here, only that they come into it as they do into their own.
+    let folk = [
+        ("fe2tn", Hook),
+        ("fr5as", Low),
         ("p009x", Behind),
-        ("p003s", Heart),
-        ("p0017", Ribs),
+        ("p003s", Wrist),
+        ("p0017", Cross),
+        ("p0002", Loose),
         (TOBIN, Sleeves),
-    ] {
+    ];
+    let mut ids = folk.map(|(id, _)| id).to_vec();
+    ids.push("bd7hb");
+    let mut app = present(&scene(&ids));
+    for (id, stance) in folk {
+        let e = root(&mut app, id);
+        let mut state = app.world_mut().get_mut::<BodyPoseState>(e).unwrap();
+        let arms = &mut state.idle_arms;
+        (arms.pair, arms.stands) = ([stance; 2], [stance; 2]);
+        // In the middle of the first of them, and the right hand over.
+        (arms.period, arms.offset, arms.left_over) = (60.0, 0.4, false);
+    }
+    frames(&mut app, 4);
+    for (id, stance) in folk {
         let e = root(&mut app, id);
         let w = app.world();
         let rig = w.get::<BodyRig>(e).unwrap();
         let centre = |hand| point(w, rig.torso, hand, Vec3::NEG_Y * 0.08);
         let [l, r] = [rig.left_palm, rig.right_palm].map(centre);
+        // No elbow stands out to the side, as if they held on to an aching belly.
+        let elbows = [rig.left_forearm, rig.right_forearm].map(|arm| point(w, rig.torso, arm, Vec3::ZERO));
+        if stance != Sleeves {
+            assert!(elbows.iter().all(|elbow| elbow.x.abs() < 0.30), "{id}: {elbows:?}");
+        }
+        let assets = w.resource::<BodyAssets>();
+        let shut = [(rig.left_palm, 0), (rig.right_palm, 1)]
+            .map(|(palm, k)| w.get::<Mesh3d>(palm).unwrap().0 == assets.closed_hands[k]);
+        assert_eq!(shut, stance.closes(false), "{id}");
         match stance {
-            Belt => {
-                for (hand, elbow, side) in [
-                    (rig.left_palm, rig.left_forearm, -1.),
-                    (rig.right_palm, rig.right_forearm, 1.),
-                ] {
-                    let thumb = point(w, rig.pelvis, hand, vec3(side * 0.052, -0.065, 0.004));
-                    assert!(
-                        (thumb.y - (PELVIS_WAIST_Y - 0.080)).abs() < 0.023,
-                        "{thumb:?}"
-                    );
-                    assert!(thumb.z < -0.10 && thumb.x * side > 0.04);
-                    assert!(point(w, rig.torso, elbow, Vec3::ZERO).x * side > 0.30);
-                    assert!(point(w, rig.torso, hand, Vec3::NEG_Y * 0.16).y < -0.15);
-                }
+            Hook => {
+                let thumb = point(w, rig.pelvis, rig.right_palm, vec3(0.052, -0.065, 0.004));
+                assert!((thumb.y - (PELVIS_WAIST_Y - 0.075)).abs() < 0.025, "{thumb:?}");
+                assert!(thumb.z < -0.10 && thumb.x > 0.04, "{thumb:?}");
+                assert!(l.x < -0.18 && l.y < -0.22, "{l:?}");
             }
-            Belly | Behind => {
+            Low => {
                 assert!(l.distance(r) < 0.065 && l.x.abs() < 0.03 && r.x.abs() < 0.03);
-                for p in [l, r] {
-                    if stance == Belly {
-                        assert!(p.z < -0.15 && p.y.abs() < 0.04, "{p:?}");
-                    } else {
-                        assert!(p.z > 0.16 && p.y < -0.08, "{p:?}");
-                    }
-                }
+                assert!(l.y.max(r.y) < -0.10 && l.z.max(r.z) < -0.18, "{l:?} {r:?}");
             }
-            Heart => {
-                let (high, low) = if l.y > r.y { (l, r) } else { (r, l) };
-                assert!(high.y > 0.18 && high.x.abs() < 0.05 && high.z < -0.15);
-                assert!(low.y < -0.06 && low.x.abs() > 0.09);
+            Behind => {
+                assert!(l.distance(r) < 0.065 && l.x.abs() < 0.03 && r.x.abs() < 0.03);
+                assert!(l.y.max(r.y) < -0.08 && l.z.min(r.z) > 0.16, "{l:?} {r:?}");
             }
-            Ribs => {
-                assert!(l.x > 0.11 && r.x < -0.11 && l.z < -0.12 && r.z < -0.12);
-                assert!(l.y.min(r.y) > 0.05 && (l.y - r.y).abs() > 0.12);
+            Wrist => {
+                // The left hand hangs, and the right one is where that wrist is.
+                let wrist = point(w, rig.torso, rig.left_palm, Vec3::ZERO);
+                assert!(l.y < -0.18 && r.y > l.y + 0.06, "{l:?} {r:?}");
+                assert!(r.distance(wrist) < 0.08, "{r:?} {wrist:?}");
+            }
+            Cross => {
+                // One hand in the crook of the elbow, and one on the other upper arm.
+                assert!(l.x > 0.11 && r.x < -0.14 && l.z < -0.12 && r.z < -0.12);
+                assert!(l.y > 0.05 && r.y > l.y + 0.08, "{l:?} {r:?}");
+                let shoulder = point(w, rig.torso, rig.left_upper_arm, Vec3::ZERO);
+                let along = (elbows[0] - shoulder).normalize();
+                let off = (r - shoulder).reject_from_normalized(along).length();
+                assert!((0.04..0.11).contains(&off), "{off}");
+            }
+            Loose => {
+                assert!(l.x < -0.18 && r.x > 0.18 && l.y.max(r.y) < -0.22, "{l:?} {r:?}");
             }
             Sleeves => check_cuffs(w, rig),
             Prayer => unreachable!("nobody's habit"),

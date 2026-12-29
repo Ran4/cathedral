@@ -246,6 +246,7 @@ fn no_part_of_a_body_or_a_hand_is_inside_out() {
             Doing::Blessing,
             Doing::Holding,
             Doing::Gripping,
+            Doing::Clasping,
         ] {
             let (at, parts) = inside_out::parts_of(&busy_hand(doing, side));
             // A palm, four fingers and a thumb.
@@ -417,6 +418,64 @@ fn idle_hands_clear_the_skirts() {
                     let p = joints[forearm].transform_point3(Vec3::from(p) + Vec3::Y * WRIST_Y);
                     if let Some(out) = cloth(&points, &hem, p) {
                         assert!(p.xz().length() > out - 0.004, "{look:?}: {p} inside {out}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// However somebody stands and whatever they do with their arms, the legs stay under the cloth and
+/// the hands before it. The thumb of one of them is in the belt.
+#[test]
+fn nobody_stands_with_a_hand_or_a_leg_through_the_cloth() {
+    let hands = |closed: bool, side: BodySide| -> Vec<Vec3> {
+        let hand = if closed {
+            busy_hand(Doing::Clasping, side)
+        } else {
+            hand_mesh(side, false)
+        };
+        inside_out::parts_of(&hand).0.into_iter().step_by(5).collect()
+    };
+    let hands = [false, true]
+        .map(|closed| [BodySide::Left, BodySide::Right].map(|side| hands(closed, side)));
+    for (look, form) in standing() {
+        let (vertices, triangles) = tailor(form);
+        let hem = skirt(&vertices, &triangles);
+        let rest = rest_pose(&figure_scales(&look), 1.0);
+        let ways = footing::every_way(&PoseDeltas::at_ease(&rest, 3), &rest);
+        for (way, pose) in ways.iter().enumerate() {
+            // Seen from the middle of the hips, which are not over the root any more.
+            let middle = pose.pelvis.translation.with_y(0.0);
+            let points = skin(&vertices, stand(&rest, pose));
+            let points: Vec<Vec3> = points.into_iter().map(|p| p - middle).collect();
+            let low = hem
+                .iter()
+                .map(|&k| points[usize::from(k)].y)
+                .fold(f32::MAX, f32::min);
+            for (v, &p) in vertices.iter().zip(&points).step_by(5) {
+                let leg = matches!(
+                    v.piece(),
+                    Piece::LeftLeg | Piece::RightLeg | Piece::RightShin
+                );
+                if leg
+                    && p.y > low + 0.045
+                    && let Some(out) = cloth(&points, &hem, p)
+                {
+                    let through = p.xz().length() - out;
+                    assert!(through < 0.006, "{form:?} in way {way}: a leg is {through} m out");
+                }
+            }
+            for (posed, wrists, closed) in idle_arms::by_the_skirts(&look, pose) {
+                let joints = stand(&rest, &posed);
+                for k in 0..2 {
+                    for &p in &hands[usize::from(closed[k])][k] {
+                        let p = joints[4 + k].transform_point3(wrists[k] * p + Vec3::Y * WRIST_Y)
+                            - middle;
+                        if let Some(out) = cloth(&points, &hem, p) {
+                            let within = out - p.xz().length();
+                            assert!(within < 0.021, "{form:?} in way {way}: a hand is {within} m in");
+                        }
                     }
                 }
             }
