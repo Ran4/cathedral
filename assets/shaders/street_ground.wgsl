@@ -606,7 +606,8 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
             stones_.laid = mix(stones_.laid, next.laid, part);
             stones_.bumps = mix(stones_.bumps, bumps, part);
             stones_.flags = mix(stones_.flags, next.flags, part);
-            stones_.seam = max(mix(stones_.seam, next.seam, part), 0.8 * (1.0 - smoothstep(0.05, 0.30, abs(higher))));
+            // Where both are as high there is earth, or splinters of the one lie on the other.
+            stones_.seam = max(mix(stones_.seam, next.seam, part), 0.9 * (1.0 - smoothstep(0.10, 0.36, abs(higher))));
         }
     }
     var laid = stones_.laid;
