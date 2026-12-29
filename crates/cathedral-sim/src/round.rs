@@ -2622,6 +2622,14 @@ impl Round {
         leads
     }
 
+    /// Whether the round of `id` has them at `time` at a post where somebody is kept. They can still
+    /// be on the way there: a minute past seven the keeper of the Stone House has just left the
+    /// Bellstand.
+    pub fn is_due_at_a_cell(&self, world: &World, id: &ActorId, time: WorldTime) -> bool {
+        let leg = self.people.get(id).and_then(|person| round_leg(person, time));
+        leg.is_some_and(|leg| crate::custody::is_a_cell(world, leg.at))
+    }
+
     /// A one-line census of the water round for `--trace-water`.
     pub fn water_summary(&self, world: &World) -> String {
         let staffed = self
