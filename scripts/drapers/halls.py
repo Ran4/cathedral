@@ -114,8 +114,12 @@ def house_(k, h, front, door=None, blank=None, openings=None, open_front=False, 
     k.gable_roof(g, span, (0, h.L), eave, rise, 0.55, 0.4, tile, GREYED * 0.80, sag=0.12)
     mid = g.on((span[0] + span[1]) / 2, 0, 0)
     slope = lambda y: deep / 2 * (1 - (y - eave) / rise)
+    # The roof of a dormer runs in under the tiles. In an open loft it would hang down below the boards.
+    line = lambda d: eave + rise * (1 - (d - (span[0] + span[1]) / 2) / (deep / 2))
+    over = (lambda p: p[1] - line(h.sd(p)[1]) + lofty.SINK + 0.06) if ways else None
     for s, wide in dormers:
-        k.dormer(mid, slope, s, wide, 1.25, y=eave + 0.65, side=1, base=tile, wash=wash, lit=r.random() < 0.5)
+        with k.only_over(over):
+            k.dormer(mid, slope, s, wide, 1.25, y=eave + 0.65, side=1, base=tile, wash=wash, lit=r.random() < 0.5)
     k.chimney(mid, -1.4, h.L * chimney, (eave + rise - 2.2, eave + rise + 0.9))
     k.open_doors = False
     if ways:

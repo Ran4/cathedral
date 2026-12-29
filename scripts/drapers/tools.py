@@ -40,6 +40,20 @@ def ware(make):
     return made
 
 
+def clipped(over, points, *rows):
+    """What is left of a flat piece where `over` is more than nothing, and of the numbers of its corners."""
+    far = [over(p) for p in points]
+    out = [[] for _ in range(len(rows) + 1)]
+    for k, a in enumerate(far):
+        j = (k + 1) % len(far)
+        shares = ([0.0] if a >= 0 else []) + ([a / (a - far[j])] if (a >= 0) != (far[j] >= 0) else [])
+        for t in shares:
+            for row, new in zip((points, *rows), out):
+                if row is not None:
+                    new.append(np.asarray(row[k], float) * (1 - t) + np.asarray(row[j], float) * t)
+    return out[0], *(None if row is None else new for row, new in zip(rows, out[1:]))
+
+
 class Raised(Batch):
     """A mesh that knows how far each corner goes up with the street in the city that climbs."""
 
@@ -47,9 +61,13 @@ class Raised(Batch):
         super().__init__(tile)
         self.h, self.owner = [], owner
 
-    def face(self, *a, **more):
+    def face(self, points, normal, uv, normals=None, tones=None):
         first = len(self.p)
-        super().face(*a, **more)
+        if self.owner.over:
+            points, uv, normals, tones = clipped(self.owner.over, points, uv, normals, tones)
+            if len(points) < 3:
+                return
+        super().face(points, normal, uv, normals, tones)
         self.h += [self.owner.rise(p) for p in self.p[first:]]
 
     def arrays(self):
@@ -73,6 +91,7 @@ class Drapers(Works):
         self.distant = self.leaded = False
         self.plain_too = True
         self.open_doors = False
+        self.over = None
         self.batches = {name: Raised(tile, self) for name, tile in self.TILES.items()}
 
     # How much work goes into a thing.
@@ -83,6 +102,13 @@ class Drapers(Works):
         old, self.distant = self.distant, True
         yield
         self.distant = old
+
+    @contextmanager
+    def only_over(self, over):
+        """What is made here ends where `over` a place is less than nothing."""
+        old, self.over = self.over, over
+        yield
+        self.over = old
 
     @contextmanager
     def part(self, name):
