@@ -215,7 +215,7 @@ def hoist_house(k, h, c, r, far=False):
         if not far:
             for d in (outer + 0.5, inner - 0.2):
                 k.beam(s.at(e, lower - 0.07, d), s.at(c, peak - 0.02, d), 0.06, 0.2, tone(), up=UP, chip=0)
-    crest(k, s, c, roofs, (inner - 0.25, outer + 0.55), tiles)
+    ridge_tiles(k, s, c, roofs, (inner - 0.25, outer + 0.55), tiles)
     # The beam, the wheel, the rope and a cask on its way up.
     tip, y = outer + 1.15, eave + 0.55
     beam(s.at(c, y, outer - 1.6), s.at(c, y + 0.12, tip), 0.24, 0.30)
@@ -242,7 +242,7 @@ def hoist_house(k, h, c, r, far=False):
     return [roof(slim + 0.42, floor + 2.05 - 0.12, floor + 2.05 + 0.95, near - 0.35, inner), roof(half + 0.42, eave - 0.30, peak + 0.05, inner - 0.25, outer + 0.55)]
 
 
-def crest(k, s, c, roofs, d, base, piece=(0.8, 0.95)):
+def ridge_tiles(k, s, c, roofs, d, base, piece=(0.8, 0.95)):
     """Half round tiles over the ridge of the two slopes in `roofs`. Their feet lie in the tiles on either side, however
     those sag. The game shows no face from behind, so past a foot that hangs in the air one sees the sky, through the
     tile itself."""
