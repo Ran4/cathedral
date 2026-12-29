@@ -639,7 +639,7 @@ second every kind of ground and of wall a material of its own, also where one do
 several. The line `[gator] … kinds of ground in … materials` in the log says what a run has),
 `CATHEDRAL_COARSE_STONE=1` (for looking only: the stone of the common houses has the picture of the fieldstone
 as before, three times as coarse, to lay two pictures side by side),
-`CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons and the ground
+`CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons, the lime under the Stone Gate and the ground
 trodden to earth before the gates of the Cut; the slabs of the Cut and of Tanners' Slip stay),
 `CATHEDRAL_NO_LANTERNS=harne_road,the_cut` (leaves out the lanterns of the streets with these files, on
 iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they cost; `all` for every one. They burn from
