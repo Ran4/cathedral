@@ -17,7 +17,7 @@ ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE)]
 sys.dont_write_bytecode = True
 
-import form  # noqa: E402
+import plots  # noqa: E402
 import pack  # noqa: E402
 
 DRAFT = "--draft" in sys.argv
@@ -26,7 +26,7 @@ DRAFT = "--draft" in sys.argv
 def main():
     rows, shaded = [], None
     for number, city in enumerate(("level", "terraces")):
-        meshes, solids, told = form.parts(city)
+        meshes, solids, told = plots.parts(city)
         if shaded is None:
             pack.shade(meshes, 12 if DRAFT else 72)
             shaded = meshes

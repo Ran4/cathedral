@@ -9,29 +9,35 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / "tally"), str(HERE.parent / "green"), str(HERE.parent / "terrain")]
+sys.path[:0] = [str(HERE.parent / "tally"), str(HERE.parent / "green")]
 sys.dont_write_bytecode = True
 
 from kit import Frame  # noqa: E402
 
 # The form counts from here on the map, and up from the ground of this place.
 PLACE = (190.0, 300.0)
+# The ground of the city that climbs, every half metre from the first corner to the second. `ground.py` measures it.
+GROUND = HERE / "ground.npz"
+FROM, TO, STEP = (145.0, 250.0), (220.0, 330.0), 0.5
 
 
 class Land:
     """The ground of a city over that of `PLACE`."""
 
     def __init__(self, city):
-        self.field = None
+        self.field, self.base = None, 0.0
         if city == "terraces":
-            import make_city_ground as terrain
-            self.field = terrain.Ground(terrain.OUT, (726, 832), (-368.0, -484.0))
-            self.base = float(self.field.heights([PLACE])[0])
+            self.field = np.load(GROUND)["mm"] / 1000
+            self.base = self.high(0.0, 0.0)
 
     def high(self, x, z):
         if self.field is None:
             return 0.0
-        return float(self.field.heights([(x + PLACE[0], z + PLACE[1])])[0]) - self.base
+        u, v = (x + PLACE[0] - FROM[0]) / STEP, (z + PLACE[1] - FROM[1]) / STEP
+        i, j = int(u), int(v)
+        a, b, h = u - i, v - j, self.field
+        assert u >= 0 and v >= 0, (x, z)
+        return float((h[i, j] * (1 - a) + h[i + 1, j] * a) * (1 - b) + (h[i, j + 1] * (1 - a) + h[i + 1, j + 1] * a) * b) - self.base
 
 
 class Plot:
@@ -68,5 +74,12 @@ def ruin(land):
 
 
 def yard(land):
-    """The bridge that is being made. X goes along it towards the same crossing."""
-    return Plot(land, (199.6, 275.5), 245.2)
+    """The bridge that is being made. X goes along it towards the same crossing, and Z away from the house of the man who
+    makes it. The way from the Stone Gate goes down between the two."""
+    return Plot(land, (199.7, 290.1), 229.4)
+
+
+def poles(land):
+    """Where a woman who builds scaffolds has her poles. X goes from the crossing to the wall of the city, along the way
+    there, and Z towards the house beside it."""
+    return Plot(land, (190.05, 305.0), -84.16)

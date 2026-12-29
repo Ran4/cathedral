@@ -12,43 +12,54 @@ from kit import UP, Frame, Mason, Side, noise, unit, vec
 from wares import WITHY, basket, colour, embers, planks
 
 # X and Z of the walls from their middles, the wall between the two rooms, and how thick they are.
-X, Z, BETWEEN, THICK = (8.6, 18.4), (2.0, 8.7), 13.7, 0.46
+X, Z, BETWEEN, THICK = (7.6, 17.4), (2.0, 8.7), 12.7, 0.46
 # The stack: its middle, and half its size in the wall and across it.
-STACK, HALF = (13.7, 5.35), (0.62, 1.28)
+STACK, HALF = (12.7, 5.35), (0.62, 1.28)
 TOP = 7.5
-DOOR = (15.05, 16.05)
-CUT, RUBBLE, SOOT = vec(0.62, 0.55, 0.45), vec(1.0, 0.97, 0.92), vec(0.10, 0.09, 0.085)
+DOOR = (14.05, 15.05)
+CUT, RUBBLE, SOOT = vec(0.50, 0.455, 0.395), vec(1.0, 0.97, 0.92), vec(0.10, 0.09, 0.085)
 OCHRE, ROSE = vec(0.62, 0.42, 0.20), vec(0.50, 0.20, 0.15)
 
 
 def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends=""):
-    """What is left of a wall between two places, with a top that goes up and down from stone to stone."""
+    """What is left of a wall between two places. `tops` are its heights from one end to the other. Stones lie loose on it."""
     m, (ax, az), (bx, bz) = k.stone, a, b
     long = float(np.hypot(bx - ax, bz - az))
     ux, uz = (bx - ax) / long, (bz - az) / long
-    n = len(tops)
+    n = max(2, round(long / 0.42))
     cuts = np.linspace(0, long, n + 1)
+    highs = np.interp(cuts, np.linspace(0, long, len(tops)), tops) + k.r.uniform(-0.05, 0.05, n + 1)
     out = lambda side: plot.f.way(-uz * side, 0, ux * side)
-    place = lambda t, side, y: plot.at(ax + ux * t - uz * side * thick / 2, y, az + uz * t + ux * side * thick / 2)
+    wide = [thick / 2 * (1 + k.r.uniform(-0.07, 0.05)) for _ in cuts]
+    place = lambda i, side, y, more=0.0: plot.at(ax + ux * cuts[i] - uz * side * (wide[i] + more), y, az + uz * cuts[i] + ux * side * (wide[i] + more))
     m.shift = k.r.uniform(0, 1, 2)
-    shade = lambda p, y: 0.72 + 0.22 * min(1.0, y / 0.35) + 0.16 * float(noise([p / 0.8], seed)[0])
-    moss = vec(0.86, 0.98, 0.66)
+    shade = lambda p, y: 0.66 + 0.24 * min(1.0, y / 0.35) + 0.20 * float(noise([p / 0.7], seed)[0])
+    moss = vec(0.80, 0.98, 0.58)
+    m.brush = RUBBLE
     for i in range(n):
-        t0, t1, y = cuts[i] + 0.004, cuts[i + 1] - 0.004, tops[i]
-        if y <= 0.05:
-            continue
-        k.stone.brush = RUBBLE * k.r.uniform(0.9, 1.12)
+        j = i + 1
         for side in (-1, 1):
-            q = [place(t0, side, -0.35), place(t1, side, -0.35), place(t1, side, y), place(t0, side, y)]
-            m.face(q, out(side), [(t0, 0.35), (t1, 0.35), (t1, -y), (t0, -y)], tones=[shade(p, h) for p, h in zip(q, (0, 0, y, y))])
-        # The top, with moss on it here and there, and the step to the next one.
-        m.brush = m.brush * (moss if k.r.random() < 0.45 else 1.0) * 1.06
-        m.face([place(t0, -1, y), place(t1, -1, y), place(t1, 1, y), place(t0, 1, y)], UP, [(t0, 0), (t1, 0), (t1, thick), (t0, thick)])
-        for t, way, other in ((t0, -1, tops[i - 1] if i else (0 if "a" in ends else y)), (t1, 1, tops[i + 1] if i + 1 < n else (0 if "b" in ends else y))):
-            if y > other + 0.01:
-                m.face([place(t, -1, other), place(t, 1, other), place(t, 1, y), place(t, -1, y)], plot.f.way(ux * way, 0, uz * way), [(0, -other), (thick, -other), (thick, -y), (0, -y)], tones=[0.85] * 4)
-    mid = plot.spot((ax + bx) / 2, (az + bz) / 2, np.degrees(np.arctan2(-uz, ux)))
-    k.solid(mid, (-long / 2, long / 2), (-thick / 2, thick / 2), (-0.4, max(tops)))
+            q = [place(i, side, -0.35, 0.04), place(j, side, -0.35, 0.04), place(j, side, highs[j]), place(i, side, highs[i])]
+            m.brush = RUBBLE
+            m.face(q, out(side), [(cuts[i], 0.35), (cuts[j], 0.35), (cuts[j], -highs[j]), (cuts[i], -highs[i])], tones=[shade(p, h) for p, h in zip(q, (0, 0, highs[j], highs[i]))])
+        m.brush = RUBBLE * (moss if k.r.random() < 0.5 else 1.0) * k.r.uniform(0.92, 1.10)
+        m.face([place(i, -1, highs[i]), place(j, -1, highs[j]), place(j, 1, highs[j]), place(i, 1, highs[i])], UP, [(cuts[i], 0), (cuts[j], 0), (cuts[j], thick), (cuts[i], thick)])
+        # What lies on it, now one stone and now two.
+        if k.r.random() < 0.62:
+            t, w = (cuts[i] + cuts[j]) / 2, k.r.uniform(0.13, 0.21)
+            e = k.r.uniform(-0.05, 0.05)
+            g = plot.spot(ax + ux * t - uz * e, az + uz * t + ux * e, np.degrees(np.arctan2(-uz, ux)) + k.r.uniform(-9, 9))
+            y = (highs[i] + highs[j]) / 2
+            k.block(g, (-w, w), (y - 0.06, y + k.r.uniform(0.07, 0.15)), (-thick / 2 * k.r.uniform(0.75, 1.0), thick / 2 * k.r.uniform(0.75, 1.0)), CUT * k.r.uniform(0.62, 0.92) * (vec(0.90, 1.0, 0.74) if k.r.random() < 0.4 else 1.0), 0.03, skip="d")
+    for i, way in ((0, -1), (n, 1)):
+        m.brush = RUBBLE * 0.9
+        m.face([place(i, -1, -0.35), place(i, 1, -0.35), place(i, 1, highs[i]), place(i, -1, highs[i])], plot.f.way(ux * way, 0, uz * way), [(0, 0.35), (thick, 0.35), (thick, -highs[i]), (0, -highs[i])])
+    turn = np.degrees(np.arctan2(-uz, ux))
+    pieces = max(1, round(long / 1.7))
+    for i in range(pieces):
+        t0, t1 = long * i / pieces, long * (i + 1) / pieces
+        top = max(h for c, h in zip(cuts, highs) if t0 - 0.43 <= c <= t1 + 0.43)
+        k.solid(plot.spot(ax + ux * (t0 + t1) / 2, az + uz * (t0 + t1) / 2, turn), (-(t1 - t0) / 2, (t1 - t0) / 2), (-thick / 2, thick / 2), (-0.4, float(top) + 0.05))
 
 
 def ragged(r, n, low, high):
@@ -84,7 +95,7 @@ def prism(k, mason, f, x, z, y, holes, base, seed, quoins=True):
         mason.wall(k.stone, s, (-half, half), y, holes.get(name, ()), step=0.55, base=base, top=y[1] if y[1] > 6 else None, seed=seed)
         if quoins and name in ("x", "-x"):
             for way in (-1, 1):
-                mason.quoins(s, way * half, (max(y[0], -0.1), y[1]), -way, CUT, long=(0.36, 0.22), high=0.30, d=0.022)
+                mason.quoins(s, way * half, (max(y[0], -0.1), y[1]), -way, CUT, long=(0.34, 0.20), high=0.27, d=0.016)
     return sides
 
 
@@ -232,7 +243,7 @@ def doorway(k, plot, r):
     wide, high = b - a - 0.05, 1.93
     for i in range(4):
         x0, x1 = wide * i / 4 + 0.004, wide * (i + 1) / 4 - 0.004
-        k.plain(k.oak, leaf, (x0, x1), (0.17, high + 0.10), (-0.022, 0.022), vec(0.50, 0.64, 0.66) * r.uniform(0.62, 0.86), spread=0.08)
+        k.plain(k.oak, leaf, (x0, x1), (0.17, high + 0.10), (-0.022, 0.022), vec(0.62, 0.98, 1.02) * r.uniform(0.80, 1.10), spread=0.08)
     for y in (0.50, 1.68):
         k.plain(k.iron, leaf, (0.0, wide * 0.82), (y - 0.03, y + 0.03), (-0.034, 0.034), (1.3, 1.1, 1.0), grain=0)
     k.lathe(k.iron, leaf.on(wide - 0.11, 1.08, -0.03, pitch=-90), [(0.055, 0), (0.055, 0.012), (0.0, 0.016)], 10)
@@ -265,13 +276,13 @@ def hurdle(k, plot, a, b, r, high=0.85):
     out = plot.f.way(-(bz - az) / long, 0, (bx - ax) / long)
     tops = [high * r.uniform(0.92, 1.12) for _ in range(n + 1)]
     for i, y in enumerate(tops):
-        k.pole(at(i / n, -0.12), at(i / n, y + 0.08), 0.022, WITHY * 0.42, n=4)
+        k.pole(at(i / n, -0.12), at(i / n, y + 0.08), 0.022, WITHY * 0.70, n=4)
     rows = 6
     m = k.oak
     for j in range(rows):
         y0 = 0.05 + (high - 0.10) * j / rows
         y1 = y0 + (high - 0.10) / rows * 0.94
-        k.tint(m, WITHY * r.uniform(0.34, 0.50), 0.06)
+        k.tint(m, WITHY * r.uniform(0.62, 0.92), 0.06)
         for i in range(n):
             sag = lambda e: 0.02 * sin(e * 1.9 + j)
             # Now before a stake and now behind it.
@@ -358,9 +369,9 @@ def build(k, plot, r):
     low_wall(k, plot, (BETWEEN, STACK[1] + HALF[1]), (BETWEEN, z1), [0.95, 0.70, 0.50], thick=0.36, seed=14)
     f = stack(k, plot, r)
     # The room towards the crossing: the tree, and cabbages in rows where there was a floor.
-    plants.pear_tree(k, plot.spot(10.35, 6.55), r)
-    k.solid(plot.spot(10.35, 6.55), (-0.2, 0.2), (-0.2, 0.2), (-0.3, 2.4))
-    for i, x in enumerate((9.35, 10.55, 11.75)):
+    plants.pear_tree(k, plot.spot(9.35, 6.55), r)
+    k.solid(plot.spot(9.35, 6.55), (-0.2, 0.2), (-0.2, 0.2), (-0.3, 2.4))
+    for i, x in enumerate((8.40, 9.60, 10.80)):
         plants.bed(k, plot, (x - 0.42, x + 0.42), (2.55, 5.0 if i == 1 else 5.3), r)
         for z in np.arange(2.90, 4.9 if i == 1 else 5.2, 0.52):
             for side in (-0.2, 0.2):
@@ -377,10 +388,10 @@ def build(k, plot, r):
     k.rope([hearth.at(0.15, 1.38, -0.22), hearth.at(0.15, 0.86, -0.22)], 0.012, base=(0.05, 0.05, 0.05), n=4)
     k.tint(k.iron, (1.5, 1.4, 1.3), 0.05)
     k.lathe(k.iron, Frame().on(*hearth.at(0.15, 0.50, -0.22)), [(0.0, 0.0), (0.11, 0.02), (0.155, 0.12), (0.15, 0.22), (0.12, 0.28), (0.135, 0.31)], 10)
-    oven(k, plot.spot(15.15, 7.70, 15), r)
-    pies(k, plot.spot(17.05, 5.35, 82), r)
+    oven(k, plot.spot(14.15, 7.70, 15), r)
+    pies(k, plot.spot(16.05, 5.35, 82), r)
     # A roof of old boards over her table, on two posts and the stack.
-    roof = plot.spot(15.95, 5.55, 90)
+    roof = plot.spot(14.95, 5.55, 90)
     planks(k, roof, (-1.35, 1.35), (-1.55, 2.62), (1.75, 2.18), r, OLD * vec(0.36, 0.34, 0.28))
     for x in (-1.2, 1.2):
         k.beam(roof.at(x, -0.2, 1.55), roof.at(x, 2.14, 1.55), 0.11, 0.11, OLD * 0.34, up=roof.z, chip=0.01, ends=False)
@@ -388,7 +399,7 @@ def build(k, plot, r):
     k.beam(roof.at(-1.4, 2.16, 1.55), roof.at(1.4, 2.16, 1.55), 0.10, 0.13, OLD * 0.36, chip=0.01)
     k.beam(roof.at(-1.4, 2.56, -1.48), roof.at(1.4, 2.56, -1.48), 0.10, 0.13, OLD * 0.36, chip=0.01)
     doorway(k, plot, r)
-    for x, z in ((17.9, 3.0), (9.1, 8.35), (16.6, 8.40), (12.9, 8.35)):
+    for x, z in ((16.9, 3.0), (8.1, 8.35), (15.6, 8.40), (11.9, 8.35)):
         plants.weeds(k, plot.spot(x, z), r)
 
 

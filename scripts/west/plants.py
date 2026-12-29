@@ -46,7 +46,7 @@ def limb(k, points, radii, sides, tone):
             m.face([c[0] for c in q], q[0][1] + q[1][1], [c[2] for c in q], [c[1] for c in q], tones=[0.82 + 0.25 * sin(5 * j) ** 2 for _ in q])
 
 
-def pear_tree(k, f, r, leaves=900):
+def pear_tree(k, f, r, leaves=1450):
     """A pear tree of some twenty years. It was somebody's core once, so nobody has pruned it, and it leans towards the
     light, away from the stack beside it."""
     lean = vec(-0.35, 0, 0.12)
@@ -70,10 +70,10 @@ def pear_tree(k, f, r, leaves=900):
     for n in range(leaves):
         c, wide = tips[int(r.integers(len(tips)))]
         d = unit(r.normal(size=3)) * wide * r.uniform(0.35, 1.0)
-        p = c + d * vec(1, 0.8, 1)
+        p = c + d * vec(1.15, 0.85, 1.15)
         out = unit(d + UP * r.uniform(-0.5, 0.3))
-        long = r.uniform(0.15, 0.23)
-        side = unit(np.cross(out, unit(r.normal(size=3)))) * long * 0.30
+        long = r.uniform(0.19, 0.29)
+        side = unit(np.cross(out, unit(r.normal(size=3)))) * long * 0.34
         deep = 0.55 + 0.45 * min(1.0, np.linalg.norm(p - (fork + UP * 1.3)) / 1.6)
         blade(k, p, p + out * long - UP * long * 0.35, side, PEAR[int(r.integers(4))] * r.uniform(0.8, 1.2) * deep)
     for n in range(16):
@@ -110,7 +110,7 @@ def bed(k, plot, x, z, r, high=0.13):
 
 
 def cabbage(k, f, r, wide=0.24):
-    tone = vec(0.062, 0.092, 0.060) * r.uniform(0.85, 1.2)
+    tone = vec(0.072, 0.098, 0.046) * r.uniform(0.85, 1.2)
     for n in range(7):
         a = 2 * pi * n / 7 + r.uniform(-0.2, 0.2)
         out = f.way(cos(a), 0, sin(a))
