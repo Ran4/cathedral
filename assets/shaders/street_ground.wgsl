@@ -229,6 +229,44 @@ const SLIP_OUT = 0.7;
 const BARK = vec3<f32>(0.150, 0.082, 0.045);
 // Streets are laid a piece at a time, some of them this way.
 const OTHER_WAY = mat2x2<f32>(0.53, 0.848, -0.848, 0.53);
+const STRAIGHT = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
+
+// Stones as they are laid at one place: their colour and how high they are, how they lean, how much
+// of them is flags and not cobbles, and how much earth lies where the two meet.
+struct Stones {
+    laid: vec4<f32>,
+    bumps: vec3<f32>,
+    flags: f32,
+    seam: f32,
+}
+
+// The stones of a piece that is laid this way, and whose picture covers so much. `joint` is how far
+// it is to the line between cobbles and flags, and they `meet` where that is near.
+fn stones_laid(way: mat2x2<f32>, size: f32, face: vec2<f32>, east: vec2<f32>, south: vec2<f32>, joint: f32, meet: bool) -> Stones {
+    let at = way * face / size;
+    let dx = way * east / size;
+    let dy = way * south / size;
+    var out = Stones(vec4(MUD, 0.3), vec3(0.5, 0.5, 1.0), step(joint, 0.0), 0.0);
+    var flag = out.laid;
+    var flag_bumps = out.bumps;
+    if out.flags < 1.0 || meet {
+        out.laid = stone_at(at, 0, dx, dy);
+        out.bumps = relief_at(at, 0, dx, dy).rgb;
+    }
+    if out.flags > 0.0 || meet {
+        flag = stone_at(at, 1, dx, dy);
+        flag_bumps = relief_at(at, 1, dx, dy).rgb;
+    }
+    if meet {
+        // The higher stone of the two is whole, with earth round it.
+        let higher = flag.a - out.laid.a - joint / TEETH;
+        out.flags = smoothstep(-0.06, 0.06, higher);
+        out.seam = 0.8 * (1.0 - smoothstep(0.05, 0.30, abs(higher)));
+    }
+    out.laid = mix(out.laid, flag, out.flags);
+    out.bumps = mix(out.bumps, flag_bumps, out.flags);
+    return out;
+}
 
 struct Laid {
     colour: vec3<f32>,
@@ -486,25 +524,52 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     let indoors = 1.0 - smoothstep(0.02, 0.07, wall);
 
 
-    // Pieces of ten or twenty metres, with a line between them that wanders.
-    var way = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
-    var piece = sin(p.x * 0.29 + 1.7 * sin(p.y * 0.17)) + sin(p.y * 0.25 + 1.3 * sin(p.x * 0.21));
+    // Pieces of ten or twenty metres, with a line between them that wanders. The stones of the next
+    // one lie the `next_way`, and it begins so many metres `off`.
+    let pieces = kind < CUT && flat_ > 0.5;
+    var way = STRAIGHT;
+    var next_way = OTHER_WAY;
     var size = select(SPAN, SLABS, kind == CUT);
-    if from_slip < SLIP_OUT && flat_ > 0.5 {
-        let turned = dot(p - SLIP_TURN, SLIP_LONG) + 0.25 * (middle - 0.5);
-        piece = min(abs(turned), SLIP_OUT - from_slip);
-        size = SLIP_SLABS;
-        if turned > 0.0 {
-            way = SLIP_WAY;
+    var next_size = SPAN;
+    let bends = vec2(p.x * 0.29 + 1.7 * sin(p.y * 0.17), p.y * 0.25 + 1.3 * sin(p.x * 0.21));
+    let piece = sin(bends.x) + sin(bends.y);
+    let steep = vec2(0.29 * cos(bends.x) + 0.273 * cos(p.x * 0.21) * cos(bends.y),
+        0.289 * cos(p.y * 0.17) * cos(bends.x) + 0.25 * cos(bends.y));
+    var off = abs(piece) / max(length(steep), 0.1);
+    // The slabs of Tanners' Slip have a straight joint where it turns.
+    var turned = 1.0;
+    if pieces {
+        if piece < 0.0 {
+            way = OTHER_WAY;
+            next_way = STRAIGHT;
         }
-    } else if kind < CUT && flat_ > 0.5 && piece < 0.0 {
-        way = OTHER_WAY;
+        turned = dot(p - SLIP_TURN, SLIP_LONG) + 0.25 * (middle - 0.5);
+        var slip_way = STRAIGHT;
+        if turned > 0.0 {
+            slip_way = SLIP_WAY;
+        }
+        let to_slip = abs(from_slip - SLIP_OUT);
+        if from_slip < SLIP_OUT {
+            next_way = way;
+            way = slip_way;
+            size = SLIP_SLABS;
+            off = to_slip;
+        } else {
+            turned = 1.0;
+            if to_slip < off {
+                next_way = slip_way;
+                next_size = SLIP_SLABS;
+                off = to_slip;
+            }
+        }
     }
     // How many metres of the ground one pixel takes, the long way.
     let coarse = max(length(dpdx(p)), length(dpdy(p)));
     // Only what is to be seen at a place is read from the pictures there.
-    let dx = way * dpdx(face) / size;
-    let dy = way * dpdy(face) / size;
+    let face_east = dpdx(face);
+    let face_south = dpdy(face);
+    let dx = way * face_east / size;
+    let dy = way * face_south / size;
     let at = way * face / size;
 
     // Where the stone ends the earth first fills its joints and then closes over it.
@@ -525,37 +590,29 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
         joint = min(joint, 0.5 - side);
     }
     joint = min(joint, from_slip + 0.3 * wander);
-    var flags = 1.0;
-    var seam = 0.0;
-    var meet = false;
-    if kind < CUT {
-        flags = step(joint, 0.0);
-        meet = abs(joint) < TEETH;
-        // Between two pieces.
-        seam = 1.0 - smoothstep(0.012, 0.034, abs(piece + 0.03 * (fine - 0.5)));
-    }
-    var laid = vec4(MUD, 0.3);
-    var bumps = vec3(0.5, 0.5, 1.0);
+    let meet = kind < CUT && abs(joint) < TEETH;
+    // Everything else is laid with flags.
+    joint = select(-1.0, joint, kind < CUT);
+    var stones_ = Stones(vec4(MUD, 0.3), vec3(0.5, 0.5, 1.0), step(joint, 0.0), 0.0);
     if bare < 1.0 {
-        var flag = laid;
-        var flag_bumps = bumps;
-        if flags < 1.0 || meet {
-            laid = stone_at(at, 0, dx, dy);
-            bumps = relief_at(at, 0, dx, dy).rgb;
+        stones_ = stones_laid(way, size, face, face_east, face_south, joint, meet);
+        // Between two pieces the stones reach in between each other too. A line across them was as
+        // if cut with a saw. From far off nobody sees which way they lie.
+        if pieces && off < TEETH && coarse < 0.2 {
+            let next = stones_laid(next_way, next_size, face, face_east, face_south, joint, meet);
+            let higher = next.laid.a - stones_.laid.a - off / TEETH;
+            let part = smoothstep(-0.06, 0.06, higher);
+            let bumps = vec3(way * transpose(next_way) * (next.bumps.rg - 0.5) + 0.5, next.bumps.b);
+            stones_.laid = mix(stones_.laid, next.laid, part);
+            stones_.bumps = mix(stones_.bumps, bumps, part);
+            stones_.flags = mix(stones_.flags, next.flags, part);
+            stones_.seam = max(mix(stones_.seam, next.seam, part), 0.8 * (1.0 - smoothstep(0.05, 0.30, abs(higher))));
         }
-        if flags > 0.0 || meet {
-            flag = stone_at(at, 1, dx, dy);
-            flag_bumps = relief_at(at, 1, dx, dy).rgb;
-        }
-        if meet {
-            // The higher stone of the two is whole, with earth round it.
-            let higher = flag.a - laid.a - joint / TEETH;
-            flags = smoothstep(-0.06, 0.06, higher);
-            seam = max(seam, 0.8 * (1.0 - smoothstep(0.05, 0.30, abs(higher))));
-        }
-        laid = mix(laid, flag, flags);
-        bumps = mix(bumps, flag_bumps, flags);
     }
+    var laid = stones_.laid;
+    var bumps = stones_.bumps;
+    let flags = stones_.flags;
+    let seam = max(stones_.seam, 1.0 - smoothstep(0.012, 0.034, abs(abs(turned) + 0.03 * (fine - 0.5))));
     // The Cut and what lies in a house have the colour of their material.
     var soil = vec3(1.0);
     var tone = vec3(1.0);
