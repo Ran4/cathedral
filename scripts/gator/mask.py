@@ -45,6 +45,7 @@ from skimage.graph import MCP_Geometric
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/gator"))
 sys.dont_write_bytecode = True
+from laid import laid  # noqa: E402
 from paint import ktx2  # noqa: E402
 
 F = np.float32
@@ -267,8 +268,9 @@ def town(terraced):
     for road in plan["roads"]:
         if road["tier"] == "cut":
             continue
-        for a, b in zip(road["points"], road["points"][1:]):
-            (lane if road["tier"] == "wall_lane" else street).line(a, b, road["width_m"] / 2)
+        for breadth, points in laid(road):
+            for a, b in zip(points, points[1:]):
+                (lane if road["tier"] == "wall_lane" else street).line(a, b, breadth / 2)
     for site in plan["sites"]:
         if site["kind"] in ("square", "monument", "precinct"):
             square.ring(site["polygon"])

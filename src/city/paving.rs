@@ -12,7 +12,7 @@ use super::{
 };
 use crate::start;
 use bevy::prelude::*;
-use std::thread;
+use std::{sync::LazyLock, thread};
 
 /// The paving before the west doors, from the Gradine to the doorstep of the church, and
 /// beside that on to the corners of its front: X from and to, then Z.
@@ -21,6 +21,46 @@ pub(super) const FORECOURT: [[f32; 4]; 3] = [
     [-50.0, -42.9, 81.0, 84.4],
     [42.9, 50.0, 81.0, 84.4],
 ];
+
+/// A stretch of a street that is laid along another line than that of the plan: which street, how broad
+/// it is there and where it goes.
+type Stretch = (&'static str, f32, Vec<[f32; 2]>);
+
+/// The plan has the street within the west wall go into that wall and out on its far side for 280 m, and nobody
+/// can walk on it there. It is laid within the wall, round its towers, and narrow where a house comes close.
+/// `scripts/gator/laid.py` reads the same file for the picture of the streets.
+static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
+    let rows = include_str!("paving/laid.tsv").lines().skip(1);
+    rows.map(|row| {
+        let mut cells = row.split('\t');
+        let street = cells.next().unwrap();
+        let breadth = cells.next().unwrap().parse().unwrap();
+        let points = cells.map(|point| {
+            let (x, z) = point.split_once(',').unwrap();
+            [x, z].map(|number| number.parse().unwrap())
+        });
+        (street, breadth, points.collect())
+    })
+    .collect()
+});
+
+/// The streets as they are laid. One that goes another way than in the plan comes in stretches.
+pub(super) fn laid(roads: &[Road]) -> Vec<Road> {
+    let mut all = Vec::with_capacity(roads.len());
+    for road in roads {
+        let own = STRETCHES.iter().filter(|(street, ..)| *street == road.id);
+        let before = all.len();
+        all.extend(own.map(|(_, width_m, points)| Road {
+            points: points.clone(),
+            width_m: *width_m,
+            ..road.clone()
+        }));
+        if all.len() == before {
+            all.push(road.clone());
+        }
+    }
+    all
+}
 
 /// The layers, before anybody has seen them.
 pub(super) struct Paving {
@@ -56,7 +96,7 @@ impl Paving {
         }
 
         let (mut cobbles, mut cut) = (MeshData::default(), MeshData::default());
-        for road in roads {
+        for road in &laid(roads) {
             let target = if road.tier == "cut" {
                 &mut cut
             } else {
@@ -109,6 +149,83 @@ impl Paving {
             (&materials.cut_margin, self.banks, "The banks of the Cut"),
         ] {
             spawn_batch(commands, meshes, material, layer, name);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::city::{WALL_THICKNESS, plan, point_in_polygon, segment_distance_squared};
+
+    /// From the middle of a tower of the wall to its corners, which look along the wall and out from it, and
+    /// where the towers of the west wall are.
+    const TOWER_REACH: f32 = 8.49;
+    const TOWERS_X: [f32; 5] = [-221.67, -110.83, 0.0, 110.83, 221.67];
+    const WALL_Z: f32 = 339.5;
+
+    /// The places along both edges of a street that lie in the wall, in one of its towers or outside.
+    fn in_the_wall(roads: &[Road], wall: &[[f32; 2]]) -> usize {
+        let mut found = 0;
+        for road in roads.iter().filter(|road| road.id == "west_inner_wall") {
+            for pair in road.points.windows(2) {
+                let [a, b] = [pair[0], pair[1]].map(Vec2::from_array);
+                let side = (b - a).normalize().perp() * road.width_m * 0.5;
+                let steps = (a.distance(b) / 0.5).ceil() as usize;
+                for step in 0..=steps {
+                    let middle = a.lerp(b, step as f32 / steps as f32);
+                    for at in [middle - side, middle + side] {
+                        let far = (WALL_THICKNESS * 0.5).powi(2);
+                        let near = wall
+                            .iter()
+                            .zip(wall.iter().cycle().skip(1))
+                            .any(|(&c, &d)| segment_distance_squared(at, c.into(), d.into()) < far);
+                        let tower = TOWERS_X
+                            .iter()
+                            .any(|x| (at.x - x).abs() + (at.y - WALL_Z).abs() < TOWER_REACH);
+                        found += usize::from(near || tower || !point_in_polygon(at, wall));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn the_street_within_the_west_wall_is_within_it() {
+        let plan = plan::load();
+        let wall = &plan.wall_polygon_xz;
+        let streets = laid(&plan.roads);
+        assert_eq!(in_the_wall(&streets, wall), 0);
+        // Control: where the plan has it, it goes through the wall.
+        assert!(in_the_wall(&plan.roads, wall) > 500);
+
+        // It begins and ends where it does in the plan, and has no gap on its way. The others are as they were.
+        let stretches: Vec<&Road> = streets
+            .iter()
+            .filter(|road| road.id == "west_inner_wall")
+            .collect();
+        let planned = plan.roads.iter().find(|road| road.id == "west_inner_wall");
+        let planned = &planned.unwrap().points;
+        assert_eq!(stretches[0].points.first(), planned.first());
+        assert_eq!(stretches.last().unwrap().points.last(), planned.last());
+        for pair in stretches.windows(2) {
+            assert_eq!(pair[0].points.last(), pair[1].points.first());
+        }
+        assert_eq!(streets.len(), plan.roads.len() - 1 + stretches.len());
+        // No house stands on it.
+        for house in &plan.buildings {
+            for road in &stretches {
+                for pair in road.points.windows(2) {
+                    let [a, b] = [pair[0], pair[1]].map(Vec2::from_array);
+                    let near = house
+                        .polygon
+                        .iter()
+                        .map(|&corner| segment_distance_squared(corner.into(), a, b).sqrt());
+                    let near = near.fold(f32::MAX, f32::min);
+                    assert!(near > road.width_m * 0.5 - 0.01, "{} {near}", house.id);
+                }
+            }
         }
     }
 }

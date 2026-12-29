@@ -25,7 +25,7 @@ pub(crate) struct CobbleRoadNetwork {
 
 impl CobbleRoadNetwork {
     pub(super) fn from_roads(roads: &[Road]) -> Self {
-        let segments = roads
+        let segments = super::paving::laid(roads)
             .iter()
             .filter(|road| road.tier != "cut")
             .flat_map(|road| {

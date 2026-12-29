@@ -593,7 +593,8 @@ fn the_pictures_of_the_streets_fit_the_plan() {
 
         // Every street is in it, but for the cobbles that the terraces leave out.
         let mut missing = 0;
-        for road in plan.roads.iter().filter(|road| road.tier != "cut") {
+        let streets = crate::city::paving::laid(&plan.roads);
+        for road in streets.iter().filter(|road| road.tier != "cut") {
             for pair in road.points.windows(2) {
                 let [a, b] = [pair[0], pair[1]].map(Vec2::from_array);
                 missing += usize::from(said(&picture, a.midpoint(b)).street > 0.0);

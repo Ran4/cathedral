@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from laid import laid
+
 ROOT = Path(__file__).resolve().parents[2]
 PLAN = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 DOORS = {d["building"]: d["edge"] for d in json.loads((ROOT / "assets/world/navigation.json").read_text())["doors"]}
@@ -481,16 +483,16 @@ class Town:
             name = "paving" if site["kind"] in ("square", "monument", "precinct") else "yard"
             for i, j, k in ears(ring):
                 flat(name, (ring[i], ring[j], ring[k]), 0.012)
-        for road in PLAN["roads"]:
+        for road, (breadth, points) in ((road, stretch) for road in PLAN["roads"] for stretch in laid(road)):
             name = "cut" if road["tier"] == "cut" else "cobbles"
-            half, y = road["width_m"] / 2, 0.026 if name == "cut" else 0.024
-            for a, b in zip(road["points"], road["points"][1:]):
+            half, y = breadth / 2, 0.026 if name == "cut" else 0.024
+            for a, b in zip(points, points[1:]):
                 a, b = np.array(a, float), np.array(b, float)
                 d = (b - a) / np.hypot(*(b - a))
                 s = np.array([-d[1], d[0]]) * half
                 for tri in ((a - s, a + s, b + s), (a - s, b + s, b - s)):
                     flat(name, tri, y)
-            for q in road["points"]:
+            for q in points:
                 for k in range(12):
                     t0, t1 = k * np.pi / 6, (k + 1) * np.pi / 6
                     flat(name, (q, (q[0] + half * np.cos(t0), q[1] + half * np.sin(t0)), (q[0] + half * np.cos(t1), q[1] + half * np.sin(t1))), y + 0.0002)
