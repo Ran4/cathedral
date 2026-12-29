@@ -123,12 +123,18 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
     assert!((40_000..=60_000).contains(&count), "{count}");
 }
 
-/// Nobody's way goes through it, in either city, nor does the way to a place where somebody
-/// stands. Those who sell on the square have room about them.
+/// The net of either city knows what stands here: it is closed there, every way goes round it, and
+/// so does the way to a place where somebody stands. Those who sell on the square have room about
+/// them.
 #[test]
-fn everybody_walks_and_stands_where_they_did() {
+fn everybody_walks_round_what_stands_here() {
     /// Whoever walks keeps to the right, by up to this share of the room beside the way.
     const LANE: f64 = 0.7;
+    /// The shoulder of a body. The net keeps the middle of each of its cells 0.35 m from what
+    /// stands there, and a way over the corner of a cell comes nearer, here to 0.247 m.
+    const SHOULDER: f32 = 0.24;
+    /// By the ladder in the warehouse, and inside its gate.
+    const ROOM: [Vec2; 2] = [vec2(-242.0, -260.5), vec2(-239.5, -261.7)];
     /// Herring, eels, wares and simples.
     const SELLERS: [Vec2; 4] = [
         vec2(-210.0, -254.0),
@@ -160,14 +166,21 @@ fn everybody_walks_and_stands_where_they_did() {
                 assert!(free >= room, "{name}: {who} at {at} has {free}, not {room}");
             }
         };
+        let open = |at: Vec2| nav.is_walkable(at.x.into(), at.y.into());
+        for solid in &low {
+            let corners = solid.ring.iter().map(|&corner| Vec2::from(corner));
+            let middle = corners.sum::<Vec2>() / solid.ring.len() as f32;
+            assert!(!open(middle), "{name}: the net is open in {middle}");
+        }
+        assert!(ROOM.into_iter().all(open), "{name}: the warehouse is shut");
         let (mut ways, mut places) = (0, 0);
         for (node, edges) in nav.adjacency().iter().enumerate() {
             let from = xz(nav.node_xz(node));
             for edge in edges.iter().filter(|edge| edge.to > node) {
                 let to = xz(nav.node_xz(edge.to));
                 if near(from) || near(to) {
-                    let room = LANE * (edge.half_width_m - 0.35).max(0.0) + 0.35;
-                    clear(from, to, room as f32, "a walker");
+                    let lane = LANE * (edge.half_width_m - 0.35).max(0.0);
+                    clear(from, to, lane as f32 + SHOULDER, "a walker");
                     ways += 1;
                 }
             }
@@ -179,12 +192,12 @@ fn everybody_walks_and_stands_where_they_did() {
             }
             for spot in &spots {
                 clear(*spot, *spot, 0.4, &patch.id);
-                clear(spots[0], *spot, 0.36, &patch.id);
+                clear(spots[0], *spot, SHOULDER, &patch.id);
                 places += 1;
             }
             for path in [&patch.graph_path, &patch.home_path] {
                 for pair in path.windows(2) {
-                    clear(xz(pair[0]), xz(pair[1]), 0.36, &patch.id);
+                    clear(xz(pair[0]), xz(pair[1]), SHOULDER, &patch.id);
                 }
             }
         }
