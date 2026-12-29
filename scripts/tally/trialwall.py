@@ -28,8 +28,10 @@ BAYS = [
     (0, 3.84, 10.03, 14.12, 19.29, "beast"), (0, 10.77, 16.96, 13.98, 19.58, "lights"), (0, 17.70, 23.90, 13.98, 19.84, "lights"), (0, 24.64, 30.83, 14.08, 19.87, "lights"),
     (0, 31.57, 37.77, 14.20, 20.00, "seller"), (1, 3.87, 10.14, 14.22, 19.87, "ties"), (1, 10.88, 17.14, 14.22, 19.68, "green"), (2, 3.92, 10.27, 14.37, 19.44, "sign"), (2, 11.01, 17.36, 14.37, 19.42, "ties"),
 ]
-# The court over the buttresses beside the lights, where one length of their roof meets the next.
+# The court over the buttresses beside the lights. They stand 0.8 m out and come up higher than the eaves of the roof, so
+# each bay has a roof of its own, from the side of one to that of the next.
 ROOF = [(10.40, 19.57), (17.33, 19.83), (24.27, 19.86), (31.20, 19.99)]
+BUTTRESS = 0.55
 LOW = 1.92
 STONE, WARM = vec(1.18, 1.14, 1.05), vec(0.80, 0.76, 0.69)
 IRON = (0.022, 0.021, 0.021)
@@ -285,8 +287,10 @@ def niche(k, mason, s, u, soil, kind, r, simple):
 
 
 def hood(k, wood, s, ends, r, simple):
-    """A length of the roof of tiles over the lights, from one buttress to the next, on brackets of oak."""
+    """The roof of tiles over the lights of a bay, between two buttresses, on brackets of oak."""
     (a, ta), (b, tb) = ends
+    fall, a, b = (tb - ta) / (b - a), a + BUTTRESS, b - BUTTRESS
+    ta, tb = ta + fall * BUTTRESS, tb - fall * BUTTRESS
     out, eaves, head = 0.72, -0.60, -0.15
     tone = vec(1.0, 0.96, 0.92) * r.uniform(0.92, 1.05)
     corners = s.at(a, ta + eaves, out), s.at(b, tb + eaves, out), s.at(b, tb + head, 0.0), s.at(a, ta + head, 0.0)
@@ -296,13 +300,13 @@ def hood(k, wood, s, ends, r, simple):
         k.oak.brush = OLD * 0.35
         k.oak.quad(s.at(a, ta + eaves - 0.16, out - 0.05), s.at(b, tb + eaves - 0.16, out - 0.05), s.at(b, tb + eaves, out - 0.05), s.at(a, ta + eaves, out - 0.05), normal=s.out)
         return
-    wood.slope(*corners, sag=0.03, base=tone, step=0.62, thick=0.07, seed=int(r.integers(900)), verge=("l" if a < 11 else "") + ("r" if b > 31 else ""))
+    wood.slope(*corners, sag=0.03, base=tone, step=0.62, thick=0.07, seed=int(r.integers(900)), verge="lr")
     oak = OLD * r.uniform(0.50, 0.62)
     k.beam(s.at(a, ta + eaves - 0.13, out - 0.12), s.at(b, tb + eaves - 0.13, out - 0.12), 0.12, 0.13, oak, cut=2.4)
     for x in np.linspace(a + 0.10, b - 0.10, 13):
         k.beam(s.at(x, at(x) + eaves - 0.05, out - 0.02), s.at(x, at(x) + head - 0.10, 0.02), 0.07, 0.08, oak * r.uniform(0.85, 1.1), chip=0, ends=False)
     third = (b - a) / 3
-    for x in (a + 0.52, a + third, b - third, b - 0.52):
+    for x in (a + 0.10, a + third, b - third, b - 0.10):
         wood.knee(s, x, at(x) + eaves - 0.19, out - 0.09, 0.50, oak, 0.12)
 
 

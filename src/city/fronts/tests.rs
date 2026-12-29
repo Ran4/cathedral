@@ -486,6 +486,24 @@ const RULES: [Rules; 27] = [
         least: 26_000,
         most: [60_000, 5_000],
     },
+    // The teacher's house has a front to the way and one to the small place at its bend, and beside the store of
+    // the glaziers there are only workshops and low houses.
+    Rules {
+        file: "cinder_west_cross",
+        walls: 3.7,
+        carts: 1.3,
+        banks: 2.2,
+        loads: 1.6,
+        houses: [7, 6],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 14,
+        near: 3,
+        tiles: 1_000,
+        least: 22_000,
+        most: [60_000, 5_000],
+    },
 ];
 
 /// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
@@ -606,7 +624,8 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             // well, or two.
             let count = match front.house {
                 "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
-                "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_i0499" => 2,
+                "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_f0435"
+                | "omb_i0499" => 2,
                 between if BETWEEN.contains(&between) => 2,
                 _ => 1,
             };
@@ -1326,14 +1345,15 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one and the
-    // goods of the merchant in one.
+    // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one, the
+    // goods of the merchant in one and the glass of the guild in one.
     let wanted = [
         "omb_f0085",
         "omb_f0361",
         "omb_f0362",
         "omb_i0186",
         "omb_i0350",
+        "omb_i0559",
     ];
     assert_eq!(galleries, BTreeSet::from(wanted));
 }
@@ -1658,6 +1678,8 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0356",
         "omb_f0363",
         "omb_f0373",
+        "omb_f0432",
+        "omb_f0439",
         "omb_f0451",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
@@ -1683,7 +1705,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 25);
+    assert_eq!(gables, 28);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each

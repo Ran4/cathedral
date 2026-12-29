@@ -865,7 +865,8 @@ for row in (ROOT / "scripts/terrain/buttresses.tsv").read_text().splitlines()[1:
         ends = [q.mean(0) + e * np.linalg.norm(d) * d / np.linalg.norm(d) for d in (q[1] - q[0], q[2] - q[1]) for e in (-0.9, 0.9)]
         hi, lo = (f(float(ground(*e)) for e in ends) for f in (max, min))
         size = np.linalg.norm(q[1] - q[0]) / 2, np.linalg.norm(q[2] - q[1]) / 2
-        box((-size[0], size[0]), (lo - BASE - 0.3, hi - BASE - 0.25), (-size[1], size[1]), terrace_stone, degrees(atan2(-n_[1], n_[0])), q.mean(0), tint=(3, 3, 3), tile=STONE_M)
+        base = float(ground(*q.mean(0)))
+        box((-size[0], size[0]), (lo - base - 0.3, hi - base - 0.30), (-size[1], size[1]), terrace_stone, degrees(atan2(-n_[1], n_[0])), q.mean(0), tint=(3, 3, 3), tile=STONE_M)
 
 
 def stairs(row):

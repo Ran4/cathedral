@@ -2,9 +2,10 @@
 
 First comes the store of the glaziers' guild, with an open loft: panes on edge in straw, and lead in long loops. Across
 from it lodges Ansel of Ostrelle, whom all call Magister though he is none. He has a slate for his pupils, as high as
-they are, a form for two to sit on, and a strap for five books with one in it; the rest are in pawn. One pane of his
-room under the roof is of oiled cloth. Tobin Vell lights the lamps and would rather cast bells. Gile Skell sells pies, and
-where his mother's copper pot should be there is an empty hook. Petronel Clove looks for the key to a chest.
+they are, and a strap for five books with one in it; the rest are in pawn. One pane of his room under the roof is of
+oiled cloth. Tobin Vell lights the lamps and would rather cast bells. Gile Skell sells pies, and
+where his mother's copper pot should be there is an empty hook. Petronel Clove has the tray that she sells from.
+All of it lies flat on the walls, for the way is narrow and everybody goes close by them.
 """
 from math import cos, pi, sin
 
@@ -159,49 +160,6 @@ def strap(k, f, r):
     k.plain(k.dark, g, (0.066, 0.085), (-0.012, 0.064), (-0.054, 0.082), leather, skip="b")
 
 
-def form(k, f, r):
-    """A low form for two children."""
-    tone = OLD * 0.46
-    k.beam(f.at(-0.50, 0.285, 0), f.at(0.50, 0.285, 0), 0.23, 0.045, tone, chip=0.006)
-    for x in (-0.36, 0.36):
-        k.beam(f.at(x, 0.0, 0), f.at(x, 0.265, 0), 0.19, 0.045, tone * 0.85, up=f.x, chip=0, ends=False)
-
-
-def chest(k, f, r):
-    """A chest that more than one owns, with iron round it and a lock as large as a hand. On its lid lies a ring with all
-    the keys that did not fit."""
-    tone, iron = OLD * vec(0.40, 0.36, 0.33), dull(IRON)
-    k.plain(k.oak, f, (-0.47, 0.47), (0.05, 0.44), (-0.25, 0.25), tone, skip="", grain=0)
-    for x in (-0.40, 0.40):
-        k.plain(k.oak, f, (x - 0.05, x + 0.05), (0.0, 0.05), (-0.22, 0.22), tone * 0.8, skip="")
-    # The lid is a little round.
-    turn = np.linspace(0, pi, 6)
-    ring = [(0.265 * cos(t), 0.44 + 0.115 * sin(t)) for t in turn]
-    for (z0, y0), (z1, y1) in zip(ring, ring[1:]):
-        k.tint(k.oak, tone * 1.08, 0.06)
-        k.oak.quad(f.at(-0.485, y0, z0), f.at(0.485, y0, z0), f.at(0.485, y1, z1), f.at(-0.485, y1, z1), normal=f.way(0, (y0 + y1) / 2 - 0.44, (z0 + z1) / 2))
-    for way in (-1, 1):
-        k.oak.face([f.at(way * 0.485, y, z) for z, y in ring], f.x * way, [(z, y) for z, y in ring])
-    for x in (-0.30, 0.30):
-        k.plain(k.dark, f, (x - 0.025, x + 0.025), (0.05, 0.445), (0.25, 0.257), iron, skip="b")
-        for (z0, y0), (z1, y1) in zip(ring, ring[1:]):
-            k.dark.brush = iron
-            k.dark.face([f.at(x + e, y + 0.006, z * 1.02) for e, y, z in ((-0.025, y0, z0), (0.025, y0, z0), (0.025, y1, z1), (-0.025, y1, z1))], f.way(0, (y0 + y1) / 2 - 0.44, (z0 + z1) / 2), [(0, 0)] * 4)
-    # The hasp, and the lock.
-    k.plain(k.dark, f, (-0.030, 0.030), (0.34, 0.50), (0.262, 0.274), iron, skip="b")
-    k.plain(k.dark, f, (-0.070, 0.070), (0.20, 0.34), (0.257, 0.312), dull((0.062, 0.060, 0.057)), skip="b")
-    k.dark.brush = dull((0.006, 0.006, 0.006))
-    k.dark.face([f.at(x, y, 0.3135) for x, y in ((-0.010, 0.235), (0.010, 0.235), (0.013, 0.290), (-0.013, 0.290))], f.z, [(0, 0)] * 4)
-    g = f.on(0.14, 0.552, 0.03, turn=25)
-    for i in range(8):
-        a, b = 2 * pi * i / 8, 2 * pi * (i + 1) / 8
-        k.pole(g.at(0.055 * cos(a), 0.008, 0.055 * sin(a)), g.at(0.055 * cos(b), 0.008, 0.055 * sin(b)), 0.006, iron, k.dark, 4, 1.0, ends=False)
-    for i in range(5):
-        t = -0.7 + 0.42 * i
-        q, e = g.at(0.055 * cos(t), 0.008, 0.055 * sin(t)), g.at(0.165 * cos(t), -0.004, 0.165 * sin(t))
-        k.pole(q, e, 0.007, dull((0.075, 0.072, 0.068)), k.dark, 4, 1.0)
-
-
 def tray(k, f, r):
     """The tray that a street seller carries before her, on its strap from a peg, and the trestle that it stands on when
     she has a place, folded."""
@@ -279,7 +237,7 @@ def pie_board(k, f, r):
 
 # These lie as flat on the wall as its timbers.
 FLAT = {"letters", "strap", "tray", "lamp ladder", "lamp row", "pie board"}
-THINGS = {"letters": letters, "strap": strap, "form": form, "chest": chest, "tray": tray, "lamp ladder": lamp_ladder, "lamp row": lamp_row, "pie board": pie_board}
+THINGS = {"letters": letters, "strap": strap, "tray": tray, "lamp ladder": lamp_ladder, "lamp row": lamp_row, "pie board": pie_board}
 
 
 # What hangs under the joists (`trades.hang`).

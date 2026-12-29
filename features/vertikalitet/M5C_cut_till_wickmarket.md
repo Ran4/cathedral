@@ -68,3 +68,5 @@ glasmästarnas gillehus, ovanför ligger statyns gård med pilgrimer och gatufö
 * **Spak:** `CATHEDRAL_NO_FRONTS=dawn_bearer_wall`. Gatan har sin egen: `cinder_west_cross`.
 * **Inga hinder:** det som är lägre än 2,6 m över gatan ligger inom 16 cm från muren. Provet `the_lights_of_the_guild_hang_on_their_wall` räknar det ur packfilen.
 * **Trianglar:** omkring 20 000 nära och 350 på håll (från 95 m). Inga nya materialsorter.
+* **Att läsa ur första provkörningen** (2026-12-30, gissade tal i proven): `RULES` för `cinder_west_cross` (`broad`, `loads`, `near`, `panes`, `joists`, `tiles`), gavlarna i
+  `a_low_house_carries_out_its_gable_alone` (28), ljusen i `window_candles` (+4) och skyltarna i `only_one_sign_hung_in_a_front` (9).
