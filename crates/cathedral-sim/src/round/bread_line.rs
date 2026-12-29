@@ -446,7 +446,14 @@ impl Round {
                 }
             };
             if let Some(keeper) = stall.vendor.as_ref().filter(|_| line.has_keeper()) {
-                face(keeper, line.keeper, stall.pitch);
+                // At the Tallage one stands at the board itself.
+                let at_the_board = line.keeper == stall.pitch;
+                let toward = if at_the_board {
+                    line.front
+                } else {
+                    stall.pitch
+                };
+                face(keeper, line.keeper, toward);
             }
             for (index, id) in stall.queue.iter().enumerate() {
                 if let Some(place) = line.place(index, stall.queue.len()) {

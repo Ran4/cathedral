@@ -9366,6 +9366,15 @@ fn decide_with_clock(
         }
     };
 
+    // Whoever keeps a stall goes back to it every so often. No wander ends at the board, where the
+    // buyers stand.
+    if let Some(board) = round.by_the_stall(id, anchor)
+        && position.distance(board) > standing::AT_PLACE_M
+        && hash01("back_to_the_board", id, epoch) < 0.35
+    {
+        return (Decision::Travel(anchor), None);
+    }
+
     // Rung 11 — the social pull: drift toward a known, settled neighbour.
     if let Some(friend) = nearest_known_settled(world, id, position) {
         let toward = drift_target(anchor, position, friend, reach);

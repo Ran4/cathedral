@@ -142,10 +142,9 @@ fn rings(at: Vec3, facing: f64, step: f64, reach: f64) -> impl Iterator<Item = V
 impl Round {
     /// Whether `id` goes on to a place of their own at the post `at`. Not at home, not
     /// at the exact marks that are no named place of the city, and not whoever keeps a
-    /// stall, who has to stay near it.
+    /// stall there, who has to stay near it.
     pub(super) fn stands_apart(&self, nav: &NavData, id: &ActorId, at: Vec3) -> bool {
-        let keeps = |stall: &FoodStall| stall.vendor.as_ref() == Some(id);
-        self.has_a_post_at(nav, id, at) && !self.stalls.iter().any(keeps)
+        self.has_a_post_at(nav, id, at) && self.by_the_stall(id, at).is_none()
     }
 
     /// Whether `id` has a post at `at` that they stand and wander about, also at a stall.
@@ -211,7 +210,8 @@ impl Round {
         if let Some(own) = own.or_else(|| self.by_the_stall(id, at)) {
             let may = |p: Vec3| {
                 let near = p.distance(at) < ROUND_ARRIVE_RADIUS_M - 0.4;
-                let near = near || p.distance(own) < BESIDE_IT_M - 0.1;
+                let far_out = own.distance(at) > OWN_PLACE_M;
+                let near = near || far_out && p.distance(own) < BESIDE_IT_M - 0.1;
                 p == own || near && self.leaves_room(world, nav, p)
             };
             return self
@@ -237,12 +237,15 @@ impl Round {
     }
 
     /// Whoever keeps a stall is at their post beside it, as near as the post lets them.
-    fn by_the_stall(&self, id: &ActorId, at: Vec3) -> Option<Vec3> {
-        let keeps = |stall: &&FoodStall| stall.vendor.as_ref() == Some(id);
-        let stall = self.stalls.iter().find(keeps)?;
+    pub(super) fn by_the_stall(&self, id: &ActorId, at: Vec3) -> Option<Vec3> {
+        let mut stalls = self.stalls.iter();
+        let stall = stalls.find(|stall| {
+            let near = stall.keeper_place().distance(at) <= STALL_PITCH_REACH_M;
+            near && stall.vendor.as_ref() == Some(id)
+        })?;
         let mut legs = self.people[id].legs.iter();
         let post = legs.any(|leg| leg.at == at && !leg.is_home);
-        (post && stall.keeper_place().distance(at) <= STALL_PITCH_REACH_M).then(|| stall.beside(at))
+        post.then(|| stall.beside(at))
     }
 
     /// Whether a body at `p` stands clear of the buyers at a stall, of the market's awnings,
@@ -324,7 +327,9 @@ impl Round {
             let stops = outings::stops_of(id, nav.is_terraced());
             for at in person.legs.iter().map(|leg| leg.at).chain(stops) {
                 let mut own = shared.get(id).into_iter().flatten();
-                if own.any(|[post, _]| *post == at)
+                // Whoever may not take a step stands on the very point.
+                if person.leash_m <= 0.0
+                    || own.any(|[post, _]| *post == at)
                     || self.fixed_place(world, nav, id, at, None).is_some()
                     || !outings::is_stop(id, at) && !self.stands_apart(nav, id, at)
                 {
