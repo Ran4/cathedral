@@ -107,16 +107,17 @@ fn stood_in_each_other(
 }
 
 pub(super) fn nobody_stands_in_anybody_all_day() {
+    // Both cities are counted before either is judged.
+    let mut counted = Vec::new();
     for nav in cities() {
         // From the bell of nine, when some are drawn for the taverns of the evening after.
         let since = stood_in_each_other(&nav, false, (Office::Lamplight, 3.0), 24.0);
         let sum: f64 = since.values().sum();
         let longest = since.values().copied().fold(0.0, f64::max);
-        assert!(
-            sum <= PAIR_SECONDS && longest <= LONGEST_S,
-            "{sum} {longest}"
-        );
+        counted.push((nav.is_terraced(), sum, longest));
     }
+    let good = |(_, sum, longest): &(bool, f64, f64)| *sum <= PAIR_SECONDS && *longest <= LONGEST_S;
+    assert!(counted.iter().all(good), "{counted:?}");
 }
 
 /// Control: without the rule it takes one morning to break it many times over.

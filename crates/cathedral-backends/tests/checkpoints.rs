@@ -5529,14 +5529,25 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         let off = planar(at, city.position_of(keeper.as_str()));
         escorting && !off_plane(at) && off > 3.0 * cathedral_sim::HEARING_RADIUS_M
     };
-    let mut steps = 0;
+    let (mut steps, mut polls) = (0, 0);
     a.step_until(4_000, "the singer walked out into the street", none, |city, _| {
         if let Some((_, order)) = order_of(city.engine.world(), ordering) {
             for step in &order.log[steps..] {
                 eprintln!("  {:?}: {step:?}", clock(city).hour_minute());
             }
             steps = order.log.len();
+            if order.state() == OrderState::Escorting && polls % 10 == 0 {
+                let at = city.position_of(singer.as_str());
+                let kept_by = city.position_of(keeper.as_str());
+                let led_by = order.officer.as_ref().map(|led| city.position_of(led.as_str()));
+                eprintln!(
+                    "  {:?}: she is at {at:.2}, off {:.1}, led by {led_by:.2?}, keeper {kept_by:.2}",
+                    clock(city).hour_minute(),
+                    planar(at, kept_by)
+                );
+            }
         }
+        polls += 1;
         walking_in(city)
     });
     let record = a.engine.world().custody.get(&singer).cloned().expect("in charge");

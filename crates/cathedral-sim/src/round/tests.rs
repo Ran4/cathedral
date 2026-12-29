@@ -9993,16 +9993,23 @@ fn whoever_stands_in_somebody_steps_aside() {
     for id in [&one, &other] {
         world.characters.get_mut(id).unwrap().state.position_m = at;
     }
-    let aside = round.step_out_of(&world, &nav, &one, at).expect("room beside");
+    let anywhere = |_: Vec3| true;
+    let aside = round.step_out_of(&world, &nav, &one, at, anywhere).expect("room beside");
     assert!((0.6..=2.0).contains(&aside.distance(at)), "{aside:?}");
+    // Not to where Gile has his three metres.
+    let elsewhere = |p: Vec3| p.distance(aside) > 0.5;
+    let other_side = round.step_out_of(&world, &nav, &one, at, elsewhere).unwrap();
+    assert!(other_side.distance(aside) > 0.5, "{other_side:?}");
+    // No walk ends where somebody stands.
+    assert!(round.is_taken(&world, &one, at) && !round.is_taken(&world, &one, aside));
     // While that one goes there, the other has no reason to move.
     set_route(&mut world, &one, vec![aside]);
-    assert_eq!(round.step_out_of(&world, &nav, &other, at), None);
+    assert_eq!(round.step_out_of(&world, &nav, &other, at, anywhere), None);
     // Control: nobody moves for somebody who stands a step away.
     let first = world.characters.get_mut(&one).unwrap();
     first.state.movement = None;
     first.state.position_m = aside;
-    assert_eq!(round.step_out_of(&world, &nav, &other, at), None);
+    assert_eq!(round.step_out_of(&world, &nav, &other, at, anywhere), None);
 }
 
 /// The payoff, pinned where it actually happens: with a bed, `build_legs` stops
