@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **River Gate, Stone Gate, Wool Gate och Harne Gate är skrivna till 53** på `vertical/t10-gates-53`, inte byggda ännu. Reed Postern vilar.
+Status: 2026-12-29 · **River Gate, Stone Gate, Wool Gate och Harne Gate är i bygge 53**, sedda i spelet (1135). Reed Postern vilar.
 
 # M13 · Stadsportarna, River Gate först
 
@@ -34,10 +34,21 @@ valvens vederlag och pilhöjd. X går från utsidan mot staden och Z längs mure
 | Järn och bom | skarvad bom, band och kedjor genom valvet | om den finns, höjderna |
 | Krön | bröstvärn med igenmurade krön, rasade och lagade delar, brädor, takfot och lastlucka | antal krön, vilka som rasat, var luckan sitter |
 | Torn | väggar och gavlar av olika murlag, hörnstenar, gluggar och list. Staden lägger taket och skorstenarna och hänger fönster och dörrar som förut | planen, takfoten, var gluggarna sitter |
-| Mark | tröskel med hjulspår och bågarna efter bladens hjul | körfälten |
+| Mark | tröskel med hjulspår och bågarna efter bladens hjul, i en egen kopia av torgens sten (`tally::Stuff::flags`). Den mörknar i regn, och gatukoden tar den inte | körfälten, hur ljusa hällarna är |
+| Stadsmuren | där den slutar intill en port får den tornens sten, hörnkedjor och kragstenar, 3 cm utanför den gamla | var änden är, hur långt stenen går innan den är som murens |
 
 **Upprepningen på tornen:** väggens bild är 5 m hög, och på en 20 m hög vägg syns den som fyra vågräta band. Nu delas väggen i
 murlag på två till fem skift. Varje lag tas från ett eget ställe i bilden, och skarven ligger alltid i en fog.
+
+**Sotet:** regnet har dragit ut det under gluggarna i svaga ränder. Ljuset i muren intill ett hål mäts en bit ut från väggen, för
+annars ligger mätpunkten bakom sidostenarna och rutan blir svart.
+
+**Murstumparna i Stone Gate och River Gate är borta** (2026-12-29). Båda portarna ligger i ett hörn av muren, och öppningen skars bara
+ut på den ena sidan av hörnet. `bays_in_a_gate` i `src/city/mod.rs` lämnar de två första facken på nästa sida obyggda, hela, så att
+alla andra fack ligger där de låg. Stone Gate gick från 13,4 till 24 m och River Gate från 24,9 till 33 m.
+
+**Muren vid Wool Gate** går förbi bakom båda tornen, 17,5 m närmare staden än portens mitt. Stenen övergår i den gamla murens på 16
+till 18 m. Hela muren i den nya stenen är ett eget steg (54).
 
 ## River Gate
 
@@ -90,12 +101,12 @@ väggen. Ytterbladen täcker åtta av tornens fönster mot landet.
 
 | Port | Loren | Eget drag | Trianglar nära / på håll |
 |---|---|---|---:|
-| **Stone Gate** (se ovan) | "The largest timber cannot pass under a decorative barbican … paired outer and inner doors … a side wicket and inspection shelter" | Ett enda högt valv, vitt av kalk och skrapat av långt timmer. Avvisarstenar vid hörnen. Ett andra par blad som står öppet på utsidan | 20 950 / 706 |
-| **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ett ullmagasin i korsvirke och lertegel över ett brett valv, med säckar i luckorna. En bricka på snöre för varje packtåg som är inne. Väggarna är mörka av ullfett där djuren går. Colm Vells (`p00a8`) flyttade korg hänger i lyftkroken. Gallret hänger uppe i valvet | 18 300 / 590 |
-| **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: en hög spetsbåge på en fot av gråsten, trasiga tinnar, och vaktens stuga på muren med rök ur skorstenen och tvätt på lina. Renn Skell (`hrnsk`) vill hellre vara forman, och har ritat vagnar och hundar i krita. De 48 gnistor hen är skyldig på tärning är ristade i muren mittemot. Bommarna står resta vid sidorna | 13 000 / 590 |
+| **Stone Gate** (se ovan) | "The largest timber cannot pass under a decorative barbican … paired outer and inner doors … a side wicket and inspection shelter" | Ett enda högt valv, vitt av kalk och skrapat av långt timmer. Avvisarstenar vid hörnen. Ett andra par blad som står öppet på utsidan | 24 000 / 710 |
+| **Wool Gate** | "Two squat towers … broad enough for guard rooms and upper storage", och en ficka där packdjuren räknas | Ett ullmagasin i korsvirke och lertegel över ett brett valv, med säckar i luckorna. En bricka på snöre för varje packtåg som är inne. Väggarna är mörka av ullfett där djuren går. Colm Vells (`p00a8`) flyttade korg hänger i lyftkroken. Gallret hänger uppe i valvet | 23 200 / 810 |
+| **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: en hög spetsbåge på en fot av gråsten, trasiga tinnar, och vaktens stuga på muren med rök ur skorstenen och tvätt på lina. Renn Skell (`hrnsk`) vill hellre vara forman, och har ritat vagnar och hundar i krita. De 48 gnistor hen är skyldig på tärning är ristade i muren mittemot. Bommarna står resta vid sidorna | 15 800 / 590 |
 | **Reed Postern** | "A work entrance in flood-scarred masonry", för bärare och begravningar | En smal, stängd dörr i tornets båda sidor, med vattenlinjer efter gamla floder | 5 500 / 500 |
 
-River Gate har 24 400 nära och 690 på håll. Talen är räknade ur formen, utom Reed Posterns som är en uppskattning.
+River Gate har 27 600 nära och 690 på håll. Talen är räknade ur formen, utom Reed Posterns som är en uppskattning.
 
 **Bara en port åt gången är nära.** Det är minst 280 m mellan två portar, och den enkla formen tar över långt före det. Alla fem
 kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 för de andra tillsammans.

@@ -7,8 +7,8 @@ use std::f32::consts::SQRT_2;
 use bevy::prelude::Vec2;
 
 use super::super::{
-    WALL_OPENINGS, WALL_THICKNESS, gate_arches, segment_distance_squared, stable_hash,
-    wall_ranges_around_gates,
+    WALL_OPENINGS, WALL_THICKNESS, bays_in_a_gate, gate_arches, segment_distance_squared,
+    stable_hash, wall_ranges_around_gates,
 };
 use super::{Face, GatePlan, Part, Rect, SolidId, WallFault, Xz};
 
@@ -152,7 +152,9 @@ pub(super) fn layout(polygon: &[[f32; 2]]) -> Result<Layout, WallFault> {
             let side = span.normalize().perp();
             let count = (length / 8.0).ceil() as usize;
             let at = |i| p.lerp(q, i as f32 / count as f32);
-            for bay in 0..count {
+            // Those that are left out keep their numbers.
+            let first = bays_in_a_gate(polygon, edge, p, q);
+            for bay in first..count {
                 let (u, v) = (at(bay), at(bay + 1));
                 let strip = |width: f32| {
                     let h = side * (0.5 * width);
@@ -173,7 +175,7 @@ pub(super) fn layout(polygon: &[[f32; 2]]) -> Result<Layout, WallFault> {
                     outline: strip(WALL_THICKNESS),
                     walk: strip(WALL_THICKNESS + 1.5),
                     bounds,
-                    ends: [bay == 0, bay + 1 == count],
+                    ends: [bay == first, bay + 1 == count],
                 });
             }
         }

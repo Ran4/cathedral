@@ -19,6 +19,8 @@ from parts import CUT, DARK, OAK, RUST, UP, WALL, Gate, Leaves, Side, noise, vec
 GATE = Gate(
     name="stone", middle=(346.5, 94.5), turn=180.0, half=12.0, inner=(8.6, 2.4),
     leaves=Leaves(long=11.92), lanes=(0.0,), track=1.1, towers=("gate_stone_1", "gate_stone_2"), seed=1090, mend=0.42, fresh=0.10,
+    # There is lime in the ground too.
+    flags=2.3,
 )
 # Where the watch has its fire, along the wall and in from the face towards the city.
 FIRES = ((-11.15, -5.40),)
@@ -144,13 +146,19 @@ def guards(k, gate):
                     k.cut.quad(s.at(0, 0.98, head), s.at(high, 0.98, head), s.at(high + 0.14, 1.06, 0), s.at(0, 1.06, 0), normal=UP)
 
 
-def ribs(k):
+def ribs(k, gate):
     """Where the wagons brake, the paving has ribs across it."""
     for i in range(7):
         x, z = 1.55 + 0.82 * i, -7.0
         while z < 6.95:
-            long = min(k.r.uniform(1.6, 2.8), 7.0 - z)
-            k.plain(k.cut, parts.Frame(), (x, x + 0.27), (-0.06, 0.022), (z + 0.006, z + long - 0.006), CUT * 0.42, skip="dbf", spread=0.16)
+            long = min(k.r.uniform(0.9, 2.4), 7.0 - z)
+            a, b = x + k.r.uniform(-0.03, 0.03), x + 0.27 + k.r.uniform(-0.04, 0.03)
+            # The wheels have worn them down where they go.
+            worn = 1 - 0.30 * max(np.exp(-(((abs(z + long / 2) - gate.track) / 0.6) ** 2)), 0)
+            parts.flag(k, [vec(a, 0.020, z + 0.008), vec(b, 0.020, z + 0.008), vec(b, 0.020, z + long - 0.008), vec(a, 0.020, z + long - 0.008)], parts.FLAGS * gate.flags * worn, spread=0.20)
+            for e, way in ((a, -1), (b, 1)):
+                k.paving.brush = parts.FLAGS * gate.flags * 0.5
+                k.paving.quad(vec(e, -0.05, z), vec(e, -0.05, z + long), vec(e, 0.020, z + long), vec(e, 0.020, z), normal=vec(way, 0, 0))
             z += long
 
 
@@ -294,7 +302,7 @@ def own(k, gate, openings):
     from kit import Mason
 
     guards(k, gate)
-    ribs(k)
+    ribs(k, gate)
     wales(k, gate)
     wicket(k, gate)
     shelter(k, gate, Carpenter(k, Mason(k)))

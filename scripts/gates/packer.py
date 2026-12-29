@@ -17,13 +17,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import gatehouse  # noqa: E402
-from parts import ROOT  # noqa: E402
+from parts import LIMESTONE, ROOT  # noqa: E402
 
 OUT = ROOT / "assets/places/gates.bin"
 MAGIC = b"GATES001"
-# The game has the walls in the limestone of the city, and the tools in that of the Tally Bridge, which is darker.
-LIMESTONE = np.array((0.62, 0.60, 0.57)) / np.array((0.7874, 0.7305, 0.6038))
-ORDER = ("wall", "cut", "stone", "slate", "tile", "plaster", "oak", "iron", "dark", "rope", "sack")
+ORDER = ("wall", "cut", "stone", "paving", "slate", "tile", "plaster", "oak", "iron", "dark", "rope", "sack")
 
 
 def of(name, file):
@@ -79,6 +77,9 @@ if __name__ == "__main__":
             near = {m: a for m, a in meshes.items() if not m.startswith("~")}
             far = {m[1:]: a for m, a in meshes.items() if m.startswith("~")}
             lit(near, far, rays, shade)
+            if part == "stone" and hasattr(gatehouse.ALL[name], "settle"):
+                for all_ in (near, far):
+                    gatehouse.ALL[name].settle(gate, all_)
             stands = gate.middle if part == "stone" else (0.0, 0.0)
             rows = []
             for mark, all_ in (("", near), ("~", far)):

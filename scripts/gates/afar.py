@@ -3,7 +3,7 @@ from math import pi
 
 import numpy as np
 
-from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Side, gable, noise, soiled, span, stains, vec
+from parts import COAT, CUT, DARK, OAK, RUBBLE, RUST, THICK, UP, WALK, WALL, Frame, Side, gable, noise, soiled, span, stains, town, unit, vec
 
 
 def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=()):
@@ -114,6 +114,38 @@ def towers(k, gate, outlines):
                 for y0, y1 in ((0.0, 2.4), (2.4, gate.tower_eave - 0.8)):
                     k.cut.brush, k.cut.shift = CUT * 0.80, np.zeros(2)
                     k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], y0), (x[1], y0), (x[1], y1), (x[0], y1))), normal=s.out)
+
+
+def corner(k, s, u, y):
+    """The long and short stones up a corner as one band."""
+    for y0, y1 in ((0.0, 2.4), (2.4, y)):
+        k.cut.brush, k.cut.shift = CUT * 0.80, np.zeros(2)
+        k.cut.quad(*(s.at(a, b, 0.02) for a, b in ((u[0], y0), (u[1], y0), (u[1], y1), (u[0], y1))), normal=s.out)
+
+
+def wall_end(k, gate, at, way, long, seed):
+    """The end of the wall of the city beside a gate (`parts.wall_end`)."""
+    d, side = unit(vec(way[0], 0, way[1])), town(way)
+    first, half, tone = vec(at[0], 0, at[1]) - d * COAT, THICK / 2 + COAT, WALL * 0.98 * vec(*gate.tone)
+    ys = (-0.4, 2.5, 8.0, WALK)
+    for n, out in enumerate((side, -side)):
+        s = Side(first + out * half, d, out)
+        sheet(k, k.wall, s, np.linspace(0, long + COAT, 5), ys, tone, seed + n, WALK, 0.0)
+        corner(k, s, (0.0, 0.7), WALK - 0.30)
+        k.plain(k.cut, s.frame(), (0, long), (WALK - 0.55, WALK - 0.02), (0.0, 0.25), CUT * 0.60, skip="blr", spread=0)
+    s = Side(first - side * half, side, -d)
+    sheet(k, k.wall, s, np.linspace(0, 2 * half, 3), ys, tone, seed + 2, WALK, 0.0)
+    for u in ((0.0, 0.7), (2 * half - 0.7, 2 * half)):
+        corner(k, s, u, WALK - 0.30)
+
+
+def wall_tower(k, gate, middle, reach, high, seed):
+    near, far = (vec(middle[0] + x * reach, 0, middle[1] + z * reach) for x, z in ((0, -1), (1, 0)))
+    out, long = unit(vec(1, 0, -1)), reach * 2**0.5
+    s = Side(near + out * COAT, far - near, out)
+    sheet(k, k.wall, s, np.linspace(0, long, 5), (-0.4, 2.5, 8.0, 14.0, high), WALL * 0.98 * vec(*gate.tone), seed, high, 0.0)
+    corner(k, s, (long - 0.7, long), high - 0.4)
+    k.plain(k.cut, s.frame(), (0, long), (high - 0.75, high - 0.14), (0.0, 0.18), CUT * 0.75, skip="blr", spread=0)
 
 
 def portcullis(k, gate, half):
