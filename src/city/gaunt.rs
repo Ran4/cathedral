@@ -65,6 +65,10 @@ const BLIND: [(&str, usize, [f32; 2]); 6] = [
     (NEIGHBOUR, 2, [7.0, 8.2]),
 ];
 
+/// Where the stone of the room stands before Ferrant's plaster, on two sides of his corner. The
+/// course of stone that his plaster ends on is prouder than that wall, and came through it.
+const CLAD: [(usize, [f32; 2]); 2] = [(0, [16.9, 18.1]), (1, [-0.1, 26.05])];
+
 /// Take away the windows that would look into the room, before anything is built from them.
 pub(super) fn wall_up(building: &Building, openings: &mut [Vec<FacadeOpening>]) {
     for (_, edge, [from, to]) in BLIND.iter().filter(|(house, ..)| building.id == *house) {
@@ -72,6 +76,27 @@ pub(super) fn wall_up(building: &Building, openings: &mut [Vec<FacadeOpening>]) 
             let half = opening.width * 0.5;
             opening.min_y() > HEAD || opening.along + half < *from || opening.along - half > *to
         });
+    }
+}
+
+/// Ends the course under the plaster of the house next door where the stone of the room begins.
+pub(super) fn stop(building: &Building, stops: &mut [Vec<FacadeOpening>]) {
+    if building.id == NEIGHBOUR {
+        for (edge, along) in CLAD {
+            stops[edge].push(gap(along));
+        }
+    }
+}
+
+/// From where to where along a wall something is left out, from its foot to the rooms above.
+fn gap([from, to]: [f32; 2]) -> FacadeOpening {
+    FacadeOpening {
+        along: (from + to) * 0.5,
+        center_y: (HEAD + FOOT) * 0.5,
+        width: to - from,
+        height: HEAD - FOOT,
+        hash: 0,
+        kind: OpeningKind::Door,
     }
 }
 
@@ -85,15 +110,8 @@ pub(super) fn cut(
         return None;
     }
     let mut cut = openings.to_vec();
-    for (edge, [from, to]) in CUTS {
-        cut[edge].push(FacadeOpening {
-            along: (from + to) * 0.5,
-            center_y: (HEAD + FOOT) * 0.5,
-            width: to - from,
-            height: HEAD - FOOT,
-            hash: 0,
-            kind: OpeningKind::Door,
-        });
+    for (edge, along) in CUTS {
+        cut[edge].push(gap(along));
     }
     Some(cut)
 }

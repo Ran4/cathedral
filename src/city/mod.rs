@@ -1621,6 +1621,8 @@ fn build_buildings(
                 let openings = cut.as_ref().unwrap_or(&openings);
                 let mut gates = fronts::gates(building, trial);
                 gates.extend(green::gate(building, trial));
+                let mut stops = fronts::stops(building, openings, trial);
+                gaunt::stop(building, &mut stops);
                 add_building_walls(
                     &mut walls,
                     &mut timber_frames,
@@ -1632,7 +1634,7 @@ fn build_buildings(
                     tint,
                     // Behind the storeys of a front there is no wall to draw.
                     &fronts::open(building, openings),
-                    &fronts::stops(building, openings, trial),
+                    &stops,
                     &gates,
                 );
                 building.polygon.clone()
