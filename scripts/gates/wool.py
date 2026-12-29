@@ -164,7 +164,33 @@ def tiles(k, gate):
             k.tile.face([p, q, q + down, p + down], vec(side, 1.2, 0), [(a, 0), (b, 0), (b, 0.3), (a, 0.3)])
 
 
+# The wall of the city goes past behind both towers, a street's breadth nearer the city. Where its two ends are, which way they go, how far they
+# have the stone of the gate, and whether a pier stands there. On one side a tower on the wall takes over: its middle,
+# how far out its corners are and how high it is (`build_fortifications` in src/city/mod.rs).
+ENDS = (((17.5, -9.0), (0, -1), 15.6, True), ((17.5, 9.0), (0, 1), 8.9, False))
+TOWER = ((17.5, 24.5), 6 * 2**0.5, 20.09)
+
+
+def settle(gate, meshes):
+    """Little by little the stone of the gate becomes that of the old wall, which has neither dirt nor shade in its colours."""
+    a = meshes["wall"]
+    p = a["p"].astype(float)
+    far = np.abs(p[:, 2]) - 9.0
+    # Round the corner to the tower and out along its side.
+    (x, z), reach, _ = TOWER
+    turn = z - reach + parts.THICK / 2
+    on = (p[:, 2] > 0) & (p[:, 0] - x - parts.THICK / 2 > 0.06)
+    far = np.where(on, turn - 9.0 + np.hypot(p[:, 0] - x - parts.THICK / 2, p[:, 2] - turn), far)
+    t = np.clip((far - 2.5) / (np.where(p[:, 2] > 0, 17.8, 15.0) - 2.5), 0, 1)
+    t = np.clip(t + 0.5 * t * (1 - t) * noise(p * (0.35, 0.2, 0.35), gate.seed), 0, 1)
+    share = np.where(p[:, 0] > 15.0, t * t * (3 - 2 * t), 0)[:, None]
+    a["c"][:, :3] = (a["c"][:, :3] * (1 - share) + share / parts.LIMESTONE).astype(np.float32)
+
+
 def own(k, gate, openings):
+    for i, (at, way, long, pier) in enumerate(ENDS):
+        parts.wall_end(k, gate, at, way, long, gate.seed + 200 + 10 * i, pier)
+    parts.wall_tower(k, gate, *TOWER, gate.seed + 230)
     walls = {way: Side((0, 0, way * gate.half), (1, 0, 0), (0, 0, -way)) for way in (-1, 1)}
     # A tag on a cord for every pack train that is inside. It comes down when they go home.
     s = walls[-1]
@@ -195,6 +221,9 @@ def own(k, gate, openings):
 
 def own_afar(k, gate):
     afar.portcullis(k, gate, 4.3)
+    for i, (at, way, long, _) in enumerate(ENDS):
+        afar.wall_end(k, gate, at, way, long, gate.seed + 200 + 10 * i)
+    afar.wall_tower(k, gate, *TOWER, gate.seed + 230)
 
 
 def store_afar(k, gate):

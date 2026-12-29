@@ -9,6 +9,7 @@ use crate::city::{
         RIVER_MIN_Z, STONE_MAX_Z, STONE_MIN_Z, spawn_gate_mechanisms,
     },
     plan, plan_facade_openings,
+    wall_ground::{Form, Masonry, Rect, stand},
 };
 use std::f32::consts::FRAC_PI_2;
 
@@ -263,6 +264,98 @@ fn nobody_walks_into_what_a_gate_has_on_its_walls() {
                 (from..to).contains(&at.y) && at.z.abs() < rules.half - out && at.x.abs() < 12.0
             });
             assert_eq!(far, None, "{} {from}", stone.house);
+        }
+    }
+}
+
+/// The flags in the ground are of the stone of the squares, that the rain makes dark. The cut stones stay as light
+/// as they are.
+#[test]
+fn what_lies_in_the_ground_is_of_a_stone_that_gets_wet() {
+    let flat = |face: &[Vec3; 3]| {
+        let up = (face[1] - face[0]).cross(face[2] - face[0]).normalize();
+        up.y > 0.95 && face.iter().all(|at| at.y < 0.05)
+    };
+    for site in &SITES {
+        let stone = part(site.key, "stone");
+        for batch in stone.batches.iter().filter(|b| !b.name.starts_with('~')) {
+            let floor = triangles(batch).filter(flat).count();
+            if batch.name == "paving" {
+                assert!(floor > 50, "{}: {floor} faces of flags", site.title);
+            } else {
+                assert_eq!(floor, 0, "{}: {} in the ground", site.title, batch.name);
+            }
+        }
+    }
+}
+
+/// Behind the towers of the Wool Gate the wall of the city goes past. The stone of the gate lies round its two ends,
+/// and nobody can get so near that they would stand in it.
+#[test]
+fn the_wall_past_the_wool_gate_has_the_stone_of_the_gate_outside_its_own() {
+    let site = SITES.iter().find(|site| site.key == "wool").unwrap();
+    let stone = part("wool", "stone");
+    let middle = Vec3::new(stone.place.x, 0.0, stone.place.y);
+    let near = stone.batches.iter().filter(|b| b.name == "wall");
+    let faces: Vec<_> = near
+        .flat_map(triangles)
+        .filter(|face| face.iter().all(|at| at.x > 15.0))
+        .collect();
+    assert!(faces.len() > 500, "{}", faces.len());
+    let city = plan::load();
+    for (which, view, _) in &cities() {
+        let lift = view.as_ref().map_or(0.0, |v| v.town_lift(&site.tower()));
+        let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
+        let lifts = |id: &str| view.as_ref().map_or(0.0, |view| view.town_lift(id));
+        let ring = stand::ring(&city, &ground, &lifts).unwrap();
+        let own = |body: &&Masonry| {
+            let [x, z] = body.outline[0];
+            let at = Vec3::new(x as f32, 0.0, z as f32) - middle;
+            let tower = matches!(body.form, Form::Flank { .. });
+            !tower && (site.turned().inverse() * at).length() < 60.0
+        };
+        let bodies: Vec<_> = ring.masonry.iter().filter(own).collect();
+        assert!(bodies.len() > 6, "{which:?}: {}", bodies.len());
+        let points = |x: f32, z: f32, grow: f64| {
+            let at = Rect {
+                min: [f64::from(x) - grow, f64::from(z) - grow],
+                max: [f64::from(x) + grow, f64::from(z) + grow],
+            };
+            // How far it is from what stops a body, and from the nearest old stone.
+            let least = |far: &dyn Fn(&Masonry) -> f64| {
+                bodies.iter().map(|body| far(body)).fold(f64::MAX, f64::min)
+            };
+            let old = |body: &Masonry| {
+                let bare = Masonry {
+                    footprint: body.outline,
+                    ..*body
+                };
+                bare.margin(at).unwrap()
+            };
+            (least(&|body| body.margin(at).unwrap()), least(&old))
+        };
+        for face in &faces {
+            for at in face {
+                let world = site.turned() * *at + middle;
+                let (solid, stone) = points(world.x, world.z, 0.001);
+                assert!(solid < 0.04, "{which:?}: {world} is where one can walk");
+                // The side of the tower runs into the wall.
+                let hidden = at.z > 15.9 && at.x < 19.2;
+                assert!(hidden || stone > 0.02, "{which:?}: {world} is in the wall");
+            }
+        }
+        // As far as it goes, the wall is as high over the gate in both cities.
+        for body in &bodies {
+            let far = |end: usize| {
+                let [x, z] = body.outline[end];
+                (Vec3::new(x as f32, 0.0, z as f32) - middle).dot(site.turned() * Vec3::Z)
+            };
+            for end in [0, 1] {
+                if matches!(body.form, Form::Curtain { .. }) && far(end).abs() < 24.6 {
+                    let y = body.datum[end] as f32;
+                    assert!((y - lift).abs() < 0.002, "{which:?}: {y} {lift}");
+                }
+            }
         }
     }
 }

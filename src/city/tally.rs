@@ -284,12 +284,15 @@ fn burn(
     }
 }
 
-/// The surfaces that the city has nowhere else. The rain changes the first three.
+/// The surfaces that the city has nowhere else. The rain changes the first four.
 /// `fronts` is built of the same.
 pub(super) struct Stuff {
     pub oak: Handle<StandardMaterial>,
     pub tile: Handle<StandardMaterial>,
     pub sacking: Handle<StandardMaterial>,
+    /// The stone of the squares for flags that are laid one by one. The streets take
+    /// `CityMaterials::paving` for themselves wherever it lies (`gator.rs`).
+    pub flags: Handle<StandardMaterial>,
     pub cut: Handle<StandardMaterial>,
     pub clay: Handle<StandardMaterial>,
     pub dark: Handle<StandardMaterial>,
@@ -325,6 +328,12 @@ impl Stuff {
                     [0.95, 0.95, 0.95],
                 )
             }),
+            flags: materials.add(rough(
+                assets,
+                "textures/ombreval_paving.png",
+                None,
+                [0.571, 0.523, 0.434],
+            )),
             cut: materials.add(rough(
                 assets,
                 "textures/coswald_stone.ktx2",
@@ -352,11 +361,18 @@ impl Stuff {
     }
 
     /// What the rain does to them.
-    pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 3] {
+    pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 4] {
+        // As dark and as dull as the street that they lie in.
+        let flags = WetResponse {
+            darken: 0.45,
+            smooth_to: 0.6,
+            ..WetResponse::GROUND
+        };
         [
             (self.oak.clone(), WetResponse::TIMBER),
             (self.tile.clone(), WetResponse::ROOF),
             (self.sacking.clone(), WetResponse::CANVAS),
+            (self.flags.clone(), flags),
         ]
     }
 }
