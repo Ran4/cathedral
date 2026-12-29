@@ -89,4 +89,4 @@ Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt. **Båten är vår.
 - Porten är mörkare upp till samma höjd, med en grå rand av slam. Ingen grön ton, för loren vill inte ha något sken här.
 - Lägsta punkten är 3,03 m, så ingen kan gå in i den och den har inget hinder.
 - Den syns fritt från The Cut: 88 bildpunkter bred på 38 m och 38 på 90 m, i en bild som är 1920 bred.
-- Trianglar: 96 856, gränsen är 110 000.
+- Trianglar: 96 994, gränsen är 110 000.
