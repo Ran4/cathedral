@@ -54,16 +54,12 @@ pub(super) fn footprints(world: &CollisionWorld) -> Footprints {
 
 /// The solids of the level city as the streets are baked round them, in the order of the export.
 pub(super) fn exported(built: &CollisionWorld) -> Result<Footprints, String> {
-    as_baked(built, CARVED, &WALLED)
+    as_baked(built, CARVED)
 }
 
-/// The solids with every carved house and these walls whole again. An error tells which row of
+/// The solids with every carved house whole again. An error tells which row of
 /// the lists is not true.
-fn as_baked(
-    built: &CollisionWorld,
-    carved: &[Carved],
-    walled: &[[f32; 4]],
-) -> Result<Footprints, String> {
+fn as_baked(built: &CollisionWorld, carved: &[Carved]) -> Result<Footprints, String> {
     let houses = plan::load().buildings;
     let mut all = footprints(built);
     for row in carved {
@@ -86,14 +82,6 @@ fn as_baked(
         });
         let after = after.ok_or_else(|| format!("no house stands before {name}"))?;
         drop(all.splice(after..after, whole));
-    }
-    for wall in walled {
-        let [x0, z0, x1, z1] = *wall;
-        let whole = vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-        let at = all.iter().position(|ring| within(ring, &whole));
-        let at = at.ok_or_else(|| format!("nothing stands in the wall at {wall:?}"))?;
-        all.retain(|ring| !within(ring, &whole));
-        all.insert(at, whole);
     }
     Ok(all)
 }
@@ -198,23 +186,15 @@ mod tests {
         ];
         let carved = town(Some(&shell));
         assert_ne!(footprints(&carved), baked);
-        assert_eq!(as_baked(&carved, &list(ROOM), &[]).unwrap(), baked);
-        assert_ne!(
-            as_baked(&carved, &[], &[]).unwrap(),
-            baked,
-            "a room without a row"
-        );
+        assert_eq!(as_baked(&carved, &list(ROOM)).unwrap(), baked);
+        assert_ne!(as_baked(&carved, &[]).unwrap(), baked, "a room without a row");
 
         // A cart that stands out in the lane is not of the house.
         let mut lane = shell;
         lane[3] = [-158.4, 2.0, -156.5, 4.0];
-        assert_ne!(
-            as_baked(&town(Some(&lane)), &list(ROOM), &[]).unwrap(),
-            baked
-        );
+        assert_ne!(as_baked(&town(Some(&lane)), &list(ROOM)).unwrap(), baked);
 
-        let fails =
-            |own: Option<&[[f32; 4]]>, free| as_baked(&town(own), &list(free), &[]).unwrap_err();
+        let fails = |own: Option<&[[f32; 4]]>, free| as_baked(&town(own), &list(free)).unwrap_err();
         assert!(fails(None, ROOM).contains("is whole"));
         assert!(fails(Some(&shell), &[[-157.8, -5.9, -155.0, 20.0]]).contains("is open at"));
         assert!(fails(Some(&shell), ROOM_AND_NONE).contains("has no room"));
@@ -223,33 +203,9 @@ mod tests {
             free: ROOM,
         }];
         assert!(
-            as_baked(&carved, &nobody, &[])
+            as_baked(&carved, &nobody)
                 .unwrap_err()
                 .contains("not in the plan")
         );
-    }
-
-    /// A wall with an opening is one wall again, and the post that stands across its end stays.
-    #[test]
-    fn a_wall_with_an_opening_is_one_wall_again() {
-        const WALL: [f32; 4] = [0.0, 0.0, 1.0, 10.0];
-        let post = [0.2, 9.8, 0.8, 10.2];
-        let town = |boxes: &[[f32; 4]]| {
-            let mut world = CollisionWorld::default();
-            for &[x0, z0, x1, z1] in boxes {
-                world.add_box(vec3(x0, 0.0, z0), vec3(x1, 3.0, z1));
-            }
-            world
-        };
-        let built = town(&[
-            [5.0, 0.0, 6.0, 1.0],
-            [0.0, 0.0, 1.0, 4.0],
-            post,
-            [0.0, 6.0, 1.0, 10.0],
-        ]);
-        let whole = town(&[[5.0, 0.0, 6.0, 1.0], WALL, post]);
-        assert_eq!(as_baked(&built, &[], &[WALL]).unwrap(), footprints(&whole));
-        let gone = as_baked(&town(&[post]), &[], &[WALL]);
-        assert!(gone.unwrap_err().contains("nothing stands in the wall"));
     }
 }

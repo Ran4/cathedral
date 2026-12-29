@@ -12,11 +12,13 @@ pub(super) const BASKETS: [(f32, f32, f32, f32); 2] = [
 
 use cathedral_sim::{
     NavData, Vec3 as Point, WALK_Y,
+    nav::LocalPathBudget,
     weather::{WaitingGround, WaitingLeg},
 };
 
 /// Keep all eighteen original reservation indices. These offsets fill gaps
 /// beside the goods and under the return when the other approaches are busy.
+/// None of them is on the way from the arch to the gate (`aisles::THROUGH`).
 pub(super) static GROUND: WaitingGround = WaitingGround {
     covered,
     standing_room,
@@ -26,14 +28,14 @@ pub(super) static GROUND: WaitingGround = WaitingGround {
     clear: clear_of_goods,
     alternate_xz: &[
         [33.93, -166.625],
-        [33.93, -168.30],
+        [32.625, -174.90],
         [33.93, -169.875],
         [38.25, -166.75],
-        [38.25, -169.00],
+        [38.25, -174.20],
         [38.25, -170.3125],
         [38.25, -171.625],
-        [38.25, -173.625],
-        [36.125, -168.60],
+        [38.25, -172.90],
+        [36.78, -170.40],
         [35.625, -167.125],
         [35.875, -165.625],
         [36.825, -164.25],
@@ -59,7 +61,8 @@ const RETURN: f64 = 33.21;
 const BEND: f64 = 33.375;
 
 /// The two sides of the porch have different circulation. Reserve the
-/// mouth and its splayed turn under the stairs, and a way to the baskets.
+/// mouth and its splayed turn under the stairs, a way to the baskets, and
+/// the way through from the arch to the gate.
 /// The outer row changes sides behind the last bend. Check *head* cover
 /// at the edges too: the strip of daylight between stair and roof is real.
 fn standing_room(p: Point, margin: f64) -> bool {
@@ -79,7 +82,12 @@ fn standing_room(p: Point, margin: f64) -> bool {
             && z <= -166.725 + slack
             && x <= if z <= -175.20 { 38.70 } else { 38.27 + slack }
     };
-    if !in_row || !(-176.0..=-163.32).contains(&z) || x < 32.15 || !clear_of_goods(p, p, margin) {
+    if !in_row
+        || !(-176.0..=-163.32).contains(&z)
+        || x < 32.15
+        || !clear_of_goods(p, p, margin)
+        || !aisles::off_the_way(p, slack)
+    {
         return false;
     }
     // Within these rows the eaves are straight. The east row stays on
@@ -125,13 +133,71 @@ fn lead(
 
     // Only splice the local part after all its segments have passed.
     // Local resident routes include their starting point, street walks do not.
+    let opening = aisles::from_an_opening(recovery, path, leaving);
     let west_join = west.then(|| aisles::western_join(path, leaving)).flatten();
     if leaving
+        && opening.is_none()
         && let Some(i) = west_join
         && aisles::forward_exit(nav, from, path, i, feet)
     {
         return true;
     }
+    let (start, end, mut branch) =
+        opening.unwrap_or_else(|| connector(nav, from, recovery, path, west_join, leaving, feet));
+    // Something may stand between where the street leaves them and the first turn.
+    if branch.len() > 1
+        && !nav.segment_walkable_exact(branch[0], branch[1])
+        && let Some(round) = nav.local_route(branch[0], branch[1], LocalPathBudget::VISIT)
+    {
+        branch.splice(..2, round.points);
+    }
+    aisles::past_bays(&mut branch, feet);
+    if leaving {
+        branch.reverse();
+    }
+    if recovery != from && start == 0 {
+        branch.insert(0, from);
+    }
+    if !branch.windows(2).all(|pair| {
+        nav.segment_walkable_exact(pair[0], pair[1]) && clear_of_goods(pair[0], pair[1], radius)
+    }) {
+        // By the arch or the gate the streets themselves have a way that is free of the walls.
+        // Rather that one than nobody getting in or out.
+        return aisles::by_an_opening(from, path);
+    }
+    if leaving {
+        branch.pop();
+    }
+    if !branch.is_empty() && (next != from || start != 0) {
+        branch.remove(0);
+    }
+    path.splice(start..end, branch);
+    aisles::mouth(nav, from, path, feet);
+    if leaving {
+        aisles::past_return(nav, from, path, feet);
+    }
+    true
+}
+
+/// The part of a walk by the mouth, or from the street to the lane under the return, that is laid
+/// again, and how it runs from its outer end to the place.
+fn connector(
+    nav: &NavData,
+    from: Point,
+    recovery: Point,
+    path: &[Point],
+    west_join: Option<usize>,
+    leaving: bool,
+    feet: &[Point],
+) -> (usize, usize, Vec<Point>) {
+    let radius = nav.grid().agent_radius_m;
+    let place = if leaving {
+        recovery
+    } else {
+        *path.last().unwrap()
+    };
+    let west = place.x < 34.45;
+    let inside = |p| aisles::inside(p, west);
     let (start, end, at) = if leaving {
         let i = west_join
             .or_else(|| path.iter().position(|&p| !inside(p)))
@@ -145,7 +211,6 @@ fn lead(
             .map_or(0, |k| k + 1);
         (i, path.len(), if i > 0 { path[i - 1] } else { recovery })
     };
-    let place = if leaving { recovery } else { place };
     let mut branch = vec![at];
     let mut add = |x, z| {
         let q = Point::new(x, WALK_Y, z);
@@ -197,32 +262,7 @@ fn lead(
 
     branch.push(place);
     aisles::around_people(nav, &mut branch, feet, west);
-    if !west {
-        aisles::past_bays(&mut branch, feet);
-    }
-    if leaving {
-        branch.reverse();
-    }
-    if recovery != from && start == 0 {
-        branch.insert(0, from);
-    }
-    if !branch.windows(2).all(|pair| {
-        nav.segment_walkable_exact(pair[0], pair[1]) && clear_of_goods(pair[0], pair[1], radius)
-    }) {
-        return false;
-    }
-    if leaving {
-        branch.pop();
-    }
-    if !branch.is_empty() && (next != from || start != 0) {
-        branch.remove(0);
-    }
-    path.splice(start..end, branch);
-    aisles::mouth(nav, from, path, feet);
-    if leaving {
-        aisles::past_return(nav, from, path, feet);
-    }
-    true
+    (start, end, branch)
 }
 
 /// Sweep the visitor's radius against the two baskets and the square corners
@@ -341,6 +381,7 @@ mod tests {
 
 #[cfg(test)]
 mod shelter_checks {
+    mod openings;
     mod rows;
     use super::*;
     use crate::weather::PrecipitationOcclusionMap;

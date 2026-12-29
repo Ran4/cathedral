@@ -2,14 +2,224 @@
 //! None of these bends is an extra waiting place or a street graph node.
 use super::*;
 
+/// Where the two walls of the porch are open, by X and Z: the arch to the square and the gate to
+/// the yard (`scripts/bellstand/porch.py`).
+const OPENINGS: [[f64; 4]; 2] = [
+    [34.45, -169.1, 35.15, -164.9],
+    [39.95, -171.26, 40.65, -167.86],
+];
+/// Outside right beside them, where they are not `inside`.
+const CORNERS: [[f64; 4]; 2] = [
+    [33.40, -165.25, 34.45, -165.0],
+    [40.65, -171.6, 41.40, -167.6],
+];
+/// Where the porch ends towards Bell Way.
+const MOUTH_Z: f64 = -163.4;
+
+/// The way from the square to the yard. Nobody waits on it, and whoever waits and comes or goes by
+/// the arch or the gate keeps to it. `WAYS` in `scripts/bake_navigation.py` leads the streets along
+/// the same line, for those who only pass.
+pub(super) const THROUGH: [[f64; 2]; 5] = [SQUARE, ARCH, CROSSING, GATE, YARD];
+const SQUARE: [f64; 2] = [OUTER, -168.125];
+const ARCH: [f64; 2] = [34.80, -168.125];
+const CROSSING: [f64; 2] = [MIDDLE, -168.50];
+const GATE: [f64; 2] = [40.30, -168.875];
+const YARD: [f64; 2] = [41.80, -168.875];
+/// How far from it they stand. Those who pass walk up to 0.45 m beside it, and then there are 0.6 m
+/// between them.
+const ASIDE_M: f64 = 1.05;
+
+/// Does somebody who stands here leave the way through free? `slack` is what settling may take.
+pub(super) fn off_the_way(p: Point, slack: f64) -> bool {
+    let way = THROUGH.map(|[x, z]| Point::new(x, p.y, z));
+    clearance(&way, &[p]) >= ASIDE_M - slack
+}
+
+/// Under the return, or in the porch. The arch belongs to both, and the gate to the porch.
 pub(super) fn inside(p: Point, west: bool) -> bool {
-    (p.y - WALK_Y).abs() <= 0.2
-        && p.z >= -176.5
-        && if west {
-            (31.90..34.45).contains(&p.x) && p.z <= -165.25
+    let [arch, gate] =
+        OPENINGS.map(|[x0, z0, x1, z1]| (x0..=x1).contains(&p.x) && (z0..=z1).contains(&p.z));
+    let room = if west {
+        (31.90..34.45).contains(&p.x) && p.z <= -165.25
+    } else {
+        (35.15..39.95).contains(&p.x) && p.z <= MOUTH_Z
+    };
+    (p.y - WALK_Y).abs() <= 0.2 && (arch || (gate && !west) || (room && p.z >= -176.5))
+}
+
+/// The three ways into the porch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Door {
+    Mouth,
+    Arch,
+    Gate,
+}
+
+impl Door {
+    /// How far along the leg from `a` to `b` one goes through it, in or out.
+    fn on(self, a: Point, b: Point) -> Option<f64> {
+        let t = match self {
+            Self::Mouth => (MOUTH_Z - a.z) / (b.z - a.z),
+            Self::Arch => (35.15 - a.x) / (b.x - a.x),
+            Self::Gate => (39.95 - a.x) / (b.x - a.x),
+        };
+        let at = a + (b - a) * t;
+        let met = match self {
+            Self::Mouth => (35.15..=39.95).contains(&at.x),
+            Self::Arch | Self::Gate => (-176.5..=MOUTH_Z).contains(&at.z),
+        };
+        // A leg along the wall gives no number between them.
+        ((0.0..1.0).contains(&t) && met).then_some(t)
+    }
+
+    /// The first of them on a walk.
+    fn first(walk: impl IntoIterator<Item = Point>) -> Option<Self> {
+        let mut walk = walk.into_iter();
+        let mut a = walk.next()?;
+        walk.find_map(|b| {
+            let doors = [Self::Mouth, Self::Arch, Self::Gate];
+            let met = doors
+                .into_iter()
+                .filter_map(|door| Some((door.on(a, b)?, door)));
+            let first = met.min_by(|p, q| p.0.total_cmp(&q.0));
+            a = b;
+            first.map(|(_, door)| door)
+        })
+    }
+}
+
+/// Does a walk go through the arch or the gate?
+pub(super) fn by_an_opening(from: Point, path: &[Point]) -> bool {
+    let starts = std::iter::once(&from).chain(path);
+    starts
+        .zip(path)
+        .any(|(&a, &b)| Door::Arch.on(a, b).is_some() || Door::Gate.on(a, b).is_some())
+}
+
+/// The lane under the return from one height to another. It changes sides at the bend.
+fn under_the_return(from: f64, to: f64) -> Vec<[f64; 2]> {
+    let mut lane = vec![[RETURN, from]];
+    if to <= -170.875 {
+        lane.extend([[RETURN, -169.875], [BEND, -170.875], [BEND, to]]);
+    } else {
+        lane.push([RETURN, to]);
+    }
+    lane
+}
+
+/// Whoever comes to a place by the arch or the gate, or goes from it, keeps to the way through, to
+/// the aisle and to the lane under the return, where nobody waits. The straight way that the
+/// streets give them leads over the places of others.
+///
+/// Returns which part of `path` that is, and how it runs from its outer end to the place. `None`
+/// if the walk uses neither, and then it is one by the mouth or from the street as before.
+pub(super) fn from_an_opening(
+    from: Point,
+    path: &[Point],
+    leaving: bool,
+) -> Option<(usize, usize, Vec<Point>)> {
+    // The straight way turns at the corners of the openings, and those bends go too.
+    let within = |p: &Point| {
+        inside(*p, true)
+            || inside(*p, false)
+            || CORNERS
+                .iter()
+                .any(|&[x0, z0, x1, z1]| (x0..=x1).contains(&p.x) && (z0..=z1).contains(&p.z))
+    };
+    let (start, end, at, door) = if leaving {
+        let i = path.iter().position(|p| !within(p));
+        let i = i.unwrap_or(path.len() - 1);
+        let back = path[..=i].iter().rev().copied().chain([from]);
+        (0, i, path[i], Door::first(back)?)
+    } else {
+        let start = path.iter().rposition(|p| !within(p)).map_or(0, |k| k + 1);
+        let at = if start > 0 { path[start - 1] } else { from };
+        let on = std::iter::once(at).chain(path[start..].iter().copied());
+        (start, path.len(), at, Door::first(on)?)
+    };
+    let place = if leaving { from } else { *path.last()? };
+    let west = place.x < 34.45;
+    let in_the_porch = inside(at, false) && (35.15..39.95).contains(&at.x);
+    let same_side = if west { at.x < 35.15 } else { in_the_porch };
+
+    // One need not go out to the line of the way first, unless one would come slanting in over
+    // those who stand beside the opening.
+    let outside = |opening: [f64; 2], before: [f64; 2]| {
+        let [dx, dz] = [at.x - opening[0], at.z - opening[1]].map(f64::abs);
+        if dz <= 0.6 * dx || dx.hypot(dz) < 1.2 {
+            vec![opening]
         } else {
-            (35.15..39.95).contains(&p.x) && p.z <= -163.4
+            vec![before, opening]
         }
+    };
+    let mut way = match door {
+        // Round the end of the wall it is nearer than through the porch.
+        Door::Mouth if west => {
+            let mut way = vec![[34.375, -162.875], [33.625, -163.875]];
+            way.extend(under_the_return(-165.0, place.z));
+            way
+        }
+        Door::Mouth => return None,
+        Door::Arch | Door::Gate if same_side => return None,
+        Door::Gate if at.x >= 39.95 => outside(GATE, YARD),
+        Door::Arch if at.x < 34.45 && inside(at, true) => {
+            let mut way = under_the_return(ARCH[1], at.z);
+            way.reverse();
+            way.push(ARCH);
+            way
+        }
+        Door::Arch if at.x <= 35.15 => outside(ARCH, SQUARE),
+        Door::Arch | Door::Gate => vec![[MIDDLE, at.z]],
+    };
+    if door != Door::Mouth {
+        way.push(CROSSING);
+        if west {
+            way.push(ARCH);
+            way.extend(under_the_return(ARCH[1], place.z));
+        } else {
+            way.push([MIDDLE, place.z]);
+        }
+    }
+    let walk = |way: &[[f64; 2]]| {
+        let mut walk = vec![at];
+        walk.extend(way.iter().map(|&[x, z]| on_floor(x, z)));
+        walk.push(place);
+        walk.dedup_by(|b, a| a.distance(*b) <= 0.01);
+        walk
+    };
+    let mut branch = walk(&way);
+    // The streets lead straight over the places. By the aisle it can be nearer to go round the end
+    // of the wall and in by the mouth.
+    if !west && !within(&at) {
+        let mut round = if door == Door::Gate {
+            vec![[41.125, -162.875], [39.375, -162.875]]
+        } else {
+            // From the south past those who stand under the return, and not over them.
+            let mut round = vec![[33.625, -163.875], [34.375, -162.875]];
+            if at.z < -166.80 {
+                round.insert(0, [OUTER, -166.80]);
+            }
+            round.extend([[35.125, -162.875], [35.625, -163.125]]);
+            round
+        };
+        if door == Door::Gate {
+            round.push([37.75, -163.125]);
+            if place.z < -165.80 {
+                round.push([MIDDLE, -165.80]);
+            }
+        } else if place.z <= -165.25 {
+            round.extend([[36.125, -164.875], [MIDDLE, -165.125]]);
+        } else {
+            round.push([MIDDLE, -163.125]);
+        }
+        round.push([MIDDLE, place.z]);
+        let round = walk(&round);
+        let length = |walk: &[Point]| -> f64 { walk.windows(2).map(|p| p[0].distance(p[1])).sum() };
+        if length(&round) < length(&branch) {
+            branch = round;
+        }
+    }
+    Some((start, end, branch))
 }
 
 // Inspect just the next leg. A street point outside the room is left to
