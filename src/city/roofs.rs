@@ -37,6 +37,8 @@ const PICTURE_M: f32 = 7.0;
 const PLANK_M: f32 = 3.5;
 /// A pane without a light behind it, times the timber that it is drawn with.
 const DARK: [f32; 3] = [0.50, 0.90, 1.90];
+/// The same for a pot of burnt clay, which is so small that it goes with the timber.
+const POT: [f32; 3] = [6.6, 4.4, 4.2];
 /// How far the timbers in a gable stand out.
 const PROUD_M: f32 = 0.05;
 /// How far the roof of a dormer goes past its walls.
@@ -528,7 +530,7 @@ impl Roof {
                     (own == side
                         && aside <= wide * 0.5 + ASIDE_M
                         && (back..=down + over / self.half[side]).contains(&t))
-                    .then(|| top - aside * steep)
+                    .then_some(top - aside * steep)
                 }
                 Thing::Shed {
                     side: own,
@@ -577,6 +579,7 @@ enum Of {
     Stone,
     Oak,
     Dark,
+    Pot,
 }
 
 /// How a face looks.
@@ -622,6 +625,23 @@ fn turn(points: &[Vec3]) -> Vec3 {
     pairs
         .map(|pair| (pair[0] - first).cross(pair[1] - first))
         .sum()
+}
+
+/// A face of four corners that is not quite flat is cut along the diagonal that lies higher, so that
+/// nothing of it is lower than the beams beneath it. The cut goes from the first corner.
+fn upward(points: [Vec3; 4]) -> [Vec3; 4] {
+    let [a, b, c, d] = points;
+    let [ac, bd, ab] = [c - a, d - b, b - a].map(|way| way.xz());
+    let area = ac.perp_dot(bd);
+    if area.abs() < 1e-6 {
+        return points;
+    }
+    let [s, t] = [ab.perp_dot(bd) / area, ab.perp_dot(ac) / area];
+    if a.y + (c.y - a.y) * s >= b.y + (d.y - b.y) * t {
+        points
+    } else {
+        [b, c, d, a]
+    }
 }
 
 /// A wall that looks out: a point of it by how far along it is and how high, and which way is out.
@@ -686,7 +706,8 @@ impl Raised {
         let up = if turned.y < 0.0 { -turned } else { turned };
         let normal = way.unwrap_or(up).normalize();
         if turned.dot(normal) < 0.0 {
-            kept[..count].reverse();
+            // It is still cut from the same corner.
+            kept[1..count].reverse();
         }
         self.pieces.push(Piece {
             skin,
@@ -720,9 +741,24 @@ impl Raised {
         self.wall(skin, &points, front.way);
     }
 
-    /// A squared timber with its face towards `way`. Nobody sees the back of it, and of a small one not
-    /// its edges either.
-    fn board(&mut self, skin: Skin, [a, b]: [Vec3; 2], [wide, deep]: [f32; 2], way: Vec3) {
+    /// A squared timber with its face towards `way`, too small to be seen from far away. Nobody sees the
+    /// back of it, and seldom its edges.
+    fn board(&mut self, shade: f32, [a, b]: [Vec3; 2], [wide, deep]: [f32; 2], way: Vec3) {
+        self.beam([shade, 0.0], [a, b], [wide, deep], way);
+    }
+
+    /// The same with its edges, if they have a shade.
+    fn beam(
+        &mut self,
+        [shade, edges]: [f32; 2],
+        [a, b]: [Vec3; 2],
+        [wide, deep]: [f32; 2],
+        way: Vec3,
+    ) {
+        let oak = |shade: f32| Skin {
+            small: true,
+            ..skin(Of::Oak, shade)
+        };
         let axis = (b - a).normalize_or_zero();
         let side = way.cross(axis).normalize_or_zero() * (wide * 0.5);
         let (long, front) = (a.distance(b) / PLANK_M, way * deep);
@@ -742,26 +778,13 @@ impl Raised {
             b + side + front,
             a + side + front,
         ];
-        self.face(skin, &plank(face, wide), Some(way));
-        if !skin.small {
+        self.face(oak(shade), &plank(face, wide), Some(way));
+        if edges > 0.0 {
             for side in [side, -side] {
                 let edge = [a + side, b + side, b + side + front, a + side + front];
-                let skin = Skin {
-                    shade: skin.shade * 0.8,
-                    ..skin
-                };
-                self.face(skin, &plank(edge, deep), Some(side));
+                self.face(oak(edges), &plank(edge, deep), Some(side));
             }
         }
-    }
-
-    /// The same where it is not to be seen from far away.
-    fn batten(&mut self, shade: f32, ends: [Vec3; 2], size: [f32; 2], way: Vec3) {
-        let oak = Skin {
-            small: true,
-            ..skin(Of::Oak, shade)
-        };
-        self.board(oak, ends, size, way);
     }
 
     /// A dark pane in a frame, with a bar down the middle.
@@ -776,7 +799,7 @@ impl Raised {
             [(middle, y[0]), (middle, y[1])],
         ] {
             let ends = [a, b].map(|(x, y)| front.off(x, y, 0.02));
-            self.batten(1.0, ends, [0.07, 0.035], front.way);
+            self.board(1.0, ends, [0.07, 0.035], front.way);
         }
     }
 
@@ -785,18 +808,18 @@ impl Raised {
         let middle = (y[0] + y[1]) * 0.5;
         for leaf in [[-wide, -0.015], [0.015, wide]] {
             self.sheet(skin(Of::Oak, 0.55), front, leaf, y, 0.03);
-            let iron = [leaf[0].max(-wide) + 0.045, leaf[1] - 0.045];
+            let iron = leaf.map(|x| if x.abs() < 0.06 { x * 4.0 } else { x });
             let ends = iron.map(|x| front.off(x, middle, 0.03));
-            self.batten(0.25, ends, [0.07, 0.015], front.way);
+            self.board(0.25, ends, [0.07, 0.015], front.way);
         }
         let ends = [front.off(0.0, beam, 0.0), front.off(0.0, beam, 0.95)];
         for way in [Vec3::Y, Vec3::NEG_Y] {
-            self.board(skin(Of::Oak, 1.0), ends, [0.15, 0.08], way);
+            self.beam([1.0, 0.8], ends, [0.15, 0.08], way);
         }
         let rope = front.off(0.0, beam, 0.85);
         let down = |y: f32| rope - Vec3::Y * y;
-        self.batten(1.0, [rope, down(0.75)], [0.03, 0.015], front.way);
-        self.batten(0.3, [down(0.72), down(0.92)], [0.10, 0.05], front.way);
+        self.board(1.0, [rope, down(0.75)], [0.03, 0.015], front.way);
+        self.board(0.3, [down(0.72), down(0.92)], [0.10, 0.05], front.way);
     }
 
     /// The front of a gable as high as the roof: a row of panes, a hole for the loft over them, and in a
@@ -835,7 +858,7 @@ impl Raised {
         let tie = y1 + 0.17;
         let mut beam = |a: [f32; 2], b: [f32; 2]| {
             let ends = [a, b].map(|[x, y]| front.off(x, y, 0.0));
-            self.batten(1.0, ends, [0.15, PROUD_M], front.way);
+            self.board(1.0, ends, [0.15, PROUD_M], front.way);
         };
         if !hatch {
             let reach = room(tie) - 0.06;
@@ -856,11 +879,11 @@ impl Raised {
     fn small(&mut self, front: &Front, half: f32, [base, low, top]: [f32; 3], face: Face) {
         for x in [0.07 - half, half - 0.07] {
             let ends = [base, low].map(|y| front.off(x, y, 0.0));
-            self.batten(1.0, ends, [0.14, PROUD_M], front.way);
+            self.board(1.0, ends, [0.14, PROUD_M], front.way);
         }
         if top > low {
             let ends = [-half, half].map(|x| front.off(x, low, 0.0));
-            self.batten(1.0, ends, [0.14, 0.06], front.way);
+            self.board(1.0, ends, [0.14, 0.06], front.way);
         }
         match face {
             Face::Hatch => {
@@ -875,7 +898,7 @@ impl Raised {
                 for i in 0..4 {
                     let y = y0 + 0.08 + (y1 - y0) * (i as f32 + 0.5) / 4.0;
                     let ends = [0.12 - half, half - 0.12].map(|x| front.off(x, y, 0.02));
-                    self.batten(0.8, ends, [0.13, 0.035], front.way);
+                    self.board(0.8, ends, [0.13, 0.035], front.way);
                 }
             }
             Face::Panes | Face::Great { .. } => {
@@ -905,6 +928,8 @@ impl Roof {
 
     /// A piece of the roof: the courses run level, and the lower edge of a tile has the higher v.
     fn tile(&self, out: &mut Raised, skin: Skin, points: &[Vec3]) {
+        let cut = <[Vec3; 4]>::try_from(points).map(upward);
+        let points = cut.as_ref().map_or(points, |cut| cut.as_slice());
         let normal = turn(points).normalize_or(Vec3::Y);
         let normal = if normal.y < 0.0 { -normal } else { normal };
         let level = normal.cross(Vec3::Y).normalize_or(Vec3::X);
@@ -979,6 +1004,9 @@ impl Roof {
             let mut places: Vec<f32> = inner.iter().copied().filter(clear).collect();
             places.extend([from, to]);
             places.extend(tips);
+            // Under a hip there is a bend over the corner of the walls as well.
+            let corners = [0.0, self.long].into_iter().zip(cuts);
+            places.extend(corners.filter(|(_, cut)| *cut > 0.0).map(|(s, _)| s));
             places.extend(&sills);
             places.sort_by(f32::total_cmp);
             places.dedup_by(|a, b| (*a - *b).abs() < 0.001);
@@ -1013,15 +1041,12 @@ impl Roof {
             let peak = self.at(tip, 1, 0.0);
             let corners = [0, 1].map(|side| self.at(edge, side, cut));
             self.tile(out, self.tiles(end), &[corners[0], corners[1], peak]);
-            for corner in corners {
-                self.cap(out, self.tiles(end), &[corner, peak]);
-            }
             // The wall goes up under the hip, and the hip is this high there.
             let low = self.height(edge, cut);
             let y = low + (self.crest(tip) - low) * self.verge(end) / (tip - edge).abs();
             if y > 0.05 {
                 let ends = corners.map(|corner| corner - Vec3::Y * 0.07);
-                out.batten(1.0, ends, [0.14, 0.03], way);
+                out.board(1.0, ends, [0.14, 0.03], way);
                 let t = 1.0 - y / self.crest(wall);
                 let head = [1, 0].map(|side| self.at(wall, side, t));
                 out.wall(WALL, &[left, right, head[0], head[1]], way);
@@ -1127,11 +1152,13 @@ impl Roof {
             self.tile(out, self.tiles(side), &[eaves, ridge[0], ridge[1], rear]);
             // The boards that cover the ends of the tiles.
             let ends = [eaves, ridge[0]].map(|end| end - Vec3::Y * 0.05);
-            out.batten(1.0, ends, [0.15, 0.03], front.way);
+            out.board(1.0, ends, [0.15, 0.03], front.way);
         }
-        self.cap(out, self.tiles(side), &ridge);
         match face {
-            Face::Great { hatch, oak } => out.great(&front, half, walls, top, steep, [hatch, oak]),
+            Face::Great { hatch, oak } => {
+                self.cap(out, self.tiles(side), &ridge);
+                out.great(&front, half, walls, top, steep, [hatch, oak]);
+            }
             face => out.small(&front, half, [base, low, top], face),
         }
     }
@@ -1172,7 +1199,7 @@ impl Roof {
         ];
         self.tile(out, self.tiles(side), &lid);
         let ends = [lid[0], lid[1]].map(|end| end - Vec3::Y * 0.06);
-        out.batten(1.0, ends, [0.13, 0.03], front.way);
+        out.board(1.0, ends, [0.13, 0.03], front.way);
         out.small(&front, half, [base, low, low], face);
     }
 
@@ -1200,34 +1227,37 @@ impl Roof {
         let o = self.at(s, 1, 0.0);
         let along = self.level();
         let across = vec3(-along.z, 0.0, along.x);
-        let mut block = |skin: Skin, y: [f32; 2], [u, v]: [f32; 2], at: f32| {
+        let long = wide * (1.0 + 0.62 * (flues as f32 - 1.0));
+        let stone = skin(Of::Stone, 1.0);
+        let pot = Skin {
+            small: true,
+            ..skin(Of::Pot, 1.0)
+        };
+        // The skin, from where to where over the ridge, half the size, where along the ridge, and how
+        // light it is on top if one sees that.
+        let mut blocks = vec![
+            (stone, [-0.75, 0.94], [long, wide], 0.0, 0.0),
+            (stone, [0.94, 1.16], [long + 0.07, wide + 0.07], 0.0, 0.6),
+        ];
+        blocks.extend((0..flues).map(|i| {
+            let at = (i as f32 - (flues as f32 - 1.0) * 0.5) * wide * 1.24;
+            (pot, [1.16, 1.38], [0.13, 0.13], at, 0.15)
+        }));
+        for (skin, [low, high], [u, v], at, lid) in blocks {
             let middle = o + along * at;
             let corner = |[a, b]: [f32; 2]| middle + along * (a * u) + across * (b * v);
             let ring = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(corner);
+            let [low, high] = [low, high].map(|y| Vec3::Y * y);
             for k in 0..4 {
                 let [p, q] = [ring[k], ring[(k + 1) % 4]];
                 let way = ((p + q) * 0.5 - middle).normalize_or_zero();
-                let [low, high] = y.map(|y| Vec3::Y * y);
                 out.wall(skin, &[p + low, q + low, q + high, p + high], way);
             }
-            let places = [[0.0, 0.0], [u, 0.0], [u, v], [0.0, v]];
-            let lid: [_; 4] = std::array::from_fn(|k| {
-                let place = Vec2::from_array(places[k]) / PLANK_M;
-                (ring[k] + Vec3::Y * y[1], place)
-            });
-            let skin = Skin {
-                shade: skin.shade * 0.6,
-                ..skin
-            };
-            out.face(skin, &lid, Some(Vec3::Y));
-        };
-        let long = wide * (1.0 + 0.62 * (flues as f32 - 1.0));
-        let stone = skin(Of::Stone, 1.0);
-        block(stone, [-0.75, 0.94], [long, wide], 0.0);
-        block(stone, [0.94, 1.16], [long + 0.07, wide + 0.07], 0.0);
-        for i in 0..flues {
-            let at = (i as f32 - (flues as f32 - 1.0) * 0.5) * wide * 1.24;
-            block(skin(Of::Tile(None), 1.1), [1.16, 1.38], [0.13, 0.13], at);
+            if lid > 0.0 {
+                let places = [Vec2::ZERO, vec2(u, 0.0), vec2(u, v), vec2(0.0, v)];
+                let top: [_; 4] = std::array::from_fn(|k| (ring[k] + high, places[k] / PLANK_M));
+                out.face(Skin { shade: lid, ..skin }, &top, Some(Vec3::Y));
+            }
         }
         out.flues.push(o + Vec3::Y * 1.5);
     }
@@ -1267,15 +1297,16 @@ fn coping(out: &mut Raised, ring: &[[f32; 2]], top: f32) {
         let k = k % count;
         corner(k) - (walls[(k + count - 1) % count][2] + walls[k][2]) * COPING_M
     };
-    for k in 0..count {
+    for (k, [.., outward]) in walls.iter().enumerate() {
         let head = [corner(k), corner(k + 1), inner(k + 1), inner(k)];
         let head = head.map(|at| (at.extend(top).xzy(), at / PICTURE_M));
-        out.face(WALL, &head, Some(Vec3::Y));
+        // It has tiles on it, like any wall that the rain falls on.
+        out.face(skin(Of::Tile(None), 1.0), &head, Some(Vec3::Y));
         let [a, b] = [inner(k), inner(k + 1)];
         let low = top - BEHIND_M;
         let back = [(a, low), (b, low), (b, top), (a, top)];
         let back = back.map(|(at, y)| at.extend(y).xzy());
-        let way = -walls[k][2].extend(0.0).xzy();
+        let way = -outward.extend(0.0).xzy();
         out.wall(skin(Of::Wall, 0.8), &back, way);
     }
 }
@@ -1343,14 +1374,24 @@ impl Raised {
                     let stone = walls.entry(WallKind::Fieldstone).or_default();
                     polygon(stone, piece, times(house_stone(tint), shade));
                 }
-                Of::Oak if piece.skin.small => small.push(piece),
-                Of::Oak => polygon(frames, piece, [shade; 3]),
-                Of::Dark => polygon(frames, piece, times(over(DARK, look.oak), shade)),
+                Of::Oak | Of::Dark | Of::Pot => {
+                    let colour = match piece.skin.of {
+                        Of::Dark => over(DARK, look.oak),
+                        Of::Pot => over(POT, look.oak),
+                        _ => [1.0; 3],
+                    };
+                    let colour = times(colour, shade);
+                    if piece.skin.small {
+                        small.push((piece, colour));
+                    } else {
+                        polygon(frames, piece, colour);
+                    }
+                }
             }
         }
         frames.finely(|frames| {
-            for piece in small {
-                polygon(frames, piece, [piece.skin.shade; 3]);
+            for (piece, colour) in small {
+                polygon(frames, piece, colour);
             }
         });
         clean

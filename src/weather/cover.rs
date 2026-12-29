@@ -443,7 +443,10 @@ impl PrecipitationOcclusionMap {
         }
         // The Hungry Ox stands askew to the cells, and the lane behind it is no wider than one.
         if let Some((y, material)) = crate::city::hungry_ox::roof(x, z) {
-            sample.impact_y = street + y;
+            // Over the house itself its tiles say where the rain ends.
+            if material != CoverMaterial::Tile || self.roofs.over(x, z).is_none() {
+                sample.impact_y = street + y;
+            }
             sample.material = material;
             sample.sheltered_listener = true;
         }

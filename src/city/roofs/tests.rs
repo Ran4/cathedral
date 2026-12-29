@@ -55,6 +55,21 @@ impl<'a> House<'a> {
     /// How far out from the nearest of its walls a place is.
     fn out(&self, at: Vec2) -> f32 {
         let walls = Raised::new(&self.ring).walls;
+        if self.plan.id == GAUNT {
+            // Its walls go round two corners inwards, so the nearest one says it.
+            let next = self.ring.iter().cycle().skip(1);
+            let far = walls.iter().zip(next).map(|([from, along, _], next)| {
+                let long = from.distance(Vec2::from_array(*next));
+                let foot = from + along * (at - from).dot(*along).clamp(0.0, long);
+                at.distance(foot)
+            });
+            let far = far.fold(f32::MAX, f32::min);
+            return if point_in_polygon(at, &self.ring) {
+                -far
+            } else {
+                far
+            };
+        }
         let out = walls.iter().map(|[from, _, out]| (at - from).dot(*out));
         out.fold(f32::MIN, f32::max)
     }
@@ -88,7 +103,7 @@ fn top(faces: impl Iterator<Item = [Vec3; 3]>, at: Vec2) -> Option<f32> {
         }
         let [v, w] = [ap.perp_dot(ac) / area, ab.perp_dot(ap) / area];
         let inside = v >= -1e-4 && w >= -1e-4 && v + w <= 1.0 + 1e-4;
-        inside.then(|| a.y + (b.y - a.y) * v + (c.y - a.y) * w)
+        inside.then_some(a.y + (b.y - a.y) * v + (c.y - a.y) * w)
     });
     over.max_by(f32::total_cmp)
 }
@@ -98,14 +113,10 @@ fn faces(piece: &Piece) -> impl Iterator<Item = [Vec3; 3]> + '_ {
     (2..piece.count).map(move |k| [corner(0), corner(k - 1), corner(k)])
 }
 
-/// The tiles of the roofs, without the pots of the chimneys.
+/// The tiles of the roofs.
 fn tiles(raised: &Raised) -> Vec<[Vec3; 3]> {
-    let tiles = raised.pieces.iter().filter(|piece| {
-        let pot = |flue: &Vec3| piece.corners[0].0.xz().distance(flue.xz()) < 1.2;
-        let high = |flue: &Vec3| piece.corners[0].0.y > flue.y - 0.4;
-        matches!(piece.skin.of, Of::Tile(_))
-            && !raised.flues.iter().any(|flue| pot(flue) && high(flue))
-    });
+    let pieces = raised.pieces.iter();
+    let tiles = pieces.filter(|piece| matches!(piece.skin.of, Of::Tile(_)));
     tiles.flat_map(faces).collect()
 }
 
@@ -219,9 +230,9 @@ fn every_face_looks_out_and_none_is_empty() {
                 let facing = turned.normalize().dot(piece.normal);
                 assert!(facing > 0.9, "{id}: {:?} looks in", piece.skin.of);
             }
-            // Far away nothing is left out but boards.
-            assert!(!piece.skin.small || piece.skin.of == Of::Oak);
-            if matches!(piece.skin.of, Of::Tile(_)) && piece.skin.shade != 1.1 {
+            // Far away nothing is left out but boards and the pots of the chimneys.
+            assert!(!piece.skin.small || matches!(piece.skin.of, Of::Oak | Of::Pot));
+            if matches!(piece.skin.of, Of::Tile(_)) {
                 assert!(piece.normal.y > -1e-3, "{id}: a tile looks down");
             }
         }
