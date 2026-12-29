@@ -188,7 +188,7 @@ def exclusion_mask(plan, surface, doc, root):
 
 
 def bake_resident_places(plan, surface, doc, root, also=None, old=None):
-    """`also` is a mask of more cells where nobody may stand. A spot under a roof that `old` has
+    """Where the residents stand, those who stand together (`bake_resident_groups.py`) last. `also` is a mask of more cells where nobody may stand. A spot under a roof that `old` has
     stays for as long as one can stand there: the rules for some roofs count on where they are."""
     g = surface.grid
     forbidden = exclusion_mask(plan,surface,doc,root)
@@ -202,6 +202,12 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
     doors = {d['building']:d for d in doc['doors']}
     positions = defaultdict(list)
     patches = []
+    # They choose first, for they have less room.
+    from bake_resident_groups import bake_groups
+    company = bake_groups(plan,surface,doc,root,also)
+    for spot in (spot for patch in company for spot in patch['spots']):
+        x,z = spot['xz']
+        positions[math.floor(x/SPACING),math.floor(z/SPACING)].append((x,z))
     for building in sorted(plan['buildings'],key=lambda b:b['id']):
         if building.get('use')=='bridge' or building['id'] in ('named_lanthorn','named_malt_house'):
             continue
@@ -306,4 +312,4 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
                 shelter_spots.append({'shelter':shelter['id'], 'spot':{
                     'id':f'rs_{shelter["id"]}_{row}_{col}', 'xz':list(point), 'facing_yaw':0.}})
                 count += 1
-    return {'patches':patches, 'shelter_spots':shelter_spots}
+    return {'patches':patches+company, 'shelter_spots':shelter_spots}

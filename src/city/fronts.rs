@@ -21,7 +21,7 @@
 mod tests;
 mod works;
 
-pub(super) use works::{Lit, add_solids, floors, light_up, prism, set_down, stand};
+pub(super) use works::{Lit, add_solids, floors, light_up, prism, stand};
 
 use super::{
     Building, Chamber, CityMaterials, CityPlan, FacadeOpening, MeshData, OPENING_DEPTH,

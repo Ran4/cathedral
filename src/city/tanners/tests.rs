@@ -8,7 +8,7 @@ use crate::{
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
-use cathedral_sim::{NavData, round::standing::THINGS};
+use cathedral_sim::NavData;
 
 /// The heads of the tallest people.
 const HEAD_M: f32 = 1.9;
@@ -149,30 +149,19 @@ fn everybody_walks_and_stands_where_they_did() {
         for at in PLACES {
             assert!(near(at) > 0.6, "{city:?}: {} at {at}", near(at));
         }
-        // Nobody wanders into a wall or a vat: the simulation knows where they are.
+        // Nobody wanders into a wall or a vat: the net knows where they are.
         let post = nav.node_xz(nav.place("Tanners' Slip").unwrap().node);
         let post = vec2(post[0] as f32, post[1] as f32);
-        let bare = |things: &[([f64; 2], f64)]| {
-            let spots = (0..120 * 120).map(|k| uvec2(k % 120, k / 120).as_vec2() * 0.1 - 5.95);
-            let spots = spots
-                .filter(|by| by.length() < WANDER_M)
-                .map(|by| post + by);
-            let spots = spots.filter(|&at| {
-                let kept = |([x, z], off): &([f64; 2], f64)| {
-                    at.distance(vec2(*x as f32, *z as f32)) < *off as f32
-                };
-                near(at) < BODY_M && !things.iter().any(kept)
-            });
-            spots.count()
-        };
-        assert_eq!(bare(&THINGS), 0, "{city:?}");
-        assert!(bare(&THINGS[..2]) > 1_500, "{city:?}");
-        for at in PLACES {
-            let kept = THINGS
-                .iter()
-                .any(|([x, z], off)| at.distance(vec2(*x as f32, *z as f32)) < *off as f32 + 0.02);
-            assert!(!kept, "{city:?}: {at}");
-        }
+        let spots = (0..120 * 120).map(|k| uvec2(k % 120, k / 120).as_vec2() * 0.1 - 5.95);
+        let spots = spots.filter(|by| by.length() < WANDER_M);
+        let within: Vec<Vec2> = spots
+            .map(|by| post + by)
+            .filter(|at| near(*at) < BODY_M - 0.13)
+            .collect();
+        let bare = within.iter();
+        let bare = bare.filter(|at| nav.is_walkable(at.x.into(), at.y.into()));
+        assert_eq!(bare.count(), 0, "{city:?}");
+        assert!(within.len() > 1_000, "{city:?}: {}", within.len());
         // Control: a post in the lane between the workroom and the bay across it.
         let post = [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]]
             .map(|[x, z]| [x - 262.6, z - 193.9]);

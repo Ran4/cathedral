@@ -164,10 +164,6 @@ impl Plugin for CityPlugin {
                     ilvane::stand,
                     ilvane::wet.run_if(|| OwnKinds::asked() == OwnKinds::Worn),
                     alder::stand,
-                    tanners::stand,
-                    green::stand,
-                    maren::dig,
-                    fronts::set_down,
                     vermin::spawn_vermin,
                     marks::spawn_marks,
                 )
@@ -763,6 +759,7 @@ fn build_city(
         trial,
     );
     drapers::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
+    tanners::stand(&mut collision_world, trial);
     tanners::spawn(&mut commands, &mut meshes, &cloths, &chandlery, trial);
     hung_lanterns::spawn(
         &mut commands,
@@ -800,6 +797,7 @@ fn build_city(
         &plan,
         trial,
     );
+    green::stand(&mut collision_world, trial);
     green::spawn(
         &mut commands,
         &mut meshes,
@@ -9197,9 +9195,6 @@ mod tests {
                 }
             }
         }
-        // Skinners' Court was open ground when the streets were baked. What has been put there since
-        // stands clear of every way over it, and `skinners::tests` hold it to that.
-        violations.retain(|&(x, z)| !skinners::tests::stands_at(x as f32, z as f32));
         assert!(
             violations.is_empty(),
             "{} baked walkable cells are inside a collider, e.g. {:?}",
@@ -9233,7 +9228,6 @@ mod tests {
         let committed: Vec<Vec<[f32; 2]>> =
             serde_json::from_value(committed["footprints"].clone())
                 .expect("the committed collision export has footprints");
-        let built = skinners::tests::before_the_work(built, &committed);
         assert_eq!(
             built.len(),
             committed.len(),

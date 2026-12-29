@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    city::{carved, pack::Solid, plan, point_in_polygon, segment_distance_squared},
+    city::{pack::Solid, plan, point_in_polygon, segment_distance_squared},
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
 use cathedral_sim::NavData;
@@ -289,7 +289,6 @@ fn the_warehouse_is_open_only_where_its_room_is() {
         assert!(solid && world.len() == count, "{name}: {}", world.len());
         assert_eq!(rise(view.as_ref()) > 0.1, view.is_some(), "{name}");
     }
-    assert!(carved::CARVED.iter().any(|row| row.house == WAREHOUSE));
     // Whoever the city is, the walls fill the plan but for the two boxes.
     let around = walls();
     for k in 0..2_000 {

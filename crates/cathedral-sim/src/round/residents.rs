@@ -991,6 +991,11 @@ pub(super) fn tick(
                 r.spot = target;
             }
             stop_owned(round, world, &mut residents, &id, &mut r);
+            if arrived && let Some(spot) = target {
+                // They turn to those they stand with, or to the street.
+                let spot = &nav.resident_places().patches[r.patch].spots[spot];
+                world.characters.get_mut(&id).unwrap().state.facing_yaw = spot.facing_yaw;
+            }
             settle(&mut r, &id, now);
             // Failure is a long backoff at the actual position, never arrival
             // at a snapped node and never immediate corrective thrashing.

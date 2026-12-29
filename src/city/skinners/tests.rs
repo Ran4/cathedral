@@ -1,11 +1,7 @@
 use super::*;
-use crate::{
-    city::{
-        carved::Footprints,
-        coswald::tests::{BODY_M, away, beside, cities, meets},
-        plan, point_in_polygon,
-    },
-    controller::{WALK_BAND_HI, WALK_BAND_LO},
+use crate::city::{
+    coswald::tests::{BODY_M, away, beside, cities, meets},
+    plan, point_in_polygon,
 };
 use cathedral_sim::{NavData, ShelterMap};
 use std::collections::VecDeque;
@@ -93,35 +89,6 @@ fn standing(view: Option<&View>, from: f32) -> Vec<Solid> {
         low < HEAD_M && high > from
     });
     solids
-}
-
-fn meets_a_body(solid: &Solid) -> bool {
-    solid.high >= WALK_BAND_LO && solid.low <= WALK_BAND_HI
-}
-
-/// What stops somebody who walks over the court or through the passage at this place.
-pub(in crate::city) fn stands_at(x: f32, z: f32) -> bool {
-    thread_local! {
-        static STANDING: Vec<Solid> = built(None).solids.into_iter().filter(meets_a_body).collect();
-    }
-    STANDING.with(|all| all.iter().any(|s| away(&s.ring, vec2(x, z)) < 0.001))
-}
-
-/// The solids of the level city without those that came after the bake. Every one of them must be
-/// there, once. When the streets are baked anew the file has them, and nothing is taken.
-pub(in crate::city) fn before_the_work(mut built: Footprints, baked: &Footprints) -> Footprints {
-    let mut faults = Faults::default();
-    for solid in super::built(None).solids.into_iter().filter(meets_a_body) {
-        if baked.contains(&solid.ring) {
-            continue;
-        }
-        match built.iter().position(|ring| *ring == solid.ring) {
-            Some(at) => drop(built.remove(at)),
-            None => faults.ask(false, || format!("{:?} stops nobody", solid.ring)),
-        }
-    }
-    faults.none();
-    built
 }
 
 /// The links of the street net by the court, with how far from its middle a body walks on each

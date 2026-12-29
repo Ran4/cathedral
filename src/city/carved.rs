@@ -19,8 +19,6 @@ pub(super) struct Carved {
     /// Where the house may be open now, as boxes [x0, z0, x1, z1] in the plan. It is solid
     /// in the rest of its plan, and what stands in the room stands within the old walls.
     pub free: &'static [[f32; 4]],
-    /// How the boxes lie, if not along the axes of the plan: from a place in it to one in them.
-    pub by: Option<fn(Vec2) -> Vec2>,
 }
 
 /// Add a row with the room, never before it: a row without a room fails.
@@ -33,113 +31,12 @@ pub(super) const CARVED: &[Carved] = &[
             [-157.8, -5.9, -155.9, 27.3],
             [-166.8, 26.1, -157.8, 27.3],
         ],
-        by: None,
     },
     Carved {
         house: super::sluice::HOUSE,
         free: &super::sluice::OPEN,
-        by: None,
-    },
-    // The room behind the gate to Maren's Green, until the next bake.
-    Carved {
-        house: super::green::WAREHOUSE,
-        free: &super::green::OPEN,
-        by: Some(super::green::own),
     },
 ];
-
-/// What else stands within the plan of one of these houses, with the box that comes after it in the
-/// export: a pier of the Eel Bridge within the warehouse of the Moorings, and then the other.
-const GONE: &[(&str, [[f32; 4]; 2])] = &[(
-    super::green::WAREHOUSE,
-    [
-        [-249.125, -273.1, -247.875, -271.85],
-        [-249.125, -243.35, -247.875, -242.1],
-    ],
-)];
-
-/// Glass and charcoal before the workshops of Cinder Row that have stood a little elsewhere since
-/// the bake, by 17 cm at the most: the corners as they are, and as the bake had them. The list is
-/// emptied before the next bake.
-const MOVED: [[[f32; 8]; 2]; 9] = [
-    [
-        [
-            -93.6274, 156.6408, -93.4293, 158.1264, -93.111, 158.0839, -93.3091, 156.5984,
-        ],
-        [
-            -93.6286, 156.6402, -93.4303, 158.1271, -93.123, 158.0861, -93.3213, 156.5992,
-        ],
-    ],
-    [
-        [
-            -94.752, 148.2277, -94.549, 149.7503, -94.2374, 149.7087, -94.4404, 148.1862,
-        ],
-        [
-            -94.7703, 148.2211, -94.5661, 149.7531, -94.2674, 149.7133, -94.4717, 148.1813,
-        ],
-    ],
-    [
-        [
-            -93.7664, 150.8517, -93.6132, 152.0005, -92.8205, 151.8948, -92.9737, 150.746,
-        ],
-        [
-            -93.8404, 150.7929, -93.6996, 151.8492, -92.7957, 151.7287, -92.9366, 150.6724,
-        ],
-    ],
-    [
-        [
-            -95.144, 145.274, -95.0025, 146.3354, -94.7229, 146.2982, -94.8644, 145.2367,
-        ],
-        [
-            -95.1519, 145.2688, -95.0088, 146.3421, -94.7064, 146.3018, -94.8495, 145.2284,
-        ],
-    ],
-    [
-        [
-            -95.5948, 142.5599, -95.5141, 143.1653, -95.3604, 143.1449, -95.4411, 142.5394,
-        ],
-        [
-            -95.6425, 142.5613, -95.5611, 143.1721, -95.3516, 143.1441, -95.4331, 142.5334,
-        ],
-    ],
-    [
-        [
-            -76.3085, 172.0126, -77.1875, 171.2115, -77.3738, 171.4158, -76.4948, 172.2169,
-        ],
-        [
-            -76.3024, 172.0119, -77.1876, 171.2051, -77.3857, 171.4225, -76.5005, 172.2292,
-        ],
-    ],
-    [
-        [
-            -87.5063, 137.4069, -87.6764, 136.1305, -88.4635, 136.2355, -88.2933, 137.5118,
-        ],
-        [
-            -87.5505, 137.3179, -87.703, 136.1741, -88.45, 136.2737, -88.2975, 137.4175,
-        ],
-    ],
-    [
-        [
-            -96.5719, 134.5561, -96.4229, 135.6732, -96.1664, 135.639, -96.3153, 134.5219,
-        ],
-        [
-            -96.5731, 134.5562, -96.4241, 135.6739, -96.1605, 135.6387, -96.3095, 134.521,
-        ],
-    ],
-    [
-        [
-            -96.79, 133.5762, -96.7094, 134.181, -96.5595, 134.161, -96.6402, 133.5562,
-        ],
-        [
-            -96.8297, 133.5806, -96.7489, 134.1864, -96.5579, 134.1609, -96.6387, 133.5551,
-        ],
-    ],
-];
-
-/// The two walls of Bellfoot Passage. Only the player goes through the arch and the gate in them:
-/// the rules for those who wait there for the rain to end know of one way in, by the mouth
-/// (`bellfoot_wait.rs`).
-const WALLED: [[f32; 4]; 2] = super::bell_square::PORCH_WALLS;
 
 /// The solids that a standing body meets, as the export writes them.
 pub(super) type Footprints = Vec<Vec<[f32; 2]>>;
@@ -157,14 +54,7 @@ pub(super) fn footprints(world: &CollisionWorld) -> Footprints {
 
 /// The solids of the level city as the streets are baked round them, in the order of the export.
 pub(super) fn exported(built: &CollisionWorld) -> Result<Footprints, String> {
-    let mut all = as_baked(built, CARVED, &WALLED)?;
-    for [now, then] in MOVED {
-        let mut rings = all.iter_mut();
-        let ring = rings.find(|ring| ring.iter().flatten().eq(&now));
-        let ring = ring.ok_or_else(|| format!("nothing stands at {now:?}"))?;
-        *ring = then.chunks_exact(2).map(|at| [at[0], at[1]]).collect();
-    }
-    Ok(all)
+    as_baked(built, CARVED, &WALLED)
 }
 
 /// The solids with every carved house and these walls whole again. An error tells which row of
@@ -196,12 +86,6 @@ fn as_baked(
         });
         let after = after.ok_or_else(|| format!("no house stands before {name}"))?;
         drop(all.splice(after..after, whole));
-        for &(_, [pier, next]) in GONE.iter().filter(|(house, _)| *house == name) {
-            let ring = |[x0, z0, x1, z1]: [f32; 4]| vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-            let next = all.iter().position(|solid| *solid == ring(next));
-            let next = next.ok_or_else(|| format!("nothing comes after the pier in {name}"))?;
-            all.insert(next, ring(pier));
-        }
     }
     for wall in walled {
         let [x0, z0, x1, z1] = *wall;
@@ -256,10 +140,9 @@ fn measure(row: &Carved, plan: &[[f32; 2]], own: &Footprints) -> Result<(), Stri
             if !point_in_polygon(p, plan) || own.iter().any(|ring| point_in_polygon(p, ring)) {
                 continue;
             }
-            let q = row.by.map_or(p, |by| by(p));
             let mut allowed = false;
             for (room, &[x0, z0, x1, z1]) in room.iter_mut().zip(row.free) {
-                if x0 <= q.x && q.x <= x1 && z0 <= q.y && q.y <= z1 {
+                if x0 <= p.x && p.x <= x1 && z0 <= p.y && p.y <= z1 {
                     *room = true;
                     allowed = true;
                 }
@@ -305,13 +188,7 @@ mod tests {
     #[test]
     fn a_carved_house_is_whole_again_and_nothing_else_is_forgiven() {
         let baked = footprints(&town(None));
-        let list = |free| {
-            [Carved {
-                house: HOUSE,
-                free,
-                by: None,
-            }]
-        };
+        let list = |free| [Carved { house: HOUSE, free }];
         // The two wings, the long side, and a cart in the room.
         let shell = [
             [-166.8, -15.9, -121.8, -5.9],
@@ -344,7 +221,6 @@ mod tests {
         let nobody = [Carved {
             house: "nobody",
             free: ROOM,
-            by: None,
         }];
         assert!(
             as_baked(&carved, &nobody, &[])

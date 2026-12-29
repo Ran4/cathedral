@@ -125,6 +125,11 @@ def footprints(plan):
             if k not in stalls and x0 <= x <= x1 and z0 <= z <= z1:
                 made[k] = [(px + dx, pz + dz) for px, pz in ring]
                 break
+    # Only this city has a lane under the Cut, with what people have put out there.
+    for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines():
+        word, _, _, _, _, *ring = line.split("\t")
+        if word == "thing":
+            made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
     return made
 
 
