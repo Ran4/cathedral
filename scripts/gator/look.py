@@ -321,9 +321,11 @@ class Artist:
         if self.new and name in kinds:
             tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.762, 0.749, 0.723), stairs=(0.973, 0.949, 0.915)).get(name, (1, 1, 1))
             dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
-            tint = wet(tone, 0.155 if self.night else 0.31)
+            # GROUND and PAVING in src/weather/materials.rs, and half as much in the dark.
+            tint = wet(tone, (0.24 if name in ("paving", "margin", "coping", "stairs") else 0.31) * (0.5 if self.night else 1))
+            kept = linear(tint)[1] / linear(tone)[1]
             rough, reflect = 0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
-            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012, paving=0.022 if self.land else 0.012).get(name, 0), 0)
+            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012, paving=0.022 if self.land else 0.012).get(name, 0), kept)
             own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), *kind, *[(0, 0, 0, 0)] * 30)}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]

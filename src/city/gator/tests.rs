@@ -916,6 +916,8 @@ fn the_streets_take_the_rain_and_the_night_from_the_materials_of_the_city() {
             now,
             mirrors,
         } = material.extension.kinds[kind];
+        // Dry they are white here. What the rain takes of that the shader gives back in the dark.
+        assert_eq!(mirrors.w, colour.y);
         (colour.y, colour.w, mirrors.x, now.y)
     };
     let dry = now(&app);

@@ -40,8 +40,8 @@ struct GroundKind {
     // Which stone the mesh is laid with, or none if the picture says it. How wet the city is.
     // How much a puddle mirrors now. The last is how much mud there is.
     now: vec4<f32>,
-    // How much it mirrors, in the first place. The second is 1 if it is to have no ruts, and the third
-    // is how far it lies under a street.
+    // How much it mirrors, in the first place. The second is 1 if it is to have no ruts, the third
+    // is how far it lies under a street, and the last how much of its colour the rain has left.
     mirrors: vec4<f32>,
 }
 
@@ -92,6 +92,8 @@ var<private> corner: vec4<f32>;
 var<private> unworn: bool;
 // How far this ground lies under a street.
 var<private> under: f32;
+// How much of its colour the rain has left it.
+var<private> rained: f32;
 // So many metres does the picture that is no longer seen take on a street, and so steep does the
 // edge of one go down (FLOOR_TEXTURE_SPAN_METERS, and `hem` in src/city/terrain_trial/land.rs).
 const PICTURE = 6.0;
@@ -172,7 +174,8 @@ const LIFT_MUD = 1.9;
 const LIFT_FILM = 1.25;
 // In the dark the moon leaves earth and mud in the shade as black as pitch, and the slabs of the Cut
 // and of Tanners' Slip nearly so. There they give back as much of the light as if they were so
-// light, in green, whatever colour they have, and more where they are damp. Other stone can be seen as it is.
+// light, in green, whatever colour they have, and more where they are damp. Other stone can be seen as
+// it is while it is dry. In the rain there is no moon, and it gives back as much as when it was dry.
 const DARK_EARTH = 0.100;
 const DARK_SLABS = 0.073;
 const DARK_DAMP = 0.5;
@@ -415,7 +418,7 @@ fn worked(p: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, given: vec4<f32
     out.open = (0.80 + 0.20 * here) * (1.0 - 0.45 * seam) * (1.0 - 0.25 * corner);
     out.pool = 0.0;
     out.lift = mix(1.0, LIFT_STAIR, stair);
-    out.lift_dark = 1.0;
+    out.lift_dark = mix(1.0, 1.0 / rained, stair);
     out.glow = 0.0;
     return out;
 }
@@ -689,8 +692,11 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     let earthen = tint * PICTURES.z * soil.g;
     let own = mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered);
     let earthy = max(mud, covered);
-    let asked = mix(max(stones, max(bed, slip) * DARK_SLABS), DARK_EARTH, earthy);
-    let damper = 1.0 + DARK_DAMP * max(damp, wet) * max(earthy, bed);
+    let slabs = max(bed, slip);
+    let asked = mix(max(stones / rained, slabs * DARK_SLABS), DARK_EARTH, earthy);
+    // Where the rain stands between the stones they are darker again. The slabs are light enough.
+    let drier = mix(1.0 / (1.0 - 0.45 * damp * wet), 1.0, slabs);
+    let damper = mix(drier, 1.0 + DARK_DAMP * max(damp, wet), max(earthy, bed));
     let in_dark = clamp(asked / max(own, 1e-4), 1.0, DARK_MOST) * damper;
     out.lift_dark = mix(1.0, in_dark, lifted);
     // Water has only a black sky to show there, and was a hole in the ground. It is as light as the
@@ -732,6 +738,7 @@ fn fragment(
 #endif
     unworn = own.mirrors.y > 0.5;
     under = own.mirrors.z;
+    rained = max(own.mirrors.w, 0.05);
     let wet = own.now.y;
     let up = normalize(pbr_input.world_normal);
     let p = in.world_position.xyz;
