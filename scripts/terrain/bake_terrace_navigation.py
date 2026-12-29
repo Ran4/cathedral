@@ -91,6 +91,8 @@ KEPT = [
     # On either side of the third cloth hall and the fourth, behind the street.
     ((84.875, 243.625), (68.27884615, 227.50961538)),
     ((142.375, 221.375), (129.76136364, 197.57954545)),
+    # North of the stair over Bellfoot Passage, so that whoever only goes by need not go in there.
+    ((35.625, -163.125), (41.625, -162.875), (68.875, -159.125)),
 ]
 LANE_M = 4.0
 # One of so many nodes nearest as the crow flies must be this near over the ground, wherever
@@ -125,6 +127,11 @@ def footprints(plan):
             if k not in stalls and x0 <= x <= x1 and z0 <= z <= z1:
                 made[k] = [(px + dx, pz + dz) for px, pz in ring]
                 break
+    # Only this city has a lane under the Cut, with what people have put out there.
+    for line in (ROOT / "assets/places/cut_to_shambles.tsv").read_text().splitlines():
+        word, _, _, _, _, *ring = line.split("\t")
+        if word == "thing":
+            made.append([(float(x), float(z)) for x, z in zip(ring[::2], ring[1::2])])
     return made
 
 

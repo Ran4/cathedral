@@ -265,9 +265,23 @@ fn the_loft_is_drawn_for_whoever_can_see_it() {
     }
 }
 
+/// How high the tiles of a hall lie over a place in the plan, seen from the sky.
+fn tiles_over(tiles: &Batch, place: Vec2, at: Vec2) -> Option<f32> {
+    let faces = tiles.mesh.indices.chunks_exact(3).filter_map(|face| {
+        let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(tiles.mesh.positions[face[k] as usize]));
+        let [p, q, r] = [a, b, c].map(|corner| corner.xz() + place - at);
+        let whole = (q - p).perp_dot(r - p);
+        let [u, v, w] = [q.perp_dot(r), r.perp_dot(p), p.perp_dot(q)].map(|part| part / whole);
+        let under = whole.abs() > 1e-6 && u.min(v).min(w) >= -1e-4;
+        under.then(|| a.y * u + b.y * v + c.y * w)
+    });
+    faces.reduce(f32::max)
+}
+
 /// No rain falls on the cloth. The tiles are where it ends.
 #[test]
 fn the_rain_ends_over_the_loft() {
+    let halls = pack::halls(true);
     for loft in &LOFTS {
         for along in [0.5, 7.0, 15.0, loft.hall.long - 0.5] {
             for out in [loft.front - 0.4, loft.front - 5.0, loft.back + 0.4] {
@@ -279,31 +293,30 @@ fn the_rain_ends_over_the_loft() {
                 }
             }
         }
-        let halls = pack::halls(true);
+        // The roof as a drop meets it, and not by the corners of its mesh: most of these are in the
+        // ridge, in the dormers and on the tiles past the gables.
         let hall = halls.iter().find(|hall| hall.house == loft.hall.house);
         let hall = hall.unwrap();
         let tiles = hall.batches.iter().find(|batch| batch.name == "tile");
-        let corners = tiles
-            .unwrap()
-            .mesh
-            .positions
-            .iter()
-            .filter_map(|&[x, y, z]| {
-                let at = hall.place + vec2(x, z);
-                let own = loft.hall.of(at);
-                let over = own.y < loft.front - 0.3 && own.y > loft.back + 0.3 && y > EAVE_M;
-                over.then(|| (roof(at, false), y))
-            });
-        let corners: Vec<_> = corners.collect();
-        let near = corners.iter();
-        let near = near.filter(|(top, y)| top.is_some_and(|top| (top - y).abs() < 0.8));
-        let near = near.count();
-        assert!(corners.len() > 40, "{}", corners.len());
-        assert!(
-            near * 100 > corners.len() * 70,
-            "{near} of {}",
-            corners.len()
-        );
+        let tiles = tiles.unwrap();
+        let [mut all, mut close] = [0, 0];
+        for i in 0..40_u8 {
+            for j in 0..20_u8 {
+                let [i, j] = [i, j].map(|k| f32::from(k) + 0.5);
+                let along = loft.hall.long * i / 40.0;
+                let out = loft.back + (loft.front - loft.back) * j / 20.0;
+                let at = loft.hall.at(along, out);
+                let end = roof(at, false).unwrap();
+                let tile = tiles_over(tiles, hall.place, at);
+                let tile = tile.unwrap_or_else(|| panic!("no tiles over {along}, {out}"));
+                // A dormer stands out of the slope, and there the rain ends in it. It never ends
+                // in the air over the tiles.
+                assert!(end < tile + 0.2, "{end} over {tile} at {along}, {out}");
+                all += 1;
+                close += usize::from(tile - end < 0.2);
+            }
+        }
+        assert!(close * 100 > all * 95, "{close} of {all}");
     }
     // It rains into the lane beside the bridge.
     let open = LOFTS[1].hall.at(-2.0, -1.5);

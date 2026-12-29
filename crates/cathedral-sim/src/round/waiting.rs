@@ -187,7 +187,9 @@ impl Space {
             if (at.y - WALK_Y).abs() > 1.0 {
                 continue;
             }
-            if shelter.contains(at) && (ground.covered)(at) {
+            // Whoever only goes through takes nobody's room. Those on their way to
+            // a place of their own are counted by their claims below.
+            if !c.is_walking() && shelter.contains(at) && (ground.covered)(at) {
                 occupants.insert(who);
             }
             positions.push(at);

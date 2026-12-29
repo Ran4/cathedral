@@ -87,21 +87,10 @@ pub(in crate::city) fn add_solids(
     true
 }
 
-/// What the workshops have put out on the street.
+/// What the workshops have put out on the street, the anvil of the smithy, and what people have by
+/// their walls.
 pub(in crate::city) fn stand(world: &mut CollisionWorld, trial: Option<&View>) {
     put(world, trial, "thing");
-}
-
-/// What has come since the net was baked: the anvil of the smithy, and what people have by their
-/// walls in the lane under the Cut, in the one behind the bonded warehouse and in the yard there, on
-/// Maren's Slip, on River Cartway, by Maren's Green and within the Wool Gate and the Stone Gate. It
-/// comes after `build_city` until the net is baked again ("En andra bakning" in
-/// `features/gangvagarna_bakas_om.md`).
-pub(in crate::city) fn set_down(
-    mut collision_world: ResMut<CollisionWorld>,
-    trial: Option<Res<View>>,
-) {
-    put(&mut collision_world, trial.as_deref(), "later");
 }
 
 /// The solids with this word in the city that there is.

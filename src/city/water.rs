@@ -35,7 +35,7 @@ pub(crate) mod drips;
 
 const FORD_APRON: Vec2 = Vec2::new(11.0, 9.0);
 const CHAIN_APRON: Vec2 = Vec2::splat(7.0);
-const APRON_TOP: f32 = 0.06;
+pub(super) const APRON_TOP: f32 = 0.06;
 /// The soil and the paving of the streets, by their height over a well's ground.
 const SOIL: f32 = -0.035;
 const PAVED: f32 = 0.024;
@@ -2227,14 +2227,29 @@ mod mechanism_tests {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::city::{create_materials, create_meshes, plan};
 
     const CORNERS: [[f32; 2]; 4] = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
 
+    /// What stops a body at every water source, on ground at height zero.
+    pub(in crate::city) fn solids() -> CollisionWorld {
+        stood(false).1
+    }
+
     /// The parts of every water source, on ground at height zero.
     fn built(climbs: bool) -> Vec<(String, Transform)> {
+        let (mut app, _) = stood(climbs);
+        let world = app.world_mut();
+        let mut parts = world.query::<(&Name, &Transform)>();
+        parts
+            .iter(world)
+            .map(|(name, transform)| (name.to_string(), *transform))
+            .collect()
+    }
+
+    fn stood(climbs: bool) -> (App, CollisionWorld) {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>();
@@ -2262,11 +2277,7 @@ mod tests {
             );
         }
         world.flush();
-        let mut parts = world.query::<(&Name, &Transform)>();
-        parts
-            .iter(world)
-            .map(|(name, transform)| (name.to_string(), *transform))
-            .collect()
+        (app, collision)
     }
 
     /// The stones of a basin fill what stops you and no more, leave room for the water, and

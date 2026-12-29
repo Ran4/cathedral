@@ -7,8 +7,8 @@
 //! The square is level in both cities, and all of it is as high as the tower.
 //!
 //! Under those stairs is Bellfoot Passage, after `bellfoot_passage_001.png`. It has an arch to the
-//! square, and the low wall on its other side is open between two posts. Only whoever plays goes
-//! through those: to the streets both walls are whole (`carved.rs`).
+//! square, and the low wall on its other side is open between two posts. The streets go through both, and
+//! whoever waits there for the rain to end keeps that way free (`bellfoot_wait.rs`).
 //!
 //! The plan has one great block for the tower. The tower is a narrow one in its north-west
 //! corner, and nothing of it is outside the block lower than a man can reach. Where its walls

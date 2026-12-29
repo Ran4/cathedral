@@ -159,9 +159,36 @@ pub fn generate_ambient(
     let mut assignments = vec![None; requested];
     let mut door_cursor = 0;
     let mut patch_load = vec![0usize; places.patches.len()];
+    // By the great stair and along Fabric Way there is room for few, and nobody came by. So those
+    // places are filled first, each by the household of a door near by.
+    let company = places.patches.iter().enumerate();
+    let company = company.filter(|(_, patch)| patch.is_company());
+    let mut company = company
+        .flat_map(|(patch, _)| {
+            std::mem::take(&mut candidates[patch])
+                .into_iter()
+                .map(move |spot| (patch, spot))
+        })
+        .collect::<Vec<_>>()
+        .into_iter();
     for (offset, assignment) in assignments.iter_mut().enumerate() {
         let index = first_index + offset as u32;
-        if hardship(index) && !workers.contains_key(&index) {
+        if hardship(index) || workers.contains_key(&index) {
+            continue;
+        }
+        let Some((patch, spot)) = company.next() else {
+            break;
+        };
+        let home = places.patches[patch].home_building.as_deref();
+        if let Some(door) = home {
+            *occupancy.entry(door).or_default() += 1;
+        }
+        patch_load[patch] += 1;
+        *assignment = Some((patch, spot, home.is_some()));
+    }
+    for (offset, assignment) in assignments.iter_mut().enumerate() {
+        let index = first_index + offset as u32;
+        if assignment.is_some() || hardship(index) && !workers.contains_key(&index) {
             continue;
         }
         for _ in 0..doors.len() {
