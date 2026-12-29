@@ -187,7 +187,11 @@ mod tests {
         let carved = town(Some(&shell));
         assert_ne!(footprints(&carved), baked);
         assert_eq!(as_baked(&carved, &list(ROOM)).unwrap(), baked);
-        assert_ne!(as_baked(&carved, &[]).unwrap(), baked, "a room without a row");
+        assert_ne!(
+            as_baked(&carved, &[]).unwrap(),
+            baked,
+            "a room without a row"
+        );
 
         // A cart that stands out in the lane is not of the house.
         let mut lane = shell;
