@@ -475,8 +475,8 @@ fn look_everywhere_in_the_dark(
 struct City<'w, 's> {
     missing: Res<'w, Missing>,
     cast: Option<Res<'w, SmartActorHudState>>,
-    /// The light of the sky comes to the camera a little after the start, and then
-    /// every program in sight is built once more for it.
+    /// The light of the sky comes to the camera a little after the start, and the city is
+    /// not shown without it.
     lit: Query<'w, 's, (), (With<PlayerCamera>, With<AtmosphereEnvironmentMapLight>)>,
 }
 
