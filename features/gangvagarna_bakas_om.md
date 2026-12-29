@@ -446,6 +446,18 @@ Skrivet 2026-12-26. Byggs till 50 eller 51 (`vertikalitet/M10B_vastra_handelsgar
 
 **Vid bakningen:** `later` blir `thing` (`stops` i `scripts/tally/approach.py`), och `put` i `src/city/fronts/works.rs` tar dem då med i `build_city`.
 
+### Mitt emot rökerierna (maren)
+
+Skrivet 2026-12-29. Byggs till 51 (`vertikalitet/M9A_eel_green_maren.md`, steg 3). Alla heter `later` i `assets/places/green_stores.tsv`, med eget mått för varje stad.
+
+| Hinder | Var (X; Z) | Höjd | Fritt till närmaste väg eller ståplats |
+|---|---|---|---|
+| Tre vedtravar längs `omb_f0020` | −241,1 till −239,3, −239,4 till −235,3 och −231,5 till −229,8; Z −208,9 till −208,3 | 1,8, 1,4 och 1,3 m | 0,25 m |
+| Huggkubben, samma vägg | −234,7 till −234,1; −209,0 till −208,5 | 0,5 m, och yxan till 1,0 | 0,22 m |
+| Två fat vid `omb_i0389` | −261,7 till −260,3; −229,6 till −228,5 | 0,8 och 0,7 m | 0,27 m |
+
+**Vid bakningen:** som innanför Wool Gate. `baked=False` tas bort från `STORES` i `scripts/tally/streets.py`, och filen packas om.
+
 ### Skinners' Court och Malt Passage: hindren till den andra bakningen
 
 Gården var öppen mark när näten bakades. Husen och bodarna står där nu, men i näten är omkring 4 940 rutor (300 m²) under dem

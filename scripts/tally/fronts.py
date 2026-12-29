@@ -35,6 +35,7 @@ import lane  # noqa: E402
 import portway  # noqa: E402
 import sides  # noqa: E402
 import slip  # noqa: E402
+import stores  # noqa: E402
 import trades  # noqa: E402
 import warden  # noqa: E402
 import ways  # noqa: E402
@@ -146,6 +147,8 @@ class Street:
         # What stands and hangs before houses that have no front (`approach.PIECES`): the city keeps their walls as
         # they are. And closed bays that are broader and deeper than others.
         self.own, self.oriels = {}, {}
+        # The next terrace begins so near the wall of these that what is farther out than this does not count.
+        self.close = {}
         # Open workshops: for each house where along it, half as broad, where the arch begins, how much that
         # rises (0 for a lintel) and how much of a fire there is. Nothing else is made in that wall.
         self.works = {}
@@ -1579,7 +1582,7 @@ def build(street):
         n, r = street.numbers.get(h.id, place), casts[place]
         if h.id in street.own:
             # What its people have before the house and nothing else: the city builds the house as ever.
-            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | warden.PIECES, approach.AFAR | warden.AFAR))
+            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | stores.PIECES | warden.PIECES, approach.AFAR | stores.AFAR | warden.AFAR))
             by_id[h.id], h.openings, h.parts, h.sails = h, [], [], []
             for city in (None, LEVEL, TERRACES):
                 k, simple = Kit(fronts + n if city is None else grounds + 300 + n), Kit(1)
