@@ -37,7 +37,8 @@ def rays(n):
 def shade(meshes, n, near=(), floor=0.0):
     """How much of the sky each corner sees. The game lights every place with the whole of it, also
     under an arch and in a hall, so the shade there has to be in the colours. `near` are other things that
-    take light from it, as corners and triangles, and `floor` is where the ground lies."""
+    take light from it, as corners and triangles, and `floor` is where the ground lies, or a rule for it."""
+    ground = floor if callable(floor) else lambda p: floor
     corners, faces, first = [], [], 0
     for name, a in meshes.items():
         if name in ("glow", "flame", "rope", "a_rope"):
@@ -64,7 +65,8 @@ def shade(meshes, n, near=(), floor=0.0):
         turn = np.random.default_rng(5).uniform(0, 2 * pi, len(at))
         for k, v in enumerate(at):
             p, up = places[v].astype(float), a["n"][v].astype(float)
-            if p[1] < floor - 0.25:
+            soil = ground(p)
+            if p[1] < soil - 0.25:
                 light[k] = 0.4
                 continue
             x = np.cross(up, (0.0, 1.0, 0.0) if abs(up[1]) < 0.9 else (1.0, 0.0, 0.0))
@@ -80,7 +82,7 @@ def shade(meshes, n, near=(), floor=0.0):
                 far = tree.ray_cast(start, Vector(d), REACH)[3]
                 own = 0.0 if far is None else (1 - far / REACH) ** 0.45
                 if d[1] < -1e-3:
-                    down = (p[1] - floor + 0.01) / -d[1]
+                    down = (p[1] - soil + 0.01) / -d[1]
                     if down < GROUND_REACH and (far is None or down < far):
                         own = 0.75 * (1 - down / GROUND_REACH) ** 0.7
                 dark += own
@@ -334,6 +336,7 @@ if __name__ == "__main__" and "--market" in sys.argv:
     print("packed", file.stat().st_size, "bytes,", {name: len(a["i"]) for name, a in made.items()}, "brightest", max(a["c"][:, :3].max() for a in made.values()))
 elif __name__ == "__main__" and "--fronts" in sys.argv:
     import fronts
+    import parish
     import streets
 
     street = streets.STREETS[sys.argv[sys.argv.index("--fronts") + 1]]
@@ -349,10 +352,12 @@ elif __name__ == "__main__" and "--fronts" in sys.argv:
             if cities == city:
                 floor = min(house.foot(u, city) for u in (-house.half, 0.0, house.half))
             near = beside(house, city, made) if street.lane else ()
+        if street.site:
+            floor = parish.Land(house, cities).under
         if not only_far:
             shade(meshes, 12 if "--draft" in sys.argv else 72, near, floor)
         if more["far"]:
-            shade(more["far"], 12 if "--draft" in sys.argv else 24)
+            shade(more["far"], 12 if "--draft" in sys.argv else 24, floor=floor if street.site else 0.0)
     (write_far if only_far else write_fronts)(street, made)
 elif __name__ == "__main__":
     meshes, solids = form.build()

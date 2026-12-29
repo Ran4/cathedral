@@ -32,6 +32,7 @@ import chapter  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
+import parish  # noqa: E402
 import portway  # noqa: E402
 import sides  # noqa: E402
 import slip  # noqa: E402
@@ -145,6 +146,8 @@ class Street:
         self.drying, self.posted, self.doves = set(), {}, {}
         # The number that a house has for its dice, where that is not its place in the row.
         self.numbers = {}
+        # The ground of a place that is no wall of a house: from and to along X, and along Z (`parish.py`).
+        self.site = None
         # What stands and hangs before houses that have no front (`approach.PIECES`): the city keeps their walls as
         # they are. And closed bays that are broader and deeper than others.
         self.own, self.oriels = {}, {}
@@ -1635,14 +1638,16 @@ def build(street):
         n, r = street.numbers.get(h.id, place), casts[place]
         if h.id in street.own:
             # What its people have before the house and nothing else: the city builds the house as ever.
-            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | stores.PIECES | warden.PIECES, approach.AFAR | stores.AFAR | warden.AFAR))
+            own, afar = (pieces[street.own[h.id]] for pieces in (approach.PIECES | parish.PIECES | stores.PIECES | warden.PIECES, approach.AFAR | parish.AFAR | stores.AFAR | warden.AFAR))
             by_id[h.id], h.openings, h.parts, h.sails = h, [], [], []
             for city in (None, LEVEL, TERRACES):
                 k, simple = Kit(fronts + n if city is None else grounds + 300 + n), Kit(1)
+                # What stands on the ground has its roofs at another height in each city.
+                h.tents = []
                 own(k, h, city, np.random.default_rng(street.dice[4] + 900 + n))
                 afar(simple, h, city)
                 far.fold(k, ("rope", "iron"))
-                made.append((h, city or LEVEL | TERRACES, k, (), (), () if city else h.tents, (), STAND, "", simple))
+                made.append((h, city or LEVEL | TERRACES, k, (), (), h.tents, (), STAND, "", simple))
             continue
         h.openings = rooms(h, r)
         k = Kit(fronts + n)

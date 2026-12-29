@@ -25,7 +25,7 @@ BRIGHT = 4.0
 # What the near form shows in the places where this one has the material, against what it has there itself: before the
 # plaster there are more posts, braces and frames than are drawn here, and in the oak there are cracks. Without this
 # the walls would light up where the one takes over from the other.
-SEEN = dict(plaster=vec(0.70, 0.65, 0.60), oak=vec(0.75, 0.755, 0.77), tile=vec(1.08, 1.19, 1.22))
+SEEN = dict(plaster=vec(0.88, 0.83, 0.77), oak=vec(0.60, 0.60, 0.61), tile=vec(1.08, 1.19, 1.22))
 
 
 def plain(name, colour):
@@ -166,6 +166,8 @@ def front(h):
             tiles(k.tile, s.at(c + way * e, low, near), s.at(c + way * e, low, wall - 1.0), s.at(c, peak + 0.05, back), s.at(c, peak + 0.05, near), p.tiles * 0.9)
             k.oak.brush, k.oak.shift = p.oak * 0.8, np.zeros(2)
             k.oak.quad(s.at(c + way * e, low - 0.2, near), s.at(c + way * e, low, near), s.at(c, peak + 0.05, near), s.at(c, peak - 0.15, near), normal=s.out)
+        k.tile.brush, k.tile.shift = p.tiles * 0.8, np.zeros(2)
+        k.tile.face([s.at(c - half, foot, wall - 0.9), s.at(c + half, foot, wall - 0.9), s.at(c, peak, wall - 0.9)], -s.out, [(-half, 0), (half, 0), (0, foot - peak)])
     for u, foot, drop, out in h.long:
         k.beam(s.at(u, foot - drop, 0.08), s.at(u, foot, out * 0.8), 0.16, 0.18, h.parts[0].oak * 0.8, chip=0, ends=False)
     for u, root, tip, reach, wall, low, size, tone in h.hung:

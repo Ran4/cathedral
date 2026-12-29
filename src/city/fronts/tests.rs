@@ -1557,6 +1557,73 @@ fn the_simple_form_takes_over_where_the_other_ends() {
     }
 }
 
+/// From behind a house with two gables one sees the backs of both over its old roof. The simple form closes
+/// them as the other does: without that the sky came through it, seen from the Bellstand.
+#[test]
+fn no_sky_comes_through_the_gables_from_behind() {
+    const STEP_M: f32 = 0.25;
+    // The squares over the eaves that a form hides from one who stands behind the house.
+    let hidden = |batches: &[Batch], front: &Front, middle: Vec2, over: f32, backs: bool| {
+        let mut all = BTreeSet::new();
+        for batch in batches {
+            for face in seen(&batch.mesh, front, middle) {
+                let [a, b, c] = face;
+                let upright = (a.z - b.z).abs().max((a.z - c.z).abs()) < 0.01;
+                if !backs && batch.name == "tile" && upright {
+                    continue;
+                }
+                let [a, b, c] = face.map(|at| at.xy() / STEP_M);
+                // `along` goes to the left of one who looks at the wall, and so to the right of one behind it.
+                if (b - a).perp_dot(c - a) <= 1e-6 {
+                    continue;
+                }
+                let low = a.min(b).min(c).ceil().as_ivec2();
+                let high = a.max(b).max(c).floor().as_ivec2();
+                for x in low.x..=high.x {
+                    for y in low.y..=high.y {
+                        let at = vec2(x as f32, y as f32);
+                        let mut sides = [(a, b), (b, c), (c, a)].into_iter();
+                        if at.y * STEP_M > over
+                            && sides.all(|(p, q)| (q - p).perp_dot(at - p) >= 0.0)
+                        {
+                            all.insert([x, y]);
+                        }
+                    }
+                }
+            }
+        }
+        all
+    };
+    let mut found = 0;
+    for (rules, fronts) in streets() {
+        let two = |front: &&Front| front.kind == Kind::House && front.tents.len() > 1;
+        for front in fronts.fronts.iter().filter(two) {
+            if rules.most[1] == 0 {
+                continue;
+            }
+            let eaves = front
+                .tents
+                .iter()
+                .map(|&[from, to, ridge, _, _, high, slope]| {
+                    high - slope * (to - ridge).max(ridge - from)
+                });
+            let over = eaves.fold(f32::MIN, f32::max) + 0.3;
+            let near = hidden(&front.batches, front, fronts.middle, over, true);
+            let open = |backs| {
+                let simple = hidden(&front.simple, front, fronts.middle, over, backs);
+                near.difference(&simple).count()
+            };
+            let all = near.len();
+            assert!(all > 20, "{} {}: {all}", rules.file, front.house);
+            assert!(open(true) * 10 <= all, "{} {}", rules.file, front.house);
+            // Control: without the backs one sees through all of it.
+            assert!(open(false) * 10 > all * 8, "{} {}", rules.file, front.house);
+            found += 1;
+        }
+    }
+    assert!(found > 70, "{found}");
+}
+
 /// The lever builds a street as if it had no fronts.
 #[test]
 fn a_street_can_be_left_out() {
