@@ -461,8 +461,8 @@ mod tests {
         }
     }
 
-    /// The lantern hangs clear of the frame, to the left of whoever reads, on the same wall, and its
-    /// light, which reaches 7.5 m, comes to the other end of the map.
+    /// The lantern hangs clear of the frame, to the left of whoever reads, on the same wall. Its light
+    /// reaches 7.5 m, which is the whole of the map, though there is little of it at the other end.
     #[test]
     fn the_lantern_is_beside_the_frame() {
         assert_eq!(beside().count(), PLACEMENTS.len());
