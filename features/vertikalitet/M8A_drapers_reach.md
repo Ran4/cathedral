@@ -64,6 +64,9 @@ block. Cloth work ends at dusk; light in the loft after dark is visible from Cos
 * **Hemligheten:** loren har loftet som mötesplats på dagen. I bortre änden av hall 6 står en bänk och två balar kring en kista. Ingen text säger varför.
 * **Väntar:** flykten över taken. Från spjälorna är det 1,8 m ner till galleriets tak, som är brantare än man kan gå på.
 
+**Kända fel i förhandsbilden:** ytterväggens fönster stack fram genom loftets innervägg (väggen är flyttad 8 cm in, inte omritad), och en svart glipa vid stolpen intill bron
+söks upp med strålar innan något packas på riktigt.
+
 **Kvar efter ett ja:** golv, väggar och trappor som stoppar kroppar i två våningar, regnets tak och ljudet där uppe, prov för trappan i båda städerna,
 strålsökning efter hål, och mätning med egen spak.
 

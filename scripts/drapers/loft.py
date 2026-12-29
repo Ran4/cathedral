@@ -52,6 +52,8 @@ BRIDGE = {5: -5.6, 6: -6.3}
 WIDE, HIGH = 1.24, 2.06
 # Along the sixth hall, the lamp by the louvres that is seen from Coswald's Yard.
 LAMP = 8.9
+# So far in from the faces of the house its inner walls stand: behind the panes of the windows that the street sees.
+SKIN = 0.18
 # Louvres in both gables let the light in under the ridge: how broad they are, and from where to where over the eaves.
 PEAK = (1.3, 0.70, 2.05)
 
@@ -150,8 +152,8 @@ def walls(k, g, h, loft):
     """The insides of the four walls: limewash between the posts, and the holes for the light, the bridge and the hatch."""
     deep, high, wash = h.W + loft.front, EAVE - FLOOR, LIME * 0.92
     louvres = loft.louvres(h.L)
-    front = g.on(loft.front - 0.10, FLOOR, 0, turn=-90)
-    back = g.on(-h.W + 0.10, FLOOR, h.L, turn=90)
+    front = g.on(loft.front - SKIN, FLOOR, 0, turn=-90)
+    back = g.on(-h.W + SKIN, FLOOR, h.L, turn=90)
     # The way along the back wall runs against that along the front.
     behind = [(h.L - b, h.L - a) for a, b in loft.behind(h.L)]
     for wall, holes, step in ((front, louvres, 1.3), (back, behind, 1.5)):
@@ -166,18 +168,18 @@ def walls(k, g, h, loft):
         # The sides of the hole.
         k.tint(k.oak, OAK * 0.7, 0.05)
         for p, q, look in (((a, 0.74), (a, 2.54), front.x), ((b, 0.74), (b, 2.54), -front.x), ((a, 0.74), (b, 0.74), UP), ((a, 2.54), (b, 2.54), -UP)):
-            k.oak.quad(front.at(*p, -0.10), front.at(*q, -0.10), front.at(*q, 0.0), front.at(*p, 0.0), normal=look)
-    top = lambda x: high + loft.rise * (1 - abs(x - deep / 2 + 0.1) / (deep / 2)) - 0.10
-    for s, frame in ((0.10, g.on(-h.W + 0.10, FLOOR, 0.10)), (h.L - 0.10, g.on(loft.front - 0.10, FLOOR, h.L - 0.10, turn=180))):
+            k.oak.quad(front.at(*p, -SKIN), front.at(*q, -SKIN), front.at(*q, 0.0), front.at(*p, 0.0), normal=look)
+    top = lambda x: high + loft.rise * (1 - abs(x - deep / 2 + SKIN) / (deep / 2)) - 0.10
+    for s, frame in ((SKIN, g.on(-h.W + SKIN, FLOOR, SKIN)), (h.L - SKIN, g.on(loft.front - SKIN, FLOOR, h.L - SKIN, turn=180))):
         far = s > 1
         holes = []
         if loft.n == 5 and far:
-            x = loft.front - 0.10 - BRIDGE[5]
+            x = loft.front - SKIN - BRIDGE[5]
             holes = [(x - WIDE / 2, x + WIDE / 2, 0.0, HIGH)]
         if loft.n == 6 and not far:
-            x = BRIDGE[6] + h.W - 0.10
+            x = BRIDGE[6] + h.W - SKIN
             holes = [(x - WIDE / 2, x + WIDE / 2, 0.0, HIGH)]
-        long = deep - 0.2
+        long = deep - 2 * SKIN
         peak = (long / 2 - PEAK[0] / 2, long / 2 + PEAK[0] / 2, high + PEAK[1], high + PEAK[2])
         k.panel(frame, long, high + loft.rise, [*holes, peak], wash, top=top, step=1.4, z=0.0)
         screen(k, frame, long, high + loft.rise, [*holes, peak], top)
