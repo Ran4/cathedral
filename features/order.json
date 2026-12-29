@@ -25,6 +25,9 @@
             "path": "features/vertikalitet/M1A_husformer.md"
         },
         {
+            "path": "features/vertikalitet/M1D_fanorna_vid_trappan.md"
+        },
+        {
             "path": "features/vertikalitet/M1B_gangnivaer.md"
         },
         {
@@ -47,6 +50,9 @@
         },
         {
             "path": "features/vertikalitet/M5B_sodra_gardar.md"
+        },
+        {
+            "path": "features/vertikalitet/M5C_cut_till_wickmarket.md"
         },
         {
             "path": "features/bildsprak_malad_kalk_och_blyglas.md"

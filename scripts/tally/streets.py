@@ -40,7 +40,7 @@ CUT = Street(
     # They are in the middle of the old picture.
     shops={"omb_f0045", "omb_f0046", "omb_f0038"},
     bare={"omb_f0047": 1},
-    ajar="omb_f0047",
+    ajar="omb_f0047", full=True,
     # A block of stone with a grating stands before the wall here.
     taken={"omb_f0046": (-4.2, -2.9)},
     bridge=("omb_f0015", "omb_f0045", (-213.5, -119.0), 10.15),
@@ -93,7 +93,7 @@ SHAMBLES = Street(
 _NORTH = {f"omb_f0{n}": 2 for n in (175, 176, 179, 180, 181, 186, 187, 188, 189, 195, 196, 197)}
 _SOUTH = {f"omb_f0{n}": 0 for n in (177, 178, 182, 183, 184, 185, 190, 191, 192, 193, 194, 198, 199, 200)}
 BELL = Street(
-    "east_cut_to_bell", (-98.0, -150.0), _NORTH | _SOUTH,
+    "east_cut_to_bell", (-98.0, -150.0), _NORTH | _SOUTH, full=True,
     width=8.4, dice=(1760, 11000, 12000, 1790, 1820),
     last=(0.85, 1.1), first=(0.7, 0.95), step=(0.26, 0.42), most=1.5, brow=(0.18, 0.28), brow_most=1.7, halves=(0.22, 0.38),
     arm=3.3, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.75, 1.0), board=(0.85, 1.0),
@@ -124,7 +124,7 @@ BELL = Street(
 _NORTH = {f"omb_f0{n}": 2 for n in ("096", 100, 101, 102, 103, 104, 105, 106, 107, 115, 116, 117, 118, 119, 120)}
 _SOUTH = {f"omb_f0{n}": 0 for n in ("097", "098", "099", 108, 109, 110, 111, 112, 121, 122, 123, 124, 126)}
 HARNE = Street(
-    "harne_road", (29.0, -311.0), _NORTH | _SOUTH,
+    "harne_road", (29.0, -311.0), _NORTH | _SOUTH, full=True,
     width=9.9, dice=(2760, 21000, 22000, 2790, 2820),
     last=(0.95, 1.25), first=(0.75, 1.0), step=(0.28, 0.45), most=1.7, brow=(0.2, 0.32), brow_most=1.95, halves=(0.25, 0.42),
     arm=3.8, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.95, 1.25), board=(0.95, 1.1),
@@ -333,7 +333,7 @@ LANE = Street(
     last=(0.9, 1.15), first=(0.7, 0.95), step=(0.32, 0.46), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.22, 0.38),
     arm=3.6, rise=lambda h: (1.3, 1.5) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.85, 1.1), board=(0.9, 1.05),
     carts=(1.6, 2.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.34, 0.24, 0.14, 0.24, 0.04), homes=0.3,
-    airy={"omb_f0362"}, hoists={"omb_f0361": -0.9},
+    airy={"omb_f0362": (2, "linen")}, hoists={"omb_f0361": -0.9},
     bays={"omb_f0355"},
     arms={"omb_f0363": (0.0, "bale"), "omb_i0198": (0.25, "basket"), "omb_f0356": (0.0, "coils")},
     taken={"omb_f0361": (-9.0, 9.0), "omb_f0362": (-9.0, 1.2), "omb_f0363": (-0.7, 9.0)},
@@ -487,7 +487,7 @@ SLUICE = Street(
     signs={
         "omb_f0050": [(-0.28, -1.0, (1, 0))], "omb_f0054": [(0.28, 0.9, (1, 1))], "omb_f0021": [(0.0, -1.1, (1, 0))], "omb_f0056": [(0.3, 0.9, (1, 3))],
     },
-    trades={"omb_f0051": "simples", "omb_f0053": "reeds"},
+    trades={"omb_f0051": "simples", "omb_f0053": "reeds"}, dried={"omb_f0051"},
     # The ends of the two rows, that one sees from the Green.
     beside={"omb_f0050": [(1,)], "omb_f0021": [(3,)]},
     # A box and firewood by the door of the labourer, and there and before Sibbe's the city has a block of stone with
@@ -584,7 +584,7 @@ TURN = Street(
     last=(0.66, 0.80), first=(0.65, 0.85), step=(0.26, 0.42), most=1.45, brow=(0.16, 0.28), brow_most=1.5, halves=(0.2, 0.34),
     arm=3.2, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.7, 0.9), board=(0.85, 1.0),
     carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.30, 0.26, 0.16, 0.24, 0.04), homes=0.4, few=0.6,
-    drying={"omb_i0350"}, posted={"omb_i0350": (-1.6, 3.2)}, doves={"omb_i0321": 1}, airy={"omb_i0186"},
+    drying={"omb_i0350"}, posted={"omb_i0350": (-1.6, 3.2)}, doves={"omb_i0321": 1}, airy={"omb_i0186": (3, "linen")},
     high={"omb_i0047"}, hatches={"omb_i0047"}, shops={"omb_i0002"},
     arms={"omb_i0047": (0.0, "bale")},
     trades={"omb_i0186": "keys", "omb_i0321": "fowl"},
@@ -663,4 +663,59 @@ NURSERY = Street(
     own={"omb_i0379": "nursery"}, baked=False,
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY)}
+# The yard behind those three houses of the lane, between them and the bonded warehouse, where all their doors are.
+# The merchant has his goods in an open gallery there, and two of his casks stand by themselves under a sail. Ede
+# Hobbe's husband went down the river two winters ago, and his boots and his oar are where he left them. The way
+# goes close by the walls, so the rest lies flat on them.
+YARD = Street(
+    "bonded_yard", (-279.0, 66.0),
+    {"omb_f0361": 2, "omb_f0362": 2, "omb_f0363": 2, "omb_f0451": 3},
+    width=6.0, dice=(11760, 111000, 112000, 11790, 11820),
+    last=(0.75, 0.95), first=(0.65, 0.85), step=(0.24, 0.36), most=1.15, brow=(0.16, 0.26), brow_most=1.4, halves=(0.16, 0.28), loft=(0.7, 0.9),
+    arm=2.8, rise=lambda h: (1.3, 1.5) if h.levels == 1 else (0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.0, 1.8), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.22, limes=(0.24, 0.24, 0.24, 0.10, 0.18), homes=0.3, gloom=0.6,
+    airy={"omb_f0361": (1, "goods")},
+    # The line that goes over to the warehouse.
+    kept={"omb_f0362": [(0.85, 1.09, 3.9, 4.9)]},
+    taken={"omb_f0361": (-9.0, 9.0), "omb_f0362": (-9.0, 9.0), "omb_f0363": (-9.0, 9.0), "omb_f0451": (-9.0, 0.6)},
+    baked=False,
+    stands=[
+        ("omb_f0361", -5.97, 0.96, 0, "tuns"),
+        ("omb_f0362", -1.14, 0.0, 0, "boots"), ("omb_f0362", 1.20, 0.0, 0, "oar"),
+        ("omb_f0363", -1.75, 0.0, 0, "millstone"),
+    ],
+)
+
+# River Cartway, from the River Gate up to the Cut. Every load from the wharves comes up here. The warden of the
+# watch lives by the gate, and across from him lodge men who came for the season. Then a retired fishwife, a man
+# who sells meat, and a rope-walker, and between them the stores and shops that live off the carts.
+_NORTH = {f"omb_f00{n}": 0 for n in (84, 85, 86, 90, 91, 92)}
+_SOUTH = {"omb_f0082": 2, "omb_f0083": 2, "omb_i0177": 2, "omb_f0087": 2, "omb_f0088": 2, "omb_f0089": 2}
+CARTWAY = Street(
+    "river_cartway", (-288.0, -91.0), _NORTH | _SOUTH,
+    width=12.0, dice=(10760, 101000, 102000, 10790, 10820),
+    last=(0.95, 1.2), first=(0.75, 1.0), step=(0.32, 0.48), most=1.7, brow=(0.22, 0.34), brow_most=2.0, halves=(0.24, 0.40),
+    arm=3.9, rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.4), sail=(0.95, 1.2), board=(1.0, 1.15),
+    carts=(3.2, 4.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=92.0, boarded=0.14, limes=(0.28, 0.24, 0.20, 0.14, 0.14), homes=0.3, gloom=0.6,
+    airy={"omb_f0085": (1, "beds")}, hanked={"omb_f0087"},
+    bays={"omb_f0082", "omb_f0089"}, pents={"omb_f0092"},
+    # The long side of the warden's house, that one sees first from the River Gate.
+    beside={"omb_f0082": [(3,)]},
+    shops={"omb_f0090", "omb_f0088", "omb_f0092"},
+    trades={"omb_f0082": "lamps", "omb_f0084": "hoops", "omb_f0091": "tools", "omb_f0090": "food"},
+    arms={"omb_f0090": (0.25, "beef"), "omb_f0084": (0.0, "cask"), "omb_f0086": (0.0, "bale"), "omb_f0083": (0.0, "bale"), "omb_f0088": (-0.25, "basket"), "omb_f0089": (0.0, "coils")},
+    signs={"omb_f0086": [(0.3, -1.0, (2, 1))], "omb_f0092": [(-0.3, 0.8, (1, 1))]},
+    # The smith's board.
+    kept={"omb_f0091": [(-0.1, 0.1, 2.4, 3.42)]},
+    taken={
+        "omb_f0082": (-9.0, 9.0), "omb_f0085": (-9.0, 9.0), "omb_i0177": (-9.0, 9.0), "omb_f0087": (-9.0, 9.0), "omb_f0090": (1.2, 9.0),
+    },
+    baked=False,
+    stands=[
+        ("omb_f0082", -2.85, 0.0, 0, "hand rope"), ("omb_f0082", 4.15, 0.0, 0, "halberds"), ("omb_f0082", 3.0, 0.0, 0, "roll"),
+        ("omb_f0085", 2.35, 0.20, 0, "bench"), ("omb_i0177", 1.35, 0.30, 0, "last apple"), ("omb_i0177", 2.35, 0.28, 0, "creels"),
+        ("omb_f0090", 3.30, 0.42, 0, "block"), ("omb_f0087", -4.72, 0.46, 0, "rope wheel"),
+    ],
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY)}

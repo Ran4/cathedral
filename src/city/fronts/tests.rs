@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 24] = [
+const RULES: [Rules; 26] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -291,11 +291,13 @@ const RULES: [Rules; 24] = [
         houses: [4, 4],
         broad: 0,
         over: [OVER_CARTS_M, OVER_BANKS_M],
-        panes: 100,
-        joists: 18,
+        // The house at its foot was lowered by two storeys, with 47 windows and 8 storeys in its three
+        // fronts: 71 are left and 14. These are the same shares of that as of 118 and 22 before.
+        panes: 60,
+        joists: 11,
         near: 0,
         tiles: 1_600,
-        least: 17_000,
+        least: 12_300,
         most: [60_000, 5_000],
     },
     Rules {
@@ -451,7 +453,44 @@ const RULES: [Rules; 24] = [
         least: 12_000,
         most: [30_000, 3_000],
     },
+    // Four houses with their doors to the yard. The other side is the wall of the warehouse.
+    Rules {
+        file: "bonded_yard",
+        walls: 3.0,
+        carts: 1.0,
+        banks: 1.8,
+        loads: 0.2,
+        houses: [4, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 20,
+        joists: 5,
+        near: 2,
+        tiles: 800,
+        least: 10_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "river_cartway",
+        walls: 6.0,
+        carts: 3.2,
+        banks: 4.6,
+        loads: 2.1,
+        houses: [6, 6],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 65,
+        joists: 16,
+        near: 12,
+        tiles: 2_300,
+        least: 26_000,
+        most: [60_000, 5_000],
+    },
 ];
+
+/// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
+/// and the yard on either side of it.
+const BETWEEN: [&str; 4] = ["omb_f0137", "omb_f0361", "omb_f0362", "omb_f0363"];
 
 fn cities() -> [(&'static str, Option<View>); 2] {
     [("level", None), ("terraces", Some(View::terraces()))]
@@ -563,12 +602,12 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             fronted_houses.insert(front.house);
             let walls = (0..house.polygon.len()).filter(|&edge| on_street(house, edge));
             let walls: Vec<_> = walls.collect();
-            // One house stands between two of the streets, and some have a front to the Gradine as
+            // Some houses stand between two of the streets, and some have a front to the Gradine as
             // well, or two.
             let count = match front.house {
                 "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
-                "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422" | "omb_f0424"
-                | "omb_i0499" => 2,
+                "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_i0499" => 2,
+                between if BETWEEN.contains(&between) => 2,
                 _ => 1,
             };
             assert_eq!(walls.len(), count, "{}", front.house);
@@ -1276,8 +1315,15 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in two of them, and written leaves in one.
-    let wanted = ["omb_f0362", "omb_i0186", "omb_i0350"];
+    // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one and the
+    // goods of the merchant in one.
+    let wanted = [
+        "omb_f0085",
+        "omb_f0361",
+        "omb_f0362",
+        "omb_i0186",
+        "omb_i0350",
+    ];
     assert_eq!(galleries, BTreeSet::from(wanted));
 }
 
@@ -1303,7 +1349,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 8);
+    assert_eq!(under, 9);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -1528,6 +1574,8 @@ fn a_street_can_be_left_out() {
         "north_cross_2",
         "cut_by_the_green",
         "way_to_ilvane",
+        "bonded_yard",
+        "river_cartway",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1598,6 +1646,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0356",
         "omb_f0363",
         "omb_f0373",
+        "omb_f0451",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -1609,7 +1658,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // One of them has its eaves to the street, and only a roof over its wall.
+        // Two of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
@@ -2374,4 +2423,47 @@ fn a_front_has_the_colour_of_its_house() {
     // Control: the older streets have plaster of their own.
     let off = off_colour(&plan, "harne_road");
     assert!(off > 0.2, "{off}");
+}
+
+/// From the Wickmarket one sees three quarters and more of the Great Rose of the Lanthorn over the house at
+/// the foot of the stair. It has two storeys for that alone (`LOWERED` in `scripts/generate_top_down_map.py`).
+#[test]
+fn the_rose_stands_over_the_house_at_the_foot_of_the_stair() {
+    const FOOT: &str = "omb_f0059";
+    /// The rose over the floor of the church, and how far the fronts and their roofs go out.
+    const ROSE: (Vec3, f32) = (vec3(0.0, 32.5, 78.0), 6.97);
+    const OUT_M: f32 = 1.4;
+    let plan = plan::load();
+    let house = plan.buildings.iter().find(|b| b.id == FOOT).unwrap();
+    let view = View::terraces();
+    let (_, eave) = building_verticals(house);
+    let ring: Vec<Vec2> = house.polygon.iter().map(|&p| p.into()).collect();
+    let middle = ring.iter().sum::<Vec2>() / 4.0;
+    // Its ridge goes along the longer side.
+    let [short, long] = [ring[1] - ring[0], ring[3] - ring[0]];
+    let half = [long, short].map(|side| side.length() * 0.5);
+    let ways = [long, short].map(Vec2::normalize);
+    let rise = (short.length() * 0.32 + 0.65).clamp(1.25, 4.2);
+    let hidden = |at: Vec2, more: f32| {
+        let eye = at.extend(view.ground(at) + 1.6).xzy();
+        let looks = (0..60).filter(|&k| {
+            let way = Vec2::from_angle(k as f32 * 2.399_963) * ROSE.1 * (k as f32 / 60.0).sqrt();
+            let aim = ROSE.0 + vec3(way.x, view.church() + way.y, 0.0);
+            (0..400).any(|step| {
+                let on = eye.lerp(aim, step as f32 / 400.0);
+                let [u, v] = ways.map(|way| way.dot(on.xz() - middle).abs());
+                let roof = view.town_lift(FOOT) + eave + more + rise * (1.0 - v / half[1]);
+                u < half[0] + OUT_M && v < half[1] + OUT_M && on.y < roof
+            })
+        });
+        looks.count()
+    };
+    // Rays in Blender, with the fronts and the cathedral as they are drawn, found 79 and 89 percent of it free.
+    for at in [[-10.5, 243.0], [-17.4, 248.4]] {
+        let [now, one, two] = [0.0, 3.15, 6.3].map(|more| hidden(at.into(), more));
+        println!("FRONTS the rose from {at:?}: of 60 hidden {now}, a storey more {one}, two {two}");
+        assert!(now * 4 < 60, "{at:?}: {now}");
+        // Control: one storey more hides more than half of it, and the two that it had more still.
+        assert!(one * 2 > 60 && two > one, "{at:?}: {one} {two}");
+    }
 }

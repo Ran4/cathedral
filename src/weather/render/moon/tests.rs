@@ -730,8 +730,8 @@ fn no_band_lies_between_the_land_and_the_sky() {
         (2, 17.0, [0.4082, 0.5340, 0.6102]),
         (2, 19.0, [0.2065, 0.2668, 0.2994]),
         (2, 19.5, [0.1359, 0.1776, 0.2062]),
-        (2, 22.0, [0.0403, 0.0657, 0.1179]),
-        (3, 4.0, [0.0401, 0.0649, 0.1138]),
+        (2, 22.0, [0.0371, 0.0613, 0.1126]),
+        (3, 4.0, [0.0371, 0.0609, 0.1095]),
     ] {
         let land = Vec3::from_array(land);
         app.insert_resource(clock(day, hour));
@@ -790,7 +790,8 @@ fn the_haze_grows_dark_with_the_sky() {
     for minute in (0..180).step_by(5) {
         let hour = 18.0 + f64::from(minute) / 60.0;
         let level = haze(&mut app, hour);
-        assert!(level <= last + 1e-6, "{hour}: {level} after {last}");
+        // From ten past eight it has the light of the blue behind it, which stays.
+        assert!(level < last * 1.01, "{hour}: {level} after {last}");
         last = level;
     }
 
@@ -818,6 +819,44 @@ fn the_haze_grows_dark_with_the_sky() {
     for hour in [18.5, 19.25, 20.0, 20.5] {
         let share = before(hour) / noon;
         assert!((0.8..1.25).contains(&share), "{hour}: {share}");
+    }
+}
+
+/// From a tower one sees the haze over the land and the sky over it beside each other. In the dark
+/// they are of one tone, and the haze is a little darker, so that the houses in it are not lost.
+#[test]
+fn the_haze_has_the_tone_of_the_sky_where_they_meet() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    // The haze, and the blue behind it.
+    let meet = |app: &mut App, day: i64, hour: f64| {
+        app.insert_resource(clock(day, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let haze = fog.single(world).unwrap().color.to_linear();
+        let mut veils = world.query::<(Entity, &Veil)>();
+        let (blue, _) = veils
+            .iter(world)
+            .find(|(_, veil)| **veil == Veil::Dark)
+            .unwrap();
+        [haze, material(world, blue).base_color.to_linear()]
+    };
+    let tone = |color: LinearRgba| color.blue / color.green;
+    let grey = tone(meet(&mut app, 2, 19.0)[0]);
+    // Full moon on the second, which is not up yet, and none on the sixteenth.
+    for (day, hour) in [(2, 20.5), (2, 20.9), (16, 20.5), (16, 22.0), (17, 2.0)] {
+        let [haze, sky] = meet(&mut app, day, hour);
+        let share = tone(haze) / tone(sky);
+        assert!((share - 1.0).abs() < 0.05, "{day}, {hour}: {share}");
+        let light = haze.luminance() / sky.luminance();
+        assert!((0.7..0.9).contains(&light), "{day}, {hour}: {light}");
+        // Control: in the grey of the hour before, it lies as another field.
+        assert!(grey / tone(sky) < 0.7, "{day}, {hour}: {grey}");
     }
 }
 
@@ -855,7 +894,7 @@ fn from_a_tower_there_is_no_black_line_at_the_end_of_the_land() {
         let share = seen(&mut app, &ALL_VEILS[..5], day, 20.9);
         assert!(share.max_element() < 0.2, "{day}: {share}");
     }
-    // And it hides nothing of the blue over the roofs.
+    // And it hides nothing of the sky over the roofs of a street.
     let highest = |kind: Veil| {
         let mesh = veil_mesh(kind);
         let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
@@ -863,19 +902,22 @@ fn from_a_tower_there_is_no_black_line_at_the_end_of_the_land() {
         let there = places.filter(|(_, color)| color[3] > 0.0);
         there.map(|(place, _)| place[1]).fold(0.0, f32::max)
     };
-    assert!(highest(Veil::Edge) < VEIL_M * 1.0_f32.to_radians());
+    assert!(highest(Veil::Edge) < VEIL_M * 3.0_f32.to_radians());
 
-    // By day the haze thins out slowly from the horizon: one degree up nearly all is left.
-    let mesh = veil_mesh(Veil::Low);
-    let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
-    let corners = places.as_float3().unwrap().iter().zip(corner_colors(&mesh));
-    let low = corners.filter(|(place, _)| place[1].abs() < VEIL_M * 1.01_f32.to_radians());
-    let mut rows = 0;
-    for (place, color) in low {
-        assert!(color[3] > 0.9, "{place:?}: {color:?}");
-        rows += 1;
+    // The haze thins out slowly from the horizon. One degree up nearly all of that of the day is
+    // left, and most of the other.
+    for (kind, least) in [(Veil::Low, 0.9), (Veil::Edge, 0.7)] {
+        let mesh = veil_mesh(kind);
+        let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+        let corners = places.as_float3().unwrap().iter().zip(corner_colors(&mesh));
+        let low = corners.filter(|(place, _)| place[1].abs() < VEIL_M * 1.01_f32.to_radians());
+        let mut rows = 0;
+        for (place, color) in low {
+            assert!(color[3] > least, "{place:?}: {color:?}");
+            rows += 1;
+        }
+        assert!(rows > 100, "{rows}");
     }
-    assert!(rows > 100, "{rows}");
 }
 
 /// What water and windows show is the light in the shade. Even seen along the street they are

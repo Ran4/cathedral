@@ -564,32 +564,11 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // two by the great stair and four at the upper end of Fabric Way. Within the Wool Gate there is
     // one, within the Stone Gate four, on the way to the Bellstand two, at the Chain Bridge two, by
     // the Old Sluice five, and behind the workshops of the Stone Gate one. Across from the smokehouses
-    // there is one, and on the way to the Ilvane Chapel one.
-    assert_eq!(
-        nobody,
-        11 + 10
-            + 11
-            + 8
-            + 2
-            + 5
-            + 6
-            + 8
-            + 6
-            + 2
-            + 2
-            + 5
-            + 1
-            + 2
-            + 4
-            + 1
-            + 4
-            + 2
-            + 2
-            + 5
-            + 1
-            + 1
-            + 1
-    );
+    // there is one, and on the way to the Ilvane Chapel one. In the yard behind the bonded warehouse
+    // there is one, and over River Cartway there are four.
+    let first = 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2;
+    let then = 5 + 1 + 2 + 4 + 1 + 4 + 2 + 2 + 5 + 1;
+    assert_eq!(nobody, first + then + 1 + 1 + 1 + 4);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()
