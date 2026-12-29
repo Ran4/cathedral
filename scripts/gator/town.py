@@ -56,6 +56,13 @@ class Mesh:
         return np.concatenate([*self.done, np.array(self.rows, np.float32).reshape(-1, 14)])
 
 
+def lime_on_the_road(d, x, in_rut):
+    """The share of white at `d` metres out from the arch and `x` to the side."""
+    t = min(max((d - 12.0) / 13.5, 0.0), 1.0)
+    patches = 0.80 + 0.45 * np.sin(d * 1.9 + x * 0.8) * np.sin(d * 0.73 - x * 1.7)
+    return min((0.38 * patches + (0.42 if in_rut else 0.0)) * (1 - t * t * (3 - 2 * t)), 0.9)
+
+
 def area(ring):
     return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) / 2
 
@@ -116,7 +123,7 @@ class Town:
     """Everything within `far` of a place. `new` is with the work of gator.rs, and `land` the
     terraces of terraces.py, if the city stands on them."""
 
-    def __init__(self, middle, far, new, land=None):
+    def __init__(self, middle, far, new, land=None, limed=True):
         self.m, self.new, self.land = {}, new, land
         for house in PLAN["buildings"]:
             c = np.mean(house["polygon"], 0)
@@ -125,12 +132,42 @@ class Town:
                 self.house(house)
                 self.stand(land.lift[house["id"]] if land else 0.0)
         self.streets(middle, far + 60)
+        if hypot(middle[0] - 346.5, middle[1] - 94.5) < far:
+            self.stone_gate(limed and new)
         for name, rows in (land.meshes(new) if land else {}).items():
             near = np.hypot(*(rows[::3, [0, 2]] - middle).T) < far
             self.mesh(name).done.append(rows[np.repeat(near, 3)])
 
     def mesh(self, name):
         return self.m.setdefault(name, Mesh())
+
+    # ------------------------------------------------------------ the Stone Gate
+    def stone_gate(self, limed):
+        """What throws its shade in the gate, and the road outside as `lane` in src/city/rye/land.rs has it."""
+        over = lambda x, z: self.land.ground(complex(x, z)) if self.land else 0.0
+        self.mesh("limestone").box((346.5, 12.0 + over(346.5, 94.5), 94.5), (34, 3.5, 3.5), (0, 1))
+        dust, rut, grass, white = (np.array(c) for c in ((2.28, 1.94, 1.43), (0.58, 0.43, 0.31), (0.47, 0.60, 0.26), (2.11, 2.49, 3.36)))
+        lane, before = self.mesh("lane"), None
+        for d in np.arange(0, 40) * 1.5:
+            track, rough = 0.09 * np.sin(d * 0.31), 0.03 * np.cos(d * 1.76)
+            wide = 2.64 + 0.17 * np.sin(d * 0.62) + 0.55 * max(1 - d / 22, 0) - 0.85 * max(1 - d / 3, 0)
+            t = max(d - 12, 0) * 0.041
+            bend = (4.8 * np.sin(t) + 1.4 * np.sin(t * 0.61)) * min(t, 1) ** 2 * (3 - 2 * min(t, 1))
+            half = lambda s: [(s * 1.33, 0.006, dust), (s * 1.25, 0.008, dust * 0.71), (s * 1.21 - rough, -0.012, rut), (s * 1.0, -0.012, rut),
+                              (s * 0.95, 0.006, dust * 0.71), (s * 0.83, 0.004, dust)]
+            row = [(-wide - 0.73, -0.033, grass * 0.45), (-wide - 0.27, -0.014, grass), (-wide, -0.004, dust * 0.76),
+                   *[(track + x, y, c) for x, y, c in half(-1)], (track, 0.008, dust * (0.82 + 0.13 * np.sin(d * 0.83))),
+                   *[(track + x, y, c) for x, y, c in half(1)[::-1]], (wide, -0.004, dust * 0.76), (wide + 0.34, -0.014, grass), (wide + 0.81, -0.033, grass * 0.45)]
+            now = []
+            for x, y, c in row:
+                if limed:
+                    much = lime_on_the_road(d, x, abs(abs(x - track) - 1.1) < 0.13)
+                    c = c * (1 - much) + white * much
+                p = (346.5 + d, 94.5 + x + bend)
+                now.append(((p[0], y + over(*p), p[1]), (p[0] / 4.5, p[1] / 4.5), c))
+            for a, b, c, e in zip(before or [], (before or [])[1:], now[1:], now):
+                lane.rows += [(*q[0], 0, 1, 0, *q[1], 3, 0, *q[2], 1) for q in (a, b, c, a, c, e)]
+            before = now
 
     # ------------------------------------------------------------ houses
     def stand(self, lift):

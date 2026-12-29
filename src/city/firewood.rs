@@ -60,6 +60,7 @@ struct Billet {
     open: [bool; 3],
 }
 
+#[cfg(test)]
 impl Billet {
     fn is_cloven(&self) -> bool {
         self.rim.first() != self.rim.last()

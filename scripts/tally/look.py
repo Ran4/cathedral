@@ -5,7 +5,8 @@
 
 `--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
 and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. `--behind 1.35` puts the red so far
-into the houses, where the dark behind an open hatch hides it. The houses are boxes and the people are posts: only the place itself is as in
+into the houses, where the dark behind an open hatch hides it. `--gate river` sets that gate of the city at the end of the street
+(`scripts/gates/scene.py`), `--hour` is another hour of the day, and `--wide` how many pixels across. The houses are boxes and the people are posts: only the place itself is as in
 the game. The light is about that of the game: a sky that no roof keeps out, but for the shade that
 pack.py put in the corners, no light from one thing to another, no face from behind, and the tone
 curve of the game.
@@ -29,7 +30,7 @@ from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -714,7 +715,7 @@ INWARD = {}
 def house(b):
     q = np.array(b["polygon"]) - PLACE
     INWARD[b["id"]] = q.mean(0)
-    if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > AROUND if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else 60 if ON_NORTH else -10)).max() > (190 if ON_CUT else 170)):
+    if b["id"] in ("named_lanthorn", "named_tally_bridge") or OPT["gate"] and b["id"].startswith(f"gate_{OPT['gate']}") or (off_road(np.array(b["polygon"]).mean(0)) > AROUND if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else 60 if ON_NORTH else -10)).max() > (190 if ON_CUT else 170)):
         return
     low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
     area = sum(q[k][0] * q[(k + 1) % len(q)][1] - q[(k + 1) % len(q)][0] * q[k][1] for k in range(len(q)))
@@ -905,6 +906,9 @@ if STREET:
     if len(ways) == 2:
         covered_way(ways)
 
+if OPT["gate"]:
+    exec((ROOT / "scripts/gates/scene.py").read_text())
+
 # People, for the scale of it.
 folk = material("folk", (0.10, 0.075, 0.055))
 walkers = [on_road(s)[0] + np.array((on_road(s)[1][1], -on_road(s)[1][0])) * e for s, e in zip(range(12, 300, 17), (1.6, -1.9, 0.4, 2.3, -0.8, -2.4, 1.1) * 3)] if STREET else ()
@@ -924,7 +928,7 @@ def sunlight(hour):
     return (-cos(decl) * sin(h), max(up, -0.15), (sin(lat) * up - sin(decl)) / cos(lat))
 
 
-hour = dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5, lamplight=19.5)[OPT["sun"]]
+hour = float(OPT["hour"]) if OPT["hour"] else dict(morning=8.0, noon=12.0, evening=17.6, grey=13.5, lamplight=19.5)[OPT["sun"]]
 # The lanterns of tally.rs, by eye: only the clerks' burns by day.
 for at, power in () if STREET else (((-6.7, 1.85, -38.6), 30), *((((12.0, 2.55, 0.1), 60), ((-16.45, 3.85, -5.3), 45)) if OPT["sun"] == "evening" else ())):
     flame = bpy.data.lights.new("flame", "POINT")
@@ -979,7 +983,7 @@ for name in NAMES:
     scene.camera = o
     o.location, o.rotation_euler = place((x - PLACE[0], y, z - PLACE[1])), place(gaze).to_track_quat("-Z", "Y").to_euler()
     cam.sensor_fit, cam.angle, cam.clip_end = "VERTICAL", radians(angle), 2000
-    scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name in ("lore", "tallage") else (1120, 630)
+    scene.render.resolution_x, scene.render.resolution_y = (1152, 768) if name in ("lore", "tallage") else (int(OPT["wide"]), int(OPT["wide"]) * 9 // 16)
     scene.render.resolution_percentage = 60 if OPT["half"] else 100
     path = str(OUT / f"{name}-{OPT['city']}-{OPT['sun']}")
     scene.render.filepath = path + ".exr"

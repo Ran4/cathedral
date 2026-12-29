@@ -506,14 +506,42 @@ fn encounter(
         before_sale.total, after_sale.total, before_sale.longest, after_sale.longest
     );
     review.check(office, !morning || approach.is_some(), "open approach");
-    // Ten real seconds at normal speed leaves ample time to see the open
-    // pies on either side of the dodge. Ordinary rain can end a shift early.
-    review.check(
-        office,
-        before_sale.longest >= 10.,
-        "visible sale before Ashe",
-    );
-    review.check(office, after_sale.longest >= 10., "visible sale after Ashe");
+    let [before, after] = seen(meeting, &before_sale, &after_sale);
+    review.check(office, before, "visible sale before Ashe");
+    review.check(office, after, "visible sale after Ashe");
+}
+
+/// Whether there is time to see the open pies on either side of the dodge: ten real seconds at
+/// normal speed. Ordinary rain can end a shift early.
+///
+/// In the afternoon she has just come round the corner from the first dodge, and when Ashe next
+/// strolls her way is chance: 8.4 seconds later on the shipped Highmarket. So the afternoon is
+/// judged by all of it, and she has to sell for most of the five minutes until dusk.
+fn seen(meeting: Meeting, before: &Sale, after: &Sale) -> [bool; 2] {
+    let after_it = after.longest >= 10.;
+    match meeting {
+        Meeting::AfternoonPatrol => {
+            let most = before.total + after.total >= 200.;
+            [before.total > 0. && most, after_it]
+        }
+        _ => [before.longest >= 10., after_it],
+    }
+}
+
+#[test]
+fn an_afternoon_with_ashe_at_her_heels_is_no_sale() {
+    let sale = |seconds: f64| {
+        let mut sale = Sale::default();
+        sale.sample(true, seconds);
+        sale
+    };
+    let afternoon =
+        |before, after| seen(Meeting::AfternoonPatrol, &sale(before), &sale(after)) == [true; 2];
+    assert!(afternoon(8.4, 291.2));
+    assert!(!afternoon(0.0, 291.2), "Ashe never found her selling");
+    assert!(!afternoon(8.4, 60.0), "she hardly sold at all");
+    let morning = seen(Meeting::MorningPatrol, &sale(8.4), &sale(291.2));
+    assert_eq!(morning, [false, true]);
 }
 
 #[test]

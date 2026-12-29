@@ -1288,6 +1288,29 @@ fn the_rows_of_the_tables_are_those_of_the_shaders() {
     }
 }
 
+/// The lime on the ground lies from tower to tower of the Stone Gate.
+#[test]
+fn the_lime_lies_under_the_stone_gate() {
+    let plan = plan::load();
+    let [south, north] = ["gate_stone_1", "gate_stone_2"].map(|id| {
+        let tower = plan.buildings.iter().find(|b| b.id == id).unwrap();
+        let corners = || tower.polygon.iter().map(|p| Vec2::from_array(*p));
+        let low = corners().reduce(Vec2::min).unwrap();
+        (low, corners().reduce(Vec2::max).unwrap())
+    });
+    assert_eq!([south.0.x, south.1.x], [north.0.x, north.1.x]);
+    let (from, to) = (south.1.y, north.0.y);
+    let line = format!(
+        "const LIME_GATE = vec4<f32>({:.1}, {:.1}, {:.1}, {:.1});",
+        south.0.x,
+        south.1.x,
+        (from + to) / 2.0,
+        (to - from) / 2.0
+    );
+    let shader = include_str!("../../../assets/shaders/street_ground.wgsl");
+    assert!(shader.contains(&line), "{line}");
+}
+
 /// The shader counts the kinds of ground as [`Laid`] does.
 #[test]
 fn the_shader_has_the_same_numbers() {
