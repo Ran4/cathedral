@@ -42,7 +42,7 @@ def dye(k, tone, r, spread=0.14):
 def loaf(k, f, x, y, r, wide=0.115):
     dye(k, CRUST[int(r.integers(3))], r)
     high = wide * r.uniform(0.72, 0.9)
-    k.lathe(k.dark, flat(f, x, y, wide), [(wide * 0.92, 0.0), (wide * 0.94, high * 0.55), (0.0, high)], 8)
+    k.lathe(k.dark, flat(f, x, y, wide), [(wide * 0.98, 0.0), (wide * 0.74, high * 0.80), (0.0, high)], 8)
     return high
 
 
@@ -89,7 +89,7 @@ def basket(k, f, x, y, r, wide=0.15):
     for i, (u, v) in enumerate(((-0.62, 0.115), (-0.22, 0.125), (0.20, 0.120), (0.60, 0.115), (-0.40, 0.185), (0.02, 0.195), (0.42, 0.185))):
         dye(k, tone, r, 0.25)
         half = wide * 0.27
-        k.lathe(k.dark, flat(f, x + u * wide, y + v, half), [(half * 0.7, -half * 0.6), (half, 0.0), (0.0, half)], 5)
+        k.lathe(k.dark, flat(f, x + u * wide, y + v, half), [(half * 0.95, -half * 0.5), (half * 0.80, half * 0.55), (0.0, half * 0.95)], 5)
 
 
 def candles(k, f, x, y, r, n=5):
