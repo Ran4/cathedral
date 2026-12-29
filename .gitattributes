@@ -28,4 +28,5 @@ assets/textures/npc/animals/*.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/npc/things.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/npc/hats.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/textures/npc/skin.ktx2 filter=lfs diff=lfs merge=lfs -text
+assets/textures/fair_clouds.ktx2 filter=lfs diff=lfs merge=lfs -text
 assets/fonts/EBGaramond* filter=lfs diff=lfs merge=lfs -text

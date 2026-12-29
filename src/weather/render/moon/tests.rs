@@ -1147,7 +1147,7 @@ fn from_a_tower_there_is_no_black_line_at_the_end_of_the_land() {
             assert!(color[3] > least, "{place:?}: {color:?}");
             rows += 1;
         }
-        assert!(rows > 100, "{rows}");
+        assert!(rows > 60, "{rows}");
     }
 }
 

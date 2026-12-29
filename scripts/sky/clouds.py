@@ -190,6 +190,6 @@ if __name__ == "__main__":
         raise SystemExit
     up = ((seen.shape[0] - 0.5 - np.arange(seen.shape[0])) / seen.shape[0] * 90)[:, None]
     # The air before the far ones, and none in the haze over the land or where the dome closes.
-    hidden = seen[..., 1] * np.exp(-np.maximum(seen[..., 2] - 3000, 0) / 14000) * np.clip((up - 3) / 6, 0, 1) * (1 - smoothstep((up - 78) / 9))
+    hidden = seen[..., 1] * np.exp(-np.maximum(seen[..., 2] - 3000, 0) / 14000) * np.clip((up - 3) / 6, 0, 1) * (1 - smoothstep((up - 83) / 6))
     a.out.write_bytes(ktx2(np.dstack([seen[..., 0] * hidden, hidden]).astype(np.float64)))
     print("bytes", a.out.stat().st_size)
