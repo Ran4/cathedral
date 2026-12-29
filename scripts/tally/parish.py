@@ -956,16 +956,19 @@ def close_afar(k, h, city):
     into = unit(vec(GATE_IN[0], 0, GATE_IN[1]))
     s = Side(vec(GATE[0] - land.middle[0], 0, GATE[1] - land.middle[1]), vec(-into[2], 0, into[0]), -into)
     base = land.y(*GATE)
-    for u in (-1.11, 1.11):
+    # The measures of `gate`.
+    half, eave, ridge = GATE_WIDE / 2 + 0.11, base + 2.75, base + 3.84
+    for u in (-half, half):
         for d in (-0.78, 0.78):
-            k.beam(s.at(u, base - 0.2, d), s.at(u, base + 2.5, d), 0.2, 0.2, GREY * 1.1, up=s.out, chip=0, ends=False)
+            k.beam(s.at(u, base - 0.2, d), s.at(u, base + 2.62, d), 0.2, 0.2, GREY * 1.1, up=s.out, chip=0, ends=False)
         k.oak.brush, k.oak.shift = GREY, np.zeros(2)
         for way in (1, -1):
-            k.oak.face([s.at(u * 1.09, base + 2.65, -1.1), s.at(u * 1.09, base + 2.65, 1.1), s.at(u * 1.09, base + 3.55, 0)], s.along * way, [(0, 0), (2, 0), (1, -1)])
+            k.oak.face([s.at(u + np.sign(u) * 0.10, eave + 0.10, -1.1), s.at(u + np.sign(u) * 0.10, eave + 0.10, 1.1), s.at(u + np.sign(u) * 0.10, ridge - 0.10, 0)], s.along * way, [(0, 0), (2, 0), (1, -1)])
     for way in (1, -1):
         t = Side(s.at(0, 0, 0), s.along, s.out * way)
-        far.tiles(k.tile, t.at(-1.63, base + 2.55, 1.30), t.at(1.63, base + 2.55, 1.30), t.at(1.63, base + 3.65, 0), t.at(-1.63, base + 3.65, 0), TILES)
-        far.under(k.oak, t, (-1.6, 1.6), base + 2.5, (0.0, 1.28), GREY * 0.6)
+        e = half + 0.52
+        far.tiles(k.tile, t.at(-e, eave, 1.30), t.at(e, eave, 1.30), t.at(e, ridge, 0), t.at(-e, ridge, 0), TILES)
+        far.under(k.oak, t, (-e + 0.03, e - 0.03), eave - 0.05, (0.0, 1.28), GREY * 0.6)
     # Its boards to sit on, and its leaf: two rails with some broad pales.
     for u in (-1, 1):
         k.plain(k.oak, s.frame(u * (GATE_WIDE / 2 - 0.13), base + 0.44, 0), (-0.15, 0.15), (-0.05, 0.0), (-0.73, 0.73), GREY * 1.4, grain=0)
