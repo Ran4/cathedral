@@ -30,7 +30,7 @@ from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", wall="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -235,6 +235,8 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
     timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
     paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80),
     linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
+# The walls of the terraces, with `--wall` in another picture. That is the stone of the common houses, half as coarse.
+terrace_stone, STONE_M = (material("terraces", linear((0.72, 0.69, 0.65)), OPT["wall"], both=True), 7 / 1.5) if OPT["wall"] else (city["fieldstone"], 3.5)
 # As in tally.rs.
 STONE = (0.62, 0.60, 0.57)
 own = dict(
@@ -843,11 +845,12 @@ def terrace(points):
         middle, out = (p + q) / 2, np.array((-way[1], way[0]))
         low, high = sorted(float(ground(*(middle + out * e))) for e in (-1.0, 1.0))
         turn, base = degrees(atan2(-way[1], way[0])), float(ground(*middle))
-        box((-long / 2, long / 2), (low - base - 0.3, high - base + 0.12), (-0.25, 0.25), city["fieldstone"], turn, middle, tint=(3, 3, 3))
+        box((-long / 2, long / 2), (low - base - 0.3, high - base + 0.12), (-0.25, 0.25), terrace_stone, turn, middle, tint=(3, 3, 3), tile=STONE_M)
+        # The oak of the rail is grey in the game (`gator.rs`).
         for y in (0.45, 1.0):
-            box((-long / 2, long / 2), (high - base + y, high - base + y + 0.09), (-0.05, 0.05), city["timber"], turn, middle, tint=(0.35, 0.33, 0.3))
+            box((-long / 2, long / 2), (high - base + y, high - base + y + 0.09), (-0.05, 0.05), city["timber"], turn, middle, tint=(1.2, 2.0, 3.5))
         for u in (-long / 2, -long / 6, long / 6):
-            box((u - 0.05, u + 0.05), (high - base, high - base + 1.05), (-0.05, 0.05), city["timber"], turn, middle, tint=(0.35, 0.33, 0.3))
+            box((u - 0.05, u + 0.05), (high - base, high - base + 1.05), (-0.05, 0.05), city["timber"], turn, middle, tint=(1.2, 2.0, 3.5))
 
 
 for b in plan["buildings"]:
@@ -862,7 +865,7 @@ for row in (ROOT / "scripts/terrain/buttresses.tsv").read_text().splitlines()[1:
         ends = [q.mean(0) + e * np.linalg.norm(d) * d / np.linalg.norm(d) for d in (q[1] - q[0], q[2] - q[1]) for e in (-0.9, 0.9)]
         hi, lo = (f(float(ground(*e)) for e in ends) for f in (max, min))
         size = np.linalg.norm(q[1] - q[0]) / 2, np.linalg.norm(q[2] - q[1]) / 2
-        box((-size[0], size[0]), (lo - BASE - 0.3, hi - BASE - 0.25), (-size[1], size[1]), city["fieldstone"], degrees(atan2(-n_[1], n_[0])), q.mean(0), tint=(3, 3, 3))
+        box((-size[0], size[0]), (lo - BASE - 0.3, hi - BASE - 0.25), (-size[1], size[1]), terrace_stone, degrees(atan2(-n_[1], n_[0])), q.mean(0), tint=(3, 3, 3), tile=STONE_M)
 
 
 def stairs(row):

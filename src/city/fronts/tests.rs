@@ -2014,6 +2014,10 @@ fn touches(at: Vec2, ring: &[[f32; 2]]) -> bool {
 fn what_stands_on_the_street_stops_a_body() {
     let mut found = 0;
     for street in STREETS.iter().chain(&YARDS) {
+        if street.file == GUILD_WALL {
+            // It hangs on the wall across the way from its house, and has a test of its own.
+            continue;
+        }
         let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
         for (name, view) in cities() {
             let view = view.as_ref();
@@ -2049,6 +2053,74 @@ fn what_stands_on_the_street_stops_a_body() {
     }
     println!("FRONTS corners that stand on the street: {found}");
     assert!(found > 5_000, "{found}");
+}
+
+/// The masters of the glaziers have their lights on the wall of the terrace under the Dawn Bearer.
+const GUILD_WALL: &str = "dawn_bearer_wall";
+
+/// The corners of that wall in the plan, as in `terrain/walls.tsv`.
+const UNDER_THE_BEARER: [Vec2; 4] = [
+    vec2(-111.0, 194.0),
+    vec2(-72.01, 208.51),
+    vec2(-54.27, 219.77),
+    vec2(-33.0, 220.0),
+];
+
+/// Everything there is flat on the wall or over the heads of people, so that nothing of it has to stop a
+/// body. In the level city there is no wall, and nothing hangs in the air.
+#[test]
+fn the_lights_of_the_guild_hang_on_their_wall() {
+    /// Half the breadth of the wall.
+    const HALF: f32 = 0.25;
+    let wall = YARDS.iter().find(|yard| yard.file == GUILD_WALL).unwrap();
+    assert!(wall.told.is_empty());
+    let Fronts { middle, fronts, .. } = pack::fronts(wall.pack, wall.name);
+    let view = View::terraces();
+    let [mut flat, mut over, mut lights] = [0; 3];
+    for front in &fronts {
+        assert!(["named_glaziers_guild", "omb_i0165"].contains(&front.house));
+        assert!(!fronted(front.house) && front.cities == TERRACES);
+        assert!(front.kind == Kind::Stand && front.tents.is_empty() && !front.simple.is_empty());
+        let lift = view.town_lift(front.house);
+        for at in corners(middle, front) {
+            // How far out from the face of the nearest stretch, and which way that is.
+            let stretches = UNDER_THE_BEARER.windows(2).map(|ends| {
+                let way = (ends[1] - ends[0]).normalize();
+                let past = way.dot(at.xz() - ends[0]);
+                let on = past.clamp(0.0, ends[0].distance(ends[1]));
+                let foot = ends[0] + way * on;
+                (
+                    foot.distance(at.xz()),
+                    way.perp().dot(at.xz() - foot),
+                    foot,
+                    way.perp(),
+                )
+            });
+            let near = stretches.min_by(|a, b| a.0.total_cmp(&b.0));
+            let (_, out, foot, away) = near.unwrap();
+            let out = out - HALF;
+            let street = view.ground(foot + away * (HALF + 0.7)) - lift;
+            let high = at.y - street;
+            assert!(high > -0.1, "{at} is {high} over the street");
+            if out < FLAT_M {
+                flat += 1;
+                // Only the awning goes over the court, over the heads of those who stand there.
+                let court = view.ground(foot - away * (HALF + 0.7)) - lift;
+                assert!(out > -0.15 || at.y - court > CLEAR_M - 0.7, "{at} {out}");
+                lights += usize::from(high > 2.0 && out > 0.08);
+            } else {
+                assert!(
+                    high > CLEAR_M && out < 1.6,
+                    "{at} is {out} out and {high} up"
+                );
+                over += 1;
+            }
+        }
+    }
+    println!("FRONTS {GUILD_WALL} flat={flat} over={over} lights={lights}");
+    assert!(flat > 10_000 && over > 1_000 && lights > 1_000);
+    let left = Known::without(GUILD_WALL);
+    assert_eq!(left.yards.len(), YARDS.len() - 1);
 }
 
 /// What people have in the lane under the Cut is only there in the city that climbs. In the other one

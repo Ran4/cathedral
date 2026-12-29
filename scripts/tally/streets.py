@@ -747,9 +747,9 @@ WEST = Street(
 # The wall of the terrace under the Dawn Bearer, across the way from the hall of the glaziers' guild. Their masters' lights
 # hang on it, and all of it is flat on the wall or over the heads of people. Only the city that climbs has it.
 DAWN = Street(
-    "dawn_bearer_wall", (-72.0, 209.0), {"named_glaziers_guild": 0},
+    "dawn_bearer_wall", (-72.0, 209.0), {"named_glaziers_guild": 0, "omb_i0165": 1},
     width=20.0, dice=(15760, 151000, 152000, 15790, 15820), carts=(2.0, 3.2), lean=True, stretch=30.0, far=95.0,
-    own={"named_glaziers_guild": "guild wall"},
+    own={"named_glaziers_guild": "guild wall", "omb_i0165": "chandlers' wall"},
 )
 
 STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, WEST, DAWN)}

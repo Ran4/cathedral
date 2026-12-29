@@ -248,21 +248,33 @@ def niche(k, mason, s, u, soil, kind, r, simple):
     arch = Pointed(u, foot + 1.62, 0.62, 1.08)
     if simple:
         k.plaster.brush, k.plaster.shift = LIME * 1.15, np.zeros(2)
-        ring = arch.ring_of(foot, 0.04, 2)
+        ring = arch.ring_of(foot, 0.0, 2)
+        k.plaster.brush = LIME * (1.15 if kind else 0.42)
         k.plaster.face([s.at(*p, 0.02) for p in ring], s.out, [(0, 0)] * len(ring))
         back = arch.ring_of(foot, 0.22, 2)
-        k.dark.brush = afar.plain("cut", STONE * 0.75)
+        k.dark.brush = afar.plain("cut", STONE * 1.05)
         k.dark.face([s.at(*p, 0.012) for p in back], s.out, [(0, 0)] * len(back))
         if kind:
             ring = arch.ring_of(foot, -0.02, 2)
-            glass(k, s, ring, 0.10, "clear" if kind == "clear" else kind[2], 0.75)
+            # What one sees of it from far away is the mean of its pieces and of the lead between them.
+            edge, other, ground, *_ = ("clear",) * 3 if kind == "clear" else kind
+            k.dark.brush, k.dark.shift = colour(0.66 * HUES[ground] + 0.17 * HUES[edge] + 0.10 * HUES[other]), np.zeros(2)
+            k.dark.face([s.at(*p, 0.10) for p in ring], s.out, [(0, 0)] * len(ring))
             if kind != "clear":
                 y = foot + (arch.y + arch.b - foot) * 0.47
                 glass(k, s, [(u + 0.38 * cos(t), y + 0.54 * sin(t)) for t in np.linspace(0, 2 * pi, 9)[:-1]], 0.106, kind[3], 0.85)
         return
     # The lime is thin at the foot, where the rain comes in.
-    us, ys = np.linspace(u - 0.80, u + 0.80, 6), np.linspace(foot - 0.02, arch.y + arch.b + 0.14, 11)
-    mason.sheet(k.plaster, s, us, ys, d=0.014, base=LIME * (1.25 if kind else 0.82), open=lambda a, b: not arch.holds(a, b, 0.17), top=ys[-1], foot=foot - 0.4, seed=int(r.integers(900)), shift=r.uniform(0, 3, 2))
+    k.plaster.shift, own = r.uniform(0, 3, 2), r.uniform(0, 9)
+    ring, rows = arch.ring_of(foot - 0.02, 0.10), np.linspace(foot - 0.02, arch.y + arch.b + 0.12, 7)
+    for y0, y1 in zip(rows, rows[1:]):
+        for x0, x1 in ((u - 0.75, u), (u, u + 0.75)):
+            q = clip([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], ring)
+            if len(q) < 3:
+                continue
+            k.plaster.brush = LIME * (vec(1.20, 1.20, 1.20) if kind else vec(0.52, 0.48, 0.41))
+            tones = [min(1.0, 0.55 + 0.35 * (y - foot)) * (1 + 0.22 * float(noise([(x * 2.1, y * 1.3, own)], 17)[0])) for x, y in q]
+            k.plaster.face([s.at(*p, 0.014) for p in q], s.out, [(p[0], -p[1]) for p in q], tones=tones)
     mason.ring(s, arch, (0.02, 0.23), (0.0, 0.135), 8, STONE * r.uniform(0.92, 1.05), legs=1.62, uneven=0.010)
     if kind:
         light(k, s, arch, foot + 0.02, 0.085, kind, r)
@@ -391,7 +403,7 @@ def fern(k, s, u, y, r, size=1.0):
 def seller(k, wood, s, u, soil, top, r, simple):
     """A stall at the edge of the court above: its awning goes out over the wall, and a basket comes down on a line."""
     a, b = u[0] + 0.95, u[1] - 1.35
-    n, m = (2, 2) if simple else (12, 6)
+    n, m = (6, 1) if simple else (12, 6)
     high, low, back, out = top + 2.95, top + 2.05, -1.05, 1.25
     dyes = (vec(0.400, 0.060, 0.040), vec(0.560, 0.470, 0.330))
     from yard import CANVAS
@@ -403,7 +415,7 @@ def seller(k, wood, s, u, soil, top, r, simple):
             up = np.cross(q[1] - q[0], q[3] - q[0])
             up = up if up[1] > 0 else -up
             for way in (1, -1):
-                k.cloth.brush, k.cloth.shift = dyes[(i // 2) % 2 if not simple else i % 2] / CANVAS * (1.0 if way > 0 else 0.62), np.zeros(2)
+                k.cloth.brush, k.cloth.shift = dyes[(i // (1 if simple else 2)) % 2] / CANVAS * (1.0 if way > 0 else 0.62), np.zeros(2)
                 k.cloth.face(q if way > 0 else q[::-1], up * way, [(0, 0), (1, 0), (1, 1), (0, 1)])
     oak = OLD * 0.62
     x = b - 0.45
@@ -452,6 +464,8 @@ def ties(k, s, u, soil, top, r):
         k.pole(s.at(x, y, 0.03), s.at(x, y, 0.075), 0.055, iron, k.dark, 6, 0.9)
     y, middle = soil + LOW + 0.06, (u[0] + u[1]) / 2 + 0.25
     for row in range(8):
+        if y > top - 2.15:
+            break
         reach = 1.75 * (1 - ((row - 2.6) / 6.2) ** 2) ** 0.5
         x, end, high = middle - reach + r.uniform(-0.35, 0.35), middle + reach + r.uniform(-0.35, 0.35), r.uniform(0.17, 0.30)
         while x < end:
@@ -464,7 +478,7 @@ def ties(k, s, u, soil, top, r):
 def green(k, s, u, top, r, simple):
     """What grows in the court hangs down over the wall, in strands of leaves."""
     wide = u[1] - u[0] - 0.5
-    reach = lambda t: 0.35 + 1.9 * max(0.0, 0.5 + 0.5 * float(noise([(t * 5.2, 0.0, 1.7)], 21)[0])) * sin(pi * min(1.0, t * 1.15 + 0.06)) ** 0.7
+    reach = lambda t: 0.45 + 3.1 * max(0.0, 0.5 + 0.5 * float(noise([(t * 5.2, 0.0, 1.7)], 21)[0])) * sin(pi * min(1.0, t * 1.15 + 0.06)) ** 0.7
     if simple:
         at = np.linspace(0, 1, 9)
         for t0, t1 in zip(at, at[1:]):
@@ -494,8 +508,9 @@ def sign(k, s, u, soil, top, r, simple):
     x, half, foot, head = (u[0] + u[1]) / 2, 2.25, soil + LOW + 0.05, top - 0.55
     long = head - foot
     if simple:
-        k.plaster.brush, k.plaster.shift = LIME * 1.05, np.zeros(2)
-        k.plaster.face([s.at(x + a * half, y, 0.02) for a, y in ((-1, foot), (1, foot), (1, head), (-1, head))], s.out, [(0, 0), (4.5, 0), (4.5, -3), (0, -3)])
+        k.plaster.brush, k.plaster.shift = LIME * 0.86, np.zeros(2)
+        q = [(x + a * half, foot + b * long) for a, b in ((-0.93, 0.16), (-0.35, 0.05), (0.30, 0.02), (0.92, 0.10), (0.98, 0.70), (0.62, 0.90), (-0.55, 0.92), (-0.98, 0.72))]
+        k.plaster.face([s.at(*p, 0.012) for p in q], s.out, [(p[0], -p[1]) for p in q])
     else:
         # The lime ends where it has flaked off, along a line that goes in and out.
         n, m = 26, 18
@@ -545,12 +560,14 @@ def sign(k, s, u, soil, top, r, simple):
                 paint([(cx - wide, y - 0.035), (cx + wide, y - 0.035), (cx + wide, y + 0.035), (cx - wide, y + 0.035)], soot, 0.024)
 
 
-def build(k, h, r, simple=False):
-    """All of it, in the meshes of the kit `k`. The simple form is for whoever is far away."""
+def build(k, h, r, ours, simple=False):
+    """The bays with these numbers, in the meshes of the kit `k`. The simple form is for whoever is far away."""
     mason = Mason(k)
     wood = Carpenter(k, mason)
     for n, (stretch, a, b, soil, top, what) in enumerate(BAYS):
         own, s = np.random.default_rng(int(r.integers(1 << 30))), wall(h, stretch)
+        if n not in ours:
+            continue
         if what == "lights":
             if not simple:
                 mason.ledge(s, (a + 0.05, b - 0.05), soil + LOW, 0.13, 0.12, STONE * 0.9)
@@ -573,21 +590,19 @@ def build(k, h, r, simple=False):
             ties(k, s, (a, b), soil, top, own)
 
 
-def piece(k, h, city, r):
-    """The wall as what the guild has before its house, which the city builds as ever."""
-    from fronts import TERRACES
+def piece(ours, simple=False):
+    """Some of the bays as what a house has of its own, which the city builds as ever. How far away one is counts from that
+    house, so those by the Wickmarket are with the one over them."""
 
-    if city == TERRACES:
-        build(k, h, r)
-        afar.fold(k, ("rope", "iron", "clay", "sack"))
+    def set_out(k, h, city, r=None):
+        from fronts import TERRACES
 
+        if city == TERRACES:
+            build(k, h, np.random.default_rng(15820), ours, simple)
+            afar.fold(k, ("rope", "iron", "clay", "sack"))
 
-def piece_afar(k, h, city):
-    from fronts import TERRACES
-
-    if city == TERRACES:
-        build(k, h, np.random.default_rng(18), True)
-        afar.fold(k, ("rope", "iron", "clay", "sack"))
+    return set_out
 
 
-PIECES, AFAR = {"guild wall": piece}, {"guild wall": piece_afar}
+PIECES = {"guild wall": piece(range(5)), "chandlers' wall": piece(range(5, 9))}
+AFAR = {"guild wall": piece(range(5), True), "chandlers' wall": piece(range(5, 9), True)}
