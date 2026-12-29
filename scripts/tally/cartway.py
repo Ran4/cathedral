@@ -171,7 +171,7 @@ OX = [
     (0.510, 0.136, 0.092, 0.080), (0.580, 0.138, 0.160, 0.090), (0.660, 0.141, 0.204, 0.098), (0.740, 0.140, 0.214, 0.100), (0.805, 0.134, 0.190, 0.100),
     (0.860, 0.122, 0.134, 0.090), (0.920, 0.104, 0.074, 0.072), (0.970, 0.090, 0.046, 0.060), (1.000, 0.076, 0.030, 0.046),
 ]
-LEAN, DEEP, FAT, BONE = vec(0.120, 0.026, 0.019), vec(0.040, 0.009, 0.007), vec(0.330, 0.225, 0.125), vec(0.400, 0.305, 0.195)
+LEAN, DEEP, FAT, BONE = vec(0.120, 0.026, 0.019), vec(0.040, 0.009, 0.007), vec(0.290, 0.198, 0.110), vec(0.278, 0.222, 0.148)
 RIBS, CHEST = 9, (0.475, 0.815)
 
 
@@ -243,7 +243,7 @@ def beef(k, f, size):
             return FAT * 0.9 if a > 0.88 else LEAN * (0.80 + 0.30 * sin(40 * t + 7 * a)) * (1 - lump) + FAT * lump
         if a > 0.90:
             return FAT * 0.8
-        return BONE * (0.95 - 0.35 * a) if kind == "rib" else DEEP
+        return BONE * (1.12 - 0.35 * a) if kind == "rib" else DEEP
 
     sheet(hollow, [slant(t) for t in rows], 7, -1, inner)
     # The thigh bone where it was sawn, and the foreleg from the shoulder to the knee.
@@ -251,26 +251,32 @@ def beef(k, f, size):
     m.face(disc, -f.z, [(0, 0)] * 7, tones=[dull(BONE * 1.1)] * 7)
     leg = [(0.030, 0.770, 0.060, 0.078), (0.130, 0.815, 0.070, 0.074), (0.215, 0.856, 0.062, 0.054), (0.275, 0.888, 0.056, 0.033), (0.330, 0.916, 0.053, 0.0215), (0.346, 0.924, 0.052, 0.029), (0.364, 0.933, 0.051, 0.022)]
     hue = [LEAN * 0.9, LEAN * 0.75 + FAT * 0.25, LEAN, LEAN * 0.8 + BONE * 0.2, BONE * 0.55 + LEAN * 0.2, BONE * 0.9, BONE]
-    rings = []
+    rings, hidden = [], set()
     for (x, t, z, wide) in leg:
         o, along = vec(x, 1 - t, z) * long, vec(0.80, -0.60, -0.05)
         side = np.cross(along, (0, 0, 1.0))
         side /= np.linalg.norm(side)
         up = np.cross(side, along)
         ring = [o + (side * cos(e) + up * sin(e)) * wide * long for e in np.linspace(0, 2 * pi, 8)[:-1]] + [o]
-        # It begins in the meat, and must not come through between the ribs.
+        # It begins in the meat: there it must not come through between the ribs, nor stand open on the hide.
         for q in ring:
             t_ = 1 - q[1] / long
             back, belly, _ = at(t_)
             a = (q[0] / long + back) / (back + belly)
             if 0 < a < 1:
-                q[2] = max(q[2], hollow(t_, a)[2] + 0.010 * long)
+                skin = hide(t_, np.arccos(1 - 2 * a) / pi)[2]
+                q[2] = max(q[2] if rings else min(q[2], skin - 0.004 * long), min(hollow(t_, a)[2] + 0.010 * long, skin - 0.004 * long))
+                hidden.add(tuple(q)) if q[2] < skin else None
         rings.append(ring)
     for (p, a), (q, b) in zip(zip(rings, hue), zip(rings[1:], hue[1:])):
         for i in range(7):
             j = (i + 1) % 7
             ring = [p[i], p[j], q[j], q[i]]
-            m.face([f.at(*e) for e in ring], f.way(*(sum(ring) / 4 - (p[7] + q[7]) / 2)), [(0, 0)] * 4, tones=[dull(e) for e in (a, a, b, b)])
+            if all(tuple(e) in hidden for e in ring):
+                continue
+            n = np.cross(ring[2] - ring[0], ring[3] - ring[1])
+            n = n if n @ (sum(ring) / 4 - (p[7] + q[7]) / 2) > 0 else -n
+            m.face([f.at(*e) for e in ring], f.way(*n), [(0, 0)] * 4, tones=[dull(e) for e in (a, a, b, b)])
     m.face([f.at(*e) for e in rings[-1][:7]], f.way(0.80, -0.60, 0), [(0, 0)] * 7, tones=[dull(BONE * 1.15)] * 7)
     # The neck was cut across, and one stands under it.
     neck = [hide(1.0, j / 8) for j in range(9)]
@@ -287,7 +293,7 @@ def beef(k, f, size):
 
 
 def drape(casks, wide, deep, high, turn, shift, r, cell=0.105, stiff=0.8, room=0.030):
-    """An old sail that falls over the `casks` (their places and how broad they are) and is lashed round them: the places of
+    """An old sail that falls over the `casks` (their places and half their breadth) and is lashed round them: the places of
     its corners in a grid, and how it lay before. It is let down as cloth, for no curve by hand has the folds that a rope
     makes."""
     nu, nv = round(wide / cell), round(deep / cell)
@@ -438,8 +444,8 @@ def lashings(k, f, p):
         path(ring + ring[:1])
     # Over the sail, down between the casks, and made fast to the others.
     ring = taut(p, lambda q: q[:, 2], lambda q: q[:, [0, 1]])
-    ring = [vec(x, y + 0.012, 0.0) for x, y in ring[np.argsort(-ring[:, 0])] if y > LASHED + 0.05]
-    low = lambda way: vec(way * 0.335, LASHED, 0.0)
+    ring = [vec(x + 0.012 * x / np.hypot(x, y - LASHED), y + 0.012 * (y - LASHED) / np.hypot(x, y - LASHED), 0.0) for x, y in ring[np.argsort(-ring[:, 0])] if y > LASHED + 0.05]
+    low = lambda way: vec(way * 0.362, LASHED, 0.0)
     path([low(1)] + ring + [low(-1)])
     for way in (-1, 1):
         k.pole(f.at(*(low(1) + vec(0.012, 0.02, 0.03 * way))), f.at(*(low(1) + vec(0.03, -0.16 - 0.03 * way, 0.06 * way))), 0.011, HEMP * 0.55, k.rope_batch, 4, 0.8, spread=0.0)
