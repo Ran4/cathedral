@@ -432,6 +432,20 @@ rader som heter `later` (gränden under The Cut, sist i filen).
 **Nio glasramar och kolhögar på Cinder Row** har flyttat sig sedan bakningen, högst 17 cm, när ramarna slutade gå genom varandra. `MOVED` i `carved.rs` ger
 exporten de gamla hörnen. Listan töms före bakningen, annars skrivs de gamla platserna in igen.
 
+### Innanför Wool Gate (maren)
+
+Skrivet 2026-12-26. Byggs till 50 eller 51 (`vertikalitet/M10B_vastra_handelsgardar.md`). Alla heter `later` i `assets/places/wool_yards.tsv`, med eget mått för varje stad.
+
+| Hinder | Var (X; Z) | Fritt till närmaste väg eller ståplats |
+|---|---|---|
+| Kvarnvingen på sina stöd, framför `omb_f0336` | −31,4 till −27,8; 299,8 till 302,5 | 1,40 m |
+| Två kvarnstenar | −30,0 till −28,6; 303,2 till 305,2 | 1,71 m |
+| Ullbryggan, stolpen med ringar och höhäcken, framför `omb_i0245` | −33,3 till −31,3; 319,7 till 326,1 | 1,14 m |
+| Loftgångens fyra stolpar, framför `omb_f0230` | X −10,3 till −9,8; Z 304,3, 306,6, 308,6 och 310,9 | 0,35 m |
+| Edes tre ställ och karet, vid väggen av `omb_f0231` | 1,4 till 11,4; 311,2 till 311,9 | 0,27 m |
+
+**Vid bakningen:** `later` blir `thing` (`stops` i `scripts/tally/approach.py`), och `put` i `src/city/fronts/works.rs` tar dem då med i `build_city`.
+
 ### Skinners' Court och Malt Passage: hindren till den andra bakningen
 
 Gården var öppen mark när näten bakades. Husen och bodarna står där nu, men i näten är omkring 4 940 rutor (300 m²) under dem
@@ -566,3 +580,22 @@ Skrivet 2026-12-26. Byggs samtidigt som gränden på muren (`vertikalitet/M5B_so
 **Inget av det står i en väg eller på en invånarplats** (räknat på näten till 47 och 48, båda städerna: minst 4 cm mer än regeln kräver, vid flaket).
 
 **Vid bakningen:** som för gränden på muren. Raderna heter `later` i `assets/places/reed_route.tsv`, och gatan har `baked=False` i `scripts/tally/streets.py`.
+
+## Till den andra bakningen: portvägen innanför Stone Gate (tanners)
+
+Skrivet 2026-12-26. Byggs till 50 (`vertikalitet/M10A_norra_portstrak.md`). Lika i båda städerna, bara höjden skiljer. Raderna heter `later` i
+`assets/places/fabric_way.tsv` och ställs ut av `fronts::set_down`, efter `build_city`, så de syns inte i exporten.
+
+| Hinder | Var (X; Z) | Höjd |
+|---|---|---|
+| Bänk vid väggen till `omb_f0066` | 321,77 till 323,07; 91,10 till 91,48 | 0,5 m |
+| Två lårar vid `omb_f0069` | 294,35 till 295,45; 93,15 till 93,87 | 1,2 m |
+| Huggna block vid `omb_f0070` | 284,10 till 284,79; 93,92 till 94,32 | 0,3 m |
+| Balja vid `omb_f0071` | 276,66 till 277,15; 94,50 till 94,99 | 0,5 m |
+| Virke vid `omb_f0071` | 275,05 till 276,58; 94,65 till 95,27 | 0,9 m |
+
+Allt står på den norra sidan, där ingen har sin gånglinje längs väggen. Räknat på båda näten: varje linje och ståplats har minst 0,60 m mer fritt än provet
+`what_stands_on_the_street_is_in_nobodys_way` kräver. Vagnen på Lantern Road med dem som leder hästen går 7 cm från blocken, och
+längre från allt annat. Stöttorna under `omb_f0064` ligger inom 16 cm från väggen och är inget hinder.
+
+**Vid bakningen** blir `later` till `thing`: `baked=False` tas bort från `PORT` i `scripts/tally/streets.py`, och gatan packas om.

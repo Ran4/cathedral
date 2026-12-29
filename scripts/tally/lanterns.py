@@ -7,7 +7,8 @@ a tavern, a well or a great gate, and at the ends of a street. It takes the free
 nearest to the one asked for: no knee, awning, sign, washing or trade is there, and it is over the heads of
 all who pass in both cities.
 
-In every third open stall a small one hangs under the lintel, over the highest wares.
+In every third open stall a small one hangs under the lintel, over the highest wares. Within the Wool Gate four hang
+from hooks under what the houses have there, and have no arm (`hook` in `approach.py`).
 """
 import sys
 from pathlib import Path
@@ -80,6 +81,38 @@ WHERE = {
         ("omb_f0203", -2.4),  # the brewer
         ("omb_f0216", -0.8),  # a great gate
     ],
+    "fabric_south_cross": [
+        ("omb_f0419", -1.2),  # the tavern
+        ("omb_f0428", -1.0),  # the seller of fish
+        ("omb_f0426", -0.6),  # the licensed beds for pilgrims
+        ("omb_f0430", 2.0),  # the last house, and the way on to the Stone Gate
+    ],
+    "gradine": [
+        ("omb_f0421", 2.0),  # the house of the scales, towards the square
+        ("omb_f0423/1", 0.0),  # the last house on the square
+    ],
+    "great_stair": [
+        ("omb_f0059/3", -5.0),  # the seller of candles, on the side towards the Wickmarket
+        ("omb_i0499", 0.0),  # halfway up, over the slope beside the steps
+    ],
+    "fabric_way_upper": [
+        ("omb_f0080", 2.4),  # the mason
+        ("omb_f0076", -1.0),  # a house with a painted board
+        ("omb_f0075", 0.5),  # the last house before Coswald's Yard
+    ],
+    "cut_to_chain_bridge": [
+        ("omb_f0030", 0.0),  # the store with two great gates
+        ("omb_i0326", 1.6),  # the workshop, in the middle
+        ("omb_f0026", -1.8),  # by the door of the seamstress, at the Chain Bridge
+    ],
+    "cut_to_old_sluice": [
+        ("omb_f0051", 3.0),  # the seller of herbs, nearest to the Green
+        ("omb_f0055", 0.0),  # a great house of the river trade
+        ("omb_f0025", -0.9),  # the last house before the Old Sluice
+    ],
+    # They have hooks of their own.
+    "west_approach": [],
+    "wool_yards": [],
 }
 
 
@@ -149,13 +182,14 @@ def main():
     lines = []
     for name, places in WHERE.items():
         street = streets.STREETS[name]
-        by_id = {h.id: h for h, *_ in build(street)}
+        made = build(street)
+        by_id = {h.id: h for h, *_ in made}
         arms = []
 
         def add(h, u, y, away, *what):
             at, out = h.side.at(u, y, away), h.side.out
             x, z = at[0] + street.middle[0], at[2] + street.middle[1]
-            lines.append("\t".join([name, h.id, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
+            lines.append("\t".join([name, h.house, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
             return x, z
 
         for house, wish in places:
@@ -164,14 +198,20 @@ def main():
             arms.append(h.side.at(u, 0, 0)[[0, 2]])
             x, z = add(h, u, y, ARM, "3", "arm")
             print(f"{name} {house}: asked for {wish:+.1f} and got {u:+.2f}, {y - DEEP - max(h.under['reach'], street.bank):.2f} m free, at {x:.1f} {z:.1f}")
-        made, of = in_stalls(street, by_id, arms)
-        for h, u, high in made:
+        for h, cities, *_, more in made:
+            for x, y, z, *out in (numbers for word, *numbers in more["told"] if word == "hook"):
+                at = [x + street.middle[0], y, z + street.middle[1], *out]
+                lines.append("\t".join([name, h.id, str(cities), "hook", *(f"{v:.4f}" for v in at)]))
+                arms.append(np.array((x, z)))
+                print(f"{name} {h.id}: from a hook at {at[0]:.1f} {at[2]:.1f}, {y - DEEP - max(0.0, h.under["reach"]):.2f} m free over the highest ground by the wall")
+        small, of = in_stalls(street, by_id, arms) if by_id and not street.own else ([], 0)
+        for h, u, high in small:
             if abs(high[0] - high[1]) < 1e-4:
                 add(h, u, high[0], INSIDE, "3", "stall")
             else:
                 for city, y in zip("12", high):
                     add(h, u, y, INSIDE, city, "stall")
-        print(f"{name}: in {len(made)} of {of} stalls: {' '.join(h.id[-4:] for h, *_ in made)}")
+        print(f"{name}: in {len(small)} of {of} stalls: {' '.join(h.id[-4:] for h, *_ in small)}")
     (ROOT / "assets/places/lanterns.tsv").write_text("\n".join(lines) + "\n")
 
 

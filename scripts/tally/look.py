@@ -4,7 +4,8 @@
         [--sun morning|noon|evening|grey|lamplight] [--half] [--tex DIRECTORY] [--ground FILE.npz]
 
 `--ware wax` or `apples` lays that on the stalls instead. `--tex` has the PNGs of the pictures, and `--ground` the heights of the city that climbs as x0, z0, step
-and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. The houses are boxes and the people are posts: only the place itself is as in
+and h in rows along X. `--far yes` or `no` draws the simple form of the fronts everywhere, or nowhere. `--behind 1.35` puts the red so far
+into the houses, where the dark behind an open hatch hides it. The houses are boxes and the people are posts: only the place itself is as in
 the game. The light is about that of the game: a sky that no roof keeps out, but for the shade that
 pack.py put in the corners, no light from one thing to another, no face from behind, and the tone
 curve of the game.
@@ -24,11 +25,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
 import streets  # noqa: E402
-from fronts import city_windows  # noqa: E402
+from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", lanterns="", bare="", fine="", half=False)
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -48,6 +49,8 @@ STREET = streets.STREETS[OPT["street"]] if OPT["street"] else None
 ON_NORTH = any(name.startswith("north-") for name in NAMES)
 # The street whose fronts are drawn.
 ROW = STREET or (streets.SHAMBLES if ON_NORTH else streets.CUT)
+# And those of another street, `--with NAME`: a house can have a front on two of its sides.
+ROWS = [ROW] + [streets.STREETS[name] for name in OPT["with"].split(",") if name]
 PLACE = STREET.middle if STREET else (-213.5, 73.5)
 # Eye in the plan, yaw and pitch, and the angle from top to bottom. A fourth number is the height.
 VIEWS = {
@@ -414,10 +417,10 @@ def hang(street):
         bpy.context.scene.collection.objects.link(made)
 
 
-BEHIND, FORWARD, LENGTHS, HOLES = {}, {}, {}, {}
+BEHIND, FORWARD, LENGTHS, HOLES, COVERED = {}, {}, {}, {}, {}
 own["flame"] = added("flame")
-RED = material("missing", (4.0, 0.0, 0.0), both=True)
-for street in [ROW] if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []:
+RED = material("missing", (4.0, 0.0, 0.0) if OPT["red"] != "no" else (0.01, 0.01, 0.01), both=True)
+for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []:
     burn(street)
     if OPT["sun"] == "lamplight" and OPT["lanterns"] != "no":
         hang(street)
@@ -425,17 +428,19 @@ for street in [ROW] if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else [
     (mx, mz, _, _, change), count = take("<f4", 5), take("<u4", 1)[0]
     for _ in range(count):
         house_id, _ = (name.decode() for name in take("S16", 2))
-        _, stretch, cities, kind, parts, simple, covered, panes, tents, storeys = take("<u4", 10)
+        edge_, stretch, cities, kind, parts, simple, covered, panes, tents, storeys = (int(v) for v in take("<u4", 10))
         middle, out = take("<f4", 2), take("<f4", 2)
         along = np.array((-out[1], out[0]))
-        take("<f4", covered, 4)
+        hides = take("<f4", covered, 4)
+        if cities & (1 if grid is None else 2):
+            COVERED.setdefault((house_id, edge_), []).extend(hides.tolist())
         lift = 0.0 if grid is None else float(LIFTS[house_id]) - BASE
         # The windows, which the game makes. A pane in the wall has a frame round it.
         for u, foot, wide, high, far, room in take("<f4", panes, 6):
             if room < 0:
                 # No window but an open workshop.
                 if cities & (1 if grid is None else 2):
-                    HOLES.setdefault(house_id, []).append((u, wide / 2, foot, foot + high))
+                    HOLES.setdefault((house_id, edge_), []).append((u, wide / 2, foot, foot + high))
                 continue
             for more, d, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.5)):
                 if far > 0 and more:
@@ -445,7 +450,7 @@ for street in [ROW] if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else [
         take("<f4", tents, 7)
         for a, b, low, _, _ in take("<f4", storeys, 5):
             # The game has no wall behind them. Here it is black, so that one sees where it would be missed.
-            BEHIND.setdefault(house_id, []).append((a, b, low))
+            BEHIND.setdefault((house_id, edge_), []).append((a, b, low))
         for part in range(parts + simple):
             name = take("S8", 1)[0].decode()
             corners, corner = take("<u4", 2)
@@ -492,7 +497,7 @@ def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
 
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 line = lambda a, b, s=2.0: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
-road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == STREET.name), None)
+road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == dict(fabric_way_upper="fabric_way", cut_to_old_sluice="cut", cut_to_chain_bridge="cut").get(STREET.name, STREET.name)), None if not (STREET and STREET.walk) else np.array(STREET.walk, float))
 
 
 def on_road(s, points=None):
@@ -519,12 +524,12 @@ if STREET:
     sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"])
     if grid is not None:
         # Close by it is measured every 25 cm. What falls steeply is a wall, and the stairs lie on it.
-        fine = np.load(OPT["fine"])
+        fine = np.load(OPT["fine"] or OPT["ground"])
         F, x_, z_ = fine["h"].copy(), fine["x0"] + fine["step"] * np.arange(fine["h"].shape[0]), fine["z0"] + fine["step"] * np.arange(fine["h"].shape[1])
         X, Z = np.meshgrid(x_, z_, indexing="ij")
         steep = np.zeros((len(x_) - 1, len(z_) - 1), bool)
         q = np.stack([F[:-1, :-1], F[1:, :-1], F[1:, 1:], F[:-1, 1:]])
-        steep |= q.max(0) - q.min(0) > 0.28
+        steep |= q.max(0) - q.min(0) > 0.28 * fine["step"] / 0.25
         for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:]:
             fx, fz, hx, hz, n, fl, fr, hl, hr, *_ = map(float, row.split("\t"))
             way = np.array((hx - fx, hz - fz)); long = np.linalg.norm(way); way /= long
@@ -541,7 +546,17 @@ if STREET:
                 way = m1 - m0; tt = np.clip(((X - m0[0]) * way[0] + (Z - m0[1]) * way[1]) / (way @ way), 0, 1)
                 stone |= (np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt) < r["width_m"] / 2).ravel()
         paved = stone[a] & stone[c]
-        for name_, take_, m_, tile_ in (("soil near", ~paved, city["yard_ground"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
+        flags = np.zeros(F.size, bool)
+        for site in plan["sites"]:
+            # The squares are laid with flags.
+            ring = np.array(site["polygon"], float)
+            inside = np.zeros(F.size, bool)
+            for m0, m1 in zip(ring, np.roll(ring, -1, 0)):
+                if m0[1] != m1[1]:
+                    inside ^= (((m0[1] > Z) != (m1[1] > Z)) & (X < (m1[0] - m0[0]) * (Z - m0[1]) / (m1[1] - m0[1]) + m0[0])).ravel()
+            flags |= inside
+        flags = flags[a] & flags[c] & ~paved
+        for name_, take_, m_, tile_ in (("soil near", ~paved & ~flags, city["yard_ground"], 7.0), ("flags near", flags, city["paving"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
             i = np.concatenate([np.stack([a, d, c], 1)[take_], np.stack([a, c, b], 1)[take_]])
             mesh(name_, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile_, np.ones_like(p), i, m_)
     for r in plan["roads"]:
@@ -665,26 +680,34 @@ def highest_foot(rows):
     return max(min(y for a, _, y in rows if a == b) for b, _, _ in rows)
 
 
-def wall_behind(name, a, e, n, low, y0, y1, top, m, k):
+def wall_behind(name, edge, a, e, n, low, y0, y1, top, m, k):
     """A wall with a front: the strips that the storeys leave, and a red one where they hide it."""
     way = (e - a) / n
     # The storeys count along the wall as the house in the plan has it, which can be the other way.
-    turn = 1 if ROW and FORWARD.get(name, True) else -1
-    rows = BEHIND[name]
+    turn = 1 if ROW and FORWARD.get((name, edge), True) else -1
+    rows = BEHIND[name, edge]
     left, right = min(min(turn * u, turn * v) for u, v, _ in rows) + n / 2 + 0.06, max(max(turn * u, turn * v) for u, v, _ in rows) + n / 2 - 0.06
     under = low + highest_foot(rows)
-    holes = [(turn * u + n / 2 - half, turn * u + n / 2 + half, low + s, low + t) for u, half, s, t in HOLES.get(name, ())]
+    holes = [(turn * u + n / 2 - half, turn * u + n / 2 + half, low + s, low + t) for u, half, s, t in HOLES.get((name, edge), ())]
     for whole in ((0, left, y0, y1, m), (right, n, y0, y1, m), (left, right, y0, min(y1, under), m), (left, right, max(y0, under), y1, RED)):
         if whole[1] - whole[0] < 0.005 or whole[3] - whole[2] < 0.005:
             continue
         for u, v, s, t in pierced(*whole[:4], holes):
             c, d, paint = a + way * u, a + way * v, whole[4]
+            if paint is RED:
+                inside = np.array((way[1], -way[0])) * float(OPT["behind"])
+                inside = inside if inside @ (INWARD[name] - a) > 0 else -inside
+                c, d = c + inside, d + inside
             p = np.array([(c[0], s, c[1]), (d[0], s, d[1]), (d[0], t, d[1]), (c[0], t, c[1])])
-            mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.full((4, 3), k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
+            mesh(name, p, None, np.array([(u, -s), (v, -s), (v, -t), (u, -t)]) / 7, np.ones((4, 3)) * (k if paint is m else 1.0), np.array([(0, 1, 2), (0, 2, 3)]), paint)
+
+
+INWARD = {}
 
 
 def house(b):
     q = np.array(b["polygon"]) - PLACE
+    INWARD[b["id"]] = q.mean(0)
     if b["id"] in ("named_lanthorn", "named_tally_bridge") or (off_road(np.array(b["polygon"]).mean(0)) > 55 if STREET else np.abs(q.mean(0) - (0, -175 if ON_CUT else 60 if ON_NORTH else -10)).max() > (190 if ON_CUT else 170)):
         return
     low = float(LIFTS[b["id"]]) - BASE if grid is not None and b["id"] in LIFTS else 0.0
@@ -695,41 +718,54 @@ def house(b):
     kinds = {"half_timber": ("fieldstone", "plaster"), "stone_timber": ("fieldstone", "plaster"), "plaster": ("plaster", "plaster")}
     under, over = kinds.get(b["material"], (b["material"], b["material"]))
     # The wall that the front hangs on, by its first corner in the plan. The storeys count from its middle.
-    hidden = highest_foot(BEHIND[b["id"]]) if b["id"] in BEHIND else None
-    hung = np.array(b["polygon"][ROW.houses[b["id"]]]) - PLACE if hidden is not None else None
-    nexts = np.array(b["polygon"][(ROW.houses[b["id"]] + 1) % len(b["polygon"])]) - PLACE if hidden is not None else None
+    corner = lambda edge: np.array(b["polygon"][edge % len(b["polygon"])]) - PLACE
+    fronts_ = [(edge, highest_foot(BEHIND[b["id"], edge]), corner(edge), corner(edge + 1)) for edge in range(len(b["polygon"])) if (b["id"], edge) in BEHIND]
     # The foot of stone of `footings.rs`.
     for y0, y1, kind in ((low - 3, low + 0.65, "fieldstone"), (low + 0.65, low + 2.9, under), (low + 2.9, top, over)):
         if y1 <= y0:
             continue
-        k = 3.5 if kind == "fieldstone" else 1.0
+        k = np.full(3, 3.5) if kind == "fieldstone" else city_wash(b["id"]) / PLASTER if STREET and kind == "plaster" else np.ones(3)
         p, uv = [], []
         for a, e in zip(q, np.roll(q, -1, 0)):
             n = np.linalg.norm(e - a)
-            if hidden is not None and (np.allclose(a, hung) and np.allclose(e, nexts) or np.allclose(e, hung) and np.allclose(a, nexts)) and (y1 > low + hidden or b["id"] in HOLES):
+            found = next((f for f in fronts_ if (np.allclose(a, f[2]) and np.allclose(e, f[3]) or np.allclose(e, f[2]) and np.allclose(a, f[3])) and (y1 > low + f[1] or (b["id"], f[0]) in HOLES)), None)
+            if found:
                 # What is left of it in the game, and red where one must not see in.
-                FORWARD[b["id"]] = bool(np.allclose(a, hung))
-                wall_behind(b["id"], a, e, n, low, y0, y1, top, city.get(kind, city["plaster"]), k)
+                FORWARD[b["id"], found[0]] = bool(np.allclose(a, found[2]))
+                wall_behind(b["id"], found[0], a, e, n, low, y0, y1, top, city.get(kind, city["plaster"]), k)
                 continue
             p += [(a[0], y0, a[1]), (e[0], y0, e[1]), (e[0], y1, e[1]), (a[0], y1, a[1])]
             uv += [(0, -y0), (n, -y0), (n, -y1), (0, -y1)]
         r = np.arange(len(p) // 4) * 4
         i = np.concatenate([np.stack([r, r + 1, r + 2], 1), np.stack([r, r + 2, r + 3], 1)])
-        mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.full((len(p), 3), k), i, city.get(kind, city["plaster"]))
+        mesh(b["id"], np.array(p), None, np.array(uv) / 7, np.ones((len(p), 3)) * k, i, city.get(kind, city["plaster"]))
     if (ON_CUT or ON_NORTH or STREET) and len(b["polygon"]) == 4:
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            below = ROW.houses.get(b["id"]) == e and not OPT["bare"]
-            if below and ROW.name not in ("river_west_lane", "reed_route"):
-                # On the others most windows by the street are behind a gate or a stall.
+            below = any(name.split("/")[0] == b["id"] and edge == e for row in ROWS for name, edge in row.houses.items()) and not OPT["bare"]
+            if below and (b["id"], e) not in BEHIND:
                 continue
             way = (z - a) / np.linalg.norm(z - a)
             out = np.array((way[1], -way[0]))
             out = out if out @ (a - ring.mean(0)) > 0 else -out
+            if not below and b["material"] in ("half_timber", "stone_timber"):
+                # About the timbers that the city lays on such a wall.
+                long, foot = float(np.linalg.norm(z - a)), low + (2.95 if b["material"] == "stone_timber" else 2.95)
+                n_ = max(2, round(long / 2.1))
+                pieces = [(long * i / n_, long * i / n_, foot, top, 0.10) for i in range(n_ + 1)] + [(0, long, low + 3.15 * i, low + 3.15 * i, 0.11) for i in range(1, b["levels"] + 1)]
+                pieces += [(s_, s_ + w_ * 1.5, low + 3.15 * i + 0.1, low + 3.15 * (i + 1) - 0.2, 0.09) for i in range(1, b["levels"]) for s_, w_ in ((0.1, 1), (long - 0.1, -1))]
+                for u0, u1, y0, y1, half_ in pieces:
+                    p0, p1 = np.array((u0, y0)), np.array((u1, y1))
+                    side_ = np.array((-(p1 - p0)[1], (p1 - p0)[0])) / np.linalg.norm(p1 - p0) * half_
+                    p = np.array([(*(a + way * u + out * 0.05 - PLACE), v) for u, v in (p0 - side_, p1 - side_, p1 + side_, p0 + side_)])[:, [0, 2, 1]]
+                    mesh(b["id"], p.astype(np.float32), None, np.zeros((4, 2)), np.full((4, 3), 0.35), np.array([(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)]), own["oak"])
             for along, y, wide, high in city_windows(b, e):
-                if below and y > 2.5:
-                    continue
+                if below:
+                    # Under a front the wall has the windows that nothing hides.
+                    u = (along - np.linalg.norm(z - a) / 2) * (1 if (way @ np.array((-out[1], out[0]))) > 0 else -1)
+                    if y > 3 or any(u + wide / 2 > lo and u - wide / 2 < hi and y + high / 2 > f and y - high / 2 < t for lo, hi, f, t in COVERED.get((b["id"], e), ())):
+                        continue
                 for more, depth, m, tone in ((0.0, 0.012, own["glass"], 0.7), (0.09, 0.006, own["oak"], 0.35)):
                     p = [(*(a + way * (along + x) + out * depth - PLACE), low + y + t) for x, t in ((-wide / 2 - more, -high / 2 - more), (wide / 2 + more, -high / 2 - more), (wide / 2 + more, high / 2 + more), (-wide / 2 - more, high / 2 + more))]
                     p = np.array([(x, t, v) for x, v, t in p], np.float32)
@@ -745,7 +781,7 @@ def house(b):
         mesh(b["id"] + " roof", np.array(p), None, np.array([(0, 0), (n, 0), (n, -w), (0, -w)] * 2) / 7, np.ones((8, 3)),
              np.array([(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)]), city["terracotta"])
         mesh(b["id"] + " gables", np.array([p[0], p[4], p[3], p[1], p[5], p[2]]), None, np.array([(0, 0), (1, 0), (0.5, -0.5)] * 2),
-             np.ones((6, 3)), np.array([(0, 1, 2), (3, 4, 5)]), city[over] if over in ("plaster",) else city["plaster"])
+             np.ones((6, 3)) * (city_wash(b["id"]) / PLASTER if STREET else 1.0), np.array([(0, 1, 2), (3, 4, 5)]), city[over] if over in ("plaster",) else city["plaster"])
 
 
 def terrace(points):
@@ -791,14 +827,18 @@ def stairs(row):
                 p.append((q[0] - PLACE[0], h + 0.01, q[1] - PLACE[1]))
                 uv.append((e * 2 / 4, (t * n * 0.45 + h) / 4))
             idx += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+    if not p:
+        # A slope that has no steps.
+        return
     mesh("stairs", np.array(p), None, np.array(uv), np.full((len(p), 3), 1.0), np.array(idx), city["limestone"])
 
 
 for row in (ROOT / "crates/cathedral-sim/src/terrain/stairs.tsv").read_text().splitlines()[1:] if STREET and grid is not None else ():
     stairs(row)
-for name, edge in ROW.houses.items() if STREET or ON_NORTH else ():
-    if ROW.ground[name]["door"]:
-        door(name, edge)
+for row in ROWS if STREET or ON_NORTH else ():
+    for name, edge in row.houses.items():
+        if row.ground[name]["door"]:
+            door(name.split("/")[0], edge)
 
 
 def covered_way(ends):

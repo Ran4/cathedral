@@ -43,7 +43,8 @@ const HEART: Vec3 = Vec3::new(-150., 0., -267.);
 
 /// The grass, and the flags of the path through it. In the shade of the church both were black at
 /// noon, and under the moon as well. So they give back so many times more of the light there, by
-/// day and in the dark (`ilvane::wet`). The path is always the lighter of the two.
+/// day and in the dark (`ilvane::wet`). The path is always the lighter of the two. The gravestones
+/// that lie in the grass are of its batch.
 const TURF_BATCH: &str = "Saint Maren's turf";
 const PATH_BATCH: &str = "Saint Maren's path";
 pub(super) const LIFTED: [(&str, [f32; 2]); 2] =

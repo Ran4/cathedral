@@ -19,8 +19,8 @@ use cathedral_sim::Office;
 use std::{collections::BTreeMap, f32::consts::TAU};
 
 /// The street by its file, the house, the cities that it is for (1 the level one, 2 the one that climbs),
-/// whether it hangs from an `arm` or in a `stall`, where its ring is on the map and over the floor of
-/// the house, and the way out from the wall.
+/// whether it hangs from an `arm`, in a `stall` or from a `hook` under something that the house has
+/// there, where its ring is on the map and over the floor of the house, and the way out from the wall.
 const LIST: &str = include_str!("../../assets/places/lanterns.tsv");
 /// Leaves out the lanterns of the streets that it names.
 const LEVER: &str = "CATHEDRAL_NO_LANTERNS";
@@ -59,6 +59,8 @@ struct Told {
     street: &'static str,
     house: &'static str,
     cities: u8,
+    /// Has it an arm of its own?
+    arm: bool,
     stall: bool,
     ring: Vec3,
     out: Vec2,
@@ -74,8 +76,9 @@ fn told() -> impl Iterator<Item = Told> {
             street,
             house,
             cities: cities.parse().expect("the cities in lanterns.tsv"),
+            arm: kind == "arm",
             stall: match kind {
-                "arm" => false,
+                "arm" | "hook" => false,
                 "stall" => true,
                 other => panic!("{other} in lanterns.tsv"),
             },
@@ -156,7 +159,7 @@ pub(super) fn spawn(
         if lantern.stall {
             place.scale = Vec3::splat(SMALL);
             at += vec3(lantern.out.x, 0.0, lantern.out.y) * BEFORE_M[0] - Vec3::Y * BEFORE_M[1];
-        } else {
+        } else if lantern.arm {
             lay(metal, &arm, &place);
         }
         lay(metal, &iron, &place);
@@ -407,7 +410,42 @@ mod tests {
     }
 
     fn on_arms() -> impl Iterator<Item = Told> {
-        told().filter(|lantern| !lantern.stall)
+        told().filter(|lantern| lantern.arm)
+    }
+
+    /// Within the Wool Gate there are four, over the heads of all who pass in either city, and each
+    /// before a wall of its own house.
+    #[test]
+    fn four_hang_from_hooks_within_the_gate() {
+        let plan = super::super::plan::load();
+        let mut houses = Vec::new();
+        for lantern in told().filter(|lantern| !lantern.arm && !lantern.stall) {
+            let Told {
+                house, ring, out, ..
+            } = lantern;
+            assert_eq!(lantern.cities, 3, "{house}");
+            assert!((out.length() - 1.0).abs() < 1e-3, "{house}: {out}");
+            for view in [None, Some(View::terraces())] {
+                let ground =
+                    view.map_or(0.0, |view| view.ground(ring.xz()) - view.town_lift(house));
+                let low = ring.y + LOWEST * SIZE - ground;
+                assert!(low > 2.58, "{house}: {low}");
+            }
+            let building = plan.buildings.iter().find(|b| b.id == house);
+            let corners = &building.expect("a house of the plan").polygon;
+            let walls = corners.iter().zip(corners.iter().cycle().skip(1));
+            let before = walls.map(|(&a, &b)| [a, b].map(Vec2::from)).any(|[a, b]| {
+                let (along, from) = ((b - a).normalize(), ring.xz() - a);
+                let away = out.dot(from);
+                along.dot(out).abs() < 1e-2
+                    && (0.4..3.0).contains(&away)
+                    && (0.3..a.distance(b) - 0.3).contains(&along.dot(from))
+            });
+            assert!(before, "{house}: {ring} {out}");
+            houses.push(house);
+        }
+        houses.sort_unstable();
+        assert_eq!(houses, ["omb_f0057", "omb_f0230", "omb_f0231", "omb_i0245"]);
     }
 
     /// Two to four on each street, seven where it is longest, and never two together.
@@ -421,7 +459,7 @@ mod tests {
                 .or_default()
                 .push(lantern.ring);
         }
-        assert_eq!(streets.len(), 8, "{:?}", streets.keys());
+        assert_eq!(streets.len(), 14, "{:?}", streets.keys());
         for (street, places) in streets {
             let most = if street == "bellfounder_spur" { 7 } else { 4 };
             assert!(

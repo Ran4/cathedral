@@ -81,6 +81,72 @@ fn both_windows_of_a_pair_over_the_cut_have_a_candle() {
     assert!(pairs > 60 && high > 10, "{pairs} pairs, {high} high fronts");
 }
 
+/// A house of four storeys with two windows on each of them to the street and to the yard.
+fn tall_glass(house: &Building, storeys: i32) -> MeshData {
+    let mut glass = MeshData::default();
+    let [x, z] = house.polygon[0];
+    for (storey, out, along) in (0..storeys)
+        .flat_map(|storey| [1.0, -1.0].map(|out| (storey, out)))
+        .flat_map(|(storey, out)| [0.0, 3.0].map(|along| (storey, out, along)))
+    {
+        let slot = glass.positions.len() as f32 / 4.0 + 1.0;
+        let foot = storey as f32 * BUILDING_FLOOR_HEIGHT + 1.0;
+        for [right, up] in [[0.0, 0.0], [0.9, 0.0], [0.9, 1.2], [0.0, 1.2]] {
+            let at = [x + along + right, foot + up, z + 4.0 * out];
+            glass.positions.push(at);
+            glass.normals.push([0.0, 0.0, out]);
+            glass.uvs_b.push([slot, 0.0]);
+        }
+    }
+    glass
+}
+
+/// The household has the two lowest storeys as before. Those who live higher up have a light of
+/// their own, which does not reach the street.
+#[test]
+fn the_storeys_over_the_second_have_their_own_hours() {
+    let plan = crate::city::plan::load();
+    let plain = |house: &&Building| !fronts::fronted(&house.id);
+    let (mut lit, mut dark) = (0, 0);
+    for house in plan.buildings.iter().filter(plain).take(200) {
+        let mut layout = Layout::default();
+        layout.record(house, 0.0, 0.0, &tall_glass(house, 4));
+        let slots = |bays: &[Bay]| -> Vec<usize> {
+            let slots = bays.iter().flat_map(|bay| [bay.downstairs, bay.upstairs]);
+            let mut slots: Vec<usize> = slots.flatten().collect();
+            slots.sort_unstable();
+            slots
+        };
+        assert_eq!(
+            slots(&layout.buildings[&house.id]),
+            [1, 2, 3, 4, 5, 6, 7, 8]
+        );
+        assert!(layout.street.iter().all(|pane| pane.slot <= 8));
+        let homes = &layout.above[&house.id];
+        lit += homes.len();
+        dark += 2 - homes.len();
+        for home in homes {
+            let slots = slots(&home.rooms);
+            assert!(slots == [9, 10, 11, 12] || slots == [13, 14, 15, 16]);
+            // One is bright to the street, and one to the yard.
+            let bright = home.rooms.iter().filter(|bay| bay.gain == 1.0);
+            let bright: Vec<_> = bright.filter_map(|bay| bay.downstairs).collect();
+            assert_eq!(bright.len(), 2);
+            assert_ne!((bright[0] - 1) % 4 / 2, (bright[1] - 1) % 4 / 2);
+        }
+        if let [second, third] = &homes[..] {
+            let hours = [second, third].map(|home| Evening::new(home.seed, 2));
+            assert_ne!(hours[0].strike, hours[1].strike);
+        }
+        // Control: over a house of two storeys there is nobody.
+        let mut layout = Layout::default();
+        layout.record(house, 0.0, 0.0, &tall_glass(house, 2));
+        assert!(layout.above.is_empty());
+    }
+    let share = lit as f32 / (lit + dark) as f32;
+    assert!((0.5..0.7).contains(&share), "{share}");
+}
+
 // Use the local host with its ordinary clock, cast, case, movement slices
 // and fake replies. Only mirror the two messages the window system needs.
 fn receive(
@@ -451,8 +517,14 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // each side of Cinder Row. In the Needle there are not three gables in a row. Over the Cut down
     // to the Shambles there are two in the west and three in the east. Then six over Crookneck
     // Lane, eight past the bellfounders and six on the way from Saint Maren's, and one on each side
-    // of the lane behind the bonded warehouse and of Maren's Slip.
-    assert_eq!(nobody, 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2);
+    // of the lane behind the bonded warehouse and of Maren's Slip. Five beside the Gradine, one on it,
+    // two by the great stair and four at the upper end of Fabric Way. Within the Wool Gate there is
+    // one, within the Stone Gate four, on the way to the Bellstand two, at the Chain Bridge two, and
+    // by the Old Sluice five.
+    assert_eq!(
+        nobody,
+        11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2 + 5 + 1 + 2 + 4 + 1 + 4 + 2 + 2 + 5
+    );
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()
@@ -503,6 +575,7 @@ fn the_windows_of_the_inn_shine_all_night() {
         lit: Vec::new(),
         households: Vec::new(),
         clerks: Vec::new(),
+        above: Vec::new(),
         census: None,
         buffer: Handle::default(),
         last: None,
@@ -552,6 +625,18 @@ fn take_upload(app: &mut App, buffer: &Handle<ShaderBuffer>) -> Vec<u8> {
     bytes
 }
 
+/// The hall and the chamber of a house that has a front: two windows beside each other in it.
+fn front_pair(candles: &Candles, centres: &[Vec3], building: &str) -> [usize; 2] {
+    let mut bays = candles.layout.buildings[building].iter();
+    let bay = bays.find(|bay| bay.front.is_some() && bay.gain == 1. && bay.upstairs.is_some());
+    let bay = bay.unwrap();
+    let pair = [bay.downstairs.unwrap(), bay.upstairs.unwrap()];
+    let [hall, chamber] = pair.map(|i| centres[i]);
+    assert!((hall.y - chamber.y).abs() < 0.001);
+    assert!(hall.xz().distance(chamber.xz()) < 1.1);
+    pair
+}
+
 fn street_pair(candles: &Candles, centres: &[Vec3], building: &str, x: f32, z: f32) -> [usize; 2] {
     let bay = candles.layout.buildings[building]
         .iter()
@@ -575,8 +660,8 @@ fn fabric_way_on_the_shipped_clock() {
     let centres = aperture_centres(&mut app);
     let candles = lights(&app);
     let buffer = candles.buffer.clone();
-    let fabric = street_pair(candles, &centres, "omb_f0063", 298.28, 103.29);
-    let store = street_pair(candles, &centres, "omb_f0062", 311.31, 102.32);
+    let fabric = front_pair(candles, &centres, "omb_f0063");
+    let store = front_pair(candles, &centres, "omb_f0062");
     let wick = street_pair(candles, &centres, "omb_f0057", -30.10, 277.25);
     let engine = app.world().non_send::<LocalEngine>();
     let town = engine.world().unwrap();
@@ -584,6 +669,10 @@ fn fabric_way_on_the_shipped_clock() {
     let home = town.nav.as_ref().unwrap().node_point(939);
     assert_eq!(town.places.home_of(id).unwrap().point, home);
     assert!(town.characters["p000v"].position_m().distance(home) > 25.);
+    let residents: HashSet<String> = Layout::residents(town)
+        .keys()
+        .map(|id| id.to_string())
+        .collect();
     assert_eq!(candles.households.len(), 413);
     let pairs = candles
         .households
@@ -660,6 +749,7 @@ fn fabric_way_on_the_shipped_clock() {
                     .households
                     .iter()
                     .chain(&candles.clerks)
+                    .chain(&candles.above)
                     .flat_map(|h| &h.rooms)
                     .filter_map(|b| b.downstairs)
                     .collect::<Vec<_>>();
@@ -668,6 +758,21 @@ fn fabric_way_on_the_shipped_clock() {
                     homes(candles).iter().filter(|&&s| s > 0.).count(),
                     occupied.len()
                 );
+                // In two in three of the tall houses where somebody lives there is a light over
+                // the second storey as well.
+                let tall = |id: &&String| {
+                    candles.layout.above.contains_key(*id) && residents.contains(id.as_str())
+                };
+                let homes = candles.layout.buildings.keys().filter(tall);
+                let [mut lit, mut all] = [0, 0];
+                for id in homes {
+                    let above = candles.layout.above[id].iter().flat_map(|home| &home.rooms);
+                    let mut panes = above.filter_map(|bay| bay.downstairs);
+                    all += 1;
+                    lit += usize::from(panes.any(|i| candles.samples[i] > 0.89));
+                }
+                println!("CANDLES above: {lit} of {all} tall houses");
+                assert!(all > 100 && (all / 2..all).contains(&lit), "{lit} of {all}");
                 // Somebody lives in ten of the 26 houses with a front over the Cut, and somebody
                 // sits late in six more. Each of them has a light over the street, and one above
                 // the lowest row as well, but for the four fronts with a single storey.
@@ -706,6 +811,9 @@ fn fabric_way_on_the_shipped_clock() {
                 let late = candles.clerks.iter().flat_map(|clerk| &clerk.rooms);
                 let mut late = late.filter_map(|bay| bay.downstairs);
                 assert!(late.all(|i| candles.samples[i] == 0.), "they are not home");
+                let above = candles.above.iter().flat_map(|home| &home.rooms);
+                let mut above = above.filter_map(|bay| bay.downstairs);
+                assert!(above.all(|i| candles.samples[i] == 0.), "they sleep");
             }
             1413 => assert!(up > 0. && up < 0.89), // 21:46
             1594 => {

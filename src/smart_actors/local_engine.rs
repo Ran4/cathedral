@@ -448,6 +448,12 @@ impl LocalEngine {
         self.engine.as_ref().map(|engine| engine.world())
     }
 
+    /// Who the player is in an exchange with, by the host clock that [`Self::pump`] gets.
+    pub(crate) fn partner(&self, elapsed: f64) -> Option<&cathedral_sim::ActorId> {
+        let engine = self.engine.as_ref()?;
+        engine.conversation_partner(elapsed + self.time_offset)
+    }
+
     /// Let the swallows read ahead on the very sky that feeds the bridge.
     pub(crate) fn weather_timeline(&self) -> Option<&cathedral_sim::WeatherTimeline> {
         self.engine.as_ref().map(Engine::weather_timeline)

@@ -51,6 +51,10 @@ def gallery(k, wood, h, p, y, out, r):
         cuts = np.linspace(p.a, p.b, 5)
         for a, b in zip(cuts, cuts[1:]):
             k.oak.quad(s.at(a, level, 0.0), s.at(b, level, 0.0), s.at(b, level, out), s.at(a, level, out), normal=way)
+    # The wall at each end has a face to the inside as well.
+    for e, way in ((p.a, 1), (p.b, -1)):
+        k.oak.brush, k.oak.shift = p.oak * 0.7, np.zeros(2)
+        k.oak.quad(s.at(e + way * 0.02, foot, 0.14), s.at(e + way * 0.02, foot, out), s.at(e + way * 0.02, head + 0.05, out), s.at(e + way * 0.02, head + 0.05, 0.14), normal=s.along * way)
     wood.rail(face, (p.a, p.b), foot + 0.11, 0.24, 0.22, p.oak, 0.015)
     wood.rail(face, (p.a, p.b), head - 0.10, 0.22, 0.20, p.oak, 0.01)
     posts = np.linspace(p.a + 0.11, p.b - 0.11, 5)
