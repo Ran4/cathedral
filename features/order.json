@@ -1,6 +1,9 @@
 {
     "order": [
         {
+            "path": "features/elevenlabs_roster/"
+        },
+        {
             "path": "features/farten_tillbaka.md"
         },
         {
