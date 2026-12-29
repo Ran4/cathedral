@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 24] = [
+static STREETS: [Street; 26] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -199,6 +199,18 @@ static STREETS: [Street; 24] = [
         pack: include_bytes!("../../assets/places/way_to_ilvane.bin"),
         told: "",
     },
+    Street {
+        name: "the yard behind the bonded warehouse",
+        file: "bonded_yard",
+        pack: include_bytes!("../../assets/places/bonded_yard.bin"),
+        told: include_str!("../../assets/places/bonded_yard.tsv"),
+    },
+    Street {
+        name: "River Cartway",
+        file: "river_cartway",
+        pack: include_bytes!("../../assets/places/river_cartway.bin"),
+        told: include_str!("../../assets/places/river_cartway.tsv"),
+    },
 ];
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
@@ -280,7 +292,8 @@ struct Known {
 }
 
 /// A house in one of the rows along a street, by the wall that it has there. The house between
-/// Cinder Row and the Needle has one on each, and those by the Gradine have up to three.
+/// Cinder Row and the Needle has one on each, and so have the three between the bonded yard and the
+/// lane. Those by the Gradine have up to three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Home {
     pub house: &'static str,

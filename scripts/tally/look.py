@@ -500,6 +500,10 @@ def polygon(name, ring, lift, m, tile=7.0, tint=(1, 1, 1)):
 plan = json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())
 line = lambda a, b, s=2.0: np.linspace(a, b, max(2, int(abs(b - a) / s) + 1))
 road = next((np.array(r["points"], float) for r in plan["roads"] if STREET and r["id"] == dict(fabric_way_upper="fabric_way", cut_to_old_sluice="cut", cut_to_chain_bridge="cut").get(STREET.name, STREET.name)), None if not (STREET and STREET.walk) else np.array(STREET.walk, float))
+if STREET and road is None:
+    # A yard is no road in the plan. There the way goes along the walls of its houses.
+    road = np.array(sorted((np.mean([q[e], q[(e + 1) % len(q)]], 0) for q, e in ((np.array(next(b["polygon"] for b in plan["buildings"] if b["id"] == name), float), e) for name, e in STREET.houses.items())), key=lambda p: -p[1]))
+    road += (np.array(STREET.middle) - road.mean(0)) * (1, 0)
 
 
 def on_road(s, points=None):

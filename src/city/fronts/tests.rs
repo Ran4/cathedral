@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 24] = [
+const RULES: [Rules; 26] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -453,7 +453,44 @@ const RULES: [Rules; 24] = [
         least: 12_000,
         most: [30_000, 3_000],
     },
+    // Four houses with their doors to the yard. The other side is the wall of the warehouse.
+    Rules {
+        file: "bonded_yard",
+        walls: 3.0,
+        carts: 1.0,
+        banks: 1.8,
+        loads: 0.2,
+        houses: [4, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 20,
+        joists: 5,
+        near: 2,
+        tiles: 800,
+        least: 10_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "river_cartway",
+        walls: 6.0,
+        carts: 3.2,
+        banks: 4.6,
+        loads: 2.1,
+        houses: [6, 6],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 65,
+        joists: 16,
+        near: 12,
+        tiles: 2_300,
+        least: 26_000,
+        most: [60_000, 5_000],
+    },
 ];
+
+/// These stand between two of the streets: between Cinder Row and the Needle, and between the lane
+/// and the yard on either side of it.
+const BETWEEN: [&str; 4] = ["omb_f0137", "omb_f0361", "omb_f0362", "omb_f0363"];
 
 fn cities() -> [(&'static str, Option<View>); 2] {
     [("level", None), ("terraces", Some(View::terraces()))]
@@ -565,12 +602,12 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             fronted_houses.insert(front.house);
             let walls = (0..house.polygon.len()).filter(|&edge| on_street(house, edge));
             let walls: Vec<_> = walls.collect();
-            // One house stands between two of the streets, and some have a front to the Gradine as
+            // Some houses stand between two of the streets, and some have a front to the Gradine as
             // well, or two.
             let count = match front.house {
                 "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
-                "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422" | "omb_f0424"
-                | "omb_i0499" => 2,
+                "omb_f0060" | "omb_f0416" | "omb_f0422" | "omb_f0424" | "omb_i0499" => 2,
+                between if BETWEEN.contains(&between) => 2,
                 _ => 1,
             };
             assert_eq!(walls.len(), count, "{}", front.house);
@@ -1278,8 +1315,15 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    // Washing hangs in two of them, and written leaves in one.
-    let wanted = ["omb_f0362", "omb_i0186", "omb_i0350"];
+    // Washing hangs in two of them, written leaves in one, the beds of the lodgers in one and the
+    // goods of the merchant in one.
+    let wanted = [
+        "omb_f0085",
+        "omb_f0361",
+        "omb_f0362",
+        "omb_i0186",
+        "omb_i0350",
+    ];
     assert_eq!(galleries, BTreeSet::from(wanted));
 }
 
@@ -1305,7 +1349,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 8);
+    assert_eq!(under, 9);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -1530,6 +1574,8 @@ fn a_street_can_be_left_out() {
         "north_cross_2",
         "cut_by_the_green",
         "way_to_ilvane",
+        "bonded_yard",
+        "river_cartway",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1600,6 +1646,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0356",
         "omb_f0363",
         "omb_f0373",
+        "omb_f0451",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -1611,7 +1658,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // One of them has its eaves to the street, and only a roof over its wall.
+        // Two of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
