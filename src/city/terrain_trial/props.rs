@@ -81,7 +81,7 @@ mod tests {
     const ALONG: Vec2 = Vec2::new(0.8, 0.6);
     const OUT: Vec2 = Vec2::new(0.6, -0.8);
 
-    /// The highest and the lowest place where the underside of a sack or of a lowest log
+    /// The highest and the lowest place where the underside of a sack or of a lowest billet
     /// is over the ground, for goods set down this much too high.
     fn over(grade: Vec2, high: f32) -> [f32; 2] {
         let ground = |p: Vec2| 14.0 + grade.dot(p - AT);
@@ -91,11 +91,11 @@ mod tests {
         add_sack_pair(&mut sacks, base, ALONG, OUT);
         add_firewood(&mut logs, base, ALONG, OUT);
         let mut range = [f32::MIN, f32::MAX];
-        // Two sacks, and six logs of which two lie on the ground.
-        for (batch, pieces) in [(&mut sacks, 2), (&mut logs, 6)] {
+        // Two sacks, and a stack whose lowest billets lie on the ground.
+        for (batch, pieces) in [(&mut sacks, 2), (&mut logs, 1)] {
             let one = batch.positions.len() / pieces;
             let mut under = Vec::new();
-            for piece in 0..2 {
+            for piece in 0..pieces {
                 let all = piece * one..(piece + 1) * one;
                 let y = |i: usize| batch.positions[i][1];
                 let low = all.clone().map(y).fold(f32::MAX, f32::min);

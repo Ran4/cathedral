@@ -117,7 +117,8 @@ fn needlework_chooses_the_walk_back_through_the_west_doors_only_on_her_work_leg(
         errand(c).phase == RoundPhase::Drawing
     });
     assert!(city.engine.round().is_drawing_at("Three-Curb"));
-    assert!(city.position_of(job.who()).distance(three) < 1.);
+    // At the curb, or beside whoever is there already.
+    assert!(city.position_of(job.who()).distance(three) < 2.7);
     assert!(needs(&city).thirst < cathedral_sim::THIRST_THIRSTY);
     city.step_until(20, "carrying the water to work", none, |c, _| {
         errand(c).phase == RoundPhase::Returning

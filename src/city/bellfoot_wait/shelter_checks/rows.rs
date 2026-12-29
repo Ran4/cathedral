@@ -1,6 +1,6 @@
 use super::*;
 
-fn distance_to_leg(a: Point, b: Point, q: Point) -> f64 {
+pub(super) fn distance_to_leg(a: Point, b: Point, q: Point) -> f64 {
     let v = b - a;
     let t = ((q - a).dot(v) / v.length_squared().max(1e-10)).clamp(0., 1.);
     q.distance(a + v * t)
@@ -30,7 +30,7 @@ fn check_goods(nav: &NavData, a: Point, b: Point) {
     }
 }
 
-fn full_rows(nav: &NavData) -> Vec<Point> {
+pub(super) fn full_rows(nav: &NavData) -> Vec<Point> {
     let mut points: Vec<_> = nav
         .resident_places()
         .shelter_spots
@@ -625,8 +625,9 @@ fn bellfoot_detours_cover_both_directions_and_keep_the_public_route() {
         ];
         let others: Vec<_> = along.iter().copied().filter(|p| *p != seat).collect();
         assert!(lead(&nav, seat, &mut out, WaitingLeg::Leaving, &others));
-        if seat.z < -167.0 {
-            // The through route is already ahead of the back row.
+        if (-174.0..-167.0).contains(&seat.z) {
+            // The through route is already ahead of the back row. The last one there
+            // goes round the others, by the side of the street.
             assert_eq!(out.as_slice(), &[street]);
         } else {
             assert!(out.ends_with(&[join, street]));

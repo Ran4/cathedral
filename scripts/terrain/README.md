@@ -107,9 +107,8 @@ The streets of this city come last of all. Begin where the change is.
 
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
    `collision_footprints.json`. A house with a room that only the player goes into has a row
-   in `src/city/carved.rs` and is written whole. So are the two walls of Bellfoot Passage, in
-   `WALLED` there. What is put in the city after `build_city` is not in the file, and people
-   walk through it.
+   in `src/city/carved.rs` and is written whole. What is put in the city after `build_city` is
+   not in the file, and people walk through it.
 2. Keep a copy of `navigation.json`, and then `uv run scripts/bake_navigation.py` makes the
    streets of the level city. It reads the file that it writes over: a node that lies where
    one lay before keeps its number, and a place stays where it was while one can stand there. So does a place to wait under a

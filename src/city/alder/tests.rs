@@ -1,12 +1,14 @@
 use super::*;
 use crate::{
     city::{
-        create_materials, plan, point_in_polygon, segment_distance_squared, terrain_trial::View,
+        RoofKind, WallKind, building_tint, building_verticals, create_materials, plan,
+        point_in_polygon, roof_kind, segment_distance_squared, terrain_trial::View,
     },
     controller::{WALK_BAND_HI, WALK_BAND_LO},
 };
 use bevy::math::{vec2, vec3};
 use cathedral_sim::NavData;
+use std::collections::BTreeMap;
 
 const NETS: [(&str, &str, &[u8]); 2] = [
     (
@@ -320,6 +322,110 @@ fn no_window_is_left_behind_a_wall() {
         for o in openings[edge].iter().filter(|o| !is_door(o)) {
             assert!(!behind(o, along, y), "{house}: a window at {}", o.along);
         }
+    }
+}
+
+/// The triangles of a mesh.
+fn faces(mesh: &MeshData) -> Vec<[Vec3; 3]> {
+    let corner = |i: u32| Vec3::from_array(mesh.positions[i as usize]);
+    let faces = mesh.indices.chunks_exact(3);
+    faces.map(|t| [t[0], t[1], t[2]].map(corner)).collect()
+}
+
+/// The height of the topmost of these faces over a place.
+fn top(faces: &[[Vec3; 3]], at: Vec2) -> Option<f32> {
+    let over = faces.iter().filter_map(|&[a, b, c]| {
+        let [ab, ac, ap] = [(b - a).xz(), (c - a).xz(), at - a.xz()];
+        let area = ab.perp_dot(ac);
+        if area.abs() < 1e-6 {
+            return None;
+        }
+        let [v, w] = [ap.perp_dot(ac) / area, ab.perp_dot(ap) / area];
+        let inside = v >= -1e-4 && w >= -1e-4 && v + w <= 1. + 1e-4;
+        inside.then_some(a.y + (b.y - a.y) * v + (c.y - a.y) * w)
+    });
+    over.max_by(f32::total_cmp)
+}
+
+/// The pale shingles of before lay on a green roof and on a red one.
+#[test]
+fn the_lofts_have_the_tiles_of_their_warehouse() {
+    let city = plan::load();
+    let house = |id: &str| city.buildings.iter().find(|b| b.id == id).unwrap();
+    let mut colours = Vec::new();
+    for (id, lofts) in [(FOURTH, 2), (FIRST, 1), (SECOND, 0)] {
+        let building = house(id);
+        assert_eq!(roof_kind(building), RoofKind::Terracotta, "{id}");
+        let tint = building_tint(building);
+        let colour = roofs::brush(building, RoofKind::Terracotta, tint);
+        let mut tiles = MeshData::default();
+        tile_lofts(building, &mut tiles, colour);
+        assert_eq!(tiles.is_empty(), lofts == 0, "{id}");
+        // Each side of a roof is so many times lighter or darker, and no other colour.
+        let shades = [1., 0.92, 0.6].map(|shade| colour.map(|c| c * shade));
+        for own in &tiles.colors {
+            let like = |shade: &[f32; 3]| (0..3).all(|k| (own[k] - shade[k]).abs() < 1e-5);
+            assert!(shades.iter().any(like), "{id}: {own:?} is not {colour:?}");
+        }
+        for t in tiles.indices.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(tiles.positions[i as usize]));
+            let lit = t.iter().map(|&i| Vec3::from(tiles.normals[i as usize]));
+            let turn = (b - a).cross(c - a).dot(lit.sum());
+            assert!(turn > 0., "{id}: a tile looks in at {a}");
+        }
+        // The brush is that of the great roof beside it.
+        let (_, eaves) = building_verticals(building);
+        let raised = roofs::raise(building, &building.polygon, eaves).unwrap();
+        let (mut walls, mut roofs, mut frames) =
+            (BTreeMap::new(), BTreeMap::new(), MeshData::default());
+        let batches = roofs::Batches {
+            walls: &mut walls,
+            roofs: &mut roofs,
+            frames: &mut frames,
+        };
+        raised.draw(
+            building,
+            (RoofKind::Terracotta, WallKind::Plaster),
+            tint,
+            batches,
+        );
+        let great = roofs[&RoofKind::Terracotta].colors[0];
+        for k in 0..3 {
+            assert!((great[k] - colour[k]).abs() < 1e-5, "{id}: {great:?}");
+        }
+        colours.push(colour);
+    }
+    // Control: these two could not be taken for one another.
+    let [green, red, _] = colours[..] else {
+        panic!("three houses")
+    };
+    assert!(red[0] / red[1] > 1.5 * green[0] / green[1]);
+}
+
+/// The plate on the sides of the lofts once lay on top of the shingles.
+#[test]
+fn no_timber_of_a_loft_comes_up_through_its_tiles() {
+    for (i, loft) in walls::LOFTS.iter().enumerate() {
+        let mut works = Works::new();
+        walls::gabled(&mut works, loft, walls::grain(i));
+        assert!(works.roof.mesh.is_empty(), "{i}: shingles");
+        let mut tiles = Carving::new(roofs::PICTURE_M);
+        walls::tiled(&mut tiles, i, [1.; 3]);
+        let [wood, lime, tiles] = [&works.wood.mesh, &works.lime.mesh, &tiles.mesh].map(faces);
+        let wall = loft.wall();
+        let above = |u: f32, d: f32| {
+            let at = wall.at(u, 0., loft.reach + d).xz();
+            let cover = top(&tiles, at).unwrap_or_else(|| panic!("{i} is open at {u}, {d}"));
+            [&wood, &lime].map(|part| top(part, at).is_some_and(|y| y > cover))
+        };
+        let across = || (-20..=20).map(|k| k as f32 / 20. * (loft.half + 0.32));
+        for d in (0..=28).map(|k| 0.34 - loft.reach * k as f32 / 28.) {
+            for u in across() {
+                assert_eq!(above(u, d), [false; 2], "{i}: at {u}, {d}");
+            }
+        }
+        // Control: the board along the edge of the roof does stand up over it.
+        assert!(across().filter(|&u| above(u, 0.42)[0]).count() > 20, "{i}");
     }
 }
 

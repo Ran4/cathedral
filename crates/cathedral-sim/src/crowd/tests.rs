@@ -121,7 +121,8 @@ fn capacity_is_bounded_balanced_and_never_stacked() {
                     .iter()
                     .any(|s| s.id == *spot && s.contains(c.position_m))
             );
-            if l.home.is_some() {
+            // A whole household stands together where there is a place for it.
+            if l.home.is_some() && !p.is_company() {
                 *doors.entry(p.home_building.clone().unwrap()).or_default() += 1;
             }
         }

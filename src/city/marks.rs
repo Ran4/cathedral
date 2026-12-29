@@ -17,8 +17,8 @@
 //! * **A mark is laid on the surface it belongs to, never billboarded.** Chalk
 //!   seen from an overhead bridge must not turn to face you. The wall is found
 //!   by probing the collision world outward from the anchor; nothing found
-//!   means no wall, and the mark lies flat on the paving instead, which is
-//!   exactly right for a tally on a well's kerb.
+//!   means no wall, and the mark lies flat on the paving instead. A tally lies
+//!   on top of its well's kerb.
 //!
 //! Like the vermin, the whole set is one entity with one batched mesh
 //! ([`crate::mesh_batch`]) and `NotShadowCaster`. Unlike the vermin, marks are
@@ -43,8 +43,26 @@ const MARK_HEIGHT_M: f32 = 0.55;
 /// How wide a mark is on the wall.
 const MARK_SIZE_M: f32 = 0.34;
 
-/// How thick one chalked bar is.
+/// How thick one chalked bar is. The strokes of a full tally are thinner, so that there is as much
+/// stone between them: twelve of these would lie on top of each other and be a white plate.
 const MARK_STROKE_M: f32 = 0.035;
+
+/// How long the strokes of a tally are. They fit on the narrowest kerb, that of the Three-Curb.
+const TALLY_LENGTH_M: f32 = 0.27;
+
+/// How far in from the edge of a kerb the middle of a tally lies.
+const KERB_IN_M: f32 = 0.15;
+
+/// What is lower than the one of these is no kerb, and what is higher than the other has no top
+/// that one looks down on. Both are heights over the ground.
+const KERB_M: [f32; 2] = [0.3, 1.05];
+
+/// How far along a kerb a tally may move, to where all of it has stone under it.
+const KERB_SLIDES_M: [f32; 5] = [0.0, 0.12, -0.12, 0.24, -0.24];
+
+/// How high a mark on the paving lies over the ground that people walk on. The paving round a well
+/// is 6 cm high, and a street that climbs is as much higher at one end of the mark.
+const PAVING_M: f32 = 0.07;
 
 /// How far off the surface the geometry sits, so it never z-fights the wall it
 /// is drawn on.
@@ -414,12 +432,20 @@ fn cached_placement(
 /// Find the surface a mark belongs on.
 ///
 /// Probes outward from the anchor at chalk height and takes the nearest wall.
-/// With nothing within [`MARK_WALL_PROBE_M`] the mark lies flat on the paving —
-/// which is not a fallback so much as the right answer for a tally on a kerb.
+/// With nothing within [`MARK_WALL_PROBE_M`] the mark lies flat on the paving.
+/// A tally goes on the kerb of its well first. All kerbs are lower than chalk
+/// height, where the nearest thing beside a well is a post at best.
 pub(super) fn place(collision: &CollisionWorld, mark: &MarkSnapshot) -> Option<Placement> {
     let anchor = Vec3::new(mark.point.x, mark.point.y, mark.point.z);
     if !anchor.is_finite() {
         return None;
+    }
+    // The anchor is where the middle of a body is that stands there.
+    let feet = anchor - Vec3::Y * cathedral_sim::WALK_Y as f32;
+    if mark.kind == MarkKind::WellTally
+        && let Some(placement) = on_a_kerb(collision, feet)
+    {
+        return Some(placement);
     }
     let opened = OPENED
         .iter()
@@ -452,11 +478,60 @@ pub(super) fn place(collision: &CollisionWorld, mark: &MarkSnapshot) -> Option<P
             })
         }
         None => Some(Placement {
-            origin: anchor + Vec3::Y * MARK_SURFACE_OFFSET_M,
+            origin: feet + Vec3::Y * PAVING_M,
             right: Vec3::X,
             up: Vec3::Z,
         }),
     }
+}
+
+/// On top of the nearest kerb with room for all of it, with the strokes side by side along its
+/// edge.
+fn on_a_kerb(collision: &CollisionWorld, feet: Vec3) -> Option<Placement> {
+    let [low, high] = KERB_M;
+    let mut edges: Vec<(f32, Vec3)> = PROBES
+        .iter()
+        .filter_map(|probe| {
+            let way = Vec3::new(probe.x, 0.0, probe.y);
+            let eye = feet + Vec3::Y * low;
+            let edge = collision.nearest_ray_hit(eye, way, MARK_WALL_PROBE_M)?;
+            Some((edge, way))
+        })
+        .collect();
+    edges.sort_by(|(left, _), (right, _)| left.total_cmp(right));
+    let mut places = edges.into_iter().flat_map(|(edge, way)| {
+        KERB_SLIDES_M.map(|slide| (way, way * (edge + KERB_IN_M) + way.cross(Vec3::Y) * slide))
+    });
+    places.find_map(|(way, off)| {
+        let over = feet + Vec3::Y * high + off;
+        if collision.contains_point(over) {
+            return None;
+        }
+        let down = collision.nearest_ray_hit(over, Vec3::NEG_Y, high - low)?;
+        let placement = Placement {
+            origin: over - Vec3::Y * (down - MARK_SURFACE_OFFSET_M),
+            right: way.cross(Vec3::Y),
+            up: way,
+        };
+        let borne = |corner: Vec3| collision.contains_point(corner - Vec3::Y * 0.02);
+        tally_corners(placement)
+            .into_iter()
+            .all(borne)
+            .then_some(placement)
+    })
+}
+
+/// The corners of the plate that a full tally takes.
+fn tally_corners(placement: Placement) -> [Vec3; 4] {
+    let across = placement.right * (MARK_SIZE_M * 0.5);
+    let along = placement.up * (TALLY_LENGTH_M * 0.5);
+    [
+        across + along,
+        across - along,
+        along - across,
+        -across - along,
+    ]
+    .map(|corner| placement.origin + corner)
 }
 
 /// Draw the mark's shape: a cross is two crossed bars, a tally is one bar per
@@ -473,30 +548,40 @@ fn push_glyph(
     color: [f32; 4],
 ) {
     let half = MARK_SIZE_M * 0.5;
-    let mut bar = |from: Vec2, to: Vec2| {
+    let mut bar = |from: Vec2, to: Vec2, thick: f32| {
         push_bar(
-            positions, normals, uvs, colors, indices, placement, from, to, color,
+            positions, normals, uvs, colors, indices, placement, from, to, thick, color,
         );
     };
     match mark.kind {
         MarkKind::ChalkCross => {
-            bar(Vec2::new(-half, -half), Vec2::new(half, half));
-            bar(Vec2::new(-half, half), Vec2::new(half, -half));
+            bar(
+                Vec2::new(-half, -half),
+                Vec2::new(half, half),
+                MARK_STROKE_M,
+            );
+            bar(
+                Vec2::new(-half, half),
+                Vec2::new(half, -half),
+                MARK_STROKE_M,
+            );
         }
         MarkKind::WellTally => {
             // One upright per notch, left to right, packed to the mark's width
             // however many there are — so a busy well is visibly busier.
             let count = mark.strokes.max(1) as f32;
             let gap = MARK_SIZE_M / count.max(1.0);
+            let long = TALLY_LENGTH_M * 0.5;
             for index in 0..mark.strokes.max(1) {
                 let x = -half + gap * (f32::from(index) + 0.5);
-                bar(Vec2::new(x, -half), Vec2::new(x, half));
+                let thick = MARK_STROKE_M.min(gap * 0.5);
+                bar(Vec2::new(x, -long), Vec2::new(x, long), thick);
             }
         }
         MarkKind::WardSign => {
             // A chevron: come here.
-            bar(Vec2::new(-half, -half), Vec2::new(0.0, half));
-            bar(Vec2::new(0.0, half), Vec2::new(half, -half));
+            bar(Vec2::new(-half, -half), Vec2::new(0.0, half), MARK_STROKE_M);
+            bar(Vec2::new(0.0, half), Vec2::new(half, -half), MARK_STROKE_M);
         }
     }
 }
@@ -512,6 +597,7 @@ fn push_bar(
     placement: Placement,
     from: Vec2,
     to: Vec2,
+    thick: f32,
     color: [f32; 4],
 ) {
     let to_world =
@@ -519,7 +605,7 @@ fn push_bar(
     let along = (to - from).normalize_or(Vec2::X);
     // Thicken perpendicular to the stroke's own direction, so a diagonal bar is
     // as thick as an upright one rather than wider.
-    let across = Vec2::new(-along.y, along.x) * (MARK_STROKE_M * 0.5);
+    let across = Vec2::new(-along.y, along.x) * (thick * 0.5);
     let corners = [
         to_world(from - across),
         to_world(to - across),
@@ -603,7 +689,16 @@ fn compute_mark_focus(
         if off_axis > MARK_AIM_TOLERANCE_M {
             continue;
         }
-        if wall.is_some_and(|wall| wall + MARK_OCCLUSION_EPSILON_M < along) {
+        // How far it is to the stone the mark is on, there where the crosshair rests: on a kerb,
+        // that is nearer than its middle for whoever looks at the near end of the strokes.
+        let normal = placement.right.cross(placement.up);
+        let facing = normal.dot(forward);
+        let stone = if facing.abs() > 0.1 {
+            to_mark.dot(normal) / facing
+        } else {
+            along
+        };
+        if wall.is_some_and(|wall| wall + MARK_OCCLUSION_EPSILON_M < stone) {
             continue;
         }
         if best.is_none_or(|(best_along, _, _)| along < best_along) {
@@ -890,15 +985,116 @@ mod tests {
             &mark(MarkKind::WellTally, Vec3::new(0.0, 0.91, 0.0), 100, 3),
         )
         .expect("places");
+        // The anchor is the middle of a body, and the ground is 0.91 m lower.
         assert!(
-            (placed.origin.y - 0.91).abs() < 0.02,
-            "flat on the ground, not floating at knee height: {}",
+            (0.0..0.1).contains(&placed.origin.y),
+            "flat on the ground, not floating at the height of the waist: {}",
             placed.origin.y
         );
         assert!(
             placed.up.abs_diff_eq(Vec3::Z, 1e-4),
             "a flat mark's 'up' runs along the ground"
         );
+    }
+
+    /// Every well and cistern has a kerb, and its tally lies on top of that. The work tanks of the
+    /// Seven Lofts are too high to look down on, and theirs lies on the ground between them.
+    #[test]
+    fn a_tally_lies_on_the_kerb_of_its_well() {
+        let collision = crate::city::water::tests::solids();
+        let nav = cathedral_sim::NavData::from_parts(
+            include_str!("../../assets/world/navigation.json"),
+            include_bytes!("../../assets/world/navigation.bin"),
+        )
+        .unwrap();
+        let anchor = |name: &str| nav.node_point(nav.place(name).unwrap().node).as_vec3();
+        let under = |at: Vec3| {
+            collision
+                .nearest_ray_hit(at + Vec3::Y * 0.01, Vec3::NEG_Y, 0.03)
+                .is_some()
+        };
+        for name in [
+            "Ford Well",
+            "Bitter Well",
+            "The Shambles well",
+            "Chain Well",
+            "Three-Curb",
+            "Lodge Well",
+            "Slate Cistern",
+            "Tenter Cistern",
+            "Reed Cistern",
+            "Step Cistern",
+        ] {
+            let at = anchor(name);
+            let placed = place(&collision, &mark(MarkKind::WellTally, at, 100, 12)).unwrap();
+            for corner in tally_corners(placed) {
+                assert!(under(corner), "{name}: {placed:?} is in the air");
+            }
+            let flat = placed.up.y.abs() < 1e-4 && placed.right.y.abs() < 1e-4;
+            assert!(flat, "{name}: {placed:?}");
+            assert!(placed.right.dot(placed.up).abs() < 1e-4, "{name}");
+            let height = placed.origin.y - (at.y - cathedral_sim::WALK_Y as f32);
+            assert!((KERB_M[0]..KERB_M[1]).contains(&height), "{name}: {height}");
+            assert!(
+                placed.origin.distance(at) < MARK_PLACEMENT_SLACK_M,
+                "{name}"
+            );
+            // Control: where it was, nothing was under it.
+            assert!(!under(at + Vec3::Y * MARK_SURFACE_OFFSET_M), "{name}");
+        }
+        // What is not a tally lies on the paving round a well, and not in it.
+        let sign = mark(MarkKind::WardSign, anchor("Bitter Well"), 100, 1);
+        let placed = place(&collision, &sign).unwrap();
+        assert!(
+            placed.origin.y > crate::city::water::APRON_TOP,
+            "{placed:?}"
+        );
+        let at = anchor("Seven Lofts fire tanks");
+        let placed = place(&collision, &mark(MarkKind::WellTally, at, 100, 12)).unwrap();
+        assert!((0.0..0.1).contains(&placed.origin.y), "{placed:?}");
+    }
+
+    /// Twelve strokes as thick as those of a cross lay on top of each other.
+    #[test]
+    fn a_full_tally_is_strokes_and_not_a_plate() {
+        let placement = Placement {
+            origin: Vec3::ZERO,
+            right: Vec3::X,
+            up: Vec3::Y,
+        };
+        for strokes in 2..=cathedral_sim::marks::TALLY_STROKES_MAX as u8 {
+            let (mut p, mut n, mut u, mut c, mut i) =
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            push_glyph(
+                &mut p,
+                &mut n,
+                &mut u,
+                &mut c,
+                &mut i,
+                &mark(MarkKind::WellTally, Vec3::ZERO, 100, strokes),
+                placement,
+                [1.0; 4],
+            );
+            // From where to where each of them goes along the kerb.
+            let bars: Vec<[f32; 2]> = p
+                .chunks_exact(4)
+                .map(|bar| {
+                    let along = bar.iter().map(|corner| corner[0]);
+                    along.fold([f32::MAX, f32::MIN], |[low, high], x| {
+                        [low.min(x), high.max(x)]
+                    })
+                })
+                .collect();
+            assert_eq!(bars.len(), usize::from(strokes));
+            for pair in bars.windows(2) {
+                let (thick, stone) = (pair[0][1] - pair[0][0], pair[1][0] - pair[0][1]);
+                assert!(thick > 0.01, "{strokes}: {thick}");
+                assert!(stone > thick * 0.95, "{strokes}: {thick} and {stone}");
+            }
+        }
+        // Control: of the full thickness they do not fit beside each other.
+        let most = cathedral_sim::marks::TALLY_STROKES_MAX as f32;
+        assert!(most * MARK_STROKE_M > MARK_SIZE_M);
     }
 
     /// The batch remembers where it put each mark, because the world revision
@@ -1042,6 +1238,36 @@ mod tests {
                 .is_none(),
             "chalk behind you is not chalk you are looking at"
         );
+    }
+
+    /// The near end of the strokes on a kerb is as much chalk as the far one, though the
+    /// stone there is nearer to the eye than the middle of the tally.
+    #[test]
+    fn a_tally_on_a_kerb_reads_from_end_to_end() {
+        let mut collision = CollisionWorld::default();
+        collision.add_box(Vec3::new(-2.5, 0.0, 0.62), Vec3::new(2.5, 0.9, 1.22));
+        let tally = mark(MarkKind::WellTally, Vec3::new(0.0, 0.91, 0.0), 100, 12);
+        let placed = place(&collision, &tally).unwrap();
+        assert!((placed.origin.y - 0.9).abs() < 0.02, "{placed:?}");
+        let mut mirror = WorldMirror::default();
+        mirror.debug_set_marks(vec![tally]);
+        let looking = |collision: &CollisionWorld, at: Vec3| {
+            let camera =
+                GlobalTransform::from(Transform::from_xyz(0.0, 1.56, -0.3).looking_at(at, Vec3::Y));
+            compute_mark_focus(
+                &MarkCatalog::default(),
+                Some(&mirror),
+                collision,
+                Some(&camera),
+            )
+            .mark_id
+        };
+        for corner in tally_corners(placed) {
+            assert_eq!(looking(&collision, corner), Some(1), "{corner}");
+        }
+        // Control: through a board that stands before the kerb nothing is read.
+        collision.add_box(Vec3::new(-2.5, 0.95, 0.3), Vec3::new(2.5, 2.0, 0.32));
+        assert_eq!(looking(&collision, placed.origin), None);
     }
 
     /// Reading carries to [`MARK_READ_RADIUS_M`]; the sleeve only to the sim's

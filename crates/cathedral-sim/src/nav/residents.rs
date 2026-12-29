@@ -47,6 +47,14 @@ pub struct StandingSpot {
     pub facing_yaw: f64,
 }
 
+impl ResidentPatch {
+    /// Whether those who stand here stand together, turned to each other
+    /// (`scripts/bake_resident_groups.py`).
+    pub fn is_company(&self) -> bool {
+        self.id.starts_with("rg_")
+    }
+}
+
 impl StandingSpot {
     pub fn position(&self) -> Vec3 {
         Vec3::new(self.xz[0], WALK_Y, self.xz[1])

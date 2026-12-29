@@ -5,10 +5,8 @@
 //! its lights.
 //!
 //! Each house has two forms, one for near by and a plain one, and the surfaces are those of the
-//! Draper's Reach and the Wickmarket. The walking net knows nothing of the houses: they stand
-//! where no way goes and nobody has a place, in either city (`tests.rs`). Whoever works here
-//! wanders about, and is kept out of them by `THINGS` in the simulation (`round/standing.rs`)
-//! until the net is baked round them.
+//! Draper's Reach and the Wickmarket. The houses stand where no way goes and
+//! nobody has a place, in either city (`tests.rs`), and the walking net is baked round them.
 //!
 //! In the city that climbs a wall with a parapet holds the street at the bend over the yard. The
 //! two houses there stand on it, with the parapet in their ground floors. In the level city
@@ -64,9 +62,8 @@ pub(super) fn wall_up(building: &Building, openings: &mut [Vec<FacadeOpening>]) 
     }
 }
 
-/// The walking net is baked from the solids of `build_city`. These came later, and leave the net
-/// as it is.
-pub(super) fn stand(mut collision_world: ResMut<CollisionWorld>, trial: Option<Res<View>>) {
+/// What stops a body here.
+pub(super) fn stand(collision_world: &mut CollisionWorld, trial: Option<&View>) {
     let climbs = trial.is_some();
     for house in pack::houses(false) {
         let stands = house.stands(climbs);
