@@ -112,3 +112,10 @@ kapellet gick man mellan stora grå stenhus med likadana fönster i rutnät. Gre
 * Farten: högst 0,2 ms mer per bildruta på platsen.
 * Regnkartan räknar fortfarande med det gamla lägre taket. Regnet syns inte inne i huset, men
   stänken på taket saknas.
+
+## Småfel rättade till 52
+
+Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
+
+* **Hällarnas kant var en svart hackig trappa** ute mot gatan. Varje hörn sänks nu för sig, så att de yttersta går ner i jorden.
+* **Stenarna vid strävans fot såg ut som säckar.** De är kantigare.

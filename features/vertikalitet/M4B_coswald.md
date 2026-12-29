@@ -73,3 +73,15 @@ gårdens solider med. Då kan undantagen för gården i `no_walkable_cell_is_sol
 `city::coswald::tests` håller måtten ovan i båda städerna, med motfall för gånglinjerna, fickorna och kollisionen. Bilder
 tas i ögonhöjd från Stone Gate, ritgolvet, Fabric Way, logen, södra sidan och inne under loftet, dag och kväll, i båda
 städerna.
+
+## Småfel rättade till 52
+
+Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
+
+* **Marken såg ut som konfetti.** Flisorna är färre, grå och delvis nedtrampade i mörkare lera.
+* **Den huggna rosetten på bänken liknade ett bildäck.** Där ligger ett stycke masverk med två trepass, som i loren.
+* **Stenskrotet är grå sten** i stället för bruna klossar, och **repen** är mörka och lindade i stället för gula ringar.
+* **Himlen syntes genom loftet,** som vita streck mellan golvbräderna och en springa längs väggens fot. Båda är täta.
+* **Kalken** har form i solen i stället för att vara utfrätt.
+
+Trianglar: 156 924, förut 156 775. Hindren är oförändrade.

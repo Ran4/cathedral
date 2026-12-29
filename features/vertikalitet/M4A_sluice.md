@@ -69,3 +69,13 @@ lyftspåret, längs gränden i öster, baksidan med dörren. Båda städerna, da
 - Plattorna framför porten såg ut som utspridda diamanter. Nu ligger slitna hällar i gatans riktning.
 - Stången tvärs över porten var kanten på en gatubro som staden alltid har lagt inne i det gamla solida huset. Den
   byggs inte längre (`standing` i `src/city/spans/galleries.rs`).
+
+## Småfel rättade till 52
+
+Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
+
+- Stenkanterna i gränden lyste när solen strök längs muren. Reliefen är flackare där den var brantast.
+- Skiften hoppade där framsidan möter baksidan i staden som klättrar. Bilden följer nu höjden över gatan, och ett prov håller det.
+- Man såg himlen genom en springa i det smala huset till höger, och dörrkarmen på baksidan skar i stenen bredvid.
+- Lasten på handkärran var kantig som en slipad sten. Där ligger tre säckar.
+- De slitna hällarna framför porten var fyra gånger så ljusa som gatan och såg ut som utlagda papper. De är knappt dubbelt så ljusa.
