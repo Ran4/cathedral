@@ -162,7 +162,7 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 
 | | Gården, båda städerna | River Cartway, båda städerna |
 |---|---|---|
-| Trianglar nära | 12 973 | 32 061 |
+| Trianglar nära | 12 969 | 32 009 |
 | Trianglar på håll, från 90 m | 264 | 1 379 |
 | Mätt kostnad | inte mätt | inte mätt |
 

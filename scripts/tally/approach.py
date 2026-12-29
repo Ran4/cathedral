@@ -244,10 +244,11 @@ def head(k, wood, h, p, face, box, c, half, deep, top, r):
     back = -(peak - h.eave - 0.02) / slope - out - 0.15
     near, e = deep + 0.42, half + 0.30
     low = top - 0.30 * rise / half
+    roofs = {}
     for way, verge in ((-1, "l"), (1, "l")):
-        wood.slope(face.at(c + way * e, low, near), face.at(c + way * e, low, 0.10), face.at(c, peak + 0.05, back), face.at(c, peak + 0.05, near), sag=0.02, step=1.6, rolls=0.6, base=p.tiles, seed=int(r.integers(90)), verge=verge)
+        roofs[way] = wood.slope(face.at(c + way * e, low, near), face.at(c + way * e, low, 0.10), face.at(c, peak + 0.05, back), face.at(c, peak + 0.05, near), sag=0.02, step=1.6, rolls=0.6, base=p.tiles, seed=int(r.integers(90)), verge=verge)
         wood.brace(box.moved(0.34), (c + way * e, low - 0.06), (c, peak - 0.05), 0.22, 0.06, p.oak * 0.85)
-    wood.ridge(face.at(c, peak + 0.07, near), face.at(c, peak + 0.07, back), sag=0.01, base=p.tiles, piece=(0.8, 0.95), sides=3)
+    wood.seated_ridge(face, c, roofs, (near, back), p.tiles, (0.8, 0.95), 3)
     k.pole(box.at(c, peak - 0.55, 0.0), box.at(c, peak - 0.50, 0.62), 0.035, p.oak, n=5)
     hook(k, box.at(c, peak - 0.52, 0.55), s.out)
     h.tents.append((c - e, c + e, c, max(out + back, BEHIND), out + near, peak + 0.10, rise / half))
