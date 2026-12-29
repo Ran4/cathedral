@@ -770,17 +770,23 @@ def saint(k, f):
     courses = [((0.0, 0.325), (-1.02, -0.55, 0.02, 0.50, 1.00)), ((0.325, 0.655), (-0.99, -0.80, -0.27, 0.24, 0.78, 0.98)),
                ((0.655, 0.975), (-1.01, -0.52, 0.01, 0.47, 0.90)), ((0.975, 1.280), (-0.97, -0.71, -0.24, 0.22, 0.50)),
                ((1.280, 1.560), (-1.00, -0.545))]
+    laid = []
     for (y0, y1), joints in courses:
+        row = []
         for a, b in zip(joints, joints[1:]):
             out = 0.050 + 0.088 * np.exp(-(((a + b) / 2 / 0.62) ** 2)) + k.r.uniform(-0.008, 0.008)
-            top = y1 - k.r.uniform(0.008, 0.020)
-            k.block(f, (a + 0.007, b - 0.007), (y0 + 0.006, top), (-0.05, out), PALE * k.r.uniform(0.90, 1.07), 0.014, worn=0.05)
-            # The mortar round it was pressed out when it was laid, and nobody has struck it off.
-            k.tint(k.fine, PALE * 1.22, 0.0)
-            z = out - 0.013
-            left, right = a + (0.03 if a == joints[0] else -0.003), b + (-0.03 if b == joints[-1] else 0.003)
-            foot = y0 - (0.024 if y0 else 0)
-            k.fine.quad(f.at(left, foot, z), f.at(right, foot, z), f.at(right, top - 0.03, z), f.at(left, top - 0.03, z), normal=f.z)
+            k.block(f, (a + 0.007, b - 0.007), (y0 + 0.006, y1 - k.r.uniform(0.008, 0.020)), (-0.05, out), PALE * k.r.uniform(0.90, 1.07), 0.014, worn=0.05)
+            row.append((a, b, out))
+        laid.append((y0, y1, row))
+    # Mortar in the joints, a finger behind the stone that lies deepest of those it is between.
+    k.tint(k.fine, PALE * 1.12, 0.0)
+    joint = lambda x, y, z: k.fine.quad(f.at(x[0], y[0], z), f.at(x[1], y[0], z), f.at(x[1], y[1], z), f.at(x[0], y[1], z), normal=f.z)
+    for i, (y0, y1, row) in enumerate(laid):
+        for (_, a, out), (_, _, other) in zip(row, row[1:]):
+            joint((a - 0.022, a + 0.022), (y0 + 0.004, y1 - 0.024), min(out, other) - 0.009)
+        for a, b, out in row if i else ():
+            under = [o for c, d, o in laid[i - 1][2] if c < b - 0.02 and d > a + 0.02]
+            joint((a + 0.012, b - 0.012), (y0 - 0.030, y0 + 0.022), min([out, *under]) - 0.009)
     k.r = own
 
 
