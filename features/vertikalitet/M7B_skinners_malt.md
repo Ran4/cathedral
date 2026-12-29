@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Formen är godkänd (835) och spelkoden är skriven på `vertical/t10-skinners`, till bygge 49, efter nätbaket. 48 är inslagen. Den är inte byggd, provkörd eller sedd i spelet. ⟨par 35⟩
+Status: 2026-12-29 · Finns i develop sedan 49, sedd i spelet i båda städerna och mätt. Kvar till 50: ljuset mot kölnan, takets undersida, glöden och skinnen i korgarna. ⟨par 35⟩
 
 # M7B · Genom Malt Passage till Skinners' Court
 
