@@ -412,7 +412,8 @@ fn is_open(loft: &Loft, at: Vec3) -> bool {
     let bays = (long / 2.6).round();
     let bay = |along: f32| {
         let own = along / long * bays;
-        let edge = 0.22 / long * bays;
+        // A hair at the very edge is nothing.
+        let edge = 0.20 / long * bays;
         (edge..1.0 - edge).contains(&own.fract())
     };
     let up = at.y - FLOOR_M;

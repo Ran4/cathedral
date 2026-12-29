@@ -269,9 +269,9 @@ def walls(k, g, h, loft):
         k.panel(frame, long, high + loft.rise, [*holes, peak], wash, top=top, step=1.4, z=0.0)
         screen(k, frame, long, high + loft.rise, [*holes, peak], top)
         for x in peak[:2]:
-            k.beam(frame.at(x, peak[2] - 0.1, -0.02), frame.at(x, peak[3] + 0.1, -0.02), 0.12, 0.22, DUSTY * 0.9, up=frame.z, chip=0)
+            k.beam(frame.at(x, peak[2] - 0.1, -0.06), frame.at(x, peak[3] + 0.1, -0.06), 0.12, 0.30, DUSTY * 0.9, up=frame.z, chip=0)
         for y in peak[2:]:
-            k.beam(frame.at(peak[0], y, -0.02), frame.at(peak[1], y, -0.02), 0.22, 0.12, DUSTY * 0.9, chip=0)
+            k.beam(frame.at(peak[0], y, -0.06), frame.at(peak[1], y, -0.06), 0.30, 0.12, DUSTY * 0.9, chip=0)
         for x in np.linspace(0.1, long - 0.1, 8):
             if any(a - 0.2 < x < b + 0.2 for a, b, *_ in holes):
                 continue
@@ -342,6 +342,10 @@ def stairwell(k, g, h, loft):
         s = sorted((start + way * long * i / 5, start + way * long * (i + 1) / 5))
         k.tint(k.oak, BOARDS, 0.15)
         k.oak.quad(g.at(d1, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[0]), g.at(loft.front + 0.02, LAND, s[1] - 0.005), g.at(d1, LAND, s[1] - 0.005), normal=UP, long=0)
+    # What is under its cracks, as in the loft.
+    s = sorted((start, start + way * long))
+    k.tint(k.oak, OAK * 0.12, 0.0)
+    k.oak.quad(g.at(d1, LAND - 0.02, s[0]), g.at(loft.front, LAND - 0.02, s[0]), g.at(loft.front, LAND - 0.02, s[1]), g.at(d1, LAND - 0.02, s[1]), normal=UP)
     for j in range(count):
         y, a, b = LAND + rise * (j + 1), spot(run * j), spot(run * (j + 1))
         k.tint(k.oak, BOARDS * 1.1, 0.12)
@@ -388,6 +392,8 @@ def rails(k, g, loft):
     dark = a if loft.way > 0 else b
     for p, q in (((d1, a), (d1, b)), ((d1, dark), (d0, dark))):
         k.beam(g.at(p[0], FLOOR - 0.10, p[1]), g.at(q[0], FLOOR - 0.10, q[1]), 0.12, 0.24, DUSTY * 0.9, chip=0, cut=1.2)
+    # The wall of the loft stands a little farther in than that of the stair below it.
+    k.beam(g.at(loft.front - 0.15, FLOOR + 0.01, a), g.at(loft.front - 0.15, FLOOR + 0.01, b), 0.10, 0.10, DUSTY * 0.9, chip=0, cut=1.2)
     r0 = d1 - 0.05
     for s in np.linspace(a, b, 4):
         k.beam(g.at(r0, FLOOR, s), g.at(r0, FLOOR + 1.05, s), 0.09, 0.09, DUSTY, up=g.z, chip=0.01)
