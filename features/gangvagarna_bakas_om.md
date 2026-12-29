@@ -599,7 +599,7 @@ Skrivet 2026-12-26 (`vertikalitet/M5B_sodra_gardar.md`). **Båda städerna,** p�
 
 | Hinder, vid väggen | Var (X; Z) | Höjd |
 |---|---|---|
-| Två tunnor under ett segel, `omb_f0361` | −283,42 till −281,62; 69,63 till 70,60 | 1,1 m |
+| Två tunnor under ett segel, `omb_f0361` | −283,45 till −281,63; 69,61 till 70,62 | 1,1 m |
 | Bänk, `omb_f0085` | −311,18 till −309,88; −86,53 till −86,17 | 0,5 m |
 | Pall med korg, `omb_i0177` | −292,33 till −291,82; −100,92 till −100,50 | 0,6 m |
 | Tre bärkorgar, `omb_i0177` | −293,76 till −292,85; −100,90 till −100,36 | 0,7 m |
