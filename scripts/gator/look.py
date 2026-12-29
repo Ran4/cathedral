@@ -23,6 +23,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+SHADERS = ROOT / "assets/shaders"
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 from terraces import Terraces  # noqa: E402
@@ -45,7 +46,13 @@ VIEWS |= {
     "cutlore": ((-215.5, -166), (180, 7)), "doors": towards((-207.0, -131.5), (-203.0, -137.6), -20),
     "gate": towards((-207.6, -135.6), (-202.0, -137.9), -17),
     "slip": towards((-256.6, -190.6), (-285.0, -208.5), -13), "slipturn": towards((-292.5, -209.5), (-298.5, -234.0), -13),
-    "crook": towards((156.6, 21.5), (166.0, 24.6), -14), "crookstall": towards((150.5, 19.0), (152.2, 14.2), -20),
+    # The great stair: its upper part from below and from above, and where that begins.
+    "gradine": ((0.12, 187.6), (0, 3)), "gradinedown": ((2, 173), (180, -10)), "gradinefoot": ((0.12, 178.7), (0, 3)),
+    # The stone of the houses, a step from a wall and along it.
+    "stonenear": ((207.88, 24.12), (0, 2)), "stonecourt": ((207.88, 24.12), (64.3, 0)),
+    # Where a street ends over the ground beside it: along that line, and from the other side of it.
+    "fold": ((52.6, 146.0), (-21.3, -14)), "foldback": ((49.5, 137.0), (165.0, -14)), "foldway": ((77.8, 87.0), (-35.5, -12)), "foldout": ((305.0, 56.6), (74, -10)),
+    "crookgate": towards((156.6, 21.5), (166.0, 24.6), -14), "crookstall": towards((150.5, 19.0), (152.2, 14.2), -20),
     "greatgate": towards((-207.6, 134.0), (-202.5, 127.0), -14), "cutlane": towards((-221.6, 171.5), (-223.9, 163.0), -12),
     # The darkest ground of the city: the lane at Ilvane Chapel, and the Cut below Tally Bridge.
     "lane": ((148.66, -68.853), (152.18, 4.57)), "bridge": ((-213.5, 71), (0, 2)),
@@ -116,13 +123,23 @@ fn pbr_input_from_standard_material(in: VertexOutput, is_front: bool) -> PbrInpu
     out.N = out.world_normal;
     out.V = normalize(view.eye.xyz - in.world_position.xyz);
     out.material.base_color = in.color * base.base_color;
-    if base.rough.z > 0.5 { out.material.base_color *= textureSample(base_texture, base_sampler, in.uv); }
+    if base.rough.z > 0.5 { out.material.base_color *= textureSample(base_texture, base_sampler, in.uv * max(base.rough.w, 1.0)); }
     out.material.perceptual_roughness = base.rough.x;
     out.material.reflectance = vec3(base.rough.y);
     out.diffuse_occlusion = vec3(1.0);
     out.specular_occlusion = 1.0;
     return out;
 }
+
+// As in pbr_lighting.wgsl.
+fn F_AB(rough: f32, nv: f32) -> vec2<f32> {
+    let r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    return max(vec2(-1.04, 1.04) * a + r.zw, vec2(0.00005));
+}
+// 1 by night, when Artist has the light of the shade as the game has it, and counts what is mirrored of
+// it as Bevy does. The day is set by a picture from the game.
+const AS_BEVY = 0.0;
 
 fn sunlit(p: vec3<f32>, n: vec3<f32>) -> f32 {
     let q = view.light * vec4(p + n * 0.05, 1.0);
@@ -164,7 +181,8 @@ fn apply_pbr_lighting(i: PbrInput) -> vec4<f32> {
     let ab = vec2(-1.04, 1.04) * a + c.zw;
     let mirror = reflect(-i.V, i.N);
     out += (f0 * ab.x + ab.y * clamp(50.0 * f0.y, 0.0, 1.0)) 
-        * (i.specular_occlusion * skylight(mix(mirror, i.N, rough)) + i.diffuse_occlusion * view.shade.rgb);
+        * (i.specular_occlusion * skylight(mix(mirror, i.N, rough)) + (1.0 - AS_BEVY) * i.diffuse_occlusion * view.shade.rgb);
+    out += AS_BEVY * (f0 * ab.x + ab.y) * clamp(49.5 * f0.y, 0.0, 1.0) * i.diffuse_occlusion * view.shade.rgb / 0.4524;
     // Bevy counts 0.45 of the light of the shade for a rough surface, and that is in `view.shade` here.
     out += i.material.emissive.rgb * view.shade.g / (0.45 * lights.ambient_color.g);
     return vec4(out, 1.0);
@@ -250,18 +268,18 @@ class Artist:
         self.night, self.land = night, city == "terraces"
         self.device = wgpu.gpu.request_adapter_sync(power_preference="low-power", force_fallback_adapter=True).request_device_sync(
             required_features=["float32-filterable"] if False else [], required_limits={})
-        self.tex, self.new, self.wet, self.hour, self.muck = tex, new, wet, hour, muck
+        self.tex, self.new, self.wet, self.hour, self.muck, self.coarse = tex, new, wet, hour, muck, False
         d = self.device
         # Not aslant, as the game does: for stone that lies askew the processor would read a whole
         # square of the picture for every pixel, and a drawing took half an hour.
         self.repeat = d.create_sampler(address_mode_u="repeat", address_mode_v="repeat", mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.clamp = d.create_sampler(mag_filter="linear", min_filter="linear", mipmap_filter="linear")
         self.compare = d.create_sampler(compare="less-equal", mag_filter="linear", min_filter="linear")
-        prelude = PRELUDE.replace("1.121, 0.986, 0.762", "0.62, 1.02, 1.87") if night else PRELUDE
+        prelude = PRELUDE.replace("1.121, 0.986, 0.762", "0.62, 1.02, 1.87").replace("AS_BEVY = 0.0", "AS_BEVY = 1.0") if night else PRELUDE
         self.plain = d.create_shader_module(code=prelude)
         self.pictures = {}
         if new:
-            shader = lambda name: d.create_shader_module(code=prelude + preprocess((ROOT / "assets/shaders" / name).read_text()))
+            shader = lambda name: d.create_shader_module(code=prelude + preprocess((SHADERS / name).read_text()))
             self.ground, self.walls = shader("street_ground.wgsl"), shader("walls.wgsl")
             self.stone = self.texture([Image.open(tex / f"street_stone_{k}.png") for k in range(3)], True)
             self.relief = self.texture([Image.open(tex / f"street_relief_{k}.png") for k in range(3)], False)
@@ -290,7 +308,8 @@ class Artist:
 
     def picture(self, name):
         if name not in self.pictures:
-            self.pictures[name] = self.texture([Image.open(ROOT / f"assets/textures/ombreval_{name}.png")], True)
+            path = self.tex / f"{name}_0.png" if name == "wall_stone" else ROOT / f"assets/textures/ombreval_{name}.png"
+            self.pictures[name] = self.texture([Image.open(path)], True)
         return self.pictures[name]
 
     def uniform(self, *rows):
@@ -313,10 +332,13 @@ class Artist:
         if self.new and name in kinds:
             tone = dict(margin=(0.926, 0.925, 0.918), cut=(0.762, 0.749, 0.723), stairs=(0.973, 0.949, 0.915)).get(name, (1, 1, 1))
             dirt = self.muck * dict(paving=1.15, margin=1.35, stairs=0).get(name, 1)
-            tint = wet(tone, 0.155 if self.night else 0.31)
-            rough, reflect = 0.97 + (0.34 - 0.97) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
-            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012).get(name, 0), 0)
-            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), *kind, *[(0, 0, 0, 0)] * 27)}},
+            # GROUND and PAVING in src/weather/materials.rs, and half as much in the dark.
+            tint = wet(tone, (0.24 if name in ("paving", "margin", "coping", "stairs") else 0.31) * (0.5 if self.night else 1))
+            kept = linear(tint)[1] / linear(tone)[1]
+            dry = dict(cobbles=0.9, paving=0.86, coping=0.86, stairs=0.86, margin=0.95, cut=0.98).get(name, 0.97)
+            rough, reflect = dry + ((0.28 if name in ("paving", "margin", "coping", "stairs") else 0.34) - dry) * self.wet, 0.28 + ((0.07 if self.night else 0.14) - 0.28) * self.wet
+            kind = (*linear(tint), rough), (kinds[name], self.wet, 0.1 if self.night else 0.2, dirt), (reflect, 0, dict(soil=0.024 + (0.06 if self.land else 0.035), yard=0.022 if self.land else 0.012, paving=0.022 if self.land else 0.012).get(name, 0), kept)
+            own = [{"binding": 100, "resource": {"buffer": self.uniform((-408, -504, 1 / 800, 1 / 896), *kind, *[(0, 0, 0, 0)] * 30)}},
                    {"binding": 101, "resource": self.streets}, {"binding": 102, "resource": self.clamp}, {"binding": 103, "resource": self.stone},
                    {"binding": 104, "resource": self.repeat}, {"binding": 105, "resource": self.relief}, {"binding": 106, "resource": self.repeat}]
             return self.ground, "fragment", (1, 1, 1, 1), (rough, reflect, 0, 0), None, own
@@ -327,7 +349,11 @@ class Artist:
         if self.new and name in ("plaster", "fieldstone", "terrace", "limestone", "kerb", "terracotta", "slate", "rail"):
             keeps = 0.66 if name in ("fieldstone", "terrace", "limestone", "kerb") else 1.0
             own = [{"binding": 100, "resource": {"buffer": self.uniform((name == "plaster", name in ("terracotta", "slate"), self.wet, keeps))}}, {"binding": 101, "resource": self.weather}, {"binding": 102, "resource": self.repeat}]
-            return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, 0), picture, own
+            # RUBBLE and RUBBLE_TIMES in src/city/gator.rs.
+            times = 0
+            if name == "fieldstone" and not self.coarse:
+                picture, times = "wall_stone", 1.5
+            return self.walls, "fragment", (*linear(tint), 1), (rough, reflect, 1, times), picture, own
         return self.plain, "plain", (*linear(tint), 1), (rough, reflect, 1 if picture else 0, 0), picture, []
 
     def draw(self, town, eye, yaw, pitch, size, path, fov=70):
@@ -348,7 +374,8 @@ class Artist:
             (project @ see).T.ravel(), (ortho @ cast).T.ravel(), [*eye, 1], [*sun, 0],
             # Lux of the sun through the air, as the camera takes them in.
             [(0.02 if self.night else 12.9 * low) * v for v in (1.0, 0.945, 0.86)] + [0],
-            [0.58 * v for v in (0.62, 1.02, 1.87)] + [0] if self.night else [0.66 * v for v in (1.121, 0.986, 0.762)] + [0],
+            # NIGHT_SHADE in src/weather/render.rs in the camera, and what a rough surface gives back of it.
+            [0.58 * 0.4524 * v for v in (0.62, 1.02, 1.87)] + [0] if self.night else [0.66 * v for v in (1.121, 0.986, 0.762)] + [0],
             # Both as light as the lane at Ilvane Chapel is in the game at four o'clock.
             [0.004 if self.night else 0.34, 0, 0, 0],
             [*linear((0.23, 0.29, 0.38) if self.night else (0.67, 0.75, 0.79)), 1.731 / 420]]).astype(np.float32)
@@ -410,10 +437,14 @@ def main():
     p.add_argument("--fov", type=float, default=70, help="less brings a place nearer")
     p.add_argument("--far", type=float, default=170, help="how far there are houses")
     p.add_argument("--city", default="terraces", choices=("terraces", "level"))
+    p.add_argument("--coarse", action="store_true", help="the houses with the picture of the fieldstone, as with CATHEDRAL_COARSE_STONE")
+    p.add_argument("--shaders", type=Path, default=SHADERS, help="those of another version, to lay beside these")
     a = p.parse_args()
+    globals()["SHADERS"] = a.shaders
     a.out.mkdir(parents=True, exist_ok=True)
     land = Terraces(a.tex / "terraces.npz") if a.city == "terraces" else None
     artist = Artist(a.tex, not a.old, a.wet, a.hour, a.muck, a.night, a.city)
+    artist.coarse = a.coarse
     for name in a.views:
         (x, z), (yaw, pitch), *high = VIEWS[name]
         town = Town((x, z), a.far, not a.old, land)

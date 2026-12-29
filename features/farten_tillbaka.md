@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Målet är nått på en ledig dator, i bygge 47:** ingen mätt plats ligger mer än 0,5 ms över 38. Kvar: samma mätning med en webbläsare igång, och starten.
+Status: 2026-12-29 · **Målet är nått på en ledig dator, i bygge 47,** och 50 är snabbare än 49: 6,84 ms mot 7,07 i snitt på sex platser i release. Fulla krogen tar 1 ms mindre. Från start till spel tar det 8,4 s första gången och 7,0 därefter. Kvar: samma mätning med en webbläsare igång, och snabbare mark till 51.
 
 # Farten tillbaka: 43 ritar omkring 2 ms långsammare än 38
 
@@ -52,6 +52,11 @@ spridningen, men gränserna döms först när en mätning gjorts utan den.
    platserna 4,5, två långa bildrutor 2,7 och grafikkortets program 3,2. I 50 räknas marken på en egen tråd från första raden, gatstenen
    samtidigt med husen, bildernas mindre kopior samtidigt med varandra, och tolv trådar i stället för fyra bygger programmen
    (`CATHEDRAL_FOUR_BUILDERS=1` ger fyra). Raden `[start]` i loggen säger när varje steg blev klart.
+   **Marken i den klättrande staden, skriven till 51, inte mätt.** Den räknas ut vid varje start, omkring 1,3 s. Tre saker tog det mesta av
+   den tid som inte går på flera trådar: höjden i varje hörn mättes mot alla avsatser i närheten, varje hörn slogs upp en gång per
+   triangel, och tabellerna räknades efter varandra. Marken ska bli densamma till sista biten: provet `slow::the_ground_has_sums` skriver
+   ut summor som jämförs mellan två byggen. Håller marken ändå upp starten mer än 0,3 s (`ground` minus `card` i `[start]`) bakas den
+   till en fil (929).
    **Kvar att pröva:** spelets egen kod byggs med `opt-level = 1`, och nästan hela byggtiden före bilden är sådan kod.
 6. Simuleringens toppar över 12 ms står i [jamnare_bildrutor.md](jamnare_bildrutor.md).
 

@@ -1,4 +1,4 @@
-Status: 2026-12-26 · **Vägen in från Wool Gate är levererad till bygge 50, räknad och ritad men inte byggd.** Orkestratorn sa ja till förhandsbilden (951). Gren: `vertical/t10-maren-50`.
+Status: 2026-12-29 · **Husen innanför Wool Gate finns i develop sedan 50,** sedda i spelet i båda städerna och mätta till 0,12 ms på grafikkortet.
 Utkastet från 2026-12-19 ligger på `vertical/m10b-handelsgard` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 # M10B · Handelsgårdarna innanför Wool Gate

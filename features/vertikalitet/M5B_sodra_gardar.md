@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** är byggda i 50, och bild har sagt ja till dem i spelet (995, 998). **Gården bakom tullmagasinet** och **River Cartway** är packade och räknade på `vertical/t10-sodra-2`, till bygge 51, inte byggda.
+Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** finns i develop sedan 50, sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. **Gården bakom tullmagasinet** och **River Cartway** är packade och räknade på `vertical/t10-sodra-2`, till bygge 51, inte byggda.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där

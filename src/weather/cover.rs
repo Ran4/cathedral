@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::{
     city::{
-        CutMarginProfile, cut_margin, fronts,
+        CutMarginProfile, cut_margin, fronts, roofs,
         tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
     },
     ground::{City, Ground},
@@ -100,6 +100,8 @@ pub struct PrecipitationOcclusionMap {
     margin: CutMarginProfile,
     /// The roofs that houses carry out over their streets.
     fronts: fronts::Roofs,
+    /// Those of the houses themselves.
+    roofs: roofs::Rain,
     /// Whether the city is the one of the terraces.
     climbs: bool,
 }
@@ -168,6 +170,7 @@ impl PrecipitationOcclusionMap {
                 City::Terraces => CutMarginProfile::default(),
             },
             fronts: fronts::Roofs::new(matches!(city, City::Terraces)),
+            roofs: roofs::Rain::new(matches!(city, City::Terraces)),
             climbs: matches!(city, City::Terraces),
         };
         let plan: Plan =
@@ -398,6 +401,14 @@ impl PrecipitationOcclusionMap {
         if sample.material == CoverMaterial::Open {
             sample.impact_y = sample.ground_y;
         }
+        // A cell knows how high a house is, and this how its roof falls. It ends in the eaves, and
+        // who stands under those is still out in the rain.
+        if let Some(y) = self.roofs.over(x, z) {
+            sample.impact_y = y;
+            if sample.material == CoverMaterial::Open {
+                sample.material = CoverMaterial::Tile;
+            }
+        }
         // A single cell can contain both a tread and open air. Sample the
         // real horizontal sections at the drop, keeping the ground beneath.
         // The square before the Bellstand is level in both cities.
@@ -432,7 +443,10 @@ impl PrecipitationOcclusionMap {
         }
         // The Hungry Ox stands askew to the cells, and the lane behind it is no wider than one.
         if let Some((y, material)) = crate::city::hungry_ox::roof(x, z) {
-            sample.impact_y = street + y;
+            // Over the house itself its tiles say where the rain ends.
+            if material != CoverMaterial::Tile || self.roofs.over(x, z).is_none() {
+                sample.impact_y = street + y;
+            }
             sample.material = material;
             sample.sheltered_listener = true;
         }

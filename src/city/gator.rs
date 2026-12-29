@@ -23,6 +23,7 @@ use crate::{
 };
 use bevy::{
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    math::Affine2,
     mesh::{MeshTag, VertexAttributeValues},
     pbr::MaterialExtension,
     prelude::*,
@@ -550,7 +551,7 @@ pub(super) type Walls = Over<WallExtension>;
 
 /// So many kinds of ground are there. They differ in numbers alone, so that one material does for
 /// all, and the [`MeshTag`] of a mesh says which of them it is.
-const KINDS: usize = 10;
+const KINDS: usize = 11;
 
 /// What one kind of ground is now: `GroundKind` in the shader.
 #[derive(ShaderType, Reflect, Debug, Clone, Copy, PartialEq, Default)]
@@ -560,8 +561,8 @@ pub(crate) struct GroundKind {
     /// What the mesh is laid with, as a [`Laid`], how wet it is, how much a puddle mirrors,
     /// and how much dirt there is.
     now: Vec4,
-    /// How much it mirrors, in the first place, 1 if it is to have no ruts, and how far it lies
-    /// under a street.
+    /// How much it mirrors, in the first place, 1 if it is to have no ruts, how far it lies
+    /// under a street, and how much of its colour the rain has left.
     mirrors: Vec4,
 }
 
@@ -574,7 +575,12 @@ impl GroundKind {
         Self {
             colour: Vec4::new(red, green, blue, now.perceptual_roughness),
             now: Vec4::new(laid, dry.wetness(now), puddle, paving.dirt),
-            mirrors: Vec4::new(now.reflectance, f32::from(unworn()), paving.under, 0.0),
+            mirrors: Vec4::new(
+                now.reflectance,
+                f32::from(unworn()),
+                paving.under,
+                dry.kept(now),
+            ),
         }
     }
 }
@@ -685,7 +691,7 @@ enum Laid {
 /// SIZE and PIXEL_M in `scripts/gator/mask.py`.
 const STREETS_FROM: Vec2 = Vec2::new(-408.0, -504.0);
 const STREETS_M: Vec2 = Vec2::new(800.0, 896.0);
-/// How high `build_city` puts the cobbles of a street, a yard and the bare ground.
+/// How high `build_city` puts the cobbles of a street, a yard or a square, and the bare ground.
 const STREET_Y: f32 = 0.024;
 const YARD_Y: f32 = 0.012;
 const GROUND_Y: f32 = -0.035;
@@ -746,6 +752,24 @@ impl Face {
     }
 }
 
+/// The stone of the common houses, and how many of its picture go on the seven metres that the
+/// corners of their walls take for one. The picture of the fieldstone was drawn for half of that:
+/// its stones got three quarters of a metre long and were blurred near by. And it shows the same
+/// stones twice each way, so the white ones among them came again every few steps.
+const RUBBLE: &str = "textures/wall_stone.ktx2";
+const RUBBLE_TIMES: f32 = 1.5;
+
+/// The material of that stone, which is the fieldstone but for its picture. For looking only: with
+/// `CATHEDRAL_COARSE_STONE` it keeps that too, to lay two pictures side by side.
+pub(super) fn rubble(fieldstone: &StandardMaterial, assets: &AssetServer) -> StandardMaterial {
+    let mut rubble = fieldstone.clone();
+    if std::env::var_os("CATHEDRAL_COARSE_STONE").is_none() {
+        rubble.base_color_texture = Some(load_repeating_texture(assets, RUBBLE));
+        rubble.uv_transform = Affine2::from_scale(Vec2::splat(RUBBLE_TIMES));
+    }
+    rubble
+}
+
 impl Paving {
     fn fits(&self, material: &Handle<StandardMaterial>, name: &str) -> bool {
         let named = |only: &&str| name.starts_with(*only);
@@ -796,7 +820,14 @@ impl Sources {
                 },
                 paving(&city.cobbles, Laid::Cobbles, asked, WetResponse::GROUND),
                 Paving {
-                    only: &["Named paved places", "Old Sluice paving"],
+                    only: &["Named paved places"],
+                    dirt: 1.15,
+                    under: STREET_Y - YARD_Y,
+                    ..paving(&city.paving, Laid::Flags, asked, WetResponse::PAVING)
+                },
+                // This lies as high as a street.
+                Paving {
+                    only: &["Old Sluice paving"],
                     dirt: 1.15,
                     ..paving(&city.paving, Laid::Flags, asked, WetResponse::PAVING)
                 },
@@ -846,8 +877,8 @@ impl Sources {
             houses: [
                 face(&city.plaster, "Plastered buildings", plaster, clean),
                 face(&city.half_timber, "Half-timbered buildings", plaster, clean),
-                face(&city.fieldstone, "Fieldstone buildings", stone, clean),
-                face(&city.fieldstone, "House footings", stone, clean),
+                face(&city.rubble, "Fieldstone buildings", stone, clean),
+                face(&city.rubble, "House footings", stone, clean),
                 face(&city.limestone, "Limestone buildings", stone, clean),
                 // Every foot and wheel goes over the kerb of the Cut.
                 face(&city.limestone, "The Cut kerb", stone, worn),
@@ -923,15 +954,18 @@ impl Dry {
         ((self.roughness - now.perceptual_roughness) / range.max(0.01)).clamp(0.0, 1.0)
     }
 
-    fn colour(&self, now: &StandardMaterial) -> Color {
-        let now = now.base_color.to_linear();
-        // The rain darkens all three as much.
-        let wet = if self.given.green > 0.0 {
-            now.green / self.given.green
+    /// How much of its colour the rain has left. It darkens all three as much.
+    fn kept(&self, now: &StandardMaterial) -> f32 {
+        if self.given.green > 0.0 {
+            now.base_color.to_linear().green / self.given.green
         } else {
             1.0
-        };
-        let [red, green, blue] = self.colour.map(|channel| channel * wet);
+        }
+    }
+
+    fn colour(&self, now: &StandardMaterial) -> Color {
+        let kept = self.kept(now);
+        let [red, green, blue] = self.colour.map(|channel| channel * kept);
         Color::linear_rgb(red, green, blue)
     }
 }
@@ -1532,9 +1566,13 @@ pub(crate) fn pictures(world: &World) -> Vec<Handle<Image>> {
     let grounds = world.resource::<Assets<Ground>>().iter();
     let grounds = grounds.map(|(_, own)| &own.extension);
     let walls = world.resource::<Assets<Walls>>().iter();
+    let walls = walls.flat_map(|(_, own)| {
+        let picture = own.base.base_color_texture.as_ref();
+        [Some(&own.extension.weather), picture]
+    });
     grounds
         .flat_map(|own| [&own.streets, &own.stone, &own.relief])
-        .chain(walls.map(|(_, own)| &own.extension.weather))
+        .chain(walls.flatten())
         .cloned()
         .collect()
 }

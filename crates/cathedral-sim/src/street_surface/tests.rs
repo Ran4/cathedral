@@ -924,7 +924,6 @@ fn rectangle_search_visits_each_intersecting_bounds_once() {
     ] {
         let mut ids = Vec::new();
         mesh.visit_bounds(STREET, lo, hi, |i| ids.push(i));
-        ids.sort_unstable();
         let mut expected = Vec::new();
         for (i, t) in mesh.triangles().iter().enumerate() {
             let points = t
@@ -933,9 +932,16 @@ fn rectangle_search_visits_each_intersecting_bounds_once() {
             if (0..2).all(|k| {
                 points.iter().any(|q| q[k] >= lo[k]) && points.iter().any(|q| q[k] <= hi[k])
             }) {
-                expected.push(i as u32);
+                // By the first square that it shares with the rectangle, along X and then Z.
+                let square = [0, 1].map(|k| {
+                    let least = points.iter().map(|q| q[k]).fold(f64::INFINITY, f64::min);
+                    (least.max(lo[k]) / 4.).floor() as i32
+                });
+                expected.push((square, i as u32));
             }
         }
+        expected.sort_unstable();
+        let expected: Vec<u32> = expected.into_iter().map(|(_, id)| id).collect();
         assert_eq!(ids, expected);
     }
     mesh.visit_bounds(HIGH, [-8., -8.], [8., 8.], |_| panic!("wrong layer"));
