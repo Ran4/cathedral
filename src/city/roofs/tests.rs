@@ -269,6 +269,105 @@ fn the_tiles_have_no_holes_and_the_rain_ends_on_them() {
     assert!(plain * 2 > count, "{plain} of {count}");
 }
 
+/// How far away a line meets a triangle, whichever way that looks.
+fn hit(from: Vec3, way: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+    let [ab, ac, off] = [b - a, c - a, from - a];
+    let across = way.cross(ac);
+    let area = ab.dot(across);
+    if area.abs() < 1e-7 {
+        return None;
+    }
+    let turned = off.cross(ab);
+    let [v, w] = [off.dot(across) / area, way.dot(turned) / area];
+    let far = ac.dot(turned) / area;
+    (v >= 0.0 && w >= 0.0 && v + w <= 1.0 && far > 0.0).then_some(far)
+}
+
+/// One who looks down from the Lanthorn sees tiles and walls, and never in under them. Straight from
+/// above there was no hole, but two of the gutters had a step, and below the head of the wall was a gap.
+#[test]
+fn nobody_sees_in_under_the_roofs_of_the_old_gaunt_house() {
+    type Face = ([Vec3; 3], Vec3);
+    let plan = plan::load();
+    let building = plan.buildings.iter().find(|house| house.id == GAUNT);
+    let house = House::new(building.unwrap());
+    for pair in house.roofs().windows(2) {
+        let step = pair[0].foot - pair[1].foot;
+        assert!(step.abs() < 1e-3, "a step of {step} m in a gutter");
+    }
+    let raised = house.raise();
+    let large = raised.pieces.iter().filter(|piece| !piece.skin.small);
+    let mut all: Vec<Face> = large
+        .flat_map(|piece| faces(piece).map(|face| (face, piece.normal)))
+        .collect();
+    // The walls that it stands on.
+    let next = house.ring.iter().cycle().skip(1);
+    for ([.., out], (a, b)) in raised.walls.iter().zip(house.ring.iter().zip(next)) {
+        let corner = |at: &[f32; 2], y: f32| vec3(at[0], y, at[1]);
+        let [low, high] = [0.0, house.eave].map(|y| [corner(a, y), corner(b, y)]);
+        let out = out.extend(0.0).xzy();
+        all.push(([low[0], low[1], high[1]], out));
+        all.push(([low[0], high[1], high[0]], out));
+    }
+    let places = house.places(2.3);
+    let behind = |all: &[Face]| {
+        let looks = places.iter().flat_map(|at| (0..16).map(move |k| (at, k)));
+        let looks = looks.filter(|(at, k)| {
+            let turn = (k % 8) as f32 * PI / 4.0 + 0.2;
+            let way = vec3(turn.cos(), -[0.45, 1.0][k / 8], turn.sin()).normalize();
+            let eye = at.extend(house.eave - 1.7).xzy() - way * 90.0;
+            let met = all.iter().filter_map(|(face, normal)| {
+                hit(eye, way, *face).map(|far| (far, way.dot(*normal) > 0.0))
+            });
+            let first = met.min_by(|a, b| a.0.total_cmp(&b.0));
+            first.is_none_or(|(_, behind)| behind)
+        });
+        looks.count()
+    };
+    assert_eq!(behind(&all), 0);
+    // Control: as it was, without the wall between the eaves and the head.
+    let head = house.eave - 0.01..house.eave + COPING_Y + 0.01;
+    all.retain(|(face, normal)| normal.y > 0.5 || !face.iter().all(|at| head.contains(&at.y)));
+    assert!(behind(&all) > 3);
+}
+
+/// From the side one saw only the pale boards of a low light, in a roof of the same tiles as its own.
+#[test]
+fn a_low_light_is_hung_with_the_tiles_of_its_roof() {
+    let plan = plan::load();
+    let (mut lights, mut cheeks) = (0, 0);
+    for house in houses(&plan) {
+        for roof in house.roofs() {
+            for thing in &roof.plan.things {
+                let Thing::Shed {
+                    side,
+                    at,
+                    wide,
+                    down,
+                    walls,
+                    end,
+                    face,
+                } = *thing
+                else {
+                    continue;
+                };
+                let mut own = Raised::new(&house.ring);
+                roof.shed(&mut own, side, at, wide, down, walls, end, face);
+                let along = roof.level();
+                for piece in own.pieces.iter().filter(|piece| !piece.skin.small) {
+                    if piece.normal.dot(along).abs() > 0.9 {
+                        assert_eq!(piece.skin.of, roof.tiles(side).of, "{}", house.plan.id);
+                        cheeks += 1;
+                    }
+                }
+                lights += 1;
+            }
+        }
+    }
+    assert!(lights > 200, "{lights}");
+    assert_eq!(cheeks, 2 * lights);
+}
+
 /// The gable of a front runs into the roof of its house (`scripts/tally`), which is as it was there.
 #[test]
 fn behind_a_front_the_roof_is_as_it_was() {

@@ -86,8 +86,9 @@ Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt. **Båten är vår.
 
 - En båt hänger i lyfthjulets kedjor där vattnet stod, 3,55 m över gatan, lite på sned. Kedjorna går runt under skrovet
   upp till en ring, och båda ändarna av hjulets kedja sitter i den.
-- Porten är mörkare upp till samma höjd, av grått slam med vågrät överkant och en ljus rand av kalk. Ingen grön ton, för
-  loren vill inte ha något sken här. Linjen slutar vid porten, för husen bredvid är yngre.
+- Porten är mörkare upp till samma höjd, av grått slam. Överkanten är mjuk och ojämn, högst i hörnen, och regnet har dragit
+  ränder neråt (bilds önskan i 1057). Ingen grön ton, för loren vill inte ha något sken här. Linjen slutar vid porten, för
+  husen bredvid är yngre.
 - Lägsta punkten är 3,03 m, så ingen kan gå in i den och den har inget hinder.
 - Den syns fritt från The Cut: 88 bildpunkter bred på 38 m och 38 på 90 m, i en bild som är 1920 bred.
-- Trianglar: 96 860, gränsen är 110 000.
+- Trianglar: 98 198, gränsen är 110 000.

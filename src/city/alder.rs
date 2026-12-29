@@ -22,7 +22,7 @@ use super::{
         self, Solid, brighten, embossed,
         stone::{join, moss},
     },
-    terrain_trial,
+    roofs, terrain_trial,
 };
 use crate::{controller::CollisionWorld, materials::load_repeating_texture};
 use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, prelude::*};
@@ -220,6 +220,21 @@ pub(super) fn spawn(
     }
     let [x, y, s] = bridge::LANTERN;
     lantern(commands, meshes, city, bridge::at(x, y + heights.bridge, s));
+}
+
+/// Tiles the lofts that hang on a warehouse like its own roof, while that is built, so that it is
+/// `gator` that gives them their moss. Heights are over the floor of the house.
+pub(super) fn tile_lofts(building: &Building, roof: &mut MeshData, colour: [f32; 3]) {
+    let own = match building.id.as_str() {
+        FOURTH => 0..2,
+        FIRST => 2..3,
+        _ => return,
+    };
+    let mut tiles = Carving::new(roofs::PICTURE_M);
+    for i in own {
+        walls::tiled(&mut tiles, i, colour);
+    }
+    join(roof, tiles.mesh, 0.);
 }
 
 /// It burns on the bridge by day and by night, as the old ones did.
