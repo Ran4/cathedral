@@ -147,6 +147,49 @@ fn the_storeys_over_the_second_have_their_own_hours() {
     assert!((0.5..0.7).contains(&share), "{share}");
 }
 
+/// A tavern and a lodging house are lit where nobody lives: the whole hall until bedtime, and then
+/// the rooms over it. Another house where nobody lives stays dark.
+#[test]
+fn a_tavern_is_lit_where_nobody_lives() {
+    let plan = crate::city::plan::load();
+    let plain = |house: &&Building| !fronts::fronted(&house.id);
+    let (mut lit, mut dark) = (0, 0);
+    for house in plan.buildings.iter().filter(plain) {
+        let mut layout = Layout::default();
+        layout.record(house, 0.0, 0.0, &tall_glass(house, 2));
+        let open = ["tavern", "lodging"].contains(&house.use_name.as_str());
+        assert_eq!(layout.taverns.len(), usize::from(open), "{}", house.id);
+        let Some(company) = layout.taverns.get(&house.id) else {
+            dark += 1;
+            continue;
+        };
+        lit += 1;
+        let evening = Evening::new(company.seed, 2);
+        let storeys = |minute: f32| {
+            let mut samples = [0.0; 9];
+            company.light(2, minute, &mut samples);
+            // The first four panes are in the hall.
+            [&samples[1..5], &samples[5..]].map(|storey| {
+                let (low, high) = storey.iter().fold((1.0_f32, 0.0_f32), |(low, high), &s| {
+                    (low.min(s), high.max(s))
+                });
+                (low > 0.89, high > 0.0)
+            })
+        };
+        // All of them are bright, or none is lit.
+        assert_eq!(
+            storeys(evening.strike + 10.0),
+            [(true, true), (false, false)]
+        );
+        assert_eq!(
+            storeys(evening.leave + 13.0),
+            [(false, false), (true, true)]
+        );
+        assert_eq!(storeys(evening.snuff + 6.0), [(false, false); 2]);
+    }
+    assert!(lit > 10 && dark > 700, "{lit} taverns, {dark} others");
+}
+
 // Use the local host with its ordinary clock, cast, case, movement slices
 // and fake replies. Only mirror the two messages the window system needs.
 fn receive(
@@ -576,6 +619,7 @@ fn the_windows_of_the_inn_shine_all_night() {
         lit: Vec::new(),
         households: Vec::new(),
         clerks: Vec::new(),
+        taverns: Vec::new(),
         above: Vec::new(),
         census: None,
         buffer: Handle::default(),
@@ -750,11 +794,19 @@ fn fabric_way_on_the_shipped_clock() {
                     .households
                     .iter()
                     .chain(&candles.clerks)
+                    .chain(&candles.taverns)
                     .chain(&candles.above)
                     .flat_map(|h| &h.rooms)
                     .filter_map(|b| b.downstairs)
                     .collect::<Vec<_>>();
                 assert!(occupied.iter().all(|&i| candles.samples[i] > 0.));
+                // Some of the tall taverns have guests under the roof as well.
+                let inns = candles.layout.taverns.keys();
+                let inns = inns.filter_map(|id| candles.layout.above.get(id));
+                let inns = inns.flatten().flat_map(|home| &home.rooms);
+                let mut inns = inns.filter_map(|bay| bay.downstairs).peekable();
+                assert!(inns.peek().is_some());
+                assert!(inns.all(|i| candles.samples[i] > 0.));
                 assert_eq!(
                     homes(candles).iter().filter(|&&s| s > 0.).count(),
                     occupied.len()
@@ -774,9 +826,9 @@ fn fabric_way_on_the_shipped_clock() {
                 }
                 println!("CANDLES above: {lit} of {all} tall houses");
                 assert!(all > 100 && (all / 2..all).contains(&lit), "{lit} of {all}");
-                // Somebody lives in ten of the 26 houses with a front over the Cut, and somebody
-                // sits late in six more. Each of them has a light over the street, and one above
-                // the lowest row as well, but for the four fronts with a single storey.
+                // Somebody lives in ten of the 26 houses with a front over the Cut, one more is a
+                // tavern, and in five somebody sits late. Each of them has a light over the street,
+                // and one above the lowest row as well, but for the three with a single storey.
                 let homes = &candles.layout.buildings;
                 let burns = |id: &str, above: f32| {
                     let panes = homes[id].iter().filter_map(|bay| bay.downstairs);
@@ -792,12 +844,12 @@ fn fabric_way_on_the_shipped_clock() {
                     let mut clerks = candles.clerks.iter();
                     clerks.any(|clerk| clerk.seed == stable_hash(home.house))
                 };
-                assert_eq!(rows.iter().flatten().filter(sits_late).count(), 6);
+                assert_eq!(rows.iter().flatten().filter(sits_late).count(), 5);
                 let lit = [0.0, 2.0 * BUILDING_FLOOR_HEIGHT].map(|above| {
                     let homes = rows.iter().flatten();
                     homes.filter(|home| burns(home.house, above)).count()
                 });
-                assert_eq!(lit, [16, 12]);
+                assert_eq!(lit, [16, 13]);
                 assert!(darkest(candles) < DARK_GABLES);
                 take_upload(&mut app, &buffer);
             }

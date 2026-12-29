@@ -38,6 +38,7 @@ pub mod home_doors;
 pub mod hungry_ox;
 pub mod motion;
 pub mod one_shadow;
+pub mod outings;
 pub mod ox_room;
 pub mod pie_basket;
 pub mod procession;
@@ -1343,6 +1344,10 @@ pub struct Round {
     /// empty between ticks, so it never affects `Clone`/`PartialEq`.
     #[serde(skip)]
     ladder_scratch: Vec<ActorId>,
+    /// What those bear who are on their way to the works, only for the eye. After a load of a
+    /// save they go without until they leave the yard again.
+    #[serde(skip)]
+    loads: BTreeMap<ActorId, outings::Load>,
 }
 
 /// The duties a held person already owed when their talk began
@@ -8319,6 +8324,7 @@ fn run_ladder(
                         && !spare_shadow::is_mark(&id, *target)
                         && !round.shadow_mark(&id, *target)
                         && !hangman::is_place(&id, *target)
+                        && !outings::is_stop(&id, *target)
                         && !seated::is_pitch(&id, *target)
                         && !pie_basket::is_pitch(&id, *target)
                         && hungry_ox::stand(&id) != Some(*target)
@@ -8775,7 +8781,7 @@ fn decide_with_clock(
     let person = &round.people[id];
     let character = &world.characters[id];
     let position = character.position_m();
-    let looks = || round.looks_from(id, position);
+    let looks = || round.food_from(nav, id, position, time);
     let water = person
         .source
         .map(|source| (character.needs().thirst, round.sources[source].queue.len()));
@@ -9206,6 +9212,15 @@ fn decide_with_clock(
                 (Decision::Stay, None)
             } else {
                 (Decision::ErrandWalk(post), None)
+            };
+        }
+        // Between the bells some are out.
+        if let Some(stop) = round.outing(world, nav, id, time) {
+            let place = round.own_place(world, nav, id, stop).unwrap_or(stop);
+            return if position.distance(place) <= standing::AT_PLACE_M {
+                (Decision::Stay, None)
+            } else {
+                (Decision::Travel(stop), None)
             };
         }
         // The watch of a station, the congregation and whoever works in an open house stay on a

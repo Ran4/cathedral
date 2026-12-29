@@ -760,7 +760,7 @@ pub(super) fn build_tallage(
     for (stuff, mesh) in batches {
         let (material, name) = match stuff {
             Limestone => (&materials.limestone, "limestone"),
-            Fieldstone => (&materials.fieldstone, "fieldstone"),
+            Fieldstone => (&materials.rubble, "fieldstone"),
             Plaster => (&materials.plaster, "plaster"),
             Timber => (&materials.timber, "timber"),
             DarkWood => (&materials.dark_wood, "dark wood"),

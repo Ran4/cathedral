@@ -698,7 +698,7 @@ fn every_light_has_its_flame() {
         }
         let fires = lamps
             .iter()
-            .filter(|lamp| lamp.lumens > 1_000_000.0)
+            .filter(|lamp| lamp.lumens > 1_300_000.0)
             .count();
         assert_eq!(fires, 1, "{city:?}: the kiln");
     }

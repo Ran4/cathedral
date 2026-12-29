@@ -1534,6 +1534,9 @@ def edges(mesh, rows):
     return rows
 
 
+CHURCH_STONE = 1.24, 1.25, 1.27
+
+
 def as_built(mesh):
     p, n, uv, colour = mesh
     return corners(p, n, uv, np.zeros((*p.shape[:2], 2)) + (3, 0), np.repeat(colour[:, None], 4, 1), 1.0)
@@ -1619,9 +1622,14 @@ class Terraces:
         if new:
             rail[:, 10:13] *= 1.2, 2.0, 3.5
         walls = [over_the_street(p[name], g) for name in ("faces", "sides")]
-        return dict(terrace=np.concatenate(walls), rail=rail, church=as_built(p["light"]),
+        # CHURCH_STONE in src/city/street_ground/steps.rs: it is cut as the other stairs are, and paler.
+        church = as_built(p["light"])
+        if new:
+            church[:, 10:13] *= CHURCH_STONE
+            stairs, church = np.concatenate([edges(p["paving"], as_built(p["paving"])), edges(p["light"], church)]), church[:0]
+        return dict(terrace=np.concatenate(walls), rail=rail, church=church,
                     coping=edges(p["copings"], stone_by_stone(p["copings"], g)) if new else as_built(p["copings"]),
-                    stairs=edges(p["paving"], as_built(p["paving"])) if new else as_built(p["paving"]))
+                    stairs=stairs if new else as_built(p["paving"]))
 
 
 def check():

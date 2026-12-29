@@ -11,7 +11,7 @@ use cathedral_sim::{
 };
 
 mod heights;
-mod land;
+pub(super) mod land;
 pub(super) mod parcels;
 pub(super) mod props;
 mod render;
