@@ -1,6 +1,6 @@
 # Ingen står i någon annan
 
-Status: skriven 2026-12-29 på `vertical/t3c-52`, till bygge 52. Granskad två gånger och byggd; de snabba proven är gröna, dygnet i `checkpoints/apart.rs` är inte kört än.
+Status: 2026-12-29 · byggd på `vertical/t3c-52`, till bygge 52. Ett helt dygn är räknat i båda städerna: två står i varandra sammanlagt 124 sekunder i den platta och 56 i den klättrande. Kvar tills den är klar: 52 i develop.
 
 ## Problemet
 
@@ -31,7 +31,12 @@ extra har platser som är reserverade för dem. Det var rollistan som stod i var
   På Wickmarket och the Tallage räcker marken inte inom 5 m, så de sista står upp till 9 m ut på torget
   och räknas som framme där.
 - **Är platsen tagen just då** ställer sig den som kommer bredvid, på det håll de kommer från. Det gäller
-  också vid brunnar, under tak i regn och framför hemdörren på dagen.
+  också vid brunnar, under tak i regn, framför hemdörren på dagen och hos dem som arbetar vid någon annans
+  dörr, som Averil vid Ansels ugn.
+- **Den som ändå märker att hen står i någon** tar ett steg åt sidan, och den andra står kvar
+  (`step_out_of`). Så skiljs de åt som vaknar vid samma dörr. Steget håller Giles tre meter.
+- **Ingen strosar till en punkt där någon redan står.** Den som inte har en namngiven plats går alltid till
+  närmaste gatunod, och där möttes de annars om och om igen.
 - På natten räknas inte den som är hemma: spelet ritar dem inomhus.
 
 ## Prov

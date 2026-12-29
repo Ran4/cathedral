@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Den andra bakningen är gjord på `vertical/t3c-52`, till bygge 52,** men inte prövad än. Den första är i develop sedan bygge 48 (`44c4d5c`).
+Status: 2026-12-29 · **Den andra bakningen är gjord på `vertical/t3c-52`, till bygge 52.** Proven som gäller näten är gröna. Den första är i develop sedan bygge 48 (`44c4d5c`).
 Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green, Skinners' Court, Tanners' Slip och allt som stod ute på gatorna är med nu.
 
 # Baka om gångvägarna, en gång i båda städerna
