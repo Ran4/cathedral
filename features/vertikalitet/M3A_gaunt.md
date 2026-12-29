@@ -90,4 +90,4 @@ Skrivet 2026-12-29, inte byggt. Sett i bilderna av bygge 50.
   `under_the_floor` i `build_gaunt.py` ger det som är under golvet samma ljus som väggen ovanför.
 * **Säckarna var släta ägg.** De har veck från knuten, krage, snöre och sömmar.
 
-Trianglar: 111 292, förut 108 134.
+Trianglar: 111 330, förut 108 134.
