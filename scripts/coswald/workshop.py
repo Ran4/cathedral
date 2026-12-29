@@ -28,6 +28,8 @@ DARK = vec(0.62, 0.56, 0.50)
 SILVER = vec(3.10, 2.92, 2.62)
 PALE = vec(0.74, 0.71, 0.655)
 SOOTY = vec(0.44, 0.42, 0.39)
+# Hemp that has hung in the weather. It lies on the pale linen of the city, so it is much darker than it looks.
+HEMP = vec(0.27, 0.205, 0.14)
 HOLE = vec(0.05, 0.045, 0.04)
 
 

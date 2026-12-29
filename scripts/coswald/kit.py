@@ -395,10 +395,14 @@ class Kit:
                 c = [(i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)] if i else [(0, 0), (1, k), (1, k + 1)]
                 m.face([f.at(*at[a][b], h[a][b]) for a, b in c], f.z, [(at[a][b][0], -at[a][b][1]) for a, b in c], [n[a][b] for a, b in c],
                        [dust[a][b] for a, b in c])
+        run = 0.0
         for k in range(spokes):
             p, q = at[rings][k], at[rings][k + 1]
-            out = f.way(p[0] + q[0], p[1] + q[1], 0)
-            m.quad(f.at(*p, h[rings][k]), f.at(*q, h[rings][k + 1]), f.at(*q, -deep), f.at(*p, -deep), normal=out)
+            out, step = f.way(p[0] + q[0], p[1] + q[1], 0), hypot(q[0] - p[0], q[1] - p[1])
+            # The picture runs on round the edge. When each piece began it anew the stone had the tread of a tyre.
+            ends = [(run, -h[rings][k]), (run + step, -h[rings][k + 1]), (run + step, deep), (run, deep)]
+            m.face([f.at(*p, h[rings][k]), f.at(*q, h[rings][k + 1]), f.at(*q, -deep), f.at(*p, -deep)], out, ends)
+            run += step
         m.face([f.at(*p, -deep) for p in at[rings][:-1]], -f.z, at[rings][:-1])
 
     # Things.

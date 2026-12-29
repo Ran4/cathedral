@@ -175,9 +175,9 @@ def mud():
     ground = 0.013 * lumps - 0.020 * deep + 0.007 * bank
     high = ground + 0.005 * small + 0.0014 * fine
     rgb = np.empty((s.n, s.n, 3), F)
-    rgb[:] = (112, 95, 74)
-    rgb = mix(rgb, (80, 65, 50), step(-lumps, -0.3, 1.8) * 0.75)
-    rgb = mix(rgb, (150, 137, 114), step(s.clouds(0.9, 0.3), 0.1, 1.8) * 0.6)
+    rgb[:] = (96, 82, 65)
+    rgb = mix(rgb, (70, 58, 45), step(-lumps, -0.3, 1.8) * 0.75)
+    rgb = mix(rgb, (124, 113, 95), step(s.clouds(0.9, 0.3), 0.1, 1.8) * 0.5)
     rgb *= (1 + 0.08 * small + 0.06 * fine)[..., None]
     # Shoes and hooves.
     for x, y, size, own in s.dots(300, 0.07, 0.12):
@@ -188,9 +188,10 @@ def mud():
         dent = step(1.15 - d, 0, 0.3)
         high[at] -= 0.009 * dent - 0.004 * np.exp(-(((d - 1.25) / 0.16) ** 2))
         rgb[at] *= (1 - 0.13 * dent)[..., None]
-    # Chips lie in drifts, and the smallest are only pale dust.
+    # Chips lie in drifts, and the smallest are only dust. They are grey, not white, and most are trodden
+    # half into the dirt: seen from a height of a man, white ones look like confetti.
     drift = s.clouds(1.3, 0.6)
-    for x, y, size, own in s.dots(36000, 0.004, 0.05, 3.2):
+    for x, y, size, own in s.dots(26000, 0.004, 0.055, 4.2):
         k = int(y / s.span * s.n) % s.n, int(x / s.span * s.n) % s.n
         if drift[k] < own * 3.3 - 1.75 or deep[k] > 0.5:
             continue
@@ -202,9 +203,10 @@ def mud():
         corner = np.cos(np.pi / n) / np.cos((way + own * 9) % (2 * np.pi / n) - np.pi / n)
         d = np.hypot(u, v) / (size * corner)
         on = step(1 - d, 0.0, 0.16)
-        tone = np.array([196, 187, 167], F) * (0.74 + 0.34 * ((own * 53) % 1))
-        rgb[at] = mix(rgb[at] * (1 - 0.35 * step(1.5 - d, 0, 0.5))[..., None], tone, on)
-        high[at] = np.maximum(high[at], high[at] * (1 - on) + on * (high[k] + size * 0.28 + 0.12 * (u * np.cos(own * 5) + v * np.sin(own * 5))))
+        tone = np.array([158, 149, 132], F) * (0.62 + 0.42 * ((own * 53) % 1))
+        shows = 0.30 + 0.62 * ((own * 31) % 1) ** 1.6
+        rgb[at] = mix(rgb[at] * (1 - 0.35 * step(1.5 - d, 0, 0.5))[..., None], tone, on * shows)
+        high[at] = np.maximum(high[at], high[at] * (1 - on) + on * (high[k] + size * 0.22 * shows + 0.12 * shows * (u * np.cos(own * 5) + v * np.sin(own * 5))))
     # Where the water stands. It is level, dark, and has a wet edge.
     lie = ground + 0.004 * small
     level = np.quantile(lie, 0.055)

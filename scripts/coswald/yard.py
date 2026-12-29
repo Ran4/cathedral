@@ -6,7 +6,7 @@ from math import cos, hypot, pi, sin
 import numpy as np
 
 from kit import UP, Frame, noise, unit, vec
-from workshop import OAK, OLD, PALE, SOOTY, banker, capital, foil, rosette, stack, timber_pile
+from workshop import HEMP, OAK, OLD, PALE, SOOTY, banker, capital, foil, stack, timber_pile
 
 # The corner of the workshop, and how it is turned.
 PLACE = (207.8, 118.3)
@@ -15,6 +15,8 @@ TURN = 150.0
 ROOFED = ((-1.15, 14.65), (-0.85, 18.85))
 # What the trodden ground does to a stone that has lain on it for a year.
 DUSTY = vec(0.86, 0.74, 0.58)
+# The same on what was broken off this week. It is grey, or it looks like blocks of wood.
+MUDDY = vec(0.80, 0.745, 0.67)
 # The slab that the masons draw on lies a little over the yard.
 TRACING = (209.6, 107.1, 241.6, 128.1)
 TRACING_TOP = 0.105
@@ -99,15 +101,15 @@ def crane(k, f):
     for t, y in ((0.10, 3.0), (0.66, 2.75), (0.83, 3.35)):
         for z in (-0.13, 0.13):
             k.beam(f.at(0, y, z), along(t) + f.z * z * 0.8 - UP * 0.1, 0.15, 0.17, OAK * 0.92, chip=0.018, cut=1.4)
-    for y in (2.72, 2.79, 2.86, 2.93, 3.32, 3.39):
-        ring = [(-0.235, -0.235), (0.235, -0.235), (0.235, 0.235), (-0.235, 0.235)]
-        for a, b in zip(ring, ring[1:] + ring[:1]):
-            k.pole(f.at(a[0], y, a[1]), f.at(b[0], y + 0.015, b[1]), 0.034, (0.38, 0.33, 0.26), k.rope_batch, 5, 1.0, ends=False)
-    for t in (0.36, 0.40):
-        c = along(t)
-        for a, b in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
-            up = unit(np.cross(tip - back, f.z)) * -1
-            k.pole(c + f.z * 0.155 * a[0] + up * 0.185 * a[1], c + f.z * 0.155 * b[0] + up * 0.185 * b[1], 0.03, (0.38, 0.33, 0.26), k.rope_batch, 5, 1.0, ends=False)
+    # Rope wound tight round the post where the struts leave it, and round the jib. What was here
+    # before drew 32 times four numbers, and the rest of the yard keeps the numbers that it had.
+    k.r.uniform(size=128)
+    own, k.r = k.r, np.random.default_rng(31)
+    for low, turns in ((2.70, 7), (3.30, 4)):
+        wound(k, lambda x, z, t: f.at(x, low + 0.041 * t, z), 0.2, 0.2, turns, 0.021)
+    up = unit(np.cross(tip - back, f.z)) * -1
+    wound(k, lambda x, z, t: along(0.36) + unit(tip - back) * 0.041 * t + f.z * x + up * z, 0.135, 0.165, 5, 0.021)
+    k.r = own
     # The tackle: a block with its wheel under the jib, and one that carries the stone.
     reach = 2.1
     hook = f.at(reach, 5.96, 0)
@@ -124,7 +126,7 @@ def crane(k, f):
     k.rope([over.at(-0.18, -0.2, 0), along(0.42) + UP * 0.02 - f.z * 0.2, f.at(-0.05, 1.32, -0.42)], 0.02)
     k.pole(f.at(-0.05, 1.3, -0.24), f.at(-0.05, 1.3, -0.72), 0.11, OLD, n=10, thin=1.0)
     for i in range(5):
-        k.pole(f.at(-0.05, 1.3, -0.34 - i * 0.05), f.at(-0.05, 1.3, -0.385 - i * 0.05), 0.135, (0.42, 0.36, 0.28), k.rope_batch, 9, 1.0)
+        k.pole(f.at(-0.05, 1.3, -0.34 - i * 0.05), f.at(-0.05, 1.3, -0.385 - i * 0.05), 0.135, HEMP * (0.9 + 0.2 * (i % 2)), k.rope_batch, 9, 1.0)
     for a in (0.4, 2.0):
         k.pole(f.at(-0.05 - 0.5 * cos(a), 1.3 - 0.5 * sin(a), -0.66), f.at(-0.05 + 0.5 * cos(a), 1.3 + 0.5 * sin(a), -0.66), 0.024, OAK, n=6, thin=1.0)
     k.solid(f, (-0.5, 0.4), (-0.74, -0.2), (0.75, 1.8))
@@ -143,8 +145,18 @@ def crane(k, f):
     k.rope([g.at(0.3, y0 + 0.2, 0.38), g.at(0.62, 0.9, 0.62), g.at(0.8, 0.02, 0.5)], 0.014, slack=0.05, parts=4)
 
 
+def wound(k, at, wide, high, turns, r):
+    """A rope wound round a squared timber, one turn on the other. `at(x, z, t)` is the place after `t` turns,
+    `wide` and `high` are half of the timber. It lies on the faces and goes over the broken edges."""
+    a, b, c = wide + r * 0.8, high + r * 0.8, 0.05
+    ring = [(-a + c, -b), (a - c, -b), (a, -b + c), (a, b - c), (a - c, b), (-a + c, b), (-a, b - c), (-a, -b + c)]
+    way = [at(*ring[i % 8], i / 8) for i in range(8 * turns + 1)]
+    for i, (p, q) in enumerate(zip(way, way[1:])):
+        k.pole(p, q, r, HEMP * (0.85 + 0.3 * ((i // 8) % 2)), k.rope_batch, 4, 1.0, ends=False, spread=0.05)
+
+
 def bench(k, f):
-    """The heavy table in front of everything, and on it the carved round."""
+    """The heavy table in front of everything, and on it the piece of tracery."""
     r = k.r
     long, wide, high = 2.5, 1.15, 0.86
     for i in range(4):
@@ -158,12 +170,9 @@ def bench(k, f):
             k.beam(f.at(x + 0.07 * np.sign(x), 0, s * (wide / 2 - 0.02)), f.at(x, high - 0.12, s * (wide / 2 - 0.16)), 0.13, 0.13, OLD, up=f.z, chip=0.014)
         k.beam(f.at(x, 0.3, -wide / 2 + 0.05), f.at(x, 0.3, wide / 2 - 0.05), 0.08, 0.12, OLD, chip=0.01)
     k.solid(f, (-long / 2, long / 2), (-wide / 2, wide / 2), (0, high))
-    # The round leans on a chip, towards whoever stands before the bench.
-    size = 0.72
-    edge, height = rosette(size)
-    g = f.on(0.2, high + 0.235, 0.06, turn=-24, pitch=-56)
-    k.carved_round(g, edge, height, 40, 96, 0.05, PALE * 1.12)
-    k.block(f.on(0.28, high, -0.16, turn=-24), (-0.2, 0.2), (0, 0.25), (-0.08, 0.07), PALE, 0.014)
+    # It leans on a chip, towards whoever stands before the bench.
+    tracery(k, f.on(0.2, high + 0.196, 0.06, turn=-24, pitch=-64), PALE * 1.12)
+    k.block(f.on(0.28, high, -0.13, turn=-24), (-0.2, 0.2), (0, 0.17), (-0.08, 0.07), PALE, 0.014)
     k.solid(f, (-0.16, 0.6), (-0.34, 0.38), (high, high + 0.4))
     tools(k, f.on(0, high, 0))
     # A mould of the same round, cut out of a thin board, and a cup.
@@ -179,7 +188,74 @@ def bench(k, f):
         for j in range(n):
             a, b = 2 * pi * j / n + i, 2 * pi * (j + 1) / n + i
             y = 0.80 + 0.021 * i
-            k.pole(c.at(ring * cos(a), y, ring * sin(a)), c.at(ring * cos(b), y + 0.002, ring * sin(b)), 0.021, vec(0.44, 0.38, 0.29), k.rope_batch, 5, 1.0, ends=False, spread=0.06)
+            k.pole(c.at(ring * cos(a), y, ring * sin(a)), c.at(ring * cos(b), y + 0.002, ring * sin(b)), 0.021, HEMP * 1.05, k.rope_batch, 5, 1.0, ends=False, spread=0.06)
+
+
+def scroll():
+    """The line of the scroll: an S of two rounds that touch, each wound in at its end."""
+    r, lean = 0.165, 0.21
+    t = np.linspace(0, 1, 90)
+    a = lean + t * 5.35
+    way = r * (1 - 0.30 * t**2.2)
+    one = np.stack([-r * cos(lean) + way * np.cos(a), -r * sin(lean) + way * np.sin(a)], 1)
+    return np.concatenate([one[::-1], -one]), np.array([-r * cos(lean), -r * sin(lean)])
+
+
+def tracery(k, f, base):
+    """A piece of flowing tracery for the north tower, half done, as on the bench in the old picture: an S
+    of two rounds with a moulded edge, three deep foils with points between them in each, a dagger on either
+    side. One corner still has the rough stone on it, and both ends are broken as they came from the bed."""
+    line, middle = scroll()
+    half, deep, count = (0.365, 0.225), 0.10, (88, 54)
+    u, v = np.meshgrid(*(np.linspace(-h, h, n + 1) for h, n in zip(half, count)), indexing="ij")
+    ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    rough = noise(np.stack([u * 34, v * 34, u * 0], -1).reshape(-1, 3), 5).reshape(u.shape)
+    fine = noise(np.stack([u * 90, v * 90, u * 0], -1).reshape(-1, 3), 6).reshape(u.shape)
+    d = np.min([np.hypot(u - x, v - y) for x, y in line], 0)
+    face = 0.0011 * fine
+    for s in (-1, 1):
+        c = middle * s
+        within = np.hypot(u - c[0], v - c[1])
+        face -= 0.007 * ease((0.150 - within) / 0.012)
+        foils = np.max([0.0505 - np.hypot(u - c[0] - 0.066 * cos(a), v - c[1] - 0.066 * sin(a)) for a in (s * 1.2 + 2 * pi * i / 3 for i in range(3))], 0)
+        face += 0.007 * np.exp(-(((foils + 0.007) / 0.006) ** 2)) - 0.056 * ease(foils / 0.012)
+        # A leaf lies on the ground of each foil.
+        face += 0.020 * ease((foils - 0.018) / 0.026)
+        # The dagger between the round and the edge. One of them is only scratched on.
+        x, y = u + s * 0.015 - s * 0.03, v - s * 0.150
+        x, y = x * cos(0.5) - y * sin(0.5) * 0.4, y + 0.25 * x
+        dagger = 1 - (x / 0.085) ** 2 - np.abs(y / 0.030) ** 1.5
+        face -= 0.040 * ease(dagger / 0.55) if s > 0 else 0.004 * np.exp(-((dagger / 0.12) ** 2))
+    # The moulded edge of the scroll, with a hollow on either side.
+    face += 0.017 * np.sqrt(np.clip(1 - (d / 0.0155) ** 2, 0, 1)) - 0.010 * np.exp(-(((d - 0.0235) / 0.006) ** 2))
+    raw = ease((u * 1.0 - v * 0.9 - 0.36) / 0.05)
+    face = face * (1 - raw) + raw * (0.020 + 0.007 * rough)
+    # The outline: straight along the sides, broken at the ends, and one corner gone.
+    end, side = np.abs(u / half[0]) ** 5, np.abs(v / half[1]) ** 5
+    lost = np.clip(-u / half[0] + v / half[1] - 1.45, 0, None)
+    x = u - np.sign(u) * end * (0.020 + 0.022 * rough) + 0.16 * lost
+    y = v - np.sign(v) * side * (0.004 + 0.007 * rough) - 0.10 * lost
+    p = np.stack([x, y, face], -1)
+    along, over = np.gradient(p, axis=0), np.gradient(p, axis=1)
+    normal = np.cross(along, over)
+    m = k.fine
+    k.tint(m, base, 0.02)
+    dust = 0.40 + 0.60 * np.clip((face + 0.052) / 0.056, 0, 1)
+    at = lambda q: f.at(*p[q])
+    for i in range(count[0]):
+        for j in range(count[1]):
+            c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            m.face([at(q) for q in c], f.z, [(p[q][0], -p[q][1]) for q in c], [f.way(*normal[q]) for q in c], [dust[q] for q in c])
+    # Its sides, all the way round. The picture runs on over the corners.
+    a, b = count
+    rim = [(i, 0) for i in range(0, a, 4)] + [(a, j) for j in range(0, b, 3)] + [(i, b) for i in range(a, 0, -4)] + [(0, j) for j in range(b, 0, -3)]
+    run = 0.0
+    for q, r in zip(rim, rim[1:] + rim[:1]):
+        way = p[r] - p[q]
+        step = hypot(way[0], way[1])
+        low = [p[e] * (1, 1, 0) - (0, 0, deep) for e in (q, r)]
+        m.face([at(q), at(r), f.at(*low[1]), f.at(*low[0])], f.way(way[1], -way[0], 0), [(run, -p[q][2]), (run + step, -p[r][2]), (run + step, deep), (run, deep)])
+        run += step
 
 
 def tools(k, f):
@@ -367,11 +443,11 @@ def offcuts(k):
     for x, z, reach, count in OFFCUTS:
         for _ in range(count):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.5)
-            s, tone = r.uniform(0.05, 0.15), r.uniform(0.5, 1.02)
+            s, tone = r.uniform(0.05, 0.15), r.uniform(0.66, 1.02)
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360)).on(pitch=r.uniform(-9, 9), roll=r.uniform(-9, 9))
             if any(inside(ring, g.o[0], g.o[2]) for ring in taken) or swept(g.o[0] + PLACE[0], g.o[2] + PLACE[1]) > 0.2:
                 continue
-            k.block(g, (-s * r.uniform(0.8, 1.5), s), (-0.03, s * r.uniform(0.7, 1.25)), (-s * 0.9, s * r.uniform(0.5, 0.9)), PALE * DUSTY ** r.uniform(0, 1) * tone, 0.018, m=k.fine, worn=0.3, skip="d")
+            k.block(g, (-s * r.uniform(0.8, 1.5), s), (-0.03, s * r.uniform(0.7, 1.25)), (-s * 0.9, s * r.uniform(0.5, 0.9)), PALE * MUDDY ** r.uniform(0, 1) * tone, 0.018, m=k.fine, worn=0.3, skip="d")
 
 
 def lime_pit(k):
@@ -593,11 +669,11 @@ def chips(k):
     total = sum(w * reach**2 for _, _, reach, w in WORK)
     k.tint(k.fine, PALE, 0.0)
     for x, z, reach, w in WORK:
-        for _ in range(int(3500 * w * reach**2 / total)):
+        for _ in range(int(1300 * w * reach**2 / total)):
             a, d = r.uniform(0, 2 * pi), reach * r.power(1.4) * 0.95
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360))
             s = 0.02 + 0.09 * r.power(0.5)
-            k.fine.brush = PALE * r.uniform(0.72, 1.1)
+            k.fine.brush = PALE * MUDDY ** r.uniform(0, 1.2) * r.uniform(0.55, 1.0)
             tip = g.at(r.uniform(-0.3, 0.3) * s, s * r.uniform(0.35, 0.8), r.uniform(-0.3, 0.3) * s)
             n = r.integers(3, 5)
             if swept(g.o[0] + PLACE[0], g.o[2] + PLACE[1]) > 0.4:
@@ -620,7 +696,7 @@ def rubble(k):
             if swept(x + d * cos(a), z + d * sin(a)) > 0.2:
                 continue
             g = here(x + d * cos(a), z + d * sin(a), r.uniform(0, 360)).on(pitch=r.uniform(-16, 16), roll=r.uniform(-16, 16))
-            k.tint(k.fine, PALE * DUSTY ** r.uniform(0, 1) * r.uniform(0.45, 1.0), 0.08)
+            k.tint(k.fine, PALE * MUDDY ** r.uniform(0, 1) * r.uniform(0.62, 1.0), 0.08)
             high = s * r.uniform(0.45, 0.9)
             low = [g.at(p * s * r.uniform(0.75, 1.2), -0.02, q * s * r.uniform(0.6, 1.0)) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             top = [g.at(p * s * r.uniform(0.3, 0.95), high * r.uniform(0.7, 1.1), q * s * r.uniform(0.3, 0.85)) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
