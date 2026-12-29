@@ -44,15 +44,20 @@ static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
     .collect()
 });
 
+/// How broad a street is and where it goes, stretch by stretch, if it is laid beside the line of the plan.
+pub(crate) fn beside_the_plan(street: &str) -> impl Iterator<Item = (f32, &'static [[f32; 2]])> {
+    let own = STRETCHES.iter().filter(move |(name, ..)| *name == street);
+    own.map(|(_, breadth, points)| (*breadth, points.as_slice()))
+}
+
 /// The streets as they are laid. One that goes another way than in the plan comes in stretches.
 pub(super) fn laid(roads: &[Road]) -> Vec<Road> {
     let mut all = Vec::with_capacity(roads.len());
     for road in roads {
-        let own = STRETCHES.iter().filter(|(street, ..)| *street == road.id);
         let before = all.len();
-        all.extend(own.map(|(_, width_m, points)| Road {
-            points: points.clone(),
-            width_m: *width_m,
+        all.extend(beside_the_plan(&road.id).map(|(width_m, points)| Road {
+            points: points.to_vec(),
+            width_m,
             ..road.clone()
         }));
         if all.len() == before {
@@ -222,7 +227,13 @@ mod tests {
                         .polygon
                         .iter()
                         .map(|&corner| segment_distance_squared(corner.into(), a, b).sqrt());
-                    let near = near.fold(f32::MAX, f32::min);
+                    // And from a bend of the street to the walls between them.
+                    let ring = house.polygon.iter().copied().map(Vec2::from_array);
+                    let walls = ring.clone().zip(ring.cycle().skip(1));
+                    let bends = walls.take(house.polygon.len()).flat_map(|(c, d)| {
+                        [a, b].map(|bend| segment_distance_squared(bend, c, d).sqrt())
+                    });
+                    let near = near.chain(bends).fold(f32::MAX, f32::min);
                     assert!(near > road.width_m * 0.5 - 0.01, "{} {near}", house.id);
                 }
             }

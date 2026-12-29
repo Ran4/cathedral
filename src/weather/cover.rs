@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::{
     city::{
-        CutMarginProfile, cut_margin, fronts, roofs,
+        CutMarginProfile, beside_the_plan, cut_margin, fronts, roofs,
         tallage::{COURT_STAIR_ROOF_Z, STAIR_ROOF_X, court_stair_roof_y},
     },
     ground::{City, Ground},
@@ -132,6 +132,7 @@ struct Building {
 
 #[derive(Deserialize)]
 struct Road {
+    id: String,
     points: Vec<[f32; 2]>,
     width_m: f32,
     tier: String,
@@ -181,8 +182,15 @@ impl PrecipitationOcclusionMap {
             if road.tier == "cut" {
                 continue;
             }
-            for segment in road.points.windows(2) {
-                map.rasterize_road_surface(segment[0], segment[1], road.width_m * 0.5);
+            // Puddles lie where its stone does, and that is not always where the plan has it.
+            let mut stretches: Vec<_> = beside_the_plan(&road.id).collect();
+            if stretches.is_empty() {
+                stretches.push((road.width_m, road.points.as_slice()));
+            }
+            for (breadth, points) in stretches {
+                for segment in points.windows(2) {
+                    map.rasterize_road_surface(segment[0], segment[1], breadth * 0.5);
+                }
             }
         }
         for site in &plan.sites {
