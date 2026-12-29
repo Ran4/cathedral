@@ -313,6 +313,13 @@ open house have a place of their own at their post, by the hour
 (`round/at_work.rs`), and a bell that changes only that breaks a talk too. Stock visits and
 production stay paused by talk on purpose.
 
+**Between the bells.** A leg changes only when a bell rings, so thirty of the cast go out from
+half past eight to noon and from one to three (`round/outings.rs`). The hour says which stop
+somebody is bound for, so nothing of it is saved and the legs stay as they are: whoever asks
+the round where somebody is due still gets the post. Only a bearer who is late goes on to the
+works, which the saved walk tells; what they bear (`Round::loads`) is for the eye alone. Needs, rain, the law and a talk come
+before it, a stop breaks no talk, and whoever is out looks for food from the post.
+
 ## Two cities, one plane (`nav/terraces.rs`, `terrain.rs`)
 
 The game has the city twice, on terraces that climb 30 m to the cathedral, which is

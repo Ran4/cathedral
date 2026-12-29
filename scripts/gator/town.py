@@ -474,13 +474,55 @@ class Town:
                         z += long
         for (name, y, tile), triangles in sheets.items():
             t = np.array(triangles, float)
+            edge = hem(t, middle) if name != "soil" else None
             if self.land:
+                edge = edge and self.clear(*edge, middle)
                 t = self.land.lay(t, middle, far)
                 # The sheets lie farther from each other than they do in the game, for they are not quite as round as the ground.
                 y = {"soil": -0.06, "paving": 0.002, "yard": 0.002}.get(name, y)
             p = t.reshape(-1, 2)
             high, normal = self.land.ground.many(p, True) if self.land else (np.zeros(len(p)), np.tile((0.0, 1.0, 0.0), (len(p), 1)))
             self.mesh(name).done.append(np.column_stack([p[:, 0], high + y, p[:, 1], normal, p / tile, np.tile((3.0, 0, 1, 1, 1, 1), (len(p), 1))]).astype(np.float32))
+            if edge is not None and len(edge[0]):
+                (p, out), n = edge, len(edge[0])
+                high, normal = self.land.ground.many(p, True) if self.land else (np.zeros(n), np.tile((0.0, 1.0, 0.0), (n, 1)))
+                q, deep = p + out, 0.9 * np.hypot(*out.T)
+                self.mesh(name).done.append(np.column_stack([q[:, 0], high + y - deep, q[:, 1], normal, (p + 2 * out) / tile, np.tile((3.0, 0, 1, 1, 1, 1), (n, 1))]).astype(np.float32))
+
+    def clear(self, places, outs, middle):
+        """Those of the edges that lie where no wall and no stair is."""
+        rings = self.land.walls.holes + [stair.outline for stair in self.land.stairs]
+        p = (places + outs).reshape(-1, 6, 2).mean(1)
+        p, taken = p[:, 0] + 1j * p[:, 1], np.zeros(len(p), bool)
+        for ring in rings:
+            if abs(ring[0] - complex(*middle)) < 90:
+                turns = np.array([((b - a).conjugate() * (p - a)).imag for a, b in zip(ring, ring[1:] + ring[:1])])
+                taken |= (turns >= 0).all(0) | (turns <= 0).all(0)
+        keep = np.repeat(~taken, 6)
+        return places[keep], outs[keep]
+
+
+def hem(triangles, middle, near=45.0):
+    """The edge of the stone all round a sheet, down into the next (`hem` in terrain_trial/land.rs): the
+    corners of its triangles on the sheet, and how far out each of them is."""
+    name = lambda p, q: tuple(sorted((tuple(np.round(p, 4)), tuple(np.round(q, 4)))))
+    sides, places, outs = {}, [], []
+    for t in triangles:
+        for k in range(3):
+            sides.setdefault(name(t[k], t[(k + 1) % 3]), []).append((t[k], t[(k + 1) % 3], t[(k + 2) % 3]))
+    for used in sides.values():
+        a, b, c = used[0]
+        long = np.hypot(*(b - a))
+        if len(used) > 1 or long < 1e-6:
+            continue
+        n = np.array([a[1] - b[1], b[0] - a[0]]) / long
+        n *= -np.sign(n @ (c - a)) * 0.1
+        cuts = [a + (b - a) * k / ceil(long) for k in range(ceil(long) + 1)]
+        for p, q in zip(cuts, cuts[1:]):
+            if np.hypot(*(p - middle)) < near:
+                places += [p, q, q, p, q, p]
+                outs += [0 * n, 0 * n, n, 0 * n, n, n]
+    return np.array(places).reshape(-1, 2), np.array(outs).reshape(-1, 2)
 
 
 def ears(ring):
