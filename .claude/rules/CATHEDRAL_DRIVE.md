@@ -619,6 +619,9 @@ for those alone, and `ox` only within the Hungry Ox),
 `CATHEDRAL_BANKS_IN_RAIN=1` (march through the two fog banks in thin mist and in the rain of
 `weather rain` too, as before, to measure what it takes) and `CATHEDRAL_NO_VOLUMETRIC_FOG=1`
 (never, not even in fog),
+`CATHEDRAL_BARE_SKY=1` (for measuring, or to lay two pictures side by side: a clear sky is empty, without the clouds of
+`scripts/sky/clouds.py`, and the two grey sheets are drawn under any sky, as before. The line `[weather] CATHEDRAL_BARE_SKY` in the log
+says that it took),
 `CATHEDRAL_NAMESAKE=1` (make certain that a shadow view of the sun gets the number of the
 camera, as chance may do at any start: all shadows are to stay) and `CATHEDRAL_NAMESAKE=stay`
 (leave it so, and whatever is only drawn near by, as people are, loses its shadow: what Bevy
@@ -642,7 +645,7 @@ as before, three times as coarse, to lay two pictures side by side),
 `CATHEDRAL_NO_RUTS=1` (for measuring only: the streets without the ruts of the wagons, the lime under the Stone Gate and the ground
 trodden to earth before the gates of the Cut; the slabs of the Cut and of Tanners' Slip stay),
 `CATHEDRAL_NO_LANTERNS=harne_road,the_cut` (leaves out the lanterns of the streets with these files, on
-iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they cost; `all` for every one. They burn from
+iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they cost; `maps` for those by the maps of the roads, `all` for every one. They burn from
 the dusk to 21:00, so a picture of them is taken between 19:30 and 20:55),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),

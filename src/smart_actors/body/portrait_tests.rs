@@ -168,6 +168,8 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
 
     // Before beards and hair begin: the brow, the bridge of the nose and under both eyes.
     const FACE: [(u32, u32); 4] = [(256, 140), (256, 196), (212, 216), (300, 216)];
+    // On both sides of the seam at the back, just over the edge of the neck.
+    const NAPE: [(u32, u32); 4] = [(486, 366), (26, 366), (456, 366), (56, 366)];
     // The back of the hand, the palm, and the back of a finger, below its first joint and its last.
     const HAND: [(u32, u32); 4] = [(74, 72), (22, 120), (202, 60), (202, 165)];
     // Each of them for itself. The back is the darkest and the palm the lightest, so that neither of
@@ -229,6 +231,10 @@ fn portrait_textures_decode_and_their_skin_matches_the_four_painted_patches() {
                 (sampled - expected).abs() <= 0.00051,
                 "head_{index:02} channel {channel}: {sampled}"
             );
+        }
+
+        for (sampled, expected) in skin_in(&head, NAPE).iter().zip(FACE_NAPE_TONES[index]) {
+            assert!((sampled - expected).abs() <= 0.00051, "the nape of head_{index:02}: {sampled}");
         }
 
         // The hand that goes with this face is a fifth darker, and a little greyer.
