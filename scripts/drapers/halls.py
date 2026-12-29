@@ -760,19 +760,24 @@ def bridge(k, h, other, d=-6.3, wide=2.1, y=3.62, high=2.35, open_=False):
     turn = float(np.degrees(np.arctan2(-(way @ f.z), way @ f.x)))
     f = f.on(0, 0, 0, turn=turn)
     wash = WASH[6] * 0.95
+    # An open one ends within the outer wall of the loft. It comes to it askew, and its posts stood out of the limewash.
+    skip = 0.06 if open_ else 0.0
+    span = long - skip
+    # One reads its floor by day without a lamp, though no sky is seen from it.
+    planks = BOARD * (1.9 if open_ else 0.5)
     for z in (-wide / 2, wide / 2):
-        k.beam(f.at(-0.1, -0.14, z), f.at(long + 0.1, -0.14, z), 0.24, 0.30, OAK, chip=0.03, cut=1.2)
+        k.beam(f.at(0.02 if open_ else -0.1, -0.14, z), f.at(long + 0.1, -0.14, z), 0.24, 0.30, OAK, chip=0.03, cut=1.2)
         for x, back in ((0.15, 1), (long - 0.15, -1)):
             k.strut(f.at(x, -1.35, z), f.at(x + back * 1.0, -0.26, z), 0.18, 0.22, OAK, bow=0.14, ends=(False, False))
     for x in np.arange(0.1, long, 0.26):
-        k.plain(k.oak, f, (x - 0.125, x + 0.125), (-0.05, 0.0), (-wide / 2, wide / 2), BOARD * 0.5, spread=0.2)
+        k.plain(k.oak, f, (x - 0.125, x + 0.125), (-0.05, 0.0), (-wide / 2, wide / 2), planks, spread=0.2)
     for turn, z in ((0, wide / 2), (180, -wide / 2)):
-        w = f.on(0 if turn == 0 else long, 0, z, turn=turn)
-        hole = (long / 2, min(1.5, long - 1.2), 0.95, 1.9)
+        w = f.on(skip if turn == 0 else long, 0, z, turn=turn)
+        hole = (span / 2, min(1.5, long - 1.2), 0.95, 1.9)
         if open_:
             hole = (hole[0] - hole[1] / 2, hole[0] + hole[1] / 2, *hole[2:])
-            k.frame_wall(w, long, high, (), OAK * 0.9, wash, shutters=0, braces=True, stud=0.8, inner=(hole,))
-            k.panel(w.on(long, 0, -0.10, turn=180), long, high + 0.1, ((long - hole[1], long - hole[0], *hole[2:]),), wash * 0.8, z=0.0)
+            k.frame_wall(w, span, high, (), OAK * 0.9, wash, shutters=0, braces=True, stud=0.8, inner=(hole,))
+            k.panel(w.on(span, 0, -0.10, turn=180), span, high + 0.1, ((span - hole[1], span - hole[0], *hole[2:]),), wash * 0.8, z=0.0)
             for x in hole[:2]:
                 k.beam(w.at(x, hole[2] - 0.08, -0.03), w.at(x, hole[3] + 0.08, -0.03), 0.09, 0.16, OAK * 0.8, up=w.z, chip=0)
             for v in hole[2:]:
