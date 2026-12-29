@@ -1751,6 +1751,8 @@ def build(street):
             alley.build(k, h, city, np.random.default_rng(street.dice[4] + 710 + n))
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, [(-h.half, h.half, -9.0, h.low)], (), (), (), STAND, "", None))
+        if city == TERRACES and city in street.stands_in and len(street.ground.get("stands", ())) != len(street.stands):
+            raise SystemExit(f"{street.name}: ground/{street.name}.json was measured for other stands: run ground.py")
         for name in dict.fromkeys([name for name, *_ in street.stands] + list(street.wash)) if city in street.stands_in else ():
             h, k = by_id[name], Kit(street.dice[4] + 500)
             for n, (owner, u, d, turn, what) in enumerate(street.stands):

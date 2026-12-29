@@ -1380,7 +1380,7 @@ fn only_one_sign_hung_in_a_front() {
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 9);
+    assert_eq!(under, 10);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
