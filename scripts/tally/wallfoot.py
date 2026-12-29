@@ -98,16 +98,28 @@ class Foot(Land):
         stop(k, self, on_map(self, *(s.at(a, 0, b) for a, b in ((u[0], d[0]), (u[1], d[0]), (u[1], d[1]), (u[0], d[1])))), g[0] - low, g[1] + high)
 
     def dry(self, s, u, d, high):
-        """A roof that the rain meets, by the wall of the house that all this is told of."""
+        """A roof that the rain meets, by the wall of the house that all this is told of. That wall may stand askew to it, and then the roof is told
+        in strips, each as deep as the roof is there."""
         if self.afar:
             return
         h, c = self.h, []
-        for a in u:
-            for b in d:
-                q = (s.at(a, 0, b)[[0, 2]] + self.middle) - h.middle
-                c.append((float(q @ h.side.along[[0, 2]]), float(q @ h.side.out[[0, 2]])))
-        xs, ys = zip(*c)
-        h.tents.append((min(xs), max(xs), 0.0, min(ys), max(ys), high, 0.0))
+        for a, b in ((u[0], d[0]), (u[1], d[0]), (u[1], d[1]), (u[0], d[1])):
+            q = (s.at(a, 0, b)[[0, 2]] + self.middle) - h.middle
+            c.append((float(q @ h.side.along[[0, 2]]), float(q @ h.side.out[[0, 2]])))
+        low, high_ = min(x for x, _ in c), max(x for x, _ in c)
+        askew = abs(float(s.along[[0, 2]] @ h.side.out[[0, 2]]))
+        askew = min(askew, (1 - min(askew, 1.0) ** 2) ** 0.5)
+        n = 1 if askew < 0.05 else max(1, round((high_ - low) / max(1.0, 0.5 / askew)))
+        cuts = np.linspace(low, high_, n + 1)
+        for x0, x1 in zip(cuts, cuts[1:]):
+            mid, ys = (x0 + x1) / 2, []
+            for (a, y0), (b, y1) in zip(c, c[1:] + c[:1]):
+                if min(a, b) <= mid <= max(a, b) and abs(a - b) > 1e-9:
+                    ys.append(y0 + (y1 - y0) * (mid - a) / (b - a))
+            if n == 1:
+                ys = [y for _, y in c]
+            if max(ys) - min(ys) > 0.6:
+                h.tents.append((float(x0), float(x1), 0.0, min(ys), max(ys), high, 0.0))
 
 
 PIECES, AFAR = {}, {}

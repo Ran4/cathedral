@@ -931,7 +931,7 @@ def by_the_gate(k, foot, r):
     """The first stair, and behind it a garden within pales, whose shed has straw on its roof and straw in it."""
     stair(k, foot, 45.8, r, under="door")
     shed(k, foot, 72.2, 6.0, 3.1, back=3.7, front=2.25, roof="thatch", sides=("wattle", "wattle"), before="low", within=filled("hay", up=0.85), r=r)
-    fence(k, foot, [(70.6, 0.5), (70.6, 11.9), (82.0, 11.9), (82.0, 0.5)], "pales", 1.2, gate=(26.6, 1.3, 65), r=r)
+    fence(k, foot, [(70.6, 0.5), (70.6, 11.9), (82.0, 11.9), (82.0, 0.5)], "pales", 1.2, gate=(26.6, 1.4, 92), r=r)
     beds(k, foot, 71.8, (4.6, 10.9), ("cabbage", "kale", "beans", "leek", "cabbage", "bare", "leek"), r)
     weeds(k, foot, (70.8, 81.8), (11.2, 11.7), 34, r)
     if not foot.afar:
@@ -1091,7 +1091,7 @@ def rakers(k, foot, r):
     fence(k, foot, [(161.6, 17.8), (170.6, 17.3), (170.6, 0.5)], "pales", 1.2, r=r, tone=0.9)
     # The byre.
     shed(k, foot, 120.2, 8.6, 4.2, back=4.4, front=2.5, roof="thatch", sides=("boards", "boards"), before="doors", r=r)
-    fence(k, foot, [(118.8, 0.5), (118.8, 16.0), (134.0, 16.4), (134.0, 0.5)], "rails", 1.25, gate=(25.0, 2.6, 25), r=r)
+    fence(k, foot, [(118.8, 0.5), (118.8, 16.0), (134.0, 16.4), (134.0, 0.5)], "rails", 1.25, gate=(25.0, 2.6, 78), r=r)
     if not foot.afar:
         # Pails upside down on a rail.
         for x in (129.9, 132.7):
@@ -1203,11 +1203,11 @@ def leases(k, foot, r):
             k.barrel(f, 0.33, 0.92, GREY * r.uniform(1.2, 1.6), full=vec(0.09, 0.10, 0.10), n=11, solid=False)
 
     # 1. Wattle, and all of it in rows.
-    fence(k, foot, [(290.8, 0.5), (290.8, 13.4), (300.4, 13.4)], "wattle", 1.15, gate=(20.6, 1.2, 70), r=r)
+    fence(k, foot, [(290.8, 0.5), (290.8, 13.4), (300.4, 13.4)], "wattle", 1.15, gate=(20.6, 1.4, 94), r=r)
     beds(k, foot, 291.6, (1.4, 12.2), ("cabbage", "leek", "beans", "cabbage", "kale", "leek"), r)
     butt(299.6, 1.0)
     # 2. Whatever there was: doors, a shutter, the end of a bed. She is seventy-one, and grows most of all.
-    fence(k, foot, [(300.8, 0.5), (300.8, 13.9), (310.6, 13.9), (310.6, 0.5)], "doors", 1.15, gate=(21.4, 1.2, 80), r=r)
+    fence(k, foot, [(300.8, 0.5), (300.8, 13.9), (310.6, 13.9), (310.6, 0.5)], "doors", 1.15, gate=(21.4, 1.4, 88), r=r)
     beds(k, foot, 301.7, (3.8, 12.6), ("beans", "cabbage", "kale", "beans", "leek", "cabbage"), r)
     shed(k, foot, 301.6, 2.9, 2.3, back=2.9, front=2.0, roof="boards", sides=("boards", "boards"), before="doors", r=r)
     butt(305.4, 1.0)
@@ -1235,6 +1235,7 @@ def leases(k, foot, r):
     k.dark.brush = vec(0.22, 0.18, 0.14)
     k.dark.quad(hut.at(a, g - 0.2, 0.5), hut.at(b, g - 0.2, 0.5), hut.at(b, g + 1.2, 0.5), hut.at(a, g + 1.2, 0.5), normal=hut.out)
     foot.stops(k, hut, (a - 0.38, b + 0.38), (0.0, 3.0), 2.35)
+    foot.dry(hut, (a - 0.35, b + 0.35), (0.35, 2.95), g + 1.65)
     if not foot.afar:
         for _ in range(26):
             i, j = r.uniform(0.3, n - 0.3), r.uniform(0.3, n - 0.3)
@@ -1255,12 +1256,12 @@ def leases(k, foot, r):
     sow(k, foot, 317.2, 3.7, -160, r, 0.86, vec(0.170, 0.125, 0.105))
     foot.stops(k, foot.side(317.5, 2.9), (-0.8, 0.8), (-1.2, 1.2), 0.5)
     # 3. Pales, with a row of beans against the sun.
-    fence(k, foot, [(336.8, 0.5), (336.8, 13.2), (346.6, 13.2)], "pales", 1.2, gate=(20.6, 1.2, 60), r=r)
+    fence(k, foot, [(336.8, 0.5), (336.8, 13.2), (346.6, 13.2)], "pales", 1.2, gate=(20.6, 1.4, 90), r=r)
     beds(k, foot, 337.6, (3.4, 12.0), ("leek", "cabbage", "bare", "beans", "kale", "cabbage"), r)
     shed(k, foot, 341.4, 4.2, 2.6, back=3.2, front=2.1, roof="thatch", sides=("wattle", "low"), within=filled("tools"), r=r)
     butt(340.4, 1.0)
     # 4. Nobody's now.
-    fence(k, foot, [(347.0, 0.5), (347.0, 12.9), (356.6, 12.7), (356.6, 0.5)], "rails", 1.1, gate=(20.0, 1.3, 95), r=r, tone=0.85)
+    fence(k, foot, [(347.0, 0.5), (347.0, 12.9), (356.6, 12.7), (356.6, 0.5)], "rails", 1.1, gate=(20.0, 1.6, 95), r=r, tone=0.85)
     beds(k, foot, 348.0, (1.6, 11.6), ("fallow", "fallow", "kale", "fallow", "fallow", "fallow"), r)
     if not foot.afar:
         for _ in range(64):
