@@ -968,6 +968,12 @@ pub(super) fn compose_environment(
         step(open * (1.0 - closed) * set)
     };
     let haze = in_low_sun(haze, gold * gold * shining).mix(&blue.into(), dark);
+    // Until the haze of the day is light enough itself. In the evening the sun is lower when its
+    // light is as weak.
+    let risen = smoothstep((sky.sun.y - 0.1) / 0.04) * (1.0 - smoothstep((lit - 0.07) / 0.45));
+    let first = FIRST_LIGHT * key.luminance().min(0.07) * risen;
+    let haze = LinearRgba::from_vec3(haze.to_linear().to_vec3() + first);
+    let haze = Color::from(Srgba::from(haze));
     let high = sky.moon.map_or(sky.sun.y, |moon| moon.direction.y);
     let air = air_before_the_land(haze, key, step(high));
     let noon = LinearRgba::rgb(1.0, 0.93, 0.80);
@@ -1133,6 +1139,10 @@ const AIR_TAKES: Vec3 = Vec3::new(0.023, 0.040, 0.082);
 /// directions.
 const AIR_LENDS: Vec3 = Vec3::new(0.042, 0.109, 0.291);
 const AIR_DIMS: Vec3 = Vec3::new(0.214, 0.379, 0.601);
+
+/// What the sun adds to the sky over the land in the first minutes of the morning, were its light
+/// full. The haze has the blue of the night still, and lay as a dark field under that sky.
+const FIRST_LIGHT: Vec3 = Vec3::new(0.83, 0.72, 0.29);
 
 /// How the haze is coloured by the low sun. The sky over the land is brown and golden then all
 /// round, and the haze under it was as blue as at noon. Where the gold round the sun came to an

@@ -1,7 +1,7 @@
 use super::{
     super::{
-        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, INDOORS, NIGHT_SHADE, VEIL_M, Veil,
-        in_low_sun, shade_light, veil_mesh,
+        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, HAZE_BEFORE_THE_NIGHT, INDOORS,
+        NIGHT_SHADE, VEIL_M, Veil, in_low_sun, shade_light, veil_mesh,
     },
     *,
 };
@@ -926,6 +926,55 @@ fn the_haze_is_not_blue_under_a_golden_sky() {
     }
     let (closed, _) = at(&mut app, 19.5);
     assert!(red(closed) < red(noon), "{closed:?}");
+}
+
+/// The sun is well up when its light begins, and the sky is lighter at once. The haze kept the blue
+/// of the night for some minutes, and lay as a dark field under that sky.
+#[test]
+fn the_haze_grows_light_as_soon_as_the_sky() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    app.world_mut().spawn((Sun, DirectionalLight::default()));
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    let at = |app: &mut App, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let haze = fog.single(world).unwrap().color.to_linear();
+        let mut veils = world.query::<(Entity, &Veil)>();
+        let (blue, _) = veils
+            .iter(world)
+            .find(|(_, veil)| **veil == Veil::Dark)
+            .unwrap();
+        (haze, material(world, blue).base_color.to_linear())
+    };
+    // The sky low over the roofs at five past five, away from the sun, in linear light, from
+    // pictures of the game.
+    let sky = LinearRgba::rgb(0.100, 0.133, 0.250);
+    let (haze, blue) = at(&mut app, 5.083);
+    for (of, haze, sky) in [
+        ("red", haze.red, sky.red),
+        ("green", haze.green, sky.green),
+        ("blue", haze.blue, sky.blue),
+    ] {
+        let share = haze / sky;
+        assert!((0.65..0.95).contains(&share), "{of}: {share}");
+    }
+    // Control: with the blue behind the night alone it is half as light.
+    let share = blue.luminance() * HAZE_BEFORE_THE_NIGHT / sky.luminance();
+    assert!(share < 0.6, "{share}");
+    // It does not grow much darker again before the day comes.
+    let mut last = 0.0;
+    for minute in (0..120).step_by(3) {
+        let hour = 5.0 + f64::from(minute) / 60.0;
+        let level = at(&mut app, hour).0.luminance();
+        assert!(level > last * 0.95, "{hour}: {level} after {last}");
+        last = level;
+    }
 }
 
 /// The colour of a dome so many degrees over the horizon, or in the glow so many from the sun.
