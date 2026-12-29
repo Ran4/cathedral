@@ -1673,6 +1673,11 @@ impl Engine {
     ) -> Self {
         // The caller has seen that it is also that of this run's map.
         let geometry = checkpoint.geometry;
+        debug_assert_eq!(
+            geometry,
+            geometry_fingerprint(config.nav.as_deref(), &area_map, &config.shelters),
+            "a checkpoint is verified before it is restored"
+        );
         let EngineState {
             mut world,
             mut scheduler,

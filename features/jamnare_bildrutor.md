@@ -135,7 +135,8 @@ alla 28 skydd, i båda städernas nät.
   det som ritas, inte en sparning. Den tog 4 ms i utvecklingsbygget. I release tar den omkring 2,6 ms, ungefär varannan sekund,
   och bildrutan blir inte längre av den (50, leverans 1022). Där är det rundan som är kvar av topparna.
 * **Sparningen** är något annat. Spelet sparar bara med F6 eller i ett manus, aldrig av sig självt. Kopian av
-  staden tas på huvudtråden, oftast 2,3 till 5 ms. Med `CATHEDRAL_PERF` står den som `pump: saving` i `perf_frames.jsonl`. Den
+  staden tas på huvudtråden. Den tog oftast 2,3 till 5 ms i utvecklingsbygget, då kontrollsumman över gatunätet räknades om varje gång
+  (till och med 51). Med `CATHEDRAL_PERF` står den som `pump: saving` i `perf_frames.jsonl`. Den
   delas inte upp på flera bildrutor (orkestratorns beslut 2026-12-29), om den inte tar mer än 10 ms med 1 000 extra invånare.
 * **Avståndstabellerna** i förväg i stället för första gången någon frågar. De gav de längsta `turns` i 45, 10,0 ms.
 * **Full optimering av simuleringen** (`opt-level = 3`, incheckningen `50a33e7` på `vertical/t3c-jonet-och-opt`). Den är inte med
