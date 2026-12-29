@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **plan, inget ritat och inget byggt.** Till bygge 55 (`uppdrag/55.md`), efter ja från orkestratorn. Norr och öster har bellstand (`M15_vid_murens_fot.md`).
+Status: 2026-12-30 · **orkestratorn har sagt ja till alla sju (1177). Alla har en första form i `scripts/tally/wallfoot_south.py`, men inget är packat, ritat i Blender eller byggt.** Till bygge 55 (`uppdrag/55.md`). Norr och öster har bellstand (`M15_vid_murens_fot.md`).
 
 # M15B · Vid murens fot, söder, väster och nordvästra hörnet
 
@@ -10,20 +10,20 @@ platser och mellan dem de gemensamma delarna (`scripts/tally/wallfoot.py`, 1167)
 1. **Sakerna når fram till gatans kant.** Då blir det en gata igen, i stället för ett fält med saker i.
 2. **Trångt, sedan öppet.** Vid platserna är det 4 till 7 meter fritt, och 10 vid den sista.
 3. **Något över huvudet:** säckarna, stöttorna och tvätten.
-4. **Ingen sträcka är tom i mer än 35 meter.**
+4. **Ingen sträcka är tom i mer än 35 meter.** Hus och torn som står tätt mot muren räknas med, som saltkällaren mellan båten och barken.
 5. **Solen avgör var det odlas.** Räknat ur `solar_direction`: norra murens insida har sol från 12 till kvällen, södra från morgonen till 12, västra bara före 8 och efter 16.
 
 ## De sju platserna, viktigast först
 
 | | Plats och kamera | Det man ser | Vem och varför |
 |---:|---|---|---|
-| **1** | **Det gamla Stone House,** `kv-S-07` | Bottenvåningen av fängelset som hageln dömde ut, utan tak. Gaveln mot porten är ett tre meter brett galler, och tätt bakom det står **en kärra med kedjan genom hjulet och runt gallret**. I nästa cell tunnor utan märke, i den sista en säng. Bredvid ett öppet stall med sex fack fulla av gods, och framför det en bom som står rest med en korg sten som motvikt | Tullen håller varor där de förr höll folk. **Renn Crake** (24, fraktmäklare, `omb_i0520`) säljer "space that is already let": ett av de sex facken är tomt men har tre namn på stolpen |
+| **1** | **Det gamla Stone House,** `kv-S-07` | Bottenvåningen av fängelset som hageln dömde ut, utan tak. I långsidan, närmast porten, sitter ett tre meter brett galler, och tätt bakom det står **en kärra tippad på bakänden, med kedjan genom hjulet och runt tre av stängerna**. Gaveln mot porten har bara en liten glugg med galler. I nästa cell tunnor utan märke, i den sista en säng. Bredvid ett öppet stall med sex fack fulla av gods, och framför det en bom som står rest med en korg sten som motvikt | Tullen håller varor där de förr höll folk. **Renn Crake** (24, fraktmäklare, `omb_i0520`) säljer "space that is already let": ett av de sex facken är tomt men har tre namn på stolpen |
 | **2** | **Säckarna och arrendena,** `kv-N-01` och `02` | Ett fyrtiotal av Seven Lofts kornsäckar hänger på tork i fem rader **tvärs över gatan**. Mot muren sex täppor med låga stängsel, och en sak per täppa som syns på håll: lin i blå blom, fyrkanter som är exakt lika stora, en skylt vid varje rad, en som ingen har skött | **Renna Kern** (36, bokbindare, `omb_i0032`) har en läckande sko och bryter lin till tråden. **Dunstan Mere** (18, räkenskapsförare, `omb_i0290`). **Grigor Kern** (25, informator, `omb_i0263`) |
 | **3** | **Barkkvarnen,** `kv-S-04` | En stående sten som rullar runt i ett stenspår, under ett lågt runt tak på åtta stolpar. Marken är nött i en ring. På andra sidan gatan ligger bark under halm, på meterhöga stenar | **Gile Tarn** (63, garvarmästare, `omb_f0369`) har tolv gropar på Tanners' Slip, och till garvningen går det åt mald bark. Oxen är inte där: oket hänger på bommen |
-| **4** | **Stöttorna över gränden,** `kv-V-03` | Fem grova bjälkar från stadsmuren till två hus som lutar sig mot den, 3,6 till 6 meter upp. På varje sitter avtalet, en liten tavla under eget tak, med en ny tavla för varje gång det förnyats | **Ede Nett** (59, ställningsbyggare, `omb_i0319`) bor i det ena huset. Hens märke sitter på bjälkarna, och på stängerna som maren ställer 13 meter bort (1174) |
-| **5** | **Renns torra rum,** `kv-S-02` | En uppochnervänd flodbåt på ben av sten och virke. Golvet ligger på 2,2 meter, högre än den översta flodlinjen på muren. **Varje bräda är olik de andra,** med främmande märken, för allt är bärgat, och bara hälften är lagt. En stege upp. Under den något stort under ett segel | **Renn of the Slip** (24, bärgare, `omb_i0155`) vill ha "a dry room above the tideline" och har det inte än |
-| **6** | **Packsadlarna,** norr om Wool Gate, första svängen | Under ett långt lågt tak hänger **sadlarna från ullkaravanerna på rad över en stång,** med randiga täcken i krapp och vejde, och grimmor med bjällror i bjälken. Bredvid en stång till, där bogträna torkar. En krok är tom | Där lagas seldon medan djuren vilar. **Hugh Crake av Brede** (41, handlar längs vägen) förlåter hellre "a late gate than a vague tally", så varje krok har en skåra |
-| **7** | **Handkärrans hus,** `kv-S-08`, där gränden bakom husen börjar | Grändens enda handkärra, lagad på fem sätt, bor bättre än folk: ett eget litet hus med spåntak. Hela gaveln är öppen mot gatan, och **skaklarna och ett hjul sticker ut över tröskeln**. Två lass väntar på sin tur. Tvätt från huset bredvid till muren | **Aubin Wick** (43, `omb_i0439`) och **Idonea Wren** (20, `omb_f0351`) bor längre in i gränden och vill båda låna en handkärra i en timme i dag |
+| **4** | **Stöttorna över gränden,** `kv-V-03` | Fem grova bjälkar från stadsmuren till två hus som lutar sig mot den, 3,6 till 6 meter upp. På varje sitter avtalet, en liten tavla under eget tak, med en ny tavla för varje gång det förnyats | **Ede Nett** (59, ställningsbyggare, `omb_i0319`) bor i det ena huset. Hens märke, två ringar i röd ockra, sitter på bjälkarna och på stängerna som maren ställer 13 meter bort (1174, 1179) |
+| **5** | **Renns torra rum,** `kv-S-02` | En uppochnervänd flodbåt på åtta ben av virke. Golvet ligger på 2,15 meter, så man behöver stegen. **Varje bräda är olik de andra,** med främmande märken, för allt är bärgat, och bara hälften är lagt. En stege upp. På golvet, under skrovet, något stort under ett segel | **Renn of the Slip** (24, bärgare, `omb_i0155`) vill ha "a dry room above the tideline" och har det inte än |
+| **6** | **Packsadlarna,** norr om Wool Gate, första svängen | Under ett långt lågt tak hänger **sadlarna från ullkaravanerna på rad över en stång,** med randiga täcken i krapp och vejde, och grimmor med bjällror i bjälken. Bredvid en stång till, där bogträna torkar. En krok är tom, fast den har sina skåror | Där lagas seldon medan djuren vilar. **Hugh Crake av Brede** (41, handlar längs vägen) förlåter hellre "a late gate than a vague tally", så varje krok har en skåra |
+| **7** | **Handkärrans hus,** `kv-S-08`, där gränden bakom husen börjar | Grändens enda handkärra, lagad på fem sätt, bor bättre än folk: ett eget litet hus med spåntak. Hela gaveln är öppen mot gatan, och **skaklarna och hjulen sticker ut över tröskeln**. Två lass väntar på sin tur. Tvätt från huset bredvid till muren | **Aubin Wick** (43, `omb_i0439`) och **Idonea Wren** (20, `omb_f0351`) bor längre in i gränden och vill båda låna en handkärra i en timme i dag |
 
 **Räcker inte tiden** stryks de i ordningen 7, 6, 5. Delarna från 1167 tar då deras plats, så att ingen sträcka blir tom.
 
@@ -44,17 +44,17 @@ bikupor, vedskjul med fack, svinstia, vagn på bockar, hönsfällan, och räcken
 
 ## Mått
 
-Räknat för 145 ytor mot båda städernas gångnät (de före bakningen i 54), dörrar, platser där folk står, husen, terrassmurarna, hindren som finns och vagnarnas väg.
-**Ingen krock i någon av städerna.** Hörnen till varje yta ligger i `underlag/evidence/wickmarket/murfot/hinder-55-soder.tsv`.
+Räknat i planen för 145 ytor mot båda städernas gångnät (de före bakningen i 54), dörrar, platser där folk står, husen, terrassmurarna, hindren som finns och vagnarnas väg.
+**Ingen krock i någon av städerna.** Hörnen till varje yta i planen ligger i `underlag/evidence/wickmarket/murfot/hinder-55-soder.tsv`. Höjderna i tabellen är de som formen har nu. **De riktiga hindren räknas om när allt är packat.**
 
 | | x | z | Högsta höjd | Smalaste gatan | Närmaste gånglinje |
 |---:|---|---|---:|---:|---:|
-| 1 | −353 till −330 | −46 till 6 | 4,4 m, bommens topp 6 m | 5,1 m | 1,9 m |
+| 1 | −353 till −330 | −46 till 6 | 5,9 m vid muren, stallet 4,9, bommens topp 6 | 5,1 m | 1,9 m |
 | 2 | 313 till 341 | 209 till 303 | 4,6 m | 4,1 m | 1,2 m |
-| 3 | −340 till −317 | −242 till −202 | 4,6 m | 6,8 m | 2,7 m |
+| 3 | −340 till −317 | −242 till −202 | 5,6 m | 6,8 m | 2,7 m |
 | 4 | 142 till 174 | 328 till 338 | 6 m | 4,4 m, som i dag | över huvudet |
-| 5 | −320 till −314 | −326 till −313 | 4,3 m | 6,8 m | 2,4 m |
-| 6 | 11 till 52 | 328 till 332 | 3,0 m | 5,6 m | 1,4 m |
+| 5 | −320 till −314 | −326 till −313 | 4,6 m | 6,8 m | 2,4 m |
+| 6 | 11 till 52 | 328 till 332 | 4,0 m | 5,6 m | 1,4 m |
 | 7 | −349 till −331 | 12 till 41 | 2,9 m | 10 m | 3,6 m |
 
 * **Fritt under det som hänger:** minst 2,6 m under säckarna och tvätten och 3,4 m under stöttorna. Bommen hänger inte över gatan.
@@ -72,6 +72,31 @@ Räknat för 145 ytor mot båda städernas gångnät (de före bakningen i 54), 
 | The Cut till Wool Gate | ved · strävpelare · lina över gränden · ris och tunnor med ett plank emellan, vid den gemensamma ugnen |
 | Wool Gate till nordvästra hörnet | spånskjul med bänk · täppa vid kyrkan · brädskjul med tunnor · plank · ved · **trappa** · halmskjul med täppa · strävpelare · spånskjul med redskap |
 
+## Så är den delad
+
+Arton sträckor i `SOUTH_WALL` (`scripts/tally/streets.py`), var och en med en egen fil och en rad i `YARDS` (`src/city/fronts.rs`). **Inget i en sträcka ligger mer än 45 meter från dess mitt,** för det kräver provet. Den enkla formen tar vid 95 meter från **husväggen** som sträckan hänger på, så huset måste ligga nära. Där det inte gör det (Stone House, barken, säckarna) är avståndet 125 meter.
+
+| Fil | Innehåll | Hus |
+|---|---|---|
+| `wall_reed` | halmskjul med tunnor, ved | `omb_i0303` |
+| `wall_boat` | **plats 5**, strävpelare | `omb_f0369` |
+| `wall_bark` | **plats 3**, strävpelare | `omb_i0007` |
+| `wall_watch` | trappa, brädskjul med redskap | `omb_f0367` |
+| `wall_river` | **plats 1** | `omb_i0261` |
+| `wall_barrow` | **plats 7**, strävpelare, två linor med tvätt | `omb_i0520` |
+| `wall_yarn` | plank, stänger, två linor med garn | `omb_i0106` |
+| `wall_byre` | ris, hage och skjul med hö | `omb_f0351` |
+| `wall_corner` | ved bakom stängsel, ris | `omb_i0557` |
+| `wall_west` | tomt halmskjul, brädskjul med redskap | `omb_i0298` |
+| `wall_mended` | strävpelare, plank | `omb_i0361` |
+| `wall_alley` | ved, strävpelare, lina med tvätt | `omb_i0429` |
+| `wall_ovens` | ris och tunnor vid den gemensamma ugnen | `omb_i0031` |
+| `wall_saddles` | **plats 6**, skjul med bänk, täppa vid kyrkan | `omb_i0545` |
+| `wall_shores` | **plats 4**, brädskjul med tunnor, plank | `omb_f0252` |
+| `wall_stair` | ved, trappa, halmskjul med täppa, strävpelare | `omb_i0301` |
+| `wall_slips` | **plats 2**, första halvan, och spånskjul med redskap | `omb_i0510` |
+| `wall_sacks` | **plats 2**, säckarna och andra halvan | `omb_i0016` |
+
 ## Farten
 
 * Högst 20 000 trianglar nära för plats 1 och 2, högst 12 000 för de andra, 1 000 på håll per plats. **Högst 0,2 ms per plats, mätt var för sig** med `CATHEDRAL_NO_FRONTS=NAMN`.
@@ -79,9 +104,9 @@ Räknat för 145 ytor mot båda städernas gångnät (de före bakningen i 54), 
 
 ## Beror på andra
 
-* **Tanners:** att spåren efter Stone House ligger kvar på muren, och att arrendenas kupor och spaljéer helst flyttar till norra muren (1165). Vid nej gör jag spaljéerna själv. Plats 4 vill ha slät mur mellan x 142 och 181.
+* **Tanners har sagt ja (1180):** kuporna och spaljéerna kommer i fyra av de sex täpporna, inte i de två där redskapsskjulen står mot muren. Muren är slät mellan x 142 och 181. Måtten efter Stone House ligger fast. Flyttas ett stängsel måste tanners få veta det.
 * **Gator:** gatans nya linje i väster, runt tornen (1165). Plats 4 och 6 står rätt även utan den, men då går man på jord.
-* **Folk:** gärna ett par ärenden till sadlarna. Dit går ingen i dag.
+* **Folk:** gångnätet måste bakas om med hindren, för 62 av 211 stod närmare en gånglinje än dagens nät tillåter (räknat 2026-12-29, närmast 1,24 m). Gärna också ett par ärenden till sadlarna. Dit går ingen i dag. **Fyra personer börjar dagen mitt i det nya:** Bertran Hobbe (`e7mil`) i det tomma facket, som därför är det tredje, Gile Wren (`p006x`) och Warin Wren (`p007o`) i var sin täppa, och Dunstan Crake (`c3wnk`) två meter från ett skjul. Grindarna är vida nog att gå genom, men nätet måste veta det.
 * **Bild:** `V-03` till `V-08` står i eller utanför muren. Förslag på nya lägen, som tillägg till de 52: (182,4; 333,6), (126,4; 331,6), (70,3; 333,4), (14,2; 333,6), (−41,9; 333,4), (−98,1; 332,4), alla mot söder.
 
 ## Det som fäller planen
