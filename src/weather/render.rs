@@ -740,6 +740,8 @@ fn tile_value_noise(x: f32, y: f32, cells: u32, seed: u64) -> f32 {
 /// sample, even if a bridge update or a load arrives during this frame.
 pub(super) struct Sky {
     night: f32,
+    /// How much of the day is left in the haze and the clouds.
+    far: f32,
     moon: Option<moon::Moon>,
     /// Where the sun is.
     sun: Vec3,
@@ -750,6 +752,11 @@ pub(super) struct Sky {
 impl Sky {
     fn tint(&self, day: Color, night: Color) -> Color {
         day.mix(&night, self.night)
+    }
+
+    /// The same for the haze and the clouds, which grow dark before the rest.
+    fn tint_far(&self, day: Color, night: Color) -> Color {
+        night.mix(&day, self.far)
     }
 }
 
@@ -807,6 +814,7 @@ pub(super) fn compose_environment(
     };
     let mut sky = Sky {
         night: 1.0 - smoothstep(lit / 0.4),
+        far: (lit / HAZE_DIMS).min(1.0),
         moon: moon::Moon::at(clock, &weather),
         sun: solar_direction(fraction),
         veils: [Color::NONE; 6],
@@ -915,7 +923,7 @@ pub(super) fn compose_environment(
 
     let city = city.map_or(City::Level, |city| *city);
     let sight = clear_sight(city, &weather);
-    let haze = sky.tint(
+    let haze = sky.tint_far(
         Color::srgb(
             0.67 - cloud * 0.13,
             0.75 - cloud * 0.13,
@@ -953,7 +961,7 @@ pub(super) fn compose_environment(
         haze.with_alpha(1.0 - dark),
         air.with_alpha(air.alpha() * (1.0 - dark)),
         Color::from(glow).with_alpha(shining),
-        // It is closed long before the haze of the day is gone.
+        // It is closed long before the one that lies there by day is gone.
         haze.with_alpha((6.0 * dark).min(1.0)),
     ];
     for (entity, transform, mut fog, environment, has_volumetric) in &mut cameras {
@@ -1039,6 +1047,12 @@ pub(super) fn compose_environment(
     }
     sky
 }
+
+/// The haze grows dark once so little is left of the daylight, at six in the evening, as the sky
+/// over it does. In the morning it has the colours of the day a little after six. When it kept them
+/// until half past seven in the evening it was twice as light as that sky, and the houses at the
+/// end of a street shone. So would the clouds before it.
+const HAZE_DIMS: f32 = 0.75;
 
 /// How dense the two fog banks are in full fog. The sun loses its light over the whole
 /// breadth of a bank before it lights any of it, so a dense one is dark and blackens the
@@ -1305,7 +1319,7 @@ pub(super) fn animate_sky(
         set_base_color_if_changed(
             &mut materials,
             &material_handle.0,
-            sky.tint(
+            sky.tint_far(
                 Color::srgba(shade, shade + 0.025, shade + 0.045, alpha),
                 Color::srgba(shade * 0.28, shade * 0.34, shade * 0.43, alpha),
             ),

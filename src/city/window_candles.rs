@@ -451,9 +451,9 @@ struct Candles {
     lit: Vec<Pane>,
     households: Vec<Household>,
     clerks: Vec<Household>,
-    /// In the taverns and the lodging houses where nobody lives. Whoever lives in one lights it.
+    /// In the taverns and the lodging houses.
     taverns: Vec<Household>,
-    /// Higher up in the houses where somebody lives.
+    /// Higher up in those, and in the houses where somebody lives.
     above: Vec<Household>,
     census: Option<(usize, usize)>,
     buffer: Handle<ShaderBuffer>,
@@ -471,12 +471,13 @@ impl Candles {
         let census = town.map(|t| (t.characters.len(), t.places.len()));
         if loaded || self.census != census {
             let residents = town.map(Layout::residents).unwrap_or_default();
-            let above = residents.keys().filter_map(|&id| self.layout.above.get(id));
+            let inns = town.into_iter().flat_map(|_| &self.layout.taverns);
+            let inns: Vec<_> = inns.collect();
+            let open = inns.iter().map(|(id, _)| id.as_str());
+            let above = residents.keys().copied().chain(open);
+            let above = above.filter_map(|id| self.layout.above.get(id));
             self.above = above.flatten().cloned().collect();
-            let taverns = self.layout.taverns.iter();
-            let taverns =
-                taverns.filter(|(id, _)| town.is_some() && !residents.contains_key(id.as_str()));
-            self.taverns = taverns.map(|(_, company)| company.clone()).collect();
+            self.taverns = inns.into_iter().map(|(_, home)| home.clone()).collect();
             self.households = self.layout.households(residents);
             let lit = self.households.iter().chain(&self.taverns);
             let clerks = town.map(|_| self.layout.clerks(lit));
