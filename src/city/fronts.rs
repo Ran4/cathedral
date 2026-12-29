@@ -1113,6 +1113,9 @@ pub(super) fn spawn(
 ) {
     let lit = works::Lit::new(palette, pictures);
     for street in KNOWN.all() {
+        // Before a front the house throws the shadow, and its stones are flat on that. In a yard they are walls of
+        // their own, that stand free in the sun.
+        let free = KNOWN.yards.iter().any(|yard| yard.file == street.file);
         works::light(commands, assets, &lit.flame, street, trial);
         // The meshes and the triangles close by, and those for far away.
         let mut count = [[0; 2]; 2];
@@ -1129,11 +1132,11 @@ pub(super) fn spawn(
                 "tile" => (&stuff.tile, "tiles", true),
                 "cloth" => (&city.canvas, "awnings", true),
                 "sack" => (&stuff.sacking, "loads", true),
-                "cut" => (&stuff.cut, "stones", false),
+                "cut" => (&stuff.cut, "stones", free),
                 "dark" => (&stuff.dark, "dark", false),
                 // The bare stone of the Needle is drawn at less than half its size already.
                 "stone" if street.file == "needle" => (&city.fieldstone, "rubble", false),
-                "stone" => (&city.rubble, "rubble", false),
+                "stone" => (&city.rubble, "rubble", free),
                 "paint" => (&city.sign_paint, "signs", false),
                 "clay" => (&stuff.clay, "jars", false),
                 "rope" => (&city.linen, "ropes", false),

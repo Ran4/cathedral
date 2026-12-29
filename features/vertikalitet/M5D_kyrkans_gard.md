@@ -26,13 +26,28 @@ Vad folk gör där är min tolkning av deras blad. Simuleringen skickar ingen di
 
 ## Gatan
 
-Muren gör vägen smal och låter den öppna sig igen: ungefär fem meter vid korsningen, sex längs `omb_f0405`, fyra vid `omb_i0399`. Torget med brunnen är det
-öppna som är kvar. **Inga hus flyttas, inget blir högre, inga dörrar rörs.**
+Muren gör vägen smal och låter den öppna sig igen. Torget med brunnen är det öppna som är kvar. **Inga hus flyttas, inget blir högre, inga dörrar rörs.**
+Fri bredd mellan hinder och vägg, räknad ur planen (folks gräns i 1163 är 2,4 m, eller 1,6 m på högst 5 m):
+
+| Var | Fritt |
+|---|---|
+| Genom grinden, mellan bänkarna | 1,8 m på 2 m längd |
+| Norr om gården, mellan kupmuren och terrassmuren | 3,0 m i den klättrande staden, 5,0 m i den plana |
+| Mellan muren och `omb_f0405` | 4,0 m |
+| Mellan vedskjulet och `omb_i0399` | 4,5 m |
+| Mellan ingens remsa och `omb_f0290` | 3,5 m |
+| Mellan ingens remsa och `omb_f0405` | 6,6 m |
+| Vid korsningen, från muren till `omb_f0293` | 9,7 m |
+
+Ingen vagnsväg går inom 60 m (folk, 1163).
 
 ## Så är det gjort
 
 * **Formen** är `scripts/tally/parish.py`, i kartans mått, med marken ur `scripts/tally/ground/parish_close.json` (`ground.py`). Raden heter `PARISH` i `streets.py`.
   Packas som en gata: `pack.py -- --fronts parish_close`.
 * **I spelet** är den en rad i `YARDS` i `src/city/fronts.rs`. Spak: `CATHEDRAL_NO_FRONTS=parish_close`.
-* **Hindren** är `thing` i `assets/places/parish_close.tsv`: murarna, grindens stolpar, skjulet, trädets stam, brunnen och remsan. De kräver att näten bakas om.
+* **Hindren** är `thing` i `assets/places/parish_close.tsv`, 38 stycken i varje stad: murarna, grindens stolpar och bänkar, den öppna grinden, skjulet, trädets
+  stam och klykor, pallen och halmen, brunnen med ämbarna, och remsan. De kräver att näten bakas om. Bara löv, gräs och brunnens hällar är mjuka.
+* **Lyktan** hänger i grinden på en egen krok, 2,7 m över marken (`scripts/tally/lanterns.py`).
+* **Fria murar kastar skugga.** På gator är skuggan av för sten, för där ligger stenen platt på huset. Det gäller nu alla gårdar i `YARDS`.
 * **Ingen ny materialsort.** Löven och gräset är stadens puts, som syns från båda håll.
