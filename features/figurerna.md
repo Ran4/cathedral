@@ -100,8 +100,9 @@ inom 40 m. Koden är `body/at_work.rs`.
 - **Fem rörelser:** spaden och hammaren beskrivs nedan. De tre första är järnet i elden med båda händerna på stången, arbete vid bordet med skärjärn eller sax, och händer som
   stryker över tyget. Rundan säger vem som gör vad och hur långt fram bordet är. `cloth_of` säger var på bordet tyget
   ligger för var och en i hallarna, mätt på modellen. **Den måste mätas om när något läggs om på borden.** I 50 fick två bord
-  i hall 4 mössor och hosor, och händerna blev hängande upp till 28 cm över dem. Verktyget är
-  `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad/bordkarta.py`.
+  i hall 4 mössor och hosor, och händerna blev hängande upp till 28 cm över dem. I den klättrande
+  staden följer borden gatan medan golvet går i steg, så höjden skiljer upp till 5 cm mellan städerna. Verktygen är
+  `bordkarta.py` och `hallhojd.py` i `~/tmp/cathedralbevy/underlag/evidence/figurer/verkstad`.
 - **Den som har ett bart bord framför sig** har ett eget tyg på det (`brings_cloth`, `p006h` och `p006l` i hall 5).
 - **Platta händer** (`holding` i `hand.py`) ligger på tyget och glaset. Provet mäter det nät som ritas, inte en konstant.
 - **Blicken** är på arbetet. Den som blir tilltalad tittar upp först, och sedan släpper händerna.

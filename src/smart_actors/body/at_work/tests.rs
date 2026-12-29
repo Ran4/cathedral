@@ -207,7 +207,7 @@ fn every_hand_is_at_the_work_whoever_it_belongs_to() {
             assert!(worker.reach == 1.0 && !state.idle_arms.active(), "{who}");
             let now = moment(place.craft, work, worker.time(state.last_eval, state.seed));
             let stands = world.get::<Transform>(root).unwrap();
-            let frame = frame_of(place, stands).compute_affine();
+            let frame = frame_of(place, stands.translation.y).compute_affine();
             for (tool, now) in worker.tools.into_iter().zip(now.tools) {
                 let Some(tool) = tool else {
                     continue;
@@ -344,7 +344,7 @@ fn whoever_is_spoken_to_lets_the_work_be() {
         if let Some(tool) = worker.tools[0] {
             let stands = world.get::<Transform>(root).unwrap();
             let [lies, _] = laid(craft, Work::of(place, City::Level).unwrap());
-            let wanted = frame_of(place, stands) * lies;
+            let wanted = frame_of(place, stands.translation.y) * lies;
             let is = world.get::<Transform>(tool).unwrap();
             assert!(is.translation.distance(wanted.translation) < 1e-4);
         }

@@ -61,6 +61,8 @@ pub(in crate::smart_actors) struct AtWork(pub(in crate::smart_actors) HashSet<Ac
 #[derive(Component)]
 pub(crate) struct Worker {
     place: &'static Place,
+    /// How high they stood when they came.
+    high: f32,
     /// Where it lies, if they have anything to do here.
     work: Option<Work>,
     /// Whether this is still where they are to be.
@@ -254,12 +256,11 @@ fn tell_of_blows(
     }
 }
 
-/// The place itself, as high as whoever stands there. Whoever turns to the player leaves the work
-/// where it is.
-fn frame_of(place: &Place, root: &Transform) -> Transform {
+/// The place itself, as high as they stood when they came. Whoever turns to the player leaves the
+/// work where it is, and so does whoever has gone some way up or down the street from it.
+fn frame_of(place: &Place, high: f32) -> Transform {
     let at = place.at.as_vec3();
-    Transform::from_xyz(at.x, root.translation.y, at.z)
-        .with_rotation(Quat::from_rotation_y(place.yaw() as f32))
+    Transform::from_xyz(at.x, high, at.z).with_rotation(Quat::from_rotation_y(place.yaw() as f32))
 }
 
 // ------------------------------------------------------------------ the movements
@@ -283,24 +284,25 @@ fn brings_cloth(who: &str) -> bool {
 }
 
 /// Where the cloth of each of them lies on their table, for a bench only tells of its middle: how
-/// far to the right, how far from there the hands begin and how far out they go, how far ahead, and
-/// how high over the feet. Measured on the model of the halls (`assets/places/drapers.bin`), and to
-/// be measured again when other wares are laid out there.
-fn cloth_of(who: &str) -> Option<[f32; 5]> {
+/// far to the right, how far from there the hands begin and how far out they go, how far ahead, how
+/// high over the feet, and how much higher in the city that climbs, where the tables go up with the
+/// street and the floor in steps. Measured on the model of the halls (`assets/places/drapers.bin`),
+/// and to be measured again when other wares are laid out there.
+fn cloth_of(who: &str) -> Option<[f32; 6]> {
     Some(match who {
-        "e1skl" => [0.15, 0.07, 0.17, 0.64, 0.96],
-        "e2rhs" => [-0.22, 0.07, 0.17, 0.62, 0.99],
-        "p002l" => [0.0, 0.07, 0.17, 0.54, 0.82],
-        "p0068" => [-0.15, 0.07, 0.15, 0.55, 1.13],
+        "e1skl" => [0.15, 0.07, 0.17, 0.64, 0.96, -0.012],
+        "e2rhs" => [-0.22, 0.07, 0.17, 0.625, 0.99, 0.052],
+        "p002l" => [0.0, 0.07, 0.17, 0.54, 0.82, 0.0],
+        "p0068" => [-0.15, 0.07, 0.15, 0.55, 1.13, -0.009],
         // A cap under either hand.
-        "p0069" => [-0.07, 0.13, 0.075, 0.70, 1.014],
+        "p0069" => [-0.10, 0.13, 0.075, 0.70, 1.010, 0.0],
         // Both on one pair of hose.
-        "p006a" => [-0.15, 0.05, 0.08, 0.58, 0.888],
-        "p006l" => [0.17, 0.07, 0.14, 0.54, 0.85],
-        "p006h" => [-0.05, 0.07, 0.15, 0.52, 0.85],
+        "p006a" => [-0.15, 0.05, 0.08, 0.58, 0.888, 0.0],
+        "p006l" => [0.17, 0.07, 0.14, 0.54, 0.85, -0.019],
+        "p006h" => [-0.05, 0.07, 0.15, 0.52, 0.85, -0.012],
         // Those with shears have rolls in the way, and the cloth in folds to the left of them.
-        "p006d" => [-0.30, 0.0, 0.0, 0.53, 0.96],
-        "p006j" => [-0.30, 0.0, 0.0, 0.60, 0.98],
+        "p006d" => [-0.30, 0.0, 0.0, 0.53, 0.96, -0.013],
+        "p006j" => [-0.30, 0.0, 0.0, 0.60, 0.98, -0.030],
         _ => return None,
     })
 }
@@ -308,16 +310,17 @@ fn cloth_of(who: &str) -> Option<[f32; 5]> {
 impl Work {
     fn of(place: &Place, city: City) -> Option<Self> {
         let middle = match place.bench {
-            Some(bench) => [0.0, 0.0, 0.0, bench.ahead as f32, bench.high as f32],
-            // Whoever has it all in their hands lays it down on the table of her mother.
-            None if place.craft == Craft::Paint => [0.555, 0.0, 0.0, 0.70, 0.86],
+            Some(bench) => [0.0, 0.0, 0.0, bench.ahead as f32, bench.high as f32, 0.0],
+            // Rohese has it all in her hands, and lays it down on the table of her mother.
+            None if place.craft == Craft::Paint => [0.555, 0.0, 0.0, 0.70, 0.8875, 0.065],
             None => return None,
         };
-        let [aside, apart, spread, ahead, high] = cloth_of(place.who).unwrap_or(middle);
+        let [aside, apart, spread, ahead, high, climbs] = cloth_of(place.who).unwrap_or(middle);
         // A table in the street is as high as the slope makes it, and in the level city the floor
         // of the smithy lies over the street that they stand on.
         let slope = match city {
             City::Level if place.craft == Craft::Anvil => 0.035,
+            City::Terraces if place.is_dry() || place.craft == Craft::Paint => climbs,
             _ if place.is_dry() => 0.0,
             City::Level => -0.03,
             City::Terraces => 0.025,
@@ -940,7 +943,7 @@ fn paint(t: f32) -> Moment {
         hands: [
             Hold::Under {
                 which: 0,
-                at: vec3(0.0, -0.010, -0.0025),
+                at: vec3(-0.012, -0.028, -0.0025),
                 fingers: vec3(0.60, 0.77, 0.0),
             },
             Hold::Pen {
@@ -1121,6 +1124,7 @@ impl Worker {
     fn at(place: &'static Place, city: City, busy: bool) -> Self {
         Self {
             place,
+            high: 0.0,
             work: Work::of(place, city).filter(|_| is_known(place.craft)),
             stays: true,
             busy,
@@ -1148,7 +1152,8 @@ impl Worker {
         transform: &Transform,
         already: &[(Entity, Tool)],
     ) {
-        let there = frame_of(self.place, transform);
+        self.high = transform.translation.y;
+        let there = frame_of(self.place, self.high);
         if let Some(work) = self.work {
             let lies = laid(self.place.craft, work);
             for (i, key) in tools(self.place).into_iter().enumerate() {
@@ -1215,25 +1220,13 @@ impl Worker {
     }
 
     /// Nobody sees what the hands do from here on.
-    pub(super) fn leave(
-        &mut self,
-        root: &Transform,
-        rig: &BodyRig,
-        palms: &mut needle::Palms,
-        parts: &mut Parts,
-    ) {
+    pub(super) fn leave(&mut self, rig: &BodyRig, palms: &mut needle::Palms, parts: &mut Parts) {
         if self.active() {
-            self.let_go(root, rig, palms, parts);
+            self.let_go(rig, palms, parts);
         }
     }
 
-    fn let_go(
-        &mut self,
-        root: &Transform,
-        rig: &BodyRig,
-        palms: &mut needle::Palms,
-        parts: &mut Parts,
-    ) {
+    fn let_go(&mut self, rig: &BodyRig, palms: &mut needle::Palms, parts: &mut Parts) {
         (self.reach, self.heed, self.held) = (0.0, 0.0, 0.0);
         for joint in [rig.left_palm, rig.right_palm].into_iter().chain(rig.feet) {
             turn(joint, Quat::IDENTITY, parts);
@@ -1241,7 +1234,7 @@ impl Worker {
         self.shapes = [Shape::Loose; 2];
         give_shape(self.shapes, rig, palms);
         if let Some(work) = self.work {
-            let there = frame_of(self.place, root);
+            let there = frame_of(self.place, self.high);
             self.lay(laid(self.place.craft, work).map(|tool| there * tool), parts);
         }
     }
@@ -1313,7 +1306,7 @@ impl Worker {
         self.step(goes, faces && self.busy, now, dt);
         if !self.active() {
             if was_active {
-                self.let_go(root, rig, palms, parts);
+                self.let_go(rig, palms, parts);
             }
             return;
         }
@@ -1333,7 +1326,7 @@ impl Worker {
         }
         let held = smoothstep(0.0, 1.0, self.held);
         // What they keep hold of turns with them. The rest is where the work is.
-        let there = frame_of(self.place, root);
+        let there = frame_of(self.place, self.high);
         let frame = if keeps_hold(craft) {
             Transform::from_translation(root.translation).with_rotation(root.rotation)
         } else {
