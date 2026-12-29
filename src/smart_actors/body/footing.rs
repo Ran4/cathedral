@@ -3,6 +3,7 @@
 //! foot at a time. The hips move over feet that stay where they are.
 
 use super::*;
+use std::sync::OnceLock;
 
 #[cfg(test)]
 mod tests;
@@ -78,6 +79,18 @@ const WAYS: [Way; 5] = [
 const STRAIGHT: usize = 3;
 /// How the rig stands by itself. They come from there with a step like any other.
 const BY_ITSELF: usize = WAYS.len();
+
+/// For measuring: with `CATHEDRAL_NO_FOOTING=1` everybody stands straight on both legs, as before.
+fn is_off() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let asked = std::env::var_os("CATHEDRAL_NO_FOOTING").is_some();
+        if asked {
+            info!("[footing] CATHEDRAL_NO_FOOTING: nobody stands in a way of their own");
+        }
+        asked
+    })
+}
 
 fn way(k: usize) -> Way {
     WAYS.get(k).copied().unwrap_or(Way {
@@ -250,6 +263,7 @@ impl Footing {
         now: f64,
         dt: f32,
     ) -> bool {
+        let stands = stands && !is_off();
         let before = (self.weight, self.way, self.changed);
         self.still = if !stands {
             0.0
