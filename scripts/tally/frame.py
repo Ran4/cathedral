@@ -11,6 +11,20 @@ DARK = vec(0.90, 0.84, 0.76)
 LIME = vec(0.82, 0.82, 0.92)
 
 
+def roof_at(grid, x, z):
+    """How high the tiles lie at a place on the ground, or None beside them. `grid` is what `Carpenter.slope` gives."""
+    g = np.asarray(grid)
+    a, b, c, d = g[:-1, :-1].reshape(-1, 3), g[1:, :-1].reshape(-1, 3), g[1:, 1:].reshape(-1, 3), g[:-1, 1:].reshape(-1, 3)
+    p, q, r = (np.concatenate(e) for e in ((a, a), (b, c), (c, d)))
+    e, f = q - p, r - p
+    area = e[:, 0] * f[:, 2] - e[:, 2] * f[:, 0]
+    x, z = x - p[:, 0], z - p[:, 2]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        u, v = (x * f[:, 2] - z * f[:, 0]) / area, (e[:, 0] * z - e[:, 2] * x) / area
+        on = (np.abs(area) > 1e-9) & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
+    return float((p[on, 1] + u[on] * e[on, 1] + v[on] * f[on, 1]).max()) if on.any() else None
+
+
 class Carpenter:
     # How far apart the corners of the plaster are, which carry its dirt.
     grid = 0.62
@@ -240,8 +254,9 @@ class Carpenter:
             m.face([q[0], q[1], q[1] - up * 0.05, q[0] - up * 0.05], -rise, [(-w, 0), (w, 0), (w, 0.05), (-w, 0.05)], tones=[0.6] * 4)
         return grid
 
-    def ridge(self, a, b, r=0.19, base=(0.95, 0.90, 0.86), sag=0.08, piece=(0.36, 0.43), sides=5):
-        """Half round tiles over a ridge or a hip."""
+    def ridge(self, a, b, r=0.19, base=(0.95, 0.90, 0.86), sag=0.08, piece=(0.36, 0.43), sides=5, roofs=()):
+        """Half round tiles over a ridge or a hip. Their feet lie in the slopes of `roofs` (what `slope` gave), if they are
+        told. See `seated_ridge`."""
         k = self.k
         m = k.tile
         a, b = np.asarray(a, float), np.asarray(b, float)
@@ -259,6 +274,15 @@ class Carpenter:
             # They sit down over the edge, so that no sky is seen under them.
             p = [a + axis * at - dip(at) + side * r * 1.06 * cos(t) + up * r * (1.36 * sin(t) - 0.96) for t in turn]
             q = [a + axis * (to + 0.03) - dip(to) + side * r * 0.92 * cos(t) + up * r * (1.24 * sin(t) - 0.92) for t in turn]
+            for ring, along, wide in ((p, at, 1.06), (q, to + 0.03, 0.92)) if roofs else ():
+                for e, way in ((0, 1), (-1, -1)):
+                    foot = a + axis * along + side * r * wide * way
+                    under = [y for y in (roof_at(grid, foot[0], foot[2]) for grid in roofs) if y is not None]
+                    if under:
+                        ring[e] = vec(foot[0], min(max(under) - 0.045, ring[e][1]), foot[2])
+            if roofs:
+                # Closed where each begins, as those of a gable.
+                m.face(p, -axis, [(0.09 * j, 0.0) for j in range(sides + 1)], tones=[0.55] * (sides + 1))
             for i in range(sides):
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
                             [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)],
@@ -274,9 +298,11 @@ class Carpenter:
         rows = {}
         for way, grid in roofs.items():
             rows[way] = np.array([[place(p) for p in row] for row in grid])
-            if rows[way][0, 0, 2] > rows[way][-1, 0, 2]:
+            if rows[way][0, -1, 2] > rows[way][-1, -1, 2]:
                 rows[way] = rows[way][::-1]
-        high = lambda way, across, at: float(np.interp(at, rows[way][:, 0, 2], [np.interp(-across, -row[:, 0], row[:, 1]) for row in rows[way]]))
+        # A slope can be longer at the ridge than at the eaves.
+        on_row = lambda way, across, what: [np.interp(-across, -row[:, 0], row[:, what]) for row in rows[way]]
+        high = lambda way, across, at: float(np.interp(at, on_row(way, across, 2), on_row(way, across, 1)))
         long, on, at = abs(d[1] - d[0]), 1.0 if d[1] > d[0] else -1.0, 0.0
         turn = np.linspace(0, pi, sides + 1)
         ways = [s.way(cos(t), max(sin(t), 0.3), 0) for t in turn]
@@ -294,7 +320,7 @@ class Carpenter:
             for i in range(sides):
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], ways[i] + ways[i + 1], [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)], [ways[j] for j in (i, i + 1, i + 1, i)])
             # Each is closed where it begins, for from the street one looks in between it and the one before, and so is the last.
-            for ring, way in [(p, -on)] + [(q, on)] * (to >= long):
+            for ring, way in [(p, -on)] + [(q, on)] * bool(to >= long):
                 m.face(ring, s.out * way, [(0.09 * j, 0.0) for j in range(sides + 1)], tones=[0.55] * (sides + 1))
             at = to
 

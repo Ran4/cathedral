@@ -31,6 +31,7 @@ WALL = vec(1.10, 0.96, 0.76)
 CUT = vec(0.72, 0.63, 0.54)
 PALE = vec(0.64, 0.565, 0.48)
 RED = vec(0.62, 0.27, 0.17)
+RIDGE_TILES = vec(0.95, 0.90, 0.86)
 
 S = Side((0, 0, SOUTH), (1, 0, 0), (0, 0, -1))
 N = Side((0, 0, NORTH), (1, 0, 0), (0, 0, 1))
@@ -199,14 +200,14 @@ def roof(k, wood):
     ends = (WAREHOUSE - 0.75, TOWER + 0.05)
     mid = (SOUTH + NORTH) / 2
     out = (NORTH - SOUTH) / 2 + JETTY + 0.72
-    low = PLATE - 0.12
+    low, roofs = PLATE - 0.12, {}
     for s, way in ((S, -1), (N, 1)):
         z = mid + way * out
         a, b = vec(ends[0], low, z), vec(ends[1], low, z)
         c, d = vec(ends[1], RIDGE, mid), vec(ends[0], RIDGE, mid)
-        wood.slope(a, b, c, d, sag=0.13, seed=31 + way, base=vec(1.0, 0.98, 0.95))
+        roofs[way] = wood.slope(a, b, c, d, sag=0.13, seed=31 + way, base=vec(1.0, 0.98, 0.95))
         wood.rafters(a, b, d - a, 0.85, 0.62)
-    wood.ridge(vec(ends[0], RIDGE + 0.02, mid), vec(ends[1], RIDGE + 0.02, mid), sag=0.13)
+    wood.seated_ridge(Side((0, 0, 0), (0, 0, 1), (1, 0, 0)), mid, roofs, ends, RIDGE_TILES)
     k.solid(Frame(), (WAREHOUSE - 0.1, TOWER + 0.1), (SOUTH - JETTY, NORTH + JETTY), (STONE_TOP - 0.1, PLATE))
     k.solid(Frame(), (WAREHOUSE - 0.1, TOWER + 0.1), (mid - 1.4, mid + 1.4), (PLATE, RIDGE - 1.2))
     # The gable against the warehouse stands on its wall and keeps a fire from going over.
@@ -316,13 +317,11 @@ def tower(k, mason, wood):
     hip = 3.4
     a, b, c, d = vec(x0, OAK_EAVE - 0.1, z0), vec(x1, OAK_EAVE - 0.1, z0), vec(x1, OAK_EAVE - 0.1, z1), vec(x0, OAK_EAVE - 0.1, z1)
     p, q = vec(x0, top, z0 + hip), vec(x0, top, z1 - hip)
-    wood.slope(b, c, q, p, sag=0.08, seed=61)
-    wood.slope(a, b, p, p, sag=0.05, seed=62)
-    wood.slope(c, d, q, q, sag=0.05, seed=63)
+    slopes = [wood.slope(b, c, q, p, sag=0.08, seed=61), wood.slope(a, b, p, p, sag=0.05, seed=62), wood.slope(c, d, q, q, sag=0.05, seed=63)]
     wood.rafters(a, b, p - (a + b) / 2, 0.8, 0.55)
     wood.rafters(c, d, q - (c + d) / 2, 0.8, 0.55)
-    wood.ridge(b, p)
-    wood.ridge(c, q)
+    wood.ridge(b, p, roofs=slopes)
+    wood.ridge(c, q, roofs=slopes)
     hipped(k, wood, (TOWER - 0.6, T_SPLIT + 0.55), (T_Z[0] - 0.6, T_Z[1] + 0.6), STONE_EAVE, 2.9, 64)
     wood.chimney(T_SPLIT - 0.4, T_Z[1] - 2.0, STONE_EAVE + 0.6, STONE_EAVE + 4.1, base=CUT * 1.1, pots=2)
 
@@ -432,13 +431,13 @@ def hipped(k, wood, x, z, eave, rise, seed):
     a, b, c, d = vec(x[0], eave, z[0]), vec(x[1], eave, z[0]), vec(x[1], eave, z[1]), vec(x[0], eave, z[1])
     m, h = sum(x) / 2, (x[1] - x[0]) / 2 * 1.02
     p, q = vec(m, eave + rise, z[0] + h), vec(m, eave + rise, z[1] - h)
-    wood.slope(a, b, p, p, sag=0.03, seed=seed)
-    wood.slope(b, c, q, p, sag=0.07, seed=seed + 1)
-    wood.slope(c, d, q, q, sag=0.03, seed=seed + 2)
-    wood.slope(d, a, p, q, sag=0.07, seed=seed + 3)
-    wood.ridge(p, q)
+    first = wood.slope(a, b, p, p, sag=0.03, seed=seed)
+    roofs = {1: wood.slope(b, c, q, p, sag=0.07, seed=seed + 1)}
+    last = wood.slope(c, d, q, q, sag=0.03, seed=seed + 2)
+    roofs[-1] = wood.slope(d, a, p, q, sag=0.07, seed=seed + 3)
+    wood.seated_ridge(Side((0, 0, 0), (1, 0, 0), (0, 0, 1)), m, roofs, (p[2], q[2]), RIDGE_TILES)
     for e, t in ((a, p), (b, p), (c, q), (d, q)):
-        wood.ridge(e, t)
+        wood.ridge(e, t, roofs=[first, last, *roofs.values()])
     wood.rafters(a, b, p - (a + b) / 2, 0.6, 0.6)
     wood.rafters(d, c, q - (d + c) / 2, 0.6, 0.6)
     wood.rafters(a, d, (p + q) / 2 - (a + d) / 2, 0.6, 0.6)
@@ -629,15 +628,16 @@ def hoist(k, mason, wood, s, u, foot, eave):
     k.plaster.brush, k.plaster.shift = LIME * 0.9, vec(0.4, 0.2)
     k.plaster.face([top.at(u[0], eave, -0.05), top.at(u[1], eave, -0.05), top.at(mid, peak, -0.05)], s.out, [(u[0], -eave), (u[1], -eave), (mid, -peak)])
     wood.stud(top, mid, (eave, peak - 0.15), 0.16, 0.16, OLD)
+    roofs = {}
     for way in (-1, 1):
         wood.brace(top, (mid + way * half * 0.96, eave + 0.05), (mid, peak - 0.06), 0.2, 0.16, OLD, 0.02)
         wood.brace(top, (mid + way * half * 0.5, eave), (mid + way * 0.1, eave + 1.1), 0.13, 0.12, OLD, 0.0)
         e = u[0] - 0.55 if way == -1 else u[1] + 0.55
         low = eave - 0.42
         p, q = s.at(e, low, out + 1.0), s.at(e, low, -4.5)
-        wood.slope(p, q, s.at(mid, peak + 0.12, -4.5), s.at(mid, peak + 0.12, out + 1.0), sag=0.04, seed=87 + way, verge="l")
+        roofs[way] = wood.slope(p, q, s.at(mid, peak + 0.12, -4.5), s.at(mid, peak + 0.12, out + 1.0), sag=0.04, seed=87 + way, verge="l")
         wood.brace(top.moved(0.62), (e, low - 0.12), (mid, peak - 0.02), 0.22, 0.06, OLD * 0.9)
-    wood.ridge(s.at(mid, peak + 0.14, out + 1.0), s.at(mid, peak + 0.14, -4.5), sag=0.03)
+    wood.seated_ridge(s, mid, roofs, (out + 1.0, -4.5), RIDGE_TILES)
     for way, e in ((-1, u[0]), (1, u[1])):
         side = Side(s.at(e, 0, 0), s.out, s.along * way)
         wood.framed(side, (-0.2, out), (foot + 0.24, 11.7), (), 1.0, mid=foot + 1.2, seed=88)

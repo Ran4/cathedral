@@ -88,11 +88,11 @@ def loft(k, wood, h, c, lading, r):
             q = [(x + 0.004, floor(x)), (to - 0.004, floor(to)), (to - 0.004, TOP + 0.02), (x + 0.004, TOP + 0.02)]
             k.oak.face([end.at(d, y, 0) for d, y in q], end.out, [(d, -y) for d, y in q])
     near, e = OUT + 0.36, HALF + 0.24
-    tiles = vec(0.93, 0.92, 0.91)
+    tiles, roofs = vec(0.93, 0.92, 0.91), {}
     for way in (-1, 1):
-        wood.slope(s.at(c + way * e, low, near), s.at(c + way * e, low, -eaves), s.at(c, PEAK + 0.05, -back), s.at(c, PEAK + 0.05, near), sag=0.02, step=1.6, rolls=0.6, base=tiles, seed=int(r.integers(90)), verge="l")
+        roofs[way] = wood.slope(s.at(c + way * e, low, near), s.at(c + way * e, low, -eaves), s.at(c, PEAK + 0.05, -back), s.at(c, PEAK + 0.05, near), sag=0.02, step=1.6, rolls=0.6, base=tiles, seed=int(r.integers(90)), verge="l")
         wood.brace(face.moved(0.28), (way * e, low - 0.06), (0, PEAK - 0.05), 0.20, 0.06, oak * 0.9)
-    wood.ridge(s.at(c, PEAK + 0.07, near), s.at(c, PEAK + 0.07, -back), sag=0.01, base=tiles, piece=(0.8, 0.95), sides=3)
+    wood.seated_ridge(s, c, roofs, (near, -back), tiles, (0.8, 0.95), 3)
     h.tents.append((c - e, c + e, c, BEHIND, near, PEAK + 0.10, rise / HALF))
     if not lading:
         # Nets that dry, and a basket on the floor.
