@@ -103,10 +103,59 @@ def lime(k, h, u, city, r, hatch):
     left = [(-1.38, -0.25), (-1.22, 0.20), (-1.30, 0.42), (-1.02, 0.80), (-1.08, 1.20), (-0.92, 1.70), (-0.95, 2.15), (-0.62, 2.42)]
     ring = [(u + x * r.uniform(0.93, 1.07), ground + y + r.uniform(-0.05, 0.05) * (y > 0)) for x, y in left + [(0.1, 2.52)] + [(-x, y) for x, y in reversed(left)]]
     k.plaster.brush, k.plaster.shift = LIME / PLASTER, r.uniform(0, 1, 2)
-    for p, q in zip(ring, ring[1:] + ring[:1]):
-        tri = [(u, sill + 0.4), p, q]
-        k.plaster.face([s.at(*e, 0.012) for e in tri], s.out, [(e[0], -e[1]) for e in tri], tones=[1.0, 0.72, 0.72], probes=[s.at(*e, 0.2) for e in tri])
+    flaked(k, s, ring, ground)
     hatch(k, s, u, sill, 1.35, high, r)
+
+
+def flaked(k, s, ring, ground, seed=1060):
+    """A coat of lime within a ring, as it wears off stone: whole at its heart, and round it a band where it has let go in
+    spots, with islands left past them. It is thin, and so dark, where it ends."""
+    cell, band, whole = 0.058, 0.21, 0.80
+    ring = np.array(ring)
+    low, high = ring.min(0) - 0.22, ring.max(0) + 0.22
+    xs, ys = (np.arange(a, b + cell, cell) for a, b in zip(low, high))
+    at = np.stack(np.meshgrid(xs, ys, indexing="ij"), -1)
+    flat = at.reshape(-1, 2)
+    a, b = ring, np.roll(ring, -1, 0)
+    t = np.clip(((flat[:, None] - a) * (b - a)).sum(-1) / ((b - a) ** 2).sum(-1), 0, 1)
+    far = np.linalg.norm(flat[:, None] - a - t[..., None] * (b - a), axis=-1).min(1)
+    over = (a[:, 1] > flat[:, None, 1]) != (b[:, 1] > flat[:, None, 1])
+    cross = a[:, 0] + (flat[:, None, 1] - a[:, 1]) / np.where(b[:, 1] == a[:, 1], 1, b[:, 1] - a[:, 1]) * (b[:, 0] - a[:, 0])
+    far *= np.where((over & (flat[:, None, 0] < cross)).sum(1) % 2, 1, -1)
+    spots = lambda often, own: noise(np.stack([flat[:, 0] * often, flat[:, 1] * often * 1.25, flat[:, 0] * 0 + own], 1), seed)
+    coat = (np.clip(far / band, -4, 4) + 0.50 * spots(3.1, 1.5) + 0.70 * spots(8.3, 7.5) + 0.75 * spots(16.5, 13.5)).reshape(at.shape[:2])
+    tone = 0.44 + 0.56 * np.clip(coat / whole, 0, 1) ** 0.8
+    # Uneven, or one sees the net. Where it is whole its rows are straight.
+    at = at + np.random.default_rng(seed).uniform(-0.28, 0.28, at.shape) * cell * (coat < whole)[..., None]
+
+    def laid(points, tones):
+        k.plaster.face([s.at(*p, 0.012) for p in points], s.out, [(p[0], -p[1]) for p in points], tones=tones, probes=[s.at(*p, 0.2) for p in points])
+
+    for j in range(len(ys) - 1):
+        run = None
+        for i in range(len(xs)):
+            corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            last = i == len(xs) - 1
+            full = not last and all(coat[c] >= whole for c in corners)
+            if full:
+                run = i if run is None else run
+                continue
+            if run is not None:
+                laid([at[run, j], at[i, j], at[i, j + 1], at[run, j + 1]], [1.0] * 4)
+                run = None
+            if last:
+                break
+            points, tones = [], []
+            for c, d in zip(corners, corners[1:] + corners[:1]):
+                if coat[c] > 0:
+                    points.append(at[c])
+                    tones.append(tone[c])
+                if (coat[c] > 0) != (coat[d] > 0):
+                    share = coat[c] / (coat[c] - coat[d])
+                    points.append(at[c] + (at[d] - at[c]) * share)
+                    tones.append(0.44)
+            if len(points) > 2 and max(p[1] for p in points) > ground - 0.3:
+                laid(points, tones)
 
 
 def coal(k, s, points, r, wide=0.028):
