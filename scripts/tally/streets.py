@@ -712,4 +712,36 @@ CARTWAY = Street(
     ],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY)}
+# From the Cut to the Wickmarket, four metres wide, the way between the two places where most is going on. At the turn
+# one comes by the store of the glaziers' guild and has the long side of the house of Ansel before one, a teacher whom all
+# call Magister. By the market live a lamplighter's boy, one who sells pies and one who sells in the street. The hall
+# of the guild itself and the houses by the Cut are not ours. (`westway.py`.)
+_TO_CUT = {"omb_f0440": 0, "omb_f0439": 0, "omb_f0438": 0, "omb_i0559": 0, "omb_f0437": 0, "omb_f0436": 0}
+_TO_MARKET = {"omb_f0349": 2, "omb_f0435": 2, "omb_f0434": 2, "omb_f0433": 2, "omb_f0432": 2, "omb_f0431": 2}
+WEST = Street(
+    "cinder_west_cross", (-130.0, 206.0), _TO_CUT | _TO_MARKET | {"omb_f0435/1": 1},
+    width=7.4, dice=(16760, 161000, 162000, 16790, 16820),
+    last=(0.75, 0.95), first=(0.62, 0.82), step=(0.24, 0.38), most=1.3, brow=(0.16, 0.26), brow_most=1.5, halves=(0.2, 0.34),
+    arm=3.1, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.15), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.3, 2.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.45, lean=True, stretch=60.0, far=90.0, boarded=0.10, washed=True, homes=0.4, few=0.5, gloom=0.6,
+    airy={"omb_i0559": (1, "glass")}, oiled={"omb_f0435/1"},
+    bays={"omb_f0435/1", "omb_f0437"},
+    arms={"omb_i0559": (0.0, "panes"), "omb_f0349": (0.0, "bale"), "omb_f0438": (0.0, "coils"), "omb_f0436": (0.25, "cask")},
+    trades={"omb_f0433": "pawned", "omb_f0440": "tools", "omb_f0438": "irons"},
+    signs={"omb_f0434": [(-0.3, 0.9, (1, 2))]},
+    shops={"omb_f0433", "omb_f0434"},
+    # Everybody goes close by the walls, so all that they have there lies flat on them, and nothing stops a body.
+    # The covered way comes into the wall of the teacher, and into that across from it.
+    kept={"omb_f0435": [(1.74, 4.24, 4.5, 7.5)], "omb_f0437": [(-1.99, 0.51, 3.92, 6.92)], "omb_f0439": [(-0.1, 0.1, 2.4, 3.42)], "omb_f0434": [(-0.95, -0.71, 3.9, 4.6), (5.31, 5.55, 3.9, 4.6)], "omb_f0436": [(-4.79, -4.55, 3.9, 4.6), (1.47, 1.71, 3.9, 4.6)]},
+    taken={
+        "omb_f0435": (0.6, 4.68), "omb_f0435/1": (-9.0, 9.0), "omb_f0431": (-9.0, 9.0), "omb_f0432": (-9.0, 9.0), "omb_f0433": (1.9, 9.0), "omb_f0440": (-2.6, 2.2),
+    },
+    stands=[
+        # The teacher has his school under the covered way, where it is dry.
+        ("omb_f0435", 2.95, 0.0, 0, "letters"), ("omb_f0435", 1.75, 0.0, 0, "strap"),
+        ("omb_f0433", 3.20, 0.0, 0, "pie board"), ("omb_f0432", 3.20, 0.0, 0, "lamp ladder"), ("omb_f0432", 0.60, 0.0, 0, "lamp row"),
+        ("omb_f0431", -3.85, 0.0, 0, "tray"),
+    ],
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, WEST)}
