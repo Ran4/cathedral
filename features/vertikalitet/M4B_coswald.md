@@ -90,10 +90,11 @@ Trianglar: 156 924, förut 156 775. Hindren är oförändrade.
 
 Skrivet 2026-12-29 efter orkestratorns ja (1047), inte byggt.
 
-Coswald the Wall-Wright höll den gröna muren med ryggen en hel natt, och på morgonen hade bruket stelnat om honom. Under
-provfönstret, på gårdens baksida, provar murarna honom i muren.
+Coswald the Wall-Wright gick in i bräschen och bad dem lägga skiften fram till honom. I tre anfall höll han den gröna
+muren, och den behöll honom. Under provfönstret, på gårdens baksida, provar murarna honom i muren.
 
-* Armarna går ner och bakåt mot stenarna, och huvudet är sänkt. **Inga utbredda armar,** för då läses han som ett krucifix.
+* Armarna går ner och bakåt mot stenarna, och huvudet är sänkt. **Medvetet avsteg:** loren säger "with his back and spread
+  arms", men med utbredda armar läses han som ett krucifix. Orkestratorn valde de sänkta (2026-12-29).
 * Muren sväller ut runt honom i fyra skift till bältet, med ett femte vid hans högra hand, som den redan har slukat.
 * Han når högst 15 cm ut under 1,9 m och behöver inget eget hinder.
 * **Gården har nu 159 500 trianglar av 160 000.** Allt nytt måste betalas med något annat. Undersidor som vilar på sten och
