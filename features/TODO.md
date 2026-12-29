@@ -9,6 +9,7 @@ features/vertikalitet.md ⟨par 34⟩ [den klättrande staden är förval sedan 
 features/vertikalitet/M12_gator_och_puts.md [i develop och mätt, pölarna på natten rättade i 50, kvar till 51: vecket i gatstenen, husens sten, stora trappans fogar och blöt gatsten på natten]
 features/promenaden.md [punkterna 3, 14 och 15 klara i 50, resten till 51]
 features/vertikalitet/M1A_husformer.md ⟨par 29⟩ [ersätts av fronter runt Gradine och av taken, till 51]
+features/vertikalitet/M1D_fanorna_vid_trappan.md [spelkoden skriven till 51 på vertical/t10-51-f0059, inte byggd]
 features/vertikalitet/M1B_gangnivaer.md ⟨par 29⟩ [klar utan Gradines träbro, stängs i 51]
 features/vertikalitet/M3A_gaunt.md ⟨par 30⟩ [i develop, kvar: småfel]
 features/vertikalitet/M3B_ilvane.md ⟨par 30⟩ [i develop, kvar: småfel, husen på vägen dit skrivna till 51 på vertical/t10-cut-green, inte byggda]

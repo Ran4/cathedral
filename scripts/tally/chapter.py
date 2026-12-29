@@ -173,3 +173,26 @@ def airing(k, h, where, what, r, clear):
         # The sleeves of a shirt come down under its hem.
         yard.piece(k, lambda t, a=a, b=b: line(a + (b - a) * t), (0.0, 1.0), min(deep, room - (0.32 if shirt else 0.0)), np.array(dye), np.random.default_rng(7), shirt)
     return True
+
+
+def dried(k, h, r):
+    """Great bunches of herbs under the foot of the gable, on the plaster between the windows, where one sees them
+    from down the street. Gives how many."""
+    import trades
+
+    s, many = h.side, 0
+    for p in h.parts:
+        y, d = h.eave - 0.34, p.top + 0.24
+        panes = sorted((u - w / 2, u + w / 2) for u, foot, w, high, *_ in h.panes if p.a < u < p.b and foot + high > h.eave - 1.6)
+        ends = [(p.a + 0.12, p.a + 0.12), *panes, (p.b - 0.12, p.b - 0.12)]
+        for (_, a), (b, _) in zip(ends, ends[1:]):
+            n = int((b - a - 0.26) / 0.35)
+            if n < 1:
+                continue
+            c, half = (a + b) / 2, 0.175 * n
+            k.pole(s.at(c - half - 0.04, y, d), s.at(c + half + 0.04, y, d), 0.026, OLD * 0.5, n=5)
+            for i in range(n):
+                g = s.frame(c - half + 0.35 * (i + 0.5), y, d).on(turn=r.uniform(0, 60), roll=r.uniform(-3, 3))
+                trades.sheaf(k, g, r.uniform(0.95, 1.25), r.uniform(0.165, 0.195), many * 3, r)
+                many += 1
+    return many

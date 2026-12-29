@@ -395,10 +395,33 @@ def herbs(k, f, room, r):
         k.lathe(k.dark, g, [(0.0, -long), (0.050, -long * 0.94), (0.082, -long * 0.74), (0.050, -long * 0.58)], n=6)
 
 
+# What the heads of a great bunch look like when they are dry: yarrow, wormwood, lavender and tansy.
+DRIED = ((0.175, 0.160, 0.115), (0.100, 0.115, 0.075), (0.105, 0.092, 0.118), (0.165, 0.128, 0.058))
+
+
+def sheaf(k, g, long, wide, head, r):
+    """A great bunch with its heads down: a dark heart, and round that the stalks, of which no two end together."""
+    k.pole(g.at(0, 0.04, 0), g.at(0, -0.10, 0), 0.010, HEMP, k.sack, 4, 1.0, ends=False)
+    k.dark.brush = dull((0.050, 0.052, 0.032))
+    k.lathe(k.dark, g, [(0.0, -long * 0.84), (wide * 0.60, -long * 0.70), (0.030, -0.10), (0.0, -0.05)], n=5)
+    count = 9
+    for i in range(count):
+        t = 2 * pi * (i + r.uniform(-0.2, 0.2)) / count
+        at = lambda out, y, across: g.at(sin(t) * out + cos(t) * across, y, cos(t) * out - sin(t) * across)
+        belly, tip, spread = -long * r.uniform(0.52, 0.64), -long * r.uniform(0.82, 1.04), wide * r.uniform(0.72, 1.12)
+        look = g.way(sin(t), 0.25, cos(t))
+        k.dark.brush = dull(vec(0.092, 0.092, 0.054) * r.uniform(0.75, 1.15))
+        k.dark.quad(at(0.034, -0.07, -0.012), at(wide * 0.74, belly, -wide * 0.20), at(wide * 0.74, belly, wide * 0.20), at(0.034, -0.07, 0.012), normal=look)
+        k.dark.brush = dull(vec(*DRIED[head % 4]) * r.uniform(0.72, 1.15))
+        k.dark.face([at(wide * 0.74, belly, -wide * 0.20), at(spread, (belly + tip) / 2, -wide * 0.27), at(spread * 0.92, tip, 0.0), at(spread, (belly + tip) / 2, wide * 0.27), at(wide * 0.74, belly, wide * 0.20)], look, [(0, 0)] * 5)
+
+
 def simples(k, f, room, r):
-    """All that an old seller of herbs has cut on the south wall, in a row as long as her front."""
-    for x in (-0.68, 0.68):
-        herbs(k, f.on(x, 0, 0), room, r)
+    """All that an old seller of herbs has cut on the south wall, as long as there is room for. The longest hang
+    higher up (`chapter.dried`)."""
+    for i in range(7):
+        g = f.on(-1.17 + 0.39 * i, 0, 0, turn=r.uniform(0, 60), roll=r.uniform(-4, 4))
+        sheaf(k, g, min(room - 0.04, r.uniform(0.50, 0.62)), r.uniform(0.135, 0.165), i * 3, r)
 
 
 def reeds(k, f, room, r):
@@ -432,17 +455,49 @@ def candles(k, f, room, r):
             k.pole(at.at(0, -long, 0), at.at(0, -0.05, 0), 0.019, dull(vec(0.420, 0.345, 0.205) * r.uniform(0.9, 1.05)), k.dark, 5, 0.6)
 
 
+def shoe(k, g, leg, tone):
+    """A shoe with a round toe, its heel at the back, and a leg over it that is open at the top."""
+    # From the heel to the toe: how far along, half as broad, and how high.
+    last = [(-0.098, 0.020, 0.052), (-0.070, 0.036, 0.078), (0.000, 0.034, 0.074), (0.060, 0.041, 0.050), (0.112, 0.035, 0.036), (0.142, 0.014, 0.022)]
+    rings = [[(-h, 0.0), (-h * 0.86, t * 0.72), (0.0, t), (h * 0.86, t * 0.72), (h, 0.0)] for _, h, t in last]
+    k.dark.brush, k.dark.shift = dull(tone), np.zeros(2)
+    for (z0, *_), (z1, *_), a, b in zip(last, last[1:], rings, rings[1:]):
+        for j in range(4):
+            q = [g.at(*a[j], z0), g.at(*a[j + 1], z0), g.at(*b[j + 1], z1), g.at(*b[j], z1)]
+            look = np.cross(q[2] - q[0], q[3] - q[1])
+            k.dark.face(q, look * np.sign(look @ (sum(q) / 4 - g.at(0, 0.01, (z0 + z1) / 2))) / np.linalg.norm(look), [(0, 0)] * 4)
+    for ring_, z, way in ((rings[0], last[0][0], -1), (rings[-1], last[-1][0], 1)):
+        k.dark.face([g.at(*q, z) for q in ring_], g.way(0, 0, way), [(0, 0)] * 5)
+    # The sole, which one sees from below, and the thread round it.
+    k.dark.brush = dull(tone * 0.55)
+    k.dark.face([g.at(-h, 0.0, z) for z, h, _ in last] + [g.at(h, 0.0, z) for z, h, _ in last[::-1]], -g.y, [(0, 0)] * 12)
+    k.dark.brush = dull(tone * 0.92)
+    high = 0.075 + leg
+    at = lambda e, y, t: g.at(e * 0.92 * sin(t), y, -0.045 + e * cos(t))
+    turn = np.linspace(0, 2 * pi, 8)
+    for a, b in zip(turn, turn[1:]):
+        look = g.way(sin((a + b) / 2), 0, cos((a + b) / 2))
+        k.dark.face([at(0.037, 0.03, a), at(0.037, 0.03, b), at(0.046, high, b), at(0.046, high, a)], look, [(0, 0)] * 4)
+    # What is within it is dark, and its edge is turned over and lighter.
+    k.dark.brush = dull(tone * 0.12)
+    k.dark.face([at(0.044, high - 0.006, t) for t in turn[:-1]], g.y, [(0, 0)] * 7)
+    k.dark.brush = dull(tone * 1.5)
+    for a, b in zip(turn, turn[1:]):
+        look = g.way(sin((a + b) / 2), 0.15, cos((a + b) / 2))
+        k.dark.face([at(0.049, high - 0.022, a), at(0.049, high - 0.022, b), at(0.049, high + 0.004, b), at(0.049, high + 0.004, a)], look, [(0, 0)] * 4)
+
+
 def shoes(k, f, room, r):
     """Shoes and boots in pairs, by their laces."""
     for i, (x, leg, tone) in enumerate(((-0.42, 0.20, (0.105, 0.052, 0.026)), (-0.14, 0.07, (0.060, 0.036, 0.024)), (0.14, 0.24, (0.070, 0.036, 0.022)), (0.42, 0.07, (0.125, 0.070, 0.034)))):
         # Low enough to be seen before the wall, and not among the joists.
         drop = max(0.06, room - leg - 0.10 - 0.06 * (i % 2))
+        # They hang with their sides to the street, so that one sees what they are.
+        pair = f.on(x, -drop - leg - 0.07, 0, turn=(52 if i % 2 else -48) + r.uniform(-8, 8))
         for way in (-1, 1):
-            g = f.on(x + way * 0.055, -drop - leg - 0.07, 0.01 * way, turn=r.uniform(-14, 14), pitch=r.uniform(6, 16))
-            skin = dull(tone)
-            k.pole(g.at(0, 0.02, -0.05), g.at(0, 0.07 + leg, -0.05), 0.042, skin, k.dark, 6, 1.08)
-            k.beam(g.at(0, 0.030, -0.095), g.at(0, 0.024, 0.135), 0.076, 0.058, skin, m=k.dark, chip=0, spread=0.05)
-            k.pole(g.at(0, 0.07 + leg, -0.05), f.at(x, 0, 0), 0.005, HEMP * 0.6, k.sack, 3, 1.0, ends=False)
+            g = pair.on(way * 0.050, 0.012 * way, 0.02 * way, turn=r.uniform(-7, 7), pitch=r.uniform(8, 20))
+            shoe(k, g, leg, np.array(tone) * r.uniform(0.92, 1.08))
+            k.pole(g.at(0, 0.075 + leg, -0.045), f.at(x, 0, 0), 0.005, HEMP * 0.6, k.sack, 3, 1.0, ends=False)
 
 
 def pots(k, f, room, r):
@@ -503,7 +558,7 @@ def wheel(k, f, room, r):
 
 def keys(k, f, room, r):
     """The great key of a locksmith, and three locks."""
-    brass, iron = dull((0.300, 0.190, 0.060)), dull((0.050, 0.049, 0.047))
+    brass, iron = dull((0.148, 0.103, 0.046)), dull((0.050, 0.049, 0.047))
     long = min(room, 0.62)
     g = f.on(-0.26, -0.02, 0, turn=18)
     ring(k, g, 0.075, 0.016, brass, k.dark, 8)

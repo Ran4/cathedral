@@ -63,6 +63,7 @@ pub(crate) mod skinners;
 mod sluice;
 mod smoke;
 mod spans;
+mod stair_banners;
 mod stair_lanterns;
 mod street_ground;
 pub(crate) mod street_lantern;
@@ -241,6 +242,7 @@ impl Plugin for CityPlugin {
         sluice::install(app);
         tally::install(app);
         tangents::install(app);
+        stair_banners::install(app);
         stair_lanterns::install(app);
         swallows::install(app);
         tobin::install(app);
@@ -964,6 +966,7 @@ fn build_city(
                 &city_materials,
                 &posts,
             );
+            stair_banners::spawn(&mut commands, &mut meshes, &city_materials);
         }
     } else {
         build_fortifications(
