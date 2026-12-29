@@ -107,6 +107,11 @@ fn stand(rest: &RestPose, pose: &PoseDeltas) -> [Affine3A; 14] {
     ]
 }
 
+/// Skin and not cloth: an arm's, or the neck's in the collar.
+fn is_bare(v: &Vertex) -> bool {
+    matches!(v.kind & 7, 3 | 5)
+}
+
 /// How far out from the middle of the figure the cloth stands, in the direction of a point.
 fn cloth(points: &[Vec3], triangles: &[u16], p: Vec3) -> Option<f32> {
     let way = p.xz().normalize().extend(0.0).xzy();
@@ -172,7 +177,7 @@ fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
                 assert!((sole - GROUND_Y).abs() < 0.002, "{form:?} stands at {sole}");
                 let collar = vertices
                     .iter()
-                    .filter(|v| v.piece() == Piece::Trunk && v.kind & 7 != 3)
+                    .filter(|v| v.piece() == Piece::Trunk && !is_bare(v))
                     .map(|v| v.at.y)
                     .fold(f32::MIN, f32::max);
                 assert!((0.0..0.05).contains(&(chin - collar)), "{form:?}: {collar}");
@@ -408,7 +413,7 @@ fn the_neck_stays_in_the_collar_when_the_head_bends() {
         let (vertices, triangles) = tailor(form);
         let coat = triangles.chunks_exact(3).filter(|t| {
             let v = vertices[usize::from(t[0])];
-            v.piece() == Piece::Trunk && v.kind & 7 != 3
+            v.piece() == Piece::Trunk && !is_bare(&v)
         });
         let coat: Vec<u16> = coat.flatten().copied().collect();
         let rest = rest_pose(&figure_scales(&look), look.stature());
@@ -550,7 +555,9 @@ fn a_seated_dress_goes_with_the_legs() {
 
 #[test]
 fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
-    assert!(FIRST_FELT + FELT.len() <= COLOURS && COLOURS <= 256);
+    assert!(FIRST_NAPE + FACE_COUNT <= COLOURS && COLOURS <= 256);
+    let shader = include_str!("../../../../assets/shaders/clothes.wgsl");
+    assert!(shader.contains(&format!("select(0u, {}u, nape)", FIRST_NAPE - FIRST_SKIN)));
     let palette = Palette::default();
     let shown = |tag: &MeshTag, which: u32| palette.colours[(tag.0 >> (8 * which) & 255) as usize];
     let over = |r: f32, g: f32, b: f32| {

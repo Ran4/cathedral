@@ -176,8 +176,8 @@ const HOSE_TINT_BAND: usize = 4;
 const FACE_COUNT: usize = 38;
 
 /// The skin of each painted face as it reads in the game's own picture of the head: the middle two of
-/// four patches, on the brow, down the nose and under the eyes (portrait_tests.rs). The neck, the
-/// hands and bare forearms take their colour from here and match whichever face the actor drew — a
+/// four patches, on the brow, down the nose and under the eyes (portrait_tests.rs). The hands and
+/// bare forearms take their colour from here and match whichever face the actor drew — a
 /// mismatched hand is the single most obvious tell that a body is assembled from parts.
 const FACE_SKIN_TONES: [[f32; 3]; FACE_COUNT] = [
     [0.624, 0.496, 0.363],
@@ -250,6 +250,49 @@ pub(super) fn crowd_fade() -> VisibilityRange {
         use_aabb: false,
     }
 }
+
+/// The nape of each painted head just over the edge of its neck, the middle two of four patches
+/// (portrait_tests.rs). The neck that comes up out of the collar meets it there.
+const FACE_NAPE_TONES: [[f32; 3]; FACE_COUNT] = [
+    [0.489, 0.382, 0.265],
+    [0.531, 0.418, 0.304],
+    [0.553, 0.433, 0.300],
+    [0.508, 0.402, 0.280],
+    [0.553, 0.431, 0.304],
+    [0.541, 0.416, 0.286],
+    [0.559, 0.441, 0.314],
+    [0.592, 0.459, 0.325],
+    [0.498, 0.396, 0.278],
+    [0.565, 0.441, 0.314],
+    [0.539, 0.416, 0.298],
+    [0.586, 0.457, 0.318],
+    [0.506, 0.376, 0.237],
+    [0.525, 0.412, 0.273],
+    [0.524, 0.400, 0.273],
+    [0.524, 0.406, 0.280],
+    [0.545, 0.424, 0.294],
+    [0.537, 0.422, 0.298],
+    [0.494, 0.373, 0.257],
+    [0.551, 0.433, 0.304],
+    [0.570, 0.449, 0.316],
+    [0.498, 0.366, 0.237],
+    [0.502, 0.395, 0.280],
+    [0.559, 0.443, 0.314],
+    [0.578, 0.448, 0.314],
+    [0.593, 0.457, 0.320],
+    [0.586, 0.453, 0.318],
+    [0.596, 0.463, 0.331],
+    [0.598, 0.463, 0.325],
+    [0.598, 0.465, 0.329],
+    [0.584, 0.453, 0.320],
+    [0.565, 0.439, 0.316],
+    [0.549, 0.427, 0.300],
+    [0.571, 0.439, 0.310],
+    [0.525, 0.409, 0.276],
+    [0.518, 0.396, 0.271],
+    [0.537, 0.418, 0.292],
+    [0.516, 0.392, 0.263],
+];
 
 /// Hands and arms see more sun and more work than a face, and no painter has put light on them: a fifth
 /// darker, and a little greyer.
