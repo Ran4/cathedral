@@ -571,7 +571,7 @@ def mend(doc, graph, pinned, steps, surface, was):
             graph.lay(p, q, way)
             return length(way)
 
-    doc["kept_ways"] = keep_ways(was, graph.nodes, now, graph.start, again)
+    doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, again)
     log(f"ways of before that were laid again: {len(doc['kept_ways'])}")
 
     # A street node that nothing leads to any more is as spare as those between them.

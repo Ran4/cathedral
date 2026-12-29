@@ -68,29 +68,37 @@ def chains(doc):
             yield chain
 
 
-def keep_ways(old, nodes, now, start, lay):
+def keep_ways(old, nodes, edges, start, lay):
     """A link of the streets hangs on what one can see from its ends, so a barrel by a door can take
     one out where there is still room to walk. Lay such ways again, and return them. The next bake
     lays them first, so that it makes the same streets from the file that this one writes.
 
-    `now` are the links between `nodes`, and `lay(p, q, limit)` adds the shortest way between two of
-    them to the streets and tells how long it is, or adds nothing if that is over the limit."""
+    `edges()` are the links between `nodes`, and `lay(p, q, limit)` adds the shortest way between two
+    of them to both and tells how long it is, or adds nothing if that is over the limit."""
     if not old:
         return []
-    linked = sorted(now.reached(start))
-    tree, kept = cKDTree([nodes[n] for n in linked]), []
+    kept = []
+
+    def look():
+        now = Links(nodes, edges())
+        linked = sorted(now.reached(start))
+        return now, linked, cKDTree([nodes[n] for n in linked])
+
+    now, linked, tree = look()
 
     def node(point):
         away, k = tree.query(point)
         return linked[k] if away <= PUSHED_M else None
 
     def again(a, b, limit, is_lost):
+        nonlocal now, linked, tree
         p, q = node(a), node(b)
         if p is None or q is None or p == q or not is_lost(p, q):
             return
         run = lay(p, q, limit)
         if run is not None:
-            now.add(p, q, run)
+            # It can go over nodes that were there, and has some of its own.
+            now, linked, tree = look()
             kept.append([list(nodes[p]), list(nodes[q]), round(run, 3)])
 
     for a, b, run in old.get("kept_ways", []):

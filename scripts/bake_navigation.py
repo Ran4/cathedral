@@ -57,7 +57,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import door_props
-from nav_links import Links, keep_ways
+from nav_links import keep_ways
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN_PATH = ROOT / "lore/places/ombreval_buildings.json"
@@ -863,8 +863,8 @@ def bake():
             graph.connect_cells(*cells, 0.6)
             return run
 
-    now = Links(graph.nodes, ((a, b) for a in graph.adj for b in graph.adj[a]))
-    kept_ways = keep_ways(old, graph.nodes, now, forecourt, again)
+    edges = lambda: ((a, b) for a in graph.adj for b in graph.adj[a])
+    kept_ways = keep_ways(old, graph.nodes, edges, forecourt, again)
     log(f"ways of before that were laid again: {len(kept_ways)}")
 
     # self-check: every emitted edge must lie on walkable ground
