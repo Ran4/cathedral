@@ -172,7 +172,8 @@ def hoist_house(k, h, c, r, far=False):
         if far:
             k.oak.quad(side.at(near - 0.3, floor), side.at(inner, floor), side.at(inner, floor + 0.95), side.at(near - 0.3, floor + 0.95), normal=side.out)
         else:
-            planks(k, side, (near - 0.3, inner), (floor, floor + 0.95), oak, r)
+            # They cover the edge of the floor.
+            planks(k, side, (near - 0.3, inner), (floor - 0.06, floor + 0.95), oak, r)
         e, crest = c + way * (slim + 0.42), floor + low + 0.95
         wood.slope(s.at(e, floor + low - 0.12, near - 0.35), s.at(e, floor + low - 0.12, inner + 0.1), s.at(c, crest, inner + 0.1), s.at(c, crest, near - 0.35), sag=0.03, step=3.0 if far else 1.6, rolls=9.0 if far else 0.7, base=tiles, seed=int(r.integers(90)))
     # The house of the hoist: boards on a frame.
@@ -219,7 +220,7 @@ def hoist_house(k, h, c, r, far=False):
         if not far:
             for d in (outer + 0.5, inner - 0.2):
                 k.beam(s.at(e, lower - 0.07, d), s.at(c, peak - 0.02, d), 0.06, 0.2, tone(), up=UP, chip=0)
-    ridge_tiles(k, s, c, roofs, (inner - 0.25, outer + 0.55), tiles)
+    wood.seated_ridge(s, c, roofs, (inner - 0.25, outer + 0.55), tiles, (0.8, 0.95), 3)
     # The beam, the wheel, the rope and a cask on its way up.
     tip, y = outer + 1.15, eave + 0.55
     beam(s.at(c, y, outer - 1.6), s.at(c, y + 0.12, tip), 0.24, 0.30)
@@ -246,44 +247,19 @@ def hoist_house(k, h, c, r, far=False):
     return [roof(slim + 0.42, floor + 2.05 - 0.12, floor + 2.05 + 0.95, near - 0.35, inner), roof(half + 0.42, eave - 0.30, peak + 0.05, inner - 0.25, outer + 0.55)]
 
 
-def ridge_tiles(k, s, c, roofs, d, base, piece=(0.8, 0.95)):
-    """Half round tiles over the ridge of the two slopes in `roofs`. Their feet lie in the tiles on either side, however
-    those sag. The game shows no face from behind, so past a foot that hangs in the air one sees the sky, through the
-    tile itself."""
-    place = lambda p: (abs(float((p - s.o) @ s.along) - c), float(p[1] - s.o[1]), float((p - s.o) @ s.out))
-    rows = {way: np.array([[place(p) for p in row] for row in grid]) for way, grid in roofs.items()}
-    high = lambda way, across, at: float(np.interp(at, rows[way][:, 0, 2], [np.interp(-across, -row[:, 0], row[:, 1]) for row in rows[way]]))
-    m, long, at = k.tile, d[1] - d[0], 0.0
-    while at < long - 0.05:
-        to = min(at + k.r.uniform(*piece), long)
-        k.tint(m, base, 0.18)
-        rings = []
-        for e, wide, over in ((at, 0.201, 0.055), (to + 0.03, 0.175, 0.042)):
-            top = max(high(way, 0.0, d[0] + e) for way in (-1, 1)) + over
-            ring = [(wide, high(1, wide, d[0] + e) - 0.045), (wide * 0.49, top), (-wide * 0.49, top), (-wide, high(-1, wide, d[0] + e) - 0.045)]
-            rings.append([s.at(c + x, y, d[0] + e) for x, y in ring])
-        p, q = rings
-        ways = [s.way(x, y, 0) for x, y in ((0.95, 0.31), (0.45, 0.89), (-0.45, 0.89), (-0.95, 0.31))]
-        for i in range(3):
-            m.face([p[i], p[i + 1], q[i + 1], q[i]], ways[i] + ways[i + 1], [(i * 0.12, 0), (i * 0.12 + 0.12, 0), (i * 0.12 + 0.12, -0.4), (i * 0.12, -0.4)], [ways[j] for j in (i, i + 1, i + 1, i)])
-        # They are closed at their ends, where one looks into them from the street.
-        for ring, way in ((p, -1), (q, 1)) if to >= long else ((p, -1),):
-            m.face(ring, s.out * way, [(0.12 * j, 0.0) for j in range(4)], tones=[0.55] * 4)
-        at = to
-
-
 def flat(k, side, u, y, base):
     k.tint(k.oak, base, 0.05)
     k.oak.quad(side.at(u[0], y[0]), side.at(u[1], y[0]), side.at(u[1], y[1]), side.at(u[0], y[1]), normal=side.out)
 
 
 def planks(k, side, u, y, base, r):
-    """Upright boards that are seen from both sides."""
-    x = u[0]
+    """Upright boards that are seen from both sides. Every other one lies over the edges of its neighbours, so that no
+    light comes between them."""
+    x, over = u[0], 0.0
     while x < u[1] - 0.05:
         to = min(x + r.uniform(0.2, 0.32), u[1])
         k.tint(k.oak, base, 0.2)
-        q = ((x + 0.006, y[0]), (to - 0.006, y[0]), (to - 0.006, y[1]), (x + 0.006, y[1]))
+        q = ((x - over, y[0]), (to + over, y[0]), (to + over, y[1]), (x - over, y[1]))
         for d, way in ((0.02, 1), (-0.02, -1)):
-            k.oak.face([side.at(*e, d) for e in q], side.out * way, [(e[0], -e[1]) for e in q])
-        x = to
+            k.oak.face([side.at(*e, d + over * 0.9 * way) for e in q], side.out * way, [(e[0], -e[1]) for e in q])
+        x, over = to, 0.012 - over
