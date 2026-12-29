@@ -762,19 +762,25 @@ def saint(k, f):
     low = 0.22
     # The body in cells of 2.5 cm, and the head and the hand that one sees in finer ones.
     head, hand = ((-0.200, 0.200), (1.60, 2.05)), ((0.550, 0.775), (0.950, 1.200))
-    carve(k, f, low, (-0.775, 0.775), (0.950, 1.750), 0.025, (head, hand))
+    carve(k, f, low, (-0.775, 0.775), (1.000, 1.750), 0.025, (head, hand))
     carve(k, f, low, *head, 0.010, ())
     carve(k, f, low, *hand, 0.0125, ())
-    # Four courses, each stone a little out of the line of the next. On his right the wall has his hand.
-    courses = [((0.0, 0.325), (-1.03, -0.49, 0.05, 0.57, 1.01)), ((0.325, 0.655), (-0.93, -0.35, 0.21, 0.87)),
-               ((0.655, 0.975), (-0.86, -0.42, 0.13, 0.80)), ((0.975, 1.280), (-0.83, -0.385, 0.075, 0.475))]
+    # The wall swells out round him. It stands farthest out before his belt, and at the sides it is the old wall
+    # again. By his right hand it has risen a course higher, and has that already.
+    courses = [((0.0, 0.325), (-1.02, -0.55, 0.02, 0.50, 1.00)), ((0.325, 0.655), (-0.99, -0.80, -0.27, 0.24, 0.78, 0.98)),
+               ((0.655, 0.975), (-1.01, -0.52, 0.01, 0.47, 0.90)), ((0.975, 1.280), (-0.97, -0.71, -0.24, 0.22, 0.50)),
+               ((1.280, 1.560), (-1.00, -0.545))]
     for (y0, y1), joints in courses:
         for a, b in zip(joints, joints[1:]):
-            top = y1 - k.r.uniform(0.008, 0.022)
-            k.block(f, (a + 0.006, b - 0.006), (y0 + 0.005, top), (-0.05, k.r.uniform(0.118, 0.146)), PALE * k.r.uniform(0.92, 1.07), 0.014, worn=0.03)
-        # The mortar between them has been pressed out and struck off.
-        k.tint(k.fine, PALE * 1.16, 0.0)
-        k.fine.quad(f.at(joints[0] + 0.02, y0, 0.103), f.at(joints[-1] - 0.02, y0, 0.103), f.at(joints[-1] - 0.02, y1 - 0.012, 0.103), f.at(joints[0] + 0.02, y1 - 0.012, 0.103), normal=f.z)
+            out = 0.050 + 0.088 * np.exp(-(((a + b) / 2 / 0.62) ** 2)) + k.r.uniform(-0.008, 0.008)
+            top = y1 - k.r.uniform(0.008, 0.020)
+            k.block(f, (a + 0.007, b - 0.007), (y0 + 0.006, top), (-0.05, out), PALE * k.r.uniform(0.90, 1.07), 0.014, worn=0.05)
+            # The mortar round it was pressed out when it was laid, and nobody has struck it off.
+            k.tint(k.fine, PALE * 1.22, 0.0)
+            z = out - 0.013
+            left, right = a + (0.03 if a == joints[0] else -0.003), b + (-0.03 if b == joints[-1] else 0.003)
+            foot = y0 - (0.024 if y0 else 0)
+            k.fine.quad(f.at(left, foot, z), f.at(right, foot, z), f.at(right, top - 0.03, z), f.at(left, top - 0.03, z), normal=f.z)
     k.r = own
 
 
@@ -792,7 +798,7 @@ def carve(k, f, low, across, upright, cell, but):
     # Dust lies in the folds, and it is darkest where the stone goes in to the wall.
     flat, wide = np.clip(h, -0.03, None), max(1, round(0.022 / cell))
     mean = np.mean([np.roll(flat, (i, j), (0, 1)) for i in range(-wide, wide + 1) for j in range(-wide, wide + 1)], 0)
-    dust = np.clip(0.86 + 15 * (flat - mean), 0.34, 1.10) * np.clip(0.62 + h / 0.09, 0.55, 1)
+    dust = np.clip(0.88 + 22 * (flat - mean), 0.30, 1.14) * np.clip(0.62 + h / 0.09, 0.55, 1)
     stone = h > 0
     x, y, z = u.copy(), v.copy(), np.maximum(h, 0)
     fine = lambda i, j: any(a[0] - 1e-6 < u[i, j] < a[1] + 1e-6 and b[0] - 1e-6 < v[i, j] < b[1] + 1e-6 for a, b in but)
@@ -856,7 +862,7 @@ def saint_height(u, v):
         parts.append(np.where(off < 0, lift + d * np.clip(1 - np.abs(u / w) ** 2.4, 0, None) ** 0.5, lift - 4 * off))
 
     s = np.abs(u)
-    cloth(0.80, 1.15, [0.27, 0.235, 0.20], [0.125, 0.12, 0.115])
+    cloth(0.80, 1.15, [0.215, 0.210, 0.20], [0.105, 0.110, 0.115])
     # He has filled his lungs, and his shoulders are drawn back.
     cloth(1.10, 1.62, [0.190, 0.222, 0.240, 0.205], [0.115, 0.142, 0.140, 0.085])
     limb((-0.19, 1.555), (0.19, 1.555), 0.086, 0.086, -0.012)
@@ -869,9 +875,9 @@ def saint_height(u, v):
         for i, (x, y) in enumerate(((0.728, 1.102), (0.742, 1.058), (0.728, 1.012), (0.694, 0.978))):
             limb((w * (0.652 - 0.011 * i), 1.088 - 0.019 * i), (w * x, y), 0.0170, 0.0125, 0.010, 0.004)
         limb((w * 0.600, 1.125), (w * 0.648, 1.168), 0.0185, 0.0140, 0.010, 0.006)
-        # The wide sleeve has slid up from the wrist and hangs behind the elbow.
-        limb((w * 0.455, 1.235), (w * 0.505, 1.190), 0.078, 0.060, -0.010, -0.006, 0.85)
-        limb((w * 0.385, 1.235), (w * 0.415, 1.115), 0.080, 0.034, -0.040, -0.030, 0.75)
+        # The wide sleeve ends in a hem over the wrist, and hangs from the elbow.
+        limb((w * 0.420, 1.270), (w * 0.490, 1.200), 0.078, 0.076, 0.004, 0.012, 0.95)
+        limb((w * 0.405, 1.225), (w * 0.440, 1.110), 0.082, 0.040, -0.030, -0.016, 0.80)
     # His head is sunk to one side with the weight of it. All of the face goes by its own axes.
     lean = 0.17
     x, y = u + 0.004, v - 1.700
@@ -926,10 +932,15 @@ def saint_height(u, v):
     skirt = np.clip((1.10 - v) / 0.04, 0, 1) * on * (s < 0.27)
     face += skirt * (0.022 * np.abs(np.sin(u * 34)) ** 0.55 - 0.012)
     chest = np.clip((v - 1.14) / 0.05, 0, 1) * np.clip((1.54 - v) / 0.05, 0, 1) * (s < 0.23) * (1 - beard)
-    face += chest * 0.013 * (np.abs(np.sin((v - 0.75 * s) * 18)) ** 0.7 - 0.5)
+    face += chest * 0.019 * (np.abs(np.sin((v - 0.75 * s) * 20)) ** 0.7 - 0.5)
+    # The neck of the gown is open, with a hem.
+    slit = v - 1.490 - 1.25 * s
+    neck = (s < 0.125) * (1 - beard) * np.clip((1.66 - v) / 0.02, 0, 1)
+    face += neck * (0.011 * np.exp(-((slit / 0.011) ** 2)) - 0.012 * ease((slit - 0.012) / 0.012))
     along = (s - 0.215) * 0.59 + (1.545 - v) * 0.81
     sleeve = on * ease((s - 0.21) / 0.05) * (1 - ease((s - 0.53) / 0.03)) * (v < 1.60)
-    face += sleeve * 0.011 * (np.abs(np.sin(along * 31)) ** 0.7 - 0.5)
+    face += sleeve * 0.017 * (np.abs(np.sin(along * 31 + 5 * (s - 0.3))) ** 0.7 - 0.5)
+    face += on * 0.010 * np.exp(-(((along - 0.545) / 0.012) ** 2)) * (s > 0.40) * (v > 1.09)
     face += 0.018 * np.clip(1 - ((v - 1.125) / 0.024) ** 2, 0, None) ** 0.5 * (s < 0.200)
     # The mortar has risen about him over the last course, and set.
     rough = noise(np.stack([u * 14, v * 14, u * 0], -1).reshape(-1, 3), 11).reshape(u.shape)

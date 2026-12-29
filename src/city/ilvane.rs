@@ -444,8 +444,12 @@ pub(super) fn spawn(
     let street = |at: Vec2| ground(at) - floor;
     let lane = lane::build(&at_cell, &at_chapel, &street);
     lane::basket(&mut works, &at_cell[1], &street);
+    // They have the rain and the moss of the wall that they are cut in.
+    let mut cut = cell::verses(&at_cell[1]).mesh;
+    weather(&mut cut, &[cell::STOREY[0], cell::EAVES]);
+    moss(&mut cut);
     let mut verses = MeshData::default();
-    join(&mut verses, cell::verses(&at_cell[1]).mesh, low - floor);
+    join(&mut verses, cut, low - floor);
     let place = Transform::from_xyz(0., floor, 0.);
     let relief = |part: MeshData| embossed(part);
     let plain = |part: MeshData| part.into_mesh();

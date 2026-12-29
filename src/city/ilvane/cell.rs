@@ -440,7 +440,8 @@ fn squint(b: &mut Works, w: &Wall) {
 pub(super) fn verses(w: &Wall) -> Carving {
     let mut m = Carving::new(1.);
     for ([u, y], size, turn, place) in VERSES {
-        // As light as the stone they are cut in, which is darker towards its foot.
+        // As light as the stone they are cut in, which is darker towards its foot. The rain and the
+        // moss come later, as on the wall.
         let light = 0.84 + 0.16 * ((y + 0.1) / 1.2).clamp(0., 1.);
         m.brush(LANE_LIGHT.map(|c| c * light));
         let half = CELL_M / 2. * size;

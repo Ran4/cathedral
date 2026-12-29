@@ -1119,7 +1119,9 @@ def boat(w):
         across = unit(np.cross(tip - foot, vec(r.uniform(-1, 1), 0, 1))) * 0.011
         g.brush = vec(0.78, 0.66, 0.30) * r.uniform(0.5, 0.95)
         for way in (-1, 1):
-            g.face([foot - across, foot + across, bend + across * 0.8, tip, bend - across * 0.8], np.cross(across, tip - foot) * way, [(0, 0)] * 5)
+            face = np.cross(across, tip - foot) * way
+            g.face([foot - across, foot + across, bend + across * 0.8, bend - across * 0.8], face, [(0, 0)] * 4)
+            g.face([bend - across * 0.8, bend + across * 0.8, tip], face, [(0, 0)] * 3)
 
 
 def goods(w):
@@ -1375,8 +1377,8 @@ def weather(name, a):
     light -= 0.20 * foot + 0.26 * np.where(p[:, 1] < 1.7, 1 - p[:, 1] / 1.7, 0).clip(0, 1)
     light = np.where(up > 0.4, light - 0.12 + 0.05 * run, light)
     light = np.where(up < -0.5, light - 0.28, light)
-    # Under the old line of the water the gate is darker.
-    wet = gate & side & (p[:, 1] < WATER) & (p[:, 2] > -7)
+    # Under the old line of the water the gate is darker, as far as the houses beside it.
+    wet = side & (np.abs(p[:, 0]) + p[:, 2] < 5.45) & (p[:, 1] < WATER) & (p[:, 2] > -7)
     light = np.where(wet, light * 0.68, light)
     light = np.maximum(light - 0.55 * soot.clip(0, 1), 0.20)
     moss = np.where(up > 0.4, 0.08, 0)
