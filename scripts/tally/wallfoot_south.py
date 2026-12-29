@@ -80,10 +80,11 @@ def old_wall(k, foot, s, u, thick, top, r, holes=(), inner=LIME, outer=RUBBLE, s
         k.stone.quad(s.at(u0, y1, 0), s.at(u1, y1, 0), s.at(u1, y1, -thick), s.at(u0, y1, -thick), normal=-UP)
     if stop:
         at = u[0]
-        for h in sorted(h for h in holes if h[2] < 0.6):
-            foot.stops(k, s, (at, h[0]), (-thick, 0.0), stop)
+        # With the cut stones that stand out of it a little, and into the openings.
+        for h in sorted(h for h in holes if h[3] - h[2] > 2.0):
+            foot.stops(k, s, (at - 0.04, h[0] + 0.03), (-thick - 0.04, 0.07), stop)
             at = h[1]
-        foot.stops(k, s, (at, u[1]), (-thick, 0.0), stop)
+        foot.stops(k, s, (at - 0.04, u[1] + 0.04), (-thick - 0.04, 0.07), stop)
     if foot.afar:
         return
     # Loose stones on the head of it, and grass where nobody has swept for twenty years.
@@ -280,7 +281,7 @@ def stone_house(k, foot, r):
     for a, b in DOORS:
         dressed(k, foot, front, a, b, g - 0.1, g + 2.12, WALLS)
         bars(k, foot, front.moved(-0.30), (a, b), (g + 0.05, g + 2.10), 0.15, bands=(0.03, 0.5, 0.97))
-        foot.stops(k, front, (a, b), (-0.40, -0.20), 2.2)
+        foot.stops(k, front, (a - 0.05, b + 0.05), (-WALLS - 0.04, 0.07), 2.9)
         if not foot.afar:
             lock(k, front.at(b - 0.17, g + 1.18, -0.25), front, 0.13)
     if not foot.afar:
@@ -290,7 +291,7 @@ def stone_house(k, foot, r):
         k.beam(front.at(GRILLE[0] - 0.40, g + GRILLE[2] + 0.13, d), front.at(GRILLE[1] + 0.42, g + GRILLE[2] + 0.13, d), 0.33, 0.29, OAKEN * 0.85, chip=0 if foot.afar else 0.03, cut=0 if foot.afar else 1.8)
     cage = front.moved(-0.26)
     bars(k, foot, cage, GRILLE[:2], (g - 0.05, g + GRILLE[2]), 0.178, 0.022, (0.06, 0.36, 0.68, 0.95))
-    foot.stops(k, cage, GRILLE[:2], (-0.06, 0.06), GRILLE[2])
+    foot.stops(k, cage, (GRILLE[0] - 0.05, GRILLE[1] + 0.05), (-0.50, 0.33), 2.9)
     # Of the floor above there are a few joists left, in the holes that they had in the city wall.
     for x, end in ((-5.24, DEEP - 0.1), (-4.38, 3.3), (-1.80, DEEP - 0.1), (-0.94, DEEP - 0.1), (1.64, 2.2), (4.22, DEEP - 0.1), (5.08, 4.1)):
         a = 47.0 + x
@@ -310,7 +311,7 @@ def held(k, foot, s, g, cage, r):
     a, d = 41.55, DEEP - 0.26 - 0.20 - 0.80
     f = s.frame(a, foot.under_side(s, a, d), d)
     c = cart(k, foot, f, r, big, tilt=lean, shafts=2.0)
-    foot.stops(k, s, (a - 1.4, a + 2.4), (d - 0.95, d + 0.95), 1.9)
+    foot.stops(k, s, (a - 1.75, a + 2.85), (d - 1.10, d + 0.95), 2.75)
     for x, y, size in ((-0.70, 0.20, (1.05, 0.66, 1.00)), (0.42, 0.20, (1.10, 0.62, 1.00))):
         bale(k, foot, c.on(x, y, 0), size, r, 0.95)
     if not foot.afar:
@@ -359,7 +360,7 @@ def pound(k, foot, r):
     k.tint(k.dark, copper * 0.30, 0.05)
     k.lathe(k.dark, f, [(0.62, 0.32), (0.58, -0.10), (0.40, -0.42), (0.0, -0.50)], 7 if foot.afar else 16)
     tag(k, foot, f.at(0.0, 0.34, 0.70), s.out - s.along * 0.6, r, 0.22)
-    foot.stops(k, s, (52.0, 53.8), (10.8, 12.6), 1.3)
+    foot.stops(k, s, (51.8, 54.0), (10.6, 12.8), 1.5)
     # Bales with cloth in them, and a chest.
     for i, (a, d, y, turn, size) in enumerate(((50.3, 10.6, 0, 4, (1.15, 0.62, 0.85)), (49.2, 10.8, 0, -7, (1.05, 0.60, 0.82)), (49.8, 10.65, 0.60, 9, (1.10, 0.56, 0.80)))):
         h = at(a, d, turn).on(0, y, 0)
@@ -400,10 +401,10 @@ def stall(k, foot, r):
         if foot.afar:
             continue
         k.block(s.frame(a, ground(a, FRONT), FRONT), (-0.25, 0.25), (-0.25, 0.14), (-0.25, 0.25), CUT * 0.85, 0.04, skip="d")
-        k.beam(s.at(a, ground(a, FRONT) + 2.35, 0.35), s.at(a, ground(a, FRONT) + 2.35, FRONT), 0.15, 0.17, wood * 0.8, chip=0, cut=2.4)
+        k.beam(s.at(a, ground(a, FRONT) + 2.76, 0.35), s.at(a, ground(a, FRONT) + 2.76, FRONT), 0.15, 0.17, wood * 0.8, chip=0, cut=2.4)
         for way in (-1, 1):
             if 0 <= i + way <= BAYS:
-                k.beam(s.at(a, line_(FRONT) - 1.10, FRONT), s.at(a + way * 0.80, line_(FRONT) - 0.28, FRONT), 0.12, 0.14, wood * 0.85, up=s.out, chip=0, ends=False)
+                k.beam(s.at(a, line_(FRONT) - 0.58, FRONT), s.at(a + way * 0.62, line_(FRONT) - 0.24, FRONT), 0.12, 0.14, wood * 0.85, up=s.out, chip=0, ends=False)
     for d in (0.35, FRONT):
         for i in range(BAYS):
             a = STALL + BAY * i
@@ -420,25 +421,26 @@ def stall(k, foot, r):
                 k.tint(k.oak, wood * (0.85 if foot.afar else r.choice([0.72, 0.9, 1.0, 1.15])), 0.0 if foot.afar else 0.06)
                 k.oak.face(ring, t.out * way, [((p - t.o) @ t.along, -p[1]) for p in ring], tones=[0.6, 0.6, 1.0, 1.0], probes=far.probes(ring, t.out * way) if foot.afar else None)
             d = e
-        foot.stops(k, s, (a - 0.05, a + 0.05), (0.5, 6.0), 1.4)
+        foot.stops(k, s, (a - 0.05, a + 0.05), (0.45, 6.05), 1.45 if i else 3.0)
     if foot.afar:
         # It is dark in there.
         far.flat(k.dark, s, (STALL + 0.2, STALL + wide - 0.2), (low, line_(0.4) - 0.3), 0.30, vec(0.75, 0.66, 0.55))
     bay = lambda i: (STALL + BAY * i + 0.35, STALL + BAY * (i + 1) - 0.35)
     # Hay for the oxen of those who wait.
     hay(k, foot, s, bay(0), (0.8, 4.6), 2.05, r)
-    foot.stops(k, s, bay(0), (0.5, 4.7), 2.0)
+    foot.stops(k, s, (bay(0)[0] - 0.15, bay(0)[1] + 0.15), (0.5, 5.1), 2.3)
     # Tuns, two high.
     u = bay(1)
     for j, (n, y, d) in enumerate(((5, 0.0, 1.5), (5, 0.0, 2.45), (4, 1.02, 1.75))):
         for c in range(n):
             a = u[0] + 0.45 + c * 0.86 + (0.43 if j == 2 else 0.0)
             tun(k, foot, s.frame(a, ground(a, d) + y, d), r, 0.41, 1.02, (0.9, 1.05, 1.0)[j], True)
-    foot.stops(k, s, u, (0.9, 3.0), 2.0)
+    foot.stops(k, s, (u[0] - 0.06, u[1] + 0.06), (0.9, 3.0), 2.15)
     # A load under a sail, with a rope over it.
     covered(k, foot, s, bay(2), (1.1, 5.0), 1.75, r)
     # Nothing. Straw that somebody swept together, and the names of three who have paid for it.
-    names(k, foot, s, STALL + BAY * 3.5, line_(FRONT) - 0.42, r)
+    names(k, foot, s, STALL + BAY * 3 + 0.42, line_(FRONT) - 0.42, r)
+    foot.stops(k, s, (STALL + BAY * 3 - 0.30, STALL + BAY * 3 + 1.15), (FRONT + 0.05, FRONT + 0.26), 3.0)
     # Boards, and sacks.
     lumber(k, foot, bay(4), (1.0, 3.2), 1.35, r)
     u = bay(5)
@@ -450,7 +452,7 @@ def stall(k, foot, r):
                 k.plain(k.sack, h, (-0.5, 0.5), (0, 0.46), (-0.42, 0.42), SACKING * 0.75, spread=0)
             else:
                 wares.sack(k, h.on(turn=r.uniform(-6, 6)), (1.0, 0.46, 0.84), SACKING * r.uniform(0.6, 0.95), r, n=9, m=4)
-    foot.stops(k, s, u, (1.3, 2.7), 1.8)
+    foot.stops(k, s, (u[0] - 0.05, u[1] + 0.05), (1.3, 2.8), 1.95)
 
 
 def covered(k, foot, s, u, d, high, r, floor=None):
@@ -475,7 +477,7 @@ def covered(k, foot, s, u, d, high, r, floor=None):
             k.sack.brush, k.sack.shift = sail * (2.6 if not foot.afar else 2.2), np.zeros(2)
             k.sack.face(p, way, [((q - s.o) @ s.along, -((q - s.o) @ s.out)) for q in p], normals=None)
     if floor is None:
-        foot.stops(k, s, u, d, high * 0.95)
+        foot.stops(k, s, (u[0] - 0.08, u[1] + 0.08), (d[0] - 0.08, d[1] + 0.08), high * 1.15)
     if not foot.afar:
         for i in (3, 8):
             k.rope([at[i, j] + UP * 0.02 for j in range(m + 1)], 0.014, vec(0.62, 0.47, 0.30), n=4)
@@ -518,7 +520,7 @@ def boom(k, foot, r):
     way = s.way(cos(tilt), sin(tilt), 0)
     k.pole(p - way * 1.35, p + way * 6.3, 0.105, wood * 0.9, n=5 if foot.afar else 9, thin=0.52)
     butt = p - way * 1.15
-    foot.stops(k, t, (-1.45, -0.55), (-0.40, 0.40), 1.35)
+    foot.stops(k, t, (-1.45, -0.40), (-0.42, 0.42), 1.35)
     # A basket of stones at its short end.
     f = s.frame()
     f.o = butt - UP * 0.98
@@ -535,7 +537,7 @@ def boom(k, foot, r):
         a = pi / 4 + pi / 2 * i
         k.rope([f.at(0.35 * cos(a), 0.50, 0.35 * sin(a)), butt], 0.013, vec(0.62, 0.47, 0.30), n=4)
     tip = p + way * 6.15
-    k.rope([tip, tip - UP * 1.6 + s.along * 0.05, tip - UP * 3.1], 0.013, vec(0.62, 0.47, 0.30), n=4)
+    k.rope([tip, tip - UP * 1.4 + s.along * 0.05, tip - UP * 2.75], 0.013, vec(0.62, 0.47, 0.30), n=4)
 
 
 def waiting(k, foot, r):
@@ -563,7 +565,7 @@ def waiting(k, foot, r):
             k.plain(k.oak, h, (-1.1, 1.1), (0.5, 1.7), (-0.34, 0.34), vec(1.6, 1.3, 0.75), spread=0)
         else:
             approach.manger(k, h, r, 2.3)
-        foot.stops(k, s, (a - 1.2, a + 1.2), (20.1, 21.1), 1.8)
+        foot.stops(k, s, (a - 1.3, a + 1.3), (19.95, 21.25), 2.1)
     posts = (54.0, 57.0, 60.0, 63.0)
     for a in posts:
         k.beam(s.at(a, foot.under_side(s, a, 19.8) - 0.3, 19.8), s.at(a, foot.under_side(s, a, 19.8) + 1.12, 19.8), 0.15, 0.15, OAKEN * 0.9, up=s.out, chip=0 if foot.afar else 0.02)
@@ -590,8 +592,15 @@ def river(k, foot, r):
 
 LOTS = (37.1, 49.3, 61.5, 73.7), (92.6, 104.8, 117.0, 129.2)
 ENDS = 13.2, 12.8
-FLAX, FLOWER, STEM = vec(0.075, 0.105, 0.045), vec(0.16, 0.42, 3.1), vec(0.085, 0.120, 0.040)
-PAPER = vec(1.35, 1.75, 3.1)
+FLAX, FLOWER, STEM = vec(0.075, 0.105, 0.045), vec(0.075, 0.130, 0.420), vec(0.085, 0.120, 0.040)
+PAPER, OAK_IS = vec(0.48, 0.44, 0.34), vec(0.098, 0.070, 0.048)
+
+
+def stalk(k, a, b, r, tone):
+    """A stem or a stake among plants, of the same stuff as they."""
+    from parish import PLASTER
+
+    k.pole(a, b, r, np.asarray(tone, float) * OAK_IS / PLASTER, k.plaster, n=3, thin=1.0, ends=False)
 
 
 def leaf_of(k, p, tone, normal, points, probes=None):
@@ -605,11 +614,12 @@ def leaf_of(k, p, tone, normal, points, probes=None):
 def label(k, foot, s, u, d, r, tall=0.95):
     """A stake with a slip on it, that says what is sown there. He has written it in two tongues."""
     g = foot.under_side(s, u, d)
-    k.pole(s.at(u, g - 0.1, d), s.at(u + r.uniform(-0.03, 0.03), g + tall, d), 0.016, SPLIT * 0.8, n=4)
+    stalk(k, s.at(u, g - 0.1, d), s.at(u + r.uniform(-0.03, 0.03), g + tall, d), 0.018, SPLIT * 0.8)
     f = s.frame(u, g + tall - 0.24, d + 0.025).on(roll=r.uniform(-7, 7))
-    k.plain(k.cloth, f, (-0.19, 0.19), (0.0, 0.25), (0.0, 0.012), PAPER * 0.95, spread=0.04)
+    leaf_of(k, None, PAPER * r.uniform(0.85, 1.0), f.z, [f.at(-0.19, 0, 0), f.at(0.19, 0, 0), f.at(0.19, 0.25, 0), f.at(-0.19, 0.25, 0)])
     for i, long in enumerate((0.26, 0.20, 0.23)):
-        k.plain(k.cloth, f, (-0.14, -0.14 + long), (0.18 - 0.065 * i, 0.20 - 0.065 * i), (0.0, 0.014), vec(0.10, 0.10, 0.12), skip="lrudb", spread=0)
+        y = 0.18 - 0.065 * i
+        leaf_of(k, None, vec(0.04, 0.03, 0.025), f.z, [f.at(-0.14, y, 0.006), f.at(-0.14 + long, y, 0.006), f.at(-0.14 + long, y + 0.02, 0.006), f.at(-0.14, y + 0.02, 0.006)])
 
 
 def flax(k, foot, u, d, r, tall=0.62):
@@ -647,8 +657,7 @@ def flax(k, foot, u, d, r, tall=0.62):
         p = s.at(a, foot.under_side(s, a, b) + tall + r.uniform(0.03, 0.15), b)
         w, turn = r.uniform(0.045, 0.075), r.uniform(0, 3)
         x, z = vec(cos(turn), r.uniform(-0.3, 0.3), sin(turn)) * w, vec(-sin(turn), r.uniform(-0.3, 0.3), cos(turn)) * w
-        k.cloth.brush, k.cloth.shift = FLOWER * r.uniform(0.7, 1.15), np.zeros(2)
-        k.cloth.face([p - x, p + z * 1.2, p + x * 1.1 - z * 0.6], UP, [(0, 0), (0.05, 0), (0.05, 0.05)])
+        leaf_of(k, None, FLOWER * r.uniform(0.7, 1.15), UP, [p - x, p + z * 1.2, p + x * 1.1 - z * 0.6])
 
 
 def rows(k, foot, u, d, crops, r, wide=0.95, path=0.42):
@@ -677,11 +686,11 @@ def rows(k, foot, u, d, crops, r, wide=0.95, path=0.42):
         elif what == "beans":
             places = np.arange(d[0] + 0.4, d[1] - 0.2, 0.80)
             top = lambda b: ground(mid, b) + UP * 1.75
-            k.pole(top(places[0]) - s.out * 0.2, top(places[-1]) + s.out * 0.2, 0.018, GREY * 1.6, n=4, ends=False)
+            stalk(k, top(places[0]) - s.out * 0.2, top(places[-1]) + s.out * 0.2, 0.018, GREY * 1.6)
             for b in places:
                 for way in (-1, 1):
                     p, q = ground(mid + way * 0.33, b), top(b) + UP * r.uniform(0.05, 0.22) - s.along * way * 0.05
-                    k.pole(p, q, 0.015, GREY * 1.6, n=3, ends=False)
+                    stalk(k, p, q, 0.015, GREY * 1.6)
                     for t in np.arange(0.10, 0.95, 0.15):
                         w = r.uniform(0, 2 * pi)
                         green(k, p + (q - p) * t, vec(cos(w), 0, sin(w)), r.uniform(0.15, 0.24), r.uniform(0.18, 0.28), BEAN * r.uniform(0.7, 1.35), r.uniform(-0.8, 0.4))
@@ -690,7 +699,7 @@ def rows(k, foot, u, d, crops, r, wide=0.95, path=0.42):
             for b in np.arange(d[0] + 0.35, d[1] - 0.2, 0.60):
                 p, turn, size = ground(mid + r.uniform(-0.05, 0.05), b), r.uniform(0, 6), r.uniform(0.85, 1.15)
                 if tall:
-                    k.pole(p - UP * 0.05, p + UP * tall, 0.02, GREY * 1.4, n=3, ends=False)
+                    stalk(k, p - UP * 0.05, p + UP * tall, 0.02, GREY * 1.4)
                 for e in range(5):
                     w = turn + e * 2.45
                     green(k, p + UP * (tall * (0.5 + 0.1 * e) + 0.02 * e), vec(cos(w), 0, sin(w)), 0.27 * size, (0.31 - 0.02 * e) * size, CABBAGE * (vec(0.72, 0.85, 0.70) if tall else 1.0) * (0.75 + 0.10 * e), 0.25 + 0.17 * e if not tall else r.uniform(-0.2, 0.6))
@@ -708,9 +717,9 @@ def squares(k, foot, u, d, r, n=4, wide=2.05, gap=0.62):
             a, b = u + i * (wide + gap), d + j * (wide + gap)
             g = foot.under_side(s, a + wide / 2, b + wide / 2)
             f = s.frame(a, g, b)
-            k.plain(k.dark, f, (0.03, wide - 0.03), (-0.1, 0.10), (0.03, wide - 0.03), vec(0.92, 0.76, 0.60), skip="d", spread=0)
+            k.plain(k.dark, f, (0.03, wide - 0.03), (-0.1, 0.08), (0.03, wide - 0.03), vec(0.92, 0.76, 0.60), skip="d", spread=0)
             for x, z in (((0, wide), (-0.02, 0.03)), ((0, wide), (wide - 0.03, wide + 0.02)), ((-0.02, 0.03), (0, wide)), ((wide - 0.03, wide + 0.02), (0, wide))):
-                k.plain(k.oak, f, x, (-0.1, 0.17), z, SPLIT * 0.85, skip="d", spread=0.05)
+                k.plain(k.oak, f, x, (-0.1, 0.13), z, SPLIT * 0.85, skip="d", spread=0.05)
             if foot.afar:
                 k.plain(k.plaster, f, (0.3, wide - 0.3), (0.1, 0.32), (0.3, wide - 0.3), CABBAGE / vec(0.378, 0.306, 0.182), skip="d", spread=0)
                 continue
@@ -776,6 +785,7 @@ def wash_place(k, foot, u, d, r):
         k.dark.brush, k.dark.shift = vec(1.5, 1.6, 1.5), np.zeros(2)
         k.lathe(k.dark, f, [(wide * 0.92, 0.47), (0.0, 0.48)], 14)
     foot.stops(k, s, (u - 0.7, u + 2.2), (d - 0.65, d + 0.85), 0.75)
+    foot.stops(k, s, (u + 0.35, u + 2.1), (d + 0.9, d + 1.95), 0.6)
     if foot.afar:
         return
     f = at(u + 3.3, d + 0.1)
@@ -801,9 +811,9 @@ def leases(k, foot, r):
             # Its own side, and the front with its gate. The next one has the other side.
             fence(k, foot, [(a, end), (b if not gone else b - 4.0, end)], kinds[i], high, gate=(b - a - 1.7, 1.15, 58) if not gone else None, r=r, inside=-1)
             # Between two of them there are rails, but on the side that one comes from there is what stands in front.
-            fence(k, foot, [(a, 0.5), (a, end)], kinds[i] if i == 0 and row is LOTS[0] else "rails", 1.0, r=r, inside=-1)
+            fence(k, foot, [(a, 0.62), (a, end)], kinds[i] if i == 0 and row is LOTS[0] else "rails", 1.0, r=r, inside=-1)
             if last:
-                fence(k, foot, [(b, end if not gone else 5.0), (b, 0.5)], "rails", 1.0, r=r, inside=-1)
+                fence(k, foot, [(b, end if not gone else 5.0), (b, 0.62)], "rails", 1.0, r=r, inside=-1)
     first, second = LOTS
     # The tutor's, with a slip at both ends of every row.
     rows(k, foot, first[0] + 0.7, (1.6, ENDS[0] - 1.5), ("leek", "kale", "cabbage", "leek", "beans", "cabbage", "leek", "kale"), r)
@@ -814,19 +824,19 @@ def leases(k, foot, r):
     # The binder's: flax for thread. One bundle has been pulled, and stands to dry.
     for u in ((first[1] + 4.1, first[1] + 7.5), (first[1] + 8.2, first[2] - 0.6)):
         flax(k, foot, u, (1.2, ENDS[0] - 0.9), r)
-    shed(k, foot, first[1] + 0.35, 3.1, 2.5, back=2.95, front=2.05, roof="thatch", sides=("wattle", "wattle"), within=filled("tools"), r=r)
+    shed(k, foot, first[1] + 0.35, 3.1, 2.5, back=3.4, front=2.65, roof="thatch", sides=("wattle", "wattle"), within=filled("tools"), r=r)
     # The accountant's.
     squares(k, foot, first[2] + 0.95, 1.5, r)
     # Those of people from the lofts: beans, what goes in a pot, and one that nobody has touched.
     rows(k, foot, second[0] + 0.8, (1.6, ENDS[1] - 1.5), ("beans", "beans", "leek", "cabbage", "bare", "leek", "beans", "beans"), r)
-    rows(k, foot, second[1] + 4.6, (1.6, ENDS[1] - 1.5), ("cabbage", "leek", "bare", "kale", "cabbage"), r)
-    shed(k, foot, second[1] + 0.35, 3.4, 2.5, back=2.95, front=2.05, roof="shakes", sides=("boards", "low"), r=r)
+    rows(k, foot, second[1] + 5.4, (1.6, ENDS[1] - 1.5), ("cabbage", "leek", "bare", "kale", "cabbage"), r)
+    shed(k, foot, second[1] + 1.6, 3.2, 2.5, back=3.4, front=2.65, roof="shakes", sides=("boards", "low"), r=r)
     rows(k, foot, second[2] + 0.8, (1.6, ENDS[1] - 2.5), ("fallow", None, "fallow", None, None, "fallow"), r)
     weeds(k, foot, (second[2] + 0.3, second[3] + 0.6), (0.6, ENDS[1] + 0.3), 80, r, (0.30, 0.80))
     weeds(k, foot, (first[0], first[3]), (ENDS[0] + 0.05, ENDS[0] + 0.35), 40, r)
-    shed(k, foot, 9.1, 8.0, 4.6, back=4.0, front=2.45, roof="shakes", sides=("boards", "boards"), before="low", within=filled("tools", share=0.6), r=r)
+    shed(k, foot, 14.4, 8.0, 4.6, back=4.1, front=2.62, roof="shakes", sides=("boards", "boards"), before="low", within=filled("tools", share=0.6), r=r)
     for i, u in enumerate((61.22, 68.72, 76.22, 83.72, 91.22)):
-        sacks(k, foot, u, (13.52, 22.7), r, seed=20 + i)
+        sacks(k, foot, u, (13.40, 22.7), r, seed=20 + i)
     wash_place(k, foot, 78.6, 19.9, r)
 
 
@@ -882,7 +892,7 @@ def bark_mill(k, foot, r):
     spot = lambda q, t, y=0.0: s.at(u + q * cos(t), g + y, d + q * sin(t))
     wood, chip = OAKEN * 0.95, 0 if foot.afar else 0.02
     # Eight posts, the beam on them, and one in the middle that everything turns about.
-    head = 2.62
+    head = 2.80
     for i in range(8):
         t, v = 2 * pi * (i + 0.5) / 8, 2 * pi * (i + 1.5) / 8
         p = spot(ROOFED, t)
@@ -892,12 +902,12 @@ def bark_mill(k, foot, r):
         k.beam(p + UP * head, spot(ROOFED, v, head), 0.20, 0.24, wood * 0.9, chip=chip, cut=0 if foot.afar else 2.0)
         if foot.afar:
             continue
-        k.beam(p + UP * (head + 0.1), c + UP * 4.95, 0.12, 0.16, wood * 0.7, chip=0, ends=False)
+        k.beam(p + UP * (head + 0.1), c + UP * 5.10, 0.12, 0.16, wood * 0.7, chip=0, ends=False)
         k.block(Side(p, s.along, s.out).frame(0, low - g, 0), (-0.24, 0.24), (-0.25, 0.12), (-0.24, 0.24), CUT * 0.85, 0.04, skip="d")
         for w in (0.18, -0.18):
             q = p + (spot(ROOFED, t + w * 4.4) - p) * 0.24
             k.beam(p + UP * (head - 0.72), q + UP * (head - 0.08), 0.10, 0.12, wood * 0.85, up=s.out, chip=0, ends=False)
-    cone(k, foot, c, ROOFED + 0.85, head - 0.02, 5.05, r)
+    cone(k, foot, c, ROOFED + 0.85, head - 0.02, 5.20, r)
     k.pole(c - UP * 0.3, c + UP * 4.9, 0.19, wood * 1.1, n=6 if foot.afar else 10, thin=0.85, ends=False)
     # The trough: two rings of stone with the bark between them.
     n, stone = 8 if foot.afar else 22, CUT * vec(0.92, 0.86, 0.80)
@@ -916,8 +926,8 @@ def bark_mill(k, foot, r):
         a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n
         k.dark.brush, k.dark.shift = wares.colour(GROUND_BARK * (1.0 if foot.afar else r.uniform(0.75, 1.2))), np.zeros(2)
         k.dark.quad(spot(1.70, a, 0.27), spot(2.50, a, 0.30), spot(2.50, b, 0.30), spot(1.70, b, 0.27), normal=UP)
-    foot.stops(k, s, (u - 2.05, u + 2.05), (d - 2.85, d + 2.85), 1.9)
-    foot.stops(k, s, (u - 2.85, u + 2.85), (d - 2.05, d + 2.05), 1.9)
+    foot.stops(k, s, (u - 2.10, u + 2.10), (d - 2.90, d + 2.90), 2.3)
+    foot.stops(k, s, (u - 2.90, u + 2.90), (d - 2.10, d + 2.10), 2.3)
     # The runner, on its beam. The yoke hangs at the end of that.
     at, big, thick = radians(118), 0.80, 0.34
     way, hub = unit(spot(1, at) - c), spot(2.10, at, 0.28 + 0.80)
@@ -935,6 +945,7 @@ def bark_mill(k, foot, r):
         k.cut.brush = stone * 1.08
         k.cut.face([f.at(big * cos(a), big * sin(a), e * thick / 2) for a in turn[:-1]], f.z * e, [(big * cos(a), big * sin(a)) for a in turn[:-1]])
         k.plain(k.oak, f, (-0.17, 0.17), (-0.17, 0.17), tuple(sorted((e * thick / 2, e * (thick / 2 + 0.07)))), wood * 0.8, spread=0)
+    foot.stops(k, Side(c, way, side), (0.0, 4.85), (-0.95, 0.95), 1.6)
     k.beam(c + UP * 1.08 - way * 0.35, spot(4.55, at, 1.13), 0.16, 0.18, wood * 1.15, chip=chip, cut=0 if foot.afar else 1.5)
     if not foot.afar:
         yoke(k, spot(4.35, at, 1.06), way, side, wood)
@@ -985,7 +996,8 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
 
     s = foot.side()
     g = foot.spans(s, u, d)[1]
-    foot.stops(k, s, u, d, legs + high + 0.4)
+    # As far as its eaves, which are lower than a tall person.
+    foot.stops(k, s, (u[0] - 0.45, u[1] + 0.45), (d[0] - 0.55, d[1] + 0.55), legs + high + 0.9)
     wood = OAKEN * 0.8
     mid, floor = (d[0] + d[1]) / 2, g + legs
     for a in np.linspace(u[0] + 0.45, u[1] - 0.45, 4):
@@ -1040,7 +1052,7 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
         if foot.afar:
             plain_roof(k, *ring, THATCH * 0.92, 0.2)
         else:
-            thatch(k, *ring, r, 1.0, 0.22)
+            thatch(k, *ring, r, 1.0)
     foot.dry(s, (u[0] - 0.3, u[1] + 0.3), (d[0] - over, d[1] + over), (y1 + top) / 2)
     for a, way in ((u[0] - 0.05, -1), (u[1] + 0.05, 1)):
         t = cross(s, a, way)
@@ -1166,7 +1178,7 @@ def boat(k, foot, r):
     """A river boat, keel up on eight legs. Half the floor is laid. Each of its boards came off something that belonged to somebody else."""
     s, (u, d) = foot.side(), BOAT
     g = foot.spans(s, u, d)[1]
-    foot.stops(k, s, u, d, 4.6)
+    foot.stops(k, s, (u[0] - 0.15, u[1] + 0.15), (d[0] - 0.25, d[1] + 0.30), 4.8)
     floor, rim, deep, mid, long = g + 1.95, g + 2.78, 1.62, sum(d) / 2, (u[1] - u[0]) / 2
     c, wood, chip = sum(u) / 2, OAKEN * 0.95, 0 if foot.afar else 0.015
     half = lambda t: 1.74 * max(1 - abs(t) ** 2.6, 0.0) ** 0.72
@@ -1314,7 +1326,7 @@ def saddles(k, foot, r):
         if foot.afar:
             plain_roof(k, *ring, THATCH * 0.92, 0.2)
         else:
-            thatch(k, *ring, r, 0.9, 0.20)
+            thatch(k, *ring, r, 0.9)
     foot.dry(s, (RAIL[0] - 0.25, RAIL[1] + 0.25), (d0 - 0.42, d1 + 0.42), g + high + 0.25)
     foot.stops(k, s, RAIL, (d0, d1), 2.9)
     # The rail, and the board with the hooks over it.
@@ -1350,7 +1362,7 @@ def saddles(k, foot, r):
         k.beam(s.at(a, foot.under_side(s, a, d) - 0.3, d), s.at(a, foot.under_side(s, a, d) + 1.62, d), 0.16, 0.16, wood, up=s.out, chip=0 if foot.afar else 0.015)
     for a, b in zip(posts, posts[1:]):
         k.pole(s.at(a - 0.15, foot.under_side(s, a, d) + 1.50, d + 0.12), s.at(b + 0.15, foot.under_side(s, b, d) + 1.50, d + 0.12), 0.07, BARK * 1.7, n=4 if foot.afar else 7, thin=0.95)
-    foot.stops(k, s, BARE, (d - 0.35, d + 0.45), 1.7)
+    foot.stops(k, s, BARE, (d - 0.35, d + 0.45), 1.95)
     for i in range(13):
         a = BARE[0] + 1.0 + (BARE[1] - BARE[0] - 2.0) * i / 12 + (0.0 if foot.afar else r.uniform(-0.12, 0.12))
         if i in (4, 9):
@@ -1391,10 +1403,10 @@ def barrow_house(k, foot, r):
             plain_roof(k, *ring, GREY * 1.32, 0.08)
         else:
             ROOFS["shakes"][0](k, *ring, r, 1.1)
-        foot.stops(k, s, u, (e - 0.1, e + 0.1), 2.0)
     foot.dry(s, (u[0] - 0.35, u[1] + 0.25), (d[0] - 0.3, d[1] + 0.3), (eaves + top) / 2)
     planking(k, foot, cross(s, u[1], 1), d, lambda b: top - 0.1 - abs(b - mid) * (top - eaves) / 1.4, r, wood * 0.95)
-    foot.stops(k, s, (u[1] - 0.1, u[1] + 0.1), d, 2.6)
+    # Its eaves are so low that one would run into them, and there is no room for anybody in it.
+    foot.stops(k, s, (u[0] - 0.42, u[1] + 0.35), (d[0] - 0.42, d[1] + 0.42), 3.1)
     for e in d:
         k.beam(s.at(u[0], foot.under_side(s, u[0], e) - 0.2, e), s.at(u[0], eaves + 0.05, e), 0.13, 0.13, wood * 0.8, up=s.out, chip=0, ends=False)
     k.beam(s.at(u[0], eaves + 0.05, d[0] - 0.1), s.at(u[0], eaves + 0.05, d[1] + 0.1), 0.12, 0.14, wood * 0.8, chip=0)
@@ -1404,7 +1416,7 @@ def barrow_house(k, foot, r):
     a, b = u[0] + 0.02, mid
     f = Side(s.at(a, 0, b), -s.along, -s.out).frame(0, foot.under_side(s, a, b), 0)
     cart(k, foot, f, r, 0.52, 0.62, 2.3, OAKEN * 1.35, 1.35, -8.0)
-    foot.stops(k, s, (a - 2.0, a + 1.4), (b - 0.80, b + 0.80), 1.2)
+    foot.stops(k, s, (a - 2.65, a + 1.4), (b - 0.80, b + 0.80), 1.3)
     if not foot.afar:
         k.cloth.brush, k.cloth.shift = vec(0.62, 0.95, 2.1), np.zeros(2)
         h = f.on(1.75, 0.40, 0)
@@ -1421,7 +1433,7 @@ def barrow_house(k, foot, r):
                     k.plain(k.oak, h, (x - 0.4, x + 0.4), (y, y + high), (z - 0.4, z + 0.4), GREY * 1.2, spread=0)
                 else:
                     wares.crate(k, h.on(x, y, z, turn=10 * x), (0.80, high, 0.80), r, "lid")
-        foot.stops(k, s, (a - w / 2 - 0.05, a + w / 2 + 0.05), (b - 0.65, b + 0.65), 1.1)
+        foot.stops(k, s, (a - w / 2 - 0.05, a + w / 2 + 0.05), (b - 0.68, b + 0.68), 1.3)
 
 
 def planking(k, foot, t, u, top, r, tone):
@@ -1472,9 +1484,9 @@ def over_lane(k, foot, u, house, end, r, hung="yarn", seed=3, high=4.3):
 
 @place("wall_reed", 4)
 def reed(k, foot, r):
-    shed(k, foot, 24.0, 7.0, 4.8, back=4.2, front=2.5, roof="thatch", sides=("wattle", "boards"), within=filled("casks", start=0.1, share=0.8), r=r)
+    shed(k, foot, 22.6, 7.0, 4.8, back=4.2, front=2.5, roof="thatch", sides=("wattle", "boards"), within=filled("casks", start=0.1, share=0.8), r=r)
     cordwood(k, foot, (35.0, 43.0), (1.8, 2.95), 1.65, r)
-    weeds(k, foot, (24.0, 43.0), (0.7, 1.6), 24, r)
+    weeds(k, foot, (22.0, 43.0), (0.7, 1.6), 24, r)
 
 
 @place("wall_yarn", 5)
@@ -1497,8 +1509,8 @@ def corner(k, foot, r):
 
 @place("wall_west", 6)
 def west(k, foot, r):
-    shed(k, foot, 13.1, 7.0, 4.6, back=4.0, front=2.4, roof="thatch", sides=("boards", "low"), r=r)
-    shed(k, foot, 47.1, 8.0, 4.8, back=4.2, front=2.5, roof="boards", sides=("boards", "boards"), before="low", within=filled("tools"), r=r)
+    shed(k, foot, 14.4, 7.0, 4.6, back=4.0, front=2.4, roof="thatch", sides=("boards", "low"), r=r)
+    shed(k, foot, 47.8, 7.6, 4.8, back=4.2, front=2.5, roof="boards", sides=("boards", "boards"), before="low", within=filled("tools"), r=r)
     buttress(k, foot, 80.2, r, time="hammering")
     lumber(k, foot, (100.1, 107.1), (1.5, 3.1), 1.2, r)
 

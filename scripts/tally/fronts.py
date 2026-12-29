@@ -40,6 +40,7 @@ import stock  # noqa: E402
 import stores  # noqa: E402
 import trades  # noqa: E402
 import wallfoot  # noqa: E402
+import wallfoot_north  # noqa: E402,F401
 import wallfoot_proof  # noqa: E402,F401
 import wallfoot_south  # noqa: E402,F401
 import warden  # noqa: E402

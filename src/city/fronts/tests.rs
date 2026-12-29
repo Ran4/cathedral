@@ -1956,6 +1956,56 @@ fn the_yards_leave_their_houses_as_they_are() {
     }
 }
 
+/// So does what stands along the foot of the wall of the city, in the north and the east. The walls of those houses
+/// are askew to it, and so its roofs are told in strips.
+#[test]
+fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
+    let places: [(&str, &str, usize, [RangeInclusive<usize>; 2]); 12] = [
+        (
+            "wall_masons",
+            "omb_f0246",
+            16,
+            [9_500..=16_000, 410..=1_200],
+        ),
+        (
+            "wall_stone_gate",
+            "omb_i0246",
+            11,
+            [7_500..=13_000, 130..=400],
+        ),
+        ("wall_wheels", "omb_i0037", 6, [7_000..=12_000, 330..=950]),
+        ("wall_kiln", "omb_i0358", 11, [12_000..=20_000, 240..=700]),
+        ("wall_muster", "omb_i0566", 22, [6_500..=11_000, 130..=400]),
+        ("wall_sleeper", "omb_i0406", 5, [3_000..=6_000, 20..=100]),
+        ("wall_fire", "omb_i0428", 1, [2_500..=5_000, 30..=150]),
+        (
+            "wall_moulds",
+            "omb_i0204",
+            6,
+            [11_000..=18_000, 470..=1_350],
+        ),
+        ("wall_rakers", "omb_i0445", 1, [6_500..=11_000, 190..=600]),
+        ("wall_bakers", "omb_i0248", 3, [14_500..=24_000, 90..=300]),
+        (
+            "wall_leases",
+            "omb_i0525",
+            4,
+            [23_500..=38_000, 480..=1_400],
+        ),
+        (
+            "wall_river_gates",
+            "omb_i0357",
+            4,
+            [7_500..=13_000, 250..=750],
+        ),
+    ];
+    for (file, house, roofs, triangles) in places {
+        leaves_its_houses(file, &[house], roofs, triangles);
+    }
+    let by_the_wall = YARDS.iter().filter(|yard| yard.file.starts_with(WALL));
+    assert_eq!(by_the_wall.count(), 12);
+}
+
 /// The houses of a yard, how many roofs it has in a city, and how many triangles, close by and far away.
 fn leaves_its_houses(
     file: &str,
@@ -2087,14 +2137,21 @@ fn touches(at: Vec2, ring: &[[f32; 2]]) -> bool {
 /// The close in the north east, between the houses. There the leaves and the grass, and nothing else, are of
 /// the plaster of the city, which one sees from both sides. They stop nobody.
 const CLOSE: &str = "parish_close";
+/// How the files begin of what stands along the foot of the wall of the city. The leaves are like those in the close, and the
+/// cloth is washing on lines, which one walks through.
+const WALL: &str = "wall_";
 /// How high the player steps.
 const STEP_M: f32 = 0.22;
 
-/// The corners of a piece that are no leaf and no grass.
+/// The corners of a piece that are no leaf and no grass, and no washing.
 fn hard(street: &Street, middle: Vec2, front: &Front) -> impl Iterator<Item = Vec3> {
-    let soft = street.file == CLOSE;
+    let soft: &'static [&'static str] = match street.file {
+        CLOSE => &["plaster"],
+        file if file.starts_with(WALL) => &["plaster", "cloth"],
+        _ => &[],
+    };
     let all = front.batches.iter();
-    let all = all.filter(move |batch| !soft || batch.name != "plaster");
+    let all = all.filter(move |batch| !soft.contains(&batch.name));
     let all = all.flat_map(|batch| &batch.mesh.positions);
     all.map(move |&[x, y, z]| vec3(middle.x + x, y, middle.y + z))
 }
@@ -2117,8 +2174,10 @@ fn what_stands_on_the_street_stops_a_body() {
                 for at in hard(street, middle, front) {
                     let [along, out] = front.along_and_out(at.xz());
                     let ground = view.map_or(0.0, |view| view.ground(at.xz())) - lift;
-                    if street.file == CLOSE && at.y - ground < STEP_M {
-                        // The flags round the well, and the line that they measure with.
+                    let steps = street.file == CLOSE || street.file.starts_with(WALL);
+                    if steps && at.y - ground < STEP_M {
+                        // The flags round the well, and the line that they measure with. By the wall it is
+                        // the foot of a heap.
                         continue;
                     }
                     // Flat on this wall, or on the one round the corner.
@@ -2182,6 +2241,75 @@ fn one_goes_in_at_the_gate_of_the_close_and_round_it() {
         }
         // Control: beside the gate there is the wall, on both sides.
         assert!(!free(vec2(240.6, -248.0)) && !free(vec2(233.0, -250.8)));
+    }
+}
+
+/// The gates of the gardens and of the byre by the wall stand open wide enough to go in at. That of the sty does not.
+#[test]
+fn one_goes_in_at_the_gates_by_the_wall() {
+    let ways: [(&str, &[[f32; 2]], [f32; 2]); 6] = [
+        (
+            "wall_stone_gate",
+            &[[332.5, 5.9], [339.3, 7.8], [340.2, 15.3]],
+            [343.7, 9.4],
+        ),
+        (
+            "wall_rakers",
+            &[[95.5, -447.2], [102.5, -451.6], [105.2, -459.4]],
+            [112.4, -460.6],
+        ),
+        (
+            "wall_leases",
+            &[
+                [-63.6, -447.2],
+                [-66.9, -450.0],
+                [-67.0, -453.6],
+                [-64.6, -456.1],
+            ],
+            [-64.7, -451.8],
+        ),
+        (
+            "wall_leases",
+            &[[-74.6, -446.9], [-77.4, -449.4], [-78.0, -457.0]],
+            [-72.6, -451.1],
+        ),
+        (
+            "wall_leases",
+            &[
+                [-110.6, -446.2],
+                [-113.1, -449.2],
+                [-113.1, -450.0],
+                [-114.3, -459.3],
+            ],
+            [-109.6, -451.1],
+        ),
+        (
+            "wall_leases",
+            &[
+                [-120.6, -446.1],
+                [-122.9, -449.4],
+                [-123.2, -451.2],
+                [-122.9, -453.9],
+                [-120.7, -456.1],
+            ],
+            [-119.7, -451.3],
+        ),
+    ];
+    for (name, view) in cities() {
+        for (file, way, fence) in ways {
+            let yard = YARDS.iter().find(|yard| yard.file == file).unwrap();
+            let things = put_out(yard, view.as_ref());
+            let free = |at: Vec2| !things.iter().any(|(_, ring, _)| touches(at, ring));
+            for pair in way.windows(2) {
+                let [from, to] = [pair[0], pair[1]].map(Vec2::from);
+                for step in 0..=100 {
+                    let at = from.lerp(to, step as f32 / 100.0);
+                    assert!(free(at), "{name} {file}: {at}");
+                }
+            }
+            // Control: beside the gate there is the fence.
+            assert!(!free(fence.into()), "{name} {file}: {fence:?}");
+        }
     }
 }
 
