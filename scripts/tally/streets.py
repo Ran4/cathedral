@@ -650,6 +650,8 @@ CARTWAY = Street(
     carts=(3.2, 4.6), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=92.0, boarded=0.14, limes=(0.28, 0.24, 0.20, 0.14, 0.14), homes=0.3, gloom=0.6,
     airy={"omb_f0085": (1, "beds")}, hanked={"omb_f0087"},
     bays={"omb_f0082", "omb_f0089"}, pents={"omb_f0092"},
+    # The long side of the warden's house, that one sees first from the River Gate.
+    beside={"omb_f0082": [(3,)]},
     shops={"omb_f0090", "omb_f0088", "omb_f0092"},
     trades={"omb_f0082": "lamps", "omb_f0084": "hoops", "omb_f0091": "tools", "omb_f0090": "food"},
     arms={"omb_f0090": (0.25, "beef"), "omb_f0084": (0.0, "cask"), "omb_f0086": (0.0, "bale"), "omb_f0083": (0.0, "bale"), "omb_f0088": (-0.25, "basket"), "omb_f0089": (0.0, "coils")},
