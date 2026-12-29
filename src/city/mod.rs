@@ -53,6 +53,7 @@ pub(crate) mod puppet_booth;
 mod quay_ground;
 mod ravens;
 mod reed_poles;
+pub(crate) mod roofs;
 mod route_boards;
 mod rye;
 mod scold;
@@ -1634,6 +1635,9 @@ fn build_buildings(
             }
         };
 
+        let hearths = chimney_anchors.len();
+        // The new tiles on an old roof, by their corners in its mesh.
+        let mut mended = None;
         let roof_height = if carved || at_marens {
             0.0
         } else if is_tower {
@@ -1656,25 +1660,42 @@ fn build_buildings(
             } else {
                 dominant_wall
             };
-            let roof_mesh = roofs.entry(roof_kind).or_default();
+            let raised = roofs::raise(building, &roof_polygon, eave_y);
+            let [mut unseen, mut unseen_gables] = [(); 2].map(|_| MeshData::default());
+            // What stops a body goes up to the ridge of the plain gable, whatever is drawn.
+            let [roof_mesh, gable_mesh] = if raised.is_some() {
+                [&mut unseen, &mut unseen_gables]
+            } else {
+                [
+                    roofs.entry(roof_kind).or_default(),
+                    walls.entry(gable_kind).or_default(),
+                ]
+            };
             roof_mesh.set_brush(tint);
-            let gable_mesh = walls.entry(gable_kind).or_default();
             gable_mesh.set_brush(wall_tint(gable_kind, tint));
             let (roof_height, ridge) =
                 add_building_roof(roof_mesh, gable_mesh, &roof_polygon, eave_y);
-            roofs.entry(roof_kind).or_default().reset_brush();
-            walls.entry(gable_kind).or_default().reset_brush();
-            if let Some(ridge) = ridge {
+            roof_mesh.reset_brush();
+            gable_mesh.reset_brush();
+            if let Some(raised) = raised {
+                let kinds = (roof_kind, gable_kind);
+                let batches = roofs::Batches {
+                    walls: &mut walls,
+                    roofs: &mut roofs,
+                    frames: &mut frames,
+                };
+                mended = Some((roof_kind, raised.draw(building, kinds, tint, batches)));
+                chimney_anchors.extend(raised.hearths(building));
+            } else if let Some(ridge) = ridge {
                 let stacks = walls.entry(WallKind::Fieldstone).or_default();
                 stacks.set_brush(house_stone(tint));
-                let hearths = chimney_anchors.len();
                 add_chimneys(stacks, building, ridge, &mut chimney_anchors);
                 stacks.reset_brush();
-                if building.id == hungry_ox::HOUSE {
-                    // Only a seed that four divides is lit, and here the pot never cools.
-                    for hearth in &mut chimney_anchors[hearths..] {
-                        hearth.seed &= !3;
-                    }
+            }
+            if building.id == hungry_ox::HOUSE {
+                // Only a seed that four divides is lit, and here the pot never cools.
+                for hearth in &mut chimney_anchors[hearths..] {
+                    hearth.seed &= !3;
                 }
             }
             roof_height
@@ -1769,6 +1790,9 @@ fn build_buildings(
             },
             ground,
         );
+        if let Some((kind, corners)) = mended {
+            roofs::without_moss(roofs.entry(kind).or_default(), &corners);
+        }
         let solids = collision_world.trial_count();
         if is_sluice {
             sluice::stand(collision_world, trial);

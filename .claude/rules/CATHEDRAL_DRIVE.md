@@ -646,6 +646,8 @@ iron arms and in the stalls, `src/city/hung_lanterns.rs`, to measure what they c
 the dusk to 21:00, so a picture of them is taken between 19:30 and 20:55),
 `CATHEDRAL_NO_FRONTS=harne_road,the_cut` (builds the streets with these files in `assets/places`
 without the fronts of `src/city/fronts.rs`, as they were before, to measure what each costs; `all` for every one),
+`CATHEDRAL_PLAIN_ROOFS=1` (for measuring only, or to lay two pictures side by side: every ordinary house has the plain gable of
+`add_building_roof` in place of its own roof, `src/city/roofs.rs`, and all have the tiles that they had. The rain falls as before, too),
 `CATHEDRAL_NO_TANNERS=1` (for measuring only: the houses of Tanners' Slip and their lanterns are not drawn, but still stop
 whoever walks into them. The line `[tanners]` in the log says that it took),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
@@ -679,6 +681,8 @@ that it took),
 `CATHEDRAL_NO_WORK_POSES=1` (for measuring: those who work in the open houses of Cinder Row and the Draper's Reach
 stand there with their hands at the belt, as before, and without tools, `src/smart_actors/body/at_work.rs`. The line
 `[work]` in the log says that it took),
+`CATHEDRAL_NO_LOADS=1` (for measuring: those who bring planks, sacks and pails from Coswald's Yard to the works go with
+empty hands, `src/smart_actors/body/loads.rs`. The line `[loads]` in the log says that it took),
 `CATHEDRAL_SKY_WITHIN=1` (for measuring only: those in the room of the Hungry Ox keep the blue light of the sky,
 and the room has no lamps for them, `src/smart_actors/body/firelight.rs`),
 `CATHEDRAL_BODY_LINEUP=1` (stand four ranks of puppets on the open paving

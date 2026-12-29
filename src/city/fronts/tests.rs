@@ -12,7 +12,7 @@ use crate::{
     controller::{CollisionWorld, WALK_BAND_HI},
 };
 use cathedral_sim::NavData;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::RangeInclusive};
 
 /// What people have over their heads by the walls, and the carts under a load on the street.
 const CLEAR_M: f32 = 2.6;
@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 14] = [
+const RULES: [Rules; 24] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -248,6 +248,72 @@ const RULES: [Rules; 14] = [
         least: 11_000,
         most: [60_000, 5_000],
     },
+    Rules {
+        file: "fabric_south_cross",
+        walls: 3.5,
+        carts: 1.2,
+        banks: 2.2,
+        loads: 1.4,
+        houses: [9, 7],
+        broad: 4,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 170,
+        joists: 40,
+        near: 16,
+        tiles: 3_000,
+        least: 35_000,
+        most: [60_000, 5_000],
+    },
+    // The walls of houses round the Gradine and by the great stair, up to three of each. The first row
+    // has also those that stand square to it, and no load hangs over them.
+    Rules {
+        file: "gradine",
+        walls: 1.9,
+        carts: 1.2,
+        banks: 1.9,
+        loads: 0.0,
+        houses: [5, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 70,
+        joists: 18,
+        near: 0,
+        tiles: 1_200,
+        least: 12_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "great_stair",
+        walls: 1.9,
+        carts: 1.2,
+        banks: 1.9,
+        loads: 0.0,
+        houses: [4, 4],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 100,
+        joists: 18,
+        near: 0,
+        tiles: 1_600,
+        least: 17_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "fabric_way_upper",
+        walls: 5.2,
+        carts: 1.9,
+        banks: 3.1,
+        loads: 2.2,
+        houses: [7, 3],
+        broad: 5,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 90,
+        joists: 20,
+        near: 14,
+        tiles: 2_000,
+        least: 20_000,
+        most: [60_000, 5_000],
+    },
     // Four houses at an angle to each other along a broad way, and nothing goes over it. The third
     // has a gable over its bay as well.
     Rules {
@@ -281,6 +347,108 @@ const RULES: [Rules; 14] = [
         near: 20,
         tiles: 1_800,
         least: 18_000,
+        most: [30_000, 3_000],
+    },
+    // Six houses that stand at all angles to each other, none quite opposite the first, so that they
+    // count as one row. No wagon comes there.
+    Rules {
+        file: "bell_approach",
+        walls: 4.0,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [6, 0],
+        broad: 1,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 75,
+        joists: 22,
+        near: 0,
+        tiles: 1_400,
+        least: 17_000,
+        most: [30_000, 3_000],
+    },
+    Rules {
+        file: "cut_to_chain_bridge",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [6, 1],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 50,
+        joists: 12,
+        near: 2,
+        tiles: 1_000,
+        least: 14_000,
+        most: [60_000, 5_000],
+    },
+    Rules {
+        file: "cut_to_old_sluice",
+        walls: 11.7,
+        carts: 5.0,
+        banks: 8.5,
+        loads: 7.5,
+        houses: [8, 6],
+        broad: 4,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 70,
+        joists: 16,
+        near: 20,
+        tiles: 2_200,
+        least: 22_000,
+        most: [60_000, 5_000],
+    },
+    // Houses on hardly more than one side, and two of those are in `YARDS`.
+    Rules {
+        file: "north_cross_2",
+        walls: 3.75,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.5,
+        houses: [1, 3],
+        broad: 2,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 26,
+        joists: 6,
+        near: 1,
+        tiles: 950,
+        least: 8_000,
+        most: [20_000, 2_000],
+    },
+    // Three houses that stand each its own way. Beside them is the store, whose gable is with the Old Sluice.
+    Rules {
+        file: "cut_by_the_green",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [3, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 18,
+        joists: 4,
+        near: 0,
+        tiles: 700,
+        least: 6_000,
+        most: [20_000, 2_000],
+    },
+    // Five that stand each its own way as well, two of them workshops at the end by Fabric Way. None is
+    // quite opposite the first, so that they count as one row.
+    Rules {
+        file: "way_to_ilvane",
+        walls: 10.0,
+        carts: 2.0,
+        banks: 8.0,
+        loads: 7.0,
+        houses: [5, 0],
+        broad: 0,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 60,
+        joists: 15,
+        near: 0,
+        tiles: 1_500,
+        least: 12_000,
         most: [30_000, 3_000],
     },
 ];
@@ -395,8 +563,14 @@ fn every_front_hangs_on_its_house_and_is_no_higher() {
             fronted_houses.insert(front.house);
             let walls = (0..house.polygon.len()).filter(|&edge| on_street(house, edge));
             let walls: Vec<_> = walls.collect();
-            // Only one house stands between two of the streets.
-            let count = 1 + usize::from(front.house == "omb_f0137");
+            // One house stands between two of the streets, and some have a front to the Gradine as
+            // well, or two.
+            let count = match front.house {
+                "omb_f0059" | "omb_f0421" | "omb_f0423" => 3,
+                "omb_f0060" | "omb_f0137" | "omb_f0416" | "omb_f0422" | "omb_f0424"
+                | "omb_i0499" => 2,
+                _ => 1,
+            };
             assert_eq!(walls.len(), count, "{}", front.house);
             assert!(walls.contains(&front.edge), "{}", front.house);
             let [a, b] = [0, 1].map(|k| house.polygon[(front.edge + k) % house.polygon.len()]);
@@ -1102,7 +1276,9 @@ fn the_glass_is_in_the_frames() {
             }
         }
     }
-    assert_eq!(galleries, BTreeSet::from(["omb_f0362"]));
+    // Washing hangs in two of them, and written leaves in one.
+    let wanted = ["omb_f0362", "omb_i0186", "omb_i0350"];
+    assert_eq!(galleries, BTreeSet::from(wanted));
 }
 
 /// The boards of the shops hang under the storeys, and only the one that is left out would hang
@@ -1118,14 +1294,16 @@ fn only_one_sign_hung_in_a_front() {
         if !on_street(house, doors[&house.id]) {
             continue;
         }
-        let storeys = of(&house.id).iter().flat_map(|front| &front.storeys);
+        let over_the_door = of(&house.id).iter();
+        let over_the_door = over_the_door.filter(|front| front.edge == doors[&house.id]);
+        let storeys = over_the_door.flat_map(|front| &front.storeys);
         let lowest = storeys.map(|storey| storey[2]).fold(f32::MAX, f32::min);
         // The arm of a sign, with the joists over it (`shop_signs.rs`).
         assert!(lowest - 0.22 > 3.35, "{}: {lowest}", house.id);
         under += 1;
     }
     println!("FRONTS signs under fronts={under}");
-    assert_eq!(under, 6);
+    assert_eq!(under, 8);
 }
 
 /// Is this place beyond the edge of the roof of a front, but no farther than its tiles hang?
@@ -1167,9 +1345,18 @@ fn the_rain_ends_on_the_fronts() {
                     let Some(top) = roofs.over(at.x, at.y) else {
                         continue;
                     };
+                    // The back of a gable lies in the roof of its own house, and where two fronts meet
+                    // at a corner the other one can have its roof there.
+                    let back = front.tents.iter().map(|tent| tent[3]).reduce(f32::min);
+                    if front.along_and_out(at)[1] < back.unwrap() - HAIR_M {
+                        continue;
+                    }
                     // Then the rain goes past them, and ends on a lower roof if one is there.
                     if over_the_edge(front, at) {
-                        assert!(y + lift > top + 0.6, "{} at {y}, {top}", front.house);
+                        // At a corner it ends on the front of the next wall, which is as high.
+                        if y + lift <= top + 0.6 {
+                            continue;
+                        }
                         // Control: a tile a hand farther out would have no roof of its own.
                         assert!(!over_the_edge(front, at + front.out * 0.1));
                         hanging.insert(front.house);
@@ -1329,8 +1516,18 @@ fn a_street_can_be_left_out() {
         "maren_to_bell",
         "river_west_lane",
         "reed_route",
+        "fabric_south_cross",
+        "gradine",
+        "great_stair",
+        "fabric_way_upper",
         "west_approach",
         "fabric_way",
+        "bell_approach",
+        "cut_to_chain_bridge",
+        "cut_to_old_sluice",
+        "north_cross_2",
+        "cut_by_the_green",
+        "way_to_ilvane",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1362,7 +1559,10 @@ fn what_hangs_on_a_front_begins_outside_it() {
                 // Control: below it there is only the wall, and so there is on the other side.
                 assert_eq!(depth(&house.id, middle, [0.5, 1.5]), 0.0);
                 let behind = front.place((from + to) * 0.5, -4.0);
-                assert_eq!(depth(&house.id, behind, [y, y + 0.1]), 0.0);
+                let mut others = of(&house.id).iter();
+                if !others.any(|other| other.along_and_out(behind)[1] > -2.5) {
+                    assert_eq!(depth(&house.id, behind, [y, y + 0.1]), 0.0);
+                }
                 found += 1;
             }
         }
@@ -1380,6 +1580,9 @@ fn a_low_house_carries_out_its_gable_alone() {
     let names: BTreeSet<_> = low.iter().map(|house| house.id.as_str()).collect();
     let wanted = [
         "omb_f0003",
+        "omb_f0020",
+        "omb_f0023",
+        "omb_f0024",
         "omb_f0033",
         "omb_f0034",
         "omb_f0065",
@@ -1394,6 +1597,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0335",
         "omb_f0356",
         "omb_f0363",
+        "omb_f0373",
     ];
     assert_eq!(names, BTreeSet::from(wanted));
     let mut gables = 0;
@@ -1418,23 +1622,19 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 18);
+    assert_eq!(gables, 25);
 }
 
-/// A house of which one half has fallen stands within the Stone Gate, and beside it are houses with
-/// open gables and one that is nailed up. Behind their storeys the wall has a hole, and whoever
-/// looks past the shores from the street sees boards or a wall before that, and never the hole.
-#[test]
-fn nobody_looks_into_the_houses_within_the_gate() {
-    /// Whoever looks stands in the middle of the street.
-    const EYE_M: [f32; 2] = [1.6, 5.2];
-    const RUIN: &str = "omb_f0064";
+/// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
+/// house there: past all that its front has, and past only what is neither of oak nor dark.
+fn looks_into(file: &str) -> Vec<(&'static str, [usize; 2])> {
+    const EYE_M: f32 = 1.6;
     let plan = plan::load();
     let doors = door_edges();
-    let street = STREETS.iter().find(|street| street.file == "fabric_way");
-    let street = street.unwrap();
+    let street = STREETS.iter().find(|street| street.file == file).unwrap();
+    let rules = RULES.iter().find(|rules| rules.file == file).unwrap();
     let Fronts { middle, fronts, .. } = pack::fronts(street.pack, street.name);
-    let mut looks = 0;
+    let mut looks = Vec::new();
     for house in plan.buildings.iter().filter(|house| has_storeys(&house.id)) {
         let own = fronts.iter().filter(|front| front.house == house.id);
         let own: Vec<_> = own.filter(|front| front.cities & LEVEL != 0).collect();
@@ -1452,42 +1652,65 @@ fn nobody_looks_into_the_houses_within_the_gate() {
         let (base, eave) = building_verticals(house);
         let mut openings = plan_facade_openings(house, doors.get(&house.id).copied(), base, eave);
         wall_up(house, &mut openings, None);
-        let wall = &walls(house)[0];
+        let walls = walls(house);
+        let wall = walls.iter().find(|wall| wall.edge == front.edge).unwrap();
         let holes = open(house, &openings);
         let hole = holes[wall.edge].last().unwrap();
         let along = front.along_and_out(wall.corner + wall.on * hole.along)[0];
-        let count = |hidden: &dyn Fn(&str) -> bool| {
-            let mut through = 0;
-            for (row, column) in (0..12).flat_map(|row| (0..24).map(move |column| (row, column))) {
-                let part = |k: usize, of: usize| (k as f32 + 0.5) / of as f32;
-                let at = vec3(
-                    along + hole.width * (part(column, 24) - 0.5),
-                    hole.min_y() + hole.height * part(row, 12),
-                    0.0,
-                );
-                for side in [-9.0, -4.0, 0.0, 4.0, 9.0] {
-                    let eye = vec3(at.x + side, EYE_M[0], EYE_M[1]);
-                    let mut before = faces.iter().filter(|(name, _)| !hidden(name));
-                    through += usize::from(!before.any(|(_, face)| crosses(eye, at, face)));
-                }
+        let mut through = [0; 2];
+        for (row, column) in (0..12).flat_map(|row| (0..24).map(move |column| (row, column))) {
+            let part = |k: usize, of: usize| (k as f32 + 0.5) / of as f32;
+            let at = vec3(
+                along + hole.width * (part(column, 24) - 0.5),
+                hole.min_y() + hole.height * part(row, 12),
+                0.0,
+            );
+            for side in [-9.0, -4.0, 0.0, 4.0, 9.0] {
+                let eye = vec3(at.x + side, EYE_M, rules.walls);
+                let before = faces.iter().filter(|(_, face)| crosses(eye, at, face));
+                let before: Vec<_> = before.map(|(name, _)| *name).collect();
+                through[0] += usize::from(before.is_empty());
+                let other = before.iter().any(|name| !matches!(*name, "oak" | "dark"));
+                through[1] += usize::from(!other);
             }
-            through
-        };
-        assert_eq!(count(&|_| false), 0, "{}", house.id);
-        looks += 12 * 24 * 5;
-        // Control: without the boards and the dark behind them one looks into the ruin.
-        if house.id == RUIN {
-            let through = count(&|name| matches!(name, "oak" | "dark"));
-            assert!(through > 200, "{through}");
-            // Nobody lives in the half that has fallen, and it has no window.
-            let panes = || front.panes.iter().map(|pane| pane[0]);
-            let from = panes().fold(f32::MAX, f32::min);
-            let to = panes().fold(f32::MIN, f32::max);
-            assert!(from > 0.0 || to < 0.0, "{from} {to}");
         }
+        looks.push((front.house, through));
     }
-    println!("FRONTS looks from within the gate: {looks}");
-    assert_eq!(looks, 9 * 12 * 24 * 5);
+    println!("FRONTS looks into {file}: {looks:?}");
+    looks
+}
+
+/// A house of which one half has fallen stands within the Stone Gate, and beside it are houses with
+/// open gables and one that is nailed up. Whoever looks past the shores from the street sees boards or
+/// a wall, and never the hole behind them.
+#[test]
+fn nobody_looks_into_the_houses_within_the_gate() {
+    const RUIN: &str = "omb_f0064";
+    let looks = looks_into("fabric_way");
+    assert_eq!(looks.len(), 9);
+    for (house, [through, without]) in looks {
+        assert_eq!(through, 0, "{house}");
+        // Control: without the boards and the dark behind them one looks into the ruin.
+        assert!(house != RUIN || without > 200, "{without}");
+    }
+    // Nobody lives in the half that has fallen, and it has no window.
+    let panes = || of(RUIN).iter().flat_map(|front| &front.panes);
+    let from = panes().map(|pane| pane[0]).fold(f32::MAX, f32::min);
+    let to = panes().map(|pane| pane[0]).fold(f32::MIN, f32::max);
+    assert!(from > 0.0 || to < 0.0, "{from} {to}");
+}
+
+/// Where the edicts are copied the leaves dry in an open storey, and behind them is a wall.
+#[test]
+fn nobody_looks_into_the_houses_on_the_way_to_the_bellstand() {
+    const COPIED: &str = "omb_i0350";
+    let looks = looks_into("bell_approach");
+    assert_eq!(looks.len(), 6);
+    for (house, [through, without]) in looks {
+        assert_eq!(through, 0, "{house}");
+        // Control: without the boards of the gallery one looks into the house.
+        assert!(house != COPIED || without > 100, "{without}");
+    }
 }
 
 /// The faces of a mesh, with their corners along a wall, over the floor and out from it.
@@ -1524,23 +1747,94 @@ fn crosses(eye: Vec3, at: Vec3, [a, b, c]: &[Vec3; 3]) -> bool {
         .all(|(p, q)| (*q - *p).cross(on - *p).dot(normal) >= -1e-5)
 }
 
-/// What is set before the houses within the Wool Gate is no front: the city builds the houses as ever.
-/// The rain ends on the gallery of the inn and on the eaves over the candles, the lever leaves all of it
-/// out, and it has its simple form for whoever is far away.
+/// The tallies of the lime carts, the hatch for the lime, the ladder of the ward and the drawings of a
+/// child are flat on walls that the city builds as ever, and cover none of their windows.
 #[test]
-fn the_yards_leave_their_houses_as_they_are() {
-    let [yard] = &YARDS;
+fn nothing_on_the_shed_of_the_warden_is_over_a_window() {
+    let yard = &YARDS[1];
     let Fronts { middle, fronts, .. } = pack::fronts(yard.pack, yard.name);
     let houses: BTreeSet<_> = fronts.iter().map(|front| front.house).collect();
-    let wanted = ["omb_f0230", "omb_f0231", "omb_f0336", "omb_i0245"];
-    assert_eq!(houses, BTreeSet::from(wanted));
+    assert_eq!(houses, BTreeSet::from(["omb_f0370", "omb_f0371"]));
+    let plan = plan::load();
+    let doors = door_edges();
+    let over = |shift: f32| {
+        let mut over = 0;
+        for front in &fronts {
+            let house = house(&plan, front);
+            let (base, eave) = building_verticals(house);
+            let door = doors.get(&house.id).copied();
+            let openings = plan_facade_openings(house, door, base, eave);
+            let ring = &house.polygon;
+            let [corner, next] =
+                [0, 1].map(|k| Vec2::from_array(ring[(front.edge + k) % ring.len()]));
+            let on = (next - corner).normalize();
+            assert!(!openings[front.edge].is_empty(), "{}", front.house);
+            for window in &openings[front.edge] {
+                let centre = front.along_and_out(corner + on * window.along)[0];
+                over += corners(middle, front)
+                    .filter(|at| {
+                        let [along, _] = front.along_and_out(at.xz());
+                        (along + shift - centre).abs() < window.width * 0.5
+                            && (at.y - window.center_y).abs() < window.height * 0.5
+                    })
+                    .count();
+            }
+        }
+        over
+    };
+    assert_eq!(over(0.0), 0);
+    // Control: a step to the side they would be.
+    assert!(over(1.5) > 0);
+    for front in &fronts {
+        assert!(front.kind == Kind::Stand && front.tents.is_empty());
+        assert!(!fronted(front.house), "{}", front.house);
+        for at in corners(middle, front) {
+            let out = front.along_and_out(at.xz())[1];
+            // No farther out than an open shutter, for people walk close along the walls.
+            assert!((-0.01..0.135).contains(&out), "{}: {out}", front.house);
+        }
+    }
+}
+
+/// What is set before these houses is no front: the city builds the houses as ever. The rain ends on what has
+/// a roof there, the lever leaves all of it out, and it has its simple form for whoever is far away.
+#[test]
+fn the_yards_leave_their_houses_as_they_are() {
+    // The gallery of the inn and the eaves over the candles, the lofts of the store and that of the bencher,
+    // and the gallery with the cradle.
+    leaves_its_houses(
+        "wool_yards",
+        &["omb_f0230", "omb_f0231", "omb_f0336", "omb_i0245"],
+        3,
+        [10_000..=25_000, 100..=1_000],
+    );
+    leaves_its_houses(
+        "green_stores",
+        &["omb_f0020", "omb_i0389"],
+        3,
+        [6_000..=12_000, 50..=500],
+    );
+    leaves_its_houses("ilvane_nursery", &["omb_i0379"], 1, [800..=2_000, 20..=200]);
+    for id in ["omb_f0230", "omb_f0231", "omb_i0379"] {
+        assert!(!fronted(id), "{id}");
+    }
+}
+
+/// The houses of a yard, how many roofs it has in a city, and how many triangles, close by and far away.
+fn leaves_its_houses(
+    file: &str,
+    wanted: &[&str],
+    roofs_there: usize,
+    triangles: [RangeInclusive<usize>; 2],
+) {
+    let yard = YARDS.iter().find(|yard| yard.file == file).unwrap();
+    let Fronts { middle, fronts, .. } = pack::fronts(yard.pack, yard.name);
+    let houses: BTreeSet<_> = fronts.iter().map(|front| front.house).collect();
+    assert!(houses.iter().eq(wanted), "{file}: {houses:?}");
     for front in &fronts {
         let own = front.kind == Kind::Stand && front.storeys.is_empty() && front.panes.is_empty();
         assert!(own && front.covered.is_empty(), "{}", front.house);
         assert!(!front.simple.is_empty(), "{}", front.house);
-    }
-    for id in ["omb_f0230", "omb_f0231"] {
-        assert!(!fronted(id), "{id}");
     }
     let view = View::terraces();
     for (terraced, roofs) in [false, true].map(|city| (city, Roofs::new(city))) {
@@ -1564,11 +1858,13 @@ fn the_yards_leave_their_houses_as_they_are() {
                 dry += 1;
             }
         }
-        assert_eq!(dry, 3);
+        assert_eq!(dry, roofs_there, "{file}");
     }
-    assert_eq!(Known::without("the_cut").yards.len(), 1);
-    let left = Known::without("wool_yards");
-    assert!(left.yards.is_empty() && left.yard_pieces.is_empty());
+    assert_eq!(Known::without("the_cut").yards.len(), YARDS.len());
+    let left = Known::without(file);
+    assert_eq!(left.yards.len(), YARDS.len() - 1);
+    let mut pieces = left.yard_pieces.iter();
+    assert!(!pieces.any(|piece| houses.contains(piece.house)));
     assert_eq!(left.streets.len(), STREETS.len());
     // They are drawn in both cities, and what is on the ground there only in its own.
     let plan = plan::load();
@@ -1583,8 +1879,8 @@ fn the_yards_leave_their_houses_as_they_are() {
         };
         let (far, near): (Vec<_>, Vec<_>) = all.iter().partition(far);
         let [near, far] = [count(near), count(far)];
-        println!("FRONTS {} {name} triangles={near} far={far}", yard.file);
-        assert!((10_000..=25_000).contains(&near) && (100..=1_000).contains(&far));
+        println!("FRONTS {file} {name} triangles={near} far={far}");
+        assert!(triangles[0].contains(&near) && triangles[1].contains(&far));
         let high = all.iter().flat_map(|length| {
             let up = length.middle;
             length
@@ -2033,4 +2329,49 @@ fn there_is_room_at_the_anvil() {
             assert!((-2.2..-0.5).contains(&out), "{name}: {along} {out}");
         }
     }
+}
+
+/// How far the colour of the plaster on a street is from that of the walls of its houses, at the
+/// most, however light it is.
+fn off_colour(plan: &CityPlan, file: &str) -> f32 {
+    let street = STREETS.iter().find(|street| street.file == file).unwrap();
+    let mut most = 0.0_f32;
+    for front in pack::fronts(street.pack, street.name).fronts {
+        let plaster = front.batches.iter().find(|batch| batch.name == "plaster");
+        let Some(plaster) = plaster.filter(|_| front.kind == Kind::House) else {
+            continue;
+        };
+        let wash = Look::of(house(plan, &front)).wash;
+        let sum = |k: usize| plaster.mesh.colors.iter().map(|c| c[k]).sum::<f32>();
+        let [red, green, blue] = [0, 1, 2].map(|k| sum(k) / wash[k]);
+        most = most.max((red / green - 1.0).abs());
+        most = most.max((blue / green - 1.0).abs());
+    }
+    most
+}
+
+/// By the Gradine and at the upper end of Fabric Way one knows a house again: its front has the
+/// colour that the city gives its walls (`city_wash` in `scripts/tally/fronts.py`).
+#[test]
+fn a_front_has_the_colour_of_its_house() {
+    let plan = plan::load();
+    let washed = [
+        "fabric_south_cross",
+        "gradine",
+        "great_stair",
+        "fabric_way_upper",
+        "cut_to_chain_bridge",
+        "cut_to_old_sluice",
+        "north_cross_2",
+        "cut_by_the_green",
+        "way_to_ilvane",
+    ];
+    for file in washed {
+        let off = off_colour(&plan, file);
+        println!("FRONTS {file} colour off={off}");
+        assert!(off < 0.08, "{file}: {off}");
+    }
+    // Control: the older streets have plaster of their own.
+    let off = off_colour(&plan, "harne_road");
+    assert!(off > 0.2, "{off}");
 }

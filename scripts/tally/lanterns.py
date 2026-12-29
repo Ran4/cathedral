@@ -7,8 +7,8 @@ a tavern, a well or a great gate, and at the ends of a street. It takes the free
 nearest to the one asked for: no knee, awning, sign, washing or trade is there, and it is over the heads of
 all who pass in both cities.
 
-In every third open stall a small one hangs under the lintel, over the highest wares. Within the Wool Gate four hang
-from hooks under what the houses have there, and have no arm (`hook` in `approach.py`).
+In every third open stall a small one hangs under the lintel, over the highest wares. Within the Wool Gate, by
+Maren's Green and by the Ilvane Chapel some hang from hooks under what the houses have there, and have no arm (`hook` in `approach.py`).
 """
 import sys
 from pathlib import Path
@@ -81,9 +81,46 @@ WHERE = {
         ("omb_f0203", -2.4),  # the brewer
         ("omb_f0216", -0.8),  # a great gate
     ],
+    "fabric_south_cross": [
+        ("omb_f0419", -1.2),  # the tavern
+        ("omb_f0428", -1.0),  # the seller of fish
+        ("omb_f0426", -0.6),  # the licensed beds for pilgrims
+        ("omb_f0430", 2.0),  # the last house, and the way on to the Stone Gate
+    ],
+    "gradine": [
+        ("omb_f0421", 2.0),  # the house of the scales, towards the square
+        ("omb_f0423/1", 0.0),  # the last house on the square
+    ],
+    "great_stair": [
+        ("omb_f0059/3", -5.0),  # the seller of candles, on the side towards the Wickmarket
+        ("omb_i0499", 0.0),  # halfway up, over the slope beside the steps
+    ],
+    "fabric_way_upper": [
+        ("omb_f0080", 2.4),  # the mason
+        ("omb_f0076", -1.0),  # a house with a painted board
+        ("omb_f0075", 0.5),  # the last house before Coswald's Yard
+    ],
+    "cut_to_chain_bridge": [
+        ("omb_f0030", 0.0),  # the store with two great gates
+        ("omb_i0326", 1.6),  # the workshop, in the middle
+        ("omb_f0026", -1.8),  # by the door of the seamstress, at the Chain Bridge
+    ],
+    "cut_to_old_sluice": [
+        ("omb_f0051", 3.0),  # the seller of herbs, nearest to the Green
+        ("omb_f0055", 0.0),  # a great house of the river trade
+        ("omb_f0025", -0.9),  # the last house before the Old Sluice
+    ],
     # They have hooks of their own.
     "west_approach": [],
     "wool_yards": [],
+    "cut_by_the_green": [],
+    "green_stores": [],
+    "way_to_ilvane": [
+        ("omb_f0376", -2.6),  # beside the workshop, where the way leaves Fabric Way
+        ("omb_i0022", 1.9),  # the door of the boy, where the lanes meet
+        ("omb_i0001", 2.2),  # the gate of the pilgrims
+    ],
+    "ilvane_nursery": [],
 }
 
 
@@ -160,7 +197,7 @@ def main():
         def add(h, u, y, away, *what):
             at, out = h.side.at(u, y, away), h.side.out
             x, z = at[0] + street.middle[0], at[2] + street.middle[1]
-            lines.append("\t".join([name, h.id, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
+            lines.append("\t".join([name, h.house, *what, *(f"{v:.4f}" for v in (x, y, z, out[0], out[2]))]))
             return x, z
 
         for house, wish in places:

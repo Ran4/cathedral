@@ -166,13 +166,13 @@ def write_fronts(street, made):
         # One mesh of each material for so many metres.
         stretch = int(np.linalg.norm(house.middle - first) // street.stretch)
         rows = (covered, panes, tents, more["storeys"])
-        out += [name(house.id), name(more["other"]), pack("<10I", house.edge, stretch, cities, more["kind"], len(meshes), len(more["far"]), *map(len, rows))]
+        out += [name(house.house), name(more["other"].split("/")[0]), pack("<10I", house.edge, stretch, cities, more["kind"], len(meshes), len(more["far"]), *map(len, rows))]
         out.append(pack("<4f", *house.middle, house.side.out[0], house.side.out[2]))
         out += [np.array(r, "<f4").tobytes() for r in rows]
         out += batches(meshes) + batches(more["far"])
     file = OUT.with_name(f"{street.name}.bin")
     file.write_bytes(b"".join(out))
-    told = [(word, house.id, str(cities), *(f"{e:.4f}" for e in on_the_map(street, word, numbers))) for house, cities, *_, more in made for word, *numbers in more["told"] if word != "hook"]
+    told = [(word, house.house, str(cities), *(f"{e:.4f}" for e in on_the_map(street, word, numbers))) for house, cities, *_, more in made for word, *numbers in more["told"] if word != "hook"]
     if told:
         file.with_suffix(".tsv").write_text("".join("\t".join(row) + "\n" for row in told))
     count = lambda which: sum(len(a["i"]) for piece in made for a in which(piece).values())

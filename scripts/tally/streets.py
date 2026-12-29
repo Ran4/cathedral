@@ -70,6 +70,8 @@ SHAMBLES = Street(
         "omb_f0002": [(0.25, 0.9, (1, 3))], "omb_f0003": [(0.2, 0.95, (2, 1))], "omb_f0035": [(-0.28, -1.0, (1, 2))],
         "omb_f0033": [(-0.33, 0.95, (0, 2))], "omb_f0032": [(0.0, -1.1, (2, 2))],
     },
+    # The long wall that one sees from the Chain Bridge.
+    beside={"omb_f0031": [(3,)]},
     # Sacks lie by these doors.
     taken={"omb_f0004": (1.3, 2.7), "omb_f0002": (1.2, 2.6)},
     shores=[("omb_f0005", "omb_f0035", (-213.5, 122.9), 8.3, 6048)],
@@ -369,6 +371,150 @@ SLIP = Street(
     ],
 )
 
+# Along the north side of the Gradine. These are the finest of the houses with fronts:
+# licensed lodgings for pilgrims and those who sell to them, dark oak with knobs, spires and banners. The row on
+# the far side lies three metres under the Gradine, so that one looks into its storeys over the rail.
+_ROW = {f"omb_f0{n}": 0 for n in (418, 419, 424, 425, 426, 427, 428, 429, 430)}
+_NEAR = {f"omb_f0{n}": 2 for n in (416, 417, 420, 421, 422, 423)}
+_FINE = dict(
+    dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, boarded=0.0, washed=True,
+    brow=(0.16, 0.26), carts=(1.2, 2.2), rise=lambda h: (0.9 if h.levels == 2 else 0.5, 1.0),
+)
+CHAPTER = Street(
+    "fabric_south_cross", (50.0, 150.0), _ROW | _NEAR | {"omb_f0424/3": 3},
+    width=7.0, dice=(10760, 101000, 102000, 10790, 10820),
+    last=(0.8, 1.05), first=(0.62, 0.85), step=(0.22, 0.36), most=1.25, brow_most=1.45, halves=(0.2, 0.32),
+    arm=2.9, sail=(0.6, 0.8), board=(0.8, 0.95), stretch=92.0, far=95.0, homes=0.4, few=0.5, carved=1, **_FINE,
+    high={"omb_f0424", "omb_f0429"},
+    bays={"omb_f0424", "omb_f0426", "omb_f0430", "omb_f0421", "omb_f0417"},
+    spires={"omb_f0424", "omb_f0426", "omb_f0430"},
+    pents={"omb_f0427"},
+    # A bencher who sold food at the Wickmarket, a chandler, one who sells fish, and one who carries hides. She
+    # who has the licensed beds sits on the Bench as well. A stone hangs where a worker of the quarry lives.
+    trades={"omb_f0418": "bench", "omb_f0420": "candles", "omb_f0428": "fish", "omb_f0430": "hides", "omb_f0427": "badges", "omb_f0426": "bench"},
+    slates={"omb_f0426": -1.55}, beside={"omb_f0417": [(1,), (3,)], "omb_f0418": [(1,), (3,)]},
+    arms={"omb_f0429": (0.0, "stone"), "omb_f0417": (0.25, "bale")},
+    signs={
+        "omb_f0419": [(0.3, -1.0, (1, 0))], "omb_f0424": [(-0.32, -1.6, (0, 2))], "omb_f0425": [(0.3, -1.0, (2, 0))], "omb_f0426": [(0.34, -1.0, (2, 3))],
+    },
+    # Two here and two on the side of the square, and no more. The great banners of the old picture hang from poles
+    # of their own along the stair.
+    flags={"omb_f0425": [(-0.36, "red")], "omb_f0428": [(-0.42, "white")]},
+    kept={
+        # The gallery over the street, and where the washing is made fast.
+        "omb_f0416": [(-1.53, 1.57, 3.9, 7.2)], "omb_f0419": [(-4.13, -1.03, 4.4, 7.8)],
+        "omb_f0421": [(-3.25, -3.01, 3.9, 4.6)], "omb_f0428": [(1.39, 1.63, 4.3, 5.8)], "omb_f0423": [(1.86, 2.1, 4.7, 5.2)], "omb_f0430": [(6.2, 6.43, 4.9, 6.1)],
+    },
+    # What stands by the doors, and where a wall of the terraces ends at the house.
+    taken={"omb_f0422": (-2.4, 2.9), "omb_f0428": (-2.2, -1.2), "omb_f0421": (-9.0, 9.0), "omb_f0426": (-2.1, -1.0)},
+)
+
+# The sides that other houses have towards the Gradine itself.
+GRADINE = Street(
+    "gradine", (36.0, 125.0), {"omb_f0423": 0, "omb_f0421": 0, "omb_f0421/3": 3, "omb_f0422/1": 1, "omb_f0423/1": 1},
+    # Two metres before the lower ones is the wall of the terrace, and nobody walks farther out.
+    width=3.8, dice=(11760, 111000, 112000, 11790, 11820),
+    last=(0.8, 1.05), first=(0.6, 0.85), step=(0.22, 0.36), most=1.3, brow_most=1.5, halves=(0.2, 0.32),
+    arm=2.9, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=110.0, homes=0.4, few=0.5, carved=2, **_FINE,
+    bays={"omb_f0423", "omb_f0421/3"}, spires={"omb_f0423", "omb_f0421/3"},
+    # A stair of the city goes up all along the other wall of this one.
+    beside={"omb_f0422/1": [(0, 6.0)]},
+    # The house of the scales has its board over the door, and one more towards the square.
+    trades={"omb_f0421": "badges"}, kept={"omb_f0421/3": [(-0.1, 0.1, 2.4, 3.42)]},
+    signs={"omb_f0421": [(0.32, -1.4, (1, 3))]},
+    flags={"omb_f0421": [(-0.40, "gold")], "omb_f0423": [(0.36, "blue")]},
+    taken={"omb_f0423": (-9.0, 9.0), "omb_f0423/1": (-9.0, 9.0), "omb_f0421/3": (-2.2, -1.2)},
+)
+
+# The great stair, where every pilgrim comes up from the Wickmarket: the house at its foot, those that stand by
+# the steps, and what they show the Gradine over the walls of the terrace. Nobody lives in them. They are
+# workshops, and the one at the foot is a shop that sells candles to those who go up.
+STAIR = Street(
+    "great_stair", (0.0, 176.0), {"omb_f0059": 2, "omb_i0499": 2, "omb_f0059/1": 1, "omb_i0499/1": 1, "omb_f0060/1": 1, "omb_f0060": 0, "omb_f0416": 3, "omb_f0059/3": 3},
+    # The steps rise nine metres past these walls, close by the one on the right.
+    width=3.8, high={"omb_i0499", "omb_i0499/1", "omb_f0060"}, dice=(13760, 131000, 132000, 13790, 13820),
+    last=(0.62, 0.8), first=(0.62, 0.72), step=(0.18, 0.3), most=1.15, brow_most=1.4, halves=(0.2, 0.3),
+    # No cart comes here, so nothing has to hang higher than a head.
+    arm=2.9, load=2.7, sail=(0.8, 1.0), board=(0.8, 0.95), stretch=120.0, far=76.0, homes=0.4, few=0.5, carved=2, **_FINE,
+    bays={"omb_f0059", "omb_f0059/1", "omb_f0060/1", "omb_f0416", "omb_f0059/3"}, spires={"omb_f0059"},
+    trades={"omb_f0059": "candles"}, signs={"omb_f0059": [(0.32, -1.4, (0, 2))]},
+    # The city hangs a board over the door of this one.
+    kept={"omb_f0416": [(-0.1, 0.1, 2.4, 3.42)]},
+    # From the head of the stair one looks up at the rose, so no banner hangs here.
+    taken={"omb_f0060": (-9.0, 9.0), "omb_f0060/1": (-9.0, 9.0), "omb_i0499": (-9.0, 9.0), "omb_i0499/1": (-9.0, 9.0), "omb_f0059/1": (-9.0, 9.0), "omb_f0059": (1.2, 2.0), "omb_f0416": (-3.35, -1.85)},
+)
+
+# The other end of the Cut, at the Chain Bridge, where one comes in from the Outer wards. Four who work with cloth
+# live here, each in a house of their own: Osanne Pike weaves, and Rohese Brant, Havise Vell and Hamel Quern sew.
+CHAIN = Street(
+    "cut_to_chain_bridge", (-213.5, 250.0),
+    {"omb_f0030": 0, "omb_f0029": 0, "omb_f0028": 0, "omb_i0326": 0, "omb_f0027": 0, "omb_f0026": 0, "omb_i0572": 3},
+    bank=0.28, dice=(15760, 151000, 152000, 15790, 15820),
+    first=(0.95, 1.2), last=(1.1, 1.4), step=(0.36, 0.54), most=2.1, brow_most=2.4,
+    rise=lambda h: (1.1 if h.levels == 2 else 0.55, 1.7),
+    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=120.0, far=100.0, boarded=0.10, washed=True,
+    high={"omb_f0030"},
+    bays={"omb_f0029"},
+    arms={"omb_f0030": (0.0, "bale"), "omb_f0029": (0.25, "basket"), "omb_i0326": (-0.24, "cask")},
+    signs={"omb_f0029": [(-0.3, -1.0, (1, 3))], "omb_f0028": [(0.3, 0.9, (0, 1))]},
+    woven={"omb_f0027": 0.12}, shops={"omb_f0027"},
+    aired={"omb_f0026": (0.36, "shirts"), "omb_f0028": (-0.02, "blanket"), "omb_i0572": (-0.36, "hose")},
+    beside={"omb_i0572": [(0,), (2,)], "omb_f0028": [(1,), (3,)]},
+    # Boxes, a cask and firewood stand there.
+    taken={"omb_i0326": (1.8, 2.8), "omb_i0572": (-2.2, 3.05), "omb_f0026": (1.7, 2.9)},
+    # As the seventh in the row what plaster it had was mostly the dirty foot of it, and had not the colour of the house.
+    # With these dice its storey is of boards.
+    numbers={"omb_i0572": 44},
+)
+
+# The end of the Cut by the Old Sluice, from the square before Maren's Green, where the river trade comes in. Four taverns, stores for the boatmen, Gude who sells herbs, Sibbe Skell who threads eels on split reeds for her
+# mother, and a labourer. Between the first three houses and the others is the Green.
+_SLUICE_EAST = {f"omb_f00{n}": 0 for n in range(49, 57)}
+_SLUICE_WEST = {f"omb_f00{n}": 2 for n in range(20, 26)}
+SLUICE = Street(
+    "cut_to_old_sluice", (-213.5, -300.0), _SLUICE_EAST | _SLUICE_WEST,
+    bank=0.28, dice=(14760, 141000, 142000, 14790, 14820),
+    first=(1.0, 1.25), last=(1.15, 1.45), step=(0.4, 0.6), most=2.3, brow_most=2.6, loft=(0.75, 1.05),
+    rise=lambda h: (0.9, 1.05) if h.levels == 1 else (1.2 if h.levels == 2 else 0.6, 2.2 if h.id in _SLUICE_WEST else 1.7),
+    dense=lambda h: False, rolls=0.7, grids=(1.6, 2.4), wares=0.5, lean=True, homes=0.6, few=0.3, stretch=90.0, far=95.0, boarded=0.14, washed=True,
+    high={"omb_f0055"},
+    bays={"omb_f0050", "omb_f0054", "omb_f0021"},
+    pents={"omb_f0052"},
+    arms={
+        "omb_f0049": (0.24, "basket"), "omb_f0052": (0.0, "coils"), "omb_f0055": (0.24, "cask"), "omb_f0056": (-0.25, "bale"),
+        "omb_f0025": (0.0, "cask"), "omb_f0022": (0.0, "cask"),
+    },
+    signs={
+        "omb_f0050": [(-0.28, -1.0, (1, 0))], "omb_f0054": [(0.28, 0.9, (1, 1))], "omb_f0021": [(0.0, -1.1, (1, 0))], "omb_f0056": [(0.3, 0.9, (1, 3))],
+    },
+    trades={"omb_f0051": "simples", "omb_f0053": "reeds"},
+    # The ends of the two rows, that one sees from the Green.
+    beside={"omb_f0050": [(1,)], "omb_f0021": [(3,)]},
+    # A box and firewood by the door of the labourer, and there and before Sibbe's the city has a block of stone with
+    # a grating (`CUT_FURNITURE` in `src/city/mod.rs`).
+    taken={"omb_f0023": (-2.5, 3.75), "omb_f0053": (-3.2, -1.9)},
+)
+
+# The upper end of Fabric Way, before the cathedral: those who build it live here, and those who light it. The
+# way in from the Stone Gate at its lower end is not ours.
+_BUILDERS = {f"omb_f00{n}": 0 for n in range(75, 82)}
+_OPPOSITE = {f"omb_f00{n}": 2 for n in (72, 73, 74)}
+MASONS = Street(
+    "fabric_way_upper", (120.0, 69.0), _BUILDERS | _OPPOSITE,
+    width=10.4, dice=(12760, 121000, 122000, 12790, 12820),
+    last=(0.95, 1.2), first=(0.75, 1.0), step=(0.28, 0.44), most=1.6, brow=(0.2, 0.32), brow_most=1.85, halves=(0.25, 0.4),
+    arm=3.8, rise=lambda h: (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.9, 1.2), board=(0.95, 1.1),
+    carts=(1.9, 3.1), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.45, lean=True, stretch=92.0, far=95.0, boarded=0.08, washed=True, homes=0.5, few=0.5,
+    high={"omb_f0075", "omb_f0081"},
+    bays={"omb_f0076", "omb_f0079", "omb_f0074"},
+    pents={"omb_f0077"},
+    # Two stonecutters, a mason, a worker of wax and one who tends a furnace. Stones hang over the way to them.
+    trades={"omb_f0073": "moulds", "omb_f0074": "chisels", "omb_f0080": "plumbs", "omb_f0079": "cakes", "omb_f0081": "irons"},
+    arms={"omb_f0074": (0.25, "stone"), "omb_f0078": (0.0, "bale"), "omb_f0075": (-0.2, "cask"), "omb_f0080": (0.28, "stone")},
+    signs={"omb_f0072": [(0.28, -1.0, (1, 2))], "omb_f0076": [(-0.3, 0.9, (1, 3))]},
+    taken={"omb_f0075": (1.4, 2.4), "omb_f0077": (1.5, 2.5)},
+)
+
 # From the Wool Gate to the gate of wax at the Wickmarket. Here the pack trains are counted before they go on, and
 # it is the first that a traveller sees of the city. The road is wide, so nothing goes over it, and the houses
 # stand at an angle to one another. What comes from who lives there is in `YARDS` and `approach.py`.
@@ -399,15 +545,16 @@ YARDS = Street(
 # a porter and one of the ward's two benchers live on the left as one comes in, and an old errand child and her
 # daughter on the right. Nobody lives in the three workshops below them. The master of the masons does right
 # behind, so they have what masons use.
-_WEST = {f"omb_f{n:04}": 2 for n in range(61, 66)}
-_EAST = {f"omb_f{n:04}": 0 for n in range(66, 72)}
+# (Names of their own: what `rise` of the Cut looks up is looked up when it is called.)
+_GATE_WEST = {f"omb_f{n:04}": 2 for n in range(61, 66)}
+_GATE_EAST = {f"omb_f{n:04}": 0 for n in range(66, 72)}
 PORT = Street(
-    "fabric_way", (302.0, 98.4), _WEST | _EAST,
+    "fabric_way", (302.0, 98.4), _GATE_WEST | _GATE_EAST,
     width=10.4, dice=(10760, 101000, 102000, 10790, 10820),
     last=(0.95, 1.2), first=(0.75, 1.0), step=(0.28, 0.45), most=1.6, brow=(0.2, 0.32), brow_most=1.9, halves=(0.25, 0.42),
     arm=3.6, rise=lambda h: (1.5, 1.55) if h.levels == 1 else (1.0 if h.levels == 2 else 0.5, 1.3), sail=(0.75, 1.0), board=(0.95, 1.1),
     carts=(2.0, 3.1), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.35, lean=True, stretch=60.0, far=90.0, boarded=0.14, limes=(0.32, 0.26, 0.16, 0.22, 0.04), homes=0.5, few=0.6,
-    beside=0.35, glazed={"omb_f0061"}, ruined={"omb_f0064": 0}, vacant={"omb_f0067": -0.31}, lines=[("omb_f0066", "omb_f0068")],
+    past=0.35, glazed={"omb_f0061"}, ruined={"omb_f0064": 0}, vacant={"omb_f0067": -0.31}, lines=[("omb_f0066", "omb_f0068")],
     moulds={"omb_f0070": -2.45, "omb_f0071": 2.75},
     high={"omb_f0062", "omb_f0071"},
     arms={"omb_f0062": (0.0, "planks"), "omb_f0065": (0.0, "basket"), "omb_f0071": (0.0, "stone")},
@@ -426,4 +573,94 @@ PORT = Street(
     taken={"omb_f0061": (1.2, 2.5), "omb_f0065": (-2.3, 2.8), "omb_f0064": (-9.0, 9.0), "omb_f0067": (-9.0, 9.0), "omb_f0063": (-9.0, 9.0), "omb_f0070": (-3.9, -0.9), "omb_f0071": (1.2, 3.9)},
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, WOOL, YARDS, PORT)}
+# The last stretch towards the Bellstand, from the arc in the north east: four houses round a narrow place, and two where
+# one turns and has the tower before one. They stand at all angles, and each front knows only its own wall. In `omb_i0350`
+# the edicts are copied before Jos Brant cries them. Ewart Bram, who makes locks, lodges with others in `omb_i0186`, and Sibbe
+# Dask keeps doves and sells fowl in `omb_i0321`. Before the wall of `omb_f0094` stands the corner of another house.
+TURN = Street(
+    "bell_approach", (107.0, -137.0),
+    {"omb_i0350": 3, "omb_i0047": 3, "omb_i0002": 0, "omb_i0186": 1, "omb_i0321": 3, "omb_i0020": 2},
+    width=8.0, dice=(12760, 121000, 122000, 12790, 12820), walk=[(144, -105), (130, -113), (110, -128), (90, -142), (80, -147), (49, -143)], past=0.28,
+    last=(0.66, 0.80), first=(0.65, 0.85), step=(0.26, 0.42), most=1.45, brow=(0.16, 0.28), brow_most=1.5, halves=(0.2, 0.34),
+    arm=3.2, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.7, 0.9), board=(0.85, 1.0),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.30, 0.26, 0.16, 0.24, 0.04), homes=0.4, few=0.6,
+    drying={"omb_i0350"}, posted={"omb_i0350": (-1.6, 3.2)}, doves={"omb_i0321": 1}, airy={"omb_i0186"},
+    high={"omb_i0047"}, hatches={"omb_i0047"}, shops={"omb_i0002"},
+    arms={"omb_i0047": (0.0, "bale")},
+    trades={"omb_i0186": "keys", "omb_i0321": "fowl"},
+    taken={"omb_i0350": (-9.0, 9.0), "omb_i0186": (-9.0, 9.0), "omb_i0321": (-9.0, 9.0)},
+)
+
+# Behind the three workshops within the Stone Gate, with houses on hardly more than one side: the backs of the workshops are
+# on the other, and past them one sees the crane of Coswald's Yard. Hamel Stott, warden of the masons, lives in `omb_f0372`,
+# and the long low house before it is his shed for lime, where his daughter keeps the tallies. Segwin Thorn, nine years old,
+# lives in `omb_f0370`. Both have their eaves so low over the street that no front has room there: they are in `SHED`, and the
+# city builds them as ever. Nobody lives in the others. `omb_f0375` and `omb_f0376` belong to the way to Ilvane.
+WARDEN = Street(
+    "north_cross_2", (279.5, 61.8),
+    {"omb_i0564": 2, "omb_f0372": 0, "omb_f0373": 0, "omb_f0374": 0},
+    width=7.5, dice=(14760, 141000, 142000, 14790, 14820), past=0.30, washed=True,
+    last=(0.80, 1.0), first=(0.65, 0.85), step=(0.26, 0.42), most=1.45, brow=(0.16, 0.28), brow_most=1.6, halves=(0.2, 0.34),
+    arm=3.4, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.2), sail=(0.7, 0.9), board=(0.85, 1.0),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=90.0, boarded=0.10, limes=(0.30, 0.26, 0.16, 0.24, 0.04), homes=0.4, few=0.6,
+    plumbed={"omb_f0372"}, corbelled={"omb_f0372": (-4.6, -3.0, -1.02, 1.02, 3.0, 4.6)},
+    shops={"omb_f0373"}, arms={"omb_i0564": (0.0, "planks")},
+    trades={"omb_f0373": "chisels", "omb_f0374": "ropes"},
+    taken={"omb_f0372": (-9.0, 9.0), "omb_f0374": (-9.0, 3.7)},
+)
+SHED = Street(
+    "north_cross_yards", (295.0, 58.0), {"omb_f0370": 0, "omb_f0371": 0},
+    width=7.5, dice=(15760, 151000, 152000, 15790, 15820), carts=(1.4, 2.4), lean=True, stretch=60.0, far=90.0,
+    own={"omb_f0370": "drawn", "omb_f0371": "shed"},
+)
+
+# Where the Cut comes to Maren's Green, across from the smokehouses: two houses with their backs to Tanners' Slip, and
+# the home of a bencher of the Reed Ward, behind them. They stand at an angle to one another, as within the Wool Gate.
+# The store of the smokehouses is beside them. Its gable over the Cut is in `SLUICE`, and the rest in `STORES`.
+REEDS = Street(
+    "cut_by_the_green", (-240.0, -212.0), {"omb_f0165": 2, "omb_f0166": 2, "omb_i0389": 3},
+    width=20.0, dice=(11760, 111000, 112000, 11790, 11820),
+    last=(1.0, 1.25), first=(0.8, 1.05), step=(0.32, 0.48), most=1.75, brow=(0.22, 0.34), brow_most=2.0, halves=(0.3, 0.45),
+    arm=4.0, rise=lambda h: (0.5, 1.4), sail=(0.95, 1.25), board=(0.95, 1.1),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=95.0, boarded=0.2, limes=(0.34, 0.30, 0.08, 0.24, 0.04), homes=0.0, washed=True,
+    walk=[(-213.5, -120), (-213.5, -262)],
+    # Hides dry over the yards of the tanners, and what they live by is behind this house.
+    tanned={"omb_f0165": 0}, arms={"omb_f0166": (0.0, "bale")},
+    bays={"omb_i0389"}, trades={"omb_i0389": "bench"},
+    # Three poles of the dead of her family hang over her door (`src/city/reed_poles.rs`).
+    kept={"omb_i0389": [(-2.75, 2.75, 2.6, 3.10)]},
+    close={"omb_i0389": 2.6},
+)
+
+# And what stands and hangs there that is no front: the firewood for the smoke, along the store, with its lofts and
+# the traps for the eels, and the hoops of the cooperage whose books the bencher keeps.
+STORES = Street(
+    "green_stores", (-240.0, -212.0), {"omb_f0020": 1, "omb_i0389": 2},
+    width=20.0, dice=(11760, 111000, 112000, 11790, 11820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+    own={"omb_f0020": "store", "omb_i0389": "ledgers"}, baked=False,
+)
+
+# From Fabric Way to the Ilvane Chapel, between two workshops of the Wallwright Ward and past four houses that stand as
+# they like. In three of them lives one who has nobody else there: a boy who runs errands, a pilgrim of two years, and
+# a wick-priest with an infant.
+ILVANE = Street(
+    "way_to_ilvane", (190.0, 14.0), {"omb_f0376": 3, "omb_f0375": 1, "omb_i0022": 1, "omb_i0300": 3, "omb_i0001": 3},
+    width=20.0, dice=(12760, 121000, 122000, 12790, 12820),
+    last=(0.95, 1.15), first=(0.75, 1.0), step=(0.30, 0.46), most=1.6, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42),
+    arm=3.8, rise=lambda h: (0.6, 1.4), sail=(0.85, 1.1), board=(0.9, 1.05),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.12, limes=(0.32, 0.27, 0.13, 0.22, 0.06), homes=1.0, washed=True,
+    walk=[(222, 80), (224, 42), (196, 12), (172, -8), (150, -28), (132, -50)],
+    arms={"omb_f0376": (0.24, "stone"), "omb_f0375": (0.0, "planks"), "omb_i0300": (0.0, "cask")},
+    trades={"omb_i0022": "kindling", "omb_i0001": "cloaks"}, bays={"omb_i0022"},
+    # Nobody sells anything where the boy and the pilgrims live. There is a gate to the yard of theirs.
+    taken={"omb_i0022": (-7.4, 7.4), "omb_i0001": (-5.7, 2.6), "omb_f0375": (-6.2, -1.6)},
+)
+
+# The fourth house comes within a step of the next one, so it has no front but a short gallery where there is room.
+NURSERY = Street(
+    "ilvane_nursery", (160.0, -14.0), {"omb_i0379": 0},
+    width=20.0, dice=(12760, 121000, 122000, 12790, 12820), carts=(2.0, 3.2), lean=True, stretch=60.0, far=95.0,
+    own={"omb_i0379": "nursery"}, baked=False,
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY)}
