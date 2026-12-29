@@ -9347,16 +9347,18 @@ fn decide_with_clock(
         let step = space.step_aside(nav, character, anchor, person.leash_m);
         return (step.map_or(Decision::Stay, Decision::LocalWander), None);
     }
+    let local = |target| space.filter(|s| s.near(position) || s.near(target));
+    let off_gile = |target| {
+        let open = |space: hangman::Space| space.allows(nav, position, target);
+        local(target).is_none_or(open)
+    };
     // A household wakes up at one door, and a walk can end where somebody already stands.
-    if let Some(aside) = round.step_out_of(world, nav, id, anchor) {
+    if let Some(aside) = round.step_out_of(world, nav, id, anchor, off_gile) {
         return (Decision::LocalWander(aside), None);
     }
-    let local = |target| space.filter(|s| s.near(position) || s.near(target));
     let apart = leg.is_some_and(|leg| round.has_a_post_at(nav, id, leg.at));
-    let allowed = |target| {
-        let open = |space: hangman::Space| space.allows(nav, position, target);
-        local(target).is_none_or(open) && (!apart || round.is_free(world, nav, id, target))
-    };
+    let allowed =
+        |target| off_gile(target) && (!apart || round.is_free(world, nav, id, target));
     // Whoever goes to the very point stays near enough not to be called back at once.
     let reach = match apart {
         true => person.leash_m.min(ROUND_ARRIVE_RADIUS_M - 0.1),
@@ -9654,7 +9656,9 @@ fn apply_decision(
                     .then(|| route_path_to_point(nav, id, position, target))
                     .flatten()
             } else {
-                route_path(nav, id, position, target)
+                // This one ends on the street node nearest to the target, whoever stands there.
+                let free = |end: &Vec3| !round.is_taken(world, id, *end);
+                route_path(nav, id, position, target).filter(|path| path.last().is_some_and(free))
             };
             if let Some(path) = path {
                 set_route(world, id, path);
