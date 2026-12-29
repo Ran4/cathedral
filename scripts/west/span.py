@@ -218,7 +218,7 @@ def timber(k, plot, r):
         for i in range(count):
             c = z + (i - (count - 1) / 2) * 0.29
             a, b = -3.9 + r.uniform(-0.4, 0.4), 3.9 + r.uniform(-0.5, 0.5)
-            k.beam(plot.at(a, y + 0.12, c), plot.at(b, y + 0.12, c), 0.24, 0.23, (NEW if r.random() < 0.5 else AGED) * r.uniform(0.75, 1.0), chip=0.014, cut=2.6)
+            k.beam(plot.at(a, y + 0.12, c), plot.at(b, y + 0.12, c), 0.24, 0.23, (NEW if r.random() < 0.5 else AGED) * r.uniform(0.75, 1.0), chip=0.014, cut=2.2)
         y += 0.24
         if row < 2:
             for x in (-2.8, 0.3, 3.1):
@@ -227,6 +227,41 @@ def timber(k, plot, r):
     k.solid(plot.spot(0, z), (-4.2, 4.2), (-0.75, 0.75), (-0.3, 0.98))
     chips = vec(1.0, 0.86, 0.58)
     k.heap(k.oak, plot.spot(-5.1, 4.6), (0.75, 0.60), 0.30, NEW * chips * 0.9, 11, 4, 0.2, 3)
+
+
+def trunks(k, plot, r):
+    """Oaks as they were felled, with their bark on, chocked with stones. One of them has been begun with the axe."""
+    bark = vec(0.42, 0.36, 0.30)
+    thick, y = 0.25, 0.22
+    for row, count in enumerate((4, 3, 2)):
+        for i in range(count):
+            z = (i - (count - 1) / 2) * 2 * thick * 1.04
+            a, b = -4.1 + r.uniform(-0.35, 0.35), 4.1 + r.uniform(-0.5, 0.4)
+            big = thick * r.uniform(0.90, 1.0)
+            if r.random() < 0.5:
+                a, b = b, a
+            p, q = plot.at(a, y, z), plot.at(b, y, z)
+            begun = row == 2 and i == 0
+            if begun:
+                k.beam(p, q, 1.55 * big, 1.5 * big, NEW * 0.95, chip=0.05, cut=2.3)
+                continue
+            k.pole(p, q, big, bark, n=9, thin=0.80, ends=False, spread=0.10)
+            axis = unit(q - p)
+            x = unit(np.cross(axis, UP))
+            for e, way, wide in ((p, -axis, big), (q, axis, big * 0.80)):
+                # The sawn end, with the ring of bark about it.
+                ring = [x * cos(t) + UP * sin(t) for t in np.linspace(0, 2 * pi, 10)[:-1]]
+                k.tint(k.oak, bark * 0.7, 0.05)
+                k.oak.face([e + o * wide for o in ring], way, [(o @ x * wide, o @ UP * wide) for o in ring])
+                k.tint(k.oak, NEW * r.uniform(0.75, 1.0), 0.05)
+                k.oak.face([e + way * 0.006 + o * wide * 0.88 for o in ring], way, [(o @ x * wide, o @ UP * wide) for o in ring])
+        y += 2 * thick * 0.88
+    for x in (-2.8, 2.6):
+        for way in (-1, 1):
+            g = plot.spot(x + r.uniform(-0.2, 0.2), way * 1.12, r.uniform(0, 60))
+            k.block(g, (-0.16, 0.16), (-0.05, 0.17), (-0.12, 0.12), vec(0.50, 0.455, 0.395), 0.04, skip="d")
+    k.solid(plot.spot(0, 0), (-4.4, 4.4), (-1.06, 1.06), (-0.3, 0.62))
+    k.solid(plot.spot(0, 0), (-4.4, 4.4), (-0.75, 0.75), (0.62, 1.35))
 
 
 def bench(k, plot, r):
@@ -240,7 +275,7 @@ def bench(k, plot, r):
             for w in (-1, 1):
                 k.beam(plot.at(x + w * 0.20, -0.03, z + e * 0.40), plot.at(x + w * 0.03, 0.62, z + e * 0.30), 0.065, 0.065, AGED * 0.72, up=plot.f.z, chip=0, ends=False)
         k.solid(plot.spot(x, z), (-0.22, 0.22), (-0.45, 0.45), (-0.3, 0.72))
-    k.beam(plot.at(-0.3, 0.82, z), plot.at(4.1, 0.82, z), 0.22, 0.22, NEW, chip=0.016, cut=2.2)
+    k.beam(plot.at(-0.3, 0.82, z), plot.at(4.1, 0.82, z), 0.22, 0.22, NEW, chip=0.016, cut=1.9)
     k.solid(plot.spot(1.9, z), (-2.2, 2.2), (-0.12, 0.12), (0.5, 0.95))
     # An adze and a chisel on it, and an axe in its end.
     top = 0.932

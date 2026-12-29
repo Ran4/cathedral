@@ -34,6 +34,7 @@ def parts(city):
     # From the boy's trap to his door.
     ruin.trap(k, a, 9.7, 9.75, a.own(175.5, 297.75), r)
     span.build(k, place.yard(land), r)
+    span.trunks(k, place.logs(land), r)
     poles.build(k, place.poles(land), r)
     return arrays(k), k.solids, k.told
 

@@ -79,6 +79,11 @@ def yard(land):
     return Plot(land, (199.7, 290.1), 229.4)
 
 
+def logs(land):
+    """Where the trunks lie that have come in by the Stone Gate, on the same side of the way as the bridge and before it."""
+    return Plot(land, (203.7, 270.2), 245.8)
+
+
 def poles(land):
     """Where a woman who builds scaffolds has her poles. X goes from the crossing to the wall of the city, along the way
     there, and Z towards the house beside it."""

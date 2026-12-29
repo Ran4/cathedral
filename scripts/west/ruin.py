@@ -34,7 +34,7 @@ def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends=""):
     place = lambda i, side, y, more=0.0: plot.at(ax + ux * cuts[i] - uz * side * (wide[i] + more), y, az + uz * cuts[i] + ux * side * (wide[i] + more))
     m.shift = k.r.uniform(0, 1, 2)
     shade = lambda p, y: 0.66 + 0.24 * min(1.0, y / 0.35) + 0.20 * float(noise([p / 0.7], seed)[0])
-    moss = vec(0.80, 0.98, 0.58)
+    moss = vec(0.78, 0.86, 0.62)
     m.brush = RUBBLE
     for i in range(n):
         j = i + 1
@@ -42,7 +42,7 @@ def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends=""):
             q = [place(i, side, -0.35, 0.04), place(j, side, -0.35, 0.04), place(j, side, highs[j]), place(i, side, highs[i])]
             m.brush = RUBBLE
             m.face(q, out(side), [(cuts[i], 0.35), (cuts[j], 0.35), (cuts[j], -highs[j]), (cuts[i], -highs[i])], tones=[shade(p, h) for p, h in zip(q, (0, 0, highs[j], highs[i]))])
-        m.brush = RUBBLE * (moss if k.r.random() < 0.5 else 1.0) * k.r.uniform(0.92, 1.10)
+        m.brush = RUBBLE * (moss if k.r.random() < 0.4 else 1.0) * k.r.uniform(0.92, 1.10)
         m.face([place(i, -1, highs[i]), place(j, -1, highs[j]), place(j, 1, highs[j]), place(i, 1, highs[i])], UP, [(cuts[i], 0), (cuts[j], 0), (cuts[j], thick), (cuts[i], thick)])
         # What lies on it, now one stone and now two.
         if k.r.random() < 0.62:
@@ -50,7 +50,7 @@ def low_wall(k, plot, a, b, tops, thick=THICK, seed=5, ends=""):
             e = k.r.uniform(-0.05, 0.05)
             g = plot.spot(ax + ux * t - uz * e, az + uz * t + ux * e, np.degrees(np.arctan2(-uz, ux)) + k.r.uniform(-9, 9))
             y = (highs[i] + highs[j]) / 2
-            k.block(g, (-w, w), (y - 0.06, y + k.r.uniform(0.07, 0.15)), (-thick / 2 * k.r.uniform(0.75, 1.0), thick / 2 * k.r.uniform(0.75, 1.0)), CUT * k.r.uniform(0.62, 0.92) * (vec(0.90, 1.0, 0.74) if k.r.random() < 0.4 else 1.0), 0.03, skip="d")
+            k.block(g, (-w, w), (y - 0.06, y + k.r.uniform(0.07, 0.15)), (-thick / 2 * k.r.uniform(0.75, 1.0), thick / 2 * k.r.uniform(0.75, 1.0)), CUT * k.r.uniform(0.62, 0.92) * (vec(0.90, 0.96, 0.78) if k.r.random() < 0.3 else 1.0), 0.03, skip="d")
     for i, way in ((0, -1), (n, 1)):
         m.brush = RUBBLE * 0.9
         m.face([place(i, -1, -0.35), place(i, 1, -0.35), place(i, 1, highs[i]), place(i, -1, highs[i])], plot.f.way(ux * way, 0, uz * way), [(0, 0.35), (thick, 0.35), (thick, -highs[i]), (0, -highs[i])])
@@ -179,10 +179,20 @@ def oven(k, f, r):
     """An oven of clay like a beehive on a foot of stones, which a woman has built herself."""
     k.plain(k.stone, f, (-0.62, 0.62), (-0.3, 0.72), (-0.60, 0.60), RUBBLE * 0.95, skip="d")
     k.block(f, (-0.66, 0.66), (0.72, 0.80), (-0.64, 0.64), CUT * 0.85, 0.02, skip="d")
-    clay = vec(0.50, 0.36, 0.24)
-    k.tint(k.plaster, clay, 0.04)
-    dome = [(0.56 * cos(a), 0.80 + 0.52 * sin(a)) for a in np.linspace(0, pi / 2, 7)]
-    k.lathe(k.plaster, f, dome, 14)
+    # Smeared by hand, patched where it has cracked, and black over the mouth.
+    clay = vec(0.40, 0.285, 0.205)
+    n, rows = 16, 7
+    k.plaster.shift = r.uniform(0, 1, 2)
+    lump = lambda a, b: 1 + 0.045 * float(noise([(cos(a) * 1.9, b * 2.2, sin(a) * 1.9)], 23)[0])
+    skin = lambda i, j: f.at(0.56 * lump(2 * pi * i / n, pi / 2 * j / rows) * cos(pi / 2 * j / rows) * cos(2 * pi * i / n), 0.80 + 0.52 * lump(2 * pi * i / n, pi / 2 * j / rows) * sin(pi / 2 * j / rows), 0.56 * lump(2 * pi * i / n, pi / 2 * j / rows) * cos(pi / 2 * j / rows) * sin(2 * pi * i / n))
+    middle = f.at(0, 0.80, 0)
+    for i in range(n):
+        for j in range(rows):
+            c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            q = [skin(a % n, b) for a, b in c]
+            front = [max(0.0, sin(2 * pi * a / n)) ** 6 * (0.3 + b / rows) for a, b in c]
+            k.plaster.brush = clay * (0.80 if (i * 7 + j * 3) % 11 == 0 else 1.0)
+            k.plaster.face(q, sum(q) / 4 - middle, [(0.22 * a, -0.13 * b) for a, b in c], [p - middle for p in q], tones=[max(0.16, 1.0 - 0.85 * e) for e in front])
     # Its mouth, black, with a board to shut it leaning beside it.
     s = Side(f.at(0, 0, 0.50), f.x, f.z)
     arch = [(0.19 * cos(a), 0.86 + 0.26 * sin(a)) for a in np.linspace(0, pi, 7)]
@@ -211,15 +221,20 @@ def pies(k, f, r):
     # The cloth over the rest, in a few soft heaps.
     linen = vec(0.95, 0.92, 0.84)
     k.rope_batch.shift = np.zeros(2)
-    n, m = 8, 5
-    high = lambda x, z: 0.815 + 0.075 * max(0.0, cos((x - 0.38) * 9.0) * cos(z * 8.0)) + 0.004 * sin(x * 31)
+    n, m = 14, 9
+    high = lambda x, z: 0.812 + 0.072 * max(0.0, cos((x - 0.38) * 9.0) * cos(z * 8.0)) ** 0.7 + 0.004 * sin(x * 31)
     grid = [[f.at(-0.02 + 0.95 * i / n, high(-0.02 + 0.95 * i / n, -0.36 + 0.72 * j / m) if j < m else 0.62, -0.36 + 0.72 * j / m + (0.17 if j == m else 0)) for j in range(m + 1)] for i in range(n + 1)]
     for i in range(n):
         for j in range(m):
             q = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
-            k.rope_batch.brush = linen * r.uniform(0.93, 1.03)
+            k.rope_batch.brush = linen * 0.92
             up = np.cross(q[1] - q[0], q[3] - q[0])
-            k.rope_batch.face(q, up if up[1] > 0 else -up, [(i * 0.12, j * 0.14)] * 4)
+            up = up if up[1] > 0 else -up
+            if j < m - 1:
+                slope = lambda a, b: UP - (f.x * (high(a[0] + 0.01, a[1]) - high(a[0] - 0.01, a[1])) + f.z * (high(a[0], a[1] + 0.01) - high(a[0], a[1] - 0.01))) / 0.02
+                k.rope_batch.face(q, up, [(0, 0)] * 4, [slope((-0.02 + 0.95 * a / n, -0.36 + 0.72 * b / m), 0) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))])
+            else:
+                k.rope_batch.face(q, up, [(0, 0)] * 4)
     k.solid(f, (-1.0, 1.0), (-0.5, 0.5), (-0.3, 0.85))
 
 
