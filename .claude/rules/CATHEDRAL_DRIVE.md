@@ -667,6 +667,11 @@ places keep their tangents also where no relief asks for them. The line `[tangen
 missing then),
 `CATHEDRAL_FOUR_BUILDERS=1` (for measuring only: four threads build the programs of the graphics card at the start, as
 Bevy has it, and not twelve. Only the first run of a new version has many to build),
+`CATHEDRAL_LATE_SKY=1` (for measuring only, and nothing looks different: the renderer is not told from its first frame on
+that the camera gets the light of the sky, which comes most of a second later, and builds the programs of the whole view
+twice. `src/opening.rs`. A line that begins `[opening] the programs are not told` in the log says that it took),
+`CATHEDRAL_KEEP_PICTURES=1` (for measuring only, and nothing looks different: the renderer gets a copy of every picture and
+the game keeps its own, most of a gigabyte, `src/materials.rs`. The line `[pictures]` in the log says that it took),
 `CATHEDRAL_EXTRA_NPCS=n` (`config.ron: smart_actors.extra_ambient_npcs` for one
 run — n generated ambient citizens spread over the walkable city, 0..=20000, on
 top of the ~500 authored ones; 0 is the shipped city. Measured on this machine
