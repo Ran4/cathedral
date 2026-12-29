@@ -661,6 +661,8 @@ What stops a body there stops it all the same. The line `[loft]` in the log says
 shut, at the River Gate with the bar down. What stops a body, the sounds and the clock do not ask),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
 what they cost. Their solids stay, and so does the hole in the wall of the warehouse),
+`CATHEDRAL_NO_WEST=1` (draws nothing of the ruin, the bridge and the poles on the open plots inside the western wall,
+`src/city/west_field.rs`, to measure what they cost. Their solids stay. The fronts about them have `CATHEDRAL_NO_FRONTS=west_field`),
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
 city tells only what it needs of its corners, so that the renderer has more sets to prepare. With
 `CATHEDRAL_PERF` a line `[sets]` in the log says every fifth second how many there are),
