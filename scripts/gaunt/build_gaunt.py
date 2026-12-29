@@ -763,9 +763,33 @@ def light(batches, samples):
             most = 50000 if what == "day" else 6000
             result[name].append(np.clip(value, 0, 1)**0.7 if what == "sky" else value * most / (most + value) if what == "day" else np.clip(value, 0, most))
             print(what, name, len(value), "mean", round(float(value.mean()), 3), "most", round(float(value.max()), 2), flush=True)
-    return {name: np.stack([sky, glow + fill, day + more], 1) for name, (sky, glow, fill, day, more) in result.items()} | {
+    baked = {name: np.stack([sky, glow + fill, day + more], 1) for name, (sky, glow, fill, day, more) in result.items()}
+    for batch in batches:
+        if batch.name != "floor":
+            p, n, *_ = batch.arrays()
+            baked[batch.name] = under_the_floor(p, n, baked[batch.name])
+    return baked | {
         # It goes on in the wall of the house, which has all of the sky.
         "field": np.tile([1.0, 0.0, 0.0], (len(result["field"][0]), 1))}
+
+
+def under_the_floor(p, n, lit):
+    """What goes down under the floor has the light of the wall just above it. The baker saw the sky
+    from below there, and where the floor of the city that climbs lies a little lower, the foot of
+    the wall shone."""
+    low = np.nonzero(p[:, 1] < 0.02)[0]
+    high = np.nonzero((p[:, 1] >= 0.02) & (p[:, 1] < 0.8))[0]
+    if not len(high):
+        return lit
+    lit = lit.copy()
+    for part in np.array_split(low, len(low) // 400 + 1):
+        away = np.linalg.norm(p[part][:, None, [0, 2]] - p[high][None, :, [0, 2]], axis=2) + 0.5 * p[high][None, :, 1]
+        away = away + 9.0 * (n[part] @ n[high].T < 0.5)
+        near = away.argmin(1)
+        # A thing that ends at the floor has nothing over it.
+        found = away[np.arange(len(part)), near] < 0.7
+        lit[part[found]] = lit[high[near[found]]]
+    return lit
 
 
 def surroundings():
