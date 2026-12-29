@@ -122,7 +122,8 @@ fn billets(chance: &mut impl FnMut() -> f32) -> (Vec<Billet>, usize) {
             if i == cells {
                 break;
             }
-            taken = i + 1 < cells && chance() < 0.09;
+            // Beside a whole log one sees far in, so there is none on top.
+            taken = i + 1 < cells.min(bare) && chance() < 0.12;
             all.push(if taken {
                 // It lies on the row below it.
                 let y = low + ROUND_M + GAP_M;
@@ -131,7 +132,7 @@ fn billets(chance: &mut impl FnMut() -> f32) -> (Vec<Billet>, usize) {
                 Billet {
                     pith,
                     rim: (0..=SIDES).map(|k| pith + turn(k) * ROUND_M).collect(),
-                    open: [false, i >= bare, false],
+                    open: [false; 3],
                 }
             } else {
                 let cuts = [[i, i + 1], [i + 1, i + 1]];
