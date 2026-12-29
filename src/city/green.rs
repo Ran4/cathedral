@@ -9,8 +9,8 @@
 //! cities, so all of it stands on one height. The warehouse has a floor of its own, which lies lower
 //! in the city that climbs, but its room is even with the square.
 //!
-//! The streets were baked before all this and stay as they were. Nobody's way goes through any of
-//! it (`tests.rs`), and only the player goes into the hall and the warehouse.
+//! The streets go round all this, and no way leads through any of it (`tests.rs`). The floor of the
+//! hall is up three steps, so only the player goes in there.
 //!
 //! `CATHEDRAL_NO_GREEN=1` draws none of it, to measure what it costs. It stops a body all the same.
 
@@ -81,14 +81,13 @@ fn pack() -> Pack {
     pack::read(PACK, MAGIC, "green.bin")
 }
 
-/// Where the warehouse may be open now, along its wall and into it (`carved.rs`): the room, and the
-/// way through the gate.
+/// Where the warehouse is open, along its wall and into it: the room, and the way through the gate.
 #[cfg(test)]
-pub(super) const OPEN: [[f32; 4]; 2] = [[19.89, 0.49, 28.11, 8.41], [21.64, -0.01, 26.36, 0.51]];
+const OPEN: [[f32; 4]; 2] = [[19.89, 0.49, 28.11, 8.41], [21.64, -0.01, 26.36, 0.51]];
 
 /// From a place on the map to one along the wall of the gate and into the house.
 #[cfg(test)]
-pub(super) fn own(at: Vec2) -> Vec2 {
+fn own(at: Vec2) -> Vec2 {
     const CORNER: Vec2 = vec2(-237.000_05, -285.742_17);
     const ALONG: Vec2 = vec2(-0.034_899_5, 0.999_390_8);
     let from = at - CORNER;
@@ -215,10 +214,9 @@ pub(super) fn add_solids(
     true
 }
 
-/// The new houses, and all that has been put out. The walking net is baked from the solids of
-/// `build_city`. All this came later, and leaves the net as it is.
-pub(super) fn stand(mut collision_world: ResMut<CollisionWorld>, trial: Option<Res<View>>) {
-    let level = square(trial.as_deref());
+/// The solids of the new houses, and of all that has been put out.
+pub(super) fn stand(collision_world: &mut CollisionWorld, trial: Option<&View>) {
+    let level = square(trial);
     for solid in pack().solids {
         let ring = solid.ring.iter();
         let ring: Vec<_> = ring.map(|&[x, z]| [PLACE.x + x, PLACE.y + z]).collect();

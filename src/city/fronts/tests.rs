@@ -1978,10 +1978,9 @@ fn solids(street: &Street, word: &str, trial: Option<&View>) -> Vec<Solid> {
     solids.collect()
 }
 
-/// Whatever people have put out on a street, also what the net does not know of yet.
+/// Whatever people have put out on a street.
 fn put_out(street: &Street, trial: Option<&View>) -> Vec<Solid> {
-    let [known, later] = ["thing", "later"].map(|word| solids(street, word, trial));
-    [known, later].concat()
+    solids(street, "thing", trial)
 }
 
 /// How far a place is from an outline, and 0 in it.
@@ -2059,9 +2058,7 @@ fn the_lane_has_its_things_where_there_is_a_lane() {
         .iter()
         .find(|street| street.file == "cut_to_shambles");
     let count = |word| cities().map(|(_, view)| solids(street.unwrap(), word, view.as_ref()).len());
-    assert_eq!(count("later"), [0, 8]);
-    // The net does not know of them, so `build_city` must not.
-    assert_eq!(count("thing"), [0, 0]);
+    assert_eq!(count("thing"), [0, 8]);
 }
 
 /// The merchant's hoist goes out over the stair only where there is one, and a wall that carries it.
@@ -2205,7 +2202,6 @@ fn one_can_walk_into_a_workshop() {
                 });
                 let mut all = solids(street.unwrap(), "shell", view);
                 all.extend(solids(street.unwrap(), "thing", view));
-                all.extend(solids(street.unwrap(), "later", view));
                 let own = all.iter().filter(|(house, ..)| *house == front.house);
                 let own: Vec<_> = own.collect();
                 // Does a body that stands on this height meet anything here?
@@ -2369,7 +2365,9 @@ fn there_is_room_at_the_anvil() {
     for (name, view) in cities() {
         let view = view.as_ref();
         let row = STREETS.iter().find(|street| street.file == "cinder_row");
-        let anvils = solids(row.unwrap(), "later", view);
+        let mut anvils = solids(row.unwrap(), "thing", view);
+        // Within reach of the smith who has it.
+        anvils.retain(|(_, ring, _)| from_ring(places[1].1, ring) < 0.8);
         assert_eq!(anvils.len(), 1, "{name}");
         let (house, ring, [low, high]) = &anvils[0];
         assert_eq!(*house, "omb_f0145", "{name}");
@@ -2378,8 +2376,6 @@ fn there_is_room_at_the_anvil() {
             let room = from_ring(at, ring);
             assert!(room > 0.5, "{name}: {who} has {room} m");
         }
-        // Within reach of the smith who has it.
-        assert!(from_ring(places[1].1, ring) < 0.8, "{name}");
         // Control: it stands in its room.
         let front = of(house).iter().find(|front| {
             front.cities & city(house, view) != 0 && front.workshops().next().is_some()

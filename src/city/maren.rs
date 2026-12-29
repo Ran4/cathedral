@@ -253,18 +253,6 @@ fn dug_solids(street: &dyn Fn(Vec2) -> f32) -> [Solid; 2] {
     })
 }
 
-/// The walking net was baked before the grave was there. So this comes after `build_city`, until
-/// the net is baked again ("En andra bakning" in `features/gangvagarna_bakas_om.md`).
-pub(super) fn dig(
-    mut collision_world: ResMut<CollisionWorld>,
-    trial: Option<Res<super::terrain_trial::View>>,
-) {
-    let view = trial.as_deref();
-    let floor = view.map_or(0., |view| view.town_lift(CHURCH));
-    let street = |at: Vec2| view.map_or(0., |view| view.ground(at)) - floor;
-    add(&mut collision_world, dug_solids(&street).to_vec(), floor);
-}
-
 /// The soil of the level city is one sheet [x0, x1, z0, z1]. This is all of it but the open grave, in
 /// pieces that meet at their corners.
 pub(super) fn round_the_grave([x0, x1, z0, z1]: [f32; 4]) -> impl Iterator<Item = [f32; 4]> {
@@ -329,6 +317,7 @@ pub(super) fn spawn(
     let [floor, low] = [CHURCH, CHARNEL].map(lift);
     let street = |at: Vec2| ground(at) - floor;
     add(collision_world, street_solids(&street), floor);
+    add(collision_world, dug_solids(&street).to_vec(), floor);
     add(collision_world, high_solids(&street, low - floor), floor);
     let mut b = carved(&street, low - floor);
     join(&mut b.stone.mesh, std::mem::take(&mut b.wall.mesh), 0.);

@@ -264,8 +264,14 @@ fn a_loaded_cart_goes_under_the_arch() {
         let hit = |solid: &Solid| {
             let [high, half] = LOAD;
             let mut near = ways.iter();
+            // One goes through Bellfoot Passage too, and its arch and its gate are lower.
+            let burden = if on(&solid.ring, PORCH) {
+                HEAD_M
+            } else {
+                BURDEN_M
+            };
             let folk =
-                solid.low < BURDEN_M && near.any(|(way, wide)| beside(&solid.ring, *way) < *wide);
+                solid.low < burden && near.any(|(way, wide)| beside(&solid.ring, *way) < *wide);
             let mut road = ROAD.windows(2);
             let cart =
                 solid.low < high && road.any(|way| beside(&solid.ring, [way[0], way[1]]) < half);

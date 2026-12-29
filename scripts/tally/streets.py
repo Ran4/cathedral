@@ -78,7 +78,7 @@ SHAMBLES = Street(
     # Rohese Ashe deals in salt. Lise Copp in the last house keeps the pawnshop on the Tallage, and shows nothing.
     trades={"omb_f0004": "salt"},
     # Who lives in the lane. All of it stands by a wall, and nobody walks there.
-    stands_in=(2,), baked=False,
+    stands_in=(2,),
     stands=[
         ("omb_f0002", -1.33, 0.20, 0, "bench"),
         ("omb_f0001", 4.10, 0.40, 0, "cask"), ("omb_f0001", 4.82, 0.38, 0, "cask"), ("omb_f0001", 5.46, 0.32, 0, "small tub"),
@@ -339,7 +339,6 @@ LANE = Street(
     taken={"omb_f0361": (-9.0, 9.0), "omb_f0362": (-9.0, 1.2), "omb_f0363": (-0.7, 9.0)},
     kept={"omb_f0361": [(-2.6, 0.8, 2.4, 6.4)]},
     # What they who live there have by the wall. Nobody walks so near to it.
-    baked=False,
     stands=[
         ("omb_f0362", -1.35, 0.20, 0, "bench"), ("omb_f0362", -2.55, 0.42, 0, "tub"), ("omb_f0362", -3.30, 0.34, 0, "small tub"), ("omb_f0362", 3.30, 0.30, 0, "wood"),
         ("omb_f0363", -2.55, 0.42, 0, "cask"), ("omb_f0363", -1.83, 0.40, 0, "cask"), ("omb_f0363", -1.22, 0.32, 0, "small tub"),
@@ -362,7 +361,6 @@ SLIP = Street(
     # The poles hang there.
     kept={"omb_f0129": [(-4.0, 4.0, 2.66, 3.0)]},
     taken={"omb_f0128": (-9.0, 9.0), "omb_f0167": (-9.0, 9.0), "omb_f0369": (-9.0, 9.0), "omb_f0130": (-2.8, 1.2)},
-    baked=False,
     stands=[
         # Everybody goes close by her wall, so there is nothing on the ground.
         ("omb_f0128", -0.35, 0.0, 0, "eels"), ("omb_f0128", -4.35, 0.0, 0, "eels"), ("omb_f0128", 4.25, 0.0, 0, "eels"),
@@ -537,7 +535,6 @@ YARDS = Street(
     "wool_yards", (-20.0, 306.0), {"omb_i0245": 2, "omb_f0336": 3, "omb_f0230": 3, "omb_f0231": 2},
     width=20.0, dice=(10760, 101000, 102000, 10790, 10820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
     own={"omb_f0230": "inn", "omb_f0231": "dipper", "omb_f0336": "miller", "omb_i0245": "packs"},
-    baked=False,
 )
 
 # From the Stone Gate down to Coswald's Yard, the first of Fabric Way, ten metres and a half from wall to wall. Stone,
@@ -563,7 +560,6 @@ PORT = Street(
     shores=[("omb_f0063", "omb_f0069", (298.4, 98.4), 6.35, 10048)],
     # All of it on the side where nobody walks along the walls: a bench, and what the workshops have put out. Before
     # `omb_f0070` the men beside the horse of the Lantern Road come within half a metre of the wall.
-    baked=False,
     stands=[
         ("omb_f0066", 2.45, 0.22, 0, "bench"), ("omb_f0069", 3.25, 0.42, 3, "crates"), ("omb_f0070", 3.95, 0.20, 0, "blocks"), ("omb_f0071", 2.35, 0.30, 0, "small tub"),
         ("omb_f0071", 3.45, 0.42, 0, "wood"),
@@ -637,7 +633,7 @@ REEDS = Street(
 STORES = Street(
     "green_stores", (-240.0, -212.0), {"omb_f0020": 1, "omb_i0389": 2},
     width=20.0, dice=(11760, 111000, 112000, 11790, 11820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
-    own={"omb_f0020": "store", "omb_i0389": "ledgers"}, baked=False,
+    own={"omb_f0020": "store", "omb_i0389": "ledgers"},
 )
 
 # From Fabric Way to the Ilvane Chapel, between two workshops of the Wallwright Ward and past four houses that stand as
@@ -660,7 +656,7 @@ ILVANE = Street(
 NURSERY = Street(
     "ilvane_nursery", (160.0, -14.0), {"omb_i0379": 0},
     width=20.0, dice=(12760, 121000, 122000, 12790, 12820), carts=(2.0, 3.2), lean=True, stretch=60.0, far=95.0,
-    own={"omb_i0379": "nursery"}, baked=False,
+    own={"omb_i0379": "nursery"},
 )
 
 # The yard behind those three houses of the lane, between them and the bonded warehouse, where all their doors are.
@@ -678,7 +674,6 @@ YARD = Street(
     # The line that goes over to the warehouse.
     kept={"omb_f0362": [(0.85, 1.09, 3.9, 4.9)]},
     taken={"omb_f0361": (-9.0, 9.0), "omb_f0362": (-9.0, 9.0), "omb_f0363": (-9.0, 9.0), "omb_f0451": (-9.0, 0.6)},
-    baked=False,
     stands=[
         ("omb_f0361", -5.97, 0.96, 0, "tuns"),
         ("omb_f0362", -1.14, 0.0, 0, "boots"), ("omb_f0362", 1.20, 0.0, 0, "oar"),
@@ -710,7 +705,6 @@ CARTWAY = Street(
     taken={
         "omb_f0082": (-9.0, 9.0), "omb_f0085": (-9.0, 9.0), "omb_i0177": (-9.0, 9.0), "omb_f0087": (-9.0, 9.0), "omb_f0090": (1.2, 9.0),
     },
-    baked=False,
     stands=[
         ("omb_f0082", -2.85, 0.0, 0, "hand rope"), ("omb_f0082", 4.15, 0.0, 0, "halberds"), ("omb_f0082", 3.0, 0.0, 0, "roll"),
         ("omb_f0085", 2.35, 0.20, 0, "bench"), ("omb_i0177", 1.35, 0.30, 0, "last apple"), ("omb_i0177", 2.35, 0.28, 0, "creels"),

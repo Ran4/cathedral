@@ -55,7 +55,7 @@ class Room:
         self.power = power
         self.edge = outline(self.half, self.foot, self.rise, 10 if self.half > 1.1 else 8)
         # The solids in it, as from and to along the wall, in from it and up from the floor.
-        self.solids, self.later = [], []
+        self.solids, self.stands = [], []
 
     def at(self, x, y, d):
         return self.s.at(self.u + x, y, -d)
@@ -211,7 +211,7 @@ class Room:
         # The horn, round and pointed.
         ring = lambda a, r, y: [(x + a, y + r * sin(2 * pi * i / 8), d + r * cos(2 * pi * i / 8)) for i in range(8)]
         self.loft([ring(0.13, 0.058, 0.762), ring(0.20, 0.050, 0.770), ring(0.28, 0.034, 0.784), ring(0.35, 0.012, 0.800)], iron, 0.55)
-        self.later.append(((x - 0.24, x + 0.24), (d - 0.24, d + 0.24), (0, 0.82)))
+        self.stands.append(((x - 0.24, x + 0.24), (d - 0.24, d + 0.24), (0, 0.82)))
 
     def bench(self, x):
         """Where they work, before the light: a board on legs with a frame of glass on it, and a tub."""
@@ -239,8 +239,7 @@ def workshop(k, mason, s, u, shape, r, stone, smithy=False):
     half, foot, rise, _ = shape
     room = Room(k, s, u, shape, r, smithy)
     room.build()
-    # The walking net was baked before the second kind of them was there.
-    for word, ((x0, x1), (d0, d1), y) in [("shell", solid) for solid in room.solids] + [("later", solid) for solid in room.later]:
+    for word, ((x0, x1), (d0, d1), y) in [("shell", solid) for solid in room.solids] + [("thing", solid) for solid in room.stands]:
         ring = [room.at(x, 0, d) for x, d in ((x0, d0), (x1, d0), (x1, d1), (x0, d1))]
         k.told.append((word, *(s.o[1] + e for e in y), *(e for p in ring for e in (p[0], p[2]))))
     n = 10 if half > 1.1 else 8
