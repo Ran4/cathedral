@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** finns i develop sedan 50, sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. **Gården bakom tullmagasinet** och **River Cartway** är packade och räknade på `vertical/t10-sodra-2`, till bygge 51, inte byggda.
+Status: 2026-12-29 · **Gränden på muren** och **Maren's Slip** finns i develop sedan 50, sedda i spelet dag, kväll, natt och regn, och mätta till högst 0,07 ms på grafikkortet. **Gården bakom tullmagasinet** och **River Cartway** finns i bygge 51, sedda i spelet dag och kväll (1060, 1065), farten inte mätt. Oxen och seglet är omgjorda till 52 på `vertical/t10-cartway-52`, inte byggda.
 Utkastet från 2026-12-19 ligger på `vertical/m5b-sydgardar` och är skrivet före terrasserna. Det som gäller av det står sist här.
 
 ## Regel för gatorna som är kvar: huset ser ut som de som bor där
@@ -123,7 +123,7 @@ hör till muren.
 # Gården bakom tullmagasinet
 
 Steg två för gränden på muren: baksidan av samma tre hus. Alla tre dörrarna vetter hit, så det är här de boende går ut och in. Orkestratorn bad om de två mest
-gångna som återstod (svar på 910). **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
+gångna som återstod (svar på 910). **Finns i bygge 51.**
 
 Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande staden,** 6 av 5 i den platta. Det är flest av allt som återstod söder om The Cut.
 
@@ -141,7 +141,7 @@ Räknat på näten i bygge 49: **32 passager av 11 personer i den klättrande st
 
 # River Cartway
 
-`river_cartway` i planen: vägen från River Gate upp till The Cut. Allt gods från kajerna går den här vägen. **Packad på `vertical/t10-sodra-2`, till 51, inte byggd.**
+`river_cartway` i planen: vägen från River Gate upp till The Cut. Allt gods från kajerna går den här vägen. **Finns i bygge 51.**
 
 Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande staden, 151 av 40 i den platta.
 
@@ -162,7 +162,7 @@ Räknat på näten i bygge 49: 29 passager av 9 personer i den klättrande stade
 
 | | Gården, båda städerna | River Cartway, båda städerna |
 |---|---|---|
-| Trianglar nära | 12 969 | 32 009 |
+| Trianglar nära | 13 833 | 33 040 |
 | Trianglar på håll, från 90 m | 264 | 1 379 |
 | Mätt kostnad | inte mätt | inte mätt |
 
