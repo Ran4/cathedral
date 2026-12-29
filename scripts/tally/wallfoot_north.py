@@ -1252,6 +1252,6 @@ def leases(k, foot, r):
     fence(k, foot, [(347.0, 0.5), (347.0, 12.9), (356.6, 12.7), (356.6, 0.5)], "rails", 1.1, gate=(20.0, 1.3, 95), r=r, tone=0.85)
     beds(k, foot, 348.0, (1.6, 11.6), ("fallow", "fallow", "kale", "fallow", "fallow", "fallow"), r)
     if not foot.afar:
-        for _ in range(110):
+        for _ in range(64):
             nettle(k, foot, *foot.xz(r.uniform(348.0, 356.0), 1.0 + 11.0 * r.random() ** 1.7), r.uniform(0.45, 1.05), r)
     line(k, foot, (-86.7, -436.3), (311.4, 13.9), r, hung="yarn", seed=33)

@@ -204,7 +204,7 @@ def wattle(k, foot, line, high, r, tone, inside):
     barred(k, foot, line, high + 0.05)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 1.6 / OLD)
-    rows, tone = round(high / 0.105), tone * BRUSH * 2.0 / OLD
+    rows, tone = round(high / 0.135), tone * BRUSH * 2.0 / OLD
     cells = stations(line, 0.50)
     shades = [r.uniform(0.72, 1.28) for _ in range(rows)]
     for i, (a, b, last) in enumerate(cells):
@@ -636,18 +636,23 @@ def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
         x += w * 0.93
 
 
-def faggot(k, a, b, size, r, tone=1.0):
-    """A bundle of brushwood with two withies round it, and its twigs out at the end `b`."""
+def faggot(k, a, b, size, r, tone=1.0, bare=True):
+    """A bundle of brushwood with two withies round it, and its twigs out at the end `b`. One that is not `bare` lies among others, and only
+    its end is seen."""
     axis = unit(b - a)
     base = BRUSH * tone * r.choice([0.75, 0.95, 1.2, 1.5])
-    k.pole(a, b, size, base, n=6, thin=0.96, spread=0.1)
     x = unit(np.cross(axis, UP))
     y = np.cross(x, axis)
-    for t in (0.28, 0.72):
-        c = a + (b - a) * t
+    if bare:
+        k.pole(a, b, size, base, n=6, thin=0.96, spread=0.1)
+        c = a + (b - a) * 0.72
         k.pole(c - axis * 0.018, c + axis * 0.018, size * 1.05, SPLIT * 0.55, n=6, thin=1.0, ends=False)
-    for i in range(7):
-        w = 2 * pi * i / 7 + r.uniform(-0.3, 0.3)
+    else:
+        k.tint(k.oak, base * 0.8, 0.1)
+        ring = [(cos(pi * i / 3), sin(pi * i / 3)) for i in range(6)]
+        k.oak.face([b + (x * c + y * s) * size for c, s in ring], axis, [(c * size, s * size) for c, s in ring])
+    for i in range(5):
+        w = 2 * pi * i / 5 + r.uniform(-0.3, 0.3)
         out = x * cos(w) + y * sin(w)
         p, side = b + out * size * r.uniform(0.35, 0.95), np.cross(axis, out) * 0.020
         tip = p + axis * r.uniform(0.10, 0.26) + out * r.uniform(0.0, 0.07)
@@ -670,6 +675,13 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
         k.oak.brush = BRUSH * 1.6 * tone
         k.oak.quad(s.at(u[0], g + high - 0.1, d[1]), s.at(u[1], g + high - 0.1, d[1]), s.at(u[1], g + high - 0.1, d[0]), s.at(u[0], g + high - 0.1, d[0]), normal=UP)
         return ends_of(k, foot, s, u, d, high - 0.1, BRUSH * 1.3 * tone)
+    # In between them it is dark.
+    a, b, top = u[0] + size, u[1] - size, (rows - 1) * 0.29 + size
+    slope_ = 0.17 * (rows - 1)
+    for e, way in ((d[1] - 0.12, 1), (d[0] + 0.12, -1)):
+        g = [foot.under_side(s, x, e) for x in (a, b)]
+        k.oak.brush, k.oak.shift = BRUSH * 0.30, np.zeros(2)
+        k.oak.quad(s.at(a, g[0], e), s.at(b, g[1], e), s.at(b - slope_, g[1] + top, e), s.at(a + slope_, g[0] + top, e), normal=s.out * way)
     for j in range(rows):
         inset = 0.17 * j
         x = u[0] + size + inset
@@ -677,7 +689,8 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
             if not (j == rows - 1 and r.random() < 0.25):
                 back, front = (foot.under_side(s, x, e) + size + 0.29 * j + r.uniform(-0.02, 0.03) for e in d)
                 shift = r.uniform(-0.09, 0.09)
-                faggot(k, s.at(x + r.uniform(-0.03, 0.03), back, d[0] + shift), s.at(x + r.uniform(-0.03, 0.03), front, d[1] + shift), size * r.uniform(0.92, 1.06), r, tone)
+                faggot(k, s.at(x + r.uniform(-0.03, 0.03), back, d[0] + shift), s.at(x + r.uniform(-0.03, 0.03), front, d[1] + shift), size * r.uniform(0.92, 1.06), r, tone,
+                       j >= rows - 2 or x < u[0] + size + inset + 0.01 or x > u[1] - 3 * size - inset)
             x += 2 * size + 0.005
 
 
@@ -1173,9 +1186,9 @@ def crop(k, foot, s, u, d, what, r):
             for way in (-1, 1):
                 p, q = ground(mid + way * 0.33, b), top(b) + UP * r.uniform(0.05, 0.22) - s.along * way * 0.05
                 k.pole(p, q, 0.014, BRUSH * 2.4, n=4)
-                for t in np.arange(0.08, 0.98, 0.075):
+                for t in np.arange(0.08, 0.98, 0.105):
                     w = r.uniform(0, 2 * pi)
-                    green(k, p + (q - p) * t, vec(cos(w), 0, sin(w)), r.uniform(0.09, 0.14), r.uniform(0.10, 0.17), BEAN * r.uniform(0.7, 1.35), r.uniform(-0.8, 0.4))
+                    green(k, p + (q - p) * t, vec(cos(w), 0, sin(w)), r.uniform(0.11, 0.17), r.uniform(0.12, 0.19), BEAN * r.uniform(0.7, 1.35), r.uniform(-0.8, 0.4))
     elif what == "fallow":
         for _ in range(int((d[1] - d[0]) * 5)):
             tuft(k, foot, *on_map(foot, s.at(r.uniform(*u), 0, r.uniform(*d)))[0], r.uniform(0.10, 0.32), r, blades=6)
