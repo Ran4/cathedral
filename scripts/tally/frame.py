@@ -274,15 +274,15 @@ class Carpenter:
             # They sit down over the edge, so that no sky is seen under them.
             p = [a + axis * at - dip(at) + side * r * 1.06 * cos(t) + up * r * (1.36 * sin(t) - 0.96) for t in turn]
             q = [a + axis * (to + 0.03) - dip(to) + side * r * 0.92 * cos(t) + up * r * (1.24 * sin(t) - 0.92) for t in turn]
-            for ring, along, wide in ((p, at, 1.06), (q, to + 0.03, 0.92)) if roofs else ():
+            if roofs:
+                # As close as those of a gable lie.
+                q = [a + axis * (to + 0.03) - dip(to) + side * r * 1.03 * cos(t) + up * r * (1.34 * sin(t) - 0.96) for t in turn]
+            for ring, along, wide in ((p, at, 1.06), (q, to + 0.03, 1.03)) if roofs else ():
                 for e, way in ((0, 1), (-1, -1)):
                     foot = a + axis * along + side * r * wide * way
                     under = [y for y in (roof_at(grid, foot[0], foot[2]) for grid in roofs) if y is not None]
                     if under:
                         ring[e] = vec(foot[0], min(max(under) - 0.045, ring[e][1]), foot[2])
-            if roofs:
-                # Closed where each begins, as those of a gable.
-                m.face(p, -axis, [(0.09 * j, 0.0) for j in range(sides + 1)], tones=[0.55] * (sides + 1))
             for i in range(sides):
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], side * cos((turn[i] + turn[i + 1]) / 2) + up * sin((turn[i] + turn[i + 1]) / 2),
                             [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)],
@@ -310,7 +310,8 @@ class Carpenter:
             to = min(at + k.r.uniform(*piece), long)
             k.tint(m, base, 0.18)
             rings = []
-            for e, wide, over in ((at, 0.201, 0.055), (to + 0.03, 0.175, 0.042)):
+            # The end of each lies close within the beginning of the next, or one would look in between them from the street.
+            for e, wide, over in ((at, 0.201, 0.055), (to + 0.03, 0.195, 0.051)):
                 out = d[0] + on * e
                 top = max(high(way, 0.0, out) for way in (-1, 1)) + over
                 y = [top + 0.258 * (sin(t) - sin(turn[sides // 2])) for t in turn]
@@ -319,8 +320,8 @@ class Carpenter:
             p, q = rings
             for i in range(sides):
                 m.face([p[i], p[i + 1], q[i + 1], q[i]], ways[i] + ways[i + 1], [(i * 0.09, 0), (i * 0.09 + 0.09, 0), (i * 0.09 + 0.09, -0.4), (i * 0.09, -0.4)], [ways[j] for j in (i, i + 1, i + 1, i)])
-            # Each is closed where it begins, for from the street one looks in between it and the one before, and so is the last.
-            for ring, way in [(p, -on)] + [(q, on)] * bool(to >= long):
+            # The first and the last are closed.
+            for ring, way in [(p, -on)] * (at == 0.0) + [(q, on)] * bool(to >= long):
                 m.face(ring, s.out * way, [(0.09 * j, 0.0) for j in range(sides + 1)], tones=[0.55] * (sides + 1))
             at = to
 
