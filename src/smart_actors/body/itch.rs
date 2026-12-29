@@ -256,7 +256,7 @@ impl Beat {
                 };
                 (
                     head,
-                    rest.head.translation + head * (rest.head.scale * at),
+                    rest.head.translation + neck_gives(rest, head) + head * (rest.head.scale * at),
                     head * hand,
                     vec3(1., -0.85, -0.45),
                 )
@@ -269,11 +269,11 @@ impl Beat {
                 vec3(0.8, -1., -1.),
             ),
             Target::Nape => {
-                // Sweep the nape of the bowed head, just under the hair.
-                let (sin, cos) = (0.18 + 0.44 * s).sin_cos();
+                // Sweep the nape of the bowed head, just over the collar.
+                let (sin, cos) = (0.25 + 0.55 * s).sin_cos();
                 (
                     Quat::from_rotation_x(-0.46) * Quat::from_rotation_z(0.11),
-                    vec3(0.056 * sin, 0.461, 0.062 * cos),
+                    vec3(0.042 * sin, 0.455, 0.044 * cos - 0.012),
                     point(-0.94 + 0.06 * s, 1.32),
                     vec3(1., 0.25, -0.65),
                 )

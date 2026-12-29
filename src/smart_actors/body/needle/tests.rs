@@ -382,8 +382,8 @@ fn both_reaches_follow_the_bow_without_changing_the_stride_or_lantern_arm() {
                     (Vec3::new(-0.018, -0.139, 0.), -0.03)
                 };
                 let contact = wrist + fore * palm * pad;
-                let on_face = (pose.head.rotation.inverse() * (contact - rest.head.translation))
-                    / rest.head.scale;
+                let head = rest.head.translation + neck_gives(&rest, pose.head.rotation);
+                let on_face = (pose.head.rotation.inverse() * (contact - head)) / rest.head.scale;
                 assert!((on_face.x - x).abs() < 0.002 && (on_face.y - 0.124).abs() < 0.002);
             }
         }
