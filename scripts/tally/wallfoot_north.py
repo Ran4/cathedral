@@ -216,7 +216,7 @@ def moulds(k, foot, r):
     fence(k, foot, [(77.1, 20.4), (78.8, 20.5)], "stones", 0.95, r=r)
     fence(k, foot, [(84.1, 20.6), (85.9, 20.7)], "stones", 0.95, r=r)
     fence(k, foot, [(88.9, 20.8), (90.7, 20.8)], "stones", 0.95, r=r)
-    fence(k, foot, [(92.6, 20.8), (96.0, 20.8), (96.0, 5.0)], "stones", 0.95, r=r)
+    fence(k, foot, [(92.6, 20.7), (96.0, 20.5), (96.0, 5.0)], "stones", 0.95, r=r)
     # What came out of the pit this year, still red, and what stood within the bells.
     cope(k, foot, 86.4, 8.4, 0.78, 200, -34, r, old=0.0, seed=5)
     cope(k, foot, 90.6, 3.0, 0.62, 165, -40, r, old=0.05, lean=-10, seed=6)
@@ -241,23 +241,24 @@ def moulds(k, foot, r):
 # The muster: "Find three missing muster spearheads" (lore/characters/militia_and_soldier/p00a4_rohese_bram.json).
 
 
-def spearhead(k, at, way, side, size=1.0, tone=vec(2.6, 2.4, 2.2)):
+def spearhead(k, at, way, side, size=1.0, tone=vec(0.150, 0.147, 0.142)):
     """A leaf of iron with its socket, from the open end of that at `at` on towards its point. `side` is the way it is broad."""
     out = np.cross(way, side)
-    k.pole(at, at + way * 0.13 * size, 0.021 * size, tone * 0.8, k.iron, n=5, thin=0.7)
+    k.pole(at, at + way * 0.13 * size, 0.021 * size, tone * 0.6 / far.DARK, k.dark, n=5, thin=0.7)
     a, b, c = at + way * 0.11 * size, at + way * 0.20 * size, at + way * 0.44 * size
     for turn in (1, -1):
         for e in (1, -1):
-            k.iron.brush, k.iron.shift = tone * (1.15 if e > 0 else 0.85), np.zeros(2)
-            k.iron.face([a, b + side * e * 0.045 * size, c, b + out * turn * 0.012 * size], out * turn + side * e * 0.4, [(0, 0)] * 4)
+            k.dark.brush, k.dark.shift = tone * (1.25 if e > 0 else 0.75) / far.DARK, np.zeros(2)
+            k.dark.face([a, b + side * e * 0.045 * size, c, b + out * turn * 0.012 * size], out * turn + side * e * 0.4, [(0, 0)] * 4)
 
 
 def rack(k, foot, u, r):
     """The rack of the muster under its roof: fifteen shafts, five to a file, and over them the board where the heads hang, for those are
     counted. Three pegs are empty, and the wood is pale there where the smoke never came."""
-    s, wide, deep = foot.side(), 11.0, 2.15
+    s, wide, deep = foot.side(), 11.0, 2.30
     _, g = shed(k, foot, u, wide, deep, back=3.95, front=2.75, roof="shakes", sides=("boards", "boards"), r=r, reach=0.55, bay=3.6)
-    face, tone = s.moved(0.42), GREY * 1.05
+    # The boards stand clear of the wall, for one of its piers is behind them.
+    face, tone = s.moved(0.56), GREY * 1.35
     places = [u + 1.0 + 0.58 * i + 0.55 * (i // 5) for i in range(15)]
     # The heads that are gone: two beside each other in the second file, and one in the third.
     gone = (6, 7, 11)
@@ -272,7 +273,7 @@ def rack(k, foot, u, r):
     a = u + 0.12
     while a < u + wide - 0.14:
         b = min(a + r.uniform(0.18, 0.28), u + wide - 0.12)
-        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), GREY * r.uniform(0.62, 0.85), skip="blrd")
+        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), GREY * r.uniform(0.80, 1.10), skip="blrd")
         a = b
     k.beam(face.at(u + 0.15, g + 2.42, 0.03), face.at(u + wide - 0.15, g + 2.42, 0.03), 0.05, 0.24, tone * 1.05, up=UP, chip=0.012, cut=2.5)
     for y, d in ((1.32, 0.17), (0.16, 0.42)):
@@ -280,7 +281,7 @@ def rack(k, foot, u, r):
     for i, p in enumerate(places):
         # The shaft in its notch, with a tapered end that waits for its head.
         lean = r.uniform(-0.03, 0.03)
-        k.pole(face.at(p, g + 0.04, 0.50), face.at(p + lean, g + 1.86, 0.125), 0.0185, SPLIT * r.uniform(0.75, 1.05), n=6, thin=0.80)
+        k.pole(face.at(p, g + 0.04, 0.50), face.at(p + lean, g + 1.86, 0.125), 0.0185, SPLIT * r.uniform(1.0, 1.35), n=6, thin=0.80)
         k.beam(face.at(p + 0.05, g + 1.32, 0.13), face.at(p + 0.05, g + 1.32, 0.24), 0.02, 0.05, tone * 0.9, chip=0, ends=True)
         # Its peg.
         k.pole(face.at(p + 0.02, g + 2.46, 0.04), face.at(p + 0.02, g + 2.50, 0.17), 0.013, SPLIT * 0.6, n=5)
@@ -296,7 +297,7 @@ def rack(k, foot, u, r):
                 x = p - 0.07 + 0.030 * j
                 k.dark.quad(face.at(x, g + 1.80, 0.004), face.at(x + 0.011, g + 1.80, 0.004), face.at(x + 0.018, g + 1.90, 0.004), face.at(x + 0.007, g + 1.90, 0.004), normal=s.out)
         else:
-            spearhead(k, face.at(p + 0.02, g + 2.47, 0.115), unit(s.way(r.uniform(-0.05, 0.05), -1, -0.10)), s.along, 1.22, vec(4.0, 3.8, 3.6) * r.uniform(0.75, 1.0))
+            spearhead(k, face.at(p + 0.02, g + 2.47, 0.115), unit(s.way(r.uniform(-0.05, 0.05), -1, -0.10)), s.along, 1.22, vec(0.150, 0.147, 0.142) * r.uniform(0.75, 1.1))
     # The roll of the files: a board with a row of notches for each, and a stool for whoever counts.
     f = face.frame(u + wide - 1.05, g + 1.35, 0.03).on(roll=2)
     k.plain(k.oak, f, (-0.30, 0.30), (0.0, 0.62), (0.0, 0.03), SPLIT * 0.85, skip="b")
@@ -350,10 +351,10 @@ def muster(k, foot, r):
         for (x0, y0), (x1, y1) in zip(prof, prof[1:]):
             q = [s.at(x, foot.under_side(s, x, d) + y * (1.0 if foot.afar else 1 + 0.10 * float(noise([(d * 0.8, x, 2.0)], 91)[0])), d) for x, y, d in ((x0, y0, a), (x1, y1, a), (x1, y1, b), (x0, y0, b))]
             way = np.cross(q[1] - q[0], q[3] - q[0])
-            k.dark.brush, k.dark.shift = (vec(0.085, 0.090, 0.042) if y0 > 0 else vec(0.095, 0.078, 0.048)) / far.DARK * (1 if foot.afar else r.uniform(0.85, 1.15)), np.zeros(2)
+            k.dark.brush, k.dark.shift = (vec(0.044, 0.050, 0.022) if y0 > 0 else vec(0.056, 0.044, 0.027)) / far.DARK * (1 if foot.afar else r.uniform(0.85, 1.15)), np.zeros(2)
             k.dark.face(q, way if way[1] > 0 else -way, [(0, 0)] * 4)
     for e, way in ((ds[0], -1), (ds[-1], 1)):
-        k.dark.brush = vec(0.090, 0.076, 0.046) / far.DARK
+        k.dark.brush = vec(0.054, 0.043, 0.027) / far.DARK
         k.dark.face([s.at(x, foot.under_side(s, x, e) + y, e) for x, y in prof], s.out * way, [(0, 0)] * len(prof))
     foot.stops(k, s, (-0.98, 1.02), (2.95, 13.05), 1.35)
     weeds(k, foot, (282.6, 283.9), (3.2, 12.8), 34, r, tall=(0.9, 1.35))
@@ -525,13 +526,14 @@ def post(k, foot, u, d, high, r, thick=0.10, arm=True):
 def river_gates(k, foot, r):
     """The two gates that shut the river out of the Cut, till there was no river to shut out. Nobody would pay to have them carted away.
     Now a laundress has her lines from the rings in them."""
-    paddle(k, foot, 401.6, r, seed=1, worn=True)
-    paddle(k, foot, 407.6, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
+    # One on each side of a pier of the wall.
+    paddle(k, foot, 403.2, r, seed=1, worn=True)
+    paddle(k, foot, 411.0, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
     posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.15), (387.0, 8.6, 3.30), (397.2, 12.4, 3.15)]
     for u, d, high in posts:
         post(k, foot, u, d, high, r)
-    ring = (399.6, 1.6, 3.3)
+    ring = (401.2, 1.6, 3.3)
     # The lines hang over the heads of all. A sheet stops nobody.
     washing(k, foot, [(376.0, 4.2, 2.98), (387.0, 8.6, 3.18), ring], r, 5)
     washing(k, foot, [(376.6, 12.6, 3.03), (387.0, 8.6, 3.12), (397.2, 12.4, 3.03)], r, 8)
@@ -550,7 +552,7 @@ def river_gates(k, foot, r):
     shed(k, foot, 379.6, 4.6, 3.0, back=3.5, front=2.3, roof="boards", sides=("boards", "low"), within=boil, r=r)
     cordwood(k, foot, (385.0, 387.6), (0.6, 1.6), 1.2, r)
     buttress(k, foot, 368.4, r, time="rains", high=7.8, wide=2.0)
-    weeds(k, foot, (398.8, 410.4), (2.3, 3.2), 60, r, tall=(0.15, 0.5))
+    weeds(k, foot, (400.4, 413.6), (2.3, 3.2), 64, r, tall=(0.15, 0.5))
     weeds(k, foot, (375.0, 398.0), (0.6, 14.0), 120, r, tall=(0.06, 0.20))
 
 
@@ -562,7 +564,7 @@ def centring(k, foot, u0, u1, spring, deep, r, laid=7, stones=13):
     s, g = foot.side(), foot.spans(foot.side(), (u0, u1), (0.0, deep))[1]
     c, half, y0 = (u0 + u1) / 2, (u1 - u0) / 2, g + spring
     at = lambda t, e, d: s.at(c - (half + e) * cos(t), y0 + (half + e) * 0.86 * sin(t), d)
-    foot.stops(k, s, (u0 - 0.05, u1 + 0.05), (0.0, deep + 0.06), spring + half + 0.6)
+    foot.stops(k, s, (u0 - 0.50, u1 + 0.50), (0.0, deep + 0.06), spring + half + 0.6)
     turn = np.linspace(0, pi, 6 if foot.afar else 14)
     for d in (0.25, deep - 0.18):
         for a, b in zip(turn, turn[1:]):
@@ -651,8 +653,8 @@ def masons(k, foot, r):
     lumber(k, foot, (151.8, 156.6), (4.7, 6.0), 0.85, r, tone=0.85)
     leaning(k, foot, (151.6, 156.8), 8, 7.6, r)
     shed(k, foot, 143.6, 7.0, 3.2, back=3.9, front=2.5, roof="shakes", sides=("boards", "low"), within=filled("wood", up=0.85), r=r)
-    fence(k, foot, [(142.0, 0.5), (142.0, 11.4), (150.0, 11.6)], "pales", 1.25, r=r)
-    fence(k, foot, [(152.6, 11.6), (157.0, 11.6), (157.0, 7.6)], "pales", 1.25, r=r)
+    fence(k, foot, [(142.0, 0.5), (142.0, 11.2), (150.0, 11.0)], "pales", 1.25, r=r)
+    fence(k, foot, [(152.6, 11.0), (157.0, 10.9), (157.0, 7.6)], "pales", 1.25, r=r)
     weeds(k, foot, (158.0, 176.0), (0.6, 1.2), 24, r)
     weeds(k, foot, (142.3, 143.2), (3.6, 11.0), 26, r)
 
@@ -758,8 +760,8 @@ def wheels(k, foot, r):
             for j in range(4):
                 k.pole(s.at(a, foot.under_side(s, a, d[0]) + 0.10 + 0.13 * j, d[0] + 0.05), s.at(a + 0.02, foot.under_side(s, a, d[0]) + 0.10 + 0.13 * j, d[0] + 0.85), 0.062, SPLIT * r.uniform(0.6, 1.0), n=5)
     shed(k, foot, 121.8, 8.2, 4.0, back=4.2, front=2.5, roof="shakes", sides=("boards", "low"), within=bench, r=r, bay=2.8)
-    fence(k, foot, [(120.4, 0.5), (120.4, 14.4), (127.6, 15.0)], "rails", 1.15, r=r)
-    fence(k, foot, [(132.0, 15.3), (141.4, 15.9)], "rails", 1.15, r=r)
+    fence(k, foot, [(120.4, 0.5), (120.4, 13.6), (127.6, 14.2)], "rails", 1.15, r=r)
+    fence(k, foot, [(132.0, 14.5), (141.4, 14.9)], "rails", 1.15, r=r)
     for i, (u, d) in enumerate(((138.2, 9.6), (138.9, 10.4), (137.6, 10.7))):
         a, b = foot.p(u, d, 0.24), foot.p(u + 2.6, d + 0.5, 0.24)
         k.pole(a, b, 0.25, BARK * 1.4, n=5 if foot.afar else 9, thin=0.9)
@@ -929,9 +931,9 @@ def by_the_gate(k, foot, r):
     """The first stair, and behind it a garden within pales, whose shed has straw on its roof and straw in it."""
     stair(k, foot, 45.8, r, under="door")
     shed(k, foot, 72.2, 6.0, 3.1, back=3.7, front=2.25, roof="thatch", sides=("wattle", "wattle"), before="low", within=filled("hay", up=0.85), r=r)
-    fence(k, foot, [(70.6, 0.5), (70.6, 12.8), (82.0, 12.8), (82.0, 0.5)], "pales", 1.2, gate=(28.4, 1.3, 65), r=r)
-    beds(k, foot, 71.8, (4.6, 11.6), ("cabbage", "kale", "beans", "leek", "cabbage", "bare", "leek"), r)
-    weeds(k, foot, (70.8, 81.8), (12.0, 12.6), 34, r)
+    fence(k, foot, [(70.6, 0.5), (70.6, 11.9), (82.0, 11.9), (82.0, 0.5)], "pales", 1.2, gate=(26.6, 1.3, 65), r=r)
+    beds(k, foot, 71.8, (4.6, 10.9), ("cabbage", "kale", "beans", "leek", "cabbage", "bare", "leek"), r)
+    weeds(k, foot, (70.8, 81.8), (11.2, 11.7), 34, r)
     if not foot.afar:
         k.barrel(foot.side(79.4, 2.3).frame(0, foot.ground(79.4, 2.3), 0), 0.34, 0.95, GREY * 1.4, full=vec(0.09, 0.10, 0.10), n=12, solid=False)
         foot.stops(k, foot.side(79.4, 2.3), (-0.38, 0.38), (-0.38, 0.38), 1.0)
@@ -1085,8 +1087,8 @@ def rakers(k, foot, r):
                 k.pole(f.at(e, 0.34, -0.22), f.at(e * 1.3, 0.0, 0.02), 0.010, (1.8, 1.5, 1.2), k.iron, n=4, thin=0.4)
     foot.stops(k, foot.side(148.9, 6.0), (-0.12, 0.12), (-0.12, 0.12), 1.7)
     foot.stops(k, foot.side(), (162.7, 164.9), (0.0, 1.45), 1.8)
-    fence(k, foot, [(147.8, 0.5), (147.8, 18.4), (155.0, 18.6)], "pales", 1.2, r=r, tone=0.9)
-    fence(k, foot, [(161.6, 18.7), (170.6, 18.9), (170.6, 0.5)], "pales", 1.2, r=r, tone=0.9)
+    fence(k, foot, [(147.8, 0.5), (147.8, 17.9), (155.0, 18.0)], "pales", 1.2, r=r, tone=0.9)
+    fence(k, foot, [(161.6, 17.8), (170.6, 17.3), (170.6, 0.5)], "pales", 1.2, r=r, tone=0.9)
     # The byre.
     shed(k, foot, 120.2, 8.6, 4.2, back=4.4, front=2.5, roof="thatch", sides=("boards", "boards"), before="doors", r=r)
     fence(k, foot, [(118.8, 0.5), (118.8, 16.0), (134.0, 16.4), (134.0, 0.5)], "rails", 1.25, gate=(25.0, 2.6, 25), r=r)

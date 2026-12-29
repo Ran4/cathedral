@@ -31,7 +31,7 @@ RING = np.array(json.loads((ROOT / "lore/places/ombreval_buildings.json").read_t
 THICK, WALK, OVER, STOPS = 3.2, 14.24, 0.75, 0.48
 # What the picture of the oak has for a mean. Straw and brushwood are drawn in it, for its grain.
 OAK = vec(0.098, 0.070, 0.048)
-THATCH, HAY, BRUSH = vec(0.165, 0.140, 0.092) / OAK, vec(0.250, 0.200, 0.098) / OAK, vec(0.080, 0.058, 0.042) / OAK
+THATCH, HAY, BRUSH = vec(0.098, 0.077, 0.047) / OAK, vec(0.205, 0.160, 0.074) / OAK, vec(0.080, 0.058, 0.042) / OAK
 SOIL = vec(0.075, 0.054, 0.036)
 CABBAGE, LEEK, BEAN = vec(0.085, 0.120, 0.075), vec(0.070, 0.115, 0.060), vec(0.060, 0.095, 0.035)
 DYES = (UNDYED, UNDYED * 1.15, MADDER, WOAD, UNDYED * 0.85)
