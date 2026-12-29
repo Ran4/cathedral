@@ -5502,6 +5502,11 @@ fn a_reopened_correction_recalls_by_mouth_while_a_distant_guard_acts_on_the_old_
         logged(said, &reviewed) > 0
     });
     slower(&mut a);
+    // She has come to her post across the city by then. On her way there she can run into
+    // whoever is sent, and then she is in the Stone House before the sergeant has heard of it.
+    let state = &mut a.engine.world_mut().characters.get_mut(&singer).unwrap().state;
+    state.position_m = Vec3::new(180.5, 4.06, -460.0);
+    state.movement = None;
     let (notice, _) = order_of(a.engine.world(), ordering).expect("the singer ordered taken");
     a.step_until(1_500, "the bench sergeant has the order", none, |city, _| {
         order_of(city.engine.world(), ordering)

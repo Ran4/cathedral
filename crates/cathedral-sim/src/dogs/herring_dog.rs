@@ -141,9 +141,10 @@ fn pip_trails_each_walk_sits_late_and_watches_without_crossing_the_leash() {
     let out = Vec3::new(-15.4, 0.0, -7.2).normalize();
     let lane = |metres: f64| base + out * metres;
     assert!(nav().segment_walkable_exact(base, lane(16.0)));
-    let mut gone = 6.0;
+    // A hair within what he notices, and within his circle.
+    let mut gone = 5.9;
     let mut trot = false;
-    for stop in [6., 10., 14.] {
+    for stop in [5.9, 10., 13.9] {
         // The real player walks at 8 m/s. Many of these pauses begin with
         // the dog more than six metres behind an already noticed carrier.
         while gone < stop {
