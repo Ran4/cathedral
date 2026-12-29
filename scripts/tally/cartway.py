@@ -405,7 +405,7 @@ def tuns(k, f, r):
             k.lathe(k.iron, g, [(at, 0.92 * t - 0.02), (at + 0.004, 0.92 * t), (at, 0.92 * t + 0.02)], 12)
     own = np.random.default_rng(int(1e6 * r.uniform(0, 6, 2)[0]))
     casks = [(0.0, -0.355, 0.316, 0.930), (0.0, 0.350, 0.316, 0.800)]
-    p, flat = drape(casks, 1.66, 2.10, radians(6), (0.07, -0.04), own)
+    p, flat = drape(casks, 1.58, 2.10, radians(6), (0.07, -0.04), own)
     # It stays on the ground that the casks have.
     p[..., 0], p[..., 2] = np.clip(p[..., 0], -0.475, 0.485), np.clip(p[..., 2], -0.875, 0.900)
     along, down = np.gradient(p, axis=0), np.gradient(p, axis=1)
