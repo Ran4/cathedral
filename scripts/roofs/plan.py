@@ -92,13 +92,13 @@ class House:
         trade, store = self.use in ("trade", "tavern", "lodging"), self.use in ("storage", "industrial")
         free = [w for w in (0, 1) if w not in self.sides]
         if free and long > 7.2 and rise > 1.7:
-            out["great"] = 3.0 if trade else 2.2 if self.use == "residential" else 1.5
+            out["great"] = 3.4 if trade else 2.8 if self.use == "residential" else 1.8
         if self.sides:
             return out
         if not self.ends and half * 2 > 10.6 and long > 8:
             out["double"] = 5.0 if store else 3.5
         if len(self.ends) < 2 and self.wing() + 4.2 < long and self.wing_end() is not None:
-            out["wing"] = 3.0 if trade else 2.4
+            out["wing"] = 3.4 if trade else 2.8
         if long > 10.2 and rise > 2.0:
             out["step"] = 2.6 if store else 1.8
         if not self.ends and self.beam is None and long > 2 * rise / PITCH + 1.6:
@@ -129,7 +129,7 @@ def special(houses):
             continue
         far = np.hypot(*(at - middle[h.id]).T)
         near = [names[k] for k in np.argsort(far)[1:9]]
-        if any(i in chosen for i in near[:2]) or sum(i in chosen for i in near[:5]) > 1:
+        if near[0] in chosen or sum(i in chosen for i in near[:5]) > 1:
             continue
         # From the pool of its neighbours it takes what they do not have.
         weights = {name: weight * (0.15 if any(chosen.get(i) == name for i in near) else 1.0) for name, weight in shapes.items()}
@@ -303,6 +303,19 @@ def flues(h, i=0):
     return 3 if h.trades & FIRE or h.use == "tavern" else 2 if h.floors >= 3 or h.use in ("trade", "lodging") or h.of(14 + i) < 0.3 else 1
 
 
+def hoist(k, h, side, s, t):
+    """The front of the gable of a warehouse: a hatch, if there is room for its beam before the wall, and else panes. The gable stands
+    on a side of the roof, or it is the end of a wing."""
+    if side is None:
+        way = k.along * (-1 if s == 0 else 1)
+        middle, across = k.at(s, 0, t)[[0, 2]], np.array((-way[1], way[0]))
+    else:
+        way, across = k.out[side], k.along
+        middle = k.at(s, side, t)[[0, 2]]
+    ring = [middle + across * a + way * b for a, b in ((-0.3, 0.1), (0.3, 0.1), (0.3, 1.3), (-0.3, 1.3))]
+    return "great" + ("-hatch" if h.free(ring) else "") + ("-oak" if h.timber else "")
+
+
 def roofs(h, shape, tiles):
     """The lines of a house."""
     long, half, rise, of = h.long, h.half, h.rise, h.of
@@ -331,6 +344,7 @@ def roofs(h, shape, tiles):
         two = hi - lo > 15
         wide = min(max(0.44 * long, 2 * rise / 1.05), 2 * rise / 0.72, (hi - lo - 1.0) / (2 if two else 1))
         store = h.use in ("storage", "industrial")
+        through = not h.sides and h.of(62) < 0.55
         for i in range(2 if two else 1):
             s = lo + (hi - lo) * ((0.25, 0.75)[i] if two else 0.5)
             slack = (hi - lo - wide) / 2
@@ -340,10 +354,12 @@ def roofs(h, shape, tiles):
             steep = min(1.08, high / (wide / 2))
             walls = high - steep * wide / 2
             if wide > 2.6 and walls < 1.4:
-                main.first.append(say("notch", w, s - wide / 2, s + wide / 2))
-                main.put("gabled", w, s, wide, 1.0, max(walls, 0.0), steep, 0.30, "great-hatch" + ("-oak" if h.timber else "") if store else panes)
-                main.take(w, s, wide + 0.5)
-        if of(53) < 0.4 and not store:
+                # In half of them it goes on through the house, so that one sees it from both sides.
+                for side in (0, 1) if through else (w,):
+                    main.first.append(say("notch", side, s - wide / 2, s + wide / 2))
+                    main.put("gabled", side, s, wide, 1.0, max(walls, 0.0), steep, 0.30, hoist(main.k, h, side, s, 1.0) if store else panes)
+                    main.take(side, s, wide + 0.5)
+        if of(53) < 0.4 and not store and not through:
             main.dormer(1 - w, (lo + hi) / 2 + (of(11) - 0.5) * 0.3 * long, 1.9, 0.76, 1.12)
         for i, s in enumerate(fires(h)):
             main.stack(s, flues(h, i))
@@ -412,7 +428,7 @@ def roofs(h, shape, tiles):
         store = h.use in ("storage", "industrial")
         for w in (0, 1):
             if w == h.street:
-                k.put("gable", w, 0.0, "great-hatch" + ("-oak" if h.timber else "") if store else panes)
+                k.put("gable", w, 0.0, hoist(k.k, h, None, 0.0 if w == 0 else k.k.long, 0.0) if store else panes)
             elif h.timber:
                 k.put("gable", w, 0.0, "great-oak")
         out += k.lines()
