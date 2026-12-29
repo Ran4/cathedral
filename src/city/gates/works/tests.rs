@@ -96,7 +96,8 @@ fn the_leaves_and_the_bar_are_as_large_as_what_the_clock_moves() {
     let [low, high] = bounds(&bar.batches, |name| name == "iron");
     assert!(low.y > -0.3 && low.x.min(-high.x) > -0.35, "{low} {high}");
     let [locked, raised] = [RIVER_BAR_LOCKED_Y, RIVER_BAR_RAISED_Y].map(|y| y + high.y);
-    assert!(locked > 10.8 && raised < 15.5, "{locked} {raised}");
+    // And when it is up they end under the slates, which are 18 m high over it.
+    assert!(locked > 10.8 && raised < 17.5, "{locked} {raised}");
 }
 
 /// Whether any of these faces comes into a box. It is asked of points a hand apart.
@@ -137,14 +138,14 @@ fn nothing_is_in_the_way_of_the_leaves_and_the_bar() {
         (0..=24).find_map(|step| {
             let yaw = FRAC_PI_2 * step as f32 / 24.0;
             meets(&faces, |at| {
+                if !beside_walls(at) || !(0.06..tall).contains(&at.y) {
+                    return false;
+                }
                 [1.0, -1.0].into_iter().any(|side| {
                     let hinge = Vec3::new(0.0, 0.0, -side * HALF_M);
                     let own = Quat::from_rotation_y(-side * yaw) * (at - hinge);
                     let along = own.z * side;
-                    beside_walls(at)
-                        && (0.3..LONG_M).contains(&along)
-                        && own.x.abs() < 0.24
-                        && (0.06..tall).contains(&at.y)
+                    (0.3..LONG_M).contains(&along) && own.x.abs() < 0.24
                 })
             })
             .map(|at| (step, at))

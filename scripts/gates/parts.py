@@ -18,7 +18,7 @@ from kit import UP, Arch, Frame, Kit, Mason, Side, noise, soiled, spread, stains
 
 WALL = vec(1.10, 0.98, 0.80)
 CUT = vec(0.74, 0.66, 0.57)
-RUBBLE = vec(3.3, 3.05, 2.65)
+RUBBLE = vec(3.9, 3.6, 3.15)
 OAK = OLD * vec(0.45, 0.46, 0.47)
 RUST = vec(1.9, 1.35, 1.0)
 # How high the picture of the wall is, and the joints in it that go right across, from its top.
@@ -124,7 +124,7 @@ def courses(r, y0, y1, most=4):
         b = a - n
         high = (JOINTS[a] - JOINTS[b % len(JOINTS)] + (b < 0)) * PICTURE
         top = y1 if y1 - (y + high) < 0.25 else y + high
-        runs.append((y, top, JOINTS[a], r.uniform(0, 1), 1 if r.random() < 0.5 else -1))
+        runs.append((y, top, JOINTS[a]))
         y = top
     return runs
 
@@ -135,7 +135,13 @@ def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=No
     r = np.random.default_rng(seed)
     grid = np.linspace(*u, max(1, ceil((u[1] - u[0]) / step - 1e-6)) + 1)
     bend = lambda e, v: min(max(v, low(e)) if low else v, high(e) if high else np.inf)
-    for y0, y1, joint, shift, hand in courses(r, *y, most):
+    for y0, y1, joint in courses(r, *y, most):
+        # Along the wall it goes on from another place of the picture after a few metres, or the same stone would come back
+        # every fifth.
+        seams, e = [], 0
+        while e < len(grid) - 1:
+            seams.append((grid[e], r.uniform(0, 1), 1 if r.random() < 0.5 else -1))
+            e += int(r.integers(1, 4))
         near = [h for h in holes if h[2] < y1 - 1e-4 and h[3] > y0 + 1e-4]
         ys = sorted({y0, y1, *(v for h in near for v in h[2:] if y0 + 1e-3 < v < y1 - 1e-3)})
         for v0, v1 in zip(ys, ys[1:]):
@@ -155,6 +161,7 @@ def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=No
                     k.stone.brush, k.stone.shift = RUBBLE, np.zeros(2)
                     k.stone.face(places, s.out, [(p[0], -p[1]) for p in q], tones=list(tones))
                     continue
+                _, shift, hand = max(seam for seam in seams if seam[0] < mid)
                 k.wall.brush, k.wall.shift = np.asarray(base, float), np.zeros(2)
                 k.wall.face(places, s.out, [(hand * p[0] + shift * PICTURE, joint * PICTURE - (p[1] - y0)) for p in q], tones=list(tones))
 
@@ -176,11 +183,13 @@ def ledge(k, s, u, y, high, out, base, long=2.4):
         k.plain(k.cut, s.frame(), (a + 0.004, b - 0.004), (y, y + high), (0.0, out + k.r.uniform(-0.012, 0.012)), base, skip="blr", spread=0.12)
 
 
-def corbels(k, s, u, y, high, out, base, apart=1.3):
-    """Stones that carry a string or the eaves."""
+def corbels(k, s, u, y, high, out, base, apart=1.3, free=lambda u: True):
+    """Stones that carry a string or the eaves, where the wall is `free` for them."""
     n = max(1, round((u[1] - u[0]) / apart))
     for i in range(n):
         c = u[0] + (u[1] - u[0]) * (i + 0.5) / n
+        if not free(c):
+            continue
         k.plain(k.cut, s.frame(c, y, 0), (-0.14, 0.14), (0, high), (0.0, out), base, skip="bu", spread=0.12)
 
 
@@ -319,7 +328,10 @@ def store(k, gate, wood):
     pitch, gap = 2 * half / gate.merlons, 0.98
     for s, fell, seed in ((gate.country, gate.fell[0], 21), (gate.city, gate.fell[1], 25)):
         ledge(k, s, (-half, half), foot - 0.22, 0.24, 0.24, CUT * 0.95)
-        corbels(k, s, (-half, half), foot - 0.62, 0.40, 0.20, CUT * 0.86)
+        # In the middle the arch towards the city carries the string itself.
+        arch = Segment(gate.inner[0], half, gate.inner[1])
+        free = lambda u: s.out[0] < 0 and gate.outer or arch.high(u, 1.15) < foot - 0.66
+        corbels(k, s, (-half, half), foot - 0.62, 0.40, 0.20, CUT * 0.86, free=free)
         for i in range(gate.merlons):
             c = -half + pitch * (i + 0.5)
             a, b, w = c - (pitch - gap) / 2, c + (pitch - gap) / 2, pitch - gap

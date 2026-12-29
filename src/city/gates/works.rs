@@ -17,7 +17,11 @@ use crate::city::{
     tally,
     terrain_trial::View,
 };
-use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, prelude::*};
+use bevy::{
+    camera::visibility::{VisibilityClass, VisibilityRange},
+    light::NotShadowCaster,
+    prelude::*,
+};
 use std::sync::OnceLock;
 
 static FILE: &[u8] = include_bytes!("../../../assets/places/gates.bin");
@@ -150,7 +154,7 @@ fn titled(part: &str, title: &str, afar: bool) -> String {
         "river bar" => "River Gate bar",
         other => panic!("no gate has {other}"),
     };
-    let far = if afar { ", from afar" } else { "" };
+    let far = if afar { ", far away" } else { "" };
     format!("{what} {title}{far}")
 }
 
@@ -182,9 +186,10 @@ fn dress(world: &mut World, pieces: Vec<Piece>) {
     for &(hinge, _) in &hinges {
         world.entity_mut(hinge).despawn_related::<Children>();
     }
+    // With the class left the renderer would go on asking for its mesh.
     world
         .entity_mut(bar)
-        .remove::<(Mesh3d, MeshMaterial3d<StandardMaterial>)>();
+        .remove::<(Mesh3d, MeshMaterial3d<StandardMaterial>, VisibilityClass)>();
     for piece in pieces {
         // The bar is a cube that is drawn out. What hangs on it is not.
         let (parent, pose) = if piece.part == "river bar" {

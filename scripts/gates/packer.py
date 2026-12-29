@@ -46,6 +46,24 @@ def weld(a):
     return out
 
 
+def lit(near, far, rays, shade):
+    """Shade the near form, and give the plain one the light that is on the near one there. It has corners only where it is
+    darkest."""
+    given = {m: a["c"][:, :3].copy() for m, a in near.items()}
+    shade(near, rays)
+    light = {m: (a["c"][:, :3] / np.maximum(given[m], 1e-6))[:, 1] for m, a in near.items()}
+    for m, a in far.items():
+        own = near.get(m)
+        if own is None:
+            continue
+        order = np.argsort(light[m])
+        places, ways, shades = own["p"][order], own["n"][order], light[m][order]
+        for k, (p, n) in enumerate(zip(a["p"], a["n"])):
+            total = np.cumsum(np.exp(-((places - p) ** 2).sum(1) / (2 * 1.5**2)) * (ways @ n > 0.8))
+            # Many of the corners are behind something, so it is not the middle one that one sees.
+            a["c"][k, :3] *= shades[np.searchsorted(total, total[-1] * 0.7)] if total[-1] > 1e-6 else 0.7
+
+
 if __name__ == "__main__":
     # Both have files of the same names as others here, so they are asked for by their place.
     sys.path.append(str(HERE.parent / "drapers"))
@@ -57,8 +75,7 @@ if __name__ == "__main__":
         for part, meshes in gatehouse.build(name)[0].items():
             near = {m: a for m, a in meshes.items() if not m.startswith("~")}
             far = {m[1:]: a for m, a in meshes.items() if m.startswith("~")}
-            shade(near, rays)
-            shade(far, rays)
+            lit(near, far, rays, shade)
             stands = gate.middle if part == "stone" else (0.0, 0.0)
             rows = []
             for mark, all_ in (("", near), ("~", far)):
