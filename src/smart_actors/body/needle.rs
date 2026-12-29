@@ -210,7 +210,8 @@ fn cover(pose: &mut PoseDeltas, rest: &RestPose, mason: bool, weight: f32) -> Qu
                 * Quat::from_rotation_x(0.20),
         )
     };
-    let wrist = rest.head.translation + bow * (rest.head.scale * eye) - hand * contact;
+    let head = rest.head.translation + neck_gives(rest, bow);
+    let wrist = head + bow * (rest.head.scale * eye) - hand * contact;
     let reach = wrist - LEFT_SHOULDER;
     let distance = reach.length();
     let axis = reach / distance;

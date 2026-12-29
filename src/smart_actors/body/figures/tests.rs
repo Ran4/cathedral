@@ -103,7 +103,7 @@ fn stand(rest: &RestPose, pose: &PoseDeltas) -> [Affine3A; 14] {
         shin[0] * ankle,
         shin[1] * ankle,
         pelvis,
-        torso,
+        torso * at(&pose.neck, &Transform::IDENTITY),
     ]
 }
 
@@ -399,6 +399,48 @@ fn a_cape_stays_on_the_back_when_an_arm_goes_forward() {
         assert!(further < 0.15, "{form:?}: {further}");
     }
     assert!(seen > 10, "{seen}");
+}
+
+/// Whoever bows the head over a table, or looks up at somebody, keeps the end of the neck in the collar.
+#[test]
+fn the_neck_stays_in_the_collar_when_the_head_bends() {
+    for (look, form) in standing() {
+        let (vertices, triangles) = tailor(form);
+        let coat = triangles.chunks_exact(3).filter(|t| {
+            let v = vertices[usize::from(t[0])];
+            v.piece() == Piece::Trunk && v.kind & 7 != 3
+        });
+        let coat: Vec<u16> = coat.flatten().copied().collect();
+        let rest = rest_pose(&figure_scales(&look), look.stature());
+        let edge = heads::edge_of_the_neck(face_index(&look));
+        assert!(edge.len() > 8);
+        for (pitch, yaw) in [
+            (0.5, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.8),
+            (-0.35, 0.0),
+            (-0.35, 0.8),
+            (-0.6, 0.0),
+            (-0.6, 0.8),
+            (-0.85, 0.0),
+        ] {
+            let mut pose = PoseDeltas::at_ease(&rest, 3);
+            pose.head.rotation = Quat::from_rotation_x(pitch) * Quat::from_rotation_y(yaw);
+            pose.bend_neck(&rest);
+            let joints = stand(&rest, &pose);
+            let points = skin(&vertices, joints);
+            let head = joints[1] * pose.head.over(&rest.head).compute_affine();
+            for &p in &edge {
+                // A few millimetres over the hem of it nobody sees.
+                let p = head.transform_point3(p) - Vec3::Y * 0.006;
+                let out = cloth(&points, &coat, p).map(|out| out - p.xz().length());
+                assert!(
+                    out.is_some_and(|out| out > -0.003),
+                    "{form:?} bent {pitch}, turned {yaw}: {out:?} at {p}"
+                );
+            }
+        }
+    }
 }
 
 /// Idle hands hang beside the skirts and not inside them.
