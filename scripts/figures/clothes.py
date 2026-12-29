@@ -849,9 +849,11 @@ class Figure:
         if self.detail != "far":  # and its back, for it hangs lower than a tunic
             self.sheet(P * [0.985, 1, 0.985], uv, weights, "skirt", PLAIN, flip=True)
 
-    def laid_over(self, Q):
+    def laid_over(self, Q, deep=False):
         """Cloth laid on somebody whose arms hang goes where what is under it goes, or that would come
-        through. Its weights, and where it is in the file, which holds everybody with raised arms."""
+        through. Its weights, and where it is in the file, which holds everybody with raised arms.
+        What reaches `deep` down the back lies still there when an arm goes forward, or it is drawn in
+        between the ribs, and goes further with the arm in front of the shoulder."""
         worn = [p for p in self.parts if p[5] in ("trunk", "l_arm", "r_arm") and p[6] != SKIN]
         P, N, w = (np.concatenate([p[k] for p in worn]) for k in (0, 2, 4))
         ease = at_ease(self.cut.male)
@@ -862,6 +864,12 @@ class Figure:
         gap = np.linalg.norm(flat[:, None] - under[None], axis=2)
         near = np.exp(-(((gap - gap.min(1, keepdims=True)) / 26) ** 2))
         w = near @ w / near.sum(1, keepdims=True)
+        if deep:
+            x, z = np.abs(flat[:, 0]), flat[:, 2]
+            goes = 1 - smoothstep(0, -60, z) * smoothstep(170, 110, x)
+            goes = goes * (1 + 0.45 * smoothstep(0, 60, z) * smoothstep(90, 150, x))
+            w[:, 1:] *= np.minimum(goes, 1 / np.maximum(w[:, 1:].sum(1), 1e-6))[:, None]
+            w[:, 0] = 1 - w[:, 1:].sum(1)
         # How each joint moves what goes with it, found by moving a corner and three edges.
         corner = np.concatenate([np.zeros((1, 3)), np.eye(3)])
         M, move = np.zeros((len(flat), 3, 3)), np.zeros((len(flat), 3))
@@ -938,7 +946,7 @@ class Figure:
             P = np.concatenate([under_it, P])
             v = np.concatenate([np.zeros(len(under_it)), v])
         u = np.broadcast_to((turn / np.pi + 1) / 2, P.shape[:2])
-        P, weights = self.laid_over(P)
+        P, weights = self.laid_over(P, deep=not collar)
         box, region = ("collar", LINEN) if collar else ("cape", DYE_B)
         self.sheet(P, self.picture(box, u, np.broadcast_to(v[:, None], P.shape[:2])), weights, "trunk", region)
         if kind == "fur" and self.detail != "far":  # a roll of fur round the neck
@@ -981,6 +989,16 @@ def slimmer(P, those):
     return P
 
 
+def tucked(P, those, hem):
+    """Under a cape the chest is thinner as well, from a little over the hem of that up to the neck."""
+    P = P.copy()
+    y = P[those, 1]
+    out = P[those] * [1, 0, 1]
+    far = np.maximum(np.linalg.norm(out, axis=1), 1e-6)
+    P[those] -= out / far[:, None] * (22 * smoothstep(hem + 30, hem + 90, y) * smoothstep(500, 440, y))[:, None]
+    return P
+
+
 def tailor(mesh, name, male, k=0):
     """Take off what cut k does not have, as `tailor` in figures.rs does it: for pictures and checks."""
     P, T, N, uv, w, kind, counts = mesh
@@ -1004,6 +1022,9 @@ def tailor(mesh, name, male, k=0):
         kind[turn] = kind[turn] // 8 * 8 + (DYE_A + DYE_B - kind[turn] % 8)
         if option in ("sleeves", "others") and "cape" in worn:
             P = slimmer(P, mine & sleeve)
+        if option == "always" and "cape" in worn:
+            at = sum(counts[: OPTIONS.index("cape")])
+            P = tucked(P, mine & (kind == DYE_A), P[T[at : at + counts[OPTIONS.index("cape")]], 1].min())
         if option == "collar" and "collar" in swapped:
             kind[mine] = kind[mine] // 8 * 8 + DYE_B
         if option in ("always", "apron") and length != 1:
