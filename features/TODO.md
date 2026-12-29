@@ -23,7 +23,7 @@ features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [klar i develop, Tanners
 features/vertikalitet/M7A_tallage_tally_cut.md ⟨par 35⟩ [klar i develop]
 features/vertikalitet/M7A_the_cut.md ⟨par 35⟩ [hela gatan i develop (49) med lyktor (50), kvar: ändarna till 51]
 features/vertikalitet/M7B_skinners_malt.md ⟨par 35⟩ [klar i develop (49 och 50)]
-features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [hallarna i develop (47), kvar: torkloftet]
+features/vertikalitet/M8A_drapers_reach.md ⟨par 36⟩ [hallarna i develop (47), torkloftet till 52]
 features/vertikalitet/M8B_hungry_ox.md ⟨par 36⟩ [klar i develop med gästerna (48) och händerna på bordet (49)]
 features/vertikalitet/M9A_eel_green_maren.md ⟨par 37⟩ [Saint Maren och Maren's Green klara i develop (42, 49, kvällslyktor 50), kvar: husen mitt emot rökeriet till 51]
 features/vertikalitet/M9B_bellstand.md ⟨par 37⟩ [klar i develop]

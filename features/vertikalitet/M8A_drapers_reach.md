@@ -59,7 +59,9 @@ block. Cloth work ends at dusk; light in the loft after dark is visible from Cos
   Motfall: tre meter längre ut stänger trappan i hall 5 en gångväg.
 * **Bara spelaren går upp.** Näten, noderna och personerna rörs inte.
 * **Det som försvinner:** första bordet i hall 5, där trappan börjar, och den långa trappan i hall 6 som inte gick att gå i. Där står en hylla med tyg.
-* **Trianglar:** omkring 47 000 i loftet, i tio nät som bara ritas när man är där uppe. Utifrån är det 1 500 till på nära håll, för spjälorna.
+* **Trianglar:** 47 744 i loftet, i tio nät som bara ritas när man är där uppe. På nära håll utifrån är hallarna 210 168, mot 210 349 förut: 1 440 för
+  spjälorna, och mindre tyg och ett bord mindre. På långt håll 24 893 (krav: högst 25 000).
+* **Ljuset på dagen:** golven är 29 till 33 av 255 i skuggan i förhandsbilderna, och 24 på bron. Lyktorna tänds 18:03, när solens ränder är på väg bort.
 * **Inga nya material.** Spjälorna måste kasta skugga, och det gör bara den enkla stommen i dag.
 * **Hemligheten:** loren har loftet som mötesplats på dagen. I bortre änden av hall 6 står en bänk och två balar kring en kista. Ingen text säger varför.
 * **Väntar:** flykten över taken. Från spjälorna är det 1,8 m ner till galleriets tak, som är brantare än man kan gå på.
@@ -77,7 +79,9 @@ block. Cloth work ends at dusk; light in the loft after dark is visible from Cos
 * **Hinder:** huskropparna i hall 5 och 6 var massiva. Nu är de väggar, golv, tak och ett trappschakt, men lika täta nere vid marken som förut.
 * **Steget mellan loften:** i den klättrande staden ligger hall 5 20 cm högre än hall 6, så det är ett steg upp vid brons ena ände.
 * **Regnet** slutar på takens tegel och på brons tak.
-* **Brons tak** låg åt fel håll i formen, inne i hall 6, där ingen såg det. Nu ligger det över gränden.
+* **Brons tak** låg åt fel håll i formen, inne i hall 6, där ingen såg det. Nu ligger det över gränden. Takkupans tak hängde ner i loftet och slutar nu vid
+  innertaket (`only_over` i `tools.py`).
+* **Ny packning:** `pack.py` med `--only 5,6` packar hallen och loftet tillsammans, på en minut var. `write.py` skriver först de sex hallarna och sedan de två loften.
 
 ## Vad som är fryst
 
