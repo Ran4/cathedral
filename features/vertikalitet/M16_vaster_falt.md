@@ -26,6 +26,8 @@ sådant som har en anledning att stå där. Regeln i `M5B_sodra_gardar.md` gäll
 
 **Loren:** hus vars arvingar inte går att hitta efter hagelstormen (`secular_government.md`), smala arrenden längs muren (`00_city_plan.md`), täppor,
 timmerstaplar och djurfållor på udda tomter (`03_new_places_and_infrastructure.md`), broar mellan loften, och att timmermännen inte har något skrå.
+**Finns redan i spelet:** Idonea går runt på Wickmarket med pajer i en korg och drar duken över dem när vakten kommer (`pie_basket.rs`). Bordet
+framför eldstaden har samma pajer, några under duk. Den bortsprungna hönan (`src/city/missing_hen.rs`) sitter på andra ställen i staden, inte här.
 **Vår tolkning:** att Idonea bakar just där, att Jos har gillrat en fälla, att just det här huset föll, och Edes märke.
 
 ## Hur det är gjort

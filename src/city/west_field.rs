@@ -3,8 +3,8 @@
 //!
 //! On one stands what the Hammering left of a house whose heirs cannot be found: its stack with a
 //! hearth on the ground and one in the air, its door in its frame, and its walls as high as a knee.
-//! The neighbours grow what they eat in the rooms, and a woman who sells food without leave bakes in
-//! the old hearth. On the other a bridge is made for a lane somewhere else, since the carpenters have
+//! The neighbours grow what they eat in the rooms, and Idonea, who sells pies without leave on the
+//! Wickmarket (`pie_basket.rs` in the simulation), bakes them in the old hearth. On the other a bridge is made for a lane somewhere else, since the carpenters have
 //! no guild and no yard of their own. Beside the way to the wall are the poles of a woman who builds
 //! scaffolds. The houses about them carry fronts (`fronts.rs`).
 //!
