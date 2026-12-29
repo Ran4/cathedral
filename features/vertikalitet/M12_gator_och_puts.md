@@ -40,6 +40,12 @@ Där gatsten möter hällar är den högsta stenen av de två hel, så att de gr
 en halv meter på var sida om nätets raka kant. Grundtonerna för gata, gård och torg står i shadern, och
 gatans går över i gårdens tvärs över kanten.
 
+Stenen är lagd i stycken på tio till tjugo meter, och i vartannat ligger bilden 58 grader vriden, för att den inte ska
+upprepa sig längs gatan. Styckena möts också så, inom 30 cm (`stones_laid` och `off` i shadern). Till och med 51 gick en rak
+lerfylld linje genom stenarna där, 5,8 km i gatorna i varje stad (leverans 1060). Greppet tonas ut mellan 12 och 35 cm mark per
+bildpunkt, 10 till 25 m bort. I Tanners' Slip möts hällarna fortfarande i en rak fog där gränden svänger. Vyerna `pieces` och
+`piecesnear` i `look.py` visar ett sådant ställe på River Cartway.
+
 **The Cut** är lagd med stora hällar, två tredjedelar av ytan, och leran ligger i fogarna, i svackorna och längs
 kantstenen. En brun hinna av det hjulen drar med sig ligger över mitten. Spåren är 24 till 34 cm breda, smalare
 över en hård häll och bredare i fogarna, med lera i botten och uppkastad längs sidorna, och efter regn står
