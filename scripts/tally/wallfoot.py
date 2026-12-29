@@ -422,12 +422,12 @@ def boards(k, a, b, c, d, r, tone=1.0):
 ROOFS = dict(thatch=(thatch, THATCH * 0.92), shakes=(shakes, GREY * 1.32), boards=(boards, GREY * 1.05))
 
 
-def shed(k, foot, u, wide, deep, back=3.7, front=2.35, roof="shakes", sides=("boards", "boards"), before="open", within=None, r=None, tone=1.0, reach=0.38):
-    """A shed that leans on the wall, from `u` on. Its roof begins so high over the ground at the wall (`back`) and ends so high at the
+def shed(k, foot, u, wide, deep, back=3.7, front=2.35, roof="shakes", sides=("boards", "boards"), before="open", within=None, r=None, tone=1.0, reach=0.38, s=None):
+    """A shed that leans on the wall, or on another whose plane is `s` (`foot.plane(a, b)` between two places on the map), from `u` on. Its roof begins so high over the ground at the wall (`back`) and ends so high at the
     posts (`front`). `sides` and `before` are "open", "boards", "low" (to the breast), "wattle" or None, and `before` can be "doors".
     `within(k, foot, s, u, d, high, r)` puts something in it: the plane of the wall, from and to along it and out from it, and how high
     there is room over the ground at the front. Returns the plane and the highest ground under it."""
-    s, wood = foot.side(), GREY * 1.15 * tone
+    s, wood = s or foot.side(), GREY * 1.15 * tone
     low, g = foot.spans(s, (u, u + wide), (0.0, deep))
     make, far_tone = ROOFS[roof]
     fall = (back - front) / (deep - 0.02)
@@ -573,9 +573,9 @@ def ends_of(k, foot, s, u, d, high, tone):
         far.side(k.oak, s, e, (foot.under_side(s, e, d[1]) - 0.05, foot.under_side(s, e, d[1]) + high), d, way, tone)
 
 
-def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0):
-    """A pile of split wood by itself, between stakes, under some boards."""
-    s, wide = foot.side(u[0], 0.0, turn), u[1] - u[0]
+def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
+    """A pile of split wood by itself, between stakes, under some boards. It lies along the wall, or along `s`."""
+    s, wide = foot.side(u[0], 0.0, turn) if s is None else Side(s.at(u[0], 0), s.along, s.out), u[1] - u[0]
     foot.stops(k, s, (-0.12, wide + 0.12), (d[0] - 0.05, d[1] + 0.05), high + 0.22)
     billets(k, foot, s, (0.0, wide), d, high, r, True, tone)
     if foot.afar:
@@ -643,9 +643,9 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
             x += 2 * size + 0.005
 
 
-def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0):
+def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
     """Sawn boards that dry on sticks, with the length along `u`."""
-    s, wide = foot.side(u[0], 0.0, turn), u[1] - u[0]
+    s, wide = foot.side(u[0], 0.0, turn) if s is None else Side(s.at(u[0], 0), s.along, s.out), u[1] - u[0]
     foot.stops(k, s, (-0.25, wide + 0.25), (d[0], d[1]), high + 0.15)
     g = max(foot.under_side(s, a, b) for a in (0, wide) for b in d)
     if foot.afar:
@@ -670,9 +670,9 @@ def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0):
         y += 0.043
 
 
-def leaning(k, foot, u, n, tall, r, tone=1.0, away=1.7):
-    """Long poles that stand against the wall."""
-    s = foot.side()
+def leaning(k, foot, u, n, tall, r, tone=1.0, away=1.7, s=None):
+    """Long poles that stand against the wall, or against `s`."""
+    s = s or foot.side()
     foot.stops(k, s, (u[0] - 0.1, u[1] + 0.1), (0.0, away + 0.45), 2.7)
     for i in range(n if not foot.afar else max(3, n // 2)):
         t = (i + 0.5) / (n if not foot.afar else max(3, n // 2))
@@ -680,7 +680,7 @@ def leaning(k, foot, u, n, tall, r, tone=1.0, away=1.7):
         d, h = away + (0.0 if foot.afar else r.uniform(-0.35, 0.35)), tall * (1.0 if foot.afar else r.uniform(0.72, 1.06))
         end = a + (0.0 if foot.afar else r.uniform(-0.35, 0.35))
         size = 0.10 if foot.afar else r.uniform(0.045, 0.085)
-        k.pole(foot.p(a, d, -0.03), s.at(end, foot.under_side(s, end, 0.1) + h, 0.10 + size), size, BARK * tone * (1.3 if foot.afar else r.uniform(0.9, 1.9)), n=3 if foot.afar else 6, thin=0.6, ends=not foot.afar)
+        k.pole(s.at(a, foot.under_side(s, a, d) - 0.03, d), s.at(end, foot.under_side(s, end, 0.1) + h, 0.10 + size), size, BARK * tone * (1.3 if foot.afar else r.uniform(0.9, 1.9)), n=3 if foot.afar else 6, thin=0.6, ends=not foot.afar)
 
 
 def hay(k, foot, s, u, d, high, r, tone=1.0):
