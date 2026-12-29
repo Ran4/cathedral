@@ -218,7 +218,7 @@ def tracery(k, f, base):
         within = np.hypot(u - c[0], v - c[1])
         face -= 0.007 * ease((0.150 - within) / 0.012)
         foils = np.max([0.0585 - np.hypot(u - c[0] - 0.0635 * cos(a), v - c[1] - 0.0635 * sin(a)) for a in (s * 1.2 + 2 * pi * i / 3 for i in range(3))], 0)
-        face += 0.007 * np.exp(-(((foils + 0.007) / 0.006) ** 2)) - 0.056 * ease(foils / 0.012)
+        face += 0.007 * np.exp(-(((foils + 0.007) / 0.006) ** 2)) - 0.048 * ease(foils / 0.019)
         # A leaf lies on the ground of each foil.
         face += 0.018 * ease((foils - 0.024) / 0.028)
         # The dagger between the round and the edge. One of them is only scratched on.
@@ -241,7 +241,7 @@ def tracery(k, f, base):
     normal = np.cross(along, over)
     m = k.fine
     k.tint(m, base, 0.02)
-    dust = 0.40 + 0.60 * np.clip((face + 0.052) / 0.056, 0, 1)
+    dust = 0.40 + 0.60 * np.clip((face + 0.045) / 0.048, 0, 1)
     at = lambda q: f.at(*p[q])
     for i in range(count[0]):
         for j in range(count[1]):

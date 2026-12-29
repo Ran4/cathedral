@@ -778,7 +778,7 @@ pub(in crate::city) fn boulder(m: &mut Carving, w: &Wall, at: Vec3, size: Vec3, 
             ];
             // Broken faces with worn edges between them. As round as an egg they looked like sacks.
             let flat = (corners[2] - corners[0]).cross(corners[3] - corners[1]);
-            let flat = flat.normalize_or_zero();
+            let flat = flat.normalize_or(Vec3::Y);
             let middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.;
             let flat = flat * (middle - at).dot(flat).signum();
             let normals = corners.map(|p| {

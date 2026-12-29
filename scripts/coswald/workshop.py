@@ -82,8 +82,9 @@ def ground_floor(k, f):
         k.tint(k.oak, OLD * 0.95, 0.16)
         cuts = [-17.95, *np.arange(-16.5, out - 0.4, 1.5), out]
         for a, b in zip(cuts, cuts[1:]):
-            for y, way in ((FLOOR, UP), (FLOOR - 0.05, -UP)):
-                k.oak.quad(f.at(x + 0.005, y, a), f.at(x + w - 0.005, y, a), f.at(x + w - 0.005, y, b), f.at(x + 0.005, y, b), normal=way)
+            # Below they meet. Through the gaps one saw the sky from the yard, as rows of white dots that flickered.
+            for y, way, gap in ((FLOOR, UP, 0.005), (FLOOR - 0.05, -UP, -0.001)):
+                k.oak.quad(f.at(x + gap, y, a), f.at(x + w - gap, y, a), f.at(x + w - gap, y, b), f.at(x + gap, y, b), normal=way)
         k.oak.quad(f.at(x + 0.005, FLOOR - 0.05, out), f.at(x + w - 0.005, FLOOR - 0.05, out), f.at(x + w - 0.005, FLOOR, out), f.at(x + 0.005, FLOOR, out), normal=f.z)
         x += w
     for x, way in ((-0.5, -1), (WIDE + 0.55, 1)):
@@ -251,7 +252,8 @@ def shut_sides(k, f):
         w = min(r.uniform(0.2, 0.32), WIDE - 0.15 - x)
         top = roof(x + w / 2) - 0.32
         hole = 6.0 < x + w / 2 < 7.5
-        for lo, hi in ((FLOOR, 8.6), (10.2, top)) if hole else ((FLOOR, top),):
+        # They go down past the edge of the floor, or there is a line of sky under them.
+        for lo, hi in ((FLOOR - 0.12, 8.6), (10.2, top)) if hole else ((FLOOR - 0.12, top),):
             k.plain(k.oak, f, (x + 0.004, x + w - 0.004), (lo, hi), (z - 0.18 - r.uniform(0, 0.015), z - 0.14), OLD, "du")
         x += w
     for y in (8.57, 10.2):
