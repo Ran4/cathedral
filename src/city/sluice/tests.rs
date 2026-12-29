@@ -75,6 +75,43 @@ fn the_pack_is_whole_and_every_face_looks_the_way_it_is_lit() {
 
 /// The first pictures from the game had the relief as a colour. The walls got no sun at noon,
 /// and only the upper edge of each stone was lit.
+/// In the lane one sees where the front ends and the back begins, half a metre lower in the city
+/// that climbs. The picture of the stone keeps its height over the street, so no course breaks off.
+#[test]
+fn the_courses_run_on_from_the_front_to_the_back() {
+    let Pack {
+        mut batches,
+        places,
+        ..
+    } = pack();
+    let rough = batches.iter_mut().find(|batch| batch.name == "rough");
+    let Batch { name, mesh, runs } = rough.unwrap();
+    let run = *runs.iter().find(|run| run[2] == BACK).expect("a back");
+    // An upright wall shows the same height of the picture at the same height over the street.
+    let course = |mesh: &MeshData| -> Vec<f32> {
+        (run[0]..run[1])
+            .filter(|&k| mesh.normals[k][1].abs() < 0.05)
+            .map(|k| mesh.uvs[k][1] + mesh.positions[k][1] / WALL_M)
+            .collect()
+    };
+    let before = course(mesh);
+    assert!(before.len() > 500, "{}", before.len());
+    let mut levels = vec![4.0; places.len()];
+    levels[BACK] = 3.3;
+    lift(name, mesh, runs, &levels);
+    let most = |mesh: &MeshData| {
+        let after = course(mesh);
+        let apart = before.iter().zip(&after).map(|(a, b)| (a - b).abs());
+        apart.fold(0.0, f32::max)
+    };
+    assert!(most(mesh) < 1e-4, "{}", most(mesh));
+    // Lifted alone, as it was, it breaks every course by as much as the back stands lower.
+    for corner in &mut mesh.positions[run[0]..run[1]] {
+        corner[1] += 0.7;
+    }
+    assert!(most(mesh) > 0.09);
+}
+
 #[test]
 fn the_relief_is_read_as_numbers() {
     let mut settings = ImageLoaderSettings::default();
