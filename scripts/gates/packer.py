@@ -1,9 +1,9 @@
 """Shade the corners of the gates and pack them for the game.
 
-    blender --background --threads 2 --python scripts/gates/packer.py [-- --draft]
+    blender --background --threads 2 --python scripts/gates/packer.py [-- --draft] [--only stone FILE]
 
 Writes assets/places/gates.bin, which src/city/gates/works.rs and scene.py read. Each part is written as a cloth hall is
-(`scripts/drapers/write.py`), so that one reader does for both. The masonry gets its shade without the leaves and the bar, and
+(`scripts/drapers/write.py`), so that one reader does for both. `--only` packs one gate into a file of its own, to look at it. The masonry gets its shade without the leaves and the bar, and
 these without the masonry, for they move.
 """
 import importlib.util
@@ -69,9 +69,12 @@ if __name__ == "__main__":
     sys.path.append(str(HERE.parent / "drapers"))
     batch, shade = of("drapers_write", "drapers/write.py").batch, of("tally_pack", "tally/pack.py").shade
     rays = 12 if "--draft" in sys.argv else 64
-    records, total = [], {}
-    for name in gatehouse.GATES:
-        gate = gatehouse.GATES[name].GATE
+    records, total, names = [], {}, list(gatehouse.GATES)
+    if "--only" in sys.argv:
+        only, out = sys.argv[sys.argv.index("--only") + 1 :][:2]
+        names, OUT = [only], Path(out)
+    for name in names:
+        gate = gatehouse.ALL[name].GATE
         for part, meshes in gatehouse.build(name)[0].items():
             near = {m: a for m, a in meshes.items() if not m.startswith("~")}
             far = {m[1:]: a for m, a in meshes.items() if m.startswith("~")}

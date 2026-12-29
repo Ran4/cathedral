@@ -84,6 +84,9 @@ class Gate:
     towers: tuple = ()
     tower_eave: float = 20.0
     lanes: tuple = ()
+    # How seldom a wall was mended with rubble, and how many stones of an arch are new.
+    mend: float = 0.30
+    fresh: float = 0.0
     seed: int = 1060
     extra: list = field(default_factory=list)
 
@@ -216,7 +219,7 @@ def quoins(k, corner, along, y, base=CUT * 0.76, proud=0.025, high=(0.36, 0.62))
 # Arches.
 
 
-def ring(k, s, arch, r, d, n, base, soffit=True, lip=True, back=False, spread=0.17, uneven=0.02):
+def ring(k, s, arch, r, d, n, base, soffit=True, lip=True, back=False, spread=0.17, uneven=0.02, fresh=0.0):
     """The cut stones of an arch, from `r[0]` to `r[1]` over its line and from `d[0]` to `d[1]` out of the wall."""
     turn = np.linspace(pi, 0, n + 1)
     m = k.cut
@@ -230,7 +233,7 @@ def ring(k, s, arch, r, d, n, base, soffit=True, lip=True, back=False, spread=0.
             p, f = arch.at(a, r[0] + 0.03), arch.at(b, r[0] + 0.03)
             m.quad(s.at(*p, d[0]), s.at(*f, d[0]), s.at(*f, d[1] - 0.05), s.at(*p, d[1] - 0.05), normal=s.way(-p[0] - f[0], 2 * arch.low - p[1] - f[1], 0))
     for a, b in zip(turn, turn[1:]):
-        k.tint(m, base, spread)
+        k.tint(m, base * (1.5 if fresh and k.r.random() < fresh else 1.0), spread)
         out, gap = d[1] + k.r.uniform(-uneven, uneven), 0.007 / arch.r
         a, b = a - gap * pi / 2 / arch.turn, b + gap * pi / 2 / arch.turn
         ends = [(arch.at(a, r[0]), 0.0), (arch.at(a, r[1]), 0.0), (arch.at(b, r[1]), 1.0), (arch.at(b, r[0]), 1.0)]
@@ -292,14 +295,15 @@ def arches(k, gate, fires=()):
         sides = ((m, outer, 1.30, 5), (c, inner, 1.10, 9))
     else:
         vault(k, c, inner, (0.40 - 2 * gate.deep, -0.40), WALL * 0.70, seed=17, soot=fires)
-        ring(k, m, inner, (0.42, 0.98), (-0.30, 0.09), n, CUT)
-        ring(k, m, inner, (0.0, 0.46), (-0.42, -0.08), n, CUT * 0.90, lip=False)
-        sides = ((m, inner, 0.95, 5), (c, inner, 1.10, 9))
-    ring(k, c, inner, (0.42, 0.98), (-0.30, 0.09), n, CUT)
-    ring(k, c, inner, (0.0, 0.46), (-0.42, -0.08), n, CUT * 0.90, lip=False)
+        ring(k, m, inner, (0.42, 0.98), (-0.30, 0.09), n, CUT, fresh=gate.fresh)
+        ring(k, m, inner, (0.0, 0.46), (-0.42, -0.08), n, CUT * 0.90, lip=False, fresh=gate.fresh)
+        ring(k, m, inner, (0.98, 1.12), (0.0, 0.20), n // 2, CUT * 0.90, uneven=0.008)
+        sides = ((m, inner, 1.10, 5), (c, inner, 1.10, 9))
+    ring(k, c, inner, (0.42, 0.98), (-0.30, 0.09), n, CUT, fresh=gate.fresh)
+    ring(k, c, inner, (0.0, 0.46), (-0.42, -0.08), n, CUT * 0.90, lip=False, fresh=gate.fresh)
     ring(k, c, inner, (0.98, 1.12), (0.0, 0.20), n // 2, CUT * 0.90, uneven=0.008)
     for s, arch, grow, seed in sides:
-        coursed(k, s, (-gate.half, gate.half), (arch.y, gate.string), step=1.1, seed=gate.seed + seed, top=gate.string, low=lambda u: arch.high(u, grow), new=mended(seed), most=3)
+        coursed(k, s, (-gate.half, gate.half), (arch.y, gate.string), step=1.1, seed=gate.seed + seed, top=gate.string, low=lambda u: arch.high(u, grow), new=mended(seed, gate.mend), most=3)
     # Each arch comes down on stones that stand out of the tower.
     for way in (-1, 1):
         f = Frame(0, way * gate.half)

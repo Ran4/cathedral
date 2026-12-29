@@ -17,17 +17,24 @@ sys.dont_write_bytecode = True
 import afar  # noqa: E402
 import parts  # noqa: E402
 import river  # noqa: E402
+import stone  # noqa: E402
 from parts import ROOT, Carpenter, Mason, Works  # noqa: E402
 
 sys.path.append(str(ROOT / "scripts/gator"))
 import town  # noqa: E402
 
+# Those that the game has, and those that are only drawn yet.
 GATES = {gate.GATE.name: gate for gate in (river,)}
+DRAFTS = {gate.GATE.name: gate for gate in (stone,)}
+ALL = GATES | DRAFTS
 HOUSES = {b["id"]: b for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"]}
 
 
 def outline(gate, name):
-    return [(x - gate.middle[0], z - gate.middle[1]) for x, z in HOUSES[name]["polygon"]]
+    """A tower in the plan of the gate."""
+    c, s = (round(float(f(np.radians(gate.turn))), 9) for f in (np.cos, np.sin))
+    ring = [(x - gate.middle[0], z - gate.middle[1]) for x, z in HOUSES[name]["polygon"]]
+    return [(x * c - z * s, x * s + z * c) for x, z in ring]
 
 
 def openings(gate):
@@ -52,8 +59,11 @@ def made(k):
 
 def build(name):
     """By part: its meshes by material. What begins with `~` is for whoever is far away."""
-    own = GATES[name]
+    own = ALL[name]
     gate, holes = own.GATE, openings(own.GATE)
+    # What the gate has of its own beside the windows of the city.
+    for tower, more in getattr(own, "holes", lambda gate, rings: {})(gate, {tower: outline(gate, tower) for tower in gate.towers}).items():
+        holes[tower] = [row + extra for row, extra in zip(holes[tower], more)]
     rings = [outline(gate, tower) for tower in gate.towers]
     count, out = {}, {}
 
@@ -69,14 +79,19 @@ def build(name):
     held = parts.Gate(**{**gate.__dict__, "towers": tuple(zip(gate.towers, rings))})
     out["stone"] = part(
         "stone",
-        ("arches", lambda k: parts.arches(k, gate, own.FIRES)), ("store", lambda k: parts.store(k, gate, wood(k))), ("towers", lambda k: parts.towers(k, held, holes)),
+        ("arches", lambda k: parts.arches(k, gate, own.FIRES)), ("store", lambda k: getattr(own, "store", parts.store)(k, gate, wood(k))), ("towers", lambda k: parts.towers(k, held, holes)),
         ("sill", lambda k: parts.sill(k, gate)), ("own", lambda k: own.own(k, gate, holes)), *((("slots", lambda k: parts.slots(k, gate)),) if gate.bar else ()),
     )
+    for finish in filter(None, (getattr(own, "finish", None),)):
+        finish(gate, out["stone"])
     far = part("~stone", ("arches", lambda k: afar.masonry(k, gate)), ("store", lambda k: afar.store(k, gate)), ("towers", lambda k: afar.towers(k, gate, rings)))
     out["stone"] |= {"~" + m: a for m, a in far.items()}
     if gate.leaves:
         for side, label in ((1, "south"), (-1, "north")):
-            out[label] = part(label, ("leaf", lambda k: parts.leaf(k, gate, side, side == 1)), seed=70 + side)
+            more = getattr(own, "leaf", lambda k, gate, side: None)
+            out[label] = part(label, ("leaf", lambda k: parts.leaf(k, gate, side, side == 1)), ("more", lambda k: more(k, gate, side)), seed=70 + side)
+            if hasattr(own, "finish"):
+                own.finish(gate, out[label], moving=True)
             out[label] |= {"~" + m: a for m, a in part("~" + label, ("leaf", lambda k: afar.leaf(k, gate, side))).items()}
     if gate.bar:
         out["bar"] = part("bar", ("bar", lambda k: parts.bar(k, gate, own.LOCKED)), seed=99)
@@ -85,10 +100,10 @@ def build(name):
 
 
 if __name__ == "__main__":
-    for name in GATES:
+    for name in ALL:
         meshes, count = build(name)
         for mark in ("", "~"):
             own = {what: n for what, n in count.items() if what.startswith("~") == bool(mark)}
             print(name, "afar" if mark else "near", sum(own.values()), own)
         print("  by material", {f"{part} {m}": len(a["i"]) for part, all_ in meshes.items() for m, a in all_.items() if not m.startswith("~")})
-        print("  hatch", openings(GATES[name].GATE)["hatch"])
+        print("  hatch", openings(ALL[name].GATE)["hatch"])

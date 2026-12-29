@@ -9,9 +9,13 @@ in where it has laid its streets, so its tools are known here.
 from struct import unpack_from as unpack
 
 sys.path.append(str(ROOT / "scripts/gates"))
+import os  # noqa: E402
+
 import gatehouse  # noqa: E402
 
-GATE = gatehouse.GATES[OPT["gate"]].GATE
+GATE = gatehouse.ALL[OPT["gate"]].GATE
+# From the plan of the gate to that of the city.
+BACK = np.array([[cos(radians(-GATE.turn)), 0, sin(radians(GATE.turn))], [0, 1, 0], [-sin(radians(GATE.turn)), 0, cos(radians(-GATE.turn))]]).round(9)
 SHUT = 1.0 - float(OPT["open"] or 1)
 AT = np.array((GATE.middle[0] - PLACE[0], float(ground(*GATE.middle)) - BASE, GATE.middle[1] - PLACE[1]))
 city["slate"] = material("slate", linear((0.72, 0.75, 0.78)), T / "ombreval_slate.png", both=True)
@@ -53,7 +57,7 @@ def crate(x, y, z, m, tile=7.0, tint=(1, 1, 1)):
     mesh("crate", np.array(out), None, np.array(uv), np.ones((len(out), 3)) * tint, np.array(idx), m)
 
 
-for name, _, rows in records((ROOT / "assets/places/gates.bin").read_bytes()):
+for name, _, rows in records(Path(os.environ.get("GATES_BIN", ROOT / "assets/places/gates.bin")).read_bytes()):
     which, part = name.split()
     if which != GATE.name:
         continue
@@ -62,12 +66,12 @@ for name, _, rows in records((ROOT / "assets/places/gates.bin").read_bytes()):
         side = 1 if part == "south" else -1
         turn, by = side * (1 - SHUT) * pi / 2, np.array((0, 0, -side * GATE.half))
     elif part == "bar":
-        by = np.array((GATE.bar[0], GATE.bar[1] if SHUT < 1 else gatehouse.GATES[which].LOCKED, 0))
+        by = np.array((GATE.bar[0], GATE.bar[1] if SHUT < 1 else gatehouse.ALL[which].LOCKED, 0))
     c_, s_ = cos(turn), sin(turn)
     spin = np.array(((c_, 0, s_), (0, 1, 0), (-s_, 0, c_)))
     for kind, p, n, uv, c, i in rows:
         if kind.startswith("~") == (OPT["far"] == "yes"):
-            o = mesh(f"{name} {kind}", p @ spin.T + by + AT, n @ spin.T, uv, c, i, STUFF[kind.lstrip("~")])
+            o = mesh(f"{name} {kind}", (p @ spin.T + by) @ BACK.T + AT, n @ spin.T @ BACK.T, uv, c, i, STUFF[kind.lstrip("~")])
             o.visible_shadow = kind.lstrip("~") in ("wall", "stone", "slate", "oak")
 
 # The windows and the doors that the city hangs in the towers.
@@ -88,8 +92,9 @@ for tower, sides in gatehouse.openings(GATE).items():
                 ((-w / 2 - 0.06, w / 2 + 0.06, h / 2, h / 2 + 0.11), 0.10, own["oak"], 0.5),
             ):
                 q = [(*(a + way * (u + v) + out * d), y + t) for v, t in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
-                p = np.array([(x, t, z) for x, z, t in q]) + AT
+                p = np.array([(x, t, z) for x, z, t in q])
                 back = np.cross(p[1] - p[0], p[2] - p[0]) @ (out[0], 0, out[1]) < 0
+                p = p @ BACK.T + AT
                 mesh(tower, p, None, np.array([(x0, -y0), (x1, -y0), (x1, -y1), (x0, -y1)]) / 0.9, np.full((4, 3), tone), np.array([(0, 2, 1), (0, 3, 2)] if back else [(0, 1, 2), (0, 2, 3)]), m)
 
 
@@ -104,7 +109,7 @@ for tower in GATE.towers:
         out, along = ((near + far) / 2 - (r0 + r1) / 2) / half * 0.55, (r1 - r0) / np.linalg.norm(r1 - r0) * 0.32
         q = [(*(near + out - along), GATE.tower_eave - 0.55 * rise / half), (*(far + out + along), GATE.tower_eave - 0.55 * rise / half), (*(r1 + along), GATE.tower_eave + rise), (*(r0 - along), GATE.tower_eave + rise)]
         long, slope = np.linalg.norm(far - near), float(np.hypot(half, rise))
-        mesh("roof", np.array([(x, y, z) for x, z, y in q]) + AT, None, np.array([(0, 0), (long, 0), (long, -slope), (0, -slope)]) / 7, np.ones((4, 3)), np.array([(0, 1, 2), (0, 2, 3)]), city["slate"])
+        mesh("roof", np.array([(x, y, z) for x, z, y in q]) @ BACK.T + AT, None, np.array([(0, 0), (long, 0), (long, -slope), (0, -slope)]) / 7, np.ones((4, 3)), np.array([(0, 1, 2), (0, 2, 3)]), city["slate"])
 
 
 def trodden(X, Z):
@@ -143,3 +148,19 @@ if GATE.name == "river":
             p = np.array([(x - PLACE[0], AT[1] + deck + (5.8 if j < 2 else 8.8), w - PLACE[1]) for j, (x, w) in enumerate(q)], float)
             mesh("shed", p, None, np.array([(0, 0), (4, 0), (2.4, -2), (1.6, -2)][: len(q)], float), np.ones((len(q), 3)), np.array([(0, 1, 2), (0, 2, 3)][: len(q) - 2]), city["terracotta"])
     crate((-900.0, -404.0), (deck - 3, deck - 1.35), (-700.0, 500.0), material("river", (0.030, 0.045, 0.050), rough=0.22, both=True))
+
+if GATE.name == "stone":
+    # The wall of the city, the road out through the fields, and the ground before the ditch.
+    for z in ((-30.0, 60.5), (128.5, 230.0)):
+        crate((343.5, 349.5), (-1, 13), z, city["limestone"])
+    p = np.array([(333.0, -0.05, -300.0), (333.0, -0.05, 500.0), (420.0, -0.05, 500.0), (420.0, -0.05, -300.0), (900.0, 16.0, 500.0), (900.0, 16.0, -300.0)]) + (-PLACE[0], AT[1], -PLACE[1])
+    mesh("fields", p, None, np.array([(0, 0), (80, 0), (80, 9), (0, 9), (80, 57), (0, 57)], float), np.full((6, 3), (0.62, 0.72, 0.40)), np.array([(0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5)]), city["yard_ground"])
+    # The road is of earth and lime beyond the towers.
+    xs, zs = np.arange(358.0, 420.1, 1.0), np.arange(78.0, 111.1, 1.0)
+    X, Z = np.meshgrid(xs, zs, indexing="ij")
+    k = np.arange(X.size).reshape(X.shape)
+    a, b, c, d = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel(), k[:-1, 1:].ravel()
+    p = np.stack([X - PLACE[0], np.full(X.shape, AT[1] - 0.03), Z - PLACE[1]], -1).reshape(-1, 3)
+    dust = np.exp(-(((Z - 94.5) / 9.0) ** 2)).ravel()[:, None] * np.exp(-np.maximum(X - 360, 0) / 45).ravel()[:, None]
+    mesh("road", p, None, np.stack([X, Z], -1).reshape(-1, 2) / 7.0, (1 - dust) * np.array((0.95, 0.88, 0.72)) + dust * np.array((1.9, 1.86, 1.75)), np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)]), city["yard_ground"])
+    laid(np.arange(333.0, 358.6, 0.75), np.arange(80.0, 109.1, 0.75), lambda X, Z: np.full(np.shape(X), AT[1] - 0.02))
