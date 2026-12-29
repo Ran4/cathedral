@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop, sedd i spelet och godkänd. Den omarbetade stenen (`ca8a10a`) är sedd i bygge 38 och var för ljus. Den mörkare och varmare tonen och de slutna hällarna är sedda bara i Blender och går till bygge 39.
+Status: 2026-12-24 · Finns i develop, sedd i spelet och godkänd. Den omarbetade stenen (`ca8a10a`) är sedd i bygge 38 och var för ljus. Den mörkare och varmare tonen och de slutna hällarna är sedda bara i Blender och går till bygge 39. **2026-12-29:** husen på vägen dit är skrivna till 51 på `vertical/t10-cut-green`, inte byggda.
 
 # M3B · Det enda levande fönstret vid Ilvane
 
@@ -83,6 +83,28 @@ de 20 m som först var tänkta. Kupolen syns över taket.
 I `src/city/mod.rs` finns bara inkopplingen. De tre gamla lådorna är borta, och karnerhusets
 dörr står kvar i `build_charnel_door`. Katten i Crookneck Lane sitter på gavelns toppsten.
 Cellen har den enda skorstenen.
+
+## Vägen dit
+
+**Skrivet till 51 den 2026-12-29, inte byggt.** Orkestratorn sade ja till formen. Punkt 6 i bilds promenad (954): från Fabric Way till
+kapellet gick man mellan stora grå stenhus med likadana fönster i rutnät. Gren `vertical/t10-cut-green`.
+
+| Hus | Vem | Vad |
+|---|---|---|
+| `omb_f0376`, verkstad | ingen bor där | 16 m bred front i två halvor mot Fabric Way, med huggen sten i bommen. Wallwright Ward lever av sten, kalk och virke |
+| `omb_f0375`, verkstad | ingen bor där | front längs gränden, plank i bommen |
+| `omb_i0300`, lager | ingen bor där | front där gränderna möts, ett fat i bommen |
+| `omb_i0022`, bostad | Sef Rud, 10 år, springpojke som ska hålla en bunt stickor torr | **stickved i fyra buntar** under utkragningen, med blå snören som det hen har i håret. Burspråk |
+| `omb_i0001`, bostad | Lise Brant, 2 år, pilgrim | **fem kappor i rad,** från den längsta till den minsta. Den sista är röd och har tappat en knapp. En port till gården |
+| `omb_i0379`, bostad | Renna Marle, vekepräst som ammar | **en kort loftgång med en vagga** som hänger från bjälken, och långa lindor på tork |
+
+* **Bara en person står skriven på vart och ett av de tre bostadshusen.** Därför säger husen något om just dem.
+* **`omb_i0379` har ingen front.** Hörnet på `omb_i0001` står en meter från väggen, så loftgången tar bara den fria halvan.
+* **Inga bodar** på de tre bostadshusen, för ingen där säljer något.
+* **Inget nytt på marken.** Folk går 0,2 till 0,5 m från väggarna.
+* **Form:** raderna `ILVANE` och `NURSERY` i `scripts/tally/streets.py`. Filerna blir `way_to_ilvane` och `ilvane_nursery`.
+* **Trianglar:** 15 244 nära i vardera staden och 736 på håll, från 95 m.
+* **Lyktor:** tre på arm och en i loftgången.
 
 ## Kvar
 

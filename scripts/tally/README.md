@@ -14,6 +14,10 @@ Formen till bron, tullens torn, magasinets lofter, vågen med sin bod, varorna o
 | `paint.py` | Målar balarnas väv |
 | `fronts.py` | Fronterna som husen bär ut över sin gata: våningar av ek och puts, gavlar, bodar, portar, markiser och lyftbommar. Filen känner ingen plats |
 | `streets.py` | En tabell per gata: husen, måtten och det som hänger där. The Cut (`M7A_the_cut.md`) och tre gator i öster (`M5A_ostra_husrader.md`) |
+| `chapter.py` | Det som husen runt Gradine har mer än andra: knoppar, bågar, spiror, fanor och en griffeltavla (`M1A_husformer.md`) |
+| `sides.py` | Några bjälkar på de släta väggarna bredvid en front |
+| `trades.py` | Det som hänger under första våningen och visar vad de som bor där lever av |
+| `lanterns.py` | Var gatornas lyktor hänger, till `assets/places/lanterns.tsv` |
 | `far.py` | Samma fronter så som man ser dem på håll, med en femtondel av trianglarna |
 | `lane.py` | Köpmannens lyfthus och tvätterskans torkgalleri i gränden på muren (`M5B_sodra_gardar.md`) |
 | `slip.py` | Rökloftet, torkloftet, stängerna och kärran på Maren's Slip (`M5B_sodra_gardar.md`) |

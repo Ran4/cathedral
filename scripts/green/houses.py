@@ -276,7 +276,7 @@ def lofts(k, r):
     })
     one.roof(0.26, (0.10, 0.42), "ns")
     # Under the corner that leans out over the square, for what is sold at its foot.
-    evening(k, (-8.05, 3.22, 14.05), (-7.22, 3.22, 13.22), 0.42, 1.2)
+    evening(k, (-8.05, 3.22, 14.05), (-7.22, 3.22, 13.22), 0.42, 0.9)
     two = Home(k, r, (-18.8, -13.6), (14.0, 24.0), [3.60, 6.30], 9.0, 3.1, dict(n=(0.62, 1.02)), "ns", lime(1, 1.25), oak * 1.1, (0.86, 0.90, 0.80), (1,))
     two.storeys({
         ("n", 0): lattice((-17.3, 0.70, 1.05), (-16.45, 0.70, 1.05), (-14.7, 0.70, 1.05)),
