@@ -1116,14 +1116,15 @@ def boat(w):
         foot = at(s * long, 0.30, z * rib(s)[0] * 0.8)
         tip = foot + up * r.uniform(0.28, 0.62) + vec(r.uniform(-0.16, 0.16), 0, r.uniform(-0.16, 0.16))
         bend = (foot + tip) / 2 + UP * 0.05
-        across = unit(np.cross(tip - foot, vec(r.uniform(-1, 1), 0, 1))) * 0.011
+        across = unit(np.cross(tip - foot, vec(r.uniform(-1, 1), 0, 1)))
         g.brush = vec(0.78, 0.66, 0.30) * r.uniform(0.5, 0.95)
-        for way in (-1, 1):
-            # Its two sides are a hair apart. In the same place, one sees either of them.
-            face = unit(np.cross(across, tip - foot)) * way
-            a, b, c, d, e = (q + face * 0.0015 for q in (foot - across, foot + across, bend + across * 0.8, bend - across * 0.8, tip))
-            g.face([a, b, c, d], face, [(0, 0)] * 4)
-            g.face([d, c, e], face, [(0, 0)] * 3)
+        # Three sides that close round nothing: a blade of two would be seen through from its edge.
+        deep = unit(np.cross(tip - foot, across))
+        edges = [across * 0.011, deep * 0.005 - across * 0.011, -deep * 0.005 - across * 0.011]
+        for p, q in zip(edges, edges[1:] + edges[:1]):
+            out = p + q
+            g.face([foot + p, foot + q, bend + q * 0.8, bend + p * 0.8], out, [(0, 0)] * 4)
+            g.face([bend + p * 0.8, bend + q * 0.8, tip], out, [(0, 0)] * 3)
 
 
 def goods(w):
