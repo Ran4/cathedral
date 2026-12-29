@@ -33,7 +33,7 @@ valvens vederlag och pilhöjd. X går från utsidan mot staden och Z längs mure
 | Blad | ekplankor av olika bredd, sparkbräder, järnband, nitar, dragstag, hjul och en liten dörr | längd, höjd, om dörren finns och var |
 | Järn och bom | skarvad bom, band och kedjor genom valvet | om den finns, höjderna |
 | Krön | bröstvärn med igenmurade krön, rasade och lagade delar, brädor, takfot och lastlucka | antal krön, vilka som rasat, var luckan sitter |
-| Torn | väggar av olika murlag, hörnstenar, gluggar, list och tak | planen, takfoten, var gluggarna sitter |
+| Torn | väggar och gavlar av olika murlag, hörnstenar, gluggar och list. Staden lägger taket och skorstenarna och hänger fönster och dörrar som förut | planen, takfoten, var gluggarna sitter |
 | Mark | tröskel med hjulspår och bågarna efter bladens hjul | körfälten |
 
 **Upprepningen på tornen:** väggens bild är 5 m hög, och på en 20 m hög vägg syns den som fyra vågräta band. Nu delas väggen i
@@ -76,7 +76,8 @@ halvvägs, för att titta: 1 är öppen och 0 är stängd. Hindret och klockan b
 | **Harne Gate** | Bud, forbönder och gårdarna i öster. Vägen gör en krök, och husen lutar sig mot muren | Den äldsta porten: ett spetsigt valv från en tidigare mur, och ett vakthus med skorsten i krönet. Budens lykta. Renn Skell (`hrnsk`) vaktar på sin fars tjänst | 15 000 / 1 200 |
 | **Reed Postern** | "A work entrance in flood-scarred masonry", för bärare och begravningar | En smal, stängd dörr i tornets båda sidor, med vattenlinjer efter gamla floder | 5 500 / 500 |
 
-Talen är räknade ur River Gates delar: valv och krön växer med passagens bredd, ett torn kostar omkring 4 000.
+River Gate är byggd: 24 400 nära och 650 på håll. De andra talen är räknade ur dess delar: valv och krön växer med passagens
+bredd, och ett torn kostar omkring 4 500.
 
 **Bara en port åt gången är nära.** Det är minst 280 m mellan två portar, och den enkla formen tar över långt före det. Alla fem
 kostar alltså högst 30 000 trianglar för den man står vid, och under 5 000 för de andra tillsammans.

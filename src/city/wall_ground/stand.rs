@@ -256,7 +256,9 @@ pub(in crate::city) fn build(
             let size = Vec3::new(hi.x - lo.x, eave - solid.bottom_y, hi.y - lo.y);
             let center = Vec3::new(lo.x, solid.bottom_y, lo.y) + size * 0.5;
             let name = format!("{gate:?} Gate upper store");
-            spawn_upper_store(commands, assets, materials, center, size, &name);
+            if !gates::works::covers(&name) {
+                spawn_upper_store(commands, assets, materials, center, size, &name);
+            }
         }
         collision.add_box(
             Vec3::new(lo.x, solid.bottom_y, lo.y),

@@ -1,6 +1,6 @@
 """The gates as the game gets them: the masonry, that stands, and the leaves and the bar, that move.
 
-    uv run --no-project --with numpy python scripts/gates/works.py
+    uv run --no-project --with numpy python scripts/gates/gatehouse.py
 
 counts the triangles of every gate, close by and from afar.
 """

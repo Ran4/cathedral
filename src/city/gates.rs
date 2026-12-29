@@ -15,6 +15,7 @@ use cathedral_sim::Office;
 use crate::{controller::DynamicBarrier, smart_actors::WorldClockState, soundscape::SoundscapeCue};
 
 pub(super) mod trial;
+pub(super) mod works;
 
 const STONE_MIN_Z: f32 = 82.5;
 const STONE_MAX_Z: f32 = 106.5;
@@ -344,7 +345,7 @@ pub(super) fn animate_gate_mechanisms(
     for (leaf, mut transform) in &mut leaves {
         let openness = match leaf.gate {
             GateKind::Stone => runtime.stone_leaves.value,
-            GateKind::River => runtime.river_leaves.value,
+            GateKind::River => works::held().unwrap_or(runtime.river_leaves.value),
         };
         let rotation = Quat::from_rotation_y(leaf.open_yaw * openness);
         // Settled gates would otherwise re-flag their ~20-plank subtrees for
@@ -353,12 +354,13 @@ pub(super) fn animate_gate_mechanisms(
             transform.rotation = rotation;
         }
     }
+    // The bar is down only when the leaves are shut.
+    let lift = works::held().map_or(runtime.river_bar.value, |open| f32::from(open > 0.0));
     for mut transform in &mut bars {
-        let y = RIVER_BAR_LOCKED_Y
-            + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * runtime.river_bar.value;
+        let y = RIVER_BAR_LOCKED_Y + (RIVER_BAR_RAISED_Y - RIVER_BAR_LOCKED_Y) * lift;
         let y = if let Some(view) = view.as_deref() {
             let bar = view.river.gate.bar.unwrap();
-            match runtime.river_bar.value {
+            match lift {
                 0. => bar.locked_y,
                 1. => bar.raised_y,
                 amount => bar.locked_y + (bar.raised_y - bar.locked_y) * amount,

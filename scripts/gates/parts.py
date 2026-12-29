@@ -83,7 +83,6 @@ class Gate:
     hoist: float | None = None
     towers: tuple = ()
     tower_eave: float = 20.0
-    tower_rise: float = 4.2
     lanes: tuple = ()
     seed: int = 1060
     extra: list = field(default_factory=list)
@@ -185,14 +184,14 @@ def corbels(k, s, u, y, high, out, base, apart=1.3):
         k.plain(k.cut, s.frame(c, y, 0), (-0.14, 0.14), (0, high), (0.0, out), base, skip="bu", spread=0.12)
 
 
-def quoins(k, corner, along, y, base=CUT * 0.84, proud=0.03, high=(0.36, 0.62)):
+def quoins(k, corner, along, y, base=CUT * 0.76, proud=0.025, high=(0.36, 0.62)):
     """Long and short stones up a corner. `along` are the ways of the two walls from it."""
     (a, b), at, i = [unit(vec(*w)) for w in along], y[0], 0
     corner = vec(*corner)
     while at < y[1] - 0.05:
         h = k.r.uniform(*high)
         top = y[1] if y[1] - at - h < 0.25 else at + h
-        far = [k.r.uniform(0.80, 1.05), k.r.uniform(0.42, 0.58)][:: 1 if i % 2 else -1]
+        far = [k.r.uniform(0.66, 0.92), k.r.uniform(0.44, 0.62)][:: 1 if i % 2 else -1]
         k.tint(k.cut, base, 0.15)
         for way, other, long in ((a, b, far[0]), (b, a, far[1])):
             out = -other * proud
@@ -298,7 +297,12 @@ def arches(k, gate, fires=()):
         reach = lambda out: tuple(sorted((0.0, -way * out)))
         for i, out in enumerate((0.10, 0.17, 0.25)):
             y = inner.y - 0.78 + 0.26 * i
-            k.plain(k.cut, f, ((gate.rebate if gate.outer else -gate.deep) + 0.02, gate.deep - 0.02), (y, y + 0.255), reach(out), CUT * (0.80 + 0.05 * i), skip="u", spread=0.06)
+            ends = [(gate.rebate if gate.outer else -gate.deep) + 0.02, gate.deep - 0.02]
+            if gate.bar:
+                # The ends of the bar go up and down between them.
+                ends[1:1] = [gate.bar[0] - 0.36, gate.bar[0] + 0.36]
+            for a, b in zip(ends[::2], ends[1::2]):
+                k.plain(k.cut, f, (a, b), (y, y + 0.255), reach(out), CUT * (0.80 + 0.05 * i), skip="u", spread=0.06)
         if gate.outer:
             for i, out in enumerate((0.07, 0.14)):
                 y = outer.y - 0.44 + 0.22 * i
@@ -484,32 +488,21 @@ def towers(k, gate, openings):
                 k.plain(k.cut, s.frame((u0 + u1) / 2, y1, 0), (-0.34, 0.34), (0, 0.2), (0.0, 0.03), CUT * 0.86, skip="b")
             if not away:
                 ledge(k, s, (0, long), 13.35, 0.20, 0.13, CUT * 0.92, 4.0)
-            ledge(k, s, (0, long), gate.tower_eave - 0.30, 0.30, 0.24, CUT * 0.92, 4.0)
-            corbels(k, s, (0, long), gate.tower_eave - 0.72, 0.42, 0.20, CUT * 0.84, 1.7)
-            quoins(k, a, (ring_[e - 1] - a, b - a), (0.0, gate.tower_eave - 0.72))
-        hip(k, gate, ring_, inside)
+            # Under the slates, that the city lays: they come down past the wall.
+            ledge(k, s, (0, long), gate.tower_eave - 0.52, 0.30, 0.24, CUT * 0.92, 4.0)
+            corbels(k, s, (0, long), gate.tower_eave - 0.94, 0.42, 0.20, CUT * 0.84, 1.7)
+            quoins(k, a, (ring_[e - 1] - a, b - a), (0.0, gate.tower_eave - 0.94))
+            rise = gable(ring_, e)
+            if rise:
+                line = lambda u: gate.tower_eave + rise * (1 - abs(2 * u / long - 1))
+                coursed(k, s, (0, long), (gate.tower_eave - 0.22, gate.tower_eave + rise), WALL, step=2.4, seed=seed + 5, top=gate.tower_eave + rise + 0.5, high=line, d=0.02)
 
 
-def hip(k, gate, ring_, inside, over=0.6):
-    """A roof of slate with four slopes."""
-    y, m = gate.tower_eave, k.slate
-    out = [p + np.sign(p - inside) * over for p in ring_]
-    size = np.abs(out[0] - inside)
-    ridge = size - min(size[0], size[2]) * vec(1, 0, 1)
-    m.brush, m.shift = vec(1, 1, 1) * 0.95, np.zeros(2)
-    for a, b in zip(out, out[1:] + out[:1]):
-        tip = [inside + np.sign(p - inside) * ridge + UP * (y + gate.tower_rise) for p in (b, a)]
-        q = [a + UP * y, b + UP * y, *tip]
-        along = unit(b - a)
-        side = (a + b) / 2 - inside
-        side = unit(side - along * (side @ along))
-        slope = np.linalg.norm((tip[0] - q[1]) - along * ((tip[0] - q[1]) @ along))
-        if np.linalg.norm(tip[0] - tip[1]) < 1e-6:
-            q = q[:3]
-        # In rows, so that it is not one shade all over.
-        m.face(q, side * gate.tower_rise + UP * abs(side @ size), [((p - a) @ along, 0 if p[1] < y + 0.1 else -slope) for p in q], tones=[0.9, 1.05, 0.95, 1.0][: len(q)])
-        k.oak.brush = DARK * 0.5
-        k.oak.quad(q[0], q[1], q[1] - side * (over + 0.1) + UP * 0.1, q[0] - side * (over + 0.1) + UP * 0.1, normal=-UP)
+def gable(ring_, e):
+    """How high the gable is on a side of a house with four corners, or 0. The city sets it on the two short sides
+    (`add_building_roof`)."""
+    long = [float(np.linalg.norm(np.subtract(ring_[(i + 1) % 4], ring_[i]))) for i in (0, 1)]
+    return min(4.2, max(1.25, min(long) * 0.32 + 0.65)) if e % 2 == (0 if long[0] <= long[1] else 1) else 0.0
 
 
 # Leaves.
@@ -559,7 +552,7 @@ def disc(k, s, u, y, r, d0, d1, n=14):
         k.iron.face([at(a, r, d0), at(b, r, d0), at(b, r, d1), at(a, r, d1)], s.way(cos((a + b) / 2), sin((a + b) / 2), 0), [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)])
         k.oak.brush = OAK * 0.9
         k.oak.face([s.at(u, y, d1 - 0.008), at(a, r - 0.035, d1 - 0.008), at(b, r - 0.035, d1 - 0.008)], s.out, [(0, 0), (r * cos(a), r * sin(a)), (r * cos(b), r * sin(b))])
-    k.plain(k.iron, s.frame(u, y, d1 - 0.02), (-0.06, 0.06), (-0.06, 0.06), (0, 0.07), RUST, skip="b")
+    k.plain(k.iron, s.frame(u, y, d1 - 0.02), (-0.06, 0.06), (-0.06, 0.06), (0, 0.05), RUST, skip="b")
 
 
 def leaf(k, gate, side, wicket):
@@ -721,7 +714,7 @@ def slots(k, gate):
         k.dark.quad(*(vec(x + dx, inner.high(z + dz) - 0.012, z + dz) for dx, dz in ((-0.2, -0.24), (0.2, -0.24), (0.2, 0.24), (-0.2, 0.24))), normal=-UP)
     for way in (-1, 1):
         s = Side((0, 0, way * gate.half), (1, 0, 0), (0, 0, -way))
-        k.dark.quad(s.at(x - 0.36, 2.86, 0.006), s.at(x + 0.36, 2.86, 0.006), s.at(x + 0.36, inner.y - 0.70, 0.006), s.at(x - 0.36, inner.y - 0.70, 0.006), normal=s.out)
+        k.dark.quad(s.at(x - 0.36, 2.86, 0.006), s.at(x + 0.36, 2.86, 0.006), s.at(x + 0.36, inner.y + 0.05, 0.006), s.at(x - 0.36, inner.y + 0.05, 0.006), normal=s.out)
         for u in (x - 0.42, x + 0.42):
             k.plain(k.oak, s.frame(u, 0, 0), (-0.06, 0.06), (2.86, inner.y - 0.78), (0.0, 0.05), OAK * 0.8, skip="bud")
 
@@ -739,7 +732,7 @@ def sill(k, gate):
             for a, b in zip(cuts, cuts[1:]):
                 near = min(abs((a + b) / 2 - e) for e in ruts)
                 rut = near < 0.11
-                tone = CUT * (0.20 if rut else 0.40 - 0.08 * np.exp(-near)) * vec(1.0, 0.97, 0.92)
+                tone = CUT * (0.17 if rut else 0.31 - 0.07 * np.exp(-near)) * vec(1.0, 0.98, 0.95)
                 gap = 0 if rut else 0.004
                 k.plain(k.cut, f, (x0, x1), (-0.10, 0.006 if rut else 0.026), (a + gap, b - gap), tone, skip="dbf" if rut else "d", spread=0.03 if rut else 0.10)
         z += long

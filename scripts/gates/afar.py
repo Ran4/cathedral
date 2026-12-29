@@ -3,7 +3,7 @@ from math import pi
 
 import numpy as np
 
-from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Segment, Side, hip, noise, soiled, stains, vec
+from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Segment, Side, gable, noise, soiled, stains, vec
 
 
 def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=()):
@@ -102,11 +102,14 @@ def towers(k, gate, outlines):
             long, out = float(np.linalg.norm(b - a)), np.cross(b - a, UP)
             s = Side(a, b - a, out if out @ (a - inside) > 0 else -out)
             sheet(k, k.wall, s, np.linspace(0, long, 4), (-0.05, 2.5, 8.0, 14.0, gate.tower_eave), WALL * 0.98, gate.seed + 31 + 10 * t + e, gate.tower_eave, 0.0)
-            k.plain(k.cut, s.frame(), (0, long), (gate.tower_eave - 0.6, gate.tower_eave), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
+            k.plain(k.cut, s.frame(), (0, long), (gate.tower_eave - 0.8, gate.tower_eave - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
+            rise = gable(ring, e)
+            if rise:
+                q = [(0, gate.tower_eave - 0.2), (long, gate.tower_eave - 0.2), (long / 2, gate.tower_eave + rise)]
+                k.wall.face([s.at(*p, 0.02) for p in q], s.out, [(u, -y) for u, y in q], tones=[0.95, 0.95, 0.75])
             for x in ((0, 0.7), (long - 0.7, long)):
                 k.cut.brush, k.cut.shift = CUT * 0.80, np.zeros(2)
-                k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], 0.0), (x[1], 0.0), (x[1], gate.tower_eave - 0.6), (x[0], gate.tower_eave - 0.6))), normal=s.out)
-        hip(k, gate, ring, inside)
+                k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], 0.0), (x[1], 0.0), (x[1], gate.tower_eave - 0.8), (x[0], gate.tower_eave - 0.8))), normal=s.out)
 
 
 def leaf(k, gate, side):

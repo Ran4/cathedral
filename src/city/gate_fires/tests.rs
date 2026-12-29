@@ -54,7 +54,7 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
     let mut lights = world.query_filtered::<(&Name, &Transform), With<Fire>>();
     assert_eq!(lights.iter(world).count(), 5);
     let mut hinges = world.query_filtered::<(Entity, &Transform), With<GateLeaf>>();
-    let mut parts = world.query::<(&ChildOf, &Transform)>();
+    let mut parts = world.query::<(&ChildOf, &Transform, &Mesh3d)>();
     let mut bar = world.query_filtered::<&Transform, With<RiverGateBar>>();
     let mut boards = world.query::<(&RoadSupplyRouteBoard, &Transform)>();
     let meshes = world.resource::<Assets<Mesh>>();
@@ -96,7 +96,9 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
         // stone. Check both winding and the actual interpolated normal.
         let ray = Ray3d::new(at, Dir3::new(wall).unwrap());
         let facing_fire = props.iter(world).any(|(name, handle, pose)| {
-            if !name.as_str().starts_with("Limestone buildings [") {
+            // The walls of the River Gate are its own (`gates/works.rs`).
+            let city = name.as_str().starts_with("Limestone buildings [");
+            if !city && name.as_str() != "River Gate walls" {
                 return false;
             }
             let mesh = meshes.get(&handle.0).unwrap();
@@ -166,15 +168,22 @@ fn five_grates_touch_ground_beside_stone_clear_of_roads_and_swinging_leaves() {
             checked_leaves += 1;
             let members: Vec<_> = parts
                 .iter(world)
-                .filter_map(|(parent, part)| (parent.parent() == entity).then_some(part))
+                .filter(|(parent, _, _)| parent.parent() == entity)
+                .map(|(_, part, mesh)| {
+                    let ends = [Vec3::INFINITY, Vec3::NEG_INFINITY];
+                    let corners = vertices(world, mesh).iter().map(|&at| Vec3::from(at));
+                    let [low, high] =
+                        corners.fold(ends, |[low, high], at| [low.min(at), high.max(at)]);
+                    (part, low, high)
+                })
                 .collect();
             assert!(!members.is_empty());
             for step in 0..=24 {
                 let q = Quat::IDENTITY.slerp(hinge.rotation, step as f32 / 24.0);
                 let local = q.inverse() * (at - hinge.translation);
-                for part in &members {
-                    let delta = part.rotation.inverse() * (local - part.translation);
-                    let gap = (delta.abs() - part.scale * 0.5).max(Vec3::ZERO);
+                for (part, low, high) in &members {
+                    let own = part.rotation.inverse() * (local - part.translation) / part.scale;
+                    let gap = (own - *high).max(*low - own).max(Vec3::ZERO) * part.scale;
                     assert!(gap.length() > rim + 0.3, "{gate} leaf at step {step}");
                 }
             }
