@@ -20,14 +20,14 @@ GATE = Gate(
     name="stone", middle=(346.5, 94.5), turn=180.0, half=12.0, inner=(8.6, 2.4),
     leaves=Leaves(long=11.92), lanes=(0.0,), track=1.1, towers=("gate_stone_1", "gate_stone_2"), seed=1090, mend=0.42, fresh=0.10,
     # There is lime in the ground too.
-    flags=2.3,
+    flags=2.5,
 )
 # Where the watch has its fire, along the wall and in from the face towards the city.
 FIRES = ((-11.15, -5.40),)
 DEEP = 12.0
 # The wicket: where it is along the passage, and how wide and high.
 WICKET = (-4.75, 1.12, 2.10)
-LIME = dict(wall=vec(2.85, 2.82, 2.72), cut=vec(1.60, 1.58, 1.50), stone=vec(4.0, 4.0, 3.9), oak=vec(1.15, 1.14, 1.08))
+LIME = dict(wall=vec(2.85, 2.82, 2.72), cut=vec(1.60, 1.58, 1.50), stone=vec(4.0, 4.0, 3.9), oak=vec(1.15, 1.14, 1.08), lath=vec(1.15, 1.14, 1.08))
 
 
 def north(gate):
@@ -150,15 +150,17 @@ def ribs(k, gate):
     """Where the wagons brake, the paving has ribs across it."""
     for i in range(7):
         x, z = 1.55 + 0.82 * i, -7.0
+        parts.bed(k, [vec(x - 0.02, parts.STREET + 0.003, -7.0), vec(x + 0.29, parts.STREET + 0.003, -7.0), vec(x + 0.29, parts.STREET + 0.003, 6.95), vec(x - 0.02, parts.STREET + 0.003, 6.95)], gate)
         while z < 6.95:
             long = min(k.r.uniform(0.9, 2.4), 7.0 - z)
             a, b = x + k.r.uniform(-0.03, 0.03), x + 0.27 + k.r.uniform(-0.04, 0.03)
             # The wheels have worn them down where they go.
             worn = 1 - 0.30 * max(np.exp(-(((abs(z + long / 2) - gate.track) / 0.6) ** 2)), 0)
-            parts.flag(k, [vec(a, 0.020, z + 0.008), vec(b, 0.020, z + 0.008), vec(b, 0.020, z + long - 0.008), vec(a, 0.020, z + long - 0.008)], parts.FLAGS * gate.flags * worn, spread=0.20)
+            y = parts.STREET + 0.013
+            parts.flag(k, [vec(a, y, z + 0.008), vec(b, y, z + 0.008), vec(b, y, z + long - 0.008), vec(a, y, z + long - 0.008)], parts.FLAGS * gate.flags * worn, spread=0.20)
             for e, way in ((a, -1), (b, 1)):
-                k.paving.brush = parts.FLAGS * gate.flags * 0.5
-                k.paving.quad(vec(e, -0.05, z), vec(e, -0.05, z + long), vec(e, 0.020, z + long), vec(e, 0.020, z), normal=vec(way, 0, 0))
+                k.paving.brush = parts.FLAGS * gate.flags * 1.15
+                k.paving.quad(vec(e, -0.05, z), vec(e, -0.05, z + long), vec(e, y, z + long), vec(e, y, z), normal=vec(way, 0, 0))
             z += long
 
 

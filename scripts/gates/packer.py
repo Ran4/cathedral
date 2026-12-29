@@ -21,7 +21,7 @@ from parts import LIMESTONE, ROOT  # noqa: E402
 
 OUT = ROOT / "assets/places/gates.bin"
 MAGIC = b"GATES001"
-ORDER = ("wall", "cut", "stone", "paving", "slate", "tile", "plaster", "oak", "iron", "dark", "rope", "sack")
+ORDER = ("wall", "cut", "stone", "paving", "slate", "tile", "plaster", "oak", "lath", "iron", "dark", "rope", "sack")
 
 
 def of(name, file):

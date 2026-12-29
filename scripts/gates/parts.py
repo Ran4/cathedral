@@ -23,6 +23,9 @@ OAK = OLD * vec(0.45, 0.46, 0.47)
 RUST = vec(1.9, 1.35, 1.0)
 # The flags of the squares, as greasy as they are in a gate.
 FLAGS = vec(0.57, 0.59, 0.63)
+# A street goes in through every gate, and its cobbles lie so high (`STREET_Y` in src/city/gator.rs). What is to be seen in it
+# lies over them.
+STREET = 0.024
 # How high the picture of the wall is, and the joints in it that go right across, from its top.
 PICTURE = 5.0
 JOINTS = np.array((122, 251, 342, 423, 510, 580, 634, 701, 785, 935, 1022)) / 1024
@@ -144,7 +147,7 @@ class Gate:
 
 class Works(Kit):
     # The flags are the stone of the squares, for that one gets wet.
-    TILES = Kit.TILES | dict(slate=7.0, paving=4.0)
+    TILES = Kit.TILES | dict(slate=7.0, paving=4.0, lath=0.9)
 
     def block(self, f, x, y, z, base=(1, 1, 1), chip=0.018, m=None, spread=0.10, worn=0.08, skip=""):
         """Nobody sees a broken edge five metres up."""
@@ -185,14 +188,20 @@ def sooty(p, soot):
     return dark
 
 
-def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=None, low=None, high=None, new=None, d=0.0, most=4, soot=()):
+def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=None, low=None, high=None, new=None, d=0.0, most=4, soot=(), seams=None, sag=None, clear=0.0):
     """A wall of coursed stone with square holes in it, as (u0, u1, y0, y1). It can end below or above in a line, `low` and
     `high` of `u`. Where `new` of a place says so it fell once, and was made good with rubble. The rain has washed `soot` down
-    from these places, as (u, y, half as wide, long)."""
+    from these places, as (u, y, half as wide, long). `base` can differ from place to place. Two walls of one `seed` have their courses
+    at the same heights, and with `seams` of their own not the same stones. `sag` says how far a place has sunk. Where cornerstones lie
+    on it, its shade is measured `clear` of them."""
     r = np.random.default_rng(seed)
     grid = np.linspace(*u, max(1, ceil((u[1] - u[0]) / step - 1e-6)) + 1)
     bend = lambda e, v: min(max(v, low(e)) if low else v, high(e) if high else np.inf)
-    for y0, y1, joint in courses(r, *y, most):
+    runs = courses(r, *y, most)
+    r = r if seams is None else np.random.default_rng(seams)
+    # On the long wall what was mended is as light as the rest of it.
+    patch = 1.0 if seams is None else vec(1.28, 1.20, 1.05)
+    for y0, y1, joint in runs:
         # Along the wall it goes on from another place of the picture after a few metres, or the same stone would come back
         # every fifth.
         seams, e = [], 0
@@ -215,17 +224,17 @@ def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=No
                 q = [(a, bend(a, v0)), (b, bend(b, v0)), (b, bend(b, v1)), (a, bend(a, v1))]
                 if max(q[2][1] - q[1][1], q[3][1] - q[0][1]) < 2e-3:
                     continue
-                places = np.array([s.at(*p, d) for p in q])
+                places = np.array([s.at(p[0], p[1] - (sag(*p) if sag else 0.0), d) for p in q])
                 tones = soiled(stains(places, top, foot, seed) * [1 - sooty(p, black) for p in q])
                 # Beside a hole the wall lies behind the stones that stand out round it, or sees them. That made windows look scorched.
                 edge = [any(h[0] - 0.36 < p[0] < h[1] + 0.36 and h[2] - 0.25 < p[1] < h[3] + 0.25 for h in near) for p in q]
-                probes = [at + s.out * (0.12 if e else 0.0) for at, e in zip(places, edge)] if any(edge) else None
+                probes = [at + s.out * (0.12 if e else clear) for at, e in zip(places, edge)] if clear or any(edge) else None
                 if new is not None and new(mid, (v0 + v1) / 2):
-                    k.stone.brush, k.stone.shift = RUBBLE, np.zeros(2)
+                    k.stone.brush, k.stone.shift = RUBBLE * patch, np.zeros(2)
                     k.stone.face(places, s.out, [(p[0], -p[1]) for p in q], tones=list(tones), probes=probes)
                     continue
                 _, shift, hand = max(seam for seam in seams if seam[0] < mid)
-                k.wall.brush, k.wall.shift = np.asarray(base, float), np.zeros(2)
+                k.wall.brush, k.wall.shift = np.asarray(base(mid, (v0 + v1) / 2) if callable(base) else base, float), np.zeros(2)
                 k.wall.face(places, s.out, [(hand * p[0] + shift * PICTURE, joint * PICTURE - (p[1] - y0)) for p in q], tones=list(tones), probes=probes)
 
 
@@ -740,6 +749,8 @@ def leaf(k, gate, side, wicket):
     disc(k, s, hub, 0.36, 0.34, front - 0.08, front)
     if door:
         porters(k, s, door, front)
+    else:
+        cover(k, s, gate, front, foot, tall)
     # Its other side: ledgers and posts, with braces between them.
     for y in (0.75, 3.6, 6.45):
         k.beam(b.at(0.2, y * tall / 7.2, 0.29), b.at(long - 0.2, y * tall / 7.2, 0.29), 0.22, 0.34, OAK * 0.9, chip=0, cut=5.0)
@@ -749,6 +760,23 @@ def leaf(k, gate, side, wicket):
         for y0, y1 in ((0.95, 3.42), (3.80, 6.27)):
             k.beam(b.at(u0, y0 * tall / 7.2, 0.27), b.at(u1, y1 * tall / 7.2, 0.27), 0.16, 0.22, OAK * 0.85, up=b.out, chip=0, ends=False)
         k.beam(b.at(u1, 0.2, 0.25), b.at(u1, tall - 0.1, 0.25), 0.26, 0.18, OAK * 0.9, up=b.out, chip=0, cut=3.6)
+
+
+# Between the leaves there is a gap that they swing in, and a lath covers it on the outside. It goes so far over each of them.
+GAP, LAP = 0.16, 0.05
+
+
+def cover(k, s, gate, front, foot, tall):
+    """It is nailed to the one leaf. As both swing, its free edge comes 18 mm nearer to the other, so it stands off by more than that."""
+    long = gate.leaves.long
+    a, b, d = long - LAP, long + GAP + LAP, front + 0.025
+    n = 4
+    for y0, y1 in zip(np.linspace(foot, tall, n + 1), np.linspace(foot, tall, n + 1)[1:]):
+        k.plain(k.lath, s.frame(), (a, b), (y0, y1), (d, d + 0.055), OAK * 1.05, skip="du" if y0 > foot and y1 < tall else "u" if y1 < tall else "d" if y0 > foot else "", spread=0.05, grain=0)
+        k.plain(k.lath, s.frame(), (a, long), (y0, y1), (front - 0.01, d), OAK * 0.6, skip="fud", spread=0.05, grain=0)
+    for y in np.arange(foot + 0.35, tall - 0.2, 0.62):
+        k.lath.brush = vec(0.03, 0.027, 0.025)
+        k.lath.quad(*(s.at(a + 0.028 + u, y + v, d + 0.057) for u, v in ((-0.014, -0.014), (0.014, -0.014), (0.014, 0.014), (-0.014, 0.014))), normal=s.out)
 
 
 def kicking(k, s, front, foot, long, hub, door):
@@ -857,6 +885,12 @@ def flag(k, points, base, tones=None, spread=0.14):
     m.face(points, UP, [(p[0] * cos(e) - p[2] * sin(e) + turn[0], p[0] * sin(e) + p[2] * cos(e) + turn[1]) for p in points], tones=tones)
 
 
+def bed(k, points, gate):
+    """What flags lie in."""
+    k.paving.brush, k.paving.shift = FLAGS * gate.flags * 0.30, np.zeros(2)
+    k.paving.face(points, UP, [(p[0], p[2]) for p in points])
+
+
 def sill(k, gate):
     """The sill of the gate, greasy and hollow from wheels, and the tracks that the toe of each leaf has worn."""
     half, f = gate.half, Frame()
@@ -870,12 +904,14 @@ def sill(k, gate):
             for a, b in zip(cuts, cuts[1:]):
                 near = min(abs((a + b) / 2 - e) for e in ruts)
                 rut = near < 0.11
-                gap, y = (0, 0.006) if rut else (0.004, 0.026)
+                gap, y = (0, STREET + 0.006) if rut else (0.004, STREET + 0.014)
                 tone = FLAGS * gate.flags * (0.52 if rut else 1.0 - 0.2 * np.exp(-near))
                 flag(k, [vec(x0, y, a + gap), vec(x1, y, a + gap), vec(x1, y, b - gap), vec(x0, y, b - gap)], tone, spread=0.04 if rut else 0.16)
                 if not rut:
-                    k.plain(k.paving, f, (x0, x1), (-0.10, y), (a + gap, b - gap), tone * 0.7, skip="du", spread=0.03)
+                    k.plain(k.paving, f, (x0, x1), (-0.10, y), (a + gap, b - gap), tone, skip="du", spread=0.03)
         z += long
+    # The joints are full of dirt. The lime on the street under them shone through.
+    bed(k, [vec(-1.35, STREET + 0.003, -half), vec(0.42, STREET + 0.003, -half), vec(0.42, STREET + 0.003, half), vec(-1.35, STREET + 0.003, half)], gate)
     if not gate.leaves:
         return
     radius, n = gate.leaves.long - 1.05, round(gate.leaves.long * 1.5)
@@ -887,8 +923,9 @@ def sill(k, gate):
         for a, b in zip(turns, turns[1:]):
             tone, gap = FLAGS * gate.flags * k.r.uniform(0.72, 1.08), k.r.uniform(0.0004, 0.0012)
             wide = [0.27 + k.r.uniform(-0.07, 0.06) for _ in range(2)]
-            for r0, r1, y0, y1, t0, t1 in ((-wide[0], -0.06, 0.017, 0.010, 1.0, 0.62), (-0.06, 0.06, 0.010, 0.010, 0.42, 0.42), (0.06, wide[1], 0.010, 0.017, 0.62, 1.0)):
-                flag(k, [at(a + gap, radius + r0, y0), at(b - gap, radius + r0, y0), at(b - gap, radius + r1, y1), at(a + gap, radius + r1, y1)], tone, [t0, t0, t1, t1], 0.03)
+            bed(k, [at(a, radius - wide[0], STREET + 0.003), at(b, radius - wide[0], STREET + 0.003), at(b, radius + wide[1], STREET + 0.003), at(a, radius + wide[1], STREET + 0.003)], gate)
+            for r0, r1, y0, y1, t0, t1 in ((-wide[0], -0.06, 0.012, 0.006, 1.0, 0.74), (-0.06, 0.06, 0.006, 0.006, 0.60, 0.60), (0.06, wide[1], 0.006, 0.012, 0.74, 1.0)):
+                flag(k, [at(a + gap, radius + r0, STREET + y0), at(b - gap, radius + r0, STREET + y0), at(b - gap, radius + r1, STREET + y1), at(a + gap, radius + r1, STREET + y1)], tone, [t0, t0, t1, t1], 0.03)
 
 
 # The wall of the city.

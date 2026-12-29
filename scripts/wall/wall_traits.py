@@ -1,0 +1,405 @@
+"""What each side of the wall has that no other has. The lore behind it is in features/vertikalitet/M14_stadsmuren.md.
+
+0  from the north-west corner to the Stone Gate   the breach of the old siege, that Coswald held
+1  the north                                      where the muster drills, and three spearheads that nobody has missed aloud
+2  the corner by the militia                      the walk has a roof, and the hoardings are stored under it
+3  the east, past the Harne Gate                  the arch that the Cut left the city through, filled when the river was turned
+4  from the Reed Postern to the River Gate        lines of old floods, in salt and silt
+5  from the River Gate west                       the shell of the first Stone House, that the hail took
+6  the west, past the Wool Gate                   leases along the wall, with bees in it
+
+Each trait gives the holes that it needs in the stone, and what it adds. Everything lies in the face of the wall, or higher than a
+head, so nothing here stops a body.
+"""
+from math import cos, pi, sin
+
+import numpy as np
+
+import wall_parts as w
+from wall_parts import CUT, OAK, RUBBLE, RUST, UP, WALL, Side, noise, parts, soiled, stains, unit, vec
+from wall_plan import THICK, WALK
+
+GOLD = vec(3.2, 2.1, 0.5)
+LIME = vec(1.30, 1.24, 1.08)
+
+
+def patch(k, m, s, points, base, d, flat=None, tones=None):
+    m.brush, m.shift = np.asarray(base, float), np.zeros(2)
+    m.face([s.at(u, y, d) for u, y in points], s.out, flat or [(u, -y) for u, y in points], tones=tones)
+
+
+def scratch(k, s, p, q, wide, base, d=0.012):
+    """A line cut or drawn on a stone."""
+    p, q = np.array(p, float), np.array(q, float)
+    way = q - p
+    off = np.array((-way[1], way[0])) / max(np.hypot(*way), 1e-6) * wide / 2
+    patch(k, k.cut, s, [p + off, p - off, q - off * 0.6, q + off * 0.6], base, d)
+
+
+# 0. "The breach-stones carry true masons' marks; the lodge disputes two."
+
+BREACH = 191.0
+
+
+def open_at(y):
+    """Half as wide as the breach was at this height: the engines struck the crown, and it fell inwards."""
+    return 1.5 + 0.40 * max(y, 0.0) + 0.45 * noise([(y * 0.9, 0.0, 3.0)], 61)[0]
+
+
+def breach(k, s, inner):
+    from stone import GLYPHS  # noqa: F401
+
+    r = np.random.default_rng(1100 + inner)
+    y, row, places = -0.5, 0, []
+    bend = lambda u, v: -0.75 * max(v, 0) / 10 * (1 - min(abs(u - BREACH) / open_at(v), 1) ** 2)
+    while y < 13.3:
+        high = r.uniform(0.26, 0.46)
+        half = open_at(y)
+        u = BREACH - half + r.uniform(-0.3, 0.3)
+        while u < BREACH + half:
+            long = r.uniform(0.38, 0.95)
+            end = u + long
+            q = [(u + 0.012, y + 0.012), (end - 0.012, y + 0.012), (end - 0.012, y + high - 0.012), (u + 0.012, y + high - 0.012)]
+            lies = [(a, b + bend(a, b)) for a, b in q]
+            d = 0.030 + r.uniform(-0.012, 0.03)
+            kind = r.random()
+            # Whatever was at hand: broken stones of the old wall, boulders from the fields, a grave slab.
+            tone = CUT * r.uniform(0.62, 1.12) * vec(1.0, r.uniform(0.95, 1.0), r.uniform(0.86, 1.02)) if kind < 0.72 else CUT * vec(0.62, 0.42, 0.33) if kind < 0.82 else CUT * vec(0.42, 0.45, 0.50)
+            k.cut.brush, k.cut.shift = tone, r.uniform(0, 1, 2)
+            p = [s.at(*e, d) for e in lies]
+            k.cut.face(p, s.out, [(a, -b) for a, b in q], tones=list(soiled(stains(p, WALK, 0.0, 5))))
+            if 0.8 < y < 5.5 and long > 0.55:
+                places.append((u + long / 2, y + high / 2 + bend(u + long / 2, y), high))
+            u = end
+        y, row = y + high, row + 1
+    # What the stones lie in.
+    ys = np.linspace(-0.5, 13.5, 18)
+    for a, b in zip(ys, ys[1:]):
+        patch(k, k.cut, s, [(BREACH - open_at(a) - 0.1, a), (BREACH + open_at(a) + 0.1, a), (BREACH + open_at(b) + 0.1, b), (BREACH - open_at(b) - 0.1, b)], CUT * 0.30, 0.008)
+    order = r.permutation(len(places))[:16]
+    for n, i in enumerate(order):
+        u, v, high = places[i]
+        size = min(high * 0.6, 0.2)
+        for a, b, c, d in GLYPHS[n % len(GLYPHS)]:
+            scratch(k, s, (u + (a - 0.5) * size, v + (b - 0.5) * size), (u + (c - 0.5) * size, v + (d - 0.5) * size), 0.022, CUT * 0.28, 0.066)
+    if inner:
+        # "Coswald's wage, the coin a mason sets in the first course." Many hands have rubbed the stone round it.
+        n, at = 10, (BREACH - 0.35, 0.92)
+        patch(k, k.cut, s, [(at[0] + 0.24 * cos(2 * pi * i / n), at[1] + 0.17 * sin(2 * pi * i / n)) for i in range(n)], CUT * 1.25, 0.064)
+        patch(k, k.cut, s, [(at[0] + 0.030 * cos(2 * pi * i / n), at[1] + 0.030 * sin(2 * pi * i / n)) for i in range(n)], GOLD, 0.068)
+
+
+# 1. "Find three missing muster spearheads."
+
+DRILL = 262.0
+
+
+def drill(k, s, inner):
+    if not inner:
+        return
+    r = np.random.default_rng(1200)
+    for i, (c, y, size) in enumerate(((DRILL - 6.2, 1.62, 0.62), (DRILL, 1.70, 0.86), (DRILL + 6.0, 1.58, 0.62))):
+        # Three rounds of lime on the wall, that long poles are thrust at. They have worn hollows in the middle.
+        for a, b, tone in ((0.0, 0.30, 0.42), (0.30, 0.52, 0.86), (0.52, 0.80, 0.55), (0.80, 1.0, 0.92)):
+            n = 20
+            for j in range(n):
+                t0, t1 = 2 * pi * j / n, 2 * pi * (j + 1) / n
+                if tone > 0.8 and noise([(c + cos(t0), y + sin(t0), 5.0 * b)], 71)[0] > 0.34:
+                    continue
+                q = [(c + size * e * cos(t), y + size * e * sin(t)) for e, t in ((a, t0), (b, t0), (b, t1), (a, t1))]
+                patch(k, k.cut, s, q if a else q[1:], CUT * 0.42 if tone < 0.8 else LIME * tone, 0.012)
+        for _ in range(26):
+            t, e = r.uniform(0, 2 * pi), size * 1.5 * r.random() ** 0.8
+            u, v, h = c + e * cos(t), y + e * sin(t) * 0.8, r.uniform(0.02, 0.06)
+            patch(k, k.cut, s, [(u - h, v), (u, v - h), (u + h, v), (u, v + h * 0.8)], CUT * r.choice([0.25, 1.3]), 0.018)
+    # And the three that somebody threw instead, far too high.
+    for u, y, lean, long in ((DRILL - 2.4, 6.35, 0.35, 0.42), (DRILL + 1.1, 7.6, -0.2, 0.0), (DRILL + 3.3, 5.7, 0.55, 0.85)):
+        a = s.at(u, y, -0.05)
+        way = unit(s.way(lean * 0.4, 0.16, 1.0))
+        k.pole(a, a + way * 0.24, 0.026, RUST * 1.5, k.iron, n=5, thin=1.0)
+        if long:
+            k.pole(a + way * 0.22, a + way * (0.24 + long), 0.021, OAK * 1.5, n=5, thin=0.9)
+        for _ in range(3):
+            e, f = r.uniform(-0.1, 0.1, 2)
+            patch(k, k.cut, s, [(u + e - 0.07, y + f), (u + e, y + f - 0.05), (u + e + 0.07, y + f), (u + e, y + f + 0.06)], CUT * 1.3, 0.014)
+        patch(k, k.iron, s, [(u - 0.012, y - 0.05), (u + 0.012, y - 0.05), (u + 0.02, y - 0.9 - 0.4 * long), (u - 0.01, y - 0.8 - 0.4 * long)], vec(5.0, 2.4, 1.1), 0.012)
+
+
+# 2. "Wall walks roofed in exposed stretches, and timber hoardings stored rather than permanently mounted."
+
+
+def roofed(k, piece, s_in):
+    """A roof of boards over the walk, on posts, and under it what is hung out over the country when somebody comes."""
+    r = np.random.default_rng(1300 + piece.first)
+    y0, eave, ridge, wide = WALK + w.FLOOR, WALK + w.FLOOR + 2.35, WALK + w.FLOOR + 4.0, 2.42
+    mid = Side(s_in.o - s_in.out * THICK / 2, s_in.along, s_in.out)
+    n = piece.count * 3
+    for i in range(n + 1):
+        u = piece.u0 + (piece.u1 - piece.u0) * i / n
+        if i < n or piece.u1 > 90:
+            for way in (-1, 1):
+                k.beam(mid.at(u, y0, way * 1.95), mid.at(u, eave + 0.1, way * 1.95), 0.17, 0.17, OAK * 1.15, up=mid.out, chip=0, spread=0.2)
+                k.beam(mid.at(u, eave - 0.7, way * 1.95), mid.at(u, eave + 0.32, way * 1.0), 0.11, 0.12, OAK, chip=0, ends=False)
+                k.beam(mid.at(u, eave - 0.06, way * (wide + 0.1)), mid.at(u, ridge - 0.06, 0), 0.12, 0.14, OAK * 0.9, chip=0, ends=False)
+            k.beam(mid.at(u, eave + 0.12, -2.1), mid.at(u, eave + 0.12, 2.1), 0.15, 0.17, OAK, chip=0)
+    for way in (-1, 1):
+        k.beam(mid.at(piece.u0, eave + 0.02, way * 1.95), mid.at(piece.u1, eave + 0.02, way * 1.95), 0.16, 0.18, OAK, chip=0, cut=4.0)
+        # Boards from the ridge to the eaves, silver of weather. Some are new and some have slipped.
+        u = piece.u0
+        while u < piece.u1 - 0.05:
+            e = min(u + r.uniform(0.24, 0.40), piece.u1)
+            slip, lift = (r.uniform(0.05, 0.3) if r.random() < 0.10 else 0.0), r.uniform(0.0, 0.03)
+            tone = OAK * vec(1.5, 1.55, 1.65) * r.uniform(0.75, 1.25) if r.random() > 0.07 else OAK * vec(2.3, 1.9, 1.4)
+            k.oak.brush, k.oak.shift = tone, r.uniform(0, 1, 2)
+            low, high = (wide + 0.28 + slip, eave - 0.20 - slip * 0.7 + lift), (0.0, ridge + lift - slip * 0.7)
+            q = [mid.at(u + 0.008, low[1], way * low[0]), mid.at(e - 0.008, low[1], way * low[0]), mid.at(e - 0.008, high[1], way * high[0]), mid.at(u + 0.008, high[1], way * high[0])]
+            k.oak.quad(*q, normal=mid.way(0, wide, way * (ridge - eave)))
+            k.oak.brush = OAK * 0.55
+            k.oak.quad(*(p - UP * 0.035 for p in q), normal=-mid.way(0, wide, way * (ridge - eave)))
+            u = e
+    k.beam(mid.at(piece.u0, ridge + 0.02, 0), mid.at(piece.u1, ridge + 0.02, 0), 0.26, 0.10, OAK * 1.2, chip=0, cut=4.0)
+    # The hoardings: panels of boards on edge, and the timbers that carry them.
+    for c in np.arange(piece.u0 + 3.0, piece.u1 - 3.0, 5.4):
+        d, high = -1.05 + r.uniform(-0.1, 0.1), y0
+        if r.random() < 0.55:
+            for j in range(int(r.integers(3, 6))):
+                a = d + 0.10 * j
+                x0, x1 = c - 1.9 + r.uniform(-0.2, 0.2), c + 1.9 + r.uniform(-0.2, 0.2)
+                k.plain(k.oak, mid.frame(), (x0, x1), (y0 + 0.02, y0 + 1.55 + r.uniform(-0.08, 0.08)), (a, a + 0.05), OAK * r.uniform(0.8, 1.5), skip="d", grain=0)
+        else:
+            for layer in range(4):
+                for j in range(4 - layer // 2):
+                    a = d - 0.3 + 0.24 * j + 0.05 * layer
+                    k.plain(k.oak, mid.frame(), (c - 2.1 + r.uniform(-0.3, 0.2), c + 2.1 + r.uniform(-0.2, 0.3)), (high + 0.17 * layer, high + 0.17 * layer + 0.155), (a, a + 0.2), OAK * r.uniform(0.9, 1.7), skip="d", grain=0)
+
+
+# 3. The Cut ran out through the wall here until the river was turned, F.363 to 369.
+
+ARCH, HALF = 451.6, 5.4
+
+
+def sunk(u, y):
+    """The ground of an old channel settles, and the wall with it."""
+    return 0.20 * np.exp(-(((u - 445.0) / 9.0) ** 2)) * max(1 - y / WALK, 0)
+
+
+def water(k, s, inner):
+    r = np.random.default_rng(1400 + inner)
+    arch = parts.Segment(2.15, HALF, 2.3)
+    c = Side(s.o + s.along * ARCH, s.along, s.out)
+    n = 23
+    parts.ring(k, c, arch, (0.0, 0.62), (-0.05, 0.055), n, CUT * 0.92, soffit=False, lip=True)
+    parts.ring(k, c, arch, (0.62, 0.80), (0.0, 0.12), n // 2 | 1, CUT * 0.80, soffit=False, uneven=0.008)
+    # The legs, with the grooves that the hatch went up and down in. Ropes and ice have worn them.
+    for way in (-1, 1):
+        y, i = -0.6, 0
+        while y < 2.10:
+            h = min(r.uniform(0.34, 0.50), 2.14 - y)
+            far = 0.86 if i % 2 else 0.56
+            x = sorted((way * HALF, way * (HALF + far)))
+            k.tint(k.cut, CUT * 0.80, 0.12)
+            k.cut.quad(c.at(x[0], y + 0.006, 0.05), c.at(x[1], y + 0.006, 0.05), c.at(x[1], y + h - 0.006, 0.05), c.at(x[0], y + h - 0.006, 0.05), normal=c.out)
+            y, i = y + h, i + 1
+        for e, wide in ((0.16, 0.11), (0.38, 0.05)):
+            x = way * (HALF + e)
+            patch(k, k.cut, c, [(x - wide / 2, -0.5), (x + wide / 2, -0.5), (x + wide * 0.4, 2.5), (x - wide * 0.4, 2.5)], CUT * 0.22, 0.056)
+    # What it was filled with, in the hurry of six summers, and a drain at the bottom that still weeps.
+    xs = np.linspace(-HALF, HALF, 13)
+    for a, b in zip(xs, xs[1:]):
+        ys = np.linspace(-0.6, 1.0, 5)
+        for t0, t1 in zip(ys, ys[1:]):
+            lo = lambda x, t: -0.6 + (arch.high(x, 0.02) + 0.6) * (t + 0.6) / 1.6
+            q = [(a, lo(a, t0)), (b, lo(b, t0)), (b, lo(b, t1)), (a, lo(a, t1))]
+            p = [c.at(*e, 0.012) for e in q]
+            k.stone.brush, k.stone.shift = RUBBLE * vec(0.92, 0.94, 0.98), vec(0.13, 0.4)
+            k.stone.face(p, c.out, [(x, -y) for x, y in q], tones=list(soiled(stains(p, arch.y + arch.b, 0.2, 8))))
+    patch(k, k.dark, c, [(-0.42, 0.10), (0.02, 0.10), (0.02, 0.46), (-0.2, 0.56), (-0.42, 0.46)], vec(0.05, 0.045, 0.04), 0.018)
+    k.plain(k.cut, c.frame(-0.2, 0.0, 0), (-0.42, 0.42), (0.0, 0.10), (0.0, 0.14), CUT * 0.5, skip="b")
+    for i in range(5):
+        x = -0.2 + r.uniform(-0.2, 0.2)
+        patch(k, k.cut, c, [(x - 0.05, -0.3), (x + 0.06, -0.3), (x + 0.02, 0.04), (x - 0.02, 0.04)], vec(0.34, 0.36, 0.22), 0.150)
+
+
+# 4. Flood history belongs below waist height.
+
+FLOODS = ((0.42, 0.10, 0.9), (0.78, 0.05, 1.25), (1.12, 0.12, 1.0), (1.62, 0.05, 1.45), (2.06, 0.08, 1.15))
+
+
+def silt(base):
+    """The lowest stones are dark and green, up to the highest water."""
+
+    def under(u, y):
+        deep = np.clip((2.3 + 0.5 * noise([(u * 0.12, 0.0, 1.0)], 81)[0] - y) / 1.6, 0, 1)
+        return base(u, y) * (1 - deep * vec(0.40, 0.33, 0.42))
+
+    return under
+
+
+def floods(k, s, piece, inner):
+    """Every flood left its line of salt. The highest are the oldest, and have worn away in most places."""
+    r = np.random.default_rng(1500 + piece.first + 100 * inner)
+    for n, (y, high, tone) in enumerate(FLOODS):
+        u = piece.u0 + r.uniform(0, 1)
+        while u < piece.u1 - 0.4:
+            long = min(r.uniform(0.7, 2.6), piece.u1 - 0.05 - u)
+            if noise([(u * 0.10, float(n), 2.0 + inner)], 82)[0] > -0.30 + 0.10 * n:
+                a, b = (y + 0.05 * noise([(x * 0.4, float(n), 0.0)], 83)[0] for x in (u, u + long))
+                d = 0.158 if y < 0.60 else 0.013
+                h0, h1 = high * r.uniform(0.4, 1.2), high * r.uniform(0.4, 1.2)
+                patch(k, k.cut, s, [(u, a), (u + long * 0.5, (a + b) / 2 - 0.01), (u + long, b), (u + long * 0.96, b + h1), (u + long * 0.5, (a + b) / 2 + max(h0, h1)), (u + long * 0.04, a + h0)], CUT * vec(1.0, 1.02, 1.06) * tone, d)
+            u += long + r.uniform(0.0, 0.5)
+
+
+# 5. "The old shell still stands by the water."
+
+GAOL, WIDE, STOREY = 47.0, 15.0, 3.05
+
+
+def gaol_holes():
+    out = [(GAOL + x - 0.40, GAOL + x + 0.40, 1.55, 2.35) for x in (-4.6, 0.2)]
+    for y in (STOREY, 2 * STOREY):
+        out += [(GAOL + x - 0.12, GAOL + x + 0.12, y - 0.13, y + 0.13) for x in np.arange(-WIDE / 2 + 0.7, WIDE / 2, 0.86)]
+    return out
+
+
+def gaol(k, s):
+    """What the house left on the wall it leant against: its lime, the holes of its floors, the line of its roof, two windows walled up."""
+    r = np.random.default_rng(1600)
+    left, right, top = GAOL - WIDE / 2, GAOL + WIDE / 2, 7.4
+    roof = lambda u: top + 3.1 * (1 - abs(u - GAOL) / (WIDE / 2))
+    holes = gaol_holes()
+    # Its lime, room by room. The lower one was blacker, for they had a fire there.
+    step = 0.62
+    for u in np.arange(left, right - 0.1, step):
+        for y in np.arange(0.1, roof(GAOL), step):
+            c = (u + step / 2, y + step / 2)
+            if c[1] > roof(c[0]) - 0.3 or abs(c[1] % STOREY) < 0.22 or any(h[0] - 0.3 < c[0] < h[1] + 0.3 and h[2] - 0.3 < c[1] < h[3] + 0.3 for h in holes):
+                continue
+            wear = noise([(u * 0.42, y * 0.42, 4.0)], 91)[0] + 0.5 * noise([(u * 1.1, y * 1.1, 2.0)], 92)[0]
+            if wear < (0.02 if y < STOREY else -0.12 if y < 2 * STOREY else 0.20):
+                continue
+            black = np.exp(-(((u - GAOL - 5.0) / 1.6) ** 2)) * (0.75 if y < STOREY else 0.5)
+            tone = LIME * (0.62 if y < STOREY else 0.80) * (1 - black) * r.uniform(0.92, 1.05)
+            g = [c_ + r.uniform(-0.05, 0.05) for c_ in (0, 0, 0, 0)]
+            patch(k, k.plaster, s, [(u - 0.03 + g[0], y - 0.03), (u + step + 0.03, y - 0.03 + g[1]), (u + step + 0.03 + g[2], y + step + 0.03), (u - 0.03, y + step + 0.03 + g[3])], tone, 0.011)
+    for h in holes[2:]:
+        w.recess(k, s, h, 0.22, WALL * 0.5)
+        if r.random() < 0.2:
+            k.plain(k.oak, s.frame(), (h[0] + 0.03, h[1] - 0.03), (h[2] + 0.02, h[3] - 0.03), (-0.2, r.uniform(0.02, 0.12)), OAK * 0.4, skip="b")
+    # The windows of the ward. Behind the stones in them are the bars.
+    for u0, u1, y0, y1 in holes[:2]:
+        patch(k, k.stone, s, [(u0, y0), (u1, y0), (u1, y1), (u0, y1)], RUBBLE * 0.8, -0.07)
+        w.recess(k, s, (u0, u1, y0, y1), 0.07, WALL * 0.6)
+        for i in range(4):
+            x = u0 + 0.16 * (i + 1)
+            k.plain(k.iron, s.frame(x, 0, 0), (-0.016, 0.016), (y0, y1), (-0.045, -0.015), RUST * 1.6, skip="bud")
+        for x in ((u0 - 0.22, u0), (u1, u1 + 0.22)):
+            k.plain(k.cut, s.frame(), x, (y0 - 0.02, y1 + 0.02), (0.0, 0.03), CUT * 0.85, skip="b")
+        k.plain(k.cut, s.frame(), (u0 - 0.34, u1 + 0.34), (y1 + 0.02, y1 + 0.27), (0.0, 0.05), CUT * 0.90, skip="b")
+        k.plain(k.cut, s.frame(), (u0 - 0.30, u1 + 0.30), (y0 - 0.18, y0 - 0.02), (0.0, 0.08), CUT * 0.78, skip="b")
+    # Days, by somebody who had many.
+    for row in range(5):
+        for i in range(r.integers(14, 27)):
+            x, y = GAOL + 1.3 + 0.062 * i + 0.05 * (i // 5), 1.98 - 0.17 * row
+            if i % 5 == 4:
+                scratch(k, s, (x - 0.27, y - 0.01), (x - 0.02, y + 0.10), 0.013, CUT * 0.30, 0.014)
+            else:
+                scratch(k, s, (x, y), (x + r.uniform(-0.01, 0.01), y + 0.10), 0.013, CUT * 0.30, 0.014)
+    # The line of its roof: the stones that kept the rain out of the joint.
+    for way in (-1, 1):
+        us = np.linspace(GAOL, GAOL + way * (WIDE / 2 + 0.5), 13)
+        for a, b in zip(us, us[1:]):
+            if r.random() < 0.14:
+                continue
+            ya, yb = roof(a), roof(b)
+            k.tint(k.cut, CUT * 0.72, 0.12)
+            q = [(a, ya), (b, yb), (b, yb + 0.17), (a, ya + 0.17)]
+            k.cut.quad(*(s.at(*e, 0.10) for e in q), normal=s.out)
+            k.cut.quad(s.at(a, ya + 0.17, 0), s.at(b, yb + 0.17, 0), s.at(b, yb + 0.17, 0.10), s.at(a, ya + 0.17, 0.10), normal=s.way(way * 0.4, 1, 0))
+            k.cut.quad(s.at(a, ya, 0), s.at(b, yb, 0), s.at(b, yb, 0.10), s.at(a, ya, 0.10), normal=s.way(-way * 0.4, -1, 0))
+    # "The ward hands closed the passage beside it."
+    c = Side(s.o + s.along * (right + 2.1), s.along, s.out)
+    arch = parts.Segment(1.95, 0.85, 0.62)
+    parts.ring(k, c, arch, (0.0, 0.30), (0.0, 0.05), 9, CUT * 0.88, soffit=False)
+    for way in (-1, 1):
+        for i in range(5):
+            x = sorted((way * 0.85, way * (1.27 if i % 2 else 1.10)))
+            k.plain(k.cut, c.frame(), x, (0.39 * i + 0.005, 0.39 * i + 0.385), (0.0, 0.05), CUT * 0.82, skip="b", spread=0.14)
+    xs = np.linspace(-0.85, 0.85, 6)
+    for a, b in zip(xs, xs[1:]):
+        patch(k, k.stone, c, [(a, -0.4), (b, -0.4), (b, arch.high(b, 0.02)), (a, arch.high(a, 0.02))], RUBBLE * 0.85, 0.013)
+
+
+# 6. "Small productive gardens survive along the inner wall. They are narrow leases."
+
+LEASES = (505.0, 513.5, 522.0, 530.5, 539.0)
+
+
+def bee_holes():
+    return [(c + x - 0.33, c + x + 0.33, 1.02, 1.80) for c in LEASES for x in (-1.65, -0.55, 0.55, 1.65)]
+
+
+def bees(k, s):
+    """Boles for the hives, a row to every lease, and a pear or a vine against the warm stone beside them."""
+    r = np.random.default_rng(1700)
+    for n, (u0, u1, y0, y1) in enumerate(bee_holes()):
+        w.recess(k, s, (u0, u1, y0, y1), 0.52, WALL * 0.9)
+        k.plain(k.cut, s.frame(), (u0 - 0.06, u1 + 0.06), (y0 - 0.12, y0), (-0.02, 0.09), CUT * 0.92, skip="b", spread=0.14)
+        k.plain(k.cut, s.frame(), (u0 - 0.16, u1 + 0.16), (y1, y1 + 0.22), (0.0, 0.035), CUT * 0.90, skip="b", spread=0.14)
+        for x in ((u0 - 0.15, u0), (u1, u1 + 0.15)):
+            k.plain(k.cut, s.frame(), x, (y0, y1), (0.0, 0.03), CUT * 0.84, skip="b", spread=0.14)
+        if r.random() < 0.80:
+            w.skep(k, s.at((u0 + u1) / 2, y0 + 0.02, -0.27), 0.24, 0.42)
+            patch(k, k.dark, s, [((u0 + u1) / 2 - 0.04, y0 + 0.03), ((u0 + u1) / 2 + 0.04, y0 + 0.03), ((u0 + u1) / 2, y0 + 0.09)], vec(0.05, 0.04, 0.03), -0.022)
+        else:
+            # An empty one has a board before it, till a swarm is found.
+            k.plain(k.oak, s.frame(), (u0 + 0.02, u1 - 0.02), (y0, y1 - 0.05), (-0.12, -0.08), OAK * r.uniform(0.9, 1.4), skip="b")
+    for c in LEASES:
+        # Whose it is, burnt into a board, and laths that the branches are tied to.
+        a, b = c + 2.35, c + 6.1
+        k.plain(k.oak, s.frame(), (c - 0.35, c + 0.35), (2.22, 2.42), (0.0, 0.035), OAK * 1.6, skip="b")
+        for i in range(4):
+            scratch(k, s, (c - 0.24 + 0.14 * i, 2.27), (c - 0.20 + 0.14 * i + r.uniform(-0.05, 0.05), 2.38), 0.018, CUT * 0.12, 0.038)
+        for y in (0.75, 1.30, 1.85, 2.40, 2.95):
+            k.plain(k.oak, s.frame(), (a, b), (y - 0.018, y + 0.018), (0.05, 0.075), OAK * 1.3, skip="bd", spread=0.25)
+        for u in np.linspace(a + 0.1, b - 0.1, 5):
+            k.plain(k.oak, s.frame(u, 0, 0), (-0.02, 0.02), (0.55, 3.10), (0.025, 0.05), OAK * 1.2, skip="bd", spread=0.25)
+        foot = (a + b) / 2 + r.uniform(-0.2, 0.2)
+        k.pole(s.at(foot, 0.0, 0.12), s.at(foot, 2.9, 0.09), 0.045, OAK * vec(0.9, 0.85, 0.8), n=5, thin=0.35, ends=False)
+        for y in (0.75, 1.30, 1.85, 2.40):
+            for way in (-1, 1):
+                end = foot + way * (1.65 - 0.25 * (y - 0.7)) * r.uniform(0.85, 1.05)
+                k.pole(s.at(foot, y - 0.10, 0.10), s.at(foot + way * 0.35, y + 0.02, 0.09), 0.024, OAK * 0.8, n=4, ends=False)
+                k.pole(s.at(foot + way * 0.35, y + 0.02, 0.09), s.at(end, y + 0.04, 0.09), 0.020, OAK * 0.8, n=4, thin=0.4, ends=False)
+
+
+# How the wall asks for them.
+
+
+def of(edge, u0, u1, inner):
+    """For a side of a piece: the holes in it, how it has sunk, where nothing else stands out, and what is added."""
+    holes, bare, more, sag, base = [], [], [], None, None
+    here = lambda a, b: a < u1 and b > u0
+    if edge == 0 and here(BREACH - 7.5, BREACH + 7.5):
+        bare.append((BREACH - 7.0, BREACH + 7.0))
+        more.append(lambda k, s, p: breach(k, s, inner))
+    if edge == 1 and inner and here(DRILL - 8, DRILL + 8):
+        bare.append((DRILL - 8, DRILL + 8))
+        more.append(lambda k, s, p: drill(k, s, inner))
+    if edge == 3 and here(ARCH - 25, ARCH + 25):
+        sag = sunk
+        if here(ARCH - 7, ARCH + 7):
+            bare.append((ARCH - 6.8, ARCH + 6.8))
+            more.append(lambda k, s, p: water(k, s, inner))
+    if edge == 4:
+        base = silt
+        more.append(lambda k, s, p: floods(k, s, p, inner))
+    if edge == 5 and inner and here(GAOL - 8, GAOL + 11):
+        holes += [h for h in gaol_holes() if here(*h[:2])]
+        bare.append((GAOL - 8.3, GAOL + 11.5))
+        more.append(lambda k, s, p: gaol(k, s))
+    if edge == 6 and inner and here(LEASES[0] - 3, LEASES[-1] + 7):
+        holes += [h for h in bee_holes() if here(*h[:2])]
+        bare.append((LEASES[0] - 3.0, LEASES[-1] + 7.0))
+        more.append(lambda k, s, p: bees(k, s))
+    return holes, bare, more, sag, base

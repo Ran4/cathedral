@@ -210,6 +210,8 @@ pub(in crate::city) fn spawn(
                 "tile" => (&stuff.tile, "tiles", true),
                 "plaster" => (&city.plaster, "plaster", true),
                 "oak" => (&stuff.oak, "oak", true),
+                // Over the gap between the leaves, on one of them.
+                "lath" => (&stuff.oak, "cover strip", true),
                 "cut" => (&stuff.cut, "cut stones", false),
                 "iron" => (&city.iron, "ironwork", false),
                 "dark" => (&stuff.dark, "dark", false),

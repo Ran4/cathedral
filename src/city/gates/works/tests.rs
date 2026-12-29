@@ -116,7 +116,8 @@ fn the_leaves_and_the_bar_are_as_large_as_what_the_clock_moves() {
             let leaf = part(rules.key, what);
             for afar in [false, true] {
                 let [low, high] = bounds(&leaf.batches, |name| {
-                    name.starts_with('~') == afar && !name.ends_with("iron")
+                    let own = !name.ends_with("iron") && !name.ends_with("lath");
+                    name.starts_with('~') == afar && own
                 });
                 let [from, to] = if side > 0.0 {
                     [low.z, high.z]
@@ -152,6 +153,49 @@ fn the_leaves_and_the_bar_are_as_large_as_what_the_clock_moves() {
     let [locked, raised] = [RIVER_BAR_LOCKED_Y, RIVER_BAR_RAISED_Y].map(|y| y + high.y);
     // And when it is up they end under the slates, which are 18 m high over it.
     assert!(locked > 10.8 && raised < 17.5, "{locked} {raised}");
+}
+
+/// One sees no sky between the leaves when they are shut, and the lath that covers the gap never strikes the other
+/// leaf as both of them swing.
+#[test]
+fn a_lath_covers_the_gap_and_goes_clear_of_the_other_leaf() {
+    // How near a point of the one leaf comes to the outside of the other, as far along and as far out as this.
+    // They swing alike, so the other is what one would see in a mirror that stands between them.
+    let nearest = |half: f32, along: f32, out: f32| {
+        let long = half - MEETING_GAP * 0.5;
+        let steps = (0..=900).map(|step| FRAC_PI_2 * step as f32 / 900.0);
+        let apart = steps.filter_map(|yaw| {
+            let (sin, cos) = yaw.sin_cos();
+            let at = Vec2::new(along * sin - out * cos, along * cos + out * sin);
+            let seen = Vec2::new(at.x, 2.0 * half - at.y);
+            let there = seen.x * sin + seen.y * cos;
+            (there < long).then_some(-(seen.x * cos - seen.y * sin) - 0.23)
+        });
+        apart.fold(f32::MAX, f32::min)
+    };
+    for rules in RULES.iter().filter(|rules| rules.shuts) {
+        let long = rules.half - MEETING_GAP * 0.5;
+        let named = |what: &str, name: &str| {
+            let leaf = part(rules.key, what);
+            leaf.batches.iter().any(|batch| batch.name == name)
+        };
+        for name in ["lath", "~lath"] {
+            assert!(!named("south", name) && named("north", name), "{name}");
+            let [low, high] = bounds(&part(rules.key, "north").batches, |own| own == name);
+            // This one goes the other way along the wall.
+            let [from, to] = [-high.z, -low.z];
+            assert!(
+                from < long - 0.04 && to > long + MEETING_GAP + 0.04,
+                "{from} {to}"
+            );
+            assert!(low.y < 0.15 && high.y > LEAF_HEIGHT - 0.03, "{low} {high}");
+            assert!(low.x > -0.33, "{}: {low}", rules.key);
+        }
+        // Its inner side is 25 mm out from the wood. If it lay on it, it would strike.
+        let edge = long + MEETING_GAP + 0.05;
+        assert!(nearest(rules.half, edge, 0.255) > 0.005, "{}", rules.key);
+        assert!(nearest(rules.half, edge, 0.23) < 0.0, "{}", rules.key);
+    }
 }
 
 /// Whether any of these faces comes into a box. It is asked of points a hand apart.
@@ -279,11 +323,14 @@ fn what_lies_in_the_ground_is_of_a_stone_that_gets_wet() {
     for site in &SITES {
         let stone = part(site.key, "stone");
         for batch in stone.batches.iter().filter(|b| !b.name.starts_with('~')) {
-            let floor = triangles(batch).filter(flat).count();
+            let floor: Vec<_> = triangles(batch).filter(flat).collect();
             if batch.name == "paving" {
-                assert!(floor > 50, "{}: {floor} faces of flags", site.title);
+                assert!(floor.len() > 50, "{}: {}", site.title, floor.len());
+                // The cobbles of the street that goes in through the gate lie at 0.024.
+                let low = floor.iter().flatten().map(|at| at.y).fold(1.0, f32::min);
+                assert!(low > 0.028, "{}: a flag under the street", site.title);
             } else {
-                assert_eq!(floor, 0, "{}: {} in the ground", site.title, batch.name);
+                assert!(floor.is_empty(), "{}: {}", site.title, batch.name);
             }
         }
     }
