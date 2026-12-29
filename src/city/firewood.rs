@@ -24,10 +24,10 @@ const CELLS: usize = 5;
 const ROW_M: f32 = 0.14;
 const CELL_M: f32 = WIDTH_M / CELLS as f32;
 /// How far the bark curves out, and how far a billet is from such a cut.
-const CURVE_M: f32 = 0.03;
+const CURVE_M: f32 = 0.02;
 const GAP_M: f32 = 0.004;
 /// A log that has the place of two billets, from its pith to its bark.
-const ROUND_M: f32 = 0.062;
+const ROUND_M: f32 = 0.055;
 const SIDES: usize = 6;
 
 /// What makes bark of the timber, cloven oak that has stood in the weather, and a sawn end.
@@ -35,16 +35,16 @@ const BARK: [f32; 3] = [3.0, 3.6, 4.3];
 const CLEFT: [f32; 3] = [7.5, 8.1, 8.2];
 const SAWN: [f32; 3] = [11.0, 12.4, 12.6];
 /// What a billet that has lain there for years has of each colour.
-const OLD: [f32; 3] = [0.74, 0.80, 0.90];
+const OLD: [f32; 3] = [0.58, 0.66, 0.80];
 /// And in between them it is dark.
-const WITHIN: [f32; 3] = [0.30; 3];
+const WITHIN: [f32; 3] = [0.50; 3];
 
-/// Boards in the picture without a seam, from the pith of a billet to its bark, where one begins.
+/// Boards in the picture without a seam, from the pith of a billet to its bark, where one lies.
 const BOARDS: [[f32; 2]; 4] = [
-    [0.142, 0.263],
-    [0.275, 0.388],
-    [0.538, 0.631],
-    [0.737, 0.857],
+    [0.142, 0.267],
+    [0.275, 0.392],
+    [0.538, 0.635],
+    [0.737, 0.861],
 ];
 /// How many metres one picture covers: of the bark, round a log and along it, and of the length of a
 /// cloven side.
@@ -69,6 +69,12 @@ impl Billet {
 /// All of them from the ground up, and how many cells of the topmost row nobody has burnt yet.
 fn billets(chance: &mut impl FnMut() -> f32) -> (Vec<Billet>, usize) {
     let left = 2 + (chance() * 4.0) as usize;
+    // The lines between the rows. The lowest and the highest are where they always are.
+    let line = |k: usize| {
+        let off = 0.03 * (chance() - 0.5);
+        k as f32 * ROW_M + if k % ROWS == 0 { 0.0 } else { off }
+    };
+    let lines: [f32; ROWS + 1] = std::array::from_fn(line);
     let mut all = Vec::new();
     for row in 0..ROWS {
         let cells = if row + 1 < ROWS { CELLS } else { left };
@@ -78,14 +84,15 @@ fn billets(chance: &mut impl FnMut() -> f32) -> (Vec<Billet>, usize) {
             2 if left < CELLS => left,
             _ => usize::MAX,
         };
-        let [low, high] = [row, row + 1].map(|line| line as f32 * ROW_M);
+        let (low, high) = (lines[row], lines[row + 1]);
         let end = cells as f32 * CELL_M;
-        let mut near = |at: f32| at * CELL_M + 0.04 * (chance() - 0.5);
+        let mut near = |at: f32| at * CELL_M + 0.06 * (chance() - 0.5);
         let mut foot: Vec<f32> = (0..=cells).map(|i| near(i as f32)).collect();
         let mut head: Vec<f32> = (0..=cells + 1).map(|i| near(i as f32 - 0.5)).collect();
         (foot[0], foot[cells]) = (0.0, end);
         (head[0], head[cells + 1]) = (0.0, end);
-        let cut = |i: usize, k: usize, y: f32| foot[i] + (head[k] - foot[i]) * (y - low) / ROW_M;
+        let cut =
+            |i: usize, k: usize, y: f32| foot[i] + (head[k] - foot[i]) * (y - low) / (high - low);
         // One between two cuts, with its pith at one height and the edges of its bark at another.
         let wedge = |cuts: [[usize; 2]; 2], pith: f32, bark: f32, curve: f32, open| {
             let [a, b] = cuts;
@@ -117,8 +124,9 @@ fn billets(chance: &mut impl FnMut() -> f32) -> (Vec<Billet>, usize) {
             }
             taken = i + 1 < cells && chance() < 0.09;
             all.push(if taken {
-                let middle = (foot[i] + foot[i + 1] + head[i + 1] + head[i + 2]) / 4.0;
-                let pith = vec2(middle, (low + high) / 2.0);
+                // It lies on the row below it.
+                let y = low + ROUND_M + GAP_M;
+                let pith = vec2((cut(i, i + 1, y) + cut(i + 1, i + 2, y)) / 2.0, y);
                 let turn = |k: usize| Vec2::from_angle((k % SIDES) as f32 / SIDES as f32 * TAU);
                 Billet {
                     pith,
@@ -178,7 +186,7 @@ pub(super) fn add_firewood(mesh: &mut MeshData, base: Vec3, direction: Vec2, nor
 
     for billet in &stack {
         let front = DEPTH_M - 0.03 * chance();
-        let (tone, old, from) = (0.80 + 0.34 * chance(), chance(), chance());
+        let (tone, old, from) = (0.72 + 0.42 * chance(), chance(), chance());
         let board = BOARDS[(chance() * 4.0) as usize % 4];
         let paint = |colour: [f32; 3]| -> [f32; 3] {
             std::array::from_fn(|i| colour[i] * tone * (1.0 + (OLD[i] - 1.0) * old))
