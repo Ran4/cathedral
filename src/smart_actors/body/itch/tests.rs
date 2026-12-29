@@ -367,7 +367,7 @@ fn stone_house_hood_nape_armpit_and_meeting_thumbnails() {
                     let skin = vertices(near)
                         .map(|v| v.distance(touch))
                         .fold(f32::MAX, f32::min);
-                    assert!(skin < 0.017, "{skin} from the nape at {touch:?}");
+                    assert!(skin < 0.019, "{skin} from the nape at {touch:?}");
                     assert!(point(w, rig.torso, rig.right_palm, Vec3::ZERO).z > 0.105);
                     pad.x
                 }

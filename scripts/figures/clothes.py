@@ -518,15 +518,16 @@ class Figure:
         P = self.skirt_point(A, Y)
         rows = [P]
         if self.detail != "far":
-            edge = self.skirt_point(turn, end - 3, -3.5)
+            # Further off the hem is turned in at once, and lies level so that both its sides are lit right.
+            edge = self.skirt_point(turn, end - 3, -3.5) if self.near else self.skirt_point(turn, end - 1, -6.0)
             inside = self.skirt_point(turn, end + 4, -8.0)
             up = self.skirt_point(turn, end + (110 if c.long else 90), -11.0)
             # Closed over the lining, or whoever stands below on a stair looks right through it.
             roof = np.broadcast_to(up[:-1].mean(0) + [0, 25, 0], up.shape)
-            rows += [edge[None], inside[None], up[None], roof[None]] if self.near else [inside[None], up[None], roof[None]]
+            rows += [edge[None], inside[None], up[None], roof[None]] if self.near else [edge[None], up[None], roof[None]]
         P = np.concatenate(rows)
         P[:, 0] = P[:, -1] = (P[:, 0] + P[:, -1]) / 2
-        v = np.concatenate([np.broadcast_to(k[:, None], Y.shape) * 0.97] + [np.full((1, cols), q) for q in (0.98, 0.99, 0.90, 0.90)[5 - len(rows) :]])
+        v = np.concatenate([np.broadcast_to(k[:, None], Y.shape) * 0.97] + [np.full((1, cols), q) for q in ((0.98, 0.99, 0.90, 0.90) if self.near else (0.98, 0.90, 0.90))[: len(rows) - 1]])
         u = np.broadcast_to((turn / np.pi + 1) / 2, v.shape)
         self.sheet(P, self.picture("skirt", u, v), self.skirt_weights(P, c.hem), "skirt", DYE_B if c.two else DYE_A)
 
