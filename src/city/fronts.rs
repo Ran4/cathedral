@@ -953,31 +953,20 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         ..
     } = pack::fronts(street.pack, street.name);
     let lift = |front: &Front| trial.map_or(0.0, |view| view.town_lift(front.house));
-    // Where each stretch has its middle, that of its houses.
+    // Where each stretch has its middle. In a yard there are no houses among the pieces.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
     let housed = fronts.iter().any(|front| front.kind == Kind::House);
+    // What stands in one place may be told by a house across the lane. How far away it is counts from the thing, and
+    // not from there.
+    let told_from_afar = !housed
+        && fronts
+            .iter()
+            .all(|front| front.stretch == fronts[0].stretch);
     let middles = |front: &&Front| front.kind == Kind::House || !housed;
     for front in fronts.iter().filter(middles) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
         *sum += front.middle.extend(lift(front) + HALFWAY_M).xzy();
         *count += 1.0;
-    }
-    if !housed {
-        // In a yard there are no houses among the pieces, and what stands there may be far from the walls that it is
-        // told of. There it is the middle of all that one sees, or the simple form came too near to some of it.
-        for (stretch, (sum, count)) in &mut stretches {
-            let pieces = fronts.iter().filter(|front| front.stretch == *stretch);
-            let batches = pieces.flat_map(|front| &front.batches);
-            let corners = batches.flat_map(|batch| &batch.mesh.positions);
-            let [low, high] = corners.fold([Vec2::MAX, Vec2::MIN], |[low, high], &[x, _, z]| {
-                let at = middle + vec2(x, z);
-                [low.min(at), high.max(at)]
-            });
-            if low.cmple(high).all() {
-                let there = (low + high) * 0.5 * *count;
-                *sum = vec3(there.x, sum.y, there.y);
-            }
-        }
     }
     let mut lengths = BTreeMap::<_, Length>::new();
     for front in fronts {
@@ -987,7 +976,10 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         let house = plan.buildings.iter().find(|house| house.id == front.house);
         let look = Look::of(house.unwrap_or_else(|| panic!("no {}", front.house)));
         let (sum, count) = stretches[&front.stretch];
-        let from = sum / count;
+        let mut from = sum / count;
+        if told_from_afar {
+            from = vec3(middle.x, from.y, middle.y);
+        }
         let step = vec3(middle.x, lift(&front), middle.y) - from;
         let near = front.batches.into_iter().map(|batch| (false, batch));
         let simple = front.simple.into_iter().map(|batch| (true, batch));

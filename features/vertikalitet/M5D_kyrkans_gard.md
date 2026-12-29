@@ -56,5 +56,5 @@ Ingen vagnsväg går inom 60 m (folk, 1163).
   mätsnöret, som man kliver över, stoppar ingen.
 * **Lyktan** hänger i grinden på en egen krok, 2,7 m över marken (`scripts/tally/lanterns.py`).
 * **Det som står fritt kastar skugga,** både sten och trä, också i den enkla formen. På gator är den av, för där kastar huset bakom. Det gäller nu alla gårdar i `YARDS`.
-* **På håll** byter gården till sin enkla form 110 m från mitten av det som är ritat. Prov: `a_yard_changes_its_form_far_from_all_that_stands_there`.
+* **På håll** byter gården till sin enkla form 110 m från gårdens mitt (226; −234). Prov: `a_yard_changes_its_form_far_from_all_that_stands_there`.
 * **Ingen ny materialsort.** Löven och gräset är stadens puts, som syns från båda håll.

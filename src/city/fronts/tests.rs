@@ -1558,7 +1558,7 @@ fn the_simple_form_takes_over_where_the_other_ends() {
 }
 
 /// In a yard too one sees the near form of all that is around. What stands there may be far from the walls that it is
-/// told of, so the distance is from the middle of what is drawn.
+/// told of, so the distance is not from them.
 #[test]
 fn a_yard_changes_its_form_far_from_all_that_stands_there() {
     let plan = plan::load();
