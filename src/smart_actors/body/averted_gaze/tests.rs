@@ -594,6 +594,16 @@ fn all_eight_stands_clear_the_masonry_and_keep_both_anchors() {
     }
 }
 
+/// The node of the streets nearest to where Warin has three edges left on the way from the well. It
+/// has another number after every bake.
+fn on_the_way_from_the_well(nav: &sim::NavData) -> usize {
+    let place = sim::Vec3::new(-54.446, sim::WALK_Y, -3.946);
+    let far = |node: usize| nav.node_point(node).distance(place);
+    (0..nav.node_count())
+        .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+        .unwrap()
+}
+
 #[test]
 fn the_last_steps_in_and_out_keep_moving_and_both_heads_release() {
     let engine = bellday();
@@ -603,8 +613,9 @@ fn the_last_steps_in_and_out_keep_moving_and_both_heads_release() {
     // The last three edges and lane fraction from Warin's return from
     // the well. Sample this pavement in both directions at 20 Hz.
     let route = |a, b| nav.offset_route(&nav.route_nodes(a, b).unwrap(), 0.143454316);
-    let incoming = route(7720, node);
-    let outgoing = route(node, 7720);
+    let well = on_the_way_from_the_well(nav);
+    let incoming = route(well, node);
+    let outgoing = route(node, well);
     let (mut app, pairs) = lanthorn(city, incoming[0].as_vec3());
     // Render twice per movement tick to catch a snap between samples.
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
@@ -690,7 +701,8 @@ fn every_visitor_can_pass_the_seven_occupied_stands() {
     let city = engine.world().unwrap();
     let nav = city.nav.as_ref().unwrap();
     let node = nav.place("The Lanthorn").unwrap().node;
-    let lane = nav.offset_route(&nav.route_nodes(node, 7720).unwrap(), 0.);
+    let route = nav.route_nodes(node, on_the_way_from_the_well(nav));
+    let lane = nav.offset_route(&route.unwrap(), 0.);
     let (app, pairs) = lanthorn(city, lane[0].as_vec3());
     let walls = app.world().resource::<CollisionWorld>();
     let legs = &lane[..3];
