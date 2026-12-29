@@ -1596,17 +1596,15 @@ fn no_sky_comes_through_the_gables_from_behind() {
     };
     let mut found = 0;
     for (rules, fronts) in streets() {
-        let two = |front: &&Front| front.kind == Kind::House && front.tents.len() > 1;
-        for front in fronts.fronts.iter().filter(two) {
-            if rules.most[1] == 0 {
+        for front in &fronts.fronts {
+            // A roof with its eaves to the street does not fall to the sides.
+            let gables = || front.tents.iter().filter(|tent| tent[6] > 0.0);
+            if front.kind != Kind::House || gables().count() < 2 || rules.most[1] == 0 {
                 continue;
             }
-            let eaves = front
-                .tents
-                .iter()
-                .map(|&[from, to, ridge, _, _, high, slope]| {
-                    high - slope * (to - ridge).max(ridge - from)
-                });
+            let eaves = gables().map(|&[from, to, ridge, _, _, high, slope]| {
+                high - slope * (to - ridge).max(ridge - from)
+            });
             let over = eaves.fold(f32::MIN, f32::max) + 0.3;
             let near = hidden(&front.batches, front, fronts.middle, over, true);
             let open = |backs| {
@@ -1975,7 +1973,8 @@ fn leaves_its_houses(
     let view = View::terraces();
     for (terraced, roofs) in [false, true].map(|city| (city, Roofs::new(city))) {
         let mut dry = 0;
-        for front in &fronts {
+        let city = if terraced { TERRACES } else { LEVEL };
+        for front in fronts.iter().filter(|front| front.cities & city != 0) {
             let lift = if terraced {
                 view.town_lift(front.house)
             } else {

@@ -418,8 +418,8 @@ def maker(k, land, r):
         k.pole(f.at(0.17 * cos(t), -0.03, 0.17 * sin(t)), f.at(0.11 * cos(t), 0.40, 0.11 * sin(t)), 0.022, GREY * 1.6, n=5)
     k.tint(k.oak, GREY * 1.9, 0.05)
     k.lathe(k.oak, f, [(0.0, 0.395), (0.19, 0.395), (0.19, 0.435), (0.0, 0.437)], 10)
-    stop(k, land, strip(*on_map(land, f.at(0, 0, 0), f.at(0.40, 0, 0.17)), 0.84, 0.42), f.o[1] - 0.3, f.o[1] + 0.75)
-    stop(k, land, strip((237.25, -235.45), (238.15, -235.65), 1.24, 0.05), f.o[1] - 0.4, f.o[1] + 0.6)
+    stop(k, land, strip(*on_map(land, f.at(0, 0, 0), f.at(0.40, 0, 0.17)), 0.80, 0.36), f.o[1] - 0.3, f.o[1] + 0.75)
+    stop(k, land, strip((237.25, -235.45), (238.15, -235.65), 1.24, 0.22), f.o[1] - 0.4, f.o[1] + 0.6)
     g = f.on(0, 0.437, 0)
     m, base = k.rope_batch, HIVE * 0.96 / far.ALBEDO["rope"]
     for i in range(5):
@@ -788,8 +788,8 @@ def strip_walls(k, h, city, r):
     pegs = [land.at(*(m0 + (m1 - m0) * t + np.array((out[0], out[2])) * 0.40)) for t in (0.03, 0.50, 0.98)]
     for q in pegs:
         # So low that one steps over it.
-        k.pole(q - UP * 0.1, q + UP * 0.19, 0.018, OLD * 0.9, n=5)
-    k.rope([q + UP * 0.15 for q in pegs], 0.007, base=HEMP * 1.3, n=3, slack=0.03, parts=5)
+        k.pole(q - UP * 0.1, q + UP * 0.15, 0.018, OLD * 0.9, n=5)
+    k.rope([q + UP * 0.12 for q in pegs], 0.007, base=HEMP * 1.3, n=3, slack=0.03, parts=5)
     for t in (-0.035, 1.03):
         f = land.frame(*mid(t), turn=9)
         k.block(f, (-0.13, 0.13), (-0.2, 0.62), (-0.10, 0.10), CUT * 0.9, 0.035, skip="d")
