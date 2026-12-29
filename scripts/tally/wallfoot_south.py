@@ -581,10 +581,6 @@ def river(k, foot, r):
     stall(k, foot, r)
     boom(k, foot, r)
     waiting(k, foot, r)
-    barrow_house(k, foot, r)
-    buttress(k, foot, 132.4, r, time="rains")
-    over_lane(k, foot, 117.8, "omb_i0520", 116.3, r, hung="wash", seed=4)
-    over_lane(k, foot, 122.7, "omb_i0520", 124.3, r, hung="wash", seed=8)
 
 
 # 2. "Small productive gardens survive along the inner wall where defense and poor ground prevented full building. They are narrow leases."
@@ -800,41 +796,47 @@ def wash_place(k, foot, u, d, r):
         wares.sack(k, g.on(0, 0.12 * (i % 2), 0), (0.62, 0.16 + 0.05 * (i % 3), 0.5), vec(1.05, 1.0, 0.9) * r.uniform(0.85, 1.1), r, n=8, m=3)
 
 
-@place("wall_sacks", 0)
-def leases(k, foot, r):
-    s = foot.side()
-    for row, end in zip(LOTS, ENDS):
-        kinds = ("pales", "wattle", "stones") if row is LOTS[0] else ("rails", "pales", "rails")
-        for i, (a, b) in enumerate(zip(row, row[1:])):
-            last, high = i == len(row) - 2, 1.10 if kinds[i] != "stones" else 0.85
-            gone = row is LOTS[1] and last
-            # Its own side, and the front with its gate. The next one has the other side.
-            fence(k, foot, [(a, end), (b if not gone else b - 4.0, end)], kinds[i], high, gate=(b - a - 1.7, 1.15, 58) if not gone else None, r=r, inside=-1)
-            # Between two of them there are rails, but on the side that one comes from there is what stands in front.
-            fence(k, foot, [(a, 0.62), (a, end)], kinds[i] if i == 0 and row is LOTS[0] else "rails", 1.0, r=r, inside=-1)
-            if last:
-                fence(k, foot, [(b, end if not gone else 5.0), (b, 0.62)], "rails", 1.0, r=r, inside=-1)
-    first, second = LOTS
-    # The tutor's, with a slip at both ends of every row.
+def plots(k, foot, row, end, kinds, r, open_side=False):
+    """The fences of three leases beside each other. Each has its own kind in front, with a gate, and between them there are rails. With
+    `open_side` the last of them has fallen away at its corner, and it has no gate, for nobody goes there."""
+    for i, (a, b) in enumerate(zip(row, row[1:])):
+        last, high = i == len(row) - 2, 1.10 if kinds[i] != "stones" else 0.85
+        gone = open_side and last
+        fence(k, foot, [(a, end), (b if not gone else b - 4.0, end)], kinds[i], high, gate=(b - a - 1.7, 1.15, 58) if not gone else None, r=r, inside=-1)
+        fence(k, foot, [(a, 0.62), (a, end)], kinds[i] if kinds[i] == "pales" and i == 0 else "rails", 1.0, r=r, inside=-1)
+        if last:
+            fence(k, foot, [(b, end if not gone else 5.0), (b, 0.62)], "rails", 1.0, r=r, inside=-1)
+
+
+@place("wall_slips", 0)
+def slips(k, foot, r):
+    """Three leases in the corner. The tutor has a slip at both ends of every row, the binder grows flax for thread, and the accountant has
+    sixteen beds of the same size."""
+    s, first = foot.side(), LOTS[0]
+    shed(k, foot, 14.4, 8.0, 4.6, back=4.1, front=2.62, roof="shakes", sides=("boards", "boards"), before="low", within=filled("tools", share=0.6), r=r)
+    plots(k, foot, first, ENDS[0], ("pales", "wattle", "stones"), r)
+    weeds(k, foot, (first[0], first[3]), (ENDS[0] + 0.05, ENDS[0] + 0.35), 40, r)
     rows(k, foot, first[0] + 0.7, (1.6, ENDS[0] - 1.5), ("leek", "kale", "cabbage", "leek", "beans", "cabbage", "leek", "kale"), r)
     if not foot.afar:
         for i in range(8):
             for d in (1.3, ENDS[0] - 1.2):
                 label(k, foot, s, first[0] + 0.7 + 0.475 + 1.37 * i, d, r)
-    # The binder's: flax for thread. One bundle has been pulled, and stands to dry.
     for u in ((first[1] + 4.1, first[1] + 7.5), (first[1] + 8.2, first[2] - 0.6)):
         flax(k, foot, u, (1.2, ENDS[0] - 0.9), r)
     shed(k, foot, first[1] + 0.35, 3.1, 2.5, back=3.4, front=2.65, roof="thatch", sides=("wattle", "wattle"), within=filled("tools"), r=r)
-    # The accountant's.
     squares(k, foot, first[2] + 0.95, 1.5, r)
-    # Those of people from the lofts: beans, what goes in a pot, and one that nobody has touched.
+
+
+@place("wall_sacks", 0)
+def lofts(k, foot, r):
+    """The sacks of the Seven Lofts, washed and hung over the lane, and three leases of people who work there. One nobody has touched."""
+    second = LOTS[1]
+    plots(k, foot, second, ENDS[1], ("rails", "pales", "rails"), r, True)
     rows(k, foot, second[0] + 0.8, (1.6, ENDS[1] - 1.5), ("beans", "beans", "leek", "cabbage", "bare", "leek", "beans", "beans"), r)
     rows(k, foot, second[1] + 5.4, (1.6, ENDS[1] - 1.5), ("cabbage", "leek", "bare", "kale", "cabbage"), r)
     shed(k, foot, second[1] + 1.6, 3.2, 2.5, back=3.4, front=2.65, roof="shakes", sides=("boards", "low"), r=r)
     rows(k, foot, second[2] + 0.8, (1.6, ENDS[1] - 2.5), ("fallow", None, "fallow", None, None, "fallow"), r)
     weeds(k, foot, (second[2] + 0.3, second[3] + 0.6), (0.6, ENDS[1] + 0.3), 80, r, (0.30, 0.80))
-    weeds(k, foot, (first[0], first[3]), (ENDS[0] + 0.05, ENDS[0] + 0.35), 40, r)
-    shed(k, foot, 14.4, 8.0, 4.6, back=4.1, front=2.62, roof="shakes", sides=("boards", "boards"), before="low", within=filled("tools", share=0.6), r=r)
     for i, u in enumerate((61.22, 68.72, 76.22, 83.72, 91.22)):
         sacks(k, foot, u, (13.40, 22.7), r, seed=20 + i)
     wash_place(k, foot, 78.6, 19.9, r)
@@ -1068,8 +1070,6 @@ def bark(k, foot, r):
     rick(k, foot, (220.6, 227.0), (11.6, 16.6), 1.35, r, show=(-1,))
     rick(k, foot, (228.8, 235.0), (11.6, 16.6), 0.95, r, show=(1,))
     buttress(k, foot, 203.1, r, time="old")
-    stair(k, foot, 296.0, r)
-    shed(k, foot, 317.0, 8.0, 4.6, back=4.0, front=2.4, roof="boards", sides=("boards", "low"), within=filled("tools"), r=r)
 
 
 # 4. Shoring, and what was agreed about it.
@@ -1436,6 +1436,14 @@ def barrow_house(k, foot, r):
         foot.stops(k, s, (a - w / 2 - 0.05, a + w / 2 + 0.05), (b - 0.68, b + 0.68), 1.3)
 
 
+@place("wall_barrow", 5)
+def barrow(k, foot, r):
+    barrow_house(k, foot, r)
+    buttress(k, foot, 132.4, r, time="rains")
+    over_lane(k, foot, 117.8, "omb_i0520", 116.3, r, hung="wash", seed=4)
+    over_lane(k, foot, 122.7, "omb_i0520", 124.3, r, hung="wash", seed=8)
+
+
 def planking(k, foot, t, u, top, r, tone):
     """Boards side by side, seen from both sides."""
     a = u[0]
@@ -1489,12 +1497,24 @@ def reed(k, foot, r):
     weeds(k, foot, (22.0, 43.0), (0.7, 1.6), 24, r)
 
 
+@place("wall_watch", 4)
+def watch(k, foot, r):
+    """The first of the two stairs on this side, and a shed with the spades that the watch clears the walk with."""
+    stair(k, foot, 296.0, r)
+    shed(k, foot, 317.0, 8.0, 4.6, back=4.0, front=2.4, roof="boards", sides=("boards", "low"), within=filled("tools"), r=r)
+
+
 @place("wall_yarn", 5)
 def yarn(k, foot, r):
     lumber(k, foot, (154.3, 162.3), (1.5, 3.1), 1.35, r)
     leaning(k, foot, (163.4, 167.0), 7, 6.0, r)
     over_lane(k, foot, 181.3, "omb_i0106", 182.7, r, seed=5)
     over_lane(k, foot, 193.4, "omb_i0439", 191.8, r, seed=11)
+
+
+@place("wall_byre", 5)
+def byre(k, foot, r):
+    """Brushwood, and a shed with hay in it whose beasts are out by day."""
     faggots(k, foot, (231.3, 239.3), (1.5, 2.9), 4, r)
     fence(k, foot, [(251.3, 0.6), (251.3, 6.6), (263.3, 6.6), (263.3, 0.6)], "rails", 1.15, gate=(16.5, 2.3, 75), r=r, inside=-1)
     shed(k, foot, 253.3, 6.2, 4.0, back=3.9, front=2.35, roof="thatch", sides=("wattle", "wattle"), before="low", within=filled("hay", up=0.8), r=r)
@@ -1511,15 +1531,25 @@ def corner(k, foot, r):
 def west(k, foot, r):
     shed(k, foot, 14.4, 7.0, 4.6, back=4.0, front=2.4, roof="thatch", sides=("boards", "low"), r=r)
     shed(k, foot, 47.8, 7.6, 4.8, back=4.2, front=2.5, roof="boards", sides=("boards", "boards"), before="low", within=filled("tools"), r=r)
+
+
+@place("wall_mended", 6)
+def mended(k, foot, r):
+    """A pier that went up in the Hammering, and boards that were meant for its scaffold."""
     buttress(k, foot, 80.2, r, time="hammering")
     lumber(k, foot, (100.1, 107.1), (1.5, 3.1), 1.2, r)
 
 
-@place("wall_ovens", 6)
-def ovens(k, foot, r):
+@place("wall_alley", 6)
+def alley(k, foot, r):
+    """Wood for the winter, bought while it is cheap, and washing over the narrow place."""
     cordwood(k, foot, (141.1, 150.1), (1.6, 2.8), 1.5, r)
     buttress(k, foot, 180.2, r, time="old", high=7.6, wide=2.2)
     over_lane(k, foot, 210.1, "omb_i0492", 210.4, r, hung="wash", seed=7)
+
+
+@place("wall_ovens", 6)
+def ovens(k, foot, r):
     # By the oven that they share: what is his, and what is hers, and a fence between that both have paid for.
     for line_, kind in (([(241.1, 12.3), (241.1, 7.4), (249.7, 7.4)], "wattle"), ([(253.1, 7.3), (253.1, 12.6)], "pales"), ([(256.5, 7.4), (265.6, 7.4), (265.6, 12.4)], "rails")):
         fence(k, foot, line_, kind, 1.25 if kind != "pales" else 1.75, r=r, inside=-1)

@@ -215,7 +215,7 @@ static STREETS: [Street; 26] = [
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 17] = [
+static YARDS: [Street; 35] = [
     Street {
         name: "the yards within the Wool Gate",
         file: "wool_yards",
@@ -319,6 +319,116 @@ static YARDS: [Street; 17] = [
         file: "wall_river_gates",
         pack: include_bytes!("../../assets/places/wall_river_gates.bin"),
         told: include_str!("../../assets/places/wall_river_gates.tsv"),
+    },
+    // And in the south, the west and the north-west corner
+    // (`features/vertikalitet/M15B_murens_fot_soder.md`).
+    Street {
+        name: "the shed of casks and the wood by the Reed Postern",
+        file: "wall_reed",
+        pack: include_bytes!("../../assets/places/wall_reed.bin"),
+        told: include_str!("../../assets/places/wall_reed.tsv"),
+    },
+    Street {
+        name: "the boat on legs, keel up",
+        file: "wall_boat",
+        pack: include_bytes!("../../assets/places/wall_boat.bin"),
+        told: include_str!("../../assets/places/wall_boat.tsv"),
+    },
+    Street {
+        name: "the mill for bark and the ricks",
+        file: "wall_bark",
+        pack: include_bytes!("../../assets/places/wall_bark.bin"),
+        told: include_str!("../../assets/places/wall_bark.tsv"),
+    },
+    Street {
+        name: "the stair of the watch in the south",
+        file: "wall_watch",
+        pack: include_bytes!("../../assets/places/wall_watch.bin"),
+        told: include_str!("../../assets/places/wall_watch.tsv"),
+    },
+    Street {
+        name: "the first Stone House and the bays for loads, within the River Gate",
+        file: "wall_river",
+        pack: include_bytes!("../../assets/places/wall_river.bin"),
+        told: include_str!("../../assets/places/wall_river.tsv"),
+    },
+    Street {
+        name: "the house of the barrow",
+        file: "wall_barrow",
+        pack: include_bytes!("../../assets/places/wall_barrow.bin"),
+        told: include_str!("../../assets/places/wall_barrow.tsv"),
+    },
+    Street {
+        name: "the boards, the poles and the yarn on lines behind the river ward",
+        file: "wall_yarn",
+        pack: include_bytes!("../../assets/places/wall_yarn.bin"),
+        told: include_str!("../../assets/places/wall_yarn.tsv"),
+    },
+    Street {
+        name: "the brushwood and the shed of hay behind the river ward",
+        file: "wall_byre",
+        pack: include_bytes!("../../assets/places/wall_byre.bin"),
+        told: include_str!("../../assets/places/wall_byre.tsv"),
+    },
+    Street {
+        name: "the wood within pales in the south-west corner",
+        file: "wall_corner",
+        pack: include_bytes!("../../assets/places/wall_corner.bin"),
+        told: include_str!("../../assets/places/wall_corner.tsv"),
+    },
+    Street {
+        name: "the empty shed and the shed of tools in the west",
+        file: "wall_west",
+        pack: include_bytes!("../../assets/places/wall_west.bin"),
+        told: include_str!("../../assets/places/wall_west.tsv"),
+    },
+    Street {
+        name: "the pier and the boards in the west",
+        file: "wall_mended",
+        pack: include_bytes!("../../assets/places/wall_mended.bin"),
+        told: include_str!("../../assets/places/wall_mended.tsv"),
+    },
+    Street {
+        name: "the wood and the washing by the narrow place in the west",
+        file: "wall_alley",
+        pack: include_bytes!("../../assets/places/wall_alley.bin"),
+        told: include_str!("../../assets/places/wall_alley.tsv"),
+    },
+    Street {
+        name: "the brushwood and the casks by the shared oven",
+        file: "wall_ovens",
+        pack: include_bytes!("../../assets/places/wall_ovens.bin"),
+        told: include_str!("../../assets/places/wall_ovens.tsv"),
+    },
+    Street {
+        name: "the pack saddles within the Wool Gate",
+        file: "wall_saddles",
+        pack: include_bytes!("../../assets/places/wall_saddles.bin"),
+        told: include_str!("../../assets/places/wall_saddles.tsv"),
+    },
+    Street {
+        name: "the shores between the wall and two houses",
+        file: "wall_shores",
+        pack: include_bytes!("../../assets/places/wall_shores.bin"),
+        told: include_str!("../../assets/places/wall_shores.tsv"),
+    },
+    Street {
+        name: "the stair of the watch in the north-west",
+        file: "wall_stair",
+        pack: include_bytes!("../../assets/places/wall_stair.bin"),
+        told: include_str!("../../assets/places/wall_stair.tsv"),
+    },
+    Street {
+        name: "the leases of the tutor, the binder and the accountant",
+        file: "wall_slips",
+        pack: include_bytes!("../../assets/places/wall_slips.bin"),
+        told: include_str!("../../assets/places/wall_slips.tsv"),
+    },
+    Street {
+        name: "the sacks of the Seven Lofts and the leases beside them",
+        file: "wall_sacks",
+        pack: include_bytes!("../../assets/places/wall_sacks.bin"),
+        told: include_str!("../../assets/places/wall_sacks.tsv"),
     },
 ];
 

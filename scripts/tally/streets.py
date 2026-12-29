@@ -723,12 +723,13 @@ PARISH = Street(
 )
 
 
-def wall_foot(name, middle, house, edge, site, walk):
+def wall_foot(name, middle, house, edge, site, walk, far=95.0):
     """A length of the ground along the foot of the city wall (`wallfoot.py`). It is told by a wall of a house across the lane, that the city
     builds as ever: `edge` is the number of that wall. `site` is where its ground is measured, from and to along X and along Z, `middle`
-    is its middle on the map, and one walks along `walk` in the pictures. The piece with the same name builds it."""
+    is its middle on the map, and one walks along `walk` in the pictures. The piece with the same name builds it. No part of it is farther than 45
+    metres from `middle`. The simple form takes over `far` from the wall of the house, so that is close by, or `far` is longer."""
     return Street(
-        name, middle, {house: edge}, width=20.0, dice=(17760, 171000, 172000, 17790, 17820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=95.0,
+        name, middle, {house: edge}, width=20.0, dice=(17760, 171000, 172000, 17790, 17820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=far,
         own={house: name}, site=site, walk=walk,
     )
 
@@ -754,18 +755,24 @@ NORTH_WALL = (
 
 # Those in the south, the west and the north-west corner (`wallfoot_south.py`).
 SOUTH_WALL = (
-    wall_foot("wall_river", (-338.0, -22.0), "omb_i0261", 0, (-360.0, -314.0, -60.0, 56.0), [(-336, -58), (-331, 22)]),
-    wall_foot("wall_sacks", (326.0, 256.0), "omb_i0016", 1, (284.0, 347.0, 200.0, 336.0), [(319, 296), (325, 214)]),
-    wall_foot("wall_bark", (-331.0, -224.0), "omb_i0007", 0, (-356.0, -305.0, -270.0, -132.0), [(-333, -262), (-336, -196)]),
-    wall_foot("wall_shores", (158.0, 331.0), "omb_i0319", 0, (120.0, 212.0, 310.0, 344.0), [(140, 335), (178, 336)]),
-    wall_foot("wall_boat", (-322.0, -320.0), "omb_i0304", 3, (-346.0, -285.0, -346.0, -300.0), [(-323, -340), (-325, -300)]),
-    wall_foot("wall_saddles", (32.0, 326.0), "omb_f0232", 1, (5.0, 100.0, 296.0, 344.0), [(8, 326), (56, 326)]),
-    wall_foot("wall_reed", (-306.0, -426.0), "omb_i0303", 0, (-326.0, -285.0, -446.0, -410.0), [(-303, -443), (-309, -408)]),
-    wall_foot("wall_yarn", (-335.0, 122.0), "omb_f0353", 0, (-354.0, -314.0, 62.0, 184.0), [(-337, 66), (-330, 178)]),
-    wall_foot("wall_corner", (-325.0, 309.0), "omb_i0557", 0, (-342.0, -306.0, 284.0, 334.0), [(-324, 286), (-318, 330)]),
-    wall_foot("wall_west", (-272.0, 326.0), "omb_i0298", 3, (-324.0, -220.0, 312.0, 344.0), [(-320, 330), (-222, 330)]),
-    wall_foot("wall_ovens", (-128.0, 326.0), "omb_i0344", 0, (-196.0, -62.0, 312.0, 344.0), [(-194, 331), (-64, 331)]),
-    wall_foot("wall_stair", (275.0, 326.0), "omb_i0301", 0, (230.0, 328.0, 306.0, 344.0), [(232, 331), (322, 330)]),
+    wall_foot("wall_reed", (-309.0, -427.0), "omb_i0303", 2, (-326.0, -285.0, -446.0, -410.0), [(-303, -443), (-309, -408)]),
+    wall_foot("wall_boat", (-320.0, -327.0), "omb_f0369", 0, (-334.0, -304.0, -350.0, -304.0), [(-319, -347), (-324, -302)]),
+    wall_foot("wall_bark", (-330.0, -230.5), "omb_i0007", 0, (-348.0, -304.0, -268.0, -192.0), [(-333, -262), (-336, -196)], 125.0),
+    wall_foot("wall_watch", (-344.0, -153.0), "omb_f0367", 0, (-356.0, -330.0, -178.0, -130.0), [(-338, -176), (-343, -132)]),
+    wall_foot("wall_river", (-340.5, -21.0), "omb_i0261", 0, (-360.0, -322.0, -58.0, 16.0), [(-336, -56), (-331, 14)], 125.0),
+    wall_foot("wall_barrow", (-341.0, 30.0), "omb_i0520", 0, (-358.0, -322.0, 6.0, 58.0), [(-331, 8), (-342, 56)]),
+    wall_foot("wall_yarn", (-341.0, 89.5), "omb_i0106", 0, (-354.0, -322.0, 62.0, 118.0), [(-337, 66), (-342, 116)]),
+    wall_foot("wall_byre", (-337.0, 162.0), "omb_f0351", 0, (-350.0, -324.0, 138.0, 188.0), [(-337, 140), (-332, 186)]),
+    wall_foot("wall_corner", (-326.0, 309.0), "omb_i0557", 0, (-342.0, -306.0, 284.0, 334.0), [(-324, 286), (-318, 330)]),
+    wall_foot("wall_west", (-297.5, 333.0), "omb_i0298", 3, (-324.0, -268.0, 312.0, 344.0), [(-320, 330), (-270, 330)]),
+    wall_foot("wall_mended", (-239.5, 333.0), "omb_i0361", 3, (-260.0, -218.0, 312.0, 344.0), [(-258, 330), (-220, 330)]),
+    wall_foot("wall_alley", (-156.5, 333.0), "omb_i0429", 0, (-198.0, -114.0, 312.0, 344.0), [(-194, 331), (-116, 333)]),
+    wall_foot("wall_ovens", (-79.5, 330.0), "omb_i0031", 0, (-98.0, -60.0, 312.0, 344.0), [(-96, 332), (-62, 332)]),
+    wall_foot("wall_saddles", (52.5, 331.0), "omb_i0545", 2, (5.0, 100.0, 296.0, 344.0), [(8, 326), (96, 333)]),
+    wall_foot("wall_shores", (166.0, 331.0), "omb_f0252", 0, (120.0, 212.0, 310.0, 344.0), [(124, 333), (210, 333)]),
+    wall_foot("wall_stair", (276.0, 333.0), "omb_i0301", 0, (230.0, 328.0, 306.0, 344.0), [(232, 331), (322, 330)]),
+    wall_foot("wall_slips", (327.5, 295.0), "omb_i0510", 3, (304.0, 347.0, 258.0, 336.0), [(320, 330), (319, 262)]),
+    wall_foot("wall_sacks", (329.0, 244.0), "omb_i0016", 2, (302.0, 350.0, 198.0, 290.0), [(319, 288), (325, 202)], 125.0),
 )
 
 STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, PROOF, *NORTH_WALL, *SOUTH_WALL)}

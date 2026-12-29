@@ -2002,8 +2002,9 @@ fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
     for (file, house, roofs, triangles) in places {
         leaves_its_houses(file, &[house], roofs, triangles);
     }
+    // The rest are those in the south and the west.
     let by_the_wall = YARDS.iter().filter(|yard| yard.file.starts_with(WALL));
-    assert_eq!(by_the_wall.count(), 12);
+    assert_eq!(by_the_wall.count(), 12 + 18);
 }
 
 /// The houses of a yard, how many roofs it has in a city, and how many triangles, close by and far away.
