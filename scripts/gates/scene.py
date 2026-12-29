@@ -9,6 +9,7 @@ in where it has laid its streets, so its tools are known here.
 from struct import unpack_from as unpack
 
 sys.path.append(str(ROOT / "scripts/gates"))
+import json  # noqa: E402
 import os  # noqa: E402
 
 import gatehouse  # noqa: E402
@@ -17,9 +18,11 @@ GATE = gatehouse.ALL[OPT["gate"]].GATE
 # From the plan of the gate to that of the city.
 BACK = np.array([[cos(radians(-GATE.turn)), 0, sin(radians(GATE.turn))], [0, 1, 0], [-sin(radians(GATE.turn)), 0, cos(radians(-GATE.turn))]]).round(9)
 SHUT = 1.0 - float(OPT["open"] or 1)
+# Whether the wall still stands in the openings of the two gates that lie at a corner, as it did before the fifty-third build.
+STUMPS = "GATES_STUMPS" in os.environ
 AT = np.array((GATE.middle[0] - PLACE[0], float(ground(*GATE.middle)) - BASE, GATE.middle[1] - PLACE[1]))
 city["slate"] = material("slate", linear((0.72, 0.75, 0.78)), T / "ombreval_slate.png", both=True)
-STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"], tile=own["tile"], plaster=city["plaster"])
+STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"], tile=own["tile"], plaster=city["plaster"], paving=city["paving"])
 
 
 def records(data):
@@ -130,9 +133,65 @@ def laid(xs, zs, height):
     mesh("before the gate", p, None, np.stack([X, Z], -1).reshape(-1, 2) / 4.0, trodden(X, Z), np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)]), city["cobbles"])
 
 
+def wall():
+    """The wall of the city where the game has it (`build_fortifications`), with its towers, as far as one sees it from here."""
+    ring = np.array(json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["wall_polygon_xz"], float)
+    towers = list(ring)
+    for i, a in enumerate(ring):
+        b = ring[(i + 1) % len(ring)]
+        long = np.hypot(*(b - a))
+        way, count = (b - a) / long, int(long // 115) + 1
+        towers += [a + (b - a) * j / count for j in range(1, count)]
+        gaps = []
+        for own_ in gatehouse.GATES.values():
+            at, wide = np.array(own_.GATE.middle), dict(river=37.0, stone=28.0).get(own_.GATE.name, 18.0)
+            u = (at - a) @ way
+            if 0 <= u <= long and np.hypot(*(a + way * u - at)) <= 32:
+                gaps.append((u - wide / 2, u + wide / 2))
+            # What is left of the two that lie at a corner is cut out of the next side, by whole bays of eight metres.
+            c = ring[i - 1]
+            back, v = np.hypot(*(a - c)), (at - c) @ (a - c) / np.hypot(*(a - c))
+            if not STUMPS and 0 <= v <= back < v + wide / 2 and np.hypot(*(c + (a - c) / back * v - at)) <= 32:
+                bay = long / np.ceil(long / 8)
+                gaps.append((0.0, np.ceil((v + wide / 2 - back) / bay) * bay))
+        edges = [0.0, *(e for gap in sorted(gaps) for e in gap), long]
+        for u0, u1 in zip(edges[::2], edges[1::2]):
+            u0, u1 = max(u0, 0.0), min(u1, long)
+            if u1 - u0 < 0.2:
+                continue
+            side = np.array((-way[1], way[0]))
+            for half, y0, y1, m in ((1.6, -1.0, 14.0, "limestone"), (2.35, 14.0, 14.24, "paving")):
+                q = [a + way * u0 - side * half, a + way * u1 - side * half, a + way * u1 + side * half, a + way * u0 + side * half]
+                prism(q, y0, y1, city[m], 7.0 if m == "limestone" else 4.0)
+    for k, at in enumerate(towers):
+        if min(np.hypot(*(at - own_.GATE.middle)) for own_ in gatehouse.GATES.values()) < 23 or np.hypot(*(at - (-318.5, -374.5))) < 12:
+            continue
+        seed = 2166136261
+        for letter in f"wall-tower-{k}".encode():
+            seed = (seed ^ letter) * 16777619 & 0xFFFFFFFF
+        r, high = 6 * 2**0.5, 18 + seed % 500 / 100
+        prism([at + (0, -r), at + (r, 0), at + (0, r), at + (-r, 0)], -1.0, high, city["limestone"], 7.0)
+        eaves, tip = [np.array((*(at + np.array(e) * 6.65 * 2**0.5), high - 0.4)) for e in ((0, -1), (1, 0), (0, 1), (-1, 0))], np.array((*at, high + 4.8))
+        for p, q in zip(eaves, eaves[1:] + eaves[:1]):
+            c = np.array([(e[0] - PLACE[0], e[2] + AT[1], e[1] - PLACE[1]) for e in (p, q, tip)])
+            mesh("roof", c, None, np.array([(0, 0), (9.4, 0), (4.7, -7)]) / 7, np.ones((3, 3)), np.array([(0, 1, 2)]), city["slate"])
+
+
+def prism(q, y0, y1, m, span):
+    """A box of the plan. Its picture goes on round it."""
+    for a, b in zip(q, q[1:] + q[:1]):
+        if min(np.hypot(*(a - GATE.middle)), np.hypot(*(b - GATE.middle)), abs(np.cross(np.append(b - a, 0), np.append(np.array(GATE.middle) - a, 0))[2]) / max(np.hypot(*(b - a)), 1e-6)) > 160:
+            continue
+        p = np.array([(e[0] - PLACE[0], y + AT[1], e[1] - PLACE[1]) for e, y in ((a, y0), (b, y0), (b, y1), (a, y1))])
+        long = np.hypot(*(b - a))
+        mesh("wall of the city", p, None, np.array([(0, -y0), (long, -y0), (long, -y1), (0, -y1)]) / span, np.ones((4, 3)), np.array([(0, 1, 2), (0, 2, 3)]), m)
+    p = np.array([(e[0] - PLACE[0], y1 + AT[1], e[1] - PLACE[1]) for e in q])
+    mesh("wall of the city", p, None, np.array(q) / span, np.ones((4, 3)), np.array([(0, 2, 1), (0, 3, 2)]), m)
+
+
+wall()
+
 if GATE.name == "river":
-    for z in ((-240.0, -136.0), (-53.0, 60.0)):
-        crate((-356.5, -350.5), (-1, 13), z, city["limestone"])
     deck = 0.0
     if grid is not None:
         deck = -0.445
@@ -151,9 +210,7 @@ if GATE.name == "river":
     crate((-900.0, -404.0), (deck - 3, deck - 1.35), (-700.0, 500.0), material("river", (0.030, 0.045, 0.050), rough=0.22, both=True))
 
 if GATE.name == "stone":
-    # The wall of the city, the road out through the fields, and the ground before the ditch.
-    for z in ((-30.0, 60.5), (128.5, 230.0)):
-        crate((343.5, 349.5), (-1, 13), z, city["limestone"])
+    # The road out through the fields, and the ground before the ditch.
     p = np.array([(333.0, -0.05, -300.0), (333.0, -0.05, 500.0), (420.0, -0.05, 500.0), (420.0, -0.05, -300.0), (900.0, 16.0, 500.0), (900.0, 16.0, -300.0)]) + (-PLACE[0], AT[1], -PLACE[1])
     mesh("fields", p, None, np.array([(0, 0), (80, 0), (80, 9), (0, 9), (80, 57), (0, 57)], float), np.full((6, 3), (0.62, 0.72, 0.40)), np.array([(0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5)]), city["yard_ground"])
     # The road is of earth and lime beyond the towers.
@@ -168,9 +225,6 @@ if GATE.name == "stone":
 elif GATE.name in ("wool", "harne"):
     # The same, on the side that the gate has them.
     (mx, mz), out = GATE.middle, 1 if GATE.name == "wool" else -1
-    wall = tuple(sorted((mz - 3.0, mz + 3.0)))
-    for x in ((mx - 140.0, mx - 29.0), (mx + 29.0, mx + 140.0)):
-        crate(x, (-1, 13), wall, city["limestone"])
     laid(np.arange(mx - 7.6, mx + 7.7, 0.5), np.arange(mz - 14.0, mz + 14.1, 0.5), lambda X, Z: np.full(np.shape(X), AT[1] - 0.02))
     near, far, end = mz + out * 12.5, mz + out * 90.0, mz + out * 560.0
     p = np.array([(mx - 400, -0.05, near), (mx + 400, -0.05, near), (mx + 400, -0.05, far), (mx - 400, -0.05, far), (mx + 400, 16.0, end), (mx - 400, 16.0, end)]) + (-PLACE[0], AT[1], -PLACE[1])
