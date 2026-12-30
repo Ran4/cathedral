@@ -1,4 +1,4 @@
-Status: 2026-12-30 · **planen är godkänd (1172). Alla platser är skrivna i en första form på `vertical/t10-murfot-55`** och tre av dem är ritade som utkast. Inget är
+Status: 2026-12-30 · **planen är godkänd (1172). Alla tretton sträckor är skrivna på `vertical/t10-murfot-55`,** ritade i Blender och rättade efter det. Inget är
 kompilerat, provkört, mätt eller sett i spelet.
 
 # M15 · Vid murens fot, norr och öster
