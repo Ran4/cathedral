@@ -112,7 +112,12 @@ def front(h):
             foot = p.feet[storey]
             head = p.feet[storey + 1] + 0.1 if storey + 1 in p.outs else h.eave
             boards = p.boarded[storey]
-            flat(k.oak if boards else k.plaster, s, (p.a, p.b), (foot, head), out - 0.09, p.oak * 0.75 if boards else p.lime * 0.85)
+            clad = getattr(p, "clad", {}).get(storey)
+            if clad is not None:
+                # A wall hung with tiles (`opposite.py`).
+                flat(k.dark, s, (p.a, p.b), (foot, head), out - 0.02, np.minimum(clad / DARK, BRIGHT))
+            else:
+                flat(k.oak if boards else k.plaster, s, (p.a, p.b), (foot, head), out - 0.09, p.oak * 0.75 if boards else p.lime * 0.85)
             flat(k.oak, s, (p.a, p.b), (foot, foot + 0.34), out + 0.03, wood, 0)
             flat(k.oak, s, (p.a, p.b), (head - 0.2, head), out, wood, 0)
             if out - before > 0.05:
@@ -179,6 +184,10 @@ def front(h):
     for u, arm_y, out, near, wide, high, middle, tone in h.boards:
         k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0, ends=False)
         k.plain(k.dark, s.frame(u, middle, 0), (-0.035, 0.035), (-high / 2, high / 2), (near, near + wide), vec(0.75, 0.34, 0.26), skip="ud", spread=0)
+    if h.id in h.street.across:
+        import opposite
+
+        opposite.afar(k, h)
     for name, share in SEEN.items():
         b = k.batches[name]
         b.c = [np.asarray(colour, float)[:3] * share for colour in b.c]

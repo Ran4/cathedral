@@ -32,6 +32,7 @@ import chapter  # noqa: E402
 import far  # noqa: E402
 import glaziers  # noqa: E402
 import lane  # noqa: E402
+import opposite  # noqa: E402
 import parish  # noqa: E402
 import portway  # noqa: E402
 import sides  # noqa: E402
@@ -197,6 +198,8 @@ class Street:
         # How finely it is made: the tiles and the plaster in larger pieces and less for sale. For a street
         # with less to spend.
         self.rolls, self.grids, self.wares = 0.4, (0.9, 1.15), 1.0
+        # What each of the houses across from the places by the city wall has of its own (`opposite.py`).
+        self.across = {}
         # Has it so many triangles that there is hardly room for more? Then the backs of the pots in its stalls are left
         # out, and only the place under a lantern gets better wares.
         self.full = False
@@ -665,6 +668,9 @@ def front(k, h, r):
             elif h.street.tanned.get(h.id) == n and storey == h.levels - 1:
                 slip.louvres(k, wood, h, p, (sill, head), out, r)
                 below = []
+            elif (made := opposite.storey(k, wood, h, p, (sill, head), storey, out, r)) is not None:
+                below = made
+                boarded[storey] = p.boarded[storey] = False
             else:
                 below = storey_wall(k, wood, h, s.moved(out), p, (sill, head), storey, r, boarded[storey], bay)
             if boarded[storey] and (storey + 1 == h.levels or p.outs[storey + 1] - out > 0.05):
@@ -740,7 +746,11 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     # A closed bay: a box with a window all round, and a small roof that leans on the wall.
     if bay:
         c, w, deep = p.mid + r.uniform(-0.12, 0.12) * p.wide, *h.street.oriels.get(h.id, (1.35, 0.72))
-        closed_bay(k, wood, face, c, w, deep, foot, head, p, h, r, h.id in h.street.oriels)
+        if opposite.kind(h) == "watch":
+            c = h.street.across[h.id][1] * h.wide
+            opposite.blind_bay(k, wood, face, c, w, deep, foot, head, p, h, r)
+        else:
+            closed_bay(k, wood, face, c, w, deep, foot, head, p, h, r, h.id in h.street.oriels)
     bridge = h.street.bridge
     at_bridge = h.along(bridge[2]) if bridge and h.id in bridge[:2] else 99.0
     w_bay = w if bay else 0.0
@@ -1257,7 +1267,7 @@ def arm(k, h, where, what, r):
         k.beam(s.at(u, root - y, wall(root - y) + 0.03), s.at(u, root + (tip - root) * t - 0.1, out + (reach - out) * t), 0.16, 0.19, tone * 0.95, chip=0.014)
     end = s.frame(u, tip - 0.22, reach - 0.25)
     k.pulley(end, 0.2, OLD * 0.45)
-    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62), panes=(1.10, 0.36, 0.60))[what]
+    size = dict(bale=(1.25, 0.8, 1.0), basket=(1.3, 0.55, 1.3), cask=(0.8, 1.05, 0.8), coils=(1.0, 0.95, 0.42), bell=(0.98, 0.95, 0.98), planks=(2.2, 0.34, 0.50), stone=(0.86, 0.58, 0.60), salt=(1.15, 0.74, 0.9), wheel=(1.1, 1.1, 0.24), beef=(0.40, 2.00, 0.62), panes=(1.10, 0.36, 0.60), buckets=(1.05, 1.62, 1.05), sacks=(0.95, 0.88, 0.55), bark=(0.95, 0.88, 0.55))[what]
     sling = 0.85 if tip - floor > 3.2 else 0.5
     room = tip - 0.75 - sling - size[1] - floor
     if room < 0:
@@ -1305,6 +1315,10 @@ def arm(k, h, where, what, r):
         cartway.beef(k, half_ox, size)
     elif what == "panes":
         westway.straw_crate(k, load, size, ("green", "sky", "amber", "teal", "pale"), r, tall=0.50)
+    elif what == "buckets":
+        opposite.buckets(k, load, r)
+    elif what in ("sacks", "bark"):
+        opposite.sacks(k, load, SACKING * 1.5 if what == "sacks" else opposite.BARK / vec(0.30, 0.235, 0.15), r)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
@@ -1318,12 +1332,12 @@ def arm(k, h, where, what, r):
         # They hang in a loop through their eyes.
         for way in (-1, 1):
             k.rope([knot, load.at(0, size[1] * 0.80, way * size[2] * 0.62), load.at(0, size[1] * 0.80, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
-    if what in ("bell", "wheel", "beef"):
+    if what in ("bell", "wheel", "beef", "buckets", "sacks", "bark"):
         # That of the ox parts over its hoof.
         k.rope([knot, load.at(0, size[1] * (1.055 if what == "beef" else 0.96), 0)], 0.030, base=(0.30, 0.22, 0.145), n=5)
     # Round loads have them on their own round, and the bale on its rounded corners.
     wide, narrow = dict(bale=((0.55, 0.42), (0.56, 0.43)), salt=((0.50, 0.37), (0.51, 0.38)), basket=((0.475, 0.475), (0.345, 0.345)), cask=((0.315, 0.315), (0.30, 0.30)), planks=((0.70, 0.265), (0.70, 0.265)), stone=((0.26, 0.315), (0.26, 0.315)), panes=((0.40, 0.33), (0.40, 0.33))).get(what, (None, None))
-    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel", "beef") else ():
+    for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1)) if what not in ("coils", "bell", "wheel", "beef", "buckets", "sacks", "bark") else ():
         top_, foot_ = load.at(a * wide[0], size[1] * 0.96, b * wide[1]), load.at(a * narrow[0], 0.0, b * narrow[1])
         k.rope([knot, top_, foot_, load.at(0, -0.03, 0)], 0.026, base=(0.30, 0.22, 0.145), n=4)
     k.pole(knot - UP * 0.05, knot + UP * 0.09, 0.055, (1.2, 1.0, 0.9), k.iron, 6)
@@ -1711,6 +1725,8 @@ def build(street):
         if h.id in street.oiled:
             westway.oiled(k, h, np.random.default_rng(street.dice[4] + 870 + n))
         old_plaster(k, h, np.random.default_rng(plasters + n))
+        if h.id in street.across and not opposite.hang(k, h, max(h.under["cloth"], h.under["reach"], street.bank) + CLEAR + 0.03, np.random.default_rng(street.dice[4] + 940 + n)):
+            print("no room for its own thing at", h.id)
         simple = street.far > 0
         if street.lean:
             far.fold(k, ("rope", "iron", "clay"))
