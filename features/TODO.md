@@ -39,6 +39,7 @@ features/vertikalitet/M13_stadsportarna.md [fyra portar i 53 och godkända, häl
 features/vertikalitet/M14_stadsmuren.md [skriven till 54: hela muren och tornen i portarnas sten, ett eget drag per sträcka, inte byggd]
 features/vertikalitet/M15_vid_murens_fot.md [till 55: gatan innanför muren i norr och öster, planen godkänd, alla tretton sträckor skrivna, inte packade]
 features/vertikalitet/M15B_murens_fot_soder.md [till 55: samma gata i söder, väster och nordväst, planen har fått ja (1177), formen är skriven och ritad som utkast, inte packad]
+features/vertikalitet/M15C_mitt_emot_muren.md [till 55: tolv hus på andra sidan samma gata, idéerna har fått ja (1234), formen är skriven och ritas som utkast, inte packad]
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
 features/folket_arbetar.md ⟨solo⟩ [klar i develop, bördorna i 51]
