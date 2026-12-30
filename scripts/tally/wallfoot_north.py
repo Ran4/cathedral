@@ -1040,7 +1040,7 @@ def hooks_and_ladders(k, foot, r):
             if i == 7:
                 continue
             f = s.frame(x, g + 1.725 + r.uniform(-0.004, 0.004), d[1] + 0.14).on(turn=r.uniform(-20, 20))
-            k.dark.brush, k.dark.shift = vec(0.075, 0.046, 0.030) * r.uniform(0.8, 1.3) / far.DARK, np.zeros(2)
+            k.dark.brush, k.dark.shift = vec(0.170, 0.100, 0.060) * r.uniform(0.8, 1.3) / far.DARK, np.zeros(2)
             k.lathe(k.dark, f, [(0.0, -0.01), (0.105, 0.0), (0.135, 0.30), (0.118, 0.30), (0.095, 0.05), (0.0, 0.05)], 9)
             for a, b in zip(np.linspace(0, pi, 6), np.linspace(0, pi, 6)[1:]):
                 k.pole(f.at(0.128 * cos(a), 0.29 + 0.17 * sin(a), 0), f.at(0.128 * cos(b), 0.29 + 0.17 * sin(b), 0), 0.009, HEMP_, k.rope_batch, n=4, thin=1.0, ends=False)
@@ -1060,7 +1060,7 @@ def hooks_and_ladders(k, foot, r):
         far.flat(k.oak, s, (a, a + wide), (g - 0.4, g + 3.2), 0.05, GREY * 0.5)
     else:
         from wallfoot import screen
-        screen(k, foot, behind, (a, a + wide), lambda x: g + 3.22, r, GREY * 1.1, "boards")
+        screen(k, foot, behind, (a, a + wide), lambda x: g + 3.22, r, GREY * 1.8, "boards")
         # The sand, in a bin before the end of it, with a hole that a hand made.
         f = s.frame(a + 1.2, foot.under_side(s, a + 1.2, deep + 0.75), deep + 0.75)
         for x, z, e, w in ((0, -0.42, 0.75, 0.03), (0, 0.42, 0.75, 0.03), (-0.72, 0, 0.03, 0.42), (0.72, 0, 0.03, 0.42)):
@@ -1087,17 +1087,37 @@ def rakers(k, foot, r):
     # Warin Tarn, who is one of them, begins his day at the wall, by the forks (p008e).
     for u in (154.6, 158.5, 162.4, 166.3):
         fence(k, foot, [(u, 0.5), (u, 4.9)], "stones", 1.15, r=r, inside=-1)
-    for u, tone, high, what in ((156.55, vec(0.115, 0.082, 0.042), 1.35, "dung"), (160.45, vec(0.185, 0.178, 0.165), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
-        f = foot.side(u, 2.1).frame(0, foot.ground(u, 2.1), 0)
-        k.heap(k.dark, f, (1.70, 2.0), high, tone / far.DARK, n=7 if foot.afar else 14, rings=2 if foot.afar else 5, rough=0.16, seed=int(u))
+    for u, tone, high, what in ((156.55, vec(0.115, 0.082, 0.042), 1.35, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
+        # Heaped against the wall, with the last barrows before it.
+        f = foot.side(u, 1.75).frame(0, foot.ground(u, 1.75), 0)
+        k.heap(k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=7 if foot.afar else 22, rings=2 if foot.afar else 7, rough=0.16 if foot.afar else 0.34, seed=int(u))
+        if not foot.afar:
+            loads = [(f, 1.66, 1.9, high)]
+            for a, b, e in ((-0.85, 3.45, 0.80), (0.55, 3.75, 0.66), (0.95, 2.95, 0.72)):
+                g = foot.side(u + a, b).frame(0, foot.ground(u + a, b), 0)
+                k.heap(k.dark, g, (e, e * r.uniform(0.8, 0.95)), high * r.uniform(0.30, 0.46), tone * r.uniform(0.75, 1.3) / far.DARK, n=12, rings=4, rough=0.36, seed=int(u * 3 + b))
+                loads.append((g, e, e * 0.85, high * 0.38))
+            # Lumps of it, that rolled down.
+            for i in range(110):
+                g, w0, w1, top = loads[0 if i % 2 else 1 + i // 2 % 3]
+                a, t, e = r.uniform(0, 2 * pi), r.random() ** 0.5, r.uniform(0.04, 0.12)
+                p = g.at(w0 * 1.04 * t * cos(a), top * (1 - t ** 1.7) + 0.02, w1 * 1.04 * t * sin(a))
+                x = unit(r.normal(size=3) * vec(1, 0.4, 1))
+                z = unit(np.cross(x, UP + r.normal(size=3) * 0.4))
+                k.dark.brush, k.dark.shift = tone * r.uniform(0.55, 1.7) / far.DARK, np.zeros(2)
+                tip = p + UP * e * r.uniform(0.5, 0.9)
+                ring = [p + x * e, p + z * e * 0.8, p - x * e * 0.8, p - z * e]
+                for q, v in zip(ring, ring[1:] + ring[:1]):
+                    k.dark.face([q, v, tip], (q + v) / 2 - p + UP * e * 0.6, [(0, 0)] * 3)
         foot.stops(k, foot.side(u, 2.1), (-1.95, 1.95), (-2.1, 2.45), high * 1.3 + 0.15)
         if what == "dung" and not foot.afar:
-            for _ in range(90):
+            for i in range(170):
                 a, t = r.uniform(0, 2 * pi), r.random() ** 0.6
-                p = f.at(1.66 * t * cos(a), high * (1 - t ** 1.7) + 0.05, 1.95 * t * sin(a))
+                g, w0, w1, top = loads[i % 4]
+                p = g.at(w0 * t * cos(a), top * (1 - t ** 1.7) + 0.04, w1 * t * sin(a))
                 w, x = vec(cos(a * 5), r.uniform(-0.1, 0.4), sin(a * 5)), vec(-sin(a * 5), 0, cos(a * 5)) * 0.011
-                k.tint(k.oak, vec(2.2, 2.4, 1.5) * r.uniform(0.6, 1.2), 0.05)
-                q = p + w * r.uniform(0.10, 0.26)
+                k.tint(k.oak, vec(3.0, 2.7, 1.6) * r.uniform(0.5, 1.2), 0.05)
+                q = p + w * r.uniform(0.14, 0.36)
                 k.oak.face([p - x, p + x, q], UP + w * 0.1, [(0, 0), (0.02, 0), (0.01, -0.2)])
     # The cart, tipped on its shafts, with what is left in it, and a post where the days of the crew are cut.
     on_its_shafts(k, foot, 165.4, 9.0, -38, r)

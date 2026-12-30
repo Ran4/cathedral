@@ -225,24 +225,24 @@ def wattle(k, foot, line, high, r, tone, inside):
     barred(k, foot, line, high + 0.18)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD)
-    rows, tone = round(high / 0.135), tone * BRUSH * 2.0 / OLD
+    rows, tone = round(high / 0.19), tone * BRUSH * 2.0 / OLD
     cells = stations(line, 0.50)
-    shades = [r.uniform(0.72, 1.28) for _ in range(rows)]
+    shades = [r.uniform(0.84, 1.18) for _ in range(rows)]
     for i, (a, b, last) in enumerate(cells):
         s, long = foot.plane(a, b, inside)
         g0, g1 = foot.y(*a), foot.y(*b)
         for t, g in ((0.0, g0), (long, g1))[: 2 if last else 1]:
             k.pole(s.at(t, g - 0.25, 0), s.at(t + r.uniform(-0.02, 0.02), g + high + r.uniform(0.03, 0.14), 0), 0.024, tone * 0.8, n=5)
         for j in range(rows):
-            e = 0.036 * (1 if (i + j) % 2 else -1)
+            e = 0.015 * (1 if (i + j) % 2 else -1)
             y0, y1 = 0.03 + j * high / rows, 0.03 + (j + 1) * high / rows
             k.tint(k.oak, tone * shades[(j + i // 5) % rows], 0.08)
             for way in (1, -1):
                 # Flat, but its light goes round it a little. The rods lie, and so does the grain, which is drawn so narrow that each strip looks
-                # like three or four of them.
-                d, under, over = way * 0.015, s.out * way - UP * 0.35, s.out * way + UP * 0.35
+                # like six or seven of them.
+                d, under, over = way * 0.015, s.out * way - UP * 0.2, s.out * way + UP * 0.2
                 p = [s.at(0, g0 + y0, e + d), s.at(long, g1 + y0, -e + d), s.at(long, g1 + y1, -e + d), s.at(0, g0 + y1, e + d)]
-                k.oak.face(p, s.out * way, [(3.4 * y0, 0), (3.4 * y0, -long), (3.4 * y1, -long), (3.4 * y1, 0)], [under, under, over, over])
+                k.oak.face(p, s.out * way, [(4.2 * y0, 0), (4.2 * y0, -long), (4.2 * y1, -long), (4.2 * y1, 0)], [under, under, over, over])
 
 
 def rails(k, foot, line, high, r, tone, inside):
@@ -561,14 +561,14 @@ def screen(k, foot, s, u, top, r, tone, kind):
         for i, (a, b) in enumerate(zip(us, us[1:])):
             for t in (a, b) if i == n - 1 else (a,):
                 k.pole(s.at(t, ground(t) - 0.1, 0), s.at(t, top(t), 0), 0.028, BRUSH * 1.8, n=4, ends=False)
-            rows = round((min(top(a), top(b)) - ground(a)) / 0.12)
+            rows = round((min(top(a), top(b)) - ground(a)) / 0.18)
             for j in range(rows):
-                e = 0.034 * (1 if (i + j) % 2 else -1)
-                k.tint(k.oak, BRUSH * r.choice([1.6, 2.0, 2.4]), 0.08)
+                e = 0.015 * (1 if (i + j) % 2 else -1)
+                k.tint(k.oak, BRUSH * r.choice([1.8, 2.0, 2.2]), 0.08)
                 for way in (1, -1):
-                    ya, yb = 0.03 + j * 0.12, 0.03 + (j + 1) * 0.12
+                    ya, yb = 0.03 + j * 0.18, 0.03 + (j + 1) * 0.18
                     p = [s.at(a, ground(a) + ya, e + way * 0.01), s.at(b, ground(b) + ya, -e + way * 0.01), s.at(b, ground(b) + yb, -e + way * 0.02), s.at(a, ground(a) + yb, e + way * 0.02)]
-                    k.oak.face(p, s.out * way, [(3.4 * ya, 0), (3.4 * ya, a - b), (3.4 * yb, a - b), (3.4 * yb, 0)], tones=[0.8, 0.8, 1.05, 1.05])
+                    k.oak.face(p, s.out * way, [(4.2 * ya, 0), (4.2 * ya, a - b), (4.2 * yb, a - b), (4.2 * yb, 0)], tones=[0.8, 0.8, 1.05, 1.05])
         return
     a, mid = u[0], (u[0] + u[1]) / 2
     while a < u[1] - 0.02:
@@ -673,19 +673,26 @@ def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True):
     base = BRUSH * tone * r.choice([0.75, 0.95, 1.2, 1.5])
     x = unit(np.cross(axis, UP))
     y = np.cross(x, axis)
+    # The grain of the bark is drawn narrow, so that it looks like many rods and not like one log.
+    first = len(k.oak.uv)
+    if top or bare:
+        k.pole(a, b, size, base, n=6, thin=0.96 if top else 1.0, spread=0.1, ends=False)
+    for i in range(first, len(k.oak.uv)):
+        k.oak.uv[i] = k.oak.uv[i] * (4.0, 1.0)
     if top:
-        k.pole(a, b, size, base, n=6, thin=0.96, spread=0.1)
         c = a + (b - a) * 0.72
         k.pole(c - axis * 0.018, c + axis * 0.018, size * 1.05, SPLIT * 0.55, n=6, thin=1.0, ends=False)
-    else:
-        if bare:
-            k.pole(a, b, size, base, n=6, thin=1.0, spread=0.1, ends=False)
-        k.tint(k.oak, base * 0.8, 0.1)
-        ring = [(cos(pi * i / 3), sin(pi * i / 3)) for i in range(6)]
-        # The other end is seen only where one comes round the pile.
-        for e, way in ((b, axis), (a, -axis))[: 2 if bare else 1]:
-            k.oak.face([e + (x * c + y * s) * size for c, s in ring], way, [(c * size, s * size) for c, s in ring])
-    twigs = 5 if top else 4
+    # Its ends are dark, with the pale cuts of the twigs in them. The other one is seen only where one comes round the pile.
+    for e, way in ((b, axis), (a, -axis))[: 2 if bare or top else 1]:
+        k.oak.brush, k.oak.shift = base * r.uniform(0.38, 0.52), r.uniform(0, 1, 2)
+        ring = [(cos(pi * i / 3 + 0.2) * f, sin(pi * i / 3 + 0.2) * f) for i, f in enumerate(r.uniform(0.90, 1.14, 6))]
+        k.oak.face([e + (x * c + y * s) * size + way * 0.012 for c, s in ring], way, [(c * 0.02, s * 0.02) for c, s in ring])
+        for i in range(6 if way @ axis > 0 else 0):
+            w, far_, z = 2.4 * i + r.uniform(-0.4, 0.4), size * ((i + 0.6) / 6.6) ** 0.5 * 0.95, r.uniform(0.013, 0.023)
+            p = e + (x * cos(w) + y * sin(w)) * far_ + way * r.uniform(0.018, 0.05)
+            k.oak.brush = SPLIT * r.uniform(0.35, 0.85) * tone
+            k.oak.face([p + (x * cos(w + t) + y * sin(w + t)) * z for t in (0.0, 2.1, 4.2)], way, [(0, 0), (0.004, 0), (0, 0.004)])
+    twigs = 3 if top else 2
     for i in range(twigs):
         w = 2 * pi * i / twigs + r.uniform(-0.3, 0.3)
         out = x * cos(w) + y * sin(w)
