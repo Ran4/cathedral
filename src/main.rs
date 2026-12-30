@@ -95,7 +95,7 @@ fn game() -> App {
             ),
         }
     }
-    let (smart_actors, persisted) = for_this_run(
+    let (mut smart_actors, persisted) = for_this_run(
         &config,
         std::env::var("CATHEDRAL_CASE_PACKS").ok().as_deref(),
     );
@@ -112,6 +112,14 @@ fn game() -> App {
     // window is simply never mapped, so nothing appears on screen and nothing
     // takes the keyboard focus away from whatever the player is doing.
     let headless = std::env::var_os("CATHEDRAL_HEADLESS").is_some();
+    // A run you cannot see is one you almost certainly do not want to hear
+    // either; `CATHEDRAL_HEADLESS_AUDIO=1` keeps the sound for the runs that are
+    // *about* it. Nobody hears a muted run, so it buys no speech.
+    let muted = headless && std::env::var_os("CATHEDRAL_HEADLESS_AUDIO").is_none();
+    let paid_voices = smart_actors.tts_backend.trim().eq_ignore_ascii_case("cloud");
+    if muted && paid_voices && !smart_actors.fake_backend {
+        smart_actors.tts_backend = "off".into();
+    }
     // Drive scripts always run windowed and small: fast, WM-friendly, and
     // independent of whatever config.ron says.
     let (resolution, mode) = if drive.is_some() || headless {
@@ -179,13 +187,10 @@ fn game() -> App {
             run_on_any_thread: true,
         });
     }
-    // A run you cannot see is one you almost certainly do not want to hear
-    // either: the city keeps its own ambience going for as long as it lives.
-    // The codebase already supports running without the audio output (that is
-    // how the headless tests run), so drop the plugin outright rather than
-    // chase every fade that re-sets a sink's volume. `CATHEDRAL_HEADLESS_AUDIO=1`
-    // keeps the sound for the runs that are *about* the soundscape.
-    let muted = headless && std::env::var_os("CATHEDRAL_HEADLESS_AUDIO").is_none();
+    // The city keeps its own ambience going for as long as it lives. The
+    // codebase already supports running without the audio output (that is how
+    // the headless tests run), so a muted run drops the plugin outright rather
+    // than chase every fade that re-sets a sink's volume.
     if muted {
         plugins = plugins.disable::<bevy::audio::AudioPlugin>();
     }

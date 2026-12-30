@@ -546,23 +546,35 @@ if STREET:
         k = np.arange(F.size).reshape(F.shape)
         a, b, c, d = (v[~steep] for v in (k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]))
         p = np.stack([X - PLACE[0], F - BASE - 0.02, Z - PLACE[1]], -1).reshape(-1, 3)
-        stone = np.zeros(F.size, bool)
+        stone, beside = np.zeros(F.size, bool), np.zeros(F.size, bool)
         for r in plan["roads"]:
             pts = np.array(r["points"], float)
             for m0, m1 in zip(pts, pts[1:]):
                 way = m1 - m0; tt = np.clip(((X - m0[0]) * way[0] + (Z - m0[1]) * way[1]) / (way @ way), 0, 1)
-                stone |= (np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt) < r["width_m"] / 2).ravel()
+                far_ = np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt).ravel() - r["width_m"] / 2
+                stone |= far_ < 0
+                # The stone goes on to its sides (STONE_M in scripts/gator/mask.py), but not over the ground of a yard.
+                beside |= far_ < 5.5
         paved = stone[a] & stone[c]
         flags = np.zeros(F.size, bool)
-        for site in plan["sites"]:
-            # The squares are laid with flags.
-            ring = np.array(site["polygon"], float)
-            inside = np.zeros(F.size, bool)
+
+        def within(ring):
+            ring, inside = np.array(ring, float), np.zeros(F.size, bool)
             for m0, m1 in zip(ring, np.roll(ring, -1, 0)):
                 if m0[1] != m1[1]:
                     inside ^= (((m0[1] > Z) != (m1[1] > Z)) & (X < (m1[0] - m0[0]) * (Z - m0[1]) / (m1[1] - m0[1]) + m0[0])).ravel()
-            flags |= inside
+            return inside
+
+        for site in plan["sites"]:
+            # The squares are laid with flags. The ground that is kept for a church is like any yard.
+            if site["kind"] in ("square", "monument", "precinct"):
+                flags |= within(site["polygon"])
+        for row in (ROOT / "scripts/gator/plots.tsv").read_text().splitlines()[1:]:
+            _, _, city_, ground_, corners = row.split("\t") if "\t" in row else ("", "", "", "stone", "")
+            if city_ in ("both", "terraces") and ground_ != "stone":
+                beside &= ~within([tuple(map(float, corner.split(","))) for corner in corners.split()])
         flags = flags[a] & flags[c] & ~paved
+        paved |= beside[a] & beside[c] & ~flags
         for name_, take_, m_, tile_ in (("soil near", ~paved & ~flags, city["yard_ground"], 7.0), ("flags near", flags, city["paving"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
             i = np.concatenate([np.stack([a, d, c], 1)[take_], np.stack([a, c, b], 1)[take_]])
             mesh(name_, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile_, np.ones_like(p), i, m_)

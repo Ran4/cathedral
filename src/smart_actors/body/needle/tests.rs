@@ -29,7 +29,21 @@ fn both_approaches_and_the_two_side_streets_use_the_baked_lanes() {
     assert_eq!(nav.node_point(mid).as_vec3().xz(), PINCH);
     // Both branches on the Tallage side run along the same paving.
     // Burnt Court and the lane towards Cinder Row cross it instead.
-    for (a, b, through) in [(67, 311, true), (67, 70, true), (5024, 5026, false)] {
+    // The nodes along a street have other numbers after every bake.
+    let [burnt_court, cinder_row] = [[-120.04, 164.62], [-111.25, 155.0]].map(|[x, z]| {
+        let far = |node: usize| {
+            nav.node_point(node)
+                .distance(sim::Vec3::new(x, sim::WALK_Y, z))
+        };
+        (0..nav.node_count())
+            .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+            .unwrap()
+    });
+    for (a, b, through) in [
+        (67, 311, true),
+        (67, 70, true),
+        (burnt_court, cinder_row, false),
+    ] {
         let mut passage = Passage::default();
         for (start, end) in [(a, b), (b, a)] {
             let route = nav.route_nodes(start, end).unwrap();

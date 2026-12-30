@@ -2010,6 +2010,7 @@ dependencies = [
  "futures-util",
  "hound",
  "libc",
+ "log",
  "reqwest",
  "serde",
  "serde_json",

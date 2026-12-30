@@ -1,4 +1,4 @@
-Status: 2026-12-24 · I develop sedan 39, med rättningar i 40. Sett i spelet i båda städerna.
+Status: 2026-12-30 · I develop sedan 39. Vecket i gatstenen, trappans fogar och skarven vid Saint Maren är rättade i 51 och 52. Sett i spelet i båda städerna.
 Terrassernas sten, den ljusare marken i skugga, stenarna som griper in i varandra vid gatans kant och de
 starkare färgerna på vart femte hus finns i develop sedan 42 och är sedda i spelet.
 Farten mäts natten till 2026-12-25.
@@ -70,6 +70,12 @@ eget nät som shadern inte ritar, så där ligger kalken i hörnens färger (`li
 utan glans, men landsvägen bara mörkare. Rutan står i `LIME_GATE` och ett prov håller den mot tornen. Med `CATHEDRAL_NO_RUTS` är också kalken borta.
 **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är detsamma som vagnens (`TRACK`), och ett prov
 håller ihop dem.
+
+**Öppna ytor** (odlingar, gårdar och golven under det som står där) ligger i `scripts/gator/plots.tsv`, en rad per yta: namn, ägare, stad, mark och hörn.
+Kolumnerna står i `plots.py`. Stenen, rännstenen, pölarna och hjulspåren slutar vid dem. I kartan får de avståndet fyra meter till gatans
+kant och till vagnarnas väg, och där ingen vagn kommer nära säger kanalen för slitaget i stället vad marken är: 0 är vanlig mark, en halv är mark
+utan pölar och 1 är grävd jord. **Shadern och de två bilderna måste därför bytas tillsammans.** `mask.py --plots` kontrollerar raderna på någon
+sekund, och provet `the_stone_ends_at_open_ground` jämför bilderna med filen.
 
 Skuggaren läser det lagret bildpunkt för bildpunkt och räknar själv övergången. Kortets egen filtrering går i 256
 steg, och här är en bildpunkt en halv meter, så spårens kanter blev ett rutnät. Spårens skärpa går efter hur mycket av

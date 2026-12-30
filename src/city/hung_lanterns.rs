@@ -2,6 +2,8 @@
 //! well, a great gate, and where a street begins or ends. `scripts/tally/lanterns.py` says where, in
 //! places that no knee, awning, sign or washing has, and over the heads of all who pass.
 //!
+//! One more hangs by each of the four maps of the roads (`route_boards.rs`), to read it by.
+//!
 //! In about every third open stall a small one hangs over the wares, for nothing on these streets is as
 //! dark as a stall in the evening.
 //!
@@ -9,10 +11,10 @@
 //! at the Snuffing they are put out. The glass of all of them shines, and only those nearest to the
 //! camera throw light on the walls and on the street, as the windows do (`window_candles.rs`).
 //!
-//! `CATHEDRAL_NO_LANTERNS=harne_road,the_cut` leaves out those of the streets with these files, and `all`
-//! every one, to measure what they cost.
+//! `CATHEDRAL_NO_LANTERNS=harne_road,the_cut` leaves out those of the streets with these files, `maps`
+//! those by the maps, and `all` every one, to measure what they cost.
 
-use super::{CityMaterials, MeshData, terrain_trial::View, wickmarket};
+use super::{CityMaterials, MeshData, route_boards, terrain_trial::View, wickmarket};
 use crate::{controller::PlayerCamera, smart_actors::WorldClockState};
 use bevy::{light::NotShadowCaster, math::vec3, prelude::*};
 use cathedral_sim::Office;
@@ -43,6 +45,8 @@ const PUT_OUT_MIN: f64 = 3.0;
 
 /// How far out from the wall the ring is.
 const ARM_M: f32 = 0.80;
+/// How high it is by a map: the flame is a little over the middle of that, between two rows of windows.
+const BY_MAP_M: f32 = 4.2;
 /// The lantern of the Wickmarket is so much larger than these, and half of its breadth is this.
 const SIZE: f32 = 0.85;
 /// One in a stall is so large beside one on an arm. It must not stand out from the frame of the stall.
@@ -84,6 +88,22 @@ fn told() -> impl Iterator<Item = Told> {
             },
             ring: vec3(number(), number(), number()),
             out: Vec2::new(number(), number()),
+        }
+    })
+}
+
+/// Those by the maps of the roads.
+fn by_the_maps() -> impl Iterator<Item = Told> {
+    route_boards::beside().map(|(house, wall, out)| {
+        let ring = wall + out * ARM_M;
+        Told {
+            street: "maps",
+            house,
+            cities: 3,
+            arm: true,
+            stall: false,
+            ring: vec3(ring.x, BY_MAP_M, ring.y),
+            out,
         }
     })
 }
@@ -145,7 +165,8 @@ pub(super) fn spawn(
     let mut flames = Vec::new();
     // The iron and the glass of each street.
     let mut streets: BTreeMap<&str, [MeshData; 2]> = BTreeMap::new();
-    for lantern in told().filter(|lantern| lantern.hangs(trial)) {
+    let all = told().chain(by_the_maps());
+    for lantern in all.filter(|lantern| lantern.hangs(trial)) {
         if left_out.contains(&lantern.street) || left_out.contains(&"all") {
             continue;
         }
@@ -412,6 +433,9 @@ mod tests {
         assert_eq!(flame(None), 0.0);
     }
 
+    /// Where there is a gate between the houses (`scripts/tally/parish.py`).
+    const CLOSE: &str = "parish_close";
+
     fn on_arms() -> impl Iterator<Item = Told> {
         told().filter(|lantern| lantern.arm)
     }
@@ -422,7 +446,8 @@ mod tests {
     fn seven_hang_from_hooks() {
         let plan = super::super::plan::load();
         let mut houses = Vec::new();
-        for lantern in told().filter(|lantern| !lantern.arm && !lantern.stall) {
+        let hooks = told().filter(|lantern| !lantern.arm && !lantern.stall);
+        for lantern in hooks.filter(|lantern| lantern.street != CLOSE) {
             let Told {
                 house, ring, out, ..
             } = lantern;
@@ -458,6 +483,27 @@ mod tests {
             "omb_i0389",
         ];
         assert_eq!(houses, wanted);
+    }
+
+    /// The small church in the north east has one light, under the roof of its gate. That stands on the ground, so it
+    /// hangs at another height in each city.
+    #[test]
+    fn one_hangs_in_the_gate_of_the_close() {
+        for terraced in [false, true] {
+            let view = terraced.then(View::terraces);
+            let here = told().filter(|lantern| lantern.street == CLOSE);
+            let here: Vec<_> = here.filter(|one| one.hangs(view.as_ref())).collect();
+            let [Told { house, ring, .. }] = here[..] else {
+                panic!("{} lanterns", here.len());
+            };
+            let lift = view.as_ref().map_or(0.0, |view| view.town_lift(house));
+            let ground = view.as_ref().map_or(0.0, |view| view.ground(ring.xz()));
+            let low = ring.y + lift + LOWEST * SIZE - ground;
+            assert!((2.58..3.0).contains(&low), "{low}");
+            let roof = super::super::fronts::Roofs::new(terraced).over(ring.x, ring.z);
+            let over = roof.expect("the roof of the gate") - lift - ring.y;
+            assert!((0.0..1.0).contains(&over), "{over}");
+        }
     }
 
     /// Two to four on each street, seven where it is longest, and never two together.
@@ -526,6 +572,37 @@ mod tests {
             });
             assert!(there, "{house}: {ring} {out}");
         }
+    }
+
+    /// One is by each map, on an arm out of the same wall and over all heads.
+    #[test]
+    fn one_hangs_by_each_map() {
+        let plan = super::super::plan::load();
+        let mut hung = 0;
+        for lantern in by_the_maps() {
+            let Told {
+                house, ring, out, ..
+            } = lantern;
+            for view in [None, Some(View::terraces())] {
+                let ground =
+                    view.map_or(0.0, |view| view.ground(ring.xz()) - view.town_lift(house));
+                let low = ring.y + LOWEST * SIZE - ground;
+                assert!((2.58..4.6).contains(&low), "{house}: {low}");
+            }
+            let building = plan.buildings.iter().find(|b| b.id == house);
+            let corners = &building.expect("a house of the plan").polygon;
+            let walls = corners.iter().zip(corners.iter().cycle().skip(1));
+            let there = walls.map(|(&a, &b)| [a, b].map(Vec2::from)).any(|[a, b]| {
+                let along = (b - a).normalize();
+                let from = ring.xz() - out * ARM_M - a;
+                along.dot(out).abs() < 1e-2
+                    && along.perp_dot(from).abs() < 0.02
+                    && (0.3..a.distance(b) - 0.3).contains(&along.dot(from))
+            });
+            assert!(there, "{house}: {ring} {out}");
+            hung += 1;
+        }
+        assert_eq!(hung, 4);
     }
 
     /// The game leaves out what is seen from behind, and lights a face by its normal.

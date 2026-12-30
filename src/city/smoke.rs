@@ -99,7 +99,7 @@ pub(super) fn early_hearth(seed: u32, use_name: &str) -> bool {
 /// after the Snuffing (21:00, curfew: *couvre-feu*), ramping out over ~15
 /// minutes. The night between is cold. All jitter is drawn from the stack's
 /// seed, so the schedule is deterministic per hearth forever.
-fn hearth_heat(day_fraction: f64, seed: u32, early: bool) -> f32 {
+pub(super) fn hearth_heat(day_fraction: f64, seed: u32, early: bool) -> f32 {
     const SIM_MINUTE: f64 = 1.0 / (24.0 * 60.0);
     let light_start = if early {
         2.0 / 24.0 + f64::from(unit(seed, 2)) * 45.0 * SIM_MINUTE

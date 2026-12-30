@@ -20,6 +20,9 @@ change" in scripts/terrain/README.md has the order of the bakes.
 
     bake_navigation.py --opened-only   when something that stood in the way is gone: the ground alone
 
+People go round the things that stand beside the doors as well, though nothing there stops the
+player. Where one of them would shut the way, it is not put out (`door_props.py`).
+
 Design: features/implemented/movement/02_navigation.md. The load-bearing rules:
 
   * "roads win" is *not* a blind carve. A road cell under a ground-level solid
@@ -46,12 +49,18 @@ import heapq
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 from scipy.spatial import cKDTree
+
+import door_props
+from bake_resident_places import segment_exact
+from nav_links import ABOUT, ABOUT_M, FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, Before
+from nav_links import from_people, ground_of, keep_ways, over_people
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN_PATH = ROOT / "lore/places/ombreval_buildings.json"
@@ -158,6 +167,8 @@ def stable_hash(text):
 # The walkable surface
 # --------------------------------------------------------------------------- #
 class Grid:
+    cell_m = CELL
+
     def __init__(self, plan):
         xs = [p[0] for p in plan["wall_polygon_xz"]]
         zs = [p[1] for p in plan["wall_polygon_xz"]]
@@ -398,6 +409,12 @@ class Graph:
         self.node_at = {}               # (row, col) -> node index
         self.adj = {}                   # node -> dict[node] = half_width
         self._kdt = None
+        self.people = None              # how far each cell is from where somebody stood
+        self.roomy = None               # what of the ground has all the cells round it open
+        self.led = {}                   # (leaf, which time it is asked for) -> the way that it had
+        self.leads = []                 # and the ways of now, in the order that they were laid
+        self.asked = Counter()          # how many times each leaf has been asked for
+        self.before = None              # the streets of before
 
     def add_node_cell(self, cell):
         if cell in self.node_at:
@@ -491,18 +508,61 @@ class Graph:
         if target is not None and target != leaf:
             self.link(leaf, target, half_width)
             return leaf
-        # No clear straight driveway: A* to the nearest node by distance.
-        tree = self.kdtree()
-        _, idxs = tree.query(self.nodes[leaf], k=min(24, len(self.nodes)))
-        for idx in np.atleast_1d(idxs):
-            idx = int(idx)
-            if idx == leaf:
-                continue
-            end = self.connect_cells(cell, self.surface.grid.cell(*self.nodes[idx]),
-                                     half_width)
-            if end is not None:
-                return leaf
+        # The way that it had, for as long as nothing shuts it. One and the same cell can be asked
+        # for twice, by a place and by a plot.
+        clear = lambda way: way and way[-1] in self.node_at and all(map(self.surface.segment_walkable, way, way[1:]))
+        way, first = self.led.get((cell, self.asked[cell])), not self.asked[cell]
+        self.asked[cell] += 1
+        if not clear(way):
+            # Else to the nearest node by distance.
+            _, idxs = self.kdtree().query(self.nodes[leaf], k=min(24, len(self.nodes)))
+            ends = (self.surface.grid.cell(*self.nodes[int(idx)]) for idx in np.atleast_1d(idxs) if int(idx) != leaf)
+            way = next(filter(None, (self.way_to(cell, end) for end in ends)), None)
+            if way and first and self.before:
+                # A file of before this was written down does not say to which node it was led.
+                sees = lambda a, b: segment_exact(self.surface, a, b)
+                run = sum(map(math.dist, way, way[1:])) * CELL
+                had = self.before.way(cell, self.node_at, sees, max(run + FURTHER_M, run * FURTHER))
+                way = had if clear(had) else way
+        if way:
+            self.leads.append(way)
+            for a, b in zip(way, way[1:]):
+                self.connect_cells(a, b, half_width if len(way) == 2 else min(half_width, 0.6))
         return leaf
+
+    def way_to(self, a_cell, b_cell):
+        """The corners of a way to the street, or None. The shortest runs along the walls where one
+        cannot go straight. If it goes over places where people stood, take one that does not."""
+        if self.surface.segment_walkable(a_cell, b_cell):
+            return [a_cell, b_cell]
+        shortest = self.surface.astar(a_cell, b_cell)
+        if not shortest:
+            return None
+        way, grid = self.surface.string_pull(shortest), self.surface.grid
+        if self.people is None or not over_people(grid, self.people, [grid.world(*cell) for cell in way]):
+            return way
+        run = length(shortest)
+        return self.out_in_the_street(a_cell, b_cell, run * ABOUT + ABOUT_M, max(run + FURTHER_M, run * FURTHER)) or way
+
+    def out_in_the_street(self, a_cell, b_cell, limit, far):
+        """The corners of a short way, or None if it is over the limit. One that keeps off the places
+        where people stand may be as long as `far`. It is looked for a cell from the walls, or it
+        would have a corner at every step along one that is not straight in the grid."""
+        grid, main = self.surface.grid, self.surface.main
+        near = door_props.round_about(grid, [grid.world(*cell) for cell in (a_cell, b_cell)], 2.5)
+        around = round(far / CELL / 2)
+        lo, hi = np.minimum(a_cell, b_cell) - around, np.maximum(a_cell, b_cell) + around
+        lo, hi = np.maximum(lo, 0), np.minimum(hi, (grid.h - 1, grid.w - 1))
+        off, close = (self.people > away for away in (LOOK_M, PEOPLE_M))
+        for look, pull, most in (off & self.roomy, close, far), (off, close, far), (self.roomy, True, limit):
+            path = Surface(grid, main & (near | look))._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
+            if path and length(path) <= most:
+                return Surface(grid, main & (near | pull)).string_pull(path)
+        return None
+
+
+def length(cells):
+    return sum(math.dist(a, b) for a, b in zip(cells, cells[1:])) * CELL
 
 
 def segment_intersections(a0, a1, b0, b1):
@@ -651,11 +711,25 @@ def choose_door_edge(building, surface, hangs=None):
 # --------------------------------------------------------------------------- #
 # Bake
 # --------------------------------------------------------------------------- #
-def walkable_bitset(plan, grid):
+def with_things(plan, grid, stands, doc):
+    """The ground of the streets with the things beside the doors on it, what they take of it, and
+    what the file of the streets has to say of those that had to yield."""
+    bare = build_walkable(plan, grid)
+    kept = door_props.kept(ROOT, grid, stands, doc) + list(door_props.by_the_ways(grid, WAYS.values()))
+    main, cleared, yielded = door_props.put_out(bare, grid, door_props.things(ROOT, False), kept, doc, log)
+    return main, bare & ~main, {"cleared_props": cleared, "props_for_homes": yielded}
+
+
+def stands_of(doc):
+    """Where one stands before every door of an earlier bake."""
+    return [doc["nodes"][door["node"]] for door in doc["doors"]]
+
+
+def walkable_bitset(plan, grid, shut):
     """Local walks can use the aisle. Keep street widths, named places
     (including the outside congregation), graph indices and spots on the
     original street surface, so no through route or saved index moves."""
-    main = build_walkable(plan, grid, nave=True)
+    main = build_walkable(plan, grid, nave=True) & ~shut
     raw = np.packbits(main.reshape(-1)).tobytes()  # row-major, MSB first
     # A non-cryptographic FNV-1a the sim suite can recompute with no dependency.
     fnv = 14695981039346656037
@@ -687,7 +761,9 @@ def bake():
 
     if "--opened-only" in sys.argv:
         doc = json.loads(OUT_JSON.read_text())
-        raw, hashes = walkable_bitset(plan, grid)
+        _, shut, told = with_things(plan, grid, stands_of(doc), doc)
+        doc.update(told)
+        raw, hashes = walkable_bitset(plan, grid, shut)
         only_opened(OUT_BIN.read_bytes(), raw, doc, hashes)
         OUT_BIN.write_bytes(raw)
         OUT_JSON.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
@@ -696,10 +772,11 @@ def bake():
     if "--nave-only" in sys.argv:
         # Reproduce just the final surface when no street geometry changed.
         doc = json.loads(OUT_JSON.read_text())
-        raw, hashes = walkable_bitset(plan, grid)
+        streets, shut, _ = with_things(plan, grid, stands_of(doc), doc)
+        raw, hashes = walkable_bitset(plan, grid, shut)
         old = OUT_BIN.read_bytes()
         new, was = (np.unpackbits(np.frombuffer(b, np.uint8), count=grid.w * grid.h) for b in (raw, old))
-        streets = build_walkable(plan, grid).reshape(-1)
+        streets = streets.reshape(-1)
         nave = (new > 0) & ~streets
         if ((was > 0) & ~nave != streets).any() or hashlib.sha256(old).hexdigest() != doc["grid"]["bitset_sha256"]:
             raise SystemExit("Street surface changed; run the full navigation bake")
@@ -712,7 +789,7 @@ def bake():
         # Add/rebuild optional resident metadata without changing street graph,
         # widths or bitset. The full bake below emits the same metadata.
         doc = json.loads(OUT_JSON.read_text())
-        main = build_walkable(plan, grid)
+        main, _, _ = with_things(plan, grid, stands_of(doc), doc)
         if "--route-clearance-only" in sys.argv:
             from bake_route_clearance import refine_routes
             measurements = refine_routes(Surface(grid, main), doc)
@@ -729,20 +806,38 @@ def bake():
         log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
         return
 
-    main = build_walkable(plan, grid)
+    # A door is chosen before anything stands beside it, for that stands where the door is.
+    old = json.loads(OUT_JSON.read_text()) if OUT_JSON.exists() else None
+    stood_on = ground_of(OUT_BIN, grid)
+    hang = {d["building"]: d["edge"] for d in old["doors"]} if old else {}
+    bare = Surface(grid, build_walkable(plan, grid))
+    chosen = {}
+    for b in sorted(plan["buildings"], key=lambda b: b["id"]):
+        if b["id"] in SKIP_DOOR_IDS or b.get("use") == "bridge":
+            continue  # renderer draws no door here (Lanthorn, malt-house, bridges)
+        chosen[b["id"]] = choose_door_edge(b, bare, hang.get(b["id"]))
+    main, shut_by_things, told = with_things(plan, grid, [c[1] for c in chosen.values() if c], old)
     surface = Surface(grid, main)
 
     # The roads of the plan keep out of the houses, also where one has a room that is open: a road
     # drawn across Saint Maren's would go in at the gate of its yard, and out again. What leads
     # through a house is in `WAYS`.
     streets = build_walkable(plan, grid, footprints=collision_footprints() + whole_houses(plan))
+    streets = door_props.largest(streets & main)
     graph = build_graph(plan, Surface(grid, streets))
     graph.surface = surface
+    graph.people = from_people(grid, main, old)
+    graph.roomy = ndimage.binary_erosion(main, np.ones((3, 3), bool))
+    graph.before = Before(old, grid) if old else None
+    times = Counter()
+    for way in old.get("leaf_ways", ()) if old else ():
+        way = [grid.cell(*corner) for corner in way]
+        graph.led[way[0], times[way[0]]] = way
+        times[way[0]] += 1
 
     # A place stays where it was for as long as one can stand there, also when ground is opened
     # nearer to the middle of it. Whoever goes to the church stands before it and not among the
     # graves of its yard, and the saves hold the points where people work, wait and are held.
-    old = json.loads(OUT_JSON.read_text()) if OUT_JSON.exists() else None
     stood = {(kind, p["name"]): old["nodes"][p["node"]]
              for kind in ("places", "sites") for p in (old[kind] if old else ())}
 
@@ -797,27 +892,29 @@ def bake():
             sites.append({"id": s["id"], "name": s["name"], "node": node})
 
     # Doors — one per building that has a reachable, render-eligible edge.
-    hang = {d["building"]: d["edge"] for d in old["doors"]} if old else {}
     doors = []
     door_far = 0
-    for b in sorted(plan["buildings"], key=lambda b: b["id"]):
-        if b["id"] in SKIP_DOOR_IDS or b.get("use") == "bridge":
-            continue  # renderer draws no door here (Lanthorn, malt-house, bridges)
-        chosen = choose_door_edge(b, surface, hang.get(b["id"]))
-        if chosen is None:
+    for building, choice in chosen.items():
+        if choice is None:
             door_far += 1
             continue
-        edge_index, stand = chosen
+        edge_index, stand = choice
         node = graph.attach_leaf(*stand)
         if node is None:
             door_far += 1
             continue
-        doors.append({"building": b["id"], "edge": edge_index, "node": node})
+        doors.append({"building": building, "edge": edge_index, "node": node})
     log(f"doors: {len(doors)} reachable, {door_far} with no stand-able edge")
 
     forecourt = graph.attach_leaf(*FORECOURT_XZ)
 
     for ends in LINKS:
+        if not all(main[grid.cell(*end)] for end in ends):
+            log(f"a link left out, for something shuts an end of it: {ends}")
+            continue
+        for end in ends:
+            if grid.cell(*end) not in graph.node_at:
+                graph.attach_leaf(*end)
         a, b = (graph.node_at[grid.cell(*end)] for end in ends)
         assert all(graph.nodes[n] == end for n, end in zip((a, b), ends)), ends
         graph.connect_cells(grid.cell(*graph.nodes[a]), grid.cell(*graph.nodes[b]), 0.6)
@@ -825,6 +922,29 @@ def bake():
     lay_ways(set(WAYS) - FIRST)
     if shut:
         log(f"ways left out, for something shuts them: {', '.join(shut)}")
+
+
+    def find(p, q, limit, far, way):
+        ends = [graph.nodes[n] for n in (p, q)]
+        if way:
+            way = [ends[0], *map(tuple, way[1:-1]), ends[1]]
+            if all(surface.segment_walkable(grid.cell(*u), grid.cell(*v)) for u, v in zip(way, way[1:])):
+                return way
+        a, b = (grid.cell(*end) for end in ends)
+        # Out in the street if there is room, and not along the wall where people stand.
+        cells = graph.out_in_the_street(a, b, limit, far)
+        if not cells:
+            path = surface.astar(a, b)
+            cells = surface.string_pull(path) if path and length(path) <= limit else ()
+        return [grid.world(*cell) for cell in cells]
+
+    def lay(p, q, way):
+        for u, v in zip(way, way[1:]):
+            graph.connect_cells(grid.cell(*u), grid.cell(*v), 0.6)
+
+    edges = lambda: ((a, b) for a in graph.adj for b in graph.adj[a])
+    sees = lambda a, b: surface.segment_walkable(grid.cell(*a), grid.cell(*b))
+    kept_ways = keep_ways(old, graph.nodes, edges, forecourt, find, lay, sees, log)
 
     # self-check: every emitted edge must lie on walkable ground
     if "--check" in sys.argv:
@@ -845,7 +965,7 @@ def bake():
         log(f"SELF-CHECK: {seg_bad} edges fail segment_walkable, "
             f"{mid_bad} fail midpoint")
 
-    raw, hashes = walkable_bitset(plan, grid)
+    raw, hashes = walkable_bitset(plan, grid, shut_by_things)
     OUT_BIN.write_bytes(raw)
 
     edges = []
@@ -875,13 +995,17 @@ def bake():
         "sites": sites,
         "doors": doors,
         "reference": {"forecourt": forecourt},
+        **told,
+        "kept_ways": kept_ways,
+        "leaf_ways": [[grid.world(*cell) for cell in way] for way in graph.leads],
     }
     from bake_route_clearance import refine_routes
     refine_routes(surface, doc)
-    from bake_resident_places import bake_resident_places
-    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT, old=old)
+    from bake_resident_places import bake_resident_places, without_people
+    doc["resident_places"] = bake_resident_places(plan, surface, doc, ROOT, old=old, before=stood_on)
     patches = doc["resident_places"]["patches"]
     log(f"resident places: {len(patches)} patches, {sum(p['capacity'] for p in patches)} spots")
+    log(f"houses that have lost their people: {', '.join(without_people(old, doc)) or 'none'}")
     if old:
         from nav_numbers import keep_numbers, moved
         keep_numbers(doc, old)

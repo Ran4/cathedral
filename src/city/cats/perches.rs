@@ -34,6 +34,17 @@ pub(super) struct Round {
 
 use Spot::*;
 
+/// The houses whose doorstep has what one of them lies on.
+#[cfg(test)]
+pub(super) fn lids() -> Vec<&'static str> {
+    let spots = ROUNDS.iter().flat_map(|round| round.day);
+    let lids = spots.filter_map(|spot| match spot {
+        Lid(house, ..) => Some(house),
+        _ => None,
+    });
+    lids.collect()
+}
+
 // Keep the order of the five calls. Each gable presents its near end
 // to the corresponding sound position, which may be over an open court.
 pub(super) const ROUNDS: [Round; CAT_ROOF_ANCHORS.len()] = [

@@ -304,11 +304,25 @@ pub enum TtsSubmitError {
     PathInUse,
 }
 
+/// Who is speaking: what a backend with a voice for every person casts by.
+///
+/// It is read off the world when the line is queued, never out of a stored
+/// voice, so a city saved before the voices were cast speaks with the new ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TtsSpeaker {
+    pub actor_id: ActorId,
+    /// `f` or `m`, as the lore sheet has it; `None` for somebody without one.
+    pub gender: Option<String>,
+    pub age: Option<u16>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TtsRequest {
     pub event_id: SpeechEventId,
     pub text: String,
+    /// One of the three logical voices, which is all the local backend has.
     pub voice_key: String,
+    pub speaker: TtsSpeaker,
     pub kind: TtsBackendKind,
 }
 
@@ -321,6 +335,15 @@ pub trait Tts {
 
     /// Pay the model-load cost before the first line, not during it.
     fn warm(&mut self, kind: TtsBackendKind);
+
+    /// The player is talking to `speaker`, whose answer the cloud will be asked
+    /// to speak: whatever takes time to open can be opened now. It is said again
+    /// every [`VOICE_RENEWAL_SECONDS`](crate::speech_router::VOICE_RENEWAL_SECONDS)
+    /// for as long as the talk goes on, and never taken back. A backend with
+    /// nothing to open has nothing to do.
+    fn prepare(&mut self, voice_key: &str, speaker: &TtsSpeaker) {
+        let _ = (voice_key, speaker);
+    }
 }
 
 /// The deaf [`Transcription`]: the headless runner and the text-only tests have

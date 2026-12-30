@@ -273,7 +273,7 @@ impl Beat {
                 let (sin, cos) = (0.25 + 0.55 * s).sin_cos();
                 (
                     Quat::from_rotation_x(-0.46) * Quat::from_rotation_z(0.11),
-                    vec3(0.042 * sin, 0.455, 0.044 * cos - 0.012),
+                    vec3(0.037 * sin, 0.455, 0.039 * cos - 0.012),
                     point(-0.94 + 0.06 * s, 1.32),
                     vec3(1., 0.25, -0.65),
                 )

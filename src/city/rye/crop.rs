@@ -98,13 +98,14 @@ pub(super) fn plant(
     }
 }
 
-// Linear tints on the dark thatch. With these it gives back what ripe straw does, about two fifths
+// Linear tints on the dark thatch. With these it gives back what ripe straw does, about three tenths
 // of the red light and a fifth as much of the blue. With less of the blue the fields were yellow at
-// midnight, when all else is blue.
-const STANDING: Vec3 = vec3(3.60, 3.00, 1.24);
+// midnight, when all else is blue. With a fourth more of all of it they were lighter then than the
+// road, which draws the eye.
+const STANDING: Vec3 = vec3(2.88, 2.40, 0.99);
 const STUBBLE: Vec3 = vec3(3.13, 2.62, 1.51);
 /// The stalks and ears as they are painted.
-const EAR: Vec3 = vec3(197., 157., 84.);
+const EAR: Vec3 = vec3(178., 142., 75.);
 
 // The standing surface rolls down to
 // the soil on all four sides, between the first two ranks of stems.
@@ -273,6 +274,11 @@ fn neither_straw_nor_the_fields_shine_in_the_dark() {
             "{what}: {back}"
         );
     }
+    // What stands is no lighter at night than the road beside it. That was measured in pictures of
+    // the game, with a fourth more: 63 of 255 beside 54.
+    let red = |tint: Vec3| (tint * THATCH).x;
+    assert!(red(STANDING) < 0.30 && red(vec3(3.60, 3.00, 1.24)) > 0.35);
+    assert!(ears.x < 0.26, "{ears}");
     for tint in super::land::FIELDS {
         assert!(dull(tint * EARTH), "{tint}");
     }

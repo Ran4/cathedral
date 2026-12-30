@@ -111,6 +111,8 @@ struct NavDoc {
     reference: ReferenceDoc,
     #[serde(default)]
     resident_places: ResidentPlaces,
+    #[serde(default)]
+    cleared_props: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,6 +256,7 @@ pub struct NavData {
     sites: Vec<Site>,
     doors: Vec<Door>,
     resident_places: ResidentPlaces,
+    cleared_props: Vec<String>,
     place_by_name: HashMap<String, usize>,
     door_by_building: HashMap<String, usize>,
     forecourt: usize,
@@ -448,6 +451,7 @@ impl NavData {
             sites,
             doors,
             resident_places: doc.resident_places,
+            cleared_props: doc.cleared_props,
             place_by_name,
             door_by_building,
             forecourt: doc.reference.forecourt,
@@ -642,6 +646,12 @@ impl NavData {
 
     pub fn resident_places(&self) -> &ResidentPlaces {
         &self.resident_places
+    }
+
+    /// The barrels, crates, sacks and firewood beside the doors that would leave people no way
+    /// past them in this city, by the names that the game gives them. It does not put them out.
+    pub fn cleared_props(&self) -> &[String] {
+        &self.cleared_props
     }
 
     pub fn adjacency(&self) -> &[Vec<Edge>] {

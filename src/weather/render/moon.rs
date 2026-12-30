@@ -104,6 +104,8 @@ pub(super) fn spawn_disc(
         MeshMaterial3d(materials.add(StandardMaterial {
             unlit: true,
             fog_enabled: false, // distance fog would replace the whole quad at 1.8 km
+            // Behind the clouds, wherever in the view it stands.
+            depth_bias: -1_800.0,
             alpha_mode: AlphaMode::Blend,
             ..default()
         })),

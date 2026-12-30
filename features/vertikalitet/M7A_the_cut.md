@@ -1,4 +1,4 @@
-Status: 2026-12-26 · Z −173 till 0 finns i develop (43) och är sedd i spelet. Z 106 till 180 är skriven på `vertical/t10-cut-norr`, till bygge 49, men inte byggd. Den biten står sist.
+Status: 2026-12-30 · **Hela gatan är i develop,** ändarna sedan 51. Sedd i spelet i båda städerna och mätt: högst 0,07 ms på grafikkortet.
 
 # M7A · The Cut, resten av gatan
 

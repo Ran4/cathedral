@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 26] = [
+static STREETS: [Street; 27] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -211,11 +211,17 @@ static STREETS: [Street; 26] = [
         pack: include_bytes!("../../assets/places/river_cartway.bin"),
         told: include_str!("../../assets/places/river_cartway.tsv"),
     },
+    Street {
+        name: "the houses about the open plots inside the western wall",
+        file: "west_field",
+        pack: include_bytes!("../../assets/places/west_field.bin"),
+        told: "",
+    },
 ];
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 4] = [
+static YARDS: [Street; 5] = [
     Street {
         name: "the yards within the Wool Gate",
         file: "wool_yards",
@@ -239,6 +245,12 @@ static YARDS: [Street; 4] = [
         file: "ilvane_nursery",
         pack: include_bytes!("../../assets/places/ilvane_nursery.bin"),
         told: "",
+    },
+    Street {
+        name: "the close of the small church in the north east",
+        file: "parish_close",
+        pack: include_bytes!("../../assets/places/parish_close.bin"),
+        told: include_str!("../../assets/places/parish_close.tsv"),
     },
 ];
 
@@ -271,8 +283,6 @@ const SIGNLESS: [&str; 1] = ["omb_f0010"];
 const SQUARE_M: f32 = 8.0;
 /// Small things are gone where the haze has them.
 const FAR_M: Range<f32> = 190.0..220.0;
-/// Over so many metres the simple form of a stretch comes in where the other goes.
-const CHANGE_M: f32 = 8.0;
 /// The meshes of a stretch count from this high over the floors of its houses.
 const HALFWAY_M: f32 = 5.0;
 /// The brow of a gable and its tiles go this far out over its wall (`scripts/tally/fronts.py`).
@@ -898,11 +908,13 @@ struct Length {
     range: Option<VisibilityRange>,
 }
 
-/// From where to where one sees a mesh of a street whose simple form takes over at a distance.
+/// From where to where one sees a mesh of a street whose simple form takes over at a distance. It does so
+/// at once: changing dot by dot, a whole street looked like a net to one who stood still there, and the
+/// sky came through wherever one of the two forms had no face.
 fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
     let never = 0.0..0.0;
     let always = f32::MAX..f32::MAX;
-    let change = (change > 0.0).then_some(change - CHANGE_M * 0.5..change + CHANGE_M * 0.5);
+    let change = (change > 0.0).then_some(change..change);
     let [start_margin, end_margin] = match (simple, change) {
         (true, change) => [change?, always],
         (false, Some(change)) => [never, change],
@@ -950,6 +962,12 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
     // Where each stretch has its middle. In a yard there are no houses among the pieces.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
     let housed = fronts.iter().any(|front| front.kind == Kind::House);
+    // What stands in one place may be told by a house across the lane. How far away it is counts from the thing, and
+    // not from there.
+    let told_from_afar = !housed
+        && fronts
+            .iter()
+            .all(|front| front.stretch == fronts[0].stretch);
     let middles = |front: &&Front| front.kind == Kind::House || !housed;
     for front in fronts.iter().filter(middles) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
@@ -964,7 +982,10 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         let house = plan.buildings.iter().find(|house| house.id == front.house);
         let look = Look::of(house.unwrap_or_else(|| panic!("no {}", front.house)));
         let (sum, count) = stretches[&front.stretch];
-        let from = sum / count;
+        let mut from = sum / count;
+        if told_from_afar {
+            from = vec3(middle.x, from.y, middle.y);
+        }
         let step = vec3(middle.x, lift(&front), middle.y) - from;
         let near = front.batches.into_iter().map(|batch| (false, batch));
         let simple = front.simple.into_iter().map(|batch| (true, batch));
@@ -1027,6 +1048,9 @@ pub(super) fn spawn(
 ) {
     let lit = works::Lit::new(palette, pictures);
     for street in KNOWN.all() {
+        // Before a front the house throws the shadow, and its stones are flat on that. In a yard they are walls of
+        // their own, that stand free in the sun.
+        let free = KNOWN.yards.iter().any(|yard| yard.file == street.file);
         works::light(commands, assets, &lit.flame, street, trial);
         // The meshes and the triangles close by, and those for far away.
         let mut count = [[0; 2]; 2];
@@ -1038,16 +1062,16 @@ pub(super) fn spawn(
             *triangles += length.mesh.indices.len() / 3;
             // Whether it throws a shadow.
             let (material, title, shadow) = match length.material {
-                "oak" => (&stuff.oak, "oak", !simple),
+                "oak" => (&stuff.oak, "oak", !simple || free),
                 "plaster" => (&city.plaster, "plaster", true),
                 "tile" => (&stuff.tile, "tiles", true),
                 "cloth" => (&city.canvas, "awnings", true),
                 "sack" => (&stuff.sacking, "loads", true),
-                "cut" => (&stuff.cut, "stones", false),
+                "cut" => (&stuff.cut, "stones", free),
                 "dark" => (&stuff.dark, "dark", false),
                 // The bare stone of the Needle is drawn at less than half its size already.
                 "stone" if street.file == "needle" => (&city.fieldstone, "rubble", false),
-                "stone" => (&city.rubble, "rubble", false),
+                "stone" => (&city.rubble, "rubble", free),
                 "paint" => (&city.sign_paint, "signs", false),
                 "clay" => (&stuff.clay, "jars", false),
                 "rope" => (&city.linen, "ropes", false),

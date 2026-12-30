@@ -107,6 +107,11 @@ fn stand(rest: &RestPose, pose: &PoseDeltas) -> [Affine3A; 14] {
     ]
 }
 
+/// Skin and not cloth: an arm's, or the neck's in the collar.
+fn is_bare(v: &Vertex) -> bool {
+    matches!(v.kind & 7, 3 | 5)
+}
+
 /// How far out from the middle of the figure the cloth stands, in the direction of a point.
 fn cloth(points: &[Vec3], triangles: &[u16], p: Vec3) -> Option<f32> {
     let way = p.xz().normalize().extend(0.0).xzy();
@@ -135,14 +140,16 @@ fn cloth(points: &[Vec3], triangles: &[u16], p: Vec3) -> Option<f32> {
         .reduce(f32::max)
 }
 
-/// The triangles of the skirt or the tunic below the belt, without what hangs on it.
+/// The triangles of the skirt or the tunic below the belt, without what hangs on it and without the
+/// roof of its lining, which comes together in the middle.
 fn skirt(vertices: &[Vertex], triangles: &[u16]) -> Vec<u16> {
     triangles
         .chunks_exact(3)
         .filter(|t| {
             t.iter().all(|&k| {
                 let v = vertices[usize::from(k)];
-                v.piece() == Piece::Skirt && v.kind & 7 != PLAIN
+                let hangs = v.kind & 7 != PLAIN && v.at.xz().length() > 0.05;
+                v.piece() == Piece::Skirt && hangs
             })
         })
         .flatten()
@@ -172,7 +179,7 @@ fn every_body_stands_on_the_ground_with_its_collar_under_the_chin() {
                 assert!((sole - GROUND_Y).abs() < 0.002, "{form:?} stands at {sole}");
                 let collar = vertices
                     .iter()
-                    .filter(|v| v.piece() == Piece::Trunk && v.kind & 7 != 3)
+                    .filter(|v| v.piece() == Piece::Trunk && !is_bare(v))
                     .map(|v| v.at.y)
                     .fold(f32::MIN, f32::max);
                 assert!((0.0..0.05).contains(&(chin - collar)), "{form:?}: {collar}");
@@ -408,7 +415,7 @@ fn the_neck_stays_in_the_collar_when_the_head_bends() {
         let (vertices, triangles) = tailor(form);
         let coat = triangles.chunks_exact(3).filter(|t| {
             let v = vertices[usize::from(t[0])];
-            v.piece() == Piece::Trunk && v.kind & 7 != 3
+            v.piece() == Piece::Trunk && !is_bare(&v)
         });
         let coat: Vec<u16> = coat.flatten().copied().collect();
         let rest = rest_pose(&figure_scales(&look), look.stature());
@@ -548,9 +555,30 @@ fn a_seated_dress_goes_with_the_legs() {
     }
 }
 
+/// The neck in the collar has the dye of the nape, and nothing else has. An older pack has the
+/// skin's there.
+#[test]
+fn the_neck_in_the_collar_is_dyed_as_the_nape() {
+    let shader = include_str!("../../../../assets/shaders/clothes.wgsl");
+    assert!(shader.contains("which == 5u"));
+    for (_, form) in standing() {
+        for detail in [Near, Mid] {
+            let form = BodyForm { detail, ..form };
+            let (vertices, _) = tailor(form);
+            assert!(vertices.iter().any(|v| v.kind & 7 == 5), "{form:?}: pack bodies.bin again");
+            for v in &vertices {
+                let trunk = v.piece() == Piece::Trunk;
+                assert_ne!(v.kind & 7, if trunk { 3 } else { 5 }, "{form:?}: {v:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_tag_holds_the_coat_the_legs_and_the_skin_of_its_wearer() {
-    assert!(FIRST_FELT + FELT.len() <= COLOURS && COLOURS <= 256);
+    const { assert!(FIRST_NAPE + FACE_COUNT <= COLOURS && COLOURS <= 256) };
+    let shader = include_str!("../../../../assets/shaders/clothes.wgsl");
+    assert!(shader.contains(&format!("select(0u, {}u, nape)", FIRST_NAPE - FIRST_SKIN)));
     let palette = Palette::default();
     let shown = |tag: &MeshTag, which: u32| palette.colours[(tag.0 >> (8 * which) & 255) as usize];
     let over = |r: f32, g: f32, b: f32| {

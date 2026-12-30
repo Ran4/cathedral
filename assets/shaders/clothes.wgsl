@@ -1,6 +1,7 @@
 // Clothes, hats and bare arms, dyed for each person. The picture is painted in neutral grey wherever
 // a dye goes; uv_b.x says which one: 0 as painted, 1 the coat's, 2 the legs', 3 the skin's, 4 the
 // linen's. The person's four colours are packed in the mesh tag, eight bits each (figures.rs, `dyes`).
+// 5 is the nape's, which every sitter has a certain way after the skin (figures.rs, `FIRST_NAPE`).
 
 #import bevy_pbr::{
     mesh_functions::get_tag,
@@ -50,7 +51,9 @@ fn fragment(
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     let which = u32(round(in.uv_b.x));
     if which > 0u {
-        let slot = (get_tag(in.instance_index) >> (8u * (which - 1u))) & 255u;
+        let nape = which == 5u;
+        let dye = select(which, 3u, nape) - 1u;
+        let slot = ((get_tag(in.instance_index) >> (8u * dye)) & 255u) + select(0u, 53u, nape);
 #ifdef BINDLESS
         let own = dyed_rows[mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu];
         pbr_input.material.base_color *= all_palettes[own].colours[slot];

@@ -8,11 +8,16 @@
     bake_terrace_navigation.py --check    compare the two files with what it would write
     bake_terrace_navigation.py --opened-only    write the ground alone, when something that stood
                                                 in the way is gone and no cell has shut
+    bake_terrace_navigation.py --shut-only      lay again only what something new shuts
+                                                (`shut_streets.py` does it in both cities)
 
 The simulation walks on a plane in both cities. What differs is where the plane is
 closed: at the walls between the terraces, at their buttresses and rails, and wherever
 the ground steps without a wall. It is open where a stair goes through a wall. The links that pass there are laid again close by or
 taken out, and short links are added where that would send people a long way round.
+
+The file that is written over is a source as well: which things beside the doors have yielded to
+the people of a house, the ways that were laid again, and the places where people stand.
 
 Every node keeps the number that it has in assets/world/navigation.json, so homes,
 places and shelters are the same files for both cities. Nodes that no link needs any
@@ -37,10 +42,14 @@ from scipy.spatial import cKDTree
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import door_props  # noqa: E402
 from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build_walkable,  # noqa: E402
-                             collision_footprints, only_opened)
-from bake_resident_places import STANDING_COLLISION_CLEARANCE, bake_resident_places, segment_exact  # noqa: E402
+                             collision_footprints, only_opened, stands_of)
+from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_places,  # noqa: E402
+                                  segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
+from nav_links import ABOUT, ABOUT_M, FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, Links, chains  # noqa: E402
+from nav_links import from_people, ground_of, keep_ways, over_people, straight  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
                               between)
 
@@ -78,6 +87,8 @@ STEP_M = 0.22
 STANDING_GRADE = 0.15
 # A link may be laid again if it gets at most this much longer.
 AGAIN_M = 12.0
+# And as long is the way at most that a door is led by, if something new has shut all the short ones.
+LED_M = 150.0
 # A new link is worth it where the way without it is more than half as long again, and
 # thirty metres on top. Over a stair it is worth it for five metres.
 TIMES, SLACK_M, STAIR_SLACK_M = 1.5, 30.0, 5.0
@@ -417,9 +428,10 @@ def shortest(surface, a, b, limit):
     """The corners of the shortest way from a to b that a body can walk, or None."""
     if segment_exact(surface, a, b):
         return [a, b]
-    (r0, c0), (r1, c1) = surface.grid.cell(*a), surface.grid.cell(*b)
-    if not (surface.main[r0, c0] and surface.main[r1, c1]):
+    # A place between two cells is in both of them.
+    if not (segment_exact(surface, a, a) and segment_exact(surface, b, b)):
         return None
+    (r0, c0), (r1, c1) = surface.grid.cell(*a), surface.grid.cell(*b)
     cells = _cells(surface.main, r0, c0, r1, c1, limit + 1.0)
     if not cells:
         return None
@@ -439,85 +451,82 @@ def shortest(surface, a, b, limit):
 # --------------------------------------------------------------------------- #
 # The graph
 # --------------------------------------------------------------------------- #
-class Links:
-    """Lengths between nodes, for asking how far it is from one to another."""
-
-    def __init__(self, nodes, edges):
-        self.near = defaultdict(dict)
-        for a, b, *_ in edges:
-            self.add(a, b, math.dist(nodes[a], nodes[b]))
-
-    def add(self, a, b, run):
-        self.near[a][b] = self.near[b][a] = min(run, self.near[a].get(b, math.inf))
-
-    def between(self, a, b, limit):
-        far, heap = {a: 0.0}, [(0.0, a)]
-        while heap:
-            d, n = heapq.heappop(heap)
-            if n == b:
-                return d
-            if d > far[n]:
-                continue
-            for m, run in self.near[n].items():
-                if d + run <= limit and d + run < far.get(m, math.inf):
-                    far[m] = d + run
-                    heapq.heappush(heap, (d + run, m))
-        return math.inf
-
-    def reached(self, start):
-        seen, stack = {start}, [start]
-        while stack:
-            fresh = [m for m in self.near[stack.pop()] if m not in seen]
-            seen.update(fresh)
-            stack += fresh
-        return seen
-
-
-def chains(doc):
-    """The links between the street's own nodes, each with the nodes along it."""
-    near = defaultdict(list)
-    for k, (a, b, _) in enumerate(doc["edges"]):
-        near[a].append((b, k))
-        near[b].append((a, k))
-    joint = [n < doc["endpoint_nodes"] or len(near[n]) != 2 for n in range(len(doc["nodes"]))]
-    seen = set()
-    for a in range(len(doc["nodes"])):
-        for b, k in near[a] if joint[a] else ():
-            if k in seen:
-                continue
-            chain = [a, b]
-            seen.add(k)
-            while not joint[chain[-1]]:
-                b, k = next(e for e in near[chain[-1]] if e[1] not in seen)
-                chain.append(b)
-                seen.add(k)
-            yield chain
-
-
 class Graph:
     """The nodes and links of the city while they are laid."""
 
-    def __init__(self, doc, surface):
+    def __init__(self, doc, surface, was):
         self.surface, self.start = surface, doc["reference"]["forecourt"]
         self.nodes = [tuple(p) for p in doc["nodes"]]
         self.edges, self.spare = [], []
+        self.people = from_people(surface.grid, surface.main, was)
+        # The ways round people that the streets of before had, by their ends, and those of now.
+        self.led = {(tuple(way[0]), tuple(way[-1])): way for way in was.get("leaf_ways", ())} if was else {}
+        self.leads = {}
+        self.at_the_ends_m = 2.5  # so near an end of a way people cannot be kept off
 
-    def lay(self, a, b, way, inner=()):
-        """Link two nodes along a way, with the inner nodes or spare ones on it."""
+    def way(self, a, b, limit, surface=None, far=None):
+        """The corners of the shortest way between two nodes, or None if it is over the limit. If it
+        would go over places where people stood, take one that does not. The next bake takes the
+        same one again, for then other people stand there."""
+        surface, ends = surface or self.surface, (self.nodes[a], self.nodes[b])
+        way = shortest(surface, *ends, limit)
+        if not way:
+            return None
+        before = self.led.get(ends)
+        if before and all(segment_exact(surface, p, q) for p, q in zip(before, before[1:])):
+            way = [tuple(corner) for corner in before]
+        elif over_people(surface.grid, self.people, way):
+            run = length(way)
+            way = self.out_in_the_street(surface, ends, limit, far or max(run + FURTHER_M, run * FURTHER)) or way
+        else:
+            return way
+        self.leads[ends] = way
+        return way
+
+    def out_in_the_street(self, surface, ends, limit, far):
+        """The corners of a short way, or None if it is over the limit. One that keeps off the places
+        where people stand may be as long as `far`. It is looked for a cell from the walls, or it
+        would have a corner at every step along one that is not straight in the grid."""
+        near = door_props.round_about(surface.grid, ends, self.at_the_ends_m)
+        off, close = (self.people > away for away in (LOOK_M, PEOPLE_M))
+        roomy = ndimage.binary_erosion(surface.main, np.ones((3, 3), bool))
+        for look, pull, most in (off & roomy, close, far), (off, close, far), (roomy, True, limit):
+            way = shortest(Surface(surface.grid, surface.main & (near | look)), *ends, most)
+            if way:
+                ground = Surface(surface.grid, surface.main & (near | pull))
+                return straight(way, lambda a, b: segment_exact(ground, a, b))
+        return None
+
+    def lay(self, a, b, way, inner=(), join=False, use_all=False):
+        """Link two nodes along a way, with the inner nodes or spare ones on it. If it is to join the
+        others it takes the nodes that lie on it already, and if it is to `use_all` of the inner ones
+        it has shorter steps, so that none is left to be put elsewhere."""
         inner, at = list(inner), a
+        runs = [math.dist(p, q) for p, q in zip(way, way[1:])]
+        parts = [max(1, math.ceil((run - 1e-7) / LANE_M)) for run in runs]
+        while use_all and sum(parts) <= len(inner):
+            k = max(range(len(parts)), key=lambda k: runs[k] / parts[k])
+            parts[k] += 1
+        here, known = {}, set()
+        if join:
+            known = {frozenset(edge[:2]) for edge in self.edges}
+            here = {self.nodes[n]: n for n in sorted({n for pair in known for n in pair}, reverse=True)}
         for k, (p, q) in enumerate(zip(way, way[1:])):
-            steps = max(1, math.ceil((math.dist(p, q) - 1e-7) / LANE_M))
+            steps = parts[k]
             for step in range(1, steps + 1):
                 n = b
                 if k + 2 < len(way) or step < steps:
                     point = tuple(round(u + (v - u) * step / steps, 8) for u, v in zip(p, q))
-                    if inner or self.spare:
+                    if point in here:
+                        n = here[point]
+                    elif inner or self.spare:
                         n = inner.pop(0) if inner else heapq.heappop(self.spare)
                         self.nodes[n] = point
                     else:
                         n = len(self.nodes)
                         self.nodes.append(point)
-                self.edges.append((at, n))
+                if n != at and frozenset((at, n)) not in known:
+                    self.edges.append((at, n))
                 at = n
         for n in inner:
             heapq.heappush(self.spare, n)
@@ -558,7 +567,7 @@ def lay_again(doc, graph):
     taken = []
     for a, *inner, b in broken:
         run = length([doc["nodes"][n] for n in (a, *inner, b)])
-        way = shortest(graph.surface, graph.nodes[a], graph.nodes[b], run + AGAIN_M) if is_open(a) and is_open(b) else None
+        way = graph.way(a, b, run + AGAIN_M) if is_open(a) and is_open(b) else None
         if way:
             graph.lay(a, b, way, inner)
         else:
@@ -570,6 +579,109 @@ def lay_again(doc, graph):
     return pinned
 
 
+def pinned_nodes(doc, graph):
+    """The nodes that something else than the streets has the number of."""
+    roofs = json.loads((WORLD / "shelters.json").read_text())["shelters"]
+    pinned = {d["node"] for d in doc["places"] + doc["sites"] + doc["doors"]} | {graph.start}
+    pinned |= {roof["route_node"] for roof in roofs}
+    return pinned | {ward["node"] for ward in json.loads((WORLD / "places.json").read_text())["wards"]}
+
+
+def name_of(n, doc):
+    """What a node is there for, and where it is."""
+    names = [at.get("name") or at.get("building") for at in doc["doors"] + doc["places"] + doc["sites"] if at["node"] == n]
+    return f"{' and '.join(names) or 'node'} {n} at ({doc['nodes'][n][0]:.1f}, {doc['nodes'][n][1]:.1f})"
+
+
+def stop(nodes, why, doc):
+    """End the bake with the names of all that is wrong, if anything is."""
+    if nodes:
+        raise SystemExit(f"{why} {'; '.join(name_of(n, doc) for n in sorted(nodes))}")
+
+
+def lay_shut(doc, surface, outside):
+    """Something new stands in the way, and nothing is gone. Lay again what it shuts of the streets,
+    from the last node before it to the first after it where one can go round, and leave all the rest
+    as it lies: every other link, and every number. `outside` is the ground without the rooms."""
+    graph = Graph(doc, surface, doc)
+    graph.at_the_ends_m = 0.6
+    pinned = pinned_nodes(doc, graph)
+    clear = lambda a, b: segment_exact(surface, graph.nodes[a], graph.nodes[b])
+    ends = {n for chain in chains(doc, fixed=pinned) for n in (chain[0], chain[-1])}
+    stop([n for n in pinned if not clear(n, n)], "something shuts", doc)
+    moved = [n for n in sorted(ends) if not clear(n, n) and graph.move_off(n)]
+
+    def way(chain, i, j, more=0.0):
+        run = length([doc["nodes"][n] for n in chain[i : j + 1]])
+        ends, limit = (chain[i], chain[j]), max(run * ABOUT + ABOUT_M, run + more)
+        if not all(clear(n, n) for n in ends):
+            return None
+        return graph.way(*ends, limit, outside, limit) or graph.way(*ends, limit, None, limit)
+
+    def round_it(chain):
+        """The stretches of a chain that are laid again, or None if there is no way."""
+        end, low, spans = len(chain) - 1, 0, []
+        while True:
+            shut = next((k for k in range(low, end) if not clear(chain[k], chain[k + 1])), None)
+            if shut is None:
+                return spans
+            i, j = shut, shut + 1
+            found = way(chain, i, j)
+            while not found and (i, j) != (low, end):
+                i, j = max(i - 1, low), min(j + 1, end)
+                found = way(chain, i, j)
+            if not found:
+                found = way(chain, 0, end, AGAIN_M)
+                return [(0, end, found)] if found else None
+            spans.append((i, j, found))
+            low = j
+
+    whole = again = 0
+    taken = []
+    for chain in chains(doc, fixed=pinned):
+        spans = round_it(chain)
+        if spans is None:
+            taken.append(chain)
+            for n in chain[1:-1]:
+                heapq.heappush(graph.spare, n)
+            continue
+        at = 0
+        for i, j, found in (*spans, (len(chain) - 1, None, None)):
+            graph.edges += zip(chain[at:i], chain[at + 1 : i + 1])
+            if found:
+                graph.lay(chain[i], chain[j], found, chain[i + 1 : j], use_all=True)
+                at = j
+        whole += not spans
+        again += len(spans)
+    log(f"links: {whole} as they were, {again} places where something is gone round, {len(taken)} taken out")
+    log(f"nodes moved off what shuts them: {len(moved)}")
+    # A door behind a new fence can have a long way to its gate.
+    while True:
+        there = Links(graph.nodes, graph.edges).reached(graph.start)
+        n = min(pinned - there, default=None)
+        if n is None:
+            break
+        near = sorted(there, key=lambda m: (math.dist(graph.nodes[m], graph.nodes[n]), m))[:24]
+        ways = [(length(found), m, found) for m in near if (found := graph.way(m, n, LED_M))]
+        if not ways:
+            stop([n], f"no way of {LED_M:.0f} m leads to", doc)
+        run, m, found = min(ways)
+        graph.lay(m, n, found)
+        log(f"  led to the streets anew, by {run:.0f} m: {name_of(n, doc)}")
+    kept = doc.get("kept_ways", [])
+    use_up(graph, lay_lost(doc, graph, pinned, outside, doc))
+    doc["kept_ways"] = kept + doc["kept_ways"]
+    return graph
+
+
+def as_before(doc, graph, width):
+    """The links for the file: those that were there in the order that they had, and then the new."""
+    now = {frozenset(edge) for edge in graph.edges}
+    same = [(a, b) for a, b, _ in doc["edges"] if frozenset((a, b)) in now]
+    new = sorted((min(edge), max(edge)) for edge in now - {frozenset(edge) for edge in same})
+    return [[a, b, width(graph.nodes[a], graph.nodes[b])] for a, b in same + new]
+
+
 def past_the_rooms(plan, streets):
     """The streets without what lies within the walls of a room."""
     grid, within = streets.grid, Image.new("L", (streets.grid.w, streets.grid.h), 0)
@@ -579,7 +691,7 @@ def past_the_rooms(plan, streets):
     return Surface(grid, streets.main & (np.array(within) == 0))
 
 
-def mend(doc, graph, pinned, steps, surface):
+def mend(doc, graph, pinned, steps, surface, was):
     """Add links over the surface where the graph sends people a long way round: where a
     wall took a link out, and where the graph of the level city has a gap of its own."""
     now = Links(graph.nodes, graph.edges)
@@ -611,12 +723,30 @@ def mend(doc, graph, pinned, steps, surface):
         limit = run + STAIR_SLACK_M if stair else TIMES * run + SLACK_M
         if now.between(p, q, limit) <= limit:
             continue
-        way = shortest(surface, graph.nodes[p], graph.nodes[q], run * 1.1 + 1)
+        way = graph.way(p, q, run * 1.1 + 1, surface)
         assert way, (graph.nodes[p], graph.nodes[q], run)
         now.add(p, q, length(way))
         graph.lay(p, q, way)
         count, runs = count + 1, runs + length(way)
     log(f"links added: {count}, {runs:.0f} m")
+    return lay_lost(doc, graph, pinned, surface, was)
+
+
+def lay_lost(doc, graph, pinned, surface, was):
+    """Lay the ways of before that the streets have lost, and tell which nodes nothing leads to."""
+    # Out in the street if there is room, and not along the wall where people stand.
+
+    def find(p, q, limit, far, way):
+        ends = [graph.nodes[n] for n in (p, q)]
+        if way:
+            way = [ends[0], *map(tuple, way[1:-1]), ends[1]]
+            if all(segment_exact(surface, u, v) for u, v in zip(way, way[1:])):
+                return way
+        return graph.out_in_the_street(surface, ends, limit, far) or shortest(surface, *ends, limit)
+
+    lay = lambda p, q, way: graph.lay(p, q, way, join=True)
+    sees = lambda a, b: segment_exact(surface, a, b)
+    doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, find, lay, sees, log)
 
     # A street node that nothing leads to any more is as spare as those between them.
     reached = Links(graph.nodes, graph.edges).reached(graph.start)
@@ -639,6 +769,8 @@ def see_rooms(graph):
         if any(segment_exact(graph.surface, (x, z), graph.nodes[n]) for n in near):
             continue
         ways = [(shortest(graph.surface, graph.nodes[n], (x, z), 30.0), n) for n in near[:16]]
+        if not any(way for way, _ in ways):
+            raise SystemExit(f"nobody in the streets can come to {room['id']} at ({x:.1f}, {z:.1f})")
         _, *way, n = min((length(way), *way[:-1], n) for way, n in ways if way)
         graph.nodes.append(way[-1])
         graph.lay(n, len(graph.nodes) - 1, way)
@@ -666,8 +798,8 @@ def reach_everywhere(graph):
             cells = np.argwhere(parts == k) * 2
             middle = cells[((cells - cells.mean(0))**2).sum(1).argmin()]
             place, n = grid.world(*middle), int(whose[tuple(middle)])
-            way = shortest(graph.surface, graph.nodes[n], place, far[tuple(middle)] * 1.1 + 1)
             graph.nodes.append(place)
+            way = graph.way(n, len(graph.nodes) - 1, far[tuple(middle)] * 1.1 + 1)
             graph.lay(n, len(graph.nodes) - 1, way)
             added += 1
 
@@ -687,7 +819,7 @@ def use_up(graph, lost):
         log(f"nodes left over, now in the middle of a link: {len(lost)}")
 
 
-def bake(opened_only=False):
+def bake(opened_only=False, shut_only=False):
     plan = json.loads(PLAN_PATH.read_text())
     doc = json.loads((WORLD / "navigation.json").read_text())
     grid = Grid(plan)
@@ -709,18 +841,36 @@ def bake(opened_only=False):
         log(f"open to a body: {main.sum() * CELL**2 / 1e4:.1f} ha, cut off {(free & ~main).sum() * CELL**2:.0f} m2")
         return Surface(grid, main)
 
+    # What stands beside the doors, as in the level city. What a wall took a door from is let be.
+    was = json.loads((OUT / "navigation.json").read_text()) if (OUT / "navigation.json").exists() else None
+    stood_on = ground_of(OUT / "navigation.bin", grid)
+    streets = surface(False)
+    kept = door_props.kept(ROOT, grid, stands_of(doc), doc) + list(door_props.by_the_ways(grid, KEPT))
+    main, cleared, yielded = door_props.put_out(streets.main, grid, door_props.things(ROOT, True), kept, was, log)
+    shut, streets = streets.main & ~main, Surface(grid, main)
+
+    def whole():
+        ground = surface(True)
+        return Surface(grid, ground.main & ~shut)
+
     if opened_only:
-        raw, hashes = bits(surface(True))
+        raw, hashes = bits(whole())
         doc = json.loads((OUT / "navigation.json").read_text())
+        doc["cleared_props"], doc["props_for_homes"] = cleared, yielded
         only_opened((OUT / "navigation.bin").read_bytes(), raw, doc, hashes)
         return files(doc, raw)
-    streets = surface(False)
     streets.ways = [(*a, *b) for wall in ground.walls for a, b in zip(wall, wall[1:])]
     if (bare & streets.main).any():
         log(f"the ground steps without a wall in {(bare & streets.main).sum()} open cells")
-    graph = Graph(doc, streets)
-    pinned = lay_again(doc, graph)
-    use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets)))
+    if shut_only:
+        doc = json.loads((OUT / "navigation.json").read_text())
+        graph = lay_shut(doc, streets, past_the_rooms(plan, streets))
+        pinned = pinned_nodes(doc, graph)
+    else:
+        graph = Graph(doc, streets, was)
+        pinned = lay_again(doc, graph)
+        use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets), was))
+        doc["laid"] = len(graph.nodes)
     see_rooms(graph)
     reach_everywhere(graph)
     astray = [n for n in pinned if math.dist(graph.nodes[n], doc["nodes"][n]) > 1.3]
@@ -729,16 +879,17 @@ def bake(opened_only=False):
     width = corridor(streets)
     for a, b in graph.edges:
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
-    raw, hashes = bits(surface(True))
+    raw, hashes = bits(whole())
+    doc["cleared_props"], doc["props_for_homes"] = cleared, yielded
+    doc["leaf_ways"] = (doc.get("leaf_ways", []) if shut_only else []) + list(graph.leads.values())
     doc["generated_by"] = "scripts/terrain/bake_terrace_navigation.py"
     doc["ground"] = "terraces"
+    doc["edges"] = as_before(doc if shut_only else {"edges": []}, graph, width)
     doc["nodes"] = [list(p) for p in graph.nodes]
-    doc["edges"] = [[a, b, width(graph.nodes[a], graph.nodes[b])]
-                    for a, b in sorted({(min(e), max(e)) for e in graph.edges})]
     doc["grid"]["bitset_file"] = "terraces/navigation.bin"
     doc["grid"].update(hashes)
-    was = OUT / "navigation.json"
-    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, json.loads(was.read_text()) if was.exists() else None)
+    doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, was, stood_on)
+    log(f"houses that have lost their people: {', '.join(without_people(was, doc)) or 'none'}")
     patches = doc["resident_places"]["patches"]
     log(f"{len(doc['nodes'])} nodes, {len(doc['edges'])} edges, {len(patches)} resident patches "
         f"with {sum(p['capacity'] for p in patches)} spots, {len(doc['resident_places']['shelter_spots'])} under roofs")
@@ -762,8 +913,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--opened-only", action="store_true")
+    parser.add_argument("--shut-only", action="store_true")
     options = parser.parse_args()
-    made = bake(options.opened_only)
+    made = bake(options.opened_only, options.shut_only)
     if options.check:
         wrong = [name for name, raw in made.items() if (OUT / name).read_bytes() != raw]
         sys.exit(f"not what the script makes: {wrong}" if wrong else 0)
