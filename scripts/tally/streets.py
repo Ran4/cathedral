@@ -712,6 +712,22 @@ CARTWAY = Street(
     ],
 )
 
+# The houses about two open plots inside the western wall, where the way from the Stone Gate comes down (`scripts/west`). A
+# bridge repairer lives here, a woman who works on scaffolds, a boy of eight, and a woman who sells food without leave
+# and so has no sign out. The others are stores.
+FIELD = Street(
+    "west_field", (190.0, 300.0),
+    {"omb_f0244": 2, "omb_f0244/1": 1, "omb_f0243": 2, "omb_f0242": 2, "omb_f0252": 2, "omb_f0252/3": 3, "omb_i0297": 0, "omb_f0251": 2, "omb_f0250": 2, "omb_i0319": 3},
+    width=20.0, dice=(13760, 131000, 132000, 13790, 13820),
+    last=(0.90, 1.15), first=(0.70, 0.95), step=(0.30, 0.46), most=1.55, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42),
+    arm=3.8, rise=lambda h: (0.6, 1.4), sail=(0.85, 1.1), board=(0.9, 1.05),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.14, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.0, washed=True,
+    walk=[(214, 254), (203, 281), (192, 304.5), (172, 311.8), (154, 318.5)],
+    arms={"omb_f0252/3": (0.0, "basket"), "omb_i0297": (0.0, "bale"), "omb_f0250": (0.0, "planks")},
+    trades={"omb_f0251": "tools", "omb_i0319": "ropes"},
+    taken={"omb_f0243": (-2.95, -1.80)},
+)
+
 # Round the small church in the north east, where there was nothing but paving between the houses: a wall with hives, a
 # roofed gate, an old tree, a shed for the wood of the poor, and two walls with a step between them that nobody has
 # (`parish.py`). It is told by the walls of two houses across the way, that the city builds as ever.
@@ -740,4 +756,4 @@ WALLSIDE = Street(
     shores=[("omb_f0290", "omb_f0294", (240.0, -270.0), 5.85, 17048)],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE)}
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD)}

@@ -456,6 +456,11 @@ impl PrecipitationOcclusionMap {
             sample.material = material;
             sample.sheltered_listener = true;
         }
+        if let Some((y, material)) = crate::city::west_field::roof(x, z) {
+            sample.impact_y = street + y;
+            sample.material = material;
+            sample.sheltered_listener = true;
+        }
         if let Some(y) = self.fronts.over(x, z) {
             sample.impact_y = y;
             sample.material = CoverMaterial::Tile;
