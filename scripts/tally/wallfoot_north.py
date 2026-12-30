@@ -13,8 +13,8 @@ from wallfoot import (
 )
 
 CLAY = vec(0.0569, 0.0513, 0.0408)
-# Limewash and paint, by the colour that they are to have on oak.
-LIMED = vec(0.55, 0.52, 0.45)
+# Limewash and paint, by the colour that they are to have, and the plaster that limewash is drawn with.
+LIMED, PLASTER = vec(0.55, 0.52, 0.45), vec(0.378, 0.306, 0.182)
 RED, BLUE, YELLOW, GREEN, ORANGE = vec(0.38, 0.045, 0.030), vec(0.040, 0.095, 0.28), vec(0.50, 0.33, 0.045), vec(0.055, 0.19, 0.065), vec(0.46, 0.155, 0.030)
 
 # The broken moulds. "The mould is broken, and a recast bell keeps its name" (lore/core_lore/candor_and_churches.md).
@@ -284,9 +284,9 @@ def rack(k, foot, u, r):
     a = u + 0.12
     while a < u + wide - 0.14:
         b = min(a + r.uniform(0.18, 0.28), u + wide - 0.12)
-        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), LIMED * r.uniform(0.90, 1.06) / UNDER_PAINT, skip="blrd")
+        k.plain(k.plaster, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), LIMED * r.uniform(1.00, 1.16) / PLASTER, skip="blrd")
         a = b
-    k.beam(face.at(u + 0.15, g + 2.42, 0.03), face.at(u + wide - 0.15, g + 2.42, 0.03), 0.05, 0.24, LIMED * 0.94 / UNDER_PAINT, up=UP, chip=0.012, cut=2.5)
+    k.beam(face.at(u + 0.15, g + 2.42, 0.03), face.at(u + wide - 0.15, g + 2.42, 0.03), 0.05, 0.24, LIMED * 1.02 / PLASTER, up=UP, chip=0.012, cut=2.5, m=k.plaster)
     for y, d in ((1.32, 0.17), (0.16, 0.42)):
         k.beam(face.at(u + 0.15, g + y, d - 0.04), face.at(u + wide - 0.15, g + y, d - 0.04), 0.09, 0.09, tone, chip=0.01, cut=2.5)
     for i, p in enumerate(places):
@@ -1004,7 +1004,7 @@ def where_one_may_lie(k, foot, r):
         # Somebody limewashes it each spring, and so one sees from the lane that it is swept and empty.
         half = (u[1] - u[0]) / 2 + 0.07
         for q, way in (([(-half, -0.45), (half, -0.45)], f.z), ([(-half, -0.45), (-half, 0.02)], f.x), ([(half, -0.45), (half, 0.02)], -f.x)):
-            k.plaster.brush, k.plaster.shift = LIMED * 1.1 / vec(0.378, 0.306, 0.182), np.zeros(2)
+            k.plaster.brush, k.plaster.shift = LIMED * 1.1 / PLASTER, np.zeros(2)
             p = [f.at(x, y, z) for (x, z), y in ((q[0], -0.2), (q[1], -0.2), (q[1], 1.98 if q[0][1] != q[1][1] else 2.42), (q[0], 1.98 if q[0][1] != q[1][1] else 2.42))]
             # What light there is comes in from the lane.
             k.plaster.face(p, way, [(x + z, -y) for (x, z), y in ((q[0], 0), (q[1], 0), (q[1], 2), (q[0], 2))], tones=[0.72, 0.72, 1.0, 1.0], probes=[e + f.z * 0.9 for e in p])
