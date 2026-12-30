@@ -408,7 +408,7 @@ class Graph:
         self._kdt = None
         self.alone = None               # the ground that keeps off the places where people stand
         self.led = {}                   # cell of a leaf -> the way round people that it had before
-        self.leads = {}                 # and the one that it has now
+        self.leads = {}                 # and those of now, of every leaf that has no straight one
 
     def add_node_cell(self, cell):
         if cell in self.node_at:
@@ -524,8 +524,8 @@ class Graph:
         return leaf
 
     def round_the_people(self, a_cell, b_cell):
-        """Where one cannot go straight, the shortest way runs along the walls, where people stand. One
-        that keeps off them, by its corners, if there is one that is about as short."""
+        """The corners of a way where one cannot go straight. The shortest runs along the walls, where
+        people stand, so take one that keeps off them if there is one that is about as short."""
         straight = self.surface.segment_walkable(a_cell, b_cell)
         shortest = None if straight or self.alone is None else self.surface.astar(a_cell, b_cell)
         if not shortest:
@@ -537,7 +537,9 @@ class Graph:
         lo, hi = np.maximum(lo, 0), np.minimum(hi, (grid.h - 1, grid.w - 1))
         path = ground._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
         length = lambda cells: sum(math.dist(u, v) for u, v in zip(cells, cells[1:])) * CELL
-        return ground.string_pull(path) if path and length(path) <= length(shortest) * 1.25 + 3 else None
+        if path and length(path) <= length(shortest) * 1.25 + 3:
+            return ground.string_pull(path)
+        return self.surface.string_pull(shortest)
 
     def lead(self, way, half_width):
         """Lay a way by its corners. The next bake lays it just so, for then other people stand there."""

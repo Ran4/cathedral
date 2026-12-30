@@ -15,6 +15,8 @@ tunnan på Fabric Way (1166).
   den inte ut. De sakerna står också i `props_for_homes` och viker även i nästa bakning, tills någon tar bort namnet. Allt annat prövas på nytt varje gång. Bakningen skriver ut vilka hus som ändå har blivit av med sitt folk.
 * **Tre tunnor står alltid ute:** två som katterna sitter på och hönans i Gaunt Passage. Där får folk gå ända ned till 20 cm från tunnan. Stänger en av dem vägen stannar bakningen.
 * **En väg som fanns finns kvar** (`scripts/nav_links.py`). En länk i nätet kan försvinna för att en tunna skymmer, fast marken är öppen. Då läggs vägen om, i stället för att folk får gå runt kvarteret.
+  Den går ute i gatan om den blir ungefär lika kort, för den kortaste går längs väggen, över platserna där andra står. Detsamma gäller vägen från en dörr där en tunna skymmer gatan. Vägarna sparas hörn för hörn
+  (`kept_ways`, `leaf_ways`), så att nästa bakning lägger dem likadant.
 * **Spelaren går igenom som förut.** Sakerna är fortfarande inga hinder i `CollisionWorld`.
 * **Den vilsna hönan** (`src/city/missing_hen.rs`) står på tunnornas lock. Hon frågar nu om marken från platsen bredvid tunnan, för under den är den stängd.
 
