@@ -302,7 +302,7 @@ def stones(k, foot, line, high, r, tone, inside):
     """A low wall of field stones."""
     base = STONE * float(np.mean(tone / GREY))
     if foot.afar:
-        return low_wall_afar(k, foot, line, high, 0.46, base * 0.65)
+        return low_wall_afar(k, foot, line, high, 0.46, base * 0.88)
     low_wall(k, foot, line, high, 0.46, r, base=base, cap="cocks" if inside > 0 else "flat", seed=int(line[0][0]) % 90 + 5, solid=False)
     # What it stops is as wide as the stones that lie on it, and goes on over its corners.
     barred(k, foot, line, high + 0.42, 0.62, 0.32)
@@ -545,20 +545,23 @@ def shed(k, foot, u, wide, deep, back=3.7, front=2.35, roof="shakes", sides=("bo
         for a in posts:
             # A timber here too: from beside it one that is only flat is gone, and the roof hangs in the air.
             rail(k, s.at(a, ground(a, deep) - 0.1, deep), s.at(a, line(deep), deep), 0.14, 0.14, wood * 0.8, up=s.out)
+        for a, way in ((posts[0], -1), (posts[-1], 1)):
+            # The hindmost, by the wall, as one sees it who comes along there.
+            far.side(k.oak, s, a, (ground(a, 0.32) - 0.1, line(0.32)), (0.25, 0.40), way, wood * 0.8)
         far.flat(k.oak, s, (u, u + wide), (line(deep) - 0.16, line(deep)), deep + 0.07, wood * 0.8, 0)
         for e, way, kind in ((u, -1, sides[0]), (u + wide, 1, sides[1])):
             if kind and kind != "open":
                 m = 1.15 if kind == "low" else None
                 t = Side(s.at(e, 0, 0), s.out, s.along * way)
                 top = (lambda d: ground(e, d) + m) if m else line
-                k.oak.brush, k.oak.shift = wood * 0.72, np.zeros(2)
+                k.oak.brush, k.oak.shift = wood * 0.42, np.zeros(2)
                 for turn in (1, -1):
                     p = [t.at(a, y, 0.01 * turn) for a, y in ((0.05, low - 0.1), (deep, low - 0.1), (deep, top(deep) - 0.05), (0.05, top(0.05) - 0.05))]
                     k.oak.quad(*p, normal=t.out * turn, probes=far.probes(p, t.out * turn))
         if before and before != "open":
             far.flat(k.oak, s, (u, u + wide), (low - 0.1, g + 1.15 if before == "low" else line(deep)), deep, wood * (0.72 if before == "low" else 0.48))
-        else:
-            # In there it is dark.
+        elif "boards" in sides:
+            # In there it is dark. One that is open on all sides shows the wall.
             far.flat(k.dark, s, (u + 0.1, u + wide - 0.1), (low - 0.05, line(deep) - 0.1), 0.30, vec(0.75, 0.66, 0.55))
         if within:
             within(k, foot, s, (u + 0.18, u + wide - 0.18), (0.45, deep - 0.15), line(deep) - g - 0.25, np.random.default_rng(1))
@@ -1034,7 +1037,7 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
         # The treads, of which one sees more the flatter one looks at them: a board and a gap by turns.
         steps = max(4, round((end - land1) / 0.36))
         for i in range(steps):
-            a, b = (land1 + (end - land1) * (i + e) / steps for e in (0.08, 0.80))
+            a, b = (land1 + (end - land1) * (i + e) / steps for e in (0.08, 0.38))
             q = [(a, d0), (b, d0), (b, d1), (a, d1)]
             for out, tone in ((1, 0.95), (-1, 1.50)):
                 k.oak.brush, k.oak.shift = GREY * tone, np.zeros(2)
