@@ -72,7 +72,7 @@ def build(k, w, plot, r):
     for row in range(4):
         for i in range(8 - row):
             c = 3.15 + (i + row * 0.5) * 0.125
-            k.pole(plot.at(17.0 + r.uniform(-0.08, 0.08), 0.07 + row * 0.108, c), plot.at(18.75 + r.uniform(-0.1, 0.1), 0.07 + row * 0.108, c), 0.058, ASH * r.uniform(0.75, 1.15), n=6, thin=0.95)
+            k.pole(plot.at(17.0 + r.uniform(-0.08, 0.08), 0.05 + row * 0.108, c), plot.at(18.75 + r.uniform(-0.1, 0.1), 0.05 + row * 0.108, c), 0.058, ASH * r.uniform(0.75, 1.15), n=6, thin=0.95)
     k.solid(plot.spot(17.9, 3.6), (-0.95, 0.95), (-0.55, 0.55), (-0.3, 0.48))
     # The hurdles, against the end of the rail.
     for i in range(4):

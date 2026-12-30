@@ -70,7 +70,7 @@ def pear_tree(k, f, r, leaves=1080):
     # A leaf begins close to its twig, or it hangs in the air.
     for n in range(leaves):
         a, b = twigs[int(r.integers(len(twigs)))]
-        d = unit(r.normal(size=3)) * r.uniform(0.02, 0.17)
+        d = unit(r.normal(size=3)) * r.uniform(0.02, 0.12)
         p = a + (b - a) * r.uniform(0.25, 1.0) + d
         out = unit(d + UP * r.uniform(-0.5, 0.3))
         long = r.uniform(0.19, 0.29)
