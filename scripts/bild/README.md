@@ -34,7 +34,7 @@ En bild ska hålla i **båda städerna** (`terraces` och `level`), på dagen, kv
 |---|---|
 | `indata/alltid.tsv` | **de 18 som alltid ska med.** Lägg till de egna för platsen som är ny |
 | `indata/korningar.tsv` | 184 hela körningar från bygge 48 till 54, med 1 104 kameror. Sista kolumnen går rakt in i `CATHEDRAL_DRIVE` |
-| `indata/kameror-55.tsv`, `indata/dis-55.tsv`, `indata/korningar-55.tsv` | bygge 55: 197 lägen, disets 14 körningar med och utan spakarna, och de 31 färdiga körningarna, gjorda av `korningar55.py`. Domen står i `granskning-55.md` |
+| `indata/kameror-55.tsv`, `indata/dis-55.tsv`, `indata/korningar-55.tsv` | bygge 55: 213 lägen, disets 14 körningar med och utan spakarna, och de 33 färdiga körningarna, gjorda av `korningar55.py`. Domen står i `granskning-55.md` |
 | `indata/facit/` | tolv bilder ur spelet i 53 och 54: så här bra ska det vara, och två tomma gator som 55 ska rätta |
 
 - `tp x y z yaw pitch`: `y` är höjden över gatan, och 0,91 till 0,95 är ögonhöjd. Yaw 0 ser mot −Z (öster), 90 mot −X (söder), 180 mot +Z

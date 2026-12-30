@@ -1,12 +1,12 @@
 # Granskning av formerna i bygge 55
 
 Status 2026-12-30, 19:10. **Allt är godkänt till formen, nära och på håll:** alla platser, alla tio sträckor emellan och alla tolv fronter. Rättelserna i tabellerna är
-gjorda och packade: norr och öster i `b8066883`, söder och väster i `0b48a31d`, fronterna i `946072a1`. **Sista ordet sägs i spelet**, för inget här är sett där.
+gjorda och packade: norr och öster i `b8066883`, söder och väster i `0b48a31d`, fronterna i `946072a1`. Allt är hopslaget i `0dc20ab1` på `claude/project-thread-lpwqsx`, och nattens bilder tas på den eller en senare. **Sista ordet sägs i spelet**, för inget här är sett där.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Hela norr och öster och flera av sträckorna
 också i den platta staden, med samma dom; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg. De slutliga formerna i norr och öster och
 fronternas har jag ritat om nära och på håll med nattens kameror i `fort.py`; de i söder har jag bara sett på ägarens tre bilder.
-**Vad jag inte har sett:** något i spelet, och natt och regn. Kvällens bilder visar himlens ljus klockan 19.30, utan lyktor och utan ljus i fönstren.
+**Vad jag inte har sett:** något i spelet, och natt och regn. Kvällens bilder visar himlens ljus klockan 19.30, utan ljus i fönstren. Den enda lyktan jag har sett är krogens, och den får hänga där den hänger: ruskan syns som en mörk boll mot en varm vägg.
 
 **Provat i en egen kopia** med snabbritaren, sedan återställt: det som är märkt *provat*. Övriga förslag är inte provade.
 
@@ -153,13 +153,13 @@ Form, siluett, läge, vad som skymmer vad, om gatan blir smalare, om platsen gå
 
 ## Kamerorna till natten
 
-`indata/kameror-55.tsv` har 197 lägen, och `korningar55.py` gör dem och disets lista till 31 körningar med 553 bilder i `indata/korningar-55.tsv`. Räknat är omkring
-en timme och 40 minuter tillsammans, och därtill 31 starter av spelet. Det är inte provkört.
+`indata/kameror-55.tsv` har 213 lägen, och `korningar55.py` gör dem och disets lista till 33 körningar med 573 bilder i `indata/korningar-55.tsv`. Räknat är omkring
+en timme och 40 minuter tillsammans, och därtill 33 starter av spelet. Det är inte provkört.
 
 | Jobb | Bilder | Vad |
 |---|---:|---|
 | `55-a-ringen` | 52 | samma kameror som i 53, med 1 000 extra. Lägg dem bredvid 53. Sex lägen i väster är flyttade in innanför muren |
-| `55-b-platser` | 112 | varje plats i sitt eget ljus: söder 9:30, norr 13, öster och nordväst 15, väster 17:36. De avgörande också i platta staden |
+| `55-b-platser` | 132 | varje plats i sitt eget ljus: söder 9:30, norr 13, öster och nordväst 15, väster 17:36. De avgörande också i platta staden. Och husens nya tak och gatan i väster, se nedan |
 | `55-c-ljus` | 161 | de 18 som alltid tas, och kväll, natt och regn |
 | `55-d-byte` | 16 | åtta platser på 97 och 93 m. Bilderna i ett par ska se lika ut |
 | `55-e-folk` | 12 | The Cut klockan 10, 10:30 och 11. Någon ska stå närmare än 30 m i två av tre |
@@ -167,8 +167,17 @@ en timme och 40 minuter tillsammans, och därtill 31 starter av spelet. Det är 
 | `55-f-dis` | 118 | diset, med och utan spakarna. Se nedan |
 
 - **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först, de tre klättrande i `g`, och de sex första i `f` (omkring 6 minuter och sex starter). De räcker för att välja disets styrka på dagen.
-- **Kontrollerat:** ingen kamera i gatuhöjd står i ett hus eller i ett hinder, och ingen har ett hus tätt framför sig, räknat på planen och på formen i `fff30df` och `a865dbd`. De nya på 22 m och högre är bara räknade mot planen. Flyttas en plats, flytta kameran.
+- **Kontrollerat:** ingen kamera i gatuhöjd står i ett hus eller i ett hinder, och ingen har ett hus tätt framför sig, räknat på planen och på hindren i det hopslagna bygget `0dc20ab1`. De på 22 m och högre är bara räknade mot planen. Flyttas en plats, flytta kameran.
+- **Flyttade efter hopslagningen:** `mitt-bark-b1`, `mitt-bark-bn` och `mitt-sacks-s2`. Barkens travar och ett stängsel stod i vägen, och det syntes först när fronten och murens fot ritades från samma plats.
 - **Flyttade efter fronternas rättelser:** `mitt-kiln-k3`, `mitt-river_gates-t1` och `mitt-loads-l3`. Nya: `mitt-sacks-sn4` och `mitt-bark-bn`.
+
+### Taken och gatan i väster
+
+Det här kom först med hopslagningen (`b78eae26`, `0dc20ab1`), så ingen har sett det i någon förhandsbild. Körningarna heter `tak-och-mark-…`.
+
+- **`tak-…` (13 lägen):** de tolv husen mitt emot muren har fått egna tak i stället för det enkla, 31 grannhus en annan pannfärg och `omb_i0037` ett nytt utsprång. **Nej** om taket sticker ut genom fronten, om det finns en glipa mellan dem,
+  eller om bommen, vedgalleriet eller murgrönan går in i taket. Grannhusens nya färger får inte göra att de starka fronterna (2, 9 och 12) drunknar.
+- **`mark-torn-…` (3 lägen):** gatan innanför västra muren går nu runt tornen. **Nej** om stenen går in i ett torn eller om svängen ser klippt ut.
 
 ### Den enkla formen på håll
 

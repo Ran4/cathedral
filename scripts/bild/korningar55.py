@@ -9,6 +9,7 @@
 
 Kolumnerna är desamma som i `korningar.tsv`. En kamera hör till en eller flera grupper, och gruppen säger ljuset:
 0930, 13, 15, 1736 (då solen når just den väggen), kväll, natt, regn, byte och folk. `avgör` tas i båda städerna.
+`tak` (husens nya tak och gatan runt tornen i väster) tas mitt på dagen.
 `muren` (stadsmuren på håll och från tornen) och `gator` (gator från 54 på var sida om bytet till enkel form) tas klockan 13.
 `muren` tas en gång till med `CATHEDRAL_FINE_EVERYWHERE=1`, som visar murens riktiga form hur långt bort den än är.
 """
@@ -54,6 +55,8 @@ def main():
             words += leap(hour - clock) + shots(some)
             clock = hour + len(some) * SHOT / HOUR
         run("55-b-platser", f"platser-dag-{word}", city, "dayspring", 0, words, 1500)
+    for city, word in (("terraces", "klattrande"), ("level", "platt")):
+        run("55-b-platser", f"tak-och-mark-{word}", city, "high_wick", 0, ["weather clear", "sleep-sim 10", *shots(of("tak") if city == "terraces" else of("tak", "avgör"))])
     there = lambda c, city: c["stad"] == "båda" or (c["stad"] == "klättrande") == (city == "terraces")
     for city, word in (("terraces", "klattrande"), ("level", "platt")):
         some = lambda light: [c for c in always if there(c, city) and light in c["tid"].split()]

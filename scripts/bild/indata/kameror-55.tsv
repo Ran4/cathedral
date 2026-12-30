@@ -128,11 +128,11 @@ mitt-loads-l1	-335.0	0.9	-6.0	-138.0	9.0	15 avgör regn	across_loads	balen i bom
 mitt-loads-l2	-334.0	0.9	8.0	-175.4	8.0	15 avgör kväll	across_loads	burspråket med fönster åt sidorna
 mitt-loads-l3	-333.0	0.9	24.0	170.0	10.0	15	across_loads	burspråket nerifrån, med fönstren åt sidorna
 mitt-sacks-s1	319.5	0.9	284.0	174.7	8.0	0930 avgör kväll	across_sacks	barntavlorna, katten sist
-mitt-sacks-s2	329.0	0.9	236.0	36.9	8.0	0930 avgör	across_sacks	säcken i falluckan mot gatan, och säckarna i bommen
+mitt-sacks-s2	323.5	0.9	238.0	24.0	8.0	0930 avgör	across_sacks	säcken i falluckan mot gatan, och säckarna i bommen
 mitt-sacks-sn4	323.6	0.9	228.8	36.9	16.0	0930	across_sacks	säcken i falluckan mot gatan, nära
 mitt-sacks-s3	327.0	0.9	205.0	141.8	9.0	0930	across_sacks	säckarna från andra hållet
-mitt-bark-b1	-335.0	0.9	-218.0	-144.0	8.0	15 avgör	across_bark	fronten röd av barkdamm
-mitt-bark-bn	-337.2	0.9	-204.2	-127.2	9.0	15	across_bark	de bleka fälten efter luckorna, nära
+mitt-bark-b1	-332.3	0.9	-209.5	-150.0	9.0	15 avgör	across_bark	fronten röd av barkdamm
+mitt-bark-bn	-332.5	0.9	-203.5	-135.0	12.0	15	across_bark	de bleka fälten efter luckorna, nära
 mitt-bark-b2	-336.0	0.9	-172.0	-35.5	8.0	15	across_bark	samma från andra hållet
 byte-kiln-97	332.5	0.9	19.18	-2.7	3	byte	wall_kiln	97 m från mitten: enkel form. Får inte hoppa
 byte-kiln-93	332.5	0.9	14.89	-2.8	3	byte	wall_kiln	93 m från mitten: riktig form. Får inte hoppa
@@ -196,3 +196,19 @@ hall-fabric-87	215.1	0.91	101.6	-87.3	4	gator	fabric_way	87 m från mitten, rikt
 hall-fabric-93	209.1	0.91	101.9	-87.3	4	gator	fabric_way	93 m från mitten, enkel form: samma bild
 hall-kyrkan-101	141.2	0.91	-289.3	-112.1	2	gator	parish_close	101 m från mitten, riktig form: kyrkans gård med grinden
 hall-kyrkan-113	131.3	0.91	-295.7	-112.1	2	gator	parish_close	113 m från mitten, enkel form: samma bild
+tak-masons-0246	339.1	13	155.1	106	-14	tak	across_masons	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-kiln-0358	329.4	13	-57.6	72	-14	tak avgör	across_kiln	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-kiln-0240	331.4	13	-103.5	72	-14	tak	across_kiln	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-kiln-0566	328.8	13	-132.5	72	-14	tak	across_kiln	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-moulds-0015	128.3	15	-455.2	161	-14	tak	across_moulds	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-river_gates-0088	-115.1	13	-451.2	161	-14	tak avgör	across_river_gates	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-river_gates-0254	-147.2	15	-447.6	161	-14	tak	across_river_gates	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-loads-0261	-338.4	15	9.0	-107	-14	tak	across_loads	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-loads-0520	-343.7	13	51.3	-37	-14	tak	across_loads	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-sacks-0263	331.1	15	296.3	135	-14	tak	across_sacks	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-sacks-0016	336.8	13	231.6	65	-14	tak	across_sacks	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-bark-0007	-335.4	13	-195.1	-97	-14	tak avgör	across_bark	husets eget tak, som kom med hopslagningen. Får inte sticka ut genom fronten eller lämna en glipa
+tak-hjulmakaren-0037	338.4	13	-24.4	72	-14	tak	wall_wheels	det nya takutsprånget på omb_i0037, och pannfärgerna på grannhusen
+mark-torn-1	142	0.9	334.8	78	-4	tak avgör	gatan i väster	gatan innanför västra muren går runt tornet. Stenläggningen ska följa svängen
+mark-torn-2	30	0.9	333.9	81	-4	tak	gatan i väster	gatan innanför västra muren går runt tornet. Stenläggningen ska följa svängen
+mark-torn-3	-76	0.9	333.6	83	-4	tak	gatan i väster	gatan innanför västra muren går runt tornet. Stenläggningen ska följa svängen
