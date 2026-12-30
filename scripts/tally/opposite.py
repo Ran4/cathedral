@@ -30,6 +30,8 @@ LEAF = [vec(0.052, 0.074, 0.026), vec(0.070, 0.088, 0.034), vec(0.040, 0.060, 0.
 BARK = vec(0.190, 0.092, 0.050)
 WHITE = [vec(0.36, 0.345, 0.30), vec(0.33, 0.31, 0.26), vec(0.38, 0.365, 0.33)]
 CHALK = vec(0.42, 0.41, 0.38)
+# Red ochre in oil, on the boards of the freight broker's bay.
+RED_BAY = vec(0.330, 0.085, 0.045)
 
 
 def plain(albedo):
@@ -195,7 +197,7 @@ def stuffed(k, wood, h, p, y, n, out, r):
             g = face.frame(c - w / 2 + 0.03 + across * (i + 0.5), floor + up * j, r.uniform(-0.06, 0.20)).on(turn=r.uniform(-7, 7), roll=r.uniform(-4, 4))
             bundle(k, g, size, SACKING * r.uniform(0.7, 1.75), int(r.integers(900)), cords=(1, 1), n=2, soft=0.16)
     # A keg has found a place on its side, with its end to the street.
-    g = face.frame(c - w / 2 + 0.03 + across * 2.5, floor + up * 1.5, 0.30).on(pitch=90)
+    g = face.frame(c - w / 2 + 0.03 + across * 2.5, floor + up * 1.5, 0.34).on(pitch=-90)
     k.tint(k.oak, OLD * 1.05, 0.05)
     k.lathe(k.oak, g, [(0.0, -0.02), (0.21, -0.02), (0.26, 0.0), (0.30, 0.3), (0.30, 0.6)], n=10)
     for v, lean in ((0.36, 0.05), (0.70, -0.06)):
@@ -206,13 +208,15 @@ def stuffed(k, wood, h, p, y, n, out, r):
 
 
 def blind_bay(k, wood, face, c, half, deep, foot, head, p, h, r):
-    """A bay with boards in front and a window in each cheek: from it one sees along the street, both ways, and is not seen."""
+    """A bay with boards in front and a window in each cheek: from it one sees along the street, both ways, and is not seen. It is painted, for those
+    who come to rent a bay by the wall are told to ask at the red one."""
     low, top = foot + 0.05, head - 0.50
     wood.jetty(face, (c - half, c + half), low - 0.16, deep, 0.9, base=p.oak, high=0.16, knees=False)
     box = face.moved(deep)
     out = float((box.o - h.side.o) @ h.side.out)
     h.bay.append((c, half, deep, low - 0.16, head, out - deep, p.lime, p.oak, p.tiles * 0.9))
-    wood.boards(box, (c - half, c + half), (low - 0.12, top), [], p.oak * 1.25)
+    wood.boards(box, (c - half, c + half), (low - 0.12, top), [], RED_BAY * 3.4)
+    h.shut = getattr(h, "shut", []) + [(c, 2 * half, low - 0.12, top - low + 0.12, out + 0.04, RED_BAY)]
     for u in (c - half + 0.07, c + half - 0.07):
         wood.stud(box, u, (low - 0.1, top), 0.14, 0.14, p.oak, 0.02)
     for v in (low - 0.02, top - 0.06):
@@ -285,33 +289,36 @@ def pole_of(h, where, up, n=None):
 
 
 def coats(k, h, clear, r, where):
-    """Three quilted coats with a pole through their sleeves, as if three men stood there in a row. They are undyed: the bright colours are on the
-    posts of the muster across the street."""
-    s = h.side
-    u, y, d = pole_of(h, where, 1.95)
-    if y - 1.0 < clear:
+    """Three quilted coats with a pole through their sleeves, before the wall that looks at the muster across the street, as if three men stood there
+    in a row. The bright colours are on the posts of the muster: these are the white of old linen, brown and grey."""
+    s, big, apart = h.side, 1.18, 1.24
+    u, y, d = pole_of(h, where, 2.02)
+    d += 0.46
+    if y - 1.1 < clear:
         return False
-    k.pole(s.at(u, y - 0.04, d - 0.1), s.at(u, y + 0.10, d + 3.35), 0.030, OLD * 0.55, n=5)
-    for i, dye in enumerate((vec(0.250, 0.215, 0.150), vec(0.125, 0.120, 0.110), vec(0.185, 0.130, 0.075))):
-        f = s.frame(u, y + 0.03 * i, d + 0.66 + 1.03 * i).on(turn=90 + r.uniform(-4, 4))
-        n, rows = 16, ((0.13, 0.17, 0.09), (0.05, 0.25, 0.12), (-0.38, 0.235, 0.125), (-0.90, 0.30, 0.155))
+    k.pole(s.at(u - 1.5 * apart - 0.22, y - 0.03, d), s.at(u + 1.5 * apart + 0.22, y + 0.04, d), 0.032, OLD * 0.55, n=5)
+    for way in (-1, 1):
+        k.pole(s.at(u + way * 1.5 * apart, y - 0.16, d - 0.62), s.at(u + way * 1.5 * apart, y - 0.03, d + 0.10), 0.036, OLD * 0.5, n=5)
+    for i, dye in enumerate((vec(0.470, 0.420, 0.310), vec(0.235, 0.135, 0.062), vec(0.120, 0.125, 0.130))):
+        f = s.frame(u + (i - 1) * apart, y + 0.02 * i, d).on(turn=r.uniform(-7, 7))
+        n, rows = 14, [tuple(e * big for e in row) for row in ((0.13, 0.17, 0.09), (0.05, 0.25, 0.12), (-0.38, 0.235, 0.125), (-0.90, 0.30, 0.155))]
         at = lambda a, row: f.at(row[1] * cos(2 * pi * a / n), row[0], row[2] * sin(2 * pi * a / n))
         for a in range(n):
             way = f.at(cos(2 * pi * (a + 0.5) / n), 0, sin(2 * pi * (a + 0.5) / n)) - f.o
             for one, two in zip(rows[1:], rows):
                 # Every second seam is a fold in the shade.
-                tone = dye * (0.72 if a % 2 else 1.06)
-                if i == 1 and 2 <= a <= 5 and one[0] < -0.5:
+                tone = dye * (0.66 if a % 2 else 1.08)
+                if i == 1 and 2 <= a <= 4 and one[0] < -0.5:
                     # A patch out of another coat.
-                    tone = vec(0.260, 0.225, 0.160) * (0.8 if a % 2 else 1.0)
+                    tone = vec(0.420, 0.370, 0.270) * (0.75 if a % 2 else 1.0)
                 k.cloth.brush, k.cloth.shift = tone / yard.CANVAS, np.zeros(2)
                 k.cloth.face([at(a, one), at(a + 1, one), at(a + 1, two), at(a, two)], way, [(0.1 * a, 0), (0.1 * a + 0.1, 0), (0.1 * a + 0.1, 0.4), (0.1 * a, 0.4)])
         for row, way in ((rows[-1], -UP), (rows[0], UP)):
             k.dark.brush = plain((0.022, 0.020, 0.018))
             k.dark.face([at(a, row) for a in range(n)], way, [(0, 0)] * n)
         for way in (-1, 1):
-            k.pole(f.at(way * 0.20, 0.0, 0), f.at(way * 0.485, 0.0, 0), 0.098, dye * 0.95 / yard.CANVAS, k.cloth, 7, 0.86)
-    h.flown = [(u, y - 0.95, y + 0.12, d + 0.4, d + 3.0, vec(0.17, 0.15, 0.11))]
+            k.pole(f.at(way * 0.20 * big, 0.0, 0), f.at(way * 0.485 * big, 0.0, 0), 0.098 * big, dye * 0.95 / yard.CANVAS, k.cloth, 7, 0.86)
+        h.shut = getattr(h, "shut", []) + [(u + (i - 1) * apart, 0.62, y - 1.05, 1.18, d, dye)]
     return True
 
 
@@ -370,14 +377,14 @@ def bush(k, h, clear, r, where):
     root, tip = s.at(u, y, d - 0.1), s.at(u, y + 0.75, d + 3.1)
     k.pole(root, tip, 0.060, OLD * 0.5, n=6, thin=0.7)
     k.rope([s.at(u, y + 1.45, d + 0.04), root + (tip - root) * 0.7], 0.015, base=HEMP, n=4)
-    middle = root + (tip - root) * 0.94 - UP * 0.62
+    middle = root + (tip - root) * 0.94 - UP * 0.72
     for _ in range(120):
         way = unit(r.normal(size=3))
-        ring = leaf(k, middle + way * vec(0.42, 0.50, 0.42) * r.uniform(0.6, 1.0), way, r.uniform(0.17, 0.26), r)
+        ring = leaf(k, middle + way * vec(0.60, 0.66, 0.60) * r.uniform(0.6, 1.0), way, r.uniform(0.25, 0.37), r)
         for e in (1, -1):
             k.dark.face(ring, way * e, [(0, 0)] * 4)
-    k.pole(middle + UP * 0.35, middle + UP * 0.66, 0.030, HEMP, k.rope_batch, 5, 1.0)
-    h.flown = [(u, middle[1] - s.o[1] - 0.45, middle[1] - s.o[1] + 0.45, d + 2.45, d + 3.35, LEAF[1])]
+    k.pole(middle + UP * 0.50, middle + UP * 0.76, 0.034, HEMP, k.rope_batch, 5, 1.0)
+    h.flown = [(u, middle[1] - s.o[1] - 0.62, middle[1] - s.o[1] + 0.62, d + 2.28, d + 3.52, LEAF[1])]
     return True
 
 
@@ -385,7 +392,9 @@ def green(k, h, r, end):
     """Bines from the first beam up to the gable, as if the garden across the street had come over. They are a thick coat at one end of the house, with
     its windows cut out of it, and end in a ragged line a little past the middle."""
     s, h.leaves, step = h.side, [], 0.38
-    over = lambda p, u: h.rise * max(0.0, 1 - abs(u - p.mid) / (p.wide / 2)) * 0.86 if not h.across else -0.25
+    # The gable as `fronts.gable` has it. They stay under its boards, and do not come up through the roof.
+    rise = lambda p: h.rise if len(h.parts) == 1 else min(p.wide / 2 * 1.12, h.rise - 0.3)
+    over = lambda p, u: rise(p) * max(0.0, 1 - abs(u - p.mid) / (p.wide / 2)) - 0.14 if not h.across else -0.25
     wave = lambda v, seed: 0.5 * sin(1.9 * v + seed) + 0.3 * sin(4.3 * v + 2.1 * seed)
     for q, p in enumerate(h.parts):
         first = min(p.feet)
@@ -400,6 +409,7 @@ def green(k, h, r, end):
                 continue
             top = low + (h.eave + over(p, u) - low) * full
             y = low + 0.10 * wave(3 * u, 1.0)
+            roof = lambda x: h.eave + over(p, x)
             h.leaves.append((u, wide, low, top, out, [(c - w / 2, c + w / 2, f, f + t) for c, f, w, t, *_ in h.panes if abs(c - u) < w / 2 + wide / 2]))
             while y < top:
                 # Over the eaves they lie on the gable, which stands a little farther out.
@@ -409,11 +419,12 @@ def green(k, h, r, end):
                     # The shade between the leaves.
                     lean = 0.05 * wave(y + u, 2.0)
                     ring = [(u - wide * 0.56, y - 0.04 + lean), (u + wide * 0.56, y - 0.04 - lean), (u + wide * 0.56, y + step + 0.02 + lean), (u - wide * 0.56, y + step + 0.02 - lean)]
+                    ring = [(x, min(v, max(roof(x), y - 0.10))) for x, v in ring]
                     k.dark.brush = plain(LEAF[2] * r.uniform(0.42, 0.62))
                     k.dark.face([s.at(*e, away + 0.03) for e in ring], s.out, [(0, 0)] * 4, probes=[s.at(*e, away + 0.40) for e in ring])
                 for _ in range(2 if open_ else 5):
                     x, v = u + r.uniform(-0.55, 0.55) * wide, y + r.uniform(0, step)
-                    if any(abs(x - c) < w / 2 + 0.05 and f - 0.05 < v < f + t + 0.03 for c, f, w, t, *_ in h.panes):
+                    if v > roof(x) - 0.16 or any(abs(x - c) < w / 2 + 0.05 and f - 0.05 < v < f + t + 0.03 for c, f, w, t, *_ in h.panes):
                         continue
                     way = unit(s.out + s.along * r.uniform(-0.5, 0.5) + UP * r.uniform(0.0, 0.8))
                     ring = leaf(k, s.at(x, v, away + r.uniform(0.07, 0.17)), way, r.uniform(0.27, 0.42), r)
@@ -534,8 +545,27 @@ def stain(k, h, r):
     h.stained = True
 
 
+def gussets(k, h):
+    """Where the lean-to roof of one front meets the gable of the other at the corner, one could look in over the wall, under the tiles."""
+    s, pents = h.side, [p.roof for p in h.parts if p.roof[0] == "pent"]
+    if not pents:
+        return
+    # One roof goes over all its parts.
+    _, _, _, low, top, back, out, hips = pents[0]
+    roof = lambda d: low + (top - low) * (out - d) / (out - back) - 0.05
+    first, last = min(h.parts, key=lambda p: p.a), max(h.parts, key=lambda p: p.b)
+    for p, e, hip, way in ((first, first.a, hips[0], 1), (last, last.b, hips[1], -1)):
+        y, d = h.eave - 0.35, p.top - 0.06
+        if hip or roof(d) < y + 0.05:
+            continue
+        ring = [(-0.05, y), (d, y), (d, roof(d)), (-0.05, roof(-0.05))]
+        k.plaster.brush = p.lime * 0.75
+        k.plaster.face([s.at(e + way * 0.05, v, x) for x, v in ring], s.along * -way, [(x, -v) for x, v in ring], probes=[s.at(e - way * 0.12, min(v, y + 0.2), max(x, 0.1)) for x, v in ring])
+
+
 def hang(k, h, clear, r):
     """What goes on when the front is made. Gives whether there was room for it."""
+    gussets(k, h)
     what, *more = h.street.across[h.id]
     if what in HUNG:
         return HUNG[what](k, h, clear, r, *more)

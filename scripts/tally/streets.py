@@ -875,21 +875,21 @@ ACROSS = (
     across(
         "across_kiln", (306.0, -102.0), {"omb_i0358": 2, "omb_i0358/3": 3, "omb_i0240": 2, "omb_i0240/3": 3, "omb_i0566": 2, "omb_i0566/3": 3}, 18860, walk=[(332.5, 7.0), (315.0, -154.0), (313.0, -185.0)],
         arms={"omb_i0240": (0.0, "basket")}, airy={"omb_i0240": (1, "wood"), "omb_i0240/3": (1, "wood")},
-        across={"omb_i0358": ("tiled",), "omb_i0358/3": ("tiled",), "omb_i0566": ("coats", 0.27)},
+        across={"omb_i0358": ("tiled",), "omb_i0358/3": ("tiled",), "omb_i0240": ("corner",), "omb_i0240/3": ("corner",), "omb_i0566": ("coats", 0.0), "omb_i0566/3": ("corner",)},
     ),
     across("across_moulds", (119.0, -435.0), {"omb_i0015": 0, "omb_i0015/1": 1}, 18960, walk=[(200.0, -438.6), (154.0, -444.5), (60.0, -446.8)], shops={"omb_i0015/1"}, taken={"omb_i0015": (-9.0, 9.0)}, across={"omb_i0015": ("odd",), "omb_i0015/1": ("odd",)}),
     across(
         "across_river_gates", (-138.0, -430.0), {"omb_i0088": 0, "omb_i0088/1": 1, "omb_i0254": 0, "omb_i0254/1": 1}, 19060, walk=[(-60.0, -446.2), (-133.0, -444.5), (-195.0, -439.8)],
-        across={"omb_i0088": ("tavern", None, 1), "omb_i0088/1": ("tavern", -0.36, -1), "omb_i0254": ("sheets", (-0.30, 1, 3.4), (0.27, 2, 2.9)), "omb_i0254/1": ("sheets", (-0.34, 2, 2.2))},
+        across={"omb_i0088": ("tavern", -0.22, 1), "omb_i0088/1": ("tavern", None, -1), "omb_i0254": ("sheets", (-0.30, 1, 3.4), (0.27, 2, 2.9), (0.10, 1, 2.8), (-0.12, 2, 3.3)), "omb_i0254/1": ("sheets", (-0.34, 2, 2.2))},
     ),
     across(
         "across_loads", (-322.0, 23.0), {"omb_i0261": 0, "omb_i0261/1": 1, "omb_i0520": 1, "omb_i0520/3": 3}, 19160, walk=[(-336.0, -60.0), (-336.0, -10.0), (-306.0, 75.0)],
-        arms={"omb_i0261": (0.0, "bale")}, bays={"omb_i0520"}, across={"omb_i0261": ("stuffed",), "omb_i0520": ("watch", -0.30)},
+        arms={"omb_i0261": (0.0, "bale")}, bays={"omb_i0520"}, across={"omb_i0261": ("stuffed",), "omb_i0261/1": ("corner",), "omb_i0520": ("watch", -0.30), "omb_i0520/3": ("corner",)},
         oriels={"omb_i0520": (0.85, 1.0)},
     ),
     across(
         "across_sacks", (318.0, 265.0), {"omb_i0263": 2, "omb_i0263/3": 3, "omb_i0016": 2, "omb_i0016/1": 1}, 19260, walk=[(318.5, 301.0), (326.0, 222.0), (330.0, 180.0)],
-        arms={"omb_i0016": (0.0, "sacks")}, across={"omb_i0263": ("drawings",), "omb_i0016/1": ("trap", 0.0)},
+        arms={"omb_i0016": (0.0, "sacks")}, across={"omb_i0263": ("drawings",), "omb_i0263/3": ("corner",), "omb_i0016": ("corner",), "omb_i0016/1": ("trap", 0.25)},
     ),
     across("across_bark", (-319.0, -195.0), {"omb_i0007": 0, "omb_i0007/1": 1}, 19360, walk=[(-334.0, -240.0), (-336.0, -154.0), (-336.0, -130.0)], arms={"omb_i0007": (0.0, "bark")}, across={"omb_i0007": ("stained",), "omb_i0007/1": ("stained",)}),
 )

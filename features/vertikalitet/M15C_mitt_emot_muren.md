@@ -16,12 +16,12 @@ Sakerna är **påhittade** där inget annat står.
 | 1 | `across_masons` | `omb_f0246` 1, 2 | murarna | nio tomma murbrukshinkar på ett rep i bommen, grå av gammal kalk | ingen boende, handel |
 | 2 | `across_kiln` | `omb_i0358` 2, 3 | hjulen, ugnen | övervåningen klädd med felbrända takpannor, en färg per bränning | verkstad. Hamel Ashe, 53, tegelmakare (`omb_i0153`), och Segwin Toll, 75, ugnsarbetare (`omb_i0043`), bor intill |
 | 3 | `across_kiln` | `omb_i0240` 2, 3 | ugnen, milisen | hela övervåningen är ett öppet galleri fullt av kluven ved. I ett fack har någon börjat ta | förråd. Havise Skell vill ha torr ved till bränningen |
-| 4 | `across_kiln` | `omb_i0566` 2, 3 | milisen | tre vadderade rockar på en stång genom ärmarna, som tre karlar på rad | Corin Bram, 42, legosoldat |
+| 4 | `across_kiln` | `omb_i0566` 2, 3 | milisen | tre vadderade rockar på en stång genom ärmarna, som tre karlar på rad, vända mot övningsplatsen | Corin Bram, 42, legosoldat |
 | 5 | `across_moulds` | `omb_i0015` 0, 1 | klockformarna | bod nere, två våningar igenslagna med gamla luckor från andra hus. Ingen passar sitt fönster | ingen boende, handel |
-| 6 | `across_river_gates` | `omb_i0088` 0, 1 | trädgården | en ruska på lång stång, och slingerväxter som en tjock rock över ena halvan av fronten | krog i planen, utan namn |
-| 7 | `across_river_gates` | `omb_i0254` 0, 1 | flodportarna | lakan på stänger rakt ut ur fönstren, på två våningar | Lise Pike, 36, tvätterska. Linan i slussluckorna mitt emot är också hennes |
+| 6 | `across_river_gates` | `omb_i0088` 0, 1 | trädgården | en ruska på en lång stång ut över gatan, och slingerväxter som en tjock rock över ena halvan av fronten | krog i planen, utan namn |
+| 7 | `across_river_gates` | `omb_i0254` 0, 1 | flodportarna | lakan på fem stänger rakt ut ur fönstren, på två våningar | Lise Pike, 36, tvätterska. Linan i slussluckorna mitt emot är också hennes |
 | 8 | `across_loads` | `omb_i0261` 0, 1 | Stone House | en lucka så full att balarna buktar ut och hålls av rep, och en bal till i bommen | ingen boende, handel |
-| 9 | `across_loads` | `omb_i0520` 1, 3 | Stone House, kärran | ett burspråk med brädor framtill och fönster bara åt sidorna | Renn Crake, 24, fraktmäklare. Han vakar över facken han hyr ut |
+| 9 | `across_loads` | `omb_i0520` 1, 3 | Stone House, kärran | ett rött burspråk med brädor framtill och fönster bara åt sidorna | Renn Crake, 24, fraktmäklare. Han vakar över facken han hyr ut |
 | 10 | `across_sacks` | `omb_i0263` 2, 3 | arrendena | tio barntavlor med samma ros i krita. Den sista är en katt | Grigor Kern, 25, informator, fattig |
 | 11 | `across_sacks` | `omb_i0016` 2, 1 | säckarna | två säckar i bommen, en full säck på väg upp genom en fallucka, och en list av sten som ingen råtta kommer förbi | förråd |
 | 12 | `across_bark` | `omb_i0007` 0, 1 | barkkvarnen | fronten färgad röd av barkdamm, blekt där luckorna brukar stå öppna | industri i planen |
@@ -37,7 +37,7 @@ Kontrollerat 2026-12-30 i `wallfoot_north.py` och `wallfoot_south.py`, för de f
 * **7, lakanen:** luckorna har tvätt på linor mellan stolpar. Det är samma tvätterska, och de två hör ihop. Hos mig är allt vitt och hänger ut ur huset.
 * **Fästen:** linorna över gatan går till `omb_i0428`, `omb_i0519`, `omb_i0166`, `omb_i0106`, `omb_i0439`, `omb_i0492` och till vägg 0 på `omb_i0520`. Ingen av dem är en vägg med
   front här. Stöttorna trycker mot `omb_i0319` och `omb_f0252`.
-* **Färgerna:** luckorna på 5 har varken rött eller grönt, för de färgerna har båten i söder. Rockarna på 4 är ofärgade, för pålarna på övningsplatsen är
+* **Färgerna:** luckorna på 5 har varken rött eller grönt, för de färgerna har båten i söder. Rockarna på 4 är vita, bruna och grå, för pålarna på övningsplatsen är
   målade i klara färger.
 
 ## Hur det är gjort
@@ -58,12 +58,12 @@ Trianglar utan markens del, med `scripts/tally/fronts.py`. Taket är 15 000 när
 | Fil | Nära | På håll |
 |---|---:|---:|
 | `across_masons` | 4 613 | 235 |
-| `across_kiln` | 14 710 | 497 |
-| `across_moulds` | 5 460 | 273 |
-| `across_river_gates` | 12 956 | 722 |
-| `across_loads` | 11 610 | 409 |
-| `across_sacks` | 8 935 | 517 |
-| `across_bark` | 4 768 | 286 |
+| `across_kiln` | 14 706 | 505 |
+| `across_moulds` | 5 464 | 273 |
+| `across_river_gates` | 13 022 | 738 |
+| `across_loads` | 11 622 | 411 |
+| `across_sacks` | 8 943 | 517 |
+| `across_bark` | 4 772 | 286 |
 
 ## Kvar
 
