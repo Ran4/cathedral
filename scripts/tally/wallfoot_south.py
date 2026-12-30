@@ -1500,14 +1500,13 @@ def saddles(k, foot, r):
             thatch(k, *ring, r, 0.9)
     foot.dry(s, (RAIL[0] - 0.25, RAIL[1] + 0.25), (d0 - 0.42, d1 + 0.42), g + high + 0.25)
     foot.stops(k, s, RAIL, (d0, d1), 2.9)
-    if not foot.afar:
-        # Under the straw there are reeds, side by side and still yellow, for one sees them from the lane and not the straw.
-        under = np.linspace(*RAIL, 2 * bays + 1)
-        for a, b in zip(under, under[1:]):
-            for e, way in ((d0, 1), (d1, -1)):
-                k.oak.brush, k.oak.shift = vec(0.205, 0.142, 0.070) / OAK_IS * r.uniform(1.45, 1.75), r.uniform(0, 1, 2)
-                y = lambda d: g + high - 0.30 + (top - g - high + 0.24) * (d - e - way * -0.42) * way / ((d1 - d0) / 2 + 0.42)
-                k.oak.quad(s.at(a, y(e), e), s.at(b, y(e), e), s.at(b, y(mid), mid), s.at(a, y(mid), mid), normal=-UP)
+    # Under the straw there are reeds, side by side and still yellow, for one sees them from the lane and not the straw.
+    under = np.linspace(*RAIL, 2 if foot.afar else 2 * bays + 1)
+    for a, b in zip(under, under[1:]):
+        for e, way in ((d0, 1), (d1, -1)):
+            k.oak.brush, k.oak.shift = vec(0.205, 0.142, 0.070) / OAK_IS * (1.6 if foot.afar else r.uniform(1.45, 1.75)), np.zeros(2) if foot.afar else r.uniform(0, 1, 2)
+            y = lambda d: g + high - 0.30 + (top - g - high + 0.24) * (d - e - way * -0.42) * way / ((d1 - d0) / 2 + 0.42)
+            k.oak.quad(s.at(a, y(e), e), s.at(b, y(e), e), s.at(b, y(mid), mid), s.at(a, y(mid), mid), normal=-UP)
     # The rail, and the board with the hooks over it.
     k.pole(s.at(RAIL[0] + 0.3, g + 1.16, mid), s.at(RAIL[1] - 0.3, g + 1.16, mid), 0.12, BARK * 1.7, n=5 if foot.afar else 8, thin=0.95)
     for i in range(bays + 1):
@@ -1522,6 +1521,8 @@ def saddles(k, foot, r):
         for i in range(bays + 1):
             a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
             k.beam(s.at(a, g + 1.2, mid), s.at(a, g + high + 0.4, mid), 0.11, 0.11, wood * 0.8, up=s.out, chip=0, ends=False)
+    else:
+        k.plain(k.oak, s.frame(0, g + 2.18, 0), (RAIL[0] + 0.3, RAIL[1] - 0.3), (0.0, 0.32), (mid - 0.02, mid + 0.02), vec(0.48, 0.44, 0.35) / OAK_IS, spread=0)
     n, empty = 11, 7
     looks = ((red, white, red, blue, red, white), (blue, white, blue, white, blue, red), (white, red, white, red, white, blue), (red, blue, red, blue, red, white))
     for i in range(n):
