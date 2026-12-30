@@ -48,8 +48,8 @@ use std::{
 use bevy::prelude::*;
 use cathedral_backends::{
     BackendCapabilities, BackendEvent, BackendRuntime, BackendsConfig, BackendsHandle,
-    BackendsOptions, HttpCognition, LlmConfigError, LlmSettings, PromptExchange, PromptLog,
-    SessionDir, backend_channel,
+    BackendsOptions, HttpCognition, LlmConfigError, LlmSettings, NO_VOICE_KEY, PromptExchange,
+    PromptLog, SessionDir, backend_channel,
     save::{self, HostSave, LoadOutcome, SaveGame, SaveWriter},
     world_data::load_world_seed,
 };
@@ -58,7 +58,7 @@ use cathedral_sim::{
     EngineConfig, EngineMessage, FakeCognition, ItemId as SimItemId, NavData, NullSight, Office,
     PollPart, PromptEnv, RequestId, ShelterMap, SoundCatalog, SpatialActorUpdate, SpeechEventId,
     SttBackendKind, SttSubmitError, Transcription, TranscriptionJobId, TranscriptionOutcome, Tts,
-    TtsBackendKind, TtsOutcome, TtsRequest, TtsSubmitError, Vec3 as SimVec3,
+    TtsBackendKind, TtsOutcome, TtsRequest, TtsSpeaker, TtsSubmitError, Vec3 as SimVec3,
     WeatherConfig as SimWeatherConfig, WeatherMode, WorldClock, WorldSeed,
 };
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
@@ -283,7 +283,8 @@ impl Generation {
     }
 }
 
-/// The voice, tagging each line with the engine that asked for it.
+/// The voice, tagging each line with the engine that asked for it. Every method
+/// is forwarded, the defaulted one included.
 struct TaggedTts {
     inner: Box<dyn Tts>,
     generation: Generation,
@@ -301,6 +302,10 @@ impl Tts for TaggedTts {
 
     fn warm(&mut self, kind: TtsBackendKind) {
         self.inner.warm(kind);
+    }
+
+    fn prepare(&mut self, voice_key: &str, speaker: &TtsSpeaker) {
+        self.inner.prepare(voice_key, speaker);
     }
 }
 
@@ -650,9 +655,10 @@ fn with_extra_ambient(
 /// do.
 ///
 /// The capabilities are the probe's, unedited (`server.py:837-846`): a missing
-/// `OPENAI_API_KEY` costs the player his microphone and the cast its cloud
-/// voice, and nothing else — cognition, the local Canary worker and the local
-/// Pocket voice each stand or fall on their own. `fake_backend` replaces every
+/// `OPENAI_API_KEY` costs the player his microphone, a missing
+/// `ELEVENLABS_API_KEY` costs the cast its cloud voices, and neither costs
+/// anything else — cognition, the local Canary worker and the local Pocket
+/// voice each stand or fall on their own. `fake_backend` replaces every
 /// provider with an offline stand-in and therefore reports everything available.
 fn build(
     city: City,
@@ -1768,8 +1774,8 @@ fn to_seq(spatial_seq: u64) -> i64 {
 /// `server.py:493-513`: resolve the configured voice against what this run can
 /// actually speak, and say why when the answer is "nothing".
 ///
-/// The two messages are Python's, verbatim — the HUD renders them as a toast, so
-/// a mute cast is explained rather than merely mute.
+/// The HUD shows the message, so a mute cast is explained rather than merely
+/// mute. The cloud voices lack one thing only, their key, and it is named.
 fn select_tts_backend(
     configured: &str,
     capabilities: &Capabilities,
@@ -1793,6 +1799,8 @@ fn select_tts_backend(
     };
     if available {
         (wanted, None)
+    } else if wanted == TtsBackendKind::Cloud {
+        (TtsBackendKind::Off, Some(NO_VOICE_KEY.to_string()))
     } else {
         (
             TtsBackendKind::Off,
@@ -2587,7 +2595,7 @@ mod tests {
             select_tts_backend("cloud", &speaks(false, true)),
             (
                 TtsBackendKind::Off,
-                Some("Configured cloud NPC voice backend is unavailable; voices are off".into())
+                Some(NO_VOICE_KEY.into())
             )
         );
         // A typo is not a backend.

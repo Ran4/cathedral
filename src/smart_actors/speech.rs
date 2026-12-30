@@ -19,7 +19,7 @@ use crossbeam_channel::{Receiver, TryRecvError, bounded};
 use crate::{controller::PlayerController, fonts::CathedralFonts, smart_actors::HEARING_RADIUS_M};
 
 use super::{
-    SmartActorsConfig,
+    SmartActorRuntime, SmartActorsConfig,
     actors::{SPEECH_ANCHOR_Y, SpeechAnchor},
     bridge,
     hud::SmartActorHudState,
@@ -36,6 +36,12 @@ const AUDIO_SINK_START_TIMEOUT_SECONDS: f64 = 2.0;
 const AUDIO_PLAYBACK_TIMEOUT_SECONDS: f64 = 60.0;
 const MICROPHONE_SUSPEND_TIMEOUT_SECONDS: f64 = 2.0;
 const LOCAL_TTS_PLAYBACK_SPEED: f32 = 1.05;
+/// Between two voices: the beat the conversation floor also leaves.
+const BREATH_SECONDS: f64 = cathedral_sim::FLOOR_POST_UTTERANCE_BEAT_SECONDS;
+/// How long the microphone is closed for a cloud voice that is not here yet. An
+/// awake one comes well within that. For one that sleeps the player is heard
+/// again meanwhile.
+const CLOUD_VOICE_WAIT_SECONDS: f64 = 0.6;
 // Rodio applies inverse-square distance attenuation to spatial sources. Our
 // own speech_gain curve already defines the complete 3-20 m loudness policy,
 // so fit the whole hearing radius inside Rodio's unattenuated unit sphere and
@@ -626,13 +632,25 @@ pub fn receive_tts_failures(
         }
         if state.audio_order.len() != before {
             notify_speech_presented(handle.as_deref(), &message.event_id);
-            voice_toast(
-                Some(&mut hud),
-                format!(
-                    "NPC voice failed: {}; text remains available",
-                    message.reason
-                ),
-            );
+            // The line stays over the speaker's head for as long as it takes to
+            // read. Here it only stood in the way of whoever is heard next.
+            if let Some(line) = state
+                .subtitles
+                .iter_mut()
+                .find(|line| line.event_id == message.event_id)
+            {
+                line.minimum_seconds = 0.0;
+            }
+            // The status row before this one put the reason on the panel.
+            if !hud.tells_npc_voice_problem(&message.reason) {
+                voice_toast(
+                    Some(&mut hud),
+                    format!(
+                        "NPC voice failed: {}; text remains available",
+                        message.reason
+                    ),
+                );
+            }
         }
     }
 }
@@ -755,6 +773,7 @@ pub fn start_ready_audio(
     sinks: Query<&SpatialAudioSink, With<NpcVoice>>,
     microphone: Option<Res<MicrophoneService>>,
     config: Res<SmartActorsConfig>,
+    runtime: Option<Res<SmartActorRuntime>>,
     mut hud: Option<ResMut<SmartActorHudState>>,
     handle: Option<Res<bridge::BridgeHandle>>,
 ) {
@@ -765,10 +784,15 @@ pub fn start_ready_audio(
     if let Some(active) = state.active_voice.as_ref() {
         let age = now - active.started_at;
         let sink = sinks.get(active.entity);
-        let sink_start_timed_out = sink.is_err() && age >= AUDIO_SINK_START_TIMEOUT_SECONDS;
-        let playback_timed_out = age >= AUDIO_PLAYBACK_TIMEOUT_SECONDS;
-        let finished = sink.is_ok_and(AudioSinkPlayback::empty)
-            || commands.get_entity(active.entity).is_err()
+        // Bevy takes the voice away once it has ended, later in the same frame as
+        // this looks at it. One that ends in between is gone the next time, and
+        // has been heard to its end. Only one that is still here can have failed.
+        let gone = commands.get_entity(active.entity).is_err();
+        let sink_start_timed_out =
+            !gone && sink.is_err() && age >= AUDIO_SINK_START_TIMEOUT_SECONDS;
+        let playback_timed_out = !gone && age >= AUDIO_PLAYBACK_TIMEOUT_SECONDS;
+        let finished = gone
+            || sink.is_ok_and(AudioSinkPlayback::empty)
             || sink_start_timed_out
             || playback_timed_out;
         if !finished {
@@ -798,6 +822,10 @@ pub fn start_ready_audio(
             .find(|line| line.event_id == event_id)
         {
             line.audio_playing = false;
+            // It has been heard, and need not be read as well before the next
+            // voice. A short breath is all there is between two of them.
+            let shown = line.visible_since.map_or(0.0, |since| now - since);
+            line.minimum_seconds = line.minimum_seconds.min(shown + BREATH_SECONDS);
         }
     }
 
@@ -831,6 +859,7 @@ pub fn start_ready_audio(
         let timed_out = now - expected.queued_at > TTS_WAIT_SECONDS;
         let event_id = expected.event_id.clone();
         let position = expected.position;
+        let queued_at = expected.queued_at;
         let pcm_ready = state
             .pcm_streams
             .get(&event_id)
@@ -842,7 +871,22 @@ pub fn start_ready_audio(
                 notify_speech_presented(handle.as_deref(), &event_id);
                 continue;
             }
-            let _ = resume_microphone_after_voice(&mut state, microphone.as_deref());
+            // To close the microphone takes a frame or two and as long as the
+            // sound card needs. A cloud voice is a tenth of a second away, so it
+            // is closed meanwhile, and not when the sound is already here.
+            let sound_is_near = now - queued_at < CLOUD_VOICE_WAIT_SECONDS
+                && runtime
+                    .as_deref()
+                    .is_some_and(|runtime| runtime.tts_selected == bridge::TtsBackend::Cloud);
+            if sound_is_near && config.pause_microphone_during_npc_voice {
+                if let MicrophoneSuspensionReadiness::Failed(_) =
+                    microphone_suspension_readiness(&mut state, microphone.as_deref(), now)
+                {
+                    abandon_microphone_suspension(&mut state, microphone.as_deref());
+                }
+            } else {
+                let _ = resume_microphone_after_voice(&mut state, microphone.as_deref());
+            }
             return;
         }
 
@@ -941,9 +985,15 @@ pub fn start_ready_audio(
             event_id: event_id.clone(),
             started_at: now,
         });
-        println!(
-            "[smart actors/audio] starting NPC voice {event_id}: distance={distance:.2}m gain={gain:.3}"
+        // What the player waited, in the log as well: with everything between
+        // the provider's first sound and the loudspeaker, and with the line
+        // before this one if that was still being spoken.
+        let line = format!(
+            "[smart actors/audio] starting NPC voice {event_id} {:.0} ms after its text: distance={distance:.2}m gain={gain:.3}",
+            (now - queued_at) * 1_000.0
         );
+        println!("{line}");
+        crate::session_log::log_line("tts", "INFO", &line);
         return;
     }
 }
@@ -1853,6 +1903,136 @@ mod tests {
         assert_eq!(state.subtitles.len(), 1);
         advance_subtitle_queue(&mut state, 600.1);
         assert!(state.subtitles.is_empty());
+    }
+
+    /// Heard in a real run on 2026-12-30: two lines in thirty-three ended between
+    /// this system and Bevy's clean-up in one frame, and the player was told that
+    /// a voice which had just been heard could not start.
+    #[test]
+    fn a_voice_that_bevy_has_taken_away_was_heard_and_did_not_fail() {
+        for (taken_away, told) in [
+            (true, None),
+            (
+                false,
+                Some("NPC voice could not start; text remains available"),
+            ),
+        ] {
+            let mut app = App::new();
+            app.init_resource::<Time>()
+                .init_resource::<Assets<AudioSource>>()
+                .init_resource::<SmartActorsConfig>()
+                .init_resource::<SmartActorHudState>()
+                .add_systems(Update, start_ready_audio);
+            let entity = app.world_mut().spawn(NpcVoice).id();
+            app.insert_resource(SpeechPresentationState {
+                active_voice: Some(ActiveVoice {
+                    entity,
+                    event_id: "speech-1".into(),
+                    started_at: 0.0,
+                }),
+                ..default()
+            });
+            if taken_away {
+                app.world_mut().despawn(entity);
+            }
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(Duration::from_secs(7));
+            app.update();
+
+            let hud = app.world().resource::<SmartActorHudState>();
+            assert_eq!(hud.transient_text().as_deref(), told);
+            let state = app.world().resource::<SpeechPresentationState>();
+            assert!(state.active_voice.is_none(), "the next voice may begin");
+        }
+    }
+
+    /// The sound card takes its time to let go of the microphone. With a cloud
+    /// voice that wait runs beside the network's, not after it.
+    #[test]
+    fn the_microphone_closes_while_a_cloud_voice_is_on_its_way() {
+        for (selected, closes) in [
+            (bridge::TtsBackend::Cloud, true),
+            (bridge::TtsBackend::Local, false),
+        ] {
+            let (microphone, commands) = MicrophoneService::command_harness_for_tests();
+            let mut state = SpeechPresentationState::default();
+            state.subtitles.push_back(SubtitleLine {
+                event_id: "speech-1".into(),
+                text: "Ilse: hello".into(),
+                minimum_seconds: 3.0,
+                visible_since: Some(0.0),
+                audio_playing: false,
+            });
+            state.audio_order.push_back(AudioExpectation {
+                event_id: "speech-1".into(),
+                position: Vec3::ZERO,
+                queued_at: 0.0,
+            });
+            let mut runtime = SmartActorRuntime::starting(false);
+            runtime.tts_selected = selected;
+            let mut app = App::new();
+            app.init_resource::<Time>()
+                .init_resource::<Assets<AudioSource>>()
+                .insert_resource(SmartActorsConfig {
+                    pause_microphone_during_npc_voice: true,
+                    ..default()
+                })
+                .insert_resource(state)
+                .insert_resource(runtime)
+                .insert_resource(microphone)
+                .add_systems(Update, start_ready_audio);
+            app.update();
+            let closed = matches!(commands.try_recv(), Ok(MicrophoneCommand::Suspend { .. }));
+            assert_eq!(closed, closes, "{selected:?}");
+
+            // It sleeps, and the player is heard again until it does speak.
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(Duration::from_secs(1));
+            app.update();
+            let opened = matches!(commands.try_recv(), Ok(MicrophoneCommand::Resume));
+            assert_eq!(opened, closes, "{selected:?}");
+        }
+    }
+
+    /// A sleeping voice is given up after 2.5 s. The one behind it, whose sound
+    /// is there, does not wait for the player to finish reading as well.
+    #[test]
+    fn a_line_that_is_not_heard_lets_the_next_one_be() {
+        let mut state = SpeechPresentationState::default();
+        for event_id in ["speech-1", "speech-2"] {
+            state.subtitles.push_back(SubtitleLine {
+                event_id: event_id.into(),
+                text: "Ilse: a long line".into(),
+                minimum_seconds: 10.0,
+                visible_since: None,
+                audio_playing: false,
+            });
+            state.audio_order.push_back(AudioExpectation {
+                event_id: event_id.into(),
+                position: Vec3::ZERO,
+                queued_at: 0.0,
+            });
+        }
+        advance_subtitle_queue(&mut state, 0.0);
+        advance_subtitle_queue(&mut state, 2.5);
+        assert_eq!(state.subtitles.front().unwrap().event_id, "speech-1");
+
+        let mut app = App::new();
+        app.insert_resource(state)
+            .init_resource::<SmartActorHudState>()
+            .add_message::<TtsClipFailed>()
+            .add_systems(Update, receive_tts_failures);
+        app.world_mut().write_message(TtsClipFailed {
+            event_id: "speech-1".into(),
+            reason: "too late".into(),
+        });
+        app.update();
+
+        let mut state = app.world_mut().resource_mut::<SpeechPresentationState>();
+        advance_subtitle_queue(&mut state, 2.51);
+        // Both queues have the second line first, which is what starts its sound.
+        assert_eq!(state.subtitles.front().unwrap().event_id, "speech-2");
+        assert_eq!(state.audio_order.front().unwrap().event_id, "speech-2");
     }
 
     #[test]
