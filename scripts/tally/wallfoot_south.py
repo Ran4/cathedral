@@ -7,13 +7,11 @@ from math import cos, pi, radians, sin
 
 import numpy as np
 
-import cartway
 import far
 import wares
 from kit import UP, Mason, Side, noise, soiled, spread, stains, unit, vec
 from wallfoot import (
-    OVER,
-    BARK, CUT, GREY, ROOFS, SPLIT, STONE, WALK, beds, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber, place,
+    BARK, CUT, GREY, OVER, ROOFS, SPLIT, STONE, WALK, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber, place,
     plain_roof, shed, stair, weeds,
 )
 
@@ -153,6 +151,9 @@ def bars(k, foot, s, u, y, every=0.17, size=0.019, bands=(0.12, 0.42, 0.72, 0.95
                 far.flat(k.iron, Side(s.o, s.along, s.out * way), u, (a - 0.03, a + 0.03), 0.03, tone * 0.9)
         else:
             k.plain(k.iron, s.frame(0, a, 0), u, (-0.03, 0.03), (-0.030, 0.030), tone * 0.9)
+    if foot.afar:
+        # As the near form does: iron is drawn with what is dark and plain.
+        far.fold(k, ("iron",))
 
 
 def chain(k, points, tone=RUST * 0.85, link=0.105, thick=0.0095):
@@ -370,7 +371,7 @@ def pound(k, foot, r):
     rings = [(0.0, -0.62), (0.30, -0.58), (0.54, -0.42), (0.66, -0.12), (0.64, 0.24), (0.70, 0.30), (0.70, 0.34), (0.62, 0.32)]
     hollow = [(0.62, 0.32), (0.58, -0.10), (0.40, -0.42), (0.0, -0.50)]
     if foot.afar:
-        rings, hollow = [(0.0, -0.62), (0.54, -0.42), (0.66, -0.12), (0.70, 0.34)], [(0.62, 0.32), (0.0, -0.50)]
+        rings, hollow = [(0.0, -0.62), (0.54, -0.42), (0.66, -0.12), (0.70, 0.34)], [(0.70, 0.34), (0.0, -0.50)]
     k.tint(k.dark, copper, 0.0 if foot.afar else 0.05)
     k.lathe(k.dark, f, rings, 6 if foot.afar else 16)
     k.tint(k.dark, copper * 0.30, 0.0 if foot.afar else 0.05)
@@ -483,7 +484,7 @@ def covered(k, foot, s, u, d, high, r, floor=None):
             x, y = [(-1, -0.72, 0.72, 1)[e] for e in (i, j)] if foot.afar else (2 * i / n - 1, 2 * j / m - 1)
             e = max(abs(x), abs(y)) ** 7
             a, b = (u[0] + u[1]) / 2 + (u[1] - u[0]) / 2 * x * (0.90 + 0.08 * e), (d[0] + d[1]) / 2 + (d[1] - d[0]) / 2 * y * (0.90 + 0.08 * e)
-            h = high * (1 - 0.92 * e) * (0.80 + 0.20 * cos(1.1 * x + 0.6)) * (1.0 if y < 0.3 else 0.86)
+            h = high * (1.10 if foot.afar else 1.0) * (1 - 0.92 * e) * (0.80 + 0.20 * cos(1.1 * x + 0.6)) * (1.0 if y < 0.3 else 0.86)
             at[i, j] = s.at(a, ground(a, b) + max(h + lump(a, b) * (1 - e), 0.02), b)
     sail = vec(0.205, 0.150, 0.095)
     for i in range(n):
@@ -1178,7 +1179,8 @@ def prop(k, foot, u, house, high, n, r):
     g = foot.spans(foot.side(), (u - 0.2, u + 0.2), (0.2, end - 0.2))[1]
     a, b = foot.p(u, 0.0, 0.0), foot.p(u, end, 0.0)
     a, b = vec(a[0], g + high, a[2]), vec(b[0], g + high - 0.05, b[2])
-    way, wood, chip = unit(b - a), OAKEN * r.uniform(0.95, 1.25), 0 if foot.afar else 0.02
+    # Each has a colour of its own, the same from near and from far.
+    way, wood, chip = unit(b - a), OAKEN * np.random.default_rng(int(u * 10)).uniform(0.95, 1.25), 0 if foot.afar else 0.02
     side = np.cross(UP, way)
     k.beam(a, b, 0.21, 0.25, wood, chip=chip, cut=0 if foot.afar else 1.9)
     for e, out in ((a, way), (b, -way)):
@@ -1639,17 +1641,19 @@ def climb(k, foot, u, r, wide=1.05, stone=4.4):
     g, n = foot.ground(u, d1), round(stone / rise)
     run, top = u + n * tread, g + n * rise
     k.cut.brush, k.cut.shift = CUT * 0.90, np.zeros(2)
-    k.cut.quad(s.at(u, g, 0.0), s.at(run, top, 0.0), s.at(run, top, d1 + 0.05), s.at(u, g, d1 + 0.05), normal=s.way(-0.76, 1, 0))
-    k.cut.quad(s.at(run, top, 0.0), s.at(run + 1.25, top, 0.0), s.at(run + 1.25, top, d1 + 0.05), s.at(run, top, d1 + 0.05), normal=UP)
+    for (a0, y0), (a1, y1), way in (((u, g), (run, top), unit(s.way(-0.76, 1, 0))), ((run, top), (run + 1.25, top), UP)):
+        ring = [s.at(a0, y0, 0.0), s.at(a1, y1, 0.0), s.at(a1, y1, d1 + 0.05), s.at(a0, y0, d1 + 0.05)]
+        k.cut.quad(*ring, normal=way, probes=far.probes(ring, way))
     for d in (d0 - 0.02, d1 + 0.02):
         k.beam(s.at(u, g - 0.3, d), s.at(u, g + 2.35, d), 0.15, 0.15, GREY * 0.95, up=s.out, chip=0, ends=False)
     k.beam(s.at(u, g + 2.30, 0.05), s.at(u, g + 2.30, d1 + 0.18), 0.15, 0.17, GREY * 0.95, chip=0, ends=False)
-    # Four bars for eight, and one of the three across.
+    # Four broad bars for fourteen, and one of the three across.
     for d in np.linspace(0.2, d1 - 0.12, 4):
         for way in (1, -1):
-            far.flat(k.iron, Side(s.at(u, 0, d), s.out * way, s.along * way), (-0.018, 0.018), (g + 0.1, g + 2.24), 0.0, RUST)
+            far.flat(k.iron, Side(s.at(u, 0, d), s.out * way, s.along * way), (-0.045, 0.045), (g + 0.1, g + 2.24), 0.0, RUST)
     for way in (1, -1):
-        far.flat(k.iron, Side(s.at(u, 0, (d0 + d1) / 2), s.out * way, s.along * way), (-wide / 2, wide / 2), (g + 1.12, g + 1.18), 0.01, RUST)
+        far.flat(k.iron, Side(s.at(u, 0, (0.05 + d1) / 2), s.out * way, s.along * way), (-(d1 - 0.05) / 2, (d1 - 0.05) / 2), (g + 1.12, g + 1.18), 0.01, RUST)
+    far.fold(k, ("iron",))
 
 
 @place("wall_stair", 6)
