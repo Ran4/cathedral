@@ -32,7 +32,7 @@ from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", wall="", citywall="", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", wall="", citywall="", stone="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -239,6 +239,11 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
     linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
 # The walls of the terraces, with `--wall` in another picture. That is the stone of the common houses, half as coarse.
 terrace_stone, STONE_M = (material("terraces", linear((0.72, 0.69, 0.65)), OPT["wall"], both=True), 7 / 1.5) if OPT["wall"] else (city["fieldstone"], 3.5)
+# With `--stone` the field stone of the fronts has the picture of the common houses and the tone of its house, as in the game.
+if OPT["stone"]:
+    from gator import look as tone_of
+    TONES = {b["id"]: tone_of(b)["stone"] for b in json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["buildings"]}
+rubble = material("rubble", linear((0.72, 0.69, 0.65)), OPT["stone"], both=True) if OPT["stone"] else city["fieldstone"]
 # As in tally.rs.
 STONE = (0.62, 0.60, 0.57)
 own = dict(
@@ -253,7 +258,7 @@ own = dict(
     hearth=material("hearth", (HEARTH,) * 3, T / "ombreval_fieldstone.png", unlit=True),
     dark=material("dark", (0.08, 0.07, 0.06)), glass=material("glass", (0.044, 0.048, 0.052), rough=0.3),
     clay=material("clay", (0.1, 0.1, 0.1), RAW / "coswald_stone.png", rough=0.8),
-    stone=city["fieldstone"], paint=material("paint", (1, 1, 1), T / "ombreval_shop_signs.png"),
+    stone=rubble, paint=material("paint", (1, 1, 1), T / "ombreval_shop_signs.png"),
 )
 # Where the arm of the balance hangs.
 PIVOT = np.float32((-11.5, 3.28, -30.9))
@@ -470,8 +475,9 @@ for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []
                 # The roofs of the city as they are on average (`fronts.rs`).
                 c = c * np.array((0.363, 0.496, 0.498, 1.0), np.float32)
             if name == "stone":
-                # `gator::Look::stone` on average.
-                c = c * np.array((3.35, 3.35, 3.25, 1.0), np.float32)
+                # `gator::Look::stone` on average, or as it is for this house (RUBBLE_TIMES in `gator.rs`).
+                tone = (3.35, 3.35, 3.25) if not OPT["stone"] else 3.5 * np.array(TONES[house_id.split("/")[0]])
+                c, uv = c * np.array((*tone, 1.0), np.float32), uv * (1.5 if OPT["stone"] else 1.0)
             if name == "dark" and part < parts:
                 # The boards between the joists are brown in the game (`brown_between_joists` in `fronts.rs`).
                 size = np.ptp(p[i], axis=1)
@@ -969,7 +975,7 @@ if OPT["citywall"]:
                 mesh(tower_.name, p, a["n"], a["uv"], a["c"], a["i"], own.get(name) or own["tile"])
 
 # People, for the scale of it.
-folk = material("folk", (0.10, 0.075, 0.055))
+folk, FOLK = material("folk", (0.10, 0.075, 0.055)), []
 walkers = [on_road(s)[0] + np.array((on_road(s)[1][1], -on_road(s)[1][0])) * e for s, e in zip(range(12, 300, 17), (1.6, -1.9, 0.4, 2.3, -0.8, -2.4, 1.1) * 3)] if STREET else ()
 for x, z in walkers if STREET else ((-213.4, 73.6), (-216.2, 69.5), (-211.0, 60.0), (-209.8, 68.0), (-215.6, 88.0), (-194.5, 78.5), (-193.7, 75.9), (-196.5, 66.0), (-214.6, 63.6),
              *(((-216.0, -140.0), (-211.5, -120.0), (-214.0, -96.0), (-205.0, -112.0), (-203.8, -84.0), (-214.5, -60.0), (-222.0, -128.0)) if ON_CUT else ()),
@@ -979,6 +985,7 @@ for x, z in walkers if STREET else ((-213.4, 73.6), (-216.2, 69.5), (-211.0, 60.
     for r, h, up in ((0.21, 1.38, 0.69), (0.115, 0.25, 1.52)):
         bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=place((x - PLACE[0], y + up, z - PLACE[1])), vertices=12)
         bpy.context.object.data.materials.append(folk)
+        FOLK.append(bpy.context.object)
 
 
 def sunlight(hour):
@@ -1025,6 +1032,9 @@ for name in NAMES:
     else:
         (x, z), (yaw, pitch), angle, *high = VIEWS[name]
     y = high[0] if high else float(ground(x, z)) - BASE + 1.55
+    # Nobody stands right before the camera.
+    for o_ in FOLK:
+        o_.hide_render = (o_.location.xy - Vector((x - PLACE[0], PLACE[1] - z))).length < 5
     # Each stretch of a street is drawn near or far, as the game does it.
     for near, away, change in LENGTHS.values():
         middle = np.mean([p for _, p in near], 0)

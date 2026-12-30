@@ -36,7 +36,8 @@ def its_own_stone(k, h):
     # As they are on average, which is what the previews had.
     tone = vec(3.35, 3.35, 3.25) / (3.5 * np.array(gator.look(house)["stone"]) * RUBBLE_IS)
     batch = k.batches["stone"]
-    batch.c = [(*(np.asarray(c[:3], float) * tone), *c[3:]) for c in batch.c]
+    # The file holds no more than four.
+    batch.c = [(*np.minimum(np.asarray(c[:3], float) * tone, 3.98), *c[3:]) for c in batch.c]
 
 
 def place(name, edge):
@@ -339,7 +340,7 @@ def stone_house(k, foot, r):
     for d in (-0.17, -0.53):
         k.beam(front.at(GRILLE[0] - 0.40, g + GRILLE[2] + 0.13, d), front.at(GRILLE[1] + 0.42, g + GRILLE[2] + 0.13, d), 0.33, 0.29, OAKEN * 0.85, chip=0 if foot.afar else 0.03, cut=0 if foot.afar else 1.8)
     cage = front.moved(-0.26)
-    bars(k, foot, cage, GRILLE[:2], (g - 0.05, g + GRILLE[2]), 0.178, 0.022, (0.06, 0.36, 0.68, 0.95))
+    bars(k, foot, cage, GRILLE[:2], (g - 0.05, g + GRILLE[2]), 0.236, 0.022, (0.06, 0.36, 0.68, 0.95))
     foot.stops(k, cage, (GRILLE[0] - 0.05, GRILLE[1] + 0.05), (-0.50, 0.33), 2.9)
     # Of the floor above there are a few joists left, in the holes that they had in the city wall.
     for x, end in ((-5.08, DEEP - 0.1), (-4.22, 3.3), (-1.64, DEEP - 0.1), (-0.78, DEEP - 0.1), (1.80, 2.2), (4.38, DEEP - 0.1), (5.24, 4.1)):
@@ -355,23 +356,23 @@ def stone_house(k, foot, r):
 
 def held(k, foot, s, g, cage, r):
     """What is held. A cart is chained by its wheel to the bars."""
-    # It has been tipped back on its tail, with the shafts in the air.
-    big, lean = 0.70, 39.7
+    # It has been tipped back on its tail, with the shafts in the air. It has high wheels and pale wood, for behind the bars it is in the shade.
+    big, lean = 0.95, 43.0
     a, d = 41.85, DEEP - 0.26 - 0.20 - 0.80
     f = s.frame(a, foot.under_side(s, a, d), d)
-    c = cart(k, foot, f, r, big, long=2.3, tilt=lean, shafts=1.8)
+    c = cart(k, foot, f, r, big, long=2.9, tone=OAKEN * vec(1.62, 1.56, 1.46), tilt=lean, shafts=1.5)
     foot.stops(k, s, (a - 1.75, a + 2.85), (d - 1.10, d + 0.95), 2.75)
-    for x, y, size in ((-0.58, 0.20, (1.02, 0.66, 1.00)), (0.52, 0.20, (1.05, 0.62, 1.00))):
+    for x, y, size in ((-0.78, 0.20, (1.02, 0.66, 1.00)), (0.34, 0.20, (1.05, 0.62, 1.00))):
         bale(k, foot, c.on(x, y, 0), size, r, 0.95)
     if not foot.afar:
-        for x in (-0.75, 0.30):
+        for x in (-0.95, 0.12):
             k.rope([c.at(x, 0.30, 0.62), c.at(x + 0.05, 0.86, 0.46), c.at(x + 0.12, 0.90, -0.40), c.at(x, 0.30, -0.62)], 0.014, vec(0.62, 0.47, 0.30), n=4)
         w = lambda x, y, e=0.0: cage.at(a + x, g + y, e)
         # From the rim, round three bars, and back through the spokes.
-        chain(k, [w(0.44, 1.12, -0.24), w(0.50, 1.10, -0.05), w(0.52, 1.09, 0.06), w(0.98, 1.05, 0.06), w(1.02, 1.04, -0.05), w(0.70, 0.92, -0.30), w(0.36, 0.95, -0.34), w(0.44, 1.12, -0.24)])
-        chain(k, [w(0.76, 1.07, 0.065), w(0.77, 0.86, 0.075)])
-        lock(k, w(0.77, 0.86, 0.08), cage, 0.21)
-        tag(k, foot, w(-0.62, 1.66, 0.05), cage.out, r, 0.26)
+        chain(k, [w(0.60, 1.52, -0.24), w(0.53, 1.50, -0.05), w(0.54, 1.49, 0.06), w(1.17, 1.42, 0.06), w(1.21, 1.41, -0.05), w(0.95, 1.25, -0.30), w(0.49, 1.29, -0.34), w(0.60, 1.52, -0.24)])
+        chain(k, [w(0.86, 1.455, 0.065), w(0.87, 1.22, 0.075)])
+        lock(k, w(0.87, 1.22, 0.08), cage, 0.21)
+        tag(k, foot, w(-0.557, 1.66, 0.05), cage.out, r, 0.26)
     # Three tuns with no mark on them, and a bed. Somebody had not paid for that either.
     for a, d in ((46.0, 1.3), (47.0, 1.05), (46.55, 2.15)):
         h = s.frame(a, foot.under_side(s, a, d), d)
@@ -694,44 +695,54 @@ def flax(k, foot, u, d, r, tall=0.62):
     """Flax in flower: a field that is blue till noon."""
     s = foot.side()
     n, m = (2, 1) if foot.afar else (max(3, round((u[1] - u[0]) / 0.55)), max(4, round((d[1] - d[0]) / 0.70)))
-    at = {}
+    # Its outermost stalks stand free, or it would be a box.
+    at, inside = {}, 0.0 if foot.afar else 0.16
     for i in range(n + 1):
         for j in range(m + 1):
-            a, b = u[0] + (u[1] - u[0]) * i / n, d[0] + (d[1] - d[0]) * j / m
+            a, b = u[0] + inside + (u[1] - u[0] - 2 * inside) * i / n, d[0] + (d[1] - inside - d[0]) * j / m
             w = 0.0 if foot.afar else 0.11 * float(noise([(a * 0.9, b * 0.9, 1.0)], 95)[0]) + 0.05 * float(noise([(a * 3, b * 3, 1.0)], 96)[0])
-            at[i, j] = s.at(a, foot.under_side(s, a, b) + (tall if foot.afar else tall - 0.17) + w, b)
+            # Near by it bows down along its sides, where there are fewer of them, and the outermost stalks hide the rest.
+            low = not foot.afar and (i in (0, n) or j == m)
+            at[i, j] = s.at(a, foot.under_side(s, a, b) + (tall if foot.afar else tall * 0.26 if low else tall - 0.17 + w), b)
     for i in range(n):
         for j in range(m):
             p = [at[i, j], at[i + 1, j], at[i + 1, j + 1], at[i, j + 1]]
             # What one sees between the stalks. Smooth and blue it would be a pond.
             haze = 0.34 if foot.afar else 0.05
             leaf_of(k, None, (FLAX * (1 - haze) * 0.85 + vec(0.062, 0.092, 0.150) * haze) * (1.0 if foot.afar else 0.62 + 0.30 * float(noise([p[0] / 0.8], 97)[0])), UP, p)
-    for t, a, b in ((s, u, d[1]), (cross(s, u[0], -1), d, 0.0), (cross(s, u[1], 1), d, 0.0)):
+    for t, a, b in ((s, (u[0] + inside, u[1] - inside), d[1] - inside), (cross(s, u[0], -1), (d[0], d[1] - inside), -inside), (cross(s, u[1], 1), (d[0], d[1] - inside), -inside)):
         # Near by it is what one sees behind the outermost stalks.
         es = spread(*a, 20.0 if foot.afar else 2.0)
         for e0, e1 in zip(es, es[1:]):
-            g, high = [foot.under_side(t, e, b) for e in (e0, e1)], tall if foot.afar else tall - 0.13
+            g, high = [foot.under_side(t, e, b) for e in (e0, e1)], tall if foot.afar else tall * 0.26
             p = [t.at(e0, g[0], b), t.at(e1, g[1], b), t.at(e1, g[1] + high, b), t.at(e0, g[0] + high, b)]
-            leaf_of(k, None, FLAX * (0.75 if foot.afar else 0.42), t.out, p, far.probes(p, t.out) if foot.afar else None)
+            leaf_of(k, None, FLAX * (0.75 if foot.afar else 0.22), t.out, p, far.probes(p, t.out) if foot.afar else None)
     if foot.afar:
         return
     # Stalks along its edges, and the flowers on it.
-    edge = [(a, d[1], s.out) for a in np.arange(u[0], u[1], 0.085)] + [(u[0], b, -s.along) for b in np.arange(d[0], d[1], 0.11)] + [(u[1], b, s.along) for b in np.arange(d[0], d[1], 0.11)]
-    for a, b, out in edge:
-        a, b = a + r.uniform(-0.04, 0.04), b + r.uniform(-0.05, 0.05)
-        p = s.at(a, foot.under_side(s, a, b), b)
-        side = np.cross(UP, out) * 0.036
-        tip = p + UP * tall * r.uniform(0.85, 1.20) + out * r.uniform(-0.05, 0.12)
-        leaf_of(k, None, STEM * r.uniform(0.6, 1.25), out, [p - side, p + side, tip], [p + UP * 0.35 + out * 0.2] * 3)
+    edge = [(a, d[1], s.out) for a in np.arange(u[0], u[1], 0.055)] + [(u[0], b, -s.along) for b in np.arange(d[0], d[1], 0.085)] + [(u[1], b, s.along) for b in np.arange(d[0], d[1], 0.085)]
+    for e, (a, b, out) in enumerate(edge):
+        # In two rows, and they fall out over the path, each its own way.
+        along, behind = np.cross(UP, out), 0.13 * (e % 2)
+        a, b = a + r.uniform(-0.05, 0.05), b + r.uniform(-0.05, 0.05)
+        p = s.at(a, foot.under_side(s, a, b), b) - out * behind
+        side, high = along * r.uniform(0.022, 0.034), tall * r.uniform(0.70, 1.28)
+        tip = p + UP * high + out * (r.uniform(-0.04, 0.10) + 0.22 * r.random() ** 3) + along * r.uniform(-0.17, 0.17)
+        leaf_of(k, None, STEM * r.uniform(0.6, 1.35), out, [p - side, p + side, tip], [p + UP * 0.35 + out * 0.2] * 3)
+        if e % 3 == 0:
+            w = r.uniform(0.040, 0.058)
+            leaf_of(k, None, FLOWER * r.uniform(0.7, 1.15), unit(out + UP), [tip - along * w, tip + along * w * 1.1 - UP * w * 0.4, tip + UP * w * 1.3 + out * w * 0.4])
     at_sun = float(np.arctan2(s.out[2], s.out[0]))
     # It stands in rows, in tufts as thin as hair, and has its flowers at the tips.
-    many = int((u[1] - u[0]) * (d[1] - d[0]) * 10)
+    many = int((u[1] - u[0]) * (d[1] - d[0]) * 9.4)
     for e in range(many):
         a, b = u[0] + 0.12 + 0.27 * int(r.uniform(0, (u[1] - u[0] - 0.12) / 0.27)) + r.uniform(-0.05, 0.05), r.uniform(*d)
         g, turn = foot.under_side(s, a, b), r.uniform(0, 3)
         side, tip = vec(cos(turn), 0, sin(turn)) * 0.024, tall + r.uniform(0.00, 0.16)
         lean = vec(r.uniform(-0.06, 0.06), 0, r.uniform(-0.06, 0.06))
-        p = s.at(a, g + tall - 0.22, b)
+        # From where the green under it is, which is lower by the sides.
+        edge_ = min((a - u[0] - inside) / ((u[1] - u[0] - 2 * inside) / n), (u[1] - inside - a) / ((u[1] - u[0] - 2 * inside) / n), (d[1] - inside - b) / ((d[1] - inside - d[0]) / m), 1.0)
+        p = s.at(a, g + tall * 0.26 + (tall * 0.74 - 0.17) * max(edge_, 0.0) - 0.05, b)
         leaf_of(k, None, FLAX * r.uniform(0.75, 1.20), vec(-sin(turn), 0.6, cos(turn)), [p - side, p + side, s.at(a, g + tip, b) + side * r.uniform(-0.8, 0.8) + lean])
         if e % 10 == 9:
             continue
@@ -981,7 +992,7 @@ def lofts(k, foot, r):
 # 3. Bark for twelve pits.
 
 
-RAW_BARK, GROUND_BARK = vec(0.125, 0.062, 0.036) / vec(0.098, 0.070, 0.048), vec(0.190, 0.092, 0.045)
+RAW_BARK, GROUND_BARK = vec(0.125, 0.068, 0.036) / vec(0.098, 0.070, 0.048), vec(0.190, 0.092, 0.045)
 MILL, ROOFED = (250.2, 17.2), 5.3
 
 
@@ -1190,7 +1201,7 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
                     # No two are as wide, and none lies quite where the one under it would have it.
                     f = cross(s, a, way).frame(b + (0.10 if int(round((y - y0) / 0.19)) % 2 else 0.0) + r.uniform(-0.025, 0.025), y + r.uniform(-0.028, 0.028), r.uniform(-0.05, 0.06))
                     q, w = r.uniform(0.070, 0.122) * (1.0 if fine else 1.45), r.uniform(0, 6)
-                    k.oak.brush = RAW_BARK * r.uniform(0.62, 1.45) * vec(1.0, r.uniform(0.95, 1.12), r.uniform(0.95, 1.2))
+                    k.oak.brush = RAW_BARK * r.uniform(0.62, 1.45) * vec(1.0, r.uniform(0.94, 1.02), r.uniform(0.85, 1.05))
                     k.oak.face([f.at(q * cos(w + t), q * sin(w + t), 0.03) for t in np.linspace(0, 2 * pi, 7)[:-1]], f.z, [(0.1 * cos(t), 0.1 * sin(t)) for t in np.linspace(0, 2 * pi, 7)[:-1]])
                     # The hollow of it, and where it does not quite close.
                     k.oak.brush = RAW_BARK * r.uniform(0.12, 0.30)
@@ -1462,14 +1473,16 @@ def halter(k, p, out, r, dye):
 
 @place("wall_saddles", 6)
 def saddles(k, foot, r):
-    """A long low roof with a saddle for every beast that is in the city. There is a hook for each of them, with a stroke over it for every
-    journey. One is empty, and nobody hangs anything on it. All that one reads is on the side of the city wall, for the lane goes there: on the other
+    """A long low roof with a saddle for every beast that is in the city. There is a hook for each of them with its halter, and a stroke over it for
+    every journey. Under one halter the rail is bare: that beast did not come back. All that one reads is on the side of the city wall, for the lane goes there: on the other
     side, in the city that climbs, there is the rail of a terrace."""
+    from parish import PLASTER
     from wallfoot import MADDER, THATCH, WOAD, thatch
 
     s, (d0, d1), high = foot.side(), (6.6, 9.4), 2.95
     g = foot.spans(s, RAIL, (d0, d1))[1]
-    wood, mid, bays = OAKEN * 1.35, (d0 + d1) / 2, 5
+    # In the shade of the roof the timber has to be paler than what stands in the open.
+    wood, mid, bays = OAKEN * 1.75, (d0 + d1) / 2, 5
     white, red, blue = vec(1.55, 2.0, 3.6), MADDER / vec(0.37, 0.25, 0.10) if MADDER.max() < 0.6 else MADDER, WOAD / vec(0.37, 0.25, 0.10) if WOAD.max() < 0.6 else WOAD
     for i in range(bays + 1):
         a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
@@ -1487,13 +1500,25 @@ def saddles(k, foot, r):
             thatch(k, *ring, r, 0.9)
     foot.dry(s, (RAIL[0] - 0.25, RAIL[1] + 0.25), (d0 - 0.42, d1 + 0.42), g + high + 0.25)
     foot.stops(k, s, RAIL, (d0, d1), 2.9)
+    if not foot.afar:
+        # Under the straw there are reeds, side by side and still yellow, for one sees them from the lane and not the straw.
+        under = np.linspace(*RAIL, 2 * bays + 1)
+        for a, b in zip(under, under[1:]):
+            for e, way in ((d0, 1), (d1, -1)):
+                k.oak.brush, k.oak.shift = vec(0.205, 0.142, 0.070) / OAK_IS * r.uniform(1.45, 1.75), r.uniform(0, 1, 2)
+                y = lambda d: g + high - 0.30 + (top - g - high + 0.24) * (d - e - way * -0.42) * way / ((d1 - d0) / 2 + 0.42)
+                k.oak.quad(s.at(a, y(e), e), s.at(b, y(e), e), s.at(b, y(mid), mid), s.at(a, y(mid), mid), normal=-UP)
     # The rail, and the board with the hooks over it.
     k.pole(s.at(RAIL[0] + 0.3, g + 1.16, mid), s.at(RAIL[1] - 0.3, g + 1.16, mid), 0.12, BARK * 1.7, n=5 if foot.afar else 8, thin=0.95)
     for i in range(bays + 1):
         a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
         k.beam(s.at(a, foot.under_side(s, a, mid) - 0.2, mid), s.at(a, g + 1.10, mid), 0.14, 0.14, wood * 0.85, up=s.out, chip=0, ends=False)
     if not foot.afar:
-        k.plain(k.oak, s.frame(0, g + 2.18, 0), (RAIL[0] + 0.3, RAIL[1] - 0.3), (0.0, 0.30), (mid - 0.02, mid + 0.02), SPLIT * 1.05)
+        # Limed, so that one can count the strokes on it.
+        k.plain(k.oak, s.frame(0, g + 2.18, 0), (RAIL[0] + 0.3, RAIL[1] - 0.3), (0.0, 0.32), (mid - 0.02, mid + 0.02), SPLIT * 1.6)
+        for a, b in zip(under, under[1:]):
+            k.plaster.brush, k.plaster.shift = vec(0.52, 0.47, 0.37) / PLASTER * r.uniform(0.9, 1.05), np.zeros(2)
+            k.plaster.quad(*(s.at(max(min(e, RAIL[1] - 0.32), RAIL[0] + 0.32), g + y, mid - 0.0205) for e, y in ((a, 2.19), (b, 2.19), (b, 2.49), (a, 2.49))), normal=-s.out)
         for i in range(bays + 1):
             a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
             k.beam(s.at(a, g + 1.2, mid), s.at(a, g + high + 0.4, mid), 0.11, 0.11, wood * 0.8, up=s.out, chip=0, ends=False)
@@ -1507,12 +1532,9 @@ def saddles(k, foot, r):
         if foot.afar:
             continue
         p = s.at(a, g + 2.22, mid - 0.18)
-        if i != empty:
-            halter(k, p, -s.out, r, (vec(0.62, 0.47, 0.30), vec(1.1, 0.28, 0.16), vec(0.30, 0.42, 0.55))[i % 3])
-        else:
-            k.pole(p + s.out * 0.16, p + UP * 0.03, 0.014, RUST, k.iron, n=5, thin=1.0)
+        halter(k, p, -s.out, r, (vec(0.62, 0.47, 0.30), vec(1.1, 0.28, 0.16), vec(0.30, 0.42, 0.55))[i % 3] * 1.7)
         for j in range(3 + (i * 5) % 6):
-            k.plain(k.dark, s.frame(a + 0.23 - 0.066 * j, g + 2.31, mid - 0.021), (-0.012, 0.012), (0.0, 0.14), (-0.002, 0.0), vec(0.25, 0.2, 0.17), skip="lrudf", spread=0)
+            k.plain(k.dark, s.frame(a + 0.27 - 0.078 * j, g + 2.29, mid - 0.0215), (-0.016, 0.016), (0.0, 0.17), (-0.002, 0.0), vec(0.25, 0.2, 0.17), skip="lrudf", spread=0)
     # A rail in the open, with the collars of those who draw.
     d = 7.6
     posts = np.linspace(BARE[0] + 0.3, BARE[1] - 0.3, 6)
