@@ -1195,7 +1195,7 @@ def prop(k, foot, u, house, high, n, r):
         k.beam(b - way * 0.13 + UP * y - side * 0.24, b - way * 0.13 + UP * y + side * 0.24, 0.13, 0.05, SPLIT * 0.9, chip=0)
     f = Side(a, way, side).frame()
     for e0, e1 in RINGS:
-        k.plain(k.dark, f, (e0 + 0.45, e1 + 0.45), (-0.129, 0.129), (-0.109, 0.109), wares.colour(RUDDLE) * r.uniform(0.8, 1.1), skip="lr", spread=0)
+        k.plain(k.dark, f, (e0 + 0.45, e1 + 0.45), (-0.129, 0.129), (-0.109, 0.109), wares.colour(RUDDLE) * r.uniform(0.8, 1.0), skip="lr", spread=0)
     middle = a + (b - a) * 0.52 - UP * 0.10
     for out in (1, -1):
         h = Side(middle + side * out * 0.112, way * out, side * out).frame()
