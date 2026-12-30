@@ -155,6 +155,8 @@ const DRY_POOLS = 0.98;
 const WET_POOLS = 0.82;
 // EARTH in scripts/gator/mask.py.
 const EARTH = 0.2;
+// Times its colour, so dark is earth that has been dug.
+const DUG = vec3(0.62, 0.57, 0.50);
 
 // Times their pictures, so light are the cobbles of a street, those of a yard with the earth
 // round them, and flags. On average they are as light as the ground was before it had these
@@ -545,6 +547,11 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     // dirt or its own flags over the ground. There this one is clean.
     let paved = clamp((near.b - EARTH) / (1.0 - EARTH), 0.0, 1.0);
     let calm = 1.0 - smoothstep(0.04, 0.18, near.b);
+    // Where no wagon comes near, the picture tells of gardens and yards in place of how worn its way is
+    // (scripts/gator/plots.py): on half of them and more no water stands, and on all of it the earth is dug.
+    let open_ground = there.g * smoothstep(0.96, 1.0, there.r);
+    let drained = smoothstep(0.20, 0.45, open_ground);
+    let dug = smoothstep(0.60, 0.95, open_ground);
     // In the level city the ground is the floor of some houses too. No wall is near there, but
     // the picture says that all of it is one.
     let indoors = 1.0 - smoothstep(0.02, 0.07, wall);
@@ -756,13 +763,15 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
         let relief_ = relief_at(loose, 2, loose_dx, loose_dy).rgb;
         let grain = vec3(way * (relief_.rg - 0.5) + 0.5, relief_.b);
         out.colour = mix(out.colour, earth * trodden * (0.72 + 0.56 * fine), mud);
-        out.colour = mix(out.colour, earth * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
+        // Where a yard is trodden its earth is as dark as before the great doors, though nobody has laid a stone there.
+        let used = mix(vec3(1.0), DUG, dug) * mix(vec3(1.0), trodden, foul * drained);
+        out.colour = mix(out.colour, earth * used * (0.72 + 0.5 * broad) * (0.8 + 0.4 * fine), covered);
         bumps = mix(bumps, grain, soiled);
         // Loose straw, turned another way than the picture and at another size.
         let turned = mat2x2(1.13, 0.68, -0.68, 1.13);
         let straw = relief_at(turned * loose + 0.31, 2, turned * loose_dx, turned * loose_dy).a;
         let littered = max(mud, 0.7 * covered) * smoothstep(0.58, 0.86, middle + 0.22 * foot + 0.30 * foul) * straw
-            * (1.0 - 0.5 * f32(kind == CUT)) * (1.0 - rut.deep);
+            * (1.0 - 0.5 * f32(kind == CUT)) * (1.0 - rut.deep) * (1.0 - dug);
         out.colour = mix(out.colour, mix(STRAW, BARK, slip) * soil, 0.75 * littered);
         out.colour = mix(out.colour, GRASS * soil * (0.55 + 0.9 * fine + 1.1 * straw), 0.75 * weeds);
     }
@@ -805,7 +814,7 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     let near_by = 1.0 - smoothstep(0.12, 0.45, coarse);
     let water = mix(water_on(low, wet), water_on(lower, wet), near_by);
     out.pool = water.x * (1.0 - 0.6 * covered) * (1.0 - calm) * (1.0 - indoors) * (1.0 - slip * (1.0 - 0.4 * wet))
-        * mix(1.0, wet, f32(kind >= DRESSED)) * level * (1.0 - lime);
+        * mix(1.0, wet, f32(kind >= DRESSED)) * level * (1.0 - lime) * (1.0 - drained);
     let damp = max(out.pool, 0.8 * water.y);
     out.colour *= (1.0 - 0.45 * damp) * (1.0 - 0.45 * out.pool);
     out.rough = mix(mix(out.rough, 0.62, 0.6 * damp), 0.11, out.pool);
@@ -817,7 +826,7 @@ fn lay(p: vec2<f32>, below: vec2<f32>, face: vec2<f32>, flat_: f32, level: f32, 
     out.lift = mix(1.0, (LIFT + LIFT_DAMP * max(damp, wet)) * darker, lifted);
     // How light the ground is here without its grain, and how light it shall seem in the dark.
     let stones = tint * mix(PICTURES.x, PICTURES.y, flags) * tone.g;
-    let earthen = tint * PICTURES.z * soil.g;
+    let earthen = tint * PICTURES.z * soil.g * mix(1.0, DUG.g, dug) * mix(1.0, trodden.g, foul * drained);
     let own = mix(mix(mix(stones * mix(1.0, FILM.g, film), earthen * trodden.g, mud), earthen, covered), tint * limy.g, lime);
     let earthy = max(mud, covered);
     let asked = mix(max(stones, max(bed, slip) * DARK_SLABS), DARK_EARTH, earthy);
