@@ -46,7 +46,7 @@ from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build
 from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_places,  # noqa: E402
                                   segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
-from nav_links import Links, chains, keep_ways  # noqa: E402
+from nav_links import Links, chains, keep_ways, past_the_people  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
                               between)
 
@@ -569,13 +569,19 @@ def mend(doc, graph, pinned, steps, surface, was):
         count, runs = count + 1, runs + length(way)
     log(f"links added: {count}, {runs:.0f} m")
 
-    def again(p, q, limit):
-        way = shortest(surface, graph.nodes[p], graph.nodes[q], limit)
-        if way:
-            graph.lay(p, q, way)
-        return bool(way)
+    # Out in the street if there is room, and not along the wall where people stand.
+    streets_alone = past_the_people(surface.grid, surface.main, was)
 
-    doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, again)
+    def find(p, q, limit, way):
+        ends = [graph.nodes[n] for n in (p, q)]
+        if way:
+            way = [ends[0], *map(tuple, way[1:-1]), ends[1]]
+            if all(segment_exact(surface, u, v) for u, v in zip(way, way[1:])):
+                return way
+        near = door_props.round_about(surface.grid, ends, 2.0) & surface.main
+        return shortest(Surface(surface.grid, streets_alone | near), *ends, limit) or shortest(surface, *ends, limit)
+
+    doc["kept_ways"] = keep_ways(was, graph.nodes, lambda: graph.edges, graph.start, find, graph.lay)
     log(f"ways of before that were laid again: {len(doc['kept_ways'])}")
 
     # A street node that nothing leads to any more is as spare as those between them.

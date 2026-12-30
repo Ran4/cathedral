@@ -57,7 +57,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import door_props
-from nav_links import keep_ways
+from nav_links import keep_ways, past_the_people
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN_PATH = ROOT / "lore/places/ombreval_buildings.json"
@@ -406,6 +406,9 @@ class Graph:
         self.node_at = {}               # (row, col) -> node index
         self.adj = {}                   # node -> dict[node] = half_width
         self._kdt = None
+        self.alone = None               # the ground that keeps off the places where people stand
+        self.led = {}                   # cell of a leaf -> the way round people that it had before
+        self.leads = {}                 # and the one that it has now
 
     def add_node_cell(self, cell):
         if cell in self.node_at:
@@ -500,17 +503,47 @@ class Graph:
             self.link(leaf, target, half_width)
             return leaf
         # No clear straight driveway: A* to the nearest node by distance.
+        way = self.led.get(cell)
+        if way and way[-1] in self.node_at and all(map(self.surface.segment_walkable, way, way[1:])):
+            self.lead(way, half_width)
+            return leaf
         tree = self.kdtree()
         _, idxs = tree.query(self.nodes[leaf], k=min(24, len(self.nodes)))
         for idx in np.atleast_1d(idxs):
             idx = int(idx)
             if idx == leaf:
                 continue
+            way = self.round_the_people(cell, self.surface.grid.cell(*self.nodes[idx]))
+            if way:
+                self.lead(way, half_width)
+                return leaf
             end = self.connect_cells(cell, self.surface.grid.cell(*self.nodes[idx]),
                                      half_width)
             if end is not None:
                 return leaf
         return leaf
+
+    def round_the_people(self, a_cell, b_cell):
+        """Where one cannot go straight, the shortest way runs along the walls, where people stand. One
+        that keeps off them, by its corners, if there is one that is about as short."""
+        straight = self.surface.segment_walkable(a_cell, b_cell)
+        shortest = None if straight or self.alone is None else self.surface.astar(a_cell, b_cell)
+        if not shortest:
+            return None
+        grid, main = self.surface.grid, self.surface.main
+        ends = [grid.world(*cell) for cell in (a_cell, b_cell)]
+        ground = Surface(grid, self.alone | door_props.round_about(grid, ends, 2.0) & main)
+        lo, hi = np.minimum(a_cell, b_cell) - 64, np.maximum(a_cell, b_cell) + 64
+        lo, hi = np.maximum(lo, 0), np.minimum(hi, (grid.h - 1, grid.w - 1))
+        path = ground._astar_window(a_cell, b_cell, lo[0], hi[0], lo[1], hi[1])
+        length = lambda cells: sum(math.dist(u, v) for u, v in zip(cells, cells[1:])) * CELL
+        return ground.string_pull(path) if path and length(path) <= length(shortest) * 1.25 + 3 else None
+
+    def lead(self, way, half_width):
+        """Lay a way by its corners. The next bake lays it just so, for then other people stand there."""
+        for a, b in zip(way, way[1:]):
+            self.connect_cells(a, b, min(half_width, 0.6))
+        self.leads[way[0]] = way
 
 
 def segment_intersections(a0, a1, b0, b1):
@@ -773,6 +806,10 @@ def bake():
     streets = door_props.largest(streets & main)
     graph = build_graph(plan, Surface(grid, streets))
     graph.surface = surface
+    graph.alone = past_the_people(grid, main, old)
+    for way in old.get("leaf_ways", ()) if old else ():
+        way = [grid.cell(*corner) for corner in way]
+        graph.led[way[0]] = way
 
     # A place stays where it was for as long as one can stand there, also when ground is opened
     # nearer to the middle of it. Whoever goes to the church stands before it and not among the
@@ -856,14 +893,29 @@ def bake():
     if shut:
         log(f"ways left out, for something shuts them: {', '.join(shut)}")
 
-    def again(p, q, limit):
-        cells = [grid.cell(*graph.nodes[n]) for n in (p, q)]
-        path = surface.astar(*cells) or []
-        run = sum(math.dist(u, v) for u, v in zip(path, path[1:])) * CELL
-        return 0 < run <= limit and graph.connect_cells(*cells, 0.6) is not None
+
+    def find(p, q, limit, way):
+        ends = [graph.nodes[n] for n in (p, q)]
+        if way:
+            way = [ends[0], *map(tuple, way[1:-1]), ends[1]]
+            if all(surface.segment_walkable(grid.cell(*u), grid.cell(*v)) for u, v in zip(way, way[1:])):
+                return way
+        a, b = (grid.cell(*end) for end in ends)
+        around = round(limit / CELL / 2)
+        lo, hi = np.maximum(np.minimum(a, b) - around, 0), np.minimum(np.maximum(a, b) + around, (grid.h - 1, grid.w - 1))
+        # Out in the street if there is room, and not along the wall where people stand.
+        for ground in graph.alone, main:
+            ground = Surface(grid, ground | door_props.round_about(grid, ends, 2.0) & main)
+            path = ground._astar_window(a, b, lo[0], hi[0], lo[1], hi[1]) or []
+            if 0 < sum(math.dist(u, v) for u, v in zip(path, path[1:])) * CELL <= limit:
+                return [grid.world(*cell) for cell in ground.string_pull(path)]
+
+    def lay(p, q, way):
+        for u, v in zip(way, way[1:]):
+            graph.connect_cells(grid.cell(*u), grid.cell(*v), 0.6)
 
     edges = lambda: ((a, b) for a in graph.adj for b in graph.adj[a])
-    kept_ways = keep_ways(old, graph.nodes, edges, forecourt, again)
+    kept_ways = keep_ways(old, graph.nodes, edges, forecourt, find, lay)
     log(f"ways of before that were laid again: {len(kept_ways)}")
 
     # self-check: every emitted edge must lie on walkable ground
@@ -917,6 +969,7 @@ def bake():
         "reference": {"forecourt": forecourt},
         **told,
         "kept_ways": kept_ways,
+        "leaf_ways": [[grid.world(*cell) for cell in way] for way in graph.leads.values()],
     }
     from bake_route_clearance import refine_routes
     refine_routes(surface, doc)

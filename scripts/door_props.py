@@ -126,6 +126,17 @@ class Households:
         return now
 
 
+def round_about(grid, points, reach):
+    """The cells within so many metres of any of the points."""
+    near = np.zeros((grid.h, grid.w), bool)
+    for x, z in points:
+        row, col = grid.cell(x, z)
+        k = math.ceil(reach / grid.cell_m)
+        r, c = np.mgrid[max(0, row - k):min(grid.h, row + k + 1), max(0, col - k):min(grid.w, col + k + 1)]
+        near[r, c] |= np.hypot(r - row, c - col) * grid.cell_m <= reach
+    return near
+
+
 def largest(ground):
     """The one piece of it that is the city."""
     parts, _ = ndimage.label(ground)

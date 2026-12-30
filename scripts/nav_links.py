@@ -3,6 +3,8 @@ import heapq
 import math
 from collections import defaultdict
 
+import numpy as np
+from scipy import ndimage
 from scipy.spatial import cKDTree
 
 # People had a way, and the streets of today lead them as much as this further round.
@@ -11,6 +13,8 @@ FURTHER_M, FURTHER = 10.0, 1.3
 ABOUT, ABOUT_M = 1.25, 3.0
 # An end of it that something has pushed aside is still the same end.
 PUSHED_M = 2.0
+# Nobody chooses to stand as near a way as this.
+PEOPLE_M = 1.6
 
 
 class Links:
@@ -70,13 +74,25 @@ def chains(doc, own=None):
             yield chain
 
 
-def keep_ways(old, nodes, edges, start, lay):
-    """A link of the streets hangs on what one can see from its ends, so a barrel by a door can take
-    one out where there is still room to walk. Lay such ways again, and return them. The next bake
-    lays them first, so that it makes the same streets from the file that this one writes.
+def past_the_people(grid, main, was):
+    """The ground without what lies so near a place where somebody stands that a way there would
+    take it from them (`exclusion_mask` in `bake_resident_places.py`)."""
+    free = np.ones(main.shape, bool)
+    places = was["resident_places"]["patches"] if was else ()
+    for spot in (spot for patch in places for spot in patch["spots"]):
+        free[grid.cell(*spot["xz"])] = False
+    return main & (ndimage.distance_transform_edt(free) * grid.cell_m > PEOPLE_M)
 
-    `edges()` are the links between `nodes`, and `lay(p, q, limit)` adds the shortest way between two
-    of them to both and tells if it did. It does not if that is over the limit."""
+
+def keep_ways(old, nodes, edges, start, find, lay):
+    """A link of the streets hangs on what one can see from its ends, so a barrel by a door can take
+    one out where there is still room to walk. Lay such ways again, and return them, each by its
+    corners. The next bake lays them first and just so, and makes the same streets from the file
+    that this one writes.
+
+    `edges()` are the links between `nodes`. `find(p, q, limit, way)` gives the corners of a way
+    between two of them: `way`, if the ground still lets it be, or else a short one, or None if that
+    is over the limit. `lay(p, q, way)` adds it to both."""
     if not old:
         return []
     kept = []
@@ -96,30 +112,31 @@ def keep_ways(old, nodes, edges, start, lay):
         away, k = tree.query(point)
         return linked[k] if away <= PUSHED_M else None
 
-    def again(a, b, limit, is_lost):
+    def again(a, b, run, is_lost, way=None):
         nonlocal now, linked, tree
         p, q = node(a), node(b)
         if p is None or q is None or p == q or not is_lost(p, q):
             return
-        if lay(p, q, limit):
+        way = find(p, q, run * ABOUT + ABOUT_M, way)
+        if way:
+            lay(p, q, way)
             # It can go over nodes that were there, and has some of its own.
             now, linked, tree = look()
-            # Of two that are as short, how far it may be decides which one is found.
-            kept.append([list(nodes[p]), list(nodes[q]), limit])
+            kept.append([list(map(float, corner)) for corner in way])
 
-    for a, b, limit in old.get("kept_ways", []):
-        again(a, b, limit, lambda p, q: True)
+    length = lambda way: sum(math.dist(a, b) for a, b in zip(way, way[1:]))
+    for way in old.get("kept_ways", []):
+        again(way[0], way[-1], length(way), lambda p, q: True, way)
     places, rows = old["nodes"], []
     # What was laid after these, to a room or to a place that nothing led to, is not there yet.
     links = Links(places, old["edges"]).near
     late = lambda n: n >= old.get("laid", len(places)) or n >= old["endpoint_nodes"] and len(links[n]) == 1
     # A node that no link needed has been put in the middle of another, and is no end of a way.
     for chain in chains(old, 0):
-        if late(chain[0]) or late(chain[-1]):
-            continue
-        run = sum(math.dist(places[a], places[b]) for a, b in zip(chain, chain[1:]))
-        rows.append((run, places[chain[0]], places[chain[-1]]))
+        if not late(chain[0]) and not late(chain[-1]):
+            way = [places[n] for n in chain]
+            rows.append((length(way), way[0], way[-1]))
     for run, a, b in sorted(rows):
         round_m = max(run + FURTHER_M, run * FURTHER)
-        again(a, b, run * ABOUT + ABOUT_M, lambda p, q: now.between(p, q, round_m) > round_m)
+        again(a, b, run, lambda p, q: now.between(p, q, round_m) > round_m)
     return kept
