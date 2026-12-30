@@ -59,7 +59,7 @@ Räknat i planen för 145 ytor mot båda städernas gångnät (de före bakninge
 
 * **Fritt under det som hänger:** minst 2,6 m under säckarna och tvätten och 3,4 m under stöttorna. Bommen hänger inte över gatan.
 * **Dörrar:** minst 4,4 m bort. **Platser där folk står:** minst 2,0 m bort. **Portarnas öppningar:** minst 26 m bort.
-* **Vagnarna** från Brede går 4 m från närmaste del. **Grisarnas väg** till `omb_i0520` går nära plats 7 och är inte räknad än.
+* **Vagnarna** från Brede går 4 m från närmaste del. **Grisens väg** till `omb_i0520`, nära plats 7, går minst 6,9 m från mina hinder i den platta staden (räknat 2026-12-30). I den klättrande följer den gångnätet.
 * **Stängslet vid 1** är glesa stänger, 1,1 m höga, så att man ser in. I cellerna kommer man inte in.
 
 ## Gemensamma delar på min sträcka
