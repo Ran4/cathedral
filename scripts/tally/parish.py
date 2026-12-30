@@ -46,6 +46,12 @@ STAIR = 0.12
 GATE, GATE_IN, GATE_WIDE = (237.35, -249.75), (-0.143, 0.990), 2.75
 LOW_NORTH = [(241.25, -243.6), (241.0, -246.6), (240.1, -248.7)]
 LOW_EAST = [(234.0, -250.9), (231.6, -252.2), (225.2, -254.5), (220.4, -253.9), (216.9, -250.6), (214.6, -245.6), (213.2, -239.0), (212.0, -231.0), (211.1, -223.3)]
+# A gap in it with a stone on edge at either side. Grigor Pike, who measures, begins his day under the tree, and would have
+# to go all the way round by the gate.
+GAP = (213.94, -242.47)
+GAP_ENDS = (214.125, -243.42), (213.725, -241.53)
+LOW_SOUTH = [GAP_ENDS[1], *LOW_EAST[6:]]
+LOW_EASTERN = [*LOW_EAST[:6], GAP_ENDS[0]]
 LOW_WEST = [(208.4, -200.2), (210.6, -196.4), (213.6, -193.6), (217.6, -192.52)]
 TREE = (229.2, -241.2)
 # The shed: the foot of its back wall from end to end, how deep it is, and how full each bay is.
@@ -210,8 +216,21 @@ def low_wall(k, land, line, high, thick, r, base=STONE, cap="cocks", seed=5, ste
     # What lies on it.
     total, s = places[-1][1], 0.04
     ss = [q for _, q in places]
+    if cap == "cocks":
+        # The bed that they stand in, so that nothing shines through between their feet.
+        m.brush, half = base * 0.52, thick / 2 - lean - 0.03
+        for i in range(len(p) - 1):
+            a, b, c, d = (body(j, e * half, top[j] + 0.13) for j, e in ((i, 1), (i + 1, 1), (i + 1, -1), (i, -1)))
+            m.quad(a, b, c, d, normal=UP)
+            for q, w, e in ((a, b, 1), (d, c, -1)):
+                m.quad(q - UP * 0.16, w - UP * 0.16, w, q, normal=vec(side[i][0], 0, side[i][1]) * e)
+    tall, lying = 0.22, 0
     while s < total - 0.05:
         long = r.uniform(0.10, 0.19) if cap == "cocks" else r.uniform(0.42, 0.85)
+        if cap == "cocks":
+            # Here and there some have fallen over, and lie.
+            lying = lying - 1 if lying > 0 else int(r.integers(1, 3)) if r.random() < 0.02 else 0
+            long = r.uniform(0.24, 0.34) if lying else long
         long = min(long, total - s)
         mid = s + long / 2
         x, z = np.interp(mid, ss, p[:, 0]), np.interp(mid, ss, p[:, 1])
@@ -221,8 +240,11 @@ def low_wall(k, land, line, high, thick, r, base=STONE, cap="cocks", seed=5, ste
         f.o[1] = np.interp(mid, ss, top)
         tone = base * r.uniform(0.72, 1.06) if r.random() < 0.7 else MOSSY * r.uniform(0.7, 1.0)
         if cap == "cocks":
-            tall, half = r.uniform(0.17, 0.30), thick / 2 - lean + r.uniform(-0.03, 0.05)
-            k.plain(m, f.on(roll=slope + r.uniform(-9, 9), pitch=r.uniform(-4, 4)), (-long / 2 + 0.004, long / 2 - 0.004), (-0.06, tall), (-half, half), tone, skip="d")
+            # On edge and close together, all leaning the same way. None is a third higher than the one beside it.
+            tall = float(np.clip(tall * r.uniform(0.84, 1.19), 0.17, 0.27))
+            half = thick / 2 - lean + r.uniform(-0.03, 0.05)
+            high_, roll = (0.13, slope + r.uniform(-3, 3)) if lying else (tall, slope - 8 + r.uniform(-1.2, 1.2))
+            k.plain(m, f.on(roll=roll, pitch=r.uniform(-3, 3)), (-long / 2 - 0.006, long / 2 + 0.006), (-0.06, high_), (-half, half), tone, skip="d")
         else:
             half = thick / 2 + r.uniform(0.0, 0.05)
             k.plain(m, f.on(roll=slope + r.uniform(-1.5, 1.5), turn=r.uniform(-2, 2)), (-long / 2 + 0.006, long / 2 - 0.006), (-0.03, r.uniform(0.07, 0.11)), (-half, half), tone)
@@ -279,35 +301,64 @@ def limb(k, points, thick, base, n=6):
         k.pole(a, b + unit(b - a) * 0.02, r0, base, n=n, thin=r1 / r0, ends=i == len(points) - 2, spread=0.08)
 
 
-CROWN = [((-1.8, 3.75, 0.3), 1.45), ((-0.3, 4.75, -0.8), 1.60), ((1.5, 4.25, 0.3), 1.50), ((0.2, 4.05, 1.9), 1.40), ((3.0, 3.25, 1.1), 1.15), ((-3.1, 3.05, -0.9), 1.10), ((1.9, 3.55, -1.9), 1.25), ((-1.4, 3.35, 2.2), 1.05), ((-1.2, 3.60, -2.0), 1.15)]
-
-
+# The masses of its leaves, how large they are, and from how far up its limb leaves the stem. It leans
+# towards the way, and that is the heavy side: without the crutch it would have come down.
+CROWN = [
+    ((3.25, 3.15, 1.05), 1.40, 1.75), ((2.10, 3.75, 2.05), 1.35, 1.75), ((2.05, 4.35, -0.20), 1.50, 2.25), ((0.55, 3.85, 2.35), 1.15, 2.05),
+    ((0.35, 5.05, 0.55), 1.45, 2.95), ((1.75, 3.45, -1.95), 1.10, 2.25), ((-0.75, 4.75, -1.00), 1.30, 2.95), ((-1.55, 3.95, 0.75), 1.10, 2.60),
+    ((-2.60, 3.30, -0.70), 0.90, 2.05), ((-0.95, 3.65, -2.05), 0.85, 2.60),
+]
+# The stem, from its foot to its top.
+STEM = ((-0.75, -0.15, 0.0), (-0.55, 0.60, 0.05), (-0.15, 1.30, 0.0), (0.05, 2.00, 0.05), (0.02, 2.55, 0.02), (0.12, 3.10, -0.08))
 # Where the crutches stand by it, and where they hold it.
-CRUTCHES = ((2.75, 1.35), (2.05, 2.95, 0.78)), ((-2.85, -1.0), (-2.1, 2.72, -0.55))
+CRUTCHES = ((2.75, 1.35), (2.05, 2.95, 0.78)), ((-2.65, -1.0), (-1.95, 2.72, -0.52))
+
+
+def spray(k, top, drop, r):
+    """A twig that hangs down with its leaves. It is of the same as they are, for nobody is stopped by it."""
+    m = k.plaster
+    end = top - UP * drop + vec(r.uniform(-0.12, 0.12), 0, r.uniform(-0.12, 0.12))
+    m.brush = BARK * vec(0.10, 0.09, 0.08) / PLASTER
+    m.face([top - vec(0.012, 0, 0), top + vec(0.012, 0, 0), end], vec(0, 0, 1), [(0, 0), (0.02, 0), (0.01, drop)], probes=[top + UP * 0.6] * 3)
+    for t in np.linspace(0.05, 1.0, 20):
+        way = unit(r.normal(size=3) * vec(1, 0.35, 1))
+        p = top + (end - top) * t + way * r.uniform(0.02, 0.17) * (1.15 - 0.6 * t)
+        x, y = unit(np.cross(way, UP) + r.normal(size=3) * 0.2), unit(-UP + way * 0.45 + r.normal(size=3) * 0.15)
+        a, b = r.uniform(0.055, 0.085), r.uniform(0.085, 0.14)
+        m.brush, m.shift = APPLE * r.uniform(0.65, 1.15) / PLASTER * vec(1 + r.uniform(-0.1, 0.3), 1, 1), r.uniform(0, 1, 2)
+        m.face([p - x * a, p + y * b, p + x * a, p - y * b], unit(way + UP * 0.2), [(-a, 0), (0, b), (a, 0), (0, -b)], [unit(way + UP * 0.4)] * 4, probes=[p + way * 0.7 + UP * 0.2] * 4)
 
 
 def apple_tree(k, land, r):
     """An old apple tree that would have fallen long ago. Two forked poles hold up its limbs."""
     f = land.frame(*TREE, turn=20)
     at = lambda x, y, z: f.at(x, y, z)
-    limb(k, [at(-0.75, -0.15, 0), at(-0.55, 0.6, 0.05), at(-0.15, 1.3, 0.0), at(0.05, 2.0, 0.05)], (0.27, 0.19), BARK, 8)
+    limb(k, [at(*q) for q in STEM], (0.27, 0.10), BARK, 8)
     for q in (0.0, 1.9, 3.7, 5.0):
         k.pole(at(-0.75 + 0.14 * cos(q), 0.12, 0.14 * sin(q)), at(-0.75 + 0.52 * cos(q), -0.10, 0.52 * sin(q)), 0.10, BARK * 0.9, n=5, thin=0.4)
-    fork = vec(0.05, 2.0, 0.05)
-    for (c, size), bend in zip(CROWN, (0.4, 0.1, 0.2, 0.3, -0.3, -0.35, 0.15, 0.2, 0.25)):
-        c = np.array(c) + UP * 0.25
-        middle = fork + (c - fork) * 0.5 + UP * max(bend * 0.6, 0.0)
-        limb(k, [at(*fork), at(*middle), at(*(c - UP * 0.15))], (0.115, 0.03), BARK * 1.05, 5)
+    heights = [q[1] for q in STEM]
+    for c, size, up in CROWN:
+        c = np.array(c)
+        root = vec(*(np.interp(up, heights, [q[i] for q in STEM]) for i in range(3)))
+        # Out from the stem first and then up, more so the lower it begins.
+        middle = root + (c - root) * vec(0.52, 0.66 if up < 2.2 else 0.50, 0.52)
+        limb(k, [at(*root), at(*middle), at(*(c - UP * 0.15))], (0.135 if up < 2.2 else 0.10, 0.03), BARK * 1.05, 5)
         for _ in range(3):
             # It ends among the leaves.
             way = r.normal(size=3) * 0.45
             tip = c + way * min(1.0, 0.62 / np.linalg.norm(way)) * vec(size, size * 0.72, size)
             tip[1] = max(tip[1], 2.95)
             limb(k, [at(*(middle + (c - middle) * 0.6)), at(*tip)], (0.035, 0.012), BARK, 4)
-        leaves(k.plaster, at(*c), vec(size, size * 0.72, size), int(330 * size**2), APPLE, r)
+        leaves(k.plaster, at(*c), vec(size, size * 0.72, size), int(300 * size**2), APPLE, r)
+        # Its lower edge is broken: at the outside the twigs hang.
+        far_out = hypot(c[0], c[2])
+        for _ in range(int(round(size * (4.5 if far_out > 1.9 else 2.0)))):
+            t = atan2(c[2], c[0]) + r.uniform(-1.5, 1.5)
+            reach = size * r.uniform(0.55, 0.86)
+            spray(k, at(*(c + vec(cos(t) * reach, -size * 0.72 * (1 - (reach / size) ** 2) ** 0.5 * 0.75, sin(t) * reach))), r.uniform(0.40, 0.66), r)
         for _ in range(int(3 + 3 * size)):
             w = unit(r.normal(size=3) * vec(1, 0.6, 1) - UP * 0.35)
-            q = at(*c) + w * size * vec(0.98, 0.72, 0.98)
+            q = at(*c) + w * size * vec(0.90, 0.66, 0.90)
             k.plaster.brush = (vec(0.200, 0.070, 0.030) if r.random() < 0.6 else vec(0.200, 0.150, 0.045)) * r.uniform(0.8, 1.2) / PLASTER
             ball(k.plaster, q, 0.042)
     # The crutches.
@@ -705,7 +756,7 @@ def shed(k, land, wood, r):
         k.beam(s.at(a - 0.05, front - 0.10, DEEP - 0.12), s.at(b + 0.05, front - 0.10, DEEP - 0.12), 0.15, 0.17, GREY * 1.3, chip=0.012, cut=2.4)
         k.beam(s.at(a, back - 0.06, 0.09), s.at(b, back - 0.06, 0.09), 0.13, 0.14, GREY * 1.2, chip=0, cut=2.4)
         f = s.frame(0, 0, 0)
-        wares.planks(k, f, (a - 0.12, b + 0.12), (-0.22, back + 0.06), (DEEP + 0.34, front - 0.03), r, GREY * vec(0.98, 1.0, 0.92))
+        wares.planks(k, f, (a - 0.12, b + 0.12), (-0.22, back + 0.06), (DEEP + 0.34, front - 0.03), r, GREY * vec(0.62, 0.67, 0.72))
         # Its eaves are lower than a tall man, so nobody goes in under them.
         stop(k, land, on_map(land, s.at(a - 0.18, 0, -0.30), s.at(b + 0.18, 0, -0.30), s.at(b + 0.18, 0, DEEP + 0.52), s.at(a - 0.18, 0, DEEP + 0.52)), top - 1.3, back + 0.2)
     for i, full in enumerate(BAYS):
@@ -791,6 +842,19 @@ def within(x, z):
     return found
 
 
+def grows(x, z):
+    """How likely grass is at a place in the garth."""
+    q = np.array((x, z))
+    to = lambda line: min(np.hypot(*(q - a - (b - a) * min(max((q - a) @ (b - a) / ((b - a) @ (b - a)), 0.0), 1.0))) for a, b in zip(map(np.array, line), map(np.array, line[1:])))
+    wall = to(LOW_EAST) - 0.25
+    stem = hypot(x - TREE[0], z - TREE[1])
+    walked = min(to(((236.6, -247.0), (234.6, -238.0), (239.4, -236.0))), to(((234.6, -240.0), (224.0, -233.4), (213.6, -227.0))), to((GAP, (224.0, -247.6), (236.0, -247.0))))
+    if walked < 1.1:
+        return 0.0
+    thick = max(0.62 * np.exp(-((max(wall, 0.0) / 1.5) ** 2)), 0.60 * np.exp(-((stem / 1.7) ** 2)))
+    return thick + 0.012
+
+
 def gone_over(k, land, r):
     """What grows on the ground of the church: long grass by the walls and under the tree."""
     for line, inset in ((LOW_NORTH, 0.45), (LOW_EAST, 0.45), (HIVES, 0.62), (LOW_WEST, 0.42)):
@@ -800,14 +864,14 @@ def gone_over(k, land, r):
             side = side if side @ (np.array((226.0, -225.0)) - a) > 0 else -side
             if r.random() < 0.85:
                 q = a + (b - a) * r.random() + side * (inset + r.uniform(-0.12, 0.35))
-                if laid(*q) != COBBLES:
+                if laid(*q) != COBBLES and np.hypot(*(q - GAP)) > 1.2:
                     tuft(k, land, *q, r.uniform(0.16, 0.42), r)
-    for _ in range(420):
-        # Nobody mows it. It is thin where one walks from the gate to the hives, and there is none by the way.
-        t, d = r.uniform(0, 2 * pi), 0.5 + 8.6 * r.random() ** 0.62
-        x, z = TREE[0] - 0.8 + d * cos(t) * 0.92, TREE[1] + 1.3 + d * sin(t)
-        if within(x, z) and laid(x, z) != COBBLES and abs(x - 236.3 - 0.152 * (z + 243.0)) > 2.2 and (x < 236 or hypot(x - 239.5, z + 237.0) > 2.6):
-            tuft(k, land, x, z, r.uniform(0.10, 0.34), r)
+    for _ in range(9000):
+        # Nobody mows it. It stands where nobody walks: along the low wall, round the stem and the crutches, and by the shed.
+        # Where one goes from the gate to the hives and to the shed the ground is bare.
+        x, z = r.uniform(210.0, 242.0), r.uniform(-254.0, -222.0)
+        if within(x, z) and laid(x, z) != COBBLES and r.random() < grows(x, z):
+            tuft(k, land, x, z, r.uniform(0.16, 0.46), r)
     # The wall of the church and the back of the shed have it too.
     for a, b, n in (((220.0, -230.6), (243.2, -228.6), 34), ((216.9, -193.5), (219.9, -229.0), 46), ((211.0, -222.0), (209.3, -204.5), 26)):
         for _ in range(n):
@@ -822,7 +886,15 @@ def close(k, h, city, r):
     if not city:
         return
     land, wood = Land(h, city), Framer(k, Mason(k), True)
-    low_wall(k, land, LOW_EAST, 1.08, 0.50, r, seed=5)
+    low_wall(k, land, LOW_EASTERN, 1.08, 0.50, r, seed=5)
+    low_wall(k, land, LOW_SOUTH, 1.08, 0.50, r, seed=9)
+    for q, w in (GAP_ENDS, GAP_ENDS[::-1]):
+        # Whoever goes through holds on to these, and they are worn at the top.
+        way = np.subtract(q, w) / np.linalg.norm(np.subtract(q, w))
+        q = np.array(q) + way * 0.05
+        f = land.frame(*q, turn=degrees(atan2(-way[1], way[0])))
+        k.block(f, (-0.07, 0.07), (-0.3, 1.34), (-0.24, 0.24), CUT * r.uniform(0.80, 0.92), 0.03, spread=0.1, worn=0.25, skip="d")
+        stop(k, land, strip(q - way * 0.10, q + way * 0.10, 0.52), f.o[1] - 0.4, f.o[1] + 1.45)
     low_wall(k, land, LOW_WEST, 1.05, 0.50, r, seed=6)
     hives(k, land, wood, r)
     maker(k, land, r)
@@ -896,7 +968,7 @@ def strip_walls(k, h, city, r):
         k.dark.brush = vec(0.5, 0.42, 0.33)
         for d, way in ((0.102, f.z), (-0.102, -f.z)):
             k.dark.quad(f.at(-0.008, 0.18, d), f.at(0.008, 0.18, d), f.at(0.008, 0.56, d), f.at(-0.008, 0.56, d), normal=way)
-    along_, across = (m1 - m0) / np.linalg.norm(m1 - m0) * 0.08, np.array((out[0], out[2]))
+    along_, across = (m1 - m0) / np.linalg.norm(m1 - m0) * 0.13, np.array((out[0], out[2]))
     corners = [m0 + across * 0.29 - along_, m1 + across * 0.29 + along_, b - across * 0.32 + along_, a - across * 0.32 - along_]
     g = [land.y(*q) for q in corners]
     stop(k, land, corners, min(g) - 0.5, max(g) + 2.7)
@@ -924,9 +996,8 @@ def grass_afar(k, land):
             inward = np.array((228.0, -238.0)) - q
             places.append(q + inward / np.linalg.norm(inward) * (0.55 if line is not HIVES else 0.75))
     while len(places) < 95:
-        t, d = r.uniform(0, 2 * pi), 0.5 + 8.6 * r.random() ** 0.62
-        q = np.array((TREE[0] - 0.8 + d * cos(t) * 0.92, TREE[1] + 1.3 + d * sin(t)))
-        if within(*q) and laid(*q) != COBBLES and abs(q[0] - 236.3 - 0.152 * (q[1] + 243.0)) > 2.2:
+        q = np.array((r.uniform(210.0, 242.0), r.uniform(-254.0, -222.0)))
+        if within(*q) and laid(*q) != COBBLES and r.random() < grows(*q):
             places.append(q)
     for q in places:
         t, tall, p = r.uniform(0, pi), r.uniform(0.18, 0.34), land.on(*q, -0.03)
@@ -943,7 +1014,7 @@ def close_afar(k, h, city):
     into = unit(vec(GATE_IN[0], 0, GATE_IN[1]))
     s = Side(vec(GATE[0] - land.middle[0], 0, GATE[1] - land.middle[1]), vec(-into[2], 0, into[0]), -into)
     a, b = beside_gate(land, s)
-    for line in ([*LOW_NORTH, a], [b, *LOW_EAST], LOW_WEST):
+    for line in ([*LOW_NORTH, a], [b, *LOW_EASTERN], LOW_SOUTH, LOW_WEST):
         low_wall_afar(k, land, line, 1.08, 0.50)
     half, rise, _ = HOLE
     count = 0
@@ -1005,8 +1076,9 @@ def close_afar(k, h, city):
         k.oak.brush, k.oak.shift = GREY * 1.15, np.zeros(2)
         k.oak.face([f.o + UP * 0.61, f.o + p + UP * 0.61, f.o + q + UP * 0.61], UP, [(0, 0), (1, 0), (1, 1)])
     f = land.frame(*TREE, turn=20)
-    for c, size in CROWN:
-        cloud(k, f.at(*c), vec(size, size * 0.75, size), APPLE * vec(1.0, 0.92, 0.86))
+    for c, size, _ in CROWN:
+        # Its middle is a little lower than close by, for the twigs that hang.
+        cloud(k, f.at(*c) - UP * 0.10, vec(size, size * 0.85, size), APPLE * vec(1.0, 0.92, 0.86))
     k.beam(f.at(-0.7, -0.1, 0), f.at(0.05, 2.6, 0), 0.40, 0.40, BARK * 0.8, chip=0, ends=False)
     for (x, z), head in CRUTCHES:
         foot = f.at(x, 0, z)
@@ -1021,7 +1093,7 @@ def close_afar(k, h, city):
         t = Side(s.at(0, 0, 0), s.along, -s.out)
         far.flat(k.oak, t, (a, b), (low, g + 2.84), 0.0, GREY * 0.75)
         far.flat(k.dark, s, (a, b), (low, g + 1.95), 0.25, (0.9, 0.8, 0.7))
-        k.oak.brush, k.oak.shift = GREY * 0.85, np.zeros(2)
+        k.oak.brush, k.oak.shift = GREY * vec(0.55, 0.60, 0.65), np.zeros(2)
         k.oak.quad(s.at(a - 0.1, g + 1.95, DEEP + 0.34), s.at(b + 0.1, g + 1.95, DEEP + 0.34), s.at(b + 0.1, g + 2.90, -0.22), s.at(a - 0.1, g + 2.90, -0.22), normal=UP + s.out * 0.3)
         k.oak.brush = GREY * 0.4
         k.oak.quad(s.at(a - 0.1, g + 1.92, DEEP + 0.34), s.at(b + 0.1, g + 1.92, DEEP + 0.34), s.at(b + 0.1, g + 2.87, -0.22), s.at(a - 0.1, g + 2.87, -0.22), normal=-UP)

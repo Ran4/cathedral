@@ -2168,8 +2168,8 @@ fn what_stands_on_the_street_stops_a_body() {
     assert!(found > 5_000, "{found}");
 }
 
-/// The gate of the close stands open. One goes in there to the wall with the hives, past it on the north, and through
-/// the lane on the south, where the shed for the wood is.
+/// The gate of the close stands open. One goes in there to the wall with the hives, past it on the north, through the lane
+/// on the south, where the shed for the wood is, and in at the gap in the low wall.
 #[test]
 fn one_goes_in_at_the_gate_of_the_close_and_round_it() {
     let yard = YARDS.iter().find(|yard| yard.file == CLOSE).unwrap();
@@ -2177,7 +2177,9 @@ fn one_goes_in_at_the_gate_of_the_close_and_round_it() {
         let things = put_out(yard, view.as_ref());
         assert!(things.len() > 25, "{name}: {}", things.len());
         let free = |at: Vec2| !things.iter().any(|(_, ring, _)| touches(at, ring));
-        let ways: [&[[f32; 2]]; 3] = [
+        let ways: [&[[f32; 2]]; 4] = [
+            // Where Grigor Pike begins his day, and out by the gap in the wall.
+            &[[218.75, -243.25], [213.94, -242.47], [210.8, -241.8]],
             &[
                 [238.2, -256.0],
                 [237.35, -249.75],
