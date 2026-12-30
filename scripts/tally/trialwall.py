@@ -255,13 +255,13 @@ def niche(k, mason, s, u, soil, kind, r, simple):
         k.plaster.brush = LIME * (1.15 if kind else 0.42)
         k.plaster.face([s.at(*p, 0.02) for p in ring], s.out, [(0, 0)] * len(ring))
         back = arch.ring_of(foot, 0.22, 2)
-        k.dark.brush = afar.plain("cut", STONE * 1.05)
+        k.dark.brush = afar.plain("cut", STONE * 0.85)
         k.dark.face([s.at(*p, 0.012) for p in back], s.out, [(0, 0)] * len(back))
         if kind:
             ring = arch.ring_of(foot, -0.02, 2)
             # What one sees of it from far away is the mean of its pieces and of the lead between them.
             edge, other, ground, *_ = ("clear",) * 3 if kind == "clear" else kind
-            k.dark.brush, k.dark.shift = colour(0.66 * HUES[ground] + 0.17 * HUES[edge] + 0.10 * HUES[other]), np.zeros(2)
+            k.dark.brush, k.dark.shift = colour((0.66 * HUES[ground] + 0.17 * HUES[edge] + 0.10 * HUES[other]) * (0.72 if kind == "clear" else 0.90)), np.zeros(2)
             k.dark.face([s.at(*p, 0.10) for p in ring], s.out, [(0, 0)] * len(ring))
             if kind != "clear":
                 y = foot + (arch.y + arch.b - foot) * 0.47
@@ -315,13 +315,13 @@ def relieving(k, mason, s, u, soil, top, r, simple):
     # It springs from the buttresses, and is of the stone of the wall, only better cut.
     arch = Arch((u[0] + u[1]) / 2, soil + 2.70, (u[1] - u[0]) / 2 - 0.36, 1.25)
     if simple:
-        k.dark.brush = afar.plain("cut", WARM * 0.8)
+        k.dark.brush = afar.plain("cut", WARM * 0.9)
         turn = np.linspace(0, pi, 9)
         for t0, t1 in zip(turn, turn[1:]):
             q = [arch.at(t0, 0.0), arch.at(t0, 0.42), arch.at(t1, 0.42), arch.at(t1, 0.0)]
             k.dark.face([s.at(*p, 0.02) for p in q], s.out, [(0, 0)] * 4)
         return
-    mason.ring(s, arch, (0.0, 0.40), (-0.03, 0.085), 25, WARM * 0.72, uneven=0.030, spread=0.34)
+    mason.ring(s, arch, (0.0, 0.40), (-0.03, 0.085), 25, WARM * vec(0.94, 0.95, 0.99), uneven=0.030, spread=0.26)
     # Under it the wall lies a little deeper, and is darker for it.
     n = 14
     for t0, t1 in zip(np.linspace(0, pi, n + 1), np.linspace(0, pi, n + 1)[1:]):
@@ -475,7 +475,7 @@ def ties(k, s, u, soil, top, r):
         x, end, high = middle - reach + r.uniform(-0.35, 0.35), middle + reach + r.uniform(-0.35, 0.35), r.uniform(0.17, 0.30)
         while x < end:
             wide = r.uniform(0.24, 0.66)
-            k.block(s.frame(), (x + 0.008, x + wide - 0.008), (y + 0.008, y + high - 0.008), (-0.05, 0.026 + r.uniform(-0.012, 0.014)), WARM * vec(0.62, 0.61, 0.60) * r.uniform(0.62, 1.15), 0.018, spread=0.22, skip="b")
+            k.block(s.frame(), (x + 0.008, x + wide - 0.008), (y + 0.008, y + high - 0.008), (-0.05, 0.026 + r.uniform(-0.012, 0.014)), WARM * vec(0.96, 0.97, 1.02) * r.uniform(0.70, 1.15), 0.018, spread=0.18, skip="b")
             x += wide
         y += high
 
