@@ -63,6 +63,7 @@ skorstenarnas mynningar, lyktorna och takens höjder, och proven i `src/city/tal
 4. `pack.py -- --fronts GATA --draft` och sedan `look.py -- UTMAPP on-40 back-90 up-60 --street GATA` ritar den. `on-40` står
    40 meter in på vägen och ser framåt. Rött i bilden är där man ser in genom hålet bakom fronten.
    Har bara `far.py` ändrats räcker `pack.py -- --fronts GATA --far`: den byter de enkla formerna i filen och låter allt annat vara, på några sekunder.
+   **Efter en hel packning:** `uv run scripts/tally/feet.py GATA`. Jorden bredvid en gata ligger i spelet 3,5 cm under planens mark, så det som står där svävar annars.
 5. `pack.py -- --fronts GATA` skriver filen till spelet. Lägg sedan gatan i `STREETS` i `src/city/fronts.rs` och i
    `RULES` i dess prov.
 
