@@ -1,4 +1,4 @@
-Status: 2026-12-30 · skrivet till bygge 54. Provbakat på spelets egen lista och kört två gånger: först var 13 prov röda, sedan 5. Bakningen är omgjord efter det. Den riktiga bakningen görs 2026-12-30 efter 22:00.
+Status: 2026-12-30 · skrivet till bygge 54. Provbakat på spelets egen lista och kört tre gånger: först var 13 prov röda, sedan 5, sedan inget (1231). Den riktiga bakningen görs 2026-12-30 efter 22:00.
 
 # Folk går runt sakerna vid dörrarna
 
