@@ -18,6 +18,7 @@ och utan spaken (`-forut`). Räcker inte natten: ta `dis-dag`, `dis-dag-forut`, 
 
 Räknat med Bevys atmosfär, dimman och tonkurvan, utan moln och hus. Prövat mot diset i `53-solen-i-diset-1951.jpg`: i medel ett steg av
 255 fel, som mest fyra. Läget är andelar av bilden, som i `mat.py`. Skiljer sig bilden mer än fem steg är något fel i räkningen.
+`uv run scripts/sky/haze.py --hour 12.1 --at 0.5,0.4` räknar om talen utan grafikkort, och `--fair-haze 1.25` prövar ett annat tal.
 
 | Bild | Yta | Läge | Före | Efter |
 |---|---|---|---|---|
