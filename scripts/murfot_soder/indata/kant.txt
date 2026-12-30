@@ -1,0 +1,2 @@
+wall_masons=0 wall_stone_gate=1 wall_wheels=1 wall_kiln=1 wall_muster=1 wall_sleeper=1 wall_fire=2 wall_moulds=3 wall_rakers=3 wall_bakers=3 wall_leases=3 wall_river_gates=3 wall_proof=3
+wall_reed=4 wall_boat=4 wall_bark=4 wall_watch=4 wall_river=5 wall_loads=5 wall_low_leases=3 wall_barrow=5 wall_yarn=5 wall_byre=5 wall_corner=5 wall_west=6 wall_mended=6 wall_alley=6 wall_ovens=6 wall_saddles=6 wall_shores=6 wall_stair=6 wall_slips=0 wall_sacks=0

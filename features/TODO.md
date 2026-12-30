@@ -38,6 +38,7 @@ features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [husen innanför
 features/vertikalitet/M13_stadsportarna.md [fyra portar i 53 och godkända, hällar och slaglist rättas till 54, Reed Postern vilar]
 features/vertikalitet/M14_stadsmuren.md [skriven till 54: hela muren och tornen i portarnas sten, ett eget drag per sträcka, inte byggd]
 features/vertikalitet/M15_vid_murens_fot.md [till 55: gatan innanför muren i norr och öster, planen godkänd, alla tretton sträckor skrivna, inte packade]
+features/vertikalitet/M15B_murens_fot_soder.md [till 55: samma gata i söder, väster och nordväst, planen har fått ja (1177), formen är skriven och ritad som utkast, inte packad]
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
 features/folket_arbetar.md ⟨solo⟩ [klar i develop, bördorna i 51]
