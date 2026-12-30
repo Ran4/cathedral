@@ -7,7 +7,7 @@
 //! of their id, so the same person sounds the same in every run and in every
 //! save.
 //!
-//! `features/elevenlabs_roster/cast_voices.py` writes the file.
+//! `features/implemented/elevenlabs_roster/cast_voices.py` writes the file.
 
 use std::{cmp::Reverse, collections::BTreeMap, sync::LazyLock};
 

@@ -1,7 +1,6 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
-features/elevenlabs_roster/ [BRÅDSKAR: M0 före 2027-01-06, då OpenAI stänger spelets röster (tts-1). ElevenLabs v4 Turbo, 63 röster valda och provade, M1 därefter]
 features/farten_tillbaka.md ⟨solo⟩ [målet nått i 47. Starten 7,7 s kall och 6,7 varm i 52. Kvar: taken kostar 0,3 ms för mycket vid Gradine och en gata till]
 features/katedralen.md [klar i develop, långhuset är snabbare än före ombyggnaden]
 features/figurerna.md [F1–F4 i develop, i 52 med hållningar, skor, kåpor och nackar, kvar till 54: skarven i nacken på nära håll och kjolen i trappan]
@@ -44,8 +43,12 @@ features/gangvagarna_bakas_om.md ⟨solo⟩ [andra bakningen i develop (52). Til
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
+features/alltid_ett_tecken.md ⟨solo⟩ [den man tydligt talar till svarar alltid med ord eller en gest. Tidigast efter 53, prompten delas av alla]
+features/roster_regi.md ⟨solo⟩ [viskande, trött eller ropande röster. Prova först om det låter bättre]
+features/roster_strommat_svar.md ⟨solo⟩ [rösten börjar medan språkmodellen skriver. Mät först vad modellen väntar på]
 
 # Färdiga features (lägg till [färdig: yyyy-mm-dd hh:mm] i slutet)
+features/implemented/elevenlabs_roster/ [färdig: 2026-12-30 05:51]
 features/implemented/djuren.md [färdig: 2026-12-26 04:11]
 features/implemented/statyerna.md [färdig: 2026-12-26 04:11]
 features/implemented/2026_12_15_another_session_of_more_ambient_stuff.md [färdig: 2026-12-19 18:35]
