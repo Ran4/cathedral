@@ -339,33 +339,49 @@ impl Layout {
     /// Most houses along the Cut are of trade, and nobody lives there. Where so many gables in a row
     /// would show no light to the street, somebody sits late over the tallies in the last of those
     /// houses. They go home when others go upstairs. The row is taken from the south, where the
-    /// broad houses stand.
+    /// broad houses stand. A house that is nailed up has no window over the street, and then it is
+    /// somebody in the last one before it that has.
     fn clerks<'a>(&self, households: impl IntoIterator<Item = &'a Household>) -> Vec<Household> {
         let rooms = households.into_iter().flat_map(|home| &home.rooms);
         let burning: HashSet<usize> = rooms.filter_map(|bay| bay.downstairs).collect();
         let mut clerks = Vec::new();
         for row in fronts::rows() {
             let mut dark = 0;
+            // The last house with a window that is still dark, and how many gables came after it.
+            let (mut before, mut since) = (None, 0);
             for home in row.iter().rev() {
                 let bays = self.buildings.get(home.house).into_iter().flatten();
                 let bays = bays.filter(|bay| bay.front == Some(home.edge));
                 let front: Vec<_> = bays.copied().collect();
                 let mut candles = front.iter().filter_map(|bay| bay.downstairs);
                 if candles.any(|slot| burning.contains(&slot)) {
-                    dark = 0;
+                    (dark, before) = (0, None);
                     continue;
                 }
                 dark += home.gables;
-                if dark < DARK_GABLES || front.is_empty() {
+                since += home.gables;
+                let nailed_up = front.is_empty();
+                if dark < DARK_GABLES {
+                    if !nailed_up {
+                        (before, since) = (Some((home.house, front)), 0);
+                    }
                     continue;
                 }
-                dark = 0;
+                let last = before.take();
+                let (house, front) = if nailed_up {
+                    let Some(last) = last else { continue };
+                    dark = since;
+                    last
+                } else {
+                    dark = 0;
+                    (home.house, front)
+                };
                 let rooms = front.into_iter().map(|bay| Bay {
                     upstairs: None,
                     ..bay
                 });
                 clerks.push(Household {
-                    seed: stable_hash(home.house),
+                    seed: stable_hash(house),
                     rooms: rooms.collect(),
                 });
             }

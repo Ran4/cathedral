@@ -545,32 +545,51 @@ fn the_cut_is_never_dark_for_three_gables() {
     }
 }
 
-/// Somebody who lives in the house and has a light only to the yard leaves the street dark.
-#[test]
-fn a_light_to_the_yard_does_not_count_over_the_cut() {
+/// All the windows in the fronts.
+fn glazed() -> Layout {
     let mut layout = Layout::default();
     let [mut windows, mut rooms] = [MeshData::default(), MeshData::default()];
     for house in &crate::city::plan::load().buildings {
         fronts::glaze(&mut windows, &mut rooms, house);
         layout.record(house, 0.0, 0.0, &windows);
     }
+    layout
+}
+
+/// Nobody sits late in a house that is nailed up. The one beside it has the light.
+#[test]
+fn a_house_that_is_nailed_up_stays_dark() {
+    let layout = glazed();
+    let clerks = layout.clerks(&[]);
+    let sits = |house| clerks.iter().any(|clerk| clerk.seed == stable_hash(house));
+    for (empty, beside) in [("omb_f0291", "omb_f0292"), ("omb_f0294", "omb_f0295")] {
+        let bays = layout.buildings.get(empty).into_iter().flatten();
+        assert_eq!(bays.filter(|bay| bay.front.is_some()).count(), 0, "{empty}");
+        assert!(!sits(empty) && sits(beside), "{empty} {beside}");
+    }
+}
+
+/// Somebody who lives in the house and has a light only to the yard leaves the street dark.
+#[test]
+fn a_light_to_the_yard_does_not_count_over_the_cut() {
+    let layout = glazed();
     let home = |rooms| [Household { seed: 0, rooms }];
     let nobody = layout.clerks(&[]).len();
     // Eleven of them over the Cut, ten, eleven and eight over the streets in the east, and one on
     // each side of Cinder Row. In the Needle there are not three gables in a row. Over the Cut down
     // to the Shambles there are two in the west and three in the east. Then six over Crookneck
-    // Lane, eight past the bellfounders and six on the way from Saint Maren's, and one on each side
-    // of the lane behind the bonded warehouse and of Maren's Slip. Five beside the Gradine, one on it,
+    // Lane, eight past the bellfounders and six on the way from Saint Maren's, one and two on the sides
+    // of the lane behind the bonded warehouse, and one on each side of Maren's Slip. Five beside the Gradine, one on it,
     // two by the great stair and four at the upper end of Fabric Way. Within the Wool Gate there is
     // one, within the Stone Gate four, on the way to the Bellstand two, at the Chain Bridge two, by
     // the Old Sluice five, and behind the workshops of the Stone Gate one. Across from the smokehouses
     // there is one, and on the way to the Ilvane Chapel one. In the yard behind the bonded warehouse
     // there is one, and over River Cartway there are four. Round the open plots inside the western wall
     // there are three: two on one side, and one across from them. On the way from the Cut to the
-    // Wickmarket there are four.
-    let first = 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 2 + 2;
+    // Wickmarket there are four, and on that from the small church to the eastern wall three.
+    let first = 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 3 + 2;
     let then = 5 + 1 + 2 + 4 + 1 + 4 + 2 + 2 + 5 + 1;
-    assert_eq!(nobody, first + then + 1 + 1 + 1 + 4 + 3 + 4);
+    assert_eq!(nobody, first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()

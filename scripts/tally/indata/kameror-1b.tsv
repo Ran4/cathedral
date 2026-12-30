@@ -1,0 +1,6 @@
+id	port	hojd	x	y	z	yaw_deg	pitch_deg	timme	ev100	sikt_m	bildvinkel	motiv
+1b-ut	open	mark	240.8	1.55	-261.5	-8.7	6	12	12.8	60	66	från kyrkans gård ut mot stadsmuren
+1b-in	open	mark	244.6	1.55	-297.5	171.3	6	12	12.8	60	66	tillbaka mot kyrkans grind
+1b-papper	open	mark	238.9	1.55	-268.0	-60	12	12	12.8	60	66	det tomma huset med rättens papper
+1b-filtar	open	mark	241.5	1.55	-277.5	-47	10	12	12.8	60	62	filtarna på omb_f0295
+1b-kvall	open	mark	244.6	1.55	-297.5	171.3	6	18	12.8	60	66	mot kyrkan på kvällen

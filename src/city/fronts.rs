@@ -54,7 +54,7 @@ struct Street {
     told: &'static str,
 }
 
-static STREETS: [Street; 28] = [
+static STREETS: [Street; 29] = [
     Street {
         name: "the Cut",
         file: "the_cut",
@@ -221,6 +221,12 @@ static STREETS: [Street; 28] = [
         name: "the way from the Cut to the Wickmarket",
         file: "cinder_west_cross",
         pack: include_bytes!("../../assets/places/cinder_west_cross.bin"),
+        told: "",
+    },
+    Street {
+        name: "the way from the small church to the eastern wall",
+        file: "east_wall_road",
+        pack: include_bytes!("../../assets/places/east_wall_road.bin"),
         told: "",
     },
 ];
