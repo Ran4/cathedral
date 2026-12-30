@@ -1404,7 +1404,7 @@ def saddle(k, foot, f, dyes, r):
             k.cloth.face([f.at(x0, y0, z0), f.at(x1, y0, z0), f.at(x1, y1, z1), f.at(x0, y1, z1)], f.way(0, abs(z1 - z0) + 0.1, (z0 + z1)), [(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
     if foot.afar:
         return
-    wood = OAKEN * r.uniform(0.95, 1.45)
+    wood = OAKEN * r.uniform(1.35, 2.0)
     for z in (-1, 1):
         k.beam(f.at(-0.34, 0.005, z * 0.30), f.at(0.34, 0.005, z * 0.30), 0.035, 0.20, wood, up=f.way(0, 0.85, -z * 0.5), chip=0)
     for x in (-0.24, 0.24):
@@ -1428,12 +1428,13 @@ def halter(k, p, out, r, dye):
 @place("wall_saddles", 6)
 def saddles(k, foot, r):
     """A long low roof with a saddle for every beast that is in the city. There is a hook for each of them, with a stroke over it for every
-    journey. One is empty, and nobody hangs anything on it."""
+    journey. One is empty, and nobody hangs anything on it. All that one reads is on the side of the city wall, for the lane goes there: on the other
+    side, in the city that climbs, there is the rail of a terrace."""
     from wallfoot import MADDER, THATCH, WOAD, thatch
 
     s, (d0, d1), high = foot.side(), (6.6, 9.4), 2.95
     g = foot.spans(s, RAIL, (d0, d1))[1]
-    wood, mid, bays = OAKEN * 0.95, (d0 + d1) / 2, 5
+    wood, mid, bays = OAKEN * 1.35, (d0 + d1) / 2, 5
     white, red, blue = vec(1.55, 2.0, 3.6), MADDER / vec(0.37, 0.25, 0.10) if MADDER.max() < 0.6 else MADDER, WOAD / vec(0.37, 0.25, 0.10) if WOAD.max() < 0.6 else WOAD
     for i in range(bays + 1):
         a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
@@ -1457,7 +1458,7 @@ def saddles(k, foot, r):
         a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
         k.beam(s.at(a, foot.under_side(s, a, mid) - 0.2, mid), s.at(a, g + 1.10, mid), 0.14, 0.14, wood * 0.85, up=s.out, chip=0, ends=False)
     if not foot.afar:
-        k.plain(k.oak, s.frame(0, g + 2.18, 0), (RAIL[0] + 0.3, RAIL[1] - 0.3), (0.0, 0.24), (mid - 0.02, mid + 0.02), GREY * 1.5)
+        k.plain(k.oak, s.frame(0, g + 2.18, 0), (RAIL[0] + 0.3, RAIL[1] - 0.3), (0.0, 0.30), (mid - 0.02, mid + 0.02), SPLIT * 1.05)
         for i in range(bays + 1):
             a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
             k.beam(s.at(a, g + 1.2, mid), s.at(a, g + high + 0.4, mid), 0.11, 0.11, wood * 0.8, up=s.out, chip=0, ends=False)
@@ -1470,27 +1471,27 @@ def saddles(k, foot, r):
             saddle(k, foot, f, looks[(i * 3) % 4] if not foot.afar else ((red * 9 + white * 8 + blue * 7) / 24 * 0.95,), r)
         if foot.afar:
             continue
-        p = s.at(a, g + 2.22, mid + 0.18)
+        p = s.at(a, g + 2.22, mid - 0.18)
         if i != empty:
-            halter(k, p, s.out, r, (vec(0.62, 0.47, 0.30), vec(1.1, 0.28, 0.16), vec(0.30, 0.42, 0.55))[i % 3])
+            halter(k, p, -s.out, r, (vec(0.62, 0.47, 0.30), vec(1.1, 0.28, 0.16), vec(0.30, 0.42, 0.55))[i % 3])
         else:
-            k.pole(p - s.out * 0.16, p + UP * 0.03, 0.012, RUST, k.iron, n=4, thin=1.0)
+            k.pole(p + s.out * 0.16, p + UP * 0.03, 0.014, RUST, k.iron, n=5, thin=1.0)
         for j in range(3 + (i * 5) % 6):
-            k.plain(k.dark, s.frame(a - 0.2 + 0.055 * j, g + 2.30, mid + 0.021), (-0.008, 0.008), (0.0, 0.09), (0.0, 0.002), vec(0.25, 0.2, 0.17), skip="lrudb", spread=0)
+            k.plain(k.dark, s.frame(a + 0.23 - 0.066 * j, g + 2.31, mid - 0.021), (-0.012, 0.012), (0.0, 0.14), (-0.002, 0.0), vec(0.25, 0.2, 0.17), skip="lrudf", spread=0)
     # A rail in the open, with the collars of those who draw.
     d = 7.6
     posts = np.linspace(BARE[0] + 0.3, BARE[1] - 0.3, 6)
     for a in posts:
         k.beam(s.at(a, foot.under_side(s, a, d) - 0.3, d), s.at(a, foot.under_side(s, a, d) + 1.62, d), 0.16, 0.16, wood, up=s.out, chip=0 if foot.afar else 0.015)
     for a, b in zip(posts, posts[1:]):
-        k.pole(s.at(a - 0.15, foot.under_side(s, a, d) + 1.50, d + 0.12), s.at(b + 0.15, foot.under_side(s, b, d) + 1.50, d + 0.12), 0.07, BARK * 1.7, n=4 if foot.afar else 7, thin=0.95)
-    foot.stops(k, s, BARE, (d - 0.35, d + 0.45), 1.95)
+        k.pole(s.at(a - 0.15, foot.under_side(s, a, d) + 1.50, d - 0.12), s.at(b + 0.15, foot.under_side(s, b, d) + 1.50, d - 0.12), 0.07, BARK * 1.7, n=4 if foot.afar else 7, thin=0.95)
+    foot.stops(k, s, BARE, (d - 0.45, d + 0.35), 1.95)
     for i in range(13):
         a = BARE[0] + 1.0 + (BARE[1] - BARE[0] - 2.0) * i / 12 + (0.0 if foot.afar else r.uniform(-0.12, 0.12))
         if i in (4, 9):
             continue
-        y, dye = foot.under_side(s, a, d) + 1.60, (OAKEN * 1.4, vec(1.5, 0.45, 0.28), GREY * 1.6)[i % 3]
-        f = s.frame(a, y, d + 0.24)
+        y, dye = foot.under_side(s, a, d) + 1.60, (OAKEN * 1.4, vec(0.95, 0.40, 0.28), GREY * 1.6)[i % 3]
+        f = Side(s.at(a, 0, d - 0.24), -s.along, -s.out).frame(0, y, 0)
         if foot.afar:
             for way in (1, -1):
                 far.flat(k.oak, Side(f.o, s.along, s.out * way), (-0.16, 0.16), (-0.74, 0.16), 0.03, dye * 0.8)
