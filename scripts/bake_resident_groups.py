@@ -11,6 +11,7 @@ import heapq
 import json
 import math
 import re
+import sys
 from collections import defaultdict
 
 import numpy as np
@@ -211,6 +212,8 @@ def bake_groups(plan, surface, doc, root, also=None, was=()):
     for name in stayed:
         if stayed[name]:
             room_for(old[name])
+    others = [spot["xz"] for name in was if not name.startswith("rg_") for spot in was[name]["spots"]]
+    clear_of = lambda made: all(math.dist(p, q) >= SPACING for p, _ in made for q in others)
     steps = [(i * 0.5, k * 0.5) for i in range(-12, 13) for k in range(-12, 13) if math.hypot(i, k) <= 12]
     for name, made in old.items():
         if stayed.get(name):
@@ -219,10 +222,11 @@ def bake_groups(plan, surface, doc, root, also=None, was=()):
         for step in sorted(steps, key=lambda step: (math.hypot(*step), step)):
             out = around(middle + step)
             made = out is not None and (group(middle + step, out, True) or group(middle + step, out, False))
-            stayed[name] = made and patch(name, made, was[name])
+            stayed[name] = made and clear_of(made) and patch(name, made, was[name])
             if stayed[name]:
                 room_for(made)
                 break
+        print(f"  {name}, a company, has {'moved' if stayed.get(name) else 'no room left'}", file=sys.stderr)
     if old:
         return [stayed[name] for name in old if stayed.get(name)]
 

@@ -129,8 +129,8 @@ The streets of this city come last of all. Begin where the change is.
    know all that stands about. All of these ways are written down, in `kept_ways` and `leaf_ways`.
    The log names the ways that were lost and the houses that have no room left for their people. If a door has moved, what stands beside it has moved too: then
    take steps 1 and 2 once more. The tests in `src/city/door_props` tell.
-   **Before you try once more, take back the `navigation.json` of both cities** with
-   `git checkout`. Otherwise what a faulty bake moved stays where that put it.
+   **Before you try once more, take back `navigation.json` and `navigation.bin` of both cities**
+   with `git checkout`. Otherwise what a faulty bake moved stays where that put it.
 3. `uv run scripts/bake_places.py`. Then `uv run scripts/nav_numbers.py COPY` tells which
    numbers have another place now, and what names them: a shelter, whose `route_node` is set
    by hand, or a line of the code.
@@ -146,6 +146,16 @@ are. After step 1, `bake_navigation.py --opened-only` and then `bake_terrace_nav
 --opened-only` write the new ground alone. They stop if a cell has shut. No number gets another
 place, and the saves from before still load. The streets do not make use of the new ground until
 the next full bake, and until then `--check` without `--opened-only` says that they differ.
+
+**Something new stands in the way in both cities, and nothing is gone:**
+
+After step 1, `uv run --script scripts/shut_streets.py` leads people round it in both cities, and
+the same with `--check` says whether it would make the same again. It lays again only the links
+that are shut, from the last node before the thing to the first after it. Every other link and
+number stays, so that people go where they went. After a full bake one of them can find a door by
+another street: thirteen tests failed that way once. Then steps 3 and 4 and 11. It stops if a door
+or a place is shut, and then a full bake has to find another. New ground is not made use of, and
+`--check` of the full bakes says that they differ.
 
 **The ground, a wall or a stair:**
 

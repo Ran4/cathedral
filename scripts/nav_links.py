@@ -14,9 +14,10 @@ ABOUT, ABOUT_M = 1.25, 3.0
 # An end of it that something has pushed aside is still the same end. Where it met the middle of a
 # long link no node need be left, and then it is led to the nearest one in sight.
 PUSHED_M, SIGHT_M = 2.0, 8.0
-# Nobody chooses to stand as near a way as this (`exclusion_mask` in `bake_resident_places.py`). It
-# is looked for a little further off, or its corners would follow the edge of every place.
-TAKES_M, PEOPLE_M, LOOK_M = 1.6, 1.65, 1.85
+# Beside a front nobody gets a place as near a way as this (`exclusion_mask` in
+# `bake_resident_places.py`). It is looked for a little further off, or its corners would follow the
+# edge of every place.
+TAKES_M, PEOPLE_M, LOOK_M = 1.85, 1.85, 2.05
 
 
 class Links:
@@ -248,10 +249,11 @@ def keep_ways(old, nodes, edges, start, find, lay, sees, log):
     for k, a in enumerate(left):
         far = crossings.past(a, set(left))
         through += [(far[b], a, b) for b in left[k + 1:] if b in far]
+    lost += [row for row in gone if len(crossings.reached(row[1]) & set(left)) < 2]
     gone = []
     for row in sorted(through):
         again(*row)
-    log(f"ways of before that were laid again: {len(kept)}, of them {len(through)} looked for past a crossing "
+    log(f"ways of before that were laid again: {len(kept)}, with {len(through)} looked for past a crossing "
         f"that is gone, and lost: {len(lost) + len(gone)}")
     lost += gone
     for run, a, b in lost:

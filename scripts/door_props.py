@@ -31,7 +31,10 @@ LANE_M = 0.75
 # These stand where something passes that the bake knows nothing of, or that cannot give way: the
 # wheels of the wagons between the Lofts and the Draper's Reach and by the Stone Gate, and people
 # between a house and the dung heap before it, and between two and the goods on Alder Moorings.
-NOT_THERE = {"omb_i0253.0", "omb_f0065.1", "omb_i0320.1", "named_moorings_4.0"}
+# With the last two Petronel would drive the pigs to Chain Well by another street of the terraced
+# city, which is as long as hers but for a few centimetres. Two of the pigs would then run home into
+# each other.
+NOT_THERE = {"omb_i0253.0", "omb_f0065.1", "omb_i0320.1", "named_moorings_4.0", "omb_i0065.0", "omb_i0065.1"}
 # Nobody chooses to stand nearer than this to where one cannot walk, and two stand by a house at the
 # least (`bake_resident_places.py`). Those who stand together may stand closer
 # (`bake_resident_groups.py`).

@@ -283,7 +283,8 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None, before=N
                 door = doors.get(building['id'])
                 if door:
                     home_path = was[patch_id]['home_path'] if patch_id in was else None
-                    if not same_way(surface,home_path,anchor,doc['nodes'][door['node']]):
+                    door_at = doc['nodes'][door['node']]
+                    if not same_way(surface,home_path,anchor,door_at) or path_length(home_path) > 30-max_offset:
                         home_path = local_path(surface,anchor,doc['nodes'][door['node']],30-max_offset)
                 spots = []
                 for slot,p,bucket in connected:
@@ -322,6 +323,9 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None, before=N
             if slot['shelter'] != shelter['id'] or not surface.walkable_cell(*g.cell(*point)):
                 continue
             if also is not None and also[g.cell(*point)] or not inside(point) or not collision_clear(point):
+                continue
+            row,col = math.floor(point[0]/SPACING),math.floor(point[1]/SPACING)
+            if any(math.dist(point,q)<SPACING for i in range(-1,2) for j in range(-1,2) for q in positions[row+i,col+j]):
                 continue
             positions[math.floor(point[0]/SPACING),math.floor(point[1]/SPACING)].append(point)
             shelter_spots.append(slot)

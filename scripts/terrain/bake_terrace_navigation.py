@@ -8,6 +8,8 @@
     bake_terrace_navigation.py --check    compare the two files with what it would write
     bake_terrace_navigation.py --opened-only    write the ground alone, when something that stood
                                                 in the way is gone and no cell has shut
+    bake_terrace_navigation.py --shut-only      lay again only what something new shuts
+                                                (`shut_streets.py` does it in both cities)
 
 The simulation walks on a plane in both cities. What differs is where the plane is
 closed: at the walls between the terraces, at their buttresses and rails, and wherever
@@ -46,7 +48,7 @@ from bake_navigation import (AGENT_RADIUS, CELL, PLAN_PATH, Grid, Surface, build
 from bake_resident_places import (STANDING_COLLISION_CLEARANCE, bake_resident_places,  # noqa: E402
                                   segment_exact, without_people)
 from bake_route_clearance import corridor  # noqa: E402
-from nav_links import FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, Links, chains  # noqa: E402
+from nav_links import ABOUT, ABOUT_M, FURTHER, FURTHER_M, LOOK_M, PEOPLE_M, Links, chains  # noqa: E402
 from nav_links import from_people, ground_of, keep_ways, over_people, straight  # noqa: E402
 from make_city_ground import (COUNT, DATUM_M, NETS, ORIGIN, SIGHT_M, STEP, Ground, basis,  # noqa: E402
                               between)
@@ -457,21 +459,22 @@ class Graph:
         # The ways round people that the streets of before had, by their ends, and those of now.
         self.led = {(tuple(way[0]), tuple(way[-1])): way for way in was.get("leaf_ways", ())} if was else {}
         self.leads = {}
+        self.at_the_ends_m = 2.5  # so near an end of a way people cannot be kept off
 
-    def way(self, a, b, limit, surface=None):
+    def way(self, a, b, limit, surface=None, far=None):
         """The corners of the shortest way between two nodes, or None if it is over the limit. If it
         would go over places where people stood, take one that does not. The next bake takes the
         same one again, for then other people stand there."""
         surface, ends = surface or self.surface, (self.nodes[a], self.nodes[b])
         way = shortest(surface, *ends, limit)
-        if not way or len(way) == 2:
-            return way
+        if not way:
+            return None
         before = self.led.get(ends)
         if before and all(segment_exact(surface, p, q) for p, q in zip(before, before[1:])):
             way = [tuple(corner) for corner in before]
         elif over_people(surface.grid, self.people, way):
             run = length(way)
-            way = self.out_in_the_street(surface, ends, limit, max(run + FURTHER_M, run * FURTHER)) or way
+            way = self.out_in_the_street(surface, ends, limit, far or max(run + FURTHER_M, run * FURTHER)) or way
         else:
             return way
         self.leads[ends] = way
@@ -481,7 +484,7 @@ class Graph:
         """The corners of a short way, or None if it is over the limit. One that keeps off the places
         where people stand may be as long as `far`. It is looked for a cell from the walls, or it
         would have a corner at every step along one that is not straight in the grid."""
-        near = door_props.round_about(surface.grid, ends, 2.5)
+        near = door_props.round_about(surface.grid, ends, self.at_the_ends_m)
         off, close = (self.people > away for away in (LOOK_M, PEOPLE_M))
         roomy = ndimage.binary_erosion(surface.main, np.ones((3, 3), bool))
         for look, pull, most in (off & roomy, close, far), (off, close, far), (roomy, True, limit):
@@ -567,6 +570,84 @@ def lay_again(doc, graph):
     return pinned
 
 
+def pinned_nodes(doc, graph):
+    """The nodes that something else than the streets has the number of."""
+    roofs = json.loads((WORLD / "shelters.json").read_text())["shelters"]
+    pinned = {d["node"] for d in doc["places"] + doc["sites"] + doc["doors"]} | {graph.start}
+    pinned |= {roof["route_node"] for roof in roofs}
+    return pinned | {ward["node"] for ward in json.loads((WORLD / "places.json").read_text())["wards"]}
+
+
+def lay_shut(doc, surface, outside):
+    """Something new stands in the way, and nothing is gone. Lay again what it shuts of the streets,
+    from the last node before it to the first after it where one can go round, and leave all the rest
+    as it lies: every other link, and every number. `outside` is the ground without the rooms."""
+    graph = Graph(doc, surface, doc)
+    graph.at_the_ends_m = 0.6
+    pinned = pinned_nodes(doc, graph)
+    clear = lambda a, b: segment_exact(surface, graph.nodes[a], graph.nodes[b])
+    ends = {n for chain in chains(doc) for n in (chain[0], chain[-1])}
+    moved = [n for n in sorted(ends) if not clear(n, n) and graph.move_off(n)]
+    assert not pinned & set(moved), f"something shuts {pinned & set(moved)}"
+
+    def way(chain, i, j, more=0.0):
+        run = length([doc["nodes"][n] for n in chain[i : j + 1]])
+        ends, limit = (chain[i], chain[j]), max(run * ABOUT + ABOUT_M, run + more)
+        if not all(clear(n, n) for n in ends):
+            return None
+        return graph.way(*ends, limit, outside, limit) or graph.way(*ends, limit, None, limit)
+
+    def round_it(chain):
+        """The stretches of a chain that are laid again, or None if there is no way."""
+        end, low, spans = len(chain) - 1, 0, []
+        while True:
+            shut = next((k for k in range(low, end) if not clear(chain[k], chain[k + 1])), None)
+            if shut is None:
+                return spans
+            i, j = shut, shut + 1
+            found = way(chain, i, j)
+            while not found and (i, j) != (low, end):
+                i, j = max(i - 1, low), min(j + 1, end)
+                found = way(chain, i, j)
+            if not found:
+                found = way(chain, 0, end, AGAIN_M)
+                return [(0, end, found)] if found else None
+            spans.append((i, j, found))
+            low = j
+
+    whole = again = 0
+    taken = []
+    for chain in chains(doc):
+        spans = round_it(chain)
+        if spans is None:
+            taken.append(chain)
+            for n in chain[1:-1]:
+                heapq.heappush(graph.spare, n)
+            continue
+        at = 0
+        for i, j, found in (*spans, (len(chain) - 1, None, None)):
+            graph.edges += zip(chain[at:i], chain[at + 1 : i + 1])
+            if found:
+                graph.lay(chain[i], chain[j], found, chain[i + 1 : j])
+                at = j
+        whole += not spans
+        again += len(spans)
+    log(f"links: {whole} as they were, {again} places where something is gone round, {len(taken)} taken out")
+    log(f"nodes moved off what shuts them: {len(moved)}")
+    kept = doc.get("kept_ways", [])
+    use_up(graph, lay_lost(doc, graph, pinned, outside, doc))
+    doc["kept_ways"] = kept + doc["kept_ways"]
+    return graph
+
+
+def as_before(doc, graph, width):
+    """The links for the file: those that were there in the order that they had, and then the new."""
+    now = {frozenset(edge) for edge in graph.edges}
+    same = [(a, b) for a, b, _ in doc["edges"] if frozenset((a, b)) in now]
+    new = sorted((min(edge), max(edge)) for edge in now - {frozenset(edge) for edge in same})
+    return [[a, b, width(graph.nodes[a], graph.nodes[b])] for a, b in same + new]
+
+
 def past_the_rooms(plan, streets):
     """The streets without what lies within the walls of a room."""
     grid, within = streets.grid, Image.new("L", (streets.grid.w, streets.grid.h), 0)
@@ -614,7 +695,11 @@ def mend(doc, graph, pinned, steps, surface, was):
         graph.lay(p, q, way)
         count, runs = count + 1, runs + length(way)
     log(f"links added: {count}, {runs:.0f} m")
+    return lay_lost(doc, graph, pinned, surface, was)
 
+
+def lay_lost(doc, graph, pinned, surface, was):
+    """Lay the ways of before that the streets have lost, and tell which nodes nothing leads to."""
     # Out in the street if there is room, and not along the wall where people stand.
 
     def find(p, q, limit, far, way):
@@ -698,7 +783,7 @@ def use_up(graph, lost):
         log(f"nodes left over, now in the middle of a link: {len(lost)}")
 
 
-def bake(opened_only=False):
+def bake(opened_only=False, shut_only=False):
     plan = json.loads(PLAN_PATH.read_text())
     doc = json.loads((WORLD / "navigation.json").read_text())
     grid = Grid(plan)
@@ -741,10 +826,15 @@ def bake(opened_only=False):
     streets.ways = [(*a, *b) for wall in ground.walls for a, b in zip(wall, wall[1:])]
     if (bare & streets.main).any():
         log(f"the ground steps without a wall in {(bare & streets.main).sum()} open cells")
-    graph = Graph(doc, streets, was)
-    pinned = lay_again(doc, graph)
-    use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets), was))
-    doc["laid"] = len(graph.nodes)
+    if shut_only:
+        doc = json.loads((OUT / "navigation.json").read_text())
+        graph = lay_shut(doc, streets, past_the_rooms(plan, streets))
+        pinned = pinned_nodes(doc, graph)
+    else:
+        graph = Graph(doc, streets, was)
+        pinned = lay_again(doc, graph)
+        use_up(graph, mend(doc, graph, pinned, steps, past_the_rooms(plan, streets), was))
+        doc["laid"] = len(graph.nodes)
     see_rooms(graph)
     reach_everywhere(graph)
     astray = [n for n in pinned if math.dist(graph.nodes[n], doc["nodes"][n]) > 1.3]
@@ -755,12 +845,11 @@ def bake(opened_only=False):
         assert segment_exact(streets, graph.nodes[a], graph.nodes[b]), (a, b)
     raw, hashes = bits(whole())
     doc["cleared_props"], doc["props_for_homes"] = cleared, yielded
-    doc["leaf_ways"] = list(graph.leads.values())
+    doc["leaf_ways"] = (doc.get("leaf_ways", []) if shut_only else []) + list(graph.leads.values())
     doc["generated_by"] = "scripts/terrain/bake_terrace_navigation.py"
     doc["ground"] = "terraces"
+    doc["edges"] = as_before(doc if shut_only else {"edges": []}, graph, width)
     doc["nodes"] = [list(p) for p in graph.nodes]
-    doc["edges"] = [[a, b, width(graph.nodes[a], graph.nodes[b])]
-                    for a, b in sorted({(min(e), max(e)) for e in graph.edges})]
     doc["grid"]["bitset_file"] = "terraces/navigation.bin"
     doc["grid"].update(hashes)
     doc["resident_places"] = bake_resident_places(plan, streets, doc, ROOT, taken, was, stood_on)
@@ -788,8 +877,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--opened-only", action="store_true")
+    parser.add_argument("--shut-only", action="store_true")
     options = parser.parse_args()
-    made = bake(options.opened_only)
+    made = bake(options.opened_only, options.shut_only)
     if options.check:
         wrong = [name for name, raw in made.items() if (OUT / name).read_bytes() != raw]
         sys.exit(f"not what the script makes: {wrong}" if wrong else 0)
