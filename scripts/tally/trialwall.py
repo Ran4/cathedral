@@ -35,12 +35,11 @@ BUTTRESS = 0.55
 LOW = 1.92
 STONE, WARM = vec(1.18, 1.14, 1.05), vec(0.80, 0.76, 0.69)
 IRON = (0.022, 0.021, 0.021)
-# Before white lime and in the sun glass has its colour, and is not black as in a window. But no light comes through it,
-# so it is as deep as that of the Great Rose and a little darker. The rose gives back 0.45 of its picture and shines by
-# itself: a piece of it is as light in the sun as one here would be with 0.078 of the light, and these have 0.072.
+# Glass before a wall. The light goes in through it, comes back from the lime and goes out through it again, so what is red,
+# blue or green is much darker than in a window, and what is pale hardly darker at all.
 HUES = dict(
-    ruby=vec(0.145, 0.0085, 0.0085), blue=vec(0.0115, 0.033, 0.145), sea=vec(0.0115, 0.080, 0.090), leaf=vec(0.0245, 0.092, 0.0215), gold=vec(0.195, 0.097, 0.010),
-    wine=vec(0.078, 0.0115, 0.050), straw=vec(0.170, 0.137, 0.058), clear=vec(0.172, 0.192, 0.176), milk=vec(0.195, 0.189, 0.155),
+    ruby=vec(0.130, 0.020, 0.018), blue=vec(0.020, 0.036, 0.115), sea=vec(0.020, 0.066, 0.070), leaf=vec(0.027, 0.076, 0.026), gold=vec(0.330, 0.170, 0.028),
+    wine=vec(0.064, 0.020, 0.042), straw=vec(0.300, 0.250, 0.125), clear=vec(0.240, 0.265, 0.245), milk=vec(0.330, 0.320, 0.275),
 )
 # Border, its other colour, ground, what the picture stands on, what is drawn in it and how the light is laid out: every
 # master has their own hand.
@@ -233,18 +232,18 @@ def light(k, s, arch, foot, d, kind, r):
         picture(foot + long * 0.25, 0.37, 0.42, 0.25)
 
 
-def frame(k, s, arch, foot, d, bars=(0.24, 0.50, 0.76), thick=1.0):
+def frame(k, s, arch, foot, d, bars=(0.24, 0.50, 0.76)):
     """The iron that holds a light: round it, across it, and back into the wall."""
     iron = colour(IRON)
     ring = arch.ring_of(foot, 0.012, 5)
     for a, b in zip(ring, ring[1:] + ring[:1]):
-        k.pole(s.at(*a, d), s.at(*b, d), 0.017 * thick, iron, k.dark, 4, 1.0, ends=False, spread=0.05)
+        k.pole(s.at(*a, d), s.at(*b, d), 0.017, iron, k.dark, 4, 1.0, ends=False, spread=0.05)
     for t in bars:
         y = foot + (arch.y + arch.b - foot) * t
         x = arch.a + 0.05
         while not arch.holds(arch.u + x - 0.06, y):
             x -= 0.02
-        k.pole(s.at(arch.u - x, y, d + 0.022), s.at(arch.u + x, y, d + 0.022), 0.011 * thick, iron, k.dark, 4, 1.0, ends=False, spread=0.05)
+        k.pole(s.at(arch.u - x, y, d + 0.022), s.at(arch.u + x, y, d + 0.022), 0.011, iron, k.dark, 4, 1.0, ends=False, spread=0.05)
 
 
 def niche(k, mason, s, u, soil, kind, r, simple):
@@ -254,7 +253,7 @@ def niche(k, mason, s, u, soil, kind, r, simple):
     if simple:
         k.plaster.brush, k.plaster.shift = LIME * 1.15, np.zeros(2)
         ring = arch.ring_of(foot, 0.0, 2)
-        k.plaster.brush = LIME * (1.15 if kind else 0.42)
+        k.plaster.brush = LIME * 1.15
         k.plaster.face([s.at(*p, 0.02) for p in ring], s.out, [(0, 0)] * len(ring))
         back = arch.ring_of(foot, 0.22, 2)
         k.dark.brush = afar.plain("cut", STONE * 0.85)
@@ -277,15 +276,24 @@ def niche(k, mason, s, u, soil, kind, r, simple):
             q = clip([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], ring)
             if len(q) < 3:
                 continue
-            k.plaster.brush = LIME * (vec(1.20, 1.20, 1.20) if kind else vec(0.52, 0.48, 0.41))
+            k.plaster.brush = LIME * 1.20
             tones = [min(1.0, 0.55 + 0.35 * (y - foot)) * (1 + 0.22 * float(noise([(x * 2.1, y * 1.3, own)], 17)[0])) for x, y in q]
             k.plaster.face([s.at(*p, 0.014) for p in q], s.out, [(p[0], -p[1]) for p in q], tones=tones)
     mason.ring(s, arch, (0.02, 0.23), (0.0, 0.135), 8, STONE * r.uniform(0.92, 1.05), legs=1.62, uneven=0.010)
+    frame(k, s, arch, foot + 0.02, 0.085)
     if kind:
         light(k, s, arch, foot + 0.02, 0.085, kind, r)
-        frame(k, s, arch, foot + 0.02, 0.085)
-    else:
-        frame(k, s, arch, foot + 0.02, 0.085, (0.13, 0.26, 0.39, 0.52, 0.65, 0.78), 1.5)
+        return
+    # Of the light that was to hang here there are only the ends of its leads, cut off along the iron.
+    lead = colour(LEAD * 1.3)
+    ring = [np.array(q) for q in arch.ring_of(foot + 0.02, -0.005, 5)]
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        long = np.linalg.norm(b - a)
+        inward = np.array((-(b - a)[1], (b - a)[0])) / long
+        for t in np.arange(0.5, max(1.0, round(long / 0.155))) / max(1.0, round(long / 0.155)):
+            q, way = a + (b - a) * (t + r.uniform(-0.03, 0.03)), inward + (b - a) / long * r.choice((-0.75, 0.75))
+            tip = q + way / np.linalg.norm(way) * r.uniform(0.035, 0.10)
+            k.pole(s.at(*q, 0.085), s.at(*tip, 0.085 + r.uniform(-0.012, 0.025)), 0.006, lead, k.dark, 3, 0.9, spread=0.05)
 
 
 def hood(k, wood, s, ends, r, simple):
@@ -314,8 +322,8 @@ def hood(k, wood, s, ends, r, simple):
 
 def relieving(k, mason, s, u, soil, top, r, simple):
     """An arch in the wall that takes the weight of the court off its foot."""
-    # It springs from the buttresses, and is of the stone of the wall, only better cut.
-    arch = Arch((u[0] + u[1]) / 2, soil + 2.70, (u[1] - u[0]) / 2 - 0.36, 1.25)
+    # It springs from the buttresses, whose sides it goes into, and is of the stone of the wall, only better cut.
+    arch = Arch((u[0] + u[1]) / 2, soil + 2.70, (u[1] - u[0]) / 2 - 0.16, 1.25)
     if simple:
         k.dark.brush = afar.plain("cut", WARM * 0.9)
         turn = np.linspace(0, pi, 9)
@@ -327,9 +335,9 @@ def relieving(k, mason, s, u, soil, top, r, simple):
     # Under it the wall lies a little deeper, and is darker for it.
     n = 14
     for t0, t1 in zip(np.linspace(0, pi, n + 1), np.linspace(0, pi, n + 1)[1:]):
-        q = [arch.at(t0, 0.02), arch.at(t1, 0.02), arch.at(t1, -0.26), arch.at(t0, -0.26)]
+        q = [arch.at(t0, 0.02), arch.at(t1, 0.02), arch.at(t1, -0.075), arch.at(t0, -0.075)]
         q = q if area(q) > 0 else q[::-1]
-        k.dark.brush, k.dark.shift = colour((0.030, 0.028, 0.026)), np.zeros(2)
+        k.dark.brush, k.dark.shift = colour((0.090, 0.084, 0.076)), np.zeros(2)
         k.dark.face([s.at(*p, 0.004) for p in q], s.out, [(0, 0)] * 4)
 
 
@@ -557,14 +565,31 @@ def sign(k, s, u, soil, top, r, simple):
     for way in (-1, 1):
         cx, cy = x + way * 1.12, foot + long * 0.52
         oval = lambda a, b, dx=0.0, dy=0.0, tip=0.0, n=10: [(cx + dx + a * cos(t) * cos(tip) - b * sin(t) * sin(tip), cy + dy + a * cos(t) * sin(tip) + b * sin(t) * cos(tip)) for t in np.linspace(0, 2 * pi, n + 1)[:-1]]
-        paint(oval(0.17, 0.40, dx=-way * 0.21, dy=0.30, tip=way * 0.85), wax * 0.72)
-        paint(oval(0.17, 0.40, dx=way * 0.21, dy=0.30, tip=-way * 0.85), wax * 0.72)
-        paint(oval(0.22, 0.38, dy=-0.12), ochre, 0.021)
-        paint(oval(0.13, 0.13, dy=0.33, n=8), soot, 0.022)
+        # Four narrow wings, the hinder ones shorter, a body in three parts and six legs.
+        for e in (-1, 1):
+            for reach, wide, tip, up in ((0.40, 0.085, 0.98, 0.33), (0.29, 0.070, 1.45, 0.14)):
+                paint(oval(wide, reach, dx=e * sin(tip) * reach * 0.92, dy=up + cos(tip) * reach * 0.92, tip=-e * tip, n=8), wax * 0.66, 0.0175)
         if not simple:
-            for i, wide in enumerate((0.19, 0.215, 0.17)):
-                y = cy + 0.06 - 0.17 * i
-                paint([(cx - wide, y - 0.035), (cx + wide, y - 0.035), (cx + wide, y + 0.035), (cx - wide, y + 0.035)], soot, 0.024)
+            for e in (-1, 1):
+                for x0, y0, x1, y1 in ((0.10, 0.18, 0.27, 0.05), (0.11, 0.10, 0.30, -0.10), (0.10, 0.02, 0.27, -0.26)):
+                    a, b = np.array((cx + e * x0, cy + y0)), np.array((cx + e * x1, cy + y1))
+                    side = np.array((-(b - a)[1], (b - a)[0])) / np.linalg.norm(b - a) * 0.011
+                    paint([tuple(a - side), tuple(b - side * 0.5), tuple(b + side * 0.5), tuple(a + side)], soot, 0.019)
+        paint([(cx - 0.15, cy - 0.02), (cx + 0.15, cy - 0.02), (cx + 0.17, cy - 0.20), (cx + 0.11, cy - 0.42), (cx, cy - 0.56), (cx - 0.11, cy - 0.42), (cx - 0.17, cy - 0.20)], ochre * 0.85, 0.021)
+        paint(oval(0.135, 0.125, dy=0.10, n=9), ochre * vec(0.62, 0.55, 0.50), 0.0215)
+        paint(oval(0.085, 0.080, dy=0.285, n=8), soot, 0.022)
+        if not simple:
+            for i, wide in enumerate((0.160, 0.155, 0.115)):
+                y = cy - 0.10 - 0.125 * i
+                paint([(cx - wide, y - 0.024), (cx + wide, y - 0.024), (cx + wide, y + 0.024), (cx - wide, y + 0.024)], soot, 0.0235)
+            for e in (-1, 1):
+                paint([(cx + e * 0.02, cy + 0.35), (cx + e * 0.035, cy + 0.35), (cx + e * 0.13, cy + 0.47), (cx + e * 0.115, cy + 0.475)], soot, 0.022)
+    if not simple:
+        # Here and there the colour has come off, and one sees the lime.
+        for _ in range(46):
+            px, py, size = x + r.uniform(-1.55, 1.55), foot + long * r.uniform(0.14, 0.92), r.uniform(0.02, 0.075)
+            turn = r.uniform(0, 2 * pi)
+            paint([(px + size * r.uniform(0.5, 1.2) * cos(turn + t), py + size * r.uniform(0.4, 1.0) * sin(turn + t)) for t in np.linspace(0, 2 * pi, 7)[:-1]], LIME * r.uniform(0.80, 0.98), 0.0262)
 
 
 def build(k, h, r, ours, simple=False):
