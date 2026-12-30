@@ -144,8 +144,8 @@ class Street:
         # Written leaves dry in the open upper storey of these, the edicts are posted on the wall of these (from
         # where to where), and doves live in the upper storey of these (which half of the house, `bellside.py`).
         self.drying, self.posted, self.doves = set(), {}, {}
-        # These have one gable, however broad they are. And one piece of the washing of these is a grey blanket: which.
-        self.whole, self.blanket = set(), {}
+        # These have one gable, however broad they are. And the washing of these is two blankets.
+        self.whole, self.blankets = set(), set()
         # The number that a house has for its dice, where that is not its place in the row.
         self.numbers = {}
         # The ground of a place that is no wall of a house: from and to along X, and along Z (`parish.py`).
@@ -1778,7 +1778,7 @@ def build(street):
                 s, u, y, *_ = h.hooks[knee]
                 first, u0 = (yard.on_a_knee(h.hooks[start], 0.55), h.hooks[start][1]) if type(start) is int else (s.at(start, y - 0.12, 0.05), start)
                 floor = max(h.foot(e, city) for e in np.linspace(u0, u, 9))
-                if yard.wash(k, first, yard.on_a_knee(h.hooks[knee], 0.86), floor + 0.02, CLEAR, np.random.default_rng(street.dice[4] + 650 + int(name[-4:])), street.blanket.get(name)) is None:
+                if yard.wash(k, first, yard.on_a_knee(h.hooks[knee], 0.86), floor + 0.02, CLEAR, np.random.default_rng(street.dice[4] + 650 + int(name[-4:])), name in street.blankets) is None:
                     raise SystemExit(f"{name}: no room for the washing")
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, (), (), (), (), STAND, "", None))

@@ -27,7 +27,8 @@ from frame import OLD  # noqa: E402
 from kit import UP, Arch, Frame, Mason, Side, noise, soiled, stains, unit, vec  # noqa: E402
 
 PLASTER = vec(0.378, 0.306, 0.182)
-STONE, MOSSY = vec(1.52, 1.42, 1.24), vec(1.15, 1.20, 0.80)
+# The game shows the fieldstone much yellower than Blender does. These are measured in its pictures.
+STONE, MOSSY = vec(1.22, 1.32, 1.49), vec(0.92, 1.12, 0.96)
 CUT = vec(0.66, 0.58, 0.46)
 TILES = vec(0.86, 0.84, 0.82)
 BARK, SPLIT = vec(0.34, 0.30, 0.25), vec(1.0, 0.74, 0.48)
@@ -671,18 +672,21 @@ def well(k, land, r):
     k.beam(f.at(-1.16, lid + 0.05, 0.04), f.at(1.16, lid + 0.05, -0.04), 0.09, 0.09, GREY * 1.4, chip=0.01)
     for x in (-1.02, 1.02):
         k.plain(k.dark, f, (x - 0.025, x + 0.025), (0.30, lid + 0.11), (-0.075, 0.075), iron, skip="d")
-    # Broad stones round it, sunk in the ground.
+    # Broad stones round it, sunk in the ground and trodden dark. No two are as large, and two have gone.
     pails = [(*place, turn) for place, turn in zip(PAILS, (10, 40))]
     for i in range(13):
+        if i in (5, 9):
+            continue
         # The first two are those that the pails stand on.
         a = (i + (r.uniform(-0.15, 0.15) if i > 1 else 0.0)) * 2 * pi / 13 + atan2(pails[0][1], pails[0][0])
-        d = r.uniform(1.52, 1.66) if i > 1 else hypot(*pails[i][:2])
+        size = r.uniform(0.19, 0.36) if i > 1 else 0.33
+        d = 1.18 + size + r.uniform(0.0, 0.10) if i > 1 else hypot(*pails[i][:2])
         p = land.on(WELL[0] + d * cos(a), WELL[1] + d * sin(a))
         turn = np.arange(7) * 2 * pi / 7 + a + r.uniform(-0.28, 0.28, 7)
-        ring = [p + vec(cos(t), 0, sin(t)) * r.uniform(0.25, 0.37) for t in turn]
+        ring = [p + vec(cos(t), 0, sin(t)) * size * r.uniform(0.78, 1.04) for t in turn]
         for q in ring:
             q[1] = land.on(q[0] + land.middle[0], q[2] + land.middle[1])[1] + 0.030
-        k.cut.brush, k.cut.shift = CUT * r.uniform(0.70, 0.98), r.uniform(0, 1, 2)
+        k.cut.brush, k.cut.shift = CUT * r.uniform(0.32, 0.50), r.uniform(0, 1, 2)
         k.cut.face(ring, UP, [(q[0], q[2]) for q in ring])
         for q, w in zip(ring, ring[1:] + ring[:1]):
             k.cut.quad(q, w, w - UP * 0.08, q - UP * 0.08, normal=(q + w) / 2 - p)

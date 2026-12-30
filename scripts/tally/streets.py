@@ -755,7 +755,7 @@ WALLSIDE = Street(
     # The usher of the court begins the day at the end of this street, so its papers hang on the empty house. The usher has a
     # blanket to dry as well.
     posted={"omb_f0294": (-4.15, -1.55)},
-    wash={"omb_f0295": (0, 1)}, blanket={"omb_f0295": 3},
+    wash={"omb_f0295": (0, 1)}, blankets={"omb_f0295"},
     # What the city has set down by the door. And nothing is for sale where nobody is.
     taken={"omb_f0295": (-2.3, 2.3), "omb_f0291": (-9.0, 9.0), "omb_f0294": (-9.0, 9.0)},
     shores=[("omb_f0290", "omb_f0294", (240.0, -270.0), 5.85, 17048)],
