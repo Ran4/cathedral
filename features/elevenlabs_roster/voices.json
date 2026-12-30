@@ -1,0 +1,3171 @@
+{
+ "schema_version": 1,
+ "provider": "elevenlabs",
+ "model": "eleven_v4_turbo",
+ "pool": {
+  "alicia": {
+   "voice_id": "BFd5oBc2DDna33pSi4Gf",
+   "name": "Alicia",
+   "sex": "f",
+   "ages": "ym",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "poppy": {
+   "voice_id": "84fzuBWFLVJkKssGvKAV",
+   "name": "Poppy",
+   "sex": "f",
+   "ages": "ym",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": -2
+  },
+  "tess": {
+   "voice_id": "4BAlflaQyhIcCfHiEI7x",
+   "name": "Tess",
+   "sex": "f",
+   "ages": "mo",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 4
+  },
+  "imogen": {
+   "voice_id": "n46kU3XMYuaHFPpA3vqt",
+   "name": "Imogen",
+   "sex": "f",
+   "ages": "ym",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 4
+  },
+  "florence": {
+   "voice_id": "22N9cF8z0o7y23njdyaY",
+   "name": "Florence",
+   "sex": "f",
+   "ages": "mo",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": -1
+  },
+  "helen": {
+   "voice_id": "ImnfuV8oxhB7ya99oJfc",
+   "name": "Helen",
+   "sex": "f",
+   "ages": "mo",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "evelyn": {
+   "voice_id": "KKqCgJEpQqvlGXepFfmn",
+   "name": "Evelyn",
+   "sex": "f",
+   "ages": "mo",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "sasha": {
+   "voice_id": "AyCt0WmAXUcPJR11zeeP",
+   "name": "Sasha",
+   "sex": "f",
+   "ages": "cy",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 6
+  },
+  "chloe": {
+   "voice_id": "lhgliD0TncfFOY1Nc93M",
+   "name": "Chloe",
+   "sex": "f",
+   "ages": "y",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 5
+  },
+  "barb": {
+   "voice_id": "aUh2Y1PwveGIMtMehG38",
+   "name": "Barb",
+   "sex": "f",
+   "ages": "ym",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "brenna": {
+   "voice_id": "L4bD71zGAYHMT7a6MLwc",
+   "name": "Brenna",
+   "sex": "f",
+   "ages": "m",
+   "accent": "australian",
+   "permanent": true,
+   "gain_db": -1
+  },
+  "archie": {
+   "voice_id": "uGA0BTw0auurBhSTFN7g",
+   "name": "Archie",
+   "sex": "m",
+   "ages": "ym",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": -2
+  },
+  "sterling": {
+   "voice_id": "jhBzyKbsdeM6F66SZCaK",
+   "name": "Sterling",
+   "sex": "m",
+   "ages": "mo",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 3
+  },
+  "arthur": {
+   "voice_id": "MdeqL1TMyZWz86QOELK8",
+   "name": "Arthur",
+   "sex": "m",
+   "ages": "mo",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 3
+  },
+  "eldrin": {
+   "voice_id": "6WwXjDDEMyNmFG95zycZ",
+   "name": "Eldrin",
+   "sex": "m",
+   "ages": "m",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": -1
+  },
+  "sebastian": {
+   "voice_id": "1SaGpH4wLZDmppsPYVpx",
+   "name": "Sebastian",
+   "sex": "m",
+   "ages": "mo",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 4
+  },
+  "goliath": {
+   "voice_id": "tJhWDBTSAveEOucKUtO0",
+   "name": "Goliath",
+   "sex": "m",
+   "ages": "ym",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "finley": {
+   "voice_id": "fnYMz3F5gMEDGMWcH1ex",
+   "name": "Finley",
+   "sex": "m",
+   "ages": "o",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": -1
+  },
+  "kieran": {
+   "voice_id": "Qgg2Tb3UNSkQVZcrV4H0",
+   "name": "Kieran",
+   "sex": "m",
+   "ages": "cy",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "callum": {
+   "voice_id": "wNrcUqZN35sbTl2vAQU2",
+   "name": "Callum",
+   "sex": "m",
+   "ages": "ym",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "peter": {
+   "voice_id": "bTrXJpbeuC5KgriLhQeC",
+   "name": "Peter",
+   "sex": "m",
+   "ages": "cy",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 2
+  },
+  "geoffrey": {
+   "voice_id": "kF8twSM38uBXVCgMToG0",
+   "name": "Geoffrey",
+   "sex": "m",
+   "ages": "y",
+   "accent": "british",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "baxter": {
+   "voice_id": "jSuBIjxMKhqIfb0wCK1F",
+   "name": "Baxter",
+   "sex": "m",
+   "ages": "ym",
+   "accent": "australian",
+   "permanent": true,
+   "gain_db": 2
+  },
+  "nora": {
+   "voice_id": "iKojuowynDxcQKMFfdNK",
+   "name": "Nora",
+   "sex": "f",
+   "ages": "y",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "elise": {
+   "voice_id": "Ng8oJ3Hj1kURqJwllJll",
+   "name": "Elise",
+   "sex": "f",
+   "ages": "y",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "maisie": {
+   "voice_id": "QtY3JBOUKEB5xzrRfOKc",
+   "name": "Maisie",
+   "sex": "f",
+   "ages": "y",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "jade": {
+   "voice_id": "FCYF8vBfwu11whOhvb94",
+   "name": "Jade",
+   "sex": "f",
+   "ages": "ym",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 3
+  },
+  "vivian": {
+   "voice_id": "dkISfGzKxPY4LQm2jnMv",
+   "name": "Vivian",
+   "sex": "f",
+   "ages": "mo",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 3
+  },
+  "juniper": {
+   "voice_id": "aMSt68OGf4xUZAnLpTU8",
+   "name": "Juniper",
+   "sex": "f",
+   "ages": "m",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "talia": {
+   "voice_id": "OZ0L6eISlOejga3XjDFt",
+   "name": "Talia",
+   "sex": "f",
+   "ages": "m",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "cassidy": {
+   "voice_id": "56AoDkrOh6qfVPDXZ7Pt",
+   "name": "Cassidy",
+   "sex": "f",
+   "ages": "m",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "janet": {
+   "voice_id": "eLDc7xhWxG2FElT3kUTj",
+   "name": "Janet",
+   "sex": "f",
+   "ages": "mo",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 2
+  },
+  "toby": {
+   "voice_id": "Z750C5Od5qXCE2K3aYgR",
+   "name": "Toby",
+   "sex": "m",
+   "ages": "cy",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 2
+  },
+  "caleb": {
+   "voice_id": "AaOhDHYJ1XLZk74lXhdE",
+   "name": "Caleb",
+   "sex": "m",
+   "ages": "y",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "alaric": {
+   "voice_id": "gUU37agQvEpxeWrZUIMk",
+   "name": "Alaric",
+   "sex": "m",
+   "ages": "ym",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 3
+  },
+  "craig": {
+   "voice_id": "J6QyEgpWnUhfFeU38ghG",
+   "name": "Craig",
+   "sex": "m",
+   "ages": "ym",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "julian": {
+   "voice_id": "5PEXwsADjqmz7GO58o3B",
+   "name": "Julian",
+   "sex": "m",
+   "ages": "ym",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "vane": {
+   "voice_id": "cymHWdiF8WjUCg6vvFxx",
+   "name": "Vane",
+   "sex": "m",
+   "ages": "mo",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "darian": {
+   "voice_id": "gOupLcAkjEnguROwi4oS",
+   "name": "Darian",
+   "sex": "m",
+   "ages": "m",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "sawyer": {
+   "voice_id": "8dEUmyPMdDdK91vboYih",
+   "name": "Sawyer",
+   "sex": "m",
+   "ages": "mo",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "kaelen": {
+   "voice_id": "10NkTYmU7tSz3Kkl3Lex",
+   "name": "Kaelen",
+   "sex": "m",
+   "ages": "m",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 3
+  },
+  "tim": {
+   "voice_id": "6psAnGNeDguzLyTxKYvI",
+   "name": "Tim",
+   "sex": "m",
+   "ages": "m",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 0
+  },
+  "elias": {
+   "voice_id": "gcdNeREzHPJpCf9wnB0l",
+   "name": "Elias",
+   "sex": "m",
+   "ages": "mo",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 4
+  },
+  "dylan": {
+   "voice_id": "kWjdIkuzqBCnHbyAOYlF",
+   "name": "Dylan",
+   "sex": "m",
+   "ages": "m",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 1
+  },
+  "wyatt": {
+   "voice_id": "FrS6cKLB1wg4WYgPa9GW",
+   "name": "Wyatt",
+   "sex": "m",
+   "ages": "o",
+   "accent": "american",
+   "permanent": true,
+   "gain_db": 3
+  },
+  "jane": {
+   "voice_id": "RILOU7YmBhvwJGDGjNmP",
+   "name": "Jane",
+   "sex": "f",
+   "ages": "o",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -1
+  },
+  "beatrice": {
+   "voice_id": "kkPJzQOWz2Oz9cUaEaQd",
+   "name": "Beatrice",
+   "sex": "f",
+   "ages": "o",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -1
+  },
+  "harriet": {
+   "voice_id": "aAsWcN5jdLdiYG7Hq0YL",
+   "name": "Harriet",
+   "sex": "f",
+   "ages": "o",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": 3
+  },
+  "michelle_c": {
+   "voice_id": "kjru4e3T9JvEN2MRfe3n",
+   "name": "Michelle C",
+   "sex": "f",
+   "ages": "o",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -4
+  },
+  "canny": {
+   "voice_id": "lYz97gZSO1IVncLkczs4",
+   "name": "Canny",
+   "sex": "f",
+   "ages": "mo",
+   "accent": "geordie",
+   "permanent": false,
+   "gain_db": 0
+  },
+  "emmaline": {
+   "voice_id": "nDJIICjR9zfJExIFeSCN",
+   "name": "Emmaline",
+   "sex": "f",
+   "ages": "c",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -3
+  },
+  "elowen": {
+   "voice_id": "3bMMFnv44fDwVPsFtKwZ",
+   "name": "Elowen",
+   "sex": "f",
+   "ages": "c",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -4
+  },
+  "alfwyn": {
+   "voice_id": "o7bn7T3k6h58H9hn9j3y",
+   "name": "Alfwyn",
+   "sex": "m",
+   "ages": "c",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -2
+  },
+  "leo": {
+   "voice_id": "e9aG5hBFsYhmXeNr5KaG",
+   "name": "Leo",
+   "sex": "m",
+   "ages": "cy",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -4
+  },
+  "blondie": {
+   "voice_id": "XXphLKNRxvJ1Qa95KBhX",
+   "name": "Blondie",
+   "sex": "f",
+   "ages": "c",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -3
+  },
+  "georgia": {
+   "voice_id": "h5EerLZbdVHFXe9rEGjM",
+   "name": "Georgia K",
+   "sex": "f",
+   "ages": "c",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": 1
+  },
+  "adam": {
+   "voice_id": "U5UjeJMsOvyhYhXfZdvZ",
+   "name": "Adam",
+   "sex": "m",
+   "ages": "o",
+   "accent": "scottish",
+   "permanent": false,
+   "gain_db": -2
+  },
+  "alistair": {
+   "voice_id": "8JCUMl9Ev0c6NwL19LvI",
+   "name": "Alistair",
+   "sex": "m",
+   "ages": "o",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -4
+  },
+  "alder": {
+   "voice_id": "nTMUXLFSfbWmdKKy7nDC",
+   "name": "Alder",
+   "sex": "m",
+   "ages": "o",
+   "accent": "irish",
+   "permanent": false,
+   "gain_db": 8
+  },
+  "daniel": {
+   "voice_id": "htZQqY7WtacRNV7s62Iy",
+   "name": "Daniel",
+   "sex": "m",
+   "ages": "o",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": 0
+  },
+  "rowan": {
+   "voice_id": "N8jsIhEtPnj3PWFmH8hZ",
+   "name": "Elder Rowan",
+   "sex": "m",
+   "ages": "o",
+   "accent": "british",
+   "permanent": false,
+   "gain_db": -4
+  },
+  "pirate": {
+   "voice_id": "4Vl3K2x290GidNvuaLm7",
+   "name": "Matthew Schmitz",
+   "sex": "m",
+   "ages": "o",
+   "accent": "west country",
+   "permanent": false,
+   "gain_db": -1
+  },
+  "northberry": {
+   "voice_id": "sAxd8ffzrizgUQNI8nre",
+   "name": "David Northberry",
+   "sex": "m",
+   "ages": "o",
+   "accent": "lancashire",
+   "permanent": false,
+   "gain_db": 2
+  }
+ },
+ "cast": {
+  "a1clo": {
+   "name": "Clemence of Ostrelle",
+   "voice": "canny",
+   "reserve": "vivian"
+  },
+  "a2gpk": {
+   "name": "Gile Pike",
+   "voice": "leo",
+   "reserve": "craig"
+  },
+  "a3crk": {
+   "name": "Hamel Crake",
+   "voice": "wyatt",
+   "reserve": "sawyer"
+  },
+  "a4anh": {
+   "name": "Ansel Hobbe",
+   "voice": "daniel",
+   "reserve": "vane"
+  },
+  "a5sbp": {
+   "name": "Sibbe Pike",
+   "voice": "nora",
+   "reserve": "elise"
+  },
+  "a6avh": {
+   "name": "Averil Hobbe",
+   "voice": "sasha",
+   "reserve": "maisie"
+  },
+  "a7pcr": {
+   "name": "Idonea Crake",
+   "voice": "maisie",
+   "reserve": "elise"
+  },
+  "a8ewf": {
+   "name": "Ewart Fitch",
+   "voice": "leo",
+   "reserve": "julian"
+  },
+  "a9prs": {
+   "name": "Segwin Rasp",
+   "voice": "arthur",
+   "reserve": "tim"
+  },
+  "a9rnh": {
+   "name": "Renn Hobbe",
+   "voice": "craig",
+   "reserve": "vane"
+  },
+  "ak3vd": {
+   "name": "Havise Dorn",
+   "voice": "evelyn",
+   "reserve": "vivian"
+  },
+  "amt4p": {
+   "name": "Dunstan Pike",
+   "voice": "goliath",
+   "reserve": "darian"
+  },
+  "aq7ld": {
+   "name": "Aldith",
+   "voice": "beatrice",
+   "reserve": "vivian"
+  },
+  "ar5tl": {
+   "name": "Tilman Rue",
+   "voice": "eldrin",
+   "reserve": "dylan"
+  },
+  "ax5nf": {
+   "name": "Noll Fitch",
+   "voice": "adam",
+   "reserve": "wyatt"
+  },
+  "az2sm": {
+   "name": "Sible Mott",
+   "voice": "barb",
+   "reserve": "jade"
+  },
+  "b0nll": {
+   "name": "Noll Limeburn",
+   "voice": "leo",
+   "reserve": "julian"
+  },
+  "b1sbb": {
+   "name": "Sibbe Stott",
+   "voice": "jade",
+   "reserve": "elise"
+  },
+  "b3glc": {
+   "name": "Gile Crake",
+   "voice": "goliath",
+   "reserve": "craig"
+  },
+  "b4hst": {
+   "name": "Hamel Stott",
+   "voice": "vane",
+   "reserve": "kaelen"
+  },
+  "b5ewk": {
+   "name": "Ewart Crake",
+   "voice": "finley",
+   "reserve": "wyatt"
+  },
+  "b6clm": {
+   "name": "Clemence Limeburn",
+   "voice": "imogen",
+   "reserve": "vivian"
+  },
+  "b9stt": {
+   "name": "Bertran Stott",
+   "voice": "leo",
+   "reserve": "julian"
+  },
+  "ba8hf": {
+   "name": "Ansel Halfbell",
+   "voice": "northberry",
+   "reserve": "wyatt"
+  },
+  "bc6tf": {
+   "name": "Cobb Threefinger",
+   "voice": "craig",
+   "reserve": "kaelen"
+  },
+  "bd7hb": {
+   "name": "Dunstan Hobbe",
+   "voice": "archie",
+   "reserve": "tim"
+  },
+  "bm3ot": {
+   "name": "Mote",
+   "voice": "elowen",
+   "reserve": "sasha"
+  },
+  "bn1id": {
+   "name": "Idonea Tarn",
+   "voice": "poppy",
+   "reserve": "vivian"
+  },
+  "bn2hm": {
+   "name": "Hamel of the Reach",
+   "voice": "alder",
+   "reserve": "wyatt"
+  },
+  "bn3sg": {
+   "name": "Segwin Hobbe",
+   "voice": "rowan",
+   "reserve": "wyatt"
+  },
+  "bn4cp": {
+   "name": "Clemence Pike",
+   "voice": "cassidy",
+   "reserve": "juniper"
+  },
+  "bn5jk": {
+   "name": "Jonet Kett",
+   "voice": "florence",
+   "reserve": "cassidy"
+  },
+  "bn6gb": {
+   "name": "Gile Bram",
+   "voice": "darian",
+   "reserve": "elias"
+  },
+  "bn7an": {
+   "name": "Averil Nett",
+   "voice": "alicia",
+   "reserve": "vivian"
+  },
+  "bn8jm": {
+   "name": "Jos Mere",
+   "voice": "alaric",
+   "reserve": "julian"
+  },
+  "bn9et": {
+   "name": "Ewart Toll",
+   "voice": "eldrin",
+   "reserve": "alaric"
+  },
+  "bnawr": {
+   "name": "Aubin Wren",
+   "voice": "pirate",
+   "reserve": "wyatt"
+  },
+  "bnbcr": {
+   "name": "Bertran Crake",
+   "voice": "sawyer",
+   "reserve": "craig"
+  },
+  "bndhk": {
+   "name": "Dunstan Hook",
+   "voice": "northberry",
+   "reserve": "wyatt"
+  },
+  "bnpro": {
+   "name": "Petronel of the Row",
+   "voice": "michelle_c",
+   "reserve": "vivian"
+  },
+  "bnrse": {
+   "name": "Rohese Sedge",
+   "voice": "evelyn",
+   "reserve": "janet"
+  },
+  "br2sk": {
+   "name": "Osanne Skell",
+   "voice": "canny",
+   "reserve": "talia"
+  },
+  "brn5o": {
+   "name": "Renn of Ostrelle",
+   "voice": "baxter",
+   "reserve": "craig"
+  },
+  "bt4hb": {
+   "name": "Tobin Hobbe",
+   "voice": "caleb",
+   "reserve": "craig"
+  },
+  "c2nsl": {
+   "name": "Ansel of Ostrelle",
+   "voice": "elias",
+   "reserve": "dylan"
+  },
+  "c3wnk": {
+   "name": "Dunstan Crake",
+   "voice": "sterling",
+   "reserve": "craig"
+  },
+  "c5tbo": {
+   "name": "Tobin Crake",
+   "voice": "callum",
+   "reserve": "craig"
+  },
+  "c6pkl": {
+   "name": "Petronel Skell",
+   "voice": "harriet",
+   "reserve": "janet"
+  },
+  "c7kbd": {
+   "name": "Rohese Sparr",
+   "voice": "sasha",
+   "reserve": "nora"
+  },
+  "c8ghd": {
+   "name": "Gile Hobbe",
+   "voice": "baxter",
+   "reserve": "alaric"
+  },
+  "cb947": {
+   "name": "Conny",
+   "voice": "callum",
+   "reserve": "julian"
+  },
+  "cbred": {
+   "name": "Colin Barley",
+   "voice": "dylan",
+   "reserve": "elias"
+  },
+  "cf2rr": {
+   "name": "Aubin Ferrant",
+   "voice": "sebastian",
+   "reserve": "craig"
+  },
+  "cg6ud": {
+   "name": "Gude",
+   "voice": "michelle_c",
+   "reserve": "vivian"
+  },
+  "cj9sp": {
+   "name": "Jonet Sparr",
+   "voice": "imogen",
+   "reserve": "juniper"
+  },
+  "clant": {
+   "name": "Clement Rode",
+   "voice": "kaelen",
+   "reserve": "craig"
+  },
+  "danqn": {
+   "name": "Ansel Quern",
+   "voice": "archie",
+   "reserve": "kaelen"
+  },
+  "davqn": {
+   "name": "Averil Quern",
+   "voice": "elise",
+   "reserve": "jade"
+  },
+  "dbred": {
+   "name": "Douce Fenn",
+   "voice": "poppy",
+   "reserve": "nora"
+  },
+  "dbskl": {
+   "name": "Bertran Skell",
+   "voice": "tim",
+   "reserve": "sawyer"
+  },
+  "dclsk": {
+   "name": "Clemence Skep",
+   "voice": "canny",
+   "reserve": "janet"
+  },
+  "dewvl": {
+   "name": "Ewart Vell",
+   "voice": "sebastian",
+   "reserve": "dylan"
+  },
+  "dgskl": {
+   "name": "Gile Skell",
+   "voice": "julian",
+   "reserve": "alaric"
+  },
+  "dnnsl": {
+   "name": "Nan of Salorge",
+   "voice": "talia",
+   "reserve": "janet"
+  },
+  "dpcrk": {
+   "name": "Petronel Crake",
+   "voice": "barb",
+   "reserve": "vivian"
+  },
+  "drhcr": {
+   "name": "Rohese Crake",
+   "voice": "poppy",
+   "reserve": "maisie"
+  },
+  "dsbhb": {
+   "name": "Sibbe Hobbe",
+   "voice": "vivian",
+   "reserve": "janet"
+  },
+  "dtbvl": {
+   "name": "Tobin Vell",
+   "voice": "craig",
+   "reserve": "alaric"
+  },
+  "dtib0": {
+   "name": "Tib",
+   "voice": "jane",
+   "reserve": "janet"
+  },
+  "dv8ll": {
+   "name": "Osanne Vell",
+   "voice": "harriet",
+   "reserve": "janet"
+  },
+  "e1skl": {
+   "name": "Ewart Skell",
+   "voice": "alistair",
+   "reserve": "wyatt"
+  },
+  "e2rhs": {
+   "name": "Rohese Skell",
+   "voice": "evelyn",
+   "reserve": "vivian"
+  },
+  "e3cob": {
+   "name": "Cobb",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "e4bln": {
+   "name": "Warin Bluehand",
+   "voice": "elias",
+   "reserve": "dylan"
+  },
+  "e5hob": {
+   "name": "Clemence Hobbe",
+   "voice": "talia",
+   "reserve": "janet"
+  },
+  "e6ptr": {
+   "name": "Petronel Roper",
+   "voice": "alicia",
+   "reserve": "maisie"
+  },
+  "e7mil": {
+   "name": "Bertran Hobbe",
+   "voice": "dylan",
+   "reserve": "craig"
+  },
+  "e8sib": {
+   "name": "Ede Hobbe",
+   "voice": "chloe",
+   "reserve": "jade"
+  },
+  "e9nan": {
+   "name": "Nan",
+   "voice": "canny",
+   "reserve": "janet"
+  },
+  "eatan": {
+   "name": "Gile Tarn",
+   "voice": "pirate",
+   "reserve": "wyatt"
+  },
+  "ebhid": {
+   "name": "Tobin Tarn",
+   "voice": "kaelen",
+   "reserve": "craig"
+  },
+  "ecbrd": {
+   "name": "Ansel of Brede",
+   "voice": "sawyer",
+   "reserve": "darian"
+  },
+  "em3rl": {
+   "name": "Betriss Marle",
+   "voice": "florence",
+   "reserve": "vivian"
+  },
+  "et7rd": {
+   "name": "Tam Rud",
+   "voice": "peter",
+   "reserve": "alaric"
+  },
+  "fa4sg": {
+   "name": "Ansel of Salorge",
+   "voice": "sebastian",
+   "reserve": "darian"
+  },
+  "fa8tn": {
+   "name": "Averil Tarn",
+   "voice": "sasha",
+   "reserve": "elise"
+  },
+  "fb3sk": {
+   "name": "Dunstan Skell",
+   "voice": "julian",
+   "reserve": "darian"
+  },
+  "fc2hb": {
+   "name": "Cobb Hobbe",
+   "voice": "kieran",
+   "reserve": "julian"
+  },
+  "fc7sk": {
+   "name": "Clemence Skell",
+   "voice": "jade",
+   "reserve": "maisie"
+  },
+  "fc9rn": {
+   "name": "Corin Copp",
+   "voice": "geoffrey",
+   "reserve": "craig"
+  },
+  "fe2tn": {
+   "name": "Ewart Tarn",
+   "voice": "northberry",
+   "reserve": "wyatt"
+  },
+  "fg2sh": {
+   "name": "Grigor Ashe",
+   "voice": "baxter",
+   "reserve": "julian"
+  },
+  "fg4br": {
+   "name": "Gile of Brede",
+   "voice": "alistair",
+   "reserve": "wyatt"
+  },
+  "fl5cp": {
+   "name": "Lise Copp",
+   "voice": "helen",
+   "reserve": "vivian"
+  },
+  "fo6gl": {
+   "name": "Odo Trask",
+   "voice": "dylan",
+   "reserve": "elias"
+  },
+  "fp6ck": {
+   "name": "Clemence Crake",
+   "voice": "janet",
+   "reserve": "talia"
+  },
+  "fr5as": {
+   "name": "Rohese Ashe",
+   "voice": "juniper",
+   "reserve": "janet"
+  },
+  "fr9ck": {
+   "name": "Renn Crake",
+   "voice": "caleb",
+   "reserve": "alaric"
+  },
+  "ft1as": {
+   "name": "Tobin Ashe",
+   "voice": "peter",
+   "reserve": "alaric"
+  },
+  "ft3tb": {
+   "name": "Sef",
+   "voice": "sasha",
+   "reserve": "elowen"
+  },
+  "fw7ub": {
+   "name": "Warin Underbridge",
+   "voice": "toby",
+   "reserve": "julian"
+  },
+  "g2rhs": {
+   "name": "Averil Skell",
+   "voice": "cassidy",
+   "reserve": "talia"
+  },
+  "g3ans": {
+   "name": "Ansel of Harne",
+   "voice": "peter",
+   "reserve": "craig"
+  },
+  "g4ewt": {
+   "name": "Ewart Alder",
+   "voice": "tim",
+   "reserve": "vane"
+  },
+  "g5brt": {
+   "name": "Bertran of the Ox",
+   "voice": "darian",
+   "reserve": "dylan"
+  },
+  "g6cbb": {
+   "name": "Cobb Hawser",
+   "voice": "daniel",
+   "reserve": "wyatt"
+  },
+  "g7tbn": {
+   "name": "Tobin Alder",
+   "voice": "toby",
+   "reserve": "julian"
+  },
+  "g8rnn": {
+   "name": "Renn of the Slip",
+   "voice": "kieran",
+   "reserve": "alaric"
+  },
+  "g9sib": {
+   "name": "Sibbe Skell",
+   "voice": "alicia",
+   "reserve": "elise"
+  },
+  "gr8tp": {
+   "name": "Renna Tapster",
+   "voice": "poppy",
+   "reserve": "talia"
+  },
+  "gw4ld": {
+   "name": "Wyn Alder",
+   "voice": "tess",
+   "reserve": "janet"
+  },
+  "hansl": {
+   "name": "Ansel of the Sluice",
+   "voice": "kaelen",
+   "reserve": "julian"
+  },
+  "he3nd": {
+   "name": "Ede of the Needle",
+   "voice": "emmaline",
+   "reserve": "sasha"
+  },
+  "hewsk": {
+   "name": "Corin Skell",
+   "voice": "sterling",
+   "reserve": "wyatt"
+  },
+  "hgiha": {
+   "name": "Gile of Harne",
+   "voice": "alaric",
+   "reserve": "vane"
+  },
+  "hj6br": {
+   "name": "Jos Brant",
+   "voice": "archie",
+   "reserve": "sawyer"
+  },
+  "hrnsk": {
+   "name": "Renn Skell",
+   "voice": "toby",
+   "reserve": "julian"
+  },
+  "hrosl": {
+   "name": "Rohese of the Sluice",
+   "voice": "harriet",
+   "reserve": "vivian"
+  },
+  "k0fb1": {
+   "name": "Ilse",
+   "voice": "brenna",
+   "reserve": "vivian"
+  },
+  "p0000": {
+   "name": "Betriss Fitch",
+   "voice": "chloe",
+   "reserve": "maisie"
+  },
+  "p0001": {
+   "name": "Sibbe Wick",
+   "voice": "chloe",
+   "reserve": "nora"
+  },
+  "p0002": {
+   "name": "Renna Crake",
+   "voice": "florence",
+   "reserve": "cassidy"
+  },
+  "p0003": {
+   "name": "Gude Fitch",
+   "voice": "imogen",
+   "reserve": "elise"
+  },
+  "p0004": {
+   "name": "Idonea Pike",
+   "voice": "sasha",
+   "reserve": "nora"
+  },
+  "p0005": {
+   "name": "Renna Skell",
+   "voice": "barb",
+   "reserve": "elise"
+  },
+  "p0006": {
+   "name": "Averil Wren",
+   "voice": "cassidy",
+   "reserve": "talia"
+  },
+  "p0007": {
+   "name": "Renna Ashe",
+   "voice": "poppy",
+   "reserve": "maisie"
+  },
+  "p0008": {
+   "name": "Osanne Marle",
+   "voice": "brenna",
+   "reserve": "janet"
+  },
+  "p0009": {
+   "name": "Sibbe Husk",
+   "voice": "florence",
+   "reserve": "vivian"
+  },
+  "p000a": {
+   "name": "Corin Kern",
+   "voice": "arthur",
+   "reserve": "kaelen"
+  },
+  "p000b": {
+   "name": "Warin Vell",
+   "voice": "baxter",
+   "reserve": "craig"
+  },
+  "p000c": {
+   "name": "Jos Rasp",
+   "voice": "eldrin",
+   "reserve": "vane"
+  },
+  "p000d": {
+   "name": "Ansel Dask",
+   "voice": "vane",
+   "reserve": "elias"
+  },
+  "p000e": {
+   "name": "Renn Rud",
+   "voice": "goliath",
+   "reserve": "craig"
+  },
+  "p000f": {
+   "name": "Colm Quern",
+   "voice": "goliath",
+   "reserve": "alaric"
+  },
+  "p000g": {
+   "name": "Jos Rook",
+   "voice": "alistair",
+   "reserve": "wyatt"
+  },
+  "p000h": {
+   "name": "Bertran Rook",
+   "voice": "arthur",
+   "reserve": "alaric"
+  },
+  "p000i": {
+   "name": "Noll Hobbe",
+   "voice": "northberry",
+   "reserve": "wyatt"
+  },
+  "p000j": {
+   "name": "Aubin Wick",
+   "voice": "elias",
+   "reserve": "darian"
+  },
+  "p000k": {
+   "name": "Betriss Crake",
+   "voice": "barb",
+   "reserve": "maisie"
+  },
+  "p000l": {
+   "name": "Havise Crake",
+   "voice": "helen",
+   "reserve": "vivian"
+  },
+  "p000m": {
+   "name": "Gude Hobbe",
+   "voice": "alicia",
+   "reserve": "talia"
+  },
+  "p000n": {
+   "name": "Gude Skell",
+   "voice": "barb",
+   "reserve": "janet"
+  },
+  "p000o": {
+   "name": "Sible Skell",
+   "voice": "sasha",
+   "reserve": "nora"
+  },
+  "p000p": {
+   "name": "Colm Wren",
+   "voice": "callum",
+   "reserve": "craig"
+  },
+  "p000q": {
+   "name": "Corin Marle",
+   "voice": "sawyer",
+   "reserve": "dylan"
+  },
+  "p000r": {
+   "name": "Dunstan Galt",
+   "voice": "sterling",
+   "reserve": "elias"
+  },
+  "p000s": {
+   "name": "Hamel Clove",
+   "voice": "dylan",
+   "reserve": "alaric"
+  },
+  "p000t": {
+   "name": "Bertran Rusk",
+   "voice": "wyatt",
+   "reserve": "vane"
+  },
+  "p000u": {
+   "name": "Corin Rasp",
+   "voice": "geoffrey",
+   "reserve": "craig"
+  },
+  "p000v": {
+   "name": "Grigor Vell",
+   "voice": "baxter",
+   "reserve": "julian"
+  },
+  "p000w": {
+   "name": "Corin Nett",
+   "voice": "geoffrey",
+   "reserve": "alaric"
+  },
+  "p000x": {
+   "name": "Petronel Clove",
+   "voice": "jane",
+   "reserve": "janet"
+  },
+  "p000y": {
+   "name": "Rohese Husk",
+   "voice": "vivian",
+   "reserve": "cassidy"
+  },
+  "p000z": {
+   "name": "Averil Marle",
+   "voice": "evelyn",
+   "reserve": "juniper"
+  },
+  "p0010": {
+   "name": "Jonet Stott",
+   "voice": "canny",
+   "reserve": "vivian"
+  },
+  "p0011": {
+   "name": "Jonet Ashe",
+   "voice": "brenna",
+   "reserve": "talia"
+  },
+  "p0012": {
+   "name": "Ede Crake",
+   "voice": "helen",
+   "reserve": "janet"
+  },
+  "p0013": {
+   "name": "Idonea Pell",
+   "voice": "jade",
+   "reserve": "janet"
+  },
+  "p0014": {
+   "name": "Gude Crake",
+   "voice": "chloe",
+   "reserve": "jade"
+  },
+  "p0015": {
+   "name": "Aubin Crake",
+   "voice": "geoffrey",
+   "reserve": "craig"
+  },
+  "p0016": {
+   "name": "Jos Sedge",
+   "voice": "kieran",
+   "reserve": "toby"
+  },
+  "p0017": {
+   "name": "Betriss Stott",
+   "voice": "harriet",
+   "reserve": "vivian"
+  },
+  "p0018": {
+   "name": "Osanne Kern",
+   "voice": "canny",
+   "reserve": "cassidy"
+  },
+  "p0019": {
+   "name": "Petronel Lark",
+   "voice": "tess",
+   "reserve": "janet"
+  },
+  "p001a": {
+   "name": "Renn Rasp",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p001b": {
+   "name": "Bertran Rasp",
+   "voice": "archie",
+   "reserve": "craig"
+  },
+  "p001c": {
+   "name": "Idonea Wren",
+   "voice": "poppy",
+   "reserve": "jade"
+  },
+  "p001d": {
+   "name": "Rohese Dunn",
+   "voice": "alicia",
+   "reserve": "janet"
+  },
+  "p001e": {
+   "name": "Aldith Lark",
+   "voice": "juniper",
+   "reserve": "janet"
+  },
+  "p001f": {
+   "name": "Lise Mere",
+   "voice": "chloe",
+   "reserve": "jade"
+  },
+  "p001g": {
+   "name": "Sibbe Pell",
+   "voice": "vivian",
+   "reserve": "talia"
+  },
+  "p001h": {
+   "name": "Aubin Rusk",
+   "voice": "caleb",
+   "reserve": "alaric"
+  },
+  "p001i": {
+   "name": "Corin Sedge",
+   "voice": "daniel",
+   "reserve": "vane"
+  },
+  "p001j": {
+   "name": "Averil Brant",
+   "voice": "jade",
+   "reserve": "barb"
+  },
+  "p001k": {
+   "name": "Betriss Lark",
+   "voice": "maisie",
+   "reserve": "nora"
+  },
+  "p001l": {
+   "name": "Gude Mere",
+   "voice": "helen",
+   "reserve": "cassidy"
+  },
+  "p001m": {
+   "name": "Jonet Pell",
+   "voice": "evelyn",
+   "reserve": "juniper"
+  },
+  "p001n": {
+   "name": "Segwin Rusk",
+   "voice": "callum",
+   "reserve": "craig"
+  },
+  "p001o": {
+   "name": "Hamel Sark",
+   "voice": "eldrin",
+   "reserve": "craig"
+  },
+  "p001p": {
+   "name": "Sibbe Vell",
+   "voice": "nora",
+   "reserve": "imogen"
+  },
+  "p001q": {
+   "name": "Jonet Mere",
+   "voice": "cassidy",
+   "reserve": "juniper"
+  },
+  "p001r": {
+   "name": "Aldith Pell",
+   "voice": "florence",
+   "reserve": "juniper"
+  },
+  "p001s": {
+   "name": "Betriss Rusk",
+   "voice": "elise",
+   "reserve": "jade"
+  },
+  "p001t": {
+   "name": "Bertran Sark",
+   "voice": "geoffrey",
+   "reserve": "alaric"
+  },
+  "p001u": {
+   "name": "Tobin Toll",
+   "voice": "baxter",
+   "reserve": "julian"
+  },
+  "p001v": {
+   "name": "Averil Rasp",
+   "voice": "sasha",
+   "reserve": "barb"
+  },
+  "p001w": {
+   "name": "Bertran Clove",
+   "voice": "alistair",
+   "reserve": "wyatt"
+  },
+  "p001x": {
+   "name": "Ewart Rusk",
+   "voice": "sebastian",
+   "reserve": "darian"
+  },
+  "p001y": {
+   "name": "Sible Ashe",
+   "voice": "imogen",
+   "reserve": "elise"
+  },
+  "p001z": {
+   "name": "Noll Mott",
+   "voice": "julian",
+   "reserve": "alaric"
+  },
+  "p0020": {
+   "name": "Ewart Sedge",
+   "voice": "goliath",
+   "reserve": "vane"
+  },
+  "p0021": {
+   "name": "Havise Bram",
+   "voice": "barb",
+   "reserve": "jade"
+  },
+  "p0022": {
+   "name": "Jos Skep",
+   "voice": "sterling",
+   "reserve": "elias"
+  },
+  "p0023": {
+   "name": "Idonea Marle",
+   "voice": "tess",
+   "reserve": "vivian"
+  },
+  "p0024": {
+   "name": "Osanne Crake",
+   "voice": "imogen",
+   "reserve": "juniper"
+  },
+  "p0025": {
+   "name": "Aldith Skell",
+   "voice": "janet",
+   "reserve": "juniper"
+  },
+  "p0026": {
+   "name": "Noll Quern",
+   "voice": "sebastian",
+   "reserve": "darian"
+  },
+  "p0027": {
+   "name": "Corin Kett",
+   "voice": "alaric",
+   "reserve": "craig"
+  },
+  "p0028": {
+   "name": "Renn Pell",
+   "voice": "peter",
+   "reserve": "toby"
+  },
+  "p0029": {
+   "name": "Ede Nett",
+   "voice": "michelle_c",
+   "reserve": "vivian"
+  },
+  "p002a": {
+   "name": "Aldith Marle",
+   "voice": "barb",
+   "reserve": "jade"
+  },
+  "p002b": {
+   "name": "Rohese Kern",
+   "voice": "sasha",
+   "reserve": "nora"
+  },
+  "p002c": {
+   "name": "Bertran Lark",
+   "voice": "darian",
+   "reserve": "julian"
+  },
+  "p002d": {
+   "name": "Bertran Nett",
+   "voice": "baxter",
+   "reserve": "julian"
+  },
+  "p002e": {
+   "name": "Ansel Pell",
+   "voice": "eldrin",
+   "reserve": "craig"
+  },
+  "p002f": {
+   "name": "Corin Crake",
+   "voice": "alder",
+   "reserve": "wyatt"
+  },
+  "p002g": {
+   "name": "Jonet Pike",
+   "voice": "cassidy",
+   "reserve": "juniper"
+  },
+  "p002h": {
+   "name": "Gude Marle",
+   "voice": "chloe",
+   "reserve": "elise"
+  },
+  "p002i": {
+   "name": "Gile Fitch",
+   "voice": "craig",
+   "reserve": "julian"
+  },
+  "p002j": {
+   "name": "Gile Toll",
+   "voice": "finley",
+   "reserve": "wyatt"
+  },
+  "p002k": {
+   "name": "Bertran Brant",
+   "voice": "geoffrey",
+   "reserve": "alaric"
+  },
+  "p002l": {
+   "name": "Rohese Pell",
+   "voice": "barb",
+   "reserve": "nora"
+  },
+  "p002m": {
+   "name": "Osanne Pike",
+   "voice": "nora",
+   "reserve": "elise"
+  },
+  "p002n": {
+   "name": "Rohese Brant",
+   "voice": "imogen",
+   "reserve": "janet"
+  },
+  "p002o": {
+   "name": "Havise Vell",
+   "voice": "maisie",
+   "reserve": "jade"
+  },
+  "p002p": {
+   "name": "Osanne Rasp",
+   "voice": "chloe",
+   "reserve": "elise"
+  },
+  "p002q": {
+   "name": "Sibbe Rud",
+   "voice": "evelyn",
+   "reserve": "juniper"
+  },
+  "p002r": {
+   "name": "Hamel Quern",
+   "voice": "geoffrey",
+   "reserve": "craig"
+  },
+  "p002s": {
+   "name": "Ede Fenn",
+   "voice": "florence",
+   "reserve": "janet"
+  },
+  "p002t": {
+   "name": "Clemence Rud",
+   "voice": "brenna",
+   "reserve": "juniper"
+  },
+  "p002u": {
+   "name": "Aubin Rasp",
+   "voice": "eldrin",
+   "reserve": "vane"
+  },
+  "p002v": {
+   "name": "Ewart Brant",
+   "voice": "alaric",
+   "reserve": "julian"
+  },
+  "p002w": {
+   "name": "Petronel Rud",
+   "voice": "imogen",
+   "reserve": "maisie"
+  },
+  "p002x": {
+   "name": "Warin Brant",
+   "voice": "alistair",
+   "reserve": "wyatt"
+  },
+  "p002y": {
+   "name": "Warin Hobbe",
+   "voice": "arthur",
+   "reserve": "vane"
+  },
+  "p002z": {
+   "name": "Ede Fitch",
+   "voice": "maisie",
+   "reserve": "jade"
+  },
+  "p0030": {
+   "name": "Gile Thorn",
+   "voice": "daniel",
+   "reserve": "wyatt"
+  },
+  "p0031": {
+   "name": "Tobin Skell",
+   "voice": "caleb",
+   "reserve": "julian"
+  },
+  "p0032": {
+   "name": "Lise Pike",
+   "voice": "helen",
+   "reserve": "janet"
+  },
+  "p0033": {
+   "name": "Aldith Sark",
+   "voice": "michelle_c",
+   "reserve": "vivian"
+  },
+  "p0034": {
+   "name": "Sible Tarn",
+   "voice": "poppy",
+   "reserve": "janet"
+  },
+  "p0035": {
+   "name": "Sibbe Ashe",
+   "voice": "tess",
+   "reserve": "vivian"
+  },
+  "p0036": {
+   "name": "Osanne Sark",
+   "voice": "beatrice",
+   "reserve": "janet"
+  },
+  "p0037": {
+   "name": "Betriss Dunn",
+   "voice": "elise",
+   "reserve": "maisie"
+  },
+  "p0038": {
+   "name": "Dunstan Rill",
+   "voice": "callum",
+   "reserve": "julian"
+  },
+  "p0039": {
+   "name": "Jonet Galt",
+   "voice": "juniper",
+   "reserve": "talia"
+  },
+  "p003a": {
+   "name": "Ede Skell",
+   "voice": "evelyn",
+   "reserve": "talia"
+  },
+  "p003b": {
+   "name": "Sible Dask",
+   "voice": "harriet",
+   "reserve": "vivian"
+  },
+  "p003c": {
+   "name": "Ansel Thorn",
+   "voice": "elias",
+   "reserve": "darian"
+  },
+  "p003d": {
+   "name": "Tobin Dask",
+   "voice": "pirate",
+   "reserve": "wyatt"
+  },
+  "p003e": {
+   "name": "Renn Skep",
+   "voice": "finley",
+   "reserve": "wyatt"
+  },
+  "p003f": {
+   "name": "Averil Husk",
+   "voice": "janet",
+   "reserve": "talia"
+  },
+  "p003g": {
+   "name": "Aldith Skep",
+   "voice": "jane",
+   "reserve": "vivian"
+  },
+  "p003h": {
+   "name": "Ede Sedge",
+   "voice": "juniper",
+   "reserve": "cassidy"
+  },
+  "p003i": {
+   "name": "Corin Wren",
+   "voice": "sterling",
+   "reserve": "tim"
+  },
+  "p003j": {
+   "name": "Petronel Kern",
+   "voice": "barb",
+   "reserve": "nora"
+  },
+  "p003k": {
+   "name": "Dunstan Sedge",
+   "voice": "dylan",
+   "reserve": "elias"
+  },
+  "p003l": {
+   "name": "Bertran Thorn",
+   "voice": "eldrin",
+   "reserve": "craig"
+  },
+  "p003m": {
+   "name": "Sibbe Rusk",
+   "voice": "brenna",
+   "reserve": "cassidy"
+  },
+  "p003n": {
+   "name": "Bertran Kern",
+   "voice": "goliath",
+   "reserve": "julian"
+  },
+  "p003o": {
+   "name": "Lise Brant",
+   "voice": "georgia",
+   "reserve": "sasha"
+  },
+  "p003p": {
+   "name": "Renna Rasp",
+   "voice": "georgia",
+   "reserve": "sasha"
+  },
+  "p003q": {
+   "name": "Nan Hobbe",
+   "voice": "emmaline",
+   "reserve": "sasha"
+  },
+  "p003r": {
+   "name": "Lise Rasp",
+   "voice": "blondie",
+   "reserve": "sasha"
+  },
+  "p003s": {
+   "name": "Tobin Stott",
+   "voice": "toby",
+   "reserve": "peter"
+  },
+  "p003t": {
+   "name": "Tib Stott",
+   "voice": "alfwyn",
+   "reserve": "peter"
+  },
+  "p003u": {
+   "name": "Grigor Rud",
+   "voice": "kieran",
+   "reserve": "peter"
+  },
+  "p003v": {
+   "name": "Averil Stott",
+   "voice": "jane",
+   "reserve": "vivian"
+  },
+  "p003w": {
+   "name": "Betriss Pell",
+   "voice": "jade",
+   "reserve": "vivian"
+  },
+  "p003x": {
+   "name": "Jos Rud",
+   "voice": "adam",
+   "reserve": "wyatt"
+  },
+  "p003y": {
+   "name": "Segwin Sark",
+   "voice": "arthur",
+   "reserve": "tim"
+  },
+  "p003z": {
+   "name": "Colm Toll",
+   "voice": "craig",
+   "reserve": "alaric"
+  },
+  "p0040": {
+   "name": "Hamel Skep",
+   "voice": "finley",
+   "reserve": "wyatt"
+  },
+  "p0041": {
+   "name": "Clemence Lark",
+   "voice": "beatrice",
+   "reserve": "janet"
+  },
+  "p0042": {
+   "name": "Aubin Sedge",
+   "voice": "sebastian",
+   "reserve": "vane"
+  },
+  "p0043": {
+   "name": "Ede Kett",
+   "voice": "tess",
+   "reserve": "vivian"
+  },
+  "p0044": {
+   "name": "Ewart Thorn",
+   "voice": "vane",
+   "reserve": "julian"
+  },
+  "p0045": {
+   "name": "Lise Sark",
+   "voice": "juniper",
+   "reserve": "vivian"
+  },
+  "p0046": {
+   "name": "Renna Kern",
+   "voice": "talia",
+   "reserve": "cassidy"
+  },
+  "p0047": {
+   "name": "Dunstan Mere",
+   "voice": "archie",
+   "reserve": "craig"
+  },
+  "p0048": {
+   "name": "Osanne Brant",
+   "voice": "brenna",
+   "reserve": "cassidy"
+  },
+  "p0049": {
+   "name": "Idonea Skell",
+   "voice": "barb",
+   "reserve": "nora"
+  },
+  "p004a": {
+   "name": "Segwin Bram",
+   "voice": "geoffrey",
+   "reserve": "julian"
+  },
+  "p004b": {
+   "name": "Averil Vell",
+   "voice": "florence",
+   "reserve": "vivian"
+  },
+  "p004c": {
+   "name": "Renn Tarn",
+   "voice": "caleb",
+   "reserve": "alaric"
+  },
+  "p004d": {
+   "name": "Renn Rusk",
+   "voice": "rowan",
+   "reserve": "sawyer"
+  },
+  "p004e": {
+   "name": "Renna Marle",
+   "voice": "poppy",
+   "reserve": "maisie"
+  },
+  "p004f": {
+   "name": "Hamel Fitch",
+   "voice": "peter",
+   "reserve": "julian"
+  },
+  "p004g": {
+   "name": "Warin Skell",
+   "voice": "baxter",
+   "reserve": "craig"
+  },
+  "p004h": {
+   "name": "Ansel Rook",
+   "voice": "pirate",
+   "reserve": "wyatt"
+  },
+  "p004i": {
+   "name": "Ede Pike",
+   "voice": "chloe",
+   "reserve": "maisie"
+  },
+  "p004j": {
+   "name": "Ansel Vell",
+   "voice": "arthur",
+   "reserve": "kaelen"
+  },
+  "p004k": {
+   "name": "Lise Kern",
+   "voice": "elise",
+   "reserve": "maisie"
+  },
+  "p004l": {
+   "name": "Ede Pell",
+   "voice": "tess",
+   "reserve": "talia"
+  },
+  "p004m": {
+   "name": "Jos Rusk",
+   "voice": "caleb",
+   "reserve": "alaric"
+  },
+  "p004n": {
+   "name": "Dob Stott",
+   "voice": "elowen",
+   "reserve": "sasha"
+  },
+  "p004o": {
+   "name": "Aubin Stott",
+   "voice": "toby",
+   "reserve": "kieran"
+  },
+  "p004p": {
+   "name": "Tobin Rud",
+   "voice": "leo",
+   "reserve": "kieran"
+  },
+  "p004q": {
+   "name": "Gude Quern",
+   "voice": "beatrice",
+   "reserve": "janet"
+  },
+  "p004r": {
+   "name": "Corin Rusk",
+   "voice": "sterling",
+   "reserve": "tim"
+  },
+  "p004s": {
+   "name": "Osanne Sedge",
+   "voice": "sasha",
+   "reserve": "jade"
+  },
+  "p004t": {
+   "name": "Grigor Kern",
+   "voice": "baxter",
+   "reserve": "julian"
+  },
+  "p004u": {
+   "name": "Tobin Brant",
+   "voice": "alder",
+   "reserve": "wyatt"
+  },
+  "p004v": {
+   "name": "Sible Wren",
+   "voice": "florence",
+   "reserve": "cassidy"
+  },
+  "p004w": {
+   "name": "Ewart Mott",
+   "voice": "northberry",
+   "reserve": "wyatt"
+  },
+  "p004x": {
+   "name": "Segwin Sedge",
+   "voice": "eldrin",
+   "reserve": "alaric"
+  },
+  "p004y": {
+   "name": "Jonet Skell",
+   "voice": "maisie",
+   "reserve": "elise"
+  },
+  "p004z": {
+   "name": "Petronel Hobbe",
+   "voice": "tess",
+   "reserve": "talia"
+  },
+  "p0050": {
+   "name": "Renna Rusk",
+   "voice": "chloe",
+   "reserve": "elise"
+  },
+  "p0051": {
+   "name": "Lise Toll",
+   "voice": "alicia",
+   "reserve": "nora"
+  },
+  "p0052": {
+   "name": "Idonea Varn",
+   "voice": "imogen",
+   "reserve": "maisie"
+  },
+  "p0053": {
+   "name": "Clemence Wick",
+   "voice": "elise",
+   "reserve": "nora"
+  },
+  "p0054": {
+   "name": "Averil Yew",
+   "voice": "helen",
+   "reserve": "cassidy"
+  },
+  "p0055": {
+   "name": "Aldith Hobbe",
+   "voice": "maisie",
+   "reserve": "elise"
+  },
+  "p0056": {
+   "name": "Lise Skell",
+   "voice": "talia",
+   "reserve": "vivian"
+  },
+  "p0057": {
+   "name": "Osanne Tarn",
+   "voice": "janet",
+   "reserve": "vivian"
+  },
+  "p0058": {
+   "name": "Osanne Rook",
+   "voice": "michelle_c",
+   "reserve": "vivian"
+  },
+  "p0059": {
+   "name": "Jonet Marle",
+   "voice": "brenna",
+   "reserve": "juniper"
+  },
+  "p005a": {
+   "name": "Havise Pike",
+   "voice": "poppy",
+   "reserve": "nora"
+  },
+  "p005b": {
+   "name": "Lise Ashe",
+   "voice": "harriet",
+   "reserve": "vivian"
+  },
+  "p005c": {
+   "name": "Betriss Skell",
+   "voice": "helen",
+   "reserve": "janet"
+  },
+  "p005d": {
+   "name": "Jonet Bram",
+   "voice": "beatrice",
+   "reserve": "vivian"
+  },
+  "p005e": {
+   "name": "Renna Sedge",
+   "voice": "jane",
+   "reserve": "vivian"
+  },
+  "p005f": {
+   "name": "Sible Rud",
+   "voice": "jade",
+   "reserve": "elise"
+  },
+  "p005g": {
+   "name": "Renna Quern",
+   "voice": "nora",
+   "reserve": "maisie"
+  },
+  "p005h": {
+   "name": "Sible Sedge",
+   "voice": "michelle_c",
+   "reserve": "janet"
+  },
+  "p005i": {
+   "name": "Idonea Rill",
+   "voice": "jane",
+   "reserve": "vivian"
+  },
+  "p005j": {
+   "name": "Clemence Husk",
+   "voice": "brenna",
+   "reserve": "juniper"
+  },
+  "p005k": {
+   "name": "Renna Clove",
+   "voice": "barb",
+   "reserve": "elise"
+  },
+  "p005l": {
+   "name": "Lise Wick",
+   "voice": "imogen",
+   "reserve": "maisie"
+  },
+  "p005m": {
+   "name": "Sef Pell",
+   "voice": "georgia",
+   "reserve": "sasha"
+  },
+  "p005n": {
+   "name": "Ede Rud",
+   "voice": "georgia",
+   "reserve": "sasha"
+  },
+  "p005o": {
+   "name": "Petronel Skep",
+   "voice": "emmaline",
+   "reserve": "sasha"
+  },
+  "p005p": {
+   "name": "Ib Quern",
+   "voice": "blondie",
+   "reserve": "sasha"
+  },
+  "p005q": {
+   "name": "Aldith Sedge",
+   "voice": "blondie",
+   "reserve": "sasha"
+  },
+  "p005r": {
+   "name": "Averil Toll",
+   "voice": "georgia",
+   "reserve": "sasha"
+  },
+  "p005s": {
+   "name": "Pin Quern",
+   "voice": "emmaline",
+   "reserve": "sasha"
+  },
+  "p005t": {
+   "name": "Nan Skep",
+   "voice": "elowen",
+   "reserve": "sasha"
+  },
+  "p005u": {
+   "name": "Osanne Rusk",
+   "voice": "elowen",
+   "reserve": "sasha"
+  },
+  "p005v": {
+   "name": "Sible Hobbe",
+   "voice": "blondie",
+   "reserve": "sasha"
+  },
+  "p005w": {
+   "name": "Dob Skep",
+   "voice": "blondie",
+   "reserve": "sasha"
+  },
+  "p005x": {
+   "name": "Jonet Skep",
+   "voice": "sasha",
+   "reserve": "emmaline"
+  },
+  "p005y": {
+   "name": "Gile Ashe",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p005z": {
+   "name": "Sef Rud",
+   "voice": "toby",
+   "reserve": "kieran"
+  },
+  "p0060": {
+   "name": "Corin Rook",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p0061": {
+   "name": "Segwin Thorn",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p0062": {
+   "name": "Grigor Rook",
+   "voice": "peter",
+   "reserve": "toby"
+  },
+  "p0063": {
+   "name": "Ansel Rusk",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p0064": {
+   "name": "Dunstan Rook",
+   "voice": "callum",
+   "reserve": "julian"
+  },
+  "p0065": {
+   "name": "Bertran Dask",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p0066": {
+   "name": "Aubin Dask",
+   "voice": "kieran",
+   "reserve": "toby"
+  },
+  "p0067": {
+   "name": "Segwin Clove",
+   "voice": "baxter",
+   "reserve": "craig"
+  },
+  "p0068": {
+   "name": "Osanne Mott",
+   "voice": "beatrice",
+   "reserve": "janet"
+  },
+  "p0069": {
+   "name": "Clemence Mere",
+   "voice": "alicia",
+   "reserve": "vivian"
+  },
+  "p006a": {
+   "name": "Idonea Nett",
+   "voice": "imogen",
+   "reserve": "elise"
+  },
+  "p006b": {
+   "name": "Osanne Pell",
+   "voice": "janet",
+   "reserve": "juniper"
+  },
+  "p006c": {
+   "name": "Sible Rusk",
+   "voice": "tess",
+   "reserve": "juniper"
+  },
+  "p006d": {
+   "name": "Sible Toll",
+   "voice": "talia",
+   "reserve": "cassidy"
+  },
+  "p006e": {
+   "name": "Rohese Varn",
+   "voice": "florence",
+   "reserve": "cassidy"
+  },
+  "p006f": {
+   "name": "Betriss Sedge",
+   "voice": "alicia",
+   "reserve": "nora"
+  },
+  "p006g": {
+   "name": "Sibbe Thorn",
+   "voice": "jane",
+   "reserve": "vivian"
+  },
+  "p006h": {
+   "name": "Havise Skep",
+   "voice": "canny",
+   "reserve": "janet"
+  },
+  "p006i": {
+   "name": "Ewart Hobbe",
+   "voice": "eldrin",
+   "reserve": "craig"
+  },
+  "p006j": {
+   "name": "Hamel Rud",
+   "voice": "tim",
+   "reserve": "kaelen"
+  },
+  "p006k": {
+   "name": "Aubin Quern",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p006l": {
+   "name": "Noll Thorn",
+   "voice": "peter",
+   "reserve": "toby"
+  },
+  "p006m": {
+   "name": "Jonet Quern",
+   "voice": "alicia",
+   "reserve": "nora"
+  },
+  "p006n": {
+   "name": "Havise Rasp",
+   "voice": "beatrice",
+   "reserve": "vivian"
+  },
+  "p006o": {
+   "name": "Petronel Stott",
+   "voice": "jade",
+   "reserve": "elise"
+  },
+  "p006p": {
+   "name": "Osanne Rud",
+   "voice": "brenna",
+   "reserve": "vivian"
+  },
+  "p006q": {
+   "name": "Bertran Quern",
+   "voice": "dylan",
+   "reserve": "tim"
+  },
+  "p006r": {
+   "name": "Hamel Rook",
+   "voice": "elias",
+   "reserve": "craig"
+  },
+  "p006s": {
+   "name": "Colm Dask",
+   "voice": "archie",
+   "reserve": "julian"
+  },
+  "p006t": {
+   "name": "Noll Wick",
+   "voice": "sawyer",
+   "reserve": "julian"
+  },
+  "p006u": {
+   "name": "Ewart Ashe",
+   "voice": "rowan",
+   "reserve": "wyatt"
+  },
+  "p006v": {
+   "name": "Segwin Fenn",
+   "voice": "callum",
+   "reserve": "alaric"
+  },
+  "p006w": {
+   "name": "Ewart Dask",
+   "voice": "tim",
+   "reserve": "craig"
+  },
+  "p006x": {
+   "name": "Gile Wren",
+   "voice": "kieran",
+   "reserve": "toby"
+  },
+  "p006y": {
+   "name": "Petronel Mere",
+   "voice": "brenna",
+   "reserve": "cassidy"
+  },
+  "p006z": {
+   "name": "Sibbe Tarn",
+   "voice": "poppy",
+   "reserve": "juniper"
+  },
+  "p0070": {
+   "name": "Ansel Wren",
+   "voice": "callum",
+   "reserve": "craig"
+  },
+  "p0071": {
+   "name": "Dunstan Fitch",
+   "voice": "kieran",
+   "reserve": "alaric"
+  },
+  "p0072": {
+   "name": "Noll Rook",
+   "voice": "alder",
+   "reserve": "wyatt"
+  },
+  "p0073": {
+   "name": "Colm Pell",
+   "voice": "rowan",
+   "reserve": "wyatt"
+  },
+  "p0074": {
+   "name": "Ansel Lark",
+   "voice": "julian",
+   "reserve": "alaric"
+  },
+  "p0075": {
+   "name": "Warin Rasp",
+   "voice": "tim",
+   "reserve": "vane"
+  },
+  "p0076": {
+   "name": "Hamel Nett",
+   "voice": "sebastian",
+   "reserve": "alaric"
+  },
+  "p0077": {
+   "name": "Corin Skep",
+   "voice": "baxter",
+   "reserve": "julian"
+  },
+  "p0078": {
+   "name": "Havise Skell",
+   "voice": "imogen",
+   "reserve": "juniper"
+  },
+  "p0079": {
+   "name": "Sible Crake",
+   "voice": "alicia",
+   "reserve": "nora"
+  },
+  "p007a": {
+   "name": "Jonet Rud",
+   "voice": "chloe",
+   "reserve": "jade"
+  },
+  "p007b": {
+   "name": "Rohese Fitch",
+   "voice": "alicia",
+   "reserve": "nora"
+  },
+  "p007c": {
+   "name": "Warin Pike",
+   "voice": "callum",
+   "reserve": "alaric"
+  },
+  "p007d": {
+   "name": "Hamel Ashe",
+   "voice": "kaelen",
+   "reserve": "elias"
+  },
+  "p007e": {
+   "name": "Segwin Fitch",
+   "voice": "goliath",
+   "reserve": "vane"
+  },
+  "p007f": {
+   "name": "Segwin Toll",
+   "voice": "northberry",
+   "reserve": "wyatt"
+  },
+  "p007g": {
+   "name": "Lise Tarn",
+   "voice": "nora",
+   "reserve": "maisie"
+  },
+  "p007h": {
+   "name": "Ansel Rasp",
+   "voice": "darian",
+   "reserve": "julian"
+  },
+  "p007i": {
+   "name": "Ansel Skell",
+   "voice": "archie",
+   "reserve": "craig"
+  },
+  "p007j": {
+   "name": "Grigor Galt",
+   "voice": "baxter",
+   "reserve": "alaric"
+  },
+  "p007k": {
+   "name": "Jos Husk",
+   "voice": "archie",
+   "reserve": "craig"
+  },
+  "p007l": {
+   "name": "Ewart Lark",
+   "voice": "goliath",
+   "reserve": "julian"
+  },
+  "p007m": {
+   "name": "Sible Vell",
+   "voice": "harriet",
+   "reserve": "janet"
+  },
+  "p007n": {
+   "name": "Sible Pell",
+   "voice": "helen",
+   "reserve": "janet"
+  },
+  "p007o": {
+   "name": "Warin Wren",
+   "voice": "darian",
+   "reserve": "tim"
+  },
+  "p007p": {
+   "name": "Dunstan Sark",
+   "voice": "peter",
+   "reserve": "craig"
+  },
+  "p007q": {
+   "name": "Jos Ashe",
+   "voice": "sterling",
+   "reserve": "dylan"
+  },
+  "p007r": {
+   "name": "Corin Hobbe",
+   "voice": "adam",
+   "reserve": "wyatt"
+  },
+  "p007s": {
+   "name": "Warin Wick",
+   "voice": "elias",
+   "reserve": "julian"
+  },
+  "p007t": {
+   "name": "Ewart Bram",
+   "voice": "archie",
+   "reserve": "julian"
+  },
+  "p007u": {
+   "name": "Aldith Rill",
+   "voice": "evelyn",
+   "reserve": "vivian"
+  },
+  "p007v": {
+   "name": "Idonea Dunn",
+   "voice": "tess",
+   "reserve": "juniper"
+  },
+  "p007w": {
+   "name": "Lise Fitch",
+   "voice": "evelyn",
+   "reserve": "juniper"
+  },
+  "p007x": {
+   "name": "Petronel Husk",
+   "voice": "talia",
+   "reserve": "janet"
+  },
+  "p007y": {
+   "name": "Sibbe Clove",
+   "voice": "jane",
+   "reserve": "vivian"
+  },
+  "p007z": {
+   "name": "Clemence Pell",
+   "voice": "michelle_c",
+   "reserve": "janet"
+  },
+  "p0080": {
+   "name": "Jos Quern",
+   "voice": "kaelen",
+   "reserve": "elias"
+  },
+  "p0081": {
+   "name": "Segwin Rook",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p0082": {
+   "name": "Renn Sark",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p0083": {
+   "name": "Aubin Toll",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p0084": {
+   "name": "Noll Dask",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p0085": {
+   "name": "Gile Dask",
+   "voice": "kieran",
+   "reserve": "toby"
+  },
+  "p0086": {
+   "name": "Jos Sark",
+   "voice": "peter",
+   "reserve": "toby"
+  },
+  "p0087": {
+   "name": "Tobin Clove",
+   "voice": "peter",
+   "reserve": "toby"
+  },
+  "p0088": {
+   "name": "Aldith Rud",
+   "voice": "vivian",
+   "reserve": "janet"
+  },
+  "p0089": {
+   "name": "Jonet Dunn",
+   "voice": "tess",
+   "reserve": "talia"
+  },
+  "p008a": {
+   "name": "Havise Fenn",
+   "voice": "michelle_c",
+   "reserve": "janet"
+  },
+  "p008b": {
+   "name": "Jonet Crake",
+   "voice": "evelyn",
+   "reserve": "talia"
+  },
+  "p008c": {
+   "name": "Betriss Hobbe",
+   "voice": "canny",
+   "reserve": "juniper"
+  },
+  "p008d": {
+   "name": "Noll Skell",
+   "voice": "arthur",
+   "reserve": "vane"
+  },
+  "p008e": {
+   "name": "Warin Tarn",
+   "voice": "alaric",
+   "reserve": "craig"
+  },
+  "p008f": {
+   "name": "Aubin Thorn",
+   "voice": "adam",
+   "reserve": "wyatt"
+  },
+  "p008g": {
+   "name": "Grigor Fitch",
+   "voice": "baxter",
+   "reserve": "craig"
+  },
+  "p008h": {
+   "name": "Ansel Pike",
+   "voice": "archie",
+   "reserve": "craig"
+  },
+  "p008i": {
+   "name": "Gile Brant",
+   "voice": "julian",
+   "reserve": "craig"
+  },
+  "p008j": {
+   "name": "Renn Vell",
+   "voice": "tim",
+   "reserve": "vane"
+  },
+  "p008k": {
+   "name": "Sibbe Quern",
+   "voice": "tess",
+   "reserve": "vivian"
+  },
+  "p008l": {
+   "name": "Idonea Rasp",
+   "voice": "florence",
+   "reserve": "vivian"
+  },
+  "p008m": {
+   "name": "Rohese Hobbe",
+   "voice": "janet",
+   "reserve": "vivian"
+  },
+  "p008n": {
+   "name": "Sible Kett",
+   "voice": "harriet",
+   "reserve": "vivian"
+  },
+  "p008o": {
+   "name": "Hamel Tarn",
+   "voice": "eldrin",
+   "reserve": "vane"
+  },
+  "p008p": {
+   "name": "Corin Ashe",
+   "voice": "alaric",
+   "reserve": "julian"
+  },
+  "p008q": {
+   "name": "Noll Marle",
+   "voice": "craig",
+   "reserve": "julian"
+  },
+  "p008r": {
+   "name": "Bertran Pike",
+   "voice": "callum",
+   "reserve": "julian"
+  },
+  "p008s": {
+   "name": "Betriss Skep",
+   "voice": "chloe",
+   "reserve": "maisie"
+  },
+  "p008t": {
+   "name": "Renna Hobbe",
+   "voice": "helen",
+   "reserve": "talia"
+  },
+  "p008u": {
+   "name": "Osanne Skell of Bell And Sluice",
+   "voice": "vivian",
+   "reserve": "talia"
+  },
+  "p008v": {
+   "name": "Aldith Wren",
+   "voice": "florence",
+   "reserve": "janet"
+  },
+  "p008w": {
+   "name": "Aldith Rasp",
+   "voice": "jane",
+   "reserve": "janet"
+  },
+  "p008x": {
+   "name": "Havise Kett",
+   "voice": "canny",
+   "reserve": "janet"
+  },
+  "p008y": {
+   "name": "Renna Fitch",
+   "voice": "elise",
+   "reserve": "jade"
+  },
+  "p008z": {
+   "name": "Ede Brant",
+   "voice": "imogen",
+   "reserve": "maisie"
+  },
+  "p0090": {
+   "name": "Sibbe Dask",
+   "voice": "beatrice",
+   "reserve": "janet"
+  },
+  "p0091": {
+   "name": "Clemence Quern",
+   "voice": "michelle_c",
+   "reserve": "janet"
+  },
+  "p0092": {
+   "name": "Havise Rill",
+   "voice": "harriet",
+   "reserve": "janet"
+  },
+  "p0093": {
+   "name": "Osanne Clove",
+   "voice": "georgia",
+   "reserve": "sasha"
+  },
+  "p0094": {
+   "name": "Warin Bram",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p0095": {
+   "name": "Aubin Bram",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p0096": {
+   "name": "Ansel Fenn",
+   "voice": "peter",
+   "reserve": "toby"
+  },
+  "p0097": {
+   "name": "Warin Quern",
+   "voice": "kieran",
+   "reserve": "toby"
+  },
+  "p0098": {
+   "name": "Colm Fenn",
+   "voice": "kieran",
+   "reserve": "toby"
+  },
+  "p0099": {
+   "name": "Noll Kett",
+   "voice": "toby",
+   "reserve": "kieran"
+  },
+  "p009a": {
+   "name": "Rohese Nett",
+   "voice": "vivian",
+   "reserve": "cassidy"
+  },
+  "p009b": {
+   "name": "Clemence Bram",
+   "voice": "nora",
+   "reserve": "jade"
+  },
+  "p009c": {
+   "name": "Clemence Galt",
+   "voice": "barb",
+   "reserve": "elise"
+  },
+  "p009d": {
+   "name": "Grigor Sedge",
+   "voice": "daniel",
+   "reserve": "wyatt"
+  },
+  "p009e": {
+   "name": "Noll Stott",
+   "voice": "sawyer",
+   "reserve": "kaelen"
+  },
+  "p009f": {
+   "name": "Ede Rook",
+   "voice": "chloe",
+   "reserve": "elise"
+  },
+  "p009g": {
+   "name": "Jonet Skell of Bell And Sluice",
+   "voice": "brenna",
+   "reserve": "janet"
+  },
+  "p009h": {
+   "name": "Gude Tarn",
+   "voice": "cassidy",
+   "reserve": "vivian"
+  },
+  "p009i": {
+   "name": "Petronel Ashe",
+   "voice": "juniper",
+   "reserve": "talia"
+  },
+  "p009j": {
+   "name": "Havise Fitch",
+   "voice": "sasha",
+   "reserve": "jade"
+  },
+  "p009k": {
+   "name": "Colm Sedge",
+   "voice": "wyatt",
+   "reserve": "sawyer"
+  },
+  "p009l": {
+   "name": "Tobin Kett",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p009m": {
+   "name": "Tib Mott",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p009n": {
+   "name": "Ansel Mott",
+   "voice": "kieran",
+   "reserve": "toby"
+  },
+  "p009o": {
+   "name": "Grigor Rill",
+   "voice": "goliath",
+   "reserve": "alaric"
+  },
+  "p009p": {
+   "name": "Gude Dask",
+   "voice": "elise",
+   "reserve": "maisie"
+  },
+  "p009q": {
+   "name": "Betriss Clove",
+   "voice": "helen",
+   "reserve": "vivian"
+  },
+  "p009r": {
+   "name": "Osanne Stott",
+   "voice": "canny",
+   "reserve": "janet"
+  },
+  "p009s": {
+   "name": "Aubin Marle",
+   "voice": "sawyer",
+   "reserve": "craig"
+  },
+  "p009t": {
+   "name": "Renn Fitch",
+   "voice": "vane",
+   "reserve": "tim"
+  },
+  "p009u": {
+   "name": "Grigor Pike",
+   "voice": "arthur",
+   "reserve": "tim"
+  },
+  "p009v": {
+   "name": "Noll Vell",
+   "voice": "goliath",
+   "reserve": "craig"
+  },
+  "p009w": {
+   "name": "Ede Clove",
+   "voice": "poppy",
+   "reserve": "maisie"
+  },
+  "p009x": {
+   "name": "Havise Ashe",
+   "voice": "canny",
+   "reserve": "talia"
+  },
+  "p009y": {
+   "name": "Tobin Marle",
+   "voice": "kaelen",
+   "reserve": "elias"
+  },
+  "p009z": {
+   "name": "Jos Fitch",
+   "voice": "sebastian",
+   "reserve": "dylan"
+  },
+  "p00a0": {
+   "name": "Noll Brant",
+   "voice": "sterling",
+   "reserve": "vane"
+  },
+  "p00a1": {
+   "name": "Segwin Vell",
+   "voice": "archie",
+   "reserve": "craig"
+  },
+  "p00a2": {
+   "name": "Ewart Rasp",
+   "voice": "geoffrey",
+   "reserve": "craig"
+  },
+  "p00a3": {
+   "name": "Segwin Mott",
+   "voice": "finley",
+   "reserve": "wyatt"
+  },
+  "p00a4": {
+   "name": "Rohese Bram",
+   "voice": "maisie",
+   "reserve": "elise"
+  },
+  "p00a5": {
+   "name": "Rohese Marle",
+   "voice": "poppy",
+   "reserve": "nora"
+  },
+  "p00a6": {
+   "name": "Gile Rud",
+   "voice": "pirate",
+   "reserve": "wyatt"
+  },
+  "p00a7": {
+   "name": "Renn Brant",
+   "voice": "callum",
+   "reserve": "craig"
+  },
+  "p00a8": {
+   "name": "Colm Vell",
+   "voice": "sterling",
+   "reserve": "kaelen"
+  },
+  "p00a9": {
+   "name": "Gile Rasp",
+   "voice": "caleb",
+   "reserve": "craig"
+  },
+  "p00aa": {
+   "name": "Grigor Wren",
+   "voice": "arthur",
+   "reserve": "julian"
+  },
+  "p00ab": {
+   "name": "Noll Rud",
+   "voice": "geoffrey",
+   "reserve": "craig"
+  },
+  "p00ac": {
+   "name": "Grigor Thorn",
+   "voice": "rowan",
+   "reserve": "wyatt"
+  },
+  "p00ad": {
+   "name": "Colm Bram",
+   "voice": "alder",
+   "reserve": "wyatt"
+  },
+  "p00ae": {
+   "name": "Noll Fenn",
+   "voice": "alistair",
+   "reserve": "wyatt"
+  },
+  "p00af": {
+   "name": "Warin Clove",
+   "voice": "goliath",
+   "reserve": "julian"
+  },
+  "p00ag": {
+   "name": "Corin Bram",
+   "voice": "vane",
+   "reserve": "craig"
+  },
+  "p00ah": {
+   "name": "Hamel Fenn",
+   "voice": "darian",
+   "reserve": "julian"
+  },
+  "p00ai": {
+   "name": "Ewart Skep",
+   "voice": "daniel",
+   "reserve": "wyatt"
+  },
+  "p00aj": {
+   "name": "Renna Fenn",
+   "voice": "alicia",
+   "reserve": "janet"
+  },
+  "p00ak": {
+   "name": "Averil Pike",
+   "voice": "chloe",
+   "reserve": "maisie"
+  },
+  "p00al": {
+   "name": "Jonet Vell",
+   "voice": "nora",
+   "reserve": "elise"
+  },
+  "p00am": {
+   "name": "Havise Dask",
+   "voice": "evelyn",
+   "reserve": "janet"
+  },
+  "p00an": {
+   "name": "Havise Stott",
+   "voice": "florence",
+   "reserve": "vivian"
+  },
+  "p00ao": {
+   "name": "Renna Stott",
+   "voice": "beatrice",
+   "reserve": "janet"
+  },
+  "p00ap": {
+   "name": "Corin Quern",
+   "voice": "julian",
+   "reserve": "craig"
+  },
+  "p00aq": {
+   "name": "Gile Skep",
+   "voice": "sterling",
+   "reserve": "tim"
+  },
+  "p00ar": {
+   "name": "Gude Rill",
+   "voice": "blondie",
+   "reserve": "sasha"
+  },
+  "p00as": {
+   "name": "Tib Sedge",
+   "voice": "georgia",
+   "reserve": "sasha"
+  },
+  "p00at": {
+   "name": "Averil Sedge",
+   "voice": "emmaline",
+   "reserve": "sasha"
+  },
+  "p00au": {
+   "name": "Gude Thorn",
+   "voice": "elowen",
+   "reserve": "sasha"
+  },
+  "p00av": {
+   "name": "Tib Thorn",
+   "voice": "sasha",
+   "reserve": "elowen"
+  },
+  "p00aw": {
+   "name": "Osanne Wren",
+   "voice": "blondie",
+   "reserve": "sasha"
+  },
+  "p00ax": {
+   "name": "Pin Wren",
+   "voice": "alfwyn",
+   "reserve": "toby"
+  },
+  "p00ay": {
+   "name": "Colm Dunn",
+   "voice": "peter",
+   "reserve": "toby"
+  },
+  "p00az": {
+   "name": "Bertran Skep",
+   "voice": "leo",
+   "reserve": "toby"
+  },
+  "p00b0": {
+   "name": "Aubin Clove",
+   "voice": "sebastian",
+   "reserve": "vane"
+  },
+  "rbrde": {
+   "name": "Hugh Crake of Brede",
+   "voice": "eldrin",
+   "reserve": "vane"
+  },
+  "rlant": {
+   "name": "Mabile Skell of Ostrelle",
+   "voice": "canny",
+   "reserve": "talia"
+  },
+  "sv3n1": {
+   "name": "Sven",
+   "voice": "kieran",
+   "reserve": "julian"
+  }
+ }
+}
