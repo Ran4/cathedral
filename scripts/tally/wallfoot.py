@@ -225,8 +225,8 @@ def wattle(k, foot, line, high, r, tone, inside):
     barred(k, foot, line, high + 0.18)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD)
-    rows, tone = round(high / 0.19), tone * BRUSH * 2.0 / OLD
-    cells = stations(line, 0.50)
+    rows, tone = round(high / 0.115), tone * BRUSH * 2.0 / OLD
+    cells = stations(line, 0.60)
     shades = [r.uniform(0.84, 1.18) for _ in range(rows)]
     for i, (a, b, last) in enumerate(cells):
         s, long = foot.plane(a, b, inside)
@@ -234,16 +234,18 @@ def wattle(k, foot, line, high, r, tone, inside):
         for t, g in ((0.0, g0), (long, g1))[: 2 if last else 1]:
             k.pole(s.at(t, g - 0.25, 0), s.at(t + r.uniform(-0.02, 0.02), g + high + r.uniform(0.03, 0.14), 0), 0.024, tone * 0.8, n=5)
         for j in range(rows):
-            e = 0.015 * (1 if (i + j) % 2 else -1)
+            e = 0.028 * (1 if (i + j) % 2 else -1)
             y0, y1 = 0.03 + j * high / rows, 0.03 + (j + 1) * high / rows
             k.tint(k.oak, tone * shades[(j + i // 5) % rows], 0.08)
             for way in (1, -1):
                 # Flat, but its light goes round it a little. The rods lie, and so does the grain, which is drawn so narrow that each strip looks
-                # like six or seven of them.
+                # like three or four of them.
                 d, under, over = way * 0.015, s.out * way - UP * 0.2, s.out * way + UP * 0.2
                 p = [s.at(0, g0 + y0, e + d), s.at(long, g1 + y0, -e + d), s.at(long, g1 + y1, -e + d), s.at(0, g0 + y1, e + d)]
-                # The shade is asked for well clear of the rods, or each end of a strip would lie in that of its neighbours, like a chessboard.
-                k.oak.face(p, s.out * way, [(4.2 * y0, 0), (4.2 * y0, -long), (4.2 * y1, -long), (4.2 * y1, 0)], [under, under, over, over], tones=[0.92, 0.92, 1.06, 1.06], probes=[q + s.out * way * 0.25 for q in p])
+                # The shade is asked for well clear of the rods, or each end of a strip would lie in that of its neighbours, like a chessboard. They
+                # are a little darker where they go behind a stake.
+                near, off = (1.10, 0.74) if e * way > 0 else (0.74, 1.10)
+                k.oak.face(p, s.out * way, [(4.2 * y0, 0), (4.2 * y0, -long), (4.2 * y1, -long), (4.2 * y1, 0)], [under, under, over, over], tones=[near * 0.94, off * 0.94, off, near], probes=[q + s.out * way * 0.25 for q in p])
 
 
 def rails(k, foot, line, high, r, tone, inside):
@@ -562,14 +564,15 @@ def screen(k, foot, s, u, top, r, tone, kind):
         for i, (a, b) in enumerate(zip(us, us[1:])):
             for t in (a, b) if i == n - 1 else (a,):
                 k.pole(s.at(t, ground(t) - 0.1, 0), s.at(t, top(t), 0), 0.028, BRUSH * 1.8, n=4, ends=False)
-            rows = round((min(top(a), top(b)) - ground(a)) / 0.18)
+            rows = round((min(top(a), top(b)) - ground(a)) / 0.13)
             for j in range(rows):
-                e = 0.015 * (1 if (i + j) % 2 else -1)
+                e = 0.028 * (1 if (i + j) % 2 else -1)
                 k.tint(k.oak, BRUSH * r.choice([1.8, 2.0, 2.2]), 0.08)
                 for way in (1, -1):
-                    ya, yb = 0.03 + j * 0.18, 0.03 + (j + 1) * 0.18
+                    ya, yb = 0.03 + j * 0.13, 0.03 + (j + 1) * 0.13
+                    near, off = (1.10, 0.74) if e * way > 0 else (0.74, 1.10)
                     p = [s.at(a, ground(a) + ya, e + way * 0.01), s.at(b, ground(b) + ya, -e + way * 0.01), s.at(b, ground(b) + yb, -e + way * 0.02), s.at(a, ground(a) + yb, e + way * 0.02)]
-                    k.oak.face(p, s.out * way, [(4.2 * ya, 0), (4.2 * ya, a - b), (4.2 * yb, a - b), (4.2 * yb, 0)], tones=[0.92, 0.92, 1.05, 1.05], probes=[q + s.out * way * 0.25 for q in p])
+                    k.oak.face(p, s.out * way, [(4.2 * ya, 0), (4.2 * ya, a - b), (4.2 * yb, a - b), (4.2 * yb, 0)], tones=[near * 0.94, off * 0.94, off, near], probes=[q + s.out * way * 0.25 for q in p])
         return
     a, mid = u[0], (u[0] + u[1]) / 2
     while a < u[1] - 0.02:
@@ -667,9 +670,9 @@ def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
         x += w * 0.93
 
 
-def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True, seen=True):
+def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True):
     """A bundle of brushwood with a withy round it, and its twigs out at the end `b`. One that does not lie at the `top` of a pile shows its
-    side and its end, and one that is not `bare` lies among others, and only its end is seen. Of one that is not `seen` there is no more than that it is dark."""
+    side and its end, and one that is not `bare` lies among others, and only its end is seen."""
     axis = unit(b - a)
     base = BRUSH * tone * r.choice([0.75, 0.95, 1.2, 1.5])
     x = unit(np.cross(axis, UP))
@@ -685,29 +688,27 @@ def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True, seen=True):
         k.pole(c - axis * 0.018, c + axis * 0.018, size * 1.05, SPLIT * 0.55, n=6, thin=1.0, ends=False)
     # At its end one looks in between the twigs, where it is dark, and sees their pale cuts, none as far out as the next.
     for e, way in ((b, axis), (a, -axis))[: 2 if bare or top else 1]:
-        k.oak.brush, k.oak.shift = base * r.uniform(0.26, 0.38), np.zeros(2)
+        k.oak.brush, k.oak.shift = base * r.uniform(0.18, 0.28), np.zeros(2)
         ring = r.uniform(0.84, 1.06, 6)
         k.oak.face([e - way * 0.04 + (x * cos(pi * i / 3 + 0.3) + y * sin(pi * i / 3 + 0.3)) * size * f for i, f in enumerate(ring)], way, [(0, 0)] * 6)
-    if seen:
-        for i in range(10):
-            w, far_, z = 2.4 * i + r.uniform(-0.4, 0.4), size * ((i + 0.4) / 10) ** 0.5 * r.uniform(0.84, 0.98), r.uniform(0.019, 0.035)
-            p = b + (x * cos(w) + y * sin(w)) * far_ + axis * r.uniform(-0.03, 0.10)
-            k.oak.brush = SPLIT * r.uniform(0.38, 0.95) * tone
-            t0 = r.uniform(0, 2)
-            k.oak.face([p + (x * cos(t0 + t) + y * sin(t0 + t)) * z for t in (0.0, 2.1, 4.2)], axis, [(0, 0), (0.004, 0), (0, 0.004)], probes=[p + axis * 0.15] * 3)
-    if seen and (top or bare):
+    for i in range(10):
+        w, far_, z = 2.4 * i + r.uniform(-0.4, 0.4), size * ((i + 0.4) / 10) ** 0.5 * r.uniform(0.84, 0.98), r.uniform(0.019, 0.035)
+        p = b + (x * cos(w) + y * sin(w)) * far_ + axis * r.uniform(-0.03, 0.10)
+        k.oak.brush = SPLIT * r.uniform(0.38, 0.95) * tone
+        t0 = r.uniform(0, 2)
+        k.oak.face([p + (x * cos(t0 + t) + y * sin(t0 + t)) * z for t in (0.0, 2.1, 4.2)], axis, [(0, 0), (0.004, 0), (0, 0.004)], probes=[p + axis * 0.15] * 3)
+    if top or bare:
         # It spreads at the end like a broom.
-        for i in range(9):
-            w, half = 2 * pi * (i + r.uniform(-0.2, 0.2)) / 9, pi / 9 * 0.95
+        for i in range(7):
+            w, half = 2 * pi * (i + r.uniform(-0.2, 0.2)) / 7, pi / 7 * 0.90
             ring = [b - axis * 0.13 + (x * cos(w + t) + y * sin(w + t)) * size * 0.99 for t in (-half, half)]
             tip = b + axis * r.uniform(0.0, 0.24) + (x * cos(w) + y * sin(w)) * size * r.uniform(1.0, 1.45)
             k.oak.brush, k.oak.shift = base * r.uniform(0.65, 1.9), r.uniform(0, 1, 2)
             k.oak.face([*ring, tip], x * cos(w) + y * sin(w), [(0, 0), (0.3, 0), (0.15, -0.4)], probes=[tip + (x * cos(w) + y * sin(w)) * 0.1 + axis * 0.1] * 3)
 
 
-def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None, hidden=0):
-    """Brushwood for the ovens, in bundles, laid up like tiles: a row less wide on every other. Its ends look at the lane. Something
-    stands before the lowest `hidden` rows."""
+def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
+    """Brushwood for the ovens, in bundles, laid up like tiles: a row less wide on every other. Its ends look at the lane."""
     if s is None:
         s, u = foot.side(u[0], 0.0, turn), (0.0, u[1] - u[0])
         foot.stops(k, s, (u[0] - 0.12, u[1] + 0.12), (d[0] - 0.14, d[1] + 0.42), rows * 0.29 + 0.42)
@@ -735,7 +736,7 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None, hidden=0):
                 back, front = (foot.under_side(s, x, e) + size + 0.29 * j + r.uniform(-0.02, 0.03) for e in d)
                 shift = r.uniform(-0.09, 0.09)
                 faggot(k, s.at(x + r.uniform(-0.03, 0.03), back, d[0] + shift), s.at(x + r.uniform(-0.03, 0.03), front, d[1] + shift), size * r.uniform(0.92, 1.06), r, tone,
-                       j >= rows - 2 or x < u[0] + size + inset + 0.01 or x > u[1] - 3 * size - inset, j == rows - 1, j >= hidden)
+                       j >= rows - 2 or x < u[0] + size + inset + 0.01 or x > u[1] - 3 * size - inset, j == rows - 1)
             x += 2 * size + 0.005
 
 

@@ -1207,11 +1207,11 @@ def on_its_shafts(k, foot, u, d, turn, r):
 @place("wall_bakers", 3)
 def bakers(k, foot, r):
     """The brushwood of three bakers, by the Harne Gate, where it comes in. Each has his own way to stack it."""
-    faggots(k, foot, (254.0, 261.6), (0.6, 1.9), 7, r, hidden=2)
+    faggots(k, foot, (254.0, 261.2), (0.6, 1.9), 6, r)
     faggots(k, foot, (254.6, 260.4), (3.3, 4.5), 4, r, tone=1.25)
     shed(k, foot, 263.0, 6.6, 3.2, back=4.0, front=2.5, roof="boards", sides=("low", "low"), within=filled("brush", up=0.95), r=r, bay=3.3)
     cordwood(k, foot, (271.0, 276.8), (0.7, 1.8), 1.9, r)
-    faggots(k, foot, (272.0, 276.2), (3.4, 4.6), 3, r, tone=0.85)
+    faggots(k, foot, (272.0, 276.2), (3.4, 4.6), 2, r, tone=0.85)
     fence(k, foot, [(253.0, 9.6), (253.0, 12.4), (262.0, 12.8)], "wattle", 1.15, r=r)
     fence(k, foot, [(268.0, 13.0), (279.0, 13.2), (279.0, 0.5)], "wattle", 1.15, r=r)
     buttress(k, foot, 282.6, r, time="old", high=8.8, wide=2.3)
