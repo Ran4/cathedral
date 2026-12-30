@@ -17,13 +17,16 @@ for i in range(3): json.dump(m[i::3], open('$L/mal%d.json' % i, 'w'))"
 {
   for i in 0 1 2; do echo "ingang$i $H/ingang.py $L/mal$i.json"; done
   echo "ingang3 $H/ingang.py $H/indata/mal2.json"
-  for t in gang hinder prova_vagar tak; do echo "$t $H/$t.py"; done
+  for t in personer gang hinder prova_vagar tak; do echo "$t $H/$t.py"; done
+  echo "farg scripts/murfot_soder/farg.py ${*:-$ALLA}"
   for n in ${*:-$ALLA}; do for t in svavar krock stoppar; do echo "$t-$n $H/$t.py $n"; done; echo "fronts-$n scripts/tally/fronts.py $n"; done
 } | xargs -L1 -P"${SAMTIDIGT:-4}" sh -c 'n=$0; $PY "$@" > $L/$n.log 2>&1 || echo "avbruten: $n" >> $L/fel'
 cat $L/fel 2>/dev/null
 echo "utanför gränserna: $(cat $L/fronts-*.log | grep -c WRONG)"
+echo "för starka färger (ska vara tomt): $(cat $L/farg.log)"
 echo "hörn utan hinder: $(cat $L/stoppar-*.log | awk '/^summa/ {n += $2} END {print n + 0}')"
 echo "hinder.py: $(grep 'fel:' $L/hinder.log)"
+echo "rollistan: $(tail -1 $L/personer.log) (0 ska det vara)"; grep FEL $L/personer.log
 grep 'i vagen' $L/gang.log
 echo "tak.py: $(tail -1 $L/tak.log)"
 echo "mål som inte nås: $(cat $L/ingang?.log | grep ' mal ' | grep -vc nadd) av $(cat $L/ingang?.log | grep -c ' mal ')"
