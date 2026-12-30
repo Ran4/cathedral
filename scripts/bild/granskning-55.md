@@ -1,6 +1,6 @@
 # Granskning av formerna i bygge 55
 
-Status 2026-12-30, 18:15: **inget slutligt ja är givet.** Platserna är dömda ur blad som är äldre än de senaste rättelserna. De tio sträckorna
+Status 2026-12-30, 18:05: **inget slutligt ja är givet.** Platserna är dömda ur blad som är äldre än de senaste rättelserna. De tio sträckorna
 emellan och trappan vid Stone Gate är dömda ur nya blad från Blender, men också de före rättelserna (`632f35b` och `d548559`).
 
 **Vad jag har sett:** `lage-2026-12-30.jpg` (norr och öster), `ritat-i-blender-2026-12-30.jpg` och `efter-rattelserna-snabbritare.jpg` (söder och
@@ -68,8 +68,8 @@ De ska vara vardag mellan platserna, så ett ja här betyder att de fyller sin l
 
 ## Den enkla formen
 
-Den tar över 95 m från **sträckans mitt**, inte från saken. Därför ser man den på närmare håll än 95 m: strävpelaren i `wall_stair` från 54 m,
-veden där från 57, tvätten i `wall_alley` från 61 och veden där från 64. Den måste alltså likna mer än den gör nu.
+Den tar över 95 m från **sträckans mitt**, inte från saken. Därför ser man den på närmare håll än 95 m: veden i `wall_stair` från omkring 60 m, tvätten i `wall_alley` från 62, veden där från 66 och
+strävpelaren i `wall_stair` från 79. Räknat från platser på gatan, med fri sikt. Den måste alltså likna mer än den gör nu.
 
 | Sak | Ljuset, enkel mot riktig, i samma bild | Ändra |
 |---|---:|---|
