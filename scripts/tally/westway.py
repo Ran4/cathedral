@@ -212,7 +212,7 @@ def lamp_row(k, f, r):
         inner = half - 0.009
         k.plain(k.dark, g, (-inner, inner), (0.018, high), (-inner, inner), dull((0.020, 0.019, 0.018) if i == 2 else (0.110, 0.082, 0.038)), skip="dub", spread=0.05)
         k.dark.brush = iron
-        k.lathe(k.dark, g, [(half * 1.40, high), (half * 0.40, high + half * 0.8), (0.0, high + half * 0.9)], n=4)
+        k.lathe(k.dark, g, [(half * 1.32, high), (half * 0.40, high + half * 0.8), (0.0, high + half * 0.9)], n=4)
         k.pole(g.at(0, high + half * 0.7, 0), g.at(0, high + half + 0.06, 0), 0.006, iron, k.dark, 4, 1.0, ends=False)
     k.pole(f.at(0.80, 2.185, 0.025), f.at(0.80, 2.205, 0.090), 0.009, iron, k.dark, 4, 1.0)
     g = f.on(0.80, 2.17, 0.084)

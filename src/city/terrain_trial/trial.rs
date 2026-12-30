@@ -227,10 +227,22 @@ fn the_town_stands_on_the_terrain_with_an_unchanged_plan() {
             assert!(moved < 0.0002, "{name} moved {moved} m from {a} to {b}");
         }
     }
+    // The glaziers have hung their lights on a wall that only this city has (`YARDS` in `fronts.rs`). In the
+    // other they would hang in the air.
+    const HUNG: &str = "Front of the wall under the Dawn Bearer: ";
+    let mut hung = 0;
     for name in raised.keys().filter(|name| !flat.contains_key(*name)) {
         let walls = name.starts_with("Terrace");
-        assert!(walls || name.starts_with("House footings"), "{name} is new");
+        let lights = name.starts_with(HUNG);
+        hung += usize::from(lights);
+        assert!(
+            walls || lights || name.starts_with("House footings"),
+            "{name} is new"
+        );
     }
+    // Near by and far away, each in some materials. All of it is new here.
+    assert!(hung > 6, "{hung}");
+    assert!(!flat.keys().any(|name| name.starts_with(HUNG)));
     let on_ground = |at: Vec3| view.ground(at.xz());
     let on_house = |id: &'static str| {
         let lift = view.town_lift(id);
