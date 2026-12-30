@@ -106,6 +106,9 @@
             "path": "features/vertikalitet/M13_stadsportarna.md"
         },
         {
+            "path": "features/vertikalitet/M14_stadsmuren.md"
+        },
+        {
             "path": "features/jamnare_bildrutor.md"
         },
         {
@@ -116,6 +119,9 @@
         },
         {
             "path": "features/arenden_mellan_klockorna.md"
+        },
+        {
+            "path": "features/runt_sakerna_vid_dorrarna.md"
         },
         {
             "path": "features/ingen_star_i_nagon.md"

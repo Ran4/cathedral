@@ -35,13 +35,15 @@ features/vertikalitet/M9C_bellfoot.md ⟨par 37⟩ [klar i develop, folk tar vä
 features/vertikalitet/M9D_sista_biten_mot_bellstand.md [klar i develop (51)]
 features/vertikalitet/M10A_norra_portstrak.md ⟨par 38⟩ [klar i develop: portvägen (50) och murarmästarens gata (51)]
 features/vertikalitet/M10B_vastra_handelsgardar.md ⟨par 38⟩ [husen innanför Wool Gate i develop (50)]
-features/vertikalitet/M13_stadsportarna.md [River Gate godkänd som förhandsbild (1081) och skrivs till 53, Stone Gate, Wool Gate, Harne Gate och Reed Postern är förslag och väntar på beslut]
+features/vertikalitet/M13_stadsportarna.md [fyra portar i 53 och godkända, hällar och slaglist rättas till 54, Reed Postern vilar]
+features/vertikalitet/M14_stadsmuren.md [skriven till 54: hela muren och tornen i portarnas sten, ett eget drag per sträcka, inte byggd]
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
 features/folket_arbetar.md ⟨solo⟩ [klar i develop, bördorna i 51]
-features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid trappan och Gradine i 52, åttio korta ärenden i 53]
+features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid trappan och Gradine i 52, åttio korta ärenden i 53. Kvar till 54: tjugo till, längs The Cut norrut]
 features/ingen_star_i_nagon.md ⟨solo⟩ [klar i develop (52): två minuter på ett dygn i den platta staden och en i den klättrande]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [andra bakningen i develop (52). Till 54: vägarna går runt tunnor och lådor vid dörrarna]
+features/runt_sakerna_vid_dorrarna.md ⟨solo⟩ [folk går runt tunnor, lådor, säckar och ved vid dörrarna. Skrivet till 54, bakas 2026-12-30]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en

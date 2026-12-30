@@ -13,7 +13,7 @@ use bevy::{
     ecs::system::SystemParam,
     prelude::*,
 };
-use cathedral_sim::Office;
+use cathedral_sim::{NavData, Office};
 
 use super::{
     CityPlan, CobbleRoadNetwork, CutMarginProfile, MeshData, add_barrel, point_in_polygon,
@@ -32,15 +32,17 @@ const DRAW_M: f32 = 60.0;
 const STARTLE: f32 = 2.0;
 const REARM: f32 = 2.6;
 const FLIGHT_S: f32 = 0.88;
+/// The people of the city go round every cask by a door, so the ground is shut to them as far as
+/// this from the middle of it, at the most (`door_props`).
+const ROUND_CASK_M: f32 = 1.2;
 
 // Single casks beside doors with room to get down and run. Use the actual
 // prop positions so the lids follow any street lift.
-const DOORS: [&str; 28] = [
+const DOORS: [&str; 24] = [
     "omb_i0315",
     "omb_i0400",
     "omb_f0328",
     "omb_i0075",
-    "omb_f0171",
     "omb_f0104",
     "omb_f0051",
     "omb_f0415",
@@ -52,12 +54,9 @@ const DOORS: [&str; 28] = [
     "omb_i0237",
     "omb_f0283",
     "omb_f0090",
-    "omb_i0232",
-    "omb_f0259",
     "omb_f0356",
     "omb_f0173",
     "named_masons_lodge",
-    "omb_i0253",
     "omb_f0033",
     "omb_f0424",
     "omb_i0459",
@@ -200,12 +199,8 @@ impl Street<'_> {
             Vec3::new(at.x, self.perches.stage, at.y)
         } else {
             let to = Vec3::new(at.x, self.ground(at), at.y);
-            if !self
-                .nav
-                .as_ref()?
-                .0
-                .segment_walkable_exact(from.as_dvec3(), to.as_dvec3())
-            {
+            let nav = &self.nav.as_ref()?.0;
+            if !nav.segment_walkable_exact(past_the_cask(nav, from, to).as_dvec3(), to.as_dvec3()) {
                 return None;
             }
             let step = at - from.xz();
@@ -248,6 +243,14 @@ impl Street<'_> {
         }
         None
     }
+}
+
+/// Where a hop from here is over ground that is open to people. From a lid that is some way on.
+fn past_the_cask(nav: &NavData, from: Vec3, to: Vec3) -> Vec3 {
+    if nav.is_walkable(from.x.into(), from.z.into()) {
+        return from;
+    }
+    from + (to - from).with_y(0.0).normalize() * ROUND_CASK_M
 }
 
 fn arc(from: Vec3, to: Vec3, t: f32) -> Vec3 {

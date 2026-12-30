@@ -76,7 +76,9 @@ or to a stair.
 `bake_terrace_navigation.py` makes `assets/world/terraces/navigation.json` and
 `navigation.bin` from the graph of the level city, the ground and its walls. It is shut
 where a wall, a buttress, a rail or a stone beside a stair stands, and open where a stair
-goes through a wall. That takes about a minute and 1.2 GB of memory.
+goes through a wall. That takes about a minute and 1.2 GB of memory. The file that it writes
+over is a source as well: for what beside the doors has yielded to the people of a house, the
+ways that were laid again, and the places where people stand.
 
 ```sh
 uv run --script scripts/terrain/bake_terrace_navigation.py
@@ -106,7 +108,8 @@ The streets of this city come last of all. Begin where the change is.
 **A house, or something else that stops a body, in both cities:**
 
 1. `cargo test export_collision_footprints -- --ignored --nocapture` writes
-   `collision_footprints.json`. A house with a room that only the player goes into has a row
+   `collision_footprints.json`, and `door_props.json` with the barrels, crates, sacks and firewood
+   beside the doors. Those stop nobody, but people go round them. A house with a room that only the player goes into has a row
    in `src/city/carved.rs` and is written whole. What is put in the city after `build_city` is
    not in the file, and people walk through it.
 2. Keep a copy of `navigation.json`, and then `uv run scripts/bake_navigation.py` makes the
@@ -115,8 +118,19 @@ The streets of this city come last of all. Begin where the change is.
    roof, and a door hangs on the wall where it hung. The streets of the plan go round every
    house, also one with rooms. A way through an opened house has a row in `WAYS`, for
    otherwise nodes only lie along those streets. The log names the ways that something shuts.
-   **Before you try once more, take back the `navigation.json` of both cities** with
-   `git checkout`. Otherwise what a faulty bake moved stays where that put it.
+   What stands beside a door and would shut an alley, a door or a place goes into `cleared_props`,
+   and the game does not put it out in that city (`scripts/door_props.py`). So does one that would
+   take the last place where the people of a house can stand. That one is in `props_for_homes` as
+   well and yields in every bake after that, so take its name out when the door has moved. A way that people had,
+   and that the ground still lets be, is laid again if the streets would lead them a long way
+   round (`scripts/nav_links.py`). It keeps off the places where people stand if there is room.
+   Every door, place and company keeps the way that it had for as long as nothing shuts it, and
+   nobody gets a place where nobody stood unless ground has been opened there, for the bake does not
+   know all that stands about. All of these ways are written down, in `kept_ways` and `leaf_ways`.
+   The log names the ways that were lost and the houses that have no room left for their people. If a door has moved, what stands beside it has moved too: then
+   take steps 1 and 2 once more. The tests in `src/city/door_props` tell.
+   **Before you try once more, take back `navigation.json` and `navigation.bin` of both cities**
+   with `git checkout`. Otherwise what a faulty bake moved stays where that put it.
 3. `uv run scripts/bake_places.py`. Then `uv run scripts/nav_numbers.py COPY` tells which
    numbers have another place now, and what names them: a shelter, whose `route_node` is set
    by hand, or a line of the code.
@@ -132,6 +146,16 @@ are. After step 1, `bake_navigation.py --opened-only` and then `bake_terrace_nav
 --opened-only` write the new ground alone. They stop if a cell has shut. No number gets another
 place, and the saves from before still load. The streets do not make use of the new ground until
 the next full bake, and until then `--check` without `--opened-only` says that they differ.
+
+**Something new stands in the way in both cities, and nothing is gone:**
+
+After step 1, `uv run --script scripts/shut_streets.py` leads people round it in both cities, and
+the same with `--check` says whether it would make the same again. It lays again only the links
+that are shut, from the last node before the thing to the first after it. Every other link and
+number stays, so that people go where they went. After a full bake one of them can find a door by
+another street: thirteen tests failed that way once. Then steps 3 and 4 and 11. It stops if a door
+or a place is shut, and then a full bake has to find another. New ground is not made use of, and
+`--check` of the full bakes says that they differ.
 
 **The ground, a wall or a stair:**
 

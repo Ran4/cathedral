@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **River Gate, Stone Gate, Wool Gate och Harne Gate är i bygge 53**, sedda i spelet (1135). Reed Postern vilar.
+Status: 2026-12-30 · **River Gate, Stone Gate, Wool Gate och Harne Gate är i bygge 53** och godkända i spelet (1157). Till 54: hällarna, slaglisten över springan och fönstren på håll. Reed Postern vilar, men dess torn har murens sten (M14).
 
 # M13 · Stadsportarna, River Gate först
 
