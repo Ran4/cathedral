@@ -4,8 +4,8 @@
 //! Pocket produces PCM chunks directly: the first one arrives long before the
 //! sentence is finished, which is what makes a local voice feel immediate. The
 //! chunks are validated at this boundary and decoded here — base64 exists only
-//! on the worker's stdout, never in the game (D7/§7.1). Cloud TTS now shares the
-//! downstream PCM presentation path by incrementally decoding its WAV body.
+//! on the worker's stdout, never in the game (D7/§7.1). The cloud voices send the
+//! same PCM down the same path.
 //!
 //! Two asymmetries with the cloud path, both deliberate:
 //!

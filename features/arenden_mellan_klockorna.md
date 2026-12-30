@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **I bygge 51** (`08aebc2`), och trettio är ute mellan klockorna. Buden till Wickmarket är i 52. De extras ärenden och bytena i grupperna är i 53. Tjugo ärenden till är skrivna till 54, inte byggda. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
+Status: 2026-12-30 · **I develop sedan 51:** trettio är ute mellan klockorna. Sedan 52 står grupper vid trappan, på Gradine och på Fabric Way. Åttio korta ärenden för de extra invånarna är i 53. Tjugo till är skrivna till 54, inte byggda. Folk äger vem som går, vart och när. Figurer gör det som bärarna bär (962).
 
 # Ärenden mellan klockorna
 
