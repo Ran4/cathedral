@@ -367,15 +367,27 @@ def pound(k, foot, r):
     at = lambda a, d, turn=0.0: s.frame(a, foot.under_side(s, a, d), d).on(turn=turn)
     # A copper from a brewhouse, on its side, large enough to hide in.
     f = at(52.9, 11.7).on(0, 0.62, 0, turn=34, pitch=78)
-    copper = wares.colour((0.300, 0.118, 0.058))
-    rings = [(0.0, -0.62), (0.30, -0.58), (0.54, -0.42), (0.66, -0.12), (0.64, 0.24), (0.70, 0.30), (0.70, 0.34), (0.62, 0.32)]
-    hollow = [(0.62, 0.32), (0.58, -0.10), (0.40, -0.42), (0.0, -0.50)]
+    copper = lambda r_, g_, b_: wares.colour((r_, g_, b_))
     if foot.afar:
-        rings, hollow = [(0.0, -0.62), (0.54, -0.42), (0.66, -0.12), (0.70, 0.34)], [(0.70, 0.34), (0.0, -0.50)]
-    k.tint(k.dark, copper, 0.0 if foot.afar else 0.05)
-    k.lathe(k.dark, f, rings, 6 if foot.afar else 16)
-    k.tint(k.dark, copper * 0.30, 0.0 if foot.afar else 0.05)
-    k.lathe(k.dark, f, hollow, 6 if foot.afar else 16)
+        for rings, dye in (([(0.0, -0.62), (0.54, -0.42), (0.66, -0.12), (0.70, 0.34)], copper(0.115, 0.055, 0.034)), ([(0.70, 0.34), (0.0, -0.50)], copper(0.030, 0.020, 0.015))):
+            k.tint(k.dark, dye, 0.0)
+            k.lathe(k.dark, f, rings, 6)
+    else:
+        # Black where the fire was, brown over that, and bright only at the lip, where hands and ladles have been. Inside it is dull.
+        for rings, dye in (([(0.0, -0.62), (0.30, -0.58), (0.46, -0.50)], copper(0.018, 0.015, 0.013)), ([(0.46, -0.50), (0.55, -0.40), (0.62, -0.25)], copper(0.036, 0.024, 0.018)),
+                           ([(0.62, -0.25), (0.66, -0.10)], copper(0.080, 0.042, 0.027)), ([(0.66, -0.10), (0.665, 0.06), (0.645, 0.22), (0.70, 0.31)], copper(0.118, 0.056, 0.033)),
+                           ([(0.70, 0.31), (0.71, 0.335), (0.685, 0.340)], copper(0.190, 0.088, 0.048)), ([(0.685, 0.340), (0.62, 0.300), (0.59, 0.05)], copper(0.058, 0.035, 0.025)),
+                           ([(0.59, 0.05), (0.52, -0.28), (0.30, -0.46), (0.0, -0.50)], copper(0.030, 0.021, 0.016))):
+            k.tint(k.dark, dye, 0.0)
+            k.lathe(k.dark, f, rings, 24)
+        # A seam with rivets, and two ears of iron to lift it by.
+        for i in range(20):
+            w = 2 * pi * i / 20
+            k.plain(k.dark, f.on(0.664 * cos(w), 0.02, 0.664 * sin(w), turn=90 - 180 * w / pi), (-0.013, 0.013), (-0.013, 0.013), (-0.006, 0.012), copper(0.200, 0.095, 0.052), skip="b", spread=0)
+        for w in (0.35, 0.35 + pi):
+            ear = [f.at((0.655 + e) * cos(w + t), y, (0.655 + e) * sin(w + t)) for t, e, y in ((-0.17, 0.0, 0.14), (-0.15, 0.10, 0.12), (0.0, 0.135, 0.11), (0.15, 0.10, 0.12), (0.17, 0.0, 0.14))]
+            for p, q in zip(ear, ear[1:]):
+                k.pole(p, q, 0.014, RUST, k.iron, n=5, thin=1.0, ends=False)
     tag(k, foot, f.at(0.0, 0.34, 0.70), s.out - s.along * 0.6, r, 0.22)
     foot.stops(k, s, (51.8, 54.0), (10.6, 12.8), 1.5)
     # Bales with cloth in them, and a chest.
