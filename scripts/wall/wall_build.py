@@ -138,7 +138,7 @@ def far(piece, crown=True):
             r = np.random.default_rng(900 + 31 * piece.edge + piece.first)
             y, d, pitch = WALK + w.FLOOR, (w.OVER - 0.46, w.OVER), piece.bay / 3
             for a, b in zip(us, us[1:]):
-                w.slab(k, k.wall, s, (a, b), (y, y + 0.72), d, base((a + b) / 2, 9.0) * 0.96, "fb", 41, y + 2.2)
+                w.slab(k, k.wall, s, (a, b), (y, y + 0.72), d, base((a + b) / 2, 9.0) * 0.81, "fb", 41, y + 2.2)
             for i in range(piece.count * 3):
                 c = piece.u0 + pitch * (i + 0.5)
                 full = w.noise([(c * 0.045, 0.0, piece.edge)], 51)[0] > 0.22
@@ -147,7 +147,7 @@ def far(piece, crown=True):
                 r.random(4 if full else 2)
                 if not lost:
                     half = pitch / 2 if full else 0.80
-                    w.slab(k, k.wall, s, (c - half, c + half), (y + 0.72, y + 1.95), d, base(c, 9.0) * 0.97, "fb", 42, y + 2.3)
+                    w.slab(k, k.wall, s, (c - half, c + half), (y + 0.72, y + 1.95), d, base(c, 9.0) * 0.82, "fb", 42, y + 2.3)
     if piece.edge == 2:
         s = w.faces(piece)[0]
         mid = Side(s.o - s.out * THICK / 2, s.along, s.out)

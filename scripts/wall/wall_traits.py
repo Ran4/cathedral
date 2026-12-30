@@ -310,7 +310,8 @@ def gaol(k, s):
     # Its lime, room by room. The lower one was blacker, for they had a fire there.
     def coat(u, y):
         wear = noise([(u * 0.30, y * 0.36, 4.0)], 91)[0] + 0.55 * noise([(u * 0.95, y * 0.95, 2.0)], 92)[0] + 0.30 * noise([(u * 2.6, y * 2.6, 7.0)], 93)[0]
-        level = 0.02 if y < STOREY else 0.16 if y < 2 * STOREY else -0.10
+        # Where the fire was, down by the floor, the heat has taken all of it.
+        level = (0.02 if y < STOREY else 0.16 if y < 2 * STOREY else -0.10) - 1.6 * np.exp(-(((u - GAOL - 5.0) / 2.2) ** 2) - (max(y, 0) / 1.3) ** 2)
         edge = min(roof(u) - 0.12 - y, u - left, right - u, abs(y - round(y / STOREY) * STOREY) - 0.20 if y > 1.5 else y - 0.1)
         for h in holes[:2]:
             edge = min(edge, max(h[0] - 0.36 - u, u - h[1] - 0.36, h[2] - 0.24 - y, y - h[3] - 0.32))
