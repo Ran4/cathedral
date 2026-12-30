@@ -40,6 +40,12 @@ Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 
 
 En tråd på datorn går genom Remote Control, när användaren har kopplat in den. Den heter `cathedral-datorn` och mappen är `/home/ran/src/rust/cathedralbevy`. Högst en tråd åt gången gör något tungt där. På datorn går alla byggen och körningar genom tjänsten `cathedral-alibi-build` (se `CLAUDE.md`), och tjänstens kö sköts av en enda tråd.
 
+**Så når en tråd tjänsten.** Tråden arbetar i en egen kopia (git worktree), men tjänsten läser bara kön i huvudmappen. Kör du `worker.py submit` ur din egen kopia hamnar jobbet i en kö som ingen läser, utan felmeddelande.
+1. Skriv jobbet i huvudmappens `…/m0_dev/owner/jobs/<namn>.sh`. Jobbet startar i huvudmappen, så börja det med `cd` till din egen kopia.
+2. Skicka det med `cd /home/ran/src/rust/cathedralbevy` först, och sedan kommandot i `CLAUDE.md`.
+3. Kom inte jobbet igång: säg till, och kör det inte direkt i stället. Det som startas utanför tjänsten hålls på de åtta små kärnorna.
+4. Byt aldrig gren och ändra inga andra filer i huvudmappen. Användaren spelar därifrån.
+
 ## Läget 2026-12-30
 
 - **develop** har bygge 52 och rösterna från ElevenLabs. Allt är grönt.
