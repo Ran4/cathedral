@@ -19,7 +19,7 @@ features/vertikalitet/M11_wickmarket.md [klar i develop, med enklare former på 
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩ [klar i develop: sex gator (46 och 49), lyktor och yrken (50)]
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩ [gränden på muren och Maren's Slip i develop (50), River Cartway och gården bakom tullmagasinet till 51, kvar: resten av bakgatorna]
 features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [ur bilds promenad 954, formerna skrivna, inte mätt eller ritat]
-features/vertikalitet/M5D_kyrkans_gard.md ⟨par 32⟩ [till 54: skriven på vertical/t10-54-oster, förslag i Blender, inte byggd]
+features/vertikalitet/M5D_kyrkans_gard.md ⟨par 32⟩ [till 54: ja från bild och orkestratorn, koden levererad, inte byggd]
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, kvar: checklistan sist i filen]
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩ [klar i develop (47), småfelen rättade i 49, med smedja och folk vid härdarna]
 features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [klar i develop, Tanners' Slip med stenhällar sedan 49]

@@ -30,7 +30,7 @@ Vad folk gör där är min tolkning av deras blad. Simuleringen skickar ingen di
 ## Gatan
 
 Muren gör vägen smal och låter den öppna sig igen. Torget med brunnen är det öppna som är kvar. **Inga hus flyttas, inget blir högre, inga dörrar rörs.**
-Fri bredd mellan hinder och vägg, räknad ur planen (folks gräns i 1163 är 2,4 m, eller 1,6 m på högst 5 m):
+Fri bredd mellan hinder och vägg, minst så mycket, räknad ur planen (folks gräns i 1163 är 2,4 m, eller 1,6 m på högst 5 m):
 
 | Var | Fritt |
 |---|---|
@@ -42,7 +42,7 @@ Fri bredd mellan hinder och vägg, räknad ur planen (folks gräns i 1163 är 2,
 | Mellan ingens remsa och `omb_f0405` | 6,4 m |
 | Vid korsningen, från muren till `omb_f0293` | 9,7 m |
 
-**Grigor Pike** (`p009u`) börjar dagen under trädet och går ut genom grinden, 22 m till närmaste gatunod (folk, 1226).
+**Grigor Pike** (`p009u`) börjar dagen på gräset innanför muren i väster och går ut genom grinden, 22 m till närmaste gatunod (folk, 1226).
 
 Ingen vagnsväg går inom 60 m (folk, 1163).
 
@@ -51,8 +51,8 @@ Ingen vagnsväg går inom 60 m (folk, 1163).
 * **Formen** är `scripts/tally/parish.py`, i kartans mått, med marken ur `scripts/tally/ground/parish_close.json` (`ground.py`). Raden heter `PARISH` i `streets.py`.
   Packas som en gata: `pack.py -- --fronts parish_close`.
 * **I spelet** är den en rad i `YARDS` i `src/city/fronts.rs`. Spak: `CATHEDRAL_NO_FRONTS=parish_close`.
-* **Hindren** är `thing` i `assets/places/parish_close.tsv`, 38 stycken i varje stad: murarna, grindens stolpar och bänkar, den öppna grinden, skjulet, trädets
-  stam och klykor, pallen och halmen, brunnen med ämbarna, och remsan. De kräver att näten bakas om. Löv, gräs, fallfrukt, träflis, brunnens hällar och
+* **Hindren** är `thing` i `assets/places/parish_close.tsv`, 38 stycken i varje stad: murarna, grindens stolpar och bänkar, den öppna grinden, skjulet och
+  huggkubben, trädets stam, klykor och låga grenar, pallen och halmen, brunnen med ämbarna, och remsan. De kräver att näten bakas om. Löv, gräs, fallfrukt, träflis, brunnens hällar och
   mätsnöret, som man kliver över, stoppar ingen.
 * **Lyktan** hänger i grinden på en egen krok, 2,7 m över marken (`scripts/tally/lanterns.py`).
 * **Det som står fritt kastar skugga,** både sten och trä, också i den enkla formen. På gator är den av, för där kastar huset bakom. Det gäller nu alla gårdar i `YARDS`.
