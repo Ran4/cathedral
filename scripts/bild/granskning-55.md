@@ -1,18 +1,18 @@
 # Granskning av formerna i bygge 55
 
-Status 2026-12-30, 18:05: **inget slutligt ja är givet.** Platserna är dömda ur blad som är äldre än de senaste rättelserna. De tio sträckorna
-emellan och trappan vid Stone Gate är dömda ur nya blad från Blender, men också de före rättelserna (`632f35b` och `d548559`).
+Status 2026-12-30, 18:20. **Formen är godkänd för nio platser i söder och väster och nio av de tolv fronterna.** De får packas slutligt när
+småsakerna i tabellen är rättade; de behöver inte visas igen före packningen. Tre fronter och tre sträckor har en ändring kvar. Norr och öster väntar
+på nya bilder. **Sista ordet sägs i spelet**, för inget här är sett där.
 
-**Vad jag har sett:** `lage-2026-12-30.jpg` (norr och öster), `ritat-i-blender-2026-12-30.jpg` och `efter-rattelserna-snabbritare.jpg` (söder och
-väster), i full storlek. Dessutom har jag ritat dagens kod från gatan med snabbritarna (`titt.py` på `fff30df`, `fort.py` på `a865dbd`). De visar form
-och läge men inte färg och ljus. Söders snabbritning gjordes utan målade bilder. De nya bladen ligger i projektets filer, i
-`bygge-55/soder-emellan/` och `murfot-norr-1/`.
-**Vad jag inte har sett:** något i spelet, något i den platta staden, och fronterna mitt emot.
+**Vad jag har sett:** de första tre bladen i full storlek, de nya bilderna av de sju platserna (`bygge-55/soder-platser/`) och av de tolv fronterna
+(`mitt-emot-55/`), alla i Blender, den klättrande staden, dag. Med snabbritaren `fort.py`, som visar form men bara ungefärlig färg: alla nio platserna i
+den platta staden, deras enkla form på 95 m, och sju av de rättade sträckorna.
+**Vad jag inte har sett:** något i spelet, fronterna i platta staden eller på håll, och natt och regn.
 
-**Provat i en egen kopia** med snabbritaren, sedan återställt: förslagen för slussluckorna, hjulmakaren, murarna, ugnen och gaturensarna (de som
-är märkta *provat*). Övriga förslag är inte provade.
+**Provat i en egen kopia** med snabbritaren, sedan återställt: det som är märkt *provat*. Övriga förslag är inte provade.
 
-Orden: **ja, preliminärt** = formen håller, visa den igen efter rättelserna. **Nej** = ändra det som står och visa igen.
+Orden: **ja till formen** = får packas slutligt efter det som står under Ändra. **Ja, preliminärt** = formen håller, visa den igen efter
+rättelserna. **Nej** = ändra det som står och visa igen.
 
 ## Norr och öster
 
@@ -34,23 +34,24 @@ Orden: **ja, preliminärt** = formen håller, visa den igen efter rättelserna. 
 
 ## Söder och väster
 
-| Plats | Dom | Ändra |
+Dömt ur `68bc8117`. Alla nio läses också i den platta staden, och den enkla formen har samma siluett och läge på 95 m (*sett i snabbritaren*; för barken,
+stöttorna, båten och sadlarna skymmer ett hus eller tornet nästan allt från gatan på det hållet).
+
+| Plats | Dom | Ändra före packningen |
 |---|---|---|
-| `wall_river`, det gamla Stone House | **ja, med en ändring** | Kärran bakom gallret är svart mot svart. Hjulen från 0,70 till 0,95 m radie, stängerna med 0,24 m mellanrum i stället för 0,178, och kalkad vägg bakom |
-| `wall_loads`, stallet och bommen | **ja, preliminärt** | Facket med tre namn läses direkt |
-| `wall_sacks`, säckarna | **ja, preliminärt** | De nya säckarna är rätt. Visa dem i Blender från `kv-N-01` |
-| `wall_slips`, arrendena | **visa igen** | Linet är omgjort och bara sett i snabbritaren. Kanten på det är en rak grön låda: låt stråna spreta |
-| `wall_bark`, barkkvarnen | **ja, preliminärt** | Siluetten är stark. Barkens ändar ska vara bruna, inte rosa |
-| `wall_shores`, stöttorna | **ja, preliminärt** | Visa en av tavlorna på 4 m |
-| `wall_boat`, båten | **ja, preliminärt** | Bäst i söder |
-| `wall_saddles`, packsadlarna | **nej** | Bladet visar den gamla, åt fel håll. Under taket är det nästan svart. Visa den från `SM15` klockan 9 och 12. Ändra den tomma kroken, se "Samma idé" |
-| `wall_barrow`, handkärrans hus | **ja, preliminärt** | |
+| `wall_river`, det gamla Stone House | **ja till formen** | Kärran, kedjan och låset syns nu mot den kalkade väggen |
+| `wall_loads`, stallet och bommen | **ja till formen** | |
+| `wall_sacks`, säckarna | **ja till formen** | |
+| `wall_slips`, arrendena | **ja till formen** | Linet är blått från gatan. Litet: närmast stängslet är ytan en slät grön filt, släpp fram fler strån i den yttersta metern |
+| `wall_bark`, barkkvarnen | **ja till formen** | 1. Taket över barken är öppet i nocken: på gaveln (`S-04`) ser man himlen mellan de två halvorna. Lägg en nockbräda. 2. I bilden `oket` svävar en tunn rad takbrädor ovanför kvarnens takfot med himmel under |
+| `wall_shores`, stöttorna | **ja till formen** | |
+| `wall_boat`, båten | **ja till formen** | Bäst i söder |
+| `wall_saddles`, packsadlarna | **ja till formen** | Ljust tak, tavla med streck som går att räkna, och grimman över en tom plats. Samma öppna nock på gaveln (`V-05b`): lägg en nockbräda |
+| `wall_barrow`, handkärrans hus | **ja till formen** | |
 
 ## Sträckorna emellan
 
-**Mycket av detta är redan ändrat av ägarna** (`fe64e74` i söder och `4a3e05a` i norr, 18:04): riset, flätverket, de svarta räckena, planken vid
-strävpelaren, stängslet framför riset, garnet och trappan på håll. Jag har läst ändringarna i koden men inte sett dem i bild, så domen står kvar
-tills de är ritade. **Kvar att ändra:** veden i `wall_alley`, gaveln i `wall_west`, och ved och flätverk i sin enkla form.
+Rättade i `68bc8117`. Sju är sedda igen, med snabbritaren från gatan åt båda håll: `alley`, `west`, `mended`, `ovens`, `yarn`, `byre` och `corner`.
 
 De ska vara vardag mellan platserna, så ett ja här betyder att de fyller sin längd utan att störa.
 
@@ -58,17 +59,20 @@ De ska vara vardag mellan platserna, så ett ja här betyder att de fyller sin l
 |---|---|---|
 | `wall_reed`, halmskjul med tunnor | **ja, preliminärt** | |
 | `wall_watch`, vaktens trappa | **ja, preliminärt** | Bara på nära håll. Trappan på håll, se nedan |
-| `wall_corner`, ved bakom stängsel | **ja, preliminärt** | Riset i hörnet rättas som hos bagarna |
+| `wall_corner`, ved bakom stängsel | **ja, preliminärt** | |
 | `wall_stair`, trappa och kåltäppa | **ja, preliminärt** | Bäst av de tio, för täppan syns från gatan |
-| `wall_alley`, ved och tvätt | **ja, med en ändring** | Veden är samma trave som i `wall_reed` och `wall_stair`. Dela den i två korta med en lucka emellan, en på 1,9 m och en nästan slut på 0,6 m |
-| `wall_west`, två skjul | **ja, med en ändring** | Det första man ser är en stor, nästan svart gavel. Kalka den (omkring 0,55, 0,52, 0,45). Verktygen i det andra skjulet syns knappt, och vakten har likadana: de behövs inte |
-| `wall_mended`, strävpelare och plank | **nej** | Tornet skymmer planken från ena hållet, och från det andra är de en prick. Flytta dem från u 100,1–107,1 till **u 84,2–92,2**, intill pelaren, och gör traven 1,6 m hög. *Provat: då syns pelare och plank som en sak från tre kameror, även den bakom tornet.* Det blir 49 m till veden i `wall_alley` |
-| `wall_ovens`, ris och tunnor | **nej** | Stängslet är 1,25 m och står mellan gatan och riset, så platsen är ett stängsel. Sänk det flätade mot gatan till 0,7 m, och låt riset gå upp till 1,6 m |
-| `wall_yarn`, plank och garn | **nej** | Garnet läses som vimplar. En härva var 0,45 m utan hål i raden, 0,28 m bred och 0,9 m lång. Helst hela den ena linan blå och hela den andra röd, så skiljer de sig från den blandade linan i `wall_leases`. Planken ska inte gå att se igenom |
-| `wall_byre`, ris och hage | **nej** | Hagen och skjulet är bra. Från gatan ser man först riset, och det är svarta stockar. Rättas som hos bagarna |
+| `wall_alley`, ved och tvätt | **ja, preliminärt** | Två travar, en hel och en nästan slut |
+| `wall_west`, två skjul | **ja, preliminärt** | Den svarta gaveln är borta från söder. Från norr är det andra skjulets brädgavel stor och mörk men läses som brädor |
+| `wall_mended`, strävpelare och plank | **ja, preliminärt** | Pelaren och planken syns ihop från gatan |
+| `wall_ovens`, ris och tunnor | **ja, med en ändring** | Riset syns nu över stängslet. Knippena, se nedan |
+| `wall_yarn`, plank och garn | **ja, preliminärt** | En blå och en röd lina, och tät brädtrave. Visa garnet på 6 m i Blender, så att det inte läses som vimplar |
+| `wall_byre`, ris och hage | **ja, med en ändring** | Knippena, se nedan |
 
-**Flätverket** (`wattle`) läses som en stor korg. Varje band är 11,5 cm högt och stolparna står exakt 0,60 m isär. Variera banden mellan 7 och
-14 cm och stolparna mellan 0,45 och 0,80, och ta bort skuggan från under- till överkant på varje band. Det kostar inga trianglar.
+**Knippena av ris** (`faggots`, tre sträckor och bagarna i norr): gaveln mot gatan läses nu som ris. Men från sidan är varje knippe en slät sexkantig stock,
+och färgen är nära orange. Inga fler kvistar behövs. Ge i stället de sex långsidorna olika ton, ungefär 0,6 till 1,3 omväxlande, och ta ner rödheten
+en bit mot gråbrunt. Det kostar inga trianglar.
+
+**Flätverket** (`wattle`) är rättat och läses inte längre som en korg.
 
 ## Den enkla formen
 
@@ -84,7 +88,7 @@ strävpelaren i `wall_stair` från 79. Räknat från platser på gatan, med fri 
 | Flätat stängsel | 0,8 | Ådringen ska ligga ner. Nu blir flätverket ett plank |
 | Plank på strö | 0,8 | Gavlarna lika ljusa som långsidan |
 
-Talen är mätta i bilderna över ett område där lite av bakgrunden är med, så skillnaden är snarast större.
+**Rättat av ägarna i `4a3e05a` och `68bc8117`,** men de nya är inte mätta. Talen är mätta i bilderna över ett område där lite av bakgrunden är med, så skillnaden är snarast större.
 
 ## Samma idé två gånger
 
@@ -95,13 +99,29 @@ Talen är mätta i bilderna över ett område där lite av bakgrunden är med, s
 | **Ved och ris** | galleriet `omb_i0240` och nästan alla sträckor | Galleriet är det man ska minnas. Därför bort med riset vid ugnen mitt emot |
 | **Udda dörrar, luckor och brädor** | stängslet på lott 2, fronten `omb_i0015`, båten | Ja till alla tre om färgerna skiljer sig. Luckorna får inte ha båtens rött och grönt |
 | **Vedtravar** | `wall_reed`, `wall_alley`, `wall_stair`, i skjulet i `wall_corner` | Får vara vardag, men de tre fria ska inte vara lika. `wall_alley` ändras |
+| **Last i bommen** | fronterna 1, 8, 11 och 12 | Hinkarna och balen är det man minns på 1 och 8. På 11 tar falluckan över, och på 12 dammet. Säckarna i de bommarna får vara vardag |
 | **Garn över gatan** | `wall_leases`, `wall_yarn` | Blandade färger i norr, en färg per lina i söder |
 | **Skjul med verktyg** | `wall_watch`, `wall_west` och flera av arrendena | Vakten behåller dem. I väster behövs de inte |
 | **Kärror** | Stone House, handkärrans hus, hjulmakaren, gaturensarna, klockformarna | Handkärran i gården med klockformarna stryks |
 
 ## Mitt emot
 
-Inga bilder ännu. Idéerna är sedda i koden och krockar inte med annat än det som står ovan. De tre vadderade rockarna får inte ha pålarnas färger.
+Dömt ur `11bcb2a` i Blender på dagen, den klättrande staden. Platta staden, lyktljus och den enkla formen är inte sedda.
+
+| Hus | Dom | Ändra före packningen |
+|---|---|---|
+| 1. Hinkarna i bommen | **ja till formen** | |
+| 2. Väggen av felbrända pannor | **ja till formen** | Starkast av de tolv |
+| 3. Galleriet fullt av ved | **ja till formen** | |
+| 4. De tre rockarna | **ja till formen** | Läses som tre karlar. Litet: fållen är en rund ring som på en lampskärm. Tryck ihop den framifrån och bak, till omkring hälften |
+| 5. Luckorna från andra hus | **ja till formen** | |
+| 6. Krogen | **ja till formen** | Bladen bär huset. Ruskan är liten och mörk mot ett mörkt hus: gör den omkring en och en halv gång så stor |
+| 7. Lakanen | **ja till formen** | |
+| 8. Den fulla luckan | **ja till formen** | |
+| 9. Det röda burspråket | **ja, med en ändring** | Nu läses det som en röd dörr. Gör det bredare och djupare: `oriels` från `(0.85, 1.0)` till `(1.45, 1.15)`. *Provat: då är det ett rött burspråk också från 40 m, för 34 trianglar till.* Rött får det vara, det hör ihop med den röda namntavlan i stallet mitt emot |
+| 10. Barnens tavlor | **ja till formen** | Katten syns från gatan |
+| 11. Säcken i falluckan | **ja, med en ändring** | Falluckan syns bara från gränden, och från gatan är huset ännu en last i en bom, som hus 1, 8 och 12. Byt plats på dem: falluckan på gatusidan, `("trap", -0.02)`, och listen runt gaveln, `("ledge",)`. *Provat: säcken sticker ner ur golvet över gatan mellan portarna, syns från `mitt-sacks-s2` och på 14 m, för lika många trianglar* |
+| 12. Barkdammet | **nej** | Fronten blir svagt rosa, och rosa puts finns redan på flera hus i staden. De bleka fälten efter luckorna, som gör det till damm och inte färg, finns inte i koden: `stain` gör bara mörkare. 1. Lägg ett blekt fält i luckans form, med skarp kant, bredvid varje fönster. 2. Färga timret mer (0,30 till 0,55) och markisen (omkring 0,8). *Provat bara punkt 2: fronten blir rödare men det räcker inte ensamt.* |
 
 ## Går att döma i Blender
 
@@ -119,17 +139,36 @@ Form, siluett, läge, vad som skymmer vad, om gatan blir smalare, om platsen gå
 
 ## Kamerorna till natten
 
-`indata/kameror-55.tsv` har 153 lägen, och `korningar55.py` gör dem till 13 körningar med 345 bilder i `indata/korningar-55.tsv`. Räknat är 39 minuter
-tillsammans, och därtill 13 starter av spelet. Det är inte provkört.
+`indata/kameror-55.tsv` har 154 lägen, och `korningar55.py` gör dem och disets lista till 25 körningar med 446 bilder i `indata/korningar-55.tsv`. Räknat är knappt en
+och en halv timme tillsammans, och därtill 25 starter av spelet. Det är inte provkört.
 
 | Jobb | Bilder | Vad |
 |---|---:|---|
 | `55-a-ringen` | 52 | samma kameror som i 53, med 1 000 extra. Lägg dem bredvid 53. Sex lägen i väster är flyttade in innanför muren |
-| `55-b-platser` | 110 | varje plats i sitt eget ljus: söder 9:30, norr 13, öster och nordväst 15, väster 17:36. De avgörande också i platta staden |
+| `55-b-platser` | 111 | varje plats i sitt eget ljus: söder 9:30, norr 13, öster och nordväst 15, väster 17:36. De avgörande också i platta staden |
 | `55-c-ljus` | 155 | de 18 som alltid tas, och kväll, natt och regn |
 | `55-d-byte` | 16 | åtta platser på 97 och 93 m. Bilderna i ett par ska se lika ut |
 | `55-e-folk` | 12 | The Cut klockan 10, 10:30 och 11. Någon ska stå närmare än 30 m i två av tre |
+| `55-f-dis` | 100 | diset, varje körning med och utan spaken. Se nedan |
 
-- **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först.
+- **Räcker inte natten:** ta `a`, `b` och `c` i den klättrande staden först, och de sex första i `f` (omkring 17 minuter).
 - **Kontrollerat:** ingen kamera står i ett hus, utanför muren eller i ett hinder, räknat på formen i `fff30df` och `a865dbd`. Flyttas en plats, flytta kameran.
-- **Diset** har egna körningar i `korningar.tsv`: `him-dag-klattrande` och `dis-kvall-klattrande`.
+- **Flyttade efter fronternas rättelser:** `mitt-kiln-k3`, `mitt-river_gates-t1` och `mitt-loads-l3`. Ny: `mitt-sacks-s2b`.
+
+## Diset
+
+Diset är ljusare i klart väder i 55 (`50ddf61e`). Det går bara att döma i spelet. Listan är disets egen, `indata/dis-55.tsv`, tolv körningar i par: samma kameror med det nya
+diset och med spaken `CATHEDRAL_DARK_HAZE=1`, som ger det gamla (namnen med `-forut`). Loggen ska ha raden `[weather] CATHEDRAL_DARK_HAZE` i de
+körningarna. De går på dag 2, som i 53 och 54, så att de går att lägga bredvid.
+
+**Räknat mitt på dagen, inte sett** (avstånd till disbandet i steg av 255; sikten är antagen till 700 m i den klättrande staden och 340 i den platta):
+
+| Yta | Klättrande | Platt | Betyder |
+|---|---|---|---|
+| Mörka tak | 200 m: 65 blir 72. 300 m: 44 blir 45 | 100 m: 65 blir 71. 200 m: 27 blir 25 | De blir ljusare, men skiljer sig lika mycket från diset som förut |
+| Rött tegel, hur rött det är | 200 m: 58 blir 48. 300 m: 26 blir 15 | 100 m: 58 blir 47. 200 m: 2 blir −4 | Tappar en femtedel eller mer av färgen |
+| **Ljus puts och kalksten** | 100–300 m: från 14–22 steg ljusare än bandet till 1–2 | 100 m: från 18 till 2. 200 m: från 7 till 0 | **Här är risken:** ljusa hus kan smälta ihop med diset |
+
+**Titta först på** ljusa hus mot bandet i `him-torn-vast-dag`, `him-torn-ost-dag`, `dis-bort-dag`, `him-cut-dag`, `him-gradine-dag` och `kv-S-07`, och börja med den platta staden.
+**Nej** om ljusa hus försvinner mot bandet, eller om tegel inte längre läses som rött på 100 m i den platta staden och 200 m i den klättrande. Sänk då `FAIR_HAZE`
+från 1,44 mot 1,25; räknat ger det 5–10 stegs skillnad i stället för 1–2. Syns bandet ännu: höj mot 1,6.

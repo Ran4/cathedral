@@ -67,11 +67,18 @@ def main():
     cut = [[s + f"-{i}" for s in shots(of("folk"))] for i in (1, 2, 3)]
     run("55-e-folk", "cut-1000", "terraces", "dayspring", 1000, ["weather clear", f"sleep-sim {3 * HOUR:.0f}", *cut[0], "sleep-sim 63", *cut[1], "sleep-sim 63", *cut[2]], 1800)
 
+    # Diset, med och utan spaken `CATHEDRAL_DARK_HAZE`, efter varandra. Raderna är de i `scripts/integr/indata/55/dis-korningar.tsv`; det som
+    # dömer taken på håll kommer först.
+    haze = [tuple(row.values()) for row in rows("dis-55.tsv")]
+    first = [f"dis-{what}{lever}-{city}" for what, city in (("dag", "klattrande"), ("dag", "platt"), ("kvall", "klattrande")) for lever in ("", "-forut")]
+    haze.sort(key=lambda row: first.index(row[1]) if row[1] in first else len(first))
+    made += [("55-f-dis", *row[1:]) for row in haze]
+
     total = 0
     for job, name, city, limit, office, day, env, text in made:
         n = text.count("; shot ")
         total += n
-        print(f"{job:14} {name:24} {city:9} {office:10} {n:3} bilder")
+        print(f"{job:14} {name:28} {city:9} {office:10} {n:3} bilder")
     print(f"{len(made)} körningar, {total} bilder")
     if "--lista" not in sys.argv:
         with open(HERE / "korningar-55.tsv", "w", encoding="utf8", newline="") as file:

@@ -118,17 +118,18 @@ mitt-masons-m1	332.0	0.9	184.0	34.3	8.0	0930 avgör	across_masons	hinkarna i bom
 mitt-masons-m2	330.0	0.9	141.0	145.6	8.0	0930	across_masons	hinkarna från andra hållet
 mitt-kiln-k1	329.0	0.9	-48.0	46.5	8.0	0930 avgör kväll	across_kiln	väggen av felbrända pannor
 mitt-kiln-k2	322.0	0.9	-90.0	28.6	8.0	0930 avgör regn	across_kiln	galleriet fullt av ved
-mitt-kiln-k3	319.0	0.9	-124.0	36.9	9.0	0930 avgör	across_kiln	de tre vadderade rockarna
+mitt-kiln-k3	324.0	0.9	-164.0	143.0	8.0	0930 avgör	across_kiln	de tre vadderade rockarna, från övningsplatsen
 mitt-moulds-f1	142.0	0.9	-446.0	121.8	9.0	1736 avgör natt	across_moulds	de udda luckorna
 mitt-moulds-f2	98.0	0.9	-447.0	-128.3	9.0	1736	across_moulds	de udda luckorna från andra hållet
-mitt-river_gates-t1	-92.0	0.9	-446.0	119.7	8.0	1736 avgör	across_river_gates	ruskan på sin stång
+mitt-river_gates-t1	-104.0	0.9	-445.0	113.0	9.0	1736 avgör	across_river_gates	ruskan på sin stång, och bladen
 mitt-river_gates-t2	-134.0	0.9	-446.0	132.0	11.0	1736 avgör kväll natt	across_river_gates	lakanen på stängerna
 mitt-river_gates-t3	-176.0	0.9	-442.0	-121.0	10.0	1736	across_river_gates	lakanen från andra hållet
 mitt-loads-l1	-335.0	0.9	-6.0	-138.0	9.0	15 avgör regn	across_loads	balen i bommen och den fulla luckan
 mitt-loads-l2	-334.0	0.9	8.0	-175.4	8.0	15 avgör	across_loads	burspråket med fönster åt sidorna
-mitt-loads-l3	-336.0	0.9	58.0	-12.7	8.0	15	across_loads	burspråket från andra hållet
+mitt-loads-l3	-333.0	0.9	24.0	170.0	10.0	15	across_loads	burspråket nerifrån, med fönstren åt sidorna
 mitt-sacks-s1	319.5	0.9	284.0	174.7	8.0	0930 avgör kväll	across_sacks	barntavlorna, katten sist
 mitt-sacks-s2	329.0	0.9	236.0	36.9	8.0	0930 avgör	across_sacks	säcken i fallucken och råttlisten
+mitt-sacks-s2b	327.0	0.9	212.0	113.9	13.0	0930	across_sacks	säcken i falluckan, från gränden
 mitt-sacks-s3	327.0	0.9	205.0	141.8	9.0	0930	across_sacks	säckarna från andra hållet
 mitt-bark-b1	-335.0	0.9	-218.0	-144.0	8.0	15 avgör	across_bark	fronten röd av barkdamm
 mitt-bark-b2	-336.0	0.9	-172.0	-35.5	8.0	15	across_bark	samma från andra hållet
