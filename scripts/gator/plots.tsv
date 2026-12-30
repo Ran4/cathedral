@@ -1,0 +1,20 @@
+name	owner	city	ground	corners
+# Open ground that is no street: gardens, yards and the floors of what stands there. The stone, the gutter and the
+# puddles end at it. What each column says is in plots.py. Each owner has their own part, so that they do not meet.
+
+# maren
+ruin	maren	both	earth	184.27,304.83 174.64,308.38 172.37,302.22 181.99,298.67
+rented plots	maren	both	garden	169.15,310.16 159.01,313.90 156.59,307.33 166.72,303.59
+yard of the bridgewright	maren	both	trodden	204.14,286.00 196.07,295.42 190.38,290.53 198.45,281.12
+yard of the poles	maren	both	earth	188.32,312.62 189.56,324.75 183.29,325.39 182.05,313.26
+
+# tally
+grass of the close	tally	both	earth	234.80,-249.90 231.60,-251.90 225.20,-254.20 220.50,-253.60 217.10,-250.30 214.90,-245.50 213.50,-239.00 212.30,-231.00 211.40,-223.00 208.60,-203.40 208.70,-200.20 210.80,-196.60 213.80,-193.90 217.20,-192.80 220.50,-230.10 231.60,-229.20
+before the hives	tally	both	earth	236.30,-228.60 241.70,-228.20 240.90,-243.40 240.80,-246.50 239.90,-248.20 239.30,-248.40 238.40,-243.00
+the step that nobody has	tally	both	earth	221.50,-265.20 209.90,-267.10 209.70,-268.10 221.30,-266.20
+
+# wickmarket
+
+# bellstand
+
+# gator
