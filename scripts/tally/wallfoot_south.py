@@ -1301,10 +1301,10 @@ def boat(k, foot, r):
             sign(k, h, names_[i % len(names_)], WHITE * 0.55 if i % 2 else vec(0.16, 0.13, 0.13), min(1.0, wide / 0.30))
         a, i = a + wide, i + 1
     # Those that are not laid yet stand against a leg.
+    for x, dye in ((0.0, dyes[7]), (0.32, dyes[0]), (0.62, dyes[3])):
+        p = legs[3] - 0.9 + x
+        k.beam(s.at(p, foot.under_side(s, p, mid + 1.95) + 0.02, mid + 1.72), s.at(p + 0.1, floor + 0.55, mid + 1.47), 0.26, 0.035, dye, up=s.out, chip=0, ends=not foot.afar)
     if not foot.afar:
-        for j, x in enumerate((0.0, 0.32, 0.62)):
-            p = legs[3] - 0.9 + x
-            k.beam(s.at(p, foot.under_side(s, p, mid + 1.95) + 0.02, mid + 1.72), s.at(p + 0.1, floor + 0.55, mid + 1.47), 0.26, 0.035, dyes[(i + 3 * j) % len(dyes)], up=s.out, chip=0)
         k.ladder(s.at(c + 0.75, foot.under_side(s, c + 0.75, mid + 2.05), mid + 2.05), s.at(c + 0.75, floor + 0.75, mid + 1.25), 0.46, GREY * 1.5)
         for t in (-0.55, -0.2, 0.2, 0.55):
             for side in (-1, 1):
@@ -1498,7 +1498,7 @@ def barrow_house(k, foot, r):
         else:
             for x, y, z, high in ((-0.45, 0, 0, 0.62), (0.45, 0, 0.05, 0.55), (-0.35, 0.65, 0, 0.45)):
                 if foot.afar:
-                    k.plain(k.oak, h, (x - 0.4, x + 0.4), (y, y + high), (z - 0.4, z + 0.4), GREY * 1.2, spread=0)
+                    k.plain(k.oak, h, (x - 0.4, x + 0.4), (y, y + high), (z - 0.4, z + 0.4), GREY * 0.75, spread=0)
                 else:
                     wares.crate(k, h.on(x, y, z, turn=10 * x), (0.80, high, 0.80), r, "lid")
         foot.stops(k, s, (a - w / 2 - 0.05, a + w / 2 + 0.05), (b - 0.68, b + 0.68), 1.3)
