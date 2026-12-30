@@ -13,3 +13,6 @@ Skripten som körde byggena 28 till 54 på användarens dator. De är skrivna f�
 
 En rad i `*-rader.tsv` är `spel NAMN STAD GRÄNS KONTOR DAG MILJÖ DRIVE`, där `DRIVE` är ett manus för `CATHEDRAL_DRIVE`
 (`.claude/rules/CATHEDRAL_DRIVE.md`), eller `headless NAMN STAD ARGUMENT` för `cathedral-headless`.
+
+I `indata/55` ligger också bilds rangordning av ringen innanför muren (1160), ägarnas planer (1172, 1177) och de 52 kamerorna.
+**Natprovet (`headless`) kräver inget grafikkort** och går att köra var som helst. Bilderna, röktestet och mätningen kräver användarens dator.
