@@ -400,7 +400,7 @@ def held(k, foot, s, g, cage, r):
 def pound(k, foot, r):
     """The yard before the cells, for what they had no room for."""
     s = foot.side()
-    fence(k, foot, [(39.45, DEEP + 0.05), (39.45, 13.8), (54.35, 13.8), (54.35, DEEP + 0.05)], "rails", 1.10, gate=(13.6, 3.0, 78), r=r, inside=-1)
+    fence(k, foot, [(39.45, DEEP + 0.05), (39.45, 13.8), (54.35, 13.8), (54.35, DEEP + 0.05)], "rails", 1.10, gate=(13.6, 3.0, 78), r=r, inside=-1, thick=0.26)
     at = lambda a, d, turn=0.0: s.frame(a, foot.under_side(s, a, d), d).on(turn=turn)
     # A copper from a brewhouse, on its side, large enough to hide in.
     f = at(52.9, 11.7).on(0, 0.62, 0, turn=34, pitch=78)
