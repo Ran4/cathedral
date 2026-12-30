@@ -32,7 +32,7 @@ det som står på marken ner till den, för jorden ligger lite under gatan. En a
 
 ## Kontrollera (alla ska ge 0 fel)
 
-Alla på alla tretton sträckor tar omkring fem minuter. `ingang.py` ska säga `nadd` för varje mål.
+`scripts/murfot/kolla.sh` kör allt i tabellen utom den sista raden, fyra i taget, på omkring två minuter och skriver en rad om varje. `ingang.py` ska säga `nadd` för varje mål.
 
 | Skript | Vad |
 |---|---|
