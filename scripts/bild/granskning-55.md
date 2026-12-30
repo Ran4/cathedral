@@ -1,11 +1,11 @@
 # Granskning av formerna i bygge 55
 
-Status 2026-12-30, 18:30. **Formen är godkänd för alla nio platser i söder och väster, fem i norr och öster, sju av sträckorna emellan och nio av de tolv
+Status 2026-12-30, 18:30. **Formen är godkänd för alla nio platser i söder och väster, sju i norr och öster (och Stone Gate på nära håll), sju av sträckorna emellan och nio av de tolv
 fronterna.** De får packas slutligt när småsakerna i tabellen är rättade; de behöver inte visas igen före packningen. **Sista ordet sägs i spelet**, för
 inget här är sett där.
 
-**Väntar på en rättelse:** riset (bagarna, `ovens`, `byre`, `corner`), nässlorna, dyngan, sovplatsens kalk, och front 9, 11 och 12. **Väntar på nya bilder:** murarna,
-hjulmakaren, ugnen och Stone Gate.
+**Väntar på en rättelse:** riset (bagarna, `ovens`, `byre`, `corner`), nässlorna, dyngan, sovplatsens kalk, skärvhögarna vid ugnen, och front 9, 11 och 12. **Väntar på nya
+bilder:** den enkla formen i norr.
 
 **Vad jag har sett:** nya bilder ur Blender av allt som har fått en dom efter klockan 18, på dagen. Klockformarna, övningsplatsen, slussluckorna och flera av sträckorna
 också i den platta staden; söder och väster där bara i snabbritaren `fort.py`, som visar form men ungefärlig färg.
@@ -23,12 +23,12 @@ rättelserna. **Nej** = ändra det som står och visa igen.
 | `wall_moulds`, klockformarna | **ja till formen** | Bäst i norr. Mottot läses spegelvänt från gatan |
 | `wall_river_gates`, slussluckorna | **ja till formen** | Båda luckorna syns nu från gatan |
 | `wall_muster`, övningsplatsen | **ja till formen** | De tre tomma krokarna läses direkt. Före packningen: dämpa pålarnas färger, för de ser ut som plast. Blanda in omkring en tredjedel av varje färgs egen gråton och ta ner ljuset till 0,75. Orange blir rost, blått blir vejde. Den vita får vara |
-| `wall_masons`, murarna | **nej** | Valvet är bra. Stenraderna ser ut som betongblock och storlekarna syns inte. Flytta dem från d 5,6 ut till d 10–13, längs gatan, med 0,30 m mellan stenarna i stället för 0,14. *Provat: det räcker inte. Från `kv-N-03` ser man raden från änden, och den läses fortfarande som en låg mur.* Vrid därför också varje sten 5–20 grader åt olika håll, låt höjderna skilja sig, och ställ varje storlek för sig med 2 m gång emellan. Marken framför den gamla lagningen ska förbli tom |
-| `wall_wheels`, hjulmakaren | **nej** | Från gatan (`kv-N-06`) står skjulet framför hjulen, så att det man ska minnas inte syns. Byt plats på dem: hjulen vid u 121–132, skjulet efter. Största hjulet från 0,86 till 1,05 m radie, och två hjul målade, ett rött och ett blått. *Provat utan färg: hela raden hjul syns då från gatan* |
-| `wall_kiln`, ugnen | **nej** | Ugnen och torkskjulet är bra. Skärvhögarna är släta lerkullar: gör skärvorna 0,10–0,24 m i stället för 0,05–0,13, 120 i stället för 70, och ge båda kullarna samma kantiga ljus som `crumbled` ger. *Provat: skärvorna syns, men den högra högen är fortfarande slät och behöver fler.* Stryk riset (`faggots`) här, för galleriet mitt emot är fullt av ved |
+| `wall_masons`, murarna | **ja till formen** | Tre storlekar var för sig, med gång emellan, och marken framför den gamla lagningen är tom. I den klättrande staden ligger de delvis på kullerstenen. Det får de: räknat är det omkring 3 m fritt till vägens mitt |
+| `wall_wheels`, hjulmakaren | **ja till formen** | Hjulen står framför skjulet, och det röda och det blåa syns från gatan |
+| `wall_kiln`, ugnen | **ja, med en ändring** | Kupolen syns från gatan, men skärvhögarna ligger dolda bakom stenmuren. Gör dem 2,2 och 1,6 m höga i stället för 1,25 och 0,95: `(157.6, (2.3, 1.9), 2.2, 0.75), (160.8, (1.9, 1.6), 1.6, 0.35)`. *Provat i den platta staden: båda sticker då upp över muren med krukorna överst, för lika många trianglar.* De är också för mörka: högens botten 0,6 av tonen i stället för 0,42, och skärvorna 0,8–1,8 i stället för 0,6–1,6. Kupolens rutor: hälften så stor skillnad i ton |
 | `wall_leases`, lott 1 och 2 | **ja till formen** | Litet: varje härva är bredast upptill och ser ut som en vimpel. Vänd på det, smalast vid linan och bredast nertill. Gäller `wall_yarn` också |
 | `wall_low_leases`, lott 3 och 4 | **nej** | Nässlorna syns inte från gatan: de står mest vid muren (`1 + 11·r^1,7`), är högst 1,05 m och har för små blad, så lotten ser nyplanterad ut. *Provat: fler av samma sort hjälper inte. Med blad på 0,34 gånger 0,17 m, sex par per stjälk, 1,0–1,6 m höga och närmast stängslet (d 12,2 och inåt) syns de över stängslet.* 75 är för glest, ta omkring 110. Stryk grönkålen och varannan bädd; det betalar trianglarna. `nettle` i `parish.py` används på fler ställen, så skriv en egen |
-| `wall_stone_gate`, trappan | nära: **ja, med två ändringar**. På håll: **nej** | Mötet med murgången är bra: avsatsen ligger jäms, utan glapp, i båda städerna. 1. Räckena är svarta, i trappan och på stängslet. De ska ha samma gråa trä som stolparna. 2. Avsatsens räcke slutar i luften. Dra det ända till murgångens kant. På håll, se "Den enkla formen" |
+| `wall_stone_gate`, trappan | nära: **ja till formen**. På håll: visa igen | Räckena är inte svarta längre, och avsatsen möter murgången i båda städerna. På håll, se "Den enkla formen" |
 | `wall_sleeper`, sovplatsen | **ja, med en ändring** | Snöret och rummet syns. Men kalken är ljusare än muren i sol, så från gränden ser den ut som en vit dörr. Halva ljuset, lite varmare, och sotad över eldstaden |
 | `wall_fire`, brandskjulet | **ja till formen** | Stegar, hakar och en hink på varje krok. Litet: hinkarna är rosa, gör dem läderbruna |
 | `wall_rakers`, gaturensarna | **ja, med en ändring** | Slam och aska läses rätt, och facken syns från gatan. Dyngan är gul och spetsig och läses som sand: mörkbrun, 0,9 m hög i stället för 1,35, med rund topp och ljusa halmstrån i ytan |
@@ -98,7 +98,7 @@ nära (först på 117 m), men veden i `wall_alley` från 63 (rättat efter tråd
 | Plank på strö | 0,8 | Gavlarna lika ljusa som långsidan |
 
 **Rättat av ägarna i `4a3e05a` och `68bc8117`,** men de nya är inte mätta. **Nytt på bladen från norr** (`7-langt-hall.jpg`), att rätta: garnet blir sju breda flaggor i andra färger än de riktiga (samma färger, en smal remsa per grupp av härvor); bönstörarna
-blir svarta taggar (en ljus stång på två stolpar räcker); brandskjulets tak blir ljusbeige (0,7 av tonen); murtrappans steg blir svarta och ljusa ränder
+blir svarta taggar (en ljus stång på två stolpar räcker); skjulens tak blir omkring dubbelt så ljusa och stolparna försvinner (halva tonen, och behåll de två yttersta stolparna); murtrappans steg blir svarta och ljusa ränder
 (hälften så stor skillnad mellan dem). Uppmätt i söder: plankens gavel och trappans stenfot är 0,2 av ljuset, och risets framsida 2,5.
 
 Talen är mätta i bilderna över ett område där lite av bakgrunden är med, så skillnaden är snarast större.
