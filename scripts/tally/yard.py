@@ -13,6 +13,8 @@ from square import OLD
 
 # Linen that has been washed often, wool in the colours of weld and of woad, and what nobody dyed. They are
 # times the picture of the canvas, whose own colour is the second.
+# Two blankets: undyed grey, and brown. The grey one is warm here, for in the shade the light of the sky makes it blue.
+WOOL = [vec(0.165, 0.140, 0.104), vec(0.150, 0.098, 0.058)]
 LINEN = [vec(0.400, 0.370, 0.300), vec(0.330, 0.300, 0.240), vec(0.250, 0.185, 0.090), vec(0.115, 0.150, 0.180), vec(0.290, 0.250, 0.185)]
 CANVAS = vec(0.37, 0.254, 0.104)
 # How short a piece can hang, how far from each other they do, and how far the sleeves of a shirt hang under it.
@@ -37,18 +39,19 @@ def on_a_knee(hook, t):
     return s.at(u, y - drop + drop * sin(t * pi / 2), 0.05 + (out - 0.05) * (1 - cos(t * pi / 2)))
 
 
-def wash(k, a, b, floor, clear, r):
+def wash(k, a, b, floor, clear, r, wool=False):
     """A line from one place to another. `floor` is the highest ground under it, and `clear` what has to be
-    free over that. Gives how low the lowest piece hangs, or nothing without room."""
+    free over that. With `wool` it has two blankets and nothing else. Gives how low the lowest piece hangs, or
+    nothing without room."""
     long = float(np.linalg.norm(b - a))
     sag = 0.035 * long
     at = lambda t: a + (b - a) * t - UP * sag * 4 * t * (1 - t)
     parts = 7
     for n in range(parts):
         k.pole(at(n / parts), at((n + 1) / parts), 0.011, vec(0.34, 0.27, 0.19), k.batches["rope"], 4, 1.0, ends=False)
-    run, lowest, last = 0.32, None, -1
+    run, lowest, last, count = 0.32, None, -1, 0
     while run < long - 0.55:
-        wide = min(r.uniform(0.42, 0.86), long - 0.28 - run)
+        wide = min(r.uniform(1.15, 1.35) if wool else r.uniform(0.42, 0.86), long - 0.28 - run)
         t0, t1 = run / long, (run + wide) / long
         run += wide + APART * r.uniform(0.6, 2.2)
         deep = min(r.uniform(0.55, 0.95), min(at(t0)[1], at(t1)[1]) - floor - clear - 0.05)
@@ -57,7 +60,12 @@ def wash(k, a, b, floor, clear, r):
         hue = int(r.choice([n for n in range(len(LINEN)) if n != last]))
         last = hue
         shirt = wide > 0.5 and deep > LEAST + SLEEVE and r.random() < 0.45
-        hem = piece(k, at, (t0, t1), deep - SLEEVE * shirt, LINEN[hue] * r.uniform(0.88, 1.08), r, shirt)
+        dye = LINEN[hue]
+        if wool:
+            if count == len(WOOL):
+                break
+            dye, shirt, count = WOOL[count], False, count + 1
+        hem = piece(k, at, (t0, t1), deep - SLEEVE * shirt, dye * r.uniform(0.88, 1.08), r, shirt)
         lowest = hem if lowest is None else min(lowest, hem)
     return lowest
 
