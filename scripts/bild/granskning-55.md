@@ -48,6 +48,10 @@ Orden: **ja, preliminärt** = formen håller, visa den igen efter rättelserna. 
 
 ## Sträckorna emellan
 
+**Mycket av detta är redan ändrat av ägarna** (`fe64e74` i söder och `4a3e05a` i norr, 18:04): riset, flätverket, de svarta räckena, planken vid
+strävpelaren, stängslet framför riset, garnet och trappan på håll. Jag har läst ändringarna i koden men inte sett dem i bild, så domen står kvar
+tills de är ritade. **Kvar att ändra:** veden i `wall_alley`, gaveln i `wall_west`, och ved och flätverk i sin enkla form.
+
 De ska vara vardag mellan platserna, så ett ja här betyder att de fyller sin längd utan att störa.
 
 | Plats | Dom | Ändra |
@@ -60,7 +64,7 @@ De ska vara vardag mellan platserna, så ett ja här betyder att de fyller sin l
 | `wall_west`, två skjul | **ja, med en ändring** | Det första man ser är en stor, nästan svart gavel. Kalka den (omkring 0,55, 0,52, 0,45). Verktygen i det andra skjulet syns knappt, och vakten har likadana: de behövs inte |
 | `wall_mended`, strävpelare och plank | **nej** | Tornet skymmer planken från ena hållet, och från det andra är de en prick. Flytta dem från u 100,1–107,1 till **u 84,2–92,2**, intill pelaren, och gör traven 1,6 m hög. *Provat: då syns pelare och plank som en sak från tre kameror, även den bakom tornet.* Det blir 49 m till veden i `wall_alley` |
 | `wall_ovens`, ris och tunnor | **nej** | Stängslet är 1,25 m och står mellan gatan och riset, så platsen är ett stängsel. Sänk det flätade mot gatan till 0,7 m, och låt riset gå upp till 1,6 m |
-| `wall_yarn`, plank och garn | **nej** | Garnet läses som vimplar. En härva var 0,45 m utan hål i raden, 0,28 m bred och 0,9 m lång. Hela den ena linan blå och hela den andra röd, så skiljer de sig från den blandade linan i `wall_leases`. Planken ska inte gå att se igenom |
+| `wall_yarn`, plank och garn | **nej** | Garnet läses som vimplar. En härva var 0,45 m utan hål i raden, 0,28 m bred och 0,9 m lång. Helst hela den ena linan blå och hela den andra röd, så skiljer de sig från den blandade linan i `wall_leases`. Planken ska inte gå att se igenom |
 | `wall_byre`, ris och hage | **nej** | Hagen och skjulet är bra. Från gatan ser man först riset, och det är svarta stockar. Rättas som hos bagarna |
 
 **Flätverket** (`wattle`) läses som en stor korg. Varje band är 11,5 cm högt och stolparna står exakt 0,60 m isär. Variera banden mellan 7 och
