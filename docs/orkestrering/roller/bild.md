@@ -52,7 +52,7 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
 ### D. Sett, men inte beställt
 
 - Rummet innanför hemdörren på Fabric Way är kolsvart när dörren öppnas, fast fönstret bredvid lyser.
-- **The Cut behöver folk som står** (till 55, folk. Skrivet, syns när näten är bakade. Räknat: någon närmare än 30 m i varje bild). I 54 går i medel tre av de extra på gatan, men oftast mer än 30 m bort. Ställ två små grupper vid
+- **The Cut behöver folk som står** (till 55, folk. Inne i 55:s nät, inte sett i spelet. Räknat: någon närmare än 30 m i varje bild). I 54 går i medel tre av de extra på gatan, men oftast mer än 30 m bort. Ställ två små grupper vid
   bodarna på norra sidan, x omkring −203, vid z 110 till 125 och 160 till 175. Mål: någon närmare än 30 m i två av tre bilder från `cut-syd`,
   `tp -212.9 0.91 97.1 180 3`, och `cut-mitt`, `tp -212.9 0.91 150 180 3`, klockan 10 till 11 med 1 000 extra.
 - **Diset i klart väder är för mörkt** (orkestratorn 2026-12-30, till 55 eller senare). Från tornen ligger det som ett gråblått band, 154, 171, 182

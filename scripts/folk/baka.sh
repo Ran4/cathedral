@@ -6,7 +6,7 @@
 # COMMIT has the streets to begin from: those of the last build, and never those of a trial. Only
 # the four files of the streets are taken from it. It takes some ten minutes, 2 GB and one thread,
 # and needs none of the files in Git LFS. "export_collision_footprints" comes first ("After a
-# change" in scripts/terrain/README.md). indata/facit-54.txt is what it printed for build 54.
+# change" in scripts/terrain/README.md). indata/facit-55.txt is what it printed for build 55.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 : "${1:?name the commit that has the streets of the last build}"
