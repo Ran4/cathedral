@@ -1,0 +1,294 @@
+=== the bake
+free (inside wall minus 3113 collider footprints): 33.7 ha
+walkable 32.2 ha; main component 32.0 ha (99.6%), 1115 components
+things beside the doors: 900 with half a metre, 15 closer, 1 brushed against, 151 not put out
+of these, 15 have yielded to the people of a house, 13 of them altogether
+ground that has been opened, and is not made use of: 0 cells
+free (inside wall minus 4216 collider footprints): 33.5 ha
+walkable 32.0 ha; main component 31.9 ha (99.9%), 1109 components
+links: 3681 as they were, 412 places where something is gone round, 0 taken out
+nodes moved off what shuts them: 32
+ways of before that were laid again: 0, with 0 looked for past a crossing that is gone, and lost: 0
+free (inside wall minus 3113 collider footprints): 33.8 ha
+walkable 32.2 ha; main component 32.1 ha (99.6%), 1115 components
+houses that have lost their people: none
+10895 nodes, 10947 edges, 2562 resident patches with 8868 spots
+free (inside wall minus 3121 collider footprints): 33.7 ha
+walkable 32.2 ha; main component 32.0 ha (99.6%), 1115 components
+free (inside wall minus 3121 collider footprints): 33.8 ha
+walkable 32.2 ha; main component 32.1 ha (99.6%), 1115 components
+open to a body: 31.3 ha, cut off 232 m2
+things beside the doors: 890 with half a metre, 18 closer, 2 brushed against, 153 not put out
+of these, 16 have yielded to the people of a house, 15 of them altogether
+links: 5068 as they were, 590 places where something is gone round, 0 taken out
+nodes moved off what shuts them: 41
+ways of before that were laid again: 0, with 0 looked for past a crossing that is gone, and lost: 0
+nodes added where all the nearest lie past a wall: 11
+open to a body: 31.4 ha, cut off 232 m2
+  rg_04, a company, has moved
+houses that have lost their people: none
+15524 nodes, 16242 edges, 2097 resident patches with 7133 spots, 135 under roofs
+wrote assets/world/places.json
+  places: 70, wards: 8, ids: 78
+  places per ward: {'bell_and_sluice': 14, 'cinder': 11, 'cloth': 7, 'fabric': 6, 'reed': 13, 'wallwright': 4, 'weigh': 11, 'wick': 4}
+10246 nodes were, 10895 are; 190 numbers have another place
+0 of 413 homes have another door or another number for it
+=== the same once more
+same
+=== what came of it
+--- kolla.py
+== platt
+dörrar 1101 1101 andra kanter []
+grupper 17 45 -> 17 45
+  borta [] nya []
+boendeplatser 9135 8868 kvar på samma ställe 8868
+  nya [] | Stone Gate [('rp_gate_stone_1_e0_c0_s0', (336.125, 59.125)), ('rp_gate_stone_1_e0_c0_s1', (338.125, 59.125)), ('rp_gate_stone_1_e0_c0_s2', (340.125, 59.125)), ('rp_gate_stone_1_e0_c0_s3', (342.125, 59.125)), ('rp_gate_stone_1_e0_c0_s4', (344.125, 59.125)), ('rp_gate_stone_1_e0_c1_s5', (346.125, 59.125)), ('rp_gate_stone_1_e0_c1_s6', (348.125, 59.125)), ('rp_gate_stone_1_e2_c1_s7', (343.
+  places flyttade []
+  sites flyttade []
+  saker som en väg rör vid (kroppen 25 cm) före 329 närmast 0.00 m
+  saker som en väg rör vid (kroppen 25 cm) efter 0 närmast 0.36 m
+stängt 2168 m2, öppnat 0 m2
+== klättrande
+dörrar 1101 1101 andra kanter []
+grupper 16 43 -> 16 43
+  borta [(50.875, 132.875), (50.875, 134.875), (52.375, 133.875)] nya [(50.375, 133.625), (51.625, 134.875), (52.125, 133.125)]
+boendeplatser 7250 7133 kvar på samma ställe 7130
+  nya [] | Stone Gate [('rp_gate_stone_1_e0_c0_s0', (336.125, 59.125)), ('rp_gate_stone_1_e0_c0_s1', (338.125, 59.125)), ('rp_gate_stone_1_e0_c0_s2', (340.125, 59.125)), ('rp_gate_stone_1_e0_c0_s3', (342.125, 59.125)), ('rp_gate_stone_1_e0_c0_s4', (344.125, 59.125)), ('rp_gate_stone_1_e0_c1_s5', (346.125, 59.125)), ('rp_gate_stone_1_e0_c1_s6', (348.125, 59.125)), ('rp_gate_stone_1_e2_c1_s7', (343.
+  places flyttade []
+  sites flyttade []
+  saker som en väg rör vid (kroppen 25 cm) före 487 närmast 0.00 m
+  saker som en väg rör vid (kroppen 25 cm) efter 0 närmast 0.36 m
+stängt 2156 m2, öppnat 0 m2
+--- omvagar.py
+== kedjor vars ena ände är borta
+    59.9 m, stängd (-299.38, -240.88) finns (-325.12, -287.62) BORTA
+     3.5 m, stängd (-325.12, -287.62) BORTA (-324.88, -291.12) finns
+     1.8 m, stängd (-325.12, -287.62) BORTA (-325.38, -289.38) finns
+    15.4 m, stängd (-177.62, 37.12) finns (-167.38, 25.88) BORTA
+    14.0 m, stängd (-177.62, 37.12) finns (-167.88, 27.12) BORTA
+     1.4 m, stängd (-167.88, 27.12) BORTA (-167.38, 25.88) BORTA
+     2.0 m, stängd (-167.88, 27.12) BORTA (-167.62, 29.12) finns
+     8.9 m, stängd (-167.38, 25.88) BORTA (-158.62, 24.88) finns
+     0.3 m, stängd (-167.38, 25.88) BORTA (-167.12, 25.62) finns
+    35.4 m, stängd (317.12, 101.62) finns (281.88, 104.12) BORTA
+    25.9 m, stängd (277.88, 121.38) finns (281.88, 104.12) BORTA
+     1.8 m, stängd (281.88, 104.12) BORTA (280.12, 103.88) finns
+     7.8 m, stängd (181.88, -293.38) finns (174.88, -296.88) BORTA
+     9.6 m, stängd (174.88, -296.88) BORTA (165.38, -297.88) finns
+    23.5 m, stängd (174.88, -296.88) BORTA (178.62, -311.12) finns
+dörr till dörr och plats: 1171 punkter; par 685035 | längre >10 m: 0 >30: 0 största 9.599294463505657 | kortare >10: 0 | medel 1013.84 -> 1015.25
+1420 kedjor i den gamla, 15 med en ände som är borta, 0 mer än 3 m längre nu
+--- omvagar.py
+== kedjor vars ena ände är borta
+     7.0 m, stängd (-325.62, -280.62) finns (-325.12, -287.62) BORTA
+     3.5 m, stängd (-325.12, -287.62) BORTA (-324.88, -291.12) finns
+     1.8 m, stängd (-325.12, -287.62) BORTA (-325.38, -289.38) finns
+    14.0 m, stängd (-177.62, 37.12) finns (-167.88, 27.12) BORTA
+    11.8 m, stängd (-175.06, 34.5) finns (-167.38, 25.88) BORTA
+     8.9 m, stängd (-167.38, 25.88) BORTA (-158.62, 24.88) finns
+     0.3 m, stängd (-167.38, 25.88) BORTA (-167.12, 25.62) finns
+     1.4 m, stängd (-167.38, 25.88) BORTA (-167.88, 27.12) BORTA
+     2.0 m, stängd (-167.88, 27.12) BORTA (-167.62, 29.12) finns
+    14.4 m, stängd (-276.79, 70.38) finns (-280.25, 56.62) BORTA
+     3.2 m, stängd (-241.62, -99.62) finns (-241.62, -102.88) BORTA
+     9.8 m, stängd (-241.62, -102.88) BORTA (-241.62, -112.62) finns
+    22.1 m, stängd (-241.62, -102.88) BORTA (-223.38, -99.88) finns
+     2.6 m, stängd (-186.88, 125.62) finns (-187.0, 128.25) BORTA
+     2.6 m, stängd (-187.0, 128.25) BORTA (-187.12, 130.88) finns
+    17.3 m, stängd (-187.0, 128.25) BORTA (-171.12, 124.38) finns
+    23.6 m, stängd (275.88, 121.12) finns (281.88, 104.12) BORTA
+     5.0 m, stängd (281.88, 104.12) BORTA (286.88, 103.62) finns
+     1.8 m, stängd (281.88, 104.12) BORTA (280.12, 103.88) finns
+     7.4 m, stängd (-113.88, 133.62) finns (-113.0, 126.38) BORTA
+    20.4 m, stängd (277.12, -120.88) finns (264.5, -136.94) BORTA
+     3.1 m, stängd (262.62, -139.38) finns (264.5, -136.94) BORTA
+     3.3 m, stängd (264.5, -136.94) BORTA (266.95, -139.1) finns
+    10.2 m, stängd (212.75, -416.5) BORTA (202.62, -416.62) finns
+     6.3 m, ÖPPEN (212.75, -416.5) BORTA (218.88, -417.12) finns
+    20.6 m, stängd (212.75, -416.5) BORTA (212.62, -437.12) finns
+     6.8 m, stängd (-280.25, 56.62) BORTA (-277.88, 50.96) finns
+    21.9 m, stängd (-280.25, 56.62) BORTA (-300.46, 60.46) finns
+     3.0 m, stängd (-316.12, -146.62) finns (-315.25, -149.5) BORTA
+     2.3 m, stängd (-314.38, -151.62) finns (-315.25, -149.5) BORTA
+     3.0 m, stängd (-315.25, -149.5) BORTA (-318.0, -150.62) finns
+     7.8 m, stängd (174.88, -296.88) BORTA (181.88, -293.38) finns
+    34.7 m, stängd (174.88, -296.88) BORTA (155.12, -308.38) finns
+    23.5 m, stängd (174.88, -296.88) BORTA (178.62, -311.12) finns
+     3.3 m, stängd (58.88, 129.0) finns (62.12, 129.38) BORTA
+    24.2 m, stängd (52.4, 151.56) finns (62.12, 129.38) BORTA
+    16.4 m, stängd (68.12, 114.12) finns (62.12, 129.38) BORTA
+     3.2 m, stängd (-113.12, 123.12) finns (-113.0, 126.38) BORTA
+    11.8 m, stängd (-113.0, 126.38) BORTA (-101.38, 124.62) finns
+    19.4 m, stängd (-127.62, -409.12) finns (-146.46, -411.62) BORTA
+     6.2 m, stängd (-148.12, -417.62) finns (-146.46, -411.62) BORTA
+    24.4 m, stängd (-146.46, -411.62) BORTA (-135.91, -389.7) finns
+dörr till dörr och plats: 1171 punkter; par 685035 | längre >10 m: 176 >30: 0 största 12.95737506277726 | kortare >10: 0 | medel 496.18 -> 498.42
+    omb_f0422 - omb_f0429 64 -> 74
+2862 kedjor i den gamla, 42 med en ände som är borta, 2 mer än 3 m längre nu
+   9.8 ->   18.8 m, cellerna 10.3, gamla linjen ÖPPEN (-103.62, 38.12) (-102.38, 46.12)
+   0.9 ->    8.2 m, cellerna 1.0, gamla linjen ÖPPEN (-101.62, 45.54) (-102.38, 46.12)
+--- ut.py
+== platt 519 i rollistan
+   INGEN VÄG: amt4p Dunstan Pike (0, 45) förut False
+   p009u Grigor Pike: 26.3 m ut
+   stängda 0 | utan väg 1 | mer än 8 m längre ut [('p009u', 'Grigor Pike', 26.3)]
+== terraces/ 519 i rollistan
+   INGEN VÄG: amt4p Dunstan Pike (0, 45) förut False
+   p009u Grigor Pike: 9.2 m ut
+   stängda 0 | utan väg 1 | mer än 8 m längre ut []
+--- gris_prov.py
+ordning [('omb_f0082', 18, 19), ('omb_i0520', 18, 143), ('omb_f0085', 63, 44), ('omb_f0363', 287, 160), ('omb_f0442', 287, 137), ('omb_f0006', 287, 87), ('omb_f0443', 287, 48), ('omb_i0383', 393, 101), ('omb_i0480', 393, 16)]
+hemma 9 av 9 | närmast [(0.99, 'omb_f0363', 'omb_f0442')] | fel 0 []
+--- stangda_hus.py
+--- tretton.py
+== platt nya platser 0 nya lappar 0
+   rp_named_moorings_3_e3_c1 fore ([[-258.875, -268.875], [-258.875, -270.875], [-258.625, -272.875], [-258.625, -274.875], [-258.625, -276.875]], 'nod', [-275.12, -263.38], 'väg', [[-258.88, -268.88], [-275.12, -263.38]], 'hem', [])
+   rp_named_moorings_3_e3_c1 efter ([[-258.875, -268.875], [-258.875, -270.875], [-258.625, -272.875], [-258.625, -274.875], [-258.625, -276.875]], 'nod', [-275.12, -263.38], 'väg', [[-258.88, -268.88], [-275.12, -263.38]], 'hem', [])
+   rp_omb_i0320_e1_c0 fore ([[-73.625, 126.625], [-75.375, 127.375], [-77.125, 128.375]], 'nod', [-83.88, 125.88], 'väg', [[-73.62, 126.62], [-81.38, 129.62], [-82.62, 128.62], [-83.88, 125.88]], 'hem', [[-73.62, 126.62], [-81.38, 129.62], [-82.62, 128.62], [-83.88, 125.88]])
+   rp_omb_i0320_e1_c0 efter ([[-73.625, 126.625], [-75.375, 127.375], [-77.125, 128.375]], 'nod', [-83.88, 125.88], 'väg', [[-73.62, 126.62], [-81.38, 129.62], [-82.62, 128.62], [-83.88, 125.88]], 'hem', [[-73.62, 126.62], [-81.38, 129.62], [-82.62, 128.62], [-83.88, 125.88]])
+   under 2 m från en dörr fore []
+   under 2 m från en dörr efter []
+   nod 5024, 5026: [('fore', [[-120.04, 164.62], [-111.25, 155.0], [-90.88, 189.12], [-172.88, 97.12], [-125.88, 147.12]]), ('efter', [[-120.04, 164.62], [-111.25, 155.0], [-90.88, 189.12], [-172.88, 97.12], [-125.88, 147.12]])]
+   naven (277.75, 103.64) 1 1
+   vid Lanthorn fore [((-54.4, -3.9), (-57.8, -3.1)), ((-51.1, -4.8), (-54.4, -3.9)), ((-47.7, -5.7), (-51.1, -4.8)), ((-44.4, -6.6), (-47.7, -5.7))]
+   vid Lanthorn efter [((-54.4, -3.9), (-57.8, -3.1)), ((-51.1, -4.8), (-54.4, -3.9)), ((-47.7, -5.7), (-51.1, -4.8)), ((-44.4, -6.6), (-47.7, -5.7))]
+== terraces/ nya platser 3 nya lappar 0
+   rp_named_moorings_3_e3_c1 fore None
+   rp_named_moorings_3_e3_c1 efter None
+   rp_omb_i0320_e1_c0 fore None
+   rp_omb_i0320_e1_c0 efter None
+   under 2 m från en dörr fore []
+   under 2 m från en dörr efter []
+   nod 5024, 5026: [('fore', [[23.38, 197.62], [38.71, 174.38], [-90.88, 189.12], [-172.88, 97.12], [-125.88, 147.12]]), ('efter', [[23.38, 197.62], [38.71, 174.38], [-90.88, 189.12], [-172.88, 97.12], [-125.88, 147.12]])]
+   naven (277.75, 103.64) 1 1
+   vid Lanthorn fore [((-54.4, -3.9), (-57.8, -3.1)), ((-51.1, -4.8), (-54.4, -3.9)), ((-47.7, -5.7), (-51.1, -4.8)), ((-44.4, -6.6), (-47.7, -5.7))]
+   vid Lanthorn efter [((-54.4, -3.9), (-57.8, -3.1)), ((-51.1, -4.8), (-54.4, -3.9)), ((-47.7, -5.7), (-51.1, -4.8)), ((-44.4, -6.6), (-47.7, -5.7))]
+saker nära naven: [('omb_f0065.1', [[278.186, 104.465], [279.087, 104.398], [279.049, 103.883], [278.148, 103.95]], True, True)]
+--- grupper.py
+== platt 17
+== terraces/ 16
+--- genvag.py
+== platt
+== terraces/
+--- hona.py
+punkter i seed.json 1 [('.characters[0].position_m', 0.0, 95.0)]
+== platt | rollistans start stängd: []
+hönans vägar (efter, före): [(16, 16, 'omb_f0230'), (18, 18, 'omb_i0237'), (21, 21, 'omb_i0315'), (22, 22, 'omb_i0452'), (23, 24, 'omb_f0104'), (24, 26, 'omb_f0415'), (24, 26, 'omb_i0400'), (25, 26, 'omb_i0433')]
+== klättrande | rollistans start stängd: []
+hönans vägar (efter, före): [(16, 16, 'omb_f0230'), (18, 18, 'omb_i0237'), (21, 21, 'omb_i0315'), (22, 22, 'omb_i0452'), (23, 24, 'omb_f0104'), (24, 26, 'omb_f0415'), (24, 26, 'omb_i0400'), (25, 26, 'omb_i0433')]
+--- rum.py
+named_lanthorn ecclesiastical The Lanthorn 15004 15004 
+named_malt_house trade The malt-house over Malt Passage 15448 15448 
+named_cloth_hall_1 trade Draper's Reach cloth hall 1 1313 1312 ÄNDRAT
+named_cloth_hall_2 trade Draper's Reach cloth hall 2 873 873 
+named_cloth_hall_3 trade Draper's Reach cloth hall 3 476 476 
+named_cloth_hall_4 trade Draper's Reach cloth hall 4 809 809 
+named_cloth_hall_5 trade Draper's Reach cloth hall 5 413 413 
+named_cloth_hall_6 trade Draper's Reach cloth hall 6 798 798 
+named_saint_marens ecclesiastical The Church of Saint Maren of the Reeds 8074 8074 
+named_moorings_3 storage Alder Moorings warehouse range 3 533 533 
+named_hungry_ox tavern The Hungry Ox 1086 1086 
+named_bellstand_tower civic The Bellstand watch-bell tower 267 267 
+named_chain_bridge bridge The Chain Bridge upper store 7964 7961 ÄNDRAT
+named_tally_bridge bridge The Tally Bridge upper passage 7297 7297 
+named_eel_bridge bridge The Eel Bridge gallery 2849 2815 ÄNDRAT
+omb_f0143 workshop None 64 64 
+omb_f0144 workshop None 51 51 
+omb_f0145 workshop None 83 83 
+--- vagn.py
+gate [346.625, 94.625]
+[(284.75, 95.75), (279.75, 97.25)] (-1, (284.5, 95.8))
+[(284.75, 96.0), (279.75, 97.25)] (0.1507381716864984, (285.0, 96.0))
+[(284.75, 96.25), (279.75, 97.25)] (0.24734606777474255, (275.0, 97.1))
+[(284.75, 96.5), (279.75, 97.25)] (0.24734606777474255, (275.0, 97.1))
+[(285.75, 96.25), (279.75, 97.25)] (0.24734606777474255, (275.0, 97.1))
+[(284.75, 96.75), (279.75, 97.25)] (0.24734606777474255, (275.0, 97.1))
+[(287.0, 96.5), (279.75, 97.25)] (0.24734606777474255, (275.0, 97.1))
+92.0 .........................############################################################################.##########################
+92.25 .........................############################################################################.##########################
+92.5 .........................############################################################################.##########################
+92.75 .........................############################################################################.##########################
+93.0 ..........................###########################################################################.###################.......
+93.25 ..........................###########################################################################..########.................
+93.5 ..........................##########################################################################....#######.................
+93.75 ..........................########################################################......................#######.................
+94.0 ..........................###########################################....................................#####..................
+94.25 ..........................#########################............######...........................................................
+94.5 ..........................##############........................####............................................................
+94.75 ...........................###########..........................................................................................
+95.0 ...........................##########...........................................................................................
+95.25 ...........................########.............................................................................................
+95.5 ............................#...................................................................................................
+95.75 ................................................................................................................................
+96.0 ................................................................................................................................
+96.25 ................................................................................................................................
+96.5 ................................................................................................................................
+96.75 ................................................................................................................................
+97.0 ................................................................................................................................
+97.25 ................................................................................................................................
+97.5 ................................................................................................................................
+97.75 ................................................................................................................................
+98.0 ................................................................................................................................
+98.25 ................................................................................................................................
+98.5 ................................................................................................................................
+98.75 ................................................................................................................................
+99.0 ................................................................................................................................
+99.25 ................................................................................................................................
+99.5 ................................................................................................................................
+99.75 ................................................................................................................................
+100.0 ................................................................................................................................
+100.25 ................................................................................................................................
+100.5 ................................................................................................................................
+100.75 ................................................................................................................................
+--- koer.py
+The Wickmarket provisions stall    36 platser, närmast 0.70, disk-främst 0.75, andra köer 5.4 The Wickmarket wares stall
+      platt: gata 3.55 (från plats 3: 3.55, i plats 6) vagn 38.71; klättr: gata 3.37 (från plats 3: 3.37, i plats 18) vagn 26.22
+The Wickmarket chandlery stall     11 platser, närmast 0.70, disk-främst 1.15, andra köer 4.3 bröd
+      platt: gata 1.40 (från plats 3: 2.82, i plats 2) vagn 25.60; klättr: gata 1.40 (från plats 3: 2.82, i plats 2) vagn 15.58
+The Wickmarket wares stall         14 platser, närmast 0.70, disk-främst 0.75, andra köer 5.1 The Wickmarket chandlery stall
+      platt: gata 2.39 (från plats 3: 2.39, i plats 13) vagn 30.70; klättr: gata 2.39 (från plats 3: 2.39, i plats 13) vagn 13.80
+The Coswald's Yard stall           16 platser, närmast 0.70, disk-främst 0.75, andra köer 221.8 The Gradine badge stall
+      platt: gata 0.63 (från plats 3: 1.80, i plats 2) vagn 3.00; klättr: gata 0.63 (från plats 3: 1.80, i plats 2) vagn 4.12
+The Tallage stall                  13 platser, närmast 0.70, disk-främst 0.84, andra köer 224.9 The Gradine badge stall
+      platt: gata 0.55 (från plats 3: 1.10, i plats 12) vagn 1.93; klättr: gata 0.55 (från plats 3: 1.10, i plats 12) vagn 1.93
+The Maren's Green herring stall    14 platser, närmast 0.70, disk-främst 0.75, andra köer 5.8 The Maren's Green eel stall
+      platt: gata 5.23 (från plats 3: 5.80, i plats 2) vagn 319.64; klättr: gata 5.23 (från plats 3: 5.80, i plats 2) vagn 319.64
+The Maren's Green eel stall        12 platser, närmast 0.70, disk-främst 0.77, andra köer 2.8 The Maren's Green simples bench
+      platt: gata 1.83 (från plats 3: 2.03, i plats 2) vagn 316.56; klättr: gata 1.11 (från plats 3: 1.94, i plats 2) vagn 316.56
+The Maren's Green wares stall      10 platser, närmast 0.70, disk-främst 0.75, andra köer 5.0 The Maren's Green eel stall
+      platt: gata 7.07 (från plats 3: 8.23, i plats 8) vagn 318.54; klättr: gata 1.33 (från plats 3: 1.33, i plats 9) vagn 318.54
+The Maren's Green simples bench    11 platser, närmast 0.70, disk-främst 0.75, andra köer 2.8 The Maren's Green eel stall
+      platt: gata 3.16 (från plats 3: 3.18, i plats 2) vagn 305.44; klättr: gata 3.16 (från plats 3: 3.18, i plats 2) vagn 305.44
+The Gradine badge stall            10 platser, närmast 0.70, disk-främst 0.77, andra köer 104.2 The Wickmarket provisions stall
+      platt: gata 2.97 (från plats 3: 4.04, i plats 2) vagn 23.20; klättr: gata 1.99 (från plats 3: 2.25, i plats 1) vagn 3.37
+The Bell and Ladle pot             21 platser, närmast 0.70, disk-främst 0.82, andra köer 241.4 The Maren's Green herring stall
+      platt: gata 0.40 (från plats 3: 0.92, i plats 2) vagn 282.14; klättr: gata 0.40 (från plats 3: 0.92, i plats 2) vagn 253.17
+The Hungry Ox pot                  12 platser, närmast 0.70, disk-främst 0.78, andra köer 67.4 The Maren's Green wares stall
+      platt: gata 3.70 (från plats 3: 4.65, i plats 2) vagn 391.11; klättr: gata 0.68 (från plats 3: 0.84, i plats 11) vagn 391.11
+--- bellfoot_prov.py
+GRONT bellfoot_nobody_waits_on_the_way_from_the_arch_to_the_gate - narmaste plats 1.10 m (krav 1,05), 1438 egna platser provade (0 s)
+GRONT bellfoot_a_walk_by_the_arch_or_the_gate_is_laid_where_nobody_stands - narmast 0.710 m (krav 0,65), motfall 6 (krav >3) (0 s)
+GRONT bellfoot_whoever_passes_comes_through_while_eighteen_wait - platta: banan 0.69 m och gangarna 0.90 m fran narmaste vantande (krav 0,60), alla framme efter 25.3 s av 40; klattrande: banan 0.69 m och gangarna 0.90 m fran narmaste vantande (krav 0,60), alla framme efter 25.2 s av 40 (0 s)
+GRONT bellfoot_whoever_waits_comes_and_goes_by_all_three_doors - platta: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65); klattrande: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65) (5 s)
+GRONT bellfoot_detours_cover_both_directions_and_keep_the_public_route - narmast 0.720 m (krav 0,70) (0 s)
+GRONT a_loaded_cart_goes_under_the_arch - platta: 249 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)); klattrande: 387 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)) (0 s)
+GRONT bellfoot_rows_clear_both_turns_the_shaft_and_the_goods_at_full_capacity - minsta avstand mellan tva platser 1.23 m (0 s)
+GRONT bellfoot_final_legs_pass_the_other_seventeen_in_both_directions - narmast 0.710 m (krav 0,70) (0 s)
+GRONT bellfoot_resten_av_rows - sex prov i rows.rs (0 s)
+GRONT bellfoot_waiters_and_goods_in_bellfoot_wait_rs - tre prov (0 s)
+GRONT gile_sleeps_beside_the_way_through_bellfoot_passage - utom sjalva gangen till sangen, 3.75 m fran noden (0 s)
+GRONT nobody_walks_into_what_stands_in_the_porch - 11 hinder (0 s)
+roda: 0
+--- tal.py
+== platt
+   dörrar som öppnas (988) 988 -> 988
+   av dem med extra boende (931) 931 -> 931
+   egna platser (7091, 26) (7091, 26) -> (6830, 24)
+   rum {'named_cloth_hall_1': (1313, 1312)} | i provet {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1313, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83} | förr räknat {'named_
+== terraces/
+   dörrar som öppnas (988) 944 -> 944
+   av dem med extra boende (931) 858 -> 859
+   egna platser (7091, 26) (5411, 26) -> (5291, 26)
+   rum {'named_cloth_hall_1': (1313, 1312)} | i provet {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1313, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83} | förr räknat {'named_
+--- avtryck.py
+t3c-folk 14828183506200019340 0xcdc84a55f75bc18c 8007975584824963684
