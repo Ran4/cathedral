@@ -430,11 +430,11 @@ def espaliers(k, s, piece):
                     k.pole(s.at(foot, y - 0.10, 0.10), s.at(foot + way * 0.35, y + 0.02, 0.09), 0.024, OAK * 0.8, n=4, ends=False)
                     k.pole(s.at(foot + way * 0.35, y + 0.02, 0.09), s.at(end, y + 0.04, 0.09), 0.020, OAK * 0.8, n=4, thin=0.4, ends=False)
                     for t in np.linspace(0.10, 1.02, 36):
-                        leaf(k, s, r, foot + (end - foot) * t + r.uniform(-0.04, 0.04), y + 0.04 + r.uniform(-0.09, 0.15), r.uniform(0.045, 0.075))
+                        leaf(k, s, r, foot + (end - foot) * t + r.uniform(-0.04, 0.04), y + 0.04 + r.uniform(-0.09, 0.15), r.uniform(0.058, 0.094))
                     for t in r.uniform(0.25, 0.95, 1 + int(r.random() < 0.5)):
                         pear(k, s.at(foot + (end - foot) * t, y - 0.10, 0.115), r)
             for y in np.arange(2.42, 3.08, 0.035):
-                leaf(k, s, r, foot + r.uniform(-0.15, 0.15), y, r.uniform(0.045, 0.075))
+                leaf(k, s, r, foot + r.uniform(-0.15, 0.15), y, r.uniform(0.058, 0.094))
 
 
 def leaf(k, s, r, u, y, size):
