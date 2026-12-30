@@ -243,7 +243,8 @@ def postern(t):
         w.corbels(k, s, (0, long), top - 0.94, 0.42, 0.20, CUT * 0.84, 1.7)
         w.quoins(k, t.ring[e], (t.ring[e - 1] - t.ring[e], s.along), (0.0, top - 0.94), base=CUT * 0.76)
         if rise:
-            w.coursed(k, s, (0, long), (top - 0.22, top + rise), t.base, step=2.4, seed=seed + 5, top=top + rise + 0.5, high=lambda u, long=long, rise=rise: top + rise * (1 - abs(2 * u / long - 1)), d=0.02)
+            # In an even number of parts, or there is no corner where the point of the gable is.
+            w.coursed(k, s, (0, long), (top - 0.22, top + rise), t.base, step=long / 8, seed=seed + 5, top=top + rise + 0.5, high=lambda u, long=long, rise=rise: top + rise * (1 - abs(2 * u / long - 1)), d=0.02)
     return k
 
 

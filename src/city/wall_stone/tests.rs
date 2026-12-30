@@ -154,6 +154,13 @@ fn the_tower_at_the_postern_has_the_stone_of_the_wall_and_the_windows_of_the_cit
         let line = line(&city, view.as_ref());
         let floor = view.as_ref().map_or(0.0, |view| view.town_lift(POSTERN));
         assert_eq!(line.at(Of::Postern, part.place), floor);
+        // Up to the point of the gable, or the old stone behind it shows there.
+        let [ridge, afar] =
+            [false, true].map(|afar| corners(part, afar).map(|at| at.y).fold(f32::MIN, f32::max));
+        assert!(
+            (ridge - 21.2).abs() < 0.03 && (afar - ridge).abs() < 0.03,
+            "{ridge} {afar}"
+        );
         for afar in [false, true] {
             let walls: Vec<_> = triangles(part, afar).collect();
             let name = format!("{which:?}, afar: {afar}");
