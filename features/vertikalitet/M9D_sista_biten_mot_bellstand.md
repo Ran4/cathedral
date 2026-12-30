@@ -1,4 +1,4 @@
-Status: 2026-12-27 · **Spelkoden skriven till bygge 51, inte byggd.** Beställt av orkestratorn 2026-12-26 ur promenaden (954, punkt 7). Gren: `vertical/t10-mot-bellstand`, ovanpå portvägen (975).
+Status: 2026-12-30 · **I develop sedan 51.** Sedd i spelet i båda städerna och mätt.
 
 # M9D · Sista biten mot Bellstand
 

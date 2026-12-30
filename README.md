@@ -116,7 +116,7 @@ owns the world state, prompt format, action parser, and turn scheduler). Three
 capabilities are probed at startup and degrade independently: **cognition** (an
 LLM provider drives NPC decisions and speech), **transcription** (your microphone,
 via cloud OpenAI or a local Canary-Qwen model), and **NPC voices** (streaming
-local Pocket TTS, streaming cloud OpenAI, or off). A missing API key never takes
+local Pocket TTS, streaming cloud ElevenLabs, or off). A missing API key never takes
 the others down. To spend LLM turns economically, idle NPC "thinking" can be gated
 to the player's neighborhood while speech and world sounds still reach anyone,
 anywhere.
@@ -221,8 +221,9 @@ been rebuilt.
   the isolated NeMo environment and downloads about 5 GB of model weights;
   later utterances reuse the GPU-resident model. The bottom-left voice panel
   shows microphone, download/load, transcription, failure, and ready states
-- `X` - cycle NPC voice audio through available OpenAI cloud, local Pocket TTS,
-  and off modes
+- `X` - cycle NPC voice audio through available ElevenLabs cloud, local Pocket
+  TTS, and off modes. In the cloud everybody in the city has a voice that fits
+  them (`assets/world/voices.json`); the local model has three
 - Hold `C` - chalk the wall, or scrub chalk off it
   (`features/implemented/chalking_the_walls.md`). Within arm's reach of a door
   or a named place the focus line says what your hand would draw there and on
