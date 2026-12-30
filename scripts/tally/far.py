@@ -143,7 +143,7 @@ def front(h):
             for e, way in ((p.a, -1), (p.b, 1)):
                 inner = 0.0 if other is None or other.roof[0] == "bones" or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
-                    side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.62)
+                    side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.70)
                     side(k.oak, s, e + 0.01 * way, (foot, head), (out - 0.18, out + 0.03), way, wood)
             if other is not None and p.up < other.up:
                 near = other.outs.get(storey - 1, 0.0)
@@ -224,11 +224,13 @@ def top(k, h, p, wood):
         down = UP * 0.12
         ring = [q[0] - down, s.at(p.mid + e, low(e), out), s.at(p.mid, peak, out), q[3] - down]
         k.oak.quad(*ring, normal=s.way(-way * slope, -1, 0), probes=probes(ring, s.way(-way * slope, -1, 1.2)))
-        k.oak.brush = wood
-        k.oak.quad(q[0] - UP * 0.2, q[0], q[3], q[3] - UP * 0.2, normal=s.out)
-        # And those behind it. One who stands higher up on the other side of the house sees in under the roof there.
+        k.oak.brush = wood * 1.15
+        edge = [q[0] - UP * 0.2, q[0], q[3], q[3] - UP * 0.2]
+        k.oak.quad(*edge, normal=s.out, probes=probes(edge, s.out * 1.5))
+        # And those behind it, from the wall on. One who stands higher up on the other side of the house sees in under
+        # the roof there.
         k.oak.brush = wood * 0.45
-        k.oak.quad(q[0] - down, q[1] - down, q[2] - down, q[3] - down, normal=s.way(-way * slope, -1, 0))
+        k.oak.quad(ring[1], q[1] - down, q[2] - down, ring[2], normal=s.way(-way * slope, -1, 0))
     if not single:
         # Behind it goes down into the old roof, as the near one does. Without this one saw the sky through it.
         k.tile.brush, k.tile.shift = p.tiles * 0.8, np.zeros(2)
