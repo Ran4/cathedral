@@ -1,7 +1,8 @@
 use super::{
     super::{
-        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, HAZE_BEFORE_THE_NIGHT, INDOORS,
-        NIGHT_SHADE, VEIL_M, Veil, in_low_sun, shade_light, veil_mesh,
+        CLOUD_SHADE, DAY_SHADE, DAY_SHADE_INDOORS, DUSK_SHADE, FAIR_HAZE, HAZE_BEFORE_THE_NIGHT,
+        INDOORS, NIGHT_SHADE, VEIL_M, Veil, fair_day, in_low_sun, lit_clouds, shade_light,
+        veil_mesh,
     },
     *,
 };
@@ -726,11 +727,12 @@ fn no_band_lies_between_the_land_and_the_sky() {
     // The land as far off as the veils, in linear light: Bevy's atmosphere and the haze, reckoned
     // apart from the game on the average of all directions. In pictures of the game at 12:05, and
     // at 18:30 while the haze kept the colours of the day until later, it was about two steps of
-    // 255 from this at most.
+    // 255 from this at most. By day the haze has grown lighter since, and what the air lets through
+    // of that is added.
     for (day, hour, land) in [
-        (2, 7.0, [0.4082, 0.5340, 0.6102]),
-        (2, 12.0, [0.4144, 0.5537, 0.6723]),
-        (2, 17.0, [0.4082, 0.5340, 0.6102]),
+        (2, 7.0, [0.4874, 0.6343, 0.7187]),
+        (2, 12.0, [0.5833, 0.7677, 0.9038]),
+        (2, 17.0, [0.4874, 0.6343, 0.7187]),
         (2, 19.0, [0.2296, 0.2626, 0.2754]),
         (2, 19.5, [0.1524, 0.1747, 0.1884]),
         (2, 22.0, [0.0371, 0.0613, 0.1126]),
@@ -742,14 +744,17 @@ fn no_band_lies_between_the_land_and_the_sky() {
         // One step of 255 is about two hundredths of the light.
         let left = band(&mut app, &ALL_VEILS, land);
         assert!(left < 0.02, "{hour}: {left}");
+        // Control: without the air, the edge and the land the band shows. In the morning the haze is
+        // nearest to the land: four hundredths from it, and six before it was made lighter by day.
         let before = band(&mut app, &without, land);
-        assert!(before > 0.04, "{hour}: {before}");
+        println!("KAJ_BAND {hour}: {left:.4}, without {before:.4}");
+        assert!(before > 0.03, "{hour}: {before}");
     }
 
     // Nor is it enough to give the haze the colour of the land, for the haze before it hides that.
     app.insert_resource(clock(2, 12.0));
     app.update();
-    let land = Vec3::new(0.4144, 0.5537, 0.6723);
+    let land = Vec3::new(0.5833, 0.7677, 0.9038);
     let world = app.world_mut();
     let mut veils = world.query::<(&Veil, &MeshMaterial3d<StandardMaterial>)>();
     let (_, low) = veils
@@ -760,7 +765,7 @@ fn no_band_lies_between_the_land_and_the_sky() {
     let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
     materials.get_mut(&low).unwrap().base_color = LinearRgba::from_vec3(land).into();
     let painted = band(&mut app, &without, land);
-    assert!(painted > 0.12, "{painted}");
+    assert!(painted > 0.08, "{painted}");
 }
 
 /// In the evening the far houses stand dark before the sky, as by day, and do not shine.
@@ -787,11 +792,13 @@ fn the_haze_grows_dark_with_the_sky() {
         // Control: that of the day shines.
         assert!(noon / sky > 1.9, "{hour}: {}", noon / sky);
     }
-    // By day it does not change, and it never grows lighter as the night comes.
-    assert!((haze(&mut app, 17.9) / noon - 1.0).abs() < 0.001);
+    // In the middle of the day it does not change, and it never grows lighter as the night comes.
+    for hour in [9.0, 15.0] {
+        assert!((haze(&mut app, hour) / noon - 1.0).abs() < 0.001, "{hour}");
+    }
     let mut last = noon;
-    for minute in (0..180).step_by(5) {
-        let hour = 18.0 + f64::from(minute) / 60.0;
+    for minute in (0..360).step_by(5) {
+        let hour = 15.0 + f64::from(minute) / 60.0;
         let level = haze(&mut app, hour);
         // From ten past eight it has the light of the blue behind it, which stays.
         assert!(level < last * 1.01, "{hour}: {level} after {last}");
@@ -823,6 +830,164 @@ fn the_haze_grows_dark_with_the_sky() {
         let share = before(hour) / noon;
         assert!((0.8..1.25).contains(&share), "{hour}: {share}");
     }
+}
+
+/// By day the haze lay as a dark band between the city and the sky, seen from a tower. It is lighter
+/// while the sun is high and the clouds are few, and else as it was.
+#[test]
+fn the_haze_of_a_fair_day_is_no_dark_band() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    let key = app
+        .world_mut()
+        .spawn((Sun, DirectionalLight::default()))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    // The haze, the clouds, how high the sun is, and its light.
+    let at = |app: &mut App, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let mut fog = world.query::<&DistanceFog>();
+        let haze = fog.single(world).unwrap().color.to_linear();
+        let mut veils = world.query::<(Entity, &Veil)>();
+        let mut veils = veils.iter(world);
+        let (clouds, _) = veils.find(|(_, veil)| **veil == Veil::Clouds).unwrap();
+        let clouds = material(world, clouds).base_color.to_linear();
+        let light = world.get::<DirectionalLight>(key).unwrap();
+        let light = light.color.to_linear() * (light.illuminance / lux::RAW_SUNLIGHT);
+        let high = world.get::<Transform>(key).unwrap().back().y;
+        (haze, clouds, high, light)
+    };
+    // The sky over the band in pictures of the game at noon, 193, 209, 221 of 255, in linear light.
+    let sky = LinearRgba::rgb(0.717, 1.061, 1.459).luminance();
+    let shown = |app: &mut App, hour: f64| at(app, hour).0.luminance() / sky;
+    for hour in [9.0, 12.0, 15.0] {
+        let share = shown(&mut app, hour);
+        println!(
+            "KAJ_HAZE {hour}: {share:.3} of the sky, {:?}",
+            at(&mut app, hour).0
+        );
+        assert!((0.62..0.9).contains(&share), "{hour}: {share}");
+        // Control: as it was.
+        assert!(share / FAIR_HAZE < 0.5, "{hour}: {share}");
+    }
+
+    // From six in the evening until six in the morning nothing is added, nor under broken clouds,
+    // and all of it is there for most of the day.
+    let step = |share: f32| (share * 32.0).round() / 32.0;
+    let share =
+        |hour: f64, cloud: f32| step(fair_day(solar_direction(hour as f32 / 24.0).y, cloud));
+    for hour in [0.0, 5.1, 5.67, 6.0, 18.0, 18.5, 19.5, 19.85, 20.1, 22.0] {
+        assert_eq!(share(hour, 0.06), 0.0, "{hour}");
+    }
+    for hour in [8.0, 9.0, 12.0, 15.0, 16.0] {
+        assert!(share(hour, 0.06) > 0.95, "{hour}");
+        assert!((0.3..0.6).contains(&share(hour, 0.34)), "{hour}");
+        // The cover of broken clouds, and that of a closed sky.
+        assert_eq!(share(hour, 0.48), 0.0, "{hour}");
+        assert_eq!(share(hour, 0.92), 0.0, "{hour}");
+    }
+
+    // It comes and goes too slowly to be seen: a step of 255 is about two hundredths of the light.
+    let mut last = at(&mut app, 6.0).0.luminance();
+    for minute in 1..12 * 60 {
+        let hour = 6.0 + f64::from(minute) / 60.0;
+        let level = at(&mut app, hour).0.luminance();
+        // The dawn is in the first minutes.
+        let slow = (level / last - 1.0).abs() < 0.02 || hour < 6.5;
+        assert!(slow, "{hour}: {level} after {last}");
+        last = level;
+    }
+
+    // The clouds are lit as they were, by the sun and by what the haze was.
+    for hour in [7.0, 12.0, 17.0, 18.5] {
+        let (haze, clouds, high, light) = at(&mut app, hour);
+        let share = step(fair_day(high, WeatherSample::CLEAR.cloud_cover as f32));
+        let lighter = 1.0 + (FAIR_HAZE - 1.0) * share;
+        let before = Color::from(haze * (1.0 / lighter));
+        let as_they_were = lit_clouds(before, light, step(high), false).to_linear();
+        let apart = clouds.to_vec3() / as_they_were.to_vec3() - 1.0;
+        assert!(apart.abs().max_element() < 0.002, "{hour}: {apart}");
+    }
+}
+
+/// When the sun has set, the haze beside it is dark and the gold in it still light, and the one
+/// went over into the other in a narrow, upright zone. The gold spreads then, and nothing of the
+/// haze grows lighter by it.
+#[test]
+fn the_gold_spreads_in_the_haze_when_the_sun_has_set() {
+    let mut app = under_the_sky(Duration::from_millis(250));
+    app.world_mut()
+        .spawn((PlayerCamera, Camera3d::default(), DistanceFog::default()));
+    let key = app
+        .world_mut()
+        .spawn((Sun, DirectionalLight::default()))
+        .id();
+    app.world_mut()
+        .resource_mut::<WorldWeatherState>()
+        .receive(WeatherSample::CLEAR, 0.0);
+    // The light of the haze so many degrees beside the sun, as Bevy's shader reckons it.
+    let at = |app: &mut App, hour: f64| {
+        app.insert_resource(clock(2, hour));
+        app.update();
+        let world = app.world_mut();
+        let light = world.get::<DirectionalLight>(key).unwrap();
+        let light =
+            light.color.to_linear() * light.illuminance * Exposure { ev100: 12.8 }.exposure();
+        let mut fog = world.query::<&DistanceFog>();
+        let fog = fog.single(world).unwrap();
+        let gold = fog.directional_light_color.to_linear();
+        let gold = LinearRgba::from_vec3(light.to_vec3() * gold.to_vec3() * gold.alpha).luminance();
+        let haze = fog.color.to_linear().luminance();
+        let exponent = fog.directional_light_exponent;
+        let light: [f32; 91] = std::array::from_fn(|beside| {
+            haze + gold * (beside as f32).to_radians().cos().max(0.0).powf(exponent)
+        });
+        (light, exponent)
+    };
+    // How many degrees it takes from a tenth of the gold to nine tenths of it, and the most that is
+    // lost in ten.
+    let zone = |light: [f32; 91]| {
+        let (most, least) = (light[0], light[90]);
+        let there = |share: f32| {
+            light
+                .iter()
+                .filter(|&&at| at > least + share * (most - least))
+                .count()
+        };
+        let lost = (0..80).map(|from| light[from] - light[from + 10]);
+        (
+            there(0.1) - there(0.9),
+            lost.fold(0.0_f32, f32::max) / (most - least),
+        )
+    };
+    let (before, narrow) = at(&mut app, 19.85);
+    let (after, broad) = at(&mut app, 20.08);
+    let ((wide, steep), (wider, less)) = (zone(before), zone(after));
+    println!("KAJ_GOLD {narrow} {wide} {steep}, {broad} {wider} {less}");
+    assert!((narrow - 9.0).abs() < 0.01 && (broad - 5.0).abs() < 0.5);
+    assert!(wider >= wide + 6, "{wide}, {wider}");
+    assert!(steep > 0.31 && less < 0.26, "{steep}, {less}");
+
+    // Nowhere does the haze grow lighter as the night comes.
+    let mut last = before;
+    for minute in 0..50 {
+        let hour = 19.85 + f64::from(minute) / 60.0;
+        let (now, _) = at(&mut app, hour);
+        for beside in 0..91 {
+            let grown = now[beside] / last[beside];
+            assert!(grown < 1.01, "{hour}, {beside}: {grown}");
+        }
+        last = now;
+    }
+
+    // The light of the moon in the haze is as it was.
+    let (_, moonlit) = at(&mut app, 22.0);
+    assert!((moonlit - 9.0).abs() < 0.01, "{moonlit}");
 }
 
 /// From a tower one sees the haze over the land and the sky over it beside each other. In the dark
@@ -1348,7 +1513,10 @@ fn water_is_no_lighter_than_the_sky() {
             app.update();
         }
         let haze = app.world().get::<DistanceFog>(camera).unwrap().color;
-        let sky = haze.to_linear().luminance();
+        // How light they may be was chosen beside the haze as it was before it was made lighter.
+        let cover = weather.cloud_cover as f32;
+        let lighter = 1.0 + (FAIR_HAZE - 1.0) * fair_day(solar_direction(0.5).y, cover);
+        let sky = haze.to_linear().luminance() / lighter;
         let light = in_the_shade(&app).luminance() * Exposure { ev100: 12.8 }.exposure();
         // The most of it that comes back, as Bevy reckons it.
         let shown =

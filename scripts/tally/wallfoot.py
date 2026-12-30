@@ -1214,10 +1214,10 @@ def shore(k, foot, u, r, out=3.6, high=6.4, n=2, apart=2.6):
 # Over the lane.
 
 
-def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=1.0):
+def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=1.0, dye=None):
     """A line from the wall of a house, at a place on the map, over the lane to a post at (u, d). `hung` is "wash", "yarn" in hanks, "cloths",
-    which are white and of one length, as bakers have them, or None. It begins `high` over the ground at the house, and at least 3.4 m has to be
-    free over a lane with carts, 2.6 m over others."""
+    which are white and of one length, as bakers have them, or None. If `dye` is given, all the yarn has come out of that vat. The line begins
+    `high` over the ground at the house, and at least 3.4 m has to be free over a lane with carts, 2.6 m over others."""
     a = foot.at(*house, high)
     b = foot.p(*post, tall)
     s, long = foot.plane(*on_map(foot, a, b))
@@ -1246,11 +1246,12 @@ def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=
         t, last = 0.05, -1
         while t < 0.93:
             last = (last + int(rng.integers(1, len(hues)))) % len(hues)
+            hue = hues[last] if dye is None else dye
             m, step = int(rng.integers(3, 7)), rng.uniform(0.35, 0.45) / long
             m = min(m, int((0.97 - t) / step))
             if m and foot.afar:
-                pieces.append((t + m * step / 2, m * step * long * 0.7, 0.8, hues[last] * tone))
-            pieces += [] if foot.afar else [(t + (i + 0.5) * step, rng.uniform(0.20, 0.26), rng.uniform(0.72, 0.92), hues[last] * rng.uniform(0.85, 1.15) * tone) for i in range(m)]
+                pieces.append((t + m * step / 2, m * step * long * 0.7, 0.8, hue * tone))
+            pieces += [] if foot.afar else [(t + (i + 0.5) * step, rng.uniform(0.20, 0.26), rng.uniform(0.72, 0.92), hue * rng.uniform(0.85, 1.15) * tone) for i in range(m)]
             t += max(m, 1) * step + rng.uniform(0.2, 0.7) / long
     for i in range(0 if hung == "yarn" else n):
         t = (i + 0.5) / n + rng.uniform(-0.12, 0.12) / n
