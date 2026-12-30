@@ -1152,9 +1152,12 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
     // Where each stretch has its middle. In a yard there are no houses among the pieces.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
     let housed = fronts.iter().any(|front| front.kind == Kind::House);
-    // What stands by the wall of the city is told by one house, across the lane. How far away it is counts from
-    // the thing, and not from there.
-    let told_from_afar = !housed && fronts.iter().all(|front| front.house == fronts[0].house);
+    // What stands in one place may be told by a house across the lane. How far away it is counts from the thing, and
+    // not from there.
+    let told_from_afar = !housed
+        && fronts
+            .iter()
+            .all(|front| front.stretch == fronts[0].stretch);
     let middles = |front: &&Front| front.kind == Kind::House || !housed;
     for front in fronts.iter().filter(middles) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
@@ -1249,7 +1252,7 @@ pub(super) fn spawn(
             *triangles += length.mesh.indices.len() / 3;
             // Whether it throws a shadow.
             let (material, title, shadow) = match length.material {
-                "oak" => (&stuff.oak, "oak", !simple),
+                "oak" => (&stuff.oak, "oak", !simple || free),
                 "plaster" => (&city.plaster, "plaster", true),
                 "tile" => (&stuff.tile, "tiles", true),
                 "cloth" => (&city.canvas, "awnings", true),

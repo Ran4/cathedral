@@ -225,8 +225,8 @@ def moulds(k, foot, r):
     cope(k, foot, 92.8, 4.6, 0.46, 190, -20, r, old=0.0, seed=8)
     core(k, foot, 83.6, 5.4, 0.72, 0.9, r, old=0.4)
     core(k, foot, 83.2, 11.0, 0.46, 1.0, r)
-    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=90)
-    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=60)
+    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=82)
+    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=54)
     shards(k, foot, 76.4, 14.4, (1.7, 1.1), 0.45, r, old=0.75, count=26)
     # Clay, straw and dung for the next.
     shed(k, foot, 73.4, 5.4, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
@@ -534,13 +534,13 @@ def river_gates(k, foot, r):
     paddle(k, foot, 403.2, r, seed=1, worn=True)
     paddle(k, foot, 411.0, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
-    posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.15), (387.0, 8.6, 3.30), (397.2, 12.4, 3.15)]
+    posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.24), (387.0, 8.6, 3.34), (397.2, 12.4, 3.24)]
     for u, d, high in posts:
         post(k, foot, u, d, high, r)
     ring = (401.2, 1.6, 3.3)
     # The lines hang over the heads of all. A sheet stops nobody.
     washing(k, foot, [(376.0, 4.2, 2.98), (387.0, 8.6, 3.18), ring], r, 5)
-    washing(k, foot, [(376.6, 12.6, 3.03), (387.0, 8.6, 3.12), (397.2, 12.4, 3.03)], r, 8)
+    washing(k, foot, [(376.6, 12.6, 3.12), (387.0, 8.6, 3.18), (397.2, 12.4, 3.12)], r, 8)
     # Her copper, under a roof of boards, with a tub and wood.
     def boil(k, foot, s, u, d, high, r):
         c, b = u[0] + 1.0, d[1] - 0.95
@@ -877,7 +877,7 @@ def potters(k, foot, r):
                 if r.random() > 0.10:
                     raw = r.random() < 0.55
                     pot(k, s.frame(x, g + y - 0.012, deep - 0.27 + r.uniform(-0.05, 0.05)), r.uniform(0.85, 1.12), r, SLIP if raw else POT, ("jug", "bowl", "jar")[int(r.integers(3))])
-                x += r.uniform(0.33, 0.42)
+                x += r.uniform(0.35, 0.45)
         for x in np.linspace(u[0], u[1], 5):
             for z in (0.62, 1.72):
                 k.beam(s.at(x, foot.under_side(s, x, z), z), s.at(x, g + (1.8 if z < 1 else 0.55), z), 0.07, 0.07, GREY, up=s.out, chip=0, ends=False)
