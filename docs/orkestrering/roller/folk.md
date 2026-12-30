@@ -68,6 +68,7 @@ cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. svit
 | `nav_numbers.py`: omkring 200 flyttade nummer | normalt. En rad om `shelters.json` eller om en kodrad som verkligen menar en nod måste rättas |
 | `gardar.py`: 0 för nära, i båda städerna | **det vanligaste felet när något nytt ställs ut.** Några centimeter: `python3 gardar.py --flytta` i `scripts/folk/indata`, sedan `uv run --script scripts/shut_streets.py` (**inte** `baka.sh`, som lägger tillbaka de gamla näten), sedan `gardar.py` igen. Avstånd 0: vägen går rakt igenom något, leta felet |
 | `kolla.py`: 0 saker som en väg rör vid, ingen rad med `hjul` | lägg sakens namn i `NOT_THERE` i `scripts/door_props.py` och baka om. Här prövas **bara** sakerna vid dörrarna |
+| `spalter.py`: hindren 3385, 3390, 3391, 3392 och 3418 i båda städerna, med 5 till 9 cm fritt. I den klättrande också 106 och 2592 till 2594, som inte finns där | ett tunt hinder har fallit mellan två rader av rutor, och folk går igenom det. Ägaren gör det minst 26 cm tjockt |
 | `ut.py`: 0 stängda, och bara `amt4p` utan väg | flytta hindret eller gårdens öppning. `amt4p` står i kyrkan, och kopian av vägsökningen saknar kyrkans gångar |
 | `gris_prov.py`: 9 av 9 hemma, 0 fel | `grisvag.py` visar vilken gris som fått en ny väg och vilka saker som stod i den gamla |
 | `bellfoot_prov.py`: `roda: 0` | något står i Bellfoot-gången. Två röda med `git-lfs` i raden: hämta `assets/places/bellstand.bin` (6 MB) |

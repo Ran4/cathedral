@@ -35,6 +35,7 @@ run() {
 }
 run gardar.py  # Too near by some centimetres? Then "gardar.py --flytta", shut_streets.py, and this again.
 run kolla.py
+run spalter.py  # Something thin that the cells of the ground have missed.
 run omvagar.py "$FORE" "$EFTER"
 run omvagar.py "$FORE/terraces" "$EFTER/terraces"
 for check in ut gris_prov grisvag stangda_hus tretton grupper genvag hona rum vagn koer bellfoot_prov tal; do run $check.py; done
