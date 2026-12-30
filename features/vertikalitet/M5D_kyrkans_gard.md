@@ -1,4 +1,4 @@
-Status: 2026-12-30 · ja från bild (1220) och orkestratorn till alla sex delarna, två ändringar i formen gjorda. Koden skriven, inte byggd och inte sett i spelet.
+Status: 2026-12-30 · Gården är inne i bygge 54 och bygger utan fel (integr, 1238), inte sedd i spelet. Gatan mot muren har ja från orkestratorn (svar på 1241), koden skriven, inte byggd.
 
 # M5D · Den lilla kyrkans gård i nordost
 
@@ -58,3 +58,24 @@ Ingen vagnsväg går inom 60 m (folk, 1163).
 * **Det som står fritt kastar skugga,** både sten och trä, också i den enkla formen. På gator är den av, för där kastar huset bakom. Det gäller nu alla gårdar i `YARDS`.
 * **På håll** byter gården till sin enkla form 110 m från gårdens mitt (226; −234). Prov: `a_yard_changes_its_form_far_from_all_that_stands_there`.
 * **Ingen ny materialsort.** Löven och gräset är stadens puts, som syns från båda håll.
+
+## Gatan från gården till stadsmuren
+
+Sex hus, `omb_f0290` till `omb_f0295`, längs `east_wall_road`. **Ingen i rollistan bor i något av dem,** för staden är byggd för tre gånger så många som den
+har. Därför är två av dem igenspikade, och det som syns på gatan kommer från dem som finns nära.
+
+| Hus | I planen | Fronten |
+|---|---|---|
+| `omb_f0290` | verkstad, två våningar | takfot mot gatan, en port, en korg i kranarmen |
+| `omb_f0291` | handel, en våning | **igenspikat** |
+| `omb_f0292` | handel, en våning | den enda öppna boden |
+| `omb_f0293` | bostad, en våning | takfot mot gatan, för marken är 0,9 m högre vid väggen |
+| `omb_f0294` | handel, tre våningar | **igenspikat,** en enda stor gavel, och rättens papper på väggen |
+| `omb_f0295` | handel, två våningar | två portar, en tunna i kranarmen, tvätt på en lina |
+
+* **Segwin Vell** (`p00a1`), rättstjänare, börjar dagen vid gatans ände och ska enligt sitt blad torka en filt före kvällsringningen. Därför är en av sakerna på
+  linan en grå filt. Att rättens papper sitter på det tomma huset är ett påhitt för platsen. Det står inte i loren.
+* **En grov bjälke** håller isär `omb_f0290` och `omb_f0294`, 5,85 m över gatan.
+* **Kvällsljuset:** i ett igenspikat hus kan ingen sitta uppe sent. Då är det någon i det närmaste huset före det i raden (`clerks` i
+  `src/city/window_candles.rs`). Det höga huset har en gavel och inte två, för annars hade tre gavlar i rad varit mörka. Prov: `a_house_that_is_nailed_up_stays_dark`.
+* **Inga hinder tillkommer,** så näten behöver inte bakas om för gatans skull.

@@ -740,7 +740,8 @@ PARISH = Street(
 
 # Past the close to the town wall, between six houses where nobody in the cast lives: the plan has a workshop, four that trade
 # and one home. The city is built for three times as many as it has, so two of the six are nailed up. The highest still
-# stands on its feet because of the beam that holds it off the workshop across the way.
+# stands on its feet because of the beam that holds it off the workshop across the way. It has one great gable, for with two
+# there would be more dark ones in a row than `clerks` in `window_candles.rs` can light.
 WALLSIDE = Street(
     "east_wall_road", (240.5, -277.0), {"omb_f0290": 2, "omb_f0291": 2, "omb_f0292": 2, "omb_f0293": 0, "omb_f0294": 0, "omb_f0295": 0},
     width=7.8, dice=(17760, 171000, 172000, 17790, 17820),
@@ -750,10 +751,11 @@ WALLSIDE = Street(
     vacant={"omb_f0291": 0.0, "omb_f0294": 0.0},
     pents={"omb_f0290", "omb_f0293"},
     arms={"omb_f0295": (0.25, "cask"), "omb_f0290": (0.0, "basket")},
+    whole={"omb_f0294"},
     # The usher of the court begins the day at the end of this street, so its papers hang on the empty house. The usher has a
     # blanket to dry as well.
     posted={"omb_f0294": (-4.15, -1.55)},
-    wash={"omb_f0295": (0, 1)},
+    wash={"omb_f0295": (0, 1)}, blanket={"omb_f0295": 3},
     # What the city has set down by the door. And nothing is for sale where nobody is.
     taken={"omb_f0295": (-2.3, 2.3), "omb_f0291": (-9.0, 9.0), "omb_f0294": (-9.0, 9.0)},
     shores=[("omb_f0290", "omb_f0294", (240.0, -270.0), 5.85, 17048)],

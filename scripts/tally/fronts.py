@@ -144,6 +144,8 @@ class Street:
         # Written leaves dry in the open upper storey of these, the edicts are posted on the wall of these (from
         # where to where), and doves live in the upper storey of these (which half of the house, `bellside.py`).
         self.drying, self.posted, self.doves = set(), {}, {}
+        # These have one gable, however broad they are. And one piece of the washing of these is a grey blanket: which.
+        self.whole, self.blanket = set(), {}
         # The number that a house has for its dice, where that is not its place in the row.
         self.numbers = {}
         # The ground of a place that is no wall of a house: from and to along X, and along Z (`parish.py`).
@@ -555,7 +557,7 @@ def front(k, h, r):
     tiles = vec(1, 1, 1) * r.uniform(0.92, 1.06)
     pick = lambda: LIMES[int(r.choice(5, p=h.street.limes))] / PLASTER * r.uniform(0.9, 1.08)
     h.parts = [Part(-h.half, h.half, 0.0, 0.0, pick(), oak, tiles)]
-    if h.wide > 10.3 and h.id not in h.street.oriels:
+    if h.wide > 10.3 and h.id not in h.street.oriels and h.id not in h.street.whole:
         split, more, up = r.uniform(-0.09, 0.09) * h.wide, r.uniform(*h.street.halves), r.uniform(0.35, 0.55)
         two = [(0.0, up), (more, 0.0)] if r.random() < 0.5 else [(more, 0.0), (0.0, up)]
         h.parts = [Part(a, b, *e, pick(), oak * r.uniform(0.85, 1.15), tiles * r.uniform(0.9, 1.1)) for (a, b), e in zip(((-h.half, split), (split, h.half)), two)]
@@ -977,6 +979,9 @@ def loft_gable(k, wood, h, p, face, half, top, out, lading, r):
                 k.plain(k.oak, leaf, sorted((way * 0.03, way * (a - 0.03))), (tall * v, tall * v + 0.1), (0.0, 0.025), p.oak * 0.95, skip="b", grain=0)
         return
     wood.rail(face, (-a - 0.18, a + 0.18), foot - 0.06, 0.13, 0.16, p.oak * 1.4, 0.03)
+    if h.id in h.street.vacant:
+        wood.window(face, 0.0, foot, w, tall, "shut", p.oak)
+        return
     wood.window(face, 0.0, foot, w, tall, "lattice", p.oak)
     h.panes.append((p.mid, foot, w, tall, out - 0.065, out - 0.065 - 0.15))
 
@@ -1773,7 +1778,7 @@ def build(street):
                 s, u, y, *_ = h.hooks[knee]
                 first, u0 = (yard.on_a_knee(h.hooks[start], 0.55), h.hooks[start][1]) if type(start) is int else (s.at(start, y - 0.12, 0.05), start)
                 floor = max(h.foot(e, city) for e in np.linspace(u0, u, 9))
-                if yard.wash(k, first, yard.on_a_knee(h.hooks[knee], 0.86), floor + 0.02, CLEAR, np.random.default_rng(street.dice[4] + 650 + int(name[-4:]))) is None:
+                if yard.wash(k, first, yard.on_a_knee(h.hooks[knee], 0.86), floor + 0.02, CLEAR, np.random.default_rng(street.dice[4] + 650 + int(name[-4:])), street.blanket.get(name)) is None:
                     raise SystemExit(f"{name}: no room for the washing")
             far.fold(k, ("rope", "iron", "clay", "sack"))
             made.append((h, city, k, (), (), (), (), STAND, "", None))

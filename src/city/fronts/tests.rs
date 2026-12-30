@@ -50,7 +50,7 @@ struct Rules {
     most: [usize; 2],
 }
 
-const RULES: [Rules; 27] = [
+const RULES: [Rules; 28] = [
     Rules {
         file: "the_cut",
         walls: 11.7,
@@ -503,6 +503,24 @@ const RULES: [Rules; 27] = [
         tiles: 2_500,
         least: 18_000,
         most: [25_000, 2_000],
+    },
+    // Six houses where nobody lives, and two of them are nailed up. The ground is high along the first and the
+    // second in the north, so that the first has its eaves to the street.
+    Rules {
+        file: "east_wall_road",
+        walls: 3.9,
+        carts: 1.4,
+        banks: 2.4,
+        loads: 1.7,
+        houses: [3, 3],
+        broad: 3,
+        over: [OVER_CARTS_M, OVER_BANKS_M],
+        panes: 12,
+        joists: 8,
+        near: 4,
+        tiles: 1_200,
+        least: 9_000,
+        most: [20_000, 2_000],
     },
 ];
 
@@ -1698,6 +1716,7 @@ fn a_street_can_be_left_out() {
         "bonded_yard",
         "river_cartway",
         "west_field",
+        "east_wall_road",
     ];
     assert_eq!(names, others);
     assert_eq!(
@@ -1759,6 +1778,9 @@ fn a_low_house_carries_out_its_gable_alone() {
         "omb_f0070",
         "omb_f0128",
         "omb_f0167",
+        "omb_f0291",
+        "omb_f0292",
+        "omb_f0293",
         "omb_f0315",
         "omb_f0322",
         "omb_f0323",
@@ -1780,7 +1802,7 @@ fn a_low_house_carries_out_its_gable_alone() {
         let mut fronts = of(&house.id).iter();
         let front = fronts.find(|front| front.kind == Kind::House).unwrap();
         assert!(!front.tents.is_empty(), "{}", house.id);
-        // Two of them have their eaves to the street, and only a roof over the wall.
+        // Three of them have their eaves to the street, and only a roof over the wall.
         let out = front.tents.iter().filter(|tent| tent[6] > 0.0);
         for &[from, to, _, _, far, ..] in out {
             gables += 1;
@@ -1793,7 +1815,7 @@ fn a_low_house_carries_out_its_gable_alone() {
             assert_eq!(depth(&house.id, at(-4.0), [eave + 0.2, eave + 0.4]), 0.0);
         }
     }
-    assert_eq!(gables, 25);
+    assert_eq!(gables, 29);
 }
 
 /// How many places of the hole in the wall behind its storeys one sees from the middle of a street, for each
@@ -2607,6 +2629,7 @@ fn a_front_has_the_colour_of_its_house() {
         "cut_by_the_green",
         "way_to_ilvane",
         "west_field",
+        "east_wall_road",
     ];
     for file in washed {
         let off = off_colour(&plan, file);
