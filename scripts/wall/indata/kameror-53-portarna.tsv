@@ -1,0 +1,45 @@
+namn	platt (tp)	klättrande (tp)	tid	väder	spak	vad
+river-stad-dag	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	10:00	clear	CATHEDRAL_RIVER_GATE=1	River Gate: valven, bommen och magasinet
+river-ut-dag	-386.4 0.95 -104.3 -86 10	-386.4 0.95 -104.3 -86 10	10:00	clear	CATHEDRAL_RIVER_GATE=1	River Gate: tornets sten och lagningarna
+river-nara-dag	-341.5 0.95 -99.5 38 6	-341.5 0.95 -99.5 38 6	10:00	clear	CATHEDRAL_RIVER_GATE=1	River Gate: södra bladet med bärarnas dörr
+river-stad-halv	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	10:00	clear	CATHEDRAL_RIVER_GATE=0.5	River Gate: bladen halvvägs
+river-stad-stangd	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	10:00	clear	CATHEDRAL_RIVER_GATE=0	River Gate: stängd, bommen nere
+river-stad-kvall	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	19:30	clear	CATHEDRAL_RIVER_GATE=1	River Gate: kvällen, med eldkorgen i valvet och ljus i tornens fönster
+river-ut-kvall	-386.4 0.95 -104.3 -86 10	-386.4 0.95 -104.3 -86 10	19:30	clear	CATHEDRAL_RIVER_GATE=1	River Gate: kvällen utifrån
+river-stad-natt	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	23:30	clear		River Gate: natten, som klockan har porten
+river-stad-regn	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	12:00	rain 0.7	CATHEDRAL_RIVER_GATE=1	River Gate: i regn
+river-stad-forut	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	10:00	clear	CATHEDRAL_OLD_GATES=1	River Gate: lådorna som de var
+stone-stad-dag	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	10:00	clear	CATHEDRAL_STONE_GATE=1	Stone Gate: det kalkade valvet, spikarna och gators kalk på marken
+stone-ut-dag	386 0.95 96.5 90 11	386 0.95 96.5 90 11	10:00	clear	CATHEDRAL_STONE_GATE=1	Stone Gate: skottgluggarna och ytterbladen
+stone-nara-dag	356.5 0.95 92.5 26 4	356.5 0.95 92.5 26 4	10:00	clear	CATHEDRAL_STONE_GATE=1	Stone Gate: skyddet, sidodörren och blockramarna
+stone-stad-halv	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	10:00	clear	CATHEDRAL_STONE_GATE=0.5	Stone Gate: bladen halvvägs
+stone-stad-stangd	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	10:00	clear	CATHEDRAL_STONE_GATE=0	Stone Gate: stängd, himlen över bladen
+stone-stad-kvall	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	19:30	clear	CATHEDRAL_STONE_GATE=1	Stone Gate: kvällen, med eldkorgen i valvet och ljus i tornens fönster
+stone-ut-kvall	386 0.95 96.5 90 11	386 0.95 96.5 90 11	19:30	clear	CATHEDRAL_STONE_GATE=1	Stone Gate: kvällen utifrån
+stone-stad-natt	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	23:30	clear		Stone Gate: natten, som klockan har porten
+stone-stad-regn	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	12:00	rain 0.7	CATHEDRAL_STONE_GATE=1	Stone Gate: i regn
+stone-stad-forut	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	10:00	clear	CATHEDRAL_OLD_GATES=1	Stone Gate: lådorna som de var
+wool-stad-dag	-22 0.95 324 180 11	-22 0.95 324 180 11	10:00	clear		Wool Gate: ullmagasinet, gallret och korgen i lyftkroken
+wool-ut-dag	-26.5 0.95 386 0 12	-26.5 0.95 386 0 12	10:00	clear		Wool Gate: magasinet från landet
+wool-nara-dag	-23.8 0.95 365.3 62 4	-23.8 0.95 365.3 62 4	10:00	clear		Wool Gate: brickorna och ullfettet på väggen
+wool-stad-kvall	-22 0.95 324 180 11	-22 0.95 324 180 11	19:30	clear		Wool Gate: kvällen, med eldkorgen i valvet och ljus i tornens fönster
+wool-ut-kvall	-26.5 0.95 386 0 12	-26.5 0.95 386 0 12	19:30	clear		Wool Gate: kvällen utifrån
+wool-stad-natt	-22 0.95 324 180 11	-22 0.95 324 180 11	23:30	clear		Wool Gate: natten, som klockan har porten
+wool-stad-regn	-22 0.95 324 180 11	-22 0.95 324 180 11	12:00	rain 0.7		Wool Gate: i regn
+wool-stad-forut	-22 0.95 324 180 11	-22 0.95 324 180 11	10:00	clear	CATHEDRAL_OLD_GATES=1	Wool Gate: lådorna som de var
+harne-stad-dag	13.0 0.95 -434 2 12	13.0 0.95 -434 2 12	10:00	clear		Harne Gate: spetsbågen, gallret, stugan med rök och tvätten
+harne-ut-dag	9.0 0.95 -495 180 12	9.0 0.95 -495 180 12	10:00	clear		Harne Gate: foten av gråsten och bommarna
+harne-nara-dag	11.5 0.95 -461 -92 2	11.5 0.95 -461 -92 2	10:00	clear		Harne Gate: Renn Skells vagnar och hundar
+harne-stad-kvall	13.0 0.95 -434 2 12	13.0 0.95 -434 2 12	19:30	clear		Harne Gate: kvällen, med eldkorgen i valvet och ljus i tornens fönster
+harne-ut-kvall	9.0 0.95 -495 180 12	9.0 0.95 -495 180 12	19:30	clear		Harne Gate: kvällen utifrån
+harne-stad-natt	13.0 0.95 -434 2 12	13.0 0.95 -434 2 12	23:30	clear		Harne Gate: natten, som klockan har porten
+harne-stad-regn	13.0 0.95 -434 2 12	13.0 0.95 -434 2 12	12:00	rain 0.7		Harne Gate: i regn
+harne-stad-forut	13.0 0.95 -434 2 12	13.0 0.95 -434 2 12	10:00	clear	CATHEDRAL_OLD_GATES=1	Harne Gate: lådorna som de var
+grans-nara	-236.0 0.95 -93.0 90 4	-236.0 0.95 -93.0 90 4	10:00	clear	CATHEDRAL_RIVER_GATE=1	117 m från River Gate: den riktiga formen
+grans-hall	-231.0 0.95 -93.0 90 4	-231.0 0.95 -93.0 90 4	10:00	clear	CATHEDRAL_RIVER_GATE=1	122 m: den enkla formen. Ska se likadan ut
+stone-grans-nara	229.5 0.95 104 -86 3	229.5 0.95 104 -86 3	10:00	clear	CATHEDRAL_STONE_GATE=1	117 m från Stone Gate
+stone-grans-hall	224.5 0.95 104 -86 3	224.5 0.95 104 -86 3	10:00	clear	CATHEDRAL_STONE_GATE=1	122 m från Stone Gate
+river-matt	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	12:00	clear	med och utan CATHEDRAL_OLD_GATES=1	MÄTNING i samma jobb
+stone-matt	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	12:00	clear	med och utan CATHEDRAL_OLD_GATES=1	MÄTNING i samma jobb
+wool-matt	-22 0.95 324 180 11	-22 0.95 324 180 11	12:00	clear	med och utan CATHEDRAL_OLD_GATES=1	MÄTNING i samma jobb
+harne-matt	13.0 0.95 -434 2 12	13.0 0.95 -434 2 12	12:00	clear	med och utan CATHEDRAL_OLD_GATES=1	MÄTNING i samma jobb

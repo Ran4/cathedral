@@ -205,17 +205,21 @@ def roofed(k, piece, s_in):
             k.beam(mid.at(u, eave + 0.12, -2.1), mid.at(u, eave + 0.12, 2.1), 0.15, 0.17, OAK, chip=0)
     for way in (-1, 1):
         k.beam(mid.at(piece.u0, eave + 0.02, way * 1.95), mid.at(piece.u1, eave + 0.02, way * 1.95), 0.16, 0.18, OAK, chip=0, cut=4.0)
-        # Boards from the ridge to the eaves, silver of weather. Some are new and some have slipped.
-        u = piece.u0
+        # Boards from the ridge to the eaves, silver of weather. Some are new, and some stick out farther at the eaves. They
+        # all meet, and all reach the ridge: a gap of a finger is narrower than a point of the picture from the street, and glitters when one walks under it. The
+        # light comes in where a whole board has gone, half-way between two rafters, or one of them would leave such a gap beside it.
+        u, gone = piece.u0, piece.u0 + (piece.u1 - piece.u0) * (int(r.integers(2, n - 2)) + 0.5) / n
         while u < piece.u1 - 0.05:
             e = min(u + r.uniform(0.26, 0.42), piece.u1)
-            slip, lift = (r.uniform(0.05, 0.3) if r.random() < 0.06 else 0.0), r.uniform(0.0, 0.03)
-            # The boards meet, but for one here and there that has dried.
-            gap = -0.022 if r.random() < 0.10 else 0.004
+            slip, lift = (r.uniform(0.04, 0.12) if r.random() < 0.06 else 0.0), r.uniform(0.0, 0.03)
+            if u <= gone < e:
+                u = e
+                continue
             tone = OAK * vec(1.5, 1.55, 1.65) * r.uniform(0.75, 1.25) if r.random() > 0.07 else OAK * vec(2.3, 1.9, 1.4)
             k.oak.brush, k.oak.shift = tone, r.uniform(0, 1, 2)
-            low, high = (wide + 0.28 + slip, eave - 0.20 - slip * 0.7 + lift), (0.0, ridge + lift - slip * 0.7)
-            q = [mid.at(u - 0.004, low[1], way * low[0]), mid.at(e + gap, low[1], way * low[0]), mid.at(e + gap, high[1], way * high[0]), mid.at(u - 0.004, high[1], way * high[0])]
+            # However long it is, it lies in one plane with the others.
+            low, high = (wide + 0.28 + slip, eave - 0.20 - slip * (ridge - eave + 0.20) / (wide + 0.28) + lift), (0.0, ridge + lift)
+            q = [mid.at(a, y, way * d) for a, (d, y) in ((u - 0.004, low), (e + 0.004, low), (e + 0.004, high), (u - 0.004, high))]
             k.oak.quad(*q, normal=mid.way(0, wide, way * (ridge - eave)))
             k.oak.brush = OAK * 0.55
             # All in one plane, or one sees the sky between two that do not lie alike.

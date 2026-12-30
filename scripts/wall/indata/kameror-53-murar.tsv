@@ -1,0 +1,23 @@
+namn	platt (tp)	klättrande (tp)	tid	väder	spak	vad
+stone-stad-dag	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	hällarna mörkare; med del 2 är öppningen hel
+stone-mark-dag	331 0.95 95 -90 -14	331 0.95 95 -90 -14	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	räfflorna, tröskeln och bågen på nära håll
+stone-stad-regn	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	12:00	rain 0.7	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	hällarna ska mörkna som gatan
+stone-mark-regn	331 0.95 95 -90 -14	331 0.95 95 -90 -14	12:00	rain 0.7	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	samma, på nära håll
+stone-stad-natt	323.5 0.95 95.5 -90 8	323.5 0.95 95.5 -90 8	23:30	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	hällarna får inte lysa
+stone-skydd-dag	352 0.95 92.5 26 4	352 0.95 92.5 26 4	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	del 2: sidodörren och skyddet, som muren täckte till en tredjedel
+river-stad-dag	-321.5 0.95 -94.0 90 9	-321.5 0.95 -94.0 90 9	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	med del 2 är öppningen hel
+river-lucka-dag	-353.5 0.95 -88 170 4	-353.5 0.95 -88 170 4	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	del 2: tullens lucka, som stod inne i muren
+wool-stad-dag	-22 0.95 324 180 11	-22 0.95 324 180 11	10:00	clear		muren framför tornen i portens sten
+wool-hoger-dag	-34 0.95 331 155 8	-34 0.95 331 155 8	10:00	clear		övergången till den gamla muren, vid pelaren
+wool-torn-dag	-20 0.95 322 214 12	-20 0.95 322 214 12	10:00	clear		övergången längs murtornet
+wool-stad-natt	-22 0.95 324 180 11	-22 0.95 324 180 11	23:30	clear		samma på natten
+wool-stad-regn	-22 0.95 324 180 11	-22 0.95 324 180 11	12:00	rain 0.7		samma i regn
+harne-gluggar-dag	13.0 0.95 -434 2 22	13.0 0.95 -434 2 22	10:00	clear		sotet: svaga ränder neråt
+river-grans-nara	-468 22 -94.5 -90 -7	-468 22 -94.5 -90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m, fri sikt från luften: den riktiga formen
+river-grans-hall	-473.5 22 -94.5 -90 -7	-473.5 22 -94.5 -90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla formen. Porten ska inte hoppa
+stone-grans-nara	461 22 94.5 90 -7	461 22 94.5 90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m, fri sikt från luften: den riktiga formen
+stone-grans-hall	466.5 22 94.5 90 -7	466.5 22 94.5 90 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla formen. Porten ska inte hoppa
+wool-grans-nara	-24.5 22 471.5 0 -7	-24.5 22 471.5 0 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m, fri sikt från luften: den riktiga formen
+wool-grans-hall	-24.5 22 477 0 -7	-24.5 22 477 0 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla formen. Porten ska inte hoppa
+harne-grans-nara	10.5 22 -580 180 -7	10.5 22 -580 180 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	117 m, fri sikt från luften: den riktiga formen
+harne-grans-hall	10.5 22 -585.5 180 -7	10.5 22 -585.5 180 -7	10:00	clear	CATHEDRAL_RIVER_GATE=1 CATHEDRAL_STONE_GATE=1	122 m: den enkla formen. Porten ska inte hoppa
