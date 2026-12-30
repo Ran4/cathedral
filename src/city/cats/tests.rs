@@ -292,6 +292,20 @@ fn all_three_silhouettes_stand_on_their_feet_and_fit_the_view_guard() {
     }
 }
 
+/// A cat lies on what stands beside these doors, so there has to be room for it in the streets.
+#[test]
+fn the_things_that_the_cats_lie_on_are_put_out() {
+    let lids = perches::lids();
+    assert_eq!(lids.len(), 3);
+    for city in [City::Level, City::Terraces] {
+        let nav = crate::nav_overlay::streets(city).unwrap();
+        for name in nav.cleared_props() {
+            let house = name.split('.').next().unwrap();
+            assert!(!lids.contains(&house), "{name}");
+        }
+    }
+}
+
 #[test]
 fn all_twenty_five_perches_have_support_and_the_expected_sun_or_shelter() {
     visit_every_perch(City::Level);

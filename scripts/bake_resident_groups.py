@@ -11,12 +11,14 @@ import heapq
 import json
 import math
 import re
+import sys
 from collections import defaultdict
 
 import numpy as np
 from scipy import ndimage
 
-from bake_resident_places import SPACING, collision_clearance_test, local_path, segment_exact
+from bake_resident_places import (SPACING, collision_clearance_test, local_path, same_way, segment_exact,
+                                  way_to_the_street)
 
 CELL = 0.25
 # The way, by points of it. It starts a little up from the market, where the stalls are.
@@ -29,7 +31,7 @@ SIGHT_M = 4.2
 GROUPS, REACH_M, BETWEEN_M = 18, (1.2, 9.0), 7.0
 # How many of the breadth of a link its walkers use (`NavData::offset_route`), and two bodies.
 LANE, BODIES = 0.7, 0.75
-DOOR_M, POST_M, WAGON_M, BANNER_M = 1.4, 9.0, 2.2, 1.5
+DOOR_M, STEP_M, POST_M, WAGON_M, BANNER_M = 1.4, 2.0, 9.0, 2.2, 1.5
 # Where nobody stands about: what draws water or sells.
 BUSY = ("well", "cistern", "three-curb", "needle", "bridge", "gate")
 
@@ -81,8 +83,9 @@ def wagon_ways(root, terraced):
     return [runs["TERRACED_" + name if terraced and "TERRACED_" + name in runs else name] for name in sorted(own)]
 
 
-def bake_groups(plan, surface, doc, root, also=None):
-    """Patches like those of `bake_resident_places`, with two or three places each."""
+def bake_groups(plan, surface, doc, root, also=None, was=()):
+    """Patches like those of `bake_resident_places`, with two or three places each. Those that there
+    `was` stay where they can, or move a few steps, and no others are looked for."""
     g, terraced = surface.grid, doc.get("ground") == "terraces"
     nodes = np.array(doc["nodes"])
     line = route(doc, WAY)
@@ -107,6 +110,7 @@ def bake_groups(plan, surface, doc, root, also=None):
         step = np.mean([ring[door["edge"]], ring[(door["edge"] + 1) % len(ring)]], 0)
         if within(step):
             free &= off(at, step, nodes[door["node"]]) >= DOOR_M
+            free &= np.hypot(*np.moveaxis(at - nodes[door["node"]], -1, 0)) >= STEP_M
     for place in doc["places"] + doc["sites"]:
         p = nodes[place["node"]]
         if within(p):
@@ -154,6 +158,78 @@ def bake_groups(plan, surface, doc, root, also=None):
         return None
 
     doors = [(nodes[d["node"]], d) for d in doc["doors"] if within(nodes[d["node"]])]
+    by_name = {door["building"]: door["node"] for door in doc["doors"]}
+
+    def around(heart):
+        """Which way it is from the wall, if there is one near enough to stand by."""
+        r, c = (int(v) for v in g.cell(*heart))
+        if not (r0 <= r < r1 and c0 <= c < c1) or not 0.6 <= wall[r - r0, c - c0] <= 3.0:
+            return None
+        br, bc = whose[:, r - r0, c - c0]
+        out = heart - at[br, bc]
+        return out / max(np.hypot(*out), 1e-9)
+
+    def patch(name, made, was=None):
+        """What the file says of a group, or None if it has no home or no way to the street."""
+        anchor = made[0][0]
+        far = max(math.dist(anchor, p) for p, _ in made)
+        home = None
+        if was and was["home_building"] in by_name:
+            door = doc["nodes"][by_name[was["home_building"]]]
+            same = same_way(surface, was["home_path"], anchor, door)
+            path = was["home_path"] if same else local_path(surface, anchor, door, 29.5 - far)
+            home = path and (was["home_building"], path)
+        for place, door in () if home else sorted(doors, key=lambda d: (math.dist(anchor, d[0]), d[1]["building"]))[:6]:
+            path = local_path(surface, anchor, tuple(map(float, place)), 29.5 - far)
+            if path:
+                home = door["building"], path
+                break
+        # Whoever stands together lives together, and goes in at night.
+        if not home:
+            return None
+        near = map(int, np.argsort(np.hypot(*(nodes - anchor).T), kind="stable")[:16])
+        node, way = way_to_the_street(surface, doc, anchor, was, near)
+        if way is None:
+            return None
+        return {
+            "id": name, "building": home[0],
+            "description": f"with neighbours beside the street in {buildings[home[0]].get('district', 'the city')}",
+            "capacity": len(made), "graph_node": node, "graph_path": way,
+            "spots": [{"id": f"{name}_s{k}", "xz": list(p), "facing_yaw": yaw} for k, (p, yaw) in enumerate(made)],
+            "home_building": home[0], "home_path": home[1]}
+
+    def room_for(made):
+        for p, _ in made:
+            free[:] &= np.hypot(*np.moveaxis(at - np.array(p), -1, 0)) >= BETWEEN_M
+
+    # Those that were there stay where they can, or else as near as there is room.
+    old = {name: [(tuple(s["xz"]), s["facing_yaw"]) for s in was[name]["spots"]] for name in was if name.startswith("rg_")}
+    stayed = {}
+    for name, made in old.items():
+        spots = [p for p, _ in made]
+        if all(map(stands, spots)) and all(segment_exact(surface, spots[0], p) for p in spots[1:]):
+            stayed[name] = patch(name, made, was[name])
+    for name in stayed:
+        if stayed[name]:
+            room_for(old[name])
+    others = [spot["xz"] for name in was if not name.startswith("rg_") for spot in was[name]["spots"]]
+    clear_of = lambda made: all(math.dist(p, q) >= SPACING for p, _ in made for q in others)
+    steps = [(i * 0.5, k * 0.5) for i in range(-12, 13) for k in range(-12, 13) if math.hypot(i, k) <= 12]
+    for name, made in old.items():
+        if stayed.get(name):
+            continue
+        middle = np.mean([p for p, _ in made], 0)
+        for step in sorted(steps, key=lambda step: (math.hypot(*step), step)):
+            out = around(middle + step)
+            made = out is not None and (group(middle + step, out, True) or group(middle + step, out, False))
+            stayed[name] = made and clear_of(made) and patch(name, made, was[name])
+            if stayed[name]:
+                room_for(made)
+                break
+        print(f"  {name}, a company, has {'moved' if stayed.get(name) else 'no room left'}", file=sys.stderr)
+    if old:
+        return [stayed[name] for name in old if stayed.get(name)]
+
     apart = sum(math.dist(a, b) for a, b in zip(line, line[1:])) / GROUPS
     found, run, last = [], 0.0, -apart
     side = 1
@@ -171,12 +247,9 @@ def bake_groups(plan, surface, doc, root, also=None):
                 # By the wall rather than out in the open, and rather near the way than far from it.
                 for away in np.arange(*REACH_M, 0.5):
                     heart = middle + left * turn * away
-                    r, c = (int(v) for v in g.cell(*heart))
-                    if not (r0 <= r < r1 and c0 <= c < c1) or not 0.6 <= wall[r - r0, c - c0] <= 3.0:
+                    out = around(heart)
+                    if out is None:
                         continue
-                    br, bc = whose[:, r - r0, c - c0]
-                    out = heart - at[br, bc]
-                    out = out / max(np.hypot(*out), 1e-9)
                     for three in ((True, False) if len(found) % 3 else (False, True)):
                         made = group(heart, out, three)
                         if made:
@@ -188,33 +261,13 @@ def bake_groups(plan, surface, doc, root, also=None):
                     break
             if not made:
                 continue
-            anchor = made[0][0]
-            far = max(math.dist(anchor, p) for p, _ in made)
-            home = None
-            for place, door in sorted(doors, key=lambda d: (math.dist(anchor, d[0]), d[1]["building"]))[:6]:
-                path = local_path(surface, anchor, tuple(map(float, place)), 29.5 - far)
-                if path:
-                    home = door["building"], path
-                    break
-            # Whoever stands together lives together, and goes in at night.
-            if not home:
+            told = patch(f"rg_{len(found):02}", made)
+            if not told:
                 continue
-            order = np.argsort(np.hypot(*(nodes - anchor).T), kind="stable")[:16]
-            ways = ((int(n), local_path(surface, anchor, tuple(map(float, nodes[n])), 20)) for n in order)
-            node, way = next(((n, w) for n, w in ways if w), (None, None))
-            if way is None:
-                continue
-            name = f"rg_{len(found):02}"
-            found.append({
-                "id": name, "building": home[0],
-                "description": f"with neighbours beside the street in {buildings[home[0]].get('district', 'the city')}",
-                "capacity": len(made), "graph_node": node, "graph_path": way,
-                "spots": [{"id": f"{name}_s{k}", "xz": list(p), "facing_yaw": yaw} for k, (p, yaw) in enumerate(made)],
-                "home_building": home[0], "home_path": home[1]})
+            found.append(told)
             # Where there is no room for a while the next one is not made to wait as well.
             last = max(here - apart / 2, last + apart)
-            for p, _ in made:
-                free &= np.hypot(*np.moveaxis(at - np.array(p), -1, 0)) >= BETWEEN_M
+            room_for(made)
         run += long
     return found
 

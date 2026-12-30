@@ -182,7 +182,10 @@ fn real_flat_world_same_knots_and_f0082_facade_detour_both_ways() {
         at = at.to(&scene, node(id));
         near(at.at.y, expansion().y, 0.000001);
     }
-    let [door, turn, a, b] = [1032, 8353, 1041, 1040].map(node);
+    let door = node(1032);
+    // How the streets led round the corner beside it in build 53.
+    let [turn, a, b] =
+        [[-320.25, -98.], [-322.875, -98.375], [-323.375, -98.625]].map(Vec2::from_array);
     let pivot = vec2(-323.375, -98.375);
     let corner = Pose::on(&scene, door, ROAD).to(&scene, turn).to(&scene, a);
     for (from, to) in [(corner, b), (Pose::on(&scene, b, ROAD), a)] {
