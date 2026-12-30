@@ -187,9 +187,30 @@ def exclusion_mask(plan, surface, doc, root):
     return np.array(image)>0
 
 
-def bake_resident_places(plan, surface, doc, root, also=None, old=None):
+def same_way(surface, way, start, end):
+    """Can people still go the way that they went from one place to another?"""
+    ends = way and (tuple(way[0]), tuple(way[-1])) == (tuple(start), tuple(end))
+    return bool(ends) and all(segment_exact(surface, a, b) for a, b in zip(way, way[1:]))
+
+
+def way_to_the_street(surface, doc, start, was, near):
+    """The node that people begin at from a place, and the way there: those that they had, or else
+    to the first that they reach of the nodes near by."""
+    end = was and tuple(was['graph_path'][-1])
+    if was and same_way(surface, was['graph_path'], start, end):
+        node = next((n for n, at in enumerate(doc['nodes']) if tuple(at) == end), None)
+        if node is not None:
+            return node, was['graph_path']
+    ways = ((n, local_path(surface, start, doc['nodes'][n], 20)) for n in near)
+    return next(((n, way) for n, way in ways if way), (None, None))
+
+
+def bake_resident_places(plan, surface, doc, root, also=None, old=None, before=None):
     """Where the residents stand, those who stand together (`bake_resident_groups.py`) last. `also` is a mask of more cells where nobody may stand. A spot under a roof that `old` has
-    stays for as long as one can stand there: the rules for some roofs count on where they are."""
+    stays for as long as one can stand there: the rules for some roofs count on where they are.
+
+    With the ground from `before` as well nobody gets a place that nobody had, unless ground has been
+    opened there: this knows nothing of what stands about and stops no one, as goods and dung do."""
     g = surface.grid
     forbidden = exclusion_mask(plan,surface,doc,root)
     if also is not None:
@@ -197,6 +218,15 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
     # Extra margin for resting bodies and arrival tolerance beyond the mover's
     # already-eroded main component. A point on a walkable bit alone is not a spot.
     safe = surface.main & ~forbidden & (ndimage.distance_transform_edt(surface.main)*.25 >= .5)
+    was = {}
+    if old and before is not None:
+        rests = old['resident_places']
+        was = {patch['id']:patch for patch in rests['patches']}
+        fresh = surface.main & ~before
+        known = ndimage.distance_transform_edt(~fresh)*.25 <= 2.5 if fresh.any() else fresh
+        for spot in [s for p in rests['patches'] for s in p['spots']] + [s['spot'] for s in rests['shelter_spots']]:
+            known[g.cell(*spot['xz'])] = True
+        safe &= known
     collision_clear = collision_clearance_test(root)
     graph_tree = cKDTree(doc['nodes'])
     doors = {d['building']:d for d in doc['doors']}
@@ -204,7 +234,7 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
     patches = []
     # They choose first, for they have less room.
     from bake_resident_groups import bake_groups
-    company = bake_groups(plan,surface,doc,root,also)
+    company = bake_groups(plan,surface,doc,root,also,was)
     for spot in (spot for patch in company for spot in patch['spots']):
         x,z = spot['xz']
         positions[math.floor(x/SPACING),math.floor(z/SPACING)].append((x,z))
@@ -243,19 +273,19 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
                     continue
                 anchor = connected[0][1]
                 _,indices = graph_tree.query(anchor,k=min(16,len(doc['nodes'])))
-                graph_path = None
-                for node in sorted(map(int,np.atleast_1d(indices)),key=lambda n:(math.dist(anchor,doc['nodes'][n]),n)):
-                    graph_path = local_path(surface,anchor,doc['nodes'][node],20)
-                    if graph_path:
-                        break
+                patch_id = f"rp_{building['id']}_e{edge}_c{chunk}"
+                near = sorted(map(int,np.atleast_1d(indices)),key=lambda n:(math.dist(anchor,doc['nodes'][n]),n))
+                node,graph_path = way_to_the_street(surface,doc,anchor,was.get(patch_id),near)
                 if graph_path is None:
                     continue
                 max_offset = max(math.dist(anchor,p) for _,p,_ in connected)
                 home_path = None
                 door = doors.get(building['id'])
                 if door:
-                    home_path = local_path(surface,anchor,doc['nodes'][door['node']],30-max_offset)
-                patch_id = f"rp_{building['id']}_e{edge}_c{chunk}"
+                    home_path = was[patch_id]['home_path'] if patch_id in was else None
+                    door_at = doc['nodes'][door['node']]
+                    if not same_way(surface,home_path,anchor,door_at) or path_length(home_path) > 30-max_offset:
+                        home_path = local_path(surface,anchor,doc['nodes'][door['node']],30-max_offset)
                 spots = []
                 for slot,p,bucket in connected:
                     # The current group's own centres were at least two metres
@@ -294,6 +324,9 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
                 continue
             if also is not None and also[g.cell(*point)] or not inside(point) or not collision_clear(point):
                 continue
+            row,col = math.floor(point[0]/SPACING),math.floor(point[1]/SPACING)
+            if any(math.dist(point,q)<SPACING for i in range(-1,2) for j in range(-1,2) for q in positions[row+i,col+j]):
+                continue
             positions[math.floor(point[0]/SPACING),math.floor(point[1]/SPACING)].append(point)
             shelter_spots.append(slot)
             count += 1
@@ -313,3 +346,10 @@ def bake_resident_places(plan, surface, doc, root, also=None, old=None):
                     'id':f'rs_{shelter["id"]}_{row}_{col}', 'xz':list(point), 'facing_yaw':0.}})
                 count += 1
     return {'patches':patches+company, 'shelter_spots':shelter_spots}
+
+
+def without_people(old, new):
+    """The houses that people had places by in the streets of before, and have not in the new ones.
+    A house without them has a door that does not open, unless somebody of the cast lives there."""
+    has = lambda doc: {p['home_building'] for p in doc['resident_places']['patches']} if doc else set()
+    return sorted(has(old) - has(new) - {None})

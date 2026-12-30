@@ -20,6 +20,7 @@ features/vertikalitet/M11_wickmarket.md [klar i develop, med enklare former på 
 features/vertikalitet/M5A_ostra_husrader.md ⟨par 32⟩ [klar i develop: sex gator (46 och 49), lyktor och yrken (50)]
 features/vertikalitet/M5B_sodra_gardar.md ⟨par 32⟩ [klar i develop: gränden på muren, Maren's Slip, River Cartway och gården bakom tullmagasinet (50–52)]
 features/vertikalitet/M5C_cut_till_wickmarket.md ⟨par 32⟩ [ur bilds promenad 954, formerna skrivna, inte mätt eller ritat]
+features/vertikalitet/M5D_kyrkans_gard.md ⟨par 32⟩ [till 54: ja från bild och orkestratorn, koden levererad, inte byggd]
 features/bildsprak_malad_kalk_och_blyglas.md ⟨par 34⟩ [i spelet sedan 2026-12-20, kvar: checklistan sist i filen]
 features/vertikalitet/M6A_needle_cinder.md ⟨par 33⟩ [klar i develop (47), småfelen rättade i 49, med smedja och folk vid härdarna]
 features/vertikalitet/M6B_tanners_alder.md ⟨par 33⟩ [klar i develop, Tanners' Slip med stenhällar sedan 49]
@@ -38,9 +39,10 @@ features/vertikalitet/M13_stadsportarna.md [River Gate godkänd som förhandsbil
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
 features/folket_arbetar.md ⟨solo⟩ [klar i develop, bördorna i 51]
-features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid trappan och Gradine i 52, åttio korta ärenden i 53]
+features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid trappan och Gradine i 52, åttio korta ärenden i 53. Kvar till 54: tjugo till, längs The Cut norrut]
 features/ingen_star_i_nagon.md ⟨solo⟩ [klar i develop (52): två minuter på ett dygn i den platta staden och en i den klättrande]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [andra bakningen i develop (52). Till 54: vägarna går runt tunnor och lådor vid dörrarna]
+features/runt_sakerna_vid_dorrarna.md ⟨solo⟩ [folk går runt tunnor, lådor, säckar och ved vid dörrarna. Skrivet till 54, bakas 2026-12-30]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
