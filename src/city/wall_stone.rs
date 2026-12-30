@@ -25,8 +25,7 @@ static FILE: &[u8] = include_bytes!("../../assets/places/wall.bin");
 const MAGIC: &[u8] = b"WALLS001";
 const PATH: &str = "assets/places/wall.bin";
 
-/// From here on a piece is only its plain form. The holes of the scaffolds and the straw of the hives are gone
-/// before that.
+/// From here on a piece is only its plain form. The holes of the scaffolds are gone before that.
 const NEAR_M: f32 = 120.0;
 const SMALL_M: f32 = 75.0;
 /// Half as long as a piece of the wall. How far off it is, is measured from its middle.
@@ -177,7 +176,7 @@ pub(super) fn spawn(
             let far = kind != name;
             let range = match kind {
                 _ if far => afar.clone(),
-                "iron" | "sack" => small.clone(),
+                "iron" => small.clone(),
                 _ => near.clone(),
             };
             // When all is drawn as near by, the plain form is not.
@@ -191,12 +190,12 @@ pub(super) fn spawn(
             let (material, title, shadow) = match kind {
                 "wall" => (&city.limestone, "stone", true),
                 "stone" => (&city.rubble, "rubble", true),
-                "plaster" => (&city.plaster, "lime", false),
+                // The lime of the old Stone House, and the leaves and the pears on the leases.
+                "plaster" => (&city.plaster, "lime and leaves", false),
                 "oak" => (&stuff.oak, "oak", true),
                 "cut" => (&stuff.cut, "cut stones", false),
                 "iron" => (&city.iron, "ironwork", false),
                 "dark" => (&stuff.dark, "dark", false),
-                "sack" => (&stuff.sacking, "straw", false),
                 other => panic!("no material for {other}"),
             };
             let mesh = mesh

@@ -41,25 +41,24 @@ def close(k, piece, u, way, crown, far=False):
     s = Side(city.at(u, 0), -city.out, -city.along * way)
     tone, seed = w.campaign(piece.edge, True)(u + way, 3.0), 5900 + 20 * piece.edge + 2 * piece.run + (way > 0)
     # The river has been here too.
-    wet = wall_traits.silt(lambda x, y: tone) if piece.edge == 4 else (lambda x, y: tone)
-    dirt = lambda x, y: wet(u, y)
+    wash = (lambda x, y: wall_traits.silt(u, y)) if piece.edge == 4 else None
     if far:
+        k.wall.brush, k.wall.shift = tone, np.zeros(2)
         for y0, y1 in ((w.FOOT, 2.0), (2.0, WALK)):
-            k.wall.brush, k.wall.shift = np.asarray(dirt(0, (y0 + y1) / 2), float), np.zeros(2)
             q = [(0, y0), (THICK, y0), (THICK, y1), (0, y1)]
             p = [s.at(*e) for e in q]
-            k.wall.face(p, s.out, [(x, -y) for x, y in q], tones=list(soiled(stains(p, WALK, 0.0, 3))))
+            k.wall.face(p, s.out, [(x, -y) for x, y in q], tones=[t * (wash(*c) if wash else 1.0) for t, c in zip(soiled(stains(p, WALK, 0.0, 3)), q)])
         for x in ((0.0, 0.6), (THICK - 0.6, THICK)):
             k.cut.brush, k.cut.shift = CUT * 0.72, np.zeros(2)
             k.cut.quad(s.at(x[0], 0, 0.02), s.at(x[1], 0, 0.02), s.at(x[1], WALK, 0.02), s.at(x[0], WALK, 0.02), normal=s.out)
     else:
-        w.coursed(k, s, (0, THICK), (w.FOOT, WALK), dirt, step=1.6, seed=seed, top=WALK, foot=0.0, clear=0.08)
+        w.coursed(k, s, (0, THICK), (w.FOOT, WALK), tone, step=1.6, seed=seed, top=WALK, foot=0.0, clear=0.08, wash=wash, marks=(0.4, 0.8, 1.2, 1.6, 2.1) if wash else ())
         w.ledge(k, s, (0, THICK), WALK - 0.30, 0.28, 0.12, CUT * 0.92, 4.0)
         for f in (city, country):
             w.quoins(k, f.at(u, 0), (f.along * way, -f.out), (0.0, WALK - 0.30))
             # The ends of the plinth and of the string under the walk, that stand out from the wall.
             k.wall.brush, k.wall.shift = w.foot_of(piece.edge), np.zeros(2)
-            k.wall.face([f.at(u, w.FOOT, 0), f.at(u, w.FOOT, 0.15), f.at(u, 0.62, 0.15), f.at(u, 0.78, 0)], s.out, [(0, -w.FOOT), (0.15, -w.FOOT), (0.15, -0.62), (0, -0.78)])
+            k.wall.face([f.at(u, w.FOOT, 0), f.at(u, w.FOOT, 0.15), f.at(u, 0.62, 0.15), f.at(u, 0.78, 0)], s.out, [(0, -w.FOOT), (0.15, -w.FOOT), (0.15, -0.62), (0, -0.78)], tones=[wash(0, y) if wash else 1.0 for y in (0.0, 0.0, 0.62, 0.78)])
             k.cut.brush, k.cut.shift = CUT * 0.92, np.zeros(2)
             k.cut.quad(f.at(u, WALK - 0.30, 0), f.at(u, WALK - 0.30, 0.20), f.at(u, WALK - 0.02, 0.20), f.at(u, WALK - 0.02, 0), normal=s.out)
     if crown and piece.edge != 2:
@@ -87,14 +86,8 @@ def piers(piece, inner, bare):
 def near(piece, crown=True):
     k = parts.Works(6000 + 100 * piece.edge + 10 * piece.run + piece.first)
     for s, inner in zip(w.faces(piece), (True, False)):
-        holes, bare, more, sag, base = wall_traits.of(piece.edge, piece.u0, piece.u1, inner)
-        plain = w.campaign
-        if base:
-            w.campaign = lambda edge, side, make=base, own=plain: make(own(edge, side))
-        try:
-            w.face(k, piece, s, inner, holes, sag, bare=bare)
-        finally:
-            w.campaign = plain
+        holes, bare, more, sag, wash = wall_traits.of(piece.edge, piece.u0, piece.u1, inner)
+        w.face(k, piece, s, inner, holes, sag, bare, wash, wall_traits.chosen(piece.edge, piece.u0, piece.u1, inner))
         for u, wide, top, tone, seed in piers(piece, inner, bare):
             w.pier(k, s, u, wide, top, 0.42, tone, seed)
         for make in more:
@@ -120,9 +113,9 @@ def far(piece, crown=True):
     k = parts.Works(1)
     n = max(3, piece.count // 2)
     for s, inner in zip(w.faces(piece), (True, False)):
-        base = w.campaign(piece.edge, inner)
-        if piece.edge == 4:
-            base = wall_traits.silt(base)
+        base, wash = w.campaign(piece.edge, inner), wall_traits.silt if piece.edge == 4 else None
+        if piece.edge == 0 and inner:
+            wall_traits.far_espaliers(k, s, piece)
         us = np.linspace(piece.u0, piece.u1, n + 1)
         for a, b in zip(us, us[1:]):
             for y0, y1 in ((w.FOOT, 2.0), (2.0, WALK - 0.6), (WALK - 0.6, WALK)):
@@ -130,7 +123,7 @@ def far(piece, crown=True):
                 k.wall.brush, k.wall.shift = base((a + b) / 2, (y0 + y1) / 2) * shade, np.zeros(2)
                 q = [(a, y0), (b, y0), (b, y1), (a, y1)]
                 p = [s.at(*e) for e in q]
-                k.wall.face(p, s.out, [(u + 0.7 * y0, -y) for u, y in q], tones=list(soiled(stains(p, WALK, 0.0, 3))))
+                k.wall.face(p, s.out, [(u + 0.7 * y0, -y) for u, y in q], tones=[t * (wash(*c) if wash else 1.0) for t, c in zip(soiled(stains(p, WALK, 0.0, 3)), q)])
         # The buttresses are what one sees of it from the side, however far off.
         for u, wide, top, tone, _ in piers(piece, inner, wall_traits.of(piece.edge, piece.u0, piece.u1, inner)[1]):
             half = wide / 2
@@ -223,16 +216,14 @@ class Postern:
             out = out if out @ (a - sum(self.ring) / 4) > 0 else -out
             yield e, Side(a, b - a, out), float(np.linalg.norm(b - a)), row, parts.gable([p[[0, 2]] for p in self.ring], e)
 
-    @staticmethod
-    def base(u, y):
-        return wall_traits.silt(lambda *_: WALL * vec(*w.TONES[4]))(u, y)
+    base = WALL * vec(*w.TONES[4])
 
 
 def postern(t):
     k, top = parts.Works(t.seed), t.eave
     for e, s, long, row, rise in t.sides():
         holes, seed = [(u - wide / 2, u + wide / 2, y - high / 2, y + high / 2) for u, y, wide, high, _ in row], t.seed + 1 + e
-        w.coursed(k, s, (0, long), (-0.05, top), t.base, holes, 2.0, seed, top, 0.0, new=w.mended(20 + e, True), seams=seed)
+        w.coursed(k, s, (0, long), (-0.05, top), t.base, holes, 2.0, seed, top, 0.0, seams=seed, wash=wall_traits.silt, marks=(0.4, 0.8, 1.2, 1.6, 2.1))
         for u, y, wide, high, kind in row:
             # Dressed stones on both sides, as at the gates.
             for way in (-1, 1):
@@ -251,11 +242,11 @@ def postern(t):
 def far_postern(t):
     k, top = parts.Works(1), t.eave
     for e, s, long, row, rise in t.sides():
-        afar.holed(k, s, long, (-0.05, 2.0, 14.0, top), [o[:4] for o in row], lambda y: (k.wall, t.base(0, y) * 0.96), t.seed + 1 + e, top)
+        afar.holed(k, s, long, (-0.05, 2.0, 14.0, top), [o[:4] for o in row], lambda y: (k.wall, t.base * 0.96 * (wall_traits.silt(0, y) if y < 2.2 else 1.0)), t.seed + 1 + e, top)
         k.plain(k.cut, s.frame(), (0, long), (top - 0.8, top - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
         if rise:
             q = [(0, top - 0.2), (long, top - 0.2), (long / 2, top + rise)]
-            k.wall.brush, k.wall.shift = t.base(0, top) * 0.96, np.zeros(2)
+            k.wall.brush, k.wall.shift = t.base * 0.96, np.zeros(2)
             k.wall.face([s.at(*p, 0.02) for p in q], s.out, [(u, -y) for u, y in q], tones=[0.95, 0.95, 0.75])
         for x in ((0, 0.7), (long - 0.7, long)):
             k.cut.brush, k.cut.shift = CUT * 0.76, np.zeros(2)

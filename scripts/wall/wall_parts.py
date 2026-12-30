@@ -4,7 +4,6 @@ The stone and the tools are those of the gates (`scripts/gates/parts.py`). Every
 What stops a body goes 0.48 m farther out than the wall, but no farther than a tower.
 """
 import sys
-from math import cos, pi, sin
 from pathlib import Path
 
 import numpy as np
@@ -51,29 +50,99 @@ def campaign(edge, inner):
     return base
 
 
-def mended(edge, inner, share=0.56):
-    """Where it was made good with whatever stone there was."""
-
-    def new(u, y):
-        row = round(y / 0.75)
-        # Every course ends somewhere else, or it would look like a cloth hung on the wall.
-        at = u + 2.6 * noise([(row * 1.71, 3.0, 4.0 * edge + inner)], 32)[0]
-        return y < 11 and noise([(at * 0.20, row * 0.34, 4.0 * edge + inner)], 31)[0] > share
-
-    return new
+# The stone that a gap was filled with. It is a third nearer to the wall in colour than that of the towers' feet.
+FILL = RUBBLE * vec(1.66, 1.62, 1.50)
 
 
-def face(k, piece, s, inner, holes=(), sag=None, new=None, soot=(), bare=()):
-    """One side of a piece of the wall. Nothing stands out from it in `bare`, as (from, to) along it."""
+def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None):
+    """A place that fell and was filled with whatever stone there was. `rows` are its courses from below, as (y0, y1, from, to). None of
+    its stones is cut through where it ends: the stones of the wall go into it there, one more and the next less, as whoever filled it
+    had to lay them. Within `span`, as (from, to), the wall itself ends, and nothing does that."""
+    r = np.random.default_rng(seed)
+    sunk = lambda q, d: [s.at(u, y - (sag(u, y) if sag else 0.0), d) for u, y in q]
+    inside = lambda u: span is None or span[0] + 0.05 < u < span[1] - 0.05
+
+    def stone(u0, u1, y0, y1, d):
+        k.tint(k.cut, base((u0 + u1) / 2, (y0 + y1) / 2) / WALL * CUT * vec(1.02, 0.98, 0.90) * r.uniform(0.84, 1.08), 0.0)
+        q = [(u0 + 0.004, y0 + 0.004), (u1 - 0.004, y0 + 0.004), (u1 - 0.004, y1 - 0.004), (u0 + 0.004, y1 - 0.004)]
+        p = sunk(q, d)
+        k.cut.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, None, None, seed))))
+
+    def bed(u0, u1, y, low, high):
+        """Flat stones along the top of it, or under it."""
+        while u0 < u1 - 0.12:
+            long = r.uniform(0.40, 0.86)
+            long = u1 - u0 if u1 - u0 - long < 0.3 else long
+            stone(u0, u0 + long, y - low - r.uniform(0, 0.03), y + high + r.uniform(0, 0.03), 0.0105)
+            u0 += long
+
+    for i, (y0, y1, a, b) in enumerate(rows):
+        us = np.linspace(a, b, max(1, round((b - a) / 2.6)) + 1)
+        k.stone.brush, k.stone.shift = np.asarray(fill, float), np.zeros(2)
+        for u, v in zip(us, us[1:]):
+            q = [(u, y0), (v, y0), (v, y1), (u, y1)]
+            p = sunk(q, 0.003)
+            k.stone.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, None, 0.0, seed))))
+        above, below = rows[i + 1] if i + 1 < len(rows) else None, rows[i - 1] if i else None
+        for way, u in ((-1, a), (1, b)):
+            if not inside(u):
+                continue
+            # As far out as the courses over and under it go farther, so that these end behind a stone too.
+            more = max([way * (row[2 if way < 0 else 3] - u) for row in (above, below) if row] + [0.0])
+            out, into = min(max(more + 0.04, 0.07), 0.55), 0.24 + 0.30 * (i % 2) + r.uniform(-0.07, 0.07)
+            stone(*sorted((u + way * out, u - way * min(into, (b - a) * 0.4))), y0, y1, 0.008)
+        # What nothing of it lies on.
+        if above is None:
+            bed(a - 0.12 * inside(a), b + 0.12 * inside(b), y1, 0.09, 0.13)
+        else:
+            for u, v in ((a, above[2] - 0.3), (above[3] + 0.3, b)):
+                if v - u > 0.4:
+                    bed(u, v, y1, 0.09, 0.13)
+        if below is None and y0 > 0.1:
+            bed(a - 0.12, b + 0.12, y0, 0.14, 0.08)
+
+
+def gap(r, u, wide, foot, count):
+    """The courses of a gap that begins at `u`: it is narrower towards its top, and no two of its courses end alike."""
+    rows, y, lean = [], foot, r.uniform(0.02, 0.16, 2)
+    for i in range(count):
+        high = r.uniform(0.31, 0.45)
+        a, b = u + lean[0] * i + r.uniform(-0.30, 0.30), u + wide - lean[1] * i + r.uniform(-0.30, 0.30)
+        if b - a < 0.8:
+            break
+        rows.append((y, y + high, a, b))
+        y += high
+    return rows
+
+
+def gaps(piece, inner, bare, holes):
+    """Where a piece of the wall was filled. Half of the places are at its foot, where carts and floods come."""
+    r = np.random.default_rng(2600 + 100 * piece.edge + 10 * inner + 1000 * piece.run + piece.first)
+    u, out = piece.u0 + r.uniform(1.5, 9.0), []
+    while u < piece.u1 - 3.0:
+        wide = r.uniform(1.8, 5.4)
+        rows = gap(r, u, wide, -0.3 if r.random() < 0.5 else r.uniform(1.2, 6.8), int(r.integers(4, 9)))
+        a, b = min(row[2] for row in rows) - 0.7, max(row[3] for row in rows) + 0.7
+        free = not any(lo < b and hi > a for lo, hi in bare) and not any(h[0] < b and h[1] > a for h in holes)
+        if a > piece.u0 and b < piece.u1 and free and len(rows) > 2:
+            out.append(rows)
+        u += wide + r.uniform(8, 20)
+    return out
+
+
+def face(k, piece, s, inner, holes=(), sag=None, bare=(), wash=None, more=()):
+    """One side of a piece of the wall. Nothing stands out from it in `bare`, as (from, to) along it. `more` are gaps that somebody
+    has chosen a place for."""
     u, seed = (piece.u0, piece.u1), 5000 + 100 * piece.edge + 10 * inner
-    fresh = mended(piece.edge, inner)
-    coursed(k, s, u, (FOOT, WALK), campaign(piece.edge, inner), holes, piece.bay / 5, seed, WALK, 0.0, soot=soot, seams=seed + 7 * piece.first + piece.run, sag=sag,
-            new=(lambda x, y: new(x, y) or fresh(x, y)) if new else fresh)
+    coursed(k, s, u, (FOOT, WALK), campaign(piece.edge, inner), holes, piece.bay / 5, seed, WALK, 0.0, seams=seed + 7 * piece.first + piece.run, sag=sag,
+            wash=wash, marks=(0.4, 0.8, 1.2, 1.6, 2.1) if wash else ())
+    for i, rows in enumerate([*gaps(piece, inner, bare, holes), *more]):
+        filled(k, s, rows, campaign(piece.edge, inner), seed + 50 * piece.first + i, sag)
     free = lambda x: not any(a - 1.0 < x < b + 1.0 for a, b in bare)
     r = np.random.default_rng(seed + 3 * piece.first + 1)
     ledge(k, s, u, WALK - 0.30, 0.28, 0.20, CUT * 0.92, 4.0)
     corbels(k, s, u, WALK - 0.74, 0.44, 0.52, CUT * 0.84, 1.31 if not inner else 2.62)
-    plinth(k, s, piece, free)
+    plinth(k, s, piece, free, wash=wash)
     # The holes that the scaffolds of the masons stood in were never filled.
     for row, y in enumerate((3.35, 6.1, 8.9, 11.7)):
         for x in np.arange(u[0] + 1.2 + 0.7 * (row % 2), u[1] - 0.3, 2.9):
@@ -92,11 +161,11 @@ def face(k, piece, s, inner, holes=(), sag=None, new=None, soot=(), bare=()):
 
 
 def foot_of(edge):
-    """The colour of the plinth. By the river it stood in the mud every spring."""
-    return WALL * vec(*TONES[edge]) * (vec(0.44, 0.50, 0.40) if edge == 4 else 0.80)
+    """The colour of the plinth."""
+    return WALL * vec(*TONES[edge]) * 0.80
 
 
-def plinth(k, s, piece, free=lambda x: True, high=0.62, out=0.15):
+def plinth(k, s, piece, free=lambda x: True, high=0.62, out=0.15, wash=None):
     """The foot of the wall stands a little farther out, and throws the rain off."""
     us = np.linspace(piece.u0, piece.u1, piece.count * 2 + 1)
     for a, b in zip(us, us[1:]):
@@ -105,7 +174,8 @@ def plinth(k, s, piece, free=lambda x: True, high=0.62, out=0.15):
         k.wall.brush, k.wall.shift = foot_of(piece.edge), np.zeros(2)
         for (y0, d0), (y1, d1) in (((FOOT, out), (high, out)), ((high, out), (high + 0.16, 0.0))):
             q = [s.at(a, y0, d0), s.at(b, y0, d0), s.at(b, y1, d1), s.at(a, y1, d1)]
-            k.wall.face(q, s.way(0, out if d1 < d0 else 0, 0.16 if d1 < d0 else 1), [(a, -y0), (b, -y0), (b, -y1 - 0.1), (a, -y1 - 0.1)], tones=list(soiled(stains(q, None, 0.0, 9))))
+            k.wall.face(q, s.way(0, out if d1 < d0 else 0, 0.16 if d1 < d0 else 1), [(a, -y0), (b, -y0), (b, -y1 - 0.1), (a, -y1 - 0.1)],
+                        tones=[t * (wash(u, y) if wash else 1.0) for t, (u, y) in zip(soiled(stains(q, None, 0.0, 9)), ((a, y0), (b, y0), (b, y1), (a, y1)))])
         for x, way, e in ((a, -1, a - 0.5), (b, 1, b + 0.5)):
             if not free(e):
                 k.wall.face([s.at(x, FOOT, 0), s.at(x, FOOT, out), s.at(x, high, out), s.at(x, high + 0.16, 0)], s.way(way, 0, 0), [(0, 1.2), (out, 1.2), (out, -high), (0, -high)])
@@ -201,6 +271,20 @@ def loops(t):
     return [[(12.0 * (i + 0.5) / n, y) for y, n in zip(rows, (3, 2)) for i in range(n) if r.random() < 0.85] for _ in range(4)]
 
 
+def old_foot(r, long, high):
+    """What is left of an older tower: whole courses of boulders, and on them some that do not go all the way."""
+    rows, y, a, b = [(FOOT, 0.4, 0.0, long)], 0.4, 0.0, long
+    while y < high + 0.9:
+        h = r.uniform(0.36, 0.52)
+        if y > high - 0.7:
+            a, b = (a + r.uniform(0.2, 2.6) if r.random() < 0.7 else a), (b - r.uniform(0.2, 2.6) if r.random() < 0.7 else b)
+        if b - a < 1.2:
+            break
+        rows.append((y, y + h, a, b))
+        y += h
+    return rows
+
+
 def tower(k, t):
     """A tower on the wall. "Foundation, repair date, roof, stair, and attached use differ" (`lore/places/03_new_places_and_infrastructure.md`)."""
     ring, r = corners(t), np.random.default_rng(300 + t.index)
@@ -218,8 +302,9 @@ def tower(k, t):
         inward = out @ vec(*np.insert(wall_plan.RING.mean(0) - t.middle, 1, 0)) > 0
         slots = [(u - 0.13, u + 0.13, y, y + 1.10) for u, y in slits]
         soot = [(u, y, 0.13, r.uniform(1.4, 3.0)) for u, y in slits if r.random() < 0.6]
-        old = (lambda u, y, seed=seed: y < boulders + 1.6 * noise([(u * 0.23, 0.0, seed)], 9)[0]) if boulders else None
-        coursed(k, s, (0, long), (FOOT, t.high), WALL * tone, slots, 2.0, seed, t.high, 0.0, new=old, soot=soot)
+        coursed(k, s, (0, long), (FOOT, t.high), WALL * tone, slots, 2.0, seed, t.high, 0.0, soot=soot)
+        if boulders:
+            filled(k, s, old_foot(np.random.default_rng(seed), long, boulders), lambda *_: WALL * tone, seed, fill=RUBBLE, span=(0, long))
         for u0, u1, y0, y1 in slots:
             slit(k, s, u0, u1, y0, y1)
         ledge(k, s, (0, long), string, 0.20, 0.13, CUT * 0.92, 4.0)
@@ -255,15 +340,3 @@ def recess(k, s, hole, deep, base, arch=0.0):
     k.wall.quad(s.at(u0, y0, -deep), s.at(u1, y0, -deep), s.at(u1, y1, -deep), s.at(u0, y1, -deep), normal=s.out)
     for p, q, way in (((u0, y0), (u0, y1), (1, 0)), ((u1, y0), (u1, y1), (-1, 0)), ((u0, y0), (u1, y0), (0, 1)), ((u0, y1), (u1, y1), (0, -1))):
         k.wall.quad(s.at(*p, 0), s.at(*q, 0), s.at(*q, -deep), s.at(*p, -deep), normal=s.way(*way, 0))
-
-
-def skep(k, at, r=0.23, high=0.36):
-    """A hive of coiled straw."""
-    f = parts.Frame(at[0], at[2], 0.0, at[1])
-    k.sack.brush, k.sack.shift = vec(1.5, 1.05, 0.52), np.zeros(2)
-    n, rings = 7, []
-    for i in range(n + 1):
-        t = i / n * pi / 2
-        rings.append((r * cos(t) * (1.0 + 0.05 * (i % 2)), high * sin(t)))
-    rings[-1] = (0.03, high)
-    k.lathe(k.sack, f, rings, 10)

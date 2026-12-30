@@ -25,11 +25,11 @@ och precis i tornens yta, och allt nytt ryms där eller sitter högre än 1,81 m
 | Kant | Sträcka | Draget | Vem och varför | Läst eller gissat |
 |---:|---|---|---|---|
 | 0 | nordvästra hörnet till Stone Gate | **Coswalds bräsch:** skiften som hänger inåt mot en punkt, lagda i brådska av allt som fanns, med murarmärken och ett mynt i första skiftet | "In the old siege the wall was breached by engines"; "the breach-stones carry true masons' marks; the lodge disputes two"; "the coin a mason sets in the first course" (`lives_of_the_saints.md`) | platsen är gissad |
-| 0 | nordvästra hörnet, z 302 till 213 | **Arrendena:** fyra rader med bikupor i nischer i muren och spaljéer bredvid, en i var sin av täpporna i M15B | "Small productive gardens survive along the inner wall … They are narrow leases" (00). Solen når den här muren från klockan 12, och den västra aldrig (1165) | kuporna och nischerna är gissade |
+| 0 | nordvästra hörnet, z 302 till 213 | **Arrendena:** åtta päronträd på spaljé mot muren, två i var sin av fyra täppor i M15B. Bikuporna som fanns i förslaget är borta, för tally har bina (1221) | "Small productive gardens survive along the inner wall … They are narrow leases" (00). Solen når den här muren från klockan 12, och den västra aldrig (1165) | päronen är gissade |
 | 1 | norra muren | **Mönstringens mur:** tre övningstavlor av kalk, och tre spjutspetsar som sitter kvar alldeles för högt upp | Alla femton i milisen bor här. Rohese Bram (`p00a4`) har målet "Find three missing muster spearheads" | att de sitter i muren är gissat, och det svarar på hennes mål. Orkestratorn sa ja 2026-12-30 (1214) |
 | 2 | nordöstra hörnet | **Tak över vaktgången,** med skyddsgångarna av trä staplade under | "wall walks roofed in exposed stretches, and timber hoardings stored rather than permanently mounted" (03) | platsen är gissad |
 | 3 | östra muren, x −220 | **Den igenmurade vattenbågen,** där The Cut lämnade staden, med spår efter luckan och skift som sjunkit 20 cm | "multiple heavy arches, blocked side apertures, worn lifting grooves" (`02_canonical_gazetteer.md`, om slussen); The Cut fylldes F.363–369 | att bågen syns i muren är gissat |
-| 4 | Reed Postern till River Gate | **Flodlinjerna:** fem linjer av salt och slam, de högsta äldst och mest slitna | "a work entrance in flood-scarred masonry" (03); "Flood history belongs below waist height"; floder F.204, F.323, F.362 | att de går längs hela sträckan är gissat |
+| 4 | Reed Postern till River Gate | **Flodlinjerna:** tre linjer av salt på olika höjd, den högsta i brösthöjd, och slam som tonar ut uppåt | "a work entrance in flood-scarred masonry" (03); "Flood history belongs below waist height"; floder F.204, F.323, F.362 | att de går längs hela sträckan är gissat |
 | 5 | River Gate västerut | **Det gamla Stone House:** kalken, bjälkhålen, taklinjen och två igenmurade fönster efter huset som revs, dagstreck, och gången bredvid som stängdes | "the ward hands closed the passage beside it … The old shell still stands by the water" (`secular_government.md`), F.415 | att det lutade sig mot muren är gissat |
 | 6 | västra muren | inget eget: slät mellan x 140 och 184, där stöttorna från muren till husen kommer i bygge 55 (M15B plats 4) | | |
 
@@ -42,6 +42,7 @@ och precis i tornens yta, och allt nytt ryms där eller sitter högre än 1,81 m
 * Den gamla stenen ritas inte längre. Gången, tornens tak och alla hinder är orörda.
 * Muren vid Wool Gate i `gates.bin` (1140) är borttagen igen, för den är en del av det här.
 * Tornet vid Reed Postern (`gate_reed_1`) har murens sten och inget eget, för annars står en blek låda bredvid. Staden hänger fönstren, dörren och taket som förut.
+* En lagning av gråsten slutar i trappsteg, ett skift i taget, och murens egna stenar går in i den. Ingen sten är avskuren (1221).
 * De tre spjutspetsarna är bara form: inget att ta, och ingen regel. Bröstvärnet uppe på gången stoppar ingen, för dit når bara den som flyger.
 * Där muren slutar vid en port har den en gavel med hörnkedjor. Muren är ihålig, så utan den ser man in i den.
 * Den enkla formen får sitt ljus av den nära, medelvärdet över några meter. Tornens gluggar och strävpelarna finns i båda.

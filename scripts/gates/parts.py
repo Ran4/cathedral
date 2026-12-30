@@ -188,19 +188,18 @@ def sooty(p, soot):
     return dark
 
 
-def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=None, low=None, high=None, new=None, d=0.0, most=4, soot=(), seams=None, sag=None, clear=0.0):
+def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=None, low=None, high=None, new=None, d=0.0, most=4, soot=(), seams=None, sag=None, clear=0.0, wash=None, marks=()):
     """A wall of coursed stone with square holes in it, as (u0, u1, y0, y1). It can end below or above in a line, `low` and
     `high` of `u`. Where `new` of a place says so it fell once, and was made good with rubble. The rain has washed `soot` down
     from these places, as (u, y, half as wide, long). `base` can differ from place to place. Two walls of one `seed` have their courses
     at the same heights, and with `seams` of their own not the same stones. `sag` says how far a place has sunk. Where cornerstones lie
-    on it, its shade is measured `clear` of them."""
+    on it, its shade is measured `clear` of them. `wash` of a place is what water has made of its colour, from one corner to the next, and
+    `marks` are heights that it needs corners at."""
     r = np.random.default_rng(seed)
     grid = np.linspace(*u, max(1, ceil((u[1] - u[0]) / step - 1e-6)) + 1)
     bend = lambda e, v: min(max(v, low(e)) if low else v, high(e) if high else np.inf)
     runs = courses(r, *y, most)
     r = r if seams is None else np.random.default_rng(seams)
-    # On the long wall what was mended is as light as the rest of it.
-    patch = 1.0 if seams is None else vec(1.28, 1.20, 1.05)
     for y0, y1, joint in runs:
         # Along the wall it goes on from another place of the picture after a few metres, or the same stone would come back
         # every fifth.
@@ -211,7 +210,7 @@ def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=No
         near = [h for h in holes if h[2] < y1 - 1e-4 and h[3] > y0 + 1e-4]
         black = [q for q in soot if q[1] - q[3] < y1 and q[1] > y0]
         downs = [q[1] - q[3] * t for q in black for t in (0.0, 0.3, 0.65, 1.0)]
-        ys = sorted({y0, y1, *(v for v in [v for h in near for v in h[2:]] + downs if y0 + 1e-3 < v < y1 - 1e-3)})
+        ys = sorted({y0, y1, *(v for v in [v for h in near for v in h[2:]] + downs + [*marks] if y0 + 1e-3 < v < y1 - 1e-3)})
         for v0, v1 in zip(ys, ys[1:]):
             here = [h for h in near if h[2] < (v0 + v1) / 2 < h[3]]
             lines = [c + w for c, up, wide, long in black if up - long < (v0 + v1) / 2 < up for w in (-wide - SMEAR, -wide, wide, wide + SMEAR)]
@@ -226,11 +225,13 @@ def coursed(k, s, u, y, base=WALL, holes=(), step=2.0, seed=3, top=None, foot=No
                     continue
                 places = np.array([s.at(p[0], p[1] - (sag(*p) if sag else 0.0), d) for p in q])
                 tones = soiled(stains(places, top, foot, seed) * [1 - sooty(p, black) for p in q])
+                if wash:
+                    tones = [t * wash(*p) for t, p in zip(tones, q)]
                 # Beside a hole the wall lies behind the stones that stand out round it, or sees them. That made windows look scorched.
                 edge = [any(h[0] - 0.36 < p[0] < h[1] + 0.36 and h[2] - 0.25 < p[1] < h[3] + 0.25 for h in near) for p in q]
                 probes = [at + s.out * (0.12 if e else clear) for at, e in zip(places, edge)] if clear or any(edge) else None
                 if new is not None and new(mid, (v0 + v1) / 2):
-                    k.stone.brush, k.stone.shift = RUBBLE * patch, np.zeros(2)
+                    k.stone.brush, k.stone.shift = RUBBLE, np.zeros(2)
                     k.stone.face(places, s.out, [(p[0], -p[1]) for p in q], tones=list(tones), probes=probes)
                     continue
                 _, shift, hand = max(seam for seam in seams if seam[0] < mid)
