@@ -119,7 +119,7 @@ fn the_packs_are_whole_and_alike() {
     }
     println!("WEST {count} triangles, {} solids", level.solids.len());
     // With the fronts about it there may be 60 000.
-    assert!((25_000..=37_000).contains(&count), "{count}");
+    assert!((25_000..=38_500).contains(&count), "{count}");
 }
 
 /// The player steps into the ruin where its wall is worn down and goes from room to room, and walks

@@ -17,7 +17,7 @@ BUNDLES = ((10.10, 6, 7.3, -1), (11.80, 5, 6.6, -1), (14.05, 5, 5.7, -1), (15.45
 
 
 # Her mark on all that she lends out: two rings of ruddle, a broad one and over it a narrow one, from and to along the pole.
-RUDDLE = vec(0.30, 0.055, 0.030)
+RUDDLE = vec(0.150, 0.036, 0.022)
 RINGS = ((1.30, 1.46), (1.53, 1.58))
 
 

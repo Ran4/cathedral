@@ -39,19 +39,21 @@ framför eldstaden har samma pajer, några under duk. Den bortsprungna hönan (`
 * **Röken syns på kvällen:** ett ljus nere i pipan lyser på den underifrån. Det slocknar med röken efter klockan 21.
 * **Man kan gå in.** I ruinen där muren är nött till ett varv, och upp i bron på fem block. Inget steg är högre än 20 cm i någon av städerna.
 * **Arrendena är inhägnade.** Dit når ingen, och därför har bönstörar och purjo ingen kollision.
+* **Marken:** spelet lägger gatsten till 9 m från gatans kant, även där det inte går någon. De fyra tomterna står därför i `scripts/gator/plots.tsv`, så
+  att stenen och rännstenen slutar vid dem. Murarna står utanför gatan, och allt på marken räknas från jorden, 3,5 cm under gatan (`SOIL` i `place.py`).
 * Inga nya materialsorter och inga nya texturer.
 
 | Räknat | |
 |---|---:|
-| Trianglar, platsen | 35 825 |
-| Trianglar, fronterna nära och på håll | 21 472 och 1 116 |
-| Tillsammans nära (riktmärke 60 000) | 57 297 |
+| Trianglar, platsen | 37 225 |
+| Trianglar, fronterna nära och på håll | 21 242 och 1 108 |
+| Tillsammans nära (riktmärke 60 000) | 58 467 |
 | Hinder | 70 |
 
 ## Vägarna
 
 * **En genväg skärs av i båda städerna:** den raka linjen mellan (202; 283) och (195; 297). `stone_west_spur` går fri bredvid.
-* **Smalast:** 4,8 m mellan bron och `omb_f0250`, 6,0 m på gatan förbi arrendena, 8,0 m förbi stängerna, 3,7 m mellan arrendena och Idoneas hus.
+* **Smalast:** 5,2 m mellan bron och `omb_f0250`, 6,6 m på gatan förbi arrendena, 8,0 m förbi stängerna, 3,7 m mellan arrendena och Idoneas hus.
 * Inget nytt hinder står närmare ett hus än 2,5 m. Ingen vagn går här (folk, 1163).
 
 ## Kvar
@@ -59,6 +61,7 @@ framför eldstaden har samma pajer, några under duk. Den bortsprungna hönan (`
 * Se det i spelet, dag, kväll och regn, i båda städerna, och mäta det.
 * Näten bakas om av folk. **Röda tills dess:** `everybody_walks_round_what_stands_here`, `the_cut_collides_exactly_the_riser_and_the_bollards` (jämför stadens hinder
   med `collision_footprints.json`) och det långsamma `no_walkable_cell_is_solid`. `names_are_seen_along_the_streets_and_not_through_the_terraces` kan bli det.
+* `scripts/gator/mask.py` körs efter bakningen (gator eller integr). Till dess växer kålen ur gatsten.
 * Efter bakningen får två prov i `home_doors` nya tal, eftersom de räknar platserna i nätet: `src/smart_actors/home_doors/tests.rs` och
   `src/city/home_doors/tests.rs`.
 * Taket i `the_city_is_drawn_in_fewer_corners_from_where_it_was_measured` berörs i vyn "The Cut", som ser hit genom husen på 617 meters håll.

@@ -46,7 +46,7 @@ def limb(k, points, radii, sides, tone):
             m.face([c[0] for c in q], q[0][1] + q[1][1], [c[2] for c in q], [c[1] for c in q], tones=[0.82 + 0.25 * sin(5 * j) ** 2 for _ in q])
 
 
-def pear_tree(k, f, r, leaves=1080):
+def pear_tree(k, f, r, leaves=1450):
     """A pear tree of some twenty years. It was somebody's core once, so nobody has pruned it, and it leans towards the
     light, away from the stack beside it."""
     lean = vec(-0.35, 0, 0.12)
@@ -54,16 +54,17 @@ def pear_tree(k, f, r, leaves=1080):
     trunk = [at(0, -0.2, 0), at(-0.03, 0.35, 0.02), at(-0.14, 1.0, 0.0), at(-0.16, 1.7, 0.08), at(-0.30, 2.35, 0.10)]
     limb(k, trunk, [0.21, 0.155, 0.13, 0.12, 0.115], 9, BARK)
     fork, twigs = trunk[-1], []
-    for n in range(6):
-        a = 2 * pi * (n + r.uniform(-0.25, 0.25)) / 6
+    for n in range(7):
+        a = 2 * pi * (n + r.uniform(-0.25, 0.25)) / 7
         rise, wide = r.uniform(1.5, 2.6), r.uniform(0.9, 1.7)
         way = lambda t: fork + f.way(cos(a) * wide * t + lean[0] * t, rise * (0.35 * t + 0.65 * t * t) + 0.12 * t, sin(a) * wide * t + lean[2] * t)
         path = [way(t) for t in (0.0, 0.35, 0.7, 1.0)]
         limb(k, path, [0.085, 0.062, 0.042, 0.018], 6, BARK * 1.05)
-        for t in (0.40, 0.58, 0.76, 0.92):
-            b = a + r.uniform(-1.3, 1.3)
+        for i, t in enumerate((0.34, 0.46, 0.58, 0.70, 0.82, 0.93)):
+            # Now to one side and now to the other, so that the crown is full.
+            b = a + (1 if i % 2 else -1) * r.uniform(0.5, 1.6)
             root = way(t)
-            tip = root + f.way(cos(b) * r.uniform(0.5, 0.95), r.uniform(0.15, 0.75), sin(b) * r.uniform(0.5, 0.95))
+            tip = root + f.way(cos(b) * r.uniform(0.55, 1.05), r.uniform(0.05, 0.70), sin(b) * r.uniform(0.55, 1.05))
             limb(k, [root, (root + tip) / 2 + UP * 0.05, tip], [0.028, 0.018, 0.007], 4, BARK * 1.1)
             twigs.append((root, tip))
         twigs.append((path[-2], path[-1]))
