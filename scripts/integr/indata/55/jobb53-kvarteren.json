@@ -1,0 +1,17 @@
+{
+ "jobb": "game-0-53d-k-kvarteren",
+ "indata": [],
+ "text": "Kvarteren som promenaden inte täcker: insidan av stadsmuren runt om, de två bostadsgatorna och östra murgatan, en bild var 60:e meter, 1 000 extra",
+ "rader": [
+  [
+   "spel",
+   "kvarteren-dag-1000",
+   "terraces",
+   "900",
+   "high_wick",
+   "3",
+   "CATHEDRAL_EXTRA_NPCS=1000,CATHEDRAL_DRIVE_RES=1920x1080",
+   "wait-online; weather clear; sleep-sim 10; tp -312.7 0.91 -405.1 171.6 3; sleep 1.5; shot kv-S-01; tp -321.1 0.91 -347.7 171.6 3; sleep 1.5; shot kv-S-02; tp -329.2 0.91 -290.2 177.1 3; sleep 1.5; shot kv-S-03; tp -332.1 0.91 -232.3 177.1 3; sleep 1.5; shot kv-S-04; tp -335.0 0.91 -174.3 177.1 3; sleep 1.5; shot kv-S-05; tp -336.0 0.91 -116.3 -180.0 3; sleep 1.5; shot kv-S-06; tp -336.0 0.91 -58.3 -180.0 3; sleep 1.5; shot kv-S-07; tp -332.7 0.91 -0.8 -160.5 3; sleep 1.5; shot kv-S-08; tp -313.3 0.91 53.9 -160.5 3; sleep 1.5; shot kv-S-09; tp -293.9 0.91 108.6 -160.5 3; sleep 1.5; shot kv-S-10; tp -274.5 0.91 163.3 -160.5 3; sleep 1.5; shot kv-S-11; tp -226.9 0.91 187.2 -104.6 3; sleep 1.5; shot kv-S-12; tp -235.3 0.91 240.9 158.6 3; sleep 1.5; shot kv-S-13; tp 293.1 0.91 319.8 99.5 3; sleep 1.5; shot kv-V-01; tp 237.7 0.91 329.0 99.5 3; sleep 1.5; shot kv-V-02; tp 182.4 0.91 338.3 99.5 3; sleep 1.5; shot kv-V-03; tp 126.4 0.91 340.7 91.4 3; sleep 1.5; shot kv-V-04; tp 70.3 0.91 342.1 91.4 3; sleep 1.5; shot kv-V-05; tp 14.2 0.91 342.5 88.7 3; sleep 1.5; shot kv-V-06; tp -41.9 0.91 341.3 88.7 3; sleep 1.5; shot kv-V-07; tp -98.1 0.91 340.0 88.7 3; sleep 1.5; shot kv-V-08; tp -153.9 0.91 334.7 82.2 3; sleep 1.5; shot kv-V-09; tp -209.5 0.91 327.2 82.2 3; sleep 1.5; shot kv-V-10; tp 319.3 0.91 293.0 -5.4 3; sleep 1.5; shot kv-N-01; tp 324.7 0.91 236.3 -5.4 3; sleep 1.5; shot kv-N-02; tp 330.1 0.91 179.7 -5.4 3; sleep 1.5; shot kv-N-03; tp 332.5 0.91 122.8 -0.0 3; sleep 1.5; shot kv-N-04; tp 332.5 0.91 65.9 -0.0 3; sleep 1.5; shot kv-N-05; tp 332.5 0.91 8.9 -0.0 3; sleep 1.5; shot kv-N-06; tp 326.6 0.91 -47.7 6.2 3; sleep 1.5; shot kv-N-07; tp 320.4 0.91 -104.3 6.2 3; sleep 1.5; shot kv-N-08; tp 314.6 0.91 -160.9 3.2 3; sleep 1.5; shot kv-N-09; tp 311.4 0.91 -217.8 3.2 3; sleep 1.5; shot kv-N-10; tp 308.2 0.91 -274.7 3.2 3; sleep 1.5; shot kv-N-11; tp 282.6 0.91 -428.0 82.7 3; sleep 1.5; shot kv-O-01; tp 222.0 0.91 -435.8 82.7 3; sleep 1.5; shot kv-O-02; tp 161.5 0.91 -443.5 82.7 3; sleep 1.5; shot kv-O-03; tp 100.6 0.91 -445.8 88.6 3; sleep 1.5; shot kv-O-04; tp 39.6 0.91 -447.4 88.6 3; sleep 1.5; shot kv-O-05; tp -21.4 0.91 -447.2 91.4 3; sleep 1.5; shot kv-O-06; tp -82.4 0.91 -445.7 91.4 3; sleep 1.5; shot kv-O-07; tp -143.3 0.91 -443.7 94.3 3; sleep 1.5; shot kv-O-08; tp 289.6 0.91 -246.3 80.5 3; sleep 1.5; shot kv-OB-01; tp 237.1 0.91 -255.1 80.5 3; sleep 1.5; shot kv-OB-02; tp 186.5 0.91 -271.5 71.6 3; sleep 1.5; shot kv-OB-03; tp 191.7 0.91 321.0 5.8 3; sleep 1.5; shot kv-VB-01; tp 188.9 0.91 293.3 5.8 3; sleep 1.5; shot kv-VB-02; tp 289.0 0.91 -111.2 38.7 3; sleep 1.5; shot kv-OM-01; tp 251.7 0.91 -158.2 21.8 3; sleep 1.5; shot kv-OM-02; tp 234.1 0.91 -230.0 -8.7 3; sleep 1.5; shot kv-OM-03; tp 240.8 0.91 -273.5 -8.7 3; sleep 1.5; shot kv-OM-04; tp 258.5 0.91 -330.2 -24.8 3; sleep 1.5; shot kv-OM-05; quit"
+  ]
+ ]
+}

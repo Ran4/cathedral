@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# integr. @TEXT@
+# Bilder och spelkörningar ur ett färdigbyggt program. Bygger ingenting och rör aldrig byggytan. Går bredvid ett bygge.
+set -euo pipefail
+umask 077
+export TMPDIR=/home/ran/tmp/cathedralbevy LC_ALL=C.UTF-8
+root=/home/ran/src/rust/cathedralbevy
+integr=/home/ran/tmp/cathedralbevy/underlag/evidence/integr
+provspel=/home/ran/tmp/cathedralbevy/provspel
+job=@JOBB@
+own=@OWN@
+work="$integr/bevis/$job"
+tree=@TREE@
+plan=@PLAN@
+kalla="$plan/trad"
+bevis=@BEVIS@
+byggjobb=@BYGGJOBB@
+unit=/sys/fs/cgroup/system.slice/cathedral-alibi-build.service
+grep -Fq '/cathedral-alibi-build.service' /proc/self/cgroup
+sources() {
+    [[ "$PWD" == "$root" && $(realpath -e "$kalla") == "$kalla" && ! -e "$root/logs/capped_verification/STOP" ]]
+    [[ $(cat "$unit/cpu.max") =~ ^(40000|800000|1600000)\ 100000$ && $(cat "$unit/cpu.max.burst") == 0 ]]
+    cmp "$0" "$own/jobb.sh"
+    sha256sum --quiet -c "$own/indata.sha256"
+    (cd "$kalla" && sha256sum --quiet -c "$plan/kallor.sha256")
+    [[ ! -e "$kalla/saves" && ! -e "$kalla/logs" && ! -e "$kalla/config.ron" ]]
+}
+sources
+mkdir "$work"
+echo "M2_EVIDENCE=$work"
+finish() {
+    local rc=$?
+    trap - EXIT
+    kill $(jobs -p) 2> /dev/null || true
+    # Avbrutet av spelvakten är aldrig ett lyckat jobb.
+    [[ ! -e "$work/avbrutet" ]] || rc=143
+    ( set -e; sources ) || rc=1
+    echo "M2_KALLOR_VERIFIERADE status=$rc"
+    exit "$rc"
+}
+trap finish EXIT
+# Nattens mätningar går bara mellan 01:00 och 07:45. Den som skickas för tidigt på kvällen väntar, och ingen ny rad börjar när dagen har börjat.
+natt() { local t=${1:-$(date +%H%M)}; t=$((10#$t)); (( t >= 100 && t < 745 )); }
+if [[ $job == measure-n* ]]; then
+    t=$((10#$(date +%H%M))); if (( t >= 745 && t < 2000 )); then echo 'M2_HOPPAR det är dag, nattens mätning körs inte'; exit 1; fi
+    until natt; do sleep 20; done; echo "M2_NATT börjar $(date '+%Y-%m-%d %H:%M:%S')"
+fi
+# Bygget kan gå samtidigt. Vänta på att det lägger ut programmen, högst en timme.
+for ((i = 0; i < 1800; i++)); do
+    [[ ! -s "$bevis/program/KLART" ]] || break
+    if [[ -e "$root/logs/capped_verification/claimed/$byggjobb/result.json" ]]; then echo "M2_GRANSKA $byggjobb slutade utan program"; exit 1; fi
+    if (( i % 60 == 0 )); then echo "M2_VANTAR på $byggjobb $(date +%H:%M:%S)"; fi
+    sleep 2
+done
+[[ -s "$bevis/program/KLART" ]] || { echo 'M2_GRANSKA inget program på en timme'; exit 1; }
+cp "$bevis/program/KLART" "$work/program.sha256"
+(cd "$bevis" && sha256sum --quiet -c "$work/program.sha256")
+[[ -z $(find "$bevis/program" "$bevis/spel" -maxdepth 1 -type l -print -quit) ]]
+summa() { awk -v p="$1" 'index($2, p) == 1 { print $1 }' "$work/program.sha256"; }
+prov=$(find "$bevis/program" -maxdepth 1 -name 'cathedralbevy-*' | head -1); prov_sha=$(summa program/cathedralbevy-)
+spel="$bevis/spel/cathedralbevy"; spel_sha=$(awk '$2 == "spel/cathedralbevy" { print $1 }' "$work/program.sha256")
+sim="$bevis/spel/cathedral-headless"
+/usr/bin/python3 -I -B "$own/matare.py" "$work" $$ < /dev/null &
+# Vad som tar processorn bredvid spelet medan vi mäter: de fem största var tionde sekund (orkestratorn 2026-12-30).
+if [[ $job == measure-* ]]; then /usr/bin/python3 -I -B /home/ran/tmp/cathedralbevy/underlag/evidence/integr/plan/terrang-stegvis/processer.py "$work/processer.tsv" $$ < /dev/null & fi
+@VAKT@rc=0
+steg() { printf '%s\t%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" | tee -a "$work/etapper.tsv"; }
+utom() { [[ $1 == - ]] || printf '%s' "$1"; }
+simlada() {
+    local namn=$1 stad=$2 ut="$work/headless-$1-$2" kod=0 t=$SECONDS arg p; shift 2
+    mkdir "$ut" "$ut"/{arbete,tmp} "$ut"/arbete/{assets,lore}
+    local box=(bwrap --die-with-parent --unshare-net --unshare-pid --ro-bind / / --proc /proc --dev /dev --tmpfs /home --tmpfs /tmp --tmpfs /run/user --tmpfs "$tree")
+    while IFS= read -r -d '' p; do box+=(--ro-bind "$p" "$tree/${p##*/}"); done < <(find "$kalla" -mindepth 1 -maxdepth 1 -print0)
+    box+=(--remount-ro "$tree" --ro-bind "$sim" "$sim" --bind "$ut" "$ut" --ro-bind "$kalla/assets" "$ut/arbete/assets" --ro-bind "$kalla/lore" "$ut/arbete/lore" --chdir "$ut/arbete")
+    if [[ -n ${SIM_SPARNING:-} ]]; then # som saves/gammal.save i körningens egen låda, i stadens mapp
+        p="$ut/arbete/saves"; [[ $stad != terraces ]] || p+=/terraces
+        mkdir -p "$p"; cp "$SIM_SPARNING" "$p/gammal.save"
+    fi
+    read -ra arg <<< "$1"
+    local val=(--city "$stad"); [[ $stad != ingen ]] || val=()
+    env -i HOME="$ut" PATH=/usr/bin:/bin LANG=C.UTF-8 TMPDIR="$ut/tmp" RUST_BACKTRACE=1 \
+        timeout --kill-after=30 3000 "${box[@]}" "$sim" --fake "${val[@]}" "${arg[@]}" > "$ut/ut.txt" 2> "$ut/fel.txt" < /dev/null || kod=$?
+    echo "M2_HEADLESS $namn $stad kod=$kod sekunder=$((SECONDS - t)) $ut"
+    return "$kod"
+}
+beratta() {
+    local namn=$1 stad=$2 grans=$3 mer=$4 drive=$5 ut="$work/spel-$1-$2" spar kod=0
+    SPEL_GRANS="$grans" bash "$own/spel.sh" "$spel" "$spel_sha" "$kalla" "$tree" "$ut" "$stad" "$drive" "$mer" < /dev/null | grep -v '^\[drive\]' || true
+    spar="$ut/saves"; if [[ $stad == terraces ]]; then spar+=/terraces; fi
+    /usr/bin/python3 -I -B "$own/liv/las.py" "$namn" "$(find "$ut/logs" -mindepth 1 -maxdepth 1 -type d -name 'session_*' | head -1)" "$spar" --stad "$stad" > "$ut/las.txt" 2>&1 || kod=$?
+    sed "s/^/M2_LAS $namn $stad /" "$ut/las.txt" | cut -c1-400
+    return "$kod"
+}
+lugnt() { awk -F'\t' 'NR > 1 { a[NR] = $2 } END { exit !(NR >= 4 && a[NR] < 2 && a[NR-1] < 2 && a[NR-2] < 2) }' "$work/processer.tsv"; }
+# En rad per körning. Ett streck betyder tomt. En fälld rad stoppar inte nästa.
+while IFS=$'\t' read -r slag namn a b c d e f; do
+    golv=15000000000; if [[ $job == measure-n* ]]; then golv=35000000000; if ! natt; then echo "M2_AVBRUTET dagen har börjat, före $namn"; dagslut=1; rc=1; break; fi; fi
+    [[ $(df -B1 --output=avail "$work" | tail -1 | tr -d ' ') -gt $golv ]] || { echo "M2_GRANSKA under $golv byte ledigt före $namn"; exit 1; }
+    if [[ $job == measure-* ]]; then # Vänta in att andra program tar mindre än 2 kärnor i en halv minut, högst en kvart (orkestratorn 2026-12-30).
+        for ((v = 0; v < 90; v++)); do if lugnt; then break; fi; sleep 10; done; echo "M2_LUGNT $namn väntade $((v * 10)) s, andra tar nu $(tail -1 "$work/processer.tsv" | cut -f2) kärnor"
+    fi
+    steg "$slag-$namn"
+    kod=0
+    case $slag in
+        bild) # NAMN PROFIL VARIANT INDATA MER
+            bash "$own/promenad.sh" "$prov" "$prov_sha" "$kalla" "$c" "$a" open no "$work/$namn" "$tree" "$b" $(utom "$d") < /dev/null | grep -v '^M2_CAMERA' || kod=$? ;;
+        spel) # NAMN STAD GRÄNS KONTOR DAG MER DRIVE
+            SPEL_CACHE_I_MINNET=1 SPEL_GRANS="$b" SPEL_KONTOR=$(utom "$c") SPEL_DAG=$(utom "$d") bash "$own/spel.sh" "$spel" "$spel_sha" "$kalla" "$tree" "$work/spel-$namn" "$a" "$f" "$(utom "$e")" < /dev/null | grep -v '^\[drive\]' || kod=$? ;;
+        spelspar) # NAMN STAD GRÄNS SPARNING MER DRIVE: som spel, med en gammal sparning som saves/quick.save. Filen ska stå i indata.
+            grep -Fq "  $c" "$own/indata.sha256"
+            SPEL_CACHE_I_MINNET=1 SPEL_GRANS="$b" SPEL_SPARNING="$c" bash "$own/spel.sh" "$spel" "$spel_sha" "$kalla" "$tree" "$work/spel-$namn" "$a" "$e" "$(utom "$d")" < /dev/null | grep -v '^\[drive\]' || kod=$? ;;
+        matt) # NAMN STAD GRÄNS PLAN BEVIS MER DRIVE: ett namngivet byggs program, för att jämföra två i samma jobb
+            [[ $c == "$integr"/plan/* && $d == "$integr"/bevis/* ]]
+            (cd "$c/trad" && sha256sum --quiet -c "$c/kallor.sha256")
+            kontor=; dag=; if [[ $e =~ ^KONTOR:([a-z_]+):([0-9]+),(.*)$ ]]; then kontor=${BASH_REMATCH[1]}; dag=${BASH_REMATCH[2]}; e=${BASH_REMATCH[3]}; fi # KONTOR:lamplight:2,… ställer när spelet börjar
+            minne=1; if [[ $namn == *-kall ]]; then minne=; fi # -varm läser den kallas cache efteråt, annars behövs den inte på disken
+            SPEL_CACHE_I_MINNET="$minne" SPEL_GRANS="$b" SPEL_KONTOR="$kontor" SPEL_DAG="$dag" bash "$own/spel.sh" "$d/spel/cathedralbevy" "$(cut -d' ' -f1 "$d/spel/program.sha256" | head -1)" "$c/trad" "$tree" "$work/spel-$namn" "$a" "$f" "$(utom "$e")" < /dev/null | grep -v '^\[drive\]' || kod=$? ;;
+        mattvarm) # som matt, men NAMN-varm ärver grafikkortets cache från NAMN-kall i samma jobb
+            [[ $c == "$integr"/plan/* && $d == "$integr"/bevis/* && $namn == *-varm ]]
+            (cd "$c/trad" && sha256sum --quiet -c "$c/kallor.sha256")
+            SPEL_GRANS="$b" SPEL_CACHE="$work/spel-${namn%-varm}-kall/cache" bash "$own/spel.sh" "$d/spel/cathedralbevy" "$(cut -d' ' -f1 "$d/spel/program.sha256" | head -1)" "$c/trad" "$tree" "$work/spel-$namn" "$a" "$f" "$(utom "$e")" < /dev/null | grep -v '^\[drive\]' || kod=$? ;;
+        beratta) # NAMN STAD GRÄNS MER DRIVE
+            if ! beratta "$namn" "$a" "$b" "$(utom "$c")" "$d"; then
+                kod=1
+                # Faller den i den nya staden körs samma skript i dagens, så att vi ser om skriptet eller staden är felet.
+                if [[ $a == terraces ]]; then beratta "$namn" level "$b" "$(utom "$c")" "$d" || echo "M2_JAMFOR $namn faller också i dagens stad"; fi
+            fi ;;
+        headless) # NAMN STAD FLAGGOR
+            simlada "$namn" "$a" "$b" || kod=$? ;;
+        headspar) # NAMN STAD FLAGGOR SPARNING: som headless, med en gammal sparning (--load gammal). Filen ska stå i indata.
+            grep -Fq "  $c" "$own/indata.sha256"
+            SIM_SPARNING="$c" simlada "$namn" "$a" "$b" || kod=$? ;;
+        prov) # NAMN TRÅDAR PROV+PROV: namngivna prov ur provprogrammet, i en låda där bara utmappen går att skriva
+            ut="$work/prov-$namn"; mkdir "$ut" "$ut/tmp"
+            env -i HOME="$ut" PATH=/usr/bin:/bin LANG=C.UTF-8 TMPDIR="$ut/tmp" RUST_BACKTRACE=1 RUST_MIN_STACK=16777216 timeout --kill-after=30 900 \
+                bwrap --die-with-parent --unshare-net --unshare-pid --ro-bind / / --proc /proc --dev /dev --tmpfs /home --tmpfs /tmp --tmpfs /run/user --ro-bind "$kalla" "$tree" --ro-bind "$prov" "$prov" --bind "$ut" "$ut" \
+                    --chdir "$tree" "$prov" ${b//+/ } --exact --nocapture --test-threads="$a" > "$ut/ut.txt" 2>&1 < /dev/null || kod=$?
+            grep -Eq '^test result: ok\. [1-9][0-9]* passed' "$ut/ut.txt" || { echo "M2_PROV $namn inget prov godkänt"; kod=1; }
+            grep -E '^test |^test result|panicked at' "$ut/ut.txt" | cut -c1-300 || true ;;
+        export) # NAMN: provet som skriver collision_footprints.json, och från 54 också door_props.json (1176), i en låda där bara de filerna i utmappen går att skriva. Repot rörs inte.
+            ut="$work/export-$namn"; mkdir "$ut" "$ut/tmp"; slapp=()
+            for fil in collision_footprints.json door_props.json; do
+                [[ -f "$kalla/assets/world/$fil" ]] || continue
+                cp "$kalla/assets/world/$fil" "$ut/$fil"; cp "$ut/$fil" "$ut/forut-$fil"; slapp+=(--bind "$ut/$fil" "$tree/assets/world/$fil")
+            done
+            env -i HOME="$ut" PATH=/usr/bin:/bin LANG=C.UTF-8 TMPDIR="$ut/tmp" RUST_BACKTRACE=1 RUST_MIN_STACK=16777216 timeout --kill-after=30 900 \
+                bwrap --die-with-parent --unshare-net --unshare-pid --ro-bind / / --proc /proc --dev /dev --tmpfs /home --tmpfs /tmp --tmpfs /run/user --ro-bind "$kalla" "$tree" --ro-bind "$prov" "$prov" --bind "$ut" "$ut" \
+                    "${slapp[@]}" --chdir "$tree" "$prov" city::tests::export_collision_footprints --ignored --exact --nocapture > "$ut/ut.txt" 2>&1 < /dev/null || kod=$?
+            grep -Eq '^test result: ok. 1 passed' "$ut/ut.txt" || kod=1
+            (cd "$ut" && sha256sum forut-*.json collision_footprints.json $([[ -f door_props.json ]] && echo door_props.json)); grep -E '^wrote ' "$ut/ut.txt" || true ;;
+        prova) # NAMN: planmappens ord. Användarens provspel rörs inte.
+            env -i HOME=/home/ran PATH=/usr/bin:/bin LANG=C.UTF-8 DISPLAY=:0 WINIT_UNIX_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/1000 \
+                bash "$provspel/prova.sh" "$namn" "$bevis" || kod=$? ;;
+        provaskript) # NAMN: planmappens ord. A: en fryst mapp med repots scripts/provspel. Skriver bara i provspel/kandidat.
+            env -i HOME=/home/ran PATH=/usr/bin:/bin LANG=C.UTF-8 DISPLAY=:0 WINIT_UNIX_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/1000 \
+                bash "$a/prova.sh" "$namn" "$bevis" || kod=$? ;;
+        *) echo "okänt slag $slag"; exit 64 ;;
+    esac
+    printf '%s\t%s\t%s\t%s\n' "$slag" "$namn" "$a" "$kod" | tee -a "$work/resultat.tsv" | sed 's/^/M2_RAD /'
+    if (( kod )); then rc=1; fi
+done < "$own/rader.tsv"
+[[ -n ${dagslut:-} || $(wc -l < "$work/resultat.tsv") == $(wc -l < "$own/rader.tsv") ]]
+# Programmen är orörda av bygget som kan ha gått bredvid.
+(cd "$bevis" && sha256sum --quiet -c "$work/program.sha256")
+/usr/bin/python3 -I -B "$own/matare.py" --summera "$work" || true
+date -u '+%Y-%m-%dT%H:%M:%SZ' > "$work/klart-utc.txt"
+exit "$rc"
