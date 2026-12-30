@@ -335,6 +335,15 @@ pub trait Tts {
 
     /// Pay the model-load cost before the first line, not during it.
     fn warm(&mut self, kind: TtsBackendKind);
+
+    /// The player is talking to `speaker`, whose answer the cloud will be asked
+    /// to speak: whatever takes time to open can be opened now. It is said again
+    /// every [`VOICE_RENEWAL_SECONDS`](crate::speech_router::VOICE_RENEWAL_SECONDS)
+    /// for as long as the talk goes on, and never taken back. A backend with
+    /// nothing to open has nothing to do.
+    fn prepare(&mut self, voice_key: &str, speaker: &TtsSpeaker) {
+        let _ = (voice_key, speaker);
+    }
 }
 
 /// The deaf [`Transcription`]: the headless runner and the text-only tests have

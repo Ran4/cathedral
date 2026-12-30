@@ -24,6 +24,7 @@
 pub mod config;
 pub mod events;
 pub mod fake;
+mod held_lines;
 pub mod llm;
 pub mod prompt_log;
 pub mod runtime;

@@ -15,16 +15,26 @@
 //! next is heard. The request goes on where nobody hears it, so that the voice
 //! is awake the next time that person speaks.
 //!
+//! **Held lines.** The connection to whoever the player is talking to is opened
+//! before they answer and kept for as long as the talk goes on
+//! (`held_lines.rs`). Anybody else's is opened for the one line.
+//!
 //! **Failures.** A line that fails before any of it was heard is tried once
 //! more if the fault may pass. A voice the provider no longer has gives way to
 //! the reserve. No credits, a refused key and a dead network put the cloud
 //! voices to rest for a while, so that the lines of a whole street do not each
 //! wait for the same answer. In every case the line stays on screen as text.
 
-use std::{collections::HashSet, fmt, pin::pin, sync::Mutex, time::Duration};
+use std::{
+    collections::HashSet,
+    fmt,
+    pin::pin,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use cathedral_sim::{SpeechError, TtsRequest};
+use cathedral_sim::{SpeechError, TtsRequest, TtsSpeaker};
 use futures_util::{SinkExt, StreamExt};
 use reqwest::header::HeaderName;
 use serde::Deserialize;
@@ -37,8 +47,9 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::{
     config::{NO_VOICE_KEY, Secret, SpeechSettings, timeout_duration},
+    held_lines::{HOLD, HeldLines, hang_up},
     tts::{PcmChunk, StreamCompletion, validate_tts_text},
-    voice_roster::{CastVoice, VoiceRoster},
+    voice_roster::{CastVoice, Casting, VoiceRoster},
     wav::MAX_PCM_CHUNK_BYTES,
     websocket::{self, NotOpened, Socket, in_full},
     worker::{log, truncate},
@@ -59,6 +70,9 @@ const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// The provider hangs up when it has heard nothing from us for twenty seconds,
 /// also while it is the one speaking.
 const KEEP_ALIVE: Duration = Duration::from_secs(8);
+/// On a line that has been spoken on before, the end of the last turn may come
+/// after the next one has been asked for. How long a sound may follow it.
+const AFTER_AN_OLD_END: Duration = Duration::from_secs(2);
 const MAX_ATTEMPTS: u32 = 2;
 const RETRY_PAUSE: Duration = Duration::from_millis(300);
 /// A fault that took longer than this to show itself is not tried again: the
@@ -309,7 +323,6 @@ pub enum Spoken {
 // --------------------------------------------------------------------- client
 
 /// The cloud TTS client.
-#[derive(Debug)]
 pub struct ElevenLabsTts {
     http: reqwest::Client,
     api_key: Option<Secret>,
@@ -322,6 +335,18 @@ pub struct ElevenLabsTts {
     rest: Mutex<Rest>,
     /// Voices the provider has said it no longer has.
     gone: Mutex<HashSet<String>>,
+    lines: HeldLines,
+}
+
+impl fmt::Debug for ElevenLabsTts {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ElevenLabsTts")
+            .field("url", &self.url)
+            .field("model", &self.model)
+            .field("available", &self.available())
+            .finish_non_exhaustive()
+    }
 }
 
 impl ElevenLabsTts {
@@ -338,12 +363,46 @@ impl ElevenLabsTts {
             waking: Semaphore::new(MAX_WAKING),
             rest: Mutex::default(),
             gone: Mutex::default(),
+            lines: HeldLines::new(HOLD),
         }
     }
 
     /// Whether there is a key. The network is not asked.
     pub fn available(&self) -> bool {
         self.api_key.is_some()
+    }
+
+    /// Somebody the player is talking to will answer: hold a line open to their
+    /// voice. Said again every few seconds for as long as the talk goes on. To be
+    /// called within the runtime.
+    pub fn prepare(self: &Arc<Self>, logical_voice: &str, speaker: &TtsSpeaker) {
+        let resting = self.rest.lock().expect("rest").current(Instant::now());
+        if !self.available() || resting.is_some() {
+            return;
+        }
+        let voice_id = &self.casting(speaker, logical_voice).voice.voice.voice_id;
+        let cloud = Arc::clone(self);
+        let to = voice_id.clone();
+        self.lines.hold(voice_id, async move {
+            let opened = cloud.open(cloud.api_key.as_ref()?, &to).await;
+            if let Err(fault) = &opened {
+                // A dead network is asked again in a while, not every time.
+                let mut rest = cloud.rest.lock().expect("rest");
+                rest.note(fault.kind, Instant::now());
+                log("tts", &format!("no line held to voice {to}: {fault}"));
+            }
+            opened.ok()
+        });
+    }
+
+    /// What somebody speaks with now that some voices may be gone.
+    fn casting(&self, speaker: &TtsSpeaker, logical_voice: &str) -> Casting<'static> {
+        let mut casting = self.roster.casting(speaker, logical_voice);
+        let gone = self.gone.lock().expect("gone voices");
+        if gone.contains(&casting.voice.voice.voice_id) {
+            casting.voice = casting.reserve;
+        }
+        casting
     }
 
     /// One line. `submitted` is when the city said it, which is what every wait
@@ -420,11 +479,7 @@ impl ElevenLabsTts {
             return Err(SpeechError::new(reason));
         }
 
-        let casting = self.roster.casting(&request.speaker, &request.voice_key);
-        let mut voice = casting.voice;
-        if self.is_gone(voice) {
-            voice = casting.reserve;
-        }
+        let Casting { mut voice, reserve } = self.casting(&request.speaker, &request.voice_key);
         let mut take = Take::new(submitted, |chunk| {
             let _ = sounds.send(chunk);
         });
@@ -437,19 +492,18 @@ impl ElevenLabsTts {
                 // What was heard once is not said again.
                 Err(fault) if take.first_sound.is_some() => break Err(fault),
                 Err(fault)
-                    if fault.kind == FaultKind::UnknownVoice
-                        && voice.key != casting.reserve.key =>
+                    if fault.kind == FaultKind::UnknownVoice && voice.key != reserve.key =>
                 {
                     log(
                         "tts",
                         &format!(
                             "{who}: voice {} ({}) is gone, {} speaks instead: {}",
-                            voice.key, voice.voice.voice_id, casting.reserve.key, fault.detail
+                            voice.key, voice.voice.voice_id, reserve.key, fault.detail
                         ),
                     );
                     let mut gone = self.gone.lock().expect("gone voices");
                     gone.insert(voice.voice.voice_id.clone());
-                    voice = casting.reserve;
+                    voice = reserve;
                     attempts = 0;
                 }
                 Err(fault)
@@ -504,11 +558,6 @@ impl ElevenLabsTts {
         }
     }
 
-    fn is_gone(&self, voice: CastVoice<'_>) -> bool {
-        let gone = self.gone.lock().expect("gone voices");
-        gone.contains(&voice.voice.voice_id)
-    }
-
     async fn perform<F: FnMut(PcmChunk)>(
         &self,
         key: &Secret,
@@ -519,13 +568,24 @@ impl ElevenLabsTts {
         let began = Instant::now();
         // Nothing is left over from an attempt that broke off.
         take.half = None;
-        let mut socket = self.open(key, &voice.voice.voice_id).await?;
+        let voice_id = &voice.voice.voice_id;
+        let held = self.lines.take(voice_id).await;
+        let spoken_on = held.is_some();
+        let mut socket = match held {
+            Some(socket) => socket,
+            None => self.open(key, voice_id).await?,
+        };
         take.connecting = began.elapsed();
         take.factor = 10f32.powf(voice.voice.gain_db / 20.0);
         let said = self
-            .say(&mut socket, &voice.voice.voice_id, text, take)
+            .say(&mut socket, voice_id, text, take, spoken_on)
             .await;
-        hang_up(socket);
+        if said.is_ok() {
+            self.lines.give_back(voice_id, socket);
+        } else {
+            self.lines.forget(voice_id);
+            hang_up(socket);
+        }
         said
     }
 
@@ -560,13 +620,15 @@ impl ElevenLabsTts {
             .unwrap_or_else(|_| Err(Fault::new(FaultKind::Unreachable, "no answer in time")))
     }
 
-    /// Say one line on an open connection and hear it to its end.
+    /// Say one line on an open connection and hear it to its end. `spoken_on`
+    /// says that there may be something left of the line before it.
     async fn say<F: FnMut(PcmChunk)>(
         &self,
         socket: &mut Socket,
         voice_id: &str,
         text: &str,
         take: &mut Take<F>,
+        mut spoken_on: bool,
     ) -> Result<(), Fault> {
         let line = json!({
             "inputs": [{"text": format!("{text} "), "voice_id": voice_id, "new_turn": true}],
@@ -626,10 +688,14 @@ impl ElevenLabsTts {
                 deadline = Instant::now() + STALL_TIMEOUT.min(self.first_sound_timeout);
             }
             if message.is_final_audio_for_turn == Some(true) || message.is_final == Some(true) {
-                return match take.first_sound {
-                    Some(_) => Ok(()),
-                    None => Err(Fault::new(FaultKind::Refused, "it ended without a sound")),
-                };
+                if take.first_sound.is_some() {
+                    return Ok(());
+                }
+                if !spoken_on {
+                    return Err(Fault::new(FaultKind::Refused, "it ended without a sound"));
+                }
+                spoken_on = false;
+                deadline = deadline.min(Instant::now() + AFTER_AN_OLD_END);
             }
         }
     }
@@ -659,13 +725,6 @@ impl ElevenLabsTts {
     }
 }
 
-/// Close on the side: the line is over, and nobody waits for a courtesy.
-fn hang_up(mut socket: Socket) {
-    tokio::spawn(async move {
-        let _ = timeout(Duration::from_secs(1), socket.close(None)).await;
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -676,7 +735,7 @@ mod tests {
     };
     use cathedral_sim::{ActorId, SpeechEventId, TtsBackendKind, TtsSpeaker};
     use serde_json::Value;
-    use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+    use std::{collections::BTreeMap, path::PathBuf};
 
     const KEY: &str = "xi-never-in-a-log";
 
@@ -851,6 +910,129 @@ mod tests {
         let (outcome, _) = speak(&runtime, &client(&server.url(), &[]), "Who goes?");
         assert_eq!(refused(outcome), "ElevenLabs no longer has this voice");
         assert_eq!(server.conversations().len(), 2);
+    }
+
+    /// Runs `prepare` the way the engine's thread does.
+    fn prepare(runtime: &Arc<BackendRuntime>, client: &Arc<ElevenLabsTts>, speaker: &TtsSpeaker) {
+        let _within = runtime.handle().enter();
+        client.prepare("ilse", speaker);
+    }
+
+    fn somebody(id: &str) -> TtsSpeaker {
+        TtsSpeaker {
+            actor_id: ActorId::from_raw(id),
+            gender: Some("f".to_string()),
+            age: Some(40),
+        }
+    }
+
+    /// The whole of M1: opened before the answer, and one connection for the
+    /// whole talk. The provider ends each turn twice here, which is the worst it
+    /// could do to a line that is spoken on again.
+    #[test]
+    fn a_talk_is_held_on_one_line_opened_ahead() {
+        let end = json!({"is_final_audio_for_turn": true});
+        let turn = vec![audio(&[1]), end.clone(), end];
+        let server = MockVoices::start(vec![VoiceScript::Answer(turn)]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = Arc::new(client(&server.url(), &[]));
+        let renna = line("").speaker;
+        prepare(&runtime, &client, &renna);
+        server.wait_until("the open line", |asked| {
+            asked.first().is_some_and(|line| !line.messages.is_empty())
+        });
+        for said in ["Good day.", "And to you.", "Well then."] {
+            prepare(&runtime, &client, &renna);
+            let (outcome, chunks) = speak(&runtime, &client, said);
+            assert_eq!((outcome.expect("spoken").chunk_count, chunks.len()), (1, 1));
+        }
+        let asked = server.conversations();
+        assert_eq!(asked.len(), 1, "one connection for the talk");
+        let lines = asked[0].messages.iter().filter(|m| m["inputs"].is_array());
+        assert_eq!(lines.count(), 3);
+        let named = asked[0].messages.iter().filter(|m| m["voices"].is_array());
+        assert_eq!(named.count(), 1, "the voice is named once");
+    }
+
+    #[test]
+    fn a_line_nobody_asks_for_any_more_is_hung_up() {
+        let server = MockVoices::start(vec![VoiceScript::speaking(&[1])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let mut client = client(&server.url(), &[]);
+        client.lines = HeldLines::new(Duration::from_millis(100));
+        let client = Arc::new(client);
+        prepare(&runtime, &client, &line("").speaker);
+        server.wait_until("the end of the talk", |asked| {
+            asked.first().is_some_and(|line| line.over)
+        });
+        // A new line is opened for whoever speaks after all.
+        assert!(speak(&runtime, &client, "One more thing.").0.is_ok());
+        assert_eq!(server.conversations().len(), 2);
+    }
+
+    #[test]
+    fn a_held_line_the_provider_hung_up_on_is_opened_again() {
+        let server = MockVoices::start(vec![
+            VoiceScript::HangUp,
+            VoiceScript::speaking(&[1]),
+        ]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = Arc::new(client(&server.url(), &[]));
+        prepare(&runtime, &client, &line("").speaker);
+        server.wait_until("the hang-up", |asked| asked.first().is_some_and(|line| line.over));
+        assert!(speak(&runtime, &client, "Are you there?").0.is_ok());
+        assert_eq!(server.conversations().len(), 2);
+    }
+
+    /// Two people can share a voice, and one line cannot carry both.
+    #[test]
+    fn two_people_with_one_voice_do_not_share_a_line() {
+        let server = MockVoices::start(vec![VoiceScript::speaking(&[1])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = Arc::new(client(&server.url(), &[]));
+        prepare(&runtime, &client, &line("").speaker);
+        let (one, two) = (line("Two sparks."), line("Three."));
+        let ends = Mutex::new(0);
+        let count = |spoken| {
+            if let Spoken::Over(end) = spoken {
+                end.expect("spoken");
+                *ends.lock().expect("ends") += 1;
+            }
+        };
+        runtime.block_on(async {
+            tokio::join!(
+                client.speak(&one, Instant::now(), count),
+                client.speak(&two, Instant::now(), count),
+            )
+        });
+        assert_eq!(*ends.lock().expect("ends"), 2);
+        assert_eq!(server.conversations().len(), 2);
+    }
+
+    #[test]
+    fn a_player_who_greets_everybody_holds_three_lines_and_no_more() {
+        let server = MockVoices::start(vec![VoiceScript::speaking(&[1])]);
+        let runtime = BackendRuntime::new().expect("runtime");
+        let client = Arc::new(client(&server.url(), &[]));
+        let mut voices = HashSet::new();
+        for index in 0.. {
+            let speaker = somebody(&format!("x{index:05}"));
+            if !voices.insert(client.casting(&speaker, "ilse").voice.key) {
+                continue;
+            }
+            prepare(&runtime, &client, &speaker);
+            server.wait_until("the line", |asked| {
+                asked.len() == voices.len() && !asked[voices.len() - 1].messages.is_empty()
+            });
+            if voices.len() == 5 {
+                break;
+            }
+        }
+        server.wait_until("two hang-ups", |asked| {
+            asked.iter().filter(|line| line.over).count() == 2
+        });
+        let asked = server.conversations();
+        assert!(asked[0].over && asked[1].over, "the oldest go first");
     }
 
     /// The provider may say it before the websocket or on it.

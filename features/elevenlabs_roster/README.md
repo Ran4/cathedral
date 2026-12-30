@@ -1,4 +1,4 @@
-Status: M0 är skriven på `vertical/t11-roster` (2026-12-30), inte byggd eller provad än. M1 därefter. M0 ska vara i
+Status: M0 och M1 är skrivna på `vertical/t11-roster` (2026-12-30), inte byggda eller provade än. M0 ska vara i
 develop före 2027-01-06. M2 och M3 är förslag som användaren inte har beställt.
 
 # Röster från ElevenLabs
@@ -28,6 +28,7 @@ I dag delar 1 519 personer på tre röster, och alla kvinnor har samma (`default
 | `assets/world/voices.json` | 63 röster (`pool`) och vem som har vilken (`cast`, alla 519 författade personer med en reserv) |
 | `cast_voices.py` | gör `voices.json`. Huvudpersonerna är valda för hand i `MAIN`, resten efter kön, ålder och sätt att tala |
 | `wake_voices.py` | anropar varje röst en gång, se *Kalla röster* |
+| `first_sound.py` | läser ur en sessions `logs.jsonl` hur länge spelaren väntade på rösterna |
 
 45 av rösterna har elva års uppsägningstid i ElevenLabs system, vilket tolkas som deras permanenta
 "Infinity voices". 386 av de 519 har en sådan. De andra 18 rösterna har två års uppsägningstid och
@@ -78,6 +79,11 @@ Rösterna hamnar av sig själva i kontots lista *My Voices*, men tar ingen av de
 Att öppna en anslutning tar ungefär 0,1 s. Öppna den till den spelaren talar med redan när spelaren börjar tala
 (`PlayerUtteranceStarted`, `PlayerAttention`), håll den vid liv medan samtalet är varmt och stäng den sedan.
 Mål: under 200 ms från färdig replik till första ljudet, i median över minst 20 repliker i ett riktigt spel.
+
+Så är det gjort: simuleringen säger var fjärde sekund vem spelaren talar med (`Tts::prepare`, i `speech_router.rs`), från det
+att spelaren börjar tala och så länge samtalet är varmt (30 s efter senaste repliken). `held_lines.rs` håller en anslutning
+öppen till den rösten, använder den för alla repliker i samtalet och stänger den tio sekunder efter att ingen har frågat
+efter den. Högst tre är öppna samtidigt. En öppen anslutning kostar inga krediter.
 
 ## Kostnad
 

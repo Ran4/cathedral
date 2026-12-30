@@ -24,7 +24,7 @@ use std::{
 
 use cathedral_sim::{
     SpeechError, SpeechEventId, StatusEvent, Subsystem, Tts, TtsBackendKind, TtsRequest,
-    TtsSubmitError,
+    TtsSpeaker, TtsSubmitError,
 };
 use crossbeam_channel::{Sender, TrySendError, bounded};
 use tokio::time::Instant;
@@ -310,6 +310,11 @@ impl Tts for TtsEngine {
             let _ = self.jobs.try_send(Job::Warm);
         }
     }
+
+    fn prepare(&mut self, voice_key: &str, speaker: &TtsSpeaker) {
+        let _within = self.runtime.handle().enter();
+        self.cloud.prepare(voice_key, speaker);
+    }
 }
 
 impl Drop for TtsEngine {
@@ -336,7 +341,7 @@ mod tests {
         testing::{MockVoices, VoiceScript},
         worker::tests::StubWorker,
     };
-    use cathedral_sim::{ActorId, TtsSpeaker};
+    use cathedral_sim::ActorId;
     use crossbeam_channel::Receiver;
     use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 

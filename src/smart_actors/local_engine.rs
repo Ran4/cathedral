@@ -58,7 +58,7 @@ use cathedral_sim::{
     EngineConfig, EngineMessage, FakeCognition, ItemId as SimItemId, NavData, NullSight, Office,
     PollPart, PromptEnv, RequestId, ShelterMap, SoundCatalog, SpatialActorUpdate, SpeechEventId,
     SttBackendKind, SttSubmitError, Transcription, TranscriptionJobId, TranscriptionOutcome, Tts,
-    TtsBackendKind, TtsOutcome, TtsRequest, TtsSubmitError, Vec3 as SimVec3,
+    TtsBackendKind, TtsOutcome, TtsRequest, TtsSpeaker, TtsSubmitError, Vec3 as SimVec3,
     WeatherConfig as SimWeatherConfig, WeatherMode, WorldClock, WorldSeed,
 };
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
@@ -283,7 +283,8 @@ impl Generation {
     }
 }
 
-/// The voice, tagging each line with the engine that asked for it.
+/// The voice, tagging each line with the engine that asked for it. Every method
+/// is forwarded, the defaulted one included.
 struct TaggedTts {
     inner: Box<dyn Tts>,
     generation: Generation,
@@ -301,6 +302,10 @@ impl Tts for TaggedTts {
 
     fn warm(&mut self, kind: TtsBackendKind) {
         self.inner.warm(kind);
+    }
+
+    fn prepare(&mut self, voice_key: &str, speaker: &TtsSpeaker) {
+        self.inner.prepare(voice_key, speaker);
     }
 }
 

@@ -297,6 +297,8 @@ pub enum VoiceScript {
     Refuse(u16, &'static str),
     /// Take the line and never answer.
     Silent,
+    /// Close as soon as the voice is named.
+    HangUp,
     /// Send these for every line, but only after so long: a voice that sleeps.
     Asleep(Duration, Vec<Value>),
 }
@@ -460,6 +462,9 @@ async fn answer(
         log.lock().expect("conversations")[index]
             .messages
             .push(message);
+        if matches!(script, VoiceScript::HangUp) {
+            return;
+        }
         if !asked_for_sound {
             continue;
         }
@@ -469,7 +474,7 @@ async fn answer(
                 tokio::time::sleep(*wakes_after).await;
                 answers
             }
-            VoiceScript::Refuse(..) | VoiceScript::Silent => continue,
+            VoiceScript::Refuse(..) | VoiceScript::Silent | VoiceScript::HangUp => continue,
         };
         for answer in answers {
             if socket.send(Message::text(answer.to_string())).await.is_err() {
