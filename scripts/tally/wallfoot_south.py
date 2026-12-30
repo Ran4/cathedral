@@ -673,12 +673,12 @@ def stalk(k, a, b, r, tone):
     k.pole(a, b, r, np.asarray(tone, float) * OAK_IS / PLASTER, k.plaster, n=3, thin=1.0, ends=False)
 
 
-def leaf_of(k, p, tone, normal, points, probes=None):
+def leaf_of(k, p, tone, normal, points, probes=None, tones=None):
     """A flat piece of something green, from both sides."""
     from parish import PLASTER
 
     k.plaster.brush, k.plaster.shift = np.asarray(tone, float) / PLASTER, np.zeros(2)
-    k.plaster.face(points, normal, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)][: len(points)], probes=probes)
+    k.plaster.face(points, normal, [(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1)][: len(points)], probes=probes, tones=tones)
 
 
 def label(k, foot, s, u, d, r, tall=0.95):
@@ -696,26 +696,31 @@ def flax(k, foot, u, d, r, tall=0.62):
     """Flax in flower: a field that is blue till noon."""
     s = foot.side()
     n, m = (2, 1) if foot.afar else (max(3, round((u[1] - u[0]) / 0.55)), max(4, round((d[1] - d[0]) / 0.70)))
-    # Its outermost stalks stand free, or it would be a box.
-    at, inside = {}, 0.0 if foot.afar else 0.16
+    # Its outermost stalks stand free, or it would be a box. So high is the green under them at the edge, and at the next two corners of it.
+    under = (0.26, 0.42, 1 - 0.17 / tall)
+    at, deep, inside = {}, {}, 0.0 if foot.afar else 0.16
     for i in range(n + 1):
         for j in range(m + 1):
             a, b = u[0] + inside + (u[1] - u[0] - 2 * inside) * i / n, d[0] + (d[1] - inside - d[0]) * j / m
             w = 0.0 if foot.afar else 0.11 * float(noise([(a * 0.9, b * 0.9, 1.0)], 95)[0]) + 0.05 * float(noise([(a * 3, b * 3, 1.0)], 96)[0])
             # Near by it bows down along its sides, where there are fewer of them, and the outermost stalks hide the rest.
-            low = not foot.afar and (i in (0, n) or j == m)
-            at[i, j] = s.at(a, foot.under_side(s, a, b) + (tall if foot.afar else tall * 0.26 if low else tall - 0.17 + w), b)
+            low = min(i, n - i, m - j)
+            # It is in tufts: in between them one looks down into the dark.
+            down = 0.0 if foot.afar else r.uniform(0.0, 0.13) if low else r.uniform(0.0, 0.05)
+            at[i, j] = s.at(a, foot.under_side(s, a, b) + (tall if foot.afar else tall * under[low] if low < 2 else tall - 0.17 + w) - down, b)
+            deep[i, j] = 1.0 if foot.afar else (1.30 - 7.0 * down) * (0.36, 0.48, 0.80)[min(low, 2)]
     for i in range(n):
         for j in range(m):
             p = [at[i, j], at[i + 1, j], at[i + 1, j + 1], at[i, j + 1]]
             # What one sees between the stalks. Smooth and blue it would be a pond.
             haze = 0.34 if foot.afar else 0.05
-            leaf_of(k, None, (FLAX * (1 - haze) * 0.85 + vec(0.062, 0.092, 0.150) * haze) * (1.0 if foot.afar else 0.62 + 0.30 * float(noise([p[0] / 0.8], 97)[0])), UP, p)
+            green_ = (FLAX * (1 - haze) * 0.85 + vec(0.062, 0.092, 0.150) * haze) * (1.0 if foot.afar else 0.62 + 0.30 * float(noise([p[0] / 0.8], 97)[0]))
+            leaf_of(k, None, green_, UP, p, tones=[deep[i, j], deep[i + 1, j], deep[i + 1, j + 1], deep[i, j + 1]])
     for t, a, b in ((s, (u[0] + inside, u[1] - inside), d[1] - inside), (cross(s, u[0], -1), (d[0], d[1] - inside), -inside), (cross(s, u[1], 1), (d[0], d[1] - inside), -inside)):
         # Near by it is what one sees behind the outermost stalks.
         es = spread(*a, 20.0 if foot.afar else 2.0)
         for e0, e1 in zip(es, es[1:]):
-            g, high = [foot.under_side(t, e, b) for e in (e0, e1)], tall if foot.afar else tall * 0.26
+            g, high = [foot.under_side(t, e, b) for e in (e0, e1)], tall if foot.afar else tall * under[0]
             p = [t.at(e0, g[0], b), t.at(e1, g[1], b), t.at(e1, g[1] + high, b), t.at(e0, g[0] + high, b)]
             leaf_of(k, None, FLAX * (0.75 if foot.afar else 0.22), t.out, p, far.probes(p, t.out) if foot.afar else None)
     if foot.afar:
@@ -735,17 +740,21 @@ def flax(k, foot, u, d, r, tall=0.62):
             leaf_of(k, None, FLOWER * r.uniform(0.7, 1.15), unit(out + UP), [tip - along * w, tip + along * w * 1.1 - UP * w * 0.4, tip + UP * w * 1.3 + out * w * 0.4])
     at_sun = float(np.arctan2(s.out[2], s.out[0]))
     # It stands in rows, in tufts as thin as hair, and has its flowers at the tips.
-    many = int((u[1] - u[0]) * (d[1] - d[0]) * 9.4)
+    many = int((u[1] - u[0]) * (d[1] - d[0]) * 11.6)
     for e in range(many):
         a, b = u[0] + 0.12 + 0.27 * int(r.uniform(0, (u[1] - u[0] - 0.12) / 0.27)) + r.uniform(-0.05, 0.05), r.uniform(*d)
+        # More than its share stands in the outermost metre, where one looks down between them from the fence.
+        rim = e % 20 < 9
+        if rim:
+            a, b = ((a, d[1] - r.uniform(0.05, 1.1)), (u[0] + r.uniform(0.05, 1.1), b), (u[1] - r.uniform(0.05, 1.1), b))[(e * 7) % 3]
         g, turn = foot.under_side(s, a, b), r.uniform(0, 3)
-        side, tip = vec(cos(turn), 0, sin(turn)) * 0.024, tall + r.uniform(0.00, 0.16)
+        side, tip = vec(cos(turn), 0, sin(turn)) * (0.031 if rim else 0.024), tall + r.uniform(0.00, 0.16)
         lean = vec(r.uniform(-0.06, 0.06), 0, r.uniform(-0.06, 0.06))
         # From where the green under it is, which is lower by the sides.
-        edge_ = min((a - u[0] - inside) / ((u[1] - u[0] - 2 * inside) / n), (u[1] - inside - a) / ((u[1] - u[0] - 2 * inside) / n), (d[1] - inside - b) / ((d[1] - inside - d[0]) / m), 1.0)
-        p = s.at(a, g + tall * 0.26 + (tall * 0.74 - 0.17) * max(edge_, 0.0) - 0.05, b)
-        leaf_of(k, None, FLAX * r.uniform(0.75, 1.20), vec(-sin(turn), 0.6, cos(turn)), [p - side, p + side, s.at(a, g + tip, b) + side * r.uniform(-0.8, 0.8) + lean])
-        if e % 10 == 9:
+        edge_ = min((a - u[0] - inside) / ((u[1] - u[0] - 2 * inside) / n), (u[1] - inside - a) / ((u[1] - u[0] - 2 * inside) / n), (d[1] - inside - b) / ((d[1] - inside - d[0]) / m))
+        p = s.at(a, g + tall * float(np.interp(edge_, (0, 1, 2), under)) - 0.05, b)
+        leaf_of(k, None, FLAX * r.uniform(0.75, 1.45 if rim else 1.20), vec(-sin(turn), 0.6, cos(turn)), [p - side, p + side, s.at(a, g + tip, b) + side * r.uniform(-0.8, 0.8) + lean])
+        if e % 10 == 9 or rim and e % 4:
             continue
         p = s.at(a, g + tip + 0.01, b) + lean
         # They look to the sun, which is over the lane, so that one has them before one from there.
@@ -997,7 +1006,7 @@ RAW_BARK, GROUND_BARK = vec(0.125, 0.068, 0.036) / vec(0.098, 0.070, 0.048), vec
 MILL, ROOFED = (250.2, 17.2), 5.3
 
 
-def cone(k, foot, c, radius, low, high, r, tone=1.0, sides=16):
+def cone(k, foot, c, radius, low, high, r, tone=1.0, sides=32):
     """A round roof of long shingles, that falls to all sides."""
     wood = GREY * vec(1.35, 1.38, 1.40) * tone
     ring = lambda q, y, n: [c + vec(cos(2 * pi * i / n) * q, y, sin(2 * pi * i / n) * q) for i in range(n + 1)]
@@ -1027,6 +1036,10 @@ def cone(k, foot, c, radius, low, high, r, tone=1.0, sides=16):
             k.tint(k.oak, wood * (r.choice([0.72, 0.9, 1.0, 1.12]) if r.random() > 0.05 else vec(1.9, 1.5, 1.1)), 0.08)
             k.oak.quad(*p, normal=way)
             k.oak.face([p[0], p[1], p[1] - UP * 0.035, p[0] - UP * 0.035], way * vec(1, 0, 1), [(0, 0), (0.5, 0), (0.5, 0.03), (0, 0.03)], tones=[0.45] * 4)
+            if j == 0:
+                # The lowest row reaches out over what is under it, and one stands lower than it does: without this its edge hung in the sky.
+                k.oak.brush = wood * 0.33
+                k.oak.quad(*(q - UP * 0.034 for q in p), normal=-way)
     a = ring(radius - 0.02, low, sides)
     for p, q in zip(a, a[1:]):
         k.tint(k.oak, wood * 0.33, 0.05)
@@ -1153,6 +1166,24 @@ def half_round(k, a, b, size, out, tone):
         k.oak.face([a + p, b + p, b + q, a + q], p + q, [(0.08 * i, 0), (0.08 * i, -long), (0.08 * i + 0.08, -long), (0.08 * i + 0.08, 0)], [p, p, q, q])
 
 
+def ridge(k, s, u, mid, top, half, rise, r, tone, thick=0.27):
+    """The boards along the ridge of a roof of straw whose halves meet at `top`, and the straw under them. Between the halves, which are so thick,
+    there is a notch, and through that one would see the sky from the gable."""
+    from wallfoot import THATCH
+
+    slant = float(np.hypot(half, rise))
+    sin_, cos_ = rise / slant, half / slant
+    peak = top + thick / cos_
+    for way in (1, -1):
+        down, up = s.out * way * cos_ - UP * sin_, s.out * way * sin_ + UP * cos_
+        a, b = (s.at(e, peak, mid) + down * 0.13 + up * 0.035 for e in (u[0] - 0.05, u[1] + 0.05))
+        k.beam(a, b, 0.30, 0.09, tone * r.uniform(0.9, 1.1), up=up, chip=0.01, cut=2.6)
+    for e, way in ((u[0] - 0.004, -1), (u[1] + 0.004, 1)):
+        k.oak.brush, k.oak.shift = THATCH * 0.70, np.zeros(2)
+        ring = [(mid, top - 0.03), (mid + thick * sin_ + 0.02, top + thick * cos_ - 0.02), (mid, peak + 0.02), (mid - thick * sin_ - 0.02, top + thick * cos_ - 0.02)]
+        k.oak.face([s.at(e, y, x) for x, y in ring], s.along * way, [(x, -y) for x, y in ring])
+
+
 def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
     """Bark in long curled pieces, stacked under straw. It stands on stones, for they know the river here."""
     from wallfoot import thatch, THATCH
@@ -1220,6 +1251,8 @@ def rick(k, foot, u, d, high, r, legs=1.10, show=(-1, 1)):
             plain_roof(k, *(q + UP * 0.26 for q in ring), THATCH * 0.92, 0.26)
         else:
             thatch(k, *ring, r, 1.0)
+    if not foot.afar:
+        ridge(k, s, (u[0] - 0.3, u[1] + 0.3), mid, top, d[1] + over - mid, top - y1 + 0.18, r, OAKEN * 1.1)
     foot.dry(s, (u[0] - 0.3, u[1] + 0.3), (d[0] - over, d[1] + over), (y1 + top) / 2)
     for a, way in ((u[0] - 0.05, -1), (u[1] + 0.05, 1)):
         t = cross(s, a, way)
@@ -1499,6 +1532,8 @@ def saddles(k, foot, r):
             plain_roof(k, *(q + UP * 0.26 for q in ring), THATCH * 0.83, 0.26)
         else:
             thatch(k, *ring, r, 0.9)
+    if not foot.afar:
+        ridge(k, s, (RAIL[0] - 0.25, RAIL[1] + 0.25), mid, top, (d1 - d0) / 2 + 0.42, top - g - high + 0.27, r, wood * 0.8)
     foot.dry(s, (RAIL[0] - 0.25, RAIL[1] + 0.25), (d0 - 0.42, d1 + 0.42), g + high + 0.25)
     foot.stops(k, s, RAIL, (d0, d1), 2.9)
     # Under the straw there are reeds, side by side and still yellow, for one sees them from the lane and not the straw.
@@ -1699,7 +1734,7 @@ def limed_shed(k, foot, u, wide, deep, back, front, r, **more):
         if b - a < 0.05:
             break
         # Darker at the foot, where the wet gets into the boards.
-        k.plaster.brush, k.plaster.shift = vec(0.55, 0.52, 0.45) / PLASTER * (0.9 if foot.afar else r.uniform(0.82, 1.06)), np.zeros(2) if foot.afar else r.uniform(0, 1, 2)
+        k.plaster.brush, k.plaster.shift = vec(0.55, 0.52, 0.45) / PLASTER * (0.76 if foot.afar else r.uniform(0.82, 1.06)), np.zeros(2) if foot.afar else r.uniform(0, 1, 2)
         k.oak.brush, k.oak.shift = GREY * 0.8, np.zeros(2)
         for kind, d, way in ((k.plaster, 0.028, 1), (k.oak, 0.0, -1)):
             ring = [(a + 0.005, low - 0.05), (b - 0.005, low - 0.05), (b - 0.005, top(b)), (a + 0.005, top(a))]
