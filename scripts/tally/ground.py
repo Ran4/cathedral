@@ -68,6 +68,12 @@ def main(name):
             line = np.max([high([along + e] * len(d), d) for e in (-1.2, 0.0, 1.2)], 0)
             out[h.id]["over"].append(dict(along=round(along, 3), out=[round(float(x), 2) for x in d], high=[round(float(y), 2) for y in line]))
         print(h.id, {k: out[h.id][k] for k in ("reach", "cloth", "street", "door")}, out[h.id]["foot"])
+    if street.site:
+        # Of a place that lies between the houses, all of it, every metre and over the sea.
+        x0, x1, z0, z1 = street.site
+        xs, zs = np.arange(x0, x1 + 0.5), np.arange(z0, z1 + 0.5)
+        high = np.array(field.heights([(x, z) for x in xs for z in zs])).reshape(len(xs), len(zs))
+        out["site"] = dict(x0=x0, z0=z0, h=[[round(float(y), 3) for y in row] for row in high])
     # Under what the workshops have put out.
     if street.stands:
         out["stands"] = []

@@ -277,8 +277,6 @@ const SIGNLESS: [&str; 1] = ["omb_f0010"];
 const SQUARE_M: f32 = 8.0;
 /// Small things are gone where the haze has them.
 const FAR_M: Range<f32> = 190.0..220.0;
-/// Over so many metres the simple form of a stretch comes in where the other goes.
-const CHANGE_M: f32 = 8.0;
 /// The meshes of a stretch count from this high over the floors of its houses.
 const HALFWAY_M: f32 = 5.0;
 /// The brow of a gable and its tiles go this far out over its wall (`scripts/tally/fronts.py`).
@@ -904,11 +902,13 @@ struct Length {
     range: Option<VisibilityRange>,
 }
 
-/// From where to where one sees a mesh of a street whose simple form takes over at a distance.
+/// From where to where one sees a mesh of a street whose simple form takes over at a distance. It does so
+/// at once: changing dot by dot, a whole street looked like a net to one who stood still there, and the
+/// sky came through wherever one of the two forms had no face.
 fn range(material: &str, simple: bool, change: f32) -> Option<VisibilityRange> {
     let never = 0.0..0.0;
     let always = f32::MAX..f32::MAX;
-    let change = (change > 0.0).then_some(change - CHANGE_M * 0.5..change + CHANGE_M * 0.5);
+    let change = (change > 0.0).then_some(change..change);
     let [start_margin, end_margin] = match (simple, change) {
         (true, change) => [change?, always],
         (false, Some(change)) => [never, change],
