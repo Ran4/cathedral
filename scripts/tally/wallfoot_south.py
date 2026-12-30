@@ -504,7 +504,7 @@ def covered(k, foot, s, u, d, high, r, floor=None):
             p = [at[i, j], at[i + 1, j], at[i + 1, j + 1], at[i, j + 1]]
             way = np.cross(p[1] - p[0], p[3] - p[0])
             way = way if way[1] > 0 else -way
-            k.sack.brush, k.sack.shift = sail * (2.6 if not foot.afar else 2.2), np.zeros(2)
+            k.sack.brush, k.sack.shift = sail * (3.7 if not foot.afar else 3.1), np.zeros(2)
             k.sack.face(p, way, [((q - s.o) @ s.along, -((q - s.o) @ s.out)) for q in p], normals=None)
     if floor is None:
         foot.stops(k, s, (u[0] - 0.08, u[1] + 0.08), (d[0] - 0.08, d[1] + 0.08), high * 1.15)
