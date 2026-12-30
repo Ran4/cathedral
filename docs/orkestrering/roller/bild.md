@@ -20,26 +20,16 @@ Exponeringen, `ev100` 12,8, står i `src/controller.rs`. Gatlyktorna (`src/city/
 ## 2. Läget
 
 - **`vertical/t0-bild-overlamning`, `1392d0493011b84038a4a5044324f89e4e766fbf`:** bara `scripts/bild`, ovanpå bygge 54 (`59a8464`). Allt är incheckat.
-- **Himlen, kartorna och rågen ligger redan i 54** och kompilerar. Molnen syns i de första bilderna, men himlen är inte dömd. Kartorna
-  och rågen är inte sedda i spelet.
+- **Himlen, kartorna och rågen ligger redan i 54.** Alla tre är godkända efter bilder ur spelet.
 - **`vertical/t0-utan-bildvard`, `3c0877f`:** tar bort bildvärden. Från 2026-12-23, måste göras om på ny bas.
 
 ## 3. Det som är kvar
 
 ### A. Bygge 54, som går vidare på ägarens dator
 
-JA redan, efter bilder ur spelet: kyrkans gård, fälten i väster, och att nätmönstret är borta när gatornas fronter byter form.
-**Ska dömas när bilderna finns:**
-
-| Vad | Titta efter |
-|---|---|
-| Fem rättningar från i dag | murarna i kyrkans gård inte gula, ruinens inte svarta, sken inne i ruinens eldstad, Edes märke brunare, hällarna vid brunnen mörkare |
-| Himlen | solskivan syns 19:51, ingen vågrät linje, molnen på natten inte ljusare än att det känns som natt |
-| Kartorna och rågen | kartan läsbar klockan 20, lika mörk som väggen klockan 22. Rågen inte ljusare än vägen på natten |
-| Stadsmuren | **JA** efter bilder ur spelet. Kvar: taket över vaktgången (`mur-tak`) ska inte ha prickiga streck av himmel mellan brädorna |
-| Muren under Dawn Bearer | glaset mörkare än muren på natten, den tomma ramen begriplig, den nya stenen lika bra vid den stora trappan |
-| Brädorna i fyra gränder | platt mot väggen, inte svarta |
-| Fronterna på `omb_f0290` till `0295` | två igenspikade hus, en grå och en brun filt på tork |
+JA redan, efter bilder ur spelet: kyrkans gård, fälten i väster, stadsmuren, muren och gavlarna vid Dawn Bearer, gatan med `omb_f0290` till
+`0295`, brädorna i gränderna, kartorna med sina lyktor, rågen, himlen, och att nätmönstret är borta när gatornas fronter byter form.
+Nackarna, kjolarna och ärendena längs The Cut har också fått JA. **54 är färdigdömt. Bara farten är kvar att mäta.**
 
 ### B. Bygge 55, vid murens fot
 
@@ -62,6 +52,18 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
 ### D. Sett, men inte beställt
 
 - Rummet innanför hemdörren på Fabric Way är kolsvart när dörren öppnas, fast fönstret bredvid lyser.
+- **The Cut behöver folk som står** (till 55, folk). I 54 går i medel tre av de extra på gatan, men oftast mer än 30 m bort. Ställ två små grupper vid
+  bodarna på norra sidan, x omkring −203, vid z 110 till 125 och 160 till 175. Mål: någon närmare än 30 m i två av tre bilder från `cut-syd`,
+  `tp -212.9 0.91 97.1 180 3`, och `cut-mitt`, `tp -212.9 0.91 150 180 3`, klockan 10 till 11 med 1 000 extra.
+- **Diset i klart väder är för mörkt** (orkestratorn 2026-12-30, till 55 eller senare). Från tornen ligger det som ett gråblått band, 154, 171, 182
+  av 255 mot 193, 209, 221 på himlen ovanför. Det ska vara nästan himlens färg vid horisonten. Felet är äldre än molnen.
+  **Orsak:** en fast färg, `Color::srgb(0.67, 0.75, 0.79)`, i `compose_environment` i `src/weather/render.rs`. **Pröva först** omkring 1,45 gånger
+  så mycket ljus, `(0.79, 0.88, 0.93)`, bara när solen står högt och molnen är få. Talet är uppskattat, inte prövat.
+  **Se upp:** molnens färg räknas ur samma tal (`lit_clouds`), tak och hus på håll blir också ljusare, och kvällens dis är redan godkänt.
+  Jämför `him-torn-vast-dag`, `him-torn-ost-dag`, `sken-1955` och `bort-1935` före och efter.
+- **Diset strax efter solnedgången** går från mörkblått till rosa i en smal, lodrät zon när man ser åt sydväst från ett torn (`sken-2005`). Den är lika
+  bred i 53 och 54, omkring 400 av 1 920 bildpunkter. Gör den gärna bredare, tillsammans med punkten ovan.
+- Edes röda märke på stängerna i väster är för starkt. Packas de om: `RUDDLE = vec(0.098, 0.034, 0.025)` i `scripts/west/poles.py`.
 - Ska lyktorna i Tanners' Slip också släckas klockan 21? Frågan är aldrig besvarad.
 
 ## 4. I molnet
