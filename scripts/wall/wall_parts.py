@@ -63,7 +63,7 @@ def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None):
     inside = lambda u: span is None or span[0] + 0.05 < u < span[1] - 0.05
 
     def stone(u0, u1, y0, y1, d):
-        k.tint(k.cut, base((u0 + u1) / 2, (y0 + y1) / 2) / WALL * CUT * vec(1.02, 0.98, 0.90) * r.uniform(0.84, 1.08), 0.0)
+        k.tint(k.cut, base((u0 + u1) / 2, (y0 + y1) / 2) / WALL * CUT * vec(0.98, 0.90, 0.93) * r.uniform(0.84, 1.08), 0.0)
         q = [(u0 + 0.004, y0 + 0.004), (u1 - 0.004, y0 + 0.004), (u1 - 0.004, y1 - 0.004), (u0 + 0.004, y1 - 0.004)]
         p = sunk(q, d)
         k.cut.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, None, None, seed))))

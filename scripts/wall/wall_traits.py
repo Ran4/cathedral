@@ -150,6 +150,9 @@ def drill(k, s, inner):
         spear(k, s, r, u, y, lean, long)
 
 
+STEEL = vec(0.50, 0.41, 0.35)
+
+
 def spear(k, s, r, u, y, lean, long):
     """A head like a leaf, with its point in a joint. It hangs a little, and of the shaft there is a stump that broke."""
     way = unit(s.way(lean * 0.4, -0.10, 1.0))
@@ -157,19 +160,20 @@ def spear(k, s, r, u, y, lean, long):
     # Its edges, half up and half along the wall, so that one sees the blade both from below and from the side.
     edge = unit(np.cross(way, unit(s.way(0.75, 1.0, 0.0))))
     ridge = unit(np.cross(edge, way))
-    k.iron.brush, k.iron.shift = RUST * vec(1.9, 2.0, 2.2), np.zeros(2)
-    form = [(0.0, 0.018), (0.09, 0.050), (0.17, 0.056), (0.26, 0.034), (0.33, 0.017)]
+    # In the light picture of the stone: that of the iron is so dark that one sees nothing of it against the sky.
+    k.cut.brush, k.cut.shift = STEEL, np.zeros(2)
+    form = [(0.0, 0.020), (0.10, 0.058), (0.18, 0.066), (0.28, 0.040), (0.35, 0.018)]
     for (t0, w0), (t1, w1) in zip(form, form[1:]):
         for side in (-1, 1):
             for up in (-1, 1):
                 p, q = at + way * t0, at + way * t1
-                k.iron.quad(p + edge * w0 * side, q + edge * w1 * side, q + ridge * 0.010 * up, p + ridge * 0.010 * up, normal=ridge * up + edge * 0.25 * side)
-    k.pole(at + way * 0.32, at + way * 0.45, 0.016, RUST * 1.7, k.iron, n=6, thin=1.35, ends=False)
-    k.pole(at + way * 0.43, at + way * (0.45 + long), 0.019, OAK * 1.9, n=6, thin=0.95)
+                k.cut.quad(p + edge * w0 * side, q + edge * w1 * side, q + ridge * 0.010 * up, p + ridge * 0.010 * up, normal=ridge * up + edge * 0.25 * side)
+    k.pole(at + way * 0.34, at + way * 0.47, 0.017, STEEL * 0.85, k.cut, n=6, thin=1.35, ends=False)
+    k.pole(at + way * 0.45, at + way * (0.47 + long), 0.021, OAK * 2.4, n=6, thin=0.95)
     # The splinters where it broke.
     for i in range(3):
         t = 2 * pi * i / 3 + lean
-        p = at + way * (0.44 + long) + (edge * cos(t) + ridge * sin(t)) * 0.010
+        p = at + way * (0.46 + long) + (edge * cos(t) + ridge * sin(t)) * 0.010
         k.pole(p, p + way * r.uniform(0.03, 0.09), 0.007, OAK * 2.3, n=3, thin=0.2, ends=False)
     # The stone that it chipped, and what the rain has brought down from it.
     for _ in range(3):
@@ -397,7 +401,7 @@ LEASES = (40.4, 64.8, 95.9, 120.2)
 # Where beams will go from the west wall to the houses over the lane.
 BEAMS = (472.0, 516.0)
 # What the picture of plaster has to be multiplied by to be a leaf, and a pear.
-LEAF, PEAR = vec(0.17, 0.40, 0.13), vec(1.25, 1.36, 0.58)
+LEAF, PEAR = vec(0.150, 0.245, 0.105), vec(1.30, 1.34, 0.56)
 
 
 def trees(c):
@@ -425,26 +429,30 @@ def espaliers(k, s, piece):
                     end = foot + way * (1.90 - 0.22 * (y - 0.7)) * r.uniform(0.88, 1.02)
                     k.pole(s.at(foot, y - 0.10, 0.10), s.at(foot + way * 0.35, y + 0.02, 0.09), 0.024, OAK * 0.8, n=4, ends=False)
                     k.pole(s.at(foot + way * 0.35, y + 0.02, 0.09), s.at(end, y + 0.04, 0.09), 0.020, OAK * 0.8, n=4, thin=0.4, ends=False)
-                    for t in np.linspace(0.12, 1.02, 15):
-                        leaf(k, s, r, foot + (end - foot) * t + r.uniform(-0.05, 0.05), y + 0.03 + r.uniform(-0.05, 0.13), r.uniform(0.09, 0.15))
+                    for t in np.linspace(0.10, 1.02, 36):
+                        leaf(k, s, r, foot + (end - foot) * t + r.uniform(-0.04, 0.04), y + 0.04 + r.uniform(-0.09, 0.15), r.uniform(0.045, 0.075))
                     for t in r.uniform(0.25, 0.95, 1 + int(r.random() < 0.5)):
                         pear(k, s.at(foot + (end - foot) * t, y - 0.10, 0.115), r)
-            for y in np.arange(2.45, 3.05, 0.10):
-                leaf(k, s, r, foot + r.uniform(-0.16, 0.16), y, r.uniform(0.09, 0.14))
+            for y in np.arange(2.42, 3.08, 0.035):
+                leaf(k, s, r, foot + r.uniform(-0.15, 0.15), y, r.uniform(0.045, 0.075))
 
 
 def leaf(k, s, r, u, y, size):
-    """A few leaves on one twig, as a ragged piece that hangs a little out from the wall."""
-    k.plaster.brush, k.plaster.shift = LEAF * r.uniform(0.62, 1.35) * vec(r.uniform(0.85, 1.35), 1, 1), r.uniform(0, 1, 2)
-    turn, tilt = r.uniform(0, 2 * pi), r.uniform(-0.45, 0.45, 2)
-    ring = [(size * q * cos(turn + 2 * pi * i / 5), size * q * 0.85 * sin(turn + 2 * pi * i / 5)) for i, q in enumerate(r.uniform(0.62, 1.12, 5))]
+    """One leaf, twice `size` long and pointed at both ends. It hangs a little out from the wall, and some have begun to turn."""
+    old = r.random() < 0.08
+    k.plaster.brush, k.plaster.shift = LEAF * r.uniform(0.60, 1.40) * (vec(3.0, 1.5, 0.9) if old else vec(r.uniform(0.85, 1.25), 1, 1)), r.uniform(0, 1, 2)
+    # Most of them hang down.
+    turn = -pi / 2 + r.normal(0, 0.9)
+    along, over = (cos(turn), sin(turn)), (-sin(turn), cos(turn))
+    tilt, wide = r.uniform(-0.5, 0.5, 2), r.uniform(0.40, 0.56)
+    ring = [(size * (p * along[0] + q * wide * over[0]), size * (p * along[1] + q * wide * over[1])) for p, q in ((-1, 0), (-0.05, -1), (1, 0), (-0.05, 1))]
     # Out of the wall, and never behind the branch.
-    k.plaster.face([s.at(u + a, y + b, 0.125 + 0.2 * (a * tilt[0] + b * tilt[1])) for a, b in ring], s.way(-0.2 * tilt[0], 0.35 - 0.2 * tilt[1], 1), ring)
+    k.plaster.face([s.at(u + a, y + b, 0.125 + 0.3 * (a * tilt[0] + b * tilt[1])) for a, b in ring], s.way(-0.3 * tilt[0], 0.35 - 0.3 * tilt[1], 1), ring)
 
 
 def pear(k, at, r):
     k.plaster.brush, k.plaster.shift = PEAR * r.uniform(0.75, 1.15) * vec(r.uniform(0.95, 1.25), 1, 1), r.uniform(0, 1, 2)
-    k.lathe(k.plaster, parts.Frame(at[0], at[2], 0.0, at[1]), [(0.006, 0.0), (0.040, 0.030), (0.034, 0.062), (0.010, 0.105)], 5)
+    k.lathe(k.plaster, parts.Frame(at[0], at[2], 0.0, at[1]), [(0.006, 0.0), (0.047, 0.034), (0.040, 0.070), (0.012, 0.122)], 6)
 
 
 def far_espaliers(k, s, piece):
