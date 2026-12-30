@@ -9,6 +9,7 @@ import numpy as np
 
 import far
 import wares
+from approach import MADDER, WOAD
 from kit import UP, Mason, Side, noise, soiled, spread, stains, unit, vec
 from wallfoot import (
     BARK, CUT, GREY, ROOFS, SPLIT, STONE, WALK, buttress, casks, cordwood, crown, faggots, fence, filled, hay, leaning, line, lumber,
@@ -1522,7 +1523,9 @@ def saddles(k, foot, r):
             a = RAIL[0] + 0.3 + (RAIL[1] - RAIL[0] - 0.6) * i / bays
             k.beam(s.at(a, g + 1.2, mid), s.at(a, g + high + 0.4, mid), 0.11, 0.11, wood * 0.8, up=s.out, chip=0, ends=False)
     else:
-        k.plain(k.oak, s.frame(0, g + 2.18, 0), (RAIL[0] + 0.3, RAIL[1] - 0.3), (0.0, 0.32), (mid - 0.02, mid + 0.02), vec(0.48, 0.44, 0.35) / OAK_IS, spread=0)
+        for way in (1, -1):
+            k.plaster.brush, k.plaster.shift = vec(0.48, 0.44, 0.35) / PLASTER, np.zeros(2)
+            k.plaster.quad(*(s.at(e, g + y, mid + 0.02 * way) for e, y in ((RAIL[0] + 0.3, 2.18), (RAIL[1] - 0.3, 2.18), (RAIL[1] - 0.3, 2.50), (RAIL[0] + 0.3, 2.50))), normal=s.out * way)
     n, empty = 11, 7
     looks = ((red, white, red, blue, red, white), (blue, white, blue, white, blue, red), (white, red, white, red, white, blue), (red, blue, red, blue, red, white))
     for i in range(n):
@@ -1676,11 +1679,32 @@ def bench(k, foot, s, u, d, high, r):
             k.lathe(k.oak, f, [(0.028, 0.0), (0.028, 0.02), (0.0, 0.02)], 6)
 
 
-def over_lane(k, foot, u, house, end, r, hung="yarn", seed=3, high=4.3, out=1.75):
+def over_lane(k, foot, u, house, end, r, hung="yarn", seed=3, high=4.3, out=1.75, dye=None):
     """A line from a house to a post by the wall. It stands so far `out` that its stay does not go into the wall, or close to the wall, which then
     holds the stay, where people have to get by."""
     d = house_face(foot, u, house)
-    line(k, foot, foot.xz(u, d), (end, out), r, high=high, hung=hung, tall=4.6, seed=seed)
+    line(k, foot, foot.xz(u, d), (end, out), r, high=high, hung=hung, tall=4.6, seed=seed, dye=dye)
+
+
+def limed_shed(k, foot, u, wide, deep, back, front, r, **more):
+    """A shed whose first gable is limed. It is the first that one sees of it from the lane, and in the shade of the wall it would be black."""
+    from parish import PLASTER
+
+    s, g = shed(k, foot, u, wide, deep, back=back, front=front, sides=(None, "low"), r=r, **more)
+    t, low = Side(s.at(u, 0, 0), s.out, -s.along), foot.spans(s, (u - 0.1, u + 0.1), (0.0, deep))[0]
+    top = lambda d: g + back - (back - front) / (deep - 0.02) * (d - 0.02) - 0.08
+    us = [0.05, deep] if foot.afar else [0.10, *np.cumsum(r.uniform(0.17, 0.27, 40)) + 0.10]
+    for a, b in zip(us, us[1:]):
+        b = min(b, deep - (0.0 if foot.afar else 0.08))
+        if b - a < 0.05:
+            break
+        # Darker at the foot, where the wet gets into the boards.
+        k.plaster.brush, k.plaster.shift = vec(0.55, 0.52, 0.45) / PLASTER * (0.9 if foot.afar else r.uniform(0.82, 1.06)), np.zeros(2) if foot.afar else r.uniform(0, 1, 2)
+        k.oak.brush, k.oak.shift = GREY * 0.8, np.zeros(2)
+        for kind, d, way in ((k.plaster, 0.028, 1), (k.oak, 0.0, -1)):
+            ring = [(a + 0.005, low - 0.05), (b - 0.005, low - 0.05), (b - 0.005, top(b)), (a + 0.005, top(a))]
+            p = [t.at(x, y, d) for x, y in ring]
+            kind.face(p, t.out * way, [(x, -y) for x, y in ring], tones=[0.55, 0.55, 1.0, 1.0], probes=far.probes(p, t.out * way) if foot.afar else None)
 
 
 @place("wall_reed", 4)
@@ -1701,8 +1725,9 @@ def watch(k, foot, r):
 def yarn(k, foot, r):
     lumber(k, foot, (154.3, 162.3), (1.5, 3.1), 1.35, r)
     leaning(k, foot, (163.4, 167.0), 7, 6.0, r)
-    over_lane(k, foot, 181.3, "omb_i0106", 182.7, r, seed=5)
-    over_lane(k, foot, 193.4, "omb_i0439", 191.8, r, seed=11)
+    # From one vat each: the one line is blue, and the other red.
+    over_lane(k, foot, 181.3, "omb_i0106", 182.7, r, seed=5, dye=WOAD)
+    over_lane(k, foot, 193.4, "omb_i0439", 191.8, r, seed=11, dye=MADDER)
 
 
 @place("wall_byre", 5)
@@ -1722,8 +1747,8 @@ def corner(k, foot, r):
 
 @place("wall_west", 6)
 def west(k, foot, r):
-    shed(k, foot, 14.4, 7.0, 4.6, back=4.0, front=2.4, roof="thatch", sides=("boards", "low"), r=r)
-    shed(k, foot, 56.2, 7.6, 4.8, back=4.2, front=2.5, roof="boards", sides=("boards", "boards"), before="low", within=filled("tools"), r=r)
+    limed_shed(k, foot, 14.4, 7.0, 4.6, 4.0, 2.4, r, roof="thatch")
+    shed(k, foot, 56.2, 7.6, 4.8, back=4.2, front=2.5, roof="boards", sides=("boards", "boards"), before="low", r=r)
 
 
 @place("wall_mended", 6)
@@ -1731,13 +1756,15 @@ def mended(k, foot, r):
     """A pier that went up in the Hammering, and boards for the next that has to be mended."""
     buttress(k, foot, 80.2, r, time="hammering")
     # Beside the pier: farther on the tower would hide them from one side of the lane.
-    lumber(k, foot, (88.1, 95.1), (1.5, 3.1), 1.2, r)
+    lumber(k, foot, (84.7, 92.2), (1.5, 3.1), 1.6, r)
 
 
 @place("wall_alley", 6)
 def alley(k, foot, r):
     """Wood for the winter, bought while it is cheap, and washing over the narrow place."""
-    cordwood(k, foot, (141.1, 150.1), (0.9, 2.1), 1.5, r)
+    # Of the one pile there is hardly anything left.
+    cordwood(k, foot, (141.1, 144.9), (0.9, 2.1), 1.9, r)
+    cordwood(k, foot, (146.3, 150.1), (0.9, 2.1), 0.6, r)
     buttress(k, foot, 180.2, r, time="old", high=7.6, wide=2.2)
     over_lane(k, foot, 210.1, "omb_i0492", 210.4, r, hung="wash", seed=7, out=0.5)
 
@@ -1749,7 +1776,7 @@ def ovens(k, foot, r):
     for line_, kind, high in (([(241.1, 12.3), (241.1, 7.4)], "wattle", 1.15), ([(241.1, 7.4), (249.7, 7.4)], "wattle", 0.75), ([(253.1, 7.3), (253.1, 12.6)], "pales", 1.75),
                               ([(256.5, 7.4), (265.6, 7.4), (265.6, 12.4)], "rails", 1.25)):
         fence(k, foot, line_, kind, high, r=r, inside=-1)
-    faggots(k, foot, (242.4, 248.0), (10.0, 11.4), 2, r)
+    faggots(k, foot, (242.4, 248.0), (10.0, 11.4), 3, r)
     s = foot.side()
     casks(k, foot, s, (257.6, 262.6), (10.0, 11.6), 1.0, r)
     foot.stops(k, s, (257.6, 262.6), (10.6, 11.6), 1.0)
