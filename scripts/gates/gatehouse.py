@@ -1,4 +1,4 @@
-"""The gates as the game gets them: the masonry, that stands, and the leaves and the bar, that move.
+"""The gates as the game gets them: the masonry, that stands, and the leaves, the grates and the bar, that move.
 
     uv run --no-project --with numpy python scripts/gates/gatehouse.py
 
@@ -89,7 +89,7 @@ def build(name):
         "stone",
         ("arches", lambda k: parts.arches(k, gate, own.FIRES)), ("store", lambda k: getattr(own, "store", parts.store)(k, gate, wood(k))), ("towers", lambda k: parts.towers(k, held, holes)),
         ("sill", lambda k: parts.sill(k, gate)), ("own", lambda k: own.own(k, gate, holes)), *((("slots", lambda k: parts.slots(k, gate)),) if gate.bar else ()),
-        *((("grate", lambda k: parts.portcullis(k, gate)),) if gate.grate else ()),
+        *((("slot", lambda k: parts.slot(k, gate)),) if gate.grate else ()), *((("more", lambda k: own.more(k, gate)),) if hasattr(own, "more") else ()),
     )
     for finish in filter(None, (getattr(own, "finish", None),)):
         finish(gate, out["stone"])
@@ -109,6 +109,10 @@ def build(name):
             if hasattr(own, "finish"):
                 own.finish(gate, far, moving=True, afar=True)
             out[label] |= {"~" + m: a for m, a in far.items()}
+    if gate.grate:
+        more = getattr(own, "caught", lambda k, gate: None)
+        out["grate"] = part("grate", ("grate", lambda k: parts.portcullis(k, gate)), ("more", lambda k: more(k, gate)), seed=80)
+        out["grate"] |= {"~" + m: a for m, a in part("~grate", ("grate", lambda k: afar.portcullis(k, gate))).items()}
     if gate.bar:
         out["bar"] = part("bar", ("bar", lambda k: parts.bar(k, gate, own.LOCKED)), seed=99)
         out["bar"] |= {"~" + m: a for m, a in part("~bar", ("bar", lambda k: afar.bar(k, gate))).items()}

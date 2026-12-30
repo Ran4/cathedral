@@ -8,14 +8,13 @@ from math import cos, pi, sin
 
 import numpy as np
 
-import afar
 import parts
 from parts import CUT, DARK, OAK, RUBBLE, RUST, UP, WALL, Frame, Gate, Side, noise, vec
 from stone import stroke
 
 GATE = Gate(
     name="harne", middle=(10.5, -465.5), turn=-90.0, half=7.0, inner=(3.35, 9.3, "pointed"), towers=("gate_harne_1", "gate_harne_2"),
-    string=14.0, grate=(-1.3, 8.05), seed=3090, lanes=(0.0,), track=1.1, mend=0.16, tone=(0.90, 0.90, 0.88), boulders=3.0,
+    string=14.0, grate=(-3.0, 8.05, 8.05), seed=3090, lanes=(0.0,), track=1.1, mend=0.16, tone=(0.90, 0.90, 0.88), boulders=3.0,
 )
 FIRES = ((-6.15, -2.35),)
 # The hut on the wall, along it.
@@ -112,7 +111,7 @@ def dog(k, s, u, y, size, tail):
 
 def own(k, gate, openings):
     walls = {way: Side((0, 0, way * gate.half), (1, 0, 0), (0, 0, -way)) for way in (-1, 1)}
-    # The bars that close the road at night are put up beside it, one to each side.
+    # The bars that the watch puts up behind the grate if somebody rams it stand beside it, one to each side.
     for way, s in walls.items():
         k.pole(s.at(-4.75, 0.88, 0.085), s.at(-4.75, 7.7, 0.085), 0.075, OAK * 1.3, n=6, thin=0.75)
         k.plain(k.cut, s.frame(-4.75, 0, 0), (-0.27, 0.27), (0.22, 0.92), (0.01, 0.155), CUT * 0.62, skip="b")
@@ -137,8 +136,11 @@ def own(k, gate, openings):
         stroke(k, walls[1], np.array((u, y)), np.array((u + 0.012, y + 0.125)), 0.005, 0.011)
 
 
-def own_afar(k, gate):
-    afar.portcullis(k, gate, 5.16)
+def more(k, gate):
+    """Where the grate goes: through the walk on the wall, just behind the parapet, and down on a sill of its own."""
+    x = gate.grate[0]
+    k.dark.quad(*(vec(x + a, gate.string + 0.104, b) for a, b in ((-0.12, -6.95), (0.16, -6.95), (0.16, 6.95), (-0.12, 6.95))), normal=UP)
+    parts.threshold(k, gate, ((x - 0.36, x + 0.42),))
 
 
 def store_afar(k, gate):

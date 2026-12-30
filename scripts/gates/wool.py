@@ -8,7 +8,6 @@ from math import cos, pi, sin
 
 import numpy as np
 
-import afar
 import parts
 from parts import CUT, DARK, OAK, RUST, UP, WALL, Frame, Gate, Side, noise, vec
 
@@ -187,14 +186,13 @@ def own(k, gate, openings):
         # Where the flanks of the beasts go along the wall, wool is left in the joints.
         for _ in range(20):
             tuft(k, side, k.r.uniform(-11.8, 11.8), k.r.uniform(0.62, 1.38), 0.012, k.r.uniform(0.02, 0.05))
-    x, foot = gate.grate
-    grate = Side((x, 0, 0), (0, 0, 1), (1, 0, 0))
+
+
+def caught(k, gate):
+    """What the loads have left on the points of the grate."""
+    grate = Side((0, 0, 0), (0, 0, 1), (1, 0, 0))
     for z in k.r.uniform(-4.4, 4.4, 9):
-        tuft(k, grate, z, foot - 0.12, 0.08, k.r.uniform(0.05, 0.10))
-
-
-def own_afar(k, gate):
-    afar.portcullis(k, gate, 4.3)
+        tuft(k, grate, z, parts.FEET - 0.12, 0.08, k.r.uniform(0.05, 0.10))
 
 
 def store_afar(k, gate):

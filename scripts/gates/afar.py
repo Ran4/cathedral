@@ -3,7 +3,7 @@ from math import pi
 
 import numpy as np
 
-from parts import CUT, DARK, GAP, LAP, OAK, RUBBLE, RUST, UP, WALL, Frame, Side, gable, noise, soiled, span, stains, vec
+from parts import CUT, DARK, FEET, GAP, LAP, OAK, RUBBLE, RUST, UP, WALL, Frame, Side, gable, grown, noise, soiled, span, stains, vec
 
 
 def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=(), wash=None):
@@ -137,18 +137,16 @@ def towers(k, gate, outlines, openings):
                     k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], y0), (x[1], y0), (x[1], y1), (x[0], y1))), normal=s.out)
 
 
-def portcullis(k, gate, half):
-    """Half as many bars, twice as broad. `half` is how far to each side it is seen."""
-    x, foot = gate.grate
-    arch = span(gate.inner, gate.half)
-    rows = [y for y in np.arange(foot + 0.35, arch.y + arch.b - 0.3, 1.2)]
+def portcullis(k, gate):
+    """Half as many bars, twice as broad."""
+    high = grown(gate)
     for way in (-1, 1):
         k.oak.brush, k.oak.shift = OAK * 0.75, np.zeros(2)
-        for z in np.arange(-half, half + 0.01, 0.86):
-            k.oak.quad(vec(x, foot - 0.25, z - 0.12), vec(x, foot - 0.25, z + 0.12), vec(x, arch.high(z), z + 0.12), vec(x, arch.high(z), z - 0.12), normal=vec(way, 0, 0))
-        for y in rows:
-            wide = max(z for z in np.linspace(0, gate.half, 100) if arch.high(z) > y)
-            k.oak.quad(vec(x, y - 0.13, -wide), vec(x, y - 0.13, wide), vec(x, y + 0.13, wide), vec(x, y + 0.13, -wide), normal=vec(way, 0, 0))
+        for z in np.linspace(-gate.half + 0.3, gate.half - 0.3, round((2 * gate.half - 0.6) / 0.86) + 1):
+            k.oak.quad(vec(0, 0.1, z - 0.12), vec(0, 0.1, z + 0.12), vec(0, high(z), z + 0.12), vec(0, high(z), z - 0.12), normal=vec(way, 0, 0))
+        for y in np.arange(FEET + 0.35, high(0) - 0.1, 1.2):
+            wide = max(z for z in np.linspace(0, gate.half, 100) if high(z) > y)
+            k.oak.quad(vec(0, y - 0.13, -wide), vec(0, y - 0.13, wide), vec(0, y + 0.13, wide), vec(0, y + 0.13, -wide), normal=vec(way, 0, 0))
 
 
 def leaf(k, gate, side):

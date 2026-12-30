@@ -2,7 +2,7 @@
 
     blender --background --threads 2 --python scripts/tally/look.py -- OUT VIEW .. --street river_cartway --gate river [--open 0.5]
 
-`--open` is how far the leaves are open, from 0 to 1. The bar lies in its place only when they are shut. The country before the River
+`--open` is how far the leaves are open, or the grate is up, from 0 to 1. The bar lies in its place only when they are shut. The country before the River
 Gate, with the sheds and the river, is only about as in the game, and so are the windows of the towers. `look.py` takes all of this
 in where it has laid its streets, so its tools are known here.
 """
@@ -69,6 +69,8 @@ for name, _, rows in records(Path(os.environ.get("GATES_BIN", ROOT / "assets/pla
     if part in ("south", "north"):
         side = 1 if part == "south" else -1
         turn, by = side * (1 - SHUT) * pi / 2, np.array((0, 0, -side * GATE.half))
+    elif part == "grate":
+        by = np.array((GATE.grate[0], (1 - SHUT) * (GATE.grate[1] - gatehouse.parts.FEET), 0))
     elif part == "bar":
         by = np.array((GATE.bar[0], GATE.bar[1] if SHUT < 1 else gatehouse.ALL[which].LOCKED, 0))
     c_, s_ = cos(turn), sin(turn)

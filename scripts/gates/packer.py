@@ -4,7 +4,7 @@
 
 Writes assets/places/gates.bin, which src/city/gates/works.rs and scene.py read. Each part is written as a cloth hall is
 (`scripts/drapers/write.py`), so that one reader does for both. `--only` packs some of them into a file of its own, to look at them. The masonry gets its shade without the leaves and the bar, and
-these without the masonry, for they move.
+these without the masonry, for they move. A grate has it as it stands in the arch, and its feet as they hang under the vault all day.
 """
 import importlib.util
 import sys
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 import gatehouse  # noqa: E402
-from parts import LIMESTONE, ROOT  # noqa: E402
+from parts import FEET, LIMESTONE, ROOT  # noqa: E402
 
 OUT = ROOT / "assets/places/gates.bin"
 MAGIC = b"GATES001"
@@ -64,6 +64,18 @@ def lit(near, far, rays, shade, beside=()):
             a["c"][k, :3] *= shades[np.searchsorted(total, total[-1] * 0.7)] if total[-1] > 1e-6 else 0.7
 
 
+def hung(gate, near, far, masonry, rays, shade):
+    """A grate, that is down at night and up by day."""
+    beside, done = [(a["p"], a["i"]) for a in masonry.values()], []
+    for up in (0.0, gate.grate[1] - FEET):
+        put = [{m: a | {"p": a["p"] + np.array((gate.grate[0], up, 0.0), a["p"].dtype), "c": a["c"].copy()} for m, a in all_.items()} for all_ in (near, far)]
+        lit(*put, rays, shade, beside)
+        done.append(put)
+    for own, down, up in zip((near, far), *done):
+        for m, a in own.items():
+            a["c"] = np.where(a["p"][:, 1:2] < 1.0, up[m]["c"], down[m]["c"])
+
+
 if __name__ == "__main__":
     # Both have files of the same names as others here, so they are asked for by their place.
     sys.path.append(str(HERE.parent / "drapers"))
@@ -78,7 +90,12 @@ if __name__ == "__main__":
         for part, meshes in gatehouse.build(name)[0].items():
             near = {m: a for m, a in meshes.items() if not m.startswith("~")}
             far = {m[1:]: a for m, a in meshes.items() if m.startswith("~")}
-            lit(near, far, rays, shade)
+            if part == "grate":
+                hung(gate, near, far, masonry, rays, shade)
+            else:
+                lit(near, far, rays, shade)
+            if part == "stone":
+                masonry = near
             stands = gate.middle if part == "stone" else (0.0, 0.0)
             rows = []
             for mark, all_ in (("", near), ("~", far)):

@@ -105,7 +105,8 @@ class Gate:
     leaves: Leaves | None = None
     # Where the bar is across, and how high when the gate is open.
     bar: tuple = ()
-    # Where the grate hangs in the vault, and how high its points are. It is up, and stops nobody.
+    # Where the grate goes up and down through the vault, how high its feet are when it is up, and how high it is itself. Without
+    # the last it fills the arch.
     grate: tuple = ()
     string: float = 12.35
     eave: float = 15.5
@@ -401,30 +402,47 @@ def tip(k, x, y, z, long, wide):
         k.iron.face([vec(x + a, y, z + b), vec(x + e, y, z + f), vec(x, y - long, z)], vec(a + e, -wide * 0.4, b + f), [(0, 0), (0.1, 0), (0.05, 0.3)])
 
 
+# How high the feet of the bars are when the grate is down: their points stand on the flags.
+FEET = 0.365
+
+
+def grown(gate):
+    """How high the grate is at `z` when it is down."""
+    arch, most = span(gate.inner, gate.half), (*gate.grate, 99.0)[2]
+    return lambda z, more=0.0: min(arch.high(z) + more, most)
+
+
 def portcullis(k, gate):
-    """A grate of oak that hangs in its slot, with its points under the vault."""
-    x, foot = gate.grate
-    arch = span(gate.inner, gate.half)
+    """A grate of oak with points of iron, as it stands when it is down. It counts from the middle of its slot, and the game lifts it."""
+    high = grown(gate)
     zs = np.linspace(-gate.half + 0.24, gate.half - 0.24, round((2 * gate.half - 0.48) / 0.43) + 1)
     for z in zs:
-        top = arch.high(z) + 0.30
-        if top - foot > 0.45:
-            k.plain(k.oak, Frame(x, z), (-0.055, 0.055), (foot, top), (-0.055, 0.055), OAK * 0.95, skip="ud", spread=0.2)
-            k.plain(k.iron, Frame(x, z), (-0.064, 0.064), (foot - 0.02, foot + 0.12), (-0.064, 0.064), RUST, skip="u")
-            tip(k, x, foot - 0.02, z, 0.30, 0.055)
-    y = foot + 0.30
-    while y < arch.y + arch.b + 0.1:
-        inside = [z for z in np.linspace(0, gate.half, 200) if arch.high(z) + 0.2 > y]
+        k.plain(k.oak, Frame(0, z), (-0.055, 0.055), (FEET, high(z, 0.30)), (-0.055, 0.055), OAK * 0.95, skip="d" if len(gate.grate) > 2 else "ud", spread=0.2)
+        k.plain(k.iron, Frame(0, z), (-0.064, 0.064), (FEET - 0.02, FEET + 0.12), (-0.064, 0.064), RUST, skip="u")
+        tip(k, 0, FEET - 0.02, z, 0.30, 0.055)
+    y, top = FEET + 0.30, high(0) + 0.1
+    while y < top:
+        inside = [z for z in np.linspace(0, gate.half, 200) if high(z) + 0.2 > y]
         if inside and inside[-1] > 0.4:
-            k.plain(k.oak, Frame(x + 0.075), (-0.035, 0.035), (y - 0.065, y + 0.065), (-inside[-1], inside[-1]), OAK * 0.85, skip="fb", spread=0.2)
+            k.plain(k.oak, Frame(0.075), (-0.035, 0.035), (y - 0.065, y + 0.065), (-inside[-1], inside[-1]), OAK * 0.85, skip="fb", spread=0.2)
         y += 0.60
-    # The slot that it goes up in.
+    if len(gate.grate) > 2:
+        # The beam that it hangs in.
+        k.plain(k.oak, Frame(), (-0.10, 0.12), (top - 0.30, top - 0.02), (-gate.half + 0.05, gate.half - 0.05), OAK * 1.05, skip="fb", spread=0.1)
+
+
+def slot(k, gate):
+    """What it goes in: a groove down the wall on both sides, and across the vault."""
+    x, arch = gate.grate[0], span(gate.inner, gate.half)
     k.dark.brush = vec(0.03, 0.027, 0.024)
     turn = np.linspace(pi, 0, 25)
     for a, b in zip(turn, turn[1:]):
         (u0, y0), (u1, y1) = arch.at(a, -0.012), arch.at(b, -0.012)
         way = -cos((arch.angle(a) + arch.angle(b)) / 2), -sin((arch.angle(a) + arch.angle(b)) / 2)
         k.dark.quad(vec(x - 0.15, y0, u0), vec(x + 0.17, y0, u0), vec(x + 0.17, y1, u1), vec(x - 0.15, y1, u1), normal=vec(0, way[1], way[0]))
+    for way in (-1, 1):
+        z = way * (gate.half - 0.012)
+        k.dark.quad(vec(x - 0.15, STREET, z), vec(x + 0.17, STREET, z), vec(x + 0.17, arch.y, z), vec(x - 0.15, arch.y, z), normal=vec(0, 0, -way))
 
 
 def merlon(k, s, u, y, out, base, seed, wide=1.40, high=1.0, cap=True):
@@ -892,15 +910,15 @@ def bed(k, points, gate):
     k.paving.face(points, UP, [(p[0], p[2]) for p in points])
 
 
-def sill(k, gate):
-    """The sill of the gate, greasy and hollow from wheels, and the tracks that the toe of each leaf has worn."""
+def threshold(k, gate, rows):
+    """Rows of flags across the passage, from wall to wall."""
     half, f = gate.half, Frame()
     ruts = [c + e for c in gate.lanes for e in (-gate.track, gate.track)]
     z = -half + 0.02
     while z < half - 0.05:
         long = min(k.r.uniform(0.8, 1.6), half - z)
         long = half - z if half - z - long < 0.4 else long
-        for x0, x1 in ((-1.35, -0.52), (-0.50, 0.42)):
+        for x0, x1 in rows:
             cuts = sorted({z, z + long, *(e + w for e in ruts for w in (-0.11, 0.11) if z < e + w < z + long)})
             for a, b in zip(cuts, cuts[1:]):
                 near = min(abs((a + b) / 2 - e) for e in ruts)
@@ -912,7 +930,14 @@ def sill(k, gate):
                     k.plain(k.paving, f, (x0, x1), (-0.10, y), (a + gap, b - gap), tone, skip="du", spread=0.03)
         z += long
     # The joints are full of dirt. The lime on the street under them shone through.
-    bed(k, [vec(-1.35, STREET + 0.003, -half), vec(0.42, STREET + 0.003, -half), vec(0.42, STREET + 0.003, half), vec(-1.35, STREET + 0.003, half)], gate)
+    x0, x1 = rows[0][0], rows[-1][1]
+    bed(k, [vec(x0, STREET + 0.003, -half), vec(x1, STREET + 0.003, -half), vec(x1, STREET + 0.003, half), vec(x0, STREET + 0.003, half)], gate)
+
+
+def sill(k, gate):
+    """The sill of the gate, greasy and hollow from wheels, and the tracks that the toe of each leaf has worn."""
+    half = gate.half
+    threshold(k, gate, ((-1.35, -0.52), (-0.50, 0.42)))
     if not gate.leaves:
         return
     radius, n = gate.leaves.long - 1.05, round(gate.leaves.long * 1.5)
