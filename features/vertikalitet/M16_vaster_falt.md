@@ -1,4 +1,4 @@
-Status: 2026-12-29 · På `vertical/t10-vasterfalt-54`, för bygge 54. Formen är godkänd av orkestratorn och bild (1174, 1175). Spelkoden är skriven men inte byggd, inget är sett i spelet och farten är inte mätt.
+Status: 2026-12-30 · På `vertical/t10-vasterfalt-54`, för bygge 54. Formen är godkänd av orkestratorn och bild (1174, 1175). Spelkoden är levererad men inte byggd, inget är sett i spelet och farten är inte mätt.
 
 # M16 · De öppna fälten innanför västra muren
 
@@ -46,7 +46,7 @@ framför eldstaden har samma pajer, några under duk. Den bortsprungna hönan (`
 | Räknat | |
 |---|---:|
 | Trianglar, platsen | 37 225 |
-| Trianglar, fronterna nära och på håll | 21 242 och 1 108 |
+| Trianglar, fronterna nära och på håll | 21 242 och 1 184 |
 | Tillsammans nära (riktmärke 60 000) | 58 467 |
 | Hinder | 70 |
 
