@@ -134,14 +134,14 @@ fn one_can_walk_into_the_ruin_and_up_into_the_bridge() {
         vec2(178.55, 301.45),
         vec2(176.7, 302.1),
     ];
-    let bridge = [vec2(195.14, 295.41), vec2(202.5, 286.85)];
+    let bridge = [vec2(194.84, 295.15), vec2(202.2, 286.59)];
     // Controls: over the wall beside the gap, and up on the bridge from its side.
     let wall = [
         vec2(184.3, 309.0),
         vec2(183.54, 306.98),
         vec2(182.5, 304.17),
     ];
-    let side = [vec2(195.0, 286.0), vec2(199.7, 290.1)];
+    let side = [vec2(195.0, 286.0), vec2(199.4, 289.84)];
     for (name, view) in cities() {
         let view = view.as_ref();
         let solids = stands(view);
@@ -258,7 +258,7 @@ fn everybody_walks_round_what_stands_here() {
 #[test]
 fn the_rain_ends_on_the_roofs() {
     let dry = [
-        (vec2(197.8, 292.3), CoverMaterial::Tile),
+        (vec2(197.5, 292.0), CoverMaterial::Tile),
         (vec2(176.1, 304.5), CoverMaterial::Timber),
         (vec2(183.3, 313.7), CoverMaterial::Timber),
     ];
@@ -268,7 +268,7 @@ fn the_rain_ends_on_the_roofs() {
     }
     // The half of the bridge without tiles, the other room, the crossing, and somewhere else.
     for at in [
-        vec2(201.8, 287.6),
+        vec2(201.5, 287.3),
         vec2(182.0, 303.5),
         vec2(192.0, 304.5),
         vec2(0.0, 0.0),

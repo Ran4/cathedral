@@ -19,6 +19,8 @@ PLACE = (190.0, 300.0)
 # The ground of the city that climbs, every half metre from the first corner to the second. `ground.py` measures it.
 GROUND = HERE / "ground.npz"
 FROM, TO, STEP = (145.0, 250.0), (220.0, 330.0), 0.5
+# So far under the height of a street the game lays the ground beside it (`src/city/paving.rs`). No plot has a street in it.
+SOIL = 0.035
 
 
 class Land:
@@ -48,12 +50,12 @@ class Plot:
 
     def y(self, x, z):
         p = self.f.at(x, 0, z)
-        return self.land.high(p[0], p[2])
+        return self.land.high(p[0], p[2]) - SOIL
 
     def at(self, x, y, z):
         """A place so high over the ground there."""
         p = self.f.at(x, 0, z)
-        p[1] = self.land.high(p[0], p[2]) + y
+        p[1] = self.land.high(p[0], p[2]) - SOIL + y
         return p
 
     def spot(self, x, z, turn=0.0):
@@ -76,7 +78,7 @@ def ruin(land):
 def yard(land):
     """The bridge that is being made. X goes along it towards the same crossing, and Z away from the house of the man who
     makes it. The way from the Stone Gate goes down between the two."""
-    return Plot(land, (199.7, 290.1), 229.4)
+    return Plot(land, (199.4, 289.84), 229.4)
 
 
 def logs(land):

@@ -12,7 +12,8 @@ from kit import UP, Frame, Mason, Side, noise, unit, vec
 from wares import WITHY, basket, colour, embers, planks
 
 # X and Z of the walls from their middles, the wall between the two rooms, and how thick they are.
-X, Z, BETWEEN, THICK = (7.6, 17.4), (2.0, 8.7), 12.7, 0.46
+# The street is 2.25 m broad to this side, and its gutter runs along that. The wall stands outside it.
+X, Z, BETWEEN, THICK = (7.6, 17.4), (2.6, 8.7), 12.7, 0.46
 # The stack: its middle, and half its size in the wall and across it.
 # Where the wall by the way is down to its last course, and how high that is: whoever plays goes up 22 cm at a step.
 GAP, SILL = (10.0, 11.15), 0.13
@@ -398,9 +399,10 @@ def build(k, w, plot, r):
     # The room towards the crossing: the tree, and cabbages in rows where there was a floor.
     plants.pear_tree(k, plot.spot(9.35, 6.55), r)
     k.solid(plot.spot(9.35, 6.55), (-0.2, 0.2), (-0.2, 0.2), (-0.3, 2.4))
-    for i, x in enumerate((8.40, 9.60, 10.80)):
-        plants.bed(w, plot, (x - 0.42, x + 0.42), (2.55 if i == 0 else 3.1, 5.0 if i == 1 else 5.3), r)
-        for z in np.arange(2.90 if i == 0 else 3.42, 4.9 if i == 1 else 5.2, 0.52):
+    # One comes in between them.
+    for i, x in enumerate((8.36, 9.40, 11.62)):
+        plants.bed(w, plot, (x - 0.42, x + 0.42), (3.10, 5.3 if i == 1 else 5.6), r)
+        for z in np.arange(3.42, 5.2 if i == 1 else 5.5, 0.52):
             for side in (-0.2, 0.2):
                 if r.random() < 0.90:
                     plants.cabbage(w, plot.spot(x + side + r.uniform(-0.03, 0.03), z + 0.13 * np.sign(side)).on(0, 0.13, 0), r, r.uniform(0.17, 0.24))
@@ -431,13 +433,13 @@ def build(k, w, plot, r):
     k.beam(roof.at(-1.4, 2.16, 1.55), roof.at(1.4, 2.16, 1.55), 0.10, 0.13, OLD * 0.36, chip=0.01)
     k.beam(roof.at(-1.4, 2.56, -1.48), roof.at(1.4, 2.56, -1.48), 0.10, 0.13, OLD * 0.36, chip=0.01)
     doorway(k, plot, r)
-    for x, z in ((16.9, 3.0), (8.1, 8.35), (15.6, 8.40), (11.9, 8.35)):
+    for x, z in ((16.9, 3.4), (8.1, 8.35), (15.6, 8.40), (11.9, 8.35)):
         plants.weeds(w, plot.spot(x, z), r)
 
 
 def leases(k, w, plot, r):
     """Three strips further down, each with a fence of its own and something else in it."""
-    x0, x1, z0, z1 = 23.4, 34.2, 2.0, 9.6
+    x0, x1, z0, z1 = 23.4, 34.2, Z[0], 9.6
     cuts = (x0, 27.0, 30.6, x1)
     hurdle(k, plot, (x0, z0), (x1, z0), r, 0.92)
     for i, x in enumerate(cuts):
@@ -448,18 +450,18 @@ def leases(k, w, plot, r):
         k.solid(plot.spot((a + b) / 2, z1), ((a - b) / 2, (b - a) / 2), (-0.05, 0.05), (-0.3, 0.68))
     # Leeks and onions.
     for x in (24.05, 25.2, 26.35):
-        plants.bed(w, plot, (x - 0.40, x + 0.40), (2.6, 8.9), r)
-        for z in np.arange(2.85, 8.8, 0.32):
+        plants.bed(w, plot, (x - 0.40, x + 0.40), (3.1, 8.9), r)
+        for z in np.arange(3.35, 8.8, 0.32):
             for side in (-0.20, 0.20):
                 if r.random() < 0.88:
                     plants.leek(w, plot.spot(x + side, z).on(0, 0.12, 0), r)
     # Beans up their poles.
-    for x, z in ((27.95, 3.5), (29.6, 3.7), (27.95, 5.4), (29.6, 5.6), (27.95, 7.3), (29.6, 7.5)):
+    for x, z in ((27.95, 3.8), (29.6, 3.9), (27.95, 5.5), (29.6, 5.7), (27.95, 7.3), (29.6, 7.5)):
         plants.beans(w, plot.spot(x, z, r.uniform(0, 70)), r)
     # Bees, and earth that has just been dug, with the spade in it.
     skeps(k, plot.spot(32.4, 8.8, 180), r)
     for x in (31.4, 32.5, 33.5):
-        plants.bed(w, plot, (x - 0.42, x + 0.42), (2.6, 6.9), r, 0.17)
+        plants.bed(w, plot, (x - 0.42, x + 0.42), (3.1, 6.9), r, 0.17)
     g = plot.spot(32.5, 4.6, 40)
     k.pole(g.at(0, 0.10, 0), g.at(0.07, 1.02, 0.05), 0.018, OLD * 0.5, n=6)
     k.beam(g.at(-0.05, 1.03, 0.05), g.at(0.19, 1.03, 0.05), 0.035, 0.035, OLD * 0.5, chip=0)
