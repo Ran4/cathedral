@@ -25,7 +25,7 @@ One JSON object per line, chronological. Fields:
   - `"stt"` / `"tts"` — a local speech worker's stderr (Canary-Qwen, Pocket
     TTS), one record per line. `"tts"` also has the cloud voices, a line per
     utterance (`speech-12#0 gr8tp: voice poppy (…), first sound after 182 ms, …`,
-    or why it failed), and for every kind of voice when it began to be heard
+    or why it failed, or `only read` when the sound took more than 2.5 s), and for every kind of voice when it began to be heard
     (`starting NPC voice speech-12 201 ms after its text`)
   - `"drive"` — `CATHEDRAL_DRIVE` script evidence lines, e.g. `[drive] 1.0s key F5`
 - `level` — `INFO` / `WARN` / `ERROR` (non-rust sources are `INFO` unless failing)

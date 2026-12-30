@@ -297,6 +297,8 @@ pub enum VoiceScript {
     Refuse(u16, &'static str),
     /// Take the line and never answer.
     Silent,
+    /// Send these for every line, but only after so long: a voice that sleeps.
+    Asleep(Duration, Vec<Value>),
 }
 
 impl VoiceScript {
@@ -325,7 +327,10 @@ pub struct MockConversation {
     /// Path and query.
     pub address: String,
     pub api_key: Option<String>,
+    pub authorization: Option<String>,
     pub messages: Vec<Value>,
+    /// The connection is closed, by whichever side.
+    pub over: bool,
 }
 
 /// The Text to Dialogue websocket, on loopback. Connection N follows script N,
@@ -385,15 +390,15 @@ impl MockVoices {
         self.conversations.lock().expect("conversations").clone()
     }
 
-    /// Block until this many connections have been made.
-    pub fn wait_for_connections(&self, count: usize) {
-        for _ in 0..500 {
-            if self.conversations().len() >= count {
+    /// Block until what the provider has seen is so.
+    pub fn wait_until(&self, what: &str, seen: impl Fn(&[MockConversation]) -> bool) {
+        for _ in 0..2_000 {
+            if seen(&self.conversations()) {
                 return;
             }
             thread::sleep(Duration::from_millis(10));
         }
-        panic!("the provider never got connection {count}");
+        panic!("the provider never saw {what}");
     }
 }
 
@@ -419,12 +424,13 @@ async fn converse(
     let opening = |request: &Request, response: Response| {
         {
             let mut log = log.lock().expect("conversations");
+            let header = |name: &str| {
+                let value = request.headers().get(name)?;
+                value.to_str().ok().map(str::to_string)
+            };
             log[index].address = request.uri().to_string();
-            log[index].api_key = request
-                .headers()
-                .get("xi-api-key")
-                .and_then(|key| key.to_str().ok())
-                .map(str::to_string);
+            log[index].api_key = header("xi-api-key");
+            log[index].authorization = header("authorization");
         }
         let VoiceScript::Refuse(status, body) = &script else {
             return Ok(response);
@@ -433,9 +439,18 @@ async fn converse(
         *refusal.status_mut() = (*status).try_into().expect("an HTTP status");
         Err(refusal)
     };
-    let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(stream, opening).await else {
-        return;
-    };
+    if let Ok(socket) = tokio_tungstenite::accept_hdr_async(stream, opening).await {
+        answer(socket, &script, &log, index).await;
+    }
+    log.lock().expect("conversations")[index].over = true;
+}
+
+async fn answer(
+    mut socket: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+    script: &VoiceScript,
+    log: &Mutex<Vec<MockConversation>>,
+    index: usize,
+) {
     while let Some(Ok(message)) = socket.next().await {
         let Message::Text(text) = message else {
             continue;
@@ -448,8 +463,13 @@ async fn converse(
         if !asked_for_sound {
             continue;
         }
-        let (VoiceScript::Answer(answers) | VoiceScript::AnswerAndDrop(answers)) = &script else {
-            continue;
+        let answers = match script {
+            VoiceScript::Answer(answers) | VoiceScript::AnswerAndDrop(answers) => answers,
+            VoiceScript::Asleep(wakes_after, answers) => {
+                tokio::time::sleep(*wakes_after).await;
+                answers
+            }
+            VoiceScript::Refuse(..) | VoiceScript::Silent => continue,
         };
         for answer in answers {
             if socket.send(Message::text(answer.to_string())).await.is_err() {

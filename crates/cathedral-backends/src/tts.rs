@@ -12,7 +12,8 @@
 //! `_DaemonWorker`: the Pocket worker can only serve one request at a time. Each
 //! cloud line is a task of its own, so the next one is made while a slow voice
 //! still wakes. The game puts them in order: every piece of sound carries the id
-//! of its line, and they are played one after the other, as they were said. Together they hold at most 32 lines beside
+//! of its line, and they are played one after the other, as they were said. A
+//! line that is too slow is given up as sound (`tts_elevenlabs.rs`). Together they hold at most 32 lines beside
 //! the one being spoken.
 
 use std::{
@@ -32,7 +33,7 @@ use crate::{
     config::{LOGICAL_NPC_VOICES, SpeechSettings},
     events::{BackendEvent, BackendSender},
     runtime::BackendRuntime,
-    tts_elevenlabs::ElevenLabsTts,
+    tts_elevenlabs::{ElevenLabsTts, Spoken},
     tts_local::PocketTts,
 };
 
@@ -158,7 +159,7 @@ impl TtsEngine {
                                     &request.voice_key,
                                     |chunk| publish_chunk(&events, &request.event_id, chunk),
                                 );
-                                finish(&events, &in_flight, request.event_id, outcome);
+                                finish(&events, &in_flight, &request.event_id, outcome);
                             }
                         }
                     }
@@ -186,12 +187,12 @@ impl TtsEngine {
         // The task holds no handle to the runtime: the last one must not be
         // dropped on one of the runtime's own threads.
         self.runtime.spawn(async move {
-            let outcome = cloud
-                .speak(&request, submitted, |chunk| {
-                    publish_chunk(&events, &request.event_id, chunk);
-                })
-                .await;
-            finish(&events, &in_flight, request.event_id, outcome);
+            let event_id = &request.event_id;
+            let publish = |spoken| match spoken {
+                Spoken::Sound(chunk) => publish_chunk(&events, event_id, chunk),
+                Spoken::Over(outcome) => finish(&events, &in_flight, event_id, outcome),
+            };
+            cloud.speak(&request, submitted, publish).await;
         });
     }
 }
@@ -241,10 +242,11 @@ fn publish_chunk(events: &BackendSender, event_id: &SpeechEventId, chunk: PcmChu
 fn finish(
     events: &BackendSender,
     in_flight: &InFlight,
-    event_id: SpeechEventId,
+    event_id: &SpeechEventId,
     outcome: Result<StreamCompletion, SpeechError>,
 ) {
-    in_flight.lock().expect("tts in flight").remove(&event_id);
+    in_flight.lock().expect("tts in flight").remove(event_id);
+    let event_id = event_id.clone();
     events.send(match outcome {
         Ok(completion) => BackendEvent::TtsStreamEnd {
             event_id,
@@ -570,7 +572,7 @@ mod tests {
         let (mut tts, events) = cloud_engine(&server);
         tts.submit(request(1, TtsBackendKind::Cloud))
             .expect("accepted");
-        server.wait_for_connections(1);
+        server.wait_until("the first line", |asked| !asked.is_empty());
         tts.submit(request(2, TtsBackendKind::Cloud))
             .expect("accepted");
 
@@ -582,6 +584,58 @@ mod tests {
             next(&events),
             BackendEvent::TtsStreamEnd { event_id, .. } if event_id == event(2)
         ));
+    }
+
+    /// A voice that sleeps for eight seconds is only read, whoever speaks after
+    /// it is heard, and the next time it is awake.
+    #[test]
+    fn a_sleeping_voice_silences_nobody_and_wakes_where_nobody_hears_it() {
+        let sound = |samples: &[i16]| {
+            vec![
+                crate::testing::audio(samples),
+                serde_json::json!({"is_final_audio_for_turn": true}),
+            ]
+        };
+        let sleeps = Duration::from_secs(8);
+        let server = MockVoices::start(vec![
+            VoiceScript::Asleep(sleeps, sound(&[1])),
+            VoiceScript::Answer(sound(&[2])),
+        ]);
+        let (mut tts, events) = cloud_engine(&server);
+        let began = Instant::now();
+        let heard = |wanted: i64| {
+            assert!(matches!(
+                next(&events),
+                BackendEvent::TtsChunk { event_id, .. } if event_id == event(wanted)
+            ));
+            assert!(matches!(
+                next(&events),
+                BackendEvent::TtsStreamEnd { event_id, .. } if event_id == event(wanted)
+            ));
+        };
+        tts.submit(request(1, TtsBackendKind::Cloud))
+            .expect("accepted");
+        server.wait_until("the sleeper's line", |asked| !asked.is_empty());
+        tts.submit(request(2, TtsBackendKind::Cloud))
+            .expect("accepted");
+        heard(2);
+
+        // The sleeper is given up in good time, and the queue is told.
+        let BackendEvent::TtsDone { event_id, result } = next(&events) else {
+            panic!("the sleeping voice was heard");
+        };
+        assert_eq!(event_id, event(1));
+        assert!(result.is_err());
+        let waited = began.elapsed();
+        assert!(waited >= Duration::from_millis(2_500) && waited < Duration::from_secs(5));
+
+        // The connection stays until the voice has spoken, for nobody.
+        server.wait_until("the end of the sleeper's line", |asked| asked[0].over);
+        assert!(began.elapsed() >= sleeps, "it was let finish");
+        assert!(events.try_recv().is_err(), "and nobody heard it");
+        tts.submit(request(3, TtsBackendKind::Cloud))
+            .expect("accepted");
+        heard(3);
     }
 
     #[test]

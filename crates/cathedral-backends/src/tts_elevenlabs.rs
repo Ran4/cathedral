@@ -6,11 +6,14 @@
 //! `is_final_audio_for_turn`.
 //! <https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd.md>
 //!
-//! **The key.** `reqwest` opens the connection and the websocket takes over from
-//! there, because tungstenite's own client writes the whole opening request,
-//! headers and all, to the log at `trace`. Redirects are refused for the same
-//! reason: `reqwest` would carry `xi-api-key` along to wherever they point. And
-//! what the provider says about a failure is scrubbed before anybody sees it.
+//! **The key.** It goes into one header (`websocket.rs`), and what the provider
+//! says about a failure is scrubbed before anybody sees it.
+//!
+//! **Patience.** The game plays one line at a time, and a voice the account has
+//! not used for a while takes 5–12 s to wake. A line that has not begun to sound
+//! after two and a half seconds is given up as sound: it is read, and whoever is
+//! next is heard. The request goes on where nobody hears it, so that the voice
+//! is awake the next time that person speaks.
 //!
 //! **Failures.** A line that fails before any of it was heard is tried once
 //! more if the fault may pass. A voice the provider no longer has gives way to
@@ -18,38 +21,26 @@
 //! voices to rest for a while, so that the lines of a whole street do not each
 //! wait for the same answer. In every case the line stays on screen as text.
 
-use std::{collections::HashSet, fmt, sync::Mutex, time::Duration};
+use std::{collections::HashSet, fmt, pin::pin, sync::Mutex, time::Duration};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use cathedral_sim::{SpeechError, TtsRequest};
 use futures_util::{SinkExt, StreamExt};
-use reqwest::{
-    StatusCode,
-    header::{
-        CONNECTION, HeaderValue, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_VERSION,
-        UPGRADE,
-    },
-};
+use reqwest::header::HeaderName;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::{
-    sync::Semaphore,
-    time::{Instant, sleep, timeout, timeout_at},
+    sync::{Semaphore, mpsc},
+    time::{Instant, sleep, sleep_until, timeout, timeout_at},
 };
-use tokio_tungstenite::{
-    WebSocketStream,
-    tungstenite::{
-        Message,
-        handshake::{client::generate_key, derive_accept_key},
-        protocol::Role,
-    },
-};
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::{
     config::{NO_VOICE_KEY, Secret, SpeechSettings, timeout_duration},
     tts::{PcmChunk, StreamCompletion, validate_tts_text},
     voice_roster::{CastVoice, VoiceRoster},
     wav::MAX_PCM_CHUNK_BYTES,
+    websocket::{self, NotOpened, Socket, in_full},
     worker::{log, truncate},
 };
 
@@ -58,10 +49,12 @@ const MAX_CHUNK_SAMPLES: usize = MAX_PCM_CHUNK_BYTES / 2;
 /// Three minutes. The longest line the city allows takes under one.
 const MAX_LINE_SAMPLES: usize = SAMPLE_RATE as usize * 180;
 
+/// How long a line may be waited for by those who would hear it.
+const PATIENCE: Duration = Duration::from_millis(2_500);
+/// How long the request itself may take to give a sound is
+/// `SPEECH_TIMEOUT_SECONDS`, heard or not.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
-/// Between two pieces of a line that has begun. Before the first piece the wait
-/// is `SPEECH_TIMEOUT_SECONDS`: a voice the account has not used for a while
-/// takes 5–12 s to wake.
+/// Between two pieces of a line that has begun.
 const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// The provider hangs up when it has heard nothing from us for twenty seconds,
 /// also while it is the one speaking.
@@ -71,20 +64,22 @@ const RETRY_PAUSE: Duration = Duration::from_millis(300);
 /// A fault that took longer than this to show itself is not tried again: the
 /// line would come too late to be an answer.
 const RETRY_WITHIN: Duration = Duration::from_secs(2);
-/// Lines spoken at once. The account allows 35 open connections.
-const MAX_SESSIONS: usize = 4;
+/// Lines made at once for somebody to hear, and lines that go on only to wake
+/// their voice. The account allows 35 open connections.
+const MAX_SESSIONS: usize = 8;
+const MAX_WAKING: usize = 12;
 /// How long the voices rest when only the account's owner can mend the fault.
 const ACCOUNT_REST: Duration = Duration::from_secs(60);
 /// The longest rest after a network fault; the first is two seconds.
 const MAX_NETWORK_REST: Duration = Duration::from_secs(30);
+/// What the player reads when `PATIENCE` has run out.
+const TOO_LATE: &str = "No sound from ElevenLabs in time; the line is only read";
 /// How much of what the provider said goes into the log.
 const MAX_DETAIL_CHARS: usize = 200;
 
 /// Above this share of full scale a raised sample is bent toward the ceiling
 /// instead of being cut off by it.
 const KNEE: f32 = 0.7;
-
-type Socket = WebSocketStream<reqwest::Upgraded>;
 
 // --------------------------------------------------------------------- faults
 
@@ -304,6 +299,13 @@ struct ServerMessage {
     message: Option<String>,
 }
 
+/// What a line gives: its sound, piece by piece, and then, once, how it ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spoken {
+    Sound(PcmChunk),
+    Over(Result<StreamCompletion, SpeechError>),
+}
+
 // --------------------------------------------------------------------- client
 
 /// The cloud TTS client.
@@ -316,6 +318,7 @@ pub struct ElevenLabsTts {
     first_sound_timeout: Duration,
     roster: &'static VoiceRoster,
     sessions: Semaphore,
+    waking: Semaphore,
     rest: Mutex<Rest>,
     /// Voices the provider has said it no longer has.
     gone: Mutex<HashSet<String>>,
@@ -324,25 +327,15 @@ pub struct ElevenLabsTts {
 impl ElevenLabsTts {
     pub fn new(settings: &SpeechSettings) -> Self {
         let cloud = &settings.elevenlabs;
-        // The upgrade to a websocket is made by `reqwest`, which knows the
-        // address by its HTTP name: `wss://` is `https://`, `ws://` is `http://`.
-        let url = match cloud.url.strip_prefix("ws") {
-            Some(rest) => format!("http{rest}"),
-            None => cloud.url.clone(),
-        };
-        let http = reqwest::Client::builder()
-            .http1_only()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .expect("a client without files or certificates of its own");
         Self {
-            http,
+            http: websocket::client(),
             api_key: cloud.api_key.clone(),
-            url,
+            url: cloud.url.clone(),
             model: cloud.model.clone(),
             first_sound_timeout: timeout_duration(settings.timeout_seconds),
             roster: VoiceRoster::shipped(),
             sessions: Semaphore::new(MAX_SESSIONS),
+            waking: Semaphore::new(MAX_WAKING),
             rest: Mutex::default(),
             gone: Mutex::default(),
         }
@@ -353,21 +346,72 @@ impl ElevenLabsTts {
         self.api_key.is_some()
     }
 
-    /// One line, handing on each piece of sound as it arrives. `submitted` is
-    /// when the city said it, which is what the wait is counted from.
+    /// One line. `submitted` is when the city said it, which is what every wait
+    /// is counted from. The end may come before this returns: then the line was
+    /// given up, and what goes on is the waking of its voice.
     pub async fn speak(
         &self,
         request: &TtsRequest,
         submitted: Instant,
-        on_chunk: impl FnMut(PcmChunk) + Send,
+        mut tell: impl FnMut(Spoken) + Send,
+    ) {
+        let too_late = submitted + PATIENCE;
+        let given_up = || Spoken::Over(Err(SpeechError::new(TOO_LATE)));
+        let Ok(session) = timeout_at(too_late, self.sessions.acquire()).await else {
+            return tell(given_up());
+        };
+        let (sounds, mut heard) = mpsc::unbounded_channel();
+        let mut making = pin!(self.make(request, submitted, sounds));
+        let mut patience = pin!(sleep_until(too_late));
+        let mut begun = false;
+        let outcome = loop {
+            tokio::select! {
+                biased;
+                Some(chunk) = heard.recv() => {
+                    begun = true;
+                    tell(Spoken::Sound(chunk));
+                }
+                outcome = &mut making => break outcome,
+                () = &mut patience, if !begun => {
+                    tell(given_up());
+                    log(
+                        "tts",
+                        &format!(
+                            "{} {}: only read, for there was no sound after {} ms; the voice \
+                             is left to wake",
+                            request.event_id.0,
+                            request.speaker.actor_id,
+                            PATIENCE.as_millis(),
+                        ),
+                    );
+                    // It no longer takes a place from those who can be heard.
+                    drop(session);
+                    heard.close();
+                    if let Ok(_waking) = self.waking.try_acquire() {
+                        let _ = making.await;
+                    }
+                    return;
+                }
+            }
+        };
+        while let Ok(chunk) = heard.try_recv() {
+            tell(Spoken::Sound(chunk));
+        }
+        tell(Spoken::Over(outcome));
+    }
+
+    /// Have one line made, handing on each piece of sound as it arrives, whether
+    /// or not anybody still waits for it.
+    async fn make(
+        &self,
+        request: &TtsRequest,
+        submitted: Instant,
+        sounds: mpsc::UnboundedSender<PcmChunk>,
     ) -> Result<StreamCompletion, SpeechError> {
         validate_tts_text(&request.text)?;
         let Some(key) = &self.api_key else {
             return Err(SpeechError::new(NO_VOICE_KEY));
         };
-        let _session = self.sessions.acquire().await.expect("never closed");
-        // Asked only now: a line that waited its turn learns what the one
-        // before it met.
         let who = format!("{} {}", request.event_id.0, request.speaker.actor_id);
         let resting = self.rest.lock().expect("rest").current(Instant::now());
         if let Some(kind) = resting {
@@ -381,7 +425,9 @@ impl ElevenLabsTts {
         if self.is_gone(voice) {
             voice = casting.reserve;
         }
-        let mut take = Take::new(submitted, on_chunk);
+        let mut take = Take::new(submitted, |chunk| {
+            let _ = sounds.send(chunk);
+        });
         let mut attempts = 0;
         let outcome = loop {
             attempts += 1;
@@ -485,51 +531,28 @@ impl ElevenLabsTts {
 
     /// Open a connection that speaks with one voice.
     async fn open(&self, key: &Secret, voice_id: &str) -> Result<Socket, Fault> {
-        let mut api_key = HeaderValue::from_str(key.expose())
-            .map_err(|_| Fault::new(FaultKind::KeyRefused, "the key cannot be sent"))?;
-        api_key.set_sensitive(true);
-        let websocket_key = generate_key();
+        let query = [
+            ("model_id", self.model.as_str()),
+            ("output_format", "pcm_24000"),
+        ];
+        let header = (HeaderName::from_static("xi-api-key"), key.expose());
         let opening = async {
-            let response = self
-                .http
-                .get(&self.url)
-                .query(&[
-                    ("model_id", self.model.as_str()),
-                    ("output_format", "pcm_24000"),
-                ])
-                .header("xi-api-key", api_key)
-                .header(CONNECTION, "Upgrade")
-                .header(UPGRADE, "websocket")
-                .header(SEC_WEBSOCKET_VERSION, "13")
-                .header(SEC_WEBSOCKET_KEY, &websocket_key)
-                .send()
+            let mut socket = websocket::open(&self.http, &self.url, &query, header)
                 .await
-                .map_err(|error| self.fault(FaultKind::Unreachable, &error))?;
-            let status = response.status();
-            if status != StatusCode::SWITCHING_PROTOCOLS {
-                let body = response.text().await.unwrap_or_default();
-                return Err(Fault {
-                    kind: FaultKind::of_refusal(Some(status.as_u16()), &body),
-                    detail: self.scrub(&format!("{status}: {body}")),
-                });
-            }
-            let expected = derive_accept_key(websocket_key.as_bytes());
-            if response
-                .headers()
-                .get(SEC_WEBSOCKET_ACCEPT)
-                .is_none_or(|accept| accept.as_bytes() != expected.as_bytes())
-            {
-                return Err(Fault::new(FaultKind::Unreachable, "not a websocket"));
-            }
-            let stream = response
-                .upgrade()
-                .await
-                .map_err(|error| self.fault(FaultKind::Unreachable, &error))?;
-            let mut socket = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
+                .map_err(|error| Fault {
+                    kind: match &error {
+                        NotOpened::BadKey => FaultKind::KeyRefused,
+                        NotOpened::Refused { status, body } => {
+                            FaultKind::of_refusal(Some(status.as_u16()), body)
+                        }
+                        NotOpened::Unreachable(_) => FaultKind::Unreachable,
+                    },
+                    detail: self.scrub(&error.to_string()),
+                })?;
             socket
                 .send(Message::text(json!({"voices": [voice_id]}).to_string()))
                 .await
-                .map_err(|error| self.fault(FaultKind::Dropped, &error))?;
+                .map_err(|error| self.dropped(&error))?;
             Ok(socket)
         };
         timeout(CONNECT_TIMEOUT, opening)
@@ -590,7 +613,7 @@ impl ElevenLabsTts {
                     return Err(Fault::new(FaultKind::Dropped, "the connection closed"));
                 }
                 Some(Ok(_)) => continue,
-                Some(Err(error)) => return Err(self.fault(FaultKind::Dropped, &error)),
+                Some(Err(error)) => return Err(self.dropped(&error)),
             };
             let message: ServerMessage = serde_json::from_str(raw.as_str())
                 .map_err(|_| Fault::new(FaultKind::Refused, "an answer that cannot be read"))?;
@@ -618,17 +641,10 @@ impl ElevenLabsTts {
         }
     }
 
-    fn fault(&self, kind: FaultKind, error: &dyn std::error::Error) -> Fault {
-        // `reqwest` keeps the cause ("connection refused") one level down.
-        let mut words = error.to_string();
-        let mut cause = error.source();
-        while let Some(error) = cause {
-            words = format!("{words}: {error}");
-            cause = error.source();
-        }
+    fn dropped(&self, error: &dyn std::error::Error) -> Fault {
         Fault {
-            kind,
-            detail: self.scrub(&words),
+            kind: FaultKind::Dropped,
+            detail: self.scrub(&in_full(error)),
         }
     }
 
@@ -706,10 +722,14 @@ mod tests {
 
     fn speak(runtime: &Arc<BackendRuntime>, client: &ElevenLabsTts, text: &str) -> Heard {
         let mut chunks = Vec::new();
-        let outcome = runtime.block_on(client.speak(&line(text), Instant::now(), |chunk| {
-            chunks.push(chunk);
-        }));
-        (outcome, chunks)
+        let mut outcome = None;
+        let line = line(text);
+        let spoken = client.speak(&line, Instant::now(), |spoken| match spoken {
+            Spoken::Sound(chunk) => chunks.push(chunk),
+            Spoken::Over(end) => assert!(outcome.replace(end).is_none(), "it ends once"),
+        });
+        runtime.block_on(spoken);
+        (outcome.expect("it ends"), chunks)
     }
 
     fn refused(outcome: Result<StreamCompletion, SpeechError>) -> String {

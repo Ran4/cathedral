@@ -67,6 +67,10 @@ Första gången kontot använder en röst tar det 5–12 s, därefter 0,1 s. All
 Tre röster var fortfarande snabba efter ungefär 13 minuter. Längre än så är inte prövat, så kör `wake_voices.py` innan M0 lämnas
 och se i loggen om någon har somnat. Texten ska synas direkt även när ljudet dröjer.
 
+**En röst som sover får inte tysta alla andra** (orkestratorn, 2026-12-30). Har första ljudet inte kommit 2,5 s efter
+repliken visas den bara som text och nästa i kön hörs. Anropet får gå klart i bakgrunden, så att rösten är vaken till
+personens nästa replik. Då står `only read` i loggen.
+
 Rösterna hamnar av sig själva i kontots lista *My Voices*, men tar ingen av de 30 platserna (10 använda före och efter).
 
 ## M1: öppna i förväg

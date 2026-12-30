@@ -38,6 +38,7 @@ pub mod tts_elevenlabs;
 pub mod tts_local;
 pub mod voice_roster;
 pub mod wav;
+mod websocket;
 pub mod worker;
 pub mod world_data;
 

@@ -626,6 +626,15 @@ pub fn receive_tts_failures(
         }
         if state.audio_order.len() != before {
             notify_speech_presented(handle.as_deref(), &message.event_id);
+            // The line stays over the speaker's head for as long as it takes to
+            // read. Here it only stood in the way of whoever is heard next.
+            if let Some(line) = state
+                .subtitles
+                .iter_mut()
+                .find(|line| line.event_id == message.event_id)
+            {
+                line.minimum_seconds = 0.0;
+            }
             // The status row before this one put the reason on the panel.
             if !hud.tells_npc_voice_problem(&message.reason) {
                 voice_toast(
@@ -1863,6 +1872,47 @@ mod tests {
         assert_eq!(state.subtitles.len(), 1);
         advance_subtitle_queue(&mut state, 600.1);
         assert!(state.subtitles.is_empty());
+    }
+
+    /// A sleeping voice is given up after 2.5 s. The one behind it, whose sound
+    /// is there, does not wait for the player to finish reading as well.
+    #[test]
+    fn a_line_that_is_not_heard_lets_the_next_one_be() {
+        let mut state = SpeechPresentationState::default();
+        for event_id in ["speech-1", "speech-2"] {
+            state.subtitles.push_back(SubtitleLine {
+                event_id: event_id.into(),
+                text: "Ilse: a long line".into(),
+                minimum_seconds: 10.0,
+                visible_since: None,
+                audio_playing: false,
+            });
+            state.audio_order.push_back(AudioExpectation {
+                event_id: event_id.into(),
+                position: Vec3::ZERO,
+                queued_at: 0.0,
+            });
+        }
+        advance_subtitle_queue(&mut state, 0.0);
+        advance_subtitle_queue(&mut state, 2.5);
+        assert_eq!(state.subtitles.front().unwrap().event_id, "speech-1");
+
+        let mut app = App::new();
+        app.insert_resource(state)
+            .init_resource::<SmartActorHudState>()
+            .add_message::<TtsClipFailed>()
+            .add_systems(Update, receive_tts_failures);
+        app.world_mut().write_message(TtsClipFailed {
+            event_id: "speech-1".into(),
+            reason: "too late".into(),
+        });
+        app.update();
+
+        let mut state = app.world_mut().resource_mut::<SpeechPresentationState>();
+        advance_subtitle_queue(&mut state, 2.51);
+        // Both queues have the second line first, which is what starts its sound.
+        assert_eq!(state.subtitles.front().unwrap().event_id, "speech-2");
+        assert_eq!(state.audio_order.front().unwrap().event_id, "speech-2");
     }
 
     #[test]
