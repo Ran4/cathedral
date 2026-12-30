@@ -1,9 +1,6 @@
 {
     "order": [
         {
-            "path": "features/elevenlabs_roster/"
-        },
-        {
             "path": "features/bostadskvarteren.md"
         },
         {
@@ -173,9 +170,22 @@
         },
         {
             "path": "features/adhd-new-cool-features/"
+        },
+        {
+            "path": "features/alltid_ett_tecken.md"
+        },
+        {
+            "path": "features/roster_regi.md"
+        },
+        {
+            "path": "features/roster_strommat_svar.md"
         }
     ],
     "finished": [
+        {
+            "path": "features/implemented/elevenlabs_roster/",
+            "when": "2026-12-30T0551"
+        },
         {
             "path": "features/implemented/djuren.md",
             "when": "2026-12-26T0411"

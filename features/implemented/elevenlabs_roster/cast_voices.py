@@ -3,7 +3,7 @@
 # ///
 """Casts every authored person of the city to an ElevenLabs voice: writes assets/world/voices.json.
 
-Run from the repo root: uv run --no-project features/elevenlabs_roster/cast_voices.py
+Run from the repo root: uv run --no-project features/implemented/elevenlabs_roster/cast_voices.py
 Deterministic. Edit MAIN to recast somebody by hand; the rest follows sex, age and manner,
 and family, housemates, workmates and people who know each other by name get different voices
 (one pair of small children is left over).
@@ -145,7 +145,7 @@ out = {
     "pool": {k: {"voice_id": v[0], "name": v[1], "sex": v[2], "ages": v[3], "accent": v[4], "permanent": bool(v[5]), "gain_db": GAIN.get(k, 0)} for k, v in POOL.items()},
     "cast": {i: {"name": people[i]["name"], "voice": cast[i], "reserve": reserve[i]} for i in sorted(cast)},
 }
-json.dump(out, open(os.path.join(HERE, "../../assets/world/voices.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+json.dump(out, open(os.path.join(HERE, "../../../assets/world/voices.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 perm = sum(POOL[k][5] for k in cast.values())
 print(f"{len(cast)} people, {len(POOL)} voices ({sum(v[5] for v in POOL.values())} permanent); {perm} people have a permanent voice; {clash} pairs who are near each other share one")
 print("not permanent among main:", [people[i]["name"] for i in cast if people[i]["significance"] == "major" and not POOL[cast[i]][5]])

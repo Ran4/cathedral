@@ -3,7 +3,7 @@
 # ///
 """How long the player waited for a voice, out of a session's logs.jsonl.
 
-  uv run --no-project features/elevenlabs_roster/first_sound.py logs/latest_session
+  uv run --no-project features/implemented/elevenlabs_roster/first_sound.py logs/latest_session
 
 Two waits, both from the moment the line was said: to the provider's first sound, and to the
 moment the game began to play it (which includes a line before it that was still being spoken).
