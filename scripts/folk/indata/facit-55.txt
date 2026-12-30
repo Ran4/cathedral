@@ -49,7 +49,7 @@ boendeplatser 8868 8873 kvar på samma ställe 8863
   sites flyttade []
   saker som en väg rör vid (kroppen 25 cm) före 0 närmast 0.36 m
   saker som en väg rör vid (kroppen 25 cm) efter 0 närmast 0.36 m
-stängt 3086 m2, öppnat 0 m2
+stängt 3089 m2, öppnat 0 m2
 == klättrande
 dörrar 1101 1101 andra kanter []
 grupper 16 43 -> 20 53
@@ -60,7 +60,24 @@ boendeplatser 7133 7143 kvar på samma ställe 7133
   sites flyttade []
   saker som en väg rör vid (kroppen 25 cm) före 0 närmast 0.36 m
   saker som en väg rör vid (kroppen 25 cm) efter 0 närmast 0.36 m
-stängt 3079 m2, öppnat 0 m2
+stängt 3082 m2, öppnat 0 m2
+--- spalter.py
+== platt 5 hinder med gångbara rutor närmare än 10 cm
+   hinder 3385 rutor 3  närmast 0.069 m vid (166.875, 311.125)
+   hinder 3390 rutor 1  närmast 0.09 m vid (164.875, 304.125)
+   hinder 3391 rutor 1  närmast 0.067 m vid (160.875, 305.625)
+   hinder 3392 rutor 1  närmast 0.081 m vid (158.125, 306.625)
+   hinder 3418 rutor 4  närmast 0.047 m vid (186.875, 325.125)
+== terraces/ 9 hinder med gångbara rutor närmare än 10 cm
+   hinder 106 rutor 330 INNE I HINDRET närmast -1.718 m vid (-11.375, 227.125)
+   hinder 2592 rutor 7 INNE I HINDRET närmast -0.135 m vid (-21.875, 276.125)
+   hinder 2593 rutor 7 INNE I HINDRET närmast -0.125 m vid (-21.875, 276.125)
+   hinder 2594 rutor 1  närmast 0.075 m vid (-21.875, 275.625)
+   hinder 3385 rutor 3  närmast 0.069 m vid (166.875, 311.125)
+   hinder 3390 rutor 1  närmast 0.09 m vid (164.875, 304.125)
+   hinder 3391 rutor 1  närmast 0.067 m vid (160.875, 305.625)
+   hinder 3392 rutor 1  närmast 0.081 m vid (158.125, 306.625)
+   hinder 3418 rutor 4  närmast 0.047 m vid (186.875, 325.125)
 --- omvagar.py target/folk/fore/assets/world target/folk/efter/assets/world
 == kedjor vars ena ände är borta
 dörr till dörr och plats: 1171 punkter; par 685035 | längre >10 m: 0 >30: 0 största 0.0 | kortare >10: 0 | medel 1015.25 -> 1015.25
@@ -236,7 +253,7 @@ The Hungry Ox pot                  12 platser, närmast 0.70, disk-främst 0.78,
 GRONT bellfoot_nobody_waits_on_the_way_from_the_arch_to_the_gate - narmaste plats 1.10 m (krav 1,05), 1438 egna platser provade (0 s)
 GRONT bellfoot_a_walk_by_the_arch_or_the_gate_is_laid_where_nobody_stands - narmast 0.710 m (krav 0,65), motfall 6 (krav >3) (0 s)
 GRONT bellfoot_whoever_passes_comes_through_while_eighteen_wait - platta: banan 0.69 m och gangarna 0.90 m fran narmaste vantande (krav 0,60), alla framme efter 25.3 s av 40; klattrande: banan 0.69 m och gangarna 0.90 m fran narmaste vantande (krav 0,60), alla framme efter 25.2 s av 40 (0 s)
-GRONT bellfoot_whoever_waits_comes_and_goes_by_all_three_doors - platta: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65); klattrande: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65) (5 s)
+GRONT bellfoot_whoever_waits_comes_and_goes_by_all_three_doors - platta: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65); klattrande: 89 av 126 genom valvet eller grinden (krav >40), 144 langvaga varav 20 med slinga fore regeln och 0 efter, narmast 0.710 m (krav 0,65) (4 s)
 GRONT bellfoot_detours_cover_both_directions_and_keep_the_public_route - narmast 0.720 m (krav 0,70) (0 s)
 GRONT a_loaded_cart_goes_under_the_arch - platta: 249 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)); klattrande: 387 vagar, 87 delar over 0,5 m, minsta marginal 0.07 m ((((31.625, -168.125), (34.875, -168.125)), 1.85)) (0 s)
 GRONT bellfoot_rows_clear_both_turns_the_shaft_and_the_goods_at_full_capacity - minsta avstand mellan tva platser 1.23 m (0 s)
@@ -259,4 +276,3 @@ roda: 0
    rum {} | i provet {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1312, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83} | förr räknat {'named_bellstand_tower': 267, 'named_hungry_ox': 1086, 'named_saint_marens': 8074, 'named_moorings_3': 533, 'named_cloth_hall_1': 1312, 'named_cloth_hall_2': 873, 'named_cloth_hall_3': 476, 'named_cloth_hall_4': 809, 'named_cloth_hall_5': 413, 'named_cloth_hall_6': 798, 'omb_f0143': 64, 'omb_f0144': 51, 'omb_f0145': 83}
 --- avtryck.py /home/user/cathedral
 cathedral 14346733995839660233 0xc719d68e950b20c9 14226658226609725192
-
