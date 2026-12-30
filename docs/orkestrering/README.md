@@ -42,7 +42,7 @@ En tråd på datorn går genom Remote Control, när användaren har startat `cla
 
 - **develop** har bygge 52 och rösterna från ElevenLabs. Allt är grönt.
 - **53** (stadsportarna, ärendena) är klart och grönt. Mäts på datorn natten till 2026-12-31 och går sedan in.
-- **54** (fälten, stadsmuren, kyrkans gård, muren under statyn, molnen, folk går runt tunnor) slås ihop, bakas och provas på datorn i kväll av de sessioner som redan har det. **Rör inte grenarna `vertical/t0-*` och `vertical/t3c-*` förrän 54 är i develop.** Det syns på att `features/TODO.md` i develop säger det.
+- **54** (fälten, stadsmuren, kyrkans gård, muren under statyn, molnen, folk går runt tunnor) är **helt grönt och godkänt i bild** (`vertical/t0-bygge-54`, `4cdb2b3`, 3 696 prov, 2026-12-30 10:26). Det mäts på datorn natten till 2026-12-31. **Du kan slå in den i 55:s grenar redan nu.** Bara färgen på kartornas papper ändras efteråt. Skriv inte i grenarna `vertical/t0-*` och `vertical/t3c-*`: det gör sessionerna på datorn tills 54 är i develop.
 - **55** (platserna vid murens fot, tolv fronter mitt emot dem) **är ditt från nu.** Planerna är godkända. Se rollfilerna för bellstand (norr och öster), wickmarket (söder och väster) och maren (fronterna). 55 ska till slut ligga ovanpå 54.
 
 **Grenar på GitHub:** `vertical/t10-murfot-55` (bellstand), `vertical/t10-murfot-soder-55` (wickmarket), `vertical/t10-mittemot-55` (maren), `vertical/t10-vastergatan-55` (gator, gatans nya linje i väster), `vertical/t0-bild-overlamning` (granskarens måttstock) och `vertical/t0-bygge-54`. Integratörens skript, som rollfilen lägger på en egen gren, finns redan i develop under `scripts/integr`.

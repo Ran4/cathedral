@@ -28,18 +28,15 @@ Exponeringen, `ev100` 12,8, står i `src/controller.rs`. Gatlyktorna (`src/city/
 
 ### A. Bygge 54, som går vidare på ägarens dator
 
-JA redan, efter bilder ur spelet: kyrkans gård, fälten i väster, och att nätmönstret är borta när gatornas fronter byter form.
+JA redan, efter bilder ur spelet: kyrkans gård, fälten i väster, stadsmuren, muren och gavlarna vid Dawn Bearer, gatan med `omb_f0290` till
+`0295`, brädorna i gränderna, och att nätmönstret är borta när gatornas fronter byter form.
 **Ska dömas när bilderna finns:**
 
 | Vad | Titta efter |
 |---|---|
-| Fem rättningar från i dag | murarna i kyrkans gård inte gula, ruinens inte svarta, sken inne i ruinens eldstad, Edes märke brunare, hällarna vid brunnen mörkare |
 | Himlen | solskivan syns 19:51, ingen vågrät linje, molnen på natten inte ljusare än att det känns som natt |
-| Kartorna och rågen | kartan läsbar klockan 20, lika mörk som väggen klockan 22. Rågen inte ljusare än vägen på natten |
+| Kartorna | lyktorna och rågen har fått JA. Papperet är för ljust på natten. Rättningen ligger klar på `vertical/t0-karta-ton-54` (`d525a4b`) och hör till 55 om den inte hann in |
 | Stadsmuren | **JA** efter bilder ur spelet. Kvar: taket över vaktgången (`mur-tak`) ska inte ha prickiga streck av himmel mellan brädorna |
-| Muren under Dawn Bearer | glaset mörkare än muren på natten, den tomma ramen begriplig, den nya stenen lika bra vid den stora trappan |
-| Brädorna i fyra gränder | platt mot väggen, inte svarta |
-| Fronterna på `omb_f0290` till `0295` | två igenspikade hus, en grå och en brun filt på tork |
 
 ### B. Bygge 55, vid murens fot
 
@@ -62,6 +59,7 @@ Ringgatan innanför stadsmuren är tom. Användarens klagomål: "the same houses
 ### D. Sett, men inte beställt
 
 - Rummet innanför hemdörren på Fabric Way är kolsvart när dörren öppnas, fast fönstret bredvid lyser.
+- Edes röda märke på stängerna i väster är för starkt. Packas de om: `RUDDLE = vec(0.098, 0.034, 0.025)` i `scripts/west/poles.py`.
 - Ska lyktorna i Tanners' Slip också släckas klockan 21? Frågan är aldrig besvarad.
 
 ## 4. I molnet
