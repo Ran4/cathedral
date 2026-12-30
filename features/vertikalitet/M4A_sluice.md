@@ -1,4 +1,4 @@
-Status: 2026-12-24 · Finns i develop (`cff0df0`), sedd i spelet i båda städerna och godkänd. Rättelserna efter de första
+Status: 2026-12-30 · Klar i develop. Båten hänger i kedjorna och vattenlinjen är mjuk sedan 52. Sedd i spelet i båda städerna. Rättelserna efter de första
 bilderna ligger på `vertical/t10-sluice` och är inte byggda. Skymningen och farten är inte sedda.
 
 # M4A · När den långa gatan tar slut

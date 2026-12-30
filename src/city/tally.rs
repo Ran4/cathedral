@@ -362,9 +362,8 @@ impl Stuff {
 
     /// What the rain does to them.
     pub(super) fn wet(&self) -> [(Handle<StandardMaterial>, WetResponse); 4] {
-        // As dark and as dull as the street that they lie in.
+        // As dark as the street that they lie in, and duller.
         let flags = WetResponse {
-            darken: 0.45,
             smooth_to: 0.6,
             ..WetResponse::GROUND
         };

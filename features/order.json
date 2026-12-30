@@ -1,6 +1,9 @@
 {
     "order": [
         {
+            "path": "features/bostadskvarteren.md"
+        },
+        {
             "path": "features/farten_tillbaka.md"
         },
         {
@@ -55,6 +58,9 @@
             "path": "features/vertikalitet/M5C_cut_till_wickmarket.md"
         },
         {
+            "path": "features/vertikalitet/M5D_kyrkans_gard.md"
+        },
+        {
             "path": "features/bildsprak_malad_kalk_och_blyglas.md"
         },
         {
@@ -100,6 +106,9 @@
             "path": "features/vertikalitet/M13_stadsportarna.md"
         },
         {
+            "path": "features/vertikalitet/M14_stadsmuren.md"
+        },
+        {
             "path": "features/jamnare_bildrutor.md"
         },
         {
@@ -110,6 +119,9 @@
         },
         {
             "path": "features/arenden_mellan_klockorna.md"
+        },
+        {
+            "path": "features/runt_sakerna_vid_dorrarna.md"
         },
         {
             "path": "features/ingen_star_i_nagon.md"
@@ -167,9 +179,22 @@
         },
         {
             "path": "features/adhd-new-cool-features/"
+        },
+        {
+            "path": "features/alltid_ett_tecken.md"
+        },
+        {
+            "path": "features/roster_regi.md"
+        },
+        {
+            "path": "features/roster_strommat_svar.md"
         }
     ],
     "finished": [
+        {
+            "path": "features/implemented/elevenlabs_roster/",
+            "when": "2026-12-30T0551"
+        },
         {
             "path": "features/implemented/djuren.md",
             "when": "2026-12-26T0411"

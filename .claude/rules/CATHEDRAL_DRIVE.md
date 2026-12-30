@@ -48,7 +48,8 @@ What headless changes, and why:
   do not want to hear. That also silences the soundscape's playback systems and
   their `[soundscape] bed in: …` lines, and turns the handful of ungated sound
   loads into `Could not find an asset loader matching: … sounds/*.wav` errors —
-  both expected. For a run that is *about* sound, add
+  both expected. The cloud voices cost money, so a run that nobody hears starts
+  with them off. For a run that is *about* sound, add
   `CATHEDRAL_HEADLESS_AUDIO=1` to keep the lot.
 - The app ticks `Continuous` rather than dropping to the unfocused 60 Hz, so a
   headless run keeps a played one's pace.
@@ -657,10 +658,13 @@ whoever walks into them. The line `[tanners]` in the log says that it took),
 What stops a body there stops it all the same. The line `[loft]` in the log says that it took),
 `CATHEDRAL_OLD_GATES=1` (for measuring, or to lay two pictures side by side: the great gates are the plain boxes and planks that they were,
 `src/city/gates/works.rs`. What stops a body is the same with it and without. The line `[gates]` in the log says that it took),
+`CATHEDRAL_OLD_WALL=1` (the same for the wall of the city and its towers, `src/city/wall_stone.rs`. The line `[wall]` in the log says that it took),
 `CATHEDRAL_RIVER_GATE=0.5` and `CATHEDRAL_STONE_GATE=0.5` (for looking only: the leaves of that gate are held half open. 1 is open, and 0 is
 shut, at the River Gate with the bar down. What stops a body, the sounds and the clock do not ask),
 `CATHEDRAL_NO_GREEN=1` (draws nothing of the new houses and the wares on Maren's Green, `src/city/green.rs`, to measure
 what they cost. Their solids stay, and so does the hole in the wall of the warehouse),
+`CATHEDRAL_NO_WEST=1` (draws nothing of the ruin, the bridge and the poles on the open plots inside the western wall,
+`src/city/west_field.rs`, to measure what they cost. Their solids stay. The fronts about them have `CATHEDRAL_NO_FRONTS=west_field`),
 `CATHEDRAL_OWN_LAYOUTS=1` (for measuring only, and nothing looks different: each mesh of the
 city tells only what it needs of its corners, so that the renderer has more sets to prepare. With
 `CATHEDRAL_PERF` a line `[sets]` in the log says every fifth second how many there are),

@@ -9,7 +9,6 @@ use crate::city::{
         RIVER_MIN_Z, STONE_MAX_Z, STONE_MIN_Z, spawn_gate_mechanisms,
     },
     plan, plan_facade_openings,
-    wall_ground::{Form, Masonry, Rect, stand},
 };
 use std::f32::consts::FRAC_PI_2;
 
@@ -116,7 +115,8 @@ fn the_leaves_and_the_bar_are_as_large_as_what_the_clock_moves() {
             let leaf = part(rules.key, what);
             for afar in [false, true] {
                 let [low, high] = bounds(&leaf.batches, |name| {
-                    name.starts_with('~') == afar && !name.ends_with("iron")
+                    let own = !name.ends_with("iron") && !name.ends_with("lath");
+                    name.starts_with('~') == afar && own
                 });
                 let [from, to] = if side > 0.0 {
                     [low.z, high.z]
@@ -152,6 +152,49 @@ fn the_leaves_and_the_bar_are_as_large_as_what_the_clock_moves() {
     let [locked, raised] = [RIVER_BAR_LOCKED_Y, RIVER_BAR_RAISED_Y].map(|y| y + high.y);
     // And when it is up they end under the slates, which are 18 m high over it.
     assert!(locked > 10.8 && raised < 17.5, "{locked} {raised}");
+}
+
+/// One sees no sky between the leaves when they are shut, and the lath that covers the gap never strikes the other
+/// leaf as both of them swing.
+#[test]
+fn a_lath_covers_the_gap_and_goes_clear_of_the_other_leaf() {
+    // How near a point of the one leaf comes to the outside of the other, as far along and as far out as this.
+    // They swing alike, so the other is what one would see in a mirror that stands between them.
+    let nearest = |half: f32, along: f32, out: f32| {
+        let long = half - MEETING_GAP * 0.5;
+        let steps = (0..=900).map(|step| FRAC_PI_2 * step as f32 / 900.0);
+        let apart = steps.filter_map(|yaw| {
+            let (sin, cos) = yaw.sin_cos();
+            let at = Vec2::new(along * sin - out * cos, along * cos + out * sin);
+            let seen = Vec2::new(at.x, 2.0 * half - at.y);
+            let there = seen.x * sin + seen.y * cos;
+            (there < long).then_some(-(seen.x * cos - seen.y * sin) - 0.23)
+        });
+        apart.fold(f32::MAX, f32::min)
+    };
+    for rules in RULES.iter().filter(|rules| rules.shuts) {
+        let long = rules.half - MEETING_GAP * 0.5;
+        let named = |what: &str, name: &str| {
+            let leaf = part(rules.key, what);
+            leaf.batches.iter().any(|batch| batch.name == name)
+        };
+        for name in ["lath", "~lath"] {
+            assert!(!named("south", name) && named("north", name), "{name}");
+            let [low, high] = bounds(&part(rules.key, "north").batches, |own| own == name);
+            // This one goes the other way along the wall.
+            let [from, to] = [-high.z, -low.z];
+            assert!(
+                from < long - 0.04 && to > long + MEETING_GAP + 0.04,
+                "{from} {to}"
+            );
+            assert!(low.y < 0.15 && high.y > LEAF_HEIGHT - 0.03, "{low} {high}");
+            assert!(low.x > -0.33, "{}: {low}", rules.key);
+        }
+        // Its inner side is 25 mm out from the wood. If it lay on it, it would strike.
+        let edge = long + MEETING_GAP + 0.05;
+        assert!(nearest(rules.half, edge, 0.255) > 0.005, "{}", rules.key);
+        assert!(nearest(rules.half, edge, 0.23) < 0.0, "{}", rules.key);
+    }
 }
 
 /// Whether any of these faces comes into a box. It is asked of points a hand apart.
@@ -279,82 +322,14 @@ fn what_lies_in_the_ground_is_of_a_stone_that_gets_wet() {
     for site in &SITES {
         let stone = part(site.key, "stone");
         for batch in stone.batches.iter().filter(|b| !b.name.starts_with('~')) {
-            let floor = triangles(batch).filter(flat).count();
+            let floor: Vec<_> = triangles(batch).filter(flat).collect();
             if batch.name == "paving" {
-                assert!(floor > 50, "{}: {floor} faces of flags", site.title);
+                assert!(floor.len() > 50, "{}: {}", site.title, floor.len());
+                // The cobbles of the street that goes in through the gate lie at 0.024.
+                let low = floor.iter().flatten().map(|at| at.y).fold(1.0, f32::min);
+                assert!(low > 0.025, "{}: a flag under the street", site.title);
             } else {
-                assert_eq!(floor, 0, "{}: {} in the ground", site.title, batch.name);
-            }
-        }
-    }
-}
-
-/// Behind the towers of the Wool Gate the wall of the city goes past. The stone of the gate lies round its two ends,
-/// and nobody can get so near that they would stand in it.
-#[test]
-fn the_wall_past_the_wool_gate_has_the_stone_of_the_gate_outside_its_own() {
-    let site = SITES.iter().find(|site| site.key == "wool").unwrap();
-    let stone = part("wool", "stone");
-    let middle = Vec3::new(stone.place.x, 0.0, stone.place.y);
-    let near = stone.batches.iter().filter(|b| b.name == "wall");
-    let faces: Vec<_> = near
-        .flat_map(triangles)
-        .filter(|face| face.iter().all(|at| at.x > 15.0))
-        .collect();
-    assert!(faces.len() > 500, "{}", faces.len());
-    let city = plan::load();
-    for (which, view, _) in &cities() {
-        let lift = view.as_ref().map_or(0.0, |v| v.town_lift(&site.tower()));
-        let ground = |at: Vec2| view.as_ref().map_or(0.0, |view| view.ground(at));
-        let lifts = |id: &str| view.as_ref().map_or(0.0, |view| view.town_lift(id));
-        let ring = stand::ring(&city, &ground, &lifts).unwrap();
-        let own = |body: &&Masonry| {
-            let [x, z] = body.outline[0];
-            let at = Vec3::new(x as f32, 0.0, z as f32) - middle;
-            let tower = matches!(body.form, Form::Flank { .. });
-            !tower && (site.turned().inverse() * at).length() < 60.0
-        };
-        let bodies: Vec<_> = ring.masonry.iter().filter(own).collect();
-        assert!(bodies.len() > 6, "{which:?}: {}", bodies.len());
-        let points = |x: f32, z: f32, grow: f64| {
-            let at = Rect {
-                min: [f64::from(x) - grow, f64::from(z) - grow],
-                max: [f64::from(x) + grow, f64::from(z) + grow],
-            };
-            // How far it is from what stops a body, and from the nearest old stone.
-            let least = |far: &dyn Fn(&Masonry) -> f64| {
-                bodies.iter().map(|body| far(body)).fold(f64::MAX, f64::min)
-            };
-            let old = |body: &Masonry| {
-                let bare = Masonry {
-                    footprint: body.outline,
-                    ..*body
-                };
-                bare.margin(at).unwrap()
-            };
-            (least(&|body| body.margin(at).unwrap()), least(&old))
-        };
-        for face in &faces {
-            for at in face {
-                let world = site.turned() * *at + middle;
-                let (solid, stone) = points(world.x, world.z, 0.001);
-                assert!(solid < 0.04, "{which:?}: {world} is where one can walk");
-                // The side of the tower runs into the wall.
-                let hidden = at.z > 15.9 && at.x < 19.2;
-                assert!(hidden || stone > 0.02, "{which:?}: {world} is in the wall");
-            }
-        }
-        // As far as it goes, the wall is as high over the gate in both cities.
-        for body in &bodies {
-            let far = |end: usize| {
-                let [x, z] = body.outline[end];
-                (Vec3::new(x as f32, 0.0, z as f32) - middle).dot(site.turned() * Vec3::Z)
-            };
-            for end in [0, 1] {
-                if matches!(body.form, Form::Curtain { .. }) && far(end).abs() < 24.6 {
-                    let y = body.datum[end] as f32;
-                    assert!((y - lift).abs() < 0.002, "{which:?}: {y} {lift}");
-                }
+                assert!(floor.is_empty(), "{}: {}", site.title, batch.name);
             }
         }
     }
@@ -433,18 +408,77 @@ fn openings(house: &Building, view: Option<&View>) -> Vec<Vec<FacadeOpening>> {
     openings
 }
 
+/// Whether the walls of this house of the plan have a hole where the city hangs a window or a door, and are whole
+/// everywhere else. They are as they stand in the plan, over the floor of the house. This many are open.
+pub(in crate::city) fn pierced(
+    walls: &[[Vec3; 3]],
+    tower: &Building,
+    view: Option<&View>,
+    name: &str,
+    wicket: bool,
+) -> usize {
+    let mut seen = 0;
+    let ring: Vec<Vec2> = tower.polygon.iter().map(|&at| Vec2::from(at)).collect();
+    let inside = ring.iter().sum::<Vec2>() / ring.len() as f32;
+    for (edge, row) in openings(tower, view).iter().enumerate() {
+        let [a, b] = [ring[edge], ring[(edge + 1) % ring.len()]];
+        let (along, long) = (b - a).normalize_and_length();
+        let out = (a - inside).reject_from_normalized(along).normalize();
+        // Those in the plane of this side, as they lie along it and up.
+        let own = walls
+            .iter()
+            .filter(|face| face.iter().all(|at| (at.xz() - a).dot(out).abs() < 0.015));
+        let own: Vec<_> = own
+            .map(|face| face.map(|at| Vec2::new((at.xz() - a).dot(along), at.y)))
+            .collect();
+        let at = |u: f32, y: f32| covered(&own, Vec2::new(u, y));
+        let name = format!("{name}, {} side {edge}", tower.id);
+        for hole in row {
+            let [u, y] = [hole.along, hole.center_y];
+            let [w, h] = [hole.width, hole.height].map(|size| size * 0.5 - 0.03);
+            for (x, up) in [(0.0, 0.0), (w, h), (-w, h), (w, -h), (-w, -h)] {
+                assert!(
+                    !at(u + x, y + up),
+                    "{name}: stone in the window at {u}, {y}"
+                );
+            }
+            seen += 1;
+        }
+        let (whose, side, middle, half) = WICKET;
+        let wicket = wicket && tower.id == whose && edge == side;
+        assert!(!wicket || !at(middle, 1.0), "the wicket is walled up");
+        // The slits at the top are the only other holes.
+        for i in 1..(long * 2.0) as usize {
+            for j in 1..30 {
+                let [u, y] = [i, j].map(|k| k as f32 * 0.5 - 0.13);
+                let open = row.iter().any(|hole| {
+                    (hole.along - u).abs() < hole.width * 0.5 + 0.02
+                        && (hole.center_y - y).abs() < hole.height * 0.5 + 0.02
+                });
+                let open = open || wicket && (u - middle).abs() < half + 0.02 && y < 2.12;
+                assert!(open || at(u, y), "{name}: no wall at {u}, {y}");
+            }
+        }
+    }
+    seen
+}
+
 /// The city hangs its windows and doors in holes that `scripts/gates` left by the same rule, and
 /// everywhere else there is stone.
+/// The panes hang behind the wall, and one sees them from four hundred metres off, so the plain form has the holes too.
 #[test]
 fn the_towers_have_a_hole_for_every_window_and_no_other() {
     let plan = plan::load();
     let cities = cities();
-    for site in &SITES {
+    for (site, afar) in SITES.iter().flat_map(|site| [(site, false), (site, true)]) {
         let stone = part(site.key, "stone");
         let middle = Vec3::new(stone.place.x, 0.0, stone.place.y);
         // As they stand in the plan. An old wall has boulders in it.
         let walls = stone.batches.iter();
-        let walls = walls.filter(|batch| matches!(batch.name, "wall" | "stone"));
+        let walls = walls.filter(|batch| match batch.name.strip_prefix('~') {
+            Some(name) => afar && matches!(name, "wall" | "stone"),
+            None => !afar && matches!(batch.name, "wall" | "stone"),
+        });
         let walls: Vec<_> = walls
             .flat_map(triangles)
             .map(|face| face.map(|at| site.turned() * at + middle))
@@ -456,49 +490,9 @@ fn the_towers_have_a_hole_for_every_window_and_no_other() {
             let mut seen = 0;
             for tower in towers {
                 assert!(carves(&tower.id));
-                let ring: Vec<Vec2> = tower.polygon.iter().map(|&at| Vec2::from(at)).collect();
-                let inside = ring.iter().sum::<Vec2>() / ring.len() as f32;
-                for (edge, row) in openings(tower, view.as_ref()).iter().enumerate() {
-                    let [a, b] = [ring[edge], ring[(edge + 1) % ring.len()]];
-                    let (along, long) = (b - a).normalize_and_length();
-                    let out = (a - inside).reject_from_normalized(along).normalize();
-                    // Those in the plane of this side, as they lie along it and up.
-                    let own = walls
-                        .iter()
-                        .filter(|face| face.iter().all(|at| (at.xz() - a).dot(out).abs() < 0.015));
-                    let own: Vec<_> = own
-                        .map(|face| face.map(|at| Vec2::new((at.xz() - a).dot(along), at.y)))
-                        .collect();
-                    let at = |u: f32, y: f32| covered(&own, Vec2::new(u, y));
-                    let name = format!("{city:?} {} side {edge}", tower.id);
-                    for hole in row {
-                        let [u, y] = [hole.along, hole.center_y];
-                        let [w, h] = [hole.width, hole.height].map(|size| size * 0.5 - 0.03);
-                        for (x, up) in [(0.0, 0.0), (w, h), (-w, h), (w, -h), (-w, -h)] {
-                            assert!(
-                                !at(u + x, y + up),
-                                "{name}: stone in the window at {u}, {y}"
-                            );
-                        }
-                        seen += 1;
-                    }
-                    let (whose, side, middle, half) = WICKET;
-                    let wicket = tower.id == whose && edge == side;
-                    assert!(!wicket || !at(middle, 1.0), "the wicket is walled up");
-                    // The slits at the top are the only other holes.
-                    for i in 1..(long * 2.0) as usize {
-                        for j in 1..30 {
-                            let [u, y] = [i, j].map(|k| k as f32 * 0.5 - 0.13);
-                            let open = row.iter().any(|hole| {
-                                (hole.along - u).abs() < hole.width * 0.5 + 0.02
-                                    && (hole.center_y - y).abs() < hole.height * 0.5 + 0.02
-                            });
-                            let open =
-                                open || wicket && (u - middle).abs() < half + 0.02 && y < 2.12;
-                            assert!(open || at(u, y), "{name}: no wall at {u}, {y}");
-                        }
-                    }
-                }
+                let name = format!("{city:?}, afar: {afar}");
+                // From afar nobody sees that it is open.
+                seen += pierced(&walls, tower, view.as_ref(), &name, !afar);
             }
             // One or two doors, and up to sixteen windows on each of eight sides.
             println!("{city:?}: {seen} windows and doors at the {}", site.title);

@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Spelkoden skriven till bygge 51, inte byggd.** Beställt av orkestratorn 2026-12-29. Gren: `vertical/t10-51-f0059`.
+Status: 2026-12-30 · **I develop sedan 51.** Rosfönstret syns från Wickmarket. Sett i spelet i båda städerna och mätt.
 
 # M1D · Fanor längs stora trappan på Bellday
 

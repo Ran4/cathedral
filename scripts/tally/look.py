@@ -32,7 +32,7 @@ from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
-OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", half=False, **{"with": ""})
+OPT = dict(city="level", sun="noon", tex="", ground="", church="", ware="provis", street="", far="", behind="0", lanterns="", bare="", fine="", red="", around="", bellday="", gate="", open="", hour="", wide="1120", wall="", half=False, **{"with": ""})
 NAMES = []
 while ARGS:
     word = ARGS.pop(0)
@@ -237,6 +237,8 @@ city = {k: material(k, linear(c), T / f"ombreval_{k}.png", both=True) for k, c i
     timber=(0.72, 0.65, 0.56), plaster=(0.86, 0.81, 0.70), terracotta=(0.78, 0.70, 0.62), fieldstone=(0.72, 0.69, 0.65),
     paving=(0.78, 0.75, 0.69), cobbles=(0.72, 0.70, 0.66), yard_ground=(0.62, 0.60, 0.54), limestone=(0.90, 0.87, 0.80),
     linen=(0.93, 0.92, 0.88), canvas=(0.92, 0.90, 0.86)).items()}
+# The walls of the terraces, with `--wall` in another picture. That is the stone of the common houses, half as coarse.
+terrace_stone, STONE_M = (material("terraces", linear((0.72, 0.69, 0.65)), OPT["wall"], both=True), 7 / 1.5) if OPT["wall"] else (city["fieldstone"], 3.5)
 # As in tally.rs.
 STONE = (0.62, 0.60, 0.57)
 own = dict(
@@ -483,12 +485,16 @@ for street in ROWS if (STREET or ON_CUT or ON_NORTH) and not OPT["bare"] else []
                     LENGTHS.setdefault((street.name, int(stretch)), ([], [], change))[int(part >= parts)].append((made, p.mean(0)))
 
 
-def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1)):
-    """A piece of level or climbing ground, by the plan."""
+def sheet(name, xs, zs, lift, m, tile=7.0, tint=(1, 1, 1), but=None):
+    """A piece of level or climbing ground, by the plan, without what lies in the square `but`."""
     X, Z = np.meshgrid(xs, zs, indexing="ij")
     p = np.stack([X - PLACE[0], ground(X, Z) - BASE + lift, Z - PLACE[1]], -1).reshape(-1, 3)
     k = np.arange(len(xs) * len(zs)).reshape(len(xs), len(zs))
     a, b, c, d = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel(), k[:-1, 1:].ravel()
+    if but is not None:
+        x0, x1, z0, z1 = but
+        own = ~((X.ravel()[a] > x0) & (X.ravel()[c] < x1) & (Z.ravel()[a] > z0) & (Z.ravel()[c] < z1))
+        a, b, c, d = a[own], b[own], c[own], d[own]
     i = np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)])
     mesh(name, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile, np.ones_like(p) * tint, i, m)
 
@@ -530,10 +536,12 @@ def off_road(p):
 
 if STREET:
     low, high_ = road.min(0) - 60, road.max(0) + 60
-    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"])
+    # Under the finer ground it would come up through the street at the foot of a wall, as great heaps.
+    fine = np.load(OPT["fine"] or OPT["ground"]) if grid is not None else None
+    near_by = None if grid is None else [float(e) for at, n in ((fine["x0"], fine["h"].shape[0]), (fine["z0"], fine["h"].shape[1])) for e in (at, at + fine["step"] * (n - 1))]
+    sheet("soil", line(low[0], high_[0], 1.5), line(low[1], high_[1], 1.5), -0.02 if grid is None else -0.9, city["yard_ground"], but=near_by)
     if grid is not None:
         # Close by it is measured every 25 cm. What falls steeply is a wall, and the stairs lie on it.
-        fine = np.load(OPT["fine"] or OPT["ground"])
         F, x_, z_ = fine["h"].copy(), fine["x0"] + fine["step"] * np.arange(fine["h"].shape[0]), fine["z0"] + fine["step"] * np.arange(fine["h"].shape[1])
         X, Z = np.meshgrid(x_, z_, indexing="ij")
         steep = np.zeros((len(x_) - 1, len(z_) - 1), bool)
@@ -548,23 +556,35 @@ if STREET:
         k = np.arange(F.size).reshape(F.shape)
         a, b, c, d = (v[~steep] for v in (k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]))
         p = np.stack([X - PLACE[0], F - BASE - 0.02, Z - PLACE[1]], -1).reshape(-1, 3)
-        stone = np.zeros(F.size, bool)
+        stone, beside = np.zeros(F.size, bool), np.zeros(F.size, bool)
         for breadth, points in (stretch for r in plan["roads"] for stretch in laid(r)):
             pts = np.array(points, float)
             for m0, m1 in zip(pts, pts[1:]):
                 way = m1 - m0; tt = np.clip(((X - m0[0]) * way[0] + (Z - m0[1]) * way[1]) / (way @ way), 0, 1)
-                stone |= (np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt) < breadth / 2).ravel()
+                far_ = np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt).ravel() - breadth / 2
+                stone |= far_ < 0
+                # The stone goes on to its sides (STONE_M in scripts/gator/mask.py), but not over the ground of a yard.
+                beside |= far_ < 5.5
         paved = stone[a] & stone[c]
         flags = np.zeros(F.size, bool)
-        for site in plan["sites"]:
-            # The squares are laid with flags.
-            ring = np.array(site["polygon"], float)
-            inside = np.zeros(F.size, bool)
+
+        def within(ring):
+            ring, inside = np.array(ring, float), np.zeros(F.size, bool)
             for m0, m1 in zip(ring, np.roll(ring, -1, 0)):
                 if m0[1] != m1[1]:
                     inside ^= (((m0[1] > Z) != (m1[1] > Z)) & (X < (m1[0] - m0[0]) * (Z - m0[1]) / (m1[1] - m0[1]) + m0[0])).ravel()
-            flags |= inside
+            return inside
+
+        for site in plan["sites"]:
+            # The squares are laid with flags. The ground that is kept for a church is like any yard.
+            if site["kind"] in ("square", "monument", "precinct"):
+                flags |= within(site["polygon"])
+        for row in (ROOT / "scripts/gator/plots.tsv").read_text().splitlines()[1:]:
+            _, _, city_, ground_, corners = row.split("\t") if "\t" in row else ("", "", "", "stone", "")
+            if city_ in ("both", "terraces") and ground_ != "stone":
+                beside &= ~within([tuple(map(float, corner.split(","))) for corner in corners.split()])
         flags = flags[a] & flags[c] & ~paved
+        paved |= beside[a] & beside[c] & ~flags
         for name_, take_, m_, tile_ in (("soil near", ~paved & ~flags, city["yard_ground"], 7.0), ("flags near", flags, city["paving"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
             i = np.concatenate([np.stack([a, d, c], 1)[take_], np.stack([a, c, b], 1)[take_]])
             mesh(name_, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile_, np.ones_like(p), i, m_)
@@ -752,7 +772,7 @@ def house(b):
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            below = any(name.split("/")[0] == b["id"] and edge == e for row in ROWS for name, edge in row.houses.items()) and not OPT["bare"]
+            below = any(name.split("/")[0] == b["id"] and edge == e for row in ROWS for name, edge in row.houses.items() if name not in row.own) and not OPT["bare"]
             if below and (b["id"], e) not in BEHIND and b["levels"] > 1:
                 continue
             way = (z - a) / np.linalg.norm(z - a)
@@ -839,17 +859,30 @@ def terrace(points):
         middle, out = (p + q) / 2, np.array((-way[1], way[0]))
         low, high = sorted(float(ground(*(middle + out * e))) for e in (-1.0, 1.0))
         turn, base = degrees(atan2(-way[1], way[0])), float(ground(*middle))
-        box((-long / 2, long / 2), (low - base - 0.3, high - base + 0.12), (-0.25, 0.25), city["fieldstone"], turn, middle, tint=(3, 3, 3))
+        box((-long / 2, long / 2), (low - base - 0.3, high - base + 0.12), (-0.25, 0.25), terrace_stone, turn, middle, tint=(3, 3, 3), tile=STONE_M)
+        # The oak of the rail is grey in the game (`gator.rs`).
         for y in (0.45, 1.0):
-            box((-long / 2, long / 2), (high - base + y, high - base + y + 0.09), (-0.05, 0.05), city["timber"], turn, middle, tint=(0.35, 0.33, 0.3))
+            box((-long / 2, long / 2), (high - base + y, high - base + y + 0.09), (-0.05, 0.05), city["timber"], turn, middle, tint=(1.2, 2.0, 3.5))
         for u in (-long / 2, -long / 6, long / 6):
-            box((u - 0.05, u + 0.05), (high - base, high - base + 1.05), (-0.05, 0.05), city["timber"], turn, middle, tint=(0.35, 0.33, 0.3))
+            box((u - 0.05, u + 0.05), (high - base, high - base + 1.05), (-0.05, 0.05), city["timber"], turn, middle, tint=(1.2, 2.0, 3.5))
 
 
 for b in plan["buildings"]:
     house(b)
 for row in (ROOT / "crates/cathedral-sim/src/terrain/walls.tsv").read_text().splitlines()[1:] if (ON_NORTH or STREET) and grid is not None else ():
     terrace([tuple(map(float, p.split(","))) for p in row.split("\t")])
+# The buttresses of those walls.
+for row in (ROOT / "scripts/terrain/buttresses.tsv").read_text().splitlines()[1:] if STREET and grid is not None else ():
+    q = np.array(list(map(float, row.split("\t")))).reshape(4, 2)
+    if off_road(q.mean(0)) < AROUND:
+        n_ = (q[1] - q[0]) / max(np.linalg.norm(q[1] - q[0]), 1e-6)
+        ends = [q.mean(0) + e * np.linalg.norm(d) * d / np.linalg.norm(d) for d in (q[1] - q[0], q[2] - q[1]) for e in (-0.9, 0.9)]
+        hi, lo = (f(float(ground(*e)) for e in ends) for f in (max, min))
+        size = np.linalg.norm(q[1] - q[0]) / 2, np.linalg.norm(q[2] - q[1]) / 2
+        base = float(ground(*q.mean(0)))
+        box((-size[0], size[0]), (lo - base - 0.3, hi - base - 0.30), (-size[1], size[1]), terrace_stone, degrees(atan2(-n_[1], n_[0])), q.mean(0), tint=(3, 3, 3), tile=STONE_M)
+
+
 def stairs(row):
     """A great stair of the terraces, step by step, with a low wall on both sides."""
     fx, fz, hx, hz, n, fl, fr, hl, hr, *ys = map(float, row.split("\t"))

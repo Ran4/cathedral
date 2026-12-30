@@ -24,7 +24,7 @@ const CHURCH_STONE: [f32; 3] = [1.24, 1.25, 1.27];
 /// How far the paving is drawn above the ground.
 const PAVING_M: f32 = 0.024;
 /// The fieldstone has this scale on the houses.
-const FIELDSTONE_M: f32 = 3.5;
+const FIELDSTONE_M: f32 = 7.0;
 /// The fieldstone of the houses gives back 3 % of the light and is black in the shade.
 /// This is as light as the terrace walls.
 const FIELDSTONE: [f32; 3] = [3.5; 3];
@@ -1027,7 +1027,7 @@ pub(in crate::city) fn build_steps(
     }
     for (material, data, name) in [
         (&materials.paving, stone.paving, "Terrace stairs"),
-        (&materials.fieldstone, stone.sides, "Terrace stair sides"),
+        (&materials.rubble, stone.sides, "Terrace stair sides"),
     ] {
         spawn_batch(commands, mesh_assets, material, data, name);
     }

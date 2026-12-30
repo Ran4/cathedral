@@ -712,4 +712,89 @@ CARTWAY = Street(
     ],
 )
 
-STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY)}
+# From the Cut to the Wickmarket, four metres wide, the way between the two places where most is going on. At the turn
+# one comes by the store of the glaziers' guild and has the long side of the house of Ansel before one, a teacher whom all
+# call Magister. By the market live a lamplighter's boy, one who sells pies and one who sells in the street. The hall
+# of the guild itself and the houses by the Cut are not ours. (`westway.py`.)
+_TO_CUT = {"omb_f0440": 0, "omb_f0439": 0, "omb_f0438": 0, "omb_i0559": 0, "omb_f0437": 0, "omb_f0436": 0}
+_TO_MARKET = {"omb_f0349": 2, "omb_f0435": 2, "omb_f0434": 2, "omb_f0433": 2, "omb_f0432": 2, "omb_f0431": 2}
+WEST = Street(
+    "cinder_west_cross", (-130.0, 206.0), _TO_CUT | _TO_MARKET | {"omb_f0435/1": 1},
+    width=7.4, dice=(16760, 161000, 162000, 16790, 16820),
+    last=(0.75, 0.95), first=(0.62, 0.82), step=(0.24, 0.38), most=1.3, brow=(0.16, 0.26), brow_most=1.5, halves=(0.2, 0.34),
+    arm=3.1, rise=lambda h: (1.45, 1.55) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.15), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.3, 2.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.45, lean=True, stretch=60.0, far=90.0, boarded=0.10, washed=True, homes=0.4, few=0.5, gloom=0.6,
+    airy={"omb_i0559": (1, "glass")}, oiled={"omb_f0435/1"},
+    bays={"omb_f0435/1", "omb_f0437"},
+    arms={"omb_i0559": (0.0, "panes"), "omb_f0349": (0.0, "bale"), "omb_f0438": (0.0, "coils"), "omb_f0436": (0.25, "cask")},
+    trades={"omb_f0433": "pawned", "omb_f0440": "tools", "omb_f0438": "irons"},
+    signs={"omb_f0434": [(-0.3, 0.9, (1, 2))]},
+    shops={"omb_f0433", "omb_f0434"},
+    # Everybody goes close by the walls, so all that they have there lies flat on them, and nothing stops a body.
+    # The covered way comes into the wall of the teacher, and into that across from it.
+    kept={"omb_f0435": [(1.74, 4.24, 4.5, 7.5)], "omb_f0437": [(-1.99, 0.51, 3.92, 6.92)], "omb_f0439": [(-0.1, 0.1, 2.4, 3.42)], "omb_f0434": [(-0.95, -0.71, 3.9, 4.6), (5.31, 5.55, 3.9, 4.6)], "omb_f0436": [(-4.79, -4.55, 3.9, 4.6), (1.47, 1.71, 3.9, 4.6)]},
+    taken={
+        "omb_f0435": (0.6, 4.68), "omb_f0435/1": (-9.0, 9.0), "omb_f0431": (-9.0, 9.0), "omb_f0432": (-9.0, 9.0), "omb_f0433": (1.9, 9.0), "omb_f0440": (-2.6, 2.2),
+    },
+    stands=[
+        # The teacher has his school under the covered way, where it is dry.
+        ("omb_f0435", 2.95, 0.0, 0, "letters"), ("omb_f0435", 1.75, 0.0, 0, "strap"),
+        ("omb_f0433", 3.20, 0.0, 0, "pie board"), ("omb_f0432", 3.20, 0.0, 0, "lamp ladder"), ("omb_f0432", 0.60, 0.0, 0, "lamp row"),
+        ("omb_f0431", -3.85, 0.0, 0, "tray"),
+    ],
+)
+
+# The wall of the terrace under the Dawn Bearer, across the way from the hall of the glaziers' guild. Their masters' lights
+# hang on it, and all of it is flat on the wall or over the heads of people. Only the city that climbs has it.
+DAWN = Street(
+    "dawn_bearer_wall", (-72.0, 209.0), {"omb_f0136": 3, "omb_i0165": 1},
+    width=20.0, dice=(15760, 151000, 152000, 15790, 15820), carts=(2.0, 3.2), lean=True, stretch=30.0, far=95.0,
+    # The two houses that stand over it, for the hall across the way has a longer name than a pack can hold.
+    own={"omb_f0136": "guild wall", "omb_i0165": "chandlers' wall"},
+)
+
+# The houses about two open plots inside the western wall, where the way from the Stone Gate comes down (`scripts/west`). A
+# bridge repairer lives here, a woman who works on scaffolds, a boy of eight, and a woman who sells food without leave
+# and so has no sign out. The others are stores.
+FIELD = Street(
+    "west_field", (190.0, 300.0),
+    {"omb_f0244": 2, "omb_f0244/1": 1, "omb_f0243": 2, "omb_f0242": 2, "omb_f0252": 2, "omb_f0252/3": 3, "omb_i0297": 0, "omb_f0251": 2, "omb_f0250": 2, "omb_i0319": 3},
+    width=20.0, dice=(13760, 131000, 132000, 13790, 13820),
+    last=(0.90, 1.15), first=(0.70, 0.95), step=(0.30, 0.46), most=1.55, brow=(0.22, 0.34), brow_most=1.85, halves=(0.28, 0.42),
+    arm=3.8, rise=lambda h: (0.6, 1.4), sail=(0.85, 1.1), board=(0.9, 1.05),
+    carts=(2.0, 3.2), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=60.0, far=95.0, boarded=0.14, limes=(0.30, 0.26, 0.14, 0.24, 0.06), homes=0.0, washed=True,
+    walk=[(214, 254), (203, 281), (192, 304.5), (172, 311.8), (154, 318.5)],
+    arms={"omb_f0252/3": (0.0, "basket"), "omb_i0297": (0.0, "bale"), "omb_f0250": (0.0, "planks")},
+    trades={"omb_f0251": "tools", "omb_i0319": "ropes"},
+    taken={"omb_f0243": (-2.95, -1.80)},
+)
+
+# Round the small church in the north east, where there was nothing but paving between the houses: a wall with hives, a
+# roofed gate, an old tree, a shed for the wood of the poor, and two walls with a step between them that nobody has
+# (`parish.py`). It is told by the walls of two houses across the way, that the city builds as ever.
+PARISH = Street(
+    "parish_close", (226.0, -234.0), {"omb_f0293": 0, "omb_f0290": 3},
+    width=20.0, dice=(16760, 161000, 162000, 16790, 16820), carts=(2.0, 3.2), lean=True, stretch=80.0, far=110.0,
+    own={"omb_f0293": "close", "omb_f0290": "strip"}, site=(200.0, 256.0, -278.0, -188.0),
+    walk=[(266, -251), (257, -254), (238, -255), (214, -262), (204, -266)],
+)
+
+# Past the close to the town wall, between six houses where nobody in the cast lives: the plan has a workshop, four that trade
+# and one home. The city is built for three times as many as it has, so two of the six are nailed up. The highest still
+# stands on its feet because of the beam that holds it off the workshop across the way.
+WALLSIDE = Street(
+    "east_wall_road", (240.5, -277.0), {"omb_f0290": 2, "omb_f0291": 2, "omb_f0292": 2, "omb_f0293": 0, "omb_f0294": 0, "omb_f0295": 0},
+    width=7.8, dice=(17760, 171000, 172000, 17790, 17820),
+    last=(0.75, 1.0), first=(0.6, 0.85), step=(0.22, 0.36), most=1.35, brow=(0.15, 0.24), brow_most=1.55, halves=(0.2, 0.32), loft=(0.7, 0.95),
+    arm=3.1, rise=lambda h: (1.2, 1.3) if h.levels == 1 else (0.9 if h.levels == 2 else 0.5, 1.1), sail=(0.7, 0.9), board=(0.8, 0.95),
+    carts=(1.4, 2.4), dense=lambda h: False, rolls=0.7, grids=(2.0, 3.0), wares=0.4, lean=True, stretch=80.0, far=92.0, boarded=0.16, limes=(0.24, 0.26, 0.18, 0.18, 0.14), homes=0.5, few=0.6, washed=True,
+    vacant={"omb_f0291": 0.0, "omb_f0294": 0.0},
+    pents={"omb_f0290", "omb_f0293"},
+    arms={"omb_f0295": (0.25, "cask"), "omb_f0290": (0.0, "basket")},
+    signs={"omb_f0292": [(0.28, -0.9, (1, 2))]},
+    # What the city has set down by the door. And nothing is for sale where nobody is.
+    taken={"omb_f0295": (-2.3, 2.3), "omb_f0291": (-9.0, 9.0), "omb_f0294": (-9.0, 9.0)},
+    shores=[("omb_f0290", "omb_f0294", (240.0, -270.0), 5.85, 17048)],
+)
+
+STREETS = {street.name: street for street in (CUT, SHAMBLES, BELL, HARNE, HOMES, CINDER, NEEDLE, CROOK, SPUR, MAREN, LANE, SLIP, CHAPTER, GRADINE, STAIR, MASONS, WOOL, YARDS, PORT, TURN, CHAIN, SLUICE, WARDEN, SHED, REEDS, STORES, ILVANE, NURSERY, YARD, CARTWAY, PARISH, WALLSIDE, FIELD, WEST, DAWN)}

@@ -890,11 +890,11 @@ impl Sources {
                 // street goes along them. Their rails were red beside the grey oak.
                 Face {
                     stands: true,
-                    ..face(&city.fieldstone, "Terrace wall", stone, clean)
+                    ..face(&city.rubble, "Terrace wall", stone, clean)
                 },
                 Face {
                     stands: true,
-                    ..face(&city.fieldstone, "Terrace stair sides", stone, clean)
+                    ..face(&city.rubble, "Terrace stair sides", stone, clean)
                 },
                 Face {
                     stands: true,

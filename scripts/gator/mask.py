@@ -5,6 +5,7 @@
 """Say what lies where between the houses, for `street_ground.wgsl`.
 
     uv run --script scripts/gator/mask.py [--check] [--png DIRECTORY]
+    uv run --script scripts/gator/mask.py --plots
 
 Writes `assets/city/streets_level.ktx2` and `streets_terraces.ktx2` from the plan of the
 city, the doors in `navigation.json` and the walls between the terraces. Run it after a change
@@ -27,7 +28,8 @@ A second layer has the traffic:
 * red: how far it is to the middle of the way that a wagon takes, up to WAY_M. The two cities have
   their own ways, from `round/cart_road.rs` in the simulation.
 * green: how worn that way is: most in a tight bend, and least on a square, where the wheels do not go
-  in one track.
+  in one track. Where no wagon comes near, it says instead that this is open ground (`plots.tsv`): half is
+  ground where no water stands, and all is dug.
 * blue: where the ground is trodden to dark earth, before the great doors along the Cut.
 * opacity: how far it is to the edge of Tanners' Slip, SLIP_M to either side. Less than a half is in it.
 """
@@ -45,6 +47,7 @@ from skimage.graph import MCP_Geometric
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/gator"))
 sys.dont_write_bytecode = True
+import plots  # noqa: E402
 from laid import laid  # noqa: E402
 from paint import ktx2  # noqa: E402
 
@@ -65,6 +68,10 @@ CUT_X, CUT_KERB_M, CUT_BANKS = -213.5, 5.0, (-225.2, -201.8)
 OVERHEAD = {"named_malt_house", "named_chain_bridge", "named_tally_bridge", "named_eel_bridge"}
 WAY_M = 4.0
 SLIP_M = 2.0
+# From so far away nobody sees the ruts of a way, and how worn it is says nothing. What open ground is then.
+RUTLESS, NO_WATER, DUG = 0.93, 0.5, 1.0
+# How far to each side of its line open ground goes over into what lies beside it.
+PLOT_EDGE_M = 0.35
 # So worn is the way of the wagons on a square and in a straight street. It is worn most for some metres
 # where they turn sharply, for there the wheels scrape.
 ON_SQUARE, STRAIGHT, BEND_M, SCRAPED_M = 0.50, 0.85, 6.0, 5.0
@@ -334,7 +341,38 @@ def town(terraced):
     # Between a street and a square the joint lies midway. In the street itself there are no flags.
     apart = (from_square - from_street)[tuple(beside)]
     flag = np.maximum(np.minimum(flags.d, apart), -street.d - 0.1)
-    return dict(wall=wall.d, street=cobbles, stone=stone, flag=flag, houses=houses, theirs=theirs, **traffic(terraced, square.d))
+    made = dict(wall=wall.d, street=cobbles, stone=stone, flag=flag, houses=houses, theirs=theirs, **traffic(terraced, square.d))
+    open_ground(made, "terraces" if terraced else "level", flags.d, streets(plan))
+    return made
+
+
+def streets(plan):
+    """The name of each street, its breadth and where the game lays it, stretch by stretch, but for the Cut."""
+    return [(road["id"], breadth, points) for road in plan["roads"] if road["tier"] != "cut" for breadth, points in laid(road)]
+
+
+def plots_of(streets):
+    rows, wrong = plots.check(streets)
+    if wrong:
+        sys.exit("\n".join(["scripts/gator/plots.tsv:", *wrong]))
+    return rows
+
+
+def open_ground(made, city, pads, streets):
+    """End the stone, the gutter, the puddles and the ruts where there is a garden or a yard."""
+    made["wear"] = np.where(made["way"] > RUTLESS * WAY_M, 0, made["wear"])
+    for _, _, cities, ground, ring in plots_of(streets):
+        if city not in cities:
+            continue
+        field = Field(1.0)
+        box, x, z = field.window(ring, 1.0)
+        within = 1 - step(to_ring(x, z, ring), -PLOT_EDGE_M, PLOT_EDGE_M)
+        toward = lambda name, value: made[name].__setitem__(box, made[name][box] * (1 - within) + value * within)
+        # The flags before a door stay.
+        stone = made["stone"][box] * (1 - within) + (1.0 if ground == "stone" else 0.0) * within
+        made["stone"][box] = np.where(pads[box] < 0, np.maximum(stone, made["stone"][box]), stone)
+        for name, value in (("street", SIDE_M), ("way", WAY_M), ("wear", DUG if ground == "garden" else NO_WATER), ("trodden", 0.95 if ground == "trodden" else 0.0)):
+            toward(name, value)
 
 
 def calm(x, z):
@@ -417,7 +455,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--check", action="store_true", help="compare with the files, write nothing")
     p.add_argument("--png", type=Path, help="write pictures for people here too")
+    p.add_argument("--plots", action="store_true", help="only look through plots.tsv, write nothing")
     a = p.parse_args()
+    if a.plots:
+        for name, owner, cities, ground, ring in plots_of(streets(json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text()))):
+            print(f"{owner}: {name}, {ground}, {' and '.join(cities)}, {len(ring)} corners")
+        return
     same = True
     for name, terraced in (("level", False), ("terraces", True)):
         made = town(terraced)

@@ -6,7 +6,7 @@ use super::*;
 use crate::city::{
     CollisionWorld, add_building_walls, add_extruded_walls, add_jettied_walls, build_city,
     building_verticals, built_terraces, coswald, create_materials, door_edges, jetty_bands, plan,
-    point_in_polygon, reactive_materials, terrain_trial, wall_kind,
+    point_in_polygon, reactive_materials, segment_distance_squared, terrain_trial, wall_kind,
 };
 use crate::materials::{WindowGlassMaterial, rows_over};
 use bevy::{
@@ -682,6 +682,93 @@ fn the_pictures_of_the_streets_fit_the_plan() {
     }
 }
 
+/// In gardens and yards beside the streets there is what `scripts/gator/plots.tsv` says: the stone, the gutter and
+/// the ruts end at them, and nowhere else does the picture tell of such ground.
+#[test]
+fn the_stone_ends_at_open_ground() {
+    let rows = include_str!("../../../scripts/gator/plots.tsv")
+        .lines()
+        .skip(1);
+    let rows = rows.filter(|row| !row.is_empty() && !row.starts_with('#'));
+    let plots: Vec<(&str, &str, &str, Vec<[f32; 2]>)> = rows
+        .map(|row| {
+            let cells: Vec<&str> = row.split('\t').collect();
+            let [name, _, city, ground, corners] = cells[..] else {
+                panic!("{row}");
+            };
+            let corner = |corner: &str| {
+                let (x, z) = corner.split_once(',').unwrap();
+                [x, z].map(|number| number.parse().unwrap())
+            };
+            (
+                name,
+                city,
+                ground,
+                corners.split_whitespace().map(corner).collect(),
+            )
+        })
+        .collect();
+    assert!(!plots.is_empty());
+    for (path, other) in [
+        ("city/streets_level.ktx2", "terraces"),
+        ("city/streets_terraces.ktx2", "level"),
+    ] {
+        let picture = read(path, false);
+        let here: Vec<_> = plots
+            .iter()
+            .filter(|(_, city, ..)| *city != other)
+            .collect();
+        // How far from the line of a plot a place is.
+        let line = |ring: &[[f32; 2]], at: Vec2| {
+            let sides = ring.iter().zip(ring.iter().cycle().skip(1));
+            let far = sides.map(|(&a, &b)| segment_distance_squared(at, a.into(), b.into()));
+            far.fold(f32::MAX, f32::min).sqrt()
+        };
+        // Its edge is soft, and a pixel is half a metre.
+        const EDGE_M: f32 = 0.8;
+        let mut told = 0;
+        for (name, _, ground, ring) in &here {
+            let corners = || ring.iter().map(|&corner| Vec2::from_array(corner));
+            let low = corners().reduce(Vec2::min).unwrap();
+            let steps = ((corners().reduce(Vec2::max).unwrap() - low) * 2.0).as_ivec2();
+            for (x, z) in (0..=steps.x).flat_map(|x| (0..=steps.y).map(move |z| (x, z))) {
+                let at = low + Vec2::new(x as f32, z as f32) * 0.5;
+                if !point_in_polygon(at, ring) || line(ring, at) < EDGE_M {
+                    continue;
+                }
+                told += 1;
+                let there = said(&picture, at);
+                assert!(there.street > 3.9 && there.way > 3.9, "{path}: {name} {at}");
+                let dug = if *ground == "garden" { 1.0 } else { 0.5 };
+                assert!((there.worn - dug).abs() < 0.01, "{path}: {name} {at}");
+                assert_eq!(
+                    there.trodden > 0.9,
+                    *ground == "trodden",
+                    "{path}: {name} {at}"
+                );
+                // Only the flags before a door stay.
+                let right = match *ground {
+                    "stone" => there.stone > 0.98,
+                    _ => there.stone < 0.02 || there.flags < 0.0,
+                };
+                assert!(right, "{path}: {name} {at} {}", there.stone);
+            }
+        }
+        assert!(told > 0, "{path}");
+        for (x, z) in (-320..320).flat_map(|x| (-410..350).map(move |z| (x, z))) {
+            let at = Vec2::new(x as f32, z as f32);
+            let there = said(&picture, at);
+            let near = |(_, _, _, ring): &&(&str, &str, &str, Vec<[f32; 2]>)| {
+                point_in_polygon(at, ring) || line(ring, at) < EDGE_M
+            };
+            assert!(
+                there.way < 3.75 || there.worn == 0.0 || here.iter().any(near),
+                "{path}: {at} is told to be open ground"
+            );
+        }
+    }
+}
+
 /// Every wagon goes in the ruts of its own city, on each of its days, and in the other city some
 /// of them lie elsewhere. Before the great doors the ground is trodden to earth.
 #[test]
@@ -797,7 +884,7 @@ fn laid_by(apart: bool, install: impl FnOnce(&mut App)) -> (App, [Entity; 13], C
         ("Named paved places [0,0]", &city.paving),
         ("Stone House floor", &city.paving),
         ("Terrace coping [0,0]", &city.paving),
-        ("Terrace wall [0,0]", &city.fieldstone),
+        ("Terrace wall [0,0]", &city.rubble),
         ("Reed Cistern raised apron", &city.paving),
         ("House footings [0,0]", &city.rubble),
     ]

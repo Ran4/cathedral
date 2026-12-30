@@ -36,11 +36,11 @@ then change position within the same frontage. Optional walks use exact
 destinations, reservations and a 15 m routed budget, with at most 10% of
 eligible residents admitted at once and one optional departure per small
 patch. Arrival starts another dwell. A failed route or unavailable place
-means waiting. Up to 80 of them, and never more than one in ten, also go on
+means waiting. Up to 100 of them, and never more than one in ten, also go on
 errands (`round/residents/visits.rs`): between 08:00 and 11:30 and between
-12:30 and 15:30, not on Bellday and not in rain, over one of five quiet
+12:30 and 15:30, not on Bellday and not in rain, over one of seven quiet
 streets to a free place by a door up to 260 m away, where they stand 20–60
-seconds before they go home. At most 36 are out at once. The 43 (45 in the
+seconds before they go home. At most 48 are out at once. The 43 (45 in the
 level city) who stand together by the great stair and along Fabric Way have
 no free place among them. Between 07:30 and 14:30 one of a company at a time
 goes off to a neighbour's house, and that neighbour stands in for one to two

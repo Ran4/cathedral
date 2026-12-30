@@ -32,7 +32,7 @@ use crate::{
     FLOOR_PLAYER_TRANSCRIBING_HOLD_SECONDS, MAX_ACTIVE_STREAMS, MAX_UTTERANCE_TIMINGS,
     PLAYER_SPEECH_MAX_CHARS, STREAM_SAMPLE_RATE, STT_STREAM_HELD_TRANSCRIPT_SECONDS,
     STT_STREAM_MAX_CHUNK_SAMPLES, STT_STREAM_MAX_CHUNKS,
-    character::Control,
+    character::{Character, Control},
     conversation::{CAPTURE_LIFETIME_SECONDS, CapturedAttention, Conversation},
     engine::{EngineMessage, MAX_COMMAND_MESSAGE_CHARS, MAX_TTS_FAILURE_REASON_CHARS},
     error::{CommandError, CommandErrorCode},
@@ -46,7 +46,7 @@ use crate::{
     traits::{
         RealtimeResult, SpeechError, SttBackendKind, SttSubmitError, Transcription,
         TranscriptionJobId, TranscriptionOutcome, Tts, TtsBackendKind, TtsOutcome, TtsRequest,
-        TtsSubmitError,
+        TtsSpeaker, TtsSubmitError,
     },
     world::{SpatialActorUpdate, World},
 };
@@ -65,6 +65,9 @@ const LOCAL_STT_LOADING_MESSAGE: &str =
 /// `transcription_result.error` and `command_result.message` share Python's
 /// 300-char cap (`server.py:1609`).
 const MAX_TRANSCRIPTION_ERROR_CHARS: usize = MAX_COMMAND_MESSAGE_CHARS;
+
+/// How often a cloud voice is told that the player is still talking to it.
+pub const VOICE_RENEWAL_SECONDS: f64 = 4.0;
 
 /// How many utterances may have their queue-time voice backend remembered. One
 /// per un-completed synthesis; the TTS queue itself is capacity 32.
@@ -284,6 +287,11 @@ pub struct SpeechRouter {
     stream_jobs: Vec<(TranscriptionJobId, String)>,
     /// The voice backend each in-flight utterance was queued with (test 19).
     tts_backends: Vec<(SpeechEventId, TtsBackendKind)>,
+    /// Whom the player seemed to be talking to when they last began to speak,
+    /// until their words are known.
+    listener: Option<ActorId>,
+    /// Whose voice was last prepared, and when.
+    prepared: Option<(ActorId, f64)>,
     next_job: u64,
 }
 
@@ -340,8 +348,46 @@ impl SpeechRouter {
         while self.captures.len() >= MAX_ACTIVE_STREAMS {
             self.captures.remove(0);
         }
-        self.captures
-            .push((basename.into(), ctx.conversation.capture(now, ctx.world)));
+        let captured = ctx.conversation.capture(now, ctx.world);
+        if ctx.tts_selected == TtsBackendKind::Cloud
+            && let Some(player) = ctx.world.characters.get(ctx.player_id)
+        {
+            // Without words there is no name in them, and the rest is known.
+            let at = player.position_m();
+            self.listener = captured
+                .select(now, ctx.world, ctx.player_id, at, "")
+                .addressee;
+        }
+        self.captures.push((basename.into(), captured));
+    }
+
+    /// Tell the cloud whose voice is wanted next: the one the player is
+    /// speaking to at this moment, or the one they are in a talk with.
+    fn prepare_voice(&mut self, now: f64, ctx: &mut SpeechContext<'_>) {
+        if ctx.tts_selected != TtsBackendKind::Cloud {
+            return;
+        }
+        if !self.player_composing() {
+            self.listener = None;
+        }
+        let partner = ctx.conversation.partner(now, ctx.world);
+        let Some(actor_id) = self.listener.as_ref().or(partner) else {
+            return;
+        };
+        let told_lately = self
+            .prepared
+            .as_ref()
+            .is_some_and(|(told, at)| told == actor_id && now - at < VOICE_RENEWAL_SECONDS);
+        if told_lately {
+            return;
+        }
+        let Some(character) = ctx.world.characters.get(actor_id) else {
+            return;
+        };
+        if let Some(voice_key) = character.voice_key() {
+            ctx.tts.prepare(voice_key, &speaker_of(character));
+        }
+        self.prepared = Some((actor_id.clone(), now));
     }
 
     fn take_capture(&mut self, basename: &str) -> Option<CapturedAttention> {
@@ -356,6 +402,7 @@ impl SpeechRouter {
     pub fn poll(&mut self, now: f64, ctx: &mut SpeechContext<'_>, out: &mut Vec<EngineMessage>) {
         self.captures
             .retain(|(_, captured)| now - captured.captured_at < CAPTURE_LIFETIME_SECONDS);
+        self.prepare_voice(now, ctx);
         // The provider is taking too long: stop paying it rent and upload.
         while let Some(index) = self
             .parked
@@ -1107,6 +1154,9 @@ impl SpeechRouter {
         if speaker.control() == Control::Player || !event.recipient_ids.contains(ctx.player_id) {
             return false;
         }
+        if !is_speakable(text) {
+            return false;
+        }
         let selected = ctx.tts_selected;
         if selected == TtsBackendKind::Off {
             return false;
@@ -1117,6 +1167,7 @@ impl SpeechRouter {
             event_id: event_id.clone(),
             text: text.to_string(),
             voice_key: voice_key.to_string(),
+            speaker: speaker_of(speaker),
             // Queue-time capture (test 19): a mode switch while this line is
             // synthesizing must not re-route it.
             kind: selected,
@@ -1495,6 +1546,22 @@ pub fn has_unsupported_characters(text: &str) -> bool {
         let code = character as u32;
         (code < 0x20 && character != '\n' && character != '\t') || (0x7F..=0x9F).contains(&code)
     })
+}
+
+/// Who a voice belongs to, as a backend that casts by person needs to know it.
+fn speaker_of(character: &Character) -> TtsSpeaker {
+    let lore = character.lore();
+    TtsSpeaker {
+        actor_id: character.id().clone(),
+        gender: lore.map(|lore| lore.gender.clone()),
+        age: lore.map(|lore| lore.age),
+    }
+}
+
+/// Whether there is anything in a line to say aloud. "…" is a line the cast is
+/// allowed, and one to read.
+pub fn is_speakable(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
 }
 
 fn elapsed_ms(start: f64, end: f64) -> i64 {
