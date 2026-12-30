@@ -82,7 +82,7 @@ pub(crate) async fn open(
         .header(SEC_WEBSOCKET_KEY, &websocket_key)
         .send()
         .await
-        .map_err(|error| NotOpened::Unreachable(in_full(&error)))?;
+        .map_err(unreachable)?;
     let status = response.status();
     if status != StatusCode::SWITCHING_PROTOCOLS {
         let body = response.text().await.unwrap_or_default();
@@ -99,8 +99,13 @@ pub(crate) async fn open(
     let stream = response
         .upgrade()
         .await
-        .map_err(|error| NotOpened::Unreachable(in_full(&error)))?;
+        .map_err(unreachable)?;
     Ok(WebSocketStream::from_raw_socket(stream, Role::Client, None).await)
+}
+
+/// Without the address, which is long, is known, and comes before the cause.
+fn unreachable(error: reqwest::Error) -> NotOpened {
+    NotOpened::Unreachable(in_full(&error.without_url()))
 }
 
 /// An error with its causes. `reqwest` keeps the one that matters ("connection

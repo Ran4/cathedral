@@ -188,7 +188,9 @@ impl fmt::Display for Fault {
 #[derive(Debug, Default)]
 struct Rest {
     after: Option<(FaultKind, Instant)>,
+    /// Outages in a row, and when the last was noted.
     network_faults: u32,
+    noted: Option<Instant>,
 }
 
 impl Rest {
@@ -198,10 +200,16 @@ impl Rest {
             .map(|(kind, _)| kind)
     }
 
-    fn note(&mut self, kind: FaultKind, now: Instant) {
+    /// `asked` is when the line that met the fault was said. One outage is met by
+    /// every line on its way, and is still one.
+    fn note(&mut self, kind: FaultKind, asked: Instant, now: Instant) {
         let pause = match kind {
             FaultKind::OutOfCredits | FaultKind::KeyRefused => ACCOUNT_REST,
             FaultKind::Unreachable => {
+                if self.noted.is_some_and(|noted| asked < noted) {
+                    return;
+                }
+                self.noted = Some(now);
                 self.network_faults = (self.network_faults + 1).min(5);
                 Duration::from_secs(1 << self.network_faults).min(MAX_NETWORK_REST)
             }
@@ -356,8 +364,23 @@ impl ElevenLabsTts {
         mut tell: impl FnMut(Spoken) + Send,
     ) {
         let too_late = submitted + PATIENCE;
-        let given_up = || Spoken::Over(Err(SpeechError::new(TOO_LATE)));
+        let who = format!("{} {}", request.event_id.0, request.speaker.actor_id);
+        let given_up = || {
+            // In an outage that is known the wait has a better reason, and the
+            // player is not told two in turn.
+            let outage = self.rest.lock().expect("rest").network_faults > 0;
+            let reason = if outage {
+                FaultKind::Unreachable.presentable()
+            } else {
+                TOO_LATE
+            };
+            Spoken::Over(Err(SpeechError::new(reason)))
+        };
         let Ok(session) = timeout_at(too_late, self.sessions.acquire()).await else {
+            log(
+                "tts",
+                &format!("{who}: only read, for {MAX_SESSIONS} others were being made"),
+            );
             return tell(given_up());
         };
         let (sounds, mut heard) = mpsc::unbounded_channel();
@@ -377,10 +400,8 @@ impl ElevenLabsTts {
                     log(
                         "tts",
                         &format!(
-                            "{} {}: only read, for there was no sound after {} ms; the voice \
-                             is left to wake",
-                            request.event_id.0,
-                            request.speaker.actor_id,
+                            "{who}: only read, for there was no sound after {} ms; the voice is \
+                             left to wake",
                             PATIENCE.as_millis(),
                         ),
                     );
@@ -490,7 +511,7 @@ impl ElevenLabsTts {
                 self.rest
                     .lock()
                     .expect("rest")
-                    .note(fault.kind, Instant::now());
+                    .note(fault.kind, submitted, Instant::now());
                 log(
                     "tts",
                     &format!(
@@ -880,18 +901,22 @@ mod tests {
         let now = Instant::now();
         let mut rest = Rest::default();
         assert_eq!(rest.current(now), None);
-        rest.note(FaultKind::TimedOut, now);
+        rest.note(FaultKind::TimedOut, now, now);
         assert_eq!(rest.current(now), None, "one slow voice silences nobody else");
 
-        rest.note(FaultKind::OutOfCredits, now);
+        rest.note(FaultKind::OutOfCredits, now, now);
         assert_eq!(rest.current(now), Some(FaultKind::OutOfCredits));
         assert_eq!(rest.current(now + ACCOUNT_REST), None);
 
         let mut rest = Rest::default();
         let mut pauses = Vec::new();
-        for _ in 0..6 {
-            rest.note(FaultKind::Unreachable, now);
-            pauses.push((rest.after.expect("a rest").1 - now).as_secs());
+        for minute in 0..6 {
+            let at = now + Duration::from_secs(60 * minute);
+            rest.note(FaultKind::Unreachable, at, at);
+            // Another line, said before that was known, fails a little later.
+            let late = at + Duration::from_secs(1);
+            rest.note(FaultKind::Unreachable, at - Duration::from_millis(1), late);
+            pauses.push((rest.after.expect("a rest").1 - at).as_secs());
         }
         assert_eq!(pauses, [2, 4, 8, 16, 30, 30]);
     }

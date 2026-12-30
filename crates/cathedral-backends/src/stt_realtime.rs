@@ -45,7 +45,7 @@ use crate::{
     config::{RealtimeSettings, SpeechSettings},
     events::BackendSender,
     runtime::BackendRuntime,
-    websocket::{self, Socket},
+    websocket::{self, NotOpened, Socket},
     worker::truncate,
 };
 
@@ -639,7 +639,11 @@ impl WebsocketTransport {
         let bearer = format!("Bearer {api_key}");
         let socket = websocket::open(&websocket::client(), url, &[], (AUTHORIZATION, &bearer))
             .await
-            .map_err(|error| format!("RealtimeError: {error}"))?;
+            .map_err(|error| match error {
+                // The player reads this, so the status and not the page after it.
+                NotOpened::Refused { status, .. } => format!("RealtimeError: {status}"),
+                error => format!("RealtimeError: {error}"),
+            })?;
         Ok(Box::new(Self { socket }))
     }
 }
