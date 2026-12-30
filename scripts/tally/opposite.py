@@ -42,9 +42,8 @@ def plain(albedo):
     return np.minimum(np.asarray(albedo, float) / far.DARK, far.BRIGHT)
 
 
-def sacking(cloth):
-    """What hangs in the hoist, from far away: as light as the sacks near by, with some of their shade."""
-    return far.plain("sack", cloth) * 0.9
+# What hangs in the hoist, from far away: its colour there, measured against the near form, and how much of its box it fills.
+LOADS = dict(sacks=(plain((0.182, 0.115, 0.060)), 1.0), bark=(plain((0.150, 0.058, 0.040)), 1.0), buckets=(plain((0.088, 0.076, 0.062)), 0.66))
 
 
 def kind(h):
@@ -134,7 +133,17 @@ def tiled(k, wood, h, p, y, n, out, r):
     for a, b in zip(holes[::2], holes[1::2]):
         for v, high in ((a[2] - 0.05, 0.12), (a[3] + 0.05, 0.13)):
             wood.rail(face, (a[0] - 0.05, b[1] + 0.05), v, high, 0.15, p.oak * 1.2, 0.03)
-    p.clad = getattr(p, "clad", {}) | {n: sum(q[2] for q in middles) / len(middles) * 0.9}
+    # From far away the patches of a firing are still there, but not the rows.
+    patches, count, high = [], max(4, round(p.wide / 1.25)), (head - foot) / 3
+    for j in range(3):
+        for i in range(count):
+            a, b, low = p.a + p.wide * i / count, p.a + p.wide * (i + 1) / count, foot + high * j
+            tone = min(middles, key=lambda q: (q[0] - (a + b) / 2) ** 2 + 1.6 * (q[1] - low - high / 2) ** 2)[2] * 0.56
+            if patches and patches[-1][2] == low and np.array_equal(patches[-1][4], tone):
+                patches[-1][1] = b
+            else:
+                patches.append([a, b, low, low + high, tone])
+    p.clad = getattr(p, "clad", {}) | {n: patches}
     return [(a, b, lo, hi) for a, b, lo, hi in holes]
 
 
@@ -234,7 +243,7 @@ def blind_bay(k, wood, face, c, half, deep, foot, head, p, h, r):
     out = float((box.o - h.side.o) @ h.side.out)
     h.bay.append((c, half, deep, low - 0.16, head, out - deep, p.lime, p.oak, p.tiles * 0.9))
     wood.boards(box, (c - half, c + half), (low - 0.12, top), [], RED_BAY * 3.4)
-    h.shut = getattr(h, "shut", []) + [(c, 2 * half, low - 0.12, top - low + 0.12, out + 0.04, RED_BAY)]
+    h.shut = getattr(h, "shut", []) + [(c, 2 * half, low - 0.12, top - low + 0.12, out + 0.04, RED_BAY * vec(0.50, 0.37, 0.30))]
     for u in (c - half + 0.07, c + half - 0.07):
         wood.stud(box, u, (low - 0.1, top), 0.14, 0.14, p.oak, 0.02)
     for v in (low - 0.02, top - 0.06):
@@ -274,7 +283,7 @@ def firewood(k, h, p, y, out, posts, r):
                 k.dark.brush = plain((vec(0.290, 0.190, 0.105) if r.random() < 0.7 else vec(0.200, 0.150, 0.110)) * r.uniform(0.70, 1.15))
                 far_out = d + r.uniform(-0.03, 0.03)
                 k.dark.face([s.at(c + x, v + z, far_out) for x, z in ring], s.out, [(0, 0)] * 4)
-    h.wood = getattr(h, "wood", []) + [(p.a, p.b, foot + 0.95, head - 0.30, d)]
+    h.wood = getattr(h, "wood", []) + [(posts, foot + 0.30, head - 0.18, out - 0.07)]
 
 
 def buckets(k, f, r):
@@ -317,7 +326,7 @@ def coats(k, h, clear, r, where):
     k.pole(s.at(u - 1.5 * apart - 0.22, y - 0.03, d), s.at(u + 1.5 * apart + 0.22, y + 0.04, d), 0.032, OLD * 0.55, n=5)
     for way in (-1, 1):
         k.pole(s.at(u + way * 1.5 * apart, y - 0.16, d - 0.62), s.at(u + way * 1.5 * apart, y - 0.03, d + 0.10), 0.036, OLD * 0.5, n=5)
-    for i, dye in enumerate((vec(0.470, 0.420, 0.310), vec(0.235, 0.135, 0.062), vec(0.120, 0.125, 0.130))):
+    for i, dye in enumerate((vec(0.470, 0.420, 0.310), vec(0.235, 0.135, 0.062), vec(0.135, 0.120, 0.100))):
         f = s.frame(u + (i - 1) * apart, y + 0.02 * i, d).on(turn=r.uniform(-7, 7))
         n, rows = 14, [tuple(e * big for e in row) for row in ((0.13, 0.17, 0.09), (0.05, 0.25, 0.12), (-0.38, 0.240, 0.110), (-0.90, 0.32, 0.078))]
         at = lambda a, row: f.at(row[1] * cos(2 * pi * a / n), row[0], row[2] * sin(2 * pi * a / n))
@@ -404,7 +413,7 @@ def bush(k, h, clear, r, where):
         for e in (1, -1):
             k.dark.face(ring, way * e, [(0, 0)] * 4)
     k.pole(middle + UP * 0.72, middle + UP * 1.02, 0.040, HEMP, k.rope_batch, 5, 1.0)
-    h.flown = [(u, middle[1] - s.o[1] - 0.88, middle[1] - s.o[1] + 0.88, d + 2.03, d + 3.77, LEAF[1])]
+    h.flown = [(u, middle[1] - s.o[1] - 0.88, middle[1] - s.o[1] + 0.88, d + 2.03, d + 3.77, LEAF[1] * vec(0.85, 0.66, 0.95))]
     return True
 
 
@@ -589,8 +598,10 @@ def stain(k, h, r):
                 m.brush = OLD * 0.95 if oak else p.lime * 1.12
                 ring = [(edge + way * a, f), (edge + way * b, f), (edge + way * b, f + t), (edge + way * a, f + t)]
                 m.face([s.at(*e, far_out) for e in ring], s.out, [(e[1], e[0]) if oak else (e[0], -e[1]) for e in ring], probes=[s.at(*e, out + 0.30) for e in ring])
-            h.shut.append((edge + way * wide / 2, wide, f, t, out + 0.03, vec(0.330, 0.295, 0.235)))
             turn += 1
+            # From far away one sees as much of it as the posts and the shutters leave.
+            seen = wide * (0.25 if turn % 2 else 0.62)
+            h.shut.append((edge + way * (wide - seen / 2), seen, f, t, out + 0.03, vec(0.270, 0.235, 0.180)))
             if turn % 2:
                 wood.shutter(s.moved(out), edge, f, wide * 0.92, t, way, r.uniform(48, 66), vec(1.25, 0.62, 0.46))
     h.stained = True
@@ -641,13 +652,16 @@ HUNG = dict(ledge=lambda k, h, clear, r: ledge(k, h), coats=coats, sheets=sheets
 def afar(k, h):
     """The same from far away, on the simple front."""
     s = h.side
-    for a, b, low, high, d in getattr(h, "wood", ()):
-        far.flat(k.dark, s, (a, b), (low, high), d, plain((0.190, 0.140, 0.085)))
+    for posts, low, high, d in getattr(h, "wood", ()):
+        # As dark as the wood lies in there, with the posts before it.
+        far.flat(k.dark, s, (posts[0], posts[-1]), (low, high), d, plain((0.030, 0.019, 0.011)))
+        for u in posts[1:-1]:
+            far.flat(k.oak, s, (u - 0.09, u + 0.09), (low, high), d + 0.06, OLD * 0.7)
     for u, low, high, near, off, dye in getattr(h, "flown", ()):
         k.dark.brush = plain(dye * 0.85)
         ring = [s.at(u, low, near), s.at(u, low, off), s.at(u, high, off), s.at(u, high, near)]
         for way in (1, -1):
-            k.dark.quad(*ring, normal=s.along * way)
+            k.dark.quad(*(p + s.along * 0.01 * way for p in ring), normal=s.along * way)
     for u, wide, low, high, out, gable, holes in getattr(h, "leaves", ()):
         # The windows are cut out of the coat here too.
         rows = sorted((f, t) for _, _, f, t in holes)
@@ -655,18 +669,23 @@ def afar(k, h):
             b = min(b, high)
             # Over the eaves they lie on the gable, as near by.
             for low_, top, d in ((a, min(b, h.eave - 0.2), out), (max(a, h.eave - 0.2), b - 0.07, gable)):
-                if top - low_ > 0.15:
+                if top - low_ > 0.15 and d == out:
                     far.flat(k.dark, s, (u - wide / 2, u + wide / 2), (low_, top), d + 0.06, plain(LEAF[0] * 0.92))
+                elif top - low_ > 0.15:
+                    # Its corners are under the roof. It is as light as the middle of the gable.
+                    p = min(h.parts, key=lambda p: abs(u - p.mid) - p.wide / 2)
+                    k.dark.brush = plain(LEAF[0] * 0.92)
+                    k.dark.quad(*(s.at(x, y, d + 0.06) for x, y in ((u - wide / 2, low_), (u + wide / 2, low_), (u + wide / 2, top), (u - wide / 2, top))), normal=s.out, probes=[s.at(u * 0.4 + p.mid * 0.6, low_ + (top - low_) * 0.4, d + 0.4)] * 4)
     for c, wide, foot, tall, d, dye in getattr(h, "shut", ()):
         far.flat(k.dark, s, (c - wide / 2, c + wide / 2), (foot, foot + tall), d, plain(dye * 0.88))
     if hasattr(h, "full"):
         c, w, foot, high, out = h.full
-        k.plain(k.dark, s.frame(c, foot, out), (-w / 2, w / 2), (0, high), (-0.05, 0.35), plain((0.200, 0.160, 0.105)), skip="b", spread=0)
+        k.plain(k.dark, s.frame(c, foot, out), (-w / 2, w / 2), (0, high), (-0.05, 0.35), plain((0.078, 0.047, 0.025)), skip="b", spread=0)
     for a, b, low, high, d in getattr(h, "drawn", ()):
         far.flat(k.dark, s, (a, b), (low, high), d, plain((0.105, 0.095, 0.080)))
     if hasattr(h, "trap"):
         u, low, foot, d = h.trap
-        k.plain(k.dark, s.frame(u, low, d), (-0.3, 0.3), (0, foot - low), (-0.3, 0.3), plain((0.260, 0.215, 0.145)), skip="u", spread=0)
+        k.plain(k.dark, s.frame(u, low, d), (-0.3, 0.3), (0, foot - low), (-0.3, 0.3), plain((0.185, 0.128, 0.072)), skip="u", spread=0)
     if hasattr(h, "stained"):
         # The gables are as pale as near by. They have their corners at the eaves too, so it goes by the whole face.
         for name, share, mean in (("plaster", 0.82, vec(0.378, 0.306, 0.182)), ("oak", 0.45, vec(0.26, 0.19, 0.12))):

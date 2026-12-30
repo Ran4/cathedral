@@ -115,7 +115,8 @@ def front(h):
             clad = getattr(p, "clad", {}).get(storey)
             if clad is not None:
                 # A wall hung with tiles (`opposite.py`).
-                flat(k.dark, s, (p.a, p.b), (foot, head), out - 0.02, np.minimum(clad / DARK, BRIGHT))
+                for a, b, low, high, tone in clad:
+                    flat(k.dark, s, (a, b), (low, high), out - 0.09, np.minimum(tone / DARK, BRIGHT))
             else:
                 flat(k.oak if boards else k.plaster, s, (p.a, p.b), (foot, head), out - 0.09, p.oak * 0.75 if boards else p.lime * 0.85)
             flat(k.oak, s, (p.a, p.b), (foot, foot + 0.34), out + 0.03, wood, 0)
@@ -176,10 +177,13 @@ def front(h):
         k.tile.face([s.at(c - half, foot, wall - 0.9), s.at(c + half, foot, wall - 0.9), s.at(c, peak, wall - 0.9)], -s.out, [(-half, 0), (half, 0), (0, foot - peak)])
     for u, foot, drop, out in h.long:
         k.beam(s.at(u, foot - drop, 0.08), s.at(u, foot, out * 0.8), 0.16, 0.18, h.parts[0].oak * 0.8, chip=0, ends=False)
+    # What hangs in it has its colour and its breadth from `opposite.py`, across from the wall of the city.
+    load, full = getattr(h, "load", (vec(0.75, 0.56, 0.36), 1.0))
     for u, root, tip, reach, wall, low, size, tone in h.hung:
+        size = (size[0] * full, size[1], size[2] * full)
         k.beam(s.at(u, root, wall - 0.3), s.at(u, tip, reach), 0.24, 0.30, vec(0.42, 0.42, 0.42) * tone, chip=0)
         f = s.frame(u, low, reach - 0.25)
-        k.plain(k.dark, f, (-size[0] / 2, size[0] / 2), (0, size[1]), (-size[2] / 2, size[2] / 2), getattr(h, "load", vec(0.75, 0.56, 0.36)), spread=0)
+        k.plain(k.dark, f, (-size[0] / 2, size[0] / 2), (0, size[1]), (-size[2] / 2, size[2] / 2), load, spread=0)
         k.plain(k.dark, f, (-0.02, 0.02), (size[1], tip - low - 0.2), (-0.02, 0.02), vec(0.6, 0.45, 0.3), skip="ud", spread=0)
     for u, arm_y, out, near, wide, high, middle, tone in h.boards:
         k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0, ends=False)

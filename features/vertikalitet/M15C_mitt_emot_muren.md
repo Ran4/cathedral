@@ -47,7 +47,8 @@ Kontrollerat 2026-12-30 i `wallfoot_north.py` och `wallfoot_south.py`, för de f
   packen).
 * **Inga hinder.** Allt som sticker ut hänger minst 2,6 m över gatan, eller ligger plant mot väggen. Näten behöver inte bakas om för fronterna.
 * **Ingen ny materialsort, ingen ny textur, inget högre hus, ingen ny person.**
-* **Enkel form** från 95 m. Det egna finns med där också: vedens yta, luckornas färg, bladen med hål för fönstren, lakanen, rockarna och balarna.
+* **Enkel form** från 95 m. Det egna finns med där också: vedens yta, luckornas färg, bladen med hål för fönstren, lakanen, rockarna, balarna, och
+  pannorna i fält med sina fönster. Färgerna på det är mätta mot den nära formen i Blender på dagen.
 * **Spak:** `CATHEDRAL_NO_FRONTS=across_masons,across_kiln,across_moulds,across_river_gates,across_loads,across_sacks,across_bark`. Varje fil hör till en plats eller två som man ser
   tillsammans, så att den kan mätas med dem.
 
@@ -58,9 +59,9 @@ Trianglar utan markens del, med `scripts/tally/fronts.py`. Taket är 15 000 när
 | Fil | Nära | På håll |
 |---|---:|---:|
 | `across_masons` | 4 613 | 235 |
-| `across_kiln` | 14 622 | 505 |
+| `across_kiln` | 14 622 | 595 |
 | `across_moulds` | 5 464 | 273 |
-| `across_river_gates` | 13 142 | 738 |
+| `across_river_gates` | 13 142 | 764 |
 | `across_loads` | 11 656 | 411 |
 | `across_sacks` | 8 953 | 523 |
 | `across_bark` | 5 188 | 310 |
