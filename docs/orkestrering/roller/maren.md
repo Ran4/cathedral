@@ -22,7 +22,7 @@ Specar: `features/vertikalitet/M16_vaster_falt.md` (54). För 55 finns ingen än
 | Gren | SHA | Vad |
 |---|---|---|
 | `vertical/t10-mittemot-55` | se sista raden i filen | 55, WIP. Ligger på 54 som den var `3305923` |
-| `vertical/t10-vasterfalt-54` | integr får SHA i en leverans i dag | bilds tre ändringar i 1243. Hanteras här |
+| `vertical/t10-vasterfalt-54` | `bd7c4115e1dcf7a02386b28001a75d4a41673003` | bilds tre ändringar i 1243, levererade i 1247. Hanteras här |
 
 **55 är inte packad på riktigt, inte kompilerad och inte sedd i spelet.** Räknereglerna i `fronts.py` är gröna för alla sju. Tre av sju platser är ritade en gång i Blender, som utkast.
 
