@@ -504,7 +504,8 @@ class Graph:
             return leaf
         # No clear straight driveway: A* to the nearest node by distance.
         way = self.led.get(cell)
-        if way and way[-1] in self.node_at and all(map(self.surface.segment_walkable, way, way[1:])):
+        crooked = way and way[-1] in self.node_at and not self.surface.segment_walkable(cell, way[-1])
+        if crooked and all(map(self.surface.segment_walkable, way, way[1:])):
             self.lead(way, half_width)
             return leaf
         tree = self.kdtree()
