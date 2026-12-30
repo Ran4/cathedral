@@ -71,6 +71,12 @@ utan glans, men landsvägen bara mörkare. Rutan står i `LIME_GATE` och ett pro
 **Ändras vagnarnas väg eller nätet: kör `mask.py`.** Hjulens avstånd är detsamma som vagnens (`TRACK`), och ett prov
 håller ihop dem.
 
+**Öppna ytor** (odlingar, gårdar och golven under det som står där) ligger i `scripts/gator/plots.tsv`, en rad per yta: namn, ägare, stad, mark och hörn.
+Kolumnerna står i `plots.py`. Stenen, rännstenen, pölarna och hjulspåren slutar vid dem. I kartan får de avståndet fyra meter till gatans
+kant och till vagnarnas väg, och där ingen vagn kommer nära säger kanalen för slitaget i stället vad marken är: 0 är vanlig mark, en halv är mark
+utan pölar och 1 är grävd jord. **Shadern och de två bilderna måste därför bytas tillsammans.** `mask.py --plots` kontrollerar raderna på någon
+sekund, och provet `the_stone_ends_at_open_ground` jämför bilderna med filen.
+
 Skuggaren läser det lagret bildpunkt för bildpunkt och räknar själv övergången. Kortets egen filtrering går i 256
 steg, och här är en bildpunkt en halv meter, så spårens kanter blev ett rutnät. Spårens skärpa går efter hur mycket av
 marken en bildpunkt tar *tvärs över* spåret. Ser man längs gatan är det mycket mindre än på längden.
