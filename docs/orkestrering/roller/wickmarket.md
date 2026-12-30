@@ -26,30 +26,14 @@
 
 ## 3. Kvar, i ordning
 
-**Godkänt av orkestratorn 2026-12-29: alla sju platser.** "Kärran i kedja bakom galler, avtalet på varje bjälke och kroken som är tom är precis rätt sorts saker." Bild har inte sett förslaget än.
+**Läge 2026-12-30:** alla 19 sträckorna är ritade i Blender, har fått ja av granskaren (`scripts/bild/granskning-55.md`) och orkestratorn, och är packade och incheckade i `0b48a31d` på `claude/project-thread-txc8ud`. Tråden som slår ihop 55 har fått dem. **Inget är sett i spelet eller mätt.** Sadlarna har ingen tom krok längre: en grimma hänger över en tom plats på stången, för den tomma kroken finns på övningsplatsen i norr. Rasmus har fått bildbladet och behöver inte svara.
 
-| | Plats | Filer | Bild i Blender |
-|---:|---|---|---|
-| 1 | Det gamla Stone House, stallet och bommen | `wall_river`, `wall_loads` | bra. Rita om för kopparkittel och segel |
-| 2 | Säckarna och arrendena | `wall_slips`, `wall_sacks` | rita om: linet såg ut som en damm, säckarna som fanor |
-| 3 | Barkkvarnen | `wall_bark` | bra. Rita om för barkens ändar och oxens ring |
-| 4 | Stöttorna över gränden | `wall_shores` | bra |
-| 5 | Renns torra rum, båten | `wall_boat` | bra. Brädornas färg är dämpad efteråt |
-| 6 | Packsadlarna | `wall_saddles` | **rita om:** platsen är vänd mot muren, för gatan går där |
-| 7 | Handkärrans hus | `wall_barrow` | klar |
-| – | De tio emellan | `reed watch yarn byre corner west mended alley ovens stair` | aldrig ritade i Blender, bara i `fort.py` |
+1. **Gångnätet bakas om** med mina hinder: `indata/hinder-55-soder-form.tsv`, 225 i varje stad, eller ur `.tsv`-filerna. Alla heter `thing`. **Till dess är `what_stands_on_the_street_is_in_nobodys_way` röd,** för 65 hinder i den klättrande staden och 61 i den platta står närmare gånglinjerna än nätet tillåter. Sänk inte kravet.
+2. **Kör `scripts/gator/mask.py`** efter bakningen, en gång för alla.
+3. **Mät** med `CATHEDRAL_NO_FRONTS=wall_river` och så vidare. Högst 0,2 ms per plats.
+4. **Se nattens bilder** ur spelet mot bilderna ur Blender, och rätta det som skiljer.
 
-Räcker tiden inte stryks 7, 6, 5. Bildblad: `scripts/murfot_soder/indata/ritat-i-blender-2026-12-30.jpg` (före rättelserna) och `efter-rattelserna-snabbritare.jpg`.
-
-1. **Slå in 54** (`vertical/t0-bygge-54`), som har stadsmuren, gators ytor och nya gator. Krock väntas i `plots.tsv`: behåll allas rader. Slå också in gators `vertical/t10-vastergatan-55` (`43e01b1`), gatans nya linje i väster.
-2. **Rita om** och skicka förslaget till bild: en rad per plats med det man ser. `forslagsblad.py` gör bladet.
-3. **Efter ja:** `lista.sh STRÄCKA hel` för alla 19. Checka in `assets/places/wall_*.bin` och `.tsv`.
-4. **Kör `provrader.py`** och jämför med `PLACES`. Kör sedan `cargo test` på `city::fronts`, `city::roofs` och `weather`.
-5. **Gångnätet bakas om** med mina hinder: `indata/hinder-55-soder-form.tsv`, 224 i varje stad, eller ur `.tsv`-filerna. Alla heter `thing`. **Till dess är `what_stands_on_the_street_is_in_nobodys_way` röd,** för 65 hinder i den klättrande staden och 61 i den platta står närmare gånglinjerna än nätet tillåter. Sänk inte kravet.
-6. **Kör `scripts/gator/mask.py`** efter bakningen, en gång för alla.
-7. **Mät** med `CATHEDRAL_NO_FRONTS=wall_river` och så vidare. Högst 0,2 ms per plats.
-
-**Måtten som gäller:** högst 15 000 trianglar nära och 1 000 på håll per sträcka, inget längre än 45 m från sträckans mitt, 3,2 m fritt där vagnar går, inga nya personer, materialsorter eller högre hus, och allt ska hålla i båda städerna. Störst nära är `wall_slips` med 14 421, störst på håll `wall_sacks` med 952.
+**Måtten som gäller:** högst 15 000 trianglar nära och 1 000 på håll per sträcka, inget längre än 45 m från sträckans mitt, 3,2 m fritt där vagnar går, inga nya personer, materialsorter eller högre hus, och allt ska hålla i båda städerna. Störst nära är `wall_slips` med 14 747, störst på håll `wall_sacks` med 968.
 
 **Kameror:** `indata/kameror-55-soder.tsv`, 18 stycken med timme. En per plats är märkt VYN SOM AVGÖR. Bild tar dessutom om sina 52 (`kv-…`), där mina viktigaste är `kv-S-07` (−336; −58,3), `kv-N-01` (319; 293), `kv-S-04` (−332; −232) och `kv-V-03` (182; 338). **`kv-V-03` till `V-08` står i eller utanför muren.** Nya lägen: (182,4; 333,6), (126,4; 331,6), (70,3; 333,4), (14,2; 333,6), (−41,9; 333,4), (−98,1; 332,4), alla mot söder.
 

@@ -39,10 +39,12 @@ det som står på marken ner till den, för jorden ligger lite under gatan. En a
 | `P scripts/tally/fronts.py wall_moulds` | trianglar nära och på håll. Raden `WRONG` får inte komma |
 | `stoppar.py [sträcka …]` | hörn mellan 0,22 och 2,58 m som inget hinder täcker |
 | `hinder.py` | hinder för nära gångnätet, en dörr eller en plats där någon står |
+| `personer.py` | att alla i rollistan börjar dagen minst 0,61 m från varje hinder. `hinder.py` ser dem inte. Flytta saken, aldrig personen |
 | `gang.py` | provet om gångvägar i båda städerna |
 | `tak.py` | taken som stoppar regnet |
 | `krock.py` | det som möter murens strävpelare. Tak och högar får göra det |
 | `svavar.py` | delar som inget bär. Virkesstaplarna och riset ger falska träffar |
 | `ingang.py [scripts/murfot/indata/mal2.json]` | att spelaren kommer in genom grindarna |
+| `scripts/murfot_soder/farg.py NAMN …` | färger över 4, som inte går i filen. Ska vara tyst |
 | `prova_vagar.py` | vägarna i Rust-provet `one_goes_in_at_the_gates_by_the_wall` |
 | `uv run --script scripts/gator/mask.py --plots` | ytorna i `scripts/gator/plots.tsv` |

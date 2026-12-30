@@ -250,9 +250,9 @@ def pales(k, foot, line, high, r, tone, inside):
             t += w + r.uniform(0.018, 0.045)
 
 
-def wattle(k, foot, line, high, r, tone, inside):
+def wattle(k, foot, line, high, r, tone, inside, thick=0.18):
     """Hazel rods woven between stakes."""
-    barred(k, foot, line, high + 0.18)
+    barred(k, foot, line, high + 0.18, thick)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD, 0)
     tone = tone * BRUSH * 2.0 / OLD
@@ -281,9 +281,9 @@ def wattle(k, foot, line, high, r, tone, inside):
                 k.oak.face(p, s.out * way, [(4.2 * y0, 0), (4.2 * y0, -long), (4.2 * y1, -long), (4.2 * y1, 0)], tones=[near, off, off, near], probes=[q + s.out * way * 0.25 for q in p])
 
 
-def rails(k, foot, line, high, r, tone, inside):
+def rails(k, foot, line, high, r, tone, inside, thick=0.26):
     """Split rails between posts, for what has four legs."""
-    barred(k, foot, line, high + 0.16, 0.26, 0.24)
+    barred(k, foot, line, high + 0.16, thick, 0.24)
     if foot.afar:
         for y in (0.42, high - 0.08):
             sheet(k.oak, foot, line, y - 0.06, y + 0.06, tone, 0)
@@ -346,15 +346,17 @@ def doors(k, foot, line, high, r, tone, inside):
 KINDS = dict(pales=pales, wattle=wattle, rails=rails, stones=stones, doors=doors)
 
 
-def fence(k, foot, line, kind="pales", high=1.2, gate=None, r=None, tone=1.0, inside=1):
+def fence(k, foot, line, kind="pales", high=1.2, gate=None, r=None, tone=1.0, inside=1, thick=None):
     """A fence along `line`, its corners as (u, d), of "pales", "wattle", "rails", "stones" or old "doors". `gate` is how far along it the middle of the gate is, how wide that is, and by
-    how many degrees it stands open. `inside` 1 has the posts on the left of one who goes along the line, and -1 on the right."""
+    how many degrees it stands open. `inside` 1 has the posts on the left of one who goes along the line, and -1 on the right.
+    `thick` is for one of "wattle" or "rails" that stands a little askew: the ways of the city are baked in cells of 25 cm, and what stops a body
+    may fall between two rows of them if it is thinner than that. Then people walk through it. It is only what stops them, and nothing that is seen."""
     line = [foot.xz(*q) for q in line]
     long, tone = length(line), GREY * 1.25 * tone
     parts = [(0.0, long)] if gate is None else [(0.0, gate[0] - gate[1] / 2), (gate[0] + gate[1] / 2, long)]
     for a, b in parts:
         if b - a > 0.3:
-            KINDS[kind](k, foot, cut_out(line, a, b), high, r, tone, inside)
+            KINDS[kind](k, foot, cut_out(line, a, b), high, r, tone, inside, **({"thick": thick} if thick else {}))
     if gate is None:
         return
     a, b = cut_out(line, *(gate[0] + e * gate[1] / 2 for e in (-1, 1)))[:: 1][0], cut_out(line, *(gate[0] + e * gate[1] / 2 for e in (-1, 1)))[-1]
@@ -364,16 +366,16 @@ def fence(k, foot, line, kind="pales", high=1.2, gate=None, r=None, tone=1.0, in
         g = foot.y(*q)
         k.beam(s.at(u, g - 0.35, 0), s.at(u, g + tall, 0), 0.17, 0.17, tone * 0.85, up=s.out, chip=0 if foot.afar else 0.02)
         foot.stops(k, s, (u - 0.10, u + 0.10), (-0.10, 0.10), tall)
-    leaf(k, foot, a, b, gate[2], min(high, 1.25), kind, r, tone, inside)
+    leaf(k, foot, a, b, gate[2], min(high, 1.25), kind, r, tone, inside, thick or 0.16)
 
 
-def leaf(k, foot, a, b, open_, high, kind, r, tone, inside):
+def leaf(k, foot, a, b, open_, high, kind, r, tone, inside, thick=0.16):
     """The leaf of a gate. It hangs in the post at `a`."""
     t, w = radians(open_) * inside, np.array(b, float) - np.array(a, float)
     w = np.array((w[0] * cos(t) + w[1] * sin(t), w[1] * cos(t) - w[0] * sin(t)))
     s, wide = foot.plane(a, np.array(a, float) + w, inside)
     u0, u1, g = 0.10, wide - 0.09, max(foot.y(*a), foot.y(*(np.array(a, float) + w))) + 0.07
-    foot.stops(k, s, (u0 - 0.03, u1 + 0.03), (-0.08, 0.08), high + 0.14)
+    foot.stops(k, s, (u0 - 0.03, u1 + 0.03), (-thick / 2, thick / 2), high + 0.14)
     if foot.afar:
         for way in (1, -1):
             far.flat(k.oak, Side(s.o, s.along, s.out * way), (u0, u1), (g, g + high), 0.01, tone * (0.75 if kind in ("pales", "stones", "doors") else 0.5))
