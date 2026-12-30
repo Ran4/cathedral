@@ -141,8 +141,10 @@ def far(piece, crown=True):
                 # As many as `crown` draws for a tooth, or others would be lost here.
                 r.random(4 if full else 2)
                 if not lost:
-                    half = pitch / 2 if full else 0.80
-                    w.slab(k, k.wall, s, (c - half, c + half), (y + 0.72, y + 1.95), d, base(c, 9.0) * 0.82, "fb", 42, y + 2.3)
+                    w.slab(k, k.wall, s, (c - 0.80, c + 0.80), (y + 0.72, y + 1.95), d, base(c, 9.0) * 0.82, "fb", 42, y + 2.3)
+                if full:
+                    # What was built up on both sides of it is darker, and goes on behind it.
+                    w.slab(k, k.stone, s, (c - pitch / 2, c + pitch / 2), (y + 0.72, y + 1.76), (d[0] + 0.05, d[1] - 0.06), w.RUBBLE * 0.80, "fb", 43, y + 4.0)
     if piece.edge == 2:
         s = w.faces(piece)[0]
         mid = Side(s.o - s.out * THICK / 2, s.along, s.out)

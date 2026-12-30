@@ -16,6 +16,8 @@ import wall_plan  # noqa: E402
 from wall_plan import REACH, THICK, WALK  # noqa: E402
 
 FOOT = -1.2
+# How high the plinth is, up to its slope.
+PLINTH = 0.62
 # How far the walk stands out over the wall on both sides, and how thick it is.
 OVER, FLOOR = 0.75, 0.24
 # How the stone of a side differs from that of the gates: by the river it is grey of mud, by the fields yellow.
@@ -63,7 +65,7 @@ def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None):
     inside = lambda u: span is None or span[0] + 0.05 < u < span[1] - 0.05
 
     def stone(u0, u1, y0, y1, d):
-        k.tint(k.cut, base((u0 + u1) / 2, (y0 + y1) / 2) / WALL * CUT * vec(0.98, 0.90, 0.93) * r.uniform(0.84, 1.08), 0.0)
+        k.tint(k.cut, base((u0 + u1) / 2, (y0 + y1) / 2) / WALL * CUT * vec(1.00, 0.935, 0.885) * r.uniform(0.84, 1.08), 0.0)
         q = [(u0 + 0.004, y0 + 0.004), (u1 - 0.004, y0 + 0.004), (u1 - 0.004, y1 - 0.004), (u0 + 0.004, y1 - 0.004)]
         p = sunk(q, d)
         k.cut.face(p, s.out, [(u, -y) for u, y in q], tones=list(soiled(stains(p, None, None, seed))))
@@ -98,7 +100,7 @@ def filled(k, s, rows, base, seed, sag=None, fill=FILL, span=None):
             for u, v in ((a, above[2] - 0.3), (above[3] + 0.3, b)):
                 if v - u > 0.4:
                     bed(u, v, y1, 0.09, 0.13)
-        if below is None and y0 > 0.1:
+        if below is None and y0 > PLINTH + 0.1:
             bed(a - 0.12, b + 0.12, y0, 0.14, 0.08)
 
 
@@ -116,12 +118,12 @@ def gap(r, u, wide, foot, count):
 
 
 def gaps(piece, inner, bare, holes):
-    """Where a piece of the wall was filled. Half of the places are at its foot, where carts and floods come."""
+    """Where a piece of the wall was filled. Half of the places begin at the plinth, where carts and floods come."""
     r = np.random.default_rng(2600 + 100 * piece.edge + 10 * inner + 1000 * piece.run + piece.first)
     u, out = piece.u0 + r.uniform(1.5, 9.0), []
     while u < piece.u1 - 3.0:
         wide = r.uniform(1.8, 5.4)
-        rows = gap(r, u, wide, -0.3 if r.random() < 0.5 else r.uniform(1.2, 6.8), int(r.integers(4, 9)))
+        rows = gap(r, u, wide, PLINTH if r.random() < 0.5 else r.uniform(1.4, 6.8), int(r.integers(4, 9)))
         a, b = min(row[2] for row in rows) - 0.7, max(row[3] for row in rows) + 0.7
         free = not any(lo < b and hi > a for lo, hi in bare) and not any(h[0] < b and h[1] > a for h in holes)
         if a > piece.u0 and b < piece.u1 and free and len(rows) > 2:
@@ -134,7 +136,7 @@ def face(k, piece, s, inner, holes=(), sag=None, bare=(), wash=None, more=()):
     """One side of a piece of the wall. Nothing stands out from it in `bare`, as (from, to) along it. `more` are gaps that somebody
     has chosen a place for."""
     u, seed = (piece.u0, piece.u1), 5000 + 100 * piece.edge + 10 * inner
-    coursed(k, s, u, (FOOT, WALK), campaign(piece.edge, inner), holes, piece.bay / 5, seed, WALK, 0.0, seams=seed + 7 * piece.first + piece.run, sag=sag,
+    coursed(k, s, u, (FOOT, WALK), campaign(piece.edge, inner), holes, piece.bay / 4, seed, WALK, 0.0, seams=seed + 7 * piece.first + piece.run, sag=sag,
             wash=wash, marks=(0.4, 0.8, 1.2, 1.6, 2.1) if wash else ())
     for i, rows in enumerate([*gaps(piece, inner, bare, holes), *more]):
         filled(k, s, rows, campaign(piece.edge, inner), seed + 50 * piece.first + i, sag)
@@ -152,7 +154,7 @@ def face(k, piece, s, inner, holes=(), sag=None, bare=(), wash=None, more=()):
             k.iron.brush, k.iron.shift = vec(0.30, 0.25, 0.2), np.zeros(2)
             k.iron.quad(*(s.at(x + a, h + b, 0.006) for a, b in ((-0.075, -0.08), (0.075, -0.08), (0.075, 0.08), (-0.075, 0.08))), normal=s.out)
     # Pits of the hail, above the eyes, and stones that were set in anew.
-    for _ in range(int((u[1] - u[0]) * (0.75 if not inner else 0.45))):
+    for _ in range(int((u[1] - u[0]) * (0.55 if not inner else 0.35))):
         x, y = r.uniform(*u), 13.4 - 9.5 * r.random() ** 1.7
         w, h = r.uniform(0.28, 0.62), r.uniform(0.18, 0.34)
         if free(x) and u[0] + 0.5 < x < u[1] - 0.5:
@@ -165,7 +167,7 @@ def foot_of(edge):
     return WALL * vec(*TONES[edge]) * 0.80
 
 
-def plinth(k, s, piece, free=lambda x: True, high=0.62, out=0.15, wash=None):
+def plinth(k, s, piece, free=lambda x: True, high=PLINTH, out=0.15, wash=None):
     """The foot of the wall stands a little farther out, and throws the rain off."""
     us = np.linspace(piece.u0, piece.u1, piece.count * 2 + 1)
     for a, b in zip(us, us[1:]):
