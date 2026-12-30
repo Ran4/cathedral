@@ -91,15 +91,18 @@ def face(k, piece, s, inner, holes=(), sag=None, new=None, soot=(), bare=()):
             k.cut.quad(*(s.at(x + a, y + b, 0.010) for a, b in ((-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h))), normal=s.out)
 
 
+def foot_of(edge):
+    """The colour of the plinth. By the river it stood in the mud every spring."""
+    return WALL * vec(*TONES[edge]) * (vec(0.44, 0.50, 0.40) if edge == 4 else 0.80)
+
+
 def plinth(k, s, piece, free=lambda x: True, high=0.62, out=0.15):
     """The foot of the wall stands a little farther out, and throws the rain off."""
     us = np.linspace(piece.u0, piece.u1, piece.count * 2 + 1)
     for a, b in zip(us, us[1:]):
         if not free((a + b) / 2):
             continue
-        # By the river it stood in the mud every spring.
-        base = WALL * vec(*TONES[piece.edge]) * (vec(0.44, 0.50, 0.40) if piece.edge == 4 else 0.80)
-        k.wall.brush, k.wall.shift = base, np.zeros(2)
+        k.wall.brush, k.wall.shift = foot_of(piece.edge), np.zeros(2)
         for (y0, d0), (y1, d1) in (((FOOT, out), (high, out)), ((high, out), (high + 0.16, 0.0))):
             q = [s.at(a, y0, d0), s.at(b, y0, d0), s.at(b, y1, d1), s.at(a, y1, d1)]
             k.wall.face(q, s.way(0, out if d1 < d0 else 0, 0.16 if d1 < d0 else 1), [(a, -y0), (b, -y0), (b, -y1 - 0.1), (a, -y1 - 0.1)], tones=list(soiled(stains(q, None, 0.0, 9))))

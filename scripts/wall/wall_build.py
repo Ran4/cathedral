@@ -38,9 +38,12 @@ def close(k, piece, u, way, crown, far=False):
     city, country = w.faces(piece)
     s = Side(city.at(u, 0), -city.out, -city.along * way)
     tone, seed = w.campaign(piece.edge, True)(u + way, 3.0), 5900 + 20 * piece.edge + 2 * piece.run + (way > 0)
+    # The river has been here too.
+    wet = wall_traits.silt(lambda x, y: tone) if piece.edge == 4 else (lambda x, y: tone)
+    dirt = lambda x, y: wet(u, y)
     if far:
-        k.wall.brush, k.wall.shift = tone, np.zeros(2)
         for y0, y1 in ((w.FOOT, 2.0), (2.0, WALK)):
+            k.wall.brush, k.wall.shift = np.asarray(dirt(0, (y0 + y1) / 2), float), np.zeros(2)
             q = [(0, y0), (THICK, y0), (THICK, y1), (0, y1)]
             p = [s.at(*e) for e in q]
             k.wall.face(p, s.out, [(x, -y) for x, y in q], tones=list(soiled(stains(p, WALK, 0.0, 3))))
@@ -48,10 +51,15 @@ def close(k, piece, u, way, crown, far=False):
             k.cut.brush, k.cut.shift = CUT * 0.72, np.zeros(2)
             k.cut.quad(s.at(x[0], 0, 0.02), s.at(x[1], 0, 0.02), s.at(x[1], WALK, 0.02), s.at(x[0], WALK, 0.02), normal=s.out)
     else:
-        w.coursed(k, s, (0, THICK), (w.FOOT, WALK), tone, step=1.6, seed=seed, top=WALK, foot=0.0, clear=0.08)
+        w.coursed(k, s, (0, THICK), (w.FOOT, WALK), dirt, step=1.6, seed=seed, top=WALK, foot=0.0, clear=0.08)
         w.ledge(k, s, (0, THICK), WALK - 0.30, 0.28, 0.12, CUT * 0.92, 4.0)
         for f in (city, country):
             w.quoins(k, f.at(u, 0), (f.along * way, -f.out), (0.0, WALK - 0.30))
+            # The ends of the plinth and of the string under the walk, that stand out from the wall.
+            k.wall.brush, k.wall.shift = w.foot_of(piece.edge), np.zeros(2)
+            k.wall.face([f.at(u, w.FOOT, 0), f.at(u, w.FOOT, 0.15), f.at(u, 0.62, 0.15), f.at(u, 0.78, 0)], s.out, [(0, -w.FOOT), (0.15, -w.FOOT), (0.15, -0.62), (0, -0.78)])
+            k.cut.brush, k.cut.shift = CUT * 0.92, np.zeros(2)
+            k.cut.quad(f.at(u, WALK - 0.30, 0), f.at(u, WALK - 0.30, 0.20), f.at(u, WALK - 0.02, 0.20), f.at(u, WALK - 0.02, 0), normal=s.out)
     if crown and piece.edge != 2:
         # And the end of the battlements.
         y, d = WALK + w.FLOOR, (w.OVER - 0.46, w.OVER)

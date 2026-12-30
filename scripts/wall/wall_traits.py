@@ -191,7 +191,8 @@ def roofed(k, piece, s_in):
             q = [mid.at(u - 0.004, low[1], way * low[0]), mid.at(e + gap, low[1], way * low[0]), mid.at(e + gap, high[1], way * high[0]), mid.at(u - 0.004, high[1], way * high[0])]
             k.oak.quad(*q, normal=mid.way(0, wide, way * (ridge - eave)))
             k.oak.brush = OAK * 0.55
-            k.oak.quad(*(p - UP * 0.035 for p in q), normal=-mid.way(0, wide, way * (ridge - eave)))
+            # All in one plane, or one sees the sky between two that do not lie alike.
+            k.oak.quad(*(p - UP * (0.035 + lift) for p in q), normal=-mid.way(0, wide, way * (ridge - eave)))
             u = e
     k.beam(mid.at(piece.u0, ridge + 0.02, 0), mid.at(piece.u1, ridge + 0.02, 0), 0.26, 0.10, OAK * 1.2, chip=0, cut=4.0)
     # The hoardings: panels of boards on edge, and the timbers that carry them.
