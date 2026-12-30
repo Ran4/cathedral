@@ -534,13 +534,13 @@ def river_gates(k, foot, r):
     paddle(k, foot, 403.2, r, seed=1, worn=True)
     paddle(k, foot, 411.0, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
-    posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.15), (387.0, 8.6, 3.30), (397.2, 12.4, 3.15)]
+    posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.24), (387.0, 8.6, 3.34), (397.2, 12.4, 3.24)]
     for u, d, high in posts:
         post(k, foot, u, d, high, r)
     ring = (401.2, 1.6, 3.3)
     # The lines hang over the heads of all. A sheet stops nobody.
     washing(k, foot, [(376.0, 4.2, 2.98), (387.0, 8.6, 3.18), ring], r, 5)
-    washing(k, foot, [(376.6, 12.6, 3.03), (387.0, 8.6, 3.12), (397.2, 12.4, 3.03)], r, 8)
+    washing(k, foot, [(376.6, 12.6, 3.12), (387.0, 8.6, 3.18), (397.2, 12.4, 3.12)], r, 8)
     # Her copper, under a roof of boards, with a tub and wood.
     def boil(k, foot, s, u, d, high, r):
         c, b = u[0] + 1.0, d[1] - 0.95
