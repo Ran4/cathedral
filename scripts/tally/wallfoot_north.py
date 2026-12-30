@@ -177,6 +177,16 @@ def core(k, foot, u, d, size, tall, r, old=0.0):
         stop(k, foot, around(*foot.xz(u, d), size * 0.98), f.o[1] - 0.3, f.o[1] + y[-1] + 0.05)
 
 
+def crumbled(m, first, r):
+    """What was drawn in `m` since `first` with four corners to each piece gets the light of lumps, not that of cloth."""
+    for i in range(first, len(m.p) - 3, 4):
+        way = np.cross(m.p[i + 2] - m.p[i], m.p[i + 3] - m.p[i + 1])
+        way = unit(way if way @ m.n[i] > 0 else -way)
+        tone = r.uniform(0.78, 1.22)
+        for j in range(i, i + 4):
+            m.n[j], m.c[j] = way, m.c[j] * tone
+
+
 def shards(k, foot, u, d, wide, high, r, old=0.0, count=50):
     """A heap of broken clay."""
     f = foot.side(u, d).frame(0, foot.ground(u, d) - 0.04, 0)
@@ -918,7 +928,7 @@ def potters(k, foot, r):
         k.plain(k.oak, f.on(x, 0.345, 0, turn=0 if foot.afar else r.uniform(-4, 4)), (0, 0.27 if not foot.afar else 0.56), (0, 0.04), (-1.25, 1.22), GREY * (1.3 if foot.afar else r.uniform(1.0, 1.6)))
     foot.stops(k, s, (-1.85, 1.85), (-1.3, 1.3), 0.45)
     cordwood(k, foot, (178.6, 182.0), (9.4, 10.4), 1.35, r)
-    faggots(k, foot, (178.4, 182.2), (11.6, 12.8), 4, r)
+    faggots(k, foot, (178.4, 182.2), (11.6, 12.8), 3, r)
     fence(k, foot, [(154.4, 0.5), (154.4, 14.8), (161.4, 15.2)], "stones", 1.0, r=r)
     fence(k, foot, [(170.4, 15.7), (184.0, 16.4), (184.0, 0.5)], "stones", 1.0, r=r)
     weeds(k, foot, (154.8, 157.0), (3.4, 14.4), 40, r)
@@ -1090,6 +1100,7 @@ def rakers(k, foot, r):
     for u, tone, high, what in ((156.55, vec(0.115, 0.082, 0.042), 1.35, "dung"), (160.45, vec(0.118, 0.110, 0.099), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         # Heaped against the wall, with the last barrows before it.
         f = foot.side(u, 1.75).frame(0, foot.ground(u, 1.75), 0)
+        first = len(k.dark.p)
         k.heap(k.dark, f, (1.66, 1.9), high, tone / far.DARK, n=7 if foot.afar else 22, rings=2 if foot.afar else 7, rough=0.16 if foot.afar else 0.34, seed=int(u))
         if not foot.afar:
             loads = [(f, 1.66, 1.9, high)]
@@ -1097,6 +1108,7 @@ def rakers(k, foot, r):
                 g = foot.side(u + a, b).frame(0, foot.ground(u + a, b), 0)
                 k.heap(k.dark, g, (e, e * r.uniform(0.8, 0.95)), high * r.uniform(0.30, 0.46), tone * r.uniform(0.75, 1.3) / far.DARK, n=12, rings=4, rough=0.36, seed=int(u * 3 + b))
                 loads.append((g, e, e * 0.85, high * 0.38))
+            crumbled(k.dark, first, r)
             # Lumps of it, that rolled down.
             for i in range(110):
                 g, w0, w1, top = loads[0 if i % 2 else 1 + i // 2 % 3]
@@ -1195,7 +1207,7 @@ def on_its_shafts(k, foot, u, d, turn, r):
 @place("wall_bakers", 3)
 def bakers(k, foot, r):
     """The brushwood of three bakers, by the Harne Gate, where it comes in. Each has his own way to stack it."""
-    faggots(k, foot, (254.0, 261.6), (0.6, 1.9), 7, r)
+    faggots(k, foot, (254.0, 261.6), (0.6, 1.9), 7, r, hidden=2)
     faggots(k, foot, (254.6, 260.4), (3.3, 4.5), 4, r, tone=1.25)
     shed(k, foot, 263.0, 6.6, 3.2, back=4.0, front=2.5, roof="boards", sides=("low", "low"), within=filled("brush", up=0.95), r=r, bay=3.3)
     cordwood(k, foot, (271.0, 276.8), (0.7, 1.8), 1.9, r)
@@ -1274,8 +1286,8 @@ def leases(k, foot, r):
         for j in range(n):
             q = [turf(i, j), turf(i + 1, j), turf(i + 1, j + 1), turf(i, j + 1)]
             # Green where it stays wet, and dry and brown where the sun has it.
-            dry = 0.45 if foot.afar else float(np.clip(0.5 + 1.1 * noise([(i * 0.55, j * 0.55, 3.0)], 112)[0], 0, 1))
-            k.dark.brush, k.dark.shift = (vec(0.056, 0.062, 0.028) * (1 - dry) + vec(0.092, 0.074, 0.040) * dry) * (1 if foot.afar else r.uniform(0.75, 1.25)) / far.DARK, np.zeros(2)
+            dry = 0.6 if foot.afar else float(np.clip(0.6 + 2.2 * noise([(i * 0.55, j * 0.55, 3.0)], 112)[0], 0, 1))
+            k.dark.brush, k.dark.shift = (vec(0.058, 0.055, 0.027) * (1 - dry) + vec(0.092, 0.070, 0.038) * dry) * (1 if foot.afar else r.uniform(0.75, 1.25)) / far.DARK, np.zeros(2)
             k.dark.face(q, UP + hut.out * 0.2, [(0, 0)] * 4)
     for p, q in zip(ring, ring[1:] + ring[:1]):
         mid = (p + q) / 2 - sum(ring) / 4
@@ -1288,8 +1300,8 @@ def leases(k, foot, r):
     foot.stops(k, hut, (a - 0.38, b + 0.38), (0.0, 3.0), 2.35)
     foot.dry(hut, (a - 0.35, b + 0.35), (0.35, 2.95), g + 1.65)
     if not foot.afar:
-        for _ in range(26):
-            i, j = r.uniform(0.3, n - 0.3), r.uniform(0.3, n - 0.3)
+        for _ in range(64):
+            i, j = r.uniform(0.1, n - 0.1), r.uniform(0.1, n - 0.1)
             p = turf(i, j)
             for _ in range(4):
                 w = r.uniform(0, 2 * pi)
