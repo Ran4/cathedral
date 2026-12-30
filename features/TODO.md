@@ -47,6 +47,7 @@ features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid tra
 features/ingen_star_i_nagon.md ⟨solo⟩ [klar i develop (52): två minuter på ett dygn i den platta staden och en i den klättrande]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [andra bakningen i develop (52). Till 54: vägarna går runt tunnor och lådor vid dörrarna]
 features/runt_sakerna_vid_dorrarna.md ⟨solo⟩ [folk går runt tunnor, lådor, säckar och ved vid dörrarna. Skrivet till 54, bakas 2026-12-30]
+features/portarna_pa_natten.md ⟨solo⟩ [NY 2026-12-31: Wool Gate och Harne Gate stängs på natten med fällgaller. Specen skriven, koden efter ja till valen. Går in efter 55]
 
 # Vänta med dessa tills användaren säger till
 # markörer som ovan: ⟨par N⟩ = de två raderna med samma N körs samtidigt, ⟨solo⟩ = körs ensam; här från par 6 och uppåt så att taggarna är unika när rader köas en och en
