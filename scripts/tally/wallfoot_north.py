@@ -380,7 +380,7 @@ def muster(k, foot, r):
 
 def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, seed=1, worn=False):
     """A sluice gate of oak that leans on the wall: planks as thick as a hand between two posts, three ribs and a brace, straps of iron, and
-    the marks of the water that stood against it."""
+    the marks of the water that stood against it. In one post is a ring. Returns where a line can be made fast in that, as (u, d, how high over the ground)."""
     g = foot.ground(u, lean)
     tilt = np.degrees(np.arctan2(lean - 0.25, high))
     f = foot.side(u, lean + 0.1, turn).frame(0, g - 0.06, 0).on(pitch=-tilt, roll=slip)
@@ -396,6 +396,11 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
         return vec(0.50, 0.62, 0.40) * 0.62 if t < 0.24 else vec(0.62, 0.66, 0.50) * 0.80 if t < 0.52 else vec(1.0, 1.0, 0.98) * 1.10
     base = GREY * 1.10
     foot.stops(k, foot.side(u, 0.0, turn), (-half - 0.35, half + 0.35), (0.0, lean + 0.62), high * 0.93)
+    # The ring is in the post where `u` is less.
+    post_ = min((-half + 0.14, half - 0.14), key=lambda x: float(at(x, 3.3, 0) @ foot.side().along))
+    held = at(post_, 3.3, 0.27)
+    end = held - UP * 0.17
+    fast = (*foot_of(foot, end[0] + foot.middle[0], end[2] + foot.middle[1]), float(end[1] - foot.under(end)))
     if foot.afar:
         for y0, y1 in ((0, high * 0.24), (high * 0.24, high * 0.52), (high * 0.52, high)):
             k.oak.brush, k.oak.shift = base * stain((y0 + y1) / 2) * 0.80, np.zeros(2)
@@ -407,7 +412,11 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
             k.oak.quad(at(-half, y - 0.14, 0.24), at(half, y - 0.14, 0.24), at(half, y + 0.14, 0.24), at(-half, y + 0.14, 0.24), normal=front, long=0)
         for x in (-half, half):
             k.oak.quad(at(x, 0, -0.1), at(x, 0, 0.22), at(x, high, 0.22), at(x, high, -0.1), normal=f.x * np.sign(x))
-        return
+        return fast
+    k.pole(at(post_, 3.3, 0.20), at(post_, 3.3, 0.30), 0.022, vec(2.2, 1.35, 0.85), k.iron, n=5)
+    turns = [held + (f.x * cos(t) - UP * (1 + sin(t))) * 0.085 for t in np.linspace(0, 2 * pi, 10)]
+    for p, q in zip(turns, turns[1:]):
+        k.pole(p, q, 0.012, vec(2.2, 1.35, 0.85), k.iron, n=4, thin=1.0, ends=False)
     y = 0.02
     while y < high - 0.04:
         e = min(y + dice.uniform(0.26, 0.40), high)
@@ -459,6 +468,7 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
         for y0, y1 in zip(np.linspace(0.62, high * 0.35, 7), np.linspace(0.62, high * 0.35, 7)[1:]):
             k.oak.brush, k.oak.shift = SPLIT * 0.62, np.zeros(2)
             k.oak.quad(at(x - w, y0, 0.073), at(x + w, y0, 0.073), at(x + w, y1, 0.073), at(x - w, y1, 0.073), normal=front)
+    return fast
 
 
 def windlass(k, foot, u, d, r, size=1.05):
@@ -533,14 +543,12 @@ def river_gates(k, foot, r):
     Now a laundress has her lines from the rings in them."""
     # One on each side of a pier of the wall.
     # The nearer one stands steeper, for Renn Rusk begins his day before it, with mud on his coat (p004d).
-    paddle(k, foot, 403.2, r, lean=1.6, seed=1, worn=True)
+    ring = paddle(k, foot, 403.2, r, lean=1.6, seed=1, worn=True)
     paddle(k, foot, 411.0, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
     posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.24), (387.0, 8.6, 3.34), (397.2, 12.4, 3.24)]
     for u, d, high in posts:
         post(k, foot, u, d, high, r)
-    # On the post of the gate, which leans.
-    ring = (401.2, 1.15, 3.3)
     # The lines hang over the heads of all. A sheet stops nobody.
     washing(k, foot, [(376.0, 4.2, 2.98), (387.0, 8.6, 3.18), ring], r, 5)
     washing(k, foot, [(376.6, 12.6, 3.12), (387.0, 8.6, 3.18), (397.2, 12.4, 3.12)], r, 8)
