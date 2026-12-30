@@ -183,3 +183,77 @@ fn whoever_is_stopped_on_the_way_waits_at_a_house_and_comes_back() {
     assert!(seen.lost > 0.0, "nobody was stopped");
     assert!(seen.lost < DWELL_MAX_SECONDS + 10.0, "{}", seen.lost);
 }
+
+/// The booths in the middle and the south of the Cut stood open with nobody before them. Seen from
+/// the street there, somebody is nearer than thirty metres in at least two of three looks between
+/// ten and eleven. The places come with the bake (`BOOTHS` in `scripts/bake_resident_groups.py`).
+#[test]
+fn people_stand_by_the_booths_of_the_cut() {
+    /// Where the two pictures are taken from. Both look along the street towards the Shambles.
+    const EYES: [[f64; 2]; 2] = [[-212.9, 97.1], [-212.9, 150.0]];
+    const NEAR_M: f64 = 30.0;
+    /// Half of what a picture of 16 to 9 shows from side to side.
+    const HALF_VIEW: f64 = 51.0;
+    /// In the city that climbs those farther out than this are in a lane of their own, below the
+    /// street and behind its rail.
+    const LANE_X: f64 = -219.0;
+    let level = NavData::from_parts(
+        include_str!("../../../../../../assets/world/navigation.json"),
+        include_bytes!("../../../../../../assets/world/navigation.bin"),
+    );
+    let cities = [level.unwrap(), NavData::terraced().unwrap()];
+    std::thread::scope(|scope| {
+        for nav in &cities {
+            scope.spawn(move || {
+                let name = if nav.is_terraced() {
+                    "terraces"
+                } else {
+                    "level"
+                };
+                let booths = nav.resident_places().patches.iter();
+                let booths = booths.filter(|patch| patch.id.starts_with("rg_cut_"));
+                let places: usize = booths.map(|patch| patch.spots.len()).sum();
+                let (mut world, mut round, clock) = people(nav, None);
+                let (mut looks, mut met, mut seen) = (0, [0; 2], [0; 2]);
+                for step in 1..=12_000 {
+                    let now = step as f64 * 0.05;
+                    world.step_movement(0.05, nav, None);
+                    if step % 4 == 0 {
+                        let (held, mut told) = (BTreeSet::new(), Vec::new());
+                        super::super::tick(
+                            &mut round, &mut world, nav, &clock, now, &held, &mut told,
+                        );
+                    }
+                    // Ten o'clock, and then once a second.
+                    if now < 450.0 || step % 20 != 0 {
+                        continue;
+                    }
+                    looks += 1;
+                    for (eye, [x, z]) in EYES.into_iter().enumerate() {
+                        let there = world.characters.values().filter(|who| {
+                            let at = who.position_m();
+                            let (side, on) = (at.x - x, at.z - z);
+                            at.x > LANE_X
+                                && on > 0.0
+                                && side.hypot(on) < NEAR_M
+                                && side.atan2(on).to_degrees().abs() < HALF_VIEW
+                        });
+                        let there = there.count();
+                        met[eye] += usize::from(there > 0);
+                        seen[eye] += there;
+                    }
+                }
+                let mean = seen.map(|seen| seen as f64 / looks as f64);
+                println!("BOOTHS {name} places={places} looks={looks} met={met:?} mean={mean:.1?}");
+                assert_eq!(
+                    places, 10,
+                    "{name}: the streets are not baked with the booths yet"
+                );
+                assert!(
+                    met.iter().all(|met| met * 3 >= looks * 2),
+                    "{name}: {met:?}"
+                );
+            });
+        }
+    });
+}
