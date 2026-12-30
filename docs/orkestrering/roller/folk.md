@@ -24,7 +24,7 @@ Beskrivet i `features/runt_sakerna_vid_dorrarna.md`, `arenden_mellan_klockorna.m
 
 ## 2. Läget
 
-**Näten till 55, `42165896` på `claude/project-thread-6ivpav`,** bakade från 54:s nät (`3e8892b`) med alla former vid muren och mitt emot den (`5e85457c`). Två bakningar ger samma filer. Utskriften ligger i `scripts/folk/indata/facit-55.txt`.
+**Näten till 55, `52eee105` på `claude/project-thread-6ivpav`,** bakade från 54:s nät (`3e8892b`) med alla former vid muren och mitt emot den (`393f5f4a`). Två bakningar ger samma filer. Utskriften ligger i `scripts/folk/indata/facit-55.txt`.
 
 | Räknat på 55:s nät | Platt | Klättrande |
 |---|---:|---:|
@@ -54,7 +54,7 @@ uv run --script scripts/gator/mask.py && uv run --script scripts/gator/mask.py -
 cargo test --workspace && cargo test --workspace -- --ignored slow::   # 5. sviten, med nya tal, se nedan
 ```
 
-**SHA är en commit med förra byggets nät,** för nästa bygge alltså en där 55 är inne. `git log -1 --format=%h SHA -- assets/world/navigation.json` ska då ge `42165896` eller en senare bakning. Checka in de fyra nätfilerna, `collision_footprints.json`, `door_props.json` och `places.json` och `homes.json` om de ändrats, tillsammans med talen i proven.
+**SHA är en commit med förra byggets nät,** för nästa bygge alltså en där 55 är inne. `git log -1 --format=%h SHA -- assets/world/navigation.json` ska då ge `52eee105` eller en senare bakning. Checka in de fyra nätfilerna, `collision_footprints.json`, `door_props.json` och `places.json` och `homes.json` om de ändrats, tillsammans med talen i proven.
 
 **Läs utskriften.** `scripts/folk/indata/facit-55.txt` är den från 55. **Pröva gärna i förväg,** innan formerna är packade: skriv deras `thing`-rader i `assets/places/NAMN.tsv` i en egen arbetskopia och kör `baka.sh` där. Så hittades tre startplatser i 55 i tid.
 
