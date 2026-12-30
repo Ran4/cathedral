@@ -13,6 +13,7 @@ import numpy as np
 
 import far
 import yard
+from approach import hook
 from frame import OLD
 from kit import UP, Side, unit, vec
 from square import SACKING, bundle
@@ -377,6 +378,8 @@ def bush(k, h, clear, r, where):
     root, tip = s.at(u, y, d - 0.1), s.at(u, y + 0.75, d + 3.1)
     k.pole(root, tip, 0.060, OLD * 0.5, n=6, thin=0.7)
     k.rope([s.at(u, y + 1.45, d + 0.04), root + (tip - root) * 0.7], 0.015, base=HEMP, n=4)
+    # The lantern of the house hangs under the pole, between the wall and the bush.
+    hook(k, root + (tip - root) * 0.42 - UP * 0.08, s.out)
     middle = root + (tip - root) * 0.94 - UP * 0.72
     for _ in range(120):
         way = unit(r.normal(size=3))
