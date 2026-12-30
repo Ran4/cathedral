@@ -50,7 +50,7 @@ En tråd på datorn går genom Remote Control, när användaren har startat `cla
 ## Börja så här
 
 1. **Berätta för användaren vad du har förstått,** på högst tio rader, och vad du tänker göra först.
-2. **Byggtråden.** Flytta in eller återanvänd "Spelprovsvit körning och mätning". Den har redan de stora filerna och en byggd `target`. Alla prov går där.
+2. **Byggtråden.** Flytta in eller återanvänd "Spelprovsvit körning och mätning". Den har redan de stora filerna och en byggd `target`. Alla prov går där. **Uppmätt där 2026-12-30** (4 kärnor, 15 GB, `db9ae97`): bygget från noll 21 min 43 s, varav spelet självt knappt 8, vardagsproven 7,0 min med tre trådar och minst 7,8 GB ledigt, de långsamma 4,5 min med fyra. Proven gav samma resultat som på användarens dator. En svit med kompilerade paket tar alltså omkring 20 minuter.
 3. **Blender i en tråd,** en timme: installera 5.3.1 (från download.blender.org, som användaren kan behöva tillåta i projektets molnmiljö), packa en form som redan finns och jämför filen med den i repot. Går det inte: säg till, då ritas det på datorn på natten.
 4. **Tre trådar till 55,** en per rollfil. Högst fyra trådar åt gången till att börja med: de delar kontots gräns.
 5. När 54 är i develop: slå in den i 55:s grenar, låt en tråd baka gångvägarna, kör sviten, och beställ bilder och mätning på datorn till natten.
