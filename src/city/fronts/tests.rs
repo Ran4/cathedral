@@ -2100,8 +2100,9 @@ fn the_lights_of_the_guild_hang_on_their_wall() {
     let view = View::terraces();
     let [mut flat, mut over, mut lights] = [0; 3];
     for front in &fronts {
-        assert!(["named_glaziers_guild", "omb_i0165"].contains(&front.house));
-        assert!(!fronted(front.house) && front.cities == TERRACES);
+        // The two houses that stand over it.
+        assert!(["omb_f0136", "omb_i0165"].contains(&front.house));
+        assert_eq!(front.cities, TERRACES);
         assert!(front.kind == Kind::Stand && front.tents.is_empty() && !front.simple.is_empty());
         let lift = view.town_lift(front.house);
         for at in corners(middle, front) {

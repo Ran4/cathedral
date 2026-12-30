@@ -265,7 +265,12 @@ def write_fronts(street, made):
     the house, the cities and the numbers. They are places on the map, with heights over the floor of the house."""
     out = [b"FRONTS04", pack("<5f", *street.middle, street.width, street.carts[0], street.far), pack("<I", len(made))]
     first = np.array(made[0][0].middle)
-    name = lambda text: text.encode().ljust(16, b"\0")
+
+    def name(text):
+        if len(text.encode()) > 16:
+            raise SystemExit(f"{text}: a pack has room for 16 letters")
+        return text.encode().ljust(16, b"\0")
+
     for house, cities, meshes, covered, panes, tents, more in made:
         # One mesh of each material for so many metres.
         stretch = int(np.linalg.norm(house.middle - first) // street.stretch)

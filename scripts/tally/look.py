@@ -758,7 +758,7 @@ def house(b):
         ring = np.array(b["polygon"], float)
         for e in range(4):
             a, z = ring[e], ring[(e + 1) % 4]
-            below = any(name.split("/")[0] == b["id"] and edge == e for row in ROWS for name, edge in row.houses.items()) and not OPT["bare"]
+            below = any(name.split("/")[0] == b["id"] and edge == e for row in ROWS for name, edge in row.houses.items() if name not in row.own) and not OPT["bare"]
             if below and (b["id"], e) not in BEHIND and b["levels"] > 1:
                 continue
             way = (z - a) / np.linalg.norm(z - a)
