@@ -1729,7 +1729,8 @@ def west(k, foot, r):
 def mended(k, foot, r):
     """A pier that went up in the Hammering, and boards for the next that has to be mended."""
     buttress(k, foot, 80.2, r, time="hammering")
-    lumber(k, foot, (100.1, 107.1), (1.5, 3.1), 1.2, r)
+    # Beside the pier: farther on the tower would hide them from one side of the lane.
+    lumber(k, foot, (88.1, 95.1), (1.5, 3.1), 1.2, r)
 
 
 @place("wall_alley", 6)
@@ -1743,8 +1744,10 @@ def alley(k, foot, r):
 @place("wall_ovens", 6)
 def ovens(k, foot, r):
     # By the oven that they share: the brushwood of one baker, the casks of the other, and a fence between that both have paid for.
-    for line_, kind in (([(241.1, 12.3), (241.1, 7.4), (249.7, 7.4)], "wattle"), ([(253.1, 7.3), (253.1, 12.6)], "pales"), ([(256.5, 7.4), (265.6, 7.4), (265.6, 12.4)], "rails")):
-        fence(k, foot, line_, kind, 1.25 if kind != "pales" else 1.75, r=r, inside=-1)
+    # Before the brushwood it is so low that one sees what lies there.
+    for line_, kind, high in (([(241.1, 12.3), (241.1, 7.4)], "wattle", 1.15), ([(241.1, 7.4), (249.7, 7.4)], "wattle", 0.75), ([(253.1, 7.3), (253.1, 12.6)], "pales", 1.75),
+                              ([(256.5, 7.4), (265.6, 7.4), (265.6, 12.4)], "rails", 1.25)):
+        fence(k, foot, line_, kind, high, r=r, inside=-1)
     faggots(k, foot, (242.4, 248.0), (10.0, 11.4), 4, r)
     s = foot.side()
     casks(k, foot, s, (257.6, 262.6), (10.0, 11.6), 1.0, r)
