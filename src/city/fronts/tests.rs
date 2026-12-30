@@ -1759,6 +1759,33 @@ fn the_simple_form_takes_over_where_the_other_ends() {
     }
 }
 
+/// The oak does for what is dark in the simple form, and no face of that is lost.
+#[test]
+fn what_is_dark_far_away_is_in_the_mesh_of_the_oak() {
+    let plan = plan::load();
+    let faces = |mesh: &MeshData| mesh.indices.len() / 3;
+    let mut dark = 0;
+    for street in STREETS.iter().chain(&YARDS) {
+        let told = pack::fronts(street.pack, street.name).fronts;
+        let own = told.iter().filter(|front| front.cities & LEVEL != 0);
+        let mut simple = 0;
+        for batch in own.flat_map(|front| &front.simple) {
+            simple += faces(&batch.mesh);
+            dark += usize::from(batch.name == "dark");
+        }
+        let all = lengths(street, &plan, None);
+        let far = all.iter().filter(|length| {
+            let range = length.range.as_ref();
+            range.is_some_and(|range| range.start_margin.end > 0.0)
+        });
+        let far: Vec<_> = far.collect();
+        assert!(far.iter().all(|length| length.material != "dark"));
+        let drawn: usize = far.iter().map(|length| faces(&length.mesh)).sum();
+        assert_eq!(drawn, simple, "{}", street.file);
+    }
+    assert!(dark > 100, "{dark}");
+}
+
 /// In a yard too one sees the near form of all that is around. What stands there may be far from the walls that it is
 /// told of, so the distance is not from them.
 #[test]
@@ -2249,6 +2276,8 @@ fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
             assert_eq!(length.middle.xz(), middle, "{}", yard.file);
             let change = length.range.map(|range| {
                 let [start, end] = [range.start_margin.end, range.end_margin.start];
+                // From far away none of it is seen any more.
+                assert!(start == 0.0 || end == WALL_GONE_M, "{}: {end}", yard.file);
                 if start > 0.0 { start } else { end }
             });
             // And so far that nobody sees it from less than 45 m, wherever in the yard the thing stands.

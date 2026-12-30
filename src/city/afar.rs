@@ -115,6 +115,19 @@ fn ranges(change: f32, gone: f32, fine: bool) -> [Option<VisibilityRange>; 2] {
     }
 }
 
+/// Which material does for this one from far away, and times what its colours are to be there. A picture is no
+/// more than its colour then, and what has few faces is not worth a mesh of its own. It is the tint of the one
+/// times its picture on average, by that of the other (`scripts/tally/tints.py`).
+pub(super) fn dyed(kind: &str, into: &str) -> Option<[f32; 3]> {
+    match (kind, into) {
+        ("dark", "oak") => Some([0.674, 0.675, 0.666]),
+        ("dark", "wall") => Some([0.267, 0.282, 0.344]),
+        ("cut", "wall") => Some([1.177, 1.241, 1.332]),
+        ("stone", "wall") => Some([0.122, 0.116, 0.116]),
+        _ => None,
+    }
+}
+
 /// What a thing looks like from far away, where its builder has said so. None is nothing at all.
 #[derive(Component)]
 pub(super) struct Shape(Option<Handle<Mesh>>);

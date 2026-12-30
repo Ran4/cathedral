@@ -10,8 +10,8 @@
 mod tests;
 
 use super::{
-    CityMaterials,
-    afar::near_and_far,
+    CityMaterials, MeshData,
+    afar::{dyed, near_and_far},
     drapers::pack::{Batch, Hall, Rest},
     plan::CityPlan,
     tally,
@@ -165,7 +165,7 @@ pub(super) fn spawn(
         };
         let [near, afar] = near_and_far(NEAR_M + reach, f32::INFINITY);
         let [small, _] = near_and_far(SMALL_M + reach, SMALL_M + reach);
-        for batch in part.batches {
+        for batch in in_one_stone(part.batches) {
             let Batch {
                 name,
                 mut mesh,
@@ -213,6 +213,49 @@ pub(super) fn spawn(
             }
         }
     }
+}
+
+/// From far away the stone of the wall does for the cut stones, for the rubble that it is mended with and for its
+/// slits: some seventy pieces had four meshes there, of a few dozen faces each.
+fn in_one_stone(batches: Vec<Batch>) -> Vec<Batch> {
+    let mut all = Vec::<Batch>::new();
+    for mut batch in batches {
+        let dye = batch
+            .name
+            .strip_prefix('~')
+            .and_then(|kind| dyed(kind, "wall"));
+        if let Some(dye) = dye {
+            for colour in &mut batch.mesh.colors {
+                for (light, times) in colour.iter_mut().zip(dye) {
+                    *light *= times;
+                }
+            }
+            batch.name = "~wall";
+        }
+        let Some(k) = all.iter().position(|other| other.name == batch.name) else {
+            all.push(batch);
+            continue;
+        };
+        let before = &mut all[k];
+        let first = before.mesh.positions.len() as u32;
+        let MeshData {
+            positions,
+            normals,
+            uvs,
+            colors,
+            indices,
+            ..
+        } = batch.mesh;
+        before.mesh.positions.extend(positions);
+        before.mesh.normals.extend(normals);
+        before.mesh.uvs.extend(uvs);
+        before.mesh.colors.extend(colors);
+        let indices = indices.into_iter().map(|k| k + first);
+        before.mesh.indices.extend(indices);
+        before.tangents.extend(batch.tangents);
+        before.rise.extend(batch.rise);
+    }
+    all
 }
 
 /// The stone of a tower that one sees close by is the tower, as its box was.
