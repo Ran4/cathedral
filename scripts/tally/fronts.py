@@ -1215,6 +1215,8 @@ def sail(k, h, u, half, top, near, city, r):
     u0, u1 = u - half, u + half
     striped = r.random() < 0.16
     colour = CLOTHS[int(r.choice(5, p=[0.32, 0.26, 0.2, 0.14, 0.08]))]
+    if opposite.kind(h) == "stained":
+        colour = opposite.dusty(colour)
     h.cloths.setdefault(city, []).append((hem, out, colour))
     n, m = (4, 2) if h.street.lean else (8, 4)
     us, ts = np.linspace(u0, u1, n + 1), np.linspace(0, 1, m + 1)
@@ -1318,7 +1320,7 @@ def arm(k, h, where, what, r):
     elif what == "buckets":
         opposite.buckets(k, load, r)
     elif what in ("sacks", "bark"):
-        opposite.sacks(k, load, SACKING * 1.5 if what == "sacks" else opposite.BARK / vec(0.30, 0.235, 0.15), r)
+        opposite.sacks(k, load, SACKING * 1.5 if what == "sacks" else opposite.DUSTY / vec(0.30, 0.235, 0.15), r)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.
