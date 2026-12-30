@@ -1,0 +1,6 @@
+headless	kop-terraces	terraces	--night-office --cases assets/world/alibi_in_stone.json --start-day 2 --watch-clock 3 --coherence --census-by-area --census-per-day 48 --trace-food
+headless	kop-level	level	--night-office --cases assets/world/alibi_in_stone.json --start-day 2 --watch-clock 3 --coherence --census-by-area --census-per-day 48 --trace-food
+headless	passager-terraces	terraces	--night-office --cases assets/world/alibi_in_stone.json --start-day 3 --watch-clock 1.4 --coherence --census-by-area --census-per-day 48 --trace-positions
+headless	passager-level	level	--night-office --cases assets/world/alibi_in_stone.json --start-day 3 --watch-clock 1.4 --coherence --census-by-area --census-per-day 48 --trace-positions
+headless	passager-1000-terraces	terraces	--night-office --cases assets/world/alibi_in_stone.json --start-day 3 --watch-clock 1.4 --coherence --census-by-area --census-per-day 48 --trace-positions --extra-ambient 1000
+headless	passager-1000-level	level	--night-office --cases assets/world/alibi_in_stone.json --start-day 3 --watch-clock 1.4 --coherence --census-by-area --census-per-day 48 --trace-positions --extra-ambient 1000

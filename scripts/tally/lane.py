@@ -6,6 +6,7 @@ from math import cos, pi, sin
 import numpy as np
 
 import cartway
+import westway
 import yard
 from frame import OLD
 from kit import UP, Mason, Side, vec
@@ -39,7 +40,7 @@ def sheet(k, at, ends, deep, dye, r):
 
 def gallery(k, wood, h, p, y, out, r, what="linen"):
     """An open storey: posts with arched heads, a rail of boards, and the wall of the house behind. Sheets hang
-    between the posts and over the rail, or there is what `cartway.py` puts there."""
+    between the posts and over the rail, or there is what `cartway.py` and `westway.py` put there."""
     s, (foot, head) = h.side, y
     face, back = s.moved(out), s.moved(0.14)
     windows = [(p.a + p.wide * t, foot + 0.75, 0.8, min(1.15, head - foot - 1.0), "lattice") for t in (0.2, 0.8)]
@@ -75,7 +76,7 @@ def gallery(k, wood, h, p, y, out, r, what="linen"):
             k.oak.face([face.at(*e, d) for e in q], s.out * way, [(e[0], -e[1]) for e in q])
         x += wide + r.uniform(0.05, 0.09)
     if what != "linen":
-        dict(beds=cartway.beds, goods=cartway.goods)[what](k, h, p, y, out, posts, r)
+        dict(beds=cartway.beds, goods=cartway.goods, glass=westway.panes)[what](k, h, p, y, out, posts, r)
         return
     # The lines are under the beam, one in front and one farther in.
     for d, dice, share in ((-0.14, 0.95, 1.0), (-0.75, 0.6, 0.8)):

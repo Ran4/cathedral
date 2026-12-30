@@ -71,11 +71,11 @@ har. Därför är två av dem igenspikade, och det som syns på gatan kommer fr�
 | `omb_f0292` | handel, en våning | den enda öppna boden |
 | `omb_f0293` | bostad, en våning | takfot mot gatan, för marken är 0,9 m högre vid väggen |
 | `omb_f0294` | handel, tre våningar | **igenspikat,** en enda stor gavel, och rättens papper på väggen |
-| `omb_f0295` | handel, två våningar | två portar, en tunna i kranarmen, tvätt på en lina |
+| `omb_f0295` | handel, två våningar | två portar, en tunna i kranarmen, två filtar på en lina |
 
-* **Segwin Vell** (`p00a1`), rättstjänare, börjar dagen vid gatans ände och ska enligt sitt blad torka en filt före kvällsringningen. Därför är en av sakerna på
-  linan en grå filt. Att rättens papper sitter på det tomma huset är ett påhitt för platsen. Det står inte i loren.
-* **En grov bjälke** håller isär `omb_f0290` och `omb_f0294`, 5,85 m över gatan.
+* **Segwin Vell** (`p00a1`), rättstjänare, börjar dagen vid gatans ände och ska enligt sitt blad torka en filt före kvällsringningen. Därför hänger
+  två filtar på linan, en grå och en brun. Att rättens papper sitter på det tomma huset är ett påhitt för platsen. Det står inte i loren.
+* **En grov bjälke** håller isär `omb_f0290` och `omb_f0294`. Under den är det fritt 5,6 m i den platta staden och 6,3 m i den klättrande.
 * **Kvällsljuset:** i ett igenspikat hus kan ingen sitta uppe sent. Då är det någon i det närmaste huset före det i raden (`clerks` i
   `src/city/window_candles.rs`). Det höga huset har en gavel och inte två, för annars hade tre gavlar i rad varit mörka. Prov: `a_house_that_is_nailed_up_stays_dark`.
 * **Inga hinder tillkommer,** så näten behöver inte bakas om för gatans skull.

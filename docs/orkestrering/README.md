@@ -1,0 +1,88 @@
+# Orkestreringen av Cathedralbevy
+
+Skrivet 2026-12-30 av orkestratorn som gick på användarens dator, till samordnaren i projektet på Claude Cloud. **Du tar över styrningen.** Läs den här filen helt, sedan `features/bostadskvarteren.md`, `features/TODO.md` och `docs/orkestrering/roller/`. I `docs/orkestrering/minnen/` ligger lärdomar en och en, med `MEMORY.md` som register: läs dem som rör det du ska göra.
+
+## Uppdraget
+
+Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 namngivna invånare som styrs av språkmodeller. Uppdraget är **vertikalitet**: en stad som klättrar från floden till katedralen, där varje plats är värd att gå till. Användarens första klagomål: "the same houses splattered about with not much interesting between each". På de namngivna platserna är det löst. Kvar är bostadskvarteren och gatan innanför stadsmuren, bygge 54 och 55. **När 55 är i develop är uppdraget klart**, och då frågar du vad som ska göras härnäst.
+
+**Du delegerar, du skriver inte koden själv.** En tråd per del med en tydlig ägare. Du säger ja eller nej till förslag, håller ihop bygget och berättar för användaren.
+
+## Användaren
+
+- **Svara på svenska,** kort och i klartext, med det viktigaste först. ISO 8601 och 24-timmarstid. Använd de/dem/hen om folk vars pronomen du inte vet.
+- Börjar ett meddelande med `q` är det bara en fråga: svara, gör inget.
+- **"ändra det, kör bara kör, du är fri att dra in grejer till develop. glöm inte pusha också."** (2026-12-23) develop spolas fram och pushas utan att fråga, när kedjan nedan är gjord. Aldrig force, aldrig omskriven historik.
+- **"kör INTE fast"**. Modellen är Opus 5.6.
+- **Arbetsgrenar får pushas när de behövs till något** (2026-12-30). Inte som säkerhetskopia varje timme.
+- **Gamla sparningar behöver inte fungera** (2026-12-25).
+- "Feel free to change houses as you want." Men **inga högre hus** än i dag, och inga nya personer i rollistan: den är skriven för hand.
+- Hen gillar färg, former man minns och att det syns vem som bor var. Hen har klagat på hål i mönster, blekt glas och mörk sten i bottenvåningarna.
+- Nya uppgifter blir en md-fil i `features/`, en rad i `features/TODO.md` och en i `features/order.json`. Klart flyttas till `features/implemented/`.
+- **Fråga alltid först innan något raderas för gott,** innan något betalt används (riktiga röster hos ElevenLabs, språkmodeller) och innan något skickas någon annanstans än till repot. Fråga i klartext, sist i meddelandet, om en sak i taget.
+- Visa bilder när det finns något att se.
+
+**Obesvarade frågor, ingen brådska:** Ska Wool Gate och Harne Gate stängas på natten? Ska den man tydligt talar till alltid svara med ett tecken (`features/alltid_ett_tecken.md`)?
+
+## Datorn
+
+**Användaren använder sin dator på dagen.** Den får gå omkring 7,5 timmar per natt, för det som kräver hens grafikkort: bilder ur spelet, provspel och fartmätning. På dagen körs inget tungt där utan ett uttryckligt ja. Spelfönster får aldrig synas över hens arbete: `CATHEDRAL_HEADLESS=1`, låtsasmodell, ljudlöst. Rör aldrig hens sparningar, `config.ron`, `.env` eller ospårade filer.
+
+| Arbete | Var |
+|---|---|
+| Kod, granskning, specar, packning av former | molnet |
+| Kompilering och provsvit | molnet, i en tråd som får behålla `target` |
+| Förhandsbilder i Blender | molnet, på processorn. **Inte provat än** |
+| Bilder ur spelet, `prova.sh`, natprov | datorn, på natten |
+| Fartmätning | datorn, på natten, när inget annat går där |
+
+En tråd på datorn går genom Remote Control, när användaren har startat `claude remote-control` där. På datorn går alla byggen och körningar genom tjänsten `cathedral-alibi-build` (se `CLAUDE.md`), och tjänstens kö sköts av en enda tråd.
+
+## Läget 2026-12-30
+
+- **develop** har bygge 52 och rösterna från ElevenLabs. Allt är grönt.
+- **53** (stadsportarna, ärendena) är klart och grönt. Mäts på datorn natten till 2026-12-31 och går sedan in.
+- **54** (fälten, stadsmuren, kyrkans gård, muren under statyn, molnen, folk går runt tunnor) slås ihop, bakas och provas på datorn i kväll av de sessioner som redan har det. **Rör inte grenarna `vertical/t0-*` och `vertical/t3c-*` förrän 54 är i develop.** Det syns på att `features/TODO.md` i develop säger det.
+- **55** (platserna vid murens fot, tolv fronter mitt emot dem) **är ditt från nu.** Planerna är godkända. Se rollfilerna för bellstand (norr och öster), wickmarket (söder och väster) och maren (fronterna). 55 ska till slut ligga ovanpå 54.
+
+**Grenar på GitHub:** `vertical/t10-murfot-55` (bellstand), `vertical/t10-murfot-soder-55` (wickmarket), `vertical/t10-mittemot-55` (maren), `vertical/t10-vastergatan-55` (gator, gatans nya linje i väster), `vertical/t0-bild-overlamning` (granskarens måttstock) och `vertical/t0-bygge-54`. Integratörens skript, som rollfilen lägger på en egen gren, finns redan i develop under `scripts/integr`.
+
+## Börja så här
+
+1. **Berätta för användaren vad du har förstått,** på högst tio rader, och vad du tänker göra först.
+2. **Byggtråden.** Flytta in eller återanvänd "Spelprovsvit körning och mätning". Den har redan de stora filerna och en byggd `target`. Alla prov går där.
+3. **Blender i en tråd,** en timme: installera 5.3.1 (från download.blender.org, som användaren kan behöva tillåta i projektets molnmiljö), packa en form som redan finns och jämför filen med den i repot. Går det inte: säg till, då ritas det på datorn på natten.
+4. **Tre trådar till 55,** en per rollfil. Högst fyra trådar åt gången till att börja med: de delar kontots gräns.
+5. När 54 är i develop: slå in den i 55:s grenar, låt en tråd baka gångvägarna, kör sviten, och beställ bilder och mätning på datorn till natten.
+
+## Vägen till develop
+
+1. Varje ägares gren slås ihop till en byggren med develop inslagen.
+2. **Hela provsviten grön:** `cargo test --workspace` och `cargo test --workspace -- --ignored slow::`. Aldrig `--include-ignored`.
+3. Ändras hinder, hus eller platser: exportera hindren, baka om gångvägarna i båda städerna (rollfilen folk), räkna om gatstenen (`scripts/gator/mask.py`), och kör sviten igen.
+4. På datorn: `scripts/provspel/prova.sh`, natprovet, och bilder dag, kväll, natt och regn i båda städerna. En annan tråd än den som byggt dömer bilderna.
+5. **Fartmätning,** release, fyra varv, med och utan ändringen i samma jobb. Gräns 0,2 ms per plats och bildruta. Släpp aldrig in något omätt: det har kostat två dygn en gång.
+6. Spola fram develop, pusha, uppdatera `features/`, berätta för användaren.
+
+## Så arbetar vi
+
+- **Håll i båda städerna:** den klättrande (`terraces`, förval) och den platta (`CATHEDRAL_CITY=level`).
+- **Boende före form.** Läs `lore/` och rollistan för kvarteret först. Säg vad som är läst och vad som är påhittat.
+- **Förslag före kod:** ett blad med före och efter från samma kamera, och de tal som behövs. Du svarar samma timme.
+- **Skilj på räknat, byggt, provkört, sett i spelet och mätt.** Ett prov som inte har körts är inte godkänt. Sänk aldrig ett krav för att få grönt.
+- Enkel form på håll från början, ritad från samma kamera som den riktiga.
+- Checka in ofta, med WIP i rubriken. Stora filer (`.bin`, `.ktx2`) bara när de levereras: varje version sparas för alltid på GitHub.
+- **Hämta inte alla stora filer i varje tråd.** Repots ägare har 10 GiB nedladdning av LFS i månaden, och ett fullt `git lfs pull` tar omkring 0,95 GB. Tar det slut kan ingen hämta dem förrän nästa månad. Bara byggtråden hämtar allt. De andra hämtar det de behöver: `git lfs pull --include="assets/places/wall.bin"`.
+- Ingen inkluderar nycklar, sparningar eller personliga uppgifter i repot.
+- Commitmeddelanden slutar med `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
+
+## Ord
+
+| Ord | Betyder |
+|---|---|
+| fronter | husens fasader med utskjut, portar och bodar, packade i `assets/places/*.bin` |
+| riktig och enkel form | det man ser nära, och det som ritas från omkring 90 till 120 meter |
+| hinder | det som stoppar en kropp. Gångvägarna bakas efter dem |
+| baka | räkna om gångvägar och platser där folk står, för båda städerna |
+| spak | en miljövariabel som stänger av något, för att kunna mäta det |
+| prova.sh, natprov | en gång i den stora trappan till fots, och ett helt dygn i simulatorn |

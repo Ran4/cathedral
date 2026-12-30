@@ -1,0 +1,5 @@
+id	port	hojd	x	y	z	yaw_deg	pitch_deg	timme	ev100	sikt_m	bildvinkel	motiv
+upp-017	open	mark	41.5	1.55	-150	65.4	3	12	12.8	60	70	taket på omb_f0200 och bytet på gatan mot Bellstand
+2-kvall	open	mark	41.5	1.55	-150	65.4	6	18	12.8	60	40	samma på kvällen, solen på högra sidan
+2-ga	open	mark	60	1.55	-141.5	65.4	3	12	12.8	60	70	börja här och gå mot upp-017: bytet ska vara ett steg
+2-cinder	open	mark	-97.5	1.55	157.5	150	-12	12	12.8	60	60	stolparna på Cinder Row når marken

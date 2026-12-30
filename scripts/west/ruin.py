@@ -8,6 +8,7 @@ import numpy as np
 
 import plants
 from frame import OLD
+from glaziers import WARM
 from kit import UP, Frame, Mason, Side, noise, unit, vec
 from wares import WITHY, basket, colour, embers, planks
 
@@ -20,7 +21,7 @@ GAP, SILL = (10.0, 11.15), 0.13
 STACK, HALF = (12.7, 5.35), (0.62, 1.28)
 TOP = 9.5
 DOOR = (14.05, 15.05)
-CUT, RUBBLE, SOOT = vec(0.50, 0.455, 0.395), vec(1.0, 0.97, 0.92), vec(0.10, 0.09, 0.085)
+CUT, RUBBLE, SOOT = vec(0.50, 0.455, 0.395), vec(1.9, 2.04, 2.02), vec(0.10, 0.09, 0.085)
 OCHRE, ROSE = vec(0.62, 0.42, 0.20), vec(0.50, 0.20, 0.15)
 
 
@@ -80,20 +81,21 @@ def ragged(r, n, low, high):
     return out
 
 
-def opening(k, s, u, y, deep, arch=0.0, back=0.0):
-    """A hearth in the side of a stack, black from smoke, brightest at its floor."""
-    m = k.stone
+def opening(k, s, u, y, deep, lit=False):
+    """A hearth in the side of a stack, black from smoke, brightest at its floor. Where a fire burns in it, its light is in
+    the colours of the stones, as in the workshops of Cinder Row: no lamp reaches in there."""
+    m = k.hearth if lit else k.stone
     m.shift = np.zeros(2)
     a, b, c, d = u[0], u[1], y[0], y[1]
     e = deep
-    for q, way, tones in (
-        ([(a, c, -e), (b, c, -e), (b, d, -e), (a, d, -e)], s.out, (1.6, 1.6, 0.7, 0.7)),
-        ([(a, c, 0), (a, c, -e), (a, d, -e), (a, d, 0)], s.along, (2.4, 1.4, 0.7, 1.4)),
-        ([(b, c, 0), (b, c, -e), (b, d, -e), (b, d, 0)], -s.along, (2.4, 1.4, 0.7, 1.4)),
-        ([(a, d, 0), (b, d, 0), (b, d, -e), (a, d, -e)], -UP, (1.0, 1.0, 0.5, 0.5)),
-        ([(a, c, 0), (b, c, 0), (b, c, -e), (a, c, -e)], UP, (4.0, 4.0, 2.2, 2.2)),
+    for q, way, tones, fire in (
+        ([(a, c, -e), (b, c, -e), (b, d, -e), (a, d, -e)], s.out, (1.6, 1.6, 0.7, 0.7), (0.70, 0.70, 0.12, 0.12)),
+        ([(a, c, 0), (a, c, -e), (a, d, -e), (a, d, 0)], s.along, (2.4, 1.4, 0.7, 1.4), (0.20, 0.50, 0.06, 0.06)),
+        ([(b, c, 0), (b, c, -e), (b, d, -e), (b, d, 0)], -s.along, (2.4, 1.4, 0.7, 1.4), (0.20, 0.50, 0.06, 0.06)),
+        ([(a, d, 0), (b, d, 0), (b, d, -e), (a, d, -e)], -UP, (1.0, 1.0, 0.5, 0.5), (0.08, 0.08, 0.08, 0.08)),
+        ([(a, c, 0), (b, c, 0), (b, c, -e), (a, c, -e)], UP, (4.0, 4.0, 2.2, 2.2), (0.90, 0.90, 0.90, 0.90)),
     ):
-        m.brush = SOOT * 1.5
+        m.brush, tones = (WARM, fire) if lit else (SOOT * 1.5, tones)
         m.face([s.at(*p) for p in q], way, [(p[0] + p[2], -p[1]) for p in q], tones=tones)
 
 
@@ -143,13 +145,13 @@ def stack(k, plot, r):
     # The two hearths on the ground, with a beam of stone over each.
     for name, (a, b, c, d) in (("x", hole), ("-x", (-0.62, 0.62, 0.10, 1.25))):
         s = sides[name][0]
-        opening(k, s, (a, b), (c, d), 0.50)
+        opening(k, s, (a, b), (c, d), 0.50, lit=name == "x")
         k.block(s.frame(), (a - 0.22, b + 0.22), (d - 0.02, d + 0.27), (-0.12, 0.09), CUT * 1.05, 0.02, skip="b")
         for u in (a - 0.10, b + 0.10):
             k.block(s.frame(), (u - 0.11, u + 0.11), (-0.1, d - 0.03), (-0.10, 0.045), CUT, 0.016, skip="b")
         k.block(s.frame(), (a - 0.15, b + 0.15), (-0.12, 0.10), (-0.05, 0.42), CUT * 0.8, 0.02, skip="bd")
         # Smoke has come out over it for a hundred years.
-        for i, (wide, y0, y1, dark) in enumerate(((0.62, d + 0.27, d + 0.60, 0.30), (0.42, d + 0.60, 2.32, 0.45))):
+        for i, (wide, y0, y1, dark) in enumerate(((0.62, d + 0.27, d + 0.60, 0.15), (0.42, d + 0.60, 2.32, 0.225))):
             k.stone.brush, k.stone.shift = RUBBLE, np.zeros(2)
             w = (b - a) / 2
             q = [(-w * wide * 1.3, y0), (w * wide * 1.3, y0), (w * wide, y1), (-w * wide, y1)]
@@ -411,7 +413,7 @@ def build(k, w, plot, r):
     fire = f.on(HALF[0] - 0.24, 0.10, 0, turn=90)
     embers(k, fire, (0.42, 0.15), r, stones=False)
     k.told.append(("fire", *fire.at(0, 0.04, 0), 0.34, 0.62))
-    k.told.append(("light", *f.at(HALF[0] + 0.40, 0.70, 0), 420_000.0))
+    k.told.append(("light", *f.at(HALF[0] + 0.40, 0.70, 0), 900_000.0))
     k.told.append(roof_row(plot, 1, 2.35, (13.2, 16.7), (4.1, 7.0)))
     # In the evening the fire shows on the smoke as it comes out. Its light is down in the flue, so that no stone outside has it.
     k.told.append(("chimney", *f.at(0.0, TOP + 0.05, 0.2)))

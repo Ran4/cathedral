@@ -13,8 +13,8 @@ from square import OLD
 
 # Linen that has been washed often, wool in the colours of weld and of woad, and what nobody dyed. They are
 # times the picture of the canvas, whose own colour is the second.
-# Two blankets: undyed grey, and brown.
-WOOL = [vec(0.135, 0.130, 0.122), vec(0.120, 0.083, 0.052)]
+# Two blankets: undyed grey, and brown. The grey one is warm here, for in the shade the light of the sky makes it blue.
+WOOL = [vec(0.165, 0.140, 0.104), vec(0.150, 0.098, 0.058)]
 LINEN = [vec(0.400, 0.370, 0.300), vec(0.330, 0.300, 0.240), vec(0.250, 0.185, 0.090), vec(0.115, 0.150, 0.180), vec(0.290, 0.250, 0.185)]
 CANVAS = vec(0.37, 0.254, 0.104)
 # How short a piece can hang, how far from each other they do, and how far the sleeves of a shirt hang under it.

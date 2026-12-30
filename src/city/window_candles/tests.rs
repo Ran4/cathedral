@@ -585,11 +585,11 @@ fn a_light_to_the_yard_does_not_count_over_the_cut() {
     // the Old Sluice five, and behind the workshops of the Stone Gate one. Across from the smokehouses
     // there is one, and on the way to the Ilvane Chapel one. In the yard behind the bonded warehouse
     // there is one, and over River Cartway there are four. Round the open plots inside the western wall
-    // there are three: two on one side, and one across from them. On the way from the small church to the
-    // eastern wall there are as many.
+    // there are three: two on one side, and one across from them. On the way from the Cut to the
+    // Wickmarket there are four, and on that from the small church to the eastern wall three.
     let first = 11 + 10 + 11 + 8 + 2 + 5 + 6 + 8 + 6 + 3 + 2;
     let then = 5 + 1 + 2 + 4 + 1 + 4 + 2 + 2 + 5 + 1;
-    assert_eq!(nobody, first + then + 1 + 1 + 1 + 4 + 3 + 3);
+    assert_eq!(nobody, first + then + 1 + 1 + 1 + 4 + 3 + 4 + 3);
     let yard = Bay {
         downstairs: Some(usize::MAX),
         ..default()

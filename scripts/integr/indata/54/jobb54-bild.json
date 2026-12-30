@@ -1,0 +1,187 @@
+{
+ "himmel": {
+  "jobb": "game-0-54-himmel",
+  "indata": [],
+  "text": "Himlen i 54: moln i klart väder och ett dis utan linje. Med och utan (CATHEDRAL_BARE_SKY) på dagen, sedan kväll, gryning, natt, halvklart, mulet och regn",
+  "rader": [
+   [
+    "spel",
+    "him-dag-klattrande",
+    "terraces",
+    "900",
+    "high_wick",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 10; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-dag; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-dag; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-dag; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-dag; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-dag; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-dag; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-dag; tp 0.12 0.91 187.6 0 60; sleep 2; shot him-uppat-dag; quit"
+   ],
+   [
+    "spel",
+    "him-dag-utan-klattrande",
+    "terraces",
+    "900",
+    "high_wick",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080,CATHEDRAL_BARE_SKY=1",
+    "wait-online; weather clear; sleep-sim 10; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-utan; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-utan; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-utan; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-utan; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-utan; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-utan; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-utan; quit"
+   ],
+   [
+    "spel",
+    "him-vader-klattrande",
+    "terraces",
+    "1200",
+    "high_wick",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather broken_cloud; sleep-sim 30; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-halvklart; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-halvklart; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-halvklart; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-halvklart; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-halvklart; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-halvklart; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-halvklart; weather overcast; sleep-sim 30; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-mulet; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-mulet; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-mulet; weather rain 0.7; sleep-sim 30; shot him-bellstand-regn; weather clear; sleep-sim 30; shot him-bellstand-efter-regn; quit"
+   ],
+   [
+    "spel",
+    "him-kvall-klattrande",
+    "terraces",
+    "1500",
+    "lamplight",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 60; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-1830; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-1830; sleep-sim 130; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-1930; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-1930; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-1930; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-1930; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-1930; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-1935; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-1935; tp -46 55.35 72 52 -10; sleep 2; shot him-mot-solen-1940; tp 0.12 0.91 187.6 55 0; sleep 2; shot him-sol-gradine-1945; sleep-sim 24; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-1955; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-1955; sleep-sim 80; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-2035; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-2035; quit"
+   ],
+   [
+    "spel",
+    "him-gryning-klattrande",
+    "terraces",
+    "900",
+    "kindling",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 5; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-0505; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-0505; sleep-sim 20; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-0515; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-0515; sleep-sim 45; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-0540; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-0540; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-0545; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-0545; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-0545; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-0545; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-0545; quit"
+   ],
+   [
+    "spel",
+    "him-natt-klattrande",
+    "terraces",
+    "900",
+    "snuffing",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 200; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-natt; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-natt; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-natt; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-natt; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-natt; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-natt; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-natt; tp 0.12 0.91 187.6 180 35; sleep 2; shot him-manen-natt; quit"
+   ],
+   [
+    "spel",
+    "him-dag-platt",
+    "level",
+    "600",
+    "high_wick",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 10; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-dag; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-dag; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-dag; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-dag; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-dag; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-dag; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-dag; quit"
+   ],
+   [
+    "spel",
+    "him-kvall-platt",
+    "level",
+    "900",
+    "lamplight",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 200; tp 0.12 0.91 187.6 0 3; sleep 2; shot him-gradine-1930; tp 44 0.91 -149 65.4 3; sleep 2; shot him-bellstand-1930; tp -212.9 0.91 198 -12.5 3; sleep 2; shot him-cut-1930; tp 235.1 0.91 -236.7 -8.75 4; sleep 2; shot him-oster-1930; tp 386 0.95 96.5 90 11; sleep 2; shot him-stone-1930; tp -46 55.35 72 90 -10; sleep 2; shot him-torn-vast-1935; tp 80 45 -60 -55 -10; sleep 2; shot him-torn-ost-1935; quit"
+   ],
+   [
+    "spel",
+    "dis-kvall-klattrande",
+    "terraces",
+    "1200",
+    "lamplight",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 72; tp -46 55.35 72 90 -24; sleep 2; shot sken-1830; sleep-sim 140; tp -46 55.35 72 90 -24; sleep 2; shot sken-1930; tp -213.5 0.90 -200 40 4; sleep 2; shot gata-1930; tp -34 56 84 180 -24; sleep 2; shot bort-1935; sleep-sim 50; tp -46 55.35 72 90 -24; sleep 2; shot sken-1955; tp -46 55.35 72 52 -20; sleep 2; shot sken-mot-solen-1957; sleep-sim 14; tp -46 55.35 72 90 -24; sleep 2; shot sken-2005; tp -34 56 84 180 -24; sleep 2; shot bort-2005; sleep-sim 80; tp -46 55.35 72 90 -24; sleep 2; shot sken-2040; quit"
+   ],
+   [
+    "spel",
+    "dis-gryning-klattrande",
+    "terraces",
+    "1200",
+    "kindling",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 8; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0505; tp -34 56 84 180 -24; sleep 2; shot gryning-bort-0506; sleep-sim 20; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0515; sleep-sim 24; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0525; sleep-sim 30; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0540; tp -213.5 0.90 -200 40 4; sleep 2; shot gata-0542; quit"
+   ],
+   [
+    "spel",
+    "dis-kvall-platt",
+    "level",
+    "1200",
+    "lamplight",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 72; tp -46 55.35 72 90 -24; sleep 2; shot sken-1830; sleep-sim 140; tp -46 55.35 72 90 -24; sleep 2; shot sken-1930; tp -213.5 0.90 -200 40 4; sleep 2; shot gata-1930; tp -34 56 84 180 -24; sleep 2; shot bort-1935; sleep-sim 50; tp -46 55.35 72 90 -24; sleep 2; shot sken-1955; tp -46 55.35 72 52 -20; sleep 2; shot sken-mot-solen-1957; sleep-sim 14; tp -46 55.35 72 90 -24; sleep 2; shot sken-2005; tp -34 56 84 180 -24; sleep 2; shot bort-2005; sleep-sim 80; tp -46 55.35 72 90 -24; sleep 2; shot sken-2040; quit"
+   ],
+   [
+    "spel",
+    "dis-gryning-platt",
+    "level",
+    "1200",
+    "kindling",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 8; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0505; tp -34 56 84 180 -24; sleep 2; shot gryning-bort-0506; sleep-sim 20; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0515; sleep-sim 24; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0525; sleep-sim 30; tp 80 45 -60 -55 -20; sleep 2; shot gryning-0540; tp -213.5 0.90 -200 40 4; sleep 2; shot gata-0542; quit"
+   ]
+  ]
+ },
+ "matning": {
+  "jobb": "measure-0-54-himmel",
+  "text": "Med och utan moln i samma jobb: torget framför katedralen, östra gatan och tornet. Kör paren växelvis, tre gånger var",
+  "spak": "CATHEDRAL_BARE_SKY=1",
+  "platser": [
+   "tp 0.12 0.91 187.6 0 3",
+   "tp 235.1 0.91 -236.7 -8.75 4",
+   "tp -46 55.35 72 90 -10"
+  ],
+  "grans": "högst 0,2 ms mer per plats"
+ },
+ "kartor": {
+  "jobb": "game-0-54-kartor",
+  "indata": [],
+  "text": "Kartorna över vägarna i vanligt ljus, med en lykta bredvid, och rågen en femtedel mörkare. 20:00 tända, 22:20 släckta",
+  "rader": [
+   [
+    "spel",
+    "karta-dag-klattrande",
+    "terraces",
+    "900",
+    "high_wick",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 10; tp -26.5 0.95 357 -90 8; sleep 2; shot karta-wool-dag; tp -24.5 0.95 372 -28 6; sleep 2; shot karta-wool-in-dag; tp 325 0.95 71 -90 8; sleep 2; shot karta-stone-dag; tp 242 0.95 235 90 8; sleep 2; shot karta-lofts-dag; tp 115 0.95 207.8 -138 8; sleep 2; shot karta-reach-dag; tp 386 0.95 96.5 90 6; sleep 2; shot karta-rag-stone-dag; quit"
+   ],
+   [
+    "spel",
+    "karta-kvall-klattrande",
+    "terraces",
+    "900",
+    "lamplight",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 290; tp -26.5 0.95 357 -90 8; sleep 2; shot karta-wool-kvall; tp -24.5 0.95 372 -28 6; sleep 2; shot karta-wool-in-kvall; tp 325 0.95 71 -90 8; sleep 2; shot karta-stone-kvall; tp 242 0.95 235 90 8; sleep 2; shot karta-lofts-kvall; tp 115 0.95 207.8 -138 8; sleep 2; shot karta-reach-kvall; tp 386 0.95 96.5 90 6; sleep 2; shot karta-rag-stone-kvall; quit"
+   ],
+   [
+    "spel",
+    "karta-natt-klattrande",
+    "terraces",
+    "900",
+    "snuffing",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 190; tp -26.5 0.95 357 -90 8; sleep 2; shot karta-wool-natt; tp -24.5 0.95 372 -28 6; sleep 2; shot karta-wool-in-natt; tp 325 0.95 71 -90 8; sleep 2; shot karta-stone-natt; tp 242 0.95 235 90 8; sleep 2; shot karta-lofts-natt; tp 115 0.95 207.8 -138 8; sleep 2; shot karta-reach-natt; tp 386 0.95 96.5 90 6; sleep 2; shot karta-rag-stone-natt; quit"
+   ],
+   [
+    "spel",
+    "karta-kvall-platt",
+    "level",
+    "900",
+    "lamplight",
+    "2",
+    "CATHEDRAL_EXTRA_NPCS=0,CATHEDRAL_DRIVE_RES=1920x1080",
+    "wait-online; weather clear; sleep-sim 290; tp -26.5 0.95 357 -90 8; sleep 2; shot karta-wool-kvall; tp -24.5 0.95 372 -28 6; sleep 2; shot karta-wool-in-kvall; tp 325 0.95 71 -90 8; sleep 2; shot karta-stone-kvall; tp 242 0.95 235 90 8; sleep 2; shot karta-lofts-kvall; tp 115 0.95 207.8 -138 8; sleep 2; shot karta-reach-kvall; tp 386 0.95 96.5 90 6; sleep 2; shot karta-rag-stone-kvall; quit"
+   ]
+  ]
+ }
+}

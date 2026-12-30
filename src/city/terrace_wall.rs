@@ -120,8 +120,8 @@ const BUTTRESS_CAP_M: f32 = 0.12;
 /// shade. So much lighter it is like the paving.
 const FIELDSTONE: [f32; 3] = [3.5, 3.5, 3.5];
 /// Metres to one repeat of the picture, for the walls of the houses and for
-/// dressed stone.
-const FIELDSTONE_M: f32 = 3.5;
+/// dressed stone. The houses' has one and a half in that (`gator::rubble`).
+const FIELDSTONE_M: f32 = 7.0;
 const DRESSED_M: f32 = 2.4;
 
 type Ground<'a> = &'a dyn Fn(Vec2) -> f32;
@@ -791,7 +791,7 @@ impl Stone {
         name: &str,
     ) {
         for (material, data, part) in [
-            (&materials.fieldstone, self.faces, "wall"),
+            (&materials.rubble, self.faces, "wall"),
             (&materials.paving, self.copings, "coping"),
             (&materials.timber, self.oak, "rail"),
         ] {

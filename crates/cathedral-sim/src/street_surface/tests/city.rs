@@ -31,7 +31,7 @@ const ROOMS: [(&str, usize); 13] = [
     ("named_hungry_ox", 1086),
     ("named_saint_marens", 8074),
     ("named_moorings_3", 533),
-    ("named_cloth_hall_1", 1313),
+    ("named_cloth_hall_1", 1312),
     ("named_cloth_hall_2", 873),
     ("named_cloth_hall_3", 476),
     ("named_cloth_hall_4", 809),
