@@ -1,6 +1,6 @@
 # Ingen står i någon annan
 
-Status: skriven 2026-12-29 på `vertical/t3c-52`, till bygge 52. Granskad två gånger och byggd; de snabba proven är gröna, dygnet i `checkpoints/apart.rs` är inte kört än.
+Status: 2026-12-30 · **I develop sedan 52.** Riktiga köer, en plats per person, och ett steg åt sidan. På ett helt dygn står folk i varandra i sammanlagt 124 s i den platta staden och 56 s i den klättrande, mot 2 304 s i den platta före rättningarna.
 
 ## Problemet
 

@@ -1,4 +1,4 @@
-Status: 2026-12-24 · I develop sedan 39, med rättningar i 40. Sett i spelet i båda städerna.
+Status: 2026-12-30 · I develop sedan 39. Vecket i gatstenen, trappans fogar och skarven vid Saint Maren är rättade i 51 och 52. Sett i spelet i båda städerna.
 Terrassernas sten, den ljusare marken i skugga, stenarna som griper in i varandra vid gatans kant och de
 starkare färgerna på vart femte hus finns i develop sedan 42 och är sedda i spelet.
 Farten mäts natten till 2026-12-25.

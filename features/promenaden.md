@@ -1,4 +1,4 @@
-Status: 2026-12-29 · Listan är från bygge 49. I develop sedan 50: punkt 14 (säckarna), punkt 3 (fönster som lyser på fler våningar) och punkt 15 (horisonten). Resten är skrivet eller skrivs till 51.
+Status: 2026-12-30 · Listan är från bygge 49. Punkterna är rättade i 50, 51 och 52. En ny promenad gjordes i 53, och det som den visade står i [bostadskvarteren.md](bostadskvarteren.md).
 
 # Promenaden: det som stör mest i bygge 49
 

@@ -1,4 +1,4 @@
-Status: 2026-12-29 · **Den andra bakningen är gjord på `vertical/t3c-52`, till bygge 52,** men inte prövad än. Den första är i develop sedan bygge 48 (`44c4d5c`).
+Status: 2026-12-30 · **Den andra bakningen är i develop sedan 52,** med Bellfoot, Maren's Green, Skinners' Court och Tanners' Slip. Sparningar från före 52 går inte att ladda. I 54 bakas allt om en gång till, så att vägarna går runt tunnor, lådor och ved vid dörrarna.
 Sparningar från före bakningen nekas. Bellfoot-gången, Maren's Green, Skinners' Court, Tanners' Slip och allt som stod ute på gatorna är med nu.
 
 # Baka om gångvägarna, en gång i båda städerna
