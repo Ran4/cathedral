@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/gator"))
 sys.dont_write_bytecode = True
 import plots  # noqa: E402
+from laid import laid  # noqa: E402
 from paint import ktx2  # noqa: E402
 
 F = np.float32
@@ -274,8 +275,9 @@ def town(terraced):
     for road in plan["roads"]:
         if road["tier"] == "cut":
             continue
-        for a, b in zip(road["points"], road["points"][1:]):
-            (lane if road["tier"] == "wall_lane" else street).line(a, b, road["width_m"] / 2)
+        for breadth, points in laid(road):
+            for a, b in zip(points, points[1:]):
+                (lane if road["tier"] == "wall_lane" else street).line(a, b, breadth / 2)
     for site in plan["sites"]:
         if site["kind"] in ("square", "monument", "precinct"):
             square.ring(site["polygon"])
@@ -345,8 +347,8 @@ def town(terraced):
 
 
 def streets(plan):
-    """The name of each street, its breadth and where it goes, but for the Cut."""
-    return [(road["id"], road["width_m"], road["points"]) for road in plan["roads"] if road["tier"] != "cut"]
+    """The name of each street, its breadth and where the game lays it, stretch by stretch, but for the Cut."""
+    return [(road["id"], breadth, points) for road in plan["roads"] if road["tier"] != "cut" for breadth, points in laid(road)]
 
 
 def plots_of(streets):

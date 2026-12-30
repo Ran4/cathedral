@@ -54,7 +54,7 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
     };
     let city = plan::load();
     let mut roads = MeshData::default();
-    for road in &city.roads {
+    for road in &city::paving::laid(&city.roads) {
         city::add_road_ribbon(&mut roads, road, 0.024);
     }
     let mut plans = Vec::new();
@@ -111,7 +111,7 @@ fn draped_paving_keeps_its_plan_and_lies_on_the_one_ground() {
 
         // Everything that is paved today and not below a house or a kerbstone.
         let (mut paved, mut missing) = (0, Vec::new());
-        for road in &city.roads {
+        for road in &city::paving::laid(&city.roads) {
             for pair in road.points.windows(2) {
                 let [a, b] = [pair[0], pair[1]].map(Vec2::from_array);
                 let at = a.lerp(b, 0.37);
@@ -180,7 +180,7 @@ fn the_edge_of_the_paving_goes_down_into_the_soil() {
     let town = View::town(Profile::City, false);
     let city = plan::load();
     let [mut cobbles, mut cut, mut flags, mut yards] = std::array::from_fn(|_| MeshData::default());
-    for road in &city.roads {
+    for road in &city::paving::laid(&city.roads) {
         let layer = match road.tier.as_str() {
             "cut" => &mut cut,
             _ => &mut cobbles,
@@ -289,7 +289,8 @@ fn the_edge_of_the_level_paving_goes_down_into_the_soil() {
     assert_eq!(bare(&end), 0);
 
     let mut cobbles = MeshData::default();
-    for road in plan::load().roads.iter().filter(|road| road.tier != "cut") {
+    let streets = city::paving::laid(&plan::load().roads);
+    for road in streets.iter().filter(|road| road.tier != "cut") {
         city::add_road_ribbon(&mut cobbles, road, 0.024);
     }
     let level = cobbles.indices.len();
@@ -432,7 +433,7 @@ fn two_pavings_never_share_their_ground() {
         };
         city::add_polygon_surface(layer, &site.polygon, 0.012, span);
     }
-    for road in &city.roads {
+    for road in &city::paving::laid(&city.roads) {
         let layer = if road.tier == "cut" {
             &mut cut
         } else {

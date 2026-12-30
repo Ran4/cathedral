@@ -96,6 +96,7 @@ mod window_candles;
 mod yard_capital;
 
 pub(crate) use market_stalls::bread_awning;
+pub(crate) use paving::beside_the_plan;
 pub(crate) use surfaces::CobbleRoadNetwork;
 #[cfg(test)]
 pub(crate) use tests::{built_collision_world, built_terraces};

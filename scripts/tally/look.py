@@ -23,9 +23,11 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(ROOT / "scripts/gator"))
 sys.dont_write_bytecode = True
 
 import streets  # noqa: E402
+from laid import laid  # noqa: E402
 from fronts import PLASTER, city_wash, city_windows  # noqa: E402
 from glaziers import HEARTH  # noqa: E402
 
@@ -555,11 +557,11 @@ if STREET:
         a, b, c, d = (v[~steep] for v in (k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]))
         p = np.stack([X - PLACE[0], F - BASE - 0.02, Z - PLACE[1]], -1).reshape(-1, 3)
         stone, beside = np.zeros(F.size, bool), np.zeros(F.size, bool)
-        for r in plan["roads"]:
-            pts = np.array(r["points"], float)
+        for breadth, points in (stretch for r in plan["roads"] for stretch in laid(r)):
+            pts = np.array(points, float)
             for m0, m1 in zip(pts, pts[1:]):
                 way = m1 - m0; tt = np.clip(((X - m0[0]) * way[0] + (Z - m0[1]) * way[1]) / (way @ way), 0, 1)
-                far_ = np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt).ravel() - r["width_m"] / 2
+                far_ = np.hypot(X - m0[0] - way[0] * tt, Z - m0[1] - way[1] * tt).ravel() - breadth / 2
                 stone |= far_ < 0
                 # The stone goes on to its sides (STONE_M in scripts/gator/mask.py), but not over the ground of a yard.
                 beside |= far_ < 5.5
@@ -586,13 +588,13 @@ if STREET:
         for name_, take_, m_, tile_ in (("soil near", ~paved & ~flags, city["yard_ground"], 7.0), ("flags near", flags, city["paving"], 7.0), ("road near", paved, city["cobbles"], 4.0)):
             i = np.concatenate([np.stack([a, d, c], 1)[take_], np.stack([a, c, b], 1)[take_]])
             mesh(name_, p, None, np.stack([X, Z], -1).reshape(-1, 2) / tile_, np.ones_like(p), i, m_)
-    for r in plan["roads"]:
-        points = np.array(r["points"], float)
+    for breadth, points in (stretch for r in plan["roads"] for stretch in laid(r)):
+        points = np.array(points, float)
         total = np.linalg.norm(np.diff(points, axis=0), axis=1).sum()
         for s in np.arange(0, total, 2.0):
             (p, way), (q, on) = on_road(s, points), on_road(min(s + 2.05, total), points)
             if off_road(p) < 60 and not (grid is not None and x_[0] + 1 < p[0] < x_[-1] - 1 and z_[0] + 1 < p[1] < z_[-1] - 1):
-                a, b = np.array((way[1], -way[0])) * r["width_m"] / 2, np.array((on[1], -on[0])) * r["width_m"] / 2
+                a, b = np.array((way[1], -way[0])) * breadth / 2, np.array((on[1], -on[0])) * breadth / 2
                 polygon("road", [p - a, p + a, q + b, q - b], 0.024, city["cobbles"], tile=4.0)
 else:
     sheet("soil", line(-290, -140), line(-260, 330), -0.03, city["yard_ground"])

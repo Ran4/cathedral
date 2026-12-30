@@ -17,7 +17,7 @@ struct CobbleSegment {
     half_width: f32,
 }
 
-/// The union of every non-Cut road ribbon in the authoritative city plan.
+/// The union of every non-Cut road ribbon as it is laid (`paving::laid`).
 #[derive(Resource, Debug, Clone, Default)]
 pub(crate) struct CobbleRoadNetwork {
     segments: Vec<CobbleSegment>,
@@ -25,7 +25,7 @@ pub(crate) struct CobbleRoadNetwork {
 
 impl CobbleRoadNetwork {
     pub(super) fn from_roads(roads: &[Road]) -> Self {
-        let segments = roads
+        let segments = super::paving::laid(roads)
             .iter()
             .filter(|road| road.tier != "cut")
             .flat_map(|road| {
