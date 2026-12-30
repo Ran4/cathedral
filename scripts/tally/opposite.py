@@ -41,6 +41,11 @@ def plain(albedo):
     return np.minimum(np.asarray(albedo, float) / far.DARK, far.BRIGHT)
 
 
+def sacking(cloth):
+    """What hangs in the hoist, from far away: as light as the sacks near by, with some of their shade."""
+    return far.plain("sack", cloth) * 0.9
+
+
 def kind(h):
     return h.street.across.get(h.id, (None,))[0]
 
@@ -422,7 +427,7 @@ def green(k, h, r, end):
             top = low + (h.eave + over(p, u) - low) * full
             y = low + 0.10 * wave(3 * u, 1.0)
             roof = lambda x: h.eave + over(p, x)
-            h.leaves.append((u, wide, low, top, out, [(c - w / 2, c + w / 2, f, f + t) for c, f, w, t, *_ in h.panes if abs(c - u) < w / 2 + wide / 2]))
+            h.leaves.append((u, wide, low, top, out, max(out, p.front + 0.05) if not h.across else out, [(c - w / 2, c + w / 2, f, f + t) for c, f, w, t, *_ in h.panes if abs(c - u) < w / 2 + wide / 2]))
             while y < top:
                 # Over the eaves they lie on the gable, which stands a little farther out.
                 away = max(out, p.front + 0.05) if y > h.eave - 0.2 and not h.across else out
@@ -640,12 +645,15 @@ def afar(k, h):
         ring = [s.at(u, low, near), s.at(u, low, off), s.at(u, high, off), s.at(u, high, near)]
         for way in (1, -1):
             k.dark.quad(*ring, normal=s.along * way)
-    for u, wide, low, high, out, holes in getattr(h, "leaves", ()):
+    for u, wide, low, high, out, gable, holes in getattr(h, "leaves", ()):
         # The windows are cut out of the coat here too.
         rows = sorted((f, t) for _, _, f, t in holes)
         for a, b in zip([low, *(t for _, t in rows)], [*(f for f, _ in rows), high]):
-            if b - a > 0.15:
-                far.flat(k.dark, s, (u - wide / 2, u + wide / 2), (a, min(b, high)), out + 0.06, plain(LEAF[0] * 0.92))
+            b = min(b, high)
+            # Over the eaves they lie on the gable, as near by.
+            for low_, top, d in ((a, min(b, h.eave - 0.2), out), (max(a, h.eave - 0.2), b - 0.07, gable)):
+                if top - low_ > 0.15:
+                    far.flat(k.dark, s, (u - wide / 2, u + wide / 2), (low_, top), d + 0.06, plain(LEAF[0] * 0.92))
     for c, wide, foot, tall, d, dye in getattr(h, "shut", ()):
         far.flat(k.dark, s, (c - wide / 2, c + wide / 2), (foot, foot + tall), d, plain(dye * 0.88))
     if hasattr(h, "full"):
@@ -657,6 +665,8 @@ def afar(k, h):
         u, low, foot, d = h.trap
         k.plain(k.dark, s.frame(u, low, d), (-0.3, 0.3), (0, foot - low), (-0.3, 0.3), plain((0.260, 0.215, 0.145)), skip="u", spread=0)
     if hasattr(h, "stained"):
-        for name in ("plaster",):
+        # The gables are as pale as near by. They have their corners at the eaves too, so it goes by the whole face.
+        for name, share, mean in (("plaster", 0.82, vec(0.378, 0.306, 0.182)), ("oak", 0.45, vec(0.26, 0.19, 0.12))):
             b = k.batches[name]
-            b.c = [np.asarray(c, float)[:3] * 0.18 + BARK / vec(0.378, 0.306, 0.182) * 0.82 for c in b.c]
+            for p in {p for face in b.i if max(b.p[q][1] for q in face) < h.eave + 0.25 for p in face}:
+                b.c[p] = np.asarray(b.c[p], float)[:3] * (1 - share) + BARK / mean * share

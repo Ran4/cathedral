@@ -1279,6 +1279,8 @@ def arm(k, h, where, what, r):
     load = s.frame(u, low, reach - 0.25)
     if what in ("bale", "salt"):
         cloth = SACKING * r.uniform(0.6, 0.95) if what == "bale" else SACKING * vec(1.45, 1.5, 1.6)
+        if h.id in h.street.across:
+            h.load = opposite.sacking(cloth)
         bundle(k, load, size, cloth, int(r.integers(900)), n=6, soft=0.13)
         # Those of the square lie on the ground and have no underside. This one is seen from below.
         half, turn = np.array(size) / 2, np.linspace(0, 2 * pi, 25)[:-1]
@@ -1319,8 +1321,11 @@ def arm(k, h, where, what, r):
         westway.straw_crate(k, load, size, ("green", "sky", "amber", "teal", "pale"), r, tall=0.50)
     elif what == "buckets":
         opposite.buckets(k, load, r)
+        h.load = opposite.plain((0.185, 0.165, 0.135))
     elif what in ("sacks", "bark"):
-        opposite.sacks(k, load, SACKING * 1.5 if what == "sacks" else opposite.DUSTY / vec(0.30, 0.235, 0.15), r)
+        cloth = SACKING * 1.5 if what == "sacks" else opposite.DUSTY / vec(0.30, 0.235, 0.15)
+        opposite.sacks(k, load, cloth, r)
+        h.load = opposite.sacking(cloth)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.

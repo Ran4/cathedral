@@ -179,7 +179,7 @@ def front(h):
     for u, root, tip, reach, wall, low, size, tone in h.hung:
         k.beam(s.at(u, root, wall - 0.3), s.at(u, tip, reach), 0.24, 0.30, vec(0.42, 0.42, 0.42) * tone, chip=0)
         f = s.frame(u, low, reach - 0.25)
-        k.plain(k.dark, f, (-size[0] / 2, size[0] / 2), (0, size[1]), (-size[2] / 2, size[2] / 2), vec(0.75, 0.56, 0.36), spread=0)
+        k.plain(k.dark, f, (-size[0] / 2, size[0] / 2), (0, size[1]), (-size[2] / 2, size[2] / 2), getattr(h, "load", vec(0.75, 0.56, 0.36)), spread=0)
         k.plain(k.dark, f, (-0.02, 0.02), (size[1], tip - low - 0.2), (-0.02, 0.02), vec(0.6, 0.45, 0.3), skip="ud", spread=0)
     for u, arm_y, out, near, wide, high, middle, tone in h.boards:
         k.beam(s.at(u, arm_y, out - 0.1), s.at(u, arm_y + 0.06, near + wide + 0.22), 0.13, 0.16, tone, chip=0, ends=False)
