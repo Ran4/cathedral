@@ -166,16 +166,16 @@ def length(line):
     return sum(float(np.hypot(*(np.array(b, float) - np.array(a, float)))) for a, b in zip(line, line[1:]))
 
 
-def sheet(m, foot, line, low, high, tone):
-    """A fence from far away: a face on both sides, that goes with the ground."""
+def sheet(m, foot, line, low, high, tone, long=1):
+    """A fence from far away: a face on both sides, that goes with the ground. Its grain stands, or lies with `long` 0."""
     pts = [q for q, _ in along(line, 5.0)]
     for a, b in zip(pts, pts[1:]):
         for inside in (1, -1):
-            s, long = foot.plane(a, b, inside)
+            s, far_ = foot.plane(a, b, inside)
             ya, yb = foot.y(*a), foot.y(*b)
             m.brush, m.shift = np.asarray(tone, float) * 0.78, np.zeros(2)
-            ring = [s.at(0, ya + low, 0.01), s.at(long, yb + low, 0.01), s.at(long, yb + high, 0.01), s.at(0, ya + high, 0.01)]
-            m.quad(*ring, normal=s.out, probes=far.probes(ring, s.out))
+            ring = [s.at(0, ya + low, 0.01), s.at(far_, yb + low, 0.01), s.at(far_, yb + high, 0.01), s.at(0, ya + high, 0.01)]
+            m.quad(*ring, normal=s.out, long=long, probes=far.probes(ring, s.out))
 
 
 def barred(k, foot, line, high, thick=0.18, more=0.08):
@@ -253,7 +253,7 @@ def wattle(k, foot, line, high, r, tone, inside):
     """Hazel rods woven between stakes."""
     barred(k, foot, line, high + 0.18)
     if foot.afar:
-        return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD)
+        return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD, 0)
     tone = tone * BRUSH * 2.0 / OLD
     # No two strips are of a breadth, and no two stakes so far apart, or it all looks like one great basket.
     dice = np.random.default_rng(int(abs(line[0][0]) * 10 + abs(line[0][1])))
@@ -285,7 +285,7 @@ def rails(k, foot, line, high, r, tone, inside):
     barred(k, foot, line, high + 0.16, 0.26, 0.24)
     if foot.afar:
         for y in (0.42, high - 0.08):
-            sheet(k.oak, foot, line, y - 0.06, y + 0.06, tone)
+            sheet(k.oak, foot, line, y - 0.06, y + 0.06, tone, 0)
         return
     for a, b, last in stations(line, 2.5):
         s, long = foot.plane(a, b, inside)
@@ -639,7 +639,8 @@ def billets(k, foot, s, u, d, high, r, both=False, tone=1.0):
     for e, way in ((near, 1), (d[0], -1))[: 2 if both else 1]:
         t = Side(s.at(0, 0, e), s.along, s.out * way)
         if foot.afar:
-            far.flat(k.oak, t, u, (min(ground(u[0]), ground(u[1])) - 0.05, min(ground(u[0]), ground(u[1])) + high), 0.0, SPLIT * 0.42 * tone)
+            # Without a grain, and as dark as the wood with the gaps between it.
+            far.flat(k.dark, t, u, (min(ground(u[0]), ground(u[1])) - 0.05, min(ground(u[0]), ground(u[1])) + high), 0.0, SPLIT * 0.29 * tone * UNDER_PAINT / far.DARK)
             continue
         k.dark.brush, k.dark.shift = vec(0.42, 0.33, 0.25), np.zeros(2)
         k.dark.quad(t.at(u[0], ground(u[0]) - 0.05, -0.07), t.at(u[1], ground(u[1]) - 0.05, -0.07), t.at(u[1], ground(u[1]) + high - 0.05, -0.07), t.at(u[0], ground(u[0]) + high - 0.05, -0.07), normal=t.out)
@@ -664,7 +665,7 @@ def billets(k, foot, s, u, d, high, r, both=False, tone=1.0):
             row += 1
     if foot.afar:
         g = max(ground(u[0]), ground(u[1])) + high
-        k.oak.brush, k.oak.shift = BARK * 0.9, np.zeros(2)
+        k.oak.brush, k.oak.shift = BARK * 0.65, np.zeros(2)
         k.oak.quad(s.at(u[0], g, near), s.at(u[1], g, near), s.at(u[1], g, d[0]), s.at(u[0], g, d[0]), normal=UP)
 
 
@@ -684,7 +685,7 @@ def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
     if not behind:
         far.flat(k.oak, Side(s.at(0, 0, d[0]), s.along, -s.out), (0.0, wide), (min(foot.under_side(s, e, d[0]) for e in (0.0, wide)) - 0.05, min(foot.under_side(s, e, d[0]) for e in (0.0, wide)) + high), 0.0, BARK * 0.7)
     if foot.afar:
-        return ends_of(k, foot, s, (0.0, wide), d, high, BARK)
+        return ends_of(k, foot, s, (0.0, wide), d, high, BARK * 0.7)
     ground = lambda a, b: foot.under_side(s, a, b)
     for e, way in ((-0.05, -1), (wide + 0.05, 1)):
         for b in (d[0] + 0.18, d[1] - 0.18):
