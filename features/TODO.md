@@ -1,6 +1,7 @@
 # Gör dessa grejer (flytta filen till features/implemented/ och uppdatera den när du är klar, och
 # flytta den överst till "färdiga features"-sektionen nedan)
 # markörer: ⟨par N⟩ = de två raderna med samma N körs samtidigt (var sin worktree/gren, sedan rebase på main och push), ⟨solo⟩ = körs ensam; ta grupperna uppifrån och ned
+features/elevenlabs_roster/ [BRÅDSKAR: M0 före 2027-01-06, då OpenAI stänger spelets röster (tts-1). ElevenLabs v4 Turbo, 63 röster valda och provade, M1 därefter]
 features/farten_tillbaka.md ⟨solo⟩ [målet nått i 47, och 50 är 0,2 ms snabbare än 49. Starten 8,4 s kall och 7,0 varm i release, kvar: snabbare mark till 51]
 features/katedralen.md [klar i develop, långhuset är snabbare än före ombyggnaden]
 features/figurerna.md [F1–F4 i develop med hattar, axlar och variation, med hår och frisyrer, kvar: småfel]
