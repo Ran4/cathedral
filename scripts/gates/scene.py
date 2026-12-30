@@ -22,7 +22,7 @@ SHUT = 1.0 - float(OPT["open"] or 1)
 STUMPS = "GATES_STUMPS" in os.environ
 AT = np.array((GATE.middle[0] - PLACE[0], float(ground(*GATE.middle)) - BASE, GATE.middle[1] - PLACE[1]))
 city["slate"] = material("slate", linear((0.72, 0.75, 0.78)), T / "ombreval_slate.png", both=True)
-STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"], tile=own["tile"], plaster=city["plaster"], paving=city["paving"])
+STUFF = dict(wall=city["limestone"], cut=own["cut"], stone=city["fieldstone"], slate=city["slate"], oak=own["oak"], iron=own["iron"], dark=own["dark"], rope=own["rope"], sack=own["sack"], tile=own["tile"], plaster=city["plaster"], paving=city["paving"], lath=own["oak"])
 
 
 def records(data):
@@ -76,7 +76,7 @@ for name, _, rows in records(Path(os.environ.get("GATES_BIN", ROOT / "assets/pla
     for kind, p, n, uv, c, i in rows:
         if kind.startswith("~") == (OPT["far"] == "yes"):
             o = mesh(f"{name} {kind}", (p @ spin.T + by) @ BACK.T + AT, n @ spin.T @ BACK.T, uv, c, i, STUFF[kind.lstrip("~")])
-            o.visible_shadow = kind.lstrip("~") in ("wall", "stone", "slate", "oak", "tile", "plaster")
+            o.visible_shadow = kind.lstrip("~") in ("wall", "stone", "slate", "oak", "lath", "tile", "plaster")
 
 # The windows and the doors that the city hangs in the towers.
 for tower, sides in gatehouse.openings(GATE).items():

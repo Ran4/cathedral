@@ -87,6 +87,7 @@ mod wagon_ways;
 mod walking_levels;
 pub(crate) mod wall_ground;
 pub(crate) mod wall_rest;
+mod wall_stone;
 pub mod water;
 pub(crate) mod west_field;
 pub(crate) mod wickmarket;
@@ -997,6 +998,14 @@ fn build_city(
         );
     }
     gates::works::spawn(&mut commands, &mut meshes, &city_materials, &bridge, trial);
+    wall_stone::spawn(
+        &mut commands,
+        &mut meshes,
+        &city_materials,
+        &bridge,
+        &plan,
+        trial,
+    );
     gate_fires::spawn(
         &mut commands,
         &mut meshes,
@@ -1602,8 +1611,9 @@ fn build_buildings(
         let at_marens = maren::carves(&building.id);
         // The cloth halls are `drapers`'s own, but for their doors.
         let is_hall = drapers::carves(&building.id);
-        // The walls of the towers of a gate are `gates`'s, but not their windows and roofs.
-        let is_gate = gates::works::carves(&building.id);
+        // The walls of the towers of a gate are `gates`'s, but not their windows and roofs. The one
+        // at the postern has the stone of the wall.
+        let is_gate = gates::works::carves(&building.id) || wall_stone::carves(&building.id);
         if is_sluice || is_tower || at_marens || is_hall {
             sluice::keep_door(&mut openings);
         } else if !carved {
@@ -8376,16 +8386,18 @@ fn build_fortifications(
             continue;
         }
         let height = 18.0 + (stable_hash(&format!("wall-tower-{index}")) % 500) as f32 / 100.0;
-        spawn_masonry(
-            commands,
-            assets,
-            &materials.limestone,
-            7.0,
-            Vec3::new(point.x, height * 0.5, point.y),
-            Vec3::new(12.0, height, 12.0),
-            PI * 0.25,
-            format!("Wall tower {:02}", index + 1),
-        );
+        if wall_stone::old() {
+            spawn_masonry(
+                commands,
+                assets,
+                &materials.limestone,
+                7.0,
+                Vec3::new(point.x, height * 0.5, point.y),
+                Vec3::new(12.0, height, 12.0),
+                PI * 0.25,
+                format!("Wall tower {:02}", index + 1),
+            );
+        }
         spawn_mesh_named(
             commands,
             &tower_roof,
@@ -8529,16 +8541,18 @@ fn spawn_wall_segment(
     let length = first.distance(end);
     let center = (first + end) * 0.5;
     let yaw = -edge.y.atan2(edge.x);
-    spawn_masonry(
-        commands,
-        assets,
-        &materials.limestone,
-        7.0,
-        Vec3::new(center.x, WALL_HEIGHT * 0.5, center.y),
-        Vec3::new(length, WALL_HEIGHT, WALL_THICKNESS),
-        yaw,
-        "Ombreval city wall",
-    );
+    if wall_stone::old() {
+        spawn_masonry(
+            commands,
+            assets,
+            &materials.limestone,
+            7.0,
+            Vec3::new(center.x, WALL_HEIGHT * 0.5, center.y),
+            Vec3::new(length, WALL_HEIGHT, WALL_THICKNESS),
+            yaw,
+            "Ombreval city wall",
+        );
+    }
     spawn_masonry(
         commands,
         assets,

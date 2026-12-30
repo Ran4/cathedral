@@ -3,17 +3,17 @@ from math import pi
 
 import numpy as np
 
-from parts import COAT, CUT, DARK, OAK, RUBBLE, RUST, THICK, UP, WALK, WALL, Frame, Side, gable, noise, soiled, span, stains, town, unit, vec
+from parts import CUT, DARK, GAP, LAP, OAK, RUBBLE, RUST, UP, WALL, Frame, Side, gable, noise, soiled, span, stains, vec
 
 
-def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=()):
-    """A wall in few squares."""
+def sheet(k, m, s, us, ys, base, seed=3, top=None, foot=None, d=0.0, holes=(), wash=None):
+    """A wall in few squares. `wash` is as in `parts.coursed`."""
     m.brush, m.shift = np.asarray(base, float), np.zeros(2)
     for a, b in zip(us, us[1:]):
         for y0, y1 in zip(ys, ys[1:]):
             q = [(a, y0), (b, y0), (b, y1), (a, y1)]
             places = np.array([s.at(*p, d) for p in q])
-            m.face(places, s.out, [(p[0] + 0.7 * y0, -p[1]) for p in q], tones=list(soiled(stains(places, top, foot, seed))))
+            m.face(places, s.out, [(p[0] + 0.7 * y0, -p[1]) for p in q], tones=[t * (wash(*p) if wash else 1.0) for t, p in zip(soiled(stains(places, top, foot, seed)), q)])
 
 
 def strip(k, m, s, arch, r, d, base, n, soffit):
@@ -93,7 +93,23 @@ def store(k, gate):
         k.slate.face([s.at(*low, -2.9), s.at(*low, 0.47), s.at(*up, 0.47), s.at(*up, -2.9)], s.way(way * 0.8, 1, 0), [(0, 0), (3.3, 0), (3.3, -2.3), (0, -2.3)])
 
 
-def towers(k, gate, outlines):
+def holed(k, s, long, ys, holes, brush, seed, top, wash=None):
+    """A wall in few squares that leaves the windows open, as (u, y, wide, high). The city hangs its panes 19 cm behind the wall, and
+    one sees them, and the light in them, four hundred metres off. `brush` tells the material and its colour by the height."""
+    edges = sorted({*ys, *(round(y + way * h / 2, 3) for _, y, _, h in holes for way in (-1, 1) if ys[0] < y + way * h / 2 < ys[-1])})
+    edges = [edges[0]] + [b for a, b in zip(edges, edges[1:]) if b - a > 0.02]
+    for y0, y1 in zip(edges, edges[1:]):
+        mid = (y0 + y1) / 2
+        here = sorted((u - w / 2, u + w / 2) for u, y, w, h in holes if abs(y - mid) < h / 2)
+        # Without a window it is one piece, as broad as the corners of the near form allow.
+        at = [0.0, *(e for hole in here for e in hole), long] if here else [0.0, long / 2, long / 2, long]
+        for a, b in zip(at[::2], at[1::2]):
+            if b - a > 0.02:
+                m, base = brush(mid)
+                sheet(k, m, s, (a, b), (y0, y1), base, seed, top, 0.0, wash=wash)
+
+
+def towers(k, gate, outlines, openings):
     for t, outline in enumerate(outlines):
         ring = [vec(x, 0, z) for x, z in outline]
         inside = sum(ring) / 4
@@ -101,10 +117,15 @@ def towers(k, gate, outlines):
             a, b = ring[e], ring[(e + 1) % 4]
             long, out = float(np.linalg.norm(b - a)), np.cross(b - a, UP)
             s = Side(a, b - a, out if out @ (a - inside) > 0 else -out)
-            us, seed = np.linspace(0, long, 4), gate.seed + 31 + 10 * t + e
-            foot = gate.boulders - 0.2 if gate.boulders else 2.5
-            sheet(k, k.wall, s, us, (foot, 8.0, 14.0, gate.tower_eave), WALL * 0.98 * vec(*gate.tone), seed, gate.tower_eave, 0.0)
-            sheet(k, *((k.stone, s, us, (-0.05, foot), RUBBLE * 0.9) if gate.boulders else (k.wall, s, us, (-0.05, foot), WALL * 0.98 * vec(*gate.tone))), seed, gate.tower_eave, 0.0)
+            seed, foot = gate.seed + 31 + 10 * t + e, gate.boulders - 0.2 if gate.boulders else 0.0
+            wall = lambda y: (k.stone, RUBBLE * 0.9) if y < foot else (k.wall, WALL * 0.98 * vec(*gate.tone))
+            holed(k, s, long, (-0.05, *((foot,) if foot else ()), 14.0, gate.tower_eave), [o[:4] for o in openings[t][e]], wall, seed, gate.tower_eave)
+            # The slits at the top, where the near form has them.
+            away = abs((a + b)[2] / 2) > abs(inside[2]) + 1
+            for i in range(0 if away else 5):
+                if (i + e + t) % 3:
+                    k.dark.brush, u = vec(0.05, 0.043, 0.036), long * (i + 0.5) / 5
+                    k.dark.quad(*(s.at(u + x, 15.6 + y, 0.02) for x, y in ((-0.15, 0), (0.15, 0), (0.15, 1.1), (-0.15, 1.1))), normal=s.out)
             k.plain(k.cut, s.frame(), (0, long), (gate.tower_eave - 0.8, gate.tower_eave - 0.22), (0.0, 0.22), CUT * 0.80, skip="blr", spread=0)
             rise = gable(ring, e)
             if rise:
@@ -114,38 +135,6 @@ def towers(k, gate, outlines):
                 for y0, y1 in ((0.0, 2.4), (2.4, gate.tower_eave - 0.8)):
                     k.cut.brush, k.cut.shift = CUT * 0.80, np.zeros(2)
                     k.cut.quad(*(s.at(u, y, 0.02) for u, y in ((x[0], y0), (x[1], y0), (x[1], y1), (x[0], y1))), normal=s.out)
-
-
-def corner(k, s, u, y):
-    """The long and short stones up a corner as one band."""
-    for y0, y1 in ((0.0, 2.4), (2.4, y)):
-        k.cut.brush, k.cut.shift = CUT * 0.80, np.zeros(2)
-        k.cut.quad(*(s.at(a, b, 0.02) for a, b in ((u[0], y0), (u[1], y0), (u[1], y1), (u[0], y1))), normal=s.out)
-
-
-def wall_end(k, gate, at, way, long, seed):
-    """The end of the wall of the city beside a gate (`parts.wall_end`)."""
-    d, side = unit(vec(way[0], 0, way[1])), town(way)
-    first, half, tone = vec(at[0], 0, at[1]) - d * COAT, THICK / 2 + COAT, WALL * 0.98 * vec(*gate.tone)
-    ys = (-0.4, 2.5, 8.0, WALK)
-    for n, out in enumerate((side, -side)):
-        s = Side(first + out * half, d, out)
-        sheet(k, k.wall, s, np.linspace(0, long + COAT, 5), ys, tone, seed + n, WALK, 0.0)
-        corner(k, s, (0.0, 0.7), WALK - 0.30)
-        k.plain(k.cut, s.frame(), (0, long), (WALK - 0.55, WALK - 0.02), (0.0, 0.25), CUT * 0.60, skip="blr", spread=0)
-    s = Side(first - side * half, side, -d)
-    sheet(k, k.wall, s, np.linspace(0, 2 * half, 3), ys, tone, seed + 2, WALK, 0.0)
-    for u in ((0.0, 0.7), (2 * half - 0.7, 2 * half)):
-        corner(k, s, u, WALK - 0.30)
-
-
-def wall_tower(k, gate, middle, reach, high, seed):
-    near, far = (vec(middle[0] + x * reach, 0, middle[1] + z * reach) for x, z in ((0, -1), (1, 0)))
-    out, long = unit(vec(1, 0, -1)), reach * 2**0.5
-    s = Side(near + out * COAT, far - near, out)
-    sheet(k, k.wall, s, np.linspace(0, long, 5), (-0.4, 2.5, 8.0, 14.0, high), WALL * 0.98 * vec(*gate.tone), seed, high, 0.0)
-    corner(k, s, (long - 0.7, long), high - 0.4)
-    k.plain(k.cut, s.frame(), (0, long), (high - 0.75, high - 0.14), (0.0, 0.18), CUT * 0.75, skip="blr", spread=0)
 
 
 def portcullis(k, gate, half):
@@ -172,6 +161,11 @@ def leaf(k, gate, side):
             k.oak.brush = OAK * 0.66 * tone * e
             k.oak.quad(*(out.at(u, y, d - 0.06) for u, y in ((0, y0), (long, y0), (long, y1), (0, y1))), normal=out.out)
     k.plain(k.oak, f.frame(), (0, long), (0.1, tall), (-d + 0.06, d - 0.06), OAK * 0.75, skip="bfd", spread=0)
+    if side == -1:
+        # The lath over the gap.
+        k.lath.brush = OAK * 0.75
+        for way in (1, -1):
+            k.lath.quad(*(f.at(u, y, d + 0.05) for u, y in ((long - LAP, 0.1), (long + GAP + LAP, 0.1), (long + GAP + LAP, tall), (long - LAP, tall))), normal=f.out * way)
     for y, share in ((1.62, 0.79), (3.95, 0.70), (6.25, 0.83)):
         k.iron.brush = RUST
         k.iron.quad(*(f.at(u, v, d - 0.045) for u, v in ((0, y - 0.09), (long * share, y - 0.09), (long * share, y + 0.09), (0, y + 0.09))), normal=f.out)
