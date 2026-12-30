@@ -225,8 +225,8 @@ def moulds(k, foot, r):
     cope(k, foot, 92.8, 4.6, 0.46, 190, -20, r, old=0.0, seed=8)
     core(k, foot, 83.6, 5.4, 0.72, 0.9, r, old=0.4)
     core(k, foot, 83.2, 11.0, 0.46, 1.0, r)
-    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=90)
-    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=60)
+    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=82)
+    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=54)
     shards(k, foot, 76.4, 14.4, (1.7, 1.1), 0.45, r, old=0.75, count=26)
     # Clay, straw and dung for the next.
     shed(k, foot, 73.4, 5.4, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
@@ -877,7 +877,7 @@ def potters(k, foot, r):
                 if r.random() > 0.10:
                     raw = r.random() < 0.55
                     pot(k, s.frame(x, g + y - 0.012, deep - 0.27 + r.uniform(-0.05, 0.05)), r.uniform(0.85, 1.12), r, SLIP if raw else POT, ("jug", "bowl", "jar")[int(r.integers(3))])
-                x += r.uniform(0.33, 0.42)
+                x += r.uniform(0.35, 0.45)
         for x in np.linspace(u[0], u[1], 5):
             for z in (0.62, 1.72):
                 k.beam(s.at(x, foot.under_side(s, x, z), z), s.at(x, g + (1.8 if z < 1 else 0.55), z), 0.07, 0.07, GREY, up=s.out, chip=0, ends=False)

@@ -682,8 +682,9 @@ def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True):
         # The other end is seen only where one comes round the pile.
         for e, way in ((b, axis), (a, -axis))[: 2 if bare else 1]:
             k.oak.face([e + (x * c + y * s) * size for c, s in ring], way, [(c * size, s * size) for c, s in ring])
-    for i in range(5):
-        w = 2 * pi * i / 5 + r.uniform(-0.3, 0.3)
+    twigs = 5 if top else 4
+    for i in range(twigs):
+        w = 2 * pi * i / twigs + r.uniform(-0.3, 0.3)
         out = x * cos(w) + y * sin(w)
         p, side = b + out * size * r.uniform(0.35, 0.95), np.cross(axis, out) * 0.020
         tip = p + axis * r.uniform(0.10, 0.26) + out * r.uniform(0.0, 0.07)
