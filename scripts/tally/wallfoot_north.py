@@ -225,11 +225,12 @@ def moulds(k, foot, r):
     cope(k, foot, 92.8, 4.6, 0.46, 190, -20, r, old=0.0, seed=8)
     core(k, foot, 83.6, 5.4, 0.72, 0.9, r, old=0.4)
     core(k, foot, 83.2, 11.0, 0.46, 1.0, r)
-    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=82)
+    shards(k, foot, 86.0, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=82)
     shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=54)
     shards(k, foot, 76.4, 14.4, (1.7, 1.1), 0.45, r, old=0.75, count=26)
     # Clay, straw and dung for the next.
-    shed(k, foot, 73.4, 5.4, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
+    # Clemence Quern begins her day beside it, and waits for her money (p0091).
+    shed(k, foot, 76.2, 5.2, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
     weeds(k, foot, (72.0, 82.0), (16.2, 19.2), 50, r)
     weeds(k, foot, (71.7, 73.0), (3.4, 18.8), 40, r)
     weeds(k, foot, (74.4, 84.4), (21.3, 22.1), 26, r)
@@ -531,13 +532,15 @@ def river_gates(k, foot, r):
     """The two gates that shut the river out of the Cut, till there was no river to shut out. Nobody would pay to have them carted away.
     Now a laundress has her lines from the rings in them."""
     # One on each side of a pier of the wall.
-    paddle(k, foot, 403.2, r, seed=1, worn=True)
+    # The nearer one stands steeper, for Renn Rusk begins his day before it, with mud on his coat (p004d).
+    paddle(k, foot, 403.2, r, lean=1.6, seed=1, worn=True)
     paddle(k, foot, 411.0, r, wide=4.6, high=6.0, lean=2.5, turn=5, slip=-3.5, seed=2)
     windlass(k, foot, 396.6, 3.7, r)
     posts = [(376.0, 4.2, 3.10), (376.6, 12.6, 3.24), (387.0, 8.6, 3.34), (397.2, 12.4, 3.24)]
     for u, d, high in posts:
         post(k, foot, u, d, high, r)
-    ring = (401.2, 1.6, 3.3)
+    # On the post of the gate, which leans.
+    ring = (401.2, 1.15, 3.3)
     # The lines hang over the heads of all. A sheet stops nobody.
     washing(k, foot, [(376.0, 4.2, 2.98), (387.0, 8.6, 3.18), ring], r, 5)
     washing(k, foot, [(376.6, 12.6, 3.12), (387.0, 8.6, 3.18), (397.2, 12.4, 3.12)], r, 8)
@@ -1061,9 +1064,10 @@ def rakers(k, foot, r):
     """Three bays where what comes off the streets is kept apart: straw and dung for the gardens, ash for the trades, black silt for whoever
     will have it. And a byre, whose people sell the milk across the lane."""
     s = foot.side()
-    for u in (150.2, 154.1, 158.0, 161.9):
+    # Warin Tarn, who is one of them, begins his day at the wall, by the forks (p008e).
+    for u in (154.6, 158.5, 162.4, 166.3):
         fence(k, foot, [(u, 0.5), (u, 4.9)], "stones", 1.15, r=r, inside=-1)
-    for u, tone, high, what in ((152.15, vec(0.115, 0.082, 0.042), 1.35, "dung"), (156.05, vec(0.185, 0.178, 0.165), 0.85, "ash"), (159.95, vec(0.038, 0.034, 0.028), 1.05, "silt")):
+    for u, tone, high, what in ((156.55, vec(0.115, 0.082, 0.042), 1.35, "dung"), (160.45, vec(0.185, 0.178, 0.165), 0.85, "ash"), (164.35, vec(0.038, 0.034, 0.028), 1.05, "silt")):
         f = foot.side(u, 2.1).frame(0, foot.ground(u, 2.1), 0)
         k.heap(k.dark, f, (1.70, 2.0), high, tone / far.DARK, n=7 if foot.afar else 14, rings=2 if foot.afar else 5, rough=0.16, seed=int(u))
         foot.stops(k, foot.side(u, 2.1), (-1.95, 1.95), (-2.1, 2.45), high * 1.3 + 0.15)
@@ -1076,7 +1080,7 @@ def rakers(k, foot, r):
                 q = p + w * r.uniform(0.10, 0.26)
                 k.oak.face([p - x, p + x, q], UP + w * 0.1, [(0, 0), (0.02, 0), (0.01, -0.2)])
     # The cart, tipped on its shafts, with what is left in it, and a post where the days of the crew are cut.
-    on_its_shafts(k, foot, 165.8, 7.2, -38, r)
+    on_its_shafts(k, foot, 165.4, 9.0, -38, r)
     if not foot.afar:
         f = foot.side(148.9, 6.0).frame(0, foot.ground(148.9, 6.0), 0)
         k.beam(f.at(0, -0.3, 0), f.at(0, 1.65, 0), 0.17, 0.17, GREY * 1.2, up=f.z)
@@ -1084,14 +1088,14 @@ def rakers(k, foot, r):
             if i % 6 != 5:
                 k.dark.brush = vec(0.3, 0.24, 0.18)
                 k.dark.quad(f.at(-0.075, 0.55 + 0.055 * i, 0.087), f.at(0.02, 0.55 + 0.055 * i, 0.087), f.at(0.02, 0.565 + 0.055 * i, 0.087), f.at(-0.075, 0.565 + 0.055 * i, 0.087), normal=f.z)
-        for i, x in enumerate((163.1, 163.7, 164.4)):
+        for i, x in enumerate((150.3, 150.8, 151.4)):
             a, b = foot.p(x, 1.25, 0.02), s.at(x + 0.1, foot.ground(x, 0.2) + 1.62, 0.20)
             k.pole(a, b, 0.020, SPLIT * 0.75, n=5)
             f = foot.side(x, 1.25).frame(0, foot.ground(x, 1.25), 0)
             for e in (-0.09, 0.0, 0.09):
                 k.pole(f.at(e, 0.34, -0.22), f.at(e * 1.3, 0.0, 0.02), 0.010, (1.8, 1.5, 1.2), k.iron, n=4, thin=0.4)
     foot.stops(k, foot.side(148.9, 6.0), (-0.12, 0.12), (-0.12, 0.12), 1.7)
-    foot.stops(k, foot.side(), (162.7, 164.9), (0.0, 1.45), 1.8)
+    foot.stops(k, foot.side(), (149.9, 151.75), (0.0, 1.45), 1.8)
     fence(k, foot, [(147.8, 0.5), (147.8, 17.9), (155.0, 18.0)], "pales", 1.2, r=r, tone=0.9)
     fence(k, foot, [(161.6, 17.8), (170.6, 17.3), (170.6, 0.5)], "pales", 1.2, r=r, tone=0.9)
     # The byre.
