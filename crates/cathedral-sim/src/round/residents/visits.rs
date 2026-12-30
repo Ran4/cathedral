@@ -6,17 +6,20 @@ use super::*;
 use std::{cmp::Reverse, collections::BinaryHeap, ops::RangeInclusive};
 
 /// So many of them go, though never more than one in ten, and so many are out at a time.
-const CALLERS: usize = 80;
-const OUT: usize = 36;
+const CALLERS: usize = 100;
+const OUT: usize = 48;
 /// The middles of the ways that were still empty in build 52, and how many go over each: the great
 /// stair, its foot, the alley from the Gradine to Fabric Way, the way to the Ilvane anchorhold, and
-/// from there to the Bellstand. Fabric Way itself and the Gradine have their companies.
-const STREETS: [([f64; 2], usize); 5] = [
+/// from there to the Bellstand. Then those that were in build 53: the Cut north of the Tally Bridge,
+/// and its end by the ropewalk. Fabric Way itself and the Gradine have their companies.
+const STREETS: [([f64; 2], usize); 7] = [
     ([0.1, 157.0], 24),
     ([-8.4, 205.9], 8),
     ([62.9, 127.4], 14),
     ([149.0, -23.0], 26),
     ([80.1, -146.6], 8),
+    ([-216.4, 115.6], 8),
+    ([-215.6, 171.1], 12),
 ];
 /// How far they live from there, and how far they go on from there, over the streets.
 const FROM_M: RangeInclusive<f64> = 10.0..=160.0;

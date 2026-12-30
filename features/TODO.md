@@ -39,7 +39,7 @@ features/vertikalitet/M13_stadsportarna.md [River Gate godkänd som förhandsbil
 features/jamnare_bildrutor.md ⟨solo⟩ [köpen i develop, topparna över 12 ms nästan borta i 45: 40 bildrutor blev 3]
 features/folk_gar_ur_vagen_for_vagnar.md ⟨solo⟩ [klar i develop]
 features/folket_arbetar.md ⟨solo⟩ [klar i develop, bördorna i 51]
-features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid trappan och Gradine i 52, åttio korta ärenden i 53]
+features/arenden_mellan_klockorna.md ⟨solo⟩ [i develop (51), grupper vid trappan och Gradine i 52, åttio korta ärenden i 53. Kvar till 54: tjugo till, längs The Cut norrut]
 features/ingen_star_i_nagon.md ⟨solo⟩ [klar i develop (52): två minuter på ett dygn i den platta staden och en i den klättrande]
 features/gangvagarna_bakas_om.md ⟨solo⟩ [andra bakningen i develop (52). Till 54: vägarna går runt tunnor och lådor vid dörrarna]
 features/runt_sakerna_vid_dorrarna.md ⟨solo⟩ [folk går runt tunnor, lådor, säckar och ved vid dörrarna. Skrivet till 54, bakas 2026-12-30]
