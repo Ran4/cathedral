@@ -77,6 +77,10 @@ for name, _, rows in records(Path(os.environ.get("GATES_BIN", ROOT / "assets/pla
     spin = np.array(((c_, 0, s_), (0, 1, 0), (-s_, 0, c_)))
     for kind, p, n, uv, c, i in rows:
         if kind.startswith("~") == (OPT["far"] == "yes"):
+            if kind == "~oak":
+                # From afar a grate is a sheet with its two sides in one plane. The game draws the one that faces the camera,
+                # but a ray that goes through the back of the one skips the other too: hold them a little apart.
+                p = p + n * 0.004
             o = mesh(f"{name} {kind}", (p @ spin.T + by) @ BACK.T + AT, n @ spin.T @ BACK.T, uv, c, i, STUFF[kind.lstrip("~")])
             o.visible_shadow = kind.lstrip("~") in ("wall", "stone", "slate", "oak", "lath", "tile", "plaster")
 
