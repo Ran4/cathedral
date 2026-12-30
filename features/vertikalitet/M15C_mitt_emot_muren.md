@@ -67,8 +67,8 @@ Trianglar utan markens del, med `scripts/tally/fronts.py`. Taket är 15 000 när
 
 ## Kvar
 
-1. Ja till formen i bild: den klättrande staden på dagen, den platta staden, och lyktljus.
-2. Packa slutligt, `scripts/tally/feet.py` för varje fil, och checka in `.bin`.
+1. Den platta staden, lyktljuset och den enkla formen på håll i bild. Formen på dagen i den klättrande staden har granskarens ja för alla tolv (2026-12-30).
+2. Packade slutligt 2026-12-30. Ändras formen: `pack.py -- --fronts across_NAMN` utan `--draft`, och sedan `scripts/tally/feet.py across_NAMN`.
 3. Raderna i Rust (`src/city/fronts.rs`, `src/city/fronts/tests.rs`, `src/city/window_candles/tests.rs`), som tråden som slår ihop 55 skriver efter underlag härifrån.
 4. `scripts/roofs/plan.py`, efter alla fronter i 55.
 5. Sviten, bilder ur spelet och fartmätning, högst 0,2 ms per plats tillsammans med det som står vid muren.

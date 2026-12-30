@@ -1320,7 +1320,7 @@ def arm(k, h, where, what, r):
     elif what == "buckets":
         opposite.buckets(k, load, r)
     elif what in ("sacks", "bark"):
-        opposite.sacks(k, load, SACKING * 1.5 if what == "sacks" else opposite.BARK / vec(0.30, 0.235, 0.15), r)
+        opposite.sacks(k, load, SACKING * 1.5 if what == "sacks" else opposite.DUSTY / vec(0.30, 0.235, 0.15), r)
     else:
         k.barrel(load, 0.42, 1.05, OLD * 0.5, n=12, solid=False)
         # Nor have the casks that stand there.

@@ -28,6 +28,8 @@ ODD = [vec(0.330, 0.215, 0.075), vec(0.380, 0.355, 0.300), vec(0.110, 0.155, 0.2
 LEAF = [vec(0.052, 0.074, 0.026), vec(0.070, 0.088, 0.034), vec(0.040, 0.060, 0.024), vec(0.095, 0.092, 0.036)]
 # Bark ground for the tanners.
 BARK = vec(0.255, 0.072, 0.033)
+# Cloth full of it is duller.
+DUSTY = vec(0.195, 0.067, 0.037)
 WHITE = [vec(0.36, 0.345, 0.30), vec(0.33, 0.31, 0.26), vec(0.38, 0.365, 0.33)]
 CHALK = vec(0.42, 0.41, 0.38)
 # Red ochre in oil, on the boards of the freight broker's bay.
@@ -588,7 +590,7 @@ def stain(k, h, r):
 
 def dusty(colour):
     """An awning that has hung in the dust."""
-    return colour * 0.2 + BARK * 0.8
+    return colour * 0.16 + DUSTY * 0.8
 
 
 def gussets(k, h):
