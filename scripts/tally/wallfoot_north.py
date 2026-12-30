@@ -270,13 +270,14 @@ def rack(k, foot, u, r):
         for p in places:
             far.flat(k.oak, face, (p - 0.04, p + 0.04), (g + 0.1, g + 1.72), 0.10, SPLIT * 0.75)
         return
-    # The boards behind, dark of forty years, and the one with the pegs.
+    # The boards behind, and the one with the pegs. They are lighter than they would be in the sun, and the iron is scoured: under the roof
+    # one has to see from the lane that the row has gaps.
     k.oak.brush, k.oak.shift = GREY * 0.25, np.zeros(2)
     k.oak.quad(face.at(u + 0.12, g, -0.035), face.at(u + wide - 0.12, g, -0.035), face.at(u + wide - 0.12, g + 2.95, -0.035), face.at(u + 0.12, g + 2.95, -0.035), normal=s.out)
     a = u + 0.12
     while a < u + wide - 0.14:
         b = min(a + r.uniform(0.18, 0.28), u + wide - 0.12)
-        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), GREY * r.uniform(1.0, 1.4), skip="blrd")
+        k.plain(k.oak, face.frame(0, g, 0), (a + 0.003, b - 0.003), (0.05, 2.95), (-0.03, 0.0), GREY * r.uniform(1.6, 2.1), skip="blrd")
         a = b
     k.beam(face.at(u + 0.15, g + 2.42, 0.03), face.at(u + wide - 0.15, g + 2.42, 0.03), 0.05, 0.24, tone * 1.05, up=UP, chip=0.012, cut=2.5)
     for y, d in ((1.32, 0.17), (0.16, 0.42)):
@@ -290,7 +291,7 @@ def rack(k, foot, u, r):
         k.pole(face.at(p + 0.02, g + 2.46, 0.04), face.at(p + 0.02, g + 2.50, 0.17), 0.013, SPLIT * 0.6, n=5)
         if i in gone:
             # What is left of it: its shape in pale wood, from the peg down.
-            k.oak.brush, k.oak.shift = GREY * vec(3.0, 2.8, 2.5), np.zeros(2)
+            k.oak.brush, k.oak.shift = GREY * vec(3.3, 3.0, 2.6), np.zeros(2)
             c = [(0.0, 0.03), (0.026, 0.02), (0.024, -0.13), (0.062, -0.25), (0.0, -0.54), (-0.062, -0.25), (-0.024, -0.13), (-0.026, 0.02)]
             k.oak.face([face.at(p + 0.02 + x, g + 2.44 + y, 0.057 if y > -0.13 else 0.003) for x, y in c[:3] + c[-2:]], s.out, [(x, -y) for x, y in c[:3] + c[-2:]])
             k.oak.face([face.at(p + 0.02 + x, g + 2.44 + y, 0.004) for x, y in c[2:7]], s.out, [(x, -y) for x, y in c[2:7]])
@@ -300,7 +301,7 @@ def rack(k, foot, u, r):
                 x = p - 0.07 + 0.030 * j
                 k.dark.quad(face.at(x, g + 1.80, 0.004), face.at(x + 0.011, g + 1.80, 0.004), face.at(x + 0.018, g + 1.90, 0.004), face.at(x + 0.007, g + 1.90, 0.004), normal=s.out)
         else:
-            spearhead(k, face.at(p + 0.02, g + 2.47, 0.115), unit(s.way(r.uniform(-0.05, 0.05), -1, -0.10)), s.along, 1.22, vec(0.150, 0.147, 0.142) * r.uniform(0.75, 1.1))
+            spearhead(k, face.at(p + 0.02, g + 2.47, 0.115), unit(s.way(r.uniform(-0.05, 0.05), -1, -0.10)), s.along, 1.30, vec(0.36, 0.355, 0.345) * r.uniform(0.8, 1.1))
     # The roll of the files: a board with a row of notches for each, and a stool for whoever counts.
     f = face.frame(u + wide - 1.05, g + 1.35, 0.03).on(roll=2)
     k.plain(k.oak, f, (-0.30, 0.30), (0.0, 0.62), (0.0, 0.03), SPLIT * 0.85, skip="b")
