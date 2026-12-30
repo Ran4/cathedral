@@ -35,7 +35,6 @@ Fri bredd mellan hinder och vägg, räknad ur planen (folks gräns i 1163 är 2,
 | Var | Fritt |
 |---|---|
 | Genom grinden, mellan bänkarna | 1,8 m på 2 m längd |
-| Genom öppningen i muren vid (213,9; −242,5) | 1,65 m på en halv meters längd |
 | Norr om gården, mellan kupmuren och terrassmuren | 3,0 m i den klättrande staden. Den plana har ingen mur där, och 17 m till `omb_f0401` |
 | Mellan muren och `omb_f0405` | 4,0 m |
 | Mellan vedskjulet och `omb_i0399` | 4,5 m |
@@ -43,7 +42,7 @@ Fri bredd mellan hinder och vägg, räknad ur planen (folks gräns i 1163 är 2,
 | Mellan ingens remsa och `omb_f0405` | 6,4 m |
 | Vid korsningen, från muren till `omb_f0293` | 9,7 m |
 
-**Öppningen** finns för Grigor Pike (`p009u`), som börjar dagen under trädet. Hem är det 29 m den vägen och 78 m genom grinden.
+**Grigor Pike** (`p009u`) börjar dagen under trädet och går ut genom grinden, 22 m till närmaste gatunod (folk, 1226).
 
 Ingen vagnsväg går inom 60 m (folk, 1163).
 
@@ -52,7 +51,7 @@ Ingen vagnsväg går inom 60 m (folk, 1163).
 * **Formen** är `scripts/tally/parish.py`, i kartans mått, med marken ur `scripts/tally/ground/parish_close.json` (`ground.py`). Raden heter `PARISH` i `streets.py`.
   Packas som en gata: `pack.py -- --fronts parish_close`.
 * **I spelet** är den en rad i `YARDS` i `src/city/fronts.rs`. Spak: `CATHEDRAL_NO_FRONTS=parish_close`.
-* **Hindren** är `thing` i `assets/places/parish_close.tsv`, 41 stycken i varje stad: murarna, stenarna vid öppningen, grindens stolpar och bänkar, den öppna grinden, skjulet, trädets
+* **Hindren** är `thing` i `assets/places/parish_close.tsv`, 38 stycken i varje stad: murarna, grindens stolpar och bänkar, den öppna grinden, skjulet, trädets
   stam och klykor, pallen och halmen, brunnen med ämbarna, och remsan. De kräver att näten bakas om. Löv, gräs, fallfrukt, träflis, brunnens hällar och
   mätsnöret, som man kliver över, stoppar ingen.
 * **Lyktan** hänger i grinden på en egen krok, 2,7 m över marken (`scripts/tally/lanterns.py`).
