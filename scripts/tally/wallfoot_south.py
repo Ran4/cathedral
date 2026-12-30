@@ -74,7 +74,8 @@ def old_wall(k, foot, s, u, thick, top, r, holes=(), inner=LIME, outer=RUBBLE, s
     masonry(k, foot, back, u, top, inner, holes=holes, seed=seed + 1)
     us = cuts(foot, u, holes)
     for a, b in zip(us, us[1:]):
-        k.stone.brush, k.stone.shift = outer * 0.92, np.zeros(2)
+        # Where it is broken nobody has limed it.
+        k.stone.brush, k.stone.shift = RUBBLE * 0.92, np.zeros(2)
         k.stone.quad(s.at(a, top(a), 0), s.at(b, top(b), 0), s.at(b, top(b), -thick), s.at(a, top(a), -thick), normal=UP)
     for e, way in ((u[0], -1), (u[1], 1)):
         t = Side(s.at(e, 0, 0), -s.out, s.along * way)
@@ -100,7 +101,7 @@ def old_wall(k, foot, s, u, thick, top, r, holes=(), inner=LIME, outer=RUBBLE, s
         w, h, e = r.uniform(0.22, 0.50), r.uniform(0.08, 0.26), r.uniform(0.0, 0.12)
         if r.random() < 0.72:
             f = s.frame(a + w / 2, top(a + w / 2) - 0.05, -thick / 2).on(turn=r.uniform(-14, 14), roll=r.uniform(-5, 5))
-            k.plain(k.stone, f, (-w / 2, w / 2), (0, h + 0.05), (-thick / 2 + e, thick / 2 - r.uniform(0.0, 0.14)), outer * r.uniform(0.72, 1.12), skip="d")
+            k.plain(k.stone, f, (-w / 2, w / 2), (0, h + 0.05), (-thick / 2 + e, thick / 2 - r.uniform(0.0, 0.14)), RUBBLE * r.uniform(0.72, 1.12), skip="d")
         a += w * r.uniform(0.9, 1.5)
     for _ in range(int((u[1] - u[0]) * 1.6)):
         a = r.uniform(*u)
@@ -1160,7 +1161,7 @@ def agreement(k, foot, f, n, r):
         k.plain(k.oak, g, (-0.20, 0.20), (0.0, 0.185), (0.0, 0.022), GREY * (1 - t) * 1.2 + SPLIT * t * 1.05, spread=0.03)
         for j in range(3):
             k.plain(k.cloth, g, (-0.15, 0.15 - 0.07 * ((i + j) % 3)), (0.135 - 0.045 * j, 0.148 - 0.045 * j), (0.0, 0.024), vec(0.13, 0.12, 0.13), skip="lrudb", spread=0)
-        k.tint(k.dark, wares.colour(RUDDLE), 0.0)
+        k.tint(k.dark, wares.colour(RUDDLE) * 0.95, 0.0)
         k.dark.face([g.at(0.13 + 0.030 * cos(w), 0.045 + 0.030 * sin(w), 0.025) for w in np.linspace(0, 2 * pi, 7)[:-1]], g.z, [(0, 0)] * 6)
     for z, y0, y1 in ((0.20, 0.05, 0.17), (-0.06, 0.05, 0.17)):
         k.oak.brush = wood * 0.9
@@ -1355,7 +1356,7 @@ def halter(k, p, out, r, dye):
     k.rope([loop[1], loop[4]], 0.014, dye, n=3)
     for i in (2, 3):
         b = Side(loop[i] - UP * 0.075, side, out).frame()
-        k.tint(k.dark, wares.colour((0.300, 0.190, 0.060)), 0.1)
+        k.tint(k.dark, wares.colour((0.270, 0.171, 0.054)), 0.1)
         k.lathe(k.dark, b, [(0.047, 0.0), (0.040, 0.055), (0.0, 0.075)], 6)
 
 
