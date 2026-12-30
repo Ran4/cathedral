@@ -215,7 +215,7 @@ static STREETS: [Street; 26] = [
 
 /// What people have before houses that are no fronts: the city builds the house as ever, with its
 /// own windows and in its own colour, and this is set before it. The file is like that of a street.
-static YARDS: [Street; 35] = [
+static YARDS: [Street; 37] = [
     Street {
         name: "the yards within the Wool Gate",
         file: "wool_yards",
@@ -309,10 +309,16 @@ static YARDS: [Street; 35] = [
         told: include_str!("../../assets/places/wall_bakers.tsv"),
     },
     Street {
-        name: "the four narrow leases by the wall",
+        name: "the two upper leases by the wall, and the sty",
         file: "wall_leases",
         pack: include_bytes!("../../assets/places/wall_leases.bin"),
         told: include_str!("../../assets/places/wall_leases.tsv"),
+    },
+    Street {
+        name: "the two lower leases by the wall",
+        file: "wall_low_leases",
+        pack: include_bytes!("../../assets/places/wall_low_leases.bin"),
+        told: include_str!("../../assets/places/wall_low_leases.tsv"),
     },
     Street {
         name: "the old gates of the river",
@@ -347,10 +353,16 @@ static YARDS: [Street; 35] = [
         told: include_str!("../../assets/places/wall_watch.tsv"),
     },
     Street {
-        name: "the first Stone House and the bays for loads, within the River Gate",
+        name: "the first Stone House, within the River Gate",
         file: "wall_river",
         pack: include_bytes!("../../assets/places/wall_river.bin"),
         told: include_str!("../../assets/places/wall_river.tsv"),
+    },
+    Street {
+        name: "the bays for loads that wait, within the River Gate",
+        file: "wall_loads",
+        pack: include_bytes!("../../assets/places/wall_loads.bin"),
+        told: include_str!("../../assets/places/wall_loads.tsv"),
     },
     Street {
         name: "the house of the barrow",
@@ -1140,6 +1152,9 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
     // Where each stretch has its middle. In a yard there are no houses among the pieces.
     let mut stretches = BTreeMap::<_, (Vec3, f32)>::new();
     let housed = fronts.iter().any(|front| front.kind == Kind::House);
+    // What stands by the wall of the city is told by one house, across the lane. How far away it is counts from
+    // the thing, and not from there.
+    let told_from_afar = !housed && fronts.iter().all(|front| front.house == fronts[0].house);
     let middles = |front: &&Front| front.kind == Kind::House || !housed;
     for front in fronts.iter().filter(middles) {
         let (sum, count) = stretches.entry(front.stretch).or_default();
@@ -1154,7 +1169,10 @@ fn lengths(street: &Street, plan: &CityPlan, trial: Option<&View>) -> Vec<Length
         let house = plan.buildings.iter().find(|house| house.id == front.house);
         let look = Look::of(house.unwrap_or_else(|| panic!("no {}", front.house)));
         let (sum, count) = stretches[&front.stretch];
-        let from = sum / count;
+        let mut from = sum / count;
+        if told_from_afar {
+            from = vec3(middle.x, from.y, middle.y);
+        }
         let step = vec3(middle.x, lift(&front), middle.y) - from;
         let near = front.batches.into_iter().map(|batch| (false, batch));
         let simple = front.simple.into_iter().map(|batch| (true, batch));
@@ -1217,6 +1235,9 @@ pub(super) fn spawn(
 ) {
     let lit = works::Lit::new(palette, pictures);
     for street in KNOWN.all() {
+        // Before a front the house throws the shadow, and its stones are flat on that. In a yard they are walls of
+        // their own, that stand free in the sun.
+        let free = KNOWN.yards.iter().any(|yard| yard.file == street.file);
         works::light(commands, assets, &lit.flame, street, trial);
         // The meshes and the triangles close by, and those for far away.
         let mut count = [[0; 2]; 2];
@@ -1233,11 +1254,11 @@ pub(super) fn spawn(
                 "tile" => (&stuff.tile, "tiles", true),
                 "cloth" => (&city.canvas, "awnings", true),
                 "sack" => (&stuff.sacking, "loads", true),
-                "cut" => (&stuff.cut, "stones", false),
+                "cut" => (&stuff.cut, "stones", free),
                 "dark" => (&stuff.dark, "dark", false),
                 // The bare stone of the Needle is drawn at less than half its size already.
                 "stone" if street.file == "needle" => (&city.fieldstone, "rubble", false),
-                "stone" => (&city.rubble, "rubble", false),
+                "stone" => (&city.rubble, "rubble", free),
                 "paint" => (&city.sign_paint, "signs", false),
                 "clay" => (&stuff.clay, "jars", false),
                 "rope" => (&city.linen, "ropes", false),

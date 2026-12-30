@@ -1596,17 +1596,15 @@ fn no_sky_comes_through_the_gables_from_behind() {
     };
     let mut found = 0;
     for (rules, fronts) in streets() {
-        let two = |front: &&Front| front.kind == Kind::House && front.tents.len() > 1;
-        for front in fronts.fronts.iter().filter(two) {
-            if rules.most[1] == 0 {
+        for front in &fronts.fronts {
+            // A roof with its eaves to the street does not fall to the sides.
+            let gables = || front.tents.iter().filter(|tent| tent[6] > 0.0);
+            if front.kind != Kind::House || gables().count() < 2 || rules.most[1] == 0 {
                 continue;
             }
-            let eaves = front
-                .tents
-                .iter()
-                .map(|&[from, to, ridge, _, _, high, slope]| {
-                    high - slope * (to - ridge).max(ridge - from)
-                });
+            let eaves = gables().map(|&[from, to, ridge, _, _, high, slope]| {
+                high - slope * (to - ridge).max(ridge - from)
+            });
             let over = eaves.fold(f32::MIN, f32::max) + 0.3;
             let near = hidden(&front.batches, front, fronts.middle, over, true);
             let open = |backs| {
@@ -1957,54 +1955,45 @@ fn the_yards_leave_their_houses_as_they_are() {
 }
 
 /// So does what stands along the foot of the wall of the city, in the north and the east. The walls of those houses
-/// are askew to it, and so its roofs are told in strips.
+/// are askew to it, and so its roofs are told in strips. Each stretch keeps to what the plan gave it: at most 15,000
+/// triangles close by and 1,000 far away.
 #[test]
 fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
-    let places: [(&str, &str, usize, [RangeInclusive<usize>; 2]); 12] = [
-        (
-            "wall_masons",
-            "omb_f0246",
-            16,
-            [9_500..=16_000, 410..=1_200],
-        ),
-        (
-            "wall_stone_gate",
-            "omb_i0246",
-            11,
-            [7_500..=13_000, 130..=400],
-        ),
-        ("wall_wheels", "omb_i0037", 6, [7_000..=12_000, 330..=950]),
-        ("wall_kiln", "omb_i0358", 11, [12_000..=20_000, 240..=700]),
-        ("wall_muster", "omb_i0566", 22, [6_500..=11_000, 130..=400]),
-        ("wall_sleeper", "omb_i0406", 5, [3_000..=6_000, 20..=100]),
-        ("wall_fire", "omb_i0428", 1, [2_500..=5_000, 30..=150]),
-        (
-            "wall_moulds",
-            "omb_i0204",
-            6,
-            [11_000..=18_000, 470..=1_350],
-        ),
-        ("wall_rakers", "omb_i0445", 1, [6_500..=11_000, 190..=600]),
-        ("wall_bakers", "omb_i0248", 3, [14_500..=24_000, 90..=300]),
-        (
-            "wall_leases",
-            "omb_i0525",
-            4,
-            [23_500..=38_000, 480..=1_400],
-        ),
-        (
-            "wall_river_gates",
-            "omb_i0357",
-            4,
-            [7_500..=13_000, 250..=750],
-        ),
+    /// The file, the house that it is told by, its strips of roof, and the least that it is drawn with close by.
+    const PLACES: [(&str, &str, usize, usize); 13] = [
+        ("wall_masons", "omb_f0246", 16, 9_000),
+        ("wall_stone_gate", "omb_i0246", 11, 6_000),
+        ("wall_wheels", "omb_i0037", 6, 7_000),
+        ("wall_kiln", "omb_i0358", 11, 10_000),
+        ("wall_muster", "omb_i0566", 22, 6_500),
+        ("wall_sleeper", "omb_i0406", 5, 2_500),
+        ("wall_fire", "omb_i0428", 1, 2_500),
+        ("wall_moulds", "omb_i0204", 6, 11_000),
+        ("wall_rakers", "omb_i0445", 1, 6_500),
+        ("wall_bakers", "omb_i0248", 3, 10_000),
+        ("wall_leases", "omb_i0525", 2, 8_000),
+        ("wall_low_leases", "omb_i0166", 1, 5_000),
+        ("wall_river_gates", "omb_i0357", 4, 7_000),
     ];
-    for (file, house, roofs, triangles) in places {
-        leaves_its_houses(file, &[house], roofs, triangles);
+    for (file, house, roofs, least) in PLACES {
+        leaves_its_houses(file, &[house], roofs, [least..=15_000, 20..=1_000]);
     }
-    // The rest are those in the south and the west.
     let by_the_wall = YARDS.iter().filter(|yard| yard.file.starts_with(WALL));
-    assert_eq!(by_the_wall.count(), 12 + 18);
+    assert_eq!(by_the_wall.clone().count(), PLACES.len());
+    let plan = plan::load();
+    for yard in by_the_wall {
+        let middle = pack::fronts(yard.pack, yard.name).middle;
+        for length in lengths(yard, &plan, None) {
+            // The simple form takes over so far from here, and not from the house across the lane.
+            assert_eq!(length.middle.xz(), middle, "{}", yard.file);
+            let change = length.range.map(|range| {
+                let [start, end] = [range.start_margin.end, range.end_margin.start];
+                if start > 0.0 { start } else { end }
+            });
+            // And so far that nobody sees it from less than 45 m, wherever in the yard the thing stands.
+            assert!(change.is_none_or(|change| change >= 90.0), "{}", yard.file);
+        }
+    }
 }
 
 /// The houses of a yard, how many roofs it has in a city, and how many triangles, close by and far away.
@@ -2026,7 +2015,8 @@ fn leaves_its_houses(
     let view = View::terraces();
     for (terraced, roofs) in [false, true].map(|city| (city, Roofs::new(city))) {
         let mut dry = 0;
-        for front in &fronts {
+        let city = if terraced { TERRACES } else { LEVEL };
+        for front in fronts.iter().filter(|front| front.cities & city != 0) {
             let lift = if terraced {
                 view.town_lift(front.house)
             } else {
@@ -2248,7 +2238,9 @@ fn one_goes_in_at_the_gate_of_the_close_and_round_it() {
 /// The gates of the gardens and of the byre by the wall stand open wide enough to go in at. That of the sty does not.
 #[test]
 fn one_goes_in_at_the_gates_by_the_wall() {
-    let ways: [(&str, &[[f32; 2]], [f32; 2]); 6] = [
+    /// The file, the way in, and a place in the fence beside it.
+    type Way = (&'static str, &'static [[f32; 2]], [f32; 2]);
+    let ways: [Way; 6] = [
         (
             "wall_stone_gate",
             &[[332.5, 5.9], [339.3, 7.8], [340.2, 15.3]],
@@ -2275,7 +2267,7 @@ fn one_goes_in_at_the_gates_by_the_wall() {
             [-72.6, -451.1],
         ),
         (
-            "wall_leases",
+            "wall_low_leases",
             &[
                 [-110.6, -446.2],
                 [-113.1, -449.2],
@@ -2285,7 +2277,7 @@ fn one_goes_in_at_the_gates_by_the_wall() {
             [-109.6, -451.1],
         ),
         (
-            "wall_leases",
+            "wall_low_leases",
             &[
                 [-120.6, -446.1],
                 [-122.9, -449.4],

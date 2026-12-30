@@ -207,24 +207,26 @@ def shards(k, foot, u, d, wide, high, r, old=0.0, count=50):
 def moulds(k, foot, r):
     """Where the founders by the wall throw the moulds when a bell has come out of them. The oldest are too heavy to cart away, so they
     are the wall of the yard, with their insides to the lane. Two of them have the mottos of bells that ring in the Lanthorn, and one
-    the name of the bell of Saint Maren's. Within lies what is broken of this year."""
-    cope(k, foot, 75.6, 20.0, 1.24, 208, -24, r, "SICCA TRANSIVI", old=0.9, letter=0.205, sunk=0.12, seed=1)
-    cope(k, foot, 79.9, 20.4, 1.00, 172, -14, r, "PONDUS", old=0.65, letter=0.215, sunk=0.10, lean=-4, seed=2)
-    cope(k, foot, 82.9, 20.5, 1.00, 168, -8, r, "IUSTUM", old=0.6, letter=0.215, sunk=0.16, lean=-3, seed=3)
-    cope(k, foot, 91.6, 20.6, 0.80, 182, -20, r, "MAREN", old=0.45, letter=0.20, sunk=0.06, seed=4)
+    the name of the bell of Saint Maren's. Within lies what has come out of the pit in the last years. Only one of those is still red, for large
+    bells are seldom cast (lore/places/03_new_places_and_infrastructure.md)."""
+    cope(k, foot, 75.6, 20.0, 1.24, 208, -24, r, "SICCA TRANSIVI", old=0.88, letter=0.205, sunk=0.12, seed=1)
+    cope(k, foot, 79.9, 20.4, 1.00, 172, -14, r, "PONDUS", old=0.60, letter=0.215, sunk=0.10, lean=-4, seed=2)
+    cope(k, foot, 82.9, 20.5, 1.00, 168, -8, r, "IUSTUM", old=0.55, letter=0.215, sunk=0.16, lean=-3, seed=3)
+    # The oldest of them, and no larger than the bell that hangs there.
+    cope(k, foot, 91.6, 20.6, 0.60, 182, -20, r, "MAREN", old=0.95, letter=0.15, sunk=0.05, seed=4)
     fence(k, foot, [(71.4, 0.5), (71.4, 19.6), (74.2, 20.1)], "stones", 0.95, r=r)
     fence(k, foot, [(77.1, 20.4), (78.8, 20.5)], "stones", 0.95, r=r)
     fence(k, foot, [(84.1, 20.6), (85.9, 20.7)], "stones", 0.95, r=r)
-    fence(k, foot, [(88.9, 20.8), (90.7, 20.8)], "stones", 0.95, r=r)
-    fence(k, foot, [(92.6, 20.7), (96.0, 20.5), (96.0, 5.0)], "stones", 0.95, r=r)
-    # What came out of the pit this year, still red, and what stood within the bells.
-    cope(k, foot, 86.4, 8.4, 0.78, 200, -34, r, old=0.0, seed=5)
-    cope(k, foot, 90.6, 3.0, 0.62, 165, -40, r, old=0.05, lean=-10, seed=6)
+    fence(k, foot, [(88.9, 20.8), (90.9, 20.8)], "stones", 0.95, r=r)
+    fence(k, foot, [(92.35, 20.7), (96.0, 20.5), (96.0, 5.0)], "stones", 0.95, r=r)
+    # The smaller ones, and what stood within the bells.
+    cope(k, foot, 86.4, 8.4, 0.78, 200, -34, r, old=0.38, seed=5)
+    cope(k, foot, 90.6, 3.0, 0.62, 165, -40, r, old=0.32, lean=-10, seed=6)
     cope(k, foot, 92.8, 4.6, 0.46, 190, -20, r, old=0.0, seed=8)
     core(k, foot, 83.6, 5.4, 0.72, 0.9, r, old=0.4)
     core(k, foot, 83.2, 11.0, 0.46, 1.0, r)
-    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.15, count=90)
-    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, count=60)
+    shards(k, foot, 82.4, 2.2, (2.6, 1.7), 1.55, r, old=0.40, count=90)
+    shards(k, foot, 89.6, 10.6, (2.1, 1.4), 0.80, r, old=0.20, count=60)
     shards(k, foot, 76.4, 14.4, (1.7, 1.1), 0.45, r, old=0.75, count=26)
     # Clay, straw and dung for the next.
     shed(k, foot, 73.4, 5.4, 3.2, back=3.9, front=2.4, roof="thatch", sides=("boards", "low"), within=many(filled("hay", share=0.5, up=0.7), filled("casks", start=0.55, share=0.45)), r=r)
@@ -339,7 +341,8 @@ def pell(k, foot, u, d, r, hat=False):
 
 @place("wall_muster", 1)
 def muster(k, foot, r):
-    """Where the muster drills, before the rounds of lime that the masons of the wall have painted for it. All who serve live round here."""
+    """Where the muster drills, before the rounds of lime that the masons of the wall have painted for it. Those who have it for a trade
+    live in this quarter, and the files of the other wards come here."""
     rack(k, foot, 270.4, r)
     for i, (u, d) in enumerate(((253.4, 9.6), (257.6, 9.2), (261.8, 9.7), (253.0, 13.6), (257.4, 13.9), (261.6, 13.5))):
         pell(k, foot, u, d, r, hat=i == 4)
@@ -450,7 +453,7 @@ def paddle(k, foot, u, r, wide=4.7, high=6.3, lean=2.05, turn=0.0, slip=0.0, see
             k.dark.brush, k.dark.shift = vec(0.200, 0.180, 0.135) / far.DARK * 0.62, np.zeros(2)
             k.dark.quad(at(a, y0 - 0.02, 0.071), at(b, y1 - 0.02, 0.071), at(b, y1 + 0.02, 0.071), at(a, y0 + 0.02, 0.071), normal=front)
     if worn:
-        # Children slide down it, and have for a hundred years.
+        # Children slide down it, and have since their grandmothers were small.
         x, w = half - 0.95, 0.24
         for y0, y1 in zip(np.linspace(0.62, high * 0.35, 7), np.linspace(0.62, high * 0.35, 7)[1:]):
             k.oak.brush, k.oak.shift = SPLIT * 0.62, np.zeros(2)
@@ -778,11 +781,11 @@ BRICK, POT, SLIP = vec(0.190, 0.083, 0.045), vec(0.215, 0.105, 0.055), vec(0.170
 def pot(k, f, size, r, tone, kind):
     k.clay.brush, k.clay.shift = tone * r.uniform(0.8, 1.15) / CLAY, np.zeros(2)
     if kind == "jug":
-        k.lathe(k.clay, f, [(0.06 * size, 0), (0.13 * size, 0.10 * size), (0.13 * size, 0.18 * size), (0.065 * size, 0.29 * size), (0.075 * size, 0.34 * size), (0.055 * size, 0.33 * size)], 7)
+        k.lathe(k.clay, f, [(0.06 * size, 0), (0.13 * size, 0.10 * size), (0.13 * size, 0.18 * size), (0.065 * size, 0.29 * size), (0.075 * size, 0.34 * size), (0.055 * size, 0.33 * size)], 6)
     elif kind == "bowl":
-        k.lathe(k.clay, f, [(0.06 * size, 0), (0.16 * size, 0.11 * size), (0.17 * size, 0.13 * size), (0.145 * size, 0.12 * size), (0.0, 0.03 * size)], 8)
+        k.lathe(k.clay, f, [(0.06 * size, 0), (0.16 * size, 0.11 * size), (0.17 * size, 0.13 * size), (0.145 * size, 0.12 * size), (0.0, 0.03 * size)], 7)
     else:
-        k.lathe(k.clay, f, [(0.10 * size, 0), (0.16 * size, 0.14 * size), (0.15 * size, 0.26 * size), (0.11 * size, 0.30 * size), (0.125 * size, 0.33 * size), (0.09 * size, 0.31 * size)], 8)
+        k.lathe(k.clay, f, [(0.10 * size, 0), (0.16 * size, 0.14 * size), (0.15 * size, 0.26 * size), (0.11 * size, 0.30 * size), (0.125 * size, 0.33 * size), (0.09 * size, 0.31 * size)], 7)
 
 
 def kiln(k, foot, u, d, turn, r, size=2.25):
@@ -867,8 +870,8 @@ def potters(k, foot, r):
                 if j == 0 and x > (u[0] + u[1]) / 2:
                     # Roof tiles on edge, a dozen at a time.
                     k.clay.brush, k.clay.shift = POT * r.uniform(0.75, 1.1) / CLAY, np.zeros(2)
-                    for i in range(7):
-                        k.plain(k.clay, s.frame(x + 0.045 * i, g + y, deep - 0.28).on(roll=8), (0, 0.022), (0, 0.27), (-0.10, 0.10), POT * r.uniform(0.8, 1.1) / CLAY, skip="d")
+                    for i in range(5):
+                        k.plain(k.clay, s.frame(x + 0.063 * i, g + y, deep - 0.28).on(roll=8), (0, 0.030), (0, 0.27), (-0.10, 0.10), POT * r.uniform(0.8, 1.1) / CLAY, skip="d")
                     x += 0.46
                     continue
                 if r.random() > 0.10:
@@ -910,7 +913,7 @@ def heap_of_pots(k, foot, u, d, wide, high, r, old):
     for i in range(70):
         a, t = r.uniform(0, 2 * pi), r.random() ** 0.6
         p = f.at(wide[0] * t * cos(a), high * (1 - t ** 1.7) + 0.02, wide[1] * t * sin(a))
-        if i < 9:
+        if i < 6:
             # Whole, but for a crack or a side that has sunk.
             g = f.on(*((p - f.o) @ np.stack([f.x, f.y, f.z], 1)), turn=r.uniform(0, 90), pitch=r.uniform(-70, 70), roll=r.uniform(-60, 60))
             pot(k, g, r.uniform(0.9, 1.2), r, tone, ("jug", "bowl", "jar")[i % 3])
@@ -969,7 +972,8 @@ def where_one_may_lie(k, foot, r):
     weeds(k, foot, (383.0, 412.0), (0.55, 1.3), 70, r)
 
 
-# The hooks and ladders. The ward hand looks at the seal of the cask (lore/places/03_new_places_and_infrastructure.md).
+# The hooks and ladders. They are in lore/places/03_new_places_and_infrastructure.md. The ward hand seals what is kept for a fire
+# (lore/core_lore/ward_politics.md), and so the cask has a seal here.
 
 
 @place("wall_fire", 2)
@@ -1040,7 +1044,7 @@ def hooks_and_ladders(k, foot, r):
             k.plain(k.oak, f, (x - e, x + e), (-0.05, 0.55), (z - w, z + w), GREY * 1.25)
         k.heap(k.dark, f.on(0, 0.38, 0), (0.70, 0.39), 0.12, vec(0.26, 0.21, 0.13) / far.DARK, n=10, rings=3, seed=6)
         foot.stops(k, s, (a + 0.4, a + 2.0), (deep + 0.3, deep + 1.2), 0.6)
-    line(k, foot, (252.9, -438.2), foot_of(foot, 251.4, -424.6), r, hung="wash", seed=12)
+    line(k, foot, (252.9, -437.25), foot_of(foot, 251.4, -424.6), r, hung="wash", seed=12)
 
 
 def foot_of(foot, x, z):
@@ -1189,29 +1193,29 @@ def sow(k, foot, u, d, turn, r, size=1.0, tone=vec(0.215, 0.135, 0.105)):
         k.pole(f.at(x * size, 0.09 * size, 0.18 * size), f.at((x + 0.05) * size, 0.05 * size, 0.46 * size), 0.035 * size, tone * 0.75 / far.DARK, m, n=5, thin=0.7)
 
 
+def butt(k, foot, u, d, r):
+    """A cask that the rain fills."""
+    foot.stops(k, foot.side(u, d), (-0.38, 0.38), (-0.38, 0.38), 1.0)
+    f = foot.side(u, d).frame(0, foot.ground(u, d), 0)
+    if foot.afar:
+        k.plain(k.oak, f, (-0.28, 0.28), (0, 0.9), (-0.28, 0.28), GREY)
+    else:
+        k.barrel(f, 0.33, 0.92, GREY * r.uniform(1.2, 1.6), full=vec(0.09, 0.10, 0.10), n=11, solid=False)
+
+
 @place("wall_leases", 3)
 def leases(k, foot, r):
-    """Four gardens as wide as four steps, each with a fence of its own kind, down the hill from the Harne Gate. The last has gone to nettles since
-    its tenant did not come back. Where the tower meets the wall there is a sty."""
-    from parish import nettle
-
-    def butt(u, d):
-        foot.stops(k, foot.side(u, d), (-0.38, 0.38), (-0.38, 0.38), 1.0)
-        f = foot.side(u, d).frame(0, foot.ground(u, d), 0)
-        if foot.afar:
-            k.plain(k.oak, f, (-0.28, 0.28), (0, 0.9), (-0.28, 0.28), GREY)
-        else:
-            k.barrel(f, 0.33, 0.92, GREY * r.uniform(1.2, 1.6), full=vec(0.09, 0.10, 0.10), n=11, solid=False)
-
+    """The two upper ones of four gardens as wide as four steps, each with a fence of its own kind, down the hill from the Harne Gate. Where the
+    tower meets the wall there is a sty."""
     # 1. Wattle, and all of it in rows.
     fence(k, foot, [(290.8, 0.5), (290.8, 13.4), (300.4, 13.4)], "wattle", 1.15, gate=(20.6, 1.4, 94), r=r)
     beds(k, foot, 291.6, (1.4, 12.2), ("cabbage", "leek", "beans", "cabbage", "kale", "leek"), r)
-    butt(299.6, 1.0)
+    butt(k, foot, 299.6, 1.0, r)
     # 2. Whatever there was: doors, a shutter, the end of a bed. She is seventy-one, and grows most of all.
     fence(k, foot, [(300.8, 0.5), (300.8, 13.9), (310.6, 13.9), (310.6, 0.5)], "doors", 1.15, gate=(21.4, 1.4, 88), r=r)
     beds(k, foot, 301.7, (3.8, 12.6), ("beans", "cabbage", "kale", "beans", "leek", "cabbage"), r)
     shed(k, foot, 301.6, 2.9, 2.3, back=2.9, front=2.0, roof="boards", sides=("boards", "boards"), before="doors", r=r)
-    butt(305.4, 1.0)
+    butt(k, foot, 305.4, 1.0, r)
     # The sty: two low walls, a roof of turf, a trough, and two that sleep.
     fence(k, foot, [(312.4, 0.5), (312.4, 7.4), (321.0, 8.2)], "stones", 0.95, gate=(12.2, 1.1, 0), r=r)
     a, b = 313.0, 316.0
@@ -1256,15 +1260,22 @@ def leases(k, foot, r):
     sow(k, foot, 317.6, 2.1, 24, r, 1.12)
     sow(k, foot, 317.2, 3.7, -160, r, 0.86, vec(0.170, 0.125, 0.105))
     foot.stops(k, foot.side(317.5, 2.9), (-0.8, 0.8), (-1.2, 1.2), 0.5)
+    line(k, foot, (-86.7, -436.3), (311.4, 13.9), r, hung="yarn", seed=33)
+
+
+@place("wall_low_leases", 3)
+def low_leases(k, foot, r):
+    """The two below the tower. The last has gone to nettles since its tenant did not come back."""
+    from parish import nettle
+
     # 3. Pales, with a row of beans against the sun.
     fence(k, foot, [(336.8, 0.5), (336.8, 13.2), (346.6, 13.2)], "pales", 1.2, gate=(20.6, 1.4, 90), r=r)
     beds(k, foot, 337.6, (3.4, 12.0), ("leek", "cabbage", "bare", "beans", "kale", "cabbage"), r)
     shed(k, foot, 341.4, 4.2, 2.6, back=3.2, front=2.1, roof="thatch", sides=("wattle", "low"), within=filled("tools"), r=r)
-    butt(340.4, 1.0)
+    butt(k, foot, 340.4, 1.0, r)
     # 4. Nobody's now.
     fence(k, foot, [(347.0, 0.5), (347.0, 12.9), (356.6, 12.7), (356.6, 0.5)], "rails", 1.1, gate=(20.0, 1.6, 95), r=r, tone=0.85)
     beds(k, foot, 348.0, (1.6, 11.6), ("fallow", "fallow", "kale", "fallow", "fallow", "fallow"), r)
     if not foot.afar:
-        for _ in range(64):
+        for _ in range(52):
             nettle(k, foot, *foot.xz(r.uniform(348.0, 356.0), 1.0 + 11.0 * r.random() ** 1.7), r.uniform(0.45, 1.05), r)
-    line(k, foot, (-86.7, -436.3), (311.4, 13.9), r, hung="yarn", seed=33)

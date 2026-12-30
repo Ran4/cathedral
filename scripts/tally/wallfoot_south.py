@@ -579,9 +579,13 @@ def waiting(k, foot, r):
 def river(k, foot, r):
     stone_house(k, foot, r)
     pound(k, foot, r)
+    waiting(k, foot, r)
+
+
+@place("wall_loads", 5)
+def loads(k, foot, r):
     stall(k, foot, r)
     boom(k, foot, r)
-    waiting(k, foot, r)
 
 
 # 2. "Small productive gardens survive along the inner wall where defense and poor ground prevented full building. They are narrow leases."
@@ -719,7 +723,8 @@ def squares(k, foot, u, d, r, n=4, wide=2.05, gap=0.62):
             f = s.frame(a, g, b)
             k.plain(k.dark, f, (0.03, wide - 0.03), (-0.1, 0.08), (0.03, wide - 0.03), vec(0.92, 0.76, 0.60), skip="d", spread=0)
             for x, z in (((0, wide), (-0.02, 0.03)), ((0, wide), (wide - 0.03, wide + 0.02)), ((-0.02, 0.03), (0, wide)), ((wide - 0.03, wide + 0.02), (0, wide))):
-                k.plain(k.oak, f, x, (-0.1, 0.13), z, SPLIT * 0.85, skip="d", spread=0.05)
+                if not foot.afar:
+                    k.plain(k.oak, f, x, (-0.1, 0.13), z, SPLIT * 0.85, skip="d", spread=0.05)
             if foot.afar:
                 k.plain(k.plaster, f, (0.3, wide - 0.3), (0.1, 0.32), (0.3, wide - 0.3), CABBAGE / vec(0.378, 0.306, 0.182), skip="d", spread=0)
                 continue
@@ -1518,7 +1523,7 @@ def over_lane(k, foot, u, house, end, r, hung="yarn", seed=3, high=4.3):
 @place("wall_reed", 4)
 def reed(k, foot, r):
     shed(k, foot, 22.6, 7.0, 4.8, back=4.2, front=2.5, roof="thatch", sides=("wattle", "boards"), within=filled("casks", start=0.1, share=0.8), r=r)
-    cordwood(k, foot, (35.0, 43.0), (1.8, 2.95), 1.65, r)
+    cordwood(k, foot, (35.0, 43.0), (0.9, 2.05), 1.65, r)
     weeds(k, foot, (22.0, 43.0), (0.7, 1.6), 24, r)
 
 
@@ -1540,7 +1545,7 @@ def yarn(k, foot, r):
 @place("wall_byre", 5)
 def byre(k, foot, r):
     """Brushwood, and a shed with hay in it whose beasts are out by day."""
-    faggots(k, foot, (231.3, 239.3), (1.5, 2.9), 4, r)
+    faggots(k, foot, (231.3, 239.3), (0.7, 2.1), 4, r)
     fence(k, foot, [(251.3, 0.6), (251.3, 6.6), (263.3, 6.6), (263.3, 0.6)], "rails", 1.15, gate=(16.5, 2.3, 75), r=r, inside=-1)
     shed(k, foot, 253.3, 6.2, 4.0, back=3.9, front=2.35, roof="thatch", sides=("wattle", "wattle"), before="low", within=filled("hay", up=0.8), r=r)
 
@@ -1549,7 +1554,7 @@ def byre(k, foot, r):
 def corner(k, foot, r):
     fence(k, foot, [(376.3, 0.6), (376.3, 6.8), (391.3, 6.8), (391.3, 0.6)], "pales", 1.15, gate=(18.6, 2.3, 70), r=r, inside=-1)
     shed(k, foot, 378.0, 7.2, 4.4, back=4.1, front=2.4, roof="shakes", sides=("boards", "low"), within=filled("wood", share=0.8), r=r)
-    faggots(k, foot, (405.3, 412.3), (1.5, 2.9), 4, r)
+    faggots(k, foot, (405.3, 412.3), (0.7, 2.1), 4, r)
 
 
 @place("wall_west", 6)
@@ -1568,7 +1573,7 @@ def mended(k, foot, r):
 @place("wall_alley", 6)
 def alley(k, foot, r):
     """Wood for the winter, bought while it is cheap, and washing over the narrow place."""
-    cordwood(k, foot, (141.1, 150.1), (1.6, 2.8), 1.5, r)
+    cordwood(k, foot, (141.1, 150.1), (0.9, 2.1), 1.5, r)
     buttress(k, foot, 180.2, r, time="old", high=7.6, wide=2.2)
     over_lane(k, foot, 210.1, "omb_i0492", 210.4, r, hung="wash", seed=7)
 
@@ -1586,7 +1591,7 @@ def ovens(k, foot, r):
 
 @place("wall_stair", 6)
 def up(k, foot, r):
-    cordwood(k, foot, (567.1, 575.1), (1.6, 2.8), 1.7, r)
+    cordwood(k, foot, (567.1, 575.1), (0.9, 2.1), 1.7, r)
     stair(k, foot, 587.1, r)
     fence(k, foot, [(611.1, 0.6), (611.1, 8.0), (625.1, 8.0), (625.1, 0.6)], "wattle", 1.15, gate=(16.8, 1.4, 90), r=r, inside=-1)
     shed(k, foot, 615.1, 7.0, 4.2, back=4.0, front=2.4, roof="thatch", sides=("boards", "wattle"), within=filled("casks", share=0.5), r=r)

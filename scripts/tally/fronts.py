@@ -779,7 +779,8 @@ def storey_wall(k, wood, h, face, p, y, storey, r, boarded, bay):
     wood.studs = []
     mid = foot + 0.62 if r.random() < (0.35 if h.street.lean else 0.6) and tall > 2.2 else None
     wood.framed(face, (p.a, p.b), (foot, head), windows, 0.74 if near else 1.4 if h.street.lean else 0.95, joined=h.street.lean, mid=mid, braces=braces, base=p.oak, lime=p.lime, seed=int(r.integers(90)))
-    p.timbers[storey] = (wood.studs, braces, mid)
+    # A list of its own, for what comes after this puts its studs into the same one.
+    p.timbers[storey] = (list(wood.studs), braces, mid)
     if h.street.carved == 2 or h.street.carved and storey == min(p.outs):
         # As high as there is room for between the beam that the storey stands on and its windows.
         top = min([f for _, f, *_ in windows], default=foot + 0.9) - 0.16

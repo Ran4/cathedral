@@ -23,7 +23,7 @@ import wares  # noqa: E402
 from approach import CANVAS, HEMP, MADDER, UNDYED, WOAD  # noqa: E402
 from frame import OLD  # noqa: E402
 from kit import UP, Mason, Side, noise, soiled, stains, unit, vec  # noqa: E402
-from parish import BARK, CUT, GRASS, GREY, MOSSY, PLASTER, SPLIT, STONE, Land, along, around, ball, leaves, low_wall, low_wall_afar, on_map, stop, strip, tuft  # noqa: E402,F401
+from parish import BARK, CUT, EARTH, GRASS, GREY, MOSSY, PLASTER, SPLIT, STONE, Land, along, around, ball, leaves, low_wall, low_wall_afar, on_map, stop, strip, tuft  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parents[2]
 RING = np.array(json.loads((ROOT / "lore/places/ombreval_buildings.json").read_text())["wall_polygon_xz"], float)
@@ -54,6 +54,14 @@ class Foot(Land):
         self.h, self.edge, self.afar = h, edge, afar
         self.middle = np.array(self.middle, float)
         self.corner, self.way, self.long, self.into = side_of(edge)
+
+    def y(self, x, z):
+        """The bare earth that one sees here. The game lays it 3.5 cm under what one walks on, and whatever stands on the other hangs
+        in the air."""
+        return super().y(x, z) - self.bank + EARTH
+
+    # There are no cobbles and no flags between the lane and the wall.
+    skin = y
 
     def xz(self, u, d):
         """A place on the map."""
@@ -230,10 +238,10 @@ def wattle(k, foot, line, high, r, tone, inside):
             y0, y1 = 0.03 + j * high / rows, 0.03 + (j + 1) * high / rows
             k.tint(k.oak, tone * shades[(j + i // 5) % rows], 0.08)
             for way in (1, -1):
-                for (ya, da), (yb, db) in (((y0, 0.004), ((y0 + y1) / 2, 0.026)), (((y0 + y1) / 2, 0.026), (y1, 0.004))):
-                    p = [s.at(0, g0 + ya, e + way * da), s.at(long, g1 + ya, -e + way * da), s.at(long, g1 + yb, -e + way * db), s.at(0, g0 + yb, e + way * db)]
-                    # The rods lie, and so does the grain.
-                    k.oak.face(p, s.out * way + UP * (0.7 if db < da else -0.7), [(ya, 0), (ya, -long), (yb, -long), (yb, 0)])
+                # Flat, but its light goes round it as on a rod. The rods lie, and so does the grain.
+                d, under, over = way * 0.015, s.out * way - UP * 0.8, s.out * way + UP * 0.8
+                p = [s.at(0, g0 + y0, e + d), s.at(long, g1 + y0, -e + d), s.at(long, g1 + y1, -e + d), s.at(0, g0 + y1, e + d)]
+                k.oak.face(p, s.out * way, [(y0, 0), (y0, -long), (y1, -long), (y1, 0)], [under, under, over, over])
 
 
 def rails(k, foot, line, high, r, tone, inside):
@@ -628,9 +636,13 @@ def ends_of(k, foot, s, u, d, high, tone):
 
 def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
     """A pile of split wood by itself, between stakes, under some boards. It lies along the wall, or along `s`."""
+    # Nobody comes behind one that stands at the wall.
+    behind = s is not None or d[0] > 1.2
     s, wide = foot.side(u[0], 0.0, turn) if s is None else Side(s.at(u[0], 0), s.along, s.out), u[1] - u[0]
     foot.stops(k, s, (-0.20, wide + 0.20), (d[0] - 0.13, d[1] + 0.15), high + 0.42)
-    billets(k, foot, s, (0.0, wide), d, high, r, True, tone)
+    billets(k, foot, s, (0.0, wide), d, high, r, behind, tone)
+    if not behind:
+        far.flat(k.oak, Side(s.at(0, 0, d[0]), s.along, -s.out), (0.0, wide), (min(foot.under_side(s, e, d[0]) for e in (0.0, wide)) - 0.05, min(foot.under_side(s, e, d[0]) for e in (0.0, wide)) + high), 0.0, BARK * 0.7)
     if foot.afar:
         return ends_of(k, foot, s, (0.0, wide), d, high, BARK)
     ground = lambda a, b: foot.under_side(s, a, b)
@@ -651,21 +663,25 @@ def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
         x += w * 0.93
 
 
-def faggot(k, a, b, size, r, tone=1.0, bare=True):
-    """A bundle of brushwood with two withies round it, and its twigs out at the end `b`. One that is not `bare` lies among others, and only
-    its end is seen."""
+def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True):
+    """A bundle of brushwood with a withy round it, and its twigs out at the end `b`. One that does not lie at the `top` of a pile shows its
+    side and its end, and one that is not `bare` lies among others, and only its end is seen."""
     axis = unit(b - a)
     base = BRUSH * tone * r.choice([0.75, 0.95, 1.2, 1.5])
     x = unit(np.cross(axis, UP))
     y = np.cross(x, axis)
-    if bare:
+    if top:
         k.pole(a, b, size, base, n=6, thin=0.96, spread=0.1)
         c = a + (b - a) * 0.72
         k.pole(c - axis * 0.018, c + axis * 0.018, size * 1.05, SPLIT * 0.55, n=6, thin=1.0, ends=False)
     else:
+        if bare:
+            k.pole(a, b, size, base, n=6, thin=1.0, spread=0.1, ends=False)
         k.tint(k.oak, base * 0.8, 0.1)
         ring = [(cos(pi * i / 3), sin(pi * i / 3)) for i in range(6)]
-        k.oak.face([b + (x * c + y * s) * size for c, s in ring], axis, [(c * size, s * size) for c, s in ring])
+        # The other end is seen only where one comes round the pile.
+        for e, way in ((b, axis), (a, -axis))[: 2 if bare else 1]:
+            k.oak.face([e + (x * c + y * s) * size for c, s in ring], way, [(c * size, s * size) for c, s in ring])
     for i in range(5):
         w = 2 * pi * i / 5 + r.uniform(-0.3, 0.3)
         out = x * cos(w) + y * sin(w)
@@ -705,7 +721,7 @@ def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
                 back, front = (foot.under_side(s, x, e) + size + 0.29 * j + r.uniform(-0.02, 0.03) for e in d)
                 shift = r.uniform(-0.09, 0.09)
                 faggot(k, s.at(x + r.uniform(-0.03, 0.03), back, d[0] + shift), s.at(x + r.uniform(-0.03, 0.03), front, d[1] + shift), size * r.uniform(0.92, 1.06), r, tone,
-                       j >= rows - 2 or x < u[0] + size + inset + 0.01 or x > u[1] - 3 * size - inset)
+                       j >= rows - 2 or x < u[0] + size + inset + 0.01 or x > u[1] - 3 * size - inset, j == rows - 1)
             x += 2 * size + 0.005
 
 
@@ -853,8 +869,9 @@ def many(*all_):
 
 
 def crown(foot, u):
-    """How high the walk lies over a place, over the floor of the house: the wall goes with the ground under it."""
-    return foot.ground(u, -THICK / 2) + WALK
+    """How high the walk lies over a place, over the floor of the house: the wall goes with the ground under it, and that is what one walks on
+    and not the earth that one sees."""
+    return foot.ground(u, -THICK / 2) - EARTH + WALK
 
 
 def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False):
@@ -1202,13 +1219,16 @@ def crop(k, foot, s, u, d, what, r):
                 out = vec(cos(w), 0, sin(w))
                 green(k, p + UP * (tall * size * (0.55 + 0.05 * i) if tall else 0.02 + 0.012 * i), out, 0.21 * size, (0.26 - 0.012 * i) * size * (1.25 if tall else 1), tone * (0.8 + 0.06 * i), 0.25 + 0.12 * i if not tall else r.uniform(-0.2, 0.7))
     elif what == "leek":
-        for b in np.arange(d[0] + 0.2, d[1] - 0.1, 0.22):
+        for b in np.arange(d[0] + 0.2, d[1] - 0.1, 0.30):
             for a in (mid - 0.15, mid + 0.15):
                 p, turn = ground(a, b + r.uniform(-0.03, 0.03)), r.uniform(0, 6)
-                k.pole(p, p + UP * 0.16, 0.016, vec(0.32, 0.33, 0.24) / PLASTER, k.plaster, n=4, thin=1.0, ends=False)
-                for i in range(4):
-                    w = turn + i * pi / 2
-                    green(k, p + UP * 0.14, vec(cos(w), 0, sin(w)), 0.035, r.uniform(0.17, 0.27), LEEK * r.uniform(0.8, 1.25), 1.5)
+                # The pale shaft, one face that is seen from both sides, and three leaves.
+                e = vec(cos(turn + 0.8), 0, sin(turn + 0.8)) * 0.018
+                k.plaster.brush, k.plaster.shift = vec(0.32, 0.33, 0.24) / PLASTER, np.zeros(2)
+                k.plaster.face([p - e, p + e, p + e + UP * 0.17, p - e + UP * 0.17], unit(UP * 0.8 + np.cross(e, UP) / 0.018), [(0, 0), (0.04, 0), (0.04, -0.17), (0, -0.17)], tones=[0.7, 0.7, 1.0, 1.0], probes=[p + UP * 0.4] * 4)
+                for i in range(3):
+                    w = turn + i * 2 * pi / 3
+                    green(k, p + UP * 0.14, vec(cos(w), 0, sin(w)), 0.045, r.uniform(0.19, 0.29), LEEK * r.uniform(0.8, 1.25), 1.5)
     elif what == "beans":
         # Poles that lean together over the bed, tied to a ridge.
         places = np.arange(d[0] + 0.35, d[1] - 0.2, 0.62)
@@ -1218,13 +1238,14 @@ def crop(k, foot, s, u, d, what, r):
         for b in places:
             for way in (-1, 1):
                 p, q = ground(mid + way * 0.33, b), top(b) + UP * r.uniform(0.05, 0.22) - s.along * way * 0.05
-                k.pole(p, q, 0.014, BRUSH * 2.4, n=4)
-                for t in np.arange(0.08, 0.98, 0.105):
+                k.pole(p, q, 0.015, BRUSH * 2.4, n=3, ends=False)
+                for t in np.arange(0.08, 0.98, 0.15):
                     w = r.uniform(0, 2 * pi)
-                    green(k, p + (q - p) * t, vec(cos(w), 0, sin(w)), r.uniform(0.11, 0.17), r.uniform(0.12, 0.19), BEAN * r.uniform(0.7, 1.35), r.uniform(-0.8, 0.4))
+                    green(k, p + (q - p) * t, vec(cos(w), 0, sin(w)), r.uniform(0.14, 0.20), r.uniform(0.15, 0.22), BEAN * r.uniform(0.7, 1.35), r.uniform(-0.8, 0.4))
     elif what == "fallow":
-        for _ in range(int((d[1] - d[0]) * 5)):
-            tuft(k, foot, *on_map(foot, s.at(r.uniform(*u), 0, r.uniform(*d)))[0], r.uniform(0.10, 0.32), r, blades=6)
+        for _ in range(int((d[1] - d[0]) * 4)):
+            # It has the height of the bed to get through as well.
+            tuft(k, foot, *on_map(foot, s.at(r.uniform(*u), 0, r.uniform(*d)))[0], r.uniform(0.10, 0.32) + high, r, blades=5)
 
 
 def beds(k, foot, u, d, crops, r, wide=0.95, path=0.42, tone=1.0):

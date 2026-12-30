@@ -25,7 +25,7 @@ BRIGHT = 4.0
 # What the near form shows in the places where this one has the material, against what it has there itself: before the
 # plaster there are more posts, braces and frames than are drawn here, and in the oak there are cracks. Without this
 # the walls would light up where the one takes over from the other.
-SEEN = dict(plaster=vec(0.88, 0.83, 0.77), oak=vec(0.60, 0.60, 0.61), tile=vec(1.08, 1.19, 1.22))
+SEEN = dict(plaster=vec(0.72, 0.68, 0.62), oak=vec(0.52, 0.51, 0.51), tile=vec(1.0, 1.05, 1.06))
 
 
 def plain(name, colour):
@@ -126,23 +126,24 @@ def front(h):
                 else:
                     frames.append([u - w / 2, u + w / 2, f, t])
             for a, b, f, t in frames:
-                flat(k.oak, s, (a - 0.13, b + 0.13), (f - 0.14, f + t + 0.12), out - 0.08, wood)
+                flat(k.oak, s, (a - 0.18, b + 0.18), (f - 0.20, f + t + 0.16), out - 0.08, wood)
             # The same timbers as near by, but for the short ones under the windows.
             studs, braces, rail = p.timbers.get(storey, ((), (), None)) if not boards else ((), (), None)
             tall = [q for q in studs if q[2] - q[1] > 1.1 and not any(a < q[0] < b for a, b, *_ in frames)]
             for u, low, high in tall or [(u, foot + 0.3, head - 0.1) for u in (p.a + 0.1, p.b - 0.1)]:
-                flat(k.oak, s, (u - 0.09, u + 0.09), (low, high), out - 0.01, p.oak)
+                # One sees their sides as well, for they stand out from the plaster.
+                flat(k.oak, s, (u - 0.13, u + 0.13), (low, high), out - 0.01, p.oak)
             for u0, y0, u1, y1 in braces:
-                lean = 0.09 * np.hypot(u1 - u0, y1 - y0) / abs(y1 - y0)
+                lean = 0.12 * np.hypot(u1 - u0, y1 - y0) / abs(y1 - y0)
                 ring = [s.at(u0 - lean, y0, out - 0.02), s.at(u0 + lean, y0, out - 0.02), s.at(u1 + lean, y1, out - 0.02), s.at(u1 - lean, y1, out - 0.02)]
                 k.oak.brush, k.oak.shift = p.oak, np.zeros(2)
                 k.oak.quad(*ring, normal=s.out, probes=probes(ring, s.out))
             if rail is not None:
-                flat(k.oak, s, (p.a, p.b), (rail - 0.075, rail + 0.075), out - 0.03, wood, 0)
+                flat(k.oak, s, (p.a, p.b), (rail - 0.09, rail + 0.09), out - 0.03, wood, 0)
             for e, way in ((p.a, -1), (p.b, 1)):
                 inner = 0.0 if other is None or other.roof[0] == "bones" or abs(e) > h.half - 0.01 else other.outs[storey]
                 if out - inner > 0.05:
-                    side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.75)
+                    side(k.plaster, s, e, (foot, head), (inner, out), way, p.lime * 0.62)
                     side(k.oak, s, e + 0.01 * way, (foot, head), (out - 0.18, out + 0.03), way, wood)
             if other is not None and p.up < other.up:
                 near = other.outs.get(storey - 1, 0.0)
@@ -219,9 +220,10 @@ def top(k, h, p, wood):
         q = [s.at(p.mid + e, low(e) + 0.1, near), s.at(p.mid + end, low(end) + 0.1, far), s.at(p.mid, peak + 0.1, far), s.at(p.mid, peak + 0.1, near)]
         tiles(k.tile, *q, tone)
         # The boards under its edge, that one sees from the street, and the edge itself.
-        k.oak.brush, k.oak.shift = wood * 0.45, np.zeros(2)
+        k.oak.brush, k.oak.shift = wood * 0.7, np.zeros(2)
         down = UP * 0.12
-        k.oak.quad(q[0] - down, s.at(p.mid + e, low(e), out), s.at(p.mid, peak, out), q[3] - down, normal=s.way(-way * slope, -1, 0))
+        ring = [q[0] - down, s.at(p.mid + e, low(e), out), s.at(p.mid, peak, out), q[3] - down]
+        k.oak.quad(*ring, normal=s.way(-way * slope, -1, 0), probes=probes(ring, s.way(-way * slope, -1, 1.2)))
         k.oak.brush = wood
         k.oak.quad(q[0] - UP * 0.2, q[0], q[3], q[3] - UP * 0.2, normal=s.out)
         # And those behind it. One who stands higher up on the other side of the house sees in under the roof there.

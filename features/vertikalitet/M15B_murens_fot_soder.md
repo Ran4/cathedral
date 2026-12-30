@@ -74,7 +74,7 @@ Räknat i planen för 145 ytor mot båda städernas gångnät (de före bakninge
 
 ## Så är den delad
 
-Arton sträckor i `SOUTH_WALL` (`scripts/tally/streets.py`), var och en med en egen fil och en rad i `YARDS` (`src/city/fronts.rs`). **Inget i en sträcka ligger mer än 45 meter från dess mitt,** för det kräver provet. Den enkla formen tar vid 95 meter från **husväggen** som sträckan hänger på, så huset måste ligga nära. Där det inte gör det (Stone House, barken, säckarna) är avståndet 125 meter.
+Nitton sträckor i `SOUTH_WALL` (`scripts/tally/streets.py`), var och en med en egen fil och en rad i `YARDS` (`src/city/fronts.rs`). **Provet kräver** att inget i en sträcka ligger mer än 45 meter från dess mitt, och att den har högst 15 000 trianglar nära och 1 000 på håll. Den enkla formen tar vid 95 meter från mitten (bellstand, 1188). Huset är bara det som sträckan räknas från, och varje hus får stå för en sträcka.
 
 | Fil | Innehåll | Hus |
 |---|---|---|
@@ -82,7 +82,8 @@ Arton sträckor i `SOUTH_WALL` (`scripts/tally/streets.py`), var och en med en e
 | `wall_boat` | **plats 5**, strävpelare | `omb_f0369` |
 | `wall_bark` | **plats 3**, strävpelare | `omb_i0007` |
 | `wall_watch` | trappa, brädskjul med redskap | `omb_f0367` |
-| `wall_river` | **plats 1** | `omb_i0261` |
+| `wall_river` | **plats 1**: Stone House, gården, ho och hö | `omb_i0466` |
+| `wall_loads` | **plats 1**: stallet och bommen | `omb_i0261` |
 | `wall_barrow` | **plats 7**, strävpelare, två linor med tvätt | `omb_i0520` |
 | `wall_yarn` | plank, stänger, två linor med garn | `omb_i0106` |
 | `wall_byre` | ris, hage och skjul med hö | `omb_f0351` |
@@ -99,13 +100,13 @@ Arton sträckor i `SOUTH_WALL` (`scripts/tally/streets.py`), var och en med en e
 
 ## Farten
 
-* Högst 20 000 trianglar nära för plats 1 och 2, högst 12 000 för de andra, 1 000 på håll per plats. **Högst 0,2 ms per plats, mätt var för sig** med `CATHEDRAL_NO_FRONTS=NAMN`.
+* Högst 15 000 trianglar nära och 1 000 på håll per sträcka. **Högst 0,2 ms per plats, mätt var för sig** med `CATHEDRAL_NO_FRONTS=NAMN`.
 * Inga nya materialsorter, lyktor eller texturer. Den enkla formen ritas från samma kamera som den nära, från början.
 
 ## Beror på andra
 
 * **Tanners har sagt ja (1180):** kuporna och spaljéerna kommer i fyra av de sex täpporna, inte i de två där redskapsskjulen står mot muren. Muren är slät mellan x 142 och 181. Måtten efter Stone House ligger fast. Flyttas ett stängsel måste tanners få veta det.
-* **Gator:** gatans nya linje i väster, runt tornen (1165). Plats 4 och 6 står rätt även utan den, men då går man på jord.
+* **Gator:** gatans nya linje i väster, runt tornen, är skriven (1186) men inte ritad. Den är 4,0 m bred, 3,4 vid tornen på x 0 och 111 och 2,0 mellan x −93 och −125. Plats 4 och 6 står rätt även utan den, men då går man på jord.
 * **Folk:** gångnätet måste bakas om med hindren, för 62 av 211 stod närmare en gånglinje än dagens nät tillåter (räknat 2026-12-29, närmast 1,24 m). Gärna också ett par ärenden till sadlarna. Dit går ingen i dag. **Fyra personer börjar dagen mitt i det nya:** Bertran Hobbe (`e7mil`) i det tomma facket, som därför är det tredje, Gile Wren (`p006x`) och Warin Wren (`p007o`) i var sin täppa, och Dunstan Crake (`c3wnk`) två meter från ett skjul. Grindarna är vida nog att gå genom, men nätet måste veta det.
 * **Bild:** `V-03` till `V-08` står i eller utanför muren. Förslag på nya lägen, som tillägg till de 52: (182,4; 333,6), (126,4; 331,6), (70,3; 333,4), (14,2; 333,6), (−41,9; 333,4), (−98,1; 332,4), alla mot söder.
 
