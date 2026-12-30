@@ -36,7 +36,9 @@ Spelet är en medeltida stad i Rust och Bevy, byggd helt i kod, med omkring 500 
 | Bilder ur spelet, `prova.sh`, natprov | datorn, på natten |
 | Fartmätning | datorn, på natten, när inget annat går där |
 
-En tråd på datorn går genom Remote Control, när användaren har startat `claude remote-control` där. På datorn går alla byggen och körningar genom tjänsten `cathedral-alibi-build` (se `CLAUDE.md`), och tjänstens kö sköts av en enda tråd.
+**Använd inte datorn förrän den här filen säger att bygge 54 är i develop.** Natten till 2026-12-31 mäts 53 och 54 där av de sessioner som redan finns, och varje annat arbete förstör siffrorna.
+
+En tråd på datorn går genom Remote Control, när användaren har kopplat in den. Den heter `cathedral-datorn` och mappen är `/home/ran/src/rust/cathedralbevy`. Högst en tråd åt gången gör något tungt där. På datorn går alla byggen och körningar genom tjänsten `cathedral-alibi-build` (se `CLAUDE.md`), och tjänstens kö sköts av en enda tråd.
 
 ## Läget 2026-12-30
 
