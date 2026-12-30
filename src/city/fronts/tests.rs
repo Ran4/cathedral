@@ -1954,13 +1954,13 @@ fn the_yards_leave_their_houses_as_they_are() {
     }
 }
 
-/// So does what stands along the foot of the wall of the city, in the north and the east. The walls of those houses
+/// So does what stands along the foot of the wall of the city, all the way round. The walls of those houses
 /// are askew to it, and so its roofs are told in strips. Each stretch keeps to what the plan gave it: at most 15,000
 /// triangles close by and 1,000 far away.
 #[test]
 fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
     /// The file, the house that it is told by, its strips of roof, and the least that it is drawn with close by.
-    const PLACES: [(&str, &str, usize, usize); 13] = [
+    const PLACES: [(&str, &str, usize, usize); 32] = [
         ("wall_masons", "omb_f0246", 16, 9_000),
         ("wall_stone_gate", "omb_i0246", 11, 6_000),
         ("wall_wheels", "omb_i0037", 6, 7_000),
@@ -1974,6 +1974,26 @@ fn what_stands_by_the_wall_leaves_the_houses_as_they_are() {
         ("wall_leases", "omb_i0525", 2, 8_000),
         ("wall_low_leases", "omb_i0166", 1, 5_000),
         ("wall_river_gates", "omb_i0357", 4, 7_000),
+        // In the south, the west and the north-west corner.
+        ("wall_reed", "omb_i0303", 9, 4_500),
+        ("wall_boat", "omb_f0369", 0, 2_000),
+        ("wall_bark", "omb_i0007", 9, 10_000),
+        ("wall_watch", "omb_f0367", 14, 3_000),
+        ("wall_river", "omb_i0466", 0, 9_000),
+        ("wall_loads", "omb_i0261", 11, 6_500),
+        ("wall_barrow", "omb_i0520", 1, 3_000),
+        ("wall_yarn", "omb_i0106", 0, 1_000),
+        ("wall_byre", "omb_f0351", 5, 4_000),
+        ("wall_corner", "omb_i0557", 7, 4_500),
+        ("wall_west", "omb_i0298", 14, 2_000),
+        ("wall_mended", "omb_i0361", 0, 1_000),
+        ("wall_alley", "omb_i0429", 0, 2_500),
+        ("wall_ovens", "omb_i0031", 0, 3_500),
+        ("wall_saddles", "omb_i0545", 10, 5_000),
+        ("wall_shores", "omb_f0252", 6, 4_000),
+        ("wall_stair", "omb_i0301", 15, 9_000),
+        ("wall_slips", "omb_i0510", 6, 9_500),
+        ("wall_sacks", "omb_i0016", 4, 9_000),
     ];
     for (file, house, roofs, least) in PLACES {
         leaves_its_houses(file, &[house], roofs, [least..=15_000, 20..=1_000]);
@@ -2240,7 +2260,7 @@ fn one_goes_in_at_the_gate_of_the_close_and_round_it() {
 fn one_goes_in_at_the_gates_by_the_wall() {
     /// The file, the way in, and a place in the fence beside it.
     type Way = (&'static str, &'static [[f32; 2]], [f32; 2]);
-    let ways: [Way; 6] = [
+    let ways: [Way; 15] = [
         (
             "wall_stone_gate",
             &[[332.5, 5.9], [339.3, 7.8], [340.2, 15.3]],
@@ -2286,6 +2306,52 @@ fn one_goes_in_at_the_gates_by_the_wall() {
                 [-120.7, -456.1],
             ],
             [-119.7, -451.3],
+        ),
+        // The yard of the Stone House, the leases in the north-west, and what is behind a fence in the south.
+        (
+            "wall_river",
+            &[[-335.8, -38.2], [-343.2, -37.6]],
+            [-339.2, -42.5],
+        ),
+        (
+            "wall_slips",
+            &[[318.0, 290.5], [329.3, 291.1], [330.1, 290.4]],
+            [321.3, 296.4],
+        ),
+        (
+            "wall_slips",
+            &[[319.0, 278.3], [324.8, 279.2], [330.4, 285.9]],
+            [322.3, 284.3],
+        ),
+        (
+            "wall_slips",
+            &[[320.1, 266.2], [331.3, 266.9], [332.1, 266.2]],
+            [323.3, 272.3],
+        ),
+        (
+            "wall_sacks",
+            &[[322.7, 235.2], [334.1, 235.9], [334.7, 235.4]],
+            [326.4, 241.2],
+        ),
+        (
+            "wall_sacks",
+            &[[323.7, 223.0], [334.7, 223.9], [335.8, 223.0]],
+            [327.4, 229.0],
+        ),
+        (
+            "wall_corner",
+            &[[-320.9, 303.3], [-328.9, 304.6]],
+            [-326.5, 297.9],
+        ),
+        (
+            "wall_byre",
+            &[[-328.3, 176.5], [-337.0, 177.0], [-337.3, 176.8]],
+            [-334.0, 171.1],
+        ),
+        (
+            "wall_stair",
+            &[[288.0, 325.9], [287.8, 331.6], [281.9, 332.8], [280.7, 334.3]],
+            [282.5, 329.9],
         ),
     ];
     for (name, view) in cities() {
