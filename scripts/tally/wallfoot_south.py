@@ -625,6 +625,7 @@ ENDS = 13.2, 12.8
 # How wide a gate has to be, so that one gets in past its posts and its leaf: what a fence stops goes on over its ends.
 GATES = dict(pales=1.4, wattle=1.4, rails=1.7, stones=1.8)
 FLAX, FLOWER, STEM = vec(0.075, 0.105, 0.045), vec(0.075, 0.130, 0.420), vec(0.085, 0.120, 0.040)
+STRAW = vec(0.190, 0.165, 0.080) / vec(0.098, 0.070, 0.048)
 PAPER, OAK_IS = vec(0.48, 0.44, 0.34), vec(0.098, 0.070, 0.048)
 
 
@@ -663,18 +664,21 @@ def flax(k, foot, u, d, r, tall=0.62):
         for j in range(m + 1):
             a, b = u[0] + (u[1] - u[0]) * i / n, d[0] + (d[1] - d[0]) * j / m
             w = 0.0 if foot.afar else 0.11 * float(noise([(a * 0.9, b * 0.9, 1.0)], 95)[0]) + 0.05 * float(noise([(a * 3, b * 3, 1.0)], 96)[0])
-            at[i, j] = s.at(a, foot.under_side(s, a, b) + tall + w, b)
+            at[i, j] = s.at(a, foot.under_side(s, a, b) + (tall if foot.afar else tall - 0.17) + w, b)
     for i in range(n):
         for j in range(m):
             p = [at[i, j], at[i + 1, j], at[i + 1, j + 1], at[i, j + 1]]
-            # It is the flowers that one sees from the side, and the green under them from above.
-            haze = 0.52 if foot.afar else 0.36 + 0.40 * float(noise([p[0] / 1.4], 97)[0])
-            leaf_of(k, None, FLAX * (1 - haze) * 0.85 + vec(0.062, 0.092, 0.150) * haze, UP, p)
+            # What one sees between the stalks. Smooth and blue it would be a pond.
+            haze = 0.34 if foot.afar else 0.05
+            leaf_of(k, None, (FLAX * (1 - haze) * 0.85 + vec(0.062, 0.092, 0.150) * haze) * (1.0 if foot.afar else 0.62 + 0.30 * float(noise([p[0] / 0.8], 97)[0])), UP, p)
+    for t, a, b in ((s, u, d[1]), (cross(s, u[0], -1), d, 0.0), (cross(s, u[1], 1), d, 0.0)):
+        # Near by it is what one sees behind the outermost stalks.
+        es = spread(*a, 20.0 if foot.afar else 2.0)
+        for e0, e1 in zip(es, es[1:]):
+            g, high = [foot.under_side(t, e, b) for e in (e0, e1)], tall if foot.afar else tall - 0.13
+            p = [t.at(e0, g[0], b), t.at(e1, g[1], b), t.at(e1, g[1] + high, b), t.at(e0, g[0] + high, b)]
+            leaf_of(k, None, FLAX * (0.75 if foot.afar else 0.42), t.out, p, far.probes(p, t.out) if foot.afar else None)
     if foot.afar:
-        for t, a, b in ((s, u, d[1]), (cross(s, u[0], -1), d, 0.0), (cross(s, u[1], 1), d, 0.0)):
-            g = [foot.under_side(t, e, b) for e in a]
-            p = [t.at(a[0], g[0], b), t.at(a[1], g[1], b), t.at(a[1], g[1] + tall, b), t.at(a[0], g[0] + tall, b)]
-            leaf_of(k, None, FLAX * 0.75, t.out, p, far.probes(p, t.out))
         return
     # Stalks along its edges, and the flowers on it.
     edge = [(a, d[1], s.out) for a in np.arange(u[0], u[1], 0.085)] + [(u[0], b, -s.along) for b in np.arange(d[0], d[1], 0.11)] + [(u[1], b, s.along) for b in np.arange(d[0], d[1], 0.11)]
@@ -684,12 +688,40 @@ def flax(k, foot, u, d, r, tall=0.62):
         side = np.cross(UP, out) * 0.036
         tip = p + UP * tall * r.uniform(0.85, 1.20) + out * r.uniform(-0.05, 0.12)
         leaf_of(k, None, STEM * r.uniform(0.6, 1.25), out, [p - side, p + side, tip], [p + UP * 0.35 + out * 0.2] * 3)
-    for _ in range(int((u[1] - u[0]) * (d[1] - d[0]) * 9)):
-        a, b = r.uniform(*u), r.uniform(*d)
-        p = s.at(a, foot.under_side(s, a, b) + tall + r.uniform(0.03, 0.15), b)
-        w, turn = r.uniform(0.045, 0.075), r.uniform(0, 3)
-        x, z = vec(cos(turn), r.uniform(-0.3, 0.3), sin(turn)) * w, vec(-sin(turn), r.uniform(-0.3, 0.3), cos(turn)) * w
+    at_sun = float(np.arctan2(s.out[2], s.out[0]))
+    # It stands in rows, in tufts as thin as hair, and has its flowers at the tips.
+    many = int((u[1] - u[0]) * (d[1] - d[0]) * 10)
+    for e in range(many):
+        a, b = u[0] + 0.12 + 0.27 * int(r.uniform(0, (u[1] - u[0] - 0.12) / 0.27)) + r.uniform(-0.05, 0.05), r.uniform(*d)
+        g, turn = foot.under_side(s, a, b), r.uniform(0, 3)
+        side, tip = vec(cos(turn), 0, sin(turn)) * 0.024, tall + r.uniform(0.00, 0.16)
+        lean = vec(r.uniform(-0.06, 0.06), 0, r.uniform(-0.06, 0.06))
+        p = s.at(a, g + tall - 0.22, b)
+        leaf_of(k, None, FLAX * r.uniform(0.75, 1.20), vec(-sin(turn), 0.6, cos(turn)), [p - side, p + side, s.at(a, g + tip, b) + side * r.uniform(-0.8, 0.8) + lean])
+        if e % 10 == 9:
+            continue
+        p = s.at(a, g + tip + 0.01, b) + lean
+        # They look to the sun, which is over the lane, so that one has them before one from there.
+        w, turn = r.uniform(0.040, 0.062), r.uniform(0, 3)
+        x, z = vec(cos(turn), 0, sin(turn)) * w - UP * w * 0.75 * cos(turn - at_sun), vec(-sin(turn), 0, cos(turn)) * w + UP * w * 0.75 * sin(turn - at_sun)
         leaf_of(k, None, FLOWER * r.uniform(0.7, 1.15), UP, [p - x, p + z * 1.2, p + x * 1.1 - z * 0.6])
+
+
+def sheaves(k, foot, u, d, r):
+    """Flax that was pulled while it was still green, for the finest thread, tied and set up against each other."""
+    s = foot.side()
+    if foot.afar:
+        k.plain(k.oak, s.frame(u, foot.under_side(s, u, d), d), (-0.24, 0.24), (0, 0.84), (-0.24, 0.24), STRAW * 0.8, skip="d", spread=0)
+        return
+    for i in range(4):
+        w = pi / 4 + pi / 2 * i
+        a, b = u + 0.23 * cos(w), d + 0.23 * sin(w)
+        f = s.frame(a, foot.under_side(s, a, b) - 0.01, b).on(roll=16 * cos(w), pitch=-16 * sin(w))
+        k.tint(k.oak, STRAW * r.uniform(0.62, 0.95), 0.12)
+        k.lathe(k.oak, f, [(0.135, 0.0), (0.060, 0.50), (0.125, 0.86), (0.0, 0.80)], 7)
+        k.tint(k.oak, STRAW * 0.5, 0.0)
+        k.lathe(k.oak, f, [(0.070, 0.47), (0.070, 0.53)], 7)
+    foot.stops(k, s, (u - 0.42, u + 0.42), (d - 0.42, d + 0.42), 1.0)
 
 
 def rows(k, foot, u, d, crops, r, wide=0.95, path=0.42):
@@ -773,7 +805,7 @@ def squares(k, foot, u, d, r, n=4, wide=2.05, gap=0.62):
             k.plain(k.dark, f, (0.03, wide - 0.03), (-0.1, 0.08), (0.03, wide - 0.03), vec(0.92, 0.76, 0.60), skip="dlrbf" if foot.afar else "d", spread=0)
             for x, z in (((0, wide), (-0.02, 0.03)), ((0, wide), (wide - 0.03, wide + 0.02)), ((-0.02, 0.03), (0, wide)), ((wide - 0.03, wide + 0.02), (0, wide))):
                 if not foot.afar:
-                    k.plain(k.oak, f, x, (-0.1, 0.13), z, SPLIT * 0.85, skip="d", spread=0.05)
+                    k.plain(k.oak, f, x, (-0.1, 0.13), z, SPLIT * 1.15, skip="d", spread=0.05)
             if foot.afar:
                 k.plain(k.plaster, f, (0.5, wide - 0.5), (0.1, 0.32), (0.5, wide - 0.5), CABBAGE * 0.9 / vec(0.378, 0.306, 0.182), skip="d", spread=0)
                 continue
@@ -782,7 +814,7 @@ def squares(k, foot, u, d, r, n=4, wide=2.05, gap=0.62):
                     p = f.at(x, 0.07, z)
                     for e in range(4):
                         w = e * 2.45 + i + j
-                        green(k, p + UP * 0.012 * e, vec(cos(w), 0, sin(w)), 0.24, 0.29 - 0.014 * e, CABBAGE * vec(1.0, 1.05, 1.1) * (0.85 + 0.08 * e), 0.25 + 0.13 * e)
+                        green(k, p + UP * 0.012 * e, vec(cos(w), 0, sin(w)), 0.24, 0.29 - 0.014 * e, CABBAGE * vec(1.12, 1.02, 0.78) * (0.85 + 0.08 * e), 0.25 + 0.13 * e)
 
 
 def sacks(k, foot, u, d, r, n=8, high=4.42, seed=1):
@@ -884,6 +916,8 @@ def slips(k, foot, r):
     # The second field is shorter, for the gate opens there.
     for u, end in (((first[1] + 4.1, first[1] + 7.5), ENDS[0] - 0.9), ((first[1] + 8.2, first[2] - 0.6), ENDS[0] - 2.9)):
         flax(k, foot, u, (1.2, end), r)
+    for d in (4.1, 5.5):
+        sheaves(k, foot, first[1] + 1.1, d, r)
     shed(k, foot, first[1] + 0.35, 3.1, 2.5, back=3.4, front=2.65, roof="thatch", sides=("boards", "boards"), within=filled("tools"), r=r)
     squares(k, foot, first[2] + 0.95, 1.35, r)
 
