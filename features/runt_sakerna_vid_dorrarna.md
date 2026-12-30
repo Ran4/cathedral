@@ -1,4 +1,4 @@
-Status: 2026-12-29 · skrivet till bygge 54, inte byggt. Provbakat på en räknad lista. Den riktiga bakningen görs 2026-12-30 efter 22:00 på integrs export.
+Status: 2026-12-30 · skrivet till bygge 54. Provbakat på spelets egen lista och kört en gång: 13 prov var röda, och bakningen är omgjord efter det. Den riktiga bakningen görs 2026-12-30 efter 22:00.
 
 # Folk går runt sakerna vid dörrarna
 
@@ -10,13 +10,14 @@ tunnan på Fabric Way (1166).
 * **Spelet skriver var sakerna står.** Provet `export_collision_footprints` skriver också `assets/world/door_props.json`: varje sak med sina fyra hörn, lästa ur det som ritas.
 * **Båda bakningarna leder folk runt dem** (`scripts/door_props.py`), en halv meter från saken där det går, annars 35 cm som från en vägg.
 * **Vägen går före saken.** En sak som skulle stänga en gränd, en dörr eller en plats, eller lämna mindre än 1,6 m till väggen mitt emot, ställs inte ut i den staden. Namnet står i `cleared_props` i stadens
-  `navigation.json`, så nät och saker kan inte skilja sig åt. Detsamma gäller tunnan vid `omb_i0253`, som vagnen annars går 15 cm ifrån.
+  `navigation.json`, så nät och saker kan inte skilja sig åt. Detsamma gäller fyra saker som står där vagnar eller folk går tätt förbi (`NOT_THERE`), för det vet bakningen inte själv.
 * **Ett hus får behålla platsen där dess folk står.** Annars går dess dörr inte att öppna. En sak som tar husets två sista platser, eller sikten mellan dem, får stå kvar bara om folk kan gå närmare den. Annars ställs
   den inte ut. De sakerna står också i `props_for_homes` och viker även i nästa bakning, tills någon tar bort namnet. Allt annat prövas på nytt varje gång. Bakningen skriver ut vilka hus som ändå har blivit av med sitt folk.
 * **Tre tunnor står alltid ute:** två som katterna sitter på och hönans i Gaunt Passage. Där får folk gå ända ned till 20 cm från tunnan. Stänger en av dem vägen stannar bakningen.
-* **En väg som fanns finns kvar** (`scripts/nav_links.py`). En länk i nätet kan försvinna för att en tunna skymmer, fast marken är öppen. Då läggs vägen om, i stället för att folk får gå runt kvarteret.
-  Den går ute i gatan om den blir ungefär lika kort, för den kortaste går längs väggen, över platserna där andra står. Detsamma gäller vägen från en dörr där en tunna skymmer gatan. Vägarna sparas hörn för hörn
-  (`kept_ways`, `leaf_ways`), så att nästa bakning lägger dem likadant.
+* **Det gamla ligger kvar så länge inget stänger det.** Det gäller vägen från varje dörr och plats, platserna där folk står och grupperna längs trappan och Fabric Way. Ingen får en plats där ingen stod förut, om inte
+  marken har öppnats där: bakningen vet inte allt som står i staden, till exempel gödselhögarna. En grupp som har förlorat sin plats flyttar några steg.
+* **En väg som en tunna stänger läggs om** (`scripts/nav_links.py`), i stället för att folk får gå runt kvarteret. Den går ute i gatan om det går, för den kortaste går längs väggen, över platserna där andra står.
+  Vägarna sparas hörn för hörn (`kept_ways`, `leaf_ways`), så att nästa bakning lägger dem likadant.
 * **Spelaren går igenom som förut.** Sakerna är fortfarande inga hinder i `CollisionWorld`.
 * **Den vilsna hönan** (`src/city/missing_hen.rs`) står på tunnornas lock. Hon frågar nu om marken från platsen bredvid tunnan, för under den är den stängd.
 

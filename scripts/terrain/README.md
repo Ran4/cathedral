@@ -123,8 +123,11 @@ The streets of this city come last of all. Begin where the change is.
    take the last place where the people of a house can stand. That one is in `props_for_homes` as
    well and yields in every bake after that, so take its name out when the door has moved. A way that people had,
    and that the ground still lets be, is laid again if the streets would lead them a long way
-   round (`scripts/nav_links.py`). It keeps off the places where people stand if there is room, and
-   so does the way from a door that something hides the street from. Both are written down. If a door has moved, what stands beside it has moved too: then
+   round (`scripts/nav_links.py`). It keeps off the places where people stand if there is room.
+   Every door, place and company keeps the way that it had for as long as nothing shuts it, and
+   nobody gets a place where nobody stood unless ground has been opened there, for the bake does not
+   know all that stands about. All of these ways are written down, in `kept_ways` and `leaf_ways`.
+   The log names the ways that were lost and the houses that have no room left for their people. If a door has moved, what stands beside it has moved too: then
    take steps 1 and 2 once more. The tests in `src/city/door_props` tell.
    **Before you try once more, take back the `navigation.json` of both cities** with
    `git checkout`. Otherwise what a faulty bake moved stays where that put it.
