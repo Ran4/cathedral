@@ -32,6 +32,9 @@ THICK, WALK, OVER, STOPS = 3.2, 14.24, 0.75, 0.48
 # What the picture of the oak has for a mean. Straw and brushwood are drawn in it, for its grain.
 OAK = vec(0.098, 0.070, 0.048)
 THATCH, HAY, BRUSH = vec(0.098, 0.077, 0.047) / OAK, vec(0.205, 0.160, 0.074) / OAK, vec(0.080, 0.058, 0.042) / OAK
+# The same with the tint that its material has (`tally.rs`): a paint is divided by this. Birch and alder that were cut last winter have red bark.
+UNDER_PAINT = vec(0.1175, 0.1025, 0.0890)
+TWIGS = vec(0.158, 0.086, 0.050) / UNDER_PAINT
 SOIL = vec(0.075, 0.054, 0.036)
 CABBAGE, LEEK, BEAN = vec(0.092, 0.106, 0.054), vec(0.078, 0.098, 0.046), vec(0.072, 0.082, 0.030)
 DYES = (UNDYED, UNDYED * 1.15, MADDER, WOAD, UNDYED * 0.85)
@@ -183,13 +186,39 @@ def barred(k, foot, line, high, thick=0.18, more=0.08):
             stop(k, foot, strip(a, b, thick, more), min(ends) - 0.4, max(ends) + high)
 
 
-def stations(line, step):
-    """The stretches between the posts of a fence, as (one place, the next, whether it is the last)."""
+def aired(m, first, off=0.2, out=0.15):
+    """The shade of the timber that was drawn in `m` since `first` is asked for clear of what its ends are let into, or a rail would be black from
+    post to post."""
+    middle = np.mean(m.p[first:], 0)
+    for i in range(first, len(m.p)):
+        way = middle - m.p[i]
+        long = float(np.linalg.norm(way))
+        m.s[i] = m.p[i] + way / max(long, 1e-6) * min(off, long) + m.n[i] * out
+    m.moved = True
+
+
+def rail(k, a, b, wide, high, tone, **more):
+    """A squared timber between two others, or one far away."""
+    first = len(k.oak.p)
+    k.beam(a, b, wide, high, tone, chip=0, ends=False, **more)
+    aired(k.oak, first)
+
+
+def uneven(long, least, most, r):
+    """From 0 to `long` in steps of which no two are alike, each about from `least` to `most`."""
+    parts = r.uniform(least, most, max(1, round(long * 2 / (least + most))))
+    return np.concatenate([[0.0], np.cumsum(parts) * long / parts.sum()])
+
+
+def stations(line, step, r=None):
+    """The stretches between the posts of a fence, as (one place, the next, whether it is the last). `step` is one length, or with `r` the
+    least and the most."""
     out = []
     for a, b in zip(line, line[1:]):
         a, b = np.array(a, float), np.array(b, float)
-        n = max(1, round(float(np.linalg.norm(b - a)) / step))
-        out += [(a + (b - a) * i / n, a + (b - a) * (i + 1) / n) for i in range(n)]
+        long = float(np.linalg.norm(b - a))
+        at = np.linspace(0, 1, max(1, round(long / step)) + 1) if r is None else uneven(long, *step, r) / long
+        out += [(a + (b - a) * p, a + (b - a) * q) for p, q in zip(at, at[1:])]
     return [(a, b, i == len(out) - 1) for i, (a, b) in enumerate(out)]
 
 
@@ -205,7 +234,7 @@ def pales(k, foot, line, high, r, tone, inside):
             lean = r.uniform(-0.025, 0.025)
             k.beam(s.at(t, g - 0.3, -0.10), s.at(t + lean, g + high + 0.07, -0.10), 0.11, 0.11, tone * 0.85, up=s.out, chip=0)
         for y in (0.27, high - 0.27):
-            k.beam(s.at(-0.04, g0 + y, -0.025), s.at(long + 0.04, g1 + y + r.uniform(-0.02, 0.02), -0.025), 0.045, 0.085, tone * 0.8, chip=0, ends=False)
+            rail(k, s.at(-0.04, g0 + y, -0.025), s.at(long + 0.04, g1 + y + r.uniform(-0.02, 0.02), -0.025), 0.045, 0.085, tone * 0.8)
         t = r.uniform(0.01, 0.04)
         while t < long - 0.03:
             w = min(r.uniform(0.085, 0.130), long - t)
@@ -225,8 +254,11 @@ def wattle(k, foot, line, high, r, tone, inside):
     barred(k, foot, line, high + 0.18)
     if foot.afar:
         return sheet(k.oak, foot, line, 0.02, high, tone * BRUSH * 2.1 / OLD)
-    rows, tone = round(high / 0.115), tone * BRUSH * 2.0 / OLD
-    cells = stations(line, 0.60)
+    tone = tone * BRUSH * 2.0 / OLD
+    # No two strips are of a breadth, and no two stakes so far apart, or it all looks like one great basket.
+    dice = np.random.default_rng(int(abs(line[0][0]) * 10 + abs(line[0][1])))
+    ys, cells = 0.03 + uneven(high, 0.07, 0.14, dice), stations(line, (0.45, 0.80), dice)
+    rows = len(ys) - 1
     shades = [r.uniform(0.84, 1.18) for _ in range(rows)]
     for i, (a, b, last) in enumerate(cells):
         s, long = foot.plane(a, b, inside)
@@ -235,17 +267,17 @@ def wattle(k, foot, line, high, r, tone, inside):
             k.pole(s.at(t, g - 0.25, 0), s.at(t + r.uniform(-0.02, 0.02), g + high + r.uniform(0.03, 0.14), 0), 0.024, tone * 0.8, n=5)
         for j in range(rows):
             e = 0.028 * (1 if (i + j) % 2 else -1)
-            y0, y1 = 0.03 + j * high / rows, 0.03 + (j + 1) * high / rows
+            y0, y1 = ys[j], ys[j + 1]
             k.tint(k.oak, tone * shades[(j + i // 5) % rows], 0.08)
             for way in (1, -1):
-                # Flat, but its light goes round it a little. The rods lie, and so does the grain, which is drawn so narrow that each strip looks
-                # like three or four of them.
-                d, under, over = way * 0.015, s.out * way - UP * 0.2, s.out * way + UP * 0.2
+                # Flat, and as light at its foot as at its head: with a shade to each strip it looks like a basket. The rods lie, and so does the
+                # grain, which is drawn so narrow that each strip looks like three or four of them.
+                d = way * 0.015
                 p = [s.at(0, g0 + y0, e + d), s.at(long, g1 + y0, -e + d), s.at(long, g1 + y1, -e + d), s.at(0, g0 + y1, e + d)]
                 # The shade is asked for well clear of the rods, or each end of a strip would lie in that of its neighbours, like a chessboard. They
                 # are a little darker where they go behind a stake.
                 near, off = (1.10, 0.74) if e * way > 0 else (0.74, 1.10)
-                k.oak.face(p, s.out * way, [(4.2 * y0, 0), (4.2 * y0, -long), (4.2 * y1, -long), (4.2 * y1, 0)], [under, under, over, over], tones=[near * 0.94, off * 0.94, off, near], probes=[q + s.out * way * 0.25 for q in p])
+                k.oak.face(p, s.out * way, [(4.2 * y0, 0), (4.2 * y0, -long), (4.2 * y1, -long), (4.2 * y1, 0)], tones=[near, off, off, near], probes=[q + s.out * way * 0.25 for q in p])
 
 
 def rails(k, foot, line, high, r, tone, inside):
@@ -519,7 +551,7 @@ def shed(k, foot, u, wide, deep, back=3.7, front=2.35, roof="shakes", sides=("bo
                 top = (lambda d: ground(e, d) + m) if m else line
                 k.oak.brush, k.oak.shift = wood * 0.72, np.zeros(2)
                 for turn in (1, -1):
-                    p = [t.at(0.05, low - 0.1, 0), t.at(deep, low - 0.1, 0), t.at(deep, top(deep) - 0.05, 0), t.at(0.05, top(0.05) - 0.05, 0)]
+                    p = [t.at(a, y, 0.01 * turn) for a, y in ((0.05, low - 0.1), (deep, low - 0.1), (deep, top(deep) - 0.05), (0.05, top(0.05) - 0.05))]
                     k.oak.quad(*p, normal=t.out * turn, probes=far.probes(p, t.out * turn))
         if before and before != "open":
             far.flat(k.oak, s, (u, u + wide), (low - 0.1, g + 1.15 if before == "low" else line(deep)), deep, wood * 0.72)
@@ -559,20 +591,21 @@ def screen(k, foot, s, u, top, r, tone, kind):
     """A wall of boards or wattle in a plane, from the ground up to `top(u)`. With "doors" its middle opens in two leaves."""
     ground = lambda a: foot.under_side(s, a)
     if kind == "wattle":
-        n, rows = max(2, round((u[1] - u[0]) / 0.5)), 0
-        us = np.linspace(*u, n + 1)
+        dice = np.random.default_rng(int(abs(s.at(u[0], 0) @ vec(10, 0, 1))))
+        us = u[0] + uneven(u[1] - u[0], 0.42, 0.62, dice)
+        n, strips = len(us) - 1, uneven(6.0, 0.08, 0.17, dice)
         for i, (a, b) in enumerate(zip(us, us[1:])):
             for t in (a, b) if i == n - 1 else (a,):
-                k.pole(s.at(t, ground(t) - 0.1, 0), s.at(t, top(t), 0), 0.028, BRUSH * 1.8, n=4, ends=False)
-            rows = round((min(top(a), top(b)) - ground(a)) / 0.13)
+                k.pole(s.at(t, ground(t) - 0.1, 0), s.at(t, top(t), 0), 0.028, BRUSH * 0.85, n=4, ends=False)
+            rows = max(1, int(np.searchsorted(strips, min(top(a), top(b)) - ground(a) - 0.06)))
             for j in range(rows):
                 e = 0.028 * (1 if (i + j) % 2 else -1)
-                k.tint(k.oak, BRUSH * r.choice([1.8, 2.0, 2.2]), 0.08)
+                k.tint(k.oak, BRUSH * r.choice([0.85, 0.95, 1.10]), 0.08)
                 for way in (1, -1):
-                    ya, yb = 0.03 + j * 0.13, 0.03 + (j + 1) * 0.13
-                    near, off = (1.10, 0.74) if e * way > 0 else (0.74, 1.10)
+                    ya, yb = 0.03 + strips[j], 0.03 + strips[j + 1]
+                    near, off = (1.05, 0.86) if e * way > 0 else (0.86, 1.05)
                     p = [s.at(a, ground(a) + ya, e + way * 0.01), s.at(b, ground(b) + ya, -e + way * 0.01), s.at(b, ground(b) + yb, -e + way * 0.02), s.at(a, ground(a) + yb, e + way * 0.02)]
-                    k.oak.face(p, s.out * way, [(4.2 * ya, 0), (4.2 * ya, a - b), (4.2 * yb, a - b), (4.2 * yb, 0)], tones=[near * 0.94, off * 0.94, off, near], probes=[q + s.out * way * 0.25 for q in p])
+                    k.oak.face(p, s.out * way, [(4.2 * ya, 0), (4.2 * ya, a - b), (4.2 * yb, a - b), (4.2 * yb, 0)], tones=[near, off, off, near], probes=[q + s.out * way * 0.45 for q in p])
         return
     a, mid = u[0], (u[0] + u[1]) / 2
     while a < u[1] - 0.02:
@@ -670,74 +703,98 @@ def cordwood(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
         x += w * 0.93
 
 
-def faggot(k, a, b, size, r, tone=1.0, bare=True, top=True):
-    """A bundle of brushwood with a withy round it, and its twigs out at the end `b`. One that does not lie at the `top` of a pile shows its
-    side and its end, and one that is not `bare` lies among others, and only its end is seen."""
-    axis = unit(b - a)
-    base = BRUSH * tone * r.choice([0.75, 0.95, 1.2, 1.5])
+# How far apart the rows of a pile of brushwood lie, and how thick its bundles are.
+LAYER, BUNDLE = 0.50, 0.30
+
+
+def faggot(k, a, b, size, r, floor, tone=1.0, bare=True, top=True, back=False):
+    """A bundle of brushwood, as thick as one can get one's arms round. A withy draws it in at its middle, and at both ends the twigs stand out.
+    One that does not lie at the `top` of a pile and is not `bare` lies among others, and only its end is seen. `floor` is where the ground is,
+    and with `back` one sees the end at `a` too."""
+    axis, long = unit(b - a), float(np.linalg.norm(b - a))
+    base = TWIGS * tone * r.choice([0.70, 0.90, 1.05, 1.30])
     x = unit(np.cross(axis, UP))
     y = np.cross(x, axis)
-    # The grain of the bark is drawn narrow, so that it looks like many rods and not like one log.
-    first = len(k.oak.uv)
+    # It has corners, for it was tied on the ground with a knee on it.
+    n = 7
+    turn, corners = r.uniform(0, 1), r.uniform(0.84, 1.08, n)
+    spot = lambda t, i, thick: a + axis * (long * t) + (x * cos(turn + 2 * pi * (i % n) / n) + y * sin(turn + 2 * pi * (i % n) / n)) * size * thick * corners[i % n]
     if top or bare:
-        k.pole(a, b, size, base, n=6, thin=0.96 if top else 1.0, spread=0.1, ends=False)
-    for i in range(first, len(k.oak.uv)):
-        k.oak.uv[i] = k.oak.uv[i] * (4.0, 1.0)
-    if top:
-        c = a + (b - a) * 0.72
-        k.pole(c - axis * 0.018, c + axis * 0.018, size * 1.05, SPLIT * 0.55, n=6, thin=1.0, ends=False)
-    # At its end one looks in between the twigs, where it is dark, and sees their pale cuts, none as far out as the next.
-    for e, way in ((b, axis), (a, -axis))[: 2 if bare or top else 1]:
-        k.oak.brush, k.oak.shift = base * r.uniform(0.18, 0.28), np.zeros(2)
-        ring = r.uniform(0.84, 1.06, 6)
-        k.oak.face([e - way * 0.04 + (x * cos(pi * i / 3 + 0.3) + y * sin(pi * i / 3 + 0.3)) * size * f for i, f in enumerate(ring)], way, [(0, 0)] * 6)
-    for i in range(10):
-        w, far_, z = 2.4 * i + r.uniform(-0.4, 0.4), size * ((i + 0.4) / 10) ** 0.5 * r.uniform(0.84, 0.98), r.uniform(0.019, 0.035)
-        p = b + (x * cos(w) + y * sin(w)) * far_ + axis * r.uniform(-0.03, 0.10)
-        k.oak.brush = SPLIT * r.uniform(0.38, 0.95) * tone
-        t0 = r.uniform(0, 2)
-        k.oak.face([p + (x * cos(t0 + t) + y * sin(t0 + t)) * z for t in (0.0, 2.1, 4.2)], axis, [(0, 0), (0.004, 0), (0, 0.004)], probes=[p + axis * 0.15] * 3)
-    if top or bare:
-        # It spreads at the end like a broom.
-        for i in range(7):
-            w, half = 2 * pi * (i + r.uniform(-0.2, 0.2)) / 7, pi / 7 * 0.90
-            ring = [b - axis * 0.13 + (x * cos(w + t) + y * sin(w + t)) * size * 0.99 for t in (-half, half)]
-            tip = b + axis * r.uniform(0.0, 0.24) + (x * cos(w) + y * sin(w)) * size * r.uniform(1.0, 1.45)
-            k.oak.brush, k.oak.shift = base * r.uniform(0.65, 1.9), r.uniform(0, 1, 2)
-            k.oak.face([*ring, tip], x * cos(w) + y * sin(w), [(0, 0), (0.3, 0), (0.15, -0.4)], probes=[tip + (x * cos(w) + y * sin(w)) * 0.1 + axis * 0.1] * 3)
+        for t0, t1, e0, e1 in ((0.0, 0.5, 1.0, 0.80), (0.5, 1.0, 0.80, 1.04)):
+            for i in range(n):
+                q = [spot(t0, i, e0), spot(t0, i + 1, e0), spot(t1, i + 1, e1), spot(t1, i, e1)]
+                way = np.cross(q[1] - q[0], q[3] - q[0])
+                way = way if way @ (sum(q) / 4 - (a + axis * long * (t0 + t1) / 2)) > 0 else -way
+                if unit(way)[1] < -0.55:
+                    continue
+                # The grain of the bark is drawn narrow, so that it looks like many rods and not like one log.
+                k.oak.brush, k.oak.shift = base * r.uniform(0.72, 1.18), r.uniform(0, 1, 2)
+                k.oak.face(q, way, [(0, -long * t0), (1.1, -long * t0), (1.1, -long * t1), (0, -long * t1)])
+        c = a + axis * long * 0.5
+        k.pole(c - axis * 0.03, c + axis * 0.03, size * 0.84, SPLIT * 0.75, n=7, thin=1.0, ends=False)
+    # At its end it opens like a broom: tufts all round, longer twigs among them, and between them one looks in where it is dark.
+    for t, e, way in ((1.0, b, axis), (0.0, a, -axis))[: 2 if back else 1]:
+        k.oak.brush, k.oak.shift = base * 0.26, np.zeros(2)
+        k.oak.face([spot(t, i, 0.97) - way * 0.10 for i in range(n)], way, [(0, 0)] * n)
+        for i in range(n):
+            out = unit((spot(t, i, 1.0) + spot(t, i + 1, 1.0)) / 2 - e)
+            root = [spot(t, i, 0.99) - way * 0.11, spot(t, i + 1, 0.99) - way * 0.11]
+            tip = e + out * size * r.uniform(0.85, 1.35) + way * r.uniform(0.12, 0.34)
+            tip[1] = max(tip[1], floor + 0.03)
+            k.oak.brush, k.oak.shift = base * r.uniform(0.75, 1.45), r.uniform(0, 1, 2)
+            for turned in (1, -1):
+                # Their shade is that of the open air, or it would be black where they come out.
+                k.oak.face([*root, tip], out * turned + way * 0.3, [(0, 0), (0.9, 0), (0.45, -0.9)], tones=[0.8, 0.8, 1.15], probes=[q + way * 0.3 + out * 0.06 * turned for q in (*root, tip)])
+        for i in range(6):
+            w = 2 * pi * (i + r.uniform(-0.3, 0.3)) / 6
+            out = x * cos(w) + y * sin(w)
+            p = e + out * size * r.uniform(0.15, 0.85) - way * 0.08
+            tip = p + (way + out * r.uniform(0.05, 0.45) + UP * r.uniform(-0.05, 0.15)) * r.uniform(0.34, 0.54)
+            tip[1] = max(tip[1], floor + 0.04)
+            thick, side = r.uniform(0.014, 0.024), unit(np.cross(tip - p, UP))
+            root = [p + (side * cos(v) + np.cross(unit(tip - p), side) * sin(v)) * thick for v in (0.0, 2.1, 4.2)]
+            k.oak.brush, k.oak.shift = base * r.uniform(0.8, 1.7), r.uniform(0, 1, 2)
+            for q, v in zip(root, root[1:] + root[:1]):
+                k.oak.face([q, v, tip], (q + v) / 2 - p, [(0, 0), (0.04, 0), (0.02, -0.4)], probes=[e_ + way * 0.25 + UP * 0.1 for e_ in (q, v, tip)])
 
 
 def faggots(k, foot, u, d, rows, r, tone=1.0, turn=0.0, s=None):
-    """Brushwood for the ovens, in bundles, laid up like tiles: a row less wide on every other. Its ends look at the lane."""
+    """Brushwood for the ovens, in bundles, laid up like tiles: a row less wide on every other. Its ends look at the lane. A row is half a
+    metre high."""
+    size, layer = BUNDLE, LAYER
     if s is None:
         s, u = foot.side(u[0], 0.0, turn), (0.0, u[1] - u[0])
-        foot.stops(k, s, (u[0] - 0.12, u[1] + 0.12), (d[0] - 0.14, d[1] + 0.42), rows * 0.29 + 0.42)
-    size, long = 0.17, d[1] - d[0]
-    high = rows * 0.29 + 0.05
+        foot.stops(k, s, (u[0] - 0.16, u[1] + 0.16), (d[0] - 0.58, d[1] + 0.58), rows * layer + 0.46)
+    high = rows * layer + 0.12
     if foot.afar:
         g = min(foot.under_side(s, u[0], d[1]), foot.under_side(s, u[1], d[1]))
-        far.flat(k.oak, s, u, (g - 0.05, g + high - 0.2), d[1], BRUSH * 0.80 * tone)
-        far.flat(k.oak, s, (u[0] + 0.12 * rows, u[1] - 0.12 * rows), (g + high - 0.2, g + high), d[1] - 0.05, BRUSH * 0.85 * tone)
-        k.oak.brush = BRUSH * 1.10 * tone
+        far.flat(k.oak, s, u, (g - 0.05, g + high - 0.3), d[1], TWIGS * 0.62 * tone)
+        if rows > 1:
+            far.flat(k.oak, s, (u[0] + size * (rows - 1), u[1] - size * (rows - 1)), (g + high - 0.3, g + high), d[1] - 0.05, TWIGS * 0.66 * tone)
+        k.oak.brush = TWIGS * 0.85 * tone
         k.oak.quad(s.at(u[0], g + high - 0.1, d[1]), s.at(u[1], g + high - 0.1, d[1]), s.at(u[1], g + high - 0.1, d[0]), s.at(u[0], g + high - 0.1, d[0]), normal=UP)
-        return ends_of(k, foot, s, u, d, high - 0.1, BRUSH * 0.95 * tone)
+        return ends_of(k, foot, s, u, d, high - 0.1, TWIGS * 0.70 * tone)
     # In between them it is dark.
-    a, b, top = u[0] + size, u[1] - size, (rows - 1) * 0.29 + size
-    slope_ = 0.17 * (rows - 1)
+    a, b, top = u[0] + size, u[1] - size, (rows - 1) * layer + size
+    slope_ = size * (rows - 1)
     for e, way in ((d[1] - 0.12, 1), (d[0] + 0.12, -1)):
         g = [foot.under_side(s, x, e) for x in (a, b)]
-        k.oak.brush, k.oak.shift = BRUSH * 0.30, np.zeros(2)
+        k.oak.brush, k.oak.shift = TWIGS * 0.24, np.zeros(2)
         k.oak.quad(s.at(a, g[0], e), s.at(b, g[1], e), s.at(b - slope_, g[1] + top, e), s.at(a + slope_, g[0] + top, e), normal=s.out * way)
+    # Whoever can get behind it sees the other ends.
+    back = d[0] > 1.6
+    n = max(1, round((u[1] - u[0]) / (2 * size)))
+    # Some of the topmost have been taken. One sees the sides of those that lie under them, and at both ends.
+    taken = {i for i in range(max(n - rows + 1, 0)) if rows > 1 and r.random() < 0.25}
     for j in range(rows):
-        inset = 0.17 * j
-        x = u[0] + size + inset
-        while x < u[1] - size - inset + 0.01:
-            if not (j == rows - 1 and r.random() < 0.25):
-                back, front = (foot.under_side(s, x, e) + size + 0.29 * j + r.uniform(-0.02, 0.03) for e in d)
-                shift = r.uniform(-0.09, 0.09)
-                faggot(k, s.at(x + r.uniform(-0.03, 0.03), back, d[0] + shift), s.at(x + r.uniform(-0.03, 0.03), front, d[1] + shift), size * r.uniform(0.92, 1.06), r, tone,
-                       j >= rows - 2 or x < u[0] + size + inset + 0.01 or x > u[1] - 3 * size - inset, j == rows - 1)
-            x += 2 * size + 0.005
+        for i in range(max(n - j, 0)):
+            if j == rows - 1 and i in taken:
+                continue
+            x = u[0] + (u[1] - u[0]) * (i + 0.5 + j / 2) / n
+            low, front = (foot.under_side(s, x, e) + size * 0.94 + layer * j + r.uniform(-0.02, 0.03) for e in d)
+            shift = r.uniform(-0.09, 0.09)
+            faggot(k, s.at(x + r.uniform(-0.04, 0.04), low, d[0] + shift), s.at(x + r.uniform(-0.04, 0.04), front, d[1] + shift), size * r.uniform(0.94, 1.05), r,
+                   foot.under_side(s, x, d[1] + 0.3), tone, i in (0, n - j - 1) or j == rows - 2 and bool({i - 1, i} & taken), j == rows - 1, back)
 
 
 def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
@@ -756,17 +813,22 @@ def lumber(k, foot, u, d, high, r, tone=1.0, turn=0.0, s=None):
     sticks = np.linspace(0.25, wide - 0.25, max(2, round(wide / 1.3)))
     for a in sticks:
         k.beam(s.at(a, g - 0.03, d[0] + 0.03), s.at(a, g - 0.03, d[1] - 0.03), 0.16, 0.24, GREY, chip=0)
+    # In between the boards it is dark. If one saw the wall through them, the pile would look like a crate.
+    for way, e in ((1, d[1] - 0.10), (-1, d[0] + 0.10)):
+        k.oak.brush, k.oak.shift = SPLIT * 0.16 * tone, np.zeros(2)
+        k.oak.quad(s.at(0.02, g + 0.06, e), s.at(wide - 0.02, g + 0.06, e), s.at(wide - 0.02, g + high - 0.08, e), s.at(0.02, g + high - 0.08, e), normal=s.out * way, long=0)
+    thick, gap = 0.058, 0.027
     y, n = g + 0.10, max(3, round((d[1] - d[0]) / 0.27))
     while y < g + high - 0.04:
         for i in range(n):
             a, b = d[0] + (d[1] - d[0]) * i / n, d[0] + (d[1] - d[0]) * (i + 1) / n
-            hidden = "" if y + 0.085 >= g + high - 0.04 else "u"
-            k.plain(k.oak, s.frame(0, y, 0), (r.uniform(-0.12, 0.08), wide + r.uniform(-0.08, 0.14)), (0, 0.042), (a + 0.012, b - 0.012), SPLIT * r.uniform(0.55, 0.95) * tone, skip="d" + hidden + ("b" if i else "") + ("f" if i < n - 1 else ""), grain=0)
-        y += 0.042
-        if y + 0.043 < g + high - 0.04:
+            hidden = "" if y + thick + gap >= g + high - 0.04 else "u"
+            k.plain(k.oak, s.frame(0, y, 0), (r.uniform(-0.12, 0.08), wide + r.uniform(-0.08, 0.14)), (0, thick), (a + 0.012, b - 0.012), SPLIT * r.uniform(0.55, 0.95) * tone, skip="d" + hidden + ("b" if i else "") + ("f" if i < n - 1 else ""), grain=0)
+        y += thick
+        if y + gap < g + high - 0.04:
             for a in sticks:
-                k.plain(k.oak, s.frame(a, y, 0), (-0.02, 0.02), (0, 0.043), (d[0], d[1]), GREY * 0.8, skip="ud")
-        y += 0.043
+                k.plain(k.oak, s.frame(a, y, 0), (-0.02, 0.02), (0, gap), (d[0], d[1]), GREY * 0.8, skip="ud")
+        y += gap
 
 
 def leaning(k, foot, u, n, tall, r, tone=1.0, away=1.7, s=None):
@@ -859,7 +921,7 @@ def filled(what, **more):
         if what == "wood":
             billets(k, foot, s, u, (max(d[1] - 1.1, d[0]), d[1] - 0.15), high, r, **more)
         elif what == "brush":
-            faggots(k, foot, u, (max(d[1] - 1.2, d[0]), d[1] - 0.10), max(1, int(high / 0.29)), r, s=s, **more)
+            faggots(k, foot, u, (max(d[1] - 1.4, d[0]), d[1] - 0.30), max(1, int(high / LAYER)), r, s=s, **more)
         elif what == "hay":
             hay(k, foot, s, u, d, high, r, **more)
         elif what == "casks":
@@ -919,15 +981,27 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
         k.stone.face([f0.at(x(a), y) for a, y in ring], s.out, [(a, -y) for a, y in ring])
         far.side(k.stone, s, x(land1), (low - 0.2, top), (0.0, d1), way, STONE * 0.7)
         far.flat(k.dark, s, sorted((x(land0 - 0.9), x(land1 - 0.3))), (low, low + 2.0), d1 + 0.02, (0.6, 0.5, 0.4))
-        for y, t in ((-0.16, 0.32), (0.92, 0.10)):
-            for d, out in ((d1, 1), (d0, -1)):
-                p = [s.at(x(land1), top + y, d), s.at(x(end), crown(foot, x(end)) + y, d), s.at(x(end), crown(foot, x(end)) + y + t, d), s.at(x(land1), top + y + t, d)]
-                k.oak.brush, k.oak.shift = GREY * 1.05, np.zeros(2)
-                k.oak.quad(*p, normal=s.out * out, probes=far.probes(p, s.out * out))
+        # The strings and the rail are timbers here too: one who comes along the wall sees them from their ends.
+        rise_at = lambda t: top + (crown(foot, x(end)) - top) * (t - land1) / (end - land1)
+        for d, y, w, h in ((d0 + 0.03, -0.05, 0.10, 0.30), (d1 - 0.03, -0.05, 0.10, 0.30), (d1 - 0.02, 0.98, 0.09, 0.12), (d1 - 0.02, 0.52, 0.09, 0.10)):
+            rail(k, s.at(x(land1 - 0.1), rise_at(land1 - 0.1) + y, d), s.at(x(end), rise_at(end) + y, d), w, h, GREY * 1.05)
+        for t in np.linspace(land1 + 0.1, end - 0.02, 4):
+            rail(k, s.at(x(t), rise_at(t) - 0.1, d1 - 0.02), s.at(x(t), rise_at(t) + 1.08, d1 - 0.02), 0.10, 0.10, GREY * 1.05, up=s.out)
+        # The head of it, which stands up over the wall.
+        y = rise_at(end)
+        k.oak.brush, k.oak.shift = GREY * 1.2, np.zeros(2)
+        for e, out in ((-0.02, UP), (-0.12, -UP)):
+            q = [s.at(x(end - 0.02), y + e, OVER - 0.1), s.at(x(end + 1.12), y + e, OVER - 0.1), s.at(x(end + 1.12), y + e, d1), s.at(x(end - 0.02), y + e, d1)]
+            k.oak.quad(*q, normal=out, probes=far.probes(q, out))
+        for e in (0.98, 0.52):
+            rail(k, s.at(x(end), y + e, d1 - 0.02), s.at(x(end + 1.1), y + e, d1 - 0.02), 0.09, 0.11, GREY * 1.1)
+            rail(k, s.at(x(end + 1.08), y + e, d1 - 0.02), s.at(x(end + 1.08), y + e, OVER), 0.09, 0.11, GREY * 1.1)
+        for d in (d1 - 0.02, OVER + 0.05):
+            rail(k, s.at(x(end + 1.08), y - 0.15, d), s.at(x(end + 1.08), y + 1.08, d), 0.11, 0.11, GREY * 1.05, up=s.out)
         # The treads, of which one sees more the flatter one looks at them: a board and a gap by turns.
-        steps = max(4, round((end - land1) / 1.1))
+        steps = max(4, round((end - land1) / 0.5))
         for i in range(steps):
-            a, b = (land1 + (end - land1) * (i + e) / steps for e in (0.12, 0.72))
+            a, b = (land1 + (end - land1) * (i + e) / steps for e in (0.10, 0.62))
             q = [(a, d0), (b, d0), (b, d1), (a, d1)]
             for out, tone in ((1, 0.95), (-1, 1.50)):
                 k.oak.brush, k.oak.shift = GREY * tone, np.zeros(2)
@@ -1032,7 +1106,7 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
     posts = np.linspace(land1 - 0.05, end - 0.02, max(4, round((end - land1) / 1.7)))
     for a, b in zip(posts, posts[1:]):
         for y in (0.98, 0.52):
-            k.beam(s.at(x(a), y_at(a) + y, d1 - 0.02), s.at(x(b), y_at(b) + y, d1 - 0.02), 0.06, 0.09, GREY * 1.15, chip=0, ends=False)
+            rail(k, s.at(x(a), y_at(a) + y, d1 - 0.02), s.at(x(b), y_at(b) + y, d1 - 0.02), 0.06, 0.09, GREY * 1.15)
     for a in posts:
         k.beam(s.at(x(a), y_at(a) - 0.15, d1 - 0.02), s.at(x(a), y_at(a) + 1.08, d1 - 0.02), 0.09, 0.09, GREY * 1.1, up=s.out, chip=0)
     for a in posts[1:-1:2]:
@@ -1047,9 +1121,10 @@ def stair(k, foot, u, r, way=1, wide=1.05, stone=4.4, under="door", roofed=False
         k.beam(s.at(x(a), y - 0.22, -0.1), s.at(x(a), y - 0.22, d1), 0.14, 0.16, GREY * 0.95, chip=0)
         k.beam(s.at(x(a), y - 1.7, 0.02), s.at(x(a), y - 0.25, d1 - 0.15), 0.12, 0.13, GREY * 0.9, chip=0)
     for y1 in (0.98, 0.52):
-        k.beam(s.at(x(end), y + y1, d1 - 0.02), s.at(x(end + 1.1), y + y1, d1 - 0.02), 0.06, 0.09, GREY * 1.15, chip=0)
-        k.beam(s.at(x(end + 1.08), y + y1, d1 - 0.02), s.at(x(end + 1.08), y + y1, OVER), 0.06, 0.09, GREY * 1.15, chip=0)
-    k.beam(s.at(x(end + 1.08), y - 0.15, d1 - 0.02), s.at(x(end + 1.08), y + 1.08, d1 - 0.02), 0.09, 0.09, GREY * 1.1, up=s.out, chip=0)
+        rail(k, s.at(x(end), y + y1, d1 - 0.02), s.at(x(end + 1.1), y + y1, d1 - 0.02), 0.06, 0.09, GREY * 1.15)
+        rail(k, s.at(x(end + 1.08), y + y1, d1 - 0.02), s.at(x(end + 1.08), y + y1, OVER + 0.05), 0.06, 0.09, GREY * 1.15)
+    for d in (d1 - 0.02, OVER + 0.05):
+        k.beam(s.at(x(end + 1.08), y - 0.15, d), s.at(x(end + 1.08), y + 1.08, d), 0.09, 0.09, GREY * 1.1, up=s.out, chip=0)
     return x(end)
 
 
@@ -1079,7 +1154,8 @@ def buttress(k, foot, u, r, out=2.0, wide=2.2, high=8.4, time="old"):
             for ring, way, flat in faces:
                 p = [s.at(u + x, y, d) for x, y, d in ring]
                 k.stone.brush, k.stone.shift = base * (0.86 if foot.afar else 1.0), np.array((u * 0.37 % 1, i * 0.3))
-                k.stone.face(p, way, [(q[flat] * rough, -q[1] * rough) for q in ring], tones=None if foot.afar else list(0.5 + 0.5 * soiled(stains(np.array(p), b + 0.4, g, 21))))
+                k.stone.face(p, way, [(q[flat] * rough, -q[1] * rough) for q in ring], tones=None if foot.afar else list(0.5 + 0.5 * soiled(stains(np.array(p), b + 0.4, g, 21))),
+                             probes=far.probes(p, unit(way)) if foot.afar else None)
         # Its head, that throws off the rain onto the next step or away from the wall.
         deep, back = d1 + 0.07, (stages[1][2] - 0.02 if i == 0 else 0.0)
         up = (deep - back) * 1.35
@@ -1138,8 +1214,9 @@ def shore(k, foot, u, r, out=3.6, high=6.4, n=2, apart=2.6):
 
 
 def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=1.0):
-    """A line from the wall of a house, at a place on the map, over the lane to a post at (u, d). `hung` is "wash", "yarn" or None. It
-    begins `high` over the ground at the house, and at least 3.4 m has to be free over a lane with carts, 2.6 m over others."""
+    """A line from the wall of a house, at a place on the map, over the lane to a post at (u, d). `hung` is "wash", "yarn" in hanks, "cloths",
+    which are white and of one length, as bakers have them, or None. It begins `high` over the ground at the house, and at least 3.4 m has to be
+    free over a lane with carts, 2.6 m over others."""
     a = foot.at(*house, high)
     b = foot.p(*post, tall)
     s, long = foot.plane(*on_map(foot, a, b))
@@ -1162,16 +1239,30 @@ def line(k, foot, house, post, r, high=4.3, hung="wash", tall=4.6, seed=3, tone=
         k.beam(b - UP * 3.2 + s.along * 0.09 - s.out * 0.13, b - UP * 3.2 + s.along * 0.09 + s.out * 0.13, 0.035, 0.04, GREY * 1.3, chip=0)
     if hung is None:
         return
-    for i in range(n):
+    pieces, hues = [], (MADDER, WOAD, UNDYED, vec(0.20, 0.14, 0.04), vec(0.07, 0.085, 0.045))
+    if hung == "yarn":
+        # As it comes out of the vat: hank by hank, and all of one dye beside each other.
+        t, last = 0.05, -1
+        while t < 0.93:
+            last = (last + int(rng.integers(1, len(hues)))) % len(hues)
+            m, step = int(rng.integers(3, 7)), rng.uniform(0.35, 0.45) / long
+            m = min(m, int((0.97 - t) / step))
+            if m and foot.afar:
+                pieces.append((t + m * step / 2, m * step * long * 0.7, 0.8, hues[last] * tone))
+            pieces += [] if foot.afar else [(t + (i + 0.5) * step, rng.uniform(0.20, 0.26), rng.uniform(0.72, 0.92), hues[last] * rng.uniform(0.85, 1.15) * tone) for i in range(m)]
+            t += max(m, 1) * step + rng.uniform(0.2, 0.7) / long
+    for i in range(0 if hung == "yarn" else n):
         t = (i + 0.5) / n + rng.uniform(-0.12, 0.12) / n
         wide, down, dye = rng.uniform(0.55, 1.15), rng.uniform(0.7, 1.25), DYES[int(rng.integers(len(DYES)))] * rng.uniform(0.9, 1.1) * tone
-        if rng.random() < 0.18:
+        if hung == "cloths":
+            t, wide, down, dye = (i + 0.5) / n, 0.82, 0.95, UNDYED * vec(1.42, 1.45, 1.50) * tone
+        elif rng.random() < 0.18:
             continue
-        if hung == "yarn":
-            wide, down, dye = 0.20, rng.uniform(0.65, 0.95), (MADDER, WOAD, UNDYED, vec(0.20, 0.14, 0.04), vec(0.07, 0.085, 0.045))[int(rng.integers(5))] * tone
+        pieces.append((t, wide, down, dye))
+    for t, wide, down, dye in pieces:
         half = wide / 2 / long
         p, q = at(t - half), at(t + half)
-        m, rows = (1, 1) if foot.afar else (max(2, round(wide / 0.28)), 1 if hung == "yarn" else 2)
+        m, rows = (1, 1) if foot.afar or hung == "yarn" else (max(2, round(wide / 0.28)), 2)
         phase = rng.uniform(0, 6)
         spot = lambda x, y, way: p + (q - p) * x - UP * (down * y + 0.02) + s.out * ((0.05 * y * sin(2.4 * m * x + phase) if not foot.afar else 0.0) + 0.004 * way + 0.05 * y)
         narrow = lambda x, y: 0.5 + (x - 0.5) * (1 - 0.25 * y if hung == "yarn" else 1)
